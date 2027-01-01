@@ -7,7 +7,7 @@
 //! * **a paragraph's own text properties** ([`paragraph_values`]), stamped by the whole `Character` row of the paragraph's own text.
 //!
 //! [`Spelling::hold_list_indents`] keeps a bullet paragraph's own horizontal indents, and [`Spelling::hold_inherited`] says which groups of a paragraph's row its
-//! style itself stated none of, where a parent has them, and the alignment where nothing has. **Cost**: [`Spelling`] looks at a style once for each row it is
+//! style itself stated none of, where a parent has them, and the alignment and the line spacing where nothing has. **Cost**: [`Spelling`] looks at a style once for each row it is
 //! used with, and each use is charged by the number of values it is given, before they are copied.
 
 use std::collections::HashMap;
@@ -49,7 +49,8 @@ pub(crate) struct Spelling {
     runs: HashMap<(usize, Option<u32>), Vec<HeldStyleValue>>,
     paragraphs: HashMap<(Option<usize>, Option<u32>), Vec<HeldStyleValue>>,
     list_indents: HashMap<usize, Vec<HeldStyleValue>>,
-    inherited: HashMap<(usize, u32), Vec<HeldStyleValue>>,
+    /// By the style, the row's number, and whether the row says the left alignment and the single line.
+    inherited: HashMap<(usize, u32, bool, bool), Vec<HeldStyleValue>>,
 }
 
 impl Spelling {
@@ -107,8 +108,8 @@ impl Spelling {
 
     /// **What a paragraph's automatic style has from its parent is the parent's to say**: for each group the paragraph's row `ix` (`row`) writes that the style at `at` states no attribute of, a
     /// value with no attribute, which is the statement "the style stated none". The writer names the parent again and leaves those groups out of the style. A style with no parent has such a group from
-    /// the shape's own style, and the row says it for the paragraph. **Its alignment alone is held, where the row says the left one**: that is the one the reader gives a paragraph from the second
-    /// on when nothing in the file states one.
+    /// the shape's own style, and the row says it for the paragraph. **Its alignment and line spacing alone are held, where the row says the left one and the single line**: these are what the reader
+    /// gives a paragraph from the second on when nothing in the file states them.
     fn hold_inherited(
         &mut self,
         r: &mut Reader,
@@ -117,22 +118,28 @@ impl Spelling {
         (ix, row): (u32, &Row),
         held: &mut Vec<HeldStyleValue>,
     ) -> Result<(), OdgError> {
-        let made = match self.inherited.entry((at, ix)) {
+        let number = |name: &str| row.cells.get(name).and_then(|cell| cell.value.as_ref()?.number());
+        // A style is used with rows of other shapes, which may say the two alone otherwise: each pair is looked at of its own.
+        let (left, single) = (number("HorzAlign") == Some(0.0), number("SpLine") == Some(-1.0));
+        let made = match self.inherited.entry((at, ix, left, single)) {
             Entry::Occupied(found) => found.into_mut(),
             Entry::Vacant(slot) => {
-                let left = row.cells.get("HorzAlign").and_then(|cell| cell.value.as_ref()?.number()) == Some(0.0);
                 let automatic = set.get(at).filter(|s| s.family == Family::Paragraph && !s.common);
-                let Some(style) = automatic.filter(|s| s.parent.is_some() || left) else { return Ok(()) };
+                let Some(style) = automatic.filter(|s| s.parent.is_some() || left || single) else { return Ok(()) };
                 r.style_step();
                 let stated: Vec<(Ns, &str)> = style.props(Kind::Paragraph).iter().filter_map(|(p, _)| paragraph_attribute(*p)).collect();
                 let mut made = Vec::new();
                 for id in crate::write::paragraphs::runs::groups_of_paragraph(row) {
                     let of_the_group = |attribute: &(Ns, &str)| crate::write::paragraphs::runs::owned(id).contains(attribute);
                     let Some(group) = TextGroup::ALL.into_iter().find(|group| group.id() == id) else { continue };
-                    if style.parent.is_none() && group != TextGroup::HorzAlign {
+                    // The values the reader gave where nothing states another: the alignment at the left and the single line.
+                    let given = (group == TextGroup::HorzAlign && left) || (group == TextGroup::SpLine && single);
+                    if style.parent.is_none() && !given {
                         continue;
                     }
-                    if !stated.iter().any(of_the_group) && !style.text_templates.iter().any(|t| t.group == group) {
+                    // A template of the line spacing (`style:line-spacing`, `style:line-height-at-least`) is no line height: a single line given beside it is not the file's.
+                    let templated = style.text_templates.iter().any(|t| t.group == group) && !(group == TextGroup::SpLine && single);
+                    if !stated.iter().any(of_the_group) && !templated {
                         made.push(value(group, Some(stamps.group(r, row, group)?), &[]));
                     }
                 }
@@ -212,7 +219,7 @@ fn group_of(p: P) -> Option<TextGroup> {
         P::OverlineStyle => TextGroup::Overline,
         P::TextTransform => TextGroup::Case,
         P::TextPosition => TextGroup::Pos,
-        P::Color => TextGroup::Color,
+        P::Color | P::WindowFontColor => TextGroup::Color,
         P::LetterSpacing => TextGroup::Letterspace,
         P::TextScale => TextGroup::FontScale,
         P::FontName | P::FontFamily => TextGroup::Font,

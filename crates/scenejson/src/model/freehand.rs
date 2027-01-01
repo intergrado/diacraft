@@ -1,7 +1,8 @@
 //! Clean editable vectors for saved strokes and closed lines.
 use super::{
     cells::{formula, put},
-    price::{ROW, SECTION},
+    path_row::path_row,
+    price::SECTION,
 };
 use crate::{
     ImportError,
@@ -9,7 +10,7 @@ use crate::{
     scene::Element,
     work::Budget,
 };
-use diacraft_doc::{Row, Section, Shape, Sheet};
+use diacraft_doc::{Section, Shape, Sheet};
 use std::sync::Arc;
 /// How near, in scene pixels, the end of a path must come to its start for the source editor to fill it.
 const LOOP_PX: f64 = 8.;
@@ -108,12 +109,7 @@ fn freehand_geometry(e: &Element, tap: bool, sheet: &mut Sheet, min: [f64; 2], m
         // A path that ends near its start returns to it, so that the outline is closed as the fill is.
         let back = e.points.first().filter(|first| closed(e) && e.points.last() != Some(*first));
         for (at, &[x, y]) in e.points.iter().chain(back).enumerate() {
-            b.model(ROW)?;
-            let mut row = Row {
-                ix: Some(u32::try_from(at).map_err(|_| ImportError::limit())?),
-                row_type: Some(Arc::from(if at == 0 { "MoveTo" } else { "LineTo" })),
-                ..Default::default()
-            };
+            let mut row = path_row(at, if at == 0 { "MoveTo" } else { "LineTo" }, b)?;
             let u = if hx == lx { 0.5 } else { (x - lx) / width };
             let v = if hy == ly { 0.5 } else { (hy - y) / height };
             formula(&mut row.cells, "X", &format!("Width*{u:.17}"), width * u / 96., b)?;

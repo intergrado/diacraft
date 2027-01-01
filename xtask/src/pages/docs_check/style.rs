@@ -6,10 +6,11 @@ pub mod held_back;
 pub mod kind;
 pub mod report;
 pub mod rules;
+pub mod spelling;
 
 mod blocks;
 mod ids;
-mod inline;
+pub(crate) mod inline;
 mod sentence;
 
 use std::collections::BTreeSet;

@@ -134,7 +134,7 @@ fn a_hundred_thousand_attributes_of_one_container_are_put_on_it_once_each() {
     assert!(content.find("x:a0=").unwrap() < content.find("x:a99999=").unwrap(), "in order");
     assert!(work.cells_compared >= 2, "a step for each container that holds attributes: {}", work.cells_compared);
     let note = saved.notes.iter().find(|n| n.class() == "document_data_unwritten").expect("the container the part lacks is said");
-    assert!(note.to_string().contains("1 piece of the containers' markup"), "{note}");
+    assert!(note.to_string().contains("1 piece of container data"), "{note}");
 }
 
 /// Entries by the thousand: one row, one entry and one step each, and a file the reader reads whole; and as many as the manifest's own cap (4 MiB of rows) holds no more: past it the save is
@@ -309,7 +309,7 @@ fn what_xml_cannot_hold_is_refused_in_words() {
 #[test]
 fn a_root_that_binds_a_needed_prefix_to_another_namespace_is_refused() {
     let mut doc = blank(1);
-    doc.ext.make_mut().odf.roots.push((Arc::from("meta.xml"), RawAttrs::from_pairs([("xmlns:meta", "urn:elsewhere"), ("office:version", "1.3")])));
+    doc.ext.make_mut().odf.roots.push((Arc::from("content.xml"), RawAttrs::from_pairs([("xmlns:draw", "urn:elsewhere"), ("office:version", "1.3")])));
     let refused = save(&doc).0.unwrap_err();
     assert!(matches!(&refused, WriteError::Unsupported(w) if w.contains("binds a prefix")), "{refused}");
     // A root that binds another prefix to anything, and none of the needed ones, is given them.

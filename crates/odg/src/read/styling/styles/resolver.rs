@@ -1,5 +1,7 @@
 //! The parent of each style, its resolution and its link target, each worked out once (`Resolver::prepare`).
 
+mod chain_size;
+
 use super::super::typed::{Size, Typed};
 use crate::error::OdgError;
 use crate::read::Reader;
@@ -13,6 +15,8 @@ use crate::read::styling::styles::StyleSet;
 use diacraft_sort::SharedSort as _;
 use std::collections::{HashMap, HashSet};
 
+use chain_size::ChainSize;
+
 /// The parent of each style, its resolution and its link target, each worked out once (`Resolver::prepare`).
 #[derive(Default)]
 pub(crate) struct Resolver {
@@ -20,8 +24,8 @@ pub(crate) struct Resolver {
     resolved: Vec<Option<std::rc::Rc<Resolved>>>,
     /// The first common style along each style's chain: the target of its links.
     links: Vec<Option<Option<usize>>>,
-    /// Each style's font size, in inches, once worked out (`font_size`).
-    sizes: HashMap<usize, f64>,
+    /// What each style's chain gives its font size, once worked out (`font_size`): each caller's own base stands under a share.
+    sizes: HashMap<usize, ChainSize>,
 }
 
 impl Resolver {
@@ -122,14 +126,28 @@ impl Resolver {
     }
 
     /// The font size the style at `at` gives its text, in inches: its own `fo:font-size` as a length, or a percentage of its
-    /// parent's size, or its parent's when it sets none, within [`MAX_CHAIN`] steps; past the chain, `base`.
+    /// parent's size, or its parent's when it sets none, within [`MAX_CHAIN`] steps. A chain of percentages alone, and one past the bound, is a share of `base`, which each
+    /// caller gives.
     pub(crate) fn font_size(&mut self, r: &mut Reader, set: &StyleSet, at: usize, base: f64) -> f64 {
+        let size = self.chain_size(r, set, at).over(base);
+        if size.is_finite() { size } else { base }
+    }
+
+    /// Where the chain of the style `at` has given a share, it is this length, in inches, for every later asker: a default style's share is taken once, for the root.
+    pub(crate) fn settle_share(&mut self, at: usize, inches: f64) {
+        if let Some(size @ ChainSize::Share(_)) = self.sizes.get_mut(&at) {
+            *size = ChainSize::Length(inches);
+        }
+    }
+
+    /// What the chain of the style at `at` gives its size, worked out once for each style.
+    fn chain_size(&mut self, r: &mut Reader, set: &StyleSet, at: usize) -> ChainSize {
         if let Some(size) = self.sizes.get(&at) {
             return *size;
         }
-        // Walk up to the first style that sets a length, or to the end, then come back multiplying.
+        // Walk up to the first style that sets a length or is worked out already, or to the end, then come back multiplying.
         let mut factors = Vec::new();
-        let mut size = base;
+        let mut size = ChainSize::Share(1.0);
         let mut here = Some(at);
         let mut seen: HashSet<usize> = HashSet::new();
         while let Some(style) = here {
@@ -143,7 +161,7 @@ impl Resolver {
             }
             match set.get(style).and_then(|s| s.own_prop(Kind::Text, P::FontSize)).map(|prop| prop.typed) {
                 Some(Typed::Size(Size::Length(l))) => {
-                    size = l.inches;
+                    size = ChainSize::Length(l.inches);
                     break;
                 }
                 Some(Typed::Size(Size::Percent(p))) => factors.push(p / 100.0),
@@ -152,14 +170,10 @@ impl Resolver {
             here = self.parent(style);
         }
         for factor in factors.iter().rev() {
-            size *= factor;
+            size = size.times(*factor);
         }
-        if size.is_finite() {
-            self.sizes.insert(at, size);
-            size
-        } else {
-            base
-        }
+        self.sizes.insert(at, size);
+        size
     }
 }
 

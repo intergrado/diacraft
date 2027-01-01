@@ -6,12 +6,16 @@ use std::sync::Arc;
 
 use diacraft_calc::rules::MAX_TEXT_BYTES;
 use diacraft_calc::{Budget, EvalCtx, Evaluator, Value as Calc, colour_as_number, field_text};
-use diacraft_doc::{Cell, CellAddr, CellEdit, Document, Ext, OdfText, Resolver, ShapeRef, SheetRef, Text, TextPart, Value};
+use diacraft_doc::{
+    Cell, CellAddr, CellEdit, Document, Ext, FormulaPages, OdfText, Resolver, ShapeRef, SheetRef, Text, TextPart, Value, breaks_kept_after,
+};
 
 use super::{
-    Env, Inserted, Kind, MAX_FIELDS, MAX_STEPS, Planned, cache_edit, default_format, lacks_input, next_ix, row_addr, with_part, work_row,
+    Env, Inserted, Kind, MAX_FIELDS, MAX_STEPS, Planned, cache_edit, default_format, lacks_input, next_ix, page_rows, row_addr, with_part, work_row,
     write_results,
 };
+use crate::draw::text_edit::{cut, length_of, no_such_range, spliced};
+use crate::draw::text_end::TextEnd;
 use crate::draw::worked::Worked as CellReader;
 use crate::draw::{Problem, require_shape, shape_mut, shown_parts, write_cells};
 
@@ -23,6 +27,8 @@ pub struct Placing {
     pub lead: String,
     /// The place in the characters of the text where the field goes: the end when `None`.
     pub at_char: Option<usize>,
+    /// The end of the characters the field replaces: no range when `None` or equal to `at_char`.
+    pub to_char: Option<usize>,
     /// What the field is made of ([`plan`](super::plan)).
     pub plan: Planned,
 }
@@ -55,8 +61,21 @@ struct Outcome {
 /// text, as one edit. Refused, with the document as it was, for a shape that holds [`MAX_FIELDS`] fields, a place past the text, and a formula whose value is an error or a function that
 /// cannot be worked out.
 pub fn insert_field(doc: &mut Document, page: u32, id: u32, at_char: Option<usize>, plan: &Planned, env: &Env) -> Result<Inserted, Problem> {
+    insert_field_range(doc, page, id, at_char, None, plan, env)
+}
+
+/// Puts a field into shape `id` of a page in place of the characters from `at_char` up to `to_char`, or at a point when they are alike.
+pub fn insert_field_range(
+    doc: &mut Document,
+    page: u32,
+    id: u32,
+    at_char: Option<usize>,
+    to_char: Option<usize>,
+    plan: &Planned,
+    env: &Env,
+) -> Result<Inserted, Problem> {
     let at = require_shape(doc, page, id)?;
-    let placing = Placing { at, lead: String::new(), at_char, plan: plan.clone() };
+    let placing = Placing { at, lead: String::new(), at_char, to_char, plan: plan.clone() };
     insert_fields(doc, page, &[placing], env)?.pop().ok_or_else(|| Problem::failed("the shape went away"))
 }
 
@@ -81,6 +100,7 @@ pub fn sample(doc: &Document, page: u32, id: u32, plan: &Planned, env: &Env) -> 
 }
 
 fn put_fields(doc: &mut Document, page: u32, placings: &[Placing], env: &Env, was: &Document) -> Result<Vec<Inserted>, Problem> {
+    page_rows::make_missing(doc, page, placings)?;
     let (mut fillings, placed) = place(doc, placings)?;
     let cells = write_rows(doc, placings, &fillings, &placed)?;
     crate::draw::settle::settle_cells(doc, page, cells)?;
@@ -100,7 +120,8 @@ fn put_fields(doc: &mut Document, page: u32, placings: &[Placing], env: &Env, wa
     let mut texts = Vec::with_capacity(fillings.len());
     for filling in fillings {
         let shape = shape_mut(doc, page, &filling.at.path).ok_or_else(|| Problem::failed("the shape went away"))?;
-        shape.text = Some(Arc::new(Text { parts: filling.parts, ext: filling.ext }));
+        let parts = breaks_kept_after(filling.parts, || shown_parts(was, &filling.at));
+        shape.text = Some(Arc::new(Text { parts, ext: filling.ext }));
         texts.push(filling.at);
     }
     crate::draw::settle::settle_texts(doc, page, &texts, None)?;
@@ -133,14 +154,30 @@ fn place(doc: &Document, placings: &[Placing]) -> Result<(Vec<Filling>, Vec<Plac
         if filling.count >= MAX_FIELDS {
             return Err(Problem::failed(format!("a shape holds at most {MAX_FIELDS} fields")));
         }
+        // The end of the text is before the mark at its end.
+        let ends = TextEnd::of(&filling.parts);
+        let mut words = ends.words.clone();
         if !placing.lead.is_empty() {
-            filling.parts.push(TextPart::Chars(Arc::from(placing.lead.as_str())));
+            words.push(TextPart::Chars(Arc::from(placing.lead.as_str())));
         }
-        let total: usize =
-            filling.parts.iter().map(|p| if let TextPart::Chars(s) = p { s.chars().count() } else { 0 }).fold(0, usize::saturating_add);
-        let at_char = placing.at_char.unwrap_or(total);
+        let at_char = placing.at_char.map_or_else(|| length_of(&words), |at| ends.place(at));
         let ix = filling.next;
-        filling.parts = with_part(&filling.parts, at_char, TextPart::Fld { ix, text: Arc::from("") })?;
+        let field = TextPart::Fld { ix, text: Arc::from("") };
+        let parts = match placing.to_char.map(|to| ends.place(to)) {
+            Some(to) if to > at_char => {
+                let total = length_of(&words);
+                if to > total {
+                    return Err(no_such_range(at_char, to, total));
+                }
+                let Some(parts) = spliced(&words, at_char, to, "\u{FFFC}") else {
+                    return Err(Problem::failed("the selected range went away"));
+                };
+                put_field_in_place(parts, at_char, field)?
+            }
+            Some(to) if to < at_char => return Err(no_such_range(at_char, to, length_of(&words))),
+            _ => with_part(&words, at_char, field)?,
+        };
+        filling.parts = ends.around(parts);
         filling.next = filling.next.checked_add(1).ok_or_else(|| Problem::failed("no field numbers are left on the shape"))?;
         filling.count += 1;
         placed.push(Placed { shape: n, ix, at_char });
@@ -190,13 +227,14 @@ fn work_out(doc: &Document, env: &Env, placings: &[Placing], fillings: &[Filling
         let mut shown = worked.shown.clone();
         let kind = match &worked.value {
             Calc::Error(e) => {
-                let words = format!("the field's formula {} gives {}", crate::error::shown(&plan.formula), e.text());
+                let words =
+                    format!(crate::said!("the field's formula {formula} gives {value}"), formula = said(doc, &plan.formula), value = e.text());
                 return Err(if plan.category == "custom" { Problem::bad(words) } else { Problem::failed(words) });
             }
             Calc::Unsupported(name) if !lacks_input(name) => {
                 return Err(Problem::bad(format!(
                     "the field's formula {} uses {}, which DiaCraft does not work out",
-                    crate::error::shown(&plan.formula),
+                    said(doc, &plan.formula),
                     crate::error::shown(name)
                 )));
             }
@@ -218,4 +256,37 @@ fn work_out(doc: &Document, env: &Env, placings: &[Placing], fillings: &[Filling
         out.made.push(Inserted { ix, at: field.at_char, formula: plan.formula.clone(), format, shown, kind });
     }
     Ok(out)
+}
+
+/// The formula of a field as a refusal names it: a page by the name of its tab.
+fn said(doc: &Document, formula: &str) -> String {
+    crate::error::shown(&FormulaPages::new(doc).shown(formula).unwrap_or_else(|| formula.to_owned()))
+}
+
+/// Puts `part` in place of the one placeholder character at `at` in `parts`.
+fn put_field_in_place(parts: Vec<TextPart>, at: usize, part: TextPart) -> Result<Vec<TextPart>, Problem> {
+    let mut out = Vec::with_capacity(parts.len().saturating_add(2));
+    let mut pos = 0usize;
+    let mut placed = false;
+    for p in parts {
+        if !placed && let TextPart::Chars(s) = &p {
+            let n = s.chars().count();
+            if (pos..pos.saturating_add(n)).contains(&at) {
+                let (head, rest) = cut(s, at.saturating_sub(pos));
+                let (_, tail) = cut(rest, 1);
+                if !head.is_empty() {
+                    out.push(TextPart::Chars(Arc::from(head)));
+                }
+                out.push(part.clone());
+                if !tail.is_empty() {
+                    out.push(TextPart::Chars(Arc::from(tail)));
+                }
+                placed = true;
+                continue;
+            }
+            pos = pos.saturating_add(n);
+        }
+        out.push(p);
+    }
+    if placed { Ok(out) } else { Err(Problem::failed("the field's place in the text went away")) }
 }

@@ -11,6 +11,10 @@ autotests = false
 [lints]
 workspace = true
 
+# The harnesses of a shown text take a text as long as an escape in place of the one that `format!` makes (`kani_proofs.rs`).
+[package.metadata.kani.flags]
+unstable = ["stubbing"]
+
 [features]
 # What the tests of the crates above use to drive a profile in memory: the host's controls and the report and list helpers. Never part of a program.
 test-support = []

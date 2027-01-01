@@ -353,7 +353,7 @@ fn the_english_word_lists_are_noticed_in_the_desktop_programs_that_carry_craft_p
     let a = assemble(&inputs);
     let text = render(&a, &inputs.builds);
     assert!(text.contains("6. The English word lists") && text.contains("Copyright 2000-2026 by Kevin Atkinson"), "{text}");
-    assert!(text.contains("Moby Hyphenator II") && text.ends_with("End of the third-party licences.\n"), "{text}");
+    assert!(text.contains("Moby Hyphenator II") && text.ends_with("End of the third-party licenses.\n"), "{text}");
 
     let (_dir, without) = registry("asm-no-words", &[("other", Some("MIT"), &[("LICENSE", mit)])]);
     assert!(!render(&assemble(&without), &without.builds).contains("English word lists"));
@@ -660,7 +660,7 @@ fn the_file_lists_each_crate_with_where_it_is_built_in_and_the_two_macs_are_one_
     assert!(text.contains("built into diacraft: Linux, macOS\n"), "a crate only the app has: {text}");
     assert!(text.contains(&format!("{:<22} 3 crates (diacraft 3, diacraft-cli 2)", "Linux")), "{text}");
     assert!(text.contains("The Rust standard library") && text.contains("Copyright (c) The Rust Project Contributors"), "{text}");
-    assert!(text.ends_with("End of the third-party licences.\n"), "{text}");
+    assert!(text.ends_with("End of the third-party licenses.\n"), "{text}");
     assert_eq!(render(&a, &inputs.builds), text, "the same input gives the same file");
 }
 
@@ -766,7 +766,7 @@ fn committed() -> String {
 #[test]
 fn the_committed_notices_name_the_programs_the_platforms_and_the_c_library() {
     let text = committed();
-    assert!(text.starts_with("DiaCraft: third-party licences\n"), "{}", &text[..80]);
+    assert!(text.starts_with("DiaCraft: third-party licenses\n"), "{}", &text[..80]);
     for word in ["diacraft-cli", "Linux", "Windows", "macOS (Apple silicon)", "macOS (Intel)", "libmimalloc-sys", "The Rust standard library"] {
         assert!(text.contains(word), "the notices do not say `{word}`");
     }
@@ -775,7 +775,7 @@ fn the_committed_notices_name_the_programs_the_platforms_and_the_c_library() {
     assert!(text.contains("Hack-Regular.txt") && text.contains("UFL.txt"), "the fonts' licences are in");
     assert!(text.contains("Text 1: "), "the texts are numbered");
     assert!(text.len() > 100_000 && text.len() < 4 * 1024 * 1024, "{} bytes", text.len());
-    assert!(text.ends_with("End of the third-party licences.\n"));
+    assert!(text.ends_with("End of the third-party licenses.\n"));
 }
 
 #[test]
@@ -882,17 +882,17 @@ fn the_web_file_lists_the_web_crates_only_and_says_it_is_the_web_builds() {
     let (text, assembly) = xtask::release::licenses::notices_for(&inputs, &xtask::release::licenses::policy::OUTPUTS[1]).unwrap();
     let names: Vec<&str> = assembly.entries.iter().map(|e| e.name.as_str()).collect();
     assert_eq!(names, ["shared", "wasm-glue"], "no crate of the desktop build alone");
-    assert!(text.starts_with("DiaCraft: third-party licences (the web build)\n"), "{text}");
+    assert!(text.starts_with("DiaCraft: third-party licenses (the web build)\n"), "{text}");
     assert!(text.contains("Its web build, `diacraft-web`"), "{text}");
     assert!(text.contains("built into diacraft-web: Web\n"), "{text}");
     assert!(text.contains(&format!("{:<22} 2 crates (diacraft-web 2)", "Web")), "{text}");
     assert!(!text.contains("wayland-ish") && !text.contains("diacraft-cli") && !text.contains("libmimalloc"), "{text}");
-    assert!(text.ends_with("End of the third-party licences.\n"));
+    assert!(text.ends_with("End of the third-party licenses.\n"));
     // The downloads' file is the other way round, and its first line is the one it always had.
     let (desktop, assembly) = xtask::release::licenses::notices_for(&inputs, &xtask::release::licenses::policy::OUTPUTS[0]).unwrap();
     let names: Vec<&str> = assembly.entries.iter().map(|e| e.name.as_str()).collect();
     assert_eq!(names, ["shared", "wayland-ish"]);
-    assert!(desktop.starts_with("DiaCraft: third-party licences\n"), "{desktop}");
+    assert!(desktop.starts_with("DiaCraft: third-party licenses\n"), "{desktop}");
     assert!(desktop.contains("Its programs, `diacraft` and `diacraft-cli`"), "{desktop}");
     assert!(!desktop.contains("wasm-glue") && !desktop.contains("the web build"), "{desktop}");
 }
@@ -934,7 +934,7 @@ fn committed_web() -> String {
 #[test]
 fn the_committed_web_notices_name_the_web_program_and_hold_no_desktop_only_crate() {
     let text = committed_web();
-    assert!(text.starts_with("DiaCraft: third-party licences (the web build)\n"), "{}", &text[..80]);
+    assert!(text.starts_with("DiaCraft: third-party licenses (the web build)\n"), "{}", &text[..80]);
     for word in ["diacraft-web", "Web ", "wasm-bindgen", "web-sys", "js-sys", "wgpu", "The Rust standard library", "Hack-Regular.txt", "UFL.txt"] {
         assert!(text.contains(word), "the web notices do not say `{word}`");
     }
@@ -943,7 +943,7 @@ fn the_committed_web_notices_name_the_web_program_and_hold_no_desktop_only_crate
         assert!(!text.contains(word), "the web notices hold `{word}`, which is not in the web build");
     }
     assert!(text.len() > 50_000 && text.len() < 2 * 1024 * 1024, "{} bytes", text.len());
-    assert!(text.ends_with("End of the third-party licences.\n"));
+    assert!(text.ends_with("End of the third-party licenses.\n"));
     // A line of every crate points at a text that exists.
     let texts = text
         .lines()

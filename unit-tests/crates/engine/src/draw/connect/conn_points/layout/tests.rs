@@ -146,11 +146,11 @@ fn a_polyline_vertex_is_a_share_or_a_plain_length_by_its_constructors_type() {
 }
 
 #[test]
-fn the_ways_out_the_types_and_the_outward_normal() {
-    assert_eq!(common_way_out(&[]), None);
-    assert_eq!(common_way_out(&[(0.0, 1.0), (0.0, 1.0)]), Some((0.0, 1.0)));
-    assert_eq!(common_way_out(&[(0.0, 1.0), (1.0, 0.0)]), None);
-    assert_eq!(common_way_out(&[(0.0, 0.0), (0.0, 0.0)]), Some((0.0, 0.0)), "all nothing gives nothing");
+fn the_shared_directions_the_types_and_the_outward_normal() {
+    assert_eq!(common_direction(&[]), None);
+    assert_eq!(common_direction(&[(0.0, 1.0), (0.0, 1.0)]), Some((0.0, 1.0)));
+    assert_eq!(common_direction(&[(0.0, 1.0), (1.0, 0.0)]), None);
+    assert_eq!(common_direction(&[(0.0, 0.0), (0.0, 0.0)]), Some((0.0, 0.0)), "all nothing gives nothing");
     assert_eq!(common_kind(&[]), 0.0);
     assert_eq!(common_kind(&[2.0, 2.0]), 2.0);
     assert_eq!(common_kind(&[0.0, 2.0]), 0.0);
@@ -179,4 +179,20 @@ fn a_length_is_told_in_millimetres_whole_or_to_a_tenth() {
     assert_eq!(millimetres(0.0625), "1.6");
     assert_eq!(millimetres(0.03125), "0.8");
     assert_eq!(millimetres(0.125), "3.2");
+}
+
+#[test]
+fn a_new_point_faces_into_the_shape_and_one_of_type_1_out_of_it() {
+    let (up, down, along) = ((0.0, 1.0), (0.0, -1.0), (1.0, 0.0));
+    for kind in [0.0, 2.0] {
+        assert_eq!(new_direction(None, up, kind), down, "type {kind}");
+        assert_eq!(new_direction(Some(down), up, kind), down, "type {kind}");
+        assert_eq!(new_direction(Some(up), up, kind), down, "the points beside it face out, type {kind}");
+    }
+    assert_eq!(new_direction(None, up, 1.0), up);
+    assert_eq!(new_direction(Some(up), up, 1.0), up);
+    // A direction along the edge, none at all, and an edge that encloses nothing.
+    assert_eq!(new_direction(Some(along), up, 0.0), along);
+    assert_eq!(new_direction(Some((0.0, 0.0)), up, 0.0), (0.0, 0.0));
+    assert_eq!(new_direction(Some(up), (0.0, 0.0), 0.0), up);
 }

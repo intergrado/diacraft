@@ -6,7 +6,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::hash::{BuildHasher, Hash, Hasher};
 use std::sync::Arc;
 
-use diacraft_doc::{Document, Links, MAX_STYLES, SharedVec, Sheet, Style};
+use diacraft_doc::{Document, Links, MAX_STYLES, SharedVec, Sheet, Style, StyleNumbers};
 
 use super::fingerprint::Fingerprint;
 use super::meter::Meter;
@@ -31,8 +31,8 @@ struct Target {
     /// Of each name looked for, the styles of that name by definition.
     hashed: HashMap<StyleName, ByPrint>,
     random: RandomState,
-    /// The `ID` the next style added gets.
-    next: u32,
+    /// The `ID`s that the styles added get.
+    numbers: StyleNumbers,
 }
 
 /// The styles one master's links reach.
@@ -126,7 +126,7 @@ impl Styles {
         reached.order.iter().filter_map(|id| self.source.as_ref()?.1.get(id).map(Arc::clone)).collect()
     }
 
-    /// Where the styles of `reached` go in the target: each found by name and definition, else added under the next free `ID`. A style's dependencies come first in
+    /// Where the styles of `reached` go in the target: each found by name and definition, else added under a number of its own ([`StyleNumbers`]). A style's dependencies come first in
     /// `reached`, so its links are mapped when its turn comes. **The target's styles of a name are hashed by definition once, the first time a style of that name is
     /// looked for, and charged to the meter**, so each style is compared with the one or two of the target's that hash as it does and not with every style of its name
     /// (65,536 styles of one name against a chain of 20,000 would be a billion comparisons of sheets). → the map for the links of the master, and the styles to add,
@@ -194,8 +194,7 @@ impl Styles {
                     if doc.styles.len().saturating_add(added.len()) >= MAX_STYLES {
                         return Err(Refusal::Limit("styles"));
                     }
-                    let new_id = target.next;
-                    target.next = target.next.checked_add(1).ok_or(Refusal::Limit("style ids"))?;
+                    let new_id = target.numbers.take(style.name_u.as_deref(), style.name.as_deref()).ok_or(Refusal::Limit("style ids"))?;
                     // The copy's `ID` is the one it is given: the text of the stencil's (`ID="03"`) is not kept, or a save would write it.
                     let copy = Style {
                         id: new_id,
@@ -235,8 +234,8 @@ fn target_of(doc: &Document, meter: &mut Meter) -> Result<Target, Refusal> {
     for style in doc.styles.iter() {
         by_name.entry((style.name_u.clone(), style.name.clone())).or_default().push(Arc::clone(style));
     }
-    let next = doc.styles.iter().map(|s| s.id).max().map_or(Some(1), |h| h.checked_add(1)).ok_or(Refusal::Limit("style ids"))?.max(1);
-    Ok(Target { by_name, hashed: HashMap::new(), random: RandomState::new(), next })
+    let numbers = StyleNumbers::beside(doc.styles.iter().map(|style| style.id));
+    Ok(Target { by_name, hashed: HashMap::new(), random: RandomState::new(), numbers })
 }
 
 fn link_in(map: &StyleMap, link: Option<u32>) -> Option<u32> {

@@ -63,9 +63,8 @@ fn a_prefixed_part_with_a_byte_order_mark_and_the_older_namespace_is_patched_in_
         out.contains("<v:Shape ID=\"7\"><v:Cell N=\"PinX\" V=\"1\"/><v:Text>t</v:Text></v:Shape>"),
         "a new shape is written in the part's prefix: {out}"
     );
-    // A parser reads CR LF between elements as LF (XML 1.0 section 2.11), so the white space of a part that is written again is LF; what the
-    // part says outside its root (the declaration, the comment after it) is copied as it was.
-    assert!(out.contains("\n</v:Shapes>"), "the white space around the shapes is the original's: {out:?}");
+    // What stands beside the shapes is copied as it was, the CR of a line end with it, which a tree of the part would not hold (XML 1.0 section 2.11).
+    assert!(out.contains("\r\n</v:Shapes>\r\n</v:PageContents>"), "the white space around the shapes is the original's: {out:?}");
     // It reads back, in the same namespace, with the new shape.
     let (back, report) = read(&written.bytes, &diacraft_vsdx::Limits::default()).unwrap();
     assert_eq!(back.pages.get(0).unwrap().shapes.len(), 2);
@@ -311,7 +310,8 @@ fn groups_nested_as_deep_as_xml_allows_are_written_and_deeper_ones_are_refused_n
             let written = write_with(&nested(95), None, &WriteOptions::default()).unwrap_or_else(|e| panic!("{e}"));
             assert_eq!(written.read_back.stats.max_shape_depth, 96);
             let error = write_with(&nested(120), None, &WriteOptions::default()).unwrap_err();
-            assert!(matches!(error, WriteError::SelfCheck(_)), "{error}");
+            assert!(matches!(error, WriteError::Limit(_)), "{error}");
+            assert!(error.for_a_person().contains("groups lie inside each other too many times for a VSDX file"), "{error}");
             let error = write_with(&nested(250), None, &WriteOptions::default()).unwrap_err();
             assert!(matches!(error, WriteError::Limit(_)), "{error}");
         })

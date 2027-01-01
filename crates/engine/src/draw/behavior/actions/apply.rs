@@ -2,6 +2,9 @@
 //!
 //! * A shape on a locked layer is refused, and so is a group with a member on one.
 //! * A cell an effect writes must be on the shape; `GUARD` is honoured (the write of the ShapeSheet window, without `force`); a cell that holds what the effect would write is not written.
+//! * A choice may write more than its cell, and a change of a BPMN event's type brings its trigger with it (`stencil::hooks::also_written`, `retype`). A trigger chosen takes away the one
+//!   that the event keeps (`choice_forgets`).
+//! * The kind that a BPMN flow may not have where it is, is refused in words (`stencil::hooks::asked_of_flow`).
 //! * A `Checked` cell follows a choice or a toggle only where it holds a constant: a formula follows what it names.
 //! * Every number read from the drawing is held to a finite range before it is used.
 
@@ -9,10 +12,12 @@ use diacraft_doc::{CellAddr, Document, Resolver, RowKey, SectionKey, SheetRef};
 use diacraft_formula::Expr;
 
 use super::own::{Behaviour, Bound, Literal, Local, MAX_STEP, RowBehaviour};
+use crate::draw::guard_hold::{self, Guarded};
 use crate::draw::sheet::{self, Write};
 use crate::draw::worked::Worked;
 use crate::draw::{MAX_COORD, Problem, Reader, require_shape};
 use crate::sheetview::Target;
+use crate::stencil::hooks::{also_written, asked_of_flow, choice_forgets, retype, retypes};
 use crate::text::shown;
 
 /// A size within this of the default one is the default one.
@@ -25,11 +30,22 @@ struct On {
     id: u32,
 }
 
+/// What running a behaviour has to tell.
+#[derive(Debug, Default)]
+pub(crate) struct Ran {
+    /// The containers on locked layers a resize passed over.
+    pub passed: Vec<u32>,
+    /// What a choice could not keep, in words.
+    pub notes: Vec<String>,
+    /// The sizes a `GUARD` kept from a resize.
+    pub guarded: Guarded,
+}
+
 /// The number and the text a cell holds, each `None` where it holds none.
 type Holds = (Option<f64>, Option<String>);
 
 /// Does what `behaviour` says to the shape `id` of `page`; `rows` are the declared rows of its menu (the group of a choice is among them) and `above` the floor of the `ID`s of any shape it
-/// makes (`Session::id_floor`). → the containers on locked layers a resize passed over. A dialog writes nothing.
+/// makes (`Session::id_floor`). → what it has to tell. A dialog writes nothing.
 pub(crate) fn run(
     doc: &mut Document,
     (page, id): (u32, u32),
@@ -37,27 +53,19 @@ pub(crate) fn run(
     behaviour: Behaviour,
     rows: &[RowBehaviour],
     above: u32,
-) -> Result<Vec<u32>, Problem> {
+) -> Result<Ran, Problem> {
     let on = On { page, id };
     if matches!(behaviour, Behaviour::Open(_)) {
-        return Ok(Vec::new());
+        return Ok(Ran::default());
     }
     refuse_locked(doc, on)?;
     match behaviour {
         Behaviour::Open(_) => {}
-        Behaviour::RestoreDefaultSize => return restore_default_size(doc, on),
-        Behaviour::Choose { cell, value } => {
-            let mut writes = Vec::new();
-            put(doc, on, cell, value, &mut writes)?;
-            for other in rows {
-                if let Behaviour::Choose { cell: theirs, .. } = other.behaviour
-                    && theirs == cell
-                {
-                    check(doc, on, other.row, other.row.eq_ignore_ascii_case(row), &mut writes)?;
-                }
-            }
-            write(doc, writes)?;
+        Behaviour::RestoreDefaultSize => {
+            let (passed, guarded) = restore_default_size(doc, on)?;
+            return Ok(Ran { passed, notes: Vec::new(), guarded });
         }
+        Behaviour::Choose { cell, value } => return Ok(Ran { notes: choose(doc, on, row, (cell, value), rows)?, ..Ran::default() }),
         Behaviour::Toggle { cell } => {
             let turned = number(doc, on, cell)? == 0.0;
             let mut writes = Vec::new();
@@ -81,8 +89,43 @@ pub(crate) fn run(
             (maker.run)(doc, page, id, above)?;
             crate::draw::settle(doc, &before, page, &[id], &[])?;
         }
+        Behaviour::Tell(teller) => {
+            let before = doc.clone();
+            let notes = (teller.run)(doc, page, id)?;
+            crate::draw::settle(doc, &before, page, &[id], &[])?;
+            return Ok(Ran { notes, ..Ran::default() });
+        }
     }
-    Ok(Vec::new())
+    Ok(Ran::default())
+}
+
+/// The choice of `value` in `cell` by the menu row `row`: the writes it makes, and the ticks of the group's rows. → what it could not keep, and what was not looked at.
+fn choose(doc: &mut Document, on: On, row: &str, (cell, value): (Local, Literal), rows: &[RowBehaviour]) -> Result<Vec<String>, Problem> {
+    let mut notes = asked_of_flow(doc, on.page, on.id, cell, value)?;
+    let mut writes = Vec::new();
+    // What the cell takes: the value chosen, or what takes its place.
+    let mut takes = value;
+    if let Some(kind) = retypes(doc, on.page, on.id, cell, value)? {
+        notes.extend(retype(doc, on.page, on.id, kind)?);
+    } else {
+        for (written, what) in also_written(doc, on.page, on.id, cell, value)? {
+            if written == cell {
+                takes = what;
+            }
+            put(doc, on, written, what, &mut writes)?;
+        }
+    }
+    for other in rows {
+        if let Behaviour::Choose { cell: theirs, value: their_value } = other.behaviour
+            && theirs == cell
+        {
+            let ticked = if takes == value { other.row.eq_ignore_ascii_case(row) } else { their_value == takes };
+            check(doc, on, other.row, ticked, &mut writes)?;
+        }
+    }
+    write(doc, writes)?;
+    choice_forgets(doc, on.page, on.id, cell)?;
+    Ok(notes)
 }
 
 /// Writes each value to its cell of the shape `id` of `page`, all or nothing, leaving a cell that holds its value already: what a [`Behaviour::Run`] handler does that sets more than one cell.
@@ -133,7 +176,7 @@ fn held(doc: &Document, on: On, addr: &CellAddr) -> Result<Option<Holds>, Proble
 }
 
 /// Whether the cell of a choice holds its value.
-pub(super) fn holds(doc: &Document, page: u32, id: u32, local: Local, value: Literal) -> Result<bool, Problem> {
+pub(crate) fn holds(doc: &Document, page: u32, id: u32, local: Local, value: Literal) -> Result<bool, Problem> {
     Ok(held(doc, On { page, id }, &address(local))?.is_some_and(|(number, text)| same(value, number, text.as_deref())))
 }
 
@@ -257,7 +300,7 @@ fn is_number_literal(text: &str) -> bool {
 }
 
 /// `Width` and `Height` back to the default size, the pin where it is; one resize, as the resize command makes it.
-fn restore_default_size(doc: &mut Document, on: On) -> Result<Vec<u32>, Problem> {
+fn restore_default_size(doc: &mut Document, on: On) -> Result<(Vec<u32>, Guarded), Problem> {
     let at = require_shape(doc, on.page, on.id)?;
     let sheet = SheetRef::Shape(at.clone());
     let (now, locks) = {
@@ -276,7 +319,7 @@ fn restore_default_size(doc: &mut Document, on: On) -> Result<Vec<u32>, Problem>
     let height = default_size(doc, on, "DefaultHeight", scale)?;
     let (new_width, new_height) = ((width - now.0).abs() > SAME_SIZE, (height - now.1).abs() > SAME_SIZE);
     if !new_width && !new_height {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), Guarded::default()));
     }
     let (lock_width, lock_height, lock_aspect) = locks;
     for (held, cell) in [(lock_width && new_width, "LockWidth"), (lock_height && new_height, "LockHeight")] {
@@ -291,8 +334,12 @@ fn restore_default_size(doc: &mut Document, on: On) -> Result<Vec<u32>, Problem>
     // The corner that keeps the pin: the local pin of the new size, worked out on a copy.
     let corner = {
         let mut trial = doc.clone();
-        crate::draw::write_length(&mut trial, &sheet, "Width", width)?;
-        crate::draw::write_length(&mut trial, &sheet, "Height", height)?;
+        // A size a guard keeps stays: the resize below holds it too.
+        for (name, value) in [("Width", width), ("Height", height)] {
+            if !guard_hold::keeps(&Reader::new(doc), &sheet, name) {
+                crate::draw::write_length(&mut trial, &sheet, name, value)?;
+            }
+        }
         let local =
             |name: &str| crate::draw::shapes::evaluate_number(&trial, &sheet, name).unwrap_or_else(|| Reader::new(&trial).number(&sheet, name));
         let loc = (local("LocPinX"), local("LocPinY"));
@@ -301,11 +348,12 @@ fn restore_default_size(doc: &mut Document, on: On) -> Result<Vec<u32>, Problem>
         let back = pose.up_vector(loc);
         reader.parent_to_page(&at, (pose.pin.0 - back.0, pose.pin.1 - back.1))
     };
-    crate::draw::resize_shape(doc, on.page, on.id, corner.0, corner.1, width, height)?;
+    let before = doc.clone();
+    let crate::draw::Sizing { guarded, .. } = crate::draw::resize_shape(doc, on.page, on.id, corner.0, corner.1, width, height)?;
     crate::draw::fit_page(doc, on.page, &[on.id])?;
-    let passed = crate::draw::container::changed(doc, on.page, &[on.id])?.locked;
+    let passed = crate::draw::container::changed(doc, &before, on.page, &[on.id])?.locked;
     crate::snap::hold::hold_shapes(doc, on.page, &[on.id], &holds)?;
-    Ok(passed)
+    Ok((passed, guarded))
 }
 
 #[cfg(test)]

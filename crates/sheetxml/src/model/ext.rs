@@ -9,6 +9,7 @@
 //! owner's native slot as a kept element named `kind[key]`; the record takes it back when it is written, and one whose record is gone is dropped.
 
 mod held;
+mod text_links;
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -568,10 +569,10 @@ impl Encoder<'_> {
         Ok(())
     }
 
-    /// A text's ODF data: what its markup kept, and its paragraphs by ordinal. The unknown content of a record with no slot is kept under its kind and a
+    /// A text's ODF data: what its markup kept, its paragraphs by ordinal, and where its links stand. The unknown content of a record with no slot is kept under its kind and a
     /// key made of the ordinals (`paragraph[p]`, `run[p.r]`, `text-style[p]` or `text-style[p.r]`, `held-style[p.group.n]` or `held-style[p.r.group.n]`, where `n` is the ordinal of the value among those of its group in its style; see [`Ordinals`]).
     pub(super) fn odf_text(&mut self, t: &OdfText, o: &mut El, keyed: &mut Keyed<'_>) -> Result<(), CodecError> {
-        let OdfText { kept, paragraphs } = t;
+        let OdfText { kept, paragraphs, links } = t;
         self.kept_into(o, kept)?;
         for (p, paragraph) in paragraphs.iter().enumerate() {
             let OdfParagraph { style, characters, runs, element, levels } = paragraph;
@@ -603,7 +604,7 @@ impl Encoder<'_> {
             self.take_keyed(&mut e, keyed, "paragraph", &key)?;
             self.add(o, e)?;
         }
-        Ok(())
+        self.text_links(o, links.as_deref())
     }
 
     /// The `text-style` child of a paragraph or a run, when the style names something, has a stamp, holds a value or has unknown content kept for it.
@@ -1187,28 +1188,6 @@ impl Dec<'_> {
             d.rest_child(&mut rest, child, csc)
         })?;
         *out = OdfRow { kept: Kept { raw: rest.raw, kept: rest.kept }, style_name, held };
-        Ok(())
-    }
-
-    /// The `odf` element of a text. The ordinals of its paragraphs and runs make the keys of the unknown content its records kept (see [`Encoder::odf_text`]).
-    pub(super) fn odf_text(&mut self, o: &El, sc: &Scope<Ours>, out: &mut OdfText) -> Result<(), CodecError> {
-        self.fields(o, sc, |_, _, _| Ok(false))?;
-        // What a newer build wrote on the element is kept with what the data form keeps: its attributes first, and its elements after the nodes the data form kept.
-        let mut rest = Rest { raw: self.native_attrs(sc)?, ..Rest::default() };
-        let mut paragraphs: Vec<OdfParagraph> = Vec::new();
-        let mut unknown = Passthrough::new();
-        self.children(o, sc, Some(&mut unknown), |d, child, local, csc| {
-            if local == el::PARAGRAPH {
-                let p = paragraphs.len();
-                paragraphs.push(d.paragraph(p, child, csc)?);
-                return Ok(true);
-            }
-            d.rest_child(&mut rest, child, csc)
-        })?;
-        if !unknown.is_empty() {
-            rest.kept.nodes_mut().append(unknown.nodes_mut());
-        }
-        *out = OdfText { kept: Kept { raw: rest.raw, kept: rest.kept }, paragraphs };
         Ok(())
     }
 

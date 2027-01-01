@@ -15,6 +15,7 @@ use egui::{Context, CornerRadius, EventFilter, Id, Key, Modifiers, Rect, RichTex
 use serde_json::{Value, json};
 
 use crate::app::DiacraftApp;
+use crate::commands::refusal::refusal_words;
 use crate::help::ScreenTips as _;
 use crate::ribbon::controls::{Cx, chosen};
 use crate::tile_pictures::{TilePictures, sample_picture};
@@ -73,7 +74,7 @@ impl DiacraftApp {
                     }
                     self.ui.org_styles.error = None;
                 }
-                Err(e) => self.ui.org_styles.error = Some(e.to_string()),
+                Err(e) => self.ui.org_styles.error = Some(refusal_words(&e)),
             }
             self.ui.org_styles.list = list;
         }

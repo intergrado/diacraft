@@ -4,9 +4,11 @@
 #![allow(clippy::approx_constant, reason = "a share of a box written to three places is data, not a mathematical constant")]
 
 mod paths;
+mod redrawn;
 
 use crate::stencil::{Flag, PathSpec, Seg, fh, fw, mix};
 use paths::{arc, on, open, paper, solid, to, unless};
+pub(super) use redrawn::{DATABASE_SIDE, MULTI_DOCUMENT, MULTI_PROCESS};
 
 /// A closed polygon through shares of the box.
 macro_rules! poly {
@@ -103,27 +105,6 @@ pub(super) static LINED_SHADED: [PathSpec; 3] = [
     BOX,
     unless("User.Shading<>2", false, &[to(0.03, 0.0), on(0.03, 1.0), to(0.065, 0.0), on(0.065, 1.0), to(0.1, 0.0), on(0.1, 1.0)]),
     unless("User.Shading<>3", true, &[to(0.0, 0.0), on(0.125, 0.0), on(0.125, 1.0), on(0.0, 1.0), on(0.0, 0.0)]),
-];
-
-/// Three offset copies of a step's rectangle, toward the top right: the back two as strokes, the front one filled.
-pub(super) static MULTI_PROCESS: [PathSpec; 3] = [
-    stroke![(0.16, 0.84), (0.16, 1.0), (1.0, 1.0), (1.0, 0.24), (0.92, 0.24)],
-    stroke![(0.08, 0.76), (0.08, 0.92), (0.92, 0.92), (0.92, 0.16), (0.84, 0.16)],
-    poly![(0.0, 0.0), (0.84, 0.0), (0.84, 0.76), (0.0, 0.76)],
-];
-
-/// Three offset wavy-footed pages, toward the top right.
-pub(super) static MULTI_DOCUMENT: [PathSpec; 3] = [
-    stroke![(0.16, 0.84), (0.16, 1.0), (1.0, 1.0), (1.0, 0.3), (0.92, 0.3)],
-    stroke![(0.08, 0.76), (0.08, 0.92), (0.92, 0.92), (0.92, 0.22), (0.84, 0.22)],
-    solid(&[
-        to(0.0, 0.1),
-        on(0.0, 0.76),
-        on(0.84, 0.76),
-        on(0.84, 0.1),
-        Seg::RelativeCubic { first: (0.75, -0.12), second: (0.25, 0.32), end: (0.0, 0.12) },
-        on(0.0, 0.1),
-    ]),
 ];
 
 /// A box whose top edge slopes up from left to right.
@@ -260,14 +241,27 @@ pub(super) static AND_GATE: [PathSpec; 1] = [solid(&[to(0.0, 0.0), on(1.0, 0.0),
 pub(super) static PRIORITY_AND_GATE: [PathSpec; 2] =
     [solid(&[to(0.0, 0.0), on(1.0, 0.0), on(1.0, 0.5), arc((0.0, 0.5), (0.5, 1.0), 0.5, 0.5), on(0.0, 0.0)]), stroke![(0.0, 0.2), (1.0, 0.2)]];
 
-const OR_BODY: PathSpec =
-    solid(&[to(0.0, 0.0), arc((0.5, 1.0), (0.12, 0.62), 0.9, 1.1), arc((1.0, 0.0), (0.88, 0.62), 0.9, 1.1), arc((0.0, 0.0), (0.5, 0.16), 0.7, 0.4)]);
+/// A pointed arch with a hollow lower edge.
+pub(super) static OR_GATE: [PathSpec; 1] = [solid(&[
+    to(0.0, 0.0),
+    Seg::RelativeCubic { first: (0.018000, 0.083333), second: (0.031982, 0.167637), end: (0.054000, 0.250000) },
+    Seg::RelativeCubic { first: (0.076596, 0.334528), second: (0.102326, 0.418438), end: (0.134000, 0.500000) },
+    Seg::RelativeCubic { first: (0.167206, 0.585506), second: (0.203888, 0.670132), end: (0.249000, 0.750000) },
+    Seg::RelativeCubic { first: (0.278737, 0.802647), second: (0.308115, 0.857375), end: (0.351000, 0.900000) },
+    Seg::RelativeCubic { first: (0.393424, 0.942167), second: (0.450333, 0.966667), end: (0.500000, 1.000000) },
+    Seg::RelativeCubic { first: (0.549667, 0.966667), second: (0.606576, 0.942167), end: (0.649000, 0.900000) },
+    Seg::RelativeCubic { first: (0.691885, 0.857375), second: (0.721263, 0.802647), end: (0.751000, 0.750000) },
+    Seg::RelativeCubic { first: (0.796112, 0.670132), second: (0.832794, 0.585506), end: (0.866000, 0.500000) },
+    Seg::RelativeCubic { first: (0.897674, 0.418438), second: (0.923404, 0.334528), end: (0.946000, 0.250000) },
+    Seg::RelativeCubic { first: (0.968018, 0.167637), second: (0.982000, 0.083333), end: (1.000000, 0.000000) },
+    Seg::Arc { to: (fw(0.0), fh(0.0)), via: (fw(0.5), fh(0.083333)) },
+])];
 
-pub(super) static OR_GATE: [PathSpec; 1] = [OR_BODY];
-
-pub(super) static XOR_GATE: [PathSpec; 2] = [
+pub(super) static XOR_GATE: [PathSpec; 4] = [
     solid(&[to(0.0, 0.1), arc((0.5, 1.0), (0.12, 0.68), 0.9, 1.1), arc((1.0, 0.1), (0.88, 0.68), 0.9, 1.1), arc((0.0, 0.1), (0.5, 0.25), 0.7, 0.4)]),
     open(&[to(0.0, 0.0), arc((1.0, 0.0), (0.5, 0.15), 0.7, 0.4)]),
+    open(&[to(0.25, 0.12), on(0.25, 0.0)]),
+    open(&[to(0.75, 0.12), on(0.75, 0.0)]),
 ];
 
 /// A house: a square under a pointed roof.
@@ -328,11 +322,8 @@ pub(super) static CIRCLE_IN_SQUARE: [PathSpec; 2] = [BOX, oval!(0.5, 0.5, 0.42, 
 /// A broad arrow pointing right.
 pub(super) static BROAD_ARROW: [PathSpec; 1] = [poly![(0.0, 0.25), (0.6, 0.25), (0.6, 0.0), (1.0, 0.5), (0.6, 1.0), (0.6, 0.75), (0.0, 0.75)]];
 
-/// A triangle pointing down over a short arrow coming in from the left.
-pub(super) static INBOUND: [PathSpec; 2] = [
-    poly![(0.3, 1.0), (1.0, 1.0), (0.65, 0.3)],
-    poly![(0.0, 0.18), (0.35, 0.18), (0.35, 0.08), (0.55, 0.22), (0.35, 0.36), (0.35, 0.26), (0.0, 0.26)],
-];
+/// A triangle on its point.
+pub(super) static INBOUND: [PathSpec; 1] = [poly![(0.0, 1.0), (1.0, 1.0), (0.5, 0.0)]];
 
 /// The delay shape: a flat left side and a half-round right side.
 pub(super) static DELAY: [PathSpec; 1] = [solid(&[to(0.0, 0.0), on(0.7, 0.0), arc((0.7, 1.0), (1.0, 0.5), 0.3, 0.5), on(0.0, 1.0), on(0.0, 0.0)])];
@@ -341,9 +332,21 @@ pub(super) static DELAY: [PathSpec; 1] = [solid(&[to(0.0, 0.0), on(0.7, 0.0), ar
 pub(super) static ISSUE: [PathSpec; 3] =
     [OVAL, open(&[to(0.5, 0.78), on(0.5, 0.38)]), open(&[to(0.47, 0.24), on(0.53, 0.24), on(0.53, 0.3), on(0.47, 0.3), on(0.47, 0.24)])];
 
-/// Two small circles joined by a short bar.
-pub(super) static CONNECTED_ISSUES: [PathSpec; 3] =
-    [oval!(0.25, 0.5, 0.22, 0.22, true), poly![(0.45, 0.45), (0.55, 0.45), (0.55, 0.55), (0.45, 0.55)], oval!(0.75, 0.5, 0.22, 0.22, true)];
+/// A cross that lies on its corners.
+pub(super) static CONNECTED_ISSUES: [PathSpec; 1] = [poly![
+    (0.0, 0.2),
+    (0.2, 0.0),
+    (0.5, 0.3),
+    (0.8, 0.0),
+    (1.0, 0.2),
+    (0.7, 0.5),
+    (1.0, 0.8),
+    (0.8, 1.0),
+    (0.5, 0.7),
+    (0.2, 1.0),
+    (0.0, 0.8),
+    (0.3, 0.5),
+]];
 
 /// A square with cut corners.
 pub(super) static OCTAGON: [PathSpec; 1] =
@@ -361,7 +364,6 @@ pub(super) static SYSTEM_SUPPORT: [PathSpec; 2] = [BOX, open(&[to(0.0, 0.08), on
 pub(super) static SYSTEM_FUNCTION: [PathSpec; 2] = [BOX, open(&[to(0.08, 0.0), on(0.08, 1.0), to(0.15, 0.0), on(0.15, 1.0)])];
 /// A mark that is filled unless White Fill made it hollow: the dress's fill reads `User.WhiteFill`.
 pub(super) static MARK_CIRCLE: [PathSpec; 1] = [OVAL];
-pub(super) static MARK_ARROW: [PathSpec; 1] = [poly![(0.0, 0.3), (0.55, 0.3), (0.55, 0.05), (1.0, 0.5), (0.55, 0.95), (0.55, 0.7), (0.0, 0.7)]];
 pub(super) static MARK_TRIANGLE: [PathSpec; 1] = [poly![(0.0, 1.0), (1.0, 1.0), (0.5, 0.0)]];
 pub(super) static MARK_SQUARE: [PathSpec; 1] = [BOX];
 
@@ -374,18 +376,30 @@ pub(super) static SELECTABLE: [PathSpec; 5] = [
     stroke![(0.83, 0.25), (0.92, 0.25), (0.92, 0.75), (0.83, 0.75), (0.83, 0.25)],
 ];
 
-/// A rectangle with a curved arrow along its top that turns back on itself.
-pub(super) static LOOP_TOP: [PathSpec; 3] = [
-    poly![(0.0, 0.0), (1.0, 0.0), (1.0, 0.7), (0.0, 0.7)],
-    open(&[to(0.8, 0.7), arc((0.2, 0.7), (0.5, 0.98), 0.3, 0.28)]),
-    poly![(0.12, 0.8), (0.28, 0.8), (0.2, 0.7)],
+/// An ellipse in four clockwise pieces, each ending in a filled arrowhead, with a dot at the first piece's start.
+pub(super) static LOOP_TOP: [PathSpec; 9] = [
+    oval!(0.0, 0.57, 0.018, 0.03, true),
+    open(&[to(0.004924, 0.57), arc((0.375458, 0.984241), (0.127333, 0.833346), 0.5, 0.5)]),
+    poly![(0.455, 0.997971), (0.371467, 1.048459), (0.379449, 0.920023)],
+    open(&[to(0.545, 0.997971), arc((0.962200, 0.690713), (0.796504, 0.902598), 0.5, 0.5)]),
+    poly![(0.995076, 0.57), (0.997473, 0.717398), (0.926927, 0.664028)],
+    open(&[to(0.995076, 0.43), arc((0.624542, 0.015759), (0.872667, 0.166654), 0.5, 0.5)]),
+    poly![(0.545, 0.002029), (0.628533, -0.048459), (0.620551, 0.079977)],
+    open(&[to(0.455, 0.002029), arc((0.037800, 0.309287), (0.203496, 0.097402), 0.5, 0.5)]),
+    poly![(0.004924, 0.43), (0.002527, 0.282602), (0.073073, 0.335972)],
 ];
 
-/// A square with a curved arrow round its corner.
-pub(super) static LOOP_CORNER: [PathSpec; 3] = [
-    poly![(0.0, 0.0), (0.75, 0.0), (0.75, 0.75), (0.0, 0.75)],
-    open(&[to(0.55, 0.75), arc((0.75, 0.55), (0.93, 0.93), 0.32, 0.32)]),
-    poly![(0.65, 0.6), (0.85, 0.6), (0.75, 0.48)],
+/// A circle of eight filled arrowheads that run clockwise round it.
+pub(super) static LOOP_CORNER: [PathSpec; 9] = [
+    open(&[Seg::Ellipse]),
+    poly![(1.0, 0.5), (1.046, 0.595), (0.954, 0.595)],
+    poly![(0.853_553_391, 0.853_553_391), (0.818_905_158, 0.953_255_447), (0.753_851_334, 0.888_201_623)],
+    poly![(0.5, 1.0), (0.405, 1.046), (0.405, 0.954)],
+    poly![(0.146_446_609, 0.853_553_391), (0.046_744_553, 0.818_905_158), (0.111_798_377, 0.753_851_334)],
+    poly![(0.0, 0.5), (-0.046, 0.405), (0.046, 0.405)],
+    poly![(0.146_446_609, 0.146_446_609), (0.181_094_842, 0.046_744_553), (0.246_148_666, 0.111_798_377)],
+    poly![(0.5, 0.0), (0.595, -0.046), (0.595, 0.046)],
+    poly![(0.853_553_391, 0.146_446_609), (0.953_255_447, 0.181_094_842), (0.888_201_623, 0.246_148_666)],
 ];
 
 /// A small arrow bending back on itself.
@@ -407,6 +421,10 @@ pub(super) static FEEDBACK: [PathSpec; 1] = [solid(&[
 /// A frame with a heading row and two rules that make three bands below it (the bands' count and width are the handle's, which is not drawn yet).
 pub(super) static CROSS_FUNCTION: [PathSpec; 2] =
     [BOX, open(&[to(0.0, 0.9), on(1.0, 0.9), to(0.333, 0.0), on(0.333, 0.9), to(0.667, 0.0), on(0.667, 0.9)])];
+
+/// The same chart on its side: a heading column at the left and two rules that make three level bands beside it.
+pub(super) static CROSS_FUNCTION_ACROSS: [PathSpec; 2] =
+    [BOX, open(&[to(0.1, 0.0), on(0.1, 1.0), to(0.1, 0.333), on(1.0, 0.333), to(0.1, 0.667), on(1.0, 0.667)])];
 
 /// A titled frame split down the middle, with arrows pointing in from each side toward the centre line.
 pub(super) static FORCE_FIELD: [PathSpec; 8] = [

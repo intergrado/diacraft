@@ -5,8 +5,9 @@
 use std::sync::Arc;
 
 use diacraft_doc::{CellName, Document, Shape, ShapeList};
-use diacraft_odg::SaveNote;
+use diacraft_odg::{Limits, SaveNote, read};
 
+use crate::ext::carry::repack;
 use crate::package::flat_write::{picture_shape, small_png};
 use crate::support::drawing::{Drawing, cm};
 use crate::write::plan::write_core::{Open, custom, move_by, open, open_bytes, part, real, set_num};
@@ -345,6 +346,65 @@ fn the_precision_of_a_groups_frame_grows_with_its_size() {
     assert_eq!(kept(-2.5e-6), 0, "either way");
     assert_eq!(kept(4e-6), 1, "4E-6 is past it: the frame is kept");
     assert_eq!(kept(-4e-6), 1);
+}
+
+/// A turned group keeps its turn when a member that reaches the box's edge is a hundredth of a millimetre wider, so that the box is wider too.
+#[test]
+fn a_turned_group_whose_member_side_moves_a_grid_step_keeps_its_turn() {
+    let mut o = open(&Drawing::a4().page(&custom("s1", "1cm")));
+    let first = o.index.next_id(0).unwrap();
+    let mut g = pair(first, 10.0, Some("Turned"));
+    Arc::make_mut(&mut g.sheet).cells.insert(CellName::new("Angle"), cell(None, 0.5));
+    push_shape(&mut o.doc, g);
+    let saved = real(&o.doc, &o.bytes, &o.index).unwrap_or_else(|e| panic!("not saved: {e}"));
+    assert_eq!(saved.notes, []);
+    let content = part(&saved.bytes, "content.xml");
+    // B reaches the box's right edge; A ends inside the box, and the page's own shape `s1` has A's width.
+    let (side, wider) = (r#"svg:width="3cm" svg:height="3cm""#, r#"svg:width="3.001cm" svg:height="3cm""#);
+    assert_eq!(content.matches(side).count(), 1, "{content}");
+    let edited = repack(&saved.bytes, "content.xml", |text| text.replacen(side, wider, 1));
+    let (doc, report) = read(&edited, &Limits::default()).unwrap_or_else(|e| panic!("did not read: {e}"));
+    assert_eq!(report.warned("diacraft_group_frame_stale"), 0, "{:?}", report.warnings);
+    assert!((num(&doc, &[1], "Angle") - 0.5).abs() < 1e-9, "the turn is kept: {}", num(&doc, &[1], "Angle"));
+}
+
+/// Every `rotate (...)` angle of `content` made `by` radians more.
+fn turned_more(content: &str, by: f64) -> String {
+    let mut out = String::new();
+    let mut rest = content;
+    while let Some(at) = rest.find("rotate (") {
+        let (before, from) = rest.split_at(at + "rotate (".len());
+        let Some((number, after)) = from.split_once(')') else { break };
+        let angle: f64 = number.trim().parse().expect("a rotate angle");
+        out.push_str(before);
+        out.push_str(&(angle + by).to_string());
+        out.push(')');
+        rest = after;
+    }
+    out.push_str(rest);
+    out
+}
+
+/// A group with a side of 30 cm, turned off the quarter turns, keeps its turn when its members' turns are 8E-5 radians more: that is more than the grid's tolerance alone and within the turn's.
+#[test]
+fn a_large_turned_group_whose_members_turn_a_little_more_keeps_its_turn() {
+    let mut o = open(&Drawing::a4().page(&custom("s1", "1cm")));
+    let first = o.index.next_id(0).unwrap();
+    let members = vec![member(first, "A", (30.0, 10.0), (15.0, 5.0)), member(first + 1, "B", (30.0, 10.0), (15.0, 15.0))];
+    let mut g = group(first + 2, (10.0, 12.0, 40.0, 32.0), members);
+    g.name = Some(Arc::from("Wide"));
+    g.name_u = Some(Arc::from("Wide"));
+    let angle = 23.4567_f64.to_radians();
+    Arc::make_mut(&mut g.sheet).cells.insert(CellName::new("Angle"), cell(None, angle));
+    push_shape(&mut o.doc, g);
+    let saved = real(&o.doc, &o.bytes, &o.index).unwrap_or_else(|e| panic!("not saved: {e}"));
+    assert_eq!(saved.notes, []);
+    let content = part(&saved.bytes, "content.xml");
+    assert_eq!(content.matches("rotate (").count(), 2, "{content}");
+    let edited = repack(&saved.bytes, "content.xml", |text| turned_more(&text, 8e-5));
+    let (doc, report) = read(&edited, &Limits::default()).unwrap_or_else(|e| panic!("did not read: {e}"));
+    assert_eq!(report.warned("diacraft_group_frame_stale"), 0, "{:?}", report.warnings);
+    assert!((num(&doc, &[1], "Angle") - angle).abs() < 1e-9, "the turn is kept: {}", num(&doc, &[1], "Angle"));
 }
 
 fn num_of_shape(shape: &Shape, name: &str) -> f64 {

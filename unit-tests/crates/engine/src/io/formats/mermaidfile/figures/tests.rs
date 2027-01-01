@@ -3,12 +3,13 @@ use diacraft_mermaid::Outline;
 use super::{Base, Figure, figure};
 use crate::stencil::find_master;
 
-const ALL: [Outline; 26] = [
+const ALL: [Outline; 27] = [
     Outline::Process,
     Outline::Rounded,
     Outline::Terminator,
     Outline::Subroutine,
     Outline::Cylinder,
+    Outline::LyingCylinder,
     Outline::Circle,
     Outline::Asymmetric,
     Outline::Decision,
@@ -68,6 +69,8 @@ fn a_label_stays_inside_the_line() {
                 // Half of the label, up or down, meets the side where it has come in by that share of the slant.
                 Outline::LeanLeft | Outline::Trapezoid => x / 2.0 + slant * (0.5 + y / 2.0) <= 0.5 + 1e-9,
                 Outline::Asymmetric => x / 2.0 + slant <= 0.5 + 1e-9,
+                // The face on top covers the upper fifth, and a label stands in the middle.
+                Outline::Cylinder => y <= 0.6 + 1e-9,
                 _ => true,
             };
             assert!(is_inside, "{outline:?} {label:?}: {width} by {height}");

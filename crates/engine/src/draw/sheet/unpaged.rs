@@ -179,6 +179,14 @@ pub(in crate::draw) fn work_out_written(doc: &mut Document, before: &Document, w
     })
 }
 
+/// Works out what reads the cells `written` of the document's sheet, on whatever page, and no other cell: for a command that writes rows of its own there, which only formulas that name them
+/// read. A page that reads none of them stays as its file holds it.
+pub(crate) fn work_out_readers(doc: &mut Document, written: Vec<CellAddr>) -> Result<(), Problem> {
+    let (Some(page), false) = (doc.pages.iter().next().map(|page| page.id), written.is_empty()) else { return Ok(()) };
+    let cells = written.into_iter().map(|addr| (SheetRef::Document, addr)).collect();
+    crate::draw::settle::commit_reaching_all(doc, page, &Changes { cells, ..Changes::default() })
+}
+
 #[cfg(test)]
 #[path = "../../../../../unit-tests/crates/engine/src/draw/sheet/unpaged/tests.rs"]
 mod tests;

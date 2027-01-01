@@ -933,9 +933,9 @@ fn odg_shapes_listed_glue_points_that_are_formulas_and_the_separators_of_their_d
     assert_eq!(formula(row_cell(s, "Connection", None, 4, "Y")), Some("Height*(1-User.ODFMod0/21600)"));
     close(num(row_cell(s, "Connection", None, 4, "X")), cm(2.0));
     close(num(row_cell(s, "Connection", None, 4, "Y")), cm(2.0) * 0.75);
-    // Four points, four directions from three kinds of separator: 0, 90, 180 and 270 degrees.
+    // Four points, four directions from three kinds of separator: 0, 90, 180 and 270 degrees. The last two leave the shape by their side, so their cells face into it.
     let dir = |ix: u32| (num(row_cell(s, "Connection", None, ix, "DirX")), num(row_cell(s, "Connection", None, ix, "DirY")));
-    let want = [(1.0, 0.0), (0.0, -1.0), (-1.0, 0.0), (0.0, 1.0)];
+    let want = [(1.0, 0.0), (0.0, -1.0), (1.0, 0.0), (0.0, -1.0)];
     for (i, (x, y)) in want.into_iter().enumerate() {
         let got = dir(4 + i as u32);
         close(got.0, x);

@@ -10,7 +10,8 @@ use crate::support::odg_build::part_of;
 
 /// A page of 20 by 10 inches on a background page of the name `back`.
 fn on_back(back: &str) -> Vec<u8> {
-    let size = cells(&[("PageWidth", 20.0, ""), ("PageHeight", 10.0, "")]);
+    // (The pages keep their size: these tests are of the names.)
+    let size = cells(&[("PageWidth", 20.0, ""), ("PageHeight", 10.0, ""), ("DrawingResizeType", 2.0, "")]);
     let front = PageSpec::new(1, "Page-1").sheet(&size).shapes(&rect(1, 5.0, 5.0)).attrs(r#" BackPage="2""#);
     let behind = PageSpec::new(2, back).sheet(&size).shapes(&rect(1, 15.0, 5.0)).attrs(r#" Background="1""#);
     VsdxBuilder::new().styles(&root_style("")).page(front).page(behind).build()

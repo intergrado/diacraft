@@ -21,6 +21,38 @@ fn white_space_and_empty_values_are_read_by_the_kind_of_the_cell() {
     opened.counted(&[]);
 }
 
+/// The control characters of the old format are read in string cells.
+#[test]
+fn control_characters_of_the_old_format_are_read_in_string_cells() {
+    let opened = shape(
+        "<Prop NameU='a'><Value Unit='STR'>a&#xE00A;b</Value></Prop>\
+         <Prop NameU='b'><Value Unit='STR'>&#xE000;</Value></Prop>\
+         <Misc><Comment>x&#xE009;y</Comment></Misc>",
+    );
+    let sheet = opened.sheet();
+    let prop = |name: &str| row(sheet, "Property", &RowKey::name(name));
+    assert_eq!(value(prop("a").cells.get("Value")), Some("a\nb"));
+    assert_eq!(value(prop("b").cells.get("Value")), Some(""));
+    assert_eq!(value(sheet.cell("Comment")), Some("x\ty"));
+    opened.counted(&[]);
+}
+
+/// A cell whose whole text is U+E000 alone holds the empty text, and a `Prop` row's `Value` with no unit takes the `STR` unit so that a formula reads it as text.
+#[test]
+fn a_property_value_of_a_lone_empty_control_character_is_the_empty_text() {
+    let opened = shape(
+        "<Prop NameU='p'><Value>&#xE000;</Value></Prop>\
+         <Prop NameU='n'><Value Unit='NUM'>&#xE000;</Value></Prop>",
+    );
+    let sheet = opened.sheet();
+    let prop = |name: &str| row(sheet, "Property", &RowKey::name(name));
+    let held = prop("p").cells.get("Value").expect("the cell is there");
+    assert_eq!((value(Some(held)), held.unit.as_deref()), (Some(""), Some("STR")));
+    let stated = prop("n").cells.get("Value").expect("the cell is there");
+    assert_eq!((value(Some(stated)), stated.unit.as_deref()), (Some(""), Some("NUM")));
+    opened.counted(&[]);
+}
+
 /// The earlier spelling of the 2010 edition's extension namespace is that extension.
 #[test]
 fn the_early_spelling_of_the_2010_extension_is_read_as_it() {
@@ -261,4 +293,62 @@ fn an_index_that_is_no_number_is_told() {
     let opened = open(&document("<Pages><Page ID='0'><PageSheet><Layer IX='one'><Name>L</Name></Layer></PageSheet></Page></Pages>"));
     assert_eq!(value(row(&opened.page().sheet, "Layer", &RowKey::Ix(0)).cells.get("Name")), Some("L"));
     opened.counted(&[("vdx_value_invalid", 1, &["IX=one"])]);
+}
+
+/// A layer stated by its name alone holds the seven cells a file needs, each a plain value with no formula.
+#[test]
+fn a_layer_stated_by_its_name_alone_holds_the_seven_cells() {
+    let opened = open(&document("<Pages><Page ID='0'><PageSheet><Layer IX='0'><Name>Walls</Name></Layer></PageSheet></Page></Pages>"));
+    let layer = row(&opened.page().sheet, "Layer", &RowKey::Ix(0));
+    assert_eq!(value(layer.cells.get("Name")), Some("Walls"));
+    for (name, want) in [("Visible", "1"), ("Print", "1"), ("Snap", "1"), ("Glue", "1"), ("Active", "0"), ("Lock", "0"), ("ColorTrans", "0")] {
+        assert_eq!(value(layer.cells.get(name)), Some(want), "{name}");
+        assert_eq!(formula(layer.cells.get(name)), None, "{name}");
+    }
+    assert_eq!(layer.cells.len(), 8, "the name and the seven cells: {:?}", layer.cells.keys().collect::<Vec<_>>());
+    opened.counted(&[]);
+}
+
+/// A layer keeps every cell it states, including 0 and a formula, and gets the others; a deleted row gets none.
+#[test]
+fn a_layer_keeps_what_it_states_and_gets_what_it_lacks() {
+    let opened = open(&document(
+        "<Pages><Page ID='0'><PageSheet>\
+         <Layer IX='0'><Name>Hidden</Name><Visible>0</Visible></Layer>\
+         <Layer IX='1'><Name>Inherited</Name><Print F='Inh'/></Layer>\
+         <Layer IX='2'><Name>Locked</Name><Lock F='Width*2'>5</Lock><Visible/></Layer>\
+         <Layer IX='3' Del='1'><Name>Gone</Name></Layer>\
+         </PageSheet></Page></Pages>",
+    ));
+    let sheet = &opened.page().sheet;
+    let hidden = row(sheet, "Layer", &RowKey::Ix(0));
+    assert_eq!((value(hidden.cells.get("Visible")), formula(hidden.cells.get("Visible"))), (Some("0"), None));
+    for (name, want) in [("Print", "1"), ("Snap", "1"), ("Glue", "1"), ("Active", "0"), ("Lock", "0"), ("ColorTrans", "0")] {
+        assert_eq!(value(hidden.cells.get(name)), Some(want), "{name}");
+        assert_eq!(formula(hidden.cells.get(name)), None, "{name}");
+    }
+    let inherited = row(sheet, "Layer", &RowKey::Ix(1));
+    assert_eq!((value(inherited.cells.get("Print")), formula(inherited.cells.get("Print"))), (Some("1"), None));
+    assert_eq!(value(inherited.cells.get("Visible")), Some("1"));
+    let locked = row(sheet, "Layer", &RowKey::Ix(2));
+    assert_eq!((value(locked.cells.get("Lock")), formula(locked.cells.get("Lock"))), (Some("5"), Some("Width*2")));
+    assert_eq!((value(locked.cells.get("Visible")), formula(locked.cells.get("Visible"))), (Some("1"), None));
+    let gone = row(sheet, "Layer", &RowKey::Ix(3));
+    assert!(gone.del && gone.cells.is_empty(), "a deleted row gets no cell: {:?}", gone.cells.keys().collect::<Vec<_>>());
+    opened.counted(&[]);
+}
+
+/// A layer of a master's page sheet gets the same seven cells.
+#[test]
+fn a_layer_of_a_master_s_page_sheet_holds_the_seven_cells() {
+    let opened =
+        open(&document("<Masters><Master ID='1' NameU='M'><PageSheet><Layer IX='0'><Name>Base</Name></Layer></PageSheet></Master></Masters>"));
+    let layer = row(&opened.doc.master(1).unwrap().sheet, "Layer", &RowKey::Ix(0));
+    assert_eq!(value(layer.cells.get("Name")), Some("Base"));
+    for (name, want) in [("Visible", "1"), ("Print", "1"), ("Snap", "1"), ("Glue", "1"), ("Active", "0"), ("Lock", "0"), ("ColorTrans", "0")] {
+        assert_eq!(value(layer.cells.get(name)), Some(want), "{name}");
+        assert_eq!(formula(layer.cells.get(name)), None, "{name}");
+    }
+    assert_eq!(layer.cells.len(), 8, "the name and the seven cells: {:?}", layer.cells.keys().collect::<Vec<_>>());
+    opened.counted(&[]);
 }

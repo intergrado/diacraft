@@ -3,6 +3,9 @@
 //! `SortKey`, `Invisible`, `Verify` (the Ask on drop cell), `LangID` and `Calendar`; has the rows this follows. The decisions the specs leave open are in
 //! `docs/commands/data.md`, "Shape Data".
 
+mod currency;
+mod several;
+
 use std::sync::Arc;
 
 use diacraft_doc::{Cell, Document, Master, Owner, Row, RowKey, Section, SectionKey, Shape, ShapeList, ShapeType, Value};
@@ -206,7 +209,11 @@ fn a_value_is_typed_by_the_type_of_its_field_and_written_with_the_unit_of_that_t
     assert_eq!(cell(&s, id, "Span", "Value").unwrap().2.as_deref(), Some("EH"));
     // Currency: a symbol and thousands marks are read.
     set(&mut s, id, "Cost", "$1,234.5");
-    assert_eq!(cell(&s, id, "Cost", "Value"), Some((None, Some("1234.5000".into()), Some("CY".into()))));
+    assert_eq!(cell(&s, id, "Cost", "Value"), Some((None, Some("1234.5000USD".into()), Some("CY".into()))));
+    assert_eq!(shown(&mut s, "Cost"), "$1,234.50");
+    // A comma that is no mark of thousands is refused, and never dropped: 12,50 is not 1250.
+    let refused = s.execute("shapedata.set", &json!({"id": id, "page": 1, "row": "Cost", "value": "12,50"})).unwrap_err().to_string();
+    assert!(refused.contains("\"12,50\" is not a currency amount"), "{refused}");
     assert_eq!(shown(&mut s, "Cost"), "$1,234.50");
     // A number typed in a cell that has a unit takes that unit.
     set(&mut s, id, "Count", "2 mm");
@@ -233,6 +240,43 @@ fn a_value_that_is_no_value_of_the_type_is_refused_in_words_and_changes_nothing(
     }
     let words = refused(&mut s, "shapedata.set", json!({"id": id, "row": "Nope", "value": "x"}));
     assert!(words.contains("Nope") && words.contains("Text"), "a row the shape lacks is named and what it has is listed: {words}");
+}
+
+#[test]
+fn a_value_at_the_limit_is_kept_whole_and_one_past_it_is_cut_with_a_note() {
+    let (mut s, id) = typed();
+    let limit = 32_768;
+    let whole = "a".repeat(limit);
+    let answer = set(&mut s, id, "Text", &whole);
+    assert_eq!(answer["notes"], json!([]), "a value at the limit is not cut");
+    assert_eq!(value_of(&s, id, "Text", "Value").as_deref(), Some(whole.as_str()));
+    let past = format!("{whole}b");
+    let answer = set(&mut s, id, "Text", &past);
+    assert_eq!(answer["notes"], json!(["1 value was longer than 32,768 characters and was cut."]));
+    assert_eq!(value_of(&s, id, "Text", "Value").as_deref(), Some(whole.as_str()), "the first 32,768 characters are kept");
+    check_session(&s).unwrap();
+}
+
+#[test]
+fn two_rows_in_one_call_with_one_cut_say_that_one_value_was_cut() {
+    let (mut s, id) = typed();
+    let past = "z".repeat(32_769);
+    let answer = run(&mut s, "shapedata.set", json!({"id": id, "values": [{"row": "Text", "value": past}, {"row": "Tag", "value": "Green"}]}));
+    assert_eq!(answer["notes"], json!(["1 value was longer than 32,768 characters and was cut."]));
+    assert_eq!(value_of(&s, id, "Text", "Value").map(|v| v.chars().count()), Some(32_768));
+    assert_eq!(value_of(&s, id, "Tag", "Value").as_deref(), Some("Green"));
+    check_session(&s).unwrap();
+}
+
+#[test]
+fn a_value_given_to_define_is_cut_and_says_so_too() {
+    let mut s = blank_session();
+    let id = shape(&mut s);
+    let past = "q".repeat(32_769);
+    let answer = define(&mut s, id, json!([{"label": "Notes", "name": "Notes", "type": "string", "value": past}]));
+    assert_eq!(answer["notes"], json!(["1 value was longer than 32,768 characters and was cut."]));
+    assert_eq!(value_of(&s, id, "Notes", "Value").map(|v| v.chars().count()), Some(32_768));
+    check_session(&s).unwrap();
 }
 
 #[test]

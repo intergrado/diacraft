@@ -19,7 +19,8 @@ pub struct Node {
 }
 
 /// The shapes and the connectors between them. A connector goes **from** its begin **to** its end; one that joins a shape to itself, and a repeated one, are
-/// harmless and ignored.
+/// harmless: neither moves a shape against the others of its part. A flowchart keeps a lane for a repeated one (`lanes.rs`), and a part is as wide as its
+/// lanes.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Graph {
     pub nodes: Vec<Node>,

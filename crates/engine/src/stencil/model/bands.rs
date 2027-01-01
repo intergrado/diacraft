@@ -17,7 +17,7 @@ const SAME: f64 = 1.0e-9;
 
 /// How an open line ends.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(in crate::stencil) enum Ends {
+pub(crate) enum Ends {
     /// With a half disc past the end.
     Round,
     /// Square across the line at the end.
@@ -26,30 +26,36 @@ pub(in crate::stencil) enum Ends {
 
 /// A figure: areas, filled by the even-odd rule among themselves, and lines that are to be bands.
 #[derive(Debug, Default)]
-pub(in crate::stencil) struct Drawing {
+pub(crate) struct Drawing {
     areas: Vec<Vec<At>>,
     lines: Vec<Vec<At>>,
+    miter: bool,
 }
 
 /// A place in a figure, in inches.
-pub(in crate::stencil) type At = (f64, f64);
+pub(crate) type At = (f64, f64);
 
 impl Drawing {
     /// Adds a filled area, closed from its last place to its first.
-    pub(in crate::stencil) fn area(&mut self, places: Vec<At>) {
+    pub(crate) fn area(&mut self, places: Vec<At>) {
         self.areas.push(places);
     }
 
     /// Adds a line through `places`; it is closed where it ends where it began.
-    pub(in crate::stencil) fn line(&mut self, places: Vec<At>) {
+    pub(crate) fn line(&mut self, places: Vec<At>) {
         self.lines.push(places);
     }
 
+    /// Makes the bends of the band mitred, within a mitre limit of 3, instead of round.
+    pub(crate) fn set_miter(&mut self, miter: bool) {
+        self.miter = miter;
+    }
+
     /// The closed outlines of the union of the areas and of every line as a band `width` wide: a run of places each, whose first is not said again.
-    pub(in crate::stencil) fn outlines(&self, width: f64, ends: Ends) -> Vec<Vec<At>> {
+    pub(crate) fn outlines(&self, width: f64, ends: Ends) -> Vec<Vec<At>> {
         let mut pieces = Vec::new();
         for line in &self.lines {
-            band(line, width * 0.5, ends, &mut pieces);
+            band(line, width * 0.5, ends, self.miter, &mut pieces);
         }
         let areas = closed(&self.areas);
         let pieces: Vec<PathData> = pieces.into_iter().map(|piece| closed(&[piece])).collect();
@@ -60,7 +66,7 @@ impl Drawing {
 }
 
 /// The circle's arc from `from` through `via` to `to`, as places at most 15 degrees apart; the three places alone where they are on a line.
-pub(in crate::stencil) fn arc(from: At, via: At, to: At) -> Vec<At> {
+pub(crate) fn arc(from: At, via: At, to: At) -> Vec<At> {
     let (a, b) = (sub(via, from), sub(to, from));
     let turn = cross(a, b);
     if turn.abs() <= SAME * SAME {
@@ -75,7 +81,7 @@ pub(in crate::stencil) fn arc(from: At, via: At, to: At) -> Vec<At> {
 }
 
 /// [`arc`] of an ellipse whose axes are along the figure's, with the half axes `rx` and `ry`.
-pub(in crate::stencil) fn ellipse_arc(from: At, via: At, to: At, (rx, ry): (f64, f64)) -> Vec<At> {
+pub(crate) fn ellipse_arc(from: At, via: At, to: At, (rx, ry): (f64, f64)) -> Vec<At> {
     if rx <= SAME || ry <= SAME {
         return vec![from, via, to];
     }
@@ -85,7 +91,7 @@ pub(in crate::stencil) fn ellipse_arc(from: At, via: At, to: At, (rx, ry): (f64,
 }
 
 /// The ellipse about `centre` with the half axes `rx` and `ry`, ending where it began.
-pub(in crate::stencil) fn ellipse(centre: At, (rx, ry): (f64, f64)) -> Vec<At> {
+pub(crate) fn ellipse(centre: At, (rx, ry): (f64, f64)) -> Vec<At> {
     let mut circle = vec![(1.0, 0.0)];
     sweep(&mut circle, (0.0, 0.0), ((1.0, 0.0), (-1.0, 0.0)), 1.0, 0);
     sweep(&mut circle, (0.0, 0.0), ((-1.0, 0.0), (1.0, 0.0)), 1.0, 0);
@@ -121,7 +127,7 @@ fn sweep(out: &mut Vec<At>, centre: At, ends: (At, At), turn: f64, halved: u8) {
 
 /// Adds the convex pieces that cover the band of `line`, `half` wide on each side: a rectangle along each step, a fan at each bend and, for round ends, a half
 /// disc at each end. A line that ends where it began has a bend there and no end.
-fn band(line: &[At], half: f64, ends: Ends, pieces: &mut Vec<Vec<At>>) {
+fn band(line: &[At], half: f64, ends: Ends, miter: bool, pieces: &mut Vec<Vec<At>>) {
     let mut places: Vec<At> = Vec::with_capacity(line.len());
     for &p in line {
         if places.last().is_none_or(|q| length(sub(p, *q)) > SAME) {
@@ -146,7 +152,7 @@ fn band(line: &[At], half: f64, ends: Ends, pieces: &mut Vec<Vec<At>>) {
     }
     let bends = steps.iter().zip(steps.iter().skip(1)).map(|(before, after)| (after.0, before.2, after.2));
     for (at, into, out) in bends.chain(is_closed.then_some((first.0, last.2, first.2))) {
-        fan(at, into, out, half, pieces);
+        fan(at, into, out, half, miter, pieces);
     }
     if !is_closed && ends == Ends::Round {
         cap(first.0, scale(first.2, -1.0), half, pieces);
@@ -155,7 +161,7 @@ fn band(line: &[At], half: f64, ends: Ends, pieces: &mut Vec<Vec<At>>) {
 }
 
 /// Fills the outer side of the bend at `at`, where a line that comes along `into` leaves along `out`.
-fn fan(at: At, into: At, out: At, half: f64, pieces: &mut Vec<Vec<At>>) {
+fn fan(at: At, into: At, out: At, half: f64, miter: bool, pieces: &mut Vec<Vec<At>>) {
     let turn = cross(into, out);
     if turn.abs() <= SAME {
         // Straight on needs nothing; straight back is an end.
@@ -167,6 +173,16 @@ fn fan(at: At, into: At, out: At, half: f64, pieces: &mut Vec<Vec<At>>) {
     let outer = if turn > 0.0 { -half } else { half };
     let from = add(at, scale(left(into), outer));
     let to = add(at, scale(left(out), outer));
+    if miter {
+        let corner = add(from, scale(into, cross(sub(to, from), out) / turn));
+        let reach = length(sub(corner, at));
+        if corner.0.is_finite() && corner.1.is_finite() && reach <= half * 3.0 {
+            pieces.push(vec![at, from, corner, to]);
+        } else {
+            pieces.push(vec![at, from, to]);
+        }
+        return;
+    }
     let mut piece = vec![at, from];
     sweep(&mut piece, at, (from, to), turn.signum(), 0);
     pieces.push(piece);

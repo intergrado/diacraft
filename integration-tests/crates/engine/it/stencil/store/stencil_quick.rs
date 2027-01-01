@@ -17,6 +17,11 @@ const BASIC: [&str; 8] = ["Rectangle", "Square", "Circle", "Ellipse", "Right Tri
 /// Basic Shapes' first four masters in the order it lists them, which the strip offers when its group holds none.
 const FIRST_FOUR: [&str; 4] = ["Rectangle", "Square", "Ellipse", "Circle"];
 
+// ------------------------------------------------------------------------------------------------------------------------------ a save gives the stencil another file
+
+/// The types a stencil is saved as.
+const SAVED_AS: [&str; 2] = ["vssx", "diacraft-stencil"];
+
 fn names(group: &Value) -> Vec<String> {
     group["masters"].as_array().unwrap().iter().map(|m| m["name"].as_str().unwrap().to_owned()).collect()
 }
@@ -573,4 +578,88 @@ fn a_stencil_files_master_typed_container_or_list_is_a_part_the_strip_passes_ove
     assert!(e.contains("is a part of a structure"), "{e}");
     assert_eq!(snapshot(&s), before);
     run(&mut s, "connector.autoconnect", json!({ "from": from, "direction": "down", "master": "3", "stencil": stencil }));
+}
+
+/// A stencil that holds copies of the masters `masters` of Basic Shapes. → its id.
+fn stencil_of(s: &mut Session, masters: &[&str]) -> String {
+    let id = run(s, "stencil.new", json!({}))["id"].as_str().unwrap().to_owned();
+    run(s, "master.copy_to", json!({ "from": "basic", "masters": masters, "stencil": id }));
+    id
+}
+
+fn save_as(s: &mut Session, id: &str, path: &str) {
+    run(s, "stencil.save_as", json!({ "stencil": id, "path": path }));
+}
+
+/// The wrong result: the Quick Shapes chosen for a stencil are gone after its first Save As, which gives it the name its choice is kept by; or a Save As under a second name leaves
+/// the choice with the first file, which nobody has open.
+#[test]
+fn a_save_as_of_an_edited_stencil_takes_its_quick_shapes_to_the_file_it_gets() {
+    for kind in SAVED_AS {
+        let mut s = blank_session();
+        let dir = StencilDir::new();
+        let id = stencil_of(&mut s, &["rectangle"]);
+        run(&mut s, "stencil.add_quick", json!({ "stencil": id, "master": "Rectangle" }));
+        let first = dir.path(&format!("Mine.{kind}"));
+        save_as(&mut s, &id, &first);
+        let kept = group(&mut s, &id);
+        assert_eq!((kept["customized"].as_bool(), names(&kept)), (Some(true), vec!["Rectangle".to_owned()]), "{kind}: after the first save");
+
+        save_as(&mut s, &id, &dir.path(&format!("Other.{kind}")));
+        assert_eq!(names(&group(&mut s, &id)), ["Rectangle"], "{kind}: the stencil that stays open keeps its choice");
+        let old = open(&mut s, &first)["id"].as_str().unwrap().to_owned();
+        let of_old = group(&mut s, &old);
+        assert_eq!(
+            (of_old["customized"].as_bool(), names(&of_old)),
+            (Some(false), Vec::new()),
+            "{kind}: the drawing holds nothing for the first file"
+        );
+    }
+}
+
+/// The wrong result: a file the drawing holds a group for, saved over by another stencil, gives that stencil the old group and not its own choice.
+#[test]
+fn a_save_as_over_a_file_the_drawing_holds_a_group_for_keeps_the_choice_of_the_stencil_saved() {
+    for kind in SAVED_AS {
+        let mut s = blank_session();
+        let dir = StencilDir::new();
+        let path = dir.path(&format!("Taken.{kind}"));
+        let first = stencil_of(&mut s, &["square"]);
+        save_as(&mut s, &first, &path);
+        run(&mut s, "stencil.add_quick", json!({ "stencil": first, "master": "Square" }));
+        run(&mut s, "stencil.close", json!({ "id": first }));
+
+        let second = stencil_of(&mut s, &["rectangle", "circle"]);
+        run(&mut s, "stencil.add_quick", json!({ "stencil": second, "master": "Circle" }));
+        save_as(&mut s, &second, &path);
+        assert_eq!(names(&group(&mut s, &second)), ["Circle"], "{kind}: its own choice wins");
+        run(&mut s, "stencil.close", json!({ "id": second }));
+
+        let third = stencil_of(&mut s, &["ellipse"]);
+        save_as(&mut s, &third, &path);
+        let of_third = group(&mut s, &third);
+        assert_eq!((of_third["customized"].as_bool(), names(&of_third)), (Some(false), Vec::new()), "{kind}: it chose nothing");
+    }
+}
+
+/// The wrong result: a save that fails moves the choice, or an undo or redo of a master step around the save loses it.
+#[test]
+fn a_save_that_fails_and_undo_around_a_save_leave_the_quick_shapes_with_the_stencil() {
+    for kind in SAVED_AS {
+        let mut s = blank_session();
+        let dir = StencilDir::new();
+        let id = stencil_of(&mut s, &["rectangle"]);
+        run(&mut s, "stencil.add_quick", json!({ "stencil": id, "master": "Rectangle" }));
+        let nowhere = dir.path(&format!("no/such/folder/Mine.{kind}"));
+        assert!(s.execute("stencil.save_as", &json!({ "stencil": id, "path": nowhere })).is_err());
+        assert_eq!(names(&group(&mut s, &id)), ["Rectangle"], "{kind}: the save failed");
+
+        run(&mut s, "master.rename", json!({ "stencil": id, "master": "Rectangle", "name": "Box" }));
+        save_as(&mut s, &id, &dir.path(&format!("Mine.{kind}")));
+        assert_eq!(names(&group(&mut s, &id)), ["Box"], "{kind}: after the save");
+        run(&mut s, "edit.undo", json!({}));
+        assert_eq!(names(&group(&mut s, &id)), ["Rectangle"], "{kind}: after an undo");
+        run(&mut s, "edit.redo", json!({}));
+        assert_eq!(names(&group(&mut s, &id)), ["Box"], "{kind}: after a redo");
+    }
 }

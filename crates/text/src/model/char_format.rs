@@ -39,6 +39,9 @@ pub struct CharFormat {
     pub double_strikethrough: bool,
     /// `LangID`, a culture name such as `en-US` or `tr-TR`; it picks capitals for `Case` and the shaper's language forms.
     pub lang: String,
+    /// The language by whose rule the run's lines end, where that is not `lang`: a run of Japanese or Chinese letters that nobody gave a language. Only
+    /// where the lines end follows it.
+    pub line_lang: Option<&'static str>,
 }
 
 impl Default for CharFormat {
@@ -61,6 +64,7 @@ impl Default for CharFormat {
             strikethrough: false,
             double_strikethrough: false,
             lang: "en-US".to_owned(),
+            line_lang: None,
         }
     }
 }

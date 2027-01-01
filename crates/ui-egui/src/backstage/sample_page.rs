@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use diacraft_engine::sample;
 use diacraft_engine::stencil::Units;
+use diacraft_i18n::{context_text, tl};
 use diacraft_render::Renderer;
 use egui::{Context, CornerRadius, Painter, Rect, Sense, Stroke, StrokeKind, TextureHandle, Ui, UiBuilder, pos2, vec2};
 use serde_json::{Value, json};
@@ -61,7 +62,7 @@ impl DiacraftApp {
         let cards = match self.execute("sample.list", &json!({})) {
             Ok(list) => cards_from(&list),
             Err(e) => {
-                self.set_notice(&e.to_string());
+                self.say_failure(&e);
                 Vec::new()
             }
         };
@@ -130,10 +131,11 @@ impl DiacraftApp {
             let at = grid.min + vec2((n % columns) as f32 * (TILE_W + GAP), (n / columns) as f32 * (TILE_H + GAP));
             let tile = Rect::from_min_size(at, vec2(TILE_W, TILE_H));
             let key = format!("sample.{}", card.id);
-            let words = format!("{}: {}", card.name, card.description);
+            let (name, description) = (context_text("sample", &card.name), context_text("sample", &card.description));
+            let words = format!("{name}: {description}");
             let picture = self.ui.new_page.samples.pictures.get(pixels, &card.id).cloned().flatten();
             let draw = |painter: &Painter, area: Rect, t: &Tokens| paint_picture(painter, area, t.picture_tint, picture.as_ref());
-            if self.tile(ui, t, Tile { r: tile, key: &key, title: &card.name, category: None, hover: &words, enabled, picture: draw }) {
+            if self.tile(ui, t, Tile { r: tile, key: &key, title: name, category: None, hover: &words, enabled, picture: draw }) {
                 self.ui.new_page.samples.selected = Some(card.id.clone());
             }
         }
@@ -154,13 +156,20 @@ impl DiacraftApp {
             let buttons = if inner.width() < 200.0 { 80.0 } else { 40.0 };
             let room = (inner.height() - buttons - 10.0).max(0.0);
             egui::ScrollArea::vertical().id_salt("sample_pane_scroll").max_height(room).auto_shrink([false, true]).show(ui, |ui| {
-                ui.add(egui::Label::new(egui::RichText::new(&card.name).font(theme::font(size::TAB + 8.0)).color(t.text)).wrap());
+                ui.add(
+                    egui::Label::new(egui::RichText::new(context_text("sample", &card.name)).font(theme::font(size::TAB + 8.0)).color(t.text)).wrap(),
+                );
                 ui.add_space(8.0);
-                ui.add(egui::Label::new(egui::RichText::new(&card.description).font(theme::font(size::LABEL + 1.0)).color(t.text)).wrap());
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(context_text("sample", &card.description)).font(theme::font(size::LABEL + 1.0)).color(t.text),
+                    )
+                    .wrap(),
+                );
             });
             ui.add_space(10.0);
             ui.horizontal_wrapped(|ui| {
-                for (label, key, primary) in [("Open", "backstage.sample.open", true), ("Close", "backstage.sample.close", false)] {
+                for (label, key, primary) in [(tl!("Open"), "backstage.sample.open", true), (tl!("Close"), "backstage.sample.close", false)] {
                     let usable = enabled || !primary;
                     let mut button = egui::Button::new(egui::RichText::new(label).font(theme::font(size::LABEL + 1.0))).min_size(vec2(92.0, 34.0));
                     if primary {
@@ -177,7 +186,7 @@ impl DiacraftApp {
         });
         self.note("backstage.sample.detail", inside, true);
         if open {
-            // The pane stays open until the drawing is made: the question about unsaved changes can still be cancelled.
+            // The pane stays open until the drawing is made: when it is refused, the choice is still there.
             self.ask_then(ui.ctx(), Then::Sample(card.id.clone()));
         } else if close {
             self.ui.new_page.samples.selected = None;

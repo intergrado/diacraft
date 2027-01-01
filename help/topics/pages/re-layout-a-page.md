@@ -25,7 +25,7 @@ The tiles come in five groups:
 
 Rest the pointer on a tile to [see the layout on the page](topic:align-and-space-shapes#preview) before you press it. With the keyboard, [Down](key:Down) moves through the tiles and [Enter](key:Enter) runs the tile that has the focus.
 
-The layout is one step, called Lay Out Shapes: [Ctrl+Z](key:Cmd+Z) puts every shape back. The top-left corner of the diagram stays where it was. Re-Layout Page and More Layout Options are greyed while the drawing has no shapes to lay out.
+The layout is one step, called Lay Out Shapes: [Ctrl+Z](key:Cmd+Z) puts every shape back. The top-left corner of the diagram stays where it was. Re-Layout Page and More Layout Options are grayed while the drawing has no shapes to lay out.
 
 ## What moves and what stays {#what-moves}
 
@@ -34,7 +34,7 @@ The layout is one step, called Lay Out Shapes: [Ctrl+Z](key:Cmd+Z) puts every sh
 - Shapes inside a container move with the container, and a callout tied to a shape moves with the shape.
 - A shape that lands inside a container joins it, and one that lands outside its container leaves it, as when you move it by hand.
 - A shape on a locked layer stays where it is. A connector on a locked layer keeps its glue and its route.
-- Other connectors are glued again at the points that face each other, and routed again.
+- Connectors keep the points you gave them: an end glued to a connection point stays on that point, and an end glued to the whole shape stays so. Each connector is routed again.
 - With [Auto Size](ctl:AutoSizePage) on, or **Enlarge page to fit drawing** ticked in Configure Layout, the page grows to hold the diagram.
 
 ## More choices {#options}
@@ -48,6 +48,8 @@ The layout is one step, called Lay Out Shapes: [Ctrl+Z](key:Cmd+Z) puts every sh
 - whether the page grows to fit the drawing;
 - whether the settings go to the selection or the page.
 
+With the settings going to the selection, the style and look of the connectors are written to the selected connectors only. A connector between two selected shapes that you did not select keeps its style.
+
 A preview shows the result before you choose **OK** or **Apply**.
 
 The page keeps the style you chose, so a later layout starts from it.
@@ -56,8 +58,4 @@ The arrow at the lower right of the Layout group, [Layout & Routing](ctl:PageSet
 
 ## The connectors {#connectors}
 
-[Connectors](ctl:ConnectorsGallery) beside Re-Layout Page sets the style of the connectors selected, or of new connectors on the page, and turns line jumps on and off. See [Connector styles and line jumps](topic:connectors-and-line-jumps).
-
-## Limits {#not-yet}
-
-A tile does not show its layout on the page while the pointer rests on it.
+[Connectors](ctl:ConnectorsGallery) beside Re-Layout Page sets the style of the connectors selected, or of the page when none is, and turns line jumps on and off. See [Connector styles and line jumps](topic:connectors-and-line-jumps).

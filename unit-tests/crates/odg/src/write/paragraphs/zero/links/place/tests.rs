@@ -88,6 +88,56 @@ fn a_link_is_divided_by_a_line_break_and_never_stands_round_nothing() {
     assert_eq!(placed(&["one alpha", "beta two"], &[], &[(0, 4, 9), (1, 0, 4)]), [Err(PlacedLink::Gone), Err(PlacedLink::Gone)]);
 }
 
+/// Line breaks put in by one edit, with no other change, divide every link among the paragraphs its characters reach, keeping all of them.
+#[test]
+fn breaks_put_in_by_one_edit_keep_every_character_of_each_link() {
+    let part = |paragraph: usize, words: &str| (paragraph, words.to_owned());
+    let two = |new: &[&str]| placed(&["See the page and the site"], new, &[(0, 4, 12), (0, 17, 25)]);
+    assert_eq!(
+        two(&["See the p", "age and the s", "ite"]),
+        [Ok(vec![part(0, "the p"), part(1, "age")]), Ok(vec![part(1, "the s"), part(2, "ite")])],
+        "two breaks, one inside each link"
+    );
+    assert_eq!(
+        two(&["See th", "e page and th", "e s", "ite"]),
+        [Ok(vec![part(0, "th"), part(1, "e page")]), Ok(vec![part(1, "th"), part(2, "e s"), part(3, "ite")])],
+        "three breaks, two of them inside the second link"
+    );
+    assert_eq!(
+        two(&["See ", "the page and the site"]),
+        [Ok(vec![part(1, "the page")]), Ok(vec![part(1, "the site")])],
+        "a break at the first character of the first link"
+    );
+    assert_eq!(
+        two(&["See the page", " and the site"]),
+        [Ok(vec![part(0, "the page")]), Ok(vec![part(1, "the site")])],
+        "a break right after the last character of the first link"
+    );
+    assert_eq!(
+        placed(&["See the page"], &["See the p", "", "age"], &[(0, 4, 12)]),
+        [Ok(vec![part(0, "the p"), part(2, "age")])],
+        "an empty paragraph has no part of the link"
+    );
+}
+
+/// Line breaks taken out by one edit, with no other change, keep every character of every link and join the links at the break.
+#[test]
+fn breaks_taken_out_by_one_edit_keep_every_character_of_each_link() {
+    let part = |paragraph: usize, words: &str| (paragraph, words.to_owned());
+    let two = placed(&["one alpha", "beta two"], &["one alphabeta two"], &[(0, 4, 9), (1, 0, 8)]);
+    assert_eq!(two, [Ok(vec![part(0, "alpha")]), Ok(vec![part(0, "beta two")])], "each link ends at its paragraph's break");
+    let four = placed(&["See the p", "age and the s", "ite"], &["See the page and the site"], &[(0, 4, 9), (1, 0, 3), (1, 8, 13), (2, 0, 3)]);
+    assert_eq!(four, [Ok(vec![part(0, "the p")]), Ok(vec![part(0, "age")]), Ok(vec![part(0, "the s")]), Ok(vec![part(0, "ite")]),]);
+}
+
+/// A changed stretch that holds line breaks and another change is placed as its words and the whole words at its shared ends are.
+#[test]
+fn breaks_with_another_change_are_placed_by_words_and_shared_ends() {
+    let part = |paragraph: usize, words: &str| (paragraph, words.to_owned());
+    let all = placed(&["See the page and the site"], &["See the p", "age or the s", "ite"], &[(0, 4, 12), (0, 17, 25)]);
+    assert_eq!(all, [Ok(vec![part(0, "the p")]), Ok(vec![part(2, "ite")])]);
+}
+
 /// Links that a hostile caller gives over each other, empty, turned round or outside the text are gone, and the others are placed.
 #[test]
 fn links_that_are_none_are_gone() {

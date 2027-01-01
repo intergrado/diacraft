@@ -6,11 +6,13 @@
 //! are all finite).
 
 mod block_style;
+mod hand;
 mod para_style;
 mod run_style;
 mod sanitizer;
 
 pub(crate) use block_style::BlockStyle;
+pub(crate) use hand::Hand;
 pub(crate) use para_style::{Align, ParaStyle, TabAlign};
 pub(crate) use run_style::{Decor, RunStyle, short};
 pub(crate) use sanitizer::Sanitizer;

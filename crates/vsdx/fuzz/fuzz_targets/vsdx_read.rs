@@ -2,9 +2,11 @@
 //!
 //! The input is a recipe ([`inputs::input`]) that changes one part of a seed package and packs it again, so that the fuzzer explores the reader and
 //! not only the archive. A read gives a document or a refusal in words, and **never panics, aborts or runs past the fuzzer's timeout**; the memory it
-//! held stays within its pool, and **a read on threads is the read on one**. A document that read passes the model's caps, holds each held part's
+//! held stays within its pool, **a read on threads is the read on one**, and a page read shape by shape is the page read from its tree. A document that read passes the model's caps, holds each held part's
 //! bytes exactly and only sound parts of the other format, and reads again the same (for the inputs whose length is a multiple of 4). A read in a
 //! pool of any size beside the file, when the input asks for one, is a read or a refusal for memory in words ([`checks::read_in_a_pool`]).
+//! **The same bytes also go in by the other door**: a stencil whose masters are read one at a time gives the masters of the whole read, or its refusal
+//! ([`checks::one_master_at_a_time`]).
 #![no_main]
 
 use diacraft_vsdx::{Limits, read_partial};
@@ -20,7 +22,9 @@ fuzz_target!(|data: &[u8]| {
     let threads = 2 + data.len() % 4;
     let (on_threads, threaded_report) = read_partial(&input.bytes, &Limits { threads, ..limits.clone() });
     assert!(on_threads == result && threaded_report == report, "a read on {threads} threads is not the read on one");
+    checks::shape_by_shape_is_the_same(&input.bytes, &limits, &result, &report);
     checks::warnings_in_words(&report);
+    checks::one_master_at_a_time(&input.bytes, &limits, &result, &report);
     assert!(report.stats.memory_peak <= limits.max_memory, "the pool was passed: {:?}", report.stats);
     match result {
         Ok(doc) => {

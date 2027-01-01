@@ -5,10 +5,13 @@
 //! has no data-control protocol, so there is no client there.
 
 mod asking;
+mod changes;
+mod selections;
 mod session;
 mod waiting;
 
 use asking::Asking;
+use changes::{Changes, Watching};
 use session::Session;
 use std::fs::File;
 use std::os::fd::OwnedFd;
@@ -35,6 +38,10 @@ trait Compositor: Send + Sync {
     fn mime_types(&self) -> Result<Vec<String>, paste::Error>;
     /// The reading end of the pipe the owner of the clipboard writes `mime` into.
     fn contents(&self, mime: &str) -> Result<OwnedFd, paste::Error>;
+    /// A watch of the selection, `None` when there is none to be had. It may wait for the compositor.
+    fn watch(&self) -> Option<Box<dyn Watching>> {
+        None
+    }
 }
 
 /// A client of the compositor's clipboard.
@@ -42,6 +49,8 @@ pub struct Wayland {
     /// While the thread serving our copy runs: `false` once another program took the clipboard.
     held: Option<Arc<AtomicBool>>,
     asking: Asking,
+    /// The changes of the selection the compositor tells of, while it is watched.
+    changes: Option<Changes>,
 }
 
 impl Wayland {
@@ -56,7 +65,8 @@ impl Wayland {
     /// A client over `asking`, when its compositor answers by `deadline`.
     fn over(asking: Asking, deadline: Instant) -> Result<Wayland, ClipboardError> {
         listed(&asking, deadline)?;
-        Ok(Wayland { held: None, asking })
+        let changes = Changes::watch(Arc::clone(&asking.compositor), deadline);
+        Ok(Wayland { held: None, asking, changes })
     }
 }
 
@@ -142,6 +152,11 @@ impl Backend for Wayland {
 
     fn owns(&mut self, _deadline: Instant) -> Result<bool, ClipboardError> {
         Ok(self.held.as_ref().is_some_and(|alive| alive.load(Ordering::SeqCst)))
+    }
+
+    /// While the compositor is watched, the count of the changes it told of: each makes a new offer, so one of the same names is counted too.
+    fn change_count(&mut self) -> Option<u64> {
+        self.changes.as_ref().and_then(Changes::count)
     }
 }
 

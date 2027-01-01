@@ -10,11 +10,10 @@ use serde_json::json;
 use super::snap_library_settings::{at, corners, guide_at, page_of_shapes, rect, session_of, turned};
 use super::snap_review_fixes::vector_settings;
 
-/// **The set of targets a page keeps is keyed by whether the subject has sides of its own** (`c.slanted == slanted` of the key). A subject with a frame is told the guides that
-/// lie along no axis, and one without is not: a set built for the one is not the other's. A guide along 30 degrees and a 2 by 1 shape turned 30, its bottom side 0.03 above the
-/// guide, asked first as a box with no frame (the slanted guide is no target of it) and then with its frame: the second asks another set, and snaps its side to the guide.
+/// **A page keeps one set of targets for a subject with sides of its own and for one without**: a guide that lies along no axis is a target of neither. A guide along 30 degrees and a
+/// 2 by 1 shape turned 30, its bottom side 0.03 above the guide, asked as a box with no frame, with its frame, and with none again: one set is built, and no guide pulls.
 #[test]
-fn a_set_of_targets_built_for_a_subject_with_no_frame_is_not_the_one_a_framed_subject_asks_for() {
+fn a_subject_with_a_frame_and_one_without_ask_the_same_set_of_targets_and_no_slanted_guide_is_in_it() {
     let start = at((0.0, 0.0), 30.0, 5.0, 0.53);
     let doc = page_of_shapes(vec![guide_at(1, (0.0, 0.0), 30.0), turned(2, start, 2.0, 1.0, 30.0)]);
     let page = SnapPage::read(&doc, 1).unwrap();
@@ -24,19 +23,11 @@ fn a_set_of_targets_built_for_a_subject_with_no_frame_is_not_the_one_a_framed_su
         let query = Query { subject: Subject::Box(b), using: Use::Place, moving: &[2], zoom: 96.0, own_points: &[] };
         snap_ext(&doc, &page, &vector_settings(), &query, Extras { frame, ..Extras::default() })
     };
-    let plain = ask(None);
-    assert!(plain.hits.iter().all(|h| h.target != Target::Guide), "a subject with no frame has no side along the guide: {plain:?}");
-    assert_eq!(page.target_builds(), 1);
-    let framed = ask(Some(frame));
-    assert_eq!(page.target_builds(), 2, "a framed subject asks for the set with the slanted guides, which is another one");
-    assert!(framed.hits.iter().any(|h| h.target == Target::Guide), "its side comes to the slanted guide: {framed:?}");
-    // And back: the set kept for the framed subject is not the plain one's.
-    let again = ask(None);
-    assert_eq!(page.target_builds(), 3, "a subject with no frame asks again for the set without");
-    assert!(again.hits.iter().all(|h| h.target != Target::Guide), "{again:?}");
-    // Asked again the same way, the kept set is the one found.
-    ask(None);
-    assert_eq!(page.target_builds(), 3);
+    for frame in [None, Some(frame), None] {
+        let snapped = ask(frame);
+        assert!(snapped.hits.iter().all(|h| h.target != Target::Guide), "{frame:?}: {snapped:?}");
+        assert_eq!(page.target_builds(), 1, "{frame:?}: the kept set is the one found");
+    }
 }
 
 /// **A hit along a direction of the subject's own is no place** (`Hit::is_place`: no axis and no normal). A box whose shapes have places of their own is asked without the

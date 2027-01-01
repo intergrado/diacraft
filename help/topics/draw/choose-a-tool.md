@@ -42,7 +42,7 @@ DiaCraft has no tool that adds and moves single connection points. [Connection P
 
 Connectors stay joined through both, and each is one step of Undo.
 
-A doubling adds points to an edge only where they stay at least 3 mm apart on the printed page, and a row is greyed when it would change nothing. Lines, connectors and groups have no connection points of their own to change: select a shape inside a group.
+A doubling adds points to an edge only where they stay at least 3 mm apart on the printed page, and a row is grayed when it would change nothing. Lines, connectors and groups have no connection points of their own to change: select a shape inside a group.
 
 [Ctrl+Alt+K](key:Cmd+Alt+K) doubles and [Ctrl+Alt+Shift+K](key:Cmd+Alt+Shift+K) halves the points of the edge under the pointer, or of every edge when the pointer is on none. A shape's right-click menu has the same two rows under **Connection Points**.
 

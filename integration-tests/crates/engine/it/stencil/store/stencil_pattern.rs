@@ -23,7 +23,7 @@ const MASTER_NAME: &str = "Decision";
 /// A word that is no part of the master's name: one of DiaCraft's search words for it.
 const KEYWORD: &str = "branch";
 /// The master a drawing holds for each unit, US then metric: its `UniqueID` and `BaseID`.
-const IDENTITIES: [&str; 2] = ["{D1AC0002-0001-4000-8000-000000000002}", "{D1AC0002-0002-4000-8000-000000000002}"];
+const IDENTITIES: [&str; 2] = ["{D1AC0002-0001-4000-8000-000000000029}", "{D1AC0002-0002-4000-8000-000000000029}"];
 /// The connection points of a master (M7), as shares of the box, sorted.
 const SIDES: [(f64, f64); 4] = [(0.0, 0.5), (0.5, 0.0), (0.5, 1.0), (1.0, 0.5)];
 /// The corners of DiaCraft's diamond in the order its path draws them, as shares of the box.
@@ -103,7 +103,9 @@ fn assert_identity(s: &Session, placed: Placed) {
     // The `UniqueID` is a GUID of its own, and the identity of the units is the `BaseID`'s.
     assert!(master.unique_id.as_deref().is_some_and(|unique| unique != want), "UniqueID: {:?}", master.unique_id);
     assert_eq!(master.raw.get("BaseID"), Some(want), "BaseID");
-    assert_eq!((master.name.as_deref(), master.name_u.as_deref()), (Some(MASTER_NAME), Some(MASTER_NAME)));
+    // The US master comes first; the metric one takes the free name.
+    let name = if placed.units == 0 { MASTER_NAME.to_owned() } else { format!("{MASTER_NAME}.1") };
+    assert_eq!((master.name.as_deref(), master.name_u.as_deref()), (Some(name.as_str()), Some(name.as_str())));
     assert_eq!(master.shapes.len(), 1, "a master of one shape, no group (M4)");
     for held in [&master.shapes.get(0).unwrap().sheet, &shape.sheet] {
         for (name, cell) in held.cells.iter().filter(|(name, _)| name.as_str().starts_with("Lock")) {

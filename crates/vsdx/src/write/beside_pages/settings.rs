@@ -134,7 +134,7 @@ fn agreed(children: &[Node], sc: &Scope, local: &str) -> Result<Option<usize>, (
 
 /// Where a child called `name` goes in `children`: after the last child that files write before it, else before the first they write after it, else
 /// at the end.
-fn place_for(children: &[Node], sc: &Scope, name: &str) -> usize {
+pub(in crate::write) fn place_for(children: &[Node], sc: &Scope, name: &str) -> usize {
     let rank = |n: &str| ORDER.iter().position(|o| *o == n);
     let Some(mine) = rank(name) else { return children.len() };
     let known = |c: &Node| match c {

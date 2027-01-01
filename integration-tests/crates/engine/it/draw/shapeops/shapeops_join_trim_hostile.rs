@@ -275,24 +275,26 @@ fn trim_of_a_fan_of_300_lines_through_one_point_is_finished_or_refused_in_bounde
     bounded(&mut s, "shape.trim", &json!({"ids": all_ids(n)}));
 }
 
-/// 50 copies of one line, one on another: the stretch is kept once.
+/// 50 copies of one line, one on another: nothing is merged, and each comes back.
 #[test]
-fn trim_of_50_copies_of_one_line_keeps_the_stretch_once() {
+fn trim_of_50_copies_of_one_line_keeps_each_of_them() {
     let n = 50_u32;
     let mut s = session_with((0..n).map(|i| line(i + 1, (0.0, 0.0), (3.0, 4.0)).build()).collect());
     let done = bounded(&mut s, "shape.trim", &json!({"ids": all_ids(n)})).expect("copies are trimmed");
-    assert_eq!(ids(&done, "ids").len(), 1, "one stretch");
+    assert_eq!(ids(&done, "ids").len(), 50, "a stretch for each line");
 }
 
-/// 50 copies of one square, one on another: each is an uncut ring, and one is kept, closed.
+/// 50 copies of one square, one on another: each is an uncut ring, and each comes back closed.
 #[test]
-fn trim_of_50_copies_of_one_square_keeps_one_closed_shape() {
+fn trim_of_50_copies_of_one_square_keeps_each_closed() {
     let n = 50_u32;
     let mut s = session_with((0..n).map(|i| rect(i + 1, (0.0, 0.0, 2.0, 2.0)).build()).collect());
     let done = bounded(&mut s, "shape.trim", &json!({"ids": all_ids(n)})).expect("copies are trimmed");
     let made = ids(&done, "ids");
-    assert_eq!(made.len(), 1, "one square");
-    assert_eq!(crate::draw::shapeops::shapeops::flag_of(doc(&s), made[0], 0, "NoFill"), 0.0, "an uncut ring stays closed");
+    assert_eq!(made.len(), 50, "a square for each");
+    for id in made {
+        assert_eq!(crate::draw::shapeops::shapeops::flag_of(doc(&s), id, 0, "NoFill"), 0.0, "an uncut ring stays closed");
+    }
 }
 
 /// 2,000 copies of one line and 1,000 of one square: every segment overlaps every copy, past the library's limit on pairs of segments with overlapping boxes: refused in
@@ -330,14 +332,14 @@ fn trim_of_a_polyline_of_20000_segments_shorter_than_the_tolerance_is_finished_o
 }
 
 /// 20 circles of radius 1 with their centres 0.19 apart along a line: two circles cross twice when their centres are under 2 apart, which is 145 pairs (ten steps along
-/// or fewer), and each crossing is a cut in both circles, so the circles are cut into `4 * 145 = 580` pieces. No three circles cross at one point, none touch, and the
-/// crossings along a circle are 0.09 apart or more.
+/// or fewer), and each crossing is a cut in both circles, which makes `4 * 145 = 580` places. No circle starts at a crossing, so each of the 20 is cut at its start too and
+/// makes a piece more: 600. No three circles cross at one point, none touch, and the crossings along a circle are 0.09 apart or more.
 #[test]
-fn trim_of_20_circles_that_cross_in_145_pairs_makes_the_580_pieces_they_are_cut_into() {
+fn trim_of_20_circles_that_cross_in_145_pairs_makes_the_600_pieces_they_are_cut_into() {
     let n = 20_u32;
     let mut s = session_with((0..n).map(|i| ellipse(i + 1, (f64::from(i) * 0.19, 0.0, 2.0 + f64::from(i) * 0.19, 2.0)).build()).collect());
     let done = bounded(&mut s, "shape.trim", &json!({"ids": all_ids(n)})).expect("20 circles are trimmed");
-    assert_eq!(ids(&done, "ids").len(), 580);
+    assert_eq!(ids(&done, "ids").len(), 600);
 }
 
 /// 9,999 short segments in one shape that cross nothing: each is a piece. One more would be past what a command makes.
@@ -430,6 +432,6 @@ fn trim_of_members_of_groups_eighty_five_deep_is_made_where_they_are() {
     let mut s = session_with(vec![nested(vec![rect(1, (0.0, 0.0, 2.0, 2.0)).build(), line(2, (1.0, -1.0), (1.0, 3.0)).build()])]);
     let done = bounded(&mut s, "shape.trim", &json!({"ids": [1, 2]})).expect("trimmed");
     let made = ids(&done, "ids");
-    assert_eq!(made.len(), 5);
+    assert_eq!(made.len(), 6);
     assert!(made.iter().all(|id| on_page(&s, *id)));
 }

@@ -18,6 +18,13 @@ impl Props<'_, '_> {
         (!value.is_empty() && value != "inherit").then_some(value)
     }
 
+    /// The value of the marker property `name`: what declares it, else the `marker` shorthand declared, else its attribute.
+    pub(super) fn marker(&self, name: &str) -> Option<&str> {
+        let value = self.declared.get(name).or_else(|| self.declared.get("marker")).copied().or_else(|| self.el.attr(name))?;
+        let value = value.trim();
+        (!value.is_empty() && value != "inherit").then_some(value)
+    }
+
     /// Whether a style sheet or the `style` attribute declares it, to a value other than `none`.
     pub(super) fn declares(&self, name: &str) -> bool {
         self.declared.get(name).is_some_and(|v| !v.trim().eq_ignore_ascii_case("none"))

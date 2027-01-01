@@ -7,18 +7,24 @@ use serde_json::{Value, json};
 
 use crate::draw::connect::connectors::connect_whole::{glue_rows, reopened};
 use crate::draw::protect::protect::lock;
-use crate::draw::relayout::relayout::{bounds, centres, glue_of, graphics_reaching, join, marks, same_places, squares, us_page};
+use crate::draw::relayout::relayout::{bounds, centres, glue_of, graphics_reaching, marks, same_places, squares, us_page};
 use crate::draw::shapes::edit::{doc, id_of, route};
 use crate::draw::shapes::edit_foreign::Dir;
+use crate::support::facing::join_points_or_whole;
 use crate::{check_session, run, snapshot};
 
 const ALIGN: (&str, &str) = ("shape.autoalign", "Auto Align");
-const SPACE: (&str, &str) = ("shape.autoalign_space", "Auto Align & Space");
+const SPACE: (&str, &str) = ("shape.autoalign_space", "Auto Align and Space");
 
 /// The squares, joined in their order, and a loose one.
 const STEPS: [P; 5] = [(2.0, 8.0), (3.6, 8.2), (5.9, 7.9), (5.6, 5.0), (7.5, 8.15)];
 
 type P = (f64, f64);
+
+/// A connector from shape `from` to shape `to`, each end at the shape's connection point nearest the other shape, or on the whole of a shape that has no point.
+fn join(s: &mut Session, from: u32, to: u32) -> u32 {
+    id_of(&join_points_or_whole(s, 1, from, to))
+}
 
 /// Squares of 1 inch at `at`, joined by a connector for each pair of `pairs` (places in the list, the first the one it begins on), on a page whose spacing is `spacing`.
 fn diagram(spacing: f64, at: &[P], pairs: &[(usize, usize)]) -> (Session, Vec<u32>) {
@@ -74,7 +80,9 @@ fn file_box(id: u32, (x, y): P, (w, h): P, points: &[P]) -> String {
 /// A drawing of those boxes, opened from a file, its page's spacing `spacing`.
 fn opened(dir: &Dir, boxes: &[String], spacing: f64) -> Session {
     let path = dir.path("in.vsdx");
-    let page = PageSpec::new(1, "Page-1").sheet(r#"<Cell N="PageWidth" V="12"/><Cell N="PageHeight" V="12"/>"#).shapes(&boxes.concat());
+    let page = PageSpec::new(1, "Page-1")
+        .sheet(r#"<Cell N="PageWidth" V="12"/><Cell N="PageHeight" V="12"/><Cell N="DrawingResizeType" V="2"/>"#)
+        .shapes(&boxes.concat());
     std::fs::write(&path, VsdxBuilder::new().page(page).build()).unwrap();
     let mut s = reopened(&path);
     run(&mut s, "page.spacing", json!({"horizontal": spacing, "vertical": spacing}));

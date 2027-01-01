@@ -116,6 +116,11 @@ pub(super) const fn routed(begin: u8, end: u8, weight_pt: f64, right_angle: bool
     ConnectorLook { route: if right_angle { Route::RightAngle } else { Route::Page }, ..look(begin, end, 1, weight_pt) }
 }
 
+/// The look of a flowchart connector: DiaCraft's dynamic connector with the stencil's ends and weight (M13), from top to bottom.
+pub(super) const fn flowchart(begin: u8, end: u8, weight_pt: f64) -> ConnectorLook {
+    ConnectorLook { route: Route::Flowchart, ..look(begin, end, 1, weight_pt) }
+}
+
 const fn open(segs: &'static [Seg]) -> PathSpec {
     PathSpec { fill: false, segs, no_show: Flag::Off, no_line: Flag::Off }
 }

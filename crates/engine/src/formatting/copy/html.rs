@@ -1,10 +1,19 @@
-//! The HTML fragment of the runs copied (ours): a `p` for each paragraph with its side and, for one that reads right to left, `dir="rtl"`;
-//! a `span` for each run with its face, size, colour, bold, italic and underline as **inline styles alone** (no sheet, no class, no script, no address); `br`
+//! The HTML fragment of the runs copied (ours): a `p` for each paragraph with its side, indents, spacing and tab stops and, for one that reads
+//! right to left, `dir="rtl"`; a `ul` of `li` for bulleted paragraphs ([`list`]); a `span` for each run with its face, size, colour, bold, italic, lines under
+//! and through, and letter case as **inline styles alone** (no sheet, no class, no script, no address), with `sup` or `sub` for a raised or lowered run; `br`
 //! for a break inside a paragraph and for an empty one. **A paragraph whose spaces or tabs a paste would lose is a `pre`** ([`white_space`]): DiaCraft's own
 //! paste reads HTML before rich text, and keeps white space in a `pre` alone. Every character is escaped, and a face's name keeps its letters, digits, spaces,
 //! `-`, `_` and `.` only, so that it cannot leave its quotation marks.
 
-use super::{Align, CharLook, Out, Para, Rgb, Rich, face};
+mod list;
+mod run;
+mod style;
+
+use super::char_look::CharLook;
+use super::para::Para;
+use super::rich::Rich;
+use super::{Align, Out, Rgb, face};
+use list::OpenList;
 
 /// Adds a character of the text.
 fn character(out: &mut Out, c: char) -> Option<()> {
@@ -26,18 +35,31 @@ fn points(size: f64) -> f64 {
     if size.is_finite() { (size.clamp(0.5, 1_638.0) * 100.0).round() / 100.0 } else { 12.0 }
 }
 
-/// The opening tag of a run.
-fn span(look: &CharLook) -> String {
-    let Rgb(red, green, blue) = look.color;
-    let name = face(&look.font, |c| c.is_alphanumeric() || matches!(c, ' ' | '-' | '_' | '.'));
-    let mut tag = format!("<span style=\"font-family:'{name}';font-size:{}pt;color:#{red:02x}{green:02x}{blue:02x}", points(look.size));
-    for (on, style) in [(look.bold, ";font-weight:bold"), (look.italic, ";font-style:italic"), (look.underline, ";text-decoration:underline")] {
-        if on {
-            tag.push_str(style);
-        }
+/// A face's name as a style holds it.
+fn name_of(font: &str) -> String {
+    face(font, |c| c.is_alphanumeric() || matches!(c, ' ' | '-' | '_' | '.'))
+}
+
+/// The declarations of a face, a size and a colour.
+fn face_style(font: &str, size: f64, color: Rgb) -> String {
+    let Rgb(red, green, blue) = color;
+    format!("font-family:'{}';font-size:{}pt;color:#{red:02x}{green:02x}{blue:02x}", name_of(font), points(size))
+}
+
+/// The pieces of `paragraph`, or `br` for one with none.
+fn pieces(out: &mut Out, paragraph: &Para, runs: &[(String, String)]) -> Option<()> {
+    if paragraph.pieces.is_empty() {
+        out.push("<br>")?;
     }
-    tag.push_str("\">");
-    tag
+    for piece in &paragraph.pieces {
+        let Some((opening, closing)) = runs.get(piece.look) else { continue };
+        out.push(opening)?;
+        for c in piece.text.chars() {
+            character(out, c)?;
+        }
+        out.push(closing)?;
+    }
+    Some(())
 }
 
 /// What the white space of a paragraph asks of its tag: whether it is a `pre`, and whether its style keeps white space. `first` and `last` say that the
@@ -62,36 +84,39 @@ fn white_space(paragraph: &Para, first: bool, last: bool) -> (bool, bool) {
     (pre, pre || starts || ends)
 }
 
+/// The paragraph `paragraph` as a `p`, or a `pre`.
+fn plain_paragraph(out: &mut Out, paragraph: &Para, default_tab: f64, (first, last): (bool, bool), runs: &[(String, String)]) -> Option<()> {
+    let (pre, kept) = white_space(paragraph, first, last);
+    let tag = if pre { "pre" } else { "p" };
+    let direction = if paragraph.rtl { " dir=\"rtl\"" } else { "" };
+    let style = style::of_paragraph(paragraph, default_tab, kept);
+    out.push(&format!("<{tag}{direction} style=\"{style}\">"))?;
+    pieces(out, paragraph, runs)?;
+    out.push(&format!("</{tag}>"))
+}
+
 /// The fragment of `rich`; `None` when it would be longer than `most` bytes.
 pub(super) fn write(rich: &Rich, most: usize) -> Option<String> {
-    let spans: Vec<String> = rich.looks.iter().map(span).collect();
+    let runs: Vec<(String, String)> = rich.looks.iter().map(run::tags).collect();
     let mut out = Out { text: String::new(), most };
     let last = rich.paragraphs.len().saturating_sub(1);
+    let mut open = OpenList::default();
     for (n, paragraph) in rich.paragraphs.iter().enumerate() {
-        let (pre, kept) = white_space(paragraph, n == 0, n == last);
-        let tag = if pre { "pre" } else { "p" };
-        let direction = if paragraph.rtl { " dir=\"rtl\"" } else { "" };
-        let side = match paragraph.side() {
-            Align::Left => "left",
-            Align::Center => "center",
-            Align::Right => "right",
-            Align::Justify | Align::Distributed => "justify",
-        };
-        let space = if kept { ";white-space:pre-wrap" } else { "" };
-        out.push(&format!("<{tag}{direction} style=\"margin:0;text-align:{side}{space}\">"))?;
-        if paragraph.pieces.is_empty() {
-            out.push("<br>")?;
-        }
-        for piece in &paragraph.pieces {
-            let Some(span) = spans.get(piece.look) else { continue };
-            out.push(span)?;
-            for c in piece.text.chars() {
-                character(&mut out, c)?;
+        let ends = (n == 0, n == last);
+        match &paragraph.mark {
+            Some(mark) => {
+                let (_, kept) = white_space(paragraph, ends.0, ends.1);
+                open.item(&mut out, mark, paragraph, rich.default_tab, kept)?;
+                pieces(&mut out, paragraph, &runs)?;
+                out.push("</li>")?;
             }
-            out.push("</span>")?;
+            None => {
+                open.close(&mut out)?;
+                plain_paragraph(&mut out, paragraph, rich.default_tab, ends, &runs)?;
+            }
         }
-        out.push(&format!("</{tag}>"))?;
     }
+    open.close(&mut out)?;
     Some(out.text)
 }
 

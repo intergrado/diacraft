@@ -5,7 +5,7 @@ use diacraft_container::xml_scan::{Tag, tag_attributes};
 use crate::read::values::names::Ns;
 use crate::write::WriteError;
 
-use super::{Frame, Kind, Role, RootChild, ScanLink, ScanShape, Scanner, keep};
+use super::{Frame, Kind, Role, RootChild, ScanLink, ScanShape, Scanner, ids, keep};
 
 /// The start tag's attributes, parsed into the scanner's spans.
 pub(super) fn attributes(sc: &mut Scanner<'_>, tag: &Tag<'_>) -> Result<(), WriteError> {
@@ -17,23 +17,28 @@ pub(super) fn attributes(sc: &mut Scanner<'_>, tag: &Tag<'_>) -> Result<(), Writ
     Ok(())
 }
 
-/// The declarations the element makes, and the ids and marker references a scan for the styles notes.
-pub(super) fn declared(sc: &mut Scanner<'_>) -> Result<Vec<String>, WriteError> {
+/// The declarations that the element whose start tag is at `at` makes, and the ids, marker references and references to ids that the scan was asked for.
+pub(super) fn declared(sc: &mut Scanner<'_>, at: usize) -> Result<Vec<String>, WriteError> {
     let declared = sc.declare()?;
+    let refs = !sc.ask.refs_to.is_empty();
+    if sc.ask.styles || refs {
+        ids::note_ids(sc);
+    }
     if sc.ask.styles {
-        sc.note_ids();
         sc.note_marker_refs();
+    }
+    if refs {
+        ids::note_refs(sc, at)?;
     }
     Ok(declared)
 }
 
-/// A flat drawing: the root is `office:document`, and each of its eight children is noted where it starts (the first of each).
-pub(super) fn flat_root(sc: &mut Scanner<'_>, tag: &Tag<'_>, role: Role, (ns, local): (Ns, &str), frame: &Frame) -> Result<(), WriteError> {
+/// The root, `office:document` in a flat drawing. Each of its children that R30 names is noted where it starts (the first of each), in a part of a package as in a flat
+/// drawing, whatever the save asks of the scan: a container that the part lacks is made before one of them.
+pub(super) fn root_child(sc: &mut Scanner<'_>, tag: &Tag<'_>, role: Role, (ns, local): (Ns, &str), frame: &Frame) -> Result<(), WriteError> {
     if role == Role::Root {
         sc.scan.flat = (ns, local) == (Ns::Office, "document");
-    } else if sc.scan.flat
-        && sc.ask.styles
-        && tag.depth == 1
+    } else if tag.depth == 1
         && ns == Ns::Office
         && let Some(child) = crate::package::flat::Child::of(local)
         && sc.scan.children.get(child.rank()).is_some_and(Option::is_none)
@@ -51,8 +56,10 @@ pub(super) fn flat_root(sc: &mut Scanner<'_>, tag: &Tag<'_>, role: Role, (ns, lo
 pub(super) fn open_role(sc: &mut Scanner<'_>, tag: &Tag<'_>, role: Role, parent_def: Option<usize>, frame: &mut Frame) -> Result<(), WriteError> {
     match role {
         Role::Page => sc.open_page(tag, frame)?,
-        Role::Root => sc.scan.version = sc.attr(Ns::Office, "version").map(|(_, v)| v),
-        Role::Body => sc.open_body(tag, frame)?,
+        Role::Root => {
+            sc.scan.version = sc.attr(Ns::Office, "version").map(|(_, v)| v);
+            sc.scan.root = Some((tag.start, tag.end));
+        }
         Role::Drawing => {
             sc.open_holder(frame)?;
             sc.open_drawing()?;
@@ -95,6 +102,7 @@ fn shape(sc: &mut Scanner<'_>, tag: &Tag<'_>, kind: Kind, frame: &mut Frame) -> 
     let scope = sc.take_scope()?;
     let own = sc.lead_of(tag);
     let page_at = sc.scan.pages.len().saturating_sub(1);
+    end_group_kids(sc, page_at, frame.shape);
     let Some(page) = sc.scan.pages.last_mut() else { return Ok(()) };
     let link = frame.link;
     let outermost = page.link(link).and_then(|link| page.link(Some(link.outermost)));
@@ -105,10 +113,24 @@ fn shape(sc: &mut Scanner<'_>, tag: &Tag<'_>, kind: Kind, frame: &mut Frame) -> 
     frame.shape = u32::try_from(page.shapes.len()).unwrap_or(u32::MAX);
     frame.counting = kind == Kind::Group;
     frame.numbered = Some(page_at);
-    if kind != Kind::Group && sc.ask.inside.contains(&(page_at, frame.shape)) {
+    if sc.ask.inside.contains(&(page_at, frame.shape)) {
         sc.inside = Some(((page_at, frame.shape), u32::try_from(sc.scan.kids.len()).unwrap_or(u32::MAX)));
     }
     Ok(())
+}
+
+/// Ends what is looked for inside the shape `parent` of the page `page_at`, if that shape is a group: its own title and description stand before its members.
+fn end_group_kids(sc: &mut Scanner<'_>, page_at: usize, parent: u32) {
+    let Some(((at, ordinal), from)) = sc.inside else { return };
+    if (at, ordinal) != (page_at, parent) {
+        return;
+    }
+    let to = u32::try_from(sc.scan.kids.len()).unwrap_or(u32::MAX);
+    let group = sc.scan.pages.get_mut(at).and_then(|page| page.shapes.get_mut((ordinal as usize).saturating_sub(1)));
+    if let Some(group) = group.filter(|shape| shape.kind == Kind::Group) {
+        group.kids = (from, to);
+        sc.inside = None;
+    }
 }
 
 /// A hyperlink: no shape, and what stands in it is numbered as what stands beside it.
@@ -133,6 +155,7 @@ fn link(sc: &mut Scanner<'_>, tag: &Tag<'_>, frame: &mut Frame) -> Result<(), Wr
 pub(super) fn inside(sc: &mut Scanner<'_>, tag: &Tag<'_>, role: Role, (ns, local): (Ns, &str), frame: &mut Frame) -> Result<(), WriteError> {
     if sc.inside.is_some() && matches!(role, Role::Other) {
         sc.open_kid(tag, ns, local, frame)?;
+        super::tables::opened(sc, tag, (ns, local), frame)?;
     }
     Ok(())
 }

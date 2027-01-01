@@ -5,7 +5,7 @@
 use std::collections::BTreeSet;
 
 use diacraft_doc::{CellAddr, Document, Owner, Resolver, RowKey, SectionKey, SheetRef};
-use diacraft_engine::draw::shape_corners;
+use diacraft_engine::draw::{shape_corners, text_view};
 use diacraft_engine::{Session, command_specs, param_keys};
 use serde_json::{Value as Json, json};
 
@@ -19,7 +19,7 @@ use crate::{blank_session, run};
 const KINDS: [&str; 6] = ["line", "path", "rectangle", "master", "pentagon", "connector"];
 
 /// The Protection cells a command of the table may run into.
-const LOCKS: [&str; 11] = [
+const LOCKS: [&str; 12] = [
     "LockWidth",
     "LockHeight",
     "LockAspect",
@@ -31,6 +31,7 @@ const LOCKS: [&str; 11] = [
     "LockVtxEdit",
     "LockCalcWH",
     "LockDelete",
+    "LockTextEdit",
 ];
 
 /// The cells of the frame that a `GUARD` is put in, one at a time, where the shape has them.
@@ -74,6 +75,7 @@ const ROWS: &[Row] = &[
     row("flip", "shape.flip", |_, i| json!({"ids": [i.s], "axis": "horizontal", "page": 1})),
     row("flip vertical", "shape.flip", |_, i| json!({"ids": [i.s, i.o], "axis": "vertical", "page": 1})),
     row("align", "shape.align", |_, i| json!({"ids": [i.o, i.s], "how": "bottom", "page": 1})),
+    row("align both ways", "shape.align_shapes", |_, i| json!({"ids": [i.o, i.s], "horizontal": "left", "vertical": "bottom", "page": 1})),
     row("distribute across", "shape.distribute", |_, i| json!({"ids": [i.o, i.s, i.o2], "how": "space_across", "page": 1})),
     row("distribute down", "shape.distribute", |_, i| json!({"ids": [i.o, i.s, i.o2], "how": "space_down", "page": 1})),
     row("rotate_diagram", "shape.rotate_diagram", |s, i| {
@@ -172,6 +174,7 @@ const ROWS: &[Row] = &[
     row("reroute", "connector.reroute", |_, i| json!({"ids": [i.s], "mode": "freely", "page": 1})),
     row("set_text", "shape.set_text", |_, i| json!({"id": i.s, "text": "other words"})),
     row("insert text", "text.insert", |_, i| json!({"id": i.s, "text": "y"})),
+    row("insert field", "text.insert_field", |_, i| json!({"id": i.s, "category": "page", "field": "page_number"})),
     row("block_move", "text.block_move", |s, i| {
         with_text(s, i.s);
         json!({"id": i.s, "dx": 0.2, "dy": 0.1, "page": 1})
@@ -209,6 +212,7 @@ const ROWS: &[Row] = &[
         json!({"ids": [i.s], "row": 2, "column": 2, "page": 1})
     }),
     row("gradient", "shape.gradient", |_, i| json!({"ids": [i.s], "on": true, "page": 1})),
+    row("apply_style", "style.apply", |_, i| json!({"id": 0, "ids": [i.s], "page": 1, "preserve": false})),
     row("shadow", "shape.shadow", |_, i| json!({"ids": [i.s], "on": true, "page": 1})),
     row("reflection", "shape.reflection", |_, i| json!({"ids": [i.s], "size": 50, "page": 1})),
     row("glow", "shape.glow", |_, i| json!({"ids": [i.s], "size": 5, "page": 1})),
@@ -219,6 +223,8 @@ const ROWS: &[Row] = &[
 
 /// Commands with a parameter `id` or `ids` that the table does not run, each with why. A name that ends in `*` is a prefix.
 const NOT_IN_TABLE: &[(&str, &str)] = &[
+    ("bpmn.detach_event", "unties a BPMN event, which stays where it is: refused on a locked layer"),
+    ("bpmn.raci_set", "Shape Data of an activity"),
     ("calendar.configure", "rebuilds a calendar"),
     ("callout.attach", "ties a callout"),
     ("callout.detach", "unties a callout"),
@@ -233,9 +239,11 @@ const NOT_IN_TABLE: &[(&str, &str)] = &[
     ("container.lock", "a container"),
     ("container.disband", "a container"),
     ("container.add_member", "a container"),
+    ("container.remove_member", "a container"),
     ("container.attach_edge", "a container"),
     ("data_graphic.*", "data graphics"),
     ("edit.copy*", "changes no shape"),
+    ("edit.paste_hyperlink", "links"),
     ("edit.replace", "text"),
     ("gantt.*", "a Gantt chart"),
     ("garden.repeat", "a plant repeat"),
@@ -246,20 +254,27 @@ const NOT_IN_TABLE: &[(&str, &str)] = &[
     ("master.alt_text", "a master"),
     ("orgchart.*", "an organization chart"),
     ("page.*", "pages: `id` is a page"),
+    ("process.create_subprocess", "a link, and the text and activity type of a shape: the command reads their locks"),
+    ("process.link_subprocess", "links, and the activity type of a Task: the command reads its lock"),
+    ("process.move_to_subprocess", "two shapes or more: the command reads the locks of all that would move"),
     ("shape.allow_themes", "theme cells"),
     ("shape.convert_to_group", "converts a picture only"),
+    ("shape.link_off_page", "links an off-page reference to its page, and makes the second one"),
     ("shape.move_control", "drags a control handle: writes its Controls cells"),
     ("shape.protect", "sets the locks"),
     ("shape.remove_theme", "theme cells"),
     ("shape.run_action", "Neither `GUARD` nor a lock stops what a formula sets"),
     ("shape.set_screen_tip", "a tip"),
     ("shapedata.*", "Shape Data"),
+    ("simulation.*", "the drawing's simulation, and rows of Shape Data"),
     ("sheet.*", "No lock bars the ShapeSheet"),
     ("spelling.*", "text"),
     ("stencil.*", "stencils"),
+    ("style.delete", "a style"),
     ("style.rename", "a style"),
+    ("style.set", "a style"),
     ("swimlane.*", "swimlanes"),
-    ("text.insert_field", "text fields"),
+    ("text.autocorrect", "text: the command reads its lock"),
     ("text.update_fields", "text fields"),
     ("timeline.configure", "a timeline"),
 ];
@@ -309,7 +324,6 @@ const ALLOWED: &[Allowed] = &[
             "rotate about",
             "flip",
             "flip vertical",
-            "pin",
             "set_end",
             "set_length",
             "reconnect",
@@ -317,7 +331,7 @@ const ALLOWED: &[Allowed] = &[
             "change",
         ],
         checks: &["LockMoveX", "LockMoveY"],
-        rule: "Shape.move, shape.place and shape.align read the move locks",
+        rule: "Shape.move, shape.place, shape.align and shape.pin read the move locks",
     },
     Allowed {
         kinds: &[],
@@ -339,12 +353,6 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         kinds: &[],
-        rows: &["subtract", "subtract from other"],
-        checks: &["LockWidth", "LockHeight", "LockAspect", "LockMoveX", "LockMoveY"],
-        rule: "draw.md, shape.subtract, The locks: it reads LockDelete and LockVtxEdit",
-    },
-    Allowed {
-        kinds: &[],
         rows: &["set_end", "set_length", "reconnect", "reverse_ends", "resize", "resize one", "size", "restore_default_size", "change"],
         checks: &["LockRotate"],
         rule: "LockRotate bars a turn and a flip",
@@ -357,6 +365,7 @@ const ALLOWED: &[Allowed] = &[
             "move_by",
             "place",
             "align",
+            "align both ways",
             "distribute across",
             "distribute down",
             "rotate_diagram",
@@ -382,9 +391,9 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         kinds: &[],
-        rows: &["subtract", "subtract from other", "fit_curve"],
+        rows: &["fit_curve"],
         checks: &["GUARD Geometry"],
-        rule: "draw.md, shape.fit_curve and shape.subtract: the sections are replaced, and a formula in a row of a replaced section is not kept, a GUARD neither",
+        rule: "draw.md, shape.fit_curve: the sections are replaced, and a formula in a row of a replaced section is not kept, a GUARD neither",
     },
 ];
 
@@ -585,6 +594,8 @@ fn read(s: &Session, page: u32, id: u32, check: Check) -> Option<Vec<String>> {
             "LockEnd" if one_d => point(ends[1]),
             "LockVtxEdit" => geometry(d, &sheet),
             "LockCalcWH" => vec![round(cell_number("Width").unwrap_or(0.0)), round(cell_number("Height").unwrap_or(0.0))],
+            // The characters, and the number of fields among them.
+            "LockTextEdit" => text_view(d, page, id).map(|v| vec![v.chars, v.fields.len().to_string()]).unwrap_or_default(),
             _ => Vec::new(),
         },
     })

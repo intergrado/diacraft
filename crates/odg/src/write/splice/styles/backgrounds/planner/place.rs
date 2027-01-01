@@ -45,7 +45,7 @@ impl<'a, 'w> Planner<'a, 'w> {
         named: &mut HashMap<usize, String>,
         users: &mut HashMap<String, usize>,
     ) -> Result<(), WriteError> {
-        if page.background {
+        if page.background || self.i.only.is_some_and(|only| !only.contains(&at)) {
             return Ok(());
         }
         self.work.charge_steps(1)?;

@@ -2,6 +2,22 @@
 
 use std::fmt;
 
+use crate::DataKind;
+
+/// Marks a sentence that a person reads: the rows of the catalogs are made from these (`cargo xtask i18n`), as from the engine's `said!`.
+macro_rules! said {
+    ($text:literal) => {
+        $text
+    };
+}
+
+/// The sentence for a count of one and the one for any other number, each whole, with `{n}` the count.
+macro_rules! counted {
+    ($one:literal, $other:literal) => {
+        ($one, $other)
+    };
+}
+
 /// What a save said. A `page` is the page's place in the file, from 0; the words count the pages from 1.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SaveNote {
@@ -64,6 +80,8 @@ pub enum SaveNote {
     /// has held to a size), in the order the page holds them. `glued` are the connectors glued to the group itself (the first [`MOST_GLUED_NAMED`](crate::write::MOST_GLUED_NAMED), in the order of their
     /// `ID`s) and `glued_total` how many there are: a connection point of the group moves to the box, and a connector's end stays where it was in the file.
     GroupFrameNotKept { page: usize, shape: u32, glued: Vec<u32>, glued_total: usize },
+    /// Groups with nothing in them were left out of a flat drawing, which has no place for the frame of one. One note for a save, with how many.
+    EmptyGroupsLeftOut { groups: usize },
     /// New groups of the page are one-dimensional shapes (a line or a connector that holds shapes: a block arrow, a bus). A `draw:g` has members and no ends, so another program shows what each draws, and
     /// neither its ends nor what they are glued to; DiaCraft reads both from the group's entry in its document file. One note for a page, with how many there are and how many
     /// of their ends are glued.
@@ -73,6 +91,8 @@ pub enum SaveNote {
     GlueByData { page: usize, rows: usize },
     /// The same connections in a flat drawing, which has no place for them: the file has each shape where it is, and no connection. One note for a page, with how many.
     GlueLeftOut { page: usize, rows: usize },
+    /// Comments on groups of a flat drawing whose pages moved places: a flat drawing has no place for a group's `ID`, so each was saved as a comment of its page. One note for the save.
+    CommentsOnGroups { count: usize },
     /// The model holds ODF data of the document that a save from the model alone does not write yet: fill images (a package entry the definition's bytes make, which has no manifest row here),
     /// the automatic styles of the shapes' own families that no shape written takes up, and pieces of the document's containers a part made has no place for. The model keeps them; the file
     /// has none of them. **The named definitions but fill images, the layer set, the other style families and the pages' master pages are written.** `layers` counts the layers left out
@@ -86,7 +106,7 @@ pub enum SaveNote {
     /// the document calculates): the save wrote **the characters it shows now, as plain text**. The field itself rides in DiaCraft's extension, which DiaCraft
     /// reads and another program does not. One note for each shape that has any, with how many.
     FieldAsText { page: usize, shape: u32, fields: usize },
-    /// The save wrote the words of shapes with a format that no attribute says, so another program shows them without it (a color that is partly transparent, a cell whose formula has no value): DiaCraft
+    /// The save wrote the words of shapes with a format that no attribute says, so another program shows them without it (a cell whose formula has no value, a size of its own for the letters of complex scripts): DiaCraft
     /// reads the format from its own data in the file. One note for a save, with the first such shape and how many there are.
     TextShownPlain { page: usize, shape: u32, shapes: usize },
     /// A shape's text is past what DiaCraft's data in the file holds, so none of it rides there: the file has it **with the look of each run**, a formula of its rows as the value it works out to
@@ -113,6 +133,9 @@ pub enum SaveNote {
     Carried { classes: Vec<&'static str>, document_level: bool, macros: bool, objects: bool },
     /// The caller chose to leave out the macro project of the other format ([`WriteOptions::drop_macros`](crate::write::WriteOptions::drop_macros)): the number of its parts that were left out of the file.
     MacroProjectLeftOut { parts: usize },
+    /// A flat drawing has no place for data of these kinds, which the drawing holds and the file does not (gives DiaCraft's own data one element). The save is written all the
+    /// same, and each save says so while the drawing holds them. One note for the save, in the order of [`DataKind::ALL`].
+    NotInAFlatFile(Vec<DataKind>),
 }
 
 impl SaveNote {
@@ -136,9 +159,11 @@ impl SaveNote {
             SaveNote::FieldWritten { .. } => "field_written",
             SaveNote::TextLinksLeftOut { .. } => "text_links_left_out",
             SaveNote::GroupFrameNotKept { .. } => "group_frame_not_kept",
+            SaveNote::EmptyGroupsLeftOut { .. } => "empty_groups_left_out",
             SaveNote::LineGroups { .. } => "line_groups",
             SaveNote::GlueByData { .. } => "glue_by_data",
             SaveNote::GlueLeftOut { .. } => "glue_left_out",
+            SaveNote::CommentsOnGroups { .. } => "comments_on_groups",
             SaveNote::DocumentDataUnwritten { .. } => "document_data_unwritten",
             SaveNote::ObjectWords { .. } => "object_words",
             SaveNote::FieldAsText { .. } => "field_as_text",
@@ -149,6 +174,7 @@ impl SaveNote {
             SaveNote::StyleAttributesNotWritten { .. } => "style_attributes_not_written",
             SaveNote::Carried { .. } => "carried",
             SaveNote::MacroProjectLeftOut { .. } => "macro_project_left_out",
+            SaveNote::NotInAFlatFile(_) => "not_in_a_flat_file",
         }
     }
 }
@@ -185,9 +211,12 @@ impl SaveNote {
             | SaveNote::DocumentDataUnwritten { .. }
             | SaveNote::Carried { .. }
             | SaveNote::OutlinesOverBudget { .. }
+            | SaveNote::EmptyGroupsLeftOut { .. }
             | SaveNote::MemberPlacesNotRecorded
             | SaveNote::MacroProjectLeftOut { .. }
-            | SaveNote::StyleAttributesNotWritten { .. } => None,
+            | SaveNote::StyleAttributesNotWritten { .. }
+            | SaveNote::NotInAFlatFile(_)
+            | SaveNote::CommentsOnGroups { .. } => None,
         }
     }
 }
@@ -215,7 +244,7 @@ impl fmt::Display for SaveNote {
             ),
             SaveNote::RouteDroppedForVersion { page, shape } => write!(
                 f,
-                "the route of connector {shape} on page {page} was not written: the part is ODF 1.0 or 1.1 (or declares no version), which has no place for a connector's path, so the save wrote the connector's ends and left its path and skew out"
+                "the route of connector {shape} on page {page} was not saved: this file is of an early version of the format, which holds the two ends alone"
             ),
             SaveNote::PathNotWritten { page, shape } => write!(
                 f,
@@ -225,28 +254,32 @@ impl fmt::Display for SaveNote {
                 f,
                 "the words on the embedded object of shape {shape} on page {page} are not shown by other programs, which have no place for them; DiaCraft reads them from its own data in the file"
             ),
-            SaveNote::MetaNotUpdated => write!(f, "the document's meta part could not be changed, and keeps its generator"),
+            SaveNote::MetaNotUpdated => write!(f, "the file's title, author and dates could not be changed, and stay as they were"),
             SaveNote::DocumentDataUnwritten { definitions, layers, styles, containers } => {
                 unwritten_data(f, [*definitions, *layers, *styles, *containers])
             }
             SaveNote::DuplicateIds { page, shapes, count } => duplicate_ids(f, *page, shapes, *count),
-            SaveNote::NewShapeUnwritten { page, shape, attributes, elements } => unwritten_of_shape(f, (*page, *shape), (*attributes, *elements)),
+            SaveNote::NewShapeUnwritten { page, shape, .. } => {
+                write!(f, "shape {shape} on page {page} had settings of another program that this file does not hold. The drawing keeps them")
+            }
             SaveNote::LineGroups { page, groups, glued } => line_groups(f, *page, *groups, *glued),
             SaveNote::GlueByData { page, rows } => no_place_for_glue(
                 f,
                 (*page, *rows),
-                "an OpenDocument drawing: other programs show each shape where it is and do not hold it there, and DiaCraft reads what holds it from its own data in the file",
+                said!("an OpenDocument drawing: other programs show each shape where it is and do not hold it there, and DiaCraft reads what holds it from its own data in the file"),
             ),
             SaveNote::GlueLeftOut { page, rows } => no_place_for_glue(
                 f,
                 (*page, *rows),
-                "a flat drawing (.fodg): each shape is where it was, and nothing holds it there when the file is opened again (save the drawing as .odg to keep what holds it)",
+                said!("a flat drawing (.fodg): each shape is where it was, and nothing holds it there when the file is opened again (save the drawing as .odg to keep what holds it)"),
             ),
             SaveNote::GroupFrameNotKept { page, shape, glued, glued_total } => frame_not_kept(f, (*page, *shape), glued, *glued_total),
+            SaveNote::CommentsOnGroups { count } => comments_on_groups(f, *count),
+            SaveNote::NotInAFlatFile(kinds) => not_in_a_flat_file(f, kinds),
             SaveNote::Carried { classes, document_level, macros, objects } => carried(f, classes, *document_level, *macros || *objects),
             SaveNote::OutlineApproximated { page, shape } => write!(
                 f,
-                "new shape {shape} on page {page} has an outline that is written as a rectangle for programs other than DiaCraft, which read its own outline from the data kept with it"
+                "new shape {shape} on page {page} has an outline that is written as a rectangle for programs other than DiaCraft, which reads the outline itself from the data kept with it"
             ),
             SaveNote::ObjectStandIn { page, shape } => write!(
                 f,
@@ -255,12 +288,15 @@ impl fmt::Display for SaveNote {
             SaveNote::SceneTurnApproximate { page, shape } => {
                 write!(f, "shape {shape} on page {page}: LibreOffice may draw this turned 3-D scene stretched (its box could not be worked out)")
             }
-            SaveNote::OutlinesOverBudget { shapes } => write!(
-                f,
-                "{shapes} {} written as {} for programs other than DiaCraft, which keeps its own outlines: with every outline as a path, the file takes more memory than DiaCraft gives to a save or to an open",
-                if *shapes == 1 { "outline is" } else { "outlines are" },
-                if *shapes == 1 { "a rectangle" } else { "rectangles" }
-            ),
+            SaveNote::OutlinesOverBudget { shapes } => f.write_str(&of_count(
+                counted!(
+                    "{n} outline is written as a rectangle for programs other than DiaCraft, which keeps its own outlines: with every outline as a path, the file takes more memory than DiaCraft gives to a save or to an open",
+                    "{n} outlines are written as rectangles for programs other than DiaCraft, which keeps its own outlines: with every outline as a path, the file takes more memory than DiaCraft gives to a save or to an open"
+                ),
+                *shapes,
+            )),
+            SaveNote::EmptyGroupsLeftOut { groups: 1 } => write!(f, "1 empty group was left out: a flat file cannot hold it"),
+            SaveNote::EmptyGroupsLeftOut { groups } => write!(f, "{groups} empty groups were left out: a flat file cannot hold them"),
             SaveNote::MemberPlacesNotRecorded => write!(
                 f,
                 "the places of the parts of grouped shapes were not recorded, because checking them takes more memory than a save may hold: the drawing is saved whole, but if another program moves a part inside its group, DiaCraft may put the part back"
@@ -269,162 +305,194 @@ impl fmt::Display for SaveNote {
                 f,
                 "new shape {shape} on page {page} has a line drawn with a pattern from a stencil: other programs show it as a solid line, and DiaCraft reads the pattern from the data kept with it"
             ),
-            SaveNote::FieldWritten { page, shape, element } => write!(
-                f,
-                "the characters of a text:{element} field in shape {shape} on page {page} changed (and those of every other field of that kind that changed there), so the save wrote them as plain text, and the field's element is not in the file"
-            ),
-            SaveNote::TextLinksLeftOut { page, shape, links } => write!(
-                f,
-                "{links} {} of the text of shape {shape} on page {page} {} not in the file: the text round {} was replaced, and the save did not find the words {} on in the new text",
-                if *links == 1 { "link" } else { "links" },
-                if *links == 1 { "is" } else { "are" },
-                if *links == 1 { "it" } else { "them" },
-                if *links == 1 { "it was" } else { "they were" }
-            ),
-            SaveNote::MacroProjectLeftOut { parts } => {
-                write!(
-                    f,
-                    "the macro project of the other format was left out of the file at your choice: {parts} part{} not written",
-                    if *parts == 1 { " was" } else { "s were" }
-                )
+            SaveNote::FieldWritten { page, shape, .. } => {
+                write!(f, "a field in shape {shape} on page {page} shows other words now, so it was saved as plain text")
             }
-            SaveNote::TextElementsNotWritten { page, shape, elements } => write!(
+            SaveNote::TextLinksLeftOut { page, shape, links } => on_shape(
                 f,
-                "{elements} element{} round runs of the text of shape {shape} on page {page} {} not written: each crosses another element of its paragraph, is nested deeper than the files DiaCraft reads allow, or is in a paragraph with too many runs to match, so the save wrote the characters with the runs' formatting and left {} out",
-                if *elements == 1 { "" } else { "s" },
-                if *elements == 1 { "was" } else { "were" },
-                if *elements == 1 { "it" } else { "them" }
+                counted!(
+                    "{n} link of the text of shape {shape} on page {page} is not in the file: the text round it was replaced, and the save did not find the words it was on in the new text",
+                    "{n} links of the text of shape {shape} on page {page} are not in the file: the text round them was replaced, and the save did not find the words they were on in the new text"
+                ),
+                *links,
+                (*page, *shape),
             ),
-            SaveNote::TextMarkupUnbound { page, shape, elements } => {
-                let (noun, uses, they, them, were) =
-                    if *elements == 1 { ("element", "uses", "it is", "it", "it was") } else { ("elements", "use", "they are", "them", "they were") };
-                write!(
-                    f,
-                    "{elements} {noun} of the text of shape {shape} on page {page} {uses} a namespace prefix that nothing binds where {they} written, so the save could not write {them} as {were}: a link, a field or a mark is left out, a paragraph, span or list is written without its attributes, and the characters are written all the same"
-                )
-            }
-            SaveNote::StyleAttributesNotWritten { attributes } => write!(
+            SaveNote::MacroProjectLeftOut { parts } => f.write_str(&of_count(
+                counted!(
+                    "the macro project of the other format was left out of the file at your choice: {n} part was not written",
+                    "the macro project of the other format was left out of the file at your choice: {n} parts were not written"
+                ),
+                *parts,
+            )),
+            SaveNote::TextElementsNotWritten { page, shape, elements } => on_shape(
                 f,
-                "{attributes} attribute{} of the formatting of the text styles of the drawing could not be written as the file had {}: a name that is no qualified name, a value XML cannot hold, or a prefix that nothing binds or that this part has for another namespace, so the save wrote the rest of each style and left {} out",
-                if *attributes == 1 { "" } else { "s" },
-                if *attributes == 1 { "it" } else { "them" },
-                if *attributes == 1 { "it" } else { "them" }
+                counted!(
+                    "{n} link or mark in the text of shape {shape} on page {page} was not saved. The words were saved",
+                    "{n} links or marks in the text of shape {shape} on page {page} were not saved. The words were saved"
+                ),
+                *elements,
+                (*page, *shape),
             ),
-            SaveNote::TextShownPlain { page, shape, shapes } => {
-                let (s, first) = if *shapes == 1 { ("", "it is") } else { ("s", "the first is") };
-                write!(
-                    f,
-                    "the words of {shapes} shape{s} have a format that an .odg cannot say, such as a partly transparent color: other programs show the words without it, and DiaCraft keeps it in its own data in the file ({first} shape {shape} on page {page})"
-                )
-            }
+            SaveNote::TextMarkupUnbound { page, shape, elements } => on_shape(
+                f,
+                counted!(
+                    "{n} link or mark in the text of shape {shape} on page {page}, made by another program, was not saved. The words were saved",
+                    "{n} links or marks in the text of shape {shape} on page {page}, made by another program, were not saved. The words were saved"
+                ),
+                *elements,
+                (*page, *shape),
+            ),
+            SaveNote::StyleAttributesNotWritten { attributes } => f.write_str(&of_count(
+                counted!(
+                    "{n} setting of the text styles, made by another program, was not saved",
+                    "{n} settings of the text styles, made by another program, were not saved"
+                ),
+                *attributes,
+            )),
+            SaveNote::TextShownPlain { page, shape, shapes } => on_shape(
+                f,
+                counted!(
+                    "the words of {n} shape have a format that an .odg cannot say, such as a size whose formula has no value: other programs show the words without it, and DiaCraft keeps it in its own data in the file (it is shape {shape} on page {page})",
+                    "the words of {n} shapes have a format that an .odg cannot say, such as a size whose formula has no value: other programs show the words without it, and DiaCraft keeps it in its own data in the file (the first is shape {shape} on page {page})"
+                ),
+                *shapes,
+                (*page, *shape),
+            ),
             SaveNote::LongText { page, shape } => write!(
                 f,
                 "the text of shape {shape} on page {page} is longer than DiaCraft's data in the file holds, so the file has it with its look, without its formulas and with its fields as text"
             ),
-            SaveNote::FieldAsText { page, shape, fields } => {
-                let (noun, have, show, the_field_is) = if *fields == 1 {
-                    ("field", "has", "it shows", "the field itself is")
-                } else {
-                    ("fields", "have", "they show", "the fields themselves are")
-                };
-                write!(
-                    f,
-                    "{fields} {noun} of shape {shape} on page {page} {have} no element in an .odg that is read back as a field, so the save wrote the characters {show} now as plain text: {the_field_is} in DiaCraft's data, which another program does not read"
-                )
-            }
+            SaveNote::FieldAsText { page, shape, fields } => on_shape(
+                f,
+                counted!(
+                    "{n} field of shape {shape} on page {page} is plain text for other programs. DiaCraft still reads it as a field",
+                    "{n} fields of shape {shape} on page {page} are plain text for other programs. DiaCraft still reads them as fields"
+                ),
+                *fields,
+                (*page, *shape),
+            ),
         }
     }
 }
 
-/// What the document holds that the save does not write, each kind with its count.
+/// The sentence of `pair` for a count of `n`: the first for 1 and the second for any other number, with `n` where `{n}` stands.
+fn of_count((one, other): (&str, &str), n: usize) -> String {
+    let said = if n == 1 { one } else { other };
+    said.replace("{n}", &n.to_string())
+}
+
+/// [`of_count`] of a note about a shape on a page.
+fn on_shape(f: &mut fmt::Formatter<'_>, pair: (&str, &str), n: usize, (page, shape): (usize, u32)) -> fmt::Result {
+    f.write_str(&of_count(pair, n).replace("{shape}", &shape.to_string()).replace("{page}", &page.to_string()))
+}
+
+/// What the file the drawing came from held that this file does not, each kind with its count.
 fn unwritten_data(f: &mut fmt::Formatter<'_>, [definitions, layers, styles, containers]: [usize; 4]) -> fmt::Result {
     let held: Vec<String> = [
-        (definitions, "named definition", "named definitions"),
-        (layers, "layer of the layer set", "layers of the layer set"),
-        (styles, "style element of another family", "style elements of other families"),
-        (containers, "piece of the containers' markup", "pieces of the containers' markup"),
+        (definitions, counted!("{n} named definition", "{n} named definitions")),
+        (layers, counted!("{n} layer", "{n} layers")),
+        (styles, counted!("{n} style of another kind", "{n} styles of other kinds")),
+        (containers, counted!("{n} piece of container data", "{n} pieces of container data")),
     ]
     .into_iter()
-    .filter(|(n, _, _)| *n > 0)
-    .map(|(n, one, many)| format!("{n} {}", if n == 1 { one } else { many }))
+    .filter(|(n, _)| *n > 0)
+    .map(|(n, pair)| of_count(pair, n))
     .collect();
-    write!(f, "the document holds {} that this save does not write: the drawing keeps them, and the file does not", held.join(", "))
+    write!(f, said!("the file it came from held {held} that this file does not hold. The drawing keeps them"), held = held.join(", "))
 }
 
 /// The shapes read without DiaCraft's data because an earlier one has their id.
 fn duplicate_ids(f: &mut fmt::Formatter<'_>, page: usize, shapes: &[u32], count: usize) -> fmt::Result {
     let named: Vec<String> = shapes.iter().map(u32::to_string).collect();
     let more = count.saturating_sub(shapes.len());
-    write!(
-        f,
-        "{count} shape{} on page {page} (shapes {}{}) hold{} a DiaCraft id that an earlier shape holds, as a copy made by another program does, and are read without DiaCraft's data",
-        if count == 1 { "" } else { "s" },
-        named.join(", "),
-        if more > 0 { format!(" and {more} more") } else { String::new() },
-        if count == 1 { "s" } else { "" }
-    )
-}
-
-/// What a new shape held that the save does not write: its attributes and elements.
-fn unwritten_of_shape(f: &mut fmt::Formatter<'_>, (page, shape): (usize, u32), (attributes, elements): (usize, usize)) -> fmt::Result {
-    let plural = |n: usize, one: &str, many: &str| format!("{n} {}", if n == 1 { one } else { many });
-    let mut held: Vec<String> = Vec::new();
-    if attributes > 0 {
-        held.push(plural(attributes, "attribute", "attributes"));
-    }
-    if elements > 0 {
-        held.push(plural(elements, "element", "elements"));
-    }
-    write!(
-        f,
-        "new shape {shape} on page {page} held {} that this save does not write: the drawing keeps them, and the file does not",
-        held.join(", ")
-    )
+    let several = said!(
+        "{n} shapes on page {page} (shapes {names} and {more} more) hold a DiaCraft id that an earlier shape holds, as a copy made by another program does, and are read without DiaCraft's data"
+    );
+    let pair = if more > 0 {
+        (several, several)
+    } else {
+        counted!(
+            "{n} shape on page {page} (shape {names}) holds a DiaCraft id that an earlier shape holds, as a copy made by another program does, and is read without DiaCraft's data",
+            "{n} shapes on page {page} (shapes {names}) hold a DiaCraft id that an earlier shape holds, as a copy made by another program does, and are read without DiaCraft's data"
+        )
+    };
+    let said = of_count(pair, count).replace("{page}", &page.to_string()).replace("{more}", &more.to_string());
+    f.write_str(&said.replace("{names}", &named.join(", ")))
 }
 
 /// The lines and connectors that the file has as groups.
 fn line_groups(f: &mut fmt::Formatter<'_>, page: usize, groups: usize, glued: usize) -> fmt::Result {
-    let one = groups == 1;
-    write!(
-        f,
-        "{groups} {} of page {page} {}: other programs show what {} and not {}",
-        if one { "line or connector" } else { "lines or connectors" },
-        if one { "holds shapes of its own, so the file has it as a group" } else { "hold shapes of their own, so the file has each as a group" },
-        if one { "it draws" } else { "they draw" },
-        if one { "its two ends" } else { "their two ends" },
-    )?;
+    let pair = counted!(
+        "{n} line or connector of page {page} holds shapes of its own, so the file has it as a group: other programs show what it draws and not its two ends",
+        "{n} lines or connectors of page {page} hold shapes of their own, so the file has each as a group: other programs show what they draw and not their two ends"
+    );
+    f.write_str(&of_count(pair, groups).replace("{page}", &page.to_string()))?;
     if glued > 0 {
-        write!(f, ", nor the shapes {glued} of the ends {} joined to", if glued == 1 { "is" } else { "are" })?;
+        let pair = counted!(
+            "{n} end is joined to a shape, which other programs do not show either",
+            "{n} ends are joined to shapes, which other programs do not show either"
+        );
+        write!(f, "; {}", of_count(pair, glued))?;
     }
-    write!(f, "; DiaCraft reads them from its own data in the file")
+    write!(f, "; {}", said!("DiaCraft reads them from its own data in the file"))
 }
 
 /// The connections of a page that a drawing of this form has no element for, with what `form` says of it.
 fn no_place_for_glue(f: &mut fmt::Formatter<'_>, (page, rows): (usize, usize), form: &str) -> fmt::Result {
-    let (noun, has) = if rows == 1 { ("connection", "has") } else { ("connections", "have") };
-    write!(f, "{rows} {noun} of page {page} (a shape or an end held by a guide, or an end glued in a second place) {has} no place in {form}")
+    let pair = counted!(
+        // i18n: {why} is a whole clause with a colon of its own, such as "a flat drawing (.fodg): each shape is where it was, ...": put no word after it.
+        "{n} connection of page {page} (a shape or an end held by a guide, or an end glued in a second place) has no place in {why}",
+        "{n} connections of page {page} (a shape or an end held by a guide, or an end glued in a second place) have no place in {why}"
+    );
+    f.write_str(&of_count(pair, rows).replace("{page}", &page.to_string()).replace("{why}", form))
+}
+
+/// The data a flat drawing has no place for, which the file does not hold.
+fn not_in_a_flat_file(f: &mut fmt::Formatter<'_>, kinds: &[DataKind]) -> fmt::Result {
+    let named: Vec<&str> = kinds.iter().map(|kind| kind.words()).collect();
+    let listed = match named.split_last() {
+        Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
+        _ => named.concat(),
+    };
+    write!(f, said!("{listed} were not saved: a flat .fodg file has no place for them"), listed = listed)
+}
+
+/// The comments on groups that were written as comments of their pages.
+fn comments_on_groups(f: &mut fmt::Formatter<'_>, count: usize) -> fmt::Result {
+    let pair = counted!(
+        "{n} comment on a group was saved as a comment of its page, because a flat file cannot name the group",
+        "{n} comments on groups were saved as comments of their pages, because a flat file cannot name the groups"
+    );
+    f.write_str(&of_count(pair, count))
 }
 
 /// The group whose frame the file reads back as the box of its members, with the connectors glued to it.
 fn frame_not_kept(f: &mut fmt::Formatter<'_>, (page, shape): (usize, u32), glued: &[u32], glued_total: usize) -> fmt::Result {
     write!(
         f,
-        "the frame of group {shape} on page {page} is not kept: it is not the box of the group's members (a size it was held to, a margin, or a pin set away from the middle), and a drawing file has no place for a group's frame, so the file holds the group as its members and reads it back as their box"
+        said!(
+            "the frame of group {shape} on page {page} is not kept: it is not the box of the group's members (a size it was held to, a margin, or a pin set away from the middle), and a drawing file has no place for a group's frame, so the file holds the group as its members and reads it back as their box"
+        ),
+        shape = shape,
+        page = page
     )?;
     if glued_total > 0 {
-        let named: Vec<String> = glued.iter().map(u32::to_string).collect();
+        let names: String = glued.iter().map(u32::to_string).collect::<Vec<_>>().join(", ");
         let more = glued_total.saturating_sub(glued.len());
-        let (name, end) = if glued_total == 1 {
-            ("the connector glued", "keeps its end where it was")
+        let said = if more > 0 {
+            said!(
+                "the connectors glued to the group itself ({names} and {more} more) keep their ends where they were in the file, and the group's connection points are on the box"
+            )
+        } else if glued_total == 1 {
+            said!(
+                "the connector glued to the group itself ({names}) keeps its end where it was in the file, and the group's connection points are on the box"
+            )
         } else {
-            ("the connectors glued", "keep their ends where they were")
+            said!(
+                "the connectors glued to the group itself ({names}) keep their ends where they were in the file, and the group's connection points are on the box"
+            )
         };
-        write!(
-            f,
-            "; {name} to the group itself ({}{}) {end} in the file, and the group's connection points are on the box",
-            named.join(", "),
-            if more > 0 { format!(" and {more} more") } else { String::new() }
-        )?;
+        write!(f, "; {}", said.replace("{more}", &more.to_string()).replace("{names}", &names))?;
     }
     Ok(())
 }
@@ -433,20 +501,23 @@ fn frame_not_kept(f: &mut fmt::Formatter<'_>, (page, shape): (usize, u32), glued
 fn carried(f: &mut fmt::Formatter<'_>, classes: &[&'static str], document_level: bool, bytes: bool) -> fmt::Result {
     write!(
         f,
-        "this drawing has data an OpenDocument drawing has no place for ({}): DiaCraft keeps it inside the file and reads it back",
-        classes.join(", ")
+        said!("this drawing has data an OpenDocument drawing has no place for ({classes}): DiaCraft keeps it inside the file and reads it back"),
+        classes = classes.join(", ")
     )?;
     // What a LibreOffice save does with it was measured (26.8.2.2): it kept the data on shapes, and DiaCraft's folder and document file byte for
     // byte in 129 of 145 null saves, because the manifest lists the folder with a media type; another program may keep it or not. What that program changes wins where DiaCraft can tell.
     write!(
         f,
-        "; another program that saves the file may keep this data or leave it out, and what that program changes in the drawing wins where DiaCraft can tell"
+        "; {}",
+        said!(
+            "another program that saves the file may keep this data or leave it out, and what that program changes in the drawing wins where DiaCraft can tell"
+        )
     )?;
     if document_level {
-        write!(f, " (DiaCraft reads each piece of its own folder of document data back only while it still matches the drawing)")?;
+        write!(f, " ({})", said!("DiaCraft reads each piece of its own folder of document data back only while it still matches the drawing"))?;
     }
     if bytes {
-        write!(f, "; the macro project and the embedded objects are kept as bytes and are never run or opened")?;
+        write!(f, "; {}", said!("the macro project and the embedded objects are kept as bytes and are never run or opened"))?;
     }
     Ok(())
 }

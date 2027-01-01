@@ -1,6 +1,6 @@
 //! Whether the rows that DiaCraft's data carries for a connector are still of the route the file holds (`fp-s-Geometry`).
 
-use diacraft_doc::{SectionKey, Sheet};
+use diacraft_doc::{Section, SectionKey, Sheet};
 
 use super::super::moved_line::{leave_out_frame, only_route, rows_of_the_path};
 use super::in_a_frame_of_its_own;
@@ -33,6 +33,7 @@ pub(in crate::read::elements::shapes) fn judge_route(
         return Ok(Vec::new());
     }
     r.take_items(tier2.sections.len().saturating_add(tier2.gone.len()).saturating_add(native.sections.len()))?;
+    let jumps = tier2.sections.iter().any(|section| section.name.as_str() == OUTLINE && has_a_jump(section));
     let mut stale: Vec<Key> = Vec::new();
     for section in tier2.sections.iter().filter(|s| s.name.as_str() == OUTLINE) {
         stale.push(Key::Section(SectionKey::new(OUTLINE, section.ix)));
@@ -54,8 +55,17 @@ pub(in crate::read::elements::shapes) fn judge_route(
     if own_frame {
         stale.extend(leave_out_frame(r, native, tier2, words)?.into_iter().map(|name| Key::Cell(name.to_owned())));
     }
-    r.warn("diacraft_stale", || {
-        "a connector that another program routed anew is read with the path of the drawing; the rows it had are left out".to_owned()
-    });
+    // A line jump goes with the leg it stood on, and nothing is said of that: a program that draws none has nothing to keep.
+    if !jumps {
+        r.warn("diacraft_stale", || {
+            "a connector that another program routed anew is read with the path of the drawing; the rows it had are left out".to_owned()
+        });
+    }
     Ok(stale)
+}
+
+/// Whether the rows of `section` are legs with a line jump on one of them: an arc, a polyline or a gap past the first row, and a straight leg beside it.
+pub(in crate::read::elements::shapes) fn has_a_jump(section: &Section) -> bool {
+    let past = || section.rows.iter().skip(1).filter_map(|row| row.row_type.as_deref());
+    past().any(|kind| matches!(kind, "ArcTo" | "PolylineTo" | "MoveTo")) && past().any(|kind| kind == "LineTo")
 }

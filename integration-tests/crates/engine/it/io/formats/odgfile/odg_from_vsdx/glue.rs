@@ -7,6 +7,7 @@ use diacraft_doc::{Connect, Document};
 use serde_json::{Value, json};
 
 use super::{Trip, differences, page, rect, root_style};
+use crate::io::formats::odgfile::odg_file::assert_clean;
 use crate::run;
 use crate::support::odg_build::{content_of, package, part_bytes, read_back};
 use diacraft_testkit::package::{DIR, Pkg, VsdxBuilder};
@@ -44,6 +45,11 @@ fn connector_with(cells: &[(&str, &str, &str)]) -> String {
         assert!(sheet.contains(&from), "the connector has the cell {name}");
         sheet.replace(&from, &to)
     })
+}
+
+/// [`connector`] with a formula in each cell of its ends, which names nothing and holds its own value: a row of the list glues no end that no formula places.
+fn held_connector() -> String {
+    connector_with(&[("BeginX", "4", "4"), ("BeginY", "5", "5"), ("EndX", "6", "6"), ("EndY", "8", "8")])
 }
 
 /// An upright guide at 4 inches, or a level one at 5, with the ID 4.
@@ -90,7 +96,7 @@ fn drawing(shapes: &[String], rows: &[String]) -> Vec<u8> {
 
 /// [`drawing`] of two rectangles, the connector and the shapes `more`.
 fn glued(rows: &[String], more: &[String]) -> Vec<u8> {
-    let shapes = [&[rect(1, 3.0, 5.0), rect(2, 7.0, 8.0), connector()], more].concat();
+    let shapes = [&[rect(1, 3.0, 5.0), rect(2, 7.0, 8.0), held_connector()], more].concat();
     drawing(&shapes, rows)
 }
 
@@ -147,7 +153,7 @@ fn every_connection_of_a_page_is_saved_and_told_where_it_has_no_place() {
         (
             "a connector on a connector",
             {
-                let other = connector().replace(r#"ID="3""#, r#"ID="6""#).replace("Dynamic connector", "Dynamic connector.6");
+                let other = held_connector().replace(r#"ID="3""#, r#"ID="6""#).replace("Dynamic connector", "Dynamic connector.6");
                 glued(&[begin((6, "Connections.X1", 100))], &[other])
             },
             0,
@@ -251,7 +257,7 @@ fn a_flat_drawing_tells_the_connections_it_leaves_out() {
 /// **Two reasons in one drawing**: a connector whose line is an arc, with one end on a guide and its other end's row naming no part, on a root style that holds page cells.
 #[test]
 fn a_drawing_with_several_things_the_format_has_no_place_for_is_saved() {
-    let arc = connector().replace(
+    let arc = held_connector().replace(
         r#"<Row T="LineTo" IX="2"><Cell N="X" V="2"/><Cell N="Y" V="0"/></Row><Row T="LineTo" IX="3"><Cell N="X" V="2"/><Cell N="Y" V="3"/></Row>"#,
         r#"<Row T="EllipticalArcTo" IX="2"><Cell N="X" V="2"/><Cell N="Y" V="3"/><Cell N="A" V="1.5"/><Cell N="B" V="0.5"/><Cell N="C" V="0"/><Cell N="D" V="1"/></Row>"#,
     );
@@ -290,7 +296,7 @@ fn picture(n: u32, more: &str) -> String {
 /// A drawing of a rectangle, the connector glued to the point `part` of [`picture`], and the picture.
 fn to_picture(n: u32, part: u32, more: &str) -> Vec<u8> {
     const IMAGE: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image";
-    let shapes = [rect(2, 7.0, 8.0), connector(), picture(n, more)].concat();
+    let shapes = [rect(2, 7.0, 8.0), held_connector(), picture(n, more)].concat();
     let cell = format!("Connections.X{}", part + 1);
     let spec = page("", &shapes).connects(&begin((6, &cell, 100 + part))).rel("rId1", IMAGE, "../media/image1.png");
     let media = Pkg::new().default_type("png", "image/png").part_without_override(&format!("{DIR}/media/image1.png"), png());
@@ -336,6 +342,45 @@ fn a_point_added_to_a_picture_of_the_file_is_an_element_too() {
     let content = content_of(&trip.bytes());
     assert_eq!(content.matches("<draw:glue-point ").count(), 6, "{added}: {content}");
     assert_eq!(differences(&edited, &trip.after()), Vec::<String>::new());
+}
+
+/// **A picture of a VSDX drawing turned in the `.odg` it was saved as** has each of its points written again for the box it takes up on the page then: DiaCraft's data holds its rows, and its
+/// elements are still the points other programs end the connector on. Point *r* is *r* tenths of an inch right of a place half an inch left of the middle, and a quarter below it.
+///
+/// The save's own check finds nothing. The drawing in hand still holds the elements as the file had them before the turn, for which a shape that a save into the file rewrote does not answer, so
+/// the comparison made here, which asks every shape for them, may name those of the picture and nothing else.
+#[test]
+fn a_picture_turned_in_its_file_takes_its_points_with_it() {
+    const WRITTEN_AGAIN: &str = "the shape's kept markup: attributes [], elements [] (or an element of the same name that differs)";
+    for degrees in [30.0_f64, 90.0, -120.0] {
+        let trip = Trip::of(&to_picture(6, 4, ""));
+        let mut s = trip.open();
+        run(&mut s, "shape.rotate", json!({ "ids": [6], "angle": degrees }));
+        let edited = s.document().unwrap().clone();
+        let said = run(&mut s, "file.save", json!({}));
+        assert_clean(&said, &format!("at {degrees}"));
+        let content = content_of(&trip.bytes());
+        assert_eq!(content.matches("<draw:glue-point ").count(), 6, "at {degrees}: {content}");
+        let (sn, cs) = degrees.to_radians().sin_cos();
+        for row in 0..6 {
+            let from = content
+                .find(&format!(r#"<draw:glue-point draw:id="{}""#, row + 4))
+                .unwrap_or_else(|| panic!("at {degrees}: no point {row}: {content}"));
+            let tag = &content[from..from + content[from..].find('>').expect("its end")];
+            let cm = |name: &str| {
+                let at = tag.find(&format!(r#" {name}=""#)).expect("a place") + name.len() + 3;
+                tag[at..at + tag[at..].find("cm").expect("centimetres")].parse::<f64>().expect("a number")
+            };
+            let (across, up) = (f64::from(row) / 10.0 - 0.5, -0.25);
+            let (x, y) = (across * cs - up * sn, across * sn + up * cs);
+            let want = (10.0 * x / (2.0 * cs.abs() + sn.abs()), -10.0 * y / (2.0 * sn.abs() + cs.abs()));
+            let got = (cm("svg:x"), cm("svg:y"));
+            assert!((got.0 - want.0).abs() < 2.0e-5 && (got.1 - want.1).abs() < 2.0e-5, "at {degrees}: {tag}, {want:?} is wanted");
+        }
+        let mut found = differences(&edited, &trip.after());
+        found.retain(|line| !(line.contains(", shape 6 ") && line.ends_with(WRITTEN_AGAIN)));
+        assert_eq!(found, Vec::<String>::new(), "at {degrees}");
+    }
 }
 
 /// The file of `trip` with the text `from` of its part `part` put as `to`, read again: what a file that lost it would give.

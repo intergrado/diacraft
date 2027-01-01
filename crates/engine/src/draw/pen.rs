@@ -4,14 +4,16 @@
 //! as `CRow`s (in absolute coordinates), whether it is closed, and its box. `edit` makes a shape of it (`shape.draw`) or carries a shape's path on
 //! from its end vertex (`continue`), each row written as the shares of the shape's box (`Width*0.25`).
 //!
-//! The rows are the specification's: an `Ellipse` row, an `ArcTo`, the Pencil's lines and arcs
-//! (`pencil`) and the Freeform's one `NURBSTo` row (`freeform`). Only the Rectangle's tooltip names Shift;
-//! the other keys are ours. **Every length is bounded before work is done** ([`MAX_STROKE_POINTS`],
-//! [`MAX_PIECES`]), and a refusal says in words what was wrong.
+//! The rows are the specification's: an `Ellipse` row, an `EllipticalArcTo` for the Arc's quarter of an ellipse
+//! (`shapes`) and, with equal axes, for the Pencil's arc (`pencil`), and the Freeform's one `NURBSTo` row
+//! (`freeform`). Only the Rectangle's tooltip names Shift;
+//! the other keys are ours. **Every length is bounded before work is done** ([`MAX_STROKE_POINTS`]),
+//! and a refusal says in words what was wrong.
 
 pub mod vertices;
 
 pub(crate) mod bounds;
+mod calls;
 pub(crate) mod edit;
 mod freeform;
 pub(crate) mod oned;
@@ -26,6 +28,7 @@ pub use oned::is_drawn_line;
 pub use settings::{DEFAULT_SMOOTHING, Settings};
 pub use shapes::{square_corner, step_end};
 
+pub(crate) use calls::Calls;
 use kurbo::Rect;
 pub(crate) use settings::DEFAULT_TOLERANCE;
 
@@ -34,9 +37,6 @@ use super::{MAX_COORD, Problem};
 
 /// The most points one stroke may have. A window thins what the pointer gave to a point for every few screen points, so a stroke is a few hundred; a program may give more.
 pub const MAX_STROKE_POINTS: usize = 5_000;
-
-/// The most rows (lines and arcs) a Pencil stroke may be fitted with, so a scribble is refused and not cut into thousands of segments.
-pub const MAX_PIECES: usize = 256;
 
 /// The least a side of a rectangle or ellipse, and the least a line, an arc or a stroke is long, in inches: under it nothing is drawn (the press and release of a click).
 pub const LEAST_SIDE: f64 = 1.0e-3;
@@ -70,7 +70,7 @@ pub struct Outline {
     pub points: Vec<P>,
     /// Whether the path is closed.
     pub closed: bool,
-    /// How many rows the shape would have (a line is two, a freeform stroke two, a pencil stroke one more for each segment).
+    /// How many rows the shape would have (a line, a freeform stroke and a pencil stroke are two, a pencil loop three).
     pub rows: usize,
 }
 
@@ -145,10 +145,7 @@ pub(crate) fn draw(tool: Tool, points: &[P], settings: &Settings) -> Result<Draw
             let points = shapes::straightened(points, settings.shift)?;
             pencil::draw(&points, settings.tolerance)
         }
-        Tool::Freeform => {
-            let points = shapes::straightened(points, settings.shift)?;
-            freeform::draw(&points, settings.tolerance, settings.smoothing)
-        }
+        Tool::Freeform => freeform::draw(points, settings.tolerance, settings.smoothing),
     }
 }
 

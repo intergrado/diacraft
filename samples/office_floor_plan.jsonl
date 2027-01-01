@@ -1,4 +1,4 @@
-{"sample": {"name": "Office floor plan", "description": "A small office drawn to scale at 1:50 in metres, with walls, doors, windows and furniture. The page has a border and a title and is set up to print on one landscape sheet.", "stencils": ["walls-shell-structure", "office-furniture", "office-accessories"]}}
+{"sample": {"name": "Office floor plan", "description": "A small office drawn to scale at 1:50 in meters, with walls, doors, windows and furniture. The page has a border and a title and is set up to print on one landscape sheet.", "stencils": ["walls-shell-structure", "office-furniture", "office-accessories"]}}
 {"command":"page.orientation","params":{"orientation":"landscape"}}
 {"command":"page.auto_size","params":{"on":false}}
 {"command":"page.scale","params":{"preset":"metric_1_50"}}

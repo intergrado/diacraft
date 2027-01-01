@@ -5,13 +5,14 @@ pub enum Error {
     #[error("table limit exceeded: {0}")]
     Limit(&'static str),
     /// A table with more rows, columns or cells than a data source may hold: how many it has and how many it may have.
+    // i18n: unit = rows | columns | cells
     #[error("the table has {found} {unit}; DiaCraft reads at most {most}")]
     TooMany { found: usize, unit: &'static str, most: usize },
     #[error("invalid table: {0}")]
     Invalid(&'static str),
-    /// What is wrong in the record of a text file that starts on this line.
-    #[error("line {line}: {problem}")]
-    Line { line: usize, problem: &'static str },
+    /// What is wrong in the record of a text file that starts on line `n`.
+    #[error("line {n}: {problem}")]
+    Line { n: usize, problem: &'static str },
     #[error("line {line} has {found} fields; the first line has {first}")]
     Fields { line: usize, found: usize, first: usize },
     #[error("the table has no data rows")]

@@ -13,11 +13,30 @@ pub(crate) fn turn_lock(reader: &Reader<'_>, sheet: &SheetRef, one_d: bool) -> O
     locks.iter().copied().find(|lock| is_on(reader, sheet, *lock))
 }
 
-/// The shapes of `targets` (each its `ID`, where it is and whether it is a line) that a turn or a flip leaves alone, each by the name of its own lock.
+/// The shapes of `targets` (each its `ID`, where it is and whether it is a line) that a turn leaves alone, each by the name of its own lock.
 pub(crate) fn turn_passed<'a>(doc: &Document, reader: &Reader<'_>, targets: impl Iterator<Item = (u32, &'a ShapeRef, bool)>) -> Vec<Passed> {
+    passed(doc, targets, |sheet, one_d| turn_lock(reader, sheet, one_d))
+}
+
+/// [`turn_passed`] for a flip, which also leaves a line alone for `holds`, the move lock of the way it moves the line's ends (`LockMoveX` left to right, `LockMoveY` top to bottom).
+pub(crate) fn flip_passed<'a>(
+    doc: &Document,
+    reader: &Reader<'_>,
+    targets: impl Iterator<Item = (u32, &'a ShapeRef, bool)>,
+    holds: Lock,
+) -> Vec<Passed> {
+    passed(doc, targets, |sheet, one_d| turn_lock(reader, sheet, one_d).or_else(|| (one_d && is_on(reader, sheet, holds)).then_some(holds)))
+}
+
+/// The shapes of `targets` that `lock` names a lock for.
+fn passed<'a>(
+    doc: &Document,
+    targets: impl Iterator<Item = (u32, &'a ShapeRef, bool)>,
+    lock: impl Fn(&SheetRef, bool) -> Option<Lock>,
+) -> Vec<Passed> {
     targets
         .filter_map(|(id, at, one_d)| {
-            let lock = turn_lock(reader, &SheetRef::Shape(at.clone()), one_d)?;
+            let lock = lock(&SheetRef::Shape(at.clone()), one_d)?;
             Some(Passed { id, name: name_of(doc, at, id), why: Why::Own(lock) })
         })
         .collect()
@@ -30,10 +49,10 @@ pub(crate) fn turn_refusal(passed: &[Passed]) -> Problem {
     }
     let named: Vec<String> = passed.iter().map(|p| p.id.to_string()).collect();
     let one = passed.len() == 1;
-    Problem::failed(format!(
-        "{} locked against turning (`LockRotate`): shape {}; clear the lock to turn {}",
-        if one { "the shape is" } else { "the shapes are" },
-        named.join(", "),
-        if one { "it" } else { "them" }
-    ))
+    let shape = named.join(", ");
+    Problem::failed(if one {
+        format!(crate::said!("the shape is locked against turning (`LockRotate`): shape {shape}; clear the lock to turn it"), shape = shape)
+    } else {
+        format!(crate::said!("the shapes are locked against turning (`LockRotate`): shape {shape}; clear the lock to turn them"), shape = shape)
+    })
 }

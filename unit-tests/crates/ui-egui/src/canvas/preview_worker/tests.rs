@@ -62,7 +62,7 @@ fn a_worker_thread_makes_the_preview_and_asks_the_window_for_a_frame() {
 
 #[test]
 fn a_panic_in_making_a_preview_is_the_answers_words_and_the_next_preview_is_made() {
-    let done = answer(7, || panic!("no copy today"));
+    let done: Done = answer(7, || panic!("no copy today"));
     assert_eq!(done.serial, 7);
     let words = done.made.unwrap_err();
     assert!(words.contains("the preview could not be made") && words.contains("no copy today"), "{words}");

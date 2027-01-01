@@ -3,6 +3,8 @@
 //! where they would pull as well as what the test is about; the other settings are a new drawing's. Every window has the manual clock, and the reader of pages works on the
 //! test's thread (`support.rs`) unless a test gives it a thread of its own.
 
+mod page_drop;
+
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex};
@@ -404,36 +406,36 @@ fn the_gaps_of_a_turned_row_are_marked_along_the_row() {
 
 // ---------------------------------------------------------------------------------------------------------------- 4. arrow keys
 
-/// An arrow key is one press of `shape.move` with `snap: {nudge: {tick}}`: the selection goes to the next place it can snap to however far; a connection point of the
-/// shape's own on the line it travels along, which meets another's, stops it; the next press moves off the place it stopped on; Shift with an arrow is one screen point.
+/// An arrow key is one press of `shape.move` with `snap: {nudge: {tick}}`: the places of other shapes stop it nowhere, also nearer than a tick; with Snap to ruler
+/// subdivisions on it goes to the next tick a side comes to; Shift with an arrow is one screen point.
 #[test]
-fn an_arrow_key_goes_to_the_next_place_and_stops_on_a_connection_point_in_its_way() {
+fn an_arrow_key_passes_the_places_of_other_shapes_and_stops_at_the_next_tick_of_a_side() {
     let mut w = edit_window([1280.0, 900.0]);
-    no_grid(&mut w);
+    run_command(&mut w, "snap.set", json!({"snap": false}));
     let moving = drop_at(&mut w, "rectangle", 3.0, 4.0);
-    drop_at(&mut w, "rectangle", 7.0, 4.0);
-    click_at(&mut w, 3.0, 4.0);
-    assert_eq!(w.state().selection(), [moving]);
-    // Its right-middle connection point (3.75, 4) meets the other's left-middle (6.25, 4): 2.5 inches, the nearest place of any kind.
+    drop_at(&mut w, "rectangle", 4.52, 4.0);
+    // Its sides are then 0.01 inch past a tick of 1/32 inch, and the other's left middle connection point is 0.01 inch ahead of its right middle one.
+    run_command(&mut w, "shape.move", json!({"ids": [moving], "dx": 0.01, "dy": 0.0}));
+    run_command(&mut w, "snap.set", json!({"snap": true, "grid": false, "ruler": true, "snap_connection_points": true}));
+    run_command(&mut w, "edit.select", json!({"ids": [moving]}));
     key(&mut w, Key::ArrowRight, Modifiers::NONE);
     let after = bounds(&w, moving);
-    assert!(near(after.0, 4.75, 1e-9), "a press goes to the next place however far: {after:?} {:?}", w.state().last_snap());
+    assert!(near(after.0, 73.0 / 32.0, 1e-6), "the left side to the next tick: {after:?} {:?}", w.state().last_snap());
     let said = w.state().last_snap().cloned().expect("a press is sent with snap");
-    assert!(said["hits"].as_array().unwrap().iter().any(|h| h["target"] == json!("connection_point")), "{said}");
-    // The next press moves off the place it stopped on, to the next one: its top middle point comes to the other's top left corner, three quarters of an inch on.
+    assert_eq!(said["hits"][0]["target"], json!("ruler"), "{said}");
     key(&mut w, Key::ArrowRight, Modifiers::NONE);
     let second = bounds(&w, moving).0;
-    assert!(near(second, 5.5, 1e-9), "{:?} {:?}", bounds(&w, moving), w.state().last_snap());
+    assert!(near(second, 74.0 / 32.0, 1e-6), "{:?} {:?}", bounds(&w, moving), w.state().last_snap());
     // Shift with an arrow is one screen point, with no stops.
     key(&mut w, Key::ArrowRight, Modifiers::SHIFT);
     assert!(near(bounds(&w, moving).0, second + 1.0 / 96.0, 1e-5), "{:?}", bounds(&w, moving));
     assert_eq!(w.state().last_snap(), None, "and no snap is sent with it");
 }
 
-/// With nothing ahead a press moves one tick of the ruler as the window draws it at the zoom: an eighth of an inch at 100% and a quarter at 50%.
+/// With nothing ahead a press moves one tick of the ruler as the window draws it at the zoom: a thirty-second of an inch at 100% and a sixteenth at 50%.
 #[test]
 fn with_nothing_ahead_an_arrow_key_moves_one_ruler_tick_at_the_zoom() {
-    for (percent, tick) in [(100, 0.125), (50, 0.25)] {
+    for (percent, tick) in [(100, 1.0 / 32.0), (50, 1.0 / 16.0)] {
         let mut w = edit_window([1280.0, 900.0]);
         run_command(&mut w, "snap.set", json!({"grid": false, "ruler": false, "dynamic_grid": false}));
         run_command(&mut w, "view.zoom", json!({"percent": percent}));
@@ -448,16 +450,15 @@ fn with_nothing_ahead_an_arrow_key_moves_one_ruler_tick_at_the_zoom() {
 
 // ---------------------------------------------------------------------------------------------------------------- 7. the drop preview with the master's own connection points
 
-/// A shape dropped near another's connection point lands where the ghost showed, the master's own connection points pulled with it as `shape.drop` pulls the new
-/// shape's: the master's last connection point is 0.03 inch right of and 0.04 inch above the target's left-middle point, and the ghost and the new shape's
-/// middle are where that point is on it.
+/// A shape dropped near a guide point lands where the ghost showed, the master's own connection points pulled with it as `shape.drop` pulls the new shape's:
+/// its last one is let go 0.03 inch right of and 0.04 inch above the guide point, and the ghost and the new shape are where it is on that point.
 #[test]
 fn a_drop_by_a_connection_point_lands_where_its_ghost_showed() {
     for (master, tile) in [("rectangle", "Rectangle"), ("triangle", "Triangle"), ("parallelogram", "Parallelogram")] {
         let mut w = edit_window([1280.0, 900.0]);
         no_grid(&mut w);
-        // The point the pull is taken to: the left-middle of a rectangle at (7, 4), its box from 6.25 to 7.75.
-        drop_at(&mut w, "rectangle", 7.0, 4.0);
+        let page = page_id(&w);
+        run_command(&mut w, "guide.add", json!({"page": page, "x": 6.25, "y": 4.0}));
         let spec = diacraft_engine::stencil::find_master(master).unwrap();
         let (width, height) = (spec.width, spec.height);
         let offsets = spec.connection_offsets();
@@ -483,35 +484,6 @@ fn a_drop_by_a_connection_point_lands_where_its_ghost_showed() {
         let middle = ((placed.0 + placed.2) / 2.0, (placed.1 + placed.3) / 2.0);
         assert!(near(middle.0, ghost.0, 1e-9) && near(middle.1, ghost.1, 1e-9), "{master}: the release is the ghost: {ghost:?} {placed:?}");
     }
-}
-
-/// On a page drawn at 2 to 1 a master's size is drawing units: the new shape's box is half as many paper inches, and the ghost is snapped as that box (the command divides the
-/// size by the page's scale). The target is 2 inches high on paper with its top at 5; the dropped rectangle (0.5 inch high on paper) is held 0.03 inch over where its top
-/// meets that line, and lands with its top on it, which a ghost taken for a box of 1 inch would not (its middle would come to the target's near line instead).
-#[test]
-fn a_drop_on_a_page_at_another_scale_lands_where_its_ghost_showed() {
-    let mut w = edit_window([1280.0, 900.0]);
-    no_grid(&mut w);
-    let page = page_id(&w);
-    run_command(&mut w, "page.scale", json!({"page": page, "paper": 1.0, "drawing": 2.0}));
-    let target = drop_at(&mut w, "rectangle", 7.0, 4.0);
-    run_command(&mut w, "shape.resize", json!({"id": target, "x": 5.5, "y": 3.0, "width": 3.0, "height": 2.0, "page": page}));
-    assert!(near(bounds(&w, target).3, 5.0, 1e-9), "{:?}", bounds(&w, target));
-    let tile = w.state().element("shapes.tile.Rectangle").unwrap().rect.center();
-    let to = at(&w, 4.0, 4.78);
-    move_to(&mut w, tile);
-    button(&mut w, tile, true);
-    for step in 1..=5 {
-        move_to(&mut w, tile + (to - tile) * (step as f32 / 5.0));
-    }
-    let ghost = w.state().tile_preview().expect("the ghost is over the page");
-    assert!(near(ghost.0, 4.0, 1e-4) && near(ghost.1, 4.75, 1e-4), "the ghost's top is on the target's top: {ghost:?}");
-    release(&mut w, to);
-    let made = *crate::edit::text::editing::shape_ids(&w).last().unwrap();
-    let placed = bounds(&w, made);
-    assert!(near(placed.3 - placed.1, 0.5, 1e-9), "the new shape is half the size on paper: {placed:?}");
-    let middle = ((placed.0 + placed.2) / 2.0, (placed.1 + placed.3) / 2.0);
-    assert!(near(middle.0, ghost.0, 1e-9) && near(middle.1, ghost.1, 1e-9), "the release is the ghost: {ghost:?} {placed:?}");
 }
 
 /// The window shows the built-in stencil `id` (it is opened, and then shown, as a click on its row of More Shapes does).
@@ -832,7 +804,8 @@ fn a_drag_held_still_snaps_as_soon_as_the_reader_answers() {
         }
     });
     let mut w = gated_window(&dir, &fixture::crowded_vsdx(2_000), hook);
-    // Shape 1054 is the 0.08 inch square with its lower left at (5.5, 1.2); its neighbours are a tenth of an inch apart, so a drag of 0.3125 inch is pulled.
+    run_command(&mut w, "snap.set", json!({"snap_handles": true}));
+    // Shape 1054, the 0.08 inch square with its lower left at (5.5, 1.2), goes 0.3125 inch level: its right corners come 0.0075 inch short of the next one's, handles that pull it.
     let from = at(&w, 5.54, 1.24);
     for _ in 0..3 {
         move_to(&mut w, from);
@@ -849,8 +822,7 @@ fn a_drag_held_still_snaps_as_soon_as_the_reader_answers() {
         w.step();
         std::thread::sleep(Duration::from_millis(2));
     }
-    // The pointer has not moved: only frames.
-    w.step();
+    w.step(); // The pointer has not moved: only frames.
     w.step();
     let ready = w.state().drag_preview().unwrap();
     assert!(ready.snap && !ready.marks.is_empty(), "the snap came with the reader's answer: {ready:?}");
@@ -858,10 +830,10 @@ fn a_drag_held_still_snaps_as_soon_as_the_reader_answers() {
     release(&mut w, from + vec2(30.0, 0.0));
 }
 
-/// A guide along no axis is drawn and a turned shape's own side parallel to it comes to it, in the preview as in the release, and the snap holds nothing: the
-/// guide's line is at 120 degrees, and the rectangle turned 30 degrees has its left side along it, 0.03 inch off.
+/// A guide along no axis is drawn, and a turned shape's own side parallel to it is not pulled to it, in the preview as in the release: the guide's line is at 120 degrees, and the
+/// rectangle turned 30 degrees has its left side along it, 0.03 inch off.
 #[test]
-fn a_guide_along_no_axis_is_drawn_and_a_turned_shape_snaps_its_own_side_to_it() {
+fn a_guide_along_no_axis_is_drawn_and_pulls_no_side_of_a_turned_shape() {
     let mut w = edit_window([1280.0, 900.0]);
     no_grid(&mut w);
     let page = page_id(&w);
@@ -887,17 +859,14 @@ fn a_guide_along_no_axis_is_drawn_and_a_turned_shape_snaps_its_own_side_to_it() 
     let (_, to) = drag_page(&mut w, start, end);
     let preview = w.state().drag_preview().unwrap();
     assert!(preview.snap, "{preview:?}");
-    assert!(
-        preview.marks.iter().any(|m| matches!(m, Mark::Line { normal: Some(_), targets, shape: Some(s), .. } if *s == guide && targets.contains(&diacraft_engine::snap::Target::Guide))),
-        "the guide is lit along its own direction: {:?}",
-        preview.marks
-    );
+    let is_the_guides = |m: &Mark| matches!(m, Mark::Line { shape: Some(s), .. } if *s == guide);
+    assert!(!preview.marks.iter().any(is_the_guides), "the guide is not lit: {:?}", preview.marks);
     let delta = preview.delta.unwrap();
     release(&mut w, to);
     let pin = pin_of(&w, id);
-    assert!((n.0 * pin.0 + n.1 * pin.1 - 0.75 - c).abs() < 1e-6, "the side is on the guide: {pin:?}");
+    assert!((n.0 * pin.0 + n.1 * pin.1 - 0.75 - c - 0.03).abs() < 2e-3, "the side is as far off as it was let go: {pin:?}");
     assert!(near(pin.0 - start.0, delta.0, 1e-9) && near(pin.1 - start.1, delta.1, 1e-9), "the release is the preview");
-    assert!(held_to(&w, guide).is_empty(), "a snap to a slanted guide holds nothing");
+    assert!(held_to(&w, guide).is_empty(), "and nothing is held");
 }
 
 // -------------------------------------------------------------------------------------------------------------------------------- a change under a millionth is sent
@@ -987,7 +956,7 @@ fn the_angle_mark_of_a_turn_is_at_the_pin_and_not_the_middle_of_the_box() {
     let id = drop_at(&mut w, "rectangle", 4.0, 3.0);
     let other = drop_at(&mut w, "rectangle", 8.0, 6.0);
     turn(&mut w, other, 33.0);
-    run_command(&mut w, "shape.pin", json!({"ids": [id], "at": "top-left", "page": page}));
+    run_command(&mut w, "shape.pin", json!({"ids": [id], "at": "top-left", "shape_stays": true, "page": page}));
     // The box is (3.25, 2.5) to (4.75, 3.5): the pin is its top left, (3.25, 3.5), and the middle is (4, 3).
     click_at(&mut w, 4.0, 3.0);
     assert_eq!(w.state().selection(), [id]);
@@ -1126,7 +1095,7 @@ fn pointed_stencil() -> Vec<u8> {
 
 /// A master of a stencil file dropped by its own connection point, which no corner and no middle of its box is, lands where its ghost showed: the preview pulls the master's
 /// points (the engine reads them off the shape a drop on a copy of the document makes), as `shape.drop` pulls the new shape's. The point is 0.4 left of and 0.4 above the box's
-/// middle; the target's left-middle point is (6.25, 4); the box's middle is held 0.03 right of and 0.02 below where that puts the point on it.
+/// middle; a guide point is at (6.25, 4); the box's middle is held 0.03 right of and 0.02 below where that puts the point on it.
 #[test]
 fn a_stencil_file_master_dropped_by_a_point_off_its_places_lands_where_its_ghost_showed() {
     let dir = TempDir::new("pointed");
@@ -1135,7 +1104,8 @@ fn a_stencil_file_master_dropped_by_a_point_off_its_places_lands_where_its_ghost
         app.with_stencil_picker(crate::stencils::stencil_files::picker(path.clone()))
     });
     no_grid(&mut w);
-    drop_at(&mut w, "rectangle", 7.0, 4.0);
+    let page = page_id(&w);
+    run_command(&mut w, "guide.add", json!({"page": page, "x": 6.25, "y": 4.0}));
     w.state_mut().execute("shapes.openStencil", &json!({})).unwrap();
     w.rest();
     let tile = w.state().element("shapes.tile.Pointed").expect("the file's master has a tile").rect.center();

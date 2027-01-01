@@ -77,18 +77,14 @@ pub(crate) const CONNECTOR_PARTS: usize = 6;
 /// `stencil::drops_filled`: the fill of a fresh drop is the stock rule's, whatever the master holds, and No Fill is the connector tool's). The five routed dynamic connectors of Brainstorming, Marketing, Gantt, PERT and Timeline
 /// keep their master's fill cell ([`KEEPS_THE_MASTERS_FILL`]). The check that an instance holds no
 /// fill of its own passes over them.
-pub(crate) const OWN_NO_FILL: [&str; 14] = [
+pub(crate) const OWN_NO_FILL: [&str; 10] = [
     "brainstorming.association-line",
-    "charting.pie-slice",
-    "charting.special-pie-slice",
     "charting.graph-line",
     "charting.x-axis",
     "charting.y-axis",
     "charting.z-axis",
     "charting.graph-scale",
     "charting.column-header",
-    "charting.1-d-word-balloon",
-    "charting.horizontal-callout",
     "charting.annotation",
     "rack-equipment.dimensioning-horizontal",
     "rack-equipment.dimensioning-vertical",
@@ -231,16 +227,22 @@ pub(crate) fn connector_stencils() -> impl Iterator<Item = &'static StencilSpec>
     diacraft_engine::stencil::stencils().iter().filter(|st| st.masters().iter().any(MasterSpec::is_connector))
 }
 
+/// Whether the sweeps leave out the one-dimensional master `master` of the stencil `stencil` for the fill it drops with. The figures with a body are not left out: an instance reads the master's fill.
+fn holds_a_fill(stencil: &str, master: &str) -> bool {
+    use crate::draw::connect::connectors::connector_default_fill::{drops_a_filled_body, has_a_body};
+    drops_a_filled_body(stencil, master) && !has_a_body(master)
+}
+
 /// The connector masters of one part the sweeps below drop: the ones of [`connector_masters`] in the part's stencils that drop as a connector a route is drawn for. The stencils add
 /// one-dimensional groups (their look is their members', GEN-1D-2, and an `.odg` refuses them), figures of a fixed geometry that no one routes, masters that drop with a filled body
-/// and the expanded timeline, which follows a timeline and refuses a bare page; the stencils' own sweeps hold those.
+/// of a kind of their own and the expanded timeline, which follows a timeline and refuses a bare page; the stencils' own sweeps hold those.
 pub(crate) fn swept_connectors_in(part: usize) -> Vec<&'static MasterSpec> {
     let mut probe = blank_session();
     let mut out = Vec::new();
     for (st, m) in connector_stencils().skip(part).step_by(CONNECTOR_PARTS).flat_map(|st| st.masters().iter().map(move |m| (st.id, m))) {
         if !m.is_connector()
             || diacraft_engine::schedule::seams::follows_another(m.id)
-            || crate::draw::connect::connectors::connector_default_fill::drops_a_filled_body(st, m.id)
+            || holds_a_fill(st, m.id)
             || out.iter().any(|o: &&MasterSpec| o.id == m.id)
         {
             continue;
@@ -504,7 +506,7 @@ fn the_parts_hold_every_connector_stencil_and_every_candidate_master_once() {
     let mut candidates: Vec<&str> = Vec::new();
     for st in connector_stencils() {
         let own = st.masters().iter().filter(|m| m.is_connector() && !diacraft_engine::schedule::seams::follows_another(m.id));
-        candidates.extend(own.filter(|m| !crate::draw::connect::connectors::connector_default_fill::drops_a_filled_body(st.id, m.id)).map(|m| m.id));
+        candidates.extend(own.filter(|m| !holds_a_fill(st.id, m.id)).map(|m| m.id));
     }
     let count = candidates.len();
     candidates.sort_unstable();
@@ -548,8 +550,8 @@ fn a_connector_changed_to_a_connector_master_holds_no_link_that_is_the_masters_o
 }
 
 #[test]
-fn a_connector_with_a_style_of_its_own_changed_to_a_master_keeps_it() {
-    // A link that is not the master's is the shape's own formatting: it stays. A connector put on a page with a theme follows the `Theme` style.
+fn a_connector_that_follows_the_theme_changed_to_a_master_follows_it_through_the_master() {
+    // A connector put on a page with a theme links the `Theme` style itself. Changed to a master it holds no link that the theme gave it, and the shape of the master has it.
     let mut s = blank_session();
     run(&mut s, "theme.apply", json!({"theme": "tidepool"}));
     let a = id_of(&run(&mut s, "shape.drop", json!({"master": "rectangle", "page": 1, "x": 2.0, "y": 2.0})));
@@ -562,6 +564,9 @@ fn a_connector_with_a_style_of_its_own_changed_to_a_master_keeps_it() {
     let c = u32::try_from(r["changed"][0].as_u64().unwrap()).unwrap();
     let at = |d: &Document| d.find_shape(Owner::Page(1), c).unwrap();
     let d = doc(&s);
-    assert_eq!(d.shape(&at(d)).unwrap().sheet.links, themed, "the style of its own stays");
+    let shape = d.shape(&at(d)).unwrap();
+    assert_eq!(shape.sheet.links, diacraft_doc::Links::default(), "the links of the theme are gone");
+    let master = d.master(shape.master.expect("an instance")).unwrap();
+    assert_eq!(master.shapes.get(0).unwrap().sheet.links, themed, "the shape of the master follows the theme");
     assert_eq!(check_session(&s), Ok(()));
 }

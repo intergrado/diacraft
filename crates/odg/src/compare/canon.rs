@@ -29,7 +29,7 @@ use crate::error::{LimitKind, OdgError};
 use crate::limits::Limits;
 use crate::ns::{DC, DRAW, MANIFEST, META, OFFICE, PRESENTATION, STYLE, SVG, XML};
 use crate::package::flat::Form;
-use crate::package::{Inflate, Package, percent_decode, read_package};
+use crate::package::{Package, percent_decode};
 use added::Added;
 use faces::Faces;
 use lengths::LENGTH_ATTRIBUTES;
@@ -248,15 +248,15 @@ const IDENTIFIED_BY: &[Name] =
 /// exactly: ODF names are compared as written. No attribute holds a prefix that a writer of ours changes, so the list of qualified values is empty.
 pub const CANON_RULES: Rules = Rules {
     keyed: &[
-        Keyed { child: name(MANIFEST, "file-entry"), key: FULL_PATH, fold: KeyFold::Exact },
-        Keyed { child: name(STYLE, "style"), key: STYLE_KEY, fold: KeyFold::Exact },
-        Keyed { child: name(STYLE, "font-face"), key: STYLE_NAME, fold: KeyFold::Exact },
-        Keyed { child: name(DRAW, "marker"), key: DRAW_NAME, fold: KeyFold::Exact },
-        Keyed { child: name(DRAW, "gradient"), key: DRAW_NAME, fold: KeyFold::Exact },
-        Keyed { child: name(DRAW, "opacity"), key: DRAW_NAME, fold: KeyFold::Exact },
-        Keyed { child: name(DRAW, "hatch"), key: DRAW_NAME, fold: KeyFold::Exact },
-        Keyed { child: name(DRAW, "stroke-dash"), key: DRAW_NAME, fold: KeyFold::Exact },
-        Keyed { child: name(DRAW, "fill-image"), key: DRAW_NAME, fold: KeyFold::Exact },
+        Keyed { child: name(MANIFEST, "file-entry"), key: FULL_PATH, fold: KeyFold::Exact, ordered: false },
+        Keyed { child: name(STYLE, "style"), key: STYLE_KEY, fold: KeyFold::Exact, ordered: false },
+        Keyed { child: name(STYLE, "font-face"), key: STYLE_NAME, fold: KeyFold::Exact, ordered: false },
+        Keyed { child: name(DRAW, "marker"), key: DRAW_NAME, fold: KeyFold::Exact, ordered: false },
+        Keyed { child: name(DRAW, "gradient"), key: DRAW_NAME, fold: KeyFold::Exact, ordered: false },
+        Keyed { child: name(DRAW, "opacity"), key: DRAW_NAME, fold: KeyFold::Exact, ordered: false },
+        Keyed { child: name(DRAW, "hatch"), key: DRAW_NAME, fold: KeyFold::Exact, ordered: false },
+        Keyed { child: name(DRAW, "stroke-dash"), key: DRAW_NAME, fold: KeyFold::Exact, ordered: false },
+        Keyed { child: name(DRAW, "fill-image"), key: DRAW_NAME, fold: KeyFold::Exact, ordered: false },
     ],
     lengths: LENGTH_ATTRIBUTES,
     numbers: NUMBER_ATTRIBUTES,
@@ -441,8 +441,8 @@ fn compare_packages(a: &[u8], b: &[u8], limits: &Limits, work: &mut Work) -> Res
     // Every file is inflated: a comparison compares every part's bytes, and the trees are not kept (the check parses each part it compares). Each package
     // may inflate to half of what a comparison holds.
     let limits = &halved(limits);
-    let pa = read_package(a, limits, work, false, Inflate::All)?;
-    let pb = read_package(b, limits, work, false, Inflate::All)?;
+    let pa = package::read(a, limits, work)?;
+    let pb = package::read(b, limits, work)?;
     let (ea, eb) = (entries_of(&pa), entries_of(&pb));
     // An empty `settings.xml` or `meta.xml` is no part, and the manifest's row for it names nothing, on either side.
     let (gone_a, manifest_a) = empty_parts(&ea, limits, work);
@@ -762,7 +762,7 @@ fn flat_document(bytes: &[u8], limits: &Limits, work: &mut Work) -> Result<El, O
     }
     let mut xml_limits = limits.container.xml.clone();
     xml_limits.max_nodes = most_items(limits);
-    let mut root = xml::parse_counted(bytes, &xml_limits, work).map_err(|error| OdgError::Xml { part: DOCUMENT.to_owned(), error })?;
+    let mut root = package::parse_flat(bytes, &xml_limits, work).map_err(|error| OdgError::Xml { part: DOCUMENT.to_owned(), error })?;
     let mut scopes = Scopes::default();
     scopes.enter(&root);
     if scopes.element(&root.name) != (OFFICE, "document") {
@@ -866,7 +866,7 @@ fn carry(child: &mut El, decls: &HashMap<&str, (&str, &str)>, added: &mut Added,
 }
 
 /// How many items a parsed tree holds, as the parser counts them against its limit: each element, attribute and child that is not an element.
-fn items_of(root: &El) -> usize {
+pub(crate) fn items_of(root: &El) -> usize {
     let mut items = 0usize;
     let mut stack = vec![root];
     while let Some(el) = stack.pop() {
@@ -1000,7 +1000,7 @@ fn join(pieces: Vec<Node>, faces: bool, added: &mut Added, work: &mut Work) -> R
 /// [`NAME_CLASH_MARKER`]), and each picture an `xlink:href` names put in as its bytes ([`picture_element`]).
 fn package_document(bytes: &[u8], limits: &Limits, work: &mut Work) -> Result<El, OdgError> {
     let limits = &halved(limits);
-    let package = read_package(bytes, limits, work, false, Inflate::All)?;
+    let package = package::read(bytes, limits, work)?;
     let mut parts = package::package_parts(&package, limits, work)?;
     let (children, clashes) = package::join_parts(std::mem::take(&mut parts.ranked), &mut parts.added, work)?;
     let attrs = package::package_attrs(&package, &parts, &clashes);

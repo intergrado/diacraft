@@ -1,8 +1,8 @@
 //! Character settings: vectors for `Size`, `Pos`, `Scale`, `Spacing`, `Style`, `Transparency`,
 //! `ComplexScriptSize` and the lines through and under text.
 
-use diacraft_fonts::FontDb;
 use diacraft_fonts::synth::{ScriptFields, SynthFont};
+use diacraft_fonts::{FontDb, FontStyle};
 use diacraft_text::{BlockFormat, CharFormat, DecorationKind, Laid, Rgba, lay_out, style};
 
 use crate::{cf, close, db, glyph_count, lay_text, left, pt, run};
@@ -154,6 +154,44 @@ fn script_a_face_with_no_table_uses_065_and_014_down_and_045_up() {
 }
 
 #[test]
+fn script_calibri_calibri_light_and_cambria_take_their_own_size_and_offset_in_a_stand_in() {
+    let db = FontDb::bundled();
+    for name in ["Calibri", "calibri light", "CAMBRIA", "Calibri Light", "Cambria"] {
+        for decoration in [0, style::BOLD, style::ITALIC, style::BOLD | style::ITALIC] {
+            let mut base_c = cf(name, 100.0);
+            base_c.style = decoration;
+            let base = lay(&db, "a", &base_c).lines[0].baseline;
+            let mut up = cf(name, 100.0);
+            up.pos = 1;
+            up.style = decoration;
+            let laid = lay(&db, "a", &up);
+            close(laid.lines[0].runs[0].size, pt(66.4));
+            close(laid.lines[0].runs[0].glyphs[0].y - base, pt(30.0));
+            let mut down = cf(name, 100.0);
+            down.pos = 2;
+            down.style = decoration;
+            let laid = lay(&db, "a", &down);
+            close(laid.lines[0].runs[0].size, pt(66.4));
+            close(base - laid.lines[0].runs[0].glyphs[0].y, pt(14.0));
+        }
+    }
+    let face = db.pick("Arial", FontStyle::default());
+    let (sup_size, sup_offset) = face.script_box(true).map_or((0.65, 0.45), |b| (b.size, b.offset));
+    let (sub_size, sub_offset) = face.script_box(false).map_or((0.65, 0.14), |b| (b.size, b.offset));
+    let base = lay(&db, "a", &cf("Arial", 100.0)).lines[0].baseline;
+    let mut up = cf("Arial", 100.0);
+    up.pos = 1;
+    let laid = lay(&db, "a", &up);
+    close(laid.lines[0].runs[0].size, pt(100.0 * sup_size));
+    close(laid.lines[0].runs[0].glyphs[0].y - base, pt(100.0 * sup_offset));
+    let mut down = cf("Arial", 100.0);
+    down.pos = 2;
+    let laid = lay(&db, "a", &down);
+    close(laid.lines[0].runs[0].size, pt(100.0 * sub_size));
+    close(base - laid.lines[0].runs[0].glyphs[0].y, pt(100.0 * sub_offset));
+}
+
+#[test]
 fn script_a_raised_run_after_a_lowered_one_is_measured_from_the_lines_baseline() {
     let mut font = SynthFont::new("Bare").ascii(500);
     font.subscript = ScriptFields::default();
@@ -279,9 +317,34 @@ fn decor_a_double_underline_beats_the_underline_bit_and_draws_two_lines_not_thre
     let under: Vec<_> = laid.lines[0].decorations.iter().filter(|d| d.top < laid.lines[0].baseline).collect();
     assert_eq!(under.len(), 2);
     assert!(under.iter().all(|d| d.kind == DecorationKind::DoubleUnderline));
-    // Two lines sit one thickness apart.
+    // Two lines, each a third of the table's thickness, their upper edges two table thicknesses apart.
     let (a, b) = (under[0], under[1]);
-    close((a.top - b.top).abs(), 2.0 * a.thickness);
+    close(a.thickness, pt(20.0) * 0.05 / 3.0);
+    close(b.thickness, pt(20.0) * 0.05 / 3.0);
+    close((a.top - b.top).abs(), 2.0 * pt(20.0) * 0.05);
+}
+
+#[test]
+fn decor_an_underline_takes_the_table_position_as_the_middle_and_a_double_line_in_thirds() {
+    let mut font = SynthFont::new("Decor").ascii(500);
+    font.underline = (-100, 60);
+    let db = db(&[font]);
+    let base = lay(&db, "a", &cf("Decor", 100.0)).lines[0].baseline;
+    let mut one = cf("Decor", 100.0);
+    one.style = style::UNDERLINE;
+    let laid = lay(&db, "a", &one);
+    let d = laid.lines[0].decorations.iter().find(|d| d.kind == DecorationKind::Underline).expect("underline");
+    close(base - d.top, pt(7.0));
+    close(d.thickness, pt(6.0));
+    let mut two = one;
+    two.double_underline = true;
+    let laid = lay(&db, "a", &two);
+    let v: Vec<_> = laid.lines[0].decorations.iter().filter(|d| d.kind == DecorationKind::DoubleUnderline).collect();
+    assert_eq!(v.len(), 2);
+    close(base - v[0].top, pt(5.0));
+    close(v[0].thickness, pt(2.0));
+    close(base - v[1].top, pt(17.0));
+    close(v[1].thickness, pt(2.0));
 }
 
 #[test]
@@ -311,13 +374,120 @@ fn decor_the_position_and_thickness_come_from_the_faces_tables() {
     b.underline = (-250, 80);
     let db = db(&[a, b]);
     let size = 100.0;
-    for (name, top, thick) in [("Under A", -0.10, 0.05), ("Under B", -0.25, 0.08)] {
+    for (name, top, thick) in [("Under A", -0.075, 0.05), ("Under B", -0.21, 0.08)] {
         let mut c = cf(name, size);
         c.style = style::UNDERLINE;
         let laid = lay(&db, "ab", &c);
         let d = laid.lines[0].decorations.first().expect("underline");
         close(d.top - laid.lines[0].baseline, top * pt(size));
         close(d.thickness, thick * pt(size));
+        close(d.thickness, thick * pt(size));
+    }
+    let mut plain = SynthFont::new("Under None").ascii(500);
+    plain.underline = (0, 0);
+    let bare = crate::db(&[plain]);
+    let mut c = cf("Under None", size);
+    c.style = style::UNDERLINE;
+    let laid = lay(&bare, "ab", &c);
+    let d = laid.lines[0].decorations.first().expect("underline");
+    close(d.top - laid.lines[0].baseline, -0.10 * pt(size));
+    close(d.thickness, 0.05 * pt(size));
+}
+
+#[test]
+fn underline_named_tables_are_used_by_the_asked_name_under_a_stand_in_or_a_synthetic_face() {
+    let table = [
+        ("Arial", "Liberation Sans", 0.1060_f64, 0.0732_f64),
+        ("Times New Roman", "Liberation Serif", 0.1089, 0.0488),
+        ("Courier New", "Liberation Mono", 0.2329, 0.0410),
+        ("Calibri", "Carlito", 0.1133, 0.0654),
+        ("Calibri Light", "Carlito", 0.1274, 0.0508),
+    ];
+    for (asked, standin, position, thickness) in table {
+        for (face_name, ask) in [(standin, asked.to_lowercase()), (asked, asked.to_uppercase())] {
+            let mut font = SynthFont::new(face_name).ascii(1000);
+            font.underline = (-50, 20);
+            let db = db(&[font]);
+            let mut c = cf(&ask, 0.0);
+            c.size = 1.0;
+            c.style = style::UNDERLINE;
+            let laid = lay(&db, "a", &c);
+            let d = laid.lines[0].decorations.iter().find(|d| d.kind == DecorationKind::Underline).expect("underline");
+            close(laid.lines[0].baseline - d.top, position - thickness / 2.0);
+            close(d.thickness, thickness);
+        }
+    }
+}
+
+#[test]
+fn underline_own_tables_are_edges_below_one_thickness_and_the_middle_above_it() {
+    let faces = [
+        ("DejaVu Sans", -20_i16, 44_i16, 0.020_f64, 0.044_f64),
+        ("Carlito", -50, 95, 0.050, 0.095),
+        ("Liberation Sans", -33, 73, 0.033, 0.073),
+        ("Two Thicknesses", -120, 60, 0.090, 0.060),
+    ];
+    for (name, position, thickness, upper, thick) in faces {
+        let mut font = SynthFont::new(name).ascii(1000);
+        font.underline = (position, thickness);
+        let db = crate::db(&[font]);
+        let mut c = cf(name, 0.0);
+        c.size = 1.0;
+        c.style = style::UNDERLINE;
+        let laid = lay(&db, "a", &c);
+        let d = laid.lines[0].decorations.iter().find(|d| d.kind == DecorationKind::Underline).expect("underline");
+        close(laid.lines[0].baseline - d.top, upper);
+        close(d.thickness, thick);
+    }
+}
+
+#[test]
+fn a_line_under_the_words_begins_below_the_baseline_and_a_double_one_half_a_thickness_below() {
+    let db = FontDb::bundled();
+    for family in db.families() {
+        let mut c = cf(&family, 0.0);
+        c.size = 1.0;
+        c.style = style::UNDERLINE;
+        let laid = lay(&db, "a", &c);
+        // The face that draws the letter: a face of signs alone has none.
+        let Some(table) = laid.lines[0].runs[0].face.underline() else { continue };
+        let thickness = table.thickness;
+        let baseline = laid.lines[0].baseline;
+        let single: Vec<_> = laid.lines[0].decorations.iter().filter(|d| d.kind == DecorationKind::Underline).collect();
+        assert_eq!(single.len(), 1, "{family}");
+        close(single[0].thickness, thickness);
+        assert!(baseline - single[0].top > 0.0, "{family}: single upper is {}", baseline - single[0].top);
+        c.double_underline = true;
+        let laid = lay(&db, "a", &c);
+        let baseline = laid.lines[0].baseline;
+        let double: Vec<_> = laid.lines[0].decorations.iter().filter(|d| d.kind == DecorationKind::DoubleUnderline).collect();
+        assert_eq!(double.len(), 2, "{family}");
+        for d in double {
+            close(d.thickness, thickness / 3.0);
+            assert!(baseline - d.top >= thickness / 2.0 - 1e-9, "{family}: double upper is {}", baseline - d.top);
+        }
+    }
+    let edges = [
+        ("Liberation Sans", -33_i16, 73_i16),
+        ("Liberation Serif", -60, 49),
+        ("Liberation Mono", -192, 41),
+        ("Carlito", -50, 95),
+        ("DejaVu Sans", -20, 44),
+    ];
+    for (name, position, thickness) in edges {
+        let mut font = SynthFont::new(name).ascii(1000);
+        font.underline = (position, thickness);
+        let db = crate::db(&[font]);
+        let mut c = cf(name, 0.0);
+        c.size = 1.0;
+        c.style = style::UNDERLINE;
+        c.double_underline = true;
+        let laid = lay(&db, "a", &c);
+        let baseline = laid.lines[0].baseline;
+        let t = f64::from(thickness) / 1000.0;
+        for d in laid.lines[0].decorations.iter().filter(|d| d.kind == DecorationKind::DoubleUnderline) {
+            assert!(baseline - d.top >= t / 2.0 - 1e-9, "{name}: double upper is {} below half {}", baseline - d.top, t / 2.0);
+        }
     }
 }
 

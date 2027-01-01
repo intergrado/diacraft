@@ -12,7 +12,10 @@
 mod direction;
 mod effective;
 mod lcid;
+mod letter_case;
+mod line_letters;
 mod names;
+mod odf_asian;
 mod preferred;
 mod quotes;
 mod scripts;
@@ -21,12 +24,15 @@ mod weekdays;
 
 pub use direction::is_right_to_left;
 pub use effective::Effective;
+pub use letter_case::has_letter_case;
+pub use line_letters::{LineLetters, is_ideograph, is_kana};
+pub use odf_asian::KeptStyles;
 pub use preferred::{preferred_language, reading_language, set_preferred_language};
 pub use tag::Tag;
 
 use std::sync::Arc;
 
-use crate::{CellAddr, Document, Resolver, SheetRef, Value, digits};
+use crate::{CellAddr, Document, Resolver, RowKey, SheetRef, Source, Value, digits};
 
 /// The longest language tag [`parse`] accepts: 255 bytes. A project rule: RFC 5646 sets no length, and every tag of the census is under 20 bytes.
 pub const MAX_TAG_BYTES: usize = 255;
@@ -292,8 +298,43 @@ pub fn shaping_tag(value: Option<&str>, document: &Tag) -> String {
 /// ([`effective()`]), and `Some("")` when one holds an empty value, which is an answer of its own (no language). The text is the value's own: a number or `true` is not
 /// turned into another text. A formula is not worked out: what the cell holds is what is drawn.
 pub fn saved_value<'a>(res: &Resolver<'a>, at: &SheetRef, addr: &CellAddr) -> Option<&'a str> {
-    let found = res.resolve_or_root(at, addr)?;
-    found.value.cell.and_then(|cell| cell.value.as_ref()).map(Value::text)
+    saved_value_stated(res, at, addr).0
+}
+
+/// [`saved_value`], and whether the value is the shape's own or its master's: not a style's, and not one that stands in where the shape finds none.
+pub fn saved_value_stated<'a>(res: &Resolver<'a>, at: &SheetRef, addr: &CellAddr) -> (Option<&'a str>, bool) {
+    let Some(found) = res.resolve(at, addr) else { return (None, false) };
+    let value = found.value.cell.and_then(|cell| cell.value.as_ref()).map(Value::text);
+    let mut stated = matches!(found.value.source, Source::Local | Source::Master(_)) && value.is_some();
+    if stated
+        && let Some(value) = value
+        && copies_the_style_language(res, at, addr, &found.value.source, value)
+    {
+        stated = false;
+    }
+    let found = res.root_standin(at, addr, &found).unwrap_or(found);
+    (found.value.cell.and_then(|cell| cell.value.as_ref()).map(Value::text), stated)
+}
+
+/// Whether a value on a later character row of a shape from an `.odg` only repeats the language that the shape's text style gives.
+fn copies_the_style_language(res: &Resolver<'_>, at: &SheetRef, addr: &CellAddr, source: &Source, value: &str) -> bool {
+    if !matches!(source, Source::Local)
+        || addr.cell.as_str() != "LangID"
+        || !addr.section.as_ref().is_some_and(|section| section.name.as_str() == "Character" && section.ix.is_none())
+        || !matches!(&addr.row, Some(RowKey::Ix(ix)) if *ix > 0)
+    {
+        return false;
+    }
+    let SheetRef::Shape(shape_ref) = at else { return false };
+    let Some(shape) = res.shape(shape_ref) else { return false };
+    if shape.master.is_some() || shape.master_shape.is_some() || !crate::is_from_odg(shape) {
+        return false;
+    }
+    let style = SheetRef::Style(shape.sheet.links.text.unwrap_or(0));
+    let style_addr = CellAddr::in_row("Character", None, RowKey::Ix(0), "LangID");
+    let given = res.resolve(&style, &style_addr).and_then(|found| found.value.cell).and_then(|cell| cell.value.as_ref()).map(Value::text);
+    let document = document_language(res.document(), None);
+    effective(Some(value), &document) == effective(given, &document)
 }
 
 /// A tag a document or the person may name as a language: well formed (or a number [`from_lcid`] pairs with a tag), and not one of the words for no language (a drawing
@@ -503,3 +544,7 @@ fn region_day(region: &str) -> Option<Weekday> {
     let at = weekdays::FIRST_DAY.binary_search_by(|(listed, _)| (*listed).cmp(region)).ok()?;
     weekdays::FIRST_DAY.get(at).map(|(_, day)| *day)
 }
+
+#[cfg(test)]
+#[path = "../../../unit-tests/crates/doc/src/lang/tests.rs"]
+mod tests;

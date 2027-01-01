@@ -58,7 +58,7 @@ pub(crate) fn copy_with_thumbnail(
 /// Checks the package the save made: it opens, holds the thumbnail with the size of the bytes that were passed, and the manifest lists it (a manifest that
 /// listed it twice already is the file's own, kept as it is).
 fn check_made(bytes: &[u8], thumbnail: &[u8], limits: &Limits, work: &mut WriteWork) -> Result<(), WriteError> {
-    let made = crate::package::open(bytes, limits, &mut work.package).map_err(|e| WriteError::SelfCheck(format!("{e} ({})", e.class())))?;
+    let made = crate::package::open(bytes, limits, &mut work.package).map_err(|e| WriteError::unread(&e, ""))?;
     let held = made.archive.position(THUMBNAIL).and_then(|at| made.archive.entries().get(at)).map(|e| e.size);
     let listed = made.manifest.entry(THUMBNAIL).is_some();
     if held != Some(thumbnail.len() as u64) || !listed {

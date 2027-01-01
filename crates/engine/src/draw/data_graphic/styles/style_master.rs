@@ -3,16 +3,18 @@
 //!
 //! * A style master is a hidden master of `MasterType` 34 whose top shape is a group that says `msvCalloutType`, and its name is the style's. It holds the rows the
 //!   reference saves, the style's Details with their defaults, and **DiaCraft's own drawing of the style** at a sample value: the 24 Text styles, the thirteen Data Bar styles, the eighteen
-//!   icon sets and DiaCraft's own five styles. A style DiaCraft does not draw yet has the rows and no drawing. None of the reference's drawing rows is written.
+//!   icon sets and DiaCraft's own five styles. A style DiaCraft does not draw yet has the rows and no drawing. None of the reference's drawing rows is written but the amount of an offset
+//!   ([`place::offset`]).
 //! * Our rule. Where another master has the style's name, the style master takes the name with the lowest free number from 2 after it. The group inside is named as the
-//!   style, so that the style is found again whatever its master is called.
+//!   style, so that the style is found again whatever its master is called. A master that arrives later by a drop or a paste keeps the name it has, and the style master that holds it
+//!   takes the free number.
 //! * The shapes inside a master a data graphic makes (a style's, a definition's, the border's) are numbered from
 //!   [`MASTER_SHAPE_ID`], as a stencil's are: the reference application leaves out, in silence, an instance of a master whose shapes are numbered from 1, and the shape that holds it.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use diacraft_doc::{Cell, Document, MAX_NAME_CHARS, MAX_SHAPE_DEPTH, Master, RawAttrs, Shape, ShapeList, Sheet, Text, TextPart, Value};
+use diacraft_doc::{Cell, DocError, Document, MAX_NAME_CHARS, MAX_SHAPE_DEPTH, Master, RawAttrs, Shape, ShapeList, Sheet, Text, TextPart, Value};
 
 use crate::draw::Problem;
 use crate::draw::data_graphic::build::{Stand, group, user_number};
@@ -21,8 +23,8 @@ use crate::draw::data_graphic::own_sets::{self, OwnSet};
 use crate::draw::data_graphic::page::top_of;
 use crate::draw::data_graphic::saved::{self, Rows, constant, string};
 use crate::draw::data_graphic::{
-    Design, Follows, Linked, PART_ROW, SHARE_ROW, TAG_PART, bar_styles, design_members, host, icon_set, progress, settings, size_of, text_styles,
-    user_value,
+    Design, Follows, Linked, PART_ROW, SHARE_ROW, TAG_PART, bar_styles, design_members, host, icon_set, place, progress, settings, size_of,
+    text_styles, user_value,
 };
 use crate::draw::remap::remap_sheet;
 use crate::draw::shapedata::Kind;
@@ -133,6 +135,80 @@ fn free_name(doc: &Document, style: &str, reserved: &str) -> String {
     (2..=tries.saturating_add(1)).map(numbered).find(|n| !taken.contains(&n.to_lowercase())).unwrap_or_else(|| numbered(tries.saturating_add(2)))
 }
 
+/// Once the master `arrived` has been added by a drop or a paste: no style master shares a name with another master. A style master that arrives takes the free number;
+/// else each style master that holds a name of the one that arrived does, and the definitions that name it by `USE` name it by its new name.
+pub(crate) fn keep_names_apart(doc: &mut Document, arrived: u32) -> Result<(), DocError> {
+    let Some(newcomer) = doc.masters.iter().find(|m| m.id == arrived).map(Arc::clone) else { return Ok(()) };
+    let names: Vec<String> = [&newcomer.name, &newcomer.name_u].into_iter().flatten().map(|n| n.to_lowercase()).collect();
+    let shares = |m: &Master| m.id != arrived && [&m.name, &m.name_u].into_iter().flatten().any(|n| names.contains(&n.to_lowercase()));
+    if is_style_master(&newcomer) {
+        // What names it is what comes with it, which is made to name it as it is called here.
+        if doc.masters.iter().any(|m| shares(m)) {
+            take_free_name(doc, arrived, false)?;
+        }
+        return Ok(());
+    }
+    let holders: Vec<u32> = doc.masters.iter().filter(|m| is_style_master(m) && shares(m)).map(|m| m.id).collect();
+    for id in holders {
+        take_free_name(doc, id, true)?;
+    }
+    Ok(())
+}
+
+/// Gives the style master `id` the free name of its style, and where `repoint_users` is set has the definitions that named it name it so.
+fn take_free_name(doc: &mut Document, id: u32, repoint_users: bool) -> Result<(), DocError> {
+    let Some(at) = doc.masters.iter().position(|m| m.id == id) else { return Ok(()) };
+    let Some(master) = doc.masters.get(at).map(Arc::clone) else { return Ok(()) };
+    let own = master.name_u.as_deref().or(master.name.as_deref()).unwrap_or_default();
+    let style = top_of(&master).and_then(|top| top.name_u.as_deref()).filter(|n| is_a_style(n)).unwrap_or(own);
+    let name = free_name(doc, style, "");
+    let mut renamed = Master::clone(&master);
+    renamed.name = Some(Arc::from(name.as_str()));
+    renamed.name_u = Some(Arc::from(name.as_str()));
+    if let Some(slot) = doc.masters.get_mut(at) {
+        *slot = Arc::new(renamed);
+    }
+    if repoint_users {
+        for old in [&master.name, &master.name_u].into_iter().flatten() {
+            repoint(doc, None, old, &name)?;
+        }
+    }
+    Ok(())
+}
+
+/// Makes each `visDGUseMaster` of the shapes of the masters, or of the master `only`, that names `old` (in any letter case) name `new`.
+pub(in crate::draw::data_graphic) fn repoint(doc: &mut Document, only: Option<u32>, old: &str, new: &str) -> Result<(), DocError> {
+    for at in 0..doc.masters.len() {
+        let Some(master) = doc.masters.get(at).filter(|m| only.is_none_or(|id| id == m.id)) else { continue };
+        let shapes = master.shapes.iter().map(|s| repointed(s, old, new, 0)).collect::<Result<Vec<_>, _>>()?;
+        if master.shapes.iter().zip(&shapes).all(|(was, now)| Arc::ptr_eq(was, now)) {
+            continue;
+        }
+        let mut changed = Master::clone(master);
+        changed.edit_shapes(|list| *list = ShapeList::from_vec(shapes));
+        if let Some(slot) = doc.masters.get_mut(at) {
+            *slot = Arc::new(changed);
+        }
+    }
+    Ok(())
+}
+
+/// `shape` and what is inside it, each `visDGUseMaster` that names `old` naming `new`.
+fn repointed(shape: &Arc<Shape>, old: &str, new: &str, depth: usize) -> Result<Arc<Shape>, DocError> {
+    if depth >= MAX_SHAPE_DEPTH {
+        return Ok(Arc::clone(shape));
+    }
+    let mut changed: Option<Shape> = None;
+    if saved::used_master(shape).is_some_and(|name| same_name(&name, old)) {
+        saved::set_used_master(changed.get_or_insert_with(|| (**shape).clone()), new)?;
+    }
+    let members = shape.children.iter().map(|m| repointed(m, old, new, depth + 1)).collect::<Result<Vec<_>, _>>()?;
+    if shape.children.iter().zip(&members).any(|(was, now)| !Arc::ptr_eq(was, now)) {
+        changed.get_or_insert_with(|| (**shape).clone()).edit_members(|list| *list = ShapeList::from_vec(members));
+    }
+    Ok(changed.map_or_else(|| Arc::clone(shape), Arc::new))
+}
+
 /// The page sheet of a style master: a page of 1 by 0.5, whose scale is one millimetre to one.
 fn page_sheet() -> Result<Sheet, Problem> {
     let mut sheet = Sheet::default();
@@ -225,9 +301,10 @@ fn drawn(doc: &Document, kind: ItemType, style: &str, width: Option<f64>) -> Res
     for detail in settings::table(kind, style) {
         saved::add_property(&mut top, detail.row, saved::detail_cells(Some(detail), detail.caption, detail.default, None))?;
     }
+    place::offset::put(&mut top, None, &item, settings::offset_amount(Units::of_drawing(Some(doc))), 1.0)?;
     let sample = if kind == ItemType::Text { SAMPLE_WORDS } else { SAMPLE_NUMBER };
     let mut row_cells =
-        vec![("Value", string(sample)), ("Label", string("")), ("Prompt", string("")), ("Type", constant("0")), ("SortKey", string("Label"))];
+        vec![("Value", string(sample)), ("Label", constant("")), ("Prompt", constant("")), ("Type", constant("0")), ("SortKey", constant("Label"))];
     row_cells.extend(saved::hidden_row_cells());
     saved::add_property(&mut top, saved::SAMPLE_ROW, row_cells)?;
     Ok(top)

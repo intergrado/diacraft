@@ -274,7 +274,7 @@ fn line_of(doc: &diacraft_doc::Document, id: u32) -> Vec<P> {
     }
     let reader = Reader::new(doc);
     let path = crate::draw::connector_glue::DrawnPath::of(&reader, &reader.find(1, id).unwrap(), 1.0).unwrap();
-    (0..=256).map(|n| path.at(path.length() * f64::from(n) / 256.0).unwrap()).collect()
+    (0..=256).map(|n| path.at(path.length() * f64::from(n) / 256.0, None::<usize>).unwrap()).collect()
 }
 
 /// The drawn line of connector `id` of page 1, and its begin and end as its cells hold them.

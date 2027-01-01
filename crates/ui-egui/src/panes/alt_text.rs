@@ -8,11 +8,13 @@
 
 mod alt_cache;
 mod alt_view;
+mod note;
 mod which;
 
 pub(crate) use alt_cache::AltCache;
 
 pub(crate) use alt_view::AltView;
+pub(crate) use note::Note;
 pub(crate) use which::Which;
 
 use std::sync::Arc;
@@ -21,13 +23,17 @@ use diacraft_engine::doc::alt_text::Where;
 use diacraft_engine::doc::{Document, Resolver, SheetRef};
 use diacraft_engine::draw::alt_text::{self as engine, Located, Read, Target as Sheet};
 use diacraft_engine::draw::layers;
+use diacraft_i18n::{filled, n_, nc_, text as shown_words, tl, tn};
 use egui::{RichText, Ui};
 use serde_json::{Value, json};
 
 use super::fields::{BoxLook, Field, Target, Typed};
+use super::plural_count;
 use crate::app::DiacraftApp;
 use crate::features::comments::text_button;
+use crate::panes::title::{fitted, tip_when_cut};
 use crate::window::theme::{self, Tokens, size};
+use crate::window::widgets;
 
 /// The names of the two boxes in `ui.elements`.
 pub(crate) const TITLE_FIELD: &str = "pane.alttext.title";
@@ -41,7 +47,18 @@ pub(crate) const MAX_SHAPES: usize = 256;
 /// The rows the Description box shows.
 const DESCRIPTION_ROWS: usize = 5;
 
-pub(crate) const GUARD_WORDS: &str = "This text is protected by a GUARD formula and cannot be changed here.";
+pub(crate) const GUARD_WORDS: &str = n_!("This text is protected by a GUARD formula and cannot be changed here.");
+
+/// Why a box takes no typing when its text is longer than it takes, with its places unfilled.
+const LONG_WORDS: &str = n_!(
+    "The text is {length} characters, more than the box takes ({most}): the box shows the first {most} and cannot change it, and a save keeps all of it. Clear Alt Text empties it."
+);
+
+/// Ghost text of a box when the shapes selected hold different texts.
+const MIXED_WORDS: &str = n_!("(multiple values)");
+
+/// What both boxes say when no shape is selected.
+const SELECT_WORDS: &str = n_!("Select a shape to edit its alt text.");
 
 /// One of the two texts as the section shows it for the shapes selected.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -54,8 +71,12 @@ pub(crate) struct Side {
     pub mixed: bool,
     /// Why the box takes no typing (this text only), in words.
     pub read_only: Option<String>,
-    /// A line under the box: where the text comes from.
+    /// A line under the box: where the text comes from, in English for the window state.
     pub note: Option<String>,
+    /// What `note` says, for the pane to say it in the display language.
+    pub from: Option<Note>,
+    /// The characters of a text the box is too short for, when that is why it takes no typing.
+    pub long: Option<usize>,
     /// The shapes that have a row of their own over a text the master has: Use master's text acts on them.
     pub inheritable: Vec<u32>,
     /// A shape has this text (its own or its master's).
@@ -173,18 +194,18 @@ impl DiacraftApp {
         let view = match &selection {
             Some((page, ids)) => self.alt_view(*page, ids),
             None => {
-                let view = Arc::new(AltView { blocked: Some("Select a shape to edit its alt text.".to_owned()), ..AltView::default() });
+                let view = Arc::new(AltView { blocked: Some(SELECT_WORDS.to_owned()), ..AltView::default() });
                 self.ui.panes.alt.view = Some(Arc::clone(&view));
                 view
             }
         };
         let (page, ids) = selection.unwrap_or((0, Vec::new()));
-        ui.label(RichText::new("Alt Text").font(theme::font(size::TAB)).color(t.text));
+        ui.label(RichText::new(tl!("Alt Text")).font(theme::font(size::TAB)).color(t.text));
         ui.add_space(2.0);
-        note_line(ui, "What a screen reader says in place of the shape: a short title first, then a longer description.", t.text_dim);
-        if let Some(words) = &view.blocked {
+        note_line(ui, tl!("What a screen reader says in place of the shape: a short title first, then a longer description."), t.text_dim);
+        if let Some(words) = blocked_shown(&view) {
             let colour = if ids.is_empty() { t.text_dim } else { t.notice_text };
-            note_line(ui, words, colour);
+            note_line(ui, &words, colour);
         }
         ui.add_space(6.0);
         self.alt_box(ui, t, Which::Title, &view, page, &ids);
@@ -192,10 +213,10 @@ impl DiacraftApp {
         self.alt_box(ui, t, Which::Description, &view, page, &ids);
         ui.add_space(8.0);
         let can_clear = view.can_clear();
-        let clear = text_button(ui, t, "Clear Alt Text", can_clear);
+        let clear = text_button(ui, t, tl!("Clear Alt Text"), can_clear);
         self.note("pane.alttext.clear", clear.rect, can_clear);
         if clear.clicked() && can_clear {
-            self.alt_write(&ids, page, &json!({"clear": true}), "Clear alt text", TITLE_FIELD);
+            self.alt_write(&ids, page, &json!({"clear": true}), nc_!("command", "Clear alt text"), TITLE_FIELD);
         }
     }
 
@@ -203,36 +224,42 @@ impl DiacraftApp {
     fn alt_box(&mut self, ui: &mut Ui, t: &Tokens, which: Which, view: &AltView, page: u32, ids: &[u32]) {
         let side = view.side(which);
         let (label, access, rows) = match which {
-            Which::Title => ("Title", "Alt text title", None),
-            Which::Description => ("Description", "Alt text description", Some(DESCRIPTION_ROWS)),
+            Which::Title => (tl!("Title"), tl!("Alt text title"), None),
+            Which::Description => (tl!("Description"), tl!("Alt text description"), Some(DESCRIPTION_ROWS)),
         };
         let name = which.field();
         ui.label(RichText::new(label).font(theme::font(size::LABEL)).color(t.text));
-        let quiet = view.blocked.as_deref().or(side.read_only.as_deref());
+        let quiet = blocked_shown(view).or_else(|| read_only_shown(side));
         let enabled = quiet.is_none();
-        let field = Field { label: access, name, shown: Some(side.shown.clone()), enabled, why_not: quiet, target: Some(Target { page, ids }) };
-        self.pane_box(ui, t, field, None, BoxLook { rows, hint: side.hint.as_deref(), limit: BOX_CHARS, stacked: true, label_lines: false });
+        let field =
+            Field { label: access, name, shown: Some(side.shown.clone()), enabled, why_not: quiet.as_deref(), target: Some(Target { page, ids }) };
+        let hint = if side.mixed { Some(shown_words(MIXED_WORDS)) } else { side.hint.as_deref() };
+        self.pane_box(ui, t, field, None, BoxLook { rows, hint, limit: BOX_CHARS, stacked: true, ..BoxLook::LINE });
         if enabled {
             let typed = self.pane_field_text(name).map_or(0, |text| text.chars().count());
-            let words = if typed >= BOX_CHARS {
-                format!("{typed} of {BOX_CHARS} characters: the box takes no more.")
-            } else {
-                format!("{typed} of {BOX_CHARS} characters")
-            };
+            let words = typed_words(typed);
             note_line(ui, &words, if typed >= BOX_CHARS { t.notice_text } else { t.text_dim });
         } else if view.blocked.is_none()
-            && let Some(words) = side.read_only.as_deref()
+            && let Some(words) = quiet.as_deref()
         {
             note_line(ui, words, t.notice_text);
         }
-        if let Some(note) = &side.note {
-            note_line(ui, note, t.text_dim);
+        if let Some(from) = &side.from {
+            note_line(ui, &from.shown(), t.text_dim);
         }
         if !side.inheritable.is_empty() && view.blocked.is_none() {
-            let words = format!("Use master's {}", which.word());
-            let button = text_button(ui, t, &words, true);
+            let words = match which {
+                Which::Title => tl!("Use master's title"),
+                Which::Description => tl!("Use master's description"),
+            };
+            // In another language the words may be wider than the pane: they are cut then, and stay the button's name and its tip.
+            let shown = fitted(ui, words, &theme::font(size::LABEL), ui.available_width() - 18.0);
+            let button = text_button(ui, t, &shown, true);
+            if shown != words {
+                widgets::name_button(&button, true, words);
+            }
             self.note(format!("{name}.inherit"), button.rect, true);
-            if button.clicked() {
+            if tip_when_cut(button, &shown, words).clicked() {
                 self.alt_inherit(which, page, &side.inheritable);
             }
         }
@@ -243,7 +270,7 @@ impl DiacraftApp {
         let Typed { name, text, page, ids } = typed;
         let which = if name == TITLE_FIELD { Which::Title } else { Which::Description };
         let text = normalise(&text, which == Which::Title);
-        self.alt_write(&ids, page, &json!({ which.word(): text }), "Set alt text", which.field());
+        self.alt_write(&ids, page, &json!({ which.word(): text }), nc_!("command", "Set alt text"), which.field());
     }
 
     /// Writes `params` (`title`, `description` or `clear`) to the shapes `ids` of page `page`: one command for one shape, a batch for several, **one undo step**. A refusal is said under the
@@ -268,19 +295,22 @@ impl DiacraftApp {
         let cell = format!("User.{}.Value", which.row());
         let steps: Vec<(&str, Value)> =
             ids.iter().map(|id| ("sheet.set_cell", json!({"id": id, "page": page, "cell": cell, "formula": ""}))).collect();
-        self.alt_run(steps, "Use master's alt text", which.field(), page, ids);
+        self.alt_run(steps, nc_!("command", "Use master's alt text"), which.field(), page, ids);
     }
 
     fn alt_run(&mut self, steps: Vec<(&str, Value)>, label: &str, field: &str, page: u32, ids: &[u32]) {
         let result = match steps.as_slice() {
             [] => return,
             _ if steps.len() > MAX_SHAPES => {
+                // i18n: A step is one step of the undo history: what one Undo takes back.
                 Err(format!("{} shapes are more than one undo step takes ({MAX_SHAPES}): select fewer shapes.", steps.len()))
             }
-            [(command, params)] => self.execute(command, params).map(|_| ()).map_err(|e| alt_words(&e)),
+            [(command, params)] => self.execute(command, params).map(|_| ()).map_err(|e| crate::commands::refusal::refusal_words(&e)),
             many => {
                 let commands: Vec<Value> = many.iter().map(|(command, params)| json!({"command": command, "params": params})).collect();
-                self.execute("command.batch", &json!({"commands": commands, "label": label})).map(|_| ()).map_err(|e| alt_words(&e))
+                self.execute("command.batch", &json!({"commands": commands, "label": label}))
+                    .map(|_| ())
+                    .map_err(|e| crate::commands::refusal::refusal_words(&e))
             }
         };
         match result {
@@ -301,19 +331,45 @@ pub(crate) fn first_chars(text: &str, most: usize) -> String {
     text.chars().take(most).collect()
 }
 
-/// What a refusal says, without the name of the command or of the batch step that gave it: the words a person reads under a box.
-pub(crate) fn alt_words(error: &diacraft_engine::EngineError) -> String {
-    let said = crate::dialogs::shape_data::words(error);
-    let said = said.split_once(" failed: ").map_or(said.as_str(), |(_, rest)| rest);
-    let said = said.strip_prefix("invalid parameters for `").and_then(|rest| rest.split_once("`: ")).map_or(said, |(_, rest)| rest);
-    said.strip_prefix('`').and_then(|rest| rest.split_once("` failed: ")).map_or(said, |(_, rest)| rest).to_owned()
+/// The words of a text the box cannot hold because it is longer than the box takes, in English.
+pub(crate) fn long_words(length: usize) -> String {
+    long_filled(LONG_WORDS, length)
 }
 
-/// The words of a text the box cannot hold because it is longer than the box takes.
-pub(crate) fn long_words(length: usize) -> String {
-    format!(
-        "The text is {length} characters, more than the box takes ({BOX_CHARS}): the box shows the first {BOX_CHARS} and cannot change it, and a save keeps all of it. Clear Alt Text empties it."
-    )
+/// [`long_words`] as the pane draws them.
+fn long_shown(length: usize) -> String {
+    long_filled(shown_words(LONG_WORDS), length)
+}
+
+fn long_filled(form: &str, length: usize) -> String {
+    filled(form, &[("length", &length.to_string()), ("most", &BOX_CHARS.to_string())])
+}
+
+/// The line under a box that takes typing: how many characters it holds of the most it takes.
+fn typed_words(typed: usize) -> String {
+    let form = if typed >= BOX_CHARS { tl!("{typed} of {most} characters: the box takes no more.") } else { tl!("{typed} of {most} characters") };
+    filled(form, &[("typed", &typed.to_string()), ("most", &BOX_CHARS.to_string())])
+}
+
+/// Why one text takes no typing, as the pane draws it.
+fn read_only_shown(side: &Side) -> Option<String> {
+    side.read_only.as_ref()?;
+    Some(side.long.map_or_else(|| shown_words(GUARD_WORDS).to_owned(), long_shown))
+}
+
+/// Why both boxes take no typing, as the pane draws it: nothing is selected, too many shapes, or the engine's words about a locked layer.
+fn blocked_shown(view: &AltView) -> Option<String> {
+    let words = view.blocked.as_deref()?;
+    Some(match view.shapes {
+        0 => shown_words(SELECT_WORDS).to_owned(),
+        shapes if shapes > MAX_SHAPES => tn!(
+            plural_count(shapes),
+            "{n} shape is selected: alt text is written to at most {most} shapes in one undo step, so select fewer shapes.",
+            "{n} shapes are selected: alt text is written to at most {most} shapes in one undo step, so select fewer shapes."
+        )
+        .replace("{most}", &MAX_SHAPES.to_string()),
+        _ => words.to_owned(),
+    })
 }
 
 fn entry(which: Which, id: u32, read: &Read, master: Option<&(Option<String>, AltTextOwned)>) -> Entry {
@@ -356,25 +412,25 @@ fn side_of(entries: &[Entry], one_shape: bool) -> Side {
     let Some(first) = entries.first() else { return Side::default() };
     let same = entries.iter().all(|e| e.boxed == first.boxed && e.ghost == first.ghost);
     let protected = entries.iter().any(|e| e.protected);
-    let long = entries.iter().find(|e| e.long);
-    let read_only = if protected { Some(GUARD_WORDS.to_owned()) } else { long.map(|e| long_words(e.length)) };
+    let long = entries.iter().find(|e| e.long).map(|e| e.length).filter(|_| !protected);
+    let read_only = if protected { Some(GUARD_WORDS.to_owned()) } else { long.map(long_words) };
     let inheritable: Vec<u32> = entries.iter().filter(|e| e.own && e.master_text && !e.protected).map(|e| e.id).collect();
-    let note = match (&first.from_master, first.formula) {
+    let from = match (&first.from_master, first.formula) {
         (_, _) if !same || read_only.is_some() => None,
         // A master that has no text for it gives nothing to say.
         (Some(_), _) if first.ghost.is_none() => None,
-        (Some(name), _) if one_shape && name.is_empty() => Some("Inherited from the master. Type to replace it.".to_owned()),
-        (Some(name), _) if one_shape => Some(format!("Inherited from the master \"{name}\". Type to replace it.")),
-        (Some(_), _) => Some("Inherited from the master. Type to replace it.".to_owned()),
-        (None, true) if one_shape => Some("A formula sets this text. Typing replaces it with the text typed.".to_owned()),
+        (Some(name), _) => Some(Note::Inherited((one_shape && !name.is_empty()).then(|| name.clone()))),
+        (None, true) if one_shape => Some(Note::Formula),
         _ => None,
     };
     Side {
         shown: if same { first.boxed.clone() } else { String::new() },
-        hint: if same { first.ghost.clone() } else { Some("(multiple values)".to_owned()) },
+        hint: if same { first.ghost.clone() } else { Some(MIXED_WORDS.to_owned()) },
         mixed: !same,
         read_only,
-        note,
+        note: from.as_ref().map(Note::english),
+        from,
+        long,
         inheritable,
         has_text: entries.iter().any(|e| e.has_text),
         protected,

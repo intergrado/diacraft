@@ -14,7 +14,8 @@ cargo-fuzz = true
 # every fuzz crate (a test in xtask checks that they agree).
 libfuzzer-sys = "=0.4.13"
 arbitrary = "=1.5.0"
-diacraft-emf = { path = ".." }
+# With the seam behind `test-support`: a lower cap on the booleans of a picture.
+diacraft-emf = { path = "..", features = ["test-support"] }
 diacraft-color = { path = "../../color" }
 diacraft-fonts = { path = "../../fonts", features = ["test-support"] }
 diacraft-metafile = { path = "../../metafile" }
@@ -31,8 +32,8 @@ kurbo = "0.13"
 # with it.
 # The fonts the tests read (`diacraft-fonts`) take the root's patched `epaint_default_fonts`, which an independent workspace must repeat too.
 [patch.crates-io]
-epaint_default_fonts = { git = "https://github.com/intergrado/egui.git", rev = "c8792b019599fab7f71b9831e0cdbe869e3b9fae" }
-linesweeper = { git = "https://github.com/intergrado/craft-libs", rev = "dfbd5e87dc3e2e1e3ccd87ead9a589ddd79fd9de" }
+epaint_default_fonts = { git = "https://github.com/intergrado/egui.git", rev = "fe12050573553cd777356405966e330437ff8150" }
+linesweeper = { git = "https://github.com/intergrado/craft-libs", rev = "44be7c3e8ff87e4e34e83f3d37620b2936453003" }
 
 # The input and the properties of the target, which the writer's tests include (`integration-tests/crates/emf/it/fuzz.rs` includes `src/lib.rs`).
 [lib]

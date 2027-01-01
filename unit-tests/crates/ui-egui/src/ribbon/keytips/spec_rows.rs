@@ -1,4 +1,4 @@
-//! The key tables, typed here once from the spec so that a test can read them against `spec.rs`.
+//! The key tables, typed here once from the spec so that a test can read them against `spec.rs` and `spec/`.
 //!
 //! Each tab is its label and its groups; each group its caption, the key of the group itself (`""`: none) and its controls with their keys (`""`: the spec marks the
 //! letter unknown, so the control takes none until a later measurement). The launchers are among the controls of their group.
@@ -33,6 +33,7 @@ pub(super) const TABS: &[(&str, &[Group])] = &[
         ("Page Setup", "ZS", &[("PageOrientation", "O"), ("PageSize", "SZ"), ("AutoSizePage", "A"), ("PageSetupDialog", "SP")]),
         ("Themes", "ZT", &[("ThemesGallery", "H")]),
         ("Variants", "ZP", &[("ThemeVariantsGallery", "V")]),
+        ("Hand-Drawn", "ZH", &[("HandDrawn", "N")]),
         ("Backgrounds", "ZB", &[("BackgroundsGallery", "B"), ("BordersAndTitlesGallery", "D"), ("PageSetupPageDialog", "SB")]),
         ("Layout", "ZL", &[("PageRelayoutGallery", "R"), ("ConnectorsGallery", "C"), ("PageSetupLayoutAndRoutingDialog", "LR")]),
     ]),
@@ -47,8 +48,10 @@ pub(super) const TABS: &[(&str, &[Group])] = &[
     ("Process", &[
         ("Subprocess", "ZS", &[("SubprocessCreateNew", "N"), ("SubprocessLinkToExisting", "L"), ("SubprocessCreateFromSelection", "S")]),
         ("Diagram Validation", "ZV", &[("DiagramCheckMenu", "D"), ("IgnoreThisIssueMenu", "I"), ("IssuesWindow", "W")]),
+        ("BPMN", "ZB", &[("ProcessProperties", "B"), ("Resources", "U")]),
+        ("Simulation", "ZM", &[("SimulationView", "V"), ("SimulationRun", "G"), ("SimulationStop", "H"), ("SimulationResults", "A")]),
         ("SharePoint Workflow", "ZW", &[("SharePointWorkflowImport", "P"), ("SharePointWorkflowExport", "E"), ("CreateStageViewDiagram", "T"), ("CreateWorkflowDiagram", "O")]),
-        ("Export", "ZE", &[("ExportToWord", "R")]),
+        ("Export", "ZE", &[("ProcessDocument", "C"), ("ExportToWord", "R")]),
     ]),
     ("Review", &[
         ("Proofing", "ZP", &[("Spelling", "S"), ("ResearchPane", "R"), ("Thesaurus", "E")]),
@@ -106,9 +109,10 @@ pub(super) const TABS: &[(&str, &[Group])] = &[
 ];
 
 /// The keys of the rows of every menu that has one, DiaCraft's own rows' keys among them. A menu not listed has none (tiles, swatches, lists, the menus the
-/// reference's were disabled in and the tabs that show only sometimes but Container Format).
+/// reference's were disabled in and the tabs that show only sometimes but Container Format and Org Chart).
 #[rustfmt::skip]
 pub(super) const MENUS: &[Menu] = &[
+    ("OrgChartPictureInsert", &[("OrgChartPictureInsertMultiple", "M")]),
     ("PasteMenu", &[("Paste", "P"), ("PasteSpecialDialog", "S"), ("PasteAsHyperlink", "H"), ("PasteDuplicate", "L")]),
     ("ChangeCaseDialogClassic", &[("TextNormalCase", "N"), ("TextAllCaps", "A"), ("TextInitialCaps", "E"), ("TextSmallCaps", "S")]),
     ("DrawingToolsMenu", &[("RectangleTool", "R"), ("EllipseTool", "E"), ("LineTool", "L"), ("FreeformTool", "F"), ("ArcTool", "A"), ("PencilTool", "P")]),
@@ -145,6 +149,7 @@ pub(super) const MENUS: &[Menu] = &[
     ("LineThickness", &[("PenPressure", "P")]),
     ("PageSize", &[("PageFitToDrawing", "F"), ("MorePageSizes", "M")]),
     ("ThemesGallery", &[("ThemeApplyToNewShapes", "A")]),
+    ("HandDrawn", &[("SketchAllPages", "S"), ("SketchNone", "N"), ("SketchAddPaper", "P")]),
     ("BackgroundsGallery", &[("BackgroundColor", "B")]),
     ("PageRelayoutGallery", &[("LayoutMoreOptions", "M")]),
     ("ConnectorsGallery", &[("ConnectorRightAngle", "R"), ("ConnectorStraightLines", "S"), ("ConnectorCurvedLines", "C"), ("ConnectorShowLineJumps", "J")]),

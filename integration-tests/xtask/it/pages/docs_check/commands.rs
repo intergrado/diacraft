@@ -8,6 +8,10 @@ use crate::TempDir;
 
 const ENGINE: &str = "crates/engine/src/cmd";
 const WINDOW_FILE: &str = "crates/ui-egui/src/commands.rs";
+/// The folder of the files of the window's areas.
+const AREAS: &str = "crates/ui-egui/src/commands";
+/// The one area of the made-up window.
+const AREA_FILE: &str = "crates/ui-egui/src/commands/view.rs";
 const GROUPS: &str = "docs/commands/groups.tsv";
 const ONE: &str = "docs/commands/one.md";
 const TWO: &str = "docs/commands/two.md";
@@ -59,7 +63,13 @@ pub struct UiCommand {
     pub id: &'static str,
 }
 
-pub const UI_COMMANDS: &[UiCommand] = &[
+const COMMAND_TABLES: &[&[UiCommand]] = &[
+    view::ROWS,
+];
+"#;
+
+const VIEW: &str = r#"
+pub(super) const ROWS: &[UiCommand] = &[
     UiCommand { id: "view.zoom", label: "Zoom", menu: &["View"], shortcut: Some("Cmd+="), params: "percent: number, <n> of x | y" },
     // A comment between two entries.
     UiCommand {
@@ -70,6 +80,12 @@ pub const UI_COMMANDS: &[UiCommand] = &[
         params: "none",
     },
 ];
+
+impl DiacraftApp {
+    pub(super) fn view_command(&mut self) -> Result<Option<Value>> {
+        Ok(None)
+    }
+}
 "#;
 
 const MAP: &str = "# A comment.\nmodule\tpage\nalpha\tone\nbeta\ttwo\n";
@@ -80,6 +96,7 @@ fn tree() -> TempDir {
     dir.write(&format!("{ENGINE}/alpha.rs"), ALPHA);
     dir.write(&format!("{ENGINE}/beta.rs"), BETA);
     dir.write(WINDOW_FILE, UI);
+    dir.write(AREA_FILE, VIEW);
     dir.write(GROUPS, MAP);
     dir
 }
@@ -157,10 +174,10 @@ fn a_module_that_is_a_folder_is_on_the_page_of_its_name() {
 fn a_window_command_of_one_build_has_a_row_and_a_command_of_a_test_build_has_none() {
     let dir = tree();
     let desktop = "#[cfg(not(target_arch = \"wasm32\"))]\n    // A comment under the attribute.\n    UiCommand {\n        id: \"window.copy\",";
-    change(&dir, WINDOW_FILE, "UiCommand {\n        id: \"window.copy\",", desktop);
+    change(&dir, AREA_FILE, "UiCommand {\n        id: \"window.copy\",", desktop);
     change(
         &dir,
-        WINDOW_FILE,
+        AREA_FILE,
         "\n];",
         "\n    #[cfg(test)]\n    UiCommand { id: \"window.test\", label: \"T\", menu: &[], shortcut: None, params: \"none\" },\n];",
     );
@@ -299,7 +316,7 @@ fn a_map_that_cannot_be_read_as_one_fails() {
 #[test]
 fn an_id_that_appears_twice_fails() {
     for (file, old, new) in
-        [(format!("{ENGINE}/beta.rs"), "\"beta.one\"", "\"alpha.one\""), (WINDOW_FILE.to_owned(), "\"window.copy\"", "\"beta.one\"")]
+        [(format!("{ENGINE}/beta.rs"), "\"beta.one\"", "\"alpha.one\""), (AREA_FILE.to_owned(), "\"window.copy\"", "\"beta.one\"")]
     {
         let dir = written();
         change(&dir, &file, old, new);
@@ -392,11 +409,11 @@ fn a_row_the_scan_cannot_read_is_an_error_and_not_skipped() {
         (format!("{ENGINE}/beta.rs"), "\"Beta\"", "format!(\"Beta\")", "beta.rs:3: `format!` is no macro"),
         (format!("{ENGINE}/beta.rs"), "\"none\", always, run", "\"none\", always", "beta.rs:3: a `cmd!` of 6 parts"),
         (format!("{ENGINE}/beta.rs"), "\"View\"", "view()", "beta.rs:3: cannot read the expression"),
-        (WINDOW_FILE.to_owned(), "shortcut: None,", "shortcut: None, hidden: true,", "`hidden` is no field"),
-        (WINDOW_FILE.to_owned(), "params: \"none\",", "", "without all of id, label, menu, shortcut and params"),
-        (WINDOW_FILE.to_owned(), "// A comment between two entries.\n", "extra_command(),\n", "not a `UiCommand"),
-        (WINDOW_FILE.to_owned(), "// A comment between two entries.\n", "#[allow(unused)]\n", "not an attribute this tool knows"),
-        (WINDOW_FILE.to_owned(), "pub const UI_COMMANDS", "pub const OTHER", "no `UI_COMMANDS` array"),
+        (AREA_FILE.to_owned(), "shortcut: None,", "shortcut: None, hidden: true,", "`hidden` is no field"),
+        (AREA_FILE.to_owned(), "params: \"none\",", "", "without all of id, label, menu, shortcut and params"),
+        (AREA_FILE.to_owned(), "// A comment between two entries.\n", "extra_command(),\n", "not a `UiCommand"),
+        (AREA_FILE.to_owned(), "// A comment between two entries.\n", "#[allow(unused)]\n", "not an attribute this tool knows"),
+        (WINDOW_FILE.to_owned(), "const COMMAND_TABLES", "const OTHER", "no `COMMAND_TABLES` array"),
     ];
     for (file, old, new, words) in cases {
         let dir = written();
@@ -443,6 +460,7 @@ fn every_command_of_this_repository_is_read_and_every_module_has_a_page() {
     let dir = TempDir::new("commands-real");
     let root = xtask::root();
     copy_folder(&root.join(ENGINE), &dir.path().join(ENGINE));
+    copy_folder(&root.join(AREAS), &dir.path().join(AREAS));
     for rel in [WINDOW_FILE, GROUPS] {
         dir.write(rel, &std::fs::read_to_string(root.join(rel)).unwrap());
     }
@@ -459,5 +477,46 @@ fn copy_folder(from: &Path, to: &Path) {
         } else {
             std::fs::copy(entry.path(), target).unwrap();
         }
+    }
+}
+
+#[test]
+fn a_table_in_a_file_beside_its_area_has_its_rows_on_the_page() {
+    let dir = tree();
+    let row = "UiCommand { id: \"view.more\", label: \"More\", menu: &[], shortcut: None, params: \"none\" }";
+    dir.write("crates/ui-egui/src/commands/view/more_rows.rs", &format!("pub(in crate::commands) const MORE_ROWS: &[UiCommand] = &[{row}];\n"));
+    change(&dir, WINDOW_FILE, "view::ROWS,", "view::ROWS,\n    view::more_rows::MORE_ROWS,");
+    write(dir.path(), SMALL).unwrap();
+    assert!(page(&dir, WINDOW).contains("| `view.more` | More |"));
+}
+
+#[test]
+fn a_table_that_no_list_names_fails() {
+    let dir = written();
+    append(&dir, AREA_FILE, "const LOOSE_ROWS: &[UiCommand] = &[];\n");
+    fails(&dir, &[AREA_FILE, "the table `LOOSE_ROWS` is listed by no `COMMAND_TABLES`"]);
+    assert!(write(dir.path(), SMALL).is_err());
+}
+
+#[test]
+fn an_area_that_runs_commands_and_has_no_table_fails() {
+    let dir = written();
+    let area = "impl DiacraftApp {\n    pub(super) fn pane_command(&mut self) -> Result<Option<Value>> {\n        Ok(None)\n    }\n}\n";
+    dir.write("crates/ui-egui/src/commands/pane.rs", area);
+    fails(&dir, &["commands/pane.rs", "the area `pane` has no table of commands"]);
+}
+
+#[test]
+fn a_list_entry_that_names_no_table_fails() {
+    for (entry, words) in [
+        ("view::ROWS,\n    gone::ROWS,", "commands/gone.rs"),
+        ("view::ROWS,\n    view::GONE_ROWS,", "no `GONE_ROWS` array"),
+        ("view::ROWS,\n    view::ROWS,", "lists `ROWS` of"),
+        ("view::ROWS,\n    ROWS,", "is not a table of an area"),
+        ("view::ROWS,\n    view::rows(),", "is not a table of an area"),
+    ] {
+        let dir = written();
+        change(&dir, WINDOW_FILE, "view::ROWS,", entry);
+        fails(&dir, &[words]);
     }
 }

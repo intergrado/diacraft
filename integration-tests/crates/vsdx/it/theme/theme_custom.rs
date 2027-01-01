@@ -5,7 +5,7 @@
 use diacraft_color::{Rgba, SchemeSlot};
 use diacraft_doc::Theme;
 use diacraft_testkit::theme::{ThemeXml, colour_variant};
-use diacraft_vsdx::{CustomColours, custom_colour_part, read_theme_part};
+use diacraft_vsdx::{CustomColours, custom_colour_part, read_theme_part, with_scheme_guids};
 
 const GUID: &str = "{11111111-2222-4333-8444-555555555555}";
 
@@ -115,4 +115,23 @@ fn a_part_that_cannot_hold_a_set_is_refused() {
     for bytes in [&b"not xml"[..], b"<a:other xmlns:a=\"x\"/>", b"<a:theme xmlns:a=\"x\"><a:themeElements/></a:theme>"] {
         assert!(custom_colour_part(bytes, "A", GUID, &colours()).is_err(), "{}", String::from_utf8_lossy(bytes));
     }
+}
+
+/// Catches a set whose part names a master that has another `UniqueID` now, and a scheme of a theme that takes the number of the set for its own.
+#[test]
+fn the_part_of_a_set_names_its_master_by_another_unique_id() {
+    let bytes = custom_colour_part(base().xml().as_bytes(), "Harbour", GUID, &colours()).unwrap();
+    let next = "{99999999-2222-8333-8444-555555555555}";
+    let renamed = |held: &str| held.eq_ignore_ascii_case(GUID).then(|| next.to_owned());
+    let now = with_scheme_guids(&bytes, renamed).unwrap().unwrap();
+    let id = read(&now).color_scheme_id.unwrap();
+    assert_eq!((id.scheme_enum, id.scheme_guid.as_deref()), (65_535, Some(next)));
+    // Nothing else of the part is another: given the old id back, it is the part it was.
+    let back = with_scheme_guids(&now, |held| (held == next).then(|| GUID.to_owned())).unwrap().unwrap();
+    assert_eq!(String::from_utf8_lossy(&back), String::from_utf8_lossy(&bytes));
+
+    assert_eq!(with_scheme_guids(&bytes, |_| None).unwrap(), None);
+    let theirs = base().part_with_guid(GUID);
+    assert_eq!(with_scheme_guids(&theirs.bytes, renamed).unwrap(), None, "a scheme of another number has a GUID of its own");
+    assert!(with_scheme_guids(b"not xml", renamed).is_err());
 }

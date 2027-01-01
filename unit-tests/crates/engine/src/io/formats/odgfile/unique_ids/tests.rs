@@ -43,11 +43,21 @@ fn a_deleted_members_marker_repeats_no_id_and_the_greatest_number_is_given_to_no
     let doc = drawing(vec![vec![shape(1, vec![marker(), marker()]), shape(2, vec![marker()])]]);
     let (same, said) = settled(Arc::clone(&doc)).unwrap();
     assert!(Arc::ptr_eq(&same, &doc) && said.is_none());
-    // Past the last number a shape can have, the first free one is given.
-    let last = u32::MAX - 1;
+    // On a page with no room past its greatest number, the first free one is given.
+    let last = 2_147_483_647;
     let doc = drawing(vec![vec![shape(1, Vec::new()), shape(last, Vec::new()), shape(last, Vec::new()), shape(3, Vec::new()), shape(3, Vec::new())]]);
     let (mended, said) = settled(doc).unwrap();
     assert_eq!(ids(&mended), [vec![1, last, 2, 3, 4]]);
+    assert!(said.unwrap().starts_with("2 shapes "));
+}
+
+#[test]
+fn a_shape_that_repeats_an_id_beside_a_stray_gets_the_one_after_the_highest_that_counts() {
+    let stray = u32::MAX - 1;
+    let doc =
+        drawing(vec![vec![shape(1, Vec::new()), shape(stray, Vec::new()), shape(stray, Vec::new()), shape(3, Vec::new()), shape(3, Vec::new())]]);
+    let (mended, said) = settled(doc).unwrap();
+    assert_eq!(ids(&mended), [vec![1, stray, 4, 3, 5]], "2 may have been the ID of a shape that is gone");
     assert!(said.unwrap().starts_with("2 shapes "));
 }
 

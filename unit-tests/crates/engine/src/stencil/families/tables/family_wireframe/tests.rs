@@ -9,6 +9,7 @@ use crate::draw::actions::{Behaviour, Bound, Literal, Local, MAX_STEP};
 
 use super::look::{Wf, Words};
 use crate::Session;
+use crate::stencil::art::{self, Goes};
 use crate::stencil::family_general::figure::Kind;
 use crate::stencil::family_general::figure::harness_tests::{self as harness, Built};
 use crate::stencil::{catalogue, group_master};
@@ -108,7 +109,9 @@ fn a_group_master_is_a_group_of_named_parts_within_the_caps_of_a_master_and_send
             if names.len() > group_master::MAX_MEMBERS {
                 bad.push(format!("{} members", names.len()));
             }
-            if b.cell("IsTextEditTarget") != Some(0.0) {
+            // A shape that a drawing alone makes a group keeps its words on itself, as they were.
+            let is_drawn = art::of(wf.facts.id).is_some_and(|drawing| drawing.goes == Goes::Shape);
+            if !is_drawn && b.cell("IsTextEditTarget") != Some(0.0) {
                 bad.push("typing does not go to a member".to_owned());
             }
         }

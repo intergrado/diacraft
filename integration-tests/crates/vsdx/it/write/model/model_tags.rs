@@ -8,7 +8,7 @@ use std::sync::Arc;
 use diacraft_doc::{RawNode, TextPart};
 use diacraft_opc::{Limits, Package};
 use diacraft_testkit::build::{DocBuilder, PageBuilder, ShapeBuilder};
-use diacraft_vsdx::{WriteOptions, write_with};
+use diacraft_vsdx::WriteOptions;
 
 use crate::read_ok;
 
@@ -19,15 +19,17 @@ fn comment(text: &str) -> RawNode {
 #[test]
 fn held_odf_and_native_markup_is_not_written_into_a_vsdx_text() {
     let parts = vec![
+        TextPart::Cp(0),
         TextPart::Chars(Arc::from("a")),
         TextPart::OdfRaw(Box::new(comment("zz-odf-marker"))),
-        TextPart::Cp(0),
+        TextPart::Cp(1),
         TextPart::NativeRaw(Box::new(comment("zz-native-marker"))),
         TextPart::Raw(comment("zz-vsdx-marker")),
         TextPart::Chars(Arc::from("b")),
     ];
-    let doc = DocBuilder::new().page(1, PageBuilder::new().shape(ShapeBuilder::new(1).text_parts(parts))).build();
-    let written = write_with(&doc, None, &WriteOptions { now: Some(1_700_000_000), ..WriteOptions::default() }).unwrap();
+    let shape = ShapeBuilder::new(1).whole_text_row("Character", 0).whole_text_row("Character", 1).text_parts(parts);
+    let doc = DocBuilder::new().page(1, PageBuilder::new().shape(shape)).build();
+    let written = super::part_out::both_ways(&doc, &WriteOptions { now: Some(1_700_000_000), ..WriteOptions::default() }).unwrap();
 
     // No part that says what the drawing is holds either marker, and the VSDX one is there: the markup of the other format is not written into a text. It rides in DiaCraft's own parts,
     // which a program that does not know them ignores.
@@ -44,16 +46,17 @@ fn held_odf_and_native_markup_is_not_written_into_a_vsdx_text() {
         "they ride in DiaCraft's solution part"
     );
 
-    // Read back, the text is what the file says (the characters, the marker and VSDX's own node, in order) with the two that rode put back where they stood.
+    // Read back, the text is what the file says (the characters, the markers and VSDX's own node, in order) with the two that rode put back where they stood.
     let (back, report) = read_ok(&written.bytes);
     assert_eq!((report.carry.kept, report.carry.stale), (1, 0), "{:?}", report.carry);
     let shape = back.pages.get(0).unwrap().shapes.get(0).unwrap();
     let parts: Vec<&TextPart> = shape.text.as_ref().unwrap().parts.iter().collect();
-    assert_eq!(parts.len(), 6, "{parts:?}");
-    assert!(matches!(parts[0], TextPart::Chars(c) if &**c == "a"));
-    assert!(matches!(parts[1], TextPart::OdfRaw(n) if matches!(&**n, RawNode::Comment(c) if &**c == "zz-odf-marker")));
-    assert!(matches!(parts[2], TextPart::Cp(0)));
-    assert!(matches!(parts[3], TextPart::NativeRaw(n) if matches!(&**n, RawNode::Comment(c) if &**c == "zz-native-marker")));
-    assert!(matches!(parts[4], TextPart::Raw(RawNode::Comment(c)) if &**c == "zz-vsdx-marker"));
-    assert!(matches!(parts[5], TextPart::Chars(c) if &**c == "b"));
+    assert_eq!(parts.len(), 7, "{parts:?}");
+    assert!(matches!(parts[0], TextPart::Cp(0)));
+    assert!(matches!(parts[1], TextPart::Chars(c) if &**c == "a"));
+    assert!(matches!(parts[2], TextPart::OdfRaw(n) if matches!(&**n, RawNode::Comment(c) if &**c == "zz-odf-marker")));
+    assert!(matches!(parts[3], TextPart::Cp(1)));
+    assert!(matches!(parts[4], TextPart::NativeRaw(n) if matches!(&**n, RawNode::Comment(c) if &**c == "zz-native-marker")));
+    assert!(matches!(parts[5], TextPart::Raw(RawNode::Comment(c)) if &**c == "zz-vsdx-marker"));
+    assert!(matches!(parts[6], TextPart::Chars(c) if &**c == "b"));
 }

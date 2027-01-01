@@ -204,6 +204,31 @@ fn a_definition_without_a_name_takes_the_next_free_one() {
     assert_eq!(definitions(&mut s).len(), 4);
 }
 
+/// The number of the name is the new master's ID also where the style masters go into the drawing with it.
+#[test]
+fn a_new_name_has_the_number_of_its_master_with_the_style_masters_in_the_drawing_or_not() {
+    let mut s = blank_session();
+    let master_id = |s: &Session, name: &str| doc(s).masters.iter().find(|m| m.name.as_deref() == Some(name)).map(|m| m.id);
+    let number_of = |name: &str| name.rsplit_once('.').and_then(|(_, n)| n.parse::<u32>().ok());
+    let bar = |style: &str| json!({"type": "data_bar", "style": style, "field": "{A}"});
+    run(&mut s, "data_graphic.define", json!({"items": []}));
+    for why in ["its style master is not in the drawing", "its style master is in the drawing"] {
+        let made = run(&mut s, "data_graphic.define", json!({"items": [bar("Estuary Gauge")]}));
+        let name = made["name"].as_str().unwrap().to_owned();
+        assert_eq!(number_of(&name), master_id(&s, &name), "{why}: {name}");
+    }
+    // A copy for the shapes selected, with a style that the drawing has no master of yet.
+    let host = drop_shape(&mut s, "rectangle", 4.0, 4.0);
+    run(&mut s, "shapedata.define", json!({"id": host, "fields": [{"label": "A", "name": "A", "type": "number", "value": "1"}]}));
+    run(&mut s, "data_graphic.define", json!({"name": "Plan", "items": [bar("Estuary Gauge")]}));
+    run(&mut s, "data_graphic.apply", json!({"graphic": "Plan", "ids": [host]}));
+    let items = json!([bar("Estuary Gauge"), bar("Tidal Orbit")]);
+    let made = run(&mut s, "data_graphic.edit", json!({"name": "Plan", "items": items, "scope": "selected", "ids": [host]}));
+    let name = made["name"].as_str().unwrap().to_owned();
+    assert_eq!(number_of(&name), master_id(&s, &name), "a copy of a selection: {name}");
+    check_session(&s).unwrap();
+}
+
 #[test]
 fn a_name_is_1_to_255_characters_and_no_other_masters() {
     let mut s = blank_session();
@@ -487,8 +512,8 @@ fn what_an_item_cannot_be_is_refused_in_words() {
         (json!({"type": "color_by_value", "field": "{A}", "use_default_position": false}), "no position of its own"),
         (json!({"type": "color_by_value", "field": "{A}", "coloring_method": "split"}), "unique or range"),
         (json!({"type": "color_by_value", "field": "{A}", "assignments": [{"value": "1"}]}), "needs `fill`"),
-        (json!({"type": "color_by_value", "field": "{A}", "assignments": [{"value": "1", "fill": "default"}]}), "must be a colour"),
-        (json!({"type": "color_by_value", "field": "{A}", "assignments": [{"value": "1", "fill": "red"}]}), "colour"),
+        (json!({"type": "color_by_value", "field": "{A}", "assignments": [{"value": "1", "fill": "default"}]}), "must be a color"),
+        (json!({"type": "color_by_value", "field": "{A}", "assignments": [{"value": "1", "fill": "red"}]}), "must be a color"),
         (
             json!({"type": "color_by_value", "field": "{A}", "coloring_method": "range", "assignments": [{"from": 1, "fill": "#000000"}]}),
             "needs `to`",

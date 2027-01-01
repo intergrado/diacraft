@@ -7,6 +7,7 @@
 //!
 //! **The file is the same bytes at any thread count** ([`the_saves_of_each_format_are_the_same_bytes_at_any_thread_count`]): each count is a child process of its own (the count is read from the
 //! environment, which a test does not set in its own process), which saves the drawing and prints a digest of the file; the digests are the same at 1, 2, 7 and 31 threads.
+//! The memory limit of a child process is a thing of Unix.
 
 use std::process::Command;
 use std::sync::Arc;
@@ -294,6 +295,7 @@ fn the_frame_the_save_and_the_open_read_diacraft_threads_alike() {
 
 /// What a frame and a save asked for 31 threads take in the process it runs in, beside what the frame may hold, printed for
 /// [`under_an_address_limit_a_frame_and_a_save_are_held_by_the_rule_of_an_open`].
+#[cfg(unix)]
 #[test]
 #[ignore = "run by `under_an_address_limit_a_frame_and_a_save_are_held_by_the_rule_of_an_open` under `ulimit -v`"]
 fn par_thread_room() {
@@ -308,10 +310,15 @@ fn par_thread_room() {
 /// **Under an address-space limit a frame and a save take the threads the rule of an open gives** (`diacraft_container::spare::threads_fit`: 192 MiB a thread in an eighth of what
 /// the limit leaves beside the address space in use and the work's own room). A frame that takes half of what is left at 80 MiB a thread leaves the save after it short of threads whose
 /// arenas the thumbnail of an `.odg` needed, and the save aborts (`odg_memory`, 50,000 new shapes on 31 threads). Each limit is a child process of its own.
+#[cfg(unix)]
 #[test]
 #[cfg_attr(
     target_os = "macos",
     ignore = "macOS cannot limit a process's address space (`ulimit -v` fails there), and this test runs its child under that limit"
+)]
+#[cfg_attr(
+    target_os = "freebsd",
+    ignore = "DiaCraft reads the address-space limit only on Linux (docs/development.md, FreeBSD 14, Known limits), so the rule gives every thread here"
 )]
 fn under_an_address_limit_a_frame_and_a_save_are_held_by_the_rule_of_an_open() {
     let exe = std::env::current_exe().expect("the path of this test binary");

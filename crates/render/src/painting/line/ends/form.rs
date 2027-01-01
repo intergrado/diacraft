@@ -1,14 +1,19 @@
 //! A closed form, in the mark's frame: x runs back along the line from the tip, y across it, both in units of `S`.
 
+use diacraft_geom::LineEndOutline;
+use kurbo::Shape as _;
+
 /// A closed form, in the mark's frame: x runs back along the line from the tip, y across it, both in units of `S`.
 #[derive(Clone, Debug, PartialEq)]
-pub(super) enum Form {
+pub enum Form {
     /// A closed polygon.
     Poly(Vec<(f64, f64)>),
     /// A disc with its centre `x` back from the tip and this radius.
     Disc(f64, f64),
     /// A square with its centre `x` back from the tip and this half side.
     Square(f64, f64),
+    /// A closed outline of straight sides and arcs of circles (5, 6, 8 and 17 to 19).
+    Outline(LineEndOutline),
 }
 
 impl Form {
@@ -17,6 +22,7 @@ impl Form {
         match self {
             Form::Poly(points) => points.iter().map(|p| p.0).fold(f64::MIN, f64::max),
             Form::Disc(x, r) | Form::Square(x, r) => x + r,
+            Form::Outline(outline) => outline.path().bounding_box().x1,
         }
     }
 }

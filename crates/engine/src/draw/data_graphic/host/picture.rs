@@ -11,5 +11,5 @@ pub(super) fn picture_of(asked: Option<&str>, field: Option<&Field>) -> String {
     }
     let own = field.filter(|f| !f.kind.is_list() && !f.format.trim().is_empty()).map(|f| f.format.clone());
     let code = field.and_then(|f| f.type_code).map(|c| c as f64);
-    own.unwrap_or_else(|| fields::default_format(fields::prop_kind(code)).to_owned())
+    own.unwrap_or_else(|| fields::row_default(fields::prop_kind(code)).to_owned())
 }

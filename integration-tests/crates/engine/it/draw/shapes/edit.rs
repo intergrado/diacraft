@@ -2,11 +2,12 @@
 //! channel's `engine.execute` calls it. Numbers are paper inches on pages of the default scale, where they are the cells' own.
 
 use diacraft_doc::{CellAddr, CellEdit, Document, FormulaSlot, Lookup, Origin, Owner, Resolver, SectionKey, SheetRef, Value, WriteOrigin};
-use diacraft_engine::draw::{Pose, connection_points, shape_frame};
+use diacraft_engine::draw::{Pose, connection_points, shape_frame, shown_text_view};
 use diacraft_engine::stencil;
 use diacraft_engine::{EngineError, Session};
 use serde_json::{Value as Json, json};
 
+use crate::draw::place::panels::assert_unchanged;
 use crate::{bad_params_msg, blank_session, check_session, run, snapshot};
 
 const EPS: f64 = 1.0e-9;
@@ -30,16 +31,35 @@ pub(crate) fn doc(s: &Session) -> &Document {
     s.document().unwrap()
 }
 
-/// The step a paste or a duplicate with no place goes right and down by on page `page`, in drawing units: 3% of the page's `PageWidth`. A page that
-/// holds none, as a hand-written drawing may, is the page DiaCraft shows it as, 11 in wide on paper.
+/// What shape `id` of page 1 shows, its own text or its master's: the characters, with what each field displays in its place.
+pub(crate) fn shown_words(s: &Session, id: u32) -> String {
+    let view = shown_text_view(doc(s), 1, id).unwrap_or_else(|| panic!("no shape {id} on page 1"));
+    let (mut chars, mut out, mut taken) = (view.chars.chars(), String::new(), 0);
+    for field in &view.fields {
+        out.extend(chars.by_ref().take(field.at - taken));
+        taken = field.at;
+        out.push_str(&field.text);
+    }
+    out.extend(chars);
+    out
+}
+
+/// The step a paste or a duplicate with no place goes right and down by on page `page`, in drawing units: 3% of the page's longer side (`PageWidth` or `PageHeight`).
+/// A side that is no positive number does not count. A page with neither counts as the page DiaCraft shows it as, 11 in long on paper.
 pub(crate) fn paste_step(d: &Document, page: u32) -> f64 {
     let res = Resolver::new(d);
-    let width = res
-        .resolve(&SheetRef::Page(page), &CellAddr::direct("PageWidth"))
-        .and_then(|found| found.value.cell.and_then(|c| c.value.as_ref()).and_then(|v| v.number()))
-        .filter(|w| *w > 0.0)
-        .unwrap_or_else(|| 11.0 * diacraft_engine::draw::units_per_inch(d, page));
-    0.03 * width
+    let side = |name: &str| {
+        res.resolve(&SheetRef::Page(page), &CellAddr::direct(name))
+            .and_then(|found| found.value.cell.and_then(|c| c.value.as_ref()).and_then(|v| v.number()))
+            .filter(|n| n.is_finite() && *n > 0.0)
+    };
+    let longer = match (side("PageWidth"), side("PageHeight")) {
+        (Some(width), Some(height)) => width.max(height),
+        (Some(width), None) => width,
+        (None, Some(height)) => height,
+        (None, None) => 11.0 * diacraft_engine::draw::units_per_inch(d, page),
+    };
+    0.03 * longer
 }
 
 /// The `SheetRef` of the shape with this `ID` on page 1, found by its `ID` and not its place.
@@ -121,12 +141,12 @@ fn formula_of(d: &Document, id: u32, cell: &str) -> Option<String> {
     }
 }
 
-/// Rectangle 1 at (2, 2) and rectangle 2 at (6, 4), joined by connector 3. The default rectangle is 1.5 by 1.
+/// Rectangle 1 at (2, 2) and rectangle 2 at (6, 4), joined by connector 3 from the first one's right point to the second one's left. The default rectangle is 1.5 by 1.
 fn two_joined() -> Session {
     let mut s = blank_session();
     assert_eq!(drop_shape(&mut s, "legacy.rectangle", 2.0, 2.0), 1);
     assert_eq!(drop_shape(&mut s, "Legacy Rectangle", 6.0, 4.0), 2);
-    let r = run(&mut s, "connector.add", json!({"from": {"id": 1}, "to": {"id": 2}}));
+    let r = run(&mut s, "connector.add", json!({"from": {"id": 1, "point": 3}, "to": {"id": 2, "point": 1}}));
     assert_eq!(id_of(&r), 3);
     s
 }
@@ -286,7 +306,7 @@ fn lengths_are_paper_inches_whatever_the_pages_scale() {
 // ---- connectors -----------------------------------------------------------------------------------------------------------------
 
 #[test]
-fn a_connector_is_glued_at_the_nearest_points_with_a_z_route() {
+fn a_connector_between_two_points_has_their_glue_formulas_and_a_z_route() {
     let s = two_joined();
     let d = doc(&s);
     // Rectangle 1's right edge (point 3) faces rectangle 2's left edge (point 1).
@@ -313,8 +333,8 @@ fn a_connector_is_glued_at_the_nearest_points_with_a_z_route() {
     assert_near("begin y", rows[0].2, num(d, 3, "LocPinY"));
     assert_near("end x", rows[3].1, num(d, 3, "Width"));
     assert_near("end y", rows[3].2, num(d, 3, "LocPinY"));
-    // And on the page it is a Z with its middle leg halfway between the shapes.
-    assert_route(d, 3, &[(2.75, 2.0), (4.0, 2.0), (4.0, 4.0), (5.25, 4.0)]);
+    // And on the page it is a Z with its middle leg near the begin, half the space between connectors from it.
+    assert_route(d, 3, &[(2.75, 2.0), (2.9375, 2.0), (2.9375, 4.0), (5.25, 4.0)]);
     // A solid arrowhead at the end, no fill.
     assert_eq!(num(d, 3, "EndArrow"), 4.0);
     assert_eq!(check_session(&s), Ok(()));
@@ -328,16 +348,17 @@ fn a_connector_names_its_connection_points_or_ends_free() {
     let r = run(&mut s, "connector.add", json!({"from": {"id": 1, "point": 0}, "to": {"id": 2, "point": 0}}));
     assert_eq!((r["begin"].clone(), r["end"].clone()), (json!({"id": 1, "point": 0}), json!({"id": 2, "point": 0})));
     // Both tops: out of both by the standoff and across (a C).
-    assert_route(doc(&s), id_of(&r), &[(2.0, 2.5), (2.0, 2.75), (6.0, 2.75), (6.0, 2.5)]);
+    assert_route(doc(&s), id_of(&r), &[(2.0, 2.5), (2.0, 2.6875), (6.0, 2.6875), (6.0, 2.5)]);
     let free = run(&mut s, "connector.add", json!({"from": {"x": 1, "y": 6}, "to": {"x": 5, "y": 6}}));
     let free_id = id_of(&free);
     assert_eq!((free["begin"].clone(), free["end"].clone()), (Json::Null, Json::Null));
     assert_eq!(formula_of(doc(&s), free_id, "BeginX"), None, "a free end holds a plain value");
-    assert_route(doc(&s), free_id, &[(1.0, 6.0), (5.0, 6.0)]);
+    // Level and long, it steps down by half of the space between shapes.
+    assert_route(doc(&s), free_id, &[(1.0, 6.0), (1.0, 5.8125), (5.0, 5.8125), (5.0, 6.0)]);
     assert_eq!(connects(doc(&s)).len(), 2, "a free connector has no Connect row");
-    // One end glued, one free: the nearest point to the free end.
+    // One end glued to the whole of a shape, one free: it leaves by the side the free end is on.
     let half = run(&mut s, "connector.add", json!({"from": {"id": 2}, "to": {"x": 9, "y": 2}}));
-    assert_eq!(half["begin"], json!({"id": 2, "point": 3}));
+    assert_eq!(half["begin"], json!({"id": 2, "point": null}));
     assert_eq!(half["end"], Json::Null);
     assert_route(doc(&s), id_of(&half), &[(6.75, 2.0), (9.0, 2.0)]);
 }
@@ -376,7 +397,7 @@ fn moving_a_shape_moves_the_glued_end_and_reroutes() {
     assert_near("Width", num(d, 3, "Width"), (3.5f64 * 3.5 + 1.0).sqrt());
     assert_near("Angle", num(d, 3, "Angle"), 1.0f64.atan2(3.5));
     assert_near("PinX of the connector", num(d, 3, "PinX"), 4.5);
-    assert_route(d, 3, &[(2.75, 2.0), (4.5, 2.0), (4.5, 3.0), (6.25, 3.0)]);
+    assert_route(d, 3, &[(2.75, 2.0), (2.9375, 2.0), (2.9375, 3.0), (6.25, 3.0)]);
     // The begin is still on rectangle 1, and the Connect rows did not change.
     assert_near("BeginX", num(d, 3, "BeginX"), 2.75);
     assert_eq!(connects(d).len(), 2);
@@ -401,7 +422,7 @@ fn a_connector_with_free_ends_moves_by_its_ends_and_a_glued_one_stays_with_its_s
     let mut s = blank_session();
     let free = id_of(&run(&mut s, "connector.add", json!({"from": {"x": 1, "y": 1}, "to": {"x": 3, "y": 1}})));
     run(&mut s, "shape.move", json!({"ids": [free], "dx": 0.0, "dy": 2.0}));
-    assert_route(doc(&s), free, &[(1.0, 3.0), (3.0, 3.0)]);
+    assert_route(doc(&s), free, &[(1.0, 3.0), (1.0, 2.8125), (3.0, 2.8125), (3.0, 3.0)]);
     assert_near("EndY", num(doc(&s), free, "EndY"), 3.0);
 
     let mut s = two_joined();
@@ -448,7 +469,7 @@ fn resizing_a_shape_scales_its_geometry_and_the_glued_connector_follows() {
     assert_eq!((right.x, right.y), (4.0, 2.0));
     assert_near("BeginX", num(d, 3, "BeginX"), 4.0);
     assert_near("BeginY", num(d, 3, "BeginY"), 2.0);
-    assert_route(d, 3, &[(4.0, 2.0), (4.625, 2.0), (4.625, 4.0), (5.25, 4.0)]);
+    assert_route(d, 3, &[(4.0, 2.0), (4.1875, 2.0), (4.1875, 4.0), (5.25, 4.0)]);
     assert_eq!(check_session(&s), Ok(()));
 }
 
@@ -485,7 +506,7 @@ fn deleting_a_shape_with_connectors_false_frees_the_end_of_the_connector_glued_t
     assert_near("EndY", num(d, 3, "EndY"), 4.0);
     assert_eq!(formula_of(d, 3, "EndX"), None);
     assert_eq!(connects(d), [(3, "BeginX".to_owned(), 9, 1, "Connections.X4".to_owned(), 103)]);
-    assert_route(d, 3, &[(2.75, 2.0), (4.0, 2.0), (4.0, 4.0), (5.25, 4.0)]);
+    assert_route(d, 3, &[(2.75, 2.0), (5.25, 2.0), (5.25, 4.0)]);
     // The begin is still glued: moving rectangle 1 still moves it.
     run(&mut s, "shape.move", json!({"ids": [1], "dx": 0.0, "dy": 1.0}));
     assert_near("BeginY", num(doc(&s), 3, "BeginY"), 3.0);
@@ -516,7 +537,7 @@ fn deleting_the_connector_takes_its_connect_rows_and_deleting_everything_empties
     assert!(connects(doc(&s)).is_empty());
     assert_near("BeginX", num(doc(&s), 3, "BeginX"), 2.75);
     assert_near("EndX", num(doc(&s), 3, "EndX"), 5.25);
-    assert_route(doc(&s), 3, &[(2.75, 2.0), (4.0, 2.0), (4.0, 4.0), (5.25, 4.0)]);
+    assert_route(doc(&s), 3, &[(2.75, 2.0), (2.75, 4.0), (5.25, 4.0)]);
     assert_eq!(check_session(&s), Ok(()));
 }
 
@@ -586,9 +607,10 @@ fn a_guarded_pin_is_not_moved_and_nothing_changes() {
     })
     .unwrap();
     let before = snapshot(&s);
-    let e = s.execute("shape.move", &json!({"ids": [1], "dx": 1, "dy": 0})).unwrap_err();
-    assert!(matches!(e, EngineError::Failed { .. }), "{e}");
-    assert_eq!(snapshot(&s), before);
+    let r = run(&mut s, "shape.move", json!({"ids": [1], "dx": 1, "dy": 0}));
+    assert_eq!(r["moved"], json!(0), "{r}");
+    assert_eq!(r["guarded"], json!([{"id": 1, "cells": ["PinX"]}]), "{r}");
+    assert_unchanged(&s, &before, "a guard");
 }
 
 #[test]
@@ -607,7 +629,7 @@ fn reconnecting_an_end_glues_it_to_another_point_a_shape_or_a_place() {
     );
     assert_near("EndX", num(d, 3, "EndX"), 5.25);
     assert_near("EndY", num(d, 3, "EndY"), 0.0);
-    assert_route(d, 3, &[(2.75, 2.0), (4.0, 2.0), (4.0, 0.0), (5.25, 0.0)]);
+    assert_route(d, 3, &[(2.75, 2.0), (2.9375, 2.0), (2.9375, 0.0), (5.25, 0.0)]);
     // To a place: the end is a plain point, with no Connect row.
     run(&mut s, "connector.reconnect", json!({"id": 3, "end": "end", "target": {"x": 8, "y": 1}}));
     let d = doc(&s);
@@ -615,10 +637,9 @@ fn reconnecting_an_end_glues_it_to_another_point_a_shape_or_a_place() {
     assert_eq!(formula_of(d, 3, "EndX"), None);
     assert_near("EndX", num(d, 3, "EndX"), 8.0);
     assert_near("EndY", num(d, 3, "EndY"), 1.0);
-    // The begin to rectangle 2, the point nearest the end.
+    // The begin to the whole of rectangle 2, at (6, 4): its bottom middle (6, 3.5) is the place of it nearest the end at (8, 1).
     let r = run(&mut s, "connector.reconnect", json!({"id": 3, "end": "begin", "target": {"id": 2}}));
-    // Rectangle 2 is at (6, 4); its bottom point (6, 3.5) is the nearest to (8, 1).
-    assert_eq!(r["begin"], json!({"id": 2, "point": 2}));
+    assert_eq!(r["begin"], json!({"id": 2, "point": null}));
     assert_eq!(connects(doc(&s)).len(), 1);
     assert_near("BeginX", num(doc(&s), 3, "BeginX"), 6.0);
     assert_near("BeginY", num(doc(&s), 3, "BeginY"), 3.5);

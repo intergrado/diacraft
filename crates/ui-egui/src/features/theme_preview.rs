@@ -15,6 +15,7 @@ use std::time::Duration;
 use diacraft_engine::PreviewAsk;
 use diacraft_engine::doc::Document;
 use diacraft_engine::theme::PreviewRequest;
+use diacraft_i18n::{reason, tl};
 use egui::Context;
 use serde_json::{Value, json};
 
@@ -96,7 +97,7 @@ impl ThemePreview {
     }
 
     /// Lets go of the copy and its pictures: nothing is previewed.
-    fn end(&mut self) {
+    pub(crate) fn end(&mut self) {
         if self.built.take().is_some() {
             self.pictures.reset();
         }
@@ -242,7 +243,7 @@ impl DiacraftApp {
         let failure = pv.pictures.update_doc(ctx, &doc, version, want, now);
         if let Some(failure) = failure {
             // A preview that could not be drawn is no reason to stop the window: the page's own picture shows.
-            self.set_notice(&format!("the preview could not be drawn: {failure}"));
+            self.set_notice(&tl!("the preview could not be drawn: {why}").replace("{why}", &reason(&failure.to_string())));
         }
         self.ui.theme_preview.pictures.image(want.page).is_some()
     }

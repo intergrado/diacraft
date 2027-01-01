@@ -23,6 +23,8 @@ pub(crate) const LEG: u64 = 48;
 pub(crate) const WIRE: u64 = 96;
 /// A leg of a wire in the router: its slot and its entries in the buckets.
 pub(crate) const WIRE_LEG: u64 = 112;
+/// A slanted leg of a wire: its ends and its entries in the buckets it passes. Counted and not measured: 17 pieces at most on average, about four entries each, of 4 to 6 bytes.
+pub(crate) const SLANT: u64 = 512;
 /// An entry of the table of glue.
 pub(crate) const GLUE_FROM: u64 = 64;
 /// An entry of the set of glued shapes.
@@ -47,6 +49,8 @@ pub(crate) struct Parts {
     pub wires: u64,
     /// Legs of those wires in the router's index.
     pub wire_legs: u64,
+    /// Slanted legs of those wires, kept beside that index.
+    pub slants: u64,
     /// Entries of the table of where each connector's ends are glued.
     pub glue_from: u64,
     /// Entries of the set of shapes a connector is glued to.
@@ -64,6 +68,7 @@ pub(crate) fn price(parts: &Parts) -> u64 {
         (parts.legs, LEG),
         (parts.wires, WIRE),
         (parts.wire_legs, WIRE_LEG),
+        (parts.slants, SLANT),
         (parts.glue_from, GLUE_FROM),
         (parts.glue_to, GLUE_TO),
     ]

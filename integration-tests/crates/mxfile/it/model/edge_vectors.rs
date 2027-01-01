@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use diacraft_doc::{Connect, Document, Shape, Value};
-use diacraft_mxfile::{Anchor, Read, ToRoute};
+use diacraft_mxfile::Read;
 
 use crate::model::mapping_vectors::shapes_model::{S, close, only, read_cells, read_with, top, vtx, warning};
 
@@ -16,6 +16,8 @@ const PAGE_H: f64 = 11.0;
 // ------------------------------------------------------------------------------------------------------------------------------------------------: the routes
 
 const RIGHT_ANGLE: &str = "edgeStyle=orthogonalEdgeStyle;";
+/// A right-angle connector whose route the reader cannot draw, its jetty no number: the engine routes it.
+pub(crate) const UNDRAWN: &str = "edgeStyle=orthogonalEdgeStyle;jettySize=x;";
 
 const VECTORS: &str = include_str!("edge_vectors.tsv");
 
@@ -102,12 +104,12 @@ fn edge_labelled(id: &str, style: &str, value: &str, geo_attrs: &str, inside: &s
     )
 }
 
-fn pt(kind: &str, x: f64, y: f64) -> String {
+pub(crate) fn pt(kind: &str, x: f64, y: f64) -> String {
     format!("<mxPoint x=\"{x}\" y=\"{y}\" as=\"{kind}\"/>")
 }
 
 /// The ends of a connector that are free: the source and the target points.
-fn free(from: (f64, f64), to: (f64, f64)) -> String {
+pub(crate) fn free(from: (f64, f64), to: (f64, f64)) -> String {
     format!("{}{}", pt("sourcePoint", from.0, from.1), pt("targetPoint", to.0, to.1))
 }
 
@@ -118,7 +120,7 @@ pub(crate) fn way(points: &[(f64, f64)]) -> String {
 }
 
 /// A label cell `id` in the connector `parent`, with the place `x` (-1 to 1 along the path) and `y` (px, to the left of the way).
-fn label_cell(id: &str, parent: &str, value: &str, x: f64, y: f64) -> String {
+pub(crate) fn label_cell(id: &str, parent: &str, value: &str, x: f64, y: f64) -> String {
     format!(
         "<mxCell id=\"{id}\" value=\"{value}\" style=\"text;\" vertex=\"1\" connectable=\"0\" parent=\"{parent}\"><mxGeometry x=\"{x}\" y=\"{y}\" relative=\"1\" as=\"geometry\"><mxPoint as=\"offset\"/></mxGeometry></mxCell>"
     )
@@ -151,7 +153,7 @@ fn page_connects(read: &Read) -> Vec<Connect> {
 }
 
 /// A place of the model, in inches, as the page's px.
-fn at_px(x: f64, y: f64) -> (f64, f64) {
+pub(crate) fn at_px(x: f64, y: f64) -> (f64, f64) {
     (x * 100.0, (PAGE_H - y) * 100.0)
 }
 
@@ -181,11 +183,11 @@ pub(crate) fn route(c: &Shape) -> Vec<(f64, f64)> {
         .collect()
 }
 
-fn near(got: (f64, f64), want: (f64, f64), what: &str) {
+pub(crate) fn near(got: (f64, f64), want: (f64, f64), what: &str) {
     assert!((got.0 - want.0).abs() < 1e-4 && (got.1 - want.1).abs() < 1e-4, "{what}: {got:?} is not {want:?}");
 }
 
-fn same_route(got: &[(f64, f64)], want: &[(f64, f64)], what: &str) {
+pub(crate) fn same_route(got: &[(f64, f64)], want: &[(f64, f64)], what: &str) {
     assert_eq!(got.len(), want.len(), "{what}: {got:?} against {want:?}");
     for (g, w) in got.iter().zip(want) {
         near(*g, *w, what);
@@ -223,29 +225,18 @@ pub(crate) fn glue_of(read: &Read, connector: u32) -> Vec<(String, u32, u32, Str
 }
 
 /// The two shapes S (the box 100 by 50 at (0, 0)) and T (the same at (300, 100)), ids 1 and 2.
-fn s_and_t() -> String {
+pub(crate) fn s_and_t() -> String {
     format!("{}{}", vtx("a", "1", "", 0.0, 0.0, 100.0, 50.0), vtx("b", "1", "", 300.0, 100.0, 100.0, 50.0))
 }
 
 /// The cell `name` of a connector as a number, with `None` for no cell.
-fn num(c: &Shape, name: &str) -> Option<f64> {
+pub(crate) fn num(c: &Shape, name: &str) -> Option<f64> {
     S(c).o(name)
 }
 
-/// A full evaluation of the drawing against the values it holds: the formula cells whose value is not what the evaluator gives, and the functions it does not have.
-fn oracle(doc: &Document) -> (Vec<String>, Vec<String>) {
-    use diacraft_calc::{Budget, EvalOptions, OperandMode, recalc_all_with};
-    let report = recalc_all_with(doc, &Budget::default(), EvalOptions { operands: OperandMode::Live, ..EvalOptions::default() });
-    // `TEXTWIDTH(TheText)` is the one formula the reader cannot work out: it is the width of a text it does not measure (the margins of an empty one, here), so its cached value is 0 and
-    // the engine's finish works it out. The two cells that follow it are left out of the comparison.
-    let differed = report
-        .differed
-        .iter()
-        .filter(|d| !matches!(d.cell.as_str(), "TxtWidth" | "TxtLocPinX"))
-        .map(|d| format!("{} {} saved {:?} actual {:?}", d.sheet, d.cell, d.saved, d.actual))
-        .collect();
-    let unsupported = report.unsupported.keys().cloned().collect();
-    (differed, unsupported)
+/// A full evaluation of the drawing against the values it holds, as the vectors of the text have it.
+pub(crate) fn oracle(doc: &Document) -> (Vec<String>, Vec<String>) {
+    crate::model::text_vectors::oracle(doc)
 }
 
 #[test]
@@ -320,7 +311,7 @@ fn v11_a_floating_end_lies_where_the_line_to_the_other_end_crosses_the_outline_a
 }
 
 /// The begin of a connector from shape `a` (at (200, 200), `w` by `h`, with `style`) to a free end at `to`, floating at the begin.
-fn floating_begin(style: &str, w: f64, h: f64, to: (f64, f64)) -> (f64, f64) {
+pub(crate) fn floating_begin(style: &str, w: f64, h: f64, to: (f64, f64)) -> (f64, f64) {
     let cells = format!("{}{}", vtx("a", "1", style, 200.0, 200.0, w, h), edge("e", "", "a", "", &pt("targetPoint", to.0, to.1)));
     let read = read_cells(&cells);
     begin(&only_connector(&read))
@@ -330,11 +321,19 @@ fn floating_begin(style: &str, w: f64, h: f64, to: (f64, f64)) -> (f64, f64) {
 fn m_edge_r2_a_floating_end_lies_on_the_outline_of_each_shape_of_the_table() {
     let at = |style: &str, w: f64, h: f64, to: (f64, f64), want: (f64, f64), what: &str| near(floating_begin(style, w, h, to), want, what);
     let half = 50.0 * std::f64::consts::FRAC_1_SQRT_2;
-    at("shape=ellipse", 100.0, 100.0, (350.0, 350.0), (250.0 + half, 250.0 + half), "an ellipse, on the diagonal");
-    at("shape=rhombus", 100.0, 100.0, (350.0, 350.0), (275.0, 275.0), "a rhombus, on the diagonal: its edge x + y = 150");
-    at("shape=hexagon", 200.0, 100.0, (500.0, 350.0), (200.0 + 500.0 / 3.0, 200.0 + 250.0 / 3.0), "a hexagon, on the slanted side");
-    at("shape=triangle", 100.0, 100.0, (250.0, 350.0), (250.0, 275.0), "a triangle, on its slanted base, straight south");
-    at("shape=triangle;flipH=1", 100.0, 100.0, (150.0, 350.0), (200.0 + 100.0 / 3.0, 200.0 + 200.0 / 3.0), "a mirrored triangle, to the south west");
+    // The key `perimeter` names the outline, and the named styles bring one (S-R63 point 1).
+    at("ellipse;", 100.0, 100.0, (350.0, 350.0), (250.0 + half, 250.0 + half), "an ellipse, on the diagonal");
+    at("rhombus;", 100.0, 100.0, (350.0, 350.0), (275.0, 275.0), "a rhombus, on the diagonal: its edge x + y = 150");
+    at(
+        "shape=hexagon;perimeter=hexagonPerimeter2",
+        200.0,
+        100.0,
+        (500.0, 350.0),
+        (200.0 + 500.0 / 3.0, 200.0 + 250.0 / 3.0),
+        "a hexagon, on the slanted side",
+    );
+    at("triangle;", 100.0, 100.0, (250.0, 350.0), (250.0, 275.0), "a triangle, on its slanted base, straight south");
+    at("triangle;flipH=1", 100.0, 100.0, (150.0, 350.0), (200.0 + 100.0 / 3.0, 200.0 + 200.0 / 3.0), "a mirrored triangle, to the south west");
     at("shape=cylinder3", 100.0, 100.0, (250.0, 100.0), (250.0, 200.0), "a cylinder, over the top of its lid");
     at("shape=cylinder3", 100.0, 100.0, (400.0, 250.0), (300.0, 250.0), "a cylinder, on its side");
     at("", 100.0, 50.0, (450.0, 225.0), (300.0, 225.0), "a box");
@@ -370,8 +369,17 @@ fn m_edge_r2_every_floating_end_lies_on_the_outline_the_shapes_rows_draw_turned_
         for direction in ["east", "south", "west", "north"] {
             for rotation in [0.0f64, 30.0, 90.0] {
                 for (flip_h, flip_v) in [(false, false), (true, false), (false, true), (true, true)] {
-                    let style =
-                        format!("shape={family};direction={direction};rotation={rotation};flipH={};flipV={};", u8::from(flip_h), u8::from(flip_v));
+                    // The outline an end meets is the one `perimeter` names (S-R63 point 1): with none, as for a note or a document, the box.
+                    let perimeter = match family {
+                        "rhombus" | "triangle" | "parallelogram" | "trapezoid" | "step" => format!("perimeter={family}Perimeter;"),
+                        "hexagon" => "perimeter=hexagonPerimeter2;".to_owned(),
+                        _ => String::new(),
+                    };
+                    let style = format!(
+                        "shape={family};{perimeter}direction={direction};rotation={rotation};flipH={};flipV={};",
+                        u8::from(flip_h),
+                        u8::from(flip_v)
+                    );
                     let mut cells = vtx("a", "1", &style, cx - w / 2.0, cy - h / 2.0, w, h);
                     for (k, aim) in aims.iter().enumerate() {
                         cells.push_str(&edge(&format!("e{k}"), "", "a", "", &pt("targetPoint", aim.0, aim.1)));
@@ -380,7 +388,11 @@ fn m_edge_r2_every_floating_end_lies_on_the_outline_the_shapes_rows_draw_turned_
                     let shape = top(&read)[0].clone();
                     let draw = S(&shape).geo()[0].draw();
                     // The outline in px of the box, from its top-left corner, y down.
-                    let outline: Vec<(f64, f64)> = draw.iter().map(|(x, y)| (x * w, y * h)).collect();
+                    let outline: Vec<(f64, f64)> = if perimeter.is_empty() {
+                        vec![(0.0, 0.0), (w, 0.0), (w, h), (0.0, h), (0.0, 0.0)]
+                    } else {
+                        draw.iter().map(|(x, y)| (x * w, y * h)).collect()
+                    };
                     for c in connectors(&read) {
                         let page = begin(&c);
                         // Back into the box: undo the turn (clockwise on the page, y down), then the mirror.
@@ -416,13 +428,13 @@ fn m_edge_r2_a_fixed_end_is_the_box_point_with_its_offset_moved_out_to_the_outli
         read_cells(&cells)
     };
     let half = 50.0 * std::f64::consts::FRAC_1_SQRT_2;
-    let read = source("shape=ellipse", "exitX=1;exitY=0;");
+    let read = source("ellipse;", "exitX=1;exitY=0;");
     near(
         begin(&only_connector(&read)),
         (250.0 + half, 250.0 - half),
         "the corner of an ellipse's box is moved in to its outline along the ray from the centre",
     );
-    let read = source("shape=ellipse", "exitX=1;exitY=0;exitPerimeter=0;");
+    let read = source("ellipse;", "exitX=1;exitY=0;exitPerimeter=0;");
     near(begin(&only_connector(&read)), (300.0, 200.0), "with the perimeter off the point is the box's");
     let read = source("", "exitX=1;exitY=0.5;exitDx=10;exitDy=-5;exitPerimeter=0;");
     near(begin(&only_connector(&read)), (310.0, 220.0), "the offset in px is added");
@@ -437,7 +449,7 @@ fn m_edge_r2_a_fixed_end_is_the_box_point_with_its_offset_moved_out_to_the_outli
     assert_eq!(rows.len(), 5);
     close(rows[4].x, 1.0, "the added row's X");
     close(rows[4].y, 0.5 - (20.0 + 5.0 / 6.0) / 100.0, "the added row's Y, up from the bottom");
-    assert_eq!((rows[4].dir, rows[4].kind), ((1.0, 0.0), 0.0), "it leaves by the side it is on");
+    assert_eq!((rows[4].dir, rows[4].kind), ((-1.0, 0.0), 0.0), "it faces into the shape from the side it is on");
 }
 
 #[test]
@@ -457,7 +469,7 @@ fn m_edge_r2_a_fixed_end_on_a_turned_shape_is_the_row_the_turn_puts_it_at() {
 }
 
 #[test]
-fn v15_fixed_ends_are_glued_to_a_row_or_to_a_row_the_reader_adds_with_the_outward_direction() {
+fn v15_fixed_ends_are_glued_to_a_row_or_to_a_row_the_reader_adds_with_the_direction_into_the_shape() {
     let cells = format!(
         "{}{}{}",
         vtx("a", "1", "", 0.0, 0.0, 100.0, 50.0),
@@ -476,7 +488,7 @@ fn v15_fixed_ends_are_glued_to_a_row_or_to_a_row_the_reader_adds_with_the_outwar
     assert_eq!(rows.iter().map(|r| r.ix).collect::<Vec<_>>(), [0, 1, 2, 3, 4]);
     assert_eq!((rows[4].x_formula.clone(), rows[4].x), (None, 0.0), "X is the constant 0");
     assert_eq!((rows[4].y_formula.as_deref(), rows[4].y), (Some("Height"), 0.5), "Y is the top: Height");
-    assert_eq!(rows[4].dir, (0.0, 1.0), "a corner is on the top side first: the outward normal is up");
+    assert_eq!(rows[4].dir, (0.0, -1.0), "a corner is on the top side first: into the shape is down");
     let s = S(&c);
     assert_eq!(s.f("EndX").as_deref(), Some("PAR(PNT(Sheet.2!Connections.X5,Sheet.2!Connections.Y5))"));
     // With no `exitX` the source is floating, whole-shape glued.
@@ -526,7 +538,7 @@ fn a_point_the_reader_adds_leaves_by_the_side_it_is_nearest_and_two_ends_at_one_
     let a = &top(&read)[0];
     let rows = connection(a);
     assert_eq!(rows.len(), 7, "three new points: (0.9, 0.5) once for two ends, (0.5, 0.2) and (0.1, 0.5): {rows:?}");
-    assert_eq!((rows[4].dir, rows[5].dir, rows[6].dir), ((1.0, 0.0), (0.0, 1.0), (-1.0, 0.0)), "right, top and left");
+    assert_eq!([4, 5, 6].map(|n| rows[n].dir), [(-1.0, 0.0), (0.0, -1.0), (1.0, 0.0)], "in from the right, the top and the left");
     let ids: Vec<u32> = connectors(&read).iter().map(|c| c.id).collect();
     let parts: Vec<u32> = ids.iter().map(|id| glue_of(&read, *id)[0].4).collect();
     assert_eq!(parts, [104, 104, 105, 106], "the two ends at one place are glued to one row");
@@ -583,11 +595,8 @@ fn v12_a_right_angle_connector_passes_each_waypoint_and_arrives_the_way_its_fixe
     );
     let read = read_cells(&cells);
     let c = only_connector(&read);
-    same_route(
-        &route(&c),
-        &[(100.0, 25.0), (200.0, 25.0), (350.0, 25.0), (350.0, 200.0)],
-        "The last pair turns where it arrives vertically on T's top",
-    );
+    // draw.io's route: through waypoints it takes the turns in order and reads no fixed side, so it goes down first and runs level to the end on T's top.
+    same_route(&route(&c), &[(100.0, 25.0), (200.0, 25.0), (200.0, 200.0), (350.0, 200.0)], "Down at the waypoint, then level to the end");
     assert_eq!(
         (num(&c, "ConFixedCode"), num(&c, "ShapeRouteStyle"), num(&c, "ConLineRouteExt")),
         (Some(3.0), Some(1.0), Some(1.0)),
@@ -611,101 +620,36 @@ fn m_edge_r3_the_route_cells_are_one_and_one_for_right_angle_two_and_one_for_str
 
 #[test]
 fn m_edge_r3_the_legs_of_a_right_angle_route_leave_by_the_fixed_side_and_alternate_after_a_vertical_one() {
-    // A source on its top side leaves vertically.
+    // draw.io's routes (S-R58 point 4): through waypoints the legs take turns, and a fixed side does not say which comes first. Here the first one is level.
     let cells = format!(
         "{}{}",
         vtx("a", "1", "", 200.0, 200.0, 100.0, 50.0),
         edge("e", &format!("{RIGHT_ANGLE}exitX=0.5;exitY=0;"), "a", "", &format!("{}{}", way(&[(350.0, 100.0)]), pt("targetPoint", 500.0, 100.0)))
     );
     let read = read_cells(&cells);
-    same_route(&route(&only_connector(&read)), &[(250.0, 200.0), (250.0, 100.0), (350.0, 100.0), (500.0, 100.0)], "up from the top side");
-    // Free ends: the first leg is horizontal, and a leg after a vertical one is horizontal.
+    same_route(
+        &route(&only_connector(&read)),
+        &[(250.0, 200.0), (350.0, 200.0), (350.0, 100.0), (500.0, 100.0)],
+        "level from the end on the top side",
+    );
+    // Free ends: the legs take turns through the waypoints, upright first.
     let read = read_cells(&edge("e", RIGHT_ANGLE, "", "", &format!("{}{}", way(&[(100.0, 50.0), (200.0, 100.0)]), free((0.0, 0.0), (300.0, 150.0)))));
     same_route(
         &route(&only_connector(&read)),
-        &[(0.0, 0.0), (100.0, 0.0), (100.0, 50.0), (200.0, 50.0), (200.0, 100.0), (300.0, 100.0), (300.0, 150.0)],
-        "after a vertical leg, a horizontal one",
+        &[(0.0, 0.0), (0.0, 50.0), (100.0, 50.0), (100.0, 100.0), (300.0, 100.0), (300.0, 150.0)],
+        "upright and level by turns",
     );
     // `elbow=vertical` runs its outer legs upright and its middle leg level at the height of the waypoint.
-    let read = read_cells(&edge(
-        "e",
-        "edgeStyle=elbowEdgeStyle;elbow=vertical;",
-        "",
-        "",
-        &format!("{}{}", way(&[(100.0, 50.0)]), free((0.0, 0.0), (200.0, 100.0))),
-    ));
+    let geometry = format!("{}{}", way(&[(100.0, 50.0)]), free((0.0, 0.0), (200.0, 100.0)));
+    let read = read_cells(&edge("e", "edgeStyle=elbowEdgeStyle;elbow=vertical;", "", "", &geometry));
     same_route(&route(&only_connector(&read)), &[(0.0, 0.0), (0.0, 50.0), (200.0, 50.0), (200.0, 100.0)], "vertical first");
     // Two points on one line are one segment, whatever the rule says.
     let read = read_cells(&edge("e", RIGHT_ANGLE, "", "", &format!("{}{}", way(&[(100.0, 0.0)]), free((0.0, 0.0), (300.0, 0.0)))));
     same_route(&route(&only_connector(&read)), &[(0.0, 0.0), (100.0, 0.0), (300.0, 0.0)], "no bend where none is needed");
 }
 
-#[test]
-fn m_edge_r3_a_right_angle_connector_with_no_waypoint_is_listed_to_route_with_a_provisional_route() {
-    let label = label_cell("l", "e", "hello", 0.5, 12.0);
-    let cells = format!("{}{}{}", s_and_t(), edge("e", RIGHT_ANGLE, "a", "b", ""), label);
-    let read = read_cells(&cells);
-    let c = only_connector(&read);
-    // Floating ends: S leaves by the middle of its right side, and T is met at the middle of its top; one level leg and one upright leg.
-    let (b, e) = (begin(&c), end(&c));
-    near(b, (100.0, 25.0), "begin");
-    near(e, (350.0, 100.0), "end");
-    same_route(&route(&c), &[b, (e.0, b.1), e], "the provisional route");
-    assert_eq!((num(&c, "ConFixedCode"), num(&c, "ShapeRouteStyle")), (Some(0.0), Some(1.0)), "ConFixedCode 0: the engine may route it");
-    assert_eq!(read.report.to_route.len(), 1);
-    let listed = &read.report.to_route[0];
-    assert_eq!((listed.page, listed.id), (0, c.id));
-    let anchor: &Anchor = listed.label.as_ref().expect("its own label's place: the first label cell's");
-    assert_eq!(
-        (anchor.t, anchor.d, anchor.offset),
-        (0.75, 0.12, (0.0, 0.0)),
-        "a share of the way, and the distance to the left of the way, in inches"
-    );
-    // Every right-angle style is listed; none, an empty style and a name that no style has are not.
-    let styles = [
-        "orthogonalEdgeStyle",
-        "segmentEdgeStyle",
-        "elbowEdgeStyle",
-        "entityRelationEdgeStyle",
-        "isometricEdgeStyle",
-        "sideToSideEdgeStyle",
-        "topToBottomEdgeStyle",
-    ];
-    for style in styles {
-        let read = read_cells(&format!("{}{}", s_and_t(), edge("e", &format!("edgeStyle={style};"), "a", "b", "")));
-        assert_eq!(read.report.to_route.len(), 1, "{style}");
-        assert_eq!(num(&only_connector(&read), "ShapeRouteStyle"), Some(1.0), "{style}");
-    }
-    for style in ["", "edgeStyle=none;", "edgeStyle=customStyleOfAPlugin;"] {
-        let read = read_cells(&format!("{}{}", s_and_t(), edge("e", style, "a", "b", "")));
-        assert!(read.report.to_route.is_empty(), "{style:?}");
-        assert_eq!(
-            (num(&only_connector(&read), "ShapeRouteStyle"), num(&only_connector(&read), "ConFixedCode")),
-            (Some(2.0), None),
-            "{style:?}: straight"
-        );
-    }
-    // An end that is unresolved is not placed: the engine has nothing to route from.
-    let read = read_cells(&format!(
-        "{}{}",
-        vtx("b", "1", "", 300.0, 100.0, 100.0, 50.0),
-        edge("e", RIGHT_ANGLE, "ghost", "b", &pt("sourcePoint", 0.0, 0.0))
-    ));
-    assert_eq!(read.report.to_route.len(), 1, "a free end at its point is placed");
-    let read = read_cells(&format!("{}{}", vtx("b", "1", "", 300.0, 100.0, 100.0, 50.0), edge("e", RIGHT_ANGLE, "ghost", "b", "")));
-    assert!(read.report.to_route.is_empty(), "an end with no place at all is not");
-    // The page of each is its position, and each connector has its id.
-    let two = format!(
-        "<mxfile>{}{}</mxfile>",
-        diagram("One", &format!("{}{}", s_and_t(), edge("e", RIGHT_ANGLE, "a", "b", ""))),
-        diagram("Two", &format!("{}{}", s_and_t(), edge("f", RIGHT_ANGLE, "a", "b", "")))
-    );
-    let read = diacraft_mxfile::read(two.as_bytes(), &diacraft_mxfile::Limits::default()).unwrap();
-    assert_eq!(read.report.to_route.iter().map(|t: &ToRoute| (t.page, t.id)).collect::<Vec<_>>(), [(0, 3), (1, 3)]);
-}
-
 /// A page named `name` of US Letter holding `cells`.
-fn diagram(name: &str, cells: &str) -> String {
+pub(crate) fn diagram(name: &str, cells: &str) -> String {
     format!(
         "<diagram name=\"{name}\"><mxGraphModel pageWidth=\"850\" pageHeight=\"1100\" pageScale=\"1\"><root><mxCell id=\"0\"/><mxCell id=\"1\" parent=\"0\"/>{cells}</root></mxGraphModel></diagram>"
     )
@@ -739,8 +683,12 @@ fn m_edge_r3_a_straight_connector_goes_through_its_waypoints_and_a_curved_one_is
     assert!(!rows[0].formulas.contains_key("X"));
     assert_eq!(rows[1].formulas.get("X").map(String::as_str), Some("Width*1"));
     close(rows[1].cells["X"], S(&c).n("Width"), "the spline ends at the connector's width");
-    let read = read_cells(&format!("{}{}", s_and_t(), edge("e", &format!("{RIGHT_ANGLE}curved=1;"), "a", "b", "")));
-    assert_eq!(read.report.to_route.len(), 1, "a curved right-angle connector with no waypoints is routed by the engine, which draws it as a curve");
+    let read = read_cells(&format!("{}{}", s_and_t(), edge("e", &format!("{UNDRAWN}curved=1;"), "a", "b", "")));
+    assert_eq!(
+        read.report.to_route.len(),
+        1,
+        "a curved right-angle connector whose route cannot be drawn is routed by the engine, which draws it as a curve"
+    );
     let c = only_connector(&read);
     assert_eq!(num(&c, "ConLineRouteExt"), Some(2.0));
     let geo = S(&c).geo();
@@ -812,7 +760,9 @@ fn m_edge_r3_a_loop_leaves_the_right_side_and_comes_back_three_legs_out() {
     for style in ["edgeStyle=loopEdgeStyle;", ""] {
         let read = read_cells(&format!("{}{}", vtx("a", "1", "", 200.0, 200.0, 100.0, 50.0), edge("e", style, "a", "a", "")));
         let c = only_connector(&read);
-        same_route(&route(&c), &[(300.0, 212.5), (320.0, 212.5), (320.0, 237.5), (300.0, 237.5)], "out of the right side by 20 px, along, and back");
+        // The bends stand 10 px above and below the middle, and the ends on the lines from them to the middle (S-R65 point 5).
+        let (upper, lower) = (225.0 - 50.0 / 7.0, 225.0 + 50.0 / 7.0);
+        same_route(&route(&c), &[(300.0, upper), (320.0, 215.0), (320.0, 235.0), (300.0, lower)], "out of the right side by 20 px, along, and back");
         assert_eq!(num(&c, "ConFixedCode"), Some(3.0), "a loop is its own, and the engine keeps it");
         assert!(read.report.to_route.is_empty());
         let glue = glue_of(&read, c.id);
@@ -831,8 +781,8 @@ fn m_edge_r3_the_bends_are_rounded_by_the_arc_size_and_the_jumps_are_lost_and_co
         edge("e", "jumpStyle=arc;", "", "", &free((0.0, 0.0), (100.0, 100.0))),
         edge("f", "jumpStyle=gap;jumpSize=10;", "", "", &free((0.0, 0.0), (100.0, 0.0)))
     ));
-    let (count, _) = warning(&read, "drawio_jump_dropped");
-    assert_eq!(count, 2, "line jumps are lost, with a count");
+    let (count, _) = warning(&read, "drawio_jump_approximated");
+    assert_eq!(count, 1, "the page takes the first chord, so the other is counted");
     assert!(
         !read.report.warnings.contains_key("drawio_style_keys_ignored")
             || !read.report.warnings["drawio_style_keys_ignored"].cases.iter().any(|c| c.starts_with("jumpStyle")),
@@ -848,10 +798,10 @@ fn m_edge_r4_every_shape_gets_the_four_standard_rows_in_the_order_of_the_basic_s
     let rows = connection(&only(&read));
     assert_eq!(rows.iter().map(|r| r.ix).collect::<Vec<_>>(), [0, 1, 2, 3]);
     let want = [
-        (Some("Width*0.5"), 0.5, Some("Height"), 0.5, (0.0, 1.0)),
-        (None, 0.0, Some("Height*0.5"), 0.25, (-1.0, 0.0)),
-        (Some("Width*0.5"), 0.5, None, 0.0, (0.0, -1.0)),
-        (Some("Width"), 1.0, Some("Height*0.5"), 0.25, (1.0, 0.0)),
+        (Some("Width*0.5"), 0.5, Some("Height"), 0.5, (0.0, -1.0)),
+        (None, 0.0, Some("Height*0.5"), 0.25, (1.0, 0.0)),
+        (Some("Width*0.5"), 0.5, None, 0.0, (0.0, 1.0)),
+        (Some("Width"), 1.0, Some("Height*0.5"), 0.25, (-1.0, 0.0)),
     ];
     for (row, (xf, x, yf, y, dir)) in rows.iter().zip(want) {
         assert_eq!((row.x_formula.as_deref(), row.y_formula.as_deref(), row.dir, row.kind), (xf, yf, dir, 0.0), "row {}", row.ix);
@@ -1304,18 +1254,18 @@ fn m_edge_r7_a_connectors_own_label_is_its_text_and_the_label_cells_are_text_sha
     let tied = S(&shapes[1]);
     assert!(tied.f("PinX").is_some_and(|f| f.contains("POINTALONGPATH")), "{:?}", tied.f("PinX"));
     assert!(tied.has("Width") && tied.has("Height"), "a text shape has a frame");
-    // The label's width, when the geometry gives one.
-    let read = read_cells(&edge_labelled("e", "", "Own", "width=\"80\"", &free((0.0, 0.0), (200.0, 0.0))));
+    // The label's width, when the geometry gives one and the style wraps it there.
+    let read = read_cells(&edge_labelled("e", "whiteSpace=wrap;", "Own", "width=\"80\"", &free((0.0, 0.0), (200.0, 0.0))));
     let c = only_connector(&read);
     let s = S(&c);
     close(s.n("TxtWidth"), 0.8, "TxtWidth");
     assert!(s.f("TxtWidth").is_none());
-    // A connector with no label has the text block connector.add gives: the middle of the connector.
+    // A connector with no label has the text block connector.add gives: at the middle of the connector, as large as what is typed there.
     let read = read_cells(&edge("e", "", "", "", &free((0.0, 0.0), (200.0, 0.0))));
     let s = S(&only_connector(&read));
     assert_eq!(
         (s.f("TxtPinX").as_deref(), s.f("TxtPinY").as_deref(), s.f("TxtWidth").as_deref()),
-        (Some("Width*0.5"), Some("Height*0.5"), Some("Width*1"))
+        (Some("Width*0.5"), Some("Height*0.5"), Some("TEXTWIDTH(TheText)"))
     );
     // A white background behind the text, with the key and without it, which is not a line the model cuts.
     let read = read_cells(&edge_labelled("e", "defaultLabelBackgroundColor=page;", "Own", "", &free((0.0, 0.0), (200.0, 0.0))));
@@ -1718,7 +1668,11 @@ fn plain_edge_children_keep_their_own_rotation() {
         (-75.0, 32.5),
         "page angles of the two explicitly rotated labels",
     );
-    assert_eq!(edge.f("TxtHeight").as_deref(), Some("Height*1"), "plain connector text still has no sized vertex box");
+    assert_eq!(
+        edge.f("TxtHeight").as_deref(),
+        Some("TEXTHEIGHT(TheText,TxtWidth)"),
+        "plain connector text has no sized vertex box: its block is as high as its lines"
+    );
 }
 
 #[test]
@@ -1781,7 +1735,7 @@ fn assert_oracle(read: &Read) {
 
 #[test]
 fn v46_a_fixed_end_on_a_connector_is_glued_to_a_point_the_reader_adds_and_a_second_end_there_takes_it() {
-    const FIXED: &str = "entryX=0.25;entryY=0.5;entryDx=0;entryDy=0;";
+    const FIXED: &str = "entryX=0.25;entryY=0.5;entryDx=0;entryDy=0;entryPerimeter=0;";
     let cells = format!("{}{}{}", s_t_e1(), onto("e2", FIXED, "e1", (200.0, 200.0)), onto("e3", FIXED, "e1", (250.0, 200.0)));
     let read = read_cells(&cells);
     let cs = connectors(&read);
@@ -1836,7 +1790,7 @@ fn v47_a_floating_end_on_a_connector_is_at_the_middle_of_its_path() {
 
 #[test]
 fn a_fixed_end_and_a_floating_end_at_one_place_of_a_connector_take_their_own_rows_in_both_orders() {
-    const FIXED: &str = "entryX=0.5;entryY=0.5;entryDx=0;entryDy=0;";
+    const FIXED: &str = "entryX=0.5;entryY=0.5;entryDx=0;entryDy=0;entryPerimeter=0;";
     let (fixed, floating) = (onto("e2", FIXED, "e1", (200.0, 200.0)), onto("e3", "", "e1", (250.0, 200.0)));
     for fixed_first in [true, false] {
         let order = if fixed_first { "fixed first" } else { "floating first" };
@@ -1864,7 +1818,7 @@ fn a_fixed_end_and_a_floating_end_at_one_place_of_a_connector_take_their_own_row
 
 #[test]
 fn v47_a_fixed_end_on_a_bent_connector_is_at_its_shares_of_the_box_of_its_points() {
-    let read = read_cells(&format!("{}{}", s_u_e1(), onto("e2", "entryX=0.25;entryY=0;", "e1", (50.0, 300.0))));
+    let read = read_cells(&format!("{}{}", s_u_e1(), onto("e2", "entryX=0.25;entryY=0;entryPerimeter=0;", "e1", (50.0, 300.0))));
     let cs = connectors(&read);
     let (e1, e2) = (&cs[0], &cs[1]);
     near(end(e2), (150.0, 25.0), "a quarter of the box from x 100 to 300, at its top");
@@ -1881,7 +1835,7 @@ fn v47_a_fixed_end_on_a_bent_connector_is_at_its_shares_of_the_box_of_its_points
 
 #[test]
 fn v47_a_fixed_end_takes_its_offsets_in_px_and_no_flip_or_perimeter() {
-    let style = "entryX=0.25;entryY=0.5;entryDx=10;entryDy=-5;entryPerimeter=1;flipH=1;";
+    let style = "entryX=0.25;entryY=0.5;entryDx=10;entryDy=-5;entryPerimeter=0;flipH=1;";
     let read = read_cells(&format!("{}{}", s_t_e1(), onto("e2", style, "e1", (200.0, 200.0))));
     let cs = connectors(&read);
     near(end(&cs[1]), (160.0, 20.0), "a quarter of the box and the offset");
@@ -1948,7 +1902,7 @@ fn m_edge_r8_a_connector_whose_one_end_is_in_a_loop_places_its_other_end_and_end
 fn m_edge_r8_an_end_on_a_connector_inside_a_group_follows_the_group_frame() {
     let group = vtx("g", "1", "group", 500.0, 500.0, 400.0, 200.0);
     let inner = edge_in("e1", "g", "edgeStyle=none;", "", "", "", &free((0.0, 0.0), (400.0, 200.0)));
-    let read = read_cells(&format!("{group}{inner}{}", onto("e2", "entryX=0.25;entryY=0.25;", "e1", (100.0, 900.0))));
+    let read = read_cells(&format!("{group}{inner}{}", onto("e2", "entryX=0.25;entryY=0.25;entryPerimeter=0;", "e1", (100.0, 900.0))));
     let cs = connectors(&read);
     let (e1, e2) = (&cs[0], &cs[1]);
     near(end(e2), (600.0, 550.0), "a quarter of the box of the points, on the page");

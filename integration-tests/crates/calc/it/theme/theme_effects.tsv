@@ -110,7 +110,7 @@ themeval_effects	BevelContourSize		len	63500
 themeval_effects	BevelMaterial		num	4.0
 themeval_effects	BevelLighting		num	9.0
 themeval_effects	BevelLightingType		num	9.0
-themeval_effects	BevelLightingAngle		num	90.0
+themeval_effects	BevelLightingAngle		num	1.5707963267948966
 themeval_effects	SketchEnabled		num	1.0
 themeval_effects	SketchAmount		num	4.0
 themeval_effects	SketchLineChange		num	0.2

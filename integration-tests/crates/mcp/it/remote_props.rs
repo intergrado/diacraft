@@ -241,7 +241,7 @@ proptest! {
             };
             match backend.call(&method, &params) {
                 Ok(result) => prop_assert_eq!(&result["marker"], &json!(i), "an answer meant for another request: {}", result),
-                Err(error) => check_error_text(&error)?,
+                Err(error) => check_error_text(&error.words)?,
             }
         }
         prop_assert!(backend.describe().starts_with("the DiaCraft app at "));

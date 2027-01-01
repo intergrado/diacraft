@@ -24,12 +24,19 @@ pub(crate) struct Diff {
     pub layer_edits: elements::layers::LayerEdits,
     /// The pages' master pages and layouts as the save leaves them, with what it does to the master pages of background pages (`pages.rs`, `backgrounds.rs`).
     pub pages_plan: splice::styles::pages::PagesPlan,
+    /// What the save does for the entries and fill pictures that a command took out of the drawing by hand, or gave back.
+    pub followed: crate::write::bookkeeping::follow::Followed,
 }
 
 impl Diff {
     pub(crate) fn any(&self) -> bool {
+        self.pages.iter().any(PageDiff::any) || self.beside_the_shapes()
+    }
+
+    /// Whether the save writes something beside what is on the pages the file has, which a shape on any page may be read by: the document's properties, its pages, DiaCraft's document file, the styles,
+    /// the layers of the document, the master pages or the parts that shapes name.
+    pub(crate) fn beside_the_shapes(&self) -> bool {
         self.metadata
-            || self.pages.iter().any(PageDiff::any)
             || self.docfile.is_some()
             || self.structure.any()
             || !self.styles.is_empty()
@@ -37,5 +44,6 @@ impl Diff {
             || !self.layer_flags.is_empty()
             || self.layer_edits.set_changes()
             || self.pages_plan.back.any()
+            || self.followed.any()
     }
 }

@@ -27,6 +27,8 @@ pub(crate) const XML: &str = "http://www.w3.org/XML/1998/namespace";
 
 /// The `draw` namespace (ODF Part 3): drawing shapes and pages.
 pub(crate) const DRAW: &str = "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0";
+/// The `table` namespace (ODF Part 3): tables, their rows and cells.
+pub(crate) const TABLE: &str = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
 /// The `text` namespace (ODF Part 3): text and paragraphs.
 pub(crate) const TEXT: &str = "urn:oasis:names:tc:opendocument:xmlns:text:1.0";
 /// The `meta` namespace (ODF Part 3): document metadata.

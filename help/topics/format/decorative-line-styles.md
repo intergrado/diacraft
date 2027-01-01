@@ -16,7 +16,7 @@ DiaCraft has 30 line ends and 20 dash styles of its own for connectors and other
 
 A design always points out of the line: the one at the start is turned half a turn. The size follows the line's weight, and the line's size setting for that end scales it as it does for a numbered end.
 
-A design's black parts follow your line colour. Its teal and rust parts keep their colour. Line transparency fades the whole design.
+A design's black parts follow your line color. Its teal and rust parts keep their color. Line transparency fades the whole design.
 
 ## Choose a dash style {#dashes}
 
@@ -26,14 +26,14 @@ A design's black parts follow your line colour. Its teal and rust parts keep the
 
 The marks and gaps are measured in line weights, so a heavy line dashes longer. A style runs on around corners without starting over. It sets the line's cap too; you can change the cap afterwards and each mark keeps its seen length.
 
-To go back, choose one of the built-in [Dashes](ctl:LinePatternGallery) or No Line. A new line colour keeps the style.
+To go back, choose one of the built-in [Dashes](ctl:LinePatternGallery) or No Line. A new line color keeps the style.
 
 ## Save and reopen {#save}
 
 A drawing keeps its designs in DiaCraft's own format and in VSDX and OpenDocument drawing files, and shows them again when DiaCraft opens it.
 
 - Another program draws a dash style as a close built-in pattern.
-- A design on a line end is a small hidden shape in the file. A program that follows the format's rules for custom ends draws it in the line's colour. The OpenDocument file includes a plain filled triangle as the fallback marker.
+- A design on a line end is a small hidden shape in the file. A program that follows the format's rules for custom ends draws it in the line's color. The OpenDocument file includes a plain filled triangle as the fallback marker.
 
 ## From a script {#script}
 

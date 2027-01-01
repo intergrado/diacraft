@@ -228,9 +228,9 @@ fn moved_right_or_along_the_line_the_route_is_one_straight_leg() {
 }
 
 #[test]
-fn moved_up_or_down_the_route_is_a_z_with_its_middle_leg_halfway() {
-    assert_points(&after_moving_b(0.0, 3.0), &[(4.75, 4.0), (6.5, 4.0), (6.5, 7.0), (8.25, 7.0)]);
-    assert_points(&after_moving_b(0.0, -3.0), &[(4.75, 4.0), (6.5, 4.0), (6.5, 1.0), (8.25, 1.0)]);
+fn moved_up_or_down_the_route_is_a_z_with_its_middle_leg_near_the_begin() {
+    assert_points(&after_moving_b(0.0, 3.0), &[(4.75, 4.0), (4.9375, 4.0), (4.9375, 7.0), (8.25, 7.0)]);
+    assert_points(&after_moving_b(0.0, -3.0), &[(4.75, 4.0), (4.9375, 4.0), (4.9375, 1.0), (8.25, 1.0)]);
 }
 
 #[test]
@@ -238,14 +238,14 @@ fn moved_across_to_the_far_side_at_one_height_the_route_does_not_double_back() {
     // B's left point is now (0.25, 4), level with A's right point (4.75, 4) and behind it: out of both by the standoff, and around.
     let r = after_moving_b(-8.0, 0.0);
     assert!(near_point(r[0], (4.75, 4.0)) && near_point(r[r.len() - 1], (0.25, 4.0)), "{r:?}");
-    assert!(near_point(r[1], (5.0, 4.0)) && near_point(r[r.len() - 2], (0.0, 4.0)), "it leaves to the right and arrives from the left: {r:?}");
+    assert!(near_point(r[1], (4.9375, 4.0)) && near_point(r[r.len() - 2], (0.0625, 4.0)), "it leaves to the right and arrives from the left: {r:?}");
     assert!(r.len() >= 4 && r.iter().any(|p| !near(p.1, 4.0)), "it goes off the line to get around: {r:?}");
 }
 
 #[test]
-fn moved_across_and_up_or_down_the_route_is_an_s_through_the_middle_height() {
-    assert_points(&after_moving_b(-8.0, 2.0), &[(4.75, 4.0), (5.0, 4.0), (5.0, 5.0), (0.0, 5.0), (0.0, 6.0), (0.25, 6.0)]);
-    assert_points(&after_moving_b(-8.0, -2.0), &[(4.75, 4.0), (5.0, 4.0), (5.0, 3.0), (0.0, 3.0), (0.0, 2.0), (0.25, 2.0)]);
+fn moved_across_and_up_or_down_the_route_is_an_s_between_the_two_boxes() {
+    assert_points(&after_moving_b(-8.0, 2.0), &[(4.75, 4.0), (4.9375, 4.0), (4.9375, 5.3125), (0.0625, 5.3125), (0.0625, 6.0), (0.25, 6.0)]);
+    assert_points(&after_moving_b(-8.0, -2.0), &[(4.75, 4.0), (4.9375, 4.0), (4.9375, 2.6875), (0.0625, 2.6875), (0.0625, 2.0), (0.25, 2.0)]);
 }
 
 #[test]
@@ -261,7 +261,7 @@ fn two_points_that_face_the_same_way_at_one_height_take_a_hook_and_not_a_line_ba
     // Moving B up one standoff's worth turns the hook into an ordinary C.
     run(&mut s, "shape.move", json!({"ids": [2], "dx": 0.0, "dy": 2.0}));
     assert_sound(doc(&s), 3, "B up");
-    assert_points(&route(doc(&s), 3), &[(4.75, 4.0), (10.0, 4.0), (10.0, 6.0), (9.75, 6.0)]);
+    assert_points(&route(doc(&s), 3), &[(4.75, 4.0), (9.9375, 4.0), (9.9375, 6.0), (9.75, 6.0)]);
 }
 
 #[test]

@@ -2,12 +2,13 @@
 //! order, by id and name) and V2 (the scale), the units, every master's M20 vectors ([`vectors`], read from the vectors' sentences alone), the menu rows, the ports,
 //!the ducts and the corner letters.
 
+mod bends;
 mod vectors;
 
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
-use diacraft_doc::{CellAddr, Owner, Resolver, SheetRef};
+use diacraft_doc::{CellAddr, Owner, Resolver, RowKey, SheetRef};
 use serde_json::{Value, json};
 use vectors::{US_SIZES, VECTORS, Vector};
 
@@ -29,6 +30,11 @@ static GAPS: LazyLock<Vec<(&'static str, &'static str)>> =
 /// a share of it: the Fan blades is a line of no length, and the Power connection is 7.07 mm falling at 45 degrees, so its `Height` is the fall.
 const OWN_RULE: [(&str, (f64, f64)); 2] =
     [("hvac-equipment.fan-blades", (0.0, 1.0)), ("hvac-controls.power-connection", (1.0, -7.07 * std::f64::consts::FRAC_1_SQRT_2 / 5.0))];
+
+// ---- rings -----------------------------------------------------------------------------------------------------------------
+
+/// A point on a page.
+type Point = (f64, f64);
 
 fn rows(case: &str, count: usize) -> Vec<diacraft_testkit_base::tsv::Row> {
     let rows: Vec<_> = diacraft_testkit_base::tsv::rows(TABLE).into_iter().filter(|row| row.get("case") == case).collect();
@@ -274,10 +280,10 @@ fn the_units_a_us_drawing_drops_the_masters_with_a_us_size_at_it_and_the_others_
         run(&mut s, "page.scale", json!({"page": 1, "paper": 1.0, "drawing": spec.master_scale(Units::Us).denominator()}));
         let id = drop(&mut s, v.stencil, v.id);
         let got = (number(&mut s, id, "Width"), number(&mut s, id, "Height"));
-        let want = held_size(
-            v.id,
-            as_dropped(v.id, US_SIZES.iter().find(|(m, _)| *m == v.id).map_or_else(|| spec.size_in(Units::Metric), |(_, size)| *size)),
-        );
+        // The size read on a US page (held by the drop size table) wins.
+        let metric = spec.size_in(Units::Metric);
+        let family = US_SIZES.iter().find(|(m, _)| *m == v.id).map(|(_, size)| *size);
+        let want = held_size(v.id, as_dropped(v.id, crate::stencil::model::us_sizes::box_of(v.id, metric.1).or(family).unwrap_or(metric)));
         let first = if spec.is_fixed_1d() { length(&mut s, id) } else { got.0 };
         if (first - want.0).abs() > 1e-6 * want.0.max(1.0) || (!spec.is_fixed_1d() && (got.1 - want.1).abs() > 1e-6 * want.1.max(1.0)) {
             wrong.push(format!("{}: {got:?} in, expected {want:?}", v.id));
@@ -641,6 +647,68 @@ fn show_duct_size_shows_the_size_as_the_ducts_text_and_hide_duct_size_hides_it()
     assert!(text.contains('\u{d8}'), "a diameter sign: {text}");
 }
 
+/// The points of a shape's `Geometry` section `ix`, in drawing units from its lower left corner.
+fn geometry_points(s: &Session, id: u32, ix: u32) -> Vec<(f64, f64)> {
+    let doc = s.document().unwrap();
+    let sheet = SheetRef::Shape(doc.find_shape(Owner::Page(1), id).unwrap());
+    let reader = crate::draw::Reader::new(doc);
+    let at = |row: u32, cell: &str| {
+        let addr = CellAddr::in_row("Geometry", Some(ix), RowKey::Ix(row), cell);
+        reader.is_set(&sheet, &addr).then(|| reader.addr_number(&sheet, &addr))
+    };
+    (1..64).map_while(|row| Some((at(row, "X")?, at(row, "Y")?))).collect()
+}
+
+/// The middle of the ring's points but its first, its first point and its last point, in millimetres.
+fn ring_of(points: &[Point], at: usize) -> Option<[Point; 3]> {
+    let run = points.get(at..at.checked_add(13)?)?;
+    let lines = run.get(1..)?;
+    let count = lines.len() as f64;
+    let middle = (lines.iter().map(|p| p.0).sum::<f64>() / count, lines.iter().map(|p| p.1).sum::<f64>() / count);
+    Some([middle, *run.first()?, *run.last()?])
+}
+
+#[test]
+fn p1_22_v6_the_mechanical_linkage_has_a_whole_ring_round_each_end_in_metric_and_us_masters() {
+    for (units, width_mm, height_mm, radius_mm) in [("metric", 20.0, 1.6, 0.48), ("us", 25.4, 1.27, 0.381)] {
+        let mut s = drawing(units, "pipes-1");
+        let id = drop(&mut s, "pipes-1", "pipes-1.mechanical-linkage");
+        let size = (number(&mut s, id, "Width") * 25.4, number(&mut s, id, "Height") * 25.4);
+        assert!((size.0 - width_mm).abs() < 1e-6 && (size.1 - height_mm).abs() < 1e-6, "{units}: {size:?} mm");
+        let ring = |s: &Session| -> Vec<(f64, f64)> { geometry_points(s, id, 1).into_iter().map(|(x, y)| (x * 25.4, y * 25.4)).collect() };
+        let points = ring(&s);
+        assert_eq!(points.len(), 26, "{units}: the line and two rings");
+        for (at, center_x) in [(0, 0.0), (13, width_mm)] {
+            let [middle, first, last] = ring_of(&points, at).unwrap_or_else(|| panic!("{units}: ring at {at}"));
+            assert!(
+                (last.0 - first.0).abs() < 1e-6 && (last.1 - first.1).abs() < 1e-6,
+                "{units}: ring at {at} is open: first {first:?}, last {last:?}"
+            );
+            assert!(
+                (middle.0 - center_x).abs() < 1e-6 && (middle.1 - height_mm / 2.0).abs() < 1e-6,
+                "{units}: ring at {at} stands round {middle:?} mm"
+            );
+            assert!(
+                ((first.0 - middle.0) - radius_mm).abs() < 1e-6 && (first.1 - middle.1).abs() < 1e-6,
+                "{units}: ring at {at} first {first:?} mm, middle {middle:?} mm"
+            );
+        }
+        run(&mut s, "sheet.set_cell", json!({"id": id, "page": 1, "cell": "Width", "formula": "40 mm"}));
+        let stretched = ring(&s);
+        assert_eq!(stretched.len(), 26, "{units}: the rings after stretching");
+        let [middle, first, last] = ring_of(&stretched, 13).unwrap_or_else(|| panic!("{units}: stretched ring"));
+        assert!((middle.0 - 40.0).abs() < 1e-6 && (middle.1 - height_mm / 2.0).abs() < 1e-6, "{units}: stretched ring stands round {middle:?} mm");
+        assert!(
+            (last.0 - first.0).abs() < 1e-6 && (last.1 - first.1).abs() < 1e-6,
+            "{units}: stretched ring is open: first {first:?}, last {last:?}"
+        );
+        assert!(
+            ((first.0 - middle.0) - radius_mm).abs() < 1e-6 && (first.1 - middle.1).abs() < 1e-6,
+            "{units}: stretched ring first {first:?} mm, middle {middle:?} mm"
+        );
+    }
+}
+
 // ---- security symbols ------------------------------------------------------------------------------------------------------
 
 /// The `Geometry` sections of a shape's master: their `IX` and their `NoShow` formula (an instance holds none of its own until it is changed).
@@ -773,7 +841,7 @@ fn representative_masters_save_to_the_three_formats_and_read_back_with_their_mas
         // DiaCraft, which reads its own data back; any other note is.
         let others = |note: &&Value| {
             let words = note.as_str().unwrap_or_default();
-            !(words.contains("for programs other than DiaCraft") || words.contains("the field itself is in DiaCraft's data"))
+            !(words.contains("for programs other than DiaCraft") || words.contains("plain text for other programs. DiaCraft still reads"))
         };
         if saved["warnings"].as_array().is_some_and(|w| w.iter().any(|n| others(&n))) {
             wrong.push(format!("{ext}: {}", saved["warnings"]));

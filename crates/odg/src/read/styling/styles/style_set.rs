@@ -1,12 +1,21 @@
 //! Every style and common element of a drawing.
 
 mod add_read;
+mod dash;
+mod definitions;
+mod fill_definitions;
 mod found;
+mod graphic_walks;
+mod mirrors;
 mod props_read;
 mod remainder;
 mod spelled_groups;
+mod tab_stops;
 mod whole;
 
+pub(crate) use dash::{Dash, Run};
+
+use super::super::marker::Stand;
 use super::super::typed::{Marker, Name, Prop, Size, Typed};
 use crate::error::OdgError;
 use crate::read::Reader;
@@ -20,12 +29,15 @@ use crate::read::styling::styles::OdfStyle;
 use crate::read::styling::styles::P;
 use crate::read::styling::styles::PARAGRAPH;
 use crate::read::styling::styles::TEXT;
+use crate::read::styling::styles::named;
 use crate::read::values::names::{Names, Ns};
 use crate::read::values::units::{self, Length};
-use crate::read::{Tab, cost, document, elements, kept, values};
+use crate::read::{cost, document, elements, kept, values};
 use diacraft_container::xml::El;
 use diacraft_doc::{Kept, RawAttrs, RawElement, RawNode};
-use std::collections::{HashMap, HashSet};
+pub(crate) use mirrors::mirrors_said;
+use std::collections::HashMap;
+use tab_stops::{tab_stops_exact, tabs_of};
 
 /// The properties of `style:graphic-properties` the model maps, by namespace and name.
 const GRAPHIC: &[(Ns, &str, P)] = &[
@@ -33,6 +45,7 @@ const GRAPHIC: &[(Ns, &str, P)] = &[
     (Ns::Draw, "fill-color", P::FillColor),
     (Ns::Draw, "opacity", P::Opacity),
     (Ns::Draw, "fill-gradient-name", P::FillGradientName),
+    (Ns::Draw, "fill-hatch-name", P::FillHatchName),
     (Ns::Draw, "fill-hatch-solid", P::FillHatchSolid),
     (Ns::Draw, "stroke", P::Stroke),
     (Ns::Draw, "stroke-dash", P::StrokeDash),
@@ -44,6 +57,8 @@ const GRAPHIC: &[(Ns, &str, P)] = &[
     (Ns::Draw, "marker-end", P::MarkerEnd),
     (Ns::Draw, "marker-start-width", P::MarkerStartWidth),
     (Ns::Draw, "marker-end-width", P::MarkerEndWidth),
+    (Ns::Draw, "marker-start-center", P::MarkerStartCenter),
+    (Ns::Draw, "marker-end-center", P::MarkerEndCenter),
     (Ns::Draw, "shadow", P::Shadow),
     (Ns::Draw, "shadow-color", P::ShadowColor),
     (Ns::Draw, "shadow-opacity", P::ShadowOpacity),
@@ -64,25 +79,6 @@ const MOST_FRAME_TEXT: usize = 256;
 /// The most tab stops one style holds: two cells each, in one row, which holds `MAX_CELLS_PER_CONTAINER` cells. More are refused here,
 /// before any is stored, and not by the model's own check afterwards.
 const MOST_TABS: usize = diacraft_doc::MAX_CELLS_PER_CONTAINER / 2;
-
-/// A length or a share of the stroke width: a run of a dash.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum Run {
-    Percent(f64),
-    Inches(f64),
-}
-
-/// A `draw:stroke-dash`. Each field is `None` when the attribute is absent or unreadable.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub(crate) struct Dash {
-    /// The pattern and cap form its name says, when its name is one DiaCraft writes (`props::own_dash`), worked out once when it is read.
-    pub own: Option<(u8, bool)>,
-    pub dots1: Option<u32>,
-    pub dots1_length: Option<Run>,
-    pub dots2: Option<u32>,
-    pub dots2_length: Option<Run>,
-    pub distance: Option<Run>,
-}
 
 /// A page layout's properties.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -115,9 +111,12 @@ pub(crate) struct StyleSet {
     /// once, when its part is read ([`StyleSet::resolve`]), and keeps the index.
     dash_list: Vec<Dash>,
     dashes: HashMap<String, usize>,
-    markers: HashSet<String>,
+    markers: HashMap<String, (Stand, super::super::props::MarkBox)>,
     gradient_list: Vec<Gradient>,
     gradients: HashMap<String, usize>,
+    /// The stand-ins of the hatches of another program in the order read, and the index of each by name (the first of a name wins).
+    hatch_list: Vec<Hatch>,
+    hatches: HashMap<String, usize>,
     /// The most rows of `FillGradient` a gradient of the drawing stands in with: a sheet that stands in with fewer deletes the rows past its own up to this many, so that
     /// a style under it with more lends it none.
     most_stop_rows: usize,
@@ -133,6 +132,9 @@ pub(crate) struct StyleSet {
 
 /// A `draw:gradient`, as the cells that stand in for it: made once, when the definition is read (`gradient.rs`).
 pub(crate) type Gradient = super::super::gradient::StandIn;
+
+/// A `draw:hatch`, as the cells that stand in for it (`hatch.rs`).
+pub(crate) type Hatch = super::super::hatch::StandIn;
 
 /// The `style:graphic-properties`, `style:paragraph-properties` and `style:text-properties` elements of a style, in that order.
 type Properties<'t> = (Option<&'t El>, Option<&'t El>, Option<&'t El>);
@@ -185,8 +187,11 @@ impl StyleSet {
             named: std::cell::Cell::new(false),
             remainder_at: None,
             spelled: Vec::new(),
-            mirror: None,
+            picture: Default::default(),
             secondary: None,
+            image_opacity: None,
+            words: crate::read::styling::words::WordsSaid::default(),
+            walks: Default::default(),
         };
         let mut build = add_read::StyleBuild {
             style,
@@ -222,70 +227,6 @@ impl StyleSet {
         Ok(())
     }
 
-    /// Reads a `draw:stroke-dash`.
-    fn add_dash<'t>(&mut self, r: &mut Reader, names: &Names<'t>, el: &'t El) -> Result<(), OdgError> {
-        let attrs = names.attrs(el);
-        r.saw_attrs(attrs.len());
-        let Some(name) = attrs.peek(Ns::Draw, "name") else { return Ok(()) };
-        // Each style-level thing is charged where it is read: one item, and its strings' bytes.
-        r.take_items(1)?;
-        r.take_bytes(name.len())?;
-        let run =
-            |text: Option<&str>| text.and_then(|t| units::percent(t).map(Run::Percent).or_else(|| units::length(t).map(|l| Run::Inches(l.inches))));
-        let count = |text: Option<&str>| text.and_then(units::integer).and_then(|n| u32::try_from(n).ok());
-        let dash = Dash {
-            own: super::super::props::own_dash(name),
-            dots1: count(attrs.peek(Ns::Draw, "dots1")),
-            dots1_length: run(attrs.peek(Ns::Draw, "dots1-length")),
-            dots2: count(attrs.peek(Ns::Draw, "dots2")),
-            dots2_length: run(attrs.peek(Ns::Draw, "dots2-length")),
-            distance: run(attrs.peek(Ns::Draw, "distance")),
-        };
-        if let std::collections::hash_map::Entry::Vacant(slot) = self.dashes.entry(name.to_owned()) {
-            slot.insert(self.dash_list.len());
-            self.dash_list.push(dash);
-        }
-        Ok(())
-    }
-
-    /// Reads a `draw:gradient`, and makes its stand-in (`gradient.rs`).
-    fn add_gradient<'t>(&mut self, r: &mut Reader, names: &mut Names<'t>, el: &'t El) -> Result<(), OdgError> {
-        use super::super::gradient::{Definition, Layout};
-        let attrs = names.attrs(el);
-        r.saw_attrs(attrs.len());
-        let Some(name) = attrs.peek(Ns::Draw, "name") else { return Ok(()) };
-        r.take_items(1)?;
-        r.take_bytes(name.len())?;
-        let layout = Layout::of(attrs.peek(Ns::Draw, "style")).unwrap_or_else(|| {
-            // A layout the standard does not have is drawn as the one it is when absent.
-            r.keep("property_value");
-            Layout::Linear
-        });
-        let percent = |local: &str, absent: f64| attrs.peek(Ns::Draw, local).and_then(units::percent).unwrap_or(absent);
-        let mut definition = Definition {
-            layout,
-            start: attrs.peek(Ns::Draw, "start-color").and_then(units::rgb),
-            end: attrs.peek(Ns::Draw, "end-color").and_then(units::rgb),
-            start_intensity: percent("start-intensity", 100.0),
-            end_intensity: percent("end-intensity", 100.0),
-            border: percent("border", 0.0),
-            angle: attrs.peek(Ns::Draw, "angle").and_then(units::angle_degrees).unwrap_or(0.0),
-            cx: percent("cx", 0.0),
-            cy: percent("cy", 0.0),
-            stops: Vec::new(),
-        };
-        definition.stops = super::super::gradient::read_stops(r, names, el)?;
-        let gradient = super::super::gradient::stand_in(&definition);
-        if let std::collections::hash_map::Entry::Vacant(slot) = self.gradients.entry(name.to_owned()) {
-            // The rows it stands in with, each charged as the sheets that show it will be.
-            r.take_items(gradient.stops.len())?;
-            self.most_stop_rows = self.most_stop_rows.max(gradient.stops.len());
-            slot.insert(self.gradient_list.len());
-            self.gradient_list.push(gradient);
-        }
-        Ok(())
-    }
-
     /// Reads a `text:list-style` into `file`'s list styles.
     fn add_list_style<'t>(&mut self, r: &mut Reader, names: &mut Names<'t>, el: &'t El, file: File) -> Result<(), OdgError> {
         let attrs = names.attrs(el);
@@ -299,25 +240,15 @@ impl StyleSet {
             let numbered = (ns, local) == (Ns::Text, "list-level-style-number");
             let bullet = (ns, local) == (Ns::Text, "list-level-style-bullet");
             if numbered || bullet {
-                let a = names.attrs(child);
-                r.saw_attrs(a.len());
-                let mut level = ListLevel {
-                    level: a.peek(Ns::Text, "level").and_then(units::integer).and_then(|n| u32::try_from(n).ok()).unwrap_or(1),
-                    bullet: if bullet { a.peek(Ns::Text, "bullet-char").map(str::to_owned) } else { None },
-                    numbered,
-                    font_name: None,
-                    font_family: None,
-                    font_size: None,
-                    font_size_length: None,
-                    margin_left: None,
-                    text_indent: None,
-                };
-                read_level_children(r, names, child, &mut level);
-                levels.push(level);
+                levels.push(ListLevel::read(r, names, child, numbered));
             } else {
                 r.keep("list_level");
             }
             names.leave(mark);
+        }
+        // Whether a level with no properties is read by widths is told by how many levels its list style has.
+        if let [only] = levels.as_mut_slice() {
+            only.placing.alone = true;
         }
         r.take_items(1 + levels.len())?;
         let strings =
@@ -376,13 +307,7 @@ impl StyleSet {
                     self.hold_definition(r, names, child)?;
                 }
                 (Ns::Draw, "marker") => {
-                    let a = names.attrs(child);
-                    r.saw_attrs(a.len());
-                    if let Some(name) = a.peek(Ns::Draw, "name") {
-                        r.take_items(1)?;
-                        r.take_bytes(name.len())?;
-                        self.markers.insert(name.to_owned());
-                    }
+                    self.add_marker(r, names, child)?;
                     self.hold_definition(r, names, child)?;
                 }
                 (Ns::Draw, "gradient") => {
@@ -393,7 +318,12 @@ impl StyleSet {
                     self.add_list_style(r, names, child, File::Styles)?;
                     self.doc.keep_style(r, names, kept::odfdoc::Container::Common, child)?;
                 }
-                (Ns::Draw, "hatch" | "opacity" | "fill-image") => {
+                (Ns::Draw, "hatch") => {
+                    r.keep("styles_element");
+                    self.hold_definition(r, names, child)?;
+                    self.add_hatch(r, names, child)?;
+                }
+                (Ns::Draw, "opacity" | "fill-image") => {
                     r.keep("styles_element");
                     self.hold_definition(r, names, child)?;
                 }
@@ -540,15 +470,10 @@ impl StyleSet {
     pub(super) fn parent(&self, r: &mut Reader, at: usize) -> Option<usize> {
         let style = self.list.get(at)?;
         let parent = style.parent.as_deref()?;
-        let key = (style.family, parent.to_owned());
-        if let Some(&found) = self.common.get(&key) {
-            return Some(found);
-        }
-        let auto = match style.file {
-            File::Styles => &self.auto_styles,
-            File::Content => &self.auto_content,
-        };
-        if let Some(&found) = auto.get(&key) {
+        if let Some((found, is_automatic)) = self.place_of_parent(style) {
+            if !is_automatic {
+                return Some(found);
+            }
             r.warn("style_parent_automatic", || "a style's parent is an automatic style, which the standard forbids; it is followed".to_owned());
             if let Some(parent) = self.list.get(found) {
                 parent.named.set(true);
@@ -557,35 +482,6 @@ impl StyleSet {
         }
         if r.first_missing(parent) {
             r.warn("style_not_found", || "a style's parent names no style; the chain ends there".to_owned());
-        }
-        None
-    }
-
-    /// The mirrors the graphic style at `at` gives a picture (`style:mirror`), from it or the nearest parent that says any: none when none does. The walk is at most
-    /// [`MAX_CHAIN`] styles.
-    pub(crate) fn mirror_of(&self, r: &mut Reader, at: usize) -> (bool, bool) {
-        let mut next = Some(at);
-        for _ in 0..MAX_CHAIN {
-            let Some(at) = next else { break };
-            r.style_step();
-            if let Some(mirrors) = self.list.get(at).and_then(|s| s.mirror) {
-                return mirrors;
-            }
-            next = self.parent(r, at);
-        }
-        (false, false)
-    }
-
-    /// The `draw:secondary-fill-color` the graphic style at `at` gives, from it or the nearest parent that says one. The walk is at most [`MAX_CHAIN`] styles.
-    pub(crate) fn secondary_of(&self, r: &mut Reader, at: usize) -> Option<String> {
-        let mut next = Some(at);
-        for _ in 0..MAX_CHAIN {
-            let at = next?;
-            r.style_step();
-            if let Some(colour) = self.list.get(at).and_then(|s| s.secondary.as_deref()) {
-                return Some(colour.to_owned());
-            }
-            next = self.parent(r, at);
         }
         None
     }
@@ -634,6 +530,11 @@ impl StyleSet {
         self.gradient_list.get(index)
     }
 
+    /// The hatch at `index` in the order read, as a style's property found it.
+    pub(crate) fn hatch(&self, index: usize) -> Option<&Hatch> {
+        self.hatch_list.get(index)
+    }
+
     /// The most rows of `FillGradient` any gradient of the drawing stands in with.
     pub(crate) fn most_stop_rows(&self) -> usize {
         self.most_stop_rows
@@ -655,12 +556,13 @@ impl StyleSet {
                     let typed = match prop.typed {
                         Typed::Dash(Name::Unresolved) => Typed::Dash(by_name(&self.dashes)),
                         Typed::Gradient(Name::Unresolved) => Typed::Gradient(by_name(&self.gradients)),
+                        Typed::Hatch(Name::Unresolved) => Typed::Hatch(by_name(&self.hatches)),
                         Typed::Marker(Marker::Unresolved) => Typed::Marker(if name.is_empty() {
                             Marker::Empty
-                        } else if !self.markers.contains(name) {
-                            Marker::Missing
+                        } else if let Some(&(stand, mark_box)) = self.markers.get(name) {
+                            super::super::props::own_marker(name).map_or(Marker::Other(stand), |n| Marker::Own(n, mark_box))
                         } else {
-                            super::super::props::own_marker(name).map_or(Marker::Other, Marker::Own)
+                            Marker::Missing
                         }),
                         _ => continue,
                     };
@@ -708,13 +610,6 @@ impl StyleSet {
     }
 }
 
-/// What a `style:mirror` value says as (`FlipX`, `FlipY`) (ODF 1.4 Part 3 §20.321): `horizontal` and `vertical`, alone or together; `none`, `horizontal-on-odd` and
-/// `horizontal-on-even` are no flip.
-pub(crate) fn mirrors_said(value: &str) -> (bool, bool) {
-    let has = |word: &str| value.split_ascii_whitespace().any(|t| t == word);
-    (has("horizontal"), has("vertical"))
-}
-
 /// Whether a value read as a length was written in `px`.
 fn is_px(typed: &Typed) -> bool {
     use super::super::typed::{LineHeight, Size, Spacing};
@@ -732,9 +627,14 @@ fn is_px(typed: &Typed) -> bool {
 fn unread_value(p: P, prop: &Prop) -> bool {
     use super::super::typed::{LineHeight, Spacing};
     // **The languages are read into a cell and held all the same**: a run's `LangID` is made of one of three triplets, so the
-    // other two have no cell, a tag the three cannot say rides beside them, and a file writes back as it was read while the cell is unchanged.
-    if p.is_language() {
+    // other two have no cell, a tag the three cannot say rides beside them, and a file writes back as it was read while the cell is unchanged. So is a highlight: a run has no cell for it, and the
+    // shape takes one only where every word has it. So is the name of a hatch: the pattern cell says which of DiaCraft's patterns stands in for it, and no cell says the name.
+    if p.is_language() || p == P::TextBackground || p == P::FillHatchName || p == P::TextDisplay && prop.text != "none" {
         return true;
+    }
+    // An opacity outside 0 to 100 percent is no value of the cell's: it is passed over and written as it was.
+    if let (P::TextOpacity, Typed::Percent(Some(percent))) = (p, &prop.typed) {
+        return !(0.0..=100.0).contains(percent);
     }
     match &prop.typed {
         Typed::Length(None)
@@ -782,7 +682,7 @@ fn exact_value<'t>(attrs: &values::names::Attrs<'t>, holder: &str, a: &values::n
 }
 
 /// One step of the walk of a properties element: the attributes the reader maps are kept, the rest counted (and, for a style sheet's style, collected).
-fn props_of<'t>(
+pub(super) fn props_of<'t>(
     r: &mut Reader,
     names: &Names<'t>,
     el: &'t El,
@@ -801,7 +701,7 @@ fn props_of<'t>(
             props_read::held_as_written(&mut walk, *a);
             continue;
         }
-        if let Some(p) = props_read::property_of(table, &attrs, a) {
+        if let Some(p) = props_read::property_of(table, (names, &attrs), a) {
             props_read::mapped(&mut walk, *a, p);
         } else if a.ns == Ns::Diacraft
             && let Some((original, uri)) = crate::ext::odf14::carried_on_properties(holder, a.local)
@@ -811,7 +711,7 @@ fn props_of<'t>(
             // The form of an earlier ODF that this file's writer carried in an attribute of its own (`text:enable-numbering`, which ODF 1.2 and 1.4
             // have no place for): read back as the attribute it names, so that the style is the one that was read from the file written first.
             props_read::earlier_form(&mut walk, *a, original);
-        } else if a.ns == Ns::Diacraft && holder == "text-properties" && props_read::Defaults::is_mark(a.local) {
+        } else if a.ns == Ns::Diacraft && holder == "text-properties" && crate::ext::names::is_default_mark(a.local) {
             props_read::held_as_written(&mut walk, *a);
         } else if a.ns == Ns::Diacraft && holder == "text-properties" && crate::ext::odf14::is_value_carrier(a.local) {
             // The exact value of the attribute it stands for, read with that attribute above: no attribute of the style, and no mark of a carrier another program outdated.
@@ -927,8 +827,8 @@ fn odf_style<'t>(
 }
 
 /// Makes the values the style gives that its cells only approximate (`held.rs`), once, charged: for an automatic graphic style the values of a shape that names it, for an automatic
-/// paragraph or text style the values of a paragraph or a run that names it, and for a common style of a style sheet (`sheet`) both, held in the style's own slot once the sheet's
-/// cells are made (`sheets::build`). `(is_sheet, automatic)` says which the style is.
+/// paragraph or text style the values of a paragraph or a run that names it, and for a common style of a style sheet (`sheet`) or the default graphic style both, held in the sheet's own slot once
+/// its cells are made (`sheets::build`; the default's fill on the root). `(is_sheet, automatic)` says which the style is.
 fn make_templates<'t>(
     r: &mut Reader,
     names: &mut Names<'t>,
@@ -942,7 +842,7 @@ fn make_templates<'t>(
         // A paragraph style gives each paragraph its paragraph properties' values, a text style each run its text properties'.
         let (paragraph, text) = if style.family == Family::Paragraph { (paragraph_el, None) } else { (None, text_el) };
         style.text_templates = kept::held::text_templates(r, names, paragraph, text)?;
-    } else if is_sheet {
+    } else if is_sheet || style.family == Family::Graphic {
         style.templates = kept::held::style_templates(r, names, graphic_el, paragraph_el)?;
         style.text_templates = kept::held::text_templates(r, names, paragraph_el, text_el)?;
     }
@@ -975,102 +875,10 @@ fn keep_graphic_text<'t>(names: &mut Names<'t>, (paragraph_el, text_el): (Option
         let mark = names.enter(element);
         let holder = element.name.as_str();
         for a in names.attrs(element).iter() {
-            let read = table.iter().any(|(ns, local, p)| *ns == a.ns && *local == a.local && *p != P::TabStopDistance);
+            let read = table.iter().any(|(ns, local, p)| *ns == a.ns && *local == a.local && *p != P::TabStopDistance && named(names, *ns, a.name));
             if read {
                 collect.unmapped(names, holder, a.name, a.value);
             }
-        }
-        names.leave(mark);
-    }
-}
-
-/// Whether the tab cells say everything a `style:tab-stops` holds: its stops are `style:tab-stop` elements that name a position that reads and a type of the four, and
-/// nothing else is on them or in it.
-fn tab_stops_exact<'t>(r: &mut Reader, names: &mut Names<'t>, el: &'t El) -> bool {
-    if names.attrs(el).iter().next().is_some() {
-        return false;
-    }
-    for stop in el.elements() {
-        r.saw_element();
-        let mark = names.enter(stop);
-        let exact = names.is(stop, Ns::Style, "tab-stop") && {
-            let attrs = names.attrs(stop);
-            r.saw_attrs(attrs.len());
-            r.value_parses(1);
-            attrs.iter().all(|a| a.ns == Ns::Style && matches!(a.local, "position" | "type"))
-                && attrs.peek(Ns::Style, "position").and_then(units::length).is_some()
-                && matches!(attrs.peek(Ns::Style, "type").unwrap_or("left"), "left" | "center" | "right" | "char")
-                && stop.elements().next().is_none()
-        };
-        names.leave(mark);
-        if !exact {
-            return false;
-        }
-    }
-    true
-}
-
-fn tabs_of<'t>(r: &mut Reader, names: &mut Names<'t>, el: &'t El) -> Result<Vec<Tab>, OdgError> {
-    let mut out = Vec::new();
-    for stop in el.elements() {
-        r.saw_element();
-        if !names.is(stop, Ns::Style, "tab-stop") {
-            r.keep("style_element");
-            continue;
-        }
-        let attrs = names.attrs(stop);
-        r.saw_attrs(attrs.len());
-        r.value_parses(1);
-        let Some(position) = attrs.peek(Ns::Style, "position").and_then(units::length) else {
-            r.keep("tab_stop");
-            continue;
-        };
-        let alignment = match attrs.peek(Ns::Style, "type").unwrap_or("left") {
-            "center" => 1,
-            "right" => 2,
-            "char" => 3,
-            _ => 0,
-        };
-        if out.len() >= MOST_TABS {
-            return Err(OdgError::TooComplex { what: "tab stops in one style", max: MOST_TABS as u64 });
-        }
-        out.push(Tab { position, alignment });
-    }
-    Ok(out)
-}
-
-/// The children of a list level: its text properties (face and size) and the label alignment's margin and indent.
-fn read_level_children<'t>(r: &mut Reader, names: &mut Names<'t>, el: &'t El, level: &mut ListLevel) {
-    for child in el.elements() {
-        r.saw_element();
-        let mark = names.enter(child);
-        match names.element(child) {
-            (Ns::Style, "text-properties") => {
-                let a = names.attrs(child);
-                r.saw_attrs(a.len());
-                level.font_name = a.peek(Ns::Style, "font-name").map(str::to_owned);
-                // The family is cut of white space and quotes here, once, and the size read here, once: a list item shows them cut and read.
-                level.font_family = a.peek(Ns::Fo, "font-family").map(|f| f.trim().trim_matches(|c| c == '\'' || c == '"').to_owned());
-                level.font_size = a.peek(Ns::Fo, "font-size").map(str::to_owned);
-                level.font_size_length = level.font_size.as_deref().and_then(|size| {
-                    r.value_parses(1);
-                    units::length(size)
-                });
-            }
-            (Ns::Style, "list-level-properties") => {
-                for inner in child.elements() {
-                    r.saw_element();
-                    let inner_mark = names.enter(inner);
-                    if names.is(inner, Ns::Style, "list-level-label-alignment") {
-                        let a = names.attrs(inner);
-                        r.saw_attrs(a.len());
-                        level.margin_left = a.peek(Ns::Fo, "margin-left").and_then(units::length);
-                        level.text_indent = a.peek(Ns::Fo, "text-indent").and_then(units::length);
-                    }
-                    names.leave(inner_mark);
-                }
-            }
-            _ => r.keep("list_level_child"),
         }
         names.leave(mark);
     }

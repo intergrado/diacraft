@@ -25,17 +25,11 @@ fn a_deleted_shape_and_what_is_below_it_use_nothing() {
 }
 
 #[test]
-fn a_name_that_finds_a_master_by_its_universal_name_is_said_and_one_by_its_id_is_not() {
+fn a_cell_that_names_a_master_by_its_unique_id_uses_it() {
     let mut dash = master(1, "Dash");
     dash.unique_id = Some(Arc::from("{AAAAAAAA-0000-0000-0000-000000000001}"));
     let doc = drawing(vec![dash], vec![naming(1, "LinePattern", "{aaaaaaaa-0000-0000-0000-000000000001}")]);
-    let uses = Uses::scan(&doc);
-    assert_eq!(uses.of(1).map(|u| u.shapes), Some(1));
-    assert!(!uses.is_named_by_universal_name(1));
-    let doc = drawing(vec![master(1, "Dash")], vec![naming(1, "LinePattern", "dash")]);
-    assert!(Uses::scan(&doc).is_named_by_universal_name(1));
-    let plain = drawing(vec![master(1, "Dash")], vec![instance(1, 1)]);
-    assert!(!Uses::scan(&plain).is_named_by_universal_name(1));
+    assert_eq!(Uses::scan(&doc).of(1).map(|u| u.shapes), Some(1));
 }
 
 #[test]

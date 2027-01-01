@@ -28,6 +28,8 @@ const LAYERS: &str = r#"<draw:layer draw:name="layout"/><draw:layer draw:name="b
 
 /// A graphic style the shapes name: a blue fill and a black line.
 pub const GR1: &str = r##"<style:style style:name="gr1" style:family="graphic"><style:graphic-properties draw:fill="solid" draw:fill-color="#3465a4" draw:stroke="solid" svg:stroke-width="0.05cm" svg:stroke-color="#000000" draw:textarea-vertical-align="middle" draw:auto-grow-height="false"/></style:style>"##;
+/// A default graphic style that gives letters black. Where a file names no colour they are automatic, which no VSDX file holds: white letters come back from one with a colour of their own.
+pub const BLACK_LETTERS: &str = r##"<style:default-style style:family="graphic"><style:text-properties fo:color="#000000"/></style:default-style>"##;
 /// A second graphic style, red.
 pub const GR2: &str = r##"<style:style style:name="gr2" style:family="graphic"><style:graphic-properties draw:fill="solid" draw:fill-color="#cc0000" draw:stroke="none"/></style:style>"##;
 /// An empty paragraph style.
@@ -38,12 +40,16 @@ pub const P1: &str = r#"<style:style style:name="P1" style:family="paragraph"/>"
 pub struct Drawing {
     /// The common styles of `styles.xml` (`office:styles`), none when empty.
     pub common: String,
+    /// The `style:font-face` declarations of `styles.xml`, none when empty.
+    pub faces: String,
     pub auto: String,
     pub pages: String,
     pub files: Vec<(String, Vec<u8>)>,
     pub generator: String,
     /// The fields of `office:meta` after the generator (`meta:user-defined` and the like), none when empty.
     pub meta: String,
+    /// Whether the package holds DiaCraft's data that turns the line jumps of each page on ([`Drawing::jumping`]).
+    pub jumps_on: bool,
 }
 
 /// A scratch folder under `TMPDIR`, removed on drop.
@@ -54,12 +60,30 @@ impl Drawing {
     pub fn new() -> Drawing {
         Drawing {
             common: String::new(),
+            faces: String::new(),
             auto: format!("{GR1}{GR2}{P1}"),
             pages: String::new(),
             files: Vec::new(),
             generator: "TestWriter/1".to_owned(),
             meta: String::new(),
+            jumps_on: false,
         }
+    }
+
+    /// A [`Drawing::new`] whose pages jump lines, as after a person turned the jumps on: DiaCraft's data in the package says `LineJumpCode` 1 for each page. A drawing
+    /// of another program has no jumps.
+    pub fn jumping() -> Drawing {
+        Drawing { jumps_on: true, ..Drawing::new() }
+    }
+
+    /// The part of the package with DiaCraft's data, when the drawing is [`Drawing::jumping`]. Its root says that the lines are measured as another program measures them.
+    pub fn data_part(&self) -> Option<(String, Vec<u8>)> {
+        let entry =
+            |n| format!(r#"<diacraft:page name="page{n}"><diacraft:sheet><diacraft:Cell N="LineJumpCode" V="1"/></diacraft:sheet></diacraft:page>"#);
+        let pages: String = (1..=self.pages.matches("<draw:page ").count()).map(entry).collect();
+        let root = r#"<diacraft:document xmlns:diacraft="urn:app.diacraft:extension" version="2" line-height="font">"#;
+        let text = format!(r#"<?xml version="1.0" encoding="UTF-8"?>{root}{pages}</diacraft:document>"#);
+        self.jumps_on.then(|| ("DiaCraft/document.xml".to_owned(), text.into_bytes()))
     }
 
     /// The drawing with `fields` added to `office:meta`, after the generator.
@@ -81,6 +105,12 @@ impl Drawing {
         self
     }
 
+    /// The drawing with `declarations` added to the face declarations of `styles.xml`.
+    pub fn faces(mut self, declarations: &str) -> Drawing {
+        self.faces.push_str(declarations);
+        self
+    }
+
     /// The drawing with another file in its package.
     pub fn file(mut self, name: &str, bytes: &[u8]) -> Drawing {
         self.files.push((name.to_owned(), bytes.to_vec()));
@@ -96,8 +126,13 @@ impl Drawing {
 
     pub fn styles_xml(&self) -> String {
         let styles = if self.common.is_empty() { "<office:styles/>".to_owned() } else { format!("<office:styles>{}</office:styles>", self.common) };
+        let faces = if self.faces.is_empty() {
+            "<office:font-face-decls/>".to_owned()
+        } else {
+            format!("<office:font-face-decls>{}</office:font-face-decls>", self.faces)
+        };
         format!(
-            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<office:document-styles {NS} office:version=\"1.3\"><office:font-face-decls/>{styles}<office:automatic-styles><style:page-layout style:name=\"PM1\"><style:page-layout-properties fo:margin-top=\"1cm\" fo:margin-bottom=\"1cm\" fo:margin-left=\"1cm\" fo:margin-right=\"1cm\" fo:page-width=\"21cm\" fo:page-height=\"29.7cm\" style:print-orientation=\"portrait\"/></style:page-layout></office:automatic-styles><office:master-styles><draw:layer-set>{LAYERS}</draw:layer-set><style:master-page style:name=\"Default\" style:page-layout-name=\"PM1\"/></office:master-styles></office:document-styles>"
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<office:document-styles {NS} office:version=\"1.3\">{faces}{styles}<office:automatic-styles><style:page-layout style:name=\"PM1\"><style:page-layout-properties fo:margin-top=\"1cm\" fo:margin-bottom=\"1cm\" fo:margin-left=\"1cm\" fo:margin-right=\"1cm\" fo:page-width=\"21cm\" fo:page-height=\"29.7cm\" style:print-orientation=\"portrait\"/></style:page-layout></office:automatic-styles><office:master-styles><draw:layer-set>{LAYERS}</draw:layer-set><style:master-page style:name=\"Default\" style:page-layout-name=\"PM1\"/></office:master-styles></office:document-styles>"
         )
     }
 
@@ -138,6 +173,7 @@ impl Drawing {
             ("meta.xml".to_owned(), self.meta_xml().into_bytes()),
         ];
         files.extend(self.files.iter().cloned());
+        files.extend(self.data_part());
         package(media, files)
     }
 }
@@ -208,6 +244,12 @@ pub fn package(media: &str, files: Vec<(String, Vec<u8>)>) -> Vec<u8> {
                 name.clone(),
                 if name.ends_with(".png") {
                     "image/png"
+                } else if name.ends_with(".svg") {
+                    "image/svg+xml"
+                } else if name.ends_with(".webp") {
+                    "image/webp"
+                } else if name.ends_with(".svm") {
+                    "image/x-svm"
                 } else if name.ends_with('/') {
                     ""
                 } else {
@@ -308,7 +350,16 @@ pub fn without_ours(bytes: &[u8]) -> Vec<u8> {
     w.finish().unwrap()
 }
 
-/// `xml` without the manifest rows of the parts under `DiaCraft/` and without the attributes written under the `diacraft` prefix.
+/// Where the first attribute of DiaCraft's namespace, or its declaration, begins in `text`: under the prefix `diacraft`, or one with a number after it, as a style that a save adds to a file has it.
+fn our_mark(text: &str) -> Option<usize> {
+    let ours = |(at, mark): &(usize, &str)| {
+        let rest = text[at + mark.len()..].trim_start_matches(|c: char| c.is_ascii_digit());
+        rest.starts_with(if mark.starts_with(" xmlns") { "=" } else { ":" })
+    };
+    [" diacraft", " xmlns:diacraft"].iter().filter_map(|mark| text.match_indices(mark).find(ours)).map(|(at, _)| at).min()
+}
+
+/// `xml` without the manifest rows of the parts under `DiaCraft/` and without the attributes written under a prefix of DiaCraft's.
 fn without_our_markup(xml: &str) -> String {
     let mut rows = String::new();
     let mut rest = xml;
@@ -323,7 +374,7 @@ fn without_our_markup(xml: &str) -> String {
     rows.push_str(rest);
     let mut out = String::new();
     let mut rest = rows.as_str();
-    while let Some(at) = [" diacraft:", " xmlns:diacraft="].iter().filter_map(|mark| rest.find(mark)).min() {
+    while let Some(at) = our_mark(rest) {
         out.push_str(&rest[..at]);
         let value = at + rest[at..].find("=\"").unwrap() + 2;
         rest = &rest[value + rest[value..].find('"').unwrap() + 1..];

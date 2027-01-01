@@ -26,7 +26,9 @@ use diacraft_doc::{MAX_MASTERS, MAX_PAGES, MAX_SHAPE_DEPTH, MAX_SHAPES_PER_PAGE,
 // elements is 335, an instruction that is the only child of its element 368) once what the parse holds beside its items is taken out of the pool, the room its strings can take
 // (twice the part's text) and, for a part in UTF-16, the copy of the text it is decoded into ([`crate::cost::parse_fixed_bytes`]); the relationships parts, the themes, the
 // properties and the solutions index are bounded the same way. A tree that was made is counted from the tree (every allocation behind it, at the capacity it has:
-// `unheld::tree_bytes`) and is held in the pool while its part is read and given back with it. The model is priced from the sizes of its types and the allocator's rounding, a map
+// `unheld::tree_bytes`) and is held in the pool while its part is read and given back with it. **A page or master part of 8 MiB or more has no tree of its own**
+// (`read/content_stream.rs`): its shapes are read one at a time, the tree of each bounded by what the pool has left then, at the same 368 bytes an item and twice the text that is not read yet,
+// and given back before the next is made; a part in UTF-16 is charged for its copy for as long as it is read. The model is priced from the sizes of its types and the allocator's rounding, a map
 // of cells at its worst, with a margin of an eighth; a picture is charged its bytes as they are, and one the pool cannot hold is left out and counted (`media_over_budget`), as one past
 // [`MAX_MEDIA_BYTES`] is. **Each read is given its share of the process's budget** (the process's, not a session's): the engine reads a file with [`MAX_MEMORY`] less what the process
 // holds (`diacraft_engine::memory`: a `Hold` for the file and the model of each open drawing and for the model of each open stencil, in whatever session, and for a model a caller
@@ -41,7 +43,9 @@ use diacraft_doc::{MAX_MASTERS, MAX_PAGES, MAX_SHAPE_DEPTH, MAX_SHAPES_PER_PAGE,
 //
 // Measured on 2026-11-20 (on main c8f605e6), on a Linux machine with 32 threads and the release build, by `integration-tests/crates/vsdx/it/read/cost/memory_price.rs` (`probe`): each case in a process of its
 // own, one at a time, the file arriving on the process's input, free and again under `ulimit -v 3000000`, at a load of 20 to 40 on a machine shared with other builds. **Every case
-// ended as a read or as a refusal in words, free and under the limit, and none aborted.** The columns are what the read added to the process at its peak (`VmHWM` after a reset, a GB
+// ended as a read or as a refusal in words, free and under the limit, and none aborted.** Every page was read from its tree, which is the dearest way to read it and the way of a part under 8 MiB
+// (`stream_from` of the child makes it that of any part). Read shape by shape, a page costs its model and one shape's tree, so a case of many shapes in large pages gets as far as its model does: to
+// a budget of the document (its items, its cells) or to the pool that the model alone has spent. A case whose page is one shape holds all of it at once either way. The columns are what the read added to the process at its peak (`VmHWM` after a reset, a GB
 // the KiB the test prints over a million), the address space the process reached (`VmPeak`, which the limit bounds), and the bytes the pool was charged at the most, beside the file
 // and the package; the time is the read's (a time moves with the load, a peak does not). The last column is the case read the same day with a parse
 // bounded at 224 bytes an item and with no room counted for the part's text:
@@ -88,7 +92,7 @@ use diacraft_doc::{MAX_MASTERS, MAX_PAGES, MAX_SHAPE_DEPTH, MAX_SHAPES_PER_PAGE,
 // freed memory the read reuses), so that the budget changed nothing of what a read holds. In a process that holds nothing else (the file arrives on its input: `memory_price.rs`)
 // the same reads add 608, 579 and 197. The pool charges them 736, 659 and 210.
 //
-// **The most a real drawing of diagram shapes can be** (a shape of fourteen cells, six of them formulas, a path of five rows of two cells and a text: 136 items, 18 KB of model;
+// **The most a real drawing of diagram shapes can be, in pages read from their trees** (a shape of fourteen cells, six of them formulas, a path of five rows of two cells and a text: 136 items, 18 KB of model;
 // `memory_price.rs`, `typical_p<shapes>_<pages>`): **it depends on how the shapes are paged**, because the tree of a page is held in the pool at the dearest it can be (368 bytes an
 // item, where a drawing's is some 140) from the bound of its parse to its end, and the pool must hold that beside the model of the pages before it. **78,000 shapes are read in pages
 // of 6,000** and 84,000 are refused (84,000 were read before a change priced a string at the law's figure, 2.38 GB charged and 1.82 GB of address space; a shape of a diagram
@@ -102,6 +106,12 @@ use diacraft_doc::{MAX_MASTERS, MAX_PAGES, MAX_SHAPE_DEPTH, MAX_SHAPES_PER_PAGE,
 // (`TREE_ITEM_BYTES`, which the test of `unheld.rs` holds every kind of tree to), and the figure for pages of 13,000 returns to what it was or more. A walk of each formula's tree
 // for what it holds, as the XML tree is counted, would give most of the rest back; it is not done.
 //
+// **In pages read shape by shape, some 6,700 of these shapes and more, the pages do not matter**: no tree of a page stands in the pool, neither at its bound nor as it is. What ends such a drawing
+// is the memory its model is charged ([`MAX_MEMORY`]), at some 80,000 to 90,000 shapes. One page holds as many: the items of its part ([`MAX_PART_ITEMS`]) are 235,000 of them.
+//
+// **What ends a page of large shapes is its text.** A task of a process diagram is some 3,800 items and 33 KB of text, nearly all of it the same from task to task: the reader holds what is equal once, so
+// a page of 5,000 is 19 million items and 167 MB of text in a file of 14 MB. The items of a part admit some 8,300 of them, and the 256 MiB that one part of a package may be some 8,000.
+//
 // **Before this budget** the table was: the four parts of 4,990,000 added 2.22 GB and needed an address space between 3.3 and 3.6 million kB, the 9,960,000 empty cells added 3.28
 // GB and the gigabyte of XML 4.39 GB, and the last two aborted at an allocation under `ulimit -v 3000000` (`memory allocation of ... bytes failed`); the sum for a hostile file at the
 // defaults was 4.4 GB measured and 5.5 GB by the arithmetic. The three cases are children of the suite now (`memory_price.rs`), and an abort fails them.
@@ -113,7 +123,7 @@ use diacraft_doc::{MAX_MASTERS, MAX_PAGES, MAX_SHAPE_DEPTH, MAX_SHAPES_PER_PAGE,
 // **A real file is a small part of the budget.** The sample-file run's heaviest, a template of 1.1 million cells and 63 MB of XML, took 728 MiB when it was read before this budget; by
 // the prices above a million cells that each hold a value, a unit and a formula are charged some 1.7 KB each, tree and model, so that file is under 2 GB of the 2.6, estimated: the
 // next sample-file run says it exactly (`Stats::memory_peak`, `max_tree_bytes` and `memory_bytes`, in the oracle's JSON). The other caps keep the margin the sample-file run measured: the
-// items cap is 1.95 times its largest file's (6,162,067 items, of 2,565 real files), the cells 2.9, the formula nodes 2.9, the pictures 2.8. **The heaviest real file's file, package, the
+// items cap is 7.8 times its largest file's (6,162,067 items, of 2,565 real files), the cells 11, the formula nodes 2.9, the pictures 2.8. **The heaviest real file's file, package, the
 // 64 MiB a growing list needs and its peak in the pool come to 0.545 of [`MAX_MEMORY`]**, and none of the 2,565 is refused or loses content to the budget (the sample files count). A caller that has less memory (the web build, a small machine) passes a lower
 // `max_memory` (and the other fields, each of which can be lowered): a file past one is refused loudly.
 
@@ -125,9 +135,10 @@ use diacraft_doc::{MAX_MASTERS, MAX_PAGES, MAX_SHAPE_DEPTH, MAX_SHAPES_PER_PAGE,
 pub const MAX_FORMULA_NODES: usize = 8_000_000;
 
 /// Cells, summed over every sheet of the document. A cell is a map entry and two or three strings, about 250 bytes without its formula, and the two items of
-/// its tree besides. **The sample-file run's largest file has 1,373,509 cells**, so this is 2.9 times that (it was 8 million, then 16 million;
-/// it is 4 million now, which is about what the pool of the memory a read may hold admits of the cheapest cells). Labelled choice.
-pub const MAX_CELLS: usize = 4_000_000;
+/// its tree besides. **It is no measure of the memory**: the cells of a sheet that is equal to one the reader holds are counted here and held once, so a page of 5,000 equal tasks has
+/// millions of cells and the memory of a few thousand. This bounds the time that cells take, and [`MAX_MEMORY`] what they hold: some three million of the cheapest cells, when no two sheets are equal.
+/// **The sample-file run's largest file has 1,373,509 cells**, so this is 11 times that. Labelled choice.
+pub const MAX_CELLS: usize = 16_000_000;
 
 /// Shapes, summed over the page and master parts of the document, nested ones counted, **a part that several rows name counted once for
 /// each of them** (it is what a walker of the document meets). `MAX_SHAPES_PER_PAGE` is for one part; a thousand pages could each hold
@@ -135,12 +146,25 @@ pub const MAX_CELLS: usize = 4_000_000;
 pub const MAX_SHAPES: usize = 2_000_000;
 
 /// XML items the reader keeps, summed over every part of the document: each element it models or keeps (a cell, a row, a shape, an unknown
-/// element and everything in it), each attribute on one, and each text, comment or instruction it keeps. `opc` caps the items of one part's
-/// tree (6,000,000); a package of many parts, each at that cap, is a document of as many times more, and this is the total. **The sample files
-/// run's largest file keeps 6,162,067** (of 2,565 real files; the first run's 4,679,047 was of fewer), so this is 1.95 times that (it was 16 million, then 20 million; it is 12 million, which is
-/// about what the pool of the memory a read may hold admits of the cheapest items, an unknown element, tree and model, at some 200 bytes). Labelled choice; every
-/// report carries the real figure (`Stats::items`).
-pub const MAX_ITEMS: usize = 12_000_000;
+/// element and everything in it), each attribute on one, and each text, comment or instruction it keeps. `opc` caps the items of one tree (6,000,000) and
+/// [`MAX_PART_ITEMS`] those of a page or master part that is read shape by shape; a package of many parts is a document of as many times more, and this is the total. **It is no measure of the
+/// memory**, as [`MAX_CELLS`] is none: it bounds the time a file takes, and [`MAX_MEMORY`] what is held, some twelve million of the cheapest items (an unknown element, tree and model, at some
+/// 200 bytes) when nothing in the file is equal. **The sample-file run's largest file keeps 6,162,067** (of 2,565 real files), so this is 7.8 times that. Labelled choice; every report carries the real
+/// figure (`Stats::items`).
+pub const MAX_ITEMS: usize = 48_000_000;
+
+/// XML items of one page or master part that is read shape by shape ([`STREAM_FROM_BYTES`]), as the XML reader counts them: each element, attribute, text, comment and instruction of the part, kept or
+/// not. **One child of its `Shapes`, and every part that is read from a tree, stays at the 6,000,000 of a tree** (`opc`'s `max_nodes`), and so does a part in UTF-16, which a save patches as one tree.
+/// It bounds the time of one part. The memory is held by the budget of a read ([`MAX_MEMORY`]): the tree of a shape is charged before it is made, and what is equal is held once. A save holds a part it
+/// makes to the same figure, so it writes no page that a read refuses. Labelled choice: two thirds of [`MAX_ITEMS`], and more than the 256 MiB of a part's text hold of the shapes of a diagram.
+pub const MAX_PART_ITEMS: usize = 32_000_000;
+
+/// The smallest page or master part that is read shape by shape, in bytes: 8 MiB. The largest among the sample files has 15.6 MB, so nearly every part is read from a tree, which a thread can make
+/// ahead of the read (`ahead.rs`): 8 MiB is about the largest part whose tree the budget sets the memory aside for. A part under it has no more items than a tree may have. Labelled choice.
+pub const STREAM_FROM_BYTES: usize = 8 * 1024 * 1024;
+
+/// The shapes that a page read back shape by shape holds of its own before the drawing's take their place: 1,024, some 18 MB of the shapes of a diagram. Labelled choice.
+pub const RUN_SHAPES: usize = 1_024;
 
 /// Bytes of XML parts parsed, summed over the document: the document part, the two indexes and every distinct page and master part. It bounds
 /// the time a hostile file takes (parsing is linear in it) as `opc`'s caps bound the inflating. The largest package in the census is 173 MB
@@ -174,9 +198,9 @@ pub const MAX_SOLUTION_PART_BYTES: u64 = 64 * 1024 * 1024;
 /// Steps the judge of the carrier's items may take in one read: a step is a node, cell, row or section hashed to stamp an object, a shape looked at to place an item, or a sheet's cell copied
 /// where an item puts data on a shared sheet (`carry/read.rs`). **The model a file can make is bounded by the caps above, but the work a crafted list of items makes of it is not**: an item for
 /// each of a million shapes of a page, or the same page named by a thousand pages, each costs a walk of what it names. A read that passes this leaves the items it has not judged out, and says so
-/// (`diacraft_items_not_read`). 48 million: four times the items a read may keep ([`MAX_ITEMS`]), which is what a drawing at the cap and an item for each of its parts cost, a few seconds.
-/// Labelled choice.
-pub const MAX_CARRY_STEPS: u64 = 4 * MAX_ITEMS as u64;
+/// (`diacraft_items_not_read`). It bounds time alone, a few seconds, and is a number of its own: a drawing whose memory is spent on what it holds has some twelve million items, and an item for each
+/// of its parts costs four steps of each. Labelled choice.
+pub const MAX_CARRY_STEPS: u64 = 48_000_000;
 
 /// Entries a report lists (warnings, skipped items) before it only counts them. Labelled choice.
 pub const MAX_REPORT_ENTRIES: usize = 200;
@@ -211,6 +235,8 @@ pub struct Limits {
     pub max_shapes: usize,
     /// [`MAX_ITEMS`].
     pub max_items: usize,
+    /// [`MAX_PART_ITEMS`].
+    pub max_part_items: usize,
     /// [`MAX_XML_BYTES`].
     pub max_xml_bytes: u64,
     /// Pages: [`MAX_PAGES`], and never more.
@@ -253,6 +279,7 @@ impl Default for Limits {
             max_cells: MAX_CELLS,
             max_shapes: MAX_SHAPES,
             max_items: MAX_ITEMS,
+            max_part_items: MAX_PART_ITEMS,
             max_xml_bytes: MAX_XML_BYTES,
             max_pages: MAX_PAGES,
             max_styles: MAX_STYLES,

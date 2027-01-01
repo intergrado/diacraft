@@ -2,7 +2,7 @@
 
 use super::Compare;
 
-impl Compare<'_> {
+impl Compare<'_, '_> {
     /// The steps the comparison has taken.
     pub(crate) fn steps(&self) -> u64 {
         self.meter.steps()

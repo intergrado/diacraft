@@ -1,23 +1,43 @@
-//! The phases of reading a page's shapes after numbering: connector names, group sides, connector glues, carried glue and drawing order.
+//! The phases of reading a page's shapes after numbering: connector names, group sides, connector glues, carried glue and drawing order, and what of them a shape needs that is let go of before the
+//! page is read.
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use diacraft_doc::{MAX_SHAPE_DEPTH, Shape};
+use diacraft_doc::{Connect, MAX_SHAPE_DEPTH, Shape};
 
 use super::super::connectors;
 use super::super::onto;
 use super::{Built, Pass1, Scope};
 use crate::error::OdgError;
-use crate::index::PageSource;
+use crate::index::{PageShapes, PageSource};
+use crate::read::scope::PageNotes;
 use crate::read::{Reader, cost};
 use crate::write::elements::groups::GroupGlue;
 
 /// The two names of groups that the file holds under another name than they were given, by the group's `ID`.
-type GivenNames = HashMap<u32, crate::GivenName>;
+pub(super) type GivenNames = HashMap<u32, crate::GivenName>;
+
+/// What reading the shapes of the page `source` keeps as it goes, before the first is read.
+pub(super) fn scope_of<'p, 't>(r: &mut Reader, pass: &'p Pass1<'t>, source: PageSource) -> Scope<'p, 't> {
+    Scope {
+        numbers: &pass.numbers,
+        links: &pass.links,
+        ids: connector_ids(pass),
+        index: PageShapes::new(source).with_group_glue(group_glue(pass)),
+        connects: Vec::new(),
+        glued: Vec::new(),
+        modelled: None,
+        depth: 0,
+        group_ordinal: None,
+        onto: resolve_onto(r, pass),
+        given: group_given(pass),
+        notes: PageNotes::new(source),
+    }
+}
 
 /// The names and ids connectors on the page can use.
-pub(super) fn connector_ids<'t>(pass: &Pass1<'t>) -> connectors::Ids<'t> {
+fn connector_ids<'t>(pass: &Pass1<'t>) -> connectors::Ids<'t> {
     // A connector names a shape the page models.
     let mut ids = connectors::Ids::default();
     for (name, key) in &pass.names {
@@ -49,7 +69,7 @@ pub(super) fn connector_ids<'t>(pass: &Pass1<'t>) -> connectors::Ids<'t> {
 }
 
 /// The page's index holds what names the points of **every** group whose entry says it, glued to or not (a save compares it with what it writes).
-pub(super) fn group_glue(pass: &Pass1<'_>) -> HashMap<u32, GroupGlue> {
+fn group_glue(pass: &Pass1<'_>) -> HashMap<u32, GroupGlue> {
     pass.bound.glue.iter().filter_map(|(key, glue)| pass.numbers.get(key).filter(|n| n.modelled && !n.copy).map(|n| (n.id, *glue))).collect()
 }
 
@@ -63,52 +83,67 @@ fn group_given(pass: &Pass1<'_>) -> GivenNames {
 }
 
 /// The ends that name another connector are glued to a row at the place the file draws them.
-pub(super) fn resolve_onto<'t>(r: &mut Reader, pass: &Pass1<'t>) -> onto::Onto {
+fn resolve_onto<'t>(r: &mut Reader, pass: &Pass1<'t>) -> onto::Onto {
     let onto = onto::resolve(&pass.seen, &pass.names, |key| pass.numbers.get(&key).filter(|n| n.modelled).map(|n| n.id));
     r.ring_steps(onto.steps);
     onto
 }
 
-/// The glue DiaCraft's data carries is a `Connect` row of the page when the shape it names is on the page, and none when it is not (a shape of the file the data was made for is gone, or
-/// the data was written by hand): one look in a set of the page's modelled `ID`s for the page, made when there is any glue.
-pub(super) fn finish_glue(r: &mut Reader, sc: &mut Scope<'_, '_>) -> Result<(), OdgError> {
-    if !sc.glued.is_empty() {
-        sc.modelled_ids();
-        let held = sc.modelled.take().unwrap_or_default();
-        let mut missing: u64 = 0;
-        for connect in std::mem::take(&mut sc.glued) {
-            if held.contains(&connect.to_sheet) {
-                sc.connects.push(connect);
-            } else {
-                missing = missing.saturating_add(1);
-            }
-        }
-        if missing > 0 {
-            r.warn_counted("diacraft_glue_target_missing", missing, || {
-                "a segment's glue in DiaCraft's data names a shape the page does not hold, and is left out".to_owned()
-            });
-        }
-    }
-    Ok(())
+/// The rows of the page for the glued ends of the shapes that are on it.
+pub(super) fn finish_glue(r: &mut Reader, sc: &mut Scope<'_, '_>) -> Vec<Connect> {
+    rows_since(r, sc, (0, 0))
 }
 
-/// The shapes of the page in their order ([`sort_shapes`]). **The groups that the file holds under another name than they were given have their own again**, now that everything the file finds by its
-/// names is found. The shapes of a master page say that they are read from `styles.xml`. → the shapes, and the two names of each such group.
-pub(super) fn sorted_under_given_names(
-    r: &mut Reader,
-    shapes: Vec<Built>,
-    pass: &Pass1<'_>,
-    source: PageSource,
-) -> Result<(Vec<Arc<Shape>>, GivenNames), OdgError> {
-    let mut sorted = sort_shapes(shapes);
-    let given = group_given(pass);
-    crate::given::put_back(&mut sorted, &given);
-    if matches!(source, PageSource::MasterPage(_)) {
-        for shape in &mut sorted {
-            say_in_styles(r, shape, MAX_SHAPE_DEPTH)?;
+/// Takes the rows of the glued ends that were found after the first `connects` that the markup states and the first `glued` that DiaCraft's data carries. **The glue DiaCraft's data carries is a `Connect`
+/// row of the page when the shape it names is on the page**, and none when it is not (a shape of the file the data was made for is gone, or the data was written by hand): one look in a set of the page's
+/// modelled `ID`s, made when there is any such glue.
+pub(super) fn rows_since(r: &mut Reader, sc: &mut Scope<'_, '_>, (connects, glued): (usize, usize)) -> Vec<Connect> {
+    let mut rows = sc.connects.split_off(connects.min(sc.connects.len()));
+    let carried = sc.glued.split_off(glued.min(sc.glued.len()));
+    if carried.is_empty() {
+        return rows;
+    }
+    let held = sc.modelled_ids();
+    let found = rows.len().saturating_add(carried.len());
+    rows.extend(carried.into_iter().filter(|connect| held.contains(&connect.to_sheet)));
+    let missing = found.saturating_sub(rows.len());
+    if missing > 0 {
+        r.warn_counted("diacraft_glue_target_missing", missing as u64, || {
+            "a segment's glue in DiaCraft's data names a shape the page does not hold, and is left out".to_owned()
+        });
+    }
+    rows
+}
+
+/// The shapes of the page in their order ([`sort_shapes`]), each as it stands on the page. In a read in parts they are outlines, which are that already, and deleted-member markers.
+pub(super) fn sorted_on_the_page(r: &mut Reader, sc: &Scope<'_, '_>, shapes: Vec<Built>) -> Result<Vec<Arc<Shape>>, OdgError> {
+    let sorted = sort_shapes(shapes);
+    let in_parts = r.scope.taking().as_mut().map(|taking| taking.in_order(sc.index.source, numbers_met(&sorted))).is_some();
+    sorted.into_iter().map(|(_, shape)| if in_parts && !shape.del { Ok(shape) } else { as_on_the_page(r, sc, shape) }).collect()
+}
+
+/// Of each shape of `sorted` that is no marker, its number among those, in the order they were met in.
+fn numbers_met(sorted: &[(usize, Arc<Shape>)]) -> Vec<usize> {
+    let mut order: Vec<(usize, usize)> =
+        sorted.iter().filter(|(_, shape)| !shape.del).map(|(at, _)| *at).enumerate().map(|(n, at)| (at, n)).collect();
+    order.sort_unstable();
+    let mut numbers = vec![0; order.len()];
+    for (met, (_, n)) in order.into_iter().enumerate() {
+        if let Some(slot) = numbers.get_mut(n) {
+            *slot = met;
         }
     }
-    Ok((sorted, given))
+    numbers
+}
+
+/// The shape `shape`, read whole, as it stands on its page. **The groups that the file holds under another name than they were given have their own again**, now that everything that the file finds by
+/// the name of a group in `shape` is found. A shape of a master page says that it was read from `styles.xml`.
+pub(super) fn as_on_the_page(r: &mut Reader, sc: &Scope<'_, '_>, mut shape: Arc<Shape>) -> Result<Arc<Shape>, OdgError> {
+    crate::members::given::put_back(std::slice::from_mut(&mut shape), &sc.given);
+    if matches!(sc.index.source, PageSource::MasterPage(_)) {
+        say_in_styles(r, &mut shape, MAX_SHAPE_DEPTH)?;
+    }
+    Ok(shape)
 }
 
 /// Says of `shape`, and of its members down to `levels` levels, that it was read from `styles.xml` ([`diacraft_doc::OdfShape::in_styles`]), where it holds what the file said: a shape that holds
@@ -131,10 +166,10 @@ fn say_in_styles(r: &mut Reader, shape: &mut Arc<Shape>, levels: usize) -> Resul
     Ok(())
 }
 
-/// By `draw:z-index` where present, a shape without one at its document position, document order breaking ties.
-fn sort_shapes(mut shapes: Vec<Built>) -> Vec<Arc<Shape>> {
+/// By `draw:z-index` where present, a shape without one at its document position, document order breaking ties. Each with its place in the document.
+fn sort_shapes(mut shapes: Vec<Built>) -> Vec<(usize, Arc<Shape>)> {
     let mut order: Vec<(i64, usize)> = shapes.iter().enumerate().map(|(at, b)| (b.z.unwrap_or(at as i64), at)).collect();
     order.sort_unstable();
     let mut taken: Vec<Option<Built>> = shapes.drain(..).map(Some).collect();
-    order.iter().filter_map(|(_, at)| taken.get_mut(*at).and_then(Option::take)).map(|b| Arc::new(b.shape)).collect()
+    order.iter().filter_map(|(_, at)| Some((*at, Arc::new(taken.get_mut(*at)?.take()?.shape)))).collect()
 }

@@ -495,3 +495,24 @@ fn enter_on_a_row_of_the_list_selects_it_and_pastes_nothing() {
     assert_eq!((&state["phase"], &state["selected"]), (&json!("listed"), &json!("png")), "Enter pasted too");
     assert_eq!(shapes(&w), 0);
 }
+
+/// The step of Paste Special's OK is Paste Special, for another program's content and for DiaCraft's own shapes; Ctrl+V's is Paste.
+#[test]
+fn the_ok_of_paste_special_is_paste_special_and_a_plain_paste_is_paste() {
+    let label = |w: &Window| w.state().session().history().and_then(|h| h.next_undo_label()).map(str::to_owned);
+    let desk = Shared::default();
+    let mut w = window(blank(), 1, &desk, false);
+    svg_png_and_text(&desk);
+    ctrl_alt_v(&mut w);
+    hit(&mut w, "paste_special.ok");
+    assert_eq!(label(&w).as_deref(), Some("Paste Special"), "what another program put there");
+    // DiaCraft's own shapes go through `edit.paste`.
+    let pasted = document(&w).page(1).unwrap().shapes.iter().next_back().unwrap().id;
+    run_command(&mut w, "edit.select", json!({"ids": [pasted]}));
+    run_command(&mut w, "clipboard.copy", Value::Null);
+    ctrl_alt_v(&mut w);
+    hit(&mut w, "paste_special.ok");
+    assert_eq!(label(&w).as_deref(), Some("Paste Special"), "DiaCraft's shapes");
+    run_command(&mut w, "clipboard.paste", Value::Null);
+    assert_eq!(label(&w).as_deref(), Some("Paste"));
+}

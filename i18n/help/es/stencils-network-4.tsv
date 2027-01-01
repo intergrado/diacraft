@@ -1,0 +1,23 @@
+# Translations of a help topic: context, English and translation, separated by tabs.
+# Original AI-assisted translation written for DiaCraft from the meaning of the English page, by the Spanish style note of docs/translating.md and the glossary
+# of the window's Spanish catalog. No other program's translation was consulted.
+title	Network stencils: R to S	Catálogos de Red: de la R a la S
+summary	Shapes for network, rack and cloud diagrams: routers, switches, firewalls, servers, computers, rack equipment, LDAP entries, cloud services and Kubernetes.	Formas para diagramas de red, de bastidores y de nube: enrutadores, conmutadores, cortafuegos, servidores, computadoras, equipos de bastidor, entradas LDAP, servicios en la nube y Kubernetes.
+keywords	network, network diagram, router, switch, hub, firewall, wireless, server, server rack, rack, rack unit, cabinet, patch panel, ups, computer, laptop, monitor, printer, phone, internet, ldap, directory, data center, cloud, cloud architecture, virtual machine, storage, container, kubernetes, k8s	red, diagrama de red, red lan, enrutador, router, conmutador, switch, concentrador, cortafuegos, firewall, inalámbrico, servidor, bastidor de servidores, rack, gabinete, panel de conexiones, sai, ups, computadora, portátil, impresora, teléfono, internet, ldap, directorio, centro de datos, nube, arquitectura en la nube, máquina virtual, almacenamiento, contenedor, kubernetes
+description	R to S: Every shape in DiaCraft's Network stencils, for network, rack and cloud diagrams: a picture of each stencil and the names of all its shapes.	De la R a la S: todas las formas de los catálogos de Red de DiaCraft, para diagramas de red, de bastidores y de nube: imágenes y nombres de las formas.
+para	Draw a network, a server rack or a system in the cloud. Start with [Network and Peripherals](stencil:network) or with the template **Basic Network Diagram** in File, New. The template **Rack Diagram** opens the rack equipment, and **Cloud Architecture Diagram** the cloud stencils. [Draw a network, a rack or a directory](topic:network) explains how to join devices and fill a rack.	Dibuje una red, un bastidor de servidores o un sistema en la nube. Empiece con [Network and Peripherals](stencil:network) o con la plantilla **Diagrama de red básico** en Archivo, Nuevo. La plantilla **Diagrama de bastidores** abre los equipos de bastidor, y **Diagrama de arquitectura en la nube**, los catálogos de la nube. [Dibujar una red, un bastidor o un directorio](topic:network) explica cómo unir los dispositivos y llenar un bastidor.
+heading	Rack Mounted Servers	Rack Mounted Servers
+para	17 shapes. [Open this stencil](stencil:rack-servers)	17 formas. [Abrir este catálogo](stencil:rack-servers)
+alt	Shapes of Rack Mounted Servers	Formas de Rack Mounted Servers
+heading	Rack Mounted Servers - 3D	Rack Mounted Servers - 3D
+para	17 shapes. [Open this stencil](stencil:rack-servers-3d)	17 formas. [Abrir este catálogo](stencil:rack-servers-3d)
+alt	Shapes of Rack Mounted Servers - 3D	Formas de Rack Mounted Servers - 3D
+heading	Rack-mounted Equipment	Rack-mounted Equipment
+para	19 shapes. [Open this stencil](stencil:rack-equipment)	19 formas. [Abrir este catálogo](stencil:rack-equipment)
+alt	Shapes of Rack-mounted Equipment	Formas de Rack-mounted Equipment
+heading	Servers	Servers
+para	17 shapes. [Open this stencil](stencil:servers)	17 formas. [Abrir este catálogo](stencil:servers)
+alt	Shapes of Servers	Formas de Servers
+heading	Servers - 3D	Servers - 3D
+para	17 shapes. [Open this stencil](stencil:servers-3d)	17 formas. [Abrir este catálogo](stencil:servers-3d)
+alt	Shapes of Servers - 3D	Formas de Servers - 3D

@@ -1,6 +1,9 @@
 use std::sync::Arc;
 
-use diacraft_doc::{Document, Format, MAX_SHAPE_DEPTH, Master, Page, Part, PartRole, RawAttrs, Rel, Shape, SharedVec, VSDX_OBJECT_FOLDERS, VsdxHeld};
+use diacraft_doc::{
+    Document, Format, MAX_SHAPE_DEPTH, Master, Page, Part, PartRole, Passthrough, Placed, RawAttrs, RawElement, RawNode, Rel, Shape, ShapeType,
+    SharedVec, TableMark, VSDX_OBJECT_FOLDERS, VsdxHeld, looks_stamp, words_stamp,
+};
 
 use super::super::tests::{chain, group, list_of};
 use super::super::{MAX_STEPS, TOO_BIG};
@@ -172,4 +175,60 @@ fn a_name_says_a_part_is_a_file_of_an_object_in_any_format() {
             assert_eq!(counted(format, name).1, 0, "{format:?} {name}");
         }
     }
+}
+
+/// An element with these children.
+fn element(name: &str, children: Vec<RawNode>) -> RawNode {
+    RawNode::Element(RawElement { name: Arc::from(name), attrs: RawAttrs::default(), children })
+}
+
+/// A shape of `kind` with the mark of a table, whose frame keeps `nodes`.
+fn marked(kind: ShapeType, nodes: Vec<RawNode>) -> Shape {
+    let mark = TableMark {
+        row_growth: Vec::new(),
+        open_columns: Vec::new(),
+        open_rows: false,
+        rows: 1,
+        columns: 1,
+        column_widths: vec![1.0],
+        row_heights: vec![1.0],
+        looks: looks_stamp(std::iter::empty()),
+        words: words_stamp(std::iter::empty()),
+    };
+    let mut shape = Shape::new(1);
+    shape.kind = kind;
+    let data = shape.ext.make_mut();
+    data.odf.held.extend(mark.held());
+    data.odf.kept.kept = Passthrough::from_nodes(nodes.into_iter().map(|node| Placed { after: 0, node }).collect());
+    shape
+}
+
+/// The names of the elements the only shape of the drawing keeps, those inside them too, when the objects of an `.odg` are left out of it.
+fn left_of_it(shape: Shape) -> Vec<String> {
+    let doc = page_of(vec![shape]);
+    let (out, left) = without_objects(&doc, Format::Vsdx).unwrap().expect("an object is left out");
+    assert_eq!(left.shapes, 1);
+    let page = out.pages.get(0).unwrap();
+    let data = page.shapes.get(0).unwrap().ext.get();
+    let mut nodes: Vec<&RawNode> = data.into_iter().flat_map(|data| data.odf.kept.kept.iter().map(|placed| &placed.node)).collect();
+    let mut names = Vec::new();
+    while let Some(node) = nodes.pop() {
+        if let RawNode::Element(element) = node {
+            names.push(element.name.to_string());
+            nodes.extend(element.children.iter());
+        }
+    }
+    names.sort();
+    names
+}
+
+/// A file may put the mark of a table on any group, so the mark spares the table's own element and nothing that hides with it.
+#[test]
+fn a_table_stays_when_the_objects_are_left_out_and_no_object_hides_in_it_or_beside_it() {
+    let cell = element("table:table-cell", vec![element("draw:frame", vec![element("draw:object-ole", vec![]), element("draw:image", vec![])])]);
+    let table = element("table:table", vec![element("table:table-row", vec![cell])]);
+    let beside = element("draw:floating-frame", vec![]);
+    let names = left_of_it(marked(ShapeType::Group, vec![table.clone(), beside]));
+    assert_eq!(names, ["draw:frame", "draw:image", "table:table", "table:table-cell", "table:table-row"]);
+    assert_eq!(left_of_it(marked(ShapeType::Foreign, vec![table])), Vec::<String>::new(), "a mark on a shape that is no group spares nothing");
 }

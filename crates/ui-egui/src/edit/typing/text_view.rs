@@ -30,18 +30,20 @@ use kurbo::{Affine, Point, Rect as PaperRect};
 
 use crate::canvas::page_drawing::PageFrame;
 use crate::edit::Cx;
+use crate::edit::typing::text::typed::Changes;
 use crate::window::theme::Tokens;
 
 /// The longest side of a picture the editor draws, in device pixels, whatever the graphics back end takes.
 const MOST_SIDE_PX: f32 = 4096.0;
 
-/// What a drawing and a layout are made from: which drawing and which of its revisions, what is edited, and the characters in the editor.
+/// What a drawing and a layout are made from: which drawing and which of its revisions, what is edited, and what was typed: the characters, the places that changed and the formats.
 #[derive(Clone, PartialEq)]
 struct Key {
     generation: u64,
     revision: u64,
     target: Target,
-    text: String,
+    /// `None` for the page under the editor, which does not change with each character typed.
+    typed: Option<Arc<Changes>>,
 }
 
 /// A picture the editor drew, kept while what it was drawn from stays the same.

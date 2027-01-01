@@ -4,8 +4,10 @@ use std::sync::Arc;
 
 use diacraft_engine::draw::data_graphic::definition::{Definition, Item, ItemType};
 use diacraft_engine::shown;
+use diacraft_i18n::tl;
 use serde_json::{Value, json};
 
+use crate::features::data::graphic_captions::shown_caption;
 use crate::features::data::graphic_item::{PageField, item_params};
 
 use super::Scope;
@@ -38,14 +40,14 @@ pub(crate) struct DataGraphicEditDialog {
 impl DataGraphicEditDialog {
     pub(super) fn title(&self) -> String {
         match &self.name {
-            Some(name) => format!("Edit Data Graphic: {}", shown(name, 64)),
-            None => "New Data Graphic".to_owned(),
+            Some(name) => tl!("Edit Data Graphic: {name}").replace("{name}", &shown(name, 64)),
+            None => tl!("New Data Graphic").to_owned(),
         }
     }
 
     /// Why OK and Apply are quiet.
     pub(super) fn why(&self) -> Option<&'static str> {
-        (self.name.is_none() && self.draft.items.is_empty()).then_some("Add an item with New Item.")
+        (self.name.is_none() && self.draft.items.is_empty()).then_some(tl!("Add an item with New Item."))
     }
 
     /// Whether anything is changed since the dialog opened or Apply last sent it: the draft, or Only selected shapes chosen.
@@ -83,9 +85,9 @@ impl DataGraphicEditDialog {
         if item.kind == ItemType::ColorByValue {
             String::new()
         } else if item.use_default_position {
-            "Default".to_owned()
+            tl!("Default").to_owned()
         } else {
-            format!("{}, {}", item.position.horizontal.caption(), item.position.vertical.caption())
+            format!("{}, {}", shown_caption(item.position.horizontal.caption()), shown_caption(item.position.vertical.caption()))
         }
     }
 

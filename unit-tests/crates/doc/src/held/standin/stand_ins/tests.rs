@@ -22,3 +22,14 @@ fn a_stand_in_is_found_by_its_own_picture_and_is_no_content() {
     held.insert_within(Arc::clone(&a), media("image/png", b"pngs!"), false, (1, 4));
     assert_eq!(held.png(&a).map(|m| m.bytes.len()), Some(4), "no room for more bytes");
 }
+
+#[test]
+fn a_vsdx_file_shows_no_png_for_a_picture_it_holds_as_it_is() {
+    let (svg, tiff) = (media("image/svg+xml", b"<svg/>"), media("image/tiff", b"II*\0rest"));
+    let png = media("image/png", b"png");
+    let mut held = StandIns::default();
+    held.insert(Arc::clone(&svg), Arc::clone(&png), true);
+    held.insert(Arc::clone(&tiff), Arc::clone(&png), true);
+    assert!(held.png_for_vsdx(&svg).is_some());
+    assert_eq!((held.png(&tiff).is_some(), held.png_for_vsdx(&tiff)), (true, None));
+}

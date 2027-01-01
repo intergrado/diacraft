@@ -6,9 +6,14 @@
 //! guarded shape is left alone and listed, and a path it cannot read keeps its rows ([`Reversal::geometry_kept`]). One walk of the page finds the
 //! shapes; at most [`MAX_REVERSE_ROWS`] rows are read for the call, and of a shape what [`read_path`] reads; one batch of writes, one pass over the
 //! `Connect` rows and one commit do the rest.
+//!
+//! A shape with a figure of its own ([`own_figure`]) is turned over whole ([`whole`]), after the others: its rows are not written.
 
+mod own_figure;
+mod own_words;
 mod phases;
 mod rows;
+mod whole;
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -18,13 +23,18 @@ use diacraft_doc::{
 };
 use kurbo::{Affine, Point};
 
+use self::own_figure::OwnFigures;
+use self::own_words::OwnWords;
 use self::rows::reverse_rows;
-use crate::draw::carried::{NewSection, OldSection, Path, SAME, carried_sections, label_pins, read_path};
+use self::whole::Whole;
+use crate::draw::carried::{NewSection, OldSection, Path, SAME, carried_sections, read_path};
 use crate::draw::label;
 use crate::draw::read::{Pose, Reader};
 use crate::draw::route::P;
 use crate::draw::scan;
 use crate::draw::shapeops::{CRow, NurbsKnots};
+use crate::draw::text_block::block_number;
+use crate::draw::text_edit::stored_parts;
 use crate::draw::{Problem, page_mut, require_page};
 use crate::stencil::number_text;
 
@@ -62,24 +72,39 @@ struct Label {
     angle: f64,
 }
 
-/// A shape to reverse, with what was read of it before anything was written.
-struct Plan {
+/// A shape to reverse as it was before anything was written, and what its ends become.
+struct Ends {
     id: u32,
     at: ShapeRef,
     sheet: SheetRef,
     pose: Pose,
-    size: P,
     /// The cells that swap: each name and the cell it is given.
     cells: Vec<(&'static str, Cell)>,
+}
+
+/// A shape to reverse whose drawing stays where it is on the page, with what was read of it before anything was written.
+struct Plan {
+    ends: Ends,
+    size: P,
     path: Path,
     label: Option<Label>,
 }
 
 /// What a shape comes to before anything is written.
 enum Verdict {
+    /// Its path and its label are carried to its new frame.
     Reverse(Box<Plan>),
+    /// It has a figure of its own, and goes over whole.
+    TurnOver(Box<Whole>),
     Locked,
     Skip(String),
+}
+
+/// What one call may still read of the shapes it is given.
+struct Reading {
+    /// The rows of the paths to carry.
+    rows: usize,
+    figures: OwnFigures,
 }
 
 /// What the swap writes of one shape after the frame has been worked out again: the rows of each section that its path changes, and the label's cells.
@@ -97,11 +122,22 @@ impl Reversal {
         reasons.extend(self.locked.iter().map(|id| protected_words(*id)));
         match reasons.as_slice() {
             [only] => only.clone(),
-            [] => format!("none of the {named} shapes named has a begin and an end to swap"),
+            [] => crate::counted!(
+                named,
+                "none of the {n} shapes named has a begin and an end to swap",
+                "none of the {n} shapes named has a begin and an end to swap",
+            ),
             many => {
-                let more = many.len().saturating_sub(3);
-                let tail = if more > 0 { format!("; and {more} more") } else { String::new() };
-                format!("none of the {named} shapes named could be reversed: {}{tail}", many.iter().take(3).cloned().collect::<Vec<_>>().join("; "))
+                let mut list = many.iter().take(3).cloned().collect::<Vec<_>>().join("; ");
+                if many.len() > 3 {
+                    list.push_str(&format!("; and {} more", many.len() - 3));
+                }
+                crate::counted!(
+                    named,
+                    "none of the {n} shapes named could be reversed: {words}",
+                    "none of the {n} shapes named could be reversed: {words}",
+                    words = list
+                )
             }
         }
     }
@@ -109,24 +145,31 @@ impl Reversal {
     /// What the call did, in a sentence or two.
     pub fn says(&self) -> String {
         let mut words = match self.reversed.as_slice() {
-            [only] => format!("Reversed shape {only}: its begin and end are swapped, with their glue, and the arrows stay on the ends of the path."),
-            many => format!(
-                "Reversed {} shapes: their begin and end are swapped, with their glue, and the arrows stay on the ends of the path.",
-                many.len()
+            [only] => format!(
+                crate::said!("Reversed shape {only}: its begin and end are swapped, with their glue, and the arrows stay on the ends of the path."),
+                only = only
+            ),
+            many => crate::counted!(
+                many.len(),
+                "Reversed {n} shapes: their begin and end are swapped, with their glue, and the arrows stay on the ends of the path.",
+                "Reversed {n} shapes: their begin and end are swapped, with their glue, and the arrows stay on the ends of the path.",
             ),
         };
         if !self.geometry_kept.is_empty() {
-            words.push_str(&format!(
-                " The path of shape {} could not be reversed (its rows are of a kind this command does not carry over, or too many), so it is drawn from its new begin as its own rows say.",
-                listed(&self.geometry_kept)
-            ));
+            words = format!(
+                crate::said!(
+                    "{why} The path of shape {shapes} could not be reversed (its rows are of a kind this command does not carry over, or too many), so it is drawn from its new begin as its own rows say."
+                ),
+                why = words,
+                shapes = listed(&self.geometry_kept)
+            );
         }
         let left: Vec<u32> = self.locked.iter().copied().chain(self.skipped.iter().map(|k| k.id)).collect();
-        if !left.is_empty() {
-            let (what, were) = if left.len() == 1 { ("shape", "it was") } else { ("shapes", "they were") };
-            words.push_str(&format!(" Left as {were}: {what} {}.", listed(&left)));
+        match left.len() {
+            0 => words,
+            1 => format!(crate::said!("{why} Left as it was: shape {shapes}."), why = words, shapes = listed(&left)),
+            _ => format!(crate::said!("{why} Left as they were: shapes {shapes}."), why = words, shapes = listed(&left)),
         }
-        words
     }
 }
 
@@ -140,7 +183,7 @@ fn listed(ids: &[u32]) -> String {
 }
 
 fn protected_words(id: u32) -> String {
-    format!("shape {id} has its begin or end protected (LockBegin or LockEnd), so it is left as it is")
+    format!(crate::said!("shape {id} has its begin or end protected (LockBegin or LockEnd), so it is left as it is"), id = id)
 }
 
 // ------------------------------------------------------------------ the formulas
@@ -258,26 +301,11 @@ fn reverse_nurbs(back: Point, knots: &NurbsKnots, last_knot: f64, degree: f64, v
     })
 }
 
-/// Judges the shape `id` at `at`.
-fn judge(reader: &Reader<'_>, doc: &Document, id: u32, at: &ShapeRef, budget: &mut usize) -> Verdict {
-    let sheet = SheetRef::Shape(at.clone());
-    let Some(shape) = doc.shape(at) else { return Verdict::Skip(format!("shape {id} is not there")) };
-    if !reader.is_one_d(&sheet) {
-        return Verdict::Skip(format!("shape {id} is not a connector or a line: it has no begin and end to swap"));
-    }
-    if reader.number(&sheet, "LockBegin") != 0.0 || reader.number(&sheet, "LockEnd") != 0.0 {
-        return Verdict::Locked;
-    }
-    let guarded = PAIRS
-        .iter()
-        .flat_map(|(a, b)| [*a, *b])
-        .any(|name| reader.resolver().resolve(&sheet, &CellAddr::direct(name)).is_some_and(|found| found.formula.cell.is_some_and(Cell::is_guarded)));
-    if guarded {
-        return Verdict::Skip(format!("shape {id} has a cell of its begin or end that GUARD protects, so its ends cannot be swapped"));
-    }
+/// The cells that swap on the shape `id`, whose sheet is `sheet`, each with what it is given; else why its ends cannot swap, in words.
+fn swapped_cells(reader: &Reader<'_>, shape: &Shape, sheet: &SheetRef, id: u32) -> Result<Vec<(&'static str, Cell)>, String> {
     let mut cells: Vec<(&'static str, Cell)> = Vec::with_capacity(6);
     for (a, b) in PAIRS {
-        let (moved_a, moved_b) = (moved_cell(reader, shape, &sheet, a), moved_cell(reader, shape, &sheet, b));
+        let (moved_a, moved_b) = (moved_cell(reader, shape, sheet, a), moved_cell(reader, shape, sheet, b));
         match (moved_a, moved_b) {
             (Some(x), Some(y)) => {
                 if x != y {
@@ -296,24 +324,53 @@ fn judge(reader: &Reader<'_>, doc: &Document, id: u32, at: &ShapeRef, budget: &m
                 cells.push((b, Cell::constant(Value::from_text("0"))));
             }
             _ if a == "BegTrigger" => {}
-            _ => return Verdict::Skip(format!("shape {id} has a begin or end cell that holds no value, so its ends cannot be swapped")),
+            _ => return Err(format!(crate::said!("shape {id} has a begin or end cell that holds no value, so its ends cannot be swapped"), id = id)),
         }
     }
-    let size = (reader.number(&sheet, "Width"), reader.number(&sheet, "Height"));
-    // The block is worked out for the turned frame when there is text, or a place or angle of its own for text typed later.
-    let block = shape.text.is_some() || ["TxtAngle", "TxtPinX", "TxtPinY"].iter().any(|name| shape.sheet.cells.contains_key(&CellName::new(name)));
-    let label =
-        block.then(|| Label { pin: (reader.number(&sheet, "TxtPinX"), reader.number(&sheet, "TxtPinY")), angle: reader.number(&sheet, "TxtAngle") });
-    Verdict::Reverse(Box::new(Plan {
-        id,
-        at: at.clone(),
-        sheet: sheet.clone(),
-        pose: reader.pose(&sheet),
-        size,
-        cells,
-        path: read_path(reader, at, budget),
-        label,
-    }))
+    Ok(cells)
+}
+
+/// Judges the shape `id` at `at`.
+fn judge(reader: &Reader<'_>, doc: &Document, id: u32, at: &ShapeRef, reading: &mut Reading) -> Verdict {
+    let sheet = SheetRef::Shape(at.clone());
+    let Some(shape) = doc.shape(at) else { return Verdict::Skip(format!(crate::said!("shape {id} is not there"), id = id)) };
+    if !reader.is_one_d(&sheet) {
+        return Verdict::Skip(format!(crate::said!("shape {id} is not a connector or a line: it has no begin and end to swap"), id = id));
+    }
+    if reader.number(&sheet, "LockBegin") != 0.0 || reader.number(&sheet, "LockEnd") != 0.0 {
+        return Verdict::Locked;
+    }
+    let guarded = PAIRS
+        .iter()
+        .flat_map(|(a, b)| [*a, *b])
+        .any(|name| reader.resolver().resolve(&sheet, &CellAddr::direct(name)).is_some_and(|found| found.formula.cell.is_some_and(Cell::is_guarded)));
+    if guarded {
+        return Verdict::Skip(format!(
+            crate::said!("shape {id} has a cell of its begin or end that GUARD protects, so its ends cannot be swapped"),
+            id = id
+        ));
+    }
+    let cells = match swapped_cells(reader, shape, &sheet, id) {
+        Ok(cells) => cells,
+        Err(why) => return Verdict::Skip(why),
+    };
+    // The block is worked out for the turned frame when the shape shows text, its own or its master's, or holds a place or an angle for text typed later.
+    // A master's pins are the shape's too: they stay where they are in a frame that turns.
+    let block = shape.text.is_some()
+        || !stored_parts(reader.resolver(), at).is_empty()
+        || shape.sheet.cells.contains_key(&CellName::new("TxtAngle"))
+        || label::PINS.iter().any(|(name, _)| reader.is_set(&sheet, &CellAddr::direct(name)));
+    let ends = Ends { id, at: at.clone(), pose: reader.pose(&sheet), sheet, cells };
+    if reading.figures.holds(reader, at, shape) {
+        let words = block.then(|| OwnWords::read(reader, &ends));
+        return Verdict::TurnOver(Box::new(Whole { ends, words }));
+    }
+    // Where no sheet holds a pin cell, the pin is where the formula puts it.
+    let pin = |name| block_number(reader, &ends.sheet, name);
+    let label = block.then(|| Label { pin: (pin("TxtPinX"), pin("TxtPinY")), angle: reader.number(&ends.sheet, "TxtAngle") });
+    let size = (reader.number(&ends.sheet, "Width"), reader.number(&ends.sheet, "Height"));
+    let path = read_path(reader, at, crate::draw::hand::MAX_ROWS, false, &mut reading.rows);
+    Verdict::Reverse(Box::new(Plan { ends, size, path, label }))
 }
 
 // ------------------------------------------------------------------ the writes
@@ -321,30 +378,39 @@ fn judge(reader: &Reader<'_>, doc: &Document, id: u32, at: &ShapeRef, budget: &m
 /// The sections of the shape's reversed path, or `None` when a row cannot be carried over. A path the rows draw the other way already (a straight line)
 /// is left as it is, with its formulas.
 fn reversed_path(plan: &Plan, sections: &[OldSection], map: Affine) -> Option<Vec<NewSection>> {
-    carried_sections(sections, plan.size, map, plan.size.0, |rows| reverse_rows(&rows))
+    carried_sections(sections, plan.size, map, plan.size, |rows| reverse_rows(&rows))
 }
 
-/// The cells that keep the label where it is on the page and the way it lies there, for the frame the shape has now (`new`) and the one it had (`plan.pose`). A pin that a
+/// The `TxtAngle` with which a text block that lay at `angle` in the frame `old` runs the same way on the page in the frame `new`. The block lies at the shape's angle with `TxtAngle` added,
+/// or taken off under one flip.
+fn turned_angle(old: &Pose, angle: f64, new: &Pose) -> f64 {
+    let net = if old.flip_x == old.flip_y { old.angle + angle } else { old.angle - angle };
+    if new.flip_x == new.flip_y { net - new.angle } else { new.angle - net }
+}
+
+/// The cells that keep the label where it is on the page and the way it lies there, for the frame the shape has now (`new`) and the one it had (`plan.ends.pose`). A pin that a
 /// formula drives keeps it, and its number goes where [`label::pin_cell`] says, as a reroute writes it.
 fn label_writes(plan: &Plan, label: &Label, map: Affine, new: &Pose, reader: &Reader<'_>) -> Vec<(SheetRef, CellWrite)> {
     let at = map * Point::new(label.pin.0, label.pin.1);
-    let flipped = plan.pose.flip_x != plan.pose.flip_y;
-    // The text block lies at the shape's angle with `TxtAngle` added, or taken off under one flip.
-    let net = if flipped { plan.pose.angle - label.angle } else { plan.pose.angle + label.angle };
-    let turn = if flipped { new.angle - net } else { net - new.angle };
     let mut writes = Vec::new();
     let mut put = |addr: CellAddr, want: f64| {
         let edit = CellEdit::Value(Value::from_text(&number_text(want)));
-        writes.push((plan.sheet.clone(), CellWrite { addr, edit, origin: WriteOrigin::Drawing }));
+        writes.push((plan.ends.sheet.clone(), CellWrite { addr, edit, origin: WriteOrigin::Drawing }));
     };
-    for (addr, want) in label_pins(reader, &plan.sheet, at) {
-        put(addr, want);
+    // A pin is written only where it has to change: a pin cell that no sheet holds, and whose formula puts it there, is left to follow the line.
+    for ((name, creation), want) in label::PINS.into_iter().zip([at.x, at.y]) {
+        let Some(addr) = label::pin_cell(reader, &plan.ends.sheet, name, creation) else { continue };
+        let now =
+            if addr == CellAddr::direct(name) { block_number(reader, &plan.ends.sheet, name) } else { reader.addr_number(&plan.ends.sheet, &addr) };
+        if want.is_finite() && (now - want).abs() > SAME {
+            put(addr, want);
+        }
     }
-    let want = label::wrapped(turn);
+    let want = label::wrapped(turned_angle(&plan.ends.pose, label.angle, new));
     // A label laid along its line keeps following it: its formula is turned over with the ends, and not replaced by the angle it shows now.
     let laid = reader
         .resolver()
-        .resolve(&plan.sheet, &CellAddr::direct("TxtAngle"))
+        .resolve(&plan.ends.sheet, &CellAddr::direct("TxtAngle"))
         .and_then(|found| found.formula.cell)
         .and_then(|cell| cell.formula.text());
     if let Some(formula) = laid.and_then(label::reversed_along_path)
@@ -352,44 +418,49 @@ fn label_writes(plan: &Plan, label: &Label, map: Affine, new: &Pose, reader: &Re
     {
         let formula = diacraft_formula::parse(&formula).into();
         let edit = CellEdit::Formula { formula, value: Some(Value::from_text(&number_text(want))) };
-        writes.push((plan.sheet.clone(), CellWrite { addr: CellAddr::direct("TxtAngle"), edit, origin: WriteOrigin::Drawing }));
-    } else if want.is_finite() && label::wrapped(reader.number(&plan.sheet, "TxtAngle") - want).abs() > SAME {
+        writes.push((plan.ends.sheet.clone(), CellWrite { addr: CellAddr::direct("TxtAngle"), edit, origin: WriteOrigin::Drawing }));
+    } else if want.is_finite() && label::wrapped(reader.number(&plan.ends.sheet, "TxtAngle") - want).abs() > SAME {
         put(CellAddr::direct("TxtAngle"), want);
     }
     writes
 }
 
 /// Reverses the begin and the end of the one-dimensional shapes `ids` of page `page`. Each shape that has a begin and an end, whose `LockBegin` and
-/// `LockEnd` are off and no cell of whose ends `GUARD` protects, is reversed; the others are left as they are and said in the answer. All or nothing as an edit: an error leaves
-/// the document as it was. A page or a shape that is not there is an error, in words.
+/// `LockEnd` are off and no cell of whose ends `GUARD` protects, is reversed; the others are left as they are and said in the answer. A shape with a figure of its own goes over whole,
+/// after the others, so that what is glued to its points is routed again to where they are then. All or nothing as an edit: an error leaves the document as it was.
+/// A page or a shape that is not there is an error, in words.
 pub fn reverse_ends(doc: &mut Document, page: u32, ids: &[u32]) -> Result<Reversal, Problem> {
     require_page(doc, page)?;
     let before = doc.clone();
     let (_, named) = scan::named(&before, page, ids)?;
     let mut out = Reversal::default();
-    let mut plans: Vec<Plan> = Vec::new();
+    let (mut plans, mut whole): (Vec<Plan>, Vec<Whole>) = (Vec::new(), Vec::new());
     {
         let reader = Reader::new(&before);
-        let mut budget = MAX_REVERSE_ROWS;
+        let mut reading = Reading { rows: MAX_REVERSE_ROWS, figures: OwnFigures::new() };
         for (id, at) in &named {
-            match judge(&reader, &before, *id, at, &mut budget) {
+            match judge(&reader, &before, *id, at, &mut reading) {
                 Verdict::Reverse(plan) => plans.push(*plan),
-                Verdict::Locked => out.locked.push(*id),
-                Verdict::Skip(why) => out.skipped.push(NotReversed { id: *id, why }),
+                Verdict::TurnOver(plan) => whole.push(*plan),
+                Verdict::Locked => {
+                    out.locked.push(*id);
+                    continue;
+                }
+                Verdict::Skip(why) => {
+                    out.skipped.push(NotReversed { id: *id, why });
+                    continue;
+                }
             }
+            out.reversed.push(*id);
         }
     }
-    if plans.is_empty() {
-        return Ok(out);
+    if !plans.is_empty() {
+        phases::carry_over(doc, &before, page, &plans, &mut out)?;
     }
-    let reversed: HashSet<u32> = plans.iter().map(|p| p.id).collect();
-    // The ends, with their formulas and values, swap in one batch of cell writes.
-    let changed = phases::swap_end_cells(doc, page, &plans, &reversed)?;
-    // What reads the ends is worked out again, and nothing else is: no end is placed by the engine's rule and no route is made again.
-    phases::settle_end_readers(doc, page, changed)?;
-    // The frame is what the recalculation made it: the path and the label are carried to it, and the sections of the paths are written whole, so that the cells that
-    // read them (a shape tied to the path by `POINTALONGPATH`) are worked out after the write, and not by the recalculation of the swap, which reads the old one.
-    phases::carry_in_glue_order(doc, &before, page, &reversed, &plans, &mut out)?;
+    if !whole.is_empty() {
+        let without = doc.clone();
+        whole::turn_over(doc, &without, page, &whole)?;
+    }
     Ok(out)
 }
 

@@ -141,26 +141,36 @@ fn written_element(doc: &Document, kind: Kind, node: &RawNode) -> bool {
     matches!((kind, node), (Kind::Custom, RawNode::Element(e)) if usual_name(&e.name, read_uri(doc, &e.attrs, &e.name)) == "draw:enhanced-geometry")
 }
 
+/// The kind of the element that `shape` was read from, for a shape that is written as `kind` now. A group that keeps a geometry element was one drawn element (an older container that was given a
+/// design): its members draw what the style, the size and the geometry of that element said, so it misses nothing of them.
+fn kind_read(doc: &Document, kind: Kind, shape: &diacraft_doc::Shape) -> Kind {
+    let was_drawn = || shape.ext.get().is_some_and(|data| data.odf.kept.kept.iter().any(|placed| written_element(doc, Kind::Custom, &placed.node)));
+    if kind == Kind::Group && was_drawn() { Kind::Custom } else { kind }
+}
+
 /// What a new shape holds that this save does not write, as a note, or `None` when it holds nothing of the kind: `links` of the attributes and nodes are of the hyperlinks round it.
-/// `model_left` is, on the model path, what [`Editor::kept_markup`] left out of the markup the shape kept of its file (attributes, and elements and other nodes), which is all of it that
-/// is not written there.
+/// `put_back` of the nodes are ones that a save into a file writes ([`super::KeptMarkup::put_back`]). `model_left` is, on the model path, what [`Editor::kept_markup`] left out of the markup the shape kept of its file
+/// (attributes, and elements and other nodes), which is all of it that is not written there.
 pub(super) fn unwritten(
     page: usize,
     shape: &diacraft_doc::Shape,
     doc: &Document,
-    (kind, links): (Kind, (usize, usize)),
+    (kind, links, put_back): (Kind, (usize, usize), usize),
     model_left: Option<(usize, usize)>,
 ) -> Option<crate::SaveNote> {
-    let written = written_attributes(kind);
     // (A declaration the shape kept beside an attribute is no attribute of its own.)
-    let missing = |raw: &RawAttrs| raw.iter().filter(|(name, _)| !written.contains(name) && kept::declared_by(name).is_none()).count();
+    let was = kind_read(doc, kind, shape);
+    let written = [written_attributes(kind), written_attributes(was)];
+    let missing = |raw: &RawAttrs| {
+        raw.iter().filter(|(name, _)| !written.iter().any(|names| names.contains(name)) && kept::declared_by(name).is_none()).count()
+    };
     let nodes = |kept: &diacraft_doc::Passthrough| {
         let mut rows = AltRows::default();
         kept.iter()
             .filter(|p| match &p.node {
                 RawNode::Text(t) => !t.trim().is_empty(),
                 RawNode::Element(e) if kind == Kind::Group && rows.takes(e, read_uri(doc, &e.attrs, &e.name)) => false,
-                node => !written_element(doc, kind, node),
+                node => !written_element(doc, was, node),
             })
             .count()
     };
@@ -170,7 +180,9 @@ pub(super) fn unwritten(
         Some(left) => left,
         None => {
             let kept = [shape.ext.get().map(|d| &d.odf.kept), beside_text::kept_of(shape)];
-            kept.into_iter().flatten().fold((0, 0), |(attrs, elements), k| (attrs + missing(&k.raw), elements + nodes(&k.kept)))
+            let (attributes, elements) =
+                kept.into_iter().flatten().fold((0, 0), |(attrs, elements), k| (attrs + missing(&k.raw), elements + nodes(&k.kept)));
+            (attributes, elements.saturating_sub(put_back))
         }
     };
     // What the VSDX file held of the shape that no ODF markup says (its attributes and elements, `Data1` to `Data3`, its foreign data) rides in the shape's own style, and is no

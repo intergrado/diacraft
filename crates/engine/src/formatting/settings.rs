@@ -13,12 +13,14 @@ mod bullet_size;
 mod position;
 mod tab_align;
 mod tab_slots;
+mod text_length;
 
 pub use bullet_size::BulletSize;
 
 pub use tab_slots::TabSlots;
 
 pub use tab_align::TabAlign;
+pub use text_length::{TextLength, TextUnits};
 
 pub use position::Position;
 
@@ -26,11 +28,13 @@ use std::collections::HashSet;
 
 use diacraft_doc::{CellAddr, Document, RowKey, SectionKey, ShapeRef, SheetRef, TextPart, lang};
 use diacraft_sort::SharedSort as _;
+use diacraft_units::Unit;
 
 use super::leaf_below;
 use super::look::{Reader, eval_ctx, row_addr, text_of};
 use super::runs::paragraph_rows;
-use crate::draw::{Problem, shown_parts_with};
+use crate::draw::{Problem, said_unit_at, stored_parts};
+use crate::lengths::cell_unit;
 
 /// The most stops a `Tabs` row holds (`j` is at most 59).
 pub const MAX_TAB_STOPS: usize = 60;
@@ -96,6 +100,8 @@ pub struct TextSettings {
     pub default_tab: f64,
     /// Points: left, right, top, bottom.
     pub margins: [f64; 4],
+    /// The units its lengths show in, of those whose cells say one. `IN` says no more than a cell with no unit: its number is inches.
+    pub units: TextUnits,
 }
 
 impl LineSpacing {
@@ -313,7 +319,7 @@ pub(crate) fn own_tabs(r: &Reader<'_, '_>, at: &ShapeRef, start: Option<usize>) 
 /// The `Character`, `Paragraph` and `Tabs` rows in force at the character `start` of the text of the shape at `at`, else at its first.
 fn rows_of(r: &Reader<'_, '_>, at: &ShapeRef, start: Option<usize>) -> (u32, u32, u32) {
     match start {
-        Some(start) => rows_at(&shown_parts_with(&r.res, at), start),
+        Some(start) => rows_at(stored_parts(&r.res, at), start),
         None => {
             let text = text_of(&r.res, at);
             rows_at(text.as_deref().map(|t| t.parts.as_slice()).unwrap_or(&[]), 0)
@@ -330,6 +336,15 @@ fn settings_of(r: &Reader<'_, '_>, at: &ShapeRef, id: u32, start: Option<usize>,
     let direct = |name: &str, default: f64| r.num(&sheet, &CellAddr::direct(name), default);
     let saved = lang::saved_value(&r.res, &sheet, &row_addr("Character", run, "LangID"));
     let bullet_chars = r.text_of(&sheet, &row_addr("Paragraph", para, "BulletStr"));
+    let unit = |length: TextLength| {
+        let addr = match length.cell() {
+            (Some("Character"), name) => row_addr("Character", run, name),
+            (Some(section), name) => row_addr(section, para, name),
+            (None, name) => CellAddr::direct(name),
+        };
+        let unit = cell_unit(said_unit_at(&r.res, &sheet, &addr).as_deref(), Unit::Inch);
+        (unit != Unit::Inch).then_some((length, unit))
+    };
     TextSettings {
         id,
         position: Position::from_cell(ch("Pos", 0.0)),
@@ -350,6 +365,7 @@ fn settings_of(r: &Reader<'_, '_>, at: &ShapeRef, id: u32, start: Option<usize>,
         tabs: read_stops(r, &sheet, tabs),
         default_tab: direct("DefaultTabStop", 0.5),
         margins: MARGIN_CELLS.map(|name| direct(name, 0.0) * 72.0),
+        units: TextLength::ALL.into_iter().filter_map(unit).collect(),
     }
 }
 

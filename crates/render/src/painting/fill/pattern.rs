@@ -120,16 +120,29 @@ fn tint_share(first: Lines, second: Option<Lines>) -> f64 {
     }
 }
 
+/// The one colour that the share `share` of `fore` and the rest of `back` make from a distance: what a stipple is filled with, and a hatch with too many lines in view. Its opacity
+/// is the mixture of the two. Where the ground lets more through than the marks, each colour counts by its share times its opacity, so a ground that nobody sees gives no colour.
+fn mixture(fore: Rgba, back: Rgba, share: f64) -> Rgba {
+    let even = back.lerp(fore, share);
+    if back.a >= fore.a {
+        return even;
+    }
+    let marks = share * f64::from(fore.a);
+    let ground = (1.0 - share) * f64::from(back.a);
+    // With no share and no ground the ratio is no number, which `lerp` takes as 0: the opacity is then 0 too.
+    back.lerp(fore, marks / (marks + ground)).with_alpha(even.a)
+}
+
 /// Fills `region` (paper inches) with pattern `number`.
 pub(crate) fn draw<T: Target>(canvas: &mut T, number: u8, fore: Rgba, back: Rgba, region: &BezPath) {
     match art(number) {
-        Art::Stipple(share) => canvas.fill(region, &Paint::Solid(back.lerp(fore, share)), true),
+        Art::Stipple(share) => canvas.fill(region, &Paint::Solid(mixture(fore, back, share)), true),
         Art::Hatch(first, second) => {
             let wanted = wanted(canvas, region);
             if let Some(rect) = wanted
                 && std::iter::once(first).chain(second).any(|family| matches!(hatch_lines(family, rect), HatchLines::TooMany))
             {
-                canvas.fill(region, &Paint::Solid(back.lerp(fore, tint_share(first, second))), true);
+                canvas.fill(region, &Paint::Solid(mixture(fore, back, tint_share(first, second))), true);
                 return;
             }
             canvas.fill(region, &Paint::Solid(back), true);

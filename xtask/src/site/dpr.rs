@@ -3,10 +3,13 @@
 //!
 //! eframe sizes the canvas from the browser's device-pixel box, and a browser told to emulate a ratio reports that box in CSS pixels. Only the
 //! DevTools protocol ([`super::cdp`]) can ask for that, and no unit test can say what page the browser really builds, so this runs the built app.
-//! docs/web-app.md, "The canvas and the device pixel ratio", has the whole story, the guard that is its fix, and when to run the check.
+//! docs/web-app.md, "The canvas and the device pixel ratio", has the whole story, the guard that is its fix, and when to run the check. After the
+//! canvas, `card` looks at the card a page shows when the program has stopped, and `recover` at the recovery copy of a tab that closed.
 
 mod browser;
+mod card;
 mod profile;
+mod recover;
 
 use std::fs;
 use std::io::{Read, Write};
@@ -161,6 +164,7 @@ pub(super) fn content_type(path: &Path) -> &'static str {
         Some("wasm") => "application/wasm",
         Some("json") => "application/json",
         Some("webmanifest") => "application/manifest+json",
+        Some("otf") => "font/otf",
         Some("png") => "image/png",
         Some("jpg" | "jpeg") => "image/jpeg",
         Some("txt") => "text/plain; charset=utf-8",
@@ -261,9 +265,9 @@ pub(super) fn find_browser(named: Option<&str>) -> Result<String, String> {
 
 // ------------------------------------------------------------------------------------------------------------------------------------ the run
 
-/// Runs `script` in the page of `session`, and the string it gives.
+/// Runs `script` in the page of `session`, and the string it gives, or that its promise gives.
 fn evaluate(cdp: &mut Cdp, session: &str, script: &str) -> Result<Option<String>, String> {
-    let answer = cdp.call(Some(session), "Runtime.evaluate", json!({ "expression": script, "returnByValue": true }))?;
+    let answer = cdp.call(Some(session), "Runtime.evaluate", json!({ "expression": script, "returnByValue": true, "awaitPromise": true }))?;
     if let Some(details) = answer.get("exceptionDetails") {
         return Err(format!("the page's script failed: {}", details.to_string().chars().take(300).collect::<String>()));
     }
@@ -311,11 +315,25 @@ fn look(cdp: &mut Cdp, session: &str, step: &Step) -> Result<String, String> {
 
 /// Runs one scenario on a page of its own and returns the line of each step.
 fn run_scenario(cdp: &mut Cdp, port: u16, scenario: &Scenario) -> Result<Vec<String>, String> {
+    on_a_page(cdp, |cdp, session| run_steps(cdp, session, port, scenario))
+}
+
+/// The card of a stopped program, on a page of its own with the app started.
+fn run_card(cdp: &mut Cdp, port: u16) -> Result<Vec<String>, String> {
+    on_a_page(cdp, |cdp, session| {
+        cdp.call(Some(session), "Page.navigate", json!({ "url": format!("http://127.0.0.1:{port}/") }))?;
+        wait_started(cdp, session)?;
+        card::check(cdp, session)
+    })
+}
+
+/// Runs `work` in the session of a new page, which is closed after it.
+fn on_a_page(cdp: &mut Cdp, work: impl FnOnce(&mut Cdp, &str) -> Result<Vec<String>, String>) -> Result<Vec<String>, String> {
     let target = cdp.call(None, "Target.createTarget", json!({ "url": "about:blank" }))?;
     let target_id = target.get("targetId").and_then(Value::as_str).ok_or("the browser made no page")?.to_owned();
     let attached = cdp.call(None, "Target.attachToTarget", json!({ "targetId": target_id, "flatten": true }))?;
     let session = attached.get("sessionId").and_then(Value::as_str).ok_or("the browser gave no session for the page")?.to_owned();
-    let outcome = run_steps(cdp, &session, port, scenario);
+    let outcome = work(cdp, &session);
     // The page is closed whatever happened; a browser that cannot is about to be stopped anyway.
     let _ = cdp.call(None, "Target.closeTarget", json!({ "targetId": target_id }));
     outcome
@@ -359,21 +377,34 @@ pub(super) fn run(root: &Path, args: &[&str]) -> Result<(), String> {
     println!("web-dpr: {} on {}, served from http://127.0.0.1:{port}/", program, dir.display());
     let mut failures = Vec::new();
     for scenario in SCENARIOS {
-        match run_scenario(&mut cdp, port, scenario) {
-            Ok(lines) => lines.iter().for_each(|line| println!("  ok    {}: {line}", scenario.name)),
-            Err(why) => {
-                println!("  FAIL  {}: {why}", scenario.name);
-                failures.push(format!("{}: {why}", scenario.name));
-            }
-        }
+        let outcome = run_scenario(&mut cdp, port, scenario);
+        report(scenario.name, outcome, &mut failures);
     }
+    let outcome = run_card(&mut cdp, port);
+    report("the card of a stopped program", outcome, &mut failures);
+    let outcome = recover::check(&mut cdp, &format!("http://127.0.0.1:{port}/"));
+    report("the recovery copy of a closed tab", outcome, &mut failures);
     drop(cdp);
     drop(browser);
     if failures.is_empty() {
-        println!("web-dpr: {} scenarios, the canvas had the pixels its page needs in each", SCENARIOS.len());
+        println!(
+            "web-dpr: {} scenarios, the canvas had the pixels its page needs in each; the card of a stopped program shows as it should, and a closed tab's drawing is offered again",
+            SCENARIOS.len()
+        );
         Ok(())
     } else {
-        Err(format!("{} of {} scenarios failed:\n  {}", failures.len(), SCENARIOS.len(), failures.join("\n  ")))
+        Err(format!("{} of {} checks failed:\n  {}", failures.len(), SCENARIOS.len() + 2, failures.join("\n  ")))
+    }
+}
+
+/// Prints the lines of one check, or its failure, which is kept for the end.
+fn report(name: &str, outcome: Result<Vec<String>, String>, failures: &mut Vec<String>) {
+    match outcome {
+        Ok(lines) => lines.iter().for_each(|line| println!("  ok    {name}: {line}")),
+        Err(why) => {
+            println!("  FAIL  {name}: {why}");
+            failures.push(format!("{name}: {why}"));
+        }
     }
 }
 

@@ -1,0 +1,6 @@
+<svg data-goes="family" xmlns="http://www.w3.org/2000/svg" width="19.69" height="39.37" viewBox="0 0 19.69 39.37">
+  <path class="outline" d="M .5 .5 H 19.19 V 19.19 H .5 Z" fill="white" stroke="black" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="9.845" y="14.4" text-anchor="middle" font-family="DejaVu Sans" font-size="13" fill="black">A</text>
+  <path class="line" d="M 9.845 19.19 V 30" fill="none" stroke="black" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="outline" d="M 9.845 30 L 16.3 38.87 H 3.39 Z" fill="white" stroke="black" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

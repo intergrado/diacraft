@@ -152,6 +152,7 @@ fn an_edit_on_a_page_where_nothing_reads_a_route_makes_the_commits_it_made() {
         ("a leg moved by hand", "connector.edit_path", json!({"id": c, "leg": 0, "to": 3.5})),
         ("a reset", "connector.reset", json!({"ids": [c]})),
     ];
+    let mut dearer = Vec::new();
     for ((what, command, params), (named, commits_before, steps_before)) in edits.into_iter().zip(COST_BEFORE) {
         assert_eq!(what, named);
         let (commits, steps) = counted(&mut s, command, params);
@@ -160,8 +161,11 @@ fn an_edit_on_a_page_where_nothing_reads_a_route_makes_the_commits_it_made() {
         // A commit for the readers of a route that finds none is not counted. It is the one that brings the index of what reads what up to date with the rows just written (as
         // `Affected::new` does first), which the next edit's own commit would do otherwise, so the steps of the commits counted are no more than they
         // were, and a few fewer. (And one step more for what a commit looks at on other pages.)
-        assert!(steps <= steps_before + 1, "{what} takes {steps} steps of the commits counted, it took {steps_before}");
+        if steps > steps_before + 1 {
+            dearer.push(format!("{what} takes {steps} steps of the commits counted, it took {steps_before}"));
+        }
     }
+    assert!(dearer.is_empty(), "{dearer:?}");
 }
 
 #[test]

@@ -7,6 +7,7 @@
 //! ([`MAX_STEPS`], [`MAX_BYTES`], [`MAX_LINE_BYTES`]): a step that names an unknown command, or one a sample may not run ([`refused`]), is refused in words
 //! before any step runs. The steps run in a session of their own, so a script that fails leaves the drawing on view as it was.
 
+use diacraft_i18n::nc_;
 use serde_json::{Map, Value, json};
 
 use diacraft_doc::Document;
@@ -40,6 +41,36 @@ pub static SAMPLES: [Sample; 5] = [
     Sample { id: "system_overview", script: include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../samples/system_overview.jsonl")) },
     Sample { id: "office_network", script: include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../samples/office_network.jsonl")) },
     Sample { id: "office_floor_plan", script: include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../samples/office_floor_plan.jsonl")) },
+];
+
+/// The name and the description of each sample, as its script's header writes them, for the list of translated words: the window shows them in its language, and the drawing a
+/// sample makes stays as its script writes it.
+pub const SAMPLE_WORDS: [&str; 10] = [
+    nc_!("sample", "Order process"),
+    nc_!(
+        "sample",
+        "A cross-functional flowchart of an online order. Four swimlanes show who does each step, and a decision splits the flow when an item is not in stock."
+    ),
+    nc_!("sample", "Organization chart"),
+    nc_!(
+        "sample",
+        "The people of a small studio and who they report to. Each box holds a name and a title as shape data, and one post is shown as open."
+    ),
+    nc_!("sample", "System overview"),
+    nc_!(
+        "sample",
+        "The parts of an online shop and how they connect. Containers group the front end, the services and the data, and callouts add notes that stay tied to their shapes."
+    ),
+    nc_!("sample", "Office network"),
+    nc_!(
+        "sample",
+        "A small office network from the internet to the desks, with a firewall, a router, a switch, a file server and a wireless access point. Dashed lines are the wireless links."
+    ),
+    nc_!("sample", "Office floor plan"),
+    nc_!(
+        "sample",
+        "A small office drawn to scale at 1:50 in meters, with walls, doors, windows and furniture. The page has a border and a title and is set up to print on one landscape sheet."
+    ),
 ];
 
 /// One built-in sample: its id and its script.
@@ -80,6 +111,8 @@ pub fn find(id: &str) -> Option<&'static Sample> {
 /// `command_batch`. The command line reads its `--commands` with this too.
 pub fn command_step(value: Value) -> Result<(String, Value), String> {
     let Value::Object(mut entry) = value else {
+        // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
+        // i18n: A step is one command of a sample script.
         return Err("a step must be an object such as {\"command\": \"file.new\"}".to_owned());
     };
     let command = match (entry.remove("command"), entry.remove("id")) {
@@ -180,6 +213,7 @@ pub fn parse(text: &str) -> Result<Script, String> {
     let mut steps = Vec::new();
     for (number, line) in text.lines().enumerate().filter(|(_, line)| !line.trim().is_empty()).skip(1) {
         if steps.len() >= MAX_STEPS {
+            // i18n: A step is one command of a sample script.
             return Err(format!("the script has more than {MAX_STEPS} steps"));
         }
         check_line(number, line)?;
@@ -205,7 +239,7 @@ pub fn build(budget: &Budget, script: &Script, units: Units) -> Result<Document,
     for (index, step) in script.steps.iter().enumerate() {
         drawing
             .execute(&step.command, &step.params)
-            .map_err(|e| format!("step {} (`{}`) failed: {}", index + 1, shown(&step.command, 64), shown(&e.to_string(), 300)))?;
+            .map_err(|e| format!("step {} (`{}`) failed: {}", index + 1, shown(&step.command, 64), shown(&e.reason(), 300)))?;
     }
     drawing.document().cloned().ok_or_else(|| "the script left no drawing".to_owned())
 }

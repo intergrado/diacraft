@@ -28,7 +28,7 @@ device!(internet, "Internet");
 
 /// The cloud's four places: the top of its middle lobe, the base, and the outer points of its two end lobes, a third of the way up.
 static CLOUD_POINTS: [Point; 4] =
-    [pt(0.5, 1.0, 0.0, 1.0), pt(0.0, 0.333_333_333, -1.0, 0.0), pt(0.5, 0.0, 0.0, -1.0), pt(1.0, 0.333_333_333, 1.0, 0.0)];
+    [pt(0.5, 1.0, 0.0, -1.0), pt(0.0, 0.333_333_333, 1.0, 0.0), pt(0.5, 0.0, 0.0, 1.0), pt(1.0, 0.333_333_333, -1.0, 0.0)];
 
 /// The Network Link: no ends, solid, right-angled.
 const LINK_LOOK: ConnectorLook = ConnectorLook { route: Route::RightAngle, ..ConnectorLook::plain(LineEnd::None, LineEnd::None) };

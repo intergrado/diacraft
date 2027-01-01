@@ -9,11 +9,16 @@
 //! where it does not read them so (`quick.rs`'s `plan_scheme`). A page with no theme needs none of this: the formula answers the table, and a theme
 //! applied later links the shape.
 
-use diacraft_doc::{CellAddr, Document, Reading, Resolver, RowKey, SectionKey, SheetRef};
+mod pattern_master;
+
+pub use pattern_master::PatternMaster;
+
+use diacraft_doc::{CellAddr, Document, FormulaSlot, Reading, Resolver, RowKey, SectionKey, SheetRef, Source};
+use diacraft_units::Unit;
 
 use super::look::{Reader, eval_ctx, row_addr};
 use super::quick::plan_scheme;
-use super::{Edits, New, Rgb, fill_is_line, keeps_none, resolved_number, targets_reached};
+use super::{Edits, New, Rgb, fill_is_line, guards, keeps_none, local_cell, open_body, resolved_number, targets_reached};
 use crate::draw::Problem;
 use crate::line_styles::{self, DashStyle, EndDesign};
 use crate::theme::{PICK_PREFIX, ThemePick, follow_page_theme_refs, pick_colour, selection_of};
@@ -74,6 +79,9 @@ pub struct ShapeFormat {
     pub end_arrow_size: Option<u8>,
     /// `Rounding`, in drawing units.
     pub rounding: Option<f64>,
+    /// The units that the weight and the rounding are to show in, as the cells hold them; `None` leaves the unit a cell has.
+    pub weight_unit: Option<Unit>,
+    pub rounding_unit: Option<Unit>,
     /// Percent, 0 (opaque) to 100 (clear): `FillForegndTrans` and `LineColorTrans` hold a share on half-percent steps; beside a
     /// hatch or a stipple `FillBkgndTrans` too, and beside a gradient the `GradientStopColorTrans` of every stop.
     pub fill_transparency: Option<f64>,
@@ -82,6 +90,8 @@ pub struct ShapeFormat {
     pub fill_pattern: Option<u8>,
     /// `FillBkgnd`: what lies between the marks of a pattern.
     pub fill_background: Option<Rgb>,
+    /// The second color that a switch to a fill pattern master writes where the one there cannot be told from the page. No key of a command names it.
+    pub pattern_ground: Option<Paint>,
     /// `LineCap`: 0 round, 1 flat, 2 square (what files draw, whatever MS-VSDX names them).
     pub line_cap: Option<u8>,
     /// `CompoundType`, 0 to 4.
@@ -93,16 +103,21 @@ pub struct ShapeFormat {
     pub end_marker: Option<&'static EndDesign>,
     /// One of DiaCraft's dash styles: `LinePattern` its stand-in, `LineCap` its cap and the `User` row `DiaCraftDash` its id.
     pub dash_style: Option<&'static DashStyle>,
-    /// A built-in fill pattern master, by its id: brought into the drawing, and `FillPattern` names it by `USE` with the value 254.
-    pub fill_pattern_master: Option<String>,
-    /// A built-in line pattern master, by its id: brought into the drawing, and `LinePattern` names it by `USE`.
-    pub line_pattern_master: Option<String>,
+    /// A fill pattern master: `FillPattern` names it by `USE` with the value 254.
+    pub fill_pattern_master: Option<PatternMaster>,
+    /// A line pattern master, which `LinePattern` names by `USE`.
+    pub line_pattern_master: Option<PatternMaster>,
+    /// A line end master at the start of the line, which `BeginArrow` names by `USE`.
+    pub begin_arrow_master: Option<PatternMaster>,
+    /// A line end master at the finish of the line.
+    pub end_arrow_master: Option<PatternMaster>,
 }
 
 /// What the theme colours of a command come to, worked out once: the value their cells hold until the recalculation that follows the write.
 struct Picked {
     fill: Option<String>,
     line: Option<String>,
+    ground: Option<String>,
     /// Whether the page selects a theme, so that a shape is made to read it.
     scheme: bool,
     /// The `USE` formulas of the line ends asked for at the start and at the finish.
@@ -143,11 +158,12 @@ pub(crate) fn parse_paint(text: &str, key: &str, allow_none: bool) -> Result<Pai
         return ThemePick::parse(pick).map(Paint::Theme).map_err(|words| Problem::bad(format!("`{key}` {words}")));
     }
     Rgb::parse(word).map(Paint::Colour).ok_or_else(|| {
-        let none = if allow_none { ", none" } else { "" };
-        Problem::bad(format!(
-            "`{key}` must be a colour like #3C78D8{none}, default or theme:accent2 (a colour of the theme, and theme:accent2:40 for a lighter shade of it); not `{}`",
-            crate::error::shown(text)
-        ))
+        let text = crate::error::shown(text);
+        Problem::bad(if allow_none {
+            format!("`{key}` must be a color like #3C78D8, none, default or theme:accent2 (a color of the theme, and theme:accent2:40 for a lighter shade of it); not `{text}`")
+        } else {
+            format!("`{key}` must be a color like #3C78D8, default or theme:accent2 (a color of the theme, and theme:accent2:40 for a lighter shade of it); not `{text}`")
+        })
     })
 }
 
@@ -179,30 +195,30 @@ pub fn format_shapes(doc: &mut Document, page: u32, ids: &[u32], format: &ShapeF
     // The masters of the patterns, the same way: a master the drawing holds already is the one named.
     let mut patterns = [None, None];
     if !targets.is_empty() {
-        for (slot, key) in patterns.iter_mut().zip([format.fill_pattern_master.as_deref(), format.line_pattern_master.as_deref()]) {
-            if let Some(key) = key {
-                let spec =
-                    crate::stencil::find_master(key).ok_or_else(|| Problem::bad(format!("no built-in master `{}`", crate::error::shown(key))))?;
-                let id = crate::stencil::ensure_master(doc, spec).map_err(|e| {
-                    let problem = Problem::from(e);
-                    Problem { message: format!("the pattern's master: {}", problem.message), ..problem }
-                })?;
-                *slot = line_styles::build::use_formula(doc, id);
-                if slot.is_none() {
-                    return Err(Problem::failed("the pattern's master has no name to use"));
-                }
+        for (slot, master) in patterns.iter_mut().zip([&format.fill_pattern_master, &format.line_pattern_master]) {
+            *slot = master.as_ref().map(|master| master.formula(doc)).transpose()?;
+        }
+        for (slot, master) in ends.iter_mut().zip([&format.begin_arrow_master, &format.end_arrow_master]) {
+            if let Some(master) = master {
+                *slot = Some(master.formula(doc)?);
             }
         }
     }
-    let picked =
-        Picked { fill: picked_value(doc, page, format.fill), line: picked_value(doc, page, format.line), scheme: page_is_themed, ends, patterns };
+    let picked = Picked {
+        fill: picked_value(doc, page, format.fill),
+        line: picked_value(doc, page, format.line),
+        ground: picked_value(doc, page, format.pattern_ground),
+        scheme: page_is_themed,
+        ends,
+        patterns,
+    };
     let mut edits = Edits::default();
     let mut formatted = 0_usize;
     {
         let mut ctx = eval_ctx();
         let reader = Reader::new(doc, &mut ctx);
         for target in &targets {
-            edits.begin();
+            edits.begin_on(target);
             let before = edits.len();
             plan(doc, &reader, &SheetRef::Shape(target.at.clone()), format, &picked, target.through_group, &mut edits);
             formatted = formatted.saturating_add(usize::from(edits.len() > before));
@@ -222,9 +238,9 @@ pub fn format_shapes(doc: &mut Document, page: u32, ids: &[u32], format: &ShapeF
 /// turns `default` into a colour, and both are refused.
 pub(crate) fn paint_first_ink(doc: &mut Document, page: u32, id: u32, paint: Paint) -> Result<bool, Problem> {
     if matches!(paint, Paint::None | Paint::Default) {
-        return Err(Problem::bad("the first colour of a fill is a colour or a colour of the theme"));
+        return Err(Problem::bad("the first color of a fill is a color or a color of the theme"));
     }
-    let at = super::first_leaf(doc, page, id)?;
+    let (at, _) = super::first_figure(doc, page, id)?;
     let page_is_themed = paint.is_themed() && selection_of(doc, page).is_some_and(|s| s.is_themed());
     // A link or a scheme cell written to follow the theme is a change too: the sheet held here makes the write copy it, so a new sheet says one was made.
     let sheet_was = doc.shape(&at).map(|shape| std::sync::Arc::clone(&shape.sheet));
@@ -236,7 +252,7 @@ pub(crate) fn paint_first_ink(doc: &mut Document, page: u32, id: u32, paint: Pai
         _ => false,
     };
     let value = picked_value(doc, page, Some(paint));
-    let new = colour_new(paint, value.as_ref()).ok_or_else(|| Problem::bad("the first colour of a fill is a colour or a colour of the theme"))?;
+    let new = colour_new(paint, value.as_ref()).ok_or_else(|| Problem::bad("the first color of a fill is a color or a color of the theme"))?;
     let sheet = SheetRef::Shape(at);
     let mut edits = Edits::default();
     {
@@ -293,6 +309,10 @@ fn plan_side(
     hidden: bool,
     edits: &mut Edits,
 ) {
+    // A part of a structure whose heading takes the theme's fill is handed back as a fresh one is.
+    if side.colour == FILL.colour && paint == Paint::Default && open_body::hand_back(doc, sheet, hidden, edits) {
+        return;
+    }
     let mut put = |name: &str, new: New| {
         edits.put(doc, sheet, direct(name), &new);
     };
@@ -315,15 +335,32 @@ fn plan_side(
             {
                 put(side.pattern, New::whole(1));
             }
-            if gradient_on(reader, sheet, side.gradient) {
+            if side.colour == FILL.colour {
+                keep_plain(doc, reader, sheet, edits);
+                open_body::fill(doc, sheet, edits);
+            } else if gradient_on(reader, sheet, side.gradient) {
                 put(side.gradient, New::whole(0));
             }
         }
     }
 }
 
+/// Plans the 0 that keeps a gradient off a fill that a person gave, also where the shape shows none: the style that a theme chosen later has it follow turns one on, and it is painted in place
+/// of the colour. A shape that holds a cell of its own that is off, or takes a guarded one, keeps it, and a member whose fill is a shade of its group's gets none. A cell that a Quick Style gave back to the
+/// theme is none of the shape's own.
+fn keep_plain(doc: &Document, reader: &Reader<'_, '_>, sheet: &SheetRef, edits: &mut Edits) {
+    let addr = direct(FILL.gradient);
+    let is_off = || {
+        let own = local_cell(doc, sheet, &addr).filter(|cell| cell.formula != FormulaSlot::Inherit);
+        (own.is_some() && !reader.reads_theme(sheet, &addr)) || guards(reader, sheet, FILL.gradient) || edits.leaves_fill_to_the_group()
+    };
+    if gradient_on(reader, sheet, FILL.gradient) || !is_off() {
+        edits.put(doc, sheet, addr, &New::whole(0));
+    }
+}
+
 /// Whether a fill or line pattern cell is a pattern master: it holds 254 and names the master by a `USE` formula. Such a pattern stays on a colour-only edit, since the
-/// colour is the master's foreground.
+/// colour is one that the master is drawn in.
 fn keeps_pattern_master(reader: &Reader<'_, '_>, sheet: &SheetRef, name: &str) -> bool {
     let addr = direct(name);
     if resolved_number(reader, sheet, &addr) != Some(254.0) {
@@ -340,34 +377,37 @@ fn keeps_pattern_master(reader: &Reader<'_, '_>, sheet: &SheetRef, name: &str) -
 /// Plans the writes for one shape. `through_group` says it was reached through a group the person named.
 fn plan(doc: &Document, reader: &Reader<'_, '_>, sheet: &SheetRef, f: &ShapeFormat, picked: &Picked, through_group: bool, edits: &mut Edits) {
     // The shape reads the page's theme for what a theme colour or default asks of it.
-    if picked.scheme && (f.fill.is_some_and(Paint::is_themed) || f.line.is_some_and(Paint::is_themed)) {
+    if picked.scheme && [f.fill, f.line, f.pattern_ground].into_iter().any(|paint| paint.is_some_and(Paint::is_themed)) {
         plan_scheme(doc, reader, sheet, edits);
     }
     // A mark filled with its own line colour is left by every fill setting, and a member that draws no fill or no line keeps its pattern.
     let fill_follows_line = fill_is_line(reader, sheet, through_group);
     let no_fill = keeps_none(reader, sheet, through_group, FILL.pattern);
     let no_line = keeps_none(reader, sheet, through_group, LINE.pattern);
+    // A member that guards its line's pattern keeps it, and a pattern of none is not put on it either.
+    let is_held = through_group && guards(reader, sheet, LINE.pattern);
     if let Some(paint) = f.fill.filter(|_| !fill_follows_line) {
         plan_side(doc, reader, sheet, &FILL, (paint, picked.fill.as_ref()), no_fill, edits);
     }
-    if let Some(paint) = f.line {
+    if let Some(paint) = f.line.filter(|paint| !(is_held && matches!(paint, Paint::None))) {
         plan_side(doc, reader, sheet, &LINE, (paint, picked.line.as_ref()), no_line, edits);
     }
     // After the colours, so that an explicit pattern wins over the one a colour makes.
     if !fill_follows_line {
-        plan_fill(doc, reader, sheet, (f, picked.patterns[0].as_ref()), no_fill, edits);
+        plan_fill(doc, reader, sheet, (f, picked), no_fill, edits);
     }
+    plan_ends(doc, reader, sheet, f, picked, edits);
     let mut put_at = |addr: CellAddr, new: New| {
         edits.put(doc, sheet, addr, &new);
     };
     let mut put = |name: &str, new: New| put_at(direct(name), new);
     if let Some(points) = f.weight {
-        put("LineWeight", New::number(points / POINTS_PER_INCH));
+        put("LineWeight", New::length(points / POINTS_PER_INCH, f.weight_unit));
     }
     // An explicit pattern after a colour wins: the later plan for a cell replaces the earlier in the batch. A member that draws no line keeps none.
     // What the `User` row of a dash style is to hold, if it is to change.
     let mut dash_row = None;
-    if let Some(pattern) = f.pattern.filter(|pattern| !(no_line && *pattern != 0)) {
+    if let Some(pattern) = f.pattern.filter(|pattern| !(is_held || no_line && *pattern != 0)) {
         put("LinePattern", New::whole(u32::from(pattern)));
         // A pattern chosen ends a style the shape wears, even when it is the style's own stand-in.
         if wears_style(reader, sheet) {
@@ -386,25 +426,8 @@ fn plan(doc: &Document, reader: &Reader<'_, '_>, sheet: &SheetRef, f: &ShapeForm
             dash_row = Some(String::new());
         }
     }
-    for (name, formula) in ["BeginArrow", "EndArrow"].into_iter().zip(&picked.ends) {
-        if let Some(formula) = formula {
-            put(name, New::Formula { formula: formula.clone(), value: "254".to_owned() });
-        }
-    }
-    if let Some(arrow) = f.begin_arrow {
-        put("BeginArrow", New::whole(u32::from(arrow)));
-    }
-    if let Some(arrow) = f.end_arrow {
-        put("EndArrow", New::whole(u32::from(arrow)));
-    }
-    if let Some(size) = f.begin_arrow_size {
-        put("BeginArrowSize", New::whole(u32::from(size)));
-    }
-    if let Some(size) = f.end_arrow_size {
-        put("EndArrowSize", New::whole(u32::from(size)));
-    }
     if let Some(rounding) = f.rounding {
-        put("Rounding", New::number(rounding));
+        put("Rounding", New::length(rounding, f.rounding_unit));
     }
     if let Some(id) = dash_row {
         put_at(dash_addr(), New::Value(id));
@@ -425,34 +448,73 @@ fn plan(doc: &Document, reader: &Reader<'_, '_>, sheet: &SheetRef, f: &ShapeForm
     }
 }
 
+/// Plans the line ends and their sizes for one shape.
+fn plan_ends(doc: &Document, reader: &Reader<'_, '_>, sheet: &SheetRef, f: &ShapeFormat, picked: &Picked, edits: &mut Edits) {
+    let mut put = |name: &str, new: New| {
+        edits.put(doc, sheet, direct(name), &new);
+    };
+    // A shape that guards its ends has none, as a closed one shows none, and the format goes on with the others.
+    let ends = [("BeginArrow", "BeginArrowSize", f.begin_arrow, f.begin_arrow_size), ("EndArrow", "EndArrowSize", f.end_arrow, f.end_arrow_size)];
+    for ((name, size_name, arrow, named_size), formula) in ends.into_iter().zip(&picked.ends) {
+        if (formula.is_none() && arrow.is_none()) || guards(reader, sheet, name) {
+            continue;
+        }
+        if let Some(formula) = formula {
+            put(name, New::Formula { formula: formula.clone(), value: "254".to_owned() });
+        }
+        if let Some(arrow) = arrow {
+            put(name, New::whole(u32::from(arrow)));
+        }
+        let marked = formula.is_some() || arrow.is_some_and(|arrow| arrow != 0);
+        if marked && named_size.is_none() && !size_is_stated(reader, sheet, size_name) {
+            put(size_name, New::whole(2));
+        }
+    }
+    if let Some(size) = f.begin_arrow_size {
+        put("BeginArrowSize", New::whole(u32::from(size)));
+    }
+    if let Some(size) = f.end_arrow_size {
+        put("EndArrowSize", New::whole(u32::from(size)));
+    }
+}
+
+/// Whether any cell in the shape's chain states a size for a line end: its own, its master's or a style's, the root style's value standing in where the shape finds none.
+fn size_is_stated(reader: &Reader<'_, '_>, sheet: &SheetRef, name: &str) -> bool {
+    reader.res.resolve_or_root(sheet, &direct(name)).is_some_and(|found| found.formula.source != Source::Default)
+}
+
 /// What `fill_pattern`, `fill_background` and `fill_transparency` write for one shape. A member that draws no fill (`no_fill`) keeps none: the hatch is not put on it.
 #[expect(clippy::cast_possible_truncation, reason = "a fill pattern is a whole number cell")]
-fn plan_fill(
-    doc: &Document,
-    reader: &Reader<'_, '_>,
-    sheet: &SheetRef,
-    (f, master): (&ShapeFormat, Option<&String>),
-    no_fill: bool,
-    edits: &mut Edits,
-) {
+fn plan_fill(doc: &Document, reader: &Reader<'_, '_>, sheet: &SheetRef, (f, picked): (&ShapeFormat, &Picked), no_fill: bool, edits: &mut Edits) {
+    let master = picked.patterns[0].as_ref();
+    // A pattern that a person gives is a fill, which a pool and its lane take whole. One of none gives nothing.
+    if !no_fill && (master.is_some() || f.fill_pattern.is_some_and(|pattern| pattern != 0)) {
+        open_body::fill(doc, sheet, edits);
+    }
     let mut put_at = |addr: CellAddr, new: New| {
         edits.put(doc, sheet, addr, &new);
     };
     if let Some(pattern) = f.fill_pattern.filter(|pattern| !(no_fill && *pattern != 0)) {
         put_at(direct("FillPattern"), New::whole(u32::from(pattern)));
-        if gradient_on(reader, sheet, "FillGradientEnabled") {
-            put_at(direct("FillGradientEnabled"), New::whole(0));
+        if pattern == 0 && gradient_on(reader, sheet, FILL.gradient) {
+            put_at(direct(FILL.gradient), New::whole(0));
         }
     }
     // A fill pattern master: the cell names it by `USE` and holds 254, and a gradient is turned off.
     if let Some(formula) = master.filter(|_| !no_fill) {
         put_at(direct("FillPattern"), New::Formula { formula: formula.clone(), value: "254".to_owned() });
-        if gradient_on(reader, sheet, "FillGradientEnabled") {
-            put_at(direct("FillGradientEnabled"), New::whole(0));
-        }
     }
+    if !no_fill && (master.is_some() || f.fill_pattern.is_some_and(|pattern| pattern != 0)) {
+        keep_plain(doc, reader, sheet, edits);
+    }
+    let mut put_at = |addr: CellAddr, new: New| {
+        edits.put(doc, sheet, addr, &new);
+    };
     if let Some(colour) = f.fill_background {
         put_at(direct("FillBkgnd"), New::Colour(colour));
+    }
+    if let Some(new) = f.pattern_ground.filter(|_| !no_fill).and_then(|paint| colour_new(paint, picked.ground.as_ref())) {
+        put_at(direct("FillBkgnd"), new);
     }
     if let Some(percent) = f.fill_transparency {
         put_at(direct("FillForegndTrans"), New::number(share(percent)));

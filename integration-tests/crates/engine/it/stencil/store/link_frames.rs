@@ -288,15 +288,25 @@ fn a_rectangle_and_the_corner_arrows_are_drawn_in_the_box_of_their_run() {
     assert_eq!(check_session(&s), Ok(()));
 }
 
+/// They are drawn between their ends, and measure from the begin to their handle, 0.1969 in from it, twice that for a diameter.
 #[test]
-fn the_radius_and_diameter_dimensions_measure_the_line_between_their_ends() {
+fn the_radius_and_diameter_dimensions_are_drawn_to_their_end_and_measure_to_their_handle() {
     let mut s = blank();
     for short in ["arc-radius", "diameter", "diameter-outside", "radius", "radius-outside"] {
         let master = format!("dimensioning-engineering.{short}");
         let id = drop_drawn(&mut s, "dimensioning-engineering", &master, (20.0, 20.0));
-        assert_vertices(&s, id, &master, &[(0.0, 0.0), (20.0, 20.0)]);
+        // The line of a diameter begins on the other side of the center, as far from it as the handle, and the leader of a radius from outside on this side.
+        let is_diameter = short.starts_with("diameter");
+        let curve = 0.1969 * MM * std::f64::consts::FRAC_1_SQRT_2;
+        let first = match short {
+            _ if is_diameter => -curve,
+            "radius-outside" => curve,
+            _ => 0.0,
+        };
+        assert_vertices(&s, id, &master, &[(first, first), (20.0, 20.0)]);
+        let times = if is_diameter { 2.0 } else { 1.0 };
         let long = user_number(&s, id, "Length") * MM;
-        assert!(near_mm(long, 800.0_f64.sqrt()), "{master}: measures {long}");
+        assert!(near_mm(long, 0.1969 * MM * times), "{master}: measures {long}");
     }
 }
 
@@ -307,8 +317,9 @@ fn the_upright_callouts_lead_from_their_circle_to_their_end() {
     assert_vertices(&s, id, "circle callout", &[(0.0, -3.0), (0.0, -10.0)]);
     assert!(near_mm(mm(&s, id, "TxtWidth"), 10.0), "its words keep along the leader");
     let id = drop_drawn(&mut s, "annotations", "annotations.reference-callout-1", (0.0, -15.0));
-    assert_vertices(&s, id, "reference callout 1", &[(0.0, 5.0), (0.0, -5.0), (0.0, -15.0)]);
-    assert!(near_mm(mm(&s, id, "TxtWidth"), 15.0), "its words keep along the leader");
+    // Its divider runs level across the bubble, and its two values stand there, one over the divider and one under it.
+    assert_vertices(&s, id, "reference callout 1", &[(-5.0, 0.0), (5.0, 0.0), (0.0, -5.0), (0.0, -15.0)]);
+    assert!(near_mm(mm(&s, id, "TxtPinX"), 0.0) && near_mm(mm(&s, id, "TxtPinY"), 0.0), "its words stand in the middle of the bubble");
 }
 
 #[test]

@@ -6,3 +6,5 @@ pub mod embed;
 pub mod file;
 pub mod geom;
 pub mod sniff;
+
+mod encoding;

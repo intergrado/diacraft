@@ -124,8 +124,8 @@ pub(in crate::stencil) static FACTS: [Ee; 57] = [
             us_in: Some((0.5, 0.0625, 1)),
             vector_mm: None,
             points: &[
-            Mark { x: 0.0, y: 0.0, arrival: Some(180.0), both: false, row: None },
-            Mark { x: 1.0, y: 0.0, arrival: Some(270.0), both: false, row: None },
+            Mark { x: 0.0, y: 0.0, arrival: Some(0.0), both: false, row: None },
+            Mark { x: 1.0, y: 0.0, arrival: Some(90.0), both: false, row: None },
         ],
             handles: &[
             Handle { name: None, hidden: false, x: 0.0, y: 0.0, xcon: 1, ycon: 0, glue: true },
@@ -175,9 +175,9 @@ pub(in crate::stencil) static FACTS: [Ee; 57] = [
             us_in: None,
             vector_mm: None,
             points: &[
-            Mark { x: 0.0, y: 0.0, arrival: Some(180.0), both: false, row: None },
-            Mark { x: 0.0, y: 1.0, arrival: Some(180.0), both: false, row: None },
-            Mark { x: 0.331, y: 0.5, arrival: Some(180.0), both: false, row: None },
+            Mark { x: 0.0, y: 0.0, arrival: Some(0.0), both: false, row: None },
+            Mark { x: 0.0, y: 1.0, arrival: Some(0.0), both: false, row: None },
+            Mark { x: 0.331, y: 0.5, arrival: Some(0.0), both: false, row: None },
         ],
             handles: &[
             Handle { name: None, hidden: false, x: 0.5, y: -0.19, xcon: 2, ycon: 2, glue: false },
@@ -274,8 +274,8 @@ pub(in crate::stencil) static FACTS: [Ee; 57] = [
             us_in: None,
             vector_mm: None,
             points: &[
-            Mark { x: 0.5, y: 1.0, arrival: Some(90.0), both: false, row: None },
-            Mark { x: 0.5, y: 0.0, arrival: Some(270.0), both: false, row: None },
+            Mark { x: 0.5, y: 1.0, arrival: Some(-90.0), both: false, row: None },
+            Mark { x: 0.5, y: 0.0, arrival: Some(90.0), both: false, row: None },
         ],
             handles: &[
             Handle { name: None, hidden: false, x: 1.297, y: 0.5, xcon: 4, ycon: 2, glue: false },
@@ -373,8 +373,8 @@ pub(in crate::stencil) static FACTS: [Ee; 57] = [
             us_in: None,
             vector_mm: None,
             points: &[
-            Mark { x: 1.0, y: 0.5, arrival: Some(360.0), both: false, row: None },
-            Mark { x: 0.0, y: 0.5, arrival: Some(180.0), both: false, row: None },
+            Mark { x: 1.0, y: 0.5, arrival: Some(180.0), both: false, row: None },
+            Mark { x: 0.0, y: 0.5, arrival: Some(0.0), both: false, row: None },
         ],
             handles: &[
             Handle { name: None, hidden: false, x: 0.5, y: -0.19, xcon: 2, ycon: 2, glue: false },
@@ -1048,7 +1048,7 @@ pub(in crate::stencil) static FACTS: [Ee; 57] = [
             us_in: None,
             vector_mm: None,
             points: &[
-            Mark { x: 0.507, y: 0.5, arrival: Some(90.0), both: false, row: None },
+            Mark { x: 0.507, y: 0.5, arrival: Some(-90.0), both: false, row: None },
             Mark { x: 0.0, y: 0.278, arrival: None, both: false, row: None },
             Mark { x: 1.0, y: 0.278, arrival: None, both: false, row: None },
         ],
@@ -1096,9 +1096,9 @@ pub(in crate::stencil) static FACTS: [Ee; 57] = [
             us_in: None,
             vector_mm: None,
             points: &[
-            Mark { x: 0.5, y: 0.5, arrival: Some(360.0), both: false, row: None },
-            Mark { x: 1.0, y: 0.98, arrival: Some(45.0), both: false, row: None },
-            Mark { x: 0.0, y: 0.02, arrival: Some(180.0), both: false, row: None },
+            Mark { x: 0.5, y: 0.5, arrival: Some(180.0), both: false, row: None },
+            Mark { x: 1.0, y: 0.98, arrival: Some(-135.0), both: false, row: None },
+            Mark { x: 0.0, y: 0.02, arrival: Some(0.0), both: false, row: None },
         ],
             handles: &[
             Handle { name: None, hidden: false, x: 0.5, y: -0.19, xcon: 2, ycon: 2, glue: false },
@@ -1380,8 +1380,8 @@ pub(in crate::stencil) static FACTS: [Ee; 57] = [
             us_in: None,
             vector_mm: None,
             points: &[
-            Mark { x: 0.38, y: 0.955, arrival: Some(180.0), both: false, row: None },
-            Mark { x: 0.38, y: 0.042, arrival: Some(180.0), both: false, row: None },
+            Mark { x: 0.38, y: 0.955, arrival: Some(0.0), both: false, row: None },
+            Mark { x: 0.38, y: 0.042, arrival: Some(0.0), both: false, row: None },
         ],
             handles: &[
             Handle { name: None, hidden: false, x: 0.5, y: -0.19, xcon: 2, ycon: 2, glue: false },
@@ -1522,7 +1522,7 @@ pub(in crate::stencil) static FACTS: [Ee; 57] = [
             points: &[
             Mark { x: 0.503, y: 0.906, arrival: None, both: false, row: None },
             Mark { x: 0.503, y: 0.095, arrival: None, both: false, row: None },
-            Mark { x: 0.503, y: 0.5, arrival: Some(45.0), both: false, row: None },
+            Mark { x: 0.503, y: 0.5, arrival: Some(-135.0), both: false, row: None },
         ],
             handles: &[
             Handle { name: None, hidden: false, x: 0.045, y: 0.5, xcon: 2, ycon: 2, glue: false },
@@ -1763,8 +1763,8 @@ pub(in crate::stencil) static FACTS: [Ee; 57] = [
             us_in: None,
             vector_mm: None,
             points: &[
-            Mark { x: 0.269, y: 1.0, arrival: Some(90.0), both: false, row: None },
-            Mark { x: 0.708, y: 1.0, arrival: Some(90.0), both: false, row: None },
+            Mark { x: 0.269, y: 1.0, arrival: Some(-90.0), both: false, row: None },
+            Mark { x: 0.708, y: 1.0, arrival: Some(-90.0), both: false, row: None },
         ],
             handles: &[
             Handle { name: None, hidden: false, x: 1.04, y: 0.7, xcon: 4, ycon: 4, glue: false },
@@ -1814,8 +1814,8 @@ pub(in crate::stencil) static FACTS: [Ee; 57] = [
             us_in: None,
             vector_mm: None,
             points: &[
-            Mark { x: 0.024, y: 1.0, arrival: Some(180.0), both: false, row: None },
-            Mark { x: 0.975, y: 1.0, arrival: Some(360.0), both: false, row: None },
+            Mark { x: 0.024, y: 1.0, arrival: Some(0.0), both: false, row: None },
+            Mark { x: 0.975, y: 1.0, arrival: Some(180.0), both: false, row: None },
         ],
             handles: &[
             Handle { name: None, hidden: false, x: 0.5, y: 1.19, xcon: 2, ycon: 4, glue: false },
@@ -2209,8 +2209,8 @@ pub(in crate::stencil) static FACTS: [Ee; 57] = [
             vector_mm: None,
             points: &[
             Mark { x: 0.5, y: 0.5, arrival: None, both: false, row: None },
-            Mark { x: 0.2, y: 0.816, arrival: Some(180.0), both: false, row: None },
-            Mark { x: 0.2, y: 0.183, arrival: Some(180.0), both: false, row: None },
+            Mark { x: 0.2, y: 0.816, arrival: Some(0.0), both: false, row: None },
+            Mark { x: 0.2, y: 0.183, arrival: Some(0.0), both: false, row: None },
         ],
             handles: &[
             Handle { name: None, hidden: false, x: 0.5, y: -0.19, xcon: 2, ycon: 2, glue: false },
@@ -2354,8 +2354,8 @@ pub(in crate::stencil) static FACTS: [Ee; 57] = [
             us_in: None,
             vector_mm: None,
             points: &[
-            Mark { x: 0.023, y: 1.0, arrival: Some(90.0), both: false, row: None },
-            Mark { x: 0.976, y: 1.0, arrival: Some(90.0), both: false, row: None },
+            Mark { x: 0.023, y: 1.0, arrival: Some(-90.0), both: false, row: None },
+            Mark { x: 0.976, y: 1.0, arrival: Some(-90.0), both: false, row: None },
             Mark { x: 0.501, y: 0.0, arrival: None, both: false, row: None },
         ],
             handles: &[
@@ -2460,8 +2460,8 @@ pub(in crate::stencil) static FACTS: [Ee; 57] = [
             points: &[
             Mark { x: 0.0, y: 0.5, arrival: None, both: false, row: None },
             Mark { x: 1.0, y: 0.5, arrival: None, both: false, row: None },
-            Mark { x: 0.5, y: 0.707, arrival: Some(90.0), both: false, row: None },
-            Mark { x: 0.5, y: 0.293, arrival: Some(225.0), both: false, row: None },
+            Mark { x: 0.5, y: 0.707, arrival: Some(-90.0), both: false, row: None },
+            Mark { x: 0.5, y: 0.293, arrival: Some(45.0), both: false, row: None },
         ],
             handles: &[
             Handle { name: None, hidden: false, x: 0.755, y: 0.06, xcon: 4, ycon: 2, glue: false },

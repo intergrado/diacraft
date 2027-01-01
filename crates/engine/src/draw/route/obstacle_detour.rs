@@ -11,15 +11,19 @@ mod lane;
 mod obstacle_routing;
 mod spot;
 
+use std::cmp::Ordering;
+
 use diacraft_doc::ShapeRef;
-use diacraft_route::{Dir, DirSet, End, Outcome, Point, Rect, Request, Wires, Work, enters_any, route};
+use diacraft_route::{Clearance, Dir, DirSet, End, Outcome, Point, Rect, Request, Settings, Wires, Work, enters_any, route};
 
 use crate::draw::connectors::EndFacts;
 use crate::draw::label;
+use crate::draw::line_end::{Leg, length_along};
 use crate::draw::read::Reader;
 use crate::draw::route::{self as first_try, P};
 use crate::draw::route_clear;
 use crate::draw::route_scene::Scene;
+use crate::draw::rows::cubic;
 use crate::draw::style::PathStyle;
 
 pub(in crate::draw) use lane::Lanes;
@@ -38,8 +42,12 @@ const SAME_COST: f64 = 1.0e-6;
 pub(in crate::draw) struct Asked<'a> {
     pub id: u32,
     pub style: PathStyle,
+    /// The way its routing style flows, which a way round a shape prefers to set out by. `None` for a style with no direction.
+    pub lean: Option<first_try::Dir>,
     /// The path the two ends give, in page coordinates, after resolving glue and routing round the glued shapes.
     pub path: &'a [P],
+    /// The path a line with a free end takes in its place where a shape stands in the way of that one.
+    pub other: Option<&'a [P]>,
     pub ends: [&'a EndFacts; 2],
     /// The shapes the ends are glued to.
     pub glued: [Option<u32>; 2],
@@ -56,6 +64,8 @@ pub(in crate::draw) struct Way {
     pub control: Option<Vec<P>>,
     /// Where the label stands, when it is not where the route alone puts it.
     pub label_at: Option<P>,
+    /// Whether its corners are those of the lane a layout kept for the connector.
+    pub on_lane: bool,
 }
 
 /// What the second try came to.
@@ -95,6 +105,9 @@ struct Field<'a, 'r> {
 
 /// A place an end of a search may be at, and the way it leaves by, if it has one.
 type Start = (Point, Option<Dir>);
+
+/// The best way found so far: whether it runs along a line it is glued to and how wide it passes, its cost, its bends and its corners.
+type Best = ((bool, Clearance), f64, usize, Vec<P>);
 
 impl<'a, 'r> Field<'a, 'r> {
     /// `None` for ends that are no places or one place.
@@ -150,62 +163,78 @@ impl<'a, 'r> Field<'a, 'r> {
         x.min(y)
     }
 
-    fn second(&mut self, asked: &Asked<'_>, lane: Option<&diacraft_layout::Lane>) -> Second {
+    /// The second try with the lane the layout kept, if it kept one, and whether the connector takes it even where its path is clear.
+    fn second(&mut self, asked: &Asked<'_>, lane: Option<(&diacraft_layout::Lane, bool)>) -> Second {
         let is_clear = !self.meets_drawn(asked.path, asked.style);
         if is_clear && lane.is_none() {
             return Second::Clear;
         }
-        if is_clear {
+        if is_clear && !lane.is_some_and(|(_, is_apart)| is_apart) {
             // A layout places labels too: one that meets a shape moves along the path, or goes to the lane with its connector.
             let Some(label) = self.label() else { return Second::Clear };
-            match spot::find(self, asked.path, asked.path, label, None) {
+            let control = (asked.style == PathStyle::Curved).then(|| cubic::control_points(asked.path));
+            match spot::find(self, asked.path, control.as_deref(), label, None) {
                 spot::Spot::AsRouted => return Second::Clear,
                 spot::Spot::At(at) => return Second::Past(Way { corners: asked.path.to_vec(), label_at: Some(at), ..Way::default() }),
                 spot::Spot::None => {}
             }
         }
-        if let Some(lane) = lane
-            && let Some(corners) = lane::through(self, asked, lane)
+        if let Some((lane, is_apart)) = lane
+            && let Some(corners) = lane::through(self, asked, lane, is_apart)
         {
-            return Second::Past(self.way(corners, asked, lane.label));
+            return Second::Past(Way { on_lane: true, ..self.way(corners, asked, lane.label, is_apart) });
         }
         if is_clear {
             return Second::Clear;
         }
         if asked.style == PathStyle::Curved && !self.meets(asked.path) {
-            return Second::Past(self.way(asked.path.to_vec(), asked, None));
+            return Second::Past(self.way(asked.path.to_vec(), asked, None, false));
         }
         if asked.style == PathStyle::Straight {
             return Second::NoWay;
         }
+        if let Some(other) = asked.other.filter(|other| !self.meets(other)) {
+            return Second::Past(self.way(other.to_vec(), asked, None, false));
+        }
         match self.round(asked) {
-            Ok(Some(corners)) => Second::Past(self.way(corners, asked, None)),
+            Ok(Some(corners)) => Second::Past(self.way(corners, asked, None, false)),
             Ok(None) => Second::NoWay,
             Err(given_up) => Second::GivenUp(given_up),
         }
     }
 
-    /// The way round the obstacles that the router finds (item 5): from each place an end may leave from ([`starts`]), the cheapest, and of two as cheap the one of fewer
-    /// bends; the first found of two alike.
+    /// The way round the obstacles that the router finds (items 5 and 8): from each place an end may leave from ([`places_to_leave`]), the one that keeps the widest clearance, since a
+    /// smaller one is for where no place gives a way; of those the cheapest, and of two as cheap the one of fewer bends; the first found of two alike. A way that sets out against the
+    /// flow of the connector's style costs as much more here as in the router's own search: the settings of the one are the settings of the other. A way that runs along a line
+    /// that an end is on is for where every other way does too.
     fn round(&mut self, asked: &Asked<'_>) -> Result<Option<Vec<P>>, GivenUp> {
         let [begin, end] = self.ends;
         let [from, to] = asked.ends;
-        let bend = self.scene.settings().bend;
-        let mut best: Option<(f64, usize, Vec<P>)> = None;
-        for first in starts(begin, from) {
-            for last in starts(end, to) {
-                let Some(corners) = self.search([first, last], asked)? else { continue };
-                let (cost, bends) = price(&corners, bend);
-                if best.as_ref().is_none_or(|(least, fewest, _)| cost < least - SAME_COST || (cost <= least + SAME_COST && bends < *fewest)) {
-                    best = Some((cost, bends, corners));
+        let settings = self.scene.settings_leaning(asked.lean.map(router_way));
+        let lines: Vec<Leg> = asked.ends.iter().filter_map(|end| end.line.as_ref()).flat_map(|line| line.legs.iter().copied()).collect();
+        let mut best: Option<Best> = None;
+        for first in places_to_leave(begin, from) {
+            for last in places_to_leave(end, to) {
+                let Some((clearance, corners)) = self.search([first, last], asked, &settings)? else { continue };
+                let (cost, bends) = price(&corners, settings.bend);
+                let cost = cost + lean_cost(&corners, settings.lean);
+                let kept = (length_along(&corners, &lines) > SAME_COST, clearance);
+                let is_better = best.as_ref().is_none_or(|(widest, least, fewest, _)| match kept.cmp(widest) {
+                    Ordering::Less => true,
+                    Ordering::Equal => cost < least - SAME_COST || (cost <= least + SAME_COST && bends < *fewest),
+                    Ordering::Greater => false,
+                });
+                if is_better {
+                    best = Some((kept, cost, bends, corners));
                 }
             }
         }
-        Ok(best.map(|(_, _, corners)| corners))
+        Ok(best.map(|(.., corners)| corners))
     }
 
-    /// One search of the router between the ends `starts`, each a place and the way it leaves, if any: the shapes that hold either of them are none for it.
-    fn search(&mut self, starts: [Start; 2], asked: &Asked<'_>) -> Result<Option<Vec<P>>, GivenUp> {
+    /// One search of the router with `settings` between the ends `starts`, each a place and the way it leaves, if any, and the clearance its way keeps: the shapes that hold either of
+    /// them are none for it.
+    fn search(&mut self, starts: [Start; 2], asked: &Asked<'_>, settings: &Settings) -> Result<Option<(Clearance, Vec<P>)>, GivenUp> {
         let mut exempt = self.exempt.clone();
         for (at, _) in starts {
             exempt.extend(holders(self.scene, self.work, at).ok_or(GivenUp::Work)?);
@@ -218,11 +247,11 @@ impl<'a, 'r> Field<'a, 'r> {
             Request { begin: end_of(begin, begin_way, asked.glued[0]), end: end_of(end, end_way, asked.glued[1]), exempt, glued: asked.glued };
         // The search avoids shapes only. The existing wires include this connector's previous path.
         let wires = Wires::new(Vec::new());
-        match route(self.scene.obstacles(), &wires, &request, &self.scene.settings(), self.work) {
-            Outcome::Routed { points, .. } => {
+        match route(self.scene.obstacles(), &wires, &request, settings, self.work) {
+            Outcome::Routed { points, clearance, .. } => {
                 let corners: Vec<P> = points.into_iter().map(|point| (point.x, point.y)).collect();
                 let ways = [begin_way.map(first_way), end_way.map(first_way)];
-                Ok(Some(corners).filter(|corners| !crosses_glued_leaving(corners, ways, asked)))
+                Ok((!crosses_glued_leaving(&corners, ways, asked)).then_some((clearance, corners)))
             }
             Outcome::NoWay => Ok(None),
             Outcome::OutOfWork => Err(GivenUp::Work),
@@ -230,18 +259,18 @@ impl<'a, 'r> Field<'a, 'r> {
         }
     }
 
-    /// The way along `corners`, with the curve and the label it carries. `kept` is the place a layout kept for the label.
-    fn way(&mut self, corners: Vec<P>, asked: &Asked<'_>, kept: Option<P>) -> Way {
-        let control = (asked.style == PathStyle::Curved).then(|| curve::control(self, &corners)).flatten();
-        let drawn = match asked.style {
-            PathStyle::Curved => control.as_ref().map_or_else(|| curve::drawn_along(&corners), |control| curve::drawn(control)),
-            _ => corners.clone(),
-        };
-        let label_at = self.label().and_then(|label| match spot::find(self, &corners, &drawn, label, kept) {
+    /// The way along `corners`, with the curve and the label it carries. `kept` is the place a layout kept for the label, and `is_beside` whether the way runs beside those of other
+    /// connectors between the same two shapes ([`curve::control`]).
+    fn way(&mut self, corners: Vec<P>, asked: &Asked<'_>, kept: Option<P>, is_beside: bool) -> Way {
+        let control = (asked.style == PathStyle::Curved).then(|| curve::control(self, &corners, is_beside)).flatten();
+        let drawn_on = (asked.style == PathStyle::Curved).then(|| control.clone().unwrap_or_else(|| cubic::control_points(&corners)));
+        let label_at = self.label().and_then(|label| match spot::find(self, &corners, drawn_on.as_deref(), label, kept) {
             spot::Spot::At(at) => Some(at),
+            // The curve held off a shape is not the one its corners alone give.
+            spot::Spot::AsRouted if control.is_some() => label.place(&corners, control.as_deref()),
             spot::Spot::AsRouted | spot::Spot::None => None,
         });
-        Way { corners, control, label_at }
+        Way { corners, control, label_at, on_lane: false }
     }
 }
 
@@ -258,10 +287,22 @@ fn crosses_glued_leaving(corners: &[P], ways: [Option<first_try::Dir>; 2], asked
     route_clear::crosses(corners, begin, ways[0], end, ways[1], from.quad.as_ref(), to.quad.as_ref())
 }
 
+/// Where an end at `at` may leave from: on a shape that takes a line at its connection points only, from where it is and from the point of each other side that has one; else as [`starts`] says.
+fn places_to_leave(at: Point, facts: &EndFacts) -> Vec<Start> {
+    let Some(points) = &facts.only_at else { return starts(at, facts) };
+    let here = (at, facts.dir.map(router_way));
+    let others = points.iter().map(|&(place, way)| (Point::new(place.0, place.1), Some(router_way(way)))).filter(|&(_, way)| way != here.1);
+    std::iter::once(here).chain(others).collect()
+}
+
 /// Where an end at `at` may leave from (item 5): an end glued to the whole of a shape whose box is level and upright from where it is and from the middle of each other side of
-/// the box, outward; any other end from where it is, the way its point faces.
+/// the box, outward; an end on a line from where it is, by each way that does not run along the line; any other end from where it is, the way its point faces.
 fn starts(at: Point, facts: &EndFacts) -> Vec<Start> {
     let here = (at, facts.dir.map(router_way));
+    if let Some(line) = &facts.line {
+        let others = line.ways.iter().map(|way| Some(router_way(*way))).filter(|way| *way != here.1);
+        return std::iter::once(here).chain(others.map(|way| (at, way))).collect();
+    }
     let Some(sides) = facts.quad.as_ref().filter(|_| facts.whole).and_then(sides) else { return vec![here] };
     std::iter::once(here).chain(sides.into_iter().filter(|&(_, way)| Some(way) != here.1).map(|(at, way)| (at, Some(way)))).collect()
 }
@@ -283,6 +324,14 @@ fn price(corners: &[P], bend: f64) -> (f64, usize) {
     let length: f64 = corners.windows(2).filter_map(|leg| Some((leg.get(1)?.0 - leg.first()?.0).hypot(leg.get(1)?.1 - leg.first()?.1))).sum();
     let bends = corners.len().saturating_sub(2);
     (length + bend * bends as f64, bends)
+}
+
+/// What a route along `corners` costs more for a first leg against the flow of `lean`, the way and the cost of the router's settings: what the router counts for it.
+fn lean_cost(corners: &[P], lean: Option<(Dir, f64)>) -> f64 {
+    let (Some((flow, cost)), [first, second, ..], Some(last)) = (lean, corners, corners.last()) else { return 0.0 };
+    let way = first_try::Dir::from_vector(second.0 - first.0, second.1 - first.1).map(router_way);
+    let is_against = way.is_some_and(|way| way.is_against(flow, Point::new(first.0, first.1), Point::new(last.0, last.1)));
+    if is_against { cost } else { 0.0 }
 }
 
 /// A way of the router as the first try has it.

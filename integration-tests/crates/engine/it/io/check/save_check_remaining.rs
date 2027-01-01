@@ -2,7 +2,7 @@
 //! `file.save_as` to `.diacraft`, then from it to the file's own format, one leg a session), on files built here from the structure the vector's note gives: the OASIS ODF standard for the
 //! `.odg` files, the testkit's VSDX builder for the VSDX files.
 
-use diacraft_doc::{Document, Row, Section, Shape};
+use diacraft_doc::{Document, Row, Section, Shape, TextPart};
 use diacraft_engine::check::{self, Class};
 use diacraft_testkit::package::{PageSpec, VsdxBuilder};
 
@@ -142,9 +142,8 @@ fn shape_named<'a>(doc: &'a Document, name: &str) -> &'a Shape {
     doc.pages.get(0).and_then(|page| page.shapes.iter().find(|s| s.name_u.as_deref() == Some(name))).map(|s| &**s).expect("the shape")
 }
 
-/// **Vector 3 (`odg-text-fallback-and-edges`): the words of a picture come back from the plain visit.** The reader keeps a picture frame's `draw:image` paragraph whole on the picture (they are
-/// not the shape's text), the `.diacraft` file holds them as it holds every kept element, and the `.odg` model writer writes them back inside the `draw:image` they were in; the check
-/// counts them as text when they do not come back.
+/// **Vector 3 (`odg-text-fallback-and-edges`): the words of a picture come back from the plain visit.** The reader gives a picture frame's `draw:image` paragraph to the picture's shape as its own text,
+/// the `.diacraft` file holds it as it holds every text, and the `.odg` model writer writes it back inside the `draw:image` it was in; the check counts it as text when it does not come back.
 #[test]
 fn the_words_of_a_picture_frame_come_back_from_the_plain_visit() {
     let source = picture_with_words("alt words");
@@ -153,15 +152,23 @@ fn the_words_of_a_picture_frame_come_back_from_the_plain_visit() {
     assert_eq!(image_words(&dir.read("c.odg")), vec!["alt words".to_owned()], "the words are where they were");
     let reread = opened(&dir.path("c.odg"));
     let pic = shape_named(reread.document().unwrap(), "Pic");
-    assert!(pic.text.is_none(), "the words are the picture's, not the shape's text");
-    // A loss of them is named as text.
+    let words: String = pic
+        .text
+        .iter()
+        .flat_map(|text| text.parts.iter())
+        .filter_map(|part| match part {
+            TextPart::Chars(chars) => Some(chars.to_string()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(words, "alt words", "the words are the shape's text");
+    // A loss of them is named as text, and as formatting: the words are the shape's text, which holds the markup of its paragraph as every text of an `.odg` does.
     let lost = |doc: &mut Document| {
         let page = std::sync::Arc::make_mut(doc.pages.get_mut(0).unwrap());
         let shape = std::sync::Arc::make_mut(page.shapes.get_mut(0).unwrap());
-        let foreign = std::sync::Arc::make_mut(shape.foreign.as_mut().unwrap());
-        foreign.ext.make_mut().odf.kept = diacraft_doc::Passthrough::new();
+        shape.text = None;
     };
-    assert_eq!(named_with(&dir, "b.diacraft", "d.odg", lost), vec![Class::Text.id().to_owned()]);
+    assert_eq!(named_with(&dir, "b.diacraft", "d.odg", lost), vec![Class::Text.id().to_owned(), Class::TextFormatting.id().to_owned()]);
     // A picture whose image holds only an empty paragraph (as LibreOffice writes every one) keeps nothing, as before.
     let bare = drawing(
         "",

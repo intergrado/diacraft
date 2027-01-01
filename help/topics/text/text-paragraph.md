@@ -42,4 +42,4 @@ For the characters of a bullet, its size and where the text after it starts, use
 
 The small button in the corner of the group, [Paragraph](ctl:ParagraphDialog), opens the Text dialog on its Paragraph tab. The tab sets the indents before and after the text and of the first line, the space around each paragraph and the spacing of its lines. See [Format text with the Text dialog](topic:format-text).
 
-For the font, size and colour of text, see [Change the font, size and style of text](topic:text-font).
+For the font, size and color of text, see [Change the font, size and style of text](topic:text-font).

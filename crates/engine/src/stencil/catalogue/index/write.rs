@@ -136,6 +136,8 @@ pub(super) fn pattern_word(pattern: Pattern) -> String {
         Pattern::Line { mode: LineMode::Tiled, scaled } => ("line-tiled", scaled),
         Pattern::Line { mode: LineMode::Stretched, scaled } => ("line-stretched", scaled),
         Pattern::Line { mode: LineMode::Annotated, scaled } => ("line-annotated", scaled),
+        Pattern::End { upright: false, scaled } => ("end-turned", scaled),
+        Pattern::End { upright: true, scaled } => ("end-upright", scaled),
     };
     format!("{word}{}", if scaled { "-scaled" } else { "" })
 }
@@ -198,6 +200,8 @@ fn does(behaviour: Behaviour) -> Does {
         Behaviour::Open(dialog) => Does::Open(opens(dialog)),
         Behaviour::Run(handler) => Does::Run(handler.key.to_owned()),
         Behaviour::Make(maker) => Does::Make(maker.key.to_owned()),
+        // The words a teller has are of the program, so the index keeps only its key: the registry finds it among the tellers.
+        Behaviour::Tell(teller) => Does::Run(teller.key.to_owned()),
     }
 }
 
@@ -238,6 +242,7 @@ fn master_record(spec: &'static MasterSpec) -> Master {
         series,
         ordinal,
         size: (spec.width, spec.height),
+        metric_kept: spec.keeps_metric_identity(),
         variants: spec.has_unit_sizes().then(|| (spec.declared_size_in(Units::Us), spec.declared_size_in(Units::Metric))),
         built_us: built(Units::Us),
         built_metric: built(Units::Metric),

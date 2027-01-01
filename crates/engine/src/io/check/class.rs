@@ -3,6 +3,9 @@
 //! A class has a **stable id** (what a program reads in the save result's `checked` field), **words** for a person, and a count of the **items** that differ, in the unit the class names
 //! (a shape, a paragraph, a picture, a formula). The ids and the words are the vocabulary of the check, and this table is the one place they are written.
 
+use crate::import::of_count;
+use crate::{counted, said};
+
 /// Every class, in the order the check lists them.
 pub const ALL: [Class; 26] = [
     Class::Pages,
@@ -136,76 +139,73 @@ impl Class {
     /// The words that name the class, as the card lists it.
     pub const fn label(self) -> &'static str {
         match self {
-            Class::Pages => "pages",
-            Class::Shapes => "shapes",
-            Class::ShapeNumbers => "shape numbers",
-            Class::Geometry => "geometry",
-            Class::Text => "text",
-            Class::TextFormatting => "text formatting",
-            Class::Pictures => "pictures",
-            Class::Objects => "embedded objects",
-            Class::Macros => "macro project",
-            Class::Fonts => "fonts",
-            Class::LineEnds => "line ends",
-            Class::Gradients => "gradients",
-            Class::StyleContent => "style content (fills, lines, shadows, hatches, dashes, themes)",
-            Class::StyleSheets => "style sheets",
-            Class::Masters => "masters, master pages and layouts",
-            Class::Layers => "layers",
-            Class::Connections => "connections and glue",
-            Class::Formulas => "formulas",
-            Class::Hyperlinks => "hyperlinks",
-            Class::Fields => "fields",
-            Class::UserCells => "user cells and shape data",
-            Class::ShapeAttributes => "other shape attributes",
-            Class::Properties => "document properties",
-            Class::Comments => "comments",
-            Class::DataSets => "data sets",
-            Class::KeptData => "data kept beside the cells",
+            Class::Pages => said!("pages"),
+            Class::Shapes => said!("shapes"),
+            Class::ShapeNumbers => said!("shape numbers"),
+            Class::Geometry => said!("geometry"),
+            Class::Text => said!("text"),
+            Class::TextFormatting => said!("text formatting"),
+            Class::Pictures => said!("pictures"),
+            Class::Objects => said!("embedded objects"),
+            Class::Macros => said!("macro project"),
+            Class::Fonts => said!("fonts"),
+            Class::LineEnds => said!("line ends"),
+            Class::Gradients => said!("gradients"),
+            Class::StyleContent => said!("style content (fills, lines, shadows, hatches, dashes, themes)"),
+            Class::StyleSheets => said!("style sheets"),
+            Class::Masters => said!("masters, master pages and layouts"),
+            Class::Layers => said!("layers"),
+            Class::Connections => said!("connections and glue"),
+            Class::Formulas => said!("formulas"),
+            Class::Hyperlinks => said!("hyperlinks"),
+            Class::Fields => said!("fields"),
+            Class::UserCells => said!("user cells and shape data"),
+            Class::ShapeAttributes => said!("other shape attributes"),
+            Class::Properties => said!("document properties"),
+            Class::Comments => said!("comments"),
+            Class::DataSets => said!("data sets"),
+            Class::KeptData => said!("data kept beside the cells"),
         }
     }
 
-    /// What a count of the class counts, singular and plural, and what is true of them, for one and for many.
-    const fn items(self) -> (&'static str, &'static str, &'static str, &'static str) {
+    /// The sentence of a count of the class, for one and for many, with `{n}` the count: what it counts and what is true of them.
+    const fn items(self) -> (&'static str, &'static str) {
         match self {
-            Class::Pages => ("page", "pages", "differs", "differ"),
-            Class::Shapes => (
-                "shape",
-                "shapes",
-                "is missing, added, of another kind or in another order",
-                "are missing, added, of another kind or in another order",
+            Class::Pages => counted!("{n} page differs", "{n} pages differ"),
+            Class::Shapes => counted!(
+                "{n} shape is missing, added, of another kind or in another order",
+                "{n} shapes are missing, added, of another kind or in another order"
             ),
-            Class::ShapeNumbers => ("shape", "shapes", "has another number", "have another number"),
-            Class::Geometry => ("shape", "shapes", "differs in position, size or outline", "differ in position, size or outline"),
-            Class::Text => ("paragraph", "paragraphs", "differs", "differ"),
-            Class::TextFormatting => ("shape", "shapes", "differs in the formatting of its text", "differ in the formatting of their text"),
-            Class::Pictures => ("picture", "pictures", "is missing or differs", "are missing or differ"),
-            Class::Objects => ("object", "objects", "is missing or differs", "are missing or differ"),
-            Class::Macros => ("part", "parts", "is missing or differs", "are missing or differ"),
-            Class::Fonts => ("font", "fonts", "is missing", "are missing"),
-            Class::LineEnds => ("line end", "line ends", "differs", "differ"),
-            Class::Gradients => ("gradient", "gradients", "differs", "differ"),
-            Class::StyleContent => ("item", "items", "differs", "differ"),
-            Class::StyleSheets => ("style sheet", "style sheets", "is missing or differs", "are missing or differ"),
-            Class::Masters => ("item", "items", "differs", "differ"),
-            Class::Layers => ("layer", "layers", "differs", "differ"),
-            Class::Connections => ("connection", "connections", "differs", "differ"),
-            Class::Formulas => ("formula", "formulas", "is lost", "are lost"),
-            Class::Hyperlinks => ("hyperlink", "hyperlinks", "differs", "differ"),
-            Class::Fields => ("field", "fields", "differs", "differ"),
-            Class::UserCells => ("row", "rows", "differs", "differ"),
-            Class::ShapeAttributes => ("shape", "shapes", "differs", "differ"),
-            Class::Properties => ("property", "properties", "differs", "differ"),
-            Class::Comments => ("comment", "comments", "is missing or differs", "are missing or differ"),
-            Class::DataSets => ("data set", "data sets", "is missing or differs", "are missing or differ"),
-            Class::KeptData => ("item", "items", "differs", "differ"),
+            Class::ShapeNumbers => counted!("{n} shape has another number", "{n} shapes have another number"),
+            Class::Geometry => counted!("{n} shape differs in position, size or outline", "{n} shapes differ in position, size or outline"),
+            Class::Text => counted!("{n} paragraph differs", "{n} paragraphs differ"),
+            Class::TextFormatting => counted!("{n} shape differs in the formatting of its text", "{n} shapes differ in the formatting of their text"),
+            Class::Pictures => counted!("{n} picture is missing or differs", "{n} pictures are missing or differ"),
+            Class::Objects => counted!("{n} object is missing or differs", "{n} objects are missing or differ"),
+            Class::Macros => counted!("{n} part is missing or differs", "{n} parts are missing or differ"),
+            Class::Fonts => counted!("{n} font is missing", "{n} fonts are missing"),
+            Class::LineEnds => counted!("{n} line end differs", "{n} line ends differ"),
+            Class::Gradients => counted!("{n} gradient differs", "{n} gradients differ"),
+            Class::StyleContent => counted!("{n} item differs", "{n} items differ"),
+            Class::StyleSheets => counted!("{n} style sheet is missing or differs", "{n} style sheets are missing or differ"),
+            Class::Masters => counted!("{n} item differs", "{n} items differ"),
+            Class::Layers => counted!("{n} layer differs", "{n} layers differ"),
+            Class::Connections => counted!("{n} connection differs", "{n} connections differ"),
+            Class::Formulas => counted!("{n} formula is lost", "{n} formulas are lost"),
+            Class::Hyperlinks => counted!("{n} hyperlink differs", "{n} hyperlinks differ"),
+            Class::Fields => counted!("{n} field differs", "{n} fields differ"),
+            Class::UserCells => counted!("{n} row differs", "{n} rows differ"),
+            Class::ShapeAttributes => counted!("{n} shape differs", "{n} shapes differ"),
+            Class::Properties => counted!("{n} property differs", "{n} properties differ"),
+            Class::Comments => counted!("{n} comment is missing or differs", "{n} comments are missing or differ"),
+            Class::DataSets => counted!("{n} data set is missing or differs", "{n} data sets are missing or differ"),
+            Class::KeptData => counted!("{n} item differs", "{n} items differ"),
         }
     }
 
     /// The class in words with its count: `3 pictures are missing or differ`.
     pub fn words(self, count: u64) -> String {
-        let (one, many, is, are) = self.items();
-        if count == 1 { format!("1 {one} {is}") } else { format!("{count} {many} {are}") }
+        of_count(self.items(), count)
     }
 }
 

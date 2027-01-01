@@ -1,5 +1,7 @@
 //! A box over a page: it changes the choices only at its OK.
 
+use diacraft_i18n::n_;
+
 use super::RangeBox;
 
 /// A box over a page: it changes the choices only at its OK.
@@ -25,9 +27,9 @@ impl Boxed {
 
     pub(super) fn title(&self) -> &'static str {
         match self {
-            Boxed::Columns(_) => "Select Columns",
-            Boxed::Rows { .. } => "Select Rows",
-            Boxed::Range(_) => "Select Custom Range",
+            Boxed::Columns(_) => n_!("Select Columns"),
+            Boxed::Rows { .. } => n_!("Select Rows"),
+            Boxed::Range(_) => n_!("Select Custom Range"),
         }
     }
 }

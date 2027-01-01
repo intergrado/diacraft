@@ -3,10 +3,10 @@
 
 use std::sync::Arc;
 
-use diacraft_doc::{Document, Text, TextPart, read_here};
+use diacraft_doc::{Document, Kept, RawNode, Shape, Text, TextPart, empty_text_as_read, is_empty_text_record, read_here};
 use diacraft_odg::{Limits, SaveNote, WriteOptions, Written, read, write_with};
 
-use crate::support::drawing::{Drawing, odf_text, shape};
+use crate::support::drawing::{Drawing, odf_text, row_cell, shape};
 use crate::write::model::shapes_as_read::visit_styles::{assert_same, part, source_of, through_codec};
 use crate::write::plan::write_core::{open, real};
 
@@ -94,6 +94,139 @@ fn a_text_box_with_no_characters_comes_back_with_all_it_holds() {
     }
 }
 
+fn custom_shape(attrs: &str, inside: &str) -> String {
+    format!(
+        r#"<draw:custom-shape{attrs} svg:x="1cm" svg:y="1cm" svg:width="7cm" svg:height="4cm">{inside}<draw:enhanced-geometry svg:viewBox="0 0 21600 21600" draw:type="rectangle"/></draw:custom-shape>"#
+    )
+}
+
+/// The first shape of `doc`, to edit.
+fn first(doc: &mut Document) -> &mut Shape {
+    let page = Arc::make_mut(doc.pages.get_mut(0).unwrap());
+    Arc::make_mut(page.shapes.get_mut(0).unwrap())
+}
+
+/// The number the cell `name` of row 0 of `section` holds.
+fn number(shape: &Shape, section: &str, name: &str) -> Option<f64> {
+    row_cell(shape, section, None, 0, name)?.value.as_ref()?.number()
+}
+
+/// The attributes and elements of DiaCraft's own in the part `content`. The root declares their namespace whether or not there is one.
+fn own_data(content: &str) -> usize {
+    [" diacraft:", "<diacraft:"].iter().map(|start| content.matches(start).count()).sum()
+}
+
+/// The rows that an empty paragraph gives are the paragraph's to say: a file made anew has no data of them, and is the file that the shape makes that has none of them.
+#[test]
+fn an_empty_paragraph_on_a_style_costs_the_file_nothing() {
+    let paragraph = r#"<text:p text:style-name="P1"/>"#;
+    let list = r#"<text:list text:style-name="L1"><text:list-item><text:p/></text:list-item></text:list>"#;
+    for (what, body) in [
+        ("a rectangle", rect(paragraph)),
+        ("a custom shape", custom_shape("", paragraph)),
+        ("a text box", boxed("", paragraph)),
+        ("an empty item", rect(list)),
+        ("an empty item of a custom shape", custom_shape("", list)),
+        ("a line", format!(r#"<draw:line svg:x1="1cm" svg:y1="1cm" svg:x2="5cm" svg:y2="3cm">{paragraph}</draw:line>"#)),
+    ] {
+        let drawing = drawing(&body)
+            .auto(r#"<text:list-style style:name="L1"><text:list-level-style-bullet text:level="1" text:bullet-char="&#8226;"/></text:list-style>"#);
+        let written = assert_same(what, &drawing);
+        let content = part(&written, "content.xml");
+        assert_eq!(own_data(&content), 0, "{what}: {content}");
+        let mut doc = held(&drawing);
+        assert_eq!(empty_text_as_read(first(&mut doc)), Some(true), "{what}: the paragraph gives a row");
+        let whole = part(&saved(&doc).bytes, "content.xml");
+        let shape = first(&mut doc);
+        Arc::make_mut(&mut shape.sheet).sections.retain(|s| !matches!(s.name.as_str(), "Paragraph" | "Character"));
+        shape.ext.make_mut().odf.held.retain(|held| !is_empty_text_record(held));
+        assert_eq!(whole, part(&saved(&doc).bytes, "content.xml"), "{what}: the file of a shape with no such rows");
+    }
+}
+
+/// The styles that a shape names say what they said, whatever its empty paragraph's style sets over them: the shape's graphic style, and the one it names for its text.
+#[test]
+fn the_styles_of_a_shape_are_not_written_with_the_look_of_its_empty_paragraph() {
+    let styles = concat!(
+        r##"<style:style style:name="gr1" style:family="graphic"><style:graphic-properties draw:fill="solid" draw:fill-color="#336699"/>"##,
+        r##"<style:paragraph-properties fo:text-align="start"/><style:text-properties fo:font-size="10pt" fo:font-weight="normal"/></style:style>"##,
+        r##"<style:style style:name="P2" style:family="paragraph"><style:paragraph-properties fo:text-align="end" fo:margin-left="3mm"/></style:style>"##,
+        r##"<style:style style:name="P3" style:family="paragraph"><style:paragraph-properties fo:text-align="center"/><style:text-properties fo:font-size="14pt" fo:font-weight="bold"/></style:style>"##
+    );
+    let paragraph = r#"<text:p text:style-name="P3"/>"#;
+    for names in [r#" draw:style-name="gr1""#, r#" draw:text-style-name="P2""#, r#" draw:style-name="gr1" draw:text-style-name="P2""#] {
+        for body in [custom_shape(names, paragraph), rect(paragraph).replacen("<draw:rect", &format!("<draw:rect{names}"), 1)] {
+            let drawing = drawing(&body).auto(styles);
+            let written = assert_same(names, &drawing);
+            let content = part(&written, "content.xml");
+            assert_eq!(own_data(&content), 0, "{names}: {content}");
+            let mut doc = held(&drawing);
+            let shape = first(&mut doc);
+            assert_eq!(
+                (number(shape, "Paragraph", "HorzAlign"), empty_text_as_read(shape)),
+                (Some(1.0), Some(true)),
+                "{names}: the paragraph's look"
+            );
+        }
+    }
+}
+
+/// The rows of an empty box that are edited ride in DiaCraft's data, and one that is taken away is said to be gone: the paragraph kept says what it said.
+#[test]
+fn the_edited_rows_of_an_empty_box_come_back() {
+    let body = custom_shape("", r#"<text:p text:style-name="P3"/>"#);
+    let style = r#"<style:style style:name="P3" style:family="paragraph"><style:paragraph-properties fo:text-align="center"/><style:text-properties fo:font-weight="bold"/></style:style>"#;
+    let drawing = drawing(&body).auto(style);
+    let again = |doc: &Document| read(&saved(doc).bytes, &Limits::default()).unwrap().0;
+    let mut doc = held(&drawing);
+    let align = diacraft_doc::CellAddr::in_row("Paragraph", None, diacraft_doc::RowKey::Ix(0), "HorzAlign");
+    let right = diacraft_doc::Cell::constant(diacraft_doc::Value::from_number(2.0).unwrap());
+    Arc::make_mut(&mut first(&mut doc).sheet).set_cell(&align, right).unwrap();
+    for (what, doc) in [("saved", again(&doc)), ("saved twice", again(&through_codec(&again(&doc))))] {
+        let shape = shape(&doc, 0, 0);
+        assert_eq!((number(shape, "Paragraph", "HorzAlign"), number(shape, "Character", "Style")), (Some(2.0), Some(1.0)), "{what}");
+        assert_eq!(empty_text_as_read(shape), None, "{what}: the rows are the data's");
+    }
+    let mut doc = held(&drawing);
+    Arc::make_mut(&mut first(&mut doc).sheet).sections.retain(|s| s.name.as_str() != "Character");
+    let back = again(&doc);
+    let shape = shape(&back, 0, 0);
+    assert_eq!((number(shape, "Paragraph", "HorzAlign"), number(shape, "Character", "Style")), (Some(1.0), None), "a row taken away stays away");
+}
+
+/// A `.diacraft` file may give a shape more empty paragraphs than an `.odg` does. The rows are read for the first of them alone, and what is read of a long text is charged.
+#[test]
+fn the_rows_of_an_empty_box_are_read_once_whatever_the_shape_kept() {
+    let steps = |paragraphs: usize, family: usize| {
+        let family = "f".repeat(family);
+        let style =
+            format!(r#"<style:style style:name="P3" style:family="paragraph"><style:text-properties fo:font-family="{family}"/></style:style>"#);
+        let mut doc = held(&drawing(&rect(r#"<text:p text:style-name="P3"/>"#)).auto(&style));
+        let kept = &mut first(&mut doc).ext.make_mut().odf.kept.kept;
+        let node = kept.iter().next().unwrap().node.clone();
+        (1..paragraphs).for_each(|_| kept.push(0, node.clone()));
+        saved(&doc).work.cells_compared
+    };
+    let of_the_text = |paragraphs: usize| steps(paragraphs, 64_000) - steps(paragraphs, 6_400);
+    let one = of_the_text(1);
+    assert!(one >= 900, "a step for each 64 bytes more: {one}");
+    assert_eq!(of_the_text(40), one, "and for one paragraph");
+}
+
+/// Words typed on the rows of the empty paragraph are written on them, in its place.
+#[test]
+fn words_typed_in_an_empty_box_have_the_look_of_its_paragraph_in_the_file() {
+    let paragraph = r#"<text:p text:style-name="P1"/>"#;
+    for (what, body) in [("a box", boxed("", paragraph)), ("a rectangle", rect(paragraph)), ("a custom shape", custom_shape("", paragraph))] {
+        let mut doc = held(&drawing(&body));
+        type_words(&mut doc, "Quay");
+        let written = saved(&doc);
+        let (back, _) = read(&written.bytes, &Limits::default()).unwrap();
+        assert_eq!(number(shape(&back, 0, 0), "Paragraph", "HorzAlign"), Some(1.0), "{what}: {}", part(&written.bytes, "content.xml"));
+        assert_eq!(words_of(&written.bytes), "Quay", "{what}");
+    }
+}
+
 /// A section, or another program's element, among the paragraphs of a shape's own element stays among them.
 #[test]
 fn what_stands_among_the_paragraphs_of_a_shape_keeps_its_place() {
@@ -106,6 +239,42 @@ fn what_stands_among_the_paragraphs_of_a_shape_keeps_its_place() {
         let written = assert_same(what, &drawing(&rect(&inside)));
         let content = part(&written, "content.xml");
         assert!(content.contains(&inside), "{what}: {content}");
+    }
+}
+
+/// What the first shape of `doc` holds beside its words: what its text keeps, and the names of the elements that the shape keeps, but its geometry.
+fn beside_the_words(doc: &Document) -> (Kept, Vec<String>) {
+    let shape = shape(doc, 0, 0);
+    let kept = shape.ext.get().map(|data| data.odf.kept.kept.clone()).unwrap_or_default();
+    let names = kept.iter().filter_map(|placed| if let RawNode::Element(el) = &placed.node { Some(el.name.to_string()) } else { None });
+    (odf_text(shape), names.filter(|name| name != "draw:enhanced-geometry").collect())
+}
+
+/// ODF has no section and no page break among the paragraphs of a custom shape: they ride in DiaCraft's data, and a read gives them back to the text at their places. One after the last paragraph is
+/// the shape's, as in every shape.
+#[test]
+fn what_stands_among_the_paragraphs_of_a_custom_shape_comes_back_to_its_place() {
+    let (a, b, soft) = ("<text:p>Berth</text:p>", "<text:p>Crane</text:p>", "<text:soft-page-break/>");
+    for (what, inside, places) in [
+        ("a section before the text", format!("{SECTION}{a}{b}"), &[0][..]),
+        ("a section between two paragraphs", format!("{a}{SECTION}{b}"), &[1]),
+        ("a section on each side of each", format!("{SECTION}{a}{SECTION}{b}{SECTION}"), &[0, 1]),
+        ("a page break between two paragraphs", format!("{a}{soft}{b}"), &[1]),
+        ("a section and two page breaks", format!("{a}{b}{SECTION}{soft}{a}{soft}{b}"), &[2, 2, 3]),
+    ] {
+        let mut doc = held(&drawing(&custom_shape("", &inside)));
+        let first = beside_the_words(&doc);
+        assert_eq!(first.0.kept.iter().map(|placed| placed.after).collect::<Vec<_>>(), places, "{what}: as it is read");
+        let words = shape(&doc, 0, 0).text.as_deref().map(|text| text.parts.clone());
+        for visit in ["a visit", "a second visit"] {
+            let written = saved(&doc);
+            let content = part(&written.bytes, "content.xml");
+            assert_eq!(left_out(&written), 0, "{what}: {visit}");
+            assert!(!content.contains("<text:section") && !content.contains("<text:soft-page-break"), "{what}: {visit}: {content}");
+            doc = through_codec(&read(&written.bytes, &Limits::default()).unwrap().0);
+            assert_eq!(beside_the_words(&doc), first, "{what}: {visit}: {content}");
+            assert_eq!(shape(&doc, 0, 0).text.as_deref().map(|text| text.parts.clone()), words, "{what}: {visit}: {content}");
+        }
     }
 }
 

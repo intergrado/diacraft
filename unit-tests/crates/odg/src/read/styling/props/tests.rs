@@ -3,7 +3,8 @@ use std::sync::Arc;
 use diacraft_doc::{Cell, FormulaSlot, Value};
 
 use super::{
-    BAND_SUFFIX, DIAMOND, MARKER_PREFIX, OwnMarker, Reader, SIZE_BASES, cells, diamond_width, own_marker, parse_marker, same_cell, size_class, spread,
+    BAND_SUFFIX, DIAMOND, MARKER_PREFIX, OwnMarker, Reader, SIZE_BASES, WIDTH_TOLERANCE, cells, diamond_width, nearest_class, own_marker,
+    parse_marker, same_cell, spread,
 };
 use crate::limits::Limits;
 
@@ -15,6 +16,11 @@ fn valued(text: &str) -> Cell {
 /// A cell with the local formula `source` (its own parse).
 fn formula(source: &str) -> Cell {
     Cell { formula: FormulaSlot::Local(Arc::new(diacraft_formula::parse(source))), ..Cell::default() }
+}
+
+/// The size class of number `n` whose width at `weight_pt` is within the tolerance of `width_pt`.
+fn size_class(n: u32, weight_pt: f64, width_pt: f64) -> Option<usize> {
+    nearest_class(n, weight_pt, width_pt).and_then(|(class, off)| (off <= WIDTH_TOLERANCE).then_some(class))
 }
 
 #[test]
@@ -193,4 +199,18 @@ fn the_filled_diamond_is_marker_254_with_no_band_and_its_class_is_read_from_a_wi
     assert_eq!(size_class(DIAMOND, f64::NAN, 7.5), None);
     assert_eq!(size_class(DIAMOND, 0.75, 7.5 + 100.0), None);
     assert_eq!(size_class(DIAMOND, 0.75, f64::NAN), None);
+}
+
+/// The short filled diamond, a third as long as the other for the same box, has a marker of its own, a third as wide, and its class is read back from that width.
+#[test]
+fn the_short_filled_diamond_is_a_marker_of_its_own_and_its_class_is_read_from_a_third_of_the_width() {
+    let short = parse_marker("DiaCraft_20_end_20_254_20_short").expect("a marker of ours");
+    assert_ne!(short.number, DIAMOND);
+    assert_eq!(short.band, None);
+    for weight in [0.75, 1.5, 6.0] {
+        for (class, base) in SIZE_BASES.iter().enumerate() {
+            let width = diamond_width(*base, weight) / 3.0;
+            assert_eq!(size_class(short.number, weight, width), Some(class), "class {class} at {weight} pt");
+        }
+    }
 }

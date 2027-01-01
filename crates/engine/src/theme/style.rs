@@ -9,7 +9,7 @@
 
 use std::sync::Arc;
 
-use diacraft_doc::{Cell, CellName, Document, Links, Row, Section, Sheet, Style, Value};
+use diacraft_doc::{Cell, CellAddr, CellName, Document, Family, Links, Row, RowKey, Section, Sheet, Style, StyleNumbers, Value, cell_info};
 
 use crate::draw::Problem;
 
@@ -65,19 +65,22 @@ const THEMED: [&str; 42] = [
     "BevelLightingAngle",
 ];
 
+/// What a cell that selects a theme holds in a shape that reads its page's.
+pub(super) const FOLLOWS_PAGE: &str = "65534";
+
 /// The cells that hold a number, with the number: the scheme cells send a shape to its page (65534), and the Quick Style cells say which entry.
 const NUMBERS: [(&str, &str); 21] = [
     ("EnableLineProps", "1"),
     ("EnableFillProps", "1"),
     ("EnableTextProps", "1"),
-    ("ThemeIndex", "65534"),
-    ("ColorSchemeIndex", "65534"),
-    ("EffectSchemeIndex", "65534"),
-    ("ConnectorSchemeIndex", "65534"),
-    ("FontSchemeIndex", "65534"),
-    ("EmbellishmentIndex", "65534"),
-    ("VariationColorIndex", "65534"),
-    ("VariationStyleIndex", "65534"),
+    ("ThemeIndex", FOLLOWS_PAGE),
+    ("ColorSchemeIndex", FOLLOWS_PAGE),
+    ("EffectSchemeIndex", FOLLOWS_PAGE),
+    ("ConnectorSchemeIndex", FOLLOWS_PAGE),
+    ("FontSchemeIndex", FOLLOWS_PAGE),
+    ("EmbellishmentIndex", FOLLOWS_PAGE),
+    ("VariationColorIndex", FOLLOWS_PAGE),
+    ("VariationStyleIndex", FOLLOWS_PAGE),
     ("QuickStyleLineMatrix", "100"),
     ("QuickStyleFillMatrix", "100"),
     ("QuickStyleEffectsMatrix", "100"),
@@ -115,6 +118,23 @@ pub enum Base {
     /// blue, measured). Naming `standard` anyway would be a parent the file does not hold, and writing an empty `standard` would be worse: LibreOffice takes the file's empty
     /// style over its own and draws every shape of the drawing in the serif (both probed, 2026-11-16).
     FilesDefault,
+}
+
+/// Whether the style gives the cell `name`, directly under a sheet, from the theme.
+pub(super) fn is_given(name: &str) -> bool {
+    THEMED.contains(&name)
+}
+
+/// The cells that the style gives from the theme for the family `family`: those directly under a sheet, and the colour and the face of the words.
+pub(super) fn given(family: Family) -> impl Iterator<Item = CellAddr> {
+    let words = ["Color", "Font"].into_iter().filter(move |_| family == Family::Text);
+    let direct = THEMED.into_iter().filter(move |name| cell_info(None, name).class.family() == Some(family));
+    direct.map(CellAddr::direct).chain(words.map(|name| CellAddr::in_row("Character", None, RowKey::Ix(0), name)))
+}
+
+/// The cells of [`NUMBERS`] that select a theme, with its variant and its embellishment.
+pub(super) fn page_cells() -> impl Iterator<Item = &'static str> {
+    NUMBERS.into_iter().filter(|(_, number)| *number == FOLLOWS_PAGE).map(|(name, _)| name)
 }
 
 /// The cells of [`NUMBERS`] that say which theme, and which of its entries, a shape reads: all but the three that say which families a style gives. A shape that follows no style and asks the theme
@@ -166,6 +186,13 @@ pub fn theme_style_id(doc: &Document) -> Option<u32> {
     doc.styles.iter().find(|s| s.name_u.as_deref() == Some(THEME_STYLE_NAME)).map(|s| s.id)
 }
 
+/// [`ensure_theme_style`] for a drawing that is given a theme, with the styles that stand beside it: another program gives them to the shapes drawn there ([`Document::add_theme_form`]).
+pub(super) fn ensure_theme_form(doc: &mut Document, base: Base) -> Result<(u32, bool), Problem> {
+    let style = ensure_theme_style(doc, base)?;
+    doc.add_theme_form();
+    Ok(style)
+}
+
 /// [`theme_style_id`], making the style when the document has none (based as `base` says), and **filling it in when it has none of what makes it the `Theme` style**: a file
 /// another program saved keeps the empty common style the first save made and drops the document file that held its cells, so the style the drawing finds by name has no cell,
 /// and a shape that follows it follows nothing (`theme.apply` would add the theme and change no look). Its links stay what
@@ -186,14 +213,8 @@ pub(super) fn ensure_theme_style(doc: &mut Document, base: Base) -> Result<(u32,
         Base::Root => 0,
         Base::FilesDefault => default_graphic_style_id(doc).unwrap_or(0),
     };
-    // One past the highest `ID`; style 0 is the root, so the first free is 1.
-    let id = doc
-        .styles
-        .iter()
-        .map(|s| s.id)
-        .max()
-        .map_or(Some(1), |highest| highest.checked_add(1))
-        .ok_or_else(|| Problem::failed("no style ID is left"))?;
+    let mut numbers = StyleNumbers::beside(doc.styles.iter().map(|style| style.id));
+    let id = numbers.take(Some(THEME_STYLE_NAME), None).ok_or_else(|| Problem::failed("no style ID is left"))?;
     doc.add_style(make(id, parent)).map_err(|e| Problem::failed(e.to_string()))?;
     Ok((id, true))
 }

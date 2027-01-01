@@ -418,6 +418,12 @@ pub(super) fn parse(name: &str, source: &str, origins: &Origins, file: &mut File
     Ok(())
 }
 
+/// The address of a page as the address of its file: the hosting serves `features.html` at `features`, and the check of links reads files.
+fn page_file(address: &str) -> String {
+    let last = address.rsplit('/').next().unwrap_or_default();
+    if last.is_empty() || last.contains('.') { address.to_owned() } else { format!("{address}.html") }
+}
+
 fn collect(node: Node<'_, '_>, file: &mut File) -> Result<(), String> {
     let tag = node.tag_name().name();
     for attr in node.attributes().filter(|a| a.namespace().is_none()) {
@@ -426,6 +432,8 @@ fn collect(node: Node<'_, '_>, file: &mut File) -> Result<(), String> {
             (_, "id") if value.is_empty() || !file.ids.insert(value.to_owned()) => return Err(format!("empty or duplicate id {value:?}")),
             ("a" | "area", "href") | (_, "action" | "formaction" | "cite") => file.links.push(value.to_owned()),
             (_, "src" | "poster") | ("object", "data") => file.assets.push(value.to_owned()),
+            // The version of a page in another language is a page the reader can go to, and no file the page loads.
+            ("link", "href") if node.attribute("rel") == Some("alternate") => file.links.push(page_file(value)),
             ("link", "href") if node.attribute("rel") != Some("canonical") => file.assets.push(value.to_owned()),
             ("meta", "content") if node.attribute("property") == Some("og:image") || node.attribute("name") == Some("twitter:image") => {
                 file.assets.push(value.to_owned())

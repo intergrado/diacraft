@@ -140,10 +140,10 @@ fn sv1_each_stencil_lists_its_specs_masters_in_order_and_hides_the_hidden_ones()
                     let dropped = u32::try_from(answer["id"].as_u64().unwrap()).unwrap();
                     let doc = s.document().unwrap();
                     let at = doc.find_shape(Owner::Page(1), dropped).unwrap();
-                    let master =
-                        doc.shape(&at).and_then(|shape| shape.master).and_then(|m| doc.master(m)).and_then(|m| m.name.as_deref().map(str::to_owned));
-                    if master.as_deref() != Some(name) {
-                        wrong.push(format!("{stencil}: the name {name:?} dropped {master:?}"));
+                    let master = doc.shape(&at).and_then(|shape| shape.master);
+                    if !master.is_some_and(|master| crate::test_support::free_names::called(doc, master, name)) {
+                        let held = master.and_then(|m| doc.master(m)).and_then(|m| m.name.as_deref().map(str::to_owned));
+                        wrong.push(format!("{stencil}: the name {name:?} dropped {held:?}"));
                     }
                 }
                 Err(why) => wrong.push(format!("{stencil}: {name:?} not dropped: {why}")),
@@ -174,7 +174,10 @@ fn sv2_a_us_drawing_drops_the_masters_with_a_us_size_at_it_and_the_others_at_the
         let mut s = drawing("us");
         let id = drop(&mut s, v.stencil, v.id);
         let got = (number(&mut s, id, "Width"), number(&mut s, id, "Height"));
-        let want = US_SIZES.iter().find(|(m, _)| *m == v.id).map_or_else(|| v.size_mm.map(|(w, h)| (w / 25.4, h / 25.4)).unwrap(), |(_, size)| *size);
+        // The size read on a US page (held by the drop size table) wins.
+        let metric = v.size_mm.map(|(w, h)| (w / 25.4, h / 25.4)).unwrap();
+        let family = US_SIZES.iter().find(|(m, _)| *m == v.id).map(|(_, size)| *size);
+        let want = crate::stencil::model::us_sizes::box_of(v.id, metric.1).or(family).unwrap_or(metric);
         if (got.0 - want.0).abs() > 1e-6 || (got.1 - want.1).abs() > 1e-6 {
             wrong.push(format!("{}: {got:?} in, expected {want:?}", v.id));
         }

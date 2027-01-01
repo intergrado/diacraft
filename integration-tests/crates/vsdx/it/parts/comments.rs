@@ -151,13 +151,17 @@ fn a_file_with_no_comments_part_gets_one_when_a_comment_is_added() {
 }
 
 #[test]
-fn all_comments_taken_away_leave_a_part_with_empty_lists_and_the_file_reads() {
+fn all_comments_taken_away_take_the_part_its_row_and_its_type_with_them() {
     let original = package(Some(&comments_xml(TWO)));
     let (base, _) = read_ok(&original);
     let mut doc = base.clone();
     doc.comments.remove(1).unwrap();
     doc.comments.remove(3).unwrap();
     let saved = save(&doc, &original, &base);
+    assert!(comments_part(&saved).is_none(), "no comments part");
+    let pkg = diacraft_opc::Package::read(&saved, &diacraft_opc::Limits::default()).unwrap();
+    assert!(pkg.rels(DOC).unwrap().items.iter().all(|r| r.ty != format!("{VIS}comments")), "no relationship to one");
+    assert!(!String::from_utf8_lossy(pkg.content_types_bytes()).contains(CT), "no type for one");
     let (back, _) = read_ok(&saved);
     assert_eq!(back.comments.len(), 0);
 }

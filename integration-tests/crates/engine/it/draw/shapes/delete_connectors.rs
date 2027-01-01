@@ -206,9 +206,38 @@ fn a_connector_taken_along_takes_its_comments_and_is_one_undo_step() {
 }
 
 #[test]
-fn a_cut_still_leaves_the_connector_with_a_free_end() {
-    // A cut sends the shapes selected and no more.
+fn a_cut_takes_the_connector_as_a_delete_does() {
+    // A cut takes off the page what a delete takes.
     let mut s = two_joined();
     run(&mut s, "edit.cut", json!({"ids": [2]}));
-    assert_eq!(top(doc(&s)), [1, 3], "the connector stays");
+    assert_eq!(top(doc(&s)), [1], "the connector goes");
+}
+
+fn formula_of(d: &Document, id: u32, name: &str) -> Option<String> {
+    let at = d.find_shape(Owner::Page(1), id).expect("the shape");
+    d.shape(&at).and_then(|shape| shape.sheet.cell(name)).and_then(|cell| cell.formula.text()).map(str::to_owned)
+}
+
+/// A text shape of its own that follows a connector by its cells stays when the connector goes with a shape it is glued to, and each of its cells that named the connector is the number it showed
+/// (of the Options' "Delete connectors when deleting shapes"). A label tied as draw.io ties it goes with its connector (`draw/connect/path_labels.rs`).
+#[test]
+fn a_text_that_follows_a_connector_by_its_cells_stays_with_plain_numbers() {
+    const CELLS: [(&str, &str); 3] = [("PinX", "!PinX"), ("PinY", "!PinY+1 in"), ("Width", "!Width*0.5")];
+    for verb in ["shape.delete", "edit.cut"] {
+        let mut s = two_joined();
+        let text = drop_shape(&mut s, "rectangle", 4.0, 8.0);
+        run(&mut s, "shape.set_text", json!({"id": text, "text": "note"}));
+        for (cell, reads) in CELLS {
+            run(&mut s, "sheet.set_cell", json!({"id": text, "page": 1, "cell": cell, "formula": format!("Sheet.3{reads}")}));
+        }
+        let was = CELLS.map(|(cell, _)| num(doc(&s), text, cell));
+        run(&mut s, verb, json!({"ids": [2]}));
+        let d = doc(&s);
+        assert_eq!(top(d), [1, text], "{verb}");
+        for ((cell, _), was) in CELLS.into_iter().zip(was) {
+            assert_eq!(formula_of(d, text, cell), None, "{verb} {cell}");
+            assert!((num(d, text, cell) - was).abs() < 1.0e-6, "{verb} {cell}: {} {was}", num(d, text, cell));
+        }
+        assert_eq!(check_session(&s), Ok(()), "{verb}");
+    }
 }

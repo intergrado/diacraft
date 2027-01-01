@@ -31,6 +31,7 @@ fn each_price_is_pinned_and_they_add_up() {
         ("a leg the scene keeps", one(&|p| p.legs = 1)),
         ("a wire of the router", one(&|p| p.wires = 1)),
         ("a leg of a wire", one(&|p| p.wire_legs = 1)),
+        ("a slanted leg of a wire", one(&|p| p.slants = 1)),
         ("an end's glue", one(&|p| p.glue_from = 1)),
         ("a glued shape", one(&|p| p.glue_to = 1)),
     ];
@@ -43,12 +44,25 @@ fn each_price_is_pinned_and_they_add_up() {
         ("a leg the scene keeps", 48),
         ("a wire of the router", 96),
         ("a leg of a wire", 112),
+        ("a slanted leg of a wire", 512),
         ("an end's glue", 64),
         ("a glued shape", 40),
     ];
     assert_eq!(prices.to_vec(), want.to_vec());
-    let all = Parts { tops: 2, members: 3, candidates: 5, obstacles: 7, lines: 11, legs: 13, wires: 17, wire_legs: 19, glue_from: 23, glue_to: 29 };
-    let sum: u64 = 2 * 128 + 3 * 8 + 5 * 256 + 7 * 336 + 11 * 128 + 13 * 48 + 17 * 96 + 19 * 112 + 23 * 64 + 29 * 40;
+    let all = Parts {
+        tops: 2,
+        members: 3,
+        candidates: 5,
+        obstacles: 7,
+        lines: 11,
+        legs: 13,
+        wires: 17,
+        wire_legs: 19,
+        slants: 31,
+        glue_from: 23,
+        glue_to: 29,
+    };
+    let sum: u64 = 2 * 128 + 3 * 8 + 5 * 256 + 7 * 336 + 11 * 128 + 13 * 48 + 17 * 96 + 19 * 112 + 31 * 512 + 23 * 64 + 29 * 40;
     assert_eq!(price(&all), sum, "each is counted at its own price and they add");
     let huge = Parts { tops: u64::MAX, candidates: u64::MAX, ..Parts::default() };
     assert_eq!(price(&huge), u64::MAX, "a count past the range saturates and does not wrap");
@@ -65,10 +79,12 @@ fn a_scene_is_charged_by_what_it_keeps() {
     let parts = scene.parts();
     assert_eq!(
         parts,
-        Parts { tops: 4, members: 0, candidates: 3, obstacles: 2, lines: 1, legs: 3, wires: 1, wire_legs: 3, glue_from: 1, glue_to: 2 },
+        Parts { tops: 4, members: 0, candidates: 3, obstacles: 2, lines: 1, legs: 3, wires: 1, wire_legs: 3, slants: 0, glue_from: 1, glue_to: 2 },
         "four shapes, three of them two-dimensional, two obstacles, one connector of three legs, and its glue"
     );
     assert_eq!(scene.held_bytes(), price(&parts));
+    let slanted = Scene::read(&page(vec![ours(line(10, &[(1.0, 0.5), (3.0, 0.5), (6.0, 2.0)]))], Vec::new()), 1, &mut plenty()).parts();
+    assert_eq!((slanted.legs, slanted.wire_legs, slanted.slants), (2, 1, 1), "a level leg, and a slanted one beside it");
     let empty = Scene::new(1);
     assert_eq!(empty.held_bytes(), 0, "a scene that has read nothing holds nothing");
     let bigger = Scene::read(&page((1..=50).map(|k| placeable(k, (f64::from(k) * 3.0, 0.0, 1.0, 1.0))).collect(), Vec::new()), 1, &mut plenty());

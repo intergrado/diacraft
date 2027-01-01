@@ -10,13 +10,20 @@
 
 pub mod layout;
 
+pub(crate) mod anew;
+pub(crate) mod auto_point;
+pub(crate) mod edge_place;
+
 mod edges;
 mod edit;
 mod ends;
+mod follow;
 mod local;
 mod lost;
+pub(crate) mod numbers;
 mod query;
 mod skip;
+mod words;
 
 pub use query::{EdgeInfo, EdgesAnswer, MAX_SHAPES_PER_CALL, ShapeEdges, query_edges};
 pub use skip::Skip;
@@ -24,7 +31,8 @@ pub use skip::Skip;
 pub use edges::{EdgeKind, MAX_ARC_CALLS, MAX_EDGES_PER_SHAPE, MAX_OUTLINE_STEPS, MAX_PATH_POINTS, OutlineWork, Spent};
 pub use layout::{doubling_adds, fits};
 
-pub(crate) use lost::{follow_rows, shapes_with_glued_points};
+pub(crate) use follow::Followers;
+pub(crate) use lost::{glue_points_to_whole, named_point, reworded};
 
 use std::collections::HashMap;
 

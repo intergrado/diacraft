@@ -3,12 +3,16 @@
 //! unit as it always did. What is equal is decided by `==` and never by a hash.
 use std::sync::Arc;
 
-use diacraft_doc::Sheet;
+use diacraft_doc::{Shape, ShapeList, Sheet};
+use diacraft_sheetxml::model::HeldShapes;
 use diacraft_sheetxml::{Cx, Scope, SheetReader, SheetTally, Warnings};
 
 use crate::{BIG, Main, parse};
 
 const PATH: &str = r#"<Section N="Geometry" IX="0"><Row IX="1" T="MoveTo"><Cell N="X" V="0"/><Cell N="Y" V="0"/></Row><Row IX="2" T="LineTo"><Cell N="X" V="1"/><Cell N="Y" V="0"/></Row></Section>"#;
+
+/// How the sheets are read: what the way is called, and the reader of it.
+type Way = (&'static str, fn() -> SheetReader);
 
 /// Reads `n` shapes' sheets, each from the element `<Shape>` the xml gives, through `sheet_child` and `share_sheet` as the `.vsdx` reader does, with a reader that shares or not.
 /// Gives the sheets, and what the reader holds as charged.
@@ -17,11 +21,17 @@ fn read_shapes(shapes: &[String], sharing: bool) -> (Vec<Arc<Sheet>>, u64) {
     if sharing {
         reader = reader.with_sharing();
     }
-    read_with(shapes, reader)
+    read_with(shapes, &mut reader)
 }
 
 /// [`read_shapes`] with the reader given.
-fn read_with(shapes: &[String], mut reader: SheetReader) -> (Vec<Arc<Sheet>>, u64) {
+fn read_with(shapes: &[String], reader: &mut SheetReader) -> (Vec<Arc<Sheet>>, u64) {
+    let sheets = read_each(shapes, reader, |_, _| {});
+    (sheets, reader.stats().bytes)
+}
+
+/// Reads the sheets of `shapes`, and lets `each` see the reader and what is read after every one.
+fn read_each(shapes: &[String], reader: &mut SheetReader, mut each: impl FnMut(&mut SheetReader, &mut Vec<Arc<Sheet>>)) -> Vec<Arc<Sheet>> {
     let mut warnings = Warnings::new(50);
     let mut sheets = Vec::new();
     for xml in shapes {
@@ -35,8 +45,9 @@ fn read_with(shapes: &[String], mut reader: SheetReader) -> (Vec<Arc<Sheet>>, u6
             reader.sheet_child(&mut cx, &mut sheet, &mut tally, child, &csc, typed).unwrap();
         }
         sheets.push(reader.share_sheet(sheet, &tally));
+        each(reader, &mut sheets);
     }
-    (sheets, reader.stats().bytes)
+    sheets
 }
 
 fn shape(pin: u32, with_path: bool) -> String {
@@ -82,6 +93,20 @@ fn equal_sheets_are_one_allocation_and_their_cells_are_given_back_too() {
     }
     assert_eq!(alone[0], shared[0]);
     assert!(spent_shared < spent_alone / 3, "{spent_shared} against {spent_alone}");
+}
+
+#[test]
+fn a_reader_that_forgets_its_units_holds_none_of_them_and_shares_the_next_ones() {
+    let mut reader = SheetReader::new(BIG).with_bytes(1 << 30).with_sharing();
+    let shapes: Vec<String> = (0..4).map(|_| shape(5, true)).collect();
+    let (first, _) = read_with(&shapes, &mut reader);
+    assert!(Arc::strong_count(&first[0].sections[0]) > 1, "the table holds the section beside the sheet");
+    let (sheet, section) = (Arc::downgrade(&first[0]), Arc::downgrade(&first[0].sections[0]));
+    reader.forget_units();
+    drop(first);
+    assert!(sheet.upgrade().is_none() && section.upgrade().is_none(), "nobody holds them");
+    let (second, _) = read_with(&shapes, &mut reader);
+    assert!(second.iter().all(|sheet| Arc::ptr_eq(sheet, &second[0])), "and what is read after shares as before");
 }
 
 #[test]
@@ -191,7 +216,7 @@ fn shape_with_path(pin: u32, v: u32) -> String {
 fn a_key_that_agrees_proves_nothing_to_the_reader_and_a_key_has_room_for_four_different_sections() {
     // Every key is the same: only `==` and the room of a key (four different units) decide. Six different sections, and then a twin of each.
     let shapes: Vec<String> = (0..6).map(|i| shape_with_path(i, i)).chain((0..6).map(|i| shape_with_path(100 + i, i))).collect();
-    let (sheets, _) = read_with(&shapes, SheetReader::new(BIG).with_bytes(1 << 30).with_colliding_keys());
+    let (sheets, _) = read_with(&shapes, &mut SheetReader::new(BIG).with_bytes(1 << 30).with_colliding_keys());
     for i in 0..6 {
         for j in 0..6 {
             if i != j {
@@ -218,7 +243,7 @@ fn a_key_that_agrees_proves_nothing_to_the_reader_and_a_key_has_room_for_four_di
 fn a_key_that_agrees_proves_nothing_to_the_reader_of_sheets_and_has_room_for_four_different_sheets() {
     let shape = |i: u32| format!("<Shape><Cell N=\"PinX\" V=\"{i}\"/></Shape>");
     let shapes: Vec<String> = (0..6).chain(0..6).map(shape).collect();
-    let (sheets, _) = read_with(&shapes, SheetReader::new(BIG).with_bytes(1 << 30).with_colliding_keys());
+    let (sheets, _) = read_with(&shapes, &mut SheetReader::new(BIG).with_bytes(1 << 30).with_colliding_keys());
     for i in 0..6 {
         for j in 0..6 {
             if i != j {
@@ -261,4 +286,67 @@ fn a_shared_section_keeps_its_place_in_its_sheets_list_charged_and_nothing_else_
         "the third shape costs {full} with nine shared sections and {none} with none: {} more, and their places are {places}",
         full - none
     );
+}
+
+// ------------------------------------------------------------------------------------------------------------------------------- a drawing's own in the place of what was read
+
+/// The sheets of `shapes` as a drawing holds them that was made here: each its own, in every place equal to the one that is read, and saying no order it was read in.
+fn made_here(shapes: &[String]) -> ShapeList {
+    let sheets = read_shapes(shapes, false).0;
+    let shape = |(id, sheet): (u32, Arc<Sheet>)| {
+        let mut sheet = Sheet::clone(&sheet);
+        sheet.cells.set_read_order(None);
+        for section in sheet.sections.iter_mut().map(Arc::make_mut) {
+            section.cells.set_read_order(None);
+            for row in section.rows.iter_mut() {
+                Arc::make_mut(row).cells.set_read_order(None);
+            }
+        }
+        let mut shape = Shape::new(id);
+        shape.sheet = Arc::new(sheet);
+        Arc::new(shape)
+    };
+    (0..).zip(sheets).map(shape).collect()
+}
+
+#[test]
+fn a_drawings_own_units_in_the_place_of_the_read_ones_move_no_charge_whether_or_not_the_table_has_room_for_them() {
+    // Sheets of seven places and six paths, over and over. With every key the same the table has room for four of each kind, so that some sections are known by their place in it and some are not.
+    let path = |v: usize| PATH.replace("V=\"1\"", &format!("V=\"{}\"", v + 1));
+    let pin = |x: usize| format!("<Cell N=\"PinX\" V=\"{x}\"/><Cell N=\"PinY\" V=\"2\"/>");
+    let shapes: Vec<String> = (0..90).map(|i| format!("<Shape>{}{}</Shape>", pin(i % 7), path(i % 6))).collect();
+    let drawing = made_here(&shapes);
+    let readers: [Way; 2] = [
+        ("keys that tell units apart", || SheetReader::new(BIG).with_bytes(1 << 30).with_sharing()),
+        ("keys that are all the same", || SheetReader::new(BIG).with_bytes(1 << 30).with_colliding_keys()),
+    ];
+    for (what, reader) in readers {
+        let (alone, spent) = read_with(&shapes, &mut reader());
+        for run in [1usize, 8, 25] {
+            let mut reader = reader();
+            let mut page = HeldShapes::new(&drawing);
+            let (mut from, mut since) = (0usize, reader.units_met());
+            let sheets = read_each(&shapes, &mut reader, |reader, sheets| {
+                if sheets.len() < from + run {
+                    return;
+                }
+                // The run as the shapes of a page: each holds the sheet that was read, and the list has let go of it.
+                let read: Vec<Arc<Sheet>> = sheets.drain(from..).collect();
+                let as_shape = |(id, sheet): (u32, Arc<Sheet>)| {
+                    let mut shape = Shape::new(id);
+                    shape.sheet = sheet;
+                    Arc::new(shape)
+                };
+                let mut shapes: Vec<Arc<Shape>> = (u32::try_from(from).unwrap()..).zip(read).map(as_shape).collect();
+                let twins = page.hold_run(&mut shapes, from);
+                reader.hold_twins(since, &twins);
+                let shared = shapes.iter().zip(drawing.iter().skip(from)).all(|(read, held)| Arc::ptr_eq(read, held));
+                assert!(shared, "{what}, runs of {run}: every shape is the drawing's");
+                sheets.extend(shapes.iter().map(|shape| Arc::clone(&shape.sheet)));
+                (from, since) = (sheets.len(), reader.units_met());
+            });
+            assert_eq!(sheets, alone, "{what}, runs of {run}");
+            assert_eq!(reader.stats().bytes, spent, "{what}, runs of {run}: what the reader charged");
+        }
+    }
 }

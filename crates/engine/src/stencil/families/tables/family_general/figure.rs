@@ -11,6 +11,7 @@
 mod bands;
 mod e;
 mod member;
+mod one_d;
 mod path;
 mod pen;
 
@@ -27,6 +28,7 @@ use diacraft_doc::{Cell, CellAddr, CellName, Row, RowKey, Rows, Section, Shape, 
 use crate::stencil::group_master::{Factor, drop_factor};
 use crate::stencil::maths::SameMaths;
 use crate::stencil::meta::{Units, exact_length};
+use crate::stencil::model::us_sizes::{self, Outside};
 use crate::stencil::{MASTER_SHAPE_ID, number_text};
 
 const MM_PER_INCH: f64 = 25.4;
@@ -47,8 +49,9 @@ pub(in crate::stencil) enum Kind {
     OneD(u8),
 }
 
-/// A connection point as the spec records it (M7): the place as shares of the box (in inches in the shape's own frame for a one-dimensional master), and the way a connector arrives, in
-/// degrees anticlockwise from the x axis (`None` for no direction).
+/// A connection point as the spec records it (M7): the place as shares of the box (in inches in the shape's own frame for a one-dimensional master), and the direction of its cells `DirX` and
+/// `DirY`, in degrees anticlockwise from the x axis (`None` for no direction): the way a connector arrives, which is into the shape. A point of a one-dimensional master and an inward and outward
+/// one hold the way a connector leaves.
 #[derive(Clone, Copy, Debug)]
 pub(in crate::stencil) struct Mark {
     pub x: f64,
@@ -142,7 +145,7 @@ pub(in crate::stencil) fn f(text: impl Into<String>) -> E {
 }
 
 /// The share of the side `of` (`Width` or `Height`) that `text` says (`0`, the side, the side times a number, either with a minus), if it says one.
-fn share_of_side(text: &str, of: &str) -> Option<f64> {
+pub(in crate::stencil) fn share_of_side(text: &str, of: &str) -> Option<f64> {
     let mut rest = text;
     let mut negative = false;
     while let Some(after) = rest.strip_prefix('-') {
@@ -181,7 +184,8 @@ fn points_cell(n: f64) -> Cell {
     Cell::constant(Value::from_text(&number_text(n))).with_unit("PT")
 }
 
-fn constant_number(n: f64) -> Cell {
+/// A cell that holds the number `n` with no unit.
+pub(in crate::stencil) fn constant_number(n: f64) -> Cell {
     Cell::constant(Value::from_text(&number_text(n)))
 }
 
@@ -270,12 +274,12 @@ pub(in crate::stencil) fn geometry(paths: &[Path]) -> Vec<Arc<Section>> {
         .collect()
 }
 
-/// The way a connector leaves a point that one arrives at going `arrival` degrees (`DirX`, `DirY`); no direction is 0, 0.
-pub(in crate::stencil) fn leaving(arrival: Option<f64>) -> (f64, f64) {
-    match arrival {
+/// The cells `DirX` and `DirY` of a direction of `degrees` ([`Mark::arrival`]); no direction is 0, 0.
+pub(in crate::stencil) fn direction(degrees: Option<f64>) -> (f64, f64) {
+    match degrees {
         None => (0.0, 0.0),
         Some(degrees) => {
-            let turn = (degrees + 180.0).to_radians();
+            let turn = degrees.to_radians();
             // Six places keep an axis an axis: the cosine of 90 degrees is not left a hair from 0.
             let tidy = |v: f64| {
                 let v = (v * 1.0e6).round() / 1.0e6;
@@ -292,6 +296,7 @@ fn connections(pen: &Pen) -> Option<Arc<Section>> {
         return None;
     }
     let one_d = pen.facts.one_d();
+    let ratios = if one_d { one_d::ratios(pen) } else { (1.0, 1.0) };
     let rows = pen
         .facts
         .points
@@ -301,10 +306,10 @@ fn connections(pen: &Pen) -> Option<Arc<Section>> {
             let ix = u32::try_from(i).unwrap_or(u32::MAX);
             let (x, y) = match pen.points.iter().rev().find(|(at, _, _)| *at == i) {
                 Some((_, x, y)) => (x.cell(), y.cell()),
-                None if one_d => (own_inches(mark.x).cell(), own_inches(mark.y).cell()),
+                None if one_d => (own_inches(mark.x * ratios.0).cell(), own_inches(mark.y * ratios.1).cell()),
                 None => (w(mark.x).cell(), h(mark.y).cell()),
             };
-            let (dx, dy) = leaving(mark.arrival);
+            let (dx, dy) = direction(mark.arrival);
             let kind = if mark.both { 2.0 } else { 0.0 };
             let cells = vec![("X", x), ("Y", y), ("DirX", constant_number(dx)), ("DirY", constant_number(dy)), ("Type", constant_number(kind))];
             match mark.row {
@@ -321,7 +326,9 @@ fn controls(pen: &Pen) -> Option<Arc<Section>> {
     if pen.facts.handles.is_empty() {
         return None;
     }
-    let one_d = pen.facts.one_d();
+    let own = pen.facts.one_d().then(|| one_d::ratios(pen));
+    let size = size_of_places(pen);
+    let outside = us_sizes::outside(pen.facts.id, pen.units, pen.facts.metric_inches());
     let rows = pen
         .facts
         .handles
@@ -331,7 +338,7 @@ fn controls(pen: &Pen) -> Option<Arc<Section>> {
             let name = pen.row_of(i);
             let (x, y) = match pen.handles.iter().rev().find(|(at, _, _)| *at == i) {
                 Some((_, x, y)) => (x.clone(), y.clone()),
-                None => default_place(handle, one_d, pen.facts.metric_inches()),
+                None => default_place(&name, handle, own.map(|ratios| one_d::handle(pen, &name, i, handle, ratios)), size, outside),
             };
             let cells = vec![
                 ("X", x.cell()),
@@ -348,13 +355,23 @@ fn controls(pen: &Pen) -> Option<Arc<Section>> {
     Some(Arc::new(section_of("Control", None, Vec::new(), rows)))
 }
 
-/// The formulas a handle starts with when the drawing sets none: shares of the box, and where the spec says it keeps a distance (codes 2 to 4), that distance.
-fn default_place(handle: &Handle, one_d: bool, metric: (f64, f64)) -> (E, E) {
-    if one_d {
-        return (own_inches(handle.x), own_inches(handle.y));
+/// The box in inches that the shares of the handles' places are taken of: the metric one, or the measured US one of a master built for a US page, so that a handle which keeps a distance starts there at its
+/// place in the box too. (One outside the box keeps the metric distance: [`Outside`].)
+fn size_of_places(pen: &Pen) -> (f64, f64) {
+    let metric = pen.facts.metric_inches();
+    if pen.units == Units::Us { us_sizes::box_of(pen.facts.id, metric.1).unwrap_or(metric) } else { metric }
+}
+
+/// The formulas a handle starts with when the drawing sets none: shares of the box, and where the spec says it keeps a distance (codes 2 to 4), that distance. A one-dimensional master holds its
+/// handles at lengths of its own (`own`, in inches).
+fn default_place(row: &str, handle: &Handle, own: Option<(f64, f64)>, size: (f64, f64), outside: Option<Outside>) -> (E, E) {
+    if let Some((x, y)) = own {
+        return (own_inches(x), own_inches(y));
     }
-    let axis = |code: u8, share: f64, size: f64, of: &str| {
-        let millimetres = |share_of: f64| mm(share_of * size * MM_PER_INCH);
+    let at = (handle.x, handle.y);
+    let (x, y) = outside.map_or(at, |outside| outside.handle(row, at, (handle.xcon, handle.ycon)));
+    let axis = |code: u8, share: f64, side: f64, of: &str| {
+        let millimetres = |share_of: f64| mm(share_of * side * MM_PER_INCH);
         match code % 5 {
             // Moves with the shape in proportion.
             0 | 1 => {
@@ -372,7 +389,7 @@ fn default_place(handle: &Handle, one_d: bool, metric: (f64, f64)) -> (E, E) {
             _ => E::F(format!("{of}-{}", millimetres(1.0 - share))),
         }
     };
-    (axis(handle.xcon, handle.x, metric.0, "Width"), axis(handle.ycon, handle.y, metric.1, "Height"))
+    (axis(handle.xcon, x, size.0, "Width"), axis(handle.ycon, y, size.1, "Height"))
 }
 
 /// The row name of a menu label: its letters and digits.
@@ -387,10 +404,18 @@ pub(in crate::stencil) fn row_name(label: &str) -> String {
 pub(in crate::stencil) fn frame(facts: &Facts, units: Units, shape: &mut Shape) {
     let (_, metric_high) = facts.metric_mm;
     let own_text = shape.sheet.cell("TxtPinX").is_some();
-    let Some((vx, vy)) = facts.vector_mm.filter(|(_, vy)| facts.one_d() && (metric_high != 0.0 || *vy != 0.0 || own_text)) else { return };
+    if facts.vector_mm.is_some_and(|(_, vy)| facts.one_d() && (metric_high != 0.0 || vy != 0.0 || own_text)) {
+        frame_along(facts, units, metric_high, shape);
+    }
+}
+
+/// The frame of [`frame`] with a height of `metric_high` millimetres on the master's paper, for a figure that the spec records as thin and that holds a height all the same.
+pub(in crate::stencil) fn frame_along(facts: &Facts, units: Units, metric_high: f64, shape: &mut Shape) {
+    let Some((vx, vy)) = facts.vector_mm else { return };
     // The metric vector is the spec's own; a US length is laid along the same line.
-    let (scale, high) = match (units, facts.us_in) {
-        (Units::Us, Some((long, high, _))) => (long * MM_PER_INCH / vx.same_hypot(vy), high * MM_PER_INCH),
+    let us = us_sizes::box_of(facts.id, metric_high / MM_PER_INCH).or(facts.us_in.map(|(long, high, _)| (long, high)));
+    let (scale, high) = match (units, us) {
+        (Units::Us, Some((long, high))) => (long * MM_PER_INCH / vx.same_hypot(vy), high * MM_PER_INCH),
         _ => (1.0, metric_high),
     };
     let sheet = Arc::make_mut(&mut shape.sheet);

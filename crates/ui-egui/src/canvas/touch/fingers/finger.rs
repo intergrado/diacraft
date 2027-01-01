@@ -29,6 +29,11 @@ impl Finger {
 
     /// Whether lifting it now would be a tap.
     pub(super) fn taps(&self, now: Duration) -> bool {
-        !self.moved && now.saturating_sub(self.since) <= TAP_TIME
+        self.tap_left(now).is_some()
+    }
+
+    /// How long lifting it stays a tap; `None` when it is none any more.
+    pub(super) fn tap_left(&self, now: Duration) -> Option<Duration> {
+        TAP_TIME.checked_sub(now.saturating_sub(self.since)).filter(|_| !self.moved)
     }
 }

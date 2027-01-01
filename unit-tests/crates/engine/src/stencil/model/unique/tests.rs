@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use diacraft_doc::{Document, Master};
 
-use super::{guid_text, prefix_key, unique_id_of};
+use super::{CHANGED, changed_ids, guid_text, is_as_made, is_built_in_form, prefix_key, renewed, same_prefix, unique_id_of, version_of};
 use crate::stencil::{self, MasterSpec, Outline, SIDES, bring, ensure_master, find_master, line_ends};
 
 /// Every master DiaCraft can make: the shipped ones and the hidden line ends.
@@ -115,6 +115,62 @@ fn the_first_three_groups_of_a_text_are_what_the_reference_app_keeps_of_it() {
     assert_eq!(prefix_key(" Box "), "BOX");
     assert_eq!(prefix_key(""), "");
     assert_eq!(prefix_key("{A-B-C}"), "{A-B-C}");
+    assert_eq!(prefix_key("{a-b-c-d-e}"), "{A-B-C-D-E}", "nor is one whose groups have other lengths");
+    assert_eq!(prefix_key("{D1AC0001-0000-4000-8000-00000000000G}"), "{D1AC0001-0000-4000-8000-00000000000G}");
+    assert_eq!(prefix_key("D1AC0001-0000-4000-8000-000000000001"), "D1AC0001-0000-4000", "a GUID with no braces is one");
+    assert!(same_prefix("{d1ac0001-0000-4000-8000-000000000001} ", "{D1AC0001-0000-4000-8E40-00608CF305B2}"));
+    assert!(!same_prefix("{D1AC0001-0000-4000-8000-000000000001}", "{D1AC0001-0000-8000-8000-000000000001}"));
+}
+
+/// The version digit tells an unchanged master from a changed one, and nothing but a 4 there is unchanged.
+#[test]
+fn a_master_counts_as_made_with_no_unique_id_or_one_of_version_4() {
+    assert!(is_as_made(None));
+    assert!(is_as_made(Some("{12345678-9abc-4def-8000-000000000001}")));
+    assert!(is_as_made(Some(" 12345678-9ABC-4DEF-0000-000000000001 ")), "whatever the variant, and with no braces");
+    for digit in "012356789ABCDEFabcdef".chars() {
+        assert!(!is_as_made(Some(&format!("{{12345678-9ABC-{digit}DEF-8000-000000000001}}"))), "{digit}");
+    }
+    assert!(!is_as_made(Some("Box")), "a text that is no GUID says no version");
+}
+
+/// Every built-in master's `BaseID` has the one form, and no other text has.
+#[test]
+fn the_base_ids_of_the_built_in_masters_have_a_form_of_their_own() {
+    for spec in every_master() {
+        for units in [stencil::Units::Us, stencil::Units::Metric] {
+            assert!(is_built_in_form(&spec.guid_for(units)), "{}", spec.id);
+        }
+    }
+    assert!(is_built_in_form(" {d1acffff-0001-4000-8000-0000000000ab} "));
+    for other in [
+        "",
+        "Box",
+        "D1AC0001-0000-4000-8000-000000000001",
+        "{D1AD0001-0000-4000-8000-000000000001}",
+        "{D1AC0001-0000-4001-8000-000000000001}",
+        "{D1AC0001-0000-4000-9000-000000000001}",
+        "{D1AC0001-0000-4000-8000-00000000001}",
+        "{B0000000-0000-4000-8000-000000000001}",
+    ] {
+        assert!(!is_built_in_form(other), "{other}");
+    }
+}
+
+/// An id that takes the place of another says the same of its master: changed, unchanged, or of another program.
+#[test]
+fn a_renewed_unique_id_keeps_the_version_digit_of_the_one_it_replaces() {
+    for digit in "0123456789ABCDEF".chars() {
+        let was = format!("{{12345678-9ABC-{digit}DEF-8000-000000000001}}");
+        for attempt in 0..4 {
+            let now = renewed(&was, attempt);
+            assert_eq!(now.chars().nth(15), Some(digit), "{now}");
+            assert_ne!(prefix_key(&now), prefix_key(&was));
+        }
+        assert_ne!(renewed(&was, 1), renewed(&was, 2));
+        assert_eq!(renewed(&was, 1), renewed(&format!(" {was} "), 1));
+    }
+    assert_v4_form(&renewed("unique|Box|1", 0));
 }
 
 /// A master of a document, with the `UniqueID` and `BaseID` given.
@@ -122,6 +178,30 @@ fn master(id: u32, unique: &str, base: &str) -> Master {
     let mut m = Master { id, name: Some(Arc::from(format!("M{id}").as_str())), unique_id: Some(Arc::from(unique)), ..Master::default() };
     m.raw.push("BaseID", base);
     m
+}
+
+/// The form of the ids a change gives, and what they are worked out from: the `BaseID`, the `UniqueID` the master had and what it holds. Catches one of the three that has no part in it: the
+/// colour alone tells blue from green, the `UniqueID` alone two versions that look alike, and the `BaseID` two masters that had none.
+#[test]
+fn a_changed_unique_id_says_so_and_differs_with_the_base_id_the_old_one_and_what_the_master_holds() {
+    let was = "{A1000000-0001-4001-8000-000000000001}";
+    let first = |master: &Master| changed_ids(master).next().unwrap();
+    let held = master(1, was, "{B-1}");
+    let given = first(&held);
+    assert!((version_of(&given), is_as_made(Some(&given))) == (Some(CHANGED), false) && given.len() == 38, "{given}");
+    assert!(matches!(given.as_bytes().get(20), Some(b'8' | b'9' | b'A' | b'B')), "{given}");
+    let mut other = held.clone();
+    other.raw.push("Prompt", "Drag it");
+    let others = [first(&other), first(&master(1, "{A2000000-0001-4001-8000-000000000001}", "{B-1}")), first(&master(1, was, "{B-2}"))];
+    for other in &others {
+        assert!(!same_prefix(other, &given), "{other}");
+    }
+    // One after another, each is another.
+    let several: std::collections::HashSet<String> = changed_ids(&held).take(100).map(|id| prefix_key(&id)).collect();
+    assert_eq!(several.len(), 100);
+    // The place of the master in its document and the letter case of its ids are not what it is.
+    let lower = Master { id: 9, name: held.name.clone(), ..master(1, &was.to_ascii_lowercase(), "{B-1}") };
+    assert_eq!(first(&lower), given);
 }
 
 #[test]

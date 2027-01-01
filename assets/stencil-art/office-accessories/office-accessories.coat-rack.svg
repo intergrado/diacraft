@@ -1,0 +1,5 @@
+<svg data-square="Height 18.935 18.935" xmlns="http://www.w3.org/2000/svg" width="37.87" height="37.87" viewBox="0 0 37.87 37.87">
+  <path class="line" d="M 18.935 16.435 L 18.935 4.923 C 18.935 0.000 24.735 0.000 24.735 4.923 M 21.100 17.685 L 31.070 11.929 C 35.333 9.467 38.233 14.490 33.970 16.952 M 21.100 20.185 L 31.070 25.941 C 35.333 28.402 32.433 33.425 28.170 30.964 M 18.935 21.435 L 18.935 32.947 C 18.935 37.870 13.135 37.870 13.135 32.947 M 16.770 20.185 L 6.800 25.941 C 2.537 28.403 -0.363 23.380 3.900 20.918 M 16.770 17.685 L 6.800 11.929 C 2.537 9.467 5.437 4.445 9.700 6.906" fill="none" stroke="black" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="outline" d="M 15.135 18.935 A 3.8 3.8 0 1 1 22.735 18.935 A 3.8 3.8 0 1 1 15.135 18.935 Z" fill="white" stroke="black" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="solid" d="M 17.385 18.935 A 1.55 1.55 0 1 1 20.485 18.935 A 1.55 1.55 0 1 1 17.385 18.935 Z" fill="black" stroke="none"/>
+</svg>

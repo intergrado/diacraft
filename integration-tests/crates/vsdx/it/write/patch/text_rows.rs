@@ -115,9 +115,11 @@ fn a_row_of_letters_that_the_words_of_a_master_do_not_use_is_not_written() {
 }
 
 #[test]
-fn a_row_that_no_words_use_goes_from_a_shape_with_no_master_and_the_named_ones_keep_their_numbers() {
+fn a_row_that_no_words_use_goes_from_a_shape_with_no_master_and_the_named_ones_are_numbered_in_order() {
     let doc = read_doc(&from_the_model(&read_doc(&drawing())).bytes);
-    assert_eq!(on_page(&doc, 31), held(&[("Character", &["0", "2"])]));
+    assert_eq!(on_page(&doc, 31), held(&[("Character", &["0", "1"])]));
+    assert_eq!(words_of(&doc, 31), [TextPart::Cp(0), TextPart::Chars(Arc::from("A")), TextPart::Cp(1), TextPart::Chars(Arc::from("B"))]);
+    assert_eq!(cell_of_row(&doc, 31, 1, "Style"), "4", "the format that the words had on the third row");
     assert_eq!(on_page(&doc, 41), held(&[("Character", &["0"])]));
 }
 
@@ -191,11 +193,8 @@ fn a_second_save_of_the_file_read_back_writes_the_same_parts() {
 fn a_page_is_asked_for_with_the_rows_that_the_save_writes() {
     let doc = read_doc(&drawing());
     let file = from_the_model(&doc).bytes;
-    let (back, report) = read(&file, &diacraft_vsdx::Limits::default()).unwrap();
-    // Asked of the drawing and of what its file reads as, which holds the rows the save wrote: the same count, and no less than the part has.
-    let asked = largest_part(&doc).unwrap().0;
-    assert_eq!(asked, largest_part(&back).unwrap().0);
-    assert!(asked >= report.stats.max_xml_items as u64, "{asked} items asked for a part of {}", report.stats.max_xml_items);
+    let read_again = read(&file, &diacraft_vsdx::Limits::default()).unwrap().1.stats.max_xml_items as u64;
+    assert_eq!(largest_part(&doc, Some(false)).unwrap().0, read_again);
 }
 
 /// The shape 51 names a row of its master that the master's own words do not use, and holds none itself.
@@ -210,6 +209,65 @@ fn a_row_of_a_master_that_only_the_words_of_its_shape_use_stays_in_the_master() 
     assert_eq!(in_card(&doc, 5), held(&[("Character", &["0", "1"])]), "the large letters are the master's");
     assert_eq!(on_page(&doc, 51), held(&[]));
     assert_eq!(on_page(&doc, 61), held(&[]), "a shape beside it is given no deleted row: the words of the master do not use it");
+}
+
+/// The XML of the shape `id`, which has no members, in the page part `page`.
+fn xml_of(page: &[u8], id: u32) -> String {
+    let page = std::str::from_utf8(page).unwrap();
+    let from = page.find(&format!("<Shape  ID='{id}'")).unwrap_or_else(|| panic!("no shape {id}: {page}"));
+    let end = page[from..].find("</Shape>").unwrap();
+    page[from..from + end].to_owned()
+}
+
+/// The shapes of another program's file on two pages, each spelled its own way: a mark on a row that the words of the master do not name (1), no mark on one that they name (2), words in both rows of a
+/// master whose own words use one (3), a row that nothing names beside one that the words of the master name (4), and a mark on a row that the words of the master name (5).
+#[test]
+fn the_rows_and_marks_of_another_programs_file_stay_byte_for_byte_when_its_other_shapes_change() {
+    let row = |ix: u32| format!("<Row  IX='{ix}'><Cell N='Style' V='{ix}'/></Row>");
+    let master =
+        |words: &str| format!(r#"<Shape ID="5" Type="Shape"><Section N="Character">{}{}</Section><Text>{words}</Text></Shape>"#, row(0), row(1));
+    let (one, both) = (r#"<cp IX="0"/>Name"#, r#"<cp IX="0"/>First<cp IX="1"/>Last"#);
+    let instance = |id: u32, master: u32, rows: &str, text: &str| {
+        format!("<Shape  ID='{id}' Type='Shape' Master='{master}'><Section  N='Character'>{rows}</Section>{text}</Shape>")
+    };
+    let (marked, word) = (format!("{}<Row  IX='1' Del='1'/>", row(0)), "<Text><cp IX='0'/>One</Text>");
+    let shapes = [
+        instance(1, 1, &marked, word),
+        instance(2, 2, &row(0), word),
+        instance(3, 1, &row(0), &format!("<Text>{both}</Text>")),
+        instance(4, 2, &[row(0), row(1), row(2)].concat(), ""),
+        instance(5, 2, &marked, word),
+        "<Shape  ID='9' Type='Shape'><Cell N='PinX' V='1'/></Shape>".to_owned(),
+    ]
+    .concat();
+    let page = |id: u32, name: &str| PageSpec::new(id, name).sheet(r#"<Cell N="PageWidth" V="11"/><Cell N="PageHeight" V="8.5"/>"#).shapes(&shapes);
+    let original = VsdxBuilder::new()
+        .master(MasterSpec::new(1, "One").shapes(&master(one)))
+        .master(MasterSpec::new(2, "Both").shapes(&master(both)))
+        .master(MasterSpec::new(3, "Typed").shapes(&master(both)))
+        .page(page(1, "P"))
+        .page(page(2, "Q"))
+        .build();
+    let base = read_doc(&original);
+    let pin = |shape: &mut Shape| {
+        Arc::make_mut(&mut shape.sheet).cells.insert(CellName::new("PinX"), Cell::number(6.5));
+    };
+    // A shape beside them moves on the first page, their first master moves, and the words of a third one, which had two formats, are typed over.
+    let mut doc = edited(base.clone(), 9, pin);
+    let mut in_master = |at: usize, edit: &dyn Fn(&mut Shape)| {
+        let master = Arc::make_mut(doc.masters.get_mut(at).unwrap());
+        edit(Arc::make_mut(master.shapes.get_mut(0).unwrap()));
+    };
+    in_master(0, &pin);
+    in_master(2, &|shape| type_over(shape, "One"));
+    let written = save_into(&doc, &original, &base).bytes;
+    let second = concat!("/vis", "io/pages/page2.xml");
+    assert_eq!(String::from_utf8(part(&written, second)), String::from_utf8(part(&original, second)), "the page that no edit touched");
+    let (now, before) = (part(&written, PAGE_XML), part(&original, PAGE_XML));
+    assert_ne!(now, before, "shape 9 moved");
+    for id in 1..=5 {
+        assert_eq!(xml_of(&now, id), xml_of(&before, id));
+    }
 }
 
 /// A shape that marks many rows of its master as deleted, on a section that holds many unknown nodes: the nodes are read once for the rows together, not once for each, and they stand where they
@@ -236,6 +294,24 @@ fn the_rows_marked_as_deleted_move_the_unknown_nodes_of_their_section_once() {
     assert!(xml.rfind("<Row ").unwrap() < xml.find("<Kept").unwrap(), "the nodes after the rows");
 }
 
+/// The section of a shape holds one row, which its words do not use and its master's do, and an unknown node. The row is marked where it stands, and the section keeps the node.
+#[test]
+fn a_section_whose_only_row_is_marked_as_deleted_keeps_its_unknown_nodes() {
+    let card = concat!(
+        r#"<Shape ID="5" Type="Shape"><Section N="Character"><Row IX="0"><Cell N="Style" V="1"/></Row><Row IX="1"><Cell N="Style" V="2"/></Row></Section>"#,
+        r#"<Text><cp IX="0"/>First<cp IX="1"/>Last</Text></Shape>"#,
+    );
+    let shape = concat!(
+        r#"<Shape ID="1" Type="Shape" Master="1"><Section N="Character"><Row IX="1"><Cell N="Style" V="4"/></Row><Kept/></Section>"#,
+        r#"<Text><cp IX="0"/>One</Text></Shape>"#,
+    );
+    let file = VsdxBuilder::new().master(MasterSpec::new(1, "Card").shapes(card)).page(PageSpec::new(1, "P").shapes(shape)).build();
+    let written = from_the_model(&read_doc(&file)).bytes;
+    assert_eq!(on_page(&read_doc(&written), 1), held(&[("Character", &["-1"])]));
+    let xml = String::from_utf8(part(&written, PAGE_XML)).unwrap();
+    assert!(xml.find("<Row ").unwrap() < xml.find("<Kept").unwrap(), "the node after the row: {xml}");
+}
+
 /// A master with many formats and many shapes of it with a word of their own ask for the product of the two. The save marks as many rows as the limit takes, for whole shapes, and ends.
 #[test]
 fn the_rows_marked_as_deleted_have_a_limit() {
@@ -259,17 +335,17 @@ fn taken_drawing() -> Vec<u8> {
         r#"<Section N="Character"><Row IX="0"><Cell N="Size" V="0.1"/></Row><Row IX="1"><Cell N="Size" V="0.2"/></Row></Section><Text><cp IX="0"/>Name</Text></Shape>"#
     );
     let shapes = concat!(
-        r#"<Shape ID="51" Type="Shape" Master="1"><Text><cp IX="1"/>Role</Text></Shape>"#,
+        r#"<Shape ID="51" Type="Shape" Master="1"><Text><cp IX="0"/>The <cp IX="1"/>Role</Text></Shape>"#,
         r#"<Shape ID="61" Type="Shape" Master="1"/>"#,
         r#"<Shape ID="71" Type="Shape" Master="1"><Text><cp IX="0"/>One</Text></Shape>"#
     );
     VsdxBuilder::new().master(MasterSpec::new(1, "Card").shapes(card)).page(PageSpec::new(1, "P").shapes(shapes)).build()
 }
 
-/// What the cell `Size` of the row `ix` of letters resolves to for the shape `id` of the page.
-fn size_of_row(doc: &Document, id: u32, ix: u32) -> String {
+/// What the cell `name` of the row `ix` of letters resolves to for the shape `id` of the page.
+fn cell_of_row(doc: &Document, id: u32, ix: u32, name: &str) -> String {
     let at = doc.find_shape(Owner::Page(1), id).unwrap();
-    let cell = CellAddr::in_row("Character", None, RowKey::Ix(ix), "Size");
+    let cell = CellAddr::in_row("Character", None, RowKey::Ix(ix), name);
     let found = Resolver::new(doc).resolve(&SheetRef::Shape(at), &cell).unwrap();
     found.value.cell.and_then(|cell| cell.value.as_ref()).map_or_else(String::new, |value| value.text().to_owned())
 }
@@ -284,8 +360,9 @@ fn a_row_of_a_master_that_the_words_of_a_shape_of_a_page_use_stays_in_the_master
     for written in [from_the_model(&drawn).bytes, save_into(&drawn, &taken_drawing(), &drawn).bytes] {
         let doc = read_doc(&written);
         assert_eq!(in_card(&doc, 5), held(&[("Character", &["0", "1"])]), "the words of shape 51 take the second row");
-        assert_eq!(size_of_row(&doc, 51, 1), "0.2", "the words of shape 51 keep their format");
-        assert_eq!(words_of(&doc, 51), [TextPart::Cp(1), TextPart::Chars(Arc::from("Role"))]);
+        assert_eq!(cell_of_row(&doc, 51, 1, "Size"), "0.2", "the words of shape 51 keep their format");
+        let words = [TextPart::Cp(0), TextPart::Chars(Arc::from("The ")), TextPart::Cp(1), TextPart::Chars(Arc::from("Role"))];
+        assert_eq!(words_of(&doc, 51), words);
         for id in [51, 61, 71] {
             assert_eq!(on_page(&doc, id), held(&[]), "shape {id}: no row is deleted over a row the words of the master do not use");
         }
@@ -302,6 +379,6 @@ fn words_typed_over_a_shape_delete_no_row_that_the_words_of_its_master_do_not_us
     let typed = edited(base.clone(), 51, |shape| type_over(shape, "Chef"));
     let written = save_into(&typed, &original, &base).bytes;
     let doc = read_doc(&written);
-    assert_eq!(part(&written, MASTER_XML), part(&original, MASTER_XML), "the file keeps its master as it was");
+    assert_eq!(in_card(&doc, 5), held(&[("Character", &["0"])]), "the row that only the words of shape 51 used goes from the master with them");
     assert_eq!(on_page(&doc, 51), held(&[]), "a row deleted over a row the master's words do not use takes the words with it");
 }

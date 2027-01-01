@@ -31,32 +31,29 @@ fn master_has_formula(res: &Resolver<'_>, at: &ShapeRef, name: &str) -> bool {
     res.shape(&step.shape).and_then(|m| m.sheet.cell(name)).is_some_and(|c| matches!(c.formula, FormulaSlot::Local(_)))
 }
 
+/// Whether the shape's own cell `name` is a number that stands in the way of its master's formula.
+pub(crate) fn hides_formula(res: &Resolver<'_>, at: &ShapeRef, shape: &Shape, name: &str) -> bool {
+    is_constant(shape, name) && master_has_formula(res, at, name)
+}
+
 /// The cells to clear on a part that has a master: the group's size, and its members' frames, where its own cells hide a formula of the master. Empty for a part that is already
 /// driven by the formulas.
 fn clears(res: &Resolver<'_>, at: &ShapeRef, group: &Shape) -> Vec<(ShapeRef, &'static str)> {
-    if !(is_constant(group, "Width") && master_has_formula(res, at, "Width")) {
+    if !hides_formula(res, at, group, "Width") {
         return Vec::new();
     }
-    let mut out: Vec<(ShapeRef, &'static str)> = ["Width", "Height"]
-        .into_iter()
-        .filter(|name| is_constant(group, name) && master_has_formula(res, at, name))
-        .map(|name| (at.clone(), name))
-        .collect();
+    let mut out: Vec<(ShapeRef, &'static str)> =
+        ["Width", "Height"].into_iter().filter(|name| hides_formula(res, at, group, name)).map(|name| (at.clone(), name)).collect();
     for (k, member) in group.children.iter().enumerate() {
         let Ok(k) = u32::try_from(k) else { break };
         let child = at.child(k);
-        out.extend(
-            MEMBER_FRAME
-                .into_iter()
-                .filter(|name| is_constant(member, name) && master_has_formula(res, &child, name))
-                .map(|name| (child.clone(), name)),
-        );
+        out.extend(MEMBER_FRAME.into_iter().filter(|name| hides_formula(res, &child, member, name)).map(|name| (child.clone(), name)));
     }
     out
 }
 
 /// Clears the cells so that the master's formulas show again, and works out what reads them, all in one step.
-fn clear(doc: &mut Document, page: u32, cells: Vec<(ShapeRef, &'static str)>) -> Result<(), Problem> {
+pub(crate) fn clear(doc: &mut Document, page: u32, cells: Vec<(ShapeRef, &'static str)>) -> Result<(), Problem> {
     let mut batch = Vec::with_capacity(cells.len());
     let mut changed = Vec::with_capacity(cells.len());
     for (at, name) in cells {

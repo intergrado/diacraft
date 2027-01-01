@@ -15,6 +15,7 @@ use diacraft_doc::{
 };
 use diacraft_odg::{WriteOptions, WriteWork, write_counted};
 
+use crate::support::drawing::Drawing;
 use crate::write::model::text_model::model_text::{STYLES, chars, doc_with, drawing_with, model_of, row, section};
 
 // ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ 50,000 fields
@@ -146,7 +147,7 @@ fn crossing_doc(held: usize) -> Document {
     let page = Arc::make_mut(doc.pages.get_mut(0).unwrap());
     let shape = Arc::make_mut(page.shapes.get_mut(0).unwrap());
     let text = Arc::make_mut(shape.text.as_mut().unwrap());
-    text.ext.make_mut().odf = OdfText { kept: Default::default(), paragraphs: vec![paragraph] };
+    text.ext.make_mut().odf = OdfText { paragraphs: vec![paragraph], ..Default::default() };
     doc
 }
 
@@ -159,7 +160,7 @@ fn ten_thousand_elements_that_cross_one_another_are_left_out_and_said_and_cost_w
         case.steps, yard.steps, case.bytes, yard.bytes, case.attributes, yard.attributes
     );
     // One element survives (the first), and the one that starts where it ends; the others cross one of them, and are not written.
-    assert!(case.notes.iter().any(|n| n.starts_with("text_elements_not_written") && n.contains("9998 elements")), "{:?}", case.notes);
+    assert!(case.notes.iter().any(|n| n.starts_with("text_elements_not_written") && n.contains("9998 links or marks")), "{:?}", case.notes);
     // The copy is the paragraph and one element's tags, not the tags again at every place one ends: the plain paragraph's bytes, and a small multiple.
     assert!(case.bytes <= 4 * yard.bytes + 1_000_000, "{} bytes against {}", case.bytes, yard.bytes);
     assert!(case.steps <= 8 * yard.steps + 20 * COVERS as u64, "{} steps against {}", case.steps, yard.steps);
@@ -357,7 +358,7 @@ fn held_doc(lengths: &[usize], held: Option<Held<'_>>) -> Document {
     let page = Arc::make_mut(doc.pages.get_mut(0).unwrap());
     let shape = Arc::make_mut(page.shapes.get_mut(0).unwrap());
     let text = Arc::make_mut(shape.text.as_mut().unwrap());
-    text.ext.make_mut().odf = OdfText { kept: Default::default(), paragraphs: vec![paragraph] };
+    text.ext.make_mut().odf = OdfText { paragraphs: vec![paragraph], ..Default::default() };
     doc
 }
 
@@ -385,7 +386,7 @@ fn held_elements_nested_to_the_depth_the_part_may_have_are_written_and_one_more_
         let past = cost(&nested_doc(limit + 1, name));
         assert!(past.refused.is_none(), "{name}: {:?}", past.refused);
         assert!(
-            past.notes.iter().any(|n| n.starts_with("text_elements_not_written") && n.contains("1 element ")),
+            past.notes.iter().any(|n| n.starts_with("text_elements_not_written") && n.contains("1 link or mark ")),
             "{name} one past the limit: {:?}",
             past.notes
         );
@@ -407,7 +408,7 @@ fn ten_thousand_nested_elements_are_left_out_down_to_the_depth_and_cost_what_the
         assert!(case.refused.is_none(), "{name}: {:?}", case.refused);
         let left = NESTED - depth_limit();
         assert!(
-            case.notes.iter().any(|n| n.starts_with("text_elements_not_written") && n.contains(&format!("{left} elements"))),
+            case.notes.iter().any(|n| n.starts_with("text_elements_not_written") && n.contains(&format!("{left} links or marks "))),
             "{name}: {:?}",
             case.notes
         );
@@ -488,4 +489,35 @@ fn a_held_paragraph_of_a_hundred_thousand_runs_beside_twenty_thousand_short_para
     assert!(case.refused.is_none(), "{:?}", case.refused);
     assert!(case.steps >= yard.steps + BIG_RUNS as u64, "the runs are charged once: {} steps against {}", case.steps, yard.steps);
     assert!(case.steps <= yard.steps + 3 * BIG_RUNS as u64, "{} steps against {}", case.steps, yard.steps);
+}
+
+// ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ words that run down
+
+/// 200 shapes whose words run by `mode`, each on a style sheet of its own among `sheets`.
+fn turned_doc(sheets: usize, mode: &str) -> Document {
+    let common: String = (0..sheets).map(|i| format!(r#"<style:style style:name="s{i}" style:family="graphic"/>"#)).collect();
+    let auto: String = (0..200)
+        .map(|k| {
+            let parent = k * sheets / 200;
+            format!(
+                r#"<style:style style:name="a{k}" style:family="graphic" style:parent-style-name="s{parent}"><style:graphic-properties fo:padding-top="0.5cm" fo:padding-left="0.3cm" draw:textarea-vertical-align="top"/><style:paragraph-properties style:writing-mode="{mode}"/></style:style>"#
+            )
+        })
+        .collect();
+    let rect = |k| {
+        format!(r#"<draw:rect draw:style-name="a{k}" svg:x="1cm" svg:y="1cm" svg:width="4cm" svg:height="6cm"><text:p>Alpha</text:p></draw:rect>"#)
+    };
+    let shapes: String = (0..200).map(rect).collect();
+    Drawing::a4().common(&common).auto(&auto).page(&shapes).read().0
+}
+
+#[test]
+fn the_steps_of_words_that_run_down_do_not_grow_with_the_style_sheets() {
+    let steps = |sheets, mode| {
+        let saved = cost(&turned_doc(sheets, mode));
+        assert_eq!(saved.refused, None);
+        saved.steps
+    };
+    let grown = |mode| steps(2_000, mode).saturating_sub(steps(200, mode));
+    assert_eq!(grown("tb-rl"), grown("lr-tb"));
 }

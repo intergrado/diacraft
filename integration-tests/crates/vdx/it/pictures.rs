@@ -2,6 +2,7 @@
 
 use diacraft_doc::{Media, ShapeType};
 use diacraft_testkit_base::base64::base64_lines;
+use diacraft_testkit_base::wmf;
 
 use crate::support::{Opened, document, open, shape, value, with_shapes};
 
@@ -76,8 +77,8 @@ fn a_picture_is_the_file_its_base64_holds() {
     opened.counted(&[("vdx_value_invalid", 1, &["CompressionType=PNG"])]);
 
     let opened = foreign("ForeignType='MetaFile'", &base64_lines(&WINDOWS, 76, "\r\n"));
-    no_picture(&opened);
-    opened.counted(&[("vdx_picture_left_out", 1, &["MetaFile"])]);
+    assert_eq!((&*picture(&opened).content_type, &*picture(&opened).bytes), ("image/x-emf", WINDOWS.as_slice()));
+    opened.counted(&[]);
 }
 
 /// A bitmap with no file header gets one, and a whole BMP file is kept as it is.
@@ -105,8 +106,8 @@ fn a_bitmap_is_a_bmp_file_with_the_header_it_lacks() {
 #[test]
 fn a_metafile_is_told_by_its_bytes_and_never_by_its_word() {
     let opened = foreign("ForeignType='EnhMetaFile'", &base64_lines(&WINDOWS, 76, "\r\n"));
-    no_picture(&opened);
-    opened.counted(&[("vdx_picture_left_out", 1, &["MetaFile"])]);
+    assert_eq!((&*picture(&opened).content_type, &*picture(&opened).bytes), ("image/x-emf", WINDOWS.as_slice()));
+    opened.counted(&[]);
     for word in ["EnhMetaFile", "MetaFile"] {
         let opened = foreign(&format!("ForeignType='{word}' MappingMode='8' ExtentX='100' ExtentY='50'"), &base64_lines(&enhanced(), 76, "\r\n"));
         assert_eq!((&*picture(&opened).content_type, &*picture(&opened).bytes), ("image/x-emf", enhanced().as_slice()));
@@ -117,6 +118,47 @@ fn a_metafile_is_told_by_its_bytes_and_never_by_its_word() {
     let opened = foreign("ForeignType='Bitmap' CompressionType='PNG'", &base64_lines(&[0; 8], 76, "\r\n"));
     no_picture(&opened);
     opened.counted(&[("vdx_picture_left_out", 1, &["Bitmap"])]);
+}
+
+/// A Windows metafile is the shape's picture, its bytes as they are, with or without a window or a placeable header, under each word; a `Bitmap`
+/// word over it is a value that is not of its kind.
+#[test]
+fn a_windows_metafile_is_the_shape_s_picture_under_each_word() {
+    let mut disk = wmf::rect_and_line(true);
+    disk[0] = 2;
+    for bytes in [wmf::rect_and_line(true), wmf::rect_and_line(false), wmf::placeable(), disk] {
+        for word in ["EnhMetaFile", "MetaFile", "Bitmap"] {
+            let words = format!("ForeignType='{word}' MappingMode='8' ExtentX='100' ExtentY='50' ObjectWidth='3' ObjectHeight='4'");
+            let opened = foreign(&words, &base64_lines(&bytes, 76, "\r\n"));
+            let media = picture(&opened);
+            assert_eq!((&*media.content_type, media.part.ends_with(".emf"), &*media.bytes), ("image/x-emf", true, bytes.as_slice()), "{word}");
+            let data = opened.top(1).foreign.as_ref().unwrap();
+            let kept = ["ForeignType", "MappingMode", "ExtentX", "ExtentY", "ObjectWidth", "ObjectHeight"].map(|name| data.attr(name));
+            assert_eq!(kept, [Some("EnhMetaFile"), Some("8"), Some("100"), Some("50"), Some("3"), Some("4")], "{word}");
+            if word == "Bitmap" {
+                opened.counted(&[("vdx_value_invalid", 1, &["ForeignType=Bitmap"])]);
+            } else {
+                opened.counted(&[]);
+            }
+        }
+    }
+}
+
+/// Bytes that begin as a Windows metafile and hold no whole first record are no picture, and are counted as a metafile left out. A record that says
+/// a size past the bytes is one of them.
+#[test]
+fn a_windows_metafile_with_no_whole_record_is_no_picture() {
+    let (whole, placed) = (wmf::rect_and_line(true), wmf::placeable());
+    let mut huge = whole.clone();
+    huge[18..22].copy_from_slice(&u32::MAX.to_le_bytes());
+    let cut = [&whole[..4], &whole[..17], &whole[..18], &whole[..23], &placed[..22], &placed[..39], &placed[..44], huge.as_slice()];
+    for (at, bytes) in cut.into_iter().enumerate() {
+        for word in ["EnhMetaFile", "MetaFile", "Bitmap"] {
+            let opened = foreign(&format!("ForeignType='{word}'"), &base64_lines(bytes, 76, "\r\n"));
+            no_picture(&opened);
+            assert_eq!(opened.report.cases("vdx_picture_left_out"), ["MetaFile"], "{word} {at}");
+        }
+    }
 }
 
 /// An object and ink are left out by their words, and their text is never decoded.

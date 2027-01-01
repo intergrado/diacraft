@@ -10,7 +10,7 @@ use crate::error::Error;
 use crate::ns::Scope;
 use crate::reader::Reader;
 use crate::report::ELEMENT_UNKNOWN;
-use crate::values::text_of;
+use crate::values::{characters, text_of};
 
 /// The most custom properties that are read, a labelled choice: files hold a few.
 const MAX_CUSTOM: usize = 4_096;
@@ -92,6 +92,7 @@ impl Reader<'_> {
     fn property_text(&mut self, text: std::borrow::Cow<'_, str>, owner: &str) -> Result<Arc<str>, Error> {
         let text = self.cut_value(text, owner);
         self.sheets.take_bytes(arc_str(text.len()))?;
+        let text = characters::decoded(text);
         Ok(Arc::from(text.as_ref()))
     }
 }

@@ -276,14 +276,15 @@ fn the_nearer_padding_wins_and_defaults_serve_their_own_kinds() {
 fn a_shape_s_own_tab_stops_and_the_cells_it_is_charged() {
     let (doc, report) = Drawing::a4()
         .auto(r#"<style:style style:name="P1" style:family="paragraph"><style:paragraph-properties><style:tab-stops><style:tab-stop style:position="2cm" style:type="right"/></style:tab-stops></style:paragraph-properties></style:style>"#)
-        .page(r#"<draw:rect draw:text-style-name="P1" svg:width="1cm" svg:height="1cm"><text:p>a</text:p></draw:rect>"#)
+        .page(r#"<draw:rect draw:text-style-name="P1" svg:width="1cm" svg:height="1cm"><text:p text:style-name="P1">a</text:p></draw:rect>"#)
         .read();
     let s = only(&doc);
     close(num(row_cell(s, "Tabs", None, 0, "Position0")), 2.0 / 2.54);
     close(num(row_cell(s, "Tabs", None, 0, "Alignment0")), 2.0);
-    // Every cell is charged: the page sheet's 9, the root's alignment 1 (a file whose default styles say none reads a root that aligns left: the cell is made and
-    // charged as every cell of the root is), the shape's frame 6, its rectangle 10, its connection rows 20 and its 2 tab cells.
-    assert_eq!(report.stats.cells, 9 + 1 + 6 + 10 + 20 + 2);
+    // Every cell is charged: the page sheet's 12 (its paper and `DrawingResizeType` among them), the root's alignment, line spacing and colour 3 (a file whose default styles say none reads a root that aligns left at a single line, with letters of the
+    // automatic colour: each cell is made and charged as every cell of the root is), the shape's frame 6, its rectangle 10, its connection rows 20, its 2 tab cells and the 3 of the block that keeps its
+    // words on one line, the place of its words along the height, which no style names, and their four margins, which no style names either.
+    assert_eq!(report.stats.cells, 12 + 3 + 6 + 10 + 20 + 2 + 3 + 1 + 4);
     assert!(report.work.items >= 4 * report.stats.cells as u64, "four items a cell, and more for the rest");
 }
 

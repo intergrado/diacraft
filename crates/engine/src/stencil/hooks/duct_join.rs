@@ -1,16 +1,16 @@
 //! Ducts that join (item 6): DiaCraft's own way of doing what the support page
 //! describes, written in the cells of the shapes, so that a file holds what the window shows and the drop or the move is one undo step.
 //!
-//! [`arrive`] says when a duct joins and [`join`] what it writes. Registers, grilles, diffusers and the equipment are never joined: their masters are
-//! not ducts.
+//! [`arrive`] says when a duct joins, [`join`] turns it into place and glues it, and [`size_writes`] says what size it takes. Registers, grilles, diffusers
+//! and the equipment are never joined: their masters are not ducts.
 
 use std::collections::{HashMap, HashSet};
 
-use diacraft_doc::{Cell, CellAddr, CellEdit, Document, FormulaSlot, RowKey, ShapeRef, SheetRef, Value};
+use diacraft_doc::{Cell, CellAddr, CellEdit, Document, FormulaSlot, Lookup, Origin, RowKey, ShapeRef, SheetRef, Value};
 
 use super::frame::{from_pin, turned};
 use crate::draw::{ConnectionPoint, Problem, Reader, evaluate_cell, settle, sheet_refs, write_cells};
-use crate::stencil::{builtin_stencil, number_text, stencil_of_guid};
+use crate::stencil::{known_master, number_text};
 
 /// How near two connection points must be, in paper inches, for a duct to join another: a drop or a drag that lets go with its point on the other's (a snap puts it there).
 const NEAR_PAPER: f64 = 0.08;
@@ -42,18 +42,24 @@ const DUCTS: [(&str, &[&str]); 16] = [
 ];
 const WIDTH_DEPTH: &[&str] = &["DuctWidth", "DuctDepth"];
 
+/// The bends, and the share of their width that each opening is drawn at. Their width and depth are data of their own (M10) and size nothing of the figure.
+const BENDS: [(&str, f64); 2] = [("miter-bend", 0.5), ("variable-bend", 0.8)];
+
+/// The share of its width that the master `id` draws each opening at, when it is a bend.
+fn opening(id: &str) -> Option<f64> {
+    let local = id.strip_prefix(STENCIL)?;
+    BENDS.iter().find(|(bend, _)| *bend == local).map(|(_, share)| *share)
+}
+
 /// The size rows of the master `id` that follow its height, when it is a duct that joins.
 pub(super) fn ties(id: &str) -> Option<&'static [&'static str]> {
     let local = id.strip_prefix(STENCIL)?;
     DUCTS.iter().find(|(duct, _)| *duct == local).map(|(_, rows)| *rows)
 }
 
-/// The master spec of a drawing master if it is a duct of HVAC Ductwork that joins: told by its identity (`BaseID`, else `UniqueID`) through the catalogue's table, no lookup by name.
+/// The master spec of a drawing master if it is a duct of HVAC Ductwork that joins: told by its identity ([`known_master`]) through the catalogue's tables, no lookup by name.
 fn duct_master(master: &diacraft_doc::Master) -> Option<&'static crate::stencil::MasterSpec> {
-    let guid = master.raw.get("BaseID").or(master.unique_id.as_deref())?;
-    let stencil = stencil_of_guid(guid).filter(|id| *id == "hvac-ductwork")?;
-    let guid = guid.trim();
-    let spec = builtin_stencil(stencil)?.masters().iter().find(|spec| spec.identities().iter().any(|own| own.eq_ignore_ascii_case(guid)))?;
+    let (_, spec) = known_master(master).filter(|(stencil, _)| *stencil == "hvac-ductwork")?;
     ties(spec.id).map(|_| spec)
 }
 
@@ -171,31 +177,78 @@ pub(super) fn arrive(doc: &mut Document, page: u32, ids: &[u32]) -> Result<(), P
             best
         };
         if let Some((_, other, i, j)) = found {
-            let (_, a_at, _) = ducts.iter().find(|(d, ..)| *d == other).ok_or_else(|| Problem::failed("the duct went away"))?;
-            join(doc, page, (other, a_at.clone(), i), (*id, b_at.clone(), j), b_spec)?;
+            let (_, a_at, a_spec) = ducts.iter().find(|(d, ..)| *d == other).ok_or_else(|| Problem::failed("the duct went away"))?;
+            join(doc, page, (other, a_at.clone(), i, a_spec), (*id, b_at.clone(), j, b_spec))?;
             points.clear();
         }
     }
     Ok(())
 }
 
+/// Whether the shape at `at` holds a value of its own in the size row `row` and does not take its master's: a number a person gave it, or an earlier join.
+fn has_own(doc: &Document, at: &ShapeRef, row: &str) -> bool {
+    doc.shape(at).is_some_and(|shape| matches!(shape.sheet.lookup(&row_value(row)), Lookup::Found(cell) if cell.origin() == Origin::Local))
+}
+
+/// What the duct `b`, at `b_at`, takes of the size of the duct `a`: the writes of its width, and of its depth where that does not follow its height.
+///
+/// With a scale the size is the number that `a`'s rows hold. With none a straight duct's numbers are the sizes it is drawn at, and a bend's are true sizes: a duct that joins a bend takes the width of the
+/// bend's opening, where nothing but its master gives the number; a bend keeps its own numbers, but for those of another bend.
+fn size_writes(
+    doc: &Document,
+    page: u32,
+    (a_at, a_spec): (&ShapeRef, &crate::stencil::MasterSpec),
+    (b_at, b_spec): (&ShapeRef, &crate::stencil::MasterSpec),
+) -> Vec<(SheetRef, CellAddr, CellEdit)> {
+    let (a_sheet, b_sheet) = (SheetRef::Shape(a_at.clone()), SheetRef::Shape(b_at.clone()));
+    let plain = (crate::draw::units_per_inch(doc, page) - 1.0).abs() < 1e-9;
+    let b_is_bend = opening(b_spec.id).is_some();
+    if plain && b_is_bend && opening(a_spec.id).is_none() {
+        return Vec::new();
+    }
+    let drawn = match opening(a_spec.id) {
+        Some(share) if plain && !b_is_bend => evaluate_cell(doc, &a_sheet, CellAddr::direct("Width")).map(|width| share * width),
+        _ => None,
+    };
+    let size = |row: &str| {
+        let held = evaluate_cell(doc, &a_sheet, row_value(row))?;
+        Some(drawn.filter(|_| !has_own(doc, a_at, row)).unwrap_or(held))
+    };
+    let length = |number: f64| CellEdit::Cell(Cell::constant(Value::from_text(&number_text(number))).with_unit("MM"));
+    let tied = |row: &str| ties(b_spec.id).is_some_and(|rows| rows.contains(&row));
+    let mut writes = Vec::new();
+    if let Some(width) = size("DuctWidth") {
+        if tied("DuctWidth") {
+            writes.push((b_sheet.clone(), CellAddr::direct("Height"), CellEdit::Value(Value::from_text(&number_text(width)))));
+        } else {
+            writes.push((b_sheet.clone(), row_value("DuctWidth"), length(width)));
+        }
+    }
+    if !tied("DuctDepth")
+        && let Some(depth) = size("DuctDepth")
+        && evaluate_cell(doc, &b_sheet, row_value("DuctDepth")).is_some()
+    {
+        writes.push((b_sheet, row_value("DuctDepth"), length(depth)));
+    }
+    writes
+}
+
 /// Joins the duct `b` by its point `j` to the duct `a` at its point `i`:
 ///
 /// * **it turns into place**: `b`'s `Angle` is `Sheet.a!Angle` plus the constant that makes its point face the other way from `a`'s (each point's
 ///   `DirX`, `DirY`, as the page shows them);
-/// * **it takes the size**: `b`'s duct width is `a`'s (`Prop.DuctWidth`): its `Height` where its width row follows its height, else
-///   the row itself; and its depth row the same where it does not follow the height;
+/// * **it takes the size** of `a` ([`size_writes`]): its `Height` where its width row follows its height, else the row itself; and its depth
+///   row the same where it does not follow the height;
 /// * **it glues**: `b`'s `PinX` and `PinY` are formulas of `a`'s point `i` (`Sheet.a!PinX`, `Sheet.a!Connections.X<i>`, `Sheet.a!Angle`) less `b`'s
 ///   own point `j` turned by its angle, so that `b` follows `a` when `a` moves, turns or is resized. A move of `b` itself writes its pin and lets go.
 fn join(
     doc: &mut Document,
     page: u32,
-    (a, a_at, i): (u32, ShapeRef, usize),
-    (b, b_at, j): (u32, ShapeRef, usize),
-    b_spec: &crate::stencil::MasterSpec,
+    (a, a_at, i, a_spec): (u32, ShapeRef, usize, &crate::stencil::MasterSpec),
+    (b, b_at, j, b_spec): (u32, ShapeRef, usize, &crate::stencil::MasterSpec),
 ) -> Result<(), Problem> {
     let before = doc.clone();
-    let (a_sheet, b_sheet) = (SheetRef::Shape(a_at), SheetRef::Shape(b_at));
+    let (a_sheet, b_sheet) = (SheetRef::Shape(a_at.clone()), SheetRef::Shape(b_at.clone()));
     let reader = Reader::new(doc);
     let (pa, pb) = (
         reader.connection_points(match &a_sheet {
@@ -209,7 +262,7 @@ fn join(
     );
     let (Some(pa), Some(pb)) = (pa.get(i).copied(), pb.get(j).copied()) else { return Ok(()) };
     let (pose_a, pose_b) = (reader.pose(&a_sheet), reader.pose(&b_sheet));
-    // The way B's point faces in B's frame, its flips kept (the page's way turned back by B's angle).
+    // The way B's point faces in B's frame, its flips kept (the page's way turned back by B's angle). The points of all ducts face alike, so that two that are against each other meet.
     let (s, c) = (-pose_b.angle).sin_cos();
     let local = (pb.dir_x * c - pb.dir_y * s, pb.dir_x * s + pb.dir_y * c);
     let turn = if pa.dir_x.hypot(pa.dir_y) > 1e-12 && local.0.hypot(local.1) > 1e-12 {
@@ -233,25 +286,7 @@ fn join(
         (b_sheet.clone(), CellAddr::direct("PinX"), formula(&pin_x, "MM")),
         (b_sheet.clone(), CellAddr::direct("PinY"), formula(&pin_y, "MM")),
     ];
-    // The size of the duct it joins (its width, and its depth where that does not follow the height).
-    let tied = |row: &str| ties(b_spec.id).is_some_and(|rows| rows.contains(&row));
-    if let Some(width) = evaluate_cell(doc, &a_sheet, row_value("DuctWidth")) {
-        if tied("DuctWidth") {
-            writes.push((b_sheet.clone(), CellAddr::direct("Height"), CellEdit::Value(Value::from_text(&number_text(width)))));
-        } else {
-            writes.push((
-                b_sheet.clone(),
-                row_value("DuctWidth"),
-                CellEdit::Cell(Cell::constant(Value::from_text(&number_text(width))).with_unit("MM")),
-            ));
-        }
-    }
-    if !tied("DuctDepth")
-        && let Some(depth) = evaluate_cell(doc, &a_sheet, row_value("DuctDepth"))
-        && evaluate_cell(doc, &b_sheet, row_value("DuctDepth")).is_some()
-    {
-        writes.push((b_sheet.clone(), row_value("DuctDepth"), CellEdit::Cell(Cell::constant(Value::from_text(&number_text(depth))).with_unit("MM"))));
-    }
+    writes.extend(size_writes(doc, page, (&a_at, a_spec), (&b_at, b_spec)));
     write_cells(doc, writes)?;
     settle(doc, &before, page, &[b], &[])
 }

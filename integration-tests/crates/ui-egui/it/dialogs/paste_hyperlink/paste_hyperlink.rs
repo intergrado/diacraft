@@ -5,13 +5,12 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use diacraft_engine::Session;
-use diacraft_engine::doc::{Document, Owner, Resolver, TextPart};
-use diacraft_engine::draw::shown_parts_with;
+use diacraft_engine::doc::Document;
 use diacraft_engine::native_fragment;
 use diacraft_ui_egui::DiacraftApp;
 use diacraft_ui_egui::render_worker::bundled_drawer;
 use egui::{Event, Key, Modifiers};
-use serde_json::{Value, json};
+use serde_json::json;
 
 use crate::edit::clipboard::clipboard_shapes::{Host, Shared, key_event, released, select, send, settle, shapes, window};
 use crate::support::{Rest, Window, call, click, controlled_with, fast_window, run_command};
@@ -42,7 +41,7 @@ impl Drop for Dir {
 }
 
 /// A drawing in US units, empty, or with two rectangles (1 and 2) and with `saved_as` saved there first.
-fn session(rectangles: bool, saved_as: Option<&str>) -> Session {
+pub(super) fn session(rectangles: bool, saved_as: Option<&str>) -> Session {
     diacraft_engine::measure::use_bundled_fonts();
     let mut s = Session::new();
     s.execute("file.new", &json!({"units": "us"})).unwrap();
@@ -58,81 +57,80 @@ fn session(rectangles: bool, saved_as: Option<&str>) -> Session {
     s
 }
 
-fn document(w: &Window) -> Document {
+pub(super) fn document(w: &Window) -> Document {
     w.state().session().document().unwrap().clone()
 }
 
-fn undo_steps(w: &Window) -> usize {
+pub(super) fn undo_steps(w: &Window) -> usize {
     w.state().session().history().map_or(0, |h| h.undo_len())
 }
 
-fn enabled(w: &Window, name: &str) -> bool {
+pub(super) fn enabled(w: &Window, name: &str) -> bool {
     w.state().element(name).unwrap_or_else(|| panic!("{name} is not drawn")).enabled
 }
 
 /// A click on what is called `name`, and the window comes to rest with what the clipboard answered.
-fn hit(w: &mut Window, name: &str) {
+pub(super) fn hit(w: &mut Window, name: &str) {
     let centre = w.state().element(name).unwrap_or_else(|| panic!("{name} is not drawn")).rect.center();
     click(w, centre);
     settle(w);
 }
 
 /// Opens Home › Clipboard › Paste's menu, and the window comes to rest with the clipboard's list.
-fn open_paste_menu(w: &mut Window) {
+pub(super) fn open_paste_menu(w: &mut Window) {
     hit(w, "ribbon.Home.PasteMenu.menu");
     assert!(w.state().element("menu.PasteAsHyperlink").is_some(), "the Paste menu shows Paste as Hyperlink");
 }
 
 /// Home › Clipboard › Paste › Paste as Hyperlink, which must be enabled.
-fn paste_as_hyperlink(w: &mut Window) {
+pub(super) fn paste_as_hyperlink(w: &mut Window) {
     open_paste_menu(w);
     assert!(enabled(w, "menu.PasteAsHyperlink"), "the item is enabled: {:?}", w.state().command_enabled("window.pasteAsHyperlink"));
     hit(w, "menu.PasteAsHyperlink");
 }
 
-fn says(w: &Window, words: &str) -> bool {
+pub(super) fn says(w: &Window, words: &str) -> bool {
     w.state().notice().is_some_and(|n| n.contains(words))
 }
 
-fn words(d: &Document, id: u32) -> String {
-    let res = Resolver::new(d);
-    let at = d.find_shape(Owner::Page(1), id).unwrap();
-    shown_parts_with(&res, &at).iter().filter_map(|p| if let TextPart::Chars(t) = p { Some(t.to_string()) } else { None }).collect()
+/// The address and the description of each link of shape `id`, or of page 1 itself.
+pub(super) fn links(w: &mut Window, id: Option<u32>) -> Vec<[String; 2]> {
+    let listed = w.state_mut().execute("hyperlink.list", &json!({"id": id, "page": 1})).unwrap();
+    listed["links"].as_array().unwrap().iter().map(|link| ["address", "description"].map(|key| link[key].as_str().unwrap().to_owned())).collect()
 }
 
-fn links(w: &mut Window, id: u32) -> Vec<Value> {
-    w.state_mut().execute("hyperlink.list", &json!({"id": id})).unwrap()["links"].as_array().unwrap().clone()
+/// A link whose address and description are both `address`.
+pub(super) fn both(address: &str) -> [String; 2] {
+    [address.to_owned(), address.to_owned()]
 }
 
 /// The ids of the page's shapes, in order.
-fn top(w: &Window) -> Vec<u32> {
+pub(super) fn top(w: &Window) -> Vec<u32> {
     document(w).page(1).unwrap().shapes.iter().map(|s| s.id).collect()
 }
 
-/// With `  https://example.org/a  ` on the clipboard and a rectangle selected, Home › Clipboard › Paste › Paste as Hyperlink makes one new text shape
-/// showing the address trimmed, with one Hyperlink row whose address and description are that, in one undo step; the new shape is selected, and the
-/// rectangle is unchanged.
+/// With `  https://example.org/a  ` on the clipboard and a rectangle selected, Home › Clipboard › Paste › Paste as Hyperlink gives the rectangle one Hyperlink row whose address
+/// and description are the text trimmed, in one undo step. No shape is made, and the rectangle stays selected. With nothing selected the page gets the row, and the status bar says so.
 #[test]
-fn an_address_on_the_clipboard_makes_one_text_shape_with_one_link() {
+fn an_address_on_the_clipboard_is_a_link_of_the_shape_selected_or_of_the_page() {
     let desk = Shared::default();
     let mut w = window(session(true, None), 1, &desk, false);
     select(&mut w, &[1]);
-    let rectangle = document(&w).page(1).unwrap().shapes.get(0).unwrap().clone();
     let steps = undo_steps(&w);
     desk.lock().unwrap().other_program_puts_text("  https://example.org/a  ");
     paste_as_hyperlink(&mut w);
-    let ids = top(&w);
-    assert_eq!(ids.len(), 3, "one new shape: {:?}", w.state().notice());
-    let made = ids[2];
-    assert_eq!(words(&document(&w), made), "https://example.org/a", "the spaces at its ends are trimmed");
-    let listed = links(&mut w, made);
-    assert_eq!(listed.len(), 1, "{listed:?}");
-    assert_eq!((&listed[0]["address"], &listed[0]["description"]), (&json!("https://example.org/a"), &json!("https://example.org/a")));
+    assert_eq!(top(&w), [1, 2], "no shape is made: {:?}", w.state().notice());
+    assert_eq!(links(&mut w, Some(1)), [both("https://example.org/a")], "the spaces at its ends are trimmed");
+    assert!(links(&mut w, Some(2)).is_empty() && links(&mut w, None).is_empty(), "the shape selected alone gets it");
     assert_eq!(undo_steps(&w), steps + 1, "one undo step");
-    assert_eq!(w.state().selection(), [made], "the new shape is selected");
-    assert_eq!(document(&w).page(1).unwrap().shapes.get(0).unwrap(), &rectangle, "the rectangle selected first is unchanged");
-    assert!(links(&mut w, 1).is_empty(), "no link was added to the rectangle");
+    assert_eq!(w.state().selection(), [1], "the shape stays selected");
+    assert!(!says(&w, "added to the page"), "{:?}", w.state().notice());
     assert_eq!(desk.lock().unwrap().formats_read, [diacraft_ui_egui::system_clipboard::PasteFormat::Text], "only the text was read");
+    select(&mut w, &[]);
+    paste_as_hyperlink(&mut w);
+    assert_eq!(links(&mut w, None), [both("https://example.org/a")]);
+    assert_eq!((top(&w).len(), links(&mut w, Some(1)).len()), (2, 1), "no shape is made, and none gains a link");
+    assert!(says(&w, "added to the page"), "{:?}", w.state().notice());
 }
 
 /// Text that is not one address (`two words`) makes nothing, and says why in words (the item cannot know the text before it is read).
@@ -156,7 +154,7 @@ fn an_empty_clipboard_leaves_the_item_quiet() {
     open_paste_menu(&mut w);
     assert!(!enabled(&w, "menu.PasteAsHyperlink"), "nothing on the clipboard");
     let refused = w.state().command_enabled("window.pasteAsHyperlink").unwrap_err();
-    assert!(refused.contains("no address and no DiaCraft shapes"), "{refused}");
+    assert!(refused.contains("no file, no address and no DiaCraft shapes"), "{refused}");
     assert!(enabled(&w, "menu.PasteSpecialDialog"), "Paste Special is as it was");
     send(&mut w, key_event(Key::Escape, Modifiers::NONE, false));
     settle(&mut w);
@@ -180,8 +178,8 @@ fn copy_from(desk: &Shared, id: u32, saved_as: Option<&str>) -> Window {
 }
 
 /// Two rectangles copied from a drawing saved as `plan.diacraft` hold its path in DiaCraft's own format and nowhere else (not the
-/// text, HTML, SVG, PNG or the web page's copy and its map); Paste as Hyperlink in another window makes one text shape `plan.diacraft` with one Hyperlink
-/// row whose address is the path, and pastes no rectangle.
+/// text, HTML, SVG, PNG or the web page's copy and its map). Paste as Hyperlink in another window gives its page one Hyperlink row whose address and description are the path, and pastes no
+/// rectangle.
 #[test]
 fn a_copy_from_a_saved_drawing_pastes_a_link_to_its_file() {
     let dir = Dir::new();
@@ -212,16 +210,9 @@ fn a_copy_from_a_saved_drawing_pastes_a_link_to_its_file() {
     let mut other = window(session(false, None), 2, &desk, false);
     let steps = undo_steps(&other);
     paste_as_hyperlink(&mut other);
-    let ids = top(&other);
-    assert_eq!(ids.len(), 1, "one text shape, and no rectangle pasted: {:?}", other.state().notice());
-    assert_eq!(words(&document(&other), ids[0]), "plan.diacraft", "the file's name without its folder (provisional)");
-    let listed = links(&mut other, ids[0]);
-    assert_eq!(listed.len(), 1);
-    assert_eq!(listed[0]["address"], json!(path));
-    assert_eq!(listed[0]["description"], json!("plan.diacraft"));
-    assert_eq!(listed[0]["sub_address"], json!(""), "no sub-address (provisional)");
+    assert!(top(&other).is_empty(), "no shape is made, and no rectangle pasted: {:?}", other.state().notice());
+    assert_eq!(links(&mut other, None), [both(&path)]);
     assert_eq!(undo_steps(&other), steps + 1);
-    assert_eq!(other.state().selection(), [ids[0]]);
 }
 
 /// The same rectangles copied from a drawing never saved name no file; Paste as Hyperlink pastes nothing and says why (provisional (b)).
@@ -283,9 +274,9 @@ fn ctrl_v_and_paste_special_are_unchanged() {
 }
 
 /// The item is quiet with no system clipboard to list (the browser, a window with no host), while a text box is open, and for a program's call over the
-/// control channel; a call that gives a place puts the shape there, and no call opens a dialog.
+/// control channel. The command takes no place, for it makes no shape, and it opens no dialog.
 #[test]
-fn the_item_is_quiet_where_it_cannot_read_and_a_call_goes_where_it_says() {
+fn the_item_is_quiet_where_it_cannot_read() {
     let mut bare = fast_window(DiacraftApp::new(session(true, None), None).with_inline_pictures(bundled_drawer()), [1280.0, 900.0]);
     bare.rest();
     let refused = bare.state().command_enabled("window.pasteAsHyperlink").unwrap_err();
@@ -299,15 +290,12 @@ fn the_item_is_quiet_where_it_cannot_read_and_a_call_goes_where_it_says() {
     send(&mut w, key_event(Key::Escape, Modifiers::NONE, false));
     w.rest();
     desk.lock().unwrap().other_program_puts_text("mailto:someone@example.org");
-    run_command(&mut w, "window.pasteAsHyperlink", json!({"x": 3.0, "y": 2.0}));
+    run_command(&mut w, "edit.select", json!({"ids": []}));
+    run_command(&mut w, "window.pasteAsHyperlink", json!({}));
     settle(&mut w);
-    let made = *top(&w).last().unwrap();
-    let shape = document(&w).page(1).unwrap().shapes.iter().find(|s| s.id == made).unwrap().clone();
-    let cell = |name: &str| shape.sheet.cells.get(name).unwrap().value.as_ref().unwrap().number().unwrap();
-    assert!((cell("PinX") - 3.0).abs() < 1e-9 && (cell("PinY") - 2.0).abs() < 1e-9, "where the call said");
-    assert_eq!(words(&document(&w), made), "mailto:someone@example.org");
-    let refused = w.state_mut().execute("window.pasteAsHyperlink", &json!({"x": 3.0})).unwrap_err().to_string();
-    assert!(refused.contains("go together"), "{refused}");
+    assert_eq!(links(&mut w, None), [both("mailto:someone@example.org")]);
+    let refused = w.state_mut().execute("window.pasteAsHyperlink", &json!({"x": 3.0, "y": 2.0})).unwrap_err().to_string();
+    assert!(refused.contains("unknown parameter"), "{refused}");
     let (mut c, tx) = controlled_with(|app| app.with_system_clipboard(Box::new(Host(9, Shared::default()))));
     call(&mut c, &tx, "engine.execute", json!({"command": "file.new", "params": {}})).unwrap();
     let refused = call(&mut c, &tx, "engine.execute", json!({"command": "window.pasteAsHyperlink", "params": {}})).unwrap_err();

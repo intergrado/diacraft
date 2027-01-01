@@ -13,7 +13,7 @@ use crate::model::vocab::{at, el};
 use crate::sheet::ns::Scope;
 
 /// The groups of a `held` value. A hyperlink round a shape is an element of its own (`link`), since the list of these words is closed (`docs/diacraft-format.md` 5.3).
-const GROUPS: [(&str, HeldGroup); 8] = [
+const GROUPS: [(&str, HeldGroup); 9] = [
     ("fill", HeldGroup::Fill),
     ("line", HeldGroup::Line),
     ("line-ends", HeldGroup::LineEnds),
@@ -22,6 +22,7 @@ const GROUPS: [(&str, HeldGroup); 8] = [
     ("frame", HeldGroup::Frame),
     ("glue", HeldGroup::Glue),
     ("geometry", HeldGroup::Geometry),
+    ("table", HeldGroup::Table),
 ];
 
 impl Encoder<'_> {

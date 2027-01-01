@@ -7,7 +7,7 @@
 //! person's value at its target. The commit makes the writes once its cells are all worked out ([`settle`], [`WriteOrigin::Setf`]), within
 //! [`MAX_SETF_WRITES`], [`MAX_SETF_ROUNDS`] and [`MAX_SETF_QUEUED`]. The evaluator never changes the document: the oracle ([`crate::recalc_all`]) and the
 //! work of the document before an edit take [`SetfMode::Inert`], the dry run ([`crate::evaluate_text`]) drops the queue, and an action cell runs only through
-//! `action.rs`.
+//! `action.rs`, where each write is made when its call is reached.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -38,6 +38,8 @@ pub(crate) struct OpenCalls {
     pub effects: Vec<SetfEffect>,
     /// The commands its `DOCMD` calls ask for, in an action cell whose item was chosen and in no other (`action.rs`).
     pub commands: Option<Vec<u32>>,
+    /// Where its `HYPERLINK` and `GOTOPAGE` calls say to go, in an action cell whose item was chosen (`action.rs`).
+    pub goes: Vec<crate::action::Go>,
     /// Its `SETF` calls that came to an error, and so ask for no write.
     pub failed: u64,
     /// The calls past [`MAX_SETF_QUEUED`], which were not kept.
@@ -179,6 +181,8 @@ pub fn sheet_can_hold(res: &Resolver<'_>, sheet: &SheetRef, addr: &CellAddr) -> 
 /// Keeps an effect with the cell being worked out (`EvalCtx::calls`), charged to the memory of the working-out; one past [`MAX_SETF_QUEUED`] in that cell is not
 /// kept and is counted, to be dropped when the cell asks ([`ask`]). The cell's result carries it, and it is queued only if the cell is worked out as itself.
 fn queue(ev: &mut Evaluator<'_, '_>, effect: SetfEffect) {
+    // The item of an action writes at once (`action.rs`); every other call waits with its cell.
+    let Some(effect) = crate::action::write_now(ev, effect) else { return };
     if ev.ctx.calls.effects.len() >= MAX_SETF_QUEUED {
         ev.ctx.calls.over = ev.ctx.calls.over.saturating_add(1);
         return;

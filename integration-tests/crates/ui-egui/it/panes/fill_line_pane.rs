@@ -299,6 +299,23 @@ fn the_transparency_buttons_step_by_one_percent_and_stop_at_both_ends() {
     assert!(!enabled(&w, "pane.format.line.transparency.up"), "nothing above 100");
 }
 
+/// A width of 0 pt is a width: it is typed and stepped to, the minus button greys there, and less than nothing is refused.
+#[test]
+fn a_width_of_0_is_typed_and_stepped_to_and_a_negative_one_is_refused() {
+    let (mut w, id) = window_with_the_pane();
+    type_in(&mut w, "pane.format.line.weight", "0");
+    assert_eq!(number(&mut w, id, "LineWeight"), 0.0, "0 pt is a width");
+    assert_eq!(shown_in(&w, "pane.format.line.weight"), "0 pt");
+    assert!(!enabled(&w, "pane.format.line.weight.down"), "nothing below 0");
+    let at_0 = steps(&w);
+    type_in(&mut w, "pane.format.line.weight", "-1");
+    assert_eq!((number(&mut w, id, "LineWeight"), steps(&w)), (0.0, at_0), "a weight is not less than nothing");
+    hit(&mut w, "pane.format.line.weight.up");
+    assert_near(number(&mut w, id, "LineWeight"), 0.25 / 72.0, "one step from 0");
+    hit(&mut w, "pane.format.line.weight.down");
+    assert_near(number(&mut w, id, "LineWeight"), 0.0, "and one step back to 0");
+}
+
 /// The fill's transparency, and the position and the transparency of a gradient stop, step the same way.
 #[test]
 fn the_fill_and_the_gradient_stop_have_the_same_buttons() {
@@ -340,18 +357,18 @@ fn direction_sets_the_angle_of_a_linear_gradient_and_shows_custom_for_another() 
 
 // ---- rounding presets ---------------------------------------------------------------------------------------------------------------------
 
-/// A preset is a length on paper. On a page at 1/4 in to 1 ft the 1/8 in preset is 6 in in the drawing; on a metric page 2 mm is 0.078740 in.
+/// A preset is a length on paper. On a page at 1/4 in to 1 ft the 1/8 in preset is 6 in in the drawing; on a metric page 3 mm is 0.118110 in.
 #[test]
 fn a_rounding_preset_is_a_length_on_paper() {
     let (mut w, id) = window_with_a_rectangle();
     run_command(&mut w, "page.scale", json!({"preset": "arch_1_4"}));
     run_command(&mut w, "format.options", json!({}));
     w.rest();
-    assert_eq!(shown_in(&w, "pane.format.line.rounding.presets"), "None");
+    assert_eq!(shown_in(&w, "pane.format.line.rounding.presets"), "No rounding, 0 in");
     hit(&mut w, "pane.format.line.rounding.presets");
     hit(&mut w, "pane.format.line.rounding.presets.2");
     assert_near(number(&mut w, id, "Rounding"), 6.0, "Rounding in the drawing: 1/8 in on paper at 48 to 1");
-    assert_eq!(shown_in(&w, "pane.format.line.rounding.presets"), "1/8 in");
+    assert_eq!(shown_in(&w, "pane.format.line.rounding.presets"), "Very small rounding, 0.125 in");
     run_command(&mut w, "file.new", json!({"units": "metric"}));
     w.rest();
     let id = legacy_drop(&mut w, "rectangle", 5.0, 5.0);
@@ -359,10 +376,75 @@ fn a_rounding_preset_is_a_length_on_paper() {
     run_command(&mut w, "format.options", json!({}));
     w.rest();
     hit(&mut w, "pane.format.line.rounding.presets");
-    assert!(w.query_by_label("10 mm").is_some() && w.query_by_label("1/8 in").is_none(), "millimetres on a metric page");
+    assert!(
+        w.query_by_label("Most rounding, 12 mm").is_some() && w.query_by_label("Very small rounding, 0.125 in").is_none(),
+        "millimetres on a metric page"
+    );
     hit(&mut w, "pane.format.line.rounding.presets.2");
-    assert_near(number(&mut w, id, "Rounding"), 0.078740, "2 mm on paper, in inches");
-    assert_eq!(shown_in(&w, "pane.format.line.rounding.presets"), "2 mm");
+    assert_near(number(&mut w, id, "Rounding"), 0.118110, "3 mm on paper, in inches");
+    assert_eq!(shown_in(&w, "pane.format.line.rounding.presets"), "Very small rounding, 3 mm");
+}
+
+/// The eight presets of a page in inches or feet and of a metric page, each chosen on a page at 1:1 and at 1:50, writes its length on paper and shows its name and length.
+#[test]
+fn every_rounding_preset_writes_its_length_on_paper_at_1_to_1_and_1_to_50() {
+    const US_INCHES: [f64; 8] = [0.0, 0.0625, 0.125, 0.1875, 0.25, 0.3125, 0.375, 0.4375];
+    const US_LABELS: [&str; 8] = [
+        "No rounding, 0 in",
+        "Least rounding, 0.0625 in",
+        "Very small rounding, 0.125 in",
+        "Small rounding, 0.1875 in",
+        "Medium rounding, 0.25 in",
+        "Large rounding, 0.3125 in",
+        "Very large rounding, 0.375 in",
+        "Most rounding, 0.4375 in",
+    ];
+    const METRIC_INCHES: [f64; 8] = [0.0, 0.078740, 0.118110, 0.157480, 0.196850, 0.314961, 0.393701, 0.472441];
+    const METRIC_LABELS: [&str; 8] = [
+        "No rounding, 0 mm",
+        "Least rounding, 2 mm",
+        "Very small rounding, 3 mm",
+        "Small rounding, 4 mm",
+        "Medium rounding, 5 mm",
+        "Large rounding, 8 mm",
+        "Very large rounding, 10 mm",
+        "Most rounding, 12 mm",
+    ];
+    for (units, unit_code, labels, paper) in [("us", "in", &US_LABELS, &US_INCHES), ("metric", "mm", &METRIC_LABELS, &METRIC_INCHES)] {
+        for factor in [1.0_f64, 50.0] {
+            let mut w = edit_window(WIDE);
+            run_command(&mut w, "file.new", json!({"units": units}));
+            run_command(&mut w, "page.scale", json!({"paper": 1.0, "paper_unit": unit_code, "drawing": factor, "drawing_unit": unit_code}));
+            let id = legacy_drop(&mut w, "rectangle", 5.0, 5.0);
+            w.state_mut().select(&[id]);
+            run_command(&mut w, "format.options", json!({}));
+            w.rest();
+            for (i, (label, length)) in labels.iter().zip(paper).enumerate() {
+                hit(&mut w, "pane.format.line.rounding.presets");
+                let items = w
+                    .state()
+                    .elements()
+                    .iter()
+                    .filter(|e| e.name.strip_prefix("pane.format.line.rounding.presets.").is_some_and(|n| n.parse::<usize>().is_ok()))
+                    .count();
+                assert_eq!(items, 8, "{units} {factor}: the list has eight entries");
+                hit(&mut w, &format!("pane.format.line.rounding.presets.{i}"));
+                assert_near(number(&mut w, id, "Rounding"), length * factor, &format!("{units} {factor} preset {i} in the drawing"));
+                assert_eq!(shown_in(&w, "pane.format.line.rounding.presets"), *label, "{units} {factor} preset {i} shown");
+            }
+        }
+    }
+}
+
+/// A shape rounded by 1/2 in, a preset of the old list, shows no preset and keeps its rounding.
+#[test]
+fn a_shape_rounded_by_half_an_inch_shows_no_preset_and_keeps_its_rounding() {
+    let (mut w, id) = window_with_the_pane();
+    let page = w.state().session().document().unwrap().pages.get(0).unwrap().id;
+    w.state_mut().execute("shape.format", &json!({"page": page, "ids": [id], "rounding": 0.5})).unwrap();
+    w.rest();
+    assert_eq!(shown_in(&w, "pane.format.line.rounding.presets"), "", "none of the eight presets is 1/2 in");
+    assert_near(number(&mut w, id, "Rounding"), 0.5, "the rounding stays 1/2 in");
 }
 
 // ---- pictures -----------------------------------------------------------------------------------------------------------------------------

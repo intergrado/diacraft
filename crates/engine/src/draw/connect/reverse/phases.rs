@@ -5,7 +5,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use diacraft_calc::Changes;
 use diacraft_doc::{CellAddr, CellEdit, CellWrite, Document, SectionKey, SheetRef, WriteOrigin, WriteOutcome};
 
-use super::{Plan, Reversal, Written, label_writes, reversed_path, swap_connects};
+use super::{Ends, Plan, Reversal, Written, label_writes, reversed_path, swap_connects};
 use crate::draw::Problem;
 use crate::draw::carried::{Path, transfer};
 use crate::draw::connector_glue::{MAX_ROUNDS, changes_of, place_again};
@@ -15,13 +15,22 @@ use crate::draw::label;
 use crate::draw::read::Reader;
 use crate::draw::settle::{recalculate_sections, settle_kept};
 
-/// Swaps the ends of the shapes in `plans`, with their formulas and values, in one batch of cell writes, and their `Connect` rows.
-pub(super) fn swap_end_cells(doc: &mut Document, page: u32, plans: &[Plan], reversed: &HashSet<u32>) -> Result<Vec<(SheetRef, CellAddr)>, Problem> {
-    let writes: Vec<(SheetRef, CellWrite)> = plans
-        .iter()
-        .flat_map(|plan| {
-            plan.cells.iter().map(|(name, cell)| {
-                (plan.sheet.clone(), CellWrite { addr: CellAddr::direct(name), edit: CellEdit::Cell(cell.clone()), origin: WriteOrigin::Drawing })
+/// Reverses the shapes of `plans` with their drawings kept where they are on the page.
+pub(super) fn carry_over(doc: &mut Document, before: &Document, page: u32, plans: &[Plan], out: &mut Reversal) -> Result<(), Problem> {
+    let reversed: HashSet<u32> = plans.iter().map(|plan| plan.ends.id).collect();
+    swap_ends(doc, page, plans.iter().map(|plan| &plan.ends), &reversed)?;
+    // The frame is what the recalculation made it: the path and the label are carried to it, and the sections of the paths are written whole, so that the cells that
+    // read them (a shape tied to the path by `POINTALONGPATH`) are worked out after the write, and not by the recalculation of the swap, which reads the old one.
+    carry_in_glue_order(doc, before, page, &reversed, plans, out)
+}
+
+/// Swaps `ends`, those of the shapes `reversed`, with their formulas and values, in one batch of cell writes, and their `Connect` rows. What reads the ends is worked out again, and nothing
+/// else is: no end is placed by the engine's rule and no route is made again.
+pub(super) fn swap_ends<'e>(doc: &mut Document, page: u32, ends: impl Iterator<Item = &'e Ends>, reversed: &HashSet<u32>) -> Result<(), Problem> {
+    let writes: Vec<(SheetRef, CellWrite)> = ends
+        .flat_map(|ends| {
+            ends.cells.iter().map(|(name, cell)| {
+                (ends.sheet.clone(), CellWrite { addr: CellAddr::direct(name), edit: CellEdit::Cell(cell.clone()), origin: WriteOrigin::Drawing })
             })
         })
         .collect();
@@ -33,18 +42,13 @@ pub(super) fn swap_end_cells(doc: &mut Document, page: u32, plans: &[Plan], reve
         }
     }
     swap_connects(doc, page, reversed)?;
-    Ok(changed)
-}
-
-/// Works out again what reads the ends, and nothing else: no end is placed by the engine's rule and no route is made again.
-pub(super) fn settle_end_readers(doc: &mut Document, page: u32, changed: Vec<(SheetRef, CellAddr)>) -> Result<(), Problem> {
     settle_kept(doc, page, &Changes { cells: changed, ..Changes::default() })
 }
 
 /// Carries the path and the label of each shape to the frame the recalculation made it, writes them and places the connectors glued to the shapes: **a shape after the
 /// shapes of the swap it is glued to**. The frame of a connector glued to a point of a reversed one is where that point is, and the point is put back on the path
 /// before the follower's path is carried. A loop a file holds, and a chain past [`MAX_ROUNDS`], is carried together.
-pub(super) fn carry_in_glue_order(
+fn carry_in_glue_order(
     doc: &mut Document,
     before: &Document,
     page: u32,
@@ -69,29 +73,28 @@ pub(super) fn carry_in_glue_order(
     let mut kept: HashSet<u32> = HashSet::new();
     let mut round = 0_usize;
     while !left.is_empty() {
-        let (mut ready, later): (Vec<&Plan>, Vec<&Plan>) = left.into_iter().partition(|plan| need.get(&plan.id).is_none_or(|n| *n == 0));
+        let (mut ready, later): (Vec<&Plan>, Vec<&Plan>) = left.into_iter().partition(|plan| need.get(&plan.ends.id).is_none_or(|n| *n == 0));
         left = later;
         round += 1;
         if ready.is_empty() || round >= MAX_ROUNDS {
             ready.append(&mut left);
         }
         let written = carry_to_frame(doc, &ready);
-        kept.extend(ready.iter().zip(&written).filter(|(_, w)| w.kept).map(|(plan, _)| plan.id));
+        kept.extend(ready.iter().zip(&written).filter(|(_, w)| w.kept).map(|(plan, _)| plan.ends.id));
         write_round(doc, page, &ready, written)?;
         // The rows of plain values that ends are glued to are placed again on the reversed path, so that a glued end stays where it is on the page.
-        let targets: BTreeSet<u32> = ready.iter().map(|plan| plan.id).filter(|id| glued_to.contains(id)).collect();
+        let targets: BTreeSet<u32> = ready.iter().map(|plan| plan.ends.id).filter(|id| glued_to.contains(id)).collect();
         let rows = place_again(doc, before, page, &targets)?;
         if !rows.is_empty() {
             settle_kept(doc, page, &changes_of(rows))?;
         }
-        for follower in ready.iter().filter_map(|plan| held.get(&plan.id)).flatten() {
+        for follower in ready.iter().filter_map(|plan| held.get(&plan.ends.id)).flatten() {
             if let Some(n) = need.get_mut(follower) {
                 *n = n.saturating_sub(1);
             }
         }
     }
-    out.reversed.extend(plans.iter().map(|plan| plan.id));
-    out.geometry_kept.extend(plans.iter().map(|plan| plan.id).filter(|id| kept.contains(id)));
+    out.geometry_kept.extend(plans.iter().map(|plan| plan.ends.id).filter(|id| kept.contains(id)));
     crate::draw::connector_glue::route_followers(doc, before, page, reversed)
 }
 
@@ -101,8 +104,8 @@ fn carry_to_frame(doc: &Document, plans: &[&Plan]) -> Vec<Written> {
     plans
         .iter()
         .map(|&plan| {
-            let new = reader.pose(&plan.sheet);
-            let map = transfer(&plan.pose, &new);
+            let new = reader.pose(&plan.ends.sheet);
+            let map = transfer(&plan.ends.pose, &new);
             let (sections, kept) = match &plan.path {
                 Path::Sections(sections) => match reversed_path(plan, sections, map) {
                     Some(done) => (done, false),
@@ -113,11 +116,11 @@ fn carry_to_frame(doc: &Document, plans: &[&Plan]) -> Vec<Written> {
             let mut label =
                 if kept { Vec::new() } else { plan.label.as_ref().map(|l| label_writes(plan, l, map, &new, &reader)).unwrap_or_default() };
             // The saved places of a label go with the ends, and so does the station of a collapsed bend.
-            if let Some(shape) = reader.doc().shape(&plan.at) {
-                label.extend(label::turned_over(&plan.sheet, &shape.sheet));
+            if let Some(shape) = reader.doc().shape(&plan.ends.at) {
+                label.extend(label::turned_over(&plan.ends.sheet, &shape.sheet));
             }
-            label.extend(hand::bend_write(&reader, &plan.at, hand::bend_fraction(&reader, &plan.at).map(|station| 1.0 - station)));
-            Written { path: plan.at.path.clone(), sections, label, kept }
+            label.extend(hand::bend_write(&reader, &plan.ends.at, hand::bend_fraction(&reader, &plan.ends.at).map(|station| 1.0 - station)));
+            Written { path: plan.ends.at.path.clone(), sections, label, kept }
         })
         .collect()
 }
@@ -128,7 +131,7 @@ fn write_round(doc: &mut Document, page: u32, plans: &[&Plan], written: Vec<Writ
     let mut label_batch: Vec<(SheetRef, CellWrite)> = Vec::new();
     let mut rewritten: Vec<(SheetRef, SectionKey)> = Vec::new();
     for (plan, w) in plans.iter().zip(written) {
-        rewritten.extend(w.sections.iter().map(|section| (plan.sheet.clone(), SectionKey::new("Geometry", section.ix))));
+        rewritten.extend(w.sections.iter().map(|section| (plan.ends.sheet.clone(), SectionKey::new("Geometry", section.ix))));
         for section in w.sections {
             write_section(doc, page, &w.path, section.ix, section.rows, &section.inherited)?;
         }

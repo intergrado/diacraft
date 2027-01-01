@@ -6,11 +6,13 @@ use std::sync::Arc;
 use diacraft_color::Rgba;
 use diacraft_doc::Document;
 use diacraft_fonts::FontDb;
-use kurbo::Affine;
+use kurbo::{Affine, Rect};
 
+use crate::cells::layers::LayerRule;
 use crate::cells::read::{Allowance, Cx};
 use crate::cells::worked::WorkedCache;
 use crate::frames::clock::Clock;
+use crate::frames::frame::choice::Choice;
 use crate::frames::frame::{self, Frame};
 use crate::frames::limits::{Cancel, Limits, MAX_BACKGROUNDS};
 use crate::frames::par::{self, MAX_THREADS, ParStats, Parallel};
@@ -30,17 +32,21 @@ pub struct Renderer {
     pub(crate) fonts: Arc<FontDb>,
     pub(crate) limits: Limits,
     pub(crate) paper: Option<Rgba>,
+    /// The rectangle of paper drawn in the place of the page's own ([`Renderer::set_paper_box`]).
+    pub(crate) paper_box: Option<Rect>,
     pub(crate) caches: text::Caches,
     pub(crate) cancel: Option<Cancel>,
-    /// The walk is a print's (`print.rs`): shapes marked non-printing and layers marked unprinted are left off.
-    pub(crate) print: bool,
+    /// Which layers show a shape, and whether what does not print is left out ([`Renderer::set_layer_rule`]).
+    pub(crate) layer_rule: LayerRule,
     /// Align thin outlines with screen pixels. A PNG export rasterises at the drawing coordinates.
     pub(crate) snap_strokes: bool,
     /// How the sheets of a print show their colours (`print.rs`, `gray.rs`): a page drawn for the screen or an export never reads it.
     pub(crate) print_color: print::PrintColor,
-    /// The top shapes (by `ID`, sorted) a sheet of a print of a selection draws (`print.rs`, `Sheet::shapes`): the walk leaves the page's other
-    /// shapes and its background pages off. `None` draws them all; set only while a sheet is drawn.
-    pub(crate) only: Option<Arc<[u32]>>,
+    /// The top shapes the frame draws: some alone for a print of a selection (`print.rs`, `Sheet::shapes`), and a page in parts (`pieces.rs`). All of
+    /// them but while one of those is drawn.
+    pub(crate) choice: Choice,
+    /// The group whose members the frames draw alone ([`Renderer::set_group`]).
+    pub(crate) group: Option<u32>,
     /// How many threads a frame is drawn on (`par.rs`): one until the caller says.
     pub(crate) par: Parallel,
     /// What each share of a walk shared out keeps between frames (`share.rs`).
@@ -78,12 +84,14 @@ impl Renderer {
             fonts,
             limits: Limits::default(),
             paper: Some(Rgba::WHITE),
+            paper_box: None,
             caches: text::Caches::default(),
             cancel: None,
-            print: false,
+            layer_rule: LayerRule::Visible,
             snap_strokes: true,
             print_color: print::PrintColor::Color,
-            only: None,
+            choice: Choice::All,
+            group: None,
             par: Parallel::SINGLE,
             share_caches: Vec::new(),
             stats: ParStats::default(),
@@ -104,6 +112,11 @@ impl Renderer {
     /// The threads and floor a frame is drawn with.
     pub fn parallel(&self) -> Parallel {
         self.par
+    }
+
+    /// The faces text is laid out in.
+    pub fn fonts(&self) -> &FontDb {
+        &self.fonts
     }
 
     /// Replaces the font database (the kept layouts and outlines belonged to the old one and are dropped).
@@ -177,6 +190,13 @@ impl Renderer {
         self.paper = paper;
     }
 
+    /// The paper is painted over `area` (paper inches from the page's lower-left corner) and not over the page's rectangle, for the frames drawn from now on:
+    /// a picture of a box of shapes that hang off the page has white behind all of it. `None` (the default) is the page's rectangle. It paints nothing with no
+    /// paper colour.
+    pub fn set_paper_box(&mut self, area: Option<Rect>) {
+        self.paper_box = area;
+    }
+
     /// The colour of the page's paper, or `None` for a transparent page.
     pub fn paper(&self) -> Option<Rgba> {
         self.paper
@@ -186,6 +206,20 @@ impl Renderer {
     /// coordinates (`export::export_png`); a picture that is to be that PNG's pixels does the same.
     pub fn set_snap_strokes(&mut self, on: bool) {
         self.snap_strokes = on;
+    }
+
+    /// Which layers show a shape, and whether what does not print is left out, in the frames drawn from now on. [`LayerRule::Visible`] (the
+    /// default) is what is on screen: a shape on a layer is drawn when a listed layer is visible, and a shape marked `NonPrinting` is drawn.
+    /// [`LayerRule::Print`] is a print or a PDF: layers go by their `Print` cell, and a shape marked `NonPrinting` is left out with everything in
+    /// it. [`LayerRule::Both`] is a picture of pixels: a listed layer must be both visible and print, and a shape marked `NonPrinting` is left out
+    /// with everything in it.
+    pub fn set_layer_rule(&mut self, rule: LayerRule) {
+        self.layer_rule = rule;
+    }
+
+    /// Which layers show a shape, and whether what does not print is left out ([`Renderer::set_layer_rule`]).
+    pub fn layer_rule(&self) -> LayerRule {
+        self.layer_rule
     }
 
     /// Whether the frames drawn from now on draw the text of the shapes: `true` (the default) draws it, and `false` leaves every shape's text out, with the
@@ -200,11 +234,28 @@ impl Renderer {
         self.words
     }
 
+    /// The frames drawn from now on hold the members of the group `group` of their page alone, where they stand on it: not the group's own figure and words, and nothing else of the page or of its
+    /// background pages. A page that has no such group draws nothing. `None` (the default) draws the page.
+    pub fn set_group(&mut self, group: Option<u32>) {
+        self.group = group;
+    }
+
     /// Draws `page` of `doc` through `view`.
     ///
     /// Never panics: a view that is too large, a page the document lacks and a bug in drawing each give a result with the reason in
     /// [`Rendered::skipped`].
     pub fn render(&mut self, doc: &Document, page: PageId, view: &View) -> Rendered {
+        self.render_guarded(doc, page, view, |renderer, w, h| renderer.draw(doc, page, view, w, h))
+    }
+
+    /// The picture of `view`'s size that `draw` makes of `page`, or the reason why there is none: see [`Renderer::render`].
+    pub(crate) fn render_guarded(
+        &mut self,
+        doc: &Document,
+        page: PageId,
+        view: &View,
+        draw: impl FnOnce(&mut Renderer, u16, u16) -> Result<(Vec<u8>, Skips), String>,
+    ) -> Rendered {
         let (w, h) = match view.raster_size() {
             Ok(size) => size,
             Err(refused) => return refused,
@@ -216,7 +267,7 @@ impl Renderer {
             return Rendered { rgba_premul: blank(), width: view.width, height: view.height, skipped: skips.into_list() };
         }
         // A bug in drawing must not take the window down: the frame is lost, the kept caches are dropped, and the result says so.
-        let drawn = catch_unwind(AssertUnwindSafe(|| self.draw(doc, page, view, w, h)));
+        let drawn = catch_unwind(AssertUnwindSafe(|| draw(self, w, h)));
         let bug = match drawn {
             Ok(Ok((rgba_premul, skips))) => return Rendered { rgba_premul, width: view.width, height: view.height, skipped: skips.into_list() },
             Ok(Err(words)) => words,
@@ -279,8 +330,8 @@ impl Renderer {
         // The frame's time is its own, however many times the walk is started: a walk done in order after one that was shared out has what the
         // first left.
         let started = self.clock.now();
-        // A print of a selection is walked in order: its shapes are few, and the shares would walk the page's others to leave them off.
-        if threads > 1 && self.only.is_none() && Self::shapes_of(doc, page) >= self.par.min_shapes {
+        // A print of a selection and the members of one group are walked in order: they are few, and the shares would walk the page's others to leave them off.
+        if threads > 1 && !self.choice.is_some_alone() && self.group.is_none() && Self::shapes_of(doc, page) >= self.par.min_shapes {
             let mut recorder = par::record::Recorder::new(w, h, to_px);
             let mark = recorder.mark();
             if let Some(clip) = &clip {
@@ -360,21 +411,25 @@ impl Renderer {
         frame.clock = self.clock.clone();
         frame.start = started;
         frame.cancel = self.cancel.clone();
-        frame.print = self.print;
+        frame.layer_rule = self.layer_rule;
         frame.snap_strokes = self.snap_strokes;
         frame.words = self.words;
         frame.split_at_text = split;
-        frame.only = self.only.clone();
+        frame.choice = self.choice.of_background();
         if let Some(paper) = self.paper {
-            frame.paper(page, paper);
+            frame.paper(page, paper, self.paper_box);
         }
         // Background pages first, the farthest first, each with its own scale and layers; the page itself last.
-        // A print of a selection leaves the background pages off (`print.rs`).
-        let chain = if self.only.is_some() { Vec::new() } else { doc.background_chain(page) };
+        // A print of a selection leaves the background pages off (`print.rs`), and so does a frame of one group's members.
+        let chain = if self.choice.is_some_alone() || self.group.is_some() { Vec::new() } else { doc.background_chain(page) };
         for background in chain.iter().take(MAX_BACKGROUNDS).rev() {
             frame.draw_page(background.id);
         }
-        frame.draw_page(page);
+        frame.choice = self.choice.clone();
+        match self.group {
+            Some(group) => frame.draw_members_alone(page, group),
+            None => frame.draw_page(page),
+        }
         let counts = frame.counts();
         self.stats.walked_shapes = self.stats.walked_shapes.saturating_add(u64::try_from(counts.drawn).unwrap_or(u64::MAX));
         self.work_done = self.work_done.saturating_add(counts.work);

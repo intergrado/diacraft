@@ -312,6 +312,7 @@ pub fn place(doc: &mut Document, page: u32, report: &Report, scanned: &Scanned, 
         ..Shape::new(group_id)
     };
     page_mut(doc, page).ok_or_else(|| Problem::failed("the page went away"))?.push_shape(Arc::new(group));
+    crate::draw::tie_members_of(doc, page, group_id)?;
     Ok(Placed { id: group_id, members, highest: last, width, height })
 }
 

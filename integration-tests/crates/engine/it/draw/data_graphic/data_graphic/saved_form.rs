@@ -731,11 +731,11 @@ fn an_own_position_is_the_members_place_against_the_top_group_and_no_row_of_diac
 
 // ----: a master as the reference saves it ---------------------------------------------------------------------------------
 
-fn string(value: &str) -> Cell {
+pub(crate) fn string(value: &str) -> Cell {
     Cell::constant(Value::from_text(value)).with_unit("STR")
 }
 
-fn bare(value: &str) -> Cell {
+pub(crate) fn bare(value: &str) -> Cell {
     Cell::constant(Value::from_text(value))
 }
 
@@ -743,13 +743,13 @@ fn put_row(sheet: &mut Sheet, section: &str, row: &str, cell: &str, value: Cell)
     sheet.set_cell(&CellAddr::in_row(section, None, RowKey::name(row), cell), value).unwrap();
 }
 
-fn put_user(shape: &mut Shape, row: &str, value: Cell) {
+pub(crate) fn put_user(shape: &mut Shape, row: &str, value: Cell) {
     let sheet = Arc::make_mut(&mut shape.sheet);
     put_row(sheet, "User", row, "Value", value);
 }
 
 /// A hidden Shape Data row as the reference saves a Details setting.
-fn put_detail(shape: &mut Shape, row: &str, label: &str, kind: &str, value: Cell) {
+pub(crate) fn put_detail(shape: &mut Shape, row: &str, label: &str, kind: &str, value: Cell) {
     let sheet = Arc::make_mut(&mut shape.sheet);
     put_row(sheet, "Property", row, "Value", value);
     put_row(sheet, "Property", row, "Label", string(label));
@@ -898,7 +898,7 @@ fn master_type_does_not_say_what_is_a_data_graphic_the_next_item_row_does() {
 
 // ----: an own position that only the member's place holds ----------------------------------------------------------
 
-fn put_cells(shape: &mut Shape, cells: &[(&str, &str)]) {
+pub(crate) fn put_cells(shape: &mut Shape, cells: &[(&str, &str)]) {
     let sheet = Arc::make_mut(&mut shape.sheet);
     for (cell, value) in cells {
         sheet.set_cell(&CellAddr::direct(cell), bare(value)).unwrap();
@@ -906,7 +906,7 @@ fn put_cells(shape: &mut Shape, cells: &[(&str, &str)]) {
 }
 
 /// The Text callout member with a position of its own, `width` wide and 0.25 high, pinned at `pin`, and no row that names the position.
-fn own_member(width: &str, pin: (&str, &str)) -> Shape {
+pub(crate) fn own_member(width: &str, pin: (&str, &str)) -> Shape {
     let mut text = text_callout_member();
     put_user(&mut text, "visDGDefaultPos", bare("0"));
     put_cells(&mut text, &[("Width", width), ("Height", "0.25"), ("PinX", pin.0), ("PinY", pin.1)]);
@@ -914,14 +914,14 @@ fn own_member(width: &str, pin: (&str, &str)) -> Shape {
 }
 
 /// A data graphic master with these members in a top group 1.3333 by 1.
-fn placed_master(members: Vec<Shape>) -> Master {
+pub(crate) fn placed_master(members: Vec<Shape>) -> Master {
     let mut master = reference_master("Placed", "9", members);
     master.edit_shapes(|list| put_cells(Arc::make_mut(list.get_mut(0).expect("the group")), &[("Width", "1.3333"), ("Height", "1")]));
     master
 }
 
 /// The position of the item `at` of a master, which is the item's own.
-fn own_position(master: &Master, at: usize) -> (Horizontal, Vertical) {
+pub(crate) fn own_position(master: &Master, at: usize) -> (Horizontal, Vertical) {
     let found = definition::read(master).expect("a definition");
     let item = &found.items[at];
     assert!(!item.use_default_position);

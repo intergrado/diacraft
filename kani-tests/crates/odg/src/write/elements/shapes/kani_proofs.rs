@@ -3,7 +3,7 @@
 //!
 //! **Not proved here** (strings, self-holding drops: traps of `docs/proofs.md`): `kept_markup`'s sum. The writer's tests hold it.
 
-use super::centered_padding;
+use crate::write::elements::words_padding::centered_padding;
 
 /// `glue_id` (the glue id the writer names row `row` by), for **every** glue id and either flip: the reader's row of the id beside the flip (`read::glue_row_beside`)
 /// is named by the id again, and the id by that row, so the writer uses `glue_row_beside` both ways. It does not panic.

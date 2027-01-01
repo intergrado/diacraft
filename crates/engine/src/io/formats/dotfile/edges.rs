@@ -6,12 +6,13 @@ use diacraft_doc::{Connect, Shape};
 use diacraft_dot::look::{EdgeLook, EndLook, Glue, GraphLook, Routes};
 use diacraft_dot::{Graph, Notes};
 
+use super::arrange::ranks;
 use super::look::{letters, line, paragraphs};
 use super::loop_ends;
 use super::nodes::Nodes;
 use super::path::{self, PagePath};
 use crate::draw::{Beside, EndGlue, ImportedEnd, TextExtent, imported_connector};
-use crate::graphpage::arrange::Named;
+use crate::graphpage::arrange::{Named, RankLines};
 use crate::graphpage::cells::{self, PER_INCH, put};
 use crate::graphpage::lettering::{self, Families, letters_height};
 use crate::graphpage::node::{self, Bundles};
@@ -42,12 +43,12 @@ pub(super) struct Edges {
 
 type P = (f64, f64);
 
-/// The cells of a connector's route for how the graph draws its edges: `ShapeRouteStyle` and `ConLineRouteExt`.
-pub(super) fn route_cells(routes: Routes) -> (f64, f64) {
+/// The connectors of a graph that draws its edges by `routes`.
+pub(super) fn lines(routes: Routes) -> RankLines {
     match routes {
-        Routes::Curved => (1.0, 2.0),
-        Routes::RightAngle => (1.0, 1.0),
-        Routes::Straight | Routes::Polyline | Routes::Hidden => (2.0, 1.0),
+        Routes::Curved => RankLines::Curved,
+        Routes::RightAngle => RankLines::RightAngle,
+        Routes::Straight | Routes::Polyline | Routes::Hidden => RankLines::Straight,
     }
 }
 
@@ -68,7 +69,7 @@ pub(super) fn make(graph: &Graph, look: &GraphLook, nodes: &mut Nodes, meter: &m
             ends.1 = moved_to(ends.1, at, edge.head, nodes, meter)?;
         }
         let (mut connector, glue) = imported_connector(id, ends.0, ends.1);
-        let reach = dress(&mut connector, &edge_look, look.routes, along.is_some());
+        let reach = dress(&mut connector, &edge_look, look, along.is_some());
         let frame = Frame::between(ends.0.at, ends.1.at);
         let (label, letters) = (paragraphs(&edge_look.label), letters(&edge_look.letters));
         lettering::write(&mut connector, &label, Some(&letters), &mut made.families, meter)?;
@@ -102,9 +103,9 @@ pub(super) fn make(graph: &Graph, look: &GraphLook, nodes: &mut Nodes, meter: &m
 }
 
 /// The look of a connector: its line, its marks and how it is routed. → how far in from its end the longer of its marks reaches, in inches.
-fn dress(connector: &mut Shape, look: &EdgeLook, routes: Routes, has_path: bool) -> f64 {
+fn dress(connector: &mut Shape, look: &EdgeLook, graph: &GraphLook, has_path: bool) -> f64 {
     let sheet = Arc::make_mut(&mut connector.sheet);
-    let shown = routes != Routes::Hidden;
+    let shown = graph.routes != Routes::Hidden;
     cells::line(sheet, &line(&look.line, shown));
     // The length of the marks, as the size class nearest to it.
     let size = diacraft_mxfile::nearest_end_size(diacraft_dot::wanted_base(look.arrow_size, look.line.weight));
@@ -118,7 +119,7 @@ fn dress(connector: &mut Shape, look: &EdgeLook, routes: Routes, has_path: bool)
     if look.hidden {
         put(sheet, "HideText", plain(1.0));
     }
-    let (style, appearance) = route_cells(routes);
+    let (style, appearance) = lines(graph.routes).cells(graph.layout.is_none().then(|| ranks(graph.direction)));
     put(sheet, "ShapeRouteStyle", plain(style));
     put(sheet, "ConLineRouteExt", plain(appearance));
     if has_path {

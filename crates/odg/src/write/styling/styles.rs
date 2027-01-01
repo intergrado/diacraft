@@ -13,6 +13,7 @@ mod kept_attr;
 mod kept_rest;
 mod merged;
 mod names;
+mod place;
 mod restyle;
 mod style_book;
 
@@ -27,8 +28,7 @@ use crate::write::elements::frame::Editor;
 use crate::write::markup::emit::Pfx;
 use crate::write::markup::scan::{Fam, ScanShape, StyleDef};
 use crate::write::splice::attrs::TagEdit;
-use crate::write::{WriteError, WriteWork};
-use crate::write::{elements, splice, splice::Splicer};
+use crate::write::{WriteError, WriteWork, elements, splice, splice::Splicer};
 pub(crate) use ctx::Ctx;
 pub(in crate::write) use in_part::InPart;
 pub(crate) use kept_attr::KeptAttr;
@@ -73,15 +73,15 @@ impl Editor<'_, '_> {
         self.book.as_ref().and_then(|b| b.defs.get(i)).cloned().ok_or(WriteError::Mismatch("a style that is not in the part"))
     }
 
-    /// Whether the shape's own automatic graphic style states `style:mirror`.
-    pub(crate) fn own_style_mirrors(&mut self, shape: &ScanShape) -> Result<bool, WriteError> {
+    /// What the graphic properties of the shape's own automatic graphic style state as `local` of `ns`.
+    pub(crate) fn own_style_says(&mut self, shape: &ScanShape, ns: Ns, local: &str) -> Result<Option<String>, WriteError> {
         let tag = TagEdit::new(self.bytes, shape.open, shape.scope, self.work)?;
         let name = tag.find(&mut self.scopes, Ns::Draw, "style-name", self.work).map(|at| tag.text(at));
         let held = name.as_deref().and_then(|n| self.book.as_ref().and_then(|b| b.graphic(n)));
-        let Some(i) = held else { return Ok(false) };
-        let Some(props) = self.def_of(i)?.props.first().copied().flatten() else { return Ok(false) };
+        let Some(i) = held else { return Ok(None) };
+        let Some(props) = self.def_of(i)?.props.first().copied().flatten() else { return Ok(None) };
         let style = TagEdit::untracked(self.bytes, props.open, props.scope, self.work)?;
-        Ok(style.find(&mut self.scopes, Ns::Style, "mirror", self.work).is_some())
+        Ok(style.find(&mut self.scopes, ns, local, self.work).map(|at| style.text(at)))
     }
 
     /// Restyles the shape whose element is `shape` (see the module documentation).
@@ -174,17 +174,18 @@ impl Editor<'_, '_> {
         held: Option<usize>,
         t: &elements::own::Tier2Edit,
         page_at: usize,
-        shadow: Option<&diacraft_doc::Sheet>,
+        markup: merged::Markup<'_>,
     ) -> Result<Option<MergedDia>, WriteError> {
-        let Some(was) = merged::before(self, held, t, shadow)? else { return Ok(None) };
+        let Some(was) = merged::before(self, held, t, markup.shadow)? else { return Ok(None) };
         let mut t1 = was.tier2.clone();
         merged::stale(self, &mut t1, t)?;
-        merged::follow(self, &mut t1, t, (was.pairs.is_empty(), page_at))?;
-        merged::shadow_cells(self, &mut t1, t, shadow)?;
+        let frame = merged::frame_opened(self, &mut t1, t)?;
+        merged::follow(self, &mut t1, t, was.pairs.is_empty(), page_at)?;
+        merged::shadow_cells(self, &mut t1, t, markup.shadow)?;
         merged::glue(self, &mut t1, t)?;
-        let restated = merged::extrude_and_restamp(self, &mut t1, t, &was, shadow)?;
-        merged::fingerprints(self, &mut t1, t, &restated, (page_at, shadow))?;
-        merged::encoded(self, t1, t, &was)
+        let restated = merged::extrude_and_restamp(self, &mut t1, t, &was, markup)?;
+        merged::fingerprints(self, &mut t1, t, &restated, (page_at, held, markup.shadow))?;
+        merged::encoded(self, t1, t, (&was, &frame))
     }
 
     /// What the save does to the native outline the fingerprints of the outline stand for: nothing, the path of a custom shape (as the plan wrote it), or something whose
@@ -223,14 +224,14 @@ impl Editor<'_, '_> {
             if edit.changes.iter().any(|(c, _)| *c == arrow || *c == size) {
                 continue;
             }
-            let Some(at) = tag.find(&mut self.scopes, Ns::Draw, marker, self.work) else { continue };
-            let Some(own) = splice::styles::markers::key_of(&tag.text(at)) else { continue };
+            let named = tag.find(&mut self.scopes, Ns::Draw, marker, self.work).map(|at| tag.text(at));
+            let Some(number) = super::line_ends::number_after_weight(edit, arrow, named.as_deref()) else { continue };
             // The weight and the size class are asked for only here, where a marker of DiaCraft's own is named: a weight no end can be written on is no fault of a
             // line that has none. A refusal is returned: a marker left with the name and the width of the old weight would read back as another band.
             let weight_pt = splice::styles::markers::weight_pt(line("LineWeight")).map_err(WriteError::Unsupported)?;
             let class = splice::styles::markers::class_of_cell(line(size)).map_err(WriteError::Unsupported)?;
             // The band class changes with the weight, so the marker is named again with its width (the marker is the number and the band class).
-            let plan = splice::styles::markers::plan(own.number, class, weight_pt).map_err(WriteError::Unsupported)?;
+            let plan = splice::styles::markers::plan(number, class, weight_pt).map_err(WriteError::Unsupported)?;
             out.try_reserve(2).map_err(|_| starved("the markers of a style", out.len()))?;
             out.push(Op { prop: GRAPHIC, ns: Ns::Draw, local: marker, val: Val::Text(plan.key.name()) });
             out.push(Op { prop: GRAPHIC, ns: Ns::Draw, local: width, val: Val::Text(splice::styles::markers::points_text(plan.width)) });
@@ -419,7 +420,6 @@ impl Editor<'_, '_> {
                 let attrs = self.ctx().attributes(&pfx, ops, wrote)?;
                 if !attrs.is_empty() {
                     let element = format!("<{}:{element}{}{attrs}/>", pfx.style, pfx.declare);
-                    self.work.charge_copy(element.len(), self.limits)?;
                     if def.empty {
                         self.splicer.replace(def.open.1.saturating_sub(2), def.open.1, format!(">{element}</{}>", def.qname));
                     } else {
@@ -428,6 +428,7 @@ impl Editor<'_, '_> {
                 }
             }
         }
+        self.count_style(self.splicer.text_bytes_since(before))?;
         Ok(self.splicer.edits_len() != before)
     }
 
@@ -627,46 +628,6 @@ impl Editor<'_, '_> {
             one(local, value, &mut ctx)?;
         }
         Ok((declare, text))
-    }
-
-    /// Puts the text of a new style at the end of `office:automatic-styles`.
-    pub(crate) fn put_style(&mut self, text: String) -> Result<(), WriteError> {
-        let auto = self
-            .book
-            .as_ref()
-            .and_then(|b| b.auto.clone())
-            .ok_or(WriteError::Unsupported("a part with no office:automatic-styles to put a new style in"))?;
-        if auto.made {
-            // The part has no `office:automatic-styles`: the element is made before `office:body` with the styles put in it in the order they are made
-            // (edits at one place keep the order they were made in), and closed by `finish_styles` after the last.
-            let book = self.book.as_mut().ok_or(WriteError::Mismatch("a new style without the styles of the part"))?;
-            if !std::mem::replace(&mut book.opened, true) {
-                self.splicer.insert(auto.close_start, format!("<{}>", auto.qname));
-            }
-            self.splicer.insert(auto.close_start, text);
-        } else if auto.empty {
-            // The element is written empty (`<office:automatic-styles/>`): its `/>` becomes `>` once, however many styles are put in, and they follow it, at the end
-            // of the tag, in the order they were made.
-            // `finish_styles` closes it after the last.
-            let book = self.book.as_mut().ok_or(WriteError::Mismatch("a new style without the styles of the part"))?;
-            let end = auto.open.1;
-            if !std::mem::replace(&mut book.opened, true) {
-                // (The `/` and what stands between it and the `>`: `<q />` and `<q  />` are the same element, and the replaced bytes are those of the tag's last
-                // slash alone, from the character before the `>`.)
-                self.splicer.replace(end.saturating_sub(2), end, ">".to_owned());
-            }
-            self.splicer.insert(end, text);
-        } else {
-            self.splicer.insert(auto.close_start, text);
-        }
-        Ok(())
-    }
-
-    /// Closes the `office:automatic-styles` element a save made for a part that had none (or opened from an empty one), after the last style put in it.
-    pub(crate) fn finish_styles(&mut self) {
-        let Some(auto) = self.book.as_ref().filter(|b| b.opened).and_then(|b| b.auto.clone()) else { return };
-        // (An element written empty has no closing tag to stand before: its `close_start` is the end of its opening tag, where the styles end: `scan.rs`.)
-        self.splicer.insert(auto.close_start, format!("</{}>", auto.qname));
     }
 
     /// Takes out the styles that something named before the save and nothing names now, and then those that only they named: a style

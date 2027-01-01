@@ -1,4 +1,14 @@
 //! The tables the reader and the writer share: font families, line ends and dash patterns.
+use crate::head_size::{Drawn, HeadSize};
+
+/// How far past its element's width the words of a label, and of a free text with a width of its own, may reach before they are broken. The
+/// width of a scene's text element is that of its longest line in the source editor's own face, and a face that stands in for it can be wider: a letter
+/// of Liberation Mono or Hack, which stand in for Comic Shanns, is 0.60 of the size wide and one of Comic Shanns 0.55, which is 1.1 times as wide.
+macro_rules! stand_in_allowance {
+    () => {
+        1.15
+    };
+}
 
 /// Every font family the source editor has a number for (4 is unused).
 pub(crate) const FAMILIES: [Family; 9] = [
@@ -24,26 +34,62 @@ pub(crate) const SIZES: [f64; 2] = [1., 10_000.];
 pub(crate) const USUAL_SIZE: f64 = 20.;
 /// The least and the largest `lineHeight`.
 pub(crate) const LINE_HEIGHTS: [f64; 2] = [0.1, 10.];
+/// The `TxtWidth` of a text that is never wrapped: as wide as its words, and no narrower than its shape.
+pub const WIDTH_OF_THE_WORDS: &str = "MAX(Width,TEXTWIDTH(TheText))";
+
+/// The `TxtWidth` of a text whose lines stand as the file has them: as wide as its words, no narrower than its shape, and no wider than
+/// the allowance over it.
+pub const WIDTH_OF_THE_WORDS_WITHIN: &str = concat!("MAX(Width,MIN(TEXTWIDTH(TheText),Width*", stand_in_allowance!(), "))");
+
 /// The largest `strokeWidth`, px.
 pub(crate) const WIDEST_STROKE: f64 = 10_000.;
+
+/// The `strokeWidth`, px, from which a dashed or a dotted line takes the list of close dashes instead of the usual one. Found where the two lists are as near to
+/// the runs, by the mean of |ln((a + 1) / (b + 1))| over marks and gaps in weights: 2 and 9 at 1.55 px, 3 and 10 at 1.40 px.
+const CLOSE_DASHES_FROM_PX: f64 = 1.55;
+const CLOSE_DOTS_FROM_PX: f64 = 1.40;
+
+/// The values of a shape drawn by hand, written by the reader, which does not know the engine. The amount and the line's two
+/// changes are chosen so that large boxes keep their corners nearly sharp and small shapes stay calm. The fill's change and the added weight are those
+/// `shape.sketch` turns a sketch on with, and a test of the engine holds them together.
+pub(crate) const SKETCH_AMOUNT: u32 = 8;
+pub(crate) const SKETCH_LINE_CHANGE: f64 = 0.1;
+pub(crate) const SKETCH_FILL_CHANGE: f64 = 0.2;
+pub(crate) const SKETCH_LINE_WEIGHT: f64 = 0.;
+pub(crate) const SKETCH_ROUGH_LINE_CHANGE: f64 = 0.175;
+/// A `SketchSeed` is the element's `seed` modulo this.
+pub(crate) const SKETCH_SEEDS: f64 = 65_536.;
+/// The most points a sketch moves in one shape. A shape that needs more is drawn clean.
+pub(crate) const SKETCH_MAX_POINTS: u64 = 2_800;
+
+/// The sizes of the heads as the editor draws them (the length it gives them, a quarter of a piece for the diamonds and half for the others) and the size of
+/// the drawing's mark in units of `S`: how far back an arrow and a triangle reach, how wide a circle is, and how high a bar and a crow's foot are.
+const ARROW: HeadSize = HeadSize::new(25., 0.5, Drawn::Scaled(23.5), 1.);
+const TRIANGLE: HeadSize = HeadSize::new(15., 0.5, Drawn::Scaled(14.), 2.);
+const CIRCLE: HeadSize = HeadSize::new(15., 0.5, Drawn::Circle, 1.5);
+const BAR: HeadSize = HeadSize::new(15., 0.5, Drawn::Scaled(30.), 1.5);
+const DIAMOND: HeadSize = HeadSize::new(12., 0.25, Drawn::Scaled(24.), 4.5);
+const ONE: HeadSize = HeadSize::new(20., 0.5, Drawn::Scaled(18.), 1.5);
+const MANY: HeadSize = HeadSize::new(15., 0.5, Drawn::Scaled(14.), 1.5);
+const ONE_OR_MANY: HeadSize = HeadSize::new(15., 0.5, Drawn::Scaled(18.), 1.5);
 
 /// Every line end the source editor draws. Its bar is at the very end of the line, where the crossbar 24 sits 1.5 line weights back, and no solid long diamond is
 /// among a drawing's line ends.
 pub(crate) const HEADS: [Head; 14] = [
-    head("arrow", None, 1, false),
-    head("bar", None, 24, true),
-    head("cardinality_one", Some("crowfoot_one"), 24, false),
-    head("circle", Some("dot"), 10, false),
-    head("circle_outline", None, 20, false),
-    head("triangle", None, 4, false),
-    head("triangle_outline", None, 16, false),
-    head("diamond_outline", None, 22, false),
-    head("diamond", None, 22, true),
-    head("cardinality_exactly_one", None, 25, false),
-    head("cardinality_many", Some("crowfoot_many"), 27, false),
-    head("cardinality_one_or_many", Some("crowfoot_one_or_many"), 28, false),
-    head("cardinality_zero_or_one", None, 30, false),
-    head("cardinality_zero_or_many", None, 29, false),
+    head("arrow", None, 1, false, ARROW),
+    head("bar", None, 24, true, BAR),
+    head("cardinality_one", Some("crowfoot_one"), 24, false, ONE),
+    head("circle", Some("dot"), 10, false, CIRCLE),
+    head("circle_outline", None, 20, false, CIRCLE),
+    head("triangle", None, 4, false, TRIANGLE),
+    head("triangle_outline", None, 16, false, TRIANGLE),
+    head("diamond_outline", None, 22, false, DIAMOND),
+    head("diamond", None, 22, true, DIAMOND),
+    head("cardinality_exactly_one", None, 25, false, ONE),
+    head("cardinality_many", Some("crowfoot_many"), 27, false, MANY),
+    head("cardinality_one_or_many", Some("crowfoot_one_or_many"), 28, false, ONE_OR_MANY),
+    head("cardinality_zero_or_one", None, 30, false, ONE),
+    head("cardinality_zero_or_many", None, 29, false, MANY),
 ];
 
 /// The other line ends of a drawing that a kind of the editor's draws as it is, and the nearest kind for each of the rest.
@@ -75,6 +121,8 @@ pub(crate) struct Head {
     pub end: u8,
     /// Whether that line end looks otherwise, which the import says. Such a row is not the one a drawing's line end is written by.
     pub nearest: bool,
+    /// How big the editor draws it, for the size of that line end.
+    pub size: HeadSize,
 }
 
 /// How a line is drawn: whole, in dashes or in dots.
@@ -104,12 +152,15 @@ impl Dash {
             _ => Dash::Solid,
         }
     }
-    /// The `LinePattern` it opens as.
-    pub(crate) fn pattern(self) -> f64 {
+    /// The `LinePattern` it opens as on a line of a `strokeWidth` of `stroke_px`: the editor's dashes have a fixed length in pixels, so a wider line takes a
+    /// closer list.
+    pub(crate) fn pattern(self, stroke_px: f64) -> f64 {
         match self {
             Dash::Solid => 1.,
-            Dash::Dashed => 2.,
-            Dash::Dotted => 3.,
+            Dash::Dashed if stroke_px < CLOSE_DASHES_FROM_PX => 2.,
+            Dash::Dashed => 9.,
+            Dash::Dotted if stroke_px < CLOSE_DOTS_FROM_PX => 3.,
+            Dash::Dotted => 10.,
         }
     }
     /// What draws the `LinePattern` `pattern` of a drawing, and whether that is only near it: a pattern that mixes dashes and dots, and a person's own.
@@ -133,8 +184,8 @@ pub(crate) fn family_called(name: &str) -> Option<&'static Family> {
     FAMILIES.iter().find(|f| f.name == name)
 }
 
-const fn head(name: &'static str, older: Option<&'static str>, end: u8, nearest: bool) -> Head {
-    Head { name, older, end, nearest }
+const fn head(name: &'static str, older: Option<&'static str>, end: u8, nearest: bool, size: HeadSize) -> Head {
+    Head { name, older, end, nearest, size }
 }
 
 /// The line end called `name`, by the name of today or an older one.

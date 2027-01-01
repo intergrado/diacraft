@@ -8,7 +8,7 @@ use crate::write::paragraphs::text::{MEMORY_WORDS, TextEdit, text_edit_in_markup
 use crate::write::{WriteError, WriteWork};
 
 /// Whether DiaCraft's data said the line break that ends the text the shape was read with: the characters of the markup are the text's without it.
-fn was_in_data(pair: &Pair<'_>) -> bool {
+pub(super) fn was_in_data(pair: &Pair<'_>) -> bool {
     let markup = pair.natives.as_ref().and_then(|natives| natives.text);
     markup.is_some_and(|markup| last_break::shown(pair.base.shape.text.as_deref()).is_some_and(|shown| text_fp(&shown) == markup))
 }

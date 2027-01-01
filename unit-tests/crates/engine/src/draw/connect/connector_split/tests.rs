@@ -27,18 +27,6 @@ fn the_distance_to_a_segment_is_to_its_nearest_point_and_a_point_segment_is_a_po
 }
 
 #[test]
-fn a_path_is_one_straight_leg_when_every_point_lies_on_the_line_from_its_first_to_its_last() {
-    assert_eq!(straight_leg(&[(0.0, 1.0), (4.0, 1.0)]), Some(((0.0, 1.0), (4.0, 1.0))));
-    assert_eq!(straight_leg(&[(0.0, 1.0), (2.0, 1.0), (4.0, 1.0)]), Some(((0.0, 1.0), (4.0, 1.0))), "a point on the line");
-    assert_eq!(straight_leg(&[(4.0, 1.0), (0.0, 1.0)]), Some(((4.0, 1.0), (0.0, 1.0))), "the way it runs");
-    assert_eq!(straight_leg(&[(0.0, 0.0), (0.0, 3.0), (4.0, 3.0)]), None, "a bend");
-    assert_eq!(straight_leg(&[(0.0, 0.0), (6.0, 0.0), (4.0, 0.0)]), None, "a path that doubles back is no leg");
-    assert_eq!(straight_leg(&[(1.0, 1.0), (1.0, 1.0)]), None, "no length");
-    assert_eq!(straight_leg(&[(1.0, 1.0)]), None);
-    assert_eq!(straight_leg(&[]), None);
-}
-
-#[test]
 fn a_route_read_with_no_path_charges_the_rows_it_read_for_the_chord_it_falls_back_to() {
     use diacraft_doc::RowKey;
     use diacraft_testkit::build::{DocBuilder, PageBuilder, ShapeBuilder};
@@ -114,4 +102,29 @@ fn a_drop_far_from_connectors_that_share_a_route_reads_the_rows_of_the_route_onc
     crate::tally::draw::reset();
     run(&mut s, "shape.drop", drop(6.0, 9.0));
     assert_eq!(crate::tally::draw::split_route_rows_read(), u64::from(ROWS), "the {COPIES} connectors share one route of {ROWS} rows");
+}
+
+/// Whether a connector from (1, 1) to (5, 1) whose rows are `segs`, in its own frame, draws that straight line.
+fn straight_with(segs: &[crate::draw::rows::Seg]) -> bool {
+    use crate::draw::connectors::{End, attach_connector_above, write_route};
+    let mut doc = Document::new_blank();
+    let id = attach_connector_above(&mut doc, 1, &End::Point { x: 1.0, y: 1.0 }, &End::Point { x: 5.0, y: 1.0 }, 0).unwrap().id;
+    write_route(&mut doc, 1, &[0], crate::draw::rows::rows(segs, false), &None).unwrap();
+    runs_straight(&doc, 1, id, (1.0, 1.0), (5.0, 1.0))
+}
+
+/// The jump over two lines close together is longer than one, and higher by half its length: it is a jump and no bend.
+#[test]
+fn a_long_jump_keeps_a_straight_line_straight() {
+    use crate::draw::rows::Seg;
+    let between = |jump: Seg| [Seg::Move((0.0, 0.0)), Seg::Line((2.0, 0.0)), jump, Seg::Line((4.0, 0.0))];
+    assert!(straight_with(&between(Seg::Arc { to: (2.2, 0.0), bow: -0.1 })), "a long arc");
+    assert!(straight_with(&between(Seg::Poly { to: (2.2, 0.0), via: vec![(2.0, 0.1), (2.2, 0.1)] })), "a long square");
+    assert!(straight_with(&between(Seg::Poly { to: (2.2, 0.0), via: vec![(2.1, 0.1)] })), "long two sides");
+    assert!(
+        !straight_with(&[Seg::Move((0.0, 0.0)), Seg::Line((2.0, 0.0)), Seg::Arc { to: (3.0, 1.0), bow: -0.7 }]),
+        "half a circle that turns off the leg"
+    );
+    assert!(!straight_with(&between(Seg::Arc { to: (2.2, 0.0), bow: -0.2 })), "an arc higher than a jump is");
+    assert!(!straight_with(&between(Seg::Poly { to: (2.2, 0.0), via: vec![(2.1, 0.4)] })), "a polyline higher than a jump is");
 }

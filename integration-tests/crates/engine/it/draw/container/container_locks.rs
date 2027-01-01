@@ -7,7 +7,7 @@ use diacraft_engine::Session;
 use serde_json::{Value as Json, json};
 
 use crate::draw::container::container::{add_container, info, members, near, two_in_a_container};
-use crate::draw::container::swimlane::{cell_text, codes, ids, made, structure};
+use crate::draw::container::lanes::swimlane::{cell_text, codes, ids, made, structure};
 use crate::draw::shapes::edit::{doc, drop_shape, num};
 use crate::{blank_session, check_session, run, snapshot};
 
@@ -82,7 +82,8 @@ fn lane_labels_turn_with_the_lock_on_the_format_of_a_lane_of_every_lane_or_of_th
         run(&mut s, "swimlane.rotate_label", json!({"ids": [frame]}));
         let now = structure(&mut s);
         for lane in now["lanes"].as_array().unwrap() {
-            assert_eq!(lane["heading"], "top", "{which}: {lane}");
+            let id = u32::try_from(lane["id"].as_u64().unwrap()).unwrap();
+            assert!(num(doc(&s), id, "TxtAngle").abs() < 1.0e-9, "{which}: the words of {lane} turned");
         }
         assert!(locked.iter().all(|id| num(doc(&s), *id, "LockFormat") == 1.0), "{which}: the lock stays");
     }

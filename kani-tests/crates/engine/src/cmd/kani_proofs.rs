@@ -26,6 +26,7 @@ fn any_working() -> Option<FileFormat> {
         Some(FileFormat::Odg) => Some(FileFormat::Odg),
         Some(FileFormat::Drawio) => Some(FileFormat::Drawio),
         Some(FileFormat::Excalidraw) => Some(FileFormat::Excalidraw),
+        Some(FileFormat::Bpmn) => Some(FileFormat::Bpmn),
     )
 }
 
@@ -38,6 +39,8 @@ fn any_target() -> Target {
         Target::Drawio => Target::Drawio,
         Target::DrawioImage(_) => Target::DrawioImage(any_drawio_image()),
         Target::Excalidraw => Target::Excalidraw,
+        Target::Bpmn => Target::Bpmn,
+        Target::Mermaid => Target::Mermaid,
         Target::Other => Target::Other,
     )
 }
@@ -71,7 +74,8 @@ fn any_drawio_image() -> DrawioImage {
 /// - `.diacraft` of a kind is that kind, whatever the drawing is;
 /// - a VSDX type is spliced into, as that type, for a VSDX drawing, and written from the model for every other;
 /// - an `.odg` or `.otg` is refused for a stencil. For any other drawing it is of the kind the name says, spliced for an `.odg` drawing and written from the model for every other;
-/// - a draw.io file, in a picture or not, and an Excalidraw scene are each refused for a stencil, in a refusal of their own, and written from the model for any other drawing;
+/// - a draw.io file, in a picture or not, an Excalidraw scene and a BPMN file are each refused for a stencil, in a refusal of their own, and written from the model for any other drawing;
+/// - a Mermaid text is an export only, and refused for every drawing and every stencil in the same words;
 /// - a name of no type is refused with the working file it was asked for.
 ///
 /// Each path and each refusal is reached, and `save_path` never panics.
@@ -83,7 +87,7 @@ fn a_save_takes_the_path_its_working_file_and_its_target_name() {
     let (on_vsdx, on_odg) = match working {
         Some(FileFormat::Vsdx) => (true, false),
         Some(FileFormat::Odg) => (false, true),
-        None | Some(FileFormat::Diacraft | FileFormat::Drawio | FileFormat::Excalidraw) => (false, false),
+        None | Some(FileFormat::Diacraft | FileFormat::Drawio | FileFormat::Excalidraw | FileFormat::Bpmn) => (false, false),
     };
     let due = match target {
         Target::Diacraft(kind) => SavePath::Native(kind),
@@ -96,6 +100,9 @@ fn a_save_takes_the_path_its_working_file_and_its_target_name() {
         Target::Drawio | Target::DrawioImage(_) => SavePath::DrawioModel,
         Target::Excalidraw if stencil => SavePath::Refused(Why::StencilToExcalidraw),
         Target::Excalidraw => SavePath::ExcalidrawModel,
+        Target::Bpmn if stencil => SavePath::Refused(Why::StencilToBpmn),
+        Target::Bpmn => SavePath::BpmnModel,
+        Target::Mermaid => SavePath::Refused(Why::SaveAsMermaid),
         Target::Other => SavePath::Refused(Why::NoType(working)),
     };
     assert!(path == due);
@@ -125,6 +132,9 @@ fn a_save_takes_the_path_its_working_file_and_its_target_name() {
         SavePath::ExcalidrawModel => {
             kani::cover!(working == Some(FileFormat::Excalidraw), "a drawing that stands on a scene saved as one");
         }
+        SavePath::BpmnModel => {
+            kani::cover!(working == Some(FileFormat::Bpmn), "a drawing that stands on a process model saved as one");
+        }
         SavePath::Refused(Why::StencilToOdg) => {
             kani::cover!(true, "a stencil refused as an OpenDocument file");
         }
@@ -133,6 +143,17 @@ fn a_save_takes_the_path_its_working_file_and_its_target_name() {
         }
         SavePath::Refused(Why::StencilToExcalidraw) => {
             kani::cover!(true, "a stencil refused as a scene");
+        }
+        SavePath::Refused(Why::StencilToBpmn) => {
+            kani::cover!(true, "a stencil refused as a process model");
+        }
+        SavePath::Refused(Why::SaveAsMermaid) => {
+            kani::cover!(stencil, "a stencil refused as a Mermaid text");
+            kani::cover!(!stencil & working.is_none(), "a new drawing refused as a Mermaid text");
+        }
+        // The words of an export, and of no save: `due` never has them.
+        SavePath::Refused(Why::StencilToMermaid) => {
+            assert!(false);
         }
         SavePath::Refused(Why::NoType(asked)) => {
             kani::cover!(asked.is_none(), "a name of no type for a new drawing");

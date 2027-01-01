@@ -3,10 +3,11 @@
 
 use std::sync::Arc;
 
-use diacraft_doc::{Cell, CellAddr, Document, Format, SharedVec, Value};
+use diacraft_doc::{Cell, CellAddr, Document, Format, RawAttrs, Shape, SharedVec, Value};
 use diacraft_vsdx::{OriginalBytes, WriteOptions, Written, write_with};
 
 use super::support::{compound, from_odg, object_shape, page_file, shown, whole};
+use crate::read_ok;
 
 /// `doc` without the parts of the other format that `went` names.
 fn without(doc: &Document, went: &[Arc<str>]) -> Document {
@@ -58,4 +59,28 @@ fn a_save_into_the_file_after_a_move_keeps_an_object_that_the_drawing_holds_as_a
     let third = save_into(&edited, &second);
     assert!(third.bytes == second.bytes, "an unedited save wrote other bytes");
     assert!(third.document.parts.iter().any(|p| *p.bytes == compound()[..]), "the baseline holds the object that the file holds");
+}
+
+/// A frame put on the page while the file holds the object of another: that object is still the file's, and is neither written again nor carried beside the drawing.
+#[test]
+fn a_frame_new_to_the_page_leaves_the_object_of_another_frame_to_the_file() {
+    let drawing = from_odg(&page_file(&object_shape(8, 4, "rId1")));
+    let first = write_with(&drawing, None, &options()).unwrap();
+    let mut edited = without(&drawing, &first.natively);
+    let held = Arc::clone(edited.pages.get(0).unwrap().shapes.iter().find(|shape| shape.id == 8).unwrap());
+    let mut picture = (**held.foreign.as_ref().unwrap()).clone();
+    (picture.rel_id, picture.attrs) = (None, RawAttrs::from_pairs([("ForeignType", "Bitmap")]));
+    let mut frame = Shape { id: 9, kind: held.kind.clone(), foreign: Some(Arc::new(picture)), ..Shape::default() };
+    frame.ext.make_mut().odf.style_name = Some(Arc::from("gr1"));
+    let mut page = (**edited.pages.get(0).unwrap()).clone();
+    page.shapes.push(Arc::new(frame));
+    edited.pages.set(0, Arc::new(page)).unwrap();
+    let second = save_into(&edited, &first);
+    assert_eq!(shown(&second.bytes), [whole("Page-1", 8)]);
+    let of = |bytes: &[u8]| {
+        let (doc, _) = read_ok(bytes);
+        let shape = Arc::clone(doc.pages.get(0).unwrap().shapes.iter().find(|shape| shape.id == 8).unwrap());
+        (shape.ext.get().cloned(), doc.parts.iter().filter(|part| *part.bytes == compound()[..]).count())
+    };
+    assert_eq!(of(&second.bytes), of(&first.bytes), "the markup beside the frame and the parts with its object");
 }

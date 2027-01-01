@@ -1,13 +1,15 @@
 //! Network template variants from the clean network specification.
 
-use super::{METRIC_PAGE, PageSpec, TemplateSpec, US_PAGE, cm, foot, inch, metre, metric, mm, us};
+use diacraft_i18n::nc_;
+
+use super::{METRIC_PAGE, PageSpec, Spaces, TemplateSpec, US_PAGE, cm, foot, inch, metre, metric, mm, us};
 
 pub(super) const TEMPLATES: &[TemplateSpec] = &[
     TemplateSpec {
         id: "cloud_architecture",
-        name: "Cloud Architecture Diagram",
-        category: "Network",
-        description: "Map cloud services, storage, networks and application groups.",
+        name: nc_!("template", "Cloud Architecture Diagram"),
+        category: nc_!("template", "Network"),
+        description: nc_!("template", "Map cloud services, storage, networks and application groups."),
         first: metric(
             "AWSDIAGRAMS_M",
             &[
@@ -58,9 +60,9 @@ pub(super) const TEMPLATES: &[TemplateSpec] = &[
     },
     TemplateSpec {
         id: "basic_network",
-        name: "Basic Network Diagram",
-        category: "Network",
-        description: "A simple network: computers and monitors, network devices and peripherals joined by links.",
+        name: nc_!("template", "Basic Network Diagram"),
+        category: nc_!("template", "Network"),
+        description: nc_!("template", "A simple network: computers and monitors, network devices and peripherals joined by links."),
         first: metric(
             "NETWME_M",
             &["computers", "network"],
@@ -75,18 +77,21 @@ pub(super) const TEMPLATES: &[TemplateSpec] = &[
     },
     TemplateSpec {
         id: "basic_network_3d",
-        name: "Basic Network Diagram - 3D",
-        category: "Network",
-        description: "The basic network diagram with three-dimensional pictures of the computers and network devices.",
+        name: nc_!("template", "Basic Network Diagram - 3D"),
+        category: nc_!("template", "Network"),
+        description: nc_!("template", "The basic network diagram with three-dimensional pictures of the computers and network devices."),
         first: metric("NETW_M", &["computers-3d", "network-3d"], PageSpec { route: 1, ..METRIC_PAGE }),
         second: Some(us("NETW_U", &["computers-3d", "network-3d"], PageSpec { route: 1, ..US_PAGE })),
         seed: None,
     },
     TemplateSpec {
         id: "detailed_network",
-        name: "Detailed Network Diagram",
-        category: "Network",
-        description: "A detailed logical or physical network: computers, network devices, locations, symbols, servers and rack-mounted servers.",
+        name: nc_!("template", "Detailed Network Diagram"),
+        category: nc_!("template", "Network"),
+        description: nc_!(
+            "template",
+            "A detailed logical or physical network: computers, network devices, locations, symbols, servers and rack-mounted servers."
+        ),
         first: metric(
             "DTLNME_M",
             &["computers", "detailed-network", "network", "network-locations", "network-symbols", "servers", "rack-servers"],
@@ -101,9 +106,9 @@ pub(super) const TEMPLATES: &[TemplateSpec] = &[
     },
     TemplateSpec {
         id: "detailed_network_3d",
-        name: "Detailed Network Diagram - 3D",
-        category: "Network",
-        description: "The detailed network diagram with three-dimensional pictures, and annotations.",
+        name: nc_!("template", "Detailed Network Diagram - 3D"),
+        category: nc_!("template", "Network"),
+        description: nc_!("template", "The detailed network diagram with three-dimensional pictures, and annotations."),
         first: metric(
             "DTLNET_M",
             &[
@@ -130,28 +135,43 @@ pub(super) const TEMPLATES: &[TemplateSpec] = &[
                 "servers-3d",
                 "rack-servers-3d",
             ],
-            PageSpec { route: 1, avenue: (inch(0.2953), inch(0.2953)), size_type: 2, ..US_PAGE },
+            PageSpec {
+                route: 1,
+                avenue: (inch(0.2953), inch(0.2953)),
+                spaces: Some(Spaces::inches((0.19685, 0.19685), (0.098425, 0.098425), (0.098425, 0.098425))),
+                size_type: 2,
+                ..US_PAGE
+            },
         )),
         seed: None,
     },
     TemplateSpec {
         id: "ldap_directory",
-        name: "LDAP Directory",
-        category: "Network",
-        description: "A directory tree drawn with the object classes of the LDAP standard.",
+        name: nc_!("template", "LDAP Directory"),
+        category: nc_!("template", "Network"),
+        description: nc_!("template", "A directory tree drawn with the object classes of the LDAP standard."),
         first: metric(
             "LDAPDR_M",
             &["ldap"],
-            PageSpec { extent: (mm(210.0), mm(297.0)), print_orientation: 1, avenue: (mm(9.525), mm(9.525)), ..METRIC_PAGE },
+            PageSpec {
+                extent: (mm(210.0), mm(297.0)),
+                print_orientation: 1,
+                avenue: (mm(9.525), mm(9.525)),
+                spaces: Some(Spaces::mm((6.35, 6.35), (3.175, 3.175), (3.175, 3.175))),
+                ..METRIC_PAGE
+            },
         ),
         second: Some(us("LDAPDR_U", &["ldap"], PageSpec { extent: (inch(8.5), inch(11.0)), print_orientation: 1, ..US_PAGE })),
         seed: None,
     },
     TemplateSpec {
         id: "rack_diagram",
-        name: "Rack Diagram",
-        category: "Network",
-        description: "A front view of equipment racks at a scale: racks and cabinets, rack-mounted and free-standing equipment, room elements and annotations.",
+        name: nc_!("template", "Rack Diagram"),
+        category: nc_!("template", "Network"),
+        description: nc_!(
+            "template",
+            "A front view of equipment racks at a scale: racks and cabinets, rack-mounted and free-standing equipment, room elements and annotations."
+        ),
         first: metric(
             "RACK_M",
             &["annotations", "free-standing-equipment", "network-room", "rack-equipment"],
@@ -176,6 +196,7 @@ pub(super) const TEMPLATES: &[TemplateSpec] = &[
                 theme: Some(("inkstone", 0, 0)),
                 route: 1,
                 avenue: (inch(0.2953), inch(0.2953)),
+                spaces: Some(Spaces::inches((0.19685, 0.19685), (0.098425, 0.098425), (0.098425, 0.098425))),
                 size_type: 2,
                 scale_type: 1,
                 resize_type: 2,

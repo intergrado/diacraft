@@ -37,6 +37,11 @@ pub(super) fn plain(text: &str, most: usize) -> String {
     trimmed.to_owned()
 }
 
+/// What an item shows of a text that was compared whole ([`plain`] with nothing cut): at most [`VALUE_CHARS`] of it.
+pub(super) fn cut(text: Option<String>) -> Option<String> {
+    text.map(|t| plain(&t, VALUE_CHARS))
+}
+
 /// The characters of a shape's text in order, the results of its fields in place (the parts that are markers give none).
 pub(super) fn text_of(shape: &Shape) -> String {
     let mut out = String::new();

@@ -63,12 +63,8 @@ fn the_cells_to_work_out_after_a_hundred_thousand_members_are_listed_in_one_pass
 }
 
 #[test]
-fn an_ungroup_past_the_cap_on_members_is_refused_in_words_before_any_is_handled() {
-    let mut doc = document_with_a_group_of(u32::try_from(MAX_UNGROUP_MEMBERS).unwrap() + 1);
-    let before = doc.clone();
-    crate::tally::draw::reset();
-    let problem = ungroup_shapes(&mut doc, 1, &[1]).unwrap_err();
-    assert!(!problem.bad_params && problem.message.contains("at most 50000 members") && problem.message.contains("50001"), "{problem:?}");
-    assert_eq!(doc, before);
-    assert_eq!(crate::tally::draw::group_steps(), 0, "nothing was handled");
+fn an_ungroup_of_more_members_than_once_was_the_cap_takes_them_apart() {
+    let mut doc = document_with_a_group_of(50_001);
+    ungroup_shapes(&mut doc, 1, &[1]).unwrap();
+    assert_eq!(doc.page(1).unwrap().shapes.len(), 50_001, "each member is a shape of the page");
 }

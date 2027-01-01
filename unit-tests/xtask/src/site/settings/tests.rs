@@ -52,6 +52,7 @@ fn configured() -> Settings {
         version: VERSION.into(),
         licences: Vec::new(),
         comparison: None,
+        languages: None,
     }
 }
 

@@ -1,0 +1,18 @@
+# DiaCraft's Help in Brazilian Portuguese: the topic `stencils-building-plan-6`.
+# Original AI-assisted translation written for DiaCraft from the meaning of the English text, by the Brazilian Portuguese style note in
+# docs/translating.md and the glossary i18n/app/locales/pt-br/glossary.tsv. No other program's translation was consulted.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Building Plan stencils: W	Estênceis de planta de edifício: W
+summary	Shapes for floor plans and building services: walls, doors, furniture, plumbing, pipes, valves, drain and vent fittings, ductwork, wiring, parking and plants.	Formas para plantas baixas e instalações prediais: paredes, portas, móveis, louças sanitárias, tubos, válvulas, conexões de esgoto e ventilação, dutos, fiação, estacionamento e vegetação.
+keywords	floor plan, building plan, house plan, office layout, walls, doors, windows, rooms, stairs, furniture, sofa, desk, kitchen, cabinets, bathroom, sinks, toilets, plumber, plumbing fittings, plumbing schematics, pipes, valves, taps, hvac ducts, light switches, outlets, irrigation, parking lot, site plan, security cameras, crime scene	planta baixa, planta de casa, layout de escritório, paredes, portas, janelas, cômodos, escadas, móveis, sofá, mesa, cozinha, armários, banheiro, pias, vasos sanitários, encanador, conexões hidráulicas, projeto hidráulico, tubos, válvulas, torneiras, dutos de climatização, interruptores, tomadas, irrigação, estacionamento, planta de situação, câmeras de segurança, cena de crime
+description	W: Every shape in DiaCraft's Building Plan stencils, for floor plans and building layouts: a picture of each stencil and the names of its shapes.	W: todas as formas dos estênceis de planta de edifício do DiaCraft, para plantas baixas e prédios: uma imagem de cada estêncil e os nomes das formas dele.
+para	Draw a building to scale, with its furniture, wiring, ducts and pipes. Start with [Walls, Shell and Structure](stencil:walls-shell-structure) or the template **Home Plan** in File, New. For plumbing, **Plumbing and Piping Plan** opens the pipes and valves, and **Drain, Waste and Vent Plan** the drain fittings. [Draw a floor plan, a site plan or a map](topic:floor-plans) explains walls and doors.	Desenhe um prédio em escala, com os móveis, a fiação, os dutos e os tubos. Comece com [Walls, Shell and Structure](stencil:walls-shell-structure) ou com o modelo **Planta de casa** em Arquivo, Novo. Para a hidráulica, **Planta hidráulica e de tubulações** abre os tubos e as válvulas, e **Planta de esgoto e ventilação**, as conexões de esgoto. [Desenhar uma planta baixa, um terreno ou um mapa](topic:floor-plans) explica as paredes e as portas.
+heading	Walls, Doors and Windows	Walls, Doors and Windows
+para	15 shapes. [Open this stencil](stencil:walls-doors-windows)	15 formas. [Abrir este estêncil](stencil:walls-doors-windows)
+alt	Shapes of Walls, Doors and Windows	Formas do estêncil Walls, Doors and Windows
+heading	Walls, Shell and Structure	Walls, Shell and Structure
+para	41 shapes. [Open this stencil](stencil:walls-shell-structure)	41 formas. [Abrir este estêncil](stencil:walls-shell-structure)
+alt	Shapes of Walls, Shell and Structure	Formas do estêncil Walls, Shell and Structure
+heading	Warehouse - Shipping and Receiving	Warehouse - Shipping and Receiving
+para	19 shapes. [Open this stencil](stencil:warehouse-shipping)	19 formas. [Abrir este estêncil](stencil:warehouse-shipping)
+alt	Shapes of Warehouse - Shipping and Receiving	Formas do estêncil Warehouse - Shipping and Receiving

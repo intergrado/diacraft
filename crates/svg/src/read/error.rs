@@ -21,6 +21,13 @@ pub enum ReadError {
         /// The XML reader's class word (`xml_malformed`, `xml_entity_refused`, `xml_too_complex` for too much or too deep).
         class: &'static str,
     },
+    /// A document type that declares entities of its own, which are not read and never expanded.
+    Entities,
+    /// XML written in an older encoding that is read only where every byte of it is plain ASCII, with a byte that is not.
+    Encoding {
+        /// The encoding's name, one of the XML reader's list.
+        name: &'static str,
+    },
     /// A value that cannot be read, of an element and attribute named from the reader's own list.
     Malformed {
         /// The element.
@@ -50,6 +57,8 @@ impl ReadError {
         match self {
             ReadError::NotSvg => "svg_not_svg",
             ReadError::Xml { class } => class,
+            ReadError::Entities => "xml_entity_refused",
+            ReadError::Encoding { .. } => "xml_malformed",
             ReadError::Malformed { .. } => "svg_malformed",
             ReadError::TooLarge { .. } => "svg_too_large",
             ReadError::Unsupported { .. } => "svg_unsupported",
@@ -63,17 +72,25 @@ impl fmt::Display for ReadError {
         match self {
             ReadError::NotSvg => f.write_str("The data is not an SVG drawing."),
             ReadError::Xml { .. } => f.write_str("The SVG drawing cannot be read: its XML is broken or not allowed."),
+            ReadError::Entities => {
+                f.write_str("The SVG drawing cannot be read: its XML document type declares entities, which DiaCraft does not read.")
+            }
+            ReadError::Encoding { name } => {
+                write!(f, "The SVG drawing is written in {name}, which DiaCraft reads only when every letter in it is plain ASCII. Save it as UTF-8.")
+            }
+            // i18n: what = a coordinate too large to draw | a negative dash | a negative size | a position that leads too far | a transform that leads too far | a view box that leads too far | an arc too large to draw | an inherited paint here | an odd number of coordinates | an unreadable aspect ratio | an unreadable color | an unreadable coordinate | an unreadable dash pattern | an unreadable fill rule | an unreadable font | an unreadable font size | an unreadable font weight | an unreadable length | an unreadable line cap | an unreadable line join | an unreadable line width | an unreadable list of points | an unreadable offset | an unreadable opacity | an unreadable or negative radius | an unreadable position | an unreadable reference point | an unreadable size | an unreadable text anchor | an unreadable transform | an unreadable view box | an unusable size | path data that cannot be read
             ReadError::Malformed { element, what } => write!(f, "The SVG drawing cannot be read: a {element} element has {what}."),
+            // i18n: what = bytes | bytes of font names | bytes of style sheets | characters of text | copies inside one another | declarations in one style rule | elements to draw | gradient stops | levels of nesting | namespaces round one element | path segments | shapes | style rules
             ReadError::TooLarge { what, limit } => write!(f, "The SVG drawing is too large: it holds more than {limit} {what}."),
             ReadError::Unsupported { features } => {
-                f.write_str("The SVG drawing cannot be turned into shapes. It uses ")?;
+                let mut uses = String::new();
                 for (i, feature) in features.iter().enumerate() {
                     if i > 0 {
-                        f.write_str(if i + 1 == features.len() { " and " } else { ", " })?;
+                        uses.push_str(if i + 1 == features.len() { " and " } else { ", " });
                     }
-                    f.write_str(feature.words())?;
+                    uses.push_str(feature.words());
                 }
-                f.write_str(".")
+                write!(f, "The SVG drawing cannot be turned into shapes. It uses {why}.", why = uses)
             }
             ReadError::Empty => f.write_str("The SVG drawing holds nothing to draw."),
         }

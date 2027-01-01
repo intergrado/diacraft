@@ -64,7 +64,8 @@ impl HeldGroup {
             | HeldGroup::Text
             | HeldGroup::Frame
             | HeldGroup::Geometry
-            | HeldGroup::Link => &[],
+            | HeldGroup::Link
+            | HeldGroup::Table => &[],
         }
     }
 
@@ -81,7 +82,8 @@ impl HeldGroup {
             | HeldGroup::Text
             | HeldGroup::Frame
             | HeldGroup::Glue
-            | HeldGroup::Link => &[],
+            | HeldGroup::Link
+            | HeldGroup::Table => &[],
         }
     }
 }

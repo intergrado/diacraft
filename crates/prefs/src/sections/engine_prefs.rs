@@ -3,7 +3,7 @@
 use craft_settings::Settings;
 use serde::{Deserialize, Serialize};
 
-use super::{AutoCorrectPrefs, LanguagePrefs, Prefs, ProofingPrefs, ThemesPrefs};
+use super::{AutoCorrectPrefs, LanguagePrefs, Prefs, ProofingPrefs, SnapPrefs, ThemesPrefs};
 
 /// The engine's sections of `config.toml`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -13,6 +13,7 @@ pub struct EnginePrefs {
     pub autocorrect: AutoCorrectPrefs,
     pub language: LanguagePrefs,
     pub themes: ThemesPrefs,
+    pub snap: SnapPrefs,
 }
 
 impl EnginePrefs {
@@ -22,6 +23,7 @@ impl EnginePrefs {
         notes.extend(self.proofing.bring_into_range());
         notes.extend(self.autocorrect.bring_into_range());
         notes.extend(self.language.bring_into_range());
+        notes.extend(self.snap.bring_into_range());
         notes
     }
 }

@@ -54,7 +54,7 @@ pub(in crate::stencil) fn armature(c: &mut Cv) {
 
 pub(in crate::stencil) fn brush(c: &mut Cv) {
     let (w, h) = (c.w, c.h);
-    c.solid(&[(w * 0.1, h * 0.3), (w * 0.9, h * 0.3), (w * 0.9, h * 0.7), (w * 0.1, h * 0.7)]);
+    c.solid(&[(0.0, 0.0), (w, 0.0), (w, h), (0.0, h)]);
 }
 
 pub(in crate::stencil) fn field(c: &mut Cv) {
@@ -144,6 +144,10 @@ pub(in crate::stencil) fn delayed_action(c: &mut Cv) {
     let y = (a.1 + b.1) / 2.0;
     c.line(&[(w * 0.1, y), (w, y)]);
     c.arc((w * 0.45, h * 0.85), (w * 0.15, h * 0.5), (w * 0.45, h * 0.15));
+    // The line ends in a short bar that carries both points.
+    c.line(&[(w * 0.9, a.1), (w, a.1)]);
+    c.line(&[(w * 0.9, a.1), (w * 0.9, b.1)]);
+    c.line(&[(w * 0.9, b.1), (w, b.1)]);
 }
 
 pub(in crate::stencil) fn manual_control(c: &mut Cv) {

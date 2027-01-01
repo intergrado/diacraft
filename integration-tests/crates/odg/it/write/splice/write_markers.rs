@@ -135,7 +135,7 @@ fn two_ends_case(save: &Saver) {
         push_shape(&mut o.doc, arrowed(id, Some(begin), Some(end), weight));
         let saved = save(&o.doc, &o.bytes, &o.index).unwrap_or_else(|e| panic!("{begin:?} {end:?}: {e}"));
         let after = part(&saved.bytes, "content.xml");
-        let centred = |n: f64| matches!(n as u32, 10 | 11 | 42);
+        let centred = |n: f64| matches!(n as u32, 10 | 11);
         assert_eq!(attr(&after, "draw:marker-start-center").is_some(), centred(begin.0), "{after}");
         assert_eq!(attr(&after, "draw:marker-end-center").is_some(), centred(end.0), "{after}");
         if centred(begin.0) {
@@ -287,32 +287,44 @@ fn a_line_end_the_writer_has_no_art_for_is_carried_as_tier_2_and_no_marker_is_wr
     }
 }
 
-/// A package with no `styles.xml`, and a `styles.xml` with no `office:styles`: refused in words.
+/// A package with no `styles.xml` is refused in words. A `styles.xml` with no `office:styles` is given one where the schema puts it, and one where that place is not
+/// known for sure is refused.
 #[test]
-fn a_package_with_no_place_for_the_marker_is_refused_in_words() {
+fn a_marker_needs_a_styles_xml_and_is_given_the_office_styles_that_it_lacks() {
     let mut d = base();
     d.no_styles = true;
     let mut o = open(&d);
     let id = o.index.next_id(0).unwrap();
     push_shape(&mut o.doc, arrowed(id, None, Some((4.0, 2.0)), 0.75));
     assert!(matches!(real(&o.doc, &o.bytes, &o.index), Err(WriteError::Unsupported(what)) if what.contains("styles.xml")));
-    // `styles.xml` with no `office:styles`.
-    let d = base();
-    let files: Vec<(String, Vec<u8>)> =
-        d.files()
+    // `styles.xml` with no `office:styles`, and then one whose `office:automatic-styles`, which the new element would go before, declares a namespace of its own.
+    for declares in [false, true] {
+        let files: Vec<(String, Vec<u8>)> = base()
+            .files()
             .into_iter()
             .map(|(n, b)| {
-                if n == "styles.xml" {
-                    (n, String::from_utf8(b).unwrap().replace("<office:styles></office:styles>", "").into_bytes())
-                } else {
-                    (n, b)
+                if n != "styles.xml" {
+                    return (n, b);
                 }
+                let mut styles = String::from_utf8(b).unwrap().replace("<office:styles></office:styles>", "");
+                if declares {
+                    styles = styles.replace("<office:automatic-styles>", "<office:automatic-styles xmlns:x=\"urn:x\">");
+                }
+                (n, styles.into_bytes())
             })
             .collect();
-    let mut o = crate::write::plan::write_core::open_bytes(package(DRAWING, files));
-    let id = o.index.next_id(0).unwrap();
-    push_shape(&mut o.doc, arrowed(id, None, Some((4.0, 2.0)), 0.75));
-    assert!(matches!(real(&o.doc, &o.bytes, &o.index), Err(WriteError::Unsupported(what)) if what.contains("office:styles")));
+        let mut o = crate::write::plan::write_core::open_bytes(package(DRAWING, files));
+        let id = o.index.next_id(0).unwrap();
+        push_shape(&mut o.doc, arrowed(id, None, Some((4.0, 2.0)), 0.75));
+        let saved = real(&o.doc, &o.bytes, &o.index);
+        if declares {
+            assert!(matches!(saved, Err(WriteError::Unsupported(what)) if what.contains("office:styles")));
+        } else {
+            let styles = part(&saved.unwrap().bytes, "styles.xml");
+            let made = styles.find("<office:styles><draw:marker draw:name=\"DiaCraft_20_end_20_4\"").unwrap_or_else(|| panic!("{styles}"));
+            assert!(made < styles.find("<office:automatic-styles").unwrap(), "{styles}");
+        }
+    }
 }
 
 /// `office:styles` written as an empty element is opened for the marker, and the declared prefixes of the file are the ones the marker is written under.
@@ -388,8 +400,8 @@ fn end_of(o: &mut Open, which: usize, n: f64, size: f64) {
 #[test]
 fn an_arrow_edit_of_an_existing_connector_clones_the_shared_style_and_leaves_the_other_alone() {
     let mut o = existing(2);
-    // The reader gives the foreign marker's stand-in.
-    assert_eq!(num_of(o.doc.pages.get(0).unwrap().shapes.get(0).unwrap(), "EndArrow"), 4.0);
+    // The reader gives the foreign marker's stand-in, the triangle its outline is.
+    assert_eq!(num_of(o.doc.pages.get(0).unwrap().shapes.get(0).unwrap(), "EndArrow"), 13.0);
     end_of(&mut o, 0, 13.0, 3.0);
     let saved = real(&o.doc, &o.bytes, &o.index).unwrap();
     let (before, after) = (part(&o.bytes, "content.xml"), part(&saved.bytes, "content.xml"));
@@ -407,7 +419,7 @@ fn an_arrow_edit_of_an_existing_connector_clones_the_shared_style_and_leaves_the
     let back = open_bytes(saved.bytes.clone());
     let read = back.doc.pages.get(0).unwrap().shapes.get(0).unwrap();
     assert_eq!((num_of(read, "EndArrow"), num_of(read, "EndArrowSize")), (13.0, 3.0));
-    assert_eq!(num_of(back.doc.pages.get(0).unwrap().shapes.get(1).unwrap(), "EndArrow"), 4.0, "the other is as it was");
+    assert_eq!(num_of(back.doc.pages.get(0).unwrap().shapes.get(1).unwrap(), "EndArrow"), 13.0, "the other is as it was");
     // A size alone is the width again.
     let mut o = existing(1);
     let mut sized = o.doc.clone();

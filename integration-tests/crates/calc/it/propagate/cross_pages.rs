@@ -114,12 +114,18 @@ fn a_chain_through_pages_is_followed_to_its_end_in_one_commit() {
     agrees_with_a_full_evaluation(&doc);
 }
 
-/// A cell of another page that reads a cell of the page's own sheet: `Pages[One]!PageWidth`.
+/// A cell of another page that reads a cell of the page's own sheet: `Pages[One]!ThePage!PageWidth`, and the short form a file may hold.
 #[test]
 fn a_cell_that_reads_the_sheet_of_another_page_follows_it() {
+    for formula in ["Pages[One]!ThePage!PageWidth*2", "Pages[One]!PageWidth*2"] {
+        follows_the_page_sheet(formula);
+    }
+}
+
+fn follows_the_page_sheet(formula: &str) {
     let mut doc = DocBuilder::new()
         .page(1, PageBuilder::new().name("One").cell("PageWidth", "8.5"))
-        .page(2, PageBuilder::new().name("Two").shape(ShapeBuilder::new(10).formula("Width", "Pages[One]!PageWidth*2", "17")))
+        .page(2, PageBuilder::new().name("Two").shape(ShapeBuilder::new(10).formula("Width", formula, "17")))
         .build();
     let before = doc.clone();
     doc.write_cell(&SheetRef::Page(1), &CellAddr::direct("PageWidth"), CellEdit::Value(DocValue::from_text("11")), WriteOrigin::Drawing)

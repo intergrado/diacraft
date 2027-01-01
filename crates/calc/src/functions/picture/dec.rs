@@ -9,7 +9,7 @@ use crate::eval::values::value::CellError;
 use super::{Cast, Dst, Holes, Locale, May, Piece, Printer, Tok, code_picture, holes, is_ch, pieces, short, text_picture::string_picture};
 
 /// The longest picture worked. A project rule: a picture is a few tokens, and a file cannot make one cost more than this.
-const MAX_PICTURE_CHARS: usize = 4096;
+pub(super) const MAX_PICTURE_CHARS: usize = 4096;
 /// The most digits a fraction's denominator may have (MS-VSDX allows five).
 const MAX_DENOMINATOR_DIGITS: usize = 5;
 /// The significant digits a number is read with, as `V` prints them: rounding is judged on this form.
@@ -44,7 +44,7 @@ pub(crate) enum PictureFailure {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Family {
+pub(super) enum Family {
     Text,
     Numeric,
     Date,
@@ -150,7 +150,7 @@ pub(crate) fn parse_cast_unit(text: &str) -> Result<Option<Unit>, PictureFailure
 }
 
 /// Scans a picture: `\` and a character, and `"text"` and `'text'`, are literal text; an unclosed quote runs to the end.
-fn scan(picture: &str) -> Vec<Tok> {
+pub(super) fn scan(picture: &str) -> Vec<Tok> {
     let mut out = Vec::new();
     let mut chars = picture.chars();
     while let Some(c) = chars.next() {
@@ -176,7 +176,7 @@ fn scan(picture: &str) -> Vec<Tok> {
     out
 }
 
-fn family(toks: &[Tok]) -> Family {
+pub(super) fn family(toks: &[Tok]) -> Family {
     let has = |f: &dyn Fn(char) -> bool| toks.iter().any(|t| matches!(t, Tok::Ch(c) if f(*c)));
     if has(&|c| c == '@') {
         Family::Text
@@ -200,7 +200,7 @@ fn split_prefix(picture: &str) -> Result<Option<(String, String, &str)>, Picture
 
 /// Replaces `esc(n)` and `{<n>}` with the pictures. In `esc`, a code above 18 takes code 0; in `{<n>}`, a code that is
 /// not in the table takes code 0 for a number, 200 for a date or duration, and gives nothing for a string.
-fn expand(picture: &str, subject: &Subject) -> String {
+pub(super) fn expand(picture: &str, subject: &Subject) -> String {
     let chars: Vec<char> = picture.chars().collect();
     let mut out = String::new();
     let mut i = 0;

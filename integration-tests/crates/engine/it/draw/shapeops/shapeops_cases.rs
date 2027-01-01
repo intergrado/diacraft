@@ -15,7 +15,7 @@ use serde_json::{Value as Json, json};
 
 use crate::draw::shapeops::shapeops::{
     Build, area, assert_near, assert_points, assert_unchanged, at, built, doc, error_of, fill_ring, filled, ids, library_area, library_union, line,
-    local, local_points, made, near, num, page_points, pose_map, put, rect, same_points, section_count, session_with, top,
+    local, local_points, made, near, num, page_points, pose_map, put, rect, section_count, session_with, top,
 };
 use crate::{blank_session, run, snapshot};
 
@@ -362,22 +362,11 @@ fn the_needs_of_each_command_are_refused_in_words_and_change_nothing() {
         rect(3, (6.0, 6.0, 7.0, 7.0)).build(),
         rect(4, (6.5, 6.5, 7.5, 7.5)).build(),
     ]);
-    let group = id_of(&run(&mut s, "shape.group", json!({"ids": [3, 4]})));
+    run(&mut s, "shape.group", json!({"ids": [3, 4]}));
     let before = snapshot(&s);
-    for (command, params, why) in [
-        ("shape.union", json!({"ids": [1]}), "two shapes at least"),
-        ("shape.combine", json!({"ids": [1]}), "two shapes at least"),
-        ("shape.intersect", json!({"ids": [1, 1]}), "two shapes at least"),
-        ("shape.subtract", json!({"ids": [1]}), "two shapes at least"),
-        ("shape.union", json!({"ids": [group, 1]}), "is a group"),
-        ("shape.fragment", json!({"ids": [group]}), "is a group"),
-        ("shape.union", json!({"ids": [3, 1], "page": 1}), "share one container"),
-    ] {
-        let error = error_of(&mut s, command, &params);
-        assert!(error.to_string().contains(why), "{command} {params}: {error}");
-        assert!(error.to_string().contains(&format!("`{command}`")), "the refusal names the command: {error}");
-        assert_unchanged(&s, &before, command);
-    }
+    let error = error_of(&mut s, "shape.union", &json!({"ids": [3, 1], "page": 1})).to_string();
+    assert!(error.contains("share one container") && error.contains("`shape.union`"), "why, and the command: {error}");
+    assert_unchanged(&s, &before, "shape.union");
 }
 
 #[test]
@@ -390,21 +379,22 @@ fn check_says_what_a_command_would_refuse_without_running_it() {
     for op in [Op::Union, Op::Combine, Op::Fragment, Op::Intersect, Op::Subtract] {
         assert_eq!(check(d, 1, op, &[1, 2]), Ok(()), "{}", op.id());
     }
-    assert!(check(d, 1, Op::Union, &[1]).unwrap_err().contains("Union needs two shapes at least"));
-    assert!(check(d, 1, Op::Subtract, &[1]).unwrap_err().contains("Subtract needs"));
-    assert_eq!(check(d, 1, Op::Fragment, &[1]), Ok(()), "Fragment takes one");
-    assert!(check(d, 1, Op::Union, &[1, 3]).unwrap_err().contains("fill area"));
+    for op in [Op::Union, Op::Fragment, Op::Subtract] {
+        assert_eq!(check(d, 1, op, &[1]), Ok(()), "{} takes one shape", op.id());
+    }
+    assert!(check(d, 1, Op::Union, &[]).unwrap_err().contains("Union needs a shape"));
+    assert_eq!(check(d, 1, Op::Union, &[1, 3]), Ok(()), "a line beside a rectangle adds nothing");
+    assert!(check(d, 1, Op::Intersect, &[1, 3]).unwrap_err().contains("fill area"));
     assert_eq!(check(d, 1, Op::Combine, &[1, 3]), Ok(()), "Combine takes a line");
     assert!(check(d, 1, Op::Union, &[1, 99]).unwrap_err().contains("no shape 99"));
     assert!(check(d, 7, Op::Union, &[1, 2]).unwrap_err().contains("no page 7"));
     assert_eq!(d, &before, "nothing is changed");
     let names = [Op::Union.id(), Op::Combine.id(), Op::Fragment.id(), Op::Intersect.id(), Op::Subtract.id()];
     assert_eq!(names, ["shape.union", "shape.combine", "shape.fragment", "shape.intersect", "shape.subtract"]);
-    assert_eq!((Op::Fragment.fewest(), Op::Union.fewest(), Op::Subtract.fewest()), (1, 2, 2));
 }
 
 #[test]
-fn a_shape_that_cannot_be_deleted_refuses_every_command_that_would_delete_it_and_subtract_only_for_the_others() {
+fn a_shape_that_cannot_be_deleted_refuses_every_command_that_would_delete_it() {
     let locked = |id, b| rect(id, b).cell("LockDelete", Cell::constant(Value::from_text("1")));
     let mut s = session_with(vec![locked(1, (1.0, 1.0, 3.0, 3.0)).build(), rect(2, (2.0, 2.0, 4.0, 4.0)).build()]);
     let before = snapshot(&s);
@@ -413,9 +403,9 @@ fn a_shape_that_cannot_be_deleted_refuses_every_command_that_would_delete_it_and
         assert!(error.to_string().contains("LockDelete"), "{command}: {error}");
         assert_unchanged(&s, &before, command);
     }
-    // Subtract with A first and LockDelete true on A goes ahead: A is not deleted.
-    run(&mut s, "shape.subtract", json!({"ids": [1, 2]}));
-    assert!(has_id(doc(&s), 1) && !has_id(doc(&s), 2));
+    // Subtract deletes A as well, so A's lock refuses it too.
+    error_of(&mut s, "shape.subtract", &json!({"ids": [1, 2]}));
+    assert_unchanged(&s, &before, "subtract with the first locked");
     // With LockDelete true on B it is refused.
     let mut s = session_with(vec![rect(1, (1.0, 1.0, 3.0, 3.0)).build(), locked(2, (2.0, 2.0, 4.0, 4.0)).build()]);
     let before = snapshot(&s);
@@ -424,25 +414,18 @@ fn a_shape_that_cannot_be_deleted_refuses_every_command_that_would_delete_it_and
 }
 
 #[test]
-fn subtract_with_the_vertices_of_the_first_shape_locked_is_refused() {
-    let mut s = session_with(vec![
-        rect(1, (1.0, 1.0, 3.0, 3.0)).cell("LockVtxEdit", Cell::constant(Value::from_text("1"))).build(),
-        rect(2, (2.0, 2.0, 4.0, 4.0)).build(),
-    ]);
-    let before = snapshot(&s);
-    let error = error_of(&mut s, "shape.subtract", &json!({"ids": [1, 2]}));
-    assert!(error.to_string().contains("LockVtxEdit"), "{error}");
-    assert_unchanged(&s, &before, "LockVtxEdit");
-    // `LockFormat` refuses nothing: the produced shape is new.
-    let mut s = session_with(vec![
-        rect(1, (1.0, 1.0, 3.0, 3.0)).cell("LockFormat", Cell::constant(Value::from_text("1"))).build(),
-        rect(2, (2.0, 2.0, 4.0, 4.0)).build(),
-    ]);
-    run(&mut s, "shape.union", json!({"ids": [1, 2]}));
+fn a_lock_on_vertices_or_formatting_refuses_no_operation_that_makes_new_shapes() {
+    for (lock, command) in [("LockVtxEdit", "shape.subtract"), ("LockFormat", "shape.union")] {
+        let mut s = session_with(vec![
+            rect(1, (1.0, 1.0, 3.0, 3.0)).cell(lock, Cell::constant(Value::from_text("1"))).build(),
+            rect(2, (2.0, 2.0, 4.0, 4.0)).build(),
+        ]);
+        run(&mut s, command, json!({"ids": [1, 2]}));
+        assert!(!has_id(doc(&s), 1), "{command}: a new shape takes its place");
+    }
 }
 
-/// The vertices of a shape that is not the first are not edited by any command (Subtract deletes it, the others delete every shape), so its `LockVtxEdit` refuses nothing: the
-/// check is of the first shape of Subtract alone.
+/// No command edits the vertices of a shape that it deletes, so a `LockVtxEdit` refuses none of these.
 #[test]
 fn the_vertices_lock_of_a_shape_that_is_not_the_first_refuses_no_command() {
     for command in ["shape.union", "shape.combine", "shape.fragment", "shape.intersect", "shape.subtract"] {
@@ -502,7 +485,7 @@ fn a_guide_a_picture_a_connector_a_container_a_text_only_shape_and_a_locked_laye
     let connector = id_of(&run(&mut s, "connector.add", json!({"from": {"id": far}, "to": {"id": b, "point": 0}})));
     // A connector of ours with both ends free is still one: the route it keeps says so.
     let free = id_of(&run(&mut s, "connector.add", json!({"from": {"x": 9, "y": 6}, "to": {"x": 10, "y": 7}})));
-    // A shape that holds members and is not typed a group, and a group with none, are groups for this.
+    // A shape that holds members and is not typed a group is a group for this. A group with none is the shape it draws (of `docs/commands/shapes.md`).
     let mut holds = rect(95, (0.0, 0.0, 1.0, 1.0)).build();
     holds.children = diacraft_doc::ShapeList::from_vec(vec![Arc::new(rect(96, (0.0, 0.0, 1.0, 1.0)).build())]);
     let mut empty_group = rect(97, (0.0, 0.0, 1.0, 1.0)).build();
@@ -523,24 +506,22 @@ fn a_guide_a_picture_a_connector_a_container_a_text_only_shape_and_a_locked_laye
     });
     put(&mut s, vec![Build::new(93, 1.0, 1.0).pin(5.0, 5.0).text("only text").build()]);
     let before = snapshot(&s);
-    for (id, why) in [
-        (90, "is a guide"),
-        (91, "picture or an embedded object"),
-        (connector, "is a connector"),
-        (free, "is a connector"),
-        (92, "is a container or a list"),
-        (93, "no geometry"),
-        (95, "is a group"),
-        (97, "is a group"),
-        (98, "no geometry"),
-    ] {
+    for (id, why) in
+        [(90, "is a guide"), (91, "picture or an embedded object"), (92, "is a container or a list"), (93, "no geometry"), (98, "no geometry")]
+    {
         let error = error_of(&mut s, "shape.union", &json!({"ids": [a, id]}));
         assert!(error.to_string().contains(why), "shape {id}: {error}");
         assert_unchanged(&s, &before, "refused");
     }
-    // A plain unglued line is accepted by Combine: Join's and Offset's pages are about drawn lines.
+    for id in [connector, free] {
+        let error = error_of(&mut s, "shape.intersect", &json!({"ids": [a, id]}));
+        assert!(error.to_string().contains("is a connector"), "shape {id}: {error}");
+        assert_unchanged(&s, &before, "refused");
+    }
+    // A plain unglued line is accepted by Combine: Join's and Offset's pages are about drawn lines. The group with no members is accepted too.
     put(&mut s, vec![line(94, (0.0, 0.0), (1.0, 1.0)).build()]);
     run(&mut s, "shape.combine", json!({"ids": [a, 94]}));
+    run(&mut s, "shape.union", json!({"ids": [b, 97]}));
 }
 
 #[test]
@@ -570,11 +551,11 @@ fn a_shape_on_a_locked_layer_is_refused() {
 }
 
 #[test]
-fn union_intersect_and_subtract_need_a_fill_area_in_every_shape_and_combine_does_not() {
+fn intersect_needs_a_fill_area_in_every_shape_and_subtract_in_the_first_and_union_in_one_and_combine_in_none() {
     let mut s = session_with(vec![rect(1, (1.0, 1.0, 3.0, 3.0)).build(), line(2, (0.0, 0.0), (4.0, 4.0)).build()]);
     let before = snapshot(&s);
-    for command in ["shape.union", "shape.intersect", "shape.subtract"] {
-        let error = error_of(&mut s, command, &json!({"ids": [1, 2]}));
+    for (command, ids) in [("shape.intersect", [1, 2]), ("shape.subtract", [2, 1])] {
+        let error = error_of(&mut s, command, &json!({"ids": ids}));
         assert!(error.to_string().contains("fill area"), "{command}: {error}");
         assert_unchanged(&s, &before, command);
     }
@@ -902,7 +883,7 @@ fn curved_edges_stay_within_a_ten_thousandth_of_the_exact_result_and_stay_curves
         [("shape.union", 2.0 * std::f64::consts::PI - lens()), ("shape.intersect", lens()), ("shape.subtract", std::f64::consts::PI - lens())]
     {
         let mut s = session_with(vec![circle(1, 0.0, 0.0), circle(2, 1.0, 0.0)]);
-        let id = made_or_kept(&run(&mut s, command, json!({"ids": [1, 2]})));
+        let id = made(&run(&mut s, command, json!({"ids": [1, 2]})));
         let d = doc(&s);
         assert!((area(d, id) - want).abs() < 1.0e-4, "{command}: area {} against {want}", area(d, id));
         // Every point of the outline is on the boundary of one circle, to a ten-thousandth, and the rows are cubics, not a polygon of straight edges.
@@ -923,14 +904,6 @@ fn curved_edges_stay_within_a_ten_thousandth_of_the_exact_result_and_stay_curves
     let mut s = session_with(vec![circle(1, 0.0, 0.0), circle(2, 1.0, 0.0)]);
     let id = made(&run(&mut s, "shape.union", json!({"ids": [1, 2]})));
     assert!((num(doc(&s), id, "Width") - 3.0).abs() < 1.0e-4 && (num(doc(&s), id, "Height") - 2.0).abs() < 1.0e-4);
-}
-
-/// The one shape a command made, or the one it kept (Subtract's first).
-fn made_or_kept(result: &Json) -> u32 {
-    match result["kept"].as_u64() {
-        Some(kept) => u32::try_from(kept).unwrap(),
-        None => made(result),
-    }
 }
 
 /// The points of a path after it is flattened to `tolerance`: they lie on the path itself.
@@ -959,28 +932,22 @@ fn the_produced_shape_of_a_master_instance_has_no_master_and_draws_what_the_inst
 }
 
 #[test]
-fn subtract_on_a_master_instance_marks_the_masters_section_deleted_and_the_new_ones_are_local() {
+fn subtract_on_a_master_instance_gives_a_shape_with_no_master() {
     let mut s = blank_session();
     let a = instance(&mut s, (0.0, 0.0, 4.0, 4.0));
     let b = instance(&mut s, (1.0, 1.0, 2.0, 2.0));
     run(&mut s, "shape.format", json!({"ids": [a], "fill": "#FF0000"}));
-    let master = doc(&s).shape(&at(doc(&s), a)).unwrap().master;
-    let result = run(&mut s, "shape.subtract", json!({"ids": [a, b]}));
-    assert_eq!(result["kept"], json!(a));
+    let new = made(&run(&mut s, "shape.subtract", json!({"ids": [a, b]})));
+    assert_eq!(formatting(&mut s, new)["fill"], json!("#ff0000"), "the first shape's formatting");
     let d = doc(&s);
-    let shape = d.shape(&at(d, a)).unwrap();
-    assert_eq!(shape.master, master, "the same shape, still an instance");
-    let sections: Vec<(Option<u32>, bool)> = shape.sheet.sections.iter().filter(|s| s.name.as_str() == "Geometry").map(|s| (s.ix, s.del)).collect();
-    assert!(sections.contains(&(Some(0), true)), "the master's section is marked deleted on the instance: {sections:?}");
-    assert_eq!(sections.iter().filter(|(_, deleted)| !deleted).count(), 2, "the outline and the hole are local sections: {sections:?}");
-    assert!(sections.iter().all(|(ix, deleted)| *deleted || *ix != Some(0)), "the new ones do not take the deleted section's IX: {sections:?}");
-    assert_near("area", area(d, a), 15.0);
-    assert!(!filled(d, a, (1.5, 1.5)) && filled(d, a, (3.0, 3.0)));
-    assert_eq!(formatting(&mut s, a)["fill"], json!("#ff0000"), "the first shape keeps its formatting");
+    assert!(d.shape(&at(d, new)).unwrap().master.is_none());
+    assert_eq!(section_count(d, new), 2, "the outline and the hole");
+    assert_near("area", area(d, new), 15.0);
+    assert!(!filled(d, new, (1.5, 1.5)) && filled(d, new, (3.0, 3.0)));
 }
 
 #[test]
-fn subtract_keeps_the_first_shapes_text_data_glue_and_place_in_the_drawing() {
+fn subtract_takes_the_first_shapes_text_and_leaves_its_data_and_glue() {
     let mut s = blank_session();
     let a = instance(&mut s, (0.0, 0.0, 4.0, 4.0));
     let middle = instance(&mut s, (6.0, 6.0, 7.0, 7.0));
@@ -993,59 +960,47 @@ fn subtract_keeps_the_first_shapes_text_data_glue_and_place_in_the_drawing() {
             .set_cell(&CellAddr::in_row("Property", None, RowKey::name("Cost"), "Value"), Cell::constant(Value::from_text("5")))
             .unwrap();
     });
-    run(&mut s, "shape.subtract", json!({"ids": [a, b]}));
+    let new = made(&run(&mut s, "shape.subtract", json!({"ids": [a, b]})));
     let d = doc(&s);
-    assert_eq!(top(d), [a, middle, far, connector], "A keeps its place in the drawing");
-    assert_eq!(text_of(d, a).as_deref(), Some("A"));
-    assert!(d.shape(&at(d, a)).unwrap().sheet.section(&SectionKey::new("Property", None)).is_some(), "Shape Data stays");
-    assert_eq!(d.page(1).unwrap().connects.iter().filter(|c| c.to_sheet == a).count(), 1, "the connector stays glued to it");
+    assert_eq!(top(d), [middle, far, connector, new], "the new shape is in front");
+    assert_eq!(text_of(d, new).as_deref(), Some("A"));
+    assert!(d.shape(&at(d, new)).unwrap().sheet.section(&SectionKey::new("Property", None)).is_none(), "no Shape Data");
+    assert!(d.page(1).unwrap().connects.iter().all(|c| c.to_sheet != a && c.to_sheet != new), "the connector's end is unglued");
 }
 
 #[test]
-fn subtract_on_an_instance_that_inherits_sections_it_keeps_replaces_only_the_one_that_takes_the_fill() {
+fn subtract_on_an_instance_with_lines_of_its_own_leaves_only_the_area() {
     // Subprocess (Predefined Process): a box (section 0) and two lines (section 1, `NoFill` 1), all the master's. B covers its right half.
     let mut s = blank_session();
     let a = id_of(&run(&mut s, "shape.drop", json!({"master": "predefined_process", "page": 1, "x": 3, "y": 3})));
     let b = instance(&mut s, (3.0, 2.0, 4.0, 4.0));
-    let before = doc(&s).clone();
-    let lines_before: Vec<Vec<(f64, f64)>> = local_points(&before, a).into_iter().skip(1).collect();
-    run(&mut s, "shape.subtract", json!({"ids": [a, b]}));
+    let new = made(&run(&mut s, "shape.subtract", json!({"ids": [a, b]})));
     let d = doc(&s);
-    let shape = d.shape(&at(d, a)).unwrap();
-    let sections: Vec<(Option<u32>, bool)> = shape.sheet.sections.iter().filter(|s| s.name.as_str() == "Geometry").map(|s| (s.ix, s.del)).collect();
-    assert!(sections.contains(&(Some(0), true)), "the box is deleted on the instance: {sections:?}");
-    assert!(!sections.iter().any(|(ix, _)| *ix == Some(1)), "the lines stay the master's and are not touched: {sections:?}");
-    assert!(sections.contains(&(Some(2), false)), "the new section takes an IX neither the instance nor its master holds: {sections:?}");
-    assert_eq!(section_count(d, a), 1, "the new box is the instance's own section");
-    let effective = Resolver::new(d).effective_sections(&SheetRef::Shape(at(d, a)), "Geometry").unwrap();
-    assert_eq!(effective.iter().map(|k| k.ix).collect::<Vec<_>>(), [Some(1), Some(2)], "the master's lines and the new box");
-    // The frame is kept, so that the lines are where they were, and the box is its left half.
-    // 25 by 15 mm, the size the master drops at.
-    let (w, h) = (25.0 / 25.4, 15.0 / 25.4);
-    assert_near("the width", num(d, a, "Width"), w);
-    assert_near("the height", num(d, a, "Height"), h);
-    assert_near("the fill", area(d, a), w / 2.0 * h);
-    let kept: Vec<Vec<(f64, f64)>> = local_points(d, a).into_iter().filter(|p| lines_before.iter().any(|l| same_points(l, p))).collect();
-    assert_eq!(kept.len(), lines_before.len(), "the lines are as they were");
+    assert_eq!(section_count(d, new), 1, "the lines take no fill and are not carried");
+    // 1 by 0.75 in, the size the master drops at on a US page: the left half.
+    let (w, h) = (1.0, 0.75);
+    assert_near("the width", num(d, new, "Width"), w / 2.0);
+    assert_near("the height", num(d, new, "Height"), h);
+    assert_near("the fill", area(d, new), w / 2.0 * h);
 }
 
 #[test]
-fn a_first_shape_that_keeps_its_size_and_has_no_width_to_write_the_geometry_in_is_refused() {
-    // The rows are plain lengths, so a shape of no width draws a square; with `LockCalcWH` the geometry would have to be written as shares of that width.
-    let a = Build::new(1, 0.0, 2.0)
+fn a_first_shape_with_no_width_gives_the_box_of_what_is_left() {
+    // The rows are plain lengths, so a shape of no width and no height draws a square about its pin; `LockCalcWH` holds no frame for a new shape.
+    let a = Build::new(1, 0.0, 0.0)
         .pin(2.0, 1.0)
         .cell("LockCalcWH", Cell::constant(Value::from_text("1")))
         .section(&[(0.0, 0.0), (4.0, 0.0), (4.0, 2.0), (0.0, 2.0)], true, false)
         .build();
     let mut s = session_with(vec![a, rect(2, (2.0, -1.0, 5.0, 3.0)).build()]);
-    let before = snapshot(&s);
-    let error = error_of(&mut s, "shape.subtract", &json!({"ids": [1, 2]}));
-    assert!(error.to_string().contains("no width or no height"), "{error}");
-    assert_unchanged(&s, &before, "a first shape with no width");
+    let new = made(&run(&mut s, "shape.subtract", json!({"ids": [1, 2]})));
+    let d = doc(&s);
+    assert_near("the width", num(d, new, "Width"), 1.0);
+    assert_near("the fill", area(d, new), 2.0);
 }
 
 #[test]
-fn subtract_of_a_turned_first_shape_keeps_its_angle_and_nothing_moves_on_the_page() {
+fn subtract_of_a_turned_first_shape_gives_an_unturned_shape_drawn_where_it_was() {
     // A is 4 by 2, turned 30 degrees, its local pin at (2, 1) by formula; B is 4 square, turned the same, centred on A's local (3, 1): it covers A's local x from 1 on.
     let a = || {
         Build::new(1, 4.0, 2.0)
@@ -1056,39 +1011,31 @@ fn subtract_of_a_turned_first_shape_keeps_its_angle_and_nothing_moves_on_the_pag
             .build()
     };
     let mut s = session_with(vec![a()]);
-    let (centre, corner_before) = (pose_map(doc(&s), 1) * Point::new(3.0, 1.0), pose_map(doc(&s), 1) * Point::ORIGIN);
+    let centre = pose_map(doc(&s), 1) * Point::new(3.0, 1.0);
     let b = Build::new(2, 4.0, 4.0)
         .pin(centre.x, centre.y)
         .angle_degrees(30.0)
         .section(&[(0.0, 0.0), (4.0, 0.0), (4.0, 4.0), (0.0, 4.0)], true, false)
         .build();
     put(&mut s, vec![b]);
-    run(&mut s, "shape.subtract", json!({"ids": [1, 2]}));
+    let new = made(&run(&mut s, "shape.subtract", json!({"ids": [1, 2]})));
     let d = doc(&s);
-    assert_near("Angle", num(d, 1, "Angle"), 30.0_f64.to_radians());
-    assert_near("Width", num(d, 1, "Width"), 1.0);
-    assert_near("Height", num(d, 1, "Height"), 2.0);
-    // Nothing moved on the page: what is left is the strip of A from its local x 0 to 1, where it was drawn, and its box's lower-left corner has not moved.
-    let map = pose_map(d, 1);
-    let corner_after = map * Point::ORIGIN;
-    assert!(
-        near(corner_before.x, corner_after.x) && near(corner_before.y, corner_after.y),
-        "the box's lower-left corner is where it was: {corner_before:?} {corner_after:?}"
-    );
+    // The new shape is not turned: it is the strip of A from its local x 0 to 1, where it was drawn.
+    assert_near("Angle", num(d, new, "Angle"), 0.0);
+    assert_near("the fill", area(d, new), 2.0);
     let original = pose_map(session_with(vec![a()]).document().unwrap(), 1);
     for local_point in [(0.5, 1.0), (0.9, 0.2), (0.1, 1.9)] {
         let page = original * Point::new(local_point.0, local_point.1);
-        assert!(filled(d, 1, (page.x, page.y)), "{local_point:?} of A is still filled where it was drawn");
+        assert!(filled(d, new, (page.x, page.y)), "{local_point:?} of A is still filled where it was drawn");
     }
     let gone = original * Point::new(1.5, 1.0);
-    assert!(!filled(d, 1, (gone.x, gone.y)), "what B covered is not");
+    assert!(!filled(d, new, (gone.x, gone.y)), "what B covered is not");
 }
 
-/// What is left is the **right** part of the first shape, so the box's corner is not where the local origin is: the pin moves by the corner's offset too, whatever the first
-/// shape is turned and flipped to. A is 4 by 2, turned 30 degrees, flipped each way in turn, its local pin by formula; B covers its local x up to 2. A's local x from 2 to 4 is
-/// left, in a box 2 by 2, and every point of it is filled where it was drawn.
+/// What is left is the **right** part of the first shape, whatever it is turned and flipped to. A is 4 by 2, turned 30 degrees, flipped each way in turn, its local pin by
+/// formula; B covers its local x up to 2. A's local x from 2 to 4 is left, and every point of it is filled where it was drawn.
 #[test]
-fn subtract_that_leaves_the_right_part_of_a_turned_and_flipped_first_shape_leaves_it_where_it_was_drawn() {
+fn subtract_of_a_turned_and_flipped_first_shape_leaves_its_right_part_where_it_was_drawn() {
     for (flip_x, flip_y) in [(false, false), (true, false), (false, true), (true, true)] {
         let a = || {
             Build::new(1, 4.0, 2.0)
@@ -1108,48 +1055,19 @@ fn subtract_that_leaves_the_right_part_of_a_turned_and_flipped_first_shape_leave
             .section(&[(0.0, 0.0), (4.0, 0.0), (4.0, 4.0), (0.0, 4.0)], true, false)
             .build();
         put(&mut s, vec![b]);
-        run(&mut s, "shape.subtract", json!({"ids": [1, 2]}));
+        let new = made(&run(&mut s, "shape.subtract", json!({"ids": [1, 2]})));
         let d = doc(&s);
         let what = format!("flipped {flip_x} {flip_y}");
-        assert_near(&format!("Width, {what}"), num(d, 1, "Width"), 2.0);
-        assert_near(&format!("Height, {what}"), num(d, 1, "Height"), 2.0);
-        // The new box's lower-left corner is where A's local (2, 0) was drawn.
-        let corner = pose_map(d, 1) * Point::ORIGIN;
-        let was = original * Point::new(2.0, 0.0);
-        assert!(near(corner.x, was.x) && near(corner.y, was.y), "{what}: the corner is where it was drawn: {corner:?} {was:?}");
+        assert_near(&format!("Angle, {what}"), num(d, new, "Angle"), 0.0);
         for local_point in [(2.5, 1.0), (3.9, 0.2), (2.1, 1.9)] {
             let page = original * Point::new(local_point.0, local_point.1);
-            assert!(filled(d, 1, (page.x, page.y)), "{what}: {local_point:?} of A is still filled where it was drawn");
+            assert!(filled(d, new, (page.x, page.y)), "{what}: {local_point:?} of A is still filled where it was drawn");
         }
         let gone = original * Point::new(1.0, 1.0);
-        assert!(!filled(d, 1, (gone.x, gone.y)), "{what}: what B covered is not");
-        assert_near(&format!("area, {what}"), area(d, 1), 4.0);
+        assert!(!filled(d, new, (gone.x, gone.y)), "{what}: what B covered is not");
+        // The corners of a turned shape are no whole numbers, and a cell holds them to nine places.
+        assert_close(&format!("area, {what}"), area(d, new), 4.0);
     }
-}
-
-/// A connector glued to the first shape's connection point at the right of the box follows the box when it is refitted: A is 4 by 2 with its point at (4, 1), B takes the
-/// right half away and the box is 2 by 2, so the end is at (2, 1), where the point is, and not at (3, 1) where the point is while the pin has not yet moved to the new box.
-#[test]
-fn a_connector_glued_to_the_refitted_first_shape_ends_where_its_connection_point_is_now() {
-    let find = |point: u32| {
-        let mut s = blank_session();
-        let a = instance(&mut s, (0.0, 0.0, 4.0, 2.0));
-        let d = instance(&mut s, (7.0, 5.0, 8.0, 6.0));
-        let connector = id_of(&run(&mut s, "connector.add", json!({"from": {"id": d}, "to": {"id": a, "point": point}})));
-        (s, a, connector)
-    };
-    let (point, _) = (0..4)
-        .map(|p| (p, find(p)))
-        .find(|(_, (s, _, connector))| near(num(doc(s), *connector, "EndX"), 4.0) && near(num(doc(s), *connector, "EndY"), 1.0))
-        .expect("one of the four points is at the right of the box");
-    let (mut s, a, connector) = find(point);
-    put(&mut s, vec![rect(50, (2.0, -1.0, 5.0, 3.0)).build()]);
-    run(&mut s, "shape.subtract", json!({"ids": [a, 50]}));
-    let d = doc(&s);
-    assert_near("Width", num(d, a, "Width"), 2.0);
-    assert_near("EndX", num(d, connector, "EndX"), 2.0);
-    assert_near("EndY", num(d, connector, "EndY"), 1.0);
-    assert_eq!(d.page(1).unwrap().connects.iter().filter(|c| c.to_sheet == a).count(), 1, "still glued to A");
 }
 
 pub(crate) fn cells_of(d: &Document, id: u32) -> Vec<CellFacts> {
@@ -1197,31 +1115,31 @@ fn a_subtracted_instance_saves_and_reopens_drawing_the_same() {
     let mut s = blank_session();
     let a = instance(&mut s, (0.0, 0.0, 4.0, 4.0));
     let b = instance(&mut s, (1.0, 1.0, 2.0, 2.0));
-    run(&mut s, "shape.subtract", json!({"ids": [a, b]}));
+    let new = made(&run(&mut s, "shape.subtract", json!({"ids": [a, b]})));
     let dir = Dir::new();
     let path = dir.path("out.vsdx");
     run(&mut s, "file.save_as", json!({"path": path}));
     let mut reopened = Session::isolated();
     run(&mut reopened, "file.open", json!({"path": path}));
-    assert_near("area", area(doc(&reopened), a), 15.0);
-    assert_eq!(section_count(doc(&reopened), a), 2);
+    assert_near("area", area(doc(&reopened), new), 15.0);
+    assert_eq!(section_count(doc(&reopened), new), 2);
 }
 
 // ---- R14: containers and lists --------------------------------------------------------------------------------------------------
 
-fn tie(code: u32, targets: &[u32]) -> String {
+pub(crate) fn tie(code: u32, targets: &[u32]) -> String {
     format!("DEPENDSON({code},{})", targets.iter().map(|id| format!("Sheet.{id}!SheetRef()")).collect::<Vec<_>>().join(","))
 }
 
-fn relationships(ties: &[String]) -> Cell {
+pub(crate) fn relationships(ties: &[String]) -> Cell {
     Cell::with_formula(&format!("SUM({})", ties.join(",")), Some(Value::from_text("0")))
 }
 
-fn formula_of(d: &Document, id: u32, name: &str) -> Option<String> {
+pub(crate) fn formula_of(d: &Document, id: u32, name: &str) -> Option<String> {
     local(d, id, name).and_then(|c| c.0)
 }
 
-fn make_container(s: &mut Session, id: u32, kind: &str) {
+pub(crate) fn make_container(s: &mut Session, id: u32, kind: &str) {
     edit_shape(s, id, |shape| {
         Arc::make_mut(&mut shape.sheet)
             .set_cell(&CellAddr::in_row("User", None, RowKey::name("msvStructureType"), "Value"), Cell::constant(Value::from_text(kind)))
@@ -1296,18 +1214,6 @@ fn a_container_and_a_list_are_refused_whether_or_not_they_say_so_and_a_shape_tha
     let member = rect(1, (1.0, 1.0, 3.0, 3.0)).cell("Relationships", relationships(&[tie(4, &[9])])).build();
     let mut s = session_with(vec![member, rect(2, (2.0, 2.0, 4.0, 4.0)).build()]);
     run(&mut s, "shape.union", json!({"ids": [1, 2]}));
-}
-
-#[test]
-fn a_command_that_makes_many_shapes_puts_none_in_the_first_shapes_container() {
-    let a = rect(1, (1.0, 1.0, 3.0, 3.0)).cell("Relationships", relationships(&[tie(4, &[3])])).build();
-    let container = rect(3, (0.0, 0.0, 6.0, 6.0)).cell("Relationships", relationships(&[tie(1, &[1])])).build();
-    let mut s = session_with(vec![a, rect(2, (2.0, 2.0, 4.0, 4.0)).build(), container]);
-    make_container(&mut s, 3, "Container");
-    let made_by_fragment = ids(&run(&mut s, "shape.fragment", json!({"ids": [1, 2]})), "ids");
-    let d = doc(&s);
-    assert!(made_by_fragment.iter().all(|id| formula_of(d, *id, "Relationships").is_none()));
-    assert_eq!(formula_of(d, 3, "Relationships").unwrap(), "SUM(DEPENDSON(1))", "the container is still one, and names no shape that is gone");
 }
 
 fn render(s: &Session) -> Rendered {

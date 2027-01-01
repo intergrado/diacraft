@@ -6,6 +6,8 @@ use crate::{CellAddr, SheetRef};
 #[inline]
 pub(crate) fn cell_looked_up(_sheet: &SheetRef, _addr: &CellAddr) {}
 
+pub(crate) fn asian_style_step() {}
+
 pub(crate) fn find_visit() {}
 
 pub(crate) fn link_read(_entries: usize) {}
@@ -15,6 +17,8 @@ pub(crate) fn order_cells(_cells: usize) {}
 pub(crate) fn resolver_built() {}
 
 pub(crate) fn row_table_built() {}
+
+pub(crate) fn row_looked() {}
 
 pub(crate) fn section_examined() {}
 

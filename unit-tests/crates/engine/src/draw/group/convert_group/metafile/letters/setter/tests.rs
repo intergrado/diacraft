@@ -16,6 +16,7 @@ fn run(placement: Placement) -> Given {
         placement,
         v_align: VAlign::Baseline,
         background: None,
+        underline_color: None,
     }
 }
 

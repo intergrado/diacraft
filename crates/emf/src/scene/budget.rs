@@ -15,7 +15,7 @@ pub(crate) const PRECISION: f64 = 0.1;
 const SWEEP_WORK: u64 = 1 << 16;
 const CROSSINGS: u64 = MAX_CROSSINGS * SWEEP_WORK / MAX_SWEEP_WORK;
 
-/// The booleans a picture has spent, and the layers and runs of text its see-through fills have looked at.
+/// The booleans a picture has spent, and the layers, runs of text and edges its see-through fills have looked at.
 #[derive(Default)]
 pub(super) struct Budget {
     pub(super) cuts: u32,
@@ -30,22 +30,33 @@ impl Budget {
         self.visits <= MAX_SCENE_VISITS
     }
 
+    /// `count` looks more, counted with no answer: the edges of a fill and of a layer looked at against each other.
+    pub(super) fn looks(&mut self, count: usize) {
+        self.visits = self.visits.saturating_add(count as u64);
+    }
+
     /// Whether anything is left to cut with: booleans, their work, and looks.
     pub(super) fn spent(&self) -> bool {
-        self.cuts >= MAX_CUTS || self.work >= MAX_CUT_WORK || self.visits >= MAX_SCENE_VISITS
+        self.cuts >= most_cuts() || self.work >= MAX_CUT_WORK || self.visits >= MAX_SCENE_VISITS
     }
 
     /// `a` (by `ar`) `op` `b` (by `br`), within the caps: a path whose contours fill the same by either rule.
     pub(super) fn op(&mut self, a: &BezPath, ar: FillRule, b: &BezPath, br: FillRule, op: BoolOp) -> Result<BezPath, NotCut> {
         let n = a.elements().len().saturating_add(b.elements().len());
-        if self.cuts >= MAX_CUTS || n > MAX_CUT_ELEMENTS || self.work.saturating_add(n as u64) > MAX_CUT_WORK {
+        if self.cuts >= most_cuts() || n > MAX_CUT_ELEMENTS || self.work.saturating_add(n as u64) > MAX_CUT_WORK {
             return Err(NotCut);
         }
         self.cuts += 1;
         self.work = self.work.saturating_add(n as u64);
+        crate::work::cut(n as u64);
         let (a, b) = (PathData::from_bezpath(a), PathData::from_bezpath(b));
         with_limits(path_limits(), || try_boolean(&a, ar, &b, br, op, PRECISION)).map(|made| made.to_bezpath()).map_err(|_| NotCut)
     }
+}
+
+/// The booleans a picture may spend: the format's cap, or a lower one a fuzz target asked for.
+fn most_cuts() -> u32 {
+    MAX_CUTS.min(crate::work::cut_cap())
 }
 
 /// The path library's limits for one boolean of the writer: the elements of [`MAX_CUT_ELEMENTS`] and their outlines, and about 4 ms of sweep

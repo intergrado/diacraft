@@ -9,6 +9,7 @@ use diacraft_doc::{Document, RowKey};
 use diacraft_opc::xml::El;
 use diacraft_render::Renderer;
 use diacraft_render::export::export_limits;
+use diacraft_report::{Block, Cell, Column, Run, Table, TextKind};
 use diacraft_svg::{
     CONTENT_POLICY, DataRow, DataValue, ExportError, HtmlLinks, HtmlOptions, HtmlPage, PageLink, SvgOptions, TextMode, export_html, export_page,
 };
@@ -426,4 +427,77 @@ fn a_long_cell_is_cut_and_a_link_row_is_a_link_only_for_an_address_the_page_hold
     assert!(cell.ends_with('…'));
     assert!(html.contains("<td><a href=\"https://example.org/\" rel=\"noopener noreferrer\" target=\"_blank\">Site</a></td>"));
     assert!(html.contains("<td>Bad</td>") && !html.contains("javascript"), "a link the page may not hold is shown as its text");
+}
+
+/// A marker is a link of its own after all the shapes of its page, beside the shape's link and never inside it, and it counts in the file's cap.
+#[test]
+fn a_marker_stands_after_the_shapes_beside_the_link_and_counts_in_the_cap() {
+    let mut links = links_of_h();
+    links.add_marker(1, 5, 2, "First", kurbo::Rect::new(0.5, 2.5, 3.5, 3.5));
+    let html = written(&fixture(), &pages(), links.clone(), &options());
+    let pictures = svgs(&html);
+    let anchors = named(&pictures[0], "a");
+    assert_eq!(anchors.len(), 3, "the two links of the fixture and the marker: {html}");
+    let marker = anchors.iter().find(|a| a.attr("aria-label") == Some("Open page \"First\"")).expect("the marker");
+    assert_eq!(marker.attr("href"), Some("#page-2"));
+    assert!(marker.elements().all(|e| e.is("title") || e.is("rect") || e.is("path")), "the marker holds its title and figure alone");
+    assert!(named(&pictures[1], "a").is_empty(), "the other page has none");
+    let plain = written(&fixture(), &pages(), links_of_h(), &options());
+    let cap = HtmlOptions { max_bytes: plain.len() + 50, ..options() };
+    assert!(matches!(
+        export_html(&mut Renderer::new(), &fixture(), &pages(), &Arc::new(links), &cap, export_limits()),
+        Err(ExportError::TooLarge(_))
+    ));
+}
+
+fn paragraph(text: &str) -> Block {
+    Block::Text { kind: TextKind::Paragraph, runs: vec![Run::plain(text)] }
+}
+
+/// Page 1 with one row labelled "Documentation" whose value is `blocks`.
+fn with_formatted(blocks: Vec<Block>) -> Vec<HtmlPage> {
+    let mut pages = pages();
+    pages[0].data = vec![DataRow { shape: "S".to_owned(), label: "Documentation".to_owned(), value: DataValue::Blocks(blocks) }];
+    pages
+}
+
+/// A formatted value is written whole inside its cell, with its lists and tables escaped, and the page gets the few rules the cell needs.
+#[test]
+fn a_formatted_value_is_written_whole_in_its_cell() {
+    let long = "x".repeat(diacraft_svg::MAX_CELL_CHARS + 500);
+    let item = Block::Text { kind: TextKind::ListItem { level: 0, number: None }, runs: vec![Run::plain("<b>")] };
+    let cell = |text: &str| Cell { runs: vec![Run::plain(text)] };
+    let table = Table { columns: vec![Column::default()], header: vec![cell("h")], rows: vec![vec![cell("c")]], row_heads: false };
+    let html = written(&fixture(), &with_formatted(vec![paragraph(&long), item, Block::Table(table)]), HtmlLinks::new(), &options());
+    let expected = format!(
+        "<td><p>{long}</p>\n<ul>\n<li>&lt;b&gt;</li>\n</ul>\n<table>\n<thead>\n<tr><th scope=\"col\">h</th></tr>\n</thead>\n<tbody>\n<tr><td>c</td></tr>\n</tbody>\n</table>\n</td></tr>"
+    );
+    assert!(html.contains(&expected), "{html}");
+    assert!(html.contains("td table{width:auto") && html.contains("td ul,td ol{"), "{html}");
+}
+
+/// A file with no formatted value has the style it always had.
+#[test]
+fn the_rules_of_a_formatted_cell_are_written_only_when_a_value_is_formatted() {
+    let mut with = pages();
+    with[0].data = vec![DataRow { shape: "S".to_owned(), label: "L".to_owned(), value: DataValue::Text("v".to_owned()) }];
+    let html = written(&fixture(), &with, HtmlLinks::new(), &options());
+    assert!(!html.contains("td table") && !html.contains("td ul"), "{html}");
+    let off = written(&fixture(), &with_formatted(vec![paragraph("v")]), HtmlLinks::new(), &HtmlOptions { details: false, ..options() });
+    assert!(!off.contains("td table"), "with details off there is no table and no rule for one");
+}
+
+/// A formatted value is held to the file's cap too.
+#[test]
+fn a_formatted_value_past_the_cap_is_an_error_in_words() {
+    let without = written(&fixture(), &pages(), HtmlLinks::new(), &options());
+    let made = export_html(
+        &mut Renderer::new(),
+        &fixture(),
+        &with_formatted(vec![paragraph(&"x".repeat(20_000))]),
+        &Arc::new(HtmlLinks::new()),
+        &HtmlOptions { max_bytes: without.len() + 5_000, ..options() },
+        export_limits(),
+    );
+    assert!(matches!(made, Err(ExportError::TooLarge(_))), "{made:?}");
 }

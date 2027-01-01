@@ -27,8 +27,8 @@ fn length_mm(s: &Session, id: u32) -> f64 {
     (ex - bx).hypot(ey - by) * MM
 }
 
-/// The Door, a 1:100 master of 900 by 150 mm (its blank-page 9 by 1.5 mm times 100), keeps its size in drawing units on pages within eight times of 1:100 and its size on
-/// paper beyond: 1:100 (the metric Space Plan), 1:50 (the metric Floor Plan), the blank page at 1:1 (`DropOnPageScale` 0.01, the tester's size) and 1:1,000 (`DropOnPageScale` 10).
+/// The Door, a 1:100 master of 900 by 150 mm (its blank-page 9 by 1.5 mm times 100), keeps its size in drawing units on every page with a scale, 1:100 (the metric Space
+/// Plan), 1:50 (the metric Floor Plan) and 1:1,000 alike, and its size on paper on the blank page at 1:1, which has none (`DropOnPageScale` 0.01, the tester's size).
 #[test]
 fn the_door_keeps_its_drawing_size_within_the_range_and_its_paper_size_beyond() {
     let _fixture = install_fixture();
@@ -36,12 +36,12 @@ fn the_door_keeps_its_drawing_size_within_the_range_and_its_paper_size_beyond() 
         (on_template("space_plan", Units::Metric), "1:100", (900.0, 150.0), None),
         (on_template("floor_plan", Units::Metric), "1:50", (900.0, 150.0), None),
         (metric_page(1.0), "1:1", (9.0, 1.5), Some(0.01)),
-        (metric_page(1000.0), "1:1000", (9000.0, 1500.0), Some(10.0)),
+        (metric_page(1000.0), "1:1000", (900.0, 150.0), None),
     ] {
         let id = drop_master(&mut s, "walls-shell-structure.door");
         assert_mm(size_mm(&s, id), want, page);
         match factor {
-            None => assert!(!holds(&s, id, "DropOnPageScale") && !holds(&s, id, "Width"), "{page}: nothing is written within the range"),
+            None => assert!(!holds(&s, id, "DropOnPageScale") && !holds(&s, id, "Width"), "{page}: nothing is written"),
             Some(r) => assert!(near(cell(&s, id, "DropOnPageScale"), r, 1e-12), "{page}"),
         }
         // The master holds 1:100, shown as 10 mm to 1,000 mm, and its size in drawing units.
@@ -72,16 +72,15 @@ fn the_us_door_keeps_thirty_by_six_inches_on_the_us_plans() {
     assert_mm(paper_mm(&s, id), (762.0 / 48.0, 152.4 / 48.0), "on paper at 1:48");
 }
 
-/// The range of eight on each side of a 1:100 master: pages at 1:12.5 and 1:800 are eight times off and keep the drawing size; 1:12 and 1:801 are beyond and keep the paper size.
+/// A 1:100 master on pages with a scale more than eight times from its own keeps its drawing size: 1:12 and 1:801 are past the edge that counts only where one side has no scale.
 #[test]
-fn the_range_of_eight_ends_on_each_side_of_a_scaled_master() {
+fn a_scaled_master_keeps_its_drawing_size_on_scaled_pages_more_than_eight_apart() {
     let _fixture = install_fixture();
-    for (denominator, beyond) in [(12.5, false), (12.0, true), (800.0, false), (801.0, true)] {
+    for denominator in [12.5, 12.0, 800.0, 801.0] {
         let mut s = metric_page(denominator);
         let id = drop_master(&mut s, "walls-shell-structure.door");
-        let want = if beyond { (9.0 * denominator, 1.5 * denominator) } else { (900.0, 150.0) };
-        assert_mm(size_mm(&s, id), want, &format!("1:{denominator}"));
-        assert_eq!(holds(&s, id, "DropOnPageScale"), beyond, "1:{denominator}");
+        assert_mm(size_mm(&s, id), (900.0, 150.0), &format!("1:{denominator}"));
+        assert!(!holds(&s, id, "DropOnPageScale"), "1:{denominator}");
     }
 }
 
@@ -122,21 +121,21 @@ fn a_master_sized_by_its_data_keeps_its_drawing_size_and_its_size_rows() {
     assert!(near(drawing / paper, 100.0, 1e-9));
 }
 
-/// And one identity at the drop: the US Boiler (36 by 48 in, its US scale unknown, built at the metric 1:50) keeps its size on the US 1:48 plan; the Valve (one identity) is built at its
-/// metric 1:200 on a US page too.
+/// And one identity at the drop: a US rack unit (36 by 48 in, its US scale unknown, built at the metric 1:20) keeps its size on the US 1:48 plan; the Elevator (one identity) is built at
+/// its metric 1:100 on a US page too.
 #[test]
 fn an_unknown_us_scale_is_the_metric_ratio_and_one_identity_is_metric() {
     let _fixture = install_fixture();
     let mut s = on_template("plumbing_piping_plan", Units::Us);
-    let id = drop_master(&mut s, "plumbing.boiler");
-    assert_mm(size_mm(&s, id), (914.4, 1219.2), "the US Boiler");
+    let id = drop_master(&mut s, "rack-equipment.unit");
+    assert_mm(size_mm(&s, id), (914.4, 1219.2), "the US rack unit");
     let ((paper, drawing), (pu, du)) = master_scale(&s, id);
-    assert!(near(drawing / paper, 50.0, 1e-9) && pu == "MM" && du == "MM");
+    assert!(near(drawing / paper, 20.0, 1e-9) && pu == "MM" && du == "MM");
     let mut s = us_page(1.0);
-    let id = drop_master(&mut s, "irrigation.valve");
+    let id = drop_master(&mut s, "building-core.elevator");
     let ((paper, drawing), _) = master_scale(&s, id);
-    assert!(near(drawing / paper, 200.0, 1e-9));
-    assert_mm(size_mm(&s, id), (7.5, 7.5), "the valve on a US page at 1:1");
+    assert!(near(drawing / paper, 100.0, 1e-9));
+    assert_mm(size_mm(&s, id), (27.09, 24.89), "the elevator on a US page at 1:1");
 }
 
 /// The window's preview is the drop itself: on the metric Floor Plan the Door's box is 18 by 3 mm on paper, on the blank page 9 by 1.5 mm.

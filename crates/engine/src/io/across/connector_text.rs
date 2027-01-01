@@ -1,11 +1,11 @@
 //! Portable text on DiaCraft's glued bends. See N5.
 //! A reader can reroute the bend into a level frame with a signed height. Keep a displaced, chord-aligned
-//! label's direction in the parent and its original block size while leaving its pin and live route alone.
+//! label's direction in the parent while leaving its pin and live route alone. The size of its block is the file's to say (`line_words.rs`).
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use diacraft_doc::{CellAddr, Document, FormulaSlot, Lookup, OdfShape, RowKey, SectionKey, Shape};
+use diacraft_doc::{CellAddr, Document, FormulaSlot, Lookup, OdfShape, RowKey, SectionKey, Shape, route_row};
 
 use super::hold::{put_on_page, rewrite_list};
 use super::{MAX_STEPS, TOO_BIG};
@@ -40,6 +40,15 @@ fn has_native_text_cells<'a>(formula_at: impl Fn(&str) -> Option<Option<&'a str>
     .all(|(name, formula)| formula_at(name) == Some(formula))
 }
 
+/// Whether the cell `found` is the mark of a route, of either place of the words ([`route_row`]).
+fn is_routed(found: Lookup<'_>) -> bool {
+    let value = match found {
+        Lookup::Found(cell) => cell.value.as_ref().and_then(diacraft_doc::Value::number),
+        _ => None,
+    };
+    value == Some(1.0) || value == Some(route_row::WORDS_IN_BOX)
+}
+
 fn fit_bend(shape: &Shape, marker: &CellAddr) -> Option<Shape> {
     let sheet = &shape.sheet;
     if shape.del
@@ -47,7 +56,7 @@ fn fit_bend(shape: &Shape, marker: &CellAddr) -> Option<Shape> {
         || shape.master_shape.is_some()
         || shape.text.as_ref()?.parts.is_empty()
         || shape.ext.get().is_some_and(|ext| ext.odf != OdfShape::default())
-        || !matches!(sheet.lookup(marker), Lookup::Found(cell) if cell.value.as_ref().and_then(diacraft_doc::Value::number) == Some(1.0))
+        || !is_routed(sheet.lookup(marker))
         || sheet.cell("FlipX").is_some()
         || sheet.cell("FlipY").is_some()
     {
@@ -80,8 +89,6 @@ fn fit_bend(shape: &Shape, marker: &CellAddr) -> Option<Shape> {
     let mut copy = shape.clone();
     let cells = &mut Arc::make_mut(&mut copy.sheet).cells;
     cells.get_mut("TxtAngle")?.formula = FormulaSlot::Local(Arc::new(diacraft_formula::parse(&format!("({heading} rad)-Angle"))));
-    cells.get_mut("TxtWidth")?.formula = FormulaSlot::Absent;
-    cells.get_mut("TxtHeight")?.formula = FormulaSlot::Absent;
     Some(copy)
 }
 

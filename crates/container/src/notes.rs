@@ -1,7 +1,8 @@
 //! What a reader of another program's file did not keep as it was: classes with a count and the first cases of each.
 //!
 //! A reader names its classes once ([`Classes`]), in the order the person is told of them, and counts into a [`Notes`] of them. What is held is bounded whatever the file holds: the classes are
-//! the reader's own, each keeps at most [`CASES_KEPT`] cases, and a case at most 60 characters.
+//! the reader's own, each keeps at most [`CASES_KEPT`] cases unless it says otherwise ([`Classes::cases_kept`]), and a case at most [`CASE_CHARS`] characters unless it says otherwise
+//! ([`Classes::case_chars`]).
 
 use std::collections::BTreeMap;
 use std::marker::PhantomData;
@@ -9,8 +10,8 @@ use std::marker::PhantomData;
 /// Most cases a class keeps.
 pub const CASES_KEPT: usize = 5;
 
-/// Most characters of one case.
-const CASE_CHARS: usize = 60;
+/// Most characters of a case.
+pub const CASE_CHARS: usize = 60;
 
 /// The classes of a reader.
 pub trait Classes {
@@ -18,6 +19,18 @@ pub trait Classes {
     const ALL: &'static [&'static str];
     /// The class of a value that is not of its attribute's type.
     const INVALID: &'static str;
+
+    /// Most cases that `class` keeps: [`CASES_KEPT`], but for a class whose few words are all to be told.
+    fn cases_kept(class: &str) -> usize {
+        let _ = class;
+        CASES_KEPT
+    }
+
+    /// Most characters of a case of `class`: [`CASE_CHARS`], but for a class whose cases are longer by their nature.
+    fn case_chars(class: &str) -> usize {
+        let _ = class;
+        CASE_CHARS
+    }
 }
 
 /// One class that applied: how many times, and the first cases, each once.
@@ -43,11 +56,20 @@ impl<C: Classes> Notes<C> {
         }
     }
 
+    /// Counts one less of `class`, whose last one was none after all. Its cases stay: it is for a class that is counted without any.
+    pub fn take_back(&mut self, class: &str) {
+        let Some(noted) = self.kept.get_mut(class) else { return };
+        noted.count = noted.count.saturating_sub(1);
+        if noted.count == 0 {
+            self.kept.remove(class);
+        }
+    }
+
     /// Counts one more of `class` and keeps `case`, cut, when it is a new one and there is room.
     pub fn add(&mut self, class: &'static str, case: &str) {
         self.count(class, 1);
-        let Some(noted) = self.kept.get_mut(class).filter(|noted| noted.cases.len() < CASES_KEPT) else { return };
-        let case: String = case.chars().take(CASE_CHARS).collect();
+        let Some(noted) = self.kept.get_mut(class).filter(|noted| noted.cases.len() < C::cases_kept(class)) else { return };
+        let case: String = case.chars().take(C::case_chars(class)).collect();
         if !case.is_empty() && !noted.cases.contains(&case) {
             noted.cases.push(case);
         }

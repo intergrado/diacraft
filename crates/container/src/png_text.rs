@@ -1,4 +1,6 @@
-//! Write a text chunk immediately after the header of a rendered PNG.
+//! The text chunks of a PNG: one written right after the header of a rendered picture, and the first one read back.
+
+use std::ops::ControlFlow;
 
 /// Insert a PNG tEXt chunk. `keyword` and `text` are already in the PNG's Latin-1 encoding.
 /// Only the signature and the first, fixed-size IHDR chunk are inspected; the rendered picture is copied unchanged.
@@ -28,3 +30,35 @@ pub fn insert(png: &[u8], keyword: &[u8], text: &[u8], max_bytes: usize) -> Opti
     out.extend_from_slice(rest);
     Some(out)
 }
+
+/// The text of the first `tEXt` chunk, when its keyword is `keyword`: a later one is not looked at. No pixel is decoded, and no other chunk's checksum is.
+/// The text is empty when the chunk is cut short or its checksum is wrong, for the caller to refuse.
+pub fn first<'a>(png: &'a [u8], keyword: &[u8]) -> Option<&'a [u8]> {
+    let mut rest = png.strip_prefix(b"\x89PNG\r\n\x1a\n")?;
+    loop {
+        rest = match look(rest, keyword)? {
+            ControlFlow::Break(text) => return Some(text),
+            ControlFlow::Continue(after) => after,
+        };
+    }
+}
+
+/// What the chunk that `rest` begins with says to [`first`]: its text, or what is left behind it, which is twelve bytes shorter at least. `None` when no text follows.
+fn look<'a>(rest: &'a [u8], keyword: &[u8]) -> Option<ControlFlow<&'a [u8], &'a [u8]>> {
+    let (length, data) = rest.split_first_chunk()?;
+    let size = usize::try_from(u32::from_be_bytes(*length)).ok()?.saturating_add(4);
+    let (chunk, after) = data.split_at_checked(size).unwrap_or((data, &[]));
+    let sum = after.first_chunk::<4>();
+    if let Some(text) = chunk.strip_prefix(b"tEXt") {
+        let text = text.strip_prefix(keyword)?.strip_prefix(&[0])?;
+        return Some(ControlFlow::Break(if sum == Some(&crc32fast::hash(chunk).to_be_bytes()) { text } else { &[] }));
+    }
+    if chunk.starts_with(b"IEND") {
+        return None;
+    }
+    after.get(4..).map(ControlFlow::Continue)
+}
+
+#[cfg(kani)]
+#[path = "../../../kani-tests/crates/container/src/png_text/kani_proofs.rs"]
+mod kani_proofs;

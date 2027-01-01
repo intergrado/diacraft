@@ -22,7 +22,7 @@ struct Shown {
 
 impl Shown {
     fn add(&mut self, raw: &str) {
-        let text: Cow<'_, str> = entity::unescape(raw);
+        let text: Cow<'_, str> = entity::unescape_html4(raw);
         for c in text.chars() {
             // A space that does not break is a character like any other.
             if c.is_ascii_whitespace() {

@@ -3,11 +3,13 @@
 use diacraft_doc::HeldStyleValue;
 
 use super::{Foreign, Remainder};
-use crate::read::values::names::Ns;
+use crate::read::values::names::{LOEXT_URI, Ns};
 use crate::write::WriteError;
 use crate::write::elements::frame::Editor;
 use crate::write::markup::emit::Pfx;
 use crate::write::markup::scan::Fam;
+use crate::write::paragraphs::tab_stops::{self, Stop};
+use crate::write::splice::attrs::OPACITY;
 use crate::write::styling::stylemap::Op;
 use crate::write::styling::styles::Written;
 
@@ -35,6 +37,7 @@ impl Editor<'_, '_> {
         ops: &[Op],
         held: &[&HeldStyleValue],
         kept: Option<Remainder>,
+        stops: &[Stop],
     ) -> Result<Option<NamedStyle>, WriteError> {
         let (word, element, prop) = if family == Fam::Text { ("text", "text-properties", 2) } else { ("paragraph", "paragraph-properties", 1) };
         let book = self.book.as_mut().ok_or(WriteError::Mismatch("a text style without the styles of the part"))?;
@@ -51,6 +54,10 @@ impl Editor<'_, '_> {
             self.work.charge_attribute(self.limits)?;
             attrs.push_str(&inner.attr(*ns, local, value));
         }
+        // The cell's own opacity is the one written: what the style held of it (a value no cell reads) is not written beside it.
+        if kept_ops.iter().any(|o| o.ns == Ns::Other && o.local == OPACITY) {
+            remainder.same_foreign.retain(|held| !(held.uri == LOEXT_URI && held.local == OPACITY));
+        }
         carriers.append(&mut remainder.same_foreign);
         text_carriers.append(&mut remainder.other_foreign);
         attrs.push_str(&self.foreign_attributes(&pfx, &carriers)?);
@@ -65,10 +72,16 @@ impl Editor<'_, '_> {
             more.push_str(&self.foreign_attributes(&pfx, &text_carriers)?);
             more.push_str(&closing(&format!("{s}:text-properties"), &remainder.other_children));
         }
-        if attrs.is_empty() && more.is_empty() && remainder.same_children.is_empty() && !remainder.is_on_the_style() {
+        if attrs.is_empty() && more.is_empty() && remainder.same_children.is_empty() && !remainder.is_on_the_style() && stops.is_empty() {
             return Ok(None);
         }
-        let main = main_element(&format!("{s}:{element}"), &attrs, &remainder.same_children);
+        let properties = format!("{s}:{element}");
+        let mut main = main_element(&properties, &attrs, &remainder.same_children);
+        if !stops.is_empty() && !tab_stops::says_more(&main) {
+            // The stops of the model's rows stand in place of those the file's style kept, unless those say what no cell does.
+            let stops = tab_stops::element(stops, s, self.unit);
+            main = tab_stops::placed(&main, &properties, &stops).ok_or(WriteError::Mismatch("a style that is not text"))?;
+        }
         let on_style = self.style_tag_rest(&pfx, remainder.parent.as_deref(), &remainder.own)?;
         let text = format!(
             "<{s}:style {s}:name=\"{}\" {s}:family=\"{word}\"{on_style}{}>{main}{more}{}</{s}:style>",
@@ -95,8 +108,9 @@ impl Editor<'_, '_> {
         ops: &[Op],
         held: &[&HeldStyleValue],
         kept: Option<Remainder>,
+        stops: &[Stop],
     ) -> Result<bool, WriteError> {
-        let Some(made) = self.named_style(family, names, ops, held, kept)? else { return Ok(false) };
+        let Some(made) = self.named_style(family, names, ops, held, kept, stops)? else { return Ok(false) };
         self.put_named_style(made)?;
         Ok(true)
     }

@@ -191,3 +191,52 @@ fn the_reroute_setting_is_read_again_for_another_drawing_at_the_same_revision() 
     app.select(&[connector]);
     assert_eq!(rerouted(&app), (Some("freely"), 1));
 }
+
+/// Whether the order commands can run, and how many answers were read from the drawing rather than kept.
+fn ordered(app: &DiacraftApp) -> (bool, usize) {
+    work::reset();
+    let got = app.command_enabled("arrange.order").is_ok();
+    (got, work::work().verdicts_read)
+}
+
+/// Whether Remove Data Graphic can run, and how many answers were read from the drawing rather than kept.
+fn removable(app: &DiacraftApp) -> (bool, usize) {
+    work::reset();
+    let got = app.remove_data_graphic_verdict().is_ok();
+    (got, work::work().verdicts_read)
+}
+
+#[test]
+fn the_room_to_order_is_walked_once_while_the_drawing_the_page_and_the_selection_stay() {
+    let (mut app, first, second) = themed();
+    assert_eq!(ordered(&app), (true, 1));
+    for _ in 0..3 {
+        assert_eq!(ordered(&app), (true, 0));
+    }
+    app.select(&[first, second]);
+    assert_eq!(ordered(&app), (false, 1), "every shape is selected: nothing to pass");
+    app.select(&[first]);
+    assert_eq!(ordered(&app), (true, 1));
+    run(&mut app, "shape.delete", json!({"ids": [second]}));
+    app.select(&[first]);
+    assert_eq!(ordered(&app), (false, 1), "the other box is gone");
+    run(&mut app, "edit.undo", json!({}));
+    app.select(&[first]);
+    assert_eq!(ordered(&app), (true, 1), "and back");
+}
+
+#[test]
+fn the_data_graphic_to_remove_is_looked_for_once_while_nothing_changes() {
+    let (mut app, first, second) = themed();
+    assert_eq!(removable(&app), (true, 1));
+    for _ in 0..3 {
+        assert_eq!(removable(&app), (true, 0));
+    }
+    app.select(&[second]);
+    assert_eq!(removable(&app), (false, 1), "the second box has no data graphic");
+    app.select(&[first]);
+    assert_eq!(removable(&app), (true, 1));
+    run(&mut app, "data_graphic.remove", json!({"ids": [first]}));
+    app.select(&[first]);
+    assert_eq!(removable(&app), (false, 1), "taken off");
+}

@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
-description = "DiaCraft geometry: the rows of a ShapeSheet Geometry section built into paths on kurbo"
+description = "DiaCraft geometry: the rows of a ShapeSheet Geometry section built into paths on kurbo, and the corners of a path rounded"
 publish = false
 autotests = false
 

@@ -115,6 +115,21 @@ impl TouchState {
         self.in_use
     }
 
+    /// Whether a finger that egui takes is down: on a button, a menu or a list, where its press is egui's as a mouse's is.
+    pub(crate) fn finger_on_a_widget(&self) -> bool {
+        !self.theirs.is_empty()
+    }
+
+    /// Whether a finger is down on the drawing, whose events never reach egui.
+    pub(crate) fn finger_on_the_drawing(&self) -> bool {
+        !self.mine.is_empty() && matches!(self.target, Some(Target::Canvas))
+    }
+
+    /// Whether a finger is down that began on the tile of a master.
+    pub(crate) fn finger_on_a_tile(&self) -> bool {
+        !self.mine.is_empty() && matches!(self.target, Some(Target::Tile(_)))
+    }
+
     /// Asks for the menu the strip's down arrow opens.
     pub(crate) fn ask_strip_menu(&mut self) {
         self.act(Act::StripMenu);
@@ -162,5 +177,9 @@ impl TouchState {
 
     fn set_keyboard(&self, wanted: bool) {
         self.keyboard.store(wanted, Ordering::Relaxed);
+    }
+
+    fn keyboard_wanted(&self) -> bool {
+        self.keyboard.load(Ordering::Relaxed)
     }
 }

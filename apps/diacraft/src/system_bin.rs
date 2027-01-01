@@ -5,9 +5,9 @@
 //! which the crate does not tell apart from a missing bin. Only the check made before the move leads there, and what the window checked
 //! before it asked (the file is there, it is no folder) is checked again just before the move or the delete.
 //!
-//! On Windows the crate leaves a file that the Recycle Bin cannot take in its folder and answers with an error (measured on Windows 11). So
-//! `desktop_bin.rs` looks at the drive first and can ask the second question, and `safety_net.rs` keeps a copy until the bin's list shows the
-//! file; neither is measured on Windows. `docs/commands/file.md`, "Delete file", gives the rules, the copy, the measure and what is assumed.
+//! On Windows the crate leaves a file the Recycle Bin cannot take in its folder (measured on Windows 11), so `desktop_bin.rs` looks at the
+//! drive first and can ask the second question, and `safety_net.rs` keeps a copy until the bin's list shows the file. On macOS a share with
+//! no Trash gets the second question, and no copy is made. `docs/commands/file.md`, "Delete file", gives the rules.
 
 mod desktop_bin;
 mod safety_net;

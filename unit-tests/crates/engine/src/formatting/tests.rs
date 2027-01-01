@@ -196,18 +196,21 @@ fn rows_that_agree_are_each_read_once_and_the_cost_grows_with_the_rows() {
 
 #[test]
 fn once_every_property_is_mixed_the_other_rows_are_not_read() {
-    // Rows 0 and 1 differ in the face, size, bits, strike, colour and case: the eight character properties are all mixed after two rows, and 20,000
-    // more are left unread.
+    // Rows 0 and 1 differ in the face, size, bits, kinds of line, colour, case and position: the eleven character properties are all mixed after two
+    // rows, and 20,000 more are left unread.
     let cells = [
         ("Character", 0, "Font", "Calibri"),
         ("Character", 0, "Size", TWELVE),
-        ("Character", 0, "Style", "0"),
-        ("Character", 0, "Strikethru", "0"),
+        ("Character", 0, "Style", "4"),
+        ("Character", 0, "Strikethru", "1"),
         ("Character", 0, "Color", "#000000"),
         ("Character", 1, "Font", "Arial"),
         ("Character", 1, "Size", "0.1111111111111111"),
         ("Character", 1, "Style", "7"),
-        ("Character", 1, "Strikethru", "1"),
+        ("Character", 1, "Strikethru", "0"),
+        ("Character", 1, "DblUnderline", "1"),
+        ("Character", 1, "DoubleStrikethrough", "1"),
+        ("Character", 1, "Pos", "1"),
         ("Character", 1, "Color", "#336699"),
         ("Character", 1, "Case", "1"),
     ];
@@ -215,7 +218,10 @@ fn once_every_property_is_mixed_the_other_rows_are_not_read() {
     let doc = doc_of_cells(letters(n, |i| i), &cells);
     core::reset();
     let seen = look_range(&doc, 0, n as usize);
-    assert_eq!(seen.mixed.names(), ["font", "size", "bold", "italic", "underline", "strike", "color", "case"]);
+    assert_eq!(
+        seen.mixed.names(),
+        ["font", "size", "bold", "italic", "underline", "double_underline", "strike", "double_strike", "color", "case", "position"]
+    );
     assert_eq!(core::run_rows_read(), 2, "the third row and the rest were not read");
 }
 
@@ -461,7 +467,7 @@ fn a_quick_style_makes_the_shapes_follow_the_theme_in_one_pass_and_walks_the_pag
     let ids: Vec<u32> = (0..2_000).map(|k| 1 + k * 10).collect();
     reset_walks();
     reset_follow_work();
-    let formatted = format_quick_style(&mut doc, 1, &ids, QuickStyle::at(1, 2).unwrap()).unwrap();
+    let formatted = format_quick_style(&mut doc, 1, &ids, QuickStyle::at(1, 2).unwrap(), &mut crate::Session::new().sketch_seeds()).unwrap();
     let (nodes, finds) = walks();
     assert_eq!(formatted, ids.len(), "every shape named was written to");
     assert_eq!(finds, 0, "no shape is looked for from the top of the page");

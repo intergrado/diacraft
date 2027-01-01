@@ -1,38 +1,35 @@
 //! The Select by Type dialog: Home, Editing, Select, Select by Type.
 //!
-//! R25 gives the types of shape to select and the layers on which items can be selected, any combination of each, and OK selects every matching item.
-//! Its page lists "Shapes, Groups, Guides, OLE, Objects, Metafiles, Bitmaps and Ink Objects", read here as seven types; the image names type, role
-//! and layer, and the Shape selection tools page says "shapes, connectors or containers", so the roles Connectors and Containers are a list of their
-//! own (ours). The captions are ours, from those words. The engine says what is on offer (`select.choices`): the seven types and the two roles
-//! always, and the layers of the page on view. OK sends one `edit.selectByType` with what is ticked, which runs `select.by_type` (the three lists
-//! joined by *and*, an empty list asking nothing) and selects the answer; OK is quiet until something is ticked. Cancel and Escape select nothing,
-//! and Enter is OK: the window's selection is the one thing it changes. The lists stand side by side when the dialog is wide enough and one under the
-//! other when it is not, in a scrolling area, so that no row is clipped or lies over another.
+//! It has three modes, one at a time: Shape type, Shape role and Layer. It opens on Shape type, and the lists of the other two are gray.
+//! All and None tick and clear the list in use. The layer list has the entry `{No Layer}`, and a long one has a box that searches it.
+//! The engine says what is on offer (`select.choices`). OK sends one `edit.selectByType` with the mode and what is ticked of its list,
+//! which runs `select.by_type` and selects the answer: a list with nothing ticked selects nothing. Cancel and Escape select nothing, and
+//! Enter is OK: the window's selection is the one thing the dialog changes.
+
+mod layer_list;
+mod lists;
 
 use diacraft_engine::Result;
-use diacraft_engine::draw::{SelectKind, SelectRole};
-use egui::{Context, CornerRadius, Id, Key, Modifiers, RichText, Sense, Stroke, StrokeKind, Ui, vec2};
+use diacraft_engine::draw::{SelectKind, SelectMode, SelectRole};
+use diacraft_i18n::{context_text, nc_, tl, tn};
+use egui::{Context, Id, Key, Modifiers, RichText, vec2};
 use serde_json::{Map, Value, json};
 
 use crate::answer::ids_of;
 use crate::app::DiacraftApp;
 use crate::commands::bad;
-use crate::insert::links::heading;
 use crate::window::theme::{self, Tokens, size};
-use crate::window::widgets::{BoxMark, paint_check_box};
-use crate::window::widgets::{follow_keyboard, room_of_rows, rows_in_view};
 
 /// The height of a row of a list, in points.
 const ROW_H: f32 = 24.0;
-
-/// The least width, in points, at which the three lists stand side by side.
-const BESIDE_FROM: f32 = 470.0;
 
 /// A layer of the page on view, as the dialog lists it.
 #[derive(Clone, Debug)]
 struct LayerRow {
     ix: u32,
     name: String,
+    /// The name in small letters, which the search reads.
+    folded: String,
     locked: bool,
     on: bool,
 }
@@ -40,10 +37,15 @@ struct LayerRow {
 /// The Select by Type dialog while it is open.
 #[derive(Clone, Debug)]
 pub struct SelectByTypeDialog {
+    mode: SelectMode,
     /// The types and the roles, in the order of [`SelectKind::ALL`] and [`SelectRole::ALL`], ticked or not.
     kinds: [bool; 7],
-    roles: [bool; 2],
+    roles: [bool; 3],
     layers: Vec<LayerRow>,
+    /// Whether `{No Layer}` is ticked.
+    no_layer: bool,
+    /// What is typed in the box that searches the layers.
+    search: String,
 }
 
 /// What a press in the dialog chose, taken after the card is drawn.
@@ -54,30 +56,48 @@ struct Pressed {
 }
 
 impl SelectByTypeDialog {
-    /// Whether anything is ticked: the dialog asks for something.
-    fn asks(&self) -> bool {
-        self.kinds.iter().chain(self.roles.iter()).any(|on| *on) || self.layers.iter().any(|l| l.on)
+    fn kind_words(&self) -> Vec<&'static str> {
+        SelectKind::ALL.iter().zip(self.kinds).filter(|(_, on)| *on).map(|(k, _)| k.word()).collect()
     }
 
-    /// The params of the `edit.selectByType` that OK sends.
+    fn role_words(&self) -> Vec<&'static str> {
+        SelectRole::ALL.iter().zip(self.roles).filter(|(_, on)| *on).map(|(r, _)| r.word()).collect()
+    }
+
+    fn layer_numbers(&self) -> Vec<u32> {
+        self.layers.iter().filter(|l| l.on).map(|l| l.ix).collect()
+    }
+
+    /// The params of the `edit.selectByType` that OK sends: the mode and its list alone.
     fn params(&self) -> Value {
-        let types: Vec<&str> = SelectKind::ALL.iter().zip(self.kinds).filter(|(_, on)| *on).map(|(k, _)| k.word()).collect();
-        let roles: Vec<&str> = SelectRole::ALL.iter().zip(self.roles).filter(|(_, on)| *on).map(|(r, _)| r.word()).collect();
-        let layers: Vec<u32> = self.layers.iter().filter(|l| l.on).map(|l| l.ix).collect();
-        json!({"types": types, "roles": roles, "layers": layers})
+        let mode = self.mode.word();
+        match self.mode {
+            SelectMode::Type => json!({"mode": mode, "types": self.kind_words()}),
+            SelectMode::Role => json!({"mode": mode, "roles": self.role_words()}),
+            SelectMode::Layer => json!({"mode": mode, "layers": self.layer_numbers(), "no_layer": self.no_layer}),
+        }
+    }
+
+    /// All and None: ticks or clears every entry of the list in use, those the search hides too.
+    fn tick_all(&mut self, on: bool) {
+        match self.mode {
+            SelectMode::Type => self.kinds = [on; 7],
+            SelectMode::Role => self.roles = [on; 3],
+            SelectMode::Layer => {
+                self.no_layer = on;
+                for layer in &mut self.layers {
+                    layer.on = on;
+                }
+            }
+        }
     }
 }
 
 impl DiacraftApp {
-    /// The dialog's state for the window state and tests: `null` when it is closed, else what is ticked.
+    /// The dialog's state for the window state and tests: `null` when it is closed, else the mode and what is ticked in each list.
     pub(crate) fn select_by_type_state(&self) -> Value {
         let Some(d) = &self.ui.select_by_type else { return Value::Null };
-        let mut map = Map::new();
-        let ticked = |words: Vec<&str>| words.into_iter().map(str::to_owned).collect::<Vec<_>>();
-        map.insert("types".to_owned(), json!(ticked(SelectKind::ALL.iter().zip(d.kinds).filter(|(_, on)| *on).map(|(k, _)| k.word()).collect())));
-        map.insert("roles".to_owned(), json!(ticked(SelectRole::ALL.iter().zip(d.roles).filter(|(_, on)| *on).map(|(r, _)| r.word()).collect())));
-        map.insert("layers".to_owned(), json!(d.layers.iter().filter(|l| l.on).map(|l| l.ix).collect::<Vec<_>>()));
-        Value::Object(map)
+        json!({"mode": d.mode.word(), "types": d.kind_words(), "roles": d.role_words(), "layers": d.layer_numbers(), "no_layer": d.no_layer})
     }
 
     /// Opens the dialog for the page on view: its layers are asked of the engine (`select.choices`). An open dialog stays as it is.
@@ -96,12 +116,14 @@ impl DiacraftApp {
                     .filter_map(|l| {
                         let ix = l.get("ix").and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok())?;
                         let name = l.get("name").and_then(Value::as_str).unwrap_or("").to_owned();
-                        Some(LayerRow { ix, name, locked: l.get("locked").and_then(Value::as_bool).unwrap_or(false), on: false })
+                        let locked = l.get("locked").and_then(Value::as_bool).unwrap_or(false);
+                        Some(LayerRow { ix, folded: name.to_lowercase(), name, locked, on: false })
                     })
                     .collect()
             })
             .unwrap_or_default();
-        self.ui.select_by_type = Some(SelectByTypeDialog { kinds: [false; 7], roles: [false; 2], layers });
+        self.ui.select_by_type =
+            Some(SelectByTypeDialog { mode: SelectMode::Type, kinds: [false; 7], roles: [false; 3], layers, no_layer: false, search: String::new() });
         Ok(())
     }
 
@@ -119,7 +141,11 @@ impl DiacraftApp {
         let answer = self.execute("select.by_type", &params)?;
         let ids = ids_of(&answer, "ids");
         if let Some(unread) = answer.get("unread").and_then(Value::as_u64) {
-            self.set_notice(&format!("This page has more shapes than a selection reads; {unread} were left out. The commands still reach them."));
+            self.set_notice(&tn!(
+                unread,
+                "This page has more shapes than a selection reads; {n} was left out. The commands still reach it.",
+                "This page has more shapes than a selection reads; {n} were left out. The commands still reach them."
+            ));
         }
         self.select(&ids);
         // Guides are no shapes of the selection: the ones found are selected beside the shapes (as the reference does: with Shapes and Guides ticked, both are).
@@ -127,60 +153,46 @@ impl DiacraftApp {
         Ok(())
     }
 
-    /// OK: one `edit.selectByType` with what is ticked, and the dialog closes.
+    /// OK: one `edit.selectByType` with the mode and what is ticked, and the dialog closes.
     fn apply_select_by_type(&mut self) {
-        let Some(params) = self.ui.select_by_type.as_ref().filter(|d| d.asks()).map(SelectByTypeDialog::params) else { return };
+        let Some(params) = self.ui.select_by_type.as_ref().map(SelectByTypeDialog::params) else { return };
         self.close_select_by_type();
         if let Err(e) = self.execute("edit.selectByType", &params) {
-            self.set_notice(&e.to_string());
+            self.say_failure(&e);
         }
     }
 
     pub(crate) fn select_by_type_dialog(&mut self, ctx: &Context, t: Tokens) {
         let Some(mut dialog) = self.ui.select_by_type.take() else { return };
-        let screen = ctx.content_rect();
+        let screen = crate::dialog_room(ctx);
         let width = (screen.width() - 60.0).clamp(280.0, 600.0);
-        let content_h = (screen.height() - 190.0).clamp(140.0, 400.0);
+        let content_h = (screen.height() - 224.0).clamp(140.0, 400.0);
         let mut pressed = Pressed::default();
-        let ready = dialog.asks();
         // Enter is OK while no control has the keyboard; one that has it (reached by Tab) takes Enter as a press of its own.
-        if !egui::Popup::is_any_open(ctx)
-            && ctx.memory(|m| m.focused().is_none())
-            && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter))
-            && ready
-        {
+        if !egui::Popup::is_any_open(ctx) && ctx.memory(|m| m.focused().is_none()) && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter)) {
             pressed.ok = true;
         }
         let mut seen: Vec<(String, egui::Rect, bool)> = Vec::new();
-        let modal = egui::Modal::new(Id::unique("select_by_type_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
+        let modal = crate::modal(ctx, Id::unique("select_by_type_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
             ui.set_width(width);
-            ui.label(RichText::new("Select by Type").font(theme::font(size::TAB + 1.0)).color(t.text));
+            crate::window::widgets::dialog_title(ui, &t, tl!("Select by Type"));
             ui.add_space(8.0);
             ui.style_mut().spacing.scroll = egui::style::ScrollStyle::solid();
-            egui::ScrollArea::vertical().id_salt("select_by_type_content").max_height(content_h).auto_shrink([false, true]).show(ui, |ui| {
+            crate::card_scroll(content_h).id_salt("select_by_type_content").auto_shrink([false, true]).show(ui, |ui| {
                 let inner = ui.available_width();
                 ui.set_width(inner);
-                lists(ui, &t, &mut dialog, &mut seen);
+                lists::lists(ui, &t, &mut dialog, content_h, &mut seen);
             });
             ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                crate::window::widgets::dialog_help(ui, "select_by_type", None);
-                for (label, key, ok) in [("OK", "select_type.ok", true), ("Cancel", "select_type.cancel", false)] {
-                    let enabled = !ok || ready;
-                    let b =
-                        ui.add_enabled(enabled, egui::Button::new(RichText::new(label).font(theme::font(size::LABEL))).min_size(vec2(84.0, 26.0)));
-                    seen.push((key.to_owned(), b.rect, enabled));
-                    if b.clicked() {
-                        if ok { pressed.ok = true } else { pressed.cancel = true }
-                    }
-                }
-            });
+            all_and_none(ui, &mut dialog, &mut seen);
+            ui.add_space(8.0);
+            footer(ui, &mut pressed, &mut seen);
         });
         crate::dialogs::ask::keep_centred(ctx, modal.response.rect);
         for (name, rect, enabled) in seen {
             self.note(name, rect, enabled);
         }
-        if !egui::Popup::is_any_open(ctx) && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+        if crate::window::widgets::take_escape(ctx, self.ui.menu_was_open) {
             pressed.cancel = true;
         }
         self.ui.select_by_type = Some(dialog);
@@ -192,102 +204,33 @@ impl DiacraftApp {
     }
 }
 
-/// The three lists, side by side when the dialog is wide enough and one under the other when it is not.
-fn lists(ui: &mut Ui, t: &Tokens, dialog: &mut SelectByTypeDialog, seen: &mut Vec<(String, egui::Rect, bool)>) {
-    let width = ui.available_width();
-    if width < BESIDE_FROM {
-        ui.vertical(|ui| {
-            kinds_list(ui, t, dialog, seen);
-            ui.add_space(8.0);
-            roles_list(ui, t, dialog, seen);
-            ui.add_space(8.0);
-            layers_list(ui, t, dialog, seen);
-        });
-        return;
-    }
-    let column = (width - 24.0) / 3.0;
-    ui.horizontal_top(|ui| {
-        ui.spacing_mut().item_spacing.x = 12.0;
-        ui.vertical(|ui| {
-            ui.set_width(column);
-            kinds_list(ui, t, dialog, seen);
-        });
-        ui.vertical(|ui| {
-            ui.set_width(column);
-            roles_list(ui, t, dialog, seen);
-        });
-        ui.vertical(|ui| {
-            ui.set_width(column);
-            layers_list(ui, t, dialog, seen);
-        });
+/// The buttons for the list in use.
+fn all_and_none(ui: &mut egui::Ui, dialog: &mut SelectByTypeDialog, seen: &mut Vec<(String, egui::Rect, bool)>) {
+    ui.horizontal(|ui| {
+        let choices = [
+            (context_text("dialog.select", nc_!("dialog.select", "All")), "select_type.all", true),
+            (context_text("dialog.select", nc_!("dialog.select", "None")), "select_type.none", false),
+        ];
+        for (label, key, on) in choices {
+            let b = ui.add(egui::Button::new(RichText::new(label).font(theme::font(size::LABEL))).min_size(vec2(72.0, 24.0)));
+            seen.push((key.to_owned(), b.rect, true));
+            if b.clicked() {
+                dialog.tick_all(on);
+            }
+        }
     });
 }
 
-fn kinds_list(ui: &mut Ui, t: &Tokens, dialog: &mut SelectByTypeDialog, seen: &mut Vec<(String, egui::Rect, bool)>) {
-    let choices = SelectKind::ALL.iter().map(|k| (k.label(), k.word()));
-    check_list(ui, t, "Shape type", "select_type.type", choices, &mut dialog.kinds, seen);
-}
-
-fn roles_list(ui: &mut Ui, t: &Tokens, dialog: &mut SelectByTypeDialog, seen: &mut Vec<(String, egui::Rect, bool)>) {
-    let choices = SelectRole::ALL.iter().map(|r| (r.label(), r.word()));
-    check_list(ui, t, "Role", "select_type.role", choices, &mut dialog.roles, seen);
-}
-
-/// A heading and a check row for each choice, as many as there are, each switched by a click. A choice is its caption and its word after `prefix`.
-fn check_list<'a>(
-    ui: &mut Ui,
-    t: &Tokens,
-    title: &str,
-    prefix: &str,
-    choices: impl Iterator<Item = (&'a str, &'a str)>,
-    ticked: &mut [bool],
-    seen: &mut Vec<(String, egui::Rect, bool)>,
-) {
-    heading(ui, t, title);
-    ui.spacing_mut().item_spacing.y = 2.0;
-    for ((label, word), on) in choices.zip(ticked) {
-        if check_row(ui, t, label, *on, format!("{prefix}.{word}"), seen) {
-            *on = !*on;
+/// Help, OK and Cancel.
+fn footer(ui: &mut egui::Ui, pressed: &mut Pressed, seen: &mut Vec<(String, egui::Rect, bool)>) {
+    ui.horizontal(|ui| {
+        crate::window::widgets::dialog_help(ui, "select_by_type", None);
+        for (label, key, ok) in [(tl!("OK"), "select_type.ok", true), (tl!("Cancel"), "select_type.cancel", false)] {
+            let b = ui.add(egui::Button::new(RichText::new(label).font(theme::font(size::LABEL))).min_size(vec2(84.0, 26.0)));
+            seen.push((key.to_owned(), b.rect, true));
+            if b.clicked() {
+                if ok { pressed.ok = true } else { pressed.cancel = true }
+            }
         }
-    }
-}
-
-fn layers_list(ui: &mut Ui, t: &Tokens, dialog: &mut SelectByTypeDialog, seen: &mut Vec<(String, egui::Rect, bool)>) {
-    heading(ui, t, "Layer");
-    ui.spacing_mut().item_spacing.y = 2.0;
-    if dialog.layers.is_empty() {
-        ui.label(RichText::new("The page has no layers.").font(theme::font(size::LABEL)).color(t.text_disabled));
-        return;
-    }
-    let rows = rows_in_view(ui, ROW_H + 2.0, dialog.layers.len());
-    room_of_rows(ui, ROW_H + 2.0, rows.start);
-    // The rows not laid out still count for their widget, so that a row keeps its identity as the list scrolls.
-    ui.skip_ahead_auto_ids(rows.start);
-    for layer in dialog.layers.iter_mut().skip(rows.start).take(rows.len()) {
-        let caption = if layer.locked { format!("{} (locked)", layer.name) } else { layer.name.clone() };
-        if check_row(ui, t, &caption, layer.on, format!("select_type.layer.{}", layer.ix), seen) {
-            layer.on = !layer.on;
-        }
-    }
-    room_of_rows(ui, ROW_H + 2.0, dialog.layers.len().saturating_sub(rows.end));
-}
-
-/// A check box row: ticked or not, as wide as the list. → whether it was pressed. A caption wider than the row is cut at its edge.
-fn check_row(ui: &mut Ui, t: &Tokens, label: &str, on: bool, key: String, seen: &mut Vec<(String, egui::Rect, bool)>) -> bool {
-    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width().max(60.0), ROW_H), Sense::click());
-    follow_keyboard(&resp);
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, on, label));
-    let painter = ui.painter_at(rect);
-    if resp.hovered() {
-        painter.rect_filled(rect, CornerRadius::same(3), t.hover);
-    }
-    if resp.has_focus() {
-        painter.rect_stroke(rect.shrink(0.5), CornerRadius::same(3), Stroke::new(1.0, t.accent), StrokeKind::Inside);
-    }
-    let b = egui::Rect::from_center_size(egui::pos2(rect.left() + 11.0, rect.center().y), vec2(14.0, 14.0));
-    let mark = if on { BoxMark::Tick(t.accent_text) } else { BoxMark::Clear };
-    paint_check_box(&painter, b, if on { t.accent } else { t.input_fill }, t.input_border, mark);
-    painter.text(egui::pos2(rect.left() + 26.0, rect.center().y), egui::Align2::LEFT_CENTER, label, theme::font(size::LABEL), t.text);
-    seen.push((key, rect, true));
-    resp.clicked()
+    });
 }

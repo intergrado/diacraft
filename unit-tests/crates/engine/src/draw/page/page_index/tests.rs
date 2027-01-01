@@ -179,6 +179,59 @@ fn what_the_index_says_after_any_edit_is_what_a_walk_of_the_page_says() {
     assert!(index.chunks.len() < 4 * LOOK_AT, "{} entries", index.chunks.len());
 }
 
+/// The shape an edit has just made has the highest `ID` of its chunk, and each step of the edit asks where it is: it is read where the facts say, and none of the shapes before it is.
+#[test]
+fn the_highest_id_of_a_chunk_is_found_with_no_look_at_the_shapes_before_it() {
+    let mut doc = Document::new_blank();
+    let page = page_mut(&mut doc, 1).unwrap();
+    (1..=60).for_each(|id| page.push_shape(Arc::new(Shape::new(id))));
+    let top = doc.page(1).unwrap().shapes.clone();
+    let mut index = PageIndex::default();
+    assert_eq!(index.stats(&top), (60, 60));
+    diacraft_doc::work::reset();
+    assert_eq!(index.find(&top, 60), Some(vec![59]));
+    assert_eq!(diacraft_doc::work::list_reads(), 1);
+}
+
+/// Where a file holds the highest `ID` more than once, the first shape with it is the one found, in a group or not, and a deleted-member marker is none of them.
+#[test]
+fn the_first_of_several_shapes_with_the_highest_id_is_the_one_found() {
+    let marker = Shape { del: true, ..Shape::new(12) };
+    let mut group = Shape::new(9);
+    group.push_member(Arc::new(Shape::new(3)));
+    group.push_member(Arc::new(Shape::new(12)));
+    let mut doc = Document::new_blank();
+    let page = page_mut(&mut doc, 1).unwrap();
+    [marker, Shape::new(5), group, Shape::new(12), Shape::new(7)].into_iter().for_each(|shape| page.push_shape(Arc::new(shape)));
+    let top = doc.page(1).unwrap().shapes.clone();
+    assert_eq!(doc.find_shape(Owner::Page(1), 12).map(|at| at.path), Some(vec![2, 1]));
+    assert_eq!(PageIndex::default().find(&top, 12), Some(vec![2, 1]));
+}
+
+/// Strays, in a chunk of their own, in one with other shapes and in a group: none is the page's highest `ID`, and each is found, as the shapes beside it are.
+#[test]
+fn a_stray_is_found_and_is_not_the_highest() {
+    let mut group = Shape::new(70);
+    group.push_member(Arc::new(Shape::new(u32::MAX - 1)));
+    group.push_member(Arc::new(Shape::new(90)));
+    let mut doc = Document::new_blank();
+    let page = page_mut(&mut doc, 1).unwrap();
+    let first = u32::try_from(CHUNK).unwrap();
+    (1..=first).for_each(|id| page.push_shape(Arc::new(Shape::new(id))));
+    [Arc::new(group), Arc::new(Shape::new(u32::MAX))].into_iter().for_each(|shape| page.push_shape(shape));
+    (1..first - 1).for_each(|above| page.push_shape(Arc::new(Shape::new(2_147_483_647 + above))));
+    page.push_shape(Arc::new(Shape::new(u32::MAX - 2)));
+    let top = doc.page(1).unwrap().shapes.clone();
+    assert_eq!(top.chunk_count(), 3, "the last chunk holds a stray alone");
+    let mut index = PageIndex::default();
+    assert_eq!(index.stats(&top), (90, 2 * CHUNK + 3));
+    for id in [1, first, 70, 90, u32::MAX - 2, u32::MAX - 1, u32::MAX, 2_147_483_647 + 1] {
+        let at = doc.find_shape(Owner::Page(1), id).map(|at| at.path);
+        assert!(at.is_some() && index.find(&top, id) == at, "ID {id}: {at:?}");
+    }
+    assert_eq!(index.find(&top, u32::MAX - 3), None);
+}
+
 /// A shape `id` holding a chain of `below` more, one inside the next, with the `ID`s from `id` up.
 fn chain(id: u32, below: usize) -> Arc<Shape> {
     let mut inner: Option<Arc<Shape>> = None;

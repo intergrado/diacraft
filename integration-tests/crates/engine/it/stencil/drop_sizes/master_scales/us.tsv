@@ -1,0 +1,327 @@
+master	scale of the US master	width, in	height, in	the size is	kind	against DiaCraft on a US page today
+alarm-access-control.biometric-access	no scale	0.25	0.25	paper	2-D	differs
+alarm-access-control.camera-with-card-reader	no scale	0.25	0.3	paper	2-D	differs
+alarm-access-control.camera-with-intercom	no scale	0.25	0.3	paper	2-D	differs
+alarm-access-control.camera-with-keypad	no scale	0.25	0.3	paper	2-D	differs
+alarm-access-control.card-access	no scale	0.25	0.25	paper	2-D	differs
+alarm-access-control.card-reader-with-keypad	no scale	0.25	0.3	paper	2-D	differs
+alarm-access-control.card-reader-with-time	no scale	0.25	0.3	paper	2-D	differs
+alarm-access-control.electronic-lock	no scale	0.25	0.25	paper	2-D	differs
+alarm-access-control.exit-device	no scale	0.5	0.125	paper	2-D	differs
+alarm-access-control.keypad-device	no scale	0.25	0.25	paper	2-D	differs
+alarm-access-control.revolving-door	no scale	0.25	0.25	paper	2-D	differs
+alarm-access-control.security-window-screen	no scale	0.25	0.25	paper	2-D	differs
+alarm-access-control.traffic-arm	no scale	0.5	0.25	paper	2-D	differs
+alarm-access-control.turnstile	no scale	0.25	0.25	paper	2-D	differs
+alarm-access-control.vehicle-loop-detector	no scale	0.375	0.25	paper	2-D	differs
+crime-scene-evidence.arm	0.25 in : 12 in	24.338	4.0563	real	2-D	same
+crime-scene-evidence.baseball-bat	0.0938 in : 12 in	84	84	real	2-D	differs
+crime-scene-evidence.blood-pool-large	0.0938 in : 12 in	84	84	real	2-D	differs
+crime-scene-evidence.blood-pool-small	0.0938 in : 12 in	84	84	real	2-D	differs
+crime-scene-evidence.blood-trail	0.0938 in : 12 in	84	84	real	2-D	differs
+crime-scene-evidence.body-outline	0.25 in : 12 in	20.2817	72	real	2-D	same
+crime-scene-evidence.body-outline-side	0.25 in : 12 in	20.2817	72	real	2-D	same
+crime-scene-evidence.bullet-entrance	0.0938 in : 12 in	84	84	real	2-D	differs
+crime-scene-evidence.bullet-exit	0.0938 in : 12 in	84	84	real	2-D	differs
+crime-scene-evidence.camera	1 in : 240 in	48	72	real	2-D	differs
+crime-scene-evidence.claw-hammer	0.0938 in : 12 in	84	84	real	2-D	differs
+crime-scene-evidence.cleaver	0.0938 in : 12 in	84	84	real	2-D	differs
+crime-scene-evidence.compass	no scale	0.25	0.25	paper	2-D	same
+crime-scene-evidence.crowbar	0.0938 in : 12 in	84	84	real	2-D	differs
+crime-scene-evidence.generic-evidence	0.0938 in : 12 in	84	84	real	2-D	same
+crime-scene-evidence.hatchet	0.0938 in : 12 in	84	84	real	2-D	differs
+crime-scene-evidence.head	0.25 in : 12 in	8	10.1408	real	2-D	same
+crime-scene-evidence.ice-pick	0.0938 in : 12 in	84	84	real	2-D	differs
+crime-scene-evidence.large-knife	0.0938 in : 12 in	84	84	real	2-D	differs
+crime-scene-evidence.leg	0.25 in : 12 in	42.5915	6.0845	real	2-D	same
+crime-scene-evidence.link-chain	0.0938 in : 12 in	84	84	real	2-D	differs
+crime-scene-evidence.long-knife	0.0938 in : 12 in	84	84	real	2-D	differs
+crime-scene-evidence.men-s-left	0.0938 in : 12 in	84	84	real	2-D	differs
+crime-scene-evidence.men-s-right	0.0938 in : 12 in	84	84	real	2-D	differs
+crime-scene-evidence.men-s-tracks	0.0938 in : 12 in	84	84	real	2-D	differs
+crime-scene-evidence.numchuks	0.0938 in : 12 in	84	84	real	2-D	differs
+crime-scene-evidence.pistol	0.0938 in : 12 in	84	84	real	2-D	differs
+crime-scene-evidence.pistol-clip	0.0938 in : 12 in	84	84	real	2-D	differs
+crime-scene-evidence.reference-point	0.0938 in : 12 in	24	24	real	2-D	differs
+crime-scene-evidence.revolver	0.0938 in : 12 in	84	84	real	2-D	differs
+crime-scene-evidence.rifle	0.0938 in : 12 in	84	84	real	2-D	differs
+crime-scene-evidence.sawed-off-shotgun	0.0938 in : 12 in	84	84	real	2-D	differs
+crime-scene-evidence.screwdriver	0.0938 in : 12 in	84	84	real	2-D	differs
+crime-scene-evidence.shell-casing	0.0938 in : 12 in	84	84	real	2-D	differs
+crime-scene-evidence.short-knife	0.0938 in : 12 in	84	84	real	2-D	differs
+crime-scene-evidence.shotgun	0.0938 in : 12 in	84	84	real	2-D	differs
+crime-scene-evidence.torso	0.25 in : 12 in	18.2535	26.9833	real	2-D	same
+crime-scene-evidence.women-s-left	0.0938 in : 12 in	84	84	real	2-D	differs
+crime-scene-evidence.women-s-right	0.0938 in : 12 in	84	84	real	2-D	differs
+crime-scene-evidence.women-s-tracks	0.0938 in : 12 in	84	84	real	2-D	differs
+crime-scene-indoor.bathtub-1	0.25 in : 12 in	60	30	real	2-D	same
+crime-scene-indoor.bathtub-2	0.25 in : 12 in	60	30	real	2-D	same
+crime-scene-indoor.bidet	0.25 in : 12 in	24	16	real	2-D	same
+crime-scene-indoor.bookcase	0.25 in : 12 in	16	39	real	2-D	same
+crime-scene-indoor.bunk-bed	0.25 in : 12 in	39	75	real	2-D	same
+crime-scene-indoor.callout	1 in : 240 in	81	60	real	1-D	differs
+crime-scene-indoor.chair	0.25 in : 12 in	58.5	46	real	2-D	same
+crime-scene-indoor.chest	0.25 in : 12 in	49	25	real	2-D	same
+crime-scene-indoor.circular-table	0.25 in : 12 in	42	42	real	2-D	same
+crime-scene-indoor.compass	no scale	0.5	0.5	paper	2-D	same
+crime-scene-indoor.countertop-sink	0.25 in : 12 in	22	20	real	2-D	same
+crime-scene-indoor.desk	0.25 in : 12 in	29	39	real	2-D	same
+crime-scene-indoor.dimension-line	1 in : 240 in	180	30	real	1-D	differs
+crime-scene-indoor.door	0.25 in : 12 in	30	6	real	2-D	same
+crime-scene-indoor.double-bed	0.25 in : 12 in	54	75	real	2-D	same
+crime-scene-indoor.double-door	0.25 in : 12 in	60	6	real	2-D	same
+crime-scene-indoor.double-dresser	0.25 in : 12 in	20	46	real	2-D	same
+crime-scene-indoor.foliage	0.25 in : 12 in	18	17	real	2-D	same
+crime-scene-indoor.grand-piano	0.25 in : 12 in	83	58	real	2-D	same
+crime-scene-indoor.king-bed	0.25 in : 12 in	80	98	real	2-D	differs
+crime-scene-indoor.l-shaped-room	0.25 in : 12 in	120	96	real	2-D	same
+crime-scene-indoor.lamp	0.0938 in : 12 in	18	18	real	2-D	same
+crime-scene-indoor.lamp-side	0.0938 in : 12 in	18	30	real	2-D	differs
+crime-scene-indoor.lounge-chair	0.25 in : 12 in	48	24	real	2-D	same
+crime-scene-indoor.love-seat	0.25 in : 12 in	30	52	real	2-D	same
+crime-scene-indoor.night-stand	0.25 in : 12 in	22	23	real	2-D	same
+crime-scene-indoor.oblong-dining-table	0.25 in : 12 in	61	37	real	2-D	same
+crime-scene-indoor.oval-bathtub	0.25 in : 12 in	60	42	real	2-D	same
+crime-scene-indoor.oval-dining-table	0.25 in : 12 in	72	43	real	2-D	same
+crime-scene-indoor.palm-plant	0.25 in : 12 in	17	17	real	2-D	same
+crime-scene-indoor.pedestal-sink-2	0.25 in : 12 in	30	20	real	2-D	same
+crime-scene-indoor.queen-bed	0.25 in : 12 in	60	80	real	2-D	same
+crime-scene-indoor.recliner	0.25 in : 12 in	49	34	real	2-D	same
+crime-scene-indoor.reference-point	0.0938 in : 12 in	24	24	real	2-D	differs
+crime-scene-indoor.scale-label	1 in : 240 in	300	24	real	2-D	differs
+crime-scene-indoor.scale-symbol	1 in : 240 in	240	24	real	2-D	differs
+crime-scene-indoor.shower	0.25 in : 12 in	36	36	real	2-D	same
+crime-scene-indoor.single-bed	0.25 in : 12 in	39	75	real	2-D	same
+crime-scene-indoor.sink-1	0.25 in : 12 in	24	23	real	2-D	same
+crime-scene-indoor.sink-2	0.25 in : 12 in	36	21	real	2-D	same
+crime-scene-indoor.sink-3	0.25 in : 12 in	53	22	real	2-D	same
+crime-scene-indoor.sofa	0.25 in : 12 in	35	92	real	2-D	same
+crime-scene-indoor.spinet-piano	0.25 in : 12 in	37	58	real	2-D	same
+crime-scene-indoor.stool	0.25 in : 12 in	13.5553	13.4943	real	2-D	same
+crime-scene-indoor.t-shaped-room	0.25 in : 12 in	120	96	real	2-D	same
+crime-scene-indoor.telephone	0.0938 in : 12 in	12.75	17	real	2-D	differs
+crime-scene-indoor.television	0.25 in : 12 in	29.7	7.7	real	2-D	same
+crime-scene-indoor.text-block	no scale	2.75	0.2917	paper	2-D	same
+crime-scene-indoor.title-block	no scale	2.75	1.0414	paper	2-D	same
+crime-scene-indoor.toilet-1	0.25 in : 12 in	26	17	real	2-D	same
+crime-scene-indoor.toilet-2	0.25 in : 12 in	29	20	real	2-D	same
+crime-scene-indoor.triple-dresser	0.25 in : 12 in	22	58	real	2-D	same
+crime-scene-indoor.tv-unit	0.25 in : 12 in	33	114	real	2-D	same
+crime-scene-indoor.window	0.25 in : 12 in	30	6	real	2-D	differs
+crime-scene-outdoor.cactus	0.25 in : 12 in	120	120	real	2-D	same
+crime-scene-outdoor.callout	1 in : 240 in	96	24	real	1-D	differs
+crime-scene-outdoor.chain-link-fence	1 in : 240 in	96	6	real	1-D	same
+crime-scene-outdoor.compass	no scale	0.5	0.5	paper	2-D	differs
+crime-scene-outdoor.dimension-line	1 in : 240 in	120	30	real	1-D	same
+crime-scene-outdoor.divider-lane	1 in : 240 in	720	0	real	1-D	same
+crime-scene-outdoor.divider-passing	1 in : 240 in	720	6	real	1-D	same
+crime-scene-outdoor.hedge	1 in : 240 in	60	48	real	2-D	same
+crime-scene-outdoor.intersection	1 in : 240 in	720	360	real	2-D	same
+crime-scene-outdoor.mid-size-2-dr-car	1 in : 240 in	201	54	real	2-D	same
+crime-scene-outdoor.mid-size-car-top	1 in : 240 in	201	72	real	2-D	same
+crime-scene-outdoor.mini-pickup	1 in : 240 in	174	63	real	2-D	same
+crime-scene-outdoor.mini-van	1 in : 240 in	177	72	real	2-D	same
+crime-scene-outdoor.mini-van-top	1 in : 240 in	177	72	real	2-D	same
+crime-scene-outdoor.police-car	1 in : 240 in	201	60	real	2-D	same
+crime-scene-outdoor.police-car-top	1 in : 240 in	201	72	real	2-D	same
+crime-scene-outdoor.potted-plant	1 in : 240 in	36	36	real	2-D	same
+crime-scene-outdoor.reference-point	0.0938 in : 12 in	24	24	real	2-D	differs
+crime-scene-outdoor.scale-label	1 in : 240 in	300	24	real	2-D	same
+crime-scene-outdoor.scale-symbol	1 in : 240 in	240	24	real	2-D	same
+crime-scene-outdoor.shrub	1 in : 240 in	48	48	real	2-D	same
+crime-scene-outdoor.sport-utility-vehicle	1 in : 240 in	174	66	real	2-D	same
+crime-scene-outdoor.sport-utility-vehicle-top	1 in : 240 in	174	66	real	2-D	same
+crime-scene-outdoor.street-light-pole	1 in : 240 in	24	24	real	2-D	same
+crime-scene-outdoor.streets	1 in : 240 in	720	240	real	2-D	same
+crime-scene-outdoor.text-block	no scale	4.25	0.3125	paper	2-D	differs
+crime-scene-outdoor.title-block	no scale	2	1	paper	2-D	differs
+crime-scene-outdoor.wood-fence	1 in : 240 in	96	6	real	1-D	same
+electrical-telecom.1-wire	no scale	10	0.005	paper	1-D	differs
+electrical-telecom.2-wire	no scale	10	0.005	paper	1-D	differs
+electrical-telecom.3-wire	no scale	10	0.005	paper	1-D	differs
+electrical-telecom.4-wire	no scale	10	0.005	paper	1-D	differs
+electrical-telecom.ceiling-fan	no scale	0.25	0.25	paper	2-D	differs
+electrical-telecom.dimmer-switch	no scale	0.25	0.125	paper	2-D	differs
+electrical-telecom.multi-light-bar	0.25 in : 12 in	24	5.5	real	2-D	same
+electrical-telecom.service-panels	0.25 in : 12 in	3	12	real	2-D	differs
+electrical-telecom.stereo-outlet	no scale	0.1875	0.125	paper	2-D	differs
+electrical-telecom.switches	no scale	0.125	0.25	paper	2-D	differs
+electrical-telecom.television-outlet	no scale	0.1875	0.125	paper	2-D	differs
+electrical-telecom.thermostat	no scale	0.1875	0.125	paper	2-D	differs
+electrical-telecom.wall-light	no scale	0.1875	0.125	paper	2-D	differs
+electrical-telecom.wire-connecter	0.125 in : 12 in	96	24	real	1-D	differs
+hvac-equipment.access-door	no scale	0.375	0.1	paper	2-D	differs
+hvac-equipment.air-filter	no scale	0.375	0.375	paper	2-D	differs
+hvac-equipment.axial-fan	no scale	0.375	0.375	paper	2-D	differs
+hvac-equipment.centrifugal-fan	no scale	0.375	0.375	paper	2-D	differs
+hvac-equipment.centrifugal-pump	no scale	0.375	0.375	paper	2-D	differs
+hvac-equipment.chiller	no scale	0.75	0.375	paper	2-D	differs
+hvac-equipment.condenser-1	no scale	0.625	0.625	paper	2-D	same
+hvac-equipment.condenser-2	no scale	1.125	0.375	paper	2-D	differs
+hvac-equipment.drier	no scale	0.7617	0.375	paper	2-D	differs
+hvac-equipment.fan-blades	no scale	0.32	0.08	paper	1-D	differs
+hvac-equipment.moisture-eliminator	no scale	0.375	0.375	paper	2-D	differs
+hvac-equipment.pipe-coil	no scale	0.375	0.375	paper	2-D	differs
+hvac-equipment.propeller-fan	no scale	0.125	0.25	paper	2-D	differs
+hvac-equipment.pump	no scale	0.375	0.375	paper	2-D	differs
+hvac-equipment.reciprocating-pump	no scale	0.375	0.375	paper	2-D	differs
+hvac-equipment.refrigerant-receiver	no scale	0.375	0.5625	paper	2-D	differs
+hvac-equipment.rotary-pump	no scale	0.375	0.375	paper	2-D	differs
+hvac-equipment.screw-pump	no scale	0.75	0.375	paper	2-D	differs
+hvac-equipment.silencer	no scale	0.375	0.375	paper	2-D	differs
+initiation-annunciation.audio-device	no scale	0.25	0.25	paper	2-D	differs
+initiation-annunciation.control-panel	no scale	0.25	0.25	paper	2-D	differs
+initiation-annunciation.cpu	no scale	0.25	0.5	paper	2-D	differs
+initiation-annunciation.document-destroyer	no scale	0.5	0.25	paper	2-D	differs
+initiation-annunciation.intercom	no scale	0.25	0.25	paper	2-D	differs
+initiation-annunciation.keyboard	no scale	0.625	0.25	paper	2-D	differs
+initiation-annunciation.multiplex-panel	no scale	0.25	0.25	paper	2-D	differs
+initiation-annunciation.printer	no scale	0.5	0.25	paper	2-D	differs
+initiation-annunciation.two-way-radio	no scale	0.25	0.25	paper	2-D	differs
+irrigation.controller	no scale	0.375	0.375	paper	2-D	differs
+irrigation.drip-line	no scale	1	0	paper	1-D	differs
+irrigation.hose-bib	no scale	0.5	0.25	paper	2-D	differs
+irrigation.lateral-line	no scale	1	0	paper	1-D	differs
+irrigation.main-line	no scale	1	0	paper	1-D	differs
+irrigation.valve	no scale	0.375	0.375	paper	2-D	differs
+irrigation.valve-key-symbol	no scale	0.375	0.375	paper	2-D	differs
+irrigation.var-circ-spray-head	0.125 in : 12 in	360	360	real	2-D	same
+irrigation.var-rect-spray-head	0.125 in : 12 in	240	60	real	2-D	differs
+irrigation.water-meter	no scale	0.375	0.375	paper	2-D	differs
+office-equipment-classic.monitor	0.25 in : 12 in	7.7187	20.1359	real	2-D	differs
+office-equipment-classic.switch	no scale	0.125	0.25	paper	2-D	differs
+office-equipment-classic.telephone-jack	no scale	0.125	0.125	paper	2-D	differs
+pipes-1.access-points	no scale	0.05	0.05	paper	1-D	differs
+pipes-1.basic-support	no scale	1	0.5	paper	1-D	differs
+pipes-1.bellows	no scale	1	0.25	paper	1-D	differs
+pipes-1.capillary-line	no scale	1	0.0909	paper	1-D	differs
+pipes-1.cross	no scale	1	0.1	paper	1-D	differs
+pipes-1.crossings	no scale	1	0	paper	1-D	differs
+pipes-1.double-branch	no scale	1	0.125	paper	1-D	differs
+pipes-1.elbow-45	no scale	0.5	0.25	paper	2-D	differs
+pipes-1.elbow-90	no scale	0.25	0.25	paper	2-D	differs
+pipes-1.electric-line	no scale	1	0.0526	paper	1-D	differs
+pipes-1.electrical-device	no scale	1	0.25	paper	1-D	differs
+pipes-1.expansion-loop	no scale	1	0.25	paper	1-D	differs
+pipes-1.flexibility-provision	no scale	1	0.25	paper	1-D	differs
+pipes-1.flexible-hose	no scale	1	0.25	paper	1-D	differs
+pipes-1.flow-restrictor	no scale	1	0.25	paper	1-D	differs
+pipes-1.hangers	no scale	1	0.25	paper	1-D	differs
+pipes-1.heated-or-cooled	no scale	1	0.0588	paper	1-D	differs
+pipes-1.hydraulic-line	no scale	1	0.0909	paper	1-D	differs
+pipes-1.indication-of-flow	no scale	1	0.25	paper	1-D	differs
+pipes-1.jacketed	no scale	1	0.25	paper	1-D	differs
+pipes-1.junctions	no scale	1	0.25	paper	1-D	differs
+pipes-1.lagged	no scale	1	0.25	paper	1-D	differs
+pipes-1.mechanical-linkage	no scale	1	0.05	paper	1-D	differs
+pipes-1.pipe-bore-change	no scale	1	0.25	paper	1-D	differs
+pipes-1.pneumatic-line	no scale	1	0.0909	paper	1-D	differs
+pipes-1.rotary-motion	no scale	1	0.125	paper	1-D	differs
+pipes-1.signal-line	no scale	1	0.0588	paper	1-D	differs
+pipes-1.sleeve-extension	no scale	1	0.25	paper	1-D	differs
+pipes-1.sleeved	no scale	1	0.25	paper	1-D	differs
+pipes-1.spray-device	no scale	1	0.25	paper	1-D	differs
+pipes-1.stirring-fan	no scale	0.75	0.375	paper	2-D	differs
+pipes-1.supports-anchor	no scale	1	0.25	paper	1-D	differs
+pipes-1.traps	no scale	0.25	0.25	paper	2-D	differs
+pipes-1.vibratory-device	no scale	1	0.1667	paper	1-D	differs
+pipes-1.weight-device	no scale	0.25	0.25	paper	2-D	differs
+pipes-2.bell-mouth	no scale	0.9997	0.2499	paper	1-D	differs
+pipes-2.bursting-disc	no scale	0.9996	0.1666	paper	1-D	differs
+pipes-2.butt-welds	no scale	1	0.25	paper	1-D	differs
+pipes-2.electrically-bonded	no scale	1	0.25	paper	1-D	differs
+pipes-2.electrically-insulated	no scale	1	0.25	paper	1-D	differs
+pipes-2.end-caps-1	no scale	1	0.25	paper	1-D	differs
+pipes-2.end-caps-2	no scale	1	0.25	paper	1-D	differs
+pipes-2.exhaust-head	no scale	1.0003	0.2501	paper	1-D	differs
+pipes-2.flame-arrester	no scale	1.0004	0.1667	paper	1-D	differs
+pipes-2.flanged-bolted	no scale	1	0.25	paper	1-D	differs
+pipes-2.general-joint	no scale	1	0.125	paper	1-D	differs
+pipes-2.hydrant	no scale	1	0.25	paper	1-D	differs
+pipes-2.liquid-seal-open-closed	no scale	0.5	0.5	paper	2-D	differs
+pipes-2.open-vent	no scale	1	0.25	paper	1-D	differs
+pipes-2.screwed-joints	no scale	1	0.25	paper	1-D	differs
+pipes-2.separator	no scale	1	0.25	paper	1-D	differs
+pipes-2.sleeve-joints	no scale	1	0.25	paper	1-D	differs
+pipes-2.socket-and-spigot	no scale	1	0.25	paper	1-D	differs
+pipes-2.socket-welds	no scale	1	0.25	paper	1-D	differs
+pipes-2.soldered-solvent	no scale	1	0.25	paper	1-D	differs
+pipes-2.strainer	no scale	1	0.25	paper	1-D	differs
+pipes-2.swivel-joints	no scale	1	0.25	paper	1-D	differs
+pipes-2.tundish	no scale	1	0.25	paper	1-D	differs
+plumbing.bath	no scale	0.8125	0.4375	paper	2-D	differs
+plumbing.bath-side	no scale	0.75	0.1846	paper	2-D	differs
+plumbing.boiler	no scale	0.75	1	paper	2-D	differs
+plumbing.convector	no scale	1	0.125	paper	2-D	differs
+plumbing.end-view	no scale	0.4375	0.2188	paper	2-D	differs
+plumbing.heater-cooler	no scale	0.4375	0.4375	paper	2-D	differs
+plumbing.heating-cooling-coil	no scale	0.25	0.3125	paper	1-D	differs
+plumbing.pipe-coils	no scale	0.8125	0.4375	paper	2-D	differs
+plumbing.pump	no scale	0.625	0.625	paper	2-D	differs
+plumbing.radiant-panel-face	no scale	0.875	0.4344	paper	2-D	differs
+plumbing.radiant-panel-plan	no scale	1.25	0.125	paper	2-D	differs
+plumbing.radiator	no scale	1.25	0.125	paper	2-D	differs
+plumbing.shower-head	no scale	0.1875	0.1875	paper	2-D	differs
+plumbing.sink-unit	no scale	0.8125	0.375	paper	2-D	differs
+plumbing.tank-open-closed	no scale	0.75	0.5625	paper	2-D	differs
+plumbing.toilet-side	no scale	0.375	0.375	paper	2-D	differs
+plumbing.water-surface	no scale	1	0.125	paper	1-D	differs
+space-plan-resources.asset	no scale	1	0.1667	paper	2-D	differs
+space-plan-resources.computer	no scale	1	0.1667	paper	2-D	differs
+space-plan-resources.person	no scale	1	0.1667	paper	2-D	differs
+space-plan-resources.printer	no scale	1	0.1667	paper	2-D	differs
+valves-1.3-way-plug-valves	no scale	0.5	0.25	paper	2-D	differs
+valves-1.angle-valves	no scale	0.375	0.375	paper	2-D	differs
+valves-1.ball-valves	no scale	0.5	0.25	paper	2-D	differs
+valves-1.butterfly-valves	no scale	0.5	0.25	paper	2-D	differs
+valves-1.check-valves	no scale	0.5	0.25	paper	2-D	differs
+valves-1.diaphragm-valves	no scale	0.5	0.25	paper	2-D	differs
+valves-1.flanged-valve	no scale	0.5	0.25	paper	2-D	differs
+valves-1.float-operated	no scale	0.5	0.25	paper	2-D	differs
+valves-1.globe-valves	no scale	0.5	0.25	paper	2-D	differs
+valves-1.in-line-valves	no scale	0.5	0.25	paper	2-D	differs
+valves-1.mixing-valve	no scale	0.5	0.25	paper	2-D	differs
+valves-1.needle-valves	no scale	0.5	0.25	paper	2-D	differs
+valves-1.plug-valves	no scale	0.5	0.25	paper	2-D	differs
+valves-1.powered-valves	no scale	0.5	0.25	paper	2-D	differs
+valves-1.reducing-valves	no scale	0.5	0.25	paper	2-D	differs
+valves-1.relief-angle	no scale	0.375	0.375	paper	2-D	differs
+valves-1.relief-valves	no scale	0.5	0.25	paper	2-D	differs
+valves-1.screw-down-valves	no scale	0.5	0.25	paper	2-D	differs
+valves-1.wedge-parallel	no scale	0.5	0.25	paper	2-D	differs
+valves-2.chain-operated	no scale	0.5	0.25	paper	1-D	differs
+valves-2.connecting-units	no scale	0.5	0.25	paper	1-D	differs
+valves-2.dash-pot-piston	no scale	0.5	0.5	paper	1-D	differs
+valves-2.diaphragm	no scale	0.5	0.375	paper	1-D	differs
+valves-2.float-operated	no scale	0.5	0.25	paper	1-D	differs
+valves-2.gear-operated	no scale	0.5	0.25	paper	1-D	differs
+valves-2.in-line-valves	no scale	0.5	0.25	paper	2-D	differs
+valves-2.manual-isolation	no scale	0.5	0.25	paper	1-D	differs
+valves-2.motor-elements	no scale	0.5	0.25	paper	1-D	differs
+valves-2.power-signal	no scale	0.5	0.25	paper	1-D	differs
+valves-2.quick-open-close	no scale	0.5	0.5	paper	1-D	differs
+valves-2.solenoid	no scale	0.5	0.5	paper	1-D	differs
+valves-2.spring-loaded	no scale	0.5	0.5	paper	1-D	differs
+valves-2.statically-loaded	no scale	0.5	0.25	paper	1-D	differs
+valves-2.weight-loaded	no scale	0.5	0.25	paper	1-D	differs
+video-surveillance.1-wire	no scale	10	0.005	paper	1-D	differs
+video-surveillance.2-wire	no scale	10	0.005	paper	1-D	differs
+video-surveillance.3-wire	no scale	10	0.005	paper	1-D	differs
+video-surveillance.4-wire	no scale	10	0.005	paper	1-D	differs
+video-surveillance.bi-static-beam-sensor	no scale	0.25	0.25	paper	2-D	differs
+video-surveillance.camera	no scale	0.375	0.25	paper	2-D	differs
+video-surveillance.camera-p-t-z	no scale	0.375	0.25	paper	2-D	differs
+video-surveillance.glass-break-sensor	no scale	0.25	0.25	paper	2-D	differs
+video-surveillance.monitor	no scale	0.25	0.25	paper	2-D	differs
+video-surveillance.motion-detector	no scale	0.25	0.25	paper	2-D	differs
+video-surveillance.push-button	no scale	0.25	0.25	paper	2-D	differs
+video-surveillance.recorder	no scale	0.5	0.25	paper	2-D	differs
+video-surveillance.screening-device	no scale	0.5	0.25	paper	2-D	differs
+video-surveillance.security-window-screen-w-alarm	no scale	0.25	0.25	paper	2-D	differs
+video-surveillance.switch-automatic	no scale	0.25	0.25	paper	2-D	differs
+video-surveillance.switch-manual	no scale	0.25	0.25	paper	2-D	differs
+video-surveillance.video-keyboard	no scale	0.625	0.25	paper	2-D	differs
+video-surveillance.video-motion-detector	no scale	0.25	0.25	paper	2-D	differs
+video-surveillance.video-multiplexer	no scale	0.25	0.25	paper	2-D	differs
+video-surveillance.wire-connecter	0.125 in : 12 in	96	24	real	1-D	differs
+walls-shell-structure.grid-origin	no scale	1	1	paper	2-D	differs

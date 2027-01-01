@@ -5,7 +5,7 @@
 use diacraft_doc::{CellAddr, Document, Lookup, RowKey, Shape};
 use serde_json::json;
 
-use crate::support::odg_build::{Dir, Drawing, content_of, id_of, open_drawing, rect};
+use crate::support::odg_build::{Dir, Drawing, content_of, id_of, open_bytes_in, open_drawing, rect};
 use crate::{blank_session, run};
 
 /// The shape `id` of the first page.
@@ -160,4 +160,41 @@ fn shape_words(shape: &Shape) -> String {
         .as_ref()
         .map(|t| t.parts.iter().filter_map(|p| if let diacraft_doc::TextPart::Chars(c) = p { Some(c.to_string()) } else { None }).collect::<String>())
         .unwrap_or_default()
+}
+
+/// The number row `ix` of the `Paragraph` section of `sheet` holds for `SpLine`, a share of a line when negative.
+fn line_spacing(sheet: &diacraft_doc::Sheet, ix: u32) -> Option<f64> {
+    match sheet.lookup(&CellAddr::in_row("Paragraph", None, RowKey::Ix(ix), "SpLine")) {
+        Lookup::Found(cell) => cell.value.as_ref()?.number(),
+        _ => None,
+    }
+}
+
+/// A file of another program that says no line height reads at a single line, the root and the later paragraph alike; saved with no edit it is its own bytes, and saved after a word changed no
+/// paragraph says a line height.
+#[test]
+fn a_file_that_says_no_line_height_keeps_it_unsaid_through_a_save() {
+    let dir = Dir::new();
+    let mut drawing = Drawing::new();
+    drawing
+        .auto
+        .push_str(r#"<style:style style:name="P2" style:family="paragraph"><style:paragraph-properties fo:margin-left="1cm"/></style:style>"#);
+    let words = rect("Words", (2.0, 3.0, 4.0, 2.0), "one")
+        .replace("<text:p>one</text:p>", r#"<text:p>one</text:p><text:p text:style-name="P2">two</text:p>"#);
+    let bytes = drawing.page(&words).bytes();
+    let mut s = open_bytes_in(&dir, "lines.odg", &bytes);
+    let d = crate::draw::shapes::edit::doc(&s);
+    let shape = shape_of(d, id_of(d, 0, "Words"));
+    assert_eq!(line_spacing(&d.style(0).expect("a root").sheet, 0), Some(-1.0), "the root, at a single line");
+    assert_eq!(line_spacing(&shape.sheet, 1), Some(-1.0), "the second paragraph, at a single line");
+    let unedited = run(&mut s, "file.save", json!({}));
+    assert_eq!(unedited["edited"], json!(false), "{unedited}");
+    assert_eq!(dir.read("lines.odg"), bytes, "an unedited save keeps the file's bytes");
+    run(&mut s, "edit.replace", json!({ "what": "two", "with": "owl", "scope": "all" }));
+    let said = run(&mut s, "file.save", json!({}));
+    assert_eq!(said["edited"], json!(true), "{said}");
+    assert_eq!(said["warnings"], json!([]), "{said}");
+    let content = content_of(&dir.read("lines.odg"));
+    assert!(content.contains("owl"), "{content}");
+    assert!(!content.contains("fo:line-height"), "no line height the file did not say: {content}");
 }

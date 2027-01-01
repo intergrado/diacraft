@@ -9,6 +9,7 @@
 //! that holds a formula (the formula is tier 2), and every cell not named here: a shadow, a line end, a run's or a paragraph's cells. A
 //! change is never dropped.
 mod cell_val;
+mod image_opacity;
 mod style_edit;
 
 use diacraft_doc::Cell;
@@ -16,6 +17,7 @@ use diacraft_doc::Cell;
 use crate::read::values::names::Ns;
 use crate::write::splice;
 pub(crate) use cell_val::{CellVal, PageEdit};
+pub(crate) use image_opacity::{of_transparency, said_of};
 pub(crate) use style_edit::StyleEdit;
 
 /// The style cells the writer writes, by name.
@@ -55,6 +57,10 @@ pub(crate) const LINE_END_CELLS: [&str; 6] = ["BeginArrow", "BeginArrowSize", "E
 /// The four margin cells.
 pub(crate) const MARGINS: [(&str, &str); 4] =
     [("TopMargin", "padding-top"), ("BottomMargin", "padding-bottom"), ("LeftMargin", "padding-left"), ("RightMargin", "padding-right")];
+
+/// The same where the words run from top to bottom: each cell names the padding of the side it has turned to.
+pub(crate) const DOWN_MARGINS: [(&str, &str); 4] =
+    [("TopMargin", "padding-left"), ("BottomMargin", "padding-right"), ("LeftMargin", "padding-bottom"), ("RightMargin", "padding-top")];
 
 /// The cells of a page sheet that a page layout holds: the page's size, margins and orientation.
 pub(crate) const PAGE_CELLS: [&str; 7] =
@@ -184,7 +190,7 @@ fn colour(v: &CellVal) -> Result<String, &'static str> {
 }
 
 /// A share of 0 to 1 as the percentage ODF writes for its complement: `75%` for 0.25, to nine places and no more.
-fn complement_percent(v: &CellVal) -> Result<String, &'static str> {
+pub(crate) fn complement_percent(v: &CellVal) -> Result<String, &'static str> {
     let share = v.number.filter(|n| n.is_finite() && (0.0..=1.0).contains(n)).ok_or("a transparency that is not a number from 0 to 1")?;
     let percent = ((1.0 - share) * 100.0 * 1e9).round() / 1e9;
     Ok(format!("{percent}%"))
@@ -222,6 +228,8 @@ pub(crate) fn ops_for(cell: &'static str, new: Option<&CellVal>, edit: &StyleEdi
             ops
         }
         ("FillForegnd", None) => vec![op(Ns::Draw, "fill-color", Val::Remove)],
+        // (A picture's alone: the comparison gives no other shape this cell.)
+        ("Transparency", v) => vec![of_transparency(v)?],
         ("FillForegndTrans", Some(v)) => {
             vec![op(Ns::Draw, "opacity", Val::Text(complement_percent(v)?)), op(Ns::Draw, "opacity-name", Val::Remove)]
         }
@@ -294,19 +302,27 @@ pub(crate) fn ops_for(cell: &'static str, new: Option<&CellVal>, edit: &StyleEdi
         }
         ("LineCap", None) => vec![op(Ns::Svg, "stroke-linecap", Val::Remove), op(Ns::Draw, "stroke-linejoin", Val::Remove)],
         ("VerticalAlign", Some(v)) => {
+            // Where the words run from top to bottom, the cell is their place across the shape.
+            let (attribute, words) = match edit.down {
+                true => ("textarea-horizontal-align", ["right", "center", "left"]),
+                false => ("textarea-vertical-align", ["top", "middle", "bottom"]),
+            };
             let word = match v.number {
-                Some(0.0) => "top",
-                Some(1.0) => "middle",
-                Some(2.0) => "bottom",
+                Some(0.0) => words[0],
+                Some(1.0) => words[1],
+                Some(2.0) => words[2],
                 _ => return Err("a vertical alignment that is not 0, 1 or 2"),
             };
-            vec![op(Ns::Draw, "textarea-vertical-align", Val::Text(word.into()))]
+            vec![op(Ns::Draw, attribute, Val::Text(word.into()))]
         }
-        ("VerticalAlign", None) => vec![op(Ns::Draw, "textarea-vertical-align", Val::Remove)],
+        ("VerticalAlign", None) => {
+            let attribute = if edit.down { "textarea-horizontal-align" } else { "textarea-vertical-align" };
+            vec![op(Ns::Draw, attribute, Val::Remove)]
+        }
         ("TopMargin" | "BottomMargin" | "LeftMargin" | "RightMargin", _) => {
             // The four paddings are written together, and `fo:padding` they replace is taken out (the row).
             let mut ops = Vec::new();
-            for (name, local) in MARGINS {
+            for (name, local) in if edit.down { DOWN_MARGINS } else { MARGINS } {
                 let held = edit.margins.iter().find(|(n, _)| *n == name).and_then(|(_, v)| v.as_ref());
                 let val = match held {
                     Some(v) => length(v)?,
@@ -374,7 +390,8 @@ fn line_end_ops(cell: &'static str, edit: &StyleEdit) -> Result<Vec<Op>, &'stati
     // The line's weight, in points: 0.75 pt where nothing says (the root style's), and a refusal in words past what a marker is written for.
     let weight_pt = splice::styles::markers::weight_pt(line("LineWeight"))?;
     // The custom end (254) is drawn as number 4's marker and the filled diamond as its own; the cell is carried by the extension, which the caller sees to.
-    let drawn = if edit.diamonds.contains(&arrow_cell) { splice::styles::markers::DIAMOND } else { splice::styles::markers::drawn_as(number) };
+    let diamond = edit.diamonds.iter().find(|(cell, _)| *cell == arrow_cell).map(|(_, marker)| *marker);
+    let drawn = diamond.unwrap_or_else(|| splice::styles::markers::drawn_as(number));
     let plan = splice::styles::markers::plan(drawn, class, weight_pt)?;
     Ok(vec![
         op(Ns::Draw, local_marker, Val::Text(plan.key.name())),

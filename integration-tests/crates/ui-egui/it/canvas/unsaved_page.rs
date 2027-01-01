@@ -31,9 +31,9 @@ const PAGE_CELLS: [(&str, &str, &str, Option<&str>); 12] = [
     ("XRulerDensity", "8*2", "16", None),
 ];
 
-/// A page whose cells are [`PAGE_CELLS`], each a formula with its value saved beside it or not.
+/// A page whose cells are [`PAGE_CELLS`], each a formula with its value saved beside it or not. Auto Size is off: it would make whole sheets of the page at the first edit.
 fn page(saved: bool) -> Document {
-    let mut page = PageBuilder::new();
+    let mut page = PageBuilder::new().cell("DrawingResizeType", "2");
     for (name, formula, value, unit) in PAGE_CELLS {
         let mut cell = Cell::with_formula(formula, saved.then(|| Value::from_text(value)));
         if let Some(unit) = unit {

@@ -71,13 +71,14 @@ fn of_a_master(rows: &str) -> Vec<u8> {
     VsdxBuilder::new().styles(&root_style("")).master(MasterSpec::new(1, "Made").shapes(&walking(5))).page(page("", &shapes).connects(rows)).build()
 }
 
-/// A group whose members 1, 2 and 3 hold nothing of their own: two boxes and the line between them.
+/// A group whose members 1, 2 and 3 hold nothing of their own: two boxes and the line between them. The group holds the 8 that the glued boxes give it (item 1): the reader of an `.odg`
+/// gives that mark to a group that holds none, and the drawing read back would then hold a cell that this one does not.
 fn of_a_member(rows: &str) -> Vec<u8> {
     let frame = cells(&[("PinX", 4.0, ""), ("PinY", 5.0, ""), ("Width", 8.0, ""), ("Height", 10.0, ""), ("LocPinX", 4.0, ""), ("LocPinY", 5.0, "")]);
     let members = [box_with_points(6, 3.0, 8.0), box_with_points(7, 6.0, 5.0), walking(8)].concat();
     let master = format!(r#"<Shape ID="5" Type="Group" LineStyle="0" FillStyle="0" TextStyle="0">{frame}<Shapes>{members}</Shapes></Shape>"#);
     let members = [(1, 6), (2, 7), (3, 8)].map(|(id, of)| format!(r#"<Shape ID="{id}" Type="Shape" MasterShape="{of}"/>"#)).concat();
-    let place = cells(&[("PinX", 4.25, ""), ("PinY", 5.5, "")]);
+    let place = cells(&[("PinX", 4.25, ""), ("PinY", 5.5, ""), ("ObjType", 8.0, "")]);
     let group = format!(r#"<Shape ID="9" Type="Group" Master="1">{place}<Shapes>{members}</Shapes></Shape>"#);
     VsdxBuilder::new().styles(&root_style("")).master(MasterSpec::new(1, "Made").shapes(&master)).page(page("", &group).connects(rows)).build()
 }

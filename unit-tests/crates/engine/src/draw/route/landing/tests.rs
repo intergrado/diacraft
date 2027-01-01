@@ -69,9 +69,12 @@ fn a_shape_that_lands_on_many_connectors_reads_the_page_a_number_of_times_that_d
         let mut steps = vec![("shape.draw", json!({"page": 1, "tool": "rectangle", "points": [[20, 0], [22, height + 1.0]]}))];
         for k in 0..n {
             let y = 0.3 * f64::from(k);
-            steps.push(("shape.draw", json!({"page": 1, "tool": "rectangle", "points": [[0, y], [1, y + 0.2]]})));
-            steps.push(("shape.draw", json!({"page": 1, "tool": "rectangle", "points": [[10, y], [11, y + 0.2]]})));
-            steps.push(("connector.add", json!({"from": {"id": 3 * k + 2, "point": 3}, "to": {"id": 3 * k + 3, "point": 1}})));
+            // Two boxes of the stencil, which hold the points: each is dropped where nothing is (the page has grown past x = 15) and sized to its place.
+            for (id, left) in [(3 * k + 2, 0.0), (3 * k + 3, 10.0)] {
+                steps.push(("shape.drop", json!({"page": 1, "master": "rectangle", "x": 15, "y": 5})));
+                steps.push(("shape.resize", json!({"page": 1, "id": id, "x": left, "y": y, "width": 1.0, "height": 0.2})));
+            }
+            steps.push(("connector.add", json!({"from": {"id": 3 * k + 2, "point": 1}, "to": {"id": 3 * k + 3, "point": 3}})));
         }
         // A connector glued to the tall box makes it an obstacle.
         steps.push(("connector.add", json!({"from": {"id": 1}, "to": {"x": 30, "y": -5}})));
@@ -137,4 +140,33 @@ fn a_connector_that_loses_its_line_jump_goes_round_the_shape_that_lands_on_it() 
         ax.min(bx) < 4.8 && ax.max(bx) > 4.0 && ay.min(by) < 5.8 && ay.max(by) > 5.2
     });
     assert!(!through, "the connector runs through the shape at (4, 5.2) to (4.8, 5.8): {path:?}");
+}
+
+/// On a tree's page: of 40 lines of one slanted leg, a wall that lands on one asks for that one, and a wall beside them, in the box of a leg, asks for none.
+#[test]
+fn a_shape_that_lands_on_one_slanted_leg_of_many_routes_that_line_alone() {
+    use serde_json::json;
+    let mut steps = vec![("page.set_routing", json!({"style": "tree", "direction": "top_to_bottom", "split": false}))];
+    let boxed = |x: f64, y: f64| ("shape.draw", json!({"page": 1, "tool": "rectangle", "points": [[x, y], [x + 0.4, y + 0.3]]}));
+    // Eight to a row: the line of number k goes from the foot of the box at (x, y + 1) to the top of the one at (x + 0.8, y).
+    let place = |k: u32| (1.2 * f64::from(k % 8), 1.5 * f64::from(k / 8));
+    for k in 0..40 {
+        let (x, y) = place(k);
+        steps.extend([boxed(x, y + 1.0), boxed(x + 0.6, y), ("connector.add", json!({"from": {"id": 3 * k + 1}, "to": {"id": 3 * k + 2}}))]);
+    }
+    let wall = 121;
+    steps.push(("shape.draw", json!({"page": 1, "tool": "rectangle", "points": [[0, 7.9], [0.1, 8.0]]})));
+    steps.push(("shape.set_behavior", json!({"ids": [wall], "placement": "route_around"})));
+    let mut s = session_with(&steps);
+    let line = 3 * 19 + 3;
+    let slant = corners(&mut s, line);
+    assert_eq!(slant.len(), 2, "one slanted leg: {slant:?}");
+    let ((x0, y0), (x1, y1)) = (slant[0], slant[1]);
+    // The middle of the leg, and a place in its box a quarter of the way along and three quarters of the way down.
+    for (at, tried) in [((0.75 * x0 + 0.25 * x1, 0.25 * y0 + 0.75 * y1), 0), ((0.5 * (x0 + x1), 0.5 * (y0 + y1)), 1)] {
+        crate::tally::draw::reset();
+        s.execute("shape.place", &json!({"ids": [wall], "x": at.0, "y": at.1})).unwrap();
+        assert_eq!(crate::tally::draw::connectors_attempted(), tried, "the lines routed for a wall at {at:?}");
+    }
+    assert!(corners(&mut s, line).len() > 2, "the line goes round the wall");
 }

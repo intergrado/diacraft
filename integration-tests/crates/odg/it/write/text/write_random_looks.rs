@@ -8,12 +8,13 @@ use std::sync::Arc;
 use diacraft_doc::{
     Cell, CellAddr, CellName, Document, FormulaSlot, Owner, Resolver, Row, RowKey, Section, ShapeRef, SheetRef, Text, TextPart, Value, root_text,
 };
-use diacraft_odg::{WriteError, WriteOptions, write_with};
+use diacraft_odg::{Limits, WriteError, WriteOptions, read, write_with};
 use diacraft_testkit_base::rng::SplitMix;
 
 use crate::support::drawing::Drawing;
+use crate::write::model::text_model::model_text::without_extension;
 use crate::write::plan::write_core::{Open, open, open_bytes, part, real, shape_mut};
-use crate::write::text::write_runs::{id_of, shape, the_shape};
+use crate::write::text::write_runs::{id_of, set_parts, shape, the_shape};
 
 /// What a run's look is made of, and what a paragraph's is.
 const RUN: [&str; 14] = [
@@ -32,6 +33,8 @@ const RUN: [&str; 14] = [
     "AsianFont",
     "LangID",
 ];
+/// The cells that name a face, and the one that shows a bullet, by the section they are in: no attribute of a style says that there is none.
+const NONES: [(&str, &[&str]); 2] = [("Character", &["Font", "AsianFont", "ComplexScriptFont"]), ("Paragraph", &["Bullet"])];
 const PARAGRAPH: [&str; 10] = ["HorzAlign", "Flags", "IndLeft", "IndRight", "IndFirst", "SpBefore", "SpAfter", "SpLine", "Bullet", "BulletStr"];
 
 /// The styles the paragraphs and spans of the file name: an italic paragraph style, one of a size, a span style with a slanted parent, a bold red one and one of a size.
@@ -187,7 +190,7 @@ fn look(res: &Resolver<'_>, at: &SheetRef, section: &str, ix: u32, names: &[&str
             "Strikethru" => format!("{}", on("Strikethru") || on("DoubleStrikethrough")),
             "Color" if value.number() == Some(0.0) => "#000000".to_owned(),
             "Color" => value.text().to_ascii_lowercase(),
-            "Font" | "AsianFont" | "LangID" | "BulletStr" => value.text().to_owned(),
+            "Font" | "AsianFont" | "ComplexScriptFont" | "LangID" | "BulletStr" => value.text().to_owned(),
             _ => format!("{:.4}", value.number().unwrap_or(0.0) + 0.0),
         };
         write!(out, "{name}={shown};").unwrap();
@@ -201,7 +204,7 @@ fn look(res: &Resolver<'_>, at: &SheetRef, section: &str, ix: u32, names: &[&str
 /// Each character of the shape's text with its look and its paragraph's. A line's end shows nothing. In a drawing that states a language for each type of script (`spoken`), a row that names none
 /// is in the language of its letters once it is read, and the language is no part of the look.
 fn looks(doc: &Document, spoken: bool) -> Vec<(char, String, String)> {
-    let run_cells: Vec<&str> = RUN.into_iter().filter(|name| !spoken || *name != "LangID").collect();
+    let run_cells: Vec<&str> = RUN.into_iter().filter(|name| !spoken || *name != "LangID").chain(["ComplexScriptFont"]).collect();
     let res = Resolver::new(doc);
     let page = doc.pages.get(0).unwrap();
     let place = page.shapes.iter().position(|s| s.id == id_of(doc)).unwrap();
@@ -408,6 +411,39 @@ fn a_drawing_that_shows_its_styles(rng: &mut SplitMix) -> Open {
     }
 }
 
+/// A drawing whose styles name faces: the paragraph's, a span's, the parent of a span's, and that of the shape in every second one.
+fn a_drawing_of_faces(rng: &mut SplitMix) -> Open {
+    let faces = r#"fo:font-family="Arial" style:font-family-asian="SimSun""#;
+    let auto = AUTO.replace("fo:font-size=\"20pt\"", &format!("fo:font-size=\"20pt\" {faces}"));
+    let auto = auto.replace("fo:font-weight=\"bold\"", "fo:font-weight=\"bold\" style:font-family-complex=\"Arial\"");
+    let common = COMMON.replace("fo:font-style=\"italic\"", &format!("fo:font-style=\"italic\" {faces}"));
+    let shape_style =
+        r#"<style:style style:name="gr1" style:family="graphic" style:parent-style-name="Faced"><style:graphic-properties/></style:style>"#;
+    let faced = format!("<style:style style:name=\"Faced\" style:family=\"graphic\"><style:text-properties {faces}/></style:style>");
+    let styled = if one_in(rng, 2) { "draw:name=\"x\" draw:style-name=\"gr1\"" } else { "draw:name=\"x\"" };
+    loop {
+        let body = shape("x", "1cm", &markup(rng)).replacen("draw:name=\"x\"", styled, 1);
+        let o = open(&Drawing::a4().auto(&auto).auto(shape_style).common(&common).common(&faced).page(&body));
+        if !glyphs(&o.doc).is_empty() {
+            return o;
+        }
+    }
+}
+
+/// Gives every row each of the cells of [`NONES`], as the rows that the text commands make hold them: "none" more often than not.
+fn put_nones(rng: &mut SplitMix, o: &mut Open) {
+    for (section, names) in NONES {
+        let mut rows = rows_of(o, section);
+        for row in &mut rows {
+            for name in names {
+                let value = Value::from_text(pick(rng, if *name == "Bullet" { &["0", "0", "1"] } else { &["0", "0", "DejaVu Sans"] }));
+                row.cells.insert(CellName::new(name), Cell::constant(value));
+            }
+        }
+        put_rows(o, section, rows);
+    }
+}
+
 /// What the text of `o` lost in the drawing `back`, which is `o` saved and read again.
 fn lost_in(o: &Open, back: &Open) -> Vec<String> {
     let spoken = part(&o.bytes, "styles.xml").contains("style:language-asian");
@@ -475,5 +511,89 @@ fn a_text_that_rides_is_edited_after_it_is_opened_again() {
         let mut o = open_bytes(saved.bytes.clone());
         edit_text(rng, &mut o);
         saved_into_the_file(&o)
+    });
+}
+
+/// Rows that name no face and show no bullet stay so over the styles of the file that name faces, in the file, in a drawing written anew, and in one written anew from the file.
+#[test]
+fn a_random_text_of_no_face_over_styles_that_name_one_keeps_each_look() {
+    lost(40_001, 300, |rng| {
+        let mut o = a_drawing_of_faces(rng);
+        put_random_text(rng, &mut o);
+        put_nones(rng, &mut o);
+        let into = open_bytes(real(&o.doc, &o.bytes, &o.index)?.bytes);
+        let mut all = lost_in(&o, &into);
+        let mut content = told(&into.bytes);
+        for (what, from) in [("written anew", &o), ("written anew from the file", &into)] {
+            let anew = open_bytes(write_with(&from.doc, None, &WriteOptions::default())?.bytes);
+            let differences = lost_in(&o, &anew);
+            if !differences.is_empty() {
+                write!(content, "\n{what}:\n{}", told(&anew.bytes)).unwrap();
+            }
+            all.extend(differences.into_iter().map(|difference| format!("{what}: {difference}")));
+        }
+        Ok((all, content))
+    });
+}
+
+/// Each letter of the shape's text that is no field's, with the language its row gives it.
+fn languages(doc: &Document) -> Vec<(char, String)> {
+    let res = Resolver::new(doc);
+    let page = doc.pages.get(0).unwrap();
+    let place = page.shapes.iter().position(|s| s.id == id_of(doc)).unwrap();
+    let at = SheetRef::Shape(ShapeRef::top(Owner::Page(page.id), u32::try_from(place).unwrap()));
+    let (mut row, mut out) = (0, Vec::new());
+    for part in the_shape(doc).text.iter().flat_map(|t| t.parts.iter()) {
+        match part {
+            TextPart::Cp(ix) => row = *ix,
+            TextPart::Chars(c) => {
+                let cell = res.resolve_or_root(&at, &CellAddr::in_row("Character", None, RowKey::Ix(row), "LangID")).and_then(|r| r.value.cell);
+                let tag = cell.and_then(|c| c.value.clone()).map_or_else(String::new, |v| v.text().to_owned());
+                out.extend(c.chars().map(|letter| (letter, tag.clone())));
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+/// A row of a section of the cell `name`.
+fn one_cell(ix: u32, name: &str, cell: Cell) -> Row {
+    Row { ix: Some(ix), cells: [(CellName::new(name), cell)].into_iter().collect(), ..Row::default() }
+}
+
+/// Rows of one language each, and stretches of letters of one script with fields among them whose letters are of another: written anew, each letter but a field's has the language of its row, as a
+/// program that reads only the standard's markup finds it.
+#[test]
+fn random_letters_beside_fields_keep_their_language() {
+    const TAGS: [&str; 4] = ["de-DE", "zh-CN", "ar-SA", "he-IL"];
+    lost(50_001, 300, |rng| {
+        let mut o = open(&Drawing::a4().page(&shape("x", "1cm", "<text:p>x</text:p>")));
+        let tags: Vec<&str> = (0..=rng.below(3)).map(|_| pick(rng, &TAGS)).collect();
+        let rows = (0u32..).zip(&tags).map(|(ix, tag)| one_cell(ix, "LangID", Cell::constant(Value::from_text(tag))));
+        put_rows(&mut o, "Character", rows.collect());
+        let (mut parts, mut wanted, mut fields) = (Vec::new(), Vec::new(), Vec::new());
+        for _ in 0..=rng.below(5) {
+            let row = rng.below(tags.len());
+            let script = pick(rng, &LETTERS[..4]);
+            let letters: String = (0..=rng.below(4)).map(|_| pick(rng, script)).collect();
+            wanted.extend(letters.chars().map(|letter| (letter, tags[row].to_owned())));
+            parts.push(TextPart::Cp(u32::try_from(row).unwrap()));
+            parts.push(TextPart::Chars(Arc::from(letters)));
+            if one_in(rng, 2) {
+                let other = pick(rng, &LETTERS[..4]);
+                let shown: String = (0..=rng.below(12)).map(|_| pick(rng, other)).collect();
+                let ix = u32::try_from(fields.len()).unwrap();
+                fields.push(one_cell(ix, "Value", Cell::with_formula("FILENAME()", None)));
+                parts.push(TextPart::Fld { ix, text: Arc::from(shown) });
+            }
+        }
+        put_rows(&mut o, "Field", fields);
+        set_parts(&mut o, parts);
+        let saved = write_with(&o.doc, None, &WriteOptions::default())?;
+        let (back, _) = read(&without_extension(&saved.bytes), &Limits::default()).unwrap_or_else(|e| panic!("{e}"));
+        let found = languages(&back);
+        let differences = if found == wanted { Vec::new() } else { vec![format!("{wanted:?} is {found:?}")] };
+        Ok((differences, told(&saved.bytes)))
     });
 }

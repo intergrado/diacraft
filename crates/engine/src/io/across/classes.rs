@@ -68,6 +68,8 @@ impl Classes {
 pub(crate) fn plain(writer_class: &str) -> Option<Class> {
     Some(match writer_class {
         "package parts" => Class::UnknownParts,
+        // The rules and the issues of diagram validation: no word of the vocabulary names them.
+        "diagram validation" => Class::DocumentData,
         other => Class::ALL.into_iter().find(|class| class.word() == other)?,
     })
 }

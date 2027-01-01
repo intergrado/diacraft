@@ -9,6 +9,7 @@
 
 mod text;
 
+use diacraft_i18n::{filled, tl};
 use text::Text;
 
 use diacraft_engine::doc::Document;
@@ -67,13 +68,13 @@ pub(super) fn tab(ui: &mut Ui, t: &Tokens, dialog: &mut Dialog, seen: &mut Vec<(
     let small = |ui: &mut Ui, words: &str, colour: egui::Color32| {
         ui.add(egui::Label::new(RichText::new(words).font(theme::font(size::LABEL - 1.0)).color(colour)).wrap());
     };
-    small(ui, "What a screen reader says in place of the page. OK writes both texts to the page.", t.text_dim);
+    small(ui, tl!("What a screen reader says in place of the page. OK writes both texts to the page."), t.text_dim);
     ui.add_space(6.0);
     let alt = &mut dialog.alt;
     let focus = std::mem::take(&mut alt.focus_title);
     for (which, label, access, name, rows) in [
-        (0, "Title", "Page alt text title", TITLE_BOX, None),
-        (1, "Description", "Page alt text description", DESCRIPTION_BOX, Some(DESCRIPTION_ROWS)),
+        (0, tl!("Title"), tl!("Page alt text title"), TITLE_BOX, None),
+        (1, tl!("Description"), tl!("Page alt text description"), DESCRIPTION_BOX, Some(DESCRIPTION_ROWS)),
     ] {
         ui.label(RichText::new(label).font(theme::font(size::LABEL)).color(t.text));
         let text = if which == 0 { &mut alt.title } else { &mut alt.description };
@@ -95,14 +96,11 @@ pub(super) fn tab(ui: &mut Ui, t: &Tokens, dialog: &mut Dialog, seen: &mut Vec<(
         let typed = text.shown.chars().count();
         if enabled {
             let full = typed >= BOX_CHARS;
-            let words = if full {
-                format!("{typed} of {BOX_CHARS} characters: the box takes no more.")
-            } else {
-                format!("{typed} of {BOX_CHARS} characters")
-            };
+            let words = if full { tl!("{typed} of {most} characters: the box takes no more.") } else { tl!("{typed} of {most} characters") };
+            let words = filled(words, &[("typed", &typed.to_string()), ("most", &BOX_CHARS.to_string())]);
             small(ui, &words, if full { t.notice_text } else { t.text_dim });
             if text.formula && text.shown == text.was {
-                small(ui, "A formula sets this text. Typing replaces it with the text typed.", t.text_dim);
+                small(ui, tl!("A formula sets this text. Typing replaces it with the text typed."), t.text_dim);
             }
         } else if let Some(words) = &text.read_only {
             small(ui, words, t.notice_text);

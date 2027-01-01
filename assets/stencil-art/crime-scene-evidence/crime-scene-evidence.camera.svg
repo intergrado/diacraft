@@ -1,0 +1,9 @@
+<svg data-line="drawn" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20.00 30.00">
+<path class="outline" d="M 8 11 L 7 8 H 11 L 13 11 V 14 H 8 Z" fill="white" stroke="black" stroke-width="0.69" stroke-linecap="round" stroke-linejoin="round"/>
+<path class="outline" d="M 4 2 H 14 C 15 2 15.5 2.5 15.5 3.3 V 8 H 3 V 3.5 C 3 2.5 3.3 2 4 2 Z" fill="white" stroke="black" stroke-width="0.69" stroke-linecap="round" stroke-linejoin="round"/>
+<path class="outline" d="M 4.8 3.6 H 13.7 V 6.3 H 4.8 Z" fill="white" stroke="black" stroke-width="0.69" stroke-linecap="round" stroke-linejoin="round"/>
+<path class="outline" d="M 1 14.5 H 3 V 12.5 H 6 V 14.5 H 8 L 9 12 H 13 L 14 14.5 H 18 C 19 14.5 19.5 15 19.5 16 V 27.5 C 19.5 28.5 19 29 18 29 H 2 C 1 29 0.5 28.5 0.5 27.5 V 16 C 0.5 15.3 0.6 14.8 1 14.5 Z" fill="white" stroke="black" stroke-width="0.69" stroke-linecap="round" stroke-linejoin="round"/>
+<path class="outline" d="M 4.75 21.7 A 5.25 5.25 0 1 1 15.25 21.7 A 5.25 5.25 0 1 1 4.75 21.7 Z" fill="white" stroke="black" stroke-width="0.69" stroke-linecap="round" stroke-linejoin="round"/>
+<path class="outline" d="M 6.45 21.7 A 3.55 3.55 0 1 1 13.55 21.7 A 3.55 3.55 0 1 1 6.45 21.7 Z" fill="white" stroke="black" stroke-width="0.69" stroke-linecap="round" stroke-linejoin="round"/>
+<path class="outline" d="M 2 16.3 H 4.5 V 17.9 H 2 Z" fill="white" stroke="black" stroke-width="0.69" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

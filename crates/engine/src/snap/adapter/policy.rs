@@ -27,7 +27,9 @@ pub(in crate::snap) struct Policy {
     pub locked_places: cs::TravelPlaces,
     /// Places stop an arrow key where they lie on the line it travels along.
     pub nudge_places: cs::TravelPlaces,
-    /// A turned shape lines up by its own sides with the like sides of shapes turned the same way and with slanted guides parallel to them, and a turned or flipped shape's resize
+    /// An arrow key stops where a side of the box comes to a tick of the ruler or a line of the grid, or at a guide, and at no other shape or line of the page.
+    pub press_takes_steps: bool,
+    /// A turned shape lines up by its own sides with the like sides of shapes turned the same way, and a turned or flipped shape's resize
     /// snaps along its own axes: the objects offer their own lines, the library's own directions are on, and a call that is told its subject's frame
     /// ([`Extras::frame`](crate::snap::Extras::frame)) is asked by it.
     pub turned_sides: bool,
@@ -35,6 +37,10 @@ pub(in crate::snap) struct Policy {
     pub points_to_guides: bool,
     /// The lines of the room of the container the subject would join are targets of the dynamic grid (`room.rs`).
     pub room_lines: bool,
+    /// A box that is placed is pulled to no connection point, vertex or crossing of another shape: only their handles and outlines, the guides and the lines pull it.
+    pub boxes_meet_no_points: bool,
+    /// A guide in reach of a box that is placed goes before every place of another shape (`guides_first.rs`).
+    pub guides_first: bool,
 }
 
 impl Policy {
@@ -57,11 +63,15 @@ impl Policy {
         path_boxes: true,
         locked_places: cs::TravelPlaces::OnLine,
         nudge_places: cs::TravelPlaces::OnLine,
-        // A turned shape lines up by its own sides and snaps to slanted guides parallel to them.
+        press_takes_steps: true,
+        // A turned shape lines up by its own sides.
         turned_sides: true,
         // A connection point of the shape lines up with a guide as its edges do, and the dynamic grid draws the room of a container.
         points_to_guides: true,
         room_lines: true,
+        // A dragged shape passes other shapes' points, and goes to a guide before a handle or an outline.
+        boxes_meet_no_points: true,
+        guides_first: true,
     };
 }
 

@@ -585,8 +585,8 @@ fn until_ready(w: &mut Window) {
 fn a_release_and_an_arrow_press_on_a_ready_page_of_ten_thousand_shapes_build_nothing_on_the_windows_thread() {
     let dir = TempDir::new("ready-ten-thousand");
     let mut w = crowded_window(&dir, 10_000);
-    // Shape 1054 is the 0.08 inch square with its lower left at (5.5, 1.2).
-    let id = 1054;
+    // Shape 9054 is the 0.08 inch square with its lower left at (5.5, 1.2): it lies over shape 1054, and the pointer reaches the whole page.
+    let id = 9054;
     let from = at(&w, 5.54, 1.24);
     for _ in 0..3 {
         move_to(&mut w, from);

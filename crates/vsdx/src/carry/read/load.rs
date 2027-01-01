@@ -1,14 +1,15 @@
-//! The blobs an item names: the macro parts a file that allows none leaves out, and one record's load.
+//! The blobs an item names: the macro parts a file that allows none leaves out, and one record's load. And what is left of a shape's item that no longer matches.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use diacraft_doc::is_macro_name;
+use diacraft_doc::stamp::Stamp;
+use diacraft_doc::{Document, MemberMark, Shape, is_macro_name};
 use diacraft_opc::xml::El;
-use diacraft_sheetxml::model::{BlobRecord, stamp_of_bytes};
-use diacraft_sheetxml::price::arc_str;
+use diacraft_sheetxml::model::{BlobRecord, decode_shape, stamp_of_bytes};
 
-use super::Parts;
+use super::{Decoded, Drop, Item, NoBlobs, Parts, State, shape_at, shape_at_mut, shape_copies, stamped};
+use crate::carry::{shell, stamp};
 use crate::read::reader::Reader;
 
 /// What loading one blob record gave.
@@ -34,23 +35,15 @@ impl Reader<'_> {
         let Some(row) = parts.by_id.get(record.path.as_str()) else {
             return BlobLoad::Missing;
         };
-        let Some(bytes) = row.target.as_deref().and_then(|target| self.bytes_of(target)) else {
+        // What the record says it is: the size first, which costs nothing; the stamp of the bytes is the codec's to check as it takes them.
+        let Some(target) = row.target.as_deref().filter(|target| self.has_part(target) && self.len_of(target) as u64 == record.size) else {
             return BlobLoad::Missing;
         };
-        // What the record says it is: the size first, which costs nothing; the stamp of the bytes is the codec's to check as it takes them.
-        if u64::try_from(bytes.len()).ok() != Some(record.size) {
-            return BlobLoad::Missing;
-        }
         let copy = match parts.copies.get(&record.path) {
             Some(copy) => copy.clone(),
             None => {
                 // Charged first, as every byte the model keeps is.
-                let made = if self.take_exact(arc_str(bytes.len())).is_ok() {
-                    crate::work::carry_blob_bytes(bytes.len());
-                    Some(Arc::<[u8]>::from(bytes))
-                } else {
-                    None
-                };
+                let made = self.blob_of(target, record.size);
                 parts.copies.insert(record.path.clone(), made.clone());
                 if made.is_none() {
                     return BlobLoad::Unaffordable;
@@ -64,6 +57,44 @@ impl Reader<'_> {
             BlobLoad::Loaded(copy)
         } else {
             BlobLoad::Missing
+        }
+    }
+
+    /// Drops the item of shape `id`, which was changed after the item was written. Words another program had hidden have no place to go back to in a text that was changed: they are left
+    /// out, and the person is told. **The mark of a table's cell stays when only its words changed** ([`stamp::FP_BUT_WORDS`]), and nothing else of the item does.
+    pub(super) fn drop_shape_item(&mut self, doc: &mut Document, spot: (bool, usize, &[u32]), item: &Item<'_>, id: u32, state: &mut State) {
+        if item.fragment.children_named("text").any(|text| text.child("hidden").is_some()) {
+            self.notes.warn("diacraft_hidden_words_stale", || {
+                format!("words that another program had hidden in shape {id} are left out: the shape was changed after DiaCraft saved them")
+            });
+        }
+        self.drop_item(Drop::Stale);
+        self.keep_cell_mark(doc, spot, item, state);
+    }
+
+    /// Puts the mark of `item` back on the shape at `spot` (in a master or a page, which one, and its place) when the item says the shape without its words and the shape still is that.
+    fn keep_cell_mark(&mut self, doc: &mut Document, (in_master, at, place): (bool, usize, &[u32]), item: &Item<'_>, state: &mut State) {
+        let Some(said) = item.wrapper.attr(stamp::FP_BUT_WORDS).and_then(Stamp::parse) else { return };
+        let list = if in_master { doc.masters.get(at).map(|m| &m.shapes) } else { doc.pages.get(at).map(|p| &p.shapes) };
+        let Some(shape) = list.and_then(|list| shape_at(list, place)) else { return };
+        if stamped(state, |stamps| stamp::shape_stamp_but_words(shape, stamps)) != said {
+            return;
+        }
+        let fragment = item.fragment;
+        // An item that does not decode is dropped whole, as it already is.
+        let Decoded::Made(decoded, _) = self.decode_in(|budget, notes| decode_shape(fragment, &NoBlobs, budget, notes)) else { return };
+        let Some(mark) = cell_mark(&decoded) else { return };
+        if !self.copy_charge(state, shape_copies(shape, &mark)) {
+            return;
+        }
+        let root = if in_master {
+            doc.masters.get_mut(at).map(|m| &mut Arc::make_mut(m).shapes)
+        } else {
+            doc.pages.get_mut(at).map(|p| &mut Arc::make_mut(p).shapes)
+        };
+        if let Some(shape) = root.and_then(|list| shape_at_mut(list, place)) {
+            // A held value alone names no place that the shape could lack.
+            let _ = shell::shape_put(shape, &mark, &[]);
         }
     }
 
@@ -90,6 +121,14 @@ impl Reader<'_> {
             });
         }
     }
+}
+
+/// A shape that holds nothing but the mark of a table's cell that `decoded` holds, when it holds one.
+fn cell_mark(decoded: &Shape) -> Option<Shape> {
+    let Some(mark @ MemberMark::Cell(_)) = MemberMark::of(&decoded.ext.get()?.odf) else { return None };
+    let mut alone = Shape::default();
+    alone.ext.make_mut().odf.held.push(mark.held());
+    Some(alone)
 }
 
 /// The blob numbers of macro parts that no other part names, when the file's type allows no macros.

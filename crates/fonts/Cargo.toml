@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
-description = "DiaCraft fonts: the font database (system, optional craft-fonts and bundled faces), stand-ins for names that are missing, metrics, outlines and shaping"
+description = "DiaCraft fonts: the font database (system, optional craft-fonts and bundled faces), stand-ins for names that are missing, metrics, outlines, shaping and Unicode's blocks"
 publish = false
 autotests = false
 

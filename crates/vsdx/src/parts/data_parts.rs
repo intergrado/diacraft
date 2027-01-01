@@ -6,7 +6,9 @@
 //! * **A workbook's connection** is an OLE DB connection whose extended properties say `Excel`; its command selects one worksheet (a name that ends in `$`), range (the sheet, `$` and the
 //!   cells) or named range, in backquotes or brackets. A command of any other form makes the data set read only.
 //! * **A text file's connection** is one whose extended properties say `text`: the data source is the folder and the command's table the file's name, with the last point of the name
-//!   written as `#`. `FileName` names the file only when it is no connection file (`.odc`) and the data source and the table do not say otherwise.
+//!   written as `#`. `FileName` gives the file when they name none, and its spelling when it is that file; a connection file (`.odc`) never does.
+
+mod text_file;
 
 use std::collections::{HashMap, HashSet};
 
@@ -15,6 +17,8 @@ use diacraft_doc::data_sets::{ColumnType, Connection, DataSet, MAX_DATA_COLUMNS,
 use diacraft_opc::xml::{El, Node};
 
 use crate::ns::{Scope, VIS};
+
+use text_file::{split_path, table_of_file, text_file_path};
 
 /// The most bytes of one data part that is read, and written: a rowset of 16,384 rows of a hundred short values is under this.
 pub(crate) const MAX_DATA_PART_BYTES: u64 = 64 * 1024 * 1024;
@@ -253,64 +257,6 @@ fn table_of_selection(source: &Source) -> String {
     match selection.rsplit_once('!') {
         Some((sheet, cells)) => format!("{}${cells}", unquote_sheet(sheet)),
         None => format!("{}$", unquote_sheet(selection)),
-    }
-}
-
-/// The folder and the file name of a path of either system.
-fn split_path(path: &str) -> (String, &str) {
-    match path.rfind(['/', '\\']) {
-        Some(at) => {
-            let (folder, file) = (path.get(..at).unwrap_or_default(), path.get(at.saturating_add(1)..).unwrap_or_default());
-            let folder = if folder.is_empty() || folder.ends_with(':') { path.get(..at.saturating_add(1)).unwrap_or(folder) } else { folder };
-            (folder.to_owned(), file)
-        }
-        None => (".".to_owned(), path),
-    }
-}
-
-/// The file a table of a text connection names: the provider writes the last point of a file's name as `#`, so a table whose last `#` stands after its last point is that file with the
-/// point put back, and any other table is the file's name as it is.
-fn file_of_table(table: &str) -> String {
-    let Some(hash) = table.rfind('#') else { return table.to_owned() };
-    if table.rfind('.').is_some_and(|dot| dot > hash) {
-        return table.to_owned();
-    }
-    match (table.get(..hash), table.get(hash.saturating_add(1)..)) {
-        (Some(stem), Some(extension)) => format!("{stem}.{extension}"),
-        _ => table.to_owned(),
-    }
-}
-
-/// The table of a text connection that names `file`: the inverse of [`file_of_table`], the last point of the name written as `#`.
-fn table_of_file(file: &str) -> String {
-    let Some(dot) = file.rfind('.') else { return file.to_owned() };
-    match (file.get(..dot), file.get(dot.saturating_add(1)..)) {
-        (Some(stem), Some(extension)) => format!("{stem}#{extension}"),
-        _ => file.to_owned(),
-    }
-}
-
-/// Whether `path` names a connection file (`.odc`), which holds a connection and is no data.
-fn is_connection_file(path: &str) -> bool {
-    path.rsplit_once('.').is_some_and(|(_, extension)| extension.eq_ignore_ascii_case("odc"))
-}
-
-/// A folder and a file name as a path, with the separator the folder uses.
-fn join_path(folder: &str, file: &str) -> String {
-    let separator = if folder.contains('\\') { '\\' } else { '/' };
-    format!("{}{separator}{file}", folder.trim_end_matches(['/', '\\']))
-}
-
-/// The file a text connection names: the folder of the data source and the file of the command's table. `FileName` is the file when the data source and the table name none, and when
-/// it names the file they name, so that the spelling of its path is kept; a connection file in it is never the file.
-fn text_file_path(file_name: &str, data_source: &str, table: Option<&str>) -> Option<String> {
-    let named = Some(file_name).filter(|name| !name.is_empty() && !is_connection_file(name));
-    let found = table.filter(|_| !data_source.is_empty()).map(file_of_table).map(|file| (join_path(data_source, &file), file));
-    match (named, found) {
-        (Some(name), Some(_)) if table.is_some_and(|table| table_of_file(split_path(name).1) == table) => Some(name.to_owned()),
-        (_, Some((path, _))) => Some(path),
-        (Some(name), None) => Some(name.to_owned()),
-        (None, None) => None,
     }
 }
 

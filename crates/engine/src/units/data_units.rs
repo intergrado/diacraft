@@ -5,34 +5,41 @@
 //! or radians. The codes of Deg-Min-Sec, Min-Sec and an angle's Seconds are not known yet, so those three entries are listed, greyed, and the command takes
 //! none for them. When a reading gives them, [`UnitCode::Unknown`] becomes a [`UnitCode::Code`] here and nothing else changes.
 
+use diacraft_i18n::nc_;
+
 /// The Measurement units list of a number column, in its order (the order is the one read on 2026-12-13). The first is the default.
 pub const NUMBER_UNITS: [DataUnit; 21] = [
-    DataUnit { name: "None", code: UnitCode::Plain },
-    coded("Inches", "IN_F"),
-    coded("Feet and Inches", "F_I"),
-    coded("Yards", "YD"),
-    coded("Miles", "MI_F"),
-    coded("Inches (decimal)", "IN"),
-    coded("Feet (decimal)", "FT"),
-    coded("Miles (decimal)", "MI"),
-    coded("Millimeters", "MM"),
-    coded("Centimeters", "CM"),
-    coded("Meters", "M"),
-    coded("Kilometers", "KM"),
-    coded("Picas", "P"),
-    coded("Points", "PT"),
-    coded("Ciceros", "C"),
-    coded("Didots", "D"),
-    coded("Degrees", "DEG"),
-    unknown("Deg-Min-Sec"),
-    unknown("Min-Sec"),
-    unknown("Seconds"),
-    coded("Radians", "RAD"),
+    DataUnit { name: nc_!("unit", "None"), code: UnitCode::Plain },
+    coded(nc_!("unit", "Inches"), "IN_F"),
+    coded(nc_!("unit", "Feet and Inches"), "F_I"),
+    coded(nc_!("unit", "Yards"), "YD"),
+    coded(nc_!("unit", "Miles"), "MI_F"),
+    coded(nc_!("unit", "Inches (decimal)"), "IN"),
+    coded(nc_!("unit", "Feet (decimal)"), "FT"),
+    coded(nc_!("unit", "Miles (decimal)"), "MI"),
+    coded(nc_!("unit", "Millimeters"), "MM"),
+    coded(nc_!("unit", "Centimeters"), "CM"),
+    coded(nc_!("unit", "Meters"), "M"),
+    coded(nc_!("unit", "Kilometers"), "KM"),
+    coded(nc_!("unit", "Picas"), "P"),
+    coded(nc_!("unit", "Points"), "PT"),
+    coded(nc_!("unit", "Ciceros"), "C"),
+    coded(nc_!("unit", "Didots"), "D"),
+    coded(nc_!("unit", "Degrees"), "DEG"),
+    unknown(nc_!("unit", "Deg-Min-Sec")),
+    unknown(nc_!("unit", "Min-Sec")),
+    unknown(nc_!("unit", "Seconds")),
+    coded(nc_!("unit", "Radians"), "RAD"),
 ];
 
 /// The Duration units list of a duration column, in its order (the order is the one read on 2026-12-13).
-pub const DURATION_UNITS: [DataUnit; 5] =
-    [coded("Days", "ED"), coded("Weeks", "EW"), coded("Hours", "EH"), coded("Minutes", "EM"), coded("Seconds", "ES")];
+pub const DURATION_UNITS: [DataUnit; 5] = [
+    coded(nc_!("unit", "Days"), "ED"),
+    coded(nc_!("unit", "Weeks"), "EW"),
+    coded(nc_!("unit", "Hours"), "EH"),
+    coded(nc_!("unit", "Minutes"), "EM"),
+    coded(nc_!("unit", "Seconds"), "ES"),
+];
 
 /// The unit a duration column with none is in: days.
 pub const DEFAULT_DURATION_UNIT: &str = "ED";

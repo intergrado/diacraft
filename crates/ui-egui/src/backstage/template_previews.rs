@@ -2,13 +2,16 @@
 //! words, shown in the window of the Quayside Folio frame ([`crate::template_art`]) on the template's tile and on its detail.
 //!
 //! They are files, not drawn here: `cargo xtask previews` makes each one from the template's recipe (`crates/engine/src/template/previews.txt`)
-//! with DiaCraft's own renderer when a recipe changes; the files in `crates/ui-egui/previews/` are built into the program by the
-//! generated `table`, and `cargo xtask previews --check` holds them to their recipes. A file is a palette PNG holding the picture at twice
+//! with DiaCraft's own renderer when a recipe changes; the files in `crates/ui-egui/previews/` are built into the desktop programs by the
+//! generated `table`, and `cargo xtask previews --check` holds them to their recipes. The web module carries none: they are one file of its site
+//! (`pack`), which the window asks its host for the first time a tile of theirs is drawn, and until it is here, or when it cannot be had, the tile
+//! shows the diagram of a template with no picture. A file is a palette PNG holding the picture at twice
 //! the tile's size ([`TWICE`]) on top and at the tile's size ([`ONCE`]) under it at the left, the layout the generator writes
 //! (`apps/diacraft-stencil-gen/src/previews/picture.rs`). The window decodes a picture the first time it is shown at a size, keeps that
 //! texture for as long as it runs and shows the size that fits ([`shown_size`]); a template with no picture, or a file that does not
 //! read, shows the frame's own diagram.
 
+mod pack;
 mod table;
 
 use std::collections::HashMap;
@@ -16,6 +19,8 @@ use std::io::Cursor;
 use std::sync::{Arc, Mutex};
 
 use egui::{ColorImage, Context, Id, Painter, Rect, TextureHandle, TextureOptions, pos2, vec2};
+
+use crate::host::asset_host::{Asset, Fetch, Source};
 
 /// The picture at the tile's size, and at twice it, in pixels, as the generator draws them.
 pub const ONCE: [usize; 2] = [112, 70];
@@ -30,9 +35,22 @@ struct Loaded(Arc<Mutex<Kept>>);
 /// A texture made of a picture, by template and size (`true` for twice the tile's size); `None` for a file that did not read, which is not read again.
 type Kept = HashMap<(String, bool), Option<TextureHandle>>;
 
-/// The PNG of the picture of the template `id` (a `template.list` id), if it has one.
+/// The PNG of the picture of the template `id` (a `template.list` id), if it has one. The web build has the ids alone and no bytes: its window reads the pictures from
+/// the file it fetches.
 pub fn png(id: &str) -> Option<&'static [u8]> {
     table::PREVIEWS.iter().find(|(template, _, _)| *template == id).map(|(_, _, png)| *png)
+}
+
+/// The file of every picture of the table, as the web build fetches it: the desktop programs make it of their own copies when something asks for the asset.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn file() -> Vec<u8> {
+    pack::pack(&table::PREVIEWS.iter().map(|(template, _, png)| (*template, *png)).collect::<Vec<_>>())
+}
+
+/// Whether the picture of the template `id` is here to be shown. A template with one asks the window's host for the file of the pictures (the first time, the
+/// host starts to get it).
+pub(crate) fn ready(ctx: &Context, source: &Source, id: &str) -> bool {
+    png(id).is_some() && matches!(source.get(ctx, Asset::TemplatePreviews), Fetch::Ready(file) if pack::find(file.as_slice(), id).is_some())
 }
 
 /// The two pictures of a file, the one at the tile's size first; `None` for bytes that are no PNG, or not of the generator's layout.
@@ -67,15 +85,17 @@ pub fn decode(bytes: &[u8]) -> Option<(ColorImage, ColorImage)> {
     Some((ColorImage::from_rgba_premultiplied(ONCE, &opaque(&once)), ColorImage::from_rgba_premultiplied(TWICE, &opaque(twice))))
 }
 
-/// The texture of the picture of `id` at the tile's size or at twice it, made the first time it is asked for.
-fn texture(ctx: &Context, id: &str, twice: bool) -> Option<TextureHandle> {
+/// The texture of the picture of `id` at the tile's size or at twice it, made the first time it is asked for and the pictures are here.
+fn texture(ctx: &Context, source: &Source, id: &str, twice: bool) -> Option<TextureHandle> {
     let loaded = ctx.data_mut(|d| d.get_temp_mut_or_default::<Loaded>(Id::unique("template_previews")).clone());
     let key = (id.to_owned(), twice);
     if let Some(kept) = loaded.0.lock().ok()?.get(&key) {
         return kept.clone();
     }
+    // Nothing is kept while the file is on its way: it is asked for again when the tile is drawn again.
+    let Fetch::Ready(file) = source.get(ctx, Asset::TemplatePreviews) else { return None };
     // Decoded and made outside the lock of the context: making a texture takes it.
-    let made = png(id).and_then(decode).map(|(once, large)| {
+    let made = pack::find(file.as_slice(), id).and_then(decode).map(|(once, large)| {
         let name = format!("template-picture-{id}-{}", if twice { 2 } else { 1 });
         ctx.load_texture(name, if twice { large } else { once }, TextureOptions::LINEAR)
     });
@@ -101,15 +121,15 @@ pub fn shown_size(window: Rect, pixels_per_point: f32) -> (egui::Vec2, bool) {
     (if nearly(own(TWICE)) { own(TWICE) } else { fit }, true)
 }
 
-/// Paints the picture of the template `id` centred in the frame's `window`. → whether it did: `false` for a template with no picture or one whose file does
-/// not read, and then nothing is painted.
-pub fn paint(painter: &Painter, window: Rect, id: &str) -> bool {
+/// Paints the picture of the template `id` centred in the frame's `window`. → whether it did: `false` for a template with no picture, one whose file does
+/// not read and one that is not here yet, and then nothing is painted.
+pub(crate) fn paint(painter: &Painter, window: Rect, source: &Source, id: &str) -> bool {
     if png(id).is_none() || !window.is_finite() || window.width() <= 0.0 || window.height() <= 0.0 {
         return false;
     }
     let ppp = painter.pixels_per_point();
     let (size, twice) = shown_size(window, ppp);
-    let Some(texture) = texture(painter.ctx(), id, twice) else { return false };
+    let Some(texture) = texture(painter.ctx(), source, id, twice) else { return false };
     // On whole pixels, so that a picture shown at its own pixels is not blurred.
     let corner = window.center() - size / 2.0;
     let corner = pos2((corner.x * ppp).round() / ppp, (corner.y * ppp).round() / ppp);

@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use diacraft_doc::data_sets::{Cell, DataSet, Key, MAX_DATA_COLUMNS, Source};
+use diacraft_doc::data_sets::{Cell, ColumnType, DataSet, Key, MAX_DATA_COLUMNS, Source};
 use serde_json::Value;
 
 use super::read_files::{can_read, read_again, request_of};
@@ -74,11 +74,13 @@ fn new_source(set: &DataSet, key: &Key, value: &Value, cmd: &str) -> Result<Pick
     let file = data_import::load(&request).map_err(|e| file_problem(cmd, None, e))?;
     let read = data_import::reread(&request, &file, set.columns()).map_err(|e| file_problem(cmd, Some(&file), e))?;
     if read.gone.len() == set.columns().len() {
+        // i18n: A data set is a table of data that shapes are linked to.
         return Err(failed(cmd, "the file has none of the data set's columns"));
     }
     if let Key::Columns(named) = key
         && let Some(missing) = named.iter().find(|identity| read.gone.contains(identity))
     {
+        // i18n: The key is the column that tells one row of the data from another.
         return Err(failed(cmd, format!("the key column \"{}\" is not in that file: give another key too", shown(missing))));
     }
     let present: Vec<Arc<str>> = set.columns().iter().filter(|c| !read.gone.contains(&c.identity)).map(|c| Arc::clone(&c.identity)).collect();
@@ -105,22 +107,16 @@ fn new_source(set: &DataSet, key: &Key, value: &Value, cmd: &str) -> Result<Pick
 
 /// The rows left out at import told apart by the key `key` instead of the key the set has: `rows` are the file's rows, among which the old key finds them.
 fn left_out_by(set: &DataSet, key: &Key, entries: &[Vec<Arc<str>>], rows: &[Vec<Cell>]) -> Vec<Vec<Arc<str>>> {
-    let places: Vec<usize> = match key {
+    let places: Vec<(usize, ColumnType)> = match key {
         Key::RowOrder => Vec::new(),
-        Key::Columns(named) => {
-            named.iter().filter_map(|identity| set.columns().iter().position(|c| c.identity == *identity)).take(MAX_DATA_COLUMNS).collect()
-        }
+        Key::Columns(named) => named
+            .iter()
+            .filter_map(|identity| set.columns().iter().enumerate().find(|(_, c)| c.identity == *identity).map(|(at, c)| (at, c.kind)))
+            .take(MAX_DATA_COLUMNS)
+            .collect(),
     };
-    data_refresh::left_out(set, entries, rows)
-        .into_iter()
-        .zip(rows)
-        .enumerate()
-        .filter(|(_, (out, _))| *out)
-        .map(|(at, (_, row))| match key {
-            Key::RowOrder => vec![Arc::from(at.saturating_add(1).to_string())],
-            Key::Columns(_) => places.iter().map(|&place| Arc::from(row.get(place).and_then(|v| v.as_deref()).unwrap_or_default())).collect(),
-        })
-        .collect()
+    let out = data_refresh::left_out(set, entries, rows);
+    data_refresh::left_out_entries(&places, rows, |at| out.get(at).copied().unwrap_or(false))
 }
 
 /// The source of `set` with the rows left out told apart by `key`, which needs the file's rows: those of `picked` for another file, else those the set's own file holds, which must be
@@ -139,10 +135,12 @@ fn rekeyed_source(files: &FileMemory, set: &DataSet, key: &Key, picked: Option<&
                 // A program that holds no path (the browser) reads the file only when it is handed over, which refreshing first does not do.
                 return Err(failed(
                     cmd,
+                    // i18n: A row is a row of the table of data that shapes are linked to.
                     "the rows left out at import can only be told apart again by reading the file, and this program has no path to read it from: choose the file again with Change Data Source",
                 ));
             }
             let Some(read) = files.read_trusted(&source.path, || read_again(&request_of(source, None), set)) else {
+                // i18n: A row is a row of the table of data that shapes are linked to.
                 return Err(failed(cmd, "the rows left out at import can only be told apart again by reading the file: refresh the data set first"));
             };
             own = read.map_err(|said| failed(cmd, said))?.rows;

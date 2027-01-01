@@ -147,7 +147,7 @@ fn rows(ui: &mut Ui, t: &Tokens, draft: &mut EditingDraft, seen: &mut Seen) {
             words = format!("{words} \u{b7} {}", ribbon_label(state.words));
         }
         let button = egui::Button::selectable(draft.marked == at, RichText::new(words).font(theme::font(size::LABEL)).color(t.text));
-        let r = ui.add(button.min_size(vec2(ui.available_width().max(60.0), 22.0)).truncate());
+        let r = ui.add(button.min_size(vec2(ui.available_width().max(60.0), 22.0)).wrap());
         seen.push((format!("options.editing.row.{tag}"), r.rect, true));
         if r.clicked() {
             marked = Some(at);

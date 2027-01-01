@@ -25,6 +25,7 @@ mod nav;
 mod props;
 mod rank;
 mod tables;
+mod translated;
 mod url;
 
 use diacraft_help::{Code, Parsed, Problem, parse};

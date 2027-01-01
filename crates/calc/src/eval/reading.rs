@@ -4,3 +4,4 @@ pub(super) mod cell_address;
 pub(crate) mod cells;
 pub(crate) mod chain;
 pub(crate) mod cycle;
+pub(crate) mod spelling;

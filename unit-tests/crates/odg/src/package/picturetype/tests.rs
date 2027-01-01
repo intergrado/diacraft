@@ -37,8 +37,13 @@ fn each_kind_is_told_by_its_signature_and_by_nothing_else_and_the_table_holds_ea
         assert_eq!(picture_kind(none), None, "{none:?}");
     }
     assert!(KINDS.iter().all(|k| matches!(k.foreign, "Bitmap" | "EnhMetaFile")));
-    // SVG and WebP are held beside them, and are none of the six.
-    let held: [(&[u8], &str); 2] = [(b"<svg xmlns=\"http://www.w3.org/2000/svg\"/>", "image/svg+xml"), (b"RIFF\0\0\0\0WEBPVP8L", "image/webp")];
+    // SVG, WebP and TIFF are held beside them, and are none of the six.
+    let held: [(&[u8], &str); 4] = [
+        (b"<svg xmlns=\"http://www.w3.org/2000/svg\"/>", "image/svg+xml"),
+        (b"RIFF\0\0\0\0WEBPVP8L", "image/webp"),
+        (b"II*\0\x08\0\0\0", "image/tiff"),
+        (b"MM\0*\0\0\0\x08", "image/tiff"),
+    ];
     for (bytes, media) in held {
         assert_eq!((picture_kind(bytes), held_kind(bytes).map(|k| (k.media, k.foreign))), (None, Some((media, "Bitmap"))));
     }

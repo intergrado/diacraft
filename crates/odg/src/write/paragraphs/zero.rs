@@ -12,7 +12,11 @@ mod mapping;
 mod spaces;
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
+use super::runs::{Kind, agree, of_element};
+
+use diacraft_doc::RawElement;
 use diacraft_sort::SharedSort as _;
 pub(crate) use mapping::Mapping;
 pub(crate) use spaces::Spaces;
@@ -82,7 +86,7 @@ const MODEL_FIELDS: [&str; 5] = ["date", "file-name", "page-count", "page-number
 const WORDS_NOWHERE: &str = "a text edit that takes every paragraph out and keeps none, with a zero-width element in one of them";
 
 /// A zero-width element, a kept field or one end of a link of the file: where its element or its tag is, where it stood in its paragraph, and what it is.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Zero {
     /// The whole element, from its `<` to after its `>` (or its end tag): copied byte for byte wherever it is put.
     pub bytes: (usize, usize),
@@ -107,6 +111,8 @@ pub(crate) struct Zero {
     pub shown: Option<String>,
     /// For the start tag or the end tag of a link, whose `bytes` are the tag's: which link it is of. `None` for every other element.
     pub link: Option<links::LinkEnd>,
+    /// For a tag of a link that the file has no more and the drawing has: the element that the drawing has kept, which the tag is made of. It has no `bytes`.
+    pub back: Option<Arc<RawElement>>,
 }
 
 /// Where an element goes.
@@ -136,6 +142,8 @@ pub(crate) enum Expect {
     Exact { index: usize, items: Vec<(usize, String)> },
     /// A paragraph kept or edited in place: the elements put in at its start and at its end (the bytes of each, in order). Its own stay where they are.
     Edges { index: usize, start: Vec<String>, end: Vec<String> },
+    /// The paragraphs checked are those of the `draw:image` of the frame that is the `nth` of it, the one the words were written into (`picture_words`).
+    Image { nth: usize },
 }
 
 /// What a block of the plan is, as texts: the paragraphs of the file it takes out or rewrites, and those of the model it puts in or rewrites, each with its
@@ -143,7 +151,9 @@ pub(crate) enum Expect {
 pub(crate) struct Block<'a> {
     pub old: &'a [(usize, &'a str)],
     pub new: &'a [(usize, &'a str)],
-    /// The fields the model holds in each paragraph of `new`, in the same order (a paragraph past the end of the list holds none): see [`FieldAt`].
+    /// The fields the model held in each paragraph of `old`, and holds in each of `new`, in the same order (a paragraph past the end of a list holds none): see
+    /// [`FieldAt`].
+    pub old_fields: &'a [&'a [FieldAt]],
     pub new_fields: &'a [&'a [FieldAt]],
     pub before: Option<usize>,
     pub after: Option<usize>,
@@ -156,6 +166,19 @@ pub(crate) struct FieldAt {
     pub at: usize,
     pub len: usize,
     pub bytes: (usize, usize),
+    /// The `IX` of the row of the `Field` section that the field shows: no part of what two fields are the same by, which is their kind.
+    pub ix: u32,
+    pub kind: Kind,
+}
+
+/// Where a field element of the file goes in the new text of a block.
+enum Place {
+    /// It is kept, its characters at this offset.
+    Kept(usize),
+    /// Its characters changed, or it is a field of the model and the drawing has no field of its kind where they go.
+    Out,
+    /// It is a field the model held as plain text, and the drawing has a field where its characters go, at this offset.
+    Replaced(usize),
 }
 
 /// Where a paragraph of a block starts in the block's text, and how many characters it has.
@@ -198,8 +221,11 @@ fn plain_field_text(shown: &str) -> bool {
 /// An element's offset in the model's text (as the reader counts) goes to the paragraph the new text has there, or, when the new side holds no
 /// paragraph, to the start of the next paragraph the plan keeps, or the end of the last; a field is kept when its characters lie wholly in the prefix
 /// or the suffix. **A field the model holds as a field** (a `fld`: a page number, a page count, a file name, a date or a time that is not fixed)
-/// whose characters a refresh changed keeps its element, written again around the new characters: the changed fields of a block and the model's
-/// fields no kept field lands on are paired in order when there are as many of each, and anything else is R10 item 4's plain text and note.
+/// is kept only where the drawing has a field of its kind: where it has none, its letters are written and the element goes. A field the model holds as plain
+/// text goes too where the drawing has a field in its letters. A field of the model whose characters a
+/// refresh changed, or that moved, keeps its element, written again around the characters at its new place: the fields of a block that are not kept and
+/// the model's fields no kept field lands on are paired in order when there are as many of each and their kinds agree, and anything else is R10 item 4's
+/// plain text (with its note when the characters changed).
 /// Gives how many links are left out because their words are nowhere in the new text ([`links::land_links`]).
 pub(crate) fn land(
     block: &Block<'_>,
@@ -208,6 +234,18 @@ pub(crate) fn land(
     landed: &mut Vec<Landed>,
     plain: &mut Vec<&'static str>,
 ) -> Result<usize, &'static str> {
+    land_but_links(block, anchors, steps, landed, plain)?;
+    links::land_links(block, anchors, steps, landed)
+}
+
+/// [`land`], but for the links, whose places in the new text whoever calls it knows.
+pub(crate) fn land_but_links(
+    block: &Block<'_>,
+    anchors: &HashMap<usize, Vec<Zero>>,
+    steps: &mut u64,
+    landed: &mut Vec<Landed>,
+    plain: &mut Vec<&'static str>,
+) -> Result<(), &'static str> {
     let old: Vec<&str> = block.old.iter().map(|(_, s)| *s).collect();
     let new: Vec<&str> = block.new.iter().map(|(_, s)| *s).collect();
     let map = Mapping::of(&old, &new);
@@ -225,8 +263,7 @@ pub(crate) fn land(
     };
     let (old_at, new_at) = (starts(&old)?, starts(&new)?);
     let paired = pair_refreshed(block, anchors, &map, (&old_at, &new_at), steps)?;
-    land_block(block, anchors, &map, (&old_at, &new_at), &paired, steps, (&mut *landed, plain))?;
-    links::land_links(block, anchors, steps, landed)
+    land_block(block, anchors, &map, (&old_at, &new_at), &paired, steps, (landed, plain))
 }
 
 /// Carries the elements of one block's old paragraphs over to the new side, in the order they stood in, but for the ends of links.
@@ -240,19 +277,20 @@ fn land_block(
     (landed, plain): (&mut Vec<Landed>, &mut Vec<&'static str>),
 ) -> Result<(), &'static str> {
     let mut changed = 0usize;
-    for ((index, _), (start, len)) in block.old.iter().zip(old_at) {
+    for (k, ((index, _), (start, len))) in block.old.iter().zip(old_at).enumerate() {
         let Some(zeros) = anchors.get(index) else { continue };
         for z in zeros.iter().filter(|z| z.link.is_none()) {
             *steps = steps.saturating_add(1);
             let x = start.saturating_add(z.at.min(*len));
             let y = if z.field.is_some() && z.len > 0 {
-                match map.kept(x, z.len) {
-                    Some(y) => y,
-                    None => {
+                match kept_place(block, map, new_at, (k, z), x) {
+                    Place::Kept(y) => y,
+                    Place::Replaced(_) => continue,
+                    Place::Out => {
                         let mine = changed;
                         changed = changed.saturating_add(1);
-                        // A field the model holds still, whose characters a refresh changed: its element is written again around the new characters, where the
-                        // model has them.
+                        // A field the model holds still, whose characters a refresh changed or that moved: its element is written again around the characters,
+                        // where the model has them.
                         if let Some(Some((paragraph, field))) = paired.as_ref().map(|p| p.get(mine).copied())
                             && let (Some((target, _)), Some(text)) =
                                 (block.new.get(paragraph), block.new.get(paragraph).and_then(|(_, t)| t.get(field.bytes.0..field.bytes.1)))
@@ -265,8 +303,9 @@ fn land_block(
                             landed.push(Landed { target: Target::New(*target), zero });
                             continue;
                         }
-                        // The characters changed: they stay as the new characters and the element goes, with a note (unless the text went with its paragraph).
-                        if let Some(name) = z.field.filter(|_| !block.new.is_empty()) {
+                        // The characters stay as the new text has them and the element goes, with a note when they changed (unless the text went with its
+                        // paragraph).
+                        if let Some(name) = z.field.filter(|_| !block.new.is_empty() && map.kept(x, z.len).is_none()) {
                             plain.try_reserve(1).map_err(|_| MEMORY_WORDS)?;
                             plain.push(name);
                         }
@@ -297,11 +336,44 @@ fn land_block(
     Ok(())
 }
 
-/// The fields of the file whose characters the block changed, each with the field of the model it is (the paragraph's place in `block.new` and the field), or
-/// `None` when they are not the model's fields one for one. The model's fields of the new side that a field the mapping keeps lands on are that field's; the others
-/// are taken by the changed fields in order, and only when there are as many of each and every changed field is of a kind the model holds as a field
-/// ([`MODEL_FIELDS`]) and shows characters a field can hold as text ([`plain_field_text`]): that is a refresh, which changes a field's characters and nothing
-/// around it. Anything else (a field taken out, another put in, a retyped fixed field) is written as R10 item 4 says.
+/// The field of `fields` that begins at the character `at`.
+fn field_at<'a>(fields: Option<&&'a [FieldAt]>, at: usize) -> Option<&'a FieldAt> {
+    let fields = fields.copied().unwrap_or_default();
+    fields.binary_search_by_key(&at, |field| field.at).ok().and_then(|found| fields.get(found))
+}
+
+/// The field the model held where the element `z` of the paragraph `k` of the block stands: none for one the model held as plain text.
+fn held<'a>(block: &Block<'a>, k: usize, z: &Zero) -> Option<&'a FieldAt> {
+    field_at(block.old_fields.get(k), z.at).filter(|was| was.len == z.len)
+}
+
+/// Whether a field of `fields` shows any of the `len` characters from `at`.
+fn takes(fields: Option<&&[FieldAt]>, at: usize, len: usize) -> bool {
+    let fields = fields.copied().unwrap_or_default();
+    let first = fields.partition_point(|field| field.at.saturating_add(field.len) <= at);
+    fields.get(first).is_some_and(|field| field.at < at.saturating_add(len))
+}
+
+/// Where the field element `z` of the paragraph `k` of the block, at `x` of the old text, goes in the new text.
+fn kept_place(block: &Block<'_>, map: &Mapping, new_at: &[Start], (k, z): (usize, &Zero), x: usize) -> Place {
+    let Some(y) = map.kept(x, z.len) else { return Place::Out };
+    let paragraph = new_at.partition_point(|(s, _)| *s <= y).saturating_sub(1);
+    let offset = y.saturating_sub(new_at.get(paragraph).map_or(0, |(start, _)| *start));
+    let fields = block.new_fields.get(paragraph);
+    match held(block, k, z) {
+        Some(was) if field_at(fields, offset).is_some_and(|now| now.len == z.len && agree(now.kind, was.kind)) => Place::Kept(y),
+        Some(_) => Place::Out,
+        None if takes(fields, offset, z.len) => Place::Replaced(y),
+        None => Place::Kept(y),
+    }
+}
+
+/// The fields of the file that the block does not keep where they were, each with the field of the model it is (the paragraph's place in `block.new` and the field),
+/// or `None` when they are not the model's fields one for one. The model's fields of the new side that a kept field lands on, or that took the letters of a plain
+/// one, are spoken for, and a field that no element says is none's; the others are taken in order, and only when there are as many of each, every field that is not kept is of a kind the model holds as a
+/// field ([`MODEL_FIELDS`]) and of the kind of the one it takes, and that one shows characters a field can hold as text ([`plain_field_text`]): that is a refresh
+/// or a move, which changes what a field shows or where it stands and nothing else. Anything else (a field taken out, another put in, a retyped fixed field) is
+/// written as R10 item 4 says.
 fn pair_refreshed(
     block: &Block<'_>,
     anchors: &HashMap<usize, Vec<Zero>>,
@@ -312,25 +384,30 @@ fn pair_refreshed(
     if block.new_fields.iter().all(|f| f.is_empty()) {
         return Ok(None);
     }
-    // Where each kept field lands in the new text, and whether every changed field is of a kind the model holds.
+    // The places of the new text that are spoken for, and the kind of each field that is not kept, which must be one the model holds.
     let mut kept_at: Vec<usize> = Vec::new();
-    let mut changed = 0usize;
-    for ((index, _), (start, len)) in block.old.iter().zip(old_at) {
+    let mut changed: Vec<Kind> = Vec::new();
+    for (k, ((index, _), (start, len))) in block.old.iter().zip(old_at).enumerate() {
         let Some(zeros) = anchors.get(index) else { continue };
         for z in zeros.iter().filter(|z| z.field.is_some() && z.len > 0) {
             *steps = steps.saturating_add(1);
             let x = start.saturating_add(z.at.min(*len));
-            match map.kept(x, z.len) {
-                Some(y) => {
+            match kept_place(block, map, new_at, (k, z), x) {
+                Place::Kept(y) | Place::Replaced(y) => {
                     kept_at.try_reserve(1).map_err(|_| MEMORY_WORDS)?;
                     kept_at.push(y);
                 }
-                None if z.field.is_some_and(|name| MODEL_FIELDS.contains(&name)) => changed = changed.saturating_add(1),
-                None => return Ok(None),
+                Place::Out => {
+                    // A field the model held as plain text pairs with nothing, and nor does any other field of the block.
+                    let of_the_model = z.field.filter(|name| MODEL_FIELDS.contains(name) && held(block, k, z).is_some());
+                    let Some(name) = of_the_model else { return Ok(None) };
+                    changed.try_reserve(1).map_err(|_| MEMORY_WORDS)?;
+                    changed.push(of_element(name));
+                }
             }
         }
     }
-    if changed == 0 {
+    if changed.is_empty() {
         return Ok(None);
     }
     kept_at.sort_unstable();
@@ -338,7 +415,7 @@ fn pair_refreshed(
     for (k, ((_, text), (start, _))) in block.new.iter().zip(new_at).enumerate() {
         for field in block.new_fields.get(k).copied().unwrap_or_default() {
             *steps = steps.saturating_add(1);
-            if kept_at.binary_search(&start.saturating_add(field.at)).is_ok() {
+            if field.kind == Some("") || kept_at.binary_search(&start.saturating_add(field.at)).is_ok() {
                 continue;
             }
             if !text.get(field.bytes.0..field.bytes.1).is_some_and(plain_field_text) {
@@ -348,7 +425,8 @@ fn pair_refreshed(
             free.push((k, *field));
         }
     }
-    Ok((free.len() == changed).then_some(free))
+    let same_kinds = free.len() == changed.len() && free.iter().zip(&changed).all(|((_, field), kind)| agree(field.kind, *kind));
+    Ok(same_kinds.then_some(free))
 }
 
 /// Puts the elements that land in one paragraph in order and apart from what they cover (R10 item 4 and 5): by offset, in the order they stood in where they are at

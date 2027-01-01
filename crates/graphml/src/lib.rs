@@ -32,12 +32,16 @@ pub use notes::{CASES_KEPT, Noted, Notes};
 pub use outline::{CORNER_RADIUS, Outline, Share};
 pub use value::Value;
 
-use diacraft_container::xml::{XmlError, parse_measured, parse_size};
+use diacraft_container::xml::{ParseOptions, XmlError, parse_measured_with, parse_size_with, text_length};
 use diacraft_container::{Work, XmlLimits};
 
 use budget::Budget;
 use limits::{MAX_ATTRIBUTE_BYTES, MAX_XML_DEPTH, MAX_XML_ITEMS, TREE_ITEM_BYTES};
 use ns::{At, Space};
+
+/// What the XML of a file may be: one document, which may declare an encoding of one byte a letter and may name an external document type,
+/// with no subset of its own, which is read and left out.
+pub(crate) const XML: ParseOptions = ParseOptions { allow_external_doctype: true, allow_empty_doctype: false, allow_legacy_encodings: true };
 
 /// What a file holds.
 #[derive(Clone, Debug, PartialEq)]
@@ -53,16 +57,17 @@ pub struct Drawing {
 /// # Errors
 /// The file is no GraphML, its XML is damaged or holds what is refused, or a limit or the memory is passed.
 pub fn read(bytes: &[u8], allowance: usize) -> Result<Drawing, Error> {
-    if bytes.len() > MAX_FILE_BYTES {
+    // A limit counts the text of the file, which is longer than the file where each byte of it is a letter.
+    if text_length(bytes, XML) > MAX_FILE_BYTES as u64 {
         return Err(Error::too_many(MAX_FILE_BYTES, "bytes"));
     }
     // Beside the tree's items, the read holds the file, the text of a file in UTF-16, and the strings of the tree, which hold up to twice their text while they grow.
-    let size = parse_size(bytes);
+    let size = parse_size_with(bytes, XML);
     let beside = (bytes.len() as u64).saturating_add(size.copy_bytes).saturating_add(size.text_bytes.saturating_mul(3));
     let room = u64::try_from(allowance).unwrap_or(u64::MAX).checked_sub(beside).ok_or_else(Error::memory)?;
     let affordable = usize::try_from(room / TREE_ITEM_BYTES).unwrap_or(usize::MAX);
     let limits = XmlLimits { max_depth: MAX_XML_DEPTH, max_nodes: MAX_XML_ITEMS.min(affordable), max_attr_bytes: MAX_ATTRIBUTE_BYTES };
-    let (root, items) = parse_measured(bytes, &limits, &mut Work::default()).map_err(|error| match error {
+    let (root, items) = parse_measured_with(bytes, &limits, XML, &mut Work::default()).map_err(|error| match error {
         XmlError::TooManyNodes { .. } if affordable < MAX_XML_ITEMS => Error::memory(),
         error => Error::of_xml(&error, bytes),
     })?;

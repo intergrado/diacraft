@@ -73,13 +73,13 @@ fn the_scan_gives_the_version_the_root_declares_and_where_a_page_that_is_an_empt
     assert_eq!((first.open.1, first.close_start, first.end), (first.end, first.end, first.end));
     assert_eq!(scan(&content("", "<draw:page/>")).version, None, "no version declared");
     // The body is where an element that is missing goes: its start, its name, and whether its own tag declares a namespace.
-    let body = found.body.as_ref().unwrap();
+    let body = found.children[crate::package::flat::Child::Body.rank()].as_ref().unwrap();
     assert_eq!(body.qname, "office:body");
     assert!(!body.declares);
     assert_eq!(body.start, whole.find("<office:body").unwrap());
     let text = content("", "");
     let declaring = text.replace("<office:body>", "<office:body xmlns:x=\"urn:x\">");
-    assert!(scan(&declaring).body.unwrap().declares);
+    assert!(scan(&declaring).children[crate::package::flat::Child::Body.rank()].as_ref().unwrap().declares);
     // A part that holds the element has none to make.
     let with = text.replace("<office:body>", "<office:automatic-styles/><office:body>");
     let scanned = scan(&with);

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 13.39 13.39">
+  <path class="outline" d="M 1.205 4.687 H 11.649 L 13.122 7.231 V 12.587 C 13.122 12.988 12.854 13.122 12.319 13.122 H 1.071 C 0.536 13.122 0.268 12.854 0.268 12.453 V 7.097 Z" fill="white" stroke="black" stroke-width="0.295" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="line" d="M 4.285 5.624 H 11.917" fill="none" stroke="black" stroke-width="0.295" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="outline" d="M 4.954 5.49 L 4.285 0.402 H 10.176 L 10.98 5.49 Z" fill="white" stroke="black" stroke-width="0.295" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="line" d="M 5.49 1.741 H 9.239 M 5.758 2.812 H 9.507" fill="none" stroke="black" stroke-width="0.295" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="outline" d="M 1.205 5.49 C 1.339 4.687 3.348 4.553 3.615 5.222 L 3.481 6.427 L 2.946 6.829 V 8.971 L 3.615 9.373 V 10.578 C 3.348 11.248 1.205 11.382 1.071 10.712 L 1.071 9.641 L 1.473 8.971 V 7.097 L 1.071 6.427 Z" fill="white" stroke="black" stroke-width="0.295" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="outline" d="M 4.954 7.097 H 8.704 V 8.704 H 4.954 Z" fill="white" stroke="black" stroke-width="0.295" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="solid" d="M 9.909 7.231 H 10.31 V 7.632 H 9.909 Z" fill="black" stroke="none"/>
+  <path class="solid" d="M 9.909 8.302 H 10.31 V 8.704 H 9.909 Z" fill="black" stroke="none"/>
+  <path class="solid" d="M 9.909 9.373 H 10.31 V 9.775 H 9.909 Z" fill="black" stroke="none"/>
+  <path class="solid" d="M 10.846 7.231 H 11.248 V 7.632 H 10.846 Z" fill="black" stroke="none"/>
+  <path class="solid" d="M 10.846 8.302 H 11.248 V 8.704 H 10.846 Z" fill="black" stroke="none"/>
+  <path class="solid" d="M 10.846 9.373 H 11.248 V 9.775 H 10.846 Z" fill="black" stroke="none"/>
+  <path class="solid" d="M 11.783 7.231 H 12.185 V 7.632 H 11.783 Z" fill="black" stroke="none"/>
+  <path class="solid" d="M 11.783 8.302 H 12.185 V 8.704 H 11.783 Z" fill="black" stroke="none"/>
+  <path class="solid" d="M 11.783 9.373 H 12.185 V 9.775 H 11.783 Z" fill="black" stroke="none"/>
+  <path class="line" d="M 4.285 11.515 H 11.649" fill="none" stroke="black" stroke-width="0.295" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

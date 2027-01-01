@@ -20,6 +20,8 @@ pub(in crate::stencil) const ROUTER: Pane = Pane::new(1.0, 0.6);
 pub(in crate::stencil) const SWITCH: Pane = Pane::new(1.2, 0.5);
 pub(in crate::stencil) const FIREWALL: Pane = Pane::new(0.9, 0.8);
 pub(in crate::stencil) const CLOUD: Pane = Pane::new(1.4, 0.9);
+/// The 3-D cloud fills its box: its glyph is stretched with the shape, so the pane is the lobes' own box.
+pub(in crate::stencil) const CLOUD_3D: Pane = Pane::new(1.0, 0.75);
 pub(in crate::stencil) const ACCESS_POINT: Pane = Pane::new(0.9, 0.8);
 pub(in crate::stencil) const BALANCER: Pane = Pane::new(1.0, 0.6);
 pub(in crate::stencil) const MODEM: Pane = Pane::new(1.0, 0.5);
@@ -39,6 +41,11 @@ pub(in crate::stencil) const USER: Pane = Pane::new(0.6, 0.8);
 /// The lobes of the cloud: (centre x, centre y, radius) in inches, from the left one over the top to the right one. The outer two sit on the base, so the cloud has a flat bottom, and the
 /// middle one reaches the top; the box is the lobes' own, 1.4 inches by 0.9.
 const LOBES: [(f64, f64, f64); 5] = [(0.30, 0.30, 0.30), (0.42, 0.58, 0.24), (0.70, 0.60, 0.30), (0.98, 0.58, 0.24), (1.10, 0.30, 0.30)];
+
+/// The 3-D cloud's lobes, in a box of 1 by 0.75: the left one touches the left side at 0.375 of the height, the third the top at 0.75 of the width and the fourth the right
+/// side at 0.541667 of the height, which are its connection points. The flat base holds the lower one, at 0.375 of the width.
+const LOBES_3D: [(f64, f64, f64); 5] =
+    [(0.281_25, 0.281_25, 0.281_25), (0.38, 0.47, 0.22), (0.75, 0.53, 0.22), (0.82, 0.406_25, 0.18), (0.70, 0.18, 0.18)];
 
 /// The icon box of a glyph, in inches at the default size: the master's width and height.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -261,13 +268,22 @@ fn lobe_arc(p: Pane, lobe: (f64, f64, f64), from: P2, to: P2) -> Seg {
 
 /// Cloud: five arcs over a flat base. Each lobe is a circle; the arcs run between the places where neighbours cross.
 pub(in crate::stencil) fn cloud() -> Vec<OwnedPath> {
-    let p = CLOUD;
+    cloud_of(CLOUD, &LOBES)
+}
+
+/// The 3-D Cloud: the lobes of [`LOBES_3D`] drawn as [`cloud`] draws its own.
+pub(in crate::stencil) fn cloud_3d() -> Vec<OwnedPath> {
+    cloud_of(CLOUD_3D, &LOBES_3D)
+}
+
+/// Five arcs of `lobes` over a flat base, in the box of `p`.
+fn cloud_of(p: Pane, lobes: &[(f64, f64, f64); 5]) -> Vec<OwnedPath> {
     let centre = (p.w / 2.0, p.h / 2.0);
-    let (left, right) = (LOBES[0], LOBES[4]);
+    let (left, right) = (lobes[0], lobes[4]);
     let start = (left.0, left.1 - left.2);
     let end = (right.0, right.1 - right.2);
     let mut joints: Vec<P2> = vec![start];
-    for pair in LOBES.windows(2) {
+    for pair in lobes.windows(2) {
         // Neighbours of this layout always cross; the midpoint of their centres keeps the outline whole if a change to the lobes ever made two of them not.
         let at = match pair {
             [a, b] => outer_intersection(*a, *b, centre).unwrap_or(((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0)),
@@ -277,7 +293,7 @@ pub(in crate::stencil) fn cloud() -> Vec<OwnedPath> {
     }
     joints.push(end);
     let mut run: Run = vec![move_to(p, start)];
-    for (lobe, ends) in LOBES.iter().zip(joints.windows(2)) {
+    for (lobe, ends) in lobes.iter().zip(joints.windows(2)) {
         if let [from, to] = ends {
             run.push(lobe_arc(p, *lobe, *from, *to));
         }

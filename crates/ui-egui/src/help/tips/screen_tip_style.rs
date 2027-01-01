@@ -1,5 +1,7 @@
 //! The ScreenTip style of Options, General.
 
+use diacraft_i18n::n_;
+
 /// The ScreenTip style of Options, General.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum ScreenTipStyle {
@@ -31,11 +33,11 @@ impl ScreenTipStyle {
     }
 
     /// What the dialog calls it.
-    pub const fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
-            ScreenTipStyle::Descriptions => "Show feature descriptions in ScreenTips",
-            ScreenTipStyle::Names => "Don't show feature descriptions in ScreenTips",
-            ScreenTipStyle::Off => "Don't show ScreenTips",
+            ScreenTipStyle::Descriptions => n_!("Show feature descriptions in ScreenTips"),
+            ScreenTipStyle::Names => n_!("Don't show feature descriptions in ScreenTips"),
+            ScreenTipStyle::Off => n_!("Don't show ScreenTips"),
         }
     }
 }

@@ -2,6 +2,7 @@
 //! file's stamp after a save, the stencils an open puts back.
 
 use diacraft_engine::{EngineError, Session};
+use diacraft_odg::Say;
 use serde_json::{Value, json};
 
 use crate::io::formats::odgfile::odg_file::{assert_reopens_as_saved, assert_saves_again_as_no_edit, four, refused, save};
@@ -220,7 +221,7 @@ fn a_vsdx_drawing_called_odg_is_refused_by_file_save_as_a_failure_with_a_way_out
     // `file.save_as` names a type: a VSDX drawing saved as an `.odg` is a save across the formats, written, or refused by what the drawing holds in words (this one has two
     // pages of one name), and a name that is no type is a bad parameter.
     match s.execute("file.save_as", &json!({ "path": dir.path("w.odg") })) {
-        Err(EngineError::Failed { msg, .. }) => assert!(msg.contains("two pages under one name") && msg.contains("Nothing was written"), "{msg}"),
+        Err(EngineError::Failed { msg, .. }) => assert!(msg.contains(Say::PageName.words()) && msg.contains("Nothing was written"), "{msg}"),
         other => panic!("file.save_as of a drawing with two pages of one name as an .odg was not refused in words: {other:?}"),
     }
     match s.execute("file.save_as", &json!({ "path": dir.path("w.txt") })) {

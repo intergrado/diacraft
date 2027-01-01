@@ -264,7 +264,7 @@ fn focused_row(w: &Window) -> Option<String> {
     w.state()
         .elements()
         .iter()
-        .find(|e| (e.name.starts_with("shapes.category.") || e.name.starts_with("shapes.more.")) && e.rect == rect)
+        .find(|e| ["shapes.moreMenu.", "shapes.category.", "shapes.more."].iter().any(|of| e.name.starts_with(of)) && e.rect == rect)
         .map(|e| e.name.clone())
 }
 
@@ -294,7 +294,10 @@ fn the_keyboard_reaches_every_level_with_a_visible_focus() {
     press(&mut w, Key::Enter);
     assert!(drawn(&w, "shapes.category.Business"), "Enter opens More Shapes");
     press(&mut w, Key::ArrowDown);
-    assert_eq!(focused_row(&w).as_deref(), Some("shapes.category.Business"), "My Shapes is quiet and passed over");
+    assert_eq!(focused_row(&w).as_deref(), Some("shapes.moreMenu.myShapes"), "My Shapes is the first row");
+    assert!(has_ring(&w, rect_of(&w, "shapes.moreMenu.myShapes")), "the focus is drawn");
+    press(&mut w, Key::ArrowDown);
+    assert_eq!(focused_row(&w).as_deref(), Some("shapes.category.Business"));
     assert!(has_ring(&w, rect_of(&w, "shapes.category.Business")), "the focus is drawn");
     press(&mut w, Key::ArrowRight);
     assert_eq!(focused_row(&w).as_deref(), Some("shapes.category.Charts and Graphs"), "Right goes into the submenu");
@@ -687,6 +690,26 @@ fn a_stencil_opened_into_the_room_a_closed_one_left_scrolls_nothing() {
     }
     row_in_view(&w, "BPMN Shapes", top).unwrap();
     assert_eq!(menu_places(&w), before, "the rows and the open submenu keep their places");
+    assert_eq!(w.state().ui_panics(), 0);
+}
+
+/// With no stencil open: the strip's list holds Quick Shapes alone and keeps that one row's height, so a stencil opened from the menu has its row in view in it,
+/// and the rows below the list stay where they were.
+#[test]
+fn a_stencil_opened_from_the_strips_menu_with_none_open_has_its_row() {
+    let mut w = edit_window(SIZE);
+    for id in engine_open(&mut w) {
+        run_command(&mut w, "stencil.close", json!({ "id": id }));
+    }
+    assert!(engine_open(&mut w).is_empty());
+    hit(&mut w, "shapes.collapse");
+    hit(&mut w, "shapes.stripMore");
+    let below = rect_of(&w, "shapes.moreMenu.myShapes").min.y;
+    hit(&mut w, "shapes.category.General");
+    hit(&mut w, "shapes.more.Basic Shapes");
+    let row = rect_of(&w, "shapes.stripMenu.Basic Shapes");
+    assert!(row.height() > 10.0 && row.max.y <= below + 0.5, "the row {row:?} is in view above the rows that follow the list at {below}");
+    assert_eq!(rect_of(&w, "shapes.moreMenu.myShapes").min.y, below, "the rows below the list stay where they were");
     assert_eq!(w.state().ui_panics(), 0);
 }
 

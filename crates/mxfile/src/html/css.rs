@@ -1,11 +1,20 @@
-//! What a label's attributes say: the `style` attribute's seven properties, the colours, the sizes of `font`, and a link's address (S-R25).
+//! What a label's attributes say: the `style` attribute's properties, the colours, the sizes of `font`, an `align`, and a link's address (S-R25).
 //!
-//! **Only what the table of S-R25 names is read.** In a `style` attribute that is `font-family`, `font-size` (px, pt, and em of the label's size), `color`, `font-weight` (bold at
-//! 600 and above, or `bold`), `font-style` (`italic`), `text-decoration` (`underline`, `line-through`) and `text-align` (on a block); every other property is skipped, and a value
-//! that is not understood changes nothing. Nothing is evaluated and nothing is fetched: a `url(...)` or an `expression(...)` is a value no property here takes.
+//! **Only what the table of S-R25 names is read.** In a `style` attribute that is `font-family`, `font-size` (a length, a percentage or a keyword), `color`, `font-weight` (bold
+//! at 600 and above, or `bold`), `font-style` (`italic`), `text-decoration` (`underline`, `line-through`), `text-align` (on a block or a cell) and what [`BoxStyle`] reads; every
+//! other property is skipped, and a value that is not understood changes nothing. Nothing is evaluated and nothing is fetched: a `url(...)` is a value no property here takes.
+//!
+//! **Letters that draw nothing**: a `font-size` of 0 is read as a size of 0, and a `color` of a `style` keeps its opacity, so that a label's clear letters are drawn as
+//! the file says.
 //!
 //! **Linear.** A `style` is walked once, a piece at a time, and its pieces are read in the length they have: no piece is looked at twice. The label reader charges the bytes of a
 //! style before it calls [`apply`].
+
+mod box_style;
+mod length;
+
+pub(super) use box_style::{BoxStyle, LineValue};
+pub(super) use length::{Length, Unit};
 
 use std::sync::Arc;
 
@@ -20,21 +29,26 @@ pub(super) const MAX_FAMILY_CHARS: usize = 128;
 /// The longest address of a link that is kept, in bytes: 32 KiB. **A choice of ours**: the address becomes a cell of the model, and a real link is a few hundred bytes.
 pub(super) const MAX_LINK_BYTES: usize = 32 * 1024;
 
-/// The sizes in px that `font size` 1 to 7 stand for: HTML maps them to the keywords `x-small` to `xxx-large`, and CSS scales those by 3/4, 8/9, 1, 6/5, 3/2, 2 and 3 of
-/// `medium`, which a browser takes as 16 px (S-R25; 14.2 is 14.22 as the specification states it).
-const HTML_SIZES: [f64; 7] = [12.0, 14.2, 16.0, 19.2, 24.0, 32.0, 48.0];
+/// The sizes in px that `font size` 1 to 7 stand for, as a browser draws them (S-R62). The first six are those of `font-size`'s keywords `x-small` to `xx-large`.
+const HTML_SIZES: [f64; 7] = [10.0, 13.0, 16.0, 18.0, 24.0, 32.0, 48.0];
+
+/// The keywords of `font-size` that stand for the sizes of `font size` 1 to 6.
+const SIZE_WORDS: [&str; 6] = ["x-small", "small", "medium", "large", "x-large", "xx-large"];
+
+/// The monospace face that the words of code are drawn in (S-R25).
+pub(super) const MONOSPACE: &str = "Courier New";
 
 /// What a label's `style` attribute is read against.
 pub(super) struct Ctx {
-    /// The label's own font size, for `em`.
-    pub(super) base_px: f64,
+    /// The size round the element, from which `em`, `%`, `smaller` and `larger` of a `font-size` count.
+    pub(super) parent_px: f64,
     /// The largest size a run is given.
     pub(super) max_px: f64,
-    /// Whether the element is a block, whose `text-align` is the paragraph's.
+    /// Whether the element is a block or a cell, whose `text-align` is the paragraph's.
     pub(super) block: bool,
 }
 
-/// The size in px of `font size` `size`: 12, 14.2, 16, 19.2, 24, 32 and 48 for 1 to 7, and the nearest end for a size outside them (HTML clamps a legacy size to 1 to 7).
+/// The size in px of `font size` `size`: 10, 13, 16, 18, 24, 32 and 48 for 1 to 7, and the nearest end for a size outside them (HTML clamps a legacy size to 1 to 7).
 pub(crate) fn html_font_px(size: i32) -> f64 {
     let index = usize::try_from(size.clamp(1, 7).saturating_sub(1)).unwrap_or(0);
     HTML_SIZES.get(index).copied().unwrap_or(16.0)
@@ -75,6 +89,12 @@ pub(crate) fn first_family(value: &str) -> Option<Arc<str>> {
     Some(Arc::from(name))
 }
 
+/// The family a `font-family` or a `face` of a label names: [`first_family`], and the monospace face for the generic `monospace`.
+pub(super) fn label_family(value: &str) -> Option<Arc<str>> {
+    let family = first_family(value)?;
+    Some(if family.eq_ignore_ascii_case("monospace") { Arc::from(MONOSPACE) } else { family })
+}
+
 /// The value without a trailing `!important`.
 fn plain_value(value: &str) -> &str {
     let v = value.trim();
@@ -86,20 +106,30 @@ fn plain_value(value: &str) -> &str {
     }
 }
 
-/// A CSS length as px: `12px`, `9pt` (4/3 px each) or `1.5em` (of `base_px`); a unit this reader does not take, a number that is not one and a size that is not above 0 give
-/// `None`. The result is at most `max_px`.
+/// A CSS length as the px of a letter's size, `em` and `%` of `base_px`: a unit this reader does not take, a number that is not one and a size that is not above 0 give `None`.
+/// The result is at most `max_px`.
 pub(super) fn length_px(value: &str, base_px: f64, max_px: f64) -> Option<f64> {
-    let v = value.trim();
-    let split = v.bytes().position(|b| !(b.is_ascii_digit() || b == b'.' || b == b'+')).unwrap_or(v.len());
-    let number: f64 = v.get(..split)?.parse().ok()?;
-    let factor = match v.get(split..)?.to_ascii_lowercase().as_str() {
-        "px" => 1.0,
-        "pt" => 4.0 / 3.0,
-        "em" => base_px,
-        _ => return None,
+    let length = Length::parse(value)?;
+    let px = match length.unit {
+        Unit::Percent => base_px * length.value / 100.0,
+        _ => length.px(base_px)?,
     };
-    let px = number * factor;
     (px.is_finite() && px > 0.0).then(|| px.min(max_px))
+}
+
+/// The size a `font-size` says, counted from `parent_px`: a keyword, a length, a percentage, or 0 for letters of no size.
+fn font_size(value: &str, parent_px: f64, max_px: f64) -> Option<f64> {
+    let word = value.trim().to_ascii_lowercase();
+    if let Some(px) = SIZE_WORDS.iter().zip(HTML_SIZES).find(|(name, _)| **name == word).map(|(_, px)| px) {
+        return Some(px);
+    }
+    match word.as_str() {
+        "smaller" => return Some((parent_px / 1.2).min(max_px)),
+        "larger" => return Some((parent_px * 1.2).min(max_px)),
+        _ => {}
+    }
+    let zero = !word.starts_with('-') && Length::parse(&word).is_some_and(|l| l.value == 0.0);
+    if zero { Some(0.0) } else { length_px(&word, parent_px, max_px) }
 }
 
 /// Whether a `font-weight` is bold: `bold` and `bolder`, or a number of 600 and above; `normal`, `lighter` and a number below 600 are not; anything else is no answer.
@@ -117,19 +147,33 @@ fn align_of(value: &str) -> Option<Align> {
         "left" | "start" => Some(Align::Left),
         "center" => Some(Align::Center),
         "right" | "end" => Some(Align::Right),
+        "justify" => Some(Align::Justify),
         _ => None,
     }
 }
 
-/// Applies the declarations of `style` to `fmt` and, for a block, `align`: the seven properties of S-R25, in order (a later declaration of one wins), and nothing else.
-pub(super) fn apply(style: &str, ctx: &Ctx, fmt: &mut RunFmt, align: &mut Option<Align>) {
+/// What the `align` attribute of a block or a cell says.
+pub(super) fn align_attribute(value: &str) -> Option<Align> {
+    match value.trim().to_ascii_lowercase().as_str() {
+        "left" => Some(Align::Left),
+        "center" | "middle" => Some(Align::Center),
+        "right" => Some(Align::Right),
+        "justify" => Some(Align::Justify),
+        _ => None,
+    }
+}
+
+/// Applies the declarations of `style` to `fmt`, to `align` for a block, and to `boxes`: the properties of S-R25, in order (a later declaration of one wins), and nothing else.
+pub(super) fn apply(style: &str, ctx: &Ctx, fmt: &mut RunFmt, align: &mut Option<Align>, boxes: &mut BoxStyle) {
     for piece in style.split(';') {
         let Some((name, value)) = piece.split_once(':') else { continue };
         let value = plain_value(value);
         if value.is_empty() {
             continue;
         }
-        declare(name.trim(), value, ctx, fmt, align);
+        let name = name.trim();
+        declare(name, value, ctx, fmt, align);
+        boxes.declare(name, value);
     }
 }
 
@@ -137,13 +181,13 @@ pub(super) fn apply(style: &str, ctx: &Ctx, fmt: &mut RunFmt, align: &mut Option
 fn declare(name: &str, value: &str, ctx: &Ctx, fmt: &mut RunFmt, align: &mut Option<Align>) {
     let is = |wanted: &str| name.eq_ignore_ascii_case(wanted);
     if is("font-family") {
-        if let Some(family) = first_family(value) {
+        if let Some(family) = label_family(value) {
             fmt.family = Some(family);
         }
     } else if is("font-size") {
-        fmt.size_px = length_px(value, ctx.base_px, ctx.max_px).or(fmt.size_px);
+        fmt.size_px = font_size(value, ctx.parent_px, ctx.max_px).or(fmt.size_px);
     } else if is("color") {
-        fmt.color = colour(value).or(fmt.color);
+        fmt.color = colour_with_opacity(value).or(fmt.color);
     } else if is("font-weight") {
         fmt.bold = weight_is_bold(value).or(fmt.bold);
     } else if is("font-style") {
@@ -185,6 +229,14 @@ pub(super) fn colour(value: &str) -> Option<Rgb> {
     }
     match parse_colour(v)? {
         Spec::Colour(c) => Some(Rgb::new(c.r, c.g, c.b)),
+        _ => None,
+    }
+}
+
+/// [`colour`] with the opacity the value says, for the `color` of a `style`: `transparent` and a colour of no opacity draw nothing.
+pub(super) fn colour_with_opacity(value: &str) -> Option<Rgb> {
+    match parse_colour(value.trim())? {
+        Spec::Colour(c) => Some(Rgb { r: c.r, g: c.g, b: c.b, a: c.a }),
         _ => None,
     }
 }

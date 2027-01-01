@@ -1,0 +1,43 @@
+# DiaCraft's Help in Brazilian Portuguese: the topic `stencils-business-process`.
+# Original AI-assisted translation written for DiaCraft from the meaning of the English text, by the Brazilian Portuguese style note in
+# docs/translating.md and the glossary i18n/app/locales/pt-br/glossary.tsv. No other program's translation was consulted.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Business Process stencils	Estênceis de processo de negócio
+summary	Shapes for business process and quality diagrams: value stream maps, fishbone diagrams, fault trees, EPC, audits, TQM, house of quality and work flows.	Formas para diagramas de processos de negócio e de qualidade: mapas do fluxo de valor, espinhas de peixe, árvores de falhas, EPC, auditorias, TQM, casa da qualidade e fluxos de trabalho.
+keywords	business process, value stream map, vsm, lean, kanban, fishbone, ishikawa, cause and effect, root cause, fault tree, epc, audit, compliance, risk, tqm, six sigma, house of quality, qfd, it service, process improvement, work flow, departments	processo de negócio, mapa do fluxo de valor, vsm, lean, kanban, espinha de peixe, ishikawa, causa e efeito, causa raiz, árvore de falhas, epc, auditoria, conformidade, risco, tqm, six sigma, casa da qualidade, qfd, serviços de ti, melhoria de processos, fluxo de trabalho, departamentos
+description	Every shape in DiaCraft's Business Process stencils, for process and quality diagrams: a picture of each stencil and the names of all its shapes.	Todas as formas dos estênceis de processo de negócio do DiaCraft, para diagramas de processo e de qualidade: uma imagem de cada estêncil e os nomes das formas.
+para	Show how work moves through a company, or why something goes wrong. Pick the stencil of your method: [Value Stream Map Shapes](stencil:value-stream), for example, which the template **Value Stream Map** in File, New opens. Most of the other methods have a template too. [Draw business process diagrams](topic:business-process-diagrams) says what each stencil is for.	Mostre como o trabalho passa por uma empresa ou por que algo dá errado. Escolha o estêncil do seu método: [Value Stream Map Shapes](stencil:value-stream), por exemplo, que o modelo **Mapa do fluxo de valor** em Arquivo, Novo abre. A maioria dos outros métodos também tem um modelo. [Desenhar diagramas de processos de negócio](topic:business-process-diagrams) diz para que serve cada estêncil.
+heading	Audit Diagram Shapes	Audit Diagram Shapes
+para	31 shapes. [Open this stencil](stencil:audit)	31 formas. [Abrir este estêncil](stencil:audit)
+alt	Shapes of Audit Diagram Shapes	Formas do estêncil Audit Diagram Shapes
+heading	Cause and Effect Diagram Shapes	Cause and Effect Diagram Shapes
+para	12 shapes. [Open this stencil](stencil:cause-effect)	12 formas. [Abrir este estêncil](stencil:cause-effect)
+alt	Shapes of Cause and Effect Diagram Shapes	Formas do estêncil Cause and Effect Diagram Shapes
+heading	Compliance Shapes	Compliance Shapes
+para	7 shapes. [Open this stencil](stencil:compliance)	7 formas. [Abrir este estêncil](stencil:compliance)
+alt	Shapes of Compliance Shapes	Formas do estêncil Compliance Shapes
+heading	EPC Diagram Shapes	EPC Diagram Shapes
+para	12 shapes. [Open this stencil](stencil:epc)	12 formas. [Abrir este estêncil](stencil:epc)
+alt	Shapes of EPC Diagram Shapes	Formas do estêncil EPC Diagram Shapes
+heading	Fault Tree Analysis Shapes	Fault Tree Analysis Shapes
+para	12 shapes. [Open this stencil](stencil:fault-tree)	12 formas. [Abrir este estêncil](stencil:fault-tree)
+alt	Shapes of Fault Tree Analysis Shapes	Formas do estêncil Fault Tree Analysis Shapes
+heading	House of Quality Shapes	House of Quality Shapes
+para	14 shapes. [Open this stencil](stencil:house-of-quality)	14 formas. [Abrir este estêncil](stencil:house-of-quality)
+alt	Shapes of House of Quality Shapes	Formas do estêncil House of Quality Shapes
+heading	IT Service Management Shapes	IT Service Management Shapes
+para	11 shapes. [Open this stencil](stencil:it-service)	11 formas. [Abrir este estêncil](stencil:it-service)
+alt	Shapes of IT Service Management Shapes	Formas do estêncil IT Service Management Shapes
+heading	Process Improvement Flowchart Shapes	Process Improvement Flowchart Shapes
+para	14 shapes. [Open this stencil](stencil:process-improvement)	14 formas. [Abrir este estêncil](stencil:process-improvement)
+alt	Shapes of Process Improvement Flowchart Shapes	Formas do estêncil Process Improvement Flowchart Shapes
+heading	TQM Diagram Shapes	TQM Diagram Shapes
+para	52 shapes. [Open this stencil](stencil:tqm)	52 formas. [Abrir este estêncil](stencil:tqm)
+alt	Shapes of TQM Diagram Shapes	Formas do estêncil TQM Diagram Shapes
+heading	Value Stream Map Shapes	Value Stream Map Shapes
+para	30 shapes. [Open this stencil](stencil:value-stream)	30 formas. [Abrir este estêncil](stencil:value-stream)
+alt	Shapes of Value Stream Map Shapes	Formas do estêncil Value Stream Map Shapes
+heading	Work Flow Diagram Shapes	Work Flow Diagram Shapes
+para	42 shapes. [Open this stencil](stencil:work-flow-diagram)	42 formas. [Abrir este estêncil](stencil:work-flow-diagram)
+alt	Shapes of Work Flow Diagram Shapes	Formas do estêncil Work Flow Diagram Shapes
+para	Also listed here: [Arrow Shapes](topic:stencils-flowchart-1#arrows).	Também listado aqui: [Arrow Shapes](topic:stencils-flowchart-1#arrows).

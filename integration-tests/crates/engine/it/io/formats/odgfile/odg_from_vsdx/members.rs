@@ -1,6 +1,8 @@
 //! The numbers of a group's member that the markup of an `.odg` does not say come back as they were: a turn of half a turn written the other way round, a pin beside the line it belongs to, the turn of a
 //! line of no length, and a side below 0.
 
+mod edges;
+
 use std::f64::consts::{FRAC_PI_2, PI};
 
 use diacraft_testkit::package::{MasterSpec, VsdxBuilder};
@@ -218,7 +220,9 @@ fn a_member_with_a_side_below_0_keeps_it() {
             let trip =
                 Trip::of(&grouped(group, &shape(1, r#"Type="Shape""#, &format!("{}{outline}<Text>in</Text>", frame((1.0, 1.0), (w, h), own)))));
             assert!(!content_of(&trip.bytes()).contains("=\"-0."), "no side below 0");
-            assert_eq!((value(&trip.after(), 1, "Width"), value(&trip.after(), 1, "Height")), (w, h));
+            // The last digit is the system's: the sine and the cosine of the C library turn the member and turn it back.
+            let after = (value(&trip.after(), 1, "Width"), value(&trip.after(), 1, "Height"));
+            assert!((after.0 - w).abs() < 1e-14 && (after.1 - h).abs() < 1e-14, "{after:?} of {:?}", (w, h));
             trip.same();
             edited(&trip);
         }

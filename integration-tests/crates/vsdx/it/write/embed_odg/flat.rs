@@ -1,4 +1,4 @@
-//! The pictures of a flat drawing (`.fodg`) saved as `.vsdx`: a Windows metafile is a picture there too. The metafiles are made here record by record.
+//! The pictures of a flat drawing (`.fodg`) saved as `.vsdx`: a Windows metafile is a picture there too, without the placeable record that its file may have. The metafiles are made here record by record.
 
 use diacraft_testkit::fixtures::blank_session;
 use diacraft_testkit_base::base64::base64;
@@ -47,7 +47,8 @@ fn flat_drawing(picture: &[u8]) -> String {
 
 #[test]
 fn a_windows_metafile_of_a_flat_drawing_is_a_picture_of_the_vsdx_file() {
-    for wmf in [in_memory(), placeable()] {
+    // The box of the record, 120 by 80 units at 96 to the inch, in hundredths of a millimetre.
+    for (wmf, size) in [(in_memory(), [None, None]), (placeable(), [Some("3175"), Some("2117")])] {
         let dir = Dir::new();
         std::fs::write(dir.path("start.fodg"), flat_drawing(&wmf)).unwrap();
         let mut session = blank_session();
@@ -57,8 +58,9 @@ fn a_windows_metafile_of_a_flat_drawing_is_a_picture_of_the_vsdx_file() {
         let shape = doc.pages.get(0).and_then(|page| page.shapes.get(0)).expect("the picture's shape");
         let foreign = shape.foreign.as_ref().expect("a picture");
         assert_eq!(foreign.attr("ForeignType"), Some("EnhMetaFile"));
+        assert_eq!(["ExtentX", "ExtentY"].map(|name| foreign.attr(name)), size);
         let media = foreign.picture.as_ref().expect("the reader shows the picture");
-        assert_eq!(&*media.bytes, &wmf[..]);
+        assert_eq!(&*media.bytes, &in_memory()[..]);
         assert_eq!(&*media.content_type, "image/x-emf", "the type the format's own files give a Windows metafile");
         assert!(media.part.ends_with(".emf"), "{}", media.part);
     }

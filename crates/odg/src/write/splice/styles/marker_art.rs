@@ -7,9 +7,15 @@
 //! edge that has one side outside every piece. The domain is 3,475 markers (numbers 1 to 45, band classes 0 to 99), all built by a test; a cluster
 //! holds at most [`MOST_EDGES`] edges, and the work is counted in `steps`.
 
+mod arcs;
+mod emit;
+
 use std::collections::BTreeMap;
 
+use diacraft_geom::LineEndCurve;
 use diacraft_sort::SharedSort as _;
+
+use emit::{circle, polygon};
 
 /// The most edges the contours of one cluster of overlapping pieces may have: the largest cluster of any number at any band class has 24 (a test measures it).
 const MOST_EDGES: usize = 64;
@@ -29,6 +35,8 @@ pub(crate) enum Piece {
     Poly(Vec<Vec<IPt>>),
     /// A disc centred at (0, `cy`) of radius `r`, with a hole of radius `hole` when that is above 0.
     Disc { cy: i64, r: i64, hole: i64 },
+    /// Contours of straight sides and arcs ([`arcs`]), the first the outer one, the others its holes.
+    Curved(Vec<Vec<LineEndCurve>>),
 }
 
 /// What a built marker is: the `svg:viewBox` and `svg:d`.
@@ -71,6 +79,7 @@ struct Weighed {
 struct Drawn {
     contours: Vec<Vec<IPt>>,
     discs: Vec<(i64, i64, i64)>,
+    curved: Vec<Vec<LineEndCurve>>,
 }
 
 /// A point in units of `S`.
@@ -86,7 +95,7 @@ pub(crate) fn has_band(n: u32) -> bool {
 
 /// Whether the mark of number `n` is centred on the vertex: the disc and the square, solid and hollow, and the slanted stroke through it.
 pub(crate) fn is_centred(n: u32) -> bool {
-    matches!(n, 9 | 10 | 11 | 20 | 21 | 42)
+    matches!(n, 9 | 10 | 11 | 20 | 21)
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------------------------
@@ -94,10 +103,6 @@ pub(crate) fn is_centred(n: u32) -> bool {
 
 fn tri(a: f64, r: f64, h: f64) -> Vec<Pt> {
     vec![(0.0, a), (h, r), (-h, r)]
-}
-
-fn head(r: f64, h: f64, m: f64) -> Vec<Pt> {
-    vec![(0.0, 0.0), (h, r), (0.0, m), (-h, r)]
 }
 
 fn diamond(a: f64, b: f64, h: f64) -> Vec<Pt> {
@@ -111,10 +116,6 @@ fn square(c: f64, half: f64) -> Vec<Pt> {
 
 fn fork() -> Vec<Pt> {
     vec![(-0.75, 0.0), (0.75, 0.0), (0.0, 1.5)]
-}
-
-fn curved() -> Vec<Pt> {
-    vec![(0.0, 0.08), (0.48, 0.5), (0.96, 1.84), (-0.96, 1.84), (-0.48, 0.5)]
 }
 
 /// Twice the signed area of a polygon: positive when it runs the way the polygons do.
@@ -220,7 +221,7 @@ fn corner(f: &[Pt], offsets: &[f64], i: usize) -> Option<Pt> {
     // n0 . W = o0 + n0 . a0 and n1 . W = o1 + n1 . a1.
     let (c0, c1) = (o0 + n0.0 * a0.0 + n0.1 * a0.1, o1 + n1.0 * a1.0 + n1.1 * a1.1);
     let det = n0.0 * n1.1 - n0.1 * n1.0;
-    (det.abs() > 1e-9).then(|| ((c0 * n1.1 - c1 * n0.1) / det, (n0.0 * c1 - n1.0 * c0) / det))
+    (det.abs() > 1e-9).then_some(((c0 * n1.1 - c1 * n0.1) / det, (n0.0 * c1 - n1.0 * c0) / det))
 }
 
 /// Whether the closed polygon of whole numbers `c` runs positive and has no two sides that meet but at the corner they share. Sides that share a corner are left
@@ -348,11 +349,8 @@ pub(crate) fn pieces(n: u32, beta: f64) -> Option<Vec<Piece>> {
         2 => vec![solid(&tri(0.0, 1.0, 1.0))],
         3 => vec![open(&tri(0.0, 2.0, 1.0), back, b), spine(0.0, 2.0, b)],
         4 => vec![solid(&tri(0.0, 2.0, 1.0))],
-        5 => vec![solid(&head(2.0, 0.995, 1.75))],
-        6 => vec![solid(&head(2.0, 1.01, 2.25))],
-        7 => vec![open(&curved(), 2, b), spine(0.0, 1.84, b)],
-        8 => vec![solid(&head(2.0, 1.0, 1.5))],
-        9 => vec![stroke((1.0, -1.0), (-1.0, 1.0), b), spine(0.0, 1.0, b)],
+        5..=8 => vec![arcs::piece(n, b)?],
+        9 => vec![stroke((-1.0, -1.0), (1.0, 1.0), b), spine(0.0, 1.0, b)],
         10 => vec![disc(0.0, 0.75)],
         11 => vec![solid(&square(0.0, 0.75))],
         12 => vec![open(&tri(0.0, 3.0, 1.0), back, b), spine(0.0, 3.0, b)],
@@ -360,13 +358,11 @@ pub(crate) fn pieces(n: u32, beta: f64) -> Option<Vec<Piece>> {
         14 => vec![ring(&tri(0.0, 3.0, 1.0), b)],
         15 => vec![ring(&tri(0.0, 1.0, 1.0), b)],
         16 => vec![ring(&tri(0.0, 2.0, 1.0), b)],
-        17 => vec![ring(&head(2.0, 1.0, 1.75), b)],
-        18 => vec![ring(&head(2.0, 1.01, 2.25), b)],
-        19 => vec![ring(&head(2.0, 1.0, 1.5), b)],
+        17..=19 => vec![arcs::piece(n, b)?],
         20 => vec![disc_ring(0.0, 0.75, b)],
         21 => vec![ring(&square(0.0, 0.75), b)],
         22 => vec![ring(&diamond(0.0, 4.5, 1.12), b)],
-        23 => vec![stroke((1.0, 2.5), (-1.0, 1.5), b), spine(0.0, 2.5, b)],
+        23 => vec![stroke((1.0, 1.0), (-1.0, 3.0), b), spine(0.0, 3.0, b)],
         24..=26 => {
             let ys = [1.5, 2.25, 3.0];
             let count = usize::try_from(n - 23).ok()?;
@@ -374,33 +370,32 @@ pub(crate) fn pieces(n: u32, beta: f64) -> Option<Vec<Piece>> {
             join(bars(ys.get(..count)?), vec![spine(0.0, last + b / 2.0, b)])
         }
         27 => vec![open(&fork(), front, b), spine(0.0, 1.5, b)],
-        // The row 28 lists 27's pieces, `spine(0, 1.5)` among them, and then `spine(0, 2 + β/2)`, which covers it: the union takes the shorter spine once, so the
-        // two give one contour (a redundancy in the specification's text, which the writer follows as it is written).
-        28 => join(vec![open(&fork(), front, b), spine(0.0, 1.5, b)], vec![bar(2.0, 0.75, b), spine(0.0, 2.0 + b / 2.0, b)]),
-        29 => vec![open(&fork(), front, b), disc_ring(2.25, 0.75, b)],
+        28 => vec![open(&fork(), front, b), bar(2.25, 0.75, b), spine(0.0, 2.25 + b / 2.0, b)],
+        29 => vec![open(&fork(), front, b), spine(0.0, 1.5, b), disc_ring(2.25, 0.75, b)],
         30 => vec![bar(0.75, 0.75, b), disc_ring(2.25, 0.75, b), spine(0.0, 1.5, b)],
         31..=33 | 35..=37 => {
             // Disc and one, two or three crossbars; the disc is hollow for 31 to 33 and solid for 35 to 37.
             let ys = [2.25, 3.0, 3.75];
             let count = usize::try_from(if n <= 33 { n - 30 } else { n - 34 }).ok()?;
             let last = ys.get(count - 1).copied()?;
-            let ball = if n <= 33 { disc_ring(0.75, 0.75, b) } else { disc(0.75, 0.75) };
-            join(vec![ball], join(bars(ys.get(..count)?), vec![spine(1.5, last + b / 2.0, b)]))
+            // The solid disc is a tenth larger, and its spine begins where the disc ends.
+            let (ball, from) = if n <= 33 { (disc_ring(0.75, 0.75, b), 1.5) } else { (disc(0.75, 0.825), 1.575) };
+            join(vec![ball], join(bars(ys.get(..count)?), vec![spine(from, last + b / 2.0, b)]))
         }
         34 => vec![disc_ring(0.75, 0.75, b), ring(&diamond(1.5, 6.0, 1.12), b)],
         38 => vec![disc(0.75, 0.75), ring(&diamond(1.5, 6.0, 1.12), b)],
         39 => vec![solid(&tri(0.0, 2.0, 1.0)), solid(&tri(2.0, 4.0, 1.0))],
         40 => vec![ring(&tri(0.0, 2.0, 1.0), b), ring(&tri(2.0, 4.0, 1.0), b)],
         41 => vec![disc_ring(0.75, 0.75, b)],
-        42 => vec![disc(0.0, 0.75)],
+        42 => vec![disc(0.75, 0.75)],
         43 => vec![open(&tri(0.0, 2.0, 1.0), back, b), open(&tri(2.0, 4.0, 1.0), back, b), spine(0.0, 4.0, b)],
-        44 => vec![open(&tri(0.0, 2.0, 1.0), back, b), bar(2.75, 0.75, b), spine(0.0, 2.75 + b / 2.0, b)],
+        44 => vec![open(&tri(0.0, 2.0, 1.0), back, b), bar(3.0, 0.75, b), spine(0.0, 3.0 + b / 2.0, b)],
         45 => vec![
             open(&tri(0.0, 2.0, 1.0), back, b),
             open(&tri(2.0, 4.0, 1.0), back, b),
             spine(0.0, 4.0, b),
-            bar(4.75, 0.75, b),
-            spine(0.0, 4.75 + b / 2.0, b),
+            bar(5.0, 0.75, b),
+            spine(0.0, 5.0 + b / 2.0, b),
         ],
         _ => return None,
     })
@@ -636,15 +631,17 @@ pub(crate) fn unite(contours: &[Vec<IPt>], steps: &mut u64) -> Option<Vec<Vec<IP
 fn bounds(piece: &Piece) -> (i64, i64, i64, i64) {
     match piece {
         Piece::Disc { cy, r, .. } => (-r, cy - r, *r, cy + r),
-        Piece::Poly(contours) => {
-            let all = contours.iter().flatten();
-            let (mut x0, mut y0, mut x1, mut y1) = (i64::MAX, i64::MAX, i64::MIN, i64::MIN);
-            for p in all {
-                (x0, y0, x1, y1) = (x0.min(p.0), y0.min(p.1), x1.max(p.0), y1.max(p.1));
-            }
-            (x0, y0, x1, y1)
-        }
+        Piece::Poly(contours) => corners_box(contours),
+        Piece::Curved(contours) => corners_box(&arcs::flat(contours)),
     }
+}
+
+fn corners_box(contours: &[Vec<IPt>]) -> (i64, i64, i64, i64) {
+    let (mut x0, mut y0, mut x1, mut y1) = (i64::MAX, i64::MAX, i64::MIN, i64::MIN);
+    for p in contours.iter().flatten() {
+        (x0, y0, x1, y1) = (x0.min(p.0), y0.min(p.1), x1.max(p.0), y1.max(p.1));
+    }
+    (x0, y0, x1, y1)
 }
 
 /// Groups the pieces whose boxes overlap, by more than an edge or a corner, directly or through others: the indices of each group, in order.
@@ -674,7 +671,7 @@ fn clusters(pieces: &[Piece]) -> Vec<Vec<usize>> {
 
 /// The contours and discs of the pieces, the overlapping ones united. `None` when a disc overlaps another piece or a union fails.
 fn draw(pieces: &[Piece], steps: &mut u64) -> Option<Drawn> {
-    let mut out = Drawn { contours: Vec::new(), discs: Vec::new() };
+    let mut out = Drawn { contours: Vec::new(), discs: Vec::new(), curved: Vec::new() };
     for members in clusters(pieces) {
         let group: Vec<&Piece> = members.iter().filter_map(|i| pieces.get(*i)).collect();
         match group.as_slice() {
@@ -685,12 +682,13 @@ fn draw(pieces: &[Piece], steps: &mut u64) -> Option<Drawn> {
                 }
             }
             [Piece::Poly(contours)] => out.contours.extend(contours.iter().cloned()),
+            [Piece::Curved(contours)] => out.curved.extend(contours.iter().cloned()),
             many => {
                 let mut contours = Vec::new();
                 for piece in many {
                     match piece {
                         Piece::Poly(c) => contours.extend(c.iter().cloned()),
-                        Piece::Disc { .. } => return None,
+                        Piece::Disc { .. } | Piece::Curved(_) => return None,
                     }
                 }
                 out.contours.extend(unite(&contours, steps)?);
@@ -699,41 +697,6 @@ fn draw(pieces: &[Piece], steps: &mut u64) -> Option<Drawn> {
     }
     Some(out)
 }
-/// A circle of radius `r` about (`cx`, `cy`) as four cubic curves, from the top, running positive (the way the polygons run), or against that for a hole.
-#[expect(clippy::cast_possible_truncation, clippy::cast_precision_loss, reason = "a disc radius is a few hundred thousandths, exact in f64 and i64")]
-fn circle(cx: i64, cy: i64, r: i64, hole: bool) -> String {
-    let k = (0.552_284_749_8 * r as f64).round() as i64;
-    let (top, right, bottom, left) = ((cx, cy - r), (cx + r, cy), (cx, cy + r), (cx - r, cy));
-    let arc = |c1: IPt, c2: IPt, to: IPt| format!("C {} {} {} {} {} {}", c1.0, c1.1, c2.0, c2.1, to.0, to.1);
-    let parts = if hole {
-        [
-            arc((cx - k, top.1), (left.0, cy - k), left),
-            arc((left.0, cy + k), (cx - k, bottom.1), bottom),
-            arc((cx + k, bottom.1), (right.0, cy + k), right),
-            arc((right.0, cy - k), (cx + k, top.1), top),
-        ]
-    } else {
-        [
-            arc((cx + k, top.1), (right.0, cy - k), right),
-            arc((right.0, cy + k), (cx + k, bottom.1), bottom),
-            arc((cx - k, bottom.1), (left.0, cy + k), left),
-            arc((left.0, cy - k), (cx - k, top.1), top),
-        ]
-    };
-    format!("M {} {} {} Z", top.0, top.1, parts.join(" "))
-}
-
-/// A contour as `M x y L x y ... Z`.
-fn polygon(c: &[IPt], dx: i64, dy: i64) -> String {
-    let mut out = String::new();
-    for (k, p) in c.iter().enumerate() {
-        out.push_str(if k == 0 { "M " } else { " L " });
-        out.push_str(&format!("{} {}", p.0 - dx, p.1 - dy));
-    }
-    out.push_str(" Z");
-    out
-}
-
 /// The box of all the pieces: `None` when there are none, or none has a corner.
 fn box_of_all(pieces: &[Piece]) -> Option<(i64, i64, i64, i64)> {
     let (mut x0, mut y0, mut x1, mut y1) = (i64::MAX, i64::MAX, i64::MIN, i64::MIN);
@@ -761,6 +724,7 @@ pub(crate) fn build(n: u32, band: u32, steps: &mut u64) -> Option<Built> {
     // The box of the pieces: what a union takes away from a piece is inside the union of the others, so the box is the same.
     let (x0, y0, x1, y1) = box_of_all(&all)?;
     let mut parts: Vec<String> = drawn.contours.iter().map(|c| polygon(c, x0, y0)).collect();
+    parts.extend(drawn.curved.iter().map(|c| arcs::path(c, x0, y0)));
     parts.extend(drawn.discs.iter().map(|(cy, r, hole)| circle(-x0, cy - y0, *r, *hole == 1)));
     let d = parts.join(" ");
     (d.len() <= MOST_PATH_BYTES).then(|| Built { view_box: format!("0 0 {} {}", x1 - x0, y1 - y0), d })

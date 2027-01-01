@@ -16,8 +16,10 @@ pub mod keys;
 pub mod named;
 
 mod direction;
+mod fill_marks;
 mod h_align;
 mod ignored;
+mod lane_colours;
 mod paints;
 mod resolver;
 mod style_cache;
@@ -27,9 +29,11 @@ mod v_align;
 pub use colour::{Colour, Spec};
 pub use defaults::CellKind;
 pub use direction::Direction;
+pub use fill_marks::{FILL_MARKS_ROW, FillMarks};
 pub use h_align::HAlign;
 pub use ignored::{MAX_IGNORED_NAME_CHARS, MAX_IGNORED_NAMES};
 pub use keys::{Key, Ty};
+pub use lane_colours::LaneColours;
 pub use paints::Paints;
 pub use style_cache::{StyleCache, TOP_IGNORED};
 pub use text_direction::TextDirection;
@@ -54,6 +58,8 @@ pub const SHADOW_COLOUR: Colour = Colour::BLACK;
 pub const SHADOW_OPACITY: f64 = 0.25;
 /// The offset of the shadow of S-R9 in px: right and down.
 pub const SHADOW_OFFSET: (f64, f64) = (2.0, 3.0);
+/// The extra px draw.io adds above a label aligned to the top, beside `spacing` and `spacingTop`.
+pub const TOP_ALIGN_EXTRA_PX: f64 = 5.0;
 
 /// The family a label has when no style names one (S-R9; draw.io's `DEFAULT_FONTFAMILY`): a list whose first name, `Arial`, is the one the text of a shape takes.
 pub const DEFAULT_FONT_FAMILY: &str = "Arial,Helvetica";
@@ -134,7 +140,8 @@ pub struct Margins {
 /// What kind of outline a corner is rounded on (S-R19).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Corners {
-    /// A rectangle-like shape (`rectangle`, `label`, `process` and kin): `arcSize` is a share of the shorter side, 15 unless set.
+    /// A rectangle-like shape (`rectangle`, `label`, `process` and kin): `arcSize` is a share of the shorter side, 15 unless set, or with `absoluteArcSize=1` `arcSize` / 2 px, 20 unless
+    /// set, so 10.
     Box,
     /// A polygon or a shape with curved sides: `arcSize` / 2 px, 20 unless set, so 10.
     Polygon,
@@ -208,6 +215,16 @@ impl Style {
         found.filter(|value| !value.is_empty())
     }
 
+    /// The keys of the style's own text with their values, as written and in its order, a key said twice twice. A walk of the text, whose length is [`Style::text_bytes`].
+    pub(crate) fn pairs(&self) -> impl Iterator<Item = (&str, &str)> {
+        grammar::pieces(&self.source).filter_map(|piece| piece.pair())
+    }
+
+    /// How many bytes the style's own text has.
+    pub(crate) fn text_bytes(&self) -> u64 {
+        u64::try_from(self.source.len()).unwrap_or(u64::MAX)
+    }
+
     /// The text of a key that holds text, or `None`.
     pub fn text(&self, key: Key) -> Option<&str> {
         match self.get(key)? {
@@ -228,10 +245,21 @@ impl Style {
         }
     }
 
+    /// The flips of the drawing, from left to right and from top to bottom: `flipH` and `flipV`, with a stencil's own `stencilFlipH` and `stencilFlipV` turned beside them when
+    /// the shape is `shape=stencil(...)` (S-R30).
+    pub(crate) fn flips(&self) -> (bool, bool) {
+        let (h, v) = (self.flag(Key::FlipH), self.flag(Key::FlipV));
+        if self.text(Key::Shape).and_then(keys::stencil_payload).is_some() {
+            (h != self.flag(Key::StencilFlipH), v != self.flag(Key::StencilFlipV))
+        } else {
+            (h, v)
+        }
+    }
+
     /// The flips a group of this style has, from left to right and from top to bottom: they are in its outline and its points, as it holds no flip cell. Of a shape that is
     /// no `group` they are its own frame's, and this gives none.
     pub(crate) fn group_flip(&self, group: bool) -> (bool, bool) {
-        if group { (self.flag(Key::FlipH), self.flag(Key::FlipV)) } else { (false, false) }
+        if group { self.flips() } else { (false, false) }
     }
 
     /// The flag of a key that holds a flag: the style's, or the built-in value (on for the keys that are on unless a style turns them off).
@@ -307,6 +335,11 @@ impl Style {
     }
 
     /// `fontStyle`'s four flags (S-R22).
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a number from 0 to u32::MAX after the range check, its fraction cut"
+    )]
     pub fn font_style(&self) -> FontStyle {
         let n = self.num(Key::FontStyle).unwrap_or(0.0);
         // A fraction is cut to its whole part and a negative number has no bits set (the census holds only 0 to 5).
@@ -365,11 +398,22 @@ impl Style {
         self.text(Key::WhiteSpace) == Some("wrap")
     }
 
-    /// The label's margins in px, each side's own plus `spacing` (S-R22).
+    /// Whether a label that wraps breaks between its words only, so that a word longer than its box stands out of it. draw.io cuts what stands out with `overflow=hidden`, `fill`
+    /// and `width`, and DiaCraft clips no text: such a label breaks a long word, so that no letter shows that draw.io hides.
+    pub fn keeps_words_whole(&self) -> bool {
+        self.wraps() && !matches!(self.text(Key::Overflow), Some("hidden" | "fill" | "width"))
+    }
+
+    /// The label's margins in px: each side's own plus `spacing`, `TOP_ALIGN_EXTRA_PX` more above a label aligned to the top, and 0 all round with `overflow` `fill` or `width`
+    /// (S-R71).
     pub fn margins(&self) -> Margins {
+        if matches!(self.text(Key::Overflow), Some("fill" | "width")) {
+            return Margins { top: 0.0, right: 0.0, bottom: 0.0, left: 0.0 };
+        }
         let spacing = self.num(Key::Spacing).unwrap_or(2.0);
         let side = |key: Key| spacing + self.num(key).unwrap_or(0.0);
-        Margins { top: side(Key::SpacingTop), right: side(Key::SpacingRight), bottom: side(Key::SpacingBottom), left: side(Key::SpacingLeft) }
+        let top = side(Key::SpacingTop) + if self.vertical_align() == VAlign::Top { TOP_ALIGN_EXTRA_PX } else { 0.0 };
+        Margins { top, right: side(Key::SpacingRight), bottom: side(Key::SpacingBottom), left: side(Key::SpacingLeft) }
     }
 
     /// The corner a shape of `corners` has (S-R19): `None` unless `rounded=1`.
@@ -379,7 +423,7 @@ impl Style {
         }
         let arc = self.num(Key::ArcSize);
         Some(match corners {
-            Corners::Box if self.flag(Key::AbsoluteArcSize) => Radius::Px(arc.unwrap_or(15.0).max(0.0) / 2.0),
+            Corners::Box if self.flag(Key::AbsoluteArcSize) => Radius::Px(arc.unwrap_or(20.0).max(0.0) / 2.0),
             Corners::Box => Radius::Percent(arc.unwrap_or(15.0).clamp(0.0, 50.0)),
             Corners::Polygon => Radius::Px(arc.unwrap_or(20.0).max(0.0) / 2.0),
         })
@@ -418,12 +462,25 @@ impl Style {
     /// `default` is the light-mode colour of the key (S-R7). `inherit` is the parent's colour for the same key, `parentFillColor` and `parentStrokeColor` the parent's fill and line; on
     /// a cell whose parent is a layer they all give `default`. `fillColor` and `strokeColor` are the cell's own fill and line. **One level and never a loop**: a key whose keyword
     /// names a key that is itself one of those two keywords reads as `default`. A key that is not set, or that a `none` took away, has no colour.
+    ///
+    /// `swimlane` is the colour of the same key of the lane the cell stands in: the cell itself, or the first above it that is a `swimlane`, a `table` or a `tableRow`, whose colours
+    /// its `parent` hands down. A lane that names itself has no colour, and a cell outside every lane has the key's default.
     pub fn paints(&self, parent: Parent<'_>) -> Paints {
+        let lane = match parent {
+            Parent::Layer => None,
+            Parent::Cell(paints) => paints.lane,
+        };
+        self.paints_in(parent, lane)
+    }
+
+    /// [`Style::paints`] with `lane` for the lane above the cell: a connector's is the one its target stands in.
+    pub fn paints_in(&self, parent: Parent<'_>, lane: Option<LaneColours>) -> Paints {
         // The keyword names the parent, and a layer is a parent with nothing to name: `default` of the key the keyword is set on.
         let from_parent = |key: Key, named: Key| match parent {
             Parent::Layer => Some(colour::default_colour(key)),
             Parent::Cell(paints) => paints.of(named),
         };
+        let is_lane = matches!(self.text(Key::Shape), Some("swimlane" | "table" | "tableRow"));
         let mut out = [None; PAINT_KEYS.len()];
         let mut own: [Option<Spec>; PAINT_KEYS.len()] = [None; PAINT_KEYS.len()];
         // First, every key that does not name another of the cell's own: a colour, `default`, and the parent's.
@@ -435,6 +492,8 @@ impl Style {
                 Spec::Inherit => from_parent(*key, *key),
                 Spec::ParentFill => from_parent(*key, Key::FillColor),
                 Spec::ParentStroke => from_parent(*key, Key::StrokeColor),
+                Spec::Swimlane if is_lane => None,
+                Spec::Swimlane => lane.map_or_else(|| Some(colour::default_colour(*key)), |lane| lane.of(*key)),
                 Spec::Fill | Spec::Stroke => {
                     *pending = Some(spec);
                     None
@@ -450,7 +509,17 @@ impl Style {
             *slot = if named_own.is_some() { Some(colour::default_colour(*key)) } else { named };
         }
         let [fill, stroke, font, gradient, label_background, swimlane_fill, label_border] = out;
-        Paints { fill, stroke, font, gradient, label_background, swimlane_fill, label_border }
+        let lane = if is_lane { Some(self.lane_colours([fill, stroke, gradient])) } else { lane };
+        Paints { fill, stroke, font, gradient, label_background, swimlane_fill, label_border, lane }
+    }
+
+    /// The colours this style, a lane's, hands to the cells in it, its own fill, line and gradient being `resolved`: a key that the style does not have at all gives the key's default.
+    fn lane_colours(&self, resolved: [Option<Colour>; 3]) -> LaneColours {
+        let held = |key: Key, colour: Option<Colour>| {
+            if self.is_set(key) || self.written_value(key.name()) == Some("none") { colour } else { Some(colour::default_colour(key)) }
+        };
+        let [fill, stroke, gradient] = resolved;
+        LaneColours { fill: held(Key::FillColor, fill), stroke: held(Key::StrokeColor, stroke), gradient: held(Key::GradientColor, gradient) }
     }
 }
 

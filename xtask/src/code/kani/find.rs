@@ -19,6 +19,10 @@ const KANI_TREE: &str = "kani-tests/";
 /// The name of the module a source file declares its harness file with.
 const MODULE: &str = "kani_proofs";
 
+/// The macro of `testkit-base` that cuts a sweep into parts, and the test it makes beside those of the parts.
+const PARTS_MACRO: &str = "in_parts";
+const COVER_TEST: &str = "the_parts_hold_every_case_once";
+
 /// A crate with harnesses.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Harnessed {
@@ -46,7 +50,7 @@ pub(crate) struct Module {
     pub(crate) parents: Vec<String>,
 }
 
-/// A function under `#[test]`.
+/// A test function: one under `#[test]`, or one that the macro `in_parts!` of the testkit makes.
 #[derive(Debug)]
 pub(crate) struct TestFn {
     pub(crate) name: String,
@@ -298,6 +302,10 @@ pub(crate) fn parse(text: &str) -> Source {
                 }
                 attributes.clear();
             }
+            Token::Ident(word) if word == PARTS_MACRO => {
+                source.tests.extend(part_tests(&tokens, at, &open));
+                attributes.clear();
+            }
             Token::Punct('{') => {
                 open.push(None);
                 attributes.clear();
@@ -362,6 +370,20 @@ fn module(tokens: &[Token], at: usize, attributes: &[&[Token]], open: &[Option<O
 /// Whether an attribute's tokens are `cfg(<name>)`.
 fn is_cfg(body: &[Token], name: &str) -> bool {
     matches!(body, [Token::Ident(cfg), Token::Punct('('), Token::Ident(word), Token::Punct(')')] if cfg == "cfg" && word == name)
+}
+
+/// The tests that the call of `in_parts!(name: part, …)` at `at` makes in the braces `open`: a test for each part and one of them all, in a module of the sweep's name.
+fn part_tests(tokens: &[Token], at: usize, open: &[Option<Open>]) -> Vec<TestFn> {
+    let [Token::Punct('!'), Token::Punct('('), Token::Ident(sweep), Token::Punct(':')] = tokens.get(at + 1..at + 5).unwrap_or_default() else {
+        return Vec::new();
+    };
+    let mut parents: Vec<String> = open.iter().flatten().map(|o| o.name.clone()).collect();
+    parents.push(sweep.clone());
+    let parts = tokens.iter().skip(at + 5).take_while(|token| **token != Token::Punct(')')).filter_map(|token| match token {
+        Token::Ident(part) => Some(part.clone()),
+        _ => None,
+    });
+    parts.chain([COVER_TEST.to_owned()]).map(|name| TestFn { name, parents: parents.clone() }).collect()
 }
 
 /// The text of a `path = "…"` attribute.

@@ -11,7 +11,7 @@ use super::{Compare, cut};
 /// The prefix of the names DiaCraft gives the definitions it writes.
 const OWN_NAME: &str = "DiaCraft_20_";
 
-impl<'d> Compare<'d> {
+impl<'d> Compare<'d, '_> {
     /// Whether the writer may take this definition out of the file by its own rule: one of DiaCraft's own, in a save into the opened file.
     pub(super) fn may_be_upkeep(&self, definition: &Definition) -> bool {
         self.splice.is_some() && definition.name.starts_with(OWN_NAME)
@@ -46,7 +46,8 @@ impl<'d> Compare<'d> {
     /// and in the drawing-page styles of its pages. A step for each shape, each style and each attribute.
     fn names_still_held(&mut self) -> Result<HashSet<&'d str>, Stop> {
         let after = self.after;
-        let mut names = HashSet::new();
+        // (Those that the shapes of a file read in parts hold were noted as they came.)
+        let mut names = self.parts.as_mut().map(|seen| std::mem::take(&mut seen.upkept)).unwrap_or_default();
         for style in after.ext.get().into_iter().flat_map(|data| &data.odf.styles) {
             self.element_names(&style.element, &mut names)?;
         }
@@ -71,7 +72,7 @@ impl<'d> Compare<'d> {
     }
 
     /// Adds to `names` the names of DiaCraft's own that the shapes of `list` and of their groups hold.
-    fn shape_names(&mut self, list: &'d ShapeList, names: &mut HashSet<&'d str>) -> Result<(), Stop> {
+    fn shape_names<'f>(&mut self, list: &'f ShapeList, names: &mut HashSet<&'f str>) -> Result<(), Stop> {
         for (shape, _) in list.walk() {
             self.step(1)?;
             let Some(data) = shape.ext.get() else { continue };
@@ -80,6 +81,14 @@ impl<'d> Compare<'d> {
                 names.extend(held.attrs.iter().map(|(_, value)| value).filter(|value| value.starts_with(OWN_NAME)));
             }
         }
+        Ok(())
+    }
+
+    /// Notes in `upkept` which of the names in `asked` the shapes of a part of the file hold.
+    pub(super) fn upkept_of_part<'a>(&mut self, shapes: &ShapeList, upkept: &mut HashSet<&'a str>, asked: &HashSet<&'a str>) -> Result<(), Stop> {
+        let mut names = HashSet::new();
+        self.shape_names(shapes, &mut names)?;
+        upkept.extend(names.iter().filter_map(|name| asked.get(*name)));
         Ok(())
     }
 

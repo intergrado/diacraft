@@ -13,6 +13,14 @@ use crate::run;
 use crate::support::native_common::{Dir, pinned};
 use crate::support::odg_build::{content_of, id_of};
 
+/// How the line that is jumped goes, once the hop over it is saved.
+#[derive(Clone, Copy, Debug)]
+enum Goes {
+    MovedOff,
+    Split,
+    Deleted,
+}
+
 /// A straight centre-to-centre connector `name` (`ID` `id`) glued to the whole of the boxes `from` and `to`, from `begin` to `end`, in a frame of its own, upright and as wide and as high
 /// as its run, as a VSDX file holds one.
 fn line(id: u32, name: &str, (from, to): (u32, u32), (bx, by): (f64, f64), (ex, ey): (f64, f64)) -> String {
@@ -143,5 +151,57 @@ fn the_hops_over_a_deleted_line_are_gone_from_the_odg_the_save_writes() {
         let (saved, again) = deleted_after(before);
         hops(&again, &format!("{what}: the file opened again"), false);
         assert_eq!(saved["checked"]["classes"], json!([]), "{what}: the check after the save: {saved}");
+    }
+}
+
+/// The rows of the outline of the shape `id` of the first page: the kind of each, and its cells to a thousandth of an inch.
+fn rows_of(s: &Session, id: u32) -> Vec<(String, Vec<(String, i64)>)> {
+    let page = s.document().unwrap().pages.get(0).unwrap();
+    let shape = page.shapes.iter().find(|shape| shape.id == id).unwrap();
+    let section = shape.sheet.sections.iter().find(|section| section.name.as_str() == "Geometry").unwrap();
+    let cells = |row: &diacraft_doc::Row| {
+        row.cells.iter().filter_map(|(name, cell)| Some((name.as_str().to_owned(), (cell.value.as_ref()?.number()? * 1e3).round() as i64))).collect()
+    };
+    section.rows.iter().map(|row| (row.row_type.as_deref().unwrap_or_default().to_owned(), cells(row))).collect()
+}
+
+/// A level line, saved as an `.odg` before anything crosses it. An upright connector between two boxes is drawn over it and saved, so that the level line has a hop that the file did
+/// not have. Then the upright one goes, as `goes` says, and the drawing is saved again. With `reopened` the file is closed and opened between the two last saves. The session, and
+/// the file opened again.
+fn crossed_and_gone(goes: Goes, reopened: bool) -> (Session, Session) {
+    let dir = Dir::new();
+    let mut s = pinned();
+    run(&mut s, "file.new", json!({ "units": "us" }));
+    run(&mut s, "connector.add", json!({ "from": { "x": 1, "y": 4 }, "to": { "x": 7, "y": 4 } }));
+    let mut boxes = |y: f64| run(&mut s, "shape.drop", json!({ "master": "rectangle", "page": 1, "x": 4, "y": y }))["id"].clone();
+    let (low, high) = (boxes(1.0), boxes(8.0));
+    run(&mut s, "file.save_as", json!({ "path": dir.path("hop.odg") }));
+    let upright = run(&mut s, "connector.add", json!({ "from": { "id": low }, "to": { "id": high } }))["id"].clone();
+    assert!(rows_of(&s, 1).iter().any(|(kind, _)| kind == "ArcTo"), "the level line jumps the upright one");
+    run(&mut s, "file.save", json!({}));
+    if reopened {
+        s = open(&dir, "hop.odg");
+    }
+    match goes {
+        Goes::MovedOff => run(&mut s, "shape.move", json!({ "ids": [low, high, upright], "dx": 5, "dy": 0 })),
+        Goes::Split => run(&mut s, "shape.drop", json!({ "master": "rectangle", "page": 1, "x": 4, "y": 4.3 })),
+        Goes::Deleted => run(&mut s, "shape.delete", json!({ "ids": [upright] })),
+    };
+    run(&mut s, "file.save", json!({}));
+    let again = open(&dir, "hop.odg");
+    (s, again)
+}
+
+#[test]
+fn a_hop_a_save_of_the_session_wrote_goes_from_the_odg_with_the_line_it_jumped() {
+    for goes in [Goes::MovedOff, Goes::Split, Goes::Deleted] {
+        for reopened in [false, true] {
+            let (session, again) = crossed_and_gone(goes, reopened);
+            let (now, back) = (rows_of(&session, 1), rows_of(&again, 1));
+            let hop = now.iter().any(|(kind, _)| kind == "ArcTo");
+            // The level line goes round the box that split the upright one, and jumps the part it crosses there.
+            assert_eq!(hop, matches!(goes, Goes::Split), "{goes:?}, reopened {reopened}: the session");
+            assert_eq!(back, now, "{goes:?}, reopened {reopened}: the file opened again draws the line as the session had it");
+        }
     }
 }

@@ -254,6 +254,36 @@ fn a_copied_page_has_its_own_objects_in_the_odg_file_and_what_that_carries_in_a_
     }
 }
 
+/// A background page has no object frames, so its objects are in the ODG file as DiaCraft data. A page and its copy name one relationship, which stays while the background page of the two names it,
+/// whichever that is, though the ordinary page's object is written as a frame.
+#[test]
+fn a_page_and_its_copy_keep_their_objects_in_the_odg_file_when_one_of_them_is_a_background_page() {
+    let mut lost = Vec::new();
+    for background in ["P2", "Copy"] {
+        let dir = Dir::new();
+        let mut s = with_a_copy(&dir);
+        let id = page_id(&s, background);
+        run(&mut s, "page.type", json!({ "type": "background", "page": id }));
+        save_as(&mut s, &dir.path("a.odg"));
+        let bytes = dir.read("a.odg");
+        run(&mut s, "file.save", json!({}));
+        assert_eq!(dir.read("a.odg"), bytes, "{background}: a second save with no edit writes the same bytes");
+        let mut again = opened(&dir.path("a.odg"));
+        run(&mut again, "file.save", json!({}));
+        assert_eq!(dir.read("a.odg"), bytes, "{background}: so does a save of the file opened again");
+        let saved = save_as(&mut again, &dir.path("out.vsdx"));
+        let out = dir.read("out.vsdx");
+        for page in ["P1", "P2", "Copy"] {
+            let (found, held) = (objects_of(&out, page), if page == "P1" { FIRST } else { SECOND });
+            if found != held {
+                lost.push(format!("{background} is the background page, and {page} has {found:?} for {held:?}: {}", saved["warnings"]));
+            }
+        }
+        check_session(&again).unwrap();
+    }
+    assert!(lost.is_empty(), "{}", lost.join("\n"));
+}
+
 #[test]
 fn a_save_into_the_vsdx_file_itself_writes_nothing_of_where_the_objects_came_from() {
     let dir = Dir::new();
@@ -275,7 +305,7 @@ fn a_save_into_the_vsdx_file_itself_writes_nothing_of_where_the_objects_came_fro
 }
 
 #[test]
-fn an_object_of_a_copied_page_that_is_pasted_in_another_drawing_is_a_picture_that_names_no_part() {
+fn an_object_of_a_copied_page_that_is_pasted_in_another_drawing_comes_with_its_document_and_names_no_part_of_the_first() {
     let dir = Dir::new();
     let mut s = with_a_copy(&dir);
     let copy = page_id(&s, "Copy");
@@ -285,7 +315,11 @@ fn an_object_of_a_copied_page_that_is_pasted_in_another_drawing_is_a_picture_tha
     paste_from(&mut other, &bytes);
     let shapes: Vec<Arc<Shape>> = doc(&other).pages.iter().flat_map(|p| p.shapes.iter().cloned().collect::<Vec<_>>()).collect();
     assert_eq!(shapes.len(), 1);
-    assert_eq!(shapes[0].rel_source(), None);
-    assert!(shapes[0].foreign.as_ref().is_some_and(|f| f.rel_id.is_none() && f.picture.is_some()), "{:?}", shapes[0].foreign);
-    assert_eq!(save_as(&mut other, &dir.path("other.diacraft"))["format"], "1.1");
+    // The page has no part yet, so the shape says the part of the clipboard's format, which is no page of either drawing.
+    assert_eq!(shapes[0].rel_source(), Some(diacraft_native::fragment::OBJECTS_SOURCE));
+    let shown = shapes[0].foreign.as_ref().unwrap();
+    let row = doc(&other).vsdx.as_ref().unwrap().rels.iter().find(|row| shown.rel_id.as_deref() == Some(&*row.id)).unwrap();
+    assert!(doc(&other).parts.iter().any(|part| part.name == row.target && part.bytes[..] == object(3)[..]), "{row:?}");
+    assert!(shown.picture.is_some(), "{shown:?}");
+    assert_eq!(save_as(&mut other, &dir.path("other.diacraft"))["format"], "1.2", "the shape says a part");
 }

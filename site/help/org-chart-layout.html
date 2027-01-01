@@ -6,6 +6,12 @@
   <title>Lay out an organization chart · DiaCraft</title>
   <meta name="description" content="Use the Org Chart tab to choose how an organization chart is laid out, lay it out again, arrange a manager's reports and put a photo on a position." />
   <link rel="canonical" href="https://diacraft.dev/help/org-chart-layout" />
+  <link rel="alternate" hreflang="en" href="https://diacraft.dev/help/org-chart-layout" data-generated="i18n" />
+  <link rel="alternate" hreflang="de" href="https://diacraft.dev/de/help/org-chart-layout" data-generated="i18n" />
+  <link rel="alternate" hreflang="es" href="https://diacraft.dev/es/help/org-chart-layout" data-generated="i18n" />
+  <link rel="alternate" hreflang="fr" href="https://diacraft.dev/fr/help/org-chart-layout" data-generated="i18n" />
+  <link rel="alternate" hreflang="pt-BR" href="https://diacraft.dev/pt-br/help/org-chart-layout" data-generated="i18n" />
+  <link rel="alternate" hreflang="x-default" href="https://diacraft.dev/help/org-chart-layout" data-generated="i18n" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="DiaCraft" />
   <meta property="og:title" content="Lay out an organization chart · DiaCraft" />
@@ -15,6 +21,11 @@
   <meta property="og:image:alt" content="DiaCraft diagramming software, illustrated with an octopus connecting shapes." />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
+  <meta property="og:locale" content="en_US" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="de_DE" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="es_ES" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="fr_FR" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="pt_BR" data-generated="i18n" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Lay out an organization chart · DiaCraft" />
   <meta name="twitter:description" content="Use the Org Chart tab to choose how an organization chart is laid out, lay it out again, arrange a manager's reports and put a photo on a position." />
@@ -25,7 +36,7 @@
   <link rel="icon" href="/assets/icon-32.png" type="image/png" sizes="32x32" />
   <link rel="apple-touch-icon" href="/assets/icon-180.png" />
   <link rel="manifest" href="/site.webmanifest" />
-  <link rel="preload" href="/assets/hashed/besley-roman.f57f2cfa6c84.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+  <link rel="preload" href="/assets/hashed/besley-roman.2c0b2ec8fc3f.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
   <link rel="stylesheet" href="/styles.css" />
   <script type="application/ld+json" data-generated="">
     {
@@ -102,26 +113,37 @@
           <h2>Put a picture on a position</h2>
           <p>Select one position, then:</p>
           <ul>
-            <li>Insert Picture, Picture... chooses a picture file and puts it on the position. PNG, JPEG, BMP, EMF and WMF are drawn.</li>
+            <li>Insert Picture, Picture... chooses a picture file and puts it on the position. It takes PNG, JPEG, GIF, BMP, TIFF, EMF and WMF files. A GIF shows its first frame and a TIFF its first page.</li>
             <li>Change Picture puts another file in its place.</li>
             <li>Delete Picture takes the picture away.</li>
             <li>Hide Picture hides the picture and keeps it. The box is ticked while it is hidden.</li>
           </ul>
           <p>With no position selected, or several, the tab says to select one position.</p>
+          <p>Multiple Pictures..., under Insert Picture, asks for a folder and puts each picture on the person it is named after. No position has to be selected.</p>
+          <ul>
+            <li>Name each file after a person as the chart writes the name, with its type after it. <code>Ana Silva.jpg</code> is the picture of Ana Silva. Letter case does not count, so <code>ana silva.jpg</code> is Ana Silva's too.</li>
+            <li>Where two files are for one name, a file written exactly as the chart writes the name goes first.</li>
+            <li>Sub-folders, files of other types and files named after nobody are passed over.</li>
+            <li>The status bar says how many people got a picture and names those who did not. One Ctrl+Z (⌘Z on a Mac) takes all the pictures away.</li>
+            <li>The browser version cannot open a folder, so the control is grayed there: put the pictures on one at a time with Insert Picture.</li>
+          </ul>
         </section>
         <section id="shapes">
           <h2>Shapes and data</h2>
           <p>Change Style moves the whole chart to another family of shapes, and Card Styles gives it one of twelve looks. See Organization chart families and Organization chart styles.</p>
           <p>Import builds a chart from a file of employees: see Start a drawing from a template. Compare, in the Organization Data group, compares the positions of this chart with another version of it: see Compare drawings.</p>
+          <p>Export, in the same group, saves the people of every page as a workbook or a CSV file, and Import reads either back with no columns to choose. For a spreadsheet program, choose the workbook, which serves it better than the CSV file.</p>
+          <p>The columns are Unique_ID, Calendar, Department, E-Mail, Name, Telephone, Title, Reports_To and Master_Shape, then one for each other Shape Data field that a position shows.</p>
+          <p>Export asks for a name and offers the name of the drawing, as a workbook first. The browser version downloads the file. The status bar says how many people the file has, and when an import would not take them all.</p>
           <p>Each layout, arrangement and change of picture is one step, so Ctrl+Z (⌘Z on a Mac) takes it back.</p>
         </section>
         <section id="not-yet">
-          <h2>Greyed controls</h2>
-          <p>These controls are greyed, and their tip says "Not available yet":</p>
+          <h2>Grayed controls</h2>
+          <p>These controls are grayed, and their tip says "Not available yet":</p>
           <ul>
             <li><strong>Fit to Page</strong> and <strong>Synchronize</strong>;</li>
             <li>the Arrange group: <strong>Move Further</strong>, <strong>Move Closer</strong>, <strong>Move</strong>, <strong>Move Left</strong>, <strong>Move Right</strong> and <strong>Show/Hide Subordinates</strong>;</li>
-            <li><strong>Height</strong>, <strong>Width</strong>, <strong>Position Type</strong>, <strong>Multiple Pictures...</strong> and <strong>Export</strong>.</li>
+            <li><strong>Height</strong>, <strong>Width</strong> and <strong>Position Type</strong>.</li>
           </ul>
           <p>A position already on the page cannot be dragged onto a new manager.</p>
         </section>
@@ -135,7 +157,7 @@
             <li><a href="#arrange"><span>Arrange one manager's reports</span></a></li>
             <li><a href="#pictures"><span>Put a picture on a position</span></a></li>
             <li><a href="#shapes"><span>Shapes and data</span></a></li>
-            <li><a href="#not-yet"><span>Greyed controls</span></a></li>
+            <li><a href="#not-yet"><span>Grayed controls</span></a></li>
           </ol>
         </nav>
       </aside>
@@ -156,7 +178,7 @@
     <div class="wrap foot-inner foot-block">
       <div class="foot-brand">
         <a class="brand" href="/"><img src="/assets/icon-64.png" alt="" width="64" height="64" loading="lazy" />DiaCraft</a>
-        <p>Free diagram software for Linux, Windows, macOS and the browser. Open source, under the MIT or Apache 2.0 licence.</p>
+        <p>Free diagram software for Linux, Windows, macOS and the browser. Open source, under the MIT or Apache 2.0 license.</p>
       </div>
       <nav aria-label="Footer">
         <div><p class="label">Product</p><a href="/features.html">Features</a><a href="/feature-comparison.html">Feature comparison</a><a href="/vsdx-editor.html">Visio alternative</a><a href="/#download">Downloads</a><a href="/browser.html">In your browser</a><a href="/changelog.html">Changelog</a></div>
@@ -164,6 +186,7 @@
         <div><p class="label">Guides</p><a href="/guides/">All guides</a><a href="/guides/getting-started.html">First diagram</a><a href="/guides/file-formats.html">File formats</a><a href="/guides/native-format.html">Native format</a><a href="/guides/command-line.html">Command line</a><a href="/guides/agents.html">AI agents</a></div>
         <div><p class="label">Project</p><a data-repo="" href="https://github.com/intergrado/diacraft" referrerpolicy="strict-origin">GitHub</a><a data-repo="/issues" href="https://github.com/intergrado/diacraft/issues" referrerpolicy="strict-origin">Issues</a><a href="/privacy.html">Privacy</a></div>
       </nav>
+    <nav class="languages" aria-label="Languages" data-generated="i18n"><a href="/help/org-chart-layout.html" hreflang="en" lang="en" aria-current="page">English</a> <a href="/de/help/org-chart-layout.html" hreflang="de" lang="de">Deutsch</a> <a href="/es/help/org-chart-layout.html" hreflang="es" lang="es">Español</a> <a href="/fr/help/org-chart-layout.html" hreflang="fr" lang="fr">Français</a> <a href="/pt-br/help/org-chart-layout.html" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a></nav>
       <p class="legal">Visio is a trademark of the Microsoft group of companies. OpenDocument Format (ODF) is an OASIS Standard. LibreOffice is a registered trademark of The Document Foundation. OpenOffice and Apache OpenOffice are registered trademarks of The Apache Software Foundation. ArchiMate is a registered trademark of The Open Group. UML and BPMN are trademarks of the Object Management Group. draw.io is a registered trademark of draw.io Ltd. DiaCraft is not affiliated with or endorsed by Microsoft, OASIS, The Document Foundation, The Apache Software Foundation, The Open Group, the Object Management Group or draw.io Ltd. Excalidraw is a trademark of Excalidraw s.r.o.; DiaCraft is not affiliated with or endorsed by Excalidraw s.r.o.</p>
     </div>
   </footer>

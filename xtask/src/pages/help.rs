@@ -8,8 +8,10 @@
 
 pub mod check;
 pub mod keys;
+pub mod ribbon_files;
 pub mod site;
 pub mod site_html;
+pub mod translated;
 pub mod whatsnew;
 
 pub(crate) mod engine_commands;
@@ -24,7 +26,8 @@ pub fn run(root: &Path, rest: &[&str], finish: &site::Finish<'_>) -> Result<(), 
     match rest {
         ["check"] => {
             check::run(root)?;
-            let found = site::verify(root, &keys::Keys::scan(root)?, finish)?;
+            let mut found = site::verify(root, &keys::Keys::scan(root)?, finish)?;
+            found.extend(whatsnew::translated::stale(root, finish)?);
             if !found.is_empty() {
                 return Err(format!("help: {} problem(s) with the website's help pages:\n  {}", found.len(), found.join("\n  ")));
             }
@@ -34,6 +37,9 @@ pub fn run(root: &Path, rest: &[&str], finish: &site::Finish<'_>) -> Result<(), 
         ["--write"] => {
             let wrote = whatsnew::write(root)?;
             println!("help --write: {} {}", whatsnew::WHATS_NEW, if wrote { "written" } else { "is up to date" });
+            for file in whatsnew::translated::write(root, finish)? {
+                println!("help --write: {file} written");
+            }
             check::run(root)?;
             site::write(root, &keys::Keys::scan(root)?, finish)
         }

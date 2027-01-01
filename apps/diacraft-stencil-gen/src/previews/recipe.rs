@@ -1,8 +1,8 @@
 //! The recipes of the templates' pictures (`crates/engine/src/template/previews.txt`): what each one is, read from its text.
 //!
-//! A recipe starts with `template <id>` and lists, one to a line, the steps that make the template's drawing ([`Step`] says each in full). A
-//! line whose first word starts with `#` is a comment (a `#` later in a line is the line's: a colour of a formula), and blank lines are
-//! passed over.
+//! A recipe starts with `template <id>` and lists, one to a line, the steps that make the template's drawing ([`Step`] says each in full), or
+//! none where the template's new drawing is a finished one. A line whose first word starts with `#` is a comment (a `#` later in a line is the
+//! line's: a colour of a formula), and blank lines are passed over.
 //!
 //! The text is the repository's, so a fault in it is the author's: every fault is an error that names its line, and nothing is guessed.
 
@@ -88,7 +88,7 @@ fn rest_after(line: &str, skip: usize) -> String {
 }
 
 /// Reads every recipe of `text`, in its order. Fails, naming the line, on a line that is no step, a step before the first `template`, a template given two
-/// recipes, a recipe with no step, a name used before it is given or given twice, and a file past the caps.
+/// recipes, a name used before it is given or given twice, and a file past the caps.
 pub fn parse(text: &str) -> Result<Vec<Recipe>, String> {
     if text.len() > MAX_BYTES {
         return Err(format!("the recipes are {} bytes, and at most {MAX_BYTES} are read", text.len()));
@@ -148,9 +148,6 @@ pub fn parse(text: &str) -> Result<Vec<Recipe>, String> {
         recipe.text.push_str(&w.join(" "));
         recipe.text.push('\n');
         recipe.steps.push(step);
-    }
-    if let Some(empty) = recipes.iter().find(|r| r.steps.is_empty()) {
-        return Err(format!("the recipe for `{}` has no step", empty.template));
     }
     Ok(recipes)
 }

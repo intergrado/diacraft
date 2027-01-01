@@ -11,6 +11,7 @@
 pub(crate) mod compose;
 pub(crate) mod entries;
 pub(crate) mod names;
+pub(crate) mod scheme_guids;
 pub(crate) mod write;
 
 use std::sync::Arc;

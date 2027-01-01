@@ -14,6 +14,7 @@ fn cost() -> ReadCost {
         figures,
         shape_items: 800,
         largest_shape_items: 150,
+        most_items_given_back: 30,
         shape_figures: figures,
     }
 }
@@ -24,6 +25,14 @@ fn the_package_data_read_holds_the_largest_shape_and_none_of_the_others() {
     assert_eq!(cost.package_data_bytes(), cost.transient_bytes() + (1_000 - 800 + 150) * ITEM_BYTES + 5_000);
     let more = ReadCost { items: 9_000, shape_items: 8_800, ..cost };
     assert_eq!(more.package_data_bytes(), cost.package_data_bytes(), "8,000 items more of shapes no larger than the largest hold nothing more");
+}
+
+/// A thing that is made to be judged and let go of is no item of the model.
+#[test]
+fn what_a_read_gave_back_was_held_beside_the_model() {
+    let none = ReadCost { most_items_given_back: 0, ..cost() };
+    assert_eq!(cost().transient_bytes(), none.transient_bytes() + 30 * ITEM_BYTES);
+    assert_eq!(cost().model_bytes(), none.model_bytes());
 }
 
 #[test]

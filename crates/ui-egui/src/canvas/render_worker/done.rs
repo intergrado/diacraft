@@ -16,11 +16,13 @@ pub struct Done {
     pub image: Option<ColorImage>,
     /// How many pixels of the picture are not clear (counted on the worker's thread).
     pub lit: usize,
+    /// The page in parts, for a job that asked for it so ([`RenderWorker::submit_apart`](super::RenderWorker::submit_apart)) and got every part whole.
+    pub(crate) apart: Option<Box<super::ApartImages>>,
 }
 
 impl Done {
     /// An answer that is a failure or has no picture.
     pub(super) fn bare(serial: u64, took: Duration, result: Result<Rendered, String>) -> Done {
-        Done { serial, took, result, image: None, lit: 0 }
+        Done { serial, took, result, image: None, lit: 0, apart: None }
     }
 }

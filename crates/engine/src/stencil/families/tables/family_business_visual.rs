@@ -9,6 +9,7 @@
 //! [`sticky`], [`charting`], [`marketing`], [`cycle`], [`matrix`] or [`pyramid`], on [`kit`]), and gives it its words, text format, style, kind cells
 //! and hidden Shape Data. `hooks::topics` holds the brainstorming topics' commands.
 
+mod axis_3d;
 mod brainstorming;
 mod build;
 pub(in crate::stencil) mod charting;
@@ -44,12 +45,12 @@ const LINE: Outline = Outline::Fixed1D { look: ConnectorLook::plain(LineEnd::Non
 /// The Dynamic connector of Brainstorming Shapes and of Marketing Diagrams: DiaCraft's routed connector, with no arrowhead (M13, M18).
 const CONNECTOR: Outline = Outline::Connector(ConnectorLook { weight_pt: Some(0.75), ..ConnectorLook::plain(LineEnd::None, LineEnd::None) });
 
-/// The Association line: a thin dashed line joining two topics outside the tree, straight between its ends (M13, M18).
+/// The Association line: a thin dashed line joining two topics outside the tree, in the page's route, with a filled arrowhead at both ends (M13, M18).
 const ASSOCIATION: Outline = Outline::Connector(ConnectorLook {
     pattern: 2,
-    route: Route::Straight,
+    route: Route::Page,
     weight_pt: Some(0.24),
-    ..ConnectorLook::plain(LineEnd::None, LineEnd::None)
+    ..ConnectorLook::plain(LineEnd::Number(13), LineEnd::Number(13))
 });
 
 /// The stencils' display names, in the order of the specs.

@@ -1,6 +1,6 @@
 //! The file, its parts, its tables and its styles.
 
-use diacraft_doc::{Document, FormulaSlot, RowKey};
+use diacraft_doc::{Document, FormulaSlot, RawElement, RawNode, RowKey};
 
 use crate::support::{CORE, OLD, ROOT, document, formula, open, open_bytes, refused, shape, value, with_shapes};
 
@@ -57,7 +57,7 @@ fn namespaces_out_of_order_make_an_element_foreign_and_refuse_no_file() {
     }
 }
 
-/// UTF-8 and UTF-16, by their marks or their first bytes, and no other encoding.
+/// UTF-8 and UTF-16, by their marks or their first bytes, and the older encodings as the other formats read them.
 #[test]
 fn the_encodings_of_xml_open_and_a_declared_encoding_must_be_the_one_there_is() {
     let xml = document("<Pages><Page ID='0' NameU='\u{e9}'/></Pages>");
@@ -74,8 +74,11 @@ fn the_encodings_of_xml_open_and_a_declared_encoding_must_be_the_one_there_is() 
         let opened = open_bytes(&bytes).unwrap();
         assert_eq!(&*opened.page().name, "\u{e9}", "{:02x?}", &bytes[..4]);
     }
-    let windows = refused(&format!("<?xml version='1.0' encoding='windows-1252'?>{xml}"));
-    assert!(windows.contains("windows-1252"), "{windows}");
+    // Read as Windows-1252: each byte of the two that are one letter in UTF-8 is a letter of its own.
+    let windows = open_bytes(format!("<?xml version='1.0' encoding='windows-1252'?>{xml}").as_bytes()).unwrap();
+    assert_eq!(&*windows.page().name, "\u{c3}\u{a9}");
+    let other = refused(&format!("<?xml version='1.0' encoding='UTF-7'?>{xml}"));
+    assert!(other.contains("UTF-7"), "{other}");
     let lying = [&[0xFF, 0xFE][..], &utf16(&format!("<?xml version='1.0' encoding='utf-8'?>{xml}"), true)].concat();
     assert!(open_bytes(&lying).is_err());
     assert!(open_bytes(&[xml.as_bytes(), &[0xFF]].concat()).is_err(), "bytes that are no UTF-8");
@@ -327,6 +330,64 @@ fn a_page_sheet_from_another_namespace_leaves_the_page_with_a_new_page_s_sheet()
     opened.counted(&[("vdx_element_unknown", 1, &["PageSheet"])]);
 }
 
+/// The sides of the page of a drawing whose one page sheet holds `properties`, each the text of its value.
+fn sides(properties: &str) -> (Option<String>, Option<String>) {
+    let opened = open(&document(&format!("<Pages><Page ID='0'><PageSheet><PageProps>{properties}</PageProps></PageSheet></Page></Pages>")));
+    opened.counted(&[]);
+    let side = |name: &str| opened.page().sheet.cell(name).and_then(|cell| cell.value.as_ref()).map(|value| value.text().to_owned());
+    (side("PageWidth"), side("PageHeight"))
+}
+
+fn both(width: &str, height: &str) -> (Option<String>, Option<String>) {
+    (Some(width.to_owned()), Some(height.to_owned()))
+}
+
+/// A page sheet that leaves out a side gets the side of a new drawing's page and keeps the other, and a side that is written is
+/// kept as it is. A master's sheet gets nothing.
+#[test]
+fn a_page_sheet_that_leaves_out_a_side_gets_a_new_page_s_side() {
+    assert_eq!(sides("<PageWidth>17</PageWidth>"), both("17", "8.5"));
+    assert_eq!(sides("<PageHeight>3</PageHeight>"), both("11", "3"));
+    assert_eq!(sides("<PageScale>1</PageScale>"), both("11", "8.5"));
+    assert_eq!(sides("<PageWidth>0</PageWidth>"), both("0", "8.5"), "a written 0 is kept");
+    assert_eq!(sides("<PageHeight>-2</PageHeight>"), both("11", "-2"), "a written negative side is kept");
+    let opened = open(&document(
+        "<Masters><Master ID='1'><PageSheet><PageProps><PageScale>1</PageScale></PageProps></PageSheet><Shapes><Shape ID='5'/></Shapes></Master></Masters>",
+    ));
+    let sheet = &opened.doc.master(1).unwrap().sheet;
+    assert!(sheet.cell("PageScale").is_some() && sheet.cell("PageWidth").is_none() && sheet.cell("PageHeight").is_none());
+}
+
+/// A missing side is as large as the drawing's scale over the page's makes it. A scale that is no number above 0 counts as 1.
+#[test]
+fn a_missing_side_is_as_large_as_the_drawing_s_scale_makes_it() {
+    let scales = |page: &str, drawing: &str| sides(&format!("<PageScale>{page}</PageScale><DrawingScale>{drawing}</DrawingScale>"));
+    assert_eq!(scales("1", "48"), both("528", "408"));
+    assert_eq!(scales("0.5", "1"), both("22", "17"));
+    assert_eq!(sides("<DrawingScale>48</DrawingScale>"), both("528", "408"), "an absent scale is 1");
+    assert_eq!(sides("<PageWidth>17</PageWidth><DrawingScale>48</DrawingScale>"), both("17", "408"), "the written side is not scaled");
+    for unusable in ["0", "-2", "NaN", "1e400", "one"] {
+        assert_eq!(scales(unusable, "48"), both("528", "408"), "{unusable}");
+        assert_eq!(scales("0.5", unusable), both("22", "17"), "{unusable}");
+    }
+}
+
+/// An element with no value and no formula of its own gives no side, so the side is put in; one with a formula is kept.
+#[test]
+fn a_side_with_no_value_and_no_formula_is_missing() {
+    assert_eq!(sides("<PageWidth/><PageHeight/>"), both("11", "8.5"));
+    assert_eq!(sides("<PageWidth Unit='MM'/><PageHeight>  </PageHeight>"), both("11", "8.5"));
+    assert_eq!(sides("<PageWidth F='No Formula'/><PageHeight F='Inh'/>"), both("11", "8.5"));
+    assert_eq!(sides("<PageWidth/><PageScale>1</PageScale><DrawingScale>48</DrawingScale>"), both("528", "408"));
+    let opened =
+        open(&document("<Pages><Page ID='0'><PageSheet><PageProps><PageWidth F='4*3'/><PageHeight/></PageProps></PageSheet></Page></Pages>"));
+    let sheet = &opened.page().sheet;
+    assert_eq!(formula(sheet.cell("PageWidth")), Some("4*3"));
+    assert_eq!(value(sheet.cell("PageHeight")), Some("8.5"));
+    assert_eq!(sheet.cell("PageHeight").unwrap().unit.as_deref(), Some("IN"));
+    opened.counted(&[]);
+}
+
 /// The preview and the window's path are dropped unread, and the macros are counted.
 #[test]
 fn macros_are_counted_and_a_path_is_never_kept() {
@@ -337,6 +398,30 @@ fn macros_are_counted_and_a_path_is_never_kept() {
     opened.counted(&[("vdx_macros_left_out", 1, &[])]);
     assert_eq!(opened.doc.window_flags().unwrap().grid, Some(false));
     assert!(!format!("{:?}", opened.doc).contains("y.vdx"));
+}
+
+/// The window settings are kept with plain names and no namespace of the file's own, however the file wrote them, so that a writer puts them in its own.
+#[test]
+fn the_kept_window_settings_take_no_prefix_and_no_namespace_from_the_file() {
+    let window = "ID='0' WindowType='Drawing'";
+    let prefixed = format!("<v:{ROOT} xmlns:v='{CORE}'><v:Windows><v:Window {window}><v:ShowGrid>0</v:ShowGrid></v:Window></v:Windows></v:{ROOT}>");
+    let declaring = document(&format!("<Windows xmlns='{CORE}'><Window xmlns='{CORE}' {window}><ShowGrid>0</ShowGrid></Window></Windows>"));
+    for xml in [prefixed, declaring] {
+        let opened = open(&xml);
+        assert_plain(opened.doc.vsdx.as_ref().and_then(|held| held.windows.as_deref()).expect("a kept windows part"));
+        assert_eq!(opened.doc.window_flags().unwrap().grid, Some(false), "{xml}");
+    }
+}
+
+/// No element from `el` down has a prefix in its name, and no attribute has one or declares a namespace.
+fn assert_plain(el: &RawElement) {
+    assert!(!el.name.contains(':'), "{}", el.name);
+    assert!(el.attrs.iter().all(|(name, _)| !name.starts_with("xmlns") && !name.contains(':')), "{el:?}");
+    for child in &el.children {
+        if let RawNode::Element(inner) = child {
+            assert_plain(inner);
+        }
+    }
 }
 
 /// What a new drawing has no place for is named.
@@ -380,6 +465,19 @@ fn the_properties_are_the_drawing_s() {
     opened.counted(&[]);
     let opened = about("<TimeCreated>2003-01-02T03:04:05</TimeCreated><TimePrinted>2005-01-02T03:04:05</TimePrinted>");
     assert_eq!(opened.doc.props.last_printed.as_deref(), Some("2005-01-02T03:04:05"));
+}
+
+/// The control characters of the old format are read in the document's properties.
+#[test]
+fn control_characters_of_the_old_format_are_read_in_the_document_properties() {
+    let opened = open(&document(
+        "<DocumentProperties><Title>a&#xE00A;b</Title><Desc>c&#xE00D;d</Desc>\
+         <CustomProps><CustomProp Name='n'>e&#xE009;f</CustomProp></CustomProps></DocumentProperties>",
+    ));
+    assert_eq!(&*opened.doc.title, "a\nb");
+    assert_eq!(opened.doc.props.description.as_deref(), Some("c\rd"));
+    assert_eq!(opened.doc.props.custom.first().map(|prop| &*prop.value), Some("e\tf"));
+    opened.counted(&[]);
 }
 
 /// The settings and the header and footer stand in the drawing as its own format writes them.

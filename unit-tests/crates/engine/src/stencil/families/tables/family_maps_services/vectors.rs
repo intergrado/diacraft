@@ -214,7 +214,7 @@ pub(super) static VECTORS: [Vector; 346] = [
         scaled: Some((100.0, (1500.0, 600.0), (15.0, 6.0))),
         points: Some(3),
         first_point: Some((0.0, 0.5)),
-        all_points: &[(0.0, 0.5), (0.962, -0.481), (1.0, 0.5)],
+        all_points: &[(0.0, 0.5), (0.854, -0.884), (1.0, 0.5)],
         data: Some((
             &[
                 "Duct width",
@@ -250,8 +250,8 @@ pub(super) static VECTORS: [Vector; 346] = [
         line_mm: None,
         scaled: Some((100.0, (1200.0, 1200.0), (12.0, 12.0))),
         points: Some(2),
-        first_point: Some((0.5, 0.0)),
-        all_points: &[(0.5, 0.0), (1.0, 0.5)],
+        first_point: Some((0.25, 0.0)),
+        all_points: &[(0.25, 0.0), (1.0, 0.75)],
         data: Some((&["Duct width", "Duct depth", "Duct length", "Duct shape", "Base elevation", "Angle", "Duct to radius ratio"], false)),
         menu: Some(&["Flip Orientation", "Rectangular Duct", "Circular Duct", "Unequal Legs", "Show Vanes", "Show Duct Size", "Properties"]),
         layers: Some("HVAC and Flow Fitting"),
@@ -321,7 +321,7 @@ pub(super) static VECTORS: [Vector; 346] = [
         scaled: Some((100.0, (900.0, 600.0), (9.0, 6.0))),
         points: Some(4),
         first_point: Some((0.0, 0.5)),
-        all_points: &[(0.0, 0.5), (32.191, -46.994), (1.0, 0.5), (32.191, 47.994)],
+        all_points: &[(0.0, 0.5), (1.079, -0.325), (1.0, 0.5), (1.079, 1.325)],
         data: Some((
             &[
                 "Duct width",
@@ -392,7 +392,7 @@ pub(super) static VECTORS: [Vector; 346] = [
         scaled: Some((100.0, (600.0, 600.0), (6.0, 6.0))),
         points: Some(2),
         first_point: Some((0.0, 0.5)),
-        all_points: &[(0.0, 0.5), (1.0, 0.5)],
+        all_points: &[(0.0, 0.5), (1.0, 0.333)],
         data: Some((&["Duct width", "Duct depth", "Duct length", "End duct width", "End duct depth", "Duct end shapes", "Base elevation"], false)),
         menu: Some(&[
             "Flip Orientation",
@@ -458,8 +458,8 @@ pub(super) static VECTORS: [Vector; 346] = [
         line_mm: None,
         scaled: Some((100.0, (1500.0, 1100.0), (15.0, 11.0))),
         points: Some(2),
-        first_point: Some((0.0, 42.423)),
-        all_points: &[(0.0, 42.423), (1.0, 28.282)],
+        first_point: Some((0.0, 0.573)),
+        all_points: &[(0.0, 0.573), (1.0, 0.382)],
         data: Some((
             &[
                 "Input duct width",
@@ -6582,14 +6582,14 @@ pub(super) static VECTORS: [Vector; 346] = [
 
 /// The US sizes the specs record: a drop the scale table measured on a US template page, in inches of drawing units.
 pub(super) static US_SIZES: [(&str, (f64, f64)); 10] = [
-    ("alarm-access-control.card-access", (12.0, 12.0)),
+    ("alarm-access-control.card-access", (0.25, 0.25)),
     ("hvac-controls-equipment.duct", (4.0, 0.4)),
-    ("hvac-equipment.rotary-pump", (18.0, 18.0)),
-    ("initiation-annunciation.multiplex-panel", (12.0, 12.0)),
-    ("pipes-1.crossings", (48.0, 0.0)),
-    ("pipes-2.butt-welds", (48.0, 12.0)),
-    ("plumbing.boiler", (36.0, 48.0)),
-    ("valves-1.in-line-valves", (24.0, 12.0)),
-    ("valves-2.in-line-valves", (24.0, 12.0)),
-    ("video-surveillance.camera", (18.0, 12.0)),
+    ("hvac-equipment.rotary-pump", (0.375, 0.375)),
+    ("initiation-annunciation.multiplex-panel", (0.25, 0.25)),
+    ("pipes-1.crossings", (1.0, 0.0)),
+    ("pipes-2.butt-welds", (1.0, 0.25)),
+    ("plumbing.boiler", (0.75, 1.0)),
+    ("valves-1.in-line-valves", (0.5, 0.25)),
+    ("valves-2.in-line-valves", (0.5, 0.25)),
+    ("video-surveillance.camera", (0.375, 0.25)),
 ];

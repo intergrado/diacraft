@@ -233,7 +233,8 @@ fn an_odg_object_marker_says_str_through_the_native_intermediate_and_two_vsdx_sa
     let c = shape_xml(&first, "C");
     assert!(shape_cell(c, "PinX").contains(r#"U="CM""#), "another shape's unit");
     assert!(shape_cell(c, "LocPinX").contains(r#"F="Width*0.5""#), "another shape's formula");
-    assert!(c.contains("<Text>kept</Text>"), "another shape's text:{c}");
+    // (The words have the colour of the style, which the first row of letters says, so the mark of that row stands before them.)
+    assert!(c.contains(r#"<Text><cp IX="0"/>kept</Text>"#) && c.contains(r#"<Section N="Character">"#), "another shape's text:{c}");
 
     // A second standard save writes the marker the same.
     run(&mut t, "file.save", json!({}));

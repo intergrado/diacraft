@@ -6,4 +6,6 @@ pub(crate) mod conn_points_edges;
 pub(crate) mod conn_points_files;
 pub(crate) mod conn_points_glue;
 pub(crate) mod conn_points_marker;
+pub(crate) mod conn_points_masters;
+pub(crate) mod conn_points_numbers;
 pub(crate) mod conn_points_reopen;

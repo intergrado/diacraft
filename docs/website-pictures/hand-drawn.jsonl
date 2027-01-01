@@ -1,0 +1,8 @@
+{"command":"file.open","params":{"path":"review-process.diacraft"}}
+{"command":"page.background","params":{"background":null,"page":1}}
+{"command":"document.sketch","params":{"on":true}}
+{"command":"page.design_background","params":{"design":"sketch-paper","page":1}}
+{"command":"page.handwriting","params":{"on":true}}
+{"command":"sheet.set_cell","params":{"id":12,"cell":"TextBkgnd","formula":"RGB(239,233,220)+1","page":1}}
+{"command":"sheet.set_cell","params":{"id":14,"cell":"TextBkgnd","formula":"RGB(239,233,220)+1","page":1}}
+{"command":"file.save_as","params":{"path":"hand-drawn.diacraft"}}

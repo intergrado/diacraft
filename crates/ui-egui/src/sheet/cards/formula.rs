@@ -1,10 +1,12 @@
 //! The Edit Formula card's sections.
 
+use diacraft_i18n::{reason, tl};
 use egui::{Context, Key, Modifiers, Rect, RichText, Role, TextBuffer, TextEdit, Ui, WidgetInfo, vec2};
 
 use super::super::cell;
 use super::super::edit::{EditState, MAX_EDIT_CHARS, edit_id};
 use super::fault_layout;
+use crate::commands::refusal::said_words;
 use crate::window::theme::{self, Tokens, size};
 
 /// Ctrl+Enter is OK and Escape is Cancel, taken before the text box can see them: Enter in the box is a line.
@@ -55,7 +57,8 @@ pub(super) fn formula_text(
             .char_limit(MAX_EDIT_CHARS)
             .layouter(&mut layouter)
             .show(ui);
-        out.response.response.widget_info(|| WidgetInfo::labeled(Role::MultilineTextInput, true, "Formula"));
+        // i18n: the screen reader's name of the text box of the Edit Formula card.
+        out.response.response.widget_info(|| WidgetInfo::labeled(Role::MultilineTextInput, true, tl!("Formula")));
         seen.push(("sheet.card.formula.text".to_owned(), out.response.response.rect.intersect(ui.clip_rect()), true));
         if out.response.response.changed() {
             edit.text_changed();
@@ -65,7 +68,7 @@ pub(super) fn formula_text(
 
 /// What is wrong with a refused text is said once: the value the text works out to waits until the text is right.
 pub(super) fn formula_problem(ui: &mut Ui, t: &Tokens, edit: &EditState, seen: &mut Vec<(String, Rect, bool)>) {
-    let problem = edit.refusal.as_ref().map(|r| edit.fault.as_ref().map_or_else(|| r.clone(), |f| f.words.clone()));
+    let problem = edit.refusal.as_ref().map(|r| edit.fault.as_ref().map_or_else(|| said_words(r), |f| reason(&f.words).into_owned()));
     if let Some(words) = problem {
         let label = ui.add(egui::Label::new(RichText::new(words).font(theme::font(size::LABEL)).color(t.sheet_error)).wrap());
         seen.push(("sheet.card.formula.words".to_owned(), label.rect, false));
@@ -80,10 +83,10 @@ pub(super) fn formula_buttons(ui: &mut Ui, seen: &mut Vec<(String, Rect, bool)>,
     ui.add_space(8.0);
     ui.horizontal(|ui| {
         crate::window::widgets::dialog_help(ui, "sheet_formula_card", None);
-        let button = ui.add(egui::Button::new(RichText::new("OK").font(theme::font(size::LABEL))).min_size(vec2(84.0, 26.0)));
+        let button = ui.add(egui::Button::new(RichText::new(tl!("OK")).font(theme::font(size::LABEL))).min_size(vec2(84.0, 26.0)));
         seen.push(("sheet.card.formula.ok".to_owned(), button.rect, true));
         *ok |= button.clicked();
-        let button = ui.add(egui::Button::new(RichText::new("Cancel").font(theme::font(size::LABEL))).min_size(vec2(84.0, 26.0)));
+        let button = ui.add(egui::Button::new(RichText::new(tl!("Cancel")).font(theme::font(size::LABEL))).min_size(vec2(84.0, 26.0)));
         seen.push(("sheet.card.formula.cancel".to_owned(), button.rect, true));
         *cancel |= button.clicked();
     });

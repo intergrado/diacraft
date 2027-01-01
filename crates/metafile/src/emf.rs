@@ -658,17 +658,17 @@ fn ext_text_out(g: &mut Gdi, cv: &mut Canvas, r: Bytes) {
         return;
     };
     let (rect, dx_off) = if opts & ETO_NO_RECT != 0 { (None, r.count(56)) } else { (r.rect_i32(56), r.count(72)) };
-    if !cv.budget.text_chars(n) {
+    // A record of no characters has no string to read and no glyph to name, and its rectangle is filled all the same.
+    if n > 0 && !cv.budget.text_chars(n) {
         return;
     }
-    if opts & ETO_GLYPH_INDEX != 0 {
+    if n > 0 && opts & ETO_GLYPH_INDEX != 0 {
         cv.note(Detail::GlyphIndexText, || "text of glyph indices in an EMF".to_owned());
         return;
     }
-    let Some(units) = r.units(off, n) else { return };
+    let Some(units) = r.units(if n > 0 { off } else { 0 }, n) else { return };
     let chars = decode_utf16(&units);
-    // One advance for each code unit, or a pair of them under `ETO_PDY`; the advances of a unit that is the second of a surrogate pair
-    // are added to the first.
+    // One advance for each code unit, or a pair of them under `ETO_PDY`; a surrogate pair's two are added up.
     let step = if opts & ETO_PDY != 0 { 8 } else { 4 };
     let advances: Option<Vec<f64>> = dx_off.filter(|o| *o != 0).and_then(|o| {
         let raw: Vec<f64> = (0..n).map(|i| r.f64_i32(o.checked_add(i.checked_mul(step)?)?)).collect::<Option<_>>()?;

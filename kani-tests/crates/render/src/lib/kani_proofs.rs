@@ -1,13 +1,13 @@
 //! Kani proof harnesses for the renderer's integer code of a frame drawn on threads: the threads that draw a frame's bands (`par::band_threads`),
 //! the room they hold (`Parallel::room`), the evaluator's steps for each share of a walk (`share::steps_for_each`), the judge and the tally of
 //! what the shares spent (`share::within`, `share::Tally::add`); the meter a frame charges its work to (`frame::WorkMeter`) and the work of a decode
-//! (`picture::decode_work`); and the seed of a sketch and its random shares (`sketch::seed_key`, `seed_for`, `share`). Run with
+//! (`picture::decode_work`). Run with
 //! `cargo xtask kani` (`docs/proofs.md`). Harnesses of private functions sit in the `kani_proofs` module of their own file.
 //!
 //! **Not proved here:** `split_rows` (past 300 s for every height and up to four threads); the count of the threads and `Parallel::usable_threads` (proved in
 //! `diacraft_container`: `par::from_setting`, `spare::threads_fit`); `text::Caches::one_of` (hash maps); `Clock::stepping` (times to the
 //! nanosecond); `decode_work` of 26 bytes of any format (past 300 s); `layer_pixels`, the recorder's boxes, `Frame::image_work`, `pattern::marks`,
-//! `hatch_lines` and `dash::plan` (floats through trigonometry or an affine of six); and the seeds' distinctness (below). The unit tests hold them.
+//! `hatch_lines` and `dash::plan` (floats through trigonometry or an affine of six). The unit tests hold them.
 
 use crate::frames::frame::{Counts, WorkMeter};
 use crate::frames::limits::{
@@ -23,18 +23,23 @@ macro_rules! decode_work_law {
         $(
             #[kani::proof]
             #[kani::unwind($unwind)]
+            #[kani::stub(crate::painting::picture::tiff::header, any_size)]
             fn $name() {
-                let got = decode_work_law::<$n>();
+                let (got, tiff) = decode_work_law::<$n>();
                 kani::cover!(got == 1, "bytes that cost one unit");
-                decode_work_law!(@more $costs_more, got);
+                decode_work_law!(@more $costs_more, got, tiff);
             }
         )*
     };
     // Bytes long enough for a header of a raster can say more pixels than their own bytes cost.
-    (@more true, $got:ident) => {
-        kani::cover!($got > 1, "a header whose pixels cost more than its bytes");
+    (@more true, $got:ident, $tiff:ident) => {
+        kani::cover!(($got > 1) & !$tiff, "a header whose pixels cost more than its bytes");
+        kani::cover!(($got > 1) & $tiff, "a TIFF whose reader says so");
     };
-    (@more false, $got:ident) => {};
+    // Bytes too short for a header cost one unit, but for a TIFF, whose reader may say anything here.
+    (@more false, $got:ident, $tiff:ident) => {
+        assert!($got == 1 || $tiff);
+    };
 }
 
 decode_work_law! {
@@ -280,15 +285,23 @@ fn a_frames_work_is_charged_before_it_is_done_and_once_refused_every_charge_afte
     kani::cover!(added_past, "an add past what was left, held at the budget");
 }
 
+/// What a TIFF's first directory says of its page, in place of `tiff::header`: **any** size or none, each time it is asked. So what is proved of `decode_work` holds for every answer of
+/// that reader, one that no TIFF gives among them. The reader itself is left out of these proofs: it catches a panic of the crate that reads the file (`catch_unwind`), which the proof
+/// compiler cannot take in, and its unit tests hold it.
+fn any_size(_: &[u8]) -> Option<(u32, u32)> {
+    kani::any()
+}
+
 /// `picture::decode_work` of **every** `N` bytes: at least one unit and at least the bytes' own (`BYTES_PER_WORK` to a unit, rounded up), and never more than the bytes'
-/// or the most a picture decodes to (`MAX_PICTURE_PIXELS` at `PIXELS_PER_WORK` to a unit), whatever its header says. → what it gave.
-fn decode_work_law<const N: usize>() -> u64 {
+/// or the most a picture decodes to (`MAX_PICTURE_PIXELS` at `PIXELS_PER_WORK` to a unit), whatever its header says, a TIFF's too ([`any_size`]). → what it gave, and whether the bytes begin
+/// as a TIFF does.
+fn decode_work_law<const N: usize>() -> (u64, bool) {
     let bytes: [u8; N] = kani::any();
     let got = decode_work(&bytes);
     let read = (N as u64).div_ceil(BYTES_PER_WORK);
     assert!(got >= 1 && got >= read);
     assert!(got <= read.max(MAX_PICTURE_PIXELS / PIXELS_PER_WORK).max(1));
-    got
+    (got, bytes.starts_with(&[0x49, 0x49, 0x2A, 0x00]) || bytes.starts_with(&[0x4D, 0x4D, 0x00, 0x2A]))
 }
 
 /// The 24 bytes of a PNG's signature and header with the width and height `w` and `h` (the bytes between, the rest of the signature and the header's length, are any).
@@ -306,6 +319,7 @@ fn png_of(w: u32, h: u32) -> [u8; 24] {
 /// segments beside them, run past 300 s.
 #[kani::proof]
 #[kani::unwind(5)]
+#[kani::stub(crate::painting::picture::tiff::header, any_size)]
 fn the_work_of_a_decode_of_a_bitmaps_header_is_never_more_than_a_picture_holds() {
     let mut bmp: [u8; 26] = kani::any();
     bmp[..2].copy_from_slice(b"BM");
@@ -322,6 +336,7 @@ fn the_work_of_a_decode_of_a_bitmaps_header_is_never_more_than_a_picture_holds()
 /// for its 24 bytes; and of one a pixel high, any width: its pixels at `PIXELS_PER_WORK` to a unit, rounded up, as far as `MAX_PICTURE_PIXELS`, and its bytes past it.
 #[kani::proof]
 #[kani::unwind(5)]
+#[kani::stub(crate::painting::picture::tiff::header, any_size)]
 fn a_header_that_says_more_pixels_than_a_picture_decodes_to_costs_its_bytes_only() {
     let (w, h): (u32, u32) = (kani::any(), kani::any());
     kani::assume(w > 8_192 && h > 8_192);
@@ -334,44 +349,4 @@ fn a_header_that_says_more_pixels_than_a_picture_decodes_to_costs_its_bytes_only
         assert!(got == 1);
     }
     kani::cover!(got > 1, "a header whose pixels cost more than its bytes");
-}
-
-// ---- the seed of a sketch ----
-
-/// `sketch::seed_key` and `seed_for` (Seed) for **every** seed a cell holds and **every** shape `ID`: the key gives back the seed above and the `ID` below, each
-/// whole, so the shape's `ID` is in every seed whoever holds the cell; two pairs share a key exactly when they are the same pair (two shapes of one seed, or of one `ID`,
-/// never mix one key); and the seed is made with no overflow and no panic. Not proved: that two shapes of one seed get different seeds. `seed_for`
-/// keeps the top 32 bits of a 64-bit mix, so two keys may share them, rarely; that the mix tells keys apart is `splitmix64` being
-/// a bijection, whose proof is an equivalence of two chains of multipliers (the second-circuit trap).
-#[kani::proof]
-fn a_sketch_seed_is_mixed_from_the_cells_seed_and_the_shapes_id_each_whole() {
-    use crate::painting::effects::sketch::{seed_for, seed_key};
-    let (cell, id): (u16, u32) = (kani::any(), kani::any());
-    let key = seed_key(cell, id);
-    assert!(key >> 32 == u64::from(cell));
-    assert!(key & 0xFFFF_FFFF == u64::from(id));
-    let (other_cell, other_id): (u16, u32) = (kani::any(), kani::any());
-    assert!((seed_key(other_cell, other_id) == key) == ((other_cell == cell) & (other_id == id)));
-    let _ = seed_for(cell, id);
-    kani::cover!((cell == u16::MAX) & (id == u32::MAX), "the largest seed and ID");
-    kani::cover!((cell == other_cell) & (id != other_id), "two shapes of one seed");
-    kani::cover!((cell != other_cell) & (id == other_id), "one shape's two seeds");
-}
-
-/// `sketch::share` (Random shares) for **every** seed, segment and point, on both channels: a share from -1 up to but not including 1, never a NaN, and a whole
-/// number of 2^-52, as the 53 bits it is made from give it exactly.
-#[kani::proof]
-fn a_random_share_of_a_sketch_is_from_minus_one_up_to_one() {
-    use crate::painting::effects::sketch::{Channel, share};
-    let (seed, segment, point): (u32, u64, u64) = (kani::any(), kani::any(), kani::any());
-    let stroke = share(seed, Channel::Stroke, segment, point);
-    let fill = share(seed, Channel::Fill, segment, point);
-    for s in [stroke, fill] {
-        assert!((-1.0..1.0).contains(&s));
-        let steps = (s + 1.0) * (1_u64 << 52) as f64;
-        assert!(steps == steps.trunc());
-    }
-    // Covers name inputs: one that asks a share near an end asks the solver to undo the mix.
-    kani::cover!((segment == u64::MAX) & (point == u64::MAX), "the largest segment and point: the key wraps");
-    kani::cover!(seed == u32::MAX, "the largest seed");
 }

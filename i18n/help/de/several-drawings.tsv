@@ -1,0 +1,70 @@
+# DiaCraft's Help in German: the topic `several-drawings`.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the German style note of docs/translating.md
+# and by i18n/app/locales/de/glossary.tsv. No other program's translation was read.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Work with several drawings at once	Mit mehreren Zeichnungen gleichzeitig arbeiten
+summary	Open several drawings in one window, each in a tab of its own, switch between them, copy from one to another, and close them.	Öffnen Sie mehrere Zeichnungen in einem Fenster, jede in einem eigenen Register. Wechseln Sie dazwischen, kopieren Sie hin und her und schließen Sie sie.
+keywords	several drawings, tabs, tab, two drawings, open drawings, switch, next drawing, close tab, already open, many files, multiple documents, copy between drawings, ctrl+tab, ctrl+f6, ctrl+f4, ctrl+w	mehrere zeichnungen, register, tab, tabs, zwei zeichnungen, geöffnete zeichnungen, wechseln, nächste zeichnung, register schließen, schon geöffnet, viele dateien, mehrere dokumente, zwischen zeichnungen kopieren, strg+tab, strg+f6, strg+f4, strg+w
+para	Each drawing you open has a tab of its own in the DiaCraft window. New and Open never close or replace a drawing you are working on, so they ask nothing.	Jede geöffnete Zeichnung hat im Fenster von DiaCraft ein eigenes Register. „Neu“ und „Öffnen“ schließen oder ersetzen nie eine Zeichnung, an der Sie arbeiten. Darum fragen sie auch nichts.
+heading	Open another drawing	Weitere Zeichnung öffnen
+para	Choose [New](cmd:file.new), [Open](cmd:file.open), a template, a sample or a recent drawing. The drawing opens in a new tab, in front of the others.	Wählen Sie [Neu](cmd:file.new), [Öffnen](cmd:file.open), eine Vorlage, ein Beispiel oder eine zuletzt verwendete Zeichnung. Sie öffnet sich in einem neuen Register, das nach vorn kommt.
+para	You can also drop files on the window, or on the page in the browser version: each drawing among them gets a tab, in the order you dropped them. A file that you [double-click](topic:open-a-drawing#double-click) in your file manager gets a tab too.	Sie können auch Dateien auf dem Fenster ablegen, in der Browserversion auf der Seite: Jede Zeichnung darunter bekommt ein Register, in der Reihenfolge des Ablegens. Auch eine Datei, auf die Sie im Dateimanager [doppelklicken](topic:open-a-drawing#double-click), bekommt ein Register.
+item	The blank drawing that DiaCraft starts with gives way while you have changed nothing in it. It leaves no empty tab.	Die leere Zeichnung, mit der DiaCraft beginnt, verschwindet dabei, solange Sie nichts darin geändert haben. Es bleibt kein leeres Register zurück.
+item	A file that is open already is not opened again. Its tab comes to the front, with your changes, and the status bar says that it is open already.	Eine Datei, die schon geöffnet ist, wird nicht noch einmal geöffnet. Ihr Register kommt mit Ihren Änderungen nach vorn, und die Statusleiste sagt, dass sie schon geöffnet ist.
+item	**Open a copy** and a template file always start a new drawing.	**Kopie öffnen** und eine Vorlagendatei beginnen immer eine neue Zeichnung.
+para	At most 20 drawings can be open. DiaCraft then says so: close one to open another. If there is too little memory for one more drawing, closing a drawing makes room.	Höchstens 20 Zeichnungen können geöffnet sein. Sind es so viele, sagt DiaCraft das: Schließen Sie eine, um eine andere zu öffnen. Reicht der Speicher nicht für eine weitere Zeichnung, schafft das Schließen einer Zeichnung Platz.
+heading	The row of tabs	Zeile der Register
+para	With two or more tabs, a row shows above the drawing. The drawings stand in the order you opened them. A drawing that you opened [in several windows](topic:windows-of-a-drawing) has a tab for each window, side by side.	Ab zwei Registern erscheint über der Zeichnung eine Zeile. Die Zeichnungen stehen in der Reihenfolge, in der Sie sie geöffnet haben. Eine Zeichnung, die Sie [in mehreren Fenstern](topic:windows-of-a-drawing) geöffnet haben, hat für jedes Fenster ein Register, nebeneinander.
+item	A star in front of a name means that the drawing has changes that are not saved.	Ein Stern vor einem Namen heißt, dass die Zeichnung nicht gespeicherte Änderungen hat.
+item	Two files of the same name also show their folders, such as `plan.vsdx (north)`. Point at a tab to see the whole path.	Zwei Dateien mit demselben Namen zeigen auch ihre Ordner, etwa `plan.vsdx (north)`. Zeigen Sie auf ein Register, um den ganzen Pfad zu sehen.
+heading	Put the tabs in order	Register ordnen
+para	Drag a tab along the row. The drawing moves with all its windows, and a line shows where it will land. Press [Esc](key:Escape), or let go off the row, to keep the old order. At an end of a long row, rest the pointer there and the row scrolls.	Ziehen Sie ein Register an der Zeile entlang. Die Zeichnung bewegt sich mit allen ihren Fenstern, und eine Linie zeigt, wohin sie kommt. Drücken Sie [Esc](key:Escape) oder lassen Sie außerhalb der Zeile los, um die alte Reihenfolge zu behalten. Verweilt der Mauszeiger am Ende einer langen Zeile, scrollt die Zeile.
+para	Right-click a tab for its menu: **Close**, **Close Others**, **New Window** and **Copy Path**. **Close Others** asks about each drawing with unsaved changes in turn, and **Cancel** stops there.	Klicken Sie mit der rechten Maustaste auf ein Register, um sein Menü zu öffnen: **Schließen**, **Andere schließen**, **Neues Fenster** und **Pfad kopieren**. **Andere schließen** fragt bei jeder Zeichnung mit nicht gespeicherten Änderungen einzeln nach, und **Abbrechen** hört dort auf.
+para	With the keyboard, move to a tab with the [Tab](key:Tab) key. The Left and Right arrows go along the row, [Enter](key:Enter) shows the tab, and [Delete](key:Delete) closes it. [Shift+F10](key:Shift+F10) opens its menu.	Mit der Tastatur gehen Sie mit [Tab](key:Tab) zu einem Register. Die Pfeiltasten nach links und rechts gehen an der Zeile entlang, [Enter](key:Enter) zeigt das Register an, und [Delete](key:Delete) schließt es. [Shift+F10](key:Shift+F10) öffnet sein Menü.
+para	By touch, drag a finger along the row to scroll it. Hold a tab to open its menu, then slide your finger to move the tab.	Auf einem Touchscreen streichen Sie mit dem Finger über die Zeile, um zu scrollen. Halten Sie ein Register gedrückt, um sein Menü zu öffnen, und schieben Sie dann den Finger, um das Register zu verschieben.
+para	A program moves a tab with [Move Tab](cmd:window.moveDrawing).	Ein Programm verschiebt ein Register mit [Register verschieben](cmd:window.moveDrawing).
+heading	Many tabs	Viele Register
+para	When the tabs do not fit, the row scrolls and the **All tabs** button stands at its right end. It lists every window, the one in front ticked. Choose one to show it.	Passen die Register nicht hinein, scrollt die Zeile, und rechts steht die Schaltfläche **Alle Register**. Sie zeigt jedes Fenster, das vordere mit Häkchen. Wählen Sie eines, um es anzuzeigen.
+heading	Switch between drawings	Zwischen Zeichnungen wechseln
+para	Choose a tab, or a name in the [Switch Windows](ctl:WindowSwitchWindowsMenuWord) list of the View tab or the status bar.	Wählen Sie ein Register oder einen Namen in der Liste [Fenster wechseln](ctl:WindowSwitchWindowsMenuWord) der Registerkarte „Ansicht“ oder der Statusleiste.
+cell	To	Aktion
+cell	Windows and Linux	Windows und Linux
+cell	A Mac	Mac
+cell	The browser version	Browserversion
+cell	Show the next tab	Das nächste Register anzeigen
+cell	[Ctrl+F6](key:Cmd+F6) or [Ctrl+Tab](key:Ctrl+Tab)	[Ctrl+F6](key:Cmd+F6) oder [Ctrl+Tab](key:Ctrl+Tab)
+cell	[Command+F6](key:Cmd+F6)	[Command+F6](key:Cmd+F6)
+cell	[Ctrl+F6](key:Cmd+F6)	[Ctrl+F6](key:Cmd+F6)
+cell	Show the tab before	Das vorige Register anzeigen
+cell	[Ctrl+Shift+F6](key:Cmd+Shift+F6) or [Ctrl+Shift+Tab](key:Ctrl+Shift+Tab)	[Ctrl+Shift+F6](key:Cmd+Shift+F6) oder [Ctrl+Shift+Tab](key:Ctrl+Shift+Tab)
+cell	[Shift+Command+F6](key:Cmd+Shift+F6)	[Shift+Command+F6](key:Cmd+Shift+F6)
+cell	[Ctrl+Shift+F6](key:Cmd+Shift+F6)	[Ctrl+Shift+F6](key:Cmd+Shift+F6)
+cell	Close the tab in front	Das vordere Register schließen
+cell	[Ctrl+F4](key:Ctrl+F4) or [Ctrl+W](key:Cmd+W)	[Ctrl+F4](key:Ctrl+F4) oder [Ctrl+W](key:Cmd+W)
+cell	[Command+W](key:Cmd+W)	[Command+W](key:Cmd+W)
+cell	[Ctrl+W](key:Cmd+W) in a window of its own or in full screen; in a browser tab, the cross on the tab	[Ctrl+W](key:Cmd+W) in einem eigenen Fenster oder im Vollbild; in einem Browsertab das Kreuz auf dem Register
+para	In the browser version, Ctrl+Tab and Ctrl+W work in a window of its own and in full screen. A browser tab keeps them: see [Files in the browser version](topic:files-in-the-browser#own-window).	In der Browserversion wirken Strg+Tab und Strg+W in einem eigenen Fenster und im Vollbild. Ein Browsertab behält sie für sich: siehe [Dateien in der Browserversion](topic:files-in-the-browser#own-window).
+para	Text you are typing goes to its drawing before the switch. While a dialog, a question, a file chooser or Presentation Mode is open, finish or close it first. In the browser version, no tab switches or closes while the browser is still saving a drawing.	Text, den Sie gerade eingeben, kommt vor dem Wechsel in seine Zeichnung. Ist ein Dialog, eine Frage, eine Dateiauswahl oder der Präsentationsmodus offen, schließen Sie das zuerst ab. In der Browserversion wechselt oder schließt kein Register, solange der Browser noch eine Zeichnung speichert.
+para	Each drawing with unsaved changes has a [recovery copy](topic:reopen-drawings#recovery) of its own. The changes after the last copy are lost when a page dies: save often.	Jede Zeichnung mit nicht gespeicherten Änderungen hat eine eigene [Sicherungskopie](topic:reopen-drawings#recovery). Bricht eine Seite ab, sind die Änderungen nach der letzten Kopie verloren: Speichern Sie oft.
+heading	What each drawing keeps	Was jede Zeichnung behält
+cell	Each drawing keeps	Jede Zeichnung behält
+cell	The window shares	Das Fenster teilt
+cell	The page on view, the zoom and the selection	Die angezeigte Seite, den Zoom und die Auswahl
+cell	The ribbon, the tool and the Format Painter	Die Befehlsleiste, das Werkzeug und „Format übertragen“
+cell	The undo and redo list	Die Liste für „Rückgängig“ und „Wiederholen“
+cell	Which panes are open, and where	Welche Bereiche geöffnet sind und wo
+cell	The stencils in the Shapes window	Die Schablonen im Fenster „Formen“
+cell	What you copied, and My Shapes	Was Sie kopiert haben und „Meine Formen“
+cell	The star for unsaved changes, and the recovery copy	Den Stern für nicht gespeicherte Änderungen und die Sicherungskopie
+cell	Your settings in Options	Ihre Einstellungen in den Optionen
+para	A stencil file that is open in the drawing on view is open in the next drawing you open from a file too. A stencil you are editing stays with its drawing. The other drawings read its file as you last saved it.	Eine Schablonendatei, die in der angezeigten Zeichnung geöffnet ist, ist auch in der nächsten Zeichnung geöffnet, die Sie aus einer Datei öffnen. Eine Schablone, die Sie bearbeiten, bleibt bei ihrer Zeichnung. Die anderen Zeichnungen lesen ihre Datei, wie Sie sie zuletzt gespeichert haben.
+heading	Copy from one drawing to another	Aus einer Zeichnung in eine andere kopieren
+item	Select the shapes and choose [Copy](cmd:edit.copy).	Wählen Sie die Formen aus und dann [Kopieren](cmd:edit.copy).
+item	Go to the tab of the other drawing.	Gehen Sie zum Register der anderen Zeichnung.
+item	Choose [Paste](cmd:edit.paste).	Wählen Sie [Einfügen](cmd:edit.paste).
+para	See [Copy and paste shapes](topic:copy-and-paste).	Siehe [Formen kopieren und einfügen](topic:copy-and-paste).
+heading	Close a drawing	Zeichnung schließen
+para	Choose the cross on its tab, press the tab with the middle button, or choose **Close** in the File view. If the drawing has changes that are not saved, DiaCraft asks about them first. The other drawings stay open. See [Close a drawing](topic:save-a-drawing#close).	Klicken Sie auf das Kreuz auf dem Register, klicken Sie mit der mittleren Maustaste auf das Register oder wählen Sie in der Dateiansicht **Schließen**. Hat die Zeichnung nicht gespeicherte Änderungen, fragt DiaCraft vorher nach. Die anderen Zeichnungen bleiben geöffnet. Siehe [Zeichnung schließen](topic:save-a-drawing#close).
+para	When you close DiaCraft, it asks about each drawing with unsaved changes, one after another, and shows each as it asks. **Cancel** keeps all of them open.	Schließen Sie DiaCraft, fragt es bei jeder Zeichnung mit nicht gespeicherten Änderungen nacheinander nach und zeigt die Zeichnung dabei. **Abbrechen** lässt alle geöffnet.
+heading	From a program	Aus einem Programm
+para	A program opens a tab with [Open in a New Tab](cmd:window.openDrawing), which answers with the number of the drawing. Its `file.new` and `file.open` replace the drawing in front, with no question.	Ein Programm öffnet ein Register mit [In neuem Register öffnen](cmd:window.openDrawing), das mit der Nummer der Zeichnung antwortet. Seine Befehle `file.new` und `file.open` ersetzen die vordere Zeichnung ohne Rückfrage.

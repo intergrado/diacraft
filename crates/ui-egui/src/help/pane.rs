@@ -2,11 +2,13 @@
 //! then the topic, the help home or the results of a search, scrolling.
 
 use diacraft_help::{MAX_QUERY_CHARS, Topic, host};
+use diacraft_i18n::{context_text, tl};
 use egui::{Id, Rect, Sense, Stroke, Ui, UiBuilder, pos2, vec2};
 
 use super::blocks::{Action, Out, Page};
 use super::{HOME, Place, Read, Scroll, Standing, Topics};
 use crate::app::DiacraftApp;
+use crate::backstage::options_dialog::{AI_LINE, GUIDE_URL};
 use crate::help::ScreenTips as _;
 use crate::window::theme::{self, Tokens, size};
 use crate::window::widgets::{self, paint_button_bg};
@@ -51,14 +53,14 @@ impl Prepared {
     fn draw(&self, ui: &mut Ui, page: &mut Page<'_>) {
         match self {
             Prepared::Loading => {
-                let response = ui.label("Loading help...");
+                let response = ui.label(tl!("Loading help..."));
                 page.out.notes.push(("help.loading".to_owned(), response.rect, true));
             }
             Prepared::Failed(why) => {
-                let response = ui.add(egui::Label::new(format!("Help could not be loaded: {why}.")).wrap());
+                let response = ui.add(egui::Label::new(tl!("Help could not be loaded: {why}.").replace("{why}", why)).wrap());
                 page.out.notes.push(("help.failed".to_owned(), response.rect, true));
                 ui.add_space(6.0);
-                let again = ui.button("Try again");
+                let again = ui.button(tl!("Try again"));
                 page.out.notes.push(("help.retry".to_owned(), again.rect, true));
                 page.focusable(ui, &again);
                 if again.clicked() {
@@ -75,6 +77,7 @@ impl DiacraftApp {
     /// The body of the Help pane in `body`.
     pub(crate) fn help_pane_body(&mut self, ui: &mut Ui, t: &Tokens, body: Rect) {
         let ctx = ui.ctx().clone();
+        self.help_follow_language();
         let standing = self.help_standing(&ctx);
         let place = self.help_place();
         let mut out = Out::default();
@@ -86,7 +89,7 @@ impl DiacraftApp {
         // The pane is a named region whose topic headings are headings.
         ui.ctx().accesskit_node_builder(inner.unique_id(), |node| {
             node.set_role(egui::accesskit::Role::Region);
-            node.set_label("Help");
+            node.set_label(tl!("Help"));
         });
         let scroll = match standing {
             // The scroll that waits is for the topic that is coming.
@@ -97,6 +100,7 @@ impl DiacraftApp {
         let prepared = self.help_prepare(&ctx, &standing, &place);
         let (web, about) = (self.in_browser(), self.help_about());
         let master_help = self.ui.help.master_help.clone();
+        self.ui.help.shapes.wanted = None;
         egui::ScrollArea::vertical().id_salt("help_scroll").auto_shrink([false, false]).show(&mut inner, |ui| {
             egui::Frame::new().inner_margin(egui::Margin { left: 10, right: 8, top: 6, bottom: 10 }).show(ui, |ui| {
                 ui.set_width((rest.width() - 30.0).max(60.0));
@@ -117,11 +121,12 @@ impl DiacraftApp {
                     ui.scroll_with_delta_animation(vec2(0.0, -delta), egui::style::ScrollAnimation::none());
                 }
                 let (about, master_help, out_so_far) = (about.clone(), master_help.clone(), std::mem::take(&mut out));
-                let mut page = Page { t, ctx: ctx.clone(), web, about, topic: HOME.to_owned(), anchor, master_help, out: out_so_far };
+                let mut page = Page { t, ctx: ctx.clone(), web, about, topic: HOME.to_owned(), anchor, master_help, out: out_so_far, app: self };
                 prepared.draw(ui, &mut page);
                 out = page.out;
             });
         });
+        self.help_ask_for_shapes(&ctx);
         for (name, rect, enabled) in out.notes {
             self.note(name, rect, enabled);
         }
@@ -139,6 +144,7 @@ impl DiacraftApp {
         match action {
             Action::Go(place) => self.help_go(place),
             Action::Show(control) => self.help_show_control(&control),
+            Action::OpenStencil(id) => self.help_open_stencil(&id),
             // Only the web sites the help may link: the parser refused every other address.
             Action::Web(url) => {
                 if diacraft_help::url::allowed(&url) {
@@ -149,7 +155,7 @@ impl DiacraftApp {
             Action::Retry => self.help_retry(),
             Action::Feedback => {
                 if let Err(e) = self.execute(super::feedback::ID, &serde_json::json!({})) {
-                    self.set_notice(&e.to_string());
+                    self.say_failure(&e);
                 }
             }
         }
@@ -182,14 +188,18 @@ impl DiacraftApp {
         let forward = at(left + BUTTON + 2.0);
         let home = at(left + 2.0 * (BUTTON + 2.0));
         let (can_back, can_forward) = (self.ui.help.history.can_back(), self.ui.help.history.can_forward());
-        if help_button(ui, t, HelpButton { rect: back, glyph: Glyph::Back, words: "Back", name: "help.back", enabled: can_back }, out) {
+        if help_button(ui, t, HelpButton { rect: back, glyph: Glyph::Back, words: tl!("Back"), name: "help.back", enabled: can_back }, out) {
             self.help_back();
         }
-        if help_button(ui, t, HelpButton { rect: forward, glyph: Glyph::Forward, words: "Forward", name: "help.forward", enabled: can_forward }, out)
-        {
+        if help_button(
+            ui,
+            t,
+            HelpButton { rect: forward, glyph: Glyph::Forward, words: tl!("Forward"), name: "help.forward", enabled: can_forward },
+            out,
+        ) {
             self.help_forward();
         }
-        if help_button(ui, t, HelpButton { rect: home, glyph: Glyph::Home, words: "Home", name: "help.home", enabled: true }, out) {
+        if help_button(ui, t, HelpButton { rect: home, glyph: Glyph::Home, words: tl!("Home"), name: "help.home", enabled: true }, out) {
             self.help_go(Place::Topic { id: HOME.to_owned(), anchor: None });
         }
         let url = help_site_url(standing, place);
@@ -198,12 +208,12 @@ impl DiacraftApp {
         let mut words = self.ui.help.query.clone();
         let edit = egui::TextEdit::singleline(&mut words)
             .id(Id::unique(SEARCH_ID))
-            .hint_text("Search help")
+            .hint_text(tl!("Search help"))
             .char_limit(MAX_QUERY_CHARS)
             .desired_width(field.width())
             .font(theme::font(size::LABEL));
         let response = ui.put(field, edit);
-        ui.ctx().accesskit_node_builder(response.id, |node| node.set_label("Search help"));
+        ui.ctx().accesskit_node_builder(response.id, |node| node.set_label(tl!("Search help")));
         out.notes.push((SEARCH_ID.to_owned(), response.rect, true));
         out.focus.push(response.id);
         if response.changed() {
@@ -216,7 +226,7 @@ impl DiacraftApp {
             if help_button(
                 ui,
                 t,
-                HelpButton { rect: open, glyph: Glyph::Open, words: "Open on diacraft.dev", name: "help.open_site", enabled: true },
+                HelpButton { rect: open, glyph: Glyph::Open, words: tl!("Open on diacraft.dev"), name: "help.open_site", enabled: true },
                 out,
             ) {
                 let ctx = ui.ctx().clone();
@@ -320,19 +330,25 @@ fn topic(ui: &mut Ui, page: &mut Page<'_>, topics: &Topics, made: &[std::sync::A
                 ui.add_space(8.0);
             }
             page.master_help_line(ui);
+            if topics.says_english(&page.topic) {
+                english_line(ui, page);
+            }
             page.heading(ui, &found.header.title, 1, "");
             page.blocks(ui, found);
             if home {
                 sections(ui, page, topics, made);
             }
+            if topics.is_translated(&page.topic) {
+                ai_line(ui, page);
+            }
         }
         Read::Unreadable => {
-            let response = ui.label("This topic cannot be shown");
+            let response = ui.label(tl!("This topic cannot be shown"));
             page.out.notes.push(("help.cannot".to_owned(), response.rect, true));
         }
         // A link or a command that names a topic that is not there opens the home, and says so.
         Read::Missing => {
-            let words = format!("The topic \u{201C}{}\u{201D} was not found.", diacraft_engine::shown(id, 64));
+            let words = tl!("The topic \u{201C}{topic}\u{201D} was not found.").replace("{topic}", &diacraft_engine::shown(id, 64));
             let response = ui.add(egui::Label::new(words).wrap());
             page.out.notes.push(("help.notfound".to_owned(), response.rect, true));
             ui.add_space(8.0);
@@ -345,6 +361,22 @@ fn topic(ui: &mut Ui, page: &mut Page<'_>, topics: &Topics, made: &[std::sync::A
     }
 }
 
+/// Above a topic the window's language has no translation of.
+fn english_line(ui: &mut Ui, page: &mut Page<'_>) {
+    let words = tl!("This topic is in English. There is no translation yet.");
+    let text = egui::RichText::new(words).font(theme::font(size::LABEL)).color(page.t.text_dim);
+    let said = ui.add(egui::Label::new(text).wrap());
+    page.out.notes.push(("help.english".to_owned(), said.rect, true));
+    ui.add_space(6.0);
+}
+
+/// At the end of a translated topic: who translated it, with the link to how a correction is sent, as the Language page of Options says it.
+fn ai_line(ui: &mut Ui, page: &mut Page<'_>) {
+    ui.add_space(10.0);
+    let words = context_text("ribbon", AI_LINE);
+    page.link(ui, words, Some("help.ai".to_owned()), Action::Web(GUIDE_URL.to_owned()));
+}
+
 /// The top of the help home: the version in use, and links to the repository and to a report.
 fn this_program(ui: &mut Ui, page: &mut Page<'_>) {
     let about = page.about.clone();
@@ -352,8 +384,8 @@ fn this_program(ui: &mut Ui, page: &mut Page<'_>) {
     let version = ui.add(egui::Label::new(line).wrap());
     page.out.notes.push(("help.version".to_owned(), version.rect, true));
     let repository = about.repository;
-    page.link(ui, "DiaCraft on GitHub", Some("help.repository".to_owned()), Action::Web(repository.clone())).screen_tip(repository);
-    page.link(ui, "Report a problem or suggest a feature", Some("help.report".to_owned()), Action::Feedback).screen_tip(about.report);
+    page.link(ui, tl!("DiaCraft on GitHub"), Some("help.repository".to_owned()), Action::Web(repository.clone())).screen_tip(repository);
+    page.link(ui, tl!("Report a problem or suggest a feature"), Some("help.report".to_owned()), Action::Feedback).screen_tip(about.report);
 }
 
 /// The sections of the help home, with their topics.
@@ -368,7 +400,7 @@ fn sections(ui: &mut Ui, page: &mut Page<'_>, topics: &Topics, made: &[std::sync
             continue;
         }
         ui.add_space(9.0);
-        page.heading(ui, &section.title, 2, &diacraft_help::md::slug(&section.title));
+        page.heading(ui, context_text("help", &section.title), 2, &diacraft_help::md::slug(&section.title));
         for (id, title) in found {
             page.link(ui, &title, Some(format!("help.topic.{id}")), Action::Go(Place::Topic { id: id.clone(), anchor: None }));
         }
@@ -377,11 +409,11 @@ fn sections(ui: &mut Ui, page: &mut Page<'_>, topics: &Topics, made: &[std::sync
 
 fn results(ui: &mut Ui, page: &mut Page<'_>, topics: &Topics, made: &[std::sync::Arc<Topic>], found: &[String]) {
     if found.is_empty() {
-        let response = ui.label("No topic matches.");
+        let response = ui.label(tl!("No topic matches."));
         page.out.notes.push(("help.noresult".to_owned(), response.rect, true));
         ui.add_space(6.0);
         let home = Place::Topic { id: HOME.to_owned(), anchor: None };
-        page.link(ui, "Go to the help home", Some("help.result.home".to_owned()), Action::Go(home));
+        page.link(ui, tl!("Go to the help home"), Some("help.result.home".to_owned()), Action::Go(home));
         return;
     }
     for (n, id) in found.iter().enumerate() {

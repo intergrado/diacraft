@@ -11,7 +11,11 @@
 mod blob;
 mod blobs;
 pub(crate) mod build_items;
+mod differs;
 mod no_sink;
+
+pub use build_items::CARRIED_WORDS;
+pub use differs::DataKind;
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
@@ -30,6 +34,7 @@ use crate::read::Reader;
 use crate::write::WriteError;
 pub(crate) use blob::Blob;
 use blobs::Blobs;
+pub(crate) use differs::{restamped, same};
 use no_sink::NoSink;
 
 /// The folder of DiaCraft's entries, with its slash.
@@ -257,25 +262,6 @@ pub(crate) fn build(doc: &Document, drop_macros: bool) -> Result<Built, WriteErr
     Ok(b)
 }
 
-/// Whether the model holds what the baseline held of everything the items carry but the groups' (which are compared with the entries of the pages): the document's shell, the parts and the custom properties of
-/// the other formats, and the shells of the pages and the styles. A value comparison: no tree is built. **With `drop_macros` the parts of a macro project are none of it**: the save leaves
-/// them out ([`build`]), so a drawing that holds one, saved into a file a save made without it, holds what the file holds.
-pub(crate) fn same(doc: &Document, base: &Document, drop_macros: bool) -> bool {
-    let parts = |d: &Document| -> Vec<Arc<Part>> { d.parts.iter().filter(|p| rides(p) && !(drop_macros && is_macro_part(p))).cloned().collect() };
-    let pages = |d: &Document| -> Vec<(Arc<str>, Option<diacraft_doc::Page>)> {
-        d.pages.iter().map(|p| (Arc::clone(&p.name), shell::page_shell(p))).collect()
-    };
-    let styles = |d: &Document| -> Vec<Option<diacraft_doc::Style>> { d.styles.iter().map(|s| shell::style_shell(s)).collect() };
-    shell::document_shell(doc) == shell::document_shell(base)
-        && parts(doc) == parts(base)
-        && build_items::carried_properties(doc) == build_items::carried_properties(base)
-        && doc.validation == base.validation
-        && doc.shape_data_sets == base.shape_data_sets
-        && doc.data_sets == base.data_sets
-        && pages(doc) == pages(base)
-        && styles(doc) == styles(base)
-}
-
 /// The element of a group's item: its shell and its stamp, under the key the group's entry has (`page`, `page-nth`, `name`, and `nth` for a group whose name is not its alone).
 pub(crate) fn group_item(
     keys: Vec<(String, String)>,
@@ -301,10 +287,9 @@ fn of<'e>(items: &[&'e El], kind: &str) -> Vec<&'e El> {
 }
 
 /// Reads the items of the pages and the styles over the document the reader made (but the groups', which are put on the groups as they are built: [`read_group_item`]), and judges them: see the module
-/// documentation. The pages and the styles are the markup's and the document file's own when this is called.
-pub(crate) fn read_early(r: &mut Reader<'_>, doc: &mut Document, root: &El) -> Result<(), OdgError> {
-    let sc = body::Sc::empty().enter(root);
-    let items = elements_of(root, &sc);
+/// documentation. The pages and the styles are the markup's and the document file's own when this is called. `outer` is the scope `root` stands in.
+pub(crate) fn read_early(r: &mut Reader<'_>, doc: &mut Document, root: &El, outer: &body::Sc) -> Result<(), OdgError> {
+    let items = elements_of(root, &outer.enter(root));
     if items.is_empty() {
         return Ok(());
     }
@@ -316,9 +301,8 @@ pub(crate) fn read_early(r: &mut Reader<'_>, doc: &mut Document, root: &El) -> R
 
 /// Reads the items of the document and of its parts, **once the document's title and properties are read** (`keep::apply`: the stamp of the document is of them, and a user-defined property of the other
 /// formats replaces the ODF one that was written for it).
-pub(crate) fn read_late(r: &mut Reader<'_>, doc: &mut Document, root: &El, package: Option<&Package>) -> Result<(), OdgError> {
-    let sc = body::Sc::empty().enter(root);
-    let items = elements_of(root, &sc);
+pub(crate) fn read_late(r: &mut Reader<'_>, doc: &mut Document, root: &El, outer: &body::Sc, package: Option<&Package>) -> Result<(), OdgError> {
+    let items = elements_of(root, &outer.enter(root));
     for kind in ["document", "parts", "validation", "shape-data-sets", "data-recordsets"] {
         let list = of(&items, kind);
         match list.as_slice() {
@@ -383,8 +367,7 @@ fn decode_document(r: &mut Reader<'_>, fragment: &El, blobs: &dyn BlobSource, wh
     Ok(made)
 }
 
-/// The shape data sets item: the sets of the drawing, which an `.odg` has no place for. It sits beside nothing the file says, so it has no stamp. Its sets are held to the
-/// model's caps as they are decoded.
+/// The shape data sets item: the sets of the drawing, which an `.odg` has no place for. It sits beside nothing the file says, so it has no stamp. Its sets are held to the model's caps as they are decoded.
 fn shape_data_sets_item(r: &mut Reader<'_>, doc: &mut Document, item: &El) -> Result<(), OdgError> {
     let Some(fragment) = fragment_of(item) else {
         damaged(r, "the shape data sets");

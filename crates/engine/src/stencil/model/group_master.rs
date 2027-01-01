@@ -72,7 +72,7 @@ impl Outline {
 }
 
 /// The `ID` of the member at `place` in the master: 6 and up (`MASTER_SHAPE_ID` is the group's).
-fn member_id(place: usize) -> u32 {
+pub(in crate::stencil) fn member_id(place: usize) -> u32 {
     MASTER_SHAPE_ID.saturating_add(1).saturating_add(u32::try_from(place).unwrap_or(u32::MAX))
 }
 
@@ -162,14 +162,14 @@ pub(in crate::stencil) fn group_cells(members: &[MemberSpec], sheet: &mut Sheet)
 }
 
 /// The member shapes of a group master `spec`, in order (6 and up), within the master's caps.
-pub(in crate::stencil) fn build_members(spec: &MasterSpec, members: &[MemberSpec]) -> Vec<Arc<Shape>> {
+pub(in crate::stencil) fn build_members(spec: &MasterSpec, members: &[MemberSpec], ratios: (f64, f64)) -> Vec<Arc<Shape>> {
     let (mut rows_left, mut sections_left) = (MAX_ROWS, MAX_SECTIONS);
     let places = stack(members);
     let mut out = Vec::with_capacity(members.len().min(MAX_MEMBERS));
     for (place, member) in taken(members).iter().enumerate() {
         // The compartments above this one: those before it in the stack.
         let above: Vec<usize> = places.iter().copied().take_while(|other| *other != place).collect();
-        out.push(Arc::new(member_shape(spec, place, member, &above, (&mut rows_left, &mut sections_left))));
+        out.push(Arc::new(member_shape(spec, place, member, &above, (&mut rows_left, &mut sections_left), ratios)));
     }
     out
 }
@@ -184,6 +184,7 @@ fn member_shape(
     member: &MemberSpec,
     above: &[usize],
     (rows_left, sections_left): (&mut usize, &mut usize),
+    ratios: (f64, f64),
 ) -> Shape {
     let id = member_id(place);
     // The nominal size the cached values of the outline are first made at; the master's own recalculation gives them what the formulas give.
@@ -228,7 +229,7 @@ fn member_shape(
         sheet.sections.push(Arc::new(section));
     }
     if !member.points.is_empty() {
-        sheet.sections.push(Arc::new(connection_section(member.points, (w, h), Factor::Group)));
+        sheet.sections.push(Arc::new(connection_section(member.points, (w, h), Factor::Group, ratios)));
     }
     let text = member.dress.and_then(|dress| dress::decorate(dress, &mut sheet, Factor::Group)).map(Arc::new);
     Shape {

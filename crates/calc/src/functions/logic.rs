@@ -7,13 +7,13 @@
 use diacraft_formula::Expr;
 
 use crate::eval::calls::convert::slot;
-use crate::eval::calls::registry::{FnDef, MANY, eager, lazy};
+use crate::eval::calls::registry::{FnDef, MANY, Spelling, eager, lazy};
 use crate::eval::values::value::{CellError, Value};
 use crate::eval::{Env, Evaluator, Site};
 use crate::rules::{BAD_ARGUMENT_ERROR, LOOP_ERROR, MISSING_ROW_ERROR};
 
 pub(crate) static DEFS: &[FnDef] = &[
-    eager("AND", 1, MANY, and),
+    eager("AND", 1, MANY, and).spelled(Spelling::Universal),
     lazy("IF", 3, 3, iff),
     lazy("IFERROR", 2, 2, iferror),
     lazy("ISERR", 1, 1, iserr),
@@ -21,8 +21,8 @@ pub(crate) static DEFS: &[FnDef] = &[
     lazy("ISERROR", 1, 1, iserror),
     lazy("ISERRVALUE", 1, 1, iserrvalue),
     eager("NA", 0, 0, na),
-    eager("NOT", 1, 1, not),
-    eager("OR", 1, MANY, or),
+    eager("NOT", 1, 1, not).spelled(Spelling::Universal),
+    eager("OR", 1, MANY, or).spelled(Spelling::Universal),
     eager("REF", 0, 0, ref_error),
 ];
 
@@ -46,7 +46,7 @@ impl Evaluator<'_, '_> {
             if let Some(err) = read.error {
                 return Value::Error(err);
             }
-            return read.view.clone();
+            return self.universal_text(&sheet, &addr, &read, env).unwrap_or_else(|| read.view.clone());
         }
         self.eval(e, env)
     }
@@ -54,7 +54,7 @@ impl Evaluator<'_, '_> {
 
 fn iff(ev: &mut Evaluator<'_, '_>, site: &Site<'_>) -> Value {
     let Some(test_expr) = site.arg(0) else { return Value::Error(BAD_ARGUMENT_ERROR) };
-    let test = ev.eval(test_expr, site.env);
+    let test = ev.eval_universal(test_expr, site.env);
     let truth = match ev.read_bool(&test, site.env) {
         Ok(b) => b,
         Err(e) => return e,

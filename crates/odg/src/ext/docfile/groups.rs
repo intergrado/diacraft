@@ -12,6 +12,8 @@ use crate::ext::docfile::PageGroups;
 #[derive(Default)]
 pub(crate) struct Groups {
     pub(super) pages: std::collections::HashMap<(String, u32), PageGroups>,
+    /// The `page` entries that hold `Layer` rows, read with the groups.
+    pub(crate) page_entries: super::delta::page_entries::PageEntries,
     /// How many pages of each name have been read, so that the next one is told apart from them.
     seen: std::collections::HashMap<String, u32>,
     /// How many entries of the pages read no group of the page took (a group renamed or taken away by another program).
@@ -24,6 +26,11 @@ impl Groups {
         let count = self.seen.entry(name.to_owned()).or_insert(0);
         *count = count.saturating_add(1);
         self.pages.remove(&(name.to_owned(), *count)).unwrap_or_default()
+    }
+
+    /// The masters the entries of the pages not read yet name, one for each entry that names one.
+    pub(crate) fn masters(&self) -> impl Iterator<Item = u32> {
+        self.pages.values().flat_map(std::collections::HashMap::values).filter_map(|entry| entry.master)
     }
 
     /// Notes that `n` entries of a page just read were taken by no group of it.

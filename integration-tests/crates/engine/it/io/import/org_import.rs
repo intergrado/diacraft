@@ -273,10 +273,40 @@ fn org_import_refuses_files_outside_the_read_root_and_rolls_back_a_late_invalid_
         ))
         .is_err()
     );
-    let invalid = dir.write("bad.csv", EMPLOYEES.replace("Editor", "a".repeat(33000).as_str()).as_bytes());
-    assert!(s.execute("orgchart.import", &input(&invalid)).is_err());
+    let invalid = dir.write("bad.csv", EMPLOYEES.replace("Editor", "Edi\u{200b}tor").as_bytes());
+    let refused = s.execute("orgchart.import", &input(&invalid)).unwrap_err().to_string();
+    assert!(refused.contains("invisible marks"), "{refused}");
     assert_eq!(s.document(), Some(&before));
-    assert_eq!(s.history().unwrap().undo_len(), 0);
+    // The title of a Compact card is a text of its own, of 512 characters at most: the last employee's is refused when the cards before it are made.
+    s.execute("orgchart.change_family", &json!({"family":"compact","layout":false})).unwrap();
+    let (before, steps) = (s.document().unwrap().clone(), s.history().unwrap().undo_len());
+    let invalid = dir.write("bad.csv", EMPLOYEES.replace("Editor", "a".repeat(513).as_str()).as_bytes());
+    let refused = s.execute("orgchart.import", &input(&invalid)).unwrap_err().to_string();
+    assert!(refused.contains("512"), "{refused}");
+    assert_eq!(s.document(), Some(&before));
+    assert_eq!(s.history().unwrap().undo_len(), steps);
+}
+
+#[test]
+fn org_import_says_how_many_values_it_cut() {
+    let dir = Dir::new();
+    let path = dir.write("people.csv", EMPLOYEES.as_bytes());
+    let mut s = Session::isolated();
+    s.execute("file.new", &json!({"template":"organization_chart_wizard"})).unwrap();
+    let whole = s.execute("orgchart.import", &input(&path)).unwrap();
+    assert_eq!(whole.get("notes"), None, "nothing was cut");
+    let long = "a".repeat(33_000);
+    let one = dir.write("one.csv", EMPLOYEES.replace("Editor", &long).as_bytes());
+    let cut = s.execute("orgchart.import", &input(&one)).unwrap();
+    assert_eq!((&cut["positions"], &cut["notes"]), (&json!(4), &json!(["1 value was longer than 32,768 characters and was cut."])));
+    let last = cut["rows"].as_array().unwrap().iter().find(|row| row["row"] == 3).unwrap();
+    let data = s.execute("shapedata.list", &json!({"page":last["page"],"id":last["id"]})).unwrap();
+    let title = data["fields"].as_array().unwrap().iter().find(|field| field["row"] == "Title").unwrap();
+    assert_eq!(title["value"].as_str().unwrap().len(), 32_768);
+    // The setup of a new drawing gives the answer of its import, and so the note.
+    let two = dir.write("two.csv", EMPLOYEES.replace("Editor", &long).replace("Analyst", &long).as_bytes());
+    let made = Session::isolated().execute("file.new", &json!({"template":"organization_chart_wizard","wizard":{"input":input(&two)}})).unwrap();
+    assert_eq!(made["wizard"]["notes"], json!(["2 values were longer than 32,768 characters and were cut."]));
 }
 
 #[test]

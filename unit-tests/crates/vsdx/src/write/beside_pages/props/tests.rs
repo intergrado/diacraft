@@ -44,6 +44,18 @@ fn the_titles_of_a_range_are_replaced_and_the_size_follows() {
     assert!(matches!(vector.children.first(), Some(RawNode::Element(e)) if &*e.name == "q:lpstr"));
 }
 
+/// A vector with no prefix holds its titles in a default namespace: the new ones have none either.
+#[test]
+fn the_new_titles_of_a_vector_with_no_prefix_have_none() {
+    let items = ["A", "B"].iter().map(|n| node("lpstr", &[], vec![RawNode::Text(Arc::from(*n))])).collect();
+    let mut t = el("TitlesOfParts", &[], vec![node("vector", &[("size", "2")], items)]);
+    assert!(rewrite_titles(&mut t, (0, 1), &strings(&["X"])).is_some());
+    let Some(RawNode::Element(vector)) = t.children.first() else { panic!() };
+    let names: Vec<&str> = vector.children.iter().filter_map(|n| if let RawNode::Element(e) = n { Some(&*e.name) } else { None }).collect();
+    assert_eq!(names, ["lpstr", "lpstr"]);
+    assert_eq!(texts(&t), ["X", "B"]);
+}
+
 #[test]
 fn a_range_that_is_empty_or_past_the_titles_leaves_them_as_they_were() {
     for (range, why) in [((1, 1), "empty"), ((2, 1), "backwards"), ((0, 3), "past the end"), ((3, 4), "all past the end")] {
@@ -196,6 +208,36 @@ fn a_taken_number_is_given_one_above_the_largest_before_it() {
     let top = i32::MAX.unsigned_abs();
     assert_eq!(numbers(&[top - 1], &[Some(top - 1)]), Some(vec![Some(top)]));
     assert_eq!(numbers(&[top], &[Some(top)]), None, "no number is left past the largest xsd:int");
+}
+
+/// A property of a drawing that came from no package has no attributes of the part: the ones that the writer gave the file's copy
+/// (`fmtid`, `pid`) are no change.
+#[test]
+fn a_property_that_the_file_holds_with_the_writers_attributes_is_no_change() {
+    let prop = |name: &str, value: &str, raw: &[(&str, &str)]| CustomProp {
+        format: Format::Vsdx,
+        name: Arc::from(name),
+        value_type: Arc::from("vt:lpwstr"),
+        value: Arc::from(value),
+        raw: RawAttrs::from_pairs(raw.iter().copied()),
+    };
+    let listing = |custom: Vec<CustomProp>| DocProps { custom, ..DocProps::default() };
+    let changed = |file: &DocProps, model: Vec<CustomProp>| {
+        let mut doc = diacraft_doc::Document::new_blank();
+        doc.props = Arc::new(listing(model));
+        custom_to_write(file, &doc).unwrap().is_some()
+    };
+    let given: &[(&str, &str)] = &[("fmtid", USER_PROPERTY_FMTID), ("pid", "4")];
+    let file = listing(vec![prop("Code", "A-1", given)]);
+    assert!(!changed(&file, vec![prop("Code", "A-1", &[])]));
+    assert!(!changed(&file, vec![prop("Code", "A-1", given)]));
+    // Another value, another name, a number that the model states, and a property that is gone.
+    for model in [vec![prop("Code", "B-2", &[])], vec![prop("Kind", "A-1", &[])], vec![prop("Code", "A-1", &[("pid", "7")])], vec![]] {
+        assert!(changed(&file, model));
+    }
+    // An attribute that the writer does not give, and that the model does not state, is a change too.
+    let linked = listing(vec![prop("Code", "A-1", &[("pid", "4"), ("linkTarget", "x")])]);
+    assert!(changed(&linked, vec![prop("Code", "A-1", &[])]));
 }
 
 #[test]

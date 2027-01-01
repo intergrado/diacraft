@@ -5,6 +5,7 @@
 
 use std::collections::HashMap;
 
+use diacraft_doc::{Document, MemberMark, Owner};
 use serde_json::{Value, json};
 
 use crate::Session;
@@ -78,7 +79,7 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
              of the page (default: the first page that is not a background). One undo step, Insert Legend. It puts one legend on the page for the data graphics the page \
              shows. It is an outer list that holds one field container for each field an item of a data graphic shows, in the order the fields first appear, each with the \
              field's name and an inner list of its entries. A Color by Value item gives a swatch for each of its assignments, an Icon Set item an icon for each rule that \
-             is not [Not Used], a Text item a text entry and a Data Bar none. The legend stands to the right of everything on the page and is static: it does not follow \
+             is not [Not Used] and a Data Bar a sample. A Text item gives none, and a field that only Text items show has no container. The legend stands to the right of everything on the page and is static: it does not follow \
              later changes, and a legend inserted again shows them. A second call makes a second legend and leaves the first as it is. A page that shows no data graphic is \
              refused in words. It answers page, direction, legend (the id of the outer list) and fields, each with its heading, container, list and entries",
             has_document,
@@ -146,6 +147,19 @@ fn apply(s: &mut Session, p: &Value) -> Result<Value> {
     }
 }
 
+/// A data graphic is drawn with members of its shape, and the members of a table are its cells.
+fn refuse_on_a_table(doc: &Document, page: u32, ids: &[u32], cmd: &str) -> Result<()> {
+    let cell = ids.iter().any(|&id| {
+        doc.find_shape(Owner::Page(page), id)
+            .and_then(|at| doc.shape(&at))
+            .is_some_and(|shape| matches!(shape.ext.get().and_then(|data| MemberMark::of(&data.odf)), Some(MemberMark::Cell(_))))
+    });
+    if cell || crate::draw::tables::any_table(doc, page, ids) {
+        return Err(failed(cmd, crate::said!("A data graphic cannot be put on a table. Put it on a shape beside the table.")));
+    }
+    Ok(())
+}
+
 /// `data_graphic.apply` with a data graphic of the drawing.
 fn apply_graphic(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "data_graphic.apply";
@@ -164,6 +178,7 @@ fn apply_graphic(s: &mut Session, p: &Value) -> Result<Value> {
         definition::find(doc, &name).ok_or_else(|| failed(ID, format!("there is no data graphic called `{}`", crate::error::shown(&name))))?.name;
     // With nothing named, every shape of the page that holds a field the graphic shows.
     let ids = if ids.is_empty() { data_graphic::holders(doc, page, &name).map_err(|e| e.into_engine(ID))? } else { ids };
+    refuse_on_a_table(doc, page, &ids, ID)?;
     if ids.is_empty() {
         return Ok(json!({"page": page, "graphic": name, "changed": false, "shapes": []}));
     }
@@ -185,6 +200,7 @@ fn apply_design(s: &mut Session, p: &Value) -> Result<Value> {
     let field = optional_text(p, "field", ID)?;
     let (min, max) = (optional_number(p, "min", ID)?, optional_number(p, "max", ID)?);
     let page = target_page(s, p, &ids, ID)?;
+    refuse_on_a_table(s.document_or(ID)?, page, &ids, ID)?;
     // New ids are above every id the session has given on the page.
     let above = s.id_floor(page);
     let applied = s.edit("Data graphic", |doc| {

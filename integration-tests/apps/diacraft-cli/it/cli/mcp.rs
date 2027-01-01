@@ -100,7 +100,7 @@ fn headless_mcp_writes_nothing_but_protocol_on_stdout() {
         assert!(reply.get("result").is_some() && reply.get("error").is_none(), "{reply}");
     }
     assert_eq!(replies[0]["result"]["serverInfo"]["name"], "diacraft");
-    assert_eq!(replies[1]["result"]["tools"].as_array().map(Vec::len), Some(6));
+    assert_eq!(replies[1]["result"]["tools"].as_array().map(Vec::len), Some(7));
     let doc: Value = serde_json::from_str(replies[4]["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
     assert_eq!(doc["pages"].as_array().map(Vec::len), Some(2));
     // What a person starting it by hand wants to read is on stderr.
@@ -142,6 +142,23 @@ fn headless_mcp_opens_graphml_as_an_editable_unsaved_drawing() {
     let status = result(2);
     assert_eq!(status["has_file"], false);
     assert_eq!(status["dirty"], true);
+    assert_eq!(std::fs::read(path).unwrap(), original);
+}
+
+#[test]
+fn headless_mcp_opens_an_xpdl_package_as_an_editable_unsaved_drawing() {
+    let dir = TempDir::new("xpdl-mcp");
+    let original = br#"<Package xmlns="http://www.wfmc.org/2009/XPDL2.2" Id="k" Name="K"><WorkflowProcesses><WorkflowProcess Id="p"><Activities><Activity Id="a" Name="Check"/></Activities></WorkflowProcess></WorkflowProcesses></Package>"#;
+    let path = dir.write("order.xpdl", original);
+    let input = call(1, "command_run", json!({"id": "file.open", "params": {"path": path}}));
+    let root = dir.path("");
+    let out = run_with_log(&["mcp", "--headless", "--automation-read-root", s(&root)], &input, None);
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    let reply = json_lines(&out.stdout).remove(0);
+    assert_eq!(reply["result"]["isError"], false, "{reply}");
+    let opened: Value = serde_json::from_str(reply["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!((&opened["file"]["variant"], &opened["title"]), (&json!("xpdl"), &json!("order")));
+    assert_eq!(opened["history"]["undo"], 0);
     assert_eq!(std::fs::read(path).unwrap(), original);
 }
 

@@ -1,19 +1,18 @@
 //! The pictures a Copy puts on the system clipboard: the item of each system in its order, the bytes of each format, and the window's Copy
 //! with a selection or with nothing selected, through a clipboard of the tests' own in the place of the system's.
 
+mod html;
+
 use std::io::Cursor;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use base64::Engine as _;
 use diacraft_clipboard::{ClipboardError, Format, Item, Written};
 use diacraft_engine::Session;
 use diacraft_engine::draw::{ClipboardPicture, Raster};
 use diacraft_opc::xml::{El, parse};
 use diacraft_ui_egui::render_worker::bundled_drawer;
-use diacraft_ui_egui::system_clipboard::{
-    PendingOffer, Platform, Put, ShapesOffer, Wake, cf_html, copy_item, dib_v5, html_document, picture_cap, shapes_format, tiff_rgba,
-};
+use diacraft_ui_egui::system_clipboard::{PendingOffer, Platform, Put, ShapesOffer, Wake, copy_item, dib_v5, picture_cap, shapes_format, tiff_rgba};
 use diacraft_ui_egui::{DiacraftApp, SystemClipboard};
 use egui::{Event, Key};
 use egui_kittest::kittest::Queryable;
@@ -144,6 +143,22 @@ fn words_of(el: &El) -> String {
     out
 }
 
+/// The `alt` attribute of the picture in `html`.
+fn alt_of(html: &str) -> String {
+    let (_, rest) = html.split_once("<img ").unwrap_or_else(|| panic!("no img in {html}"));
+    let (_, value) = rest.split_once(" alt=\"").unwrap_or_else(|| panic!("no alt in {html}"));
+    let (alt, _) = value.split_once('"').unwrap_or_else(|| panic!("an alt with no end: {html}"));
+    alt.to_owned()
+}
+
+/// What stands between the picture and the end of its `div`.
+fn beside_picture(html: &str) -> &str {
+    let (_, rest) = html.split_once("<img ").unwrap_or_else(|| panic!("no img in {html}"));
+    let (_, after) = rest.split_once("\">").unwrap_or_else(|| panic!("an img with no end: {html}"));
+    let (beside, _) = after.split_once("</div>").unwrap_or_else(|| panic!("no end of the div: {html}"));
+    beside
+}
+
 fn soon() -> Instant {
     Instant::now() + Duration::from_secs(60)
 }
@@ -197,6 +212,8 @@ fn a_copy_offers_the_shapes_the_vector_pictures_the_bitmaps_and_html_in_each_sys
     assert!(!item.formats().contains(&Format::Text));
     let html = String::from_utf8(fetch(&mut item, &html_format())).unwrap();
     assert!(html.contains("<img ") && !html.contains("<p>"), "{html}");
+    assert_eq!(alt_of(&html), "", "{html}");
+    assert_eq!(beside_picture(&html), "", "{html}");
     // With no picture the item is the shapes' item as it was.
     let (item, _) = copy_item(Some(&fragment), "Alpha", None, Platform::Windows);
     assert_eq!(item.formats(), [shapes, web_map(), web_data()]);
@@ -272,72 +289,8 @@ fn the_mac_offers_a_pdf_and_a_tiff_of_the_same_picture() {
     assert_eq!(pixels, rgba, "the same pixels as the PNG");
 }
 
-/// The header's offsets of a CF_HTML block, as the block's own text says them.
-fn offset(block: &str, name: &str) -> usize {
-    let line = block.lines().find(|l| l.starts_with(name)).unwrap_or_else(|| panic!("no {name}"));
-    line[name.len() + 1..].trim().parse().unwrap()
-}
-
-#[test]
-fn the_windows_html_counts_its_offsets_in_bytes_v1() {
-    // V1 of the clipboard spec: a fragment of 24 bytes, its four accented letters two bytes each.
-    let block = cf_html("<b>Alpha</b> Ünïcødé");
-    assert_eq!(block.len(), 197);
-    let text = std::str::from_utf8(&block).unwrap();
-    assert!(text.starts_with("Version:0.9\r\nStartHTML:0000000105\r\n"), "{text}");
-    assert_eq!(
-        (offset(text, "StartHTML"), offset(text, "StartFragment"), offset(text, "EndFragment"), offset(text, "EndHTML")),
-        (105, 139, 163, 197)
-    );
-    assert_eq!(&block[139..163], "<b>Alpha</b> Ünïcødé".as_bytes());
-    assert_eq!(&block[105..139], b"<html><body>\r\n<!--StartFragment-->");
-    assert!(text.ends_with("<!--EndFragment-->\r\n</body></html>"));
-}
-
-#[test]
-fn the_html_holds_the_picture_and_the_labels_with_each_system_s_offsets() {
-    bundled();
-    for platform in [Platform::Windows, Platform::Mac, Platform::Unix] {
-        let (mut item, _) = item_for(platform);
-        let png = fetch(&mut item, &Format::Png);
-        let (w, h, ..) = read_png(&png);
-        let html = fetch(&mut item, &html_format());
-        let text = std::str::from_utf8(&html).unwrap();
-        let fragment = if platform == Platform::Windows {
-            let (start, end) = (offset(text, "StartFragment"), offset(text, "EndFragment"));
-            assert_eq!(offset(text, "EndHTML"), html.len(), "the offsets are in bytes");
-            assert!(html[..offset(text, "StartHTML")].ends_with(b"\r\n") && html[offset(text, "StartHTML")..].starts_with(b"<html>"));
-            std::str::from_utf8(&html[start..end]).unwrap().to_owned()
-        } else {
-            assert!(text.starts_with("<html>") && text.contains("charset=utf-8"), "{platform:?}: {text}");
-            let (_, rest) = text.split_once("<!--StartFragment-->").unwrap();
-            rest.split_once("<!--EndFragment-->").unwrap().0.to_owned()
-        };
-        assert!(fragment.contains("<p>Alpha<br>&lt;Ünïcødé ✓ &amp; &quot;two&quot;&gt;</p>"), "{platform:?}: {fragment}");
-        assert!(fragment.contains(&format!("width=\"{w}\" height=\"{h}\"")), "{platform:?}: {fragment}");
-        assert!(!fragment.contains("SECRET"));
-        let (_, data) = fragment.split_once("data:image/png;base64,").unwrap();
-        let data = data.split_once('"').unwrap().0;
-        assert_eq!(base64::engine::general_purpose::STANDARD.decode(data).unwrap(), png, "{platform:?}: the same PNG");
-    }
-}
-
-#[test]
-fn the_html_stays_within_its_bytes_before_it_is_built() {
-    let png = vec![7u8; 3_000];
-    // 4,000 bytes of base64 and the rest do not fit 4,000.
-    let refused = html_document(Some((&png, 10, 10)), "", false, 4_000);
-    assert!(refused.as_ref().is_err_and(|why| why.contains("4000")), "{refused:?}");
-    assert!(html_document(Some((&png, 10, 10)), "", false, 8_000).is_ok());
-    // The labels alone, and neither of the two.
-    let alone = html_document(None, "Alpha\nBeta", false, 4_000).unwrap();
-    assert!(String::from_utf8(alone).unwrap().contains("<p>Alpha<br>Beta</p>"));
-    assert!(html_document(None, "", false, 4_000).is_err());
-    assert!(html_document(None, &"&".repeat(2_000), false, 4_000).is_err(), "escaping grows the labels");
-}
-
 fn raster(width: u32, height: u32) -> Raster {
-    Raster { width, height, rgba: vec![0; (width as usize) * (height as usize) * 4] }
+    Raster { width, height, rgba: vec![0; (width as usize) * (height as usize) * 4], ppi: 96.0 }
 }
 
 #[test]
@@ -346,10 +299,10 @@ fn a_bitmap_is_refused_past_its_bytes_before_it_is_made() {
     assert!(dib_v5(&raster(2, 2), 139).is_err());
     assert!(tiff_rgba(&raster(2, 2), 40).is_err());
     // A raster that says more pixels than it holds is refused, not read past.
-    let short = Raster { width: 1_000_000, height: 1_000_000, rgba: vec![0; 16] };
+    let short = Raster { width: 1_000_000, height: 1_000_000, rgba: vec![0; 16], ppi: 96.0 };
     assert!(dib_v5(&short, usize::MAX).is_err());
     assert!(tiff_rgba(&short, usize::MAX).is_err());
-    assert!(dib_v5(&Raster { width: 0, height: 0, rgba: Vec::new() }, 1_000).is_err());
+    assert!(dib_v5(&Raster { width: 0, height: 0, rgba: Vec::new(), ppi: 96.0 }, 1_000).is_err());
 }
 
 #[test]
@@ -369,7 +322,7 @@ fn a_picture_too_large_for_a_bitmap_is_left_out_and_said_and_the_vector_pictures
     s.execute("edit.copy", &json!({"ids": [1]})).unwrap();
     let picture = s.clipboard_picture().unwrap();
     let (item, notes) = copy_item(None, "Alpha", Some(&picture), Platform::Windows);
-    assert_eq!(item.formats(), [svg_format(), Format::Emf, html_format()], "a copy that holds a picture offers no plain text either");
+    assert_eq!(item.formats(), [svg_format(), Format::Emf], "a copy that holds a picture offers no plain text and no HTML without a bitmap");
     assert!(notes.iter().any(|n| n.contains("bitmap") && n.contains("too large")), "{notes:?}");
 }
 
@@ -390,7 +343,7 @@ fn the_windows_emf_is_an_enhanced_metafile_of_the_selection() {
     assert!((fw - f64::from(w)).abs() <= 1.5 && (fh - f64::from(h)).abs() <= 1.5, "frame {fw} by {fh}, PNG {w} by {h}");
 }
 
-/// A copy the EMF writer refuses still offers the shapes and the other pictures; the EMF alone is refused, in the writer's words.
+/// A copy the EMF writer refuses still offers the shapes and the vector pictures; the EMF alone is refused, in the writer's words.
 #[test]
 fn an_emf_the_writer_refuses_is_left_out_in_its_words_and_the_other_formats_stay_v6() {
     bundled();
@@ -411,8 +364,7 @@ fn an_emf_the_writer_refuses_is_left_out_in_its_words_and_the_other_formats_stay
     assert!(fetch(&mut item, &svg_format()).starts_with(b"<"), "the SVG is still made");
     assert!(!fetch(&mut item, &shapes_format().unwrap()).is_empty());
     assert!(!item.formats().contains(&Format::Text), "a copy that holds shapes offers no plain text");
-    let html = String::from_utf8(fetch(&mut item, &html_format())).unwrap();
-    assert!(html.contains("Alpha"), "the labels travel in the HTML: {html}");
+    assert!(!item.formats().contains(&html_format()), "a picture past its bitmap bounds offers no HTML: {:?}", item.formats());
 }
 
 fn window(session: Session, held: &Shared) -> Window {
@@ -493,7 +445,8 @@ fn a_window_copy_offers_the_pictures_of_the_selection_as_it_was() {
     let svg = words_of(&parse(&latest(&held, &svg_format())).unwrap());
     assert!(svg.contains("Alpha") && svg.contains("Rectangle.3") && !svg.contains("Changed") && !svg.contains("Beta"), "{svg}");
     let html = String::from_utf8(latest(&held, &html_format())).unwrap();
-    assert!(html.contains("Alpha") && html.contains("Ünïcødé ✓"), "the labels travel in the HTML: {html}");
+    assert_eq!(alt_of(&html), "Alpha&#10;Ünïcødé ✓", "the labels are the alt of the picture: {html}");
+    assert_eq!(beside_picture(&html), "", "no text stands beside the picture: {html}");
     assert!(w.state().notice().is_none(), "{:?}", w.state().notice());
 }
 
@@ -508,10 +461,11 @@ fn a_copy_with_nothing_selected_takes_the_page_in_view_and_its_shapes_paste_into
     send(&mut w, Event::Copy);
     assert_eq!(count(&held), 1);
     let html = String::from_utf8(latest(&held, &html_format())).unwrap();
-    assert!(html.contains("Alpha") && html.contains("Beta") && html.contains("Ünïcødé ✓"), "the labels travel in the HTML: {html}");
+    assert_eq!(alt_of(&html), "Alpha&#10;Beta&#10;Ünïcødé ✓", "the labels are the alt of the picture: {html}");
+    assert_eq!(beside_picture(&html), "", "no text stands beside the picture: {html}");
     assert!(!held.lock().unwrap().items[0].formats().contains(&Format::Text), "a copy that holds shapes offers no plain text");
-    let (width, height, ..) = read_png(&latest(&held, &Format::Png));
-    assert_eq!((width, height), (816, 1056), "the page, 8.5 by 11 inches (a blank drawing is portrait)");
+    let (width, height, ..) = read_png(&latest(&held, &Format::Png)); // 5.5 by 1 inches, a pixel around them and half a line's width
+    assert!(width.abs_diff(530) <= 2 && height.abs_diff(98) <= 2, "the shapes' box, not the paper: {width} by {height}");
     assert!(shape_ids(&w).len() == 3 && w.state().selection().is_empty(), "nothing moved and nothing selected");
     run_command(&mut w, "file.new", json!({}));
     send(&mut w, Event::Paste("anything".to_owned()));
@@ -542,7 +496,9 @@ fn a_page_copy_s_labels_leave_out_the_shapes_on_a_hidden_layer() {
     let mut w = window(s, &held);
     send(&mut w, Event::Copy);
     let html = String::from_utf8(latest(&held, &html_format())).unwrap();
-    assert!(html.contains("Alpha") && html.contains("Ünïcødé ✓") && !html.contains("Beta"), "the labels that show travel in the HTML: {html}");
+    assert_eq!(alt_of(&html), "Alpha&#10;Ünïcødé ✓", "the labels that show are the alt of the picture: {html}");
+    assert_eq!(beside_picture(&html), "", "no text stands beside the picture: {html}");
+    assert!(!html.contains("Beta"));
     assert!(!held.lock().unwrap().items[0].formats().contains(&Format::Text), "a copy that holds shapes offers no plain text");
     let svg = words_of(&parse(&latest(&held, &svg_format())).unwrap());
     assert!(!svg.contains("Beta"), "{svg}");
@@ -732,8 +688,8 @@ fn the_control_channel_s_copy_puts_no_emf_v12() {
     assert!(held.items.iter().all(|item| !item.formats().contains(&Format::Emf)), "no EMF in a program's copy");
 }
 
-/// Ctrl+C in a shape's text box copies the box's characters, as rich and plain text: never the page or the shape, whose copy holds shapes and
-/// pictures.
+/// Ctrl+C in a shape's text box copies the box's characters, as rich text, HTML and plain text: never the page or the shape, whose
+/// copy holds shapes and pictures.
 #[test]
 fn a_text_box_keeps_the_copy_for_its_own_characters() {
     bundled();
@@ -747,7 +703,7 @@ fn a_text_box_keeps_the_copy_for_its_own_characters() {
     assert_eq!(count(&held), 1, "the box's own copy");
     assert_eq!(latest(&held, &Format::Text), b"Alpha");
     let formats = held.lock().unwrap().items[0].formats();
-    assert!(formats.len() == 2 && formats[1] == Format::Text, "rich and plain text alone, no shapes and no picture: {formats:?}");
+    assert!(formats.len() == 3 && formats[2] == Format::Text, "rich text, HTML and plain text alone, no shapes and no picture: {formats:?}");
 }
 
 /// With nothing selected, text of a label selected in a pane is copied as that text: no page is copied over it.
@@ -860,7 +816,9 @@ fn a_person_s_copy_from_the_ribbon_or_the_menu_offers_what_ctrl_c_offers() {
     for asked in ASKED {
         let (formats, html, left) = handed_by(asked, &[1, 3], false);
         assert_eq!(formats, keys, "{asked:?}");
-        assert!(html.contains("Alpha") && html.contains("Ünïcødé ✓") && !html.contains("Beta"), "{asked:?}: the labels of the selection: {html}");
+        assert_eq!(alt_of(&html), "Alpha&#10;Ünïcødé ✓", "{asked:?}: the labels of the selection in the alt: {html}");
+        assert_eq!(beside_picture(&html), "", "{asked:?}: no text stands beside the picture: {html}");
+        assert!(!html.contains("Beta"));
         assert_eq!(left, 3, "{asked:?}: a copy takes nothing off");
     }
 }
@@ -873,7 +831,8 @@ fn a_person_s_cut_from_the_ribbon_or_the_menu_offers_what_ctrl_x_offers() {
     for asked in ASKED {
         let (formats, html, left) = handed_by(asked, &[1, 3], true);
         assert_eq!(formats, keys, "{asked:?}");
-        assert!(html.contains("Alpha") && !html.contains("Beta"), "{asked:?}: {html}");
+        assert_eq!(alt_of(&html), "Alpha&#10;Ünïcødé ✓", "{asked:?}: {html}");
+        assert_eq!(beside_picture(&html), "", "{asked:?}: no text stands beside the picture: {html}");
         assert_eq!(left, 1, "{asked:?}: the two shapes cut are gone");
     }
 }
@@ -887,7 +846,8 @@ fn a_person_s_page_copy_from_the_ribbon_or_the_menu_offers_what_ctrl_c_offers() 
     for asked in ASKED {
         let (formats, html, left) = handed_by(asked, &[], false);
         assert_eq!(formats, keys, "{asked:?}");
-        assert!(html.contains("Alpha") && html.contains("Beta") && html.contains("Ünïcødé ✓"), "{asked:?}: every label of the page: {html}");
+        assert_eq!(alt_of(&html), "Alpha&#10;Beta&#10;Ünïcødé ✓", "{asked:?}: every label of the page in the alt: {html}");
+        assert_eq!(beside_picture(&html), "", "{asked:?}: no text stands beside the picture: {html}");
         assert_eq!(left, 3, "{asked:?}");
     }
 }
@@ -962,27 +922,6 @@ fn a_copy_at_125_percent_scale_writes_96_dots_to_the_inch_in_the_emf_plus_header
     assert_eq!(u32_at(&emf, 148), 96, "LogicalDpiY");
 }
 
-/// A PNG that fits the room of a format while its base64 does not leaves the HTML with the labels alone.
-#[test]
-fn html_that_cannot_hold_the_picture_keeps_the_labels() {
-    bundled();
-    let (_, _, labels, picture) = copied();
-    let (mut probe, _) = copy_item(None, &labels, Some(&picture), Platform::Unix);
-    let png = fetch(&mut probe, &Format::Png);
-    let (mut item, _) = copy_item(None, &labels, Some(&picture), Platform::Unix);
-    // The item is filled so that the room left takes the PNG, and the labels, but not the PNG's base64 (four bytes for three).
-    let room = png.len() + png.len() / 8;
-    assert!(png.len().div_ceil(3) * 4 > room && room > png.len() && png.len() > 2_000, "{} bytes", png.len());
-    for (n, size) in
-        [diacraft_clipboard::MAX_OFFER_BYTES, diacraft_clipboard::MAX_ITEM_BYTES - diacraft_clipboard::MAX_OFFER_BYTES - room].into_iter().enumerate()
-    {
-        let filler = custom(&format!("Filler{n}"), &format!("app.diacraft.filler{n}"), &format!("application/x-filler{n}"));
-        item.add(filler, vec![0; size]).unwrap();
-    }
-    let html = String::from_utf8(fetch(&mut item, &html_format())).unwrap();
-    assert!(html.contains("Alpha") && !html.contains("<img "), "{html}");
-}
-
 /// A drawing whose copy's bitmap is past 4,194,304 pixels (2,048 by 2,048): as RGBA it is past the 16 MiB a format may be on macOS, X11 and Wayland, and
 /// what is encoded from it is not. Two small shapes far apart: many pixels, little in them.
 fn copied_wide() -> (Session, Vec<u8>) {
@@ -1015,6 +954,8 @@ fn a_copy_past_4194304_pixels_still_offers_its_png_and_its_html_picture() {
         let (width, height) = wide_png_size(&mut item);
         let html = String::from_utf8(fetch(&mut item, &html_format())).unwrap();
         assert!(html.contains("<img ") && html.contains(&format!("width=\"{width}\" height=\"{height}\"")), "{platform:?}");
+        assert_eq!(alt_of(&html), "", "{platform:?}");
+        assert_eq!(beside_picture(&html), "", "{platform:?}");
     }
 }
 
@@ -1041,6 +982,6 @@ fn a_tiff_past_the_macs_cap_is_refused() {
             state.to_le_bytes()[4]
         })
         .collect();
-    let refused = tiff_rgba(&Raster { width: 2_100, height: 2_100, rgba }, picture_cap(Platform::Mac));
+    let refused = tiff_rgba(&Raster { width: 2_100, height: 2_100, rgba, ppi: 96.0 }, picture_cap(Platform::Mac));
     assert!(matches!(&refused, Err(why) if why.contains("TIFF")), "{:?}", refused.map(|t| t.len()));
 }

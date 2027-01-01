@@ -325,3 +325,22 @@ fn a_custom_part_held_as_it_is_refuses_a_change_of_the_list_but_not_of_the_field
     run(&mut reader, "file.open", json!({"path":path}));
     assert_eq!(run(&mut reader, "document.properties", json!({}))["title"], "Kept part");
 }
+
+/// The window's dialog may take 256 properties away and put 256 others in their place before OK, which is 512 operations: they are one step, and no operation past them is taken.
+#[test]
+fn taking_256_custom_properties_away_and_putting_256_others_in_their_place_is_one_step() {
+    let mut s = Session::isolated();
+    run(&mut s, "file.new", json!({}));
+    let add = |prefix: &str, n: usize| json!({"name": format!("{prefix}{n}"), "type": "text", "value": "v"});
+    run(&mut s, "document.set_properties", json!({"custom": (0..256).map(|n| add("P", n)).collect::<Vec<_>>()}));
+    let steps = snapshot(&s).undo_steps;
+    let mut both: Vec<_> = (0..256).map(|index| json!({"index": index, "remove": true})).collect();
+    both.extend((0..256).map(|n| add("Q", n)));
+    run(&mut s, "document.set_properties", json!({"custom": both}));
+    let names: Vec<String> = s.document().unwrap().props.custom.iter().map(|p| p.name.to_string()).collect();
+    assert_eq!((names.len(), names.first().map(String::as_str)), (256, Some("Q0")));
+    assert_eq!(snapshot(&s).undo_steps, steps + 1);
+    let over: Vec<_> = (0..513).map(|n| add("R", n)).collect();
+    let refused = s.execute("document.set_properties", &json!({"custom": over})).unwrap_err().to_string();
+    assert!(refused.contains("at most 512"), "{refused}");
+}

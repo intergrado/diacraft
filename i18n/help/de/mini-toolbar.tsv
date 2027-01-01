@@ -1,0 +1,65 @@
+# DiaCraft's Help topic "mini-toolbar" in German. A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+# Original AI-assisted translation written for DiaCraft from the meaning of the English text, by the German style note of docs/translating.md and the
+# terms of i18n/app/locales/de/glossary.tsv. No other program's translated help or interface, no translation memory and no machine translation service was used.
+title	Format and arrange from the mini toolbar	Mit der Minileiste formatieren und anordnen
+summary	Right-click the drawing or the text you are typing, or select words with the mouse, to see the commands you use most.	Nach einem Rechtsklick auf die Zeichnung oder den Text, den Sie schreiben, oder nach dem Auswählen von Wörtern mit der Maus sehen Sie die häufigsten Befehle.
+keywords	mini toolbar, floating toolbar, show mini toolbar on selection, right click, context menu, drawing tools, format painter, change shape, quick styles, align text, bring to front, send to back, connector, font, font color, fill, line, selected words, double click, triple click	minileiste, schwebende leiste, minileiste bei auswahl anzeigen, rechtsklick, rechte maustaste, kontextmenü, zeichenwerkzeuge, format übertragen, form ändern, schnellstile, text ausrichten, in den vordergrund, in den hintergrund, verbinder, schriftart, schriftfarbe, füllung, linie, ausgewählte wörter, doppelklick, dreifachklick
+para	The mini toolbar is a strip of the ribbon's own buttons. It opens above the menu when you right-click the drawing or the text you are typing, so the commands you use most are next to your pointer.	Die Minileiste ist eine Leiste mit Schaltflächen der Befehlsleiste. Sie öffnet sich über dem Menü, wenn Sie mit der rechten Maustaste auf die Zeichnung oder den Text klicken, den Sie gerade schreiben. So liegen die häufigsten Befehle gleich neben dem Mauszeiger.
+heading	Open and close it	Leiste öffnen und schließen
+item	Right-click a shape, a connector, a lane or a blank part of the page.	Klicken Sie mit der rechten Maustaste auf eine Form, einen Verbinder, eine Bahn oder eine leere Stelle der Seite.
+item	Press a button of the strip. The menu closes and the strip stays, so you can press several.	Klicken Sie auf eine Schaltfläche der Leiste. Das Menü schließt sich, und die Leiste bleibt, sodass Sie mehrere nacheinander verwenden können.
+item	Press [Esc](key:Escape), click outside, or choose a row of the menu to close both.	Drücken Sie [Esc](key:Escape), klicken Sie daneben oder wählen Sie eine Zeile des Menüs, um beides zu schließen.
+para	The strip also closes when you pick a tool in it or a shape in Change Shape. Format Painter, a style and a turn of the mouse wheel leave it open. It closes when the selection changes another way, or you zoom or change the page.	Die Leiste schließt sich auch, wenn Sie darin ein Werkzeug oder unter „Form ändern“ eine Form wählen. „Format übertragen“, ein Stil und ein Drehen des Mausrads lassen sie offen. Sie schließt sich, wenn sich die Auswahl auf andere Weise ändert oder Sie zoomen oder die Seite wechseln.
+para	[Shift+F10](key:Shift+F10) opens the menu without the strip. Every button of the strip is also on the ribbon.	[Shift+F10](key:Shift+F10) öffnet das Menü ohne die Leiste. Jede Schaltfläche der Leiste gibt es auch in der Befehlsleiste.
+para	On a touch screen, hold a finger on a shape, or tap a selected one: see [Use a touch screen](topic:touch-screens#tap).	Halten Sie auf einem Touchscreen einen Finger auf eine Form oder tippen Sie eine ausgewählte an: siehe [Touchscreen verwenden](topic:touch-screens#tap).
+heading	Select words with the mouse	Wörter mit der Maus auswählen
+para	Drag over words in the text you are typing, double-click a word or triple-click. A moment after you let go, the text toolbar opens without a menu and covers none of the words. It stays while you move the pointer away.	Ziehen Sie im Text, den Sie gerade schreiben, über Wörter, doppelklicken Sie auf ein Wort oder klicken Sie dreimal. Kurz nach dem Loslassen öffnet sich die Textleiste ohne Menü und verdeckt keines der Wörter. Sie bleibt, auch wenn Sie den Mauszeiger wegbewegen.
+para	Typing, a click elsewhere or [Esc](key:Escape) closes it. Words you select with the keyboard, or with Shift and a click, do not open it. To turn this off, clear **Show Mini Toolbar on selection** in **File**, **Options**, **General**.	Schreiben, ein Klick an eine andere Stelle oder [Esc](key:Escape) schließt sie. Wörter, die Sie mit der Tastatur oder mit der Umschalttaste und einem Klick auswählen, öffnen sie nicht. Um das auszuschalten, deaktivieren Sie **Minileiste bei Auswahl anzeigen** unter **Datei**, **Optionen**, **Allgemein**.
+heading	What the buttons do	Was die Schaltflächen tun
+cell	Button	Schaltfläche
+cell	What it does	Wirkung
+cell	[Drawing Tools](ctl:DrawingToolsMenu)	[Zeichenwerkzeuge](ctl:DrawingToolsMenu)
+cell	Picks the tool you used last. The arrow lists [Draw Horizontal Text Box](ctl:TextBoxInsertHorizontal), [Vertical Text Box](ctl:TextBoxInsertVertical) and the drawing tools.	Wählt das zuletzt benutzte Werkzeug. Der Pfeil listet [Horizontales Textfeld zeichnen](ctl:TextBoxInsertHorizontal), [Vertikales Textfeld](ctl:TextBoxInsertVertical) und die Zeichenwerkzeuge auf.
+cell	[Increase Font Size](ctl:FontSizeIncrease), [Decrease Font Size](ctl:FontSizeDecrease)	[Schrift vergrößern](ctl:FontSizeIncrease), [Schrift verkleinern](ctl:FontSizeDecrease)
+cell	Make the text one size bigger or smaller.	Machen den Text eine Größe größer oder kleiner.
+cell	[Bold](ctl:Bold), [Italic](ctl:Italic)	[Fett](ctl:Bold), [Kursiv](ctl:Italic)
+cell	Switch the text style.	Schalten den Schriftstil um.
+cell	[Format Painter](ctl:FormatPainter)	[Format übertragen](ctl:FormatPainter)
+cell	Copies the look of the shape to the next shape you click.	Überträgt das Aussehen der Form auf die nächste Form, auf die Sie klicken.
+cell	[Change Shape](ctl:ReplaceShape)	[Form ändern](ctl:ReplaceShape)
+cell	Replaces the shapes with another master.	Ersetzt die Formen durch einen anderen Master.
+cell	Styles	Stile
+cell	Gives the shapes a Quick Style of the page's theme. Fill, Line, Font Color and Effects follow.	Gibt den Formen einen Schnellstil aus dem Design der Seite. Darunter stehen „Füllung“, „Linie“, „Schriftfarbe“ und „Effekte“.
+cell	[Connector](ctl:ConnectorTool)	[Verbinder](ctl:ConnectorTool)
+cell	Turns on the Connector tool.	Schaltet das Verbinderwerkzeug ein.
+cell	Align Text	Text ausrichten
+cell	Puts the text in one of nine places of its shape.	Setzt den Text an eine von neun Stellen in seiner Form.
+cell	Align	Ausrichten
+cell	Auto Align, then the [Align](ctl:AlignGallery) choices of the ribbon.	„Automatisch ausrichten“, dann die Möglichkeiten von [Ausrichten](ctl:AlignGallery) in der Befehlsleiste.
+cell	Bring to Front, Send to Back	In den Vordergrund, In den Hintergrund
+cell	Change the drawing order. The arrow also lists one step forward or back.	Ändern die Zeichenreihenfolge. Der Pfeil bietet auch einen Schritt nach vorn oder hinten an.
+heading	The words of an open text	Wörter eines geöffneten Texts
+para	Right-click the text you are typing for its menu, with the text toolbar above. Selected words stay selected; a right-click elsewhere moves the caret.	Klicken Sie mit der rechten Maustaste auf den Text, den Sie gerade schreiben, um sein Menü mit der Textleiste darüber zu öffnen. Ausgewählte Wörter bleiben ausgewählt; ein Rechtsklick an einer anderen Stelle setzt die Schreibmarke dorthin.
+para	The menu has [Cut](ctl:CanvasCut), [Copy](ctl:CanvasCopy), [Paste](ctl:CanvasPaste), [Font...](ctl:TextFont), [Paragraph...](ctl:TextParagraph), [Bullets](ctl:TextBullets) and [Insert Field...](ctl:TextInsertField). Text Ruler and Reconvert are gray: DiaCraft does not have them. In the web app, Paste is gray too: press [Ctrl+V](key:Ctrl+V) in the text. On a [misspelled word](topic:edit-text#spelling), the menu starts with suggestions, **Ignore All** and **Add to Dictionary**.	Das Menü enthält [Ausschneiden](ctl:CanvasCut), [Kopieren](ctl:CanvasCopy), [Einfügen](ctl:CanvasPaste), [Schriftart...](ctl:TextFont), [Absatz...](ctl:TextParagraph), [Aufzählungszeichen](ctl:TextBullets) und [Feld einfügen...](ctl:TextInsertField). „Textlineal“ und „Erneut umwandeln“ sind ausgegraut: DiaCraft hat sie nicht. In der Web-App ist auch „Einfügen“ ausgegraut: Drücken Sie im Text [Ctrl+V](key:Ctrl+V). Bei einem [falsch geschriebenen Wort](topic:edit-text#spelling) beginnt das Menü mit Vorschlägen, **Alle ignorieren** und **Zum Wörterbuch hinzufügen**.
+cell	What it changes	Was sie ändert
+cell	[Font](ctl:Font), [Font Size](ctl:FontSize), [Increase Font Size](ctl:FontSizeIncrease), [Decrease Font Size](ctl:FontSizeDecrease)	[Schriftart](ctl:Font), [Schriftgröße](ctl:FontSize), [Schrift vergrößern](ctl:FontSizeIncrease), [Schrift verkleinern](ctl:FontSizeDecrease)
+cell	The words selected.	Die ausgewählten Wörter.
+cell	[Bold](ctl:Bold), [Italic](ctl:Italic), [Font Color](ctl:FontColorGallery)	[Fett](ctl:Bold), [Kursiv](ctl:Italic), [Schriftfarbe](ctl:FontColorGallery)
+cell	[Align Left](ctl:AlignLeft), [Center](ctl:AlignCenter), [Align Right](ctl:AlignRight)	[Links ausrichten](ctl:AlignLeft), [Zentrieren](ctl:AlignCenter), [Rechts ausrichten](ctl:AlignRight)
+cell	The paragraphs of the words selected.	Die Absätze der ausgewählten Wörter.
+cell	[Fill](ctl:FillColorGallery), [Line](ctl:LineColorGallery)	[Füllung](ctl:FillColorGallery), [Linie](ctl:LineColorGallery)
+cell	The shape whose text is open.	Die Form, deren Text geöffnet ist.
+cell	The words you then drag over. See [Copy the look of words](topic:format-painter#words).	Die Wörter, über die Sie danach ziehen. Siehe [Aussehen von Wörtern übertragen](topic:format-painter#words).
+cell	Bring Forward, Send Backward	Nach vorn, Nach hinten
+cell	The order of that shape. They are gray while no other shape stands beside it.	Die Reihenfolge dieser Form. Sie sind ausgegraut, solange auf der Seite oder in der Gruppe keine andere Form neben ihr steht.
+para	The left part of [Font Color](ctl:FontColorGallery), [Fill](ctl:FillColorGallery) and [Line](ctl:LineColorGallery) gives the color on its bar. That is red, black and blue at first, then the color you picked last from that button's arrow. The text strip keeps these colors apart from the Font Color button on the ribbon.	Der linke Teil von [Schriftfarbe](ctl:FontColorGallery), [Füllung](ctl:FillColorGallery) und [Linie](ctl:LineColorGallery) gibt die Farbe seines Balkens. Am Anfang sind das Rot, Schwarz und Blau, danach die Farbe, die Sie zuletzt über den Pfeil dieser Schaltfläche gewählt haben. Die Textleiste merkt sich diese Farben getrennt von der Schaltfläche „Schriftfarbe“ der Befehlsleiste.
+para	Over a new text box, not yet a shape, Bring Forward and Send Backward are gray, and Fill and Line refuse. [Esc](key:Escape) closes the menu or the strip and keeps the text open.	Über einem neuen Textfeld, das noch keine Form ist, sind „Nach vorn“ und „Nach hinten“ ausgegraut, und „Füllung“ und „Linie“ lehnen ab. [Esc](key:Escape) schließt das Menü oder die Leiste und lässt den Text offen.
+heading	When a button is gray	Wenn eine Schaltfläche ausgegraut ist
+item	On a blank part of the page, or a shape of a locked layer, Change Shape, Format Painter, Bring to Front and Send to Back wait for a shape. The others, Fill and Line under Styles too, set the next shape.	Auf einer leeren Stelle der Seite oder einer Form einer gesperrten Ebene warten „Form ändern“, „Format übertragen“, „In den Vordergrund“ und „In den Hintergrund“ auf eine Form. Die anderen, auch „Füllung“ und „Linie“ unter „Stile“, legen die nächste Form fest.
+item	Bring to Front and Send to Back wait until another shape stands beside the selected ones on the page or in the group.	„In den Vordergrund“ und „In den Hintergrund“ warten, bis neben den ausgewählten Formen eine weitere auf der Seite oder in der Gruppe steht.
+item	The rows of Align below Auto Align are gray until two shapes are selected.	Die Zeilen von „Ausrichten“ unter „Automatisch ausrichten“ sind ausgegraut, bis zwei Formen ausgewählt sind.
+para	The tip of a gray button says why.	Der Tooltip einer ausgegrauten Schaltfläche nennt den Grund.
+heading	With the keyboard	Mit der Tastatur
+item	Press Tab in the menu to go to the strip. Tab and Shift+Tab move along it and out of it.	Drücken Sie im Menü die Tabulatortaste, um zur Leiste zu gehen. Tab und Umschalt+Tab gehen darin weiter und aus ihr heraus.
+item	The arrow keys move between buttons. Down opens a menu.	Die Pfeiltasten bewegen sich zwischen den Schaltflächen. Die Pfeiltaste nach unten öffnet ein Menü.
+item	Press Enter or Space to press the button, and [Esc](key:Escape) to close the strip and the menu.	Drücken Sie die Eingabetaste oder die Leertaste, um die Schaltfläche zu betätigen, und [Esc](key:Escape), um Leiste und Menü zu schließen.

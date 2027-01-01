@@ -1,15 +1,17 @@
 //! The `route` crate's integration tests: one binary, each file a module (AGENTS.md: one test binary per crate).
 //!
 //! Every input is built in code. `vectors` holds the composed cases (each names the wrong result it catches), `oracle` two independent searches the router's cost is
-//! held to, `props` random scenes (and the fuzz target's own law), `symmetry` the scenes turned and mirrored, `hostile` the crafted inputs, counted, and `crowd` a page
-//! with many connectors. Tests may unwrap and panic: a failing assertion is the point of a test.
+//! held to, `late` where the legs of a detour turn, `props` random scenes (and the fuzz target's own law), `symmetry` the scenes turned and mirrored, `hostile` the crafted inputs, counted, `crowd` a page
+//! with many connectors, and `slants` the slanted legs a box lies on. Tests may unwrap and panic: a failing assertion is the point of a test.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, reason = "the helper functions of an integration test are not cfg(test) code")]
 #![forbid(unsafe_code)]
 
 mod crowd;
 mod hostile;
+mod late;
 mod oracle;
 mod props;
+mod slants;
 mod stub;
 mod support;
 mod symmetry;

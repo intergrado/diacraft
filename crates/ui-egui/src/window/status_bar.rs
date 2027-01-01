@@ -8,6 +8,8 @@
 //! anywhere opens Customize Status Bar (`status_menu.rs`), and each part is drawn only while its item is ticked; the Snap mark, the
 //! findings mark and the notice are in no item, so they always show.
 
+mod giving_way;
+
 use std::sync::Arc;
 
 use egui::text::{LayoutJob, TextFormat, TextWrapping};
@@ -16,7 +18,9 @@ use serde_json::json;
 
 use diacraft_engine::doc::lang;
 use diacraft_engine::formatting::text_settings;
+use diacraft_i18n::{filled, n_, text, tl, tn};
 
+use self::giving_way::{Part, given_way};
 use crate::app::DiacraftApp;
 use crate::canvas::view;
 use crate::help::ScreenTips as _;
@@ -24,18 +28,19 @@ use crate::panes::Pane;
 use crate::window::findings::{self, Finding};
 use crate::window::icons::{self, Base, Icon};
 use crate::window::theme::{self, Tokens, size};
+use crate::window::widgets::menu_scroll::{self, Keys};
 use crate::window::widgets::{self, paint_button_bg, text_width, tip};
 
 /// The status bar's row height.
 pub const ROW_H: f32 = 26.0;
 
 /// The tip of the language, which a click on it follows.
-const LANGUAGE_TIP: &str = "The proofing language. Click to set the language of the selected text, or of the drawing";
+const LANGUAGE_TIP: &str = n_!("The proofing language. Click to set the language of the selected text, or of the drawing");
 
 const SLIDER_W: f32 = 120.0;
 
 /// The words at the end of the notice after an update that a click opens (`help/update.rs`).
-const UPDATE_LINK: &str = "What's new";
+const UPDATE_LINK: &str = n_!("What's new");
 
 /// The status bar's width, in points, from which it shows the view buttons, and from which it shows the slider.
 const WIDE_BAR: f32 = 760.0;
@@ -71,7 +76,8 @@ impl DiacraftApp {
         if shown.page_number
             && let Some((n, of)) = self.page_position()
         {
-            let text = format!("Page {n} of {of}");
+            // i18n: The status bar: which page of how many is shown. {n}: the page's number; {of}: the number of pages.
+            let text = filled(tl!("Page {n} of {of}"), &[("n", &n.to_string()), ("of", &of.to_string())]);
             let w = text_width(ui, &text, &font);
             painter.text(pos2(x, bar.center().y), Align2::LEFT_CENTER, &text, font.clone(), t.status_bar_text);
             let resp = ui.interact(Rect::from_min_size(pos2(x, bar.top()), vec2(w, bar.height())), ui.scope_id().with("page_count"), Sense::hover());
@@ -82,7 +88,12 @@ impl DiacraftApp {
         x = self.snap_mark(ui, t, x, bar, area.right());
         x = self.findings_mark(ui, t, x, bar, area.right());
         // Width, Height and Angle, or a 1-D shape's Length and Angle: each an item of the menu, and the fields of the ones that are ticked.
-        if let Some(text) = self.selection_summary().and_then(|s| shown.size_fields(&s)) {
+        let size_text = self.selection_fields().and_then(|fields| shown.size_fields(&fields));
+        let left_out = self.parts_giving_way(ui, t, area.right() - x, size_text.as_deref());
+        if !left_out.contains(&Part::Cell) {
+            x = self.cell_mark(ui, t, x, bar, area.right());
+        }
+        if let Some(text) = size_text.filter(|_| !left_out.contains(&Part::Size)) {
             let w = text_width(ui, &text, &font);
             if x + w + 8.0 < area.right() {
                 painter.text(pos2(x, bar.center().y), Align2::LEFT_CENTER, &text, font.clone(), t.status_bar_text);
@@ -94,42 +105,7 @@ impl DiacraftApp {
             }
         }
         if let Some(notice) = self.notice().map(str::to_owned) {
-            // A notice too long for the room ends in an ellipsis, its whole words are in a tooltip, in the accessible label and in `ui.inspect`: it was cut at the
-            // room's edge, in the middle of a letter, and nothing said that more had been said.
-            let update = self.is_update_notice(&notice);
-            let galley = if update {
-                elided_link(ui, &notice, UPDATE_LINK, &font, t.notice_text, area.right() - x)
-            } else {
-                elided(ui, &notice, &font, t.notice_text, area.right() - x)
-            };
-            painter.galley(pos2(x, bar.center().y - galley.size().y * 0.5), Arc::clone(&galley), t.notice_text);
-            let r = Rect::from_min_size(pos2(x, bar.top()), vec2(galley.size().x, bar.height()));
-            // The words that say a browser could not be started are pressed to copy the address, by a person only: a program puts nothing on the person's clipboard.
-            let address = self.address_to_copy(&notice).map(str::to_owned);
-            let sense = if address.is_some() || update { Sense::click() } else { Sense::hover() };
-            let mut resp = ui.interact(r, ui.scope_id().with("notice"), sense);
-            let role = if update { egui::Role::Link } else { egui::Role::Label };
-            resp.widget_info(|| egui::WidgetInfo::labeled(role, true, &notice));
-            self.note("status.notice", r, true);
-            if galley.elided {
-                resp = resp.screen_tip(&notice);
-            }
-            if update {
-                // It opens a topic of the program's own, in the program: a program's click does what a person's does.
-                if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
-                    && let Err(e) = self.execute("window.help", &json!({"topic": "whats-new"}))
-                {
-                    self.set_notice(&e.to_string());
-                }
-            } else if let Some(address) = address
-                && resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
-                && !self.automated()
-            {
-                ui.ctx().copy_text(address);
-                self.set_notice("The address was copied.");
-            }
-            // Its time runs from here, and it then gives the language its room back (`notice.rs`).
-            self.notice_shown();
+            self.status_notice(ui, t, x, area, &notice);
         } else {
             // The language and the macro recorder's mark, each while its item is ticked, and both or neither where the room is short.
             let language = if shown.language { self.status_language() } else { None };
@@ -144,10 +120,62 @@ impl DiacraftApp {
                 }
                 if shown.macro_recording {
                     let r = Rect::from_center_size(pos2(x + BUTTON / 2.0, bar.center().y), vec2(BUTTON, BUTTON));
-                    self.quiet_button(ui, t, r, Icon::of(Base::Play), "Macro Recording", "status.macro");
+                    self.quiet_button(ui, t, r, Icon::of(Base::Play), tl!("Macro Recording"), "status.macro");
                 }
             }
         }
+    }
+
+    /// The notice from `x` to the right edge of `area`: its words, what a press on them does, and the tooltip of words that do not fit.
+    fn status_notice(&mut self, ui: &mut Ui, t: &Tokens, x: f32, area: Rect, notice: &str) {
+        let font = theme::font(size::BAR);
+        // A notice too long for the room ends in an ellipsis, its whole words are in a tooltip, in the accessible label and in `ui.inspect`: it was cut at the
+        // room's edge, in the middle of a letter, and nothing said that more had been said.
+        let update = self.is_update_notice(notice);
+        let galley = if update {
+            elided_link(ui, notice, text(UPDATE_LINK), &font, t.notice_text, area.right() - x)
+        } else {
+            elided(ui, notice, &font, t.notice_text, area.right() - x)
+        };
+        ui.painter().with_clip_rect(area).galley(pos2(x, area.center().y - galley.size().y * 0.5), Arc::clone(&galley), t.notice_text);
+        let r = Rect::from_min_size(pos2(x, area.top()), vec2(galley.size().x, area.height()));
+        // The words that say a browser could not be started are pressed to copy the address, by a person only: a program puts nothing on the person's clipboard.
+        let address = self.address_to_copy(notice).map(str::to_owned);
+        let sense = if address.is_some() || update { Sense::click() } else { Sense::hover() };
+        let mut resp = ui.interact(r, ui.scope_id().with("notice"), sense);
+        let role = if update { egui::Role::Link } else { egui::Role::Label };
+        resp.widget_info(|| egui::WidgetInfo::labeled(role, true, notice));
+        self.note("status.notice", r, true);
+        if galley.elided {
+            resp = resp.screen_tip(notice);
+        }
+        if update {
+            // It opens a topic of the program's own, in the program: a program's click does what a person's does.
+            if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
+                && let Err(e) = self.execute("window.help", &json!({"topic": "whats-new"}))
+            {
+                self.say_failure(&e);
+            }
+        } else if let Some(address) = address
+            && resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
+            && !self.automated()
+        {
+            ui.ctx().copy_text(address);
+            self.set_notice(tl!("The address was copied."));
+        }
+        // Its time runs from here, and it then gives the language its room back (`notice.rs`).
+        self.notice_shown();
+    }
+
+    /// The parts of the bar's left that leave the notice `room` points (none where there is no notice). `size_text` is the words of the size, where they are shown.
+    fn parts_giving_way(&self, ui: &Ui, t: &Tokens, room: f32, size_text: Option<&str>) -> Vec<Part> {
+        let Some(notice) = self.notice() else { return Vec::new() };
+        let font = theme::font(size::BAR);
+        let notice_w = ui.painter().layout_no_wrap(notice.to_owned(), font.clone(), t.notice_text).size().x;
+        let cell = self.cell_mark_width(ui).map(|w| (Part::Cell, w + 18.0));
+        let size = size_text.map(|text| (Part::Size, text_width(ui, text, &font) + 18.0));
+        let parts: Vec<(Part, f32)> = cell.into_iter().chain(size).collect();
+        given_way(room, notice_w, &parts)
     }
 
     /// The language text's button: a click opens the Language window.
@@ -156,10 +184,10 @@ impl DiacraftApp {
         widgets::name_button(&resp, true, name);
         self.ui.status_language_rect = Some(r);
         self.note("status.language", r, true);
-        if resp.screen_tip(LANGUAGE_TIP).on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
+        if resp.screen_tip(text(LANGUAGE_TIP)).on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
             && let Err(e) = self.execute("window.language", &json!({}))
         {
-            self.set_notice(&e.to_string());
+            self.say_failure(&e);
         }
     }
 
@@ -170,8 +198,10 @@ impl DiacraftApp {
         let Some(on) = self.snap_settings_now().map(|s| s.snap) else { return x };
         let enabled = self.command_enabled("snap.set").is_ok();
         let font = theme::font(size::BAR);
-        let words = if on { "Snap on" } else { "Snap off" };
-        let text_w = text_width(ui, "Snap on", &font).max(text_width(ui, "Snap off", &font));
+        // i18n: The mark in the status bar: shapes snap, or they do not.
+        let (word_on, word_off) = (tl!("Snap on"), tl!("Snap off"));
+        let words = if on { word_on } else { word_off };
+        let text_w = text_width(ui, word_on, &font).max(text_width(ui, word_off, &font));
         let r = Rect::from_min_size(pos2(x, bar.top() + 2.0), vec2(6.0 + 14.0 + 4.0 + text_w + 6.0, bar.height() - 4.0));
         if r.right() > limit {
             return x;
@@ -194,13 +224,14 @@ impl DiacraftApp {
         };
         ui.painter().text(pos2(r.left() + 6.0 + 14.0 + 4.0, r.center().y), Align2::LEFT_CENTER, words, font, ink);
         self.note("status.snap", r, enabled);
-        let tooltip = if on { "Snap is on: shapes snap to what Snap & Glue names. Click to turn it off" } else { "Snap is off. Click to turn it on" };
+        let tooltip =
+            if on { tl!("Snap is on: shapes snap to what Snap & Glue names. Click to turn it off") } else { tl!("Snap is off. Click to turn it on") };
         if resp.screen_tip(tooltip).clicked()
             && enabled
             && let Some(params) = self.snap_box_toggle(r#"{"snap":true}"#)
             && let Err(e) = self.execute("snap.set", &params)
         {
-            self.set_notice(&e.to_string());
+            self.say_failure(&e);
         }
         r.right() + 10.0
     }
@@ -220,7 +251,7 @@ impl DiacraftApp {
         if r.right() > limit {
             return x;
         }
-        let label = format!("{} {} about how the drawing is shown", lines.len(), if lines.len() == 1 { "note" } else { "notes" });
+        let label = tn!(lines.len() as u64, "{n} note about how the drawing is shown", "{n} notes about how the drawing is shown");
         let resp = ui.interact(r, ui.scope_id().with("findings"), Sense::click());
         widgets::name_button(&resp, true, &label);
         paint_button_bg(ui, r, &resp, true, false, t, 4);
@@ -236,7 +267,8 @@ impl DiacraftApp {
             ui.set_min_width(300.0);
             ui.set_max_width(460.0);
             egui::Frame::new().inner_margin(egui::Margin::symmetric(8, 6)).show(ui, |ui| {
-                egui::ScrollArea::vertical().max_height(320.0).auto_shrink([true, true]).show(ui, |ui| {
+                let area = egui::ScrollArea::vertical().max_height(320.0).auto_shrink([true, true]);
+                menu_scroll::list(ui, "findings", Keys::Own, area, |ui| {
                     let mut group = None;
                     for line in &lines {
                         if group != Some(line.group) {
@@ -259,7 +291,7 @@ impl DiacraftApp {
     pub(crate) fn findings(&self) -> Vec<Finding> {
         let from_page = self.ui.page.map(|p| findings::from_render(self.ui.pictures.skipped(p))).unwrap_or_default();
         let mut lines = from_page;
-        lines.extend(self.opening.reading.iter().cloned());
+        lines.extend(self.opening.reading_lines());
         lines
     }
 
@@ -284,7 +316,7 @@ impl DiacraftApp {
         let (buttons, slider) = (bar.width() >= WIDE_BAR, bar.width() >= MEDIUM_BAR);
         let shown = self.status_bar_prefs();
         let font = theme::font(size::BAR);
-        let percent = format!("{:.0}%", self.zoom() * 100.0);
+        let percent = format!("{}%", view::whole_percent(self.zoom()));
         let pct_w = text_width(ui, "400%", &font).max(text_width(ui, &percent, &font));
         let mut right = bar.right() - 2.0;
         // The percentage.
@@ -309,7 +341,13 @@ impl DiacraftApp {
             let square = |right: f32| Rect::from_center_size(pos2(right - BUTTON / 2.0, bar.center().y), vec2(BUTTON, BUTTON));
             if shown.view_shortcuts {
                 let present = square(right);
-                self.status_command_button(ui, t, present, Icon::of(Base::Play), ("Presentation Mode", "window.presentation", "status.presentation"));
+                self.status_command_button(
+                    ui,
+                    t,
+                    present,
+                    Icon::of(Base::Play),
+                    (tl!("Presentation Mode"), "window.presentation", "status.presentation"),
+                );
                 right = present.left() - 1.0;
             }
             if shown.switch_windows {
@@ -326,7 +364,7 @@ impl DiacraftApp {
         // Zoom to Fit, first of the right group and left of the rest; the bar never gives it up.
         if shown.zoom_to_fit {
             let fit = Rect::from_center_size(pos2(right - BUTTON / 2.0, bar.center().y), vec2(BUTTON, BUTTON));
-            self.status_command_button(ui, t, fit, Icon::of(Base::Fit), ("Zoom to Fit", "view.fitPage", "status.fit"));
+            self.status_command_button(ui, t, fit, Icon::of(Base::Fit), (tl!("Zoom to Fit"), "view.fitPage", "status.fit"));
             right = fit.left() - 1.0;
         }
         right - 6.0
@@ -335,14 +373,14 @@ impl DiacraftApp {
     /// The Switch Windows button and the menu it opens above it (the menu of View, Window, Switch Windows): the open
     /// windows of the drawing, the one in front marked, and Close Window. Choosing a window brings it to the front. Quiet with no drawing open.
     fn switch_windows_button(&mut self, ui: &mut Ui, t: &Tokens, r: Rect) {
-        const LABEL: &str = "Switch Windows";
+        let label = tl!("Switch Windows");
         let enabled = self.session().document().is_some();
         let resp = ui.interact(r, ui.scope_id().with("switch_windows"), if enabled { Sense::click() } else { Sense::hover() });
-        widgets::name_button(&resp, enabled, LABEL);
+        widgets::name_button(&resp, enabled, label);
         paint_button_bg(ui, r, &resp, enabled, false, t, 4);
         icons::paint(ui.painter(), r.shrink(4.0), Icon::of(Base::Window), t, enabled);
         self.note("status.switch_windows", r, enabled);
-        let resp = resp.screen_tip(tip(LABEL, enabled));
+        let resp = resp.screen_tip(tip(label, enabled));
         if enabled {
             egui::Popup::menu(&resp).align(egui::RectAlign::TOP_END).show(|ui| self.switch_windows_rows(ui, t));
         }
@@ -350,19 +388,19 @@ impl DiacraftApp {
 
     /// The Pan & Zoom Window button: pressed while the pane is open, and a click turns the pane (`window.pane`).
     fn pan_zoom_button(&mut self, ui: &mut Ui, t: &Tokens, r: Rect) {
-        const LABEL: &str = "Pan & Zoom Window";
+        let label = tl!("Pan & Zoom Window");
         let enabled = self.command_enabled("window.pane").is_ok();
         let open = self.ui.panes.is_open(Pane::PanZoom);
         let resp = ui.interact(r, ui.scope_id().with("pan_zoom"), if enabled { Sense::click() } else { Sense::hover() });
-        widgets::name_toggle(&resp, enabled, open, LABEL);
+        widgets::name_toggle(&resp, enabled, open, label);
         paint_button_bg(ui, r, &resp, enabled, open, t, 4);
         icons::paint(ui.painter(), r.shrink(4.0), Icon::of(Base::Magnifier), t, enabled);
         self.note("status.pan_zoom", r, enabled);
-        if resp.screen_tip(tip(LABEL, enabled)).clicked()
+        if resp.screen_tip(tip(label, enabled)).clicked()
             && enabled
             && let Err(e) = self.execute("window.pane", &json!({"pane": "pan_zoom"}))
         {
-            self.set_notice(&e.to_string());
+            self.say_failure(&e);
         }
     }
 
@@ -375,11 +413,12 @@ impl DiacraftApp {
         ui.painter().text(pct.right_center(), Align2::RIGHT_CENTER, text, theme::font(size::BAR), t.status_bar_text);
         widgets::name_button(&resp, zoom_enabled, text);
         self.note("status.zoom_percent", pct, zoom_enabled);
-        if resp.screen_tip(tip("Zoom", zoom_enabled)).clicked()
+        // i18n: The tip of the zoom percentage and of the zoom slider in the status bar.
+        if resp.screen_tip(tip(tl!("Zoom"), zoom_enabled)).clicked()
             && zoom_enabled
             && let Err(e) = self.execute("window.zoomDialog", &json!({}))
         {
-            self.set_notice(&e.to_string());
+            self.say_failure(&e);
         }
         pct.left() - 6.0
     }
@@ -395,15 +434,15 @@ impl DiacraftApp {
         if resp.screen_tip(tip(label, enabled)).clicked()
             && let Err(e) = self.execute(command, &json!({}))
         {
-            self.set_notice(&e.to_string());
+            self.say_failure(&e);
         }
     }
 
-    /// The zoom slider's plus (`up`) and minus buttons: each runs `view.zoom` to the next zoom of the sequences the reference application was seen to step
-    /// through, from 10% to 400% (`view::button_step`; the rule between those sequences is DiaCraft's provisional one), about the
-    /// middle of the drawing area. They are not the zoom keys, which step to presets over the whole range (`view.zoomIn`, `view.zoomOut`).
+    /// The zoom slider's plus (`up`) and minus buttons: each runs `view.zoom` to the next zoom by points to the inch, from 10% to 400% (`view::button_step`),
+    /// about the middle of the drawing area. They are not the zoom keys, which step to presets over the whole range
+    /// (`view.zoomIn`, `view.zoomOut`).
     fn zoom_button(&mut self, ui: &mut Ui, t: &Tokens, r: Rect, up: bool) {
-        let (label, icon, name) = if up { ("Zoom In", Base::Plus, "status.zoom_in") } else { ("Zoom Out", Base::Minus, "status.zoom_out") };
+        let (label, icon, name) = if up { (tl!("Zoom In"), Base::Plus, "status.zoom_in") } else { (tl!("Zoom Out"), Base::Minus, "status.zoom_out") };
         let enabled = self.command_enabled("view.zoom").is_ok();
         let resp = ui.interact(r, ui.scope_id().with(name), if enabled { Sense::click() } else { Sense::hover() });
         widgets::name_button(&resp, enabled, label);
@@ -411,9 +450,9 @@ impl DiacraftApp {
         icons::paint(ui.painter(), r.shrink(4.0), Icon::of(icon), t, enabled);
         self.note(name, r, enabled);
         if resp.screen_tip(tip(label, enabled)).clicked() {
-            let target = view::button_step(self.zoom(), up, ui.ctx().pixels_per_point()) * 100.0;
+            let target = view::button_step(self.zoom(), up) * 100.0;
             if let Err(e) = self.execute("view.zoom", &json!({ "percent": target })) {
-                self.set_notice(&e.to_string());
+                self.say_failure(&e);
             }
         }
     }
@@ -450,7 +489,7 @@ impl DiacraftApp {
             Stroke::new(1.5, if enabled { t.accent } else { t.text_disabled }),
         );
         self.note("status.zoom_slider", r, enabled);
-        resp.screen_tip(tip("Zoom", enabled));
+        resp.screen_tip(tip(tl!("Zoom"), enabled));
     }
 
     /// What the bar's language is read for now: the run at the caret while a shape's text is edited, else the first selected shape's first run,

@@ -101,3 +101,44 @@ fn an_angle_is_tied_only_when_it_is_read_in_the_targets_frame() {
     assert!(!angle_in_frame_of(&parsed("ANGLETOPAR(0 deg,Sheet.11!EventXFMod,EventXFMod)"), 10));
     assert!(!angle_in_frame_of(&parsed("0 deg"), 10));
 }
+
+/// What is said of one end is what an open of the page makes a record of, for each end asked about and in the order asked.
+#[test]
+fn an_end_is_on_the_point_that_an_open_of_the_page_makes_a_record_of() {
+    use crate::{Cell, CellName, Row, Section};
+
+    let glue = |to: u32, row: u32| format!("PAR(PNT(Sheet.{to}!Connections.X{row},Sheet.{to}!Connections.Y{row}))");
+    let mut target = Shape::new(1);
+    let mut section = Section::new("Connection", None);
+    for ix in 0..2 {
+        section.rows.push(Arc::new(Row { ix: Some(ix), ..Row::default() }));
+    }
+    Arc::make_mut(&mut target.sheet).sections.push(Arc::new(section));
+    let mut line = Shape::new(2);
+    // The begin is on the second point; the end names a row that the shape has not.
+    for (names, text) in [(["BeginX", "BeginY"], glue(1, 2)), (["EndX", "EndY"], glue(1, 3))] {
+        for name in names {
+            Arc::make_mut(&mut line.sheet).cells.insert(CellName::new(name), Cell::with_formula(&text, None));
+        }
+    }
+    // A line on itself, and one on a shape that the page has not.
+    let mut other = Shape::new(3);
+    for (names, text) in [(["BeginX", "BeginY"], glue(3, 1)), (["EndX", "EndY"], glue(9, 1))] {
+        for name in names {
+            Arc::make_mut(&mut other.sheet).cells.insert(CellName::new(name), Cell::with_formula(&text, None));
+        }
+    }
+    let mut page = Page::new(0, "Page");
+    for shape in [&target, &line, &other] {
+        page.shapes.push(Arc::new(shape.clone()));
+    }
+    let mut doc = Document::new_blank();
+    doc.pages = crate::SharedVec::from_vec(vec![Arc::new(page)]);
+    let Some(page) = doc.pages.get(0) else { panic!("no page") };
+    let res = Resolver::new(&doc);
+    let ends = [(&line, false), (&line, true), (&other, true), (&other, false)];
+    assert_eq!(ends_on_points(&res, page, &ends), [None, Some((1, 101)), None, None]);
+    let records: Vec<_> = derive_page(&res, page).into_iter().map(|row| (row.from_sheet, row.from_part, row.to_sheet, row.to_part)).collect();
+    assert_eq!(records, [(2, Some(FROM_BEGIN), 1, Some(101))]);
+    assert_eq!(ends_on_points(&res, page, &[(&other, false)]), [None], "no formula names a shape of the page");
+}

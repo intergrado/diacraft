@@ -109,6 +109,8 @@ pub(in crate::stencil) fn m_3_conductor_plug(c: &mut Cv) {
     m_2_conductor_plug(c);
     let (w, h) = (c.w, c.h);
     c.line(&[(w * 0.15, h * 0.35), (w * 0.15, h * 0.65)]);
+    let middle = c.pt(3);
+    c.line(&[(w * 0.8, middle.1), middle]);
 }
 
 pub(in crate::stencil) fn normalled_jack(c: &mut Cv) {
@@ -117,6 +119,9 @@ pub(in crate::stencil) fn normalled_jack(c: &mut Cv) {
     spring(c, 0, (w * 0.2, h * 0.4));
     let n = c.pt(2);
     c.line(&[n, (n.0, h * 0.45), (w * 0.35, h * 0.45)]);
+    // The second conductor's lead runs up to the spring's tip.
+    let second = c.pt(1);
+    c.line(&[second, (second.0, h * 0.4), (w * 0.2, h * 0.4)]);
 }
 
 pub(in crate::stencil) fn normalled_jacks(c: &mut Cv) {

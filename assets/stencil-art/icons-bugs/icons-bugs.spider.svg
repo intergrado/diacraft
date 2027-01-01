@@ -1,0 +1,5 @@
+<svg data-goes="family" data-line="drawn" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 69.57 80.00">
+  <path class="line" d="M 31 33 L 17 21 L 16 4 M 29 36 L 12 31 L 3 18 M 29 39 L 12 44 L 3 55 M 30 42 L 18 58 L 16 75 M 39 33 L 53 21 L 54 4 M 41 36 L 58 31 L 67 18 M 41 39 L 58 44 L 67 55 M 40 42 L 52 58 L 54 75" fill="none" stroke="black" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="outline" d="M 25 54 A 10 15 0 1 1 45 54 A 10 15 0 1 1 25 54 Z" fill="white" stroke="black" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="outline" d="M 27 36 A 8 8 0 1 1 43 36 A 8 8 0 1 1 27 36 Z" fill="white" stroke="black" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

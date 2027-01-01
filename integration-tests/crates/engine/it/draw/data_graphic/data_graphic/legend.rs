@@ -73,7 +73,7 @@ fn close(got: f64, want: f64, what: &str) {
     assert!((got - want).abs() < 1.0e-6, "{what}: {got}, wanted {want}");
 }
 
-/// A rectangle with the fields Name (text) and Value (a number) that shows Name as Text and Value as a Data Bar: the page.
+/// A rectangle with the fields Name (text) and Value (a number) that shows Name by colour and Value as a Data Bar: the page, but that a Text item gives no entry.
 fn name_and_value(s: &mut Session) -> u32 {
     let id = drop_shape(s, "rectangle", 3.0, 5.0);
     run(
@@ -84,7 +84,8 @@ fn name_and_value(s: &mut Session) -> u32 {
             {"label": "Value", "name": "Value", "type": "number", "value": "40"}
         ]}),
     );
-    run(s, "data_graphic.define", json!({"name": "Both", "items": [{"type": "text", "field": "{Name}"}, {"type": "data_bar", "field": "{Value}"}]}));
+    let by_colour = json!({"type": "color_by_value", "field": "{Name}", "assignments": [{"value": "Ann", "fill": "#00aa00"}]});
+    run(s, "data_graphic.define", json!({"name": "Both", "items": [by_colour, {"type": "data_bar", "field": "{Value}"}]}));
     run(s, "data_graphic.apply", json!({"graphic": "Both", "ids": [id]}));
     id
 }
@@ -120,8 +121,8 @@ fn legend(s: &mut Session, direction: &str) -> Json {
     run(s, "data_graphic.legend", json!({"direction": direction}))
 }
 
-/// With two fields (Name as Text, Value as a Data Bar) Insert Legend, Horizontal, makes one outer list, two field containers and two inner lists in one undo step,
-/// "Insert Legend"; the outer list holds the containers in order and each holds its inner list, the Name field's text gives one entry and the Data Bar none; selecting the outer list or either
+/// With two fields (Name by colour, Value as a Data Bar) Insert Legend, Horizontal, makes one outer list, two field containers and two inner lists in one undo step,
+/// "Insert Legend"; the outer list holds the containers in order and each holds its inner list, the Name field's colour gives one entry and the Data Bar a sample; selecting the outer list or either
 /// container brings no Container Format tab.
 #[test]
 fn insert_legend_makes_one_outer_list_a_container_and_an_inner_list_for_each_field_in_one_undo_step() {
@@ -148,7 +149,7 @@ fn insert_legend_makes_one_outer_list_a_container_and_an_inner_list_for_each_fie
     assert_eq!((label(&s, containers[0]).as_str(), label(&s, containers[1]).as_str()), ("Name", "Value"));
     // The outer list is titled Legend.
     assert_eq!(label(&s, outer[0]), "Legend");
-    // The text item of Name gives one entry, and the data bar of Value a sample that reads 75, in the list of its field.
+    // The colour of Name gives one entry, and the data bar of Value a sample that reads 75, in the list of its field.
     assert_eq!(tied(&s, lists[0], 2).len(), 1);
     let sample = tied(&s, lists[1], 2);
     assert_eq!(sample.len(), 1);
@@ -165,7 +166,7 @@ fn insert_legend_makes_one_outer_list_a_container_and_an_inner_list_for_each_fie
 }
 
 /// Provisional: a Color by Value swatch for each assignment labelled by its value, an icon for each rule that is not [Not Used] labelled by its
-/// operator and operands, a text entry for a Text item and nothing for a Data Bar; the fields in the order they first appear.
+/// operator and operands, a sample for a Data Bar and nothing for a Text item (as read since); the fields in the order they first appear.
 #[test]
 fn the_entries_are_swatches_icons_and_text_by_the_provisional_rule_and_a_data_bar_has_none() {
     let mut s = blank_session();
@@ -185,7 +186,7 @@ fn the_entries_are_swatches_icons_and_text_by_the_provisional_rule_and_a_data_ba
             .collect()
     };
     let words = |list: &[(&str, &str)]| -> Vec<(String, String)> { list.iter().map(|(a, b)| ((*a).to_owned(), (*b).to_owned())).collect() };
-    assert_eq!(entries(0), words(&[("CBVItem", "On"), ("CBVItem", "Off"), ("TextItem", "Text callout")]));
+    assert_eq!(entries(0), words(&[("CBVItem", "On"), ("CBVItem", "Off")]));
     assert_eq!(entries(1), words(&[("IconItem", "greater than 50"), ("IconItem", "between 10 and 50"), ("DataBarItem", "75")]));
     // Every entry of the first field shows its label, and a swatch is the colour of its assignment.
     let status: Vec<u32> = fields[0]["entries"].as_array().unwrap().iter().map(|e| u32::try_from(e.as_u64().unwrap()).unwrap()).collect();
@@ -404,4 +405,39 @@ fn a_legend_comes_back_from_a_saved_drawing() {
     assert_eq!(tied(&again, outer[0], 2), containers);
     assert_eq!(label(&again, containers[0]), "Status");
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A rectangle at `x` with a number field Progress that shows it by the item `item` of the data graphic `name`.
+fn progress_as(s: &mut Session, x: f64, name: &str, item: Json) {
+    let id = drop_shape(s, "rectangle", x, 5.0);
+    run(s, "shapedata.define", json!({"id": id, "fields": [{"label": "Progress", "name": "Progress", "type": "number", "value": "30"}]}));
+    run(s, "data_graphic.define", json!({"name": name, "items": [item]}));
+    run(s, "data_graphic.apply", json!({"graphic": name, "ids": [id]}));
+}
+
+/// Read since: P shows Progress as a Text callout and Q as a Data Bar. There is one container, labelled Progress, with one entry, the bar's, and none for the callout.
+#[test]
+fn a_text_item_gives_no_entry_and_a_field_it_shares_with_a_bar_has_the_bars() {
+    let mut s = blank_session();
+    progress_as(&mut s, 3.0, "Callout", json!({"type": "text", "field": "{Progress}"}));
+    progress_as(&mut s, 6.0, "Bar", json!({"type": "data_bar", "field": "{Progress}"}));
+    let said = legend(&mut s, "vertical");
+    check_session(&s).unwrap();
+    let fields = said["fields"].as_array().unwrap();
+    assert_eq!(fields.len(), 1, "{said}");
+    assert_eq!(fields[0]["heading"], "Progress");
+    let entries: Vec<u32> = fields[0]["entries"].as_array().unwrap().iter().map(|e| u32::try_from(e.as_u64().unwrap()).unwrap()).collect();
+    assert_eq!(entries.iter().map(|id| role(&s, *id)).collect::<Vec<_>>(), ["DataBarItem"]);
+    assert!(with_role(&s, "TextItem").is_empty(), "{:?}", parts(&s));
+}
+
+/// A page whose data graphics show Text items only has nothing for a legend to show: it is refused in the words a page with no data graphic has.
+#[test]
+fn a_page_with_text_items_only_is_refused_as_a_page_with_no_data_graphic_is() {
+    let mut s = blank_session();
+    progress_as(&mut s, 3.0, "Callout", json!({"type": "text", "field": "{Progress}"}));
+    let before = snapshot(&s);
+    let words = s.execute("data_graphic.legend", &json!({"direction": "horizontal"})).unwrap_err().to_string();
+    assert!(words.contains("the page shows no data graphic"), "{words}");
+    assert_eq!(snapshot(&s), before, "a refused call changes nothing");
 }

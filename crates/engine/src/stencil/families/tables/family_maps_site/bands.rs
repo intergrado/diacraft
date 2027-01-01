@@ -1,5 +1,5 @@
 //! **The site and map masters whose own line is off** (`LinePattern` 0) but whose figure is drawn by lines: the lines are bands ([`crate::stencil::bands`]). A
-//! sign's pictogram is cut out of its painted plate, a metro curve is a quarter ring, and a station and a chain-link gate are groups that hold their lines in the
+//! sign's pictogram is cut out of its painted plate, and a station and the newer chain-link gate are groups that hold their lines in the
 //! member "Figure", filled with the colour of their line.
 
 use std::sync::Arc;
@@ -9,15 +9,13 @@ use diacraft_doc::{Section, Shape};
 use crate::stencil::bands::{self, At, Drawing, Ends};
 use crate::stencil::family_general::figure::{filled, grouped, grouped_over, inked};
 use crate::stencil::group_master::Factor;
-use crate::stencil::{Co, Flag, MasterSpec, Outline, PathSpec, Seg, Units, fh, fw, path_sections};
+use crate::stencil::{Co, MasterSpec, Outline, PathSpec, Seg, Units, fh, fw, path_sections};
 
 /// How a master shows a figure drawn by lines.
 #[derive(Clone, Copy)]
 enum Shown {
     /// As holes of the plate the first path draws, so that the paper shows through whatever the plate is filled with.
     CutFromThePlate,
-    /// As filled sections of its own.
-    InItsSections,
     /// As the member "Figure" of a group, over the painted paths, which are its first member.
     InAMember,
 }
@@ -26,9 +24,8 @@ enum Shown {
 fn shown(id: &str) -> Option<(Shown, f64, Ends)> {
     match id.split_once('.')? {
         ("recreation-shapes", _) | (_, "accessible-sign") => Some((Shown::CutFromThePlate, 0.06, Ends::Round)),
-        ("metro-shapes", "metro-curve-1" | "metro-curve-2") => Some((Shown::InItsSections, 0.08, Ends::Flat)),
         ("metro-shapes", "station") => Some((Shown::InAMember, 0.1, Ends::Round)),
-        (_, "chain-link-gate") => Some((Shown::InAMember, 0.05, Ends::Round)),
+        ("garden-accessories", "chain-link-gate") => Some((Shown::InAMember, 0.05, Ends::Round)),
         _ => None,
     }
 }
@@ -55,11 +52,6 @@ pub(super) fn show(spec: &MasterSpec, units: Units, shape: &mut Shape) {
             let cut = pieces(&drawn(&mut figure.iter()), size);
             let mut sections = vec![(true, plate.segs, &plate.no_show, &plate.no_line)];
             sections.extend(cut.iter().map(|segs| (true, segs.as_slice(), &plate.no_show, &plate.no_line)));
-            replace(shape, path_sections(&sections, size, Factor::Shape));
-        }
-        Shown::InItsSections => {
-            let bands = pieces(&drawn(&mut paths.iter()), size);
-            let sections: Vec<_> = bands.iter().map(|segs| (true, segs.as_slice(), &Flag::Off, &Flag::Off)).collect();
             replace(shape, path_sections(&sections, size, Factor::Shape));
         }
         Shown::InAMember => {

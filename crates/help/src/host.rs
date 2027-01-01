@@ -31,4 +31,4 @@ pub const REPOSITORY_ROOT: &str = "../..";
 pub const GENERATED_TOPICS: [&str; 2] = ["keyboard-shortcuts", "all-commands"];
 
 /// The areas of the window a help map row may name (`window:<area>`).
-pub const WINDOW_AREAS: [&str; 9] = ["canvas", "shapes", "sheet", "page_tabs", "view_tabs", "status_bar", "title_bar", "search", "help"];
+pub const WINDOW_AREAS: [&str; 10] = ["canvas", "shapes", "sheet", "page_tabs", "view_tabs", "tiles", "status_bar", "title_bar", "search", "help"];

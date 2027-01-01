@@ -1,7 +1,9 @@
 # Stencils
 
+The help of DiaCraft shows every stencil with a picture of each of its shapes: open **All stencils and their shapes**, under **Shapes and stencils**. The website has [the same pages](https://diacraft.dev/help/stencils-all.html).
+
 <!-- generated: stencils list -->
-DiaCraft has 275 built-in stencils with 6,883 masters, and the 95 templates of File, New. Another 97 masters do not show in a stencil, such as parts and forms that come with another master and masters kept so older drawings open. The stencils are listed here as More Shapes groups them.
+DiaCraft has 276 built-in stencils with 6,903 masters, and the 101 templates of File, New. Another 97 masters do not show in a stencil, such as parts and forms that come with another master and masters kept so older drawings open. The stencils are listed here as More Shapes groups them.
 
 ## Business
 
@@ -191,6 +193,7 @@ DiaCraft has 275 built-in stencils with 6,883 masters, and the 95 templates of F
 - Cabinets (Classic)
 - Cubicles
 - Cubicles (Classic)
+- Drain, Waste and Vent Fittings
 - Electrical and Telecom
 - Evidence
 - Furniture
@@ -354,7 +357,8 @@ DiaCraft has 275 built-in stencils with 6,883 masters, and the 95 templates of F
 
 ## Templates and checks
 
-- File, New lists all 95 registered templates, with DiaCraft's own Raised Bed Garden and Residential Electrical Panel among them. Each additional template becomes available when its stencil families ship.
+- [`diacraft-cli stencil-sheet`](cli.md#stencil-sheet) draws all the shapes of a stencil, with their names, in one picture.
+- File, New lists all 101 registered templates, with DiaCraft's own Raised Bed Garden, Drain, Waste and Vent Plan, Residential Electrical Panel and five finished BPMN processes among them. Each additional template becomes available when its stencil families ship.
 - The Organization Chart Wizard imports employees and reporting lines from CSV, TSV and XLSX files, or starts an empty chart.
 - The nine stencils of the second batch open with their template or from More Shapes, and the Embellishments from More Shapes, General. In More Shapes, choosing a checked entry closes its stencil, and choosing it again reopens it.
 - The existing stencils have VSDX and ODG round-trip checks. ODG drawings also reopen their shapes, including all 41 ornaments when the two turned groups, Paper Burr and Nacre Clasp, are set upright; native drawings and VSDX keep those groups at their drop angles.
@@ -363,7 +367,7 @@ DiaCraft has 275 built-in stencils with 6,883 masters, and the 95 templates of F
 
 ## Counts
 
-The 6,883 masters are the ones the Shapes window lists. Among the hidden masters are those new drawings hold as shapes of their own: the eight workflow masters, the 38 Web Site Map link forms, the four Electrical and Telecom masters of the US file that a drop by id gives, and the electrical AutoJunction.
+The count of masters at the top of this page is of the ones the Shapes window lists. Among the hidden masters are those new drawings hold as shapes of their own: the eight workflow masters, the 38 Web Site Map link forms, the four Electrical and Telecom masters of the US file that a drop by id gives, and the electrical AutoJunction.
 
 The counts leave out:
 
@@ -390,8 +394,8 @@ The counts leave out:
 | The 17 UML, database and notation stencils, with UML Class, UML Sequence, UML Use Case and Crow's Foot grown to their full sets | 180 |
 | The six system, program and website stencils (COM and OLE, Enterprise Application, Language Level, Memory Objects, Conceptual Web Site and Web Site Map) | 159, 38 of them hidden link forms |
 | The thirteen wireframe stencils (Dialogs, Toolbars, Controls and the ten Web and Mobile stencils) | 218 |
-| The six software icon and cursor stencils | 203, 188 of them on Tabler icons |
-| The seven Icons stencils | 160, 97 of them Tabler icons |
+| The six software icon and cursor stencils | 203, 186 of them on Tabler icons |
+| The seven Icons stencils | 160, 86 of them Tabler icons |
 | The sixteen further classic Network stencils, with Network and Peripherals and Computers and Monitors reworked | the 18 list 276 more masters than before |
 | The eighteen generic cloud stencils | 743 |
 | Icons for Kubernetes | 40 |
@@ -401,6 +405,7 @@ The counts leave out:
 | The seven Classic site and map stencils | 192 |
 | The sixteen building services, plant and security stencils | 346 |
 | Garden Planning | 2 |
+| Drain, Waste and Vent Fittings | 13 |
 | The five crop stencils | 250 plants |
 | The sixteen Mechanical and Process Engineering stencils | 526 |
 | The twenty electrical stencils | 630, the AutoJunction hidden |

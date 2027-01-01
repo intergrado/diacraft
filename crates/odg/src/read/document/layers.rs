@@ -25,6 +25,12 @@ pub(crate) struct Layer {
     pub protected: bool,
 }
 
+/// Which page a page's shapes are of, as DiaCraft's data names it: a page of the drawing by its name, or the background page of a master page.
+pub(crate) enum PageOf<'a> {
+    Named(&'a str),
+    Background(&'a str),
+}
+
 /// Reads a `draw:layer-set`.
 pub(crate) fn read_layer_set<'t>(r: &mut Reader, names: &mut Names<'t>, el: &'t El) -> Result<Vec<Layer>, OdgError> {
     let mut layers = Vec::new();
@@ -127,4 +133,41 @@ pub(crate) fn layer_rows(r: &mut Reader, sheet: &mut Sheet, layers: Option<&[Lay
         sheet.sections.push(Arc::new(section));
     }
     Ok(names)
+}
+
+/// [`layer_rows`] of the page `of`, whose names are numbered by the rows DiaCraft's data gives that page ([`member_row`]).
+pub(crate) fn layer_rows_of(r: &mut Reader, sheet: &mut Sheet, layers: Option<&[Layer]>, of: PageOf<'_>) -> Result<HashMap<String, u32>, OdgError> {
+    let mut names = layer_rows(r, sheet, layers)?;
+    let ahead = match of {
+        PageOf::Named(name) => r.groups.page_entries.rows_of_page(name),
+        PageOf::Background(master) => r.groups.page_entries.rows_of_master(master),
+    };
+    if let Some(rows) = ahead {
+        number_by_rows(r, &mut names, &rows)?;
+    }
+    Ok(names)
+}
+
+/// Gives each name of `names`, which has the number the drawing's list of layers gives it, the number of the row of `rows` that a shape on it is a member of.
+fn number_by_rows(r: &mut Reader, names: &mut HashMap<String, u32>, rows: &Section) -> Result<(), OdgError> {
+    r.take_items(rows.rows.len().saturating_mul(2))?;
+    let mut by_ix: HashMap<u32, &str> = HashMap::with_capacity(rows.rows.len());
+    let mut first: HashMap<&str, u32> = HashMap::with_capacity(rows.rows.len());
+    for row in rows.rows.iter() {
+        let Some((ix, name)) = row.ix.zip(row.cells.get("Name").and_then(|c| c.value.as_ref()).map(|v| v.text())) else { continue };
+        by_ix.entry(ix).or_insert(name);
+        first.entry(name).or_insert(ix);
+    }
+    for (name, number) in names.iter_mut() {
+        *number = member_row(name, *number, by_ix.get(number).copied(), first.get(name.as_str()).copied());
+    }
+    Ok(())
+}
+
+/// **The row of a page's `Layer` section that a shape whose `draw:layer` names a layer is a member of**: the row of the page that has the name. `listed` is the number the
+/// drawing's list of layers gives the name, `at_listed` the name of the page's row of that number and `first` the number of its first row of the name. The listed row counts
+/// where it has the name, and so of two rows of one name the one the list gives; a name no row of the page has keeps the listed number. The reader numbers by this, and the
+/// writer says what a read gives by it too.
+pub(crate) fn member_row(name: &str, listed: u32, at_listed: Option<&str>, first: Option<u32>) -> u32 {
+    if at_listed == Some(name) { listed } else { first.unwrap_or(listed) }
 }

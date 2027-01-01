@@ -172,7 +172,7 @@ fn co_v2_a_com_object_has_31_points_11_interface_handles_and_its_style_row() {
     assert_eq!(crate::draw::connection_points(s.document().unwrap(), p, id).len(), 31);
     let controls = run(&mut s, "shape.controls", json!({ "id": id }));
     let tips: Vec<&str> = controls["handles"].as_array().unwrap().iter().filter_map(|h| h["tip"].as_str()).collect();
-    assert_eq!(tips, ["Reposition Interface"; 11], "{controls}");
+    assert_eq!(tips, ["Move the interface"; 11], "{controls}");
     let fields = run(&mut s, "shapedata.list", json!({ "id": id }));
     assert_eq!(fields["fields"][0]["value"], "COM Style 2", "{fields}");
     // An interface dragged out of the box is drawn, and its point follows its handle.
@@ -233,7 +233,7 @@ fn mo_v2_an_array_has_26_points_and_an_adjust_cell_width_handle() {
     let id = drop(&mut s, "memory-objects.array");
     assert_eq!(crate::draw::connection_points(s.document().unwrap(), page(&s), id).len(), 26);
     let controls = run(&mut s, "shape.controls", json!({ "id": id }));
-    assert_eq!(controls["handles"][0]["tip"], "Adjust Cell Width", "{controls}");
+    assert_eq!(controls["handles"][0]["tip"], "Change the size of the cells", "{controls}");
 }
 
 #[test]

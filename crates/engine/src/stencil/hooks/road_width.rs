@@ -44,7 +44,7 @@ pub(super) fn control_drag_writes(master: &str, doc: &Document, page: u32, id: u
     let height = number(CellAddr::direct("Height"))?;
     // The drag is given in the road's own frame.
     let (x, y) = (hx + delta.0, hy + delta.1);
-    let one_d = doc.shape(&at).is_some_and(|s| s.sheet.cell("BeginX").is_some());
+    let one_d = doc.shape(&at).is_some_and(|s| s.sheet.cells.has_end("BeginX"));
     let offset = if one_d {
         (y - height * 0.5).abs()
     } else {

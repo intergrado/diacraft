@@ -32,7 +32,7 @@ fn every_error_has_a_kind_and_a_class_and_the_two_agree_about_what_went_wrong() 
         (xml(XmlError::TooDeep { limit: 1 }), "xml_too_complex", TooBig),
         (xml(XmlError::TooManyNodes { limit: 1 }), "xml_too_complex", TooBig),
         (xml(XmlError::AttributeTooLarge { limit: 1 }), "xml_too_complex", TooBig),
-        (OpcError::ZipCorrupt { detail: name() }, "zip_corrupt", Damaged),
+        (OpcError::ZipCorrupt { detail: name().into() }, "zip_corrupt", Damaged),
         (OpcError::PathTraversal { name: name() }, "path_traversal", Damaged),
         (OpcError::InvalidPartName { name: name(), reason: "r" }, "invalid_part_name", Damaged),
         (OpcError::DuplicatePart { first: name(), second: name() }, "duplicate_part", Damaged),

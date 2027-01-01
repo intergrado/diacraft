@@ -41,7 +41,7 @@ fn at_s(y: f64, s: f64, t: f64, a: f64) -> (f64, f64) {
 #[test]
 fn number_8_is_a_solid_head_with_a_hollowed_back_and_19_the_same_head_hollow_both_in_the_box_of_number_4() {
     // Class 6 and a weight of 0.02 inch: S = 0.25 + 0.02 = 0.27 inch, so a unit is 27 pixels and every probe below is at least 3 pixels
-    // from an edge. The three lines are 4 (the triangle, 2 back and 1 across), 8 and 19 (its back hollowed to 1.5).
+    // from an edge. The three lines are 4 (the triangle, 2 back and 1 across), 8 and 19 (sides curved in, the back hollowed to 1.764).
     let s = 0.25 + 0.02;
     let doc = one_page(vec![ended(1, 3.0, 0.02, 4, 6), ended(2, 2.0, 0.02, 8, 6), ended(3, 1.0, 0.02, 19, 6)]);
     let pic = draw(&doc);
@@ -54,14 +54,14 @@ fn number_8_is_a_solid_head_with_a_hollowed_back_and_19_the_same_head_hollow_bot
         pic.is_white(x, y)
     };
     let (four, eight, nineteen) = (3.0, 2.0, 1.0);
-    // The hollowed back: inside 4's triangle at 1.8 back and 0.3 across, in the notch of 8 and 19. The mark of 8 is solid on both sides of the notch.
-    assert!(dark(four, 1.8, 0.3), "4 is whole at its back");
-    assert!(white(eight, 1.8, 0.3) && white(nineteen, 1.8, 0.3), "8 and 19 are hollowed at the back, where 5's apex is at 1.75");
-    assert!(dark(eight, 1.8, 0.75) && dark(eight, 1.8, -0.75), "and solid beside the notch");
+    // The hollowed back: inside 4's triangle at 1.92 back and 0.15 across, in the notch of 8 and 19. The mark of 8 is solid on both sides of the notch.
+    assert!(dark(four, 1.92, 0.15), "4 is whole at its back");
+    assert!(white(eight, 1.92, 0.15) && white(nineteen, 1.92, 0.15), "8 and 19 are hollowed at the back, whose apex is at 1.764");
+    assert!(dark(eight, 1.72, 0.6) && dark(eight, 1.72, -0.6), "and solid beside the notch");
     // Solid or hollow: the same place near the tip is ink for 8 and 4, and paper inside the ring of 19; the outline is there on 19.
-    assert!(dark(eight, 1.0, 0.25) && dark(four, 1.0, 0.25));
-    assert!(white(nineteen, 1.0, 0.25), "19 is hollow: its inside shows the paper");
-    assert!(dark(nineteen, 1.0, 0.5) && dark(nineteen, 1.0, -0.5), "and its outline is one line weight");
+    assert!(dark(eight, 1.0, 0.1) && dark(four, 1.0, 0.1));
+    assert!(white(nineteen, 1.2, 0.1), "19 is hollow: its inside shows the paper");
+    assert!(dark(nineteen, 1.5, 0.5) && dark(nineteen, 1.5, -0.5), "and its outline is one line weight");
     // The same box as 4: no ink across the line beyond a unit, and nothing past the tip.
     for y in [four, eight, nineteen] {
         assert!(
@@ -71,8 +71,8 @@ fn number_8_is_a_solid_head_with_a_hollowed_back_and_19_the_same_head_hollow_bot
         assert!(white(y, 1.0, 1.2) && white(y, 0.2, 1.2));
         assert!(white(y, -0.3, 0.0), "nothing past the vertex");
     }
-    // The shaft: 19's runs up to the apex at 1.5 and not through the ring; 8's meets the solid.
-    assert!(dark(nineteen, 1.7, 0.0), "the shaft reaches the apex");
+    // The shaft: 19's runs up to its stop at 1.8 and not through the ring; 8's meets the solid.
+    assert!(dark(nineteen, 1.9, 0.0), "the shaft reaches the back");
     assert!(white(nineteen, 1.3, 0.0), "and stops there, not running through the hollow head");
     assert!(dark(eight, 1.3, 0.0), "8's inside is solid");
 }
@@ -127,7 +127,6 @@ fn a_size_class_that_is_no_class_is_reported_only_where_a_mark_is_drawn_at_it() 
         let pic = draw(&one_page(vec![ended(1, 2.0, 0.01, number, 9)]));
         assert_eq!(pic.r.count(SkipKind::LineEndApproximate), 0, "number {number} draws no mark, so its size says nothing");
     }
-    // (Numbers whose box no source measures say so too, so they are not among these: 45 would count twice.)
     for number in [1, 4, 43, 254] {
         let pic = draw(&one_page(vec![ended(1, 2.0, 0.01, number, 9)]));
         assert_eq!(pic.r.count(SkipKind::LineEndApproximate), 1, "number {number} is drawn, at class 2 in place of 9");
@@ -146,13 +145,10 @@ fn a_size_class_that_is_no_class_is_reported_only_where_a_mark_is_drawn_at_it() 
 }
 
 #[test]
-fn a_line_end_whose_box_no_source_measures_is_reported_and_a_measured_one_is_not() {
-    // The dashes: 8, 18, 19, 31, 32, 34 to 38, 40, 44 and 45. 43 was measured (0 to 4) and is not among them.
-    let unmeasured = [8, 18, 19, 31, 32, 34, 35, 36, 37, 38, 40, 44, 45];
+fn every_line_end_is_measured_so_that_none_is_reported() {
     for number in 1..=45 {
         let pic = draw(&one_page(vec![ended(1, 2.0, 0.01, number, 2)]));
-        let want = usize::from(unmeasured.contains(&number));
-        assert_eq!(pic.r.count(SkipKind::LineEndApproximate), want, "number {number}");
+        assert_eq!(pic.r.count(SkipKind::LineEndApproximate), 0, "number {number}");
     }
 }
 
@@ -253,6 +249,12 @@ pub(crate) fn diamond_shape() -> ShapeBuilder {
     end_shape(H, H, (H, H / 2.0), &[diamond()])
 }
 
+/// [`diamond_shape`] in a box as long as the diamond, its pin at the front of the box: the line stops at the diamond's back.
+fn long_boxed_diamond() -> ShapeBuilder {
+    let points: Vec<(f64, f64)> = diamond().into_iter().map(|(x, y)| (x + 19.0 * H, y)).collect();
+    end_shape(20.0 * H, H, (20.0 * H, H / 2.0), &[points])
+}
+
 /// A 4 by 4 inch page of `shapes` and these masters (`ID` 1 up): the name a `USE` finds it by, its `PatternFlags`, and its shape.
 pub(crate) fn with_ends(shapes: Vec<ShapeBuilder>, masters: Vec<(&str, u32, ShapeBuilder)>) -> Document {
     let mut page = page(4.0, 4.0);
@@ -300,10 +302,10 @@ fn work_of(doc: &Document) -> u64 {
 
 #[test]
 fn a_line_end_master_is_drawn_by_its_pin_as_tall_as_the_weight_at_medium_size() {
-    // V18 in pixels. The box is 0.05 inch square and the line 0.05 inch heavy, so the master is drawn at its own size: a diamond pointing right with its tip on the end point
+    // V18 in pixels. The box is 0.05 inch high and 20 box heights long, and the line 0.05 inch heavy, so the master is drawn at its own size: a diamond pointing right with its tip on the end point
     // (3.5, 2), 20 box heights (1 inch) long, so the back is at x 2.5, and 10 across (0.5 inch) at its widest, 0.5 inch behind the tip: the half height is half the distance from the
     // tip up to there and then half the distance to the back. Drawn in number 22's box at this weight (S 0.085, a diamond 0.38 long and 0.19 across) it fails every probe below.
-    let doc = with_ends(vec![line_ending_in(1, 2.0, 0.05, "EndArrow", "Filled Diamond", 2)], vec![("Filled Diamond", 2, diamond_shape())]);
+    let doc = with_ends(vec![line_ending_in(1, 2.0, 0.05, "EndArrow", "Filled Diamond", 2)], vec![("Filled Diamond", 2, long_boxed_diamond())]);
     let pic = draw(&doc);
     assert!(pic.is_dark(3.0, 2.2) && pic.is_dark(3.0, 1.8), "inside the diamond at its widest, 0.5 back from the tip and 0.2 across");
     assert!(pic.is_white(3.0, 2.3) && pic.is_white(3.0, 1.7), "and not 0.3 across, where it is 0.25 at the most");
@@ -358,22 +360,31 @@ fn a_custom_end_at_another_size_class_is_the_weights_share_of_s_over_the_mediums
     assert_eq!(pic.r.count(SkipKind::CustomLineEnd), 0);
 }
 
+/// A `USE` that finds no master, as after its pattern was deleted, draws the line with no end there: not number 4, and not a mark at the other end.
+#[test]
+fn a_line_end_whose_master_is_not_in_the_drawing_is_none_and_the_frame_says_so() {
+    let plain = draw(&one_page(vec![line_ending_in_number(1, 2.0, 0.05, 0, 2)]));
+    let gone = draw(&with_ends(vec![line_ending_in(1, 2.0, 0.05, "EndArrow", "Nothing", 2)], Vec::new()));
+    assert_eq!(gone.r.rgba_premul, plain.r.rgba_premul, "the line alone, as long as it is");
+    assert_eq!((gone.r.count(SkipKind::LineEndMissing), gone.r.count(SkipKind::CustomLineEnd)), (1, 0), "{:?}", gone.r.skipped);
+}
+
 #[test]
 fn a_files_custom_end_is_drawn_from_its_master_and_a_master_that_cannot_be_drawn_as_one_is_drawn_as_4_with_the_note() {
-    // A master of a file that is a line end by its `PatternFlags` is drawn as its master says, whatever file it came from. One that is not a line end (no 2 in the flags), one
-    // the `USE` does not find, a plain 254 with no master named, and a master with no geometry are drawn as number 4 at the cell's size, and the frame says so.
+    // A master of a file that is a line end by its `PatternFlags` is drawn as its master says, whatever file it came from. One that is not a line end (no 2 in the flags), a
+    // plain 254 with no master named, and a master with no geometry are drawn as number 4 at the cell's size, and the frame says so.
     // The box is 0.05 inch and the square 0.1 inch: the geometry is larger than the box, ("a master meant for every weight").
     let square = || end_shape(0.05, 0.05, (0.05, 0.025), &[vec![(-0.05, -0.025), (0.05, -0.025), (0.05, 0.075), (-0.05, 0.075)]]);
     let four = draw(&one_page(vec![line_ending_in_number(1, 2.0, 0.05, 4, 2)]));
     // The box is 0.05 inch and the weight 0.05: the master is drawn at its own size, a square 0.1 inch each way behind the end point (x 3.4 to 3.5, y 1.95 to 2.05), twice as tall as
-    // the line is heavy, with the pin on the middle of its right edge, and the line stops at its back.
+    // the line is heavy, with the pin on the middle of its right edge, and the line stops at the back of its box, 0.05 behind the end point.
     let drawn = draw(&with_ends(vec![line_ending_in(1, 2.0, 0.05, "EndArrow", "Tick", 2)], vec![("Tick", 2, square())]));
     assert!(drawn.is_dark(3.45, 2.04) && drawn.is_dark(3.45, 1.96), "the square sits behind the end point and is taller than the line");
     assert!(
         drawn.is_white(3.45, 2.07) && drawn.is_white(3.45, 1.93) && drawn.is_white(3.55, 2.0),
         "and no taller than 0.1, and not past the end point"
     );
-    assert!(drawn.is_white(3.35, 2.04), "the line stops where the square's back is");
+    assert!(drawn.is_white(3.35, 2.04), "nothing of the line past the square's back");
     assert_eq!(drawn.r.count(SkipKind::CustomLineEnd), 0, "{:?}", drawn.r.skipped);
     assert_ne!(drawn.r.rgba_premul, four.r.rgba_premul, "not number 4");
     // The flags that are not a line end's, and the ones that say upright, scaled and both: 0, 1 (a line pattern), 65, 4100 (a fill pattern) and 3 hold no 2... but 3 does hold it.
@@ -385,9 +396,8 @@ fn a_files_custom_end_is_drawn_from_its_master_and_a_master_that_cannot_be_drawn
             assert_eq!(pic.r.rgba_premul, four.r.rgba_premul, "flags {flags}: a master that is no line end is drawn as number 4");
         }
     }
-    // No master of that name, a plain 254, and a name that is no master's.
+    // A plain 254, and a formula that names no master.
     let cases = [
-        with_ends(vec![line_ending_in(1, 2.0, 0.05, "EndArrow", "Nothing", 2)], vec![("Tick", 2, square())]),
         one_page(vec![ended(1, 2.0, 0.05, 254, 2).cell("LineWeight", "0.05")]),
         with_ends(vec![ended(1, 2.0, 0.05, 254, 2).cell("LineWeight", "0.05").formula("EndArrow", "THEMEVAL()", "254")], vec![("Tick", 2, square())]),
     ];
@@ -499,11 +509,11 @@ fn a_use_naming_a_master_whose_own_end_is_custom_is_not_followed() {
 
 #[test]
 fn a_turning_end_trims_the_line_and_an_upright_one_does_not_and_stays_pointing_right() {
-    // A see-through line shows the shaft twice where it runs under the diamond: a turning end stops the shaft at the diamond's back (the one thing under the diamond
-    // is the diamond), an upright one does not trim.
+    // A see-through line shows the shaft twice where it runs under the diamond: a turning end stops the shaft at the back of its box, here the diamond's back (the one
+    // thing under the diamond is the diamond), an upright one does not trim.
     let see_through = |flags: u32| {
         let line = line_ending_in(1, 2.0, 0.05, "EndArrow", "Filled Diamond", 2).cell("LineColorTrans", "0.5");
-        draw(&with_ends(vec![line], vec![("Filled Diamond", flags, diamond_shape())]))
+        draw(&with_ends(vec![line], vec![("Filled Diamond", flags, long_boxed_diamond())]))
     };
     let (turning, upright) = (see_through(2), see_through(258));
     let grey = |pic: &Pic| pic.at(3.2, 2.0)[0];
@@ -619,11 +629,12 @@ fn a_group_master_is_drawn_member_by_member_and_one_nested_past_the_depth_or_wit
     let doc = with_ends(vec![line_ending_in(1, 2.0, 0.1, "EndArrow", "Pair", 2)], vec![("Pair", 2, group_master(&[left, right]))]);
     let pic = draw(&doc);
     // The box is 0.1 inch and the weight 0.1: scale 1. The group's pin is at its (0.1, 0.05), so a point of a member at (x, y) is at (3.5 + x - 0.1, 2 + y - 0.05): the squares are at
-    // x 3.0 to 3.1 and 3.3 to 3.4, y 1.9 to 2.0. The line is trimmed at the group's back (0.5 behind the pin, x 3.0), so nothing of the shaft is between them.
+    // x 3.0 to 3.1 and 3.3 to 3.4, y 1.9 to 2.0. The line is trimmed at the back of the group's box (0.1 behind the pin, x 3.4), so the shaft, 1.95 to 2.05, runs between them.
     assert!(pic.is_dark(3.05, 1.95), "the first member");
     assert!(pic.is_dark(3.35, 1.95), "the second member");
-    assert!(pic.is_white(3.2, 1.95), "nothing between them: the shaft stops at the group's back");
-    assert!(pic.is_white(3.05, 2.05), "the members lie below the line's axis, as their points say");
+    assert!(pic.is_dark(3.2, 2.0), "the shaft runs between them to the back of the box");
+    assert!(pic.is_white(3.2, 1.92), "and nothing else lies between them: {:?}", pic.at(3.2, 1.92));
+    assert!(pic.is_white(3.05, 2.08), "the members lie below the line's axis, as their points say");
     assert_eq!(pic.r.count(SkipKind::CustomLineEnd), 0, "{:?}", pic.r.skipped);
     // Nested past the depth the master may have (4 levels): number 4, with the note, and the work of number 4. A chain of groups 150 deep (the document's own limit is 200) is
     // the hostile one: it is refused by counting the levels, which takes no more than the cap's steps.
@@ -858,4 +869,48 @@ fn the_copies_of_the_line_ends_of_a_page_are_counted_together() {
     let lines = (1..=6).map(|id| line_in_pieces(id, 900, 254)).collect();
     let pic = draw(&with_ends(lines, vec![("Tick", 2, sectioned(1, u32::try_from(MAX_END_ROWS).unwrap()))]));
     assert_eq!(pic.r.count(SkipKind::CustomLineEnd), 2, "{:?}", pic.r.skipped);
+}
+
+#[test]
+fn a_line_end_named_in_other_letters_is_drawn_from_its_master() {
+    // No master has the name letter for letter, so the one whose `NameU` or `UniqueID` is it in any case is meant.
+    let guid = "{ABCDEF01-2345-6789-ABCD-EF0123456789}";
+    for name in ["FILLED DIAMOND", "filled diamond", "{abcdef01-2345-6789-abcd-ef0123456789}"] {
+        let mut doc = with_ends(vec![line_ending_in(1, 2.0, 0.05, "EndArrow", name, 2)], vec![("Filled Diamond", 2, diamond_shape())]);
+        if let Some(master) = doc.masters.get_mut(0) {
+            Arc::make_mut(master).unique_id = Some(Arc::from(guid));
+        }
+        // A GUID stands in braces with no quotes.
+        if name.starts_with('{') {
+            let shape = doc.pages.get_mut(0).and_then(|p| Arc::make_mut(p).shapes.get_mut(0)).map(Arc::make_mut).unwrap();
+            Arc::make_mut(&mut shape.sheet)
+                .cells
+                .insert(diacraft_doc::CellName::new("EndArrow"), Cell::with_formula(&format!("USE({name})"), Some(Value::from_text("254"))));
+        }
+        let pic = draw(&doc);
+        assert_eq!(pic.r.count(SkipKind::CustomLineEnd), 0, "{name}: {:?}", pic.r.skipped);
+        assert!(pic.is_dark(3.0, 2.2) && pic.is_dark(3.0, 1.8), "{name}: inside the diamond at its widest");
+    }
+}
+
+#[test]
+fn nothing_is_painted_in_front_of_the_tip_beyond_half_the_line_width_at_a_thin_and_at_a_thick_line() {
+    // The outlines of 7 and 19 turn back on themselves at the tip, and no join there may paint further in front of the vertex. Size class 6, lines of
+    // 0.25 point and of 10 points, a line each for the seven numbers with arcs.
+    for points in [0.25, 10.0] {
+        let weight = points / 72.0;
+        for number in [5, 6, 7, 8, 17, 18, 19] {
+            let pic = draw(&one_page(vec![ended(1, 2.0, weight, number, 6)]));
+            // A unit is at least a quarter of an inch, so the mark is there to be seen just behind the tip.
+            assert!(pic.dark_runs_along_x(2.0, 3.2, 3.5).iter().any(|run| run.1 > 0), "{number} at {points} pt: nothing behind the tip");
+            // Past the vertex by more than half the weight and a pixel and a half, up to half an inch further, and a whole unit and more across.
+            let from = ((3.5 + weight / 2.0 + 0.015) * PPI).ceil() as i64;
+            for px in from..400 {
+                for py in 0..140 {
+                    let (x, y) = ((px as f64 + 0.5) / PPI, 1.3 + f64::from(py) / PPI);
+                    assert!(pic.is_white(x, y), "{number} at {points} pt: paint in front of the tip at ({x}, {y})");
+                }
+            }
+        }
+    }
 }

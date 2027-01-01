@@ -2,6 +2,36 @@
 
 use crate::write::elements::own::GeoEdit;
 
+/// The attributes that say the outline of a shape. The second path is taken out with the first one written anew. The formulas of the equations, the text area and the places of the handles are written
+/// only where a resize gives the view box a size (`splice::shapes::outline::frame_box`). The stretch points are taken out, never written, where a person changed the outline
+/// (`splice::shapes::outline::unstretch`).
+pub(crate) const OUTLINE_ATTRIBUTES: [&str; 24] = [
+    "draw:points",
+    "draw:enhanced-path",
+    "drawooo:enhanced-path",
+    "draw:modifiers",
+    "draw:glue-points",
+    "draw:glue-point-leaving-directions",
+    "draw:formula",
+    "draw:text-areas",
+    "draw:handle-polar",
+    "draw:handle-polar-angle",
+    "draw:handle-polar-pole-x",
+    "draw:handle-polar-pole-y",
+    "draw:handle-polar-radius",
+    "draw:handle-position",
+    "draw:handle-position-x",
+    "draw:handle-position-y",
+    "draw:handle-radius-range-maximum",
+    "draw:handle-radius-range-minimum",
+    "draw:handle-range-x-maximum",
+    "draw:handle-range-x-minimum",
+    "draw:handle-range-y-maximum",
+    "draw:handle-range-y-minimum",
+    "draw:path-stretchpoint-x",
+    "draw:path-stretchpoint-y",
+];
+
 /// What a save writes of a shape's outline.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum OutlineWrite {

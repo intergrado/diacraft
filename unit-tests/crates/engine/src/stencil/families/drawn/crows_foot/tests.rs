@@ -197,8 +197,12 @@ fn the_masters_hold_their_ends_as_formulas_of_the_shape_data_and_the_instance_ho
         );
         assert_eq!(c.value.as_ref().map(|v| v.text().to_owned()).as_deref(), Some(value), "{cell}: the cached value is what the formula gives");
     }
-    // The route is right-angled, as a relationship between two tables is.
-    assert_eq!(number(doc, line, "ShapeRouteStyle"), 1.0);
+    // The route follows the page's own: the Relationship holds neither route cell of its own.
+    assert!(
+        instance.sheet.cell("ShapeRouteStyle").is_none() && master.sheet.cell("ShapeRouteStyle").is_none(),
+        "the Relationship holds no route cell"
+    );
+    assert!(instance.sheet.cell("ConLineRouteExt").is_none() && master.sheet.cell("ConLineRouteExt").is_none(), "and no line route extension");
 }
 
 #[test]
@@ -279,6 +283,10 @@ fn columns(r: &diacraft_render::Rendered, x0: f64, x1: f64) -> Vec<u8> {
 fn the_ends_are_drawn_and_a_changed_word_changes_the_drawing_at_its_end_only() {
     let mut s = session();
     let line = put(&mut s, "crows-foot.relationship", (4.0, 5.0));
+    run(&mut s, "connector.style", json!({ "ids": [line], "style": "straight" }));
+    for (end, x) in [("begin", 3.25), ("end", 4.75)] {
+        run(&mut s, "connector.reconnect", json!({ "id": line, "end": end, "target": { "x": x, "y": 5.0 } }));
+    }
     let before = render(&s);
     assert!(before.skipped.is_empty(), "{:?}", before.skipped);
     // The line runs from 3.25 to 4.75 inches. A mark is ink beyond the line's own weight, beside the line, within a third of an inch of its end.

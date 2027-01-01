@@ -93,7 +93,7 @@ Cmd+Shift+V	paste as	window.pasteSpecial
 Cmd+Alt+V	apply a style to the selection		
 Cmd+Alt+Shift+V	paste and match the style		
 Ctrl+Cmd+V	apply formatting to the selection		
-Cmd+W	close the window		
+Cmd+W	close the window	window.closeView	
 Cmd+Shift+W	close the file and its windows		
 Cmd+Alt+W	close the app's windows		
 Cmd+X	cut	clipboard.cut	

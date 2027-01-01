@@ -20,6 +20,9 @@ pub(super) const DARK_EDGE: f64 = 0.5;
 /// How much of a wall shows under the soft edge material.
 const SOFT_WALL: f64 = 0.5;
 
+/// How much of its paint the front face of a solid with a depth and no top bevel shows under the Three Point rig on Matte, face on and turned about the vertical axis alike.
+const FRONT_SHARE: f64 = 0.969;
+
 /// A rig with no key and a material that changes nothing, for the tables to fall back on; they hold both.
 const NO_RIG: table::Rig = table::Rig { key: None, second: None, ambient: 1.0, tint: table::Tint::None };
 
@@ -58,6 +61,13 @@ impl Shading {
     pub(crate) fn read(cx: &Cx<'_, '_>, at: &SheetRef) -> Shading {
         let number = |name: &str| table_number(cx.num(at, name));
         Shading::of(number("BevelLightingType"), number("BevelMaterialType"), lighting_angle(cx, at))
+    }
+
+    /// The one light of the front face of a solid with a depth and no top bevel (`FRONT_SHARE`), where the cells of the shape at `at` ask for the Three Point rig on Matte: each of the
+    /// numbers 0 and 1. `None` for any other, whose front is lit by where it faces.
+    pub(crate) fn front(cx: &Cx<'_, '_>, at: &SheetRef) -> Option<Light> {
+        let first = |name: &str| matches!(table_number(cx.num(at, name)), 0 | 1);
+        (first("BevelLightingType") && first("BevelMaterialType")).then_some(Light { share: FRONT_SHARE, gloss: 0.0 })
     }
 
     /// The light on a face whose unit `normal` is in view space (x right, y down, z toward the viewer). `along` is how much of the normal lies along the depth of the solid: 1 on the
@@ -123,7 +133,7 @@ impl Shading {
         if self.soft_walls() { Rgba { a: (f64::from(colour.a) * SOFT_WALL).round() as u8, ..colour } } else { colour }
     }
 
-    /// The fill as the light shows it, every colour of it lit. A master's fill pattern keeps the colours of its own shapes.
+    /// The fill as the light shows it, every colour of it lit. A master's fill pattern keeps the colours of its own shapes, but for the two of the shape that its black and white stand for.
     pub(crate) fn fill(&self, fill: &FillLook, light: Light) -> FillLook {
         let lit = |colour: Rgba| self.colour(colour, light);
         match fill {
@@ -134,7 +144,7 @@ impl Shading {
                 FillLook::Gradient(GradientSpec { stops, ..spec.clone() })
             }
             FillLook::Pattern { number, fore, back } => FillLook::Pattern { number: *number, fore: lit(*fore), back: lit(*back) },
-            FillLook::Custom { used, fore } => FillLook::Custom { used: used.clone(), fore: lit(*fore) },
+            FillLook::Custom { used, fore, back } => FillLook::Custom { used: used.clone(), fore: lit(*fore), back: lit(*back) },
         }
     }
 
@@ -154,15 +164,18 @@ impl Shading {
     }
 }
 
-/// `BevelLightingAngle` in degrees. The cell holds degrees with no unit, and radians where its unit says degrees; a theme answers in degrees whatever the unit
-/// of the cell that asks it.
+/// `BevelLightingAngle` in degrees. The cell holds radians, with the unit `DEG` or without it; with no unit a whole number, or a size above a whole
+/// turn, is degrees as older drawings wrote it; a theme answers an angle too.
 fn lighting_angle(cx: &Cx<'_, '_>, at: &SheetRef) -> f64 {
     let addr = CellAddr::direct("BevelLightingAngle");
     let held = cx.num_at(at, &addr, 0.0);
-    let radians = cx.res.resolve(at, &addr).is_some_and(|found| {
-        !found.reads_theme() && found.value.cell.and_then(|cell| cell.unit.as_deref()).is_some_and(|unit| unit.eq_ignore_ascii_case("DEG"))
-    });
-    if radians { held.to_degrees() } else { held }
+    let has_deg_unit = cx
+        .res
+        .resolve(at, &addr)
+        .and_then(|found| found.value.cell)
+        .and_then(|cell| cell.unit.as_deref())
+        .is_some_and(|unit| unit.eq_ignore_ascii_case("DEG"));
+    table::lighting_angle(held, has_deg_unit)
 }
 
 #[cfg(test)]

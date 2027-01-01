@@ -1,17 +1,29 @@
 //! The frame cells, connector cells, members and finishing passes of a master's shape.
 
+#[cfg(feature = "stencil-tables")]
+mod fronts;
+#[cfg(feature = "stencil-tables")]
+mod own_look;
+#[cfg(feature = "stencil-tables")]
+pub(super) mod solid;
+#[cfg(feature = "stencil-tables")]
+mod theme_words;
+
 use std::sync::Arc;
 
 use diacraft_doc::{Shape, ShapeList, ShapeType, Sheet, Value};
 
 #[cfg(feature = "stencil-tables")]
+use super::art;
+#[cfg(feature = "stencil-tables")]
 use super::families::drawn::embellishments;
-use super::model::{line_ends, meta};
+use super::families::tables::family_general;
+#[cfg(feature = "stencil-tables")]
+use super::family_business_org;
+use super::model::{connector_words, line_ends, meta, us_sizes, word_places};
 use super::store::link_frame;
 #[cfg(feature = "stencil-tables")]
 use super::store::own_frames;
-#[cfg(feature = "stencil-tables")]
-use super::uml_class;
 use super::{MasterSpec, Outline, Units, cap_shape, catalogue, group_master, length, length_formula, number_text, plain, put, scale};
 use crate::draw::line_frame_cells;
 
@@ -77,14 +89,31 @@ pub(super) fn connector_cells(spec: &MasterSpec, sheet: &mut Sheet) {
 }
 
 /// The shape type and members of a master: a group's members or none.
-pub(super) fn members_of(spec: &MasterSpec) -> (ShapeType, ShapeList) {
+pub(super) fn members_of(spec: &MasterSpec, units: Units) -> (ShapeType, ShapeList) {
     match &spec.outline {
-        Outline::Group { members, .. } => (ShapeType::Group, ShapeList::from_vec(group_master::build_members(spec, members))),
+        Outline::Group { members, .. } => {
+            let ratios = match units {
+                Units::Us => crate::stencil::box_ratios((spec.width, spec.height), spec.size_in(Units::Us)),
+                Units::Metric => (1.0, 1.0),
+            };
+            (ShapeType::Group, ShapeList::from_vec(group_master::build_members(spec, members, ratios)))
+        }
         _ => (ShapeType::Shape, ShapeList::default()),
     }
 }
 
-/// The finishing passes of a master's shape: embellishments, catalogue rows, the family finisher, own frames, unit tags and theme answers.
+/// Whether the table of US sizes gives the master its size on a page of `units`.
+pub(super) fn is_measured(spec: &MasterSpec, units: Units) -> bool {
+    units == Units::Us && us_sizes::of(spec.id).is_some()
+}
+
+/// The way from the begin of a line to its end that the table of US sizes gives it on a page of `units`; `None` for a shape that is no line and where no row says it.
+fn us_run(spec: &MasterSpec, units: Units) -> Option<(f64, f64)> {
+    us_sizes::of(spec.id).filter(|_| units == Units::Us && spec.look().is_some())?.run
+}
+
+/// The finishing passes of a master's shape: embellishments, catalogue rows, the family finisher, own frames, the drawing and the fill of its body, unit tags, the places and the blocks of words, theme
+/// answers and handle tips.
 pub(super) fn finish_master(spec: &MasterSpec, units: Units, shape: &mut Shape) {
     let (w, h) = spec.size_in(units);
     let rescaled = scale::rescales(spec, units);
@@ -92,7 +121,11 @@ pub(super) fn finish_master(spec: &MasterSpec, units: Units, shape: &mut Shape) 
     #[cfg(feature = "stencil-tables")]
     embellishments::paint(spec, shape);
     // The rows and the exact size a master of the catalogue holds besides its figure and its dress (`meta`).
-    let dressed = meta::catalog_of(spec).is_some_and(|catalog| meta::dress_master(catalog, units, (w, h), shape));
+    let dressed = meta::catalog_of(spec).is_some_and(|catalog| meta::dress_master(catalog, units, ((w, h), is_measured(spec, units)), shape));
+    // The Lane of BPMN Shapes has the mark a lane of a pool gets, hidden by its own row.
+    if spec.id == "bpmn.lane" {
+        crate::draw::container::lane_mark::mark_master(shape, (w, h));
+    }
     // A size the scale changed is no whole number of the nine decimals the builder rounds to either: what a formula gives is worked out again.
     let resized = dressed || rescaled;
     // What the family changes of its masters, last, and held to the caps of a master (`family::Family::finish`).
@@ -103,19 +136,49 @@ pub(super) fn finish_master(spec: &MasterSpec, units: Units, shape: &mut Shape) 
     // The one-dimensional masters whose size follows a rule of their own take their frame and figure from it (`own_frames.rs`).
     #[cfg(feature = "stencil-tables")]
     own_frames::apply(spec, units, shape);
+    // The run a line has on a US page by the table of US sizes, whatever its family wrote: the cells of every frame read these ends.
+    let run = us_run(spec, units);
+    if let Some(run) = run {
+        link_frame::put_ends(&mut Arc::make_mut(&mut shape.sheet).cells, (0.0, 0.0), run);
+    }
     // A one-dimensional master whose size cells hold the run of its ends or a thickness of their own.
-    let framed = link_frame::apply(spec, shape);
+    let framed = link_frame::apply(spec, run.is_some(), shape);
     // A line master that no family and no link frame gave a frame of its own stands between its ends.
     frame_ends(spec, shape);
+    // DiaCraft's own drawing of the master, in the place of the picture its family made, and held to the caps as that was.
+    #[cfg(feature = "stencil-tables")]
+    if art::put(spec, shape) {
+        cap_shape(shape);
+    }
+    // The body of a figure that looks solid, filled under its lines.
+    #[cfg(feature = "stencil-tables")]
+    if solid::fill(spec, shape) {
+        cap_shape(shape);
+    }
+    // The edges of a part that another one covers, which its lines would show on it.
+    #[cfg(feature = "stencil-tables")]
+    if fronts::hide(spec, shape) {
+        cap_shape(shape);
+    }
+    // Where the tables' block breaks a word, lets a line cross it or leaves it outside the part, the words stand elsewhere.
+    let placed = word_places::apply(spec.id, shape);
+    // The words of a routed connector stand in a block as large as they are.
+    let worded = connector_words::apply(spec, shape);
     // A text a cell of the master holds says `STR` (the unit of a string): the master's cells are the ones an instance inherits, and a program that reads the `U`
     // takes a text with none for a number it cannot read. The tables say it where they make a cell, and this is what no table forgot.
     shape.fit_string_units();
-    if resized || framed {
+    if resized || framed || placed || worded || run.is_some() {
         meta::forget_values(shape);
     }
     // After the values to work out again are forgotten: what a theme answers has none to work out in a build.
     #[cfg(feature = "stencil-tables")]
-    uml_class::ask_the_theme(spec.id, shape);
+    {
+        theme_words::ask_the_theme(spec.id, shape);
+        family_business_org::ask_the_theme(spec, shape);
+        own_look::keep(spec.id, shape);
+    }
+    // Last, over every row a pass made: each control handle says what it is for.
+    family_general::tips::put(spec.id, shape);
 }
 
 /// A line master whose frame is the one [`frame_cells`] built (`PinX` `Width*0.5`, `PinY` `Height*0.5`, a constant `Width` and `Angle`) takes the four formulas of its ends, as a drop of it writes

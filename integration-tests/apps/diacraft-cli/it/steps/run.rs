@@ -140,7 +140,7 @@ fn run_finds_and_replaces_text_as_steps_and_one_undo_takes_the_replace_back() {
     assert_eq!(lines[4]["result"]["replaced"], 2);
     assert_eq!(lines[4]["result"]["shapes"], 1);
     assert_eq!(starts(&lines[5]), [0, 11], "and now of `bye`, which is shorter by two");
-    assert_eq!(lines[6]["result"]["label"], "Replace All", "one step took back both");
+    assert_eq!(lines[6]["result"]["label"], "Replace", "one step took back both");
     assert_eq!(starts(&lines[7]), [0, 13]);
     assert!(text(&out.stderr).is_empty(), "stderr: {}", text(&out.stderr));
 }
@@ -934,7 +934,7 @@ fn the_swimlane_commands_run_as_steps() {
     assert_eq!(lines[1]["result"]["frame"], 1);
     assert_eq!(lines[1]["result"]["lanes"], json!([3, 4]));
     assert_eq!(lines[3]["result"]["index"], 1);
-    assert_eq!(lines[4]["result"]["index"], 1);
+    assert_eq!(lines[4]["result"]["index"], 0, "the new phase is the part before the line");
     assert_eq!(lines[5]["result"]["index"], 0);
     let info = &lines[9]["result"];
     assert_eq!(info["structures"][0]["orientation"], "vertical");

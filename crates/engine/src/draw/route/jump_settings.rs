@@ -1,9 +1,13 @@
 //! The line jump settings of a page and of a connector, and the command that writes them (in `jumps.rs`).
 
-use diacraft_doc::{CellAddr, CellEdit, Document, SheetRef, Value};
+use std::sync::Arc;
+
+use diacraft_doc::{CellAddr, CellEdit, Document, Owner, ShapeRef, SheetRef, Value};
 
 use crate::draw::Problem;
+use crate::draw::connector_split::is_connector;
 use crate::draw::jumps::{DEFAULT_FACTOR, Settings, refresh};
+use crate::draw::note_routed_connectors;
 use crate::draw::read::Reader;
 use crate::draw::scan;
 use crate::stencil::number_text;
@@ -19,7 +23,8 @@ pub struct LineJumpSettings {
     /// `LineJumpFactorX` and `LineJumpFactorY`: the size, as a multiple of the page's line to line spacing.
     pub factor_x: f64,
     pub factor_y: f64,
-    /// `PageLineJumpDirX` (0 and 1 up, 2 down) and `PageLineJumpDirY` (0 and 1 left, 2 right).
+    /// `PageLineJumpDirX` (legs of 45 degrees or less to the level: 0 and 1 up, 2 down) and `PageLineJumpDirY` (steeper legs: 0 and 1 the side that looks up, 2 the other; on a nearly
+    /// upright leg left and right).
     pub dir_x: u32,
     pub dir_y: u32,
 }
@@ -143,7 +148,22 @@ pub(crate) fn set_line_jumps(doc: &mut Document, page: u32, ids: Option<&[u32]>,
     }
     crate::draw::write_cells(doc, writes)?;
     refresh(doc, &before, page, &[], true)?;
+    note_routed_connectors(page, rewritten(&before, doc, page));
     Ok(*doc != before)
+}
+
+/// The connectors of page `page` whose shapes `doc` and `before` hold differently: those the jumps were made again for, a hop of which can pass the edge.
+fn rewritten(before: &Document, doc: &Document, page: u32) -> Vec<u32> {
+    let (Some(was), Some(now)) = (before.page(page), doc.page(page)) else { return Vec::new() };
+    let reader = Reader::new(doc);
+    let pairs = now.shapes.iter().zip(was.shapes.iter()).enumerate();
+    pairs
+        .filter(|(_, (now, was))| !Arc::ptr_eq(now, was) && now != was)
+        .filter_map(|(place, (now, _))| {
+            let sheet = SheetRef::Shape(ShapeRef { owner: Owner::Page(page), path: vec![u32::try_from(place).ok()?] });
+            (reader.is_one_d(&sheet) && is_connector(&reader, &sheet)).then_some(now.id)
+        })
+        .collect()
 }
 
 #[cfg(test)]

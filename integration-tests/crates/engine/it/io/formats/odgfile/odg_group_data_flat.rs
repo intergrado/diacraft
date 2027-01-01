@@ -4,6 +4,7 @@
 //! The drawings are written by hand from the standard (`odg_build.rs`); the data is given by the commands.
 
 use diacraft_engine::{EngineError, Session};
+use diacraft_odg::Say;
 use serde_json::json;
 
 use crate::run;
@@ -85,7 +86,8 @@ fn rows(shape: &diacraft_doc::Shape, section: &str) -> usize {
 #[test]
 fn data_given_to_a_group_of_a_flat_drawing_is_refused_in_words_and_never_dropped() {
     for (name, who) in [("", "the group with no name numbered 1 on the page \"page1\""), ("Pump", "the group \"Pump\" on the page \"page1\"")] {
-        for kind in KINDS {
+        // (A title is the element's own, which a group needs no name for and a flat file keeps.)
+        for kind in KINDS.into_iter().filter(|kind| *kind != "alt") {
             let what = format!("{who}: {kind}");
             let dir = Dir::new();
             let (mut s, bytes) = open(&dir, "a.fodg", &drawing(name, ""));
@@ -115,38 +117,44 @@ fn data_given_to_a_group_of_a_flat_drawing_is_refused_in_words_and_never_dropped
     }
 }
 
-/// The package keeps what the flat file cannot: a group with a name has its data in an entry of the document file and the drawing opened again has it; a group with no name is refused in
-/// words (it has no key to find an entry by). This is what the flat file's refusal is the twin of.
+/// The package keeps what the flat file cannot: a group with a name has its data in an entry of the document file and the drawing opened again has it, and a group with no
+/// name is given one, by which its entry is found. A title is written on the group's element, so a group with none needs no name for it.
 #[test]
-fn the_package_keeps_the_data_of_a_named_group_and_refuses_that_of_an_unnamed_one() {
+fn the_package_keeps_the_data_of_a_group_and_names_one_that_has_no_name() {
     for kind in KINDS {
-        let dir = Dir::new();
-        let (mut s, bytes) = open(&dir, "a.odg", &drawing("Pump", ""));
-        let id = group_id(&s);
-        give(&mut s, id, kind);
-        let saved = run(&mut s, "file.save", json!({}));
-        assert_eq!(saved["edited"], true, "{kind}: {saved}");
-        let back = group_read(&dir.read("a.odg"));
-        match kind {
-            "user" | "alt" => assert!(rows(&back, "User") > 0, "{kind}: the User row comes back"),
-            "data" => assert!(rows(&back, "Property") > 0, "{kind}: Shape Data comes back"),
-            _ => assert_eq!(rows(&back, "Connection"), 5, "{kind}: the standard four and the row given"),
+        for name in ["Pump", ""] {
+            let dir = Dir::new();
+            let (mut s, bytes) = open(&dir, "a.odg", &drawing(name, ""));
+            let id = group_id(&s);
+            give(&mut s, id, kind);
+            if name.is_empty() && kind == "alt" {
+                assert_eq!(run(&mut s, "file.save", json!({}))["edited"], true, "{kind}");
+                let back = group_read(&dir.read("a.odg"));
+                assert!(
+                    back.name_u.as_deref().is_none_or(str::is_empty) && rows(&back, "User") > 0,
+                    "{kind}: the title comes back on a group with no name"
+                );
+                continue;
+            }
+            let saved = run(&mut s, "file.save", json!({}));
+            assert_eq!(saved["edited"], true, "{kind}: {saved}");
+            let back = group_read(&dir.read("a.odg"));
+            let made = if name.is_empty() { format!("Group_{id}") } else { name.to_owned() };
+            assert_eq!(back.name_u.as_deref(), Some(made.as_str()), "{kind}");
+            match kind {
+                "user" | "alt" => assert!(rows(&back, "User") > 0, "{kind}: the User row comes back"),
+                "data" => assert!(rows(&back, "Property") > 0, "{kind}: Shape Data comes back"),
+                _ => assert_eq!(rows(&back, "Connection"), 5, "{kind}: the standard four and the row given"),
+            }
+            assert_ne!(dir.read("a.odg"), bytes, "{kind}: the save wrote the file");
         }
-        assert_ne!(dir.read("a.odg"), bytes, "{kind}: the save wrote the file");
-        let (mut s, bytes) = open(&dir, "b.odg", &drawing("", ""));
-        let id = group_id(&s);
-        give(&mut s, id, kind);
-        let said = refused(&mut s);
-        // The engine's words: the group first, then what a package keeps it under.
-        assert!(said.contains("the group with no name numbered 1") && said.contains("has data of its own or a link to a master"), "{kind}: {said}");
-        assert_eq!(dir.read("b.odg"), bytes, "{kind}: nothing written");
     }
 }
 
-/// A title a group of the flat file has (`svg:title`, `svg:desc`: rows of its alt text) is kept when nobody touches it, and a title changed in the session is refused as any other data of the
-/// group is.
+/// A title a group of the flat file has (`svg:title`, `svg:desc`: rows of its alt text) is kept when nobody touches it, and a title changed in the session is written on the group's element,
+/// which needs no name.
 #[test]
-fn a_title_a_flat_group_has_is_kept_untouched_and_a_title_changed_is_refused() {
+fn a_title_a_flat_group_has_is_kept_untouched_and_a_title_changed_is_written_on_it() {
     for name in ["", "Pump"] {
         let dir = Dir::new();
         let (mut s, bytes) = open(&dir, "a.fodg", &drawing(name, TITLED));
@@ -157,11 +165,50 @@ fn a_title_a_flat_group_has_is_kept_untouched_and_a_title_changed_is_refused() {
         let moved = dir.read("a.fodg");
         assert!(String::from_utf8_lossy(&moved).contains("<svg:title>Pump group</svg:title>"), "{name:?}: the title stays in the file");
         assert_ne!(moved, bytes, "{name:?}");
-        // The title changed: refused, and the file is as the move left it.
-        give(&mut s, id, "alt");
+        run(&mut s, "shape.alt_text", json!({ "id": id, "title": "Other pumps" }));
+        assert_eq!(run(&mut s, "file.save", json!({}))["edited"], true, "{name:?}: a title changed");
+        let written = String::from_utf8_lossy(&dir.read("a.fodg")).into_owned();
+        assert!(written.contains("<svg:title>Other pumps</svg:title>") && !written.contains("Pump group"), "{name:?}: {written}");
+        assert!(!written.contains("visAlt"), "{name:?}: DiaCraft's data needs none of the words: {written}");
+    }
+}
+
+/// The margins of a group's words and their place up and down are on the style of the face that shows the words. A flat drawing saves them with the words, in the session that wrote the words and in one that
+/// opened the file then, and on a group that shows no words the same cell is data of its own, refused as the rest of it is.
+#[test]
+fn the_margins_of_a_groups_words_are_saved_in_a_flat_drawing_and_refused_on_a_group_that_shows_none() {
+    let block = |bytes: &[u8]| {
+        let group = group_read(bytes);
+        ["LeftMargin", "TopMargin", "VerticalAlign"].map(|cell| group.sheet.cell(cell).and_then(|c| c.value.as_ref()?.number()).unwrap_or(-1.0))
+    };
+    let near = |now: [f64; 3], want: [f64; 3]| now.iter().zip(want).all(|(now, want)| (now - want).abs() < 1e-6);
+    for name in ["", "Pump"] {
+        let dir = Dir::new();
+        let (mut s, _) = open(&dir, "a.fodg", &drawing(name, ""));
+        let id = group_id(&s);
+        run(&mut s, "shape.set_text", json!({ "page": 0, "id": id, "text": "words" }));
+        run(&mut s, "text.format", json!({ "ids": [id], "margin_left": 9, "margin_top": 3, "valign": "bottom" }));
+        let saved = s.execute("file.save", &json!({})).unwrap_or_else(|e| panic!("{name:?}: the words and their margins: {e}"));
+        assert_eq!(saved["edited"], true, "{name:?}: {saved}");
+        let held = block(&dir.read("a.fodg"));
+        assert!(near(held, [0.125, 3.0 / 72.0, 2.0]), "{name:?}: {held:?}");
+        // The file opened again, where the group holds what its face says, and its margins changed there.
+        let mut s = Session::isolated();
+        run(&mut s, "file.open", json!({ "path": dir.path("a.fodg") }));
+        let id = group_id(&s);
+        run(&mut s, "text.format", json!({ "ids": [id], "margin_left": 18, "valign": "top" }));
+        let saved = s.execute("file.save", &json!({})).unwrap_or_else(|e| panic!("{name:?}: the margins changed: {e}"));
+        assert_eq!(saved["edited"], true, "{name:?}: {saved}");
+        let held = block(&dir.read("a.fodg"));
+        assert!(near(held, [0.25, 3.0 / 72.0, 0.0]), "{name:?}: {held:?}");
+        assert_eq!(run(&mut s, "file.save", json!({}))["edited"], false, "{name:?}: and again");
+        // No words, and no face to say the margin.
+        let (mut s, bytes) = open(&dir, "b.fodg", &drawing(name, ""));
+        let id = group_id(&s);
+        run(&mut s, "sheet.set_cell", json!({ "id": id, "cell": "LeftMargin", "formula": "0.25" }));
         let said = refused(&mut s);
-        assert!(said.contains("has data of its own") && said.ends_with("Nothing was written."), "{name:?}: {said}");
-        assert_eq!(dir.read("a.fodg"), moved, "{name:?}");
+        assert!(said.contains("has data of its own") && said.contains("a flat file keeps none of it"), "{name:?}: {said}");
+        assert_eq!(dir.read("b.fodg"), bytes, "{name:?}: nothing was written");
     }
 }
 
@@ -249,7 +296,7 @@ fn a_master_link_on_a_group_is_refused_in_a_flat_drawing_as_in_a_package() {
         })
         .unwrap();
         let said = refused(&mut s);
-        assert!(said.contains("a change to a group's name or master link"), "{file}: {said}");
+        assert!(said.contains(Say::Group.words()), "{file}: {said}");
         assert_eq!(dir.read(file), bytes, "{file}: nothing written");
     }
 }
@@ -277,8 +324,15 @@ fn a_new_group_of_a_flat_drawing_is_saved_when_it_holds_no_data_and_refused_when
     let written = dir.read("a.fodg");
     let again = s.execute("file.save", &json!({})).unwrap_or_else(|e| panic!("the second save of a new group: {e}"));
     assert_eq!((again["edited"].clone(), dir.read("a.fodg") == written), (json!(false), true), "{again}");
-    // With data: refused, naming the group, and the first save writes nothing.
-    for kind in ["user", "data", "glue_section", "alt"] {
+    // With data: refused, naming the group, and the first save writes nothing. A title is the element's own and no data.
+    let dir = Dir::new();
+    let (mut s, _) = open(&dir, "a.fodg", &drawing("Pump", ""));
+    let id = grouped(&mut s);
+    give(&mut s, id, "alt");
+    s.execute("file.save", &json!({})).unwrap_or_else(|e| panic!("a new group with a title: {e}"));
+    let written = String::from_utf8_lossy(&dir.read("a.fodg")).into_owned();
+    assert!(written.contains("<svg:title>Other pump</svg:title>") && !written.contains("visAlt"), "{written}");
+    for kind in ["user", "data", "glue_section"] {
         let dir = Dir::new();
         let (mut s, bytes) = open(&dir, "a.fodg", &drawing("Pump", ""));
         let id = grouped(&mut s);

@@ -17,6 +17,7 @@ name			rect	Process		true
 name			db	Cylinder		true
 name			docs	Documents		true
 name			lined-cylinder	Cylinder		false
+name			h-cyl	LyingCylinder		false
 name			stop	Circle		false
 name			f-circ	FilledCircle		false
 name			flip-tri	FlippedTriangle		true

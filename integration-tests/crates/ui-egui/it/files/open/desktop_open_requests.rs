@@ -10,14 +10,14 @@ use diacraft_testkit::mxfile::{mxfile, plain_page};
 use diacraft_ui_egui::clock::Clock;
 use diacraft_ui_egui::render_worker::bundled_drawer;
 use diacraft_ui_egui::snap_reader::SnapReader;
-use diacraft_ui_egui::{DiacraftApp, DocumentOpens, start_session};
+use diacraft_ui_egui::{DiacraftApp, DocumentOpens, HandedOver, start_session};
 use serde_json::json;
 
 use super::{page_names, step_until};
 use crate::edit::text::editing::{frame_of, key, type_text};
 use crate::files::fixture;
 use crate::files::saving::ctrl;
-use crate::support::{Rest, TempDir, Window, press, run_command};
+use crate::support::{Rest, TempDir, Window, commands, press, run_command};
 
 /// The native integration supplies this interface in RawInput. The window should use the
 /// ordinary bounded file reader, never the handle's whole-file read on the UI thread.
@@ -157,24 +157,24 @@ fn a_launch_file_whose_name_is_not_unicode_is_refused_in_words() {
 }
 
 #[test]
-fn desktop_open_respects_cancel_discard_and_save_on_an_unsaved_drawing() {
+fn desktop_open_leaves_an_unsaved_drawing_open_with_its_changes() {
     let opens = DocumentOpens::default();
     check_unsaved(opens.clone(), |_, path| opens.push(path));
 }
 
 #[test]
-fn window_file_drops_respect_cancel_discard_and_save_on_an_unsaved_drawing() {
+fn window_file_drops_leave_an_unsaved_drawing_open_with_its_changes() {
     check_unsaved(DocumentOpens::default(), drop_path);
 }
 
 #[test]
-fn desktop_open_asks_to_save_a_focused_size_field_on_a_clean_drawing() {
+fn desktop_open_keeps_a_focused_size_field_of_a_clean_drawing() {
     let opens = DocumentOpens::default();
     check_focused_width(opens.clone(), |_, path| opens.push(path));
 }
 
 #[test]
-fn keyboard_open_asks_to_save_a_focused_size_field_on_a_clean_drawing() {
+fn keyboard_open_keeps_a_focused_size_field_of_a_clean_drawing() {
     // The system's Open dialog from the keyboard is Ctrl+F12: Ctrl+O opens the File view's Open page.
     check_focused_width(DocumentOpens::default(), |w, _| key(w, egui::Key::F12, ctrl()));
 }
@@ -198,12 +198,12 @@ fn check_focused_width(opens: DocumentOpens, choose: impl Fn(&mut Window, &Path)
     assert_eq!(frame_of(&w, 1).2, 1.0);
 
     choose(&mut w, &next);
+    step_until(&mut w, 10, "the next drawing", |w| w.state().session().path() == Some(next.as_path()));
     w.rest();
-    assert!(w.state().prompt_open(), "Open must count the typed width before replacing the drawing");
-    assert!(w.state().opening_now().is_none());
-    press(&mut w, "prompt.cancel");
+    assert!(!w.state().prompt_open());
+    run_command(&mut w, "window.showView", json!({"view": 1}));
     assert_eq!(w.state().session().path(), Some(first.as_path()));
-    assert_eq!(frame_of(&w, 1).2, 3.0);
+    assert_eq!(frame_of(&w, 1).2, 3.0, "the typed width went to the drawing it was typed for");
     assert!(w.state().is_dirty());
 
     run_command(&mut w, "edit.undo", json!({}));
@@ -213,7 +213,8 @@ fn check_focused_width(opens: DocumentOpens, choose: impl Fn(&mut Window, &Path)
     assert_eq!(w.state().pane_edits_open(), 1);
     drop_path(&mut w, &next);
     w.rest();
-    assert_eq!(w.state().session().path(), Some(next.as_path()), "an untouched field allows Open");
+    assert_eq!(w.state().session().path(), Some(next.as_path()), "it goes to the tab of the file, which is open already");
+    assert!(w.state().session_numbered(1).is_some_and(|first| !first.is_dirty()), "an untouched field changes nothing");
 }
 
 fn check_unsaved(opens: DocumentOpens, deliver: impl Fn(&mut Window, &Path)) {
@@ -224,33 +225,20 @@ fn check_unsaved(opens: DocumentOpens, deliver: impl Fn(&mut Window, &Path)) {
     step_until(&mut w, 10, "command-line drawing", |w| w.state().session().path() == Some(first.as_path()));
     run_command(&mut w, "page.rename", json!({"id": 1, "name": "Keep this edit"}));
     deliver(&mut w, &next);
-    step_until(&mut w, 10, "unsaved prompt", |w| w.state().prompt_open());
-    assert_eq!(page_names(&w), ["Keep this edit"]);
-    w.rest();
-    press(&mut w, "prompt.cancel");
-    w.rest();
-    assert!(w.state().is_dirty());
-    assert!(!w.state().prompt_open(), "Cancel finishes this delivery");
-    assert_eq!(w.state().session().path(), Some(first.as_path()));
-    deliver(&mut w, &next);
-    step_until(&mut w, 10, "second unsaved prompt", |w| w.state().prompt_open());
-    w.rest();
-    press(&mut w, "prompt.dont_save");
     step_until(&mut w, 10, "chosen drawing", |w| w.state().session().path() == Some(next.as_path()));
+    w.rest();
+    assert!(!w.state().prompt_open());
     assert_eq!(page_names(&w), ["Chosen in Finder"]);
     assert!(!w.state().is_dirty());
 
-    // Save must finish on the old drawing before the new one is installed.
-    run_command(&mut w, "page.rename", json!({"id": 1, "name": "Saved before leaving"}));
+    // The first is open behind it with its edit. Its file, delivered again, is not read a second time: its tab comes to the front.
     deliver(&mut w, &first);
-    step_until(&mut w, 10, "save prompt", |w| w.state().prompt_open());
+    step_until(&mut w, 10, "the first drawing", |w| w.state().session().path() == Some(first.as_path()));
     w.rest();
-    press(&mut w, "prompt.save");
-    step_until(&mut w, 10, "first file reopened", |w| w.state().session().path() == Some(first.as_path()));
-    assert_eq!(page_names(&w), ["On disk"]);
-    deliver(&mut w, &next);
-    step_until(&mut w, 10, "saved file reopened", |w| w.state().session().path() == Some(next.as_path()));
-    assert_eq!(page_names(&w), ["Saved before leaving"]);
+    assert_eq!(page_names(&w), ["Keep this edit"]);
+    assert!(w.state().is_dirty() && !w.state().prompt_open());
+    let expected = [("from-cli.diacraft".to_owned(), true), ("from-desktop.diacraft".to_owned(), false)];
+    assert_eq!(crate::drawings::opening::drawings(&w), expected);
 }
 
 #[test]
@@ -294,7 +282,7 @@ fn a_refused_request_closes_the_file_view_so_its_message_is_seen() {
     assert!(w.state().window_state()["backstage"].is_null());
 }
 
-/// Two files handed to a start are opened in the one window, the second replacing the first with no question, and both are on the recent list, the second first.
+/// Two files handed to a start are opened in the one window, each in a tab with no question, and both are on the recent list, the second first.
 #[test]
 fn two_files_handed_to_a_start_leave_the_second_on_view_and_both_recent() {
     let dir = TempDir::new("two-files");
@@ -315,6 +303,7 @@ fn two_files_handed_to_a_start_leave_the_second_on_view_and_both_recent() {
     w.rest();
     assert!(!w.state().prompt_open());
     assert_eq!(page_names(&w), ["Second"]);
+    assert_eq!(crate::drawings::opening::titles(&w), ["a.diacraft", "b.diacraft"], "and no blank drawing beside them");
     let recent: Vec<String> = w.state().recent().recent().map(|e| Path::new(&e.path).file_name().unwrap().to_string_lossy().into_owned()).collect();
     assert_eq!(recent, ["b.diacraft", "a.diacraft"]);
 }
@@ -349,22 +338,30 @@ fn changed_drawing_behind_a_master_window(w: &mut Window) {
     assert!(!w.state().session().is_dirty() && w.state().session().drawing_is_dirty(), "the window in front is clean and the drawing is not");
 }
 
-/// A file dropped while a master window is in front asks about the drawing behind it first: the open would take the whole session, the drawing and the window. Catches a drawing
-/// replaced without a word.
+/// That `other` is in front with no question asked, and that the first drawing is open behind it as it was: with its changes, and its master window in front of it.
+fn assert_opened_beside(w: &mut Window, other: &Path) {
+    step_until(w, 10, "the file", |w| w.state().session().path() == Some(other));
+    w.rest();
+    assert!(!w.state().prompt_open(), "nothing is lost, so nothing is asked");
+    let first = w.state().session_numbered(1).expect("the first drawing is open");
+    assert!(first.drawing_is_dirty() && first.drawing_path().is_none(), "with its changes");
+    assert_eq!(first.master_windows().filter(|window| window.in_front).count(), 1, "and its master window, which is in front of it");
+}
+
+/// A file dropped while a master window is in front opens in a tab of its own, and the drawing and its master window stay. Catches a drawing replaced without a word.
 #[test]
-fn a_dropped_file_with_a_master_window_in_front_asks_first() {
+fn a_dropped_file_with_a_master_window_in_front_leaves_it_and_its_drawing_open() {
     let dir = TempDir::new("drop-master");
     let other = desktop_drawing(&dir, "other.diacraft", "Dropped");
     let mut w = desktop_window(DocumentOpens::default(), DiacraftApp::new(Session::new(), None));
     changed_drawing_behind_a_master_window(&mut w);
     drop_path(&mut w, &other);
-    step_until(&mut w, 10, "the question", |w| w.state().prompt_open());
-    assert!(w.state().session().drawing_is_dirty() && w.state().session().path().is_none(), "nothing was opened");
+    assert_opened_beside(&mut w, &other);
 }
 
 /// The same for the file chosen with the Open dialog, which the File view's Browse button shows whatever window is in front.
 #[test]
-fn the_open_dialog_s_file_with_a_master_window_in_front_asks_first() {
+fn the_open_dialog_s_file_with_a_master_window_in_front_leaves_it_and_its_drawing_open() {
     let dir = TempDir::new("open-master");
     let other = desktop_drawing(&dir, "other.diacraft", "Chosen");
     let chosen = other.clone();
@@ -373,6 +370,62 @@ fn the_open_dialog_s_file_with_a_master_window_in_front_asks_first() {
     changed_drawing_behind_a_master_window(&mut w);
     let ctx = w.ctx.clone();
     w.state_mut().pick_and_open(&ctx);
-    step_until(&mut w, 10, "the question", |w| w.state().prompt_open());
-    assert!(w.state().session().drawing_is_dirty() && w.state().session().path().is_none(), "nothing was opened");
+    assert_opened_beside(&mut w, &other);
+}
+
+/// Hands `paths` over on a thread of its own, as the connection of another start does.
+fn hand_over(opens: &DocumentOpens, paths: &[&Path]) -> std::thread::JoinHandle<bool> {
+    let files = HandedOver { paths: paths.iter().map(|path| path.to_path_buf()).collect(), activation: None };
+    let opens = opens.clone();
+    std::thread::spawn(move || opens.hand_over(files, Duration::from_secs(60)))
+}
+
+#[test]
+fn the_files_of_another_start_open_as_tabs_and_bring_the_window_to_the_front() {
+    let dir = TempDir::new("handed-over");
+    let (a, b) = (desktop_drawing(&dir, "a.diacraft", "First"), desktop_drawing(&dir, "b.diacraft", "Second"));
+    let opens = DocumentOpens::default();
+    let mut w = desktop_window(opens.clone(), DiacraftApp::new(start_session(), None));
+    w.rest();
+    let other_start = hand_over(&opens, &[&a, &b]);
+    let mut asked_for_the_front = false;
+    let started = Instant::now();
+    while !asked_for_the_front {
+        assert!(started.elapsed() < Duration::from_secs(30), "no frame took the files in 30 s");
+        w.step();
+        asked_for_the_front = commands(&w).contains(&egui::ViewportCommand::Focus);
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert!(other_start.join().unwrap(), "the other start is told, and may end");
+    step_until(&mut w, 30, "the second file", |w| w.state().session().path() == Some(b.as_path()));
+    w.rest();
+    assert_eq!(crate::drawings::opening::titles(&w), ["a.diacraft", "b.diacraft"]);
+}
+
+/// A file handed over while the close is asked about waits in the queue: it opens when the person cancels, and goes to a new start when the window ends.
+#[test]
+fn a_file_handed_over_during_the_question_of_the_close_opens_after_it_or_is_given_back() {
+    for cancelled in [true, false] {
+        let dir = TempDir::new("handed-over-closing");
+        let file = desktop_drawing(&dir, "late.diacraft", "Late");
+        let opens = DocumentOpens::default();
+        let (tell, told) = std::sync::mpsc::channel();
+        opens.at_the_end(move |left| tell.send(left).unwrap());
+        let mut w = desktop_window(opens.clone(), DiacraftApp::new(Session::new(), None));
+        run_command(&mut w, "file.new", json!({}));
+        run_command(&mut w, "shape.drop", json!({"page": 1, "master": "rectangle", "x": 2.0, "y": 2.0}));
+        w.input_mut().viewports.entry(egui::ViewportId::ROOT).or_default().events.push(egui::ViewportEvent::Close);
+        step_until(&mut w, 10, "the question", |w| w.state().prompt_open());
+        w.input_mut().viewports.entry(egui::ViewportId::ROOT).or_default().events.clear();
+        let other_start = hand_over(&opens, &[&file]);
+        step_until(&mut w, 30, "the hand-over", |_| other_start.is_finished());
+        assert!(other_start.join().unwrap(), "the window lives and has the file");
+        assert!(w.state().prompt_open() && w.state().session().path().is_none(), "it waits behind the question");
+        if cancelled {
+            key(&mut w, egui::Key::Escape, egui::Modifiers::NONE);
+            step_until(&mut w, 30, "the file", |w| w.state().session().path() == Some(file.as_path()));
+        }
+        eframe::App::on_exit(w.state_mut());
+        assert_eq!(told.try_recv().unwrap(), if cancelled { Vec::new() } else { vec![file] });
+    }
 }

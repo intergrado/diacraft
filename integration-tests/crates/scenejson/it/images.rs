@@ -1,3 +1,7 @@
+mod crops;
+mod kinds;
+mod picture;
+
 #[path = "../../../../crates/testkit/src/formats/scenejson_media.rs"]
 mod inputs;
 

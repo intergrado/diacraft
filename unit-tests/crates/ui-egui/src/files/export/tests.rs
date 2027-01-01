@@ -9,9 +9,14 @@ fn a_name_is_judged_by_its_extension_in_any_case() {
     assert_eq!(chosen_extension(Path::new("plan.DIO")), Chosen::Kind);
     assert_eq!(chosen_extension(Path::new("plan.html")), Chosen::Kind);
     assert_eq!(chosen_extension(Path::new("plan.HTM")), Chosen::Kind);
+    assert_eq!(chosen_extension(Path::new("plan.MMD")), Chosen::Kind);
+    assert_eq!(chosen_extension(Path::new("plan.mermaid")), Chosen::Kind);
     assert_eq!(chosen_extension(Path::new("plan")), Chosen::None);
     assert_eq!(chosen_extension(Path::new("plan.vsdx")), Chosen::Other("vsdx".to_owned()));
-    assert_eq!(chosen_extension(Path::new("plan.jpg")), Chosen::Other("jpg".to_owned()));
+    assert_eq!(chosen_extension(Path::new("plan.webp")), Chosen::Other("webp".to_owned()));
+    for name in ["a.jpg", "a.JPEG", "a.jpe", "a.jfif", "a.gif", "a.tif", "a.tiff", "a.bmp", "a.dib", "a.emf", "a.WMF"] {
+        assert_eq!(chosen_extension(Path::new(name)), Chosen::Kind, "{name}");
+    }
 }
 
 #[test]
@@ -46,8 +51,10 @@ fn the_words_of_a_refusal_name_the_file_and_no_command() {
     assert!(!text.contains("file.export") && !text.contains('`'), "no command id: {text}");
     let bug = export_failure_text("a.pdf", &EngineError::Internal { cmd: "file.export".into(), msg: "index out of bounds: secret".into() });
     assert!(bug.contains("internal problem") && !bug.contains("secret"), "{bug}");
-    let other = other_extension_text("plan.jpg", "jpg");
-    assert!(other.contains(".png, .svg, .pdf, .html, .pptx, .drawio or .excalidraw") && other.contains("plan.jpg"), "{other}");
+    let other = other_extension_text("plan.webp", "webp");
+    let types = ".png, .jpg, .gif, .tif, .bmp, .svg, .svgz, .emf, .emz, .wmf, .wmz, .pdf, .html, .pptx, .drawio, .bpmn, .excalidraw or .mmd";
+    assert!(other.contains(types) && other.contains("plan.webp"), "{other}");
+    assert!(chosen_extension(Path::new("plan.BPMN")) == Chosen::Kind, "a process model is one of the kinds");
 }
 
 /// A diagram holds every page and is given none; a picture is of the page on view, and with no page there is nothing to export.

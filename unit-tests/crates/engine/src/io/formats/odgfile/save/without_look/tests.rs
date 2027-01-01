@@ -31,7 +31,7 @@ fn saved(s: &crate::Session, refused: &[Look]) -> (Result<Saved, NotMade>, Vec<L
         if refused.contains(&look) {
             return Err(NotMade::of(failed("file.save_as", format!("refused {look:?}")), false));
         }
-        save_model_with("file.save_as", s, &doc, Variant::Drawing, Options::default(), look)
+        save_model_with("file.save_as", &s.save_inputs().unwrap(), &doc, Variant::Drawing, Options::default(), look)
     });
     (made, asked.into_inner())
 }

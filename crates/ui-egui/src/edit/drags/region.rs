@@ -3,18 +3,21 @@
 //! The rules are `docs/commands/shapes.md`, "Selecting in the window". **The engine says what a region takes** (`select.by_region`):
 //! the window sends the polygon (a net's four corners, or the loop the pointer drew, simplified to within [`SIMPLIFY`]
 //! screen points) and the option "Select shapes partially within area" (`UiState::select_partial`), and selects the `ID`s that come back,
-//! after the ones Shift or Ctrl kept. Nothing is sent that changes the drawing: a selection is the window's. **Area Select and Lasso Select
-//! are modes for the next drag** (`Tool::AreaSelect`, `Tool::Lasso`): a press anywhere, on a shape too, starts the net or the loop, and one
-//! drag uses the mode up (assumed: the page says "the next drag"). The loop keeps places [`POINT_GAP`] screen points apart, at most
+//! after the ones Shift or Ctrl kept. Nothing is sent that changes the drawing: a selection is the window's. **Area Select and Lasso Select stay on**
+//! (`Tool::AreaSelect`, `Tool::Lasso`): a press on a selected shape moves it as the Pointer Tool does, a drag anywhere else draws the net or the loop
+//! again, a click selects the shape under it or clears the selection, and the tool lasts until another tool is chosen; Escape clears the selection and leaves the tool on.
+//! The loop keeps places [`POINT_GAP`] screen points apart, at most
 //! [`MOST_POINTS`], drawn as a dotted trail that is not closed.
 
+use diacraft_i18n::tn;
+use egui::CursorIcon;
 use serde_json::{Value, json};
 
-use super::gesture::Mode;
+use super::gesture::{Mode, OnClick};
 use crate::answer::ids_of;
 use crate::app::DiacraftApp;
 use crate::edit::geom::{self, P};
-use crate::edit::{Cx, Tool, dedup, inch};
+use crate::edit::{Cx, HIT_REACH, dedup, inch};
 
 /// The least a point of the loop is from the one before it, in screen points.
 const POINT_GAP: f32 = 3.0;
@@ -26,14 +29,36 @@ pub const MOST_POINTS: usize = diacraft_engine::draw::MAX_SELECT_POINTS;
 const SIMPLIFY: f32 = 1.5;
 
 impl DiacraftApp {
-    /// The press of Area Select (`lasso` false) or of Lasso Select: the selection is dropped unless Shift or Ctrl is held, and the net or the loop begins here.
-    pub(in crate::edit) fn press_with_select(&mut self, additive: bool, lasso: bool, at: P) -> Mode {
+    /// The press of Area Select (`lasso` false) or of Lasso Select: on a selected shape it is the Pointer Tool's press, which moves it; elsewhere the selection is
+    /// dropped unless Shift or Ctrl is held, and the net or the loop begins here. A click on a shape selects it when the button comes up.
+    pub(in crate::edit) fn press_with_select(&mut self, cx: &Cx, additive: bool, copying: bool, lasso: bool, at: P) -> Option<(Mode, OnClick)> {
+        if let Some(pressed) = self.press_around_selection(cx, at, additive) {
+            return pressed;
+        }
+        let under = self.ui.edit.scene.as_ref().and_then(|scene| scene.hit(at, cx.reach(HIT_REACH))).map(|item| item.id);
+        if under.is_some_and(|id| self.ui.edit.selection.contains(&id)) {
+            return self.press_with_pointer(cx, at, additive, copying);
+        }
         self.ui.edit.guides.clear();
         let base = if additive { self.ui.edit.selection.clone() } else { Vec::new() };
         if !additive {
             self.ui.edit.selection.clear();
         }
-        if lasso { Mode::Lasso { base, trail: vec![at] } } else { Mode::Marquee { additive, base } }
+        let mode = if lasso { Mode::Lasso { base, trail: vec![at] } } else { Mode::Marquee { additive, base } };
+        let on_click = match under {
+            Some(id) if copying => OnClick::Toggle(id),
+            Some(id) if additive => OnClick::Shift(id),
+            Some(id) => OnClick::Select(id),
+            None => OnClick::Nothing,
+        };
+        Some((mode, on_click))
+    }
+
+    /// The pointer of Area Select and Lasso Select over `p` with no drag on: over what the Pointer Tool's press takes (a selected shape, its handles) it is the Pointer Tool's, elsewhere the
+    /// net's crosshair.
+    pub(in crate::edit) fn select_tool_cursor(&self, cx: &Cx, p: P) -> CursorIcon {
+        let kept = || if self.shape_takes_press(cx, p) { CursorIcon::Move } else { CursorIcon::Crosshair };
+        self.handle_cursor(cx, p).unwrap_or_else(kept)
     }
 
     /// The pointer moved with the Lasso Select tool down: the places it went through since the last frame, and where it is now, join the trail.
@@ -63,14 +88,6 @@ impl DiacraftApp {
         } else {
             self.select_region(cx.page, &polygon, base);
         }
-        self.use_up_select_tool();
-    }
-
-    /// One drag has been a net or a loop: the mode of Area Select or Lasso Select is used up.
-    pub(in crate::edit) fn use_up_select_tool(&mut self) {
-        if matches!(self.ui.edit.tool, Tool::AreaSelect | Tool::Lasso) {
-            self.ui.edit.tool = Tool::Pointer;
-        }
     }
 
     /// Selects what the region takes (`select.by_region`), after `base`. A refusal reaches the person as a notice and leaves only `base` selected.
@@ -78,7 +95,7 @@ impl DiacraftApp {
         let points: Vec<Value> = polygon.iter().map(|p| json!([inch(p.0), inch(p.1)])).collect();
         let params = json!({"polygon": points});
         if let Err(e) = self.select_in_region(page, params, base.clone()) {
-            self.set_notice(&e.to_string());
+            self.say_failure(&e);
             self.set_selection(page, base);
         }
     }
@@ -89,13 +106,13 @@ impl DiacraftApp {
         if let Some(map) = params.as_object_mut() {
             map.insert("page".to_owned(), json!(page));
             if map.get("partial").is_none_or(Value::is_null) {
-                map.insert("partial".to_owned(), json!(self.ui.select_partial));
+                map.insert("partial".to_owned(), json!(self.select_partial()));
             }
         }
         let answer = self.execute("select.by_region", &params)?;
         let found = ids_of(&answer, "ids");
         if let Some(unread) = answer.get("unread").and_then(Value::as_u64) {
-            self.set_notice(&format!("This page has more shapes than a selection reads; {unread} were left out. The commands still reach them."));
+            self.set_notice(&unread_words(unread));
         }
         let mut chosen = base;
         chosen.extend(found);
@@ -103,3 +120,16 @@ impl DiacraftApp {
         Ok(())
     }
 }
+
+/// What the notice says of the `unread` shapes of a page that a selection did not read.
+fn unread_words(unread: u64) -> String {
+    tn!(
+        unread,
+        "This page has more shapes than a selection reads; {n} was left out. The commands still reach it.",
+        "This page has more shapes than a selection reads; {n} were left out. The commands still reach them."
+    )
+}
+
+#[cfg(test)]
+#[path = "../../../../../unit-tests/crates/ui-egui/src/edit/drags/region/tests.rs"]
+mod tests;

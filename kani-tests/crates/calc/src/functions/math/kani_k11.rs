@@ -2,7 +2,7 @@
 //! `round_to` after its scaling, over the classes of the number `r`.
 //!
 //! **What the snap does.** It gives `r`, or the whole number nearest it when `r` is within its reach, 4 x 2^-52 x that number (x 1 when the number is
-//! 0). It does not truncate toward zero. `to_multiple` and `round_to` take the ceiling, the floor, the whole part or the
+//! 0) and less than a quarter. It does not truncate toward zero. `to_multiple` and `round_to` take the ceiling, the floor, the whole part or the
 //! nearest whole number of what it gives. Past the reach a number stays as it is, so `CEILING(549755813888.4, 1)` goes to the whole number above.
 //!
 //! The harnesses do no float arithmetic of their own. The steps are a difference of bits, as whole numbers, and a law that names the nearest whole
@@ -13,16 +13,22 @@ use super::snapped;
 /// 2^52: from here every number is whole.
 const TWO_52: f64 = 4_503_599_627_370_496.0;
 
-/// 2^49: from here the reach is at least a half.
+/// 2^49: from here 4 x 2^-52 x the number is a half or more, and the reach stays under a quarter.
 const TWO_49: f64 = 562_949_953_421_312.0;
 
 /// How many steps the reach of the whole number `whole` (at least 1 in size) holds, toward 0 and away from it. The reach is 4 x 2^-52 x `whole`, and
 /// a step of its binade is 2^-52 x the power of two that starts it: so 4 steps for each whole time `whole` holds that power, and a part of 4 for the
-/// rest, the two highest bits of its fraction. Below a power of two a step is half as wide, and the reach holds 8.
+/// rest, the two highest bits of its fraction. Below a power of two a step is half as wide, and the reach holds 8. A quarter is 2^(50 - e) steps of the
+/// binade that starts at 2^e, and the reach stays one step short of it, which cuts it from 2^48 up.
 fn reach_in_steps(whole: f64) -> (i64, i64) {
     let fraction = whole.to_bits() & ((1 << 52) - 1);
     let away = 4 + (fraction >> 50) as i64;
-    (if fraction == 0 { 8 } else { away }, away)
+    let toward = if fraction == 0 { 8 } else { away };
+    let binade = ((whole.to_bits() >> 52) & 0x7ff) as i64 - 1023;
+    // The steps short of a quarter, where a quarter is 2^shift of them: away from 0, and toward it, where a step below a power of two is half as wide.
+    let short_of_a_quarter = |shift: i64| if shift <= 0 { 0 } else { (1_i64 << shift.min(40)) - 1 };
+    let below = short_of_a_quarter(if fraction == 0 { 51 - binade } else { 50 - binade });
+    (toward.min(below), away.min(short_of_a_quarter(50 - binade)))
 }
 
 /// Every number comes out as itself or as its nearest whole number, NaN included.
@@ -115,14 +121,24 @@ fn from_a_half_to_2_to_the_49_a_number_counts_as_its_nearest_whole_number_exactl
     kani::cover!((r > TWO_49 / 2.0) & (steps == 5) & (q == r), "the last binade still keeps a number past the reach");
 }
 
-/// From 2^49 to 2^52 every number counts as its nearest whole number, as the reach is at least a half there: so `CEILING` and `FLOOR` give the nearest
-/// multiple, not the one on their side.
+/// From 2^49 to 2^52 a number counts as its nearest whole number exactly when it is less than a quarter from it ([`reach_in_steps`]): a quarter or a half
+/// stays, so `CEILING` and `FLOOR` take the multiple on their own side there too.
 #[kani::proof]
-fn from_2_to_the_49_to_2_to_the_52_every_number_counts_as_its_nearest_whole_number() {
+fn from_2_to_the_49_to_2_to_the_52_a_number_counts_as_its_nearest_whole_number_only_under_a_quarter_from_it() {
     let r: f64 = kani::any();
     kani::assume((r.abs() >= TWO_49) & (r.abs() < TWO_52));
-    assert!(snapped(r).to_bits() == r.round().to_bits());
-    kani::cover!(r == 562_949_953_421_312.25, "2^49 and a quarter counts as 2^49");
-    kani::cover!(r == -562_949_953_421_312.5, "minus 2^49 and a half counts as the whole number away from 0");
-    kani::cover!(r == TWO_52 - 0.5, "the last half counts as 2^52");
+    let q = snapped(r);
+    let whole = r.round();
+    let steps = r.to_bits().wrapping_sub(whole.to_bits()) as i64;
+    let (toward, away) = reach_in_steps(whole);
+    if (-toward <= steps) & (steps <= away) {
+        assert!(q.to_bits() == whole.to_bits());
+    } else {
+        assert!(q.to_bits() == r.to_bits());
+    }
+    kani::cover!((r == 562_949_953_421_312.125) & (q == 562_949_953_421_312.0), "2^49 and an eighth counts as 2^49");
+    kani::cover!((r == 562_949_953_421_312.25) & (q == r), "2^49 and a quarter stays");
+    kani::cover!((r == 562_949_953_421_312.5) & (q == r), "2^49 and a half stays");
+    kani::cover!((r == -562_949_953_421_312.5) & (q == r), "minus 2^49 and a half stays");
+    kani::cover!((r == TWO_52 - 0.5) & (q == r), "the last half stays");
 }

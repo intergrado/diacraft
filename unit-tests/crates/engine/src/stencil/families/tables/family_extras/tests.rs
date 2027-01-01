@@ -281,7 +281,9 @@ fn a_link_spans_its_own_vector_and_its_frame_reads_its_ends() {
             assert!(pin.contains("BeginX") || pin.contains("EndX"), "{}: {pin}", spec.id);
         }
         let (metric, us) = (drop_vector(spec, Units::Metric).unwrap(), drop_vector(spec, Units::Us).unwrap());
-        assert_eq!(us, if routed { (1.0, -1.0) } else { metric }, "{}: one link has a US size of its own", spec.id);
+        // The run read on a US page is the US link's; the routed connector's is its family's own.
+        let read = crate::stencil::model::us_sizes::of(spec.id).and_then(|row| row.run);
+        assert_eq!(us, if routed { (1.0, -1.0) } else { read.unwrap_or(metric) }, "{}: its US run", spec.id);
     }
 }
 

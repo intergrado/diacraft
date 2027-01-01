@@ -7,16 +7,19 @@
 //! master page keeps its bytes, and a background page taken away takes its master page out. The shapes are written as a new page's
 //! ([`super::super::super::changes::plan::apply_page`]), against the height of the master page's layout.
 mod back_plan;
+pub(in crate::write) mod kept_tag;
 mod planner;
 
 use std::collections::{BTreeSet, HashMap, HashSet};
+use std::sync::Arc;
 
-use diacraft_doc::{Document, Kept, RawAttrs, RawNode};
+use diacraft_doc::{Document, Kept, RawAttrs, RawElement, RawNode};
 
 use super::super::super::changes::compare::{Diff, PageDiff};
+use super::super::super::changes::structure::Stands;
 use super::super::super::elements::frame::Editor;
+use super::super::super::elements::layers::OwnSet;
 use super::super::super::markup::emit::Pfx;
-use super::super::super::markup::kept::{self, Need};
 use super::super::super::markup::scan::{Fam, LayoutDef, Scan, ScanPage};
 use super::super::super::styling::stylemap::Op;
 use super::super::super::styling::styles::{Ctx, Names};
@@ -32,6 +35,7 @@ use crate::read::values::units::LenUnit;
 pub(crate) use back_plan::BackPlan;
 use planner::Planner;
 pub(super) use planner::is_blank;
+pub(in crate::write) use planner::own_master;
 
 const WORDS_BACK_NOWHERE: &str = "a page whose BackPage names no background page (an .odg page says its background only by the master page it names)";
 
@@ -43,6 +47,8 @@ pub(crate) struct NewMaster {
     pub layout: String,
     /// The drawing-page style it names.
     pub style: Option<String>,
+    /// The style is the one that the drawing keeps under that name, and not one of the file: the file may have it no more, or have another of that name.
+    pub own_style: bool,
     /// The place of the background page in the model whose entry this is; `None` for a copy or a master page with no shapes.
     pub page_at: Option<usize>,
     /// The shapes it holds, as new shapes: the background page's own; `None` for a master page with no shapes.
@@ -61,6 +67,8 @@ pub(crate) struct NewLayout {
     pub unit: LenUnit,
     /// The properties of the old layout that no cell reads, as written: the new one holds them.
     pub held: RawAttrs,
+    /// The layout as the drawing keeps it whole, where the page's size is the one it says: it is written so, under the name `name`.
+    pub whole: Option<Arc<RawElement>>,
 }
 
 /// What DiaCraft's document file says of the master pages of the drawing as the save leaves it (item 4).
@@ -94,6 +102,11 @@ pub(in crate::write) struct Inputs<'a> {
     pub content: &'a Scan,
     /// The page layouts of the styles part, by name.
     pub part_layouts: &'a HashMap<&'a str, &'a LayoutDef>,
+    /// The places in the model of the pages that alone are placed: `None` for all.
+    pub only: Option<&'a HashSet<usize>>,
+    /// The names of the master pages that the save makes beside this plan's, and of the page layouts that it edits where they are.
+    pub made: &'a HashSet<String>,
+    pub edited_layouts: &'a HashSet<String>,
 }
 
 // ------------------------------------------------------------------------------------------------------------------------------ writing
@@ -138,7 +151,9 @@ impl Editor<'_, '_> {
             let mut tag = TagEdit::untracked(self.bytes, props.open, props.scope, self.work)?;
             let mut said = Vec::new();
             let mut ctx = Ctx { scopes: &mut self.scopes, work: &mut *self.work, limits: self.limits, unit: *unit };
+            let before = self.splicer.edits_len();
             ctx.write_ops(&mut tag, &mut self.splicer, ops, &mut said)?;
+            self.count_style(self.splicer.text_bytes_since(before))?;
         }
         Ok(())
     }
@@ -154,6 +169,14 @@ impl Editor<'_, '_> {
         for new in &back.layouts {
             self.work.charge_steps(1)?;
             let pfx = Pfx::of(&mut self.scopes, scope, self.work);
+            let page = ScanPage { open: (last.end, last.end), scope, ns: Some(Vec::new()), ..ScanPage::default() };
+            if let Some(whole) = &new.whole
+                && let Some((text, _)) = self.kept_element(&called(whole, &new.name), &page, &pfx)?
+            {
+                self.count_style(text.len())?;
+                self.splicer.insert(last.end, text);
+                continue;
+            }
             let mut said = Vec::new();
             let attrs =
                 Ctx { scopes: &mut self.scopes, work: &mut *self.work, limits: self.limits, unit: new.unit }.attributes(&pfx, &new.ops, &mut said)?;
@@ -163,10 +186,9 @@ impl Editor<'_, '_> {
                 escape_value(&new.name, b'"'),
                 pfx.declare
             );
-            let page = ScanPage { open: (last.end, last.end), scope, ns: Some(Vec::new()), ..ScanPage::default() };
-            self.master_attributes(&mut text, &new.held, &page, &pfx)?;
+            text.push_str(&self.kept_on_tag(&new.held, &page, &pfx, &[])?.text());
             text.push_str(&format!("/></{}:page-layout>", pfx.style));
-            self.work.charge_copy(text.len(), self.limits)?;
+            self.count_style(text.len())?;
             self.splicer.insert(last.end, text);
         }
         Ok(())
@@ -246,7 +268,14 @@ impl Editor<'_, '_> {
             tag.push_str(&pfx.attr(Ns::Style, "display-name", display));
         }
         tag.push_str(&pfx.attr(Ns::Style, "page-layout-name", &new.layout));
-        if let Some(style) = &new.style {
+        // (What the drawing keeps of a page that was one of `content.xml` names the styles of that part.)
+        let doc = self.doc;
+        let was_read_from = self.reads_page_from(new.page_at.and_then(|at| doc.pages.get(at)).map(|page| &**page));
+        let style = match &new.style {
+            Some(style) if new.own_style => self.page_style_that_leads(style)?,
+            other => other.clone(),
+        };
+        if let Some(style) = &style {
             tag.push_str(&pfx.attr(Ns::Draw, "style-name", style));
             // The master page it was on may be taken out: the style is named still.
             if let Some(book) = self.book.as_mut()
@@ -256,91 +285,61 @@ impl Editor<'_, '_> {
             }
         }
         tag.push_str(&pfx.declare);
-        self.work.charge_copy(tag.len(), self.limits)?;
         // The master page has no element in the part: its shapes are put after the start tag, in the order the model has them.
-        let page = ScanPage { open: (to, to), scope, ns: Some(Vec::new()), ..ScanPage::default() };
-        self.master_attributes(&mut tag, &new.kept.raw, &page, &pfx)?;
+        let mut page = ScanPage { open: (to, to), scope, ns: Some(Vec::new()), ..ScanPage::default() };
+        let written = [(STYLE_URI, "name"), (STYLE_URI, "display-name"), (STYLE_URI, "page-layout-name"), (DRAW_URI, "style-name")];
+        let kept = self.kept_on_tag(&new.kept.raw, &page, &pfx, &written)?;
+        tag.push_str(&kept.text());
+        page.ns = Some(kept.declared);
         tag.push('>');
-        self.splicer.insert(to, tag);
-        for placed in new.kept.kept.iter() {
-            if let RawNode::Element(el) = &placed.node {
-                match self.kept_element(el, &page, &pfx)? {
-                    Some((text, _)) => self.splicer.insert(to, text),
-                    None => self.notes.push(crate::SaveNote::DocumentDataUnwritten { definitions: 0, layers: 0, styles: 0, containers: 1 }),
-                }
-            }
-        }
+        let (before, after) = self.master_children(&new.kept, &page, &pfx)?;
+        self.reads_on(was_read_from);
+        self.count_master(tag.len().saturating_add(before.len()))?;
+        self.splicer.insert(to, tag + &before);
         if let Some(diff) = &new.contents {
             let held = PageShapes::new(diff.source);
-            let done = super::super::super::changes::plan::apply_page(self, &page, diff, &held)?;
+            let mut done = super::super::super::changes::plan::apply_page(self, &page, diff, &held)?;
+            done.shapes.set_own_layers(elements_of(&new.kept).any(OwnSet::is));
             // New connectors take ids above the largest the part holds, and the next master page's go on from there.
             self.max_id = self.max_id.saturating_add(diff.new_connects.len() as u64);
             if let Some(at) = new.page_at {
                 wrote.pages.push((at, done));
             }
         }
-        self.splicer.insert(to, format!("</{}:master-page>", pfx.style));
+        let close = format!("{after}</{}:master-page>", pfx.style);
+        self.count_master(close.len())?;
+        self.splicer.insert(to, close);
         Ok(())
     }
 
-    /// Puts on `tag`, the start tag of a new master page, the attributes the file's master page had that the tag does not say, each with the declaration its prefix needs there. One whose
-    /// namespace is not known is left out, and the save says so.
-    ///
-    /// **The namespace of each prefix is found once**, and a name is told by the number of its namespace, so that a long one is not copied for every attribute.
-    fn master_attributes(&mut self, tag: &mut String, attrs: &RawAttrs, page: &ScanPage, pfx: &Pfx) -> Result<(), WriteError> {
-        self.work.charge_steps(attrs.len().saturating_mul(2))?;
-        let bytes = attrs.iter().fold(0usize, |sum, (name, value)| sum.saturating_add(name.len()).saturating_add(value.len()));
-        self.work.charge_copy(bytes, self.limits)?;
-        let own: HashMap<&str, &str> = attrs.iter().filter_map(|(name, uri)| Some((kept::declared_by(name)?, uri))).collect();
-        // A name with no prefix is in no namespace. The four names are those the writer has put on the tag.
-        let mut spaces: HashMap<String, usize> = HashMap::from([(STYLE_URI.to_owned(), 0), (DRAW_URI.to_owned(), 1), (String::new(), 2)]);
-        let mut space_of: HashMap<&str, Option<usize>> = HashMap::from([("", Some(2))]);
-        let mut on_tag: HashSet<(usize, &str)> = HashSet::from([(0, "name"), (0, "display-name"), (0, "page-layout-name"), (1, "style-name")]);
-        let mut left = 0usize;
-        for (name, value) in attrs.iter().filter(|(name, _)| kept::declared_by(name).is_none()) {
-            if !kept::is_qname(name) || has_bad_char(value) {
-                return Err(WriteError::Unsupported(WORDS_XML_CHAR));
-            }
-            let (prefix, local) = name.split_once(':').unwrap_or(("", name));
-            let space = match space_of.get(prefix) {
-                Some(found) => *found,
-                None => {
-                    let need = self.need(page, prefix, pfx, (true, own.get(prefix).copied()));
-                    let found = self.space_on_tag(tag, prefix, need, &mut spaces)?;
-                    space_of.insert(prefix, found);
-                    found
-                }
+    /// The children `kept` of a master page as text: those before its shapes, and those after them.
+    fn master_children(&mut self, kept: &Kept, page: &ScanPage, pfx: &Pfx) -> Result<(String, String), WriteError> {
+        let (mut before, mut after) = (String::new(), String::new());
+        for el in elements_of(kept) {
+            let Some((text, uri)) = self.kept_element(el, page, pfx)? else {
+                self.notes.push(crate::SaveNote::DocumentDataUnwritten { definitions: 0, layers: 0, styles: 0, containers: 1 });
+                continue;
             };
-            match space {
-                None => left = left.saturating_add(1),
-                Some(space) if on_tag.insert((space, local)) => {
-                    self.work.charge_attribute(self.limits)?;
-                    tag.push_str(&format!(" {name}=\"{}\"", escape_value(value, b'"')));
-                }
-                Some(_) => {}
+            match Stands::of(uri.as_deref(), diacraft_doc::local_name(&el.name)) {
+                Stands::Before => before.push_str(&text),
+                Stands::Among | Stands::After => after.push_str(&text),
             }
         }
-        if left > 0 {
-            self.notes.push(crate::SaveNote::DocumentDataUnwritten { definitions: 0, layers: 0, styles: 0, containers: left });
-        }
-        Ok(())
+        Ok((before, after))
     }
+}
 
-    /// The number in `spaces` of the namespace `prefix` stands for on `tag`, declared there when the prefix needs it; `None` for one that is not known.
-    fn space_on_tag(&mut self, tag: &mut String, prefix: &str, need: Need, spaces: &mut HashMap<String, usize>) -> Result<Option<usize>, WriteError> {
-        let (uri, declare) = match need {
-            Need::Bound(uri) => (uri, false),
-            Need::Declare(uri) => (uri, true),
-            Need::Unknown => return Ok(None),
-        };
-        self.work.charge_copy(uri.len(), self.limits)?;
-        if declare {
-            self.work.charge_attribute(self.limits)?;
-            tag.push_str(&format!(" xmlns:{prefix}=\"{}\"", escape_value(&uri, b'"')));
-        }
-        let next = spaces.len();
-        Ok(Some(*spaces.entry(uri).or_insert(next)))
-    }
+fn elements_of(kept: &Kept) -> impl Iterator<Item = &RawElement> {
+    kept.kept.iter().filter_map(|placed| match &placed.node {
+        RawNode::Element(el) => Some(el),
+        _ => None,
+    })
+}
+
+/// The kept page layout `whole` under the name `name`.
+fn called(whole: &RawElement, name: &str) -> RawElement {
+    let attrs = whole.attrs.iter().map(|(key, value)| (key, if key == "style:name" { name } else { value }));
+    RawElement { name: Arc::clone(&whole.name), attrs: RawAttrs::from_pairs(attrs), children: whole.children.clone() }
 }
 
 /// Refuses a drawing in which a page's `BackPage` names no page, a page that is not a background page, or the page itself: such a value has no place in an `.odg`, and
@@ -380,8 +379,9 @@ pub(in crate::write) fn plan<'a>(
         by_name.entry(info.name.as_str()).or_insert(m);
     }
     work.charge_steps(pages.saturating_add(i.masters.len()))?;
-    let taken = i.masters.iter().map(|m| m.name.clone()).collect();
-    let layouts = i.masters.iter().filter_map(|m| Some((m.size.clone()?, m.layout.clone()?))).collect();
+    let taken = i.masters.iter().map(|m| m.name.clone()).chain(i.made.iter().cloned()).collect();
+    let layouts = i.masters.iter().filter_map(|m| Some((m.size.clone()?, m.layout.clone()?)));
+    let layouts = layouts.filter(|(_, name)| !i.edited_layouts.contains(name)).collect();
     let mut p = Planner {
         i,
         namer,
@@ -393,9 +393,12 @@ pub(in crate::write) fn plan<'a>(
         removed: BTreeSet::new(),
         gone: BTreeSet::new(),
         layouts,
+        waiting: HashSet::new(),
         names: HashMap::new(),
         copies: Vec::new(),
         blanks: Vec::new(),
+        again: Vec::new(),
+        taken_over: HashMap::new(),
         next_number: HashMap::new(),
         out: BackPlan::default(),
     };

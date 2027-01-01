@@ -7,6 +7,7 @@
 //! reader puts each back.
 
 mod end_glue;
+pub(crate) mod glue_way;
 mod kept_glue;
 mod kept_row;
 mod on_page;
@@ -233,8 +234,8 @@ pub(crate) fn notes(doc: &Document, work: &WriteWork) -> Vec<SaveNote> {
 }
 
 /// The lines of `page` that are glued by an element of the file when they are written, by `ID`, each with what the element glues its begin and its end to: an end that is glued to a guide, by a side or
-/// to a shape the page does not hold is written as its cells have it, and so is one whose row names neither a part nor a cell, for its own formula says what it is glued to. The steps are the shapes and
-/// the rows looked at.
+/// to a shape the page does not hold is written as its cells have it, and so is one whose row names neither a part nor a cell, for its own formula says what it is glued to. A connector drawn as an
+/// outline along its route is listed with neither end glued. The steps are the shapes and the rows looked at.
 pub fn glued_ends(page: &Page) -> (HashMap<u32, [Option<EndGlue>; 2]>, u64) {
     let mut out: HashMap<u32, [Option<EndGlue>; 2]> = HashMap::new();
     if page.connects.is_empty() {
@@ -242,11 +243,14 @@ pub fn glued_ends(page: &Page) -> (HashMap<u32, [Option<EndGlue>; 2]>, u64) {
     }
     let mut steps = page.connects.len() as u64;
     let on_page = OnPage::of(page, &mut steps);
+    // Looked at once for each shape, however many rows are from it.
+    let mut outlines: HashMap<u32, bool> = HashMap::new();
     for row in &page.connects {
         if let Some((begin, said)) = said_from(row, Role::Line, &on_page) {
+            let outline = *outlines.entry(row.from_sheet).or_insert_with(|| on_page.draws_an_outline(row.from_sheet));
             let end = &mut out.entry(row.from_sheet).or_default()[usize::from(!begin)];
-            // An element says one place for an end: the first.
-            if end.is_none() && (row.to_part.is_some() || named_cell(row).is_some()) {
+            // An element says one place for an end: the first. An outline along a route is written as the path it draws, so no element glues its ends and their formulas are the drawing's.
+            if end.is_none() && !outline && (row.to_part.is_some() || named_cell(row).is_some()) {
                 *end = Some(EndGlue::of(&said));
             }
         }

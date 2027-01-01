@@ -14,6 +14,8 @@ pub(crate) struct EndPart {
     pub width: f64,
     /// `LineCap`.
     pub cap: u8,
+    /// The outline is a hairline, whatever the line's width: a stroke of no weight in a scaled end of another master.
+    pub thinnest: bool,
 }
 
 impl EndPart {

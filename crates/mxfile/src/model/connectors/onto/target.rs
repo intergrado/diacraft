@@ -6,7 +6,7 @@ use diacraft_doc::{Cell, Row, Section, round9};
 
 use super::Axes;
 use crate::error::DrawioError;
-use crate::model::connectors::ends::{End, Glue, Which};
+use crate::model::connectors::ends::{End, Given, Glue, Which};
 use crate::model::connectors::labels::Way;
 use crate::model::connectors::perimeter::Xf;
 use crate::model::connectors::points::{self, Base, Grid};
@@ -70,16 +70,19 @@ impl Target {
         Ok(Target { id, bounds, middle, axes, grid: Grid::new(&Base::None, &xf), rows: Vec::new(), middle_row: None })
     }
 
-    /// The end `which` of a connector of `style` on this one: fixed at its `exitX` and `exitY` (or `entryX` and `entryY`) shares of the box of the points, else floating at the middle.
-    /// Glued by point glue to a row of this connector, an old one of its own kind within half a px of the place or a new one. `None` for a connector that has all the rows it takes.
-    pub(in crate::model) fn place(&mut self, reading: &mut Reading<'_>, style: &Style, which: Which) -> Result<Option<End>, DrawioError> {
+    /// The end `which` of a connector of `style` on this one: at its `exitX` and `exitY` (or `entryX` and `entryY`) shares of the box of the points where its perimeter is off, else
+    /// at the middle of the way (S-R65 point 6). Glued by point glue to a row of this connector, an old one of its own kind within half a px of the place or a new one. `None` for a
+    /// connector that has all the rows it takes.
+    pub(in crate::model) fn place(&mut self, reading: &mut Reading<'_>, style: &Style, which: Which) -> Result<Option<Given>, DrawioError> {
         reading.charge(Unit::ModelItems, 8)?;
-        let (keys, offsets) = match which {
-            Which::Source => ((Key::ExitX, Key::ExitY), (Key::ExitDx, Key::ExitDy)),
-            Which::Target => ((Key::EntryX, Key::EntryY), (Key::EntryDx, Key::EntryDy)),
+        let (keys, offsets, perimeter) = match which {
+            Which::Source => ((Key::ExitX, Key::ExitY), (Key::ExitDx, Key::ExitDy), Key::ExitPerimeter),
+            Which::Target => ((Key::EntryX, Key::EntryY), (Key::EntryDx, Key::EntryDy), Key::EntryPerimeter),
         };
-        let (at, place) = match (style.num(keys.0), style.num(keys.1)) {
-            (Some(x), Some(y)) => {
+        let shares = style.num(keys.0).zip(style.num(keys.1));
+        let floats = shares.is_none();
+        let (at, place) = match shares.filter(|_| !style.flag(perimeter)) {
+            Some((x, y)) => {
                 let (dx, dy) = (style.num(offsets.0).unwrap_or(0.0), style.num(offsets.1).unwrap_or(0.0));
                 let at = Pt { x: clamp_px(self.bounds.x + x * self.bounds.width + dx), y: clamp_px(self.bounds.y + y * self.bounds.height + dy) };
                 let local = self.axes.local(at);
@@ -89,7 +92,8 @@ impl Target {
             }
             _ => (self.middle, Place::Middle),
         };
-        let end = |at, ix| Some(End { at, glue: Glue::Point(self.id, ix), axis: None, placed: true });
+        let (id, around) = (self.id, self.bounds);
+        let end = |at, ix| Some(Given { end: End { at, glue: Glue::Point(id, ix), axis: None, placed: true }, around, floats });
         match place {
             Place::Middle => {
                 if let Some(ix) = self.middle_row {

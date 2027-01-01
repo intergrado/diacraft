@@ -6,4 +6,6 @@
     clippy::cast_precision_loss,
     reason = "the tests cast bounded counts, sizes and byte values"
 )]
+mod deep_groups;
 mod fuzz;
+mod labels;

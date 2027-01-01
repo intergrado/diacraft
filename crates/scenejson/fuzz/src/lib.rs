@@ -2,7 +2,11 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 #![forbid(unsafe_code)]
 #![expect(clippy::unwrap_used, clippy::panic, reason = "fuzz invariants deliberately fail the harness")]
-use diacraft_scenejson::{Limits, ReadWork, read_counted};
+use diacraft_scenejson::{
+    Limits, ReadWork,
+    picture::{self, Picture},
+    read_counted,
+};
 use serde_json::json;
 const SEED: &[u8] = br#"{"type":"excalidraw","version":2,"elements":[{"id":"a","type":"rectangle","x":0,"y":0,"width":96,"height":96}]}"#;
 fn limits() -> Limits {
@@ -44,6 +48,14 @@ pub fn seed_document() -> diacraft_doc::Document {
 }
 pub fn exercise_read(data: &[u8]) {
     check(data);
+    // The framing of a picture, and what it carries: a mutation reaches the envelope without mending a checksum first.
+    let within = limits();
+    for candidate in [picture::find(data), Some(Picture::Png(data)), Some(Picture::Svg(data)), Some(Picture::LegacySvg(data))].into_iter().flatten() {
+        if let Ok(scene) = candidate.decode(&within) {
+            assert!(scene.len() <= within.max_file_bytes);
+            check(&scene);
+        }
+    }
     if let Some((&mode, rest)) = data.split_first() {
         let mut seed = SEED.to_vec();
         let at = usize::from(mode) % seed.len();

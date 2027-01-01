@@ -18,7 +18,7 @@ const SHAPE: &str = r#"<Shape ID="17" Name="Legacy triangle" Type="Shape">
 
 const MASTERS: &str = "<Masters><Master ID='2' NameU='Box' Name='Box' Prompt='p'><Shapes><Shape ID='5' Type='Shape'/></Shapes></Master></Masters>";
 
-fn document(contents: &str) -> String {
+pub(crate) fn document(contents: &str) -> String {
     format!(r#"<?xml version="1.0"?><VisioDocument xmlns="{NAMESPACE}">{contents}</VisioDocument>"#)
 }
 
@@ -66,6 +66,53 @@ fn a_drawing_and_a_template_open_as_new_drawings() {
         assert_eq!(dir.read(name), xml.as_bytes());
         run(&mut s, "file.open", json!({"path": copy}));
         assert_eq!(crate::draw::shapes::edit::num(s.document().unwrap(), 17, "PinX"), 7.0);
+    }
+}
+
+/// A page whose sheet gives no size has one at the open, so it can be drawn out and saved as an OpenDocument drawing.
+#[test]
+fn a_page_without_a_size_is_exported_and_saved() {
+    let dir = Dir::new();
+    let unsized_page = format!(
+        "<Pages><Page ID='1' NameU='P' Name='P'><PageSheet><PageProps><PageScale>1</PageScale></PageProps></PageSheet>\
+         <Shapes>{SHAPE}</Shapes></Page></Pages>"
+    );
+    let path = dir.write("a.vdx", document(&unsized_page).as_bytes());
+    let mut s = Session::isolated();
+    run(&mut s, "file.open", json!({"path": path}));
+    run(&mut s, "file.export", json!({"path": dir.path("a.svg")}));
+    assert!(String::from_utf8(dir.read("a.svg")).unwrap().contains("<svg"));
+    let saved = dir.path("a.odg");
+    run(&mut s, "file.save_as", json!({"path": saved}));
+    run(&mut s, "file.open", json!({"path": saved}));
+    let (width, height) = page_sides(&s);
+    assert!((width - 11.0).abs() < 1.0e-3 && (height - 8.5).abs() < 1.0e-3, "{width} by {height}");
+}
+
+/// The width and the height of the first page's sheet, as its numbers; a side with no number is NaN, which is near no length.
+fn page_sides(s: &Session) -> (f64, f64) {
+    let sheet = &s.document().unwrap().page(1).unwrap().sheet;
+    let side = |name: &str| sheet.cell(name).and_then(|cell| cell.value.as_ref()).and_then(diacraft_doc::Value::number).unwrap_or(f64::NAN);
+    (side("PageWidth"), side("PageHeight"))
+}
+
+/// The sides of a page drawn 1 to 48 are as large as its paper needs, and stay so through a save in each format.
+#[test]
+fn a_scaled_page_without_a_size_keeps_it_through_every_save() {
+    let dir = Dir::new();
+    let scaled_page = format!(
+        "<Pages><Page ID='1' NameU='P' Name='P'><PageSheet><PageProps><PageWidth/><PageHeight/><PageScale>1</PageScale>\
+         <DrawingScale>48</DrawingScale></PageProps></PageSheet><Shapes>{SHAPE}</Shapes></Page></Pages>"
+    );
+    let path = dir.write("a.vdx", document(&scaled_page).as_bytes());
+    for extension in ["diacraft", "vsdx", "odg"] {
+        let mut s = Session::isolated();
+        run(&mut s, "file.open", json!({"path": path}));
+        let saved = dir.path(&format!("a.{extension}"));
+        run(&mut s, "file.save_as", json!({"path": saved}));
+        run(&mut s, "file.open", json!({"path": saved}));
+        let (width, height) = page_sides(&s);
+        assert!((width - 528.0).abs() < 1.0e-2 && (height - 408.0).abs() < 1.0e-2, "{extension}: {width} by {height}");
     }
 }
 
@@ -301,6 +348,32 @@ fn an_inherited_text_cell_saved_empty_takes_the_master_s() {
     assert_eq!(widths(&s), (3.0, 3.0, 1.5));
 }
 
+/// A cell whose whole text is U+E000 alone holds the empty text, so formulas that read it get empty text and not the number 0.
+#[test]
+fn a_property_of_a_lone_empty_control_character_gives_formulas_the_empty_text() {
+    let dir = Dir::new();
+    let shape = "<Shape ID='7' Type='Shape'><Prop NameU='p'><Value>&#xE000;</Value></Prop>\
+        <User NameU='u'><Value F='LEN(Prop.p)'/><Prompt F='Prop.p&amp;\"x\"'/></User></Shape>";
+    let document_sheet = "<DocumentSheet><User NameU='edit'><Value>0</Value></User></DocumentSheet>";
+    let path = dir.write("a.vdx", document(&format!("{document_sheet}{}", page(shape))).as_bytes());
+    let results = |s: &mut Session| {
+        let len = run(s, "sheet.cell", json!({"page": 1, "id": 7, "cell": "User.u.Value"}));
+        let joined = run(s, "sheet.cell", json!({"page": 1, "id": 7, "cell": "User.u.Prompt"}));
+        (len["value"].as_f64(), joined["value"].as_str().map(str::to_owned))
+    };
+    let mut s = Session::isolated();
+    run(&mut s, "file.open", json!({"path": path}));
+    assert_eq!(results(&mut s), (Some(0.0), Some("x".to_owned())));
+    run(&mut s, "sheet.set_cell", json!({"document": true, "cell": "User.edit.Value", "formula": "1"}));
+    assert_eq!(results(&mut s), (Some(0.0), Some("x".to_owned())));
+    let saved = dir.path("a.vsdx");
+    run(&mut s, "file.save_as", json!({"path": saved}));
+    run(&mut s, "file.open", json!({"path": saved}));
+    assert_eq!(results(&mut s), (Some(0.0), Some("x".to_owned())));
+    run(&mut s, "sheet.set_cell", json!({"document": true, "cell": "User.edit.Value", "formula": "2"}));
+    assert_eq!(results(&mut s), (Some(0.0), Some("x".to_owned())));
+}
+
 /// The drawing goes out as each type an import is saved as, and comes back with its shape, its master and its text.
 #[test]
 fn a_drawing_saves_as_the_types_a_new_one_does() {
@@ -318,4 +391,23 @@ fn a_drawing_saves_as_the_types_a_new_one_does() {
         let parts = &page.shapes.get(0).unwrap().text.as_ref().unwrap().parts;
         assert!(parts.contains(&TextPart::Chars("Legacy & editable".into())), "{extension}: {parts:?}");
     }
+}
+
+/// A shape that states no width or height opens with no message and is written into the package's page as one inch by one inch.
+#[test]
+fn a_shape_with_no_size_is_saved_one_inch_square() {
+    let dir = Dir::new();
+    let shape = "<Shape ID='5' Type='Shape'><XForm><PinX>3</PinX><PinY>4</PinY></XForm><Text>Walls</Text></Shape>";
+    let path = dir.write("a.vdx", document(&page(shape)).as_bytes());
+    let mut s = Session::isolated();
+    let reply = run(&mut s, "file.open", json!({"path": path}));
+    assert_eq!((&reply["imported"]["notes"], &reply["file"]["warning_count"]), (&json!([]), &json!(0)), "{reply}");
+    run(&mut s, "file.save_as", json!({"path": dir.path("a.vsdx")}));
+    let package = diacraft_opc::Package::read(&dir.read("a.vsdx"), &diacraft_opc::Limits::default()).expect("a package");
+    let part = package.part(concat!("/vis", "io/pages/page1.xml")).expect("a page part");
+    let root = diacraft_opc::xml::parse(part).expect("XML");
+    let shapes = root.elements().find(|el| el.local() == "Shapes").expect("the shapes");
+    let written = shapes.elements().find(|el| el.attr("ID") == Some("5")).expect("the shape");
+    let cell = |name: &str| written.elements().find(|el| el.local() == "Cell" && el.attr("N") == Some(name)).and_then(|el| el.attr("V"));
+    assert_eq!(["Width", "Height", "LocPinX", "LocPinY"].map(cell), [Some("1"), Some("1"), Some("0"), Some("0")]);
 }

@@ -2,5 +2,6 @@
 //! (`cells.rs`).
 
 pub(crate) mod cells;
+pub(crate) mod label_widths;
 pub(crate) mod names;
 pub(crate) mod units;

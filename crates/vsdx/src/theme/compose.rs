@@ -27,7 +27,7 @@ const CONNECTORS: Group = Group {
 };
 
 /// The number a colour scheme holds when a master gives it.
-const CUSTOM_SCHEME: &str = "65535";
+pub(super) const CUSTOM_SCHEME: &str = "65535";
 
 /// The most lists of colour variants taken out of one colour scheme. A part holds one.
 const MAX_VARIANT_LISTS: usize = 16;
@@ -41,8 +41,8 @@ struct Group {
 }
 
 /// A parsed theme part, and the namespaces in force inside its `a:themeElements`.
-struct Parsed {
-    root: El,
+pub(super) struct Parsed {
+    pub(super) root: El,
     /// The place of `a:themeElements` among the root's children.
     at: usize,
     scope: Scope,
@@ -70,7 +70,7 @@ fn refused(why: &'static str) -> ThemeWriteError {
     ThemeWriteError::Unwritable(why)
 }
 
-fn parse(bytes: &[u8]) -> Result<Parsed, ThemeWriteError> {
+pub(super) fn parse(bytes: &[u8]) -> Result<Parsed, ThemeWriteError> {
     let root = parse_with(bytes, &XmlLimits::default()).map_err(|_| refused("a theme part that is not XML we accept"))?;
     if !root.is("theme") {
         return Err(refused("a part that is no theme part"));
@@ -312,7 +312,7 @@ pub fn compose_colour_scheme(base: &[u8], donor: &[u8]) -> Result<Vec<u8>, Theme
 }
 
 /// `root` as bytes, with what stands before and after the root element of `base`.
-fn written_over(base: &[u8], root: &El) -> Result<Vec<u8>, ThemeWriteError> {
+pub(super) fn written_over(base: &[u8], root: &El) -> Result<Vec<u8>, ThemeWriteError> {
     let (prolog, epilog) = match split_document(base) {
         Some((start, end)) => (base.get(..start).unwrap_or_default(), base.get(end..).unwrap_or_default()),
         None => (&[][..], &[][..]),

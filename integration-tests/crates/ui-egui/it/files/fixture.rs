@@ -13,7 +13,7 @@ use diacraft_testkit::package::{MasterSpec, PageSpec, Pkg, VsdxBuilder, cell, ce
 const ROOT_STYLE: &str = r##"<StyleSheet ID="0" NameU="No Style" Name="No Style"><Cell N="EnableFillProps" V="1"/><Cell N="EnableLineProps" V="1"/><Cell N="EnableTextProps" V="1"/><Cell N="FillPattern" V="1"/><Cell N="FillForegnd" V="#FFFFFF"/><Cell N="FillBkgnd" V="#000000"/><Cell N="FillForegndTrans" V="0"/><Cell N="FillBkgndTrans" V="0"/><Cell N="LinePattern" V="1"/><Cell N="LineColor" V="#000000"/><Cell N="LineColorTrans" V="0"/><Cell N="LineWeight" V="0.01"/><Cell N="LineCap" V="0"/><Cell N="Rounding" V="0"/><Cell N="BeginArrow" V="0"/><Cell N="EndArrow" V="0"/><Cell N="BeginArrowSize" V="2"/><Cell N="EndArrowSize" V="2"/><Cell N="ShdwPattern" V="0"/><Cell N="ShapeShdwType" V="0"/><Cell N="ShapeShdwScaleFactor" V="1"/><Cell N="ShapeShdwOffsetX" V="0"/><Cell N="ShapeShdwOffsetY" V="0"/><Cell N="ShapeShdwShow" V="2"/><Cell N="FillGradientEnabled" V="0"/><Cell N="LineGradientEnabled" V="0"/><Cell N="RotateGradientWithShape" V="1"/><Cell N="DisplayMode" V="2"/><Cell N="VerticalAlign" V="1"/><Cell N="LeftMargin" V="0"/><Cell N="RightMargin" V="0"/><Cell N="TopMargin" V="0"/><Cell N="BottomMargin" V="0"/><Cell N="DefaultTabStop" V="0.5"/><Cell N="TextBkgnd" V="0"/><Cell N="TextBkgndTrans" V="0"/></StyleSheet>"##;
 
 /// The windows part: the grid and the rulers on, as a file that was saved so would hold them.
-pub const WINDOWS_PART: &str = r#"<?xml version="1.0" encoding="utf-8"?><Windows ClientWidth="1280" ClientHeight="720"><Window ID="0" WindowType="Drawing" WindowState="1073741824" ViewScale="-1"><ShowRulers>1</ShowRulers><ShowGrid>1</ShowGrid></Window></Windows>"#;
+pub const WINDOWS_PART: &str = r#"<?xml version="1.0" encoding="utf-8"?><Windows xmlns="http://schemas.microsoft.com/office/visio/2012/main" ClientWidth="1280" ClientHeight="720"><Window ID="0" WindowType="Drawing" WindowState="1073741824" ViewScale="-1"><ShowRulers>1</ShowRulers><ShowGrid>1</ShowGrid></Window></Windows>"#;
 
 /// What the label of `labelled_vsdx` is in the file: two runs (the first bold, the second italic) and a field after them. The window's text box
 /// holds `abcd`, and the field `3` is shown beside it and not typed into.
@@ -352,13 +352,24 @@ pub fn off_middle_points_vsdx() -> Vec<u8> {
     page_with(&[pointed(1, 2.0, 2.0, (0.3, 0.0)), pointed(2, 5.0, 5.0, (0.7, 1.0))].concat())
 }
 
-/// A page with a horizontal guide (10) at y = 5 (a page shape of `Type="Guide"`, its line through its pin along its angle 0), a box (2) whose
-/// `Connect` row from `AlignBottom` (part 4) holds it to the guide, and a box (3) whose row from `BeginX` (part 9, a line's begin) names the guide and
-/// holds no box to it: what a guide's drag carries is the shapes of parts 1 to 6 alone.
+/// A page with a horizontal guide (10) at y = 5 (a page shape of `Type="Guide"`, its line through its pin along its angle 0), a box (2) that the
+/// guide holds by its bottom, with the alignment cells and the `Connect` row from `AlignBottom` (part 4) that a file has for it, and a box (3)
+/// whose row from `BeginX` (part 9, a line's begin) names the guide and holds no box to it.
 pub fn guide_rows_vsdx() -> Vec<u8> {
     let line = r#"<Section N="Geometry" IX="0"><Cell N="NoFill" V="1"/><Row T="InfiniteLine" IX="1"><Cell N="X" V="0"/><Cell N="Y" V="0"/><Cell N="A" V="1"/><Cell N="B" V="0"/></Row></Section>"#;
     let guide = shape_with(10, r#" Type="Guide""#, &[placed(0.0, 5.0, 0.0, 0.0), cell("Angle", "0"), line.to_owned()].concat());
-    let shapes = [guide, boxed(2, 2.0, 5.0, 1.0, 1.0), boxed(3, 6.0, 5.0, 1.0, 1.0)].concat();
+    let on_guide = |function: &str| format!("{function}(Sheet.10!PinX,Sheet.10!PinY,Sheet.10!Angle,2.5 DL,5.5 DL,Sheet.10!Angle+90 deg)");
+    let markers = ["AlignLeft", "AlignRight", "AlignMiddle", "AlignTop"].map(|name| cell_f(name, "1", "_MARKER(1)")).concat();
+    let held = [
+        cell_f("PinX", "2", "LocPinX+AlignCenter-Width/2"),
+        cell_f("PinY", "5", "LocPinY+AlignBottom"),
+        [("Width", "1"), ("Height", "1"), ("LocPinX", "0"), ("LocPinY", "0")].map(|(name, value)| cell(name, value)).concat(),
+        cell_f("AlignCenter", "2.5", &on_guide("INTERSECTX")),
+        cell_f("AlignBottom", "5", &on_guide("INTERSECTY")),
+        markers,
+        rectangle(1.0, 1.0),
+    ];
+    let shapes = [guide, shape(2, &held.concat()), boxed(3, 6.0, 5.0, 1.0, 1.0)].concat();
     let connects = r#"<Connect FromSheet="2" FromCell="AlignBottom" FromPart="4" ToSheet="10" ToCell="Angle" ToPart="4"/><Connect FromSheet="3" FromCell="BeginX" FromPart="9" ToSheet="10" ToCell="Angle" ToPart="4"/>"#;
     VsdxBuilder::new().styles(ROOT_STYLE).page(PageSpec::new(1, "Guides").sheet(&page_sheet(11.0, 8.5)).shapes(&shapes).connects(connects)).build()
 }
@@ -527,7 +538,7 @@ pub fn many_masters_vsdx(n: u32) -> Vec<u8> {
     builder.build()
 }
 
-/// A drawing of one page with a shape whose `Width` is guarded: the engine refuses a size for it.
+/// A drawing of one page with shape 1 whose `Width` a `GUARD` holds, and shape 2 whose width is locked.
 pub fn guarded_width_vsdx() -> Vec<u8> {
     let guarded = shape(
         1,
@@ -542,7 +553,8 @@ pub fn guarded_width_vsdx() -> Vec<u8> {
         ]
         .concat(),
     );
-    VsdxBuilder::new().styles(ROOT_STYLE).page(PageSpec::new(1, "Guarded").sheet(&page_sheet(11.0, 8.5)).shapes(&guarded)).build()
+    let locked = shape(2, &[placed(6.0, 3.0, 2.0, 1.0), cell("LockWidth", "1"), rectangle(2.0, 1.0)].concat());
+    VsdxBuilder::new().styles(ROOT_STYLE).page(PageSpec::new(1, "Guarded").sheet(&page_sheet(11.0, 8.5)).shapes(&[guarded, locked].concat())).build()
 }
 
 /// A drawing of one page with a shape that has a custom fill pattern (which the renderer draws solid and says so).

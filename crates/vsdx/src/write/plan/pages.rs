@@ -1,10 +1,11 @@
 //! The phases of the pages' save: the pictures new to page parts, then the parts of the pages that changed.
 
+use diacraft_doc::formula_glue::CONNECTS_KEY;
 use diacraft_doc::package::around_shapes;
 use diacraft_doc::{Page, ShapeList};
 use diacraft_opc::name::fold;
 
-use crate::write::trees::build::page_attrs;
+use crate::write::trees::build::{page_attrs, rest_of};
 use crate::write::trees::par::Rewrite;
 use crate::write::{Plan, R, WriteError};
 
@@ -18,17 +19,25 @@ impl Plan<'_> {
     /// **A picture new to a page part the file has gets a row of the part and a part** (`page_rows`), and an object that came back its own row and its part (`object_parts/back.rs`): for each page of
     /// the model, the shapes its patched part is given, with the rows of the pictures named, and `None` where there are none.
     pub(super) fn dress_pages(&mut self, pages: &Matched<'_, Page>) -> R<Vec<Option<ShapeList>>> {
-        let mut dressed: Vec<Option<ShapeList>> = Vec::with_capacity(pages.now.len());
+        let mut found: Vec<Option<(&Page, String)>> = Vec::with_capacity(pages.now.len());
         for (j, p) in pages.now.iter().enumerate() {
-            let found =
-                pages.places.get(j).copied().flatten().and_then(|i| Some((pages.base.get(i)?, self.base_page_parts.get(i).cloned().flatten()?)));
+            let place = pages.places.get(j).copied().flatten();
+            let there = place.and_then(|i| Some((*pages.base.get(i)?, self.base_page_parts.get(i).cloned().flatten()?)));
+            // Which part each page has is known before the first is dressed: whether the file holds the object of a frame is asked of all pages at once (`held_frames.rs`).
+            if let Some((_, part)) = &there {
+                self.page_part.insert(p.id, part.clone());
+            }
+            found.push(there);
+        }
+        let mut dressed: Vec<Option<ShapeList>> = Vec::with_capacity(pages.now.len());
+        for (p, found) in pages.now.iter().zip(found) {
             dressed.push(match found {
                 Some((old, part)) if old.shapes != p.shapes => {
                     // A row an undo needs again is made first, an object's before a picture's, so that no new picture takes its `Id`. The shapes then carry the `Id`s the pictures' rows were
                     // given, with the prefix `r`.
                     let objects = self.restore_object_rows(&part, p.part_name.as_deref(), &around_shapes(&p.ext), (&old.shapes, &p.shapes))?;
                     let (made, restored) = self.restore_picture_rows(&part, &old.shapes, &p.shapes)?;
-                    let dressed = self.dress_new_pictures(&part, &old.shapes, restored.as_ref().unwrap_or(&p.shapes))?;
+                    let dressed = self.dress_new_pictures(&part, (false, p.id), &old.shapes, restored.as_ref().unwrap_or(&p.shapes))?;
                     match dressed.or(restored) {
                         Some(shapes) => Some(shapes),
                         None if made || objects => Some(p.shapes.clone()),
@@ -71,7 +80,7 @@ impl Plan<'_> {
             return Ok(Step::Same);
         }
         // **A part patched is an edit when its patch changes its bytes** (`rewrite_all`): a page whose shapes differ from the file's model only where the two say one thing (a
-        // picture the drawing holds by its bytes, which the file names by a row: `patch::shows_the_same`) is patched to the bytes it has, and a save that is no edit stamps no time and no name.
+        // picture the drawing holds by its bytes, which the file names by a row: `picture_change`) is patched to the bytes it has, and a save that is no edit stamps no time and no name.
         if background {
             self.edited = true;
         }
@@ -90,6 +99,7 @@ impl Plan<'_> {
             root: "PageContents",
             shapes: (&old.shapes, given.unwrap_or(&new.shapes)),
             connects: (&old.connects, &new.connects),
+            kept: (rest_of(&old.ext, CONNECTS_KEY), rest_of(&new.ext, CONNECTS_KEY)),
             rels_made: given.is_some(),
             anew: false,
         });

@@ -13,7 +13,7 @@ A style changes how the positions of a chart look. It does not change who report
 2. On the Org Chart tab, choose [Card Styles](ctl:OrgChartCardStyles).
 3. Choose a style. The style that the chart wears has a mark.
 
-The style goes on every position of the page and on the lines that join them. One [Cmd+Z](key:Cmd+Z) takes it back. Use the arrow keys to walk through the styles and press [Enter](key:Enter) to apply the one that has the outline.
+The style goes on every position of the page and on the lines that join them. One [Ctrl+Z](key:Cmd+Z) takes it back. Use the arrow keys to walk through the styles and press [Enter](key:Enter) to apply the one that has the outline.
 
 ## Go back to the default look
 
@@ -47,7 +47,7 @@ It is also not applied if it would replace a fill gradient of more than 256 stop
 ## What a saved file keeps
 
 - A DiaCraft drawing, a `.vsdx` drawing and an `.odg` drawing keep the style and the pictures, and you can change the style again.
-- In a drawing that you opened from an `.odg`, a picture that you add to a position, change or delete cannot be saved into an `.odg`. A message says so and the file is not changed. Use Save As to save the drawing as a DiaCraft drawing or as `.vsdx`.
-- In a chart made with DiaCraft 0.2.5 or earlier, each position is one shape. An `.odg` cannot hold such a position with a picture. Delete the picture, or save the drawing as a DiaCraft drawing or as `.vsdx`.
+- A `.fodg` file cannot hold a position with a picture. A message says so and the file is not changed. Use Save As to save the drawing as an `.odg`, a DiaCraft drawing or a `.vsdx`.
+- In a chart made with DiaCraft 0.2.5 or earlier, each position is one shape. An `.odg` holds such a position with a picture as a picture, with its words in the image.
 
 A program or a script can use [orgchart.change_style](cmd:orgchart.change_style), and [orgchart.styles](cmd:orgchart.styles) lists the styles.

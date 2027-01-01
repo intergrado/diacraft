@@ -8,19 +8,26 @@ mod caches;
 mod carry;
 mod editable;
 mod id;
+mod marks;
+mod recovery;
+mod reopening;
 mod snapshot;
+mod steps;
+mod trial;
 mod windows;
 
 pub use editable::EditableStencil;
 pub use windows::MasterWindow;
 
 use caches::Caches;
+use marks::Marking;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use diacraft_doc::Document;
+use diacraft_doc::{COUNTED_ID_LIMIT, Document, MasterMark};
 
 use super::held::Held;
+use super::saving::Forms;
 use super::{Session, State};
 
 use crate::error::{Result, failed, shown};
@@ -29,6 +36,7 @@ use crate::history::History;
 use crate::stencil::MAX_OPEN_STENCILS;
 
 pub(crate) use id::{DocId, DocKind};
+pub(crate) use reopening::Reopened;
 pub(super) use snapshot::SideSnapshot;
 
 /// The most master windows open at once.
@@ -44,10 +52,11 @@ pub(crate) const SIDE_HISTORY_BYTES: u64 = 32 * 1024 * 1024;
 pub(crate) const SAVE_WORDS: &str = "A master window is saved with its drawing: close it with Update or not, then save the drawing.";
 
 /// Why `file.new` and `file.open` are refused while a master window of the drawing is open.
-pub(crate) const REPLACE_WORDS: &str = "A master window of this drawing is open: close it with Update or not, then open another drawing.";
+pub(crate) const REPLACE_WORDS: &str =
+    crate::said!("A master window of this drawing is open: close it with Update or not, then open another drawing.");
 
 /// Why `file.new` and `file.open` are refused while a master window is the active document.
-pub(crate) const ACTIVE_WORDS: &str = "A master window is active: close it with Update or not, then open another drawing.";
+pub(crate) const ACTIVE_WORDS: &str = crate::said!("A master window is active: close it with Update or not, then open another drawing.");
 
 /// Why a page command is refused in a master window.
 pub(crate) const PAGES_WORDS: &str = "A master window has exactly one page: add, copy, move and delete pages in the drawing.";
@@ -61,6 +70,8 @@ pub(crate) struct SideInfo {
     pub owner: Option<DocId>,
     /// For a master window, the master's `ID` in its owner.
     pub master: Option<u32>,
+    /// For a master window, which master it is: another may have that `ID` after an Undo.
+    pub mark: MasterMark,
 }
 
 /// One document of the session. The active one's state and caches are the session's, so both are `None` here.
@@ -86,8 +97,8 @@ pub(super) struct Side {
 pub(crate) enum SideKind {
     /// A stencil open for editing, with its id in `stencil.list`.
     Stencil { id: String },
-    /// A master window of the master `master` of `owner`.
-    Master { owner: DocId, master: u32 },
+    /// A master window of the master of `owner` with the `ID` `master` and the mark `mark`.
+    Master { owner: DocId, master: u32, mark: MasterMark },
 }
 
 /// A side document to add: what it is, its title and its state.
@@ -133,6 +144,11 @@ impl Side {
     /// The state of the parked document `id`.
     fn parked(&self, id: &DocId) -> Option<&State> {
         self.slot(id).and_then(|slot| slot.state.as_ref())
+    }
+
+    /// The states of the parked documents.
+    pub(super) fn states_mut(&mut self) -> impl Iterator<Item = &mut State> {
+        self.slots.iter_mut().filter_map(|slot| slot.state.as_mut())
     }
 
     /// What the parked documents' counts add up to.
@@ -224,20 +240,24 @@ impl State {
             baseline: None,
             given_ids,
             clipboard: None,
+            copied: 0,
             incoming: None,
-            linked: None,
             held,
             opened: 0,
             baseline_extra: 0,
             read_counted: false,
             untitled_stencil: false,
+            forms: Forms::default(),
+            carried: Arc::default(),
+            mark: Arc::default(),
+            watch: None,
         }
     }
 
     /// This state with the shapes of `page` counted as given up to `highest`: no shape the document gets later has an `ID` of `highest` or below (the `ID`s a master window gives start
     /// above the master's highest).
     pub(crate) fn with_ids_above(mut self, page: u32, highest: u32) -> State {
-        self.given_ids.insert(page, highest);
+        self.raise_mark(page, highest.min(COUNTED_ID_LIMIT));
         self
     }
 
@@ -262,7 +282,7 @@ impl State {
     }
 
     /// What this document adds to the session's hold on the process's ledger, as the session publishes it: its count less what the open file holds and the model a save keeps.
-    fn published(&self) -> u64 {
+    pub(super) fn published(&self) -> u64 {
         self.held.bytes.saturating_sub(self.opened).saturating_sub(self.baseline_extra)
     }
 }
@@ -283,23 +303,19 @@ impl Session {
         id == &self.side.active || self.side.slot(id).is_some()
     }
 
-    /// The master window of master `master` of `owner`, if one is open.
-    pub(crate) fn master_window_of(&self, owner: &DocId, master: u32) -> Option<DocId> {
-        let slot = self
-            .side
-            .slots
-            .iter()
-            .find(|slot| slot.id.kind() == DocKind::Master && slot.info.owner.as_ref() == Some(owner) && slot.info.master == Some(master));
-        slot.map(|slot| slot.id.clone())
-    }
-
     /// What the side document `id` is called and where it came from: for a master window, its owner and master.
     pub(crate) fn side_info(&self, id: &DocId) -> Option<SideInfo> {
         self.side.slot(id).map(|slot| slot.info.clone())
     }
 
+    /// The documents of the session, the active one first.
+    pub(super) fn document_ids(&self) -> impl Iterator<Item = DocId> + '_ {
+        let parked = self.side.slots.iter().map(|slot| &slot.id).filter(|id| **id != self.side.active);
+        std::iter::once(&self.side.active).chain(parked).cloned()
+    }
+
     /// The state of the document `id`, parked or active.
-    fn state_of(&self, id: &DocId) -> Option<&State> {
+    pub(super) fn state_of(&self, id: &DocId) -> Option<&State> {
         if id == &self.side.active { self.state.as_ref() } else { self.side.parked(id) }
     }
 
@@ -337,11 +353,15 @@ impl Session {
         if self.state.is_none() {
             return Err(failed(cmd, "no document open"));
         }
+        let mark = match &kind {
+            SideKind::Master { mark, .. } => mark.clone(),
+            SideKind::Stencil { .. } => MasterMark::default(),
+        };
         let (id, owner, master) = self.side_identity(cmd, kind)?;
         state.history.set_limits(SIDE_HISTORY_STEPS, SIDE_HISTORY_BYTES);
         // The page index of the new document holds on this session's budget.
         let _budget = self.budget.enter();
-        self.side.insert(id.clone(), SideInfo { title, owner, master }, state, Caches::fresh());
+        self.side.insert(id.clone(), SideInfo { title, owner, master, mark }, state, Caches::fresh());
         self.publish_held();
         Ok(id)
     }
@@ -360,12 +380,13 @@ impl Session {
                 if self.side.count(DocKind::Stencil) >= MAX_OPEN_STENCILS {
                     return Err(failed(
                         cmd,
+                        // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
                         format!("{MAX_OPEN_STENCILS} stencils are open, and that is the most: close one with stencil.close first"),
                     ));
                 }
                 Ok((doc, None, None))
             }
-            SideKind::Master { owner, master } => {
+            SideKind::Master { owner, master, .. } => {
                 if owner.kind() == DocKind::Master || (owner.kind() == DocKind::Stencil && self.side.slot(&owner).is_none()) {
                     return Err(failed(cmd, format!("A master window belongs to the drawing or to an open stencil, and {owner} is neither.")));
                 }
@@ -381,6 +402,13 @@ impl Session {
     /// Takes the side document `id` out of the session, closing it (the active one first gives way to the drawing). A document with master windows open is refused in words. The caller
     /// decides what becomes of what the document held.
     pub(crate) fn side_take(&mut self, cmd: &str, id: &DocId) -> Result<Taken> {
+        let (_, state) = self.take_out(cmd, id)?;
+        let unsaved = state.is_unsaved();
+        Ok(Taken { doc: state.doc, unsaved, clean: state.clean })
+    }
+
+    /// [`Session::side_take`] → what the document was called and its whole state.
+    fn take_out(&mut self, cmd: &str, id: &DocId) -> Result<(SideInfo, State)> {
         if id.kind() == DocKind::Drawing {
             return Err(failed(cmd, "The drawing is not a side document: it is closed by opening another."));
         }
@@ -400,9 +428,8 @@ impl Session {
             self.side.clear();
         }
         self.publish_held();
-        let state = slot.state.ok_or_else(|| no_such(cmd, id))?;
-        let unsaved = state.is_unsaved();
-        Ok(Taken { doc: state.doc, unsaved, clean: state.clean })
+        self.settle_stencil_marks();
+        Ok((slot.info, slot.state.ok_or_else(|| no_such(cmd, id))?))
     }
 
     /// Makes `id` the active document, as `document.activate` does: the revision moves, so the window draws it. → whether the active document changed. A stencil is refused: it has no page to show.
@@ -420,23 +447,42 @@ impl Session {
 
     /// Runs `f` with the document `id` active, a stencil included, and makes the earlier document active again whatever `f` answers. The revision is left to what `f` does.
     ///
-    /// A stencil's listing is made again from its document once `f` has run and answered (`Session::relist_stencil`), so a command that changes a stencil leaves it to this.
+    /// A stencil's listing is made again from its document once `f` has run and answered (`Session::relist_stencil`), so a command that changes a stencil leaves it to this. Each step that `f`
+    /// makes in a stencil is a step of the drawing's history too (`side/marks.rs`).
     pub(crate) fn in_document<T>(&mut self, cmd: &str, id: &DocId, f: impl FnOnce(&mut Session) -> Result<T>) -> Result<T> {
-        let answer = self.run_in_document(cmd, id, f);
+        self.in_document_marked(cmd, id, Marking::Own, f)
+    }
+
+    /// [`Session::in_document`], where `marking` says what the steps are that `f` makes in a stencil.
+    fn in_document_marked<T>(&mut self, cmd: &str, id: &DocId, marking: Marking, f: impl FnOnce(&mut Session) -> Result<T>) -> Result<T> {
+        let answer = self.run_in_document(cmd, id, marking, f);
         if let (Ok(_), DocId::Stencil(stencil)) = (&answer, id) {
             self.relist_stencil(stencil);
         }
         answer
     }
 
-    fn run_in_document<T>(&mut self, cmd: &str, id: &DocId, f: impl FnOnce(&mut Session) -> Result<T>) -> Result<T> {
+    fn run_in_document<T>(&mut self, cmd: &str, id: &DocId, marking: Marking, f: impl FnOnce(&mut Session) -> Result<T>) -> Result<T> {
         let earlier = self.side.active.clone();
         if &earlier == id {
-            return if self.side_is_open(id) { f(self) } else { Err(no_such(cmd, id)) };
+            if !self.side_is_open(id) {
+                return Err(no_such(cmd, id));
+            }
+            let answer = f(self)?;
+            if self.side.active != earlier {
+                // An Undo opened a master's window and made it the active document.
+                self.switch_to(cmd, &earlier)?;
+            }
+            return Ok(answer);
         }
         self.switch_to(cmd, id)?;
+        let made = self.steps_made(id);
         let answer = f(self);
+        self.mark_steps(id, made, marking);
+        // A Redo may have closed the master's window that was active.
+        let earlier = if self.side_is_open(&earlier) { earlier } else { DocId::Drawing };
         let back = self.switch_to(cmd, &earlier);
+        self.settle_stencil_marks();
         match (answer, back) {
             (Ok(value), Ok(())) => Ok(value),
             (Err(refused), _) => Err(refused),
@@ -460,8 +506,8 @@ impl Session {
         let parked_caches = self.swap_caches(caches);
         if let Some(mut leaving) = self.state.take() {
             state.clipboard = leaving.clipboard.take();
+            state.copied = leaving.copied;
             state.incoming = leaving.incoming.take();
-            state.linked = leaving.linked.take();
             self.side.park(&from, leaving, parked_caches);
         }
         self.state = Some(state);

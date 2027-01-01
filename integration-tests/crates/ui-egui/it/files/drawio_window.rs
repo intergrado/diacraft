@@ -25,8 +25,8 @@ use crate::support::{Rest, TempDir, Window, call, controlled_with, press, run_co
 
 // ------------------------------------------------------------------------------------------------------------------------------------------------ the diagrams
 
-/// The right-angle style of draw.io's connectors.
-const RIGHT_ANGLE: &str = "edgeStyle=orthogonalEdgeStyle;";
+/// A right-angle connector of draw.io whose jetty is no number: the reader cannot draw its route, so the engine routes it and the card says so.
+const RIGHT_ANGLE: &str = "edgeStyle=orthogonalEdgeStyle;jettySize=x;";
 
 // ------------------------------------------------------------------------------------------------------------------------------------------------ the dialogs
 
@@ -48,8 +48,13 @@ fn edge(id: &str, style: &str, source: &str, target: &str) -> String {
     )
 }
 
+/// A picture that stands on the web, as shape `id` at (`x`, `y`): an open takes no picture from the network, and the card says so.
+fn web_picture(id: &str, x: f64, y: f64) -> String {
+    vtx(id, "shape=image;image=https://example.org/pump.png;", x, y, 60.0, 60.0)
+}
+
 /// A diagram that makes the card say several things: two boxes joined by a right-angle connector with no waypoints (which the engine routes), two shapes of a library DiaCraft does
-/// not have (shown as rectangles), a line end with no exact mark and a connector with line jumps.
+/// not have (shown as rectangles) and a picture that stands on the web.
 pub fn flow() -> Vec<u8> {
     let cells = [
         vtx("a", "rounded=1;", 80.0, 80.0, 120.0, 60.0),
@@ -58,6 +63,7 @@ pub fn flow() -> Vec<u8> {
         vtx("s2", "shape=mxgraph.aws4.resourceIcon;", 200.0, 260.0, 60.0, 60.0),
         edge("e1", RIGHT_ANGLE, "a", "b"),
         edge("e2", "endArrow=block;endFill=0;startArrow=ERmany;jumpStyle=arc;", "a", "s1"),
+        web_picture("p", 520.0, 260.0),
     ]
     .concat();
     mxfile(&[plain_page("Page-1", &cells)]).into_bytes()
@@ -86,6 +92,9 @@ fn long_card() -> Vec<u8> {
         "<mxCell id=\"x\" value=\"\" style=\"\" edge=\"1\" parent=\"1\" source=\"nobody\" target=\"a\"><mxGeometry relative=\"1\" as=\"geometry\"/></mxCell>".to_owned(),
         "<mxCell id=\"y\" value=\"\" style=\"\" vertex=\"1\" parent=\"missing\"><mxGeometry x=\"10\" y=\"10\" width=\"20\" height=\"20\" as=\"geometry\"/></mxCell>".to_owned(),
         "<mystery id=\"z\"/>".to_owned(),
+        web_picture("p", 520.0, 260.0),
+        // A link that runs an action of the program that wrote the file, which DiaCraft never does.
+        "<UserObject label=\"\" link=\"data:action/json,{}\" id=\"w\"><mxCell style=\"\" vertex=\"1\" parent=\"1\"><mxGeometry x=\"520\" y=\"80\" width=\"60\" height=\"40\" as=\"geometry\"/></mxCell></UserObject>".to_owned(),
     ]
     .concat();
     mxfile(&[plain_page("Page-1", &cells)]).into_bytes()
@@ -208,10 +217,6 @@ fn the_bytes_decide_a_diagram_called_xml_opens_and_text_called_drawio_is_refused
     let revision = w.state().session().revision();
     // The text file: refused in words that name the file and the types, the drawing as it was, no card.
     open_with_the_dialog(&mut w);
-    if w.state().prompt_open() {
-        press(&mut w, "prompt.dont_save");
-        w.rest();
-    }
     let words = w.state().open_error().expect("the text file was refused").to_owned();
     assert!(words.starts_with("notes.drawio is not a drawing file DiaCraft can open."), "{words}");
     assert!(words.contains(".drawio") && words.contains(".dio"), "the refusal lists the types it opens, a diagram's among them: {words}");
@@ -220,10 +225,6 @@ fn the_bytes_decide_a_diagram_called_xml_opens_and_text_called_drawio_is_refused
     assert!(w.state().import_note().is_none(), "a refusal is no import");
     // The diagram called `.xml`: opened by its bytes, named by its stem.
     open_with_the_dialog(&mut w);
-    if w.state().prompt_open() {
-        press(&mut w, "prompt.dont_save");
-        w.rest();
-    }
     assert!(w.state().open_error().is_none(), "{:?}", w.state().open_error());
     assert_eq!(w.state().window_title(), "exported - DiaCraft");
     assert!(card(&w)[0].starts_with("exported.xml was opened as a new drawing."), "{:?}", card(&w));

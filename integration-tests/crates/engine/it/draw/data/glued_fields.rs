@@ -124,7 +124,11 @@ fn every_kind_of_line_that_measures_itself_follows_the_shape_it_is_glued_to() {
 fn a_measure_line_shows_its_new_length_when_a_shape_it_is_glued_to_moves() {
     let mut s = metric();
     let (_, b, line) = measured(&mut s, "drawing-tools.measure-tool");
-    let length = |dx: f64| format!("{:.2}", dx.hypot(3.0) * 25.4);
+    // The words of a measure: at most four decimals, none of them a zero at the end, then the unit.
+    let length = |dx: f64| {
+        let digits = format!("{:.4}", dx.hypot(3.0) * 25.4);
+        format!("{} mm.", digits.trim_end_matches('0').trim_end_matches('.'))
+    };
     assert!(shown(&s, line).starts_with(&length(4.0)), "{}", shown(&s, line));
     move_by(&mut s, b, 1.0);
     assert!(shown(&s, line).starts_with(&length(5.0)), "{}", shown(&s, line));
@@ -138,7 +142,7 @@ fn a_measure_line_shows_its_new_length_when_a_shape_it_is_glued_to_moves() {
 fn the_new_length_is_in_the_file_and_the_line_goes_on_following_after_it_is_opened() {
     let dir = Dir::new();
     for (master, lengths) in
-        [("dimensioning-engineering.horizontal", ["127.00", "152.40"]), ("drawing-tools.horizontal-measure", ["127.00", "152.40"])]
+        [("dimensioning-engineering.horizontal", ["127.00", "152.40"]), ("drawing-tools.horizontal-measure", ["127 mm.", "152.4 mm."])]
     {
         for extension in ["diacraft", "vsdx"] {
             let mut s = metric();

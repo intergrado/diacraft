@@ -216,9 +216,10 @@ fn a_retext_of_320000_paragraphs_with_spans_takes_a_few_times_the_read_of_the_fi
 }
 
 /// A colour set on shapes whose styles state no fill asks the style sheets of the drawing for the fill pattern the model draws them
-/// with. The sheets are indexed **once** for the whole save and each sheet costs a step, and each shape costs a few steps for the chain it looks through: the
-/// same recolouring of shapes whose styles do state the fill costs the same without them, so the difference is the lookup: 1,500 common styles whether 50 or
-/// 200 shapes ask, and a few steps for each of 150 more.
+/// with. The sheets are indexed **once** for the whole save and each sheet costs a step, and each shape costs a few steps for the chain it looks through.
+/// The lookup is told apart from the rest of the save twice over: from the same recolouring of shapes whose styles do state the fill, in a drawing with no
+/// common styles, and from what 1,500 common styles cost a save that asks them nothing, a colour of the line (it writes no fill, so no hatch above is looked
+/// for). What is left is the index, 1,500 steps whether 50 or 200 shapes ask, and a few steps for each of 150 more.
 #[test]
 fn the_fill_pattern_a_colour_asks_for_costs_one_index_of_the_style_sheets_and_a_few_steps_for_each_shape() {
     let common: String = (0..1_500)
@@ -226,17 +227,38 @@ fn the_fill_pattern_a_colour_asks_for_costs_one_index_of_the_style_sheets_and_a_
         .collect();
     let stated = "<style:style style:name=\"gr9\" style:family=\"graphic\"><style:graphic-properties draw:fill=\"solid\" draw:fill-color=\"#ff0000\"/></style:style>";
     let unstated = "<style:style style:name=\"gr9\" style:family=\"graphic\"><style:graphic-properties draw:fill-color=\"#ff0000\"/></style:style>";
-    let steps = |auto: &str, n: usize| {
+    let steps = |common: &str, auto: &str, cell: &str, n: usize| {
         let body: String = (0..n).map(|k| rect(&format!("s{k}"), "gr9", k)).collect();
-        let mut o = open(&Drawing::a4().common(&common).auto(auto).page(&body));
+        let mut o = open(&Drawing::a4().common(common).auto(auto).page(&body));
         for k in 0..n {
-            set_text(&mut o.doc, k, "FillForegnd", "#336699");
+            set_text(&mut o.doc, k, cell, "#336699");
         }
         save_counts(&o).steps
     };
-    let lookup = |n: usize| steps(unstated, n).saturating_sub(steps(stated, n));
+    let lookup = |n: usize| {
+        let asked_nothing = steps(&common, stated, "LineColor", n).saturating_sub(steps("", stated, "LineColor", n));
+        steps(&common, unstated, "FillForegnd", n).saturating_sub(steps("", stated, "FillForegnd", n)).saturating_sub(asked_nothing)
+    };
     let (small, large) = (lookup(50), lookup(200));
     println!("COST fill pattern of a colour with 1,500 common styles, the lookup alone: {small} on 50 shapes and {large} on 200");
     assert!(small >= 1_500, "the index of the sheets is counted, a step each: {small}");
     assert!(large > small && large - small <= 150 * 4, "150 more shapes cost {} steps: the index is built once", large.saturating_sub(small));
+}
+
+/// A save that gives a shape another color and other words checks the tags, the styles and the words it wrote, all on one scan of the part made: each megabyte of the part is looked through once to
+/// splice it, once for the styles that its elements name, and once to check it.
+#[test]
+fn the_part_made_is_scanned_once_for_all_its_checks() {
+    let scanned = |spaces: usize| {
+        let body = format!("{}{}{}", rect("a", "gr1", 0), " ".repeat(spaces), rect("b", "gr1", 1));
+        let mut o = open(&Drawing::a4().auto(&gr("gr1")).page(&body));
+        set_text(&mut o.doc, 0, "FillForegnd", "#336699");
+        let page = Arc::make_mut(o.doc.pages.get_mut(0).unwrap());
+        let text = diacraft_doc::Text { parts: vec![diacraft_doc::TextPart::Chars(Arc::from("other"))], ..Default::default() };
+        Arc::make_mut(page.shapes.get_mut(0).unwrap()).text = Some(Arc::new(text));
+        save_counts(&o).scan_bytes
+    };
+    let (small, large) = (scanned(1 << 20), scanned(3 << 20));
+    let grown = (large - small) as f64 / f64::from(2 << 20);
+    assert!((grown - 3.0).abs() < 0.01, "each megabyte was looked through {grown:.2} times");
 }

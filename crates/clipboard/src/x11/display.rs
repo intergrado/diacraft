@@ -12,6 +12,7 @@ use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use x11rb::connection::{Connection, RequestConnection};
 use x11rb::errors::{ConnectError, ConnectionError, ReplyError};
 use x11rb::protocol::Event as ServerEvent;
+use x11rb::protocol::xfixes::{self, ConnectionExt as _, SelectionEventMask};
 use x11rb::protocol::xproto::{
     AtomEnum, ChangeWindowAttributesAux, ConnectionExt as _, CreateWindowAux, EventMask, PropMode, Property as PropertyState, SELECTION_NOTIFY_EVENT,
     SelectionNotifyEvent, WindowClass,
@@ -165,6 +166,18 @@ impl XPort for Display {
         self.connection.send_event(false, request.requestor, EventMask::NO_EVENT, event).map_err(lost)?.check().map_err(refused)
     }
 
+    fn watch_selection(&mut self, selection: Atom) -> Result<bool, ClipboardError> {
+        if self.connection.extension_information(xfixes::X11_EXTENSION_NAME).map_err(lost)?.is_none() {
+            return Ok(false);
+        }
+        // The server wants the version asked before any other request of the extension.
+        self.connection.xfixes_query_version(5, 0).map_err(lost)?.reply().map_err(refused)?;
+        let mask =
+            SelectionEventMask::SET_SELECTION_OWNER | SelectionEventMask::SELECTION_WINDOW_DESTROY | SelectionEventMask::SELECTION_CLIENT_CLOSE;
+        self.connection.xfixes_select_selection_input(self.window, selection, mask).map_err(lost)?.check().map_err(refused)?;
+        Ok(true)
+    }
+
     fn watch(&mut self, window: Window, on: bool) -> Result<(), ClipboardError> {
         // Only our own wish for events of that window changes: another client's masks are its own.
         if window == self.window {
@@ -282,6 +295,7 @@ fn translate(event: ServerEvent) -> Option<Event> {
             Event::PropertyNotify { window: e.window, property: e.atom, time: e.time, deleted: e.state == PropertyState::DELETE }
         }
         ServerEvent::DestroyNotify(e) => Event::DestroyNotify { window: e.window },
+        ServerEvent::XfixesSelectionNotify(e) => Event::SelectionOwner { selection: e.selection },
         // The errors of requests about other clients' windows that are gone come here when not checked: each request here is checked.
         _ => return None,
     })

@@ -6,7 +6,8 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use diacraft_doc::{
-    CellAddr, CellEdit, Connect, Document, Master, Origin, Owner, RawAttrs, RowKey, ShapeRef, ShapeType, SheetRef, TextPart, Value, WriteOrigin,
+    CellAddr, CellEdit, Connect, Document, Master, Origin, Owner, RawAttrs, RowKey, SectionKey, ShapeRef, ShapeType, SheetRef, TextPart, Value,
+    WriteOrigin,
 };
 use diacraft_opc::xml;
 use diacraft_opc::{Limits, Package};
@@ -134,6 +135,39 @@ fn a_new_drawing_holds_exactly_the_parts_the_spec_lists_and_reads_back_with_no_w
     assert_same_model(&written.document, &doc);
 }
 
+/// A shape whose words stand on one row of letters and two of paragraphs, numbered as a file numbers them, with a field at the end.
+fn shape_of_two_paragraphs(id: u32) -> ShapeBuilder {
+    ShapeBuilder::new(id)
+        .row_cell("Character", None, RowKey::Ix(0), "Size", "0.2")
+        .row_cell("Paragraph", None, RowKey::Ix(0), "HorzAlign", "0")
+        .whole_text_row("Paragraph", 1)
+        .text_parts(vec![
+            TextPart::Cp(0),
+            TextPart::Pp(0),
+            TextPart::Chars(Arc::from("one")),
+            TextPart::Pp(1),
+            TextPart::Chars(Arc::from("two")),
+            TextPart::Fld { ix: 0, text: Arc::from("3") },
+        ])
+}
+
+/// Glues the shapes of the first page: one row of its `Connects`.
+fn connect_the_first_page(doc: &mut Document) {
+    let mut page = (**doc.pages.get(0).unwrap()).clone();
+    page.connects.push(Connect {
+        from_sheet: 1,
+        from_cell: Some(Arc::from("BeginX")),
+        from_part: Some(9),
+        to_sheet: 2,
+        to_cell: Some(Arc::from("PinX")),
+        to_part: Some(3),
+        raw: RawAttrs::new(),
+        ext: Default::default(),
+        derived: false,
+    });
+    doc.pages.set(0, Arc::new(page)).unwrap();
+}
+
 #[test]
 fn a_new_drawing_with_masters_shapes_text_and_connects_reads_back_as_the_model() {
     let nasty = "A & B <C> \"D\" 'E'\nF\tG  two  spaces  ";
@@ -156,39 +190,25 @@ fn a_new_drawing_with_masters_shapes_text_and_connects_reads_back_as_the_model()
             // (A text that says no unit is given `STR` by the writers, `string_units.rs`: the drawing a test expects back says it.)
             diacraft_doc::Cell::constant(Value::from_text("\"a\"")).with_unit("STR"),
         ))
-        .shape(ShapeBuilder::new(2).group().cell("PinX", "1").child(ShapeBuilder::new(3).text_parts(vec![
-            TextPart::Cp(0),
-            TextPart::Chars(Arc::from("one")),
-            TextPart::Pp(1),
-            TextPart::Chars(Arc::from("two")),
-            TextPart::Fld { ix: 0, text: Arc::from("3") },
-        ])))
+        .shape(ShapeBuilder::new(2).group().cell("PinX", "1").child(shape_of_two_paragraphs(3)))
         .shape(ShapeBuilder::new(7).deleted());
     let mut doc = DocBuilder::new()
         .root(|r| r.cell("LineWeight", "0.01").cell("FillForegnd", "1"))
-        .style(1, StyleBuilder::new().name("Normal").links(Some(0), Some(0), Some(0)))
+        .style(3, StyleBuilder::new().name("Normal").links(Some(0), Some(0), Some(0)))
         .master(1, master)
         .page(1, page)
         .page(2, PageBuilder::new().name("Second").back_page(1))
         .doc_cell("OutputFormat", "0")
         .build();
     doc.title = Arc::from("A title & more");
-    let mut page = (**doc.pages.get(0).unwrap()).clone();
-    page.connects.push(Connect {
-        from_sheet: 1,
-        from_cell: Some(Arc::from("BeginX")),
-        from_part: Some(9),
-        to_sheet: 2,
-        to_cell: Some(Arc::from("PinX")),
-        to_part: Some(3),
-        raw: RawAttrs::new(),
-        ext: Default::default(),
-        derived: false,
-    });
-    doc.pages.set(0, Arc::new(page)).unwrap();
+    connect_the_first_page(&mut doc);
     let written = write_new(&doc);
     assert!(written.read_back.warnings.is_empty(), "{:?}", written.read_back.warnings);
-    assert_same_model(&written.document, &doc);
+    // (The line of the master has nothing to fill: the file says so with `NoFill` 1.)
+    let mut as_filed = doc.clone();
+    let line = SheetRef::Shape(ShapeRef::top(Owner::Master(1), 0));
+    as_filed.counted_mut(&line).unwrap().set_cell(&CellAddr::in_section("Geometry", Some(0), "NoFill"), diacraft_doc::Cell::number(1.0)).unwrap();
+    assert_same_model(&written.document, &as_filed);
     let p = parts(&written.bytes);
     assert!(p.contains_key("/visio/masters/masters.xml") && p.contains_key("/visio/masters/master1.xml"), "{:?}", p.keys());
     assert!(p.contains_key("/visio/pages/page1.xml") && p.contains_key("/visio/pages/page2.xml"));
@@ -212,6 +232,26 @@ fn a_new_drawing_with_masters_shapes_text_and_connects_reads_back_as_the_model()
             assert_eq!(a.get(name), Some(bytes), "{name}");
         }
     }
+}
+
+#[test]
+fn a_filled_path_with_a_point_whose_formula_has_no_value_keeps_its_fill_when_saved() {
+    let rows = concat!(
+        r#"<Section N="Geometry" IX="0">"#,
+        r#"<Row T="MoveTo" IX="1"><Cell N="X" V="0"/><Cell N="Y" V="0"/></Row>"#,
+        r#"<Row T="LineTo" IX="2"><Cell N="X" V="1"/><Cell N="Y" F="Height"/></Row>"#,
+        r#"<Row T="LineTo" IX="3"><Cell N="X" V="2"/><Cell N="Y" V="0"/></Row>"#,
+        "</Section>"
+    );
+    let cells = format!("{}{}{}{}{}{rows}", cell("PinX", "1"), cell("PinY", "1"), cell("Width", "3"), cell("Height", "2"), cell("FillPattern", "1"));
+    let original = VsdxBuilder::new().page(PageSpec::new(1, "P").shapes(&shape(1, &cells))).build();
+    let (mut doc, _) = read_ok(&original);
+    let baseline = doc.clone();
+    cell_at(&mut doc, SheetRef::Shape(ShapeRef::top(Owner::Page(1), 0)), "PinX", "2");
+    let written = save(&doc, &original, Some(&baseline));
+    let (back, _) = read_ok(&written.bytes);
+    let section = back.pages.get(0).unwrap().shapes.get(0).unwrap().sheet.section(&SectionKey::new("Geometry", Some(0))).expect("the path");
+    assert!(section.cells.get("NoFill").is_none(), "the path has no NoFill cell");
 }
 
 #[test]

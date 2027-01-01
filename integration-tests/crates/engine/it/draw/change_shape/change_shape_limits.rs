@@ -190,3 +190,22 @@ fn a_shape_that_the_change_would_leave_with_more_cells_than_a_sheet_holds_is_ref
     let r = run(&mut s, "shape.change", json!({"ids": [a], "master": "square"}));
     assert_changed_one(&s, &r, a);
 }
+
+#[test]
+fn a_change_takes_more_shapes_than_it_once_did_and_refuses_past_ten_thousand_in_words() {
+    let mut s = blank_session();
+    let page = (1..=600_u32).fold(PageBuilder::new(), |page, id| page.shape(boxed(id)));
+    s.edit("build", |d| {
+        *d = DocBuilder::new().page(1, page).build();
+        Ok(())
+    })
+    .unwrap();
+    let ids: Vec<u32> = (1..=10_001).collect();
+    let before = snapshot(&s);
+    let e = s.execute("shape.change", &json!({"ids": ids, "master": "ellipse", "page": 1})).unwrap_err().to_string();
+    assert!(e.contains("at most 10000 are changed at once"), "{e}");
+    assert_eq!(snapshot(&s), before);
+    let r = run(&mut s, "shape.change", json!({"ids": ids[..600].to_vec(), "master": "ellipse", "page": 1}));
+    assert_eq!(r["changed"].as_array().map(Vec::len), Some(600), "{r}");
+    assert_eq!(check_session(&s), Ok(()));
+}

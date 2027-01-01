@@ -9,7 +9,6 @@ use egui::Pos2;
 use crate::app::DiacraftApp;
 use crate::canvas::touch;
 use crate::edit::geom::{self, P};
-use crate::edit::overlay::select_look::Combined;
 use crate::edit::{Cx, HIT_REACH, Tool};
 
 /// What a finger's tap on the page does.
@@ -43,7 +42,10 @@ impl DiacraftApp {
         if let Some(arrow) = self.finger_arrow(cx, at) {
             return TapDo::Click(arrow.1);
         }
-        if self.comment_marker_at(cx, at).is_some() || !self.ensure_scene(cx.page) {
+        if let Some(button) = self.tag_near(at, touch::REACH) {
+            return TapDo::Click(button);
+        }
+        if self.comment_marker_at(cx, at).is_some() || self.subprocess_marker_under(cx, at).is_some() || !self.ensure_scene(cx.page) {
             return TapDo::Click(at);
         }
         let p = cx.page_at(at);
@@ -84,7 +86,7 @@ impl DiacraftApp {
         }
     }
 
-    /// The Pointer Tool's: a handle or the like, a selected shape, a guide that is selected; else nothing.
+    /// The Pointer Tool's: a handle or the like, a line between two phases, a selected shape, a guide that is selected; else nothing.
     fn grab_with_pointer(&mut self, cx: &Cx, at: Pos2) -> Option<Pos2> {
         if self.ui.edit.text.is_some() {
             return None;
@@ -92,59 +94,71 @@ impl DiacraftApp {
         if let Some(handle) = nearest_of(at, self.selection_handles(cx)) {
             return Some(handle);
         }
+        if let Some(line) = self.finger_phase_line(cx, at) {
+            return Some(line);
+        }
         let p = cx.page_at(at);
         let reach = cx.reach(HIT_REACH + touch::LINE_SPARE);
         if let Some(id) = self.context_pick(p, reach).filter(|id| self.ui.edit.selection.contains(id)) {
             return self.finger_press_on(cx, at, id);
         }
         let guides = self.ui.edit.guides.clone();
-        (!guides.is_empty() && self.ensure_snap_page(cx.page) && self.guide_hit(cx, p).is_some_and(|g| guides.contains(&g.id))).then_some(at)
+        (!guides.is_empty() && self.ensure_snap_page(cx.page) && self.guide_under(cx, p).is_some_and(|(id, _)| guides.contains(&id))).then_some(at)
     }
 
-    /// Where a mouse presses the shape `id` that a finger is on at `at`: at `at` where the mouse meets it too, else on the line itself (a line a finger finds
-    /// farther off than a mouse does).
+    /// Where a mouse presses the shape `id` that a finger is on at `at`: at `at` where a press there takes it too, else on its own path (a line a finger finds
+    /// farther off than a mouse does, over another shape or none). `None` where it has no path within a finger's reach.
     pub(crate) fn finger_press_on(&self, cx: &Cx, at: Pos2, id: u32) -> Option<Pos2> {
         let scene = self.ui.edit.scene.as_ref()?;
-        let p = cx.page_at(at);
-        if scene.hit(p, cx.reach(HIT_REACH)).is_some() {
+        let (p, item) = (cx.page_at(at), scene.get(id)?);
+        let mouse = cx.reach(HIT_REACH);
+        // A member is taken where the mouse meets its group and the member itself: in the group's box beside it, the press would take the group or a sibling.
+        let takes = |top: u32| top == id || (scene.root_of(id) == Some(top) && scene.meets(item, p, mouse));
+        if scene.hit(p, mouse).is_some_and(|top| takes(top.id)) {
             return Some(at);
         }
         let reach = cx.reach(HIT_REACH + touch::LINE_SPARE);
-        scene.get(id).and_then(|item| crate::edit::scene::nearest_on_path(item, p, reach)).map(|on| cx.screen_at(on))
+        let (lo, hi) = item.bounds;
+        if p.0 < lo.0 - reach || p.0 > hi.0 + reach || p.1 < lo.1 - reach || p.1 > hi.1 + reach {
+            return None;
+        }
+        scene.nearest_on_path(item, p, reach).map(|on| cx.screen_at(on))
+    }
+
+    /// Where a finger held at `at` right-clicks: where a mouse presses what the finger is on, the shape selected under it first, else at `at`.
+    pub(crate) fn finger_menu_press(&mut self, cx: &Cx, at: Pos2) -> Pos2 {
+        if !self.ensure_scene(cx.page) {
+            return at;
+        }
+        let reach = cx.reach(HIT_REACH + touch::LINE_SPARE);
+        self.context_pick(cx.page_at(at), reach).and_then(|id| self.finger_press_on(cx, at, id)).unwrap_or(at)
     }
 
     /// Everything the Pointer Tool presses that is drawn beside the selection: handles, the rotation handle, ends, the arrows.
     fn selection_handles(&self, cx: &Cx) -> Vec<Pos2> {
         let mut at: Vec<Pos2> = self.auto_arrow_hits(cx).into_iter().map(|(_, middle)| middle).collect();
         let Some(scene) = self.ui.edit.scene.as_ref() else { return at };
-        let items = self.selected_items(scene);
-        match items.as_slice() {
-            [] => {}
-            [item] => {
-                if let Some(basis) = item.basis()
-                    && item.resizable()
-                {
-                    let (lo, hi) = basis.local_box();
-                    let size = f64::from(crate::window::theme::select::HANDLE);
-                    let handles = geom::visible_handles(lo, hi, cx.view.scale(), size).into_iter().filter(|h| item.takes_handle(*h));
-                    at.extend(handles.map(|h| cx.screen_at(basis.to_page(h.at(lo, hi)))));
-                }
-                at.extend(super::gesture::rotation_handle(item, cx).map(|(_, grip)| cx.screen_at(grip)));
-                if let Some((begin, end)) = item.ends {
-                    at.extend([cx.screen_at(begin), cx.screen_at(end)]);
-                }
-                let id = item.id;
-                at.extend(self.marks_of_one(id).into_iter().map(|p| cx.screen_at(p)));
-                at.extend(
-                    self.ui.edit.legs.iter().filter(|l| l.connector() == id).flat_map(|l| l.handles(cx.view.scale())).map(|h| cx.screen_at(h.at)),
-                );
+        if self.ui.edit.selection().len() > 1 {
+            if let Some((combined, _)) = self.combined(cx, scene) {
+                at.extend(combined.handles.iter().map(|(_, p)| cx.screen_at(*p)));
+                at.extend(combined.glyph.map(|p| cx.screen_at(p)));
             }
-            several => {
-                if let Some(combined) = Combined::of(several, cx) {
-                    at.extend(combined.handles.iter().map(|(_, p)| cx.screen_at(*p)));
-                    at.extend(combined.glyph.map(|p| cx.screen_at(p)));
-                }
+        } else if let [item] = self.selected_items(scene).as_slice() {
+            if let Some(basis) = item.basis()
+                && item.resizable()
+            {
+                let (lo, hi) = basis.local_box();
+                let size = f64::from(crate::window::theme::select::HANDLE);
+                let handles = geom::visible_handles(lo, hi, cx.view.scale(), size).into_iter().filter(|h| item.takes_handle(*h));
+                at.extend(handles.map(|h| cx.screen_at(basis.to_page(h.at(lo, hi)))));
             }
+            at.extend(super::gesture::rotation_handle(item, cx).map(|(_, grip)| cx.screen_at(grip)));
+            if let Some((begin, end)) = item.ends {
+                at.extend([cx.screen_at(begin), cx.screen_at(end)]);
+            }
+            let id = item.id;
+            at.extend(self.marks_of_one(id).into_iter().map(|p| cx.screen_at(p)));
+            at.extend(self.ui.edit.legs.iter().filter(|l| l.connector() == id).flat_map(|l| l.handles(cx.view.scale())).map(|h| cx.screen_at(h.at)));
         }
         at
     }
@@ -160,7 +174,10 @@ impl DiacraftApp {
     fn tool_handles(&self, cx: &Cx) -> Vec<Pos2> {
         match self.ui.edit.tool {
             Tool::TextBlock => self.block_handles(cx),
-            Tool::Draw(diacraft_engine::draw::pen::Tool::Pencil) => self.points_marks().into_iter().map(|p| cx.screen_at(p)).collect(),
+            // Freeform marks its corners and takes no drag of one.
+            Tool::Draw(tool) if tool.goes_on() && tool != diacraft_engine::draw::pen::Tool::Freeform => {
+                self.points_marks().into_iter().map(|p| cx.screen_at(p)).collect()
+            }
             _ => Vec::new(),
         }
     }

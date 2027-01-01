@@ -11,15 +11,22 @@ use diacraft_engine::{EngineError, Session};
 use serde_json::json;
 
 use crate::draw::shapes::edit_cost::{CONNECTORS, big_page, recalculation_of, steps_of_the_whole_page};
-use crate::{borderless_session, check_session, run};
+use crate::{check_session, run, sideways_borderless_session};
 
 fn cell(s: &Session, name: &str) -> String {
     s.document().unwrap().page(1).unwrap().sheet.cell(name).unwrap().value.as_ref().unwrap().text().to_owned()
 }
 
+/// [`big_page`] whose page says that its paper is held sideways, as the page lies, so that Auto Size counts sheets of 10.5 in across.
+fn sideways_big_page() -> Session {
+    let mut s = big_page();
+    run(&mut s, "sheet.set_cell", json!({"page": 1, "cell": "PrintPageOrientation", "formula": "2"}));
+    s
+}
+
 #[test]
 fn one_move_on_a_page_of_500_shapes_and_300_connectors_with_auto_size_off_and_on() {
-    let mut s = big_page();
+    let mut s = sideways_big_page();
     // The fixture's shapes run to x 75 and y 40: a page that holds them, so that no move grows it.
     run(&mut s, "page.size", json!({"width": 100, "height": 60}));
     let whole = steps_of_the_whole_page(&s);
@@ -38,19 +45,29 @@ fn one_move_on_a_page_of_500_shapes_and_300_connectors_with_auto_size_off_and_on
         worst
     };
     let off = one_move(&mut s, "off");
+    // The shape goes back, so that the same moves are measured from the same place: what a line crosses on its way is part of what it costs.
+    for _ in 0..7 {
+        run(&mut s, "edit.undo", json!({}));
+    }
     run(&mut s, "page.auto_size", json!({"on": true}));
+    // Turning it on leaves a page that is no count of whole sheets as it is. The first move makes it whole, once, and is not measured.
+    for dx in [0.05, -0.05] {
+        run(&mut s, "shape.move", json!({"ids": [moved], "dx": dx, "dy": 0.0}));
+    }
+    assert_eq!(cell(&s, "PageWidth"), "84.5", "the eight whole sheets of 10.5 that hold the shapes");
     let on = one_move(&mut s, "on, no growth");
     assert_eq!((off.0, on.0), (1, 1), "one commit for a move, with the hook on and off");
     // The hook with the page not growing is a read of two cells: it adds no step of the recalculation, and a move still costs a part of the page.
     assert_eq!(on.1, off.1, "the hook works nothing out when the page does not grow");
     assert!(on.1 * 3 < whole, "a move took {} steps with Auto Size on, the whole page {whole}", on.1);
-    assert_eq!(cell(&s, "PageWidth"), "100", "the shapes are inside the page, so it did not grow");
+    // No move changed the page after the first.
+    assert_eq!(cell(&s, "PageWidth"), "84.5", "the shapes are inside the page, so it did not grow");
     assert_eq!(check_session(&s), Ok(()));
 }
 
 #[test]
 fn a_growth_on_the_left_carries_500_shapes_and_300_connectors_once() {
-    let mut s = big_page();
+    let mut s = sideways_big_page();
     run(&mut s, "page.auto_size", json!({"on": true}));
     let whole = steps_of_the_whole_page(&s);
     // The page is 11 inches and the 25 columns of the fixture run to x 75: grow it first, on the right, so the carry has its shapes.
@@ -70,7 +87,7 @@ fn a_growth_on_the_left_carries_500_shapes_and_300_connectors_once() {
 
 /// A session whose first page holds `n` top-level shapes made straight in the model: a pin and a size each, no master, no connector.
 fn page_of(n: u32) -> Session {
-    let mut s = borderless_session();
+    let mut s = sideways_borderless_session();
     s.edit("build", |doc| {
         let page = doc.pages.get_mut(0).map(Arc::make_mut).ok_or(EngineError::Failed { cmd: "test".into(), msg: "no page".into() })?;
         for i in 0..n {

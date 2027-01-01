@@ -8,48 +8,58 @@
 //! shape is a point when it has no `Geometry` section and no width (`super::page`). **Glue to a guide** is [`super::hold`]: a shape held by its
 //! `Alignment` cells and a `Connect` row follows the guide by
 //! recalculation when [`move_guide`] or [`move_guide_point`] writes its pin, and is released where it is when the guide is deleted.
+//! A guide's own `LockMoveX` and `LockMoveY` hold the axes of a move asked for: a held axis is not written, and is told.
 
+mod guide_moved;
 mod guide_point_info;
 mod move_together;
+mod pin_move;
+mod slanted_guide_info;
+mod turn;
 
+pub use guide_moved::GuideMoved;
 pub use guide_point_info::GuidePointInfo;
+pub use slanted_guide_info::SlantedGuideInfo;
+
+pub(crate) use pin_move::move_guide_pin;
+pub(crate) use turn::{GuideTurn, is_slanted, turn_guide};
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use diacraft_doc::{Cell, CellName, Document, Owner, Row, Section, Shape, ShapeType, Sheet, SheetRef, Value};
+use diacraft_doc::{Cell, CellName, Document, Owner, Row, Section, Shape, ShapeRef, ShapeType, Sheet, SheetRef, Value};
 
 use super::grid::Axis;
-use super::page::{GuideLine, GuidePoint, MAX_GUIDES, SnapPage};
+use super::page::{GuideLine, GuidePoint, MAX_GUIDES, SlantedGuide, SnapPage};
+use crate::draw::guard_hold::Guarded;
+use crate::draw::move_lock::{Held, MoveLock, held_one};
 use crate::draw::{Problem, Reader, angle_text, checked, page_mut, require_page, settle, units_per_inch, write_length};
 use crate::stencil::number_text;
 
-/// A guide, for the commands: its `ID`, its axis and its place in paper inches.
+/// A guide, for the commands: its `ID`, its axis, its place and its pin in paper inches.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct GuideInfo {
     pub id: u32,
     pub axis: Axis,
     pub at: f64,
+    /// (`PinX`, `PinY`).
+    pub pin: (f64, f64),
 }
 
-/// The guides of a page: the lines that lie along an axis, the points, and how many guides were left out (not along an axis, or past the cap).
+/// The guides of a page: the lines that lie along an axis, the lines at any other angle, the points, and how many guides were left out (past the cap, or with no line that can be read).
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct PageGuides {
     pub lines: Vec<GuideInfo>,
+    pub slanted: Vec<SlantedGuideInfo>,
     pub points: Vec<GuidePointInfo>,
     pub left_out: usize,
 }
 
-/// A guide of a page: a line or a point.
+/// A guide of a page: a line along an axis, a line at any other angle or a point.
 enum Found {
     Line(GuideLine),
+    Slanted(SlantedGuide),
     Point(GuidePoint),
-}
-
-impl From<GuideLine> for GuideInfo {
-    fn from(g: GuideLine) -> GuideInfo {
-        GuideInfo { id: g.id, axis: g.axis, at: g.at }
-    }
 }
 
 fn length(n: f64) -> Cell {
@@ -127,7 +137,15 @@ fn new_guide_id(doc: &Document, page: u32, above: u32) -> Result<u32, Problem> {
 /// hold more guides, or shapes, than it may.
 fn new_guide_ids(doc: &Document, page: u32, above: u32, n: usize) -> Result<u32, Problem> {
     let existing = SnapPage::read(doc, page).ok_or_else(|| Problem::bad(format!("there is no page {page}")))?;
-    if existing.guides.len().saturating_add(existing.points.len()).saturating_add(existing.guides_left_out).saturating_add(n) > MAX_GUIDES {
+    if existing
+        .guides
+        .len()
+        .saturating_add(existing.slanted.len())
+        .saturating_add(existing.points.len())
+        .saturating_add(existing.guides_left_out)
+        .saturating_add(n)
+        > MAX_GUIDES
+    {
         return Err(Problem::failed(format!("a page holds at most {MAX_GUIDES} guides")));
     }
     let (highest, count) = crate::draw::page_stats(doc, page).ok_or_else(|| Problem::bad(format!("there is no page {page}")))?;
@@ -139,6 +157,11 @@ fn new_guide_ids(doc: &Document, page: u32, above: u32, n: usize) -> Result<u32,
     last.map(|_| first).ok_or_else(|| Problem::failed("no shape ids are left on the page"))
 }
 
+/// The pin of a new guide ([`guide_shape`]) along `axis` at `at` paper inches.
+fn pin_of_new(axis: Axis, at: f64) -> (f64, f64) {
+    if axis == Axis::X { (at, 0.0) } else { (0.0, at) }
+}
+
 /// Adds a guide along `axis` at `at` paper inches to a page; its `ID` is above every `ID` on the page and above `above`. → the guide.
 pub fn add_guide(doc: &mut Document, page: u32, axis: Axis, at: f64, above: u32) -> Result<GuideInfo, Problem> {
     require_page(doc, page)?;
@@ -147,7 +170,7 @@ pub fn add_guide(doc: &mut Document, page: u32, axis: Axis, at: f64, above: u32)
     let drawing = checked("at", at * k)?;
     let id = new_guide_id(doc, page, above)?;
     page_mut(doc, page).ok_or_else(|| Problem::failed("the page went away"))?.push_shape(Arc::new(guide_shape(id, axis, drawing)));
-    Ok(GuideInfo { id, axis, at })
+    Ok(GuideInfo { id, axis, at, pin: pin_of_new(axis, at) })
 }
 
 /// Adds a guide along `axis` at each of `ats` paper inches to a page, in one pass over it: the `ID`s are whole numbers one after the other above every `ID` on the page and above
@@ -164,7 +187,7 @@ pub(crate) fn add_guides(doc: &mut Document, page: u32, axis: Axis, ats: &[f64],
     let mut out = Vec::with_capacity(drawing.len());
     for (id, (at, units)) in (first..).zip(drawing) {
         shapes.push_shape(Arc::new(guide_shape(id, axis, units)));
-        out.push(GuideInfo { id, axis, at });
+        out.push(GuideInfo { id, axis, at, pin: pin_of_new(axis, at) });
     }
     Ok(out)
 }
@@ -189,6 +212,7 @@ fn find_guide(doc: &Document, page: u32, id: u32) -> Result<(diacraft_doc::Shape
         .iter()
         .find(|g| g.id == id)
         .map(|g| Found::Line(*g))
+        .or_else(|| snap.slanted.iter().find(|g| g.id == id).map(|g| Found::Slanted(*g)))
         .or_else(|| snap.points.iter().find(|p| p.id == id).map(|p| Found::Point(*p)))
         .ok_or_else(|| Problem::bad(format!("page {page} has no guide {id}")))?;
     let at = doc
@@ -202,16 +226,37 @@ fn find_guide(doc: &Document, page: u32, id: u32) -> Result<(diacraft_doc::Shape
     Ok((at, found))
 }
 
+/// What the move locks and guards of the guide at `at` leave of a move by `by` drawing units: the distance, what the locks held of it,
+/// and, added to `guarded`, the cells the guards kept.
+fn hold_guide(doc: &Document, at: &ShapeRef, id: u32, by: (f64, f64), guarded: &mut Guarded) -> ((f64, f64), Option<Held>) {
+    let reader = Reader::new(doc);
+    let sheet = SheetRef::Shape(at.clone());
+    let (kept, axes) = MoveLock::of(&reader, &sheet).hold(by);
+    let guard =
+        MoveLock { x: kept.0 != 0.0 && guarded.keeps(&reader, &sheet, id, "PinX"), y: kept.1 != 0.0 && guarded.keeps(&reader, &sheet, id, "PinY") };
+    (guard.hold(kept).0, axes.any().then(|| held_one(doc, at, id, axes, kept == (0.0, 0.0))))
+}
+
 /// Moves a line guide to `at` paper inches along its axis: its pin moves by the difference, so that a guide that came from a file moves as it is. → whether
-/// it moved (a guide already there is not touched).
-pub fn move_guide(doc: &mut Document, page: u32, id: u32, at: f64) -> Result<bool, Problem> {
+/// it moved (a guide already there is not touched, and one its lock holds neither).
+pub fn move_guide(doc: &mut Document, page: u32, id: u32, at: f64) -> Result<GuideMoved, Problem> {
     let at = checked("at", at)?;
     let (path, found) = find_guide(doc, page, id)?;
-    let Found::Line(line) = found else { return Err(Problem::bad(format!("guide {id} is a guide point: move it with `x` and `y`"))) };
+    let line = match found {
+        Found::Line(line) => line,
+        Found::Slanted(_) => return Err(Problem::bad(format!("guide {id} is neither level nor upright: move it with `x` and `y`"))),
+        Found::Point(_) => return Err(Problem::bad(format!("guide {id} is a guide point: move it with `x` and `y`"))),
+    };
     let k = units_per_inch(doc, page);
     let delta = checked("at", (at - line.at) * k)?;
     if delta == 0.0 {
-        return Ok(false);
+        return Ok(GuideMoved::default());
+    }
+    let by = if line.axis == Axis::X { (delta, 0.0) } else { (0.0, delta) };
+    let mut guarded = Guarded::default();
+    let (kept, held) = hold_guide(doc, &path, id, by, &mut guarded);
+    if held.is_some() || kept == (0.0, 0.0) {
+        return Ok(GuideMoved { moved: false, locked: held.into_iter().collect(), guarded });
     }
     let before = doc.clone();
     let sheet = SheetRef::Shape(path);
@@ -219,59 +264,72 @@ pub fn move_guide(doc: &mut Document, page: u32, id: u32, at: f64) -> Result<boo
     let now = Reader::new(doc).number(&sheet, cell);
     write_length(doc, &sheet, cell, checked(cell, now + delta)?)?;
     settle(doc, &before, page, &[id], &[])?;
-    Ok(true)
+    Ok(GuideMoved { moved: true, ..GuideMoved::default() })
 }
 
-/// Moves a guide point to (`x`, `y`) paper inches: its pin moves by the difference, and the shapes held to it follow. → whether it moved.
-pub fn move_guide_point(doc: &mut Document, page: u32, id: u32, x: f64, y: f64) -> Result<bool, Problem> {
+/// Moves a guide point, or the pin of a guide that is neither level nor upright, to (`x`, `y`) paper inches: the pin moves by the difference on the axes its locks leave free, a line keeps
+/// its angle, and the shapes held to it follow. → whether it moved.
+pub fn move_guide_point(doc: &mut Document, page: u32, id: u32, x: f64, y: f64) -> Result<GuideMoved, Problem> {
     let (x, y) = (checked("x", x)?, checked("y", y)?);
     let (path, found) = find_guide(doc, page, id)?;
-    let Found::Point(point) = found else { return Err(Problem::bad(format!("guide {id} is a line: move it with `at`"))) };
+    let from = match found {
+        Found::Point(point) => point.at,
+        Found::Slanted(line) => line.pin,
+        Found::Line(_) => return Err(Problem::bad(format!("guide {id} is a line: move it with `at`"))),
+    };
     let k = units_per_inch(doc, page);
-    let by = [("PinX", checked("x", (x - point.at.0) * k)?), ("PinY", checked("y", (y - point.at.1) * k)?)];
-    if by.iter().all(|(_, delta)| *delta == 0.0) {
-        return Ok(false);
+    let by = (checked("x", (x - from.0) * k)?, checked("y", (y - from.1) * k)?);
+    if by == (0.0, 0.0) {
+        return Ok(GuideMoved::default());
+    }
+    let mut guarded = Guarded::default();
+    let (kept, held) = hold_guide(doc, &path, id, by, &mut guarded);
+    let locked: Vec<Held> = held.into_iter().collect();
+    if kept == (0.0, 0.0) {
+        return Ok(GuideMoved { moved: false, locked, guarded });
     }
     let before = doc.clone();
     let sheet = SheetRef::Shape(path);
-    for (cell, delta) in by.into_iter().filter(|(_, delta)| *delta != 0.0) {
+    for (cell, delta) in [("PinX", kept.0), ("PinY", kept.1)].into_iter().filter(|(_, delta)| *delta != 0.0) {
         let now = Reader::new(doc).number(&sheet, cell);
         write_length(doc, &sheet, cell, checked(cell, now + delta)?)?;
     }
     settle(doc, &before, page, &[id], &[])?;
-    Ok(true)
+    Ok(GuideMoved { moved: true, locked, guarded })
 }
 
-/// Moves the guides `ids` of a page by one offset (`dx`, `dy`, paper inches): a guide point by both, a line guide across its own direction only (a vertical one by `dx`, a level one
-/// by `dy`; what lies along it moves nothing). The page is read once for where each guide is now, the pins are written together and the page settled once. A shape held to a guide
+/// Moves the guides `ids` of a page by one offset (`dx`, `dy`, paper inches): a guide point and a line that is neither level nor upright by both, any other line across its own direction
+/// only (a vertical one by `dx`, a level one by `dy`; what lies along it moves nothing). The page is read once for where each guide is now, the pins are written together and the page settled once. A shape held to a guide
 /// follows it, as a move of that guide alone has it; a guide whose pin follows others that move with it keeps its formula, and one that does not follow by the whole offset is
-/// written its place. One that is not a guide of the page refuses the whole. → whether any guide moved.
-pub(crate) fn move_guides(doc: &mut Document, page: u32, ids: &[u32], dx: f64, dy: f64) -> Result<bool, Problem> {
+/// written its place. A guide whose lock holds an axis is not written there and keeps its formula. One that is not a guide of the page refuses the whole. → what moved and what was held.
+pub(crate) fn move_guides(doc: &mut Document, page: u32, ids: &[u32], dx: f64, dy: f64) -> Result<GuideMoved, Problem> {
     let (dx, dy) = (checked("dx", dx)?, checked("dy", dy)?);
     require_page(doc, page)?;
     let snap = SnapPage::read(doc, page).ok_or_else(|| Problem::bad(format!("there is no page {page}")))?;
     let lines: HashMap<u32, GuideLine> = snap.guides.iter().map(|g| (g.id, *g)).collect();
-    let points: HashMap<u32, GuidePoint> = snap.points.iter().map(|p| (p.id, *p)).collect();
-    if let Some(missing) = ids.iter().find(|id| !lines.contains_key(id) && !points.contains_key(id)) {
+    // The guides that move both ways: the points, and the lines along no axis.
+    let free: HashSet<u32> = snap.points.iter().map(|p| p.id).chain(snap.slanted.iter().map(|g| g.id)).collect();
+    if let Some(missing) = ids.iter().find(|id| !lines.contains_key(id) && !free.contains(id)) {
         return Err(Problem::bad(format!("page {page} has no guide {missing}")));
     }
-    move_together::move_together(doc, page, ids, &lines, &points, (dx, dy))
+    move_together::move_together(doc, page, ids, &lines, &free, (dx, dy))
 }
 
-/// Deletes a guide, a line or a point. **The shapes held to it stay where they are**, no longer held: `hold::release_holders` writes the values their alignment cells hold in place of the
+/// Deletes a guide, a line or a point. **The shapes held to it stay where they are**, no longer held but by the other guide of a crossing: `hold::release_holders` writes the values their alignment cells hold in place of the
 /// formulas that name the guide and takes out their rows, as `shape.delete` of the guide does (the square stayed where it was, and one Undo brought
 /// the hold back, which the undo step does by restoring the drawing). Nothing is refused for the shapes.
 pub fn delete_guide(doc: &mut Document, page: u32, id: u32) -> Result<(), Problem> {
     delete_guides(doc, page, &[id])
 }
 
-/// Deletes the guides `ids` of a page together, all or none: a guide point or a line along an axis, each named once however often `ids` names it. The page is read once and
+/// Deletes the guides `ids` of a page together, all or none: guide points and lines, each named once however often `ids` names it. The page is read once and
 /// walked once for the glue, whatever the number of guides. One that is not a guide of the page refuses the whole. The shapes held to any of them stay where they are, released,
 /// as [`delete_guide`] says.
 pub fn delete_guides(doc: &mut Document, page: u32, ids: &[u32]) -> Result<(), Problem> {
     require_page(doc, page)?;
     let snap = SnapPage::read(doc, page).ok_or_else(|| Problem::bad(format!("there is no page {page}")))?;
-    let known: HashSet<u32> = snap.guides.iter().map(|g| g.id).chain(snap.points.iter().map(|p| p.id)).collect();
+    let known: HashSet<u32> =
+        snap.guides.iter().map(|g| g.id).chain(snap.slanted.iter().map(|g| g.id)).chain(snap.points.iter().map(|p| p.id)).collect();
     if let Some(missing) = ids.iter().find(|id| !known.contains(id)) {
         return Err(Problem::bad(format!("page {page} has no guide {missing}")));
     }
@@ -311,10 +369,37 @@ pub fn delete_guides(doc: &mut Document, page: u32, ids: &[u32]) -> Result<(), P
 pub(crate) fn read_guides(doc: &Document, page: u32) -> Option<PageGuides> {
     let snap = SnapPage::read(doc, page)?;
     Some(PageGuides {
-        lines: snap.guides.iter().copied().map(GuideInfo::from).collect(),
+        lines: lines_with_pins(doc, page, &snap.guides),
+        slanted: snap.slanted.iter().copied().map(SlantedGuideInfo::from).collect(),
         points: snap.points.iter().copied().map(GuidePointInfo::from).collect(),
         left_out: snap.guides_left_out,
     })
+}
+
+/// The line guides `lines` of a page with their pins, read in one pass over the page's top-level shapes.
+fn lines_with_pins(doc: &Document, page: u32, lines: &[GuideLine]) -> Vec<GuideInfo> {
+    let mut at: HashMap<u32, u32> = HashMap::new();
+    if let Some(p) = doc.page(page) {
+        for (i, shape) in p.shapes.iter().enumerate().filter(|(_, s)| s.kind == ShapeType::Guide) {
+            if let Ok(i) = u32::try_from(i) {
+                at.entry(shape.id).or_insert(i);
+            }
+        }
+    }
+    let (reader, k) = (Reader::new(doc), units_per_inch(doc, page));
+    lines
+        .iter()
+        .map(|g| {
+            let pin = at.get(&g.id).map_or_else(
+                || pin_of_new(g.axis, g.at),
+                |i| {
+                    let sheet = SheetRef::Shape(ShapeRef::top(Owner::Page(page), *i));
+                    (reader.number(&sheet, "PinX") / k, reader.number(&sheet, "PinY") / k)
+                },
+            );
+            GuideInfo { id: g.id, axis: g.axis, at: g.at, pin }
+        })
+        .collect()
 }
 
 #[cfg(any(test, feature = "test-support"))]

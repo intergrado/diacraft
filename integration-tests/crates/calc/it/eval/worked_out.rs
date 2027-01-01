@@ -6,7 +6,7 @@
 
 use diacraft_calc::{CellAddress, EvalCtx, EvalOptions, Evaluator, OperandMode, Value};
 use diacraft_doc::{Cell, CellAddr, Document, Owner, RowKey, ShapeRef, SheetRef};
-use diacraft_testkit::build::{DocBuilder, PageBuilder, ShapeBuilder};
+use diacraft_testkit::build::{DocBuilder, PageBuilder, ShapeBuilder, StyleBuilder};
 
 /// The most steps a cell holding `THEMEVAL()` and no value takes: twice the 25 steps such a cell takes, at 100 and at 1,000 shapes.
 const STEPS_A_THEME_CELL: u64 = 50;
@@ -214,4 +214,73 @@ fn steps_granted_to_an_evaluator_are_the_steps_it_may_spend_and_a_budget_that_ra
     tight.grant_steps(100_000);
     assert!(tight.stats().budget_exhausted, "it is out for good");
     assert!(!matches!(tight.evaluate_worked_out(&at(user("B"))).as_ref().and_then(number), Some(n) if n == 6.0));
+}
+
+// steps given out for one shape after another ---------------------------------------------------------------------------------
+
+/// A reader with a budget for each of many shapes starts the context again for the next. The list of the page's shapes that the first was making when it ran out holds a part of them, so a reader
+/// that went on with it would find no shape that stands late on the page.
+#[test]
+fn a_context_that_ran_out_works_again_with_the_steps_it_is_given_and_finds_every_shape_of_the_page() {
+    const SHAPES: u32 = 5_000;
+    let reads = |formula: &str| {
+        let named = |id: u32| ShapeBuilder::new(id).cell("Width", "2").named(&format!("n{id}"), &format!("n{id}"));
+        let page = (1..=SHAPES).fold(PageBuilder::new(), |page, id| page.shape(named(id)));
+        let page = page.shape(ShapeBuilder::new(SHAPES + 1).set(user("A"), unsaved(formula)));
+        let doc = DocBuilder::new().page(1, page).build();
+        let cell = CellAddress::new(SheetRef::Shape(ShapeRef::top(Owner::Page(1), SHAPES)), user("A"));
+        let mut ctx = EvalCtx::default();
+        let mut own = EvalCtx::new(EvalOptions::default(), diacraft_calc::Budget::with_steps(u64::from(SHAPES) / 2));
+        let mut ev = Evaluator::new(&doc, &mut ctx);
+        let short = ev.evaluate_worked_out_in(&mut own, &cell);
+        assert!(own.stats.budget_exhausted, "{formula}: the steps are for half the page: {short:?}");
+        ev.allot(&mut own, 100_000);
+        assert_eq!((own.steps_left(), own.stats.budget_exhausted), (100_000, false));
+        ev.evaluate_worked_out_in(&mut own, &cell).as_ref().and_then(number)
+    };
+    assert_eq!(reads(&format!("Sheet.{SHAPES}!Width+1")), Some(3.0), "a shape found by its number");
+    assert_eq!(reads(&format!("n{SHAPES}!Width+1")), Some(3.0), "a shape found by its name");
+}
+
+#[test]
+fn a_context_whose_memory_ran_out_lets_go_of_what_it_holds_when_it_is_given_steps_again() {
+    let shape = (0..200).fold(ShapeBuilder::new(1), |shape, i| shape.set(user(&format!("R{i}")), unsaved(&format!("{i}+1"))));
+    let doc = doc_of(shape);
+    let mut ctx = EvalCtx::default();
+    let budget = diacraft_calc::Budget { steps: 1_000_000, bytes: 40_000 };
+    let mut own = EvalCtx::new(EvalOptions::default(), budget);
+    let mut ev = Evaluator::new(&doc, &mut ctx);
+    for i in 0..200 {
+        ev.evaluate_worked_out_in(&mut own, &at(user(&format!("R{i}"))));
+    }
+    assert!(own.stats.memory_exhausted, "{:?}", own.stats);
+    ev.allot(&mut own, 1_000);
+    assert_eq!(own.bytes_held(), 0);
+    assert_eq!(ev.evaluate_worked_out_in(&mut own, &at(user("R199"))).as_ref().and_then(number), Some(200.0));
+    assert!(!own.stats.budget_exhausted, "{:?}", own.stats);
+}
+
+/// A cell that the shape does not hold is looked for on its master shape, on each style of the chain and on the root: a step for each, twice, as the cell is found once to ask whether it is worked
+/// out and once to be read. A cell the shape holds costs what it did.
+#[test]
+fn a_cell_that_the_shape_does_not_hold_is_paid_for_by_the_sheets_it_is_looked_for_on() {
+    const STYLES: u32 = 60;
+    const READS: u32 = 10;
+    let styles = (1..=STYLES).fold(DocBuilder::new(), |doc, id| doc.style(id, StyleBuilder::new().links(None, None, Some(id - 1))));
+    let formula = vec!["LeftMargin"; READS as usize].join("+");
+    let shape = |id: u32| ShapeBuilder::new(id).links(None, None, Some(STYLES)).set(user("A"), unsaved(&formula));
+    let doc = styles.page(1, PageBuilder::new().shape(shape(1)).shape(shape(2).cell("LeftMargin", "1"))).build();
+    let steps = |place: u32| {
+        let mut ctx = EvalCtx::new(EvalOptions::default(), diacraft_calc::Budget::with_steps(1_000_000));
+        let cell = CellAddress::new(SheetRef::Shape(ShapeRef::top(Owner::Page(1), place)), user("A"));
+        assert!(Evaluator::new(&doc, &mut ctx).evaluate_worked_out(&cell).is_some());
+        ctx.stats.steps
+    };
+    let (looked_for, held) = (steps(0), steps(1));
+    assert!(held < 100, "{held} steps for {READS} reads of a cell that the shape holds");
+    let sheets = u64::from(STYLES * READS);
+    assert!(
+        looked_for >= held + 2 * sheets,
+        "{looked_for} steps for {READS} reads of a cell looked for on {STYLES} styles, and {held} where the shape holds it"
+    );
 }

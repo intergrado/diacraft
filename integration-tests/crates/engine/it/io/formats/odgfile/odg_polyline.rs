@@ -330,7 +330,7 @@ fn a_polyline_too_long_for_one_attribute_is_a_rectangle_and_the_file_opens() {
     let said = warnings(&saved);
     assert!(
         said.iter()
-            .any(|w| w.contains("has an outline that is written as a rectangle") && w.contains("read its own outline from the data kept with it")),
+            .any(|w| w.contains("has an outline that is written as a rectangle") && w.contains("reads the outline itself from the data kept with it")),
         "the note says what the rectangle is: {said:?}"
     );
     let content = content_of(&dir.read("a.odg"));

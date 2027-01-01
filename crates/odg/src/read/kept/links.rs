@@ -10,7 +10,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use diacraft_doc::{Document, Master, Row, Section, Shape};
+use diacraft_doc::{Document, Master, Row, Section, Shape, ShapeList, SharedVec};
 
 use crate::error::OdgError;
 use crate::index::ShapeIndex;
@@ -58,51 +58,57 @@ impl Hit {
 
 /// Gives each shape whose link to a master was stale and left out its own copies of the rows it inherited (see the module documentation).
 pub(in crate::read) fn keep_copies(r: &mut Reader, doc: &mut Document, index: &ShapeIndex) -> Result<(), OdgError> {
-    let mut masters: Option<HashMap<u32, usize>> = None;
+    let Document { masters, pages, .. } = doc;
+    let mut by_id: Option<HashMap<u32, usize>> = None;
     for at in 0..index.pages() {
         let Some(held) = index.page(at) else { continue };
         if held.stale_links().is_empty() {
             continue;
         }
-        let mut links: HashMap<u32, MasterLink> = HashMap::new();
         r.take_items(held.stale_links().len())?;
-        for (id, link) in held.stale_links() {
-            links.entry(*id).or_insert(*link);
+        if by_id.is_none() {
+            r.take_items(masters.len())?;
+            by_id = Some(masters.iter().enumerate().map(|(i, m)| (m.id, i)).collect());
         }
-        if masters.is_none() {
-            r.take_items(doc.masters.len())?;
-            masters = Some(doc.masters.iter().enumerate().map(|(i, m)| (m.id, i)).collect());
-        }
-        let Some(by_id) = masters.as_ref() else { continue };
-        let Some(page) = doc.pages.get(at) else { continue };
-        let found = find(r, &page.shapes, &links)?;
-        if found.is_empty() {
+        let Some((by_id, page)) = by_id.as_ref().zip(pages.get_mut(at)) else { continue };
+        copies_on(r, &mut Arc::make_mut(page).shapes, held.stale_links(), (masters, by_id))?;
+    }
+    Ok(())
+}
+
+/// Gives the shapes of `shapes` that `stale` names their own copies of the rows they inherited from `masters`, whose places by `ID` stand beside them.
+pub(in crate::read) fn copies_on(
+    r: &mut Reader,
+    shapes: &mut ShapeList,
+    stale: &[(u32, MasterLink)],
+    (masters, by_id): (&SharedVec<Arc<Master>>, &HashMap<u32, usize>),
+) -> Result<(), OdgError> {
+    let mut links: HashMap<u32, MasterLink> = HashMap::new();
+    for (id, link) in stale {
+        links.entry(*id).or_insert(*link);
+    }
+    let mut copies: Vec<(Vec<usize>, Rows)> = Vec::new();
+    let mut shape_maps = ShapeMaps::new();
+    for hit in find(r, shapes, &links)? {
+        let Some(&mi) = hit.master.and_then(|m| by_id.get(&m)) else {
+            r.warn_counted("diacraft_stale_link_without_master", 1, || {
+                "a link to a master went stale and the file holds no body of that master, so there is nothing to keep copies of".to_owned()
+            });
             continue;
-        }
-        let mut copies: Vec<(Vec<usize>, Rows)> = Vec::new();
-        let mut shape_maps = ShapeMaps::new();
-        for hit in &found {
-            let Some(&mi) = hit.master.and_then(|m| by_id.get(&m)) else {
-                r.warn_counted("diacraft_stale_link_without_master", 1, || {
-                    "a link to a master went stale and the file holds no body of that master, so there is nothing to keep copies of".to_owned()
-                });
-                continue;
-            };
-            let Some(master) = doc.masters.get(mi) else { continue };
-            let Some(source) = hit.source(r, master, &mut shape_maps)? else { continue };
-            copies.push((hit.path.clone(), inherited_rows(r, source)?));
-        }
-        let Some(page) = doc.pages.get_mut(at) else { continue };
-        let page = Arc::make_mut(page);
-        for (path, rows) in copies {
-            put_rows(r, &mut page.shapes, &path, rows)?;
-        }
+        };
+        let Some(master) = masters.get(mi) else { continue };
+        let Some(source) = hit.source(r, master, &mut shape_maps)? else { continue };
+        let rows = inherited_rows(r, source)?;
+        copies.push((hit.path, rows));
+    }
+    for (path, rows) in copies {
+        put_rows(r, shapes, &path, rows)?;
     }
     Ok(())
 }
 
 /// The shapes of a page whose `ID` is in `links`, with the path to each: one walk, the visits charged, a stack of its own.
-pub(super) fn find(r: &mut Reader, shapes: &diacraft_doc::ShapeList, links: &HashMap<u32, MasterLink>) -> Result<Vec<Hit>, OdgError> {
+pub(super) fn find(r: &mut Reader, shapes: &ShapeList, links: &HashMap<u32, MasterLink>) -> Result<Vec<Hit>, OdgError> {
     let mut out: Vec<Hit> = Vec::new();
     // Each entry: the shape, its path, and the master of the nearest instance above it (a member's link is to that master).
     let mut stack: Vec<(&Shape, Vec<usize>, Option<u32>)> = Vec::new();
@@ -170,7 +176,7 @@ fn inherited_rows(r: &mut Reader, source: &Shape) -> Result<Rows, OdgError> {
 
 /// Puts the copies into the shape at `path`: a row the shape does not hold (by its name, or by its `IX` where it has none) is added to its section of the name,
 /// which is made when the shape has none; the shape's own rows stay as they are.
-fn put_rows(r: &mut Reader, shapes: &mut diacraft_doc::ShapeList, path: &[usize], rows: Rows) -> Result<(), OdgError> {
+fn put_rows(r: &mut Reader, shapes: &mut ShapeList, path: &[usize], rows: Rows) -> Result<(), OdgError> {
     let Some(shape) = shape_at(shapes, path) else { return Ok(()) };
     let sheet = Arc::make_mut(&mut shape.sheet);
     for (name, copies) in rows {
@@ -199,7 +205,7 @@ fn put_rows(r: &mut Reader, shapes: &mut diacraft_doc::ShapeList, path: &[usize]
 }
 
 /// The shape at `path` in `shapes`, mutably.
-pub(super) fn shape_at<'s>(shapes: &'s mut diacraft_doc::ShapeList, path: &[usize]) -> Option<&'s mut Shape> {
+pub(super) fn shape_at<'s>(shapes: &'s mut ShapeList, path: &[usize]) -> Option<&'s mut Shape> {
     let (first, rest) = path.split_first()?;
     let mut shape = Arc::make_mut(shapes.get_mut(*first)?);
     for i in rest {

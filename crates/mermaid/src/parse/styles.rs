@@ -60,11 +60,26 @@ impl<'a> Parser<'a> {
         Ok(())
     }
 
+    /// `style A,B styles`, which Mermaid reads as a style of one node `A,B` that it makes. The statement, whose id starts at byte `at`, is left out and counted.
+    fn style_of_a_list(&mut self, at: usize) -> Result<(), Refusal> {
+        self.cursor.take_while(|c| !c.is_whitespace() && c != ';');
+        let list = self.cursor.between(at, self.cursor.at);
+        self.cursor.skip_blanks();
+        if self.words().is_empty() {
+            return Err(Refusal::syntax(at, "styles such as fill:#f9f are expected"));
+        }
+        self.draft.notes.add(class::STYLE_UNSUPPORTED, &format!("style {list}"));
+        Ok(())
+    }
+
     /// `style id styles`. A node that is not there yet is made.
     pub(super) fn style(&mut self, word: &str) -> Result<(), Refusal> {
         self.pass(word);
         let at = self.cursor.at;
         let id = self.id("the id of a node is expected after style")?;
+        if self.cursor.peek() == Some(',') {
+            return self.style_of_a_list(at);
+        }
         if !self.cursor.peek().is_some_and(char::is_whitespace) {
             return self.refuse("a blank and styles such as fill:#f9f are expected after the id");
         }

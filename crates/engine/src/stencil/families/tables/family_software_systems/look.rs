@@ -21,6 +21,9 @@ const MM_PER_INCH: f64 = 25.4;
 
 const MARGINS: [&str; 4] = ["LeftMargin", "RightMargin", "TopMargin", "BottomMargin"];
 
+/// The range label, whose words stand level beside its line, from its handle on.
+const BESIDE_THE_LINE: &str = "memory-objects.range-label";
+
 /// How a master's text block is placed (M6).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(in crate::stencil) enum Block {
@@ -146,7 +149,11 @@ fn text_block(sys: &Sys, tips: &[&str]) -> Vec<(&'static str, String)> {
     let mut left = "TxtWidth*0.5".to_owned();
     let (pin_x, pin_y, width, height) = match (sys.look.block, &handle) {
         (Block::Whole, None) => return Vec::new(),
-        // A name under a picture (the devices, the range label): the block hangs from the handle, as wide as the shape or an inch.
+        (Block::Whole, Some(_)) if sys.facts.id == BESIDE_THE_LINE => {
+            left = "0".to_owned();
+            (String::new(), String::new(), "TEXTWIDTH(TheText)".to_owned(), fixed(0.25))
+        }
+        // A name under a picture (the devices): the block hangs from the handle, as wide as the shape or an inch.
         (Block::Whole, Some(_)) => {
             hang = "TxtHeight".to_owned();
             (String::new(), String::new(), format!("MAX(Width,{})", fixed(1.0)), fixed(0.25))
@@ -161,6 +168,13 @@ fn text_block(sys: &Sys, tips: &[&str]) -> Vec<(&'static str, String)> {
                 format!("Height*{}", number_text(h)),
             )
         }
+        // A block of no width goes by its words, keeping its value for no words as the least.
+        (Block::Shares(x, y, w, ..), _) if w == 0.0 => (
+            format!("Width*{}", number_text(x)),
+            format!("Height*{}", number_text(y)),
+            format!("MAX(Width*{},TEXTWIDTH(TheText))", number_text(w)),
+            format!("MAX(0*{},TEXTHEIGHT(TheText,TxtWidth))", drop_factor(Factor::Shape)),
+        ),
         (Block::Shares(x, y, w, h), _) => (
             format!("Width*{}", number_text(x)),
             format!("Height*{}", number_text(y)),
@@ -196,6 +210,24 @@ fn text_member(sys: &Sys, block: &[(&'static str, String)]) -> Member {
     member
 }
 
+/// The words of a master that holds them itself, not in a member: their size, margins and block.
+fn own_words(sys: &'static Sys, block: Vec<(&'static str, String)>, pen: &mut Pen) {
+    let look = &sys.look;
+    pen.text_points(look.text_pt);
+    if let Some(words) = look.words {
+        pen.words(words);
+    }
+    for (name, pt) in MARGINS.into_iter().zip(look.margins) {
+        pen.set(name, points(pt));
+    }
+    for (name, formula) in block {
+        pen.length(name, formula);
+    }
+    if sys.facts.id == BESIDE_THE_LINE {
+        pen.set("TxtAngle", Cell::with_formula("-Angle", None));
+    }
+}
+
 /// Builds the master of `sys` on `shape`: the spec's facts and look, and the figure `draw` makes.
 pub(in crate::stencil) fn finish(sys: &'static Sys, draw: Draw, units: Units, shape: &mut Shape) {
     let look = &sys.look;
@@ -203,8 +235,8 @@ pub(in crate::stencil) fn finish(sys: &'static Sys, draw: Draw, units: Units, sh
     if look.frame == Frame::Routed {
         return;
     }
-    let mut pen = Pen::new(&sys.facts);
     let tips = super::tables::tips(sys.facts.id);
+    let mut pen = Pen::new(&sys.facts).on(units).tipped(tips);
     if !sys.one_d() {
         pen.line_points(look.line_pt);
         pen.number("LinePattern", f64::from(look.line_pattern));
@@ -247,18 +279,18 @@ pub(in crate::stencil) fn finish(sys: &'static Sys, draw: Draw, units: Units, sh
         pen.member(text_member(sys, &block));
         pen.number("IsTextEditTarget", 0.0);
     } else {
-        pen.text_points(look.text_pt);
-        if let Some(words) = look.words {
-            pen.words(words);
-        }
-        for (name, pt) in MARGINS.into_iter().zip(look.margins) {
-            pen.set(name, points(pt));
-        }
-        for (name, formula) in block {
-            pen.length(name, formula);
-        }
+        own_words(sys, block, &mut pen);
     }
     figure::apply(pen, shape);
+    if group
+        && sys.facts.id == "conceptual-web-site.form"
+        && let (Some(row), Some(words)) =
+            (text_handle(&sys.facts, tips), shape.children.len().checked_sub(1).and_then(|at| shape.children.get(at)).map(|member| member.id))
+    {
+        let y = format!("Sheet.{words}!TxtHeight*-0.5-{}", fixed(0.0138));
+        let sheet = Arc::make_mut(&mut shape.sheet);
+        put(sheet, &CellAddr::in_row("Control", None, RowKey::name(&row), "Y"), Cell::with_formula(&y, None).with_unit("IN"));
+    }
     if group && let Some(last) = shape.children.len().checked_sub(1).and_then(|at| shape.children.get_mut(at)) {
         paragraph(Arc::make_mut(&mut Arc::make_mut(last).sheet), look.align);
     }

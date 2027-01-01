@@ -5,12 +5,16 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use diacraft_doc::{Cell, CellAddr, CellName, FormulaSlot, MAX_SHAPE_DEPTH, Shape, ShapeList, ShapeRef, Sheet, SheetRef, Source, Text, Value};
+use diacraft_doc::{
+    Cell, CellAddr, CellName, FormulaSlot, Links, MAX_SHAPE_DEPTH, Shape, ShapeList, ShapeRef, Sheet, SheetRef, Source, Text, Value, root_face,
+};
 use diacraft_odg::{StyleLook, StyleLooks};
 
+use super::super::empty_groups::{is_kept_in_an_entry, shows_its_masters_shapes};
 use super::super::work::Look;
+use super::empty_cells::holds_no_value;
 use super::text_of_styles::{RowsAs, takes_the_themes};
-use super::{ARROW_CELLS, Flattener, PageBasis, Work};
+use super::{ARROW_CELLS, Flattener, Work, is_style_cell};
 
 /// The sections whose rows format a text.
 const TEXT_SECTIONS: [&str; 4] = ["Character", "Paragraph", "Tabs", "Field"];
@@ -22,6 +26,8 @@ pub(crate) struct Looks {
     said: StyleLooks,
     /// The copies of the shapes of the top level that hold one, by the same, each with the shape without it.
     plain: HashMap<(u32, u32), (Arc<Shape>, Arc<Shape>)>,
+    /// The links of the shapes whose copies are on the `Theme` style and that have not the three links to it themselves ([`Flattener::on_the_theme`]), by the same.
+    linked: HashMap<(u32, u32), Links>,
 }
 
 impl Looks {
@@ -34,6 +40,13 @@ impl Looks {
     pub(in super::super) fn note_plain(&mut self, page: u32, copy: &Arc<Shape>, plain: &Arc<Shape>) {
         if !Arc::ptr_eq(copy, plain) {
             self.plain.insert((page, copy.id), (Arc::clone(copy), Arc::clone(plain)));
+        }
+    }
+
+    /// Notes for the shape `to` of the page `page` the look that `theirs` holds for the shape `of` of that page.
+    pub(super) fn note_as(&mut self, page: u32, (theirs, of): (&Looks, u32), to: u32) {
+        if let Some(look) = theirs.said.get(&(page, of)) {
+            Arc::make_mut(&mut self.said).insert((page, to), look.clone());
         }
     }
 
@@ -61,13 +74,17 @@ impl Looks {
     /// The copy `flat` of a shape of the page `page` without the look it holds for the markup alone.
     pub(in super::super) fn without_the_look(&self, flat: &Arc<Shape>, page: u32) -> Arc<Shape> {
         let look = self.said.get(&(page, flat.id));
+        let links = self.linked.get(&(page, flat.id)).filter(|links| **links != flat.sheet.links);
         let members: Option<Vec<Arc<Shape>>> =
             flat.has_members().then(|| flat.children.iter().map(|member| self.without_the_look(member, page)).collect());
         let members = members.filter(|members| members.iter().zip(flat.children.iter()).any(|(new, old)| !Arc::ptr_eq(new, old)));
-        if look.is_none() && members.is_none() {
+        if look.is_none() && members.is_none() && links.is_none() {
             return Arc::clone(flat);
         }
         let mut plain = Shape::clone(flat);
+        if let Some(links) = links {
+            Arc::make_mut(&mut plain.sheet).links = *links;
+        }
         if let Some(look) = look {
             let sheet = Arc::make_mut(&mut plain.sheet);
             for name in &look.cells {
@@ -95,6 +112,35 @@ impl Looks {
 }
 
 impl Flattener<'_, '_, '_> {
+    /// **A shape read from an `.odg` that follows the theme through its master is written on the `Theme` style** ([`Flattener::carried_link`]), as one of a stencil is that no file holds: it has no link of its
+    /// own for a family that its master's shape has one for, and a save from the model alone takes the shape as it is. The members of a group the same way. `None` where there is no such shape.
+    pub(in super::super) fn on_the_theme(&self, shape: &Arc<Shape>, at: &ShapeRef, work: &mut Work) -> Result<Option<Arc<Shape>>, String> {
+        work.tick(1)?;
+        let mut copy: Option<Shape> = None;
+        let members = shape.children.iter().enumerate().filter(|_| at.path.len() < MAX_SHAPE_DEPTH);
+        for (place, member) in members {
+            let member_at = at.child(u32::try_from(place).map_err(|_| "a group has too many members".to_owned())?);
+            let Some(new) = self.on_the_theme(member, &member_at, work)? else { continue };
+            if copy.is_none() {
+                work.charge(0, (shape.children.len() as u64).saturating_mul(8).saturating_add(size_of::<Shape>() as u64))?;
+            }
+            if let Some(slot) = copy.get_or_insert_with(|| Shape::clone(shape)).children.get_mut(place) {
+                *slot = new;
+            }
+        }
+        let own = shape.sheet.links;
+        let is_an_instance = shape.master.is_some() || shape.master_shape.is_some();
+        let link = self.carried_link(shape, at).filter(|_| is_an_instance);
+        let links = Links { line: link, fill: link, text: link };
+        if link.is_some() && links != own {
+            let price = work.price(shape);
+            work.charge(price, price)?;
+            copy.get_or_insert_with(|| Shape::clone(shape)).counted_sheet().sheet.links = links;
+            work.looks.linked.insert((self.page, shape.id), own);
+        }
+        Ok(copy.map(Arc::new))
+    }
+
     /// Gives `sheet`, the copy's of `shape`, what other programs are to show of the theme: all that the shape has from the `Theme` style where the copy keeps its link to it (`carried`), and else what the
     /// themed cells of its own text show.
     pub(super) fn look_in_the_markup(
@@ -106,8 +152,7 @@ impl Flattener<'_, '_, '_> {
         sheet: &mut Sheet,
         work: &mut Work,
     ) -> Result<(), String> {
-        let of_the_file = matches!(self.page_held, PageBasis::Index(_)) && self.page_held.holds(shape);
-        if carried.is_some() && (self.themed_page || of_the_file) {
+        if carried.is_some() {
             return self.look_of_the_link(shape, at, (one_d, text), sheet, work);
         }
         if self.themed_page {
@@ -130,7 +175,7 @@ impl Flattener<'_, '_, '_> {
         Ok(given)
     }
 
-    /// (On a page with no theme the empty style draws as its shapes do, so only a shape that the file has already, which may have had a theme, comes here from one.)
+    /// **On a page with no theme too**: the style is empty in the markup, so another program would draw the shape by its own defaults, not as DiaCraft draws it there.
     ///
     /// Gives `sheet`, the copy's of `shape`, each cell of the fill, the line, the place of the text and the rows of `text` that the style gives and the copy does not hold, with the value the shape shows.
     pub(super) fn look_of_the_link(
@@ -156,7 +201,7 @@ impl Flattener<'_, '_, '_> {
             // (A quick style gives a line the word for the theme's value: the copy holds what it shows, and the shape goes on holding the word.)
             match sheet.cells.get(&name) {
                 None => shown.cells.push(name.clone()),
-                Some(own) if takes_the_themes(own) => shown.themed.push((name.clone(), own.clone())),
+                Some(own) if holds_no_value(own) => shown.themed.push((name.clone(), own.clone())),
                 Some(_) => continue,
             }
             sheet.cells.insert(name, Cell { formula: FormulaSlot::Inherit, ..cell });
@@ -166,6 +211,12 @@ impl Flattener<'_, '_, '_> {
         let own: Vec<_> = sheet.sections.iter().filter(|section| TEXT_SECTIONS.contains(&section.name.as_str())).cloned().collect();
         let rows = if text.is_some() && self.page_held.holds(shape) { RowsAs::WrittenAgain } else { RowsAs::Inherited };
         self.text_rows_of_styles(at, text, rows, sheet, work)?;
+        if !self.themed_page
+            && let Some(text) = text
+            && root_face::ours(self.look.res.document())
+        {
+            self.say_the_face(at, text, sheet, work)?;
+        }
         let now = sheet.sections.iter().filter(|section| TEXT_SECTIONS.contains(&section.name.as_str()));
         if !now.eq(own.iter()) {
             shown.text = Some(own);
@@ -174,6 +225,55 @@ impl Flattener<'_, '_, '_> {
             Arc::make_mut(&mut work.looks.said).insert((self.page, shape.id), shown);
         }
         Ok(())
+    }
+
+    /// Gives `sheet`, the copy's of `shape`, each cell of its own look that holds no value of its own (the word for the theme's value, or a cell emptied in the ShapeSheet),
+    /// with the value the shape shows, and notes the shape's own cell in `shown`. Whether there was one.
+    fn look_of_lost_cells(
+        &self,
+        shape: &Shape,
+        at: &SheetRef,
+        one_d: bool,
+        sheet: &mut Sheet,
+        shown: &mut StyleLook,
+        work: &mut Work,
+    ) -> Result<bool, String> {
+        let mut look = Sheet::default();
+        self.style_cells(at, None, one_d, [false; 2], &mut look, work)?;
+        let mut given = false;
+        let mut handled: Vec<CellName> = Vec::new();
+        for (name, cell) in look.cells {
+            if name.as_str() == "FillGradientEnabled" {
+                continue;
+            }
+            let Some(own) = shape.sheet.cells.get(&name) else { continue };
+            if !holds_no_value(own) {
+                continue;
+            }
+            shown.themed.push((name.clone(), own.clone()));
+            handled.push(name.clone());
+            sheet.cells.insert(name, Cell { formula: FormulaSlot::Inherit, ..cell });
+            given = true;
+        }
+        if one_d {
+            for (arrow, size) in ARROW_CELLS {
+                for name in [arrow, size] {
+                    if handled.iter().any(|seen| seen.as_str() == name) {
+                        continue;
+                    }
+                    let Some(own) = shape.sheet.cells.get(name) else { continue };
+                    if !holds_no_value(own) {
+                        continue;
+                    }
+                    let Some(cell) = self.number(at, name, work)? else { continue };
+                    shown.themed.push((CellName::new(name), own.clone()));
+                    handled.push(CellName::new(name));
+                    sheet.cells.insert(CellName::new(name), Cell { formula: FormulaSlot::Inherit, ..cell });
+                    given = true;
+                }
+            }
+        }
+        Ok(given)
     }
 
     /// The size of each line end that `sheet` draws and gives no size: what the style says, or 2 (medium), which the marker is written in.
@@ -231,20 +331,44 @@ impl Flattener<'_, '_, '_> {
         if work.look == Look::LeftOut || shape.del {
             return Ok(None);
         }
+        // The element of a group says no look, with members of its own or with none.
+        if is_kept_in_an_entry(shape, self.page_held) || (!work.flat_file && shows_its_masters_shapes(shape, at, self.look)) {
+            return Ok(None);
+        }
         let on = SheetRef::Shape(at.clone());
+        let one_d = self.look.res.resolve(&on, &CellAddr::direct("BeginX")).is_some_and(|found| found.value.cell.is_some());
         if self.carried_link(shape, at).is_none() {
             let rows =
                 shape.sheet.sections.iter().filter(|section| TEXT_SECTIONS.contains(&section.name.as_str())).flat_map(|section| section.rows.iter());
-            if !rows.flat_map(|row| row.cells.values()).any(takes_the_themes) {
+            let themed_rows = rows.flat_map(|row| row.cells.values()).any(takes_the_themes);
+            let lost = shape.sheet.cells.iter().any(|(name, cell)| is_style_cell(name.as_str()) && holds_no_value(cell));
+            if !themed_rows && !lost {
                 return Ok(None);
             }
             let price = work.price(shape);
             work.charge(price, price)?;
             let mut sheet = Sheet::clone(&shape.sheet);
-            let given = self.themed_words(shape.id, &on, shape.text.as_deref(), &mut sheet, work)?;
-            return Ok(given.then(|| Arc::new(Shape { sheet: Arc::new(sheet), ..Shape::clone(shape) })));
+            let mut shown = StyleLook::default();
+            let cells = self.look_of_lost_cells(shape, &on, one_d, &mut sheet, &mut shown, work)?;
+            let mut words = false;
+            if themed_rows
+                && work.look == Look::Said
+                && let Some(text) = shape.text.as_deref()
+            {
+                work.tick((text.parts.len() as u64).saturating_add(sheet.sections.len() as u64))?;
+                let own: Vec<_> = sheet.sections.iter().filter(|section| TEXT_SECTIONS.contains(&section.name.as_str())).cloned().collect();
+                if self.show_themed_cells(&on, text, &mut sheet, work)? {
+                    shown.text = Some(own);
+                    words = true;
+                }
+            }
+            if !cells && !words {
+                return Ok(None);
+            }
+            shown.words_alone = shown.cells.is_empty() && shown.themed.is_empty();
+            Arc::make_mut(&mut work.looks.said).insert((self.page, shape.id), shown);
+            return Ok(Some(Arc::new(Shape { sheet: Arc::new(sheet), ..Shape::clone(shape) })));
         }
-        let one_d = self.look.res.resolve(&on, &CellAddr::direct("BeginX")).is_some_and(|found| found.value.cell.is_some());
         let price = work.price(shape);
         work.charge(price, price)?;
         let mut sheet = Sheet::clone(&shape.sheet);

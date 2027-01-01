@@ -11,7 +11,7 @@ use super::Cached;
 /// 1,123 to 1,196 for turned ones** once the first query has made the library's own indexes of its lines; the report does not say which are turned, so every object is priced
 /// a third over the dearer. A point is 43 bytes as built and a line 65, priced at 160 and 240 (several times the
 /// built figure, for the indexes a query makes of them: the adapter gives a page's lines a handful of guides and margins, and points only for a shape whose corners are no
-/// rectangle). The adapter makes no path, and a path is priced as it was (a guess); each price is pinned by a test.
+/// rectangle, and for handles outside the bounds of their shape while the handles pull). The adapter makes no path, and a path is priced as it was (a guess); each price is pinned by a test.
 pub(super) const BYTES_PER_OBJECT: usize = 1_600;
 
 pub(super) const BYTES_PER_POINT: usize = 160;
@@ -22,10 +22,11 @@ pub(super) const BYTES_PER_PATH: usize = 96;
 
 pub(super) const BYTES_PER_PATH_ELEMENT: usize = 48;
 
-/// The target sets a page last built: the last with its shapes and the last without, and what each was built for.
+/// The target sets a page last built: the last with its shapes and the last without, each with and without the guides of the page's background pages, and what
+/// each was built for.
 #[derive(Default)]
 pub(in crate::snap) struct TargetsCache {
-    pub(super) held: Mutex<[Option<Cached>; 2]>,
+    pub(super) held: Mutex<[Option<Cached>; 4]>,
     /// How many sets were built for this page: a drag's moves are one.
     pub(super) builds: std::sync::atomic::AtomicUsize,
 }

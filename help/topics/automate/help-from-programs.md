@@ -33,4 +33,4 @@ diacraft-cli run --cmd help.topic --params '{"id":"use-help"}'
 
 An agent that is connected to DiaCraft over MCP runs the same commands with the tool `command_run`. The server's own instructions name `help.search` and `help.topic`.
 
-> Help is written in English.
+> `help.search` and `help.topic` answer in English. Give `lang`, such as `de`, for another language that Help has.

@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use diacraft_doc::{Cell, CellName, Document, Sheet, Value};
 
+use super::query::Marks;
 use super::*;
 use crate::stencil::opened::ModelCost;
 
@@ -26,9 +27,9 @@ fn query(text: &str) -> Query {
     Query::parse(text, true).unwrap()
 }
 
-/// The words of `text` as a plain reference reads them: split at every character that is no letter or digit, and each lower-cased whole.
+/// The words of `text` as a plain reference reads them: split at every character that is no letter or digit, and each lower-cased whole, with `İ` and `ı` read as an `i`.
 fn reference_words(text: &str) -> Vec<String> {
-    text.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_lowercase).collect()
+    text.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(|w| w.replace(['İ', 'ı'], "i").to_lowercase()).collect()
 }
 
 fn random_text(rng: &mut Lcg, pieces: &[&str], most: usize) -> String {
@@ -67,32 +68,70 @@ fn the_limits_of_a_query_are_exact_in_characters_and_words() {
     assert_eq!(Query::parse(&format!("{} w3 W5", words(16)), true).unwrap().words().len(), 16);
 }
 
-/// What the search decides is what a plain reading of the words decides, for random texts and queries: letters of both cases, digits, accents and separators of several kinds.
+/// Whether a plain reading finds `typed` one edit from `word`: a word of five letters or more with no digit, its first letter kept, and one letter added, left out or changed,
+/// or two neighbours swapped.
+fn reference_near(typed: &str, word: &str) -> bool {
+    let (typed, word): (Vec<char>, Vec<char>) = (typed.chars().collect(), word.chars().collect());
+    if typed.len() < 5 || typed.iter().any(char::is_ascii_digit) || typed.first() != word.first() || typed == word {
+        return false;
+    }
+    let without = |letters: &[char], at: usize| {
+        let mut letters = letters.to_vec();
+        letters.remove(at);
+        letters
+    };
+    let same_length = typed.len() == word.len();
+    let changed = same_length && typed.iter().zip(&word).filter(|(a, b)| a != b).count() == 1;
+    let swapped = same_length
+        && (1..typed.len() - 1).any(|at| {
+            let mut letters = typed.clone();
+            letters.swap(at, at + 1);
+            letters == word
+        });
+    let added = (1..typed.len()).any(|at| without(&typed, at) == word);
+    let left_out = (1..word.len()).any(|at| without(&word, at) == typed);
+    changed || swapped || added || left_out
+}
+
+/// What the search decides is what a plain reading of the words decides, for random texts and queries: letters of both cases, digits, accents and separators of several kinds,
+/// and words of five letters and more, which may be near.
 #[test]
 fn a_master_matches_exactly_when_a_plain_reading_of_its_words_says_so() {
-    let pieces = ["a", "B", "pump", "Pump", "É", "é", "7", " ", "-", "_", "; ", "'", "air", "AIR", "cond", "İ", "ß", "x1"];
+    let pieces = [
+        "a", "B", "pump", "Pump", "É", "é", "7", " ", "-", "_", "; ", "'", "air", "AIR", "cond", "İ", "ß", "x1", "pumps ", "pupms ", "valve ",
+        "vlave ",
+    ];
     let mut rng = Lcg(7);
-    let mut found = 0_usize;
+    let (mut found, mut near_found) = (0_usize, 0_usize);
     for _ in 0..3_000 {
         let name = random_text(&mut rng, &pieces, 6);
         let keyword = random_text(&mut rng, &pieces, 8);
         let asked = random_text(&mut rng, &pieces, 4);
         for all in [true, false] {
             let Ok(q) = Query::parse(&asked, all) else { continue };
+            let rules = q.near_words();
             let have: Vec<String> = reference_words(&name).into_iter().chain(reference_words(&keyword)).collect();
             let has = |w: &String| have.iter().any(|h| h == w);
+            let about = |w: &String| have.iter().any(|h| h == w || reference_near(w, h));
             let expected = if all { q.words().iter().all(has) } else { q.words().iter().any(has) };
-            let mut mask = 0_u32;
+            let expected_near = if all { q.words().iter().all(about) } else { q.words().iter().any(about) };
+            let mut marks = Marks::default();
             let mut tokens = 0_u64;
-            q.read(&name, &mut mask, &mut tokens);
-            if !q.decided(mask) {
-                q.read(&keyword, &mut mask, &mut tokens);
+            q.read(&name, Some(&rules), &mut marks, &mut tokens);
+            if !q.decided(marks.exact) {
+                q.read(&keyword, Some(&rules), &mut marks, &mut tokens);
             }
-            assert_eq!(q.decided(mask), expected, "name {name:?}, words {keyword:?}, asked {asked:?}, all {all}");
+            assert_eq!(q.decided(marks.exact), expected, "name {name:?}, words {keyword:?}, asked {asked:?}, all {all}");
+            // A reading that the words as typed decide stops early, and then the near ones are of no use.
+            if !expected {
+                assert_eq!(q.decided(marks.near), expected_near, "near: name {name:?}, words {keyword:?}, asked {asked:?}, all {all}");
+                near_found += usize::from(expected_near);
+            }
             found += usize::from(expected);
         }
     }
     assert!(found > 200, "the cases hold matches: {found}");
+    assert!(near_found > 100, "and near ones: {near_found}");
 }
 
 fn named(id: u32, name: &str, keywords: Option<&str>) -> Arc<diacraft_doc::Master> {
@@ -134,6 +173,50 @@ fn a_stencil_of_more_masters_than_the_search_takes_is_read_to_the_limit_and_the_
     let inside = search(&opened, &query("1000"));
     assert_eq!(inside.matches, 1);
     assert_eq!(inside.groups[0].masters[0]["name"], "Pump 1000");
+}
+
+/// A stencil file of `near` masters named one letter off the query and, after them, one named as the query.
+fn near_and_one_exact(near: usize) -> OpenedStencils {
+    let near = u32::try_from(near).unwrap();
+    let mut masters: Vec<_> = (1..=near).map(|i| named(i, &format!("Qzxvbm {i}"), None)).collect();
+    masters.push(named(near + 1, "Qzxvbn", None));
+    stencil_of(masters)
+}
+
+/// At the size of the budget: the near masters that the search holds are dropped by the first one that matches as typed, which alone is listed. A search that its
+/// budget stops before it finds that one answers with the near ones it has read, and says that it stopped.
+#[test]
+fn the_first_exact_match_leaves_none_of_the_near_ones_of_a_search_of_the_most_masters() {
+    let built_in = crate::stencil::lazy_tests::listings() + crate::stencil::lazy_tests::bundled_listings();
+    let outcome = search(&near_and_one_exact(MAX_SEARCHED_MASTERS - built_in - 1), &query("qzxvbn"));
+    assert_eq!((outcome.matches, outcome.listed, outcome.near, outcome.stopped), (1, 1, false, None));
+    assert_eq!(outcome.groups[0].masters[0]["name"], "Qzxvbn");
+    assert!(answer("qzxvbn", &query("qzxvbn"), &outcome).get("near").is_none());
+
+    let outcome = search(&near_and_one_exact(120_000), &query("qzxvbn"));
+    assert_eq!((outcome.near, outcome.listed, outcome.stopped), (true, MAX_LISTED, Some(Stop::Masters)));
+    assert!(outcome.matches > MAX_LISTED, "{}", outcome.matches);
+    let v = answer("qzxvbn", &query("qzxvbn"), &outcome);
+    assert_eq!((v["near"].as_bool(), v["complete"].as_bool()), (Some(true), Some(false)), "{}", v["matches"]);
+}
+
+/// The store of near matches is emptied and closed by the first match of the words as typed: no master is compared for a near word after it.
+#[test]
+fn the_store_of_near_matches_is_emptied_and_closed_by_the_first_exact_one() {
+    let query = query("qzxvbn");
+    let mut c = Collector::new(&query);
+    let spec = crate::stencil::builtin_stencil("basic").unwrap();
+    let master = spec.listed().next().unwrap();
+    let mut held = Matched::default();
+    let near = c.look(&query, "Qzxvbm", &[], "").unwrap().unwrap();
+    assert_eq!(near, Match::Near(By::OwnWords));
+    c.hold(&mut held, Entry::Builtin(spec, master), near);
+    assert_eq!(held.near.len(), 1);
+    let exact = c.look(&query, "Qzxvbn", &[], "").unwrap().unwrap();
+    assert_eq!(exact, Match::Exact(By::OwnWords));
+    c.hold(&mut held, Entry::Builtin(spec, master), exact);
+    assert_eq!((held.exact.len(), held.near.len(), held.near.capacity()), (1, 0, 0));
+    assert_eq!(c.look(&query, "Qzxvbm", &[], ""), Some(None));
 }
 
 /// Names and search words of megabytes: a name is cut when the stencil is opened, a search word text is read to 4,096 bytes and no further, and what is read is charged first.

@@ -12,42 +12,43 @@ use diacraft_doc::{Cells, Document, FormulaSlot, Master, Page, Sheet};
 const MAX_BRACED: usize = 64;
 
 /// The masters of a drawing by what a `USE` can call them, found **without letter case**. Of two masters with one name, the first is the one the name finds.
-pub struct MasterNames<'d> {
+#[derive(Default)]
+pub struct MasterNames {
     /// By `UniqueID`, in capitals.
-    ids: HashMap<String, &'d Arc<Master>>,
+    ids: HashMap<String, Arc<Master>>,
     /// By `NameU` as written.
-    written: HashMap<&'d str, &'d Arc<Master>>,
+    written: HashMap<Arc<str>, Arc<Master>>,
     /// By `NameU`, in small letters.
-    universal: HashMap<String, &'d Arc<Master>>,
+    universal: HashMap<String, Arc<Master>>,
     /// By `Name`, in small letters.
-    local: HashMap<String, &'d Arc<Master>>,
+    local: HashMap<String, Arc<Master>>,
 }
 
-impl<'d> MasterNames<'d> {
+impl MasterNames {
     /// The names of `masters`.
-    pub fn of(masters: impl IntoIterator<Item = &'d Arc<Master>>) -> MasterNames<'d> {
-        let mut out = MasterNames { ids: HashMap::new(), written: HashMap::new(), universal: HashMap::new(), local: HashMap::new() };
+    pub fn of<'a>(masters: impl IntoIterator<Item = &'a Arc<Master>>) -> MasterNames {
+        let mut out = MasterNames::default();
         for master in masters {
             if let Some(id) = &master.unique_id {
-                out.ids.entry(id.trim().to_ascii_uppercase()).or_insert(master);
+                out.ids.entry(id.trim().to_ascii_uppercase()).or_insert_with(|| Arc::clone(master));
             }
-            if let Some(name) = master.name_u.as_deref() {
-                out.written.entry(name).or_insert(master);
-                out.universal.entry(name.to_lowercase()).or_insert(master);
+            if let Some(name) = &master.name_u {
+                out.written.entry(Arc::clone(name)).or_insert_with(|| Arc::clone(master));
+                out.universal.entry(name.to_lowercase()).or_insert_with(|| Arc::clone(master));
             }
-            if let Some(name) = master.name.as_deref() {
-                out.local.entry(name.to_lowercase()).or_insert(master);
+            if let Some(name) = &master.name {
+                out.local.entry(name.to_lowercase()).or_insert_with(|| Arc::clone(master));
             }
         }
         out
     }
 
     /// The master `used` names: by its `UniqueID` when `used` is in braces; else by its `NameU` as written, then its `NameU` and then its `Name` in any letter case.
-    pub fn find(&self, used: &str) -> Option<&'d Arc<Master>> {
-        let by_id = || self.ids.get(&used.to_ascii_uppercase()).copied();
+    pub fn find(&self, used: &str) -> Option<&Arc<Master>> {
+        let by_id = || self.ids.get(&used.to_ascii_uppercase());
         let by_name = || {
             let small = used.to_lowercase();
-            self.written.get(used).or_else(|| self.universal.get(&small)).or_else(|| self.local.get(&small)).copied()
+            self.written.get(used).or_else(|| self.universal.get(&small)).or_else(|| self.local.get(&small))
         };
         if used.starts_with('{') { by_id().or_else(by_name) } else { by_name().or_else(by_id) }
     }

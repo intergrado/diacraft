@@ -82,7 +82,7 @@ impl Pic {
                 }
             }
         }
-        any.then(|| {
+        any.then_some({
             (x0 as f64 / self.ppi, self.page_h - (y1 as f64 + 1.0) / self.ppi, (x1 as f64 + 1.0) / self.ppi, self.page_h - y0 as f64 / self.ppi)
         })
     }

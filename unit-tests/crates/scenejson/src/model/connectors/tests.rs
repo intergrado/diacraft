@@ -1,4 +1,24 @@
 use super::*;
+/// The places of the points of an arrow saved as `points`, on a page of one inch to 96 units.
+fn places(points: &[[f64; 2]]) -> Vec<(f64, f64)> {
+    let mut e: Element = serde_json::from_value(serde_json::json!({"id":"a","type":"arrow","x":0,"y":0,"width":0,"height":0})).unwrap();
+    e.points = points.to_vec();
+    let limits = crate::Limits::default();
+    let mut b = Budget::new(&limits, crate::Form::Scene);
+    let bounds = crate::geom::Bounds { min: Point { x: 0., y: 0. }, max: Point { x: 96., y: 96. } };
+    let place = PageTransform::for_bounds(bounds, &limits).unwrap();
+    route(&e, &place, &mut b).unwrap().iter().map(|p| (p.x, p.y)).collect()
+}
+#[test]
+fn a_route_drops_the_points_on_top_of_each_other_and_keeps_its_begin_and_end() {
+    let kept = places(&[[0., 0.], [0., 0.], [48., 0.], [48., 0.000_000_1], [96., 96.], [96.000_000_01, 96.], [96., 96.]]);
+    assert_eq!(kept.len(), 3, "{kept:?}");
+    let all_on_one = places(&[[5., 5.], [5., 5.], [5., 5.]]);
+    assert_eq!(all_on_one.len(), 2);
+    assert_eq!(places(&[[0., 0.], [96., 0.]]).len(), 2);
+    // A loop that comes back to its start keeps the way there.
+    assert_eq!(places(&[[0., 0.], [96., 0.], [96., 96.], [0., 0.]]).len(), 4);
+}
 #[test]
 fn point_capacity_is_admitted_before_processing_any_point() {
     for count in [1usize, 1000] {

@@ -295,8 +295,8 @@ pub(in crate::stencil) static FACTS: [Eng; 28] = [
             vector_mm: None,
             points: &[
                 Mark { x: 0.5, y: 0.5, arrival: None, both: false, row: None },
-                Mark { x: 0.0, y: 0.167, arrival: Some(180.0), both: false, row: None },
-                Mark { x: 0.0, y: 0.833, arrival: Some(180.0), both: false, row: None },
+                Mark { x: 0.0, y: 0.167, arrival: Some(0.0), both: false, row: None },
+                Mark { x: 0.0, y: 0.833, arrival: Some(0.0), both: false, row: None },
             ],
             handles: &[Handle { name: None, hidden: true, x: 0.5, y: -0.269, xcon: 7, ycon: 2, glue: false }],
             locks: &[],

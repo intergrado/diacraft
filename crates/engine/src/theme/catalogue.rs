@@ -6,6 +6,7 @@
 //! 1001 to 1005, far from the 33 to 60 the samples' parts carry. Each has four colour variants and four
 //! style variants, which `VariationColorIndex` and `VariationStyleIndex` pick.
 
+use diacraft_i18n::nc_;
 use std::sync::{Arc, OnceLock};
 
 use diacraft_color::Rgba;
@@ -15,7 +16,8 @@ use diacraft_vsdx::{ThemeDef, read_theme_part, theme_part_bytes};
 use super::kit::{Look, background_fills, connector_background_fills, entries};
 
 /// The names of the four variants a theme has, in the order `VariationColorIndex` and `VariationStyleIndex` number them.
-pub const VARIANT_NAMES: [&str; 4] = ["Original", "Shifted", "Single hue", "Opposite"];
+pub const VARIANT_NAMES: [&str; 4] =
+    [nc_!("theme.variant", "Original"), nc_!("theme.variant", "Shifted"), nc_!("theme.variant", "Single hue"), nc_!("theme.variant", "Opposite")];
 
 /// Thin lines, square corners, light shadows.
 pub(super) const PLAIN: Look = Look {
@@ -53,6 +55,10 @@ const ROUNDER: Look = Look {
     gradient: (55_000, 85_000, 90.0),
 };
 
+/// The font entry of each of the four styles of each style variant (the matrices 100 to 103) of a theme, as `kit::style_variants` takes it: 3 the
+/// dark colour, 4 white and 5 black. Worked out for the colour variant of the same number. The colour sets take Fernwood's.
+pub(super) const FERNWOOD_WORDS: [[u32; 4]; 4] = [[3, 4, 3, 3], [3, 3, 3, 3], [3, 3, 3, 5], [3, 4, 3, 3]];
+
 const RECIPES: [Recipe; 5] = [
     Recipe {
         id: "tidepool",
@@ -63,6 +69,7 @@ const RECIPES: [Recipe; 5] = [
         major: "Liberation Sans",
         minor: "Liberation Sans",
         look: SOFT,
+        words: [[3, 4, 3, 3], [3, 3, 3, 3], [3, 3, 3, 5], [3, 4, 5, 3]],
     },
     Recipe {
         id: "fernwood",
@@ -73,6 +80,7 @@ const RECIPES: [Recipe; 5] = [
         major: "DejaVu Serif",
         minor: "DejaVu Sans",
         look: PLAIN,
+        words: FERNWOOD_WORDS,
     },
     Recipe {
         id: "cinderglow",
@@ -83,6 +91,7 @@ const RECIPES: [Recipe; 5] = [
         major: "Liberation Serif",
         minor: "Liberation Sans",
         look: BOLD,
+        words: [[3, 3, 4, 3], [3, 4, 3, 3], [3, 3, 3, 5], [3, 4, 5, 3]],
     },
     Recipe {
         id: "inkstone",
@@ -93,6 +102,7 @@ const RECIPES: [Recipe; 5] = [
         major: "DejaVu Sans",
         minor: "DejaVu Sans",
         look: CRISP,
+        words: [[3, 4, 3, 3], [3, 3, 3, 3], [3, 3, 3, 4], [3, 5, 3, 3]],
     },
     Recipe {
         id: "plumline",
@@ -103,6 +113,7 @@ const RECIPES: [Recipe; 5] = [
         major: "Liberation Sans",
         minor: "Liberation Sans",
         look: ROUNDER,
+        words: [[3, 4, 5, 3], [3, 5, 3, 3], [3, 3, 3, 4], [3, 5, 3, 3]],
     },
 ];
 
@@ -130,6 +141,8 @@ pub(super) struct Recipe {
     pub(super) major: &'static str,
     pub(super) minor: &'static str,
     pub(super) look: Look,
+    /// The font entries of the style variants' styles ([`FERNWOOD_WORDS`]).
+    pub(super) words: [[u32; 4]; 4],
 }
 
 impl CatalogueTheme {
@@ -159,12 +172,12 @@ pub(super) fn build(r: &Recipe) -> Option<CatalogueTheme> {
     let accents = [colours[4], colours[5], colours[6], colours[7], colours[8], colours[9]];
     let def = ThemeDef {
         name: r.name.to_owned(),
-        // The GUID is ignored for every number but 65535; one is given because every sample's `vt:schemeID` has one.
-        scheme: SchemeId { scheme_enum: r.scheme, scheme_guid: Some(Arc::from(format!("{{D1AC4AF7-0000-4000-8000-{:012X}}}", r.scheme).as_str())) },
+        // The GUID selects nothing: it tells DiaCraft's own lists from another program's.
+        scheme: SchemeId::ours(r.scheme),
         colours,
         major_font: r.major.to_owned(),
         minor_font: r.minor.to_owned(),
-        entries: entries(&r.look, rgb(r.background), accents, colours[2]),
+        entries: entries(&r.look, rgb(r.background), accents, colours[2], r.words),
         effect_background_fills: background_fills(&r.look),
         connector_background_fills: connector_background_fills(),
     };

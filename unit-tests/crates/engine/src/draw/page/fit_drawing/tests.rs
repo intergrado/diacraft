@@ -53,7 +53,7 @@ fn the_line_a_theme_gives_a_shape_is_in_its_reach() {
             other => panic!("shape {id}'s weight is drawn as {other:?}"),
         };
         assert!(weight > 0.0, "shape {id} draws a line of {weight}");
-        let reach = line_reach(&reader, doc, &at);
+        let reach = line_reach(&reader, doc, &HashMap::new(), &at);
         assert!((reach - weight / 2.0).abs() < 1e-12, "shape {id}: a reach of {reach} for a line of {weight}");
     }
 }

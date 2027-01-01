@@ -5,14 +5,18 @@
 use std::cell::{Cell, RefCell};
 use std::future::Future;
 use std::pin::pin;
+use std::sync::Arc;
 use std::task::{Context, Poll, Waker};
 
 use diacraft_browser::clipboard::{
     AsyncClipboard, MARK_SCAN, MAX_TYPES, SHAPES_TYPE, Source, browser_type, listed, mark_html, mark_of, marked_empty_html, plan, resolve,
+    resolve_words,
 };
 use diacraft_clipboard::{ClipboardError, CustomFormat, Format};
+use diacraft_engine::doc::{self, CellAddr, RawAttrs, RawElement, RawNode, RowKey, Value};
 use diacraft_engine::external::Content;
 use diacraft_engine::formatting::TextOffers;
+use diacraft_engine::{Session, native_fragment};
 use diacraft_ui_egui::system_clipboard::{
     Platform, ShapesOffer, copy_item, html_document, page_picture_item, shapes_format, text_item, web_data_format, web_map_format,
 };
@@ -110,9 +114,11 @@ fn run<F: Future>(future: F) -> F::Output {
     panic!("the fake browser's futures never ended");
 }
 
-/// The window's HTML of a copy of a label alone (as on X11 and Wayland), marked.
+/// The window's HTML of a copy of words alone (as on X11 and Wayland), marked: a small page of its own.
 fn html(mark: u64) -> Vec<u8> {
-    mark_html(&String::from_utf8(html_document(None, "Alpha", false, 1 << 20).unwrap()).unwrap(), mark).into_bytes()
+    let page = "<html><head><meta http-equiv=\"content-type\" content=\"text/html; charset=utf-8\"></head><body>\n\
+                <!--StartFragment--><div><p>Alpha</p></div><!--EndFragment-->\n</body></html>\n";
+    mark_html(page, mark).into_bytes()
 }
 
 fn picture(offer: &ShapesOffer) -> bool {
@@ -183,7 +189,7 @@ fn a_shapes_copy_writes_the_shapes_and_the_marked_html_and_no_plain_text() {
     let shapes = &written.parts[0];
     assert_eq!((shapes.blob_type.as_str(), &*shapes.bytes), ("application/x-diacraft-shapes", &fragment[..]));
     assert_eq!(written.text, None, "a shapes copy offers no plain text");
-    assert_eq!(written.html.as_deref().and_then(mark_of), Some(OWN), "the event's HTML carries the mark");
+    assert_eq!(written.html.as_deref(), Some(marked_empty_html(OWN).as_str()), "the event's HTML carries the mark with no picture");
     let offered = written.outcome(true, Some(&Ok(()))).unwrap().offered;
     assert_eq!(offered.first(), shapes_format().as_ref(), "{offered:?}");
     assert!(!offered.contains(&Format::Text), "{offered:?}");
@@ -255,7 +261,7 @@ fn a_shapes_copys_html_and_picture_formats_are_unchanged() {
     let html_format = Format::Custom(CustomFormat::new("HTML Format", "public.html", "text/html").unwrap());
     let svg_bytes = b"<svg xmlns=\"http://www.w3.org/2000/svg\">Alpha</svg>".to_vec();
     let emf_bytes = b"EMF picture bytes".to_vec();
-    let html = html_document(Some((&PNG, 2, 2)), "Alpha", false, 1 << 20).unwrap();
+    let html = html_document((&PNG, 2, 2), "Alpha", false, 1 << 20).unwrap();
     let (mut item, notes) = copy_item(Some(&diacraft_engine::native_fragment::marker(7)), "", None, Platform::Unix);
     assert!(notes.is_empty(), "{notes:?}");
     item.add(svg, svg_bytes.clone()).unwrap();
@@ -272,7 +278,11 @@ fn a_shapes_copys_html_and_picture_formats_are_unchanged() {
     assert!(part("text/plain").is_none(), "a shapes copy offers no plain text");
     let marked = String::from_utf8(part("text/html").unwrap()).unwrap();
     assert_eq!(marked, mark_html(&String::from_utf8(html).unwrap(), OWN), "the HTML is the copy's, with the mark added");
-    assert!(marked.contains("<p>Alpha</p>") && marked.contains("data:image/png;base64,"), "the labels still travel in the HTML: {marked}");
+    assert!(
+        marked.contains("width=\"2\" height=\"2\" alt=\"Alpha\">") && marked.contains("data:image/png;base64,"),
+        "the labels are the alt of the picture: {marked}"
+    );
+    assert!(!marked.contains("<p>") && !marked.contains("<br>"), "no text stands beside the picture: {marked}");
 }
 
 /// DiaCraft's own paste of a shapes copy still gives the shapes.
@@ -305,7 +315,9 @@ fn a_browser_without_custom_formats_still_carries_the_shapes_by_their_mark() {
 
 #[test]
 fn a_refused_write_leaves_the_items_parts_out_and_the_events_data_stands() {
-    let (mut item, _) = copy_item(Some(b"0123456789"), "Alpha", None, Platform::Unix);
+    // Shapes that read: the plan gives the browser no others.
+    let shapes = native_fragment::marker(7);
+    let (mut item, _) = copy_item(Some(&shapes), "Alpha", None, Platform::Unix);
     let written = plan(&mut item, OWN, &|_| true, deadline());
     let refused = Err("NotAllowedError: Write permission denied.".to_owned());
     let with_event = written.outcome(true, Some(&refused)).unwrap();
@@ -313,7 +325,7 @@ fn a_refused_write_leaves_the_items_parts_out_and_the_events_data_stands() {
     // Every part of this item (shapes and HTML) is on the clipboard through the event's data: nothing is said to be left out.
     assert!(with_event.left_out.is_empty(), "{:?}", with_event.left_out);
     // A part the event does not carry, a picture, is said to be left out when the item's write is refused.
-    let mut pictured = copy_item(Some(b"0123456789"), "Alpha", None, Platform::Unix).0;
+    let mut pictured = copy_item(Some(&shapes), "Alpha", None, Platform::Unix).0;
     pictured.add(Format::Png, PNG.to_vec()).unwrap();
     let pictured = plan(&mut pictured, OWN, &|_| true, deadline()).outcome(true, Some(&refused)).unwrap();
     assert_eq!(pictured.left_out.iter().map(|(format, _)| format).collect::<Vec<_>>(), [&Format::Png]);
@@ -327,7 +339,7 @@ fn shapes_with_no_label_and_no_picture_still_carry_a_mark() {
     let (mut item, _) = copy_item(Some(b"0123456789"), "", None, Platform::Unix);
     let written = plan(&mut item, OWN, &|_| true, deadline());
     assert_eq!(written.text, None);
-    assert_eq!(written.html.as_deref().and_then(mark_of), Some(OWN));
+    assert_eq!(written.html.as_deref(), Some(marked_empty_html(OWN).as_str()), "a copy of shapes with no picture carries the mark");
 }
 
 /// Shapes copied in DiaCraft, then a PNG copied in another program, then Ctrl+V: a picture, and no question to the
@@ -419,6 +431,23 @@ fn a_paste_from_the_ribbon_reads_the_asynchronous_clipboard_alone() {
     assert_eq!(run(resolve::<_, Held>(&empty, None, false, None)), ShapesOffer::Empty);
 }
 
+/// A browser lists the files it holds after the texts, whatever the program that copied offered first, so there a picture comes before the words beside it:
+/// the cells of a spreadsheet come as HTML and a PNG file, and stay a picture.
+#[test]
+fn a_picture_that_is_there_comes_before_the_words_of_the_html() {
+    let cells = Held::of(&[("text/plain", b"a\tb"), ("text/html", b"<table><tr><td>a</td><td>b</td></tr></table>"), ("image/png", &PNG)]);
+    let offer = run(resolve(&Fake::none(), Some(&cells), false, None));
+    assert!(picture(&offer), "{offer:?}");
+}
+
+/// A sentence of a word processor comes with a metafile only as its picture, which a browser does not pass on: it is pasted as words.
+#[test]
+fn html_with_no_picture_beside_it_gives_its_words() {
+    let sentence = Held::of(&[("text/plain", b"plain"), ("text/html", b"<p>Quillet</p>")]);
+    let offer = run(resolve(&Fake::none(), Some(&sentence), false, None));
+    assert!(matches!(&offer, ShapesOffer::External(content) if matches!(&content.content, Content::Text(text) if &**text == "Quillet")), "{offer:?}");
+}
+
 /// V9, in the browser: a PNG that claims 100,000 by 100,000 pixels is refused in words before it is decoded.
 #[test]
 fn pasted_data_is_hostile_a_lying_png_is_refused_and_a_large_format_is_not_copied() {
@@ -434,4 +463,80 @@ fn pasted_data_is_hostile_a_lying_png_is_refused_and_a_large_format_is_not_copie
     let event = Held::of(&[("text/plain", &long)]);
     let offer = run(resolve(&Fake::none(), Some(&event), false, None));
     assert!(matches!(&offer, ShapesOffer::Unreadable(why) if why.contains("larger than")), "{offer:?}");
+}
+
+fn element(name: &str, attrs: &[(&str, &str)], children: Vec<RawElement>) -> RawElement {
+    let children = children.into_iter().map(RawNode::Element).collect();
+    RawElement { name: Arc::from(name), attrs: RawAttrs::from_pairs(attrs.iter().copied()), children }
+}
+
+/// The copy of a rectangle that names an entry which holds a setting of another program.
+fn a_copy_with_a_setting() -> Vec<u8> {
+    let key = "0000000000000001";
+    let mut s = Session::new();
+    s.execute("file.new", &serde_json::json!({})).unwrap();
+    s.execute("shape.drop", &serde_json::json!({"master": "rectangle", "page": 1, "x": 3.0, "y": 6.0})).unwrap();
+    s.edit("test: settings", |drawing| {
+        let attributes = element("attributes", &[("xmlns:acme", "urn:example:acme"), ("acme:token", "s3cret")], Vec::new());
+        let part = element("part", &[("of", "element")], vec![attributes]);
+        let entry = element("entry", &[("xmlns", "urn:app.diacraft:extension"), ("key", key)], vec![part]);
+        assert!(drawing.set_diacraft_child_as_given("bpmn_settings", Some(vec![RawNode::Element(entry)])));
+        let page = Arc::make_mut(drawing.pages.get_mut(0).unwrap());
+        let shape = Arc::make_mut(page.shapes.get_mut(0).unwrap());
+        let row = CellAddr::in_row("User", None, RowKey::name("bpmn_settings"), "Value");
+        Arc::make_mut(&mut shape.sheet).set_cell(&row, doc::Cell::constant(Value::from_text(key)).with_unit("STR")).unwrap();
+        Ok(())
+    })
+    .unwrap();
+    s.execute("edit.copy", &serde_json::json!({"ids": [1], "page": 1})).unwrap();
+    s.clipboard_fragment().unwrap().unwrap().fragment
+}
+
+/// The browser's custom format of the shapes is read by any page, so it holds no setting of another program.
+#[test]
+fn the_shapes_that_the_browser_writes_hold_no_setting_of_another_program() {
+    let fragment = a_copy_with_a_setting();
+    let (mut item, _) = copy_item(Some(&fragment), "Alpha", None, Platform::Unix);
+    let written = plan(&mut item, OWN, &|_| true, deadline());
+    let shapes = written.parts.iter().find(|part| part.key == SHAPES_TYPE).unwrap();
+    let decode = |bytes: &[u8]| native_fragment::decode(bytes, &native_fragment::limits()).unwrap().document;
+    assert!(decode(&shapes.bytes).diacraft_child_as_given("bpmn_settings").is_none());
+    assert!(decode(&fragment).diacraft_child_as_given("bpmn_settings").is_some(), "the copy that DiaCraft keeps has them");
+}
+
+/// What a paste event of a word processor's copy holds: the words as HTML and plain text, and a picture of them.
+fn words_and_picture() -> Held {
+    Held::of(&[("image/png", &PNG), ("text/plain", b"bold words"), ("text/html", b"<b>bold</b> words")])
+}
+
+/// The text a read took, and how many stretches of formats it came with.
+fn read_words(offer: &ShapesOffer) -> (String, usize) {
+    let ShapesOffer::External(content) = offer else { panic!("not another program's content: {offer:?}") };
+    let Content::Text(text) = &content.content else { panic!("not text: {:?}", content.content) };
+    (text.to_string(), content.formats.len())
+}
+
+#[test]
+fn a_paste_into_an_open_text_takes_the_words_with_their_look_and_no_picture_beside_them() {
+    let event = words_and_picture();
+    let (text, formats) = read_words(&run(resolve_words(&event, false)));
+    assert_eq!(text, "bold words");
+    assert!(formats > 0, "the bold word keeps its format");
+    assert!(!event.loads.borrow().iter().any(|kind| kind == "image/png"), "the picture is not read: {:?}", event.loads.borrow());
+}
+
+#[test]
+fn a_plain_paste_into_an_open_text_reads_the_plain_text_alone() {
+    let event = words_and_picture();
+    let (text, formats) = read_words(&run(resolve_words(&event, true)));
+    assert_eq!(text, "bold words");
+    assert_eq!(formats, 0);
+    assert_eq!(*event.loads.borrow(), ["text/plain"]);
+}
+
+#[test]
+fn a_paste_event_with_no_words_gives_none_to_an_open_text() {
+    let event = Held::of(&[("image/png", &PNG)]);
+    assert!(!matches!(run(resolve_words(&event, false)), ShapesOffer::External(_)));
+    assert!(event.loads.borrow().is_empty(), "nothing is read: {:?}", event.loads.borrow());
 }

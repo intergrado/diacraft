@@ -9,11 +9,16 @@
 //! call is one step, all or nothing, and the pages that read what changed are worked out once at the end.
 
 mod how;
+mod points;
+mod previous;
 mod renumbered;
+mod source_rows;
+mod words;
 
 pub use crate::draw::sheet_follow::Work;
 pub use how::How;
 pub use renumbered::Renumbered;
+pub use words::{rows_refusal, section_refusal};
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
@@ -22,15 +27,19 @@ use diacraft_calc::spell_row;
 use diacraft_doc::cells_of;
 use diacraft_doc::{
     Cell, CellAddr, CellName, DISPLAY_ORDER, DisplaySection, Document, Keying, MAX_ROWS_PER_SECTION, Owner, Resolver, Row, RowKey, RowShape, Section,
-    SectionKey, SectionKind, Sheet, SheetKind, SheetRef, Source, Value as Held, ValueKind, cell_info, display_section, ix_to_row_number, keying,
-    next_row_number, row_number_to_ix, section_class, section_spelling,
+    SectionKey, SectionKind, Sheet, SheetKind, SheetRef, Source, Value as Held, ValueKind, cell_info, display_section, is_relative, ix_to_row_number,
+    keying, next_row_number, row_number_to_ix, section_class, section_spelling, takes_no_string_unit,
 };
 
 use crate::draw::sheet::{default_text, pages_using_master, too_large};
 use crate::draw::sheet_copy::{CopyPlan, MAX_COPIED_CELLS, apply_copy, mask_leaks, plan_copy};
 use crate::draw::sheet_follow::{Fate, Followed, NamedMoves, Remap, follow, named_after_delete, named_after_insert};
 use crate::draw::{Problem, settle};
-use crate::sheetview::{CellView, Counts, Ctx, Place, Target, label_of, name_of, view};
+use crate::sheetview::{CellView, Counts, Ctx, Place, Reading, Target, label_of, name_of, view};
+use points::Points;
+use previous::{previous_xy, row_before};
+use source_rows::{is_source, refuse_add};
+use words::{held_by_master_words, taken_section_words};
 
 /// The most characters of a row's name (the model holds names to 1,024 bytes: four bytes a character).
 const MAX_NAME_CHARS: usize = 256;
@@ -174,14 +183,14 @@ struct RowPlan {
     copy: Option<CopyPlan>,
     geometry: bool,
     note: Option<String>,
+    /// The connection points of a page's shape, whose numbers have no gap.
+    points: Option<Points>,
 }
 
 /// The number a new row of a numbered section takes, and the rows that move for it.
 struct Numbered {
     n: u32,
     shifts: Vec<(u32, u32)>,
-    /// The rows are inherited and must be taken as the sheet's own first.
-    copy: bool,
 }
 
 /// What the plan of an insert reads of the sheet.
@@ -244,42 +253,6 @@ pub(in crate::draw) fn sheet_mut<'a>(doc: &'a mut Document, at: &SheetRef) -> Op
     doc.counted_mut(at).map(|counted| counted.sheet)
 }
 
-/// A sheet that others inherit from or read by number: a master's shape or page sheet, a style. Its rows keep their numbers.
-fn is_source(sheet: &SheetRef) -> bool {
-    match sheet {
-        SheetRef::Shape(at) => matches!(at.owner, Owner::Master(_)),
-        SheetRef::Master(_) | SheetRef::Style(_) => true,
-        SheetRef::Page(_) | SheetRef::Document => false,
-    }
-}
-
-/// Who numbers the rows of a sheet that is a source: the words of a refusal.
-fn source_words(sheet: &SheetRef) -> &'static str {
-    match sheet {
-        SheetRef::Shape(_) => "the instances of this master",
-        SheetRef::Master(_) => "the pages that use this master",
-        _ => "the shapes that use this style",
-    }
-}
-
-fn who(kind: SheetKind) -> &'static str {
-    match kind {
-        SheetKind::Shape => "a shape",
-        SheetKind::Page => "a page",
-        SheetKind::Document => "the document",
-        SheetKind::Style => "a style",
-    }
-}
-
-fn the(kind: SheetKind) -> &'static str {
-    match kind {
-        SheetKind::Shape => "the shape",
-        SheetKind::Page => "the page",
-        SheetKind::Document => "the document",
-        SheetKind::Style => "the style",
-    }
-}
-
 fn open(doc: &Document, target: &Target) -> Result<Opened, Problem> {
     let place = target.resolve(doc).map_err(Problem::bad)?;
     let sheet = place.sheet(doc).ok_or_else(|| Problem::failed("the sheet is not in the drawing"))?;
@@ -315,7 +288,7 @@ fn named_by(entry: &DisplaySection, text: &str) -> bool {
 /// The section a call names: by what `sheet.read` calls it (`Geometry2`, `Prop`, `User`), by its label (`Shape Data`, `Connection Points`) or by its name in a file.
 fn parse_named(res: &Resolver<'_>, sheet: &SheetRef, text: &str) -> Result<Named, Problem> {
     let t = norm(text);
-    let geometry = display_section("Geometry").ok_or_else(|| Problem::failed("the catalogue has no Geometry section"))?;
+    let geometry = display_section("Geometry").ok_or_else(|| Problem::failed("the catalog has no Geometry section"))?;
     if let Some(number) = t.strip_prefix("geometry") {
         if number.is_empty() {
             return Ok(Named::Rows { entry: geometry, ix: None });
@@ -348,37 +321,6 @@ fn key_of(entry: &DisplaySection, ix: Option<u32>) -> SectionKey {
 /// The section as an answer names it.
 fn id_of(entry: &'static DisplaySection, key: &SectionKey) -> SectionId {
     SectionId { name: name_of(Some(entry), key), label: label_of(Some(entry), key), ix: key.ix, key: Some(key.clone()) }
-}
-
-/// Why rows of the section cannot be added or deleted (the words of a refusal), for an entry whose rules allow none. The window greys its Insert Row and Delete Row with these words.
-pub fn rows_refusal(entry: &DisplaySection) -> String {
-    let label = entry.label;
-    match entry.element {
-        Some("Character" | "Paragraph" | "Tabs") => format!("{label} rows are made by the text: format the text instead (text.format)"),
-        Some("Field") => "Text Fields rows are made by the text: insert a field instead (text.insert_field)".to_owned(),
-        Some("Layer") => "Layers rows are made by layer.add and layer.delete, which keep the members' numbers right".to_owned(),
-        Some("Reviewer" | "Annotation") => format!("{label} rows are made by the comments (comment.add), not here"),
-        _ => format!("{label} rows cannot be added or deleted here"),
-    }
-}
-
-/// Why the section cannot be inserted or deleted on a sheet of this kind; `None` when it can. The window greys its Delete Section with these words.
-pub fn section_refusal(entry: &DisplaySection, kind: SheetKind) -> Option<String> {
-    if entry.rules.insertable && entry.rules.deletable && entry.rules.can_insert_on(kind) {
-        return None;
-    }
-    let label = entry.label;
-    Some(match entry.element {
-        _ if label == "Shape Transform" => "Shape Transform cannot be inserted or deleted: a shape always has one".to_owned(),
-        Some("Character" | "Paragraph" | "Tabs") => format!("{label} cannot be inserted or deleted here: the text makes them"),
-        Some("Field") => "Text Fields cannot be inserted or deleted here: the text makes them".to_owned(),
-        Some("Layer") => "Layers cannot be inserted or deleted here: layer.add and layer.delete make them".to_owned(),
-        Some("Reviewer" | "Annotation") => format!("{label} cannot be inserted or deleted here: the comments make them"),
-        Some("FillGradient") => "Fill Gradient Stops belongs to the fill: shape.gradient makes it".to_owned(),
-        Some("LineGradient") => "Line Gradient Stops belongs to the line: format the line instead".to_owned(),
-        _ if entry.rules.insertable => format!("{} has no {label} sections: only a shape has", who(kind)),
-        _ => format!("{label} cannot be inserted or deleted"),
-    })
 }
 
 fn layers_of<'a>(res: &Resolver<'a>, sheet: &SheetRef, key: &SectionKey) -> Layers<'a> {
@@ -502,11 +444,6 @@ fn type_cells(row_type: &str) -> &'static [&'static str] {
     }
 }
 
-/// A row type whose `X` and `Y` are shares of the shape's size.
-fn is_relative(row_type: &str) -> bool {
-    row_type.starts_with("Rel")
-}
-
 pub(in crate::draw) fn plain(text: &str) -> Cell {
     Cell::constant(Held::from_text(text))
 }
@@ -537,8 +474,8 @@ pub(in crate::draw) fn default_cell(element: &str, name: &str) -> Option<Cell> {
     Some(match kind {
         ValueKind::Length => cell.with_unit("IN"),
         ValueKind::Angle => cell.with_unit("DEG"),
-        // A cell of a text kind (a prompt, a label) holds the empty text, and a text says `STR`.
-        ValueKind::Text => cell.with_unit("STR"),
+        // A cell of a text kind holds the empty text, and a text says `STR`, but for the four of Shape Data that say none.
+        ValueKind::Text if !takes_no_string_unit(Some(element), name) => cell.with_unit("STR"),
         _ => cell,
     })
 }
@@ -636,26 +573,6 @@ fn row_type_of(request: &AddRow, geometry: bool) -> Result<Option<String>, Probl
     }
 }
 
-/// The row of the effective rows that stands before the place a new row `n` takes, in a numbered section.
-fn row_before(effective: &[RowShape], n: u32) -> Option<&RowShape> {
-    effective.iter().rev().find(|r| matches!(r.key, RowKey::Ix(ix) if ix < n))
-}
-
-/// The `X` and `Y` of the row before the new one, as values with their units, when both rows are lengths or both are shares of the size (the same unit).
-fn previous_xy(res: &Resolver<'_>, sheet: &SheetRef, key: &SectionKey, before: Option<&RowShape>, row_type: &str) -> (Option<Cell>, Option<Cell>) {
-    let Some(before) = before else { return (None, None) };
-    if is_relative(row_type) != before.row_type.as_deref().is_some_and(is_relative) {
-        return (None, None);
-    }
-    let value_of = |name: &str| {
-        let addr = CellAddr { section: Some(key.clone()), row: Some(before.key.clone()), cell: CellName::new(name) };
-        let found = res.resolve(sheet, &addr)?;
-        let held = found.value.cell?;
-        Some(Cell { value: held.value.clone(), unit: held.unit.clone(), ..Cell::default() })
-    };
-    (value_of("X"), value_of("Y"))
-}
-
 /// The name a call says for a new row of a named section, or the first free `Row_n`.
 fn row_name(request: &AddRow, taken: &HashSet<RowKey>) -> Result<RowKey, Problem> {
     let name = match &request.name {
@@ -722,7 +639,7 @@ fn named_insert_place(layers: &Layers<'_>, element: &str, at_local: usize, effec
 }
 
 fn number_for(request: &AddRow, ctx: &Insert<'_>) -> Result<Numbered, Problem> {
-    let Insert { layers, effective, taken, geometry, spelled, renumber_ok, sheet } = ctx;
+    let Insert { layers, effective, taken, geometry, spelled, sheet, .. } = ctx;
     let held = indexes(taken);
     let max = max_ix(*geometry);
     let anchor_of = |given: &RowRef, what: &str| match resolve_row(effective, layers, true, *geometry, given, what, spelled)? {
@@ -733,11 +650,11 @@ fn number_for(request: &AddRow, ctx: &Insert<'_>) -> Result<Numbered, Problem> {
         At::End => (held.iter().max().map_or(Some(if *geometry { 1 } else { 0 }), |last| last.checked_add(1)), None),
         At::After(given) => {
             let a = anchor_of(given, "after")?;
-            (a.checked_add(1), Some(format!("after row {}", number_text(*geometry, a))))
+            (a.checked_add(1), Some(("after", number_text(*geometry, a))))
         }
         At::Before(given) => {
             let b = anchor_of(given, "before")?;
-            (Some(b), Some(format!("before row {}", number_text(*geometry, b))))
+            (Some(b), Some(("before", number_text(*geometry, b))))
         }
     };
     let Some(n) = n.filter(|n| *n <= max) else {
@@ -745,14 +662,12 @@ fn number_for(request: &AddRow, ctx: &Insert<'_>) -> Result<Numbered, Problem> {
         return Err(Problem::failed(format!("no room for a row after row {last}: row numbers end at {}", u32::MAX)));
     };
     if !held.contains(&n) {
-        return Ok(Numbered { n, shifts: Vec::new(), copy: false });
+        return Ok(Numbered { n, shifts: Vec::new() });
     }
     // What a master's own rows, a style's and the root's are numbered by is read by number from the sheets that inherit from them; a sheet that inherits takes a copy first.
     if is_source(sheet) {
-        let words = words.unwrap_or_default();
-        return Err(Problem::failed(format!("rows of {spelled} {words} are numbered by {}: add the row at the end", source_words(sheet))));
+        return Err(refuse_add(sheet, spelled, words));
     }
-    let copy = !renumber_ok;
     let shifts = run_up(&held, n, max).ok_or_else(|| {
         Problem::failed(format!(
             "the rows from {} on would be numbered past the largest number: row numbers end at {}",
@@ -760,7 +675,7 @@ fn number_for(request: &AddRow, ctx: &Insert<'_>) -> Result<Numbered, Problem> {
             u32::MAX
         ))
     })?;
-    Ok(Numbered { n, shifts, copy })
+    Ok(Numbered { n, shifts })
 }
 
 /// The rows' section, for a call that gives one of rows and names a section the sheet has.
@@ -785,7 +700,8 @@ fn rows_section<'a>(res: &Resolver<'a>, opened: &Opened, text: &str) -> Result<(
     Ok((entry, key, layers))
 }
 
-fn plan_row(res: &Resolver<'_>, opened: &Opened, request: &AddRow) -> Result<RowPlan, Problem> {
+fn plan_row(doc: &Document, opened: &Opened, request: &AddRow) -> Result<RowPlan, Problem> {
+    let res = &Resolver::new(doc);
     let (entry, key, layers) = rows_section(res, opened, &request.section)?;
     let element = key.name.as_str().to_owned();
     let geometry = element == "Geometry";
@@ -802,18 +718,21 @@ fn plan_row(res: &Resolver<'_>, opened: &Opened, request: &AddRow) -> Result<Row
     }
     let renumber_ok = layers.others.is_empty() && !is_source(&opened.sheet);
     let ctx = Insert { layers, effective, taken, geometry, spelled, renumber_ok, sheet: opened.sheet.clone() };
-    let (row_key, shifts, at_local, copy) = if numbered {
-        let placed = number_for(request, &ctx)?;
-        let copy = if placed.copy {
-            Some(plan_copy(res, &opened.sheet, &key, &ctx.effective, &ctx.layers.others, &ctx.spelled, MAX_COPIED_CELLS)?)
-        } else {
-            None
-        };
-        (RowKey::Ix(placed.n), placed.shifts, None, copy)
+    let (row_key, shifts, at_local, points) = if numbered {
+        match points::added(doc, &opened.sheet, &key, &request.at, &ctx)? {
+            Some((points, n)) => (RowKey::Ix(n), points.moves(), None, Some(points)),
+            None => number_for(request, &ctx).map(|placed| (RowKey::Ix(placed.n), placed.shifts, None, None))?,
+        }
     } else {
         let at = local_place(&ctx.layers, &element, &request.at, &ctx.effective, false, geometry, &ctx.spelled)?;
         (row_name(request, &ctx.taken)?, Vec::new(), Some(at), None)
     };
+    // An insert in the middle of what the sheet inherits numbers rows that must be its own first.
+    // A master's own connection points have nothing to copy: they are the sheet's own, and its instances follow them.
+    let own_points = points.is_some() && ctx.layers.others.is_empty();
+    let copy = (!shifts.is_empty() && !ctx.renumber_ok && !own_points)
+        .then(|| plan_copy(res, &opened.sheet, &key, &ctx.effective, &ctx.layers.others, &ctx.spelled, MAX_COPIED_CELLS))
+        .transpose()?;
     let (cells, note) = if geometry {
         let ty = row_type.clone().unwrap_or_else(|| "LineTo".to_owned());
         if matches!(row_key, RowKey::Ix(n) if ctx.effective.first().is_none_or(|first| matches!(first.key, RowKey::Ix(f) if n <= f)))
@@ -832,13 +751,14 @@ fn plan_row(res: &Resolver<'_>, opened: &Opened, request: &AddRow) -> Result<Row
     };
     let named = if !numbered && counted_by_place(&element) {
         let at = named_insert_place(&ctx.layers, &element, at_local.unwrap_or(ctx.effective.len()), &ctx.effective);
+        source_rows::refuse_named_insert(&opened.sheet, &ctx.effective, at, &ctx.spelled)?;
         named_after_insert(&ctx.effective, at)
     } else {
         NamedMoves::default()
     };
     let cell_names = cells.iter().map(|(name, _)| name.clone()).collect();
     let row = make_row(&row_key, row_type.as_deref(), cells);
-    Ok(RowPlan { entry, key, row_key, row, cell_names, shifts, named, at_local, copy, geometry, note })
+    Ok(RowPlan { entry, key, row_key, row, cell_names, shifts, named, at_local, copy, geometry, note, points })
 }
 
 /// Whether a Geometry row of this type is the only row of its section: an Ellipse and an Infinite Line (MS-VSDX forbids any other row in the section).
@@ -960,8 +880,8 @@ pub(in crate::draw) fn settle_after(doc: &mut Document, before: &Document, place
 /// The cells of a row as the sheet shows them now.
 fn views(doc: &Document, sheet: &SheetRef, key: &SectionKey, row: &RowKey, names: &[String]) -> Vec<CellView> {
     let res = Resolver::new(doc);
-    let mut eval = crate::sheetview::read_eval_ctx();
-    let ctx = Ctx::new(&res, sheet, &mut eval);
+    let mut reading = Reading::new(doc);
+    let ctx = Ctx::new(&res, sheet, &mut reading);
     let mut counts = Counts::default();
     names
         .iter()
@@ -976,17 +896,22 @@ fn views(doc: &Document, sheet: &SheetRef, key: &SectionKey, row: &RowKey, names
 pub(crate) fn add_row(doc: &mut Document, target: &Target, request: &AddRow) -> Result<RowDone, Problem> {
     let before = doc.clone();
     let opened = open(doc, target)?;
-    let plan = plan_row(&Resolver::new(&before), &opened, request)?;
+    let plan = plan_row(&before, &opened, request)?;
     // An instance takes the rows it inherits as its own first; the formulas that name the rows that move are then found where the rows are written.
     if let Some(copy) = &plan.copy {
         apply_copy(doc, &opened.sheet, &plan.key, copy)?;
+    } else if let Some(points) = &plan.points {
+        points.take_moved(doc)?;
     }
     let followed = if plan.shifts.is_empty() && plan.named.is_empty() {
         Followed::default()
     } else {
         follow(doc, &rows_remap(&opened.sheet, &plan.key, &plan.shifts, None, &plan.named))?
     };
-    put_row(doc, &opened.sheet, &plan)?;
+    match &plan.points {
+        Some(points) => points.lay_out(doc, Some(plan.row.clone()))?,
+        None => put_row(doc, &opened.sheet, &plan)?,
+    }
     if let Some(copy) = &plan.copy {
         mask_leaks(doc, &opened.sheet, &plan.key, copy)?;
     }
@@ -1038,6 +963,9 @@ fn plan_delete(res: &Resolver<'_>, opened: &Opened, section: &str, row: &RowRef)
     } else {
         NamedMoves::default()
     };
+    if !named.is_empty() {
+        source_rows::refuse_named_delete(&opened.sheet, &effective, &row_key, &spelled)?;
+    }
     let follows = follows || !named.is_empty();
     Ok(DeletePlan { entry, key, row_key, how, shifts, named, follows })
 }
@@ -1076,8 +1004,8 @@ fn take_row(doc: &mut Document, sheet: &SheetRef, plan: &DeletePlan) -> Result<(
                     section.remove_rows(&gone);
                 }
                 None => {
-                    let end = section.rows.len();
-                    section.insert_row(end, tomb);
+                    let at = if let RowKey::Ix(ix) = plan.row_key { numbered_place(section, &element, ix) } else { section.rows.len() };
+                    section.insert_row(at, tomb);
                 }
             }
         }
@@ -1092,14 +1020,21 @@ fn take_row(doc: &mut Document, sheet: &SheetRef, plan: &DeletePlan) -> Result<(
 pub(crate) fn delete_row(doc: &mut Document, target: &Target, section: &str, row: &RowRef) -> Result<RowDone, Problem> {
     let before = doc.clone();
     let opened = open(doc, target)?;
-    let plan = plan_delete(&Resolver::new(&before), &opened, section, row)?;
+    let mut plan = plan_delete(&Resolver::new(&before), &opened, section, row)?;
+    let points = points::taken(&before, &opened.sheet, &mut plan);
+    if let Some(points) = &points {
+        points.take_moved(doc)?;
+    }
     let followed = if plan.follows {
         let gone = if let RowKey::Ix(ix) = plan.row_key { Some(ix) } else { None };
         follow(doc, &rows_remap(&opened.sheet, &plan.key, &plan.shifts, gone, &plan.named))?
     } else {
         Followed::default()
     };
-    take_row(doc, &opened.sheet, &plan)?;
+    match &points {
+        Some(points) => points.lay_out(doc, None)?,
+        None => take_row(doc, &opened.sheet, &plan)?,
+    }
     settle_after(doc, &before, &opened.place, &followed.pages)?;
     Ok(RowDone {
         place: opened.place,
@@ -1199,7 +1134,7 @@ fn plan_section(res: &Resolver<'_>, opened: &Opened, section: &str, variant: Opt
     match named {
         Named::Group(entry) => {
             if entry.cells.iter().any(|name| holds_cell(res, &opened.sheet, name)) {
-                return Err(Problem::bad(format!("{} already has {}: a section other than Geometry is there once", the(opened.kind), entry.label)));
+                return Err(Problem::bad(taken_section_words(opened.kind, entry)));
             }
             Ok(SectionPlan::Group { entry, cells: group_cells(entry) })
         }
@@ -1214,7 +1149,7 @@ fn plan_section(res: &Resolver<'_>, opened: &Opened, section: &str, variant: Opt
                 return Err(Problem::bad(format!("the sheet deleted the {} it is given: undo that delete to have it again", entry.label)));
             }
             if !geometry && layers.there() {
-                return Err(Problem::bad(format!("{} already has {}: a section other than Geometry is there once", the(opened.kind), entry.label)));
+                return Err(Problem::bad(taken_section_words(opened.kind, entry)));
             }
             let taken = taken_keys(&layers, key.name.as_str());
             let rows = new_section_rows(entry, &key, variant, &taken)?;
@@ -1264,8 +1199,8 @@ pub(crate) fn add_section(doc: &mut Document, target: &Target, section: &str, va
         }
         SectionPlan::Group { entry, cells } => {
             let ctx_res = Resolver::new(doc);
-            let mut eval = crate::sheetview::read_eval_ctx();
-            let ctx = Ctx::new(&ctx_res, &opened.sheet, &mut eval);
+            let mut reading = Reading::new(doc);
+            let ctx = Ctx::new(&ctx_res, &opened.sheet, &mut reading);
             let mut counts = Counts::default();
             let views: Vec<CellView> =
                 cells.iter().filter_map(|(name, _)| view(&ctx, &CellAddr::direct(name), name, None, None, &mut counts)).collect();
@@ -1304,7 +1239,7 @@ fn plan_delete_section(res: &Resolver<'_>, opened: &Opened, section: &str) -> Re
             if own.is_empty() {
                 let given = entry.cells.iter().any(|name| holds_cell(res, &opened.sheet, name));
                 return Err(Problem::bad(if given {
-                    format!("{} holds none of {} of its own: a master gives it", the(opened.kind), entry.label)
+                    held_by_master_words(opened.kind, entry)
                 } else {
                     format!("the sheet has no section {}", entry.label)
                 }));

@@ -68,3 +68,46 @@ fn the_size_that_fits_is_shown() {
     let small = Rect::from_min_size(pos2(0.0, 0.0), vec2(40.0, 25.0));
     assert_eq!(shown_size(small, 1.0), (vec2(40.0, 25.0), false), "a window smaller than the small picture shows it fitted");
 }
+
+/// The file the web build fetches is the header and then the pictures, to the byte, and each picture is found in it by its template.
+#[test]
+fn the_file_of_the_pictures_names_each_template_with_its_place_and_holds_them_in_order() {
+    let file = pack::pack(&[("one", b"abc"), ("two", b""), ("three", b"de")]);
+    assert_eq!(file, b"diacraft-previews 1\none\t0\t3\ntwo\t3\t0\nthree\t3\t2\n\nabcde");
+    assert_eq!(pack::find(&file, "one"), Some(&b"abc"[..]));
+    assert_eq!(pack::find(&file, "two"), Some(&b""[..]));
+    assert_eq!(pack::find(&file, "three"), Some(&b"de"[..]));
+    assert_eq!(pack::find(&file, "four"), None, "a template it does not name");
+    assert_eq!(pack::find(&file, "on"), None, "a part of a name");
+}
+
+/// The file the program makes holds every picture of the table, each as it is.
+#[test]
+fn the_file_of_the_programs_pictures_holds_each_of_them() {
+    let file = file();
+    for (id, png) in all() {
+        assert_eq!(pack::find(&file, id), Some(png), "{id}");
+    }
+}
+
+/// A file that says a place that is not in it, one that is cut, one of another kind and one of too many lines give no picture, and nothing panics.
+#[test]
+fn a_file_with_a_wrong_offset_or_length_or_no_end_of_header_gives_no_picture() {
+    let good = pack::pack(&[("one", b"abc")]);
+    for (what, file) in [
+        ("an offset past the end", &b"diacraft-previews 1\none\t100\t1\n\nabc"[..]),
+        ("a length past the end", b"diacraft-previews 1\none\t1\t100\n\nabc"),
+        ("an offset and a length that overflow", b"diacraft-previews 1\none\t18446744073709551615\t2\n\nabc"),
+        ("an offset that is no number", b"diacraft-previews 1\none\t-1\t1\n\nabc"),
+        ("a line with no length", b"diacraft-previews 1\none\t0\n\nabc"),
+        ("no empty line", b"diacraft-previews 1\none\t0\t3\n"),
+        ("another file", b"<html>Not found</html>"),
+        ("another version", b"diacraft-previews 2\none\t0\t3\n\nabc"),
+        ("nothing", b""),
+    ] {
+        assert_eq!(pack::find(file, "one"), None, "{what}");
+    }
+    assert_eq!(pack::find(&good[..good.len() - 1], "one"), None, "a file cut short");
+    let endless: Vec<u8> = [&b"diacraft-previews 1\n"[..], &b"x\t0\t0\n".repeat(pack::MAX_PICTURES + 1), b"one\t0\t0\n\n"].concat();
+    assert_eq!(pack::find(&endless, "one"), None, "a header past the limit is not read");
+}

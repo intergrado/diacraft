@@ -62,12 +62,38 @@ fn the_writer_owns_what_it_writes_and_keeps_every_other_name() {
         "fp-master",
         "fp-s-Geometry-0",
         "fp-c-EndArrow",
+        "as-master",
+        "fp-as-master",
+        "frame-as-master",
     ] {
         assert!(owned(yes), "{yes}");
     }
     for no in ["links", "filled", "glue", "face", "fp-cells", "fp-", "fp-future", "future", ""] {
         assert!(!owned(no), "{no}");
     }
+}
+
+/// A mark is of the size for every script type, or of the one face a style names, and of no other attribute.
+#[test]
+fn a_mark_that_no_row_states_an_attribute_is_of_the_size_or_of_the_face() {
+    for (ns, local) in [(Ns::Fo, "font-size"), (Ns::Style, "font-size-asian"), (Ns::Style, "font-size-complex")] {
+        assert_eq!(default_mark_of(ns, local), Some(DEFAULT_SIZE_ATTR), "{local}");
+    }
+    assert_eq!(default_mark_of(Ns::Style, "font-name"), Some(DEFAULT_FONT_ATTR));
+    for (ns, local) in [
+        (Ns::Style, "font-size"),
+        (Ns::Fo, "font-size-asian"),
+        (Ns::Fo, "font-name"),
+        (Ns::Style, "font-name-asian"),
+        (Ns::Style, "font-weight-asian"),
+        (Ns::Fo, "font-weight"),
+        (Ns::Fo, "font-family"),
+        (Ns::Diacraft, "default-size"),
+    ] {
+        assert_eq!(default_mark_of(ns, local), None, "{local}");
+    }
+    assert!(is_default_mark(DEFAULT_SIZE_ATTR) && is_default_mark(DEFAULT_FONT_ATTR));
+    assert!(!is_default_mark(BULLET_NUMBER_ATTR) && !is_default_mark(""));
 }
 
 #[test]

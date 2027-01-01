@@ -13,6 +13,8 @@ Right-click a drawing on the list of recent drawings and choose **Delete file**.
 
 When the file is no longer in its folder, or the bin refuses it, DiaCraft says why and leaves the file and its row as they are. It also refuses to delete the drawing you have open in this window.
 
+A file that is still in its folder after the move is not in the bin, and DiaCraft says so.
+
 ## When the bin cannot take a file {#permanent}
 
 On Windows, DiaCraft first checks that the drive has a Recycle Bin. It warns you when it cannot tell:
@@ -26,11 +28,15 @@ It also reads your Recycle Bin settings for the drive. It warns you when the Rec
 
 A second question then says that the file cannot be moved to the Recycle Bin, and why, and asks whether to delete it permanently. A file deleted this way cannot be got back.
 
-**Cancel** is the default, and [Escape](key:Escape) is Cancel. Only **Delete permanently** deletes the file, and only when you press it: a program that drives the window cannot say yes.
+**Cancel** is the default, and [Esc](key:Escape) is Cancel. Only **Delete permanently** deletes the file, and only when you press it: a program that drives the window cannot say yes.
 
 On Linux, a file is taken from its folder only after it is in a trash. If that fails, DiaCraft says why and leaves the file.
 
-On macOS, **Delete file** has not been tried on a file in a network folder: the file may be deleted at once. Check where the file is before you use it. When a disk with no Trash was tried, macOS made a Trash on that disk and moved the file there.
+On macOS, DiaCraft first asks the system for the Trash of the disk the file is on. For a network share with no Trash, a second question says that no Trash was found. It asks whether to delete the file permanently.
+
+A disk of your computer with no Trash yet gets no second question. When this was tried on such a disk, macOS made a Trash there and moved the file into it.
+
+**Delete file** has not been tried on a network share, a USB stick or iCloud Drive. Check where the file is before you use it there.
 
 ## Safety copies on Windows {#copies}
 
@@ -46,7 +52,7 @@ When the Recycle Bin does not show the file, DiaCraft tells you, says where the 
 
 When the Recycle Bin has not answered after a second, DiaCraft says so and says where the copy is. The move goes on, and you can delete another file when it ends.
 
-That message also says that Windows may be asking a question. Windows 11 asked none when this was tried with **Display delete confirmation dialog** off in the Recycle Bin's properties. It has not been tried with that setting on. DiaCraft never answers a question of Windows for you.
+DiaCraft never answers a question of Windows for you.
 
 The copies are in the folder `%LOCALAPPDATA%\diacraft\deleted-copies`. With portable or custom settings, `deleted-copies` is beside those settings. A copy's name begins with the time and the file's name, and the file `index.txt` there says where each copy came from.
 

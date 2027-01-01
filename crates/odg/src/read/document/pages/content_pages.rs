@@ -6,6 +6,7 @@ use super::super::flat::Taken;
 use super::{MasterIndex, PageInput, PageOut, hold_attrs, hold_child, read_page};
 use crate::error::{LimitKind, OdgError};
 use crate::package::flat::Child;
+use crate::package::old_body;
 use crate::read::Reader;
 use crate::read::elements::shapes::Cx;
 use crate::read::kept::unread::{self, Link};
@@ -48,13 +49,17 @@ pub(super) fn read_children<'t>(
                 r.saw_element();
                 let b = names.enter(body);
                 match names.element(body) {
-                    (Ns::Office, "drawing") => {
+                    (Ns::Office, kind @ ("drawing" | old_body::OLD)) => {
                         state.drawing = true;
-                        hold_attrs(r, hold, &format!("content.xml/{}/{}", child.name, body.name), body)?;
+                        // A body of an old writer is kept by the name a save writes it in (`package/old_body.rs`).
+                        r.report.work.old_body |= kind == old_body::OLD;
+                        let name = old_body::as_written(&body.name);
+                        hold_attrs(r, hold, &format!("content.xml/{}/{name}", child.name), body)?;
                         // The declarations down to this element are the model's own (the roots); a page's own, and its shapes', are local.
                         let held = names.hold();
-                        let inside = [path[0], path[1], Link::of(body)];
+                        let inside = [path[0], path[1], Link { name: &name, id: None }];
                         let mut read_pages = 0usize;
+                        let count = body.elements().filter(|page| is_page(names, page)).count();
                         for page in body.elements() {
                             r.saw_element();
                             let p = names.enter(page);
@@ -63,6 +68,7 @@ pub(super) fn read_children<'t>(
                                     return Err(OdgError::Limit { kind: LimitKind::Pages, max: most as u64 });
                                 }
                                 let ordinal = state.pages.len();
+                                cx.page = Some((ordinal + 1, count));
                                 let out =
                                     read_page(r, PageInput { names: &mut *names, cx: &mut *cx, el: page, masters, scale: state.scale, ordinal })?;
                                 state.pages.push(out);
@@ -102,4 +108,12 @@ pub(super) fn read_children<'t>(
         names.leave(mark);
     }
     Ok(())
+}
+
+/// Whether `el`, a child of the drawing, is a page of it.
+fn is_page<'t>(names: &mut Names<'t>, el: &'t El) -> bool {
+    let mark = names.enter(el);
+    let page = names.is(el, Ns::Draw, "page");
+    names.leave(mark);
+    page
 }

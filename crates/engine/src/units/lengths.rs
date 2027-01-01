@@ -13,31 +13,32 @@ mod parser;
 
 pub use dim::Dim;
 
+use diacraft_i18n::nc_;
 use diacraft_units::{Measure, Unit, parse_unit};
 use parser::Parser;
 
 /// The Measurement units list, in its order.
 pub const MEASURE_UNITS: [MeasureUnit; 20] = [
-    entry("Inches", Unit::InchFine),
-    entry("Feet and Inches", Unit::FeetInches),
-    entry("Yards", Unit::Yard),
-    entry("Miles", Unit::MileFine),
-    entry("Inches (decimal)", Unit::Inch),
-    entry("Feet (decimal)", Unit::Foot),
-    entry("Miles (decimal)", Unit::Mile),
-    entry("Millimeters", Unit::Millimetre),
-    entry("Centimeters", Unit::Centimetre),
-    entry("Meters", Unit::Metre),
-    entry("Kilometers", Unit::Kilometre),
-    entry("Picas", Unit::Pica),
-    entry("Points", Unit::Point),
-    entry("Ciceros", Unit::Cicero),
-    entry("Didots", Unit::Didot),
-    entry("Weeks", Unit::ElapsedWeek),
-    entry("Days", Unit::ElapsedDay),
-    entry("Hours", Unit::ElapsedHour),
-    entry("Minutes", Unit::ElapsedMinute),
-    entry("Seconds", Unit::ElapsedSecond),
+    entry(nc_!("unit", "Inches"), Unit::InchFine),
+    entry(nc_!("unit", "Feet and Inches"), Unit::FeetInches),
+    entry(nc_!("unit", "Yards"), Unit::Yard),
+    entry(nc_!("unit", "Miles"), Unit::MileFine),
+    entry(nc_!("unit", "Inches (decimal)"), Unit::Inch),
+    entry(nc_!("unit", "Feet (decimal)"), Unit::Foot),
+    entry(nc_!("unit", "Miles (decimal)"), Unit::Mile),
+    entry(nc_!("unit", "Millimeters"), Unit::Millimetre),
+    entry(nc_!("unit", "Centimeters"), Unit::Centimetre),
+    entry(nc_!("unit", "Meters"), Unit::Metre),
+    entry(nc_!("unit", "Kilometers"), Unit::Kilometre),
+    entry(nc_!("unit", "Picas"), Unit::Pica),
+    entry(nc_!("unit", "Points"), Unit::Point),
+    entry(nc_!("unit", "Ciceros"), Unit::Cicero),
+    entry(nc_!("unit", "Didots"), Unit::Didot),
+    entry(nc_!("unit", "Weeks"), Unit::ElapsedWeek),
+    entry(nc_!("unit", "Days"), Unit::ElapsedDay),
+    entry(nc_!("unit", "Hours"), Unit::ElapsedHour),
+    entry(nc_!("unit", "Minutes"), Unit::ElapsedMinute),
+    entry(nc_!("unit", "Seconds"), Unit::ElapsedSecond),
 ];
 
 /// The longest text a field is worked out from, in characters.
@@ -267,7 +268,9 @@ fn tokens(text: &str) -> Result<Vec<Token>, String> {
 /// unit; a product or a quotient of a length and a plain number is a length; a length times a length, and a plain number divided by a length, are
 /// refused; a length over a length is a plain number. A quantity written `1 ft. 5 in.` (a number and a unit, then another number and a unit) is the
 /// sum of the two.
-fn evaluate(text: &str, dim: Dim, default: Unit) -> Result<f64, String> {
+///
+/// Beside the number stands the unit it is written in, in a sum that of its first part; `None` for a plain number.
+fn evaluate(text: &str, dim: Dim, default: Unit) -> Result<(f64, Option<Unit>), String> {
     if text.chars().count() > MAX_CHARS {
         return Err(format!("A measurement is at most {MAX_CHARS} characters."));
     }
@@ -288,18 +291,42 @@ fn evaluate(text: &str, dim: Dim, default: Unit) -> Result<f64, String> {
         });
     }
     let number = if value.dimension == 0 { value.number * parser.default } else { value.number };
-    if number.is_finite() { Ok(number) } else { Err("That value is too large.".to_owned()) }
+    if number.is_finite() { Ok((number, value.unit)) } else { Err("That value is too large.".to_owned()) }
 }
 
 /// A length typed in a field, in inches (the drawing's own, before the page's scale). A plain number is in `unit`, the unit the field shows; on a page in a unit of time a
 /// duration is taken too, a day being an inch.
 pub fn parse_length(text: &str, unit: Unit) -> Result<f64, String> {
+    read_length(text, unit).map(|(inches, _)| inches)
+}
+
+/// [`parse_length`] with the unit the length is typed in, which its cell is given: in a sum the first, `None` for a number with no unit.
+pub fn read_length(text: &str, unit: Unit) -> Result<(f64, Option<Unit>), String> {
     evaluate(text, Dim::Length, unit)
+}
+
+/// The unit a length shows in whose cell says `code` as its `U`, on a page that measures in `page`: the cell's. **It is the page's** where the cell says no unit of
+/// length, on a page in a unit of time, and for an `IN` on a page in another unit: DiaCraft writes that where nobody chose a unit ([`written_unit`] has the inch of a person).
+pub fn cell_unit(code: Option<&str>, page: Unit) -> Unit {
+    let is_length = |unit: &Unit| unit.measure() == Measure::Length && !matches!(unit, Unit::DrawingDefault | Unit::PageDefault | Unit::TypeDefault);
+    match code.and_then(parse_unit).filter(is_length) {
+        None | Some(Unit::Inch) => page,
+        Some(_) if page.measure() != Measure::Length => page,
+        // The two compounds with no short name of their own show in their smaller part, as on a ruler.
+        Some(unit @ (Unit::PicaPoints | Unit::CiceroDidot)) => ruler_unit(unit),
+        Some(unit) => unit,
+    }
+}
+
+/// The unit that is written to a cell for a length typed in `unit` on a page that measures in `page`, so that [`cell_unit`] gives `unit` back: an inch on a page in another unit is
+/// `IN_F`, which is the same inch.
+pub fn written_unit(unit: Unit, page: Unit) -> Unit {
+    if unit == Unit::Inch && !matches!(page, Unit::Inch | Unit::InchFine) { Unit::InchFine } else { unit }
 }
 
 /// An angle typed in a field, in degrees. A plain number is in degrees.
 pub fn parse_angle(text: &str) -> Result<f64, String> {
-    evaluate(text, Dim::Angle, Unit::Degree).map(|base| Unit::Degree.from_internal(base))
+    evaluate(text, Dim::Angle, Unit::Degree).map(|(base, _)| Unit::Degree.from_internal(base))
 }
 
 /// A number the way a field shows it: at most four places, no trailing zeros.

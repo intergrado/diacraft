@@ -568,7 +568,7 @@ fn a_refusal_stays_in_the_dialog_in_words() {
     let state = dialog(&w);
     assert!(!state.is_null(), "the dialog stays");
     let said = state["error"].as_str().unwrap_or_default();
-    assert!(said.contains("the drawing has no custom theme colors"), "the command's own words: {said:?}");
+    assert!(said.contains("The drawing has no custom theme colors"), "the command's own words: {said:?}");
     assert!(w.state().element("themecolors.error").is_some(), "the words are drawn");
 }
 

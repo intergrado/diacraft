@@ -38,6 +38,33 @@ fn an_inherited_string_cell_with_no_text_has_no_value() {
     assert_eq!(read("<Prompt F='Inh'/>"), None);
 }
 
+/// The control characters of the old format are read before a value is compared or judged.
+#[test]
+fn control_characters_of_the_old_format_are_read_before_a_value_is_compared_or_judged() {
+    assert_eq!(read("<A Unit='STR'>a&#xE00A;b</A>").as_deref(), Some("a\nb"));
+    assert_eq!(read("<Value Unit='STR'>&#xE000;</Value>").as_deref(), Some(""));
+    assert_eq!(read("<X>&#xE000;</X>").as_deref(), Some(""));
+    let same = |a: &str, b: &str| same_value(&cell(a), &cell(b), "X");
+    assert!(same("<X>a&#xE00A;b</X>", "<X>a\nb</X>"));
+    assert!(says_nothing(&cell("<RTLText Unit='STR'>&#xE000;</RTLText>"), "RTLText"));
+}
+
+/// A cell whose whole text is U+E000 alone holds the empty text, whatever its name and unit, unless it is inherited or null.
+#[test]
+fn a_lone_empty_control_character_is_the_empty_text() {
+    assert_eq!(read("<Value>&#xE000;</Value>").as_deref(), Some(""));
+    assert_eq!(read("<Format>&#xE000;</Format>").as_deref(), Some(""));
+    assert_eq!(read("<X>&#xE000;</X>").as_deref(), Some(""));
+    assert_eq!(read("<X Unit='NUM'>&#xE000;</X>").as_deref(), Some(""));
+    assert_eq!(read("<Value V='null'>&#xE000;</Value>"), None);
+    assert_eq!(read("<Value F='Inh'>&#xE000;</Value>"), None);
+    assert_eq!(read("<Value/>"), None);
+    let same = |a: &str, b: &str| same_value(&cell(a), &cell(b), "X");
+    assert!(same("<X>&#xE000;</X>", "<X Unit='STR'></X>"));
+    assert!(says_nothing(&cell("<X>&#xE000;</X>"), "X"));
+    assert!(says_nothing(&cell("<RTLText>&#xE000;</RTLText>"), "RTLText"));
+}
+
 #[test]
 fn two_values_are_one_as_numbers_where_both_are_and_as_text_otherwise() {
     let same = |a: &str, b: &str| same_value(&cell(a), &cell(b), "X");

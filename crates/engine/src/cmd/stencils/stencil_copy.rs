@@ -76,7 +76,8 @@ pub(in crate::cmd) fn copy(s: &mut Session, p: &Value) -> Result<Value> {
             crate::cmd::stencils::stencil_for_use(s, id, ID)?;
         }
     }
-    let mut work = work_session(s, page)?;
+    let drawing_masters = masters.iter().any(|one| one.stencil.as_deref().is_none_or(|id| id == stencil::document_stencil::ID));
+    let mut work = work_session(s, page, drawing_masters)?;
     drop_each(s, &mut work, page, &masters)?;
     let made = work.document_or(ID)?;
     let ids = draw::page_shapes(made, page).map_err(|problem| problem.into_engine(ID))?;
@@ -88,23 +89,26 @@ pub(in crate::cmd) fn copy(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 /// A session beside `s` for the drops: a drawing of one page, `page` with its cells and no shape, with what a drop on it reads.
-fn work_session(s: &Session, page: u32) -> Result<Session> {
+fn work_session(s: &Session, page: u32, drawing_masters: bool) -> Result<Session> {
     let doc = s.document_or(ID)?;
     let held = doc.page(page).ok_or_else(|| bad(ID, format!("there is no page {page}")))?;
     let mut empty = Page::new(held.id, "Copy");
     empty.sheet = Arc::clone(&held.sheet);
     let mut from = Document::empty();
-    from.masters = doc.masters.clone();
+    from.masters =
+        if drawing_masters { s.drawing_document().ok_or_else(|| failed(ID, "no document open"))?.masters.clone() } else { doc.masters.clone() };
     from.styles = doc.styles.clone();
     from.themes = doc.themes.clone();
     from.colors = Arc::clone(&doc.colors);
     from.fonts = Arc::clone(&doc.fonts);
     from.sheet = Arc::clone(&doc.sheet);
+    from.stand_ins = doc.stand_ins.clone();
+    from.line_measure = doc.line_measure;
     from.pages.push(Arc::new(empty));
     let mut work = Session::working_copy_on(s.budget().clone());
     work.replace_document(ID, from)?;
     work.set_apply_theme_to_new_shapes(s.apply_theme_to_new_shapes());
-    work.pin_clock(s.now());
+    work.pin_clock_of(s);
     Ok(work)
 }
 

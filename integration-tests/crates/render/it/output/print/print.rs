@@ -3,10 +3,11 @@
 //! Every plan is checked at the values the cells give; every drawing at pixels.
 
 use diacraft_doc::RowKey;
+use diacraft_render::export::export_png;
 use diacraft_render::print::{
     MAX_SHEETS_PER_JOB, MAX_SHEETS_PER_PAGE, Orientation, PrintError, PrintSetup, Sheet, plan_job, plan_page, plan_view, printable_pages,
 };
-use diacraft_render::{Limits, Rendered, Renderer};
+use diacraft_render::{LayerRule, Limits, Parallel, Rendered, Renderer};
 use diacraft_testkit::build::PageBuilder;
 use kurbo::Point;
 
@@ -161,8 +162,8 @@ fn a_landscape_page_on_upright_paper_takes_two_sheets_across_and_is_never_turned
 
 #[test]
 fn tiles_run_left_to_right_and_then_down() {
-    // A 17 by 22 inch page on Letter portrait: sheets start 8 inches apart across and 10.5 down, and 17 takes 3 across, 22 takes 3 down.
-    let plan = plan(page(17.0, 22.0));
+    // A 17.5 by 22 inch page, the size of no paper, on Letter portrait: sheets start 8 inches apart across and 10.5 down, and it takes 3 across and 3 down.
+    let plan = plan(page(17.5, 22.0));
     assert_eq!((plan.across, plan.down, plan.sheets.len()), (3, 3, 9));
     let order: Vec<(u32, u32)> = plan.sheets.iter().map(|s| (s.col, s.row)).collect();
     assert_eq!(order, [(0, 0), (1, 0), (2, 0), (0, 1), (1, 1), (2, 1), (0, 2), (1, 2), (2, 2)]);
@@ -413,6 +414,64 @@ fn a_non_printing_shape_and_a_group_of_them_are_left_off_the_sheet_and_drawn_on_
     // The same walk on the screen draws all of them, and the flag was put back.
     let screen = draw_with(&mut renderer, &doc);
     assert!(screen.is_red(0.5, 0.5) && screen.is_red(2.5, 0.5) && screen.is_red(4.5, 0.5) && screen.is_red(5.5, 0.5), "on screen all are drawn");
+}
+
+#[test]
+fn a_picture_leaves_out_non_printing_shapes_and_layers_that_do_not_print() {
+    let off = rect(2, 0.0, 0.0, 1.0, 1.0).cell("FillForegnd", "#FF0000").cell("NonPrinting", "1");
+    let printing = rect(3, 1.0, 0.0, 1.0, 1.0).cell("FillForegnd", "#FF0000");
+    let group = rect(4, 2.0, 0.0, 2.0, 1.0)
+        .cell("FillForegnd", "#FF0000")
+        .cell("NonPrinting", "1")
+        .group()
+        .child(rect(5, 0.0, 0.0, 1.0, 1.0).cell("FillForegnd", "#FF0000"))
+        .child(rect(6, 1.0, 0.0, 1.0, 1.0).cell("FillForegnd", "#FF0000").cell("NonPrinting", "0"));
+    let p = layer(layer(layer(page(12.0, 4.0), 0, "1", "0"), 1, "0", "1"), 2, "1", "1");
+    let p = p
+        .shape(off)
+        .shape(printing)
+        .shape(group)
+        .shape(on("0", 4.0))
+        .shape(on("1", 5.0))
+        .shape(on("2", 6.0))
+        .shape(on("0;2", 8.0))
+        .shape(on("0;1", 9.0))
+        .shape(on("", 11.0));
+    let doc = base().page(1, p).build();
+    let mut plain = Renderer::new();
+    let screen = draw_with(&mut plain, &doc);
+    assert!(
+        screen.is_red(0.4, 0.4)
+            && screen.is_red(1.4, 0.4)
+            && screen.is_red(2.4, 0.4)
+            && screen.is_red(3.4, 0.4)
+            && screen.is_red(4.4, 0.4)
+            && screen.is_white(5.4, 0.4)
+            && screen.is_red(6.4, 0.4)
+            && screen.is_red(8.4, 0.4)
+            && screen.is_red(9.4, 0.4)
+            && screen.is_red(11.4, 0.4),
+        "without the setting every shape that shows on screen is drawn"
+    );
+    let mut renderer = Renderer::new();
+    renderer.set_layer_rule(LayerRule::Both);
+    let picture = draw_with(&mut renderer, &doc);
+    assert!(picture.is_white(0.4, 0.4), "the non-printing shape");
+    assert!(picture.is_red(1.4, 0.4), "the printing shape");
+    assert!(picture.is_white(2.4, 0.4) && picture.is_white(3.4, 0.4), "a non-printing group and its members, even one that says 0");
+    assert!(picture.is_white(4.4, 0.4), "a visible layer that does not print");
+    assert!(picture.is_white(5.4, 0.4), "a hidden layer that prints");
+    assert!(picture.is_red(6.4, 0.4), "a layer that is both visible and prints");
+    assert!(picture.is_red(8.4, 0.4), "on two layers, one of them visible and printing");
+    assert!(picture.is_white(9.4, 0.4), "on two layers, neither both visible and printing");
+    assert!(picture.is_red(11.4, 0.4), "on no layer");
+    let bytes = |threads: usize| {
+        let mut renderer = Renderer::new();
+        renderer.set_layer_rule(LayerRule::Both);
+        renderer.set_parallel(Parallel::eager(threads));
+        export_png(&mut renderer, &doc, 1, 72.0).expect("the page draws").bytes
+    };
+    assert_eq!(bytes(1), bytes(4), "the same bytes on one thread and on four");
 }
 
 fn layer(p: PageBuilder, ix: u32, visible: &str, print: &str) -> PageBuilder {
@@ -720,6 +779,32 @@ fn a_page_of_a4_prints_on_one_sheet_whatever_its_margins() {
         let plan = plan(printed(8.2677, 11.6929, &cells));
         assert_eq!((plan.across, plan.down), (1, 1), "margins {margin}");
     }
+}
+
+/// A page of a file that holds a paper to a hundredth of an inch, as draw.io's does, is up to half of one longer than the paper, and is one sheet of it. Sheets with no margins lie edge to
+/// edge, so each brings its own rounding.
+#[test]
+fn a_page_in_hundredths_of_an_inch_takes_the_sheets_of_its_paper() {
+    // A3, A4, A5 and A6 upright, each side to the nearest hundredth.
+    for (kind, width, height) in [("8", 11.69, 16.54), ("9", 8.27, 11.69), ("11", 5.83, 8.27), ("70", 4.13, 5.83)] {
+        let cells = [("PaperKind", kind), ("PrintPageOrientation", "1")];
+        let one = plan(printed(width, height, &cells));
+        assert_eq!((one.across, one.down), (1, 1), "paper {kind}");
+        let cells = [cells.as_slice(), &NO_MARGINS].concat();
+        for (across, down) in [(1, 1), (2, 1), (3, 5), (10, 10)] {
+            let page = printed(width * f64::from(across), height * f64::from(down), &cells);
+            let plan = plan(page);
+            assert_eq!((plan.across, plan.down), (across, down), "paper {kind}");
+        }
+        // What is more than the rounding of the sheets before it takes a sheet of its own.
+        let past = plan(printed(width * 2.0 + 0.02, height, &cells));
+        assert_eq!((past.across, past.down), (3, 1), "paper {kind}");
+    }
+    // The rounding of ten sheets is the most that is left out, however many there are.
+    let long = [("PaperKind", "1"), ("PrintPageOrientation", "1")];
+    let long = [long.as_slice(), &NO_MARGINS].concat();
+    assert_eq!(plan(printed(8.5 * 40.0 + 0.049, 11.0, &long)).across, 40);
+    assert_eq!(plan(printed(8.5 * 40.0 + 0.051, 11.0, &long)).across, 41);
 }
 
 #[test]

@@ -1,5 +1,6 @@
 //! The sections, notes and finish of the Find and Replace window.
 
+use diacraft_i18n::tl;
 use egui::{Id, RichText, Ui, vec2};
 
 use super::text_row::{TextRow, text_row};
@@ -15,6 +16,13 @@ pub(super) struct Asked {
 }
 
 impl DiacraftApp {
+    /// Whether a box of the dialog holds the keyboard now: in this pass or the one before, so that an Escape, for which egui takes the focus from the box as the pass begins, is
+    /// the box's (it closes the dialog) and not the drawing's (which would clear the selection).
+    pub(crate) fn find_keys_held(&self, ctx: &egui::Context) -> bool {
+        let pass = self.ui.find.dialog.as_ref().and_then(|dialog| dialog.keys_pass);
+        pass.is_some_and(|pass| ctx.cumulative_pass_nr().saturating_sub(pass) <= 1)
+    }
+
     /// Notes the rects the window drew, for the control channel.
     pub(super) fn note_find_seen(&mut self, seen: Vec<(String, egui::Rect, bool)>) {
         for (name, rect, enabled) in seen {
@@ -53,8 +61,16 @@ pub(super) fn find_what_and_replace(
     let focus = std::mem::take(&mut d.focus);
     // Find what, with the searches earlier and the Special list.
     let words = d.what.clone();
-    let row =
-        TextRow { caption: "Find what:", name: "find.what", text: &mut d.what, history, focus, action: &mut asked.action, close: &mut asked.close };
+    let row = TextRow {
+        caption: tl!("Find what:"),
+        name: "find.what",
+        text: &mut d.what,
+        history,
+        focus,
+        action: &mut asked.action,
+        close: &mut asked.close,
+        keys_pass: &mut d.keys_pass,
+    };
     text_row(ui, t, row, seen);
     // The match the dialog is at is one of the words it was found by: with other words there is none.
     if d.what != words {
@@ -62,9 +78,9 @@ pub(super) fn find_what_and_replace(
     }
     ui.horizontal(|ui| {
         ui.add_space(86.0);
-        let special = ui.menu_button(RichText::new("Special").font(theme::font(size::LABEL)).color(t.text), |ui| {
+        let special = ui.menu_button(RichText::new(tl!("Special")).font(theme::font(size::LABEL)).color(t.text), |ui| {
             for (words, code) in SPECIALS {
-                let item = ui.button(RichText::new(format!("{words}  ({code})")).font(theme::font(size::LABEL)));
+                let item = ui.button(RichText::new(format!("{}  ({code})", diacraft_i18n::text(words))).font(theme::font(size::LABEL)));
                 seen.push((format!("find.special.{code}"), item.rect, true));
                 if item.clicked() {
                     d.what.push_str(code);
@@ -78,13 +94,14 @@ pub(super) fn find_what_and_replace(
     });
     if d.mode == Mode::Replace {
         let row = TextRow {
-            caption: "Replace with:",
+            caption: tl!("Replace with:"),
             name: "find.with",
             text: &mut d.with,
             history: with_history,
             focus: false,
             action: &mut asked.action,
             close: &mut asked.close,
+            keys_pass: &mut d.keys_pass,
         };
         text_row(ui, t, row, seen);
     }
@@ -93,13 +110,16 @@ pub(super) fn find_what_and_replace(
 /// The scope and what to search in.
 pub(super) fn find_search(ui: &mut Ui, t: &Tokens, d: &mut FindDialog, has_selection: bool, seen: &mut Vec<(String, egui::Rect, bool)>) {
     ui.add_space(2.0);
-    group(ui, t, if d.mode == Mode::Find { "Search in" } else { "Search" }, |ui| {
+    group(ui, t, if d.mode == Mode::Find { tl!("Search in") } else { tl!("Search") }, |ui| {
         ui.horizontal(|ui| {
             for scope in Scope::ALL {
                 let enabled = scope != Scope::Selection || has_selection || d.scope == Scope::Selection;
                 let r = ui.add_enabled(
                     enabled,
-                    egui::RadioButton::new(d.scope == scope, RichText::new(scope.caption()).font(theme::font(size::LABEL)).color(t.text)),
+                    egui::RadioButton::new(
+                        d.scope == scope,
+                        RichText::new(diacraft_i18n::text(scope.caption())).font(theme::font(size::LABEL)).color(t.text),
+                    ),
                 );
                 seen.push((format!("find.scope.{}", scope.name()), r.rect, enabled));
                 if r.clicked() && d.scope != scope {
@@ -111,10 +131,10 @@ pub(super) fn find_search(ui: &mut Ui, t: &Tokens, d: &mut FindDialog, has_selec
         if d.mode == Mode::Find {
             ui.horizontal_wrapped(|ui| {
                 for (on, caption, name) in [
-                    (&mut d.in_text, "Shape text", "find.in.text"),
-                    (&mut d.in_data, "Shape data", "find.in.data"),
-                    (&mut d.in_name, "Shape name", "find.in.name"),
-                    (&mut d.in_user, "User-defined cell", "find.in.user"),
+                    (&mut d.in_text, tl!("Shape text"), "find.in.text"),
+                    (&mut d.in_data, tl!("Shape data"), "find.in.data"),
+                    (&mut d.in_name, tl!("Shape name"), "find.in.name"),
+                    (&mut d.in_user, tl!("User-defined cell"), "find.in.user"),
                 ] {
                     let r = ui.checkbox(on, RichText::new(caption).font(theme::font(size::LABEL)).color(t.text));
                     seen.push((name.to_owned(), r.rect, true));
@@ -127,15 +147,25 @@ pub(super) fn find_search(ui: &mut Ui, t: &Tokens, d: &mut FindDialog, has_selec
     });
 }
 
-/// Match case and whole words.
+/// The four boxes of Options in two rows of two: Match case and Match character width, Find whole words only and Match Kana type.
 pub(super) fn find_options(ui: &mut Ui, t: &Tokens, d: &mut FindDialog, seen: &mut Vec<(String, egui::Rect, bool)>) {
-    group(ui, t, "Options", |ui| {
-        ui.horizontal(|ui| {
-            let case = ui.checkbox(&mut d.match_case, RichText::new("Match case").font(theme::font(size::LABEL)).color(t.text));
-            seen.push(("find.match_case".to_owned(), case.rect, true));
-            let whole = ui.checkbox(&mut d.whole_words, RichText::new("Find whole words only").font(theme::font(size::LABEL)).color(t.text));
-            seen.push(("find.whole_words".to_owned(), whole.rect, true));
-            if case.changed() || whole.changed() {
+    group(ui, t, tl!("Options"), |ui| {
+        egui::Grid::new("find.options").num_columns(2).spacing(vec2(8.0, 5.0)).show(ui, |ui| {
+            let mut changed = false;
+            for (on, caption, name, ends_row) in [
+                (&mut d.match_case, tl!("Match case"), "find.match_case", false),
+                (&mut d.match_width, tl!("Match character width"), "find.match_width", true),
+                (&mut d.whole_words, tl!("Find whole words only"), "find.whole_words", false),
+                (&mut d.match_kana, tl!("Match Kana type"), "find.match_kana", true),
+            ] {
+                let r = ui.checkbox(on, RichText::new(caption).font(theme::font(size::LABEL)).color(t.text));
+                seen.push((name.to_owned(), r.rect, true));
+                changed |= r.changed();
+                if ends_row {
+                    ui.end_row();
+                }
+            }
+            if changed {
                 d.current = None;
             }
         });
@@ -145,7 +175,7 @@ pub(super) fn find_options(ui: &mut Ui, t: &Tokens, d: &mut FindDialog, seen: &m
 /// The Found in line, which also says what a button did or why it could not.
 pub(super) fn find_found_in(ui: &mut Ui, t: &Tokens, d: &FindDialog, seen: &mut Vec<(String, egui::Rect, bool)>) {
     let colour = if d.line.problem { t.notice_text } else { t.text_dim };
-    let words = if d.line.text.is_empty() { "Found in:".to_owned() } else { d.line.text.clone() };
+    let words = if d.line.text.is_empty() { tl!("Found in:").to_owned() } else { d.line.text.clone() };
     let said = ui.add(egui::Label::new(RichText::new(&words).font(theme::font(size::LABEL)).color(colour)).wrap());
     said.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &words));
     seen.push(("find.found_in".to_owned(), said.rect, true));
@@ -159,11 +189,11 @@ pub(super) fn find_buttons(ui: &mut Ui, d: &FindDialog, asked: &mut Asked, seen:
         crate::window::widgets::dialog_help_in(ui, "find", None, window.or_else(|| Some(ui.clip_rect())));
         let mut buttons: Vec<(&str, &str, Option<Action>)> = Vec::new();
         if d.mode == Mode::Replace {
-            buttons.push(("Replace", "find.replace", Some(Action::Replace)));
-            buttons.push(("Replace All", "find.replace_all", Some(Action::ReplaceAll)));
+            buttons.push((tl!("Replace"), "find.replace", Some(Action::Replace)));
+            buttons.push((tl!("Replace All"), "find.replace_all", Some(Action::ReplaceAll)));
         }
-        buttons.push(("Find Next", "find.next", Some(Action::Next)));
-        buttons.push(("Close", "find.close", None));
+        buttons.push((tl!("Find Next"), "find.next", Some(Action::Next)));
+        buttons.push((tl!("Close"), "find.close", None));
         for (label, name, what) in buttons {
             let ready = !d.what.is_empty() || what.is_none();
             let b = ui.add_enabled(ready, egui::Button::new(RichText::new(label).font(theme::font(size::LABEL))).min_size(vec2(78.0, 24.0)));

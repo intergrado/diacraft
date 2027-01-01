@@ -1,0 +1,38 @@
+{"command": "file.new", "params": {"units": "us"}}
+{"command": "page.size", "params": {"width": 10.4, "height": 3.6}}
+{"command": "theme.apply", "params": {"theme": "tidepool"}}
+{"command": "data.import", "params": {"kind": "csv", "path": "station-status.csv", "name": "Station status"}}
+{"command": "data_graphic.after_link", "params": {"on": false}}
+{"command": "shape.drop", "params": {"master": "process", "stencil": "flowchart", "page": 1, "x": 1.025, "y": 1.85}}
+{"command": "shape.drop", "params": {"master": "process", "stencil": "flowchart", "page": 1, "x": 2.695, "y": 1.85}}
+{"command": "shape.drop", "params": {"master": "process", "stencil": "flowchart", "page": 1, "x": 4.365, "y": 1.85}}
+{"command": "shape.drop", "params": {"master": "process", "stencil": "flowchart", "page": 1, "x": 6.035, "y": 1.85}}
+{"command": "shape.drop", "params": {"master": "process", "stencil": "flowchart", "page": 1, "x": 7.705, "y": 1.85}}
+{"command": "shape.drop", "params": {"master": "process", "stencil": "flowchart", "page": 1, "x": 9.375, "y": 1.85}}
+{"command": "shape.resize", "params": {"id": 1, "x": 0.4, "y": 1.425, "width": 1.25, "height": 0.85}}
+{"command": "shape.set_text", "params": {"id": 1, "text": "Goods in"}}
+{"command": "shape.resize", "params": {"id": 2, "x": 2.07, "y": 1.425, "width": 1.25, "height": 0.85}}
+{"command": "shape.set_text", "params": {"id": 2, "text": "Sorting"}}
+{"command": "shape.resize", "params": {"id": 3, "x": 3.74, "y": 1.425, "width": 1.25, "height": 0.85}}
+{"command": "shape.set_text", "params": {"id": 3, "text": "Picking"}}
+{"command": "shape.resize", "params": {"id": 4, "x": 5.41, "y": 1.425, "width": 1.25, "height": 0.85}}
+{"command": "shape.set_text", "params": {"id": 4, "text": "Packing"}}
+{"command": "shape.resize", "params": {"id": 5, "x": 7.08, "y": 1.425, "width": 1.25, "height": 0.85}}
+{"command": "shape.set_text", "params": {"id": 5, "text": "Labeling"}}
+{"command": "shape.resize", "params": {"id": 6, "x": 8.75, "y": 1.425, "width": 1.25, "height": 0.85}}
+{"command": "shape.set_text", "params": {"id": 6, "text": "Dispatch"}}
+{"command": "text.format", "params": {"ids": [1, 2, 3, 4, 5, 6], "size": 12, "color": "#1f2a33"}}
+{"command": "text.box", "params": {"page": 1, "x": 3.0, "y": 3.1, "width": 5.2, "height": 0.4, "text": "Parcel fulfillment line, shift 2"}}
+{"command": "text.format", "params": {"ids": [7], "size": 16, "bold": true, "align": "left"}}
+{"command": "text.box", "params": {"page": 1, "x": 4.0, "y": 0.42, "width": 7.2, "height": 0.3, "text": "Fill shows status, the bar shows load, the mark shows open alerts. All from the table below."}}
+{"command": "text.format", "params": {"ids": [8], "size": 10, "align": "left", "color": "#4a5a66"}}
+{"command": "connector.add", "params": {"from": {"id": 1}, "to": {"id": 2}}}
+{"command": "connector.add", "params": {"from": {"id": 2}, "to": {"id": 3}}}
+{"command": "connector.add", "params": {"from": {"id": 3}, "to": {"id": 4}}}
+{"command": "connector.add", "params": {"from": {"id": 4}, "to": {"id": 5}}}
+{"command": "connector.add", "params": {"from": {"id": 5}, "to": {"id": 6}}}
+{"command": "data.autolink", "params": {"set": 1, "rules": [{"column": "Station", "to": "text"}]}}
+{"command": "data_graphic.define", "params": {"name": "Station health", "items": [{"type": "color_by_value", "field": "{Status}", "coloring_method": "unique", "assignments": [{"value": "On track", "fill": "#cfe8d5"}, {"value": "Watch", "fill": "#f6e3b0"}, {"value": "Late", "fill": "#f2c4bf"}]}, {"type": "data_bar", "field": "{Load %}", "style": "Progress bar", "horizontal": "center", "vertical": "below", "details": {"Callout Width": "1.25 in", "Value Font Size": "9 pt", "Label Font Size": "9 pt", "Label": "Load %"}}, {"type": "icon_set", "field": "{Open alerts}", "style": "Status icons", "horizontal": "right", "vertical": "above", "rules": [{"operator": "equals", "operands": [0]}, {"operator": "between", "operands": [1, 2]}, {"operator": "greater_than_or_equal_to", "operands": [3]}, {"operator": "not_used"}, {"operator": "not_used"}]}]}}
+{"command": "data_graphic.apply", "params": {"graphic": "Station health", "ids": [1, 2, 3, 4, 5, 6]}}
+{"command": "page.rename", "params": {"id": 1, "name": "Line status"}}
+{"command": "file.save_as", "params": {"path": "parcel-line.diacraft"}}

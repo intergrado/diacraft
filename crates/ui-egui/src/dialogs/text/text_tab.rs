@@ -1,5 +1,7 @@
 //! The tabs of the dialog.
 
+use diacraft_i18n::{n_, nc_};
+
 /// The tabs of the dialog.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum TextTab {
@@ -16,12 +18,12 @@ impl TextTab {
 
     pub const fn name(self) -> &'static str {
         match self {
-            TextTab::Font => "Font",
-            TextTab::Character => "Character",
-            TextTab::Paragraph => "Paragraph",
-            TextTab::TextBlock => "Text Block",
-            TextTab::Tabs => "Tabs",
-            TextTab::Bullets => "Bullets",
+            TextTab::Font => n_!("Font"),
+            TextTab::Character => n_!("Character"),
+            TextTab::Paragraph => n_!("Paragraph"),
+            TextTab::TextBlock => n_!("Text Block"),
+            TextTab::Tabs => nc_!("dialog.text", "Tabs"),
+            TextTab::Bullets => n_!("Bullets"),
         }
     }
 

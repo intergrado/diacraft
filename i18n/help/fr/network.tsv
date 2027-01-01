@@ -1,0 +1,30 @@
+# Translations of a help topic: context, English and translation, separated by tabs.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the French note of docs/translating.md and by i18n/app/locales/fr/glossary.tsv.
+# No other program's translated help, window or documentation was read.
+title	Draw a network, a rack or a directory	Dessiner un réseau, une baie ou un annuaire
+summary	Find the network stencils, join devices to a backbone with its arms, put equipment into a rack, and draw a directory tree of LDAP entries.	Trouvez les gabarits de réseau, reliez des appareils à une dorsale par ses bras, mettez des équipements dans une baie et dessinez un arbre d’entrées LDAP.
+keywords	network, router, switch, server, computer, ethernet, backbone, ring, rack, cabinet, rack unit, equipment, ldap, directory, legend, 3-d	réseau, routeur, commutateur, switch, serveur, ordinateur, ethernet, dorsale, anneau, baie, rack, armoire, unité de baie, équipement, ldap, annuaire, légende, 3d
+para	The Network category of **More Shapes** holds stencils for network diagrams, rack diagrams and directory trees. Each stencil is closed in a new drawing until you open it, or until a network template opens it for you.	La catégorie Réseau d’**Autres formes** contient des gabarits pour les diagrammes de réseau, les diagrammes de baie et les arbres d’annuaire. Dans un nouveau dessin, chaque gabarit est fermé jusqu’à ce que vous l’ouvriez, ou qu’un modèle de réseau l’ouvre pour vous.
+para	To see each shape first, choose a stencil in [All stencils and their shapes](topic:stencils-all#network).	Pour voir d’abord chaque forme, choisissez un gabarit dans [Tous les gabarits et leurs formes](topic:stencils-all#network).
+heading	Find the network stencils	Trouver les gabarits de réseau
+item	In the Shapes window, choose **More Shapes**, then **Network**.	Dans la fenêtre Formes, choisissez **Autres formes**, puis **Réseau**.
+item	Choose a stencil, such as **Network and Peripherals**, **Computers and Monitors**, **Servers** or **Rack-mounted Equipment**.	Choisissez un gabarit, comme **Network and Peripherals**, **Computers and Monitors**, **Servers** ou **Rack-mounted Equipment**.
+para	Most stencils have a 3-D version, such as **Servers - 3D**, whose shapes stand on a small block. A device drops with one connection point at its middle. When you type, its name goes below the picture.	La plupart des gabarits ont une version 3D, comme **Servers - 3D**, dont les formes se tiennent sur un petit bloc. Un appareil se dépose avec un seul point de connexion, au milieu. Quand vous saisissez du texte, son nom va sous l’image.
+para	A drawing keeps its own copy of each shape it holds, so it opens as it was after a stencil changes.	Un dessin garde sa propre copie de chaque forme qu’il contient : il s’ouvre donc tel qu’il était, même après le changement d’un gabarit.
+heading	Join devices to a backbone	Relier des appareils à une dorsale
+para	**Ethernet** and **Ring network** have yellow handles, one for each device they can join.	**Ethernet** et **Ring network** ont des poignées jaunes, une pour chaque appareil qu’ils peuvent relier.
+item	Drop the backbone and the devices on the page.	Déposez la dorsale et les appareils sur la page.
+item	Select the backbone. Its handles lie on it.	Sélectionnez la dorsale. Ses poignées apparaissent dessus.
+item	Drag a handle out and drop it on the middle of a device. A line now runs from the backbone to the device and stays joined when you move the device.	Tirez une poignée et déposez-la au milieu d’un appareil. Une ligne va maintenant de la dorsale à l’appareil et reste reliée quand vous déplacez l’appareil.
+para	Drop a handle on an empty place to leave a free line there. [Ctrl+Z](key:Cmd+Z) takes a step back.	Déposez une poignée à un endroit vide pour y laisser une ligne libre. [Ctrl+Z](key:Cmd+Z) défait une étape.
+heading	Put equipment into a rack	Mettre des équipements dans une baie
+para	The shapes of **Rack-mounted Equipment** are drawn to scale. A rack has a connection point at each rack unit of each rail.	Les formes de **Rack-mounted Equipment** sont dessinées à l’échelle. Une baie a un point de connexion à chaque unité de chaque montant.
+item	Start from the **Rack Diagram** template, or drop a **Rack** or a **Cabinet** on any page.	Commencez avec le modèle **Diagramme de baie**, ou déposez un **Rack** ou un **Cabinet** sur n’importe quelle page.
+item	Drop a piece of equipment, such as a **Server**, near the rack.	Déposez un équipement, comme un **Server**, près de la baie.
+item	Drag each lower corner of the equipment onto the rack's point at the same height. The equipment then moves with the rack.	Faites glisser chaque coin inférieur de l’équipement sur le point de la baie à la même hauteur. L’équipement se déplace alors avec la baie.
+para	To change how tall a rack or a piece of equipment is, change **Height in U's** in its Shape Data. Right-click a rack or a piece and choose **Hide U sizes** to hide the marks of its units.	Pour changer la hauteur d’une baie ou d’un équipement, changez **Height in U's** dans ses données de forme. Cliquez avec le bouton droit sur une baie ou un équipement et choisissez **Masquer les tailles en U** pour masquer les marques de ses unités.
+heading	Draw a directory tree	Dessiner un arbre d’annuaire
+para	**LDAP Objects** has one shape for each kind of directory entry, such as Country / Region, Organization and Person. Each shows its kind below it. Join the entries with the **Directory connector**.	**LDAP Objects** a une forme pour chaque genre d’entrée d’annuaire, comme Country / Region, Organization et Person. Chacune montre son genre en dessous. Reliez les entrées avec le **Directory connector**.
+heading	Limits	Limites
+item	The **Legend** of Network and Peripherals does not count the shapes on the page.	La **Legend** de Network and Peripherals ne compte pas les formes de la page.
+item	Some right-click items are shown grayed and do nothing.	Certains éléments du menu contextuel sont affichés grisés et ne font rien.

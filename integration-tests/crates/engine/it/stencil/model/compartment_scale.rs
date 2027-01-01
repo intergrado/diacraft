@@ -9,6 +9,7 @@
 //! * `.vsdx`, `.diacraft` and `.odg` keep the formula and the heights, and a line typed after the reopen is worked out by it.
 //! * The window's ghost (`snap::drop_preview`) is the drop's box.
 
+use diacraft_calc::{Budget, EvalOptions, Scope, commit_in};
 use diacraft_doc::{CellAddr, CellName, Document, FormulaSlot, Owner, Resolver, SheetRef};
 use diacraft_engine::Session;
 use diacraft_engine::snap::{DropMaster, drop_preview};
@@ -90,6 +91,18 @@ fn on_paper(d: &Document, id: u32, k: f64) -> (f64, f64, Vec<f64>) {
     (num(d, id, "Width") / k, num(d, id, "Height") / k, members)
 }
 
+/// The height in drawing units of a drop of `master` in `s`, a drawing at 1:1, whose page is then set to `k` to 1 and worked out again, and those of its compartments: words measure
+/// more of the drawing's units on that page.
+fn carried_heights(mut s: Session, master: &str, k: f64) -> (f64, Vec<f64>) {
+    let id = id_of(&drop_on(&mut s, master, (5.0, 4.0)));
+    run(&mut s, "page.scale", json!({"paper": 1.0, "drawing": k}));
+    let mut carried = doc(&s).clone();
+    let report = commit_in(&mut carried, &Budget::default(), EvalOptions::default(), Scope::Page(first_page(doc(&s))));
+    assert!(!report.budget_exhausted, "{master} carried to 1:{k}: working it out again spent its budget");
+    let (_, height, members) = on_paper(&carried, id, 1.0);
+    (height, members)
+}
+
 /// The formula text of a cell of a shape, as the shape reads it (through its master), `None` for a plain value.
 fn formula_of(d: &Document, id: u32, cell: &str) -> Option<String> {
     let at = d.find_shape(Owner::Page(first_page(d)), id)?;
@@ -138,7 +151,6 @@ fn each_of_the_seven_is_as_tall_on_paper_at_1_to_20_and_1_to_100_as_at_1_to_1() 
     }
 }
 
-/// A drop within the range keeps the master's size in drawing units and writes nothing: the least height is the master's, 1.2 inches on the page, and no cell is written.
 #[test]
 fn a_dropped_flow_answers_the_height_its_shape_holds() {
     let mut s = Session::isolated();
@@ -148,17 +160,16 @@ fn a_dropped_flow_answers_the_height_its_shape_holds() {
     assert_near("the answer's height of a flow", r["height"].as_f64().unwrap(), num(doc(&s), id, "Height"));
 }
 
+/// A drop within the range writes nothing: the least heights stay the master's in drawing units, and a compartment whose words need more is as tall as they need, as in a drawing
+/// carried to that page.
 #[test]
 fn a_drop_within_the_range_keeps_the_least_heights_in_drawing_units() {
     for k in [2.0, 4.0, 8.0] {
         let mut s = page_at(k);
         let id = id_of(&drop_on(&mut s, "legacy.uml-class.class", (5.0, 4.0)));
         let (_, height, _) = on_paper(doc(&s), id, 1.0);
-        assert_near(
-            &format!("1:{k}: the class is as tall in drawing units as the master"),
-            height,
-            find_master("legacy.uml-class.class").unwrap().height,
-        );
+        assert!(height >= find_master("legacy.uml-class.class").unwrap().height - 1.0e-9, "1:{k}: {height} is under the master's least heights");
+        assert_near(&format!("1:{k}: the class's height"), height, carried_heights(blank_session(), "legacy.uml-class.class", k).0);
         let group = doc(&s).shape(&doc(&s).find_shape(Owner::Page(1), id).unwrap()).unwrap().clone();
         assert!(!group.sheet.cells.contains_key(&CellName::new("DropOnPageScale")), "1:{k}: nothing written");
     }
@@ -208,14 +219,15 @@ fn old_root_session(k: f64) -> (Session, Dir) {
 
 #[test]
 fn a_drawing_whose_root_has_no_factor_keeps_the_heights_it_had() {
-    // At 1:1 and within the range: the master's least heights, not the heights of the texts.
+    // At 1:1 the master's least heights, not the heights of the texts; within the range, the heights of a drawing carried there.
     for k in [1.0, 4.0] {
         let (mut s, _dir) = old_root_session(k);
         assert!(doc(&s).styles.iter().find(|st| st.id == 0).unwrap().sheet.cell("DropOnPageScale").is_none(), "the root has no factor");
         let id = id_of(&drop_on(&mut s, "legacy.uml-class.class", (5.0, 4.0)));
         let (_, height, parts) = on_paper(doc(&s), id, 1.0);
-        assert_near(&format!("1:{k}: the class's height (the least heights, 3 times 0.4)"), height, 1.2);
-        assert!(parts.iter().all(|h| (h - 0.4).abs() < 1.0e-9), "1:{k}: each compartment is at its least: {parts:?}");
+        let (want, want_parts) = if k == 1.0 { (1.2, vec![0.4; 3]) } else { carried_heights(old_root_session(1.0).0, "legacy.uml-class.class", k) };
+        assert_near(&format!("1:{k}: the class's height"), height, want);
+        assert!(parts.len() == want_parts.len() && parts.iter().zip(&want_parts).all(|(a, b)| near(*a, *b)), "1:{k}: {parts:?}, not {want_parts:?}");
     }
     // Beyond the range the drop writes the factor on the group, so the least heights follow it as in any drawing.
     let (mut s, _dir) = old_root_session(100.0);

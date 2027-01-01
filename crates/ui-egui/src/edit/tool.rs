@@ -20,10 +20,12 @@ pub enum Tool {
     TextBlock,
     /// One of the six drawing tools (Home, Tools, Drawing Tools; `draw.rs`): a drag draws a shape. Stays on until the Pointer Tool or Esc, as the Connector tool does.
     Draw(diacraft_engine::draw::pen::Tool),
-    /// Home, Editing, Select, Area Select (`region.rs`): the next drag draws a net, even from a press on a shape. **Assumed (the page says "the next drag"): one drag uses it up and the
-    /// Pointer Tool is back**; a click with no drag leaves it on.
+    /// Home, Editing, Select, Area Select (`region.rs`): a drag on bare page, or on a shape that is not selected, draws a net; a drag from a selected shape moves it as the Pointer Tool
+    /// does. The tool stays on until another tool is chosen or the Pointer Tool's key; a click selects the shape under it or clears the selection, and Escape clears the selection
+    /// and leaves the tool on.
     AreaSelect,
-    /// Home, Editing, Select, Lasso Select (and the Draw tab's): the next drag draws a freeform loop, and the shapes inside it are selected; used up by one drag as Area Select is.
+    /// Home, Editing, Select, Lasso Select (and the Draw tab's): a drag on bare page, or on a shape that is not selected, draws a freeform loop, and the shapes inside it are selected.
+    /// It stays on as Area Select does.
     Lasso,
 }
 

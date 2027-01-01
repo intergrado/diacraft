@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use egui::{Rect, TextureHandle, pos2};
+use egui::{Rect, TextureHandle};
 
 use super::Coverage;
 
@@ -35,7 +35,6 @@ impl PageImage {
 
     /// Where the image lies on the screen when the page is at `page_rect` and `scale` points make an inch.
     pub fn screen_rect(&self, page_rect: Rect, scale: f64) -> Rect {
-        let at = |x: f64, y: f64| pos2((f64::from(page_rect.min.x) + x * scale) as f32, (f64::from(page_rect.max.y) - y * scale) as f32);
-        Rect::from_min_max(at(self.covers.x0, self.covers.y1), at(self.covers.x1, self.covers.y0))
+        self.covers.screen_rect(page_rect, scale)
     }
 }

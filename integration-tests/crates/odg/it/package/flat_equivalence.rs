@@ -141,19 +141,33 @@ fn new_shapes_read_back_as_one_model() {
 
 /// A page's size is in the layout of its master page: in place when no other page uses it, a copy of the master page and the layout when another does (the
 /// styles part of a package and the master styles of a flat document are where each goes; the pages in `office:body` name the copy).
+/// [`same`] but for the paper of the pages: a flat drawing has no place for the paper that a page keeps when its size changes, and reads the paper of the new size.
+fn same_but_paper(d: &Drawing, what: &str, edit: &dyn Fn(&mut Document, &ShapeIndex)) {
+    let without = |mut doc: Document| {
+        for at in 0..doc.pages.len() {
+            if let Some(page) = doc.pages.get_mut(at) {
+                Arc::make_mut(&mut Arc::make_mut(page).sheet).cells.remove("PaperKind");
+            }
+        }
+        doc
+    };
+    let (package, flat) = both(d, edit);
+    assert_eq!(without(package), without(flat), "{what}: the package's save and the flat document's read back as one model");
+}
+
 #[test]
 fn a_page_resize_reads_back_as_one_model() {
     let one = Drawing::a4().page(&custom("s1", "1cm"));
-    same(&one, "the resize of the only page", &|doc, _| {
+    same_but_paper(&one, "the resize of the only page", &|doc, _| {
         set_page_cell(doc, 0, "PageHeight", cm(21.0));
     });
     let two = Drawing::a4().page(&custom("s1", "1cm")).page(&custom("s2", "2cm"));
-    same(&two, "the resize of a page that shares its master page", &|doc, _| {
+    same_but_paper(&two, "the resize of a page that shares its master page", &|doc, _| {
         set_page_cell(doc, 1, "PageWidth", cm(29.7));
         set_page_cell(doc, 1, "PageHeight", cm(42.0));
     });
     // A restyle and a resize together: the content pass and the styles pass of one save.
-    same(&styled().page(&custom("s9", "1cm")), "a resize and a restyle", &|doc, _| {
+    same_but_paper(&styled().page(&custom("s9", "1cm")), "a resize and a restyle", &|doc, _| {
         let id = id_of(doc, "a");
         set_text(doc, id, "FillForegnd", "#336699");
         set_page_cell(doc, 1, "PageHeight", cm(42.0));

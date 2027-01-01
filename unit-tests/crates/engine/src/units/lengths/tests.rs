@@ -240,3 +240,85 @@ fn plain_numbers_and_units_of_time_follow_the_fields_unit() {
     assert!(near(parse_length("12", Unit::Didot).unwrap(), Unit::Cicero.to_internal(1.0)), "twelve didots are a cicero");
     assert!(parse_length("2 ed", Unit::Degree).is_err());
 }
+
+/// The unit a length is typed in, in a sum that of its first part. A number with no unit has none and is in the field's.
+#[test]
+fn a_length_says_the_unit_it_is_typed_in() {
+    for (typed, inches, unit) in [
+        ("2.54 cm", 1.0, Some(Unit::Centimetre)),
+        ("1 ft 2.5 in", 14.5, Some(Unit::FeetInches)),
+        ("5' 6\"", 66.0, Some(Unit::FeetInches)),
+        ("0.5 ft", 6.0, Some(Unit::Foot)),
+        ("2.5 in + 2.54 cm", 3.5, Some(Unit::Inch)),
+        ("2.54 cm + 2.5 in", 3.5, Some(Unit::Centimetre)),
+        ("1 m 2.54 cm", 1000.0 / 25.4 + 1.0, Some(Unit::Metre)),
+        ("2 * 2.54 cm", 2.0, Some(Unit::Centimetre)),
+        ("(2.54 cm + 1 in) / 2", 1.0, Some(Unit::Centimetre)),
+        ("2 cm / 1 cm", 2.0, None),
+        ("3", 3.0, None),
+        ("3 + 2.54 cm", 4.0, None),
+        ("-2.54 cm", -1.0, Some(Unit::Centimetre)),
+    ] {
+        let (read, said) = read_length(typed, Unit::Inch).unwrap_or_else(|words| panic!("{typed}: {words}"));
+        assert!(near(read, inches) && said == unit, "{typed}: {read} in {said:?}");
+    }
+}
+
+/// A cell's own unit, and the page's where the cell says none, on a page in a unit of time, and for the `IN` that DiaCraft writes where nobody chose a unit.
+#[test]
+fn a_length_shows_in_the_unit_of_its_cell_or_of_the_page() {
+    for (code, page, shows) in [
+        (Some("CM"), Unit::Inch, Unit::Centimetre),
+        (Some("mm"), Unit::InchFine, Unit::Millimetre),
+        (Some("F_I"), Unit::Inch, Unit::FeetInches),
+        (Some("IN"), Unit::Inch, Unit::Inch),
+        (Some("IN"), Unit::InchFine, Unit::InchFine),
+        (Some("IN"), Unit::Millimetre, Unit::Millimetre),
+        (Some("IN"), Unit::FeetInches, Unit::FeetInches),
+        (Some("IN_F"), Unit::Millimetre, Unit::InchFine),
+        (Some("P_PT"), Unit::Inch, Unit::Point),
+        (Some("DL"), Unit::Millimetre, Unit::Millimetre),
+        (Some("DEG"), Unit::Millimetre, Unit::Millimetre),
+        (Some("nothing"), Unit::Foot, Unit::Foot),
+        (None, Unit::Centimetre, Unit::Centimetre),
+        (Some("CM"), Unit::ElapsedWeek, Unit::ElapsedWeek),
+    ] {
+        assert_eq!(cell_unit(code, page), shows, "{code:?} on a page in {page:?}");
+    }
+}
+
+/// What is written for a typed unit shows as that unit on every page of a length, by the same short name.
+#[test]
+fn a_unit_that_is_written_shows_as_it_was_typed_on_each_page() {
+    let lengths = || MEASURE_UNITS.iter().map(|entry| entry.unit).filter(|unit| unit.measure() == Measure::Length);
+    for page in lengths() {
+        for typed in lengths() {
+            let shows = cell_unit(Some(written_unit(typed, page).code()), page);
+            assert_eq!(length_text(7.25, shows), length_text(7.25, typed), "{typed:?} on a page in {page:?} shows in {shows:?}");
+        }
+    }
+}
+
+/// The unit that is written for a typed one, read back, for every unit there is on every page there is. On a page in a unit of length it is the unit typed, but for those that a cell cannot tell from
+/// another: an inch on a page in any other unit is read as the inch in fractions, which is the same inch and shows by the same name; a compound with no short name of its own shows in its smaller part;
+/// and the three defaults, which are no unit a person types, are the page's. A page in a unit of time shows every length in its own.
+#[test]
+fn every_unit_that_is_written_is_read_back_on_every_page() {
+    let mut same = 0;
+    for page in Unit::ALL.into_iter().filter(|unit| shows_measurements(*unit)) {
+        for typed in Unit::ALL.into_iter().filter(|unit| unit.measure() == Measure::Length) {
+            let shows = cell_unit(Some(written_unit(typed, page).code()), page);
+            let wanted = match typed {
+                _ if page.measure() != Measure::Length => page,
+                Unit::DrawingDefault | Unit::PageDefault | Unit::TypeDefault => page,
+                Unit::Inch if page != Unit::Inch => Unit::InchFine,
+                Unit::PicaPoints => Unit::Point,
+                Unit::CiceroDidot => Unit::Didot,
+                typed => typed,
+            };
+            assert_eq!(shows, wanted, "{typed:?} on a page in {page:?}");
+            same += usize::from(shows == typed);
+        }
+    }
+    assert!(same > 200, "{same}");
+}

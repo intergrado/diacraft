@@ -1,4 +1,5 @@
 use super::*;
+use crate::ns::NS_2012;
 use crate::write::trees::build::element;
 
 const BOM: &[u8] = &[0xEF, 0xBB, 0xBF];
@@ -95,4 +96,48 @@ fn a_tree_made_bare_or_with_its_declaration_dropped_is_written_with_none() {
     let mut tree = Tree::parse("p", b"<?xml version=\"1.0\"?>\n<SolutionXML Name=\"DiaCraft\"/>\n<!-- after -->").unwrap();
     tree.drop_declaration();
     assert_eq!(tree.bytes("p").unwrap(), b"<SolutionXML Name=\"DiaCraft\"/>\n<!-- after -->");
+}
+
+/// The root of `name` with `attrs`, and what [`Tree::declare_namespace`] makes of it.
+fn declared(name: &str, attrs: &[(&str, &str)]) -> (bool, Vec<(String, String)>) {
+    let attrs = attrs.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect();
+    let mut tree = Tree::new(element(name, attrs, Vec::new()));
+    let changed = tree.declare_namespace();
+    (changed, tree.root.attrs)
+}
+
+fn pairs(attrs: &[(&str, &str)]) -> Vec<(String, String)> {
+    attrs.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect()
+}
+
+#[test]
+fn a_root_that_names_no_namespace_is_given_the_formats() {
+    assert_eq!(declared("Windows", &[]), (true, pairs(&[("xmlns", NS_2012)])));
+    assert_eq!(
+        declared("Windows", &[("ClientWidth", "1")]),
+        (true, pairs(&[("xmlns", NS_2012), ("ClientWidth", "1")])),
+        "the declaration comes first"
+    );
+    assert_eq!(
+        declared("Windows", &[("ClientWidth", "1"), ("xmlns", "")]),
+        (true, pairs(&[("ClientWidth", "1"), ("xmlns", NS_2012)])),
+        "an empty one is filled where it stands"
+    );
+    assert_eq!(
+        declared("v:Windows", &[("xmlns", "urn:a")]),
+        (true, pairs(&[("xmlns:v", NS_2012), ("xmlns", "urn:a")])),
+        "a prefix that nothing binds is bound"
+    );
+}
+
+#[test]
+fn a_root_that_names_its_namespace_is_left_as_it_is() {
+    for (name, attrs) in [
+        ("Windows", &[("xmlns", NS_2012)][..]),
+        ("Windows", &[("xmlns", "urn:another")][..]),
+        ("v:Windows", &[("xmlns:v", NS_2012)][..]),
+        ("v:Windows", &[("xmlns:v", "urn:another"), ("xmlns", "")][..]),
+    ] {
+        assert_eq!(declared(name, attrs), (false, pairs(attrs)), "{name} {attrs:?}");
+    }
 }

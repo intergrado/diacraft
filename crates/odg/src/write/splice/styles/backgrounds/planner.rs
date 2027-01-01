@@ -1,6 +1,8 @@
 //! The plan of the background pages of a save: which master page each page names, and the names already used.
+pub(in crate::write) mod own_master;
 mod place;
 mod reuse;
+mod taken_over;
 
 use super::super::super::super::changes::compare::PageDiff;
 
@@ -18,6 +20,8 @@ use crate::read::{LayoutSize, MasterInfo};
 
 use crate::write::Entries;
 
+use crate::write::splice::shapes::comments::WORDS_BACK_COMMENT;
+
 use crate::write::splice::styles::backgrounds::BackPlan;
 
 use crate::write::splice::styles::backgrounds::Inputs;
@@ -29,8 +33,6 @@ use diacraft_doc::{Kept, Page, RawAttrs, Shape, Sheet, Value};
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use std::sync::Arc;
-
-const WORDS_BACK_COMMENT: &str = "a comment on a background page that is written anew (an .odg master page holds no comment)";
 
 const WORDS_BACK_SIZE: &str = "a background page with no width or no height";
 
@@ -49,12 +51,18 @@ pub(super) struct Planner<'a, 'w> {
     pub(super) gone: BTreeSet<usize>,
     /// The layouts a master page of the file keeps or the plan makes, with their cells.
     pub(super) layouts: Vec<(LayoutSize, String)>,
+    /// The layouts that the save edits where they are for a background page it has not come to yet: no page is given one at the size it has still.
+    pub(super) waiting: HashSet<String>,
     /// The name each background page (by place) has after the save.
     pub(super) names: HashMap<usize, String>,
     /// The master pages the plan makes for a background page at a layout other than its own: (place of the background page, layout, name).
     pub(super) copies: Vec<CopyMade>,
     /// The master pages with no shapes the plan makes.
     pub(super) blanks: Vec<(LayoutSize, String)>,
+    /// The master pages that pages are given again: the name that the pages were read with, the size and the name after the save.
+    pub(super) again: Vec<(String, LayoutSize, String)>,
+    /// The names that a background page's new master page takes over from a master page with no shapes, each with that master page's place.
+    pub(super) taken_over: HashMap<String, usize>,
     /// The next free number for a copy of each name.
     pub(super) next_number: HashMap<String, u64>,
     pub(super) out: BackPlan,
@@ -188,7 +196,6 @@ impl Planner<'_, '_> {
         self.write_backgrounds(&backgrounds)?;
         self.entries(&backgrounds)?;
         self.out.removed = self.removed.iter().copied().collect();
-        self.out.gone = self.gone.iter().copied().collect();
         Ok(())
     }
 
@@ -213,18 +220,14 @@ impl Planner<'_, '_> {
 
     /// A background page whose size was edited has its own layout edited, or, when another master page names the layout too, a new one.
     fn resize_in_place(&mut self, backgrounds: &[usize]) -> Result<(), WriteError> {
+        self.waiting = backgrounds.iter().filter(|&&at| self.resized(at)).filter_map(|&at| self.layout_alone(self.held_master(at)?)).collect();
         for &at in backgrounds {
-            let Some(m) = self.held_master(at) else { continue };
-            if !self.resized(at) {
-                continue;
-            }
+            let Some(m) = self.held_master(at).filter(|_| self.resized(at)) else { continue };
             let layout =
                 self.i.masters.get(m).and_then(|i| i.layout.clone()).ok_or(WriteError::Unsupported("a master page that names no page layout"))?;
-            let shared =
-                self.i.masters.iter().enumerate().any(|(o, i)| o != m && !self.gone.contains(&o) && i.layout.as_deref() == Some(layout.as_str()));
             let size = self.size(at)?;
             let page = Arc::clone(self.page(at)?);
-            if shared {
+            if self.layout_alone(m).is_none() {
                 let new = self.layout_for(&size, &page)?;
                 self.out.relayout.push((m, new));
             } else {
@@ -239,6 +242,7 @@ impl Planner<'_, '_> {
                 let ops = page_ops(changes).map_err(WriteError::Unsupported)?;
                 self.out.layout_ops.push((layout.clone(), ops, super::super::super::super::changes::compare::page_unit(&page)));
                 self.layouts.retain(|(_, l)| *l != layout);
+                self.waiting.remove(&layout);
                 self.layouts.push((size, layout));
             }
         }
@@ -285,6 +289,7 @@ impl Planner<'_, '_> {
         // The package made for a drawing that holds no page but background pages has a master page that is none of the drawing's.
         if used || (self.work.model_path && self.i.doc.pages.iter().all(|page| page.background)) {
             self.free_name(m);
+            self.taken_over.insert(wanted.to_owned(), m);
         }
         Ok(())
     }
@@ -315,9 +320,27 @@ impl Planner<'_, '_> {
         let layout = self.layout_for(size, &page)?;
         let display = format!("{} {}", self.page(t)?.name, name.rsplit_once('_').map_or("2", |(_, n)| n));
         let contents = Some(self.contents(t, size.height, &page, true)?);
-        let style = self.style_of(self.held_master(t));
-        let kept = self.kept_markup(t)?;
-        self.out.masters.push(NewMaster { name: name.clone(), display: Some(display), layout, style, page_at: None, contents, kept, before: None });
+        // A copy holds what the background page's own master page holds: a new one, what that is written with.
+        let held = self.held_master(t);
+        let (style, own_style) = match held {
+            Some(m) => (self.style_of(Some(m)), false),
+            None => self.fill_of(t, &own),
+        };
+        let mut kept = self.kept_markup(t)?;
+        if held.is_none() {
+            self.keep_taken_over(&own, &mut kept)?;
+        }
+        self.out.masters.push(NewMaster {
+            name: name.clone(),
+            display: Some(display),
+            layout,
+            style,
+            own_style,
+            page_at: None,
+            contents,
+            kept,
+            before: None,
+        });
         Ok(name)
     }
 
@@ -328,6 +351,11 @@ impl Planner<'_, '_> {
         };
         if let Some(c) = current.filter(|&c| fits(self, c)) {
             return Ok(self.i.masters[c].name.clone());
+        }
+        if current.is_none()
+            && let Some(own) = self.own_master(size, at)?
+        {
+            return Ok(own);
         }
         self.work.charge_steps(self.i.masters.len())?;
         if let Some(m) = (0..self.i.masters.len()).find(|&m| fits(self, m)) {
@@ -346,6 +374,7 @@ impl Planner<'_, '_> {
             display: None,
             layout,
             style,
+            own_style: false,
             page_at: None,
             contents: None,
             kept: Kept::default(),
@@ -390,7 +419,7 @@ impl Planner<'_, '_> {
                 let style = self.style_of(Some(c));
                 let kept = self.kept_markup(own)?;
                 let display = Some(format!("{} {}", self.page(own)?.name, name.rsplit_once('_').map_or("2", |(_, n)| n)));
-                self.out.masters.push(NewMaster { name, display, layout, style, page_at: None, contents, kept, before: Some(c) });
+                self.out.masters.push(NewMaster { name, display, layout, style, own_style: false, page_at: None, contents, kept, before: Some(c) });
             }
         }
         Ok(())
@@ -418,15 +447,9 @@ impl Planner<'_, '_> {
             put_cell(&mut page, "PageWidth", width)?;
         }
         if strip {
-            page.shapes = stripped(&page.shapes, 0, self.work)?;
+            page.shapes = stripped(&page.shapes, (page.id, 0), self.work)?;
         }
         super::super::super::super::changes::compare::page_as_new(self.i.doc, at, &page, &self.i.diff.new_layers, self.limits, self.work)
-    }
-
-    /// The attributes and the children of the master page the model keeps for the background page at `at` (`.odg` data of a page read from one).
-    fn kept_markup(&self, at: usize) -> Result<Kept, WriteError> {
-        let odf = self.page(at)?.ext.get().map(|d| &d.odf);
-        Ok(odf.map_or_else(Kept::default, |odf| Kept { raw: odf.master_page_attrs.clone(), kept: odf.kept.kept.clone() }))
     }
 
     /// The master pages of the new background pages.
@@ -446,10 +469,11 @@ impl Planner<'_, '_> {
             // A new page's master page goes before the next background page of the file after it, so that the file reads the background pages in the order the model has them.
             let before = backgrounds.iter().skip(order + 1).find_map(|&n| self.held_master(n));
             let name = self.name_of(at)?;
-            let style = self.style_of(None);
-            let kept = self.kept_markup(at)?;
+            let (style, own_style) = self.fill_of(at, &name);
+            let mut kept = self.kept_markup(at)?;
+            self.keep_taken_over(&name, &mut kept)?;
             let display = crate::page_one::display_of(&name, &page.name);
-            self.out.masters.push(NewMaster { name, display, layout, style, page_at: Some(at), contents, kept, before });
+            self.out.masters.push(NewMaster { name, display, layout, style, own_style, page_at: Some(at), contents, kept, before });
         }
         Ok(())
     }
@@ -511,7 +535,8 @@ fn one_size(a: &LayoutSize, b: &LayoutSize) -> bool {
     near(a.width, b.width) && near(a.height, b.height)
 }
 
-/// Whether two layouts are one: the same size, margins and orientation. What a page layout of the file or a master page with no shapes is taken again for.
+/// Whether two layouts are one: the same size, margins and orientation. What a page layout of the file or a master page with no shapes is taken again for. A layout that names no way for its paper
+/// holds it the way of its size.
 pub(crate) fn same_layout(a: &LayoutSize, b: &LayoutSize) -> bool {
     one_size(a, b)
         && a.margins.iter().zip(&b.margins).all(|(x, y)| match (x, y) {
@@ -519,7 +544,12 @@ pub(crate) fn same_layout(a: &LayoutSize, b: &LayoutSize) -> bool {
             (None, None) => true,
             _ => false,
         })
-        && a.orientation == b.orientation
+        && way_held(a) == way_held(b)
+}
+
+/// The way the paper of `layout` is held: the way that it names, else that of its size.
+fn way_held(layout: &LayoutSize) -> u32 {
+    layout.orientation.map_or_else(|| diacraft_doc::paper::way_of_size(layout.width, layout.height), u32::from)
 }
 
 /// A master page with no shapes: no background page, no copy.
@@ -541,12 +571,13 @@ fn put_cell(page: &mut Page, name: &str, cell: diacraft_doc::Cell) -> Result<(),
     Ok(())
 }
 
-/// The shapes without the ids an `.odg` read gave them, so that a copy of a shape is written with ids of its own.
-fn stripped(shapes: &diacraft_doc::ShapeList, depth: usize, work: &mut WriteWork) -> Result<diacraft_doc::ShapeList, WriteError> {
+/// The shapes of the page `page` as a copy of it holds them, without the ids an `.odg` read gave them: a copy of a shape is written with ids of its own. **It keeps the names of its styles in the file**:
+/// what the file's style says and no cell holds (`draw:auto-grow-height` among it) is said of the copy too.
+fn stripped(shapes: &diacraft_doc::ShapeList, (page, depth): (u32, usize), work: &mut WriteWork) -> Result<diacraft_doc::ShapeList, WriteError> {
     let mut out = diacraft_doc::ShapeList::new();
     for shape in shapes.iter() {
         work.charge_steps(1)?;
-        let mut copy: Shape = (**shape).clone();
+        let mut copy: Shape = (**work.of_copies.get(&(page, shape.id)).unwrap_or(shape)).clone();
         if copy.ext.get().is_some() {
             let data = copy.ext.make_mut();
             let kept: Vec<(String, String)> = data
@@ -554,14 +585,13 @@ fn stripped(shapes: &diacraft_doc::ShapeList, depth: usize, work: &mut WriteWork
                 .kept
                 .raw
                 .iter()
-                .filter(|(name, _)| !matches!(*name, "xml:id" | "draw:id" | "draw:text-style-name"))
+                .filter(|(name, _)| !matches!(*name, "xml:id" | "draw:id"))
                 .map(|(k, v)| (k.to_owned(), v.to_owned()))
                 .collect();
             data.odf.kept.raw = RawAttrs::from_pairs(kept);
-            data.odf.style_name = None;
         }
         if depth < diacraft_doc::MAX_SHAPE_DEPTH && !copy.children.is_empty() {
-            copy.children = stripped(&copy.children, depth + 1, work)?;
+            copy.children = stripped(&copy.children, (page, depth + 1), work)?;
         }
         out.push(Arc::new(copy));
     }

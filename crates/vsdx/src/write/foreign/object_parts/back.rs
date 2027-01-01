@@ -129,6 +129,14 @@ impl Plan<'_> {
         own.is_some_and(|own| self.held_rows().contains_key(&fold(own)))
     }
 
+    /// The `Id`s, in lower case, of the rows that the drawing holds of the part `own`, of any kind.
+    pub(in crate::write) fn held_ids_of(&mut self, own: Option<&str>) -> HashSet<String> {
+        let Some(own) = own else { return HashSet::new() };
+        let (doc, places) = (self.doc, self.held_rows());
+        let held = places.get(&fold(own)).into_iter().flatten().filter_map(|at| doc.vsdx.as_deref()?.rels.get(*at));
+        held.map(|row| row.id.to_ascii_lowercase()).collect()
+    }
+
     /// Adds to the rows of a page or master that comes back the others that the drawing holds of its part `own`, which no shape names: another program's, which the delete of the page took along.
     pub(in crate::write) fn carry_the_rest(&mut self, own: Option<&str>, carried: &mut Carried) -> R<()> {
         let Some(own) = own else { return Ok(()) };
@@ -198,7 +206,7 @@ impl Plan<'_> {
 
     /// Where a row that the drawing holds leads: outside, to a held part, which is written when the file lacks it, to the part of a picture that a shape shows, or to another part the file has.
     /// `None` for a row that leads to nothing there is.
-    fn lead_of(&mut self, row: &Rel) -> R<Option<Lead>> {
+    pub(super) fn lead_of(&mut self, row: &Rel) -> R<Option<Lead>> {
         let lead = |target: String, external: bool| Some(Lead { ty: row.kind.to_string(), target, external });
         if row.external {
             return Ok(lead(row.target.to_string(), true));
@@ -279,7 +287,7 @@ impl Plan<'_> {
 
 /// The row `held` as the part `part` has it, leading where `lead` says, or where it leads in the drawing when that is not told. The target is written as the drawing holds it when the row is of
 /// this part and leads there. `None` for a target that names no part.
-fn row_in(part: &str, held: &Rel, lead: Option<&Lead>) -> Option<RelRow> {
+pub(super) fn row_in(part: &str, held: &Rel, lead: Option<&Lead>) -> Option<RelRow> {
     let mut row = RelRow { id: held.id.to_string(), ty: held.kind.to_string(), target: held.target.to_string(), external: held.external };
     if !held.external {
         let named = resolve(&held.source, &held.target)?;

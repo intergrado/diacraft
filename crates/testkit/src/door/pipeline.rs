@@ -42,10 +42,10 @@ pub struct Passed {
 }
 
 /// Memory files for the thread, emptied when the case ends, even by a failure.
-struct Memory;
+pub(crate) struct Memory;
 
 impl Memory {
-    fn on() -> Memory {
+    pub(crate) fn on() -> Memory {
         memfs::use_on_this_thread(true);
         memfs::clear();
         Memory
@@ -59,7 +59,7 @@ impl Drop for Memory {
     }
 }
 
-fn place(name: &str) -> PathBuf {
+pub(crate) fn place(name: &str) -> PathBuf {
     PathBuf::from(format!("/web/1/{name}"))
 }
 

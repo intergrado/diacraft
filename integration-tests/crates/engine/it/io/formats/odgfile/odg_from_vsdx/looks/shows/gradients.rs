@@ -14,6 +14,9 @@ use crate::support::odg_build::content_of;
 const RED: &str = "ff0000";
 const YELLOW: &str = "ffff00";
 
+/// The links of a shape on the root style, which an instance has none of: they would go before its master.
+const ON_THE_ROOT: &str = r#" LineStyle="0" FillStyle="0" TextStyle="0""#;
+
 /// A box 2 by 2 with the cells and the sections `more`.
 fn filled(more: &str) -> String {
     sized(1, (2.0, 2.0), &format!("{more}{}", lines(&[(0.0, 0.0), (2.0, 0.0), (2.0, 2.0), (0.0, 2.0), (0.0, 0.0)])))
@@ -121,7 +124,7 @@ fn a_gradient_whose_rows_leave_something_out_is_written_as_it_is_drawn() {
 /// The box of `master` 1, on the page with the cells `more`.
 fn instance(more: &str) -> String {
     let frame = cells(&[("PinX", 4.0, ""), ("PinY", 5.0, ""), ("Width", 2.0, ""), ("Height", 2.0, ""), ("LocPinX", 1.0, ""), ("LocPinY", 1.0, "")]);
-    shape(1, r#"Type="Shape" Master="1""#, &format!("{frame}{more}"))
+    shape(1, r#"Type="Shape" Master="1""#, &format!("{frame}{more}")).replace(ON_THE_ROOT, "")
 }
 
 /// **A gradient of the master or of the style is written for each shape that shows it**, and stays the master's or the style's when the file is read again.
@@ -213,7 +216,7 @@ fn on_a_master(route: &str, outline: &str, of_master: &str) -> Vec<u8> {
         ("EndY", 6.0, ""),
     ]);
     let master = MasterSpec::new(1, "Link").shapes(&shape(6, r#"Type="Shape""#, &format!("{frame}{route}{of_master}{outline}")));
-    let instance = shape(1, r#"Type="Shape" Master="1""#, &format!("{frame}{outline}"));
+    let instance = shape(1, r#"Type="Shape" Master="1""#, &format!("{frame}{outline}")).replace(ON_THE_ROOT, "");
     VsdxBuilder::new().styles(&root_style("")).master(master).page(page("", &instance)).build()
 }
 

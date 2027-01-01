@@ -16,6 +16,7 @@ use diacraft_testkit::package::{OD, PageSpec, Pkg, VsdxBuilder, cell, shape};
 use diacraft_vsdx::{Limits, OriginalBytes, WriteOptions, Written, compare_content, write_with};
 
 use crate::read_ok;
+use crate::support::picture_box::without_the_added_box;
 use crate::write::model::model_writer::{NOW, package, page_cell};
 
 const PNG: [u8; 8] = [0x89, b'P', b'N', b'G', 1, 2, 3, 4];
@@ -198,7 +199,8 @@ fn a_copied_page_gives_the_kept_foreign_data_of_a_shape_of_any_type_the_rows_its
         assert_whole(&written.bytes, &case);
         // The copy's shapes read back as those of the page copied, the kept markup with the ids it had. The part the copy says they belong to is no content of the file.
         let (back, _) = read_ok(&written.bytes);
-        assert_eq!(back.page(copy).unwrap().shapes, doc.page(1).unwrap().shapes, "{case}: the copy's shapes read back as the page copied holds them");
+        let read = without_the_added_box(&back.page(copy).unwrap().shapes, &doc.page(1).unwrap().shapes);
+        assert_eq!(read, doc.page(1).unwrap().shapes, "{case}: the copy's shapes read back as the page copied holds them");
         assert_eq!(kept_rel(&back.page(copy).unwrap().shapes, &[7]).as_deref(), Some("rId1"), "{case}");
     }
 }
@@ -241,7 +243,9 @@ fn a_copy_saved_reopened_and_edited_is_saved_again_with_its_rows_by_either_write
                 "{case}"
             );
         }
-        // The two writers write the same content for the copy.
+        // The two writers write the same content for the copy. The model writer writes the file anew and states the box of each picture, and the splice leaves a shape that was not edited
+        // as the file has it: the picture of page 1 (shape 8, the fourth) is moved, so that both state it.
+        page_cell(&mut edited, 1, 3, "PinX", "1.5");
         let other = match path {
             Path::Splice => Path::Model,
             Path::Model => Path::Splice,

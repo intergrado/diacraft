@@ -9,11 +9,14 @@ use diacraft_engine::Session;
 use diacraft_ui_egui::DiacraftApp;
 use diacraft_ui_egui::render_worker::bundled_drawer;
 use diacraft_ui_egui::theme::Tokens;
+use egui::accesskit::Toggled;
 use egui::{Key, Modifiers, Shape};
+use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::{Value as Json, json};
 
 use crate::edit::select_look::selection_look::{AROUND_TWO, painted, three};
 use crate::edit::text::editing::{at, drag_with, edit_window, frame_of, hold, key, shape_ids};
+use crate::files::saving::ctrl;
 use crate::support::{Rest, Window, button, fast_window, move_to, press, run_command};
 
 fn tool(w: &Window) -> String {
@@ -22,6 +25,17 @@ fn tool(w: &Window) -> String {
 
 fn revision(w: &Window) -> u64 {
     w.state().session().revision()
+}
+
+/// The tool as a program reads it from the window state.
+fn state_tool(w: &Window) -> String {
+    w.state().window_state()["tool"].as_str().unwrap_or_default().to_owned()
+}
+
+/// Whether the open menu's row `element`, whose words are `label`, shows as pressed, as assistive technology reads it.
+fn menu_row_pressed(w: &Window, element: &str, label: &str) -> bool {
+    let at = w.state().element(element).unwrap_or_else(|| panic!("{element} is not drawn")).rect.center();
+    w.query_all_by_label(label).find(|n| n.rect().center().distance(at) < 2.0).is_some_and(|n| n.accesskit_node().toggled() == Some(Toggled::True))
 }
 
 /// A press at the first point, the pointer taken through the others and a release at the last, with `modifiers` held from the press.
@@ -146,9 +160,9 @@ fn two_rectangles() -> (Window, Vec<u32>) {
     (w, ids)
 }
 
-/// Area Select (Home, Editing, Select): the next drag draws a net, **even from a press on a shape**, which a drag with the Pointer Tool would move; one drag uses the mode up.
+/// Area Select (Home, Editing, Select): a drag from a shape that is not selected draws a net, which the Pointer Tool would move; the tool stays on after one net.
 #[test]
-fn area_select_draws_a_net_from_a_press_on_a_shape_and_is_used_up_by_one_drag() {
+fn area_select_draws_a_net_from_a_press_on_a_shape_and_stays_on() {
     let (mut w, ids) = two_rectangles();
     let frames: Vec<_> = ids.iter().map(|id| frame_of(&w, *id)).collect();
     run_command(&mut w, "tool.area_select", json!({}));
@@ -160,20 +174,23 @@ fn area_select_draws_a_net_from_a_press_on_a_shape_and_is_used_up_by_one_drag() 
     assert_eq!(w.state().selection(), &ids[1..], "rectangle 2 is wholly inside the net, rectangle 1 is not");
     assert_eq!(revision(&w), before, "no shape was moved: the drag was a net");
     assert_eq!(ids.iter().map(|id| frame_of(&w, *id)).collect::<Vec<_>>(), frames);
-    assert_eq!(tool(&w), "pointer", "the Pointer Tool is back: one drag used the mode up");
+    assert_eq!(tool(&w), "area_select", "Area Select stays on after one net");
+    assert_eq!(state_tool(&w), "area_select");
 }
 
-/// A click that is no drag leaves Area Select armed (the mode is for the next drag), and Escape puts it down.
+/// A click that is no drag leaves Area Select on, and Escape clears the selection and leaves it on too.
 #[test]
-fn a_click_leaves_area_select_armed_and_escape_puts_it_down() {
+fn a_click_leaves_area_select_on_and_escape_clears_the_selection_and_keeps_it_on() {
     let (mut w, ids) = two_rectangles();
     crate::edit::text::editing::click_at(&mut w, 2.0, 3.0);
     assert_eq!(w.state().selection(), &ids[..1], "the Pointer Tool selected rectangle 1");
     run_command(&mut w, "tool.area_select", json!({}));
     crate::edit::text::editing::click_at(&mut w, 8.0, 1.5);
     assert_eq!(tool(&w), "area_select", "no drag, so the mode is still on");
+    assert!(w.state().selection().is_empty(), "the click on empty paper cleared the selection");
     key(&mut w, Key::Escape, Modifiers::NONE);
-    assert_eq!(tool(&w), "pointer");
+    assert_eq!(tool(&w), "area_select", "Escape leaves Area Select on");
+    assert_eq!(state_tool(&w), "area_select");
 }
 
 /// The net of Area Select looks as the Pointer Tool's does: the veil from the first movement, no marks on the shapes under it, the crosshair.
@@ -207,7 +224,8 @@ fn a_lasso_takes_the_shapes_wholly_inside_the_loop_which_need_not_be_closed() {
     stroke(&mut w, &[(1.6, 5.0), (4.4, 5.0), (4.4, 7.0), (1.6, 7.0), (1.6, 5.6)], Modifiers::NONE);
     assert_eq!(w.state().selection(), &ids[..1]);
     assert_eq!(revision(&w), before);
-    assert_eq!(tool(&w), "pointer", "the loop used the mode up");
+    assert_eq!(tool(&w), "lasso_select", "the loop leaves Lasso Select on");
+    assert_eq!(state_tool(&w), "lasso_select");
     // A loop round the rectangle (3, 6) and the diamond (7, 6) and clear of the ellipse (5, 3).
     run_command(&mut w, "tool.lasso_select", json!({}));
     stroke(&mut w, &[(1.5, 4.9), (8.8, 4.9), (8.8, 7.4), (1.5, 7.4)], Modifiers::NONE);
@@ -267,7 +285,7 @@ fn the_lasso_trail_is_a_dotted_grey_line_with_no_veil_and_nothing_is_marked_befo
     assert!(!painted(&w).iter().any(|s| matches!(s, Shape::Circle(c) if c.fill == t.net_line && c.radius < 1.6)), "the trail goes at the release");
 }
 
-/// Escape in the middle of a loop drops it and selects nothing; the mode stays on until a second Escape.
+/// Escape in the middle of a loop drops it and selects nothing; the mode stays on after another Escape too.
 #[test]
 fn escape_in_the_middle_of_a_lasso_selects_nothing_and_the_mode_stays_on() {
     let (mut w, _) = three();
@@ -281,7 +299,204 @@ fn escape_in_the_middle_of_a_lasso_selects_nothing_and_the_mode_stays_on() {
     assert!(w.state().selection().is_empty());
     assert_eq!(tool(&w), "lasso_select");
     key(&mut w, Key::Escape, Modifiers::NONE);
-    assert_eq!(tool(&w), "pointer");
+    assert_eq!(tool(&w), "lasso_select", "a second Escape leaves Lasso Select on");
+    assert_eq!(state_tool(&w), "lasso_select");
+}
+
+/// Two nets one after the other with Area Select, with a drag from a selected shape between them: both rectangles move together, and Area Select stays on.
+#[test]
+fn area_select_stays_on_for_two_nets_with_a_drag_from_a_selected_shape_between_them() {
+    let (mut w, ids) = two_rectangles();
+    run_command(&mut w, "tool.area_select", json!({}));
+    assert_eq!(tool(&w), "area_select");
+    assert_eq!(state_tool(&w), "area_select");
+    drag_with(&mut w, (0.8, 1.1), (7.2, 4.0), Modifiers::NONE);
+    assert_eq!(w.state().selection(), ids.as_slice(), "the first net takes both rectangles");
+    assert_eq!(tool(&w), "area_select", "Area Select stays on after the first net");
+    assert_eq!(state_tool(&w), "area_select");
+    let before: Vec<_> = ids.iter().map(|id| frame_of(&w, *id)).collect();
+    drag_with(&mut w, (2.0, 3.0), (3.0, 3.0), Modifiers::NONE);
+    let after: Vec<_> = ids.iter().map(|id| frame_of(&w, *id)).collect();
+    let (dx, dy) = (after[0].0 - before[0].0, after[0].1 - before[0].1);
+    assert!(dx.abs() > 1e-3 || dy.abs() > 1e-3, "the drag moved the selected rectangle: {before:?} -> {after:?}");
+    for (old, new) in before.iter().zip(&after) {
+        assert!((new.0 - old.0 - dx).abs() < 1e-6 && (new.1 - old.1 - dy).abs() < 1e-6, "both selected rectangles move together");
+    }
+    assert_eq!(tool(&w), "area_select", "the move leaves Area Select on");
+    assert_eq!(state_tool(&w), "area_select");
+    assert_eq!(w.state().session().history().and_then(|h| h.next_undo_label()), Some("Move Objects"), "the drag was one Move Objects step");
+    let (x, y, width, height) = frame_of(&w, ids[1]);
+    let (cx, cy) = (x + width / 2.0, y + height / 2.0);
+    drag_with(&mut w, (cx - 1.5, cy - 0.8), (cx + 1.5, cy + 0.8), Modifiers::NONE);
+    assert_eq!(w.state().selection(), &ids[1..], "the second net takes the second rectangle alone");
+    assert_eq!(tool(&w), "area_select", "Area Select stays on after the second net");
+    assert_eq!(state_tool(&w), "area_select");
+}
+
+/// Two loops one after the other with Lasso Select, with a drag from a selected shape between them: both rectangles move together, and Lasso Select stays on.
+#[test]
+fn lasso_select_stays_on_for_two_loops_with_a_drag_from_a_selected_shape_between_them() {
+    let (mut w, ids) = two_rectangles();
+    run_command(&mut w, "tool.lasso_select", json!({}));
+    assert_eq!(tool(&w), "lasso_select");
+    assert_eq!(state_tool(&w), "lasso_select");
+    stroke(&mut w, &[(0.8, 1.1), (7.2, 1.1), (7.2, 4.0), (0.8, 4.0)], Modifiers::NONE);
+    assert_eq!(w.state().selection(), ids.as_slice(), "the first loop takes both rectangles");
+    assert_eq!(tool(&w), "lasso_select", "Lasso Select stays on after the first loop");
+    assert_eq!(state_tool(&w), "lasso_select");
+    let before: Vec<_> = ids.iter().map(|id| frame_of(&w, *id)).collect();
+    drag_with(&mut w, (2.0, 3.0), (3.0, 3.0), Modifiers::NONE);
+    let after: Vec<_> = ids.iter().map(|id| frame_of(&w, *id)).collect();
+    let (dx, dy) = (after[0].0 - before[0].0, after[0].1 - before[0].1);
+    assert!(dx.abs() > 1e-3 || dy.abs() > 1e-3, "the drag moved the selected rectangle: {before:?} -> {after:?}");
+    for (old, new) in before.iter().zip(&after) {
+        assert!((new.0 - old.0 - dx).abs() < 1e-6 && (new.1 - old.1 - dy).abs() < 1e-6, "both selected rectangles move together");
+    }
+    assert_eq!(tool(&w), "lasso_select", "the move leaves Lasso Select on");
+    assert_eq!(state_tool(&w), "lasso_select");
+    assert_eq!(w.state().session().history().and_then(|h| h.next_undo_label()), Some("Move Objects"), "the drag was one Move Objects step");
+    let (x, y, width, height) = frame_of(&w, ids[1]);
+    let (cx, cy) = (x + width / 2.0, y + height / 2.0);
+    let (x0, y0, x1, y1) = (cx - 1.5, cy - 0.8, cx + 1.5, cy + 0.8);
+    stroke(&mut w, &[(x0, y0), (x1, y0), (x1, y1), (x0, y1)], Modifiers::NONE);
+    assert_eq!(w.state().selection(), &ids[1..], "the second loop takes the second rectangle alone");
+    assert_eq!(tool(&w), "lasso_select", "Lasso Select stays on after the second loop");
+    assert_eq!(state_tool(&w), "lasso_select");
+}
+
+/// Shift with a second net of Area Select adds the shapes it takes after the first rectangle.
+#[test]
+fn area_select_shift_with_a_second_net_adds_to_the_selection() {
+    let (mut w, ids) = two_rectangles();
+    run_command(&mut w, "tool.area_select", json!({}));
+    drag_with(&mut w, (0.8, 2.0), (3.2, 4.0), Modifiers::NONE);
+    assert_eq!(w.state().selection(), &ids[..1]);
+    drag_with(&mut w, (4.8, 1.1), (7.2, 3.0), Modifiers::SHIFT);
+    assert_eq!(w.state().selection(), &[ids[0], ids[1]], "Shift with a second net adds the second rectangle after the first");
+    assert_eq!(tool(&w), "area_select");
+    assert_eq!(state_tool(&w), "area_select");
+}
+
+/// Shift with a second loop of Lasso Select adds the shapes it takes after the first rectangle.
+#[test]
+fn lasso_select_shift_with_a_second_loop_adds_to_the_selection() {
+    let (mut w, ids) = two_rectangles();
+    run_command(&mut w, "tool.lasso_select", json!({}));
+    stroke(&mut w, &[(0.8, 2.0), (3.2, 2.0), (3.2, 4.0), (0.8, 4.0)], Modifiers::NONE);
+    assert_eq!(w.state().selection(), &ids[..1]);
+    stroke(&mut w, &[(4.8, 1.1), (7.2, 1.1), (7.2, 3.0), (4.8, 3.0)], Modifiers::SHIFT);
+    assert_eq!(w.state().selection(), &[ids[0], ids[1]], "Shift with a second loop adds the second rectangle after the first");
+    assert_eq!(tool(&w), "lasso_select");
+    assert_eq!(state_tool(&w), "lasso_select");
+}
+
+/// Escape clears the selection and leaves Area Select on, with shapes selected, with none and during a net.
+#[test]
+fn escape_clears_the_selection_and_keeps_area_select_on() {
+    let (mut w, ids) = two_rectangles();
+    run_command(&mut w, "tool.area_select", json!({}));
+    drag_with(&mut w, (0.8, 2.0), (3.2, 4.0), Modifiers::NONE);
+    assert_eq!(w.state().selection(), &ids[..1]);
+    key(&mut w, Key::Escape, Modifiers::NONE);
+    assert!(w.state().selection().is_empty(), "Escape clears the selection");
+    assert_eq!(tool(&w), "area_select", "Escape leaves Area Select on");
+    assert_eq!(state_tool(&w), "area_select");
+    key(&mut w, Key::Escape, Modifiers::NONE);
+    assert!(w.state().selection().is_empty());
+    assert_eq!(tool(&w), "area_select", "Escape with nothing selected leaves Area Select on");
+    assert_eq!(state_tool(&w), "area_select");
+    stroke_held(&mut w, &[(0.8, 2.0), (3.2, 4.0)], Modifiers::NONE);
+    key(&mut w, Key::Escape, Modifiers::NONE);
+    assert!(!w.state().edit_dragging(), "Escape calls the net off");
+    let up = at(&w, 3.2, 4.0);
+    button(&mut w, up, false);
+    w.rest();
+    assert!(w.state().selection().is_empty());
+    assert_eq!(tool(&w), "area_select", "Escape during a net leaves Area Select on");
+    assert_eq!(state_tool(&w), "area_select");
+}
+
+/// Escape clears the selection and leaves Lasso Select on, with shapes selected, with none and during a loop.
+#[test]
+fn escape_clears_the_selection_and_keeps_lasso_select_on() {
+    let (mut w, ids) = two_rectangles();
+    run_command(&mut w, "tool.lasso_select", json!({}));
+    stroke(&mut w, &[(0.8, 2.0), (3.2, 2.0), (3.2, 4.0), (0.8, 4.0)], Modifiers::NONE);
+    assert_eq!(w.state().selection(), &ids[..1]);
+    key(&mut w, Key::Escape, Modifiers::NONE);
+    assert!(w.state().selection().is_empty(), "Escape clears the selection");
+    assert_eq!(tool(&w), "lasso_select", "Escape leaves Lasso Select on");
+    assert_eq!(state_tool(&w), "lasso_select");
+    key(&mut w, Key::Escape, Modifiers::NONE);
+    assert!(w.state().selection().is_empty());
+    assert_eq!(tool(&w), "lasso_select", "Escape with nothing selected leaves Lasso Select on");
+    assert_eq!(state_tool(&w), "lasso_select");
+    stroke_held(&mut w, &[(0.8, 2.0), (3.2, 2.0), (3.2, 4.0)], Modifiers::NONE);
+    key(&mut w, Key::Escape, Modifiers::NONE);
+    assert!(!w.state().edit_dragging(), "Escape calls the loop off");
+    let up = at(&w, 3.2, 4.0);
+    button(&mut w, up, false);
+    w.rest();
+    assert!(w.state().selection().is_empty());
+    assert_eq!(tool(&w), "lasso_select", "Escape during a loop leaves Lasso Select on");
+    assert_eq!(state_tool(&w), "lasso_select");
+}
+
+/// Ctrl+1 leaves Area Select and Lasso Select for the Pointer Tool.
+#[test]
+fn ctrl_1_leaves_area_select_and_lasso_select_for_the_pointer_tool() {
+    let (mut w, _) = two_rectangles();
+    run_command(&mut w, "tool.area_select", json!({}));
+    drag_with(&mut w, (0.8, 2.0), (3.2, 4.0), Modifiers::NONE);
+    assert_eq!(tool(&w), "area_select");
+    key(&mut w, Key::Num1, ctrl());
+    assert_eq!(tool(&w), "pointer", "Ctrl+1 chooses the Pointer Tool");
+    assert_eq!(state_tool(&w), "pointer");
+    let (mut w, _) = two_rectangles();
+    run_command(&mut w, "tool.lasso_select", json!({}));
+    stroke(&mut w, &[(0.8, 2.0), (3.2, 2.0), (3.2, 4.0), (0.8, 4.0)], Modifiers::NONE);
+    assert_eq!(tool(&w), "lasso_select");
+    key(&mut w, Key::Num1, ctrl());
+    assert_eq!(tool(&w), "pointer", "Ctrl+1 chooses the Pointer Tool");
+    assert_eq!(state_tool(&w), "pointer");
+}
+
+/// A click on a shape selects it and a click on empty paper clears the selection, with Area Select and Lasso Select both staying on.
+#[test]
+fn a_click_selects_a_shape_or_clears_the_selection_with_either_selection_tool() {
+    for command in ["tool.area_select", "tool.lasso_select"] {
+        let (mut w, ids) = two_rectangles();
+        run_command(&mut w, command, json!({}));
+        let name = command.strip_prefix("tool.").unwrap_or_default();
+        crate::edit::text::editing::click_at(&mut w, 2.0, 3.0);
+        assert_eq!(w.state().selection(), &ids[..1], "{command}: a click on a shape selects it");
+        assert_eq!(tool(&w), name);
+        assert_eq!(state_tool(&w), name);
+        crate::edit::text::editing::click_at(&mut w, 8.0, 1.5);
+        assert!(w.state().selection().is_empty(), "{command}: a click on empty paper clears the selection");
+        assert_eq!(tool(&w), name);
+        assert_eq!(state_tool(&w), name);
+    }
+}
+
+/// The Select menu shows which selection tool is on, and a program that calls the command sees the same state.
+#[test]
+fn the_select_menu_shows_which_selection_tool_is_on() {
+    let mut w = edit_window([2400.0, 900.0]);
+    let answer = w.state_mut().execute("tool.area_select", &json!({})).unwrap();
+    assert_eq!(answer["tool"], "area_select", "a program that calls tool.area_select sees it");
+    w.rest();
+    press(&mut w, "ribbon.Home.SelectMenu");
+    w.rest();
+    assert!(menu_row_pressed(&w, "menu.AreaSelect", "Area Select"), "Area Select shows as on");
+    assert!(!menu_row_pressed(&w, "menu.LassoSelect", "Lasso Select"), "Lasso Select does not");
+    press(&mut w, "menu.LassoSelect");
+    w.rest();
+    assert_eq!(state_tool(&w), "lasso_select");
+    press(&mut w, "ribbon.Home.SelectMenu");
+    w.rest();
+    assert!(menu_row_pressed(&w, "menu.LassoSelect", "Lasso Select"), "Lasso Select shows as on");
+    assert!(!menu_row_pressed(&w, "menu.AreaSelect", "Area Select"), "Area Select does not");
 }
 
 // ---- the menu and the Draw tab -------------------------------------------------------------------------------------------------------------
@@ -341,7 +556,7 @@ fn edit_select_region_selects_as_the_pointer_does() {
 // ---- Select by Type ---------------------------------------------------------------------------------------------------------------------------
 
 /// A drawing of two shapes and a connector between them: 1 a rectangle on layer 0 `Walls`, 2 a diamond on layer 1 `Pipes`, 3 the connector.
-fn typed_window() -> (Window, Vec<u32>) {
+pub(crate) fn typed_window() -> (Window, Vec<u32>) {
     let _legacy = diacraft_engine::stencil::synthetic::legacy::install();
     let mut session = Session::new();
     session.execute("file.new", &json!({})).unwrap();
@@ -376,7 +591,7 @@ fn typed_window() -> (Window, Vec<u32>) {
     (w, vec![a, b, c])
 }
 
-fn dialog_names(w: &Window, prefix: &str) -> Vec<String> {
+pub(crate) fn dialog_names(w: &Window, prefix: &str) -> Vec<String> {
     crate::support::elements_named(w, prefix).into_iter().map(|(name, ..)| name).collect()
 }
 
@@ -402,29 +617,29 @@ fn select_by_type_opens_a_dialog_that_lists_the_types_the_roles_and_the_layers()
             "select_type.type.ink"
         ]
     );
-    assert_eq!(dialog_names(&w, "select_type.role."), ["select_type.role.connector", "select_type.role.container"]);
+    assert_eq!(dialog_names(&w, "select_type.role."), ["select_type.role.connector", "select_type.role.container", "select_type.role.callout"]);
     assert_eq!(dialog_names(&w, "select_type.layer."), ["select_type.layer.0", "select_type.layer.1"]);
-    assert!(!w.state().element("select_type.ok").unwrap().enabled, "nothing is ticked, so OK has nothing to select");
+    assert!(w.state().element("select_type.ok").unwrap().enabled, "OK is live: with nothing ticked it selects nothing");
     assert!(w.state().element("select_type.cancel").unwrap().enabled);
     press(&mut w, "select_type.cancel");
     assert!(w.state().window_state()["selectByType"].is_null());
     assert_eq!(w.state().ui_panics(), 0);
 }
 
-/// Ticking a type, a role or a layer and OK selects what matches; the three lists are put together by and; Cancel and Escape select nothing.
+/// The mode chosen, its list ticked and OK selects what matches; Cancel and Escape select nothing.
 #[test]
-fn ok_selects_the_shapes_of_the_types_roles_and_layers_ticked() {
+fn ok_selects_the_shapes_of_the_list_of_the_mode_chosen() {
     let (mut w, ids) = typed_window();
     let before = revision(&w);
     run_command(&mut w, "window.selectByType", json!({}));
+    press(&mut w, "select_type.mode.role");
     press(&mut w, "select_type.role.connector");
-    assert!(w.state().element("select_type.ok").unwrap().enabled);
     press(&mut w, "select_type.ok");
     assert!(w.state().window_state()["selectByType"].is_null(), "OK closes it");
     assert_eq!(w.state().selection(), &ids[2..], "the connector");
     // Shapes on the layer Pipes.
     run_command(&mut w, "window.selectByType", json!({}));
-    press(&mut w, "select_type.type.shape");
+    press(&mut w, "select_type.mode.layer");
     press(&mut w, "select_type.layer.1");
     press(&mut w, "select_type.ok");
     assert_eq!(w.state().selection(), &ids[1..2], "the diamond is the shape on Pipes");

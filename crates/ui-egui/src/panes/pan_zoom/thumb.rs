@@ -1,7 +1,10 @@
 //! The lines of the picture for one revision of the drawing.
 
+use diacraft_i18n::tn;
+
 use crate::edit::geom::P;
 use crate::edit::scene::Scene;
+use crate::panes::plural_count;
 use crate::work;
 
 /// The most points one path of a shape keeps in the picture, the most paths a shape keeps, and the most points the whole picture holds.
@@ -37,10 +40,16 @@ impl Thumb {
     /// next. A shape with more detail than its share is drawn thinned (or, when the share is too small for its paths, as its box) and counted in
     /// `simplified`; shapes are left out only when even the boxes do not fit, and counted in `left_out`. The picture says both under it.
     pub(crate) fn build(scene: &Scene, generation: u64) -> Thumb {
-        let n = scene.items.len();
+        Thumb::build_of(scene, generation, |_| true)
+    }
+
+    /// [`Thumb::build`] of the shapes `keep` takes by their id: the outlines of the shapes selected, over the page's picture.
+    pub(crate) fn build_of(scene: &Scene, generation: u64, keep: impl Fn(u32) -> bool) -> Thumb {
+        let items: Vec<_> = scene.items.iter().filter(|item| keep(item.id)).collect();
+        let n = items.len();
         let mut lines = Vec::new();
         let (mut points, mut simplified, mut left_out) = (0usize, 0usize, 0usize);
-        for (i, item) in scene.items.iter().enumerate() {
+        for (i, item) in items.into_iter().enumerate() {
             let left = POINT_BUDGET.saturating_sub(points);
             if left < BOX_POINTS {
                 left_out += 1;
@@ -74,12 +83,17 @@ impl Thumb {
 
     /// What the picture says under it when it is not the whole of the drawing, or nothing.
     pub(super) fn words(&self) -> Option<String> {
-        let shapes = |n: usize| if n == 1 { "1 shape is".to_owned() } else { format!("{n} shapes are") };
+        let (simplified, left_out) = (plural_count(self.simplified), plural_count(self.left_out));
         match (self.simplified, self.left_out) {
             (0, 0) => None,
-            (s, 0) => Some(format!("{} drawn simplified.", shapes(s))),
-            (0, l) => Some(format!("{} left out.", shapes(l))),
-            (s, l) => Some(format!("{} drawn simplified and {l} left out.", shapes(s))),
+            (_, 0) => Some(tn!(simplified, "{n} shape is drawn simplified.", "{n} shapes are drawn simplified.")),
+            (0, _) => Some(tn!(left_out, "{n} shape is left out.", "{n} shapes are left out.")),
+            _ => {
+                // i18n: A part of a sentence: how many shapes a small picture leaves out, as "3 left out".
+                let rest = tn!(left_out, "{n} left out", "{n} left out");
+                let said = tn!(simplified, "{n} shape is drawn simplified and {rest}.", "{n} shapes are drawn simplified and {rest}.");
+                Some(said.replace("{rest}", &rest))
+            }
         }
     }
 }

@@ -4,8 +4,8 @@ use std::sync::Arc;
 
 use diacraft_container::xml::El;
 use diacraft_doc::{
-    ColorEntry, DocProps, Document, Ext, FaceName, MAX_COLOR_ENTRIES, MAX_PARTS, MAX_STYLES, OdfDoc, Part, RawElement, RawNode, Sheet, Style, Theme,
-    VsdxHeld,
+    ColorEntry, DocProps, Document, Ext, FaceName, LineMeasure, MAX_COLOR_ENTRIES, MAX_PARTS, MAX_STYLES, OdfDoc, Part, RawElement, RawNode, Sheet,
+    Style, Theme, VsdxHeld,
 };
 
 use super::super::{Ours, limit};
@@ -39,11 +39,13 @@ struct DocParts {
 impl Dec<'_> {
     pub(in crate::model::decode) fn document(&mut self, root: &El, sc: &Scope<Ours>) -> Result<Document, CodecError> {
         let outer = std::mem::take(&mut self.keyed);
-        let (mut version, mut title) = (Document::CURRENT_VERSION, Self::arc(""));
+        let (mut version, mut title, mut line_measure) = (Document::CURRENT_VERSION, Self::arc(""), LineMeasure::default());
         self.fields(root, sc, |d, n, v| {
             match n {
                 at::VERSION => version = d.u32(&v)?,
                 at::TITLE => title = Self::arc(&v),
+                // A word of a newer build is kept as it is, as any attribute this build does not know.
+                LineMeasure::ATTRIBUTE if LineMeasure::from_word(Some(v.as_ref())).is_font() => line_measure = LineMeasure::Font,
                 _ => return Ok(false),
             }
             Ok(true)
@@ -58,6 +60,7 @@ impl Dec<'_> {
         Ok(Document {
             version,
             title,
+            line_measure,
             props: Arc::new(read.props),
             pages: diacraft_doc::SharedVec::new(),
             masters: diacraft_doc::SharedVec::new(),
@@ -77,6 +80,7 @@ impl Dec<'_> {
             shape_data_sets: Arc::new(read.shape_data_sets),
             data_sets: Arc::new(read.data_sets.unwrap_or_default()),
             stand_ins: diacraft_doc::standin::StandIns::default(),
+            file_lines: diacraft_doc::FileLines::default(),
         })
     }
 
@@ -86,7 +90,7 @@ impl Dec<'_> {
             el::PROPS => read.props = self.props(child, csc)?,
             el::COLOR => {
                 if read.colors.len() >= MAX_COLOR_ENTRIES {
-                    return Err(limit("colour table entries", MAX_COLOR_ENTRIES));
+                    return Err(limit("color table entries", MAX_COLOR_ENTRIES));
                 }
                 read.colors.push(self.color(child, csc)?);
             }

@@ -16,10 +16,11 @@ use crate::write::splice;
 impl Editor<'_, '_> {
     /// [`Self::paragraphs_text`], **with the size and the face the text has when it states none said**: LibreOffice draws text that says no size at 18 points where the root says 12,
     /// and takes no size from a default or a shape's style, so each paragraph's characters are put in a span of one shared style that says it. A text whose rows all state both is written as it was,
-    /// and so is the text of a shape read from a file (`as_read`): another program's text is drawn as it draws it.
+    /// and so is the text of a shape read from a file (`as_read`) where that file is written whole: another program's text is drawn as it draws it. In a save into a file the shape is a new one, a copy
+    /// of a shape of the file, whose words may have been typed since.
     pub(super) fn paragraphs_sized(&mut self, n: &NewShape, pfx: &Pfx, as_read: bool) -> Result<Paragraphs, WriteError> {
         let mut made = self.paragraphs_text(n, pfx)?;
-        if as_read || !made.1 {
+        if as_read && self.work.model_path || !made.1 {
             return Ok(made);
         }
         made.0 = self.sized(std::mem::take(&mut made.0), &n.shape, &n.at, pfx)?;
@@ -34,7 +35,10 @@ impl Editor<'_, '_> {
             return Ok(xml);
         }
         let style = self.default_run_style(inches, face.as_deref())?;
-        Ok(paragraphs::text::wrap_paragraphs(&xml, &pfx.text, &style))
+        let spanned = paragraphs::text::wrap_paragraphs(&xml, &pfx.text, &style, self.markup_left());
+        // (The paragraphs are counted: the spans are what is added.)
+        self.count_markup(spanned.len().saturating_sub(xml.len()))?;
+        Ok(spanned)
     }
 
     /// The size the text of `shape` has where a row of those `used` states none, from the root or the master of the shape `at` (`inherited_run_size`), in inches: `None` when each states a `Size` of its
@@ -63,7 +67,7 @@ impl Editor<'_, '_> {
     /// The paragraphs of a face's words (`w`, the shape [`crate::write::elements::groups::words_of`] gave), the plain characters written, and whether they say a look in a save into a file: runs,
     /// paragraphs, lists and fields, or plain characters for words of characters alone in a save into a file, as a new shape's text is written ([`Self::rich_text_of`]). **They say the size the
     /// words have when they state none**, as a shape's do ([`Self::paragraphs_sized`]); words read from a file are as that file has them.
-    pub(super) fn face_paragraphs(
+    pub(in crate::write) fn face_paragraphs(
         &mut self,
         (w, at): (&Shape, Option<&ShapeRef>),
         scan: &ScanPage,
@@ -96,7 +100,7 @@ fn rows_used(shape: &Shape) -> BTreeSet<u32> {
     for part in shape.text.iter().flat_map(|text| text.parts.iter()) {
         match part {
             TextPart::Cp(ix) => row = *ix,
-            TextPart::Chars(c) if !c.is_empty() => {
+            TextPart::Chars(c) | TextPart::Hidden(c) if !c.is_empty() => {
                 used.insert(row);
             }
             TextPart::Fld { text, .. } if !text.is_empty() => {

@@ -9,6 +9,7 @@ use serde_json::json;
 use crate::draw::connect::connectors::connect_style::{cell, z_pair};
 use crate::draw::shapes::edit::{doc, drop_shape, geometry, id_of, num, route};
 use crate::draw::shapes::edit_foreign::{Dir, opened};
+use crate::support::stencil_box::stencil_box;
 use crate::{Snapshot, check_session, run, snapshot};
 
 type P = (f64, f64);
@@ -41,7 +42,7 @@ fn ends(d: &Document, id: u32) -> (P, P) {
 fn a_window_reads_the_legs_and_what_it_may_do_with_them() {
     let (mut s, _, _, c) = z_pair();
     let p = path(doc(&s), c);
-    assert_route(&p.points, &[(3.75, 4.0), (6.0, 4.0), (6.0, 6.0), (8.25, 6.0)]);
+    assert_route(&p.points, &[(3.75, 4.0), (3.9375, 4.0), (3.9375, 6.0), (8.25, 6.0)]);
     assert_eq!((p.style, p.hand_edited, p.editable), (PathStyle::RightAngle, false, true));
     run(&mut s, "connector.style", json!({"style": "straight", "ids": [c]}));
     let p = path(doc(&s), c);
@@ -67,7 +68,7 @@ fn the_middle_leg_moved_by_hand_stretches_its_neighbours_and_the_ends_stay() {
     assert_eq!(cell(d, c, "ConFixedCode"), Some(3.0), "A path edited by hand writes 3");
     let p = path(d, c);
     assert!(p.hand_edited && p.editable);
-    // The label sits on the new middle leg.
+    // The label sits halfway along the new path.
     assert!(near(num(d, c, "EndArrow"), 4.0));
     // Undo takes the route and the code in one step.
     run(&mut s, "edit.undo", json!({}));
@@ -79,7 +80,8 @@ fn the_middle_leg_moved_by_hand_stretches_its_neighbours_and_the_ends_stay() {
 fn a_leg_at_an_end_gets_a_jog_and_the_path_still_leaves_by_the_connection_point() {
     let (mut s, _, _, c) = z_pair();
     run(&mut s, "connector.edit_path", json!({"id": c, "leg": 0, "to": 3.0}));
-    assert_route(&route(doc(&s), c), &[(3.75, 4.0), (4.0, 4.0), (4.0, 3.0), (6.0, 3.0), (6.0, 6.0), (8.25, 6.0)]);
+    // The jog has half of the leg that was there, which is shorter than two of the lengths a jog has room for.
+    assert_route(&route(doc(&s), c), &[(3.75, 4.0), (3.84375, 4.0), (3.84375, 3.0), (3.9375, 3.0), (3.9375, 6.0), (8.25, 6.0)]);
     run(&mut s, "connector.edit_path", json!({"id": c, "leg": 4, "to": 7.0}));
     let r = route(doc(&s), c);
     assert!(near_point(r[0], (3.75, 4.0)) && near_point(r[r.len() - 1], (8.25, 6.0)), "{r:?}");
@@ -105,7 +107,7 @@ fn the_edited_route_is_fixed_the_ends_follow_their_shapes_and_the_last_row_follo
 fn a_leg_already_on_the_line_a_repeat_and_a_bad_leg_change_nothing() {
     let (mut s, a, _, c) = z_pair();
     let was = quiet(&s);
-    let r = run(&mut s, "connector.edit_path", json!({"id": c, "leg": 1, "to": 6.0}));
+    let r = run(&mut s, "connector.edit_path", json!({"id": c, "leg": 1, "to": 3.9375}));
     assert_eq!(r["changed"], json!(false));
     assert_eq!(quiet(&s), was, "no edit, no undo step, and the path is not marked edited");
     for (what, params) in [
@@ -223,7 +225,7 @@ fn a_file_connector_of_one_straight_leg_gets_a_jog_at_both_ends_and_keeps_its_la
     assert_route(&before.points, &[(3.0, 2.0), (7.0, 2.0)]);
     run(&mut s, "connector.edit_path", json!({"id": 20, "leg": 0, "to": 3.0}));
     let d = doc(&s);
-    assert_route(&route(d, 20), &[(3.0, 2.0), (3.25, 2.0), (3.25, 3.0), (6.75, 3.0), (6.75, 2.0), (7.0, 2.0)]);
+    assert_route(&route(d, 20), &[(3.0, 2.0), (3.1875, 2.0), (3.1875, 3.0), (6.8125, 3.0), (6.8125, 2.0), (7.0, 2.0)]);
     assert_eq!(cell(d, 20, "ConFixedCode"), Some(3.0));
     // The middle leg of the five is the one at height 3, and the label is centred on it and upright.
     let n = |name: &str| num(d, 20, name);
@@ -277,7 +279,7 @@ fn a_connector_that_inherits_rows_from_its_master_gets_a_route_with_no_row_of_th
     // A route of three rows, then of five: the master's eight rows do not come back, and a row it has past the route is deleted.
     run(&mut s, "connector.edit_path", json!({"id": 20, "leg": 0, "to": 3.0}));
     assert_eq!(geometry(doc(&s), 20).len(), 6, "the six points of the route and nothing of the master's seventh and eighth rows");
-    assert_route(&route(doc(&s), 20), &[(2.0, 2.0), (2.25, 2.0), (2.25, 3.0), (5.75, 3.0), (5.75, 2.0), (6.0, 2.0)]);
+    assert_route(&route(doc(&s), 20), &[(2.0, 2.0), (2.1875, 2.0), (2.1875, 3.0), (5.8125, 3.0), (5.8125, 2.0), (6.0, 2.0)]);
     run(&mut s, "connector.reset", json!({"ids": [20]}));
     assert_eq!(check_session(&s), Ok(()));
 }
@@ -285,20 +287,21 @@ fn a_connector_that_inherits_rows_from_its_master_gets_a_route_with_no_row_of_th
 #[test]
 fn a_connector_of_ours_with_free_ends_that_a_command_moves_is_carried_by_its_two_ends_and_stays_edited() {
     let mut s = crate::blank_session();
-    // A free connector from (2, 2) to (8, 5): a Z. Moved by hand, then moved as a whole: both ends move by one vector, so the path goes with them.
+    // A free connector from (2, 2) to (8, 5): up and across. Its level leg moved by hand, then moved as a whole: both ends move by one vector, so the path goes with them.
     let c = id_of(&run(&mut s, "connector.add", json!({"from": {"x": 2.0, "y": 2.0}, "to": {"x": 8.0, "y": 5.0}})));
     run(&mut s, "connector.edit_path", json!({"id": c, "leg": 1, "to": 6.0}));
     assert_eq!(cell(doc(&s), c, "ConFixedCode"), Some(3.0));
     run(&mut s, "shape.move", json!({"ids": [c], "dx": 1.0, "dy": 1.0}));
     let d = doc(&s);
     assert_eq!(cell(d, c, "ConFixedCode"), Some(3.0), "the path is still the one edited by hand");
-    assert_route(&route(d, c), &[(3.0, 3.0), (7.0, 3.0), (7.0, 6.0), (9.0, 6.0)]);
+    assert_route(&route(d, c), &[(3.0, 3.0), (3.0, 7.0), (8.8125, 7.0), (8.8125, 6.0), (9.0, 6.0)]);
     assert_eq!(check_session(&s), Ok(()));
 }
 
-/// A rectangle 1 by 0.6 drawn with its middle at `(x, y)`: its four connection points are the middles of its sides.
+/// The stencil's Rectangle 1 by 0.6 with its middle at `(x, y)`: its connection points are the middles of its sides (0 bottom, 1 right, 2 top, 3 left) and
+/// its centre (4).
 fn box_at(s: &mut Session, x: f64, y: f64) -> u32 {
-    id_of(&run(s, "shape.draw", json!({"page": 1, "tool": "rectangle", "points": [[x - 0.5, y - 0.3], [x + 0.5, y + 0.3]]})))
+    stencil_box(s, [[x - 0.5, y - 0.3], [x + 0.5, y + 0.3]])
 }
 
 /// Box A with its middle at `(x, 3)` and box B at `(x, 7)`, joined right side to right side, with the upright leg of the path moved by hand to `x + 1.25`.
@@ -306,7 +309,7 @@ fn bracket(x: f64) -> (Session, u32, u32, u32) {
     let mut s = crate::blank_session();
     let a = box_at(&mut s, x, 3.0);
     let b = box_at(&mut s, x, 7.0);
-    let c = id_of(&run(&mut s, "connector.add", json!({"from": {"id": a, "point": 3}, "to": {"id": b, "point": 3}})));
+    let c = id_of(&run(&mut s, "connector.add", json!({"from": {"id": a, "point": 1}, "to": {"id": b, "point": 1}})));
     run(&mut s, "connector.edit_path", json!({"id": c, "leg": 1, "to": x + 1.25}));
     assert_route(&route(doc(&s), c), &[(x + 0.5, 3.0), (x + 1.25, 3.0), (x + 1.25, 7.0), (x + 0.5, 7.0)]);
     assert_eq!(cell(doc(&s), c, "ConFixedCode"), Some(3.0));
@@ -363,7 +366,7 @@ fn a_connector_with_two_free_ends_edited_by_hand_is_carried_by_a_move_and_by_the
     let edited = || {
         let mut s = crate::blank_session();
         let c = id_of(&run(&mut s, "connector.add", json!({"from": {"x": 2.0, "y": 3.0}, "to": {"x": 6.0, "y": 5.0}})));
-        run(&mut s, "connector.edit_path", json!({"id": c, "leg": 1, "to": 5.0}));
+        run(&mut s, "connector.edit_path", json!({"id": c, "leg": 1, "to": 4.0}));
         (s, c)
     };
     let (mut s, c) = edited();
@@ -381,7 +384,7 @@ fn a_connector_with_two_free_ends_edited_by_hand_is_carried_by_a_move_and_by_the
 fn a_path_edited_by_hand_follows_its_ends_square_when_its_own_command_turns_it() {
     let mut s = crate::blank_session();
     let c = id_of(&run(&mut s, "connector.add", json!({"from": {"x": 2.0, "y": 3.0}, "to": {"x": 6.0, "y": 5.0}})));
-    run(&mut s, "connector.edit_path", json!({"id": c, "leg": 1, "to": 5.0}));
+    run(&mut s, "connector.edit_path", json!({"id": c, "leg": 1, "to": 4.0}));
     run(&mut s, "shape.rotate", json!({"ids": [c], "by": 90.0}));
     let d = doc(&s);
     let (begin, end) = ends(d, c);
@@ -396,7 +399,7 @@ fn a_path_edited_by_hand_follows_its_ends_square_when_its_own_command_turns_it()
 fn a_connector_with_one_glued_end_and_one_free_end_edited_by_hand_is_carried_with_its_box() {
     let mut s = crate::blank_session();
     let a = box_at(&mut s, 2.0, 3.0);
-    let c = id_of(&run(&mut s, "connector.add", json!({"from": {"id": a, "point": 3}, "to": {"x": 6.0, "y": 6.0}})));
+    let c = id_of(&run(&mut s, "connector.add", json!({"from": {"id": a, "point": 1}, "to": {"x": 6.0, "y": 6.0}})));
     let routed = route(doc(&s), c);
     run(&mut s, "connector.edit_path", json!({"id": c, "leg": 1, "to": routed[1].0 + 0.75}));
     let was = route(doc(&s), c);
@@ -415,7 +418,7 @@ fn a_path_edited_by_hand_is_carried_on_a_page_with_a_drawing_scale() {
     run(&mut s, "file.new", json!({"template": "floor_plan", "units": "us"}));
     let a = box_at(&mut s, 2.0, 2.0);
     let b = box_at(&mut s, 2.0, 5.0);
-    let c = id_of(&run(&mut s, "connector.add", json!({"from": {"id": a, "point": 3}, "to": {"id": b, "point": 3}})));
+    let c = id_of(&run(&mut s, "connector.add", json!({"from": {"id": a, "point": 1}, "to": {"id": b, "point": 1}})));
     let corners = |s: &mut Session| run(s, "connector.path", json!({"id": c}))["points"].clone();
     run(&mut s, "connector.edit_path", json!({"id": c, "leg": 1, "to": 4.0}));
     let was: Vec<[f64; 2]> = serde_json::from_value(corners(&mut s)).unwrap();

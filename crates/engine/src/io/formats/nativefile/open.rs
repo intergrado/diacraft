@@ -9,12 +9,16 @@
 //! a theme part. The content stamp, the ledger and the version are the file's own and are read by the package.
 
 use std::borrow::Cow;
+use std::sync::Arc;
 
-use diacraft_doc::Document;
+use diacraft_doc::stamp::Stamp;
+use diacraft_doc::{Document, LeftLinks, Page, ReaderLinks, SharedVec};
 use diacraft_native::{LazyPackage, Limits, NativeError, Opened, Visit};
 use diacraft_sheetxml::model::{CodecError, held_bytes_of};
 
+use super::stamp_of;
 use crate::error::OpenProblem;
+use crate::file::ContentStamp;
 use crate::memory::Reservation;
 use crate::{HeldMemory, Session};
 
@@ -32,6 +36,8 @@ pub struct Read {
     pub opened: Opened,
     /// In words, what was lost or not understood (a count and no name from the file) and the themes that could not be read whole.
     pub warnings: Vec<String>,
+    /// The stamp of the content that the file says, and that of the drawing as it opened.
+    pub content_stamp: ContentStamp,
     /// What the model holds, by the count a session keeps ([`held_bytes_of`]): what a read of another file must leave room for beside the file's bytes.
     pub model_bytes: u64,
 }
@@ -39,7 +45,8 @@ pub struct Read {
 /// Reads `bytes` as a `.diacraft` file within `limits`, **the one way a `.diacraft` file is opened** (the command line's export reads one with it too): the package's read, then the
 /// themes it carries read from their bytes. A refusal is the package's, in words that name nothing from the file.
 pub fn read_native(bytes: &[u8], limits: &Limits) -> Result<Read, NativeError> {
-    let (mut doc, opened) = diacraft_native::read(bytes, limits)?;
+    let (mut doc, mut opened) = diacraft_native::read(bytes, limits)?;
+    let as_read = leave_reader_links(&mut doc, &mut opened, limits);
     let mut warnings: Vec<String> = opened.notes.iter().map(ToString::to_string).collect();
     for note in crate::odgfile::read_themes(&mut doc) {
         warnings.extend(crate::odgfile::theme_note_words(&note).into_iter().map(|(_, words)| words));
@@ -47,7 +54,34 @@ pub fn read_native(bytes: &[u8], limits: &Limits) -> Result<Read, NativeError> {
     // A loop of containers the file holds is broken, and said first.
     warnings.splice(0..0, crate::draw::container::cycles::untangle(&mut doc));
     let model_bytes = held_bytes_of([&doc], u64::MAX);
-    Ok(Read { doc, opened, warnings, model_bytes })
+    let held = READ_BUDGET.saturating_sub(limits.max_memory).saturating_add(model_bytes);
+    let said = opened.state.content_stamp;
+    let as_opened = said.zip(as_read).and_then(|(said, pages)| stamp_as_opened(&doc, pages, said, held));
+    Ok(Read { doc, opened, warnings, content_stamp: ContentStamp::known_beside(said, as_opened), model_bytes })
+}
+
+/// Takes off the shapes that came from an `.odg` the style links that only the markup of that file needed, as if they were read from it now. That is no edit: a page is still the one
+/// that the file holds, and a save copies it. A drawing with no room for the cells that its shapes are to hold keeps its links. → the pages as the file holds them, where one changed.
+fn leave_reader_links(doc: &mut Document, opened: &mut Opened, limits: &Limits) -> Option<SharedVec<Arc<Page>>> {
+    /// What a cell and its place take, about.
+    const CELL_BYTES: u64 = 256;
+    let room = || limits.max_memory.saturating_sub(held_bytes_of([&*doc], u64::MAX)) / CELL_BYTES;
+    let left = LeftLinks::of(doc, ReaderLinks::OfThoseThatCameFromOne, room).ok().filter(|left| left.shapes() > 0)?;
+    let as_read = doc.pages.clone();
+    left.take_off(doc);
+    opened.decoded.stand_for(&as_read, &doc.pages);
+    Some(as_read)
+}
+
+/// The stamp of `doc` as it opened, where `said`, the stamp that its file says, is that of the drawing with `pages`, which the file holds: what was left out is then all that tells the two apart. `None`
+/// for a drawing that was edited before it was saved, and for one that cannot be fingerprinted beside the `held` bytes that the process holds.
+fn stamp_as_opened(doc: &Document, pages: SharedVec<Arc<Page>>, said: Stamp, held: u64) -> Option<Stamp> {
+    let as_read = Document { pages, ..doc.clone() };
+    let (was, _) = stamp_of(&as_read, held)?;
+    if was != said {
+        return None;
+    }
+    stamp_of(doc, held).map(|(now, _)| now)
 }
 
 /// Opens `bytes` as the stencil an opened stencil keeps: the package keeps the bytes and reads a master's part when it is asked for.

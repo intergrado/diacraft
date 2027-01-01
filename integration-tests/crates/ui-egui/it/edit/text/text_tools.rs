@@ -3,7 +3,9 @@
 //! be, and what is checked is the document they changed through commands.
 
 mod box_split;
+mod bpmn_forbidden;
 mod connector_drag;
+mod connector_glue;
 mod rotated_ink;
 
 use egui::{Key, Modifiers, vec2};
@@ -284,6 +286,8 @@ fn a_click_on_a_shape_with_the_vertical_text_tool_types_into_the_shape_and_keeps
 #[test]
 fn a_box_past_the_edge_grows_a_page_with_auto_size() {
     let mut w = edit_window([1280.0, 900.0]);
+    // The page says it is held sideways, as it lies; one that says no way is made upright sheets at its first edit.
+    run_command(&mut w, "sheet.set_cell", json!({"page": 1, "cell": "PrintPageOrientation", "formula": "2"}));
     run_command(&mut w, "page.auto_size", json!({"on": true}));
     // (Zoomed out, so that the right edge of the page is in the drawing area.)
     run_command(&mut w, "view.zoom", json!({"percent": 60}));

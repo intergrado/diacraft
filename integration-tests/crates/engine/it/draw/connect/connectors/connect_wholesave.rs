@@ -77,7 +77,7 @@ fn whole(from: u32, cell: &str, to: u32) -> String {
 /// * 4, its begin glued to the whole of 2 with plain places, its end free, and a trigger cell with no formula and an attribute DiaCraft does not know;
 /// * 5, its begin glued to the point of 6 and its end to the whole of 1 with plain places;
 /// * 7, its begin glued to the whole of 1 with formulas of its author's, and its end to the whole of 2 with plain places and a trigger formula of its author's;
-/// * 8, another program's own: no route marker, both ends glued to the whole of 1 and 2 with plain places.
+/// * 8, another program's own: no route marker and plain places. Its rows name the whole of 1 and 2 and glue nothing; they stay in the file.
 ///
 /// Connectors 3, 4, 5 and 7 hold the route marker.
 fn first_page() -> (String, String) {
@@ -326,10 +326,9 @@ fn the_saved_drawing_reopens_with_its_glue_and_the_ends_follow_their_shapes() {
             (5, "EndX", 1, Some(3)),
             (7, "BeginX", 1, Some(3)),
             (7, "EndX", 2, Some(3)),
-            (8, "BeginX", 1, Some(3)),
-            (8, "EndX", 2, Some(3)),
         ]
     );
+    assert_eq!(connects_xml(&page_part(&saved)).matches(r#"FromSheet="8""#).count(), 2, "the rows that glue nothing stay in the file");
     assert_eq!(formula(d, 1, 3, "BegTrigger").as_deref(), Some("_XFTRIGGER(Sheet.1!EventXFMod)"));
     assert!(!back.is_dirty());
     // A save with no edit writes what it read.

@@ -5,13 +5,14 @@
 //! again at once ([`Key`] holds what a picture is of). The window asks for the sheet it shows at a resolution that serves its size on the
 //! screen, and a worker of the page pictures' own kind (`render_worker.rs`) draws it: a frame never waits for a sheet. The last sheet
 //! drawn stays on the screen, scaled to where the sheet is now, until the next arrives, and one of another sheet is never shown in its
-//! place. A header or footer that tells the time makes a new picture each second the clock moves: the one before stays meanwhile, and one
+//! place. A header or footer that tells the time makes a new picture each minute the clock moves: the one before stays meanwhile, and one
 //! being drawn is let finish, so that a sheet slower than its clock is shown all the same. Where a thread cannot be had the bundled
 //! faces' drawer runs inline, and a test gives the preview an inline worker of its own.
 
 use std::sync::Arc;
 
 use diacraft_engine::doc::Document;
+use diacraft_i18n::n_;
 use diacraft_render::print::{PrintColor, Sheet};
 use diacraft_render::{Limits, SkipKind, View};
 use egui::{Context, TextureHandle, TextureOptions};
@@ -28,7 +29,7 @@ pub(crate) const MAX_SIDE_PX: f64 = 4096.0;
 
 /// What the preview says when a sheet could not be drawn.
 pub(crate) const LOST_SHEET: &str =
-    "This sheet could not be drawn. DiaCraft met an internal problem while drawing it. Your drawing is not changed. Please report this bug.";
+    n_!("This sheet could not be drawn. DiaCraft met an internal problem while drawing it. Your drawing is not changed. Please report this bug.");
 
 /// What a picture is of: the document, the revision, what is printed (a count that moves when the scope does, `PrintState::scope_serial`), the
 /// sheet of the print, the resolution and the colours.

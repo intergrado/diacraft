@@ -1,11 +1,12 @@
 //! The drawing target seam and the PNG export: the walk of a page is the same for every output, so a target that only records what it
 //! is told sees what the window would draw, and a PNG is that drawing in pixels.
 
+use std::ops::Range;
 use std::sync::Arc;
 
 use diacraft_color::Rgba;
 use diacraft_doc::RowKey;
-use diacraft_render::export::{ExportError, PageLayout, export_png, export_png_on_white};
+use diacraft_render::export::{ExportError, PageLayout, export_limits, export_png, export_png_on_white, export_png_within};
 use diacraft_render::{Paint, Pixmap, Renderer, SkipKind, Target, TextRun};
 use diacraft_testkit::build::ShapeBuilder;
 use kurbo::{Affine, BezPath, Shape as _, Stroke};
@@ -30,11 +31,14 @@ pub(crate) struct Recorder {
     pub(crate) ops: Vec<Op>,
     open: usize,
     text: Option<bool>,
+    /// The stretches of a run it says it can write.
+    stretches: fn(&TextRun<'_>) -> Vec<Range<usize>>,
 }
 
 impl Recorder {
     pub(crate) fn new(w: f64, h: f64, text: Option<bool>) -> Recorder {
-        Recorder { to_px: Affine::new([100.0, 0.0, 0.0, -100.0, 0.0, h * 100.0]), size: (w * 100.0, h * 100.0), ops: Vec::new(), open: 0, text }
+        let to_px = Affine::new([100.0, 0.0, 0.0, -100.0, 0.0, h * 100.0]);
+        Recorder { to_px, size: (w * 100.0, h * 100.0), ops: Vec::new(), open: 0, text, stretches: |run| run.whole() }
     }
 }
 
@@ -51,7 +55,7 @@ impl Target for Recorder {
     fn fill_with_paint_transform(&mut self, path: &BezPath, paint: &Paint, even_odd: bool, _: Affine) {
         self.fill(path, paint, even_odd);
     }
-    fn stroke(&mut self, _: &BezPath, stroke: &Stroke, paint: &Paint) {
+    fn stroke_with_paint_transform(&mut self, _: &BezPath, stroke: &Stroke, paint: &Paint, _: Affine) {
         self.ops.push(Op::Stroke { width: stroke.width, paint: paint.clone() });
     }
     fn blurred<F: FnOnce(&mut Self)>(&mut self, _: f64, draw: F) {
@@ -76,6 +80,9 @@ impl Target for Recorder {
     }
     fn wants_text(&self) -> bool {
         self.text.is_some()
+    }
+    fn text_stretches(&mut self, run: &TextRun<'_>) -> Vec<Range<usize>> {
+        (self.stretches)(run)
     }
     fn text_run(&mut self, run: &TextRun<'_>) -> bool {
         if self.text != Some(true) {
@@ -219,6 +226,36 @@ fn letters_a_target_declines_are_drawn_as_outlines_and_counted() {
     assert_eq!(counted, Some(1), "{skipped:?}");
     assert!(target.ops.iter().filter(|o| matches!(o, Op::Fill { .. })).count() > 1, "the glyphs are filled: {:?}", target.ops.len());
     assert!(!target.ops.iter().any(|o| matches!(o, Op::Text { .. })));
+}
+
+/// What the letters of `text` are drawn as, in order, on a target that writes `stretches` of a run (the characters of a text, or `None` for outlines), and how many pieces of
+/// outlines were counted.
+fn lettering(text: &str, stretches: fn(&TextRun<'_>) -> Vec<Range<usize>>) -> (Vec<Option<String>>, usize) {
+    let mut target = Recorder { stretches, ..Recorder::new(4.0, 4.0, Some(true)) };
+    let skipped = Renderer::new().draw_onto(&one_page(vec![label(text)]), 1, &mut target);
+    // The paper is the first fill.
+    let drawn = target.ops.iter().skip(1).filter_map(|op| match op {
+        Op::Text { text, .. } => Some(Some(text.clone())),
+        Op::Fill { .. } => Some(None),
+        _ => None,
+    });
+    (drawn.collect(), skipped.iter().find(|s| s.kind == SkipKind::TextAsOutlines).map_or(0, |s| s.count))
+}
+
+#[test]
+fn a_run_is_text_where_the_target_can_write_it_and_outlines_between_in_the_order_of_the_letters() {
+    let but_x = |run: &TextRun<'_>| run.stretches(|cluster| cluster.letters().all(|c| c != 'X'), |_, _| true);
+    let text = |s: &str| Some(s.to_owned());
+    assert_eq!(lettering("one X two", but_x), (vec![text("one "), None, text(" two")], 1));
+    assert_eq!(lettering("X two Xe", but_x), (vec![None, text(" two "), None, text("e")], 2));
+    assert_eq!(lettering("XX", but_x), (vec![None], 1), "letters side by side are one piece");
+}
+
+#[test]
+fn a_target_that_names_stretches_twice_or_past_the_run_draws_each_letter_once() {
+    let wrong = |_: &TextRun<'_>| [(1, 3), (0, 2), (2, 4), (4, 4), (4, 99)].map(|(from, to)| from..to).to_vec();
+    let text = |s: &str| Some(s.to_owned());
+    assert_eq!(lettering("Hello", wrong), (vec![None, text("el"), None], 2), "H, then el, then lo");
 }
 
 #[test]
@@ -397,4 +434,20 @@ fn an_export_may_spend_a_minute_and_half_a_minute_each_on_text_and_on_labels() {
     // And no time at all for an export that is to draw everything.
     let free = diacraft_render::Limits::unlimited_time();
     assert_eq!((free.frame_time, free.text_time, free.label_time), (None, None, None));
+}
+
+#[test]
+fn export_png_writes_the_bytes_of_the_same_call_within_an_exports_limits_and_a_caller_may_give_less() {
+    let doc = one_page(vec![red_box(), label("A page")]);
+    let plain = export_png(&mut Renderer::new(), &doc, 1, 50.0).expect("exports");
+    let within = export_png_within(&mut Renderer::new(), &doc, 1, 50.0, export_limits()).expect("exports");
+    assert_eq!(plain.bytes, within.bytes);
+    assert_eq!((plain.width, plain.height), (within.width, within.height));
+    // No time at all leaves the shapes out, and the answer says so; the renderer's own limits are put back.
+    let mut renderer = Renderer::new();
+    let before = renderer.limits();
+    let no_time = diacraft_render::Limits { frame_time: Some(std::time::Duration::ZERO), ..export_limits() };
+    let short = export_png_within(&mut renderer, &doc, 1, 50.0, no_time).expect("exports");
+    assert!(short.skipped.iter().any(|s| s.kind == SkipKind::FrameBudget), "{:?}", short.skipped);
+    assert_eq!(renderer.limits(), before);
 }

@@ -11,4 +11,8 @@ pub(super) mod extrude;
 pub(crate) mod geometry;
 pub(super) mod onto;
 pub(crate) mod shapes;
-pub(super) mod text;
+pub(crate) mod stretch;
+pub(crate) mod table;
+pub(crate) mod text;
+
+pub(crate) use custom::path_sections::unfilled;

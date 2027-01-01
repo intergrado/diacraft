@@ -110,20 +110,25 @@ pub fn target_at(doc: &Document, page: u32, ids: &[u32], at: P) -> Option<u32> {
 /// What `into_group` asks that cannot be done, as a note: the words of the first thing in the way.
 fn why_not(doc: &Document, page: u32, group: u32, ids: &[u32]) -> Result<Option<String>, Problem> {
     let (_, found) = scan::named(doc, page, &[group])?;
-    let Some((_, at)) = found.into_iter().next() else { return Ok(Some(format!("page {page} has no shape {group}"))) };
+    let Some((_, at)) = found.into_iter().next() else {
+        return Ok(Some(format!(crate::said!("page {page} has no shape {group}"), page = page, group = group)));
+    };
     let reader = Reader::new(doc);
     let sheet = SheetRef::Shape(at.clone());
     if !is_group(doc.shape(&at).ok_or_else(|| Problem::failed("the group went away"))?) {
-        return Ok(Some(format!("shape {group} is not a group, so shapes dropped on it only moved")));
+        return Ok(Some(format!(crate::said!("shape {group} is not a group, so shapes dropped on it only moved"), group = group)));
     }
     if !on(&reader, &sheet, "IsDropTarget") {
-        return Ok(Some(format!("group {group} does not accept dropped shapes (IsDropTarget is 0), so the shapes dropped on it only moved")));
+        return Ok(Some(format!(
+            crate::said!("group {group} does not accept dropped shapes (IsDropTarget is 0), so the shapes dropped on it only moved"),
+            group = group
+        )));
     }
     if at.path.len() != 1 {
-        return Ok(Some(format!("group {group} is inside another group, so the shapes dropped on it only moved")));
+        return Ok(Some(format!(crate::said!("group {group} is inside another group, so the shapes dropped on it only moved"), group = group)));
     }
     if eligible(doc, page, group, ids)?.is_empty() {
-        return Ok(Some("no shape dropped has IsDropSource 1, so the shapes only moved".to_owned()));
+        return Ok(Some(crate::said!("no shape dropped has IsDropSource 1, so the shapes only moved").to_owned()));
     }
     let (free, passed) = split_ungroup(doc, page, &[group])?;
     if free.is_empty()
@@ -143,7 +148,10 @@ pub fn join(doc: &mut Document, page: u32, group: u32, ids: &[u32]) -> Result<Jo
     let joining = eligible(doc, page, group, ids)?;
     // What Add to Group refuses before it writes anything is a note: the shapes stay where they were let go.
     if let Err(problem) = check_add(doc, page, group, &joining) {
-        return Ok(Joined { notes: vec![format!("the shapes were not added to group {group}: {}", problem.message)], ..Joined::default() });
+        return Ok(Joined {
+            notes: vec![format!(crate::said!("the shapes were not added to group {group}: {problem}"), group = group, problem = problem.message)],
+            ..Joined::default()
+        });
     }
     let ids = add_to_group(doc, page, group, &joining)?;
     Ok(Joined { group: Some(group), ids, notes: Vec::new() })

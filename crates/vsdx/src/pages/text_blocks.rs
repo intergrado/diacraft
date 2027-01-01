@@ -25,6 +25,8 @@ const LENGTHS: [Length; 6] = [
     Length { name: "TxtLocPinY", of: "TxtHeight", share: 0.5 },
 ];
 const ANGLE: &str = "TxtAngle";
+/// The most XML items that this pass gives one shape: the six lengths and the angle, each a cell with four attributes at the most.
+pub(crate) const MOST_ITEMS_A_SHAPE: u64 = 7 * 5;
 /// The most bytes of the unit of a size that is copied to the cells of the block: the longest unit is 8.
 const MAX_UNIT_BYTES: usize = 8;
 
@@ -65,7 +67,7 @@ impl<'d> Walk<'d> {
             }
             let filed = Filed::of(held.and_then(|doc| doc.master(master.id)).map(|old| &old.shapes));
             each_shape(&master.shapes, |path, shape| {
-                if shape.del || !holds_any(shape) || is_whole(|name| holds(shape, name)) {
+                if !holds_a_part(shape) {
                     return;
                 }
                 let at = ShapeRef { owner: Owner::Master(master.id), path: path.to_vec() };
@@ -159,10 +161,11 @@ impl<'d> Walk<'d> {
 pub(crate) fn text_blocks(doc: &Document, held: Option<&Document>) -> Option<Document> {
     let mut walk = Walk::of(doc);
     walk.masters(held);
-    let pages: HashMap<u32, &Page> = held.into_iter().flat_map(|doc| doc.pages.iter()).map(|page| (page.id, page.as_ref())).collect();
+    // Of two pages of one number the first counts, in the file as in the drawing.
+    let held = held.map(Resolver::new);
     for page in doc.pages.iter() {
         if walk.resolver.page(page.id).is_some_and(|first| Arc::ptr_eq(first, page)) {
-            walk.page(page, pages.get(&page.id).copied());
+            walk.page(page, held.as_ref().and_then(|held| held.page(page.id)).map(Arc::as_ref));
         }
     }
     if walk.found.is_empty() {
@@ -188,6 +191,11 @@ fn holds_any(shape: &Shape) -> bool {
     LENGTHS.iter().any(|length| holds(shape, length.name)) || holds(shape, ANGLE)
 }
 
+/// Whether the shape of a master holds a part of a block and not the whole: the shapes that a save gives cells.
+fn holds_a_part(shape: &Shape) -> bool {
+    !shape.del && holds_any(shape) && !is_whole(|name| holds(shape, name))
+}
+
 /// Whether `held` says that all seven cells are there.
 fn is_whole(held: impl Fn(&str) -> bool) -> bool {
     LENGTHS.iter().all(|length| held(length.name)) && held(ANGLE)
@@ -200,3 +208,7 @@ fn is_filed(filed: &Filed<'_>, shape: &Shape) -> bool {
         (old.master, old.master_shape) == (shape.master, shape.master_shape) && LENGTHS.iter().all(|length| same(length.name)) && same(ANGLE)
     })
 }
+
+#[cfg(test)]
+#[path = "../../../../unit-tests/crates/vsdx/src/pages/text_blocks/tests.rs"]
+mod tests;

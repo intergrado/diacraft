@@ -107,7 +107,7 @@ fn v40_a_value_that_is_no_code_is_inferred_from_the_paper_and_noted() {
 
 #[test]
 fn a_scaled_page_keeps_its_numbers_whatever_units_it_takes() {
-    let model = paper(A4, "2");
+    let model = format!("{} diacraftScaled=\"1\"", paper(A4, "2"));
     for (attr, want) in [("IN_F", expected("IN", "IN_F", "IN_F")), ("F_I", expected("IN", "IN", "F_I")), ("M", expected("MM", "MM", "M"))] {
         let (doc, _) = opened(&file_of(&[(&format!(r#"diacraftUnits="{attr}""#), &model)]), Units::Us);
         assert_eq!(units_of(&doc, 0), want, "{attr}");
@@ -180,7 +180,7 @@ fn the_page_of_a_colour_measures_as_the_first_page_that_takes_it() {
     ]);
     let (doc, report) = opened(&bytes, Units::Metric);
     assert_eq!(doc.pages.len(), 4, "the colour became a page");
-    assert_eq!(&*doc.pages.get(3).expect("the colour page").name, "Background colour");
+    assert_eq!(&*doc.pages.get(3).expect("the colour page").name, "Background color");
     assert_eq!(report.page_units.len(), 4);
     assert_eq!(drawing_unit(&doc, 3), "F_I", "as the first page that takes it");
     // An inferred page's colour page is inferred with it, whatever the region says.

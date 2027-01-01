@@ -215,7 +215,10 @@ fn finish(spec: &MasterSpec, units: Units, shape: &mut Shape) {
     let Some((held, place)) = held_of(spec) else { return };
     let Some(pic) = held.art.get(place) else { return };
     let below = held.below.get(place).copied();
-    build::finish(&pic.glyph(), held.kind, below, held.grouped, spec.size_in(units), shape);
+    match pic.drawing(spec.id) {
+        Some(drawing) => build::finish_drawing(drawing, held.kind, below, shape),
+        None => build::finish(&pic.glyph(), held.kind, below, held.grouped, spec.size_in(units), shape),
+    }
     if let Some(&value) = held.obj_types.get(place).filter(|o| **o != 0) {
         build::object_type(shape, value);
     }

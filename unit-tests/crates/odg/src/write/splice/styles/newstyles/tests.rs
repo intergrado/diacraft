@@ -168,7 +168,6 @@ fn a_style_sheet_of_the_file_whose_id_changed_is_a_change_of_it() {
 fn a_new_style_whose_form_is_not_the_one_the_file_can_say() {
     let base = base();
     for bad in [
-        style(9, "Theme", 0),
         style(3, "Standard", 0),
         style(3, "Theme", 3),
         style(3, "Theme", 7),
@@ -249,19 +248,18 @@ fn the_places_of_the_ids_are_one_map_and_the_markups_parent_is_an_id() {
     assert_eq!(plan(&twice, &document(vec![style(0, "No Style", 0)]), &[], &mut 0, true).err(), Some(WORDS_DUP));
 }
 
-/// The model writer takes any `ID`s, in the model's order, with the place each is written at; the splice writer takes them only onto a file whose own numbering is not its places.
+/// Both writers take any `ID`s, in the model's order, with the place each is written at, whether or not the numbering of the file is its places.
 #[test]
-fn new_style_sheets_take_any_unused_id_on_the_model_path_and_on_a_file_with_gaps() {
+fn new_style_sheets_take_any_unused_id() {
     let base = base();
     let mut all: Vec<std::sync::Arc<Style>> = base.styles.iter().cloned().collect();
     all.extend([style(6, "Box", 2), style(7, "Accent", 6), style(30, "Last", 7)]);
     let doc = document(all);
-    // The splice writer, onto a file numbered by its places: the old refusal.
-    assert_eq!(planned(&doc, &base, &mut 0), Err(WORDS_FORM));
-    // The model writer: each is at its place, with its ID, and its parent is the style its first link names, by the name it is written under.
-    let made = plan(&doc, &base, &[], &mut 0, true).unwrap().new;
-    assert_eq!(made.iter().map(|s| (s.id, s.place)).collect::<Vec<_>>(), [(6, 3), (7, 4), (30, 5)]);
-    assert_eq!(made.iter().map(|s| s.parent.as_deref()).collect::<Vec<_>>(), [Some("Heading"), Some("Box"), Some("Accent")]);
+    // Each is at its place, with its ID, and its parent is the style its first link names, by the name it is written under.
+    for made in [planned(&doc, &base, &mut 0).unwrap(), plan(&doc, &base, &[], &mut 0, true).unwrap().new] {
+        assert_eq!(made.iter().map(|s| (s.id, s.place)).collect::<Vec<_>>(), [(6, 3), (7, 4), (30, 5)]);
+        assert_eq!(made.iter().map(|s| s.parent.as_deref()).collect::<Vec<_>>(), [Some("Heading"), Some("Box"), Some("Accent")]);
+    }
     // The splice writer onto a file whose own numbering has gaps: any unused ID, and the parent is found by its ID.
     let gapped = {
         let mut all: Vec<std::sync::Arc<Style>> = base.styles.iter().cloned().collect();
@@ -503,4 +501,31 @@ fn the_names_of_the_styles_by_their_ids_are_the_files_and() {
     let mut listed: Vec<(u32, String)> = names.into_iter().collect();
     listed.sort();
     assert_eq!(listed, [(0, "No Style".to_owned()), (1, "Standard".to_owned()), (2, "Heading".to_owned()), (3, "My_20_Theme".to_owned())]);
+}
+
+/// A read deletes the rows past those of a gradient up to the longest of the file: a style sheet with more or fewer of them is the same one, and one with another colour is not.
+#[test]
+fn the_deleted_rows_past_a_gradient_make_no_other_style_sheet() {
+    let shaded = |colours: &[&str], deleted: u32, name: &str| {
+        let mut section = diacraft_doc::Section::new(name, None);
+        for (ix, colour) in (0..).zip(colours) {
+            let mut row = diacraft_doc::Row { ix: Some(ix), ..Default::default() };
+            row.cells.insert(diacraft_doc::CellName::new("GradientStopColor"), diacraft_doc::Cell::constant(diacraft_doc::Value::from_text(colour)));
+            section.rows.push(std::sync::Arc::new(row));
+        }
+        let ends = section.rows.len();
+        for ix in 0..deleted {
+            let ix = Some(ix + u32::try_from(ends).unwrap());
+            section.rows.push(std::sync::Arc::new(diacraft_doc::Row { ix, del: true, ..Default::default() }));
+        }
+        let mut style = (*style(1, "Standard", 0)).clone();
+        std::sync::Arc::make_mut(&mut style.sheet).sections.push(std::sync::Arc::new(section));
+        style
+    };
+    let read = shaded(&["#FF0000", "#0000FF"], 0, "FillGradient");
+    assert!(style_same(&read, &shaded(&["#FF0000", "#0000FF"], 2, "FillGradient")));
+    assert!(style_same(&shaded(&["#FF0000", "#0000FF"], 2, "FillGradient"), &shaded(&["#FF0000", "#0000FF"], 1, "FillGradient")));
+    assert!(!style_same(&read, &shaded(&["#FF0000", "#00FF00"], 2, "FillGradient")));
+    assert!(!style_same(&read, &shaded(&["#FF0000", "#0000FF", "#0000FF"], 0, "FillGradient")));
+    assert!(!style_same(&shaded(&["#FF0000"], 0, "Tabs"), &shaded(&["#FF0000"], 1, "Tabs")));
 }

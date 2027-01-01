@@ -7,6 +7,7 @@
 //! markup as well as with DiaCraft's data**. A save that cannot keep an edit says so in words; nothing is dropped without being said.
 
 use diacraft_engine::{EngineError, Session};
+use diacraft_testkit_base::parts::Part;
 use proptest::prelude::*;
 use serde_json::json;
 
@@ -301,61 +302,61 @@ fn read_without_data(dir: &Dir, name: &str, bytes: &[u8]) -> Session {
 fn may_refuse(route: &str, (kind, how): (&str, &str), what: &str) -> Option<&'static str> {
     let flips = what.contains('h') || what.contains('v');
     match route {
-        "splice" if how == "flipped" && kind != "custom" && !flips => Some("flip"),
-        "splice" if how == "centred" && what == "turn" => Some("turn of a circle or an ellipse"),
+        "splice" if how == "flipped" && kind != "custom" && !flips => Some(diacraft_odg::Say::Mirror.words()),
+        "splice" if how == "centred" && what == "turn" => Some(diacraft_odg::Say::Mirror.words()),
         // A circle given by its centre has one radius: a resize to another height than width is refused in words, by every route.
-        _ if kind == "circle" && what == "resize" => Some("circle given by its centre"),
+        _ if kind == "circle" && what == "resize" => Some(diacraft_odg::Say::OutlineKind.words()),
         _ => None,
     }
 }
 
 /// Every case of the matrix: the route, the shape, the edit. Collects every miss before it asserts. **A case that may be refused is either refused with the words it names or kept; any
 /// other is kept**: the file reads back the pose the session has, in the file's own markup (the turn and both flips) as in DiaCraft's data.
-#[test]
-fn an_edit_of_the_pose_is_in_the_odg_a_save_as_writes_or_the_save_is_refused_in_words() {
+fn an_edit_of_the_pose_is_in_the_odg_a_save_as_writes_or_the_save_is_refused_in_words(part: Part) {
     let mut misses: Vec<String> = Vec::new();
     let mut kept = 0usize;
-    for route in ROUTES {
-        for (kind, how) in CASES.iter().copied() {
-            for what in EDITS {
-                let dir = Dir::new();
-                let case = format!("{route}, {kind} {how}, {what}");
-                let mut s = open_by(route, &dir, &element(kind, how));
-                if s.document().is_none_or(|d| d.pages.get(0).is_none_or(|p| p.shapes.is_empty())) {
-                    misses.push(format!("{case}: the drawing holds no shape"));
-                    continue;
+    let all = ROUTES.into_iter().flat_map(|route| CASES.iter().copied().flat_map(move |shape| EDITS.map(|what| (route, shape, what))));
+    let cases: Vec<_> = part.of(all).collect();
+    for &(route, (kind, how), what) in &cases {
+        let dir = Dir::new();
+        let case = format!("{route}, {kind} {how}, {what}");
+        let mut s = open_by(route, &dir, &element(kind, how));
+        if s.document().is_none_or(|d| d.pages.get(0).is_none_or(|p| p.shapes.is_empty())) {
+            misses.push(format!("{case}: the drawing holds no shape"));
+            continue;
+        }
+        let id = the_shape(&s);
+        edit(&mut s, id, what);
+        let want = pose_of(&s);
+        let (saved, said) = save_checked(&mut s, &dir, "out.odg");
+        if let Err(why) = saved_clean(route, said.as_ref()) {
+            misses.push(format!("{case}: {why}"));
+        }
+        match (saved, may_refuse(route, (kind, how), what)) {
+            (Saved::Refused(words), Some(named)) => {
+                if !words.contains(named) {
+                    misses.push(format!("{case}: refused, but not in the words that name {named:?}: {words}"));
                 }
-                let id = the_shape(&s);
-                edit(&mut s, id, what);
-                let want = pose_of(&s);
-                let (saved, said) = save_checked(&mut s, &dir, "out.odg");
-                if let Err(why) = saved_clean(route, said.as_ref()) {
+            }
+            (Saved::Refused(words), None) => misses.push(format!("{case}: refused: {words}")),
+            (Saved::File(again, bytes), _) => {
+                kept += 1;
+                if let Err(why) = same_pose(&want, &pose_of(&again)) {
                     misses.push(format!("{case}: {why}"));
                 }
-                match (saved, may_refuse(route, (kind, how), what)) {
-                    (Saved::Refused(words), Some(part)) => {
-                        if !words.contains(part) {
-                            misses.push(format!("{case}: refused, but not in the words that name {part:?}: {words}"));
-                        }
-                    }
-                    (Saved::Refused(words), None) => misses.push(format!("{case}: refused: {words}")),
-                    (Saved::File(again, bytes), _) => {
-                        kept += 1;
-                        if let Err(why) = same_pose(&want, &pose_of(&again)) {
-                            misses.push(format!("{case}: {why}"));
-                        }
-                        // A program that reads none of DiaCraft's data: the turn and the flips are in the markup.
-                        if let Err(why) = same_markup(&want, &pose_of(&read_without_data(&dir, "plain.odg", &bytes))) {
-                            misses.push(format!("{case}: {why}"));
-                        }
-                    }
+                // A program that reads none of DiaCraft's data: the turn and the flips are in the markup.
+                if let Err(why) = same_markup(&want, &pose_of(&read_without_data(&dir, "plain.odg", &bytes))) {
+                    misses.push(format!("{case}: {why}"));
                 }
             }
         }
     }
     assert!(misses.is_empty(), "{} silent losses:\n{}", misses.len(), misses.join("\n"));
-    assert!(kept > 300, "most cases keep their edit, and {kept} did");
+    assert!(kept * 7 > cases.len() * 4, "most cases keep their edit, and {kept} of {} did", cases.len());
 }
+diacraft_testkit_base::in_parts!(
+    an_edit_of_the_pose_is_in_the_odg_a_save_as_writes_or_the_save_is_refused_in_words: part_1, part_2, part_3, part_4, part_5, part_6
+);
 
 /// **A flat drawing saved in place** (Save, which writes the flat file again): each edit of the pose is in the file the save writes, or the save is refused in words. The same matrix as the
 /// Save As to an `.odg`, read from the flat file the save wrote.
@@ -480,31 +481,29 @@ fn a_flip_of_a_shape_read_from_a_vsdx_file_is_in_the_odg_a_save_as_writes() {
 }
 
 /// A text typed into a shape read from an `.odg` is in the `.odg` a Save As writes, for every kind of shape and every spacing of the text.
-#[test]
-fn a_text_given_to_a_shape_of_an_odg_is_in_the_odg_a_save_as_writes() {
+fn a_text_given_to_a_shape_of_an_odg_is_in_the_odg_a_save_as_writes(part: Part) {
     let mut misses: Vec<String> = Vec::new();
-    for route in ["model", "flat"] {
-        for (kind, how) in CASES.iter().copied() {
-            for text in [" ", "a", " a", "a ", "a  b", "ab cd"] {
-                let dir = Dir::new();
-                let mut s = open_by(route, &dir, &element(kind, how));
-                let id = the_shape(&s);
-                apply(&mut s, id, &Edit::Text(text.to_owned()));
-                let want = text_at(&s, 0, 0);
-                match save_and_reopen(&mut s, &dir, "out.odg") {
-                    Saved::Refused(words) => misses.push(format!("{route} {kind} {how} {text:?}: refused: {words}")),
-                    Saved::File(again, _) => {
-                        let got = text_at(&again, 0, 0);
-                        if got != want {
-                            misses.push(format!("{route} {kind} {how} {text:?}: the session shows {want:?}, the file gives {got:?}"));
-                        }
-                    }
+    let typed = [" ", "a", " a", "a ", "a  b", "ab cd"];
+    let cases = ["model", "flat"].into_iter().flat_map(|route| CASES.iter().copied().flat_map(move |shape| typed.map(|text| (route, shape, text))));
+    for (route, (kind, how), text) in part.of(cases) {
+        let dir = Dir::new();
+        let mut s = open_by(route, &dir, &element(kind, how));
+        let id = the_shape(&s);
+        apply(&mut s, id, &Edit::Text(text.to_owned()));
+        let want = text_at(&s, 0, 0);
+        match save_and_reopen(&mut s, &dir, "out.odg") {
+            Saved::Refused(words) => misses.push(format!("{route} {kind} {how} {text:?}: refused: {words}")),
+            Saved::File(again, _) => {
+                let got = text_at(&again, 0, 0);
+                if got != want {
+                    misses.push(format!("{route} {kind} {how} {text:?}: the session shows {want:?}, the file gives {got:?}"));
                 }
             }
         }
     }
     assert!(misses.is_empty(), "{} texts lost:\n{}", misses.len(), misses.join("\n"));
 }
+diacraft_testkit_base::in_parts!(a_text_given_to_a_shape_of_an_odg_is_in_the_odg_a_save_as_writes: part_1, part_2, part_3, part_4);
 
 /// The places of the connection rows of the first shape: (`X`, `Y`) of each, in the shape's own frame.
 fn row_places(s: &Session) -> Vec<(f64, f64)> {
@@ -561,7 +560,7 @@ fn the_glue_points_a_shape_of_a_file_held_are_written_where_the_page_reads_them_
 
 /// A connector of the file glued to the glue point element of a custom shape, a rectangle or an ellipse of the file (`draw:glue-point` with id 4, so that the rows are a list the writer can say
 /// again), the shape then turned and the file saved into: **the save is made, the element is written again for the turn, and the end of the connector is where the row is**. (An element whose
-/// id leaves a gap in the rows cannot be written again, and the turn of a shape that a connector is glued to there stays refused in words: `odg_glue_writes`.)
+/// id leaves a gap in the rows is written again too: `odg_glue_writes`, `odg_turned_outline_glue`.)
 #[test]
 fn a_turn_of_a_file_shape_a_connector_is_glued_to_at_its_glue_point_is_saved_with_the_element_written_again() {
     for kind in ["custom", "rect", "ellipse"] {
@@ -606,7 +605,7 @@ fn a_turn_of_a_file_shape_whose_glue_point_element_cannot_be_written_again_is_re
     edit(&mut s, id, "turn");
     match s.execute("file.save", &json!({})) {
         Err(EngineError::Failed { msg, .. }) => {
-            assert!(msg.contains("a turn of a shape of the file whose connectors are glued to a glue point"), "{msg}")
+            assert!(msg.contains(diacraft_odg::Say::GlueTurn.words()), "{msg}")
         }
         other => panic!("the turn was saved with the element where it was: {other:?}"),
     }
@@ -635,44 +634,45 @@ fn more_elements() -> Vec<(String, String)> {
 
 /// **The connection rows of a shape of the file come back as the session has them**, after a flip, a turn, a resize or a move saved into the drawing's own `.odg`, into
 /// the flat file it was opened from, or by the model writer's Save As: each row's place and way out, read back with DiaCraft's data, and the save's check names nothing. (A save that is refused is the pose matrix's to judge.)
-#[test]
-fn the_connection_rows_of_a_shape_of_the_file_come_back_as_the_session_has_them_after_an_edit_of_its_pose() {
+fn the_connection_rows_of_a_shape_of_the_file_come_back_as_the_session_has_them_after_an_edit_of_its_pose(part: Part) {
     let mut shapes: Vec<(String, String)> = CASES.iter().map(|&(kind, how)| (format!("{kind} {how}"), element(kind, how))).collect();
     shapes.extend(more_elements());
     let mut misses: Vec<String> = Vec::new();
     let mut kept = 0usize;
-    for row in rows("routes_files", 3) {
+    let files = rows("routes_files", 3);
+    let all = files.iter().flat_map(|row| shapes.iter().flat_map(move |shape| EDITS.map(|what| (row, shape, what))));
+    let cases: Vec<_> = part.of(all).collect();
+    for &(row, (name, shape), what) in &cases {
         let (route, file) = (row.get("route"), row.get("file"));
-        for (name, shape) in &shapes {
-            for what in EDITS {
-                let dir = Dir::new();
-                let case = format!("{route}, {name}, {what}");
-                let mut s = open_by(route, &dir, shape);
-                let id = the_shape(&s);
-                edit(&mut s, id, what);
-                let want = rows_with_ways(&s);
-                let saved =
-                    if route == "model" { s.execute("file.save_as", &json!({ "path": dir.path(file) })) } else { s.execute("file.save", &json!({})) };
-                match saved {
-                    Err(EngineError::Failed { .. }) => {}
-                    Err(other) => misses.push(format!("{case}: the save failed in a way nobody expected: {other:?}")),
-                    Ok(said) => {
-                        kept += 1;
-                        if let Err(why) = saved_clean(if route == "model" { "model" } else { "splice" }, Some(&said)) {
-                            misses.push(format!("{case}: {why}"));
-                        }
-                        let got = rows_with_ways(&opened(&dir.path(file)));
-                        if got.len() != want.len() || got.iter().zip(&want).any(|(a, b)| a.iter().zip(b).any(|(x, y)| (x - y).abs() > 1e-6)) {
-                            misses.push(format!("{case}: the rows read back are {got:?}, the session has {want:?}"));
-                        }
-                    }
+        let dir = Dir::new();
+        let case = format!("{route}, {name}, {what}");
+        let mut s = open_by(route, &dir, shape);
+        let id = the_shape(&s);
+        edit(&mut s, id, what);
+        let want = rows_with_ways(&s);
+        let (command, params) = if route == "model" { ("file.save_as", json!({ "path": dir.path(file) })) } else { ("file.save", json!({})) };
+        match s.execute(command, &params) {
+            Err(EngineError::Failed { .. }) => {}
+            Err(other) => misses.push(format!("{case}: the save failed in a way nobody expected: {other:?}")),
+            Ok(said) => {
+                kept += 1;
+                if let Err(why) = saved_clean(if route == "model" { "model" } else { "splice" }, Some(&said)) {
+                    misses.push(format!("{case}: {why}"));
+                }
+                let got = rows_with_ways(&opened(&dir.path(file)));
+                if got.len() != want.len() || got.iter().zip(&want).any(|(a, b)| a.iter().zip(b).any(|(x, y)| (x - y).abs() > 1e-6)) {
+                    misses.push(format!("{case}: the rows read back are {got:?}, the session has {want:?}"));
                 }
             }
         }
     }
     assert!(misses.is_empty(), "{} saves lost connection rows:\n{}", misses.len(), misses.join("\n"));
-    assert!(kept > 450, "most saves are made, and {kept} were");
+    assert!(kept * 7 > cases.len() * 5, "most saves are made, and {kept} of {} were", cases.len());
 }
+diacraft_testkit_base::in_parts!(
+    the_connection_rows_of_a_shape_of_the_file_come_back_as_the_session_has_them_after_an_edit_of_its_pose:
+        part_1, part_2, part_3, part_4, part_5, part_6
+);
 
 /// **A flip of a turned polygon, polyline or path of the file that a connector is glued to at a standard point is refused in words**, as a turn of it is: the
 /// save writes the flipped outline as a custom shape, whose standard points LibreOffice puts at the middles of its frame, while the session's rows are where they were on the box the turned
@@ -1277,8 +1277,7 @@ fn the_save_check_still_reports_a_changed_outline_or_text_on_a_flipped_rectangle
     run(&mut s, "file.save_as", json!({ "path": dir.path("first.odg") }));
     let bytes = dir.read("first.odg");
     let content = content_of(&bytes);
-    // Unstamped carried rows still read back verbatim. Dropping one corner thus changes the
-    // standard outline while the checked cells, width, height, centre, mirror and view box all still agree.
+    // Unstamped carried rows still read back verbatim. A dropped corner changes the outline, yet cells, size, centre, mirror and view box all agree.
     let stamp = value_of(&content, "diacraft:fp-s-Geometry-0").expect("the carried rectangle rows have a fingerprint");
     let content = content.replace(&format!(" diacraft:fp-s-Geometry-0=\"{stamp}\""), "");
     let section = |doc: &diacraft_doc::Document| {

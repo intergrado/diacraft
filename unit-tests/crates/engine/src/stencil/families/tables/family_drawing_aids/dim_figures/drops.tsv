@@ -1,0 +1,70 @@
+page	stencil	master	width	height	turn	across	up	edge	x	y	number_turn	handles	says
+us	engineering	horizontal	1	0.25	0	1	0	middle	0.5	0.25	0	1,0.25;0.5,0.25	1.00
+us	engineering	vertical	1	0.25	90	0	1	middle	0.5	0.25	0	0,0.25;0.5,0.25	1.00
+us	engineering	horizontal-outside	0.5	0.25	0	0.5	0	right	-0.1666	0.25	0	0.5,0.25;-0.2825,0.25	0.50
+us	engineering	vertical-outside	0.5	0.25	90	0	0.5	right	-0.1666	0.25	0	0,0.25;-0.2825,0.25	0.50
+us	engineering	aligned-even	1	0.25	45	0.7071	0.7071	middle	0.5	0.25	0	1,0.25;0.5,0.25	1.00
+us	engineering	aligned-uneven	1	0.25	45	0.3536	0.3536	middle	0.5	0.25	0	1,-0.25;1,0.25;0.5,0.25	1.00
+us	engineering	aligned-out-even	0.5	0.25	45	0.3536	0.3536	right	-0.1666	0.25	0	0.5,0.25;-0.2825,0.25	0.50
+us	engineering	aligned-out-uneven	0.5	0.25	45	0.1768	0.1768	right	-0.1666	0.25	0	0.5,-0.25;0.5,0.25;-0.2825,0.25	0.50
+us	engineering	horizontal-baseline	1	0.25	0	1	0	middle	0.5	0.25	0	0.5,0;0.5,0;0.5,0;1,0.25;0,0.5	1.00
+us	engineering	vertical-baseline	1	0.25	90	0	1	middle	0.5	0.25	0	0.5,0;0.5,0;0.5,0;1,0.25;0,0.5	1.00
+us	engineering	ordinate-horizontal	0.5	0	0	0.5	0	left	0.5	0.25	0	0.5,0.25;0.5,0.125	0.50
+us	engineering	ordinate-vertical	0.5	0	90	0	0.5	left	0.5	0.25	90	0.5,0.25;0.5,0.125	0.50
+us	engineering	ordinate-multi-horizontal	1	0	0	1	0	left	1	0.25	0	0.5,0;0.5,0;0.5,0;1,0.25	1.00
+us	engineering	ordinate-multi-vertical	1	0	90	0	1	left	1	0.25	90	0.5,0;0.5,0;0.5,0;1,0.25	1.00
+us	engineering	radius	0.75	0.75	0	0.75	0.75	left	1	0.75	0	0.25,0	R 0.25
+us	engineering	radius-outside	0.75	0.75	0	0.75	0.75	left	1	0.75	0	0.25,0	R 0.25
+us	engineering	arc-radius	0.75	0.75	0	0.75	0.75	left	1	0.75	0	0.25,0	R 0.25
+us	engineering	diameter	0.75	0.75	0	0.75	0.75	left	1	0.75	0	0.25,0	Ø 0.50
+us	engineering	diameter-outside	0.75	0.75	0	0.75	0.75	left	1	0.75	0	0.25,0	Ø 0.50
+us	engineering	angle-center	1	0	0	1	0	middle	0.8642	0.8642	0	0,1;0.8642,0.8642;1,-0.0556	90.0°
+us	engineering	angle-even	1	0	0	1	0	middle	0.8642	0.8642	0	0,1;0.8642,0.8642;1,-0.0556;0.25,-0.0556	90.0°
+us	engineering	angle-uneven	1	0	0	1	0	middle	0.9428	0.9428	0	0,1;0.9428,0.9428;1.1111,-0.0556	90.0°
+us	engineering	angle-outside	1	0	0	1	0	width	-0.1109	0.9938	0	0,1;-0.3845,0.9938;1,-0.0556	90.0°
+us	architectural	horizontal	1	0.25	0	1	0	middle	0.5	0.3445	0	1,0.25;0.5,0.25	1"
+us	architectural	vertical	1	0.25	90	0	1	middle	0.5	0.3445	90	1,0.25;0.5,0.25	1"
+us	architectural	horizontal-outside	0.5	0.25	0	0.5	0	right	-0.1666	0.25	0	0.5,0.25;-0.2894,0.25	1/2"
+us	architectural	vertical-outside	0.5	0.25	90	0	0.5	right	-0.1666	0.25	90	0.5,0.25;-0.2894,0.25	1/2"
+us	architectural	aligned-even	1	0.25	45	0.7071	0.7071	middle	0.5	0.3445	45	1,0.25;0.5,0.25	1"
+us	architectural	aligned-uneven	1	0.25	45	0.3536	0.3536	middle	0.5	0.3445	45	1,-0.25;1,0.25;0.5,0.25	1"
+us	architectural	aligned-out-even	0.5	0.25	45	0.3536	0.3536	right	-0.1666	0.25	45	0.5,0.25;-0.2894,0.25	1/2"
+us	architectural	aligned-out-uneven	0.5	0.25	45	0.1768	0.1768	right	-0.1666	0.25	45	0.5,-0.25;0.5,0.25;-0.2894,0.25	1/2"
+us	architectural	horizontal-baseline	1	0.25	0	1	0	middle	0.5	0.3445	0	0.5,0;0.5,0;0.5,0;1,0.25;0,0.5	1"
+us	architectural	vertical-baseline	1	0.25	90	0	1	middle	0.5	0.3445	90	0.5,0;0.5,0;0.5,0;1,0.25;0,0.5	1"
+us	architectural	ordinate-horizontal	0.5	0	0	0.5	0	left	0.5	0.25	0	0.5,0.25;0.5,0.125	1/2"
+us	architectural	ordinate-vertical	0.5	0	90	0	0.5	left	0.5	0.25	90	0.5,0.25;0.5,0.125	1/2"
+us	architectural	ordinate-multi-horizontal	1	0	0	1	0	left	1	0.25	0	0.5,0;0.5,0;0.5,0;1,0.25	1"
+us	architectural	ordinate-multi-vertical	1	0	90	0	1	left	1	0.25	90	0.5,0;0.5,0;0.5,0;1,0.25	1"
+us	architectural	radius	0.75	0.75	0	0.75	0.75	left	1	0.75	0	0.25,0	R 1/4"
+us	architectural	radius-outside	0.75	0.75	0	0.75	0.75	left	1	0.75	0	0.25,0	R 1/4"
+us	architectural	arc-radius	0.75	0.75	0	0.75	0.75	left	1	0.75	0	0.25,0	R 1/4"
+us	architectural	diameter	0.75	0.75	0	0.75	0.75	left	1	0.75	0	0.25,0	Ø 1/2"
+us	architectural	diameter-outside	0.75	0.75	0	0.75	0.75	left	1	0.75	0	0.25,0	Ø 1/2"
+us	architectural	angle-center	1	0	0	1	0	middle	0.8642	0.8642	0	0,1;0.8642,0.8642;1,-0.0556	90.0°
+us	architectural	angle-even	1	0	0	1	0	middle	0.8642	0.8642	0	0,1;0.8642,0.8642;1,-0.0556;0.25,-0.0556	90.0°
+us	architectural	angle-uneven	1	0	0	1	0	middle	0.9428	0.9428	0	0,1;0.9428,0.9428;1.1111,-0.0556	90.0°
+us	architectural	angle-outside	1	0	0	1	0	width	-0.1109	0.9938	0	0,1;-0.3845,0.9938;1,-0.0556	90.0°
+metric	engineering	horizontal	0.9842	0.2756	0	0.9842	0	middle	0.4921	0.3701	0	0.9842,0.2756;0.4921,0.2756	25.00
+metric	engineering	vertical	0.9842	0.2756	90	0	0.9842	middle	0.4921	0.3701	90	0.9842,0.2756;0.4921,0.2756	25.00
+metric	engineering	horizontal-outside	0.3937	0.2756	0	0.3937	0	right	-0.1666	0.2756	0	0.3937,0.2756;-0.3133,0.2756	10.00
+metric	engineering	vertical-outside	0.3937	0.2756	90	0	0.3937	right	-0.1666	0.2756	90	0.3937,0.2756;-0.3133,0.2756	10.00
+metric	engineering	aligned-even	0.9842	0.2756	45	0.696	0.696	middle	0.4921	0.3701	45	0.9842,0.2756;0.4921,0.2756	25.00
+metric	engineering	aligned-uneven	0.9842	0.2756	45	0.4176	0.4176	middle	0.4921	0.3701	45	0.9842,-0.1968;0.9842,0.2756;0.4921,0.2756	25.00
+metric	engineering	aligned-out-even	0.3937	0.2756	45	0.2784	0.2784	right	-0.1666	0.2756	45	0.3937,0.2756;-0.3133,0.2756	10.00
+metric	engineering	aligned-out-uneven	0.3937	0.2756	45	0.1392	0.1392	right	-0.1666	0.2756	45	0.3937,-0.1968;0.3937,0.2756;-0.3133,0.2756	10.00
+metric	engineering	horizontal-baseline	0.9842	0.2756	0	0.9842	0	middle	0.4921	0.3701	0	0.4921,0;0.4921,0;0.4921,0;0.9842,0.2756;0,0.5256	25.00
+metric	engineering	vertical-baseline	0.9842	0.2756	90	0	0.9842	middle	0.4921	0.3701	90	0.4921,0;0.4921,0;0.4921,0;0.9842,0.2756;0,0.5256	25.00
+metric	engineering	ordinate-horizontal	0.3937	0	0	0.3937	0	left	0.3937	0.1968	0	0.3937,0.1968;0.3937,0.0984	10.00
+metric	engineering	ordinate-vertical	0.3937	0	90	0	0.3937	left	0.3937	0.1968	90	0.3937,0.1968;0.3937,0.0984	10.00
+metric	engineering	ordinate-multi-horizontal	0.9842	0	0	0.9842	0	left	0.9842	0.1968	0	0.4921,0;0.4921,0;0.4921,0;0.9842,0.1968	25.00
+metric	engineering	ordinate-multi-vertical	0.9842	0	90	0	0.9842	left	0.9842	0.1968	90	0.4921,0;0.4921,0;0.4921,0;0.9842,0.1968	25.00
+metric	engineering	radius	0.7874	0.7874	0	0.7874	0.7874	left	0.9842	0.7874	0	0.1968,0	R 5.00
+metric	engineering	radius-outside	0.7874	0.7874	0	0.7874	0.7874	left	0.9842	0.7874	0	0.1968,0	R 5.00
+metric	engineering	arc-radius	0.7874	0.7874	0	0.7874	0.7874	left	0.9842	0.7874	0	0.1968,0	R 5.00
+metric	engineering	diameter	0.7874	0.7874	0	0.7874	0.7874	left	0.9842	0.7874	0	0.1968,0	Ø10.00
+metric	engineering	diameter-outside	0.7874	0.7874	0	0.7874	0.7874	left	0.9842	0.7874	0	0.1968,0	Ø10.00
+metric	engineering	angle-center	0.5906	0	0	0.5905	0	middle	0.8531	0.8531	0	0,0.7874;0.8531,0.8531;0.9842,-0.0556	90.0°
+metric	engineering	angle-even	0.5906	0	0	0.5905	0	middle	0.8531	0.8531	0	0,0.7874;0.8531,0.8531;0.9842,-0.0556;0.1968,-0.0787	90.0°
+metric	engineering	angle-uneven	0.5906	0	0	0.5905	0	middle	0.7925	0.7925	0	0,0.7874;0.7925,0.7925;0.8985,-0.0556	90.0°
+metric	engineering	angle-outside	0.5906	0	0	0.5905	0	width	-0.1109	0.978	0	0,0.7874;-0.3845,0.978;0.9842,-0.0556	90.0°

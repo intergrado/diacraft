@@ -12,7 +12,7 @@ use std::sync::Arc;
 use craft_atomic::WriteOptions;
 
 use super::folder::{MyShapesPlace, MyShapesRule, my_shapes_dir};
-use super::{KeptIn, MAX_LISTED, MemoryStore, MyShapesError, MyShapesFile, MyShapesName, MyShapesStore, order};
+use super::{KeptIn, MAX_LISTED, MemoryStore, MyShapesError, MyShapesFile, MyShapesName, MyShapesStore, keep_at_most, order};
 
 /// The most entries of the folder a listing looks at: a folder somebody filled with files is not read to its end.
 const MAX_SCANNED: usize = 16_384;
@@ -68,7 +68,7 @@ impl MyShapesStore for DesktopStore {
             }
         }
         order(&mut files);
-        files.truncate(MAX_LISTED);
+        keep_at_most(&mut files, MAX_LISTED);
         Ok(files)
     }
 

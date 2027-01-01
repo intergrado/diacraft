@@ -22,7 +22,7 @@ pub use diacraft_proof::Load as DictionaryLoad;
 pub use diacraft_proof::{English, installed_packs_dir};
 pub use dictionaries::Changed;
 pub use editor::{EditorCheck, EditorFinding, LIVE_CHECK_BYTES};
-pub use edits::{Aim, Replaced};
+pub use edits::{Aim, Replaced, shown_text_nth};
 pub use state::{Counts, ProfileSink, Proofing, ProofingSetup};
 pub use walk::{Ask, Found, MAX_SHAPES_PER_CALL, MAX_WALK_BYTES, MIN_WALK_BYTES, Position, Walked};
 

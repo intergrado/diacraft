@@ -6,8 +6,8 @@
 //! * Our rule, M11's Add and Remove rows: a group of check boxes or radio buttons shows as many rows as its `User.Count` (1 to 4) says, the rows past it hidden.
 
 use super::kit::{self, Bx, Kit, Member, Span, Style, WHOLE, field, fill, fill_when, hide, line, noline, part, pill, rect, rounded};
-use super::look::{Wf, Words};
-use crate::stencil::family_general::figure::{Path, Seg, f, h, w};
+use super::look::{FieldPart, Wf, Words};
+use crate::stencil::family_general::figure::{Path, Seg, f, h, mm_member, w};
 
 const fn s(a: f64, b: f64) -> Span {
     Span::S(a, b)
@@ -371,7 +371,14 @@ fn slider(k: &mut Kit, range: bool) {
         ..part("Filled", WHOLE, vec![rect(0.0, 0.0, 1.0, 1.0)])
     };
     k.add(noline(fill(filled, kit::DARK)));
-    let size = crate::stencil::family_general::figure::mm_member(4.5);
+    if range {
+        // The values stand under the thumbs, before them in the drawing order, so that the group's last part, which typing goes to, stays a thumb.
+        let sign = if k.wf.kind().starts_with("percentage") { "%" } else { "" };
+        for (name, row, shown) in [("Value 1", "Row_1", "70"), ("Value 2", "Row_2", "24")] {
+            slider_value(k, name, &at(row), shown, sign);
+        }
+    }
+    let size = mm_member(4.5);
     let thumb = |name: &'static str, row: &str| {
         fill(Member { frame: Some([at(row), format!("{h}*0.5"), size.clone(), size.clone()]), ..part(name, WHOLE, vec![kit::disc()]) }, kit::PAPER)
     };
@@ -381,6 +388,16 @@ fn slider(k: &mut Kit, range: bool) {
     } else {
         k.add(thumb("Thumb", "Row_1"));
     }
+}
+
+/// A value of a range slider under its thumb at `at`: the place of the handle as a share of the width, 0 to 100 without decimals, then `sign`. `shown` is what it reads on drop,
+/// where the handles stand at 0.696 and 0.239 of the width.
+fn slider_value(k: &mut Kit, name: &'static str, at: &str, shown: &'static str, sign: &'static str) {
+    let (w, h) = (kit::g("Width"), kit::g("Height"));
+    let frame = [at.to_owned(), format!("{h}*0.5-{}", mm_member(4.25)), mm_member(10.0), mm_member(4.0)];
+    let member = Member { frame: Some(frame), ..kit::label(name, WHOLE, "", 8.0) };
+    let value = FieldPart { after: sign, ..field(format!("ROUND(100*{at}/MAX({w},0.001),0)"), shown) };
+    k.fields(member, vec![value], Style::TEXT);
 }
 
 /// The tree list: a parent, a child and its sub children, indented by level with expand marks; Add and Remove Item show one more or one fewer sub child, and the collapsed list

@@ -1,0 +1,38 @@
+# Translations of a help topic: context, English and translation, separated by tabs.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the French note of docs/translating.md and by i18n/app/locales/fr/glossary.tsv.
+# No other program's translated help, window or documentation was read. The names of stencils and of the folders of More Shapes stay as the window shows them.
+title	Software stencils: U to Y	Gabarits Logiciels : U à Y
+summary	Shapes for software diagrams: UML class, sequence, use case and state diagrams, data flows, program structure, and windows with buttons, menus and icons.	Des formes pour les diagrammes de logiciel : classes, séquences, cas d’utilisation et états UML, flux de données, structure de programme, et fenêtres avec boutons, menus et icônes.
+keywords	software, uml, class diagram, sequence diagram, use case, actor, activity, state machine, component, deployment, communication, data flow, dfd, gane-sarson, yourdon, com, ole, enterprise, structure chart, memory, stack, array, pointer, window, dialog, toolbar, button, cursor	logiciel, uml, diagramme de classes, diagramme de séquence, cas d’utilisation, acteur, activité, machine à états, composant, déploiement, communication, flux de données, dfd, gane-sarson, yourdon, com, ole, entreprise, structure de programme, mémoire, pile, tableau, pointeur, fenêtre, boîte de dialogue, barre d’outils, bouton, curseur
+description	U to Y: Every shape in DiaCraft's Software stencils, for software design and UML diagrams: a picture of each stencil and the names of all its shapes.	U à Y : toutes les formes des gabarits Logiciels de DiaCraft, pour concevoir logiciels et diagrammes UML : une image par gabarit et le nom de ses formes.
+para	Draw how a program is built, how its data moves or how its windows look. Start with [UML Class](stencil:uml-class) or with the template **UML Class** in File, New; each UML stencil has a template of its name. [UML, database and data flow shapes](topic:uml-and-database) explains the lines. For windows and forms, see [Draw wireframes of windows, web pages and phone screens](topic:wireframes).	Montrez comment un programme est construit, comment ses données circulent ou à quoi ressemblent ses fenêtres. Commencez par [UML Class](stencil:uml-class) ou par le modèle **Classe UML** dans Fichier, Nouveau ; chaque gabarit UML a un modèle qui porte son nom. La rubrique [UML, bases de données et flux de données](topic:uml-and-database) explique les lignes. Pour les fenêtres et les formulaires, voir [Dessiner des maquettes d’écrans et de pages web](topic:wireframes).
+heading	UML Activity	UML Activity
+para	9 shapes. [Open this stencil](stencil:uml-activity)	9 formes. [Ouvrir ce gabarit](stencil:uml-activity)
+alt	Shapes of UML Activity	Formes du gabarit UML Activity
+heading	UML Class	UML Class
+para	19 shapes. [Open this stencil](stencil:uml-class)	19 formes. [Ouvrir ce gabarit](stencil:uml-class)
+alt	Shapes of UML Class	Formes du gabarit UML Class
+heading	UML Communication	UML Communication
+para	5 shapes. [Open this stencil](stencil:uml-communication)	5 formes. [Ouvrir ce gabarit](stencil:uml-communication)
+alt	Shapes of UML Communication	Formes du gabarit UML Communication
+heading	UML Component	UML Component
+para	11 shapes. [Open this stencil](stencil:uml-component)	11 formes. [Ouvrir ce gabarit](stencil:uml-component)
+alt	Shapes of UML Component	Formes du gabarit UML Component
+heading	UML Deployment	UML Deployment
+para	21 shapes. [Open this stencil](stencil:uml-deployment)	21 formes. [Ouvrir ce gabarit](stencil:uml-deployment)
+alt	Shapes of UML Deployment	Formes du gabarit UML Deployment
+heading	UML Sequence	UML Sequence
+para	19 shapes. [Open this stencil](stencil:uml-sequence)	19 formes. [Ouvrir ce gabarit](stencil:uml-sequence)
+alt	Shapes of UML Sequence	Formes du gabarit UML Sequence
+heading	UML State Machine	UML State Machine
+para	8 shapes. [Open this stencil](stencil:uml-state)	8 formes. [Ouvrir ce gabarit](stencil:uml-state)
+alt	Shapes of UML State Machine	Formes du gabarit UML State Machine
+heading	UML Use Case	UML Use Case
+para	10 shapes. [Open this stencil](stencil:uml-usecase)	10 formes. [Ouvrir ce gabarit](stencil:uml-usecase)
+alt	Shapes of UML Use Case	Formes du gabarit UML Use Case
+heading	Web and Media Icons	Web and Media Icons
+para	36 shapes. [Open this stencil](stencil:ui-web-media-icons)	36 formes. [Ouvrir ce gabarit](stencil:ui-web-media-icons)
+alt	Shapes of Web and Media Icons	Formes du gabarit Web and Media Icons
+heading	Yourdon and Coad Notation	Yourdon and Coad Notation
+para	4 shapes. [Open this stencil](stencil:yourdon-coad)	4 formes. [Ouvrir ce gabarit](stencil:yourdon-coad)
+alt	Shapes of Yourdon and Coad Notation	Formes du gabarit Yourdon and Coad Notation

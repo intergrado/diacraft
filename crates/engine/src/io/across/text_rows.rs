@@ -10,27 +10,15 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use diacraft_doc::restamp::{GivenRow, restamp};
 use diacraft_doc::root_text::{complete_row_valued, odf_row_value, row_lacks, rows_are_ours_to_state};
-use diacraft_doc::{
-    CellAddr, Document, HeldStyleValue, MAX_SHAPE_DEPTH, OdfShape, OdfTextStyle, Owner, Passthrough, RawAttrs, Resolver, Row, RowKey, Shape,
-    ShapeList, ShapeRef, SheetRef, Stamp, Text, TextGroup, TextPart, Value, stamp_text_group, stamp_text_row,
-};
+use diacraft_doc::{CellAddr, Document, MAX_SHAPE_DEPTH, OdfShape, Owner, Resolver, Row, RowKey, Shape, ShapeList, ShapeRef, SheetRef};
 
 use super::hold::{put_on_master, put_on_page};
 use super::{MAX_STEPS, TOO_BIG};
 
 /// The sections whose rows past the first are made whole.
 const TEXT_SECTIONS: [&str; 2] = ["Character", "Paragraph"];
-
-/// A row of a shape's text that was given cells, as it was read and as it is now.
-struct Completed {
-    /// Whether it is a `Paragraph` row (and not a `Character` one).
-    paragraph: bool,
-    old: Arc<Row>,
-    new: Row,
-    /// The stamp of `new` as a whole row (made once: a style that stands on the row is stamped by it).
-    stamp: Stamp,
-}
 
 /// One more step of the walk, refused past [`MAX_STEPS`].
 fn step(steps: &mut u64, by: u64) -> Result<(), &'static str> {
@@ -59,143 +47,12 @@ fn text_rows_of(shape: &Shape) -> Vec<(bool, Arc<Row>)> {
     rows
 }
 
-/// Whether `row`, as it was read, states anything in `group` through the cells that write its attributes: the alignment through `HorzAlign` alone (`Flags` is its own group, the writing mode), the
-/// underline through `DblUnderline` or the underline bit of `Style` (a `Style` with the bit clear writes none), and every other group through any of its cells. A cell that is not a plain number
-/// is taken to state.
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "the style bits are checked to 0 to 2^32 just before and cut toward zero"
-)]
-fn stated(row: &Row, group: TextGroup) -> bool {
-    let has = |name: &str| row.cells.contains_key(name);
-    match group {
-        TextGroup::HorzAlign => has("HorzAlign"),
-        TextGroup::Underline => {
-            has("DblUnderline")
-                || row.cells.get("Style").is_some_and(|cell| match cell.value.as_ref().and_then(Value::number) {
-                    Some(bits) => !(0.0..4_294_967_296.0).contains(&bits) || (bits as u32) & 4 != 0,
-                    None => true,
-                })
-        }
-        other => other.cells().iter().any(|name| has(name)),
-    }
-}
-
-/// What stands on a row of the text of an `.odg`: **the held styles beside the paragraphs and runs the file named** (`diacraft_doc::OdfTextStyle`) are stamped by the cells of the row they were
-/// read with, and a writer keeps one only while the row it finds is that row. A row that is given cells is another row to the stamp, so the styles beside it are stamped again by
-/// the row it now is: **the cells given are the ones the format already said by saying nothing**, and the held style is still what the file stated. Each group the cells given belong to, and for
-/// which the style held no value, holds a value of no attribute, which is the statement "the file stated none of this group", so that a writer does not write a cell given as a
-/// statement the file never made (a line height of 120% on a paragraph that had none).
-///
-/// A paragraph stands on the row its marker names ([`paragraph_rows`]), while the style is stamped by that row. Any other style is told to stand on a row by the stamp of the row it was read with
-/// ([`rows_by_stamp`]). (A row with no cell, which stamps as every row that is not there, is none a style can be told to stand on, and the style is left as it is.)
-fn restamp(text: &mut Arc<Text>, done: &[Completed], rows: &[(bool, Arc<Row>)], steps: &mut u64) -> Result<(), &'static str> {
-    if text.ext.get().is_none_or(|data| data.odf.paragraphs.is_empty()) {
-        return Ok(());
-    }
-    // The place of each completed row in `done`, by the row as it was read (one lookup for each row below, and not a scan of `done`).
-    let place_of: HashMap<(bool, *const Row), usize> = done.iter().enumerate().map(|(at, d)| ((d.paragraph, Arc::as_ptr(&d.old)), at)).collect();
-    let completed = |paragraph: bool, row: &Arc<Row>| place_of.get(&(paragraph, Arc::as_ptr(row))).copied().filter(|_| !row.cells.is_empty());
-    let stands_for = rows_by_stamp(done, rows, completed, steps)?;
-    let completed_for = |paragraph: bool, stamp: Option<Stamp>| done.get(stands_for.get(&(paragraph, stamp?)).copied().flatten()?);
-    // Each `Paragraph` row by its number, with its stamp as it was read (made once: many paragraphs stand on one row).
-    let numbered =
-        rows.iter().filter(|(paragraph, _)| *paragraph).filter_map(|(_, row)| Some((row.ix?, (stamp_text_row(row), completed(true, row)))));
-    let by_number: HashMap<u32, (Stamp, Option<usize>)> = numbered.collect();
-    let on_rows = paragraph_rows(text, steps)?;
-    let put = |style: &mut OdfTextStyle, row: Option<&Completed>, steps: &mut u64| -> Result<(), &'static str> {
-        step(steps, 1u64.saturating_add(style.held.len() as u64))?;
-        if let Some(row) = row {
-            step(steps, TextGroup::ALL.len() as u64)?;
-            for value in style.held.iter_mut().filter(|v| v.group.is_paragraph() == row.paragraph) {
-                if value.stamp == Some(stamp_text_group(&row.old, value.group)) {
-                    value.stamp = Some(stamp_text_group(&row.new, value.group));
-                }
-            }
-            for group in TextGroup::ALL.iter().copied().filter(|g| g.is_paragraph() == row.paragraph) {
-                let now = stamp_text_group(&row.new, group);
-                // A group the row stated before (an alignment that is `justify`, which no held value spells) is written from its cells as it was.
-                if stamp_text_group(&row.old, group) != now && !stated(&row.old, group) && !style.held.iter().any(|v| v.group == group) {
-                    style.held.push(HeldStyleValue { group, stamp: Some(now), attrs: RawAttrs::default(), kept: Passthrough::new() });
-                }
-            }
-            style.stamp = Some(row.stamp);
-        }
-        // The values a paragraph holds for its own text are stamped by the whole `Character` row of that text.
-        for value in &mut style.held {
-            if let Some(row) = completed_for(false, value.stamp) {
-                value.stamp = Some(row.stamp);
-            }
-        }
-        Ok(())
-    };
-    for (at, paragraph) in Arc::make_mut(text).ext.make_mut().odf.paragraphs.iter_mut().enumerate() {
-        let stamp = paragraph.style.stamp;
-        let named = on_rows.get(at).and_then(|ix| by_number.get(ix)).filter(|(read, _)| stamp == Some(*read));
-        let row = named.map_or_else(|| completed_for(true, stamp), |(_, place)| done.get((*place)?));
-        put(&mut paragraph.style, row, steps)?;
-        for run in &mut paragraph.runs {
-            let row = completed_for(false, run.style.stamp);
-            put(&mut run.style, row, steps)?;
-        }
-    }
-    Ok(())
-}
-
-/// The completed row (its place in `done`) that each stamp of a row, as it was read, stands for. **Rows of the same cells have one stamp**: it stands for the first of them where all were given the
-/// same cells, and for none (`None`) where one was not, or was given others.
-fn rows_by_stamp(
-    done: &[Completed],
-    rows: &[(bool, Arc<Row>)],
-    completed: impl Fn(bool, &Arc<Row>) -> Option<usize>,
-    steps: &mut u64,
-) -> Result<HashMap<(bool, Stamp), Option<usize>>, &'static str> {
-    let now = |at: Option<usize>| at.and_then(|at| done.get(at)).map(|row| row.stamp);
-    let mut stands_for: HashMap<(bool, Stamp), Option<usize>> = HashMap::new();
-    for (paragraph, row) in rows {
-        step(steps, 1)?;
-        let place = completed(*paragraph, row);
-        let first = stands_for.entry((*paragraph, stamp_text_row(row))).or_insert(place);
-        if now(*first) != now(place) {
-            *first = None;
-        }
-    }
-    Ok(stands_for)
-}
-
-/// The `Paragraph` row each paragraph of `text` is on: the one its last marker names where its first character, or the line break that ends it, stands (row 0 before any marker).
-fn paragraph_rows(text: &Text, steps: &mut u64) -> Result<Vec<u32>, &'static str> {
-    let (mut on, mut open) = (0u32, false);
-    let mut rows = Vec::new();
-    for part in &text.parts {
-        step(steps, 1)?;
-        match part {
-            TextPart::Pp(ix) => on = *ix,
-            TextPart::Chars(chars) | TextPart::Fld { text: chars, .. } => {
-                for line in chars.split_inclusive('\n') {
-                    if !open {
-                        step(steps, 1)?;
-                        rows.push(on);
-                    }
-                    open = !line.ends_with('\n');
-                }
-            }
-            _ => {}
-        }
-    }
-    if !open {
-        rows.push(on);
-    }
-    Ok(rows)
-}
-
 /// The shape at `at` with the text rows past the first given the cells they lack and take from nowhere else. → the copy, when a row changed.
 fn fitted(res: &Resolver<'_>, shape: &Shape, at: &ShapeRef, steps: &mut u64) -> Result<Option<Shape>, &'static str> {
     let sheet = SheetRef::Shape(at.clone());
     let odg = is_odg_text(shape);
     let mut own: Option<Shape> = None;
-    let mut done: Vec<Completed> = Vec::new();
+    let mut done: Vec<GivenRow> = Vec::new();
     for (place, section) in shape.sheet.sections.iter().enumerate() {
         let name = section.name.as_str();
         if !TEXT_SECTIONS.contains(&name) || section.ix.is_some() || section.del {
@@ -224,7 +81,7 @@ fn fitted(res: &Resolver<'_>, shape: &Shape, at: &ShapeRef, steps: &mut u64) -> 
             let Some(section_mut) = sheet_mut.sections.get_mut(place) else { continue };
             let section_mut = Arc::make_mut(section_mut);
             if let Some(slot) = section_mut.rows.get_mut(row_at) {
-                done.push(Completed { paragraph: name == "Paragraph", old: Arc::clone(row), stamp: stamp_text_row(&made), new: made.clone() });
+                done.push(GivenRow::of(name == "Paragraph", row, made.clone()));
                 *slot = Arc::new(made);
             }
         }
@@ -235,9 +92,32 @@ fn fitted(res: &Resolver<'_>, shape: &Shape, at: &ShapeRef, steps: &mut u64) -> 
         && let Some(copy) = own.as_mut()
         && let Some(text) = copy.text.as_mut()
     {
-        restamp(text, &done, &text_rows_of(shape), steps)?;
+        restamp(text, &done, &text_rows_of(shape), &mut |by| step(steps, by))?;
     }
     Ok(own)
+}
+
+/// The shape `now`, which is the shape `was` with other colours in its `Character` rows ([`super::automatic_letters`]), with the held styles of its text on the rows as they are now: a copy, or `None` for
+/// a text of no `.odg` and one whose rows are the same.
+pub(super) fn recoloured(was: &Shape, now: &Shape, steps: &mut u64) -> Result<Option<Shape>, &'static str> {
+    if Arc::ptr_eq(&was.sheet, &now.sheet) || now.text.is_none() || !is_odg_text(now) {
+        return Ok(None);
+    }
+    let rows = text_rows_of(was);
+    let of_now: HashMap<u32, Arc<Row>> =
+        text_rows_of(now).into_iter().filter(|(paragraph, _)| !paragraph).filter_map(|(_, row)| Some((row.ix?, row))).collect();
+    step(steps, (rows.len() as u64).saturating_add(of_now.len() as u64))?;
+    let characters = rows.iter().filter(|(paragraph, _)| !paragraph).map(|(_, row)| row);
+    let changed = characters.filter_map(|row| Some((row, of_now.get(&row.ix?)?))).filter(|(row, new)| !Arc::ptr_eq(row, new));
+    let done: Vec<GivenRow> = changed.map(|(row, new)| GivenRow::of(false, row, Row::clone(new))).collect();
+    if done.is_empty() {
+        return Ok(None);
+    }
+    let mut own = Shape::clone(now);
+    if let Some(text) = own.text.as_mut() {
+        restamp(text, &done, &rows, &mut |by| step(steps, by))?;
+    }
+    Ok(Some(own))
 }
 
 /// The shapes of `list` (the shapes of `owner` at `path`) with their text rows given what they lack, group members included. → the list, when a shape changed.

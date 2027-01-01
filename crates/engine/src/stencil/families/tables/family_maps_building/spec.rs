@@ -18,7 +18,7 @@ pub(super) struct Handle {
 }
 
 /// A master that sizes itself from its Shape Data, with least sizes (item 7): the rows that set its width and its height, the size in drawing units it stands for
-/// (millimetres, the rows' defaults) and the least size it keeps (millimetres, the size the blank page showed).
+/// (millimetres, the rows' defaults) and the least size it keeps (millimetres).
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Sized {
     pub width_row: &'static str,
@@ -27,6 +27,9 @@ pub(super) struct Sized {
     pub least_mm: (f64, f64),
     /// The size of the US variant, in inches of drawing units, where the spec records one.
     pub us_in: Option<(f64, f64)>,
+    /// The least size holds the Shape Data, and the factor of the drop scale scales the side after it, so a page without a scale takes the size on paper. Else the least size is the
+    /// least a page shows.
+    pub least_on_data: bool,
 }
 
 /// The finisher's facts of one master.

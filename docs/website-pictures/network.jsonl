@@ -1,0 +1,10 @@
+{"command":"file.new","params":{"units":"us"}}
+{"command":"shape.drop","params":{"master":"rectangle","stencil":"basic","page":1,"x":2,"y":6}}
+{"command":"shape.drop","params":{"master":"rectangle","stencil":"basic","page":1,"x":5,"y":6}}
+{"command":"shape.drop","params":{"master":"rectangle","stencil":"basic","page":1,"x":8,"y":6}}
+{"command":"shape.set_text","params":{"id":1,"text":"Internet"}}
+{"command":"shape.set_text","params":{"id":2,"text":"Firewall"}}
+{"command":"shape.set_text","params":{"id":3,"text":"Office network"}}
+{"command":"connector.add","params":{"from":{"id":1},"to":{"id":2}}}
+{"command":"connector.add","params":{"from":{"id":2},"to":{"id":3}}}
+{"command":"file.export","params":{"path":"network.drawio"}}

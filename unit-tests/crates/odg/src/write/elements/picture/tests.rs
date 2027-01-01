@@ -1,6 +1,6 @@
 use super::*;
 
-const PNG: PictureType = PictureType { media: "image/png", ext: "png" };
+const PNG: PictureType<'static> = PictureType { media: "image/png", ext: "png" };
 
 fn arc(bytes: &[u8]) -> Arc<[u8]> {
     Arc::from(bytes)
@@ -51,8 +51,10 @@ fn a_picture_is_told_by_its_first_bytes_and_by_nothing_else() {
     assert_eq!(t(&[0xD7, 0xCD, 0xC6, 0x9A, 0, 0]), Some(("image/wmf", "wmf")));
     assert_eq!(t(br#"<svg xmlns="http://www.w3.org/2000/svg"/>"#), Some(("image/svg+xml", "svg")));
     assert_eq!(t(b"RIFF\0\0\0\0WEBPVP8L"), Some(("image/webp", "webp")));
-    // Near misses and other formats are none: too short, the wrong byte, the signature at another place, TIFF, a cut SVG, another XML.
-    for none in [&b""[..], b"GIF", b"B", &[0xFF, 0xD7], &[0x89, b'P', b'N'], b"<svg xmlns=", b"II*\0\x08\0\0\0", b"<html/>"] {
+    assert_eq!(t(b"II*\0\x08\0\0\0"), Some(("image/tiff", "tif")));
+    assert_eq!(t(b"MM\0*\0\0\0\x08"), Some(("image/tiff", "tif")));
+    // Near misses and other formats are none: too short, the wrong byte, the signature at another place, a cut SVG, another XML.
+    for none in [&b""[..], b"GIF", b"B", &[0xFF, 0xD7], &[0x89, b'P', b'N'], b"<svg xmlns=", b"II*", b"II\0*", b"<html/>"] {
         assert_eq!(t(none), None, "{none:?}");
     }
     let mut late = vec![0u8; 41];
@@ -182,7 +184,7 @@ fn package_of(entries: &[(&str, Vec<u8>)], rows: &[(&str, &str)]) -> Vec<u8> {
 }
 
 fn new_picture(name: &str, bytes: &[u8], media: &'static str) -> NewPicture {
-    NewPicture { name: name.to_owned(), bytes: arc(bytes), media }
+    NewPicture { name: name.to_owned(), bytes: arc(bytes), media: Arc::from(media), back: false }
 }
 
 /// The names are tried once each over the save: the cursor only moves on, so the looks in the set are the names the package holds that are in the way, once, and one for each

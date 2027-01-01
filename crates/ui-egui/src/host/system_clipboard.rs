@@ -14,6 +14,7 @@ mod label_text;
 mod offer;
 mod paste_offer;
 mod picture;
+mod plain_read;
 mod read_time;
 mod special;
 mod window;
@@ -34,10 +35,11 @@ pub(crate) use special::paste_format_words;
 use std::sync::Arc;
 
 use diacraft_clipboard::{Item, Written};
-use diacraft_engine::external::External;
+use diacraft_engine::external::{External, Kind};
+use plain_read::PlainRead;
 
 use crate::app::DiacraftApp;
-pub(crate) use window::{Ask, Board, Cut, PageCopy, SystemCopy};
+pub(crate) use window::{Ask, Board, Cut, PageCopy, ReadyCopy, SystemCopy};
 
 /// What the system clipboard holds, as a host found it (`Session::receive_clipboard` says what a paste does with it).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -58,6 +60,9 @@ pub enum ShapesOffer {
     External(Arc<External>),
     /// What another program put there, refused or holding nothing DiaCraft pastes, in words.
     Refused(String),
+    /// A diagram another program put there, whose library shapes need stencils whose files the browser has not got (`window/waiting.rs`): the window keeps the bytes and kind of this one format,
+    /// within the kind's cap, and reads it again when they have come.
+    Waits { kind: Kind, bytes: Arc<[u8]>, stencils: Vec<&'static str> },
 }
 
 /// How a put began.
@@ -99,6 +104,17 @@ pub trait SystemClipboard {
     /// Starts a read of the shapes the clipboard holds; `trust_own`: the window holds the very copy it last put there, so that the clipboard's word that it holds
     /// it still ([`ShapesOffer::Own`]) is enough. `None` when this host cannot read: the window pastes its session's copy.
     fn read_shapes(&mut self, trust_own: bool, wake: Wake) -> Option<Box<dyn PendingOffer>>;
+
+    /// Starts a read of what a paste into an open text just held, for the look of its words: a desktop reads its clipboard, and a page reads what its paste
+    /// event held, which is all it has. With `plain` (Shift+Command+V on a Mac) only the words are read, by the read of Unformatted Unicode Text. `None`
+    /// when there is nothing to read.
+    fn read_text_paste(&mut self, plain: bool, wake: Wake) -> Option<Box<dyn PendingOffer>> {
+        if !plain {
+            return self.read_shapes(false, wake);
+        }
+        let read = self.read_format(PasteFormat::Text, None, wake)?;
+        Some(Box::new(PlainRead(read)))
+    }
 
     /// Whether this host lists the formats the clipboard holds and reads one of them alone, for Paste Special: not a host that cannot (the browser's).
     fn lists_formats(&self) -> bool {

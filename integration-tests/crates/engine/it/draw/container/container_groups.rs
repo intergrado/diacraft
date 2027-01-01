@@ -11,7 +11,7 @@ use serde_json::{Value as Json, json};
 
 use crate::draw::container::classifier_lists::dropped;
 use crate::draw::container::container::{add_container, members, order, ties, two_in_a_container};
-use crate::draw::container::swimlane::{codes, made};
+use crate::draw::container::lanes::swimlane::{codes, made};
 use crate::draw::group::group::{assert_same_picture, render};
 use crate::draw::shapes::edit::{doc, drop_shape, id_of};
 use crate::support::odg_build::Dir;
@@ -430,9 +430,7 @@ fn no_tie_names_a_shape_that_an_operation_a_layer_or_a_group_took_away() {
             _ => json!({"ids": [a, b]}),
         };
         run(&mut s, command, params);
-        // Subtract keeps its first shape and takes the others.
-        let went = if command == "shape.subtract" { b } else { round };
-        assert!(!every_shape(doc(&s)).contains(&went), "{command}: shape {went} went");
+        assert!(!every_shape(doc(&s)).contains(&round), "{command}: shape {round} went");
         assert!(every_shape(doc(&s)).contains(&c));
         assert_ties_are_whole(doc(&s), command);
         assert_undone_and_saved(&mut s, &before, command);

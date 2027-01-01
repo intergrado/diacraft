@@ -23,6 +23,8 @@ const NAMED_BY_EVERY_PROPERTY: &str = concat!(
     r#"<draw:marker draw:name="m"/>"#
 );
 
+const GR1_UNDER_BASE: &str = r#"<style:style style:name="gr1" style:family="graphic" style:parent-style-name="Base"/>"#;
+
 /// The items a row costs, from the sizes of the model's types (the reader's rule, `read.rs`): the row behind an `Arc`, and the node of
 /// eleven cells a map allocates for its first cell, at 64 bytes an item.
 fn row_items() -> u64 {
@@ -45,7 +47,7 @@ pub(crate) fn priced(need: u64) -> u64 {
 }
 
 /// The items a page costs beside its cells, its attributes and its extension slot, from the sizes of the model's types: the page and its sheet behind
-/// their `Arc`s, its two names and the names of its master page and layout, its place in the document's list of pages and in the index of the read.
+/// their `Arc`s, its two names and the names of its master page and layout, its place in the lists of pages and of the read, and two nodes more of cells.
 pub(crate) fn page_items() -> u64 {
     priced(
         held(16 + size_of::<diacraft_doc::Page>())
@@ -53,7 +55,7 @@ pub(crate) fn page_items() -> u64 {
             + 4 * held(16)
             + slot(size_of::<Arc<diacraft_doc::Page>>())
             + slot(size_of::<diacraft_odg::PageShapes>()),
-    )
+    ) + 2 * (16 + 11 * (size_of::<diacraft_doc::CellName>() + size_of::<diacraft_doc::Cell>())).div_ceil(64) as u64
 }
 
 /// A PNG's signature and then zeros.
@@ -238,22 +240,22 @@ fn a_dash_of_more_marks_than_a_pattern_has_makes_no_runs() {
             .read()
     };
     let (doc, report) = dash(r#"draw:dots1="10000000""#);
-    assert_eq!(text(cell(only(&doc), "LinePattern")), "2", "the stand-in");
+    assert_eq!(text(cell(only(&doc), "LinePattern")), "9", "the stand-in");
     assert_eq!(report.work.path_units, 0);
     let (doc, report) = dash(r#"draw:dots1="0""#);
-    assert_eq!(text(cell(only(&doc), "LinePattern")), "2", "no marks: the stand-in");
+    assert_eq!(text(cell(only(&doc), "LinePattern")), "9", "a count of 0 beside a length counts as 1");
     assert_eq!(report.work.path_units, 0);
     // One mark: its two runs, a mark and a gap, walked.
     let (doc, report) = dash(r#"draw:dots1="1""#);
     assert_eq!(text(cell(only(&doc), "LinePattern")), "9");
     assert_eq!(report.work.path_units, 2);
-    // Lengths in points on a line of no weight cannot be weights: no runs, and the stand-in.
+    // Lengths in points on a line of no weight: no runs; the stand-in takes them over the 0.25 pt that a weight of 0 is drawn with (1).
     let (doc, report) = Drawing::a4()
         .common(r#"<draw:stroke-dash draw:name="D" draw:dots1="1" draw:dots1-length="3pt" draw:distance="3pt"/>"#)
         .auto(r#"<style:style style:name="gr1" style:family="graphic"><style:graphic-properties draw:stroke="dash" draw:stroke-dash="D" svg:stroke-width="0cm"/></style:style>"#)
         .page(r#"<draw:rect draw:style-name="gr1" svg:width="1cm" svg:height="1cm"/>"#)
         .read();
-    assert_eq!(text(cell(only(&doc), "LinePattern")), "2");
+    assert_eq!(text(cell(only(&doc), "LinePattern")), "16");
     assert_eq!(report.work.path_units, 0);
 }
 
@@ -408,7 +410,8 @@ fn a_line_is_charged_its_shape_its_cells_and_its_six_rows() {
     // And its `.odg` data: the slot of the shape, the ends it was read with (a value and a list of four attributes) and its element (a value and a one-element list).
     let held = (size_of::<diacraft_doc::Held>() as u64).div_ceil(64);
     let odf = (16 + size_of::<diacraft_doc::ExtData<diacraft_doc::OdfShape>>()).div_ceil(64) as u64 + 2 * held + (2 * 4 + 1) + (3 + 1);
-    let extra = line.work.items - empty.work.items - 4 * cells - (shape + 2 * section + 6 * row_items() + odf);
+    // A line that names no cap is given one (4): that is held (a value and a list of one attribute), and the cell is a second node of cells.
+    let extra = line.work.items - empty.work.items - 4 * cells - (shape + 2 * section + 6 * row_items() + odf + held + (2 + 1) + items(node));
     assert!(parsed > 0 && (2 * parsed..=2 * parsed + 24).contains(&extra), "{parsed} nodes, {extra} items");
 }
 
@@ -976,13 +979,12 @@ fn a_dash_gradient_marker_and_link_are_found_by_the_index_their_style_kept() {
     assert_eq!(text(cell(at(0), "LinePattern")), "9", "the dash D");
     assert_eq!(text(cell(at(0), "EndArrow")), "13", "DiaCraft's own marker");
     assert_eq!(text(cell(at(0), "BeginArrow")), "4", "another marker: the stand-in");
-    assert_eq!(text(cell(at(1), "LinePattern")), "2", "a dash nobody declared: the stand-in");
+    assert_eq!(text(cell(at(1), "LinePattern")), "10", "a dash nobody declared: the stand-in");
     assert_eq!(text(cell(at(1), "EndArrow")), "0");
     assert_eq!(text(cell(at(1), "BeginArrow")), "0", "an empty marker name: no line end");
     assert_eq!(text(cell(at(2), "FillGradientEnabled")), "1", "the gradient G");
     assert_eq!(report.warned("marker_not_found"), 1);
-    assert_eq!(report.kept("marker"), 1);
-    assert_eq!(report.kept("dash"), 1);
+    assert_eq!((report.kept("marker"), report.kept("dash")), (1, 2), "`D` names no cap, so its round form is no exact match either");
 }
 
 #[test]
@@ -1036,24 +1038,28 @@ fn family_ending(len: usize, last: char) -> String {
     family
 }
 
-/// `uses` shape-style pairs that each compare two font faces: the common paragraph style `Base` names the face `FA` (family `a`), each of
-/// `uses` automatic paragraph styles, children of `Base`, names the face `FB` (family `b`), and one graphic style is paired with each.
+/// `uses` shape-style pairs that each compare two font faces: the common graphic style `Base` names the face `FA` (family `a`), each of `uses` automatic paragraph
+/// styles names the face `FB` (family `b`), and `gr1`, an automatic graphic style under `Base`, is paired with each on a dimension line, where the style that a shape
+/// names for its text counts.
 fn face_pairs(a: &str, b: &str, uses: usize) -> Drawing {
     let mut d = Drawing::a4();
     d.fonts = format!(r#"<style:font-face style:name="FA" svg:font-family="{a}"/><style:font-face style:name="FB" svg:font-family="{b}"/>"#);
-    let paragraphs: String = (0..uses)
-        .map(|k| {
-            format!(
-                r#"<style:style style:name="P{k}" style:family="paragraph" style:parent-style-name="Base"><style:text-properties style:font-name="FB"/></style:style>"#
-            )
-        })
-        .collect();
-    let shapes: String =
-        (0..uses).map(|k| format!(r#"<draw:rect draw:style-name="gr1" draw:text-style-name="P{k}" svg:width="1cm" svg:height="1cm"/>"#)).collect();
-    d.common(r#"<style:style style:name="Base" style:family="paragraph"><style:text-properties style:font-name="FA"/></style:style>"#)
-        .auto(r#"<style:style style:name="gr1" style:family="graphic"/>"#)
-        .auto(&paragraphs)
-        .page(&shapes)
+    d.common(r#"<style:style style:name="Base" style:family="graphic"><style:text-properties style:font-name="FA"/></style:style>"#)
+        .auto(GR1_UNDER_BASE)
+        .auto(&paragraphs_on_fb(uses))
+        .page(&dimension_lines(uses))
+}
+
+/// The automatic paragraph styles `P0` to `P{uses - 1}`, each naming the face `FB`.
+fn paragraphs_on_fb(uses: usize) -> String {
+    (0..uses)
+        .map(|k| format!(r#"<style:style style:name="P{k}" style:family="paragraph"><style:text-properties style:font-name="FB"/></style:style>"#))
+        .collect()
+}
+
+/// `uses` dimension lines, each of the graphic style `gr1` with its own paragraph style.
+fn dimension_lines(uses: usize) -> String {
+    (0..uses).map(|k| format!(r#"<draw:measure draw:style-name="gr1" draw:text-style-name="P{k}" svg:x2="1cm"/>"#)).collect()
 }
 
 /// The family a shape's first run row names, if the shape writes one of its own.
@@ -1071,7 +1077,7 @@ fn two_font_families_of_equal_length_are_told_apart_by_their_values_and_not_read
         assert_eq!(report.work.compared_bytes, 0, "{uses} pairs");
         assert_eq!(report.work.cells_scanned, uses as u64, "{uses} pairs: the one cell, against the one in the other list");
     }
-    // The pair still gives the right answer: the child's family, which is not the common style's.
+    // The pair still gives the right answer: the paragraph style's family, which is not the common style's.
     let (doc, _) = face_pairs(&a, &b, 3).read();
     for at in 0..3 {
         assert_eq!(local_font(shape(&doc, 0, at)).as_deref(), Some(b.as_str()), "shape {at}");
@@ -1084,13 +1090,13 @@ fn a_family_equal_to_the_common_style_s_is_not_local_and_one_that_differs_in_its
     // either side of the cut, and the bytes read are the short ones' only.
     for len in [1, 2, 63, 64, 65, 66, 200, 4_096, MILLION] {
         let (a, b) = (family_ending(len, 'a'), family_ending(len, 'b'));
-        // Two faces declaring equal families, held in two places, are one value: the child's family is what the common style gives.
+        // Two faces declaring equal families, held in two places, are one value: the paragraph style's family is what the common style gives.
         let (doc, report) = face_pairs(&a, &a, 3).read();
         for at in 0..3 {
             assert_eq!(local_font(shape(&doc, 0, at)), None, "{len}: equal families, shape {at}");
         }
         assert_eq!(report.work.compared_bytes, 0, "{len}: one value is the same value");
-        // Two that differ in the last character are two values: the child's is written, and a text no longer than 64 bytes was read for it.
+        // Two that differ in the last character are two values: the paragraph style's is written, and a text no longer than 64 bytes was read for it.
         let (doc, report) = face_pairs(&a, &b, 3).read();
         for at in 0..3 {
             assert_eq!(local_font(shape(&doc, 0, at)).as_deref(), Some(b.as_str()), "{len}: different families, shape {at}");
@@ -1105,19 +1111,10 @@ fn a_family_equal_to_the_common_style_s_is_not_local_and_one_that_differs_in_its
 fn mixed_pairs(a: &str, b: &str, uses: usize) -> Drawing {
     let mut d = Drawing::a4();
     d.fonts = format!(r#"<style:font-face style:name="FB" svg:font-family="{b}"/>"#);
-    let paragraphs: String = (0..uses)
-        .map(|k| {
-            format!(
-                r#"<style:style style:name="P{k}" style:family="paragraph" style:parent-style-name="Base"><style:text-properties style:font-name="FB"/></style:style>"#
-            )
-        })
-        .collect();
-    let shapes: String =
-        (0..uses).map(|k| format!(r#"<draw:rect draw:style-name="gr1" draw:text-style-name="P{k}" svg:width="1cm" svg:height="1cm"/>"#)).collect();
-    d.common(&format!(r#"<style:style style:name="Base" style:family="paragraph"><style:text-properties fo:font-family="{a}"/></style:style>"#))
-        .auto(r#"<style:style style:name="gr1" style:family="graphic"/>"#)
-        .auto(&paragraphs)
-        .page(&shapes)
+    d.common(&format!(r#"<style:style style:name="Base" style:family="graphic"><style:text-properties fo:font-family="{a}"/></style:style>"#))
+        .auto(GR1_UNDER_BASE)
+        .auto(&paragraphs_on_fb(uses))
+        .page(&dimension_lines(uses))
 }
 
 #[test]
@@ -1146,18 +1143,18 @@ fn stops(n: usize, last: Option<&str>) -> String {
     }
 }
 
-/// `uses` shape-style pairs that compare tab stops: the common paragraph style `C` holds the stops `common`, the automatic paragraph style
-/// `P1` (its child) holds `own`, and `uses` graphic styles are each paired with `P1`.
+/// `uses` shape-style pairs that compare tab stops: the common graphic style `C` holds the stops `common`, the automatic paragraph style `P1` holds `own`, and `uses`
+/// graphic styles under `C` are each paired with `P1`, on dimension lines, where the style that a shape names for its text counts.
 fn tab_pairs(common: &str, own: &str, uses: usize) -> Drawing {
-    let style = |name: &str, parent: &str, list: &str| {
+    let style = |name: &str, family: &str, list: &str| {
         format!(
-            r#"<style:style style:name="{name}" style:family="paragraph"{parent}><style:paragraph-properties><style:tab-stops>{list}</style:tab-stops></style:paragraph-properties></style:style>"#
+            r#"<style:style style:name="{name}" style:family="{family}"><style:paragraph-properties><style:tab-stops>{list}</style:tab-stops></style:paragraph-properties></style:style>"#
         )
     };
-    let graphics: String = (0..uses).map(|k| format!(r#"<style:style style:name="gr{k}" style:family="graphic"/>"#)).collect();
-    let shapes: String =
-        (0..uses).map(|k| format!(r#"<draw:rect draw:style-name="gr{k}" draw:text-style-name="P1" svg:width="1cm" svg:height="1cm"/>"#)).collect();
-    Drawing::a4().common(&style("C", "", common)).auto(&style("P1", r#" style:parent-style-name="C""#, own)).auto(&graphics).page(&shapes)
+    let graphics: String =
+        (0..uses).map(|k| format!(r#"<style:style style:name="gr{k}" style:family="graphic" style:parent-style-name="C"/>"#)).collect();
+    let shapes: String = (0..uses).map(|k| format!(r#"<draw:measure draw:style-name="gr{k}" draw:text-style-name="P1" svg:x2="1cm"/>"#)).collect();
+    Drawing::a4().common(&style("C", "graphic", common)).auto(&style("P1", "paragraph", own)).auto(&graphics).page(&shapes)
 }
 
 #[test]

@@ -6,7 +6,7 @@
 //! reads it from the master. A line the Connector tool makes, and a master not listed here, keep the frame they had; a master listed here writes a
 //! new identity ([`crate::stencil::meta`]).
 
-use diacraft_doc::{Cell, CellAddr, CellName, RowKey, Shape, Sheet, Value};
+use diacraft_doc::{Cell, CellAddr, CellName, Cells, RowKey, Shape, Sheet, Value};
 
 use crate::draw::drop_scale::exact_length;
 use crate::stencil::family_general::figure;
@@ -60,24 +60,16 @@ pub(crate) const LINKS: &[(&str, Link)] = &[
     ("crime-scene-indoor.callout", aimed(-8.8838, -8.579)),
     ("crime-scene-outdoor.callout", aimed(-11.4862, -10.1979)),
     ("crows-foot.relationship", HELD),
+    ("cubicles-classic.panel", aimed(0.0, 12.0)),
     ("cubicles.panel", aimed(0.0, 12.18)),
-    ("data-flow.center-to-center-1", thick(20.0)),
-    ("data-flow.center-to-center-2", thick(20.0)),
     ("data-flow.dynamic-connector", HELD),
-    ("data-flow.loop-on-center", FLOW),
-    ("data-flow.loop-on-center-2", FLOW),
     ("data-flow.object-callout", HELD),
     ("detailed-network-3d.dynamic-connector", run(25.3993, -25.3993)),
-    ("dimensioning-engineering.aligned-even", raised(7.0)),
-    ("dimensioning-engineering.aligned-out-even", raised(7.0)),
     ("dimensioning-engineering.arc-radius", DRAWN),
     ("dimensioning-engineering.diameter", DRAWN),
     ("dimensioning-engineering.diameter-outside", DRAWN),
     ("dimensioning-engineering.radius", DRAWN),
     ("dimensioning-engineering.radius-outside", DRAWN),
-    ("dimensioning-engineering.vertical", raised(7.0)),
-    ("dimensioning-engineering.vertical-baseline", raised(7.0)),
-    ("dimensioning-engineering.vertical-outside", raised(7.0)),
     ("drawing-tools.diagonal-rectangle", DRAWN),
     ("drill-down.pivot-connector", run(30.0, -30.0)),
     ("ee-transmission-paths-classic.2-line-bus-elbow", DRAWN),
@@ -148,7 +140,9 @@ pub(crate) const LINKS: &[(&str, Link)] = &[
     ("orgchart.direct-additional-manager", run(46.0, -46.0)),
     ("orgchart.dotted-line-report", run(46.0, -46.0)),
     ("orgchart.dynamic-connector", run(26.0, -26.0)),
-    ("parking-roads.end-island-1", aimed(0.0, -9.75)),
+    ("parking-roads-classic.end-island-1", beside(0.0, -10.89)),
+    ("parking-roads-classic.wrap-around-island", aimed(-21.77, 0.0)),
+    ("parking-roads.end-island-1", beside(0.0, -9.75)),
     ("parking-roads.end-island-2", aimed(0.0, 19.33)),
     ("parking-roads.wrap-around-island", aimed(-21.77, 0.0)),
     ("pe-instruments.capillary-tube", SLANT),
@@ -178,6 +172,8 @@ pub(crate) const LINKS: &[(&str, Link)] = &[
     ("pe-pipelines.minor-pipeline-r", SLANT),
     ("pert.dynamic-connector", run(30.0, -30.0)),
     ("pipes-1.access-points", aimed(0.0, -4.0)),
+    // 5 mm on paper: the master has no scale.
+    ("pipes-1.expansion-loop", raised(5.0)),
     ("pipes-1.vibratory-device", aimed(0.0, 20.0)),
     ("pipes-2.bell-mouth", aimed(0.0, -20.0)),
     ("pipes-2.bursting-disc", aimed(0.0, 20.0)),
@@ -250,6 +246,9 @@ pub(crate) enum Frame {
     Raised(f64),
     /// The master's own frame; only the direction of its ends is the row's.
     Aimed,
+    /// A figure on one side of its line: the direction of its ends is the row's, its pin stands on the line (`LocPinY` 0) and the shape is mirrored (`FlipY` 1), so that the lower edge of its box lies
+    /// along the line and the figure to the right of it, seen from the begin. The height is the master's own.
+    Beside,
     /// `Width` and `Height` are the run of the ends, the shape does not turn, and the master's family drew the figure for that box.
     Drawn,
     /// `Width` is this many millimetres, `Height` the signed rise of the ends, and the shape does not turn.
@@ -270,6 +269,10 @@ const fn run(across: f64, up: f64) -> Link {
 
 const fn aimed(across: f64, up: f64) -> Link {
     Link { frame: Frame::Aimed, run_mm: Some((across, up)) }
+}
+
+const fn beside(across: f64, up: f64) -> Link {
+    Link { frame: Frame::Beside, run_mm: Some((across, up)) }
 }
 
 const fn thick(mm: f64) -> Link {
@@ -324,17 +327,23 @@ fn zero() -> Cell {
 }
 
 /// Gives the shape of the master `spec` the ends and the frame of its row, after its family's own work. A master with no row is left as it is. → whether the master's formulas are to be
-/// worked out again, since what the family wrote beside them read the frame it had.
-pub(in crate::stencil) fn apply(spec: &MasterSpec, shape: &mut Shape) -> bool {
+/// worked out again, since what the family wrote beside them read the frame it had. `has_run` says that the ends stand already, by the table of US sizes: the row gives none then.
+pub(in crate::stencil) fn apply(spec: &MasterSpec, has_run: bool, shape: &mut Shape) -> bool {
     let Some(link) = of(spec.id) else { return false };
     let sheet = std::sync::Arc::make_mut(&mut shape.sheet);
-    if let Some((across, up)) = link.run_mm {
+    if let Some((across, up)) = link.run_mm.filter(|_| !has_run) {
         aim(sheet, link.frame, (across / MM_PER_INCH, up / MM_PER_INCH));
     }
     let (begin, end) = ((number(sheet, "BeginX"), number(sheet, "BeginY")), (number(sheet, "EndX"), number(sheet, "EndY")));
     // Where the line runs in the master's own box: the second row of a routed master's one path ends there.
     let (from_y, to_y) = match link.frame {
         Frame::Aimed => return true,
+        Frame::Beside => {
+            let height = number(sheet, "Height");
+            raise(sheet, begin, end, height);
+            put(&mut sheet.cells, "FlipY", Cell::constant(Value::from_text("1")));
+            return true;
+        }
         Frame::Drawn => {
             for (name, cell) in run_cells(begin, end) {
                 put(&mut sheet.cells, name, cell);
@@ -395,7 +404,7 @@ pub(in crate::stencil) fn apply(spec: &MasterSpec, shape: &mut Shape) -> bool {
 
 /// Writes the ends of a row, `run` in inches: from the origin, or, for a master whose ends are only turned, from its begin and at the distance its ends are apart.
 fn aim(sheet: &mut Sheet, frame: Frame, run: (f64, f64)) {
-    let (begin, run) = if frame == Frame::Aimed {
+    let (begin, run) = if matches!(frame, Frame::Aimed | Frame::Beside) {
         let begin = (number(sheet, "BeginX"), number(sheet, "BeginY"));
         let long = (number(sheet, "EndX") - begin.0).same_hypot(number(sheet, "EndY") - begin.1);
         let wanted = run.0.same_hypot(run.1);
@@ -406,8 +415,13 @@ fn aim(sheet: &mut Sheet, frame: Frame, run: (f64, f64)) {
     } else {
         ((0.0, 0.0), run)
     };
+    put_ends(&mut sheet.cells, begin, run);
+}
+
+/// Writes the four cells of a line's ends: `begin`, and the end `run` from it, in inches with every digit.
+pub(in crate::stencil) fn put_ends(cells: &mut Cells, begin: (f64, f64), run: (f64, f64)) {
     for (name, inches) in [("BeginX", begin.0), ("BeginY", begin.1), ("EndX", begin.0 + run.0), ("EndY", begin.1 + run.1)] {
-        put(&mut sheet.cells, name, exact_length(inches));
+        put(cells, name, exact_length(inches));
     }
 }
 

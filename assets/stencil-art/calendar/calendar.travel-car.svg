@@ -1,0 +1,9 @@
+<svg data-goes="Picture" xmlns="http://www.w3.org/2000/svg" width="59.06" height="41.50" viewBox="0 0 59.06 41.50">
+  <path class="colour" d="M 0.801 30.5 V 21 C 0.801 19.2 1.502 18 3.403 17.7 L 10.01 16.4 L 17.518 4.5 H 37.038 L 44.645 16 L 54.856 18.5 C 57.859 19.1 58.259 21.3 58.259 23.2 V 30.5 H 52.353 A 7.207 7.2 0 0 0 37.939 30.5 H 20.621 A 7.207 7.2 0 0 0 6.206 30.5 Z" fill="#78aadc" stroke="black" stroke-width="1.05" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="colour" d="M 14.515 16 L 19.32 7 H 25.726 V 16 Z" fill="white" stroke="black" stroke-width="0.7" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="colour" d="M 28.028 7 H 35.236 L 40.541 16 H 28.028 Z" fill="white" stroke="black" stroke-width="0.7" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="solid" d="M 7.608 30.5 A 5.806 5.8 0 1 1 19.22 30.5 A 5.806 5.8 0 1 1 7.608 30.5 Z" fill="black" stroke="none"/>
+  <path class="colour" d="M 11.111 30.5 A 2.302 2.3 0 1 1 15.716 30.5 A 2.302 2.3 0 1 1 11.111 30.5 Z" fill="#ffffff" stroke="none"/>
+  <path class="solid" d="M 39.34 30.5 A 5.806 5.8 0 1 1 50.952 30.5 A 5.806 5.8 0 1 1 39.34 30.5 Z" fill="black" stroke="none"/>
+  <path class="colour" d="M 42.844 30.5 A 2.302 2.3 0 1 1 47.448 30.5 A 2.302 2.3 0 1 1 42.844 30.5 Z" fill="#ffffff" stroke="none"/>
+</svg>

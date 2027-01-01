@@ -1,5 +1,7 @@
 //! A cell of the format: an element whose text is the value, with the formula, unit and error beside it.
 
+pub(crate) mod characters;
+
 use std::borrow::Cow;
 
 use diacraft_container::xml::{El, Node};
@@ -160,12 +162,21 @@ pub(crate) fn text_of(el: &El) -> Cow<'_, str> {
     }
 }
 
+/// Whether the whole text of `el`, as the file writes it, is the one character an old drawing writes for an empty text.
+pub(crate) fn lone_empty_control(el: &El) -> bool {
+    text_of(el).as_ref() == "\u{E000}"
+}
+
 /// The value a cell called `name` holds, by its text and its attributes: `None` for no value.
 pub(crate) fn value<'t>(el: &'t El, name: &str) -> Option<Cow<'t, str>> {
     if el.attr("V") == Some("null") {
         return None;
     }
-    let text = text_of(el);
+    // A cell whose whole text is the one character an old drawing writes for an empty text holds the empty text, whatever its name and unit.
+    if lone_empty_control(el) {
+        return (el.attr("F") != Some(INHERIT_MARKER)).then_some(Cow::Borrowed(""));
+    }
+    let text = characters::decoded(text_of(el));
     let string = match el.attr("Unit") {
         Some(unit) => unit == "STR",
         None => STRING_CELLS.contains(&name),

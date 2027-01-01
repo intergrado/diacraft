@@ -1,0 +1,7 @@
+Station,Zone,Per hour,Load %,Status,Open alerts
+Goods in,Dock A,142,68,On track,0
+Sorting,Hall 1,310,91,Watch,2
+Picking,Hall 2,275,77,On track,1
+Packing,Hall 3,198,96,Late,4
+Labeling,Hall 3,205,54,On track,0
+Dispatch,Dock B,120,63,On track,0

@@ -1289,9 +1289,9 @@ fn crowded_page(n: u32) -> Document {
 
 #[test]
 fn a_page_of_a_hundred_thousand_shapes_costs_the_cap_and_a_logarithm() {
-    // 5,000 shapes are targets (`MAX_INDEXED`); the page is read for its guides once, whatever it holds, and every result says `truncated`.
+    // 10,000 shapes are targets (a cap the read is given); the page is read for its guides once, whatever it holds, and every result says `truncated`.
     let doc = crowded_page(100_000);
-    let page = SnapPage::read(&doc, 1).unwrap();
+    let page = SnapPage::read_with(&doc, 1, 10_000).unwrap();
     assert_eq!(page.scanned, 100_000, "one kind check for each shape of the page, once");
     assert!(!page.shapes_read());
     let mut s = SnapSettings::none();
@@ -1319,7 +1319,7 @@ fn a_page_of_a_hundred_thousand_shapes_costs_the_cap_and_a_logarithm() {
         work.line_steps,
         out.truncated
     );
-    assert_eq!((index.read, index.total, report.objects as usize), (super::index::MAX_INDEXED, 100_000, super::index::MAX_INDEXED));
+    assert_eq!((index.read, index.total, report.objects as usize), (10_000, 100_000, 10_000));
     assert!(out.truncated && index.truncated, "the shapes after the first 5,000 are not targets, and the result says so");
     assert_eq!((out.outline.bytes, out.outline.elements), (0, 0), "no outline was built: no setting asked for one");
     assert_eq!((work.gathers, work.visited), (0, 0), "alignment gathers nothing");
@@ -1329,7 +1329,7 @@ fn a_page_of_a_hundred_thousand_shapes_costs_the_cap_and_a_logarithm() {
 
 #[test]
 fn the_cap_on_the_frames_read_is_one_number_and_the_work_follows_it_by_a_count_and_a_logarithm() {
-    // The cap is `read_with`'s one number (`MAX_INDEXED` for `read`). On a page of 12,000 shapes, a cap of 1,000, 5,000 and 12,000: the page is scanned for its
+    // The cap is `read_with`'s one number (`MAX_INDEXED` for `read`, as many as a page holds). On a page of 12,000 shapes, a cap of 1,000, 5,000 and 12,000: the page is scanned for its
     // guides once, whatever the cap; the index reads exactly that many frames and says `truncated` unless it read all; the library is given that many objects (6
     // lines each, so 6 times as many lines as the shapes read); and the bisections do not follow the cap.
     let doc = crowded_page(12_000);

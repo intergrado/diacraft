@@ -12,12 +12,9 @@ use std::path::Path;
 use diacraft_help::chord::{Chord, Platform};
 use serde_json::Value;
 
-use super::engine_commands;
+use super::{engine_commands, ribbon_files};
+use crate::pages::window_tables;
 
-/// The ribbon's declarations: its tables and the controls in their own module.
-const RIBBON: [&str; 2] = ["crates/ui-egui/src/ribbon/spec.rs", "crates/ui-egui/src/ribbon/spec/ctl.rs"];
-/// The window's commands.
-const WINDOW_COMMANDS: &str = "crates/ui-egui/src/commands.rs";
 /// The window's key tables.
 const SHORTCUTS: &str = "crates/ui-egui/src/commands/shortcuts.rs";
 /// The most bytes of one source file that is read.
@@ -33,7 +30,7 @@ const FLOOR_VALUE_KEYS: usize = 10;
 pub struct Sources {
     /// The ribbon's declarations.
     pub ribbon: String,
-    /// The window's commands.
+    /// The rows of the window's command tables.
     pub window_commands: String,
     /// The window's key tables.
     pub shortcuts: String,
@@ -84,13 +81,13 @@ impl Keys {
     /// Reads the repository at `root`.
     pub fn scan(root: &Path) -> Result<Keys, String> {
         let mut ribbon = String::new();
-        for rel in RIBBON {
+        for rel in ribbon_files::ribbon_files(root)? {
             ribbon.push_str(&read(&root.join(rel))?);
             ribbon.push('\n');
         }
         let sources = Sources {
             ribbon,
-            window_commands: read(&root.join(WINDOW_COMMANDS))?,
+            window_commands: window_tables::rows(root).map_err(|e| format!("help: {e}"))?,
             shortcuts: read(&root.join(SHORTCUTS))?,
             engine: engine_commands::sources(root)?,
         };

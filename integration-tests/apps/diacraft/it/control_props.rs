@@ -91,7 +91,10 @@ fn arb_request() -> impl Strategy<Value = Value> {
         1 => arb_json().prop_map(Some),
     ];
     let method = prop_oneof![8 => "[a-z.]{1,12}".prop_map(Value::from), 1 => "\\PC{0,200}".prop_map(Value::from), 1 => arb_json()];
-    let params = prop_oneof![1 => Just(None), 3 => arb_json().prop_map(Some)];
+    // The request of a command in a drawing, whose number is any JSON.
+    let in_drawing = ("[a-z.]{1,12}", arb_json(), arb_json())
+        .prop_map(|(command, params, drawing)| Some(json!({"command": command, "params": params, "drawing": drawing})));
+    let params = prop_oneof![1 => Just(None), 3 => arb_json().prop_map(Some), 1 => in_drawing];
     let extra = prop_oneof![6 => Just(None), 1 => ("\\PC{1,200}", arb_json()).prop_map(Some)];
     (id, method, params, extra).prop_map(|(id, method, params, extra)| {
         let mut object = Map::new();

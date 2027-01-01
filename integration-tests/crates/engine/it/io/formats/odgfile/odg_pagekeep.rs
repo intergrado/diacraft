@@ -164,7 +164,7 @@ fn a_hop_kept_through_height_changes_saves_and_undos_has_its_path_shifted_each_t
     assert_reopens_as_saved(&dir, &mut s, "a.odg", 0);
 }
 
-/// A connector the page's height edit and an edit of its own both touch is routed anew, and the skew goes with the route: U moved 1 cm right and the page 2 cm taller in one
+/// A connector the page's height edit and an edit of its own both touch is routed anew, and the file's skew goes with the route: U moved 1 cm right and the page 2 cm taller in one
 /// save. The path is written from the cells in the current page, which begins where U's bottom is, 2 cm further down the page; K1, which no edit touched, keeps its path shifted.
 #[test]
 fn a_connector_an_edit_touched_is_written_anew_in_the_save_that_changes_the_height_and_the_others_keep_their_paths_shifted() {
@@ -178,7 +178,8 @@ fn a_connector_an_edit_touched_is_written_anew_in_the_save_that_changes_the_heig
     assert_eq!(saved["edited"], true, "{saved}");
     let content = content_of(&dir.read("a.odg"));
     let k2 = connector_named(&content, "K2");
-    assert!(!k2.contains("draw:line-skew"), "routed anew, so no skew: {k2}");
+    // U's bottom edge with its line is at y 12.025 and E's top at 8.975: LibreOffice's level legs stand 0.5 cm from them, DiaCraft's 0.635 cm from the points.
+    assert_eq!(attr_of(&k2, "draw:line-skew").as_deref(), Some("0.11cm 0cm -0.11cm"), "routed anew, so a skew of its own: {k2}");
     assert!(
         attr_of(&k2, "svg:d").is_some_and(|d| d.starts_with("M 5000 12000 ")),
         "the route begins where U's bottom is now, 2 cm further down: {k2}"

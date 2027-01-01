@@ -5,7 +5,7 @@ const READ_BY_THE_REGISTRY: &[&str] = &["id", "ids", "container", "shapes", "gro
 
 /// The other keys whose doc could be one of a shape's `ID` (see [`may_take_a_shape_id`]), for which the call writes no shape. A key that is in neither list fails the sweep.
 const NAMES_NO_SHAPE_THE_CALL_WRITES: &[&str] = &[
-    // Pages, data sets and their rows, rule sets and issues, and the masters of the drawing.
+    // Pages, data sets and their rows, rule sets and issues, the resources of a process, and the masters of the drawing.
     "page",
     "pages",
     "background",
@@ -18,8 +18,20 @@ const NAMES_NO_SHAPE_THE_CALL_WRITES: &[&str] = &[
     "rows",
     "rule_set",
     "issue",
+    "resource",
+    // Flags of the queries `process.subprocesses` and `process.document`, whose accounts of the answer speak of shapes.
+    "led_from",
+    "saved",
+    // The flag of `master.delete` that says which key asked; the account of the whole command stands after it.
+    "by_key",
     "master",
     "masters",
+    // The style a style is based on, a style's id: `style.add` and `style.set`.
+    "based_on",
+    // A custom pattern, its name and its flag, whose accounts of the answer or of the whole command hold an `id`: the commands `pattern.*` write a master.
+    "name",
+    "pattern",
+    "scaled",
     // A master's shape, the shape a set is copied from (read only), and the shape of a data conflict, whose lock `data.resolve` asks itself.
     "shape",
     // Places in a list or a text, counts and settings.
@@ -32,6 +44,7 @@ const NAMES_NO_SHAPE_THE_CALL_WRITES: &[&str] = &[
     "edge",
     "fill_pattern",
     "leg",
+    "level",
     "limit",
     "nth",
     "phases",
@@ -54,8 +67,10 @@ const NAMES_NO_SHAPE_THE_CALL_WRITES: &[&str] = &[
     "selected",
 ];
 
-/// The keys a command reads that are not the registry's: the shapes of a page that `master.from_shapes` copies, and does not change.
-const READ_BY_THE_COMMAND: &[(&str, &str)] = &[("master.from_shapes", "shapes")];
+/// The keys a command reads that are not the registry's: the shapes of a page that `master.from_shapes` copies, and does not change, and the group that `shape.in_group` runs another command inside. That
+/// group is refused on a locked layer when it is to take a shape (`draw/group/inside.rs`), and not for a command that only looks among its members; the registry asks about the shapes that the
+/// command inside names.
+const READ_BY_THE_COMMAND: &[(&str, &str)] = &[("master.from_shapes", "shapes"), ("shape.in_group", "group")];
 
 /// The keys of a command that name a shape about which the layers' Glue box decides, not the registry: a callout's tie, which writes that shape, and a connector's
 /// end. Each is listed with its command, so that another command's key of the same name fails the sweep.
@@ -173,6 +188,9 @@ fn every_parameter_whose_doc_names_a_shape_is_read_by_the_registry() {
                 "{}: `{key}` names a shape its call changes, but it is not in READ_BY_THE_REGISTRY: {doc}",
                 spec.id
             );
+            if READ_BY_THE_COMMAND.contains(&(spec.id, key)) {
+                continue;
+            }
             let params = if matches!(key, "ids" | "shapes") { serde_json::json!({ key: [7] }) } else { serde_json::json!({ key: 7 }) };
             assert!(named_shapes(spec, &params).contains(&7), "{}: `{key}` is in READ_BY_THE_REGISTRY, but named_shapes does not read it", spec.id);
         }

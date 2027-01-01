@@ -16,21 +16,21 @@
   font-style: normal;
   font-weight: 400 700;
   font-display: swap;
-  src: url("/assets/hashed/besley-roman.f57f2cfa6c84.woff2") format("woff2");
+  src: url("/assets/hashed/besley-roman.2c0b2ec8fc3f.woff2") format("woff2");
 }
 @font-face {
   font-family: "Besley";
   font-style: italic;
   font-weight: 400 600;
   font-display: swap;
-  src: url("/assets/hashed/besley-italic.e10b142c51a0.woff2") format("woff2");
+  src: url("/assets/hashed/besley-italic.2bfd7678b5fe.woff2") format("woff2");
 }
 @font-face {
   font-family: "Martian Mono";
   font-style: normal;
   font-weight: 400 700;
   font-display: swap;
-  src: url("/assets/hashed/martian-mono.175ce61449c8.woff2") format("woff2");
+  src: url("/assets/hashed/martian-mono.f68a72c58831.woff2") format("woff2");
 }
 
 /* 2. Tokens */
@@ -185,6 +185,10 @@ code, pre, kbd { font-family: var(--font-mono); font-feature-settings: "kern", "
 /* A word of code stays on one line: a break after the hyphens of an option reads as two words. A table's cell and a block of code wrap as they need. */
 code { font-size: .82em; font-weight: 500; white-space: nowrap; }
 td code, .code-long { white-space: normal; overflow-wrap: anywhere; }
+/* A word of another language can be wider than its place: it breaks, by the hyphenation of the page's language where the browser has it. */
+:root:not(:lang(en)) :is(h1, h2, h3, .cmp-table th, .cmp-table td, .cpus dt) { hyphens: auto; overflow-wrap: break-word; }
+/* A heading breaks only a long word: a short one goes to the next line whole. */
+:root:not(:lang(en)) :is(h1, h2, h3) { hyphenate-limit-chars: 12 4 4; }
 kbd { font-size: .78em; padding: .1em .4em; border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: var(--radius-s); }
 figcaption { margin-top: .65rem; color: var(--ink-muted); font-size: var(--text-s); line-height: 1.55; }
 ::selection { background: var(--teal-fill); color: var(--on-teal); }
@@ -520,8 +524,8 @@ a:hover > .arrow-out { translate: .14em -.14em; }
 .slab a { color: var(--slab-teal); }
 .slab :focus-visible { outline-color: var(--slab-teal); }
 /* Three facts, lettered as the rows of a table. */
-.slab-facts { margin: 0 0 .6rem; padding: 0; border-top: 1px solid var(--slab-line); list-style: none; }
-.slab-facts li { display: grid; grid-template-columns: 8.75rem minmax(0, 1fr); gap: 1rem; align-items: baseline; padding: .95rem 0 1.05rem; border-bottom: 1px solid var(--slab-line); color: var(--on-slab-muted); font: 500 var(--text-xs)/1.5 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; }
+.slab-facts { display: grid; grid-template-columns: minmax(8.75rem, max-content) minmax(0, 1fr); column-gap: 1rem; margin: 0 0 .6rem; padding: 0; border-top: 1px solid var(--slab-line); list-style: none; }
+.slab-facts li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; gap: 1rem; align-items: baseline; padding: .95rem 0 1.05rem; border-bottom: 1px solid var(--slab-line); color: var(--on-slab-muted); font: 500 var(--text-xs)/1.5 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; }
 .slab-facts b { color: var(--on-slab); font: 500 clamp(1.7rem, 2.4vw + .6rem, 2.5rem)/1 var(--font-serif); letter-spacing: -.025em; text-transform: none; }
 .slab-text { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: var(--space-4) var(--split-gap); justify-items: start; margin-top: clamp(2.5rem, 5vw, 4rem); }
 .slab-text p { max-width: var(--measure); }
@@ -560,8 +564,9 @@ a:hover > .arrow-out { translate: .14em -.14em; }
 }
 .platform:hover::after { opacity: 1; }
 .platform h3 { font-size: clamp(1.6rem, 2vw + .9rem, 2.1rem); font-weight: 500; letter-spacing: -.025em; }
-.spec { flex: 1; display: grid; align-content: start; align-self: stretch; }
-.spec > div { display: grid; grid-template-columns: var(--spec-label, 4.4rem) minmax(0, 1fr); gap: .75rem; align-items: baseline; padding: .6rem 0; border-top: 1px solid var(--line); }
+/* The column of the labels is as wide as the longest label asks, so that a long word of another language stays whole. */
+.spec { flex: 1; display: grid; grid-template-columns: minmax(var(--spec-label, 4.4rem), max-content) minmax(0, 1fr); column-gap: .75rem; align-content: start; align-self: stretch; }
+.spec > div { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; gap: .75rem; align-items: baseline; padding: .6rem 0; border-top: 1px solid var(--line); }
 .spec dt { color: var(--ink-muted); font: 500 .66rem/1.7 var(--font-mono); letter-spacing: .09em; text-transform: uppercase; }
 .spec dd { color: var(--ink-body); font-size: .97rem; line-height: 1.5; }
 /* The main download is a button alone; the other downloads are smaller links, a row for each CPU, under it. */
@@ -648,6 +653,14 @@ footer .ruler { border-top: 0; }
 .foot-block nav div { display: grid; justify-items: start; align-content: start; }
 .foot-block nav .label { margin-bottom: .6rem; color: var(--ink-muted); }
 .foot-block nav a { padding-block: .32rem; font: 500 .95rem/1.4 var(--font-serif); letter-spacing: 0; text-transform: none; }
+/* The pages of the site's published languages (`cargo xtask site --write` makes their lines): the switcher under the lists, the line that says a page was translated,
+   and what a page says where it shows English. */
+.foot-block nav.languages { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: flex-start; gap: .25rem 1.5rem; }
+.foot-block nav.languages a[aria-current="page"] { font-weight: 600; text-decoration: underline; text-underline-offset: .5em; }
+.foot-inner .translated-by { grid-column: 1 / -1; margin: 0; color: var(--ink-muted); font-size: .8rem; }
+.translated-by a { color: inherit; }
+.translation-behind, .kept-english { color: var(--ink-muted); font-size: var(--text-s); }
+.translation-behind { width: min(84rem, calc(100% - 2 * var(--gutter))); margin: var(--space-4) auto 0; }
 
 /* 9. Article pages: the guides, the pages about the browser version, privacy and the changes, and the page that is not found.
    A page has a head (its title on the drawing area, as the home page's first screen is), a body of two columns (the text, and a rail with the list of its sections)
@@ -747,6 +760,9 @@ footer .ruler { border-top: 0; }
 /* One sheet of a drawing, on its paper. A wide one (a chart, an architecture) takes the text's whole width, and on a narrow screen keeps a size its words can be read at and scrolls sideways. */
 .sheet-fig .sheet-paper { max-width: 34rem; }
 .sheet-fig-wide .sheet-paper { display: block; max-width: none; }
+/* The picture of a stencil's shapes, on light paper in both colour schemes, with their names in words under it. */
+.shape-sheet { width: 100%; max-width: 40rem; border-radius: 2px; background: var(--sheet); box-shadow: var(--shadow-sheet); }
+.prose p.shape-names { margin-top: .75rem; color: var(--ink-muted); font-size: var(--text-s); line-height: 1.6; }
 .sheet-hint { display: none; }
 
 /* A table: lettered heads, hairline rows. */
@@ -942,7 +958,7 @@ footer .ruler { border-top: 0; }
   .mast-inner { flex-wrap: wrap; gap: 0 .8rem; min-height: 0; padding: .8rem 0 .25rem; }
   .mast-inner .brand { font-size: 1.35rem; }
   .mast-inner .brand img { width: 1.9rem; height: 1.9rem; }
-  .links { width: 100%; gap: 0; justify-content: space-between; }
+  .links { flex-wrap: wrap; width: 100%; gap: 0 .5rem; justify-content: space-between; }
   .links a { font-size: .66rem; letter-spacing: .05em; }
   .links .nav-download { min-height: 2.75rem; padding: 0; border: 0; color: var(--teal); }
   .links .nav-download:hover { background: none; color: var(--teal); text-decoration: underline; }

@@ -96,6 +96,7 @@ fn the_declaration_of_the_svg_prefix_is_found_among_those_made_and_empty_when_it
         style: "style".to_owned(),
         text: "text".to_owned(),
         declare: declare.to_owned(),
+        scope: 0,
     };
     let declare = " xmlns:draw1=\"urn:d\" xmlns:svg1=\"urn:svg\" xmlns:fo1=\"urn:fo\"";
     assert_eq!(svg_declaration(&pfx("svg1", declare)), " xmlns:svg1=\"urn:svg\"");

@@ -1,5 +1,6 @@
 //! A label of runs as draw.io's HTML (S-W4), built only of what draw.io writes and what this crate's reader reads back (S-R25): a
-//! `div` for each paragraph (a `ul` of `li` for a run of bullets), a `span` for what a run's format differs in, `b`, `i`, `u`, `s`, `sub` and `sup`, and `br`.
+//! `div` for each paragraph (a `ul` of `li` for a run of bullets) with the `style` of its spaces, indents and line height, a `span` for what a run's format differs in, `b`, `i`,
+//! `u`, `s`, `sub` and `sup`, and `br`.
 //!
 //! The HTML is what a cell's `value` holds before the attribute's own escaping ([`crate::write_file`], W-R10), so `<b>` is written `&lt;b&gt;` in the file.
 
@@ -38,7 +39,9 @@ pub struct Run {
     pub text: String,
     pub font: Option<String>,
     pub size_px: Option<f64>,
-    /// `#RRGGBB`.
+    /// Letters of no size, written `font-size:0px`.
+    pub zero_size: bool,
+    /// `#RRGGBB`, or `rgba(r,g,b,a)` with the opacity from 0 to 1.
     pub colour: Option<String>,
     pub bold: bool,
     pub italic: bool,
@@ -47,47 +50,137 @@ pub struct Run {
     pub script: Script,
 }
 
-/// A paragraph: its alignment, whether it is a bullet, and its runs.
+/// The height a `div` says its lines have.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum LineHeight {
+    /// A share of the size of the letters.
+    Share(f64),
+    /// A length in px.
+    Px(f64),
+}
+
+/// What a paragraph's `style` says of its room, lengths in px. A length of 0 is not said.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Spacing {
+    /// Set only when the least size of the paragraph's letters is below the cell's `fontSize`.
+    pub size_px: Option<f64>,
+    /// Set only when the line height is not 1.2.
+    pub line_height: Option<LineHeight>,
+    pub margin_top: f64,
+    pub margin_bottom: f64,
+    pub margin_left: f64,
+    pub margin_right: f64,
+    pub text_indent: f64,
+}
+
+/// A paragraph: its alignment, whether it is a bullet, the room round it and its runs.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Paragraph {
     /// Set only when it differs from the cell's `align`.
     pub align: Option<Align>,
     pub bullet: bool,
+    pub spacing: Spacing,
     pub runs: Vec<Run>,
 }
 
 /// The label's HTML (S-W4), before W-R10's escaping for the attribute.
 pub fn html_label(paragraphs: &[Paragraph]) -> String {
     let mut out = String::new();
-    let mut listed = false;
+    // The `padding-left` of the `ul` that is open.
+    let mut listed: Option<f64> = None;
     for paragraph in paragraphs {
-        if paragraph.bullet != listed {
-            out.push_str(if paragraph.bullet { "<ul>" } else { "</ul>" });
-            listed = paragraph.bullet;
+        match (paragraph.bullet, listed) {
+            (true, None) => listed = Some(open_list(&mut out, &paragraph.spacing)),
+            (false, Some(_)) => {
+                out.push_str("</ul>");
+                listed = None;
+            }
+            _ => {}
         }
         let tag = if paragraph.bullet { "li" } else { "div" };
         out.push('<');
         out.push_str(tag);
-        if let Some(align) = paragraph.align {
-            out.push_str(" style=\"text-align:");
-            out.push_str(match align {
-                Align::Left => "left",
-                Align::Center => "center",
-                Align::Right => "right",
-                Align::Justify => "justify",
-            });
-            out.push('"');
-        }
+        push_style(&mut out, &declarations(paragraph, listed));
         out.push('>');
         body(&mut out, &paragraph.runs);
         out.push_str("</");
         out.push_str(tag);
         out.push('>');
     }
-    if listed {
+    if listed.is_some() {
         out.push_str("</ul>");
     }
     out
+}
+
+/// Writes the `ul` of a run of bullets whose first is spaced as `first`, and gives its `padding-left`: the `ul` has no space of its own, and keeps its mark in the room of the words
+/// when the first has no hang.
+fn open_list(out: &mut String, first: &Spacing) -> f64 {
+    let indent = first.margin_left;
+    out.push_str("<ul style=\"margin:0px;padding-left:");
+    out.push_str(&number(indent));
+    out.push_str("px");
+    if first.text_indent >= 0.0 {
+        out.push_str(";list-style-position:inside");
+    }
+    out.push_str("\">");
+    indent
+}
+
+/// The declarations of the `style` of `paragraph`, in S-W4's order. In a list of `padding-left` `listed`, a `li` says no `text-indent`, and its `margin-left` is only what its indent
+/// differs from the list's.
+fn declarations(paragraph: &Paragraph, listed: Option<f64>) -> Vec<String> {
+    let spacing = &paragraph.spacing;
+    let mut out = Vec::new();
+    if let Some(align) = paragraph.align {
+        out.push(format!(
+            "text-align:{}",
+            match align {
+                Align::Left => "left",
+                Align::Center => "center",
+                Align::Right => "right",
+                Align::Justify => "justify",
+            }
+        ));
+    }
+    if let Some(size) = spacing.size_px.filter(|size| size.is_finite() && *size > 0.0) {
+        out.push(format!("font-size:{}px", size_number(size)));
+    }
+    match spacing.line_height {
+        Some(LineHeight::Share(share)) => out.push(format!("line-height:{}", number(share))),
+        Some(LineHeight::Px(px)) => out.push(format!("line-height:{}px", number(px))),
+        None => {}
+    }
+    let left = spacing.margin_left - listed.unwrap_or(0.0);
+    let indent = if listed.is_some() { 0.0 } else { spacing.text_indent };
+    let lengths = [
+        ("margin-top", spacing.margin_top),
+        ("margin-bottom", spacing.margin_bottom),
+        ("margin-left", left),
+        ("margin-right", spacing.margin_right),
+        ("text-indent", indent),
+    ];
+    for (name, px) in lengths {
+        let written = number(px);
+        if written != "0" {
+            out.push(format!("{name}:{written}px"));
+        }
+    }
+    out
+}
+
+/// A ` style="..."` of the declarations, when there are some.
+fn push_style(out: &mut String, declarations: &[String]) {
+    if !declarations.is_empty() {
+        out.push_str(" style=\"");
+        out.push_str(&declarations.join(";"));
+        out.push('"');
+    }
+}
+
+/// A size of letters in px. Letters below 1 px stand only on a page that enlarges its drawing, where a hundredth of a px is much of them.
+fn size_number(size: f64) -> String {
+    if size < 1.0 { fine(size) } else { number(size) }
 }
 
 /// The inside of a paragraph: its runs, and `br` for one with no characters, so that it keeps its line.
@@ -154,15 +247,16 @@ fn open_run(out: &mut String, run: &Run) -> Vec<&'static str> {
             style.push(format!("font-family:{escaped}"));
         }
     }
-    if let Some(size) = run.size_px
+    if run.zero_size {
+        style.push("font-size:0px".to_owned());
+    } else if let Some(size) = run.size_px
         && size.is_finite()
         && size > 0.0
     {
-        // Letters below 1 px stand only on a page that enlarges its drawing, where a hundredth of a px is much of them.
-        style.push(format!("font-size:{}px", if size < 1.0 { fine(size) } else { number(size) }));
+        style.push(format!("font-size:{}px", size_number(size)));
     }
     if let Some(colour) = &run.colour
-        && colour.strip_prefix('#').is_some_and(|hex| hex.len() == 6 && hex.bytes().all(|b| b.is_ascii_hexdigit()))
+        && is_written_colour(colour)
     {
         style.push(format!("color:{colour}"));
     }
@@ -185,6 +279,16 @@ fn open_run(out: &mut String, run: &Run) -> Vec<&'static str> {
         close.push(tag);
     }
     close
+}
+
+/// Whether `colour` is one that may be written into a `style`: `#RRGGBB`, or `rgba()` of three numbers and an opacity of digits and a point.
+fn is_written_colour(colour: &str) -> bool {
+    if let Some(hex) = colour.strip_prefix('#') {
+        return hex.len() == 6 && hex.bytes().all(|b| b.is_ascii_hexdigit());
+    }
+    colour.strip_prefix("rgba(").and_then(|rest| rest.strip_suffix(')')).is_some_and(|parts| {
+        parts.split(',').count() == 4 && parts.split(',').all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit() || b == b'.'))
+    })
 }
 
 /// `c` as HTML text.

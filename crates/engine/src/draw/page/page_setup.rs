@@ -8,8 +8,13 @@
 //! the labels, Auto Size when no cell says it
 //! and the measurement units (`crate::lengths`).
 
+mod measure;
+mod new_spaces;
+mod scale_spaces;
 mod values;
 
+pub(crate) use self::measure::take_measure;
+pub(crate) use self::new_spaces::take_spaces;
 use self::values::{is, whole};
 use std::sync::Arc;
 
@@ -18,7 +23,10 @@ use diacraft_doc::{Cell, CellAddr, CellEdit, Document, SheetRef, Value};
 use diacraft_render::print::{Cut, PrintSetup};
 use diacraft_units::{Measure, Unit};
 
-use crate::draw::paper::{self, DEFAULT_PAPER, Orientation, Paper, SCALES, ScalePreset, SizePreset};
+use crate::draw::auto_size::auto_size_on;
+use crate::draw::handwriting::drop_mark;
+use crate::draw::page_fit::whole_sheets;
+use crate::draw::paper::{self, Orientation, Paper, SCALES, ScalePreset, SizePreset};
 use crate::draw::read::{Reader, units_per_inch};
 use crate::draw::settle::{route_recalculated, settle_kept};
 use crate::draw::{MAX_COORD, Problem, write_cells};
@@ -48,7 +56,8 @@ pub struct PaperSetup {
     pub kind: Option<u32>,
     /// The table's paper for it, when it has one.
     pub known: Option<&'static Paper>,
-    /// The size is a stand-in: the page names no paper, or one with no size in the table.
+    /// The size is a stand-in: the page names no paper, or one with no size in the table. It is that of the paper with the
+    /// page's own size, else US Letter.
     pub assumed: bool,
     /// One sheet in the way it is held, in paper inches.
     pub width: f64,
@@ -106,6 +115,7 @@ struct Put {
     name: &'static str,
     value: f64,
     unit: Option<&'static str>,
+    exact: bool,
 }
 
 /// A page's size and its paper, as the Auto Size hook and the setters need them.
@@ -157,17 +167,22 @@ pub(crate) enum ScaleChoice {
 impl Put {
     /// A number written to nine places, as the other editing commands write them.
     fn plain(name: &'static str, value: f64) -> Put {
-        Put { name, value, unit: None }
+        Put { name, value, unit: None, exact: false }
     }
 
     /// A scale cell, with its unit and **all the digits of its number**: the two scale cells are divided by each other for every length on the page,
     /// so a millimetre written as 0.039370079 would make 1:100 a ratio of 99.99999997.
     fn scale(name: &'static str, value: f64, unit: &'static str) -> Put {
-        Put { name, value, unit: Some(unit) }
+        Put { name, value, unit: Some(unit), exact: true }
+    }
+
+    /// A length cell the page already holds, scaled with all the digits of its number and keeping the unit the cell has.
+    fn kept(name: &'static str, value: f64) -> Put {
+        Put { name, value, unit: None, exact: true }
     }
 
     fn text(&self) -> String {
-        if self.unit.is_some() {
+        if self.exact {
             Value::from_number(self.value).map_or_else(|| number_text(self.value), |v| v.text().to_owned())
         } else {
             number_text(self.value)
@@ -176,31 +191,24 @@ impl Put {
 }
 
 /// The number the cell `name` of `sheet` holds, if some sheet on the way holds it.
-fn number_if_set(reader: &Reader<'_>, sheet: &SheetRef, name: &str) -> Option<f64> {
+pub(in crate::draw) fn number_if_set(reader: &Reader<'_>, sheet: &SheetRef, name: &str) -> Option<f64> {
     let addr = CellAddr::direct(name);
     reader.is_set(sheet, &addr).then(|| reader.addr_number(sheet, &addr))
 }
 
-/// Whether a page grows by itself.
-pub(crate) fn auto_size_on(reader: &Reader<'_>, sheet: &SheetRef) -> bool {
-    match number_if_set(reader, sheet, "DrawingResizeType") {
-        Some(v) if is(v, 1.0) => true,
-        Some(v) if is(v, 0.0) => number_if_set(reader, sheet, "DrawingSizeType").is_none_or(|t| is(t, 0.0)),
-        _ => false,
-    }
-}
-
 /// The paper a page prints on and the way round it is held.
-fn paper_of(reader: &Reader<'_>, sheet: &SheetRef, page_way: Orientation) -> PaperSetup {
+fn paper_of(reader: &Reader<'_>, page: u32, size: (f64, f64)) -> PaperSetup {
+    let sheet = &SheetRef::Page(page);
     let kind = number_if_set(reader, sheet, "PaperKind").and_then(whole);
     let known = kind.and_then(paper::paper);
-    let (assumed, stand_in) = (known.is_none(), paper::paper(DEFAULT_PAPER));
-    let (short, long) = known.or(stand_in).map_or((8.5, 11.0), |p| (p.width, p.height));
+    let assumed = known.is_none();
+    let stand_in = || PrintSetup::of(reader.doc(), page).map(|setup| paper::assumed_paper(size, &setup));
+    let (short, long) = known.or_else(stand_in).map_or((8.5, 11.0), |p| (p.width, p.height));
     let way = number_if_set(reader, sheet, "PrintPageOrientation");
     let (orientation, orientation_set) = match way {
         Some(v) if is(v, 1.0) => (Orientation::Portrait, true),
         Some(v) if is(v, 2.0) => (Orientation::Landscape, true),
-        _ => (page_way, false),
+        _ => (Orientation::of(size.0, size.1), false),
     };
     let (width, height) = if orientation == Orientation::Landscape { (long, short) } else { (short, long) };
     PaperSetup { kind, known, assumed, width, height, orientation, orientation_set }
@@ -217,7 +225,7 @@ pub(crate) fn geometry(doc: &Document, reader: &Reader<'_>, page: u32) -> Result
         return Err(Problem::failed("the page has no size: PageWidth and PageHeight must be more than 0"));
     }
     let k = units_per_inch(doc, page);
-    let paper = paper_of(reader, &sheet, Orientation::of(width, height));
+    let paper = paper_of(reader, page, (width / k, height / k));
     Ok(Geometry { width, height, k, paper })
 }
 
@@ -350,6 +358,24 @@ fn check_inches(what: &str, inches: f64) -> Result<(), Problem> {
     }
 }
 
+/// `DrawingSizeType` of a size of its own at `k` drawing units to a paper inch: 3, or 4 on a scaled page.
+fn custom_label(k: f64) -> f64 {
+    if (k - 1.0).abs() < SAME { 3.0 } else { 4.0 }
+}
+
+/// The cells of `names` that `sheet` holds, each with the number it has and the unit it shows in.
+fn held(reader: &Reader<'_>, sheet: &SheetRef, names: &[&'static str]) -> Vec<Put> {
+    names
+        .iter()
+        .filter_map(|&name| {
+            let value = number_if_set(reader, sheet, name)?;
+            let unit = diacraft_units::parse_unit(&unit_of(reader, sheet, name)).map(Unit::code);
+            let exact = unit.is_some();
+            Some(Put { name, value, unit, exact })
+        })
+        .collect()
+}
+
 /// Gives the page a size. → whether the document changed.
 pub fn set_size(doc: &mut Document, page: u32, choice: SizeChoice) -> Result<bool, Problem> {
     set_size_with_origin(doc, page, choice, (0.0, 0.0))
@@ -383,22 +409,21 @@ pub(crate) fn set_size_with_origin(doc: &mut Document, page: u32, choice: SizeCh
             }
             f64::from(p.size_type)
         }
-        SizeChoice::Custom { .. } if (g.k - 1.0).abs() < SAME => 3.0,
-        SizeChoice::Custom { .. } => 4.0,
+        SizeChoice::Custom { .. } => custom_label(g.k),
     };
     cells.extend(keep_auto_size(doc, page));
     cells.push(Put::plain("DrawingSizeType", label));
     let resized = apply(doc, page, &cells)?;
+    // **A size set on purpose that is no count of whole sheets stays**: Auto Size goes off in the same step.
+    if resized && auto_size_on(&Reader::new(doc), &SheetRef::Page(page)) && !whole_sheets(doc, page) {
+        apply(doc, page, &[Put::plain("DrawingResizeType", 2.0)])?;
+    }
     if carry.0.abs() < SAME && carry.1.abs() < SAME {
         return Ok(resized);
     }
     // Size-dependent shapes have already recalculated. Changing the origin carries all of them together,
     // guides and glued ends included, without routing that move twice.
-    let cells = crate::draw::page_fit::shift_contents(doc, page, carry)?;
-    let carried = !cells.is_empty();
-    if carried {
-        settle_kept(doc, page, &Changes { cells, ..Changes::default() })?;
-    }
+    let carried = crate::draw::page_fit::carry_contents(doc, page, carry, Vec::new())?;
     Ok(resized || carried)
 }
 
@@ -428,11 +453,11 @@ pub fn set_orientation(doc: &mut Document, page: u32, target: Orientation) -> Re
 pub fn set_paper(doc: &mut Document, page: u32, choice: PaperChoice) -> Result<bool, Problem> {
     geometry(doc, &Reader::new(doc), page)?;
     let mut cells = Vec::new();
-    if let Some(kind) = choice.kind {
-        if paper::paper(kind).is_none() {
-            return Err(Problem::bad(format!("paper {kind} is not one whose size is known (see page.presets)")));
+    if let Some(number) = choice.kind {
+        if paper::paper(number).is_none() {
+            return Err(Problem::bad(format!("paper {number} is not one whose size is known (see page.presets)")));
         }
-        cells.push(Put::plain("PaperKind", f64::from(kind)));
+        cells.push(Put::plain("PaperKind", f64::from(number)));
     }
     if let Some(way) = choice.orientation {
         cells.push(Put::plain("PrintPageOrientation", way.print_code()));
@@ -478,14 +503,15 @@ pub(crate) fn set_scale(doc: &mut Document, page: u32, choice: ScaleChoice) -> R
             (crate::lengths::page_unit(&unit_of(&reader, &sheet, "DrawingScale")), crate::lengths::page_unit(&unit_of(&reader, &sheet, "PageScale")));
         (crate::lengths::scale_form(paper_unit, now_drawing, now_paper), crate::lengths::scale_form(drawing_unit, now_drawing, now_paper))
     };
-    let cells = [
+    let mut puts = vec![
         Put::scale("PageScale", paper_in, paper_unit.code()),
         Put::scale("DrawingScale", drawing_in, drawing_unit.code()),
         Put::plain("DrawingScaleType", f64::from(family)),
         Put::plain("PageWidth", width),
         Put::plain("PageHeight", height),
     ];
-    apply(doc, page, &cells)
+    puts.extend(scale_spaces::scaled(doc, page, g.k, k, drawing_unit.code()));
+    apply(doc, page, &puts)
 }
 
 /// Gives the page the units its measurements show in: `DrawingScale` keeps its number and takes `unit`'s code as its `U`. A page that has the units
@@ -513,15 +539,8 @@ pub fn set_units(doc: &mut Document, page: u32, unit: Unit) -> Result<bool, Prob
     apply(doc, page, &puts)
 }
 
-/// Turns Auto Size on or off for the page: `DrawingResizeType` 1 or 2. A page that is in the state asked for already is left alone, whatever
-/// cells say so. → whether the document changed.
-pub(crate) fn set_auto_size(doc: &mut Document, page: u32, on: bool) -> Result<bool, Problem> {
-    if doc.page(page).is_none() {
-        return Err(Problem::bad(format!("there is no page {page}")));
-    }
-    if auto_size_on(&Reader::new(doc), &SheetRef::Page(page)) == on {
-        return Ok(false);
-    }
+/// Writes `DrawingResizeType` 1 or 2 on the page. → whether the document changed.
+pub(in crate::draw) fn apply_resize_type(doc: &mut Document, page: u32, on: bool) -> Result<bool, Problem> {
     apply(doc, page, &[Put::plain("DrawingResizeType", if on { 1.0 } else { 2.0 })])
 }
 
@@ -541,26 +560,23 @@ pub(crate) fn follow_size(doc: &mut Document, to: u32, from: u32) -> Result<bool
             return Err(Problem::bad(format!("there is no page {page}")));
         }
     }
-    let puts: Vec<Put> = {
-        let reader = Reader::new(doc);
-        let sheet = SheetRef::Page(from);
-        SIZE_CELLS
-            .into_iter()
-            .filter_map(|name| {
-                let value = number_if_set(&reader, &sheet, name)?;
-                let unit = diacraft_units::parse_unit(&unit_of(&reader, &sheet, name)).map(Unit::code);
-                Some(Put { name, value, unit })
-            })
-            .collect()
-    };
+    let puts = held(&Reader::new(doc), &SheetRef::Page(from), &SIZE_CELLS);
     apply(doc, to, &puts)
 }
 
 /// Gives the page `to` the page setup of the page `from`: its whole page sheet, so size, orientation, scale, units, shadow, ruler and grid.
+/// `to` is a page just added, so it takes no mark of handwritten labels: it follows the drawing's.
 pub(crate) fn copy_setup(doc: &mut Document, from: u32, to: u32) -> Result<(), Problem> {
     let sheet = doc.page(from).map(|p| Arc::clone(&p.sheet)).ok_or_else(|| Problem::bad(format!("there is no page {from}")))?;
     let target = crate::draw::page_mut(doc, to).ok_or_else(|| Problem::bad(format!("there is no page {to}")))?;
     target.sheet = sheet;
+    drop_mark(doc, &SheetRef::Page(to));
+    // The links of a page are its own and no part of its setup.
+    if crate::draw::links::page_has_links(doc, to)
+        && let Some(mut counted) = doc.counted_mut(&SheetRef::Page(to))
+    {
+        counted.retain_sections(|section| section.name.as_str() != "Hyperlink");
+    }
     Ok(())
 }
 

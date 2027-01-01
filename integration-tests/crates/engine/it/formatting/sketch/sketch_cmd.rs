@@ -19,6 +19,18 @@ const SIX: [&str; 6] = ["SketchEnabled", "SketchAmount", "SketchLineChange", "Sk
 /// What expects of page 0, shape 1 after turning the sketch on with nothing else given.
 const V1: [Option<f64>; 6] = [Some(1.0), Some(5.0), Some(0.2), Some(0.2), Some(0.0), Some(42_171.0)];
 
+/// Values that a file may hold and no command writes: the cell and its key, what it holds, what the drawing takes it for (both as the cell holds
+/// them), and the same as `shape.formatting` says it.
+const NO_COMMAND_WRITES: [(&str, &str, &str, &str, f64); 7] = [
+    ("SketchAmount", "amount", "4.6", "4", 4.0),
+    ("SketchAmount", "amount", "40", "25", 25.0),
+    ("SketchAmount", "amount", "-3", "25", 25.0),
+    ("SketchLineChange", "line", "1.7", "0.1414", 14.14),
+    ("SketchLineChange", "line", "-0.2", "0.1414", 14.14),
+    ("SketchFillChange", "fill", "1.7", "0.1414", 14.14),
+    ("SketchSeed", "seed", "3000000000", "0", 0.0),
+];
+
 /// A drawing whose one page has the ID 0, as the pages of the reference's files start, with a rectangle (shape 1) on it.
 fn page_zero() -> (Session, u32) {
     let mut drawing = diacraft_engine::snap::blank_drawing();
@@ -378,6 +390,73 @@ fn a_shape_on_a_locked_layer_refuses_the_whole_call() {
     assert!(msg.contains("\"Frozen\"") && msg.contains("locked") && msg.contains(&format!("shape {b} ")), "{msg}");
 }
 
+// ---- a seed drawn at random ----------------------------------------------------------------------------------------
+
+/// A whole number from 1 to 65,535 that is not `held`.
+fn is_fresh(seed: f64, held: f64) -> bool {
+    seed.fract() == 0.0 && (1.0..=65_535.0).contains(&seed) && seed != held
+}
+
+#[test]
+fn fresh_seed_draws_another_seed_than_the_one_held_at_each_call_in_one_step() {
+    let (mut s, id) = rectangle();
+    s.pin_sketch_seeds(Some(3));
+    run(&mut s, "shape.sketch", json!({"ids": [id], "seed": 100}));
+    let before = undo_steps(&s);
+    assert_eq!(run(&mut s, "shape.sketch", json!({"ids": [id], "fresh_seed": true}))["formatted"], 1);
+    let first = six(&s, 1, id)[5].unwrap();
+    assert!(is_fresh(first, 100.0), "{first}");
+    assert_eq!(undo_steps(&s), before + 1);
+    run(&mut s, "shape.sketch", json!({"ids": [id], "fresh_seed": true}));
+    assert!(is_fresh(six(&s, 1, id)[5].unwrap(), first), "a third: {:?}", six(&s, 1, id));
+    run(&mut s, "edit.undo", json!({}));
+    assert_eq!(six(&s, 1, id)[5], Some(first));
+}
+
+#[test]
+fn fresh_seed_with_only_writes_the_seed_and_no_other_cell() {
+    let (mut s, id) = rectangle();
+    s.pin_sketch_seeds(Some(3));
+    run(&mut s, "shape.sketch", json!({"ids": [id], "fresh_seed": true, "only": true}));
+    let held = six(&s, 1, id);
+    assert_eq!(held[..5], [None; 5], "{held:?}");
+    assert!(is_fresh(held[5].unwrap(), 0.0), "{held:?}");
+}
+
+#[test]
+fn fresh_seed_is_refused_beside_seed_or_new_seed_and_takes_true_or_false() {
+    let (mut s, id) = rectangle();
+    for (params, words) in [
+        (json!({"ids": [id], "seed": 3, "fresh_seed": true}), "`seed` or `fresh_seed`"),
+        (json!({"ids": [id], "new_seed": true, "fresh_seed": true}), "`new_seed` or `fresh_seed`"),
+        (json!({"ids": [id], "fresh_seed": false}), "nothing to set"),
+        (json!({"ids": [id], "fresh_seed": "yes"}), "`fresh_seed` must be true or false"),
+    ] {
+        let said = refused(&mut s, params.clone());
+        assert!(said.contains(words), "{params}: {said}");
+    }
+}
+
+#[test]
+fn fresh_seed_leaves_a_guarded_seed() {
+    let (mut s, id) = rectangle();
+    run(&mut s, "sheet.set_cell", json!({"id": id, "page": 1, "cell": "SketchSeed", "formula": "GUARD(5)"}));
+    run(&mut s, "shape.sketch", json!({"ids": [id], "on": true, "fresh_seed": true}));
+    assert_eq!(six(&s, 1, id)[5], Some(5.0));
+}
+
+#[test]
+fn fresh_seed_on_a_group_gives_each_member_its_own() {
+    let (mut s, a) = rectangle();
+    let b = drop_shape(&mut s, "rectangle", 6.0, 4.0);
+    s.pin_sketch_seeds(Some(3));
+    let g = u32::try_from(run(&mut s, "shape.group", json!({"ids": [a, b]}))["id"].as_u64().unwrap()).unwrap();
+    assert_eq!(run(&mut s, "shape.sketch", json!({"ids": [g], "fresh_seed": true}))["formatted"], 2);
+    let (first, second) = (six(&s, 1, a)[5].unwrap(), six(&s, 1, b)[5].unwrap());
+    assert!(is_fresh(first, 0.0) && is_fresh(second, first), "{first} {second}");
+    assert_eq!(six(&s, 1, g), [None; 6], "the group's own sheet");
+}
+
 // ---- groups -------------------------------------------------------------------------------------------------------
 
 #[test]
@@ -448,4 +527,32 @@ fn a_shape_that_paints_nothing_shows_no_sketch() {
     let seen = look(&mut s, id);
     assert!(seen["sketch"].is_null(), "{seen}");
     assert_eq!(seen["sketch_held"]["on"], json!(true), "{seen}");
+}
+
+#[test]
+fn formatting_says_what_the_drawing_takes_for_a_value_no_command_writes() {
+    for (cell, key, held, drawn_as, shown) in NO_COMMAND_WRITES {
+        let (mut s, id) = rectangle();
+        run(&mut s, "shape.sketch", json!({"ids": [id], "amount": 7, "line": 35, "fill": 45, "seed": 1234}));
+        put(&mut s, 1, id, cell, held);
+        let seen = look(&mut s, id);
+        assert_eq!(seen["sketch"][key], json!(shown), "{cell} {held}: {seen}");
+        assert_eq!(seen["sketch_held"][key], json!(shown), "{cell} {held}: {seen}");
+        let picture = page_pixels(&s, 1);
+        put(&mut s, 1, id, cell, drawn_as);
+        assert!(page_pixels(&s, 1) == picture, "{cell} {held} is not drawn as {drawn_as}");
+    }
+}
+
+/// The Format Painter sends what `shape.formatting` says, so a value a style gives is compared in the same words: nothing is written where the
+/// shape's style is drawn as the amount sent, and the amount is written where it is drawn otherwise.
+#[test]
+fn an_amount_of_a_style_is_compared_as_the_drawing_takes_it() {
+    let (mut s, id) = rectangle();
+    put_on(&mut s, &SheetRef::Style(0), "SketchEnabled", "1");
+    put_on(&mut s, &SheetRef::Style(0), "SketchAmount", "4.6");
+    let paint = |amount: f64| json!({"ids": [id], "only": true, "amount": amount, "from_style": ["amount"]});
+    assert_eq!(run(&mut s, "shape.sketch", paint(4.0))["changed"], json!([]), "the style is drawn as 4");
+    run(&mut s, "shape.sketch", paint(5.0));
+    assert_eq!(six(&s, 1, id)[1], Some(5.0), "the style is not drawn as 5");
 }

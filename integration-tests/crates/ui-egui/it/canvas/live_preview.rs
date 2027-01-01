@@ -143,7 +143,7 @@ fn stage_on(configure: impl FnOnce(DiacraftApp) -> DiacraftApp) -> Stage {
     let (preview_make, preview, _) = recording();
     let textures = Textures::default();
     let mut session = Session::new();
-    session.execute("file.new", &json!({})).unwrap();
+    session.execute("file.new", &json!({"units": "metric"})).unwrap();
     let app = configure(DiacraftApp::new(session, None).with_inline_pictures(page_make).with_inline_theme_preview(preview_make));
     let mut w = fast_window_at_with(app, [1600.0, 900.0], 1.0, textures.clone());
     w.rest();

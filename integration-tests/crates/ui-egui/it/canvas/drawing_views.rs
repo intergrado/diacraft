@@ -3,6 +3,7 @@
 //! controls it drew.
 
 use diacraft_engine::draw::text_view;
+use diacraft_ui_egui::canvas::view::Fit;
 use egui::accesskit::{Role, Toggled};
 use egui::os::OperatingSystem;
 use egui::{Event, Key, KeyboardShortcut, Modifiers, PointerButton, pos2};
@@ -275,9 +276,9 @@ fn the_limits_of_the_views_are_refused_in_words() {
     assert_eq!(w.state().ui_panics(), 0);
 }
 
-/// A view takes the lowest number that no view of the drawing has, and an id that no view has had.
+/// A view takes the number after the last one, as a close leaves no gap, and an id that no view has had.
 #[test]
-fn a_new_view_takes_the_lowest_free_number_and_a_new_id() {
+fn a_new_view_takes_the_next_number_and_a_new_id() {
     let mut w = drawing_window(SIZE);
     let name = w.state().display_name();
     open(&mut w);
@@ -285,8 +286,64 @@ fn a_new_view_takes_the_lowest_free_number_and_a_new_id() {
     run_command(&mut w, "window.closeView", json!({"view": 1}));
     open(&mut w);
     assert_eq!(ids(&w), [2, 3, 4], "the new view's id is 4");
-    assert_eq!(titles(&w), [format!("{name}:2"), format!("{name}:3"), format!("{name}:1")], "and its number is 1");
-    assert_eq!(entry(&w, 4)["number"], 1);
+    assert_eq!(titles(&w), [format!("{name}:1"), format!("{name}:2"), format!("{name}:3")], "and its number is 3");
+    assert_eq!(entry(&w, 4)["number"], 3);
+}
+
+/// Closing the first of two windows numbers the one left 1; New Window then gives the old window :1 and the new one :2, keeping the old window's id and its boxes.
+#[test]
+fn closing_the_first_of_two_windows_numbers_the_one_left_one_and_a_new_window_two() {
+    let mut w = drawing_window(SIZE);
+    let name = w.state().display_name();
+    open(&mut w);
+    run_command(&mut w, "window.closeView", json!({"view": 1}));
+    assert_eq!(ids(&w), [2], "the id of the window left does not change");
+    assert_eq!(titles(&w), std::slice::from_ref(&name), "one window left is named without a number");
+    assert_eq!(entry(&w, 2)["number"], 1);
+    open(&mut w);
+    assert_eq!(ids(&w), [2, 3], "the new window has the next id");
+    assert_eq!(titles(&w), [format!("{name}:1"), format!("{name}:2")], "the old window is :1 and the new one :2");
+    assert_eq!((entry(&w, 2)["number"].clone(), entry(&w, 3)["number"].clone()), (json!(1), json!(2)));
+    w.get_by_role_and_label(Role::Tab, &format!("{name}:1"));
+    w.get_by_role_and_label(Role::Tab, &format!("{name}:2"));
+    assert_eq!(w.state().ui_panics(), 0);
+}
+
+/// Closing the second of two windows leaves the first numbered 1.
+#[test]
+fn closing_the_second_of_two_windows_leaves_the_first_numbered_one() {
+    let mut w = drawing_window(SIZE);
+    let name = w.state().display_name();
+    open(&mut w);
+    run_command(&mut w, "window.closeView", json!({"view": 2}));
+    assert_eq!(ids(&w), [1]);
+    assert_eq!(titles(&w), std::slice::from_ref(&name));
+    assert_eq!(entry(&w, 1)["number"], 1);
+    open(&mut w);
+    assert_eq!(titles(&w), [format!("{name}:1"), format!("{name}:2")]);
+    assert_eq!(entry(&w, 3)["number"], 2);
+    assert_eq!(w.state().ui_panics(), 0);
+}
+
+/// Closing the first or the middle one of three windows leaves the numbers 1 and 2, in the order the two had, and the next window is the third.
+#[test]
+fn closing_one_of_three_windows_leaves_no_gap_in_the_numbers() {
+    for (closed, left) in [(1, [2, 3]), (2, [1, 3])] {
+        let mut w = drawing_window(SIZE);
+        let name = w.state().display_name();
+        open(&mut w);
+        open(&mut w);
+        run_command(&mut w, "window.closeView", json!({ "view": closed }));
+        assert_eq!(ids(&w), left);
+        assert_eq!(titles(&w), [format!("{name}:1"), format!("{name}:2")], "{closed} closed");
+        assert_eq!(left.map(|id| entry(&w, id)["number"].clone()), [json!(1), json!(2)], "{closed} closed");
+        for number in 1..=2 {
+            w.get_by_role_and_label(Role::Tab, &format!("{name}:{number}"));
+        }
+        open(&mut w);
+        assert_eq!(titles(&w), [format!("{name}:1"), format!("{name}:2"), format!("{name}:3")], "{closed} closed, one opened");
+        assert_eq!(w.state().ui_panics(), 0);
+    }
 }
 
 /// Ctrl+F6 and Ctrl+Tab go to the next view and wrap round, and with Shift the other way. A Mac binds Command+F6 and neither Ctrl+Tab nor Ctrl+F6. A browser's tab keeps Ctrl+Tab.
@@ -337,7 +394,7 @@ fn the_keys_do_nothing_with_one_view() {
 }
 
 /// The ribbon's Switch Windows lists the views in order with the one in front ticked and then Close Window; a click on a row shows its view; Alt, W, W, 1 does the same; the
-/// status bar's menu lists the same rows. With one view Close Window is quiet.
+/// status bar's menu lists the same rows. Close Window works with one view too: it closes the drawing.
 #[test]
 fn switch_windows_lists_the_views_in_the_ribbon_the_key_tips_and_the_status_bar() {
     let mut w = linux_window(WIDE);
@@ -346,7 +403,7 @@ fn switch_windows_lists_the_views_in_the_ribbon_the_key_tips_and_the_status_bar(
     press(&mut w, "ribbon.View.WindowSwitchWindowsMenuWord");
     assert_eq!(elements_named(&w, "menu.WindowSwitchWindowsMenuWord.").len(), 1, "one view, one row");
     let close = w.state().element("menu.WindowCloseWindow").expect("Close Window is the last row").clone();
-    assert!(!close.enabled, "with one view Close Window is quiet");
+    assert!(close.enabled, "with one view Close Window closes the drawing");
     key(&mut w, Key::Escape, Modifiers::NONE);
     open(&mut w);
     press(&mut w, "ribbon.View.WindowSwitchWindowsMenuWord");
@@ -426,6 +483,37 @@ fn a_page_that_grows_carries_the_middle_of_every_view_that_shows_it() {
     );
 }
 
+/// The page loses the sheet at its left again, by a delete, a cut and a batch, and the one shape that is left stays where it was on the screen in both views of the page.
+#[test]
+fn a_page_that_loses_a_sheet_at_its_left_carries_the_middle_of_every_view_that_shows_it() {
+    let mut w = drawing_window(SIZE);
+    let page = page_ids(&w)[0];
+    run_command(&mut w, "page.auto_size", json!({"on": true}));
+    let stays = drop_on(&mut w, page, 6.0, 4.0);
+    run_command(&mut w, "view.zoom", json!({"percent": 100}));
+    open(&mut w);
+    run_command(&mut w, "view.pan", json!({"dx": 60.0, "dy": 35.0}));
+    for command in ["shape.delete", "edit.cut", "command.batch"] {
+        let goes = drop_on(&mut w, page, -2.0, 4.0);
+        show(&mut w, 1);
+        let was = frame_of(&w, stays);
+        let one = at(&w, was.0, was.1);
+        show(&mut w, 2);
+        let two = at(&w, was.0, was.1);
+        let params = json!({"ids": [goes], "page": page});
+        let params = if command == "command.batch" { json!({"commands": [{"command": "shape.delete", "params": params}]}) } else { params };
+        run_command(&mut w, command, params);
+        let now = frame_of(&w, stays);
+        assert!(now.0 < was.0 - 1.0, "{command}: the sheet went, and the drawing was carried back: {was:?} {now:?}");
+        for (view, before) in [(2, two), (1, one)] {
+            show(&mut w, view);
+            let after = at(&w, now.0, now.1);
+            assert!((after - before).length() < 0.5, "{command}, view {view}: the shape stayed where it was on the screen: {before:?} {after:?}");
+        }
+    }
+    assert_eq!(w.state().ui_panics(), 0);
+}
+
 /// A program adds a shape to a page the view in front does not show: what is selected in the view in front stays selected.
 #[test]
 fn a_program_adding_to_another_page_leaves_the_selection_of_the_view_in_front() {
@@ -455,7 +543,7 @@ fn a_new_drawing_leaves_one_view() {
     assert_eq!(w.state().window_title(), "Drawing2 - DiaCraft");
     assert!(w.state().element("view-tab.1").is_none());
     let (view, area) = w.state().shown_view().unwrap();
-    assert!(view.fitted, "the page is fitted to the area {area:?}");
+    assert_eq!(view.fit, Fit::Page, "the page is fitted to the area {area:?}");
     open(&mut w);
     assert_eq!(titles(&w), ["Drawing2:1", "Drawing2:2"], "numbering starts again");
 }

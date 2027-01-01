@@ -6,6 +6,12 @@
   <title>Free org chart maker for organization charts · DiaCraft</title>
   <meta name="description" content="Draw an org chart: drop each person on their manager and DiaCraft links and lays out the chart. Six layouts, photos on positions. Free and open source." />
   <link rel="canonical" href="https://diacraft.dev/org-charts" />
+  <link rel="alternate" hreflang="en" href="https://diacraft.dev/org-charts" data-generated="i18n" />
+  <link rel="alternate" hreflang="de" href="https://diacraft.dev/de/org-charts" data-generated="i18n" />
+  <link rel="alternate" hreflang="es" href="https://diacraft.dev/es/org-charts" data-generated="i18n" />
+  <link rel="alternate" hreflang="fr" href="https://diacraft.dev/fr/org-charts" data-generated="i18n" />
+  <link rel="alternate" hreflang="pt-BR" href="https://diacraft.dev/pt-br/org-charts" data-generated="i18n" />
+  <link rel="alternate" hreflang="x-default" href="https://diacraft.dev/org-charts" data-generated="i18n" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="DiaCraft" />
   <meta property="og:title" content="Free org chart maker for organization charts · DiaCraft" />
@@ -15,6 +21,11 @@
   <meta property="og:image:alt" content="DiaCraft diagramming software, illustrated with an octopus connecting shapes." />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
+  <meta property="og:locale" content="en_US" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="de_DE" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="es_ES" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="fr_FR" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="pt_BR" data-generated="i18n" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Free org chart maker for organization charts · DiaCraft" />
   <meta name="twitter:description" content="Draw an org chart: drop each person on their manager and DiaCraft links and lays out the chart. Six layouts, photos on positions. Free and open source." />
@@ -25,7 +36,7 @@
   <link rel="icon" href="/assets/icon-32.png" type="image/png" sizes="32x32" />
   <link rel="apple-touch-icon" href="/assets/icon-180.png" />
   <link rel="manifest" href="/site.webmanifest" />
-  <link rel="preload" href="/assets/hashed/besley-roman.f57f2cfa6c84.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+  <link rel="preload" href="/assets/hashed/besley-roman.2c0b2ec8fc3f.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
   <link rel="stylesheet" href="/styles.css" />
   <script type="application/ld+json" data-generated="">
     {
@@ -64,7 +75,7 @@
         <div class="page-title">
           <p class="label label-wire crumb"><a href="/">DiaCraft</a><i aria-hidden="true">/</i><span>Org charts</span></p>
           <h1>A free org chart maker <em>for who reports to whom.</em></h1>
-          <p class="lead">Start from the Organization Chart template and drop each person on their manager: DiaCraft draws the reporting line and lays the chart out again. The Org Chart tab changes the layout, arranges one manager’s team and puts a photo on a position.</p>
+          <p class="lead">Start from the Organization Chart template and drop each person on their manager: DiaCraft draws the reporting line and lays the chart out again. The Org Chart tab changes the layout, arranges one manager’s team and puts photos on the positions.</p>
           <div class="actions"><a class="btn" href="/#download">Download DiaCraft <span class="arrow arrow-down" aria-hidden="true"></span></a><a data-app="" href="https://diacraft.app/" class="btn btn-ghost">Open DiaCraft in your browser <span class="arrow" aria-hidden="true"></span></a></div>
         </div>
         <div class="title-block">
@@ -113,23 +124,31 @@
         </section>
         <section id="photos">
           <h2>Photos on positions</h2>
-          <p>Select a position and choose <strong>Insert Picture</strong> on the Org Chart tab to put a PNG, JPEG, BMP, EMF or WMF file on it. The picture goes in a square at the left of the shape, the name and title move to its right, and both follow when the shape is resized.</p>
-          <p><strong>Change Picture</strong>, <strong>Delete Picture</strong> and <strong>Hide Picture</strong> work on the position selected, and a hidden picture is kept. A GIF or a TIFF file is kept but drawn as a placeholder.</p>
+          <p>Select a position and choose <strong>Insert Picture</strong> on the Org Chart tab to put a PNG, JPEG, GIF, BMP, TIFF, EMF or WMF file on it. The picture goes in a square at the left of the shape, the name and title move to its right, and both follow when the shape is resized.</p>
+          <p><strong>Multiple Pictures</strong> takes a folder and puts each picture on the person the file is named after: <code>Ana Silva.jpg</code> goes to Ana Silva. The status bar names the people who got none. The browser version cannot open a folder, so there you add pictures one at a time.</p>
+          <figure class="shot">
+            <picture>
+              <source media="(prefers-color-scheme: dark)" srcset="/assets/hashed/org-chart-pictures-dark.121e760f7174.webp" width="1656" height="1035" />
+              <img src="/assets/hashed/org-chart-pictures-light.5dcd46b658d8.webp" alt="An organization chart in the DiaCraft editor, with the Org Chart tab open: seven people, each with a drawn portrait at the left of their card, and an arrow from each manager to each report." width="1656" height="1035" loading="lazy" />
+            </picture>
+            <figcaption>Multiple Pictures put a portrait on each of the seven people. The people and the portraits are made up.</figcaption>
+          </figure>
+          <p><strong>Change Picture</strong>, <strong>Delete Picture</strong> and <strong>Hide Picture</strong> work on the position selected, and a hidden picture is kept. A GIF shows its first frame, and a TIFF its first page.</p>
         </section>
         <section id="share">
           <h2>Save and share the chart</h2>
           <p>A <code>.diacraft</code>, <code>.vsdx</code> or <code>.odg</code> file keeps the positions, their Shape Data, the reporting lines, the layout and the photos.</p>
-          <p>In a chart that you opened from an <code>.odg</code> file, a photo that you add to a position, change or delete cannot be saved into an <code>.odg</code>. A message says so and the file is not changed. Use Save As to save the chart as <code>.diacraft</code> or <code>.vsdx</code>.</p>
+          <p><strong>Export</strong> on the Org Chart tab saves the people of the chart as a workbook or a CSV file. It has their managers, titles and other data, and Import reads it back with no columns to choose.</p>
           <p><strong>Compare</strong> on the Org Chart tab lists the positions that changed between two charts: their names, titles, managers and kinds.</p>
           <p>Export a page as PNG, SVG or PDF from File → Export, or print it with a preview of the sheets. The org chart commands are also open to the command line and, through its MCP server, to an AI agent. <a href="/guides/agents.html">Draw with an AI agent</a></p>
         </section>
         <section id="limits">
           <h2>What it does not have</h2>
           <ul>
-            <li><strong>Import from a file only.</strong> The wizard reads a CSV, TSV or XLSX file, not a database or a directory. It puts no pictures on the positions. A chart cannot be refreshed from its data, and its data cannot be exported.</li>
+            <li><strong>Import from a file only.</strong> The wizard reads a CSV, TSV or XLSX file, not a database or a directory. A chart cannot be refreshed from its data: import it again.</li>
             <li><strong>No chart split across pages.</strong> The wizard gives each executive a page, but a chart cannot be split across pages by hand, and a person cannot be linked or copied to another page.</li>
-            <li><strong>Greyed controls.</strong> On the Org Chart tab, Fit to Page, Synchronize, the Move controls, Show/Hide Subordinates, Height, Width, Position Type, Multiple Pictures and Organization Data → Export are not available yet. To change a position’s kind, choose Change Position Type on its right-click menu.</li>
-            <li><strong>An early release.</strong> Many controls of the window are greyed, and their tips say “Not available yet”.</li>
+            <li><strong>Grayed controls.</strong> On the Org Chart tab, Fit to Page, Synchronize, the Move controls, Show/Hide Subordinates, Height, Width and Position Type are not available yet. To change a position’s kind, choose Change Position Type on its right-click menu.</li>
+            <li><strong>An early release.</strong> Many controls of the window are grayed, and their tips say “Not available yet”.</li>
           </ul>
         </section>
       </article>
@@ -170,7 +189,7 @@
     <div class="wrap foot-inner foot-block">
       <div class="foot-brand">
         <a class="brand" href="/"><img src="/assets/icon-64.png" alt="" width="64" height="64" loading="lazy" />DiaCraft</a>
-        <p>Free diagram software for Linux, Windows, macOS and the browser. Open source, under the MIT or Apache 2.0 licence.</p>
+        <p>Free diagram software for Linux, Windows, macOS and the browser. Open source, under the MIT or Apache 2.0 license.</p>
       </div>
       <nav aria-label="Footer">
         <div><p class="label">Product</p><a href="/features.html">Features</a><a href="/feature-comparison.html">Feature comparison</a><a href="/vsdx-editor.html">Visio alternative</a><a href="/#download">Downloads</a><a href="/browser.html">In your browser</a><a href="/changelog.html">Changelog</a></div>
@@ -178,6 +197,7 @@
         <div><p class="label">Guides</p><a href="/guides/">All guides</a><a href="/guides/getting-started.html">First diagram</a><a href="/guides/file-formats.html">File formats</a><a href="/guides/native-format.html">Native format</a><a href="/guides/command-line.html">Command line</a><a href="/guides/agents.html">AI agents</a></div>
         <div><p class="label">Project</p><a data-repo="" href="https://github.com/intergrado/diacraft" referrerpolicy="strict-origin">GitHub</a><a data-repo="/issues" href="https://github.com/intergrado/diacraft/issues" referrerpolicy="strict-origin">Issues</a><a href="/privacy.html">Privacy</a></div>
       </nav>
+    <nav class="languages" aria-label="Languages" data-generated="i18n"><a href="/org-charts.html" hreflang="en" lang="en" aria-current="page">English</a> <a href="/de/org-charts.html" hreflang="de" lang="de">Deutsch</a> <a href="/es/org-charts.html" hreflang="es" lang="es">Español</a> <a href="/fr/org-charts.html" hreflang="fr" lang="fr">Français</a> <a href="/pt-br/org-charts.html" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a></nav>
       <p class="legal">Visio is a trademark of the Microsoft group of companies. OpenDocument Format (ODF) is an OASIS Standard. LibreOffice is a registered trademark of The Document Foundation. OpenOffice and Apache OpenOffice are registered trademarks of The Apache Software Foundation. ArchiMate is a registered trademark of The Open Group. UML and BPMN are trademarks of the Object Management Group. draw.io is a registered trademark of draw.io Ltd. DiaCraft is not affiliated with or endorsed by Microsoft, OASIS, The Document Foundation, The Apache Software Foundation, The Open Group, the Object Management Group or draw.io Ltd. Excalidraw is a trademark of Excalidraw s.r.o.; DiaCraft is not affiliated with or endorsed by Excalidraw s.r.o.</p>
     </div>
   </footer>

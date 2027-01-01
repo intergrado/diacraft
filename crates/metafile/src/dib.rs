@@ -67,7 +67,7 @@ pub fn packed_dib(dib: &[u8]) -> Result<PackedBitmap, &'static str> {
     let info = dib.get(..start).ok_or(BROKEN)?;
     let bits = dib.get(start..).ok_or(BROKEN)?;
     let mut budget = Budget::new();
-    let decoded = masked(info, bits, false, alpha, &mut budget).map_err(|why| match why {
+    let decoded = masked(info, bits, false, alpha, None, &mut budget).map_err(|why| match why {
         Refusal::TooBig => HUGE,
         Refusal::Undecodable => BROKEN,
     })?;
@@ -161,13 +161,24 @@ pub(crate) fn packed_info_len(dib: &[u8]) -> Option<usize> {
 /// `keep_alpha` is set; otherwise pixels are opaque: a metafile's bitmap and a pasted one are no BMP files, whose fourth byte is alpha,
 /// and Windows documents the byte as unused.
 pub(crate) fn decode(info: &[u8], bits: &[u8], keep_alpha: bool, budget: &mut Budget) -> Result<Decoded, Refusal> {
-    masked(info, bits, keep_alpha, 0, budget)
+    masked(info, bits, keep_alpha, 0, None, budget)
 }
 
-/// [`decode`], a 32-bit pixel's alpha taken by `alpha` when it is a mask (not 0).
-fn masked(info: &[u8], bits: &[u8], keep_alpha: bool, alpha: u32, budget: &mut Budget) -> Result<Decoded, Refusal> {
+/// [`decode`] for a record that holds only the rows `start` to `start + count` of a bitmap, counted as the bitmap stores them
+/// (`SetDIBitsToDevice`): those of them that the bitmap has, in the bitmap's row order. `None` when it has none of them.
+pub(crate) fn decode_band(info: &[u8], bits: &[u8], start: u32, count: u32, budget: &mut Budget) -> Result<Option<Decoded>, Refusal> {
+    let held = count.min(Header::read(Bytes(info))?.h.saturating_sub(start));
+    if held == 0 {
+        return Ok(None);
+    }
+    masked(info, bits, false, 0, Some(held), budget).map(Some)
+}
+
+/// [`decode`], a 32-bit pixel's alpha taken by `alpha` when it is a mask (not 0), and only the first `rows` stored rows when given.
+fn masked(info: &[u8], bits: &[u8], keep_alpha: bool, alpha: u32, rows: Option<u32>, budget: &mut Budget) -> Result<Decoded, Refusal> {
     let info = Bytes(info);
-    let hd = Header { alpha, ..Header::read(info)? };
+    let whole = Header::read(info)?;
+    let hd = Header { alpha, h: rows.map_or(whole.h, |n| n.min(whole.h)), ..whole };
     let pixels = u64::from(hd.w) * u64::from(hd.h);
     // The pixels the bytes hold are checked before anything is allocated for the pixels the header claims.
     let stride = (usize::try_from(hd.w).map_err(|_| Refusal::TooBig)?)

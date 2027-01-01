@@ -6,6 +6,7 @@
 //! person's click only: a program's call answers it and opens nothing unless the program was started with `--automation-open-links`.
 
 use diacraft_engine::{EngineError, Result};
+use diacraft_i18n::tl;
 use egui::os::OperatingSystem;
 use serde_json::{Map, Value, json};
 
@@ -54,7 +55,7 @@ impl DiacraftApp {
             Some(why) => {
                 // Said to whoever watched a click that opened nothing: a program's own call has the answer instead.
                 if self.synthetic_frame || !self.automated() {
-                    self.ui.help.said = Some(format!("The address was not opened: {why}."));
+                    self.ui.help.said = Some(tl!("The address was not opened: {why}.").replace("{why}", &why));
                 }
                 Ok(json!({ "url": url, "opened": false, "note": why }))
             }

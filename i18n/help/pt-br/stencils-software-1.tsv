@@ -1,0 +1,42 @@
+# DiaCraft's Help in Brazilian Portuguese: the topic `stencils-software-1`.
+# Original AI-assisted translation written for DiaCraft from the meaning of the English text, by the Brazilian Portuguese style note in
+# docs/translating.md and the glossary i18n/app/locales/pt-br/glossary.tsv. No other program's translation was consulted.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Software stencils: C to T	Estênceis de software: de C a T
+summary	Shapes for software diagrams: UML class, sequence, use case and state diagrams, data flows, program structure, and windows with buttons, menus and icons.	Formas para diagramas de software: diagramas UML de classes, sequência, casos de uso e estados, fluxos de dados, estrutura de programa e janelas com botões, menus e ícones.
+keywords	software, uml, class diagram, sequence diagram, use case, actor, activity, state machine, component, deployment, communication, data flow, dfd, gane-sarson, yourdon, com, ole, enterprise, structure chart, memory, stack, array, pointer, window, dialog, toolbar, button, cursor	software, uml, diagrama de classes, diagrama de sequência, caso de uso, ator, atividade, máquina de estados, componente, implantação, comunicação, fluxo de dados, dfd, gane-sarson, yourdon, com, ole, aplicação corporativa, estrutura de programa, memória, pilha, matriz, ponteiro, janela, caixa de diálogo, barra de ferramentas, botão, cursor
+description	C to T: Every shape in DiaCraft's Software stencils, for software design and UML diagrams: a picture of each stencil and the names of all its shapes.	De C a T: todas as formas dos estênceis de software do DiaCraft, para projetos de software e diagramas UML: uma imagem de cada estêncil e os nomes das formas.
+para	Draw how a program is built, how its data moves or how its windows look. Start with [UML Class](stencil:uml-class) or with the template **UML Class** in File, New; each UML stencil has a template of its name. [UML, database and data flow shapes](topic:uml-and-database) explains the lines. For windows and forms, see [Draw wireframes of windows, web pages and phone screens](topic:wireframes).	Desenhe como um programa é construído, como os dados dele circulam ou como são as janelas dele. Comece com [UML Class](stencil:uml-class) ou com o modelo **UML - Classes** em Arquivo, Novo; cada estêncil de UML tem um modelo com o nome dele. [Formas de UML, banco de dados e fluxo de dados](topic:uml-and-database) explica as linhas. Para janelas e formulários, veja [Esboçar janelas, páginas web e telas de celular](topic:wireframes).
+heading	COM and OLE	COM and OLE
+para	16 shapes. [Open this stencil](stencil:com-ole)	16 formas. [Abrir este estêncil](stencil:com-ole)
+alt	Shapes of COM and OLE	Formas do estêncil COM and OLE
+heading	Common Icons	Common Icons
+para	22 shapes. [Open this stencil](stencil:ui-common-icons)	22 formas. [Abrir este estêncil](stencil:ui-common-icons)
+alt	Shapes of Common Icons	Formas do estêncil Common Icons
+heading	Controls	Controls
+para	16 shapes. [Open this stencil](stencil:ui-controls)	16 formas. [Abrir este estêncil](stencil:ui-controls)
+alt	Shapes of Controls	Formas do estêncil Controls
+heading	Cursors	Cursors
+para	14 shapes. [Open this stencil](stencil:ui-cursors)	14 formas. [Abrir este estêncil](stencil:ui-cursors)
+alt	Shapes of Cursors	Formas do estêncil Cursors
+heading	Data Flow Diagram Shapes	Data Flow Diagram Shapes
+para	21 shapes. [Open this stencil](stencil:data-flow)	21 formas. [Abrir este estêncil](stencil:data-flow)
+alt	Shapes of Data Flow Diagram Shapes	Formas do estêncil Data Flow Diagram Shapes
+heading	Dialogs	Dialogs
+para	18 shapes. [Open this stencil](stencil:ui-dialogs)	18 formas. [Abrir este estêncil](stencil:ui-dialogs)
+alt	Shapes of Dialogs	Formas do estêncil Dialogs
+heading	Enterprise Application	Enterprise Application
+para	19 shapes. [Open this stencil](stencil:enterprise-application)	19 formas. [Abrir este estêncil](stencil:enterprise-application)
+alt	Shapes of Enterprise Application	Formas do estêncil Enterprise Application
+heading	Gane-Sarson	Gane-Sarson
+para	4 shapes. [Open this stencil](stencil:gane-sarson)	4 formas. [Abrir este estêncil](stencil:gane-sarson)
+alt	Shapes of Gane-Sarson	Formas do estêncil Gane-Sarson
+heading	Language Level Shapes	Language Level Shapes
+para	12 shapes. [Open this stencil](stencil:language-level)	12 formas. [Abrir este estêncil](stencil:language-level)
+alt	Shapes of Language Level Shapes	Formas do estêncil Language Level Shapes
+heading	Memory Objects	Memory Objects
+para	14 shapes. [Open this stencil](stencil:memory-objects)	14 formas. [Abrir este estêncil](stencil:memory-objects)
+alt	Shapes of Memory Objects	Formas do estêncil Memory Objects
+heading	Toolbars	Toolbars
+para	19 shapes. [Open this stencil](stencil:ui-toolbars)	19 formas. [Abrir este estêncil](stencil:ui-toolbars)
+alt	Shapes of Toolbars	Formas do estêncil Toolbars

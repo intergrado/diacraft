@@ -24,6 +24,10 @@ pub(crate) struct Answers {
     pub(crate) reroute: Option<Option<&'static str>>,
     /// The name of the data graphic Edit Data Graphic opens on, or why there is none.
     pub(crate) edited_graphic: Option<std::result::Result<String, String>>,
+    /// Whether a shape stands beside the selected ones to be put before or behind it (`ribbon/mini_toolbar/order.rs`).
+    pub(crate) room_to_order: Option<bool>,
+    /// Whether a shape selected has a data graphic to remove (`features/data/graphic.rs`).
+    pub(crate) removable_graphic: Option<bool>,
 }
 
 #[derive(Debug, Default)]

@@ -103,9 +103,9 @@ fn a_picture_taken_off_a_member_of_a_group_of_the_file_leaves_the_member() {
     assert_eq!(held, [("Held".to_owned(), ShapeType::Shape, true), ("Beside".to_owned(), ShapeType::Shape, true)]);
 }
 
-/// The words another program wrote in the image are shown by DiaCraft nowhere, so the save that would take them away is refused and says so.
+/// The words another program wrote in the image are the shape's own words, so a picture taken off its shape leaves them on it.
 #[test]
-fn a_picture_with_words_of_another_program_is_not_taken_off_without_a_word() {
+fn a_picture_taken_off_keeps_the_words_of_another_program_on_the_shape() {
     let o = between();
     let content = part(&o.bytes, "content.xml");
     let open = content.find("<draw:image ").unwrap();
@@ -114,7 +114,6 @@ fn a_picture_with_words_of_another_program_is_not_taken_off_without_a_word() {
     let mut o = open_bytes(replace_part(&o.bytes, "content.xml", &theirs));
     let id = named(&o.doc, "Picture.1").id;
     take_off(shape_mut(&mut o.doc, 0, id));
-    let error = save(&o.doc, &o.bytes, &o.index).expect_err("their words would be lost");
-    assert_eq!(error.class(), "write_unsupported", "{error}");
-    assert!(error.to_string().contains("words another program wrote"), "{error}");
+    let written = save(&o.doc, &o.bytes, &o.index).unwrap();
+    assert!(part(&written.bytes, "content.xml").contains("their words"), "their words");
 }

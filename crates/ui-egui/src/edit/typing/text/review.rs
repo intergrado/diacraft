@@ -10,14 +10,19 @@ use super::storable;
 use crate::app::DiacraftApp;
 
 impl DiacraftApp {
-    /// Opens the text of shape `id` of `page` for reading, with its characters `start..end` selected, its page on view and the shape selected. An editor that is
-    /// open ends first.
-    pub(crate) fn open_review(&mut self, page: u32, id: u32, start: usize, end: usize) {
+    /// Opens the text of the shape of `id` of `page` that has `nth` shapes of its `ID` before it for reading, with its characters `start..end` selected, its page on view and the
+    /// shape selected. An editor that is open ends first. The editor and the selection name a shape by its `ID` alone, which is the first of it: for a later one (`nth` above 0) the
+    /// page is shown, nothing is selected and no view is opened, since the first shape would be shown as this one.
+    pub(crate) fn open_review(&mut self, page: u32, id: u32, nth: u32, start: usize, end: usize) {
         self.close_review();
         if self.page_on_view() != Some(page)
             && let Err(e) = self.execute("page.select", &json!({"id": page}))
         {
-            self.set_notice(&e.to_string());
+            self.say_failure(&e);
+            return;
+        }
+        if nth > 0 {
+            self.select(&[]);
             return;
         }
         self.select(&[id]);
@@ -62,7 +67,7 @@ impl DiacraftApp {
     }
 
     /// Whether a reading view is open.
-    pub(in crate::edit) fn reviewing(&self) -> bool {
+    pub(crate) fn reviewing(&self) -> bool {
         self.ui.edit.text.as_ref().is_some_and(|editing| editing.review)
     }
 

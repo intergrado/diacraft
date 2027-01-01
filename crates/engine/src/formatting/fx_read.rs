@@ -130,14 +130,18 @@ fn table(n: f64) -> u8 {
     if n.is_finite() { n.round().clamp(0.0, 255.0) as u8 } else { 0 }
 }
 
-/// `BevelLightingAngle` in degrees. The cell holds degrees with no unit, but a cell a file gives the unit `DEG` holds radians. A theme's
-/// answer is in degrees whatever unit the cell that asks for it carries.
+/// `BevelLightingAngle` in degrees. The cell holds radians, with the unit `DEG` or without it; with no unit a whole number, or a size above a whole
+/// turn, is degrees as older drawings wrote it; a theme answers an angle too.
 pub(crate) fn lighting_angle(r: &Reader<'_, '_>, sheet: &SheetRef) -> f64 {
     let addr = CellAddr::direct("BevelLightingAngle");
     let held = r.num(sheet, &addr, 0.0);
-    let radians = !r.reads_theme(sheet, &addr)
-        && r.res.resolve(sheet, &addr).and_then(|found| found.value.cell).and_then(|cell| cell.unit.as_deref()) == Some("DEG");
-    rounded(if radians { held.to_degrees() } else { held }, 2)
+    let has_deg_unit = r
+        .res
+        .resolve(sheet, &addr)
+        .and_then(|found| found.value.cell)
+        .and_then(|cell| cell.unit.as_deref())
+        .is_some_and(|unit| unit.eq_ignore_ascii_case("DEG"));
+    rounded(diacraft_doc::bevel::lighting_angle(held, has_deg_unit), 2)
 }
 
 /// The effects of the shape at `at`, its own cells (and what it inherits), as they show.

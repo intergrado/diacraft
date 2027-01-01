@@ -127,6 +127,19 @@ pub(crate) fn start_export(w: &mut Window) {
     w.rest();
 }
 
+/// The two page boxes of the card are named From page and To page for a screen reader.
+#[test]
+fn the_page_boxes_are_named_from_page_and_to_page() {
+    let dir = TempDir::new("webpage-boxes");
+    let mut w = window_with(dir.file("plan.html"), None);
+    start_export(&mut w);
+    use egui::accesskit::Role;
+    w.get_by_role_and_label(Role::TextInput, "From page");
+    w.get_by_role_and_label(Role::TextInput, "To page");
+    assert!(w.query_by_label("webpage.from").is_none(), "the program's name is not read");
+    assert!(w.query_by_label("webpage.to").is_none(), "the program's name is not read");
+}
+
 /// Replaces what a box of the card holds.
 fn type_into(w: &mut Window, name: &str, text: &str) {
     press(w, name);

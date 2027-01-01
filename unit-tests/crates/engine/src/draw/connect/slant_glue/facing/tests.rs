@@ -76,6 +76,17 @@ fn a_shape_with_no_point_on_its_facing_side_offers_those_not_on_the_side_that_fa
 }
 
 #[test]
+fn a_point_past_the_facing_side_goes_before_one_on_the_far_half_of_the_shape() {
+    let of = boxed(6.0, 6.0, 2.0, 1.0);
+    // A point past the left side and one on the line of it, one past the right side, and one on the top.
+    let points = [(4.8, 6.6), (5.0, 6.5), (7.2, 6.0), (6.0, 6.5)];
+    assert_eq!(on_side(of, Dir::Left, &points), vec![(4.8, 6.6), (5.0, 6.5)]);
+    assert_eq!(on_side(of, Dir::Right, &points), vec![(7.2, 6.0)]);
+    // None on the bottom or below it: all but those on the line of the top.
+    assert_eq!(on_side(of, Dir::Down, &points), vec![(4.8, 6.6), (7.2, 6.0)]);
+}
+
+#[test]
 fn equal_pairs_keep_the_first_and_boxes_that_share_nothing_are_not_this_rules() {
     let (a, b) = (boxed(3.0, 6.0, 2.0, 1.0), boxed(6.0, 6.0, 2.0, 1.0));
     // Two points of `b` on its left side, as near the one of `a` as each other: the first row.

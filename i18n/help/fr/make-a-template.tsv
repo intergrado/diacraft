@@ -1,0 +1,31 @@
+# DiaCraft's Help in French: the topic `make-a-template`.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the French note of docs/translating.md
+# and by i18n/app/locales/fr/glossary.tsv. No other program's translation was read.
+title	Make and change a template	Créer et modifier un modèle
+summary	Save a drawing as a template, start new drawings from your template file, and change a template you made.	Enregistrez un dessin comme modèle, commencez de nouveaux dessins à partir de votre fichier de modèle et modifiez un modèle que vous avez créé.
+keywords	template, own template, custom template, make, create, save as template, diacraft-template, vstx, vstm, otg, change template, edit template, start, new drawing	modèle, son propre modèle, modèle personnalisé, créer, faire, enregistrer comme modèle, diacraft-template, vstx, vstm, otg, changer un modèle, modifier un modèle, commencer, nouveau dessin
+description	Make your own template in DiaCraft: save a drawing as a .diacraft-template, .vstx, .vstm or .otg file, start new drawings from it, and change it later.	Créez votre propre modèle : enregistrez un dessin en .diacraft-template, .vstx, .vstm ou .otg, commencez de nouveaux dessins et modifiez-le plus tard.
+para	A template is a drawing to start others from: its pages, page setup, theme, stencils and any shapes it holds. Opening a template never changes it: it starts a new drawing made from it. The templates DiaCraft comes with are in File, New: see [Start a drawing from a template](topic:start-from-template).	Un modèle est un dessin à partir duquel en commencer d’autres : ses pages, sa mise en page, son thème, ses gabarits et les formes qu’il contient. Ouvrir un modèle ne le modifie jamais : un nouveau dessin est créé à partir de lui. Les modèles fournis avec DiaCraft sont dans Fichier, Nouveau : voir [Commencer un dessin à partir d’un modèle](topic:start-from-template).
+heading	Make a template	Créer un modèle
+item	Set up a drawing the way new drawings should start: the pages and their size, the theme, a title block or a frame, and the shapes every drawing needs.	Préparez un dessin tel que les nouveaux dessins doivent commencer : les pages et leur taille, le thème, un cartouche ou un cadre, et les formes dont chaque dessin a besoin.
+item	Choose [Save As](cmd:file.save_as).	Choisissez [Enregistrer sous](cmd:file.save_as).
+item	Choose a template type:	Choisissez un type de modèle :
+item	**DiaCraft template (.diacraft-template)** keeps everything DiaCraft knows about the drawing.	**Modèle DiaCraft (.diacraft-template)** conserve tout ce que DiaCraft sait du dessin.
+item	`.vstx`, or `.vstm` when the drawing holds macros, makes a VSDX template.	`.vstx`, ou `.vstm` quand le dessin contient des macros, donne un modèle VSDX.
+item	**OpenDocument drawing template (.otg)** makes an OpenDocument template.	**Modèle de dessin OpenDocument (.otg)** donne un modèle OpenDocument.
+item	Give it a name and save.	Donnez-lui un nom et enregistrez.
+para	The drawing you have open is now that template file. Save writes to the template, so start your next drawing from it as below.	Le dessin ouvert est maintenant ce fichier de modèle. La commande Enregistrer écrit dans le modèle : commencez donc votre prochain dessin à partir de lui, comme ci-dessous.
+heading	Start a drawing from your template	Commencer un dessin à partir de votre modèle
+item	Choose [Open](cmd:file.open), or press [Ctrl+O](key:Cmd+O) and choose **Browse**.	Choisissez [Ouvrir](cmd:file.open), ou appuyez sur [Ctrl+O](key:Cmd+O) et choisissez **Parcourir**.
+item	Choose the template file.	Choisissez le fichier du modèle.
+para	DiaCraft makes a new drawing from it. The new drawing has no file yet: the first Save asks for a name, with `.diacraft` first among the types. The template stays as it was.	DiaCraft crée un nouveau dessin à partir du modèle. Le nouveau dessin n’a pas encore de fichier : le premier enregistrement demande un nom, avec `.diacraft` en tête des types. Le modèle reste tel quel.
+para	You can also drop a template file on the window.	Vous pouvez aussi déposer un fichier de modèle sur la fenêtre.
+heading	Change a template	Modifier un modèle
+para	The window opens a template only as a new drawing. To change the template itself:	La fenêtre n’ouvre un modèle que comme nouveau dessin. Pour modifier le modèle lui-même :
+item	Open the template. A new drawing is made from it.	Ouvrez le modèle. Un nouveau dessin est créé à partir de lui.
+item	Make your changes.	Faites vos modifications.
+item	Choose Save As, choose the template's type, and give the template's own name in its folder.	Choisissez Enregistrer sous, choisissez le type du modèle et donnez le nom du modèle lui-même, dans son dossier.
+item	When the Save dialog asks whether to replace the file, say yes.	Quand la boîte de dialogue d’enregistrement demande s’il faut remplacer le fichier, répondez oui.
+para	A program can open the template file itself instead, with the command `file.open` and `edit_template` set to true. Then Save writes the template.	Un programme peut ouvrir plutôt le fichier du modèle lui-même, avec la commande `file.open` et `edit_template` à true. La commande Enregistrer écrit alors le modèle.
+heading	Your templates on the New page	Vos modèles dans la page Nouveau
+para	**Personal** on the New page is grayed: DiaCraft has no folder of your own templates, so your templates are not listed there with the built-in ones. Open them with Open. The search box of the New page finds the built-in templates only: see [Find a template](topic:start-from-template#search).	**Personnels** est grisé dans la page Nouveau : DiaCraft n’a pas de dossier pour vos propres modèles, qui n’y sont donc pas listés avec les modèles intégrés. Ouvrez-les avec Ouvrir. La zone de recherche de la page Nouveau ne trouve que les modèles intégrés : voir [Trouver un modèle](topic:start-from-template#search).

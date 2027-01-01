@@ -11,7 +11,7 @@ use super::{FileCell, FileLimits, FileWriteError, Names, Page, json_string, wrap
 use crate::error::shown;
 use crate::limits::{MAX_RATIO, RATIO_FLOOR};
 use crate::report::NAME_CHARS;
-use crate::write::{Point, Shape, encode_component, escape, escaped_len, number, share, style};
+use crate::write::{Point, Shape, encode_component, escape, escaped_len, number, share, style_of};
 
 /// A text of XML as it grows, within the caps: the file's, or one page's model.
 pub(super) struct Out<'a> {
@@ -171,7 +171,7 @@ impl<'a> Out<'a> {
                 self.attr("value", &cell.label)?;
             }
         }
-        self.attr("style", &style(&cell.style))?;
+        self.attr("style", &style_of(cell))?;
         match &cell.shape {
             Shape::Vertex { .. } => self.attr("vertex", "1")?,
             Shape::Edge { .. } => self.attr("edge", "1")?,

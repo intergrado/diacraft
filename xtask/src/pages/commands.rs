@@ -1,7 +1,7 @@
 //! `cargo xtask commands`: the command tables of `docs/commands/`, written from the source of the command registry.
 //!
 //! `--write` writes the table of each page between its two marker lines, and the count line of the index. `--check` fails when a page is not what the code makes.
-//! The engine's rows are read from the `cmd!` tables and the window's rows from `UI_COMMANDS`, both as text, so nothing of the engine or the window is built.
+//! The engine's rows are read from the `cmd!` tables and the window's rows from the tables of `commands/`, both as text, so nothing of the engine or the window is built.
 //! `docs/commands/groups.tsv` puts each module of the engine's commands on one page.
 
 mod defs;
@@ -11,6 +11,7 @@ mod floors;
 mod groups;
 mod kind;
 mod macro_def;
+mod named;
 mod page;
 mod plan;
 mod render;
@@ -22,6 +23,7 @@ mod table;
 mod window_rows;
 
 pub use floors::Floors;
+pub(crate) use named::named;
 
 use std::path::Path;
 

@@ -56,9 +56,8 @@ fn a_paste_of_4_096_shapes_reads_each_formula_that_names_a_shape_twice_at_most_a
     assert!((naming..=2 * naming).contains(&parsed), "{parsed} formulas parsed for {naming} that name a shape");
 }
 
-#[test]
-fn a_clipboard_clone_shares_what_it_holds_and_counts_its_own_pastes() {
-    let contents = Contents {
+fn empty_contents() -> Contents {
+    Contents {
         entries: vec![],
         connects: vec![],
         masters: vec![],
@@ -72,11 +71,47 @@ fn a_clipboard_clone_shares_what_it_holds_and_counts_its_own_pastes() {
         taken: None,
         links: vec![],
         objects: Default::default(),
-    };
-    let clip = Clipboard { contents: Arc::new(contents), pastes: 0, last: None, source: None };
-    let again = clip.pasted_at((1.0, -1.0));
+        holds: Vec::new(),
+        in_master_window: false,
+    }
+}
+
+fn clipboard_before(from_cut: Option<(f64, f64)>) -> Clipboard {
+    Clipboard { contents: Arc::new(empty_contents()), pastes: 0, last: None, source: None, from_cut }
+}
+
+fn document_of_page(width: f64, height: f64) -> Document {
+    use diacraft_testkit::build::{DocBuilder, PageBuilder};
+    DocBuilder::new().page(1, PageBuilder::new().cell("PageWidth", &width.to_string()).cell("PageHeight", &height.to_string())).build()
+}
+
+#[test]
+fn cut_made_the_page_bigger_for_a_wider_or_higher_page_and_not_a_smaller_or_equal_one() {
+    let same = document_of_page(8.5, 11.0);
+    let says = |before: Option<(f64, f64)>| clipboard_before(before).cut_made_the_page_bigger(&same, 1);
+    assert!(says(Some((7.5, 11.0))), "a wider page");
+    assert!(says(Some((8.5, 6.0))), "a higher page");
+    assert!(!says(Some((8.5, 11.0))), "the same page");
+    assert!(!says(Some((17.0, 11.0))), "a smaller page");
+    assert!(!says(Some((8.5 - 0.5e-6, 11.0))), "grown by half a millionth of an inch");
+    assert!(says(Some((8.5 - 2.0e-6, 11.0))), "grown by two millionths of an inch");
+    assert!(!says(None), "a copy");
+    assert!(!clipboard_before(Some((7.5, 6.0))).cut_made_the_page_bigger(&same, 2), "another page");
+    let pasted = clipboard_before(Some((7.5, 6.0))).pasted_at(1, (1.0, -1.0));
+    assert!(!pasted.cut_made_the_page_bigger(&same, 1), "after the first paste");
+}
+
+#[test]
+fn a_clipboard_clone_shares_what_it_holds_and_counts_its_own_pastes() {
+    let clip = clipboard_before(None);
+    let held = clip.clone();
+    assert!(Arc::ptr_eq(&clip.contents, &held.contents), "a clone shares what it holds");
+    let again = clip.pasted_at(1, (1.0, -1.0));
     assert_eq!((clip.pastes(), again.pastes()), (0, 1));
-    assert_eq!((clip.last_shift(), again.last_shift()), (None, Some((1.0, -1.0))));
+    assert_eq!((clip.last_shift(1), again.last_shift(1)), (None, Some((1.0, -1.0))));
+    assert_eq!(again.last_shift(2), None, "a page with no paste has none");
+    let elsewhere = again.pasted_at(2, (2.0, -2.0));
+    assert_eq!((elsewhere.last_shift(1), elsewhere.last_shift(2)), (None, Some((2.0, -2.0))), "only the page of the last paste keeps its shift");
     assert!(Arc::ptr_eq(&clip.contents, &again.contents));
     assert!(clip.is_empty());
     assert_eq!(clip.bounds(), (0.0, 0.0, 1.0, 1.0));
@@ -162,13 +197,20 @@ fn a_built_in_master_held_with_the_unique_id_of_0_2_3_is_the_drawings_master_of_
     let held = [with_ids(have, "Process", &base, &base)];
     let (map, _) = ensure_masters(&mut doc, &held).unwrap();
     assert_eq!((map.get(&have), doc.masters.len()), (Some(&have), 1));
-    // A master of a file whose BaseID is no built-in's is matched by its `UniqueID` alone, as before.
+    // A master of a file is matched by its `UniqueID`, where the `BaseID`s do not say that the two are others.
     let other = [with_ids(9, "Process", "{F0000000-0000-4000-8000-000000000009}", "{F0000000-0000-4000-8000-00000000000A}")];
     let (map, _) = ensure_masters(&mut doc, &other).unwrap();
     assert_eq!((map.get(&9), doc.masters.len()), (Some(&9), 2), "put back: another master");
-    let again = [with_ids(11, "Other", "{F0000000-0000-4000-8000-000000000009}", "{F0000000-0000-4000-8000-00000000000B}")];
+    let again = [with_ids(11, "Other", "{F0000000-0000-4000-8000-000000000009}", "{F0000000-0000-4000-8000-00000000000A}")];
     let (map, _) = ensure_masters(&mut doc, &again).unwrap();
-    assert_eq!((map.get(&11), doc.masters.len()), (Some(&9), 2), "the same UniqueID is the same master");
+    assert_eq!((map.get(&11), doc.masters.len()), (Some(&9), 2), "the same UniqueID and BaseID are the same master");
+    let another = [with_ids(12, "Other", "{F0000000-0000-4000-8000-000000000009}", "{F0000000-0000-4000-8000-00000000000B}")];
+    for round in 0..2 {
+        let (map, _) = ensure_masters(&mut doc, &another).unwrap();
+        assert_eq!((map.get(&12), doc.masters.len()), (Some(&12), 3), "round {round}: another BaseID is another master, put back once");
+    }
+    let prefix = |id: u32| doc.master(id).and_then(|m| m.unique_id.as_deref()).map(crate::stencil::prefix_key);
+    assert!(prefix(12).is_some() && prefix(12) != prefix(9), "and it has a UniqueID of its own");
 }
 
 #[test]

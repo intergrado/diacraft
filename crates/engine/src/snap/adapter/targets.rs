@@ -9,7 +9,17 @@ use kurbo::{Point, Rect as KRect};
 use super::super::index::Item;
 use super::{Built, Cached, Policy, SnapPage, axis_of, frame_from, id_of};
 
-fn object_of(item: &Item, policy: Policy) -> (cs::Object, Option<cs::TurnedBox>) {
+/// How far outside the bounds of an object its handles may stand and be looked for with it, in paper inches: what rounding does to either.
+const ON_BOUNDS: f64 = 1.0e-6;
+
+/// The handles of the box of `item`: its corners, and the middles of its sides.
+fn handles_of(item: &Item) -> ([Point; 4], [Point; 4]) {
+    let [a, b, c, d] = item.corners.map(|p| Point::new(p.0, p.1));
+    ([a, b, c, d], [a.midpoint(b), b.midpoint(c), c.midpoint(d), d.midpoint(a)])
+}
+
+/// The shape `item` as the library takes it. Its corners and the middles of its sides are parts of it where the library finds them with it, and else places of their own ([`build`]).
+fn object_of(item: &Item, policy: Policy, handles: bool) -> cs::Object {
     let lines = policy.no_line_is_no_target;
     // A turned shape lines up by the box round its paths when it has one (row 14), else by the box round its corners.
     let bounds = match item.path_box.filter(|_| policy.path_boxes) {
@@ -19,6 +29,11 @@ fn object_of(item: &Item, policy: Policy) -> (cs::Object, Option<cs::TurnedBox>)
     let corner_box = cs::TurnedBox::from_rect(KRect::new(item.bbox.x0, item.bbox.y0, item.bbox.x1, item.bbox.y1));
     let framed = frame_from(&item.corners, item.frame_angle);
     let frame = framed.unwrap_or(corner_box);
+    // The library looks for an object where its bounds are, and the box round the paths may leave handles out: the corners of a turned ellipse, or the far side of the box of a path that was
+    // drawn on from a slanted line. It is asked while the handles pull. Corners that are no rectangle (a shape in a group scaled unevenly and turned) are no parts of an object at all.
+    let near_bounds = bounds.inflate(ON_BOUNDS, ON_BOUNDS);
+    let are_found = |places: [Point; 4]| framed.is_some() && (!handles || places.iter().all(|at| near_bounds.contains(*at)));
+    let (corners, middles) = handles_of(item);
     let parts = cs::Parts {
         bounds_lines: item.line || !lines,
         // A shape turned alike offers its own sides; one turned a quarter turn from the page's has the page's lines only, and the library stores them once.
@@ -26,34 +41,44 @@ fn object_of(item: &Item, policy: Policy) -> (cs::Object, Option<cs::TurnedBox>)
         spacing: true,
         size: item.line || !lines,
         angle: true,
-        corners: framed.is_some(),
-        side_middles: framed.is_some(),
+        corners: are_found(corners),
+        side_middles: are_found(middles),
         detail: true,
     };
-    (cs::Object { frame, bounds: Some(bounds), angle: Some(item.angle).filter(|a| a.is_finite()), parts }, framed)
+    cs::Object { frame, bounds: Some(bounds), angle: Some(item.angle).filter(|a| a.is_finite()), parts }
 }
 
-/// The targets of `page` without the shapes `moving`: the guides and the margins, and the shapes when `objects` is asked for.
-fn build(doc: &Document, page: &SnapPage, moving: &[u32], objects: bool, slanted: bool, policy: Policy) -> Built {
+/// The library's target id of a guide of a background page: out of the page's own shape ids, so that it never collides with a shape or guide of this page.
+fn background_id(id: u32) -> cs::Id {
+    cs::Id((1_u64 << 32) | u64::from(id))
+}
+
+/// The targets of `page` without the shapes `moving`: the guides and the margins, the background pages' guides when `background` is true, and the shapes when
+/// `objects` is asked for, each with every handle of its box when `handles` pull.
+fn build(doc: &Document, page: &SnapPage, moving: &[u32], (objects, handles): (bool, bool), policy: Policy, background: bool) -> Built {
     let mut by_corners_for_cost = 0usize;
     let mut b = cs::TargetsBuilder::new(cs::Limits::default());
     // A target the builder refuses (a number that is not finite, a limit) is counted by it and is no target: ignoring the refusal is right.
     if !page.inhibit {
-        for g in &page.guides {
+        // A guide that moves with the shapes is no target, as a shape that moves is none.
+        let goes = |id: u32| moving.binary_search(&id).is_ok();
+        for g in page.guides.iter().filter(|g| !goes(g.id)) {
             let _ = b.line(Some(id_of(g.id)), axis_of(g.axis), g.at, None, cs::Kind::Guide);
         }
         // A guide point is a place of the guides' kind: it pulls both axes at once, by the guides' option and strength.
-        for p in &page.points {
+        for p in page.points.iter().filter(|p| !goes(p.id)) {
             let _ = b.point(Some(id_of(p.id)), Point::new(p.at.0, p.at.1), cs::Kind::Guide, 0);
         }
-        // A guide along no axis is a line for a subject whose own sides can be parallel to it; its normal is the line's direction turned a quarter, folded by the library.
-        if slanted {
-            for g in &page.slanted {
-                let Some(direction) = cs::Direction::new((g.angle + std::f64::consts::FRAC_PI_2).rem_euclid(std::f64::consts::PI)) else { continue };
-                let n = direction.normal();
-                let _ = b.line_at(Some(id_of(g.id)), direction, n.x * g.at.0 + n.y * g.at.1, None, cs::Kind::Guide);
+        if background {
+            // A background page's guides pull a shape on this page, and their ids stand outside its own so that they hold nothing and collide with nothing.
+            for g in page.back_guides.iter() {
+                let _ = b.line(Some(background_id(g.id)), axis_of(g.axis), g.at, None, cs::Kind::Guide);
+            }
+            for p in page.back_points.iter() {
+                let _ = b.point(Some(background_id(p.id)), Point::new(p.at.0, p.at.1), cs::Kind::Guide, 0);
             }
         }
+        // A guide along no axis pulls nothing that is placed, so it is no target.
         if page.size.0 > 0.0 && page.size.1 > 0.0 {
             let (m, (w, h)) = (page.margins, page.size);
             for at in [m.left, w - m.right] {
@@ -78,16 +103,14 @@ fn build(doc: &Document, page: &SnapPage, moving: &[u32], objects: bool, slanted
             if index.skipped(item.id, &|id| moving.binary_search(&id).is_ok()) || held_by.contains(&item.id) || off.contains(&item.id) {
                 continue;
             }
-            let (object, framed) = object_of(item, policy);
+            let object = object_of(item, policy, handles);
+            let parts = object.parts;
             by_corners_for_cost += usize::from(policy.path_boxes && item.path_cut);
             let _ = b.object(id_of(item.id), object);
-            if framed.is_none() {
-                // Corners that are no rectangle (a shape in a group scaled unevenly and turned): its handles are still its corners.
-                let c = &item.corners;
-                for (i, p) in c.iter().enumerate() {
-                    let _ = b.point(Some(id_of(item.id)), Point::new(p.0, p.1), cs::Kind::Corner, 0);
-                    let q = c.get((i + 1) % 4).copied().unwrap_or(*p);
-                    let _ = b.point(Some(id_of(item.id)), Point::new((p.0 + q.0) / 2.0, (p.1 + q.1) / 2.0), cs::Kind::SideMiddle, 0);
+            let (corners, middles) = handles_of(item);
+            for (is_part, kind, places) in [(parts.corners, cs::Kind::Corner, corners), (parts.side_middles, cs::Kind::SideMiddle, middles)] {
+                for at in places.into_iter().filter(|_| !is_part) {
+                    let _ = b.point(Some(id_of(item.id)), at, kind, 0);
                 }
             }
         }
@@ -97,35 +120,46 @@ fn build(doc: &Document, page: &SnapPage, moving: &[u32], objects: bool, slanted
 
 /// The targets for a query: the page's last build of that kind, with its shapes or without, when it was for the same moving shapes, else a new one (kept).
 ///
-/// **The shapes that move are keyed by the ones the set leaves out**: those in the index, when shapes are read at all (a set with no shapes leaves none out). A shape that is not
-/// there (the new shape of a drop, which the page was read without; a guide) changes nothing in the set, and so must not make a set built again: the page the window made ready
-/// for a drop's preview, with nothing moving, is the page the command finds.
-pub(super) fn targets_for(doc: &Document, page: &SnapPage, moving: &[u32], objects: bool, slanted: bool, policy: Policy) -> Built {
+/// **The shapes that move are keyed by the ones the set leaves out**: the guides that pull, and the shapes of the index when shapes are read at all (a set with no shapes leaves out guides
+/// alone). A shape that is not there (the new shape of a drop, which the page was read without) changes nothing in the set, and so must not make a set built again: the page the
+/// window made ready for a drop's preview, with nothing moving, is the page the command finds. A set made while the handles pull (`handles`) serves a query they do not pull in too.
+pub(super) fn targets_for(
+    doc: &Document,
+    page: &SnapPage,
+    moving: &[u32],
+    (objects, handles): (bool, bool),
+    policy: Policy,
+    background: bool,
+) -> Built {
     let mut key = moving.to_vec();
     key.sort_unstable();
     key.dedup();
+    let guide = |id: u32| page.guides.iter().any(|g| g.id == id) || page.points.iter().any(|g| g.id == id);
     if objects {
         let index = page.shapes(doc);
-        key.retain(|id| index.find(*id).is_some());
+        key.retain(|id| guide(*id) || index.find(*id).is_some());
     } else {
-        key.clear();
+        key.retain(|id| guide(*id));
     }
+    let background = background && page.has_background_guides();
+    let slot = usize::from(objects) + if background { 2 } else { 0 };
     if let Ok(held) = page.targets.held.lock()
-        && let Some(c) = held.get(usize::from(objects)).and_then(Option::as_ref)
+        && let Some(c) = held.get(slot).and_then(Option::as_ref)
         && c.objects == objects
-        && c.slanted == slanted
+        && c.background == background
+        && (c.handles || !handles)
         && c.policy == policy
         && c.moving == key
     {
         return c.built.clone();
     }
-    let built = build(doc, page, &key, objects, slanted, policy);
+    let built = build(doc, page, &key, (objects, handles), policy, background);
     page.targets.builds.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     super::super::reads::count(|c| c.target_builds += 1);
     if let Ok(mut held) = page.targets.held.lock()
-        && let Some(slot) = held.get_mut(usize::from(objects))
+        && let Some(slot) = held.get_mut(slot)
     {
-        *slot = Some(Cached { moving: key, objects, slanted, policy, built: built.clone() });
+        *slot = Some(Cached { moving: key, objects, background, handles, policy, built: built.clone() });
     }
     built
 }

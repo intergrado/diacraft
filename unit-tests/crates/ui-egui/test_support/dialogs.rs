@@ -21,9 +21,9 @@ impl DiacraftApp {
     }
 }
 
-/// Every option the dialog has a box for: all of `snap.settings` but the dynamic grid, which is the Visual Aids group's.
+/// Every option of `snap.settings` the dialog has a box for: all of them.
 pub fn boxed_options() -> Vec<&'static str> {
-    let mut all = vec![SNAP_SWITCH.0, GLUE_SWITCH.0];
+    let mut all = vec![SNAP_SWITCH.0, GLUE_SWITCH.0, "dynamic_grid"];
     all.extend(SNAP_TO.iter().chain(GLUE_TO).chain(EXTENSIONS).map(|(name, _)| *name));
     all
 }

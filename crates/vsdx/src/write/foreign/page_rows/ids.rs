@@ -1,18 +1,13 @@
 //! The relationship ids of one part.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use diacraft_doc::package::{Care, each_named_id};
-use diacraft_doc::{RawAttrs, ShapeList};
+use diacraft_doc::{RawNode, ShapeList};
 
 use super::carried::Without;
-use super::{Lead, Leads, Led, R, kept};
-use crate::write::WriteError;
+use super::{Lead, Led, kept};
 use crate::write::trees::parts::least_free_rid;
-
-/// The most steps the walk for the ids that the shapes of one part name takes.
-const MAX_STEPS: u64 = 60_000_000;
 
 /// What was found for a shape, and the part it said its ids belong to: another shape of the same allocation that says another part asks again.
 pub(super) struct Asked<T> {
@@ -27,8 +22,6 @@ pub(super) struct Ids {
     pub(super) by_id: HashMap<String, (String, String, bool)>,
     /// The id of the first row given to each place.
     pub(super) by_lead: HashMap<(String, String, bool), String>,
-    /// The ids, in lower case, that no row made new is given: what a shape of the part names, and what the drawing holds a row under.
-    taken: HashSet<String>,
     /// Where each `ForeignData` met in the part leads, by its allocation, and what it is written without.
     pub(super) leads: HashMap<usize, Asked<Answer>>,
     /// Where each relationship id of kept markup met in the part leads, by the allocation of the kept nodes, the place of the node and the id: the shapes that share their kept nodes ask once.
@@ -38,6 +31,8 @@ pub(super) struct Ids {
     /// The shapes of the part written without what their relationships lead to, for each reason.
     pub(super) unclear: usize,
     pub(super) not_found: usize,
+    /// The ids, in lower case, that a new row is not given: those that a shape of the part names, met or not yet, and those of the other rows the part has.
+    named: HashSet<String>,
     n: u32,
 }
 
@@ -45,20 +40,21 @@ pub(super) struct Ids {
 type Answer = (Option<Lead>, Option<Without>);
 
 impl Ids {
-    /// Keeps [`Ids::fresh`] off every `Id` that a shape of `shapes` names, inside the elements `around` them, and off those of the rows the drawing holds of the parts these ids belong to:
-    /// `own`, else what the shape says. So a shape met later keeps its own `Id`, and one that an undo brings back finds its number free.
-    pub(super) fn keep_off<'d>(&mut self, (shapes, own): (&'d ShapeList, Option<&'d str>), around: &[&'d RawAttrs], leads: &mut impl Leads) {
-        let mut parts: BTreeSet<&str> = own.into_iter().collect();
-        let mut room = MAX_STEPS;
-        let taken = &mut self.taken;
-        // Every `Id`, also that of a picture held whole, which names no lead of the drawing and names a row of the file all the same.
-        each_named_id(shapes, around, Care::MayBe, &mut room, &mut |shape, id| {
-            taken.insert(id.to_ascii_lowercase());
-            parts.extend(own.or(shape.rel_source()));
-        });
-        for part in parts {
-            taken.extend(leads.drawn_ids(part));
+    /// For the part whose shapes are `shapes`, with `others` the ids, in lower case, of the rows it has beside theirs.
+    ///
+    /// **A new row takes no id that a shape names.** A shape keeps its own id in the file then, wherever a picture that names none lies among them, so the file and the drawing say the same of it: the
+    /// next save finds nothing to change, and an id of the drawing leads in the file where it led in the drawing.
+    pub(super) fn of(shapes: &ShapeList, others: HashSet<String>) -> Ids {
+        let mut named = others;
+        for (shape, _) in shapes.walk() {
+            named.extend(shape.foreign.as_ref().and_then(|foreign| foreign.rel_id.as_deref()).map(str::to_ascii_lowercase));
+            for placed in shape.passthrough.iter() {
+                if let RawNode::Element(element) = &placed.node {
+                    named.extend(kept::prefixed_ids(element).iter().map(|id| id.to_ascii_lowercase()));
+                }
+            }
         }
+        Ids { named, ..Ids::default() }
     }
 
     /// Notes what a shape of the part is written without.
@@ -70,36 +66,8 @@ impl Ids {
         }
     }
 
-    /// The least `rId` that no row of the part has and that is not kept off: the walk goes up the numbers once, however many are asked for.
+    /// The least `rId` that no row of the part has and no shape of it names: the walk goes up the numbers once, however many are asked for.
     pub(super) fn fresh(&mut self) -> Option<String> {
-        least_free_rid(&mut self.n, |key| self.by_id.contains_key(key) || self.taken.contains(key), |_| {})
+        least_free_rid(&mut self.n, |key| self.by_id.contains_key(key) || self.named.contains(key), |_| {})
     }
-}
-
-/// The id of the row of a part that leads to `lead`: the id the shape names (`own`) when no row of the part has it or the row it names leads to the same place, the row of an earlier shape that leads to
-/// the same place, or a new one. Keeping its own id, a shape says in the file what the model says, and the next save has nothing to write for it.
-pub(super) fn row_for(ids: &mut Ids, rows: &mut Vec<(String, Lead)>, own: Option<&str>, lead: Lead) -> R<String> {
-    let key = lead.key();
-    if let Some(own) = own {
-        match ids.by_id.get(&own.to_ascii_lowercase()) {
-            None => {
-                give(ids, rows, own.to_owned(), key, lead);
-                return Ok(own.to_owned());
-            }
-            Some(there) if *there == key => return Ok(own.to_owned()),
-            Some(_) => {}
-        }
-    }
-    if let Some(id) = ids.by_lead.get(&key) {
-        return Ok(id.clone());
-    }
-    let id = ids.fresh().ok_or(WriteError::Limit("no relationship id was left for a picture"))?;
-    give(ids, rows, id.clone(), key, lead);
-    Ok(id)
-}
-
-fn give(ids: &mut Ids, rows: &mut Vec<(String, Lead)>, id: String, key: (String, String, bool), lead: Lead) {
-    ids.by_id.insert(id.to_ascii_lowercase(), key.clone());
-    ids.by_lead.entry(key).or_insert_with(|| id.clone());
-    rows.push((id, lead));
 }

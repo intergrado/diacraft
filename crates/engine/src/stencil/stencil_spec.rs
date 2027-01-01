@@ -60,6 +60,8 @@ pub struct StencilSpec {
     pub(super) quick: Option<&'static [&'static str]>,
     /// The listing of a stencil that lists masters of another; empty for a stencil that lists its own.
     pub(crate) members: &'static [Member],
+    /// How many masters it lists that a person sees, for a stencil of the browser's program whose masters' rows have not come yet (`store/rows.rs`); `None` for any other.
+    pub(super) awaited: Option<usize>,
 }
 
 impl StencilSpec {
@@ -70,7 +72,7 @@ impl StencilSpec {
         masters: &'static [MasterSpec],
         default_open: bool,
     ) -> StencilSpec {
-        StencilSpec { id, name, folder, also: &[], masters, default_open, quick: None, members: &[] }
+        StencilSpec { id, name, folder, also: &[], masters, default_open, quick: None, members: &[], awaited: None }
     }
 
     /// A stencil closed in a new session.
@@ -118,7 +120,7 @@ impl StencilSpec {
 
     /// Whether a listing offers the stencil: it is shipped and lists a master a person can see. A stencil of hidden masters alone is in no list of More Shapes.
     pub fn offered(&self) -> bool {
-        self.shipped() && self.listed().any(|m| !m.is_hidden())
+        self.shipped() && self.awaited.map_or_else(|| self.listed().any(|m| !m.is_hidden()), |shown| shown > 0)
     }
 
     /// The masters the stencil defines, in the order the Shapes window lists them when it lists no others ([`StencilSpec::listed`]).
@@ -131,14 +133,32 @@ impl StencilSpec {
         catalogue::current().listed(self)
     }
 
+    /// The stencil as `stencil.list` answers it when it is open, with its masters, whether it is open or not. Nothing is read: a listing says names and sizes.
+    pub fn listing(&self) -> serde_json::Value {
+        super::open_builtin_json(self)
+    }
+
     /// How many masters the stencil lists that a person sees.
     pub(crate) fn shown_masters(&self) -> usize {
-        self.listed().filter(|m| !m.is_hidden()).count()
+        self.awaited.unwrap_or_else(|| self.listed().filter(|m| !m.is_hidden()).count())
     }
 
     /// Whether the stencil has masters. One that has none is registered and not shipped: no command, query or listing reaches it.
     pub fn shipped(&self) -> bool {
-        !self.masters.is_empty() || !self.members.is_empty()
+        !self.masters.is_empty() || !self.members.is_empty() || self.is_awaited()
+    }
+
+    /// Whether the rows of its masters have not come yet (the browser, in its first moments): it is listed by its title, and lists no master.
+    pub fn is_awaited(&self) -> bool {
+        self.awaited.is_some()
+    }
+
+    /// What `entry`, the stencil in a listing, says while the rows of its masters have not come: that they have not, and how many there are, which is known.
+    pub(super) fn say_awaited(&self, entry: &mut serde_json::Map<String, serde_json::Value>) {
+        if self.is_awaited() {
+            entry.insert("masters_total".to_owned(), serde_json::json!(self.shown_masters()));
+            entry.insert("not_loaded".to_owned(), serde_json::json!(true));
+        }
     }
 
     /// Whether the AutoConnect strip takes masters from this stencil: every built-in one but Arrow Shapes ("Not all stencils feed it (the Arrow Shapes

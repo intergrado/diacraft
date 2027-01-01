@@ -10,9 +10,14 @@
 //! parking (`hooks::parking`) are hooks.
 
 mod bands;
+mod curbs;
 mod finish;
 mod looks;
+mod older;
+mod parking;
+mod radii;
 mod spec;
+mod strips;
 mod tables;
 
 use diacraft_doc::Shape;
@@ -48,7 +53,7 @@ pub(in crate::stencil) fn page_data(spec: &MasterSpec) -> &'static [crate::stenc
 /// Whether a drop of the one-dimensional master `spec` holds a solid fill (the rule): a body its spec records filled, which its look draws (a smart road's band, a transfer
 /// station's rings, a junction number's square).
 pub(in crate::stencil) fn drops_filled(spec: &MasterSpec) -> bool {
-    extra_of(spec).is_some_and(|extra| extra.writes.iter().any(|w| w.section.is_empty() && w.cell == "FillPattern" && w.formula == "1"))
+    extra_of(spec).is_some_and(|extra| extra.writes.iter().any(|w| w.section.is_empty() && w.cell == "FillPattern" && w.formula != "0"))
 }
 
 /// The finisher of the family: what a master's shape holds besides the generic build ([`finish`]). Any other family's master is left as it is.

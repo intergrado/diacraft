@@ -287,3 +287,151 @@ fn a_new_transparency_keeps_the_kind_of_the_shadow() {
     }
     assert_eq!(kinds, [json!(1), json!(2), json!(3)], "the kinds of three shadows after a new transparency");
 }
+
+/// The shape's own cell `name` is the constant 1.
+fn own_one(s: &Session, id: u32, name: &str) -> bool {
+    own_number(s, id, name) == Some(1.0)
+}
+
+/// The number of the shape's own cell `name` when it is a constant.
+fn own_number(s: &Session, id: u32, name: &str) -> Option<f64> {
+    local(doc(s), id, name).filter(|cell| cell.formula.text().is_none()).map(|cell| number(&cell))
+}
+
+/// A rectangle with the preset's shadow and the kind `kind` (a formula) as its own.
+fn shadowed(s: &mut Session, x: f64, kind: &str) -> u32 {
+    let id = drop_shape(s, "rectangle", x, 4.0);
+    run(s, "shape.shadow", json!({"ids": [id], "preset": "bottom_right"}));
+    run(s, "sheet.set_cell", json!({"id": id, "page": 1, "cell": "ShapeShdwType", "formula": kind}));
+    id
+}
+
+/// `on` true keeps a simple, an oblique and an inner shadow as they are. One that was taken away comes back as the starting one, which is simple.
+#[test]
+fn a_shadow_said_to_be_on_keeps_its_kind() {
+    let mut kinds = Vec::new();
+    for kind in ["1", "2", "3"] {
+        let mut s = blank_session();
+        let id = shadowed(&mut s, 3.0, kind);
+        run(&mut s, "shape.shadow", json!({"ids": [id], "on": true}));
+        kinds.push((look(&mut s, id)["shadow"]["kind"].clone(), own_number(&s, id, "ShapeShdwType")));
+        run(&mut s, "shape.shadow", json!({"ids": [id], "on": false}));
+        run(&mut s, "shape.shadow", json!({"ids": [id], "on": true}));
+        assert_eq!(look(&mut s, id)["shadow"]["kind"], json!(1), "taken away and on again, from {kind}");
+    }
+    let want = [(json!(1), Some(1.0)), (json!(2), Some(2.0)), (json!(3), Some(3.0))];
+    assert_eq!(kinds, want, "the kinds after on true");
+}
+
+/// A shape with no shadow, one with the page's and one whose kind is no kind get the shape's own simple shadow.
+#[test]
+fn a_shadow_said_to_be_on_is_simple_where_the_shape_holds_no_other_kind() {
+    let mut s = blank_session();
+    let plain = drop_shape(&mut s, "rectangle", 3.0, 4.0);
+    run(&mut s, "shape.shadow", json!({"ids": [plain], "on": true}));
+    assert_eq!(own_number(&s, plain, "ShapeShdwType"), Some(1.0), "no shadow before");
+    for kind in ["0", "-3", "99", "1/0"] {
+        let mut s = blank_session();
+        let id = shadowed(&mut s, 3.0, kind);
+        run(&mut s, "shape.shadow", json!({"ids": [id], "on": true}));
+        assert_eq!(own_number(&s, id, "ShapeShdwType"), Some(1.0), "a kind of {kind}");
+    }
+}
+
+/// The Format Painter's call, between two shapes with inner shadows, leaves the second one an inner shadow.
+#[test]
+fn the_painted_shadow_of_an_inner_shadow_stays_inner() {
+    let mut s = blank_session();
+    let source = shadowed(&mut s, 3.0, "3");
+    let target = shadowed(&mut s, 8.0, "3");
+    run(&mut s, "shape.shadow", json!({"ids": [source], "transparency": 25.0, "distance": 9.0}));
+    let l = look(&mut s, source);
+    let shadow = &l["shadow"];
+    let painted = json!({
+        "ids": [target], "on": true,
+        "color": shadow["color"], "transparency": shadow["transparency"], "size": shadow["size"], "blur": shadow["blur"],
+        "angle": shadow["angle"], "distance": shadow["distance"],
+    });
+    run(&mut s, "shape.shadow", painted);
+    assert_eq!(look(&mut s, target)["shadow"], l["shadow"]);
+    assert_eq!(own_number(&s, target, "ShapeShdwType"), Some(3.0));
+}
+
+/// The kind a shape shows counts, wherever it comes from: here its style.
+#[test]
+fn a_shadow_said_to_be_on_keeps_the_kind_that_a_style_gives() {
+    let mut s = blank_session();
+    let id = drop_shape(&mut s, "rectangle", 3.0, 4.0);
+    s.edit("test: the styles' shadow is inner", |d: &mut Document| {
+        for style in d.styles.iter().map(|style| style.id).collect::<Vec<_>>() {
+            for (name, value) in [("ShdwPattern", "1"), ("ShapeShdwType", "3")] {
+                let cell = CellEdit::Cell(Cell::constant(diacraft_doc::Value::from_text(value)));
+                d.write_cell(&diacraft_doc::SheetRef::Style(style), &CellAddr::direct(name), cell, WriteOrigin::Drawing).unwrap();
+            }
+        }
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(own_number(&s, id, "ShapeShdwType"), None, "the style's, not the shape's");
+    run(&mut s, "shape.shadow", json!({"ids": [id], "on": true}));
+    assert_eq!(own_number(&s, id, "ShapeShdwType"), Some(3.0));
+    assert_eq!(look(&mut s, id)["shadow"]["kind"], json!(3));
+}
+
+/// The kind a shape shows counts: a theme's skewed shadow is oblique, and it is the shape's own once `on` true is said.
+#[test]
+fn a_shadow_said_to_be_on_keeps_the_oblique_kind_of_its_theme() {
+    let (mut s, source, _) = made();
+    let colour = srgb_clr("203040", &[("alpha", 60_000)]);
+    let skewed = effect(Some((38_100, 114_300, 2_700_000, colour.as_str()))).replace("rotWithShape=", "sy=\"50000\" rotWithShape=");
+    let oblique = ThemeXml { scheme: 42, effects: vec![skewed; 6], ..ThemeXml::default() }.part();
+    s.edit("test: a theme with an oblique shadow", |d: &mut Document| {
+        d.themes.push(oblique.clone());
+        set_page(d, "EffectSchemeIndex", "42")
+    })
+    .unwrap();
+    run(&mut s, "shape.quick_style", json!({"ids": [source], "row": 1, "column": 1}));
+    assert_eq!(look(&mut s, source)["shadow"]["kind"], json!(2), "the theme's");
+    run(&mut s, "shape.shadow", json!({"ids": [source], "on": true}));
+    assert_eq!(own_number(&s, source, "ShapeShdwType"), Some(2.0));
+}
+
+/// `on` true, said in the call, makes the two cells that say there is a shadow the shape's own, so that a theme with no shadow does not take it away.
+#[test]
+fn a_shadow_said_to_be_on_is_the_shapes_own_and_stays_under_a_theme_with_none() {
+    let (mut s, source, _) = made();
+    run(&mut s, "shape.quick_style", json!({"ids": [source], "row": 1, "column": 1}));
+    assert!(!own_one(&s, source, "ShdwPattern"), "the theme's");
+    assert_eq!(run(&mut s, "shape.shadow", json!({"ids": [source], "on": true}))["formatted"], 1);
+    assert!(own_one(&s, source, "ShdwPattern") && own_one(&s, source, "ShapeShdwType"));
+    assert_eq!(run(&mut s, "shape.shadow", json!({"ids": [source], "on": true}))["formatted"], 0, "the same call again is no step");
+    switch_effects(&mut s, 41);
+    assert!(look(&mut s, source)["shadow"].is_object(), "the shadow stays: {}", look(&mut s, source));
+    assert_eq!(check_session(&s), Ok(()));
+}
+
+#[test]
+fn a_colour_or_a_preset_alone_leaves_the_shadow_with_the_theme() {
+    for params in [json!({"color": "#ff0000"}), json!({"preset": "bottom"})] {
+        let (mut s, source, _) = made();
+        run(&mut s, "shape.quick_style", json!({"ids": [source], "row": 1, "column": 1}));
+        let mut call = params.clone();
+        call["ids"] = json!([source]);
+        run(&mut s, "shape.shadow", call);
+        assert!(!own_one(&s, source, "ShdwPattern"), "{params}: {:?}", local(doc(&s), source, "ShdwPattern"));
+        switch_effects(&mut s, 41);
+        assert!(look(&mut s, source)["shadow"].is_null(), "{params}: the shadow goes with the theme");
+    }
+}
+
+#[test]
+fn a_cell_the_theme_link_names_stays_the_call_though_on_is_said() {
+    let (mut s, source, target) = made();
+    run(&mut s, "shape.quick_style", json!({"ids": [source], "row": 1, "column": 1}));
+    run(&mut s, "shape.shadow", json!({"ids": [target], "on": false}));
+    let l = look(&mut s, source);
+    run(&mut s, "shape.shadow", paint_params(&l, target));
+    for name in ["ShdwPattern", "ShapeShdwType"] {
+        assert!(themed(&mut s, target, name), "{name}: {:?}", local(doc(&s), target, name));
+    }
+}

@@ -376,9 +376,9 @@ fn a_new_drawing_writes_its_language_in_dc_language_and_on_the_default_graphic_s
     assert!(meta_of(&written.bytes).contains("<dc:language>fr-FR</dc:language>"), "{}", meta_of(&written.bytes));
     let styles = part(&written.bytes, "styles.xml");
     assert!(
-        // The language is said beside the root's text defaults (centred, 1.2 lines to a line; before, the default style held the language alone).
+        // The language is said beside the root's text defaults (centred, 1.2 lines to a line, black letters).
         styles.contains(
-            r#"<style:default-style style:family="graphic"><style:paragraph-properties fo:text-align="center" fo:line-height="120%"/><style:text-properties fo:language="fr" fo:country="FR"/></style:default-style>"#
+            r##"<style:default-style style:family="graphic"><style:paragraph-properties fo:text-align="center" fo:line-height="120%"/><style:text-properties fo:color="#000000" fo:language="fr" fo:country="FR"/></style:default-style>"##
         ),
         "{styles}"
     );
@@ -445,6 +445,46 @@ fn the_model_writer_writes_a_run_s_language_into_its_triplet() {
         let s = back.pages.get(0).unwrap().shapes.get(0).unwrap();
         assert_eq!(langs(s).first().and_then(|(_, l)| l.as_deref()), Some(tag), "{tag}: read back");
     }
+}
+
+/// A drawing of one run `run` in the language `tag`, written from nothing: its `content.xml`, and the `LangID` of the run as it reads back.
+fn written_from_nothing(run: &str, tag: &str) -> (String, Option<String>) {
+    let mut character = Row { ix: Some(1), ..Row::default() };
+    character.cells.insert(CellName::new("LangID"), Cell::constant(Value::from_text(tag)));
+    let mut sec = Section::new("Character", None);
+    sec.rows.push(Arc::new(character));
+    let doc = doc_with(vec![TextPart::Cp(1), chars(run)], vec![sec]);
+    let written = write_with(&doc, None, &WriteOptions::default()).unwrap_or_else(|e| panic!("{tag}: {e}"));
+    let (back, _) = read(&written.bytes, &Limits::default()).unwrap();
+    let shape = back.pages.get(0).unwrap().shapes.get(0).unwrap();
+    (part(&written.bytes, "content.xml"), langs(shape).into_iter().next().and_then(|(_, lang)| lang))
+}
+
+/// Japanese, Chinese and Korean go into the Asian triplet where the run holds a letter of the Asian type, however few, and the run reads back in them.
+#[test]
+fn an_east_asian_language_of_a_run_of_mostly_latin_letters_is_written_into_the_asian_triplet() {
+    for (run, tag) in [("Status\u{8A2D}", "zh-CN"), ("Status\u{8A2D}\u{5B9A}", "ja-JP"), ("Status \u{AC00}", "ko-KR")] {
+        let (content, back) = written_from_nothing(run, tag);
+        let primary = tag.split('-').next().unwrap();
+        assert!(content.contains(&format!(r#"style:language-asian="{primary}""#)), "{tag}: {content}");
+        assert!(!content.contains(&format!(r#"fo:language="{primary}""#)), "{tag}: {content}");
+        assert_eq!(back.as_deref(), Some(tag), "{tag}: read back");
+    }
+    // No letter of the Asian type: the Latin triplet, as for any language.
+    let (content, back) = written_from_nothing("Status", "ja-JP");
+    assert!(content.contains(r#"fo:language="ja""#) && !content.contains(r#"style:language-asian="ja""#), "{content}");
+    assert_eq!(back.as_deref(), Some("ja-JP"));
+}
+
+/// A run of several script types whose own text style states an Asian triplet and no Latin one is read through the Asian one, when it holds an Asian
+/// letter; with both triplets stated the type of most letters decides.
+#[test]
+fn an_asian_triplet_alone_in_the_run_s_own_style_is_read_for_a_run_with_an_asian_letter() {
+    let asian = r#"style:language-asian="zh" style:country-asian="TW""#;
+    let mixed = "abcdef\u{65E5}";
+    assert_eq!(read_lang(asian, mixed).as_deref(), Some("zh-TW"));
+    assert_eq!(read_lang(asian, "abcdef"), None);
+    assert_eq!(read_lang(&format!("{LATIN} {asian}"), mixed).as_deref(), Some("en-US"));
 }
 
 // ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ NoProofing

@@ -19,7 +19,7 @@ pub(crate) enum Role {
 }
 
 impl Role {
-    pub(super) fn from_word(word: &str) -> Role {
+    pub(in crate::draw::container) fn from_word(word: &str) -> Role {
         match word {
             FRAME | POOL => Role::Frame,
             LANES => Role::Lanes,

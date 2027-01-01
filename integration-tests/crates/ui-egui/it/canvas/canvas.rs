@@ -1,6 +1,7 @@
 //! The drawing area: the page at its default size on launch, the grid and rulers, panning and zooming about the pointer.
 
 mod edit_occlusion;
+mod glide;
 
 use egui::{Event, Modifiers, MouseWheelSource, MouseWheelUnit, TouchPhase, pos2, vec2};
 use serde_json::json;

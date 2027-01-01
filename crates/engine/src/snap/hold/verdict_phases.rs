@@ -4,101 +4,37 @@ use std::collections::HashMap;
 
 use diacraft_doc::{ShapeRef, SheetRef};
 
+use super::super::Axis;
 use super::super::page::is_point;
-use super::super::{Anchor, Axis};
-use super::{Form, ON_LINE, RowCells, Verdict, axis_of, line_of, no_turn, place_of, via_of};
-use crate::draw::{Pose, Reader};
+use super::stand::Stand;
+use super::{AS_READ, Form, Held, ON_LINE, RowCells, Verdict, axis_of, holds_the_line, line_at, place_of};
+use crate::draw::Reader;
 
-/// The box, unturned, in the parent's frame (the page's), its size and the page's scale.
-pub(super) struct Unturned {
-    x0: f64,
-    y0: f64,
-    w: f64,
-    h: f64,
-    k: f64,
-}
-
-/// Turned by a half turn, the box is where the forms put it only when the pin is in its middle (a size that is not a number is no middle).
-pub(super) fn half_turn_placed(pose: &Pose, w: f64, h: f64, k: f64) -> bool {
-    let in_middle = (pose.loc.0 - w / 2.0).abs() <= ON_LINE * k && (pose.loc.1 - h / 2.0).abs() <= ON_LINE * k;
-    no_turn(pose.angle) || in_middle
-}
-
-/// The box, unturned, in the parent's frame (the page's), and where on it the glued cell is.
-pub(super) fn unturned_box(pose: &Pose, w: f64, h: f64, k: f64) -> Unturned {
-    Unturned { x0: pose.pin.0 - pose.loc.0, y0: pose.pin.1 - pose.loc.1, w, h, k }
-}
-
-/// A cell glued by a connection point is on its line when that point is.
-pub(super) fn on_its_lines(
-    reader: &Reader<'_>,
-    sheet: &SheetRef,
-    rows: &RowCells,
-    guides: &HashMap<u32, ShapeRef>,
-    unturned: &Unturned,
-    broken: &[Axis],
-) -> bool {
-    let points = match sheet {
-        SheetRef::Shape(at) if rows.keys().any(|cell| via_of(reader, sheet, cell).is_some()) => reader.connection_points(at),
-        _ => Vec::new(),
-    };
+/// Whether the shape is still on the lines that hold it: the held part of the box it aligns by, as it stands now, on its guide's for every glued cell, and every glued cell one that puts its
+/// edge there (`holds_the_line`: told by the cell's formula first, since a value that follows the edit is not worked out yet). On an axis of `broken`, whose pin the edit took off its cell, the
+/// line is where the guide is, and an axis with no glued cell is the free one of a hold to one guide. On any other axis the line is what the cell holds, within [`AS_READ`]. A shape that a file
+/// holds by a connection point may come to rest with an edge on the guide, which never held it by that edge.
+pub(super) fn on_its_lines(reader: &Reader<'_>, sheet: &SheetRef, held: &Held<'_>, stand: &Stand, (broken, k): (&[Axis], f64)) -> bool {
+    let Held { rows, guides, .. } = *held;
     let on_its_line = |cell: &'static str, guide: u32| {
         let Some((axis, anchor)) = place_of(cell) else { return false };
-        let (low, size) = if axis == Axis::X { (unturned.x0, unturned.w) } else { (unturned.y0, unturned.h) };
-        let edge = match (anchor, via_of(reader, sheet, cell)) {
-            (_, Some(n)) => match points.iter().find(|p| p.index.saturating_add(1) == n) {
-                Some(p) => {
-                    if axis == Axis::X {
-                        p.x
-                    } else {
-                        p.y
-                    }
-                }
-                None => return false,
-            },
-            (Anchor::Low, None) => low,
-            (Anchor::Middle, None) => low + size / 2.0,
-            (Anchor::High, None) => low + size,
-            (Anchor::Point, None) => return false,
-        };
-        line_of(reader, guides, guide, axis).is_some_and(|line| (edge - line).abs() <= ON_LINE * unturned.k)
+        let (line, near) =
+            if broken.contains(&axis) { (line_at(reader, guides, cell, guide), ON_LINE) } else { (Some(reader.number(sheet, cell)), AS_READ) };
+        stand.part(axis, anchor).zip(line).is_some_and(|(part, line)| (part - line).abs() <= near * k)
     };
-    for axis in broken {
-        match glued_on(rows, *axis) {
-            Some((cell, guide)) if on_its_line(cell, guide) => {}
-            Some(_) => return false,
-            // The free axis of a hold to one guide: its middle cell has no row.
-            None if rows.len() == 1 => {}
-            None => return false,
-        }
-    }
-    true
+    broken.iter().all(|axis| rows.len() == 1 || glued_on(rows, *axis).is_some())
+        && rows.iter().all(|(cell, guide)| on_its_line(cell, *guide) && holds_the_line(reader, sheet, cell, line_at(reader, guides, cell, *guide), k))
 }
 
-/// The value a renewed cell holds: its own, and for one glued by a point the place of the shape's edge, which is where the point is off the line.
-pub(super) fn renewed_verdict(
-    reader: &Reader<'_>,
-    sheet: &SheetRef,
-    rows: &RowCells,
-    guides: &HashMap<u32, ShapeRef>,
-    unturned: &Unturned,
-) -> Verdict {
-    let value = |cell: &str| match (via_of(reader, sheet, cell), axis_of(cell)) {
-        (Some(_), Some(Axis::X)) => unturned.x0,
-        (Some(_), Some(Axis::Y)) => unturned.y0,
-        _ => reader.number(sheet, cell),
-    };
-    let via = |cell: &str| via_of(reader, sheet, cell);
+/// The hold written again where the shape is, each cell with the value it holds.
+pub(super) fn renewed_verdict(reader: &Reader<'_>, sheet: &SheetRef, rows: &RowCells, guides: &HashMap<u32, ShapeRef>) -> Verdict {
+    let value = |cell: &str| reader.number(sheet, cell);
     match (rows.len(), glued_on(rows, Axis::X), glued_on(rows, Axis::Y)) {
-        (1, Some((glued, guide)), None) | (1, None, Some((glued, guide))) => {
-            Verdict::Renew(Form::One { glued, guide, value: value(glued), via: via(glued) })
-        }
+        (1, Some((glued, guide)), None) | (1, None, Some((glued, guide))) => Verdict::Renew(Form::One { glued, guide, value: value(glued) }),
         (2, Some((xc, upright)), Some((yc, level))) if upright == level && guides.get(&upright).is_some_and(|at| is_point(reader, at)) => {
             Verdict::Renew(Form::Point { guide: upright, x: (xc, value(xc)), y: (yc, value(yc)) })
         }
-        (2, Some((xc, upright)), Some((yc, level))) => {
-            Verdict::Renew(Form::Crossing { x: (xc, upright, value(xc)), y: (yc, level, value(yc)), via: [via(xc), via(yc)] })
-        }
+        (2, Some((xc, upright)), Some((yc, level))) => Verdict::Renew(Form::Crossing { x: (xc, upright, value(xc)), y: (yc, level, value(yc)) }),
         _ => Verdict::Release,
     }
 }

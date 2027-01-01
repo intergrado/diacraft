@@ -26,7 +26,8 @@ pub fn holds_new_literal(was: Option<&Cell>, now: &Cell) -> bool {
         && was.is_none_or(|was| !matches!(was.formula, FormulaSlot::Absent) || was.value != now.value || was.unit != now.unit)
 }
 
-/// Among the explicit writes, find the source cells that hold a new literal ([`holds_new_literal`]). Repeated writes count by their final state.
+/// Among the explicit writes, find the source cells that hold a new literal ([`holds_new_literal`]): also a cell that was not there, in a row or section of its own or not. A cell of a
+/// row or section that was deleted is passed over. Repeated writes count by their final state.
 fn literal_sources<'a>(before: &Document, now: &Resolver<'_>, written: &'a [(SheetRef, CellAddr)], ctx: &mut EvalCtx) -> Sources<'a> {
     let mut sources = Sources::new();
     let was = Resolver::new(before);
@@ -38,9 +39,13 @@ fn literal_sources<'a>(before: &Document, now: &Resolver<'_>, written: &'a [(She
         if !matches!(master.owner, Owner::Master(_)) {
             continue;
         }
-        let Some(Lookup::Found(old)) = was.sheet(sheet).map(|s| was.lookup(s, addr)) else { continue };
+        let old = match was.sheet(sheet).map(|s| was.lookup(s, addr)) {
+            Some(Lookup::Found(old)) => Some(old),
+            Some(Lookup::Missing) => None,
+            Some(Lookup::Deleted) | None => continue,
+        };
         let Some(Lookup::Found(cell)) = now.sheet(sheet).map(|s| now.lookup(s, addr)) else { continue };
-        if !holds_new_literal(Some(old), cell) {
+        if !holds_new_literal(old, cell) {
             continue;
         }
         let Some(value) = &cell.value else { continue };

@@ -12,6 +12,7 @@
 use std::io::{self, BufRead, Write};
 
 use diacraft_container::line_read::{Next, read_line, skip_line};
+use diacraft_engine::prefs::hidden_escaped;
 use diacraft_engine::{guard, shown};
 use serde_json::{Map, Value, json};
 
@@ -85,12 +86,11 @@ pub fn serve_with(mut input: impl BufRead, mut output: impl Write, backend: &mut
     }
 }
 
-/// `value` as one line of JSON, without the line ending. U+2028 and U+2029 are written as escapes: they are legal
-/// in JSON text, but some line readers split a line at them, so a value holding one (a page's name may) would
-/// arrive as two broken lines. Both spellings mean the same text.
+/// `value` as one line of JSON, without the line ending. What shows nothing is written as JSON's escape, and so are U+2028 and U+2029: they are legal in JSON text, but some line readers
+/// split a line at them, so a value holding one (a page's name may) would arrive as two broken lines. Both spellings mean the same text.
 pub fn json_line(value: &Value) -> Result<String, serde_json::Error> {
-    // JSON text holds these two characters only inside a string, where the escape is the same character.
-    Ok(serde_json::to_string(value)?.replace('\u{2028}', "\\u2028").replace('\u{2029}', "\\u2029"))
+    // JSON text holds these characters only inside a string, where the escape is the same character.
+    Ok(hidden_escaped(serde_json::to_string(value)?))
 }
 
 /// Writes a reply as one line and flushes it.
@@ -248,6 +248,9 @@ fn initialize(backend: &Backend, params: &Map<String, Value>) -> Outcome {
         "instructions": format!(
             "DiaCraft is a diagramming app. Every action is a command: list them with command_list, run one with command_run, \
              several as one undo step with command_batch, and look at the document with doc_inspect. \
+             page_picture shows a page, with or without the app; look after you draw. \
+             A window can have several drawings open: ui_inspect lists them in ui.drawings with their numbers, which command_run, command_batch and doc_inspect (and page_picture) take as drawing, \
+             file.open replaces the drawing in front, and window.openDrawing opens another beside it. \
              To learn what DiaCraft can do and how, run the commands help.search (words to look for) and help.topic (the id of a topic) with command_run. \
              ui_inspect and ui_screenshot work only with the app attached. Backend: {}.",
             backend.describe()

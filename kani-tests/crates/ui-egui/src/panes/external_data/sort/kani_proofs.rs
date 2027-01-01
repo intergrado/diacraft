@@ -8,14 +8,14 @@ use std::cmp::Ordering;
 
 use super::{Key, compare};
 
-/// Any key: a blank, any number (`f64`, NaN and -0 included, `total_cmp`), or one of three texts in lower case, two of which share a beginning,
+/// Any key: a blank, any number (`f64`, NaN and -0 included, `total_cmp`), or one of three folded texts, two of which share a beginning,
 /// picked by a symbolic index: texts of symbolic characters run out of the solver's reach, and `String`'s order is the standard library's.
 fn any_key() -> Key {
     match kani::any::<u8>() {
         0 => Key::Blank,
-        1 => Key::Text(String::from("a")),
-        2 => Key::Text(String::from("ab")),
-        3 => Key::Text(String::from("b")),
+        1 => Key::Text(String::from("a"), String::from("A")),
+        2 => Key::Text(String::from("ab"), String::from("ab")),
+        3 => Key::Text(String::from("b"), String::from("b")),
         _ => Key::Number(kani::any()),
     }
 }
@@ -32,7 +32,7 @@ fn a_blank_cell_comes_last_whichever_way() {
         assert_eq!(compare(&key, &Key::Blank, ascending), Ordering::Less);
     }
     kani::cover!(matches!(key, Key::Number(_)) & !ascending, "a number before a blank, descending");
-    kani::cover!(matches!(key, Key::Text(_)) & ascending, "a text before a blank, ascending");
+    kani::cover!(matches!(key, Key::Text(..)) & ascending, "a text before a blank, ascending");
 }
 
 /// Between two keys that are not blank, descending is the reverse of ascending.

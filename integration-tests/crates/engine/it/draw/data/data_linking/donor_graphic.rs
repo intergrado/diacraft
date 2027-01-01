@@ -86,8 +86,8 @@ fn a_graphic_of_the_drawings_own_that_the_row_s_shape_has_is_given_too() {
 }
 
 #[test]
-fn with_several_shapes_on_the_row_the_first_on_the_page_that_shows_a_graphic_gives_it() {
-    // Provisional (nothing has read it): the first such shape in page order, not the lowest ID and not the last applied.
+fn with_several_shapes_on_the_row_the_first_linked_that_shows_a_graphic_gives_it() {
+    // The shape linked to the row first, the lowest ID, not the first in page order and not the last applied.
     let mut s = crate::blank_session();
     let set = costs(&mut s);
     let (one, two, three, fourth) = (rect(&mut s, 2.0), rect(&mut s, 5.0), rect(&mut s, 8.0), rect(&mut s, 11.0));
@@ -98,14 +98,14 @@ fn with_several_shapes_on_the_row_the_first_on_the_page_that_shows_a_graphic_giv
     assert!(design_of(&mut s, three).is_none(), "set-up: the third has none");
 
     link_row(&mut s, set, 1, &[fourth]);
-    assert_eq!(look_of(&mut s, fourth).0, json!("reef-beads"), "the first in page order that shows one");
+    assert_eq!(look_of(&mut s, fourth).0, json!("reef-beads"), "the first linked that shows one");
 
-    // Sent to the front, the first shape is the last in page order: the second now comes first.
+    // Sent to the front, the first shape is the last in page order: it is still the first linked.
     run(&mut s, "data_graphic.remove", json!({"ids": [fourth]}));
     run(&mut s, "shape.order", json!({"ids": [one], "to": "front"}));
     let fifth = rect(&mut s, 14.0);
     link_row(&mut s, set, 1, &[fifth]);
-    assert_eq!(look_of(&mut s, fifth).0, json!("sail-tag"), "page order, not the order of the IDs");
+    assert_eq!(look_of(&mut s, fifth).0, json!("reef-beads"), "the order of the IDs, not the page order");
 }
 
 #[test]

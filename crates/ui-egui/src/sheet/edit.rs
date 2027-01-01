@@ -10,7 +10,8 @@
 use std::sync::Arc;
 
 use diacraft_engine::sheetview::Origin;
-use diacraft_engine::{EngineError, shown};
+use diacraft_engine::shown;
+use diacraft_i18n::{filled, tl, tn};
 use egui::text::LayoutJob;
 use egui::{
     Align, Align2, EventFilter, Frame, Galley, Id, Layout, Margin, Rect, Response, Role, Stroke, StrokeKind, TextBuffer, TextFormat, Ui, UiBuilder,
@@ -21,6 +22,8 @@ use serde_json::{Value, json};
 use super::view::Sel;
 use super::{SheetState, place_params};
 use crate::app::DiacraftApp;
+use crate::commands::refusal::{english_reason, english_words, said_words};
+use crate::window::sentence::sentence;
 use crate::window::theme::Tokens;
 
 /// The most characters the editor takes: the most a write may hold.
@@ -151,7 +154,7 @@ impl EditState {
             "inCard": self.in_card,
             "kind": self.kind,
             "fault": self.fault.as_ref().map(|f| json!({"start": f.start, "end": f.end, "words": f.words})),
-            "refusal": self.refusal,
+            "refusal": self.refusal.as_deref().map(sentence),
             "live": self.live.as_ref().map(|l| json!({"value": l.value, "error": l.error, "fault": l.fault, "exhausted": l.exhausted})),
         })
     }
@@ -189,7 +192,7 @@ impl DiacraftApp {
         if let Some(map) = params.as_object_mut() {
             map.insert("cell".to_owned(), json!(reference));
         }
-        let answer = self.session.execute("sheet.cell", &params).map_err(|e| refusal_words(&e))?;
+        let answer = self.session.execute("sheet.cell", &params).map_err(|e| english_words(&e))?;
         let formula = answer.get("formula").and_then(Value::as_str).unwrap_or("").to_owned();
         if formula.len() > MAX_EDIT_BYTES {
             return Err(TOO_LONG.to_owned());
@@ -255,9 +258,9 @@ impl DiacraftApp {
                 self.sheet_say(words);
             }
             Err(error) => {
-                let words = refusal_words(&error);
+                let words = english_reason(&error);
                 self.ui.sheet.last = Some(super::Last::Refused(words.clone()));
-                self.sheet_say(words);
+                self.sheet_say(said_words(&words));
             }
         }
     }
@@ -302,7 +305,7 @@ impl DiacraftApp {
                     let exhausted = answer.get("budget_exhausted").and_then(Value::as_bool).unwrap_or(false);
                     Some(Live { value, error, fault, exhausted })
                 }
-                Err(e) => Some(Live { value: String::new(), error: false, fault: Some(refusal_words(&e)), exhausted: false }),
+                Err(e) => Some(Live { value: String::new(), error: false, fault: Some(english_words(&e)), exhausted: false }),
             }
         };
         if let Some(e) = self.ui.sheet.tabs.get_mut(active).and_then(|t| t.edit.as_mut()) {
@@ -337,7 +340,7 @@ impl DiacraftApp {
                 true
             }
             Err(error) => {
-                let words = refusal_words(&error);
+                let words = english_reason(&error);
                 let fault = self.sheet_fault_of(&place, &edit, &words);
                 self.ui.sheet.last = Some(super::Last::Refused(words.clone()));
                 if let Some(e) = self.ui.sheet.tabs.get_mut(active).and_then(|t| t.edit.as_mut()) {
@@ -388,7 +391,7 @@ impl DiacraftApp {
         let here: Vec<String> = listed.iter().filter(|c| c.sheet == sheet_json).filter_map(|c| c.cell.clone()).collect();
         let mut errors: Vec<String> = Vec::new();
         if let (Some(cell), Some(code)) = (answer.get("cell").and_then(Value::as_str), answer.get("error").and_then(Value::as_str)) {
-            errors.push(format!("{cell} now reads {code}"));
+            errors.push(now_reads(cell, code));
         }
         for reference in here.iter().take(MAX_ERROR_PROBES) {
             let mut params = place_params(place);
@@ -398,7 +401,7 @@ impl DiacraftApp {
             if let Ok(read) = self.session.execute("sheet.cell", &params)
                 && let Some(code) = read.get("error").and_then(Value::as_str)
             {
-                errors.push(format!("{reference} now reads {code}"));
+                errors.push(now_reads(reference, code));
             }
         }
         let words = commit_words(answer, here.len(), &errors);
@@ -463,23 +466,12 @@ pub(crate) fn edit_text_of(formula: &str) -> String {
     if formula == "No Formula" { String::new() } else { formula.to_owned() }
 }
 
-/// The words of a refusal for a person: what the command said, without the command's own name.
-pub fn refusal_words(error: &EngineError) -> String {
-    match &error.clone().without_past_steps() {
-        EngineError::BadParams { msg, .. }
-        | EngineError::Failed { msg, .. }
-        | EngineError::StencilUnavailable { msg, .. }
-        | EngineError::NotLoaded { msg, .. }
-        | EngineError::Disabled { reason: msg, .. } => msg.clone(),
-        other => other.to_string(),
-    }
-}
-
 /// The footer's words for what a commit did, from the command's answer: whether it changed, the cell that now reads an error, and how many cells were worked out again.
 pub(crate) fn commit_words(answer: &Value, on_this_sheet: usize, errors: &[String]) -> String {
-    let cell = answer.get("cell").and_then(Value::as_str).unwrap_or("The cell");
+    // i18n: stands for the cell's name at the start of the footer's sentence when the answer gives none.
+    let cell = answer.get("cell").and_then(Value::as_str).unwrap_or(tl!("The cell"));
     if answer.get("changed").and_then(Value::as_bool) == Some(false) {
-        return format!("Nothing changed: {cell} already holds this text.");
+        return tl!("Nothing changed: {cell} already holds this text.").replace("{cell}", cell);
     }
     let mut out = String::new();
     for e in errors {
@@ -489,18 +481,35 @@ pub(crate) fn commit_words(answer: &Value, on_this_sheet: usize, errors: &[Strin
     let cells = answer.get("recalculated").and_then(|r| r.get("cells")).and_then(Value::as_u64).unwrap_or(0);
     let more = answer.get("recalculated").and_then(|r| r.get("more")).and_then(Value::as_bool).unwrap_or(false);
     if cells == 0 {
-        out.push_str(&format!("{cell} changed. No other cell was worked out again."));
+        out.push_str(&tl!("{cell} changed. No other cell was worked out again.").replace("{cell}", cell));
     } else {
-        let noun = if cells == 1 { "cell" } else { "cells" };
-        out.push_str(&format!(
-            "Worked out again: {cells} {noun} changed, {on_this_sheet} on this sheet{}.",
-            if more { " (not all are listed)" } else { "" }
-        ));
+        out.push_str(&worked_out_words(cells, on_this_sheet, more));
     }
     if answer.get("worked_out").and_then(Value::as_bool) == Some(false) {
-        out.push_str(" DiaCraft cannot work this function out yet: the value is the one saved before.");
+        out.push(' ');
+        out.push_str(tl!("DiaCraft cannot work this function out yet: the value is the one saved before."));
     }
     out
+}
+
+/// What the footer says of a cell that now reads an error.
+fn now_reads(cell: &str, code: &str) -> String {
+    // i18n: {cell} is a cell's name and {code} the word of an error, such as #DIV/0!.
+    filled(tl!("{cell} now reads {code}"), &[("cell", cell), ("code", code)])
+}
+
+/// How many cells a commit worked out again, and how many of them are on this sheet: `more` when the answer lists only some.
+fn worked_out_words(cells: u64, on_this_sheet: usize, more: bool) -> String {
+    let form = if more {
+        tn!(
+            cells,
+            "Worked out again: {n} cell changed, {here} on this sheet (not all are listed).",
+            "Worked out again: {n} cells changed, {here} on this sheet (not all are listed)."
+        )
+    } else {
+        tn!(cells, "Worked out again: {n} cell changed, {here} on this sheet.", "Worked out again: {n} cells changed, {here} on this sheet.")
+    };
+    form.replace("{here}", &on_this_sheet.to_string())
 }
 
 /// Shows the one-line editor in `rect`: a box over the cell or the bar's formula, the fault underlined in the error colour. → the editor's response.

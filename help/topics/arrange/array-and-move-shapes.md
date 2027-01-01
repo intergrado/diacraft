@@ -7,7 +7,7 @@ description: Repeat shapes in rows and columns, or move them or a copy of them b
 ---
 Array Shapes repeats the shapes you selected in rows and columns. Move Shapes moves them, or a copy of them, by a distance you type. Each is one step of Undo.
 
-Both commands stand at the end of [Position](ctl:PositionMenu) on the Home tab, and again under [Add-Ons](ctl:AddOnsMenu), [Extras](ctl:AddOnsExtras), on the View tab. They are greyed until a shape is selected.
+Both commands stand at the end of [Position](ctl:PositionMenu) on the Home tab, and again under [Add-Ons](ctl:AddOnsMenu), [Extras](ctl:AddOnsExtras), on the View tab.
 
 ## Repeat shapes in rows and columns {#array}
 
@@ -23,11 +23,13 @@ The shapes you selected stay, as the first place of the first row. Every other p
 |---|---|
 | Spacing | The distance of a row or column, in the drawing's units. A positive number goes right and up, a negative one left and down. |
 | Number | How many rows or columns there are, the first one included. |
-| Between shape centers | The spacing runs from one centre to the next. |
+| Between shape centers | The spacing runs from one center to the next. |
 | Between shape edges | The spacing is the gap between the box around the selected shapes and the next one. |
 | Match primary shape's rotation | Rows and columns follow the axes of the shape you selected first, not the page. |
 
-The dialog opens with Between shape centers, 2 rows 0.5 in apart and 3 columns 1 in apart, or 10 mm and 25 mm on a metric page. Each time you open it, it starts from these values again.
+The dialog opens with Between shape centers, 2 rows and 3 columns. The rows are spaced by the height of the box around the selected shapes, and the columns by its width, in the page's unit. Each time you open it, it reads the size of the selection again.
+
+With nothing selected, it offers rows 3 in apart and columns 2 in apart, or the same lengths in millimeters on a metric page. **OK** and **Apply** then say **Select at least one shape first.**
 
 - **Apply** makes the array and leaves the dialog open.
 - **OK** makes the array and closes. After an Apply with nothing changed, it only closes.
@@ -46,7 +48,9 @@ Choose [Move Shapes...](ctl:MoveShapes). Under **Direction**, choose one of two 
 
 The distances count from where the shapes are, not from the corner of the page. Tick **Duplicate** to move a copy and leave the originals. The originals stay selected, not the copy.
 
-The dialog opens with 1 in across and 0.5 in up, which is also 1.11803 in at 26.56505 degrees, or 25 mm and 12.5 mm on a metric page. Each time you open it, it offers these again. It opens on the Direction you chose last.
+The dialog opens with the width of the box around the selected shapes across, and its height up. For a shape 2 in wide and 0.75 in high, that is also 2.136 in at 20.55605 degrees. Each time you open it, it reads the selection again. It opens on the Direction you chose last.
+
+With nothing selected, it offers 2 in across and 3 in up, or the same lengths in millimeters on a metric page. **OK** and **Apply** then say **Select at least one shape first.**
 
 - **Apply** makes the move and leaves the dialog open.
 - **OK** makes the move and closes. After an Apply with nothing changed, it only closes.

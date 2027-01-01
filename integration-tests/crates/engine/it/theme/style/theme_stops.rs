@@ -13,7 +13,7 @@ use serde_json::{Value as Json, json};
 use crate::support::odg_build::part_of;
 use crate::{blank_session, run};
 
-const FIVE: [&str; 5] = ["ThemeIndex", "ColorSchemeIndex", "EffectSchemeIndex", "ConnectorSchemeIndex", "FontSchemeIndex"];
+pub(crate) const FIVE: [&str; 5] = ["ThemeIndex", "ColorSchemeIndex", "EffectSchemeIndex", "ConnectorSchemeIndex", "FontSchemeIndex"];
 
 /// A scratch folder under `TMPDIR`, removed on drop.
 struct Dir(std::path::PathBuf);
@@ -38,7 +38,7 @@ impl Drop for Dir {
 }
 
 /// The style `Theme`: the page's scheme, fill entry 4 (three gradient stops) under a theme, and ten themed rows in each gradient section.
-fn theme_style() -> StyleBuilder {
+pub(crate) fn theme_style() -> StyleBuilder {
     let mut style = FIVE.iter().fold(StyleBuilder::new().name("Theme").links(Some(0), Some(0), Some(0)), |s, n| s.cell(n, "65534"));
     style =
         style.cell("QuickStyleFillColor", "2").cell("QuickStyleFillMatrix", "4").cell("QuickStyleLineColor", "2").cell("QuickStyleLineMatrix", "5");
@@ -54,7 +54,7 @@ fn theme_style() -> StyleBuilder {
 }
 
 /// These stops of its own `(row, colour, position)` in `section`.
-fn stops(sb: ShapeBuilder, section: &str, rows: &[(u32, &str, f64)]) -> ShapeBuilder {
+pub(crate) fn stops(sb: ShapeBuilder, section: &str, rows: &[(u32, &str, f64)]) -> ShapeBuilder {
     rows.iter().fold(sb, |sb, (ix, colour, position)| {
         let key = RowKey::Ix(*ix);
         sb.row_cell(section, None, key.clone(), "GradientStopColor", colour)
@@ -64,7 +64,7 @@ fn stops(sb: ShapeBuilder, section: &str, rows: &[(u32, &str, f64)]) -> ShapeBui
 }
 
 /// A 2 by 2 inch square at `(x, 1)` that follows the style, filled with a gradient along x.
-fn square(id: u32, x: &str) -> ShapeBuilder {
+pub(crate) fn square(id: u32, x: &str) -> ShapeBuilder {
     let shape = [("PinX", x), ("PinY", "1"), ("Width", "2"), ("Height", "2"), ("LocPinX", "0"), ("LocPinY", "0"), ("FillPattern", "1")]
         .iter()
         .fold(ShapeBuilder::new(id).links(Some(1), Some(1), Some(0)), |sb, (n, v)| sb.cell(n, v));

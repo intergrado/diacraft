@@ -30,6 +30,11 @@ impl Shared {
     }
 }
 
+/// How many inches of the drawing `doc` an inch of the paper is in the `.odg` a save makes of it: 1 for a drawing whose pages have more than one scale, whose file is in its own lengths.
+pub fn drawing_inches_per_paper_inch(doc: &Document) -> f64 {
+    Shared::of(doc).scale().map_or(1.0, Scale::factor)
+}
+
 #[cfg(test)]
 #[path = "../../../../unit-tests/crates/odg/src/paper/shared/tests.rs"]
 mod tests;

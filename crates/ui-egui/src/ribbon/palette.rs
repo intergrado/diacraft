@@ -6,24 +6,29 @@
 //! command takes no theme colour (a gradient stop, a pattern's colour, a shadow) shows only Standard Colors, Recent Colors and More Colors.
 //! Background Color opens the palette beside its row of the Backgrounds menu, with no No Fill, in the colours of the design page the ground is
 //! drawn on (`features/page_design.rs`). The swatches are `theme.colors` of the page on view, read once for each drawing, revision and page,
-//! and painted as the drawing's data; every other colour is a token. Recent Colors are the window's ([`MAX_RECENT`], newest first).
+//! and painted as the drawing's data; every other colour is a token. Recent Colors are kept with the person's settings ([`MAX_RECENT`], newest first, each `#rrggbb`), or in the
+//! window when it has none.
+
+mod row;
+mod swatch;
 
 use std::sync::Arc;
 
 use diacraft_engine::formatting::Rgb;
-use diacraft_i18n::tc;
-use egui::{Align2, CornerRadius, Painter, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
+use diacraft_i18n::{context_text, nc_, reason, tc};
+use egui::{CornerRadius, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 use serde_json::{Value, json};
 
-use super::controls::{Cx, MINI_TAB, chosen};
+use self::row::{RowCall, row};
+use self::swatch::{SwatchCall, swatch};
+use super::controls::{Cx, chosen};
 use super::pickers::{colour_of, paint_bar};
-use super::spec::{Caption, Ctl, Palette};
+use super::spec::{Caption, Ctl, Kind, Palette};
 use crate::app::DiacraftApp;
 use crate::features::format::Mix;
-use crate::help::ScreenTips as _;
 use crate::window::i18n::ribbon_label;
+use crate::window::sentence::capitalised;
 use crate::window::theme::{self, size};
-use crate::window::widgets::{self, label_colour, paint_button_bg};
 
 /// The most Recent Colors kept.
 pub const MAX_RECENT: usize = 10;
@@ -34,8 +39,20 @@ const GAP: f32 = 3.0;
 const PAD: f32 = 4.0;
 /// The width of the palette, in points: ten swatches and the gaps between them.
 pub const WIDTH: f32 = COLUMNS as f32 * (SWATCH + GAP) + GAP + 2.0 * PAD;
-/// The height of a row of the menu that is not a swatch (Use Default, No Fill, More Colors...).
-const ROW: f32 = 24.0;
+
+/// The names of the ten standard colours, so that the list of translated words has them. A test holds them equal to the engine's.
+const COLOUR_NAMES: [&str; 10] = [
+    nc_!("color.name", "Dark Red"),
+    nc_!("color.name", "Red"),
+    nc_!("color.name", "Orange"),
+    nc_!("color.name", "Yellow"),
+    nc_!("color.name", "Light Green"),
+    nc_!("color.name", "Green"),
+    nc_!("color.name", "Light Blue"),
+    nc_!("color.name", "Blue"),
+    nc_!("color.name", "Dark Blue"),
+    nc_!("color.name", "Purple"),
+];
 
 /// A swatch of the page's theme palette, as the window reads it.
 #[derive(Clone, Debug, PartialEq)]
@@ -84,28 +101,11 @@ pub(crate) enum WordChoice {
     More,
 }
 
-/// A swatch of the palette: its element name, colour, tooltip, mark and whether it can be pressed.
-struct SwatchCall<'a> {
-    name: String,
-    colour: Option<Rgb>,
-    tooltip: &'a str,
-    marked: bool,
-    enabled: bool,
-}
-
-/// A row of the palette menu: its element name, label, mark and whether it can be pressed.
-struct RowCall<'a> {
-    element: String,
-    label: &'a str,
-    enabled: bool,
-    marked: bool,
-}
-
 /// What the palette sections share: the control's key, the page's colours, and the press state.
 struct SectionCall<'a> {
     key: &'a str,
     view: Option<&'a PaletteView>,
-    enabled: bool,
+    refusal: Option<&'a str>,
     current: Option<Option<Rgb>>,
     picked: &'a mut Option<Pick>,
 }
@@ -136,15 +136,43 @@ impl DiacraftApp {
 
     /// Puts `colour` first among the Recent Colors (once, whatever was there), and drops the oldest past [`MAX_RECENT`].
     pub(crate) fn remember_colour(&mut self, colour: Rgb) {
-        self.ui.recent_colours.retain(|c| *c != colour);
-        self.ui.recent_colours.insert(0, colour);
-        self.ui.recent_colours.truncate(MAX_RECENT);
+        let mut list = vec![colour.hex()];
+        list.extend(self.recent_colours().into_iter().map(Rgb::hex));
+        let list = tidy_colors(&list);
+        match self.prefs_mut() {
+            Some(profile) => {
+                profile.update(|prefs| prefs.interface.recent_colors = list);
+            }
+            None => {
+                self.ui.recent_colours.retain(|c| *c != colour);
+                self.ui.recent_colours.insert(0, colour);
+                self.ui.recent_colours.truncate(MAX_RECENT);
+            }
+        }
     }
 
-    /// The Recent Colors, newest first.
-    pub fn recent_colours(&self) -> &[Rgb] {
-        &self.ui.recent_colours
+    /// The Recent Colors, newest first: those of the person's settings, or the window's own when it has none.
+    pub fn recent_colours(&self) -> Vec<Rgb> {
+        match self.prefs() {
+            Some(profile) => profile.get().interface.recent_colors.iter().filter_map(|entry| Rgb::parse(entry)).collect(),
+            None => self.ui.recent_colours.clone(),
+        }
     }
+}
+
+/// `list` as the settings keep it: each entry a color that [`Rgb::parse`] takes, written as [`Rgb::hex`] writes it, each once, at most [`MAX_RECENT`], in the order they stand.
+pub(crate) fn tidy_colors(list: &[String]) -> Vec<String> {
+    let mut kept: Vec<String> = Vec::new();
+    for color in list.iter().filter_map(|entry| Rgb::parse(entry)) {
+        if kept.len() == MAX_RECENT {
+            break;
+        }
+        let hex = color.hex();
+        if !kept.contains(&hex) {
+            kept.push(hex);
+        }
+    }
+    kept
 }
 
 fn swatch_of(v: &Value) -> Option<SwatchView> {
@@ -179,67 +207,45 @@ fn heading(ui: &mut Ui, cx: Cx, text: &str) {
     ui.label(egui::RichText::new(text).font(theme::font(size::GROUP)).color(cx.t.text_dim));
 }
 
-/// One swatch in `rect`. → whether it was pressed. A swatch the theme cannot answer is drawn empty and quiet.
-fn swatch(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, rect: Rect, call: SwatchCall<'_>) -> bool {
-    let usable = call.enabled && call.colour.is_some();
-    let resp = ui.interact(rect, ui.scope_id().with(("swatch", &call.name)), if usable { Sense::click() } else { Sense::hover() });
-    widgets::name_button(&resp, usable, call.tooltip);
-    let painter = ui.painter();
-    match call.colour {
-        Some(Rgb(r, g, b)) => {
-            painter.rect_filled(rect, CornerRadius::same(2), theme::document_colour(r, g, b));
-            painter.rect_stroke(rect, CornerRadius::same(2), Stroke::new(1.0, cx.t.input_border), StrokeKind::Inside);
-        }
-        None => {
-            painter.rect_stroke(rect, CornerRadius::same(2), Stroke::new(1.0, cx.t.text_disabled), StrokeKind::Inside);
-        }
-    }
-    if call.marked {
-        painter.rect_stroke(rect.expand(2.0), CornerRadius::same(3), Stroke::new(2.0, cx.t.accent), StrokeKind::Inside);
-    } else if resp.hovered() && usable {
-        painter.rect_stroke(rect.expand(1.0), CornerRadius::same(2), Stroke::new(1.5, cx.t.text), StrokeKind::Inside);
-    }
-    app.note(call.name, rect, usable);
-    let pressed = resp.clicked() && usable;
-    resp.menu_tip(call.tooltip.to_owned());
-    pressed
-}
-
-/// A row of the menu with a mark at its left (Use Default, No Fill) or none (More Colors...). → whether it was pressed.
-fn row(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, call: RowCall<'_>, mark: impl FnOnce(&Painter, Rect)) -> bool {
-    let (rect, resp) = ui.allocate_exact_size(vec2(WIDTH, ROW), if call.enabled { Sense::click() } else { Sense::hover() });
-    widgets::name_button(&resp, call.enabled, call.label);
-    paint_button_bg(ui, rect, &resp, call.enabled, call.marked, &cx.t, 3);
-    mark(ui.painter(), Rect::from_center_size(pos2(rect.left() + 14.0, rect.center().y), vec2(14.0, 14.0)));
-    ui.painter().text(
-        pos2(rect.left() + 30.0, rect.center().y),
-        Align2::LEFT_CENTER,
-        call.label,
-        theme::font(size::LABEL),
-        label_colour(&cx.t, call.enabled),
-    );
-    app.keytips_row(&call.element, resp.id, call.enabled);
-    app.note(call.element, rect, call.enabled);
-    resp.clicked() && call.enabled
-}
-
 /// The inside of the menu of a colour control: Use Default, the theme's colours with their shades, the variant colours, the standard colours, the recent ones, No Fill (or No Line)
 /// and More Colors.... A press sends the control's command with the colour and closes the menu.
 pub(crate) fn colour_menu(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, ctl: &Ctl, palette: Palette) {
     let Some(command) = ctl.command else { return };
-    let enabled = app.command_enabled(command).is_ok();
+    // While the command behind the menu cannot run, everything here is grey and its tip says why.
+    let refusal = app.command_enabled(command).err().map(|why| capitalised(&reason(&why)));
     let current = colour_of(app, palette.key);
     let current_rgb = match &current {
         Mix::One(rgb) => Some(*rgb),
         _ => None,
     };
     let key = palette.key;
-    let picked = colour_menu_rows(app, ui, cx, palette, enabled, current_rgb);
-    apply_colour_menu_pick(app, ui, cx, key, command, picked);
+    let picked = colour_menu_rows(app, ui, cx, palette, refusal.as_deref(), current_rgb);
+    remember_for_split(app, cx.tab, ctl, key, picked.as_ref());
+    apply_colour_menu_pick(app, ui, key, command, picked);
+}
+
+/// A pick from a split button's palette is what its left part gives from now (`split_colour.rs`); a menu's pick is not.
+fn remember_for_split(app: &mut DiacraftApp, tab: &str, ctl: &Ctl, key: &'static str, picked: Option<&Pick>) {
+    if ctl.kind != Kind::Split {
+        return;
+    }
+    match picked {
+        Some(Pick::Word(word)) => app.split_picked(tab, key, word.clone()),
+        Some(Pick::Recent(rgb)) => app.split_picked(tab, key, rgb.hex()),
+        Some(Pick::More) => app.split_picks_from_dialog(tab, key),
+        None => {}
+    }
 }
 
 /// Draws the palette's rows and returns what was pressed.
-fn colour_menu_rows(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, palette: Palette, enabled: bool, current_rgb: Option<Option<Rgb>>) -> Option<Pick> {
+fn colour_menu_rows(
+    app: &mut DiacraftApp,
+    ui: &mut Ui,
+    cx: Cx,
+    palette: Palette,
+    refusal: Option<&str>,
+    current_rgb: Option<Option<Rgb>>,
+) -> Option<Pick> {
     let key = palette.key;
     // Background Color's theme colours are those of the design page its ground is drawn on: the page a theme swatch's formula follows.
     let ground = if key == crate::features::page_design::BACKGROUND_KEY { app.background_ground().ok() } else { None };
@@ -263,8 +269,8 @@ fn colour_menu_rows(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, palette: Palette
             app,
             ui,
             cx,
-            RowCall { element: format!("palette.{key}.default"), label: ribbon_label(palette.default.text), enabled, marked: false },
-            |painter, r| match default_colour {
+            RowCall { element: format!("palette.{key}.default"), label: ribbon_label(palette.default.text), refusal, marked: false },
+            |painter, r| match default_colour.filter(|_| refusal.is_none()) {
                 Some(Rgb(red, green, blue)) => {
                     painter.rect_filled(r, CornerRadius::same(2), theme::document_colour(red, green, blue));
                     painter.rect_stroke(r, CornerRadius::same(2), Stroke::new(1.0, cx.t.input_border), StrokeKind::Inside);
@@ -278,47 +284,38 @@ fn colour_menu_rows(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, palette: Palette
             picked = Some(Pick::Word("default".to_owned()));
         }
         if let Some(view) = &view {
-            theme_colours(app, ui, cx, SectionCall { key, view: Some(view.as_ref()), enabled, current: current_rgb, picked: &mut picked });
-            variant_colours(app, ui, cx, SectionCall { key, view: Some(view.as_ref()), enabled, current: current_rgb, picked: &mut picked });
+            theme_colours(app, ui, cx, SectionCall { key, view: Some(view.as_ref()), refusal, current: current_rgb, picked: &mut picked });
+            variant_colours(app, ui, cx, SectionCall { key, view: Some(view.as_ref()), refusal, current: current_rgb, picked: &mut picked });
         }
     }
-    standard_colours(app, ui, cx, SectionCall { key, view: view.as_deref(), enabled, current: current_rgb, picked: &mut picked });
-    recent_colours(app, ui, cx, key, enabled, current_rgb, &mut picked);
+    standard_colours(app, ui, cx, SectionCall { key, view: view.as_deref(), refusal, current: current_rgb, picked: &mut picked });
+    recent_colours(app, ui, cx, key, refusal, current_rgb, &mut picked);
     ui.add_space(3.0);
     if let Some(Caption { text: label, .. }) = palette.none
         && row(
             app,
             ui,
             cx,
-            RowCall { element: format!("palette.{key}.none"), label: ribbon_label(label), enabled, marked: current_rgb == Some(None) },
-            |painter, r| paint_bar(painter, r.shrink2(vec2(0.0, 2.0)), &Mix::One(None), &cx.t, enabled),
+            RowCall { element: format!("palette.{key}.none"), label: ribbon_label(label), refusal, marked: current_rgb == Some(None) },
+            |painter, r| paint_bar(painter, r.shrink2(vec2(0.0, 2.0)), &Mix::One(None), &cx.t, refusal.is_none()),
         )
     {
         picked = Some(Pick::Word("none".to_owned()));
     }
-    if row(app, ui, cx, RowCall { element: format!("palette.{key}.more"), label: ribbon_label(palette.more.text), enabled, marked: false }, |_, _| {})
+    if row(app, ui, cx, RowCall { element: format!("palette.{key}.more"), label: ribbon_label(palette.more.text), refusal, marked: false }, |_, _| {})
     {
         picked = Some(Pick::More);
     }
     picked
 }
 
-/// Applies a palette pick: the mini toolbar's left part follows it, and the command runs with it.
-fn apply_colour_menu_pick(app: &mut DiacraftApp, ui: &Ui, cx: Cx, key: &'static str, command: &str, picked: Option<Pick>) {
-    // A pick from the mini toolbar's palette is what its left part gives from now (`mini_toolbar/text.rs`).
-    if cx.tab == MINI_TAB {
-        match &picked {
-            Some(Pick::Word(word)) => app.mini_picked(key, word.clone()),
-            Some(Pick::Recent(rgb)) => app.mini_picked(key, rgb.hex()),
-            Some(Pick::More) => app.mini_picks_from_dialog(key),
-            None => {}
-        }
-    }
+/// Applies a palette pick: the command runs with it.
+fn apply_colour_menu_pick(app: &mut DiacraftApp, ui: &Ui, key: &'static str, command: &str, picked: Option<Pick>) {
     match picked {
         None => {}
         Some(Pick::More) => {
             if let Err(e) = app.execute("window.colorsDialog", &json!({ "target": key })) {
-                app.set_notice(&e.to_string());
+                app.say_failure(&e);
             }
             chosen(app, ui);
         }
@@ -335,24 +332,24 @@ fn apply_colour_menu_pick(app: &mut DiacraftApp, ui: &Ui, cx: Cx, key: &'static 
 }
 
 /// A palette that picks a colour and sends no command, for a dialog that keeps the colour itself: Theme Colors with their shades, Variant Colors, Standard and Recent Colors and
-/// More Colors.... It has no Use Default and no No Fill, because the colour is wanted. `key` names its elements (`palette.<key>.theme:accent4`) and `current` is the colour now, marked.
-pub(crate) fn chooser(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, key: &str, current: Rgb) -> Option<Chosen> {
+/// More Colors.... It has no Use Default and no No Fill, because the colour is wanted. `key` names its elements (`palette.<key>.theme:accent4`) and `current` is the colour now, marked, if it has one.
+pub(crate) fn chooser(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, key: &str, current: Option<Rgb>) -> Option<Chosen> {
     let view = app.palette_view();
-    let current = Some(Some(current));
+    let current = current.map(Some);
     let mut picked: Option<Pick> = None;
     ui.set_min_width(WIDTH);
     if let Some(view) = &view {
-        theme_colours(app, ui, cx, SectionCall { key, view: Some(view.as_ref()), enabled: true, current, picked: &mut picked });
-        variant_colours(app, ui, cx, SectionCall { key, view: Some(view.as_ref()), enabled: true, current, picked: &mut picked });
+        theme_colours(app, ui, cx, SectionCall { key, view: Some(view.as_ref()), refusal: None, current, picked: &mut picked });
+        variant_colours(app, ui, cx, SectionCall { key, view: Some(view.as_ref()), refusal: None, current, picked: &mut picked });
     }
-    standard_colours(app, ui, cx, SectionCall { key, view: view.as_deref(), enabled: true, current, picked: &mut picked });
-    recent_colours(app, ui, cx, key, true, current, &mut picked);
+    standard_colours(app, ui, cx, SectionCall { key, view: view.as_deref(), refusal: None, current, picked: &mut picked });
+    recent_colours(app, ui, cx, key, None, current, &mut picked);
     ui.add_space(3.0);
     if row(
         app,
         ui,
         cx,
-        RowCall { element: format!("palette.{key}.more"), label: tc!("ribbon", "More Colors..."), enabled: true, marked: false },
+        RowCall { element: format!("palette.{key}.more"), label: tc!("ribbon", "More Colors..."), refusal: None, marked: false },
         |_, _| {},
     ) {
         picked = Some(Pick::More);
@@ -380,24 +377,24 @@ pub(crate) fn word_chooser(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, key: &str
             app,
             ui,
             cx,
-            RowCall { element: format!("palette.{key}.default"), label: tc!("ribbon", "Use Default"), enabled: true, marked: current.is_none() },
+            RowCall { element: format!("palette.{key}.default"), label: tc!("ribbon", "Use Default"), refusal: None, marked: current.is_none() },
             |_, _| {},
         )
     {
         return Some(WordChoice::Default);
     }
     if let Some(view) = &view {
-        theme_colours(app, ui, cx, SectionCall { key, view: Some(view.as_ref()), enabled: true, current: marked, picked: &mut picked });
-        variant_colours(app, ui, cx, SectionCall { key, view: Some(view.as_ref()), enabled: true, current: marked, picked: &mut picked });
+        theme_colours(app, ui, cx, SectionCall { key, view: Some(view.as_ref()), refusal: None, current: marked, picked: &mut picked });
+        variant_colours(app, ui, cx, SectionCall { key, view: Some(view.as_ref()), refusal: None, current: marked, picked: &mut picked });
     }
-    standard_colours(app, ui, cx, SectionCall { key, view: view.as_deref(), enabled: true, current: marked, picked: &mut picked });
-    recent_colours(app, ui, cx, key, true, marked, &mut picked);
+    standard_colours(app, ui, cx, SectionCall { key, view: view.as_deref(), refusal: None, current: marked, picked: &mut picked });
+    recent_colours(app, ui, cx, key, None, marked, &mut picked);
     ui.add_space(3.0);
     if row(
         app,
         ui,
         cx,
-        RowCall { element: format!("palette.{key}.more"), label: tc!("ribbon", "More Colors..."), enabled: true, marked: false },
+        RowCall { element: format!("palette.{key}.more"), label: tc!("ribbon", "More Colors..."), refusal: None, marked: false },
         |_, _| {},
     ) {
         picked = Some(Pick::More);
@@ -462,7 +459,7 @@ fn theme_colours(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, call: SectionCall<'
                     colour: sw.colour,
                     tooltip: &sw.tooltip,
                     marked,
-                    enabled: call.enabled,
+                    refusal: call.refusal,
                 },
             ) {
                 *call.picked = Some(Pick::Word(sw.pick.clone()));
@@ -487,7 +484,7 @@ fn variant_colours(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, call: SectionCall
             ui,
             cx,
             rect,
-            SwatchCall { name: format!("palette.{}.{}", call.key, sw.pick), colour: sw.colour, tooltip: &sw.tooltip, marked, enabled: call.enabled },
+            SwatchCall { name: format!("palette.{}.{}", call.key, sw.pick), colour: sw.colour, tooltip: &sw.tooltip, marked, refusal: call.refusal },
         ) {
             *call.picked = Some(Pick::Word(sw.pick.clone()));
         }
@@ -513,7 +510,7 @@ fn fixed_row(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, call: SectionCall<'_>, 
                         colour: Some(*rgb),
                         tooltip: &format!("{name} ({})", rgb.hex()),
                         marked,
-                        enabled: call.enabled,
+                        refusal: call.refusal,
                     },
                 ) {
                     *call.picked = Some(Pick::Word(rgb.hex()));
@@ -529,6 +526,11 @@ fn fixed_row(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, call: SectionCall<'_>, 
     chosen_colour
 }
 
+/// A standard colour's name as the tip of its square shows it.
+fn colour_name(name: &str) -> &str {
+    if COLOUR_NAMES.contains(&name) { context_text("color.name", name) } else { name }
+}
+
 /// The Standard Colors section. A press sends the colour and is no Recent Color (it is always on the menu).
 fn standard_colours(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, call: SectionCall<'_>) {
     heading(ui, cx, tc!("ribbon", "Standard Colors"));
@@ -537,15 +539,24 @@ fn standard_colours(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, call: SectionCal
         Some(v) => v.standard.clone(),
         None => diacraft_engine::theme::STANDARD_COLOURS.iter().map(|(n, c)| ((*n).to_owned(), *c)).collect(),
     };
-    fixed_row(app, ui, cx, call, "standard", &colours);
+    let named: Vec<(String, Rgb)> = colours.iter().map(|(name, c)| (colour_name(name).to_owned(), *c)).collect();
+    fixed_row(app, ui, cx, call, "standard", &named);
 }
 
 /// The Recent Colors section: the colours chosen from More Colors and the ones chosen from here, newest first.
-fn recent_colours(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, key: &str, enabled: bool, current: Option<Option<Rgb>>, picked: &mut Option<Pick>) {
+fn recent_colours(
+    app: &mut DiacraftApp,
+    ui: &mut Ui,
+    cx: Cx,
+    key: &str,
+    refusal: Option<&str>,
+    current: Option<Option<Rgb>>,
+    picked: &mut Option<Pick>,
+) {
     heading(ui, cx, tc!("ribbon", "Recent Colors"));
     // i18n: The name of a colour that was used lately, in the tip of its square.
-    let colours: Vec<(String, Rgb)> = app.ui.recent_colours.iter().map(|c| (tc!("ribbon", "Recent").to_owned(), *c)).collect();
-    if let Some(rgb) = fixed_row(app, ui, cx, SectionCall { key, view: None, enabled, current, picked: &mut *picked }, "recent", &colours) {
+    let colours: Vec<(String, Rgb)> = app.recent_colours().into_iter().map(|c| (tc!("ribbon", "Recent").to_owned(), c)).collect();
+    if let Some(rgb) = fixed_row(app, ui, cx, SectionCall { key, view: None, refusal, current, picked: &mut *picked }, "recent", &colours) {
         *picked = Some(Pick::Recent(rgb));
     }
 }

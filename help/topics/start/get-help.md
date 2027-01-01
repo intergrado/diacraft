@@ -23,7 +23,7 @@ If nobody has reported it, open a new issue. Three places start one in your brow
 - **Feedback** in the File view;
 - **Report a problem or suggest a feature** at the top of the help home.
 
-The new issue page already holds DiaCraft's version and build, your system and the language, and a heading to write under. DiaCraft sends nothing: you read the page, change what you like, and file the issue or not. You need an account on the site that keeps the repository. You can also [open a new issue](https://github.com/intergrado/diacraft/issues/new) there yourself.
+The new issue page already holds DiaCraft's version and release, your system and the language, and a heading to write under. DiaCraft sends nothing: you read the page, change what you like, and file the issue or not. You need an account on the site that keeps the repository. You can also [open a new issue](https://github.com/intergrado/diacraft/issues/new) there yourself.
 
 Write one problem or one request in each issue, and say:
 
@@ -34,7 +34,7 @@ Write one problem or one request in each issue, and say:
 
 A small drawing that shows the problem helps most. Everything in a public issue can be read by anyone, so attach only a file you may share, and take out anything private first.
 
-Some things you delete stay in a saved file. An `.odg` keeps a deleted table's preview and the pictures inside a deleted text. A `.diacraft` or `.vsdx` copy of an `.odg` keeps a deleted object until you save the `.odg`. A file that an older version of DiaCraft saved may hold deleted objects too. Do not attach such a drawing.
+Some things you delete stay in a saved file. An `.odg` keeps the pictures inside a deleted text. A file that an older version of DiaCraft saved may hold deleted objects too. Do not attach such a drawing.
 
 A request for something DiaCraft does not do is welcome in the same way: say what you want to make, and why.
 

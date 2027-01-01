@@ -11,3 +11,5 @@ pub(crate) fn shaper_call() {}
 pub(crate) fn face_search() {}
 
 pub(crate) fn glyph_copy(_n: usize) {}
+
+pub(crate) fn handwriting_lookup() {}

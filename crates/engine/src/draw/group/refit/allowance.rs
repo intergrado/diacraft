@@ -29,6 +29,7 @@ pub(super) struct Allowance {
 
 impl Allowance {
     pub(super) fn new() -> Allowance {
-        Allowance { members: MAX_REFIT_MEMBERS, own_points: MAX_OWN_POINT_ROWS, rerouted: MAX_REROUTED }
+        let members = crate::test_support::edit_caps::members().unwrap_or(MAX_REFIT_MEMBERS);
+        Allowance { members, own_points: MAX_OWN_POINT_ROWS, rerouted: MAX_REROUTED }
     }
 }

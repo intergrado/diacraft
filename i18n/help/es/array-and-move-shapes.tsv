@@ -1,0 +1,45 @@
+# DiaCraft's Help in Spanish: the topic `array-and-move-shapes`, a row for each piece of help/topics/arrange/array-and-move-shapes.md, in its order.
+# Original AI-assisted translation written for DiaCraft from the meaning of the English text, by the Spanish style note of docs/translating.md and the glossary
+# i18n/app/locales/es/glossary.tsv. No other program's translation was consulted.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Array shapes and move them by distance	Repetir formas en matriz y moverlas una distancia
+summary	Repeat shapes in rows and columns with Array Shapes, or move them, or a copy of them, by a distance with Move Shapes.	Repita formas en filas y columnas con Repetir formas en matriz, o mueva las formas, o una copia de ellas, una distancia con Mover formas.
+keywords	array, array shapes, repeat, grid of shapes, rows and columns, spacing, move shapes, move by distance, distance, angle, offset, duplicate, copy, add-ons, extras	matriz, repetir formas en matriz, repetir, cuadrícula de formas, filas y columnas, espaciado, mover formas, mover una distancia, distancia, ángulo, desplazamiento, desplazar, duplicar, copiar, extensiones, extras
+description	Repeat shapes in rows and columns, or move them or a copy of them by a distance and an angle, with Array Shapes and Move Shapes in DiaCraft.	Repita formas en filas y columnas, o mueva las formas o una copia de ellas una distancia y un ángulo, con Repetir formas en matriz y Mover formas en DiaCraft.
+para	Array Shapes repeats the shapes you selected in rows and columns. Move Shapes moves them, or a copy of them, by a distance you type. Each is one step of Undo.	Repetir formas en matriz repite en filas y columnas las formas que seleccionó. Mover formas las mueve, a ellas o a una copia, la distancia que escriba. Cada uno es un paso de deshacer.
+para	Both commands stand at the end of [Position](ctl:PositionMenu) on the Home tab, and again under [Add-Ons](ctl:AddOnsMenu), [Extras](ctl:AddOnsExtras), on the View tab.	Los dos comandos están al final de [Posición](ctl:PositionMenu) en la pestaña Inicio, y también en la pestaña Vista, en [Extensiones](ctl:AddOnsMenu), [Extras](ctl:AddOnsExtras).
+heading	Repeat shapes in rows and columns	Repetir formas en filas y columnas
+item	Select the shapes to repeat.	Seleccione las formas que quiere repetir.
+item	Choose [Array Shapes...](ctl:ArrayShapes).	Elija [Repetir formas en matriz...](ctl:ArrayShapes).
+item	Set the number of rows and columns and the spacing of each, and press OK.	Establezca el número de filas y de columnas y el espaciado de cada una, y presione Aceptar.
+para	The shapes you selected stay, as the first place of the first row. Every other place gets a copy of all of them, as Duplicate makes it: connectors between selected shapes are copied with them, glued as before. The copies are drawn in front, row by row. Afterwards only the copies are selected, not the shapes you started from.	Las formas que seleccionó se quedan como el primer lugar de la primera fila. Cada uno de los demás lugares recibe una copia de todas ellas, como la que hace Duplicar: los conectores entre formas seleccionadas se copian con ellas y siguen adheridos. Las copias se dibujan delante, fila por fila. Después quedan seleccionadas solo las copias, no las formas de las que partió.
+heading	The Array Shapes dialog	Cuadro de diálogo Repetir formas en matriz
+cell	Box	Cuadro
+cell	What it does	Qué hace
+cell	Spacing	Espaciado
+cell	The distance of a row or column, in the drawing's units. A positive number goes right and up, a negative one left and down.	La distancia de una fila o columna, en las unidades del dibujo. Un número positivo va hacia la derecha y hacia arriba, y uno negativo, hacia la izquierda y hacia abajo.
+cell	Number	Número
+cell	How many rows or columns there are, the first one included.	Cuántas filas o columnas hay, contando la primera.
+cell	Between shape centers	Entre los centros de las formas
+cell	The spacing runs from one center to the next.	El espaciado va de un centro al siguiente.
+cell	Between shape edges	Entre los bordes de las formas
+cell	The spacing is the gap between the box around the selected shapes and the next one.	El espaciado es la separación entre el recuadro de las formas seleccionadas y el siguiente.
+cell	Match primary shape's rotation	Igualar el giro de la forma principal
+cell	Rows and columns follow the axes of the shape you selected first, not the page.	Las filas y columnas siguen los ejes de la forma que seleccionó primero, no los de la página.
+para	The dialog opens with Between shape centers, 2 rows and 3 columns. The rows are spaced by the height of the box around the selected shapes, and the columns by its width, in the page's unit. Each time you open it, it reads the size of the selection again.	El cuadro de diálogo se abre con Entre los centros de las formas, 2 filas y 3 columnas. Las filas tienen como espaciado la altura del recuadro de las formas seleccionadas, y las columnas, su ancho, en la unidad de la página. Cada vez que lo abre, vuelve a leer el tamaño de la selección.
+para	With nothing selected, it offers rows 3 in apart and columns 2 in apart, or the same lengths in millimeters on a metric page. **OK** and **Apply** then say **Select at least one shape first.**	Sin nada seleccionado, ofrece filas cada 3 in y columnas cada 2 in, o las mismas longitudes en milímetros en una página métrica. **Aceptar** y **Aplicar** dicen entonces **Seleccione primero al menos una forma.**
+item	**Apply** makes the array and leaves the dialog open.	**Aplicar** crea la matriz y deja abierto el cuadro de diálogo.
+item	**OK** makes the array and closes. After an Apply with nothing changed, it only closes.	**Aceptar** crea la matriz y cierra. Si después de Aplicar no cambió nada, solo cierra.
+item	**Cancel** closes and takes nothing back. Undo does.	**Cancelar** cierra y no anula nada. Para eso está Deshacer.
+para	An Apply selects the copies, so a second Apply with other values arrays those copies, not the shapes you started from.	Aplicar selecciona las copias, así que si aplica otra vez con otros valores se repiten esas copias, no las formas de las que partió.
+heading	Move shapes by a distance	Mover formas una distancia
+para	Choose [Move Shapes...](ctl:MoveShapes). Under **Direction**, choose one of two ways to say where:	Elija [Mover formas...](ctl:MoveShapes). En **Dirección**, elija una de las dos maneras de decir adónde:
+item	**Horizontal/Vertical** takes a distance across and a distance up. Negative numbers go left and down.	**Horizontal/vertical** toma una distancia a lo ancho y otra hacia arriba. Los números negativos van hacia la izquierda y hacia abajo.
+item	**Distance/Angle** takes a distance and an angle in degrees, counted counterclockwise from the right.	**Distancia/ángulo** toma una distancia y un ángulo en grados, contado desde la derecha en sentido antihorario.
+heading	The Move Shapes dialog	Cuadro de diálogo Mover formas
+para	The distances count from where the shapes are, not from the corner of the page. Tick **Duplicate** to move a copy and leave the originals. The originals stay selected, not the copy.	Las distancias se cuentan desde donde están las formas, no desde la esquina de la página. Marque **Duplicar** para mover una copia y dejar los originales. Quedan seleccionados los originales, no la copia.
+para	The dialog opens with the width of the box around the selected shapes across, and its height up. For a shape 2 in wide and 0.75 in high, that is also 2.136 in at 20.55605 degrees. Each time you open it, it reads the selection again. It opens on the Direction you chose last.	El cuadro de diálogo se abre con el ancho del recuadro de las formas seleccionadas como distancia horizontal y su altura como distancia hacia arriba. Para una forma de 2 in de ancho y 0.75 in de altura, eso equivale a 2.136 in a 20.55605 grados. Cada vez que lo abre, vuelve a leer la selección. Se abre con la dirección que eligió la última vez.
+para	With nothing selected, it offers 2 in across and 3 in up, or the same lengths in millimeters on a metric page. **OK** and **Apply** then say **Select at least one shape first.**	Sin nada seleccionado, ofrece 2 in a lo ancho y 3 in hacia arriba, o las mismas longitudes en milímetros en una página métrica. **Aceptar** y **Aplicar** dicen entonces **Seleccione primero al menos una forma.**
+item	**Apply** makes the move and leaves the dialog open.	**Aplicar** hace el movimiento y deja abierto el cuadro de diálogo.
+item	**OK** makes the move and closes. After an Apply with nothing changed, it only closes.	**Aceptar** hace el movimiento y cierra. Si después de Aplicar no cambió nada, solo cierra.
+para	The shapes go as a drag would take them: a shape locked against moving stays on its locked axis, and glued connectors follow. Nothing snaps.	Las formas se mueven como si las arrastrara: una forma bloqueada contra movimiento se queda en su eje bloqueado, y los conectores adheridos la siguen. No se ajusta a nada.

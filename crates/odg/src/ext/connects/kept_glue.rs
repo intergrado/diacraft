@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 
 use super::KeptRow;
+use crate::figures::Weight;
 
 /// The rows DiaCraft's data keeps, by the `ID` of the page, each page's in the order of its rows.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -31,5 +32,14 @@ impl KeptGlue {
     /// The `ID`s that the rows kept of a page name, both shapes of each: the file writes them on the shapes, so that the rows name the same shapes when it is read.
     pub(crate) fn named(&self, page: u32) -> impl Iterator<Item = u32> {
         self.of(page).iter().flat_map(|kept| [kept.row.from_sheet, kept.row.to_sheet])
+    }
+
+    /// Weighs the rows and what each holds.
+    pub(crate) fn weigh(&self, weight: &mut Weight) {
+        weight.map(&self.pages);
+        for rows in self.pages.values() {
+            weight.places(rows);
+            rows.iter().for_each(|kept| weight.connect(&kept.row));
+        }
     }
 }

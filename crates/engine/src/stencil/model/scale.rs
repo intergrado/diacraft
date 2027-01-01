@@ -10,21 +10,27 @@
 mod extent;
 mod grade;
 mod master_scale;
+mod on_paper;
+mod page_sides;
 mod stencil_scale;
 mod table;
 mod tables;
 mod unit_scale;
 
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 
-use diacraft_doc::{Cell, Sheet, Value};
+use diacraft_doc::{Cell, CellAddr, Shape, Sheet, Value};
 
+use crate::stencil::build::put_cell;
 use crate::stencil::meta::Units;
+use crate::stencil::model::us_sizes::{self, UsSize};
 use crate::stencil::{MasterSpec, put};
 
 use grade::Grade;
 
 pub(crate) use extent::Extent;
+pub(crate) use on_paper::sized_on_paper;
+pub(crate) use page_sides::PageSides;
 
 pub(crate) use tables::Tables;
 
@@ -143,14 +149,38 @@ pub(crate) fn shipped() -> &'static Tables {
 
 /// The scale `spec` is built at for a page of `units`: its own where the table gives one, else its stencil's; `None` for a master whose stencil has no row (1:1).
 pub(crate) fn of(spec: &MasterSpec, units: Units) -> Option<Found> {
-    let (row, own) = current().of_master(spec.id)?;
+    let held = current().of_master(spec.id);
+    if units == Units::Us
+        && let Some(measured) = us_sizes::of(spec.id)
+    {
+        return measured_scale(measured, held);
+    }
+    let (row, own) = held?;
     // A master with one identity is one master in a drawing: it takes the metric scale on every page.
     let units = if spec.has_unit_sizes() { units } else { Units::Metric };
     let (scale, size) = match units {
         Units::Metric => (own.and_then(|m| m.metric).unwrap_or(row.metric), own.and_then(|m| m.metric_size)),
         Units::Us => (own.and_then(|m| m.us).unwrap_or(row.us), own.and_then(|m| m.us_size)),
     };
-    Some(Found { scale, units, size })
+    (!scale.unsaid).then_some(Found { scale, units, size })
+}
+
+/// The US scale of a master with a row in the table of US sizes, which wins over the one its stencil has here: the row's ratio, on the kind of master page that `held`, the
+/// table's own row, says. `None` for 1:1 where no row holds the stencil. The size is one in drawing units.
+fn measured_scale(measured: &UsSize, held: Option<(&StencilScale, Option<&MasterScale>)>) -> Option<Found> {
+    let (paper, drawing) = measured.scale;
+    let ratio = Ratio { paper, drawing, paper_unit: "IN", drawing_unit: "FT" };
+    let ratio = if ratio.is_one() { Ratio::ONE } else { ratio };
+    let scale = match held.map(|(row, own)| own.and_then(|m| m.us).unwrap_or(row.us)).filter(|scale| !scale.unsaid) {
+        Some(scale) => scale,
+        None if ratio == Ratio::ONE => return None,
+        None => UnitScale::one(Grade::Measured, ""),
+    };
+    Some(Found {
+        scale: UnitScale { ratio, basis: Basis::Drawing, grade: Grade::Measured, source: "read on a US page", ..scale },
+        units: Units::Us,
+        size: None,
+    })
 }
 
 /// `declared`, the size a family gives `spec` for a page of `units` (inches), as the master holds it in drawing units: times the denominator of its scale for a size on paper,
@@ -201,6 +231,15 @@ fn scale_cell(inches: f64, unit: &'static str) -> Cell {
     Cell::constant(Value::from_number(inches).unwrap_or_else(|| Value::from_text("1"))).with_unit(unit)
 }
 
+/// `shape`, the own shape of `spec`'s master for a page of `units`, holding the `DropOnPageScale` the table gives a thing drawn at its real size; as it is for every other
+/// master.
+pub(crate) fn holding_factor(spec: &MasterSpec, units: Units, mut shape: Shape) -> Shape {
+    if let Some(factor) = of(spec, units).and_then(|found| found.scale.factor) {
+        put_cell(Arc::make_mut(&mut shape.sheet), &CellAddr::direct("DropOnPageScale"), crate::draw::drop_scale::factor_cell(factor));
+    }
+    shape
+}
+
 /// Writes the master page sheet's `PageScale` and `DrawingScale` for `spec` on a page of `units`: the table's scale. → whether it wrote them; `false` for a master no row holds, whose
 /// page sheet the build writes at 1:1.
 pub(crate) fn put_page_scale(spec: &MasterSpec, units: Units, page_sheet: &mut Sheet) -> bool {
@@ -208,6 +247,9 @@ pub(crate) fn put_page_scale(spec: &MasterSpec, units: Units, page_sheet: &mut S
     let (ratio, _) = built(spec, units, found);
     put(&mut page_sheet.cells, "PageScale", scale_cell(ratio.paper, ratio.paper_unit));
     put(&mut page_sheet.cells, "DrawingScale", scale_cell(ratio.drawing, ratio.drawing_unit));
+    if let Some(kind) = found.scale.scale_type.and_then(Value::from_number) {
+        put(&mut page_sheet.cells, "DrawingScaleType", Cell::constant(kind));
+    }
     true
 }
 

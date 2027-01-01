@@ -56,8 +56,9 @@ pub trait Backend: Send {
     /// Whether what this client wrote last is still on the clipboard.
     fn owns(&mut self, deadline: Instant) -> Result<bool, ClipboardError>;
 
-    /// A count the system moves at each change of its clipboard (Windows' sequence number, the macOS pasteboard's change count), so that a reader can tell
-    /// whether what it read was replaced while it read; `None` where the system keeps none (X11, Wayland): there a reader compares the formats listed.
+    /// A count that moves at each change of the clipboard, so that a reader can tell whether what it read was replaced, also under the same names: Windows'
+    /// sequence number, the macOS pasteboard's change count, the owner changes X11 tells of (XFIXES), the selections a Wayland compositor tells of. `None`
+    /// where the system tells of none: there a reader compares the formats listed.
     fn change_count(&mut self) -> Option<u64> {
         None
     }

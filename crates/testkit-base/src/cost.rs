@@ -1,5 +1,6 @@
 //! Memory and child-process probes for tests: what this process holds, and a test run in a process of its own under an address-space limit.
 
+#[cfg(unix)]
 use std::process::Command;
 
 /// The first number on the line `key` of `/proc/self/status` (kibibytes on the memory lines). `None` when the file cannot be read or has no
@@ -11,6 +12,18 @@ pub fn status_kib(key: &str) -> Option<u64> {
         .and_then(|rest| rest.trim_start_matches(':').split_whitespace().next().and_then(|n| n.parse().ok()))
 }
 
+/// [`status_kib`] for a test that holds what it measured to a limit: `None` only on a system without these counters. On Linux, which has them, a line that is not there fails the test, since a
+/// comparison with nothing would pass.
+pub fn measured_kib(key: &str) -> Option<u64> {
+    said(key, status_kib(key), cfg!(target_os = "linux"))
+}
+
+/// `kib`, which must be there where the system has the counters.
+fn said(key: &str, kib: Option<u64>, has_counters: bool) -> Option<u64> {
+    assert!(kib.is_some() || !has_counters, "nothing was measured: /proc/self/status has no number for {key}");
+    kib
+}
+
 /// The peak resident memory of this process so far, in bytes; 0 where it cannot be read.
 pub fn peak_rss_bytes() -> u64 {
     status_kib("VmHWM:").map_or(0, |kib| kib.saturating_mul(1024))
@@ -18,7 +31,8 @@ pub fn peak_rss_bytes() -> u64 {
 
 /// Runs the ignored test `child_test` of this test binary in a process of its own, under `ulimit -v limit_kib`, with `scenario` in the variable
 /// `env_key`: whether it ended well, and what it printed. A child that ends badly has its output printed. A child that ends well and ran no test,
-/// because the name fits none, fails the caller: it would otherwise pass its test with nothing measured.
+/// because the name fits none, fails the caller: it would otherwise pass its test with nothing measured. The memory limit of a child process is a thing of Unix.
+#[cfg(unix)]
 #[expect(clippy::expect_used, reason = "a child that cannot be started fails its test, as an assertion does")]
 pub fn run_child(child_test: &str, env_key: &str, scenario: &str, limit_kib: u64) -> (bool, String) {
     let exe = std::env::current_exe().expect("the path of this test binary");

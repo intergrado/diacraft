@@ -5,30 +5,39 @@
 //! `cargo xtask site --write` keeps in step is made by the [`Finish`] the command gives, which is that very code. docs/website.md, "Help pages and
 //! guides", says where a page is and what it takes from where.
 
+pub mod phrases;
+
 mod frame;
+mod language;
 mod pictures;
+mod render;
+mod wording;
 
 pub use pictures::{Picture, Pictures};
+pub use wording::Wording;
+
 use std::collections::{BTreeMap, BTreeSet};
-use std::fmt::Write as _;
 use std::io::Read as _;
 use std::path::Path;
 
 use diacraft_help::tables::Sections;
-use diacraft_help::{Block, Span, Target, Text, Topic, host, md, parse};
+use diacraft_help::{Block, Span, Target, Topic, host, parse};
 
 use super::check;
 use super::keys::Keys;
-use super::site_html::{Context, attribute, escape, words};
+use super::site_html::{Context, attribute, escape, named_shapes};
 use frame::Frame;
+use render::body;
 
 /// The mark of a page this module made, on its `<html>` element.
 pub const MARK: &str = "data-generated=\"help\"";
-/// How a redirect page starts: what the site's checks take it by (`cargo xtask site` neither finishes such a page nor lists it in the sitemap).
-const REDIRECT_START: &str = "<!DOCTYPE html>\n<html lang=\"en\" data-generated=\"help\" data-redirect=\"\">\n";
+/// How a redirect page starts and how its root ends, around the language: what the site's checks take it by (`cargo xtask site` neither finishes such a
+/// page nor lists it in the sitemap).
+const REDIRECT_START: &str = "<!DOCTYPE html>\n<html lang=\"";
+const REDIRECT_END: &str = " data-generated=\"help\" data-redirect=\"\">";
 
 /// What follows the name of a page in its `<title>`.
-const SUFFIX: &str = " · DiaCraft";
+pub(crate) const SUFFIX: &str = " · DiaCraft";
 /// The longest `<title>` the site keeps: what a result of a search shows whole.
 const MAX_TITLE: usize = 60;
 /// The most bytes of a file of the site that is read.
@@ -80,6 +89,7 @@ enum Kind {
 }
 
 /// A published topic and its page.
+#[derive(Clone)]
 struct Source {
     /// The topic's file, from the root of the repository.
     file: String,
@@ -91,36 +101,14 @@ struct Source {
     kind: Kind,
 }
 
-// ------------------------------------------------------------------------------------------------ the frame
-
 // ------------------------------------------------------------------------------------------------ the build
-
-/// The body of a topic: what comes before its first section, and its sections (each a heading of level 2 and what follows).
-struct Body<'a> {
-    lead: Option<&'a Text>,
-    before: &'a [Block],
-    sections: Vec<Section<'a>>,
-}
-
-struct Section<'a> {
-    heading: &'a Text,
-    anchor: &'a str,
-    blocks: &'a [Block],
-}
-
-/// One stop of a list of places: where it goes, its name and its words.
-struct Stop {
-    href: String,
-    name: String,
-    text: String,
-}
 
 /// Everything one page needs of the tree.
 struct Tree<'a> {
     sources: &'a BTreeMap<String, Source>,
     /// The ids of the guides, in the order of their index.
-    guides: Vec<String>,
-    sections: Sections,
+    guides: &'a [String],
+    sections: &'a Sections,
 }
 
 /// A merged topic whose old address sends the reader on.
@@ -141,7 +129,7 @@ type Published = (BTreeMap<String, Source>, BTreeMap<String, bool>);
 
 /// Whether `html` is a redirect page this module made for a merged topic.
 pub fn is_redirect(html: &str) -> bool {
-    html.starts_with(REDIRECT_START)
+    html.starts_with(REDIRECT_START) && html.lines().nth(1).is_some_and(|root| root.ends_with(REDIRECT_END))
 }
 
 /// The first `len` bytes of a file (fewer when it is shorter).
@@ -164,105 +152,6 @@ fn read_page(path: &Path) -> Result<Option<String>, String> {
         return Err(format!("help: {} is over {MAX_PAGE_BYTES} bytes", path.display()));
     }
     Ok(Some(out))
-}
-
-fn body(topic: &Topic) -> Body<'_> {
-    let blocks = topic.doc.blocks.as_slice();
-    let lead = match blocks.first() {
-        Some(Block::Para(text)) => Some(text),
-        _ => None,
-    };
-    let starts: Vec<usize> = blocks.iter().enumerate().filter(|(_, b)| matches!(b, Block::Heading { level: 2, .. })).map(|(n, _)| n).collect();
-    let first = starts.first().copied().unwrap_or(blocks.len());
-    let before = blocks.get(usize::from(lead.is_some())..first).unwrap_or_default();
-    let mut sections = Vec::new();
-    for (n, &at) in starts.iter().enumerate() {
-        let end = starts.get(n + 1).copied().unwrap_or(blocks.len());
-        if let Some(Block::Heading { text, anchor, .. }) = blocks.get(at) {
-            sections.push(Section { heading: text, anchor, blocks: blocks.get(at + 1..end).unwrap_or_default() });
-        }
-    }
-    Body { lead, before, sections }
-}
-
-/// The stops of a section of an index: a list whose every item is a link followed by words.
-fn stops(section: &Section<'_>, cx: &Context<'_>) -> Result<Vec<Stop>, String> {
-    let wrong = || format!("the section `{}` of an index is one list, each item a link and then words about it", section.anchor);
-    let [Block::List(list)] = section.blocks else { return Err(wrong()) };
-    list.items
-        .iter()
-        .map(|item| {
-            let (first, rest) = item.text.spans.split_first().ok_or_else(wrong)?;
-            let Span::Link { target, text } = first else { return Err(wrong()) };
-            // The link's address as the same words would read it, from the markup of an empty link.
-            let linked = cx.inlines(&[Span::Link { target: target.clone(), text: Vec::new() }]);
-            let href = linked.split("href=\"").nth(1).and_then(|s| s.split('"').next()).ok_or_else(wrong)?.to_owned();
-            Ok(Stop { href, name: cx.inlines(text), text: cx.inlines(rest).trim().to_owned() })
-        })
-        .collect()
-}
-
-/// A section of stops: the route of the guides, or a list of places.
-fn route(out: &mut String, id: &str, heading: &str, nav: &str, stops: &[Stop], first: &str) {
-    let _ = writeln!(out, "    <section class=\"wrap lost-way\" aria-labelledby=\"{}\">", attribute(id));
-    let _ = writeln!(out, "      <h2 id=\"{}\">{heading}</h2>", attribute(id));
-    let count = if stops.len() == 5 { String::new() } else { format!(" route-{}", stops.len()) };
-    let _ = writeln!(out, "      <nav class=\"route{count}\" aria-label=\"{}\">", attribute(nav));
-    for (n, stop) in stops.iter().enumerate() {
-        let go = if n == 0 { first } else { "Read" };
-        let _ = writeln!(
-            out,
-            "          <a class=\"stop\" href=\"{}\"><span class=\"stop-name\">{}</span><span class=\"stop-text\">{}</span><span class=\"stop-go\">{go} <span class=\"arrow\" aria-hidden=\"true\"></span></span></a>",
-            stop.href, stop.name, stop.text
-        );
-    }
-    let _ = writeln!(out, "      </nav>");
-    let _ = writeln!(out, "    </section>");
-}
-
-/// The head of a page: where it is, its heading, its lead, and for a guide the route of the guides.
-fn page_head(out: &mut String, crumb: &str, h1: &str, lead: Option<&str>, route: &str) {
-    let _ = writeln!(out, "    <header class=\"page-head\">");
-    let _ = writeln!(out, "      <div class=\"wrap page-head-inner\">");
-    let _ = writeln!(out, "        <div class=\"page-title\">");
-    let _ = writeln!(out, "          <p class=\"label label-wire crumb\">{crumb}</p>");
-    let _ = writeln!(out, "          <h1>{h1}</h1>");
-    if let Some(lead) = lead {
-        let _ = writeln!(out, "          <p class=\"lead\">{lead}</p>");
-    }
-    let _ = writeln!(out, "        </div>");
-    out.push_str(route);
-    let _ = writeln!(out, "      </div>");
-    let _ = writeln!(out, "    </header>");
-}
-
-fn crumb(href: &str, name: &str, here: &str) -> String {
-    format!("<a href=\"{href}\">{name}</a><i aria-hidden=\"true\">/</i><span>{here}</span>")
-}
-
-/// A title with its last word kept with the arrow that follows it.
-fn arrowed(title: &str) -> String {
-    let arrow = "<span class=\"arrow\" aria-hidden=\"true\"></span>";
-    match title.rsplit_once(' ') {
-        Some((head, last)) => format!("{} <span class=\"nowrap\">{} {arrow}</span>", escape(head), escape(last)),
-        None => format!("<span class=\"nowrap\">{} {arrow}</span>", escape(title)),
-    }
-}
-
-/// The heading of a page: `h1` of the header with its emphasis, else the title.
-fn h1(topic: &Topic, cx: &Context<'_>) -> Result<String, String> {
-    let Some(source) = &topic.header.site.h1 else { return Ok(escape(&topic.header.title)) };
-    let mut problems = Vec::new();
-    let spans = md::parse_inlines(source, 0, &mut problems);
-    let plain = spans.iter().all(|s| match s {
-        Span::Text(_) => true,
-        Span::Em(inner) => inner.iter().all(|s| matches!(s, Span::Text(_))),
-        _ => false,
-    });
-    if !problems.is_empty() || !plain {
-        return Err("`h1` holds words and `*emphasis*` only".to_owned());
-    }
-    Ok(cx.inlines(&spans))
 }
 
 /// A redirect for each entry of the `aliases` of the published topics: a page under `help/` or `guides/` that no topic and no other alias has.
@@ -294,14 +183,19 @@ fn redirects(sources: &BTreeMap<String, Source>) -> Result<Vec<Redirect>, String
 }
 
 /// The page at the old address of a merged topic: it sends the reader to `target`, and says so to a reader and a search engine that do not follow. It
-/// holds a refresh to the topic's page, a plain link to it and its canonical address, and no script.
-fn redirect_page(domain: &str, target: &Source) -> String {
+/// holds a refresh to the topic's page, a plain link to it and its canonical address, and no script. A page of a language has its code and tag.
+fn redirect_page(domain: &str, target: &Source, language: Option<(&str, &str)>, said: &Wording) -> String {
     let header = &target.topic.header;
     let title = escape(&header.title);
     let href = attribute(&target.address);
-    let canonical = attribute(&format!("{domain}/{}", header.site.address(&header.id)));
+    let folder = language.map_or_else(String::new, |(code, _)| format!("{code}/"));
+    let canonical = attribute(&format!("{domain}/{folder}{}", header.site.address(&header.id)));
+    let tag = language.map_or("en", |(_, tag)| tag);
+    let moved = escape(said.phrase(phrases::MOVED_TITLE));
+    let link = format!("<a href=\"{href}\">{title}</a>");
+    let sentence = escape(said.phrase(phrases::MOVED)).replace("{title}", &link);
     format!(
-        "{REDIRECT_START}<head>\n  <meta charset=\"utf-8\" />\n  <title>Page moved{SUFFIX}</title>\n  <meta http-equiv=\"refresh\" content=\"0; url={href}\" />\n  <link rel=\"canonical\" href=\"{canonical}\" />\n</head>\n<body>\n  <p>This page has moved to <a href=\"{href}\">{title}</a>.</p>\n</body>\n</html>\n"
+        "{REDIRECT_START}{tag}\"{REDIRECT_END}\n<head>\n  <meta charset=\"utf-8\" />\n  <title>{moved}{SUFFIX}</title>\n  <meta http-equiv=\"refresh\" content=\"0; url={href}\" />\n  <link rel=\"canonical\" href=\"{canonical}\" />\n</head>\n<body>\n  <p>{sentence}</p>\n</body>\n</html>\n"
     )
 }
 
@@ -341,181 +235,6 @@ fn guide_order(sources: &BTreeMap<String, Source>, moved: &BTreeMap<String, Stri
         return Err(format!("{}: the guide `{}` is not in the first list of the index {}", missing.file, missing.topic.header.id, index.file));
     }
     Ok(listed)
-}
-
-/// The inside of `<main>` for a page, before its closing section.
-fn main_of(source: &Source, tree: &Tree<'_>, cx: &Context<'_>) -> Result<String, String> {
-    let topic = &source.topic;
-    let parts = body(topic);
-    let lead = parts.lead.map(|t| cx.inlines(&t.spans));
-    let heading = h1(topic, cx)?;
-    let mut out = String::new();
-    match source.kind {
-        Kind::Guides => {
-            page_head(&mut out, &crumb("/", "DiaCraft", "Guides"), &heading, lead.as_deref(), "");
-            for (n, section) in parts.sections.iter().enumerate() {
-                let words = cx.inlines(&section.heading.spans);
-                let label = if n == 0 { "Drawing guides".to_owned() } else { self::words(&section.heading.spans) };
-                let first = if n == 0 { "Start here" } else { "Read" };
-                route(&mut out, section.anchor, &words, &label, &stops(section, cx)?, first);
-            }
-        }
-        Kind::Home => home(&mut out, source, tree, cx, &parts, &heading, lead.as_deref())?,
-        Kind::Guide | Kind::Topic => article(&mut out, source, tree, cx, &parts, &heading, lead.as_deref())?,
-    }
-    Ok(out)
-}
-
-/// The help home: its words, then each section of the help with the published topics it lists, and the sections beside them as the page's contents.
-fn home(
-    out: &mut String,
-    source: &Source,
-    tree: &Tree<'_>,
-    cx: &Context<'_>,
-    parts: &Body<'_>,
-    heading: &str,
-    lead: Option<&str>,
-) -> Result<(), String> {
-    page_head(out, &crumb("/", "DiaCraft", "Help"), heading, lead, "");
-    let listed: Vec<_> = tree
-        .sections
-        .sections()
-        .iter()
-        .map(|s| (md::slug(&s.title), s.title.as_str(), s.topics.iter().filter_map(|id| tree.sources.get(id)).collect::<Vec<_>>()))
-        .filter(|(.., topics)| !topics.is_empty())
-        .collect();
-    out.push_str("    <div class=\"wrap doc\">\n      <article class=\"prose\">\n");
-    if !parts.before.is_empty() {
-        before(out, cx, parts.before, &source.topic.header.title)?;
-    }
-    for (anchor, title, topics) in &listed {
-        let _ = writeln!(out, "        <section id=\"{}\">\n          <h2>{}</h2>\n          <ul>", attribute(anchor), escape(title));
-        for topic in topics {
-            let header = &topic.topic.header;
-            let _ = writeln!(out, "            <li><a href=\"{}\">{}</a>: {}</li>", topic.address, escape(&header.title), escape(&header.summary));
-        }
-        out.push_str("          </ul>\n        </section>\n");
-    }
-    out.push_str("      </article>\n");
-    contents(out, listed.iter().map(|(anchor, title, _)| (anchor.as_str(), escape(title))));
-    out.push_str("    </div>\n");
-    Ok(())
-}
-
-/// The blocks before a page's first section. They are no section: the numbers of the sections are those of the list beside them.
-fn before(out: &mut String, cx: &Context<'_>, blocks: &[Block], label: &str) -> Result<(), String> {
-    out.push_str("        <div class=\"intro\">\n");
-    cx.blocks(blocks, "          ", label, out)?;
-    out.push_str("        </div>\n");
-    Ok(())
-}
-
-/// The list of a page's sections beside them: each its anchor and its heading, already markup.
-fn contents<'a>(out: &mut String, sections: impl Iterator<Item = (&'a str, String)>) {
-    let items: String =
-        sections.map(|(anchor, heading)| format!("            <li><a href=\"#{}\"><span>{heading}</span></a></li>\n", attribute(anchor))).collect();
-    if !items.is_empty() {
-        out.push_str("      <aside class=\"rail\">\n        <nav class=\"toc\" aria-label=\"On this page\">\n          <p class=\"label\">On this page</p>\n          <ol>\n");
-        out.push_str(&items);
-        out.push_str("          </ol>\n        </nav>\n      </aside>\n");
-    }
-}
-
-/// A guide or a help topic: its head, its sections with their contents beside them, and for a guide the next one.
-fn article(
-    out: &mut String,
-    source: &Source,
-    tree: &Tree<'_>,
-    cx: &Context<'_>,
-    parts: &Body<'_>,
-    heading: &str,
-    lead: Option<&str>,
-) -> Result<(), String> {
-    let topic = &source.topic;
-    let id = topic.header.id.as_str();
-    let place = tree.guides.iter().position(|g| g == id);
-    let count = tree.guides.len();
-    match (source.kind, place) {
-        (Kind::Guide, Some(n)) => {
-            let mut nav = String::from("        <nav class=\"head-route\" aria-label=\"Drawing guides\">\n          <ol>\n");
-            for guide in tree.guides.iter().filter_map(|g| tree.sources.get(g)) {
-                let current = if guide.topic.header.id == id { " aria-current=\"page\"" } else { "" };
-                let _ = writeln!(
-                    nav,
-                    "            <li><a href=\"{}\"{current}><span>{}</span></a></li>",
-                    guide.address,
-                    escape(&guide.topic.header.title)
-                );
-            }
-            nav.push_str("          </ol>\n        </nav>\n");
-            page_head(out, &crumb("/guides/", "Guides", &format!("{} of {count}", n + 1)), heading, lead, &nav);
-        }
-        _ => {
-            let section =
-                tree.sections.sections().iter().find(|s| s.topics.iter().any(|t| t == id)).map_or(topic.header.title.as_str(), |s| &s.title);
-            page_head(out, &crumb("/help/", "Help", &escape(section)), heading, lead, "");
-        }
-    }
-    out.push_str("    <div class=\"wrap doc\">\n      <article class=\"prose\">\n");
-    if !parts.before.is_empty() {
-        before(out, cx, parts.before, &topic.header.title)?;
-    }
-    for section in &parts.sections {
-        let label = TABLE_NAMES
-            .iter()
-            .find(|(topic, anchor, _)| *topic == id && *anchor == section.anchor)
-            .map_or_else(|| words(&section.heading.spans), |(.., name)| (*name).to_owned());
-        let _ = writeln!(out, "        <section id=\"{}\">", attribute(section.anchor));
-        let _ = writeln!(out, "          <h2>{}</h2>", cx.inlines(&section.heading.spans));
-        cx.blocks(section.blocks, "          ", &label, out)?;
-        out.push_str("        </section>\n");
-    }
-    out.push_str("      </article>\n");
-    contents(out, parts.sections.iter().map(|s| (s.anchor, cx.inlines(&s.heading.spans))));
-    out.push_str("    </div>\n");
-    if let (Kind::Guide, Some(n)) = (source.kind, place) {
-        let next = tree.guides.get(n + 1).and_then(|g| tree.sources.get(g));
-        let (href, label, title) = match next {
-            Some(next) => (next.address.clone(), format!("Next guide · {} of {count}", n + 2), next.topic.header.title.clone()),
-            None => {
-                let all = NUMBERS.get(count).map_or_else(|| count.to_string(), |n| (*n).to_owned());
-                ("/#download".to_owned(), format!("You have read all {all}"), "Download DiaCraft".to_owned())
-            }
-        };
-        out.push_str("    <nav class=\"pager\" aria-label=\"More guides\">\n      <div class=\"wrap\">\n");
-        let _ = writeln!(out, "        <a href=\"{href}\"><span class=\"label\">{label}</span><b>{}</b></a>", arrowed(&title));
-        let _ = writeln!(out, "        <a href=\"/guides/\"><span class=\"label\">Overview</span><b>{}</b></a>", arrowed("All guides"));
-        out.push_str("      </div>\n    </nav>\n");
-    }
-    Ok(())
-}
-
-/// The whole page of `source`, before the site's finishing.
-fn render(source: &Source, tree: &Tree<'_>, cx: &Context<'_>, frame: &Frame, pictures: &Pictures) -> Result<String, String> {
-    let header = &source.topic.header;
-    let title = format!("{}{SUFFIX}", header.site.seo_title.as_deref().unwrap_or(&header.title));
-    let length = title.chars().count();
-    if length > MAX_TITLE {
-        return Err(format!(
-            "the page's title is {length} characters with `{SUFFIX}`, and a result shows {MAX_TITLE} characters: shorten `seo_title`"
-        ));
-    }
-    let description = header.site.description.as_deref().unwrap_or_default();
-    let mut preloads = pictures.preload("besley-roman")?;
-    if source.kind == Kind::Guides {
-        preloads.push_str(&pictures.preload("besley-italic")?);
-        preloads.push_str(&pictures.preload("martian-mono")?);
-    }
-    let mut out = format!("<!DOCTYPE html>\n<html lang=\"en\" {MARK}>\n<head>\n{}</head>\n<body>\n", frame.head(&title, description, &preloads));
-    out.push_str(&frame.opening);
-    out.push_str(&frame.masthead);
-    out.push_str("  <main id=\"main\">\n");
-    out.push_str(&main_of(source, tree, cx)?);
-    out.push_str(&frame.closing);
-    out.push_str("  </main>\n");
-    out.push_str(&frame.footer);
-    out.push_str("</body>\n</html>\n");
-    Ok(out)
 }
 
 /// The published topics of the tree, each with its page.
@@ -583,7 +302,7 @@ fn published(old: &str, sources: &BTreeMap<String, Source>, every: &BTreeMap<Str
     (text, refused)
 }
 
-/// Makes every page of the help tree at `root`.
+/// Makes every page of the help tree at `root`: the English ones, and those of the published languages.
 pub fn build(root: &Path, keys: &Keys, finish: &Finish<'_>) -> Result<Built, String> {
     let read = check::read_tree(root)?;
     if let Some(first) = read.unreadable.first() {
@@ -593,27 +312,42 @@ pub fn build(root: &Path, keys: &Keys, finish: &Finish<'_>) -> Result<Built, Str
     let (published, refused) = published(read.published.as_deref().unwrap_or_default(), &sources, &every);
     let moved_pages = redirects(&sources)?;
     let moved: BTreeMap<String, String> = moved_pages.iter().map(|r| (r.id.clone(), r.owner.clone())).collect();
+    let domain = if moved_pages.is_empty() { String::new() } else { check::read_site(root)?.domain.trim_end_matches('/').to_owned() };
     let mut pages = Vec::new();
     if !sources.is_empty() {
         let frame = Frame::read(root)?;
         let pictures = Pictures::read(root)?;
         let mut links: BTreeMap<String, String> = sources.iter().map(|(id, s)| (id.clone(), s.address.clone())).collect();
         links.extend(moved.iter().filter_map(|(id, owner)| Some((id.clone(), sources.get(owner)?.address.clone()))));
-        let cx = Context { keys, links: &links, pictures: &pictures };
+        let (english, shapes) = (Wording::english(), named_shapes(root, sources.values().map(|s| &s.topic))?);
+        let cx = Context { keys, links: &links, pictures: &pictures, shapes: &shapes, words: &english };
         let guides = guide_order(&sources, &moved)?;
-        let tree = Tree { guides, sources: &sources, sections: Sections::parse(read.sections.as_deref().unwrap_or_default()).0 };
+        let sections = Sections::parse(read.sections.as_deref().unwrap_or_default()).0;
+        let tree = Tree { guides: &guides, sources: &sources, sections: &sections };
         for source in sources.values() {
-            let page = render(source, &tree, &cx, &frame, &pictures).and_then(|raw| finish(&raw, &source.name));
+            let page = render::render(source, &tree, &cx, &frame, &pictures, None, false).and_then(|raw| finish(&raw, &source.name));
             let html = page.map_err(|e| format!("{}: {e}", source.file))?;
             pages.push(Page { name: source.name.clone(), html });
         }
+        let kit = language::Kit {
+            root,
+            keys,
+            frame: &frame,
+            pictures: &pictures,
+            shapes: &shapes,
+            english: &tree,
+            links: &links,
+            moved: &moved_pages,
+            domain: &domain,
+            finish,
+        };
+        pages.extend(kit.pages()?);
     }
-    if !moved_pages.is_empty() {
-        let domain = check::read_site(root)?.domain;
-        let domain = domain.trim_end_matches('/');
-        // A redirect page is whole as it is made: the site's finishing gives a page the tags and data of a page to read.
-        pages.extend(moved_pages.into_iter().filter_map(|r| Some(Page { html: redirect_page(domain, sources.get(&r.owner)?), name: r.name })));
-    }
+    // A redirect page is whole as it is made: the site's finishing gives a page the tags and data of a page to read.
+    let english = Wording::english();
+    let redirected =
+        moved_pages.into_iter().filter_map(|r| Some(Page { html: redirect_page(&domain, sources.get(&r.owner)?, None, &english), name: r.name }));
+    pages.extend(redirected);
     pages.sort_by(|a, b| a.name.cmp(&b.name));
     Ok(Built { pages, published, refused })
 }

@@ -1,0 +1,16 @@
+{"command":"window.openDrawing","params":{"path":"review.vsdx"}}
+{"command":"window.openDrawing","params":{"path":"network.drawio"}}
+{"command":"window.openDrawing","params":{"path":"purchase.diacraft"}}
+{"command":"window.tab","params":{"tab":"Process"}}
+{"command":"window.shapes","params":{"shown":false}}
+{"command":"window.simulation","params":{"on":true}}
+{"command":"window.simulationRun","params":{"action":"start"}}
+{"sleep":5}
+{"command":"edit.select","params":{"ids":[50]}}
+{"command":"window.simulationResults","params":{"shown":true,"table":"elements"}}
+{"command":"view.zoom","params":{"percent":118}}
+{"command":"view.pan","params":{"dx":68,"dy":0}}
+{"method":"ui.move","params":{"x":600,"y":760}}
+{"method":"ui.wheel","params":{"x":600,"y":760,"dy":20}}
+{"method":"ui.wheel","params":{"x":600,"y":760,"dx":-29.25}}
+{"method":"ui.move","params":{"x":1135,"y":18}}

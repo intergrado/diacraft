@@ -2,6 +2,7 @@
 //! at a time as `.diacraft` parts (`diacraft_sheetxml::model::save_parts_owned`, at the limits of an open), let go, and opened a part at a time from the bytes of the parts, in
 //! a child under `ulimit -v 3000000`; the child prints what it measured on a `NATIVE` line. A save that the open would refuse ends refused in words; an abort is the
 //! failure. The cases are the reader's own memory cases: its 350,000 rectangles, rectangles that each have a size of their own, and paths of 46 commands.
+//! The memory limit of a child process is a thing of Unix.
 use std::process::Command;
 
 use diacraft_container::Limits as ContainerLimits;

@@ -5,15 +5,18 @@
 //! `change_shapes` makes each change with the shape keeping its `ID`, and [`renumber`] gives the new `ID`s in one step at the end, so no evaluation
 //! in between reads a reference to an `ID` that is gone. Each thing that follows the `ID` is a function of its own: [`give_ids`]; [`page_formulas`],
 //! one walk of the page by the text rules of `remap.rs`, names included ([`resolved_names`],
-//! [`InstanceScan`], [`Level::written`]); [`glue_rows`]; [`other_pages`], where a formula that names a changed shape becomes the constant of its
-//! value; [`comment_anchors`]; [`follow_by_id`] for a rename; [`follow_names`] for the Org Chart's swaps, which keep the `ID`s; and
-//! [`Follow::cell`] for a cell read before the change and written after it.
+//! [`InstanceScan`], [`Level::written`]), and the numbers by which the parts of a schedule name their timeline or frame; [`glue_rows`]; [`other_pages`], where a formula that names a changed shape becomes the constant of its
+//! value; [`comment_anchors`]; the values of the simulation (`solutions/process/simulation/follow.rs`); the rows of a pair of off-page references (`page/off_page/moved.rs`); [`follow_by_id`] for a rename;
+//! [`follow_names`] for the Org Chart's swaps, which keep the `ID`s; and
+//! [`Follow::cell`] for a cell read before the change and written after it. The links that go to a changed shape follow at the end of the edit (`data/rename/named_links.rs`).
 
 mod follow;
 mod instance_scan;
 mod level;
+mod listed_sheets;
 
 pub(in crate::draw) use follow::Follow;
+pub(in crate::draw) use listed_sheets::{ListedSheets, Reader, Standing};
 
 use std::collections::{HashMap, HashSet};
 
@@ -22,13 +25,15 @@ use self::level::Level;
 use std::sync::Arc;
 
 use diacraft_doc::{
-    Cell, CellAddr, Connect, Connects, Document, FormulaSlot, MAX_SHAPE_DEPTH, MAX_SHAPES_PER_PAGE, Owner, Page, Shape, ShapeList, ShapeRef, Sheet,
+    Cell, CellAddr, Connect, Connects, Document, FormulaSlot, Issue, MAX_SHAPE_DEPTH, MAX_SHAPES_PER_PAGE, Owner, Page, Shape, ShapeList, ShapeRef,
+    Sheet,
 };
 use diacraft_formula::{Index, Segment};
 use diacraft_sort::SharedSort as _;
 
 use crate::draw::remap::{cells, chains_of, frozen, may_name_a_sheet, sheet_id, sheet_refs, splice, with_cells};
 use crate::draw::{Problem, page_mut, shape_mut};
+use crate::schedule::parts::renumbered_ties;
 
 /// The longest `ID` in digits (`u32::MAX` has ten).
 const MAX_DIGITS: usize = 10;
@@ -115,6 +120,8 @@ pub(in crate::draw) fn renumber(doc: &mut Document, page: u32, moves: &[Move]) -
     glue_rows(doc, page, &map)?;
     other_pages(doc, page, &map, &names, reached.get(&Vec::new()))?;
     comment_anchors(doc, page, &map);
+    crate::solutions::process::simulation::follow::renumber_shapes(doc, page, &map)?;
+    crate::draw::off_page::moved::renumber(doc, page, &map);
     Ok(Some(Follow { page, map, names, reached }))
 }
 
@@ -145,32 +152,38 @@ fn rename_formulas(doc: &mut Document, page: u32, reached: &Reached) -> Result<(
     Ok(())
 }
 
-/// Makes every formula of the drawing that read the shape of `moved` by its name, or by its master's stem and `ID`, read it by `Sheet.<ID>`; the shape holds its
-/// new name already. `captured` is a whole name the shape takes and the `ID` of the shape of its level that read by it before: what read that shape goes on reading it by `Sheet.<ID>`.
-/// The document's sheet and the styles are read too, which name a shape of a page by `Pages[..]`.
-pub(in crate::draw) fn follow_by_id(doc: &mut Document, page: u32, moved: &Move, captured: Option<(Arc<str>, u32)>) -> Result<(), Problem> {
-    let parent = moved.at.path.split_last().map(|(_, parent)| parent.to_vec()).unwrap_or_default();
-    let mut reached = resolved_names(doc, page, std::slice::from_ref(moved))?;
-    let level = reached.entry(parent).or_default();
-    level.by_sheet_id = true;
+/// Makes the formulas that read the shape of `moved` by its name, or by its master's stem and `ID`, read it by `Sheet.<ID>`, among the sheets `readers` lists; the
+/// shape holds its new name already, and `standing` says how it stood in its level before. `captured` is a whole name the shape takes and the `ID` of the shape of its level that
+/// read by it before: what read that shape goes on reading it by `Sheet.<ID>`.
+pub(in crate::draw) fn follow_by_id(
+    doc: &mut Document,
+    page: u32,
+    moved: &Move,
+    standing: Standing,
+    captured: Option<(Arc<str>, u32)>,
+    listed: &ListedSheets,
+    readers: &[&Reader],
+) -> Result<(), Problem> {
+    let parent = moved.at.path.split_last().map(|(_, parent)| parent).unwrap_or_default();
+    let mut level = Level { by_sheet_id: true, ..Level::default() };
+    match (&moved.name, &moved.stem) {
+        (Some(old), _) => {
+            if let Some(shape) = doc.shape(&moved.at) {
+                let now = shape.name_u.clone().or_else(|| shape.name.clone()).unwrap_or_else(|| Arc::clone(old));
+                if standing.whole_held {
+                    level.others.insert(Arc::from(format!("{old}.{}", moved.was)));
+                }
+                level.add(Arc::clone(old), moved.was, now, moved.now, standing.alone);
+            }
+        }
+        (None, Some(stem)) if standing.instance => level.add_instance(Arc::clone(stem), moved.was, moved.now),
+        _ => {}
+    }
     if let Some((name, id)) = captured {
         level.renames = true;
         level.captured.insert(name, id);
     }
-    rename_formulas(doc, page, &reached)?;
-    let names = PageNames::of(doc);
-    let none = HashMap::new();
-    let top = reached.get(&Vec::new());
-    let next = |sheet: &Arc<Sheet>| sheet_rewritten(sheet, page, &none, &names, None, top);
-    if let Some(sheet) = next(&doc.sheet) {
-        doc.sheet = sheet;
-    }
-    let styles: Vec<(usize, Arc<Sheet>)> = doc.styles.iter().enumerate().filter_map(|(at, style)| next(&style.sheet).map(|s| (at, s))).collect();
-    for (at, sheet) in styles {
-        let style = doc.styles.get_mut(at).ok_or_else(|| Problem::failed("a style went away"))?;
-        Arc::make_mut(style).sheet = sheet;
-    }
-    Ok(())
+    listed.follow(doc, page, parent, &level, readers)
 }
 
 /// The next `ID` free on the page above `floor`: for a shape that is changed with no new instance (a connector), which takes no place of its own on the page.
@@ -256,6 +269,11 @@ fn resolved_names(doc: &Document, page: u32, moves: &[Move]) -> Result<Reached, 
     Ok(out)
 }
 
+/// Whether the text of a formula may name a page by `Pages[..]`, the word in any case and in quotes or not. Only such a formula is given to the parser for one.
+fn may_name_a_page(source: &str) -> bool {
+    holds(source, b"pages[") || holds(source, b"pages'[")
+}
+
 /// Whether the text of a formula holds `needle` (lower-case ASCII) in any case.
 pub(in crate::draw) fn holds(source: &str, needle: &[u8]) -> bool {
     source.as_bytes().windows(needle.len()).any(|w| w.eq_ignore_ascii_case(needle))
@@ -264,7 +282,7 @@ pub(in crate::draw) fn holds(source: &str, needle: &[u8]) -> bool {
 /// The `Pages[..]!Sheet.<id>!` references of a formula, before a cell and before a call alike: the page the brackets name (as the parser reads them), where the digits start and
 /// end, and the `ID`. Not the ones in a string or a quoted name, and none for a formula that does not parse.
 pub(crate) fn page_sheet_refs(source: &str) -> Vec<(Index, usize, usize, u32)> {
-    if !may_name_a_sheet(source) || !holds(source, b"pages") {
+    if !may_name_a_sheet(source) || !may_name_a_page(source) {
         return Vec::new();
     }
     chains_of(source)
@@ -302,11 +320,13 @@ fn new_qualifier(written: &str, path: &[Segment], level: &Level) -> Option<Strin
     if another { Some(format!("Sheet.{}", read.new)) } else { with_id(written, read.new) }
 }
 
-/// `written`, a qualifier that ends in the `ID` a shape was read by (`Door.7`, `'Big disc.v2.7'`), with `new` in its place.
+/// `written`, a qualifier that ends in the `ID` a shape was read by (`Door.7`, `'Big disc.v2.7'`, `Door.'7'`), with `new` in its place.
 fn with_id(written: &str, new: u32) -> Option<String> {
     let text = written.trim_end();
     let (body, close) = text.strip_suffix('\'').map_or((text, ""), |body| (body, "'"));
-    let (head, _) = body.rsplit_once('.')?;
+    let (head, number) = body.rsplit_once('.')?;
+    // Quotes round the number alone go with it.
+    let close = if number.starts_with('\'') { "" } else { close };
     Some(format!("{head}.{new}{close}"))
 }
 
@@ -385,7 +405,7 @@ fn sheet_frozen(sheet: &Arc<Sheet>, page: u32, map: &HashMap<u32, u32>, names: &
         .into_iter()
         .filter_map(|(addr, cell)| {
             let FormulaSlot::Local(formula) = &cell.formula else { return None };
-            (holds(&formula.source, b"pages[") && names_changed(&formula.source, page, map, names, top))
+            (may_name_a_page(&formula.source) && names_changed(&formula.source, page, map, names, top))
                 .then(|| frozen(cell))
                 .flatten()
                 .map(|c| (addr, c))
@@ -395,11 +415,12 @@ fn sheet_frozen(sheet: &Arc<Sheet>, page: u32, map: &HashMap<u32, u32>, names: &
 }
 
 /// A formula of page `page` with its references to the changed shapes rewritten: by `ID` ([`rewritten`]), and by name where `peers` or `top` holds one ([`renamed_refs`]).
-/// `None` when it does not change. A formula that holds no `sheet.`, and nothing a changed name or `ID` may be named by ([`Level::may_be_named_in`]), is not read further.
+/// `None` when it does not change. A formula that may hold no `Sheet.<id>!` ([`may_name_a_sheet`]), and nothing a changed name or `ID` may be named by ([`Level::may_be_named_in`]),
+/// is not read further.
 fn followed(source: &str, page: u32, map: &HashMap<u32, u32>, names: &PageNames, peers: Option<&Level>, top: Option<&Level>) -> Option<String> {
     let peers = peers.filter(|level| level.may_be_named_in(source));
-    let top = top.filter(|level| level.may_be_named_in(source) && holds(source, b"pages["));
-    let by_id = holds(source, b"sheet.");
+    let top = top.filter(|level| level.may_be_named_in(source) && may_name_a_page(source));
+    let by_id = may_name_a_sheet(source);
     let by_name = peers.is_some() || top.is_some();
     if !by_id && !by_name {
         return None;
@@ -484,12 +505,13 @@ fn write_sheets(doc: &mut Document, on: u32, hits: Rewrites) -> Result<(), Probl
     Ok(())
 }
 
-/// The formulas of the page that name a changed shape name its new `ID`, in one walk of the page.
+/// The formulas of the page that name a changed shape, and the plain numbers of a schedule that do ([`renumbered_ties`]), name its new `ID`, in one walk of the page.
 fn page_formulas(doc: &mut Document, page: u32, map: &HashMap<u32, u32>, names: &PageNames, reached: &Reached) -> Result<(), Problem> {
     let hits = walk(doc, page, |path, sheet| {
         // A name is looked for among the peers of the shape whose formula it is: the level of its parent.
         let peers = path.and_then(|p| p.split_last()).and_then(|(_, parent)| reached.get(parent));
-        sheet_rewritten(sheet, page, map, names, peers, reached.get(&Vec::new()))
+        let followed = sheet_rewritten(sheet, page, map, names, peers, reached.get(&Vec::new()));
+        renumbered_ties(followed.as_ref().unwrap_or(sheet), map).or(followed)
     })?;
     write_sheets(doc, page, hits)
 }
@@ -527,9 +549,18 @@ fn glue_rows(doc: &mut Document, page: u32, map: &HashMap<u32, u32>) -> Result<(
     Ok(())
 }
 
-/// A comment on a changed shape is on the new one, and so is its link to data (Change Shape keeps the link).
+/// A comment on a changed shape is on the new one, and so are its link to data (Change Shape keeps the link) and the issues that a check found on it, with
+/// what the person ignored.
 fn comment_anchors(doc: &mut Document, page: u32, map: &HashMap<u32, u32>) {
     doc.comments.move_shapes(page, map);
+    let new_of = |issue: &Issue| issue.shape.filter(|_| issue.page == Some(page)).and_then(|id| map.get(&id)).copied();
+    if doc.validation.issues.iter().any(|issue| new_of(issue).is_some()) {
+        for issue in &mut Arc::make_mut(&mut doc.validation).issues {
+            if let Some(id) = new_of(issue) {
+                Arc::make_mut(issue).shape = Some(id);
+            }
+        }
+    }
     if doc.data_sets.names_shapes(page, |s| map.contains_key(&s)) {
         Arc::make_mut(&mut doc.data_sets).move_shapes(page, map);
     }

@@ -43,14 +43,19 @@ work=$(mktemp -d "${TMPDIR:-/tmp}/diacraft-msi-check.XXXXXX")
 trap 'cd / && rm -rf "$work"' EXIT
 step() { echo "check-msi: $*"; }
 
-# msiexec with a log of its own; the log is printed when it fails. 3010 is "done, and a restart is wanted", which this installer never asks for.
+# msiexec with a log of its own; the log is printed when it fails. 3010 is "done, and a restart is wanted", which this installer never asks for. It takes seconds: one that
+# hangs, as one did on a runner, is ended after this many of them, with the code 124 or 137. (The `timeout` of Windows is another program, which waits.)
+most_seconds=300
 installer() { # installer LOGNAME ARGS...
     local log=$work/$1.log
     shift
     local code=0
-    msiexec.exe "$@" /qn /norestart /l*v "$(win "$log")" || code=$?
+    /usr/bin/timeout --kill-after=20 "$most_seconds" msiexec.exe "$@" /qn /norestart /l*v "$(win "$log")" || code=$?
     if [ "$code" -ne 0 ]; then
-        echo "check-msi: msiexec $* exited with $code; the end of its log:" >&2
+        case $code in
+        124 | 137) echo "check-msi: msiexec $* did not end within $most_seconds seconds; the end of its log:" >&2 ;;
+        *) echo "check-msi: msiexec $* exited with $code; the end of its log:" >&2 ;;
+        esac
         # The log is UTF-16: the zero bytes between its letters are taken out to read it.
         tr -d '\000' <"$log" | tail -n 80 >&2 || true
         die "msiexec failed"

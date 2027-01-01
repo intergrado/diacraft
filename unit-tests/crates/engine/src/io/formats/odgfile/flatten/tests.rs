@@ -1,8 +1,14 @@
-//! Notes of the flattening: a save note names a page by its place in the drawing, counted from 1.
+//! Notes of the flattening: a save note names a page by its place in the drawing, counted from 1, and a loss of a member of a group of the file is said once.
+
+use std::sync::Arc;
 
 use diacraft_container::zip::{ArchiveWriter, Method};
+use diacraft_doc::{Cell, CellName, Document, Links, Sheet, Style};
+use diacraft_odg::ShapeIndex;
+use diacraft_testkit::build::{DocBuilder, PageBuilder, ShapeBuilder};
 use serde_json::json;
 
+use super::{Flattened, Look, flatten};
 use crate::Session;
 
 const DRAWING: &str = "application/vnd.oasis.opendocument.graphics";
@@ -63,4 +69,53 @@ fn a_memberless_group_names_its_page_by_its_place_counted_from_one() {
     assert!(note.contains("on page 1)"), "{note}");
     assert!(!note.contains("on page 0"), "{note}");
     let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A drawing of one group of two rectangles read from an `.odg`, a style sheet whose `FillBkgndTrans`, which the root style says nothing of, is a formula of the theme that comes to no value, and the index of the file the drawing was read from.
+fn group_and_a_style_with_no_value() -> (Document, ShapeIndex) {
+    let rect = |x: u32| format!(r#"<draw:rect draw:style-name="gr1" svg:x="{x}cm" svg:y="1cm" svg:width="1cm" svg:height="1cm"/>"#);
+    let shapes = format!("<draw:g>{}{}</draw:g>", rect(1), rect(3));
+    let (mut doc, report) = diacraft_odg::read(&two_pages(&shapes), &diacraft_odg::Limits::default()).unwrap();
+    let mut sheet = Sheet { links: Links { line: Some(0), fill: Some(0), text: Some(0) }, ..Sheet::default() };
+    sheet.cells.insert(CellName::new("FillBkgndTrans"), Cell::with_formula("THEMEGUARD(NOSUCHFUNCTION(1))", None));
+    doc.styles.push(Arc::new(Style { id: 100, name: Some(Arc::from("Made")), sheet: Arc::new(sheet), ..Style::default() }));
+    (doc, report.index)
+}
+
+/// Puts into the group a rectangle of the `ID` `id` that stands on the style sheet for its fill, which the file does not hold.
+fn add_member(doc: &mut Document, id: u32) {
+    let shape = ShapeBuilder::new(id)
+        .cell("PinX", "0.5")
+        .cell("PinY", "0.5")
+        .cell("Width", "1")
+        .cell("Height", "1")
+        .cell("LocPinX", "0.5")
+        .cell("LocPinY", "0.5")
+        .links(Some(0), Some(100), Some(0));
+    let made = DocBuilder::new().page(1, PageBuilder::new().shape(shape)).build();
+    let member = Arc::clone(made.pages.get(0).unwrap().shapes.get(0).unwrap());
+    let page = Arc::make_mut(doc.pages.get_mut(0).unwrap());
+    Arc::make_mut(page.shapes.get_mut(0).unwrap()).children.push(member);
+}
+
+/// What a save of the drawing says is not carried, after what the save before said (`before`), and what the next one is to hold.
+fn said(doc: &Document, held: &ShapeIndex, before: &Flattened) -> (Vec<String>, Flattened) {
+    let flat = flatten(doc, held, (before, None), 1 << 30, false, Look::Said).unwrap();
+    (flat.notes, flat.made)
+}
+
+/// A new member of a group of the file that loses something is told once: the next save, which makes its copy again, says nothing of it, and only a second such member is told.
+#[test]
+fn a_loss_of_a_member_of_a_group_of_the_file_is_told_once() {
+    let (mut doc, held) = group_and_a_style_with_no_value();
+    add_member(&mut doc, 100);
+    let words = "a setting of the fill or the line that a style sheet gives by a formula that comes to no value";
+    let (first, made) = said(&doc, &held, &Flattened::default());
+    assert!(matches!(first.as_slice(), [note] if note.contains(words)), "{first:?}");
+    let (second, made) = said(&doc, &held, &made);
+    assert_eq!(second, Vec::<String>::new(), "told once");
+    add_member(&mut doc, 101);
+    let (third, made) = said(&doc, &held, &made);
+    assert!(matches!(third.as_slice(), [note] if note.contains(words)), "{third:?}");
+    assert_eq!(said(&doc, &held, &made).0, Vec::<String>::new(), "and both are told no more");
 }

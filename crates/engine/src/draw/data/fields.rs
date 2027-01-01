@@ -4,26 +4,37 @@
 //! A field is a `fld` of the text (`TextPart::Fld`: the row's `IX` and the text shown) and the row of that `IX` in the `Field` section, with `Value`,
 //! `Format` and `Type`; it shows the value through the format (`calc::field_text`), as the file's `fld` stores it.
 //!
-//! A field is worked out again after an edit (`follow_edit`) and by `text.update_fields`, and one that shows a page's name by a VSDX save that
+//! A field is worked out again after an edit (`follow_edit`), on a shape an edit made (`follow_made`) and by `text.update_fields`, and one that shows a page's name by a VSDX save that
 //! renames the page ([`refresh_page_name_fields`]). A call counts at most [`MAX_FIELDS_PER_CALL`] fields ([`MAX_AUTO_FIELDS`] for an
 //! edit's own), skips and counts a shape of more than [`MAX_FIELDS`], and walks at most [`MAX_WALK`] shapes in one budget ([`refresh`]).
 
+mod edit_refresh;
 mod env;
 mod follow;
 mod insert;
+mod kept;
 mod kind;
+mod made;
+mod missing_row;
 mod new_fields;
+mod page_rows;
 mod refresh_phases;
 mod scope;
 
 pub use env::Env;
-pub use insert::{Placing, insert_field, insert_fields, sample};
+pub use insert::{Placing, insert_field, insert_field_range, insert_fields, sample};
 pub use kind::Kind;
 pub use scope::Scope;
 
-pub(crate) use follow::follow_edit;
-pub(crate) use kind::prop_kind;
+use edit_refresh::ChangedRows;
+pub(in crate::draw) use edit_refresh::refresh_reached;
+pub(crate) use edit_refresh::{refresh_all_after_edit, refresh_changed, refresh_shapes};
+pub(crate) use follow::{each_changed_shape, follow_edit};
+pub(crate) use kept::CLOCK_CALLS;
+use kept::{keeps_its_making, keeps_its_text, lacks_input, reads_the_file};
 use kind::row_picture;
+pub(crate) use kind::{prop_kind, row_default};
+pub(crate) use made::follow_made;
 pub(crate) use new_fields::new_fields_note;
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -33,8 +44,9 @@ use diacraft_doc::{
     CellAddr, CellEdit, CellWrite, Document, Owner, Resolver, RowKey, SectionKey, ShapeList, ShapeRef, SheetRef, TextPart, Value, WriteOrigin,
 };
 
+pub(crate) use crate::draw::shapedata::writable;
 use crate::draw::worked::Worked as CellReader;
-use crate::draw::{Problem, require_page, require_shape, shown_parts};
+use crate::draw::{Problem, require_page, require_shape, stored_parts};
 
 /// The most fields one shape holds.
 pub const MAX_FIELDS: usize = 1_024;
@@ -142,7 +154,7 @@ pub(crate) const DATE_FORMATS: [(u32, &str); 14] = [
 /// writes the picture between double braces, as the files hold a date field's. Four differ from the table: code 201 has `d` where the table has `dd` (SDD D1: `October 3`, not
 /// `October 03`), code 208 has `d` where the table has `D`, and codes 213 and 214 have `h` and `mm` where the table has `H` and `m`, since the table's `H` is an hour of 24 and
 /// its pictures show `17:00 PM` and `17:0:00 PM` where the menu showed `5:00 PM` and `5:00:00 PM`.
-pub(super) const SHAPE_DATE_PICTURES: [(u32, &str); 17] = [
+pub(crate) const SHAPE_DATE_PICTURES: [(u32, &str); 17] = [
     (200, "M/d/yyyy"),
     (201, "dddd, MMMM d, yyyy"),
     (202, "MMMM d, yyyy"),
@@ -361,22 +373,14 @@ fn row_names(doc: &Document, at: &ShapeRef, section: &str) -> Result<Vec<RowFact
     Ok(out)
 }
 
-/// Whether a row's name can be written in a formula as `Prop.<name>`.
-pub(crate) fn writable(name: &str) -> bool {
-    !name.is_empty() && name.chars().all(|c| c.is_alphanumeric() || c == '_') && !name.starts_with(|c: char| c.is_ascii_digit())
-}
-
-/// The fields of a category for shape `id`: the same ones for each category but Shape Data and User-defined Cells, which are the shape's rows (`Prop.<row>`, `User.<row>`).
+/// The fields of a category for shape `id`: the same ones for each category but Shape Data and User-defined Cells, the shape's rows (`Prop.<row>`, `User.<row>`) less DiaCraft's own.
 pub(crate) fn choices_of(doc: &Document, page: u32, id: Option<u32>, category: &Category) -> Result<Vec<Listed>, Problem> {
     let section = match category.id {
         "shape_data" => "Property",
         "user_cell" => "User",
         _ => {
-            return Ok(category
-                .choices
-                .iter()
-                .map(|c| (c.id.to_owned(), c.label.to_owned(), c.formula.to_owned(), c.kind, c.format.to_owned()))
-                .collect());
+            let own = category.choices.iter().map(|c| (c.id.to_owned(), c.label.to_owned(), c.formula.to_owned(), c.kind, c.format.to_owned()));
+            return page_rows::listed(doc, page, category.id, own.collect());
         }
     };
     let Some(id) = id else { return Ok(Vec::new()) };
@@ -384,7 +388,7 @@ pub(crate) fn choices_of(doc: &Document, page: u32, id: Option<u32>, category: &
     let prefix = if section == "Property" { "Prop" } else { "User" };
     Ok(row_names(doc, &at, section)?
         .into_iter()
-        .filter(|(name, _, _)| writable(name))
+        .filter(|(name, _, _)| writable(name) && !crate::draw::data_graphic::is_own_row(name))
         .map(|(name, kind, format)| {
             let (kind, format) =
                 if section == "Property" { (prop_kind(kind), row_picture(kind, &format)) } else { (Kind::Text, TEXT_FORMAT.to_owned()) };
@@ -425,7 +429,7 @@ pub fn plan(
         return Ok(Planned {
             category: "custom",
             field: String::new(),
-            formula: formula.to_owned(),
+            formula: super::entry_names::field_formula(doc, at, parsed),
             kind: None,
             format: given(format).unwrap_or("").to_owned(),
         });
@@ -434,18 +438,16 @@ pub fn plan(
         return Err(Problem::bad("`formula` is for the custom category"));
     }
     let field = field.ok_or_else(|| Problem::bad(format!("the {} category needs a `field`", cat.id)))?;
+    if let Some(planned) = page_rows::plan(doc, at, cat.id, field, format) {
+        return planned;
+    }
     if cat.choices.is_empty() {
         // Shape data and user-defined cells: a row of the shape.
         let section = if cat.id == "shape_data" { "Property" } else { "User" };
         let rows = row_names(doc, at, section)?;
         let Some((name, kind, row_format)) = rows.iter().find(|(n, _, _)| n == field) else {
             let listed: Vec<&str> = rows.iter().map(|(n, _, _)| n.as_str()).take(20).collect();
-            return Err(Problem::bad(format!(
-                "the shape has no {} row named {} (it has {})",
-                if section == "Property" { "shape data" } else { "user-defined cell" },
-                crate::error::shown(field),
-                if listed.is_empty() { "none".to_owned() } else { listed.join(", ") }
-            )));
+            return Err(missing_row::missing_row(section, field, &listed));
         };
         if !writable(name) {
             return Err(Problem::bad(format!("the row {} has a name no formula can write", crate::error::shown(name))));
@@ -479,11 +481,6 @@ fn row_addr(ix: u32, cell: &str) -> CellAddr {
     CellAddr::in_row("Field", None, RowKey::Ix(ix), cell)
 }
 
-/// Whether a function the evaluator cannot work out without a clock or a file stands in for a value that is not there (a field then shows nothing).
-fn lacks_input(name: &str) -> bool {
-    matches!(name, "NOW" | "DOCCREATION" | "DOCLASTEDIT" | "DOCLASTSAVE" | "DOCLASTPRINT")
-}
-
 /// The text of the row's `Format` cell: the value it holds (`V`), which is the picture whether the cell is a constant or a formula's result. A picture that looks like a number (`0.00`) is
 /// text here, which a value read through the evaluator would not be.
 ///
@@ -491,36 +488,6 @@ fn lacks_input(name: &str) -> bool {
 fn format_of(res: &Resolver<'_>, cells: &CellReader<'_>, at: &ShapeRef, ix: u32) -> String {
     let (sheet, addr) = (SheetRef::Shape(at.clone()), row_addr(ix, "Format"));
     res.resolve(&sheet, &addr).and_then(|found| cells.text_of(&sheet, &addr, &found)).unwrap_or_default()
-}
-
-/// The formula of the row's `Value` (its own or its master's), in upper case, for a row that has one.
-fn value_formula(res: &Resolver<'_>, at: &ShapeRef, ix: u32) -> Option<String> {
-    res.resolve(&SheetRef::Shape(at.clone()), &row_addr(ix, "Value")).and_then(|r| {
-        // The cell that holds the formula: for a cell with a formula and no saved value there is no cell that holds a value, and it is the formula's own.
-        let holder = if r.holds_unsaved_formula() { r.formula.cell? } else { r.value.cell? };
-        Some(holder.formula.text()?.to_ascii_uppercase())
-    })
-}
-
-/// Whether the row's `Value` (its own or its master's) reads the page that shows the field: `PAGENUMBER` or `PAGENAME`. On a background page such a field shows the
-/// page that uses the background, which the background page's own answer is not.
-fn reads_the_page(res: &Resolver<'_>, at: &ShapeRef, ix: u32) -> bool {
-    value_formula(res, at, ix).is_some_and(|formula| formula.contains("PAGENUMBER") || formula.contains("PAGENAME"))
-}
-
-/// Whether the row's `Value` (its own or its master's) reads the name of a page: `PAGENAME` or `BKGPAGENAME`.
-fn reads_a_page_name(res: &Resolver<'_>, at: &ShapeRef, ix: u32) -> bool {
-    value_formula(res, at, ix).is_some_and(|formula| formula.contains("PAGENAME"))
-}
-
-/// Whether a refresh leaves the text of the field `ix` as it is, for what the field reads and where it is:
-///
-/// * **A refresh for the name of a page** (`names_only`: a save that gave a page another name) leaves the text of every field that does not show a page's name as it is: what a file holds is kept until
-///   `text.update_fields`.
-/// * **A field on a background page** (`on_background`: a master page of an OpenDocument drawing) that reads the page shows the number or the name of the page that uses the background, so its text is left as
-///   the file saved it: the background page's own answer (0 for a number) is not what it shows.
-fn keeps_its_text(res: &Resolver<'_>, at: &ShapeRef, ix: u32, names_only: bool, on_background: bool) -> bool {
-    (names_only && !reads_a_page_name(res, at, ix)) || (on_background && reads_the_page(res, at, ix))
 }
 
 fn work_row(ev: &mut Evaluator<'_, '_>, res: &Resolver<'_>, cells: &CellReader<'_>, at: &ShapeRef, ix: u32, most: usize) -> Worked {
@@ -552,14 +519,14 @@ fn next_ix(doc: &Document, at: &ShapeRef) -> Result<(u32, usize), Problem> {
     doc.shape(at).ok_or_else(|| Problem::failed("the shape went away"))?;
     let mut highest: Option<u32> = None;
     let mut count = 0usize;
+    let res = Resolver::new(doc);
     // The fields the shape shows: its own text's, or its master's when it holds none.
-    for part in shown_parts(doc, at).iter() {
+    for part in stored_parts(&res, at) {
         if let TextPart::Fld { ix, .. } = part {
             highest = highest.max(Some(*ix));
             count += 1;
         }
     }
-    let res = Resolver::new(doc);
     match res.effective_rows_within(&SheetRef::Shape(at.clone()), &SectionKey::new("Field", None), MAX_FIELDS * 4) {
         None => {}
         Some(Err(n)) => return Err(Problem::failed(format!("the shape's Field section has {n} rows, and at most {} are read", MAX_FIELDS * 4))),
@@ -748,7 +715,7 @@ fn tally_of(doc: &Document, scope: Scope<'_>, strict: bool) -> Result<Tally, Pro
                 }
             }
         }
-        Scope::Refs(page, refs) => {
+        Scope::Refs(page, refs) | Scope::Made(page, refs) => {
             for at in refs {
                 if let Some(shape) = doc.shape(at) {
                     tally.take(&walk_res, page, at.clone(), shape);
@@ -792,13 +759,28 @@ pub fn new_from_template(doc: &mut Document, env: &Env) {
 /// the fields of many pages in one edit shares one budget among them.
 fn refresh_within(doc: &mut Document, scope: Scope<'_>, env: &Env, strict: bool, left: Option<&mut u64>) -> Result<Refreshed, Problem> {
     let names_only = scope.shows_names_only();
+    refresh_within_with(doc, scope, env, strict, left, names_only, None)
+}
+
+/// [`refresh_within`] with whether only the fields that show the name of a page are worked out, whatever `scope` says, and the field rows whose own `Value` cell a commit changed when the
+/// refresh reaches pages a save changed: a save that gave a page another name reaches pages whose other fields keep their text.
+fn refresh_within_with(
+    doc: &mut Document,
+    scope: Scope<'_>,
+    env: &Env,
+    strict: bool,
+    left: Option<&mut u64>,
+    names_only: bool,
+    changed_rows: Option<&ChangedRows>,
+) -> Result<Refreshed, Problem> {
+    let made = scope.keeps_the_making();
     let tally = tally_of(doc, scope, strict)?;
     let (found, skipped) = (tally.found, tally.skipped);
     if found.is_empty() {
         return Ok(Refreshed { skipped, ..Refreshed::default() });
     }
     let backgrounds = refresh_phases::background_pages(doc);
-    let work = refresh_phases::work_fields(doc, env, &found, names_only, &backgrounds, strict, left.as_deref())?;
+    let work = refresh_phases::work_fields(doc, env, &found, (names_only, made, changed_rows), &backgrounds, strict, left.as_deref())?;
     let mut left = left;
     if let Some(left) = left.as_deref_mut() {
         *left = left.saturating_sub(work.used);
@@ -813,111 +795,6 @@ fn refresh_within(doc: &mut Document, scope: Scope<'_>, env: &Env, strict: bool,
 
 fn ev_exhausted(ev: &Evaluator<'_, '_>) -> bool {
     ev.exhausted()
-}
-
-/// The edit's own refresh for the shapes whose cells an edit changed: at most [`MAX_AUTO_SHAPES`] of them, each looked at once, where it is (no search), with no clock and no
-/// file name. A failure leaves the texts as they were. The shapes past them, and those that only the recalculation changed, are brought up to date when the edit ends ([`follow_edit`]);
-/// this refresh comes before the connectors are routed, which a shape sized to its text can move.
-pub(crate) fn refresh_changed(doc: &mut Document, page: u32, changed: &[(SheetRef, CellAddr)]) {
-    let mut refs: Vec<ShapeRef> = Vec::new();
-    {
-        let (res, mut seen) = (Resolver::new(doc), HashSet::<ShapeRef>::new());
-        for (sheet, _) in changed {
-            let SheetRef::Shape(at) = sheet else { continue };
-            if at.owner != Owner::Page(page) || !seen.insert(at.clone()) {
-                continue;
-            }
-            let Some(shape) = doc.shape(at) else { continue };
-            // A field of its own text, or of its master's that it shows.
-            if shows_fields(&res, at, shape) {
-                refs.push(at.clone());
-            }
-            // The members of a group the edit changed show what the group is now, where their fields read it (a calendar's dates read its Month row): a
-            // member's own cells are worked out by the commit, which names no member, so the members that show fields (their own or their master's) are refreshed with
-            // the group, one level down.
-            for (place, member) in shape.children.iter().enumerate() {
-                if refs.len() >= MAX_AUTO_SHAPES {
-                    break;
-                }
-                let child = at.child(u32::try_from(place).unwrap_or(u32::MAX));
-                if shows_fields(&res, &child, member) && seen.insert(child.clone()) {
-                    refs.push(child);
-                }
-            }
-            if refs.len() >= MAX_AUTO_SHAPES {
-                refs.truncate(MAX_AUTO_SHAPES);
-                break;
-            }
-        }
-    }
-    if refs.is_empty() {
-        return;
-    }
-    // A refresh that cannot be made leaves the text as it was; the row, which is right, is what a save writes.
-    let _ = refresh(doc, Scope::Refs(page, &refs), &Env::none(), false);
-}
-
-/// The edit's own refresh of the fields of the shapes `refs` of a page, each looked at where it is, with no clock and no file name: what
-/// `org_group::refresh_fields_after_edit` asks for the members whose fields read their position's data. A failure leaves the texts as they were.
-pub(crate) fn refresh_shapes(doc: &mut Document, page: u32, refs: &[ShapeRef]) {
-    if refs.is_empty() {
-        return;
-    }
-    // A refresh that cannot be made leaves the text as it was; the row, which is right, is what a save writes.
-    let _ = refresh(doc, Scope::Refs(page, refs), &Env::none(), false);
-}
-
-/// [`refresh_changed`] for a page **a commit reached** (a cell of its shapes was worked out because it reads one of another page, so the text of a field that shows it is stale): the
-/// shapes of it whose cells the commit changed, `cells`, are refreshed as those of the edited page are, within what the edit has left for all the pages it reached: `take` says how many of the shapes
-/// asked for it may be refreshed (at most [`MAX_AUTO_SHAPES`] in all, whatever the pages and the commits one inside another), and `steps` is the evaluator's. Past either the fields are left as
-/// they are, for the end of the edit ([`follow_edit`]).
-pub(in crate::draw) fn refresh_reached(
-    doc: &mut Document,
-    page: u32,
-    changed: &[(SheetRef, CellAddr)],
-    take: fn(usize) -> usize,
-    steps: &mut u64,
-) -> Result<(), Problem> {
-    let mut refs: Vec<ShapeRef> = Vec::new();
-    {
-        let res = Resolver::new(doc);
-        let mut seen: HashSet<&ShapeRef> = HashSet::new();
-        for (sheet, _) in changed {
-            if refs.len() >= MAX_AUTO_SHAPES {
-                break;
-            }
-            let SheetRef::Shape(at) = sheet else { continue };
-            if at.owner != Owner::Page(page) || !seen.insert(at) {
-                continue;
-            }
-            // A field of its own text, or of its master's that it shows.
-            if doc.shape(at).is_some_and(|s| shows_fields(&res, at, s)) {
-                refs.push(at.clone());
-            }
-        }
-    }
-    if refs.is_empty() {
-        return Ok(());
-    }
-    // **A budget that is spent refuses the call, in words, as the routing does** (what is left to refresh is not left as it is, with the call said to have worked).
-    if *steps == 0 {
-        return Err(Problem::past_steps());
-    }
-    refs.truncate(take(refs.len()));
-    if refs.is_empty() {
-        return Ok(());
-    }
-    // As for the edited page, a refresh that cannot be made for another reason leaves the text as it was, and the row, which is right, is what a save writes; a budget that runs out is refused.
-    match refresh_within(doc, Scope::Refs(page, &refs), &Env::none(), false, Some(steps)) {
-        Err(problem) if problem.past_steps => Err(problem),
-        _ => Ok(()),
-    }
-}
-
-/// The edit's own refresh for every page (a page was added, renamed, taken away, copied or moved), with the clock and the file `env` gives: a failure leaves the texts as they were.
-pub(crate) fn refresh_all_after_edit(doc: &mut Document, env: &Env) {
-    // As above: a refresh that cannot be made leaves the texts as they were.
-    let _ = refresh(doc, Scope::All, env, false);
 }
 
 /// The refresh of a save that gave a page another name: **the fields that show the name of a page** are worked out again, as `page.rename` works them out, and

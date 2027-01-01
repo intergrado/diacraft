@@ -55,12 +55,14 @@ fn a_text_with_no_markers_has_the_defaults() {
     assert_eq!(paragraphs, vec![EditorParagraph { direction: Direction::LeftToRight, align: Align::Center, ind_left: 0.0, ind_right: 0.0 }]);
 }
 
-/// A shape with no text has one paragraph, the one typing there would make, and a trailing line feed starts an empty one.
+/// A shape with no text has one paragraph, the one typing there would make. The line feed that ends a text starts none, and one before it starts an empty one.
 #[test]
 fn an_empty_text_and_a_trailing_line_feed_have_a_paragraph_each() {
     let doc = doc_with(vec![]);
     assert_eq!(editor_paragraphs(&doc, 1, 1, None).unwrap().len(), 1);
     let doc = doc_with(vec![TextPart::Pp(0), chars("abc\n")]);
+    assert_eq!(editor_paragraphs(&doc, 1, 1, None).unwrap().len(), 1, "the end of the text is behind its last letter");
+    let doc = doc_with(vec![TextPart::Pp(0), chars("abc\n\n")]);
     let paragraphs = editor_paragraphs(&doc, 1, 1, None).unwrap();
     assert_eq!(paragraphs.len(), 2, "a line feed ends a paragraph and the caret after it is in the next");
     assert!(paragraphs.iter().all(rtl), "the empty one takes the row in force at the end");
@@ -114,13 +116,13 @@ fn a_bad_range_or_shape_is_refused() {
     assert!(editor_paragraphs(&doc, 7, 1, None).is_err());
 }
 
-/// However the text is cut by line feeds, there is one paragraph for each of them and one more: the window splits its characters the same way.
+/// However the text is cut by line feeds, there is one paragraph for each of them but the one that ends the text, and one more: the window splits its characters the same way.
 #[test]
-fn there_is_one_paragraph_for_each_line_feed_and_one_more() {
+fn there_is_one_paragraph_for_each_line_feed_before_the_end_of_the_text_and_one_more() {
     for text in ["", "a", "\n", "a\n", "\na", "a\nb", "a\n\nb\n", "\n\n\n"] {
         let doc = doc_with(if text.is_empty() { vec![] } else { vec![TextPart::Pp(0), chars(text)] });
         let paragraphs = editor_paragraphs(&doc, 1, 1, None).unwrap();
-        assert_eq!(paragraphs.len(), text.matches('\n').count() + 1, "{text:?}");
+        assert_eq!(paragraphs.len(), text.strip_suffix('\n').unwrap_or(text).matches('\n').count() + 1, "{text:?}");
     }
 }
 

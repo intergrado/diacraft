@@ -829,6 +829,7 @@ fn the_report_step_does_not_tell_a_program_whether_a_file_outside_the_roots_is_t
         said.push(window.state().window_state()["shapeReportsRun"]["message"].as_str().unwrap_or_default().replace(name, "NAME"));
     }
     assert!(said.iter().all(|words| words.contains("automation")), "the words tell the file that is there from the one that is not: {said:?}");
+    assert_eq!(said[0], said[1], "the words tell the file that is there from the one that is not");
 }
 
 /// Whether a path outside the roots leads to the drawing's own file is not told either: the path is judged before the disk is asked where it leads.

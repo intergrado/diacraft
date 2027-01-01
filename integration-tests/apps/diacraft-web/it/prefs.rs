@@ -244,6 +244,23 @@ fn the_page_keeps_show_new_screen_on_launch_and_the_next_page_starts_on_home() {
     assert_eq!(again.status_text(), "Drawing1 · 1 page", "with the new drawing behind it");
 }
 
+/// The Developer tab is one of the person's settings in the browser too: off at first, kept under the settings key, and read by the next page while Run in
+/// developer mode stays off.
+#[test]
+fn the_page_keeps_the_developer_tab_and_the_next_page_reads_it() {
+    let map = Map::default();
+    let mut app = with_prefs_in_browser(new_app(), Arc::new(StorageHost::new(map.clone())));
+    assert_eq!(app.window_state()["developerTab"], serde_json::json!(false), "off at first");
+    app.execute("window.developer", &serde_json::json!({"on": true})).unwrap();
+    assert_eq!(app.window_state()["developerTab"], serde_json::json!(true));
+    app.prefs_mut().unwrap().flush().unwrap();
+    let text = map.value(CONFIG_KEY).expect("the settings are in the storage");
+    assert!(text.contains("developer_tab = true"), "{text}");
+    let again = with_prefs_in_browser(new_app(), Arc::new(StorageHost::new(map.clone())));
+    assert_eq!(again.window_state()["developerTab"], serde_json::json!(true));
+    assert_eq!(again.window_state()["developerMode"], serde_json::json!(false), "Run in developer mode stays off");
+}
+
 /// The Home page's cover is asked for when the page starts on Home, and not when it starts on the drawing.
 #[test]
 fn the_page_asks_for_the_home_cover_only_when_it_starts_on_home() {

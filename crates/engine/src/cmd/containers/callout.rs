@@ -139,7 +139,7 @@ fn insert(s: &mut Session, p: &Value) -> Result<Value> {
     let k = page_scale(s, page);
     let at = x.zip(y).map(|(x, y)| (x * k, y * k));
     let follow = s.apply_theme_to_new_shapes();
-    let (added, passed) = s.edit("Add callout", |doc| {
+    let (added, passed) = s.edit(crate::step!("Drop Callout"), |doc| {
         let before = doc.clone();
         let added = callouts::add_callouts(doc, page, style, &ids, at, text, above).map_err(|problem| problem.into_engine(ID))?;
         let made: Vec<u32> = added.iter().map(|a| a.id).collect();
@@ -171,6 +171,10 @@ fn insert(s: &mut Session, p: &Value) -> Result<Value> {
         draw::settle(doc, &before, page, &made, &[]).map_err(|problem| problem.into_engine(ID))?;
         // A page with Auto Size on grows to take the callouts in, in the same undo step.
         draw::fit_page(doc, page, &made).map_err(|problem| problem.into_engine(ID))?;
+        // A callout made inside a container joins it, as a dropped shape does.
+        let (_fitted, notes) =
+            draw::container::arrive_made(doc, page, &made, crate::snap::DEFAULT_ZOOM).map_err(|problem| problem.into_engine(ID))?;
+        passed.extend(notes);
         Ok((added, passed))
     })?;
     for a in &added {

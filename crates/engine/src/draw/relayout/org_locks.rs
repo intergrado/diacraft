@@ -1,8 +1,11 @@
-//! What the org chart's page-wide changes ask before they write positions: a locked layer and, for a position they would make again, its `LockDelete`.
+//! What the org chart's page-wide changes ask before they write positions: a locked layer and, for a position they would make again, its `LockDelete`
+//! and the `LockDelete` a person gave a member of it.
+
+mod member_locks;
 
 use std::collections::HashMap;
 
-use diacraft_doc::Document;
+use diacraft_doc::{Document, ShapeRef};
 
 use super::org::Position;
 use super::org_group::{self, Form};
@@ -30,30 +33,34 @@ pub(super) fn delete_links(doc: &mut Document, page: u32, links: &[u32]) -> Resu
     Ok(())
 }
 
-/// The `ID`s of the positions of `moves` whose master is not the one they wear now: the ones a change would make again.
-fn remade_positions(doc: &mut Document, page: u32, moves: &[(Position, &'static MasterSpec)]) -> Result<Vec<u32>, Problem> {
+/// The positions of `moves` whose master is not the one they wear now, each by its `ID` and place: the ones a change would make again.
+fn remade_positions(doc: &mut Document, page: u32, moves: &[(Position, &'static MasterSpec)]) -> Result<Vec<(u32, ShapeRef)>, Problem> {
     let units = stencil::Units::of_page(doc, page);
     let mut remade = Vec::new();
     for (position, spec) in moves {
         let master = stencil::ensure_master_in(doc, spec, units)?;
         if doc.shape(&position.at).and_then(|shape| shape.master) != Some(master) {
-            remade.push(position.id);
+            remade.push((position.id, position.at.clone()));
         }
     }
     Ok(remade)
 }
 
-/// Refuses, in words, a change before it makes again any position of `moves` (a position and the master it would take) whose `LockDelete` is on, since its members are deleted
-/// and made again. A change that makes none again deletes none and is not refused.
+/// Refuses, in words, a change before it makes again any position of `moves` (a position and the master it would take) whose `LockDelete` is on, or that holds a member a person
+/// locked against deletion ([`member_locks`]), since its members are deleted and made again. A change that makes none again deletes none and is not refused.
 pub(super) fn refuse_remake_deletes(doc: &mut Document, page: u32, moves: &[(Position, &'static MasterSpec)]) -> Result<(), Problem> {
     let remade = remade_positions(doc, page, moves)?;
-    let (_, barred) = protect::split_own(doc, page, &remade, Lock::Delete)?;
+    let ids: Vec<u32> = remade.iter().map(|(id, _)| *id).collect();
+    let (_, mut barred) = protect::split_own(doc, page, &ids, Lock::Delete)?;
+    if barred.is_empty() {
+        barred = member_locks::holding_locked(doc, &remade)?;
+    }
     if barred.is_empty() { Ok(()) } else { Err(protect::refusal(&barred, "changed")) }
 }
 
 /// Refuses, in words, a change of family before it makes again any position of `moves` (a position and the master it would take). The change is refused whole when a position of
-/// the chart, or a member of one, is on a locked layer (the layout that follows may move any of them), or when a position it would make again has `LockDelete` on, since its
-/// members are deleted and made again. A change that makes none again writes none and is not refused.
+/// the chart, or a member of one, is on a locked layer (the layout that follows may move any of them), or when a position it would make again has `LockDelete` on or a member a
+/// person locked, since its members are deleted and made again. A change that makes none again writes none and is not refused.
 pub(super) fn refuse_remake(doc: &mut Document, page: u32, positions: &[Position], moves: &[(Position, &'static MasterSpec)]) -> Result<(), Problem> {
     if remade_positions(doc, page, moves)?.is_empty() {
         return Ok(());

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="39.37" height="39.37" viewBox="0 0 39.37 39.37">
+  <path class="outline" d="M 0.70 19.68 A 18.98 18.98 0 0 1 38.67 19.68 A 18.98 18.98 0 0 1 0.70 19.68 Z" fill="white" stroke="black" stroke-width="1" stroke-linejoin="round"/>
+  <path class="line" d="M 0.70 19.68 H 38.67" fill="none" stroke="black" stroke-width="1"/>
+  <text x="19.68" y="15.6" text-anchor="middle" font-family="DejaVu Sans" font-size="11" fill="black">Ø1</text>
+  <text x="19.68" y="31.6" text-anchor="middle" font-family="DejaVu Sans" font-size="11" fill="black">A1</text>
+</svg>

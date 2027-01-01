@@ -142,7 +142,7 @@ pub(super) fn points(figure: &Figure, to_px: Affine, most: usize) -> (Vec<[f64; 
 /// How near its curves a path can stay with no more cuts than a few times `most`: [`NEAR`], and further for one of curves so large that the cuts at that would not end. Worked out from the
 /// control points, before any is cut: a curve is cut into at most `sqrt(m / near) + 1` pieces for the largest second difference `m` of its control points. `None` for numbers past use.
 #[expect(clippy::cast_precision_loss, reason = "most is at most MOST_POINTS (20,000), exact in f64")]
-fn nearest(path: &BezPath, most: usize) -> Option<f64> {
+pub(in crate::draw::copy::diagram_copy) fn nearest(path: &BezPath, most: usize) -> Option<f64> {
     let bend = |a: Point, b: Point, c: Point| (a.x - 2.0 * b.x + c.x).hypot(a.y - 2.0 * b.y + c.y);
     let (mut pen, mut roots) = (Point::ORIGIN, 0.0_f64);
     for el in path.elements() {
@@ -185,6 +185,11 @@ fn fewest(most: usize, nearest: f64, make: impl Fn(f64) -> Vec<[f64; 2]>) -> (Ve
     }
     points.truncate(most);
     (points, near)
+}
+
+/// Whether a figure has a curve, which [`points`] draws as straight pieces.
+pub(super) fn is_curved(figure: &Figure) -> bool {
+    figure.path.elements().iter().any(|el| matches!(el, PathEl::QuadTo(..) | PathEl::CurveTo(..)))
 }
 
 /// Whether all of `points` lie on one line, within a thousandth of a pixel.

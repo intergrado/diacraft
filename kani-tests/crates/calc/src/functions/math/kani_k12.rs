@@ -7,7 +7,7 @@
 //! runs past 600 s, against the 300 s a harness is given), the sweep, its flags and "the value or one of the bounds" for three.
 //!
 //! **[`quotient`]** does not truncate toward zero: it gives the quotient, or the whole number nearest it when the quotient is within 4 x 2^-52 x that
-//! number of it, and `to_multiple` takes the floor or the ceiling after it. That snap is proved in `kani_k11.rs`, apart from the division.
+//! number of it and less than a quarter from it, and `to_multiple` takes the floor or the ceiling after it. That snap is proved in `kani_k11.rs`, apart from the division.
 
 use super::{bound_exclusive, bound_inclusive, nested_flags, quotient};
 

@@ -6,17 +6,25 @@
 #[expect(clippy::too_many_lines, reason = "drawing table: one arm per figure")]
 pub(in crate::stencil) fn figure(id: &str) -> &'static str {
     match id {
+        // A valve body: one square per position, its ports on the outside of the square at rest (the right one of two, the middle one of three, the third of four) and each
+        // ending in a connection point; infinite positions add level lines above and below.
         "me-fluid-power-valve-assembly.2-position-2-3-4-port" => {
-            "R 0 0 .5 1; R .5 0 1 1; {User.InfinitePositions<>1}M 0 1.08 L 1 1.08; {User.InfinitePositions<>1}M 0 -.08 L 1 -.08"
+            "R 0 0 .5 1; R .5 0 1 1; M .625 1 L .625 1.25; M .875 1 L .875 1.25; M .625 0 L .625 -.25; M .875 0 L .875 -.25; {User.InfinitePositions<>1}M 0 1.08 L 1 1.08; {User.InfinitePositions<>1}M 0 -.08 L 1 -.08"
         }
         "me-fluid-power-valve-assembly.2-position-5-port" => {
-            "R 0 0 .5 1; R .5 0 1 1; {User.InfinitePositions<>1}M 0 1.08 L 1 1.08; {User.InfinitePositions<>1}M 0 -.08 L 1 -.08"
+            "R 0 0 .5 1; R .5 0 1 1; M .625 1 L .625 1.25; M .875 1 L .875 1.25; M .625 0 L .625 -.25; M .75 0 L .75 -.25; M .875 0 L .875 -.25; {User.InfinitePositions<>1}M 0 1.08 L 1 1.08; {User.InfinitePositions<>1}M 0 -.08 L 1 -.08"
         }
-        "me-fluid-power-valve-assembly.3-position-2-3-4-port" | "me-fluid-power-valve-assembly.3-position-5-port" => {
-            "R 0 0 .333 1; R .333 0 .667 1; R .667 0 1 1; {User.InfinitePositions<>1}M 0 1.08 L 1 1.08; {User.InfinitePositions<>1}M 0 -.08 L 1 -.08"
+        "me-fluid-power-valve-assembly.3-position-2-3-4-port" => {
+            "R 0 0 .333 1; R .333 0 .667 1; R .667 0 1 1; M .417 1 L .417 1.25; M .583 1 L .583 1.25; M .417 0 L .417 -.25; M .583 0 L .583 -.25; {User.InfinitePositions<>1}M 0 1.08 L 1 1.08; {User.InfinitePositions<>1}M 0 -.08 L 1 -.08"
         }
-        "me-fluid-power-valve-assembly.4-position-2-3-4-port" | "me-fluid-power-valve-assembly.4-position-5-port" => {
-            "R 0 0 .25 1; R .25 0 .5 1; R .5 0 .75 1; R .75 0 1 1; {User.InfinitePositions<>1}M 0 1.08 L 1 1.08; {User.InfinitePositions<>1}M 0 -.08 L 1 -.08"
+        "me-fluid-power-valve-assembly.3-position-5-port" => {
+            "R 0 0 .333 1; R .333 0 .667 1; R .667 0 1 1; M .4 1 L .4 1.25; M .6 1 L .6 1.25; M .4 0 L .4 -.25; M .5 0 L .5 -.25; M .6 0 L .6 -.25; {User.InfinitePositions<>1}M 0 1.08 L 1 1.08; {User.InfinitePositions<>1}M 0 -.08 L 1 -.08"
+        }
+        "me-fluid-power-valve-assembly.4-position-2-3-4-port" => {
+            "R 0 0 .25 1; R .25 0 .5 1; R .5 0 .75 1; R .75 0 1 1; M .562 1 L .562 1.25; M .688 1 L .688 1.25; M .562 0 L .562 -.25; M .688 0 L .688 -.25; {User.InfinitePositions<>1}M 0 1.08 L 1 1.08; {User.InfinitePositions<>1}M 0 -.08 L 1 -.08"
+        }
+        "me-fluid-power-valve-assembly.4-position-5-port" => {
+            "R 0 0 .25 1; R .25 0 .5 1; R .5 0 .75 1; R .75 0 1 1; M .562 1 L .562 1.25; M .688 1 L .688 1.25; M .562 0 L .562 -.25; M .625 0 L .625 -.25; M .688 0 L .688 -.25; {User.InfinitePositions<>1}M 0 1.08 L 1 1.08; {User.InfinitePositions<>1}M 0 -.08 L 1 -.08"
         }
         "me-fluid-power-valve-assembly.box" => "R 0 0 1 1",
         // The flow paths of one square: an arrow per passage (One Arrow, Both Arrows or none), a T-mark per blocked port.

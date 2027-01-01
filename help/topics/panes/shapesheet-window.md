@@ -5,11 +5,11 @@ summary: Read and edit the cells of a shape, a page, a style, a master or the dr
 keywords: shapesheet, shape sheet, cells, formula, formulas, values, sections, rows, formula bar, edit formula, insert section, delete section, insert row, delete row, user-defined cells, developer, f2
 description: Use DiaCraft's ShapeSheet window to read and edit the cells of a shape, page, style, master or drawing, by section, with formulas and values side by side.
 ---
-Every shape, page and style, and the drawing itself, is described by cells: its width, its colours, its data and much more. Each cell holds a formula and the value it works out to. The ShapeSheet window shows those cells and lets you edit them directly.
+Every shape, page and style, and the drawing itself, is described by cells: its width, its colors, its data and much more. Each cell holds a formula and the value it works out to. The ShapeSheet window shows those cells and lets you edit them directly.
 
 ## Open a sheet {#open}
 
-- Select a shape, then choose [Show ShapeSheet](ctl:ShowShapeSheet) on the Developer tab, or **Show ShapeSheet** in the shape's right-click menu. With nothing selected, the page's sheet opens.
+- Select a shape, then choose [Show ShapeSheet](ctl:ShowShapeSheet) on the Developer tab, or **Show ShapeSheet** in the shape's right-click menu. With nothing selected, the page's sheet opens. The menu has the row while the Developer tab is on, or with [Run in developer mode](topic:options#advanced).
 - The arrow of Show ShapeSheet offers [Shape](ctl:ShowShapeSheetShape), [Page](ctl:ShowShapeSheetPage) and [Document](ctl:ShowShapeSheetDocument).
 - In Drawing Explorer, right-click the drawing, a style or a master: see [See what a drawing holds in Drawing Explorer](topic:drawing-explorer#shapesheet).
 
@@ -31,12 +31,12 @@ The cells stand in sections, each under a header you can fold or open with a cli
 
 Drag the right edge of a column to widen it.
 
-A box shows the formula at the left and its value at the right. The colour says where the cell comes from:
+A box shows the formula at the left and its value at the right. The color says where the cell comes from:
 
 - A cell the sheet holds itself has a small dot at its left.
-- A cell it takes from its master or style is in the ordinary text colour.
+- A cell it takes from its master or style is in the ordinary text color.
 - A cell found nowhere shows the default.
-- An error is in the error colour, and the row's name turns red.
+- An error is in the error color, and the row's name turns red.
 
 A text too long for its box is cut at the edge: rest the pointer on it to read it whole.
 
@@ -48,6 +48,10 @@ Select a cell, then type, or press [F2](key:F2) to edit its formula as it is.
 
 The formula bar under the ribbon shows the cell's reference, a cancel and an accept button, the formula, and the value it works out to as you type. Press [Enter](key:Enter) or the accept button to keep the formula, or [Esc](key:Escape) or the cancel button to drop it.
 
+A formula reads a cell of another page through the name of the page: `Pages[Plan]!ThePage!PageWidth` for the page's own sheet, `Pages[Plan]!Sheet.5!Width` for a shape on it. You can leave `ThePage!` out when you type, and DiaCraft puts it in. The page's name needs no quotes, whatever stands in it: `Pages[Bob's plan]!ThePage!PageWidth`.
+
+Type the name that the page's tab shows. When you rename the page, the formula shows the new name and keeps reading the same page.
+
 [Edit Formula](ctl:ShapeSheetEditFormula) opens a larger box for a long formula, where Enter adds a line and [Ctrl+Enter](key:Cmd+Enter) keeps it.
 
 Each change is one step that [Undo](cmd:edit.undo) takes back. A formula that does not work is refused: the footer under the sheet says why, and the fault is marked. While nothing goes wrong, the footer counts the sheet's sections and lines.
@@ -58,9 +62,9 @@ On the ShapeSheet Design tab, or in a cell's right-click menu:
 
 - [Insert](ctl:ShapeSheetInsertRow) adds a row after the selected one, and [Delete](ctl:ShapeSheetDeleteRow) deletes it. The right-click menu's **Insert Row** adds it before.
 - [Insert](ctl:ShapeSheetInsertSection) of the Sections group opens a card of the sections the sheet can take; [Delete](ctl:ShapeSheetDeleteSection) deletes the selected cell's section.
-- [Shape Data](ctl:ShapeData), [Link](ctl:SheetHyperlinkAdd) and [Shape Action](ctl:ShapeSheetShapeAction) add a data field, a hyperlink or an action row, making the section first when the sheet has none.
+- [Shape Data](ctl:ShapeData) and [Link](ctl:SheetHyperlinkAdd) add a data field or a hyperlink, making the section first when the sheet has none. [Shape Action](ctl:ShapeSheetShapeAction) adds an action row; select a cell of the Actions section first.
 
-A control that cannot be used is greyed, and its tip says why.
+A control that cannot be used is grayed, and its tip says why.
 
 ## The keyboard {#keys}
 

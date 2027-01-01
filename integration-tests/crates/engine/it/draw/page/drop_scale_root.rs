@@ -15,12 +15,12 @@ use serde_json::{Value, json};
 
 use crate::draw::shapes::edit::{doc, id_of};
 use crate::stencil::store::stencil_open::{CT_STENCIL, LOOK, box_cells, ids, open};
+use crate::support::PAGE_PART;
 use crate::support::native_common::{Dir, pinned};
 use crate::{blank_session, run};
 
 /// The parts of a VSDX file that hold the styles and the first page.
 const STYLES_PART: &str = "/visio/document.xml"; // brand-ok: a part name the format defines
-const PAGE_PART: &str = "/visio/pages/page1.xml"; // brand-ok: a part name the format defines
 
 /// A root's factor: the formula text and the value text of the cell, `None` for a root with no such cell.
 type RootFactor = Option<(Option<String>, Option<String>)>;

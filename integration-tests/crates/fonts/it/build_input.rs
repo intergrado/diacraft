@@ -17,7 +17,8 @@ use diacraft_fonts::synth::SynthFont;
 #[cfg(unix)]
 use diacraft_testkit_base::tool;
 use under_test::{
-    HANDWRITING_FILE, Row, build, checked_dir, handwriting, is_excluded_family, parse_manifest, read_manifest, rerun_directives, resolve_file,
+    HAN_FILES, HANDWRITING_FILE, Row, build, checked_dir, han, handwriting, is_excluded_family, parse_manifest, read_manifest, rerun_directives,
+    resolve_file,
 };
 
 struct Checkout(PathBuf);
@@ -179,6 +180,20 @@ fn the_desktop_build_carries_the_handwriting_face_and_the_web_build_does_not() {
     assert!(desktop.contains(HANDWRITING_FILE), "{desktop}");
     let file = Path::new(env!("CARGO_MANIFEST_DIR")).join(HANDWRITING_FILE);
     assert!(std::fs::metadata(&file).is_ok_and(|m| m.is_file() && m.len() > 0), "{}", file.display());
+}
+
+/// The web module carries neither of the Japanese and Chinese faces: the browser fetches them when the window is shown in one of the two.
+#[test]
+fn the_desktop_build_carries_the_two_han_faces_and_the_web_build_does_not() {
+    assert_eq!(han(true), "pub(crate) static HAN_FACES: &[&[u8]] = &[];\n", "no bytes in the web module");
+    let desktop = han(false);
+    assert!(desktop.starts_with("pub(crate) static HAN_FACES: &[&[u8]] = &["), "{desktop}");
+    let at: Vec<usize> = HAN_FILES.iter().map(|file| desktop.find(file).unwrap_or(usize::MAX)).collect();
+    assert!(at.is_sorted() && at.iter().all(|a| *a < desktop.len()), "Japanese before Chinese: {desktop}");
+    for file in HAN_FILES {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(file);
+        assert!(std::fs::metadata(&path).is_ok_and(|m| m.is_file() && m.len() > 0), "{}", path.display());
+    }
 }
 
 #[test]

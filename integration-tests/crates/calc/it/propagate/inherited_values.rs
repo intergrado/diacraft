@@ -775,3 +775,29 @@ fn a_name_walk_leaves_an_invalid_evaltext_argument_and_quoted_function_names_alo
     let report = commit(&mut ReaderIndex::new(), &mut doc, 1, &changes);
     assert_eq!(report.stats.cells_worked, 0, "{report:?}");
 }
+
+/// A cell that was not there, in a row the sheet did not have or directly under it, gives its instances a new literal. A cell of a row the master held deleted is passed over. Catches a pass
+/// that reads only the cells the master already had, and one that reads a deleted row as one that was never there.
+#[test]
+fn a_cell_a_master_did_not_have_reaches_its_instances_and_one_of_a_deleted_row_does_not() {
+    let rate = |name: &str| CellAddr::in_row("User", None, RowKey::name(name), "Value");
+    let kept = || Cell::inherited(Some(DocValue::from_text("7")));
+    let instance = || ShapeBuilder::new(10).master(1).inh("LineWeight", Some("7")).set(rate("Late"), kept()).set(rate("Gone"), kept());
+    let drawing = |master| DocBuilder::new().master(1, MasterBuilder::new().shape(master)).page(1, PageBuilder::new().shape(instance())).build();
+    let before = drawing(ShapeBuilder::new(5).del_row("User", None, RowKey::name("Gone")));
+    let mut doc = drawing(ShapeBuilder::new(5).cell("LineWeight", "3").row_cell("User", None, RowKey::name("Late"), "Value", "9").row_cell(
+        "User",
+        None,
+        RowKey::name("Gone"),
+        "Value",
+        "9",
+    ));
+    let written: Vec<(SheetRef, CellAddr)> = [line_weight(), rate("Late"), rate("Gone")].into_iter().map(|addr| (master_shape(1), addr)).collect();
+    let (finished, _) = diacraft_calc::update_master_literal_caches(&mut doc, &before, &written, &Budget::default(), EvalOptions::default());
+    assert!(finished.unwrap());
+    let read =
+        [(line_weight(), "3", "a cell that was not there"), (rate("Late"), "9", "a row that was not there"), (rate("Gone"), "7", "a deleted row")];
+    for (addr, wanted, what) in read {
+        assert_eq!(value_in(&doc, &top(1, 0), &addr).as_deref(), Some(wanted), "{what}");
+    }
+}

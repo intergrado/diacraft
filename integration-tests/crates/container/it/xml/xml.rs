@@ -7,7 +7,7 @@ use diacraft_container::xml::{
 };
 use diacraft_container::{ContainerError, Work, XmlLimits};
 
-const STYLES: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<office:document-styles xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\" office:version=\"1.4\">\n <office:styles>\n  <draw:marker draw:name=\"Arrow\"/>\n  <!-- kept -->\n </office:styles>\n</office:document-styles>\n";
+pub(crate) const STYLES: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<office:document-styles xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\" office:version=\"1.4\">\n <office:styles>\n  <draw:marker draw:name=\"Arrow\"/>\n  <!-- kept -->\n </office:styles>\n</office:document-styles>\n";
 
 #[test]
 fn an_odf_part_reads_as_a_tree_and_writes_back_as_it_was_read() {
@@ -263,4 +263,25 @@ fn text_outside_the_root_element_is_refused_and_blanks_are_not() {
     for read in [" <a/> ", "\r\n<a/>\r\n", "\t<a/>\n", "<?xml version=\"1.0\"?>\n<a/>\n"] {
         assert!(parse(read.as_bytes()).is_ok(), "{read:?}");
     }
+}
+
+#[test]
+fn a_doctype_that_declares_nothing_is_read_only_when_asked_for() {
+    let options = ParseOptions { allow_external_doctype: true, allow_empty_doctype: true, ..ParseOptions::default() };
+    let read = |text: &str| {
+        parse_with_options(text.as_bytes(), &XmlLimits::default(), options, &mut Work::default()).map(|tree| tree.name).map_err(|e| e.class())
+    };
+    for text in ["<!DOCTYPE m><m/>", "<!DOCTYPE m []><m/>", "<!DOCTYPE m [\n]\n><m/>", "<!DOCTYPE m SYSTEM \"m.dtd\" []><m/>"] {
+        assert_eq!(read(text), Ok("m".to_owned()), "{text}");
+    }
+    for refused in [
+        "<!DOCTYPE m [<!ENTITY a \"b\">]><m/>",
+        "<!DOCTYPE m [<!ELEMENT m ANY>]><m/>",
+        "<!DOCTYPE m other><m/>",
+        "<!DOCTYPE m><!DOCTYPE m><m/>",
+        "<m/><!DOCTYPE m>",
+    ] {
+        assert!(read(refused).is_err(), "{refused}");
+    }
+    assert_eq!(with_doctype("<!DOCTYPE m []><m/>"), "xml_entity_refused", "an external id alone was asked for");
 }

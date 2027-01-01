@@ -1,0 +1,6 @@
+{"command": "file.open", "params": {"path": "line-ends.fodg"}}
+{"command": "master.from_shapes", "params": {"page": 0, "shapes": [1], "name": "Ringed line"}}
+{"command": "shape.drop", "params": {"page": 0, "stencil": "document", "master": "Ringed line", "x": 4.0, "y": 2.0}}
+{"command": "shape.delete", "params": {"page": 0, "ids": [1, 2, 3, 4]}}
+{"command": "file.save_as", "params": {"path": "master-saved-by-0.3.0.diacraft"}}
+{"command": "file.save_as", "params": {"path": "master-saved-by-0.3.0.vsdx"}}

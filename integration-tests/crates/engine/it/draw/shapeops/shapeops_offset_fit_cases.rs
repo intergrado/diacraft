@@ -75,7 +75,6 @@ fn r12_a_group_a_guide_a_picture_a_connector_a_container_a_text_only_shape_and_a
         (connector, "is a connector"),
         (92, "is a container or a list"),
         (93, "no geometry"),
-        (95, "is a group"),
         (98, "no geometry"),
     ] {
         for (command, params) in two(&[a, id]) {
@@ -158,7 +157,6 @@ fn check_says_what_offset_and_fit_curve_would_refuse_without_running_them() {
     }
     assert_eq!(d, &before, "nothing is changed");
     assert_eq!((Op::Offset.id(), Op::FitCurve.id()), ("shape.offset", "shape.fit_curve"));
-    assert_eq!((Op::Offset.fewest(), Op::FitCurve.fewest()), (1, 1));
     assert_eq!((Op::Offset.name(), Op::FitCurve.name()), ("Offset", "Fit Curve"));
 }
 
@@ -495,7 +493,7 @@ fn the_engines_call_with_no_arguments_runs_the_commands_that_take_none_and_refus
     let made = shape_ops(&mut d, 1, Op::Union, &[1, 2], 10).unwrap();
     assert_eq!((made.produced.len(), made.deleted.clone()), (1, vec![1, 2]));
     assert!(made.produced[0] > 10, "the new id is above the one asked for");
-    assert!(made.kept.is_none() && made.changed.is_empty());
+    assert!(made.changed.is_empty());
     // Offset needs a distance, which no argument is: refused, as a bad parameter. Fit Curve's tolerance of nothing changes nothing.
     let mut d = doc(&s).clone();
     assert!(shape_ops(&mut d, 1, Op::Offset, &[1], 10).unwrap_err().bad_params);

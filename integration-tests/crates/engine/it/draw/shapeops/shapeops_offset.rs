@@ -340,7 +340,7 @@ fn r38_a_ring_with_a_hole_keeps_the_hole_whichever_way_it_was_drawn() {
 }
 
 #[test]
-fn e5_a_turned_operand_is_offset_as_it_is_drawn_and_the_copies_are_unturned() {
+fn e5_a_turned_operand_is_offset_as_it_is_drawn_and_its_copies_run_as_it_does() {
     let mut s = session_with(vec![Build::new(1, 2.0, 1.0).pin(5.0, 5.0).angle_degrees(90.0).section(&[(0.0, 0.0), (2.0, 0.0)], false, true).build()]);
     // The line is vertical on the page from (5.5, 4) to (5.5, 6) (the box is turned about its pin and the line is the box's lower edge): its sides are 0.5 left and
     // right of it.
@@ -348,8 +348,9 @@ fn e5_a_turned_operand_is_offset_as_it_is_drawn_and_the_copies_are_unturned() {
     let d = doc(&s);
     assert_path("left of the way it runs (up): the west side", &path_points(d, made[0], 0), &[(5.0, 4.0), (5.0, 6.0)]);
     assert_path("right: the east side", &path_points(d, made[1], 0), &[(6.0, 4.0), (6.0, 6.0)]);
+    // A copy of a straight line is a line: it runs upwards, so its `Angle` is 90 degrees.
     for id in &made {
-        assert_near("Angle", num(d, *id, "Angle"), 0.0);
+        assert_near("Angle", num(d, *id, "Angle"), std::f64::consts::FRAC_PI_2);
     }
 }
 

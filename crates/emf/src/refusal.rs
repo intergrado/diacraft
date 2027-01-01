@@ -4,6 +4,13 @@ use std::fmt;
 
 use crate::limits::{self, MAX_INCHES};
 
+/// Marks a sentence that a person reads: the rows of the catalogs are made from these (`cargo xtask i18n`), as from the engine's `said!`.
+macro_rules! said {
+    ($text:literal) => {
+        $text
+    };
+}
+
 /// Why a picture was refused: a cap of the writer it would pass. [`Refusal::words`] are the spec's.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Refusal {
@@ -30,22 +37,35 @@ impl Refusal {
     /// The words.
     pub fn words(&self) -> String {
         match self {
-            Refusal::Bytes(cap) => format!("the EMF picture would pass {cap} bytes"),
-            Refusal::Records => format!("the EMF picture would hold more than {} records", grouped(u64::from(limits::MAX_RECORDS))),
-            Refusal::Points => format!("the EMF picture would hold more than {} points", grouped(limits::MAX_POINTS)),
-            Refusal::Saves => format!("the EMF picture would nest more than {} clips", limits::MAX_SAVES),
-            Refusal::Clips => format!("the EMF picture would hold more than {} clips", grouped(limits::MAX_CLIPS)),
-            Refusal::ClipPoints => format!("a clip of the EMF picture would hold more than {} points", grouped(limits::MAX_CLIP_POINTS)),
-            Refusal::DualSaves => format!("the EMF picture would nest more than {} clips", limits::MAX_DUAL_CLIPS),
-            Refusal::DualClipPoints => format!("a clip of the EMF picture would hold more than {} points", grouped(limits::MAX_DUAL_CLIP_POINTS)),
+            Refusal::Bytes(cap) => format!(said!("the EMF picture would pass {cap} bytes"), cap = cap),
+            Refusal::Records => {
+                format!(said!("the EMF picture would hold more than {records} records"), records = grouped(u64::from(limits::MAX_RECORDS)))
+            }
+            Refusal::Points => format!(said!("the EMF picture would hold more than {points} points"), points = grouped(limits::MAX_POINTS)),
+            Refusal::Saves => format!(said!("the EMF picture would nest more than {saves} clips"), saves = limits::MAX_SAVES),
+            Refusal::Clips => format!(said!("the EMF picture would hold more than {clips} clips"), clips = grouped(limits::MAX_CLIPS)),
+            Refusal::ClipPoints => {
+                format!(said!("a clip of the EMF picture would hold more than {points} points"), points = grouped(limits::MAX_CLIP_POINTS))
+            }
+            Refusal::DualSaves => format!(said!("the EMF picture would nest more than {saves} clips"), saves = limits::MAX_DUAL_CLIPS),
+            Refusal::DualClipPoints => {
+                format!(said!("a clip of the EMF picture would hold more than {points} points"), points = grouped(limits::MAX_DUAL_CLIP_POINTS))
+            }
             Refusal::Reader => format!(
-                "the EMF picture would take a reader more than {} points or {} units of work",
-                grouped(limits::READER_POINTS),
-                grouped(limits::READER_WORK)
+                said!("the EMF picture would take a reader more than {points} points or {work} units of work"),
+                points = grouped(limits::READER_POINTS),
+                work = grouped(limits::READER_WORK)
             ),
-            Refusal::PictureSide => "a picture in the copy is too large for an EMF".to_owned(),
-            Refusal::PicturePixels => "the pictures in the copy are too large for an EMF".to_owned(),
-            Refusal::Area(w, h) => format!("{} by {} inches are past the {MAX_INCHES} of an EMF picture", inches(*w), inches(*h)),
+            Refusal::PictureSide => said!("a picture in the copy is too large for an EMF").to_owned(),
+            Refusal::PicturePixels => said!("the pictures in the copy are too large for an EMF").to_owned(),
+            Refusal::Area(w, h) => {
+                format!(
+                    said!("{width} by {height} inches are past the {most} of an EMF picture"),
+                    width = inches(*w),
+                    height = inches(*h),
+                    most = MAX_INCHES
+                )
+            }
         }
     }
 }

@@ -1,33 +1,5 @@
 use super::*;
 
-/// The ids of the rows of a menu, in order.
-fn ids(rows: &[Ctl]) -> Vec<&'static str> {
-    rows.iter().map(|c| c.id).collect()
-}
-
-/// The Developer menu lists the nine operations; the Draw menu is the same rows with Fit Curve before the last.
-#[test]
-fn the_draw_menu_is_the_developer_menu_with_fit_curve_before_the_last() {
-    let developer = ids(OPERATIONS);
-    assert_eq!(
-        developer,
-        [
-            "ShapesObjectUnion",
-            "ShapesObjectCombine",
-            "ShapesObjectFragment",
-            "ShapesObjectIntersect",
-            "ShapesObjectSubtract",
-            "ShapesObjectJoin",
-            "ShapesObjectTrim",
-            "ShapesObjectOffset",
-            "ShapesObjectUpdateAlignmentBox",
-        ]
-    );
-    let mut draw = developer;
-    draw.insert(draw.len() - 1, "FitCurveDialog");
-    assert_eq!(ids(DRAW_OPERATIONS), draw);
-}
-
 /// The Home tab's controls a pane or the mini toolbar asks for are those of its groups' top level: a row of one of its menus is not found.
 #[test]
 fn a_home_control_is_of_the_top_level_and_a_row_of_a_menu_is_not_found() {
@@ -35,4 +7,14 @@ fn a_home_control_is_of_the_top_level_and_a_row_of_a_menu_is_not_found() {
     assert_eq!(home_control("ChangeCaseDialogClassic").map(|c| c.id), Some("ChangeCaseDialogClassic"));
     assert!(home_control("TextAllCaps").is_none(), "a row of the Change Case menu");
     assert!(home_control("no such control").is_none());
+}
+
+#[test]
+fn the_home_order_buttons_are_split_buttons_whose_rows_run_one_step_first() {
+    let front = home_control("ObjectBringToFrontMenu").expect("the Bring to Front control");
+    assert_eq!((front.kind, front.key, front.command, front.args), (Kind::Split, "AF", Some("arrange.order"), r#"{"to":"front"}"#));
+    assert_eq!(front.items.iter().map(|row| row.label).collect::<Vec<_>>(), ["Bring Forward", "Bring to Front"]);
+    let back = home_control("ObjectSendToBackMenu").expect("the Send to Back control");
+    assert_eq!((back.kind, back.key, back.command, back.args), (Kind::Split, "AE", Some("arrange.order"), r#"{"to":"back"}"#));
+    assert_eq!(back.items.iter().map(|row| row.label).collect::<Vec<_>>(), ["Send Backward", "Send to Back"]);
 }

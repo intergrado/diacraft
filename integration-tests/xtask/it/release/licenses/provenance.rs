@@ -110,6 +110,8 @@ const COPIED: &[&str] = &[
     "crates/ui-egui/src/canvas/render_worker.rs",
     "crates/ui-egui/src/canvas/picture.rs",
     "apps/diacraft/src/dialogs.rs",
+    // The WMF writer, adapted from craft-libs.
+    "crates/emf/src/wmf/writer.rs",
 ];
 
 /// The projects outside storytold's and intergrado's that the table of copied code names and `NOTICE` owes nothing to, each with why.

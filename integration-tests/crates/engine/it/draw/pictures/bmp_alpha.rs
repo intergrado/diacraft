@@ -35,7 +35,7 @@ const EMR_ALPHABLEND: u32 = 114;
 
 /// A session with the picture `bytes` (written as `name` in `dir`) inserted 2 inches square, its middle at (2, 2) inches: its box runs from (1, 1)
 /// to (3, 3). → the session, the shape's id and the answer of the insertion.
-fn with_picture(dir: &Dir, name: &str, bytes: &[u8]) -> (Session, u32, Value) {
+pub(crate) fn with_picture(dir: &Dir, name: &str, bytes: &[u8]) -> (Session, u32, Value) {
     let path = dir.path(name);
     std::fs::write(&path, bytes).unwrap();
     let mut s = blank_session();
@@ -50,7 +50,7 @@ fn with_picture(dir: &Dir, name: &str, bytes: &[u8]) -> (Session, u32, Value) {
     clippy::cast_sign_loss,
     reason = "the test's paper points lie inside the picture, so its pixel counts are non-negative"
 )]
-fn exported_pixel(png: &[u8], x: f64, y: f64) -> [u8; 4] {
+pub(crate) fn exported_pixel(png: &[u8], x: f64, y: f64) -> [u8; 4] {
     let (w, h, px) = pixels(png);
     let (col, row) = ((x * 96.0) as u32, h - 1 - (y * 96.0) as u32);
     assert!(col < w && row < h);
@@ -58,14 +58,14 @@ fn exported_pixel(png: &[u8], x: f64, y: f64) -> [u8; 4] {
 }
 
 /// Whether the bytes of every entry of a ZIP package, one of them, are `want` unchanged.
-fn zip_holds(package: &[u8], want: &[u8]) -> bool {
+pub(crate) fn zip_holds(package: &[u8], want: &[u8]) -> bool {
     let mut archive = diacraft_container::zip::Archive::read(package, &diacraft_container::Limits::default()).unwrap();
     let n = archive.entries().len();
     (0..n).any(|i| archive.inflate(i, &mut diacraft_container::Work::default()).is_ok_and(|bytes| bytes == want))
 }
 
 /// The record types of an EMF, in order.
-fn emf_types(emf: &[u8]) -> Vec<u32> {
+pub(crate) fn emf_types(emf: &[u8]) -> Vec<u32> {
     let mut out = Vec::new();
     let mut at = 0;
     while at + 8 <= emf.len() {

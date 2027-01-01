@@ -1,4 +1,4 @@
-use diacraft_scenejson::{Form, sniff};
+use diacraft_scenejson::{Form, read, sniff};
 
 #[test]
 fn recognizes_reordered_and_escaped_type() {
@@ -15,14 +15,12 @@ fn recognizes_clipboard_and_leaves_other_json_unclaimed() {
 }
 
 #[test]
-fn duplicate_escaped_key_and_trailing_input_are_refused() {
-    for bytes in [
-        br#"{"type":"excalidraw","ty\u0070e":"excalidraw","version":2,"elements":[]}"#.as_slice(),
-        br#"{"type":"excalidraw","version":2,"elements":[]}{}"#,
-    ] {
-        let error = diacraft_scenejson::inspect(bytes, &Default::default()).unwrap_err();
-        assert!(error.to_string().contains("damaged"));
-    }
+fn an_escaped_key_written_twice_is_one_key_and_trailing_input_is_refused() {
+    let twice = br#"{"type":"excalidraw","ty\u0070e":"excalidraw","version":2,"elements":[]}"#;
+    assert_eq!(diacraft_scenejson::inspect(twice, &Default::default()).unwrap(), Form::Scene);
+    assert_eq!(read(twice, &Default::default()).unwrap().report.notes["scenejson_key_repeated"].count, 1);
+    let error = diacraft_scenejson::inspect(br#"{"type":"excalidraw","version":2,"elements":[]}{}"#, &Default::default()).unwrap_err();
+    assert!(error.to_string().contains("damaged"));
 }
 
 #[test]

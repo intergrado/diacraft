@@ -4,8 +4,8 @@ use std::sync::Arc;
 
 use diacraft_doc::{CellAddr, CellName, Document, Master, Shape, ShapeList, ShapeRef, Sheet, SheetRef};
 
-use crate::draw::drop_scale::{self, exact_length, factor_cell};
-use crate::draw::{Follow, Problem, below, charge_all, checked, localise_geometry, tie_to_group};
+use crate::draw::drop_scale::{self, ScaledSize, exact_length, factor_cell};
+use crate::draw::{Follow, Problem, below, charge_all, checked, localise_geometry, scale_members_of, settle, tie_to_group};
 
 use super::{Layout, fix_pins, length, members};
 
@@ -24,10 +24,26 @@ pub(super) fn instance_sheet(plan: &Layout) -> Result<Sheet, Problem> {
     for (cell, value) in &plan.exact {
         sheet.cells.insert(CellName::new(cell), exact_length(checked(cell, *value)?));
     }
+    put_sizes(&mut sheet, &plan.sizes)?;
     if let Some(factor) = plan.factor {
         sheet.cells.insert(CellName::new("DropOnPageScale"), factor_cell(factor));
     }
     Ok(sheet)
+}
+
+/// Puts in `sheet` the cells that the scaled sizes write.
+fn put_sizes(sheet: &mut Sheet, sizes: &[ScaledSize]) -> Result<(), Problem> {
+    for (name, cell) in sizes {
+        if let Some(cell) = cell {
+            sheet.set_cell(&CellAddr::direct(name), cell.clone()).map_err(|e| Problem::failed(e.to_string()))?;
+        }
+    }
+    Ok(())
+}
+
+/// The names of the size cells written.
+fn written_sizes(sizes: &[ScaledSize]) -> impl Iterator<Item = &'static str> + '_ {
+    sizes.iter().filter(|(_, cell)| cell.is_some()).map(|(name, _)| *name)
 }
 
 /// The instance's members, listed as a file lists them, and the cells and lines written on them.
@@ -38,6 +54,7 @@ pub(super) fn list_members(master: &Master, plan: &Layout, next: &mut u32, field
         .iter()
         .chain(&plan.exact)
         .map(|(cell, _)| (Vec::new(), *cell))
+        .chain(written_sizes(&plan.sizes).map(|cell| (Vec::new(), cell)))
         .chain(plan.factor.map(|_| (Vec::new(), "DropOnPageScale")))
         .collect();
     // The lines among them (the instance and its members) and their ends, with the path below the instance of the shape.
@@ -73,6 +90,8 @@ pub(super) fn list_members(master: &Master, plan: &Layout, next: &mut u32, field
             sheet.cells.insert(CellName::new(cell), exact_length(checked(cell, *value)?));
             written.push((vec![slot], *cell));
         }
+        put_sizes(&mut sheet, &member.sizes)?;
+        written.extend(written_sizes(&member.sizes).map(|cell| (vec![slot], cell)));
         if let Some(factor) = member.factor {
             sheet.cells.insert(CellName::new("DropOnPageScale"), factor_cell(factor));
             written.push((vec![slot], "DropOnPageScale"));
@@ -107,7 +126,9 @@ pub(super) fn settle_instance(
     };
     // A drop of many (`Follow::Unsettled`) leaves what reads the new cells to the one settle of its caller. A scaled drop and one with lines are worked out here all the same: the pins
     // below are set from the numbers worked out.
-    let now = follow != Follow::Unsettled || plan.factor.is_some() || !lines.is_empty();
+    let now = follow != Follow::Unsettled || plan.ratio.is_some() || !lines.is_empty();
+    let before = plan.ratio.map(|_| doc.clone());
+    let member_lines = carry_members(doc, at, plan)?;
     if now {
         drop_scale::recalculate(doc, page, written.iter().map(|(below, cell)| below_at(below, cell)).collect())?;
     }
@@ -116,7 +137,7 @@ pub(super) fn settle_instance(
     drop_scale::recalculate(doc, page, fixed.iter().map(|(below, cell)| below_at(below, cell)).collect())?;
     // A shape of one box that was scaled has its pin put where the new box has its middle at the drop point: the local pin is the master's formula, which follows the size and which
     // the drop does not write.
-    if plan.factor.is_some() && plan.members.is_empty() && plan.ends.is_none() {
+    if plan.ratio.is_some() && plan.members.is_empty() && plan.ends.is_none() {
         drop_scale::recentre(doc, page, at, (x, y))?;
     }
     // The members of a master of several shapes are in the instance's frame, which the master has no shape of: their size and pin are formulas of the
@@ -135,6 +156,10 @@ pub(super) fn settle_instance(
     if charge_all(doc, &listed).is_ok() {
         localise_geometry(doc, page, &listed)?;
     }
+    // A line among the members that the stretch carried has its route made again.
+    if let Some(before) = before.filter(|_| !member_lines.is_empty()) {
+        settle(doc, &before, page, &[], &member_lines)?;
+    }
     // **The instance holds the answers the drawing gives it**: the cells of the instance and its members
     // whose formula calls `DOCLASTSAVE` or `CONTAINERSHEETREF` are worked out, with what reads them, and each answer that differs from the master's
     // cache is the instance's own cell, `F` `Inh` with the new value, as the file that is saved after the drop holds it. A trial instance (Change
@@ -143,4 +168,24 @@ pub(super) fn settle_instance(
         drop_scale::recalculate(doc, page, diacraft_calc::answering_cells(doc, at))?;
     }
     Ok(())
+}
+
+/// Carries what the members of a group that a drop beyond the range of eight scaled hold as plain numbers by the stretch of their group, as a resize does and at every depth:
+/// a master made of a group of drawn shapes holds the size and the place of each as numbers. → the lines among them. Nothing for any other drop.
+fn carry_members(doc: &mut Document, at: &ShapeRef, plan: &Layout) -> Result<Vec<u32>, Problem> {
+    let mut lines = Vec::new();
+    let Some(ratio) = plan.ratio else { return Ok(lines) };
+    // The groups the drop sized, each with the sizes it wrote: the instance, or for a master of several shapes the members that stand for them.
+    let groups: Vec<(ShapeRef, &[ScaledSize])> = if plan.members.is_empty() {
+        vec![(at.clone(), &plan.sizes)]
+    } else {
+        plan.members.iter().zip(0_u32..).map(|(member, slot)| (at.child(slot), member.sizes.as_slice())).collect()
+    };
+    let mut left = plan.shapes;
+    for (group, sizes) in groups {
+        // A size is scaled whether a number is written for it or it is a `BOUND` that follows by itself.
+        let by = |name: &str| if sizes.iter().any(|(scaled, _)| *scaled == name) { ratio } else { 1.0 };
+        scale_members_of(doc, &group, (1.0, 1.0), (by("Width"), by("Height")), &mut left, &mut lines)?;
+    }
+    Ok(lines)
 }

@@ -12,6 +12,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use diacraft_doc::{Cell, CellAddr, Document, FormulaSlot, Lookup, Resolver, Row, RowKey, SectionKey, ShapeRef, SheetRef, Value};
+use diacraft_formula::Expr;
 
 use self::chain::{fill_chain, text_chain};
 use super::colour_text::three;
@@ -46,6 +47,11 @@ pub(super) enum Kept {
     All,
 }
 
+/// Whether the `User` row `name` is one DiaCraft writes for itself, which holds nothing a person would show in a field.
+pub(crate) fn is_own_row(name: &str) -> bool {
+    name.starts_with(super::saved::OWN_PREFIX)
+}
+
 /// What a colour cell holds for `paint` on `page`.
 fn colour_cell(doc: &Document, page: u32, paint: Paint) -> Option<Cell> {
     match paint {
@@ -62,7 +68,9 @@ fn colour_cell(doc: &Document, page: u32, paint: Paint) -> Option<Cell> {
 /// What a colour cell holds for the colour `fill` of an assignment on `page` (`#rrggbb` or a colour of the theme): `None` for a text that is no colour. The swatch of a legend entry holds it.
 pub(super) fn paint_cell(doc: &Document, page: u32, fill: &str) -> Option<Cell> {
     if let Some(place) = fill.strip_prefix(OPEN_WORD).and_then(|place| place.parse().ok()) {
-        return Some(Cell::with_formula(&open_range_formula(place), None));
+        // The colour the theme gives now stands beside the formula, so that a program that works out no formulas sees it.
+        let now = open_fills(doc, page).get(usize::min(place, 3)).copied().flatten().map(|rgb| Value::from_text(&rgb.hex()));
+        return Some(Cell::with_formula(&open_range_formula(place), now));
     }
     if let Some((r, g, b)) = theme_of_rgb(fill) {
         return colour_cell(doc, page, Paint::Colour(shown(r, g, b)));
@@ -228,7 +236,8 @@ fn user_texts(shape: &diacraft_doc::Shape, name: &str) -> Option<(String, String
 }
 
 /// What the `Character` row `ix` of the shape had for its text colour before Color by Value, as the formula of the last else of its chain: the formula the cell had of its own,
-/// which goes on following the theme where it did, else its colour frozen as an RGB call. What the row's `Color` kept for the data graphic held counts, else what it holds now.
+/// else the theme colour its master or a style gives, which goes on following the theme, else its colour frozen as an RGB call. What the row's `Color` kept for the data graphic held counts,
+/// else what it holds now.
 #[expect(clippy::cast_possible_truncation, reason = "the number is checked from 0 to 1e9 before rounding")]
 fn old_text(doc: &Document, at: &ShapeRef, ix: u32) -> String {
     let addr = CellAddr::in_row("Character", None, RowKey::Ix(ix), "Color");
@@ -249,7 +258,7 @@ fn old_text(doc: &Document, at: &ShapeRef, ix: u32) -> String {
             (own, resolved_text(doc, at, &addr))
         }
     };
-    if let Some(formula) = own.filter(|f| !f.trim().is_empty()) {
+    if let Some(formula) = own.filter(|f| !f.trim().is_empty()).or_else(|| theme_formula(doc, at, &addr)) {
         return formula;
     }
     // A colour as `#rrggbb`, or as the number of a colour of the drawing's table.
@@ -258,6 +267,32 @@ fn old_text(doc: &Document, at: &ShapeRef, ix: u32) -> String {
         doc.color(index.round() as i64).map(|c| Rgb(c.r, c.g, c.b))
     };
     Rgb::parse(&text).or_else(table).unwrap_or(Rgb(0, 0, 0)).formula()
+}
+
+/// The formula of the colour the cell at `addr` inherits from the shape's master or a style, where it is a colour of the theme alone: it reads no cell, so it answers on this shape as
+/// it did there.
+fn theme_formula(doc: &Document, at: &ShapeRef, addr: &CellAddr) -> Option<String> {
+    let found = Resolver::new(doc).resolve_inherited(&SheetRef::Shape(at.clone()), addr)?;
+    let FormulaSlot::Local(formula) = &found.formula.cell?.formula else { return None };
+    let ast = diacraft_formula::parse(&formula.source).ast.ok()?;
+    (ast.calls("THEMEVAL") && reads_no_cell(&ast)).then(|| formula.source.to_string())
+}
+
+/// Whether no part of the tree is a reference to a cell or a call on another sheet.
+fn reads_no_cell(expr: &Expr) -> bool {
+    // The walk keeps its own stack and does not recurse, as a formula of any depth is a file's.
+    let mut stack = vec![expr];
+    while let Some(e) = stack.pop() {
+        match e {
+            Expr::Ref(_) => return false,
+            Expr::Unary(_, x) | Expr::Percent(x) => stack.push(x),
+            Expr::Binary(_, a, b) => stack.extend([a.as_ref(), b.as_ref()]),
+            Expr::Call(call) if !call.qualifiers.is_empty() => return false,
+            Expr::Call(call) => stack.extend(call.args.iter().flatten()),
+            Expr::Number(_) | Expr::Bool(_) | Expr::Str(_) | Expr::Color { .. } | Expr::Currency { .. } | Expr::Guid(_) => {}
+        }
+    }
+    true
 }
 
 fn user_addr(row: &str) -> CellAddr {

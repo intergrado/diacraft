@@ -1,0 +1,158 @@
+# The masters whose corners stay sharp under every theme (`sharp.rs`): a stencil, `*` and the names left out, or `+` and those meant.
+-	+	cone drop funnel gear pointed_oval semi_ellipse
+alarm-access-control	*
+annotations	+	15-ruled-column 5-ruled-column drawing-scale info-line note-symbol reference-circle reference-hexagon reference-oval reference-rectangle reference-triangle
+arrows	+	arced-line-double line line-double
+audit	*	check-2-audit compare-1 event magnetic-tape multi-document on-page-reference tagged-process terminator
+banners	+	badge-ribbon circular-banner-1 double-folded-ribbon rounded-*
+blocks	+	3d-box button open-closed-bar
+blocks-perspective	*	wireframe-*
+blocks-raised	*
+bpmn	+	data-object end-event gateway intermediate-event start-event
+brainstorming	+	topic
+calendar	+	appointment day moon-phases
+callouts	+	angled-stamp blunt-starburst custom-callout-3 rounded-stamp sharp-starburst yellow-note
+charting	*	1-d-word-balloon annotation column-header graph-* horizontal-callout pie-slice special-pie-slice x-axis y-axis z-axis
+com-ole	*	com-object connector interface process-boundary reference weak-reference
+compliance	*
+computers	*	dynamic-connector storage
+connectors	+	arced-arrow dot-and-arrow double-arrowhead mid-arrow-dotted single-arrowhead
+cubicles	+	panel susp-open-shelf
+cubicles-classic	+	panel
+data-flow	+	data-store
+detailed-network	*
+dimensioning-architectural	+	room-measure
+dimensioning-engineering	+	centerline room-measure special-characters
+directional-map-3d	*
+drawing-tools	+	arc-3-point chamfered-* circle-3-point circle-ellipse circle-tangent circles rectangle rounded-rectangle triangle-free
+ee-analog-digital-logic	*	divider function-generator-2 generalized-integrator integrator multiplier
+ee-composite-assemblies	*	2-way-repeater-bypass amplifier-* bridge-rectifier controlled-rectifier fire-extinguisher-actuator
+ee-fundamental-items	*	autojunction
+ee-ic-components	*	board ground horizontal-extension switch-point vertical-extension
+ee-maintenance-symbols	*
+ee-maps-charts	*	telegraph-equipment-qualifiers
+ee-qualifying-symbols	*
+ee-rotating-mechanical	*	automatic-return blocking-device detent latching-device mechanical-interlock synchro
+ee-semiconductors	+	dual-emitter-transistor igbt
+ee-switches-relays	*
+ee-telecom	*	connecting-stage disc-type frequency-spectrum-element marking-stage switching-equipment-1 switching-stage
+ee-terminals-connectors	*	adapter f-m-2-conductor-2 f-m-2-conductor-3 f-m-3-* large-d-connector m-* small-d-connector
+ee-transmission-paths	*
+ee-transmission-paths-classic	*	2-* 3-* 4-* direction-of-flow elbow-* junction-crossing line-cable optical-fiber straight-bus test-point transmission-path
+ee-vhf-uhf-shf	*	circulator-fixed gyrator laser-maser mode-suppressor rotary-joint
+enterprise-application	*	boundary communication-link interface label
+fill-patterns-unscaled	+	box clay cork cross dots earth flex grass net net3 pattern-help square stars swamp triangle zigzag
+flowchart-misc	*	line-curve-connector process-circle rounded-process
+free-standing-equipment	*
+gane-sarson	*	data-flow process
+gantt	*	dynamic-connector gantt-chart-frame horizontal-callout link-lines right-angle-horizontal
+garden-accessories	+	wood-fence
+hvac-controls	*	actuator connection-line end-switch i-o-point power-connection wire-note
+hvac-controls-equipment	*	duct duct-extension multi-fan-section return-duct side-* starter supply-duct top-to-bottom-pipe valve
+hvac-ductwork	*	flexible-duct flexible-duct-pattern-2
+hvac-equipment	*	fan-blades
+icon-sets	*	colored-shapes lights traffic-*
+idef0	+	title-block
+initiation-annunciation	*
+irrigation	*	backflow-preventer drip-line lateral-line main-line
+it-service	+	configuration-management-database
+kubernetes	*
+landmark-shapes	+	scale
+language-level	+	cloud flowchart-shapes function-*
+legend	*	task warning
+line-patterns	*	border border2 borderx2 dashdot dashdot2 dashdotx2 divide divide2 dividex2
+marketing	*	3-d-circle adoption-process ansoff-matrix boston-matrix circle-spoke-diagram dynamic-connector normal-curve plc triangle
+matrix	+	ansoff-matrix basic-* matrix-*
+me-fasteners-1	*
+me-fasteners-2	*
+me-fluid-power-equipment	+	actuator actuator-intensifier double-* drive-unit intensifier single-acting telescopic
+me-fluid-power-valve-assembly	+	2-port-closed 2-position-* 3-position-* 4-port-closed 4-port-open 4-port-semi-connected 4-position-* 5-port-closed box
+me-fluid-power-valves	+	cartridge-valve
+me-gdt	*	all-around-callout box-callout callout datum-targets
+me-springs-bearings	*	centering-bore chamfer cutaway helical-spring spindle-end spring-hook undercut
+me-welding-symbols	*	additional-arrow
+memory-objects	+	array byte-or-variable data-chunk data-store stack-or-heap
+metro-shapes	*
+network	*	cloud dynamic-connector internet legend link load-balancer
+network-3d	+	comm-link
+network-locations	*
+network-room	*
+network-symbols	*
+office-equipment-classic	+	switch
+orgchart	+	assistant consultant executive manager position staff title title-date vacancy
+orgchart-raised	+	assistant consultant executive manager position staff title title-date vacancy
+orgchart-round	+	assistant consultant executive manager position staff title title-date vacancy
+orgchart-shaded	+	assistant consultant executive manager position staff title title-date vacancy
+orgchart-side-bar	+	assistant consultant executive manager position staff title title-date vacancy
+orgchart-spacious	+	assistant consultant executive manager position staff title title-date vacancy
+orgchart-split	+	assistant consultant executive manager position staff title title-date vacancy
+orgchart-stack	+	assistant consultant executive manager position staff title title-date vacancy
+orgchart-tab	+	assistant consultant executive manager position staff title title-date vacancy
+orgchart-underline	+	assistant consultant executive manager position staff title title-date vacancy
+parking-roads	+	end-* wrap-around-island
+parking-roads-classic	*	parking-lane-*
+pe-annotations	+	10-* 6-* 8-* callout-3 interface-* off-* slope
+pe-equipment-general	*	boom-loader elevator-* screen skip-hoist
+pe-heat-exchangers	*
+pe-instruments	+	and-gate computer converter correcting-element crt dashed-mid-line diamond double flowmeter flowmeters generic-utility indicator level-* light not-gate operator-box or-gate pid-data pid-mechanical pid-mechanical-2 plc pressure-gauges propeller-meter rotameter steam-traced thermometers venturi vortex-sensor
+pe-pumps	*	rotary-compressor
+pe-valves-fittings	*	relief-angle
+pe-vessels	*	access-point branch-fitting flanged-access-point tray-* water-surface
+pert	*	dynamic-connector line-*
+pipes-1	+	elbow-* stirring-fan traps weight-device
+pipes-2	+	y-strainer
+planting-classic	*	plant-callout
+plumbing	*	convector heating-cooling-coil water-surface
+process-steps	+	bending-chevron caption-step numbered-arrow-block numbered-block numbered-vertical-list process-level vertical-chevron-colored vertical-chevron-step
+rack-equipment	+	cabinet rack
+rack-servers	*
+recreation-shapes	*
+registers-grills-diffusers	*	grille-side
+road-shapes	*
+servers	*
+shop-floor-machines	*	centre-lathe mig-welder sawing-machine turret-milling-machine vert-*
+shop-floor-storage	*	angled-roller conveyor-belt diesel-forklift drive-in-rack electric-forklift roller-conveyor standard-shelf
+site-accessories-classic	*	site-*
+space-plan-resources	+	boundary space
+sport-fields-recreation-classic	*	football-field volleyball-court
+step-infographic	+	numbered-brick-step smart-square-block
+sticky-notes	*
+symbols	*
+title-blocks	*
+tqm	+	fabrication inspection move selectable-process store
+transportation-shapes	*	arrow-sign information motorway motorway-services parking
+ui-common-icons	*
+ui-controls	+	checkbox hyperlink list-* progress-bar slider tree-control
+ui-cursors	*
+ui-dialogs	*	application-form dialog-form notification-bubble scroll-bar status-bar-splitter
+ui-toolbars	*	menu-item menu-item-separator
+ui-web-media-icons	*	fast-forward
+uml-activity	+	cff-container swimlane swimlane-vertical
+uml-deployment	+	node node-instance
+value-stream	*	data-table fifo-lane inventory load-leveling physical-pull process production-control push-arrow safety-buffer-stock sequenced-pull-ball shipment-truck timeline-total vsm
+valves-1	*	characterised-port diaphragm-valves plug-valves relief-angle
+valves-2	+	in-line-valves
+vehicles-classic	*	compact-pickup
+video-surveillance	*	1-wire 2-wire 3-wire 4-wire wire-connecter
+walls-doors-windows	+	controller-dimension
+walls-shell-structure	+	controller-dimension
+warehouse-shipping	*	container-* dock-side-crane insulated-door loading-bay oil-tank roller-shutter skip swing-door-1
+web-site-map	*	dynamic-connector line-curve-connector
+wireframe-common-icons	*	permission wireless
+wireframe-cursors-gestures	*
+wireframe-mobile-cards-and-containers	+	3-2-frame 5-3-frame
+wireframe-mobile-controls	*	button captcha checkbox-group date-picker number-input progress-bar radio-button-group search-bar slider time-picker
+wireframe-mobile-media	*	carousel charts map video video-player webcam-window
+wireframe-mobile-navigation	*	accordion-* bread-crumb horizontal-navigation-bar pagination-* spinner status-bar tab-bar wizard
+wireframe-mobile-text-and-annotations	*	font-size-selector logo note separator subtitle tag-cloud text-editor title tool-tip
+wireframe-web-containers	+	alert-box internet-browser
+wireframe-web-controls	*	button captcha checkbox-group date-picker number-input progress-bar radio-button-group search-bar slider time-picker
+wireframe-web-media	*	carousel charts map video video-player webcam-window
+wireframe-web-media-icons	*
+wireframe-web-navigation	+	divider-horizontal-and-vertical double-tab-navigation-bar scroll-bar tab-bar
+wireframe-web-text-and-annotations	*	font-size-selector logo note separator subtitle tag-cloud text-editor title tool-tip
+workflow-departments	*
+workflow-objects	*
+workflow-stages-steps	+	enter exit
+workflow-steps	*
+xfunc	+	frame

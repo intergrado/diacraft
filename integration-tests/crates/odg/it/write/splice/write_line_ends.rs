@@ -2,15 +2,19 @@
 //! on the writer's side). The reader's vectors are in
 //! `read_line_ends.rs`.
 
+pub(crate) mod marks;
+
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use diacraft_doc::{Cell, CellName, Shape};
+use diacraft_doc::{Cell, CellName, Master, RawAttrs, Shape, ShapeList, ShapeType, Value};
 use diacraft_odg::WriteError;
+use diacraft_testkit::edited_file::EditedFile;
 
 use crate::support::drawing::Drawing;
 use crate::write::plan::write_core::{Case, Saver, echo_control, num_of, open, open_bytes, part, real, shape_mut};
 use crate::write::shapes::write_new::push_shape;
+use crate::write::splice::write_line_ends::marks::fills_marker;
 use crate::write::splice::write_markers::{arrowed, attr, base, markers, points, set};
 
 const UNBANDED: [u32; 10] = [2, 4, 5, 6, 8, 10, 11, 13, 39, 42];
@@ -41,7 +45,7 @@ pub(crate) const TWO_STYLES: &str = concat!(
 );
 
 /// A new connector with an end of `number` and `size` at `weight` points, saved onto an empty page.
-fn saved_end(save: &Saver, number: f64, size: f64, weight: f64) -> Vec<u8> {
+pub(crate) fn saved_end(save: &Saver, number: f64, size: f64, weight: f64) -> Vec<u8> {
     let mut o = open(&base());
     let id = o.index.next_id(0).unwrap();
     push_shape(&mut o.doc, arrowed(id, None, Some((number, size)), weight));
@@ -49,14 +53,14 @@ fn saved_end(save: &Saver, number: f64, size: f64, weight: f64) -> Vec<u8> {
 }
 
 /// The only marker of `styles.xml` and its attributes.
-fn the_marker(bytes: &[u8]) -> String {
+pub(crate) fn the_marker(bytes: &[u8]) -> String {
     let held = markers(bytes);
     assert_eq!(held.len(), 1, "{held:?}");
     held[0].clone()
 }
 
 /// The number and the size class the first shape of the saved file reads back as, for its end.
-fn read_end(bytes: &[u8]) -> (f64, f64) {
+pub(crate) fn read_end(bytes: &[u8]) -> (f64, f64) {
     let back = open_bytes(bytes.to_vec());
     let s = back.doc.pages.get(0).unwrap().shapes.get(1).unwrap();
     (num_of(s, "EndArrow"), num_of(s, "EndArrowSize"))
@@ -119,7 +123,12 @@ fn case_35(save: &Saver) {
     assert_eq!(attr(&after, "draw:marker-end").as_deref(), Some("DiaCraft_20_end_20_9_20_t23"), "{after}");
     assert_eq!(attr(&after, "draw:marker-end-center").as_deref(), Some("true"), "{after}");
     assert_eq!(attr(&after, "draw:marker-end-width").as_deref(), Some("6.54pt"), "{after}");
-    assert!(the_marker(&bytes).contains(r#"svg:viewBox="0 0 2000 2326""#));
+    let held = the_marker(&bytes);
+    assert!(held.contains(r#"svg:viewBox="0 0 2000 2326""#));
+    // From the upper left of the view box to its lower right.
+    for (at, inked) in [((200.0, 363.0), true), ((1800.0, 1963.0), true), ((1800.0, 363.0), false), ((200.0, 1963.0), false)] {
+        assert_eq!(fills_marker(&held, at), inked, "{at:?} in {held}");
+    }
     assert_eq!(read_end(&bytes), (9.0, 2.0));
 }
 
@@ -138,27 +147,30 @@ fn case_38(save: &Saver) {
     assert!(held.contains(r#"draw:name="DiaCraft_20_end_20_14_20_t23" draw:display-name="DiaCraft end 14 t23""#), "{held}");
 }
 
-/// The numbers no source measures are written in the box of DiaCraft's rule: 34 at size 2 is 2.24 x 3.27 = 7.3248 pt and at size 3 2.24 x 3.99 = 8.9376 pt,
-/// 35 is 1.5 x 3.27 = 4.905 pt, and each reads back as its number and size; 44 has a box 2865 high; 8 is a solid head with no band, and 19 its hollow form.
+/// The marks are written in the boxes: 34 at size 2 is 2.24 x 3.27 = 7.3248 pt and at size 3 2.24 x 3.99 = 8.9376 pt, 35 is 1.65 x 3.27 =
+/// 5.3955 pt with a disc 1650 across, and each reads back as its number and size; 44 has its bar 1 `S` behind the head; 8 is a solid head with no band whose
+/// sides and back are arcs, and 19 a ring with slimmer sides.
 fn case_40(save: &Saver) {
-    for (n, size, width) in [(34.0, 2.0, "7.3248pt"), (35.0, 2.0, "4.905pt"), (34.0, 3.0, "8.9376pt")] {
+    for (n, size, width) in [(34.0, 2.0, "7.3248pt"), (35.0, 2.0, "5.3955pt"), (34.0, 3.0, "8.9376pt")] {
         let bytes = saved_end(save, n, size, 0.75);
         let after = part(&bytes, "content.xml");
         assert_eq!(attr(&after, "draw:marker-end-width").as_deref(), Some(width), "{n} at {size}: {after}");
         assert_eq!(read_end(&bytes), (n, size), "{n} at {size}");
     }
+    let held = the_marker(&saved_end(save, 35.0, 2.0, 0.75));
+    assert!(held.contains(r#"svg:viewBox="0 0 1650 2440""#), "{held}");
     let held = the_marker(&saved_end(save, 44.0, 2.0, 0.75));
-    assert!(held.contains(r#"draw:name="DiaCraft_20_end_20_44_20_t23""#) && held.contains(r#"svg:viewBox="0 0 2000 2865""#), "{held}");
+    assert!(held.contains(r#"draw:name="DiaCraft_20_end_20_44_20_t23""#) && held.contains(r#"svg:viewBox="0 0 2000 3115""#), "{held}");
     let bytes = saved_end(save, 8.0, 2.0, 0.75);
     let held = the_marker(&bytes);
     assert!(held.contains(r#"draw:name="DiaCraft_20_end_20_8" draw:display-name="DiaCraft end 8" svg:viewBox="0 0 2000 2000""#), "{held}");
-    assert!(held.contains(r#"svg:d="M 1000 0 L 2000 2000 L 1000 1500 L 0 2000 Z""#), "{held}");
+    assert!(held.contains(r#"svg:d="M 1000 0 C 1045 776 1406 1499 2000 2000 C 1370 1685 630 1685 0 2000 C 594 1499 955 776 1000 0 Z""#), "{held}");
     assert_eq!(attr(&part(&bytes, "content.xml"), "draw:marker-end-width").as_deref(), Some("6.54pt"));
     assert_eq!(read_end(&bytes), (8.0, 2.0));
     let bytes = saved_end(save, 19.0, 2.0, 0.75);
     let held = the_marker(&bytes);
     assert!(held.contains(r#"draw:name="DiaCraft_20_end_20_19_20_t23""#) && held.contains(r#"svg:viewBox="0 0 2000 2000""#), "{held}");
-    assert!(held.contains(r#"svg:d="M 1000 0 L 2000 2000 L 1000 1500 L 0 2000 Z M 1000 514 L 514 1486 L 1000 1243 L 1486 1486 Z""#), "{held}");
+    assert_eq!((held.matches(" C ").count(), held.matches("M 1000 ").count()), (6, 2), "a ring of arcs and its hole: {held}");
     assert_eq!(read_end(&bytes), (19.0, 2.0));
 }
 
@@ -200,7 +212,7 @@ fn odg_styles_a_new_marker_has_its_display_name_written() {
 }
 
 #[test]
-fn odg_styles_the_numbers_no_source_measures_are_written_in_the_box_of_dia_craft_s_rule() {
+fn odg_styles_the_marks_are_written_in_the_boxes_the_canvas_draws_them_in() {
     case_40(&real);
 }
 
@@ -443,6 +455,68 @@ fn odg_styles_the_filled_diamond_is_written_as_its_own_marker_and_its_cell_is_ca
     assert_eq!(attr(&part(&saved.bytes, "content.xml"), "draw:marker-end").as_deref(), Some("DiaCraft_20_end_20_4"));
 }
 
+/// The *Filled Diamond* master of an earlier drawing: its square box one height wide with the pin on its right edge, and its old identity.
+fn old_filled_diamond() -> Master {
+    let mut top = Shape::new(5);
+    top.kind = ShapeType::Shape;
+    let sheet = Arc::make_mut(&mut top.sheet);
+    for (name, value) in [("Width", "0.05"), ("Height", "0.05"), ("PinX", "0.05"), ("PinY", "0.025"), ("LocPinX", "0.05"), ("LocPinY", "0.025")] {
+        sheet.cells.insert(CellName::new(name), Cell::constant(Value::from_text(value)));
+    }
+    Master {
+        id: 1,
+        name: Some(Arc::from("Filled Diamond")),
+        name_u: Some(Arc::from("Filled Diamond")),
+        unique_id: Some(Arc::from("old")),
+        pattern_flags: Some(2),
+        raw: RawAttrs::from_pairs([("BaseID", "{D1AC0016-0000-4000-8000-000000000001}"), ("Hidden", "1")]),
+        shapes: ShapeList::from_vec(vec![Arc::new(top)]),
+        ..Master::default()
+    }
+}
+
+/// A drawing that holds the old square-box *Filled Diamond* master and a line that names it gets a composition of another kind: the new master takes the numbered name beside
+/// the old, both lines carry `USE` of their own diamond's name, and both are written with the diamond's marker, not number 4's.
+#[test]
+fn both_an_old_diamond_and_a_brought_numbered_diamond_are_written_with_the_diamond_marker() {
+    let o = open(&base());
+    let id = o.index.next_id(0).unwrap();
+    let mut old_line = arrowed(id, None, None, 0.75);
+    Arc::make_mut(&mut old_line.sheet)
+        .cells
+        .insert(CellName::new("BeginArrow"), Cell::read(Some(r#"USE("Filled Diamond")"#), Some("254"), None, None, &mut 1_000));
+    set(&mut old_line, "BeginArrowSize", 2.0);
+    let mut doc = o.doc.clone();
+    doc.masters.push(Arc::new(old_filled_diamond()));
+    push_shape(&mut doc, old_line);
+    let first = real(&doc, &o.bytes, &o.index).unwrap_or_else(|e| panic!("the old drawing: {e}"));
+    let mut file = EditedFile::open(&first.bytes, "odg").unwrap_or_else(|e| panic!("the old drawing did not open: {e}"));
+    let page = file.document().unwrap().pages.get(0).unwrap().id;
+    file.run("shape.drop", &serde_json::json!({ "master": "uml-component.composition", "page": page, "x": 3.0, "y": 3.0 }))
+        .unwrap_or_else(|e| panic!("the composition of another kind: {e}"));
+    file.run("file.save", &serde_json::json!({})).unwrap_or_else(|e| panic!("the save: {e}"));
+    let saved = file.bytes().unwrap();
+    let content = part(&saved, "content.xml");
+    let begins = content.matches("draw:marker-start=\"DiaCraft_20_end_20_254\"").count();
+    let ends = content.matches("draw:marker-end=\"DiaCraft_20_end_20_254\"").count();
+    assert_eq!(begins + ends, 2, "both lines name the diamond's marker: {content}");
+    assert!(!content.contains("DiaCraft_20_end_20_4\""), "neither line is number 4's arrow: {content}");
+    let back = open_bytes(saved);
+    let shapes = &back.doc.pages.get(0).unwrap().shapes;
+    let formulas: BTreeSet<&str> = shapes.iter().filter_map(|shape| shape.sheet.cell("BeginArrow").and_then(|cell| cell.formula.text())).collect();
+    assert_eq!(
+        formulas,
+        BTreeSet::from([r#"USE("Filled Diamond")"#, r#"USE("Filled Diamond.1")"#]),
+        "the old line and the brought line name their own masters"
+    );
+    let names: BTreeSet<&str> = back.doc.masters.iter().filter_map(|master| master.name.as_deref()).collect();
+    assert!(names.contains("Filled Diamond") && names.contains("Filled Diamond.1"), "{names:?}");
+    let old = back.doc.masters.iter().find(|master| master.name.as_deref() == Some("Filled Diamond")).unwrap();
+    let old_box =
+        |name: &str| old.shapes.get(0).and_then(|shape| shape.sheet.cell(name)).and_then(|cell| cell.value.as_ref()).and_then(Value::number);
+    assert_eq!((old_box("Width"), old_box("Height")), (Some(0.05), Some(0.05)), "the old master keeps its square box");
+}
+
 /// Two connectors, the first of style `gr1` and the second of style `gr2`.
 pub(crate) fn two_connectors() -> String {
     (1..=2)
@@ -661,10 +735,9 @@ fn every_width_written_is_the_spread_times_s_for_the_class_and_weight() {
     let spreads = |n: u32| -> f64 {
         match n {
             1..=4 | 8 | 9 | 12..=17 | 19 | 23 | 39 | 40 | 43..=45 => 2.0,
-            5 => 1.99,
-            6 | 18 => 2.02,
-            7 => 1.92,
+            5..=7 | 18 => 2.0,
             22 | 34 | 38 => 2.24,
+            35..=37 => 1.65,
             _ => 1.5,
         }
     };
@@ -699,7 +772,7 @@ fn the_work_of_writing_every_end_at_every_class_is_counted_and_follows_the_marke
     let (two, w2) = cost(&[0.75, 3.0]);
     // 35 numbers with a band at 7 size classes and ten with none: 255 markers on one weight; on two, 500 (no two classes at one weight make one band class).
     assert_eq!((one, two), (255, 500));
-    // Measured: 244,496 steps for 255 markers and 483,856 for 500, about 960 each.
+    // Measured: 233,016 steps for 255 markers and 462,362 for 500, about 920 each.
     for (n, w) in [(one, &w1), (two, &w2)] {
         let each = w.marker_art_steps / n;
         assert!((900..=1_050).contains(&each), "{n} markers cost {} steps, {each} each", w.marker_art_steps);
@@ -729,9 +802,9 @@ fn a_drawing_that_needs_every_marker_there_is_writes_3475_of_them_in_counted_wor
     let names = marker_names(&saved.bytes);
     assert_eq!(names.len(), 3475);
     assert_eq!(names.iter().collect::<BTreeSet<_>>().len(), 3475, "each once");
-    // Measured: 3,308,354 steps, twice the 1,654,177 of building them, and every path under 500 bytes.
+    // Measured: 3,176,460 steps, twice the 1,588,230 of building them, and every path under 500 bytes.
     let steps = saved.work.marker_art_steps;
-    assert!((3_200_000..=3_450_000).contains(&steps), "{steps} steps");
+    assert!((3_100_000..=3_300_000).contains(&steps), "{steps} steps");
     for m in markers(&saved.bytes) {
         assert!(m.len() < 1_100, "{} bytes of marker: {m}", m.len());
     }

@@ -52,7 +52,7 @@ pub enum MyShapesError {
 
 /// The files of My Shapes. A call returns at once and changes nothing but the file it names. A write is all of a file or none of it.
 pub trait MyShapesStore: Send + Sync {
-    /// The files there are, Favorites first and then by name ([`order`]), at most [`MAX_LISTED`].
+    /// The files there are, by name and then Favorites ([`order`]), at most [`MAX_LISTED`], Favorites kept ([`keep_at_most`]).
     ///
     /// # Errors
     /// In words, when the store cannot be looked at.
@@ -95,14 +95,23 @@ fn is_favorites(file: &MyShapesFile) -> bool {
     file.name.stem().eq_ignore_ascii_case("favorites")
 }
 
-/// Puts `files` in the order My Shapes shows them: Favorites first, then the rest in the order of their names, capitals and small letters alike (a name that differs only in case
-/// follows by its exact spelling). Several Favorites go in the order of their types.
+/// Puts `files` in the order My Shapes shows them: by name, capitals and small letters alike (a name that differs only in case follows by its exact spelling), and Favorites last.
+/// Several Favorites go in the order of their types.
 pub fn order(files: &mut [MyShapesFile]) {
     files.sort_by(|a, b| match (is_favorites(a), is_favorites(b)) {
-        (true, false) => Ordering::Less,
-        (false, true) => Ordering::Greater,
+        (true, false) => Ordering::Greater,
+        (false, true) => Ordering::Less,
         _ => a.name.as_str().to_lowercase().cmp(&b.name.as_str().to_lowercase()).then_with(|| a.name.as_str().cmp(b.name.as_str())),
     });
+}
+
+/// Cuts `files`, which are in [`order`], down to `most` of them. Favorites stand last and stay: the files before them are cut first.
+pub fn keep_at_most(files: &mut Vec<MyShapesFile>, most: usize) {
+    let excess = files.len().saturating_sub(most);
+    let favorites = files.iter().rev().take_while(|file| is_favorites(file)).count();
+    let others = files.len().saturating_sub(favorites);
+    files.drain(others.saturating_sub(excess)..others);
+    files.truncate(most);
 }
 
 #[cfg(test)]

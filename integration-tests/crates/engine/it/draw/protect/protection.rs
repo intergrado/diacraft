@@ -1,6 +1,6 @@
 //! (a person can set the Protection locks):
 //! `shape.protection` reads the 25 locks of the `Protection` section of each shape named, and `shape.protect` sets and clears them, in one undo
-//! step named "Protection". The catalogue lists the 25 cells, so `sheet.set_cell` can make one on a shape that holds none.
+//! step named "Protection Properties". The catalogue lists the 25 cells, so `sheet.set_cell` can make one on a shape that holds none.
 
 use diacraft_doc::{CellAddr, Owner, Resolver, SheetRef};
 use diacraft_engine::{EngineError, Session};
@@ -76,7 +76,7 @@ fn shape_protection_reads_all_twenty_five_locks() {
     assert_eq!(locks_of(&mut s, id)["height"], true);
 }
 
-/// The writes: `shape.protect` sets the locks it is given on every shape named, leaves the others, and is one undo step named "Protection"; undo takes it back.
+/// The writes: `shape.protect` sets the locks it is given on every shape named, leaves the others, and is one undo step named "Protection Properties"; undo takes it back.
 #[test]
 fn shape_protect_sets_and_clears_locks_in_one_undo_step() {
     let mut s = blank_session();
@@ -86,7 +86,7 @@ fn shape_protect_sets_and_clears_locks_in_one_undo_step() {
     let answer = run(&mut s, "shape.protect", json!({"ids": [a, b], "locks": {"width": true, "move_x": true, "theme_fonts": true}}));
     assert_eq!(answer["changed"], 2, "{answer}");
     assert_eq!(steps(&s), before + 1, "one undo step");
-    assert_eq!(s.history().and_then(|h| h.next_undo_label()), Some("Protection"));
+    assert_eq!(s.history().and_then(|h| h.next_undo_label()), Some("Protection Properties"));
     for id in [a, b] {
         for row in rows() {
             let (word, name) = (row.get("word"), row.get("cell"));

@@ -1,5 +1,6 @@
 //! The tests of the recovery window: when a checkpoint is due, what a save retires and what the interval keeps.
 
+use super::store::{Slot, Snapshot};
 use super::*;
 use crate::prefs_host::{LocaleSource, MemoryHost, Profile, WindowPrefs};
 use diacraft_engine::Session;
@@ -8,14 +9,14 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
 /// The wait of a window that closes, long enough for any test machine: the tests that need the store's lock to come free are not about how long it takes.
-const LONG: Duration = Duration::from_secs(60);
+pub(super) const LONG: Duration = Duration::from_secs(60);
 
 /// A folder under the temporary folder for one test's store, with a name that is unique to the process and the call, removed when it goes.
 pub(super) struct Scratch(PathBuf);
 
 /// Another window that holds the store's lock, as it does while it writes a copy: the lock is taken when this returns, and let go when the value drops or `most` has
 /// passed. Dropping it waits for the lock to be let go.
-struct Other {
+pub(super) struct Other {
     release: Option<mpsc::Sender<()>>,
     thread: Option<std::thread::JoinHandle<()>>,
 }
@@ -34,7 +35,7 @@ impl Scratch {
 }
 
 impl Other {
-    fn holding(root: &Path, most: Duration) -> Other {
+    pub(super) fn holding(root: &Path, most: Duration) -> Other {
         let (held_send, held) = mpsc::channel();
         let (release, let_go) = mpsc::channel::<()>();
         let lock = root.join("recovery.lock");
@@ -65,7 +66,15 @@ impl Drop for Other {
     }
 }
 
-fn finish(app: &mut DiacraftApp) {
+/// Opens a new stencil for editing in the drawing in front and adds a master, so that it has changes. → its id.
+pub(super) fn change_a_stencil(app: &mut DiacraftApp) -> String {
+    let made = app.execute("stencil.new", &json!({})).unwrap();
+    let id = made["id"].as_str().unwrap().to_owned();
+    app.execute("master.new", &json!({"stencil": id})).unwrap();
+    id
+}
+
+pub(super) fn finish(app: &mut DiacraftApp) {
     let receive = app.recovery.worker.take().unwrap();
     let result = receive.recv_timeout(Duration::from_secs(30)).unwrap();
     app.recovery_finished(result);
@@ -83,7 +92,7 @@ fn recovery_waits_for_the_interval_and_save_retires_the_copy() {
     app.execute("file.new", &json!({})).unwrap();
     clock.advance(Duration::from_secs(600));
     app.advance_recovery(&ctx);
-    assert!(app.recovery.slot.is_none() && app.recovery.worker.is_none());
+    assert!(app.recovery.copy.slot.is_none() && app.recovery.worker.is_none());
     app.execute("shape.drop", &json!({"page":1,"master":"rectangle","x":2,"y":2})).unwrap();
     app.advance_recovery(&ctx);
     clock.advance(Duration::from_secs(599));
@@ -92,11 +101,11 @@ fn recovery_waits_for_the_interval_and_save_retires_the_copy() {
     clock.advance(Duration::from_secs(1));
     app.advance_recovery(&ctx);
     finish(&mut app);
-    let path = app.recovery.slot.as_ref().unwrap().path().join("drawing.diacraft");
+    let path = app.recovery.copy.slot.as_ref().unwrap().path().join("drawing.diacraft");
     assert!(path.is_file());
     let own = root.path().join("saved.diacraft");
     app.execute("file.save_as", &json!({"path":own})).unwrap();
-    assert!(app.recovery.slot_path.is_none());
+    assert!(app.recovery.copy.slot_path.is_none());
     assert!(store::list(root.path()).unwrap().is_empty());
 }
 
@@ -111,19 +120,8 @@ fn the_options_interval_persists_in_the_profile() {
     assert_eq!(reopened.get().interface.recovery_minutes, 0);
 }
 
-/// A copy's time is told as the list of recent drawings tells one: the time of day for today, Yesterday, the date before; details whose time cannot be read show it cut short.
-#[test]
-fn a_copy_s_time_is_told_as_the_recent_list_tells_one() {
-    let now: Timestamp = "2026-12-12T12:00:00Z".parse().unwrap();
-    let zone = TimeZone::UTC;
-    assert_eq!(saved_words("2026-12-12T09:05:00Z", now, &zone), "09:05");
-    assert_eq!(saved_words("2026-12-11T23:59:00Z", now, &zone), "Yesterday");
-    assert_eq!(saved_words("2026-11-30T08:00:00Z", now, &zone), "2026-11-30");
-    assert_eq!(saved_words("not a time", now, &zone), "not a time");
-}
-
 /// A window with its store in `root`, the test's clock and a profile in memory, on a drawing with a shape dropped and a copy written.
-fn with_a_copy(root: &Path) -> (DiacraftApp, Context, crate::clock::Clock) {
+pub(super) fn with_a_copy(root: &Path) -> (DiacraftApp, Context, crate::clock::Clock) {
     let clock = crate::clock::Clock::manual();
     let prefs = Profile::<WindowPrefs>::in_memory(LocaleSource::Fixed(None));
     let mut app = DiacraftApp::new(Session::isolated(), None).with_prefs(prefs).with_clock(clock.clone()).with_recovery(root.to_path_buf());
@@ -136,8 +134,39 @@ fn with_a_copy(root: &Path) -> (DiacraftApp, Context, crate::clock::Clock) {
     clock.advance(Duration::from_secs(600));
     app.advance_recovery(&ctx);
     finish(&mut app);
-    assert!(app.recovery.slot_path.is_some());
+    assert!(app.recovery.copy.slot_path.is_some());
     (app, ctx, clock)
+}
+
+/// [`with_a_copy`] with `count` drawings open, the last of them in front: each has a shape and a copy written.
+pub(super) fn with_copies(root: &Path, count: usize) -> (DiacraftApp, Context, crate::clock::Clock) {
+    let (mut app, ctx, clock) = with_a_copy(root);
+    for _ in 1..count {
+        app.add_drawing(diacraft_testkit::fixtures::blank_session()).unwrap();
+        app.execute("shape.drop", &json!({"page":1,"master":"rectangle","x":2,"y":2})).unwrap();
+        app.advance_recovery(&ctx);
+        if app.recovery.worker.is_some() {
+            finish(&mut app);
+        }
+    }
+    clock.advance(Duration::from_secs(600));
+    write_all(&mut app, &ctx);
+    assert_eq!(slots(root).len(), count, "each drawing has a copy");
+    (app, ctx, clock)
+}
+
+/// Has the worker write every copy that is due, one after the other.
+pub(super) fn write_all(app: &mut DiacraftApp, ctx: &Context) {
+    app.advance_recovery(ctx);
+    while app.recovery.worker.is_some() {
+        finish(app);
+        app.advance_recovery(ctx);
+    }
+}
+
+/// The folders of the copies under `root`, as they are on disk now.
+pub(super) fn slots(root: &Path) -> Vec<PathBuf> {
+    leftovers(root).into_iter().filter(|path| path.parent() == Some(root)).collect()
 }
 
 /// An interval of 0 writes no copy and retires the one there is, though the drawing still has unsaved changes.
@@ -147,7 +176,7 @@ fn an_interval_of_zero_retires_the_copy() {
     let (mut app, ctx, clock) = with_a_copy(root.path());
     app.execute("window.recoveryInterval", &json!({"minutes": 0})).unwrap();
     app.advance_recovery(&ctx);
-    assert!(app.recovery.slot_path.is_none() && app.session().is_dirty());
+    assert!(app.recovery.copy.slot_path.is_none() && app.session().is_dirty());
     clock.advance(Duration::from_secs(7200));
     app.advance_recovery(&ctx);
     assert!(app.recovery.worker.is_none(), "no copy is written");
@@ -162,12 +191,12 @@ fn undo_to_the_clean_drawing_retires_the_copy() {
     app.execute("edit.undo", &json!({})).unwrap();
     assert!(!app.session().is_dirty());
     app.advance_recovery(&ctx);
-    assert!(app.recovery.slot_path.is_none());
+    assert!(app.recovery.copy.slot_path.is_none());
     assert!(store::list(root.path()).unwrap().is_empty());
 }
 
 /// Every path under `root` but the store's own lock file, folders and files, as it is on disk now.
-fn leftovers(root: &Path) -> Vec<PathBuf> {
+pub(super) fn leftovers(root: &Path) -> Vec<PathBuf> {
     fn walk(folder: &Path, found: &mut Vec<PathBuf>) {
         // A folder that goes while it is read (a thread of the window still takes it away) is listed as far as it was.
         let Ok(entries) = std::fs::read_dir(folder) else { return };
@@ -242,7 +271,7 @@ fn closing_right_after_a_save_waits_for_the_removal_it_began() {
     app.recovery.exit_wait = Some(LONG);
     let other = Other::holding(root.path(), Duration::from_millis(150));
     app.execute("file.save_as", &json!({"path": own.path().join("saved.diacraft")})).unwrap();
-    assert!(app.recovery.slot_path.is_none(), "the save retired the copy");
+    assert!(app.recovery.copy.slot_path.is_none(), "the save retired the copy");
     eframe::App::on_exit(&mut app);
     assert_eq!(leftovers(root.path()), Vec::<PathBuf>::new());
     drop(other);
@@ -254,8 +283,8 @@ fn closing_right_after_a_save_waits_for_the_removal_it_began() {
 fn closing_while_a_copy_is_being_written_takes_it_away_when_the_write_ends() {
     let root = Scratch::new("exit");
     let (mut app, _ctx, _clock) = with_a_copy(root.path());
-    let slot = app.recovery.slot.take().unwrap();
-    let version = app.recovery.saved_version.clone();
+    let slot = app.recovery.copy.slot.take().unwrap();
+    let version = app.recovery.copy.saved_version.clone();
     let (send, receive) = mpsc::channel();
     app.recovery.worker = Some(receive);
     let worker = std::thread::spawn(move || {
@@ -294,7 +323,7 @@ fn a_failed_attempt_still_asks_for_a_frame_when_the_next_one_is_due() {
     clock.advance(Duration::from_secs(600));
     asked.lock().unwrap().clear();
     app.advance_recovery(&ctx);
-    assert!(app.recovery.slot_path.is_none() && app.recovery.worker.is_none(), "no copy was started");
+    assert!(app.recovery.copy.slot_path.is_none() && app.recovery.worker.is_none(), "no copy was started");
     let asked = asked.lock().unwrap().clone();
     assert!(asked.contains(&Duration::from_secs(600)), "a frame is asked for when the next attempt is due: {asked:?}");
 }
@@ -303,7 +332,7 @@ fn a_failed_attempt_still_asks_for_a_frame_when_the_next_one_is_due() {
 fn stale_copies(root: &Path, count: u32) {
     for n in 0..count {
         let mut slot = Slot::create(root).unwrap();
-        let snapshot = Snapshot { title: format!("Copy {n}"), original: None, saved: format!("2026-12-12T00:00:0{n}Z") };
+        let snapshot = Snapshot { title: format!("Copy {n}"), original: None, saved: format!("2026-12-12T00:00:0{n}Z"), ..Snapshot::default() };
         slot.write(&snapshot, |path| std::fs::write(path, b"copy")).unwrap();
     }
 }
@@ -346,7 +375,7 @@ fn a_master_window_with_no_changes_leaves_the_drawings_copy() {
     assert!(!app.session().is_dirty(), "the active document, the master window, has no changes");
     clock.advance(Duration::from_secs(600));
     app.advance_recovery(&ctx);
-    assert!(app.recovery.slot_path.is_some(), "the drawing's copy is not retired");
+    assert!(app.recovery.copy.slot_path.is_some(), "the drawing's copy is not retired");
     // A window that ends without closing, as a crash does, leaves its copy for the next start.
     drop(app);
     assert_eq!(store::list(root.path()).unwrap().len(), 1, "and the next start still offers it");
@@ -390,7 +419,9 @@ fn the_copy_written_while_a_master_window_is_active_is_the_drawings() {
     let mut reopened = Session::isolated();
     reopened.execute("file.new", &json!({})).unwrap();
     reopened.accept_recovery(diacraft_engine::recovery::read(&records[0].drawing).unwrap()).unwrap();
-    assert_eq!(reopened.document().map(|doc| doc.masters.len()), Some(masters), "the copy holds the drawing and its masters");
+    let held: Vec<String> = reopened.document().unwrap().masters.iter().map(|master| master.name.as_deref().unwrap_or_default().to_owned()).collect();
+    assert_eq!(held.len(), masters + 1, "the copy holds the drawing's masters, and one more for the changes of the window: {held:?}");
+    assert!(held.last().unwrap().ends_with(" (recovered)"), "{held:?}");
 }
 
 /// A job that cannot be started.
@@ -405,18 +436,18 @@ fn a_worker_that_cannot_start_leaves_the_slot_with_the_window() {
     let root = Scratch::new("no-worker");
     let own = Scratch::new("no-worker-drawing");
     let (mut app, ctx, clock) = with_a_copy(root.path());
-    let first = app.recovery.slot_path.clone();
+    let first = app.recovery.copy.slot_path.clone();
     app.execute("shape.drop", &json!({"page":1,"master":"rectangle","x":4,"y":4})).unwrap();
     app.recovery.starter = Some(no_thread);
     clock.advance(Duration::from_secs(600));
     app.advance_recovery(&ctx);
     assert!(app.recovery.worker.is_none(), "no worker started");
-    assert!(app.recovery.slot.is_some(), "the slot is still the window's");
+    assert!(app.recovery.copy.slot.is_some(), "the slot is still the window's");
     app.recovery.starter = None;
     clock.advance(Duration::from_secs(600));
     app.advance_recovery(&ctx);
     finish(&mut app);
-    assert_eq!(app.recovery.slot_path, first, "the next copy goes into the same folder");
+    assert_eq!(app.recovery.copy.slot_path, first, "the next copy goes into the same folder");
     app.execute("file.save_as", &json!({"path": own.path().join("saved.diacraft")})).unwrap();
     assert!(app.recovery.cleaning.wait(Deadline::after(LONG)), "the removal ends");
     assert!(store::list(root.path()).unwrap().is_empty(), "the save retired every copy of the drawing");
@@ -467,4 +498,44 @@ fn the_failure_of_the_last_scan_is_said() {
     assert!(app.notice().is_some_and(|words| words.contains("could not be listed")), "{:?}", app.notice());
     app.advance_recovery(&ctx);
     assert!(app.recovery.worker.is_none(), "and no scan comes after it");
+}
+
+/// Sets the language that writes every text it looks up between `⟦` and `⟧`, for the whole process.
+fn pseudo() {
+    diacraft_i18n::set_language(diacraft_i18n::catalogs().lang("pseudo").expect("a debug build has the pseudo language"));
+}
+
+/// The notice the window says now is a text of the lookup.
+#[track_caller]
+fn said_in_the_lookup(app: &DiacraftApp, what: &str) {
+    let notice = app.notice().unwrap_or_default();
+    assert!(notice.starts_with('⟦'), "{what}: {notice:?}");
+}
+
+/// The notices of a copy that could not be made or listed are words of the window: a worker that cannot start, one that stopped before it finished and a store that
+/// cannot be listed.
+#[test]
+fn the_notices_of_the_worker_are_looked_up() {
+    pseudo();
+    let root = Scratch::new("looked-up");
+    let (mut app, ctx, clock) = with_a_copy(root.path());
+    app.execute("shape.drop", &json!({"page":1,"master":"rectangle","x":4,"y":4})).unwrap();
+    app.recovery.starter = Some(no_thread);
+    clock.advance(Duration::from_secs(600));
+    app.advance_recovery(&ctx);
+    said_in_the_lookup(&app, "a worker that cannot start");
+    app.recovery.starter = None;
+    let (sender, receive) = mpsc::channel::<Finished>();
+    drop(sender);
+    app.recovery.worker = Some(receive);
+    app.advance_recovery(&ctx);
+    said_in_the_lookup(&app, "a worker that stopped");
+    let dir = Scratch::new("looked-up-list");
+    let (mut app, ctx, clock, _root) = app_with_a_store_that_is_no_folder(&dir);
+    for _ in 0..SCAN_TRIES {
+        app.advance_recovery(&ctx);
+        finish(&mut app);
+        clock.advance(SCAN_RETRY);
+    }
+    said_in_the_lookup(&app, "a store that cannot be listed");
 }

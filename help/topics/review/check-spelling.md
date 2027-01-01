@@ -29,7 +29,7 @@ While a word is shown, its page is on view, and the word is selected in its shap
 
 Each change is one step that [Undo](cmd:edit.undo) takes back. **Change All** and **Delete All** are one step each.
 
-For a repeated word, **Change** is greyed. For a shape whose text is locked, only **Ignore**, **Ignore All** and **Add** work. **Change All** and **Delete All** leave words on locked layers, and say how many.
+For a repeated word, **Change** is grayed. For a shape whose text is locked, only **Ignore**, **Ignore All** and **Add** work. **Change All** and **Delete All** leave words on locked layers, and say how many.
 
 **Cancel** closes the window and keeps the changes made. **Options** opens the settings of the check.
 
@@ -40,9 +40,11 @@ When every word has been visited, the window says the check is complete. It name
 Choose **Custom Dictionaries...** on the **Proofing** page of [Options](topic:options#proofing). The window lists your dictionaries, the default one first.
 
 - **New** makes a dictionary. **Add...** takes a word list file, one word a line.
-- **Edit Word List** adds, deletes and clears words. A word that starts with `#` is refused, because such a line of a word list is a comment.
+- **Edit Word List** adds, deletes and clears words. A word that starts with `#` is refused, because such a line of a word list is a comment. A list whose file cannot be opened, such as one on a drive that is not connected, says why.
 - **Change Default** chooses where **Add** writes.
 - **Remove** takes a dictionary off the list and keeps its file.
 - **Dictionary language** limits a dictionary to text in one language.
 
 Your dictionaries are settings of yours. They are never written into a drawing.
+
+To have slips put right while you type, see [Correct text as you type](topic:autocorrect).

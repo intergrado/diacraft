@@ -1,3 +1,5 @@
+mod warning_words;
+
 use super::Reader;
 use super::styling::styles::Tab;
 use super::values::units::{LenUnit, Length};
@@ -132,7 +134,7 @@ fn a_list_is_hashed_once_and_walked_again_only_against_a_list_of_its_own_hash() 
 /// Each field of a stop takes part in the hash: lists that differ in one, and only in it, hash apart.
 #[test]
 fn every_field_of_a_tab_stop_and_the_length_of_the_list_is_hashed() {
-    use super::tab_hash;
+    use super::hashes::tab_hash;
     let base = vec![tab(1.0, LenUnit::Cm, 0), tab(2.0, LenUnit::Cm, 2)];
     let h = tab_hash(&base);
     assert_eq!(h, tab_hash(&base.clone()), "the hash is a function of the list");

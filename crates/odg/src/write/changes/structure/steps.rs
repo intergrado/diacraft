@@ -12,7 +12,7 @@ use crate::write::elements::frame::Editor;
 use crate::write::markup::scan::ScanPage;
 use crate::write::{PageOutputs, PartCtx, WriteError};
 
-use super::{AFTER_BACKGROUND, FLAT_PAGES, NO_PAGE, Slot, Structure, by_id, check_new, filled, refuse};
+use super::{AFTER_BACKGROUND, FLAT_PAGES, NO_PAGE, Slot, Structure, by_id, filled, refuse};
 
 type Order<'a> = (Vec<&'a Arc<Page>>, HashSet<usize>, Option<usize>);
 
@@ -35,9 +35,11 @@ pub(super) fn of_matched(doc: &Document, held: &ShapeIndex, flat: bool) -> Resul
 }
 
 /// A page of the model that has the `ID` of a page of the file but not its markup is not that page: the engine gives a page added after the last page was taken away the `ID` the
-/// last had, and a model of another file has other pages under the same `ID`s. The file's is taken away and the model's is added, which writes the page the model has (and refuses
-/// one that holds markup, as every page added is). A flat drawing keeps the pages it has: a change of their own fields is refused as it was.
-pub(super) fn of_replaced(doc: &Document, base: &Document, held: &ShapeIndex, matched: &mut [Option<usize>], flat: bool) -> bool {
+/// last had, and a model of another file has other pages under the same `ID`s. The file's is taken away and the model's is added, which writes the page the model has. A flat drawing keeps the pages it has: a change of their own fields is refused as it was.
+///
+/// **A page of the file whose markup changed in the drawing is refused**: no command changes it, and a page written anew would lose what the drawing lost without a word. The page that the engine added
+/// under an `ID` holds no markup, and neither does a copy, so an undo that brings the page of that `ID` back is none of these.
+pub(super) fn of_replaced(doc: &Document, base: &Document, held: &ShapeIndex, matched: &mut [Option<usize>], flat: bool) -> Result<bool, WriteError> {
     let mut replaced = false;
     if !flat {
         for (page, slot) in doc.pages.iter().zip(matched.iter_mut()) {
@@ -45,22 +47,26 @@ pub(super) fn of_replaced(doc: &Document, base: &Document, held: &ShapeIndex, ma
             let saved = held.page(h).and_then(|e| e.saved());
             let Some(was) = saved.map(|p| &**p).or_else(|| base.pages.get(h).map(|p| &**p)) else { continue };
             if !same_page_markup(page, was) {
+                if page.background == was.background && holds_markup(page) && holds_markup(was) {
+                    return Err(refuse("a change of a page's own fields, size or layers"));
+                }
                 *slot = None;
                 replaced = true;
             }
         }
     }
-    replaced
+    Ok(replaced)
+}
+
+/// Whether the drawing keeps any markup of the element that `page` was read from, attributes or nodes. (A page that was a master page keeps the master page's nodes and no attributes, and is one of
+/// these, though a writer puts none of that markup on a page element, [`kept_of`](super::kept_of).)
+fn holds_markup(page: &Page) -> bool {
+    page.ext.get().is_some_and(|data| !(data.odf.kept.raw.is_empty() && data.odf.kept.kept.is_empty()))
 }
 
 /// What each entry of the file is: its place among the elements, from the sources the two indexes agree on.
 pub(super) fn of_elements(doc: &Document, held: &ShapeIndex, fresh: &ShapeIndex, st: &mut Structure, slow: bool) -> Result<Vec<usize>, WriteError> {
     let mut foreground = 0usize;
-    // The `ID`s of the pages the file holds as background pages.
-    let mut was_background: HashSet<u32> = HashSet::new();
-    was_background
-        .try_reserve(held.pages())
-        .map_err(|_| WriteError::Limit { what: "memory for the pages of the index", max: held.pages() as u64 })?;
     for at in 0..held.pages() {
         let (Some(h), Some(f)) = (held.page(at), fresh.page(at)) else {
             return Err(WriteError::Mismatch("the index does not hold the pages of the drawing"));
@@ -68,9 +74,8 @@ pub(super) fn of_elements(doc: &Document, held: &ShapeIndex, fresh: &ShapeIndex,
         if h.source != f.source {
             return Err(WriteError::Mismatch("the index does not say where the pages came from"));
         }
-        match h.source {
-            PageSource::Page(_) => foreground += 1,
-            PageSource::MasterPage(_) => was_background.extend(h.page_id()),
+        if matches!(h.source, PageSource::Page(_)) {
+            foreground += 1;
         }
     }
     st.elements = foreground;
@@ -110,11 +115,6 @@ pub(super) fn of_elements(doc: &Document, held: &ShapeIndex, fresh: &ShapeIndex,
                 }
                 if seen_background {
                     return Err(refuse(AFTER_BACKGROUND));
-                }
-                // A page the file holds as a background page has no `draw:page` element (the save that made it one took that out), so none of the markup the model holds
-                // of one is lost by writing a new element.
-                if !was_background.contains(&page.id) {
-                    check_new(page)?;
                 }
                 st.order.push(Slot::New(at));
             }

@@ -72,6 +72,7 @@ pub fn refusal_of(error: &VsdxError, at: Option<&RefusedAt>) -> Refusal {
             Some(format!("more than {max} {}{wherever}", kind.what()))
         }
         VsdxError::Model(e) => Some(e.to_string()),
+        VsdxError::NoMaster(at) => Some(format!("no master at {at}")),
         VsdxError::Worker(why) => Some((*why).to_owned()),
     };
     Refusal { class: error.class(), kind: kind_word(error.kind()), detail }

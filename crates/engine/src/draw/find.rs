@@ -11,14 +11,15 @@ mod replace;
 mod source;
 mod walk;
 
-pub use pattern::{MAX_PATTERN_CHARS, Pattern, Refused, Work};
+pub use pattern::{MAX_PATTERN_CHARS, Options, Pattern, Refused, Work};
 pub use replace::{Replaced, Skipped, replace};
 pub use source::{Kind, MAX_ROWS_PER_SHAPE, ROW_STEPS, Why, Within};
 pub use walk::Scope;
 
-use diacraft_doc::Document;
+use diacraft_doc::{Document, Owner, ShapeRef};
 
 use super::Problem;
+use super::owner_at;
 use super::worked::Worked;
 use source::{Source, sources};
 use walk::{Flow, Visit, walk};
@@ -172,6 +173,17 @@ fn contexts(hay: &str, spans: &[(usize, usize)]) -> Vec<String> {
         .collect()
 }
 
+/// The name of the group that a person knows the words of the shape in `visit` by, when that is a group around it.
+fn name_of_owner(worked: &Worked<'_>, visit: &Visit<'_, '_>) -> Option<String> {
+    let at = ShapeRef { owner: Owner::Page(visit.page), path: visit.path.to_vec() };
+    let owner = owner_at(worked, &at);
+    if owner == at {
+        return None;
+    }
+    let shape = worked.document().shape(&owner)?;
+    shape.name.as_deref().or(shape.name_u.as_deref()).map(str::to_owned)
+}
+
 /// The matches in the places of the shape in `visit`, appended to `into` up to `ask.room` in all. → whether `into` is full.
 fn search_shape<'a>(
     worked: &Worked<'a>,
@@ -194,7 +206,9 @@ fn search_shape<'a>(
         Mode::Before(_) => 0..first.saturating_add(usize::from(exact)).min(list.len()),
         _ => first..list.len(),
     };
-    let shape_name = visit.shape.name.as_deref().or(visit.shape.name_u.as_deref()).map(str::to_owned);
+    // The words of a member that a group sends typing to are the group's to a person, and the match is named by it.
+    let own_name = visit.shape.name.as_deref().or(visit.shape.name_u.as_deref()).map(str::to_owned);
+    let mut owner_name: Option<Option<String>> = None;
     for at in range {
         let Some(src) = list.get(at) else { break };
         let (from, limit_end) = match mode {
@@ -215,6 +229,10 @@ fn search_shape<'a>(
             continue;
         }
         let spot = Spot { page: visit.page, id: visit.shape.id, kind: src.kind, row: src.row.clone() };
+        let shape_name = match src.kind {
+            Kind::Text => owner_name.get_or_insert_with(|| name_of_owner(worked, visit).or_else(|| own_name.clone())).clone(),
+            _ => own_name.clone(),
+        };
         for (span, context) in spans.iter().zip(contexts(&src.text, &spans)) {
             into.push(Found { spot: spot.clone(), shape_name: shape_name.clone(), start: span.0, end: span.1, context });
         }

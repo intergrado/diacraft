@@ -3,10 +3,30 @@
 
 use std::sync::Arc;
 
+use diacraft_engine::stencil::Units;
+use diacraft_engine::template::system_units;
+
 use crate::app::DiacraftApp;
 use crate::stencils::{self, MasterInfo};
 
 impl DiacraftApp {
+    /// The reads the window makes of a stencil beside its thread (a chosen file, and a bundled stencil's for a tile) are given to `run` and not to a thread of their own: a test holds
+    /// them and lets them go.
+    pub fn with_stencil_reads_run_by(mut self, run: impl Fn(Box<dyn FnOnce() + Send>) + Send + Sync + 'static) -> DiacraftApp {
+        self.ui.stencils.runner = Some(Arc::new(run));
+        self
+    }
+
+    /// The reads run at once, on the thread that asks for them.
+    pub fn with_inline_stencil_reads(self) -> DiacraftApp {
+        self.with_stencil_reads_run_by(|read| read())
+    }
+
+    /// Whether [`DiacraftApp::with_stencil_reads_run_by`] gave the reads a way to run.
+    pub fn stencil_reads_run_is_set(&self) -> bool {
+        self.ui.stencils.runner.is_some()
+    }
+
     /// Gives the Shapes window the stencils in `list` (an answer of `stencil.list`) instead of the engine's own: for an app whose engine
     /// has others, and for a test.
     pub fn with_stencil_list(mut self, list: &serde_json::Value) -> DiacraftApp {
@@ -25,7 +45,7 @@ impl DiacraftApp {
     /// What the tile of the master `master` of the stencil `stencil` (`None`: a built-in one) was last drawn from: `"icon"`, `"outline"` or `"box"`;
     /// `None` when no tile was drawn for it (it was out of view). For a test and for `ui.inspect`.
     pub fn tile_art(&self, stencil: Option<&str>, master: &str) -> Option<&'static str> {
-        let key = MasterInfo {
+        let master = MasterInfo {
             id: master.to_owned(),
             name: String::new(),
             width: 1.0,
@@ -41,12 +61,13 @@ impl DiacraftApp {
             ends: None,
             prompt: None,
             pattern: None,
-        }
-        .key();
-        if self.ui.stencils.icons.peek(&key).is_some_and(Option::is_some) {
+        };
+        if self.ui.stencils.icons.peek(&master.key()).is_some_and(Option::is_some) {
             return Some("icon");
         }
-        match self.ui.stencils.figures.peek(&key) {
+        // The figure the window keeps for the page on view.
+        let units = self.document_on_view().zip(self.ui.page).map_or_else(system_units, |(doc, page)| Units::of_page(doc, page));
+        match self.ui.stencils.figures.peek(&DiacraftApp::figure_kept_as(&master, units)) {
             Some(Some(_)) => Some("outline"),
             Some(None) => Some("box"),
             None => None,

@@ -37,6 +37,8 @@ const SOME_CELL: &str = "\u{0}some";
 pub(super) struct Graph {
     /// The readers of a cell through a qualified reference, a frame function or a `Connect` row, by the cell they read.
     pub(super) cross: HashMap<Key, Vec<Reader>>,
+    /// The cells that measure the words of a sheet, by each cell that shapes them ([`text_reads`]): the index lists them once for the sheet.
+    pub(super) measures: HashMap<Key, Vec<Reader>>,
     /// The readers of cells their text does not name.
     pub(super) dynamic: Vec<Reader>,
     /// The readers with a qualified reference that finds no sheet.
@@ -82,6 +84,12 @@ type Formulas = Vec<(CellAddr, Arc<Formula>)>;
 type Intra = Rc<HashMap<KeyCell, Vec<CellAddr>>>;
 
 impl Graph {
+    /// Every cell read through another sheet with its readers, as the index lists them: the cells that measure the words of a sheet are listed once, under the place of the words.
+    pub(super) fn every_reader(&self) -> HashMap<Key, Vec<Reader>> {
+        let words = self.measures.iter().map(|((sheet, _), readers)| ((sheet.clone(), crate::propagate::affected::words_place()), readers.clone()));
+        self.cross.iter().map(|(key, readers)| (key.clone(), readers.clone())).chain(words).collect()
+    }
+
     /// The cells that read the cell `key`: through other sheets, in its own sheet, and in an instance of its sheet's master shape.
     fn readers_of(&mut self, ev: &mut Evaluator<'_, '_>, key: &Key) -> Vec<Reader> {
         let mut out: Vec<Reader> = self.cross.get(key).cloned().unwrap_or_default();
@@ -94,6 +102,10 @@ impl Graph {
         if place.0.is_none() && place.1.is_none() && POSE.contains(&place.2.as_str()) {
             let group = (sheet.clone(), (None, None, CellName::new(POSE_GROUP)));
             out.extend(self.cross.get(&group).into_iter().flatten().cloned());
+        }
+        out.extend(self.measures.get(key).into_iter().flatten().cloned());
+        if let Some(any) = &wildcard {
+            out.extend(self.measures.get(&(sheet.clone(), any.clone())).into_iter().flatten().cloned());
         }
         if matches!(sheet, SheetRef::Shape(_) | SheetRef::Page(_)) {
             let own = self.intra_of(ev, sheet);
@@ -285,13 +297,14 @@ fn path_reads(named: &CellAddr) -> Vec<KeyCell> {
     }
 }
 
-/// What `TEXTWIDTH` and `TEXTHEIGHT` read of the sheet that holds the text, and its text does not name: the formats of its runs, its tab stops and
-/// its margins (`functions/measure.rs`).
-fn text_reads() -> Vec<KeyCell> {
+/// What `TEXTWIDTH` and `TEXTHEIGHT` read of the sheet that holds the text, and its text does not name: the formats of its runs, its tab stops, its margins and the
+/// row that keeps its words whole (`functions/measure.rs`).
+pub(in crate::propagate::affected) fn text_reads() -> Vec<KeyCell> {
     let mut reads: Vec<KeyCell> = ["Character", "Paragraph", "Tabs"].into_iter().map(|s| any_of(&SectionKey::new(s, None))).collect();
     reads.extend(
         ["LeftMargin", "RightMargin", "TopMargin", "BottomMargin", "VerticalAlign", "TextDirection", "DefaultTabStop"].into_iter().map(direct_place),
     );
+    reads.push(place_of(&CellAddr::in_row("User", None, RowKey::name("DiaCraftWrap"), "Value")));
     reads
 }
 
@@ -450,26 +463,30 @@ fn classify(ev: &mut Evaluator<'_, '_>, graph: &mut Graph, sheet: &SheetRef, add
     }
     // A text measure reads the formats, tab stops and margins of the sheet that holds the text, and the scale of the page or master it is on.
     if calls_any(&facts.functions, &TEXT_MEASURES) {
+        let mut holders: Vec<SheetRef> = Vec::new();
         for read in &facts.text_reads {
             let holder = match read {
                 TextRead::Own => Some(sheet.clone()),
                 TextRead::Of(r) => ev.locate(r, env).ok().map(|(s, _)| s),
             };
-            let Some(holder) = holder else { continue };
-            let scale_sheet = part_sheet(&holder);
+            holders.extend(holder.filter(|s| !holders.contains(s)));
+        }
+        let mut parts: Vec<SheetRef> = Vec::new();
+        for holder in holders {
+            parts.extend(part_sheet(&holder).filter(|part| !parts.contains(part)));
             for place in text_reads() {
                 if !ev.steps(1) || !ev.ctx.hold_bytes(2 * KEY_BYTES) {
                     return;
                 }
-                graph.cross.entry((holder.clone(), place)).or_default().push(reader.clone());
+                graph.measures.entry((holder.clone(), place)).or_default().push(reader.clone());
             }
-            if let Some(page) = scale_sheet {
-                for name in ["PageScale", "DrawingScale"] {
-                    if !ev.ctx.hold_bytes(2 * KEY_BYTES) {
-                        return;
-                    }
-                    graph.cross.entry((page.clone(), direct_place(name))).or_default().push(reader.clone());
+        }
+        for part in parts {
+            for name in ["PageScale", "DrawingScale"] {
+                if !ev.ctx.hold_bytes(2 * KEY_BYTES) {
+                    return;
                 }
+                graph.cross.entry((part.clone(), direct_place(name))).or_default().push(reader.clone());
             }
         }
     }

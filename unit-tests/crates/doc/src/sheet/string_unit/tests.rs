@@ -4,6 +4,9 @@ use crate::sheet::name::CellName;
 use crate::sheet::value::Value;
 use crate::sheet::{Row, Section};
 
+/// The four cells of Shape Data that say no unit.
+const FOUR: [&str; 4] = ["Label", "Prompt", "Format", "SortKey"];
+
 impl Sheet {
     fn lacks_string_units(&self) -> bool {
         sheet_lacks_with(self, lacks_any)
@@ -21,12 +24,77 @@ fn text(t: &str) -> Cell {
 #[test]
 fn a_text_cell_of_a_text_kind_holds_str_whatever_it_reads_as() {
     for t in ["Name", "", "0001", "1.5"] {
-        assert!(text(t).lacks_string_unit(Some("Property"), "Label"), "{t:?}");
+        assert!(text(t).lacks_string_unit(Some("User"), "Prompt"), "{t:?}");
+        assert!(!text(t).lacks_string_unit(Some("Property"), "Label"), "a label of Shape Data takes none, {t:?}");
     }
     assert!(text("{<211>}").lacks_string_unit(Some("Field"), "Format"));
-    assert!(!text("Name").with_unit("STR").lacks_string_unit(Some("Property"), "Label"), "it says it already");
-    assert!(!text("Name").with_unit("IN").lacks_string_unit(Some("Property"), "Label"), "a unit that is there is not replaced");
-    assert!(!Cell::new().lacks_string_unit(Some("Property"), "Label"), "no value, no text");
+    assert!(!text("Name").with_unit("STR").lacks_string_unit(Some("User"), "Prompt"), "it says it already");
+    assert!(!text("Name").with_unit("IN").lacks_string_unit(Some("User"), "Prompt"), "a unit that is there is not replaced");
+    assert!(!Cell::new().lacks_string_unit(Some("User"), "Prompt"), "no value, no text");
+}
+
+#[test]
+fn the_four_cells_of_shape_data_take_no_str() {
+    for name in FOUR {
+        assert!(takes_no_string_unit(Some("Property"), name), "{name}");
+        for t in ["Name", "", "0001", "1.5"] {
+            assert!(!text(t).lacks_string_unit(Some("Property"), name), "{name} {t:?}");
+        }
+    }
+    // The module takes a section by its name as it is written: no other case, no other section and no cell under the sheet. A value keeps its unit.
+    for (section, name) in [(Some("property"), "Label"), (Some("PROPERTY"), "SortKey"), (Some("User"), "Prompt"), (Some("Field"), "Format")] {
+        assert!(!takes_no_string_unit(section, name), "{section:?} {name}");
+    }
+    for (section, name) in [(Some("Hyperlink"), "SortKey"), (Some("Actions"), "SortKey"), (None, "Label"), (Some("Property"), "Value")] {
+        assert!(!takes_no_string_unit(section, name), "{section:?} {name}");
+    }
+    // The other cells of a text kind say `STR` as before.
+    assert!(text("Name").lacks_string_unit(Some("User"), "Prompt"));
+    assert!(text("{<211>}").lacks_string_unit(Some("Field"), "Format"));
+    assert!(text("Spec").lacks_string_unit(Some("Hyperlink"), "Description"));
+}
+
+#[test]
+fn str_is_taken_off_the_four_and_any_other_unit_stays() {
+    for name in FOUR {
+        for unit in ["STR", "str", " STR "] {
+            let mut cell = text("Name").with_unit(unit);
+            assert!(cell.fit_string_unit(Some("Property"), name), "{name} {unit:?}");
+            assert_eq!(cell.unit, None, "{name} {unit:?}");
+            assert!(!cell.fit_string_unit(Some("Property"), name), "and once is enough, {name}");
+        }
+        let mut kept = text("2").with_unit("IN");
+        assert!(!kept.fit_string_unit(Some("Property"), name), "{name}");
+        assert_eq!(kept.unit.as_deref(), Some("IN"), "{name}");
+    }
+    for (section, name) in [("Property", "Value"), ("User", "Prompt"), ("Field", "Format")] {
+        let mut cell = text("x").with_unit("STR");
+        assert!(!cell.fit_string_unit(Some(section), name), "{section}/{name}");
+        assert_eq!(cell.unit.as_deref(), Some("STR"), "{section}/{name}");
+    }
+}
+
+#[test]
+fn a_sheet_finds_and_takes_off_a_str_too_many_and_shares_the_rest() {
+    let mut row = Row { name: Some(Arc::from("Name")), ..Row::default() };
+    row.cells.insert(CellName::new("Value"), text("Ann").with_unit("STR"));
+    row.cells.insert(CellName::new("Label"), text("Name").with_unit("STR"));
+    row.cells.insert(CellName::new("SortKey"), text("0001").with_unit("STR"));
+    let mut section = Section::new("Property", None);
+    section.rows.push(Arc::new(row));
+    let mut quiet = Section::new("User", None);
+    quiet.rows.push(Arc::new(row_of(&[("Value", "12")])));
+    let quiet = Arc::new(quiet);
+    let mut sheet = Sheet::default();
+    sheet.sections.push(Arc::new(section));
+    sheet.sections.push(Arc::clone(&quiet));
+    assert!(sheet.lacks_string_units(), "a unit too many is a fault the pass looks for");
+    assert!(sheet.fit_string_units());
+    let held = sheet.sections.first().and_then(|s| s.rows.first()).expect("the row");
+    let unit = |name: &str| held.cells.get(name).and_then(|c| c.unit.as_deref().map(str::to_owned));
+    assert_eq!((unit("Value"), unit("Label"), unit("SortKey")), (Some("STR".to_owned()), None, None));
+    assert!(sheet.sections.get(1).is_some_and(|s| Arc::ptr_eq(s, &quiet)), "a section that needs nothing is the same allocation");
+    assert!(!sheet.lacks_string_units() && !sheet.fit_string_units(), "and a second pass changes nothing");
 }
 
 #[test]
@@ -70,7 +138,7 @@ fn a_sheet_is_fitted_where_it_needs_it_and_shares_the_rest() {
     assert!(sheet.fit_string_units());
     let held = sheet.sections.first().and_then(|s| s.rows.first()).expect("the row");
     let unit = |name: &str| held.cells.get(name).and_then(|c| c.unit.as_deref().map(str::to_owned));
-    assert_eq!((unit("Value"), unit("Label"), unit("Type")), (Some("STR".to_owned()), Some("STR".to_owned()), None));
+    assert_eq!((unit("Value"), unit("Label"), unit("Type")), (Some("STR".to_owned()), None, None));
     assert!(sheet.sections.get(1).is_some_and(|s| Arc::ptr_eq(s, &quiet)), "a section that needs nothing is the same allocation");
     assert!(!sheet.fit_string_units(), "and a second pass changes nothing");
 }

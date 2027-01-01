@@ -1,5 +1,8 @@
 //! A frame in which the box is asked to copy or cut, as the box was before egui handled it.
 
+use std::sync::Arc;
+
+use diacraft_engine::doc::Document;
 use egui::text::CCursorRange;
 use egui::{Context, Event, OutputCommand};
 
@@ -9,15 +12,17 @@ use super::Taken;
 pub(in crate::edit) struct Watch {
     /// The box's characters.
     before: String,
+    /// The drawing the picture of them is made from, and the shape of it that holds them.
+    drawn: Option<(Arc<Document>, u32)>,
     /// How many commands egui's output held.
     commands: usize,
 }
 
 impl Watch {
-    /// A watch of this frame, when it asks the box, which holds `text`, to copy or cut. Made before the box is drawn.
-    pub(in crate::edit) fn of(ctx: &Context, text: &str) -> Option<Watch> {
+    /// A watch of this frame, when it asks the box, which holds `text` as the drawing `drawn` has it, to copy or cut. Made before the box is drawn.
+    pub(in crate::edit) fn of(ctx: &Context, text: &str, drawn: Option<(Arc<Document>, u32)>) -> Option<Watch> {
         let asked = ctx.input(|i| i.events.iter().any(|event| matches!(event, Event::Copy | Event::Cut)));
-        asked.then(|| Watch { before: text.to_owned(), commands: ctx.output(|o| o.commands.len()) })
+        asked.then(|| Watch { before: text.to_owned(), drawn, commands: ctx.output(|o| o.commands.len()) })
     }
 
     /// What egui took, from the copy it put on its output, the caret it left and the characters the box holds now (`after`). Read as soon as the box is drawn.
@@ -39,7 +44,13 @@ impl Watch {
             let at = cursor.primary.index.0;
             (at, at.checked_add(copied.chars().count())?)
         };
-        agrees(&self.before, after, &copied, from, to).then_some(Taken { text: self.before, from, to, commands: self.commands..end })
+        agrees(&self.before, after, &copied, from, to).then_some(Taken {
+            text: self.before,
+            from,
+            to,
+            drawn: self.drawn,
+            commands: self.commands..end,
+        })
     }
 }
 

@@ -31,9 +31,9 @@ fn given(boxed: u64) -> onto::Given {
         routable: 0,
         fielded: 0,
         texts: 0,
-        unlinked: 0,
         stringed: 0,
         inherited: 0,
+        lettered: 0,
     }
 }
 
@@ -102,19 +102,6 @@ fn a_drawing_whose_connectors_were_given_the_cells_that_make_them_routable_becom
     }
 }
 
-/// A `.diacraft` drawing, or one with no working file, whose shapes read from an `.odg` were given no style link that is their master's becomes the model its file reads as (a Save
-/// into the file would give the links back); a VSDX drawing's file stays its own.
-#[test]
-fn a_drawing_whose_odg_instances_were_given_no_link_of_their_masters_becomes_the_model_its_vsdx_file_reads_as() {
-    for unlinked in [0, 1, u64::MAX] {
-        let given = onto::Given { unlinked, ..given(0) };
-        assert!(adopts_by_working_file(Some(FileFormat::Odg), &given));
-        assert_eq!(adopts_by_working_file(Some(FileFormat::Diacraft), &given), unlinked > 0, "a .diacraft drawing, {unlinked} shapes");
-        assert_eq!(adopts_by_working_file(None, &given), unlinked > 0, "a drawing with no file, {unlinked} shapes");
-        assert!(!adopts_by_working_file(Some(FileFormat::Vsdx), &given), "a VSDX drawing's file is its own, {unlinked} shapes");
-    }
-}
-
 /// A `.diacraft` drawing, or one with no working file, whose instances were given back to their masters' embedded objects becomes the model its file reads as (the file holds no `ForeignData`
 /// on them and the drawing does: a Save into the file would refuse the difference); a VSDX drawing's file stays its own.
 #[test]
@@ -125,5 +112,18 @@ fn a_drawing_whose_instances_take_their_masters_object_again_becomes_the_model_i
         assert_eq!(adopts_by_working_file(Some(FileFormat::Diacraft), &given), inherited > 0, "a .diacraft drawing, {inherited} instances");
         assert_eq!(adopts_by_working_file(None, &given), inherited > 0, "a drawing with no file, {inherited} instances");
         assert!(!adopts_by_working_file(Some(FileFormat::Vsdx), &given), "a VSDX drawing's file is its own, {inherited} instances");
+    }
+}
+
+/// A `.diacraft` drawing, or one with no working file, whose automatic letters were given the colour that is drawn becomes the model its file reads as (its letters followed the fill and those of the
+/// file do not); a VSDX drawing's file stays its own.
+#[test]
+fn a_drawing_whose_automatic_letters_were_given_a_colour_becomes_the_model_its_vsdx_file_reads_as() {
+    for lettered in [0, 1, u64::MAX] {
+        let given = onto::Given { lettered, ..given(0) };
+        assert!(adopts_by_working_file(Some(FileFormat::Odg), &given));
+        assert_eq!(adopts_by_working_file(Some(FileFormat::Diacraft), &given), lettered > 0, "a .diacraft drawing, {lettered} cells");
+        assert_eq!(adopts_by_working_file(None, &given), lettered > 0, "a drawing with no file, {lettered} cells");
+        assert!(!adopts_by_working_file(Some(FileFormat::Vsdx), &given), "a VSDX drawing's file is its own, {lettered} cells");
     }
 }

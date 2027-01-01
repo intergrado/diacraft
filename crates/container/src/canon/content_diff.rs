@@ -9,6 +9,8 @@ pub struct ContentDiff {
     pub shown: Vec<Difference>,
     /// How many differences there are, exactly.
     pub count: u64,
+    /// How many of `count` are keyed children in another order ([`Keyed::ordered`](crate::canon::Keyed::ordered)): one for each parent, exactly.
+    pub keyed_orders: u64,
 }
 
 impl ContentDiff {

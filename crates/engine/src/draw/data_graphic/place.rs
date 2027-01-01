@@ -5,9 +5,11 @@
 //! the place as one box: a stack of one item is exactly.
 //!
 //! A Callout Offset of Left or Right moves its item 1/8 in that way from the place on a drawing in US units, and 3 mm on a metric one (`settings::offset_amount`), on
-//! whichever side of the shape the place is. A Heading's Horizontal Offset does the same, and its Vertical Offset moves it that far up or down.
+//! whichever side of the shape the place is. The item's pin stays at the place and its local pin moves the item ([`offset`]). A Heading's Horizontal Offset does the same, and its Vertical
+//! Offset, a term of the pin up, moves it that far up or down.
 
 mod gap;
+pub(super) mod offset;
 
 pub(super) use gap::{Boxed, Gap, Written, across, border, callout_width, own_across, own_up, pins, raised, up};
 
@@ -121,7 +123,7 @@ pub(super) fn in_diacraft_form_up(squeezed: &str, shape: u32) -> bool {
 }
 
 /// Whether a pin across is one DiaCraft writes for an item at `h` standing against the shape `shape`: its own form, the form of the reference's own place, or a number at Left Edge (0, or moved by
-/// a Callout Offset of `step` drawing units either way). A pin that is none was set by a person or a file.
+/// a Callout Offset of `step` drawing units either way, in a member whose pin holds its offset). A pin that is none was set by a person or a file.
 pub(super) fn ours_across(formula: Option<&str>, value: f64, shape: u32, h: Horizontal, step: f64) -> bool {
     match formula {
         Some(text) => {

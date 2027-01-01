@@ -2,5 +2,7 @@
 
 pub(crate) mod org_families;
 pub(crate) mod org_import;
+pub(crate) mod org_people;
+mod org_photos;
 pub(crate) mod org_style;
 pub(crate) mod orgchart;

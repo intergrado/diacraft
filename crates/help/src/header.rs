@@ -1,6 +1,6 @@
 //! The header of a topic: `key: value` lines between two lines of three dashes.
 //!
-//! The keys are `id`, `title`, `summary` and `keywords`, `unlisted`, `aliases`, and the fields only the website reads: `site`, `path`, `description`, `seo_title`, `picture` and `h1`. A key
+//! The keys are `id`, `title`, `summary` and `keywords`, `unlisted`, `aliases`, `english_title` and `english_keywords` (the browser's help file alone has these), and the fields only the website reads: `site`, `path`, `description`, `seo_title`, `picture` and `h1`. A key
 //! the format does not have is a problem and is ignored; a topic with no usable `id` or `title` is refused, since nothing can address or name it.
 
 mod alias;
@@ -48,6 +48,10 @@ pub struct Header {
     pub summary: String,
     /// `keywords`: comma-separated.
     pub keywords: Vec<String>,
+    /// `english_title`: the English title of a translated topic, which the browser's help file alone carries, so that an English word finds the topic.
+    pub english_title: Option<String>,
+    /// `english_keywords`: the English keywords of a translated topic, as `english_title`.
+    pub english_keywords: Vec<String>,
     /// `unlisted: yes`: a topic the help home does not list.
     pub unlisted: bool,
     /// `aliases`: the topics merged into this one, comma-separated. Each old id still finds this topic.
@@ -161,6 +165,8 @@ fn set_field(header: &mut Header, key: &str, value: &str, n: usize, problems: &m
             header.lines.keywords = n;
             header.keywords = keywords(problems, n, value);
         }
+        "english_title" => header.english_title = Some(value.to_owned()),
+        "english_keywords" => header.english_keywords = keywords(problems, n, value),
         "unlisted" => header.unlisted = yes_no(problems, n, key, value).unwrap_or(false),
         "aliases" => {
             header.lines.aliases = n;

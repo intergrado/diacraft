@@ -5,22 +5,30 @@
 //! one edit is one undo step. After every edit that changes a wall or a shape a wall holds ([`follow`]), a shape that got a new place is put in the
 //! wall under it and the page's walls are drawn again ([`walls`]:
 //! the reference's 76 bookkeeping rows of a wall are not copied, the joints are worked out from where the walls are); a door, a window, an opening or
-//! a wall fixture on a wall is held by it ([`hosted`]); what an edit moves with its wall keeps its hold ([`carried`]); the items of the shapes' menus
-//! are the handlers below.
+//! a wall fixture on a wall is held by it ([`hosted`]), and on a straight side of a room by the room ([`sides`], [`rooms`]); what an edit moves with its
+//! wall keeps its hold ([`carried`]); the items of the shapes' menus are the handlers below.
 
 mod carried;
 mod dims;
+mod flips;
 mod hosted;
 mod kinds;
+mod reposition;
+mod rooms;
+mod seats;
+mod sides;
 mod spaces;
 mod walls;
+
+pub use seats::{Seat, Seats};
 
 use diacraft_doc::{Cell, CellEdit, Document, Value};
 
 pub(crate) use carried::{carried_moves, carried_writes};
-pub(crate) use dims::typed_length;
+pub(crate) use dims::{tie_scaled, typed_length};
 pub(crate) use hosted::seat_on_copy;
 pub(crate) use kinds::{Kind, is_opening_master};
+pub(crate) use reposition::control_drag_writes;
 
 use crate::draw::Problem;
 use crate::draw::actions::Handler;
@@ -46,8 +54,8 @@ pub(super) fn formula(text: &str, value: f64, unit: &str) -> CellEdit {
 }
 
 /// After an edit (`Session::edit_if`, beside the design pages' [`crate::draw::decor::follow_pages`]): the walls of each page where the edit changed a wall or a shape a wall holds are
-/// drawn again, a door, a window, an opening or a fixture the edit dropped or moved sits in the wall under it, and a shape held by a wall
-/// that went lets go. `before` is the drawing as the edit found it. A drawing with no floor-plan master costs one look at its masters.
+/// drawn again, and the rooms with openings on their sides; a door, a window, an opening or a fixture the edit dropped or moved sits in the wall or the side of a room under
+/// it, and a shape held by a wall or a room that went lets go. `before` is the drawing as the edit found it. A drawing with no floor-plan master costs one look at its masters.
 pub(crate) fn follow(after: &mut Document, before: &Document) -> Result<(), Problem> {
     let masters = kinds::masters_of(after);
     if masters.is_empty() {
@@ -60,6 +68,7 @@ pub(crate) fn follow(after: &mut Document, before: &Document) -> Result<(), Prob
             hosted::let_go_of_gone(after, page, &masters);
             hosted::arrive(after, page, &moved, &masters)?;
             walls::redraw(after, page, &masters)?;
+            rooms::redraw(after, page, &masters)?;
             dims::refresh(after, page, &masters)?;
         }
     }

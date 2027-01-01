@@ -19,8 +19,6 @@ pub enum Feature {
     Pattern,
     /// A gradient this read cannot give a shape.
     Gradient,
-    /// An arrow or other marker on a line.
-    Marker,
     /// A link to something outside the SVG: a file or a web address in `use`, a paint or a style sheet.
     ExternalReference,
     /// A reference inside the SVG to an element that is not there or cannot be drawn.
@@ -51,7 +49,6 @@ impl Feature {
             Feature::Filter => "filter effects",
             Feature::Pattern => "pattern fills",
             Feature::Gradient => "this kind of gradient",
-            Feature::Marker => "line markers",
             Feature::ExternalReference => "links to outside files",
             Feature::BrokenReference => "references to missing parts",
             Feature::StyleTransform => "style sheet transforms",

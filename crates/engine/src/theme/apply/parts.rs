@@ -75,6 +75,7 @@ pub(in crate::theme) fn add_theme_part(doc: &mut Document, bytes: &[u8]) -> Resu
     let part = (1..)
         .map(|n: u32| format!("theme{n}.xml"))
         .find(|name| !taken.contains(name))
+        // i18n: A part is one of the files that together make a drawing or stencil file.
         .ok_or_else(|| Problem::failed("no theme part name is left"))?;
     doc.themes.push(Arc::new(read_theme_part(&part, bytes)));
     Ok(true)

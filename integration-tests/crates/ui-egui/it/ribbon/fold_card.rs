@@ -11,7 +11,7 @@ use egui_kittest::kittest::Queryable;
 use serde_json::json;
 
 use crate::edit::text::editing::{frame_of, key, shape_ids, type_text};
-use crate::features::operations::operations::{developer_window, two_squares, undo_steps};
+use crate::features::operations::operations::{developer_window, stroke, two_squares, undo_steps};
 use crate::support::{Rest, TempDir, Window, click, elements_named, run_command};
 
 const FOLD_SHAPE_DESIGN: &str = "ribbon.Developer.fold.GroupShapeDesign";
@@ -94,24 +94,24 @@ fn the_operations_menu_opens_from_the_folded_shape_design_card_and_union_runs() 
     }
 }
 
-/// A click on an entry that cannot run (Union of one shape) runs nothing and closes the menu, as any click inside a menu does, and leaves the card to work in; the
-/// menu then opens again and Fragment runs from it.
+/// A click on an entry that cannot run (Union of a line, which has no fill area) runs nothing and closes the menu, as any click inside a menu does, and leaves the card to work in; the
+/// menu then opens again and Combine runs from it.
 #[test]
 fn a_quiet_entry_in_the_menu_of_a_card_runs_nothing_and_leaves_the_card() {
     let dir = TempDir::new("fold-ops-quiet");
-    let mut w = window_on(&dir, "Developer", 480.0);
+    let mut w = developer_window(&dir, &stroke(1, (3.0, 3.0), (5.0, 5.0)), [480.0, 700.0]);
     run_command(&mut w, "edit.select", json!({"ids": [1]}));
     hit(&mut w, FOLD_SHAPE_DESIGN);
     hit(&mut w, "ribbon.Developer.OperationsMenu");
-    assert!(w.state().element("menu.ShapesObjectUnion").is_some_and(|e| !e.enabled), "one shape is selected: Union is quiet");
+    assert!(w.state().element("menu.ShapesObjectUnion").is_some_and(|e| !e.enabled), "a line is selected: Union is quiet");
     let revision = w.state().session().revision();
     hit(&mut w, "menu.ShapesObjectUnion");
     assert_eq!(w.state().session().revision(), revision, "a quiet row runs nothing");
     assert_eq!(menu_parts(&w), 0, "the click closed the menu");
     assert!(drawn(&w, "ribbon.Developer.OperationsMenu"), "and the card is there to open it again");
     hit(&mut w, "ribbon.Developer.OperationsMenu");
-    hit(&mut w, "menu.ShapesObjectFragment");
-    assert_ne!(w.state().session().revision(), revision, "Fragment ran from the second opening");
+    hit(&mut w, "menu.ShapesObjectCombine");
+    assert_ne!(w.state().session().revision(), revision, "Combine ran from the second opening");
     assert!(!drawn(&w, "ribbon.Developer.OperationsMenu"), "and closed the card");
     assert_eq!(w.state().ui_panics(), 0);
 }

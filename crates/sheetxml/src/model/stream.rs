@@ -97,7 +97,8 @@ impl Encoder<'_> {
 
     /// A master as a stream of the children of its root ([`Encoder::page_stream`]).
     pub(super) fn master_stream(&mut self, m: &Master, cap: Option<ChildCap>, sink: &mut dyn PartSink) -> Result<u64, CodecError> {
-        let Master { id, name, name_u, unique_id, pattern_flags, rel_id, icon, sheet, shapes, connects, raw, passthrough, ext, part_name } = m;
+        let Master { id, name, name_u, unique_id, pattern_flags, rel_id, icon, sheet, shapes, connects, raw, passthrough, ext, part_name, mark: _ } =
+            m;
         self.begin_part();
         self.units = self.units_of(std::iter::once(sheet), &[shapes]);
         let native = ext.get().map(|d| &d.native);

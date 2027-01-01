@@ -100,9 +100,15 @@ impl Change {
 
     /// A formula of a custom shape: the size it names is the one on paper, whichever the file is in.
     pub(super) fn formula(self, text: &str) -> Option<String> {
+        self.formula_beside(text, (false, false))
+    }
+
+    /// [`Change::formula`] of a shape whose view box has sides that are the frame's (`width`, `height`): along those the size is the box's own number, which is on paper whatever the lengths of the
+    /// frame are, so its name stays as it is.
+    pub(super) fn formula_beside(self, text: &str, (width, height): (bool, bool)) -> Option<String> {
         let Scale { paper, drawing } = self.scale;
         let mut out = text.to_owned();
-        for size in SIZES {
+        for (size, _) in SIZES.into_iter().zip([width, height]).filter(|(_, is_the_boxes)| !is_the_boxes) {
             let on_paper = format!("({size}*{paper}/{drawing})");
             out = match self.way {
                 Way::ToDrawing => each_name(&out, size, &on_paper),
@@ -166,14 +172,14 @@ fn number_length(text: &str) -> usize {
     end
 }
 
-/// `text` with `put` in place of each `name` that is no part of a longer one.
+/// `text` with `put` in place of each `name` that is no part of a longer one, nor the name of an equation (`?name`), which is the file's own whatever it is named.
 fn each_name(text: &str, name: &str, put: &str) -> String {
     let of_name = |c: char| c.is_ascii_alphanumeric() || c == '_';
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     while let Some((before, after)) = rest.split_once(name) {
         out.push_str(before);
-        let alone = !out.ends_with(of_name) && !after.starts_with(of_name);
+        let alone = !out.ends_with(of_name) && !out.ends_with('?') && !after.starts_with(of_name);
         out.push_str(if alone { put } else { name });
         rest = after;
     }

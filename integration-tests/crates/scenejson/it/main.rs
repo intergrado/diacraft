@@ -12,8 +12,8 @@ mod corrections;
 mod geometry;
 mod groups;
 mod identity;
+mod look;
 mod repairs;
-mod styles;
 mod support;
 mod text;
 

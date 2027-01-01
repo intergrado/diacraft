@@ -299,3 +299,42 @@ fn a_themed_drawing_of_the_marker_cells_of_a_theme_style_reports_no_unanswered_c
     let pic = draw(&doc);
     assert_eq!(pic.r.count(SkipKind::ThemeUnanswered), 0, "{:?}", pic.r.skipped);
 }
+
+/// What an instance of a master reads in `FillForegnd` where the master's cell holds `formula` and a saved `#abcdef`, and what the same formula with no saved value reads on a plain shape of the
+/// same Quick Style cells beside it: both on the themed page.
+fn beside_a_saved_value(formula: &str) -> (String, String) {
+    let styled = |sb: ShapeBuilder| quick(sb, &[("QuickStyleFillColor", "2"), ("QuickStyleFillMatrix", "3")]);
+    let master_shape = rect(5, 0.0, 0.0, 2.0, 2.0).set(direct("FillForegnd"), call(formula, "#abcdef"));
+    let control = follows_page(styled(rect(2, 3.0, 1.0, 0.5, 0.5))).set(direct("FillForegnd"), Cell::with_formula(formula, None));
+    let page = themed_page().shape(styled(instance())).shape(control);
+    let doc = themed_doc(base().master(1, master_of(master_shape)).page(1, page).build());
+    let control_sheet = SheetRef::Shape(ShapeRef::top(Owner::Page(1), 1));
+    (hex(&doc, &shape_sheet(), direct("FillForegnd")), hex(&doc, &control_sheet, direct("FillForegnd")))
+}
+
+#[test]
+fn a_masters_saved_value_beside_isthemed_is_not_the_instances() {
+    let (instance, control) = beside_a_saved_value("IF(ISTHEMED(),RGB(1,2,3),RGB(4,5,6))");
+    assert_eq!((instance.as_str(), control.as_str()), ("#010203", "#010203"));
+}
+
+#[test]
+fn a_masters_saved_value_beside_themecbv_is_not_the_instances() {
+    let (instance, control) = beside_a_saved_value("THEMECBV(RGB(200,100,50),2)");
+    assert_ne!(control, "#abcdef");
+    assert_eq!(instance, control);
+}
+
+#[test]
+fn a_masters_saved_value_beside_theme_is_not_the_instances() {
+    let (instance, control) = beside_a_saved_value(r#"THEME("FillColor")"#);
+    assert_ne!(control, "#abcdef");
+    assert_eq!(instance, control);
+}
+
+#[test]
+fn a_masters_saved_value_beside_themeprop_is_not_the_instances() {
+    let (instance, control) = beside_a_saved_value(r#"IF(THEMEPROP("Embellishment")=2,RGB(1,2,3),RGB(4,5,6))"#);
+    assert_ne!(control, "#abcdef");
+    assert_eq!(instance, control);
+}

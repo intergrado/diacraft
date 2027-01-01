@@ -3,7 +3,7 @@
 
 use diacraft_fonts::FontDb;
 use diacraft_fonts::synth::SynthFont;
-use diacraft_text::{BlockFormat, CharFormat, DecorationKind, Laid, Note, ParaFormat, Rgba, TabStop, lay_out, limits};
+use diacraft_text::{BlockFormat, CharFormat, DecorationKind, Laid, Note, ParaFormat, Rgba, Run, TabStop, lay_out, limits};
 
 use crate::{baselines, cf, close, db, em_db, gids, glyph_count, lay_text, left, pt, run};
 
@@ -146,11 +146,11 @@ fn a_tab_is_part_of_the_width_of_its_line() {
 #[test]
 fn nothing_breaks_straight_after_a_tab_so_a_tabbed_word_is_cut_in_the_word() {
     // `aa`, a tab to 0.5, then eight letters: 1.3 in a measure of 1.0. A break after the tab would give `aa<tab>` and `bbbbbbbb`;
-    // breaking only at spaces gives a line cut inside the word.
+    // the tab goes with its word to the next line, and the word is cut inside it there.
     let block = BlockFormat { default_tab_stop: 0.5, ..top_block() };
     let laid = lay_text(&em_db(), "aa\tbbbbbbbb", &tenth(), &left(), &block, Some(1.0));
-    assert_eq!(laid.lines.len(), 2);
-    assert_eq!(laid.lines[0].chars, 0..8, "five letters after the tab stay on the first line");
+    let chars: Vec<_> = laid.lines.iter().map(|l| l.chars.clone()).collect();
+    assert_eq!(chars, [0..2, 2..8, 8..11]);
 }
 
 #[test]
@@ -279,19 +279,20 @@ fn a_block_as_wide_as_its_text_aligns_the_text_within_its_own_width_with_the_ind
 }
 
 #[test]
-fn a_space_in_a_bigger_run_at_the_end_of_a_line_does_not_make_the_line_taller() {
-    // Nine letters at 0.1, a space of 0.2 that ends the first line, then more letters: the line box is the letters' (0.12).
+fn a_space_in_a_bigger_run_at_the_end_of_a_line_makes_that_line_taller_and_not_the_next() {
+    // Nine letters at 0.1, a space of 0.2 that ends the first line, then more letters: the space counts on the line it ends, 1.2 times 0.2.
     let db = em_db();
     let (small, big) = (tenth(), CharFormat { size: 0.2, ..tenth() });
     let runs = [run("aaaaaaaaa", &small, &left()), run(" ", &big, &left()), run("bbbb", &small, &left())];
     let laid = lay_out(&runs, &top_block(), Some(1.0), &db);
     assert_eq!(laid.lines.len(), 2);
-    close(laid.lines[0].height, 0.12);
+    close(laid.lines[0].height, 0.24);
+    close(laid.lines[1].height, 0.12);
 }
 
 #[test]
 fn a_line_of_only_spaces_takes_its_height_from_the_spaces_and_not_from_the_line_feed() {
-    // `   ` at 24 points and a line feed at 12: the paragraph is empty after trimming, and it is the spaces that size it.
+    // `   ` at 24 points and a line feed at 12: the paragraph is empty after trimming, and it is the spaces that size it, as the larger.
     let db = em_db();
     let (small, big) = (cf("Em", 12.0), cf("Em", 24.0));
     let laid = lay_out(&[run("   ", &big, &left()), run("\n", &small, &left())], &top_block(), Some(2.0), &db);
@@ -343,20 +344,20 @@ fn only_the_first_64_tab_stops_are_read() {
 }
 
 #[test]
-fn indentation_between_markers_is_the_files_own_only_with_a_line_feed_and_a_space_and_tabs_count() {
+fn blanks_tabs_and_line_breaks_in_a_run_of_their_own_are_text() {
     let db = em_db();
     let c = tenth();
-    let width = |stretch: &str| {
-        let laid = lay_out(&[run("a", &c, &left()), run(stretch, &c, &left()), run("b", &c, &left())], &top_block(), Some(5.0), &db);
-        (laid.lines.len(), laid.lines.iter().map(|l| l.width).fold(0.0, f64::max))
+    let drawn = |runs: &[Run]| {
+        let laid = lay_out(runs, &top_block(), Some(5.0), &db);
+        laid.lines.iter().map(|l| (l.width, l.height)).collect::<Vec<_>>()
     };
-    // Spaces alone are text: two spaces between the letters.
-    assert_eq!(width("  "), (1, 0.4));
-    // A line feed with a tab and a space is the file's indentation, and draws nothing.
-    assert_eq!(width("\n\t  "), (1, 0.2));
-    assert_eq!(width("\n "), (1, 0.2));
-    // A line feed alone is a paragraph end.
-    assert_eq!(width("\n").0, 2);
+    let stretches = ["  ", " \n", "  \n", "\n ", " \n ", "\n \n", "\n    ", "\n\t", " \n\t", "\n\t  ", "\n"];
+    for stretch in stretches {
+        let apart = drawn(&[run("a", &c, &left()), run(stretch, &c, &left()), run("b", &c, &left())]);
+        let together = drawn(&[run(&format!("a{stretch}b"), &c, &left())]);
+        assert_eq!(apart, together, "{stretch:?}");
+        assert_eq!(apart.len(), 1 + stretch.matches('\n').count(), "{stretch:?}");
+    }
 }
 
 #[test]
@@ -532,7 +533,7 @@ fn a_tab_on_a_bulleted_first_line_starts_from_where_its_text_starts() {
     // `b` is at 0.5. Starting the pen at the bullet's place would send it to 0.75.
     let marks = SynthFont::new("Marks").chars("\u{2022}", 1000);
     let d = db(&[SynthFont::new("Em").ascii(1000), marks]);
-    let p = ParaFormat { bullet: 1, tabs: vec![TabStop { position: 0.5, alignment: 0 }], ..left() };
+    let p = ParaFormat { bullet: 1, text_pos_after_bullet: 0.25, tabs: vec![TabStop { position: 0.5, alignment: 0 }], ..left() };
     let laid = lay_text(&d, "a\tb", &tenth(), &p, &top_block(), Some(5.0));
     let x: Vec<f64> = laid.lines[0].runs.iter().flat_map(|r| r.glyphs.iter().map(|g| g.x)).collect();
     close(x[0], 0.25);
@@ -562,7 +563,7 @@ fn a_background_needs_text_to_hug_and_takes_in_the_bullet() {
     let laid = lay_text(&d, "ab", &tenth(), &p, &b, Some(2.0));
     let bg = laid.background.unwrap();
     close(bg.rect.x0, 0.0);
-    close(bg.rect.x1, 0.25 + 0.2);
+    close(bg.rect.x1, 0.5 + 0.2);
 }
 
 #[test]

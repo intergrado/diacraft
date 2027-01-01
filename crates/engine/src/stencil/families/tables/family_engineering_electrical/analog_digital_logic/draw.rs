@@ -182,16 +182,18 @@ pub(in crate::stencil) fn flip_flop(c: &mut Cv) {
     let cell = (w * 0.22, h * 0.18);
     let kind = c.prop("SubType");
     let not = |v: &str| format!("NOT(STRSAME({kind},\"{v}\"))");
-    let (top, low, mid) = (c.pt(0).1, c.pt(2).1, c.pt(1).1);
-    c.word_when(&not("RS Flop-flop"), "S", (x0 + w * 0.12, top), cell, pt);
-    c.word_when(&not("RS Flop-flop"), "R", (x0 + w * 0.12, low), cell, pt);
-    c.word_when(&not("JK Flip-flop"), "J", (x0 + w * 0.12, top), cell, pt);
-    c.word_when(&not("JK Flip-flop"), "K", (x0 + w * 0.12, low), cell, pt);
-    c.word_when(&format!("AND({},{})", not("D Flip-flop"), not("Latch Flip-flop")), "D", (x0 + w * 0.12, top), cell, pt);
-    c.word_when(&not("Latch Flip-flop"), "L", (x0 + w * 0.12, mid), cell, pt);
-    c.word("Q", (x1 - w * 0.12, top), cell, pt);
-    c.word("Q", (x1 - w * 0.12, low), cell, pt);
-    let bar = (x1 - w * 0.12, low + h * 0.07);
+    // The letters stand inside the box, clear of its sides, top and bottom.
+    let (left, right) = (x0 + w * 0.15, x1 - w * 0.15);
+    let (top, low, mid) = (c.pt(0).1.min(h * 0.8), c.pt(2).1.max(h * 0.22), c.pt(1).1);
+    c.word_when(&not("RS Flop-flop"), "S", (left, top), cell, pt);
+    c.word_when(&not("RS Flop-flop"), "R", (left, low), cell, pt);
+    c.word_when(&not("JK Flip-flop"), "J", (left, top), cell, pt);
+    c.word_when(&not("JK Flip-flop"), "K", (left, low), cell, pt);
+    c.word_when(&format!("AND({},{})", not("D Flip-flop"), not("Latch Flip-flop")), "D", (left, top), cell, pt);
+    c.word_when(&not("Latch Flip-flop"), "L", (left, mid), cell, pt);
+    c.word("Q", (right, top), cell, pt);
+    c.word("Q", (right, low), cell, pt);
+    let bar = (right, low + h * 0.13);
     c.line(&[(bar.0 - w * 0.05, bar.1), (bar.0 + w * 0.05, bar.1)]);
 }
 

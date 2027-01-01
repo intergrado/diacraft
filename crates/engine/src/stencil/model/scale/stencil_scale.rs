@@ -17,10 +17,16 @@ pub(crate) struct StencilScale {
 }
 
 impl StencilScale {
-    /// The row's entry for the master `local` (its id within the stencil).
+    /// The row's entry for the master `local` (its id within the stencil), not counting an entry of one stencil of the row.
     pub(crate) fn master(&self, local: &str) -> Option<&'static MasterScale> {
         let masters: &'static [MasterScale] = self.masters;
-        masters.iter().find(|m| same_key(m.master, local))
+        masters.iter().find(|m| m.only.is_none() && same_key(m.master, local))
+    }
+
+    /// The row's entry for `local` of `stencil`: one made for that stencil, else the row's own.
+    pub(crate) fn master_in(&self, stencil: &str, local: &str) -> Option<&'static MasterScale> {
+        let masters: &'static [MasterScale] = self.masters;
+        masters.iter().find(|m| m.only.is_some_and(|only| only == stencil) && same_key(m.master, local)).or_else(|| self.master(local))
     }
 }
 

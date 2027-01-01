@@ -4,6 +4,8 @@
 
 use diacraft_doc::Document;
 use diacraft_engine::EngineError;
+use diacraft_engine::stencil::MasterSpec;
+use diacraft_testkit_base::parts::Part;
 use serde_json::{Value, json};
 
 use crate::io::formats::odgfile::odg_file::{assert_reopens_as_saved, assert_saves_again_as_no_edit, four, save};
@@ -12,54 +14,63 @@ use crate::run;
 use crate::stencil::families::stencils2_support::{assert_reads_back_as_made, assert_reads_back_within, reopened};
 use crate::support::odg_build::{Dir, content_of, id_of, open_drawing};
 
-/// All 157 masters of the first seven stencils: dropped on their own into a drawing of four rectangles, saved (the save says nothing, but for an outline written as a rectangle for other
-/// programs), read back and compared, and saved again as no edit.
+/// The masters of the first seven stencils that drop as shapes of their own, each with the id of its stencil.
+fn masters_of_the_first_seven() -> impl Iterator<Item = (&'static str, &'static MasterSpec)> {
+    let stencils = diacraft_engine::stencil::stencils().iter().take(7);
+    stencils.flat_map(|stencil| stencil.masters().iter().filter(|m| !m.makes_structure()).map(move |master| (stencil.id, master)))
+}
+
+/// What the two sweeps below share out: the masters they hold, each once.
 #[test]
-fn each_of_the_fifty_masters_is_saved_reads_back_as_the_session_had_it_and_saves_again_as_no_edit() {
-    let mut count = 0;
-    let mut approximated = Vec::new();
-    for stencil in diacraft_engine::stencil::stencils().iter().take(7) {
-        for master in stencil.masters().iter().filter(|m| !m.makes_structure()) {
-            count += 1;
-            let key = format!("{}/{}", stencil.id, master.id);
-            let dir = Dir::new();
-            let mut s = open_drawing(&dir, &four());
-            let dropped = run(&mut s, "shape.drop", json!({ "master": master.id, "stencil": stencil.id, "page": 0, "x": 4.0, "y": 2.0 }));
-            assert!(dropped.get("warnings").is_none(), "{key}: a drop into an .odg warns of nothing: {dropped}");
-            let saved = match s.execute("file.save", &json!({})) {
-                Ok(saved) => saved,
-                Err(EngineError::Failed { msg, .. }) => panic!("{key}: the save was refused: {msg}"),
-                Err(other) => panic!("{key}: {other:?}"),
-            };
-            assert_eq!(saved["edited"], true, "{key}");
-            let said: Vec<&str> = saved["warnings"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
-            if !said.is_empty() {
-                // A position's words show fields, which a save in place writes as the text they show, and says so (the fields stay Shape Data in DiaCraft's data): two on a position
-                // (the title on the group, the name on its `name` member), one on the Staff (its name).
-                let fields = key.starts_with("orgchart/")
-                    && said.len() == 1
-                    && (said[0].contains("new fields written as the text they show") || said[0].contains("1 new field written as the text it shows"));
-                assert!(fields || (said.len() == 1 && said[0].contains("outline that is written as a rectangle")), "{key}: {said:?}");
-                if !fields {
-                    approximated.push(key.clone());
-                }
-            }
-            let again = reopened(&dir);
-            assert_eq!(again.document().unwrap().pages.get(0).unwrap().shapes.len(), 5, "{key}: the four rectangles and the shape");
-            assert_reads_back_as_made(s.document().unwrap(), again.document().unwrap(), 4, &key);
-            // The shape keeps its link to its master, the file carries the master, and the shape's own sections are all it resolves.
-            assert_link_holds(s.document().unwrap(), again.document().unwrap(), 4, &key);
-            assert_reopens_as_saved(&dir, &mut s, "a.odg", 0);
-            assert_saves_again_as_no_edit(&dir, &mut s, "a.odg");
-        }
-    }
+fn the_first_seven_stencils_hold_a_hundred_and_fifty_seven_masters_that_drop_on_their_own() {
     // The Cross-Functional stencil's four lanes and separators make or join a structure and are left out; its three hidden parts drop as shapes of their own.
     // Basic Shapes holds 58 masters and Decorative Shapes 19. The Outline family's 15 masters.
-    assert_eq!(count, 157, "a hundred and fifty-seven masters in seven stencils");
+    assert_eq!(masters_of_the_first_seven().count(), 157, "a hundred and fifty-seven masters in seven stencils");
+}
+
+/// All 157 masters of the first seven stencils: dropped on their own into a drawing of four rectangles, saved (the save says nothing, but for an outline written as a rectangle for other
+/// programs), read back and compared, and saved again as no edit.
+fn each_of_the_fifty_masters_is_saved_reads_back_as_the_session_had_it_and_saves_again_as_no_edit(part: Part) {
+    let mut approximated = Vec::new();
+    for (stencil, master) in part.of(masters_of_the_first_seven()) {
+        let key = format!("{stencil}/{}", master.id);
+        let dir = Dir::new();
+        let mut s = open_drawing(&dir, &four());
+        let dropped = run(&mut s, "shape.drop", json!({ "master": master.id, "stencil": stencil, "page": 0, "x": 4.0, "y": 2.0 }));
+        assert!(dropped.get("warnings").is_none(), "{key}: a drop into an .odg warns of nothing: {dropped}");
+        let saved = match s.execute("file.save", &json!({})) {
+            Ok(saved) => saved,
+            Err(EngineError::Failed { msg, .. }) => panic!("{key}: the save was refused: {msg}"),
+            Err(other) => panic!("{key}: {other:?}"),
+        };
+        assert_eq!(saved["edited"], true, "{key}");
+        let said: Vec<&str> = saved["warnings"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
+        if !said.is_empty() {
+            // A position's words show fields, which a save in place writes as the text they show, and says so (the fields stay Shape Data in DiaCraft's data): two on a position
+            // (the title on the group, the name on its `name` member), one on the Staff (its name).
+            let fields = key.starts_with("orgchart/")
+                && said.len() == 1
+                && (said[0].contains("new fields written as the text they show") || said[0].contains("1 new field written as the text it shows"));
+            assert!(fields || (said.len() == 1 && said[0].contains("outline that is written as a rectangle")), "{key}: {said:?}");
+            if !fields {
+                approximated.push(key.clone());
+            }
+        }
+        let again = reopened(&dir);
+        assert_eq!(again.document().unwrap().pages.get(0).unwrap().shapes.len(), 5, "{key}: the four rectangles and the shape");
+        assert_reads_back_as_made(s.document().unwrap(), again.document().unwrap(), 4, &key);
+        // The shape keeps its link to its master, the file carries the master, and the shape's own sections are all it resolves.
+        assert_link_holds(s.document().unwrap(), again.document().unwrap(), 4, &key);
+        assert_reopens_as_saved(&dir, &mut s, "a.odg", 0);
+        assert_saves_again_as_no_edit(&dir, &mut s, "a.odg");
+    }
     // Every master's outline is written as the path it draws: the arcs of the rounded and curved ones as `A` and `W`, and a part that is not filled or not stroked in a set
     // of its own.
     assert!(approximated.is_empty(), "the masters written as a rectangle for other programs: {approximated:?}");
 }
+diacraft_testkit_base::in_parts!(
+    each_of_the_fifty_masters_is_saved_reads_back_as_the_session_had_it_and_saves_again_as_no_edit: part_1, part_2, part_3, part_4
+);
 
 /// Gane-Sarson's Process (rounded corners, four arcs) and Data Store (one open path with no fill) are written as the outlines they draw: no note says a rectangle
 /// stands in, the path of Data Store is its open three sides in a set with `F` (the right side left open), and the path of Process is its four sides and four arcs, each counterclockwise as seen, closed.
@@ -154,54 +165,53 @@ fn a_data_flow_between_two_shapes_with_a_label_keeps_its_arrow_its_label_and_its
 
 /// Each master, edited before its first save (a fill) and after it (moved and, but for the Data Flow, resized: a shape of the file that carries tier 2 is
 /// edited), is saved each time, read back as the session has it, and saved again as no edit.
-#[test]
-fn each_of_the_fifty_masters_is_edited_before_and_after_its_first_save_and_still_reads_back_as_the_session_has_it() {
-    for stencil in diacraft_engine::stencil::stencils().iter().take(7) {
-        for master in stencil.masters().iter().filter(|m| !m.makes_structure()) {
-            let key = format!("{}/{}", stencil.id, master.id);
-            let dir = Dir::new();
-            let mut s = open_drawing(&dir, &four());
-            let dropped = run(&mut s, "shape.drop", json!({ "master": master.id, "stencil": stencil.id, "page": 0, "x": 4.0, "y": 2.0 }));
-            let id = dropped["id"].as_u64().unwrap();
-            run(&mut s, "shape.format", json!({ "ids": [id], "fill": "#ffcc00" }));
-            save(&mut s);
-            let first = reopened(&dir);
-            assert_reads_back_as_made(s.document().unwrap(), first.document().unwrap(), 4, &format!("{key} before the edit"));
-            run(&mut s, "shape.move", json!({ "ids": [id], "dx": 1.5, "dy": 0.5 }));
-            // A line's resize is its ends' (a connector, or a figure drawn along its line): the frame of a two-dimensional shape is resized.
-            if !master.is_connector() {
-                let doc = s.document().unwrap().clone();
-                let frame = diacraft_engine::draw::shape_frame(&doc, doc.pages.get(0).unwrap().id, u32::try_from(id).unwrap()).unwrap();
-                let (w, h) = (frame.width * 1.25, frame.height * 0.75);
-                if frame.height == 0.0 {
-                    // A line has no height to resize: it is made longer.
-                    run(&mut s, "shape.set_length", json!({ "id": id, "length": w }));
-                } else {
-                    // A master locked in both width and height (the CFF Container, a hidden part of a structure) is not sized, which is refused in words:
-                    // its move is the edit then.
-                    let locked = shown(s.document().unwrap(), 0, 4, "LockWidth") > 0.0 && shown(s.document().unwrap(), 0, 4, "LockHeight") > 0.0;
-                    let resized = s.execute(
-                        "shape.resize",
-                        &json!({ "id": id, "x": frame.pin_x - w / 2.0, "y": frame.pin_y - h / 2.0, "width": w, "height": h }),
+fn each_of_the_fifty_masters_is_edited_before_and_after_its_first_save_and_still_reads_back_as_the_session_has_it(part: Part) {
+    for (stencil, master) in part.of(masters_of_the_first_seven()) {
+        let key = format!("{stencil}/{}", master.id);
+        let dir = Dir::new();
+        let mut s = open_drawing(&dir, &four());
+        let dropped = run(&mut s, "shape.drop", json!({ "master": master.id, "stencil": stencil, "page": 0, "x": 4.0, "y": 2.0 }));
+        let id = dropped["id"].as_u64().unwrap();
+        run(&mut s, "shape.format", json!({ "ids": [id], "fill": "#ffcc00" }));
+        save(&mut s);
+        let first = reopened(&dir);
+        assert_reads_back_as_made(s.document().unwrap(), first.document().unwrap(), 4, &format!("{key} before the edit"));
+        run(&mut s, "shape.move", json!({ "ids": [id], "dx": 1.5, "dy": 0.5 }));
+        // A line's resize is its ends' (a connector, or a figure drawn along its line): the frame of a two-dimensional shape is resized.
+        if !master.is_connector() {
+            let doc = s.document().unwrap().clone();
+            let frame = diacraft_engine::draw::shape_frame(&doc, doc.pages.get(0).unwrap().id, u32::try_from(id).unwrap()).unwrap();
+            let (w, h) = (frame.width * 1.25, frame.height * 0.75);
+            if frame.height == 0.0 {
+                // A line has no height to resize: it is made longer.
+                run(&mut s, "shape.set_length", json!({ "id": id, "length": w }));
+            } else {
+                // A master locked in both width and height (the CFF Container, a hidden part of a structure) is not sized, which is refused in words:
+                // its move is the edit then.
+                let locked = shown(s.document().unwrap(), 0, 4, "LockWidth") > 0.0 && shown(s.document().unwrap(), 0, 4, "LockHeight") > 0.0;
+                let resized =
+                    s.execute("shape.resize", &json!({ "id": id, "x": frame.pin_x - w / 2.0, "y": frame.pin_y - h / 2.0, "width": w, "height": h }));
+                if let Err(e) = resized {
+                    assert!(
+                        locked && e.to_string().contains("is locked against sizing"),
+                        "{key}: a master locked in width {locked} was not sized: {e}"
                     );
-                    if let Err(e) = resized {
-                        assert!(
-                            locked && e.to_string().contains("is locked against sizing"),
-                            "{key}: a master locked in width {locked} was not sized: {e}"
-                        );
-                    } else {
-                        assert!(!locked, "{key}: a master locked in both width and height was sized");
-                    }
+                } else {
+                    assert!(!locked, "{key}: a master locked in both width and height was sized");
                 }
             }
-            let saved = save(&mut s);
-            assert_eq!(saved["edited"], true, "{key}: the edit is saved");
-            let second = reopened(&dir);
-            assert_reads_back_as_made(s.document().unwrap(), second.document().unwrap(), 4, &format!("{key} after the edit"));
-            assert_saves_again_as_no_edit(&dir, &mut s, "a.odg");
         }
+        let saved = save(&mut s);
+        assert_eq!(saved["edited"], true, "{key}: the edit is saved");
+        let second = reopened(&dir);
+        assert_reads_back_as_made(s.document().unwrap(), second.document().unwrap(), 4, &format!("{key} after the edit"));
+        assert_saves_again_as_no_edit(&dir, &mut s, "a.odg");
     }
 }
+diacraft_testkit_base::in_parts!(
+    each_of_the_fifty_masters_is_edited_before_and_after_its_first_save_and_still_reads_back_as_the_session_has_it:
+        part_1, part_2, part_3, part_4, part_5
+);
 
 /// A connector made with free ends (what `connector.add` does with two places), saved and then moved by itself: its route (`svg:d`, in the page's coordinates)
 /// is written where it went and not left where it was. The Data Flow master is a connector of the same kind.

@@ -9,4 +9,5 @@ pub mod patch;
 pub mod price;
 pub mod read;
 
+pub(crate) mod cell_places;
 pub(crate) mod orders;

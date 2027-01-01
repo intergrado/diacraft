@@ -9,12 +9,14 @@
 //! One file has one scale in its settings. A drawing whose pages have more than one is written in its own lengths, and says none.
 
 mod attributes;
+mod boxes;
 mod change;
 mod decimal;
 mod edits;
 mod held;
 mod in_force;
 mod items;
+mod old_body;
 mod part;
 mod save;
 mod scale;
@@ -22,6 +24,7 @@ mod scopes;
 mod shared;
 
 pub use save::write_counted;
+pub use shared::drawing_inches_per_paper_inch;
 
 use std::borrow::Cow;
 
@@ -31,7 +34,7 @@ use diacraft_container::zip::ArchiveWriter;
 use self::change::Change;
 use crate::package::read_archive;
 use crate::{Form, Limits, OdgError};
-pub(crate) use in_force::{InForce, of_paper, on_paper, on_paper_read, steps_in_a_hundredth};
+pub(crate) use in_force::{InForce, made_has_a_scale, of_paper, of_paper_made, on_own_paper, on_paper, on_paper_read, steps_in_a_hundredth};
 pub(crate) use scale::{Scale, Way};
 
 /// The part that says the scale.
@@ -98,7 +101,7 @@ pub(crate) fn settings_saying(part: &[u8], scale: Option<Scale>, limits: &Limits
 
 /// The file in `bytes` with what `change` makes of its settings and of its two drawn parts, each given with its name, or of a flat drawing whole, whose name is empty. Every other entry is
 /// copied as it is.
-fn remade(
+pub(crate) fn remade(
     bytes: &[u8],
     limits: &Limits,
     work: &mut Work,

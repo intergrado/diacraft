@@ -1,8 +1,18 @@
 use super::*;
-use crate::MAX_COLUMNS;
+use crate::{Encoding, MAX_COLUMNS};
+use proptest::prelude::*;
+use proptest::test_runner::FileFailurePersistence;
+
+/// Fields that a spreadsheet splitting at tabs and line ends would run part of, and fields it would not.
+const BROKEN: [&str; 9] = ["a\t=1+2", "b\r\n @x", "c\n\n+SUM(A1)", "d\t\"=1", "e\nf", "g\t-5", "\t=1", "'=2+3", "h\t'=1"];
 
 pub(super) fn bom(text: &str) -> String {
     format!("\u{feff}{text}")
+}
+
+/// `text` as a UTF-16 little-endian file has it, after the mark `FF FE`.
+fn utf16(text: &str) -> Vec<u8> {
+    [0xff, 0xfe].into_iter().chain(text.encode_utf16().flat_map(u16::to_le_bytes)).collect()
 }
 
 #[test]
@@ -13,6 +23,69 @@ fn a_file_begins_with_the_byte_order_mark_and_every_record_ends_in_crlf() {
     let empty = Writer::new(Separator::Comma, 10).unwrap();
     assert_eq!((empty.records(), empty.byte_len()), (0, 3));
     assert_eq!(empty.finish().bytes, BYTE_ORDER_MARK);
+}
+
+#[test]
+fn a_utf16_file_begins_with_ff_fe_and_is_utf16_little_endian_throughout() {
+    let mut writer = Writer::new_utf16(Separator::Comma, 1 << 20).unwrap();
+    writer.record(&["Name", "Title"]).unwrap();
+    writer.record(&["Zo\u{eb} \u{1d49c}", "Costa, \"Rui\""]).unwrap();
+    writer.record(&["=1+2", "a\nb"]).unwrap();
+    let written = writer.finish();
+    let expected = "Name,Title\r\nZo\u{eb} \u{1d49c},\"Costa, \"\"Rui\"\"\"\r\n'=1+2,\"a\nb\"\r\n";
+    assert_eq!(written.bytes, utf16(expected));
+    assert_eq!((written.records, written.guarded, written.cut), (3, 1, 0));
+}
+
+#[test]
+fn a_utf16_field_is_guarded_after_a_tab_or_a_line_break_too() {
+    let mut writer = Writer::new_utf16(Separator::Comma, 1 << 20).unwrap();
+    writer.record(&BROKEN).unwrap();
+    let written = writer.finish();
+    let expected = "a\t'=1+2,\"b\r\n' @x\",\"c\n\n'+SUM(A1)\",\"d\t'\"\"=1\",\"e\nf\",g\t-5,'\t'=1,''=2+3,h\t''=1\r\n";
+    assert_eq!(written.bytes, utf16(expected));
+    assert_eq!(written.guarded, 7, "a field counts once, however many quotes it gets");
+    let table = crate::Source::open(crate::Format::Csv, &written.bytes).unwrap().table(0, false).unwrap();
+    let read: Vec<String> = table.rows[0].iter().map(|cell| unguarded_in(&cell.display(), Encoding::Utf16).into_owned()).collect();
+    assert_eq!(read, BROKEN);
+}
+
+#[test]
+fn a_utf8_field_is_not_guarded_after_a_tab_or_a_line_break() {
+    let mut writer = Writer::new(Separator::Comma, 1 << 20).unwrap();
+    writer.record(&["a\t=1+2", "c\n+1+1"]).unwrap();
+    let written = writer.finish();
+    assert_eq!(written.bytes, "\u{feff}a\t=1+2,\"c\n+1+1\"\r\n".as_bytes(), "a comma splits it, and the quotes hold the field together");
+    assert_eq!(written.guarded, 0);
+}
+
+#[test]
+fn unguarded_takes_back_the_quotes_after_tabs_and_line_breaks() {
+    let read = |text| unguarded_in(text, Encoding::Utf16).into_owned();
+    assert_eq!(read("x\t'=1"), "x\t=1");
+    assert_eq!(read("x\r\n' @y\n'=2"), "x\r\n @y\n=2");
+    assert_eq!(read("''=x"), "'=x", "the value's own quote stays");
+    // A quote before anything a spreadsheet would not run, or after no tab and no break, stays.
+    for text in ["x\t'-5", "x\t'kept", "x'=1", "x\n' ", "'kept", "'"] {
+        assert_eq!(read(text), text, "{text:?}");
+    }
+    // A UTF-8 file has its guard at the start of a field only.
+    assert_eq!(unguarded_in("x\t'=1", Encoding::Utf8), "x\t'=1");
+    assert_eq!(unguarded_in("'=1", Encoding::Utf8), "=1");
+}
+
+#[test]
+fn a_utf16_writer_counts_the_bytes_of_the_file_against_its_cap() {
+    // The mark, `a,b` and its CR LF, then `c,d` and its CR LF: two bytes a character.
+    let exact = utf16("a,b\r\nc,d\r\n").len();
+    let mut writer = Writer::new_utf16(Separator::Comma, exact).unwrap();
+    writer.record(&["a", "b"]).unwrap();
+    let before = writer.byte_len();
+    assert!(matches!(writer.record(&["c", "dd"]), Err(Error::Limit("file bytes"))));
+    assert_eq!((writer.byte_len(), writer.records()), (before, 1), "a refused record changes nothing");
+    writer.record(&["c", "d"]).unwrap();
+    assert_eq!(writer.finish().bytes, utf16("a,b\r\nc,d\r\n"));
+    assert!(matches!(Writer::new_utf16(Separator::Comma, 1), Err(Error::Limit("file bytes"))));
 }
 
 #[test]
@@ -110,4 +183,60 @@ fn records_have_the_header_s_width() {
     assert_eq!(writer.records(), 1);
     let wide = vec!["x"; MAX_COLUMNS + 1];
     assert!(matches!(Writer::new(Separator::Comma, 1 << 20).unwrap().record(&wide), Err(Error::Limit("columns"))));
+}
+
+#[test]
+fn unguarded_takes_back_the_quote_the_guard_put_and_no_other() {
+    let guarded = [
+        "=1+2",
+        "+SUM(A1)",
+        "-1+2",
+        "@cmd",
+        "\u{ff1d}1",
+        "\u{ff0b}1",
+        "\u{ff0d}1",
+        "\u{ff20}x",
+        "=a,b",
+        "-",
+        "+",
+        "\t1",
+        "\r2",
+        "\nx",
+        " =1+2",
+        "\u{a0}@x",
+        "\t -5+1",
+        "\u{3000}\u{ff1d}1",
+        "+351 21 000",
+    ];
+    for text in guarded {
+        assert_eq!(unguarded(&format!("'{text}")), text, "{text:?}");
+    }
+    // A text the guard leaves alone keeps a quote it has: a plain number, words, a quote alone, a second quote.
+    for text in ["'-5", "'+3.25", "' -5", "'", "'kept", "''=x", "'x =1", "plain", "", "=1+2", "-5"] {
+        assert_eq!(unguarded(text), text, "{text:?}");
+    }
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig { failure_persistence: Some(Box::new(FileFailurePersistence::WithSource("proptest-regressions"))), ..ProptestConfig::default() })]
+    #[test]
+    fn what_the_writer_guards_reads_back_as_it_was(text in "[ \t\r\n=+\\-@'a1.]{0,12}") {
+        prop_assume!(writer::would_run(&text));
+        let mut made = Writer::new(Separator::Comma, 1 << 20).unwrap();
+        made.record(&[text.as_str(), "x"]).unwrap();
+        let written = made.finish();
+        prop_assert_eq!(written.guarded, 1);
+        let read = crate::Source::open(crate::Format::Csv, &written.bytes).unwrap().table(0, false).unwrap();
+        let crate::Cell::Text(field) = &read.rows[0][0] else { panic!("a guarded text is a text") };
+        prop_assert_eq!(unguarded(field), text.as_str());
+    }
+
+    #[test]
+    fn what_a_utf16_writer_guards_reads_back_as_it_was(text in "[ \t\r\n=+\\-@'\"a1.]{0,12}") {
+        let mut made = Writer::new_utf16(Separator::Comma, 1 << 20).unwrap();
+        made.record(&[text.as_str(), "x"]).unwrap();
+        let read = crate::Source::open(crate::Format::Csv, &made.finish().bytes).unwrap().table(0, false).unwrap();
+        let got = read.rows[0][0].display().into_owned();
+        prop_assert_eq!(unguarded_in(&got, Encoding::Utf16), text.as_str());
+    }
 }

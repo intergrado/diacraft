@@ -9,7 +9,7 @@ use diacraft_engine::draw::connector_path;
 use serde_json::json;
 
 use crate::draw::shapes::edit::{doc, drop_shape, id_of, num};
-use crate::io::disk::vsdx_string_units::{entry, rewritten};
+use crate::io::disk::vsdx_words::vsdx_string_units::{entry, rewritten};
 use crate::support::odg_build::Dir;
 use crate::{blank_session, check_session, run, snapshot};
 
@@ -164,12 +164,15 @@ fn v3_a_second_end_let_go_at_the_place_of_the_row_takes_the_row() {
 }
 
 #[test]
-fn v4_a_place_on_a_box_is_refused_the_connector_itself_is_refused_and_a_target_with_no_point_glues_at_its_nearest_place() {
+fn v4_a_place_on_a_box_is_on_its_edge_the_connector_itself_is_refused_and_a_target_with_no_point_glues_at_its_nearest_place() {
     let (mut s, a, _b, c1, _d, c2) = world();
-    let before = snapshot(&s);
-    let refused =
-        s.execute("connector.reconnect", &json!({"id": c2, "end": "end", "target": {"id": a, "x": 2.0, "y": 6.0}})).unwrap_err().to_string();
-    assert!(refused.contains("a place is glued to on a connector or a line only"), "{refused}");
+    let (before, held) = (snapshot(&s), rows_of(doc(&s), a));
+    // A box has an edge and no path: the place goes to the edge nearest it.
+    run(&mut s, "connector.reconnect", json!({"id": c2, "end": "end", "target": {"id": a, "x": 2.3, "y": 6.4}}));
+    assert!(near_point(end_of(doc(&s), c2, "End"), (2.3, 6.5)), "{:?}", end_of(doc(&s), c2, "End"));
+    assert_eq!(rows_of(doc(&s), a).len(), held.len() + 1);
+    run(&mut s, "edit.undo", json!({}));
+    assert_eq!(snapshot(&s).document, before.document);
     let own = s.execute("connector.reconnect", &json!({"id": c2, "end": "end", "target": {"id": c2, "x": 3.0, "y": 4.0}})).unwrap_err().to_string();
     assert!(own.contains("own"), "{own}");
     assert_eq!(snapshot(&s).document, before.document, "nothing changed");
@@ -217,10 +220,10 @@ fn v6_a_connector_on_a_connector_follows_the_target_and_is_routed_in_the_same_st
     run(&mut s, "shape.move", json!({"ids": [b], "dx": 0.0, "dy": 1.0}));
     let d = doc(&s);
     let route = path_of(d, c1);
-    let expected = [(2.75, 6.0), (4.0, 6.0), (4.0, 7.0), (5.25, 7.0)];
+    let expected = [(2.75, 6.0), (2.9375, 6.0), (2.9375, 7.0), (5.25, 7.0)];
     assert!(route.len() == 4 && route.iter().zip(expected).all(|(r, e)| near_point(*r, e)), "{route:?}");
     // C2's end is at the share 0.1 of C1's new length (3.5): 0.35 in along it.
-    assert!(near_point(end_of(d, c2, "End"), (3.1, 6.0)), "{:?}", end_of(d, c2, "End"));
+    assert!(near_point(end_of(d, c2, "End"), (2.9375, 6.1625)), "{:?}", end_of(d, c2, "End"));
     // C2 was routed again: right angles all the way, from D to its end.
     let legs = path_of(d, c2);
     assert!(near_point(*legs.last().unwrap(), end_of(d, c2, "End")), "{legs:?}");
@@ -336,16 +339,15 @@ fn an_odg_takes_the_carried_glue_of_a_connector_end_only_with_the_place_of_the_e
     assert_eq!(glued(&dir.write("bare.odg", &without)), None, "a token with no place is not glue");
 }
 
-/// `connector.add`'s params doc: `{id, x, y}` is "a place on a connector or a line ... refused on any other shape": a box, a group and any shape whose path is closed are
-/// refused. Catches a closed rectangle whose `Geometry1.NoFill` is 1 (an outline with no fill, which is still closed) taken for a line: `takes_places` reads `NoFill` for an open path.
+/// A closed rectangle whose `Geometry1.NoFill` is 1 is an outline with no fill, which is still closed. Catches one taken for a line, whose place has a row of plain values that goes along
+/// a path and stays when the end leaves: `takes_places` reads `NoFill` for an open path. Its edge has a share of the box, as any box's has.
 #[test]
-fn a_place_on_a_closed_rectangle_with_no_fill_is_refused_as_on_any_box() {
+fn a_place_on_a_closed_rectangle_with_no_fill_is_on_its_edge_as_on_any_box() {
     let (mut s, a, _b, _c1, _d, _c2) = world();
     run(&mut s, "sheet.set_cell", json!({"page": 1, "id": a, "cell": "Geometry1.NoFill", "formula": "1"}));
-    let before = snapshot(&s);
-    let r = s.execute("connector.add", &json!({"from": {"x": 2.0, "y": 8.0}, "to": {"id": a, "x": 2.0, "y": 6.5}}));
-    assert!(r.is_err(), "a closed rectangle is no connector or line: {r:?}");
-    assert_eq!(snapshot(&s).document, before.document, "nothing changed");
+    run(&mut s, "connector.add", json!({"from": {"x": 2.0, "y": 8.0}, "to": {"id": a, "x": 2.3, "y": 6.5}}));
+    let added = rows_of(doc(&s), a).pop().unwrap();
+    assert_eq!(added.cell("Y").1.as_deref(), Some("Height*1"), "{added:?}");
 }
 
 /// A connector holds up to `MAX_ROWS` (4,096) points added by glue, and an end names one by its number (`{id, point}`). Catches a point past the first 256 that is refused as

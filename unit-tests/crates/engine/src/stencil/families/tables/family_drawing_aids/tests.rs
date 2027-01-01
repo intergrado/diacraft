@@ -2,6 +2,8 @@
 //! The behaviours' own tests (dimensions, title blocks, patterns, icon sets) are in `tests/`. Every test drives the public commands.
 
 mod behaviour;
+mod line_pieces;
+mod measure;
 mod vectors;
 
 use std::collections::BTreeMap;
@@ -224,11 +226,14 @@ fn sv1_dimensioning_architectural_lists_its_26_names_in_its_files_order() {
     for (id, name) in ARCHITECTURAL.iter().copied() {
         assert_eq!(crate::stencil::find_master_in(spec, name).map(|m| m.id), Some(id), "{name}");
     }
-    // Its own two are definitions of its own: another identity than the engineering masters of the same name.
-    for own in ["horizontal-baseline", "room-measure"] {
+    // Its own are definitions of its own: other identities than the engineering masters of the same name, on either kind of page.
+    let own: Vec<&str> = ARCHITECTURAL.iter().filter_map(|(id, _)| id.strip_prefix("dimensioning-architectural.")).collect();
+    assert_eq!(own.len(), 11, "the ten straight ones and Room measure");
+    for own in own {
         let arch = crate::stencil::find_master(&format!("dimensioning-architectural.{own}")).unwrap();
         let eng = crate::stencil::find_master(&format!("dimensioning-engineering.{own}")).unwrap();
-        assert_ne!(arch.guid(), eng.guid(), "{own}");
+        assert!(arch.identities().iter().all(|identity| !eng.identities().contains(identity)), "{own}");
+        assert_eq!(arch.identities().len(), if own == "room-measure" { 1 } else { 2 }, "{own}");
     }
 }
 
@@ -258,12 +263,15 @@ fn sv2_a_us_drawing_drops_a_master_at_its_us_size_where_one_is_known_and_else_at
         let mut s = drawing("us");
         let id = drop_at(&mut s, v.id, AT);
         let spec = crate::stencil::find_master(v.id).unwrap();
-        let want = match spec.catalog().map(|c| c.sizes) {
+        let metric = v.size_mm.map(|(w, h)| (w / MM_PER_INCH, h / MM_PER_INCH)).unwrap();
+        let read = crate::stencil::model::us_sizes::box_of(v.id, metric.1);
+        // The size read on a US page (held by the drop size table) wins.
+        let want = read.unwrap_or_else(|| match spec.catalog().map(|c| c.sizes) {
             // The page-sized masters take the page's size (S-R8): US Letter.
             _ if PAGE_SIZED.contains(&v.id) => (8.5, 11.0),
             Some(crate::stencil::meta::Sizes::Variants { us, .. }) => (us.width, us.height),
-            _ => v.size_mm.map(|(w, h)| (w / MM_PER_INCH, h / MM_PER_INCH)).unwrap(),
-        };
+            _ => metric,
+        });
         let got = (cell(&s, id, "Width"), cell(&s, id, "Height"));
         if (got.0 - want.0).abs() > 1e-6 || (got.1 - want.1).abs() > 1e-6 {
             wrong.push(format!("{}: {got:?} for {want:?}", v.id));
@@ -338,4 +346,50 @@ fn every_declared_menu_row_runs_once_in_one_undo_step() {
     }
     assert!(ran > 60, "{ran} rows ran");
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// The rows of the shape's `Geometry` section `ix`, as (type, x, y).
+fn geometry_rows(s: &Session, id: u32, ix: u32) -> Vec<(String, f64, f64)> {
+    let doc = s.document().unwrap();
+    let at = SheetRef::Shape(doc.find_shape(Owner::Page(1), id).unwrap());
+    let resolver = Resolver::new(doc);
+    let rows = resolver.effective_rows(&at, &diacraft_doc::SectionKey::new("Geometry", Some(ix))).expect("a Geometry section");
+    rows.iter()
+        .map(|row| {
+            let number =
+                |name: &str| row.cells.iter().find(|(n, _)| n.as_str() == name).and_then(|(_, r)| r.value.cell?.value.as_ref()?.number()).unwrap();
+            (row.row_type.as_deref().unwrap_or("").to_owned(), number("X"), number("Y"))
+        })
+        .collect()
+}
+
+#[test]
+fn the_ticks_of_the_three_measure_tools_stand_upright_at_each_tenth() {
+    for master in ["drawing-tools.measure-tool", "drawing-tools.horizontal-measure", "drawing-tools.vertical-measure"] {
+        let mut s = drawing("metric");
+        let id = drop_at(&mut s, master, AT);
+        let rows = geometry_rows(&s, id, 1);
+        let mut ticks = Vec::new();
+        for pair in rows.windows(2) {
+            let ((_, x0, y0), (kind, x1, y1)) = (&pair[0], &pair[1]);
+            if kind == "MoveTo" {
+                continue;
+            }
+            if (y1 - y0).abs() > 1e-9 {
+                assert!((x1 - x0).abs() < 1e-9, "{master}: a slanted stroke from ({x0}, {y0}) to ({x1}, {y1})");
+                if y1 > y0 {
+                    ticks.push((*x1, y1 - y0));
+                }
+            } else {
+                assert!(y0.abs() < 1e-9, "{master}: a level stroke off the tape at {y0}");
+            }
+        }
+        assert_eq!(ticks.len(), 11, "{master}: {ticks:?}");
+        let width = cell(&s, id, "Width");
+        for (k, (x, height)) in (0_u32..).zip(&ticks) {
+            let want = if k % 5 == 0 { 1.5 } else { 0.8 } / MM_PER_INCH;
+            assert!((x - width * f64::from(k) / 10.0).abs() < 1e-9, "{master}: tick {k} at {x}");
+            assert!((height - want).abs() < 1e-9, "{master}: tick {k} is {height} high");
+        }
+    }
 }

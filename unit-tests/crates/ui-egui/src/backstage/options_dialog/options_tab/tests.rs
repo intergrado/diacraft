@@ -15,5 +15,6 @@ fn the_list_is_the_one_the_specification_gives_and_the_built_sections_work() {
     assert_eq!(OptionsTab::from_name("advanced"), Some(OptionsTab::Advanced));
     assert_eq!(OptionsTab::from_name("General"), Some(OptionsTab::General));
     assert_eq!(OptionsTab::from_name("Proofing"), Some(OptionsTab::Proofing));
+    assert_eq!(OptionsTab::from_name("quick access toolbar"), Some(OptionsTab::QuickAccess));
     assert_eq!(OptionsTab::from_name("Accessibility"), None);
 }

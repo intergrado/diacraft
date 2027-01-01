@@ -20,7 +20,7 @@ pub(crate) struct KeptEnds {
 impl KeptEnds {
     /// The ends of the group whose own sheet is `sheet`: `None` for one that has none, and for one whose frame or ends are not numbers an entry can say.
     pub(crate) fn of(sheet: &Sheet) -> Option<KeptEnds> {
-        sheet.cell("BeginX")?;
+        sheet.cells.has_end("BeginX").then_some(())?;
         // An end of no number is the group's own cell, which its entry holds as it is.
         if own::END_CELLS.iter().any(|name| own::cell_number(sheet, name).is_none()) {
             return None;

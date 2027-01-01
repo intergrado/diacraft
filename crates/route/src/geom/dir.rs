@@ -1,5 +1,7 @@
 //! A way along an axis.
 
+use super::{EPS, Point};
+
 /// The four ways, in the order of [`Dir::index`].
 pub const DIRS: [Dir; 4] = [Dir::Right, Dir::Up, Dir::Left, Dir::Down];
 
@@ -48,6 +50,12 @@ impl Dir {
     /// Whether the way runs along the x axis.
     pub const fn is_level(self) -> bool {
         matches!(self, Dir::Right | Dir::Left)
+    }
+
+    /// Whether a route from `begin` to `end` whose first leg runs this way sets out against `flow`: the opposite way, where the end lies along the flow.
+    pub fn is_against(self, flow: Dir, begin: Point, end: Point) -> bool {
+        let (x, y) = flow.vector();
+        self == flow.opposite() && (end.x - begin.x) * x + (end.y - begin.y) * y > EPS
     }
 }
 

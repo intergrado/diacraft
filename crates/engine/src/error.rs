@@ -1,10 +1,17 @@
 //! What an engine call can fail with.
 
+mod fields;
+mod import_refusal;
 mod not_made;
+mod reason;
 mod without_past_steps;
+
+pub use import_refusal::ImportRefusal;
 
 use diacraft_render::export::ExportError;
 pub(crate) use not_made::NotMade;
+
+use crate::solutions::process::may_join::Refusal;
 
 /// The most characters of a client's text an error message holds (see [`crate::shown`]).
 const SHOWN_MOST: usize = 64;
@@ -34,9 +41,9 @@ pub enum EngineError {
     #[error("`{cmd}` failed: {msg}")]
     PastSteps { cmd: String, msg: String },
     /// `file.open` could not open the file; `problem` says what kind of trouble it was, for a frontend to choose its words from, and `msg` has
-    /// words for a person (and no text from the file, and not the path).
+    /// words for a person (and no text from the file, and not the path). `refusal` is set when `msg` are the words of the file's own importer, which a person is told as they are.
     #[error("`{cmd}` failed: {msg}")]
-    CannotOpen { cmd: String, problem: OpenProblem, msg: String },
+    CannotOpen { cmd: String, problem: OpenProblem, refusal: Option<ImportRefusal>, msg: String },
     /// A save would replace a file that has changed on the disk since the drawing was opened or last saved (something else wrote it), and `force`
     /// was not given. Nothing was written. A frontend asks the person, and runs the command again with `force: true` if the answer is to replace
     /// it; a program gets this as an error. `msg` has words for a person, and not the path.
@@ -48,6 +55,11 @@ pub enum EngineError {
     /// for a person, and not the path.
     #[error("`{cmd}` failed: {msg}")]
     MacrosNotAllowed { cmd: String, msg: String },
+    /// A save would replace a BPMN file of an earlier form of the model that holds things the new file lacks, and `drop_unread` was not given. Nothing was written. A frontend asks the person,
+    /// with `words` over the list `lines`, and runs the command again with `drop_unread: true` if the answer is to replace the file; a program gets this as an error. `msg` has all of it in
+    /// words for a person, and not the path.
+    #[error("`{cmd}` failed: {msg}")]
+    RemovesUnread { cmd: String, msg: String, words: String, lines: Vec<String> },
     /// A built-in stencil's master could not be had: its folder or file is missing, the file is not the one this build was made with, or there is not enough memory.
     /// Nothing was changed. `stencil` is the stencil's id and `msg` the words a person reads, the stencil's title first.
     #[error("`{cmd}` failed (stencil_unavailable): {msg}")]
@@ -56,6 +68,10 @@ pub enum EngineError {
     /// frontend that fetches the file runs the command again when it has come. `stencil` is the stencil's id and `msg` says in words that it is not loaded yet.
     #[error("`{cmd}` failed (not_loaded): {msg}")]
     NotLoaded { cmd: String, stencil: String, msg: String },
+    /// A flow that BPMN forbids. Nothing was changed. `msg` has the words a person reads, and the rest is for a program: `reason` is a fixed word, `kind` the kind of flow (`sequence` or
+    /// `message`), and `from` and `to` are the `ID`s of the shapes it was to join, `None` for a loose end and for a shape the command was to make.
+    #[error("`{cmd}` failed: {msg}")]
+    FlowForbidden { cmd: String, reason: &'static str, kind: &'static str, from: Option<u32>, to: Option<u32>, msg: String },
     /// A bug: the command panicked or broke an engine rule. The session was put back as it was.
     #[error("internal error in `{cmd}`: {msg} (the document was left as it was before; please report this bug)")]
     Internal { cmd: String, msg: String },
@@ -129,7 +145,12 @@ pub(crate) fn not_loaded(cmd: &str, stencil: &str, msg: impl Into<String>) -> En
 }
 
 pub(crate) fn cannot_open(cmd: &str, problem: OpenProblem, msg: impl Into<String>) -> EngineError {
-    EngineError::CannotOpen { cmd: cmd.to_owned(), problem, msg: msg.into() }
+    cannot_import(cmd, problem, None, msg)
+}
+
+/// [`cannot_open`] by an importer whose words are for the person, which `refusal` says.
+pub(crate) fn cannot_import(cmd: &str, problem: OpenProblem, refusal: Option<ImportRefusal>, msg: impl Into<String>) -> EngineError {
+    EngineError::CannotOpen { cmd: cmd.to_owned(), problem, refusal, msg: msg.into() }
 }
 
 pub(crate) fn changed_on_disk(cmd: &str, msg: impl Into<String>) -> EngineError {
@@ -138,6 +159,15 @@ pub(crate) fn changed_on_disk(cmd: &str, msg: impl Into<String>) -> EngineError 
 
 pub(crate) fn macros_not_allowed(cmd: &str, msg: impl Into<String>) -> EngineError {
     EngineError::MacrosNotAllowed { cmd: cmd.to_owned(), msg: msg.into() }
+}
+
+pub(crate) fn removes_unread(cmd: &str, msg: impl Into<String>, words: String, lines: Vec<String>) -> EngineError {
+    EngineError::RemovesUnread { cmd: cmd.to_owned(), msg: msg.into(), words, lines }
+}
+
+pub(crate) fn flow_forbidden(cmd: &str, refusal: &Refusal, msg: impl Into<String>) -> EngineError {
+    let Refusal { reason, kind, from, to } = *refusal;
+    EngineError::FlowForbidden { cmd: cmd.to_owned(), reason: reason.word(), kind: kind.word(), from, to, msg: msg.into() }
 }
 
 pub(crate) fn internal(cmd: &str, msg: impl Into<String>) -> EngineError {
@@ -156,6 +186,12 @@ pub(crate) fn export_failed(cmd: &str, error: &ExportError, words: impl FnOnce()
         ExportError::Bug(why) => internal(cmd, bug_in_drawing(why)),
         _ => failed(cmd, words()),
     }
+}
+
+/// `words`, an error's own, without a lead `how` that they open with and their brackets: the reader's words for a file that is not a drawing, or
+/// for one with no content types, open with the lead that the engine gives already, which is then said once.
+pub(crate) fn after_lead<'a>(how: &str, words: &'a str) -> &'a str {
+    words.strip_prefix(how).and_then(|rest| rest.strip_prefix(" (")?.strip_suffix(')')).unwrap_or(words)
 }
 
 /// `text` for an error message: [`crate::shown`] at 64 characters.

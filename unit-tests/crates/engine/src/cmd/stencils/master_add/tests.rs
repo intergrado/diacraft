@@ -1,4 +1,4 @@
-//! Unit tests of the names and places of the commands that add masters.
+//! Unit tests of the names and places of the commands that add masters. What a free name is stands in `stencil::store::taken_names`.
 
 use std::sync::Arc;
 
@@ -31,19 +31,6 @@ fn a_name_the_list_holds_is_numbered_and_one_it_does_not_is_kept() {
     assert_eq!(apart(&doc, "Box"), "Box");
     assert_eq!(apart(&doc, "star"), "star.2");
     assert_eq!(apart(&doc, "Star.1"), "Star.1.1");
-}
-
-/// A copy whose name another master holds is renamed, both names with the same number, and one whose name is free stays. Catches a clash that is kept and a `NameU` that is left behind.
-#[test]
-fn a_copy_that_clashes_in_name_is_numbered_in_both_names() {
-    let mut doc = with(&["Star", "Star"]);
-    keep_apart(&mut doc, 2, "master.copy_to").unwrap();
-    let held: Vec<(Option<String>, Option<String>)> =
-        doc.masters.iter().map(|m| (m.name.as_deref().map(str::to_owned), m.name_u.as_deref().map(str::to_owned))).collect();
-    assert_eq!(held[0], (Some("Star".to_owned()), Some("Star".to_owned())));
-    assert_eq!(held[1], (Some("Star.1".to_owned()), Some("Star.1".to_owned())));
-    keep_apart(&mut doc, 1, "master.copy_to").unwrap();
-    assert_eq!(doc.masters.iter().next().and_then(|m| m.name.as_deref()), Some("Star"), "a master nothing clashes with stays");
 }
 
 /// A place a platform cannot hold is the end. Catches a place that wraps.
@@ -79,22 +66,6 @@ fn a_numbered_name_is_found_at_once_among_as_many_masters_as_a_drawing_holds() {
     let count = diacraft_doc::MAX_MASTERS - 1;
     let doc = named_by(count, |k| if k == 0 { "Star".to_owned() } else { format!("Star.{k}") });
     assert_eq!(apart(&doc, "star"), format!("star.{count}"));
-}
-
-/// A copied master whose name clashes is given the one free number at once, in both names. Catches the same search per number in `keep_apart`.
-#[test]
-fn a_clashing_copy_is_numbered_at_once_among_as_many_masters_as_a_drawing_holds() {
-    let count = diacraft_doc::MAX_MASTERS - 1;
-    let mut doc = named_by(count, |k| match k {
-        0 => "Star".to_owned(),
-        k if k + 1 == diacraft_doc::MAX_MASTERS - 1 => "Star".to_owned(),
-        k => format!("Star.{k}"),
-    });
-    let copy = u32::try_from(count).unwrap();
-    keep_apart(&mut doc, copy, "master.copy_to").unwrap();
-    let last = doc.masters.iter().find(|m| m.id == copy).unwrap();
-    let wanted = format!("Star.{}", count - 1);
-    assert_eq!((last.name.as_deref(), last.name_u.as_deref()), (Some(wanted.as_str()), Some(wanted.as_str())));
 }
 
 /// A drawing of `masters` masters whose shapes all follow the last of a chain of `styles` styles, each style based on the one before it.

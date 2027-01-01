@@ -72,3 +72,36 @@ fn a_page_added_is_read_with_the_documents_layer_rows_and_the_other_sections_of_
     let after = native.after(&doc, &structure, &crate::write::Entries::default());
     assert_eq!(after.pages[1].sheet.sections, vec![section("User", false), section("Layer", false)]);
 }
+
+/// The type of its scale is what a read of the file made gives a page: custom where the settings then say a scale, and none where they say none, whatever the file saved into said.
+#[test]
+fn the_native_markup_after_a_save_has_the_type_of_the_scale_that_the_file_made_says() {
+    let kind = |held: &[(&str, &str)], made: Option<crate::paper::Scale>| {
+        let native = Native { pages: vec![native_page(1, sheet_with(held))], ..Native::default() };
+        let doc = document(1, None, sheet_with(held));
+        let _scales = crate::paper::InForce::new(None, made);
+        let after = native.after(&doc, &Structure::identity(1), &crate::write::Entries::default());
+        after.pages[0].sheet.cells.get("DrawingScaleType").cloned()
+    };
+    let ten = crate::paper::Scale::of(1.0, 10.0);
+    assert_eq!(kind(&[], ten), Some(constant("3")));
+    assert_eq!(kind(&[("DrawingScaleType", "3")], ten), Some(constant("3")));
+    assert_eq!(kind(&[("DrawingScaleType", "3")], None), None);
+    assert_eq!(kind(&[], None), None);
+}
+
+/// A save with no other edit keeps the file and the scale of its settings, so the type of the scale is judged by what the file gives; one that writes the file is judged by what it writes.
+#[test]
+fn a_save_with_no_other_edit_is_judged_by_the_type_of_the_scale_that_the_file_gives() {
+    let kind = |held: &[(&str, &str)], made: Option<crate::paper::Scale>, edited: bool| {
+        let native = Native { pages: vec![native_page(1, sheet_with(held))], ..Native::default() };
+        let doc = document(1, None, sheet_with(held));
+        let _scales = crate::paper::InForce::new(None, made);
+        let st = Structure::identity(1);
+        let judged = native.after(&doc, &st, &crate::write::Entries::default()).judged(&native, &st, edited).into_owned();
+        judged.pages[0].sheet.cells.get("DrawingScaleType").cloned()
+    };
+    let (ten, custom) = (crate::paper::Scale::of(1.0, 10.0), [("DrawingScaleType", "3")]);
+    assert_eq!((kind(&[], ten, false), kind(&[], ten, true)), (None, Some(constant("3"))));
+    assert_eq!((kind(&custom, None, false), kind(&custom, None, true)), (Some(constant("3")), None));
+}

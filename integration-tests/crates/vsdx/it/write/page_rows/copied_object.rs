@@ -8,6 +8,7 @@ use diacraft_testkit::package::{DIR, OD, PageSpec, Pkg, VsdxBuilder, cell, shape
 use diacraft_vsdx::{OriginalBytes, WriteOptions, Written, work, write_with};
 
 use crate::read_ok;
+use crate::support::spliced::save_into;
 use crate::write::model::model_writer::{CT_OLE, package};
 
 const OBJECT: &str = r#"<Shape ID="1" Type="Foreign"><ForeignData ForeignType="Object" ObjectType="2"><Rel r:id="rId1"/></ForeignData></Shape>"#;
@@ -33,7 +34,7 @@ enum Path {
 fn save(doc: &Document, original: &[u8], path: Path) -> Written {
     let opts = WriteOptions::default();
     let result = match path {
-        Path::Splice => write_with(doc, Some(&OriginalBytes { bytes: original, baseline: None }), &opts),
+        Path::Splice => save_into(doc, &OriginalBytes { bytes: original, baseline: None }, &opts),
         Path::Model => write_with(doc, None, &opts),
     };
     result.unwrap_or_else(|e| panic!("{path:?}: the save refused: {e}"))

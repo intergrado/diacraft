@@ -19,7 +19,8 @@ pub(crate) const MAX_WORK_EXTENT: f64 = 7.0e8;
 /// The farthest an Offset's copy may be, the same limit seen from the distance: a stroke of twice the distance has to be inside [`MAX_WORK_EXTENT`].
 const MAX_OFFSET: f64 = MAX_WORK_EXTENT / 2.0;
 
-/// What a command is given besides the shapes: the distance of Offset, and the tolerance and flags of Fit Curve. The others read none of it.
+/// What a command is given besides the shapes: the distance of Offset, the tolerance and flags of Fit Curve, and for the commands that remove their
+/// shapes whether they may remove pictures with them.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Args {
     /// Offset's distance, in the cells' own units (inches on a page of the default scale): positive.
@@ -28,6 +29,8 @@ pub struct Args {
     pub tolerance: f64,
     /// Fit Curve's flags: a sum of [`Args::PERIODIC`], [`Args::DO_CIRCLES`] and [`Args::ABRUPT`].
     pub flags: u32,
+    /// Whether a command that removes its shapes may remove their pictures too (`picture.rs`).
+    pub drop_pictures: bool,
 }
 
 impl Args {

@@ -258,7 +258,7 @@ fn the_item_of_an_unnamed_group_is_paired_with_its_id_and_never_left_out_as_the_
     );
     // The drawing as read is this one: the group's entry is the markup's own, and the item is not.
     let (st, index) = (Structure::identity(doc.pages.len()), numbered_as_read(&doc));
-    let elements = Elements { st: &st, held: &index, fresh: &index };
+    let elements = Elements { st: &st, held: &index, fresh: &index, members: &Arc::default() };
     let markup = from_markup(&doc, &doc, &elements, None, &mut Steps::new(u64::MAX), &mut Gate::none()).unwrap();
     let names: Vec<&str> = markup.iter().map(|(e, _)| e.name.rsplit(':').next().unwrap_or_default()).collect();
     assert_eq!(names, ["group"], "only the group's entry is the markup's: {markup:?}");
@@ -306,7 +306,7 @@ fn a_group_is_the_files_by_the_element_it_is_in_and_not_by_its_id() {
     let (doc, base) = (doc_of(page_of(10)), doc_of(page_of(3)));
     let st = Structure::identity(1);
     let markup = |held: &ShapeIndex, fresh: &ShapeIndex| {
-        let elements = Elements { st: &st, held, fresh };
+        let elements = Elements { st: &st, held, fresh, members: &Arc::default() };
         from_markup(&doc, &base, &elements, None, &mut Steps::new(u64::MAX), &mut Gate::none()).unwrap().len()
     };
     // The model's 10 and the file's 3 are the fifth element of the page: one group.
@@ -319,7 +319,7 @@ fn a_group_is_the_files_by_the_element_it_is_in_and_not_by_its_id() {
     // A page of the model that the file lacks has no group of the file.
     let none = Structure { matched: vec![None], ..Structure::default() };
     let (held, fresh) = (index_of(&[(10, 5)]), index_of(&[(3, 5)]));
-    let elements = Elements { st: &none, held: &held, fresh: &fresh };
+    let elements = Elements { st: &none, held: &held, fresh: &fresh, members: &Arc::default() };
     let made = from_markup(&doc, &base, &elements, None, &mut Steps::new(u64::MAX), &mut Gate::none()).unwrap();
     assert!(made.is_empty(), "a page the file lacks holds no group of the file");
 }

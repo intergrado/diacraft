@@ -4,11 +4,12 @@
 
 use diacraft_doc::{Shape, ShapeType};
 use diacraft_geom::build_paths;
-use diacraft_geom::kurbo::{PathEl, Point, Rect, Shape as _, Size, flatten};
+use diacraft_geom::kurbo::{BezPath, PathEl, Point, Rect, Shape as _, Size, flatten};
 
 use super::drawn::frame_to_px;
 use super::edge::{GroupWay, group_way};
 use super::outline::{self, RowBudget};
+use super::scene::path::nearest;
 use super::shape::{Mapper, Node, parts_are_the_library_shapes};
 use super::unseen;
 use crate::draw::read::Pose;
@@ -20,6 +21,8 @@ pub(super) const MOST_PAIRS: usize = 10_000_000;
 
 /// How far, px, a curve's lines stay from it.
 const FLAT: f64 = 0.5;
+/// What [`nearest`] is asked for: it cuts a path into no more than four times as many lines, so the curves of a connector or a line of enormous size give some eight thousand boxes at most.
+const MOST_OF_A_PATH: usize = 2_048;
 
 /// A layer cell of the file: the layer, by its place in the rows' order, and which of its cells this is, 1 the first.
 pub(super) struct PartCell {
@@ -194,17 +197,7 @@ pub(super) fn figure_boxes(mapper: &Mapper<'_, '_>, node: &Node, shape: &Shape, 
     let drawn = sections.iter().filter_map(|section| build_paths(&section.rows, size).ok()).filter(|built| !built.stroke.is_empty());
     let drawn = drawn.map(|built| to_px * built.stroke);
     if reader.is_one_d(&sheet) {
-        for path in drawn {
-            let mut from = Point::ORIGIN;
-            flatten(path, FLAT, |element| match element {
-                PathEl::MoveTo(to) => from = to,
-                PathEl::LineTo(to) => {
-                    boxes.push(Rect::from_points(from, to));
-                    from = to;
-                }
-                _ => {}
-            });
-        }
+        leg_boxes(&drawn.flatten().collect(), boxes);
     } else {
         boxes.extend(drawn.map(|path| path.bounding_box()).reduce(|all, here| all.union(here)).map(drawn_in));
     }
@@ -213,12 +206,27 @@ pub(super) fn figure_boxes(mapper: &Mapper<'_, '_>, node: &Node, shape: &Shape, 
     }
 }
 
+/// The boxes of the legs of `path`, the path in px of a connector or a line: a curve as straight lines that stay within [`FLAT`] of it. A path whose curves are so large that those lines
+/// would be without end is cut into some thousands, further from them, and one whose numbers are not finite gives no box.
+fn leg_boxes(path: &BezPath, boxes: &mut Vec<Rect>) {
+    let Some(near) = nearest(path, MOST_OF_A_PATH) else { return };
+    let mut from = Point::ORIGIN;
+    flatten(path.iter(), near.max(FLAT), |element| match element {
+        PathEl::MoveTo(to) => from = to,
+        PathEl::LineTo(to) => {
+            boxes.push(Rect::from_points(from, to));
+            from = to;
+        }
+        _ => {}
+    });
+}
+
 /// The box of the text block of a shape that shows a text, a hidden shape's as a shown one's.
 pub(super) fn words_box(mapper: &Mapper<'_, '_>, node: &Node) -> Option<Rect> {
     let reader = mapper.reader;
     let sheet = node.sheet();
     let shown = !unseen::words_unseen(reader, node) || mapper.is_hidden(&sheet);
-    (shown && shows_something(&shown_parts_with(reader.resolver(), node.at()))).then(|| {
+    (shown && shows_something(&shown_parts_with(reader.worked(), node.at()))).then(|| {
         let (flip_x, flip_y) = node.frame_flips(reader);
         let frame = Pose { pin: (0.0, 0.0), loc: (0.0, 0.0), angle: 0.0, flip_x, flip_y };
         box_of(mapper, node, text_block_in_frame(reader.resolver(), reader.worked(), &sheet, &frame, (false, false)))
@@ -239,3 +247,7 @@ fn drawn_in(outer: Rect) -> Rect {
     let middle = outer.center();
     Rect::new((outer.x0 + 1.0).min(middle.x), (outer.y0 + 1.0).min(middle.y), (outer.x1 - 1.0).max(middle.x), (outer.y1 - 1.0).max(middle.y))
 }
+
+#[cfg(test)]
+#[path = "../../../../../../unit-tests/crates/engine/src/draw/copy/diagram_copy/stacking/tests.rs"]
+mod tests;

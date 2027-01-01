@@ -55,7 +55,7 @@ fn the_content_of_a_check_is_the_count_exactly_and_the_first_two_hundred_differe
             found: Found::Value,
         })
         .collect();
-    let diff = ContentDiff { shown, count: 5_000_000 };
+    let diff = ContentDiff { shown, count: 5_000_000, keyed_orders: 0 };
     let told = content_json(Format::Vsdx, &diff);
     assert_eq!((told["compared"].clone(), told["same"].clone(), told["count"].clone()), (json!(true), json!(false), json!(5_000_000)));
     assert_eq!(told["differences"].as_array().unwrap().len(), MAX_SHOWN);
@@ -79,7 +79,17 @@ fn the_content_of_a_check_is_the_count_exactly_and_the_first_two_hundred_differe
     assert_eq!(words.len(), 9);
     // No difference is the same, and only then.
     assert_eq!(content_json(Format::Odg, &ContentDiff::default())["same"], json!(true));
-    assert_eq!(content_json(Format::Odg, &ContentDiff { shown: Vec::new(), count: 1 })["same"], json!(false));
+    assert_eq!(content_json(Format::Odg, &ContentDiff { shown: Vec::new(), count: 1, keyed_orders: 0 })["same"], json!(false));
+}
+
+/// The sheets and rows whose cells stand in another order are told apart, past the differences shown too, and a check that was not made tells none.
+#[test]
+fn the_cells_in_another_order_are_counted_apart() {
+    let diff = ContentDiff { shown: Vec::new(), count: 900, keyed_orders: 12 };
+    let told = content_json(Format::Vsdx, &diff);
+    assert_eq!((told["count"].clone(), told["cell_orders"].clone()), (json!(900), json!(12)));
+    assert_eq!(content_json(Format::Vsdx, &ContentDiff::default())["cell_orders"], json!(0));
+    assert_eq!(not_compared(None)["cell_orders"], Value::Null);
 }
 
 #[test]

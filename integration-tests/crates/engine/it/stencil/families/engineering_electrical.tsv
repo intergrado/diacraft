@@ -19,17 +19,17 @@ stencils	ee-telecom	Telecom Switch and Peripheral Equipment	28	0
 stencils	ee-terminals-connectors	Terminals and Connectors	28	0					
 stencils	ee-transformers-windings	Transformers and Windings	21	0					
 stencils	ee-vhf-uhf-shf	VHF-UHF-SHF	32	0					
-us_sizes	ee-fundamental-items.resistor				0.25	0.1			
-us_sizes	ee-fundamental-items.capacitor				0.5	0.25			
-us_sizes	ee-fundamental-items.inductor				0.5	0.0625			
+us_sizes	ee-fundamental-items.resistor				0.5208	0.5208			
+us_sizes	ee-fundamental-items.capacitor				0.5208	0.5208			
+us_sizes	ee-fundamental-items.inductor				0.5208	0.5208			
 us_sizes	ee-fundamental-items.dc-source				0.5208	0.5208			
-us_sizes	ee-fundamental-items.battery				0.25	0.25			
-us_sizes	ee-fundamental-items.ground				0.5	0.25			
-us_sizes	ee-fundamental-items.chassis				0.5	0.25			
-us_sizes	ee-fundamental-items.antenna				0.5	0.25			
-us_sizes	ee-semiconductors.bipolar				0.5	0.5			
+us_sizes	ee-fundamental-items.battery				0.5208	0.5208			
+us_sizes	ee-fundamental-items.ground				0.5208	0.5208			
+us_sizes	ee-fundamental-items.chassis				0.5208	0.5208			
+us_sizes	ee-fundamental-items.antenna				0.5208	0.5208			
+us_sizes	ee-semiconductors.bipolar				0.5208	0.5208			
 us_sizes	ee-switches-relays.relay-contacts				0.5208	0.5208			
-us_sizes	ee-switches-relays.fuse				0.25	0.125			
+us_sizes	ee-switches-relays.fuse				0.5208	0.5208			
 us_sizes	ee-switches-relays.pilot-light				0.5208	0.5208			
 us_sizes	ee-transmission-paths.bus-width				0.5208	0.5208			
 us_sizes	ee-transmission-paths.3-line-bus				0.5208	0.125			
@@ -37,7 +37,7 @@ us_sizes	ee-transmission-paths.4-line-bus				0.5208	0.2953
 us_sizes	ee-transmission-paths.8-line-bus				0.5208	1.0			
 us_sizes	ee-ic-components.4x-building-block-top				0.625	0.5			
 us_sizes	ee-ic-components.1x-building-block-base				0.625	0.125			
-us_sizes	ee-ic-components.ground				0.5	0.0			
+us_sizes	ee-ic-components.ground				0.1875	0.0			
 us_sizes	ee-ic-components.mux-2				0.75	0.75			
 us_sizes	ee-ic-components.mux-4				0.75	1.0			
 us_sizes	ee-analog-digital-logic.logic-gate-1				0.5	0.375			

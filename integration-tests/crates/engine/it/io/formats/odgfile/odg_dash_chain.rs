@@ -398,7 +398,7 @@ fn own_dash_5() -> (String, Vec<(String, String)>) {
         ("draw:dots1", "1"),
         ("draw:dots1-length", "700%"),
         ("draw:dots2", "2"),
-        ("draw:dots2-length", "0%"),
+        ("draw:dots2-length", "1%"),
         ("draw:distance", "500%"),
     ];
     ("DiaCraft_20_dash_20_5".to_owned(), attrs.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect())

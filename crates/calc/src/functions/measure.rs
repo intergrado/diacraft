@@ -9,15 +9,20 @@
 //! memory held until the measure is done: a face name, a bullet font and a bullet string are cut at [`MAX_NAME_BYTES`] before they are copied (a language is a
 //! tag of at most 255 bytes, whatever the cell holds), and the formats, the stops and the tab table are held at their size.
 
+mod block_format;
 mod fonts;
+mod run_language;
+mod text_shown;
+mod words;
 
 pub use fonts::Fonts;
+pub use words::{TextToLay, text_to_lay, width_for_words};
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, OnceLock};
 
-use diacraft_doc::lang::{self, Tag};
-use diacraft_doc::{CellAddr, CellName, Owner, Reading, RowKey, SectionKey, ShapeRef, SheetRef, Text, TextPart};
+use diacraft_doc::lang::{self, LineLetters, Tag};
+use diacraft_doc::{CellAddr, CellName, Owner, Reading, RowKey, SectionKey, SheetRef, Text, TextPart};
 use diacraft_fonts::{FontDb, FontStyle, MatchKind, standin};
 use diacraft_text::{BlockFormat, CharFormat, Laid, Note, ParaFormat, Run, TabStop, lay_out, limits};
 use diacraft_units::{Quantity, Unit};
@@ -45,6 +50,8 @@ const FORMAT_ENTRY_BYTES: usize = 64;
 pub(crate) enum Measure {
     Width,
     Height,
+    /// The width of the block in which each word of the text has room ([`width_for_words`]).
+    Words,
 }
 
 /// What the formats of one run are, found once for a row.
@@ -55,6 +62,8 @@ struct Formats {
     tab_names: HashMap<u32, Vec<CellName>>,
     /// The stops read from a row, once for a row.
     stops: HashMap<u32, Vec<TabStop>>,
+    /// What the letters of the text say of the language of its runs.
+    letters: LineLetters,
     /// The bytes held for all of the above (and for the runs' formats), to let go when the measure is done.
     held: u64,
 }
@@ -75,7 +84,7 @@ struct Built {
 impl Measure {
     fn name(self) -> &'static str {
         match self {
-            Measure::Width => "TEXTWIDTH",
+            Measure::Width | Measure::Words => "TEXTWIDTH",
             Measure::Height => "TEXTHEIGHT",
         }
     }
@@ -147,12 +156,12 @@ impl Evaluator<'_, '_> {
     /// The face a run's `Font` cell names, read as the renderer reads it (`diacraft_render`'s `face.rs`): empty for 0 or empty, which name no face,
     /// and the root style's for a theme marker that gets no face from a theme.
     fn run_face(&mut self, sheet: &SheetRef, addr: &CellAddr) -> Result<String, Value> {
-        let font = self.face_name(sheet, addr)?;
-        if !font.is_empty() {
-            return Ok(font);
+        let font = self.face_name(sheet, addr);
+        if matches!(&font, Ok(name) if !name.is_empty()) || matches!(&font, Err(Value::Error(_))) {
+            return font;
         }
         let held = self.res.resolve_or_root(sheet, addr).and_then(|found| found.value.cell?.value.as_ref());
-        if held.is_some_and(|v| v.reading() == Reading::Themed) { self.face_name(&SheetRef::Style(0), addr) } else { Ok(font) }
+        if held.is_some_and(|v| v.reading() == Reading::Themed) { self.face_name(&SheetRef::Style(0), addr) } else { font }
     }
 
     /// The drawing's language, which a run with no `LangID` anywhere is in: found the first time a run needs it, once for the evaluator.
@@ -160,23 +169,8 @@ impl Evaluator<'_, '_> {
         self.document_language.get_or_init(|| lang::reading_language(self.doc))
     }
 
-    /// The language the run of `Character` row `ix` is measured in, as the text the layout reads (empty for no language): the language it is drawn in, found by
-    /// the two functions the renderer reads it by. The text of a cell is charged by its length before it is read, as a cell's `V` is, and what the format keeps is
-    /// the tag of that language, at most [`lang::MAX_TAG_BYTES`] bytes, whatever the cell holds.
-    fn run_language(&mut self, sheet: &SheetRef, ix: u32) -> Result<String, Value> {
-        if !self.steps(1) {
-            return Err(Value::Error(LOOP_ERROR));
-        }
-        let saved = lang::saved_value(&self.res, sheet, &row_cell("Character", ix, "LangID"));
-        if let Some(text) = saved
-            && !self.work(text.len())
-        {
-            return Err(Value::Error(LOOP_ERROR));
-        }
-        Ok(lang::shaping_tag(saved, self.document_language()))
-    }
-
-    fn char_format(&mut self, sheet: &SheetRef, ix: u32) -> Result<CharFormat, Value> {
+    fn char_format(&mut self, sheet: &SheetRef, ix: u32, letters: &LineLetters) -> Result<CharFormat, Value> {
+        let (lang, line_lang) = self.run_language(sheet, ix, letters)?;
         let cell = |name: &str| row_cell("Character", ix, name);
         let d = CharFormat::default();
         Ok(CharFormat {
@@ -195,7 +189,8 @@ impl Evaluator<'_, '_> {
             overline: self.format_flag(sheet, &cell("Overline"))?,
             strikethrough: self.format_flag(sheet, &cell("Strikethru"))?,
             double_strikethrough: self.format_flag(sheet, &cell("DoubleStrikethrough"))?,
-            lang: self.run_language(sheet, ix)?,
+            lang,
+            line_lang,
             ..d
         })
     }
@@ -267,23 +262,6 @@ impl Evaluator<'_, '_> {
         })
     }
 
-    fn block_format(&mut self, sheet: &SheetRef) -> Result<BlockFormat, Value> {
-        let d = BlockFormat::default();
-        let direct = |name: &str| CellAddr::direct(name);
-        Ok(BlockFormat {
-            left_margin: self.format_number(sheet, &direct("LeftMargin"), 0.0)?,
-            right_margin: self.format_number(sheet, &direct("RightMargin"), 0.0)?,
-            top_margin: self.format_number(sheet, &direct("TopMargin"), 0.0)?,
-            bottom_margin: self.format_number(sheet, &direct("BottomMargin"), 0.0)?,
-            vertical_align: self.format_byte(sheet, &direct("VerticalAlign"), d.vertical_align)?,
-            text_direction: self.format_byte(sheet, &direct("TextDirection"), 0)?,
-            default_tab_stop: self.format_number(sheet, &direct("DefaultTabStop"), d.default_tab_stop)?,
-            // A background draws nothing that is measured, and the block's height does not change what is.
-            background: None,
-            height: None,
-        })
-    }
-
     /// Holds `bytes` more of the formats being made, to let go when the measure is done.
     fn hold_format(&mut self, bytes: u64, held: &mut u64) -> Result<(), Value> {
         if !self.ctx.hold_bytes(bytes) {
@@ -296,7 +274,9 @@ impl Evaluator<'_, '_> {
     /// The runs of `text`, each with the formats its `cp`, `pp` and `tp` markers name. The formats are held (their text, their
     /// stops, their entries) until the caller lets `Built::held` go; on an error they are let go here.
     fn build_runs(&mut self, sheet: &SheetRef, text: &Text) -> Result<Built, Value> {
-        let mut formats = Formats { chars: HashMap::new(), paras: HashMap::new(), tab_names: HashMap::new(), stops: HashMap::new(), held: 0 };
+        let letters = LineLetters::of(&text.parts, limits::MAX_CHARS);
+        let mut formats =
+            Formats { chars: HashMap::new(), paras: HashMap::new(), tab_names: HashMap::new(), stops: HashMap::new(), letters, held: 0 };
         match self.build_runs_in(sheet, text, &mut formats) {
             Ok(mut built) => {
                 built.held = formats.held;
@@ -310,21 +290,14 @@ impl Evaluator<'_, '_> {
     }
 
     fn build_runs_in(&mut self, sheet: &SheetRef, text: &Text, formats: &mut Formats) -> Result<Built, Value> {
-        let (mut cp, mut pp, mut tp) = (None::<u32>, None::<u32>, None::<u32>);
+        // A marker holds from where it stands: the characters before the first one of a kind use row 0, as they are drawn.
+        let (mut cp, mut pp, mut tp) = (0_u32, 0_u32, 0_u32);
         let mut runs: Vec<Run> = Vec::new();
         let mut used: Vec<Arc<CharFormat>> = Vec::new();
         let mut last: Option<Arc<CharFormat>> = None;
         let mut chars = 0usize;
-        // The formats of the first markers, for empty text and for text with no marker before its first characters.
-        let first_marker = |text: &Text, pick: fn(&TextPart) -> Option<u32>| text.parts.iter().find_map(pick);
-        let (first_cp, first_pp, first_tp) = (
-            first_marker(text, |p| if let TextPart::Cp(i) = p { Some(*i) } else { None }),
-            first_marker(text, |p| if let TextPart::Pp(i) = p { Some(*i) } else { None }),
-            first_marker(text, |p| if let TextPart::Tp(i) = p { Some(*i) } else { None }),
-        );
         // The `Tabs` rows the text names, read once: the section is looked at once for all of them.
-        let wanted: HashSet<u32> =
-            text.parts.iter().filter_map(|p| if let TextPart::Tp(i) = p { Some(*i) } else { None }).chain(first_tp).chain([0]).collect();
+        let wanted: HashSet<u32> = text.parts.iter().filter_map(|p| if let TextPart::Tp(i) = p { Some(*i) } else { None }).chain([0]).collect();
         formats.tab_names = self.tab_table(sheet, &wanted, &mut formats.held)?;
         for part in &text.parts {
             if !self.steps(1) {
@@ -332,31 +305,26 @@ impl Evaluator<'_, '_> {
             }
             let body: &str = match part {
                 TextPart::Cp(ix) => {
-                    cp = Some(*ix);
+                    cp = *ix;
                     continue;
                 }
                 TextPart::Pp(ix) => {
-                    pp = Some(*ix);
+                    pp = *ix;
                     continue;
                 }
                 TextPart::Tp(ix) => {
-                    tp = Some(*ix);
+                    tp = *ix;
                     continue;
                 }
-                TextPart::Raw(_) | TextPart::OdfRaw(_) | TextPart::NativeRaw(_) => continue,
+                TextPart::Raw(_) | TextPart::OdfRaw(_) | TextPart::NativeRaw(_) | TextPart::Hidden(_) => continue,
                 TextPart::Chars(s) => s,
                 TextPart::Fld { text, .. } => text,
             };
-            // A stretch of the file's own indentation between markers draws nothing.
-            if body.contains('\n') && body.contains(' ') && body.chars().all(|c| matches!(c, ' ' | '\t' | '\n' | '\r')) {
-                continue;
-            }
             if body.is_empty() {
                 continue;
             }
-            let (c, p, t) = (cp.or(first_cp).unwrap_or(0), pp.or(first_pp).unwrap_or(0), tp.or(first_tp).unwrap_or(0));
-            let char_fmt = self.char_format_of(sheet, formats, c)?;
-            let para_fmt = self.para_format_of(sheet, formats, p, t)?;
+            let char_fmt = self.char_format_of(sheet, formats, cp)?;
+            let para_fmt = self.para_format_of(sheet, formats, pp, tp)?;
             chars = chars.saturating_add(body.chars().count());
             if !used.iter().any(|u| Arc::ptr_eq(u, &char_fmt)) {
                 used.push(Arc::clone(&char_fmt));
@@ -365,10 +333,9 @@ impl Evaluator<'_, '_> {
             runs.push(Run::new(body, char_fmt, para_fmt));
         }
         if runs.is_empty() {
-            // Empty text takes one line, by the formats of its first rows.
-            let (c, p, t) = (cp.or(first_cp).unwrap_or(0), pp.or(first_pp).unwrap_or(0), tp.or(first_tp).unwrap_or(0));
-            let char_fmt = self.char_format_of(sheet, formats, c)?;
-            let para_fmt = self.para_format_of(sheet, formats, p, t)?;
+            // Empty text takes one line, by the rows its markers name.
+            let char_fmt = self.char_format_of(sheet, formats, cp)?;
+            let para_fmt = self.para_format_of(sheet, formats, pp, tp)?;
             runs.push(Run::new("", char_fmt, para_fmt));
         }
         Ok(Built { runs, last, chars, used, held: 0 })
@@ -381,7 +348,7 @@ impl Evaluator<'_, '_> {
         if formats.chars.len() >= MAX_FORMAT_ROWS {
             return Err(Value::Error(LOOP_ERROR));
         }
-        let made = Arc::new(self.char_format(sheet, ix)?);
+        let made = Arc::new(self.char_format(sheet, ix, &formats.letters)?);
         self.hold_format(char_bytes(&made), &mut formats.held)?;
         formats.chars.insert(ix, Arc::clone(&made));
         Ok(made)
@@ -411,27 +378,6 @@ impl Evaluator<'_, '_> {
         self.hold_format(para_bytes(&made), &mut formats.held)?;
         formats.paras.insert((pp, tp), Arc::clone(&made));
         Ok(made)
-    }
-
-    /// The text a shape shows: its own `Text`, or when it has none its master shape's, each field of that showing the shape's own row. `Err` for a text that
-    /// can't be measured here.
-    fn text_to_measure(&mut self, at: &ShapeRef) -> Result<Option<Arc<Text>>, Value> {
-        let Some(shape) = self.res.shape(at) else { return Err(Value::Error(CellError::Ref)) };
-        if let Some(own) = &shape.text {
-            return Ok(Some(Arc::clone(own)));
-        }
-        let Some(master) = (match self.res.master_step(at) {
-            Ok(Some(step)) => self.res.shape(&step.shape).and_then(|m| m.text.clone()),
-            _ => None,
-        }) else {
-            return Ok(None);
-        };
-        // A step for each field worked out, beside the steps the measure charges for the characters.
-        let fields = master.parts.iter().filter(|p| matches!(p, TextPart::Fld { .. })).count().min(crate::MAX_INHERITED_FIELDS);
-        if !self.steps(fields) {
-            return Err(Value::Error(LOOP_ERROR));
-        }
-        Ok(Some(crate::functions::field_text::inherited_text_charged(&self.res, &mut self.ctx, at, &master)))
     }
 
     /// The scale of the page the shape is on: `PageScale` over `DrawingScale`, each read as 1 when missing, zero, negative or not a number,
@@ -516,11 +462,9 @@ fn width_of_space(advance: f64, upem: f64, size: f64, scale: f64, letterspace: f
     advance / upem * size * scale + letterspace
 }
 
-/// Whether a face found for a name is the name's own twin: the face the spec's counts were made with. `Calibri Light` takes Carlito as the nearest
-/// face and no claim is made that the widths match.
+/// Whether a face found for a name is its own twin, the face the spec's counts were made with: a stand-in of the same widths.
 fn is_twin(requested: &str, used: &str) -> bool {
-    let (asked, got) = (standin::key(requested), standin::key(used));
-    asked != "calibri light" && standin::stand_ins(&asked).contains(&got.as_str())
+    standin::same_widths(&standin::key(requested), &standin::key(used))
 }
 
 /// Whether the face a layout used for a name is its open twin (the face the spec's counts were made with), or a stand-in whose widths differ.
@@ -565,15 +509,15 @@ fn is_cut(notes: &[Note]) -> bool {
 
 /// `TEXTWIDTH(ref[, maximumWidth])` and `TEXTHEIGHT(ref, maximumWidth)` on the shape that holds the `TheText` cell `ref` names.
 ///
-/// * `TEXTWIDTH` is the widest line without its trailing spaces, both margins, and one space for the end of a text that holds a character, the font's own at
-///   the size of the run that holds the last character. `TEXTHEIGHT` is the stack of lines and both margins, empty text one line.
+/// * `TEXTWIDTH` is how far the widest line reaches with its indents ([`diacraft_text::Laid::reach`]), the blanks at its end and one space for its break or for the end of the text
+///   ([`diacraft_text::Laid::behind`]), and both margins. `TEXTHEIGHT` is the stack of lines and both margins, empty text one line.
 /// * Lengths are paper inches, divided by the page's `PageScale` over `DrawingScale`. [`TEXT_MEASURE_TERM`] is added to a text that
 ///   holds a character before that division, here, where every call comes, so an inherited formula gets it as an own one does.
 /// * `maximumWidth` is a block width, as `TxtWidth` is, with the margins inside it (project rule).
 /// * A face the machine lacks is laid out in the stand-in `diacraft_fonts` picks. Unless that is the name's open twin, the cell carries
 ///   [`crate::CellEval::stand_in`] and the oracle leaves it out (`Skipped::text_stand_in`); a run that names no font and a made-up bold or italic count too.
 /// * Vertical text is measured as it runs across, in the shape's own axes. A text with a field and no text of its own is measured as the
-///   shape shows it ([`crate::inherited_parts`]).
+///   shape shows it ([`crate::inherited_parts_with`]).
 /// * A run's language is the one it is drawn in, read as the renderer reads it (`diacraft_doc::lang::saved_value`, `lang::shaping_tag`): no formula is worked
 ///   out, and a run with no `LangID` is in the drawing's language.
 pub(crate) fn measure(ev: &mut Evaluator<'_, '_>, sheet: &SheetRef, maximum_width: Option<f64>, which: Measure) -> Value {
@@ -616,6 +560,9 @@ pub(crate) fn measure(ev: &mut Evaluator<'_, '_>, sheet: &SheetRef, maximum_widt
         if is_cut(&laid.notes) {
             return Err(Value::unsupported(which.name()));
         }
+        if which == Measure::Words && laid.lack <= words::NO_LACK {
+            return maximum_width.map(|w| Value::Number(Quantity::new(w, Unit::DrawingDefault))).ok_or(Value::Error(BAD_ARGUMENT_ERROR));
+        }
         // The cell carries that a stand-in measured it, and so does a cell that reads it. Empty text has no letters to be wide, and a height counts
         // when the text wrapped.
         let letters = built.chars > 0;
@@ -623,11 +570,12 @@ pub(crate) fn measure(ev: &mut Evaluator<'_, '_>, sheet: &SheetRef, maximum_widt
         if differs && (which == Measure::Width || wrapped(&laid)) {
             ev.ctx.stand_in_touched = true;
         }
-        // The end of a text that holds a character measures as a space, with or without a final line feed: along the line, so in the width.
+        // Each line has a space for its break or the end of the text. A drawing that measures its lines by the font has only that of the end, behind its widest words.
         let paper = match which {
-            Measure::Width => {
+            Measure::Width if !block.font_lines => laid.behind + (block.left_margin + block.right_margin + laid.reach),
+            Measure::Width | Measure::Words => {
                 let space = built.last.as_ref().map_or(0.0, |format| ev.space_width(&db, format));
-                block.left_margin + block.right_margin + laid.size.width + space
+                space + width.filter(|_| which == Measure::Words).map_or(block.left_margin + block.right_margin + laid.reach, |w| w + laid.lack)
             }
             Measure::Height => block.top_margin + block.bottom_margin + laid.size.height,
         };
@@ -644,7 +592,9 @@ pub(crate) fn measure(ev: &mut Evaluator<'_, '_>, sheet: &SheetRef, maximum_widt
 #[cfg(kani)]
 #[path = "../../../../kani-tests/crates/calc/src/functions/measure/kani_proofs.rs"]
 mod kani_proofs;
-
 #[cfg(kani)]
 #[path = "../../../../kani-tests/crates/calc/src/functions/measure/kani_space.rs"]
 mod kani_space;
+#[cfg(test)]
+#[path = "../../../../unit-tests/crates/calc/src/functions/measure/tests.rs"]
+mod tests;

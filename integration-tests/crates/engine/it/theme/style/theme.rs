@@ -22,11 +22,11 @@ const TIDEPOOL_2: &str = "2B5FA8";
 
 /// Id, length and FNV-1a 64 of each catalogue part.
 const PINNED_PARTS: [(&str, usize, u64); 5] = [
-    ("tidepool", 12_930, 4_413_476_521_249_403_051),
-    ("fernwood", 12_881, 2_658_207_113_389_765_937),
-    ("cinderglow", 12_899, 16_632_947_856_847_429_426),
-    ("inkstone", 12_369, 9_705_122_065_794_906_715),
-    ("plumline", 12_943, 12_021_026_767_050_560_431),
+    ("tidepool", 12_961, 636_188_326_152_701_439),
+    ("fernwood", 12_912, 7_026_577_476_891_864_411),
+    ("cinderglow", 12_930, 15_400_907_371_744_430_249),
+    ("inkstone", 12_400, 13_550_292_460_476_384_027),
+    ("plumline", 12_974, 13_274_178_925_539_586_427),
 ];
 
 /// A scratch folder under `TMPDIR`, removed on drop.
@@ -419,7 +419,7 @@ fn a_theme_is_one_undo_step_and_undo_and_redo_restore_the_drawing_exactly() {
     assert_eq!(s.history().unwrap().next_undo_label(), Some("Apply theme"));
     let themed = snapshot(&s);
     run(&mut s, "theme.variant", json!({"variant": 3}));
-    assert_eq!(s.history().unwrap().next_undo_label(), Some("Theme variant"));
+    assert_eq!(s.history().unwrap().next_undo_label(), Some("Apply Theme Variant"));
     run(&mut s, "edit.undo", json!({}));
     assert_eq!(snapshot(&s).document, themed.document);
     run(&mut s, "edit.undo", json!({}));
@@ -641,8 +641,8 @@ fn a_theme_added_to_a_drawing_that_came_from_a_file_is_added_to_the_file_and_the
     let was = String::from_utf8(original.part("/visio/pages/page1.xml").unwrap().to_vec()).unwrap();
     assert_eq!(page, was, "the instance is as the file had it");
     let master = String::from_utf8(saved.part(concat!("/vi", "sio", "/masters/master1.xml")).unwrap().to_vec()).unwrap();
-    // (The Theme style is the first the drawing holds after the root: `ID` 1.)
-    assert!(master.contains("LineStyle=\"1\"") && master.contains("FillStyle=\"1\"") && master.contains("TextStyle=\"1\""), "{master}");
+    // (The Theme style has the number 6.)
+    assert!(master.contains("LineStyle=\"6\"") && master.contains("FillStyle=\"6\"") && master.contains("TextStyle=\"6\""), "{master}");
     // The pages part gained the page's cells, and the document part the Theme style (and its relationship to the theme, in its own part).
     assert!(saved.part("/visio/pages/pages.xml") != original.part("/visio/pages/pages.xml"));
     assert!(saved.part("/visio/document.xml") != original.part("/visio/document.xml"));

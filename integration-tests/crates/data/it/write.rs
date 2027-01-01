@@ -1,4 +1,4 @@
-use diacraft_data::{BYTE_ORDER_MARK, Cell, ELLIPSIS, Error, Format, MAX_FIELD_CHARS, Separator, Source, write_table};
+use diacraft_data::{BYTE_ORDER_MARK, Cell, ELLIPSIS, Encoding, Error, Format, MAX_FIELD_CHARS, Separator, Source, Writer, write_table};
 
 /// Fixture R's Asset report: the header, and three records that a spreadsheet would read in different ways.
 fn asset_rows() -> (Vec<String>, Vec<Vec<String>>) {
@@ -38,6 +38,20 @@ fn the_reader_of_the_crate_reads_the_file_back_but_for_the_guard() {
         assert_eq!(read, guarded);
     }
     assert_eq!(table.rows[1][2], Cell::Blank, "an empty field reads as blank");
+}
+
+#[test]
+fn the_reader_of_the_crate_takes_a_utf16_file_whole() {
+    let rows = [["Name", "Title"], ["Zo\u{eb} M\u{fc}ller", "Costa, \"Rui\""], ["\u{1d49c}lice \u{1f600}", "line\r\nbreak"]];
+    let mut writer = Writer::new_utf16(Separator::Comma, 1 << 20).unwrap();
+    for row in rows {
+        writer.record(&row).unwrap();
+    }
+    let source = Source::open(Format::Csv, &writer.finish().bytes).unwrap();
+    assert_eq!(source.encoding(), Some(Encoding::Utf16));
+    let table = source.table(0, false).unwrap();
+    let read: Vec<Vec<String>> = table.rows.iter().map(|row| row.iter().map(|cell| cell.display().into_owned()).collect()).collect();
+    assert_eq!(read, rows.map(|row| row.map(str::to_owned)).map(Vec::from));
 }
 
 #[test]

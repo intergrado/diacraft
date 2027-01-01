@@ -3,10 +3,13 @@ use std::sync::Arc;
 use diacraft_doc::{Cell, CellName, Passthrough, Placed, RawAttrs, RawElement, RawNode, Row, Section, Shape, ShapeList, Sheet, Value};
 
 use super::super::{master_row_el, page_row_el, shape_el, shapes_el, style_el, tally};
-use super::PartRoom;
+use super::{PartRoom, one_tree};
 use crate::limits::Limits;
 use crate::write::WriteError;
 use diacraft_opc::xml::Node;
+
+/// How a part is entered with room for items and bytes, and the items it then has room for.
+type Way = (fn(usize, u64) -> PartRoom, usize);
 
 /// A shape of `rows` rows of a path.
 fn shape_of(rows: usize) -> Shape {
@@ -36,6 +39,38 @@ fn a_shape_is_made_while_the_part_has_room_and_the_shape_that_passes_the_items_o
     let refused = shapes_el(&two, 0).expect_err("the second shape passes the items of the part");
     assert!(matches!(refused, WriteError::Limit(what) if what.contains("items in one page or master part")), "{refused}");
     assert_eq!(refused.class(), "write_limit");
+}
+
+#[test]
+fn a_part_written_shape_by_shape_has_room_for_32_million_items_and_a_part_that_is_a_tree_for_6_million() {
+    let (items, _) = tally(&[Node::El(shape_el(&shape_of(100), 0).expect("no part is being made: nothing is counted"))]);
+    let ways: [Way; 2] = [(PartRoom::enter, 6_000_000), (PartRoom::enter_by_shape, 32_000_000)];
+    for (enter, most) in ways {
+        {
+            let room = enter(most - items, 0);
+            assert!(shape_el(&shape_of(100), 0).is_ok(), "room for the shape to the item, of {most}");
+            assert_eq!(room.items(), most);
+        }
+        let _room = enter(most - items + 1, 0);
+        assert!(shape_el(&shape_of(100), 0).is_err(), "one item too few, of {most}");
+    }
+}
+
+#[test]
+fn a_shape_is_held_to_the_items_of_a_tree_with_those_it_has_and_the_next_one_begins_anew() {
+    let most = Limits::default().opc.xml.max_nodes;
+    let make = || shape_el(&shape_of(100), 0);
+    let (items, _) = tally(&[Node::El(make().expect("no part is being made: nothing is counted"))]);
+    assert!(one_tree(most, make).is_ok(), "no part is being made: nothing is counted");
+
+    let _room = PartRoom::enter_by_shape(0, 0);
+    for _ in 0..3 {
+        assert!(one_tree(most - items, make).is_ok(), "each shape has the room of a tree");
+    }
+    let refused = one_tree(most - items + 1, make).expect_err("a shape of one item more than a tree may have");
+    assert!(matches!(refused, WriteError::Limit(what) if what.contains("items in one shape of a page or master part")), "{refused}");
+    assert_eq!(refused.class(), "write_limit");
+    assert!(make().is_ok(), "what is made beside the shapes is held to the room of the part alone");
 }
 
 #[test]

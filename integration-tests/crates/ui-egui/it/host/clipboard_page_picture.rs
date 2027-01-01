@@ -344,7 +344,7 @@ fn a_paste_of_the_page_picture_into_a_drawing_is_one_picture_shape_of_the_pages_
         let held: Vec<(&str, &[u8])> = held.iter().map(|(name, bytes)| (name.as_str(), bytes.as_slice())).collect();
         let mut clip = Clip::new(platform, &held);
         let ShapesOffer::External(content) = read(&mut clip) else { panic!("{platform:?}: {:?}", clip.asked) };
-        // A page big enough that a picture of 11 by 8.5 in is not made smaller to fit within 80 percent of it.
+        // A page that holds the picture of 11 by 8.5 in whole, so that the paste does not grow it.
         let mut target = Session::new();
         target.execute("file.new", &json!({})).unwrap();
         target.execute("page.size", &json!({"width": 20.0, "height": 20.0})).unwrap();

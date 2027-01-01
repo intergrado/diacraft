@@ -11,10 +11,14 @@ use std::sync::Arc;
 
 use diacraft_doc::{Cell, Section, Shape, Value};
 
+use crate::stencil::theme_call::Quick;
 use crate::stencil::{Units, length, length_formula, number_text, plain, put, row};
 
 /// The layer a drop of a gallery style puts its container on (M14).
 pub(crate) const LAYER: &str = "Container";
+
+/// The Quick Style of a container (M13): the third colour and style of the variant for its edge. Its words stand on a white body and keep the theme's dark colour.
+pub(crate) const QUICK: Quick = Quick { colour: 102, matrix: 102, words: false };
 
 /// The size an empty container of a gallery style is made at in a metric drawing, in inches: 75 by 50 mm, to the nine places a drawing's cells hold, with an even last place so that a half of
 /// it is held exactly too.
@@ -102,12 +106,15 @@ impl Reference {
         }
     }
 
-    /// Puts what the reference says of a new container on `shape`, which is `width` by `height` drawing units, in a drawing of `units`: its twelve points, its lock and its text's size and
-    /// margins.
+    /// Puts what the reference says of a new container on `shape`, which is `width` by `height` drawing units, in a drawing of `units`: its twelve points, its lock, its Quick Style and its text's
+    /// size and margins.
     pub(crate) fn dress(&self, shape: &mut Shape, (width, height): (f64, f64), units: Units) {
         let sheet = Arc::make_mut(&mut shape.sheet);
         if units == Units::Metric {
             put(&mut sheet.cells, "LockCalcWH", plain(1.0));
+        }
+        for (name, cell) in QUICK.cells() {
+            put(&mut sheet.cells, name, cell);
         }
         let points = |pt: f64| Cell::constant(Value::from_text(&number_text(pt / 72.0))).with_unit("PT");
         for (name, pt) in [("LeftMargin", self.sides_pt), ("RightMargin", self.sides_pt), ("TopMargin", self.ends_pt), ("BottomMargin", self.ends_pt)]

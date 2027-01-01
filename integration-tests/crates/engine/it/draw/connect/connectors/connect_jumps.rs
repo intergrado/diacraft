@@ -63,9 +63,23 @@ fn connect(s: &mut Session, from: (f64, f64), to: (f64, f64)) -> u32 {
     id_of(&run(s, "connector.add", json!({"from": {"x": from.0, "y": from.1}, "to": {"x": to.0, "y": to.1}})))
 }
 
+/// A blank page of a flowchart, on which a level and an upright line between two free places run straight at any length.
+fn flowchart() -> Session {
+    let mut s = blank_session();
+    run(&mut s, "page.set_routing", json!({"style": "flowchart", "direction": "top_to_bottom"}));
+    s
+}
+
+/// An upright connector between two free places that runs straight, whatever the style of the page.
+fn straight_upright(s: &mut Session, from: (f64, f64), to: (f64, f64)) -> u32 {
+    let id = connect(s, from, to);
+    run(s, "connector.style", json!({"ids": [id], "style": "straight"}));
+    id
+}
+
 /// The two crossing connectors; the level one is 1 and the upright one, added second and so higher in the drawing order, is 2.
 fn crossing() -> Session {
-    let mut s = blank_session();
+    let mut s = flowchart();
     assert_eq!(connect(&mut s, (2.0, 4.0), (8.0, 4.0)), 1);
     assert_eq!(connect(&mut s, (5.0, 1.0), (5.0, 7.0)), 2);
     s
@@ -104,7 +118,7 @@ fn a_level_leg_that_crosses_an_upright_one_jumps_with_an_arc_by_the_roots_defaul
 #[test]
 fn a_leg_running_toward_minus_x_bulges_up_with_a_positive_a_and_an_upright_one_bulges_left() {
     // A level leg from (8, 4) to (2, 4) gets +; an upright leg running up gets - (left of the way it runs is a negative `A`).
-    let mut s = blank_session();
+    let mut s = flowchart();
     connect(&mut s, (8.0, 4.0), (2.0, 4.0));
     connect(&mut s, (5.0, 1.0), (5.0, 7.0));
     let r = rows(doc(&s), 1);
@@ -144,7 +158,7 @@ fn which_connector_jumps_is_the_codes_and_none_is_none() {
 }
 
 #[test]
-fn two_legs_at_the_same_slant_are_decided_by_the_drawing_order_and_a_slanted_leg_jumps_over_by_steepness() {
+fn two_legs_at_the_same_slant_jump_for_neither_and_of_two_slanted_legs_the_flatter_jumps() {
     let mut s = blank_session();
     // A straight connector at about 20 degrees, crossed by one at about 70: code 1 gives it to the flatter, which is the first.
     run(&mut s, "connector.style", json!({"style": "straight"}));
@@ -156,6 +170,10 @@ fn two_legs_at_the_same_slant_are_decided_by_the_drawing_order_and_a_slanted_leg
     // The jump is along the leg and a half chord each side of the crossing.
     let along = |p: &Row| ((p.1 - ra[0].1).powi(2) + (p.2 - ra[0].2).powi(2)).sqrt();
     assert!((along(&ra[2]) - along(&ra[1]) - CHORD).abs() < 1e-6, "{ra:?}");
+    // At 45 and 135 degrees neither is flatter than the other.
+    let c = connect(&mut s, (10.0, 2.0), (14.0, 6.0));
+    let d = connect(&mut s, (10.0, 6.0), (14.0, 2.0));
+    assert_eq!((kinds(doc(&s), c), kinds(doc(&s), d)), (vec!["MoveTo".into(), "LineTo".into()], vec!["MoveTo".into(), "LineTo".into()]));
 }
 
 #[test]
@@ -184,9 +202,9 @@ fn the_style_makes_the_rows_a_gap_a_square_or_two_sides() {
         near(square[2], 3.0 - HALF) && near(square[3], HALF) && near(square[4], 3.0 + HALF) && near(square[5], HALF),
         "a square: half a chord above each end: {square:?}"
     );
-    for arc_style in [0, 1, 5, 9] {
-        run(&mut s, "connector.line_jumps", json!({"style": arc_style}));
-        assert_eq!(kinds(doc(&s), 1)[2], "ArcTo", "style {arc_style}, an arc");
+    for (style, row) in [(0, "ArcTo"), (1, "ArcTo"), (5, "PolylineTo"), (9, "PolylineTo")] {
+        run(&mut s, "connector.line_jumps", json!({"style": style}));
+        assert_eq!(kinds(doc(&s), 1)[2], row, "style {style}");
     }
 }
 
@@ -213,7 +231,7 @@ fn the_size_is_the_line_to_line_spacing_times_the_factor_for_each_direction() {
 fn a_crossing_too_near_the_end_of_its_leg_gets_no_jump_and_one_with_room_does() {
     // Half a chord of room on both sides.
     for (x, jumps) in [(2.02, false), (2.05, true), (7.98, false), (7.95, true)] {
-        let mut s = blank_session();
+        let mut s = flowchart();
         write_page(&mut s, "LineToLineX", 0.12);
         write_page(&mut s, "LineJumpFactorX", 0.5);
         connect(&mut s, (2.0, 4.0), (8.0, 4.0));
@@ -225,10 +243,11 @@ fn a_crossing_too_near_the_end_of_its_leg_gets_no_jump_and_one_with_room_does() 
 #[test]
 fn a_curved_connector_neither_jumps_nor_is_jumped_and_a_connector_with_a_code_of_its_own_overrides_the_page() {
     let mut s = crossing();
-    run(&mut s, "connector.style", json!({"style": "curved", "ids": [2]}));
+    let appear = |s: &mut Session, look: &str| run(s, "sheet.set_cell", json!({"page": 1, "id": 2, "cell": "ConLineRouteExt", "formula": look}));
+    appear(&mut s, "2");
     assert_eq!(kinds(doc(&s), 1).len(), 2, "A curved connector takes no part");
     assert_eq!(kinds(doc(&s), 2), ["MoveTo", "NURBSTo"], "a curve of one straight leg is one cubic, with no jump row");
-    run(&mut s, "connector.style", json!({"style": "right_angle", "ids": [2]}));
+    appear(&mut s, "1");
     assert_eq!(kinds(doc(&s), 1).len(), 4);
     // Connector 2 asks for its jumps always (2), on a page whose code is 0: it jumps, and 1 does not.
     run(&mut s, "connector.line_jumps", json!({"code": 0}));
@@ -258,7 +277,7 @@ fn moving_a_shape_rebuilds_the_jumps_of_the_connectors_it_moves_and_of_those_the
     let b = drop_shape(&mut s, "legacy.rectangle", 9.0, 4.0);
     let level = id_of(&run(&mut s, "connector.add", json!({"from": {"id": a, "point": 3}, "to": {"id": b, "point": 1}})));
     // An upright connector across it, and a far-away one nothing of this touches.
-    let up = connect(&mut s, (5.0, 1.0), (5.0, 7.0));
+    let up = straight_upright(&mut s, (5.0, 1.0), (5.0, 7.0));
     let far = connect(&mut s, (1.0, 10.0), (3.0, 10.0));
     assert_eq!(kinds(doc(&s), level).len(), 4, "the level one jumps over the upright one");
     let far_before = doc(&s).shape(&doc(&s).find_shape(Owner::Page(1), far).unwrap()).unwrap().clone();
@@ -285,7 +304,7 @@ fn a_neighbour_a_rebuild_reaches_that_has_no_hop_and_needs_none_keeps_its_rows_i
     let a = drop_shape(&mut s, "legacy.rectangle", 2.0, 4.0);
     let b = drop_shape(&mut s, "legacy.rectangle", 9.0, 4.0);
     let level = id_of(&run(&mut s, "connector.add", json!({"from": {"id": a, "point": 3}, "to": {"id": b, "point": 1}})));
-    let up = connect(&mut s, (5.0, 1.0), (5.0, 7.0));
+    let up = straight_upright(&mut s, (5.0, 1.0), (5.0, 7.0));
     assert_eq!(kinds(doc(&s), level).len(), 4, "the level one jumps over the upright one, which is plain");
     assert_eq!(kinds(doc(&s), up), ["MoveTo", "LineTo"]);
     let off = 1.0e-7;
@@ -513,5 +532,54 @@ fn the_jumps_after_each_edit_are_those_a_rebuild_of_the_whole_page_makes() {
                 assert!(alike(part, &whole), "seed {seed}, step {step}, {edit}: connector {wire} holds {part:?}, a whole rebuild makes {whole:?}");
             }
         }
+    }
+}
+
+/// The level connector 1 from (2, 4) to (8, 4), and the upright ones 2 at x 5 and 3 at x 5.05: nearer than the chord of 0.083, one jump on 1.
+fn two_close() -> Session {
+    let mut s = flowchart();
+    assert_eq!(connect(&mut s, (2.0, 4.0), (8.0, 4.0)), 1);
+    assert_eq!(connect(&mut s, (5.0, 1.0), (5.0, 7.0)), 2);
+    assert_eq!(connect(&mut s, (5.05, 1.0), (5.05, 7.0)), 3);
+    s
+}
+
+#[test]
+fn a_long_jump_and_the_looks_5_to_9_are_known_again_as_jumps_after_a_save_as_vsdx_and_an_open() {
+    for style in [1, 5, 6, 7, 8, 9] {
+        let mut s = two_close();
+        run(&mut s, "connector.line_jumps", json!({"style": style}));
+        let hop = if style == 1 { "ArcTo" } else { "PolylineTo" };
+        assert_eq!(kinds(doc(&s), 1), ["MoveTo", "LineTo", hop, "LineTo"], "style {style}: one jump");
+        let dir = crate::draw::shapes::edit_foreign::Dir::new();
+        let path = dir.path("jumps.vsdx");
+        run(&mut s, "file.save_as", json!({"path": path}));
+        let mut t = Session::isolated();
+        run(&mut t, "file.open", json!({"path": path}));
+        assert!(alike(&rows(doc(&s), 1), &rows(doc(&t), 1)), "style {style}: opening changes no row: {:?}", rows(doc(&t), 1));
+        // Apart, then together again, then away: the long jump is taken out and made anew each time.
+        run(&mut t, "shape.move", json!({"ids": [3], "dx": 1.0, "dy": 0.0}));
+        assert_eq!(kinds(doc(&t), 1), ["MoveTo", "LineTo", hop, "LineTo", hop, "LineTo"], "style {style}: two jumps");
+        run(&mut t, "shape.move", json!({"ids": [3], "dx": -1.0, "dy": 0.0}));
+        assert_eq!(kinds(doc(&t), 1), ["MoveTo", "LineTo", hop, "LineTo"], "style {style}: one again");
+        run(&mut t, "shape.move", json!({"ids": [2, 3], "dx": 10.0, "dy": 0.0}));
+        assert_eq!(kinds(doc(&t), 1), ["MoveTo", "LineTo"], "style {style}: none");
+        assert_eq!(check_session(&t), Ok(()));
+    }
+}
+
+#[test]
+fn a_connector_bent_by_hand_keeps_its_bends_when_the_long_jump_on_it_is_made_again() {
+    let mut s = two_close();
+    run(&mut s, "connector.edit_path", json!({"id": 1, "leg": 0, "to": 5.0}));
+    // The corners of the route, its jumps left out.
+    let corners = |s: &mut Session| run(s, "connector.path", json!({"id": 1}))["points"].clone();
+    let bent = corners(&mut s);
+    assert!(bent.as_array().is_some_and(|points| points.len() > 2), "the fixture: a bend made by hand: {bent}");
+    for style in [1, 5, 9] {
+        run(&mut s, "connector.line_jumps", json!({"style": style}));
+        let hop = if style == 1 { "ArcTo" } else { "PolylineTo" };
+        assert_eq!(kinds(doc(&s), 1).iter().filter(|kind| *kind == hop).count(), 1, "style {style}: {:?}", rows(doc(&s), 1));
+        assert_eq!(corners(&mut s), bent, "style {style}");
     }
 }

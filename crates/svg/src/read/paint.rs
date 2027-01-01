@@ -1,8 +1,7 @@
 //! Paints: a colour, or a gradient of this drawing turned into one the shape's cells can hold.
 //!
-//! A linear gradient of the SVG language is, in the viewport, a share that grows evenly in one direction (any transform of an even gradient
-//! is one), which is what the shape's own gradient is; so it is held exactly. A round gradient is the nearest round gradient from the middle
-//! of the shape, and says so.
+//! A linear gradient grows evenly in one direction. The builder fits its stops to the shape's unit square and reports a diagonal
+//! whose stops need to move closer together. A round gradient is the nearest round gradient from the middle of the shape.
 
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -69,6 +68,11 @@ impl<'t> Servers<'_, 't> {
             PaintSpec::None => Ok(None),
             PaintSpec::Colour(t) => Ok(solid(*t)),
             PaintSpec::Current => Ok(solid(target.style.color)),
+            // The line's paint is resolved already, so this goes one level deeper at most.
+            PaintSpec::ContextFill | PaintSpec::ContextStroke => match target.style.context(paint) {
+                Some(of_line) => self.ink(of_line, target),
+                None => Ok(None),
+            },
             PaintSpec::Server(id, fallback) => match self.ids.get(&**id).copied() {
                 Some(el) => match el.local() {
                     "linearGradient" => self.gradient(el, target, *fallback),
@@ -153,10 +157,10 @@ impl<'t> Servers<'_, 't> {
             let (rgb, a) = match value("stop-color") {
                 None => (Rgba::BLACK, 1.0),
                 Some("currentColor") => match value("color") {
-                    Some(v) => colour(v).ok_or_else(|| bad("an unreadable colour"))?,
+                    Some(v) => colour(v).ok_or_else(|| bad("an unreadable color"))?,
                     None => target.style.color,
                 },
-                Some(v) => colour(v).ok_or_else(|| bad("an unreadable colour"))?,
+                Some(v) => colour(v).ok_or_else(|| bad("an unreadable color"))?,
             };
             let opacity = match value("stop-opacity") {
                 None => 1.0,

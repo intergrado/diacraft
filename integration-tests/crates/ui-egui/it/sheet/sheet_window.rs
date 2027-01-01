@@ -935,7 +935,7 @@ fn every_part_of_the_sheet_has_a_name_that_says_what_it_is() {
 /// Each window command of the sheet is in the window's registry with a params doc the registry can read: one `name: description` entry a key, as the Format Shape pane's commands have.
 #[test]
 fn the_window_commands_of_the_sheet_are_listed_with_readable_params() {
-    use diacraft_ui_egui::commands::{UI_COMMANDS, find_ui_command};
+    use diacraft_ui_egui::commands::{find_ui_command, ui_commands};
     let expected: &[(&str, &[&str])] = &[
         ("window.shapesheet", &["of", "id", "page", "style", "master"]),
         ("window.sheetTab", &["tab"]),
@@ -951,7 +951,7 @@ fn the_window_commands_of_the_sheet_are_listed_with_readable_params() {
         assert_eq!(&diacraft_engine::param_keys(spec.params).unwrap_or_else(|e| panic!("{id}: {e}")), keys, "{id}");
         assert!(!spec.label.is_empty());
     }
-    assert!(UI_COMMANDS.iter().filter(|c| c.id.starts_with("window.sheet") || c.id == "window.shapesheet").count() >= expected.len());
+    assert!(ui_commands().filter(|c| c.id.starts_with("window.sheet") || c.id == "window.shapesheet").count() >= expected.len());
 }
 
 /// A command that acts on an open sheet is refused while none is open, in words.

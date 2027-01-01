@@ -113,8 +113,8 @@ units! {
 
 /// The cm and mm are defined through 25.4 mm to the inch (the table: `1 / 25.4` and `1 / 2.54`).
 const MM_PER_INCH: f64 = 25.4;
-/// The didot of R22: 0.3759715104 mm.
-const DIDOT_MM: f64 = 0.3759715104;
+/// The didot of R22: 0.375 mm, so that a cicero is 4.5 mm.
+const DIDOT_MM: f64 = 0.375;
 
 /// Spellings that are neither a unit's `U` value nor its suffix: the longer names and the dotted short forms the other
 /// requirements accept (acres and hectares; durations), and the display names of the compound units that R29 gives in one sentence: the

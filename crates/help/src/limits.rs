@@ -8,6 +8,9 @@ pub const MAX_TOPIC_BYTES: usize = 256 * 1024;
 pub const MAX_TOPICS: usize = 1_000;
 /// The most bytes of one language's topics together (the web's rule for a file): past it a bundle is refused.
 pub const MAX_BUNDLE_BYTES: usize = 4 * 1024 * 1024;
+/// The most bytes a table of the help tree (`tips.tsv`, `map.tsv`, `sections.tsv`) inflates to, as `build.rs` packs it: a longer one reads as an empty table, and `build.rs`
+/// refuses to pack it.
+pub const MAX_TABLE_BYTES: usize = 1024 * 1024;
 /// The most bytes of one line of a topic: past it the topic is refused.
 pub const MAX_LINE_BYTES: usize = 16 * 1024;
 /// The most bytes of a topic's header: past it the topic is refused.

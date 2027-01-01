@@ -12,7 +12,7 @@ use super::{
     Anchor, Axis, Edges, MAX_CONNECTION_ROWS, MAX_CONNECTION_ROWS_PER_QUERY, MAX_OWN_POINTS, P, Query, Rect, SnapPage, SnapSettings, Snapped,
 };
 use super::{Extras, OutlineWork, OwnFrame, Subject, Use, snap_ext};
-use crate::draw::{Reader, units_per_inch};
+use crate::draw::{Reader, own_axis_on_page, units_per_inch};
 
 /// The most of the moving shapes whose connection points are pulled with the box.
 pub const MAX_OWN_SHAPES: usize = 16;
@@ -260,17 +260,17 @@ pub fn is_square(doc: &Document, page: u32, id: u32) -> bool {
     !pose.is_turned_or_flipped() && !reader.groups_turn(&at)
 }
 
-/// The own axes of the shape `id` when it is turned or flipped (and in no group that is) and its corners on the page make a rectangle with a size: where a resize of it is snapped
+/// The own axes of the shape `id` when it, or a group it is in, is turned or flipped and its corners on the page make a rectangle with a size: where a resize of it is snapped
 /// along its own axes. `None` for any other shape, which is snapped as a box square to the page or not at all (`is_square`).
 fn own_axes(doc: &Document, page: u32, id: u32) -> Option<OwnAxes> {
     let reader = Reader::new(doc);
     let at = doc.find_shape(Owner::Page(page), id)?;
     let pose = reader.pose(&SheetRef::Shape(at.clone()));
-    if !pose.is_turned_or_flipped() || reader.groups_turn(&at) {
+    if !pose.is_turned_or_flipped() && !reader.groups_turn(&at) {
         return None;
     }
     let k = units_per_inch(doc, page);
-    OwnAxes::of(id, &reader.corners(&at).map(|p| (p.0 / k, p.1 / k)), pose.angle + if pose.flip_x { std::f64::consts::PI } else { 0.0 })
+    OwnAxes::of(id, &reader.corners(&at).map(|p| (p.0 / k, p.1 / k)), own_axis_on_page(&reader, &at))
 }
 
 /// Whether a resize of the shape `id` is snapped along its own axes: it is turned or flipped, and its corners on the page make a rectangle (`shape.resize` and the window's
@@ -382,7 +382,7 @@ fn snap_turned_resize(
     let query =
         Query { subject: Subject::Edges(Rect::of(frame.centre, frame.centre), edges), using: Use::Place, moving: &[axes.id], zoom, own_points: &[] };
     // The proportions a resize keeps are the shape's own, its width over its height.
-    let ratio = (axes.w > 0.0 && axes.h > 0.0).then(|| axes.w / axes.h);
+    let ratio = (axes.w > 0.0 && axes.h > 0.0).then_some(axes.w / axes.h);
     let extras = Extras { ratio: ratio.filter(|_| extras.keep), frame: Some(frame), ..extras };
     let snapped = snap_ext(doc, snap_page, &SnapSettings::of(doc), &query, extras);
     // A snap with no hit leaves `sized` as it was, except that keeping the proportions is the library's own answer, hit or not.

@@ -2,6 +2,8 @@
 //!
 //! **Every file is made by code**, from the standard: the VSDX packages by the testkit's builder (the shapes' XML written by hand from the specifications), the readers are the real ones.
 
+mod master_row;
+
 use std::fmt::Write as _;
 
 use diacraft_doc::{Document, Shape, ShapeList};
@@ -13,6 +15,7 @@ use serde_json::json;
 use crate::run;
 use crate::stencil::store::stencil_open::{STENCIL_COLORS, STENCIL_STYLES, decision_master, line_master, process_master};
 use crate::support::native_common::{Dir, pinned};
+use master_row::master_row;
 
 const CORE_HEAD: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:dcterms=\"http://purl.org/dc/terms/\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">";
 
@@ -104,7 +107,7 @@ fn group_master() -> Vec<u8> {
     base().master(MasterSpec::new(7, "Pair").shapes(&top)).page(PageSpec::new(1, "Page-1").sheet(page_sheet()).shapes(&instance)).build()
 }
 
-/// Two boxes of a master with connection points and a connector between them, glued at the master's points.
+/// Two boxes of a master with connection points and a connector between them, glued at the master's points. Each end has a formula that names nothing, so its row glues it.
 fn glued() -> Vec<u8> {
     let page = format!(
         "{}{}{}",
@@ -114,7 +117,7 @@ fn glued() -> Vec<u8> {
             12,
             r#" Master="3""#,
             concat!(
-                r#"<Cell N="BeginX" V="2.75"/><Cell N="BeginY" V="2"/><Cell N="EndX" V="5.25"/><Cell N="EndY" V="2"/>"#,
+                r#"<Cell N="BeginX" V="2.75" F="2.75"/><Cell N="BeginY" V="2" F="2"/><Cell N="EndX" V="5.25" F="5.25"/><Cell N="EndY" V="2" F="2"/>"#,
                 r#"<Cell N="PinX" V="4" F="(BeginX+EndX)/2"/><Cell N="PinY" V="2" F="(BeginY+EndY)/2"/><Cell N="Width" V="2.5" F="SQRT((EndX-BeginX)^2+(EndY-BeginY)^2)"/><Cell N="LocPinX" V="1.25" F="Width*0.5"/>"#,
                 r#"<Section N="Geometry" IX="0"><Row T="MoveTo" IX="1"><Cell N="X" V="0"/><Cell N="Y" V="0"/></Row><Row T="LineTo" IX="2"><Cell N="X" V="2.5" F="Width"/><Cell N="Y" V="0"/></Row></Section>"#
             ),
@@ -227,20 +230,6 @@ fn master_with_a_text_block(block: &str) -> Vec<u8> {
     let page = shape_with(10, r#" Master="1""#, r#"<Cell N="PinX" V="3"/><Cell N="PinY" V="4"/>"#);
     base()
         .master(MasterSpec::new(1, "Label").shapes(&shape_with(5, "", &inner)))
-        .page(PageSpec::new(1, "Page-1").sheet(page_sheet()).shapes(&page))
-        .build()
-}
-
-/// A master with an icon, a page sheet, and the attributes an application gives a master row.
-fn master_row() -> Vec<u8> {
-    let page = shape_with(10, r#" Master="1""#, r#"<Cell N="PinX" V="3"/><Cell N="PinY" V="4"/>"#);
-    base()
-        .master(
-            MasterSpec::new(1, "Process")
-                .attrs(r#" UniqueID="{00000000-0000-4000-8000-000000000101}" BaseID="{00000000-0000-4000-8000-000000000201}" MatchByName="0" IconSize="1" PatternFlags="0" Prompt="a box" Hidden="0" IconUpdate="1" AlignName="2" MasterType="2""#)
-                .icon("QUJD")
-                .shapes(&process_master().shapes),
-        )
         .page(PageSpec::new(1, "Page-1").sheet(page_sheet()).shapes(&page))
         .build()
 }
@@ -371,11 +360,11 @@ fn tell_list(out: &mut String, depth: usize, list: &ShapeList) {
     }
 }
 
-/// What a document holds of its masters and its instances, as lines to compare.
+/// What a document holds of its masters and its instances, as lines to compare. The icons are not among it: a save draws them ([`every_kind_of_master_is_written_as_an_odg_drawn_as_it_was_and_comes_back`]).
 fn tell(doc: &Document) -> (String, String) {
     let mut masters = String::new();
     for m in doc.masters.iter() {
-        let _ = writeln!(masters, "master {} name={:?} unique={:?} icon={:?}", m.id, m.name, m.unique_id, m.icon.is_some());
+        let _ = writeln!(masters, "master {} name={:?} unique={:?}", m.id, m.name, m.unique_id);
         tell_list(&mut masters, 1, &m.shapes);
     }
     let mut pages = String::new();
@@ -663,10 +652,10 @@ fn every_kind_of_master_is_written_as_an_odg_drawn_as_it_was_and_comes_back() {
             let (apart, total) = pixels_apart(&vsdx, other);
             assert!(apart * 1000 <= total, "{name}: {what} is drawn otherwise: {apart} of {total} values differ");
         }
-        // The masters as they were.
-        let (m1, _) = tell(&first);
-        let (m2, _) = tell(&back);
-        assert_eq!(m1, m2, "{name}: the masters");
+        // The masters as they were, each with the icon it had: one that had none has the icon that the save drew of it (`docs/commands/file.md`).
+        assert_eq!(tell(&first).0, tell(&back).0, "{name}: the masters");
+        let mut icons = first.masters.iter().zip(back.masters.iter()).map(|(was, now)| (was.icon.as_ref(), now.icon.as_ref()));
+        assert!(icons.all(|(was, now)| now.is_some() && (was.is_none() || was == now)), "{name}: the icons");
         // Each instance with its links, and the cells it held with the values it held (the cells of its master it was written with are its own now: the same value).
         let (before, after) = (linked(&first), linked(&back));
         assert_eq!(

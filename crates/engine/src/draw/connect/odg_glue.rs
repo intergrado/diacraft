@@ -9,6 +9,8 @@
 //! two boxes on a grid of places, 62,200 with each pair of points forced, and turned, elliptic and custom shapes); [`pair`] and [`toward`] say how
 //! far it agrees.
 
+use diacraft_doc::{Document, OdfDoc};
+
 use crate::draw::route::{P, dot, sub};
 
 /// The least a route leaves a shape by: 0.51 cm (LibreOffice's escape of 0.5 cm and a hundredth of a millimetre past it, measured: a leg of 0.505 cm is short, a gap of 1.015 cm too narrow).
@@ -137,6 +139,11 @@ fn manhattan(a: P, b: P) -> f64 {
 
 fn finite(p: P) -> bool {
     p.0.is_finite() && p.1.is_finite()
+}
+
+/// Whether the drawing came from an `.odg` file: the reader holds the document's ODF data.
+pub(crate) fn is_odg_drawing(doc: &Document) -> bool {
+    doc.ext.get().is_some_and(|ext| ext.odf != OdfDoc::default())
 }
 
 /// The page axis nearest a direction, and the other one too when it is as near (an exact diagonal); none for no direction.

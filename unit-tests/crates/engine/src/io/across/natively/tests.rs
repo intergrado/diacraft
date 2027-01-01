@@ -1,4 +1,4 @@
-use diacraft_doc::{Part, PartRole, RawAttrs};
+use diacraft_doc::{ForeignData, Page, Part, PartRole, RawAttrs, RawElement, RawNode, Shape, ShapeType};
 
 use super::*;
 
@@ -68,4 +68,28 @@ fn the_names_of_two_saves_are_joined_without_repeating_one() {
     let joined = union(&named(&["Object 1", "Object 2"]), &named(&["Object 2", "Object 3"]));
     assert_eq!(joined.iter().map(|n| &**n).collect::<Vec<_>>(), ["Object 1", "Object 2", "Object 3"]);
     assert!(union(&[], &[]).is_empty());
+}
+
+/// The frame of the object `href`, which names the row `row`.
+fn frame(id: u32, href: &str, row: Option<&str>) -> Arc<Shape> {
+    let mut shape = Shape { kind: ShapeType::Foreign, ..Shape::new(id) };
+    shape.foreign = Some(Arc::new(ForeignData { rel_id: row.map(Arc::from), ..ForeignData::default() }));
+    let element = RawElement { name: Arc::from("draw:object-ole"), attrs: RawAttrs::from_pairs([("xlink:href", href)]), children: Vec::new() };
+    shape.ext.make_mut().odf.kept.kept.push(0, RawNode::Element(element));
+    Arc::new(shape)
+}
+
+/// A frame that an undo brought back names no row of the file: whether the file holds its object still is the writer's to say, which needs the object for that.
+#[test]
+fn the_object_of_a_frame_that_names_no_row_stays() {
+    let mut doc = holding(vec![part(Format::Odf, "Object 1", b"a"), part(Format::Odf, "Object 2", b"b"), part(Format::Odf, "Object 3", b"c")]);
+    let mut group = Shape { kind: ShapeType::Group, ..Shape::new(3) };
+    group.children.push(frame(4, "Object%203", None));
+    let mut page = Page::new(1, "P");
+    for shape in [frame(1, "./Object 1", None), frame(2, "./Object 2", Some("rId1")), Arc::new(group)] {
+        page.shapes.push(shape);
+    }
+    doc.pages.push(Arc::new(page));
+    assert_eq!(names_of(&without_parts(Cow::Borrowed(&doc), &named(&["Object 1", "Object 2", "Object 3"]))), ["Object 1", "Object 3"]);
+    assert!(matches!(without_parts(Cow::Borrowed(&doc), &named(&["Object 1", "Object 3"])), Cow::Borrowed(_)), "nothing goes, and nothing is copied");
 }

@@ -4,7 +4,9 @@
 //!
 //! Every input is built in code.
 
-use diacraft_doc::{CellAddr, CellEdit, Document, Owner, ShapeRef, SheetRef, Value, WriteOrigin};
+use std::sync::Arc;
+
+use diacraft_doc::{CellAddr, CellEdit, Document, Owner, Shape, ShapeRef, SheetRef, Value, WriteOrigin};
 use diacraft_testkit::package::{MasterSpec, PageSpec, Pkg, VsdxBuilder, shape, typical_shape};
 use diacraft_vsdx::{OriginalBytes, WriteError, WriteOptions, Written, write_with, write_with_threads};
 
@@ -90,6 +92,27 @@ fn a_save_into_a_file_is_the_same_bytes_and_the_same_report_at_any_number_of_thr
         );
         assert_eq!(report(&many), report(&one), "{threads} threads: the report");
     }
+}
+
+#[test]
+fn eight_pages_on_eight_threads_are_the_eight_pages_that_one_thread_makes() {
+    let original = drawing(8, 200);
+    let (base, _) = read_ok(&original);
+    let mut doc = base.clone();
+    move_everywhere(&mut doc);
+    // On each page a shape goes and another is new, so that the places of the shapes after them move.
+    for at in 0..doc.pages.len() {
+        let page = Arc::make_mut(doc.pages.get_mut(at).unwrap());
+        page.shapes.remove(3 + at).unwrap();
+        page.shapes.insert(7 * at + 1, Arc::new(Shape::new(90_000))).unwrap();
+    }
+    let (one, eight) = (save(&doc, &original, &base, 1).unwrap(), save(&doc, &original, &base, 8).unwrap());
+    let is_page = |name: &&String| name.contains("/pages/page") && !name.ends_with("/pages.xml");
+    assert_eq!(one.rewritten.iter().filter(is_page).count(), 8, "every page part was written: {:?}", one.rewritten);
+    assert!(eight.bytes == one.bytes, "the packages differ: {} and {} bytes", eight.bytes.len(), one.bytes.len());
+    assert_eq!(report(&eight), report(&one));
+    let ids = |doc: &Document| doc.pages.iter().map(|page| page.shapes.iter().map(|shape| shape.id).collect::<Vec<_>>()).collect::<Vec<_>>();
+    assert_eq!(ids(&eight.document), ids(&doc), "the shapes of a page are not those of the drawing, in their order");
 }
 
 #[test]

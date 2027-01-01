@@ -30,6 +30,16 @@ fn finite_paint(p: &Paint) -> bool {
         Paint::Solid(_) => true,
         Paint::Linear(l) => l.start.iter().chain(l.end.iter()).all(|v| v.is_finite()) && l.stops.iter().all(|s| s.0.is_finite()),
         Paint::Radial(r) => r.center.iter().chain(r.basis.iter()).all(|v| v.is_finite()),
+        Paint::Boundary(b) => {
+            // A colour for each point, a colour at every place, and an ellipse for who can draw no more.
+            let near = b.nearest_radial();
+            (1..=256).contains(&b.boundary.points.len())
+                && b.boundary.colors.len() == b.boundary.points.len()
+                && [near.center, [0.0, 0.0], [1.0e9, -1.0e9]].iter().all(|at| b.colour_at(*at).len() == 4)
+                && b.boundary.points.iter().flatten().chain(&b.basis).chain(&near.center).chain(&near.basis).all(|v| v.is_finite())
+                && b.boundary.nearest.stops.iter().all(|s| (0.0..=1.0).contains(&s.0))
+                && b.boundary.focus.iter().all(|f| (0.0..1.0).contains(f))
+        }
     }
 }
 
@@ -65,6 +75,7 @@ fn check(pic: &Picture) {
                         assert_eq!(o.len(), t.text.chars().count(), "a position for each character");
                     }
                     Placement::Flow { origin, .. } => assert!(origin.iter().all(|v| v.is_finite())),
+                    Placement::Fitted { origin, end } => assert!(origin.iter().chain(end).all(|v| v.is_finite())),
                 }
             }
         }
@@ -86,6 +97,17 @@ fn seeds() -> Vec<Vec<u8>> {
         &[u32s(&[0xDBC0_1002, 4, 0, 0]), f32s(&[0.0, 0.0, 80.0, 40.0]), u32s(&[argb(255, 0, 0, 255), argb(0, 0, 255, 255), 0, 0])].concat(),
     );
     let gradient = vec![hp(), c(&[brush, p(0x400A, 0, &[u32s(&[1, 1]), f32s(&[0.0, 0.0, 80.0, 40.0])].concat())])];
+    let by_boundary = |flags: u32, optional: &[u8]| {
+        let mut data = u32s(&[0xDBC0_1002, 3, flags, 0, blue]);
+        data.extend(f32s(&[40.0, 20.0]));
+        data.extend(u32s(&[3, argb(255, 0, 0, 255), argb(0, 255, 0, 255), argb(255, 255, 255, 128), 4]));
+        data.extend(f32s(&[0.0, 0.0, 80.0, 0.0, 80.0, 40.0, 0.0, 40.0]));
+        data.extend(optional);
+        vec![hp(), c(&[p(0x4008, 0x0101, &data), plus_fill_with(1, [0.0, 0.0, 80.0, 40.0])])]
+    };
+    let factors = [u32s(&[3]), f32s(&[0.0, 0.5, 1.0, 0.0, 0.25, 1.0]), u32s(&[2]), f32s(&[0.5, 0.25])].concat();
+    let moved = [f32s(&[1.0, 0.25, 0.0, 1.0, 2.0, 3.0]), u32s(&[2]), f32s(&[0.0, 1.0]), u32s(&[blue, argb(0, 255, 0, 255)])].concat();
+    let boundaries = [by_boundary(0x48, &factors), by_boundary(0x6, &moved)];
     let mut triangle = i32s(&[0, 0, 80, 40]);
     triangle.extend(u32s(&[3]));
     triangle.extend(i16s(&[0, 0, 80, 0, 40, 40]));
@@ -116,7 +138,9 @@ fn seeds() -> Vec<Vec<u8>> {
     };
     let walk = vec![wmf(&[w(0x020B, &i16s(&[0, 0])), w(0x020C, &i16s(&[100, 200])), w(0x0325, &[i16s(&[2]), i16s(&[0, 0, 200, 100])].concat())])];
     let mut seeds: Vec<Vec<u8>> = [dual, unknown, gradient, clipped, bitmaps, nested, vec![text]].iter().map(|recs| emf(recs)).collect();
+    seeds.extend(boundaries.iter().map(|recs| emf(recs)));
     seeds.extend(walk);
+    seeds.push(crate::wmf_bitmaps::one_of_each());
     seeds
 }
 
@@ -170,7 +194,7 @@ proptest! {
 
     #[test]
     fn a_valid_metafile_with_bytes_changed_cut_or_added_holds_the_rules(
-        which in 0usize..8,
+        which in 0usize..11,
         edits in proptest::collection::vec((any::<prop::sample::Index>(), any::<u8>(), 0u8..4), 0..24),
         cut in proptest::option::of(any::<prop::sample::Index>()),
     ) {

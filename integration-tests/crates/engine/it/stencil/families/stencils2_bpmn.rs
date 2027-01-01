@@ -12,7 +12,8 @@ fn every_master_of_bpmn_is_dropped_labelled_resized_turned_copied_undone_and_red
 
 #[test]
 fn every_master_of_bpmn_draws_with_nothing_skipped_and_its_ink_inside_its_box() {
-    support::render_inside_its_box("bpmn");
+    // The leader of a Text Annotation ends to the left of its box.
+    support::render_inside_its_box_but("bpmn", |master| Some(master.name), &["bpmn.text-annotation"]);
 }
 
 #[test]

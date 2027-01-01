@@ -6,9 +6,9 @@ use std::sync::Arc;
 use diacraft_doc::{Connect, Shape, Text};
 use diacraft_mermaid::{Flowchart, Link, Mark, Stroke};
 
-use super::ROUTES;
 use super::look::{Look, Looks};
 use super::nodes::{Nodes, text};
+use super::{LINES, flow};
 use crate::draw::{Beside, EndGlue, ImportedEnd, TextExtent, imported_connector};
 use crate::graphpage::arrange::{Drawn, Named};
 use crate::graphpage::cells::{PER_INCH, points, put};
@@ -76,13 +76,14 @@ pub(super) fn make(chart: &Flowchart, looks: &Looks, nodes: &mut Nodes, given: &
     let mut made = Links::default();
     let mut bundles = Bundles::new();
     let mut written = Written::default();
+    let routes = LINES.cells(Some(flow(chart.direction)));
     for link in &chart.links {
         meter.charge(link.label.len().saturating_mul(TEXT_COPIES).saturating_add(LINK_BYTES))?;
         let Some((begin, end)) = ends(nodes, link) else { continue };
         let id = given.next_id()?;
         let look = looks.together(&link.styles);
         let (mut connector, glue) = imported_connector(id, begin, end);
-        let reach = dress(&mut connector, link, &look);
+        let reach = dress(&mut connector, link, &look, routes);
         let mut size = (0.0, 0.0);
         if !link.label.is_empty() {
             let letters = Letters { size: look.letters(), style: look.letter_style(), ..Letters::USUAL };
@@ -124,9 +125,9 @@ fn straight(connector: &mut Shape, (from, to): ((f64, f64), (f64, f64))) {
     follow_width(rows, width);
 }
 
-/// The look of a connector: its line, its marks and how it is routed. → how far in from its end the longer of its marks reaches, in inches.
+/// The look of a connector: its line, its marks and how it is routed (`ShapeRouteStyle` and `ConLineRouteExt`). → how far in from its end the longer of its marks reaches, in inches.
 #[expect(clippy::cast_precision_loss, reason = "a line end's number is 0, 4, 10 or 23, exact in f64")]
-fn dress(connector: &mut Shape, link: &Link, look: &Look) -> f64 {
+fn dress(connector: &mut Shape, link: &Link, look: &Look, (style, appearance): (f64, f64)) -> f64 {
     let sheet = Arc::make_mut(&mut connector.sheet);
     match link.stroke {
         Stroke::Normal => {}
@@ -145,7 +146,7 @@ fn dress(connector: &mut Shape, link: &Link, look: &Look) -> f64 {
         reach = reach.max(diacraft_render::line_end_reach(number, USUAL_MARKS, width / PER_INCH));
         put(sheet, cell, plain(number as f64));
     }
-    put(sheet, "ShapeRouteStyle", plain(ROUTES.0));
-    put(sheet, "ConLineRouteExt", plain(ROUTES.1));
+    put(sheet, "ShapeRouteStyle", plain(style));
+    put(sheet, "ConLineRouteExt", plain(appearance));
     reach
 }

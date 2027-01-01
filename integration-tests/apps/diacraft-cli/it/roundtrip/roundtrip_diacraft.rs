@@ -8,6 +8,7 @@
 use std::path::Path;
 use std::process::Output;
 
+use diacraft_doc::{Cell, CellName, Document, FormulaSlot};
 use diacraft_testkit::package::{MasterSpec, PageSpec, Pkg, VsdxBuilder, cell, shape, typical_shape};
 use serde_json::{Value, json};
 
@@ -34,19 +35,28 @@ const REST: [(&str, &str, Option<&str>); 5] = [
     ("TxtAngle", "0", None),
 ];
 
-/// A [`typical_shape`] without [`REST`]: it states the text pin alone, a part of a block, which no file of the reference application does.
+/// A [`typical_shape`] whose mark before the words has the row it names, as in every file of the reference application. A mark without one gets a row where an edited drawing is written anew,
+/// unless its text has no other run.
+fn shape_with_a_row_of_letters(id: u32) -> String {
+    let shape = typical_shape(id);
+    let with_row = shape.replacen("<Text>", "<Section N=\"Character\"><Row IX=\"0\"><Cell N=\"Color\" V=\"1\"/></Row></Section><Text>", 1);
+    assert_ne!(with_row, shape, "the shape has words");
+    with_row
+}
+
+/// A [`shape_with_a_row_of_letters`] without [`REST`]: it states the text pin alone, a part of a block, which no file of the reference application does.
 fn shape_with_a_part_of_a_block(id: u32) -> String {
-    REST.iter().fold(typical_shape(id), |shape, (name, value, _)| {
+    REST.iter().fold(shape_with_a_row_of_letters(id), |shape, (name, value, _)| {
         let without = shape.replacen(&cell(name, value), "", 1);
         assert_ne!(without, shape, "the shape states {name}");
         without
     })
 }
 
-/// A drawing of one page of three shapes (a box with geometry, a text and formula cells each: `typical_shape`), a master and a part the model does not hold. The names a person made up
-/// are `Secret`.
+/// A drawing of one page of three shapes (a box with geometry, a text and formula cells each: `typical_shape`, with a row of letters), a master and a part the model does not hold.
+/// The names a person made up are `Secret`.
 fn drawing() -> Vec<u8> {
-    drawing_of(typical_shape)
+    drawing_of(shape_with_a_row_of_letters)
 }
 
 fn drawing_of(make: fn(u32) -> String) -> Vec<u8> {
@@ -105,9 +115,32 @@ fn is_a_master_part(part: &str) -> bool {
     part.starts_with("/visio/masters/")
 }
 
+/// A cell that holds 0 and no formula.
+fn is_a_plain_zero(cell: &Cell) -> bool {
+    cell.formula == FormulaSlot::Absent && cell.value.as_ref().map(|value| value.text()) == Some("0")
+}
+
+/// Whether `path` is the `FillGradientEnabled` cell, a plain 0, that a save added to a shape of `after`: the content check names an added cell by its place among the sorted cells, so its name is looked
+/// up in the shape the output file reads as, found by the `ID` of the shape at that place in `before`.
+fn is_the_given_switch(before: &Document, after: &Document, path: &str) -> bool {
+    let Some((head, at)) = path.rsplit_once("/Cell#") else { return false };
+    let Ok(at) = at.parse::<usize>() else { return false };
+    let Some((above, shape_at)) = head.rsplit_once("/Shape[") else { return false };
+    if above != "/PageContents[0]/Shapes[0]" {
+        return false;
+    }
+    let Some(shape_at) = shape_at.strip_suffix(']').and_then(|at| at.parse::<usize>().ok()) else { return false };
+    let Some(id) = before.page(1).and_then(|page| page.shapes.get(shape_at)).map(|shape| shape.id) else { return false };
+    let Some(shape) = after.page(1).and_then(|page| page.shapes.iter().find(|shape| shape.id == id)) else { return false };
+    let mut names: Vec<&str> = shape.sheet.cells.keys().map(CellName::as_str).collect();
+    names.sort_unstable();
+    names.get(at) == Some(&"FillGradientEnabled") && shape.sheet.cell("FillGradientEnabled").is_some_and(is_a_plain_zero)
+}
+
 /// Asserts what a salted edit of `kind` may change in a VSDX package, as the content check tells it: the page the edit acts on, and only inside the shape it touched (the first of the
-/// page, by its place), plus the bookkeeping parts; a new shape also brings its master. **The edit must be seen:** at least one difference in the page's part.
-fn assert_only_the_shape_and_the_bookkeeping(content: &Value, kind: &str, report: &Value) {
+/// page, by its place), plus the bookkeeping parts; a new shape also brings its master. The switch that a save gives beside a fixed fill colour is allowed in the other shapes. **The edit must be
+/// seen:** at least one difference in the page's part.
+fn assert_only_the_shape_and_the_bookkeeping(content: &Value, kind: &str, report: &Value, before: &Document, after: &Document) {
     let differences = content["differences"].as_array().unwrap_or_else(|| panic!("no differences list: {}", shown(report)));
     assert_eq!(content["count"].as_u64(), Some(differences.len() as u64), "few enough differences to list them all: {}", shown(report));
     let mut at_the_page = 0;
@@ -119,7 +152,8 @@ fn assert_only_the_shape_and_the_bookkeeping(content: &Value, kind: &str, report
             // The first shape of the page is the first `Shape` of its `Shapes`; a new shape is the last (the third place, after the three that were there).
             let first = path.contains("Shape[0]") || path.contains("Shape#0");
             let appended = kind == "add";
-            assert!(first || appended, "{kind}: a difference outside the first shape, at {path}: {}", shown(report));
+            let given_switch = difference["found"] == "element" && is_the_given_switch(before, after, path);
+            assert!(first || appended || given_switch, "{kind}: a difference outside the first shape, at {path}: {}", shown(report));
         } else {
             assert!(
                 BOOKKEEPING.contains(&part) || (kind == "add" && is_a_master_part(part)) || part.ends_with(".rels"),
@@ -164,6 +198,7 @@ fn roundtrip_via_diacraft_reports_the_same_content_for_a_built_vsdx() {
 fn salted(kind: &str) {
     let dir = TempDir::new("salt");
     let input = dir.write("in.vsdx", &drawing());
+    let before = diacraft_vsdx::read(&std::fs::read(&input).unwrap(), &Default::default()).unwrap().0;
     let output = dir.path("out.vsdx");
     let (report, out) = visit(&input, &output, &["--edit", kind]);
     assert!(out.status.success(), "{kind}: {}", text(&out.stderr));
@@ -180,7 +215,8 @@ fn salted(kind: &str) {
     assert_eq!(report["refusal"], Value::Null, "{kind}: a leg of the trip was refused: {}", shown(&report));
     assert_eq!(report["content"]["compared"], true, "{kind}: {}", shown(&report));
     assert_eq!(report["content"]["same"], false, "{kind}: the edit is a difference: {}", shown(&report));
-    assert_only_the_shape_and_the_bookkeeping(&report["content"], kind, &report);
+    let after = diacraft_vsdx::read(&std::fs::read(&output).unwrap(), &Default::default()).unwrap().0;
+    assert_only_the_shape_and_the_bookkeeping(&report["content"], kind, &report, &before, &after);
     // The time of the save is told apart as expected, and the edit's differences are counted beside it.
     assert_the_save_time_expected(&report["content"], "/docProps/core.xml");
     let counted = report["content"]["differences"].as_array().unwrap();
@@ -239,6 +275,12 @@ fn an_edited_trip_states_the_rest_of_a_text_block_and_changes_nothing_else_of_th
                 let said = (cell.value.as_ref().map(|value| value.text()), cell.formula.text());
                 assert_eq!(said, (Some(value), formula), "{kind}, shape {id}: {name}");
             }
+            let fill = old.sheet.cell("FillForegnd").unwrap_or_else(|| panic!("{kind}, shape {id}: no fill colour"));
+            assert_eq!(fill.formula, FormulaSlot::Absent, "{kind}, shape {id}: the fill is no fixed color");
+            assert!(fill.value.as_ref().is_some_and(|value| value.text().starts_with('#')), "{kind}, shape {id}: the fill is no fixed color");
+            assert!(!old.sheet.cells.contains_key("FillGradientEnabled"), "{kind}, shape {id}: the file states FillGradientEnabled");
+            let switch = sheet.cells.remove("FillGradientEnabled").unwrap_or_else(|| panic!("{kind}, shape {id}: no FillGradientEnabled"));
+            assert!(is_a_plain_zero(&switch), "{kind}, shape {id}: FillGradientEnabled is {switch:?}");
             assert_eq!(sheet, *old.sheet, "{kind}, shape {id}: the other cells and the sections");
             assert_eq!(new.text, old.text, "{kind}, shape {id}");
         }
@@ -287,6 +329,7 @@ fn stencil_add_and_delete_report_the_edited_model_with_its_required_prompts() {
 fn the_helper_that_judges_a_salted_edit_holds_for_what_the_splice_writer_makes() {
     let dir = TempDir::new("salt-splice");
     let input = dir.write("in.vsdx", &drawing());
+    let before = diacraft_vsdx::read(&std::fs::read(&input).unwrap(), &Default::default()).unwrap().0;
     let edits: [(&str, &str, Value); 5] = [
         ("cell", "shape.format", json!({ "ids": [1], "page": 1, "weight": 1.23 })),
         ("move", "shape.move", json!({ "ids": [1], "page": 1, "dx": 0.125, "dy": 0.125 })),
@@ -305,13 +348,21 @@ fn the_helper_that_judges_a_salted_edit_holds_for_what_the_splice_writer_makes()
         let (report, out) = line_of(&["compare", "--content", s(&input), s(&output)]);
         assert!(out.status.success(), "{kind}: {}", text(&out.stderr));
         assert_eq!(report["content"]["same"], false, "{kind}: {}", shown(&report));
-        assert_only_the_shape_and_the_bookkeeping(&report["content"], kind, &report);
+        let after = diacraft_vsdx::read(&std::fs::read(&output).unwrap(), &Default::default()).unwrap().0;
+        assert_only_the_shape_and_the_bookkeeping(&report["content"], kind, &report, &before, &after);
     }
     // A file that was not edited is the same as itself, and the helper's demand that the edit be seen fails for it.
     let (report, _) = line_of(&["compare", "--content", s(&input), s(&input)]);
     assert_eq!(report["content"]["same"], true);
-    let seen = std::panic::catch_unwind(|| assert_only_the_shape_and_the_bookkeeping(&report["content"], "cell", &report));
+    let seen = std::panic::catch_unwind(|| assert_only_the_shape_and_the_bookkeeping(&report["content"], "cell", &report, &before, &before));
     assert!(seen.is_err(), "no difference in the page's part is not an edit that was seen");
+    // A second cell that a save did not give is a difference the helper still refuses.
+    let other = json!({
+        "count": 1,
+        "differences": [{ "part": "/visio/pages/page1.xml", "path": "/PageContents[0]/Shapes[0]/Shape[1]/Cell#2", "found": "element" }],
+    });
+    let refused = std::panic::catch_unwind(|| assert_only_the_shape_and_the_bookkeeping(&other, "cell", &report, &before, &before));
+    assert!(refused.is_err(), "a cell that is no FillGradientEnabled is still a difference");
 }
 
 // ------------------------------------------------------------------------------------------------------------------------ a leg that is refused
@@ -580,10 +631,16 @@ fn an_odg_trip_whose_only_difference_is_diacrafts_carrier_is_the_same_content() 
 
 // ------------------------------------------------------------------------------------------------------------------------ the scratch folder
 
-/// Runs the visit with `TMPDIR` set to `tmp`, as the child process sees the system's temporary folder.
+/// Runs the visit with `TMPDIR`, `TMP` and `TEMP` set to `tmp`, as the child process sees the system's temporary folder.
 fn visit_in(tmp: &Path, input: &Path, output: &Path, extra: &[&str]) -> Output {
     let mut command = std::process::Command::new(BIN);
-    command.args(["roundtrip", s(input), "--out", s(output), "--via", "diacraft"]).args(extra).env("TMPDIR", tmp).env_remove("RUST_LOG");
+    command
+        .args(["roundtrip", s(input), "--out", s(output), "--via", "diacraft"])
+        .args(extra)
+        .env("TMPDIR", tmp)
+        .env("TMP", tmp)
+        .env("TEMP", tmp)
+        .env_remove("RUST_LOG");
     command.output().unwrap()
 }
 
@@ -630,7 +687,7 @@ fn compare_content_of_a_file_with_itself_is_the_same() {
     assert_eq!(report["first"]["sha256"].as_str().unwrap().len(), 64);
     assert_eq!(
         report["content"],
-        json!({ "compared": true, "same": true, "count": 0, "differences": [], "class": null, "expected": [] }),
+        json!({ "compared": true, "same": true, "count": 0, "cell_orders": 0, "differences": [], "class": null, "expected": [] }),
         "{}",
         shown(&report)
     );
@@ -925,7 +982,7 @@ fn the_line_has_one_shape_whatever_ended_the_trip() {
         assert!(out.status.success(), "{}", text(&out.stderr));
         assert_eq!(keys(&report), top, "{}", shown(&report));
         assert_eq!(keys(&report["input"]), ["bytes", "sha256"], "{}", shown(&report));
-        assert_eq!(keys(&report["content"]), ["class", "compared", "count", "differences", "expected", "same"], "{}", shown(&report));
+        assert_eq!(keys(&report["content"]), ["cell_orders", "class", "compared", "count", "differences", "expected", "same"], "{}", shown(&report));
         assert_eq!(report["via"], "diacraft");
         if report["content"]["compared"] == true {
             assert!(report["content"]["same"].is_boolean() && report["content"]["count"].is_u64(), "{}", shown(&report));

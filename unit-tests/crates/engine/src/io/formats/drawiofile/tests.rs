@@ -1,3 +1,4 @@
+mod in_parts;
 mod page_size;
 
 use super::*;
@@ -49,10 +50,11 @@ fn the_import_finish_must_fit_beside_the_live_model_before_replacing_the_drawing
         eprintln!("{}", String::from_utf8_lossy(&run.stdout));
         return;
     }
+    // The connector's jetty is no number: the reader cannot draw its route, so the finish routes it.
     let cells = concat!(
         r#"<mxCell id="a" vertex="1" parent="1"><mxGeometry x="100" y="300" width="100" height="50" as="geometry"/></mxCell>"#,
         r#"<mxCell id="b" vertex="1" parent="1"><mxGeometry x="500" y="300" width="100" height="50" as="geometry"/></mxCell>"#,
-        r#"<mxCell id="e" edge="1" parent="1" source="a" target="b" style="edgeStyle=orthogonalEdgeStyle;exitX=0;exitY=0.5;entryX=0;entryY=0.5;"><mxGeometry relative="1" as="geometry"/></mxCell>"#,
+        r#"<mxCell id="e" edge="1" parent="1" source="a" target="b" style="edgeStyle=orthogonalEdgeStyle;jettySize=x;exitX=0;exitY=0.5;entryX=0;entryY=0.5;"><mxGeometry relative="1" as="geometry"/></mxCell>"#,
     );
     let bytes = mxfile(&[plain_page("p", cells)]).into_bytes();
     let mut read = diacraft_mxfile::read(&bytes, &Limits::default()).unwrap();
@@ -119,9 +121,10 @@ fn open_refuses_a_room_that_fits_only_the_reader(bytes: &[u8], room: u64, deskto
     assert_eq!(s.document().unwrap().pages, unattended.pages);
 }
 
-/// The open shows the pages in the system's units before the finish is measured, so the measure of this test holds them too.
+/// The open shows the pages in the system's units and gives them their printer paper before the finish is measured, so the measure of this test holds both too.
 fn measure_finish_room(read: &mut diacraft_mxfile::Read, bytes: &[u8]) -> (diacraft_doc::Document, u32, u64, room::probes::Peaks, u64, u64, u64) {
     show_in(&mut read.doc, &read.report.page_units, crate::template::system_units());
+    set_papers(&mut read.doc, &read.report.page_units);
     let room = read.report.model_bytes + bytes.len() as u64;
     let raw = diacraft_sheetxml::model::held_bytes_of([&read.doc], u64::MAX);
     let mut page = read.doc.clone();
@@ -278,6 +281,7 @@ fn a_drawing_whose_finish_needs_more_than_the_room_is_refused_before_any_page_is
         let source = diacraft_testkit::mxfile::counted_file(kind, 33);
         let mut read = diacraft_mxfile::read(source.as_bytes(), &Limits::default()).unwrap();
         show_in(&mut read.doc, &read.report.page_units, crate::template::system_units());
+        set_papers(&mut read.doc, &read.report.page_units);
         let charge = read.report.model_bytes;
         let (finished, peak) = room::Room::measure(&mut read.doc, &read.report);
         let need = peak.values.max(peak.routing);

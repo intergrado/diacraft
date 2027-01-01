@@ -2,7 +2,7 @@
 id: control-handles
 title: Reshape a shape with its control handles
 summary: Drag the yellow handle of a selected shape to change its depth, length or thickness, see what the handle does, and undo the change.
-keywords: control handle, yellow handle, handle, diamond, reshape, adjust, thickness, depth, length, border, frame, ornament, controls, shapesheet
+keywords: control handle, yellow handle, handle, interface, diamond, reshape, adjust, thickness, depth, length, border, frame, ornament, controls, shapesheet
 site: no
 ---
 Some shapes have yellow handles of their own. A handle changes one part of the shape: the depth of a plinth, the length of a border, the thickness of a frame. The shape's other handles still size and turn it.
@@ -10,11 +10,17 @@ Some shapes have yellow handles of their own. A handle changes one part of the s
 ## Use a control handle {#drag}
 
 1. Select the shape with the Pointer Tool. Each control handle shows as a yellow diamond.
-2. Rest the pointer on a handle. The pointer becomes a cross, and a tip says what the handle does, such as **Border length**.
+2. Rest the pointer on a handle. The pointer becomes a cross, and a tip says what the handle does, such as **Changes the length of the border**.
 3. Drag the handle. A dashed line shows where it goes.
 4. Let go. The shape changes, in one step that [Ctrl+Z](key:Cmd+Z) takes back.
 
+Every handle of a built-in shape has such a tip. The words are part of the shape, so they are in English in every language.
+
 Press [Esc](key:Escape) before you let go to leave the shape as it was. A click on a handle changes nothing.
+
+## Turn a UML interface {#interface}
+
+The **Provided Interface** and **Required Interface** shapes of the UML stencils have a handle at the foot of the stem. Drag it to any side of the foot: the stem and its head turn toward the handle. Drop the handle back on the foot, and the interface stands upright again. The label keeps its own handle.
 
 ## Which way a handle moves {#axes}
 
@@ -36,8 +42,14 @@ On a right-angle connector, a yellow handle that moves the label can lie on othe
 
 ## Change a handle without the mouse {#sheet}
 
-Each handle is a row of the **Controls** section in the ShapeSheet. Type a new X or Y there to move it. A program can list the handles with [List control handles](cmd:shape.controls) and drag one with [Move Control Handle](cmd:shape.move_control).
+Each handle is a row of the **Controls** section in the ShapeSheet. Type a new X or Y there to move it. A program can list the handles with [Control Handles](cmd:shape.controls) and drag one with [Move Control Handle](cmd:shape.move_control).
 
 ## Limits {#later}
 
-A dragged handle does not glue to another shape. The drag does not snap to the grid, and the outline of the shape is shown in its new form only when you let go.
+Only three kinds of handle glue to another shape:
+
+- a device arm of a [network backbone](topic:network#backbone);
+- the line of an [evidence marker](topic:floor-plans#evidence);
+- the line of a [BPMN text annotation](topic:business-process-diagrams#note).
+
+The drag does not snap to the grid, and the outline of the shape is shown in its new form only when you let go.

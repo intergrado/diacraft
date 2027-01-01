@@ -205,7 +205,7 @@ fn crowd(name: &str, declaring: usize, asking: usize) -> String {
 fn read_and_steps(text: &str) -> (Drawing, u64) {
     let found = read(text.as_bytes(), ROOM).unwrap_or_else(|error| panic!("{error}"));
     let limits = XmlLimits { max_depth: MAX_XML_DEPTH, max_nodes: MAX_XML_ITEMS, max_attr_bytes: MAX_ATTRIBUTE_BYTES };
-    let (tree, _) = parse_measured(text.as_bytes(), &limits, &mut Work::default()).unwrap();
+    let (tree, _) = parse_measured_with(text.as_bytes(), &limits, XML, &mut Work::default()).unwrap();
     let root = At::root(&tree).unwrap();
     super::graph::read(&root, &mut Budget::new(ROOM), &mut Notes::default()).unwrap();
     (found, root.steps())

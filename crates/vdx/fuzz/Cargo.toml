@@ -22,7 +22,7 @@ diacraft-vdx = { path = ".." }
 # The reader's metafiles combine regions with `craft-pathops`, which builds only with the suite's patched linesweeper, and a patch section of
 # the root manifest does not reach a workspace of its own. This line is the root's (its comment says why it is there) and moves with it.
 [patch.crates-io]
-linesweeper = { git = "https://github.com/intergrado/craft-libs", rev = "dfbd5e87dc3e2e1e3ccd87ead9a589ddd79fd9de" }
+linesweeper = { git = "https://github.com/intergrado/craft-libs", rev = "44be7c3e8ff87e4e34e83f3d37620b2936453003" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

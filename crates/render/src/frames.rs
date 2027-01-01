@@ -6,6 +6,7 @@ pub mod limits;
 pub(super) mod clock;
 pub(super) mod frame;
 pub(super) mod par;
+pub(super) mod pieces;
 pub(super) mod rendered;
 pub(super) mod renderer;
 pub(super) mod skips;

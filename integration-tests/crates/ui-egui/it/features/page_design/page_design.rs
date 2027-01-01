@@ -175,8 +175,8 @@ fn the_borders_gallery_applies_a_border_with_an_editable_title_and_takes_it_off(
     run_command(&mut w, "view.zoom", json!({"percent": 50}));
     let title = shapes_of(&w, back).into_iter().find(|s| mark(s) == "title:harbor-docket").unwrap();
     let pin = |name: &str| title.sheet.cell(name).and_then(|c| c.value.as_ref()).and_then(|v| v.number()).unwrap();
-    // The window counts clicks close in time as one run (a third is a triple click), so half a second passes after the press on the gallery tile.
-    for _ in 0..30 {
+    // The window counts clicks close in time as one run (a third is a triple click), so more than half a second passes after the press on the gallery tile.
+    for _ in 0..40 {
         w.step();
     }
     click_at(&mut w, pin("PinX"), pin("PinY"));

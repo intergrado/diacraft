@@ -1,0 +1,37 @@
+# DiaCraft's Help in Spanish: the topic `sample-diagrams`.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the Spanish style note of docs/translating.md
+# and by i18n/app/locales/es/glossary.tsv. No other program's translation was read.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Sample diagrams	Diagramas de ejemplo
+summary	Open a finished example drawing of DiaCraft's own to see what a diagram can hold and to try the tools on it.	Abra un dibujo de ejemplo terminado, de los propios de DiaCraft, para ver qué puede contener un diagrama y para probar en él las herramientas.
+keywords	sample, samples, example, examples, demo, try, learn, swimlanes, org chart, network, floor plan, print	ejemplo, ejemplos, muestra, muestras, demostración, probar, aprender, carriles, organigrama, red, plano de planta, imprimir
+description	Open one of five finished example drawings in DiaCraft: an order process, an organization chart, a system overview, an office network and a floor plan.	Abra uno de los cinco dibujos de ejemplo de DiaCraft: un proceso de pedidos, un organigrama, un esquema de un sistema, una red y un plano de oficina.
+para	DiaCraft has five finished drawings to look at and to take apart. Each one is a new drawing of your own: change anything in it, and nothing of the sample is lost.	DiaCraft tiene cinco dibujos terminados para mirarlos y para desmontarlos. Cada uno es un dibujo nuevo suyo: cambie en él lo que quiera, y el ejemplo no pierde nada.
+heading	Open a sample	Abrir un ejemplo
+item	Open the File view and choose **New**.	Abra la vista Archivo y elija **Nuevo**.
+item	Choose **Sample Diagrams**. Each tile shows a small picture of its drawing.	Elija **Diagramas de ejemplo**. Cada recuadro muestra una imagen pequeña de su dibujo.
+item	Choose a tile. A pane at the right shows the sample's name and what it holds. In a narrow window the pane takes the place of the tiles.	Elija un recuadro. Un panel a la derecha muestra el nombre del ejemplo y lo que contiene. En una ventana estrecha, el panel ocupa el lugar de los recuadros.
+item	Choose **Open**.	Elija **Abrir**.
+para	The sample opens in a tab of its own, and the drawings you have open stay as they are. **Close**, or [Esc](key:Escape), goes back to the tiles and makes nothing.	El ejemplo se abre en su propia pestaña, y los dibujos que tiene abiertos se quedan como están. **Cerrar**, o [Esc](key:Escape), vuelve a los recuadros y no crea nada.
+para	An opened sample has no file and nothing to undo. Closing it without a change asks nothing. Save it with [Save As](cmd:file.save_as) to keep what you make of it.	Un ejemplo recién abierto no tiene archivo ni nada que deshacer. Al cerrarlo sin cambios no se pregunta nada. Guárdelo con [Guardar como](cmd:file.save_as) para conservar lo que haga con él.
+note	The words inside a sample's shapes are in English.	Las palabras que hay dentro de las formas de un ejemplo están en inglés.
+heading	The samples	Los ejemplos
+cell	Sample	Ejemplo
+cell	What to look at	Qué mirar en él
+cell	Order process	Proceso de pedidos
+cell	A cross-functional flowchart with four swimlanes, a decision and glued connectors. Move a step and its connectors follow.	Un diagrama de flujo interfuncional con cuatro carriles, una decisión y conectores adheridos. Mueva un paso y sus conectores lo siguen.
+cell	Organization chart	Organigrama
+cell	Ten positions and their reporting lines, with a name and a title in each box. One position is vacant.	Diez puestos y quién depende de quién, con un nombre y un cargo en cada cuadro. Un puesto está vacante.
+cell	System overview	Esquema de un sistema
+cell	Blocks inside containers, and two callouts that stay with the shapes they point at.	Bloques dentro de contenedores, y dos llamadas que se quedan con las formas a las que señalan.
+cell	Office network	Red de una oficina
+cell	Network and computer shapes joined from the internet to the desks, with dashed lines for the wireless links.	Formas de red y de equipos unidas desde internet hasta los escritorios, con líneas de rayas para los enlaces inalámbricos.
+cell	Office floor plan	Plano de una oficina
+cell	Walls, doors, windows and furniture drawn to scale at 1:50 in meters, on a page with a border and a title, ready to print.	Paredes, puertas, ventanas y muebles dibujados a escala 1:50 en metros, en una página con borde y título, lista para imprimir.
+para	Opening a sample also opens the stencils its shapes come from in the Shapes window, so that you can add more of the same.	Al abrir un ejemplo se abren también, en la ventana Formas, los catálogos de los que vienen sus formas, así que puede agregar más de lo mismo.
+heading	Units	Unidades
+para	A sample opens in the units of your region, as a new blank drawing does. The floor plan is always drawn in meters at a scale of 1:50, because its rooms are sized that way.	Un ejemplo se abre en las unidades de su región, como un dibujo en blanco nuevo. El plano de planta siempre está dibujado en metros a escala 1:50, porque sus habitaciones están medidas así.
+heading	From a program	Desde un programa
+para	A program asks for the samples with the command `sample.list` and makes one with `file.new` and its `sample` parameter. Both run from the command line and from an agent; see [Convert drawings from the command line](topic:command-line).	Un programa pide los ejemplos con el comando `sample.list` y crea uno con `file.new` y su parámetro `sample`. Los dos se ejecutan desde la línea de comandos y desde un agente; vea [Convertir dibujos desde la línea de comandos](topic:command-line).
+heading	Use the keyboard	Usar el teclado
+para	Press [Tab](key:Tab) to move from tile to tile, [Enter](key:Enter) to open the pane of the tile that has the focus, and [Esc](key:Escape) to close it.	Presione [Tab](key:Tab) para pasar de un recuadro a otro, [Enter](key:Enter) para abrir el panel del recuadro que tiene el foco, y [Esc](key:Escape) para cerrarlo.

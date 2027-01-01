@@ -10,12 +10,14 @@
 //! clipboard", gives both rules in full.
 
 mod reading;
+mod words;
 mod write_plan;
 
 #[cfg(target_arch = "wasm32")]
 pub(crate) mod web;
 
 pub use reading::Reading;
+pub use words::resolve_words;
 pub use write_plan::WritePlan;
 
 use std::future::Future;
@@ -206,6 +208,14 @@ pub fn plan(item: &mut Item, mark: u64, supports: &dyn Fn(&str) -> bool, deadlin
                 plan.event_formats.push(format.clone());
                 bytes
             }
+            // A web page reads this format: it holds no source path and no setting of another program.
+            SHAPES_TYPE => match native_fragment::for_web_page(&bytes) {
+                Ok(safe) => Arc::from(safe),
+                Err(why) => {
+                    plan.left_out.push((format, ClipboardError::Failed(why.to_string())));
+                    continue;
+                }
+            },
             _ => bytes,
         };
         if supports(&kind) {

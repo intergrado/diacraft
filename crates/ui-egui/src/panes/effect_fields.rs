@@ -12,13 +12,15 @@ mod measure;
 pub(super) use measure::Measure;
 
 use diacraft_engine::formatting::{EffectFields, GLOW_MAX_POINTS, REFLECTION_MAX_POINTS, Rgb, SOFT_EDGES_MAX_POINTS};
+use diacraft_i18n::{n_, nc_, tc, text, tl};
 use egui::{Ui, vec2};
 use serde_json::{Value, json};
 
 use crate::app::DiacraftApp;
 use crate::features::format::Mix;
 use crate::panes::fields::{Field, LABEL_W, Target};
-use crate::panes::format_fx::ChoiceList;
+use crate::panes::format_fx::{ChoiceList, ColourBox};
+use crate::window::i18n::ribbon_label;
 use crate::window::theme::{self, Tokens, size};
 
 /// How much a press of a spinner's button adds or takes off, in the field's unit (**ours**: the specification gives no step for these fields).
@@ -26,8 +28,9 @@ const STEP: f64 = 1.0;
 
 const REFLECTION_ROWS: [Row; 4] = [
     Row {
-        label: "Transparency",
-        spoken: "Reflection transparency",
+        label: nc_!("ribbon", "Transparency"),
+        spoken: n_!("Reflection transparency"),
+        steps: [n_!("Decrease the reflection transparency"), n_!("Increase the reflection transparency")],
         name: "pane.format.reflection.transparency",
         key: "transparency",
         measure: Measure::Percent,
@@ -35,8 +38,9 @@ const REFLECTION_ROWS: [Row; 4] = [
         read: |f| f.reflection.transparency,
     },
     Row {
-        label: "Size",
-        spoken: "Reflection size",
+        label: nc_!("ribbon", "Size"),
+        spoken: n_!("Reflection size"),
+        steps: [n_!("Decrease the reflection size"), n_!("Increase the reflection size")],
         name: "pane.format.reflection.size",
         key: "size",
         measure: Measure::Percent,
@@ -44,8 +48,9 @@ const REFLECTION_ROWS: [Row; 4] = [
         read: |f| f.reflection.size,
     },
     Row {
-        label: "Blur",
-        spoken: "Reflection blur",
+        label: n_!("Blur"),
+        spoken: n_!("Reflection blur"),
+        steps: [n_!("Decrease the reflection blur"), n_!("Increase the reflection blur")],
         name: "pane.format.reflection.blur",
         key: "blur",
         measure: Measure::Points,
@@ -53,8 +58,9 @@ const REFLECTION_ROWS: [Row; 4] = [
         read: |f| f.reflection.blur,
     },
     Row {
-        label: "Distance",
-        spoken: "Reflection distance",
+        label: n_!("Distance"),
+        spoken: n_!("Reflection distance"),
+        steps: [n_!("Decrease the reflection distance"), n_!("Increase the reflection distance")],
         name: "pane.format.reflection.distance",
         key: "distance",
         measure: Measure::Points,
@@ -65,8 +71,9 @@ const REFLECTION_ROWS: [Row; 4] = [
 
 const GLOW_ROWS: [Row; 2] = [
     Row {
-        label: "Size",
-        spoken: "Glow size",
+        label: nc_!("ribbon", "Size"),
+        spoken: n_!("Glow size"),
+        steps: [n_!("Decrease the glow size"), n_!("Increase the glow size")],
         name: "pane.format.glow.size",
         key: "size",
         measure: Measure::Points,
@@ -74,8 +81,9 @@ const GLOW_ROWS: [Row; 2] = [
         read: |f| f.glow.size,
     },
     Row {
-        label: "Transparency",
-        spoken: "Glow transparency",
+        label: nc_!("ribbon", "Transparency"),
+        spoken: n_!("Glow transparency"),
+        steps: [n_!("Decrease the glow transparency"), n_!("Increase the glow transparency")],
         name: "pane.format.glow.transparency",
         key: "transparency",
         measure: Measure::Percent,
@@ -85,8 +93,9 @@ const GLOW_ROWS: [Row; 2] = [
 ];
 
 const SOFT_EDGES_ROWS: [Row; 1] = [Row {
-    label: "Size",
-    spoken: "Soft edges size",
+    label: nc_!("ribbon", "Size"),
+    spoken: n_!("Soft edges size"),
+    steps: [n_!("Decrease the soft edges size"), n_!("Increase the soft edges size")],
     name: "pane.format.soft_edges.size",
     key: "size",
     measure: Measure::Points,
@@ -105,8 +114,10 @@ pub(super) enum Effect {
 /// A field of a section.
 struct Row {
     label: &'static str,
-    /// What a screen reader calls its slider, and after "Decrease the" and "Increase the" its buttons.
+    /// What a screen reader calls its slider.
     spoken: &'static str,
+    /// What it calls the two buttons of its spinner, down and up.
+    steps: [&'static str; 2],
     /// The pane's name of the field.
     name: &'static str,
     /// The key of the effect's command it writes.
@@ -117,7 +128,8 @@ struct Row {
     read: fn(&EffectFields) -> f64,
 }
 
-/// One of a spinner's two buttons: the effect and row it steps, its words, the shared value, the step and whether the field works.
+/// One of a spinner's two buttons: the effect and row it steps, the end of its element's name and what a screen reader calls it, the shared value, the step and
+/// whether the field works.
 struct SpinButton<'a> {
     effect: Effect,
     row: &'a Row,
@@ -151,9 +163,9 @@ impl Effect {
     /// The name of the tile that takes the effect away, as the Presets button says it.
     const fn none_name(self) -> &'static str {
         match self {
-            Effect::Reflection => "No Reflection",
-            Effect::Glow => "No Glow",
-            Effect::SoftEdges => "No Soft Edges",
+            Effect::Reflection => nc_!("ribbon", "No Reflection"),
+            Effect::Glow => nc_!("ribbon", "No Glow"),
+            Effect::SoftEdges => nc_!("ribbon", "No Soft Edges"),
         }
     }
 
@@ -198,7 +210,8 @@ impl DiacraftApp {
     pub(super) fn effect_section(&mut self, ui: &mut Ui, t: &Tokens, effect: Effect, selected: bool) {
         self.effect_presets(ui, t, effect, selected);
         if effect == Effect::Glow {
-            self.colour_swatch(ui, t, "Color", "pane.format.glow.colour", selected, ("FillColorGallery", "format.glow", "glow_colour", None));
+            let colour = ("FillColorGallery", "format.glow", ColourBox::Glow, None);
+            self.colour_swatch(ui, t, tc!("ribbon", "Color"), "pane.format.glow.colour", selected, colour);
         }
         for row in effect.rows() {
             self.effect_row(ui, t, effect, row, selected);
@@ -213,16 +226,14 @@ impl DiacraftApp {
             Effect::SoftEdges => matches!(self.effect_mix(|f| f.soft_edges), Mix::One(_)),
         };
         let shown = match self.effect_mix(|f| effect.size(f) <= 0.0) {
-            Mix::One(true) => Some(effect.none_name().to_owned()),
-            Mix::One(false) if same => Some("Custom".to_owned()),
+            Mix::One(true) => Some(ribbon_label(effect.none_name()).to_owned()),
+            Mix::One(false) if same => Some(tc!("effect.preset", "Custom").to_owned()),
             _ => None,
         };
-        let items = [(effect.none_name().to_owned(), json!({"preset": "none"}))];
-        self.choice_list(
-            ui,
-            t,
-            ChoiceList { label: "Presets", name: effect.presets_name(), shown, items: &items, command: effect.command(), enabled: selected },
-        );
+        let items = [(ribbon_label(effect.none_name()).to_owned(), json!({"preset": "none"}))];
+        let presets =
+            ChoiceList { label: tl!("Presets"), name: effect.presets_name(), shown, items: &items, command: effect.command(), enabled: selected };
+        self.choice_list(ui, t, presets);
     }
 
     /// A field of `effect` over its spinner.
@@ -234,25 +245,26 @@ impl DiacraftApp {
         let shapes = self.format_target();
         let target = shapes.as_ref().map(|(page, ids)| Target { page: *page, ids });
         let shown = one.map(|value| row.measure.shown(value));
-        self.pane_field(ui, t, Field { label: row.label, name: row.name, shown, enabled: selected, why_not: Some("Nothing is selected"), target });
+        let label = ribbon_label(row.label);
+        self.pane_field(ui, t, Field { label, name: row.name, shown, enabled: selected, why_not: Some(tl!("Nothing is selected")), target });
         ui.horizontal(|ui| {
             ui.add_space(LABEL_W + ui.spacing().item_spacing.x);
-            self.spinner_button(ui, SpinButton { effect, row, words: ("down", "Decrease"), one, delta: -STEP, selected });
+            let [fewer, more] = row.steps.map(text);
+            self.spinner_button(ui, SpinButton { effect, row, words: ("down", fewer), one, delta: -STEP, selected });
             self.effect_slider(ui, t, effect, row, one, selected);
-            self.spinner_button(ui, SpinButton { effect, row, words: ("up", "Increase"), one, delta: STEP, selected });
+            self.spinner_button(ui, SpinButton { effect, row, words: ("up", more), one, delta: STEP, selected });
         });
     }
 
     /// One of a spinner's two buttons: `delta` added to the value every shape has, held to the range. Quiet at the end of the range and while the shapes differ.
     fn spinner_button(&mut self, ui: &mut Ui, button: SpinButton<'_>) {
         let SpinButton { effect, row, words, one, delta, selected } = button;
-        let (part, verb) = words;
+        let (part, name) = words;
         let next = one.map(|value| (((value + delta) * 1.0e4).round() / 1.0e4).clamp(0.0, row.most));
         let ok = selected && next.zip(one).is_some_and(|(next, now)| (next - now) * delta > 0.0);
         let label = if delta < 0.0 { "-" } else { "+" };
         let r = ui.add_enabled(ok, egui::Button::new(egui::RichText::new(label).font(theme::font(size::LABEL))).min_size(vec2(22.0, 20.0)));
-        let name = format!("{verb} the {}", row.spoken.to_lowercase());
-        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ok, name.as_str()));
+        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ok, name));
         self.note(format!("{}.{part}", row.name), r.rect, ok);
         if r.clicked()
             && ok
@@ -279,7 +291,7 @@ impl DiacraftApp {
             .inner;
         let name = format!("{}.slider", row.name);
         self.note(name.clone(), resp.rect, selected);
-        resp.widget_info(|| egui::WidgetInfo::slider(selected, value, row.spoken));
+        resp.widget_info(|| egui::WidgetInfo::slider(selected, value, text(row.spoken)));
         if selected {
             self.slider_send(&resp, &name, effect.command(), &json!({ (row.key): value }));
         }

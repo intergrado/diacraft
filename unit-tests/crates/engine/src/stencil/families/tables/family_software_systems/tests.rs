@@ -10,7 +10,8 @@ use super::look::{Frame, Sys};
 use super::site_map::kinds;
 use super::{fixtures::all, site_map_master};
 use crate::stencil::family_general::figure::harness_tests::{self as harness, Built};
-use crate::stencil::family_general::figure::{Kind, leaving};
+use crate::stencil::family_general::figure::{Handle, Kind, direction};
+use crate::stencil::model::{us_sizes, word_places};
 use crate::stencil::{Units, catalogue, find_master};
 
 const TABLE: &str = include_str!("tests.tsv");
@@ -96,7 +97,49 @@ fn a_site_map_node_and_its_link_form_are_groups_of_five_members() {
 
 /// The place of a mark in the box (inches for a one-dimensional figure, whose own frame the spec gives in inches).
 fn place(sys: &Sys, b: &Built, x: f64, y: f64) -> (f64, f64) {
-    if sys.one_d() { (x, y) } else { (x * b.width, y * b.height) }
+    if !sys.one_d() {
+        return (x * b.width, y * b.height);
+    }
+    if !b.us || sys.facts.id == "com-ole.interface" {
+        return (x, y);
+    }
+    let metric = sys.facts.metric_inches();
+    let us = us_sizes::box_of(sys.facts.id, metric.1).or(sys.facts.us_in.map(|(long, high, _)| (long, high))).unwrap_or(metric);
+    let (rx, ry) = crate::stencil::box_ratios(metric, us);
+    // What stands off a line with no height goes with its length, as the drawing does.
+    let ry = if metric.1.abs() < 1e-9 && us.1.abs() < 1e-9 { rx } else { ry };
+    (x * rx, y * ry)
+}
+
+/// The place of the handle `mark` ([`place`]). One outside the box that keeps its distance from the side there (codes 2 and 4) is as far from it on a US page as on a metric one, but for the
+/// masters whose handles were read to go with the box.
+fn handle_place(sys: &Sys, b: &Built, mark: &Handle) -> (f64, f64) {
+    if sys.facts.id == "conceptual-web-site.form" {
+        let words = b.sheets().last().cloned().unwrap_or_else(|| b.top());
+        let height = b.number(&words, &diacraft_doc::CellAddr::direct("TxtHeight")).unwrap_or(0.0);
+        return (place(sys, b, mark.x, mark.y).0, -height * 0.5 - 0.0138);
+    }
+    if sys.one_d() {
+        let at = place(sys, b, mark.x, mark.y);
+        let mut told = sys.facts.handles.iter().zip(super::tables::tips(sys.facts.id));
+        if !told.any(|(held, tip)| std::ptr::eq(held, mark) && word_places::moves_the_words(tip)) {
+            return at;
+        }
+        // A handle that moves the words is as far off its line as on a metric page, for its letters are as large.
+        let metric = sys.facts.metric_inches();
+        let kept = |own: f64, scaled: f64, side: f64| if own < 0.0 || own > side + 1e-3 { own } else { scaled };
+        return (kept(mark.x, at.0, metric.0), kept(mark.y, at.1, metric.1));
+    }
+    if us_sizes::with_box(sys.facts.id).0 {
+        return place(sys, b, mark.x, mark.y);
+    }
+    let metric = sys.facts.metric_inches();
+    let side = |share: f64, code: u8, built: f64, metric: f64| match code % 5 {
+        2 if share < 0.0 => share * metric,
+        4 if share > 1.0 => built + (share - 1.0) * metric,
+        _ => share * built,
+    };
+    (side(mark.x, mark.xcon, b.width, metric.0), side(mark.y, mark.ycon, b.height, metric.1))
 }
 
 #[test]
@@ -108,11 +151,17 @@ fn the_connection_points_stand_where_the_spec_records_them() {
         }
         let mut bad = Vec::new();
         for (i, (mark, (x, y, dx, dy, _))) in sys.facts.points.iter().zip(points).enumerate() {
-            let want = place(sys, b, mark.x, mark.y);
+            // A point on a handle goes where the handle goes; on a US page a one-dimensional point goes with its box.
+            let on = sys.facts.handles.iter().find(|handle| (handle.x - mark.x).abs() < 1e-3 && (handle.y - mark.y).abs() < 1e-3);
+            let want = if sys.one_d() {
+                place(sys, b, mark.x, mark.y)
+            } else {
+                on.map_or_else(|| place(sys, b, mark.x, mark.y), |handle| handle_place(sys, b, handle))
+            };
             if (x - want.0).abs() > 0.004 || (y - want.1).abs() > 0.004 {
                 bad.push(format!("point {}: ({x:.4}, {y:.4}), the spec ({:.4}, {:.4})", i + 1, want.0, want.1));
             }
-            let (wx, wy) = leaving(mark.arrival);
+            let (wx, wy) = direction(mark.arrival);
             if (dx - wx).abs() > 1e-6 || (dy - wy).abs() > 1e-6 {
                 bad.push(format!("point {}: direction ({dx}, {dy}), want ({wx}, {wy})", i + 1));
             }
@@ -134,7 +183,7 @@ fn the_control_handles_stand_where_the_spec_records_them_with_its_behaviour_code
             if name != row {
                 bad.push(format!("handle {}: row {name}, the spec {row}", i + 1));
             }
-            let at = place(sys, b, want.x, want.y);
+            let at = handle_place(sys, b, want);
             if (x - at.0).abs() > 0.004 || (y - at.1).abs() > 0.004 {
                 bad.push(format!("handle {}: ({x:.4}, {y:.4}), the spec ({:.4}, {:.4})", i + 1, at.0, at.1));
             }
@@ -249,6 +298,9 @@ fn an_unknown_empty_or_overlong_kind_gives_the_plain_page_and_never_an_error() {
 fn the_family_is_built_for_both_units_at_the_metric_size_the_specs_record() {
     for sys in all() {
         let spec = catalogue::current().find_exact(sys.facts.id).unwrap();
-        assert_eq!(spec.size_in(Units::Us), spec.size_in(Units::Metric), "{}: one size, no US size observed", sys.facts.id);
+        let metric = spec.size_in(Units::Metric);
+        // The size read on a US page (held by the drop size table) is the US master's, and a master with none has one size.
+        let want = crate::stencil::model::us_sizes::box_of(sys.facts.id, metric.1).unwrap_or(metric);
+        assert_eq!(spec.size_in(Units::Us), want, "{}: the US size", sys.facts.id);
     }
 }

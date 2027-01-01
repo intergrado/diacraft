@@ -1,19 +1,27 @@
 //! Private, bounded recovery snapshots. Every live slot owns a native file lock.
 
 mod checkpoint;
+mod closed_mark;
+mod copy_kind;
 mod deadline;
+mod no_room;
 mod slot;
+mod snapshot;
 
 use checkpoint::Checkpoint;
+pub(super) use closed_mark::write as mark_closed;
+pub(super) use copy_kind::CopyKind;
 pub(super) use deadline::Deadline;
-pub(super) use slot::{Slot, discard, discard_within};
+pub(super) use no_room::NoRoom;
+pub(super) use slot::{KEPT_FOR, Slot, discard, discard_within, sweep_kept};
+pub(super) use snapshot::Snapshot;
 
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use serde::{Deserialize, Serialize};
+use crate::host::recovery_host::Kept;
 
 const PREFIX: &str = "recovery-";
 const LOCK: &str = "live.lock";
@@ -26,6 +34,7 @@ const PENDING_ACTIVE: &str = "pending-active";
 const PENDING_INFO: &str = "pending.json";
 const PENDING_DRAWING: &str = "pending.diacraft";
 const RETIRED: &str = "retired";
+const CLOSED: &str = "closed";
 const MAX_ENTRIES: usize = 256;
 const MAX_DRAWING_BYTES: u64 = diacraft_engine::recovery::MAX_BYTES;
 const MAX_INFO_BYTES: usize = 16 * 1024;
@@ -34,19 +43,40 @@ const MAX_INFO_BYTES: usize = 16 * 1024;
 pub(super) const LOCK_WAIT: Duration = Duration::from_secs(30);
 const FILES: &[&str] = &[DRAWING, INFO, OTHER_DRAWING, OTHER_INFO, ACTIVE, PENDING_ACTIVE, PENDING_DRAWING, PENDING_INFO, RETIRED];
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
-pub(super) struct Snapshot {
-    pub title: String,
-    pub original: Option<String>,
-    pub saved: String,
-}
-
 #[derive(Clone, Debug)]
 pub(super) struct Record {
     pub info: Option<Snapshot>,
     pub drawing: PathBuf,
     pub bytes: u64,
     live: bool,
+    /// When the drawing was closed without saving, and the copy is a kept version of it; `None` for a copy of a crash.
+    pub closed: Option<jiff::Timestamp>,
+}
+
+impl Record {
+    /// Whether the copy is of a kind that this build does not know, made by a newer one: it stays where it is and is not opened.
+    pub(super) fn is_of_another_kind(&self) -> bool {
+        self.info.as_ref().is_some_and(|info| info.kind == CopyKind::Unknown)
+    }
+
+    /// The row of a copy that a page keeps: its id stands in the place of the file. The name of a drawing's file has no folder there.
+    pub(super) fn of_page(kept: Kept) -> Record {
+        let mut info = kept.info.as_deref().and_then(|text| snapshot_of(text.as_bytes()));
+        if let Some(original) = info.as_mut().and_then(|info| info.original.as_mut()) {
+            *original = original.rsplit(['/', '\\']).next().unwrap_or_default().to_owned();
+        }
+        Record { info, drawing: PathBuf::from(kept.id), bytes: kept.bytes_long, live: false, closed: None }
+    }
+
+    /// The id of a copy that a page keeps ([`Record::of_page`]).
+    pub(super) fn page_id(&self) -> &str {
+        self.drawing.to_str().unwrap_or_default()
+    }
+
+    /// When the copy was written: none where its details cannot be read.
+    pub(super) fn saved_at(&self) -> Option<jiff::Timestamp> {
+        self.info.as_ref().and_then(|info| info.saved.parse().ok())
+    }
 }
 
 /// Whether `path` is a file. A name that is not there is `false`; any other error is the answer, so that a copy whose files cannot be looked at now is not taken for
@@ -181,13 +211,20 @@ fn info(path: &Path) -> Option<Snapshot> {
     let mut file = File::open(path).ok()?.take(MAX_INFO_BYTES as u64 + 1);
     let mut bytes = Vec::new();
     file.read_to_end(&mut bytes).ok()?;
+    snapshot_of(&bytes)
+}
+
+/// The details in `bytes`, each cut to what the card shows: none where they are too long or cannot be read.
+fn snapshot_of(bytes: &[u8]) -> Option<Snapshot> {
     if bytes.len() > MAX_INFO_BYTES {
         return None;
     }
-    let mut snapshot: Snapshot = serde_json::from_slice(&bytes).ok()?;
+    let mut snapshot: Snapshot = serde_json::from_slice(bytes).ok()?;
     snapshot.title = diacraft_engine::shown(&snapshot.title, 128);
     snapshot.original = snapshot.original.as_deref().map(|name| diacraft_engine::shown(name, 2048));
     snapshot.saved = snapshot.saved.parse::<jiff::Timestamp>().ok()?.to_string();
+    let masters = std::mem::take(&mut snapshot.masters);
+    snapshot.name_masters(&masters);
     Some(snapshot)
 }
 
@@ -206,8 +243,8 @@ fn records(root: &Path, excluding: Option<&Path>, live: bool, lookup: impl Fn(&P
         };
         if path.join(RETIRED).exists() {
             if let Some(lock) = unlocked {
-                drop(lock);
-                let record = Record { info: None, drawing: path.join(DRAWING), bytes: 0, live: false };
+                let_go(lock);
+                let record = Record { info: None, drawing: path.join(DRAWING), bytes: 0, live: false, closed: None };
                 // A previous process may have exited before it finished deleting the obsolete slot.
                 let _ = discard_locked(root, &record);
             }
@@ -248,10 +285,10 @@ fn records(root: &Path, excluding: Option<&Path>, live: bool, lookup: impl Fn(&P
                 }
             }
             let info = if meta.len() <= MAX_DRAWING_BYTES { info(&path.join(metadata)) } else { None };
-            found.push(Record { info, drawing, bytes: meta.len(), live: unlocked.is_none() });
+            found.push(Record { info, drawing, bytes: meta.len(), live: unlocked.is_none(), closed: closed_mark::read(&path) });
         } else if let Some(lock) = unlocked {
-            drop(lock);
-            let record = Record { info: None, drawing, bytes: 0, live: false };
+            let_go(lock);
+            let record = Record { info: None, drawing, bytes: 0, live: false, closed: None };
             // An unclean shutdown before publication must not leave unbounded staging files.
             let _ = discard_locked(root, &record);
         } else if !path.join(LOCK).exists() {
@@ -259,10 +296,10 @@ fn records(root: &Path, excluding: Option<&Path>, live: bool, lookup: impl Fn(&P
             let _ = fs::remove_dir(&path);
         }
     }
-    // IDs have timestamp prefixes and remain a stable fallback when metadata is damaged.
+    // The copies of a crash first, then the kept versions, each newest first. IDs have timestamp prefixes and remain a stable fallback when metadata is damaged.
     found.sort_by(|a, b| {
-        let time = |record: &Record| record.info.as_ref().and_then(|info| info.saved.parse::<jiff::Timestamp>().ok());
-        time(b).cmp(&time(a)).then_with(|| b.drawing.cmp(&a.drawing))
+        let time = |record: &Record| record.closed.or_else(|| record.saved_at());
+        a.closed.is_some().cmp(&b.closed.is_some()).then_with(|| time(b).cmp(&time(a))).then_with(|| b.drawing.cmp(&a.drawing))
     });
     Ok(found)
 }
@@ -295,13 +332,17 @@ fn lease_within(root: &Path, record: &Record, bound: Duration) -> io::Result<Fil
     })?;
     let lock = stale_slot(path)?.ok_or_else(|| io::Error::other("the recovery belongs to a running window"))?;
     let selected = complete(path)?.map(|selection| path.join(selection.names().0));
-    if path.join(RETIRED).exists()
-        || selected.as_ref() != Some(&record.drawing)
-        || !fs::symlink_metadata(&record.drawing).is_ok_and(|meta| meta.is_file())
-    {
+    let is_there = fs::symlink_metadata(&record.drawing).is_ok_and(|meta| meta.is_file());
+    if !may_be_opened(path.join(RETIRED).exists(), selected.as_ref() == Some(&record.drawing), is_there) {
         return Err(io::Error::other("the recovery copy no longer exists"));
     }
     Ok(lock)
+}
+
+/// Whether the copy whose lock a window has just taken may be opened: it is not marked as done with, it is the one the window showed, and its file `is_there`. The mark is what keeps a copy that
+/// another window opened and saved from being opened again once that window has let go of the lock.
+fn may_be_opened(is_retired: bool, is_the_one_shown: bool, is_there: bool) -> bool {
+    !is_retired && is_the_one_shown && is_there
 }
 
 fn discard_locked(root: &Path, record: &Record) -> io::Result<()> {
@@ -315,10 +356,16 @@ fn discard_locked(root: &Path, record: &Record) -> io::Result<()> {
     for name in FILES {
         remove_file(&path.join(name))?;
     }
-    drop(lock);
+    // The mark last: a removal that stops half way must not leave a copy that looks like one of a crash.
+    closed_mark::remove(path)?;
+    let_go(lock);
     remove_file(&path.join(LOCK))?;
     fs::remove_dir(path)
 }
+
+/// Lets go of `lock`, the store's or a slot's: another window may take it from here on. It ends with its file, which is closed here. A page has no files, so there a file has nothing to close, and
+/// clippy refuses a `drop` of one.
+pub(super) fn let_go(_lock: File) {}
 
 /// The slot folder of `record`. A record that names no slot of the store is an invalid slot; a folder that is not there is the error `NotFound`, for the copy that has gone.
 fn validated_path<'a>(root: &Path, record: &'a Record) -> io::Result<&'a Path> {

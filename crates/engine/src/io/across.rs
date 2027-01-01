@@ -4,26 +4,43 @@
 //! and `docs/design/native-format.md` "Saving to a VSDX or OpenDocument file".
 //!
 //! * `hold` finds the macro project and the embedded objects a person may leave out ([`Options`]: options, never requirements), and `dropped` keeps
-//!   them out of every later save into the file a Save As wrote. `onto` makes the copy a model writer is given, with `fields`, `text_rows` and
-//!   `natively`; `classes` and [`note`] name what the file carries.
+//!   them out of every later save into the file a Save As wrote. `onto` makes the copy a model writer is given, with `automatic_letters`,
+//!   `fields`, `text_rows` and `natively`; `classes` and [`note`] name what the file carries. `theme_words` says the colour of words on a dark fill to other programs,
+//!   `list_heads` tells them where the items of a list begin and which way they go, `title_strips` keeps the strip of a title as deep as it is when they pull at a container, `windows_metafiles` gives a Windows metafile the form that the file has, and `line_words` gives a connector's label a block that other programs keep whole.
 //! * After a save across to VSDX the drawing becomes the model the file reads as when that holds everything the drawing did (`adopts`,
 //!   `adopts_by_working_file`); otherwise it is kept as it is, and a later save into the file says in words what it cannot write.
 
 pub mod note;
 
+pub(crate) mod automatic_letters;
 pub(crate) mod classes;
 pub(crate) mod clock_cells;
 pub(crate) mod connector_text;
 pub(crate) mod dropped;
 pub(crate) mod fields;
+mod fill_switches;
+pub(crate) mod group_words;
+pub(crate) mod hidden_words;
 pub(crate) mod hold;
 pub(crate) mod let_go;
+pub(crate) mod line_words;
+pub(crate) mod list_heads;
+pub(crate) mod long_words;
 pub(crate) mod natively;
 mod old_thumbnail;
 pub(crate) mod onto;
+mod paired;
+pub(crate) mod shown_alone;
 pub(crate) mod text_rows;
+pub(crate) mod theme_words;
+pub(crate) mod title_strips;
+mod untouched;
+pub(crate) mod windows_metafiles;
 
 pub use note::{Carried, Target, words};
+
+use crate::counted;
+use crate::import::of_count;
 
 /// The most shapes, cells and rows one walk of a drawing in this module visits, and refuses past (counted in the units walked, as every walk of the model is).
 pub(crate) const MAX_STEPS: u64 = 60_000_000;
@@ -85,28 +102,38 @@ pub(crate) fn carried_into_odg(doc: &diacraft_doc::Document, notes: &[diacraft_o
     Carried { classes: words, document_level, macros, objects, signatures_stale: signatures }
 }
 
-/// **A save across to a VSDX type refuses what a save of the drawing as an `.odg` refuses**, for a drawing that holds the data of an `.odg` (it was
-/// read from one, or from a `.diacraft` file made of one): **the `.odg` model writer's own rule** (`diacraft_odg::model_refusal`), which that writer
-/// calls too, so the two cannot drift. Without it the crossing (`.odg` to `.diacraft` to VSDX to `.diacraft` to `.odg`) would finish where the plain
-/// visit refuses (65 trips measured), and lose frames, pictures, tables, objects and paragraphs with no word. A VSDX drawing (one that holds no
-/// `.odg`'s data) is no crossing of this kind and is not judged here: its pictures are the VSDX writer's to write. → the words of the refusal, with
-/// the way out.
-pub(crate) fn crossing_refusal(doc: &diacraft_doc::Document) -> Option<String> {
-    let holds_odf = doc.ext.get().is_some_and(|data| data.odf != diacraft_doc::OdfDoc::default());
-    if !holds_odf {
-        return None;
-    }
-    diacraft_odg::model_refusal(doc).map(|why| {
-        format!(
-            "the drawing could not be saved: a save across from an OpenDocument drawing does not write what a save of it as an .odg does not: {why}. Nothing was written. A .diacraft file holds everything the drawing does: save it as .diacraft, or take out what an .odg cannot say."
-        )
-    })
-}
-
-/// Whether the drawing becomes the model a VSDX file written from it reads as (`Session::adopt_saved`): **only when that holds everything the drawing did**. The read's own report says it: every item
+/// Whether the drawing becomes the model a VSDX file written from it reads as (`Session::adopt_saved_with`): **only when that holds everything the drawing did**. The read's own report says it: every item
 /// of carried data came back (none stale, none gone, none left out), and the caller's options left nothing out (`drop_macros` and `drop_objects` leave out what the drawing keeps).
 pub(crate) fn adopts(written: &diacraft_vsdx::Written, given: &onto::Given) -> bool {
     given.left == hold::Left::default() && written.macros_dropped.is_empty() && came_back(written)
+}
+
+/// The drawing as an `.odg` holds it for other programs: with the wider block on each label with a long word ([`long_words`]) and each Windows metafile as a `.wmf` file has it ([`windows_metafiles`]).
+/// `None` when it needs neither. `file` is the drawing as its file reads, for a save into that file.
+pub(crate) fn for_an_odg(doc: &diacraft_doc::Document, file: Option<&diacraft_doc::Document>) -> Option<diacraft_doc::Document> {
+    let widened = long_words::put_in(doc, file);
+    windows_metafiles::for_odg(widened.as_ref().unwrap_or(doc)).or(widened)
+}
+
+/// What the next save into an `.odg` compares the drawing with, once `held` is saved: `held` with what `written`, the copy that was written, had of [`for_an_odg`].
+pub(crate) fn odg_baseline_of(held: diacraft_doc::Document, written: Option<&diacraft_doc::Document>) -> diacraft_doc::Document {
+    let held = long_words::baseline_of(held, written);
+    windows_metafiles::for_odg(&held).unwrap_or(held)
+}
+
+/// `doc` without the switches of a fill's gradient that a save gave it, where `other` has the shape without: each such shape takes what it has there. `None` when there is no such shape. This is the part
+/// of [`for_a_comparison`] that is about the switches, and nothing else of it.
+pub fn without_fill_switches_given(doc: &diacraft_doc::Document, other: &diacraft_doc::Document) -> Option<diacraft_doc::Document> {
+    fill_switches::without_those_given(doc, other)
+}
+
+/// `doc` as a comparison with `other` takes it: what a drawing holds for other programs is no change of the one it was made from, neither the colours of words (`theme_words`), nor the switch of a gradient
+/// beside a fixed fill colour (`fill_switches`), nor the form of a Windows metafile (`windows_metafiles`), nor the styles that stand beside the theme's ([`diacraft_doc::Document::compared_with`]). `None` when it is taken as it is.
+pub(crate) fn for_a_comparison(doc: &diacraft_doc::Document, other: &diacraft_doc::Document) -> Option<diacraft_doc::Document> {
+    let styled = doc.compared_with(other);
+    let bare = theme_words::without_those_given(styled.as_ref().unwrap_or(doc), other).or(styled);
+    let bare = fill_switches::without_those_given(bare.as_ref().unwrap_or(doc), other).or(bare);
+    windows_metafiles::for_vsdx(bare.as_ref().unwrap_or(doc), None).map(|(doc, _)| doc).or(bare)
 }
 
 /// **Which drawings a save across to a VSDX type may make the model its file reads as**, the part of the gate of `file.save_as` that is about the drawing's own working file (the rest is
@@ -116,8 +143,8 @@ pub(crate) fn adopts(written: &diacraft_vsdx::Written, given: &onto::Given) -> b
 /// * A drawing of a **`.diacraft`** file, or **with no working file at all** (a new one, or one made from a template), **when the writer was given pictures an `.odg` held, in the box a
 ///   picture has** ([`onto::Given::boxed`]) **or ends glued to the whole of a shape that it gave the glue formulas** ([`onto::Given::dressed`]), **or connectors of DiaCraft's that it gave `ObjType` and `GlueType`** ([`onto::Given::routable`]), **or field rows that it gave what they lacked** ([`onto::Given::fielded`]), **or text rows that it made whole** ([`onto::Given::texts`]): the file reads back with the cells of that
 ///   box, of those formulas, of those two cells or of those rows, and the drawing does not hold them, so a Save into the file was refused "a change to the picture of a shape" (and would have written the plain places over the formulas);
-///   **or shapes read from an `.odg` that it gave no link that is their master's** ([`onto::Given::unlinked`]), which a Save into the file would give the links back,
 ///   **or sheets whose `User` or `Field` text it gave the unit `STR`** ([`onto::Given::stringed`]): the file reads back with the units and the drawing does not hold them,
+///   **or letters of the automatic colour that it gave the colour that is drawn** ([`onto::Given::lettered`]), which follow the fill in the drawing and not in the file,
 ///   **or instances whose copy of their master's embedded object it took out again** ([`onto::Given::inherited`]): the file reads back with no `ForeignData` on them.
 ///   A drawing that holds no such picture and no such end is written as the drawing holds it, and its file is what the drawing is: **a blank new drawing, whatever type it is saved as, is never made
 ///   another model** (it holds nothing of an `.odg`, so `boxed` and `dressed` are 0). This is the narrowest condition that closes the case: it asks for nothing but the pictures and the ends
@@ -127,15 +154,15 @@ pub(crate) fn adopts_by_working_file(working: Option<crate::file::FileFormat>, g
     use crate::file::FileFormat;
     match working {
         Some(FileFormat::Odg) => true,
-        // A drawing that stands on a draw.io file or a scene keeps no bytes of it, as a new drawing keeps none.
-        Some(FileFormat::Diacraft | FileFormat::Drawio | FileFormat::Excalidraw) | None => {
+        // A drawing that stands on a draw.io file, a scene or a BPMN file keeps no bytes of it, as a new drawing keeps none.
+        Some(FileFormat::Diacraft | FileFormat::Drawio | FileFormat::Excalidraw | FileFormat::Bpmn) | None => {
             given.boxed > 0
                 || given.dressed > 0
                 || given.routable > 0
                 || given.fielded > 0
                 || given.texts > 0
-                || given.unlinked > 0
                 || given.stringed > 0
+                || given.lettered > 0
                 || given.inherited > 0
         }
         Some(FileFormat::Vsdx) => false,
@@ -160,7 +187,7 @@ pub(crate) fn came_back(written: &diacraft_vsdx::Written) -> bool {
 /// style sheet is the root's. The drawing keeps the links (a `.diacraft` file saved from it holds them); the `.odg` holds the values. The words are for a drawing that came from a VSDX file (it holds the
 /// package data of one) and has shapes that follow a style sheet other than the root; `None` otherwise.
 pub(crate) fn style_link_words(doc: &diacraft_doc::Document) -> Result<Option<String>, &'static str> {
-    if !doc.vsdx.as_ref().is_some_and(|held| !held.rels.is_empty()) {
+    if doc.vsdx.as_ref().is_none_or(|held| held.is_of_no_package()) {
         return Ok(None);
     }
     let mut following = 0u64;
@@ -168,16 +195,11 @@ pub(crate) fn style_link_words(doc: &diacraft_doc::Document) -> Result<Option<St
         let links = shape.sheet.links;
         following = following.saturating_add(u64::from([links.line, links.fill, links.text].iter().any(|link| link.is_some_and(|id| id != 0))));
     })?;
-    Ok((following > 0).then(|| {
-        format!(
-            "{following} shape{} of the drawing follow{} the style sheets of the drawing: the .odg holds {} own values and not the links, so {} follow{} no style sheet when the file is opened again (the drawing keeps them; save it as .diacraft to keep them in a file)",
-            if following == 1 { "" } else { "s" },
-            if following == 1 { "s" } else { "" },
-            if following == 1 { "its" } else { "their" },
-            if following == 1 { "it" } else { "they" },
-            if following == 1 { "s" } else { "" },
-        )
-    }))
+    let pair = counted!(
+        "{n} shape of the drawing follows the style sheets of the drawing: the .odg holds its own values and not the links, so it follows no style sheet when the file is opened again (the drawing keeps them; save it as .diacraft to keep them in a file)",
+        "{n} shapes of the drawing follow the style sheets of the drawing: the .odg holds their own values and not the links, so they follow no style sheet when the file is opened again (the drawing keeps them; save it as .diacraft to keep them in a file)"
+    );
+    Ok((following > 0).then(|| of_count(pair, following)))
 }
 
 #[cfg(test)]

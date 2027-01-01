@@ -127,7 +127,7 @@ fn a_delete_takes_out_the_rows_of_the_shapes_it_takes_out_and_not_of_another_sha
     // Connector 4 is glued to shape 9. Group 1 holds a member that is also `ID` 9. A `Connect` row finds the first shape of its `ID`: with the box first, the
     // row is the box's and stays when the group goes; with the group first, it is the member's and goes with it.
     let connector = concat!(
-        r#"<Shape ID="4" Type="Shape"><Cell N="BeginX" V="1"/><Cell N="BeginY" V="1"/><Cell N="EndX" V="3"/><Cell N="EndY" V="1"/>"#,
+        r#"<Shape ID="4" Type="Shape"><Cell N="BeginX" V="1" F="1"/><Cell N="BeginY" V="1" F="1"/><Cell N="EndX" V="3"/><Cell N="EndY" V="1"/>"#,
         r#"<Cell N="Width" V="2"/><Cell N="Height" V="0"/><Cell N="PinX" V="2"/><Cell N="PinY" V="1"/><Cell N="ObjType" V="2"/></Shape>"#,
     );
     let boxed = r#"<Shape ID="9" Type="Shape"><Cell N="PinX" V="1"/><Cell N="PinY" V="1"/><Cell N="Width" V="1"/><Cell N="Height" V="1"/></Shape>"#;

@@ -1,10 +1,12 @@
 //! The sections of the Font tab: Font, Size, Style, General, Color and Other.
 
 use diacraft_engine::formatting::Position;
+use diacraft_i18n::{tc, text, tl};
 use egui::{RichText, Sense, Stroke, StrokeKind, Ui, vec2};
 
 use super::{
-    CASES, Field, POSITIONS, SIZE_LIST, TextDialog, boxed, caption, choice, language_list, number_list, parse_percent, percent_text, style_box,
+    CASES, Field, POSITIONS, SIZE_LIST, TextDialog, TextLine, boxed, caption, choice, language_list, number_list, parse_percent, percent_text,
+    style_box,
 };
 use crate::panes::measure::number_text;
 use crate::ribbon::pickers::palette_colours;
@@ -13,11 +15,11 @@ use crate::window::widgets;
 
 /// The Font heading, the face box and the list of faces.
 pub(super) fn font_face_section(ui: &mut Ui, t: &Tokens, d: &mut TextDialog, fonts: Option<&[String]>, seen: &mut Vec<(String, egui::Rect, bool)>) {
-    widgets::dim_heading(ui, t, "Font");
+    widgets::dim_heading(ui, t, tl!("Font"));
     let shown = d.draft.font.clone().or_else(|| d.start.font.clone()).unwrap_or_default();
     let mut face = if d.filter.is_empty() && d.draft.font.is_none() { shown.clone() } else { d.draft.font.clone().unwrap_or_default() };
-    let r = ui.add(egui::TextEdit::singleline(&mut face).desired_width(240.0).hint_text("Face").font(theme::font(size::LABEL)));
-    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "Font face"));
+    let r = ui.add(egui::TextEdit::singleline(&mut face).desired_width(240.0).hint_text(tl!("Face")).font(theme::font(size::LABEL)));
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, tl!("Font face")));
     seen.push(("textdialog.font".to_owned(), r.rect, true));
     if r.gained_focus() {
         // What is typed replaces the face the box names.
@@ -36,12 +38,12 @@ pub(super) fn font_face_section(ui: &mut Ui, t: &Tokens, d: &mut TextDialog, fon
         ui,
         |ui| match fonts {
             None => {
-                ui.label(RichText::new("Loading fonts").font(theme::font(size::LABEL)).color(t.text_dim));
+                ui.label(RichText::new(tl!("Loading fonts")).font(theme::font(size::LABEL)).color(t.text_dim));
             }
             Some(all) => {
                 let matching: Vec<&String> = all.iter().filter(|name| needle.is_empty() || name.to_lowercase().contains(&needle)).take(200).collect();
                 if matching.is_empty() {
-                    ui.label(RichText::new("No font has that in its name").font(theme::font(size::LABEL)).color(t.text_dim));
+                    ui.label(RichText::new(tl!("No font has that in its name")).font(theme::font(size::LABEL)).color(t.text_dim));
                 }
                 for name in matching {
                     let selected =
@@ -66,65 +68,85 @@ pub(super) fn font_face_section(ui: &mut Ui, t: &Tokens, d: &mut TextDialog, fon
 /// The Size row.
 pub(super) fn font_size_section(ui: &mut Ui, t: &Tokens, d: &mut TextDialog, seen: &mut Vec<(String, egui::Rect, bool)>) {
     ui.horizontal(|ui| {
-        caption(ui, t, "Size (points)", true);
+        caption(ui, t, tl!("Size (points)"), true);
         let shown = d.start.size.map(number_text).unwrap_or_default();
-        boxed(ui, Field { label: "Font size", name: "textdialog.size", shown, draft: &mut d.draft.size, enabled: true }, 60.0, seen);
-        if let Some(n) = number_list(ui, "Sizes", "textdialog.size.list", &SIZE_LIST, " pt", seen) {
+        boxed(ui, Field { label: tl!("Font size"), name: "textdialog.size", shown, draft: &mut d.draft.size, enabled: true }, 60.0, seen);
+        if let Some(n) = number_list(ui, tl!("Sizes"), "textdialog.size.list", &SIZE_LIST, " pt", seen) {
             d.draft.size = Some(n.to_string());
         }
     });
     ui.add_space(6.0);
 }
 
-/// The Style heading and the four style boxes.
+/// The Style heading and the Bold and Italic boxes.
 pub(super) fn font_style_section(ui: &mut Ui, t: &Tokens, d: &mut TextDialog, seen: &mut Vec<(String, egui::Rect, bool)>) {
-    widgets::dim_heading(ui, t, "Style");
+    widgets::dim_heading(ui, t, tl!("Style"));
     ui.horizontal(|ui| {
-        style_box(ui, t, "Bold", "textdialog.bold", d.start.bold, &mut d.draft.bold, seen);
-        style_box(ui, t, "Italic", "textdialog.italic", d.start.italic, &mut d.draft.italic, seen);
-    });
-    ui.horizontal(|ui| {
-        style_box(ui, t, "Underline", "textdialog.underline", d.start.underline, &mut d.draft.underline, seen);
-        style_box(ui, t, "Strikethrough", "textdialog.strike", d.start.strike, &mut d.draft.strike, seen);
+        style_box(ui, t, tl!("Bold"), "textdialog.bold", d.start.bold, &mut d.draft.bold, seen);
+        style_box(ui, t, tl!("Italic"), "textdialog.italic", d.start.italic, &mut d.draft.italic, seen);
     });
     ui.add_space(6.0);
 }
 
-/// The General heading: Case, Position, Language and Transparency.
-pub(super) fn font_general_section(ui: &mut Ui, t: &Tokens, d: &mut TextDialog, seen: &mut Vec<(String, egui::Rect, bool)>) {
-    widgets::dim_heading(ui, t, "General");
+/// The row of one of the two lines: (none), Single and Double, blank where the shapes or the characters differ.
+fn line_row(
+    ui: &mut Ui,
+    t: &Tokens,
+    label: &str,
+    name: &str,
+    start: Option<TextLine>,
+    draft: &mut Option<TextLine>,
+    seen: &mut Vec<(String, egui::Rect, bool)>,
+) {
     ui.horizontal(|ui| {
-        caption(ui, t, "Case", true);
+        caption(ui, t, label, true);
+        let now = draft.or(start);
+        let shown = now.map_or("", TextLine::caption);
+        let choices = TextLine::ALL.map(|line| (line, line.word(), line.caption().to_owned()));
+        if let Some(line) = choice(ui, label, name, shown, &choices, now, seen) {
+            *draft = Some(line);
+        }
+    });
+}
+
+/// The General heading: Case, Position, Underline, Strikethrough, Language and Transparency.
+pub(super) fn font_general_section(ui: &mut Ui, t: &Tokens, d: &mut TextDialog, seen: &mut Vec<(String, egui::Rect, bool)>) {
+    widgets::dim_heading(ui, t, tl!("General"));
+    ui.horizontal(|ui| {
+        caption(ui, t, tl!("Case"), true);
         let now = d.draft.case.or(d.start.case);
-        let shown = CASES.iter().find(|(w, _)| Some(*w) == now).map_or("", |(_, c)| c);
-        let choices: Vec<(&'static str, &str, String)> = CASES.iter().map(|(w, c)| (*w, *w, (*c).to_owned())).collect();
-        if let Some(word) = choice(ui, "Case", "textdialog.case", shown, &choices, now, seen) {
+        let shown = CASES.iter().find(|(w, _)| Some(*w) == now).map_or("", |(_, c)| text(c));
+        let choices: Vec<(&'static str, &str, String)> = CASES.iter().map(|(w, c)| (*w, *w, text(c).to_owned())).collect();
+        if let Some(word) = choice(ui, tl!("Case"), "textdialog.case", shown, &choices, now, seen) {
             d.draft.case = Some(word);
         }
     });
     ui.horizontal(|ui| {
-        caption(ui, t, "Position", true);
+        caption(ui, t, tc!("dialog.text", "Position"), true);
         let now = d.draft.position.or(d.start.position);
-        let shown = POSITIONS.iter().find(|(p, _)| Some(*p) == now).map_or("", |(_, c)| c);
-        let choices: Vec<(Position, &str, String)> = POSITIONS.iter().map(|(p, c)| (*p, p.word(), (*c).to_owned())).collect();
-        if let Some(position) = choice(ui, "Position", "textdialog.position", shown, &choices, now, seen) {
+        let shown = POSITIONS.iter().find(|(p, _)| Some(*p) == now).map_or("", |(_, c)| text(c));
+        let choices: Vec<(Position, &str, String)> = POSITIONS.iter().map(|(p, c)| (*p, p.word(), text(c).to_owned())).collect();
+        if let Some(position) = choice(ui, tc!("dialog.text", "Position"), "textdialog.position", shown, &choices, now, seen) {
             d.draft.position = Some(position);
         }
     });
+    line_row(ui, t, tl!("Underline"), "textdialog.underline", d.start.underline, &mut d.draft.underline, seen);
+    line_row(ui, t, tl!("Strikethrough"), "textdialog.strike", d.start.strike, &mut d.draft.strike, seen);
     ui.horizontal(|ui| {
-        caption(ui, t, "Language", true);
+        caption(ui, t, tl!("Language"), true);
         language_list(ui, d, seen);
     });
     ui.horizontal(|ui| {
-        caption(ui, t, "Transparency", true);
+        caption(ui, t, tl!("Transparency"), true);
         let shown = d.start.transparency.map(percent_text).unwrap_or_default();
-        let field = Field { label: "Text transparency", name: "textdialog.transparency", shown, draft: &mut d.draft.transparency, enabled: true };
+        let field =
+            Field { label: tl!("Text transparency"), name: "textdialog.transparency", shown, draft: &mut d.draft.transparency, enabled: true };
         let r = boxed(ui, field, 60.0, seen);
         // The slider beside the box moves in whole percents and writes the box.
         let mut value =
             d.draft.transparency.as_deref().and_then(|text| parse_percent(text, "").ok()).or(d.start.transparency).unwrap_or(0.0).clamp(0.0, 100.0);
         let slider = ui.add(egui::Slider::new(&mut value, 0.0..=100.0).show_value(false));
-        slider.widget_info(|| egui::WidgetInfo::slider(true, value, "Transparency slider"));
+        slider.widget_info(|| egui::WidgetInfo::slider(true, value, tl!("Transparency slider")));
         seen.push(("textdialog.transparency.slider".to_owned(), slider.rect, true));
         if slider.changed() && !r.has_focus() {
             d.draft.transparency = Some(percent_text(value.round()));
@@ -135,7 +157,7 @@ pub(super) fn font_general_section(ui: &mut Ui, t: &Tokens, d: &mut TextDialog, 
 
 /// The Color heading and the palette grid.
 pub(super) fn font_color_section(ui: &mut Ui, t: &Tokens, d: &mut TextDialog, seen: &mut Vec<(String, egui::Rect, bool)>) {
-    widgets::dim_heading(ui, t, "Color");
+    widgets::dim_heading(ui, t, tl!("Color"));
     let current = d.draft.colour.clone().or_else(|| d.start.colour.map(|c| c.hex()));
     let colours = palette_colours();
     egui::Grid::new("text_dialog_palette").spacing(vec2(2.0, 2.0)).show(ui, |ui| {
@@ -162,10 +184,10 @@ pub(super) fn font_color_section(ui: &mut Ui, t: &Tokens, d: &mut TextDialog, se
 /// The Other heading and the hex box.
 pub(super) fn font_other_section(ui: &mut Ui, t: &Tokens, d: &mut TextDialog, seen: &mut Vec<(String, egui::Rect, bool)>) {
     ui.horizontal(|ui| {
-        widgets::dim_heading(ui, t, "Other");
+        widgets::dim_heading(ui, t, tl!("Other"));
         let mut text = d.draft.colour.clone().unwrap_or_default();
         let r = ui.add(egui::TextEdit::singleline(&mut text).desired_width(86.0).hint_text("#RRGGBB").font(theme::font(size::LABEL)));
-        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "Other colour"));
+        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, tl!("Other color")));
         seen.push(("textdialog.colour.hex".to_owned(), r.rect, true));
         if r.changed() {
             d.draft.colour = if text.trim().is_empty() { None } else { Some(text) };

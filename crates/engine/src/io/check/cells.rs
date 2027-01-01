@@ -156,12 +156,12 @@ pub(crate) fn default_formula(section: Option<&str>, name: &str) -> Option<&'sta
 }
 
 /// The value a shape is **drawn** with for a cell directly under its sheet that nothing gives, where that is not the 0 of its kind: the size of a line end, 2 (medium:
-/// the default, which the renderer takes), and the place of the words in their block, 1 (the middle). A file that writes it on the shape draws the shape as the
-/// drawing did.
+/// the default, which the renderer takes), the place of the words in their block, 1 (the middle), and whether a gradient turns with its shape, 1.
+/// A file that writes it on the shape draws the shape as the drawing did.
 pub(crate) fn drawn_default(section: Option<&str>, name: &str) -> Option<f64> {
     match (section, name) {
         (None, "BeginArrowSize" | "EndArrowSize") => Some(2.0),
-        (None, "VerticalAlign") => Some(1.0),
+        (None, "VerticalAlign" | "RotateGradientWithShape") => Some(1.0),
         _ => None,
     }
 }
@@ -169,6 +169,11 @@ pub(crate) fn drawn_default(section: Option<&str>, name: &str) -> Option<f64> {
 /// Whether `text` is the value [`drawn_default`] gives the cell.
 pub(crate) fn is_drawn_default(section: Option<&str>, name: &str, text: &str) -> bool {
     drawn_default(section, name).is_some_and(|d| number_of(text).is_some_and(|n| (n - d).abs() <= CLOSE))
+}
+
+/// Whether `text` is the value a cell of `kind` at `section` has when no sheet gives it: [`drawn_default`] where there is one, else [`is_default`] of its kind.
+pub(crate) fn is_the_default(section: Option<&str>, name: &str, kind: ValueKind, text: &str) -> bool {
+    if drawn_default(section, name).is_some() { is_drawn_default(section, name, text) } else { is_default(kind, text) }
 }
 
 /// Whether `text` is the placeholder of a `THEMEVAL()` cell, for a cell of `kind` (a text cell holds what a person typed).

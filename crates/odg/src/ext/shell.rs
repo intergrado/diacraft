@@ -86,7 +86,7 @@ pub(crate) fn shape_shell(shape: &Shape, expected: &ShapeType) -> Option<Shape> 
 
 /// [`shape_shell`] for a shape written as one element whose members are all deleted-member markers (item 2): the shell holds the markers as its members, in
 /// their order, and is made whatever else the shape holds. A marker's picture bytes are not in it (a style holds no picture, as the shell of foreign data holds none).
-pub(crate) fn shape_shell_with(shape: &Shape, expected: &ShapeType, markers: &[crate::delmarkers::Marker]) -> Option<Shape> {
+pub(crate) fn shape_shell_with(shape: &Shape, expected: &ShapeType, markers: &[crate::members::delmarkers::Marker]) -> Option<Shape> {
     let shell = shape_shell(shape, expected);
     if markers.is_empty() {
         return shell;
@@ -267,11 +267,13 @@ pub(crate) fn typed_texts_mut(p: &mut diacraft_doc::DocProps) -> [&mut Option<Ar
 pub(crate) fn document_shell(doc: &diacraft_doc::Document) -> Option<diacraft_doc::Document> {
     // The faces a VSDX file declares (they hold attributes of their own: its face numbers among them), in their order: an `.odg` holds the faces its runs name, so a face the file lacks is put back in its
     // place ([`faces_put`]). A face that
-    // is a name and nothing more is the engine's, made when a run is given a font, and the save declares it where it is used.
+    // is a name and nothing more is the engine's, made when a run is given a font, and the save declares it where it is used. **But for the default face of a drawing from a VSDX file of DiaCraft's**: its
+    // row says that the face of the root style is DiaCraft's to state, which the next VSDX file asks, and no words need name it.
+    let mark = diacraft_doc::root_face::mark(doc);
     let fonts: Vec<diacraft_doc::FaceName> = doc
         .fonts
         .iter()
-        .filter(|f| !f.raw.is_empty() || rides(&f.ext))
+        .filter(|f| !f.raw.is_empty() || rides(&f.ext) || mark.is_some_and(|mark| std::ptr::eq(mark, *f)))
         .map(|f| diacraft_doc::FaceName { name_u: Arc::clone(&f.name_u), raw: f.raw.clone(), ext: carried(&f.ext) })
         .collect();
     let mut props = diacraft_doc::DocProps {

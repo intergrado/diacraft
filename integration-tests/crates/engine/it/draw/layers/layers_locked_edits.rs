@@ -13,7 +13,8 @@ const READ_OR_WRITE: [(&str, &str); 1] = [("shape.alt_text", "title")];
 
 /// The commands that pass over a shape on a locked layer themselves (`cmd/shape/locked.rs`, `PASSES_OVER_LOCKED`), with what else a call needs: given only shapes on a locked layer they
 /// have nothing to change, and are refused in the words of the lock as the others are.
-const PASSES_OVER: [(&str, &str); 1] = [("hyperlink.add", r#"{"links": [{"address": "https://example.org/"}]}"#)];
+const PASSES_OVER: [(&str, &str); 2] =
+    [("hyperlink.add", r#"{"links": [{"address": "https://example.org/"}]}"#), ("process.link_subprocess", r#"{"to": 1}"#)];
 
 /// A page with the layers `Open` (0) and `Frozen` (1, locked) and three shapes: the first on `Frozen`, the second on `Open`, the third on both. → the session and the shapes.
 fn locked_page() -> (Session, [u32; 3]) {

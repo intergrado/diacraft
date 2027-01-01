@@ -5,6 +5,7 @@ use super::super::passed::PassedPlaces;
 use super::super::shape_text::ShapeText;
 use super::super::visit::Visit;
 use super::{Notes, ProofingSetup};
+use crate::language::autocorrect::AutoCorrectStore;
 use diacraft_doc::lang::Tag;
 use diacraft_prefs::{ProfileChange, ProofingPrefs, WordFile};
 use diacraft_proof::dicts::{CustomDictionaries, IgnoreList};
@@ -43,6 +44,8 @@ pub struct Proofing {
     pub(in crate::language::proof) options: ProofingPrefs,
     /// The word lists by file name, as the person's folder has them with what the commands changed.
     pub(in crate::language::proof) files: BTreeMap<String, WordFile>,
+    /// The listed dictionaries whose file could not be read, by file name, with why.
+    pub(in crate::language::proof) unread: BTreeMap<String, String>,
     pub(in crate::language::proof) custom: Option<CustomDictionaries>,
     pub(in crate::language::proof) ignored: IgnoreList,
     /// The words of the Ignore All list as given, in the order given.
@@ -62,6 +65,8 @@ pub struct Proofing {
     drawing: Option<u64>,
     /// Whether the dictionaries a person adds last the visit (the browser), and what was added.
     pub(in crate::language::proof) visit: Visit,
+    /// The AutoCorrect settings and lists.
+    pub(in crate::language) autocorrect: AutoCorrectStore,
 }
 
 /// Saves one change of the settings as a command made it: what could not be saved, in words.
@@ -71,6 +76,8 @@ impl Proofing {
     /// Takes the person's settings. A folder named is where craft-proof looks first, for the whole process.
     pub(crate) fn set_up(&mut self, setup: ProofingSetup) {
         self.options = setup.options;
+        self.autocorrect.set_up(setup.autocorrect);
+        self.unread = setup.unread.into_iter().collect();
         self.files = setup.files.into_iter().filter_map(|(file, bytes)| diacraft_proof::dicts::read(&bytes).ok().map(|list| (file, list))).collect();
         self.custom = None;
         self.custom_generation = self.custom_generation.wrapping_add(1);
@@ -103,7 +110,7 @@ impl Proofing {
     }
 
     /// Records a change of the settings: told to the sink at once, or kept for the host.
-    pub(in crate::language::proof) fn record(&mut self, change: ProfileChange) -> Result<(), String> {
+    pub(in crate::language) fn record(&mut self, change: ProfileChange) -> Result<(), String> {
         match &self.sink {
             Some(sink) => sink(&change),
             None if self.waiting.len() >= MAX_WAITING => Err("too many changes of the settings wait to be saved".to_owned()),
@@ -239,6 +246,7 @@ impl Default for Proofing {
         Proofing {
             options: ProofingPrefs::default(),
             files: BTreeMap::new(),
+            unread: BTreeMap::new(),
             custom: None,
             ignored: IgnoreList::default(),
             ignored_words: Vec::new(),
@@ -253,6 +261,7 @@ impl Default for Proofing {
             sink: None,
             drawing: None,
             visit: Visit::default(),
+            autocorrect: AutoCorrectStore::default(),
         }
     }
 }

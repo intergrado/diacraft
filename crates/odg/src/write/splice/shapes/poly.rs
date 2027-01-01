@@ -6,23 +6,25 @@
 //! hundredths of a millimetre from the page's top left, of the paper in a drawing that is larger there than it is. Arcs and Freeform splines are
 //! cubics cut where they turn on the page ([`spline_pieces`]), and a closed section that fills is a `draw:path` closed with `Z`. A segment
 //! glued at an end is a `draw:connector` of type `line` on these points (`Editor::connector_text`). Any other geometry (several sections, a row of
-//! another kind, an open section that fills, a box of no width or height) stays a `draw:line`, its geometry in DiaCraft's data, which carries the
+//! another kind, a second move, an open section that fills, a box of no width or height) stays a `draw:line`, its geometry in DiaCraft's data, which carries the
 //! segment's frame (`native::Frame::Segment`).
 mod conjugate;
 mod page_ellipse;
+mod way;
 
 use std::f64::consts::{FRAC_PI_4, PI, TAU};
 
-use diacraft_doc::{Row, Section, Sheet, Value};
-use diacraft_geom::kurbo::{Point, Size};
+use diacraft_doc::{Row, Section, Sheet, Value, connector_block};
+use diacraft_geom::kurbo::{CubicBez, ParamCurveExtrema, Point, Rect, Size};
 use diacraft_geom::{ArcFallback, Bound, DrawStep, GeomRow, Nurbs, build_row_draws, circular_arc, elliptical_arc, is_closed};
 
-use super::super::super::elements::deletions::rows_left;
 use super::super::super::elements::own;
 use super::route::{Seg, control_points, hundredths};
 use crate::read::Affine;
 use conjugate::Conjugate;
 use page_ellipse::PageEllipse;
+use way::Way;
+pub(crate) use way::way_of;
 
 /// The cells a plain outline's section holds: its five flags. A section with any other cell of its own is not one whose form a polyline says whole.
 const FLAGS: [&str; 5] = ["NoFill", "NoLine", "NoShow", "NoSnap", "NoQuickDrag"];
@@ -66,8 +68,10 @@ pub(crate) struct Placed {
     pub data: String,
     /// `svg:viewBox`: `0 0 <width> <height>`.
     pub view_box: String,
-    /// The data is a path's: a row was a curve.
+    /// The data is a path's: a row was a curve, or the outline has more lines than one.
     pub path: bool,
+    /// How many lines the outline has: one for each move.
+    pub runs: usize,
 }
 
 /// A cubic on the page: its first point, its two control points and its last point.
@@ -117,8 +121,16 @@ fn frame_size(sheet: &Sheet) -> Option<Size> {
     Some(Size::new(own::cell_number(sheet, "Width")?, own::cell_number(sheet, "Height")?))
 }
 
-/// The first point and the pen, in the shape's own frame: an arc is worked out there, as the renderer works it out.
-fn outline_rows(section: &Section, size: Size, map: &Affine, out: &mut Vec<Seg>, steps: &mut u64) -> Option<(Point, Point, bool, bool)> {
+/// The first point and the pen, in the shape's own frame: an arc is worked out there, as the renderer works it out. `in_pairs` lets a section hold more lines than one: a pair of lines along a
+/// route. Any other section with a second move is one that a connector says better, which joins the dashes of one line ([`super::route::without_hops`]).
+fn outline_rows(
+    section: &Section,
+    in_pairs: bool,
+    size: Size,
+    map: &Affine,
+    out: &mut Vec<Seg>,
+    steps: &mut u64,
+) -> Option<(Point, Point, bool, bool)> {
     let (mut first, mut pen) = (Point::ZERO, Point::ZERO);
     let mut closed = false;
     let mut whole_ellipse = false;
@@ -130,6 +142,8 @@ fn outline_rows(section: &Section, size: Size, map: &Affine, out: &mut Vec<Seg>,
                 out.push(Seg::Move(map.apply(end.x, end.y)));
                 first = end;
             }
+            // The second of a pair of lines: nothing of it fills.
+            (Some("MoveTo"), 1..) if in_pairs && flag(section, "NoFill") == Some(true) => out.push(Seg::Move(map.apply(end.x, end.y))),
             (Some("LineTo"), 1..) => out.push(Seg::Line(map.apply(end.x, end.y))),
             (Some("NURBSTo"), 1..) => match control_points(row) {
                 // One cubic in the segment's own lengths, as a curved route holds it.
@@ -203,21 +217,20 @@ fn finish_outline(mut out: Vec<Seg>, fills: bool, first: Point, pen: Point, clos
     (out.len() >= 2).then_some(Outline { segs: out, filled: fills || whole_ellipse })
 }
 
+/// The one section that the segment of `sheet` draws: its only one, or the outline of a connector that is drawn along its route.
+fn drawn_section(sheet: &Sheet) -> Option<&Section> {
+    if let Some(outline) = connector_block::outline_section(sheet) {
+        return Some(outline);
+    }
+    let mut found = sheet.sections.iter().filter(|s| s.name.as_str() == "Geometry" && !s.del);
+    let only = found.next()?;
+    (found.next().is_none() && only.ix == Some(0)).then_some(only)
+}
+
 /// [`segs_of`] with whether the outline is a closed area that fills ([`Outline::filled`]): the last point of a filled one is its first, exactly.
 pub(crate) fn outline_of(sheet: &Sheet, outer: &Affine, steps: &mut u64) -> Option<Outline> {
-    let mut found = sheet.sections.iter().filter(|s| s.name.as_str() == "Geometry" && !s.del);
-    let section = &*rows_left(found.next()?);
-    if found.next().is_some() || section.ix != Some(0) {
-        return None;
-    }
-    let fills = plain_flags(section)?;
-    let map = own::compose(outer, &own::local_to_parent(sheet)?);
-    let size = frame_size(sheet)?;
-    *steps = steps.saturating_add(section.rows.len() as u64);
-    let mut out: Vec<Seg> = Vec::new();
-    out.try_reserve(section.rows.len()).ok()?;
-    let (first, pen, closed, whole_ellipse) = outline_rows(section, size, &map, &mut out, steps)?;
-    finish_outline(out, fills, first, pen, closed, whole_ellipse)
+    let Way { segs, fills, first, pen, closed, whole_ellipse } = Way::of(sheet, outer, steps)?;
+    finish_outline(segs, fills, first, pen, closed, whole_ellipse)
 }
 
 /// The curves of a `NURBSTo` row that is a composite of cubics (degree 3 and every weight 1: the row the Freeform tool writes), from the pen `from` to the row's end `to`, added to `out`:
@@ -417,14 +430,14 @@ fn arc_pieces(ellipse: &PageEllipse, (from, sweep): (f64, f64), (first, last): (
 }
 
 /// The outline `route` (inches, y up) placed on a page `height` inches high, **a `draw:path` closed with `Z` when `closed`** (an area that fills: [`Outline::filled`]). `None` for a route that
-/// does not begin with its one move, for a point that cannot be written (not a number, or past what a path can hold), and for a box with no width or no height. **A curve's box is the box of
-/// its control points** (a view box maps the box to the frame whatever it is, so the outline draws as it is; another program that saves the file makes the box of the curve's own extent, and
-/// the fingerprint of the data then tells the file as changed; an arc is cut where it turns on the page, so that the two boxes are one: [`outline_of`]).
+/// does not begin with a move, for a point that cannot be written (not a number, or past what a path can hold), and for a box with no width or no height. **The box is that of what the outline
+/// draws, a curve's by its extremes and not by its control points**: a program that reads the file puts the box of the path itself at the shape's corner, so that a wider view box would
+/// move the shape.
 pub(crate) fn placed(route: &[Seg], closed: bool, height: f64) -> Option<Placed> {
     if route.len() < 2 || !matches!(route.first(), Some(Seg::Move(_))) {
         return None;
     }
-    // Every point in order, the control points of a curve among them: the box is theirs.
+    // Every point in order, the control points of a curve among them.
     let mut points: Vec<(i64, i64)> = Vec::new();
     points.try_reserve(route.len().saturating_mul(3)).ok()?;
     let mut path = closed;
@@ -433,8 +446,13 @@ pub(crate) fn placed(route: &[Seg], closed: bool, height: f64) -> Option<Placed>
     let whole = |p: (f64, f64)| hundredths((p.0 * fine, p.1 * fine), height * fine);
     for (i, seg) in route.iter().enumerate() {
         match *seg {
-            Seg::Move(p) if i == 0 => points.push(whole(p)?),
-            Seg::Move(_) => return None,
+            // A move with no line after it draws nothing, and no outline has one.
+            Seg::Move(_) if matches!(route.get(i + 1), None | Some(Seg::Move(_))) => return None,
+            Seg::Move(p) => {
+                // A polyline is one line; a path has as many as it has moves.
+                path |= i > 0;
+                points.push(whole(p)?);
+            }
             Seg::Line(p) => points.push(whole(p)?),
             Seg::Curve(a, b, p) => {
                 path = true;
@@ -444,12 +462,7 @@ pub(crate) fn placed(route: &[Seg], closed: bool, height: f64) -> Option<Placed>
             }
         }
     }
-    let first = *points.first()?;
-    let (mut lo, mut hi) = (first, first);
-    for p in &points {
-        lo = (lo.0.min(p.0), lo.1.min(p.1));
-        hi = (hi.0.max(p.0), hi.1.max(p.1));
-    }
+    let (lo, hi) = drawn_box(route, &points)?;
     let (width, box_height) = (hi.0.checked_sub(lo.0)?, hi.1.checked_sub(lo.1)?);
     if width <= 0 || box_height <= 0 {
         return None;
@@ -463,7 +476,7 @@ pub(crate) fn placed(route: &[Seg], closed: bool, height: f64) -> Option<Placed>
             match seg {
                 Seg::Move(_) => {
                     let p = take()?;
-                    data.push_str(&format!("M {} {}", p.0, p.1));
+                    data.push_str(&format!("{}M {} {}", if data.is_empty() { "" } else { " " }, p.0, p.1));
                 }
                 Seg::Line(_) => {
                     let p = take()?;
@@ -487,29 +500,60 @@ pub(crate) fn placed(route: &[Seg], closed: bool, height: f64) -> Option<Placed>
             data.push_str(&format!("{},{}", p.0, p.1));
         }
     }
-    Some(Placed { steps, left: lo.0, top: lo.1, width, height: box_height, data, view_box: format!("0 0 {width} {box_height}"), path })
+    let runs = route.iter().filter(|seg| matches!(seg, Seg::Move(_))).count();
+    Some(Placed { steps, left: lo.0, top: lo.1, width, height: box_height, data, view_box: format!("0 0 {width} {box_height}"), path, runs })
 }
 
-/// The box of every point of `route`, control points of a curve among them, in the route's own units: `[left, bottom, right, top]` (the least and the greatest of each coordinate), or
-/// `None` for a route with no point or one that holds a point that is no number.
-pub(crate) fn extent(route: &[Seg]) -> Option<[f64; 4]> {
-    let mut found: Option<[f64; 4]> = None;
-    for seg in route {
-        let (points, count) = match seg {
-            Seg::Move(p) | Seg::Line(p) => ([*p; 3], 1),
-            Seg::Curve(a, b, p) => ([*a, *b, *p], 3),
-        };
-        for &(x, y) in points.iter().take(count) {
-            if !(x.is_finite() && y.is_finite()) {
-                return None;
+/// The least box of whole numbers that holds what `route` draws through `points`, its points in order as the data has them, control points among them: the upper left and the lower right corner.
+#[expect(
+    clippy::cast_precision_loss,
+    clippy::cast_possible_truncation,
+    reason = "a placed coordinate is checked against MOST_PATH_NUMBER (1e12), exact in f64, and the box lies within the points"
+)]
+fn drawn_box(route: &[Seg], points: &[(i64, i64)]) -> Option<((i64, i64), (i64, i64))> {
+    let mut next = points.iter().map(|p| Point::new(p.0 as f64, p.1 as f64));
+    let mut at = next.next()?;
+    let mut around = Rect::from_points(at, at);
+    for seg in route.iter().skip(1) {
+        around = match seg {
+            Seg::Move(_) | Seg::Line(_) => {
+                at = next.next()?;
+                around.union_pt(at)
             }
-            found = Some(match found {
-                None => [x, y, x, y],
-                Some([x0, y0, x1, y1]) => [x0.min(x), y0.min(y), x1.max(x), y1.max(y)],
-            });
-        }
+            Seg::Curve(..) => {
+                let curve = CubicBez::new(at, next.next()?, next.next()?, next.next()?);
+                at = curve.p3;
+                around.union(curve.bounding_box())
+            }
+        };
     }
-    found
+    // (A millionth of a step inward first, so that the rounding in an extreme's own arithmetic widens nothing.)
+    let (left, top) = ((around.x0 + 1e-6).floor(), (around.y0 + 1e-6).floor());
+    let (right, bottom) = ((around.x1 - 1e-6).ceil(), (around.y1 - 1e-6).ceil());
+    Some(((left as i64, top as i64), (right as i64, bottom as i64)))
+}
+
+/// The box of what `route` draws, a curve's by its extremes and not by its control points (the box of the element written for it), in the route's own units: `[left, bottom, right, top]` (the least and
+/// the greatest of each coordinate), or `None` for a route with no point, one that begins with a curve, and one that holds a point that is no number.
+pub(crate) fn extent(route: &[Seg]) -> Option<[f64; 4]> {
+    let finite = |(x, y): (f64, f64)| (x.is_finite() && y.is_finite()).then(|| Point::new(x, y));
+    let (mut at, mut found): (Option<Point>, Option<Rect>) = (None, None);
+    for seg in route {
+        let drawn = match *seg {
+            Seg::Move(p) | Seg::Line(p) => {
+                let end = finite(p)?;
+                at = Some(end);
+                Rect::from_points(end, end)
+            }
+            Seg::Curve(a, b, p) => {
+                let curve = CubicBez::new(at?, finite(a)?, finite(b)?, finite(p)?);
+                at = Some(curve.p3);
+                curve.bounding_box()
+            }
+        };
+        found = Some(found.map_or(drawn, |found| found.union(drawn)));
+    }
+    found.map(|around| [around.x0, around.y0, around.x1, around.y1])
 }
 
 /// The end of each segment of `route`: the point a move or a line goes to, and the one a curve ends at.

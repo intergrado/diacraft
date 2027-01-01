@@ -101,8 +101,9 @@ fn stops_are_measured_from_the_area_with_a_margin_and_a_bullet_in_the_way() {
     let block = BlockFormat { left_margin: 0.1, default_tab_stop: 0.5, ..top_block() };
     let laid = lay_text(&em_db(), "aaaaa\tb", &CharFormat { size: 0.09, ..cf("Em", 0.0) }, &left(), &block, Some(5.0));
     close(glyph_xs(&laid)[5], 0.6);
-    // With a bullet 0.25 in, the first line's text starts at 0.25 and a margin of 0.1 puts the origin at 0.35 from the block's edge.
-    let p = ParaFormat { bullet: 1, ..left() };
+    // With a bullet 0.25 in, the first line's text starts at 0.25 and a margin of 0.1 puts the origin at 0.35 from the block's edge. The row says the 0.25: at 0 the words would start
+    // at the stop at 0.5, a whole step on, where a tab counted from behind them lands at the same place.
+    let p = ParaFormat { bullet: 1, text_pos_after_bullet: 0.25, ..left() };
     let laid = lay_text(&marks_db(), "aaaaa\tb", &CharFormat { size: 0.09, ..cf("Em", 0.0) }, &p, &block, Some(5.0));
     // Text at 0.1 + 0.25, five letters of 0.09 reach 0.8 from the block's edge, which is 0.7 from the area: the next stop is 1.0.
     close(glyph_xs(&laid)[5], 0.1 + 1.0);
@@ -110,11 +111,11 @@ fn stops_are_measured_from_the_area_with_a_margin_and_a_bullet_in_the_way() {
 
 #[test]
 fn the_first_line_of_a_bulleted_paragraph_has_the_bullets_gap_less_room() {
-    // A block 1.0 wide with a bullet whose text starts 0.25 in: seven letters fit and the eighth wraps.
+    // A block 1.0 wide with a bullet whose words start at the stop at 0.5: five letters fit and the sixth wraps.
     let p = ParaFormat { bullet: 1, ..left() };
     let laid = lay_text(&marks_db(), "aaaaaaaa", &tenth(), &p, &top_block(), Some(1.0));
     assert_eq!(laid.lines.len(), 2);
-    assert_eq!(laid.lines[0].chars, 0..7);
+    assert_eq!(laid.lines[0].chars, 0..5);
 }
 
 #[test]
@@ -126,7 +127,7 @@ fn a_block_as_wide_as_its_text_counts_the_first_line_indent_and_the_bullet() {
     close(laid.lines[1].x, 0.8);
     let bullet = ParaFormat { halign: 2, bullet: 1, ..ParaFormat::default() };
     let laid = lay_text(&marks_db(), "ab", &tenth(), &bullet, &top_block(), None);
-    close(laid.lines[0].x, 0.25);
+    close(laid.lines[0].x, 0.5);
 }
 
 #[test]
@@ -152,9 +153,10 @@ fn the_line_cap_holds_across_paragraphs_and_not_for_each() {
 #[test]
 fn a_tab_after_a_bullet_counts_from_where_the_text_starts_and_not_from_behind_it() {
     // LeftMargin 0.1, steps of 0.4, a bullet whose text starts 0.25 in, five letters of 0.09: the pen is 0.7 from the area's edge and the
-    // next step 0.8, so the letter after the tab is 0.1 further on. Counted from 0.25 behind the start it would be 0.2 further.
+    // next step 0.8, so the letter after the tab is 0.1 further on. Counted from 0.25 behind the start it would be 0.2 further. The row says the 0.25: at 0 the words would start a
+    // whole step on.
     let block = BlockFormat { left_margin: 0.1, default_tab_stop: 0.4, ..top_block() };
-    let p = ParaFormat { bullet: 1, ..left() };
+    let p = ParaFormat { bullet: 1, text_pos_after_bullet: 0.25, ..left() };
     let laid = lay_text(&marks_db(), "aaaaa\tb", &CharFormat { size: 0.09, ..cf("Em", 0.0) }, &p, &block, Some(5.0));
     close(glyph_xs(&laid)[5], 0.1 + 0.25 + 0.45 + 0.1);
 }
@@ -188,16 +190,21 @@ fn an_indent_past_the_right_limit_leaves_no_room_and_not_less_than_none() {
 }
 
 #[test]
-fn a_centred_line_wider_than_its_room_with_a_bullet_has_a_background_from_its_own_left_edge() {
-    // Text 2.0 wide in a room of 0.75 after a bullet, centred: the line starts left of the bullet's start, and the rectangle with it.
+fn a_centred_line_wider_than_its_room_with_a_bullet_starts_behind_the_bullet() {
+    // Text 2.0 wide in a room of 0.5 after a 0.2 wide bullet and its 0.5 stop, centred: as one character wider than its room it starts at the room's left edge,
+    // behind the bullet, and the background stretches from the bullet to the line's end.
     let b = BlockFormat { background: Some((diacraft_text::Rgba::BLACK, 0.0)), ..top_block() };
     let p = ParaFormat { bullet: 1, bullet_size: -0.1, halign: 1, ..ParaFormat::default() };
     let c = CharFormat { size: 2.0, ..cf("Em", 0.0) };
     let laid = lay_text(&marks_db(), "a", &c, &p, &b, Some(1.0));
     let line = &laid.lines[0];
-    let bullet_x = line.bullet.as_ref().unwrap().glyphs[0].x;
-    assert!(line.x < bullet_x - 0.1, "the line {} starts left of the bullet {}", line.x, bullet_x);
-    close(laid.background.unwrap().rect.x0, line.x);
+    let bullet = line.bullet.as_ref().unwrap();
+    close(bullet.glyphs[0].x, 0.0);
+    close(line.x, 0.5);
+    close(line.width, 2.0);
+    let bg = laid.background.unwrap().rect;
+    close(bg.x0, 0.0);
+    close(bg.x1, 2.5);
 }
 
 #[test]

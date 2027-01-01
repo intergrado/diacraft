@@ -1,6 +1,6 @@
 //! Editable plain text and its native paragraph and character cells.
 use super::{
-    cells::{put, text},
+    cells::{formula, put, text},
     price::{ROW, SECTION, TEXT},
     styles::{choice, number},
 };
@@ -93,6 +93,34 @@ pub(super) fn apply(shape: &mut Shape, e: &Element, b: &mut Budget<'_>) -> Resul
     }
     Ok(())
 }
+
+/// Gives each text a block that keeps the lines of its file though a face that stands in for the file's is wider: as wide as its words, no
+/// narrower than its element, and held at the side its alignment names, a label at its middle. A free text that the source editor never wraps (`autoResize` true or left out)
+/// grows as far as its words; a label and a free text with a width of its own grow to the allowance over their width and wrap past it.
+pub(super) fn keep_lines<'a>(texts: impl Iterator<Item = (&'a Element, &'a mut Shape)>, b: &mut Budget<'_>) -> Result<(), ImportError> {
+    for (e, shape) in texts {
+        if e.kind != "text" {
+            continue;
+        }
+        let follows = shape.sheet.cells.get("PinX").is_some_and(|cell| cell.formula.text().is_some());
+        let never_wraps = !e.fixed_width && e.container.is_none() && !follows;
+        let block = if never_wraps { tables::WIDTH_OF_THE_WORDS } else { tables::WIDTH_OF_THE_WORDS_WITHIN };
+        // A label that follows its owner is held at its middle: that is its place, which the writers of other formats read from the block's pin.
+        let side = match &e.text_align {
+            _ if follows => 0.5,
+            Setting::Text(align) if align == "center" => 0.5,
+            Setting::Text(align) if align == "right" => 1.0,
+            _ => 0.0,
+        };
+        let width = e.width / 96.0;
+        let cells = &mut Arc::make_mut(&mut shape.sheet).cells;
+        formula(cells, "TxtWidth", block, width, b)?;
+        formula(cells, "TxtPinX", &format!("Width*{side}"), width * side, b)?;
+        formula(cells, "TxtLocPinX", &format!("TxtWidth*{side}"), width * side, b)?;
+    }
+    Ok(())
+}
+
 pub(super) fn sanitize(s: &str) -> String {
     s.chars().map(kept).collect()
 }

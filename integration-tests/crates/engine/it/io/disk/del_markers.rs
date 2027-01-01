@@ -130,6 +130,21 @@ fn v31_a_new_shape_takes_the_next_id_and_no_marker_keeps_one_from_it() {
     check_session(&s).unwrap();
 }
 
+/// A recovery copy of a drawing whose file holds markers: the copy opened again takes new shapes, as the drawing did.
+#[test]
+fn v31_a_recovered_copy_takes_the_next_id_too() {
+    let dir = Dir::new();
+    let (mut s, _) = v31(&dir);
+    assert_eq!(drop_rectangle(&mut s, 7.0), 12);
+    let path = dir.path("copy.diacraft");
+    let path = std::path::Path::new(&path);
+    s.recovery_capture().expect("a drawing with unsaved changes gives a copy").write(path).unwrap();
+    let mut t = Session::isolated();
+    t.accept_recovery(diacraft_engine::recovery::read(path).unwrap()).unwrap();
+    assert_eq!(drop_rectangle(&mut t, 5.0), 13);
+    assert_markers(&t, "recovered");
+}
+
 #[test]
 fn v31_grouping_and_copying_work_on_a_page_with_markers() {
     let dir = Dir::new();

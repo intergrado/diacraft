@@ -8,6 +8,10 @@ description = "DiaCraft EMF: a part of a page written as an Enhanced Metafile of
 publish = false
 autotests = false
 
+[features]
+# The writer's work counts, for the tests that hold a cost to a count. Never part of a program.
+test-support = []
+
 [lints]
 workspace = true
 
@@ -21,10 +25,16 @@ kurbo = { workspace = true }
 # The intersections and differences that cut a see-through fill into opaque pieces over what lies under it: the engine's path library on craft-geom's paths, both already in the lock.
 craft-geom = { workspace = true }
 craft-pathops = { workspace = true }
+# A WMF is written from what DiaCraft's own reader makes of the EMF of the same part (`wmf.rs`).
+diacraft-metafile = { workspace = true }
+# The rasteriser the renderer draws with, which draws a turned or cut picture upright for a WMF (`wmf/bitmap.rs`).
+vello_cpu = { workspace = true }
 
 [dev-dependencies]
-# Reads the EMF back in the tests: DiaCraft's own metafile reader, which knows nothing of the writer.
-diacraft-metafile = { workspace = true }
+# This crate's own tests read the counts of its work, so they turn its `test-support` feature on, whichever package is tested.
+diacraft-emf = { workspace = true, features = ["test-support"] }
+# The pictures the WMF tests place in a drawing.
+png = { workspace = true }
 diacraft-fonts = { workspace = true, features = ["test-support"] }
 diacraft-text = { workspace = true }
 

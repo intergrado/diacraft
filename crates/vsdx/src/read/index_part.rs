@@ -7,12 +7,12 @@ use diacraft_doc::{Document, Master};
 use diacraft_opc::xml::Node;
 use diacraft_sheetxml::model::cost::push_bytes;
 use diacraft_sheetxml::price;
-use diacraft_sheetxml::price::arc_str;
 
 use super::InsertFirst;
 use crate::error::{LimitKind, VsdxError};
 use crate::ns::{ScopeExt, VIS, rel_type};
 use crate::read::held::Derived;
+use crate::read::master_rows::MasterRows;
 use crate::read::part_open::{OpenedPart, PartKind};
 use crate::read::reader::{Reader, RelMap};
 
@@ -68,8 +68,8 @@ impl Reader<'_> {
         Ok(())
     }
 
-    /// The child loop of the masters index: every `Master` row read and its part parsed, with the rows that are no master kept in place.
-    pub(super) fn master_row(&mut self, index: &mut IndexPart) -> Result<Vec<Arc<Master>>, VsdxError> {
+    /// The child loop of the masters index: every `Master` row read and handed to `rows`, with the rows that are no master kept in place.
+    pub(super) fn master_row(&mut self, index: &mut IndexPart, rows: &mut dyn MasterRows) -> Result<Vec<Arc<Master>>, VsdxError> {
         let IndexPart { part, opened, rels, derived, .. } = index;
         let OpenedPart { root, sc, kept, .. } = opened;
         let mut unique_ids: HashSet<String> = HashSet::new();
@@ -88,7 +88,7 @@ impl Reader<'_> {
             if masters.len() >= self.caps.masters {
                 return Err(VsdxError::Limit { kind: LimitKind::Masters, max: self.caps.masters as u64 });
             }
-            let Some(mut master) = self.read_master_row(child, &csc, part)? else {
+            let Some(master) = self.read_master_row(child, &csc, part)? else {
                 self.pass_element(&mut kept.kept, masters.len(), child)?;
                 continue;
             };
@@ -102,36 +102,14 @@ impl Reader<'_> {
             if self.master_index.insert_first(master.id, at) {
                 self.notes.warn("duplicate_master_id", || format!("two masters have ID {}; the first is the one found", master.id));
             }
-            let parsed = match master.rel_id.clone().as_deref() {
+            let part_of_row = match master.rel_id.clone().as_deref() {
                 None => None,
-                Some(id) => match self.row_part(rels, id, &rel_type(VIS, "master"), "master", master.id, part) {
-                    Some((target, whole)) => {
-                        let parsed = self.parse_content_part(&target, true, master.id)?;
-                        if parsed.is_some() {
-                            // The part was read as this master's: its name is the master's, and the row is the master's too when it says no more than the
-                            // master's fields do.
-                            self.take_bytes(arc_str(target.len()))?;
-                            master.part_name = Some(Arc::from(target.as_str()));
-                            if whole {
-                                self.derive(derived, id)?;
-                            }
-                        }
-                        parsed
-                    }
-                    None => None,
-                },
+                Some(id) => self.row_part(rels, id, &rel_type(VIS, "master"), "master", master.id, part),
             };
-            if let Some(parsed) = &parsed {
-                master.shapes = parsed.shapes.clone();
-                master.connects = parsed.connects.clone();
-                self.attach_rest(&mut master.ext, &parsed.ext)?;
-                self.notes.report.stats.max_shapes_in_a_master =
-                    self.notes.report.stats.max_shapes_in_a_master.max(parsed.shape_count.saturating_sub(parsed.markers));
-            }
-            self.masters_parsed.push(parsed);
+            let master = rows.row(self, master, part_of_row, derived)?;
             self.masters_read += 1;
             self.take_bytes(push_bytes(masters.len(), price::POINTER_BYTES))?;
-            masters.push(Arc::new(master));
+            masters.push(master);
         }
         Ok(masters)
     }

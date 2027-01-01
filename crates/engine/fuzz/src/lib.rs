@@ -36,6 +36,10 @@ pub fn paste_data(input: &[u8]) {
         return;
     }
     let kind = if pick == KINDS.len() { Kind::DropFiles } else { Kind::UriList };
+    // The first file of a list, for a link to it: a text, and nothing else.
+    if let Ok(Read::Content(first)) = external::read_first_address(kind, data) {
+        assert!(matches!(&first.content, Content::Text(address) if !address.is_empty()), "{:?}", first.content);
+    }
     if let Ok((paths, _)) = external::list_paths(kind, data) {
         assert!(paths.len() <= MAX_FILES);
         for path in paths {

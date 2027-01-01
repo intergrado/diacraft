@@ -158,7 +158,7 @@ fn an_update_changes_the_master_and_its_instances_in_one_undo_step_named_edit_ma
     assert_eq!(page_num(d, 1, 11, "PinX"), 6.0);
     let after = snapshot(&s);
     assert_eq!(after.undo_steps, before.undo_steps + 1, "one step");
-    assert_eq!(after.next_undo.as_deref(), Some("Edit Master"));
+    assert_eq!(after.next_undo.as_deref(), Some("Master Changes"));
 
     run(&mut s, "edit.undo", json!({}));
     let d = doc(&s);
@@ -170,6 +170,17 @@ fn an_update_changes_the_master_and_its_instances_in_one_undo_step_named_edit_ma
     assert_eq!(master_num(d, 1, 1, "FillForegnd"), 4.0, "redo gives the update again");
     assert_eq!(page_num(d, 1, 11, "Width"), 3.0);
     assert_eq!(check_session(&s), Ok(()));
+}
+
+/// A cell the master gets for the first time in its window reaches the instance that kept the old value as inherited.
+#[test]
+fn an_update_gives_a_cell_the_master_did_not_have_to_an_instance_that_kept_the_old_value() {
+    let page = PageBuilder::new().shape(box_instance(10, "3").inh("LineWeight", Some("0.01")));
+    let mut s = session_of(DocBuilder::new().master(1, box_master()).page(1, page).build());
+    run(&mut s, "master.edit", json!({"master": "Box"}));
+    set_in_window(&mut s, 1, "LineWeight", "3 pt");
+    run(&mut s, "master.close", json!({"update": true}));
+    assert_eq!(page_num(doc(&s), 1, 10, "LineWeight"), 3.0 / 72.0, "the instance reads the new weight");
 }
 
 /// `master.close {update: false}` closes the window and changes nothing of the drawing: not the master, not an instance, not the history. Catches a close that puts the window's changes
@@ -346,9 +357,8 @@ fn a_window_is_not_saved_and_is_closed_only_with_update_said() {
     assert!(is_open(&s, "master:1").unwrap(), "the window stays open");
 }
 
-/// A master of a stencil open for editing is edited in a window and updated into the stencil's document: its master changes, with one step in the stencil's history named Edit Master that
-/// the stencil's undo takes back, and a drawing that took the master from the stencil earlier keeps the copy it took, with no step. Catches an update that goes to the drawing, one that is no
-/// step of the stencil, and one that reaches the copy a drawing has.
+/// A master of a stencil open for editing is edited in a window and updated into the stencil's document: its master changes, in one step that is the drawing's, whose undo takes it back, and a
+/// drawing that took the master from the stencil earlier keeps the copy it took. Catches an update that reaches the drawing's own master and one that no undo reaches.
 #[test]
 fn a_stencils_master_is_updated_in_the_stencil_and_not_in_a_drawing_that_took_it() {
     let dir = Dir::new();
@@ -375,11 +385,11 @@ fn a_stencils_master_is_updated_in_the_stencil_and_not_in_a_drawing_that_took_it
     assert_eq!(diacraft_engine::test_support::side_undo_steps(&s, &document), Some(steps + 1), "one step of the stencil's history");
     let after = snapshot(&s);
     assert!(after.document == drawing.document, "the drawing is as it was");
-    assert_eq!((after.undo_steps, after.next_undo), (drawing.undo_steps, drawing.next_undo), "no step of the drawing's history");
+    assert_eq!((after.undo_steps, after.next_undo.as_deref()), (drawing.undo_steps + 1, Some("Master Changes")), "and one of the drawing's");
     assert_eq!(page_num(doc(&s), 1, dropped, "Width"), 1.5, "the copy the drawing took keeps its size");
 
-    run(&mut s, "document.run", json!({"document": document, "command": "edit.undo"}));
-    assert_eq!(width(&side_document(&s, &document).unwrap()), 1.5, "the stencil's undo takes the update back");
+    run(&mut s, "edit.undo", json!({}));
+    assert_eq!(width(&side_document(&s, &document).unwrap()), 1.5, "the drawing's undo takes the update back");
     assert_eq!(check_session(&s), Ok(()));
 }
 

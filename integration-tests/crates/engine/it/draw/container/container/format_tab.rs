@@ -9,7 +9,7 @@ use diacraft_engine::Session;
 use serde_json::json;
 
 use super::{add_container, info};
-use crate::draw::container::swimlane::{codes, ids, made, user_text};
+use crate::draw::container::lanes::swimlane::{codes, ids, made, user_text};
 use crate::draw::shapes::edit::{doc, drop_shape, id_of};
 use crate::{blank_session, run};
 
@@ -121,7 +121,7 @@ fn a_dropped_swimlane_list_and_phase_list_take_the_rule_from_their_masters_cells
 fn a_bpmn_pool_its_lane_and_its_list_bring_no_format_tab() {
     let mut s = blank_session();
     let pool = id_of(&run(&mut s, "shape.drop", json!({"master": "bpmn.pool", "page": 1, "x": 4.0, "y": 5.0})));
-    let lane = number(&crate::draw::container::swimlane::structure(&mut s)["lanes"][0]["id"]);
+    let lane = number(&crate::draw::container::lanes::swimlane::structure(&mut s)["lanes"][0]["id"]);
     let list = codes(doc(&s), lane).get(&5).and_then(|l| l.first().copied()).expect("the lane names its list");
     for (what, id) in [("the pool's lane list", list), ("the pool", pool), ("the lane", lane)] {
         assert!(!format_tab(&mut s, id), "{what}");

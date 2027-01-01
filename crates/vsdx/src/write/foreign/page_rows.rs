@@ -16,28 +16,28 @@ mod kept;
 mod lead;
 mod led;
 mod model_leads;
+mod new_pictures;
+mod plan_leads;
+mod source;
 mod sources;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use crate::ns::IMAGE;
-use crate::write::from_model::held::{self, Book, plausible};
-use crate::write::from_model::model::picture_type;
-use crate::write::from_model::picture_shown::{attrs_of, picture_content_type, shown};
+use crate::write::from_model::held::{self, Book};
+use crate::write::from_model::picture_shown::attrs_of;
 use crate::write::trees::build::rest_of;
-use crate::write::trees::parts::{folder_of, relative_target};
-use crate::write::trees::patch::{ShapeKey, shape_key};
-use crate::write::{NameWalk, Plan, R, WriteError};
+use crate::write::{Plan, R, WriteError};
 pub(in crate::write) use carried::Carried;
 use carried::Without;
 use diacraft_doc::{Document, Ext, ForeignData, MAX_SHAPE_DEPTH, Master, Media, Page, Passthrough, Shape, ShapeList};
 use diacraft_opc::name::fold;
-use ids::{Asked, Ids, row_for};
+use ids::{Asked, Ids};
 pub(in crate::write) use lead::Lead;
 pub(in crate::write) use led::Led;
 use led::lead_of;
 pub(in crate::write) use model_leads::ModelLeads;
+pub(in crate::write) use source::Source;
 pub(in crate::write) use sources::{Sources, SpliceRows};
 
 /// Where an object frame an `.odg` made leads once it is written as an embedding (`objects.rs`): the row to its object part, and the attributes its `ForeignData` is written with.
@@ -50,22 +50,18 @@ pub(in crate::write) struct ObjectLead {
 pub(in crate::write) trait Leads {
     /// The pages the shapes may have come from.
     fn sources(&mut self) -> &mut Sources;
-    /// Whether the part `part`, which a shape says its ids belong to, is there with its rows: the part of a page, or of one taken out whose rows are still held.
-    fn has_source(&mut self, part: &str) -> bool;
-    /// Where the row of `Id` `id` of the part `part` of one of those pages leads, when there is one and it leads outside or to a part the package holds. `found` says that `part` is the file's
-    /// name of a page found among the pages, and not a name that a shape says.
-    fn row(&mut self, part: &str, id: &str, found: bool) -> R<Option<Lead>>;
-    /// [`Leads::row`] for an id in the kept markup of a shape (`kept.rs`).
-    fn kept_row(&mut self, part: &str, id: &str, found: bool) -> R<Option<Lead>> {
-        self.row(part, id, found)
-    }
-    /// Where the row that the drawing holds under `Id` `id` of the part it calls `part` leads, for a writer whose [`Leads::row`] reads another place.
-    fn drawn(&mut self, _part: &str, _id: &str) -> R<Option<Lead>> {
+    /// Who has the part `part`, which a shape says its ids belong to, with its rows: the part of a page, or of one taken out whose rows are still held.
+    fn source(&mut self, part: &str) -> Option<Source>;
+    /// Where the row of `Id` `id` leads that the drawing holds of the part it calls `part`. The model writer has no rows but those, and is asked by [`Leads::row`].
+    fn held_row(&mut self, _part: &str, _id: &str) -> R<Option<Lead>> {
         Ok(None)
     }
-    /// The `Id`s, in lower case, of the rows that the drawing holds of the part `part`.
-    fn drawn_ids(&mut self, _part: &str) -> Vec<String> {
-        Vec::new()
+    /// Where the row of `Id` `id` of the part `part` of one of those pages leads, when there is one and it leads outside or to a part the package holds. The save into a file is given the name that the
+    /// file has for the part.
+    fn row(&mut self, part: &str, id: &str) -> R<Option<Lead>>;
+    /// [`Leads::row`] for an id in the kept markup of a shape (`kept.rs`).
+    fn kept_row(&mut self, part: &str, id: &str) -> R<Option<Lead>> {
+        self.row(part, id)
     }
     /// Where the rows of `Id` `id` of the pages taken out before the save lead, of those that lead to what shows the picture `shown`, when such pages are not among the sources.
     fn gone(&mut self, _id: &str, _shown: &Media) -> Led {
@@ -78,6 +74,10 @@ pub(in crate::write) trait Leads {
     fn object(&mut self, shape: &Arc<Shape>) -> R<Option<ObjectLead>>;
     /// The drawing written, whose stand-ins say what a picture shows.
     fn doc(&self) -> &Document;
+    /// The `Id`s, in lower case, of the rows that the drawing holds of the part it calls `own`: a page that comes back is given every one of them.
+    fn held_ids(&mut self, _own: Option<&str>) -> HashSet<String> {
+        HashSet::new()
+    }
 }
 
 // ------------------------------------------------------------------------------------------------------------- the pages shapes came from
@@ -174,40 +174,6 @@ impl Plan<'_> {
     }
 }
 
-/// **A picture new to a page part the file has** (refused before: "a picture new to a page the file already has"): a picture inserted from a file into a drawing saved as a VSDX
-/// type, which the next Save refused. It is given what a new page's picture is given: **a row of the page part's relationships to a part that holds the picture** (one of the file's
-/// that holds its bytes, else one made from the model's bytes, shared: [`Leads::picture`]), and its `ForeignData` names the row and says the `CompressionType` of its type, as the model writer
-/// writes it. The shapes a picture is given to are the ones `patch_shapes` makes new: a shape of a list whose key (`ID`, type and master) no shape of the file's list at that place has, and the
-/// members of one. A shape that holds data of another format (an `.odg`'s frame, an object) is left as it is, and refused there as before; so is a picture of a master. Two shapes of the page that
-/// show one picture name one row.
-impl Plan<'_> {
-    /// `now`, the shapes the page part `part` is patched to from `base`, with each picture new to the part given a row: `None` when there is none (and no walk but one look at each shape).
-    /// **The rows' ids are taken in one walk of the part's ids** (`RelsTree::next_ids`): the new pictures are found first, each once, and then given their ids and parts, so a page
-    /// of many new pictures costs the rows there and the rows made, and not a walk of the part's ids for each.
-    pub(in crate::write) fn dress_new_pictures(&mut self, part: &str, base: &ShapeList, now: &ShapeList) -> R<Option<ShapeList>> {
-        if !holds_new_picture(now, 0) {
-            return Ok(None);
-        }
-        let mut found: Vec<Arc<Media>> = Vec::new();
-        let mut seen: HashSet<usize> = HashSet::new();
-        new_pictures(Some(base), now, &mut found, &mut seen, 0)?;
-        if found.is_empty() {
-            return Ok(None);
-        }
-        let ids = self.rels_mut(part)?.next_ids(found.len());
-        if ids.len() < found.len() || ids.iter().any(String::is_empty) {
-            return Err(WriteError::Limit("no relationship id was left for a picture new to a page"));
-        }
-        let mut rows: HashMap<usize, String> = HashMap::with_capacity(found.len());
-        for (media, id) in found.iter().zip(ids) {
-            let Some(lead) = Leads::picture(self, media)? else { return Err(WriteError::Mismatch("a picture new to a page has no part")) };
-            self.rels_mut(part)?.add(&id, IMAGE, &relative_target(part, &lead.target));
-            rows.insert(Arc::as_ptr(media).addr(), id);
-        }
-        dressed(self.doc, Some(base), now, &rows, 0)
-    }
-}
-
 // ------------------------------------------------------------------------------------------------------------------------ the model writer
 
 impl<'a> Book<'a> {
@@ -252,88 +218,6 @@ impl<'a> Book<'a> {
     }
 }
 
-impl Leads for Plan<'_> {
-    fn sources(&mut self) -> &mut Sources {
-        let (doc, base) = (self.doc, self.base);
-        let (page_part, base_parts) = (&self.page_part, &self.base_page_parts);
-        self.new_rows.sources.get_or_insert_with(|| {
-            let mut sources = Sources::default();
-            // The pages of the drawing that have a part in the file (their shapes are the ones a copy shares), then the pages the file was read as (a page taken out since).
-            sources.add(doc.pages.iter().filter_map(|p| page_part.get(&p.id).map(|part| (&**p, part.as_str()))));
-            sources.add(base.pages.iter().zip(base_parts).filter_map(|(p, part)| part.as_deref().map(|part| (&**p, part))));
-            sources
-        })
-    }
-
-    fn has_source(&mut self, part: &str) -> bool {
-        match self.sources().says(part) {
-            Some(true) => true,
-            // The part is gone from the file, or another page has its name: the drawing holds the rows it had while it may come back.
-            Some(false) => self.holds_leads_of(part),
-            None => self.alive(part) || self.holds_leads_of(part),
-        }
-    }
-
-    fn row(&mut self, part: &str, id: &str, found: bool) -> R<Option<Lead>> {
-        // The page in the part may have taken a name that another page left, which a shape still says: the file's row is then not the one it means. A name found among the pages is the file's own.
-        let taken_over = self.sources().says(part) == Some(false);
-        if (found || !taken_over)
-            && let Some(lead) = self.file_lead(part, id)
-        {
-            return Ok(Some(lead));
-        }
-        // The drawing holds its rows by its own names, so a name of the file that it calls no page by says nothing to it. Else an undo may have given back what the file lacks.
-        if found && taken_over { Ok(None) } else { self.lead_held(part, id) }
-    }
-
-    fn drawn(&mut self, part: &str, id: &str) -> R<Option<Lead>> {
-        self.lead_held(part, id)
-    }
-
-    fn drawn_ids(&mut self, part: &str) -> Vec<String> {
-        let (doc, places) = (self.doc, self.held_rows());
-        let rows = places.get(&fold(part)).into_iter().flatten().filter_map(|at| doc.vsdx.as_deref()?.rels.get(*at));
-        rows.map(|row| row.id.to_ascii_lowercase()).collect()
-    }
-
-    fn doc(&self) -> &Document {
-        self.doc
-    }
-
-    fn picture(&mut self, media: &Arc<Media>) -> R<Option<Lead>> {
-        let ptr = Arc::as_ptr(media) as usize;
-        if let Some(name) = self.new_rows.pictures.get(&ptr) {
-            return Ok(Some(Lead::picture(name)));
-        }
-        // The part is the one the picture shows: a stand-in's for an SVG or WebP picture.
-        let doc = self.doc;
-        let media = shown(doc, media);
-        // A part of the file that holds the picture under the picture's own name is that picture: its row leads there, and nothing is copied.
-        let name = if plausible(&media.part) && self.alive(&media.part) && self.bytes_of(&media.part) == Some(&media.bytes[..]) {
-            media.part.to_string()
-        } else {
-            let (extension, _) = picture_type(media);
-            let dir = format!("{}media/", folder_of(&self.document_part));
-            let mut walk = self.new_rows.walks.remove(extension).unwrap_or_else(|| NameWalk::new(&dir, "image", extension));
-            let name = self.next_name(&mut walk);
-            self.new_rows.walks.insert(extension, walk);
-            let Some(name) = name else { return Err(WriteError::Limit("no part name was left for a picture")) };
-            let ct = picture_content_type(media);
-            // The bytes are the model's, shared with it, and the check of the file shares them too (`finish`).
-            self.reserved.insert(fold(&name));
-            self.set_shared_part(&name, Arc::clone(&media.bytes), Some(&ct));
-            self.carried_blobs.push((name.clone(), Arc::clone(&media.bytes)));
-            name
-        };
-        self.new_rows.pictures.insert(ptr, name.clone());
-        Ok(Some(Lead::picture(&name)))
-    }
-
-    fn object(&mut self, shape: &Arc<Shape>) -> R<Option<ObjectLead>> {
-        self.object_lead(shape)
-    }
-}
-
 /// The rows of the new part of a page or master whose shapes are `shapes`, and the shapes with `Rel`s that name them. The prefixes the part's root (`root`: `PageContents` or `MasterContents`) and its
 /// `Shapes` declare, as `ext` keeps them, are in force around the shapes. `own` is the part the drawing calls the page or master by, which the ids of its shapes belong to, when it had one that the
 /// file has no more: a page that an undo gave back. The rows a page has beside these (to its masters and its background page) are made after them, with ids of their own.
@@ -343,15 +227,12 @@ pub(in crate::write) fn carry<T: Default + Clone + PartialEq>(
     (shapes, own): (&ShapeList, Option<&str>),
     leads: &mut impl Leads,
 ) -> R<Carried> {
-    let mut ids = Ids::default();
-    let mut around = Vec::new();
+    let mut ids = Ids::of(shapes, leads.held_ids(own));
     for element in [root, "Shapes"] {
         if let Some(kept) = rest_of(ext, element) {
             ids.bindings = kept::Frame::enter(&ids.bindings, &kept.raw);
-            around.push(&kept.raw);
         }
     }
-    ids.keep_off((shapes, own), &around, leads);
     let mut rows = Vec::new();
     let shapes = walk((shapes, own), leads, &mut ids, &mut rows, 0)?;
     Ok(Carried { rows, shapes, unclear: ids.unclear, not_found: ids.not_found })
@@ -453,6 +334,28 @@ fn row_of(
     row_for(ids, rows, foreign.rel_id.as_deref(), lead).map(Some)
 }
 
+/// The id of the row of a part that leads to `lead`: the id the shape names (`own`) when no row of the part has it or the row it names leads to the same place, the row of an earlier shape that leads to
+/// the same place, or a new one. Keeping its own id, a shape says in the file what the model says, and the next save has nothing to write for it.
+fn row_for(ids: &mut Ids, rows: &mut Vec<(String, Lead)>, own: Option<&str>, lead: Lead) -> R<String> {
+    let key = lead.key();
+    if let Some(own) = own {
+        match ids.by_id.get(&own.to_ascii_lowercase()) {
+            None => {
+                give(ids, rows, own.to_owned(), key, lead);
+                return Ok(own.to_owned());
+            }
+            Some(there) if *there == key => return Ok(own.to_owned()),
+            Some(_) => {}
+        }
+    }
+    if let Some(id) = ids.by_lead.get(&key) {
+        return Ok(id.clone());
+    }
+    let id = ids.fresh().ok_or(WriteError::Limit("no relationship id was left for a picture"))?;
+    give(ids, rows, id.clone(), key, lead);
+    Ok(id)
+}
+
 /// The rows the relationship ids of a shape's kept markup name in the new part, each id kept where it may be (as [`row_for`] keeps a `Rel`'s), and the kept nodes written with the ids the part
 /// gives where they differ (`kept.rs`). `said` is the part the shape's ids belong to. `None` when the kept nodes are written as they are. An id whose row is not found gets no row: the markup names what it named.
 fn kept_rows(
@@ -491,89 +394,10 @@ fn kept_rows(
     Ok((!renames.is_empty()).then(|| kept::renamed(&shape.passthrough, &renames, &ids.bindings)))
 }
 
-/// The shapes of `base` by their key; none for a list that has no counterpart (the members of a shape new to the list).
-fn keyed(base: Option<&ShapeList>) -> HashMap<ShapeKey, &Arc<Shape>> {
-    base.map(|list| list.iter().map(|s| (shape_key(s), s)).collect()).unwrap_or_default()
-}
-
-/// The pictures of the shapes of `now` new to the list `base` (and of their members), each once by its allocation, in the order met.
-fn new_pictures(base: Option<&ShapeList>, now: &ShapeList, found: &mut Vec<Arc<Media>>, seen: &mut HashSet<usize>, depth: usize) -> R<()> {
-    if depth >= MAX_SHAPE_DEPTH {
-        return Err(WriteError::Limit("a group is nested deeper than a drawing may hold"));
-    }
-    let held = keyed(base);
-    for shape in now.iter() {
-        let matched = held.get(&shape_key(shape)).copied();
-        if matched.is_none()
-            && let Some(foreign) = &shape.foreign
-            && let Some(media) = &foreign.picture
-            && is_new_picture(shape, foreign)
-            && seen.insert(Arc::as_ptr(media).addr())
-        {
-            found.push(Arc::clone(media));
-        }
-        if !shape.children.is_empty() {
-            new_pictures(matched.map(|m| &m.children), &shape.children, found, seen, depth.saturating_add(1))?;
-        }
-    }
-    Ok(())
-}
-
-/// `now` with each new picture naming its row (`rows`, by the allocation of the picture), and the `CompressionType` of its type; `None` when no shape changed.
-fn dressed(doc: &Document, base: Option<&ShapeList>, now: &ShapeList, rows: &HashMap<usize, String>, depth: usize) -> R<Option<ShapeList>> {
-    if depth >= MAX_SHAPE_DEPTH {
-        return Err(WriteError::Limit("a group is nested deeper than a drawing may hold"));
-    }
-    let held = keyed(base);
-    let mut out: Vec<Arc<Shape>> = Vec::with_capacity(now.len());
-    let mut changed = false;
-    for shape in now.iter() {
-        let matched = held.get(&shape_key(shape)).copied();
-        let mut own: Option<Shape> = None;
-        if matched.is_none()
-            && let Some(foreign) = &shape.foreign
-            && let Some(media) = &foreign.picture
-            && is_new_picture(shape, foreign)
-            && let Some(id) = rows.get(&Arc::as_ptr(media).addr())
-        {
-            let mut data = ForeignData::clone(foreign);
-            data.attrs = attrs_of(doc, &data.attrs, media);
-            data.rel_id = Some(Arc::from(id.as_str()));
-            let mut copy = Shape::clone(shape);
-            copy.foreign = Some(Arc::new(data));
-            own = Some(copy);
-        }
-        if !shape.children.is_empty()
-            && let Some(members) = dressed(doc, matched.map(|m| &m.children), &shape.children, rows, depth.saturating_add(1))?
-        {
-            own.get_or_insert_with(|| Shape::clone(shape)).children = members;
-        }
-        match own {
-            Some(own) => {
-                changed = true;
-                out.push(Arc::new(own));
-            }
-            None => out.push(Arc::clone(shape)),
-        }
-    }
-    Ok(changed.then(|| ShapeList::from_vec(out)))
-}
-
-/// Whether a shape shows a picture that no relationship names and that is the drawing's own: no data of another format (an `.odg`'s frame keeps its markup there) and no embedded object.
-fn is_new_picture(shape: &Shape, foreign: &ForeignData) -> bool {
-    foreign.rel_id.is_none()
-        && foreign.picture.is_some()
-        && shape.ext.get().is_none()
-        && foreign.ext.get().is_none()
-        && !matches!(foreign.attr("ForeignType"), Some("Object" | "Ink"))
-}
-
-/// Whether the list, or a member of one, holds a shape with a new picture ([`is_new_picture`]): one look at each shape, held to the model's depth.
-fn holds_new_picture(list: &ShapeList, depth: usize) -> bool {
-    depth < MAX_SHAPE_DEPTH
-        && list.iter().any(|shape| {
-            shape.foreign.as_ref().is_some_and(|f| is_new_picture(shape, f)) || holds_new_picture(&shape.children, depth.saturating_add(1))
-        })
+fn give(ids: &mut Ids, rows: &mut Vec<(String, Lead)>, id: String, key: (String, String, bool), lead: Lead) {
+    ids.by_id.insert(id.to_ascii_lowercase(), key.clone());
+    ids.by_lead.entry(key).or_insert_with(|| id.clone());
+    rows.push((id, lead));
 }
 
 /// Whether a shape of the list, or a member of one, has a `ForeignData`, or kept markup, which may name a relationship (a `ForeignData` the reader did not read is kept markup).

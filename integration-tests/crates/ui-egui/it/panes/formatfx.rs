@@ -2,7 +2,7 @@
 //! Styles gallery, and the Format Painter carrying them. The pointer and the keyboard are given to egui as a person's would be, and what is checked is the document the
 //! commands changed (`shape.formatting`'s answer for the shape), and the elements the window drew.
 
-use egui::{Key, Modifiers};
+use egui::{Color32, Key, Modifiers, Shape};
 use serde_json::{Value, json};
 
 use crate::edit::text::editing::{drag_tile_to, edit_window, key, shape_ids, type_text};
@@ -53,6 +53,31 @@ fn steps(w: &Window) -> usize {
 fn look(w: &mut Window, id: u32) -> Value {
     let page = page_id(w);
     w.state_mut().execute("shape.formatting", &json!({"ids": [id], "page": page})).unwrap()["shapes"][0].clone()
+}
+
+/// What `sheet.cell` says of cell `name` of shape `id`.
+fn cell_json(w: &mut Window, id: u32, name: &str) -> Value {
+    let page = page_id(w);
+    w.state_mut().execute("sheet.cell", &json!({"id": id, "page": page, "cell": name})).unwrap()
+}
+
+/// The colours of the line marks the last frame drew inside the pattern tile `n`.
+fn tile_inks(w: &Window, n: u8) -> Vec<Color32> {
+    let rect = rect_of(w, &format!("pane.format.fill.pattern.{n}")).shrink(1.0);
+    let mut inks = Vec::new();
+    fn walk(shape: &Shape, rect: egui::Rect, inks: &mut Vec<Color32>) {
+        match shape {
+            Shape::Vec(inner) => inner.iter().for_each(|shape| walk(shape, rect, inks)),
+            Shape::LineSegment { points, stroke } if egui::Rect::from_two_pos(points[0], points[1]).intersects(rect) => {
+                inks.push(stroke.color);
+            }
+            _ => {}
+        }
+    }
+    for clipped in &w.output().shapes {
+        walk(&clipped.shape, rect, &mut inks);
+    }
+    inks
 }
 
 /// A rectangle dropped at (4, 5) and selected, with the Format Shape pane open.
@@ -149,11 +174,13 @@ fn a_slider_let_go_in_the_frame_of_its_last_move_is_one_undo_step() {
     let (mut w, id) = window_with_a_shape();
     let before = steps(&w);
     let at = drag_the_transparency(&mut w, &[0.2, 0.4]);
-    let last = at + egui::vec2(24.0, 0.0);
+    // The last move is a long one, to 0.8 of the slider: without it the drag would end far short of where it ends with it.
+    let last = at + egui::vec2(rect_of(&w, "pane.format.fill.transparency.slider").width() * 0.4, 0.0);
     w.input_mut().events.push(egui::Event::PointerMoved(last));
     button(&mut w, last, false);
     w.rest();
-    assert!(look(&mut w, id)["fill_transparency"].as_f64().unwrap() > 40.0, "the value is the one it was let go at");
+    let value = look(&mut w, id)["fill_transparency"].as_f64().unwrap();
+    assert!(value > 70.0, "the value is the one it was let go at: {value}");
     assert_eq!(steps(&w), before + 1, "one step for the whole drag");
 }
 
@@ -246,6 +273,58 @@ fn the_pattern_grid_picks_a_pattern_and_the_colours_are_the_marks_and_the_ground
     click_on(&mut w, "pane.format.fill.solid");
     click_on(&mut w, "pane.format.fill.pattern");
     assert_eq!(look(&mut w, id)["fill_pattern"], json!(9), "the pattern the person picked last");
+}
+
+#[test]
+fn a_white_shape_switched_to_pattern_fill_in_a_theme_takes_its_accent_in_the_cells_and_tiles() {
+    let (mut w, id) = window_with_a_shape();
+    run_command(&mut w, "theme.apply", json!({"theme": "tidepool"}));
+    let page = page_id(&w);
+    run_command(&mut w, "shape.format", json!({"ids": [id], "page": page, "fill": "#FFFFFF"}));
+    let before = steps(&w);
+    click_on(&mut w, "pane.format.fill.pattern");
+    let fill = cell_json(&mut w, id, "FillForegnd");
+    assert_eq!(fill["value"], json!("#1f8ca8"), "the marks take the theme's Accent 1: {fill}");
+    assert_eq!(fill["formula"], json!(r#"THEMEGUARD(THEMEVAL("AccentColor"))"#), "the marks take Accent 1 as a pick of the theme: {fill}");
+    assert_eq!(cell_json(&mut w, id, "FillBkgnd")["value"], json!("#ffffff"), "the colour between the marks is white");
+    assert_eq!(cell_json(&mut w, id, "FillPattern")["value"].as_f64(), Some(2.0), "the first hatch");
+    assert_eq!(steps(&w), before + 1, "the switch is one undo step");
+    let accent = Color32::from_rgb(0x1f, 0x8c, 0xa8);
+    for n in [2, 3] {
+        let inks = tile_inks(&w, n);
+        assert!(!inks.is_empty(), "tile {n} draws its marks");
+        assert!(inks.iter().all(|colour| *colour == accent), "tile {n} shows the accent marks, not an empty white tile: {inks:?}");
+    }
+}
+
+#[test]
+fn a_white_shape_switched_to_pattern_fill_on_a_page_with_no_theme_takes_the_accents_colour() {
+    let (mut w, id) = window_with_a_shape();
+    let page = page_id(&w);
+    run_command(&mut w, "shape.format", json!({"ids": [id], "page": page, "fill": "#FFFFFF"}));
+    click_on(&mut w, "pane.format.fill.pattern");
+    let fill = cell_json(&mut w, id, "FillForegnd");
+    assert_eq!(fill["value"], json!("#c05046"), "the marks take Accent 1 of the no-theme table: {fill}");
+    assert_eq!(fill["formula"], json!(r#"THEMEGUARD(THEMEVAL("AccentColor"))"#), "the marks take Accent 1 as a pick of the theme: {fill}");
+    assert_eq!(cell_json(&mut w, id, "FillBkgnd")["value"], json!("#ffffff"), "the colour between the marks is white");
+    assert_eq!(cell_json(&mut w, id, "FillPattern")["value"].as_f64(), Some(2.0), "the first hatch");
+    let accent = Color32::from_rgb(0xc0, 0x50, 0x46);
+    for n in [2, 3] {
+        let inks = tile_inks(&w, n);
+        assert!(!inks.is_empty(), "tile {n} draws its marks");
+        assert!(inks.iter().all(|colour| *colour == accent), "tile {n} shows the accent marks, not an empty white tile: {inks:?}");
+    }
+}
+
+#[test]
+fn a_blue_shape_switched_to_pattern_fill_keeps_its_colour_for_the_marks() {
+    let (mut w, id) = window_with_a_shape();
+    let page = page_id(&w);
+    run_command(&mut w, "shape.format", json!({"ids": [id], "page": page, "fill": "#1E6FD9"}));
+    click_on(&mut w, "pane.format.fill.pattern");
+    let fill = cell_json(&mut w, id, "FillForegnd");
+    assert_eq!(fill["value"], json!("#1e6fd9"), "the blue can be told from the white ground and stays the marks' colour: {fill}");
+    assert_eq!(cell_json(&mut w, id, "FillPattern")["value"].as_f64(), Some(2.0), "the first hatch");
 }
 
 // ---- the pane: line ------------------------------------------------------------------------------------------------------------------
@@ -405,7 +484,10 @@ fn the_fill_and_line_menus_set_transparency_gradients_and_patterns() {
 fn quick_styles_wait_for_a_theme_and_then_apply_a_style_from_a_gallery_of_forty_six_tiles() {
     let (mut w, id) = window_with_a_shape();
     run_command(&mut w, "window.tab", json!({"tab": "Home"}));
-    assert!(!is_enabled(&w, "ribbon.Home.ShapeStylesGallery"), "a page with no theme has no styles");
+    hit(&mut w, "ribbon.Home.ShapeStylesGallery");
+    assert!(w.state().element("menu.quickstyle.variant.0").is_none(), "a page with no theme has no styles");
+    w.key_press(egui::Key::Escape);
+    w.rest();
     let why = w.state().command_enabled("format.quickStyle").unwrap_err();
     assert!(why.contains("no theme") && why.contains("Design"), "{why}");
     run_command(&mut w, "theme.apply", json!({"theme": "tidepool"}));
@@ -575,8 +657,8 @@ fn one_paint_of_the_effects_is_one_undo_step() {
     assert_eq!(w.state().ui_panics(), 0);
 }
 
-/// The Format Painter copies the sketch cells the source holds, and not its seed: the shape painted keeps the seed it holds, or is given the one made
-/// for it. A source that holds none writes none, so the shape painted keeps its own.
+/// The Format Painter copies the sketch cells the source holds, and not its seed: the shape painted is given a new one at each paint. A source that holds none writes
+/// none, so the shape painted keeps its own.
 #[test]
 fn the_format_painter_carries_the_sketch_cells_the_source_holds_and_no_other() {
     let mut w = edit_window(WIDE);
@@ -598,10 +680,10 @@ fn the_format_painter_carries_the_sketch_cells_the_source_holds_and_no_other() {
     assert_eq!(steps(&w), steps_before + 1, "a paint is one undo step");
     let (source, painted) = (look(&mut w, a), look(&mut w, b));
     assert_eq!(source["sketch"], json!({"on": true, "amount": 9.0, "line": 40.0, "fill": 60.0, "weight": 2.0, "seed": 4321.0}), "{source}");
-    // The target held no seed: it is made the one its page and its own ID give, and it is not the source's 4321.
-    let first = 1.0 + (diacraft_doc::splitmix64((u64::from(page) << 32) | u64::from(b)) % 65_535) as f64;
-    assert_eq!(painted["sketch"]["seed"], json!(first), "{painted}");
-    assert_eq!(painted["sketch_held"]["seed"], json!(first), "{painted}");
+    // The seed is a new one drawn at random, which the shape painted holds itself, and it is not the source's 4321.
+    let fresh = painted["sketch"]["seed"].clone();
+    assert!(fresh.as_f64().is_some_and(|n| n.fract() == 0.0 && (1.0..=65_535.0).contains(&n)) && fresh != json!(4321.0), "{painted}");
+    assert_eq!(painted["sketch_held"]["seed"], fresh, "{painted}");
     let without_seed = |look: &Value, key: &str| {
         let mut cells = look[key].clone();
         cells["seed"] = Value::Null;

@@ -17,7 +17,10 @@ fn a_window_holds_the_masters_shapes_on_one_page_and_no_master_and_no_other_page
     let ids: Vec<u32> = page.shapes.iter().map(|shape| shape.id).collect();
     assert_eq!(ids, [7, 9], "the shapes keep the IDs they have in the master");
     let master = owner.masters.get(0).unwrap();
-    assert!(Arc::ptr_eq(&page.sheet, &master.sheet), "the page sheet is the master's");
+    // The window's page says that it does not grow by itself, which the master's sheet does not say.
+    let mut sheet = Arc::clone(&page.sheet);
+    Arc::make_mut(&mut sheet).remove_cell(&diacraft_doc::CellAddr::direct("DrawingResizeType"));
+    assert!(*sheet == *master.sheet, "the page sheet is the master's but for that cell");
     assert!(page.connects == master.connects);
 }
 

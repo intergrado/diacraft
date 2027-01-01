@@ -12,7 +12,7 @@ use serde_json::{Value as Json, json};
 
 use crate::draw::shapes::edit::{doc, drop_shape, id_of, num, paste_step};
 use crate::draw::shapes::edit_foreign::{Dir, opened};
-use crate::{Snapshot, bad_params_msg, blank_session, check_session, run, snapshot};
+use crate::{Snapshot, bad_params_msg, blank_session, check_session, run, sideways_session, snapshot};
 
 const TOL: f64 = 1.0e-8;
 
@@ -24,7 +24,7 @@ fn near_p(a: P, b: P) -> bool {
     (a.0 - b.0).abs() < TOL && (a.1 - b.1).abs() < TOL
 }
 
-fn corners(d: &Document, id: u32) -> [P; 4] {
+pub(super) fn corners(d: &Document, id: u32) -> [P; 4] {
     shape_corners(d, 1, id).unwrap_or_else(|| panic!("no shape {id}"))
 }
 
@@ -71,7 +71,7 @@ fn connects(d: &Document) -> Vec<(u32, String, u32, u32)> {
         .collect()
 }
 
-fn ids_of(result: &Json) -> Vec<u32> {
+pub(super) fn ids_of(result: &Json) -> Vec<u32> {
     result["ids"].as_array().unwrap().iter().map(|v| u32::try_from(v.as_u64().unwrap()).unwrap()).collect()
 }
 
@@ -90,13 +90,13 @@ fn render(s: &Session) -> Rendered {
     crate::support::untimed::renderer().render(d, 1, &View::fit_page(d, 1, PX_PER_INCH).unwrap())
 }
 
-/// Rectangle 1 at (2, 2), ellipse 2 at (6, 4), rectangle 3 at (9, 6) and a connector (4) from 1 to 2.
+/// Rectangle 1 at (2, 2), ellipse 2 at (6, 4), rectangle 3 at (9, 6) and a connector (4) from 1 to 2, each end at the connection point that faces the other shape.
 fn joined() -> Session {
     let mut s = blank_session();
     assert_eq!(drop_shape(&mut s, "rectangle", 2.0, 2.0), 1);
     assert_eq!(drop_shape(&mut s, "ellipse", 6.0, 4.0), 2);
     assert_eq!(drop_shape(&mut s, "rectangle", 9.0, 6.0), 3);
-    assert_eq!(id_of(&run(&mut s, "connector.add", json!({"from": {"id": 1}, "to": {"id": 2}}))), 4);
+    assert_eq!(id_of(&crate::support::facing::join_points(&mut s, 1, 1, 2)), 4);
     s
 }
 
@@ -128,7 +128,7 @@ fn page_transfer_keeps_the_position_and_internal_glue_without_using_the_clipboar
 }
 
 #[test]
-fn copying_to_a_page_with_a_different_scale_keeps_the_selection_s_middle_on_paper_and_its_distances_in_drawing_units() {
+fn copying_to_a_page_beyond_the_range_of_eight_keeps_the_selection_s_middle_and_distances_on_paper() {
     let mut s = joined();
     let target = u32::try_from(run(&mut s, "page.add", json!({"name":"Scaled"}))["id"].as_u64().unwrap()).unwrap();
     run(&mut s, "page.scale", json!({"page":target,"preset":"metric_1_10"}));
@@ -136,8 +136,8 @@ fn copying_to_a_page_with_a_different_scale_keeps_the_selection_s_middle_on_pape
     let d = doc(&s);
     let scale = diacraft_engine::draw::units_per_inch(d, target);
     assert_eq!(top(d), [1, 2, 3, 4]);
-    // A selection goes to a page of another drawing scale as one. Its middle keeps its place on paper, and the sizes and the distances stay in drawing
-    // units, where each shape was put at its own place on paper before. The shapes were at (2, 2) and (6, 4), so their middle was at (4, 3) on paper.
+    // Owner, 2026-12-23: a move by the tab scales as a paste does. 1:10 is beyond the range of eight, so the selection keeps its arrangement on paper. The shapes were at (2, 2)
+    // and (6, 4), so their middle was at (4, 3) on paper.
     let middles: Vec<P> = ids_of(&transfer)
         .into_iter()
         .map(|id| {
@@ -147,7 +147,7 @@ fn copying_to_a_page_with_a_different_scale_keeps_the_selection_s_middle_on_pape
         .collect();
     let middle = ((middles[0].0 + middles[1].0) / (2.0 * scale), (middles[0].1 + middles[1].1) / (2.0 * scale));
     assert!(near_p(middle, (4.0, 3.0)), "{middle:?}");
-    assert!(near_p((middles[1].0 - middles[0].0, middles[1].1 - middles[0].1), (4.0, 2.0)), "{middles:?}");
+    assert!(near_p((middles[1].0 - middles[0].0, middles[1].1 - middles[0].1), (4.0 * scale, 2.0 * scale)), "{middles:?}");
 }
 
 #[test]
@@ -194,8 +194,8 @@ fn a_transfer_of_a_shape_that_is_not_there_is_refused_with_nothing_changed() {
 }
 
 #[test]
-fn a_transfer_to_a_page_of_another_scale_keeps_each_shapes_size_in_drawing_units() {
-    // Only the pins follow the ratio of the drawing scales; a shape is as big in drawing units on the new page as on the old.
+fn a_transfer_to_a_page_beyond_the_range_of_eight_keeps_each_shapes_size_on_paper() {
+    // Owner, 2026-12-23: a move by the tab scales as a paste does. At 1:10, beyond the range of eight, a shape is ten times as big in drawing units on the new page.
     let mut s = joined();
     let target = added_page(&mut s, "Scaled");
     run(&mut s, "page.scale", json!({"page": target, "preset": "metric_1_10"}));
@@ -203,7 +203,8 @@ fn a_transfer_to_a_page_of_another_scale_keeps_each_shapes_size_in_drawing_units
     let transfer = run(&mut s, "shape.transfer_page", json!({"page": 1, "to": target, "ids": [1], "copy": true}));
     let after = shape_corners(doc(&s), target, ids_of(&transfer)[0]).unwrap();
     let size = |c: [P; 4]| ((c[2].0 - c[0].0).abs(), (c[2].1 - c[0].1).abs());
-    assert!(near_p(size(after), size(before)), "{:?} instead of {:?}", size(after), size(before));
+    let want = (size(before).0 * 10.0, size(before).1 * 10.0);
+    assert!(near_p(size(after), want), "{:?} instead of {want:?}", size(after));
 }
 
 #[test]
@@ -279,8 +280,8 @@ fn scaled_page(s: &mut Session, preset: &str) -> (u32, f64) {
 }
 
 #[test]
-fn a_line_transferred_to_a_page_of_another_scale_keeps_its_length_and_its_middle_keeps_its_place_on_paper() {
-    // A line is a shape like any other: only its pin follows the ratio of the drawing scales, and both its ends go with it.
+fn a_line_transferred_to_a_page_beyond_the_range_of_eight_keeps_its_ends_on_paper() {
+    // Owner, 2026-12-23: a move by the tab scales as a paste does, so both ends of a line go to the ratio times where they were.
     let mut s = blank_session();
     let line = id_of(&run(&mut s, "connector.add", json!({"from": {"x": 1.0, "y": 6.0}, "to": {"x": 5.0, "y": 6.0}})));
     let (target, k) = scaled_page(&mut s, "metric_1_10");
@@ -288,11 +289,7 @@ fn a_line_transferred_to_a_page_of_another_scale_keeps_its_length_and_its_middle
     let was: Vec<f64> = ["BeginX", "BeginY", "EndX", "EndY", "PinX", "PinY"].iter().map(|cell| number_on(doc(&s), 1, line, cell)).collect();
     let copy = ids_of(&run(&mut s, "shape.transfer_page", json!({"page": 1, "to": target, "ids": [line], "copy": true})))[0];
     let now: Vec<f64> = ["BeginX", "BeginY", "EndX", "EndY", "PinX", "PinY"].iter().map(|cell| number_on(doc(&s), target, copy, cell)).collect();
-    let (dx, dy) = (was[4] * k - was[4], was[5] * k - was[5]);
-    assert!(near_k(now[4], was[4] * k) && near_k(now[5], was[5] * k), "the middle is where it was on paper: {now:?} from {was:?}");
-    for (end, (x, y)) in [("begin", (0, 1)), ("end", (2, 3))] {
-        assert!(near_k(now[x], was[x] + dx) && near_k(now[y], was[y] + dy), "the {end} goes with the middle, unscaled: {now:?} from {was:?}");
-    }
+    assert!(now.iter().zip(&was).all(|(now, was)| near_k(*now, was * k)), "every place keeps its place on paper: {now:?} from {was:?}");
     check_session(&s).unwrap();
 }
 
@@ -309,10 +306,10 @@ fn a_member_copied_alone_to_a_page_of_another_scale_keeps_its_size_turn_and_plac
         }
         let (target, k) = scaled_page(&mut s, "metric_1_10");
         let c2 = corners(doc(&s), 2);
-        let middle = ((c2[0].0 + c2[2].0) / 2.0, (c2[0].1 + c2[2].1) / 2.0);
         let copy = ids_of(&run(&mut s, "shape.transfer_page", json!({"page": 1, "to": target, "ids": [2], "copy": true})))[0];
         let got = shape_corners(doc(&s), target, copy).unwrap();
-        let want = shifted(c2, (middle.0 * (k - 1.0), middle.1 * (k - 1.0)));
+        // Owner, 2026-12-23: a move by the tab scales as a paste does, so the size is kept on paper too.
+        let want = c2.map(|p| (p.0 * k, p.1 * k));
         assert!(got.iter().zip(&want).all(|(g, w)| near_k(g.0, w.0) && near_k(g.1, w.1)), "{turn:?}: {got:?}, want {want:?}");
         check_session(&s).unwrap();
     }
@@ -357,7 +354,7 @@ fn a_transfer_past_the_edge_of_a_page_with_auto_size_grows_it_as_a_paste_does_in
         (setup["width"].as_f64().unwrap(), setup["height"].as_f64().unwrap())
     };
     let start = |auto_size: bool| {
-        let mut s = blank_session();
+        let mut s = sideways_session();
         let id = drop_shape(&mut s, "rectangle", 9.0, 2.0);
         let page = added_page(&mut s, "Small");
         run(&mut s, "page.size", json!({"page": page, "width": 4, "height": 4}));
@@ -534,7 +531,7 @@ fn one_rectangle_on(size: &str, scale: Option<&str>) -> (Session, u32) {
 }
 
 /// The corners of `id` are `was` moved `mm` right and `mm` down, in millimetres of drawing.
-fn assert_stepped(what: &str, s: &Session, id: u32, was: [P; 4], mm: f64) {
+pub(super) fn assert_stepped(what: &str, s: &Session, id: u32, was: [P; 4], mm: f64) {
     let got = corners(doc(s), id);
     let by = mm / 25.4;
     let want = shifted(was, (by, -by));
@@ -545,7 +542,7 @@ fn assert_stepped(what: &str, s: &Session, id: u32, was: [P; 4], mm: f64) {
 }
 
 #[test]
-fn v12_a_paste_and_a_duplicate_with_no_place_step_by_three_percent_of_the_pages_width() {
+fn v12_a_paste_and_a_duplicate_with_no_place_step_by_three_percent_of_the_pages_longer_side() {
     // 8.91 mm on A4 landscape, 12.6 mm on A3 landscape, and 89.1 mm of drawing on A4 landscape at 1 mm : 10 mm.
     for (size, scale, mm) in [("a4", None, 8.91), ("a3", None, 12.6), ("a4", Some("metric_1_10"), 89.1)] {
         let (mut s, r) = one_rectangle_on(size, scale);
@@ -562,7 +559,7 @@ fn v12_a_paste_and_a_duplicate_with_no_place_step_by_three_percent_of_the_pages_
 }
 
 #[test]
-fn the_step_is_read_from_the_pages_width_when_the_command_runs() {
+fn the_step_is_read_from_the_pages_longer_side_when_the_command_runs() {
     // A page that Auto Size or Page Setup widened between the copy and the paste steps wider.
     let (mut s, r) = one_rectangle_on("a4", None);
     let was = corners(doc(&s), r);
@@ -570,10 +567,10 @@ fn the_step_is_read_from_the_pages_width_when_the_command_runs() {
     run(&mut s, "page.size", json!({"width": 20.0, "height": 8.0}));
     let pasted = ids_of(&run(&mut s, "edit.paste", json!({})))[0];
     assert_stepped("after the page widened", &s, pasted, was, 0.6 * 25.4);
-    // A tall page steps by its width, not its height, down as well as right.
+    // A tall page steps by its longer side, its height, down as well as right.
     run(&mut s, "page.size", json!({"width": 4.0, "height": 30.0}));
     let duplicate = ids_of(&run(&mut s, "shape.duplicate", json!({"ids": [r]})))[0];
-    assert_stepped("a tall page", &s, duplicate, was, 0.12 * 25.4);
+    assert_stepped("a tall page", &s, duplicate, was, 0.9 * 25.4);
 }
 
 /// The pin of `id`, in millimetres.
@@ -938,21 +935,20 @@ fn text_fields_and_formatting_copy_with_the_shape() {
 fn a_cut_copies_and_deletes_in_one_step_and_a_paste_after_it_brings_the_shapes_back_with_new_ids() {
     let mut s = joined();
     let (c1, c2) = (corners(doc(&s), 1), corners(doc(&s), 2));
-    let step = paste_step(doc(&s), 1);
     let steps = s.history().unwrap().undo_len();
     let r = run(&mut s, "edit.cut", json!({"ids": [1, 2]}));
     assert_eq!(r, json!({"page": 1, "cut": 2}));
     let d = doc(&s);
-    assert_eq!(top(d), [3, 4], "the connector stays, with its ends plain points");
+    assert_eq!(top(d), [3], "the connector goes with them, as a delete takes it");
     assert!(d.page(1).unwrap().connects.is_empty());
     assert_eq!(s.history().unwrap().undo_len(), steps + 1);
     assert_eq!(s.history().unwrap().next_undo_label(), Some("Cut"));
     assert_eq!(s.clipboard().unwrap().len(), 2);
-    // The shapes come back at the same place on the page they were cut from?: a step on, since they were on this page.
+    // The shapes come back at their old place, since none of them stands on the page any more.
     let ids = ids_of(&run(&mut s, "edit.paste", json!({})));
     assert_eq!(ids, [5, 6], "4 is the highest on the page, and 1 and 2 were given");
-    assert_corners("pasted after a cut", doc(&s), 5, shifted(c1, (step, -step)));
-    assert_corners("pasted after a cut", doc(&s), 6, shifted(c2, (step, -step)));
+    assert_corners("pasted after a cut", doc(&s), 5, c1);
+    assert_corners("pasted after a cut", doc(&s), 6, c2);
     // One undo takes the paste back and one more the cut: the very document.
     run(&mut s, "edit.undo", json!({}));
     run(&mut s, "edit.undo", json!({}));
@@ -961,12 +957,12 @@ fn a_cut_copies_and_deletes_in_one_step_and_a_paste_after_it_brings_the_shapes_b
 }
 
 #[test]
-fn a_cut_of_a_shape_with_a_connector_to_it_leaves_the_connector_with_a_plain_end_as_a_delete_that_leaves_connectors_does() {
-    // A cut sends the shapes selected and no more, so it is the delete, which is `shape.delete` with `connectors: false` (takes the connectors).
+fn a_cut_of_a_shape_takes_the_connector_to_it_as_a_delete_does() {
+    // A cut sends the shapes selected to the clipboard and takes off the page what `shape.delete` takes.
     let mut a = joined();
     let mut b = joined();
     run(&mut a, "edit.cut", json!({"ids": [2]}));
-    run(&mut b, "shape.delete", json!({"ids": [2], "connectors": false}));
+    run(&mut b, "shape.delete", json!({"ids": [2]}));
     assert_eq!(doc(&a), doc(&b), "a cut is a delete after the copy");
 }
 
@@ -1226,7 +1222,7 @@ fn drawing_with_a_picture() -> Vec<u8> {
 }
 
 #[test]
-fn a_picture_is_copied_on_its_page_and_saves_and_is_not_pasted_on_another_page() {
+fn a_picture_is_copied_and_pasted_on_another_page_and_on_its_own() {
     let dir = Dir::new();
     let path = dir.path("pic.vsdx");
     std::fs::write(&path, drawing_with_a_picture()).unwrap();
@@ -1235,12 +1231,11 @@ fn a_picture_is_copied_on_its_page_and_saves_and_is_not_pasted_on_another_page()
     run(&mut s, "page.add", json!({"name": "Second"}));
     let second = doc(&s).pages.iter().nth(1).unwrap().id;
     run(&mut s, "edit.copy", json!({"ids": [6, 7]}));
-    // On another page it is refused, whole: the picture's relationship belongs to the page it is on.
-    let before = snapshot(&s);
-    let e = error_of(&mut s, "edit.paste", &json!({"page": second}));
-    assert!(e.to_string().contains("picture"), "{e}");
-    assert_unchanged(&s, &before, "refused");
-    assert_eq!(s.clipboard().unwrap().pastes(), 0);
+    // On another page it is pasted with its picture; saving it and the layers that come with it are in `paste_pages.rs`.
+    let other = ids_of(&run(&mut s, "edit.paste", json!({"page": second})));
+    let there = doc(&s).shape(&doc(&s).find_shape(Owner::Page(second), other[1]).unwrap()).unwrap();
+    assert!(there.foreign.as_ref().is_some_and(|f| f.picture.is_some()), "the picture goes with it");
+    run(&mut s, "edit.undo", json!({}));
     // On its own page it is a second shape with the same picture, and the file saves and reads back with both.
     let ids = ids_of(&run(&mut s, "edit.paste", json!({})));
     assert_eq!(ids, [8, 9]);
@@ -1310,7 +1305,7 @@ fn drawing_with_a_group_master() -> Vec<u8> {
 }
 
 #[test]
-fn a_connector_in_a_turned_group_is_copied_alone_with_its_ends_on_the_page_and_one_in_a_flipped_group_is_not() {
+fn a_connector_in_a_turned_group_is_copied_alone_with_its_ends_on_the_page_and_so_is_one_in_a_flipped_group() {
     let mut s = joined();
     let g = id_of(&run(&mut s, "shape.group", json!({"ids": [1, 2, 4]})));
     run(&mut s, "shape.rotate", json!({"ids": [g], "by": 35}));
@@ -1336,19 +1331,18 @@ fn a_connector_in_a_turned_group_is_copied_alone_with_its_ends_on_the_page_and_o
     );
     assert_eq!(top(d).last(), Some(&copy), "a shape of the page");
     assert_eq!(connects(d).iter().filter(|c| c.0 == copy).count(), 0, "its glue was to shapes not copied");
-    // In a flipped group it is refused, whole, and the clipboard keeps the copy before.
+    // In a flipped group it is copied too.
     run(&mut s, "shape.flip", json!({"ids": [g], "axis": "vertical"}));
-    let before = snapshot(&s);
-    let e = error_of(&mut s, "edit.copy", &json!({"ids": [4]}));
-    assert!(matches!(e, EngineError::Failed { .. }) && e.to_string().contains("flipped group"), "{e}");
-    assert_unchanged(&s, &before, "a refused copy");
+    run(&mut s, "edit.copy", json!({"ids": [4]}));
+    let copy = ids_of(&run(&mut s, "edit.paste", json!({})))[0];
+    let d = doc(&s);
+    assert_eq!(connects(d).iter().filter(|c| c.0 == copy).count(), 0, "its glue was to shapes not copied");
+    assert_eq!(top(d).last(), Some(&copy), "a shape of the page");
     assert_eq!(s.clipboard().unwrap().len(), 1);
-    // A shape of it that is not a connector is copied.
-    run(&mut s, "edit.copy", json!({"ids": [1]}));
 }
 
 #[test]
-fn a_member_of_a_group_made_from_a_master_is_copied_with_its_group_and_not_alone() {
+fn a_member_of_a_group_made_from_a_master_is_copied_alone_as_a_shape_of_its_own() {
     let dir = Dir::new();
     let path = dir.path("pair.vsdx");
     std::fs::write(&path, drawing_with_a_group_master()).unwrap();
@@ -1357,26 +1351,26 @@ fn a_member_of_a_group_made_from_a_master_is_copied_with_its_group_and_not_alone
     let c11 = corners(doc(&s), 11);
     let step = paste_step(doc(&s), 1);
     assert!((c11[0].0 - 3.5).abs() < TOL && (c11[2].0 - 4.5).abs() < TOL, "the member is drawn from the master: {c11:?}");
-    let before = snapshot(&s);
-    let e = error_of(&mut s, "edit.copy", &json!({"ids": [11]}));
-    assert!(matches!(e, EngineError::Failed { .. }) && e.to_string().contains("copied with its group"), "{e}");
-    assert_unchanged(&s, &before, "refused");
-    // The group is copied whole: the copy's member still stands for the master's box and is drawn where the member was, a step on.
-    run(&mut s, "edit.copy", json!({"ids": [10]}));
+    // The member alone is a shape of its own, a step on from where it was; the group is copied whole, and its member still stands for the master's box.
+    run(&mut s, "edit.copy", json!({"ids": [11]}));
     let ids = ids_of(&run(&mut s, "edit.paste", json!({})));
-    assert_eq!(ids, [12]);
+    assert_eq!((ids.as_slice(), shape_of(doc(&s), 12).master, shape_of(doc(&s), 12).master_shape), (&[12][..], None, None));
+    assert_corners("the member alone", doc(&s), 12, shifted(c11, (step, -step)));
+    run(&mut s, "edit.undo", json!({}));
+    run(&mut s, "edit.copy", json!({"ids": [10]}));
+    let copy = ids_of(&run(&mut s, "edit.paste", json!({})))[0];
     let d = doc(&s);
-    assert_eq!(shape_of(d, 12).master, shape_of(d, 10).master);
-    let member = shape_of(d, 12).children.iter().next().unwrap();
-    assert_eq!((member.id, member.master_shape), (13, Some(5)));
-    assert_corners("the member of the copy", d, 13, shifted(c11, (step, -step)));
-    // Ungrouping an instance would cut its members off from the master they take their cells from: refused.
+    assert_eq!(shape_of(d, copy).master, shape_of(d, 10).master);
+    let member = shape_of(d, copy).children.iter().next().unwrap();
+    assert_eq!(member.master_shape, Some(5));
+    assert_corners("the member of the copy", d, member.id, shifted(c11, (step, -step)));
+    // Ungroup of an instance breaks its link to the master, which a program says with `break_master`: refused without it.
     let before = snapshot(&s);
     let e = error_of(&mut s, "shape.ungroup", &json!({"ids": [10]}));
-    assert!(matches!(e, EngineError::Failed { .. }) && e.to_string().contains("instance of a master"), "{e}");
+    assert!(matches!(e, EngineError::BadParams { .. }) && e.to_string().contains("Ungroup breaks its link to the master"), "{e}");
     assert_unchanged(&s, &before, "refused");
     // A group of instances is grouped and ungrouped as any.
-    let g = id_of(&run(&mut s, "shape.group", json!({"ids": [10, 12]})));
+    let g = id_of(&run(&mut s, "shape.group", json!({"ids": [10, copy]})));
     assert_corners("grouped", doc(&s), 11, c11);
     run(&mut s, "shape.ungroup", json!({"ids": [g]}));
     assert_corners("ungrouped", doc(&s), 11, c11);
@@ -1434,7 +1428,7 @@ fn what_a_real_file_holds_on_a_shape_is_copied_with_it_and_the_copy_saves() {
     assert_eq!(ids, [7, 8]);
     let d = doc(&s);
     let (a, b) = (shape_of(d, 5), shape_of(d, 7));
-    assert_eq!(a.text, b.text, "two runs and a field");
+    assert_eq!(format!("{:?}", a.text).replace("\"3\"", "\"1\""), format!("{:?}", b.text), "two runs and a field on the copy's page");
     assert_eq!((&a.data1, &a.data2, &a.data3), (&b.data1, &b.data2, &b.data3));
     assert_eq!(b.data1.as_deref(), Some("one"));
     assert_eq!((a.sheet.links, a.master, &a.master_shape), (b.sheet.links, b.master, &b.master_shape));
@@ -1463,7 +1457,7 @@ fn what_a_real_file_holds_on_a_shape_is_copied_with_it_and_the_copy_saves() {
     let mut t = Session::isolated();
     run(&mut t, "file.open", json!({"path": saved}));
     let (a, b) = (shape_of(doc(&t), 5), shape_of(doc(&t), 7));
-    assert_eq!(a.text, b.text);
+    assert_eq!(format!("{:?}", a.text).replace("\"3\"", "\"1\""), format!("{:?}", b.text));
     assert_eq!((&a.data1, &a.data2, &a.data3), (&b.data1, &b.data2, &b.data3));
     assert_eq!(b.sheet.links.line, Some(3));
     assert_eq!(local(doc(&t), 8, "Width").unwrap().0.as_deref(), Some("Sheet.7!Width"));

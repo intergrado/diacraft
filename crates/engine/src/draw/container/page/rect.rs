@@ -41,4 +41,10 @@ impl Rect {
         const EPS: f64 = 1.0e-6;
         other.x0 >= self.x0 - EPS && other.y0 >= self.y0 - EPS && other.x1 <= self.x1 + EPS && other.y1 <= self.y1 + EPS
     }
+
+    /// The vector by which this box went to be the box `to`, or `None` when that one is another size. Each side is told within `near`.
+    pub(in crate::draw::container) fn vector_to(&self, to: &Rect, near: f64) -> Option<(f64, f64)> {
+        let by = (to.x0 - self.x0, to.y0 - self.y0);
+        ((to.x1 - self.x1 - by.0).abs() <= near && (to.y1 - self.y1 - by.1).abs() <= near).then_some(by)
+    }
 }

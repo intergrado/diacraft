@@ -1,52 +1,62 @@
 //! Line ends.
 //!
-//! **The marks are DiaCraft's own.** The specification gives each number's kind, its size class and a box (how far back from the vertex it
-//! reaches, how wide it spreads, where the shaft stops), not an outline (and the asset rules of `AGENTS.md`). The box is measured for
-//! 32 of the 45 numbers and set by the rule for the other 13. Each mark is drawn from plain pieces (a triangle, an open head, a
-//! disc, a bar) as shapes it, in those boxes, so the canvas and a saved `.odg` draw the same shape in the same box.
+//! **The marks.** The specification gives each number's kind, its size class and a box (how far back from the vertex it reaches, how wide it
+//! spreads, where the shaft stops); for 38 of the numbers the outline is DiaCraft's own (and the asset rules of `AGENTS.md`). All 45 boxes are measured.
+//! Each mark is drawn from plain pieces (a triangle, an open head, a disc, a bar) as shapes it, in those
+//! boxes, so the canvas and a saved `.odg` draw the same shape in the same box. The outlines of 5, 6, 7, 8, 17, 18 and 19 are arcs
+//! of circles, drawn as measured on a drawing of our own by the owner's ruling, and are `diacraft-geom`'s ([`diacraft_geom::line_end_outline`]).
 //! A mark's unit `S` is a base for its size class ([`SIZE_BASE`]) plus the line's weight, on paper and not scaled by the drawing.
 //! A solid part is filled in the line's colour, a hollow one is an outline of one line weight ([`Ends::hollow`]), and an open mark
-//! has no closed part. [`plan`] places the marks and cuts the shaft; a custom end (254, `custom_end.rs`) comes to it as a [`CustomEnd`].
+//! has no closed part. [`plan`] places the marks and cuts the shaft, along the curve where the line ends in one ([`aim`]); a custom end (254,
+//! `custom_end.rs`) comes to it as a [`CustomEnd`].
 
+mod aim;
 mod art;
 mod end_part;
 mod form;
+mod seat;
+mod stretch;
+mod tips;
 
-use kurbo::{BezPath, ParamCurve, ParamCurveArclen, PathEl, PathSeg, Point, Vec2};
+pub use art::Art;
+pub use form::Form;
 
-use art::Art;
+use diacraft_doc::line_end_sizes::BASES_PT;
+use diacraft_geom::{LineEndOutline, line_end_outline};
 pub(crate) use end_part::EndPart;
-use form::Form;
+use kurbo::{Affine, BezPath, ParamCurve, PathEl, PathSeg, Point, Shape as _, Vec2};
+use seat::{seat, seat_custom};
+use stretch::{cut_shaft, push_line};
+pub(super) use stretch::{lines, segments};
+pub(crate) use tips::Tips;
 
 /// Base of each size class in paper inches: 1.44, 1.8, 2.52, 3.24, 3.96 and 9 points. A class outside 0 to 6 is drawn as class 2.
-const SIZE_BASE: [f64; 6] = [0.020, 0.025, 0.035, 0.045, 0.055, 0.125];
+const SIZE_BASE: [f64; 6] = [BASES_PT[0] / 72.0, BASES_PT[1] / 72.0, BASES_PT[2] / 72.0, BASES_PT[3] / 72.0, BASES_PT[4] / 72.0, BASES_PT[5] / 72.0];
 
 /// Base of class 6: 18 points, twice class 5's. No source measures a class 6; the rule is DiaCraft's own.
-const COLOSSAL_BASE: f64 = 0.25;
-
-/// How far inside the back of an opaque solid mark the shaft stops, in units of `S`.
-const SEAM_OVERLAP: f64 = 0.1;
-
-/// The cosine of the turn at a joint past which the joint is a corner: 15 degrees.
-const CORNER_COS: f64 = 0.965_925_826_289_068_3;
+const COLOSSAL_BASE: f64 = BASES_PT[6] / 72.0;
 
 /// The shortest vector that has a direction: a segment whose every control point lies within this of its start has none.
 const NO_LENGTH: f64 = 1.0e-12;
 
 /// How a closed form is painted: filled in the line's colour, or an outline of one line weight with nothing inside.
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Paint {
+pub enum Paint {
+    /// Filled in the line's colour.
     Solid,
+    /// An outline with nothing inside.
     Ring,
 }
 
 /// A piece of a mark.
 #[derive(Clone, Debug, PartialEq)]
-enum Piece {
+pub enum Piece {
     /// A closed form, painted solid (filled) or as a ring (outlined).
     Closed(Form, Paint),
     /// Open strokes.
     Open(Vec<(f64, f64)>),
+    /// An open stroke of straight sides and arcs of circles (7).
+    Bent(LineEndOutline),
 }
 
 /// A custom end, drawn and sized: the master's drawing in paper inches with **its pin on the origin and its x axis along the way the end points**, so that it is put
@@ -103,16 +113,8 @@ pub(crate) struct Request {
     /// A custom end drawn in place of the number at the begin or the end (`begin` or `end` is then 0).
     pub begin_custom: Option<CustomEnd>,
     pub end_custom: Option<CustomEnd>,
-}
-
-/// What a cut from an end does when it reaches the last corner before it: a solid mark on an opaque line covers the corner with the shaft
-/// whole, and a hollow mark, a see-through line or a custom end shows it with the shaft stopping there.
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum CornerCut {
-    /// The shaft is not cut at this end and runs on to the vertex.
-    Whole,
-    /// The shaft ends at the corner.
-    Corner,
+    /// Where the marks may sit; `None` for both ends of every open line.
+    pub tips: Option<Tips>,
 }
 
 /// The two ends of an open path: the vertex and the direction pointing back along the path from it.
@@ -131,6 +133,43 @@ pub(super) enum Course {
     Closed,
     /// Every segment has no length, so there is no direction anywhere to turn a mark by.
     Directionless,
+}
+
+/// How far behind its tip the figures of one of DiaCraft's line ends reach, in line widths, without the width of a stroke; the line stops there.
+pub fn line_end_trim(id: &str) -> Option<f64> {
+    Some(match id {
+        "reed-spear" => 12.0,
+        "silt-delta" => 7.0,
+        "gull-fork" => 6.8785,
+        "barbed-tern" => 11.0,
+        "mica-seed" => 13.0,
+        "kelp-eye" => 11.5,
+        "salt-pearl" => 8.0,
+        "tide-halo" => 8.25,
+        "folio-stop" => 8.0,
+        "reed-window" => 8.0,
+        "pier-gate" => 7.0,
+        "firth-crowfoot" => 12.625,
+        "quill-barb" => 8.298,
+        "low-skeg" => 9.5,
+        "needle-twin" => 10.0,
+        "mooring-pin" => 10.5,
+        "xylem-cross" => 6.989,
+        "anchor-tee" => 1.5,
+        "shell-crescent" => 7.0,
+        "slip-hook" => 7.125,
+        "lentil-pair" => 13.5,
+        "cove-socket" => 5.875,
+        "bracken-fan" => 12.0,
+        "salt-lantern" => 10.5,
+        "stair-beak" => 11.0,
+        "twill-knot" => 14.5,
+        "harbor-cleat" => 4.5,
+        "pebble-nest" => 9.375,
+        "furled-sail" => 7.5,
+        "cutwater-tip" => 11.0,
+        _ => return None,
+    })
 }
 
 fn solid(form: Form) -> Piece {
@@ -162,11 +201,6 @@ fn fork() -> Piece {
     Piece::Open(vec![(0.0, 0.75), (1.5, 0.0), (0.0, -0.75)])
 }
 
-/// A head 2 back and `half` across at the back corners, with the back cut in to `apex` (a hollowed back when `apex` < 2, the `head(2, half, apex)`).
-fn head(half: f64, apex: f64) -> Form {
-    Form::Poly(vec![(0.0, 0.0), (2.0, half), (apex, 0.0), (2.0, -half)])
-}
-
 fn diamond(from: f64) -> Form {
     Form::Poly(vec![(from, 0.0), (from + 2.25, 1.12), (from + 4.5, 0.0), (from + 2.25, -1.12)])
 }
@@ -175,73 +209,86 @@ fn disc(x: f64) -> Form {
     Form::Disc(x, 0.75)
 }
 
-/// The art of a number: the pieces in the boxes.
+/// The art of a number: the pieces in the boxes of the table, and where the shaft stops.
 fn art(number: i64) -> Option<Art> {
     let make = |pieces: Vec<Piece>, stop: f64| Some(Art { pieces, stop });
-    // A disc at the tip, solid or hollow, with these crossbars behind it (31 to 33 hollow, 35 to 37 solid).
+    // A disc at the tip, solid or hollow, with these crossbars behind it (31 to 33 hollow, 35 to 37 solid and a tenth larger).
     let disc_and_bars = |number: i64, bars: &[f64]| {
-        let first = if number < 35 { ring(disc(0.75)) } else { solid(disc(0.75)) };
+        let first = if number < 35 { ring(disc(0.75)) } else { solid(Form::Disc(0.75, 0.825)) };
         make(std::iter::once(first).chain(bars.iter().map(|x| bar(*x))).collect(), 1.5)
     };
+    // A mark with arcs: the outline is the geometry's, here is how it is painted.
+    let arcs = |paint: fn(LineEndOutline) -> Piece, stop: f64| line_end_outline(number).and_then(|outline| make(vec![paint(outline)], stop));
+    let solid_arcs: fn(LineEndOutline) -> Piece = |outline| solid(Form::Outline(outline));
+    let ring_arcs: fn(LineEndOutline) -> Piece = |outline| ring(Form::Outline(outline));
     match number {
         1 => make(vec![open_head(0.0, 1.0)], 0.0),
-        2 => make(vec![solid(triangle(1.0))], 1.0),
+        2 => make(vec![solid(triangle(1.0))], 0.8),
         3 => make(vec![open_head(0.0, 2.0)], 0.0),
-        4 => make(vec![solid(triangle(2.0))], 2.0),
-        5 => make(vec![solid(head(0.995, 1.75))], 1.75),
-        6 => make(vec![solid(head(1.01, 2.25))], 2.25),
-        7 => make(vec![Piece::Open(vec![(1.84, 0.96), (0.5, 0.48), (0.08, 0.0), (0.5, -0.48), (1.84, -0.96)])], 0.0),
-        8 => make(vec![solid(head(1.0, 1.5))], 1.5),
-        9 => make(vec![Piece::Open(vec![(-1.0, 1.0), (1.0, -1.0)])], 0.0),
-        10 | 42 => make(vec![solid(disc(0.0))], 0.75),
-        11 => make(vec![solid(Form::Square(0.0, 0.75))], 0.75),
+        4 => make(vec![solid(triangle(2.0))], 1.75),
+        5 => arcs(solid_arcs, 1.514),
+        6 => arcs(solid_arcs, 1.986),
+        7 => arcs(Piece::Bent, 0.0),
+        8 => arcs(solid_arcs, 1.55),
+        9 => make(vec![Piece::Open(vec![(-1.0, -1.0), (1.0, 1.0)])], 0.0),
+        10 => make(vec![solid(disc(0.0))], 0.0),
+        11 => make(vec![solid(Form::Square(0.0, 0.75))], 0.0),
         12 => make(vec![open_head(0.0, 3.0)], 0.0),
-        13 => make(vec![solid(triangle(3.0))], 3.0),
+        13 => make(vec![solid(triangle(3.0))], 2.75),
         14 => make(vec![ring(triangle(3.0))], 3.0),
         15 => make(vec![ring(triangle(1.0))], 1.0),
         16 => make(vec![ring(triangle(2.0))], 2.0),
-        17 => make(vec![ring(head(1.0, 1.75))], 1.75),
-        18 => make(vec![ring(head(1.01, 2.25))], 2.25),
-        19 => make(vec![ring(head(1.0, 1.5))], 1.5),
+        17 => arcs(ring_arcs, 1.764),
+        18 => arcs(ring_arcs, 2.236),
+        19 => arcs(ring_arcs, 1.8),
         20 => make(vec![ring(disc(0.0))], 0.75),
         21 => make(vec![ring(Form::Square(0.0, 0.75))], 0.75),
-        22 => make(vec![ring(diamond(0.0))], 4.5),
-        23 => make(vec![Piece::Open(vec![(1.5, -1.0), (2.5, 1.0)])], 0.0),
+        22 => make(vec![ring(diamond(0.0))], 4.35),
+        23 => make(vec![Piece::Open(vec![(1.0, 1.0), (3.0, -1.0)])], 0.0),
         24 => make(vec![bar(1.5)], 0.0),
         25 => make(vec![bar(1.5), bar(2.25)], 0.0),
         26 => make(vec![bar(1.5), bar(2.25), bar(3.0)], 0.0),
         27 => make(vec![fork()], 0.0),
-        28 => make(vec![fork(), bar(2.0)], 0.0),
-        29 => make(vec![fork(), ring(disc(2.25))], 3.0),
+        28 => make(vec![fork(), bar(2.25)], 0.0),
+        29 => make(vec![fork(), spine(1.5), ring(disc(2.25))], 3.0),
         30 => make(vec![bar(0.75), spine(1.5), ring(disc(2.25))], 3.0),
         31 | 35 => disc_and_bars(number, &[2.25]),
         32 | 36 => disc_and_bars(number, &[2.25, 3.0]),
         33 | 37 => disc_and_bars(number, &[2.25, 3.0, 3.75]),
-        34 => make(vec![ring(disc(0.75)), ring(diamond(1.5))], 6.0),
-        38 => make(vec![solid(disc(0.75)), ring(diamond(1.5))], 6.0),
+        34 => make(vec![ring(disc(0.75)), ring(diamond(1.5))], 5.85),
+        38 => make(vec![solid(disc(0.75)), ring(diamond(1.5))], 5.85),
         39 | 40 => {
             let (first, second) = (triangle(2.0), Form::Poly(vec![(2.0, 0.0), (4.0, 1.0), (4.0, -1.0)]));
             let paint = |form: Form| if number == 40 { ring(form) } else { solid(form) };
-            make(vec![paint(first), paint(second)], 4.0)
+            make(vec![paint(first), paint(second)], if number == 40 { 4.0 } else { 3.75 })
         }
         41 => make(vec![ring(disc(0.75))], 1.5),
+        42 => make(vec![solid(disc(0.75))], 0.75),
         43 => make(vec![open_head(0.0, 2.0), open_head(2.0, 2.0)], 0.0),
-        44 => make(vec![open_head(0.0, 2.0), bar(2.75)], 0.0),
-        45 => make(vec![open_head(0.0, 2.0), open_head(2.0, 2.0), bar(4.75)], 0.0),
+        44 => make(vec![open_head(0.0, 2.0), bar(3.0)], 0.0),
+        45 => make(vec![open_head(0.0, 2.0), open_head(2.0, 2.0), bar(5.0)], 0.0),
         _ => None,
     }
 }
 
-/// Whether a line end's number is one whose box no source measures (the dashes): 8, 18, 19, 31, 32, 34 to 38, 40, 44 and 45. It is drawn
-/// in the box DiaCraft's own rule gives it: a head of a kind no number measures takes 4's box, so 8 does and 19 takes 8's; a disc
-/// takes 1.5 along; a crossbar is 1.5 long leading a mark and 0.75 behind a part; a group's reach is the sum of its parts.
-pub(crate) fn is_unmeasured(number: i64) -> bool {
-    matches!(number, 8 | 18 | 19 | 31 | 32 | 34..=38 | 40 | 44 | 45)
+/// The pieces of line end `number` and where the shaft stops, as the page draws them; `None` for a number that is not 1 to 45. A tile and a menu
+/// picture draw from it, so they cannot differ from the page.
+pub fn line_end_art(number: i64) -> Option<Art> {
+    art(number)
 }
 
 /// Whether a mark is drawn for a number (1 to 45): the art there is, so the same table says what is drawn and what the frame reports on.
 pub(crate) fn is_drawn(number: i64) -> bool {
     art(number).is_some()
+}
+
+/// The size class a mark is drawn at: two classes larger, up to the largest, on a line drawn by hand; as the cell holds it otherwise.
+pub(crate) fn drawn_size(size: i64, by_hand: bool) -> i64 {
+    if !by_hand {
+        return size;
+    }
+    let held = if size_is_standin(size) { 2 } else { size };
+    (held + 2).min(6)
 }
 
 /// Whether a size class is outside 0 to 6, so that it is drawn as class 2.
@@ -264,6 +311,7 @@ pub fn line_end_reach(number: i64, size: i64, weight: f64) -> f64 {
     let back = |piece: &Piece| match piece {
         Piece::Closed(form, _) => form.back(),
         Piece::Open(points) => points.iter().map(|p| p.0).fold(0.0, f64::max),
+        Piece::Bent(outline) => outline.path().bounding_box().x1,
     };
     art(number).map_or(0.0, |art| art.pieces.iter().map(back).fold(0.0, f64::max) * unit(size, weight))
 }
@@ -278,14 +326,29 @@ pub(crate) fn box_share(size: i64, weight: f64) -> f64 {
 /// Plans the line ends of `path`, which is in paper inches.
 ///
 /// - **Which paths.** Each open path has its two ends, and a closed path has none. A vertex that repeats at an end is
-///   still the end: the mark sits on it, turned along the nearest segment that has a direction.
+///   still the end: the mark sits on it, turned along the nearest segment that has a direction. With `jump_gaps` the pieces a jump's gap
+///   leaves are one path (`stretch.rs`).
 /// - **Where.** The tip is on the end vertex and the body lies back along the path; a disc or a square sits centred on the vertex.
 ///   Nothing is drawn past the tip.
-/// - **The shaft** stops 0.1 `S` inside the back of an opaque solid mark and exactly at the back otherwise, the back being the
-///   rearmost solid or hollow part's; an open mark leaves it running on to the vertex. A cut never goes past a corner ([`CornerCut`]).
-/// - **A custom end** has its pin put on the end vertex and is turned to point out of the line there, or left upright; one that turns cuts
-///   the shaft where its drawing's back is. A numbered end on the same path is drawn as without it.
-pub(crate) fn plan(path: &BezPath, request: &Request) -> Plan {
+/// - **The shaft** stops where the table says, and 0.1 `S` nearer the vertex under an opaque mark whose rearmost closed part is solid;
+///   a mark whose stop is at the vertex leaves it running on. Each end looks at its own part of the line alone, up to its first corner, and
+///   cuts nothing where that part is no longer than its stop; two ends on one part may pass one another's stops ([`cut_shaft`]).
+/// - **A curve at an end** turns a mark with a stop to the point of the line that lies as far from the tip as that stop, and the line is cut
+///   by the same measure, in a straight line from the tip ([`aim`]).
+/// - **A custom end** has its pin put on the end vertex and is turned to point out of the line there, on a curve along the chord to where the line
+///   stops, or left upright; one that turns cuts the shaft at the back edge of its box. A numbered end on the same path is drawn as
+///   without it.
+pub(crate) fn plan(path: &BezPath, request: &Request, jump_gaps: bool) -> Plan {
+    lay(path, request, jump_gaps, false)
+}
+
+/// [`plan`] for a drawing of an OpenDocument file: each end cuts back along the whole path, and a mark points from the place the cut reaches to
+/// its tip.
+pub(crate) fn plan_along_the_path(path: &BezPath, request: &Request, jump_gaps: bool) -> Plan {
+    lay(path, request, jump_gaps, true)
+}
+
+fn lay(path: &BezPath, request: &Request, jump_gaps: bool, along_the_path: bool) -> Plan {
     let (end_art, begin_art) = (art(request.end), art(request.begin));
     let (end_custom, begin_custom) = (request.end_custom.as_ref(), request.begin_custom.as_ref());
     if end_art.is_none() && begin_art.is_none() && end_custom.is_none() && begin_custom.is_none() {
@@ -300,66 +363,51 @@ pub(crate) fn plan(path: &BezPath, request: &Request) -> Plan {
         parts: Vec::new(),
     };
     let (mut any, mut directionless) = (false, 0usize);
-    for sub in subpaths(path) {
-        let open = match classify(&sub) {
+    for line in lines(path, jump_gaps) {
+        let open = match classify(&segments(&line)) {
             Course::Open(open) => open,
             Course::Closed => {
                 // A closed path has no ends: its stroke is as it was.
-                push_segments(&mut out.shaft, &sub);
+                push_line(&mut out.shaft, &line);
                 continue;
             }
             Course::Directionless => {
                 // Puts a mark on the first and the last vertex, turned along the path; with no segment of any length there is no
                 // along. The stroke is as it was, and the frame is told.
                 directionless = directionless.saturating_add(1);
-                push_segments(&mut out.shaft, &sub);
+                push_line(&mut out.shaft, &line);
                 continue;
             }
         };
-        let mut segs = sub;
-        // The art for each end; an end is trimmed by the distance its mark's shaft stops at.
-        if let Some(custom) = end_custom {
+        let (at_begin, at_end) = request.tips.as_ref().map_or((true, true), |t| (t.begins_at(open.begin), t.ends_at(open.end)));
+        // Both marks are aimed by the line as it is, before either end of it is cut.
+        let end_mark = end_art.as_ref().filter(|_| at_end).map(|art| seat(art, &line, false, open.end_back, request, along_the_path));
+        let begin_mark = begin_art.as_ref().filter(|_| at_begin).map(|art| seat(art, &line, true, open.begin_back, request, along_the_path));
+        // The art for each end, and the distance from the tip that its shaft stops at.
+        let (mut end_stop, mut begin_stop) = (0.0, 0.0);
+        if let Some(custom) = end_custom.filter(|_| at_end) {
             any = true;
-            place_custom(custom, open.end, open.end_back, &mut out);
-            segs = trim_end(segs, custom.trim, CornerCut::Corner);
-        } else if let Some(art) = &end_art {
-            let s = unit(request.end_size, request.weight);
-            let stop = stop_distance(art, s, request);
+            let (back, cut) = seat_custom(custom, &line, false, open.end_back, along_the_path);
+            place_custom(custom, open.end, back, &mut out);
+            end_stop = cut;
+        } else if let Some(mark) = end_mark {
             any = true;
-            place(art, s, open.end, open.end_back, &mut out);
-            segs = trim_end(segs, stop, corner_cut(art, request));
+            place(mark.art, mark.unit, open.end, mark.back, &mut out);
+            end_stop = mark.cut;
         }
-        if let Some(custom) = begin_custom {
+        if let Some(custom) = begin_custom.filter(|_| at_begin) {
             any = true;
-            place_custom(custom, open.begin, open.begin_back, &mut out);
-            segs = trim_start(segs, custom.trim, CornerCut::Corner);
-        } else if let Some(art) = &begin_art {
-            let s = unit(request.begin_size, request.weight);
-            let stop = stop_distance(art, s, request);
+            let (back, cut) = seat_custom(custom, &line, true, open.begin_back, along_the_path);
+            place_custom(custom, open.begin, back, &mut out);
+            begin_stop = cut;
+        } else if let Some(mark) = begin_mark {
             any = true;
-            place(art, s, open.begin, open.begin_back, &mut out);
-            segs = trim_start(segs, stop, corner_cut(art, request));
+            place(mark.art, mark.unit, open.begin, mark.back, &mut out);
+            begin_stop = mark.cut;
         }
-        push_segments(&mut out.shaft, &segs);
+        push_line(&mut out.shaft, &cut_shaft(line, begin_stop, end_stop, along_the_path));
     }
     Plan { ends: any.then_some(out), directionless }
-}
-
-/// How far from its vertex the shaft is cut, in paper inches.
-fn stop_distance(art: &Art, s: f64, request: &Request) -> f64 {
-    if art.stop <= 0.0 {
-        return 0.0;
-    }
-    // A mark whose rearmost part is hollow and a see-through line stop exactly at the back; an opaque solid mark is overlapped by a tenth of
-    // `S`.
-    let overlap = if art.solid_back() && !request.see_through { SEAM_OVERLAP } else { 0.0 };
-    ((art.stop - overlap) * s).max(0.0)
-}
-
-/// What the cut at a mark does at a corner: a solid mark on an opaque line leaves the shaft whole there, and any other mark or a see-through
-/// line stops it at the corner.
-fn corner_cut(art: &Art, request: &Request) -> CornerCut {
-    if art.solid_back() && !request.see_through { CornerCut::Whole } else { CornerCut::Corner }
 }
 
 /// The two ends of an open path, found by walking in from each end past the segments that have no direction (a `LineTo` onto the point the
@@ -435,108 +483,6 @@ pub(super) fn subpaths(path: &BezPath) -> Vec<Vec<PathSeg>> {
     out
 }
 
-/// Adds `segs`, one connected subpath, to `path`.
-fn push_segments(path: &mut BezPath, segs: &[PathSeg]) {
-    let mut first = true;
-    for seg in segs {
-        if first {
-            path.move_to(seg.start());
-            first = false;
-        }
-        match seg {
-            PathSeg::Line(l) => path.line_to(l.p1),
-            PathSeg::Quad(q) => path.quad_to(q.p1, q.p2),
-            PathSeg::Cubic(c) => path.curve_to(c.p1, c.p2, c.p3),
-        }
-    }
-}
-
-/// One piece of a path: the unit directions at its start and its end, and its length, or `None` for a segment that is a point.
-fn path_piece(seg: &PathSeg) -> Option<(Vec2, Vec2, f64)> {
-    Some((tangent(seg, true)?, tangent(seg, false)?, seg.arclen(1.0e-6)))
-}
-
-/// The distance from an end of `segs` to the first joint where the direction turns by more than 15 degrees, when that distance is less than
-/// `limit`; `from_start` walks from the start and otherwise from the end. A segment that is a point joins nothing.
-fn corner_at(segs: &[PathSeg], from_start: bool, limit: f64) -> Option<f64> {
-    let mut distance = 0.0;
-    let mut inward: Option<Vec2> = None;
-    for step in 0..segs.len() {
-        let at = if from_start { step } else { segs.len() - 1 - step };
-        let Some(seg) = segs.get(at) else { continue };
-        let Some((start, end, length)) = path_piece(seg) else { continue };
-        let (near, far) = if from_start { (start, end) } else { (end, start) };
-        if let Some(dir) = inward {
-            if distance >= limit {
-                return None;
-            }
-            if dir.dot(near) < CORNER_COS {
-                return Some(distance);
-            }
-        }
-        distance += length;
-        inward = Some(far);
-    }
-    None
-}
-
-/// `segs` with `distance` cut off its end (nothing is left when the cut passes the other end). A cut never goes past the last
-/// corner before it: the shaft stays whole when `corner` says so, and otherwise ends at the corner, however short the pieces beyond it are.
-fn trim_end(mut segs: Vec<PathSeg>, mut distance: f64, corner: CornerCut) -> Vec<PathSeg> {
-    if distance > 0.0
-        && let Some(at) = corner_at(&segs, false, distance)
-    {
-        match corner {
-            CornerCut::Whole => return segs,
-            CornerCut::Corner => distance = at,
-        }
-    }
-    while distance > 0.0 {
-        let Some(last) = segs.pop() else {
-            break;
-        };
-        let length = last.arclen(1.0e-6);
-        if length <= distance {
-            distance -= length;
-            continue;
-        }
-        let t = last.inv_arclen(length - distance, 1.0e-6);
-        segs.push(last.subsegment(0.0..t));
-        break;
-    }
-    segs
-}
-
-/// `segs` with `distance` cut off its start, under the same corner rule as [`trim_end`].
-fn trim_start(segs: Vec<PathSeg>, mut distance: f64, corner: CornerCut) -> Vec<PathSeg> {
-    if distance > 0.0
-        && let Some(at) = corner_at(&segs, true, distance)
-    {
-        match corner {
-            CornerCut::Whole => return segs,
-            CornerCut::Corner => distance = at,
-        }
-    }
-    let mut iter = segs.into_iter();
-    let mut out = Vec::new();
-    for seg in iter.by_ref() {
-        if distance <= 0.0 {
-            out.push(seg);
-            break;
-        }
-        let length = seg.arclen(1.0e-6);
-        if length <= distance {
-            distance -= length;
-            continue;
-        }
-        let t = seg.inv_arclen(distance, 1.0e-6);
-        out.push(seg.subsegment(t..1.0));
-        break;
-    }
-    out.extend(iter);
-    out
-}
-
 /// Puts a custom end on the vertex `tip` of a path whose unit direction pointing back along the path from it is `back`: the pin on the vertex and the drawing pointing
 /// **out of the line**, away from its other vertices, at the begin as at the end; an upright end keeps the page's orientation, pointing right.
 fn place_custom(custom: &CustomEnd, tip: Point, back: Vec2, out: &mut Ends) {
@@ -554,6 +500,8 @@ fn place(art: &Art, s: f64, tip: Point, back: Vec2, out: &mut Ends) {
     // The mark's x axis is `back` and its y axis is `back` turned a quarter turn counterclockwise.
     let (ex, ey) = (back, Vec2::new(-back.y, back.x));
     let map = |(x, y): (f64, f64)| tip + ex * (x * s) + ey * (y * s);
+    // The same map for an outline with arcs, whose curves it moves as they are.
+    let to_paper = Affine::new([ex.x * s, ex.y * s, ey.x * s, ey.y * s, tip.x, tip.y]);
     for piece in &art.pieces {
         match piece {
             Piece::Open(points) => {
@@ -580,6 +528,7 @@ fn place(art: &Art, s: f64, tip: Point, back: Vec2, out: &mut Ends) {
                         let square = [(cx - half, -half), (cx + half, -half), (cx + half, *half), (cx - half, *half)];
                         polygon(&mut closed, square.iter().map(|p| map(*p)));
                     }
+                    Form::Outline(outline) => closed = to_paper * outline.path(),
                 }
                 match paint {
                     Paint::Solid => out.fill.extend(closed.elements().iter().copied()),
@@ -589,6 +538,7 @@ fn place(art: &Art, s: f64, tip: Point, back: Vec2, out: &mut Ends) {
                     }
                 }
             }
+            Piece::Bent(outline) => out.strokes.extend((to_paper * outline.path()).elements().iter().copied()),
         }
     }
 }
@@ -606,3 +556,7 @@ fn polygon(path: &mut BezPath, mut points: impl Iterator<Item = Point>) {
 #[cfg(test)]
 #[path = "../../../../../unit-tests/crates/render/src/painting/line/ends/tests.rs"]
 mod tests;
+
+#[cfg(kani)]
+#[path = "../../../../../kani-tests/crates/render/src/painting/line/ends/kani_proofs.rs"]
+mod kani_proofs;

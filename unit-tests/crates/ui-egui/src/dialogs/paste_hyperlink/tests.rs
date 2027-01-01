@@ -1,10 +1,17 @@
 use super::*;
 
+/// The files come before the text a file manager puts beside them, and DiaCraft's shapes before both. A list of files is read for its first name alone.
 #[test]
-fn a_file_name_is_what_follows_the_last_separator() {
-    assert_eq!(file_name("/home/a/plan.diacraft"), "plan.diacraft");
-    assert_eq!(file_name(r"C:\Users\a\plan.diacraft"), "plan.diacraft");
-    assert_eq!(file_name("plan.diacraft"), "plan.diacraft");
-    assert_eq!(file_name("/home/a/"), "/home/a/", "a path that ends in a separator is shown whole");
-    assert_eq!(file_name(""), "");
+fn the_shapes_come_first_then_the_files_then_the_text() {
+    use PasteFormat::{Files, FirstFile, Png, Shapes, Text};
+    for (held, read) in [
+        (vec![Shapes, Text, Files], Some(Shapes)),
+        (vec![Png, Text, Files], Some(FirstFile)),
+        (vec![Files], Some(FirstFile)),
+        (vec![Png, Text], Some(Text)),
+        (vec![Png], None),
+        (vec![], None),
+    ] {
+        assert_eq!(first_source(&held), read, "{held:?}");
+    }
 }

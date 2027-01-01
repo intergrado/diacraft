@@ -13,7 +13,7 @@ fn a_scaled_end_keeps_the_masters_own_size_and_the_weight_and_size_class_do_not_
     // On a page of 1:2 (half a paper inch to a drawing inch) it is half the size, whatever else.
     assert_eq!(form.sizing(2, 1.0, 0.5), Ok(Sizing::By(0.5)));
     let sized = form.sized(1.0).unwrap();
-    assert!((sized.trim - 2.0).abs() < 1e-9, "the back is 20 boxes behind the pin: {}", sized.trim);
+    assert!((sized.trim - big).abs() < 1e-9, "the back of the box is one box behind the pin: {}", sized.trim);
 }
 
 #[test]

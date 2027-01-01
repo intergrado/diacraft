@@ -10,7 +10,7 @@ A data graphic of your own is a list of items, each showing one field of a shape
 ## Open it {#open}
 
 1. Choose Data, then [Advanced Data Graphics](ctl:DataGraphicsGallery) in Advanced Data Linking.
-2. Choose **Create New Data Graphic...** for a new one, or select a shape that has a data graphic and choose **Edit Data Graphic...**. Edit is greyed until a selected shape has one.
+2. Choose **Create New Data Graphic...** for a new one, or select a shape that has a data graphic, or a part of one, and choose **Edit Data Graphic...**. Edit is grayed until a selected shape has one or is part of a shape that has one.
 
 You can also right-click a shape that has a data graphic and choose Data, then **Edit Data Graphic...**. The commands are [Create New Data Graphic](cmd:window.newDataGraphic) and [Edit Data Graphic](cmd:window.editDataGraphic).
 
@@ -21,7 +21,7 @@ The table lists the items in the order the data graphic holds them. Each row giv
 - **New Item...** opens [Edit Item](topic:edit-data-graphic-item) for a new item. Its **OK** puts the item in the list, and nothing changes in the drawing until you choose OK or Apply here.
 - **Edit Item...**, or a double click on a row, opens Edit Item for the row. The field of an item that exists is changed in the **Data Field** list of its row.
 - **Delete** takes the row out.
-- **Move Up** and **Move Down**, the arrows, move the row. An item that colours the shape by its value stands first once the data graphic is written. It draws nothing of its own, so the arrows do not move it, and no item moves past it.
+- **Move Up** and **Move Down**, the arrows, move the row. An item that colors the shape by its value stands first once the data graphic is written. It draws nothing of its own, so the arrows do not move it, and no item moves past it.
 
 ## Where the items stand {#position}
 
@@ -32,12 +32,12 @@ The table lists the items in the order the data graphic holds them. Each row giv
 **Apply changes to** is in Edit Data Graphic only.
 
 - **All shapes with this data graphic** changes the data graphic itself, and every shape that has it is drawn again.
-- **Only selected shapes** makes a copy of the data graphic with your changes, under a new name. The shapes selected when the dialog opened get the copy, and the others stay as they were. It is greyed when no shape was selected.
+- **Only selected shapes** makes a copy of the data graphic with your changes, under a new name. The shapes selected when the dialog opened get the copy, and the others stay as they were. It is grayed when no shape was selected.
 
 ## Finish {#finish}
 
 - **OK** makes the change and closes the dialog.
-- **Apply** makes the change and keeps the dialog open, as the Edit Data Graphic of what it made. It is greyed until something has changed.
+- **Apply** makes the change and keeps the dialog open, as the Edit Data Graphic of what it made. It is grayed until something has changed.
 - **Cancel** and [Esc](key:Escape) change nothing.
 
 A change is one undo step.

@@ -1,15 +1,15 @@
 # The help map: place <TAB> target <TAB> note. A place is `ribbon:<ControlId>`, `group:<GroupId>`, `tab:<TabId>`, `dialog:<id>` or
 # `dialog:<id>/<tab>`, `pane:<word>`, `backstage:<page>`, `window:<area>` or `cmd:<command id>`. A target is a topic id, a topic id
 # and `#anchor`, or `none` with a note that says why the place has no topic yet. A group covers the controls of it that have no row of their own.
-cmd:theme.color_set	theme-colour-sets	
-cmd:theme.colors_new	theme-colour-sets#your-own-colours	
-cmd:theme.colors_edit	theme-colour-sets#your-own-colours	
-cmd:theme.colors_duplicate	theme-colour-sets#your-own-colours	
-cmd:theme.colors_delete	theme-colour-sets#your-own-colours	
-ribbon:ThemeColorsGallery	theme-colour-sets	
-ribbon:ThemeColorsCreateNew	theme-colour-sets#make-a-set	
-cmd:window.themeColors	theme-colour-sets#make-a-set	
-dialog:theme_colours	theme-colour-sets#make-a-set	The New Theme Colors and Edit Theme Colors dialogs
+cmd:theme.color_set	theme-color-sets	
+cmd:theme.colors_new	theme-color-sets#your-own-colors	
+cmd:theme.colors_edit	theme-color-sets#your-own-colors	
+cmd:theme.colors_duplicate	theme-color-sets#your-own-colors	
+cmd:theme.colors_delete	theme-color-sets#your-own-colors	
+ribbon:ThemeColorsGallery	theme-color-sets	
+ribbon:ThemeColorsCreateNew	theme-color-sets#make-a-set	
+cmd:window.themeColors	theme-color-sets#make-a-set	
+dialog:theme_colours	theme-color-sets#make-a-set	The New Theme Colors and Edit Theme Colors dialogs
 cmd:theme.effects	theme-effects#effects	
 cmd:theme.connectors	theme-effects#effects	
 ribbon:ThemeEffectsGallery	theme-effects#effects	
@@ -22,6 +22,7 @@ group:GroupClipboard	copy-and-paste
 ribbon:PasteMenu	copy-and-paste#copy	
 ribbon:PasteSpecialDialog	copy-and-paste#paste-special	
 dialog:paste_special	copy-and-paste#paste-special	
+dialog:icon_editor	edit-masters#icons	the Edit Icon dialog
 cmd:window.pasteSpecial	copy-and-paste#paste-special	
 ribbon:PasteAsHyperlink	copy-and-paste#paste-hyperlink	
 cmd:window.pasteAsHyperlink	copy-and-paste#paste-hyperlink	
@@ -32,6 +33,9 @@ cmd:edit.copy_drawio	copy-and-paste#diagram-text
 cmd:edit.copy_excalidraw	copy-and-paste#excalidraw	the selection
 cmd:edit.copy_page_excalidraw	copy-and-paste#excalidraw	the page on view
 ribbon:CanvasCopyPageExcalidraw	copy-and-paste#excalidraw	the right-click menu of empty paper
+cmd:edit.copy_mermaid	copy-and-paste#mermaid	the selection
+cmd:edit.copy_page_mermaid	copy-and-paste#mermaid	the page on view
+ribbon:CanvasCopyPageMermaid	copy-and-paste#mermaid	the right-click menu of empty paper
 cmd:edit.cut	copy-and-paste#copy	
 cmd:text.copy	paste-from-other-programs#label-text	
 cmd:edit.paste	copy-and-paste#between	
@@ -58,9 +62,10 @@ ribbon:BackgroundsGallery	page-backgrounds-and-borders	The page design topic.
 ribbon:BordersAndTitlesGallery	page-backgrounds-and-borders	The page design topic.
 cmd:page.design_background	page-backgrounds-and-borders	The page design topic.
 cmd:document.sketch	hand-drawn	
-ribbon:BackgroundColor	page-backgrounds-and-borders#colour-the-background	The page design topic.
-cmd:page.design_background_color	page-backgrounds-and-borders#colour-the-background	The page design topic.
-cmd:format.backgroundColor	page-backgrounds-and-borders#colour-the-background	The page design topic.
+cmd:page.handwriting	hand-drawn#handwritten-labels	
+ribbon:BackgroundColor	page-backgrounds-and-borders#color-the-background	The page design topic.
+cmd:page.design_background_color	page-backgrounds-and-borders#color-the-background	The page design topic.
+cmd:format.backgroundColor	page-backgrounds-and-borders#color-the-background	The page design topic.
 cmd:format.paper	page-backgrounds-and-borders#sketch-paper	The page design topic.
 cmd:page.design_border	page-backgrounds-and-borders	The page design topic.
 cmd:page.design_title	page-backgrounds-and-borders#type-the-title	The page design topic.
@@ -82,10 +87,12 @@ cmd:shape.line_styles	decorative-line-styles
 window:shapes	shapes-window	the pane
 window:status_bar	status-bar	the bar and its Customize Status Bar menu
 cmd:window.statusBar	status-bar#customize	the menu as a command
+cmd:window.quickAccess	the-ribbon#qat	the toolbar as a command
+group:MenuQuickAccessArrow	the-ribbon#qat-arrow	the arrow after the toolbar
 ribbon:ShapesWindow	shapes-window	its ribbon control
 cmd:window.shapes	shapes-window	shows or hides the pane
 cmd:window.stencil	shapes-window#stencils	a title shows its stencil
-cmd:stencil.open	shapes-window#more	More Shapes
+cmd:stencil.open	shapes-window#more	More Shapes, and Open Stencil on a heading of the search results
 cmd:shapes.openStencil	shapes-window#stencils	a stencil file
 cmd:stencil.close	shapes-window#stencils	checked built-in stencil in More Shapes
 cmd:shapes.retryStencil	shapes-window#browser	Try Again under a stencil that could not be loaded
@@ -106,11 +113,14 @@ cmd:window.displayLanguage	options#language	Options, Language, Display language
 cmd:window.regionalFormat	options#language	Options, Language, Regional format
 cmd:window.otherTips	options#advanced	Options, Advanced, Show other ScreenTips
 cmd:window.tipKeys	options#advanced	Options, Advanced, Show shortcut keys in ScreenTips
+cmd:window.showActionTags	options#advanced	Options, Advanced, Show Action Tags on shapes
+cmd:window.transitions	options#advanced	Options, Advanced, Enable transitions
 cmd:window.collapseSearch	options#general	Options, General, Collapse the Search box by default
+cmd:window.miniToolbarOnSelection	options#general	Options, General, Show Mini Toolbar on selection
 ribbon:OrgChartCardStyles	org-chart-styles	The org chart card styles topic.
 cmd:orgchart.change_style	org-chart-styles	The org chart style topic.
 cmd:orgchart.styles	org-chart-styles	The org chart style topic.
-cmd:window.insertPage	page-tabs#add	Shift+F11 adds a page at the end
+cmd:window.insertPage	page-tabs#add	Shift+F11 adds a page after the last one that is not a background
 ribbon:CalloutGallery	callouts	The gallery of callout tiles.
 cmd:callout.insert	callouts#add	The callouts topic.
 cmd:callout.styles	callouts#add	The callouts topic.
@@ -169,6 +179,7 @@ cmd:data.view	data-sets#view	the tabs and sort of the data sets
 cmd:data.link	data-sets#link	a row linked to shapes
 cmd:data.unlink	data-sets#unlink	links taken away
 cmd:data.autolink	data-sets#autolink	shapes linked by what they say
+cmd:data.autolink_after_refresh	refresh-data#refresh-all	whether a refresh links the rows it adds
 cmd:data.create_shapes	data-sets#create	shapes made from rows
 cmd:data.refresh	data-sets#refresh	the file of a data set read again
 cmd:data.configure_refresh	data-sets#configure-refresh	how a data set refreshes
@@ -194,12 +205,13 @@ pane:refresh_conflicts	refresh-data#conflicts	the Refresh Conflicts pane
 cmd:window.linkData	link-data#wizard	the Automatic Link wizard
 cmd:window.linkRow	link-data#replace	a row linked to the shapes selected
 cmd:window.unlinkFromRow	link-data#unlink	a link taken away from a shape
+cmd:window.undoList	the-window#quick-access-toolbar	the list of steps beside Undo
 ribbon:ContainerGallery	containers#add	The Container topic.
 ribbon:ContainerStyles	containers#change	The Container topic.
 ribbon:ContainerHeadingStyles	containers#change	The Container topic.
 group:GroupContainerStyles	containers#change	The Container topic.
 ribbon:ContainerMargins	containers#members	The Container topic.
-ribbon:AutomaticResize	containers#members	The Container topic.
+ribbon:AutomaticResize	containers#automatic-resize	Automatic Resize and its menu
 ribbon:FitToContents	containers#members	The Container topic.
 ribbon:ContainerLock	containers#members	The Container topic.
 ribbon:SelectContents	containers#members	The Container topic.
@@ -216,6 +228,7 @@ cmd:shape.move_control	control-handles#drag	the drag of a control handle
 cmd:shape.move	locked-shapes#stops	a move of shapes, which leaves a locked shape on its locked axis
 cmd:shape.place	locked-shapes#stops	the X and Y of Size & Position, which leave a locked shape on its locked axis
 cmd:shape.align	align-and-space-shapes#align	
+cmd:shape.align_shapes	align-and-space-shapes#align-shapes-dialog	
 cmd:shape.distribute	align-and-space-shapes#distribute	
 cmd:shape.array	array-and-move-shapes#array	
 cmd:shape.move_by	array-and-move-shapes#move	
@@ -226,8 +239,8 @@ ribbon:SwimlaneStyles	containers#swimlane-styles	the Style gallery of the Cross-
 cmd:swimlane.style	containers#swimlane-styles	
 ribbon:TextBoxInsertMenu	edit-text#add-a-text-box	
 ribbon:TextBoxInsertVertical	edit-text#add-a-vertical-text-box	
-ribbon:NewBlankStencilUS	the-developer-tab#not-yet	New Stencil (US Units), not available yet
-ribbon:NewBlankStencilMetric	the-developer-tab#not-yet	New Stencil (Metric), not available yet
+ribbon:NewBlankStencilUS	the-developer-tab#stencil	
+ribbon:NewBlankStencilMetric	the-developer-tab#stencil	
 ribbon:ObjectFormatDialog	quick-styles#format-shape	
 ribbon:ShapeReports	shape-reports	the Reports dialog
 dialog:reports	shape-reports	the Reports dialog
@@ -238,6 +251,8 @@ cmd:report.export	shape-reports#csv	write a report as a CSV file
 cmd:report.list	shape-reports#list	the ten reports
 ribbon:OrgChartDataImport	start-from-template#template-setup	Map employee records and import an organization chart
 cmd:orgchart.import	start-from-template#template-setup	Build a reporting hierarchy from an employee file
+ribbon:OrgChartDataExport	org-chart-layout#shapes	save the people of a chart as a CSV file
+cmd:orgchart.export	org-chart-layout#shapes	write the people of a chart to a workbook or a CSV file
 cmd:calendar.configure	calendars-gantt-timelines#calendars	The calendars of the Schedule stencils.
 cmd:gantt.chart	calendars-gantt-timelines#gantt	The Gantt charts of the Schedule stencils.
 cmd:gantt.task	calendars-gantt-timelines#gantt	The Gantt charts' task commands.
@@ -284,14 +299,19 @@ cmd:connector.reconnect	locked-shapes#ends	a drag of a line's end, which leaves 
 cmd:shape.set_end	locked-shapes#ends	an end typed in Size & Position, which leaves a locked end
 cmd:shape.set_length	locked-shapes#ends	a length typed in Size & Position, which leaves a locked end
 cmd:window.hyperlinks	add-hyperlinks	Link, Ctrl+K or the shape's Hyperlink... row, for one shape or more
+cmd:window.iconEditor	edit-masters#icons	the Edit Icon command
 cmd:window.newComment	shape-menu-and-data#menu	New Comment, the shape's Add Comment row or the page's short menu
 cmd:window.ribbon	the-ribbon#fold	Collapse the Ribbon, or Ctrl+F1
 cmd:window.keyTips	the-ribbon#keytips	Alt and F10 do the same
 cmd:window.macKeyTips	the-ribbon#keytips	Options, Advanced, Show KeyTips with, on a Mac
 cmd:window.options	the-ribbon#customize	Customize the Ribbon...
 cmd:window.recoveryInterval	options#save	File > Options > Save, Save AutoRecover information every n minutes
-cmd:window.recover	reopen-drawings#recovery	The desktop recovery list.
+cmd:window.keepLastVersion	options#save	File > Options > Save, Keep the last version of a drawing I close without saving
+cmd:window.openExported	options#save	File > Options > Save, Open a picture after exporting it
+cmd:window.recover	reopen-drawings#recovery	The list of recovery copies.
 dialog:recovery	reopen-drawings#recovery	the Recover drawings card
+dialog:card_kept_remove	reopen-drawings#recovery	the question when a box of the Save page is cleared
+dialog:card_kept_discard	reopen-drawings#recovery	the question before every kept version is discarded
 cmd:window.editText	shape-menu-and-data#menu	the shape's or a connector's Edit Text row
 ribbon:ConnectorsGallery	connectors-and-line-jumps	the Connectors menu
 ribbon:ConnectorShowLineJumps	connectors-and-line-jumps#jumps	Show Line Jumps
@@ -308,14 +328,26 @@ cmd:hyperlink.set	add-hyperlinks#one
 cmd:window.followLink	add-hyperlinks#follow	
 ribbon:ViewFullScreenView	present-a-drawing	the View tab's Presentation Mode
 ribbon:WindowNew	windows-of-a-drawing#new	the View tab's New Window
+ribbon:WindowsArrangeAll	windows-side-by-side#ways	the View tab's Arrange All
+ribbon:WindowsCascade	windows-side-by-side#ways	the View tab's Cascade
 ribbon:WindowSwitchWindowsMenuWord	windows-of-a-drawing#switch	the View tab's Switch Windows and its list of windows
 ribbon:WindowCloseWindow	windows-of-a-drawing#close	the last row of the Switch Windows list
 cmd:window.newView	windows-of-a-drawing#new	opens another window of the drawing
+cmd:window.openGroup	windows-of-a-drawing#group	opens a group in a window of its own
+ribbon:ObjectsOpenGroup	windows-of-a-drawing#group	the row Open of a group's right-click menu
 cmd:window.showView	windows-of-a-drawing#switch	shows a window of the drawing
 cmd:window.nextView	windows-of-a-drawing#switch	shows the next window
 cmd:window.previousView	windows-of-a-drawing#switch	shows the window before
+cmd:window.arrangeAll	windows-side-by-side#ways	shows the windows side by side
+cmd:window.cascade	windows-side-by-side#ways	shows the windows one over the other
+cmd:window.maximizeView	windows-side-by-side#one	gives one window the whole drawing area
+cmd:window.restoreView	windows-side-by-side#one	puts the windows back as they stood
 cmd:window.closeView	windows-of-a-drawing#close	closes a window of the drawing
-window:view_tabs	windows-of-a-drawing#tabs	the row of tabs above the drawing, one for each window
+cmd:window.openDrawing	several-drawings#programs	opens a drawing in a tab of its own, for a program
+cmd:window.moveDrawing	several-drawings#order	a drawing takes another place in the row of tabs
+cmd:window.closeDrawing	save-a-drawing#close	Close, in the File view: the drawing with all its windows
+window:tiles	windows-side-by-side#work	the strip of a window that stands beside others
+window:view_tabs	several-drawings#tabs	the row of tabs above the drawing, one for each window of each open drawing
 cmd:window.presentation	present-a-drawing	F5 and the status bar's button
 dialog:page	present-a-drawing#goto	the Page dialog of Go To's Page...
 ribbon:FontDialog	format-text#font	
@@ -333,7 +365,7 @@ backstage:Home	reopen-drawings#home	Home's Open section and its recent drawings
 backstage:Open	reopen-drawings#open-page	The Open page: Recent, This PC and Browse
 cmd:window.openView	reopen-drawings#open-page	
 cmd:window.recent	reopen-drawings#what	
-cmd:file.open	open-a-drawing#open	the Open dialog (Ctrl+F12), and the Open page's Browse, including import of DOT and GraphML graphs, BPMN models and Mermaid flowcharts
+cmd:file.open	open-a-drawing#open	the Open dialog (Ctrl+F12), and the Open page's Browse, including import of DOT and GraphML graphs, BPMN and XPDL models and Mermaid diagrams
 cmd:window.recentNumber	reopen-drawings#number	Options, Advanced, Show this number of Recent Documents
 cmd:window.newScreenOnLaunch	start-from-template#at-start	Options, Advanced, Show New screen on launch
 group:GroupFont	text-font	
@@ -343,6 +375,8 @@ cmd:document.next_format	next-shape-formatting#set
 cmd:document.next_formatting	next-shape-formatting#saving	
 cmd:document.properties	reopen-drawings#properties	The summary fields and custom properties that File > Info shows.
 cmd:document.set_properties	reopen-drawings#properties	The engine edit applied when a field of Info or the Custom Properties dialog is accepted.
+cmd:document.remove_bpmn_settings	reopen-drawings#properties	The button of File > Info that takes out what a BPMN file brought: settings of other programs and technical details.
+cmd:document.remove_bpmn_details	save-process-models#other-programs	takes the technical details of BPMN files out of a drawing, for an agent or a program
 backstage:Info	reopen-drawings#properties	The Info page: the summary fields edited in place and the button of the custom properties
 cmd:format.shape	quick-styles#parts	
 cmd:format.text	text-font	
@@ -389,6 +423,57 @@ cmd:shape.drop	connector-splitting	A drop on a connector splits it
 dialog:page_setup/layout-and-routing	page-setup#layout-and-routing	the Layout and Routing tab, with Enable connector splitting
 cmd:garden.repeat	raised-bed-gardens#repeat-plants	Place a block of plants one spacing apart
 dialog:repeat_plants	raised-bed-gardens#repeat-plants	the Repeat Plants card
+cmd:bpmn.detach_event	agents-and-mcp#tools	takes a BPMN event off its activity, for an agent or a program
+cmd:bpmn.graph	agents-and-mcp#tools	what process a BPMN page holds, for an agent or a program
+cmd:bpmn.may_join	agents-and-mcp#tools	whether BPMN allows a flow between two shapes, for an agent or a program
+cmd:bpmn.documentation	business-process-diagrams#documentation	the documentation of a BPMN shape, read as formatted text
+cmd:bpmn.process	business-process-diagrams#process	what a page says of its process, for an agent or a program
+cmd:bpmn.process_set	business-process-diagrams#process	Process Properties: the description, version and author of a process
+cmd:window.processProperties	business-process-diagrams#process	the Process Properties card
+dialog:process_properties	business-process-diagrams#process	the Process Properties card
+cmd:window.documentation	business-process-diagrams#documentation	Edit Documentation..., the card that writes a documentation beside its preview
+dialog:documentation	business-process-diagrams#documentation	the Documentation card
+group:GroupBpmn	business-process-diagrams#process	the BPMN group of the Process tab
+ribbon:ProcessProperties	business-process-diagrams#process	Process Properties
+ribbon:CanvasProcessProperties	business-process-diagrams#process	the row of an empty place of a BPMN page
+cmd:window.resources	business-process-diagrams#who-does-what	the Resources cards
+dialog:resources	business-process-diagrams#who-does-what	the card of the drawing's list of roles and entities
+dialog:activity_resources	business-process-diagrams#who-does-what	the card of who does what on activities
+ribbon:Resources	business-process-diagrams#who-does-what	Resources
+ribbon:CanvasResources	business-process-diagrams#who-does-what	the row of the menu of an activity
+cmd:bpmn.resources	business-process-diagrams#who-does-what	the drawing's list of roles and entities, read
+cmd:bpmn.resource_add	business-process-diagrams#who-does-what	a role or an entity added to the list
+cmd:bpmn.resource_set	business-process-diagrams#who-does-what	a role or an entity with another name or kind
+cmd:bpmn.resource_delete	business-process-diagrams#who-does-what	a role or an entity taken out of the list
+cmd:bpmn.raci	business-process-diagrams#who-does-what	who does an activity, read
+cmd:bpmn.raci_set	business-process-diagrams#who-does-what	who does an activity, answers for it, is asked and is told
+cmd:simulation.scenarios	process-simulation#scenarios	the scenarios of a drawing's simulation, for an agent or a program
+cmd:simulation.scenario	process-simulation#scenarios	the settings of one scenario
+cmd:simulation.scenario_add	process-simulation#scenarios	a new scenario
+cmd:simulation.scenario_set	process-simulation#scenarios	the settings of a scenario
+cmd:simulation.scenario_delete	process-simulation#scenarios	a scenario goes
+cmd:simulation.values	process-simulation#values	what each step, flow and resource has, and where it comes from
+cmd:simulation.set	process-simulation#values	times, costs, probabilities, arrivals and needs
+cmd:simulation.rows_add	process-simulation#rows	the Shape Data rows for times, costs and probabilities
+cmd:simulation.check	process-simulation#findings	whether the process can run, and what is missing
+cmd:simulation.run	process-simulation#commands	a run of the process, with its times, waits and costs
+cmd:simulation.export	process-simulation#export	the results of a run as a workbook, CSV or TSV
+group:GroupSimulation	process-simulation#first-run	the Simulation group of the Process tab
+ribbon:SimulationView	process-simulation#first-run	Simulation View
+ribbon:SimulationRun	process-simulation#findings	Run, which is Pause while a run goes on
+ribbon:SimulationStop	process-simulation#run-ends	Stop
+ribbon:SimulationResults	process-simulation#results	Results
+dialog:user_distribution	process-simulation#distributions	the card of the values and shares that a time is drawn from
+ribbon:CanvasSimulationRows	process-simulation#rows	Add Simulation Rows in the menu of an activity
+ribbon:ConnectorSimulationRows	process-simulation#rows	Add Simulation Rows in the menu of a sequence flow
+cmd:window.simulation	process-simulation#first-run	the simulation view, on or off
+cmd:window.simulationRun	process-simulation#findings	a run in the view: begun, held or stopped
+cmd:window.simulationPace	process-simulation#watch-a-run	how a run in the view is watched: Fast or Watch, its speed and its tokens
+cmd:window.scenarioSettings	process-simulation#scenarios	the card of a scenario's settings
+dialog:scenario_settings	process-simulation#scenarios	the settings of a scenario of a simulation
+dialog:card_delete_scenario	process-simulation#scenarios	the question before a scenario is deleted
+cmd:window.simulationResults	process-simulation#results	the results below the drawing
+pane:simulation	process-simulation#first-run	the Simulation pane
 cmd:panel.inspect	electrical-panels#ask-a-program	Read an enclosure's spaces and circuit symbols
 cmd:file.save_as	save-a-drawing#save-as	Save As, in the File view, and the types it offers
 cmd:file.export	export-a-drawing#export	Export, in the File view and as Picture on the View tab
@@ -410,6 +495,7 @@ cmd:format.glow	shape-effects#effect-sections
 cmd:format.softEdges	shape-effects#effect-sections	
 cmd:format.bevel	shape-effects#format-3d	
 cmd:format.rotation3d	shape-effects#rotation-3d	
+cmd:shape.in_group	group-behavior#add	runs another command inside a group
 cmd:shape.add_to_group	group-behavior#add	Add to Group
 cmd:shape.remove_from_group	group-behavior#remove	Remove from Group
 ribbon:ObjectsAddToGroup	group-behavior#add	Home, Arrange, Group and the shape menu
@@ -437,11 +523,15 @@ cmd:app.feedback	get-help#report	Feedback, in the File view's rail and on the He
 cmd:file.save	save-a-drawing#save	Save, on the Quick Access Toolbar and in the File view
 cmd:edit.undo	the-window#quick-access-toolbar	Undo, on the Quick Access Toolbar
 cmd:edit.redo	the-window#quick-access-toolbar	Redo, on the Quick Access Toolbar
+cmd:edit.repeat	the-window#repeat	Repeat, on the Quick Access Toolbar, and its keys
+cmd:edit.history	the-window#quick-access-toolbar	The names of the steps of Undo and Redo
 cmd:window.backstage	the-file-view	the File view and the pages of its rail
 cmd:window.customProperties	reopen-drawings#properties	the Custom Properties dialog of File > Info
 cmd:app.about	about-diacraft#about	About, in the File view's rail
 cmd:window.pane	task-panes#open	opens, closes or toggles a pane
-cmd:window.paneDock	task-panes#share	the docking choices of a pane's menu
+cmd:window.paneDock	task-panes#dock	the docking choices of a pane's menu
+cmd:window.paneAutoHide	task-panes#hide	a docked pane that hides by itself
+cmd:window.paneAutoFit	task-panes#float	a floating pane as high as its rows
 cmd:window.paneTab	task-panes#share	the tabs of a shared space
 cmd:window.paneMove	task-panes#share	the order of the spaces
 # The places: every dialog and its tabs, the panes, the ShapeSheet window, the page tabs, the status bar, and the commands no control reaches.
@@ -467,36 +557,43 @@ dialog:colors	more-colors	the Colors dialog of More Colors...
 dialog:colors/standard	more-colors#standard	the Standard tab
 dialog:colors/custom	more-colors#custom	the Custom tab
 dialog:symbol	insert-symbol#dialog	the Symbol dialog of More Symbols
+dialog:symbol/symbols	insert-symbol#dialog	
+dialog:symbol/special-characters	insert-symbol#special	
 dialog:field	insert-field	the Field dialog
 dialog:define_shape_data	define-shape-data	the Define Shape Data dialog
+cmd:window.defineShapeData	define-shape-data#open	opens the Define Shape Data dialog
 dialog:ask_shape_data	define-shape-data#ask-on-drop	the Shape Data card a drop asks
 dialog:link_data	link-data#wizard	the Automatic Link wizard
 dialog:card_replace_link	link-data#replace	the question before a link takes the place of another
 dialog:add_shape_data_set	shape-data-sets#make	the Add Shape Data Set dialog
 dialog:card_data_set_name	shape-data-sets#make	the message that a shape data set needs a name
 dialog:rename_data_graphic	data-graphics#tile-menu	the Rename Data Graphic dialog
+dialog:my_shapes_new	my-shapes#add	the card of Add to New Stencil
 dialog:card_delete_data_graphic	data-graphics#tile-menu	the question before a data graphic that shapes use is deleted
 dialog:card_delete_data_set	shape-data-sets#delete	the question before a shape data set is deleted
 dialog:card_shape_data_protected	shape-data-sets#protected	the message that a shape's Shape Data definitions are protected
 dialog:relayout	configure-layout	the Configure Layout dialog
 dialog:spacing	configure-layout#spacing	the Spacing Options dialog
+dialog:align_shapes	align-and-space-shapes#align-shapes-dialog	the Align Shapes dialog
 dialog:distribute	align-and-space-shapes#distribute-dialog	the Distribute Shapes dialog
 dialog:array_shapes	array-and-move-shapes#array-dialog	the Array Shapes dialog
 dialog:move_shapes	array-and-move-shapes#move-dialog	the Move Shapes dialog
 dialog:reorder_pages	page-tabs#reorder	the Reorder Pages dialog
 dialog:callout_fields	callouts#data	the Configure Callout dialog
 dialog:hyperlinks	add-hyperlinks	the Hyperlinks dialog
+dialog:off_page_reference	add-hyperlinks#continue	the Off-Page Reference dialog of a drop
 dialog:hyperlink_target	add-hyperlinks#picker	the Hyperlink window of Sub-address Browse...
 dialog:org_arrange	org-chart-families#position-menu	the Arrange Subordinates dialog
-dialog:licenses_window	about-diacraft#licences	the Third-party licences window
+dialog:licenses_window	about-diacraft#licences	the Third-party licenses window
 dialog:splash	about-diacraft#about	the About panel, and the splash at the start
 dialog:sheet_insert_section	shapesheet-window#rows	the Insert Section card
 dialog:sheet_formula_card	shapesheet-window#edit	the Edit Formula card
 dialog:card_clear_recent	reopen-drawings#clear	the question before the recent list is cleared
 dialog:card_bin	delete-a-drawing-file#bin	the question before a file goes to the bin
 dialog:card_bin_permanent	delete-a-drawing-file#permanent	the question when the bin cannot take a file
-dialog:card_break_master	order-and-group-shapes#more	the question before a shape made from a master is converted to a group
+dialog:card_break_master	order-and-group-shapes#more	the question before a command breaks a shape's link to its master
 dialog:card_bin_copy	delete-a-drawing-file#copies	the card when the bin did not take a file
+dialog:card_remove_pictures	shape-operations#areas	the question before a shape operation removes a picture
 dialog:card_paste_drawing	paste-from-other-programs#from-other	the card that offers to open a drawing among pasted files
 pane:size_position	size-and-position	the Size & Position pane
 pane:format_shape	format-shape	the Format Shape pane
@@ -505,7 +602,7 @@ pane:shape_data	shape-data-window	the Shape Data window
 pane:shape_data_sets	shape-data-sets	the Shape Data Sets window
 pane:comments	comments#pane	the Comments pane
 pane:accessibility	accessibility-check#check	the Accessibility Assistant pane
-cmd:app.licenses	about-diacraft#licences	the Third-party licences window
+cmd:app.licenses	about-diacraft#licences	the Third-party licenses window
 cmd:edit.selectByType	select-by-type	the Select by Type dialog's OK
 cmd:page.select	page-tabs#go	a click on a page tab
 cmd:view.pan	zoom-and-pan	moves the view
@@ -513,14 +610,19 @@ cmd:window.askShapeData	define-shape-data#ask-on-drop	the Shape Data card a drop
 cmd:window.connectionMinGap	options#advanced	Options, Advanced, Minimum distance between doubled connection points
 cmd:window.developer	options#customize-ribbon	the Developer box of Options, Customize Ribbon
 cmd:window.developerMode	options#advanced	Options, Advanced, Run in developer mode
-cmd:window.enableAutoConnect	options#advanced	the AutoConnect setting, which has no box yet
+cmd:window.drawingAids	snap-and-glue#general	General, Drawing aids
+cmd:window.enableAutoConnect	options#advanced	Options, Advanced, Enable AutoConnect
+cmd:window.zoomWithWheel	options#advanced	Options, Advanced, Zoom with the mouse wheel
 cmd:window.explorerBranch	drawing-explorer#tree	a branch of Drawing Explorer
 cmd:window.explorerPick	drawing-explorer#select	a click on a shape's row
 cmd:window.explorerRename	drawing-explorer#rename	F2 on a row
 cmd:shape.rename	drawing-explorer#rename	the Shape Name command and F2 on a shape's row
 cmd:style.rename	drawing-explorer#rename	F2 on a style's row
-cmd:window.freeformSmoothing	options#advanced	the Freeform tool's smoothing, which has no box yet
+cmd:window.freeformPrecision	options#advanced	Options, Advanced, Freeform precision
+cmd:window.freeformSmoothing	options#advanced	Options, Advanced, Freeform smoothing
+cmd:window.maxUndos	options#advanced	Options, Advanced, Maximum number of undos
 cmd:window.selectPartially	options#advanced	Options, Advanced, Select shapes partially within area
+cmd:window.enterEndsText	options#advanced	Options, Advanced, Pressing ENTER commits shape text
 cmd:window.shapeFilter	shapes-window#search	the stencil's filter
 cmd:window.sheetClose	shapesheet-window#area	a tab's cross
 cmd:window.sheetCollapse	shapesheet-window#read	a section's header
@@ -531,7 +633,7 @@ cmd:window.sheetTab	shapesheet-window#area	the tabs of the sheet area
 cmd:window.showComment	comments#step	goes to a comment
 cmd:window.showFinding	accessibility-check#fix	goes to a finding
 cmd:window.tab	the-ribbon	opens a tab of the ribbon
-cmd:window.theme	none	the light and dark looks have no control and no topic yet
+cmd:window.theme	options#general	Options, General, Color theme
 cmd:comment.add	comments#add	Post in the Comments pane
 cmd:comment.reply	comments#reply	Reply in the Comments pane
 cmd:comment.edit	comments#reply	Edit in the Comments pane
@@ -825,6 +927,7 @@ cmd:window.autoSpace	align-and-space-shapes#auto-space
 cmd:window.autoAlign	align-and-space-shapes#auto-align	
 cmd:window.autoAlignAndSpace	align-and-space-shapes#auto-align	
 cmd:window.spacingOptions	align-and-space-shapes#spacing	
+cmd:window.alignShapes	align-and-space-shapes#align-shapes-dialog	
 cmd:window.distributeShapes	align-and-space-shapes#distribute-dialog	
 cmd:arrange.array_shapes	array-and-move-shapes#array	
 cmd:arrange.move_shapes	array-and-move-shapes#move	
@@ -838,6 +941,8 @@ cmd:clipboard.paste	copy-and-paste#copy
 cmd:clipboard.copyDrawio	copy-and-paste#diagram-text	
 cmd:clipboard.copyExcalidraw	copy-and-paste#excalidraw	
 cmd:clipboard.copyPageExcalidraw	copy-and-paste#excalidraw	
+cmd:clipboard.copyMermaid	copy-and-paste#mermaid	
+cmd:clipboard.copyPageMermaid	copy-and-paste#mermaid	
 cmd:window.find	find-and-replace	
 cmd:window.assignLayer	layers#assign	
 cmd:window.layerProperties	layers#properties	
@@ -877,6 +982,7 @@ cmd:shape.arc_eccentricity	draw-shapes#edit-points
 cmd:text.update_fields	insert-field	fields keep their values up to date
 cmd:layer.add	layers#properties	
 cmd:layer.set	layers#properties	
+cmd:layer.apply	layers#properties	
 cmd:layer.delete	layers#properties	
 cmd:layer.assign	layers#assign	
 cmd:shape.autospace	align-and-space-shapes#auto-space	
@@ -890,7 +996,7 @@ cmd:text.block_resize	edit-text#move-or-turn-a-connector-label
 # The tabs of Design to Developer and the contextual tabs: a tab, its groups, and the controls whose place in a topic is narrower than their group's.
 tab:TabDesign	the-design-tab	the Design tab
 tab:TabData	the-data-tab	the Data tab
-tab:TabProcess	the-process-tab	the Process tab, whose Diagram Validation group works and whose other controls are not available yet
+tab:TabProcess	the-process-tab	the Process tab, whose Subprocess, Diagram Validation and BPMN groups work
 tab:TabReviewWord	the-review-tab	the Review tab
 tab:TabView	the-view-tab	the View tab
 tab:TabDeveloper	the-developer-tab	the Developer tab, off until File, Options, Customize Ribbon
@@ -911,6 +1017,11 @@ ribbon:ThemesGallery	themes#apply	the theme tiles and their right-click menu
 ribbon:ThemeNone	themes#no-theme	No Theme
 group:GroupThemeVariants	themes#variants	the Variants gallery and its menu
 ribbon:ThemeVariantsGallery	themes#variants	the four variants of the page's theme
+group:GroupHandDrawn	hand-drawn#button	the Design tab's Hand-Drawn group
+ribbon:HandDrawn	hand-drawn#button	the Hand-Drawn button
+ribbon:SketchAllPages	hand-drawn#button	Sketch All Pages
+ribbon:SketchNone	hand-drawn#button	No Sketch
+ribbon:SketchAddPaper	hand-drawn#button	Add Paper or Remove Paper in the Hand-Drawn menu
 ribbon:EmbellishmentAutomatic	theme-effects#embellishment	the Embellishment menu's Automatic
 ribbon:EmbellishmentLow	theme-effects#embellishment	the Embellishment menu's Low
 ribbon:EmbellishmentMedium	theme-effects#embellishment	the Embellishment menu's Medium
@@ -952,10 +1063,28 @@ dialog:source_properties	external-data-window#source-properties	the Source Prope
 pane:external_data	external-data-window	the External Data window, below the drawing or at the right
 ribbon:DataAutomaticallyLink	link-data#wizard	the Link Data button
 group:GroupAdvancedDataLinking	the-data-tab#linking	Link Data, and Advanced Data Graphics
-group:GroupSubProcess	the-process-tab#subprocess	the Subprocess group, not available yet
+group:GroupSubProcess	sub-process-pages	the Subprocess group
+ribbon:SubprocessCreateNew	sub-process-pages#make	
+ribbon:SubprocessLinkToExisting	sub-process-pages#link	
+ribbon:SubprocessBrowseToOtherDocument	sub-process-pages#link	
+ribbon:SubprocessEditLink	sub-process-pages#link	
+ribbon:SubprocessCreateFromSelection	sub-process-pages#move	
+cmd:process.create_subprocess	sub-process-pages#make	
+cmd:process.link_subprocess	sub-process-pages#link	
+cmd:process.move_to_subprocess	sub-process-pages#move	
+cmd:process.subprocesses	sub-process-pages	
+cmd:process.document	process-documentation	the document of the processes, written by a script or the command line
+cmd:window.processDocument	process-documentation#window	the Process Document card
+dialog:process_document	process-documentation#window	the Process Document card
+ribbon:ProcessDocument	process-documentation#window	Process Document
+ribbon:ExportToWord	process-documentation#word	Word
+cmd:process.document_options	process-documentation#keep	what the process document would use, for a program
+cmd:process.document_set	process-documentation#keep	the kept choices of the process document
 group:GroupDiagramValidation	check-diagram	the Diagram Validation group
 pane:issues	check-diagram#pane	the Issues pane
+pane:master_explorer	edit-masters#explorer	the Master Explorer pane
 cmd:process.check_diagram	check-diagram#check	Process, Diagram Validation, Check Diagram
+cmd:window.importRules	check-diagram#rules-to-check	Import Rules From, From a Drawing...
 group:GroupSharepointWorkflow	the-process-tab#workflow	the workflow group, not available yet
 group:GroupProofing	the-review-tab#proofing	Spelling, and Research and Thesaurus which are not available yet
 group:GroupAccessibility	accessibility-check	the Accessibility group
@@ -991,6 +1120,11 @@ ribbon:SizeAndPositionWindow	show-and-hide#task-panes	the Task Panes menu's Size
 group:GroupVisualAids	visual-aids	the Visual Aids group
 ribbon:DynamicGrid	visual-aids#boxes	Dynamic Grid
 ribbon:AutoConnect	visual-aids#autoconnect	AutoConnect
+ribbon:CanvasAutoConnect	visual-aids#autoconnect	the Auto Connect submenu of a shape's right-click menu
+ribbon:CanvasAutoConnectLeft	visual-aids#autoconnect	Auto Connect, Left
+ribbon:CanvasAutoConnectRight	visual-aids#autoconnect	Auto Connect, Right
+ribbon:CanvasAutoConnectTop	visual-aids#autoconnect	Auto Connect, Top
+ribbon:CanvasAutoConnectBottom	visual-aids#autoconnect	Auto Connect, Bottom
 ribbon:ConnectionPoints	visual-aids#boxes	Connection Points
 ribbon:SnapToggle	visual-aids#boxes	Snap
 ribbon:SnapToGrid	visual-aids#boxes	Snap to Grid
@@ -1011,6 +1145,12 @@ group:GroupShowHideDeveloper	the-developer-tab#show-hide	the Developer tab's Sho
 ribbon:DrawingExplorer	the-developer-tab#show-hide	the Drawing Explorer box
 group:GroupSdkTools	the-developer-tab#not-yet	the Tools group, not available yet
 group:GroupOrgChartLayout	org-chart-layout#layout	the Org Chart tab's Layout group
+ribbon:OrgChartLayoutTopToBottom	org-chart-layout#layout	the Layout menu's Top to Bottom
+ribbon:OrgChartLayoutBottomToTop	org-chart-layout#layout	the Layout menu's Bottom to Top
+ribbon:OrgChartLayoutLeftToRight	org-chart-layout#layout	the Layout menu's Left to Right
+ribbon:OrgChartLayoutRightToLeft	org-chart-layout#layout	the Layout menu's Right to Left
+ribbon:OrgChartLayoutHangingRight	org-chart-layout#layout	the Layout menu's Hanging, to the Right
+ribbon:OrgChartLayoutHangingLeft	org-chart-layout#layout	the Layout menu's Hanging, to the Left
 ribbon:OrgChartRelayout	org-chart-layout#relayout	Re-Layout
 ribbon:OrgChartArrangeSubordinates	org-chart-layout#arrange	Arrange Subordinates and its menu
 ribbon:OrgChartArrangeHorizontal	org-chart-layout#arrange	Arrange Subordinates' Horizontal
@@ -1020,6 +1160,12 @@ ribbon:OrgChartArrangeInherit	org-chart-layout#arrange	Arrange Subordinates' Sam
 group:GroupOrgChartArrange	org-chart-layout#not-yet	the Org Chart tab's Arrange group, not available yet
 group:GroupOrgChartShapes	org-chart-layout#shapes	the Org Chart tab's Shapes group
 group:GroupOrgChartPicture	org-chart-layout#pictures	the Picture group
+ribbon:OrgChartPictureInsertOne	org-chart-layout#pictures	the Insert Picture menu's Picture...
+ribbon:OrgChartPictureChange	org-chart-layout#pictures	Change Picture of the position selected
+ribbon:OrgChartPictureDelete	org-chart-layout#pictures	Delete Picture of the position selected
+ribbon:OrgChartPictureHide	org-chart-layout#pictures	the Hide Picture box
+ribbon:OrgChartPictureInsertMultiple	org-chart-layout#pictures	put the pictures of a folder on the people
+cmd:orgchart.pictures_from_folder	org-chart-layout#pictures	pictures for a whole chart from one folder
 group:GroupOrgChartOrganizationData	org-chart-layout#shapes	the Organization Data group
 group:GroupSwimlaneInsert	cross-functional-flowcharts#insert	the Cross-Functional Flowchart tab's Insert group
 group:GroupSwimlaneArrange	cross-functional-flowcharts#arrange	the Cross-Functional Flowchart tab's Arrange group
@@ -1038,6 +1184,9 @@ ribbon:SwimlaneEarlier	cross-functional-flowcharts#arrange	Move Earlier
 ribbon:SwimlaneLater	cross-functional-flowcharts#arrange	Move Later
 ribbon:RotateLaneLabel	cross-functional-flowcharts#design	Rotate Lane Label
 group:GroupContainerSize	containers#members	the Container Format tab's Size group
+ribbon:AutomaticResizeNone	containers#automatic-resize	the Automatic Resize menu's No Automatic Resize
+ribbon:AutomaticResizeExpandAsNeeded	containers#automatic-resize	the Automatic Resize menu's Expand as Needed
+ribbon:AutomaticResizeAlwaysFitToContents	containers#automatic-resize	the Automatic Resize menu's Always Fit to Contents
 group:GroupMembership	containers#members	the Membership group
 ribbon:ContainerMargin1	containers#members	the Margins menu's 0 mm or 0 in
 ribbon:ContainerMargin2	containers#members	the Margins menu's 2.5 mm or 0.0625 in
@@ -1049,9 +1198,19 @@ ribbon:ContainerMargin7	containers#members	the Margins menu's 20 mm or 0.5 in
 ribbon:ContainerMargin8	containers#members	the Margins menu's 30 mm or 0.75 in
 ribbon:ContainerMargin9	containers#members	the Margins menu's 40 mm or 1 in
 group:GroupShapeSheetView	shapesheet-design-tab#view	the ShapeSheet Design tab's View group
+ribbon:ShapeSheetShowFormulas	shapesheet-design-tab#view	the View group's Formulas box
+ribbon:ShapeSheetShowValues	shapesheet-design-tab#view	the View group's Values box
+ribbon:ShapeSheetShowSections	shapesheet-design-tab#view	the View group's Sections and its card of boxes
 group:GroupShapeSheetSections	shapesheet-design-tab#sections	the Sections group
+ribbon:ShapeSheetInsertSection	shapesheet-design-tab#sections	the Sections group's Insert
+ribbon:ShapeSheetDeleteSection	shapesheet-design-tab#sections	the Sections group's Delete
 group:GroupShapeSheetRows	shapesheet-design-tab#rows	the Rows group
+ribbon:ShapeSheetInsertRow	shapesheet-design-tab#rows	the Rows group's Insert
+ribbon:ShapeSheetDeleteRow	shapesheet-design-tab#rows	the Rows group's Delete
 group:GroupShapeSheetEditing	shapesheet-design-tab#editing	the Editing group
+ribbon:ShapeSheetEditFormula	shapesheet-design-tab#editing	the Editing group's Edit Formula
+ribbon:ShapeData	shapesheet-design-tab#editing	the Editing group's Shape Data, which adds a row to the sheet
+ribbon:ShapeSheetShapeAction	shapesheet-design-tab#editing	the Editing group's Shape Action
 group:GroupShapeSheetFormulaTracing	shapesheet-design-tab#not-yet	the Formula Tracing group, not available yet
 cmd:page.relayout	re-layout-a-page	lays out a page or the shapes named
 cmd:orgchart.relayout	org-chart-layout#relayout	lays out an org chart again
@@ -1066,8 +1225,12 @@ cmd:app.closeWindow	files-in-the-browser#close	the browser version's Ctrl+W
 cmd:window.templateDetail	start-from-template	the detail of a template on the New page, with its variants
 dialog:card_opening	open-a-drawing#reading	the card while a file is read, with Cancel
 dialog:card_loading_stencils	start-from-template#browser	the browser version's card while a template or a file waits for its stencils, with Cancel
+dialog:card_saving	save-a-drawing#save	the card while a drawing is being saved
+dialog:card_save_leaves_out	edit-masters#save	the words before a save that leaves out the changes in the window of a master
+dialog:card_update_master	edit-masters#update	the question as the window of a master closes: Yes, No, Cancel
 dialog:card_unsaved	save-a-drawing#unsaved	the question about unsaved changes: Save, Don't Save, Cancel
 dialog:card_replace	save-a-drawing#save-as	the question before a file of the same name is replaced
+dialog:card_close_wait	export-a-drawing#closing	the question a second close asks while a file is being written
 dialog:card_changed	save-a-drawing#changed	the question about a file that changed on the disk
 dialog:card_macros	save-a-drawing#macros	the question about leaving the macros out
 dialog:card_name	files-in-the-browser#save	the browser version's card that asks for a file name
@@ -1083,13 +1246,22 @@ cmd:drawing.compare	compare-drawings#commands	the list of changes as data
 cmd:window.contextHelp	use-help#context	F1 and the help buttons of dialogs
 cmd:window.masterHelp	shapes-window#help	Help on a tile of the Shapes window
 dialog:web_page	export-a-drawing#card	the Save as Web Page card of Export
+dialog:picture_options	export-a-drawing#options	the output options card of Export
+dialog:publish_pdf	export-a-drawing#publish-pdf	the Publish as PDF card of Export
+dialog:publish_options	export-a-drawing#publish-options	the Options dialog of Publish as PDF
+dialog:bpmn_export	save-process-models#card	the Export Process Model card of Export
+dialog:card_replace_model	save-process-models#card-replace-model	the question before a fuller BPMN model is replaced
 cmd:document.list	agents-and-mcp#documents	
 cmd:document.activate	agents-and-mcp#documents	
 cmd:document.run	agents-and-mcp#documents	
 cmd:proofing.options	spelling-from-programs#words	
+cmd:autocorrect.options	spelling-from-programs#autocorrect	
 cmd:language.add_dictionary	spelling-from-programs#dictionaries	
+cmd:document_stencil.set	edit-stencils#document	the Show Document Stencil command
+cmd:document_stencil.settings	edit-stencils#document	the Document Stencil Settings command
 cmd:master.rename	edit-stencils#rename	the Rename Master command
 cmd:master.delete	edit-stencils#delete	the Delete Master command
+cmd:master.uses	edit-stencils#delete	the Master Uses command
 cmd:master.new	edit-stencils#add	the New Master command
 cmd:master.from_shapes	edit-stencils#add	the Add Master command
 cmd:master.copy_to	edit-stencils#add	the Copy Master command
@@ -1097,9 +1269,26 @@ cmd:master.cut	edit-stencils#cut-paste	the Cut command of a master list
 cmd:master.paste	edit-stencils#cut-paste	the Paste command of a master list
 cmd:master.move	edit-stencils#move	the Move Master command
 cmd:master.edit	edit-masters#edit	the Edit Master command
+cmd:pattern.new	own-patterns#own	the New Pattern command
+cmd:pattern.properties	own-patterns#change	the Pattern Properties command
+cmd:pattern.duplicate	own-patterns#change	the Duplicate Pattern command
+cmd:pattern.delete	own-patterns#change	the Delete Pattern command
+cmd:pattern.uses	own-patterns#change	what uses a pattern
+cmd:pattern.list	own-patterns#use	the patterns of a drawing or a stencil file
+cmd:window.patternProperties	own-patterns#own	opens New Pattern and Pattern Properties
+cmd:window.deletePattern	own-patterns#change	asks before a pattern in use is deleted
+dialog:pattern	own-patterns#own	the dialogs New Pattern and Pattern Properties
+dialog:card_delete_pattern	own-patterns#change	the question before a pattern in use is deleted
 cmd:master.close	edit-masters#update	the Close Master Window command
 cmd:master.properties	edit-masters#properties	the Master Properties command
+cmd:window.masterProperties	edit-masters#properties	opens the New Master or Master Properties dialog
+dialog:new_master	shapes-window#masters	the New Master dialog
+dialog:master_properties	edit-masters#properties	the Master Properties dialog
+dialog:card_delete_master	shapes-window#masters	the question before a master in use is deleted
 cmd:master.parts	edit-masters#parts	the Master Parts command
+cmd:master.update_icon	edit-masters#icons	the Update Icon command
+cmd:master.icon	edit-masters#icons	the Edit Icon command
+cmd:master.icon_pixels	edit-masters#icons	the Icon Pixels command
 cmd:stencil.new	edit-stencils#new	the New Stencil command
 cmd:stencil.edit	edit-stencils#edit	the Edit Stencil command
 cmd:stencil.save	edit-stencils#save	the Save Stencil command
@@ -1109,9 +1298,44 @@ cmd:master.add_to_my_shapes	my-shapes#add	the Add to My Shapes command
 ribbon:Spelling	check-spelling#run	
 dialog:spelling	check-spelling#run	the Spelling window
 dialog:custom_dictionaries	check-spelling#words	the Custom Dictionaries window
+dialog:auto_correct	autocorrect	the AutoCorrect window of Options, Proofing
+dialog:auto_correct/autocorrect	autocorrect#replacements	
+dialog:auto_correct/autoformat-as-you-type	autocorrect#rules	
+dialog:auto_correct_exceptions	autocorrect#exceptions	the Exceptions window over AutoCorrect
+dialog:auto_correct_exceptions/first-letter	autocorrect#exceptions	
+dialog:auto_correct_exceptions/initial-caps	autocorrect#exceptions	
 dialog:options/proofing	options#proofing	the Proofing page
+dialog:options/quick-access-toolbar	options#quick-access-toolbar	the Quick Access Toolbar page
 cmd:spelling.ignore	check-spelling#buttons	
 cmd:window.spelling	check-spelling#run	
 cmd:window.spellingAct	check-spelling#buttons	
 cmd:window.proofingOptions	options#proofing	
 cmd:window.customDictionaries	check-spelling#words	
+cmd:window.autoCorrectOptions	autocorrect	
+ribbon:CanvasContainer	containers#members	the Container submenu of a shape's right-click menu
+ribbon:ContainerAddToUnderlying	containers#members	Add to Underlying Container of a shape's right-click menu
+ribbon:ContainerRemoveFromContainer	containers#members	Remove from Container of a shape's right-click menu
+ribbon:CanvasShowShapeSheet	shapesheet-window#open	Show ShapeSheet of the right-click menus
+ribbon:CanvasDefineShapeData	define-shape-data#open	Define Shape Data of a shape's right-click menu
+ribbon:ConnectorContainer	containers#members	the Container submenu of a connector's right-click menu
+ribbon:ConnectorRightAngleConnector	connect-shapes#style	Right-Angle Connector of a connector's right-click menu
+ribbon:ConnectorStraightConnector	connect-shapes#style	Straight Connector of a connector's right-click menu
+ribbon:ConnectorCurvedConnector	connect-shapes#style	Curved Connector of a connector's right-click menu
+ribbon:ConnectorRerouteFreely	connect-shapes#reroute	Reroute Freely of a connector's right-click menu
+ribbon:ConnectorRerouteAsNeeded	connect-shapes#reroute	Reroute As Needed of a connector's right-click menu
+ribbon:ConnectorRerouteNever	connect-shapes#reroute	Never Reroute of a connector's right-click menu
+ribbon:ConnectorRerouteOnCrossover	connect-shapes#reroute	Reroute on Crossover of a connector's right-click menu
+cmd:window.documentStencil	shapes-window#document-stencil	the Document Stencil switch
+cmd:window.protectDocument	locked-shapes#document	opens Protect Document
+dialog:protect_document	locked-shapes#document	the Protect Document dialog
+cmd:document.protect	locked-shapes#document	sets the boxes
+cmd:document.protection	locked-shapes#document	lists the boxes
+cmd:window.defineStyles	styles	opens Define Styles
+dialog:define_styles	styles	the Define Styles dialog
+dialog:rename_style	styles	the Rename Style dialog
+dialog:style_shape	styles	the Style Shape dialog
+cmd:style.list	styles	lists the styles
+cmd:style.add	styles	adds a style
+cmd:style.set	styles	changes a style
+cmd:style.delete	styles	deletes a style
+cmd:style.apply	styles	gives a style to shapes

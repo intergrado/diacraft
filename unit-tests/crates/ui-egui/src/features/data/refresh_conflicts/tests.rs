@@ -128,3 +128,22 @@ fn keep_all_listed_shapes_leaves_the_conflict_the_pane_does_not_list() {
     assert_eq!(conflicts_of(&app), vec![(second, ON_PAGE_2)], "the shape the pane did not list is still in conflict");
     assert_eq!(shape_ids_of(&app, second).len(), ON_PAGE_2 as usize);
 }
+
+#[test]
+fn the_sentences_of_a_refresh_stay_as_they_were() {
+    let table = [
+        ("delete", ["Deleted 0 shapes.", "Deleted 1 shape.", "Deleted 2 shapes."]),
+        ("keep", ["Kept 0 shapes.", "Kept 1 shape.", "Kept 2 shapes."]),
+        ("unlink", ["Unlinked 0 shapes.", "Unlinked 1 shape.", "Unlinked 2 shapes."]),
+    ];
+    for (action, said) in table {
+        for (settled, words) in said.into_iter().enumerate() {
+            assert_eq!(settled_words(action, settled), words, "{action} {settled}");
+        }
+    }
+    // The line under the list of matching rows counts the rows the shape could have, and shows only when the list is cut.
+    assert_eq!(rows_line(0, 0), None);
+    assert_eq!(rows_line(0, 1).as_deref(), Some("Listed: 0 of 1 row."));
+    assert_eq!(rows_line(1, 2).as_deref(), Some("Listed: 1 of 2 rows."));
+    assert_eq!(rows_line(2, 2), None);
+}

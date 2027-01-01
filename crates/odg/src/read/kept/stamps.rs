@@ -9,7 +9,10 @@ use std::collections::hash_map::Entry;
 use std::fmt::Write as _;
 use std::sync::Arc;
 
-use diacraft_doc::{Cell, FormulaSlot, HeldStyleValue, OdfTextStyle, Passthrough, Row, Stamp, TextGroup, stamp_text_group, stamp_text_row};
+use diacraft_doc::{
+    Cell, EMPTY_TEXT_SECTIONS, FormulaSlot, HeldStyleValue, OdfTextStyle, Passthrough, Row, Sheet, Stamp, TextGroup, empty_text_stamp,
+    stamp_text_group, stamp_text_row,
+};
 
 use crate::error::OdgError;
 use crate::read::styling::styles::{Kind, StyleSet};
@@ -28,6 +31,8 @@ pub(super) enum Of {
     Row,
     /// The stamp of one group of it.
     Group(TextGroup),
+    /// The stamp of the rows that an empty paragraph gives, of both kinds.
+    Empty,
     /// The held values of a run of the text style at this index.
     Run(usize),
     /// The held values of a paragraph of the style at this index, if it names one.
@@ -52,6 +57,30 @@ impl TextStamps {
     /// The stamp of one group of the row ([`stamp_text_group`]).
     pub(super) fn group(&mut self, r: &mut Reader, row: &Row, group: TextGroup) -> Result<Stamp, OdgError> {
         self.stamp(r, row, Some(group), || stamp_text_group(row, group))
+    }
+
+    /// The stamp of the rows of `sheet` that an empty paragraph gives ([`empty_text_stamp`]).
+    pub(in crate::read) fn empty_text(&mut self, r: &mut Reader, sheet: &Sheet) -> Result<Stamp, OdgError> {
+        let sections = sheet.sections.iter().filter(|section| EMPTY_TEXT_SECTIONS.contains(&section.name.as_str()));
+        let rows: Vec<&Row> = sections.flat_map(|section| section.rows.iter()).map(|row| &**row).collect();
+        let bytes: usize = rows.iter().map(|row| long_bytes(row, None)).sum();
+        if bytes == 0 {
+            return Ok(empty_text_stamp(sheet));
+        }
+        let Some(key) = cells_key(rows.iter().flat_map(|row| row.cells.iter()).map(|(name, cell)| (name.as_str(), cell))) else {
+            charge(r, bytes)?;
+            return Ok(empty_text_stamp(sheet));
+        };
+        match self.stamps.entry((Of::Empty, key)) {
+            Entry::Occupied(found) => Ok(*found.get()),
+            Entry::Vacant(slot) => {
+                charge(r, bytes)?;
+                for row in rows {
+                    hold(r, &mut self.held, slot.key().1.len(), Some(row));
+                }
+                Ok(*slot.insert(empty_text_stamp(sheet)))
+            }
+        }
     }
 
     fn stamp(&mut self, r: &mut Reader, row: &Row, group: Option<TextGroup>, make: impl FnOnce() -> Stamp) -> Result<Stamp, OdgError> {
@@ -159,10 +188,11 @@ pub(crate) fn cells_key<'a>(cells: impl IntoIterator<Item = (&'a str, &'a Cell)>
     }
     let mut key = String::new();
     for (name, cell) in cells {
-        if !cell.raw.is_empty() || cell.extra.is_some() {
+        if cell.carries_attributes() || cell.extra.is_some() {
             return None;
         }
         text(&mut key, 'n', name);
+        key.push_str(cell.sign());
         match &cell.formula {
             FormulaSlot::Absent => key.push('a'),
             FormulaSlot::Local(formula) => text(&mut key, 'f', &formula.source),

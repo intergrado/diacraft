@@ -1,3 +1,4 @@
+use super::text_file::{file_of_table, is_connection_file};
 use super::*;
 
 #[test]
@@ -66,6 +67,34 @@ fn a_connection_file_is_never_the_text_file() {
     assert_eq!(text_file_path("ld-a1.csv", ".", Some("ld-a1#csv")).as_deref(), Some("ld-a1.csv"));
     // The folder and the table are the file when the file name is another file's.
     assert_eq!(text_file_path(r"D:\other\x.csv", folder, Some("ld-a1#csv")).as_deref(), Some(csv));
+    // And when it has the same name in another folder.
+    assert_eq!(text_file_path(r"D:\other\ld-a1.csv", folder, Some("ld-a1#csv")).as_deref(), Some(csv));
+}
+
+#[test]
+fn a_file_name_keeps_its_spelling_only_when_it_names_the_very_same_file() {
+    let (folder, table) = (r"C:\lda\", Some("ld-a1#csv"));
+    let made = r"C:\lda\ld-a1.csv";
+    for other in [r"D:\other\ld-a1.csv", r"C:\lda\old\ld-a1.csv", "ld-a1.csv", r"\\host\lda\ld-a1.csv"] {
+        assert_eq!(text_file_path(other, folder, table).as_deref(), Some(made), "{other}");
+    }
+    // The same folder spelled another way, a separator at its end or not, and the letters of a Windows path in either case.
+    for same in ["c:/lda/ld-a1.csv", r"C:\LDA\LD-A1.CSV", r"C:/lda\ld-a1.csv"] {
+        assert_eq!(text_file_path(same, folder, table).as_deref(), Some(same), "{same}");
+    }
+    // A table that keeps its point names the same file.
+    assert_eq!(text_file_path("c:/lda/ld-a1.csv", folder, Some("ld-a1.csv")).as_deref(), Some("c:/lda/ld-a1.csv"));
+    // A share of a network.
+    assert_eq!(text_file_path(r"\\HOST\Share\a.csv", r"\\host\share", Some("a#csv")).as_deref(), Some(r"\\HOST\Share\a.csv"));
+    assert_eq!(text_file_path(r"\\host\share\a.csv", r"\\host\other", Some("a#csv")).as_deref(), Some(r"\\host\other\a.csv"));
+    // The other systems tell the case of letters apart.
+    assert_eq!(text_file_path("/data/a.csv", "/data/", Some("a#csv")).as_deref(), Some("/data/a.csv"));
+    assert_eq!(text_file_path("/Data/a.csv", "/data", Some("a#csv")).as_deref(), Some("/data/a.csv"));
+    assert_eq!(text_file_path("/data/A.csv", "/data", Some("a#csv")).as_deref(), Some("/data/a.csv"));
+    // A name with no folder beside a data source of this folder, and the root of a drive and of a system.
+    assert_eq!(text_file_path("ld-a1.csv", ".", table).as_deref(), Some("ld-a1.csv"));
+    assert_eq!(text_file_path(r"c:\a.csv", r"C:\", Some("a#csv")).as_deref(), Some(r"c:\a.csv"));
+    assert_eq!(text_file_path("/a.csv", "/", Some("a#csv")).as_deref(), Some("/a.csv"));
 }
 
 #[test]

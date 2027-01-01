@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 
 use crate::snapshot;
 use crate::stencil::store::stencil_open::Dir;
+use diacraft_engine::draw::worked::Worked;
 use vectors::{KEYS, VECTORS};
 
 const MM: f64 = 25.4;
@@ -82,7 +83,7 @@ fn evaluate(s: &mut Session, id: u32, formula: &str) -> Value {
 fn member_words(s: &Session, id: u32, place: usize) -> String {
     let doc = s.document().unwrap();
     let at = doc.find_shape(Owner::Page(page(s)), id).unwrap().child(u32::try_from(place).unwrap());
-    shown_parts_with(&Resolver::new(doc), &at)
+    shown_parts_with(&Worked::new(doc), &at)
         .iter()
         .map(|part| match part {
             TextPart::Chars(text) => text.to_string(),

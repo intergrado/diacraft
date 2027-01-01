@@ -62,3 +62,13 @@ pub fn page_paper_size(doc: &Document, page: PageId) -> Option<(f64, f64)> {
     let (w, h) = (cx.num(&sheet, "PageWidth") * s, cx.num(&sheet, "PageHeight") * s);
     (w.is_finite() && h.is_finite() && w > 0.0 && h > 0.0).then_some((w, h))
 }
+
+/// `PageScale` over `DrawingScale` of the page `page`, each read as 1 when missing, zero, negative or not a number.
+pub(crate) fn page_scale(cx: &Cx<'_, '_>, page: &SheetRef) -> f64 {
+    let positive = |name: &str| {
+        let n = cx.num(page, name);
+        if n.is_finite() && n > 0.0 { n } else { 1.0 }
+    };
+    let s = positive("PageScale") / positive("DrawingScale");
+    if s.is_finite() && s > 0.0 { s } else { 1.0 }
+}

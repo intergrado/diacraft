@@ -6,13 +6,17 @@ fn item(lo: P, hi: P) -> Item {
     Item {
         id: 1,
         kind: Kind::Shape,
+        is_group: false,
         open_line: false,
         corners: [lo, (hi.0, lo.1), hi, (lo.0, hi.1)],
         frame: (lo, hi),
         turned: false,
         in_turned_group: false,
+        groups_turn: Default::default(),
         rotate_locked: false,
         size_locks: Default::default(),
+        guards: Default::default(),
+        end_locks: [false, false],
         no_obj_handles: false,
         no_align_box: false,
         pin: ((lo.0 + hi.0) / 2.0, (lo.1 + hi.1) / 2.0),
@@ -23,13 +27,26 @@ fn item(lo: P, hi: P) -> Item {
         degrees: 0.0,
         outline: Vec::new(),
         painted: Vec::new(),
+        filled: Vec::new(),
+        curves: Vec::new(),
+        more: Vec::new(),
+        own_blocks: 0,
         inks: Vec::new(),
+        fill_shows: Default::default(),
+        dress: crate::edit::scene::Dress::UNREAD,
+        said: None,
         hidden: false,
         text_blocks: Vec::new(),
         ends: None,
         glue: [None, None],
         bounds: (lo, hi),
+        resizing: Default::default(),
     }
+}
+
+/// The box round `items`, grown by `margin`, as the combined box of several shapes is drawn.
+fn combined_box(items: &[&Item], margin: f64) -> Option<(P, P)> {
+    grown(SetFrame::of(items.iter().copied())?.joint, margin)
 }
 
 /// The combined box takes in every item and is grown by the margin on each side; nothing selected, or a box that is not a number, has none.

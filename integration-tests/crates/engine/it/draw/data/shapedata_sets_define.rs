@@ -247,3 +247,62 @@ fn the_steps_of_the_window_are_named_as_the_reference_names_them() {
     run(&mut s, "shapedata.set_delete", json!({"name": "FromShape"}));
     assert_eq!(undo_label(&mut s), "Data Set Delete");
 }
+
+/// A set made from a Date field `Day`, applied to two shapes; the second has a field of its own, `Mine`, too.
+fn dates_on_two_shapes() -> (Session, u32, u32) {
+    let mut s = blank_session();
+    let (a, b, c) = (shape(&mut s), shape(&mut s), shape(&mut s));
+    define(&mut s, a, json!([{"label": "Day", "name": "Day", "type": "date"}]));
+    add_from(&mut s, "Dates", a);
+    apply(&mut s, &["Dates"], &[b, c]);
+    define(&mut s, c, json!([{"row": "Day"}, {"label": "Mine", "name": "Mine", "value": "x", "prompt": "Own"}]));
+    (s, b, c)
+}
+
+/// A language the set's change takes away is taken from the shapes too: each is left as a shape the set is applied to anew, and a cell the change did not touch keeps the shape's own value.
+#[test]
+fn a_cleared_language_reaches_the_shapes_the_set_was_applied_to() {
+    let (mut s, b, c) = dates_on_two_shapes();
+    define(&mut s, b, json!([{"row": "Day", "prompt": "Mine"}]));
+    run(&mut s, "shapedata.set_define", json!({"name": "Dates", "fields": [{"row": "Day", "lang_id": "de-DE"}]}));
+    for id in [b, c] {
+        assert_eq!(value_of(&s, id, "Day", "LangID").as_deref(), Some("de-DE"), "the language reaches shape {id}");
+    }
+    // A tag no language number is paired with: the set holds no language after it.
+    run(&mut s, "shapedata.set_define", json!({"name": "Dates", "fields": [{"row": "Day", "lang_id": "tlh"}]}));
+    assert!(sets(&mut s)[0]["fields"][0]["lang_id"].is_null(), "the set holds no language");
+    let anew = shape(&mut s);
+    apply(&mut s, &["Dates"], &[anew]);
+    assert_eq!(value_of(&s, anew, "Day", "LangID"), None, "a shape the set is applied to anew has no language cell");
+    for id in [b, c] {
+        assert_eq!(value_of(&s, id, "Day", "LangID"), None, "shape {id} is left as one the set is applied to anew");
+    }
+    assert_eq!(value_of(&s, b, "Day", "Prompt").as_deref(), Some("Mine"), "a cell the change did not touch keeps the shape's own value");
+    assert_eq!(value_of(&s, c, "Mine", "Value").as_deref(), Some("x"), "a field of the shape's own stays");
+    check_session(&s).unwrap();
+}
+
+/// A format, a prompt, a sort key and a label that the set's change empties are emptied on the shapes too.
+#[test]
+fn a_cleared_format_prompt_sort_key_and_label_reach_the_shapes() {
+    let (mut s, b, c) = dates_on_two_shapes();
+    let set = json!({"row": "Day", "label": "When", "format": "{{d MMMM yyyy}}", "prompt": "From the set", "sort_key": "2"});
+    run(&mut s, "shapedata.set_define", json!({"name": "Dates", "fields": [set]}));
+    for id in [b, c] {
+        for (name, want) in [("Label", "When"), ("Format", "{{d MMMM yyyy}}"), ("Prompt", "From the set"), ("SortKey", "2")] {
+            assert_eq!(value_of(&s, id, "Day", name).as_deref(), Some(want), "{name} of shape {id}");
+        }
+    }
+    run(
+        &mut s,
+        "shapedata.set_define",
+        json!({"name": "Dates", "fields": [{"row": "Day", "label": "", "format": "", "prompt": "", "sort_key": ""}]}),
+    );
+    for id in [b, c] {
+        for (name, want) in [("Label", "Day"), ("Format", ""), ("Prompt", ""), ("SortKey", "")] {
+            assert_eq!(value_of(&s, id, "Day", name).as_deref(), Some(want), "{name} of shape {id} after it was cleared");
+        }
+    }
+    assert_eq!(value_of(&s, c, "Mine", "Prompt").as_deref(), Some("Own"), "a field of the shape's own stays");
+    check_session(&s).unwrap();
+}

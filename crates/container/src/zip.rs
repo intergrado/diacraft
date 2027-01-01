@@ -1,5 +1,6 @@
 //! The ZIP layer: reading an archive and writing one.
 
+pub mod deflate;
 pub mod inflate;
 
 pub(crate) mod dir;

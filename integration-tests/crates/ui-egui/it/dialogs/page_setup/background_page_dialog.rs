@@ -1,7 +1,7 @@
 //! Insert › New Page › **Background Page...** opens Page Setup on Page Properties for a background page that is not made yet.
-//! The dialog shows Type Background, the name Background-N (the first N no page is called by), the background None, the drawing's units and a quiet,
-//! clear "Open page in new window" box; OK adds the page with what the draft holds, in one undo step, and Cancel and Esc add nothing. `page.add` itself, from a script, never opens a
-//! dialog. The fixture is a US drawing (inches), so the units are pinned.
+//! The dialog shows Type Background, the name Background-N (the first N no page is called by), the background None, the drawing's units and a clear
+//! "Open page in new window" box; OK adds the page with what the draft holds, in one undo step, and Cancel and Esc add nothing. With the box ticked OK shows
+//! the page in a new window of the drawing. `page.add` itself, from a script, never opens a dialog. The fixture is a US drawing (inches), so the units are pinned.
 
 use egui::accesskit::Toggled;
 use egui::{Key, Modifiers, Rect};
@@ -75,15 +75,54 @@ fn background_page_opens_page_setup_on_page_properties_for_a_new_background_page
     assert_eq!(d["background"], Value::Null, "the background is None");
     assert_eq!(d["units"], "Inches", "a US drawing: the units of the page on view, fractional inches");
     assert_eq!(d["newWindow"], false);
-    // What a person sees: the Name box holds the name, Background is the Type chosen, the Background box reads None, and the new-window box is quiet and clear.
+    // What a person sees: the Name box holds the name, Background is the Type chosen, the Background box reads None, and the new-window box is live and clear.
     assert_eq!(w.get_by_role_and_label(egui::accesskit::Role::TextInput, "Page name").value().as_deref(), Some("Background-1"));
     assert!(is_enabled(&w, "pagesetup.type.background") && is_enabled(&w, "pagesetup.type.foreground"));
     assert_eq!(w.get_by_role_and_label(egui::accesskit::Role::ComboBox, "Background page").value().as_deref(), Some("None"));
     assert_eq!(w.get_by_role_and_label(egui::accesskit::Role::ComboBox, "Measurement units").value().as_deref(), Some("Inches"));
-    assert!(!is_enabled(&w, "pagesetup.new_window"), "one drawing window: the box is quiet");
+    assert!(is_enabled(&w, "pagesetup.new_window"), "New Window can run: the box is live");
     let new_window = w.get_by_role_and_label(egui::accesskit::Role::CheckBox, "Open page in new window");
     assert_eq!(new_window.accesskit_node().toggled(), Some(Toggled::False), "and clear");
     assert_eq!(w.state().ui_panics(), 0);
+}
+
+/// The pages the windows of the drawing show, each with whether it is the window in front.
+fn windows(w: &Window) -> Vec<(u64, bool)> {
+    let views = w.state().window_state()["views"].clone();
+    views["list"].as_array().unwrap().iter().map(|v| (v["page"].as_u64().unwrap(), v["shown"].as_bool().unwrap())).collect()
+}
+
+/// With "Open page in new window" ticked, OK makes the page and shows it in a window of its own; the window the dialog was opened in keeps its page.
+#[test]
+fn open_page_in_new_window_shows_the_new_page_in_a_window_of_its_own() {
+    let mut w = opened();
+    let steps = undo_steps(&w);
+    press(&mut w, "pagesetup.new_window");
+    w.rest();
+    assert_eq!(draft(&w)["newWindow"], true, "the box is ticked");
+    press(&mut w, "pagesetup.ok");
+    w.rest();
+    assert_eq!(windows(&w), [(1, false), (2, true)]);
+    assert_eq!(undo_steps(&w), steps + 1, "the page is one undo step, and a window is none");
+    assert_eq!(w.state().ui_panics(), 0);
+}
+
+/// With as many windows open as a drawing may have, the box is greyed and OK shows the page in the window in front.
+#[test]
+fn the_new_window_box_is_greyed_with_the_most_windows_open() {
+    let mut w = drawing_window([1280.0, 900.0]);
+    for _ in 1..8 {
+        run_command(&mut w, "window.newView", json!({}));
+    }
+    background_page_item(&mut w);
+    assert!(!is_enabled(&w, "pagesetup.new_window"));
+    let greyed = w.get_by_role_and_label(egui::accesskit::Role::CheckBox, "Open page in new window");
+    assert_eq!(greyed.accesskit_node().description().as_deref(), Some("8 windows of this drawing are open, and that is the most: close one first."));
+    press(&mut w, "pagesetup.ok");
+    w.rest();
+    let windows = windows(&w);
+    assert_eq!(windows.len(), 8, "no window was added");
+    assert_eq!(windows.iter().filter(|(page, _)| *page == 2).collect::<Vec<_>>(), [&(2, true)]);
 }
 
 /// Cancel adds nothing, and so does Esc; no undo step is made.

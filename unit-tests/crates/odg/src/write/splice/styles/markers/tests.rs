@@ -69,9 +69,9 @@ fn the_width_is_the_spread_times_the_class_base_plus_the_weight() {
     // Number 13, class 2, 0.75 pt: 2 x (2.52 + 0.75) = 6.54 pt. Class 4: 2 x (3.96 + 0.75) = 9.42 pt.
     close(w(13, 2, 0.75), 6.54);
     close(w(13, 4, 0.75), 9.42);
-    // 34 is 22's box, 2.24 x 3.27; 35 is 1.5 x 3.27; 34 at size 3: 2.24 x 3.99; 8 is 4's box, 2 x 3.27.
+    // 34 is 22's box, 2.24 x 3.27; 35 is 1.65 x 3.27; 34 at size 3: 2.24 x 3.99; 8 is 4's box, 2 x 3.27.
     close(w(34, 2, 0.75), 7.3248);
-    close(w(35, 2, 0.75), 4.905);
+    close(w(35, 2, 0.75), 5.3955);
     close(w(34, 3, 0.75), 8.9376);
     close(w(8, 2, 0.75), 6.54);
     close(w(44, 2, 0.75), 6.54);
@@ -89,6 +89,18 @@ fn the_width_is_the_spread_times_the_class_base_plus_the_weight() {
 }
 
 #[test]
+fn the_short_diamonds_marker_is_defined_from_its_name_and_no_cell_number_stands_for_it() {
+    let name = "DiaCraft_20_end_20_254_20_short";
+    let key = key_of(name).expect("a marker of DiaCraft's own");
+    assert_eq!(Def::Marker(key).name(), name);
+    // A cell's number is at most 1000, and this one is the code's own.
+    assert!(key.number > 1000, "{}", key.number);
+    let mut steps = 0;
+    let made = element(key, &art(key, &mut steps).unwrap(), "draw", "svg", "");
+    assert!(made.contains(&format!("draw:name=\"{name}\" draw:display-name=\"DiaCraft end 254 short\"")), "{made}");
+}
+
+#[test]
 fn every_number_has_a_plan_and_art_in_the_box_of_its_spread() {
     let mut steps = 0;
     for n in 1..=45 {
@@ -98,7 +110,7 @@ fn every_number_has_a_plan_and_art_in_the_box_of_its_spread() {
         let view: Vec<f64> = a.view_box.split(' ').map(|v| v.parse().unwrap()).collect();
         // The width of the box is the spread, in thousandths of `S`, and the marker's width is that many thousandths of `S`.
         assert!((view[2] / 1000.0 * 3.27 - p.width).abs() < 0.005, "{n}: {} against {}", view[2], p.width);
-        assert_eq!(a.centred, matches!(n, 9 | 10 | 11 | 20 | 21 | 42), "{n}");
+        assert_eq!(a.centred, matches!(n, 9 | 10 | 11 | 20 | 21), "{n}");
     }
     assert!(steps > 0);
 }

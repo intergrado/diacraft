@@ -13,6 +13,7 @@ pub(crate) mod flat;
 mod manifest;
 mod manifest_read;
 mod odf_judge;
+pub(crate) mod old_body;
 mod opened;
 pub(crate) mod picturetype;
 mod steps;
@@ -48,7 +49,7 @@ pub(crate) const TEMPLATE_MEDIA_TYPE: &str = "application/vnd.oasis.opendocument
 pub(crate) const TREE_PARTS: [&str; 2] = ["content.xml", "styles.xml"];
 
 /// The files a drawing's reader reads whatever the drawing holds.
-const ALWAYS_READ: [&str; 5] = ["content.xml", "styles.xml", "meta.xml", "settings.xml", crate::ext::docfile::PATH];
+pub(crate) const ALWAYS_READ: [&str; 5] = ["content.xml", "styles.xml", "meta.xml", "settings.xml", crate::ext::docfile::PATH];
 
 /// The namespace of the Basic libraries' declarations (`ooo:libraries`, `ooo:library-embedded`).
 const OOO: &str = "http://openoffice.org/2004/office";
@@ -903,12 +904,11 @@ fn declares_only_empty_libraries(script: &El, scopes: &ns::Scopes<'_>) -> bool {
     libraries
 }
 
-/// The package in `bytes` written again with every entry copied as it is: its compressed bytes, method, flags, extra fields, dates
-/// and attributes, in the order the entries lie in the file, which keeps `mimetype` at byte 0 when it was there. The package is read
-/// first as far as [`Package::read`] reads it before it inflates the entries (steps 1 to 4), so an encrypted package, or one that is not a
-/// drawing, is refused and nothing is written; no entry but the manifest and `mimetype` is inflated. An entry whose headers cannot be kept
-/// as they are is copied under headers written anew from its row (the container's rule), and the file is then not byte for byte the same,
-/// though every entry's bytes are.
+/// The package in `bytes` written again with every entry copied as it is: its compressed bytes, method, flags, extra fields, dates and
+/// attributes, in the order the entries lie in the file, which keeps `mimetype` at byte 0 when it was there. The package is read first as far as
+/// [`Package::read`] reads it before it inflates the entries (steps 1 to 4), so an encrypted package, or one that is not a drawing, is refused and
+/// nothing is written; no entry but the manifest and `mimetype` is inflated. An entry whose headers cannot be kept as they are is copied under
+/// headers written anew from its row (the container's rule), and the file is then not byte for byte the same, though every entry's bytes are.
 pub fn copy_unchanged(bytes: &[u8], limits: &Limits) -> Result<Vec<u8>, OdgError> {
     copy_unchanged_counted(bytes, limits, &mut Work::default())
 }

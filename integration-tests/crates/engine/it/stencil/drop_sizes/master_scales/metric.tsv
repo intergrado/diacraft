@@ -1,0 +1,281 @@
+master	scale it should hold (paper : real)	DiaCraft today	size on paper, mm	real size, mm
+alarm-access-control.biometric-access	no scale (1:1)	1:50	10.00 x 10.00	-
+alarm-access-control.camera-with-card-reader	no scale (1:1)	1:50	10.00 x 12.00	-
+alarm-access-control.camera-with-intercom	no scale (1:1)	1:50	10.00 x 12.00	-
+alarm-access-control.camera-with-keypad	no scale (1:1)	1:50	10.00 x 12.00	-
+alarm-access-control.card-access	no scale (1:1)	1:50	10.00 x 10.00	-
+alarm-access-control.card-reader-with-keypad	no scale (1:1)	1:50	10.00 x 12.00	-
+alarm-access-control.card-reader-with-time	no scale (1:1)	1:50	10.00 x 12.00	-
+alarm-access-control.electronic-lock	no scale (1:1)	1:50	10.00 x 10.00	-
+alarm-access-control.exit-device	no scale (1:1)	1:50	20.00 x 5.00	-
+alarm-access-control.keypad-device	no scale (1:1)	1:50	10.00 x 10.00	-
+alarm-access-control.revolving-door	no scale (1:1)	1:50	10.00 x 10.00	-
+alarm-access-control.security-window-screen	no scale (1:1)	1:50	10.00 x 10.00	-
+alarm-access-control.traffic-arm	no scale (1:1)	1:50	20.00 x 10.00	-
+alarm-access-control.turnstile	no scale (1:1)	1:50	10.00 x 10.00	-
+alarm-access-control.vehicle-loop-detector	no scale (1:1)	1:50	15.00 x 10.00	-
+crime-scene-evidence.baseball-bat	2.3825 mm : 304.8 mm (3/32 in = 1 ft)	1:48	16.68 x 16.68	2134 x 2134
+crime-scene-evidence.blood-pool-large	2.3825 mm : 304.8 mm (3/32 in = 1 ft)	1:48	16.68 x 16.68	2134 x 2134
+crime-scene-evidence.blood-pool-small	2.3825 mm : 304.8 mm (3/32 in = 1 ft)	1:48	16.68 x 16.68	2134 x 2134
+crime-scene-evidence.blood-trail	2.3825 mm : 304.8 mm (3/32 in = 1 ft)	1:48	16.68 x 16.68	2134 x 2134
+crime-scene-evidence.bullet-entrance	2.3825 mm : 304.8 mm (3/32 in = 1 ft)	1:48	16.68 x 16.68	2134 x 2134
+crime-scene-evidence.bullet-exit	2.3825 mm : 304.8 mm (3/32 in = 1 ft)	1:48	16.68 x 16.68	2134 x 2134
+crime-scene-evidence.camera	25.4 mm : 6096 mm (1 in = 20 ft)	1:48	5.08 x 7.62	1219 x 1829
+crime-scene-evidence.claw-hammer	2.3825 mm : 304.8 mm (3/32 in = 1 ft)	1:48	16.68 x 16.68	2134 x 2134
+crime-scene-evidence.cleaver	2.3825 mm : 304.8 mm (3/32 in = 1 ft)	1:48	16.68 x 16.68	2134 x 2134
+crime-scene-evidence.compass	no scale (1:1)	1:48	6.35 x 6.35	-
+crime-scene-evidence.crowbar	2.3825 mm : 304.8 mm (3/32 in = 1 ft)	1:48	16.68 x 16.68	2134 x 2134
+crime-scene-evidence.hatchet	2.3825 mm : 304.8 mm (3/32 in = 1 ft)	1:48	16.68 x 16.68	2134 x 2134
+crime-scene-evidence.ice-pick	2.3825 mm : 304.8 mm (3/32 in = 1 ft)	1:48	16.68 x 16.68	2134 x 2134
+crime-scene-evidence.large-knife	2.3825 mm : 304.8 mm (3/32 in = 1 ft)	1:48	16.68 x 16.68	2134 x 2134
+crime-scene-evidence.link-chain	2.3825 mm : 304.8 mm (3/32 in = 1 ft)	1:48	16.68 x 16.68	2134 x 2134
+crime-scene-evidence.long-knife	2.3825 mm : 304.8 mm (3/32 in = 1 ft)	1:48	16.68 x 16.68	2134 x 2134
+crime-scene-evidence.men-s-left	2.3825 mm : 304.8 mm (3/32 in = 1 ft)	1:48	16.68 x 16.68	2134 x 2134
+crime-scene-evidence.men-s-right	2.3825 mm : 304.8 mm (3/32 in = 1 ft)	1:48	16.68 x 16.68	2134 x 2134
+crime-scene-evidence.men-s-tracks	2.3825 mm : 304.8 mm (3/32 in = 1 ft)	1:48	16.68 x 16.68	2134 x 2134
+crime-scene-evidence.numchuks	2.3825 mm : 304.8 mm (3/32 in = 1 ft)	1:48	16.68 x 16.68	2134 x 2134
+crime-scene-evidence.pistol	2.3825 mm : 304.8 mm (3/32 in = 1 ft)	1:48	16.68 x 16.68	2134 x 2134
+crime-scene-evidence.pistol-clip	2.3825 mm : 304.8 mm (3/32 in = 1 ft)	1:48	16.68 x 16.68	2134 x 2134
+crime-scene-evidence.reference-point	2.3825 mm : 304.8 mm (3/32 in = 1 ft)	1:48	4.77 x 4.77	610 x 610
+crime-scene-evidence.revolver	2.3825 mm : 304.8 mm (3/32 in = 1 ft)	1:48	16.68 x 16.68	2134 x 2134
+crime-scene-evidence.rifle	2.3825 mm : 304.8 mm (3/32 in = 1 ft)	1:48	16.68 x 16.68	2134 x 2134
+crime-scene-evidence.sawed-off-shotgun	2.3825 mm : 304.8 mm (3/32 in = 1 ft)	1:48	16.68 x 16.68	2134 x 2134
+crime-scene-evidence.screwdriver	2.3825 mm : 304.8 mm (3/32 in = 1 ft)	1:48	16.68 x 16.68	2134 x 2134
+crime-scene-evidence.shell-casing	2.3825 mm : 304.8 mm (3/32 in = 1 ft)	1:48	16.68 x 16.68	2134 x 2134
+crime-scene-evidence.short-knife	2.3825 mm : 304.8 mm (3/32 in = 1 ft)	1:48	16.68 x 16.68	2134 x 2134
+crime-scene-evidence.shotgun	2.3825 mm : 304.8 mm (3/32 in = 1 ft)	1:48	16.68 x 16.68	2134 x 2134
+crime-scene-evidence.women-s-left	2.3825 mm : 304.8 mm (3/32 in = 1 ft)	1:48	16.68 x 16.68	2134 x 2134
+crime-scene-evidence.women-s-right	2.3825 mm : 304.8 mm (3/32 in = 1 ft)	1:48	16.68 x 16.68	2134 x 2134
+crime-scene-evidence.women-s-tracks	2.3825 mm : 304.8 mm (3/32 in = 1 ft)	1:48	16.68 x 16.68	2134 x 2134
+crime-scene-indoor.compass	no scale (1:1)	1:48	12.70 x 12.70	-
+crime-scene-indoor.dimension-line	35.4 mm : 6096 mm	1:48	26.55 x 4.42	4572 x 762
+crime-scene-indoor.lamp-side	2.3825 mm : 304.8 mm (3/32 in = 1 ft)	1:48	3.57 x 5.96	457 x 762
+crime-scene-indoor.reference-point	2.3825 mm : 304.8 mm (3/32 in = 1 ft)	1:48	4.77 x 4.77	610 x 610
+crime-scene-indoor.scale-label	25.4 mm : 6096 mm (1 in = 20 ft)	1:48	31.75 x 2.54	7620 x 610
+crime-scene-indoor.scale-symbol	25.4 mm : 6096 mm (1 in = 20 ft)	1:48	25.40 x 2.54	6096 x 610
+crime-scene-indoor.telephone	2.3825 mm : 304.8 mm (3/32 in = 1 ft)	1:48	2.53 x 3.38	324 x 432
+crime-scene-indoor.text-block	no scale (1:1)	1:48	69.85 x 7.41	-
+crime-scene-indoor.title-block	no scale (1:1)	1:48	69.85 x 26.45	-
+crime-scene-indoor.window	6.25 mm : 304.8 mm	1:48	15.62 x 3.12	762 x 152
+crime-scene-outdoor.compass	no scale (1:1)	1:239	12.70 x 12.70	-
+crime-scene-outdoor.reference-point	2.3825 mm : 304.8 mm (3/32 in = 1 ft)	1:240	4.76 x 4.76	610 x 610
+crime-scene-outdoor.text-block	no scale (1:1)	1:239	107.95 x 7.94	-
+crime-scene-outdoor.title-block	no scale (1:1)	1:239	50.80 x 25.40	-
+electrical-telecom.1-wire	no scale (1:1)	1:50	300.00 x 0.20	-
+electrical-telecom.2-wire	no scale (1:1)	1:50	300.00 x 0.20	-
+electrical-telecom.3-wire	no scale (1:1)	1:50	300.00 x 0.20	-
+electrical-telecom.4-wire	no scale (1:1)	1:50	300.00 x 0.20	-
+electrical-telecom.ceiling-fan	no scale (1:1)	1:50	5.00 x 5.00	-
+electrical-telecom.detector	no scale (1:1)	1:50	5.00 x 5.00	-
+electrical-telecom.dimmer-switch	no scale (1:1)	1:50	12.00 x 12.00	-
+electrical-telecom.down-lighter	no scale (1:1)	1:50	12.00 x 8.00	-
+electrical-telecom.emerg-light	no scale (1:1)	1:50	5.00 x 5.00	-
+electrical-telecom.emerg-sign	no scale (1:1)	1:50	12.00 x 5.00	-
+electrical-telecom.encl-ceiling-lum	no scale (1:1)	1:50	5.00 x 5.00	-
+electrical-telecom.fire-alarm	no scale (1:1)	1:50	5.00 x 5.00	-
+electrical-telecom.ground	no scale (1:1)	1:50	10.00 x 4.00	-
+electrical-telecom.hold-open-unit	no scale (1:1)	1:50	5.00 x 5.00	-
+electrical-telecom.lum-ceiling-mount	no scale (1:1)	1:50	5.00 x 5.00	-
+electrical-telecom.main-control	no scale (1:1)	1:50	10.00 x 7.50	-
+electrical-telecom.outdoor-lighting	no scale (1:1)	1:50	5.00 x 5.00	-
+electrical-telecom.pull-cord-switch	no scale (1:1)	1:50	12.00 x 12.95	-
+electrical-telecom.socket-outlet	no scale (1:1)	1:50	10.00 x 5.00	-
+electrical-telecom.stereo-outlet	no scale (1:1)	1:50	15.00 x 12.00	-
+electrical-telecom.switches	no scale (1:1)	1:50	5.00 x 5.00	-
+electrical-telecom.telephone-outlet	no scale (1:1)	1:50	15.00 x 12.00	-
+electrical-telecom.television-outlet	no scale (1:1)	1:50	15.00 x 12.00	-
+electrical-telecom.thermostat	no scale (1:1)	1:50	7.00 x 7.00	-
+electrical-telecom.wall-light	no scale (1:1)	1:50	5.00 x 10.00	-
+hvac-equipment.access-door	no scale (1:1)	1:50	10.00 x 2.50	-
+hvac-equipment.air-filter	no scale (1:1)	1:50	10.00 x 10.00	-
+hvac-equipment.axial-fan	no scale (1:1)	1:50	10.00 x 10.00	-
+hvac-equipment.centrifugal-fan	no scale (1:1)	1:50	11.50 x 11.50	-
+hvac-equipment.centrifugal-pump	no scale (1:1)	1:50	10.00 x 10.00	-
+hvac-equipment.chiller	no scale (1:1)	1:50	20.00 x 10.00	-
+hvac-equipment.condenser-1	no scale (1:1)	1:50	15.00 x 15.00	-
+hvac-equipment.condenser-2	no scale (1:1)	1:50	30.00 x 10.00	-
+hvac-equipment.drier	no scale (1:1)	1:50	20.00 x 10.00	-
+hvac-equipment.fan-blades	no scale (1:1)	1:50	8.00 x 2.00	-
+hvac-equipment.moisture-eliminator	no scale (1:1)	1:50	10.00 x 10.00	-
+hvac-equipment.pipe-coil	no scale (1:1)	1:50	10.00 x 10.00	-
+hvac-equipment.propeller-fan	no scale (1:1)	1:50	2.00 x 5.00	-
+hvac-equipment.pump	no scale (1:1)	1:50	10.00 x 10.00	-
+hvac-equipment.reciprocating-pump	no scale (1:1)	1:50	10.00 x 10.00	-
+hvac-equipment.refrigerant-receiver	no scale (1:1)	1:50	10.00 x 15.00	-
+hvac-equipment.rotary-pump	no scale (1:1)	1:50	10.00 x 10.00	-
+hvac-equipment.screw-pump	no scale (1:1)	1:50	20.00 x 10.00	-
+hvac-equipment.silencer	no scale (1:1)	1:50	10.00 x 10.00	-
+initiation-annunciation.audio-device	no scale (1:1)	1:50	10.00 x 10.00	-
+initiation-annunciation.control-panel	no scale (1:1)	1:50	10.00 x 10.00	-
+initiation-annunciation.cpu	no scale (1:1)	1:50	10.00 x 20.00	-
+initiation-annunciation.document-destroyer	no scale (1:1)	1:50	20.00 x 10.00	-
+initiation-annunciation.intercom	no scale (1:1)	1:50	10.00 x 10.00	-
+initiation-annunciation.keyboard	no scale (1:1)	1:50	25.00 x 10.00	-
+initiation-annunciation.multiplex-panel	no scale (1:1)	1:50	10.00 x 10.00	-
+initiation-annunciation.printer	no scale (1:1)	1:50	20.00 x 10.00	-
+initiation-annunciation.two-way-radio	no scale (1:1)	1:50	10.00 x 10.00	-
+irrigation.controller	no scale (1:1)	1:200	7.50 x 7.50	-
+irrigation.drip-line	no scale (1:1)	1:200	30.00 x 0.00	-
+irrigation.hose-bib	no scale (1:1)	1:200	11.00 x 5.00	-
+irrigation.lateral-line	no scale (1:1)	1:200	25.00 x 0.00	-
+irrigation.main-line	no scale (1:1)	1:200	25.00 x 0.00	-
+irrigation.valve	no scale (1:1)	1:200	7.50 x 7.50	-
+irrigation.valve-key-symbol	no scale (1:1)	1:200	7.50 x 7.50	-
+irrigation.water-meter	no scale (1:1)	1:200	7.50 x 7.50	-
+office-equipment-classic.monitor	no scale (1:1)	1:100	196.06 x 511.45 on a page of any scale (its size is in drawing units)	196 x 511
+office-equipment-classic.power-point	no scale (1:1)	1:100	10.00 x 5.00	-
+office-equipment-classic.switch	no scale (1:1)	1:100	5.00 x 5.00	-
+office-equipment-classic.telephone-jack	no scale (1:1)	1:100	15.00 x 12.00	-
+pipes-1.access-points	no scale (1:1)	1:50	4.00 x 4.00	-
+pipes-1.anchor	no scale (1:1)	1:50	20.00 x 10.00	-
+pipes-1.basic-support	no scale (1:1)	1:50	20.00 x 10.00	-
+pipes-1.bellows	no scale (1:1)	1:50	20.00 x 5.00	-
+pipes-1.capillary-line	no scale (1:1)	1:50	20.00 x 1.33	-
+pipes-1.cross	no scale (1:1)	1:50	20.00 x 2.00	-
+pipes-1.crossings	no scale (1:1)	1:50	20.00 x 0.00	-
+pipes-1.double-branch	no scale (1:1)	1:50	20.00 x 5.00	-
+pipes-1.elbow-45	no scale (1:1)	1:50	13.00 x 8.00	-
+pipes-1.elbow-90	no scale (1:1)	1:50	10.00 x 10.42	-
+pipes-1.electric-line	no scale (1:1)	1:50	20.00 x 1.05	-
+pipes-1.electrical-device	no scale (1:1)	1:50	20.00 x 5.00	-
+pipes-1.expansion-loop	no scale (1:1)	1:50	20.00 x 5.00	-
+pipes-1.flexibility-provision	no scale (1:1)	1:50	20.00 x 5.00	-
+pipes-1.flexible-hose	no scale (1:1)	1:50	20.00 x 5.00	-
+pipes-1.flow-restrictor	no scale (1:1)	1:50	20.00 x 5.00	-
+pipes-1.guide-1	no scale (1:1)	1:50	20.00 x 10.00	-
+pipes-1.guide-2	no scale (1:1)	1:50	20.00 x 10.00	-
+pipes-1.hangers	no scale (1:1)	1:50	20.00 x 5.00	-
+pipes-1.heated-or-cooled	no scale (1:1)	1:50	20.00 x 1.18	-
+pipes-1.hydraulic-line	no scale (1:1)	1:50	20.00 x 1.33	-
+pipes-1.indication-of-flow	no scale (1:1)	1:50	20.00 x 5.00	-
+pipes-1.internal-connection	no scale (1:1)	1:50	20.00 x 1.82	-
+pipes-1.jacketed	no scale (1:1)	1:50	20.00 x 5.00	-
+pipes-1.junctions	no scale (1:1)	1:50	20.00 x 5.00	-
+pipes-1.lagged	no scale (1:1)	1:50	20.00 x 5.00	-
+pipes-1.mechanical-linkage	no scale (1:1)	1:50	20.00 x 1.60	-
+pipes-1.pipe-bore-change	no scale (1:1)	1:50	20.00 x 5.00	-
+pipes-1.pneumatic-line	no scale (1:1)	1:50	20.00 x 1.33	-
+pipes-1.reducer	no scale (1:1)	1:50	20.00 x 5.00	-
+pipes-1.rotary-motion	no scale (1:1)	1:50	20.00 x 2.50	-
+pipes-1.route-radiation	no scale (1:1)	1:50	20.00 x 1.67	-
+pipes-1.signal-line	no scale (1:1)	1:50	20.00 x 1.43	-
+pipes-1.sleeve-extension	no scale (1:1)	1:50	20.00 x 2.50	-
+pipes-1.sleeved	no scale (1:1)	1:50	20.00 x 5.00	-
+pipes-1.spray-device	no scale (1:1)	1:50	20.00 x 5.00	-
+pipes-1.stirring-fan	no scale (1:1)	1:50	10.00 x 5.00	-
+pipes-1.stopper	no scale (1:1)	1:50	20.00 x 10.00	-
+pipes-1.supports-anchor	no scale (1:1)	1:50	20.00 x 5.00	-
+pipes-1.traps	no scale (1:1)	1:50	10.00 x 10.00	-
+pipes-1.vibratory-device	no scale (1:1)	1:50	20.00 x 3.33	-
+pipes-1.weight-device	no scale (1:1)	1:50	10.00 x 10.00	-
+pipes-2.bell-mouth	no scale (1:1)	1:50	20.00 x 5.00	-
+pipes-2.bursting-disc	no scale (1:1)	1:50	20.00 x 3.33	-
+pipes-2.butt-welds	no scale (1:1)	1:50	20.00 x 5.00	-
+pipes-2.drain-silencer	no scale (1:1)	1:50	20.00 x 5.00	-
+pipes-2.electrically-bonded	no scale (1:1)	1:50	20.00 x 5.00	-
+pipes-2.electrically-insulated	no scale (1:1)	1:50	20.00 x 5.00	-
+pipes-2.end-caps-1	no scale (1:1)	1:50	20.00 x 5.00	-
+pipes-2.end-caps-2	no scale (1:1)	1:50	20.00 x 5.00	-
+pipes-2.end-caps-3	no scale (1:1)	1:50	20.00 x 5.00	-
+pipes-2.exhaust-head	no scale (1:1)	1:50	20.00 x 5.00	-
+pipes-2.exhaust-silencer	no scale (1:1)	1:50	20.00 x 5.00	-
+pipes-2.flame-arrester	no scale (1:1)	1:50	20.00 x 3.33	-
+pipes-2.flanged-bolted	no scale (1:1)	1:50	20.00 x 5.00	-
+pipes-2.general-joint	no scale (1:1)	1:50	20.00 x 2.50	-
+pipes-2.hydrant	no scale (1:1)	1:50	20.00 x 5.00	-
+pipes-2.liquid-seal-open-closed	no scale (1:1)	1:50	10.00 x 10.00	-
+pipes-2.open-vent	no scale (1:1)	1:50	20.00 x 5.00	-
+pipes-2.screwed-joints	no scale (1:1)	1:50	20.00 x 5.00	-
+pipes-2.separator	no scale (1:1)	1:50	20.00 x 5.00	-
+pipes-2.sleeve-joints	no scale (1:1)	1:50	20.00 x 5.00	-
+pipes-2.socket-and-spigot	no scale (1:1)	1:50	20.00 x 5.00	-
+pipes-2.socket-welds	no scale (1:1)	1:50	20.00 x 5.00	-
+pipes-2.soldered-solvent	no scale (1:1)	1:50	20.00 x 5.00	-
+pipes-2.strainer	no scale (1:1)	1:50	20.00 x 5.00	-
+pipes-2.swivel-joints	no scale (1:1)	1:50	20.00 x 5.00	-
+pipes-2.syphon-drain	no scale (1:1)	1:50	20.00 x 5.00	-
+pipes-2.tundish	no scale (1:1)	1:50	20.00 x 5.00	-
+pipes-2.y-strainer	no scale (1:1)	1:50	20.00 x 5.00	-
+plumbing.basin	no scale (1:1)	1:50	10.00 x 10.00	-
+plumbing.basin-side	no scale (1:1)	1:50	10.00 x 5.00	-
+plumbing.bath	no scale (1:1)	1:50	20.00 x 10.00	-
+plumbing.bath-side	no scale (1:1)	1:50	20.00 x 5.00	-
+plumbing.boiler	no scale (1:1)	1:50	20.00 x 30.00	-
+plumbing.convector	no scale (1:1)	1:50	30.00 x 2.50	-
+plumbing.end-view	no scale (1:1)	1:50	10.00 x 5.00	-
+plumbing.heater-cooler	no scale (1:1)	1:50	10.00 x 10.00	-
+plumbing.heating-cooling-coil	no scale (1:1)	1:50	5.00 x 7.50	-
+plumbing.pipe-coils	no scale (1:1)	1:50	20.00 x 10.00	-
+plumbing.pump	no scale (1:1)	1:50	10.00 x 10.00	-
+plumbing.radiant-panel-face	no scale (1:1)	1:50	20.00 x 10.00	-
+plumbing.radiant-panel-plan	no scale (1:1)	1:50	30.00 x 2.50	-
+plumbing.radiator	no scale (1:1)	1:50	30.00 x 2.50	-
+plumbing.shower-head	no scale (1:1)	1:50	5.00 x 5.00	-
+plumbing.sink-unit	no scale (1:1)	1:50	20.00 x 10.00	-
+plumbing.tank-open-closed	no scale (1:1)	1:50	20.00 x 15.00	-
+plumbing.toilet-1	no scale (1:1)	1:50	10.00 x 10.00	-
+plumbing.toilet-2	no scale (1:1)	1:50	10.00 x 10.00	-
+plumbing.toilet-side	no scale (1:1)	1:50	10.00 x 10.00	-
+plumbing.towel-rail	no scale (1:1)	1:50	10.00 x 0.50	-
+plumbing.water-surface	no scale (1:1)	1:50	19.80 x 2.50	-
+space-plan-resources.asset	no scale (1:1)	1:100	26.00 x 4.23	-
+space-plan-resources.computer	no scale (1:1)	1:100	26.00 x 4.23	-
+space-plan-resources.person	no scale (1:1)	1:100	26.00 x 4.23	-
+space-plan-resources.printer	no scale (1:1)	1:100	26.00 x 4.23	-
+valves-1.3-way-plug-valves	no scale (1:1)	1:50	10.00 x 5.00	-
+valves-1.angle-valves	no scale (1:1)	1:50	7.50 x 7.50	-
+valves-1.ball-valves	no scale (1:1)	1:50	10.00 x 5.00	-
+valves-1.butterfly-valves	no scale (1:1)	1:50	10.00 x 5.00	-
+valves-1.check-valves	no scale (1:1)	1:50	5.00 x 5.00	-
+valves-1.diaphragm-valves	no scale (1:1)	1:50	10.00 x 5.00	-
+valves-1.flanged-valve	no scale (1:1)	1:50	10.00 x 5.00	-
+valves-1.float-operated	no scale (1:1)	1:50	10.00 x 5.00	-
+valves-1.gate-valve	no scale (1:1)	1:50	10.00 x 5.00	-
+valves-1.globe-valves	no scale (1:1)	1:50	10.00 x 5.00	-
+valves-1.in-line-valves	no scale (1:1)	1:50	10.00 x 5.00	-
+valves-1.mixing-valve	no scale (1:1)	1:50	10.00 x 5.00	-
+valves-1.needle-valves	no scale (1:1)	1:50	10.00 x 5.00	-
+valves-1.plug-valves	no scale (1:1)	1:50	10.00 x 5.00	-
+valves-1.powered-valves	no scale (1:1)	1:50	10.00 x 5.00	-
+valves-1.reducing-valves	no scale (1:1)	1:50	10.00 x 5.00	-
+valves-1.relief-angle	no scale (1:1)	1:50	7.50 x 7.50	-
+valves-1.relief-valves	no scale (1:1)	1:50	10.00 x 5.00	-
+valves-1.screw-down-valves	no scale (1:1)	1:50	10.00 x 5.00	-
+valves-1.wedge-parallel	no scale (1:1)	1:50	10.00 x 5.00	-
+valves-2.chain-operated	no scale (1:1)	1:50	10.00 x 5.00	-
+valves-2.connecting-units	no scale (1:1)	1:50	10.00 x 5.00	-
+valves-2.dash-pot-piston	no scale (1:1)	1:50	10.00 x 10.00	-
+valves-2.diaphragm	no scale (1:1)	1:50	10.00 x 7.50	-
+valves-2.float-operated	no scale (1:1)	1:50	10.00 x 5.00	-
+valves-2.gear-operated	no scale (1:1)	1:50	10.00 x 5.00	-
+valves-2.in-line-valves	no scale (1:1)	1:50	10.00 x 5.00	-
+valves-2.manual-isolation	no scale (1:1)	1:50	10.00 x 5.00	-
+valves-2.motor-elements	no scale (1:1)	1:50	10.00 x 5.00	-
+valves-2.power-signal	no scale (1:1)	1:50	10.00 x 5.00	-
+valves-2.quick-open-close	no scale (1:1)	1:50	10.00 x 10.00	-
+valves-2.regulating	no scale (1:1)	1:50	10.00 x 10.00	-
+valves-2.remote-control	no scale (1:1)	1:50	10.00 x 10.00	-
+valves-2.solenoid	no scale (1:1)	1:50	10.00 x 10.00	-
+valves-2.spring-loaded	no scale (1:1)	1:50	10.00 x 10.00	-
+valves-2.statically-loaded	no scale (1:1)	1:50	10.00 x 5.00	-
+valves-2.weight-loaded	no scale (1:1)	1:50	10.00 x 5.00	-
+video-surveillance.1-wire	no scale (1:1)	1:50	300.00 x 0.20	-
+video-surveillance.2-wire	no scale (1:1)	1:50	300.00 x 0.20	-
+video-surveillance.3-wire	no scale (1:1)	1:50	300.00 x 0.20	-
+video-surveillance.4-wire	no scale (1:1)	1:50	300.00 x 0.20	-
+video-surveillance.bi-static-beam-sensor	no scale (1:1)	1:50	10.00 x 10.00	-
+video-surveillance.camera	no scale (1:1)	1:50	15.00 x 10.00	-
+video-surveillance.camera-p-t-z	no scale (1:1)	1:50	15.00 x 10.00	-
+video-surveillance.glass-break-sensor	no scale (1:1)	1:50	10.00 x 10.00	-
+video-surveillance.monitor	no scale (1:1)	1:50	10.00 x 10.00	-
+video-surveillance.motion-detector	no scale (1:1)	1:50	10.00 x 10.00	-
+video-surveillance.push-button	no scale (1:1)	1:50	10.00 x 10.00	-
+video-surveillance.recorder	no scale (1:1)	1:50	20.00 x 10.00	-
+video-surveillance.screening-device	no scale (1:1)	1:50	20.00 x 10.00	-
+video-surveillance.security-window-screen-w-alarm	no scale (1:1)	1:50	10.00 x 10.00	-
+video-surveillance.switch-automatic	no scale (1:1)	1:50	10.00 x 10.00	-
+video-surveillance.switch-manual	no scale (1:1)	1:50	10.00 x 10.00	-
+video-surveillance.video-keyboard	no scale (1:1)	1:50	25.00 x 10.00	-
+video-surveillance.video-motion-detector	no scale (1:1)	1:50	10.00 x 10.00	-
+video-surveillance.video-multiplexer	no scale (1:1)	1:50	10.00 x 10.00	-
+walls-shell-structure.grid-origin	no scale (1:1)	1:50	20.00 x 20.00	-

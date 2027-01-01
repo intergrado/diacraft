@@ -5,7 +5,7 @@
 //!
 //! **The properties.** The reader never panics and never hangs; the steps it counts never pass its budget, whether it reads or refuses, and are at most 40 for
 //! each byte it read (the look ahead of a stray `&` is the dearest, 35); a refusal is `drawio_too_complex`; it gives the same twice, report and all; no run is
-//! empty and no two runs of a paragraph are alike; no character is one the clean takes out; a size is finite and above 0; a paragraph count is at most the
+//! empty and no two runs of a paragraph are alike; no character is one the clean takes out; a size is finite and not below 0; a paragraph count is at most the
 //! label's length, and its text at most three times it (a break is three bytes for one, or for the four of `<br>`); a label is cut to the cap, the cut counted.
 
 use diacraft_mxfile::decode::keep_char;
@@ -119,6 +119,9 @@ const PIECES: &[&str] = &[
     "\u{FFFE}",
     "text",
     "a",
+    "<span style=\"font-size: 0px; color: rgba(0, 0, 0, 0)\">",
+    "<span style=\"color: transparent\">",
+    "<font color=\"rgba(1,2,3,0.5)\">",
 ];
 
 /// The text a byte stream is read as: UTF-8 with what is not made into replacement characters.
@@ -205,7 +208,7 @@ fn check_label(label: &Label, kept: usize) {
             assert!(!run.text.is_empty(), "an empty run");
             assert!(run.text.chars().all(keep_char), "a character the clean takes out: {:?}", run.text);
             if let Some(px) = run.fmt.size_px {
-                assert!(px.is_finite() && px > 0.0, "a size of {px}");
+                assert!(px.is_finite() && px >= 0.0, "a size of {px}");
             }
             if let Some(family) = &run.fmt.family {
                 assert!(!family.is_empty() && family.chars().all(keep_char), "a family of {family:?}");

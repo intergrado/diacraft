@@ -11,9 +11,11 @@ The Show group of the View tab chooses what the drawing area shows besides your 
 
 - [Ruler](ctl:ShowRuler) shows the rulers along the top and the left of the drawing area, in the page's units.
 - [Grid](ctl:ShowGrid) shows the grid behind the shapes. See [Use the drawing grid and the rulers](topic:use-the-grid).
-- [Guides](ctl:ShowGuides) shows the page's guides. While the box is off, the guides are hidden and cannot be taken hold of, but shapes glued to them stay where they are.
+- [Guides](ctl:ShowGuides) shows the page's guides. While the box is off, the guides are hidden and cannot be taken hold of. Shapes glued to them stay glued. A hidden guide still pulls a shape that you drag, but does not glue it.
 
-These three boxes are the drawing's: a save keeps them, and the drawing reopens as you left it. Turning a box marks the drawing as changed, but it is no step of undo, so [Ctrl+Z](key:Cmd+Z) goes on undoing your drawing's edits.
+These boxes belong to the window in front. When a drawing is [open in several windows](topic:windows-of-a-drawing), each window has its own.
+
+The file keeps the boxes of the window with the lowest number: a save keeps them, and the drawing reopens as you left it. Turning a box there marks the drawing as changed, but it is no step of undo, so [Ctrl+Z](key:Cmd+Z) goes on undoing your drawing's edits.
 
 The arrow at the lower right of the group, [Ruler & Grid](ctl:RulerAndGridDialog), sets the rulers' ticks and zero and the grid's spacing. See [Use the drawing grid and the rulers](topic:use-the-grid#ruler-grid).
 
@@ -21,20 +23,38 @@ The arrow at the lower right of the group, [Ruler & Grid](ctl:RulerAndGridDialog
 
 A guide is a line across the drawing area that shapes snap and glue to, so that you can line them up.
 
-A side or the middle of a shape lands on it, and so does a connection point that the shape has of its own. Bring the point near the guide and the shape lands with the point on it, and goes with the guide when you move it.
+A side or the middle of a shape lands on it and is glued to it, so the shape goes with the guide when you move it. A connection point of the shape lands on the guide too, and does not glue the shape: move the guide, and the shape stays.
+
+A shape that you drag goes to a guide in reach before it goes to another shape.
+
+The end of a line or a connector that you draw or drag onto a guide, at any angle, is glued to it too. That end goes with the guide, and the other end stays. Drag the end away to free it.
 
 A side or a middle wins when it is as near as a point.
 
 1. Point at the top ruler for a horizontal guide, or the left ruler for a vertical one.
 2. Drag onto the page and let go where the guide should be.
 
+With **Snap** on and **Grid** ticked under **Snap to**, a guide stops on a grid line near the pointer, also when you drag it later. Hold Alt to put it between two lines.
+
+A drag from a ruler with Ctrl held, or Command on a Mac, makes no guide: it [moves the ruler's zero](topic:use-the-grid#zero).
+
 The new guide is selected. Drag a guide to move it: the shapes glued to it move with it. Select a guide and press [Delete](key:Delete) to remove it. Each of these is one step.
 
-A shape glued to a removed guide stays where it is, no longer held, and one Undo brings the guide and the hold back. Dragging a guide out with the Guides box off shows the guides again.
+A selected guide also moves with the arrow keys, as a shape does: one tick of the ruler, or one screen point with Shift. An upright guide moves left and right, a level one up and down, and a guide point both ways.
+
+With shapes selected too, the arrow keys and a drag move shapes and guides by the same step. A shape glued to a guide that moves goes with it once. Copy, Cut, Paste and Duplicate take the guides as well.
+
+To set a guide at an angle, select it and type **Angle** in [Size & Position](topic:size-and-position#guide). Shapes that are glued to it stay glued and go along as it turns, but no shape snaps or glues to it while it is neither level nor upright.
+
+Click anywhere on its line to select it, and drag the line to move it. The arrow keys move it all four ways by a small step that depends on the zoom.
+
+A shape glued to a removed guide stays where it is, no longer held. Glued where two guides cross, it stays glued to the other guide. One Undo brings the guide and the hold back. Dragging a guide out with the Guides box off shows the guides again.
 
 ## Place a guide point {#guide-points}
 
-A guide point is a small cross that shapes snap to in both directions at once. Bring the centre, a corner or the middle of a side of a shape near it, and the shape lands on it. A shape that lands on a guide point is glued to it and moves with it.
+A guide point is a small cross that shapes snap to in both directions at once. Bring the center, a corner or the middle of a side of a shape near it, and the shape lands on it. A shape that lands on a guide point is glued to it and moves with it.
+
+The end of a line that you let go on a guide point is glued to it too. That end goes with the point, and the other end stays. The end of a connector lands on the point but is not glued to it.
 
 1. Point at the corner where the two rulers meet.
 2. Drag onto the page. Two crossed lines follow the pointer.
@@ -45,7 +65,7 @@ The new point is selected. A click on a guide point selects nothing, so that you
 - drag the cross to move the point, and the shapes glued to it move with it;
 - press [Delete](key:Delete) to remove it. A shape that was held to the point stays where it is, no longer held, and one Undo brings the point and the hold back.
 
-Each of these is one step. When the page has several guides, Select by Type selects them all. One Delete then removes them all in one step, and a drag of one of them moves them all by the same distance, also in one step.
+Each of these is one step. When the page has several guides, Select by Type selects them all, and Select All takes them with the shapes. One Delete then removes them all in one step, and a drag of one of them moves them all by the same distance, also in one step.
 
 [Size & Position](ctl:SizeAndPositionWindow) shows where the selected point is. The Guides box hides guide points as well as guides.
 
@@ -62,4 +82,4 @@ Each of these is one step. When the page has several guides, Select by Type sele
 - [Pan & Zoom](ctl:PanAndZoomWindow): the whole page, with a frame round the part in view. See [Zoom and move around the page](topic:zoom-and-pan#pan-zoom).
 - [Size & Position](ctl:SizeAndPositionWindow): the place, size and angle of the shapes selected, which you can type.
 
-The panes open at the right of the drawing area. See [The DiaCraft window](topic:the-window#panes) for how they stack and share a space. **Navigation** is greyed, and its tip says "Not available yet".
+The panes open at the right of the drawing area, and dock at its other sides too. See [Open and arrange the task panes](topic:task-panes). **Navigation** is grayed, and its tip says "Not available yet".

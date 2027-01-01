@@ -36,14 +36,14 @@ fn the_stub_is_the_stub_setting_and_not_the_clearance() {
 
 #[test]
 fn a_search_with_no_room_at_half_is_made_again_at_a_quarter() {
-    // A clearance of 2.4 grown round C leaves no room beside A at the full clearance or at half of it (1.2); a quarter of it (0.6) leaves 0.4. Catches: a ladder that goes from half
-    // to none, which would run along C's edge, and one that gives up with no way.
+    // A clearance of 1.6 grown round C leaves no room beside A at the full clearance, and at half of it (0.8) 0.2, less than that half; a quarter of it (0.4) leaves 0.6. Catches: a room
+    // passed at half with a stub of 0.2, a ladder that goes from half to none, which would run along C's edge, and one that gives up with no way.
     let (boxes, req) = a_shape_beside_each_end();
-    let got = go(boxes, &req, &with_stub(2.4, 0.5));
+    let got = go(boxes, &req, &with_stub(1.6, 0.5));
     assert!(matches!(got, Outcome::Routed { clearance: Clearance::Quarter, .. }), "{got:?}");
     let way = points(&got);
     assert_eq!(way.len(), 6, "{way:?}");
-    assert!((way[2].y + 0.72).abs() < 1e-9 && (way[3].y + 0.72).abs() < 1e-9, "the level leg a quarter of 2.4 below C: {way:?}");
+    assert!((way[2].y + 0.52).abs() < 1e-9 && (way[3].y + 0.52).abs() < 1e-9, "the level leg a quarter of 1.6 below C: {way:?}");
     assert!(way[1].x > 0.0 && way[1].x < 1.0 && way[4].x > 5.0 && way[4].x < 6.0, "the upright legs stand in the rooms beside A and B: {way:?}");
 }
 

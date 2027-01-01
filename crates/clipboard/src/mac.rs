@@ -100,5 +100,5 @@ impl Backend for Mac {
 fn file_urls(pasteboard: &NSPasteboard, cap: usize, deadline: Instant) -> Result<Option<Vec<u8>>, ClipboardError> {
     let Some(items) = pasteboard.pasteboardItems() else { return Ok(None) };
     let kind = NSString::from_str(Format::FileList.mac_name());
-    gather(items.count(), items.iter(), |item| item.dataForType(&kind).map(Url), cap, deadline, Instant::now)
+    gather(items.count(), items.iter(), |item| item.dataForType(&kind).map(Url::of), cap, deadline, Instant::now)
 }

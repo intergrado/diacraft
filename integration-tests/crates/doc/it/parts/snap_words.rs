@@ -208,6 +208,16 @@ fn the_comparison_in_place_gives_what_the_comparison_of_copies_does() {
     assert!(!a.same_but_snap_words(&e));
     let f = with(vec![(0, settings(&[("TopPage", "0")], vec![text("SnapSettings", "3"), text("ProtectStyles", "0")])), (2, empty("EventList"))]);
     assert!(!a.same_but_snap_words(&f));
+    // The boxes of Protect Document are among the settings that DiaCraft's data in an OpenDocument drawing carries; another attribute, child or node is not.
+    assert!(a.same_but_carried_settings(&b) && a.same_but_carried_settings(&e) && e.same_but_carried_settings(&a));
+    let boxes_only = with(vec![(0, settings(&[], vec![text("ProtectShapes", "1"), text("SnapSettings", "3")]))]);
+    assert!(boxes_only.same_but_carried_settings(&Document::new_blank()) && Document::new_blank().same_but_carried_settings(&boxes_only));
+    assert!(!boxes_only.same_but_snap_words(&Document::new_blank()));
+    let other = with(vec![(0, settings(&[], vec![text("ProtectShapes", "1"), text("Other", "3")]))]);
+    assert!(!other.same_but_carried_settings(&boxes_only) && !other.same_but_carried_settings(&Document::new_blank()));
+    for differs in [&c, &d, &f] {
+        assert!(!a.same_but_carried_settings(differs) && !differs.same_but_carried_settings(&a));
+    }
     // Settings that hold the words alone are nothing, on either side.
     let mut words_only = Document::new_blank();
     words_only.set_snap_words(&words(Some("9"), Some("3"), None, None));
@@ -217,6 +227,33 @@ fn the_comparison_in_place_gives_what_the_comparison_of_copies_does() {
     for (x, y) in [(&a, &b), (&a, &c), (&a, &d), (&a, &e), (&a, &f), (&words_only, &a)] {
         assert_eq!(x.same_but_snap_words(y), x.passthrough_but_snap_words() == y.passthrough_but_snap_words());
     }
+}
+
+/// The settings that are the drawing's own, and the rest: each holds what the other leaves out, and no other node of the document is in the first.
+#[test]
+fn the_settings_of_the_drawing_are_kept_alone_and_left_out_alone() {
+    let header = |name: &str| {
+        let attrs = RawAttrs::from_pairs([("xmlns", "urn:other")].into_iter().filter(|_| name == "other"));
+        RawNode::Element(RawElement { name: Arc::from("HeaderFooter"), attrs, children: vec![text("HeaderLeft", name)] })
+    };
+    let words = vec![text("SnapSettings", "3"), text("ProtectStyles", "0"), text("ProtectShapes", "1"), text("Other", "x")];
+    let doc = with(vec![(0, settings(&[("TopPage", "0")], words)), (3, empty("EventList")), (4, header("Plan")), (4, header("other"))]);
+    let rest = doc.passthrough_but_carried_settings();
+    let others = with(vec![(0, settings(&[("TopPage", "0")], vec![text("Other", "x")])), (3, empty("EventList")), (4, header("other"))]);
+    assert_eq!(rest, others.passthrough);
+    let mut own = doc.clone();
+    own.keep_carried_settings_alone();
+    assert_eq!((own.snap_words(), own.protect_box_elements()), (doc.snap_words(), doc.protect_box_elements()));
+    assert_eq!(own.print_header_footer(), doc.print_header_footer());
+    assert!(own.settings_are_made_by_the_model() && own.passthrough_but_carried_settings().is_empty());
+    assert_eq!(own.passthrough.len(), 2, "the settings and the header");
+    // A document with none of them has nothing left, and words alone make the element they always made.
+    let mut none = others.clone();
+    none.keep_carried_settings_alone();
+    assert!(none.passthrough.is_empty());
+    let mut words_only = with(vec![(0, settings(&[("TopPage", "0")], vec![text("SnapSettings", "3")]))]);
+    words_only.keep_carried_settings_alone();
+    assert!(words_only.snap_settings_are_words_only() && words_only.snap_words().snap.as_deref() == Some("3"));
 }
 
 #[test]

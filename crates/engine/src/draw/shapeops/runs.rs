@@ -121,15 +121,22 @@ pub(super) fn cubic_of_quad(from: Point, c: Point, to: Point) -> (Point, Point) 
     (from + (c - from) * (2.0 / 3.0), to + (c - to) * (2.0 / 3.0))
 }
 
-/// The runs of a path, one for each `MoveTo`: a `ClosePath` adds the straight segment back to the start where the path does not end within [`MERGE`] of it, and
-/// ends the run. A run that draws nothing (a point, a move alone) is left out. The elements are those of a path the geometry crate built, which a caller has checked
-/// for numbers that are not finite.
+/// [`numbered_runs_of`], the runs alone.
 pub(super) fn runs_of(path: &BezPath) -> Vec<Run> {
-    let mut runs: Vec<Run> = Vec::new();
-    let mut current: Option<Run> = None;
+    numbered_runs_of(path).into_iter().map(|(_, run)| run).collect()
+}
+
+/// The runs of a path, each with the number of its first segment among all the segments the path draws, counted from 0 (the straight segment a
+/// `ClosePath` adds is not counted). There is one run for each `MoveTo`: a `ClosePath` adds the straight segment back to the start where the path does
+/// not end within [`MERGE`] of it, and ends the run. A run that draws nothing (a point, a move alone) is left out. The elements are those of a path the
+/// geometry crate built, which a caller has checked for numbers that are not finite.
+pub(super) fn numbered_runs_of(path: &BezPath) -> Vec<(usize, Run)> {
+    let mut runs: Vec<(usize, Run)> = Vec::new();
+    let mut current: Option<(usize, Run)> = None;
     let mut pen = Point::ORIGIN;
-    let finish = |run: Option<Run>, runs: &mut Vec<Run>| {
-        if let Some(run) = run.filter(Run::has_extent) {
+    let mut drawn = 0_usize;
+    let finish = |run: Option<(usize, Run)>, runs: &mut Vec<(usize, Run)>| {
+        if let Some(run) = run.filter(|(_, run)| run.has_extent()) {
             runs.push(run);
         }
     };
@@ -137,34 +144,37 @@ pub(super) fn runs_of(path: &BezPath) -> Vec<Run> {
         match *el {
             PathEl::MoveTo(p) => {
                 finish(current.take(), &mut runs);
-                current = Some(Run { start: p, segs: Vec::new() });
+                current = Some((drawn, Run { start: p, segs: Vec::new() }));
                 pen = p;
             }
             PathEl::LineTo(p) => {
-                if let Some(run) = current.as_mut() {
+                drawn = drawn.saturating_add(1);
+                if let Some((_, run)) = current.as_mut() {
                     run.segs.push(Seg::Line(p));
                     pen = p;
                 }
             }
             PathEl::QuadTo(c, p) => {
-                if let Some(run) = current.as_mut() {
+                drawn = drawn.saturating_add(1);
+                if let Some((_, run)) = current.as_mut() {
                     let (a, b) = cubic_of_quad(pen, c, p);
                     run.segs.push(Seg::Cubic(a, b, p));
                     pen = p;
                 }
             }
             PathEl::CurveTo(a, b, p) => {
-                if let Some(run) = current.as_mut() {
+                drawn = drawn.saturating_add(1);
+                if let Some((_, run)) = current.as_mut() {
                     run.segs.push(Seg::Cubic(a, b, p));
                     pen = p;
                 }
             }
             PathEl::ClosePath => {
-                if let Some(mut run) = current.take() {
+                if let Some((first, mut run)) = current.take() {
                     if !run.segs.is_empty() && pen.distance(run.start) > MERGE {
                         run.segs.push(Seg::Line(run.start));
                     }
-                    finish(Some(run), &mut runs);
+                    finish(Some((first, run)), &mut runs);
                 }
             }
         }

@@ -1,5 +1,6 @@
-//! The keyword lines of the Artifact, the Deployment Spec and the Component figures, the names of the deployment masters, and their instances' names.
-//! Every test reads a real drop through the commands a person or a program uses.
+//! The keyword lines of the Artifact, the Deployment Spec and the Component figures, the names of the deployment masters, and their instances' names,
+//! the interfaces' names and the keyword of the Manifest and Deploy lines. Every test reads a real drop through the commands a person or a program
+//! uses.
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -35,6 +36,30 @@ const INSTANCES: [(&str, &str); 4] = [
     ("uml-deployment.artifact-instance", "name : Artifact"),
     ("uml-deployment.deployment-spec-instance", "name : DeploymentSpec"),
     ("uml-deployment.component-instance", "name : Component"),
+];
+
+/// The interface figures, whose name is their `User.Label` row: `(stencil, master, the name on drop)`.
+const INTERFACES: [(&str, &str, &str); 4] = [
+    ("uml-component", "uml-component.provided-interface", "PI1"),
+    ("uml-component", "uml-component.required-interface", "RI1"),
+    ("uml-deployment", "uml-deployment.provided-interface", "PI1"),
+    ("uml-deployment", "uml-deployment.required-interface", "RI1"),
+];
+
+/// `(master, its keyword)`: the two lines.
+const KEYWORD_LINES: [(&str, &str); 2] = [("uml-deployment.manifest", "\u{ab}manifest\u{bb}"), ("uml-deployment.deploy", "\u{ab}deploy\u{bb}")];
+
+/// The boxed figures whose name stands under a keyword line.
+const NAMED_BOXES: [&str; 9] = [
+    "uml-deployment.node",
+    "uml-deployment.node-instance",
+    "uml-deployment.artifact",
+    "uml-deployment.artifact-instance",
+    "uml-deployment.deployment-spec",
+    "uml-deployment.deployment-spec-instance",
+    "uml-deployment.component",
+    "uml-deployment.component-instance",
+    "uml-component.component",
 ];
 
 /// The folder of a test's files, removed on drop.
@@ -334,6 +359,242 @@ fn an_instances_underline_and_a_kinds_field_read_back_from_vsdx_and_odg() {
             let again = saved_and_opened(&mut s, &dir, file);
             if shown(again.document().unwrap(), id) != format!("{word}1") {
                 wrong.push(format!("{master}, {file}: shows {:?}", shown(again.document().unwrap(), id)));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+// ---- the interfaces' names ------------------------------------------------------------------------------------------------------------------
+
+fn set_cell(s: &mut Session, id: u32, cell: &str, formula: &str) {
+    let page = page_of(s);
+    run(s, "sheet.set_cell", json!({"page": page, "id": id, "cell": cell, "formula": formula}));
+}
+
+/// Where the name's box stands, in the shape's own frame: it is turned a quarter, so its width lies along y and its height along x. `(left, right, bottom, top)`.
+fn turned_name_box(doc: &Document, id: u32) -> (f64, f64, f64, f64) {
+    let (x, y) = (number(doc, id, "TxtPinX"), number(doc, id, "TxtPinY"));
+    let (along, across) = (number(doc, id, "TxtWidth"), number(doc, id, "TxtHeight"));
+    (x - across * 0.5, x + across * 0.5, y - along * 0.5, y + along * 0.5)
+}
+
+#[test]
+fn a_dropped_interface_shows_its_label_row_as_its_name() {
+    let mut wrong = Vec::new();
+    for (stencil, master, name) in INTERFACES {
+        let mut s = session();
+        let id = drop_on(&mut s, stencil, master);
+        let doc = s.document().unwrap();
+        if shown(doc, id) != name {
+            wrong.push(format!("{master}: shows {:?}, wanted {name:?}", shown(doc, id)));
+        }
+        if !matches!(parts(doc, id).as_slice(), [TextPart::Fld { .. }]) {
+            wrong.push(format!("{master}: its name is not one field: {:?}", parts(doc, id)));
+        }
+        if !holds_its_text(doc, id) {
+            wrong.push(format!("{master}: the dropped shape holds no text of its own"));
+        }
+        set_cell(&mut s, id, "User.Label", "\"Orders\"");
+        if shown(s.document().unwrap(), id) != "Orders" {
+            wrong.push(format!("{master}: with User.Label Orders it shows {:?}", shown(s.document().unwrap(), id)));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+#[test]
+fn an_interfaces_name_is_turned_beside_its_stem_and_grows_with_its_words() {
+    let mut wrong = Vec::new();
+    for (stencil, master, _) in INTERFACES {
+        let mut s = session();
+        let id = drop_on(&mut s, stencil, master);
+        let doc = s.document().unwrap();
+        let angle = number(doc, id, "TxtAngle");
+        if (angle - std::f64::consts::FRAC_PI_2).abs() > 1e-6 {
+            wrong.push(format!("{master}: TxtAngle is {angle}"));
+            continue;
+        }
+        let (left, _, bottom, top) = turned_name_box(doc, id);
+        let (width, height) = (number(doc, id, "Width"), number(doc, id, "Height"));
+        if left < width - 1e-3 || bottom < 0.0 || top > height {
+            wrong.push(format!("{master}: the name stands at {left} {bottom}..{top}, the shape is {width} by {height}"));
+        }
+        let short = number(doc, id, "TxtWidth");
+        set_cell(&mut s, id, "User.Label", "\"Order Service\"");
+        let long = number(s.document().unwrap(), id, "TxtWidth");
+        if long < short * 2.0 {
+            wrong.push(format!("{master}: the box for \"Order Service\" is {long}, for the name on drop {short}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+#[test]
+fn an_interfaces_reposition_text_handle_moves_its_name() {
+    let mut wrong = Vec::new();
+    for (stencil, master, _) in INTERFACES {
+        let mut s = session();
+        let id = drop_on(&mut s, stencil, master);
+        set_cell(&mut s, id, "Controls.Row_2", "Width*3");
+        set_cell(&mut s, id, "Controls.Row_2.Y", "Height*0.2");
+        let doc = s.document().unwrap();
+        let (x, y) = (number(doc, id, "TxtPinX"), number(doc, id, "TxtPinY"));
+        let (width, height) = (number(doc, id, "Width"), number(doc, id, "Height"));
+        if (x - width * 3.0).abs() > 1e-6 || (y - height * 0.2).abs() > 1e-6 {
+            wrong.push(format!("{master}: with the handle moved the name's pin is at {x}, {y}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+#[test]
+fn an_interfaces_name_reads_back_from_every_format() {
+    let mut wrong = Vec::new();
+    for file in ["n.vsdx", "n.odg", "n.diacraft"] {
+        for (stencil, master, name) in INTERFACES {
+            let mut s = session();
+            let id = drop_on(&mut s, stencil, master);
+            let dir = Dir::new();
+            let mut again = saved_and_opened(&mut s, &dir, file);
+            let doc = again.document().unwrap();
+            let what = format!("{master}, {file}");
+            if shown(doc, id) != name {
+                wrong.push(format!("{what}: shows {:?}", shown(doc, id)));
+            }
+            if (number(doc, id, "TxtAngle") - std::f64::consts::FRAC_PI_2).abs() > 1e-6 {
+                wrong.push(format!("{what}: TxtAngle {}", number(doc, id, "TxtAngle")));
+            }
+            set_cell(&mut again, id, "User.Label", "\"Ledger\"");
+            if shown(again.document().unwrap(), id) != "Ledger" {
+                wrong.push(format!("{what}: after the reopen a new label shows {:?}", shown(again.document().unwrap(), id)));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// The interfaces changed their words and text block, so they write new identities: a drawing that holds the earlier master keeps it and a drop adds the new one beside it.
+#[test]
+fn an_interface_is_dropped_under_a_new_identity() {
+    let old = [
+        "{D1AC000E-0000-4000-8000-000000000002}",
+        "{D1AC000E-0000-4000-8000-000000000003}",
+        "{D1AC0244-0000-4000-8000-00000000000A}",
+        "{D1AC0244-0000-4000-8000-00000000000B}",
+    ];
+    for ((stencil, master, _), old) in INTERFACES.into_iter().zip(old) {
+        let mut s = session();
+        drop_on(&mut s, stencil, master);
+        let doc = s.document().unwrap();
+        let held: Vec<&str> = doc.masters.iter().filter_map(|m| m.raw.get("BaseID")).collect();
+        assert!(!held.contains(&old), "{master} is still dropped as {old}: {held:?}");
+    }
+}
+
+// ---- the Manifest and Deploy lines ------------------------------------------------------------------------------------------------------------
+
+/// Whether the line `id` hides the words it shows.
+fn hides_its_words(doc: &Document, id: u32) -> bool {
+    let at = doc.find_shape(Owner::Page(doc.pages.get(0).unwrap().id), id).unwrap();
+    Resolver::new(doc)
+        .resolve(&SheetRef::Shape(at), &CellAddr::direct("HideText"))
+        .and_then(|r| r.value.cell?.value.as_ref()?.number())
+        .is_some_and(|n| n > 0.5)
+}
+
+#[test]
+fn show_stereotype_hides_the_keyword_of_a_manifest_or_deploy_line_and_shows_it_again() {
+    let mut wrong = Vec::new();
+    for (master, keyword) in KEYWORD_LINES {
+        let mut s = session();
+        let id = drop_on(&mut s, "uml-deployment", master);
+        assert_eq!(shown(s.document().unwrap(), id), keyword, "{master}: the words on drop");
+        assert_eq!(stereotype_item(&mut s, id)["checked"], json!(true), "{master}: ticked on drop");
+        if hides_its_words(s.document().unwrap(), id) {
+            wrong.push(format!("{master}: hidden on drop"));
+        }
+        toggle_stereotype(&mut s, id);
+        if !hides_its_words(s.document().unwrap(), id) {
+            wrong.push(format!("{master}: still shown with Show Stereotype off"));
+        }
+        toggle_stereotype(&mut s, id);
+        if hides_its_words(s.document().unwrap(), id) {
+            wrong.push(format!("{master}: hidden again after the second click"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+#[test]
+fn show_stereotype_off_keeps_a_words_a_person_typed_on_a_manifest_or_deploy_line() {
+    let mut wrong = Vec::new();
+    for (master, _) in KEYWORD_LINES {
+        let mut s = session();
+        let id = drop_on(&mut s, "uml-deployment", master);
+        let page = page_of(&s);
+        run(&mut s, "shape.set_text", json!({"id": id, "page": page, "text": "ships"}));
+        toggle_stereotype(&mut s, id);
+        if hides_its_words(s.document().unwrap(), id) {
+            wrong.push(format!("{master}: \"ships\" is hidden with Show Stereotype off"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+#[test]
+fn show_stereotype_of_a_manifest_or_deploy_line_still_works_after_a_save_and_reopen() {
+    let mut wrong = Vec::new();
+    for file in ["m.vsdx", "m.odg", "m.diacraft"] {
+        for (master, _) in KEYWORD_LINES {
+            let mut s = session();
+            let id = drop_on(&mut s, "uml-deployment", master);
+            toggle_stereotype(&mut s, id);
+            let dir = Dir::new();
+            let mut again = saved_and_opened(&mut s, &dir, file);
+            let what = format!("{master}, {file}");
+            if !hides_its_words(again.document().unwrap(), id) {
+                wrong.push(format!("{what}: shown after the reopen"));
+            }
+            toggle_stereotype(&mut again, id);
+            if hides_its_words(again.document().unwrap(), id) {
+                wrong.push(format!("{what}: still hidden after the reopen and a click"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+// ---- small figures ----------------------------------------------------------------------------------------------------------------------------
+
+/// Whether the name's box stands inside the box of the figure `id`.
+fn name_inside(doc: &Document, id: u32) -> Result<(), String> {
+    let height = number(doc, id, "Height");
+    let bottom = number(doc, id, "TxtPinY") - number(doc, id, "TxtLocPinY");
+    let top = bottom + number(doc, id, "TxtHeight");
+    if bottom < -1e-6 || top > height + 1e-6 {
+        return Err(format!("the name runs {bottom}..{top} in a figure {height} tall"));
+    }
+    Ok(())
+}
+
+/// The least height is 16.5 mm: the two lines need 17.3 mm, and a person can drag a figure shorter still.
+#[test]
+fn a_boxed_figure_made_small_keeps_its_name_inside() {
+    let mut wrong = Vec::new();
+    for master in NAMED_BOXES {
+        let stencil = master.split('.').next().unwrap();
+        for height in ["16.5 mm", "12 mm", "5 mm"] {
+            for stereotype_shown in [true, false] {
+                let mut s = session();
+                let id = drop_on(&mut s, stencil, master);
+                if !stereotype_shown {
+                    toggle_stereotype(&mut s, id);
+                }
+                set_cell(&mut s, id, "Height", height);
+                if let Err(why) = name_inside(s.document().unwrap(), id) {
+                    wrong.push(format!("{master}, {height}, keyword {stereotype_shown}: {why}"));
+                }
             }
         }
     }

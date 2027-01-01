@@ -141,11 +141,11 @@ fn finish(spec: &MasterSpec, _units: Units, shape: &mut Shape) {
         put(cells, "LockGroup", plain(1.0));
     }
     let (label, prompt, fraction, y_con) = match at {
-        13 => ("Corner", "Corner size", 0.5, 6.0),
-        18 => ("Length", "Border length", 0.131, 1.0),
-        29 => ("Depth", "Plinth depth", 0.1, 1.0),
+        13 => ("Corner", "Changes the size of the corner", 0.5, 6.0),
+        18 => ("Length", "Changes the length of the border", 0.131, 1.0),
+        29 => ("Depth", "Changes the depth of the plinth", 0.1, 1.0),
         _ => match super::frames::control(at) {
-            Some(fraction) => ("Thickness", "Frame thickness", fraction, 1.0),
+            Some(fraction) => ("Thickness", "Changes the thickness of the frame", fraction, 1.0),
             None => return,
         },
     };

@@ -79,21 +79,21 @@ fn sc_v4_and_re_v1_a_blank_page_keeps_the_paper_size_one_unit_high() {
 
 #[test]
 fn a_page_of_another_scale_follows_the_drop_rule() {
-    // 1:200 is beyond the range of eight of 1:20: the paper size is kept (drop-scale R3), at the blank page's unit count.
+    // A page without a scale is beyond the range of eight of 1:20: the paper size is kept (drop-scale R3), at the blank page's unit count.
     let mut s = drawing("metric");
-    let page = page(&s);
-    run(&mut s, "page.scale", json!({"page": page, "paper": 1.0, "paper_unit": "mm", "drawing": 200.0, "drawing_unit": "mm"}));
-    let id = drop_at(&mut s, "rack-equipment", "rack-equipment.switch", 40.0, 40.0);
+    let id = drop_at(&mut s, "rack-equipment", "rack-equipment.switch", 4.0, 4.0);
     let (w, _) = paper_size(&mut s, id);
     assert!((w * MM - 24.13).abs() < 0.01, "paper width {} mm", w * MM);
     assert_eq!(prop(&s, id, "UCount"), 1.0);
-    // 1:50 is within it: the drawing size is kept, at the Rack Diagram's count.
-    let mut s = drawing("metric");
-    let page = super::super::tests::page(&s);
-    run(&mut s, "page.scale", json!({"page": page, "paper": 1.0, "paper_unit": "mm", "drawing": 50.0, "drawing_unit": "mm"}));
-    let id = drop_at(&mut s, "rack-equipment", "rack-equipment.switch", 40.0, 40.0);
-    assert!((direct(&s, id, "Width") * MM - 482.6).abs() < 0.01, "drawing width {} mm", direct(&s, id, "Width") * MM);
-    assert_eq!(prop(&s, id, "UCount"), 2.0);
+    // A page with a scale keeps the drawing size, at the Rack Diagram's count: 1:50, and 1:200, more than eight times from 1:20.
+    for denominator in [50.0, 200.0] {
+        let mut s = drawing("metric");
+        let page = super::super::tests::page(&s);
+        run(&mut s, "page.scale", json!({"page": page, "paper": 1.0, "paper_unit": "mm", "drawing": denominator, "drawing_unit": "mm"}));
+        let id = drop_at(&mut s, "rack-equipment", "rack-equipment.switch", 40.0, 40.0);
+        assert!((direct(&s, id, "Width") * MM - 482.6).abs() < 0.01, "1:{denominator}: drawing width {} mm", direct(&s, id, "Width") * MM);
+        assert_eq!(prop(&s, id, "UCount"), 2.0, "1:{denominator}");
+    }
 }
 
 #[test]

@@ -1,5 +1,6 @@
 use diacraft_doc::Value;
 use diacraft_formula::RefSpan;
+use diacraft_testkit::fixtures::stencil_box_steps;
 
 use super::*;
 
@@ -66,7 +67,9 @@ fn a_glue_row_that_names_its_point_and_gives_no_part_goes_with_the_point() {
     // A row glued to a point that went is dropped. This one tells the point by its name alone, as a file may.
     let mut s = crate::Session::new();
     s.execute("file.new", &serde_json::json!({"units": "us"})).unwrap();
-    s.execute("shape.draw", &serde_json::json!({"page": 1, "tool": "rectangle", "points": [[1.0, 1.0], [2.0, 2.0]]})).unwrap();
+    for (command, params) in stencil_box_steps(1, [[1.0, 1.0], [2.0, 2.0]]) {
+        s.execute(command, &params).unwrap();
+    }
     s.execute("connector.add", &serde_json::json!({"page": 1, "from": {"id": 1, "point": 0}, "to": {"x": 4.0, "y": 4.0}})).unwrap();
     let mut doc = s.document().unwrap().clone();
     let on = |doc: &Document, id: u32| SheetRef::Shape(doc.find_shape(Owner::Page(1), id).unwrap());
@@ -93,7 +96,9 @@ fn a_glue_row_goes_with_a_point_it_names_in_another_letter_case_and_stays_with_a
     for (row_cell, deleted, rows_left) in [("Connections.foo.X", "Foo", 0), ("Connections.Foo.X", "Bar", 1)] {
         let mut s = crate::Session::new();
         s.execute("file.new", &serde_json::json!({"units": "us"})).unwrap();
-        s.execute("shape.draw", &serde_json::json!({"page": 1, "tool": "rectangle", "points": [[1.0, 1.0], [2.0, 2.0]]})).unwrap();
+        for (command, params) in stencil_box_steps(1, [[1.0, 1.0], [2.0, 2.0]]) {
+            s.execute(command, &params).unwrap();
+        }
         s.execute("connector.add", &serde_json::json!({"page": 1, "from": {"id": 1, "point": 0}, "to": {"x": 4.0, "y": 4.0}})).unwrap();
         let mut doc = s.document().unwrap().clone();
         let shape = SheetRef::Shape(doc.find_shape(Owner::Page(1), 1).unwrap());

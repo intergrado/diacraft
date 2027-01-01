@@ -12,8 +12,8 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
 use diacraft_doc::{
-    Cell, CellAddr, CellName, CellPlace, Document, FormulaSlot, Resolved, Resolver, Row, RowKey, RowShape, Section, SectionKey, SheetRef, cell_names,
-    cells_changed, ix_to_row_number,
+    Cell, CellAddr, CellName, CellPlace, Document, FormulaSlot, Resolved, Resolver, Row, RowKey, RowShape, Section, SectionKey, SheetRef, ValueKind,
+    cell_names, cells_changed, geometry_kind, ix_to_row_number,
 };
 use diacraft_sort::SharedSort as _;
 
@@ -225,7 +225,9 @@ pub(in crate::draw) fn mask_leaks(doc: &mut Document, sheet: &SheetRef, key: &Se
         let before = cell_names(&own.passthrough, &own.cells, CellPlace::Row(element));
         for name in names {
             if !own.cells.contains_key(name) {
-                own.cells.insert(name.clone(), default_cell(element, name.as_str()).unwrap_or_else(|| plain("0")));
+                // By the row's type in `Geometry`: a share of the shape's size holds no unit, whatever the cell of that name holds on an absolute row.
+                let number = element == "Geometry" && geometry_kind(own.row_type.as_deref(), name.as_str()) == ValueKind::Scalar;
+                own.cells.insert(name.clone(), default_cell(element, name.as_str()).filter(|_| !number).unwrap_or_else(|| plain("0")));
             }
         }
         cells_changed(&mut own.passthrough, &before, &own.cells, CellPlace::Row(element));

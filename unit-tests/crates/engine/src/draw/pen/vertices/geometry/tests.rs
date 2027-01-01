@@ -28,12 +28,32 @@ fn an_arc_split_in_two_keeps_its_curve_and_its_sweep() {
 }
 
 #[test]
-fn a_bend_through_a_point_near_the_chord_is_a_line_and_one_far_from_it_an_arc_through_the_point() {
+fn a_bend_is_an_arc_through_the_point_wherever_it_is_and_a_line_keeps_only_its_own_middle() {
     let (a, b) = (Point::new(0.0, 0.0), Point::new(2.0, 0.0));
-    assert_eq!(bend(a, &CRow::Line(b), Point::new(1.0, 0.02), 0.05), Ok(CRow::Line(b)));
-    let CRow::EllipticalArc { mid, ratio, angle, .. } = bend(a, &CRow::Line(b), Point::new(1.0, 0.5), 0.05).unwrap() else { panic!("an arc") };
-    assert_eq!((mid, ratio, angle), (Point::new(1.0, 0.5), 1.0, 0.0));
-    assert!(bend(a, &CRow::Line(a), Point::new(1.0, 0.5), 0.05).is_err());
+    let arc_at = |row: &CRow, p: Point| {
+        let CRow::EllipticalArc { mid, ratio, angle, .. } = bend(a, row, p).unwrap() else { panic!("an arc") };
+        (mid, ratio, angle)
+    };
+    for p in [Point::new(1.0, 0.02), Point::new(0.5, 0.0), Point::new(1.0, 0.5)] {
+        assert_eq!(arc_at(&CRow::Line(b), p), (p, 1.0, 0.0), "`D` 1 and `C` 0, the shape's axes");
+    }
+    assert_eq!(bend(a, &CRow::Line(b), Point::new(1.0, 0.0)), Ok(CRow::Line(b)), "its own middle is where it is");
+    let held = CRow::EllipticalArc { to: b, mid: Point::new(1.0, 0.5), angle: 0.3, ratio: 2.0 };
+    assert_eq!(arc_at(&held, Point::new(1.0, 0.0)), (Point::new(1.0, 0.0), 2.0, 0.3), "an arc stays one and keeps its own");
+    assert_eq!(bend(a, &CRow::Arc { to: b, bow: 0.5 }, Point::new(1.3, 0.0)), Ok(CRow::Arc { to: b, bow: 0.0 }));
+    assert!(bend(a, &CRow::Line(a), Point::new(1.0, 0.5)).is_err());
+}
+
+#[test]
+fn a_flat_arc_splits_into_two_flat_arcs() {
+    let (a, b) = (Point::new(0.0, 0.0), Point::new(4.0, 0.0));
+    let flat = CRow::EllipticalArc { to: b, mid: Point::new(1.0, 0.0), angle: 0.0, ratio: 1.0 };
+    let (first, second, at) = split(a, &flat, 0.5, size()).unwrap();
+    assert_eq!(at, Point::new(2.0, 0.0));
+    assert_eq!(first, CRow::EllipticalArc { to: at, mid: Point::new(1.0, 0.0), angle: 0.0, ratio: 1.0 });
+    assert_eq!(second, CRow::EllipticalArc { to: b, mid: Point::new(3.0, 0.0), angle: 0.0, ratio: 1.0 });
+    let (first, second, _) = split(a, &CRow::Arc { to: b, bow: 0.0 }, 0.5, size()).unwrap();
+    assert!(matches!((first, second), (CRow::Arc { .. }, CRow::Arc { .. })));
 }
 
 #[test]

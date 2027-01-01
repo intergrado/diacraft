@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use diacraft_doc::stamp::Stamp;
 use diacraft_opc::xml::{El, Node};
 use diacraft_sheetxml::model::written_len;
 
@@ -30,6 +31,8 @@ pub(crate) struct Built {
     pub objects: bool,
     /// The picture items.
     pub(super) pictures: Vec<PictureItem>,
+    /// The shapes that get no picture item: the file shows their pictures in their own form.
+    pub(super) as_filed: std::collections::HashSet<PicturePlace>,
     /// The bytes the items will take, as the writer counts them.
     bytes: u64,
     /// The XML items they will be (elements, attributes, texts).
@@ -47,7 +50,7 @@ impl Built {
             ));
         }
         // The data of the file is held to what a read of it holds, with the room of the settings beside it.
-        if self.bytes > MAX_SOLUTION_PART_BYTES.saturating_sub(MAX_SOLUTION_PART_BYTES / 16) {
+        if self.bytes > crate::test_support::caps::carried_bytes(MAX_SOLUTION_PART_BYTES.saturating_sub(MAX_SOLUTION_PART_BYTES / 16)) {
             return Err(WriteError::Limit(
                 "the data of the other format that this drawing carries is larger than the 64 MiB DiaCraft reads from a VSDX file; save the drawing as a .diacraft file to keep it",
             ));
@@ -92,10 +95,15 @@ impl Built {
     }
 
     /// Puts in each picture item the name of the part its shape shows the PNG of, as `part_of` says it for the shape and the picture (the name the picture was read
-    /// with, which the item holds already, otherwise).
-    pub(crate) fn name_pictures(&mut self, part_of: impl Fn(PicturePlace, &Arc<diacraft_doc::Media>) -> Option<String>) {
+    /// with, which the item holds already, otherwise), and the stamp of the PNG in that part where `part_of` gives one: it is another PNG than the drawing's.
+    pub(crate) fn name_pictures(&mut self, mut part_of: impl FnMut(PicturePlace, &Arc<diacraft_doc::Media>) -> Option<(String, Option<Stamp>)>) {
         for picture in &self.pictures {
-            let Some(name) = part_of(picture.place, &picture.media) else { continue };
+            let Some((name, stamp)) = part_of(picture.place, &picture.media) else { continue };
+            if let Some(stamp) = stamp
+                && let Some(item) = self.items.get_mut(picture.item)
+            {
+                item.set_attr("fp", &stamp.text());
+            }
             if let Some(fragment) = picture_fragment(&mut self.items, picture.item) {
                 fragment.set_attr("part", &name);
             }

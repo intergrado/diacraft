@@ -288,7 +288,7 @@ fn a_length_typed_with_its_unit_is_taken_in_points() {
 fn the_glow_colour_swatch_is_named_for_the_glow() {
     let (mut w, _) = window_with_a_shape();
     open_section(&mut w, 2);
-    w.get_by_label("Color of the glow");
+    w.get_by_label("Glow color");
 }
 
 /// Text that is no number is refused in words, and nothing is written.

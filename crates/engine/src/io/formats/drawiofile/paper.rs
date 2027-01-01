@@ -1,6 +1,10 @@
 //! Which family of paper a draw.io page's size is, which decides the units of a page that does not carry DiaCraft's units
 //! attribute.
 
+use std::sync::Arc;
+
+use diacraft_doc::{Document, Sheet};
+
 use crate::stencil::Units;
 
 /// ISO 216 A0 to A10 and B0 to B10, and JIS B4 and B5 (the last two are DiaCraft's reading), as width by height in millimetres.
@@ -66,7 +70,7 @@ fn px(mm: f64) -> f64 {
 }
 
 /// Whether `width` by `height` px is the entry `of`, either way round, each side within a pixel.
-fn is_entry(width: f64, height: f64, of: (f64, f64)) -> bool {
+pub(crate) fn is_entry(width: f64, height: f64, of: (f64, f64)) -> bool {
     let near = |a: f64, b: f64| (a - b).abs() <= WITHIN;
     (near(width, of.0) && near(height, of.1)) || (near(width, of.1) && near(height, of.0))
 }
@@ -80,6 +84,23 @@ pub(crate) fn paper_family(width: f64, height: f64) -> Option<Units> {
     }
     let us = US_IN.iter().map(|&(w, h)| (w * 100.0, h * 100.0)).chain(US_PX);
     us.into_iter().any(|of| is_entry(width, height, of)).then_some(Units::Us)
+}
+
+/// Gives the pages whose sheets are the same one sheet between them. Every page of a file starts from one sheet and takes the cells of its paper and units, so a drawing of many pages of one paper
+/// would hold as many copies of it, and more than the reader is charged for.
+pub(super) fn share_sheets(doc: &mut Document) {
+    let mut last: Option<Arc<Sheet>> = None;
+    for at in 0..doc.pages.len() {
+        let Some(page) = doc.pages.get_mut(at) else { continue };
+        match &last {
+            Some(sheet) if *sheet == page.sheet => {
+                if !Arc::ptr_eq(sheet, &page.sheet) {
+                    Arc::make_mut(page).sheet = Arc::clone(sheet);
+                }
+            }
+            _ => last = Some(Arc::clone(&page.sheet)),
+        }
+    }
 }
 
 #[cfg(test)]

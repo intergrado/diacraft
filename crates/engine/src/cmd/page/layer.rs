@@ -1,6 +1,8 @@
-//! Layers: `layer.list`, `layer.add`, `layer.set`, `layer.assign` and `layer.delete`. The rules are in `draw/page/layers.rs` and `docs/commands/page.md`
-//! ("Layers"). A layer is asked for by its number (the
-//! `IX` of its row, which a shape's list holds) or by its name.
+//! Layers: `layer.list`, `layer.add`, `layer.set`, `layer.assign`, `layer.delete` and `layer.apply` (`apply.rs`). The rules are in
+//! `draw/page/layers.rs` and `docs/commands/page.md` ("Layers").
+//! A layer is asked for by its number (the `IX` of its row, which a shape's list holds) or by its name.
+
+mod apply;
 
 use serde_json::{Map, Value, json};
 
@@ -70,6 +72,7 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
             has_document,
             delete
         ),
+        apply::spec(),
     ]
 }
 

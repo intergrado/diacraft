@@ -885,8 +885,8 @@ fn a_check_that_cannot_finish_says_so_with_the_reason() {
 
 #[test]
 fn a_file_that_does_not_read_back_is_a_check_that_could_not_finish() {
-    let beside = (&Default::default(), &Default::default(), &Default::default(), &Default::default());
-    let Outcome::Unchecked(why) = check_odg(&base(), b"this is no package", false, &Default::default(), beside) else { panic!("the check finished") };
+    let (beside, room) = ((&Default::default(), &Default::default(), &Default::default(), &Default::default()), u64::MAX);
+    let Outcome::Unchecked(why) = check_odg(&base(), b"no package", false, &Default::default(), beside, room) else { panic!("the check finished") };
     assert!(why.starts_with("the file does not read back (") && !why.contains("no package"), "{why}");
     assert!(matches!(check_native(&base(), (&base(), None), b"this is no package", false), Outcome::Unchecked(_)));
 }

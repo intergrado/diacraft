@@ -24,7 +24,7 @@ use diacraft_doc::{Cell, CellAddr, RowKey, Shape, Sheet, Value};
 use crate::stencil::bands::Ends;
 use crate::stencil::build::put_cell as put;
 use crate::stencil::family::{Alias, Family};
-use crate::stencil::family_general::figure::{self, Facts, Pen, banded, inked, painted};
+use crate::stencil::family_general::figure::{self, Facts, Path, Pen, banded, inked, painted};
 use crate::stencil::look::{ConnectorLook, LineEnd, Route};
 use crate::stencil::meta::{self, Units};
 use crate::stencil::{MasterSpec, Outline, StencilSpec, names, number_text, tree};
@@ -34,9 +34,9 @@ pub(in crate::stencil) const FIGURE: Outline = Outline::Polygon(&[(0.0, 0.0), (1
 /// The Dynamic connector of every file: no ends, a solid line, the page's route (M12 `ShapeRouteStyle` 0).
 pub(in crate::stencil) const DYNAMIC: ConnectorLook = ConnectorLook::plain(LineEnd::None, LineEnd::None);
 
-/// The Directory connector of LDAP Objects: no ends, in a right-angle route (LD M18).
-pub(in crate::stencil) const RIGHT_ANGLE: ConnectorLook =
-    ConnectorLook { route: Route::RightAngle, ..ConnectorLook::plain(LineEnd::None, LineEnd::None) };
+/// The Directory connector of LDAP Objects: no ends, in a flowchart route from top to bottom (LD M18).
+pub(in crate::stencil) const FLOWCHART: ConnectorLook =
+    ConnectorLook { route: Route::Flowchart, ..ConnectorLook::plain(LineEnd::None, LineEnd::None) };
 
 const STENCIL_NAMES: [(&str, &str); 16] = [
     ("network-3d", "Network and Peripherals - 3D"),
@@ -319,15 +319,13 @@ fn text_cells(facts: &Facts, extra: &Extra, pen: &mut Pen) {
     }
 }
 
-/// Makes the outlines and strokes of the picture the member "Figure", filled with the line's colour, over the painted paths, which keep their fill in the member
-/// "Body".
+/// Makes the outlines and strokes of the picture the member "Figure", filled with the line's colour, over the member "Body": the three faces of the block, filled. The panels that the picture draws on
+/// the front have the fill of the front, so they are lines alone, and the body, whose own line is off, does not hold them.
 fn lines_in_a_member(facts: &Facts, pen: &mut Pen) {
     let size = facts.metric_inches();
     let figure = banded(&pen.paths, size, size.0.min(size.1) * 0.04, Ends::Round);
-    let body: Vec<_> = std::mem::take(&mut pen.paths).into_iter().filter(|path| path.fill).collect();
-    if !body.is_empty() {
-        pen.member(painted("Body", body));
-    }
+    let faces = std::mem::take(&mut pen.paths).into_iter().take(kit::FACES).map(|face| Path { fill: true, ..face });
+    pen.member(painted("Body", faces.collect()));
     pen.member(inked("Figure", figure));
 }
 
@@ -437,7 +435,7 @@ fn finish(spec: &MasterSpec, units: Units, shape: &mut Shape) {
         finish_connector(facts, extra, shape);
         return;
     }
-    let mut pen = Pen::new(facts);
+    let mut pen = Pen::new(facts).on(units);
     style_cells(extra, &mut pen);
     text_cells(facts, extra, &mut pen);
     pictures::draw(spec, facts, extra, units, &mut pen);
@@ -467,7 +465,7 @@ fn finish(spec: &MasterSpec, units: Units, shape: &mut Shape) {
             rack::rows(spec, units, sheet);
         }
     }
-    if units == Units::Metric && spec.has_unit_sizes() {
+    if units == Units::Metric && spec.has_family_sizes() {
         meta::show_in_millimetres(Arc::make_mut(&mut shape.sheet));
     }
 }

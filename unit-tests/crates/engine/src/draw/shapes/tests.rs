@@ -1,5 +1,6 @@
 use diacraft_doc::{CellName, Connect, Connects, Sheet};
 
+use super::glued::MAX_CONNECTORS_ALONG;
 use super::*;
 
 /// A page holding a box (`ID` 1) and `n` connectors (`ID` 2 up) glued at their begin to it, each by a `Connect` row, with plain ends.
@@ -10,7 +11,7 @@ fn document_with_connectors_glued_to_a_box(n: u32) -> Document {
     let mut connects: Vec<Connect> = Vec::with_capacity(n as usize);
     for i in 0..n {
         let mut sheet = Sheet::default();
-        for (name, value) in [("BeginX", "1"), ("BeginY", "2"), ("EndX", "3"), ("EndY", "4")] {
+        for (name, value) in [("BeginX", "1"), ("BeginY", "2"), ("EndX", "3"), ("EndY", "4"), ("ObjType", "2")] {
             sheet.cells.insert(CellName::new(name), number(value));
         }
         let mut shape = Shape::new(i + 2);

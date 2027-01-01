@@ -38,8 +38,8 @@ fn an_element_of_that_namespace_inside_a_page_is_kept_as_another_programs() {
 /// `model_vectors` pins those stamps too.
 #[test]
 fn the_content_stamp_of_a_blank_drawing_is_still_the_one_stored_since_the_first_version() {
-    let decimal = diacraft_testkit::fixtures::with_decimal_inch_scale(diacraft_testkit::fixtures::without_page_margins(Document::new_blank()));
-    let doc = diacraft_testkit::fixtures::without_root_factor(decimal);
+    use diacraft_testkit::fixtures::{with_decimal_inch_scale, without_page_margins, without_resize_type, without_root_factor};
+    let doc = without_root_factor(with_decimal_inch_scale(without_page_margins(without_resize_type(Document::new_blank()))));
     let stamp = content_stamp(&doc, &mut Budget::for_open(&Limits::default())).unwrap();
     assert_eq!(stamp.text(), "00ebc460d282d097");
 }

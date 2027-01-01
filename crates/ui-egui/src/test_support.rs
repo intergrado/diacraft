@@ -2,4 +2,6 @@
 //! (`unit-tests/crates/ui-egui/test_support.rs`, behind the `test-support` feature).
 
 pub mod edit;
+pub mod notice;
+pub mod saves;
 pub mod work;

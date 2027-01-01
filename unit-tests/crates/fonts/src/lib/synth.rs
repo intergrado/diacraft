@@ -4,7 +4,12 @@
 //! Han character, an `OS/2` table that says what a raised letter does, a `kern` table to prove nothing kerns. No shipped font
 //! gives that, and no test may depend on what happens to be installed. A [`SynthFont`] builds the bytes of such a face: box
 //! glyphs for outlines, a cmap, advances, names, `OS/2`, `post` and optionally `kern`, and pictures of glyphs in an `sbix` table, as a
-//! colour emoji face holds them.
+//! colour emoji face holds them. One with a [`WeightAxis`] is a variable font.
+
+#[path = "synth/weight_axis.rs"]
+mod weight_axis;
+
+pub use weight_axis::WeightAxis;
 
 /// One glyph: the character it is for, its advance in font units, whether it has an outline (a space doesn't), and whether the face's
 /// `sbix` table holds a picture of it.
@@ -70,6 +75,13 @@ pub struct SynthFont {
     /// Characters whose glyph's outline is two contours of one point each, at the corners of the glyph's box: no area, and no ink. A
     /// colour emoji face may keep such an outline beside each picture, to give the glyph its box.
     pub point_outlines: Vec<char>,
+    /// The `cmap` table as it is to be written, in place of the one made from `glyphs`: for a map that claims more than the face
+    /// has, is out of order, or is broken.
+    pub raw_cmap: Option<Vec<u8>>,
+    /// The `cmap` is one of symbols (platform 3, encoding 0), as Wingdings has, whose codes stand at U+F020 to U+F0FF.
+    pub symbol: bool,
+    /// The axis of a variable font. Its pairs of `kern` then stand in a `GPOS` table.
+    pub axis: Option<WeightAxis>,
 }
 
 impl SynthFont {
@@ -101,14 +113,38 @@ impl SynthFont {
             legacy_family: None,
             fs_type: 0,
             point_outlines: Vec::new(),
+            raw_cmap: None,
+            symbol: false,
+            axis: None,
         }
     }
 
-    /// Name the style, such as `Bold`, setting the bold and italic bits from the words in it.
+    /// Make the face a variable font with `axis`. One of weight says in its `OS/2` table the weight it has with nothing set.
+    pub fn varying(mut self, axis: WeightAxis) -> SynthFont {
+        self.weight = if axis.tag == *b"wght" { u16::try_from(axis.own).ok() } else { self.weight };
+        self.axis = Some(axis);
+        self
+    }
+
+    /// Make the face a variable font whose weight goes from `least` to `most` and is `own` with nothing set.
+    pub fn weights(self, least: i16, own: i16, most: i16) -> SynthFont {
+        self.varying(WeightAxis::new(least, own, most))
+    }
+
+    /// Give the face a `cmap` of symbols: see [`SynthFont::symbol`].
+    pub fn symbols(mut self) -> SynthFont {
+        self.symbol = true;
+        self
+    }
+
+    /// Name the style, such as `Bold` or `Thin`, setting the bold and italic bits and the weight class of `Thin` from the words in it.
     pub fn styled(mut self, style: &str) -> SynthFont {
         self.style = style.to_owned();
         self.bold = style.contains("Bold");
         self.italic = style.contains("Italic");
+        if style.contains("Thin") {
+            self.weight = Some(100);
+        }
         self
     }
 
@@ -167,7 +203,7 @@ impl SynthFont {
         let all: Vec<&GlyphSpec> = std::iter::once(&notdef).chain(glyphs.iter()).chain(ligature_glyphs.iter()).collect();
         let mut tables: Vec<([u8; 4], Vec<u8>)> = vec![
             (*b"OS/2", self.os2(&glyphs)),
-            (*b"cmap", cmap(&glyphs)),
+            (*b"cmap", self.raw_cmap.clone().unwrap_or_else(|| cmap(&glyphs, if self.symbol { 0 } else { 10 }))),
             (*b"head", self.head()),
             (*b"hhea", self.hhea(&all)),
             (*b"hmtx", hmtx(&all)),
@@ -183,7 +219,10 @@ impl SynthFont {
         if all.iter().any(|g| g.picture) {
             tables.push((*b"sbix", sbix(&all)));
         }
-        if !self.kern.is_empty() {
+        if let Some(axis) = &self.axis {
+            let points: Vec<u16> = all.iter().map(|g| self.points_of(g)).collect();
+            tables.extend(axis.tables(&points, &self.kern_pairs(&glyphs)));
+        } else if !self.kern.is_empty() {
             tables.push((*b"kern", self.kern_table(&glyphs)));
         }
         if !self.ligatures.is_empty() {
@@ -233,19 +272,26 @@ impl SynthFont {
         }
         sub.extend(coverage);
         set_tables.iter().for_each(|t| sub.extend_from_slice(t));
-        // Lookup: type 4, flags 0, one subtable right after the header.
-        let lookup = [u16s(&[4, 0, 1, 8]), sub].concat();
-        let lookup_list = [u16s(&[1, 4]), lookup].concat();
-        let feature = u16s(&[0, 1, 0]);
-        let feature_list = [u16s(&[1]), self.ligature_feature.to_vec(), u16s(&[8]), feature].concat();
-        let lang_sys = u16s(&[0, 0xFFFF, 1, 0]);
-        let script = [u16s(&[4, 0]), lang_sys].concat();
-        let script_list = [u16s(&[1]), b"DFLT".to_vec(), u16s(&[8]), script].concat();
-        let mut t = u16s(&[1, 0, 10, (10 + script_list.len()) as u16, (10 + script_list.len() + feature_list.len()) as u16]);
-        t.extend(script_list);
-        t.extend(feature_list);
-        t.extend(lookup_list);
-        t
+        layout_table(self.ligature_feature, 4, &sub)
+    }
+
+    /// How many points the outline of `g` has.
+    fn points_of(&self, g: &GlyphSpec) -> u16 {
+        if g.ch != '\0' && self.point_outlines.contains(&g.ch) {
+            2
+        } else if g.outline {
+            4
+        } else {
+            0
+        }
+    }
+
+    /// The pairs of `kern` by glyph, sorted.
+    fn kern_pairs(&self, glyphs: &[GlyphSpec]) -> Vec<(u16, u16, i16)> {
+        let gid = |c: char| glyphs.iter().position(|g| g.ch == c).and_then(|i| u16::try_from(i + 1).ok()).unwrap_or(0);
+        let mut pairs: Vec<(u16, u16, i16)> = self.kern.iter().map(|(a, b, v)| (gid(*a), gid(*b), *v)).collect();
+        pairs.sort_unstable();
+        pairs
     }
 
     #[expect(clippy::cast_possible_truncation, reason = "OpenType loca offsets are u32 and glyph box coordinates are i16")]
@@ -386,9 +432,7 @@ impl SynthFont {
 
     #[expect(clippy::cast_possible_truncation, reason = "OpenType kern table lengths and counts are u16 and the test pairs are few")]
     fn kern_table(&self, glyphs: &[GlyphSpec]) -> Vec<u8> {
-        let gid = |c: char| glyphs.iter().position(|g| g.ch == c).map_or(0, |i| i as u16 + 1);
-        let mut pairs: Vec<(u16, u16, i16)> = self.kern.iter().map(|(a, b, v)| (gid(*a), gid(*b), *v)).collect();
-        pairs.sort_unstable();
+        let pairs = self.kern_pairs(glyphs);
         let mut sub = Vec::new();
         sub.extend_from_slice(&0u16.to_be_bytes());
         sub.extend_from_slice(&((14 + 6 * pairs.len()) as u16).to_be_bytes());
@@ -404,6 +448,24 @@ impl SynthFont {
         t.extend(sub);
         t
     }
+}
+
+/// A `GSUB` or `GPOS` table of one lookup, of the type `kind` with the one subtable `sub`, which `feature` uses for every script.
+#[expect(clippy::cast_possible_truncation, reason = "OpenType layout table offsets are u16 and the test face is small")]
+fn layout_table(feature: [u8; 4], kind: u16, sub: &[u8]) -> Vec<u8> {
+    let u16s = |v: &[u16]| -> Vec<u8> { v.iter().flat_map(|x| x.to_be_bytes()).collect() };
+    // Lookup: its type, flags 0, one subtable right after the header.
+    let lookup = [u16s(&[kind, 0, 1, 8]), sub.to_vec()].concat();
+    let lookup_list = [u16s(&[1, 4]), lookup].concat();
+    let feature_list = [u16s(&[1]), feature.to_vec(), u16s(&[8]), u16s(&[0, 1, 0])].concat();
+    let lang_sys = u16s(&[0, 0xFFFF, 1, 0]);
+    let script = [u16s(&[4, 0]), lang_sys].concat();
+    let script_list = [u16s(&[1]), b"DFLT".to_vec(), u16s(&[8]), script].concat();
+    let mut t = u16s(&[1, 0, 10, (10 + script_list.len()) as u16, (10 + script_list.len() + feature_list.len()) as u16]);
+    t.extend(script_list);
+    t.extend(feature_list);
+    t.extend(lookup_list);
+    t
 }
 
 /// A box contour from the origin to (`w`, `h`) as a simple glyph: four on-curve points with 16-bit deltas.
@@ -498,14 +560,14 @@ fn maxp(glyph_count: usize, contours: u16) -> Vec<u8> {
     t
 }
 
-/// A format 12 cmap, platform 3 encoding 10, one group a character.
+/// A format 12 cmap, platform 3 and the encoding given (10 for Unicode, 0 for symbols), one group a character.
 #[expect(clippy::cast_possible_truncation, reason = "OpenType cmap format 12 lengths and glyph ids are u32 and the test face is small")]
-fn cmap(glyphs: &[GlyphSpec]) -> Vec<u8> {
+fn cmap(glyphs: &[GlyphSpec], encoding: u16) -> Vec<u8> {
     let mut t = Vec::new();
     t.extend_from_slice(&0u16.to_be_bytes());
     t.extend_from_slice(&1u16.to_be_bytes());
     t.extend_from_slice(&3u16.to_be_bytes());
-    t.extend_from_slice(&10u16.to_be_bytes());
+    t.extend_from_slice(&encoding.to_be_bytes());
     t.extend_from_slice(&12u32.to_be_bytes());
     t.extend_from_slice(&12u16.to_be_bytes());
     t.extend_from_slice(&0u16.to_be_bytes());

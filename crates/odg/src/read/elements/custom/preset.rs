@@ -36,3 +36,8 @@ pub(crate) fn geometry_of(name: &str, w: f64, h: f64, adjust: &[f64]) -> Option<
     let held: Vec<f64> = adjust.iter().take(32).map(|v| if v.is_finite() { v.clamp(-MOST_ADJUST, MOST_ADJUST) } else { 0.0 }).collect();
     build(name, dw, dh, &held).map(|g| (g, dw, dh))
 }
+
+/// Whether the reader draws a shape whose `draw:type` is `ty`, and that has no path, from the gallery.
+pub(crate) fn is_a_preset(ty: &str) -> bool {
+    super::preset_name(ty).is_some_and(|name| geometry_of(name, 1.0, 1.0, &[]).is_some())
+}

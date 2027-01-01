@@ -3,6 +3,7 @@
 use serde_json::{Value, json};
 
 use super::IconState;
+use crate::stencil::meta::Pattern;
 
 /// One master of an opened stencil, as a listing has it.
 #[derive(Clone, Debug)]
@@ -21,13 +22,17 @@ pub struct MasterEntry {
     /// How many shapes the master holds at its top level (a drop takes one).
     pub(crate) top_shapes: usize,
     pub(crate) icon: IconState,
+    /// Whether one of the first shapes of the master shows a picture: its tile is then drawn as a page draws the master, where the master has no icon.
+    pub pictured: bool,
     /// Whether the master's shape is a part of a structure: typed `Container` or `List` by its `User.msvStructureType`. The AutoConnect strip does
     /// not offer it, and AutoConnect does not join it.
     pub(crate) part: bool,
+    /// What the master is as a pattern, by its `PatternFlags`; `None` for a master that is none.
+    pub(crate) pattern: Option<Pattern>,
 }
 
 impl MasterEntry {
-    pub(in crate::stencil) fn to_json(&self) -> Value {
+    pub(crate) fn to_json(&self) -> Value {
         let mut v = json!({
             "id": self.id.to_string(),
             "name": self.name,
@@ -43,6 +48,11 @@ impl MasterEntry {
         });
         if let (IconState::Refused(problem), Some(map)) = (self.icon, v.as_object_mut()) {
             map.insert("icon_refused".to_owned(), json!(problem.words()));
+        }
+        if let (Some(pattern), Some(map)) = (self.pattern, v.as_object_mut()) {
+            map.insert("pattern".to_owned(), json!(pattern.word()));
+            map.insert("mode".to_owned(), json!(pattern.mode_word()));
+            map.insert("scaled".to_owned(), json!(pattern.is_scaled()));
         }
         if let (true, Some(map)) = (self.part, v.as_object_mut()) {
             map.insert("part".to_owned(), json!(true));

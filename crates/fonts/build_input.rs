@@ -22,6 +22,10 @@ pub const MAX_MANIFEST_BYTES: u64 = 1 << 20;
 /// unchanged, with its `OFL.txt` beside it.
 pub const HANDWRITING_FILE: &str = "faces/handwriting/Caveat-Regular.ttf";
 
+/// The Japanese and the Simplified Chinese faces DiaCraft carries, relative to the crate's folder: cuts of Noto Sans JP and Noto Sans SC to
+/// the characters of JIS X 0208 and GB 2312, with their `OFL.txt` and the two lists beside them.
+pub const HAN_FILES: [&str; 2] = ["faces/cjk/NotoSansJP-Regular-cut.otf", "faces/cjk/NotoSansSC-Regular-cut.otf"];
+
 /// One face a manifest lists.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Row {
@@ -164,6 +168,14 @@ pub fn handwriting(wasm: bool) -> String {
     format!(
         "pub(crate) static HANDWRITING_FACE: Option<&[u8]> = Some(include_bytes!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/{HANDWRITING_FILE}\")));\n"
     )
+}
+
+/// The source of `HAN_FACES`: the bytes of [`HAN_FILES`], in their order, on a desktop build, and none on `wasm32`, where the browser fetches
+/// them when the window is shown in one of the two languages.
+pub fn han(wasm: bool) -> String {
+    let faces: Vec<String> =
+        HAN_FILES.iter().filter(|_| !wasm).map(|file| format!("include_bytes!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/{file}\"))")).collect();
+    format!("pub(crate) static HAN_FACES: &[&[u8]] = &[{}];\n", faces.join(", "))
 }
 
 /// Everything the build script does with `CRAFT_FONTS_DIR`, apart from writing the file: the source to write and the warnings

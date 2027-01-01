@@ -149,6 +149,25 @@ fn each_thing_held_beside_the_pages_is_one_item_under_its_name() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
+/// The time of the last refresh is a program's own date. Two copies that differ in it alone are the same, and one setting of the data set more is one item.
+#[test]
+fn a_refresh_that_brings_the_same_rows_is_no_change() {
+    let dir = Dir::new();
+    let (mut s, _) = drawing();
+    s.pin_clock(Some(1_800_000_000));
+    import(&mut s, &dir);
+    let older = doc(&s).clone();
+    s.pin_clock(Some(1_800_086_400));
+    let answer = run(&mut s, "data.refresh", json!({}));
+    assert_eq!(answer["results"][0]["status"], "completed", "{answer:#}");
+    let refreshed = |d: &Document| d.data_sets.iter().next().and_then(|set| set.settings().time_refreshed.clone());
+    assert_ne!(refreshed(doc(&s)), refreshed(&older), "the refresh wrote its own time");
+    assert_eq!(told_since(&s, &older), Vec::<String>::new());
+    assert!(diff::compare(doc(&s), &older, ("B", "A"), &Request::default()).same);
+    run(&mut s, "data.configure_refresh", json!({"set": 1, "interval": 30}));
+    assert_eq!(told_since(&s, &older), vec!["Document \u{b7} Data sets changed".to_owned()]);
+}
+
 #[test]
 fn what_only_changes_how_the_drawing_is_looked_at_is_no_change() {
     let (mut s, _) = drawing();

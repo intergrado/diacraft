@@ -289,7 +289,7 @@ fn a_formula_that_does_not_parse_keeps_the_editor_open_with_the_fault_marked_and
     assert_eq!((fault["start"].as_u64(), fault["end"].as_u64()), (Some(1), Some(2)), "the text ended early: the last character is marked: {fault}");
     let words = fault["words"].as_str().unwrap_or("");
     assert!(words.contains("something is due at character 3"), "the words of the fault: {words}");
-    assert!(footer(&w).contains("the formula has an error"), "the footer says what the command said: {}", footer(&w));
+    assert!(footer(&w).contains("The formula has an error"), "the footer says what the command said: {}", footer(&w));
     assert!(is_drawn(&w, "sheet.bar.fault"), "a line under the bar says what is wrong");
     assert_eq!((steps(&w), w.state().session().revision()), (undo, revision), "a refusal changes nothing");
     assert_eq!(on(&w), "Height", "and the selection does not move");
@@ -700,7 +700,7 @@ fn a_double_click_edits_in_the_cell_and_a_press_on_another_cell_commits() {
     assert_ne!(edit(&w), Value::Null);
     assert_eq!(on(&w), "Width");
     assert_eq!(sheet(&w)["last"]["ok"], json!(false));
-    assert!(footer(&w).contains("the formula has an error"), "{}", footer(&w));
+    assert!(footer(&w).contains("The formula has an error"), "{}", footer(&w));
 }
 
 #[test]
@@ -980,7 +980,7 @@ fn a_right_click_on_a_cell_selects_it_and_opens_a_menu_whose_boxes_are_the_two_t
     press(&mut w, "sheet.menu.Formulas");
     w.rest();
     assert_eq!(sheet(&w)["formulas"], json!(true), "the last toggle on stays on");
-    assert!(w.state().notice().is_some_and(|n| n.contains("at least one of Formulas and Values stays on")), "{:?}", w.state().notice());
+    assert!(w.state().notice().is_some_and(|n| n.contains("At least one of Formulas and Values stays on")), "{:?}", w.state().notice());
 }
 
 /// A named row's name is right-aligned in its column and, too long for it, cut at the left; a number sits at the left.

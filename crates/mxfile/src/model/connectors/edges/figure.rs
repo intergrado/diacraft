@@ -48,6 +48,7 @@ impl Builder {
             words: None,
             cid: label.cid,
             style: &style,
+            own: &style,
             paints: style.paints(Parent::Layer),
             place,
             parent: ex.space.group,

@@ -3,6 +3,8 @@
 //! The first file is one as LibreOffice writes it: a box that says "See this page first", with "this page" a link. Each test makes an edit as the engine leaves it in the model, saves it into the file,
 //! reads the file made with the crate's reader, and saves the same model again, which is no edit.
 
+pub(crate) mod divided;
+
 use std::sync::Arc;
 
 use diacraft_doc::TextPart;

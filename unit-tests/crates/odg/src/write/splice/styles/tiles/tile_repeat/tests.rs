@@ -7,7 +7,8 @@ fn a_tile_whose_name_is_past_the_cap_is_not_taken() {
     let png: Arc<[u8]> = Arc::from(&b"\x89PNG"[..]);
     let at = "n".repeat(diacraft_doc::MAX_NAME_BYTES);
     let past = format!("{at}n");
-    let tile = |name: &str| PatternTile { name: name.to_owned(), png: Arc::clone(&png), repeat: TileRepeat::Repeat, width: 0.5, height: 0.5 };
+    let tile =
+        |name: &str| PatternTile { name: name.to_owned(), png: Arc::clone(&png), repeat: TileRepeat::Repeat, width: 0.5, height: 0.5, opacity: 100 };
     let _held = in_force(&[tile(&at), tile(&past)]);
     assert!(find(&at).is_some(), "at the cap");
     assert!(find(&past).is_none(), "past it: the fill is carried, as past the count of tiles");
@@ -16,7 +17,7 @@ fn a_tile_whose_name_is_past_the_cap_is_not_taken() {
 #[test]
 fn tiles_are_found_by_name_while_in_force_and_gone_after() {
     let png: Arc<[u8]> = Arc::from(&b"\x89PNG"[..]);
-    let tile = PatternTile { name: "Gx1".to_owned(), png: Arc::clone(&png), repeat: TileRepeat::Centre, width: 0.5, height: 0.25 };
+    let tile = PatternTile { name: "Gx1".to_owned(), png: Arc::clone(&png), repeat: TileRepeat::Centre, width: 0.5, height: 0.25, opacity: 100 };
     {
         let _held = in_force(&[tile.clone(), PatternTile { width: f64::NAN, name: "Bad".to_owned(), ..tile.clone() }]);
         let found = find("Gx1").unwrap();
@@ -37,7 +38,7 @@ fn a_master_given_under_two_names_counts_once_toward_the_most_tiles() {
     for m in 0..masters {
         let png: Arc<[u8]> = Arc::from(format!("\u{89}PNG {m}").into_bytes());
         for name in [format!("Pattern {m}"), format!("{{U-{m}}}")] {
-            given.push(PatternTile { name, png: Arc::clone(&png), repeat: TileRepeat::Repeat, width: 0.5, height: 0.5 });
+            given.push(PatternTile { name, png: Arc::clone(&png), repeat: TileRepeat::Repeat, width: 0.5, height: 0.5, opacity: 100 });
         }
     }
     let _held = in_force(&given);

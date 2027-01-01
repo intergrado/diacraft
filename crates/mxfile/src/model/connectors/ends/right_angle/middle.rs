@@ -1,12 +1,15 @@
 //! The bends of a route with a middle leg (S-R58 point 3): `elbowEdgeStyle`, `sideToSideEdgeStyle` and `topToBottomEdgeStyle`.
+//!
+//! Adapted from draw.io's `mxEdgeStyle.SideToSide`, `TopToBottom` and `ElbowConnector` (`src/main/webapp/js/grapheditor/Graph.js`, commit
+//! `2b09b3e228467cb4b74c2318ad364d5542ec76fb`, Apache License 2.0, Copyright (c) 2006-2015, JGraph Holdings Ltd and draw.io AG): see `NOTICE` and `docs/provenance.md`.
 
 use super::{IN_LINE, Terminal};
 use crate::read::geom::{Pt, Rect};
 
 /// The bends between `source` and `target`, through the first waypoint `waypoint` alone. `top_to_bottom` is the way the style asks for, and `overruled` lets the waypoint, or two
 /// shapes that just touch, change it.
-pub(super) fn bends(source: &Terminal<'_, '_>, target: &Terminal<'_, '_>, waypoint: Option<Pt>, top_to_bottom: bool, overruled: bool) -> Vec<Pt> {
-    let top_to_bottom = match (source.tgt, target.tgt) {
+pub(super) fn bends(source: &Terminal, target: &Terminal, waypoint: Option<Pt>, top_to_bottom: bool, overruled: bool) -> Vec<Pt> {
+    let top_to_bottom = match (source.shape, target.shape) {
         (Some(a), Some(b)) if overruled => chosen(a.rect, b.rect, waypoint, top_to_bottom),
         _ => top_to_bottom,
     };

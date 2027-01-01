@@ -3,7 +3,9 @@
 //! includes this file).
 //!
 //! [`parts_of`] and [`mutate`] say how the input is read, and [`check`] lists the properties; `docs/testing.md`, "Fuzz targets", says
-//! what the law is for.
+//! what the law is for. The properties of the target `xml_walk` are in [`walk`].
+
+pub mod walk;
 
 use diacraft_container::canon::{
     CanonError, ContentDiff, Definition, EmptyPart, EmptyUnder, Entry, FreeNames, IgnoredUnder, KeyFold, Keyed, MAX_EMPTY_PART_BYTES, MAX_SHOWN,
@@ -19,12 +21,14 @@ const KEY: &[Name] = &[Name { ns: "", local: "N" }];
 /// The rules the target holds the check to: every rule of the container, each with a list that a small input reaches.
 pub const RULES: Rules = Rules {
     keyed: &[
-        Keyed { child: Name { ns: "", local: "Cell" }, key: KEY, fold: KeyFold::Exact },
-        Keyed { child: Name { ns: "urn:a", local: "c" }, key: KEY, fold: KeyFold::Exact },
+        // The order of these is content, so that the fuzzer reaches the comparison of it.
+        Keyed { child: Name { ns: "", local: "Cell" }, key: KEY, fold: KeyFold::Exact, ordered: true },
+        Keyed { child: Name { ns: "urn:a", local: "c" }, key: KEY, fold: KeyFold::Exact, ordered: false },
         Keyed {
             child: Name { ns: "urn:b", local: "Cell" },
             key: &[Name { ns: "urn:a", local: "k" }, Name { ns: "", local: "id" }],
             fold: KeyFold::PartName,
+            ordered: false,
         },
     ],
     numbers: &[Name { ns: "", local: "V" }, Name { ns: "urn:a", local: "len" }],

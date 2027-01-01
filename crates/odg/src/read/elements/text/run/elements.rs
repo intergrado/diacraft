@@ -7,12 +7,14 @@ use diacraft_doc::{RawElement, RawNode};
 
 use super::beside::READ_HERE;
 use super::{
-    ContentIn, ElementIn, MOST_SPACES, MOST_SPAN_DEPTH, Piece, Run, Space, SpanOdf, content, field_value, has_other_attrs, own_cells, run_row, shell,
-    shells::whole, span_layers, style_attr,
+    ContentIn, ElementIn, MOST_SPACES, MOST_SPAN_DEPTH, Piece, Run, Space, SpanOdf, content, field_value, has_other_attrs, own_cells, own_size,
+    run_row, shell, shells::whole, span_layers, style_attr,
 };
 use crate::error::OdgError;
 use crate::read::Reader;
 use crate::read::elements::shapes::{element_cost, frame_holds_object, raw_element_in};
+use crate::read::elements::text::page_words::page_words;
+use crate::read::styling::props;
 use crate::read::styling::styles::Family;
 use crate::read::values::names::{Attr, Attrs, Names, Ns};
 use crate::read::values::units;
@@ -85,10 +87,16 @@ pub(super) fn span(r: &mut Reader, input: &mut ElementIn<'_, '_, '_, '_>, attrs:
     let size = input.st.size;
     own_cells(r, &mut *input.cx, style, input.run_cells, size)?;
     let inner = span_layers(r, &mut *input.cx, style, input.run_cells)?;
+    let holding = input.st.run_size;
+    let share_of = input.st.rules.share_of(holding, size);
+    input.st.run_size = own_size(r, &mut *input.cx, style, (holding, share_of))?;
     let from = input.run.count;
     let opened = input.run.opened;
     input.run.opened = input.run.opened.saturating_add(1);
     let before = input.run.ends.so_far();
+    let round = input.st.asian_alone;
+    input.st.asian_alone = props::asian_alone(input.cx.set, style).unwrap_or(round);
+    input.run.line.open(style);
     let span_row = content(
         r,
         ContentIn {
@@ -101,6 +109,9 @@ pub(super) fn span(r: &mut Reader, input: &mut ElementIn<'_, '_, '_, '_>, attrs:
             depth: input.depth + 1,
         },
     )?;
+    input.st.run_size = holding;
+    input.st.asian_alone = round;
+    input.run.line.close(r, &mut *input.cx, (opened, from == input.run.count))?;
     r.take_items(cost::TEXT_RUN)?;
     // A span that has an attribute besides its style name holds its element too, and so does one round zero-width things: it says how many stand inside its ends.
     let skip = style_attr(&*input.names, input.child);
@@ -123,7 +134,8 @@ pub(super) fn field(r: &mut Reader, input: &mut ElementIn<'_, '_, '_, '_>, attrs
     // The shown text is held twice, in the text and as the field's cached value: charged from its nodes' lengths before it is made.
     let length: usize = input.child.children.iter().map(|n| if let Node::Text(t) | Node::CData(t) = n { t.len() } else { 0 }).sum();
     r.take_text(length.saturating_mul(2))?;
-    let shown = input.child.text();
+    let stored = input.child.text();
+    let shown = page_words(kind, &stored, input.cx.page).unwrap_or(stored);
     let formula = match kind {
         "page-number" => Some("PAGENUMBER()"),
         "page-count" => Some("PAGECOUNT()"),
@@ -132,6 +144,9 @@ pub(super) fn field(r: &mut Reader, input: &mut ElementIn<'_, '_, '_, '_>, attrs
         _ => None,
     };
     let ix = run_row(r, &mut *input.cx, &mut *input.st, input.run_cells, &mut *input.row)?;
+    if formula.is_some() || shown.chars().any(|c| !c.is_whitespace()) {
+        input.st.highlight.word(r, input.cx.set, input.run_cells, ix);
+    }
     let from = input.run.count;
     let opened = input.run.opened;
     input.run.opened = input.run.opened.saturating_add(1);

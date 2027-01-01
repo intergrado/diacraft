@@ -9,6 +9,8 @@
 pub(super) mod read_file;
 
 mod column_settings;
+mod data_rows;
+mod notes;
 
 pub(crate) use read_file::{ImportRead, PreviewRead};
 
@@ -24,27 +26,26 @@ use diacraft_doc::data_sets::{
 use serde_json::{Map, Value, json};
 
 use crate::Session;
-use crate::cmd::params::{optional_bool, optional_count, optional_whole};
-use crate::cmd::{CommandSpec, ReadHalf, has_document, optional_text, required_text, required_u32};
+use crate::cmd::params::{optional_bool, optional_whole};
+use crate::cmd::{CommandSpec, ReadHalf, data_linking::graphic_room, has_document, optional_text, required_text, required_u32};
 use crate::data_import::{self, Input, KeyChoice, Problem, Request};
 use crate::draw::{data_linking, shapedata};
 use crate::error::{EngineError, Result, bad, failed};
 use column_settings::columns;
-
-/// The rows `data.rows` answers when `count` is not given.
-const ROWS_ANSWERED: usize = 1_000;
+use data_rows::rows;
+pub(in crate::cmd) use notes::notes;
 
 /// Most bytes of values `data.rows` answers at once, and `data.preview`: a longer table is read in parts (`more`).
 const ROWS_ANSWER_BYTES: usize = 8 * 1024 * 1024;
 
 // The names of the undo steps. Data Properties is the step after a change of the link replace rule.
-const RENAME_STEP: &str = "Rename Data Set";
-const REMOVE_STEP: &str = "Remove Data Set";
-const REPLACE_RULE_STEP: &str = "Data Properties";
+const RENAME_STEP: &str = crate::step!("Rename Data Set");
+const REMOVE_STEP: &str = crate::step!("Remove Data Set");
+const REPLACE_RULE_STEP: &str = crate::step!("Data Properties");
 const COLUMN_STEP: &str = "Column Settings";
-const IMPORT_STEP: &str = "Link Data to Shapes";
+const IMPORT_STEP: &str = crate::step!("Link Data to Shapes");
 /// The one step of an import that linked a shape: the import, the links, the fields and the graphics.
-const QUICK_STEP: &str = "Quick Link";
+const QUICK_STEP: &str = crate::step!("Quick Link");
 
 // ------------------------------------------------------------------------------------------------------------ data.columns
 
@@ -132,11 +133,13 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
             "Data Set Rows",
             ["Data", "External Data"],
             None,
-            "set: whole number, the id of a data set as data.sets lists it; from: whole number, optional. The \
-             number of rows to pass over before the first one answered (default 0); count: whole number, \
-             optional, the most rows to answer (default 1000, at most 16384). Answers {set, from, total, columns, \
-             rows, more}. Its columns are the identities as the window orders them, and each row is {id, values, \
-             shapes} with a value or null for each column and the shapes linked to the row as {page, shape}",
+            "set: whole number, the id of a data set as data.sets lists it; ids: array of 1 to 256 whole numbers, \
+             optional. The ids of the rows to answer, each once and in their order in the set, a row that is gone left \
+             out, and with it `from` and `count` are refused; from: whole number, optional. The number of rows to pass \
+             over before the first one answered (default 0); count: whole number, optional, the most rows to answer \
+             (default 1000, at most 16384). Answers {set, from, total, columns, rows, more}. Its columns are the \
+             identities as the window orders them, and each row is {id, values, shapes} with a value or null for each \
+             column and the shapes linked to the row as {page, shape}",
             has_data_set,
             rows
         ),
@@ -194,6 +197,7 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
 
 pub(in crate::cmd) fn has_data_set(s: &Session) -> std::result::Result<(), String> {
     let doc = s.document().ok_or_else(|| "no document open".to_owned())?;
+    // i18n: A data set is a table of data that shapes are linked to.
     if doc.data_sets.is_empty() { Err("the drawing holds no data set".to_owned()) } else { Ok(()) }
 }
 
@@ -264,7 +268,7 @@ pub(in crate::cmd) fn set_answer(sets: &DataSets, set: &DataSet) -> Value {
         "source": set.source().map(source_answer),
         "columns": set.columns_in_window().into_iter().map(column_answer).collect::<Vec<_>>(),
         "key": key,
-        "rows": set.rows().len(),
+        "rows": set.rows().len(), "read_only": set.read_only().is_some(),
         "linked_rows": set.linked_row_count(),
         "conflicts": set.conflicts().len(),
         "time_refreshed": settings.time_refreshed.as_deref(),
@@ -289,33 +293,6 @@ fn sets(s: &mut Session, _: &Value) -> Result<Value> {
     let all = &doc.data_sets;
     let list: Vec<Value> = all.iter().map(|set| set_answer(all, set)).collect();
     Ok(json!({"sets": list, "order": all.tab_order(), "active": all.active()}))
-}
-
-fn rows(s: &mut Session, p: &Value) -> Result<Value> {
-    const ID: &str = "data.rows";
-    let id = required_u32(p, "set", ID)?;
-    let from = optional_whole(p, "from", ID)?.map_or(0, |n| usize::try_from(n).unwrap_or(usize::MAX));
-    let count = optional_count(p, "count", MAX_DATA_ROWS, ID)?.unwrap_or(ROWS_ANSWERED);
-    let doc = s.document_or(ID)?;
-    let set = data_set(&doc.data_sets, id, ID)?;
-    // The values of each row in the order the window shows the columns.
-    let mut places: Vec<(u32, usize, &Column)> = set.columns().iter().enumerate().map(|(i, c)| (c.order, i, c)).collect();
-    places.sort_by_key(|&(order, i, _)| (order, i));
-    let linked = set.shapes_by_row();
-    let mut answered = Vec::new();
-    let mut spent = 0_usize;
-    for row in set.rows().iter().skip(from).take(count) {
-        let values: Vec<Option<&str>> = places.iter().map(|&(_, i, _)| row.values.get(i).and_then(|v| v.as_deref())).collect();
-        spent = spent.saturating_add(values.iter().map(|v| v.map_or(4, str::len)).sum());
-        if spent > ROWS_ANSWER_BYTES && !answered.is_empty() {
-            break;
-        }
-        let shapes: Vec<Value> = linked.get(&row.id).into_iter().flatten().map(|&(page, shape)| json!({"page": page, "shape": shape})).collect();
-        answered.push(json!({"id": row.id, "values": values, "shapes": shapes}));
-    }
-    let more = from.saturating_add(answered.len()) < set.rows().len();
-    let names: Vec<&str> = places.iter().map(|&(_, _, c)| &*c.identity).collect();
-    Ok(json!({"set": id, "from": from, "total": set.rows().len(), "columns": names, "rows": answered, "more": more}))
 }
 
 // ------------------------------------------------------------------------------------------------------------ data.import and data.preview
@@ -416,15 +393,6 @@ pub(in crate::cmd) fn file_problem(cmd: &str, file: Option<&data_import::File>, 
     }
 }
 
-/// What a person is told beside the table: the formula cells that had no saved result.
-pub(in crate::cmd) fn notes(blank_formulas: usize) -> Vec<String> {
-    match blank_formulas {
-        0 => Vec::new(),
-        1 => vec!["1 formula cell had no saved result and was read as blank".to_owned()],
-        n => vec![format!("{n} formula cells had no saved result and were read as blank")],
-    }
-}
-
 /// The time of an import as a data set keeps it, `YYYY-MM-DDThh:mm:ss` in UTC, from seconds since 1970. A civil date and time, through jiff.
 pub(in crate::cmd) fn time_text(seconds: i64) -> Option<Arc<str>> {
     let at = jiff::civil::DateTime::constant(1970, 1, 1, 0, 0, 0, 0).checked_add(jiff::SignedDuration::from_secs(seconds)).ok()?;
@@ -440,7 +408,7 @@ fn import(s: &mut Session, p: &Value) -> Result<Value> {
     let ImportRead { new, blank_formulas, picked } = read;
     let new = NewDataSet { time_refreshed: s.now().and_then(time_text), ..new };
     let page = quick_page(s, p, ID)?;
-    let above = page.map_or(0, |page| s.id_floor(page));
+    let room = graphic_room(s, page);
     let (id, quick) = s.edit_named(
         IMPORT_STEP,
         |doc| {
@@ -451,7 +419,7 @@ fn import(s: &mut Session, p: &Value) -> Result<Value> {
             window.active = Some(id);
             sets.set_window(window);
             // The import stands whatever comes of the link.
-            let quick = page.map(|page| data_linking::quick_link(doc, page, id, above).map_err(|e| e.into_engine(ID))).transpose()?;
+            let quick = page.map(|page| data_linking::quick_link(doc, page, id, room).map_err(|e| e.into_engine(ID))).transpose()?;
             Ok(((id, quick), true))
         },
         |_, (_, quick)| quick.as_ref().filter(|quick| quick.linked_any()).map(|_| QUICK_STEP),
@@ -632,6 +600,7 @@ fn sort_window(sets: &DataSets, window: &mut WindowState, object: &Map<String, V
         Some(Value::Null) => None,
         _ => {
             let column = required_text(sort, "column", cmd)?;
+            // i18n: A data set is a table of data that shapes are linked to.
             let column = set.column(column).ok_or_else(|| bad(cmd, format!("data set {id} has no column of that identity")))?;
             Some(Arc::clone(&column.identity))
         }

@@ -1,16 +1,23 @@
 //! The integration tests of `stencil::families`.
 
 pub(crate) mod bpmn_inherit;
+pub(crate) mod bpmn_names;
 pub(crate) mod business_process;
 pub(crate) mod cloud_stencils;
+pub(crate) mod date_block;
 pub(crate) mod embellishments;
+pub(crate) mod empty_text_rows;
 pub(crate) mod engineering_electrical;
+pub(crate) mod evidence_reference;
 pub(crate) mod general_rectangle;
 pub(crate) mod iconset;
 pub(crate) mod infographics;
 pub(crate) mod kubernetes_icons;
+pub(crate) mod lifelines_grow;
 pub(crate) mod network_classic;
+pub(crate) mod quality_ratings;
 pub(crate) mod ribbon_down;
+pub(crate) mod ribbon_tails;
 pub(crate) mod software_icons;
 pub(crate) mod software_notation;
 pub(crate) mod software_systems;
@@ -29,4 +36,6 @@ pub(crate) mod stencils2_uml_component;
 pub(crate) mod stencils2_uml_sequence;
 pub(crate) mod stencils2_uml_state;
 pub(crate) mod stencils2_uml_usecase;
+pub(crate) mod title_blocks;
+pub(crate) mod warehouse_doors;
 pub(crate) mod wireframes;

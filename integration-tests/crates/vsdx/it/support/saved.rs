@@ -7,6 +7,7 @@ use diacraft_opc::Package;
 use diacraft_vsdx::{OriginalBytes, WriteOptions, let_go, write_with};
 
 use crate::read_ok;
+use crate::support::spliced::save_into;
 use crate::write::model::model_writer::{PAGE1, package};
 
 /// A file and the document it reads as, which the next save compares with.
@@ -24,7 +25,7 @@ impl Saved {
     /// The save of `doc`, as it is, into this file.
     pub(crate) fn save_whole(&self, doc: &Document) -> Saved {
         let original = OriginalBytes { bytes: &self.bytes, baseline: Some(&self.document) };
-        let written = write_with(doc, Some(&original), &WriteOptions::default()).unwrap_or_else(|e| panic!("the save refused: {e}"));
+        let written = save_into(doc, &original, &WriteOptions::default()).unwrap_or_else(|e| panic!("the save refused: {e}"));
         Saved { bytes: written.bytes, document: written.document }
     }
 

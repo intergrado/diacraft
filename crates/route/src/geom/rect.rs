@@ -32,6 +32,23 @@ impl Rect {
         self.x0 < other.x1 && other.x0 < self.x1 && self.y0 < other.y1 && other.y0 < self.y1
     }
 
+    /// Whether the straight piece from `a` to `b` shares a point with the box (touching counts).
+    pub fn meets_leg(&self, a: Point, b: Point) -> bool {
+        let (mut t0, mut t1) = (0.0_f64, 1.0_f64);
+        for (p, d, lo, hi) in [(a.x, b.x - a.x, self.x0, self.x1), (a.y, b.y - a.y, self.y0, self.y1)] {
+            if d == 0.0 {
+                if p < lo || p > hi {
+                    return false;
+                }
+                continue;
+            }
+            let (u, v) = ((lo - p) / d, (hi - p) / d);
+            t0 = t0.max(u.min(v));
+            t1 = t1.min(u.max(v));
+        }
+        t0 <= t1
+    }
+
     /// The box round both.
     pub fn union(&self, other: &Rect) -> Rect {
         Rect { x0: self.x0.min(other.x0), y0: self.y0.min(other.y0), x1: self.x1.max(other.x1), y1: self.y1.max(other.y1) }

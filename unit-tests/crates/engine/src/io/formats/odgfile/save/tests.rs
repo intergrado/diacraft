@@ -1,6 +1,17 @@
+mod checked_in_parts;
+mod second_save;
+
+use super::refused::{
+    FILE_FORM_WAY_OUT, FLAT_WAY_OUT, FLAT_WAY_OUT_REDO_STYLE, KIND_WAY_OUT, MOST_SHOWN, NOTHING_WRITTEN, OWN_WAY_OUT, STYLE_TAKEN_BACK, UNDO_TO_SAVE,
+    WAY_OUT, WAY_OUT_REDO_STYLE, refused_words,
+};
 use super::*;
 
+use diacraft_odg::{Say, WriteError};
 use std::cell::Cell;
+
+/// A sentence of the writer's that the table knows, for a change that a person takes back.
+const REORDERED: &str = "a reorder on a page whose draw:z-index values repeat";
 
 /// Runs `save` on `s` with the picture of a save drawn against `clock`, and puts the machine's clock back after.
 fn with_clock<T>(s: &mut crate::Session, clock: fn() -> Clock, save: impl FnOnce(&crate::Session) -> T) -> T {
@@ -34,12 +45,13 @@ fn labelled_boxes() -> crate::Session {
 fn a_save_writes_the_same_bytes_when_every_deadline_has_passed() {
     let mut s = labelled_boxes();
     let doc = Arc::new(s.document().unwrap().clone());
-    let odg = |s: &crate::Session| save_model("file.save_as", s, &doc, Variant::Drawing, Options::default()).unwrap();
+    let odg = |s: &crate::Session| save_model("file.save_as", &s.save_inputs().unwrap(), &doc, Variant::Drawing, Options::default()).unwrap();
     let (plain, late) = (odg(&s), with_clock(&mut s, past_every_deadline, odg));
     assert!(plain.edited && plain.warnings.is_empty() && late.warnings.is_empty(), "{:?} {:?}", plain.warnings, late.warnings);
     let odg_same = plain.bytes == late.bytes;
-    let native =
-        |s: &crate::Session| crate::nativefile::save::save("file.save_as", s, &doc, None, diacraft_native::Kind::Drawing, true, None).unwrap();
+    let native = |s: &crate::Session| {
+        crate::nativefile::save::save("file.save_as", &s.save_inputs().unwrap(), &doc, None, diacraft_native::Kind::Drawing, true, None).unwrap()
+    };
     let (plain, late) = (native(&s), with_clock(&mut s, past_every_deadline, native));
     assert!(plain.warnings.is_empty() && late.warnings.is_empty(), "{:?} {:?}", plain.warnings, late.warnings);
     let native_same = plain.bytes == late.bytes;
@@ -80,12 +92,13 @@ fn the_picture_of_a_hostile_drawing_is_cut_by_its_work_and_a_save_of_it_is_the_s
     assert!(rendered.count(diacraft_render::SkipKind::WorkLimit) >= 1, "{:?}", rendered.skipped);
     let timed = [diacraft_render::SkipKind::FrameBudget, diacraft_render::SkipKind::TextBudget];
     assert!(timed.iter().all(|k| rendered.count(*k) == 0), "{:?}", rendered.skipped);
-    let odg = |s: &crate::Session| save_model("file.save_as", s, &doc, Variant::Drawing, Options::default()).unwrap();
+    let odg = |s: &crate::Session| save_model("file.save_as", &s.save_inputs().unwrap(), &doc, Variant::Drawing, Options::default()).unwrap();
     let (plain, late) = (odg(&s), with_clock(&mut s, past_every_deadline, odg));
     assert!(plain.warnings.is_empty(), "the picture was written: {:?}", plain.warnings);
     assert!(plain.bytes == late.bytes, "the .odg of the hostile drawing written with every deadline passed is another file");
-    let native =
-        |s: &crate::Session| crate::nativefile::save::save("file.save_as", s, &doc, None, diacraft_native::Kind::Drawing, true, None).unwrap();
+    let native = |s: &crate::Session| {
+        crate::nativefile::save::save("file.save_as", &s.save_inputs().unwrap(), &doc, None, diacraft_native::Kind::Drawing, true, None).unwrap()
+    };
     assert!(native(&s).bytes == with_clock(&mut s, past_every_deadline, native).bytes, "the .diacraft is the same file");
 }
 
@@ -103,10 +116,10 @@ fn the_clock_a_test_holds_reaches_the_picture() {
         ASKED.set(ASKED.get() + 1);
         past_every_deadline()
     }
-    with_clock(&mut s, counted, |s| save_model("file.save_as", s, &doc, Variant::Drawing, Options::default()).unwrap());
+    with_clock(&mut s, counted, |s| save_model("file.save_as", &s.save_inputs().unwrap(), &doc, Variant::Drawing, Options::default()).unwrap());
     assert_eq!(ASKED.replace(0), 1, "the save from the model");
     with_clock(&mut s, counted, |s| {
-        crate::nativefile::save::save("file.save_as", s, &doc, None, diacraft_native::Kind::Drawing, true, None).unwrap()
+        crate::nativefile::save::save("file.save_as", &s.save_inputs().unwrap(), &doc, None, diacraft_native::Kind::Drawing, true, None).unwrap()
     });
     assert_eq!(ASKED.get(), 1, "the .diacraft save");
 }
@@ -172,9 +185,10 @@ fn the_words_of_a_picture_that_cannot_be_made_say_what_is_true_of_the_save() {
 /// has a change to take back; every other refusal says the way out, and the way out is never cut from a cause that is long.
 #[test]
 fn a_refusal_for_memory_says_one_reason_and_every_other_says_the_way_out() {
-    let memory = WriteError::Limit { what: "bytes of memory a save holds (the model and the file read again beside it)", max: 0 };
+    let memory = WriteError::Limit { what: "bytes of memory a save holds (the drawing and what the save reads of the file beside it)", max: 0 };
     let said = refusal("file.save", &memory, false, false).to_string();
-    assert!(said.contains(crate::odgfile::flatten::TOO_MUCH) && !said.chars().any(|c| c.is_ascii_digit()), "{said}");
+    let beside = said.replace(crate::odgfile::flatten::TOO_MUCH, "");
+    assert!(beside != said && !beside.chars().any(|c| c.is_ascii_digit()), "the one reason, and no count but the size that a file holds: {said}");
     assert!(
         !said.contains("edit.undo") && said.ends_with(MEMORY_WAY_OUT),
         "nothing was changed, and the way out is a file of DiaCraft's own: {said}"
@@ -183,23 +197,23 @@ fn a_refusal_for_memory_says_one_reason_and_every_other_says_the_way_out() {
     assert!(changed.contains("undo the change (edit.undo) to save as an .odg."), "{changed}");
     let other = WriteError::Limit { what: "attributes written", max: 5 };
     let words = refusal("file.save", &other, false, true).to_string();
-    assert!(words.contains("attributes written"), "{words}");
+    assert!(words.contains(Say::Room.words()) && !words.contains("attributes written"), "{words}");
     // A drawing too large for the file names no other type here: the command does, which knows the ones that have the room.
     assert!(words.ends_with(UNDO_TO_SAVE) && words.contains("edit.undo") && words.chars().count() <= MOST_SHOWN + 1, "{words}");
     // With nothing changed, the same cause asks for no undo.
     let opened = refusal("file.save", &other, false, false).to_string();
     assert!(opened.ends_with(NOTHING_WRITTEN) && !opened.contains("edit.undo"), "{opened}");
-    let dashed = refusal("file.save", &WriteError::Unsupported("a dashed line"), false, false).to_string();
-    assert!(dashed.contains("saving does not yet write this change: a dashed line"), "{dashed}");
+    let ordered = refusal("file.save", &WriteError::Unsupported(REORDERED), false, false).to_string();
+    assert!(ordered.contains(&format!("the drawing could not be saved: {}.", Say::Order.words())) && !ordered.contains("draw:"), "{ordered}");
     // Every other refusal says the way out, and a cause too long for the words is cut and the way out is not.
-    for said in [dashed, refused_words(&"x".repeat(5_000), false)] {
+    for said in [ordered, refused_words(&"x".repeat(5_000), false)] {
         assert!(said.ends_with(WAY_OUT) && said.contains("edit.undo") && said.chars().count() <= MOST_SHOWN + 1, "{said}");
     }
     assert!(said.chars().count() <= MOST_SHOWN + 1 && changed.chars().count() <= MOST_SHOWN + 1);
 }
 
-/// **A drawing of more shapes than the memory of a save holds is refused by Save As in words, and a `.diacraft` file of it is saved.** In 10 MiB one Task of the BPMN
-/// stencil is saved as an `.odg` and twenty-four are not (they are in 16 MiB), as about 300 are and more are not in the memory a save has (`docs/commands/file.md`): the
+/// **A drawing of more shapes than the memory of a save holds is refused by Save As in words, and a `.diacraft` file of it is saved.** In 7 MiB one Task of the BPMN
+/// stencil is saved as an `.odg` and twenty-four are not (they are in 10 MiB), as about 300 are and more are not in the memory a save has (`docs/commands/file.md`): the
 /// words give the reason and the way out, no file is left, and the way out holds every shape.
 #[test]
 fn a_drawing_of_too_many_tasks_for_an_odg_is_refused_in_words_and_a_diacraft_holds_it() {
@@ -216,7 +230,7 @@ fn a_drawing_of_too_many_tasks_for_an_odg_is_refused_in_words_and_a_diacraft_hol
         s
     };
     let save_odg = |s: &mut crate::Session, name: &str| {
-        crate::tally::io::set_memory_override(Some(10 * 1024 * 1024));
+        crate::tally::io::set_memory_override(Some(7 * 1024 * 1024));
         let saved = s.execute("file.save_as", &serde_json::json!({ "path": path(name) }));
         crate::tally::io::set_memory_override(None);
         saved.map(|_| ()).map_err(|e| e.to_string())
@@ -231,7 +245,7 @@ fn a_drawing_of_too_many_tasks_for_an_odg_is_refused_in_words_and_a_diacraft_hol
     let _ = std::fs::remove_dir_all(&dir);
     assert_eq!(one, Ok(()), "one Task is saved in the same memory");
     let refused = refused.expect_err("twenty-four Tasks are more than the memory holds");
-    let words = "save it as a .vsdx file or a .diacraft file (Save As): the drawing could not be saved: as an .odg this drawing needs more work or memory than a save may take";
+    let words = "save it as .diacraft / .vsdx (Save As): the drawing could not be saved: as an .odg this drawing needs more work or memory than a save may take";
     assert!(refused.contains(words), "{refused}");
     assert!(!left, "a save that is refused leaves no file");
     native.expect("the way out the words give");
@@ -272,8 +286,26 @@ fn a_refusal_to_save_as_another_kind_does_not_tell_a_person_to_undo_a_change() {
     assert!(!words.contains("edit.undo") && !words.contains("Undo"), "{words}");
     assert!(words.ends_with(KIND_WAY_OUT) && words.chars().count() <= MOST_SHOWN + 1, "{words}");
     // Every other cause of a refusal still says to undo.
-    let other = refusal("file.save", &WriteError::Unsupported("a dashed line"), false, true).to_string();
+    let other = refusal("file.save", &WriteError::Unsupported(REORDERED), false, true).to_string();
     assert!(other.contains("edit.undo"), "{other}");
+}
+
+/// A cause that no change to take back would mend, the form of the file or a fault of DiaCraft's own, has a way out of its own, in a file of either form and from the
+/// model alone, and the technical sentence reaches no person.
+#[test]
+fn a_cause_of_the_files_form_or_of_our_own_has_a_way_out_of_its_own() {
+    let form = WriteError::Unsupported("a sentence no table holds");
+    for flat in [false, true] {
+        let said = refusal("file.save", &form, flat, true).to_string();
+        assert!(said.ends_with(FILE_FORM_WAY_OUT) && said.contains(Say::FileForm.words()) && !said.contains("edit.undo"), "{said}");
+        assert!(!said.contains("no table holds"), "{said}");
+        let own = WriteError::Mismatch("an element is not where the index says");
+        let said = refusal("file.save", &own, flat, true).to_string();
+        assert!(said.ends_with(OWN_WAY_OUT) && said.contains(Say::Own.words()) && !said.contains("edit.undo"), "{said}");
+        assert!(!said.contains("element"), "{said}");
+    }
+    let said = model_refusal("file.save_as", &WriteError::Mismatch("an element"), true).to_string();
+    assert!(said.ends_with(OWN_WAY_OUT), "{said}");
 }
 
 /// The save of a drawing that came from a flat file writes a flat document: unedited, the file's own bytes and no edit, and the words of
@@ -306,14 +338,12 @@ fn a_drawing_that_came_from_a_flat_file_is_saved_as_a_flat_file_and_unedited_as_
         WAY_OUT,
         " Undo the change (edit.undo) to save, or use Save As to save the drawing as a .diacraft file, which holds it: a drawing opened from an .odg is saved only as an .odg by Save."
     );
-    for words in [WAY_OUT, WAY_OUT_REDO, WAY_OUT_REDO_STYLE, FLAT_WAY_OUT, FLAT_WAY_OUT_REDO, FLAT_WAY_OUT_REDO_STYLE] {
+    for words in [WAY_OUT, WAY_OUT_REDO_STYLE, FLAT_WAY_OUT, FLAT_WAY_OUT_REDO_STYLE] {
         assert!(
             !words.contains("until saving in other formats is written") && words.contains("use Save As to save the drawing as a .diacraft file"),
             "{words}"
         );
     }
-    let redo = refused_words(&format!("x {}", crate::odgfile::flatten::PUT_BACK), true);
-    assert!(redo.contains("edit.redo") && redo.contains("flat file") && !redo.contains(".odg"), "{redo}");
     let style = refused_words(&format!("x {STYLE_TAKEN_BACK}"), true);
     assert!(style.contains("edit.redo") && style.contains("flat file") && !style.contains(".odg"), "{style}");
     // A flat file has no thumbnail: none is rendered for it, and for another file it is as it was.

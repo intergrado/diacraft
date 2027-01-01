@@ -15,6 +15,14 @@ fn sweep_picture() -> String {
     path.to_str().unwrap().to_owned()
 }
 
+/// A folder with the picture of the sweep's chart's manager (shape 5, named `Ana Silva`, `setup_for`), written once to a name of this process's own.
+fn sweep_photo_folder() -> String {
+    let folder = std::env::temp_dir().join(format!("diacraft-engine-sweep-photos-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("Ana Silva.png"), crate::draw::pictures::pictures::real_png(8, 8)).unwrap();
+    folder.to_str().unwrap().to_owned()
+}
+
 /// An SVG file for the sweep of `shape.convert_to_group`, written once to a name of this process's own.
 pub(super) fn sweep_svg() -> String {
     let path = std::env::temp_dir().join(format!("diacraft-engine-sweep-{}.svg", std::process::id()));
@@ -44,6 +52,10 @@ pub(crate) fn undoable_samples() -> Vec<(&'static str, Value)> {
         ("page.design_border", json!({"design": "harbor-docket"})),
         ("page.design_title", json!({"text": "Sample"})),
         ("document.sketch", json!({"on": true})),
+        ("document.remove_unshown_objects", json!({})),
+        ("document.remove_bpmn_settings", json!({})),
+        ("page.handwriting", json!({"on": true})),
+        ("document.remove_bpmn_details", json!({})),
         ("data_graphic.apply", json!({"design": "reef-beads", "ids": [1]})),
         // A data set imported, then changed (`setup_for` imports it first).
         ("data.import", data_file()),
@@ -58,6 +70,7 @@ pub(crate) fn undoable_samples() -> Vec<(&'static str, Value)> {
         ("report.run", json!({"report": "inventory", "place": true})),
         ("data_graphic.remove", json!({"ids": [1]})),
         ("data_graphic.after_link", json!({"on": false})),
+        ("data.autolink_after_refresh", json!({"on": false})),
         ("data_graphic.legend", json!({"direction": "horizontal"})),
         ("data_graphic.define", json!({"name": "Sweep", "items": [{"type": "text", "field": "{Status}"}]})),
         ("data_graphic.edit", json!({"name": "Sweep", "hides_text": true})),
@@ -114,6 +127,7 @@ pub(crate) fn undoable_samples() -> Vec<(&'static str, Value)> {
         ("connector.reset", json!({"ids": [3]})),
         ("connector.line_jumps", json!({"code": 2})),
         ("layer.add", json!({"name": "Sweep"})),
+        ("layer.apply", json!({"add": [{"name": "Sweep"}]})),
         ("layer.set", json!({"layer": 0, "visible": false})),
         ("layer.assign", json!({"ids": [1], "layers": [0]})),
         ("layer.delete", json!({"layer": 0})),
@@ -126,9 +140,11 @@ pub(crate) fn undoable_samples() -> Vec<(&'static str, Value)> {
         ("container.lock", json!({"ids": [1]})),
         ("container.disband", json!({"ids": [1]})),
         ("container.add_member", json!({"ids": [1]})),
+        ("container.remove_member", json!({"ids": [2]})),
         ("list.insert", json!({"list": 1, "ids": [9]})),
         ("list.reorder", json!({"list": 1, "ids": [10], "at": 1})),
         ("container.attach_edge", json!({"id": 2, "container": 1, "edge": "left"})),
+        ("bpmn.detach_event", json!({"id": 2})),
         ("swimlane.create", json!({"x": 1, "y": 8, "lanes": 2, "phases": 2})),
         ("swimlane.insert", json!({"lane": 3})),
         ("swimlane.insert_phase", json!({"phase": 6})),
@@ -147,6 +163,8 @@ pub(crate) fn undoable_samples() -> Vec<(&'static str, Value)> {
         ("comment.delete", json!({"comment": 1})),
         ("shapedata.define", json!({"id": 1, "fields": [{"label": "Sweep", "type": "number", "value": "3"}]})),
         ("shapedata.set", json!({"id": 1, "row": "Setup", "value": "4"})),
+        ("bpmn.process_set", json!({"version": "1.2"})),
+        ("process.document_set", json!({"order": "name"})),
         // Shape data sets: all but the first are given the set `Sweep` (`setup_for`).
         ("shapedata.set_add", json!({"name": "Sweep"})),
         ("shapedata.set_rename", json!({"name": "Sweep", "to": "Swept"})),
@@ -163,19 +181,39 @@ pub(crate) fn undoable_samples() -> Vec<(&'static str, Value)> {
         ("process.stop_ignoring_issue", json!({"issue": 1})),
         ("process.ignore_rule", json!({"issue": 1})),
         ("process.stop_ignoring_rule", json!({"issue": 1})),
+        ("simulation.scenario_add", json!({})),
+        ("simulation.scenario_set", json!({"scenario": "S1", "level": 2})),
+        ("simulation.scenario_delete", json!({"scenario": "S1"})),
+        ("simulation.set", json!({"ids": [1], "cost": 1})),
+        ("simulation.rows_add", json!({"ids": [1]})),
+        ("process.create_subprocess", json!({"id": 1})),
+        ("process.link_subprocess", json!({"ids": [1, 2], "to": 1})),
+        ("process.move_to_subprocess", json!({"ids": [1, 2]})),
         ("page.alt_text", json!({"title": "Sweep"})),
         ("master.alt_text", json!({"id": 1, "title": "Sweep"})),
         ("master.rename", json!({"master": 1, "name": "Sweep"})),
         ("shape.rename", json!({"id": 1, "name": "Sweep"})),
+        ("shape.link_off_page", json!({"id": 4, "new_page": "Sweep"})),
         ("style.rename", json!({"id": 100, "name": "Sweep"})),
+        ("style.add", json!({"name": "Swept"})),
+        ("style.set", json!({"id": 100, "hidden": true})),
+        ("style.delete", json!({"id": 100})),
+        ("style.apply", json!({"id": 100, "ids": [1]})),
+        ("document.protect", json!({"shapes": true})),
         ("master.properties", json!({"master": 1, "prompt": "Sweep"})),
         ("master.delete", json!({"masters": [1]})),
+        ("master.update_icon", json!({"master": 1})),
+        ("master.icon", json!({"master": 1, "pixels": vec![vec!["#FF0000"; 32]; 32]})),
         ("master.new", json!({"name": "Sweep"})),
         ("master.from_shapes", json!({"page": 1, "shapes": [1]})),
         ("master.copy_to", json!({"from": "basic", "masters": ["5-Point Star"]})),
         ("master.cut", json!({"masters": [1]})),
         ("master.paste", json!({})),
         ("master.move", json!({"masters": [2], "to": 0})),
+        ("pattern.new", json!({"kind": "fill", "name": "Sweep"})),
+        ("pattern.properties", json!({"pattern": 1, "mode": "centered"})),
+        ("pattern.duplicate", json!({"pattern": 1})),
+        ("pattern.delete", json!({"pattern": 1})),
         ("sheet.set_cell", json!({"id": 1, "cell": "Width", "formula": "3"})),
         ("sheet.set_cells", json!({"writes": [{"id": 1, "cell": "Width", "formula": "2.5"}, {"page": 1, "cell": "PageHeight", "formula": "9"}]})),
         ("sheet.add_row", json!({"id": 1, "section": "Scratch"})),
@@ -191,10 +229,13 @@ pub(crate) fn undoable_samples() -> Vec<(&'static str, Value)> {
         ("callout.fields", json!({"id": 2, "separator": " - "})),
         ("text.insert_field", json!({"id": 1, "category": "page", "field": "page_number"})),
         ("text.insert", json!({"id": 1, "text": "x"})),
+        ("text.autocorrect", json!({"id": 1, "changes": [{"start": 0, "end": 5, "text": "Howdy"}]})),
         ("shape.rotate", json!({"ids": [1], "by": 30})),
         ("shape.flip", json!({"ids": [1, 2], "axis": "horizontal"})),
         ("shape.order", json!({"ids": [1], "to": "front"})),
         ("shape.align", json!({"ids": [1, 2], "how": "left"})),
+        ("shape.align_shapes", json!({"ids": [1, 2], "horizontal": "left", "vertical": "top"})),
+        ("shape.align_shapes", json!({"ids": [1, 2], "horizontal": "center", "guide": true})),
         ("shape.distribute", json!({"ids": [1, 2, 4], "how": "left"})),
         ("shape.distribute", json!({"ids": [1, 2, 4], "how": "middle", "guides": true})),
         (
@@ -226,6 +267,7 @@ pub(crate) fn undoable_samples() -> Vec<(&'static str, Value)> {
         ("shape.duplicate", json!({"ids": [1, 2, 3]})),
         ("shape.transfer_page", json!({"ids": [1, 2, 3], "page": 1, "to": 2})),
         ("shape.group", json!({"ids": [1, 2]})),
+        ("shape.in_group", json!({"group": 4, "command": "shape.drop", "params": {"master": "rectangle", "page": 1, "x": 3, "y": 6}})),
         ("shape.ungroup", json!({"ids": [4]})),
         ("shape.convert_to_group", json!({"ids": [4]})),
         ("shape.add_to_group", json!({"group": 4, "ids": [3]})),
@@ -286,6 +328,7 @@ pub(crate) fn undoable_samples() -> Vec<(&'static str, Value)> {
         ("orgchart.picture_set", json!({"id": 5, "path": sweep_picture()})),
         ("orgchart.picture_delete", json!({"id": 5})),
         ("orgchart.picture_hide", json!({"id": 5})),
+        ("orgchart.pictures_from_folder", json!({"folder": sweep_photo_folder()})),
         ("orgchart.change_style", json!({"style": "tide-ledger"})),
         // The one-step form: with `layout` (the default) the change is two steps, "Apply Style" then "Layout", which `org_families.rs` checks.
         ("orgchart.change_family", json!({"family": "compact", "layout": false})),
@@ -308,6 +351,11 @@ pub(crate) fn undoable_samples() -> Vec<(&'static str, Value)> {
         ("calendar.configure", json!({"id": 1, "month": 2, "year": 2028, "first_weekday": "sunday"})),
         ("gantt.chart", json!({"id": 1, "tasks": 3, "start": "2028-02-01", "finish": "2028-02-15"})),
         ("gantt.task", json!({"action": "new", "ids": [1]})),
+        // The resources of a drawing, and a task (shape 1) that Clerk does (`setup_for`).
+        ("bpmn.resource_add", json!({"name": "Auditor"})),
+        ("bpmn.resource_set", json!({"resource": 1, "name": "Case Clerk"})),
+        ("bpmn.resource_delete", json!({"resource": 1, "clear": true})),
+        ("bpmn.raci_set", json!({"ids": [1], "informed": ["Finance", "Clerk"]})),
         ("timeline.configure", json!({"id": 1, "start": "2027-01-01", "finish": "2027-07-01", "scale": "months"})),
     ]
 }
@@ -325,6 +373,9 @@ pub(super) fn org_chart_setup(id: &str) -> Vec<(&'static str, Value)> {
     if matches!(id, "orgchart.picture_delete" | "orgchart.picture_hide") {
         setup.push(("orgchart.picture_set", json!({"id": 5, "path": sweep_picture()})));
     }
+    if id == "orgchart.pictures_from_folder" {
+        setup.push(("shapedata.set", json!({"id": 5, "row": "Name", "value": "Ana Silva"})));
+    }
     setup
 }
 
@@ -335,15 +386,16 @@ fn sheet_setup(id: &str) -> Option<Vec<(&'static str, Value)>> {
     let shape = ("shape.drop", json!({"master": "rectangle", "page": 1, "x": 2, "y": 2}));
     match id {
         // Alt text to set: a shape (shape 1), and with it the master it is dropped from (master 1).
-        "sheet.set_cell" | "sheet.set_cells" | "sheet.add_section" | "shape.alt_text" | "master.alt_text" | "master.rename" | "master.properties" => {
-            Some(vec![shape])
-        }
+        "sheet.set_cell" | "sheet.set_cells" | "sheet.add_section" | "shape.alt_text" | "master.alt_text" | "master.rename" | "master.properties"
+        | "master.update_icon" | "master.icon" => Some(vec![shape]),
         // A master no shape uses: the master (master 1) of a shape that is then deleted.
         "master.delete" | "master.cut" => Some(vec![shape, ("shape.delete", json!({"ids": [1]}))]),
         // Masters into stencils: a shape to make a master of (shape 1), a copy of it to paste, and a second master to move past the first.
         "master.from_shapes" => Some(vec![shape]),
         "master.paste" => Some(vec![shape, ("edit.copy", json!({"ids": [1], "page": 1}))]),
         "master.move" => Some(vec![shape, ("shape.drop", json!({"master": "ellipse", "page": 1, "x": 4, "y": 4}))]),
+        // A pattern that nothing uses (master 1).
+        "pattern.properties" | "pattern.duplicate" | "pattern.delete" => Some(vec![("pattern.new", json!({"kind": "fill"}))]),
         "sheet.add_row" | "sheet.delete_row" | "sheet.delete_section" => {
             Some(vec![shape, ("sheet.add_section", json!({"id": 1, "section": "Scratch"}))])
         }
@@ -428,18 +480,24 @@ fn design_setup(id: &str) -> Option<Vec<(&'static str, Value)>> {
 
 /// What a container's, a swimlane's and a callout's commands start from. `None` for any other command.
 pub(super) fn structure_setup(id: &str) -> Option<Vec<(&'static str, Value)>> {
-    // A container to work on (the shape 1, empty, in the middle of the page); `container.fit` and `container.attach_edge` need a member of it (the shape 2); `container.add_member`
+    // A container to work on (the shape 1, empty, in the middle of the page); `container.fit`, `container.attach_edge` and `container.remove_member` need a member of it (the shape 2); `container.add_member`
     // needs a shape lying over a container that holds nothing (the shapes 1 and 2).
     if id == "container.add_member" {
         return Some(vec![("shape.drop", json!({"master": "rectangle", "page": 1, "x": 4, "y": 4})), ("container.add", json!({"x": 4, "y": 4}))]);
     }
-    if matches!(id, "container.fit" | "container.attach_edge") {
+    if matches!(id, "container.fit" | "container.attach_edge" | "container.remove_member") {
         let mut setup = vec![("container.add", json!({"x": 4, "y": 4})), ("shape.drop", json!({"master": "rectangle", "page": 1, "x": 4, "y": 4}))];
         if id == "container.fit" {
             setup.push(("container.auto_resize", json!({"ids": [1], "mode": "none"})));
             setup.push(("shape.move", json!({"ids": [2], "dx": 0.6, "dy": 0.0})));
         }
         return Some(setup);
+    }
+    // An event (the shape 2 with its parts) on the edge of an expanded sub-process (the shape 1, which has none).
+    if id == "bpmn.detach_event" {
+        let drop = |master: &str, x: f64| ("shape.drop", json!({"master": master, "stencil": "bpmn", "page": 1, "x": x, "y": 4}));
+        let attach = ("container.attach_edge", json!({"id": 2, "container": 1, "edge": "bottom"}));
+        return Some(vec![drop("bpmn.expanded-sub-process", 4.0), drop("bpmn.intermediate-event", 1.0), attach]);
     }
     // A classifier list: the shape 1, a UML Class (its parts are 2 to 5 and its three items 6 to 8), and two Members (9 and 10) away from it; `list.reorder` runs on the two
     // already put in it.
@@ -539,12 +597,40 @@ pub(super) fn third_shape_for(id: &str) -> Option<(&'static str, Value)> {
     (id == "shape.distribute").then(|| ("shape.drop", json!({"master": "rectangle", "page": 1, "x": 9, "y": 6})))
 }
 
-/// Runs the calls that make what command `id` needs, and puts in what no command makes: a style sheet of a person's own (`style.rename`).
+/// Runs the calls that make what command `id` needs, and puts in what no command makes: a style sheet of a person's own (the `style.*` commands).
 pub(crate) fn set_up(s: &mut Session, id: &str) {
     for (setup_id, setup_params) in setup_for(id) {
         run(s, setup_id, setup_params);
     }
-    if id == "style.rename" {
+    // A picture that no shape shows, as a version that left it behind would have it.
+    if id == "document.remove_unshown_objects" {
+        s.edit("test: a picture no shape shows", |doc| {
+            let part = diacraft_doc::Part {
+                format: diacraft_doc::Format::Odf,
+                name: "Pictures/loose.png".into(),
+                media_type: "image/png".into(),
+                role: diacraft_doc::PartRole::Other,
+                manifest: Default::default(),
+                rels: Default::default(),
+                bytes: std::sync::Arc::from(&b"\x89PNG\r\n\x1a\nloose"[..]),
+            };
+            doc.parts.push(std::sync::Arc::new(part));
+            Ok(())
+        })
+        .unwrap();
+    }
+    // What the open of a BPMN file leaves: an entry in DiaCraft's data and a row that names it, with a setting of another program or a technical detail.
+    if id == "document.remove_bpmn_settings" {
+        give_entry(s, r#"<part of="element"><content><a:b xmlns:a="urn:example:a"/></content></part>"#);
+    }
+    if id == "document.remove_bpmn_details" {
+        give_entry(s, r#"<part of="element" was="serviceTask"/>"#);
+    }
+    // A shape for the style to go to: the drawing with a history has none.
+    if id == "style.apply" {
+        run(s, "shape.drop", json!({"master": "rectangle", "page": 1, "x": 3.0, "y": 3.0}));
+    }
+    if matches!(id, "style.rename" | "style.set" | "style.delete" | "style.apply") {
         s.edit("test: a style", |doc| {
             let mine = diacraft_doc::Style { id: 100, name: Some("Mine".into()), name_u: Some("Mine".into()), ..Default::default() };
             doc.styles.push(std::sync::Arc::new(mine));
@@ -552,6 +638,27 @@ pub(crate) fn set_up(s: &mut Session, id: &str) {
         })
         .unwrap();
     }
+}
+
+/// Gives the drawing one entry, which holds `part`, and the row of its sheet that names it.
+fn give_entry(s: &mut Session, part: &str) {
+    let text = format!(
+        concat!(
+            r#"<dc:Data xmlns:dc="urn:app.diacraft:extension" dc:version="1"><dc:bpmn_settings><entry xmlns="urn:app.diacraft:extension" key="k">"#,
+            r#"{}</entry></dc:bpmn_settings></dc:Data>"#
+        ),
+        part
+    );
+    let data = diacraft_sheetxml::passthrough::raw_element(&diacraft_container::xml::parse(text.as_bytes()).unwrap());
+    let entries = data.children.into_iter().find_map(|node| if let diacraft_doc::RawNode::Element(list) = node { Some(list.children) } else { None });
+    s.edit("test: an entry", |doc| {
+        assert!(doc.set_diacraft_child_as_given("bpmn_settings", entries));
+        let addr = diacraft_doc::CellAddr::in_row("User", None, diacraft_doc::RowKey::name("bpmn_settings"), "Value");
+        let cell = diacraft_doc::Cell::constant(diacraft_doc::Value::from_text("k")).with_unit("STR");
+        std::sync::Arc::make_mut(&mut doc.sheet).set_cell(&addr, cell).unwrap();
+        Ok(())
+    })
+    .unwrap();
 }
 
 pub(super) fn rich_session() -> Session {

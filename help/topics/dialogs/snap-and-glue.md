@@ -5,22 +5,51 @@ summary: The Snap & Glue dialog: turn snapping and gluing on or off, choose what
 keywords: snap, glue, snap & glue, snap and glue, snap to grid, guides, connection points, vertices, shape outlines, alignment box, extensions, extension lines, tangent, isometric angles, intersections, snap strength, pixels, alt+f9, dialog
 description: The Snap & Glue dialog of DiaCraft: turn snapping and gluing on or off, choose what a shape snaps to and a connector glues to, and set each pull's strength.
 ---
-As you drag a shape, it snaps: it jumps to a nearby line of the grid, a guide or a point of another shape, so that shapes line up. As you drag a connector's end onto a shape, it glues: the end stays on the shape when the shape moves. The Snap & Glue dialog says what does each.
+As you drag a shape, it snaps: it jumps to a nearby guide, a grid line, or a handle or outline of another shape, so that shapes line up. As you drag a connector's end onto a shape, it glues: the end stays on the shape when the shape moves. The Snap & Glue dialog says what does each.
 
 ## Open the dialog {#open}
 
 Choose the launcher of the Visual Aids group on the View tab, [Snap & Glue](ctl:SnapAndGlueDialog). The dialog opens on its General tab with the drawing's settings.
 
-The dialog changes nothing until you choose **OK**, which applies what you changed. **Cancel** or [Esc](key:Escape) closes it with no change. The settings are the drawing's own: they are saved with the drawing, and a change marks it as changed, but it is not a step of the undo list.
+The dialog changes nothing until you choose **OK**, which applies what you changed. **Cancel** or [Esc](key:Escape) closes it with no change.
+
+The settings are the drawing's own, except Drawing aids and the snap strengths of the Advanced tab, which are kept with your settings. The drawing's settings are saved with the drawing, and a change marks it as changed, but it is not a step of the undo list.
 
 ## General {#general}
 
-Two columns, each headed by its switch:
+Four boxes stand under **Currently active**:
 
-- **Snap** turns snapping on or off for the whole drawing. Under it, **Snap to** lists what a shape snaps to: Ruler subdivisions, Grid, Guides, Selection handles, Vertices, Connection points, Shape outlines, Alignment box, Shape extensions and Intersections.
-- **Glue** turns gluing on or off. Under it, **Glue to** lists what a connector's end glues to: Guides, Shape handles, Shape vertices, Connection points and Shape geometry.
+- **Snap** turns snapping on or off for the whole drawing.
+- **Glue** turns gluing on or off.
+- **Dynamic grid** shows lines that help you line shapes up and space them evenly. It is the drawing's, as the box on the View tab is.
+- **Drawing aids** pulls a line or a shape you draw onto level, upright or a diagonal: see [Draw shapes with the drawing tools](topic:draw-shapes#aids). It is yours and not the drawing's, so every drawing opens with your choice.
 
-Tick the boxes you want and clear the others. Some boxes are saved and not acted on, and a line under the columns says which. An end pulled to a shape handle, a vertex or a shape's geometry is left there without glue. **Shape extensions** turns on the lines of the Advanced tab.
+While **Snap** is clear, Dynamic grid, Drawing aids and everything under Snap to are gray and keep their ticks. While **Glue** is clear, everything under Glue to is gray and keeps its ticks.
+
+Two columns follow:
+
+- **Snap to** lists what a shape snaps to: Ruler subdivisions, Grid, Guides, Selection handles, Vertices, Connection points, Shape outlines, Alignment box, Shape extensions and Intersections.
+- **Glue to** lists what a connector's end glues to: Guides, Shape handles, Shape vertices, Connection points and Shape geometry.
+
+Tick the boxes you want and clear the others. **Shape extensions** turns on the lines of the Advanced tab.
+
+With **Shape geometry** ticked, a connector's end or a line's end that you let go on the edge of a shape stays there. DiaCraft adds a connection point for it, and the point goes when nothing is glued to it any more.
+
+**Shape vertices** does the same on a corner of a shape, and **Shape handles** on the middle handle of a side. The three boxes are clear at first.
+
+**Shape geometry** also holds an end that you let go on a line or a connector, except at the ends and bends of that line.
+
+While **Shape vertices** is clear, a connector's end on a corner takes the whole shape: it moves to the side that suits the connector best.
+
+**Shape outlines** also pulls the end of a line that you draw with the Line tool, or drag later, onto another line or a connector. With **Shape geometry** clear under **Glue to**, the end is not glued: when you move the other line, it does not follow.
+
+**Vertices** pulls every end that you draw or drag, also that of a connector, onto the end or a bend of another line. The end is not glued there, and a guide at that place does not hold it.
+
+**Vertices**, **Connection points** and **Intersections** pull the end of a line and the point of a drawing tool. A shape that you drag passes them. An arrow key stops only at guides, grid lines and ruler ticks, which the sides and the middle of a shape meet.
+
+**The tip at the pointer.** While you drag and a point comes near something it can take, a small tip names it. It says **Glue** where letting go glues, such as **Glue to Connection Point**, and **Snap** where the point only takes the place, such as **Snap to Vertex**.
+
+The tip goes when the point moves away. **Show other ScreenTips** of Options, Advanced turns it off.
 
 The **Snap** box of the Visual Aids group and the **Snap on** or **Snap off** mark of the status bar turn the same switch. See [Use the drawing grid and the rulers](topic:use-the-grid) for the grid itself.
 
@@ -32,11 +61,16 @@ The **Snap** box of the Visual Aids group and the **Snap on** or **Snap off** ma
 
 **Snap strength** has six rows: Rulers, Grid, Guides, Points, Geometry and Extensions. Each has a slider from **Weak** to **Strong** and a box of **Pixels**. They set how far, in pixels of the screen, that kind of target pulls a shape.
 
-A low number makes that kind pull only when the shape is close; a high number makes it pull from farther away. The slider and the box move together. The box takes a whole number from 0 to 999; past the slider's end, the slider stays at Strong.
+These six numbers are yours and not the drawing's. They hold in every drawing, in those that are open too, and at the next start. **OK** keeps them with your settings. The other choices of this tab belong to the drawing.
+
+A low number makes that kind pull only when the shape is close; a high number makes it pull from farther away. The slider and the box move together. The box takes a whole number from 0 to 999, three digits at most; past the slider's end, the slider stays at Strong.
 
 Extensions also sets how far the alignment lines of the dynamic grid pull. A box that does not hold a whole number from 0 to 999 is marked, and **OK** says which row to correct.
 
-**Which kind wins.** When several kinds pull at once, the order is fixed. Connection points, vertices, handles, crossings and outlines come first, then guides, alignment lines, the grid and the rulers. A kind that reaches the shape wins over every kind after it, even a nearer one. A slider changes only how far its kind reaches.
+**Which kind wins.** When several kinds pull at once, the order is fixed. A kind that is in reach wins over every kind after it, even a nearer one. A slider changes only how far its kind reaches.
+
+- **A shape that you drag** goes to a guide first, then to the handles and outlines of other shapes, then to alignment lines, the grid and the rulers. Beside an upright guide, a handle in reach still sets how high the shape stands, and beside a level guide its place across.
+- **The end of a line and the point of a drawing tool** go to connection points, vertices, handles, crossings and outlines first. Guides, alignment lines, the grid and the rulers come after.
 
 ## Draw along an extension line {#extension-lines}
 
@@ -53,4 +87,4 @@ The lines run from the end of a side that is nearer to the pointer. Segment end 
 
 ## From a program {#program}
 
-A program reads the settings with [Snap & Glue Settings](cmd:snap.settings) and changes them with the same command the dialog's **OK** sends, which opens no dialog.
+A program reads the settings with [Snap & Glue Settings](cmd:snap.settings) and changes them with the same command the dialog's **OK** sends, which opens no dialog. It turns Drawing aids with [Drawing Aids](cmd:window.drawingAids).

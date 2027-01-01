@@ -325,15 +325,16 @@ fn first_point(w: &Window, id: u32) -> (f64, f64) {
 
 /// The window's own pick of a connection point or a whole shape under a connector's end follows the Glue switch and Glue to connection points: on,
 /// a drag from the middle of one shape (the whole shape) to a connection point of another glues both ends, and the preview shows the point glued; with
-/// either off it glues neither end, and the preview shows none glued.
+/// either off it glues neither end, and the preview shows none glued. The point is one of the ellipse, which has no corner: at a corner another box under Glue to
+/// gives a connector the whole shape.
 #[test]
 fn a_connectors_ends_glue_only_with_the_glue_switch_and_glue_to_connection_points_on() {
     let mut w = edit_window([1280.0, 900.0]);
     let ids = three_shapes(&mut w);
-    let point = first_point(&w, ids[1]);
+    let point = first_point(&w, ids[2]);
     run_command(&mut w, "tool.connector", json!({}));
-    // From the rectangle's middle (the whole shape) to the diamond's first connection point, the button held to read the preview.
-    let join = |w: &mut Window| -> (Option<(u32, u32)>, u32) {
+    // From the rectangle's middle (the whole shape) to the ellipse's first connection point, the button held to read the preview.
+    let join = |w: &mut Window| -> (Option<(u32, Option<u32>)>, u32) {
         let (from, to) = (at(w, 3.0, 6.0), at(w, point.0, point.1));
         press_and_drag(w, from, to);
         let shown = w.state().drag_preview().unwrap().end_glued;
@@ -342,7 +343,7 @@ fn a_connectors_ends_glue_only_with_the_glue_switch_and_glue_to_connection_point
         (shown, *shape_ids(w).last().unwrap())
     };
     let (shown, glued) = join(&mut w);
-    assert_eq!(shown.map(|(id, _)| id), Some(ids[1]), "Glue on: the point under the pointer is shown glued");
+    assert_eq!(shown.map(|(id, _)| id), Some(ids[2]), "Glue on: the point under the pointer is shown glued");
     assert_eq!(connects_from(&w, glued), 2, "Glue on: both ends glued");
     for off in [json!({"glue": false}), json!({"glue": true, "glue_connection_points": false})] {
         run_command(&mut w, "snap.set", off.clone());
@@ -654,17 +655,13 @@ fn a_new_drawing_starts_with_the_view_toggles_of_a_new_drawing() {
     assert_eq!(toggled(&w, "Connection Points"), Some(Toggled::False));
 }
 
-/// General says, under Glue to, which boxes are saved and do not act yet.
+/// General has nothing under the boxes of Glue to: no line says of one that it does not act.
 #[test]
-fn general_says_which_boxes_are_saved_and_do_not_act_yet() {
+fn general_says_of_no_box_that_it_does_not_act() {
     let mut w = edit_window([1280.0, 900.0]);
     open(&mut w, "General");
-    let note = rect_of(&w, "snapglue.note");
-    let content = rect_of(&w, "snapglue.content");
-    assert!(content.contains_rect(note), "the note shows without scrolling: {note:?} in {content:?}");
-    let geometry = rect_of(&w, "snapglue.option.glue_geometry");
-    assert!(note.min.y >= geometry.max.y && note.min.x >= geometry.min.x - 0.5, "under Glue to: {note:?} {geometry:?}");
-    w.get_by_label(diacraft_ui_egui::snap_dialog::GENERAL_NOTE);
+    rect_of(&w, "snapglue.option.glue_geometry");
+    assert!(w.query_by_label_contains("not acted on").is_none());
 }
 
 /// What the number box of the row `key` says: the text of the text field inside the element the dialog named.
@@ -676,11 +673,15 @@ fn box_text(w: &Window, key: &str) -> String {
         .unwrap_or_else(|| panic!("the box of {key} says nothing"))
 }
 
-/// Types `text` into the number box of the row `key`, over what it held.
+/// Types `text` into the number box of the row `key`, over what it held; no text empties the box.
 fn type_into_box(w: &mut Window, key: &str, text: &str) {
     press(w, &format!("snapglue.strength.{key}.box"));
     key_press(w, Key::A, Modifiers::COMMAND);
-    crate::edit::text::editing::type_text(w, text);
+    if text.is_empty() {
+        key_press(w, Key::Backspace, Modifiers::NONE);
+    } else {
+        crate::edit::text::editing::type_text(w, text);
+    }
 }
 
 fn key_press(w: &mut Window, k: Key, modifiers: Modifiers) {
@@ -759,7 +760,7 @@ fn a_slider_changes_its_box_and_ok_sets_the_engine_strength() {
     // No undo step: Ctrl+Z has nothing to take back, and the strengths stay.
     assert!(w.state_mut().execute("edit.undo", &json!({})).is_err(), "nothing to undo");
     assert_eq!(settings(&mut w)["strength_grid"], json!(9));
-    assert!(w.state().is_dirty(), "the drawing is unsaved");
+    assert!(!w.state().is_dirty(), "a strength is the person's and marks no drawing changed");
 }
 
 /// A number typed in the box is the strength: the slider follows it (to its end for a number past its travel), OK sends it, and 0 and 999 are good.
@@ -792,7 +793,7 @@ fn a_number_that_is_not_a_whole_number_of_pixels_from_0_to_999_is_refused_in_wor
     let mut w = edit_window([1280.0, 900.0]);
     let revision = w.state().session().revision();
     open(&mut w, "Advanced");
-    for bad in ["1000", "", "ab"] {
+    for bad in ["", "ab", "3.5"] {
         type_into_box(&mut w, "grid", bad);
         ok(&mut w);
         assert_eq!(w.state().window_state()["snapGlue"], "Advanced", "{bad:?}: the dialog stays open");
@@ -808,6 +809,34 @@ fn a_number_that_is_not_a_whole_number_of_pixels_from_0_to_999_is_refused_in_wor
     ok(&mut w);
     assert!(w.state().window_state()["snapGlue"].is_null(), "OK goes through with a good number");
     assert_eq!(settings(&mut w)["strength_grid"], json!(12));
+}
+
+/// A number box takes three digits: 1000 typed leaves 100, which OK takes with no message, in each of the six rows; 999 is taken whole.
+#[test]
+fn a_number_box_takes_no_fourth_digit_so_1000_typed_is_100() {
+    let mut w = edit_window([1280.0, 900.0]);
+    for typed_at_once in [true, false] {
+        open(&mut w, "Advanced");
+        for (key, _, name, _) in ROWS {
+            type_into_box(&mut w, key, "999");
+            assert_eq!(box_text(&w, key), "999", "{key}");
+            if typed_at_once {
+                type_into_box(&mut w, key, "1000");
+            } else {
+                type_into_box(&mut w, key, "1");
+                for _ in 0..3 {
+                    crate::edit::text::editing::type_text(&mut w, "0");
+                }
+            }
+            assert_eq!((box_text(&w, key), w.state().snap_dialog_strength(name)), ("100".to_owned(), Some(100)), "{key}");
+        }
+        ok(&mut w);
+        assert!(w.state().window_state()["snapGlue"].is_null(), "OK takes it");
+        let set = settings(&mut w);
+        for (key, _, name, _) in ROWS {
+            assert_eq!(set[name], json!(100), "{key}");
+        }
+    }
 }
 
 /// The strengths are the engine's, so a drag by the window follows them: a rectangle dropped 0.04 inch (3.84 pixels at 100%) off the grid lands on the lines, with the grid's strength

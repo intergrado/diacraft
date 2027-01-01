@@ -94,11 +94,11 @@ fn snap_at_nudges_each_way_as_the_command_does_and_a_press_with_nothing_ahead_is
         assert!(near(at["left"].as_f64().unwrap(), after.x0) && near(at["top"].as_f64().unwrap(), after.y1), "{direction}: {at} {after:?}");
         assert!(at["dx"].as_f64().unwrap().abs() + at["dy"].as_f64().unwrap().abs() > 0.0, "the press goes somewhere: {at}");
     }
-    // Nothing ahead (the grid, the dynamic grid and the alignment off): one tick, the one told and, without, the ruler's at the zoom (a tenth of an inch at 96 on this page, which
+    // Nothing ahead (the grid, the dynamic grid and the alignment off): one tick, the one told and, without, the ruler's at the zoom (a fifth of an inch at 96 on this page, which
     // names no unit and reads decimal inches).
     let mut s = session_of(page_of(&[(1, 5.0, 5.0, 6.0, 6.0)]));
     run(&mut s, "snap.set", json!({"dynamic_grid": false, "alignment_box": false}));
-    for (tick, want) in [(json!({"tick": 0.5}), 0.5), (json!({}), 0.1)] {
+    for (tick, want) in [(json!({"tick": 0.5}), 0.5), (json!({}), 0.2)] {
         let at = snap_at(&mut s, 1, json!({"nudge": with_direction("up", tick)}));
         assert!(near(at["dy"].as_f64().unwrap(), want) && near(at["dx"].as_f64().unwrap(), 0.0), "{at}");
         assert!(near(at["bottom"].as_f64().unwrap(), 5.0 + want), "{at}");
@@ -589,12 +589,14 @@ fn a_turn_is_refused_beside_each_word_that_is_not_its_own_one_at_a_time() {
         ("nudge", json!({"direction": "left"})),
         ("lock", json!("x")),
         ("keep", json!("proportions")),
+        ("hovered", json!([{"shape": 1, "x": 1.0, "y": 1.0}])),
+        ("view", json!([0.0, 0.0, 5.0, 5.0])),
     ] {
         let err = refusal(&mut s, "snap.at", &json!({"page": 1, "ids": [1], "rotate": rotate.clone(), word: value}));
         assert!(err.contains("rotate"), "{word}: {err}");
     }
-    // The words it does take: the shape, the zoom and a view that it has no use for.
-    run(&mut s, "snap.at", json!({"page": 1, "ids": [1], "rotate": rotate, "zoom": 48.0, "view": [0.0, 0.0, 5.0, 5.0]}));
+    // The words it does take: the shape, the zoom and a scaling that it has no use for.
+    run(&mut s, "snap.at", json!({"page": 1, "ids": [1], "rotate": rotate, "zoom": 48.0, "scaling": 1.25}));
 }
 
 #[test]
@@ -633,8 +635,8 @@ fn snap_at_carries_the_own_points_of_up_to_512_shapes_and_no_more() {
     use diacraft_engine::draw::{connection_points, drop_shape};
     use diacraft_engine::snap::bounds_of;
     use diacraft_engine::stencil::find_master;
-    // E (the stock rectangle at (5, 5)) and a target T with a connection point at the middle of its left side. The box of the shapes is moved so that E's right middle is 0.02 inch
-    // from T's point, and the connection points of the shapes in `ids` are pulled with it: for 512 shapes, and not for 513, which the commands do not snap either.
+    // E (the stock rectangle at (5, 5)) and a target T with a handle at the middle of its left side. The box of the shapes is moved so that E's right middle is 0.02 inch
+    // from T's handle, and the connection points of the shapes in `ids` are pulled with it: for 512 shapes, and not for 513, which the commands do not snap either.
     let mut doc = page_of(&[]);
     let spec = find_master("rectangle").unwrap();
     let e = drop_shape(&mut doc, 1, spec, 5.0, 5.0).unwrap();
@@ -660,14 +662,14 @@ fn snap_at_carries_the_own_points_of_up_to_512_shapes_and_no_more() {
         run(
             &mut s,
             "snap.set",
-            json!({"snap_connection_points": true, "dynamic_grid": false, "alignment_box": false, "snap_geometry": false, "snap_vertices": false, "snap_handles": false, "intersections": false, "guides": false}),
+            json!({"snap_connection_points": true, "dynamic_grid": false, "alignment_box": false, "snap_geometry": false, "snap_vertices": false, "snap_handles": true, "intersections": false, "guides": false}),
         );
         let r = run(
             &mut s,
             "snap.at",
             json!({"page": 1, "left": at.x0 + by_x, "bottom": at.y0 + by_y, "right": at.x1 + by_x, "top": at.y1 + by_y, "ids": ids, "zoom": 96.0}),
         );
-        let pulled = r["hits"].as_array().unwrap().iter().any(|h| h["target"] == json!("connection_point") && h["shape"] == json!(t.id));
+        let pulled = r["hits"].as_array().unwrap().iter().any(|h| h["target"] == json!("handle") && h["shape"] == json!(t.id));
         assert_eq!(pulled, hits, "{n} shapes: {r}");
     }
 }

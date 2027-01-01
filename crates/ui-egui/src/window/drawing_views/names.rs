@@ -16,8 +16,13 @@ pub(super) fn suffix(number: u32, several: bool) -> String {
 }
 
 /// `name` cut to `room` points before `suffix`, never through it: the name is shortened and ends in an ellipsis, and `suffix` stays whole after it. `width` measures a text in the
-/// font the name is drawn in. A name that fits is returned whole. Where not even the ellipsis and the suffix fit, they are returned alone.
-pub(super) fn fit(name: &str, suffix: &str, room: f32, width: impl Fn(&str) -> f32) -> String {
+/// font the name is drawn in. A name that fits is returned whole. Where not even the ellipsis and the suffix fit, they are returned alone, but for the name of a group in the suffix, which is
+/// cut the same way before the group's sign.
+pub(crate) fn fit(name: &str, suffix: &str, room: f32, width: impl Fn(&str) -> f32) -> String {
+    cut(name, suffix, room, &width)
+}
+
+fn cut(name: &str, suffix: &str, room: f32, width: &dyn Fn(&str) -> f32) -> String {
     let whole = format!("{name}{suffix}");
     if width(&whole) <= room {
         return whole;
@@ -37,8 +42,17 @@ pub(super) fn fit(name: &str, suffix: &str, room: f32, width: impl Fn(&str) -> f
     }
     match best {
         Some(middle) => format!("{}\u{2026}{suffix}", kept.iter().take(middle).collect::<String>().trim_end()),
-        None => format!("\u{2026}{suffix}"),
+        None => match before_the_sign(suffix) {
+            Some((group, sign)) => format!("\u{2026}{}", cut(group, sign, room - width("\u{2026}"), width)),
+            None => format!("\u{2026}{suffix}"),
+        },
     }
+}
+
+/// The suffix of a window that shows a group, in two parts: the group's name with what stands before it, and the sign after the name. `None` for any other suffix, and for the sign alone.
+fn before_the_sign(suffix: &str) -> Option<(&str, &str)> {
+    let at = suffix.strip_suffix('>')?.rfind(" <").filter(|at| *at > 0)?;
+    suffix.split_at_checked(at)
 }
 
 #[cfg(test)]

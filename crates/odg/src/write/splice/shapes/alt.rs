@@ -186,6 +186,32 @@ pub(crate) fn without_standard_rows(sections: &[std::sync::Arc<diacraft_doc::Sec
         .collect()
 }
 
+/// `section` as a read of `svg:title` and `svg:desc` gives it: without the unit that a write of a new title or description puts on the empty `Prompt` of its
+/// row, which the elements have no place for.
+pub(crate) fn as_read_back(section: &std::sync::Arc<diacraft_doc::Section>) -> std::sync::Arc<diacraft_doc::Section> {
+    use diacraft_doc::alt_text::{PROMPT_CELL, STRING_UNIT};
+    let blank = diacraft_doc::Cell::constant(diacraft_doc::Value::from_text(""));
+    let written = blank.clone().with_unit(STRING_UNIT);
+    let mut read = diacraft_doc::Section::clone(section);
+    read.rows = section
+        .rows
+        .iter()
+        .map(|row| {
+            let alt = row.name.as_deref().is_some_and(|n| local_of_row(n).is_some());
+            if !alt || row.cells.get(PROMPT_CELL) != Some(&written) {
+                return std::sync::Arc::clone(row);
+            }
+            let mut plain = diacraft_doc::Row::clone(row);
+            // (A cell that is replaced needs no room, so the write is never refused.)
+            match plain.put_cell(&diacraft_doc::CellName::new(PROMPT_CELL), blank.clone()) {
+                Ok(_) => std::sync::Arc::new(plain),
+                Err(_) => std::sync::Arc::clone(row),
+            }
+        })
+        .collect();
+    std::sync::Arc::new(read)
+}
+
 /// ` xmlns:svg1="..."`, the declaration of the writer's `svg` prefix among those it makes for an element put where the shape's scope is in force: empty when the prefix is bound already.
 fn svg_declaration(pfx: &super::super::super::markup::emit::Pfx) -> String {
     let start = format!(" xmlns:{}=\"", pfx.svg);

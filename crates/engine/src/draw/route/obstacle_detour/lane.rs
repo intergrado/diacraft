@@ -47,8 +47,9 @@ impl Flow {
     }
 }
 
-/// The way of the connector through `lane`. `None` when the lane does not lead from one end to the other as they face, or meets a shape.
-pub(super) fn through(field: &mut Field<'_, '_>, asked: &Asked<'_>, lane: &Lane) -> Option<Vec<P>> {
+/// The way of the connector through `lane`. `None` when the lane does not lead from one end to the other as they face, or meets a shape. A lane that runs beside
+/// those of other connectors between the same two shapes (`is_apart`) is kept to its own places.
+pub(super) fn through(field: &mut Field<'_, '_>, asked: &Asked<'_>, lane: &Lane, is_apart: bool) -> Option<Vec<P>> {
     let (&begin, &end) = (asked.path.first()?, asked.path.last()?);
     let (first, second) = (lane.corners.first()?, lane.corners.get(1)?);
     let flow = Flow { is_level: (first.1 - second.1).abs() < SAME };
@@ -57,6 +58,8 @@ pub(super) fn through(field: &mut Field<'_, '_>, asked: &Asked<'_>, lane: &Lane)
     let room = lane.label.map(|label| flow.turned(label)).and_then(|label| lines.iter().position(|line| holds(line, label)));
     let lines = match room {
         Some(at) => with_room(field, &lines, at, flow)?,
+        // At a place of an end, where the lines of the others could go too, two of them would come to lie on each other.
+        None if is_apart => fewest(field, &lines, flow, &[])?,
         None => fewest(field, &lines, flow, &[b.1, e.1])?,
     };
     let corners = if asked.style == PathStyle::Straight { bent(b, e, &lines) } else { square(b, e, &lines, flow, asked)? };

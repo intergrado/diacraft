@@ -62,6 +62,22 @@ fn every_word_must_be_found_and_the_weakest_place_decides_the_rank() {
 }
 
 #[test]
+fn between_topics_with_one_weakest_place_the_words_found_in_better_places_come_first() {
+    // Three parts of one folder: the same title and keywords, and only a heading tells which part has the doors. The first says `door` more often.
+    let part = |id: &str, body: &str| topic(id, "Building Plan stencils", "S.", "floor plan, doors", body);
+    let topics = [
+        part("first", "## Kitchens\n\nA door, a door and a door.\n"),
+        part("second", "## Walls, Doors and Windows\n\nText.\n"),
+        part("third", "## Pipes\n\nText.\n"),
+    ];
+    let index = build(&topics);
+    assert_eq!(found(&index, "floor plan door"), [(1, MatchField::Keywords), (0, MatchField::Keywords), (2, MatchField::Keywords)]);
+    // The weakest place still decides first: a topic that needs its body for one word stands behind all that do not.
+    let topics = [topic("body", "Floor plan", "S.", "k", "A door.\n"), topic("keywords", "T", "S.", "floor, plan, door", "Text.\n")];
+    assert_eq!(found(&build(&topics), "floor plan door"), [(1, MatchField::Keywords), (0, MatchField::Body)]);
+}
+
+#[test]
 fn in_a_tie_more_body_words_come_first_and_then_the_order_of_the_home() {
     let topics = [
         topic("few", "T", "S.", "k", "A zebra.\n"),
@@ -91,6 +107,26 @@ fn the_english_title_and_keywords_are_found_in_a_translated_topic() {
     assert!(found(&index, "takes").is_empty());
 }
 
+/// The Turkish pairs of the letter i are for the Turkish words alone, wherever the English ones come from.
+#[test]
+fn an_english_word_with_an_i_is_found_in_a_turkish_topic() {
+    let turkish = topic("icon", "Simge ekle", "Kısa.", "ızgara", "Metin.\n");
+    let english = topic("icon", "Insert an icon", "Short.", "Image, picture", "Text.\n");
+    let mut packed = turkish.clone();
+    (packed.header.english_title, packed.header.english_keywords) = (Some(english.header.title.clone()), english.header.keywords.clone());
+    let beside = TopicIndex::build(&[IndexTopic { topic: &turkish, english: Some(&english), order: 0 }], Casing::Turkic);
+    let inside = TopicIndex::build(&[IndexTopic { topic: &packed, english: None, order: 0 }], Casing::Turkic);
+    for index in [&beside, &inside] {
+        for query in ["insert", "Insert", "INSERT ICON"] {
+            assert_eq!(found(index, query), [(0, MatchField::Title)], "{query}");
+        }
+        for query in ["image", "IMAGE", "IZGARA", "ızgara"] {
+            assert_eq!(found(index, query), [(0, MatchField::Keywords)], "{query}");
+        }
+        assert!(found(index, "izgara").is_empty());
+    }
+}
+
 #[test]
 fn the_text_of_every_kind_of_block_is_indexed() {
     let body = "Intro line.\n\n- first item\n  - nested zeta\n\n> a note about eta\n\n| col | other |\n|---|---|\n| cell theta | x |\n\n```sh\ncommand iota\n```\n\n![alt kappa](site:p)\n";
@@ -98,6 +134,14 @@ fn the_text_of_every_kind_of_block_is_indexed() {
     for word in ["intro", "first", "zeta", "eta", "theta", "iota", "kappa"] {
         assert_eq!(found(&index, word), [(0, MatchField::Body)], "{word}");
     }
+}
+
+#[test]
+fn the_alt_text_of_a_stencils_shapes_is_searched_and_its_id_is_not() {
+    let topics = [topic("t", "T", "S.", "k", "![Shapes of lambda](stencil:valves-1)\n")];
+    let index = build(&topics);
+    assert_eq!(found(&index, "lambda"), [(0, MatchField::Body)]);
+    assert!(found(&index, "valves").is_empty());
 }
 
 #[test]
@@ -168,4 +212,31 @@ fn a_merged_topics_id_finds_the_topic_that_lists_it() {
     let index = build(&[parse(src).unwrap().topic, topic("c", "Beta", "S.", "k", "Text.\n")]);
     assert_eq!(found(&index, "comments pane"), [(0, MatchField::Keywords)]);
     assert_eq!(found(&index, "comments-pane"), [(0, MatchField::Keywords)]);
+}
+
+/// A topic is found by any character of its title in Japanese and Chinese, which write no spaces.
+#[test]
+fn a_japanese_or_chinese_topic_is_found_from_any_of_its_characters() {
+    let topics = [
+        topic("ja", "\u{56F3}\u{5F62}\u{306E}\u{7D50}\u{5408}", "S.", "k", "Text.\n"),
+        topic("zh", "\u{5408}\u{5E76}\u{5F62}\u{72B6}", "S.", "k", "Text.\n"),
+    ];
+    let index = build(&topics);
+    assert_eq!(found(&index, "\u{7D50}"), [(0, MatchField::Title)]);
+    assert_eq!(found(&index, "\u{72B6}"), [(1, MatchField::Title)]);
+}
+
+/// Help is written in American spelling: a word typed in British spelling finds what the American one finds, in the same places, and still finds itself.
+#[test]
+fn a_word_in_british_spelling_finds_what_the_american_word_finds() {
+    let topics =
+        [topic("a", "Choose a color", "S.", "k", "Two colors.\n"), topic("b", "Fill", "S.", "colour, organisation", "Centered and labeled.\n")];
+    let index = build(&topics);
+    assert_eq!(found(&index, "color"), [(0, MatchField::Title)]);
+    assert_eq!(found(&index, "colour"), [(0, MatchField::Title), (1, MatchField::Keywords)]);
+    assert_eq!(index.search("colours").first().map(|hit| hit.body_hits), Some(1));
+    for (query, field) in [("centred", MatchField::Body), ("labelled", MatchField::Body), ("organisation", MatchField::Keywords)] {
+        assert_eq!(found(&index, query), [(1, field)], "{query}");
+    }
+    assert!(found(&index, "promise").is_empty());
 }

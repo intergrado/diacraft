@@ -40,6 +40,13 @@ allow = [
     "Ubuntu-font-1.0",
 ]
 
+# The one crate under the IJG licence (the owner's answer, 2026-12-22): `jpeg-encoder` states "(MIT OR Apache-2.0) AND
+# IJG", since its tables and its transform come from the work of the Independent JPEG Group. NOTICE carries the sentence the licence asks
+# for. The exception is for this crate alone: IJG is not on the general list above.
+[[licenses.exceptions]]
+allow = ["IJG"]
+crate = "jpeg-encoder"
+
 [licenses.private]
 ignore = true
 
@@ -56,8 +63,9 @@ unused-allowed-source = "allow"
 # Cargo.toml and Cargo.lock write some of the URLs with `.git` and this list without it; cargo-deny compares them without the suffix (checked with a real
 # run: dropping the egui line makes `cargo deny check sources` fail).
 allow-git = [
-    # The fork of storytold/craft-libs, at immutable revisions pinned in Cargo.toml: the shared libraries `craft-atomic`, `craft-pdf`, `craft-print`, `craft-window` and
-    # `craft-settings`, with the patched `krilla`, its `subsetter` and `hayro-*`; `craft-geom`, `craft-pathops` (the shape operations) with the `linesweeper` it sweeps with
+    # The fork of storytold/craft-libs, at immutable revisions pinned in Cargo.toml: the shared libraries `craft-atomic`, `craft-pdf`, `craft-print`, `craft-window`,
+    # `craft-settings` and `craft-docx` (the Word writer of a process document), with the patched `krilla`, its `subsetter` and `hayro-*`; `craft-geom`,
+    # `craft-pathops` (the shape operations) with the `linesweeper` it sweeps with
     # (vendored there, MIT OR Apache-2.0) and `craft-effects` (the 3-D solids), from its `diacraft/pathops-guards` branch, which is storytold's craft-pathops with DiaCraft's
     # limits added (offered as storytold/craft-libs#9852 to #9857) and craft-effects on it; and `craft-snap` (the snapping), from its `craft-snap` branch. The pull
     # requests of craft-effects and craft-snap are not opened yet.

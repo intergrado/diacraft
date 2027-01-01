@@ -26,7 +26,7 @@ pub fn convert_metafile(input: &[u8]) {
     let bytes = if first.is_multiple_of(4) { rest.to_vec() } else { recipe(rest) };
     let mut doc = diacraft_engine::snap::blank_drawing();
     let Some(page) = doc.pages.get(0).map(|p| p.id) else { return };
-    let info = Info { format: Format::Emf, width: 2.0, height: 1.0 };
+    let info = Info { format: Format::Emf, width: 2.0, height: 1.0, at_96: (2.0, 1.0) };
     let width = if first.is_multiple_of(3) { 4.0 } else { 2.0 };
     let at = Where { centre: Some((4.0, 5.0)), width: Some(width), height: Some(1.0) };
     let Ok(inserted) = insert_picture(&mut doc, page, &info, Arc::from(bytes), &at, 0) else { return };

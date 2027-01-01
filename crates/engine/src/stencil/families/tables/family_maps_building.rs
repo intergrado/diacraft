@@ -7,7 +7,9 @@
 //! DiaCraft's own ([`looks`], M18). The stencils are drawn to scale: `stencil/model/scale/table.rs` gives each its scale
 //! (MAPSCALE), and a master's size is the spec's, on paper or in drawing units as the table's row reads it. The rules are.
 
+mod door_handles;
 mod evidence;
+mod figures;
 mod finish;
 mod looks;
 mod spec;
@@ -38,11 +40,12 @@ fn extra_of(spec: &MasterSpec) -> Option<&'static spec::Extra> {
     table.binary_search_by_key(&spec.identity, |e| e.identity).ok().and_then(|at| table.get(at))
 }
 
-/// The finisher of the family: what a master's shape holds besides the generic build ([`finish`]). Any other family's master is left as it is.
+/// The finisher of the family: what a master's shape holds besides the generic build ([`finish`], [`figures`]). Any other family's master is left as it is.
 fn finish_master(spec: &MasterSpec, units: Units, shape: &mut Shape) {
     if let Some(extra) = extra_of(spec) {
         finish::finish(spec, extra, units, shape);
     }
+    figures::finish(spec, units, shape);
 }
 
 #[cfg(test)]

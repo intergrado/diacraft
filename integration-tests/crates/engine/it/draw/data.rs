@@ -1,7 +1,6 @@
 //! The integration tests of `draw::data`.
 
 pub(crate) mod book_inherited_fields;
-pub(crate) mod data_link;
 pub(crate) mod data_linking;
 pub(crate) mod data_refresh;
 pub(crate) mod field_colour;
@@ -11,6 +10,9 @@ pub(crate) mod hyperlinks;
 pub(crate) mod hyperlinks_add;
 pub(crate) mod hyperlinks_page_ref;
 pub(crate) mod insert_files;
+pub(crate) mod link_own_formula;
+pub(crate) mod local_time;
+pub(crate) mod long_ids;
 pub(crate) mod name_dot_id;
 pub(crate) mod name_follow;
 pub(crate) mod rename;

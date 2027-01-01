@@ -26,7 +26,7 @@ fn shape(id: u32, fits: &[&str], values: Value) -> Value {
 }
 
 fn dialog(shapes: Vec<Value>) -> BehaviorDialog {
-    BehaviorDialog { ids: Vec::new(), page: 1, shapes, draft: BTreeMap::new(), error: None }
+    BehaviorDialog { page: 1, shapes, ..BehaviorDialog::default() }
 }
 
 /// A box is ticked when the shapes it fits agree, clear when none has it, mixed when they differ; a shape the box does not fit is not asked.

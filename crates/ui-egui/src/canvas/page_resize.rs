@@ -11,6 +11,7 @@ use frame::Frame;
 use gesture::Gesture;
 pub(super) use preview::Preview;
 
+use diacraft_engine::undo_label;
 use egui::{Context, CursorIcon, Id, Rect, Response, Stroke, StrokeKind, Ui, pos2, vec2};
 use serde_json::json;
 
@@ -19,7 +20,7 @@ use crate::edit::{Cx, Tool};
 use crate::window::theme::{self, Tokens, size};
 
 use super::page_drawing::PageSettings;
-use super::view::View;
+use super::view::{Fit, View};
 
 #[derive(Clone, Copy)]
 struct Dimensions {
@@ -38,6 +39,10 @@ pub(super) struct Input {
 impl DiacraftApp {
     /// The page's edge as the pointer meets it this frame: a drag in progress goes on, or a press on an edge with Ctrl held begins one.
     pub(super) fn resize_page_input(&mut self, response: &Response, page: u32, area: Rect, settings: PageSettings, view: &mut View) -> Input {
+        // The window of a group shows no edge of the page.
+        if self.group_on_view(page).is_some() {
+            return Input::default();
+        }
         let ctx = &response.ctx;
         let frame = Frame::read(ctx);
         match ctx.data(|d| d.get_temp::<Gesture>(drag_id())) {
@@ -86,18 +91,18 @@ impl DiacraftApp {
                 {"command": "page.auto_size", "params": {"page": page, "on": false}},
                 {"command": "page.size", "params": {"page": page, "width": width, "height": height, "origin_x": origin_x, "origin_y": origin_y}}
             ],
-            "label": "Resize page",
+            "label": undo_label::CHANGE_PAGE_DIMENSIONS,
         });
         match self.execute("command.batch", &params) {
             Ok(_) => {
                 // The paper's new origin and all carried content stay under the pointer's old view.
                 view.center.0 -= origin_x;
                 view.center.1 -= origin_y;
-                view.fitted = false;
+                view.fit = Fit::None;
                 true
             }
             Err(why) => {
-                self.set_notice(&diacraft_engine::shown(&why.to_string(), 300));
+                self.say_failure(&why);
                 false
             }
         }
@@ -111,6 +116,7 @@ impl DiacraftApp {
             && !frame.mods.alt
             && !frame.lost_focus
             && !self.is_modal_open()
+            && !self.is_drawing_locked()
             && !self.ui.edit.dragging()
             && self.tool() == Tool::Pointer
             && response.hovered();

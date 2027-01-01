@@ -3,6 +3,9 @@
 //! work, as are V15 (vertical text, laid out across with a note) and V16 (the order things are drawn in). Blocks are 2 inches by 1 inch with margins of 4 pt, size 12 pt and `SpLine` -1.2, so a line box is 0.2
 //! inch, unless a vector says otherwise. `y` is height from the block's bottom.
 
+mod font_lines;
+mod line_sizes;
+
 use diacraft_text::{BlockFormat, ParaFormat, Rgba, lay_out};
 
 use crate::{baselines, block4, cf, close, em_db, lay_text, left, pt, run};

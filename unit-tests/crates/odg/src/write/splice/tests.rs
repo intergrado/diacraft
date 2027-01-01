@@ -7,6 +7,18 @@ fn run(source: &str, build: impl FnOnce(&mut Splicer<'_>)) -> String {
     String::from_utf8(s.apply(&mut work, &Limits::default()).unwrap()).unwrap()
 }
 
+/// The part is made in one piece of memory with the room of all that it is made of: one that grew would be held twice as it is copied.
+#[test]
+fn a_part_is_made_in_one_piece_of_memory() {
+    let (source, text) = ("0123456789".repeat(100), "x".repeat(7_000));
+    let mut s = Splicer::new(source.as_bytes());
+    (0..100).for_each(|at| s.insert(at, text.clone()));
+    s.remove(500, 900);
+    assert_eq!(s.text_bytes(), 700_000);
+    let made = s.apply(&mut WriteWork::default(), &Limits::default()).unwrap();
+    assert_eq!((made.len(), made.capacity()), (700_600, 701_000));
+}
+
 #[test]
 fn a_partial_plan_is_never_returned_by_an_optional_splice() {
     let limits = Limits::default();

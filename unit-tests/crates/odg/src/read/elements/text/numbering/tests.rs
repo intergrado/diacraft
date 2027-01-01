@@ -1,7 +1,7 @@
 use diacraft_doc::Cell;
 use diacraft_doc::Value;
 
-use super::{Numbering, key_of};
+use super::{Numbering, TextRules, key_of};
 use crate::limits::Limits;
 use crate::read::Reader;
 use crate::read::values::cells::SHORT_TEXT;
@@ -71,4 +71,36 @@ fn a_later_paragraph_row_says_an_alignment_and_the_first_one_only_its_own() {
         .map(|full| rows.paragraph_row(&mut r, &[], full).unwrap());
     assert_eq!(at, [0, 1, 2, 1, 0]);
     assert_eq!((says(&rows, 0), says(&rows, 1), says(&rows, 2)), (vec![], vec![Some(0.0)], vec![Some(2.0)]));
+}
+
+/// A paragraph's row from 1 says the line spacing of the root too where its chain says none, and one it says is as it is; row 0 is left to what the shape gives.
+#[test]
+fn a_later_paragraph_row_says_a_line_spacing_and_the_first_one_only_its_own() {
+    let limits = Limits::default();
+    let mut r = Reader::new(&limits);
+    let mut rows = Numbering::default();
+    let says = |rows: &Numbering, ix: usize| {
+        let cells = rows.rows[ix].iter().filter(|(name, _)| *name == "SpLine");
+        cells.map(|(_, cell)| cell.value.as_ref().and_then(Value::number)).collect::<Vec<_>>()
+    };
+    let at = [vec![("IndLeft", valued("1"))], vec![("IndLeft", valued("2"))], vec![("SpLine", valued("-1.5"))]]
+        .map(|full| rows.paragraph_row(&mut r, &[], full).unwrap());
+    assert_eq!(at, [0, 1, 2]);
+    assert_eq!((says(&rows, 0), says(&rows, 1), says(&rows, 2)), (vec![], vec![Some(-1.0)], vec![Some(-1.5)]));
+}
+
+/// A run's row from 1 says the automatic colour where its chain says none, and a colour it says is as it is; row 0 is left to what the shape gives.
+#[test]
+fn a_later_run_row_says_the_automatic_colour_and_the_first_one_only_its_own() {
+    let limits = Limits::default();
+    let mut r = Reader::new(&limits);
+    let mut rows = Numbering::default();
+    let says = |rows: &Numbering, ix: usize| {
+        let cells = rows.rows[ix].iter().filter(|(name, _)| *name == "Color");
+        cells.map(|(_, cell)| (cell.value.as_ref().map(|v| v.text().to_owned()), cell.is_automatic_colour())).collect::<Vec<_>>()
+    };
+    let at = [vec![("Size", valued("1"))], vec![("Size", valued("2"))], vec![("Color", valued("0"))], vec![("Size", valued("2"))]]
+        .map(|full| rows.run_row(&mut r, &[], full, TextRules::Current).unwrap());
+    assert_eq!(at, [0, 1, 2, 1]);
+    assert_eq!((says(&rows, 0), says(&rows, 1), says(&rows, 2)), (vec![], vec![(Some("0".to_owned()), true)], vec![(Some("0".to_owned()), false)]));
 }

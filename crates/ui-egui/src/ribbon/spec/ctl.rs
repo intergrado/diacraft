@@ -2,7 +2,7 @@
 
 use diacraft_i18n::n_;
 
-use super::{BACK_ITEMS, Body, Caption, FRONT_ITEMS, Kind, Mark, Palette, Press, STYLES_ITEMS, Sample, c, i};
+use super::{BACK_ITEMS, Body, Caption, FRONT_ITEMS, Kind, MINI_STYLES_ITEMS, Mark, Palette, Press, Sample, c, i};
 use crate::window::i18n::ribbon_label_in;
 use crate::window::icons::{Base, Icon};
 
@@ -20,7 +20,7 @@ pub(super) const REROUTE_ITEMS: &[Ctl] = &[
 
 /// Styles, the large button: the Quick Styles gallery, live whatever the selection with its rows greyed as the ribbon's are.
 pub(crate) const MINI_STYLES: Ctl =
-    c("MiniStyles", i(Base::Swatches)).l(n_!("Styles")).cmd("format.quickStyle").menu(STYLES_ITEMS).body(Body::QuickStyles);
+    c("MiniStyles", i(Base::Swatches)).l(n_!("Styles")).cmd("format.quickStyle").menu(MINI_STYLES_ITEMS).body(Body::QuickStyles);
 /// Bring to Front as a split button: its own part runs the order, its arrow opens the ribbon's two rows; it waits for a shape to move past.
 pub(crate) const MINI_BRING_TO_FRONT: Ctl =
     c("MiniBringToFront", i(Base::Front)).g(n_!("Bring to Front")).split(FRONT_ITEMS).cmd_with("arrange.order", r#"{"to":"front"}"#);

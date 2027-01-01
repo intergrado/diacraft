@@ -6,14 +6,17 @@
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
+use std::path::Path;
 
 use diacraft_help::chord::Platform;
-use diacraft_help::{Block, CodeLang, List, Span, Target, Text, host};
+use diacraft_help::{Block, CodeLang, List, Span, Target, Text, Topic, host, sheet};
 
 use super::keys::{Keys, Shown};
-use super::site::Pictures;
+use super::site::{Pictures, Wording, phrases};
+use crate::generators::stencils::INDEX;
+use crate::generators::stencils::names::{self, Named};
 
-/// The longest line of a code block that still keeps its lines on a narrow screen: a block with a longer one wraps.
+/// The longest line of a code block, and the longest code in a sentence, that stays on one line on a narrow screen: a longer one wraps.
 const KEEP_COLUMNS: usize = 40;
 
 /// What rendering a topic needs to know of the rest of the tree.
@@ -24,6 +27,10 @@ pub struct Context<'a> {
     pub links: &'a BTreeMap<String, String>,
     /// The site's pictures.
     pub pictures: &'a Pictures,
+    /// The title and the shapes' names of each stencil a page may show, by id.
+    pub(crate) shapes: &'a BTreeMap<String, Named>,
+    /// The words the page says beside the topic's, in the page's language.
+    pub words: &'a Wording,
 }
 
 impl Context<'_> {
@@ -41,7 +48,8 @@ impl Context<'_> {
                 }
                 Span::Code(t) => {
                     let tag = if is_key_cap(t) { "kbd" } else { "code" };
-                    let _ = write!(out, "<{tag}>{}</{tag}>", escape(t));
+                    let class = if tag == "code" && t.chars().count() > KEEP_COLUMNS { " class=\"code-long\"" } else { "" };
+                    let _ = write!(out, "<{tag}{class}>{}</{tag}>", escape(t));
                 }
                 Span::Link { target, text } => out.push_str(&self.link(target, text)),
             }
@@ -49,7 +57,7 @@ impl Context<'_> {
         out
     }
 
-    /// A link. A topic with no page, and a command or a key, are words: nothing a browser could run.
+    /// A link. A topic with no page, a command, a key and a stencil are words: nothing a browser could run.
     fn link(&self, target: &Target, text: &[Span]) -> String {
         let inner = self.inlines(text);
         match target {
@@ -61,11 +69,12 @@ impl Context<'_> {
                 None => inner,
             },
             Target::Anchor(anchor) => format!("<a href=\"#{}\">{inner}</a>", attribute(anchor)),
-            Target::Control(id) => named(&self.keys.control(id), text),
-            Target::Command(id) => named(&self.keys.command(id), text),
+            Target::Control(id) => named(&self.keys.control(id), text, self.words),
+            Target::Command(id) => named(&self.keys.command(id), text, self.words),
+            Target::Stencil(_) => inner,
             Target::Key(chord) => {
                 let (pc, mac) = (chord.display(Platform::Windows), chord.display(Platform::Mac));
-                if pc == mac { escape(&pc) } else { escape(&format!("{pc} ({mac} on a Mac)")) }
+                if pc == mac { escape(&pc) } else { escape(&format!("{pc} ({})", self.words.mac_keys(&mac))) }
             }
             Target::Web(url) => web(url, &inner),
         }
@@ -81,12 +90,15 @@ impl Context<'_> {
                     let _ = writeln!(out, "{pad}<h{level} id=\"{}\">{}</h{level}>", attribute(anchor), self.inlines(&text.spans));
                 }
                 Block::Para(text) => {
-                    let _ = writeln!(out, "{pad}<p>{}</p>", self.inlines(&text.spans));
+                    // A link that opens a stencil whose picture the section has is no words on a page: the page links the web app once.
+                    let spans: Vec<Span> = text.spans.iter().filter(|span| !opens_shown(span, blocks)).cloned().collect();
+                    let _ = writeln!(out, "{pad}<p>{}</p>", self.inlines(&spans).trim_end());
                 }
                 Block::List(list) => self.list(list, pad, out),
                 Block::Note(text) => self.note(text, pad, out),
-                Block::Code { lang, text } => console(*lang, text, pad, out),
+                Block::Code { lang, text } => console(*lang, text, self.words, pad, out),
                 Block::Table { header, rows } => self.table(header, rows, pad, label, out),
+                Block::Shapes { stencil, .. } => self.shapes_of(stencil, pad, out)?,
                 Block::Picture { alt, name, .. } => {
                     let caption = match blocks.get(at) {
                         Some(Block::Para(t)) => match t.spans.as_slice() {
@@ -102,6 +114,25 @@ impl Context<'_> {
                 }
             }
         }
+        Ok(())
+    }
+
+    /// The picture of the shapes of `stencil`, and their names in words under it. `cargo xtask stencils --sheets` draws the picture, and
+    /// `cargo xtask site --web` puts it at `/shapes/`.
+    fn shapes_of(&self, stencil: &str, pad: &str, out: &mut String) -> Result<(), String> {
+        let named = self.shapes.get(stencil).filter(|named| !named.names.is_empty());
+        let named = named.ok_or_else(|| format!("the stencil index has no shape of the stencil `{stencil}`"))?;
+        let count = named.names.len();
+        let phrase = if count == 1 { phrases::SHAPE_OF } else { phrases::SHAPES_OF };
+        let alt = attribute(&self.words.phrase(phrase).replace("{count}", &count.to_string()).replace("{stencil}", &named.title));
+        let (width, height) = sheet::first_size(count);
+        let _ = writeln!(
+            out,
+            "{pad}<p><img class=\"shape-sheet\" src=\"/shapes/{}.png\" alt=\"{alt}\" width=\"{width}\" height=\"{height}\" loading=\"lazy\" /></p>",
+            attribute(stencil)
+        );
+        let names: Vec<String> = named.names.iter().map(|name| escape(name)).collect();
+        let _ = writeln!(out, "{pad}<p class=\"shape-names\">{}</p>", names.join(" · "));
         Ok(())
     }
 
@@ -225,13 +256,27 @@ pub fn words(spans: &[Span]) -> String {
     out
 }
 
+/// What the stencil index of the repository `root` says of each stencil's shapes, read only where one of `topics` shows some.
+pub(super) fn named_shapes<'a>(root: &Path, mut topics: impl Iterator<Item = &'a Topic>) -> Result<BTreeMap<String, Named>, String> {
+    if !topics.any(|topic| topic.doc.blocks.iter().any(|block| matches!(block, Block::Shapes { .. }))) {
+        return Ok(BTreeMap::new());
+    }
+    names::read(&root.join(INDEX)).map_err(|why| format!("help: {why}"))
+}
+
+/// Whether `span` is a link to a stencil whose shapes `blocks` show.
+fn opens_shown(span: &Span, blocks: &[Block]) -> bool {
+    let Span::Link { target: Target::Stencil(id), .. } = span else { return false };
+    blocks.iter().any(|block| matches!(block, Block::Shapes { stencil, .. } if stencil == id))
+}
+
 /// What a `ctl:` or `cmd:` link reads as: the label the window has (the link's words where it has none), and the keys of both platforms.
-fn named(shown: &Shown, text: &[Span]) -> String {
-    let label = shown.label.clone().unwrap_or_else(|| words(text));
+fn named(shown: &Shown, text: &[Span], said: &Wording) -> String {
+    let label = shown.label.as_deref().map_or_else(|| words(text), |label| said.window(label).to_owned());
     let keys = match (&shown.pc, &shown.mac) {
-        (Some(pc), Some(mac)) if pc != mac => format!(" ({pc}, or {mac} on a Mac)"),
+        (Some(pc), Some(mac)) if pc != mac => format!(" ({})", said.both_keys(pc, mac)),
         (Some(pc), _) => format!(" ({pc})"),
-        (None, Some(mac)) => format!(" ({mac} on a Mac)"),
+        (None, Some(mac)) => format!(" ({})", said.mac_keys(mac)),
         (None, None) => String::new(),
     };
     escape(&format!("{label}{keys}"))
@@ -266,13 +311,15 @@ fn is_key_cap(text: &str) -> bool {
 }
 
 /// A code block: a terminal (`sh`), a client's settings (`json`) or plain text.
-fn console(lang: CodeLang, text: &str, pad: &str, out: &mut String) {
+fn console(lang: CodeLang, text: &str, said: &Wording, pad: &str, out: &mut String) {
     let lines: Vec<&str> = text.lines().collect();
     let keep = lines.iter().all(|l| l.chars().count() <= KEEP_COLUMNS);
     let caption = match lang {
-        CodeLang::Sh => Some("Terminal"),
-        CodeLang::Json if text.contains("\"mcpServers\"") || text.trim_start().starts_with("\"args\"") => Some("MCP client settings"),
-        CodeLang::Json => Some("JSON"),
+        CodeLang::Sh => Some(escape(said.phrase(phrases::TERMINAL))),
+        CodeLang::Json if text.contains("\"mcpServers\"") || text.trim_start().starts_with("\"args\"") => {
+            Some(escape(said.phrase(phrases::CLIENT_SETTINGS)))
+        }
+        CodeLang::Json => Some("JSON".to_owned()),
         CodeLang::Text => None,
     };
     let body = match lang {

@@ -2,7 +2,8 @@
 //!
 //! On every target but `wasm32` this lists the platform's font folders and catalogues the font files under them; on `wasm32` both functions give nothing, and a
 //! browser shell supplies faces through [`FontDb::add_font_data`](crate::FontDb::add_font_data). Everything the folders can make us do is capped: the depth, the
-//! entries, the faces kept, the bytes read of one file, and the time of the whole scan ([`SCAN_TIME`]), past which it keeps what it has and logs one line.
+//! entries, the faces kept, the bytes read of one file, the time without a new face ([`SCAN_IDLE_TIME`]) and the time of the whole scan
+//! ([`SCAN_TOTAL_TIME`]), past either of which it keeps what it has and logs one line.
 //!
 //! **A folder on a mount that hangs still hangs**: the time is checked between system calls, so building the database is work for a thread that is not the
 //! user interface's. The folder lists are adapted from DeckCraft's `crates/fonts/src/fontdb.rs` (`docs/provenance.md`), without the folders that belong to
@@ -12,10 +13,14 @@ use std::path::PathBuf;
 
 use crate::catalog::{Entry, Origin};
 
-/// How long a scan of the font folders may run before it stops with what it has found. Reading a real machine's few hundred fonts
-/// takes a few milliseconds; a folder that links back to the root of the disk would take minutes.
+/// How long a scan of the font folders goes without a face before it stops with what it has found. Reading a real machine's few
+/// hundred fonts takes a few milliseconds; a folder that links back to the root of the disk would take minutes.
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) const SCAN_TIME: std::time::Duration = std::time::Duration::from_secs(8);
+pub(crate) const SCAN_IDLE_TIME: std::time::Duration = std::time::Duration::from_secs(8);
+
+/// How long a scan of the font folders may run in all, however many faces it keeps finding.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) const SCAN_TOTAL_TIME: std::time::Duration = std::time::Duration::from_secs(60);
 
 /// How far below a font folder the scan goes, and how many directory entries it looks at in all.
 #[cfg(not(target_arch = "wasm32"))]
@@ -82,20 +87,33 @@ fn is_font_name(path: &std::path::Path) -> bool {
 /// isn't a font and a loop of links are all skipped without a message: a missing folder is the usual case.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn scan(dirs: &[PathBuf], origin: Origin, limit: usize, out: &mut Vec<Entry>) {
-    scan_for(dirs, origin, limit, out, SCAN_TIME);
+    let mut clock = std::time::Instant::now;
+    scan_for(dirs, origin, limit, out, SCAN_IDLE_TIME, SCAN_TOTAL_TIME, &mut clock);
 }
 
-/// [`scan`] with a time of its own.
+/// [`scan`] with times of its own, and a clock the test can move.
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn scan_for(dirs: &[PathBuf], origin: Origin, limit: usize, out: &mut Vec<Entry>, time: std::time::Duration) {
-    let deadline = std::time::Instant::now().checked_add(time);
-    let out_of_time = || deadline.is_some_and(|d| std::time::Instant::now() >= d);
+pub(crate) fn scan_for(
+    dirs: &[PathBuf],
+    origin: Origin,
+    limit: usize,
+    out: &mut Vec<Entry>,
+    idle: std::time::Duration,
+    total: std::time::Duration,
+    clock: &mut dyn FnMut() -> std::time::Instant,
+) {
+    let start = clock();
+    let total_end = start.checked_add(total);
+    let mut last_face = start;
+    let out_of_time = |now: std::time::Instant, last_face: std::time::Instant| {
+        total_end.is_some_and(|end| now >= end) || last_face.checked_add(idle).is_some_and(|end| now >= end)
+    };
     let mut visited = std::collections::HashSet::new();
     let mut looked_at = 0usize;
     let mut stack: Vec<(PathBuf, usize)> = dirs.iter().rev().map(|d| (d.clone(), 0)).collect();
     while let Some((dir, depth)) = stack.pop() {
         // A folder reached twice (a link, or two listed folders one inside the other) is read once.
-        if out_of_time() {
+        if out_of_time(clock(), last_face) {
             log::warn!("the scan of the font folders ran out of time and kept the {} faces it had", out.len());
             return;
         }
@@ -113,8 +131,8 @@ pub(crate) fn scan_for(dirs: &[PathBuf], origin: Origin, limit: usize, out: &mut
             if looked_at > MAX_DIR_ENTRIES || out.len() >= limit {
                 return;
             }
-            // Checking the clock every entry would be a system call a file; every 64th is plenty.
-            if looked_at.is_multiple_of(64) && out_of_time() {
+            // Checking the clock every entry would be a system call a file; every 64th, and after each font file read, is plenty.
+            if looked_at.is_multiple_of(64) && out_of_time(clock(), last_face) {
                 log::warn!("the scan of the font folders ran out of time and kept the {} faces it had", out.len());
                 return;
             }
@@ -123,9 +141,22 @@ pub(crate) fn scan_for(dirs: &[PathBuf], origin: Origin, limit: usize, out: &mut
             if meta.is_dir() && depth < MAX_DEPTH {
                 subdirs.push((path, depth + 1));
             } else if meta.is_file() && is_font_name(&path) {
-                out.extend(crate::catalog::entries_from_file(&path, origin).into_iter().take(limit.saturating_sub(out.len())));
+                let found = crate::catalog::entries_from_file(&path, origin);
+                let now = clock();
+                if !found.is_empty() {
+                    last_face = now;
+                }
+                out.extend(found.into_iter().take(limit.saturating_sub(out.len())));
+                if out_of_time(now, last_face) {
+                    log::warn!("the scan of the font folders ran out of time and kept the {} faces it had", out.len());
+                    return;
+                }
             }
         }
         stack.extend(subdirs.into_iter().rev());
     }
 }
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+#[path = "../../../unit-tests/crates/fonts/src/system/tests.rs"]
+mod tests;

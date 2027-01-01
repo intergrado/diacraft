@@ -1,0 +1,7 @@
+{"command":"file.new","params":{"units":"us"}}
+{"command":"shape.drop","params":{"page":1,"stencil":"ee-fundamental-items","master":"ee-fundamental-items.ac-source","x":2.0,"y":8.0}}
+{"command":"shape.drop","params":{"page":1,"stencil":"ee-fundamental-items","master":"ee-fundamental-items.dc-source","x":5.0,"y":6.0}}
+{"command":"shape.drop","params":{"page":1,"stencil":"ee-fundamental-items","master":"ee-fundamental-items.chassis","x":2.0,"y":4.0}}
+{"command":"connector.add","params":{"page":1,"from":{"id":1,"point":1},"to":{"id":2,"point":0}}}
+{"command":"connector.add","params":{"page":1,"from":{"x":6.5,"y":2.5},"to":{"id":3,"point":0}}}
+{"command":"connector.add","params":{"page":1,"from":{"x":0.25,"y":7.25},"to":{"id":1}}}

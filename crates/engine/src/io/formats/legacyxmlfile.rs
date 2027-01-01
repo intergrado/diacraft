@@ -4,11 +4,13 @@
 //! as a drawing. Like every import it keeps no file and no bytes, opens clean with nothing to undo, and answers `imported`, which `words` says.
 //! DiaCraft writes none of the three types, so a save asks for a name and offers its own types and the VSDX ones.
 
+mod list_glue;
+mod routed_open;
 pub(crate) mod words;
 
 use std::path::Path;
 
-use diacraft_calc::{Budget, Scope, commit_in};
+use diacraft_calc::Budget;
 use diacraft_doc::Document;
 use diacraft_vdx::{Error, Limits};
 
@@ -16,10 +18,15 @@ use crate::drawiofile::room::Room;
 use crate::error::{OpenProblem, Result, cannot_open};
 use crate::import::Imported;
 use crate::memory::Reservation;
-use crate::{HeldMemory, Session, shown};
+use crate::text::with_value;
+use crate::{HeldMemory, Session, said, shown};
+
+/// The sentences of a refusal with the reader's own words in their place, which a window says in its language and the words after them.
+const CANNOT_READ: &str = said!("this legacy XML drawing cannot be read: {why}");
+const TOO_BIG: &str = said!("this file is too big to open safely: {why}");
 
 /// What the refusal of a damaged file starts with. The words after it say what is wrong and where: the line and the column.
-pub const DAMAGED: &str = "this legacy XML drawing cannot be read: ";
+pub const DAMAGED: &str = CANNOT_READ.split_at(CANNOT_READ.len() - "{why}".len()).0;
 
 /// What the refusal of a file that holds no XML says, when the file is named as one of the three types and no reader took it.
 pub const NO_XML: &str = "this is not a legacy XML drawing: the file holds no XML";
@@ -113,29 +120,49 @@ fn read(bytes: impl AsRef<[u8]>, name: &Path, memory: u64) -> std::result::Resul
     let limits = Limits { memory, ..Limits::default() };
     let read = diacraft_vdx::read(bytes.as_ref(), &limits)?;
     drop(bytes);
-    let (mut doc, report) = read.into_parts();
-    work_out(&mut doc, memory)?;
+    let (mut doc, mut report) = read.into_parts();
+    // The list names a point by the number of its row, so the points are numbered anew before it is read.
+    number_points(&mut doc, memory)?;
+    let listed = list_glue::glue(&mut doc, &mut report);
+    let steps = work_out(&mut doc, memory)?;
+    listed.finish(&mut doc, memory)?;
+    routed_open::route(&mut doc, memory, steps, crate::draw::MAX_ROUTED_PER_EDIT)?;
     let name = name.file_name().and_then(|name| name.to_str()).unwrap_or_default();
     let mut imported = words::from_report(name, &report);
     crate::import::note_no_visible_pixels(&mut imported, &doc);
     Ok((doc, imported))
 }
 
-/// Works out every page once, as any import is: the values in the file may be of another program's making. The pages share the steps of one edit, and a page
-/// past them keeps the values of the file.
-fn work_out(doc: &mut Document, memory: u64) -> std::result::Result<(), Error> {
+/// Numbers the connection points of each shape from 0 with no gap, within the `memory` of the read.
+fn number_points(doc: &mut Document, memory: u64) -> std::result::Result<(), Error> {
+    let gaps = crate::draw::conn_points::anew::find(doc);
+    if gaps.is_empty() {
+        return Ok(());
+    }
     let room = Room::new(doc, memory).ok_or(Error::NoRoom)?;
+    room.enter(|| gaps.close(doc));
+    Room::new(doc, memory).map(|_| ()).ok_or(Error::NoRoom)
+}
+
+/// Works out every page once, as any import is: the values in the file may be of another program's making. The pages share the steps of one edit, and a page
+/// past them keeps the values of the file. → the steps that are left of them.
+fn work_out(doc: &mut Document, memory: u64) -> std::result::Result<u64, Error> {
+    let room = Room::new(doc, memory).ok_or(Error::NoRoom)?;
+    // As the finish of a draw.io diagram does: a drawing that would not be worked out beside the model, some shapes of a page at a time, is refused before any page is.
+    if !room.finish_fits(doc, room.at_once()) {
+        return Err(Error::NoRoom);
+    }
     let pages: Vec<u32> = doc.pages.iter().map(|page| page.id).collect();
     let mut steps = Budget::DEFAULT_STEPS;
     for page in pages {
         let budget = Budget { steps, bytes: Budget::DEFAULT_BYTES };
-        let done = room.enter(|| commit_in(doc, &budget, crate::measure::eval_options(), Scope::Page(page)));
+        let done = room.enter(|| crate::drawiofile::room::work_out(doc, page, &budget));
         steps = steps.saturating_sub(done.stats.steps);
         if done.budget_exhausted || done.memory_exhausted {
             break;
         }
     }
-    if room.accepted(doc) { Ok(()) } else { Err(Error::NoRoom) }
+    if room.accepted(doc) { Ok(steps) } else { Err(Error::NoRoom) }
 }
 
 /// The kind of trouble a refusal is. One for memory beside what is held is no fault of the file.
@@ -153,8 +180,8 @@ fn refused(error: &Error, held: &HeldMemory, reads: u64) -> String {
     let words = error.to_string();
     match problem(error, held) {
         OpenProblem::OutOfMemory => crate::nativefile::open::memory_beside("too_much_memory", &words, held, reads),
-        OpenProblem::TooBig => shown(&format!("this file is too big to open safely: {words}"), 400),
-        OpenProblem::Damaged => shown(&format!("{DAMAGED}{words}"), 400),
+        OpenProblem::TooBig => with_value(TOO_BIG, "{why}", &words, 400),
+        OpenProblem::Damaged => with_value(CANNOT_READ, "{why}", &words, 400),
         _ => shown(&words, 400),
     }
 }

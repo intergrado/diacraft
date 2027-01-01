@@ -1,0 +1,21 @@
+# DiaCraft's Help in German: the topic `stencils-schedule`.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the German style note of docs/translating.md
+# and by i18n/app/locales/de/glossary.tsv. No other program's translation was read.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Schedule stencils	Schablonen unter „Zeitplan“
+summary	Shapes for plans with dates: month, week, day and year calendars, timelines with milestones and intervals, Gantt charts with task bars, and PERT boxes.	Formen für Pläne mit Datumsangaben: Monats-, Wochen-, Tages- und Jahreskalender, Zeitachsen mit Meilensteinen und Intervallen, Gantt-Diagramme mit Balken und PERT-Felder.
+keywords	schedule, calendar, month, week, year, day, appointment, event, holiday, birthday, moon, weather, timeline, milestone, interval, gantt, gantt chart, task, project plan, pert, pert chart, dates, deadline	zeitplan, terminplan, kalender, monat, woche, jahr, tag, termin, ereignis, feiertag, geburtstag, mond, wetter, zeitachse, zeitstrahl, meilenstein, intervall, gantt, gantt-diagramm, aufgabe, projektplan, pert, pert-diagramm, datum, frist
+description	Every shape in DiaCraft's Schedule stencils, for calendars, timelines and Gantt charts: a picture of each stencil and the names of all its shapes.	Alle Formen der Schablonen unter „Zeitplan“ in DiaCraft, für Kalender, Zeitachsen und Gantt-Diagramme: ein Bild je Schablone und die Namen ihrer Formen.
+para	Plan dates on a page. Start with the template for your plan in File, New: **Calendar**, **Timeline**, **Gantt Chart** or **PERT Chart**. Each opens its own stencil, such as [Timeline Shapes](stencil:timeline). [Calendars, Gantt charts and timelines](topic:calendars-gantt-timelines) explains how to change the dates.	Planen Sie Termine auf einer Seite. Beginnen Sie unter Datei, Neu mit der Vorlage für Ihren Plan: **Kalender**, **Zeitachse**, **Gantt-Diagramm** oder **PERT-Diagramm**. Jede öffnet ihre eigene Schablone, zum Beispiel [Timeline Shapes](stencil:timeline). Wie Sie die Daten ändern, steht unter [Kalender, Gantt-Diagramme und Zeitachsen](topic:calendars-gantt-timelines).
+heading	Calendar Shapes	Calendar Shapes
+para	40 shapes. [Open this stencil](stencil:calendar)	40 Formen. [Diese Schablone öffnen](stencil:calendar)
+alt	Shapes of Calendar Shapes	Formen der Schablone Calendar Shapes
+heading	Gantt Chart Shapes	Gantt Chart Shapes
+para	14 shapes. [Open this stencil](stencil:gantt)	14 Formen. [Diese Schablone öffnen](stencil:gantt)
+alt	Shapes of Gantt Chart Shapes	Formen der Schablone Gantt Chart Shapes
+heading	PERT Chart Shapes	PERT Chart Shapes
+para	9 shapes. [Open this stencil](stencil:pert)	9 Formen. [Diese Schablone öffnen](stencil:pert)
+alt	Shapes of PERT Chart Shapes	Formen der Schablone PERT Chart Shapes
+heading	Timeline Shapes	Timeline Shapes
+para	20 shapes. [Open this stencil](stencil:timeline)	20 Formen. [Diese Schablone öffnen](stencil:timeline)
+alt	Shapes of Timeline Shapes	Formen der Schablone Timeline Shapes

@@ -24,7 +24,7 @@ use diacraft_dot::{ErrorKind, Graph, Notes};
 
 use crate::Session;
 use crate::drawiofile::Done;
-use crate::error::{Result, cannot_open};
+use crate::error::{Result, cannot_import};
 use crate::graphpage::arrange::Drawn;
 use crate::graphpage::lettering::faces;
 use crate::graphpage::refusal::{Refusal, Trouble};
@@ -62,17 +62,6 @@ fn refusal(error: &diacraft_dot::Error) -> Refusal {
     Refusal { trouble, class, words: error.to_string() }
 }
 
-/// Whether `words` are those the file called `name` is refused in here. They say what a person can mend in a text, so a window shows them as they are.
-pub fn is_refusal(name: &str, words: &str) -> bool {
-    if !is_named(name) {
-        return false;
-    }
-    words.starts_with("this graph cannot be read (dot_syntax): ")
-        || words.starts_with("this graph is too big to open safely (dot_too_large): ")
-        || words.starts_with("this graph is too big to open safely (dot_out_of_memory): ")
-        || words.ends_with(" (dot_not_a_graph)")
-}
-
 /// Reads `bytes`, the file called `name`, within `reserved` bytes for the file, what is read of it and the drawing.
 fn read(bytes: &[u8], name: &str, reserved: u64) -> std::result::Result<(Document, Imported), Refusal> {
     let allowance = usize::try_from(reserved).unwrap_or(usize::MAX);
@@ -103,6 +92,7 @@ fn drawing(mut graph: Graph, file_name: &str, room: u64) -> std::result::Result<
         nodes.shapes.into_iter().chain(edges.shapes).for_each(|shape| page.push_shape(Arc::new(shape)));
         page.connects = Connects::from_vec(edges.glue);
     }
+    crate::draw::give_letter_languages(&mut doc, |_, _| true);
     let arranged = arrange::arrange(&mut doc, &look, &drawn, room)?;
     let mut imported = Imported::of_notes(file_name, &notes, arranged.refused.as_deref().map(|why| (class::LAYOUT_REFUSED, why)));
     imported.left_unrouted = arranged.left_unrouted;
@@ -114,10 +104,10 @@ pub(crate) fn open(s: &mut Session, cmd: &str, path: &str, bytes: Vec<u8>, reser
     let size = bytes.len();
     let held = crate::nativefile::open::held_by(s, reservation);
     let (doc, imported) = read(&bytes, path, reservation.bytes())
-        .map_err(|refusal| cannot_open(cmd, refusal.problem(&held), refusal.said(&held, reservation.beside_reads())))?;
+        .map_err(|refusal| cannot_import(cmd, refusal.problem(&held), refusal.refusal(&held), refusal.said(&held, reservation.beside_reads())))?;
     drop(bytes);
     s.replace_document(cmd, doc)?;
-    Ok(Done { imported, form: "text", pages: 1, bytes: size })
+    Ok(Done { imported, form: "text", pages: 1, bytes: size, diagram: None })
 }
 
 /// A DOT file read with no session, for the command line's `export`: `Ok(None)` for a file with another name and for a package, which the caller gives to the next reader.

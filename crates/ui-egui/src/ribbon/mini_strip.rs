@@ -1,8 +1,9 @@
 //! The controls of the mini toolbar, of shapes and of an open text, taken from the ribbon's own table.
 //!
-//! Each control of the strip is a control of the Home tab with its command, its menu and its state, so that a menu has one copy only. The strip changes five things, all
-//! declared beside the ribbon's own table in `spec.rs`: Styles and Align have ids of their own because they stay live where the ribbon's are greyed (`mini_toolbar.rs`), Bring to Front
-//! and Send to Back are split buttons, Align Text is a menu of the Home tab's text buttons, and Connector has no arrow where the ribbon's has one. The text strip
+//! Each control of the strip is a control of the Home tab with its command, its menu and its state, so that a menu has one copy only. The strip changes these things, all
+//! declared beside the ribbon's own table in `spec/home.rs` and `spec/ctl.rs`: Styles and Align have ids of their own because they stay live where the ribbon's are greyed
+//! (`mini_toolbar.rs`), Styles ends in Fill, Line, Font Color and Effects, Align starts with Auto Align, Drawing Tools lists the text boxes too, Bring to Front and Send to Back are split
+//! buttons, Align Text is a menu of nine places, and Connector has no arrow where the ribbon's has one. The text strip
 //! takes its controls from the Home tab too: its three colour controls are split buttons, and its two order buttons are the ribbon menu's rows as buttons of their own.
 
 use std::sync::OnceLock;
@@ -57,7 +58,8 @@ fn home(id: &str) -> Option<Ctl> {
 fn build() -> Vec<Place> {
     let mut strip = Vec::with_capacity(13);
     let mut put = |band: Band, ctl: Option<Ctl>| strip.extend(ctl.map(|ctl| Place { band, ctl }));
-    put(Band::Top, home("DrawingToolsMenu"));
+    // The strip's Drawing Tools lists the two text boxes before the drawing tools.
+    put(Band::Top, home("DrawingToolsMenu").map(|ctl| Ctl { items: spec::MINI_DRAWING_TOOLS, ..ctl }));
     put(Band::Top, home("FontSizeIncrease"));
     put(Band::Top, home("FontSizeDecrease"));
     put(Band::Top, home("Bold"));

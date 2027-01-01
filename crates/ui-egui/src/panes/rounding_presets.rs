@@ -1,34 +1,42 @@
-//! The Rounding presets list of the Format Shape pane's Line section: six lengths that round the corners of the shapes selected, as
+//! The Rounding presets list of the Format Shape pane's Line section: eight lengths that round the corners of the shapes selected, as
 //! lengths **on paper** (a preset of 1/8 in is 1/8 in of paper on any page, whatever the drawing scale), in inches on a page whose ruler is in inches or feet and in millimetres on
 //! a metric one. A choice sends `format.shape` with `rounding` in paper inches, the unit `shape.format` takes; the list shows the preset the shapes have and nothing otherwise.
 
+use diacraft_i18n::{context_text, filled, nc_, tl};
 use diacraft_units::Unit;
 use serde_json::json;
 
 use crate::app::DiacraftApp;
 use crate::features::format::Mix;
 use crate::panes::format_fx::ChoiceList;
+use crate::panes::measure::length_text;
 use crate::panes::size_position::MAX_SHAPES;
 use crate::window::theme::Tokens;
 
 /// The presets of a page in inches or feet (or any ruler that is not metric).
-pub(super) const IMPERIAL: [Preset; 6] = [
-    Preset { label: "None", inches: 0.0 },
-    Preset { label: "1/16 in", inches: 0.0625 },
-    Preset { label: "1/8 in", inches: 0.125 },
-    Preset { label: "1/4 in", inches: 0.25 },
-    Preset { label: "3/8 in", inches: 0.375 },
-    Preset { label: "1/2 in", inches: 0.5 },
+pub(super) const IMPERIAL: [Preset; 8] = [
+    // i18n: The rounding preset that leaves the corners of a shape square.
+    Preset { label: nc_!("rounding", "No rounding"), inches: 0.0 },
+    Preset { label: nc_!("rounding", "Least rounding"), inches: 0.0625 },
+    Preset { label: nc_!("rounding", "Very small rounding"), inches: 0.125 },
+    Preset { label: nc_!("rounding", "Small rounding"), inches: 0.1875 },
+    Preset { label: nc_!("rounding", "Medium rounding"), inches: 0.25 },
+    Preset { label: nc_!("rounding", "Large rounding"), inches: 0.3125 },
+    Preset { label: nc_!("rounding", "Very large rounding"), inches: 0.375 },
+    Preset { label: nc_!("rounding", "Most rounding"), inches: 0.4375 },
 ];
 
 /// The presets of a metric page: millimetres, in inches to six places as `shape.format` holds a rounding.
-pub(super) const METRIC: [Preset; 6] = [
-    Preset { label: "None", inches: 0.0 },
-    Preset { label: "1 mm", inches: 0.039370 },
-    Preset { label: "2 mm", inches: 0.078740 },
-    Preset { label: "4 mm", inches: 0.157480 },
-    Preset { label: "6 mm", inches: 0.236220 },
-    Preset { label: "10 mm", inches: 0.393701 },
+pub(super) const METRIC: [Preset; 8] = [
+    // i18n: The rounding preset that leaves the corners of a shape square.
+    Preset { label: nc_!("rounding", "No rounding"), inches: 0.0 },
+    Preset { label: nc_!("rounding", "Least rounding"), inches: 0.078740 },
+    Preset { label: nc_!("rounding", "Very small rounding"), inches: 0.118110 },
+    Preset { label: nc_!("rounding", "Small rounding"), inches: 0.157480 },
+    Preset { label: nc_!("rounding", "Medium rounding"), inches: 0.196850 },
+    Preset { label: nc_!("rounding", "Large rounding"), inches: 0.314961 },
+    Preset { label: nc_!("rounding", "Very large rounding"), inches: 0.393701 },
+    Preset { label: nc_!("rounding", "Most rounding"), inches: 0.472441 },
 ];
 
 /// A preset: its words and its length in inches on paper.
@@ -49,13 +57,14 @@ impl DiacraftApp {
             Mix::One(inches) => Some(inches),
             _ => None,
         };
-        let shown = paper.and_then(|held| list.iter().find(|p| micro(p.inches) == held)).map(|p| p.label.to_owned());
-        let items: Vec<(String, serde_json::Value)> = list.iter().map(|p| (p.label.to_owned(), json!({"rounding": p.inches}))).collect();
+        let shown = paper.and_then(|held| list.iter().find(|p| micro(p.inches) == held)).map(|p| preset_text(p, settings.ruler_unit));
+        let items: Vec<(String, serde_json::Value)> =
+            list.iter().map(|p| (preset_text(p, settings.ruler_unit), json!({"rounding": p.inches}))).collect();
         self.choice_list(
             ui,
             t,
             ChoiceList {
-                label: "Rounding presets",
+                label: tl!("Rounding presets"),
                 name: "pane.format.line.rounding.presets",
                 shown,
                 items: &items,
@@ -67,8 +76,16 @@ impl DiacraftApp {
 }
 
 /// The list a page whose ruler is in `unit` offers.
-pub(super) fn presets_for(unit: Unit) -> &'static [Preset; 6] {
+pub(super) fn presets_for(unit: Unit) -> &'static [Preset; 8] {
     if crate::dialogs::operations::is_metric(unit) { &METRIC } else { &IMPERIAL }
+}
+
+/// The name of a preset and its length on paper, in the list's unit.
+fn preset_text(preset: &Preset, ruler: Unit) -> String {
+    let name = context_text("rounding", preset.label);
+    let unit = if crate::dialogs::operations::is_metric(ruler) { Unit::Millimetre } else { Unit::Inch };
+    // i18n: A rounding preset. {name}: its name ("Medium rounding"); {what}: its length on paper ("0.25 in").
+    filled(tl!("{name}, {what}"), &[("name", name), ("what", &length_text(preset.inches, unit))])
 }
 
 /// A length on paper in millionths of an inch, as a whole number that compares.

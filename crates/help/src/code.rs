@@ -71,6 +71,8 @@ pub enum Code {
     ListIndent,
     /// A numbered and a bulleted item in one list.
     ListMarkerMix,
+    /// A list item with no text.
+    ListItemEmpty,
     /// A note inside a note.
     NoteNested,
     /// An empty line inside a note.
@@ -89,7 +91,7 @@ pub enum Code {
     TableSeparator,
     /// A picture that does not stand alone on its line.
     PictureAlone,
-    /// A picture line that is not `![alt](site:name)`.
+    /// A picture line that is not `![alt](site:name)` or `![alt](stencil:id)`.
     PictureSyntax,
     /// A picture with no alt text.
     PictureAlt,
@@ -205,6 +207,7 @@ impl Code {
             Code::ListTooDeep => "a list goes more than two levels deep",
             Code::ListIndent => "a list line is indented other than by two spaces for each level",
             Code::ListMarkerMix => "a numbered and a bulleted item are mixed in one list: end the list with a blank line",
+            Code::ListItemEmpty => "a list item with no text",
             Code::NoteNested => "a note inside a note is not allowed",
             Code::NoteBlank => "an empty line inside a note is not allowed: end the note with a blank line",
             Code::CodeUnclosed => "a code block is never closed by a line of three backticks",
@@ -214,7 +217,7 @@ impl Code {
             Code::TableTooTall => "a table has more than sixty rows",
             Code::TableSeparator => "a table's second row is a separator row, like |---|---|",
             Code::PictureAlone => "a picture stands alone on its line",
-            Code::PictureSyntax => "a picture is written ![alt text](site:name)",
+            Code::PictureSyntax => "a picture is written ![alt text](site:name) or ![alt text](stencil:id)",
             Code::PictureAlt => "a picture has no alt text",
             Code::PictureName => "a picture's name is lowercase words with dashes",
             Code::UnclosedEmphasis => "emphasis is opened and never closed: write \\* for a star that is only a star",

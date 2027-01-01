@@ -34,7 +34,9 @@ pub(in crate::stencil) fn figure(id: &str) -> &'static str {
         "me-springs-bearings.gear" => {
             "C .5 .5 .5; ~C .5 .5 .42; M .1 .5 L .2 .5; M .25 .5 L .3 .5; M .7 .5 L .75 .5; M .8 .5 L .9 .5; ~C .5 .5 .15; {User.HideKeyway=1}M .45 .65 L .45 .72 L .55 .72 L .55 .65; {User.ShowWeb=1}~C .5 .5 .32"
         }
-        "me-springs-bearings.tapered-shaft" => "G 0 0 1 .15 1 .85 0 1; M -.03 .5 L .3 .5; M .36 .5 L .4 .5; M .46 .5 L 1.03 .5",
+        "me-springs-bearings.tapered-shaft" => {
+            "G 0 0 1 .15 1 .85 0 1; M -.03 .5 L .3 .5; M .36 .5 L .4 .5; M .46 .5 L 1.03 .5; M 1 .15 L 1 -.2; M 1 .85 L 1 1.2"
+        }
         "me-springs-bearings.tapered-key" => "G 0 0 1 0 1 .7 0 1; {User.RemoveGibHead=1}R .85 .7 1 1.4",
         "me-springs-bearings.round-key" => "M .1 0 L .9 0 A .9 1 1 .5 L .1 1 A .1 0 0 .5 Z",
         "me-springs-bearings.keyway" => "M .4 .98 A .6 .98 .5 0 Z; ~R .4 .8 .6 .98",

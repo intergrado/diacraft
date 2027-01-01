@@ -5,7 +5,7 @@
 //! batches; every choice they leave open is a named constant in [`rules`] or says "project rule" where it is made. [`Evaluator`] works one cell or one
 //! expression out ([`evaluate`] in one call); [`recalc_all`] scores every formula cell of a document against its saved `V` and `E` ([`RecalcReport`], salted
 //! by [`recalc_all_salted`]); [`commit`] and [`commit_changed`] write results back, the second for what an edit changed and the cells that read it
-//! (`docs/recalculation.md`). An action cell runs only through [`action_calls`], a function the evaluator does not have is [`Value::Unsupported`] (the saved
+//! (`docs/recalculation.md`). An action cell runs only through [`run_action`], a function the evaluator does not have is [`Value::Unsupported`] (the saved
 //! value stands), and a `SETF` writes only through a commit (`eval/calls/setf.rs`). Every node and cell read costs a step of the [`Budget`], nothing recurses
 //! on the length of a chain of cells, and nothing reads a clock, a file or a thread (the web build compiles it).
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
@@ -29,13 +29,14 @@ mod tally;
 mod test_support;
 pub(crate) mod theme;
 
-pub use action::{ActionCalls, ActionWrites, action_calls};
+pub use action::{ActionRun, ActionSink, Go, run_action};
 pub use eval::calls::registry::function_names;
 pub use eval::calls::setf::sheet_can_hold;
 pub use eval::dry_runs::entry::{EvalResult, Evaluated, evaluate_text, evaluate_text_with};
 pub use eval::dry_runs::expressions::{Evaluation, Expression, is_action_function, knows_function};
 pub use eval::reading::cells::{CellEval, CellKind};
-pub use eval::reading::chain::answering_cells;
+pub use eval::reading::chain::{answering_cells, formula_cells};
+pub use eval::reading::spelling::decimal_text;
 pub use eval::references::locate::Locator;
 pub use eval::references::parts::PartNames;
 pub use eval::references::refs::{MAX_REFERENCE_BYTES, RefError, cell_address, name_and_id, reference_name, shape_name_of};
@@ -48,13 +49,17 @@ pub use eval::values::value::{CellError, Constructor, ConstructorKind, Point, Rg
 pub use eval::{
     Budget, CellAddress, Clock, EvalCtx, EvalOptions, EvalStats, Evaluator, FileInfo, OperandMode, ScratchAllowance, SetfMode, with_scratch_allowance,
 };
+pub use functions::ellipse::{Resize, ecc, theta};
 pub use functions::field_text::{
-    Worker, clock_at, colour_as_number, field_picture, field_text, field_text_within, inherited_parts, inherited_text, inherited_text_with,
-    saved_field_text, saved_field_text_within, utc_iso,
+    Worker, clock_at, colour_as_number, field_picture, field_text, field_text_within, inherited_parts, inherited_parts_with, inherited_text,
+    inherited_text_with, saved_field_text, saved_field_text_within, utc_iso,
 };
-pub use functions::measure::Fonts;
+pub use functions::measure::{Fonts, TextToLay, text_to_lay, width_for_words};
 pub use propagate::changes::{Changes, Since, changes_between, changes_between_with};
-pub use propagate::commit::{CommitReport, Scope, commit, commit_changed, commit_changed_with, commit_in, commit_scratch_estimate, write_value};
+pub use propagate::commit::{
+    CommitReport, Scope, commit, commit_changed, commit_changed_with, commit_in, commit_page_in_parts, commit_scratch_estimate,
+    largest_part_estimate, write_value,
+};
 pub use propagate::heirs::read_off_the_pages;
 pub use propagate::index::{MAX_KEPT_BYTES, ReaderIndex};
 pub use propagate::master_literal::{holds_new_literal, refresh_inherited_literals, update_master_literal_caches};
@@ -67,6 +72,9 @@ pub use recalc::{
 };
 pub use salt::{MAX_MISSES_KEPT, RealSalt, SaltClass, SaltMiss, SaltPolicy, SaltTally};
 pub use test_support::work;
+pub use theme::look_answers::{is_the_bare_call, names_no_property};
+pub use theme::page_words::PageWords;
+pub use theme::words_cells::WordsCells;
 
 use diacraft_doc::Document;
 pub(crate) use functions::field_text::MAX_INHERITED_FIELDS;

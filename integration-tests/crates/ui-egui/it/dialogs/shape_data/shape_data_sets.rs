@@ -2,16 +2,17 @@
 //! deleted and the Define Shape Data dialog opened on a set. The pointer and the keyboard are given to egui as a person's would be, and what is checked is
 //! the document the commands changed and what the window drew.
 
-use egui::{Event, Key, Modifiers, PointerButton, Pos2};
+use diacraft_engine::Session;
+use diacraft_testkit::fixtures::landscape_session;
+use diacraft_ui_egui::DiacraftApp;
+use diacraft_ui_egui::render_worker::bundled_drawer;
+use egui::{Event, Key, Modifiers, PointerButton, Pos2, ViewportEvent, ViewportId};
 use egui_kittest::kittest::Queryable;
 use serde_json::{Value, json};
 
-use diacraft_ui_egui::DiacraftApp;
-use diacraft_ui_egui::render_worker::bundled_drawer;
-
 use crate::edit::text::editing::{edit_window, key, shape_ids, type_text};
 use crate::files::saving::ctrl;
-use crate::support::{Rest, Window, click, move_to, run_command};
+use crate::support::{Rest, TempDir, Window, click, move_to, run_command};
 
 fn rect_of(w: &Window, name: &str) -> egui::Rect {
     w.state().element(name).unwrap_or_else(|| panic!("{name} is not drawn")).rect
@@ -113,6 +114,35 @@ fn add_through_the_dialog(w: &mut Window, name: &str) {
     click_on(w, "pane.sets.add");
     type_over(w, "setadd.name", name);
     click_on(w, "setadd.ok");
+}
+
+/// A window with the sets `names`, saved clean to `dir/plan.diacraft`, its Shape Data Sets pane open.
+fn saved_sets_window(dir: &TempDir, names: &[&str]) -> Window {
+    let mut w = edit_window([1280.0, 900.0]);
+    for name in names {
+        run_command(&mut w, "shapedata.set_add", json!({"name": name}));
+    }
+    run_command(&mut w, "file.save_as", json!({"path": dir.file("plan.diacraft").to_str().unwrap()}));
+    open_sets_pane(&mut w);
+    w
+}
+
+/// The names of the sets the drawing saved at `path` holds.
+fn saved_set_names(path: &std::path::Path) -> Vec<String> {
+    let mut saved = Session::new();
+    saved.execute("file.open", &json!({"path": path.to_str().unwrap()})).unwrap();
+    saved.execute("shapedata.sets", &json!({})).unwrap()["sets"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|set| set["name"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+/// Asks the window to close, as the desktop does: one frame.
+fn request_close(w: &mut Window) {
+    w.input_mut().viewports.entry(ViewportId::ROOT).or_default().events.push(ViewportEvent::Close);
+    w.step();
 }
 
 // ---- where it opens ------------------------------------------------------------------------------------------------------------------------
@@ -511,6 +541,47 @@ fn the_window_command_for_delete_opens_the_message_and_close_closes_it() {
     assert_eq!((set_names(&mut w), undo_steps(&w)), (vec!["Asset".to_owned()], steps));
 }
 
+/// A protected holder: Rename says at once that Shape Data definitions are protected, with only OK, and opens no box.
+#[test]
+fn rename_of_a_set_a_protected_shape_holds_shows_the_message_and_opens_no_box() {
+    let (mut w, a, b) = two_shapes();
+    run_command(&mut w, "shapedata.set_add", json!({"name": "Asset", "source": "shape", "shape": a}));
+    run_command(&mut w, "shapedata.set_apply", json!({"sets": ["Asset"], "ids": [b]}));
+    protect(&mut w, b);
+    open_sets_pane(&mut w);
+    let steps = undo_steps(&w);
+    click_on(&mut w, "pane.sets.rename");
+    assert!(protected_message_is_up(&w), "a message with only an OK");
+    assert!(!drawn(&w, "pane.sets.rename_box"), "no box");
+    assert!(w.query_by_label_contains("Shape Data definitions are protected").is_some());
+    click_on(&mut w, "setprotected.ok");
+    assert!(!drawn(&w, "setprotected.ok") && !drawn(&w, "pane.sets.rename_box"));
+    assert_eq!((set_names(&mut w), undo_steps(&w)), (vec!["Asset".to_owned()], steps));
+    // With the lock off the box opens.
+    run_command(&mut w, "sheet.set_cell", json!({"id": b, "page": 1, "cell": "LockCustProp", "formula": "0"}));
+    click_on(&mut w, "pane.sets.rename");
+    assert!(drawn(&w, "pane.sets.rename_box") && !drawn(&w, "setprotected.ok"));
+    assert_eq!(w.state().ui_panics(), 0);
+}
+
+/// A lock set while the box is open refuses the name typed: the message comes, and the box closes.
+#[test]
+fn a_shape_protected_while_the_name_is_typed_shows_the_message_and_closes_the_box() {
+    let (mut w, a, b) = two_shapes();
+    run_command(&mut w, "shapedata.set_add", json!({"name": "Asset", "source": "shape", "shape": a}));
+    run_command(&mut w, "shapedata.set_apply", json!({"sets": ["Asset"], "ids": [b]}));
+    open_sets_pane(&mut w);
+    click_on(&mut w, "pane.sets.rename");
+    protect(&mut w, b);
+    let steps = undo_steps(&w);
+    type_over(&mut w, "pane.sets.rename_box", "Equipment");
+    key(&mut w, Key::Enter, Modifiers::NONE);
+    w.rest();
+    assert!(protected_message_is_up(&w));
+    assert!(!drawn(&w, "pane.sets.rename_box") && !drawn(&w, "pane.sets.error"), "the message is the refusal");
+    assert_eq!((set_names(&mut w), undo_steps(&w)), (vec!["Asset".to_owned()], steps));
+}
+
 // ---- Rename --------------------------------------------------------------------------------------------------------------------------------
 
 /// Rename puts the name into a box in its row; Enter commits it, Escape leaves it, and a blank name or one another set has is refused in words.
@@ -550,6 +621,111 @@ fn rename_edits_the_name_in_its_row() {
     key(&mut w, Key::Enter, Modifiers::NONE);
     assert!(drawn(&w, "pane.sets.error"));
     assert_eq!(set_names(&mut w), ["Asset", "Equipment"]);
+}
+
+/// A name typed for a set is kept when the window closes: the close asks about the change, and the drawing holds the new name.
+#[test]
+fn a_typed_name_is_kept_when_the_window_closes() {
+    let dir = TempDir::new("set-rename-close");
+    let mut w = saved_sets_window(&dir, &["Asset"]);
+    click_on(&mut w, "pane.sets.rename");
+    type_text(&mut w, "Equipment");
+    request_close(&mut w);
+    assert!(w.state().prompt_open(), "the close asks about the unsaved change");
+    assert_eq!(set_names(&mut w), ["Equipment"], "the drawing holds the new name");
+    assert!(!drawn(&w, "pane.sets.rename_box"), "no box is left open");
+    w.rest();
+    assert_eq!(w.state().ui_panics(), 0);
+}
+
+/// A name typed for a set is kept when the drawing is saved.
+#[test]
+fn a_typed_name_is_kept_when_the_drawing_is_saved() {
+    let dir = TempDir::new("set-rename-save");
+    let path = dir.file("plan.diacraft");
+    let mut w = saved_sets_window(&dir, &["Asset"]);
+    click_on(&mut w, "pane.sets.rename");
+    type_text(&mut w, "Equipment");
+    key(&mut w, Key::S, ctrl());
+    assert_eq!(set_names(&mut w), ["Equipment"], "the drawing holds the new name");
+    assert_eq!(saved_set_names(&path), ["Equipment"], "the saved file holds the new name");
+    assert!(!w.state().is_dirty(), "the drawing is saved, not saved and then changed");
+    assert!(!drawn(&w, "pane.sets.rename_box"), "no box is left open");
+    assert_eq!(w.state().ui_panics(), 0);
+}
+
+/// A name typed for a set is kept in its drawing when another comes to the front.
+#[test]
+fn a_typed_name_is_kept_when_another_drawing_comes_to_the_front() {
+    let dir = TempDir::new("set-rename-switch");
+    let mut w = saved_sets_window(&dir, &["Asset"]);
+    let first_view = w.state().window_state()["views"]["active"].as_u64().unwrap();
+    let other_view = w.state_mut().open_behind(landscape_session()).expect("a second drawing fits");
+    w.rest();
+    click_on(&mut w, "pane.sets.rename");
+    type_text(&mut w, "Equipment");
+    click_on(&mut w, &format!("view-tab.{other_view}"));
+    assert!(set_names(&mut w).is_empty(), "the other drawing has no sets");
+    click_on(&mut w, &format!("view-tab.{first_view}"));
+    assert_eq!(set_names(&mut w), ["Equipment"], "the drawing holds the new name");
+    assert!(!drawn(&w, "pane.sets.rename_box"), "no box is left open");
+    assert_eq!(w.state().ui_panics(), 0);
+}
+
+/// The name the set has already, typed again, changes nothing and makes no box stay open.
+#[test]
+fn the_same_name_typed_changes_nothing() {
+    let dir = TempDir::new("set-rename-same");
+    let mut w = saved_sets_window(&dir, &["Asset"]);
+    let steps = undo_steps(&w);
+    click_on(&mut w, "pane.sets.rename");
+    type_text(&mut w, "Asset");
+    request_close(&mut w);
+    w.rest();
+    assert!(!w.state().prompt_open(), "nothing changed, so the close asks nothing");
+    assert_eq!(set_names(&mut w), ["Asset"]);
+    assert_eq!(undo_steps(&w), steps, "no undo step");
+    assert!(!w.state().is_dirty(), "the drawing is still saved");
+    assert!(!drawn(&w, "pane.sets.rename_box"), "no box is left open");
+    assert_eq!(w.state().ui_panics(), 0);
+}
+
+/// An empty name typed for a set is dropped with the words of a press elsewhere, and the old name stands.
+#[test]
+fn an_empty_name_typed_is_dropped_and_the_old_name_stands() {
+    let dir = TempDir::new("set-rename-empty");
+    let mut w = saved_sets_window(&dir, &["Asset"]);
+    let steps = undo_steps(&w);
+    click_on(&mut w, "pane.sets.rename");
+    type_text(&mut w, "   ");
+    request_close(&mut w);
+    w.rest();
+    assert_eq!(set_names(&mut w), ["Asset"], "the old name stands");
+    assert_eq!(undo_steps(&w), steps, "no undo step");
+    assert!(!drawn(&w, "pane.sets.rename_box"), "the refused box is dropped");
+    let error = w.state().window_state()["shapeDataSets"]["error"].as_str().map(str::to_owned);
+    assert_eq!(error.as_deref(), Some("A shape data set needs a name."), "the refusal is said under the buttons");
+    assert!(!w.state().prompt_open(), "nothing changed, so the close asks nothing");
+    assert_eq!(w.state().ui_panics(), 0);
+}
+
+/// A name another set has is dropped with the words of a press elsewhere, and the old name stands.
+#[test]
+fn a_taken_name_typed_is_dropped_and_the_old_name_stands() {
+    let dir = TempDir::new("set-rename-taken");
+    let mut w = saved_sets_window(&dir, &["Asset", "Other"]);
+    let steps = undo_steps(&w);
+    click_on(&mut w, "pane.sets.rename");
+    type_text(&mut w, "Other");
+    request_close(&mut w);
+    w.rest();
+    assert_eq!(set_names(&mut w), ["Asset", "Other"], "the old name stands");
+    assert_eq!(undo_steps(&w), steps, "no undo step");
+    assert!(!drawn(&w, "pane.sets.rename_box"), "the refused box is dropped");
+    let error = w.state().window_state()["shapeDataSets"]["error"].as_str().map(str::to_owned);
+    assert_eq!(error.as_deref(), Some("The drawing already has a shape data set named \"Other\"."), "the refusal is said under the buttons");
+    assert!(!w.state().prompt_open(), "nothing changed, so the close asks nothing");
+    assert_eq!(w.state().ui_panics(), 0);
 }
 
 // ---- Define... ------------------------------------------------------------------------------------------------------------------------------

@@ -1,7 +1,32 @@
 //! Kani proofs of the lines on one axis ([`Marks`]), for every `f64`: their pitch is finite and above 0 and their origin finite, or there are none,
-//! and any nearest line is finite. On lines an inch apart through 0 it is the number rounded, up to 10^12; from half an inch past that there is none.
+//! and any nearest line is finite. On lines an inch apart through 0 it is the number rounded, up to 10^12; from half an inch past that there is none. The line that a press of an arrow
+//! key goes to is ahead of the side that moves, and no line ahead is passed.
 
 use super::*;
+
+/// [`Marks::next_line`] of lines `$pitch` inches apart through 0, for every place that `$from` gives and both ways: there is a line, it is more than [`APART`] ahead, and the line before it is not.
+macro_rules! the_next_line_is_the_first_ahead {
+    ($harness:ident, $pitch:expr, $from:expr) => {
+        #[kani::proof]
+        #[kani::unwind(5)]
+        fn $harness() {
+            let from: f64 = $from;
+            let forward: bool = kani::any();
+            let got = (Marks { pitch: $pitch, origin: 0.0 }).next_line(from, forward, APART);
+            assert!(got.is_some());
+            if let Some(line) = got {
+                let ahead = if forward { line - from } else { from - line };
+                assert!(ahead > APART);
+                assert!(ahead <= $pitch + 2.0 * APART);
+            }
+            kani::cover!((from == 0.0) & (got == Some($pitch)), "the next line from a line");
+            kani::cover!(!forward & (from > 0.0) & (got == Some(0.0)), "the line at 0 from above it");
+        }
+    };
+}
+
+/// How far a line must be from a side to be ahead of it, as a press of an arrow key asks.
+const APART: f64 = 1.0e-6;
 
 /// [`Marks::new`], for **every** pitch, origin and scale: lines are made only from finite numbers with a pitch and a scale above 0, and then their pitch is finite and above
 /// 0 and their origin finite, so a quotient that overflows or underflows to 0 makes none. Two-sided: at a scale of 1 every finite origin and pitch above 0 is kept as it is.
@@ -58,4 +83,36 @@ fn on_lines_an_inch_apart_the_nearest_is_the_number_rounded() {
     }
     kani::cover!(got == Some(-3.0), "a line below the origin");
     kani::cover!(got.is_some_and(|line| line != v), "a number between two lines");
+}
+
+/// Any place within a million sixteenths of an inch of 0.
+fn any_place() -> f64 {
+    let from: f64 = kani::any();
+    kani::assume(from >= -62_500.0 && from <= 62_500.0);
+    from
+}
+
+the_next_line_is_the_first_ahead!(the_next_line_of_sixteenths_is_the_first_ahead, 0.0625, any_place());
+
+// (Any place among tenths had no answer in 300 seconds: a grid of 64ths within 32 inches of 0 takes its place, and a unit test goes over other distances.)
+the_next_line_is_the_first_ahead!(the_next_line_of_tenths_is_the_first_ahead, 0.1, f64::from(kani::any::<i16>() >> 4) * 0.015625);
+
+/// [`Marks::next_line`], for **every** finite place, and lines of any pitch from 10^-9 to 10^9 inches that begin within 10^9 of 0: none where they are no farther apart than asked, and any
+/// line given is finite and more than that ahead.
+#[kani::proof]
+#[kani::unwind(5)]
+fn a_line_ahead_is_finite_and_there_is_none_among_lines_too_close() {
+    let (pitch, origin, from): (f64, f64, f64) = (kani::any(), kani::any(), kani::any());
+    kani::assume(pitch >= 1.0e-9 && pitch <= 1.0e9 && origin >= -1.0e9 && origin <= 1.0e9 && from.is_finite());
+    let forward: bool = kani::any();
+    let got = Marks { pitch, origin }.next_line(from, forward, APART);
+    if pitch <= APART {
+        assert!(got.is_none());
+    }
+    if let Some(line) = got {
+        assert!(line.is_finite());
+        assert!(if forward { line > from } else { line < from });
+    }
+    kani::cover!(got.is_some() & (origin != 0.0), "a line of lines off the origin");
+    kani::cover!(got.is_none() & (pitch > APART), "a place far past any page");
 }

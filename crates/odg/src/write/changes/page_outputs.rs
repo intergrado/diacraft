@@ -35,6 +35,9 @@ pub(crate) struct PageOutputs {
     pub(in crate::write) glued: Vec<GluedBack>,
 }
 
+/// The paragraphs written on a new shape: the ordinal it has after the save, each paragraph with the text it reads as, and which image of its frame holds them when some stand before it.
+pub(crate) type NewText = (u32, Vec<(usize, String)>, Option<usize>);
+
 impl PageOutputs {
     /// Takes what the application of one page's changes left: `at` is the page's place in the part's scan and its place among the part's pages after the save,
     /// `original` says the page is one the file has (a page the save adds has no element to say what is gone of).
@@ -73,11 +76,14 @@ impl PageOutputs {
         // A new connector's targets are given ids of the form `id` and a number above the largest the part holds; a page's shapes take as many as there are connections
         // at most, and the next page's go on from there, so that no id is given twice in a part that several pages changed.
         editor.max_id = editor.max_id.saturating_add(diff.new_connects.len() as u64).saturating_add(diff.glue.len() as u64);
+        editor.work.largest_id = editor.work.largest_id.max(editor.max_id);
         for change in diff.shapes.iter().filter(|c| c.text.is_some()) {
             let now = done.new_ord.get(change.ord as usize).copied().unwrap_or(0);
             let paras: Vec<(usize, String)> = change.text.iter().flat_map(|t| t.written()).collect();
             if now != 0 {
-                if let Some(t) = &change.text {
+                // (A read gives a hidden text from DiaCraft's data, which has a check of its own, and not from the paragraph that is left of it.)
+                let hidden = change.tier2.as_ref().is_some_and(|edit| edit.delta.hidden_text);
+                if let Some(t) = change.text.as_ref().filter(|_| !hidden) {
                     self.read_back.push(ReadBack {
                         page_at: diff.page_at,
                         ordinal: now,
@@ -123,9 +129,12 @@ impl PageOutputs {
     /// What was written on the new shapes.
     fn record_new_shapes(&mut self, diff: &PageDiff, now_at: usize, done: &mut plan::Applied) {
         // What was written on the new shapes is read back as what was written on the others is: their paragraphs and their geometry elements.
-        for (ordinal, paras) in std::mem::take(&mut done.new_texts) {
+        for (ordinal, paras, image) in std::mem::take(&mut done.new_texts) {
             if ordinal != 0 {
                 self.texts.push((now_at, ordinal, paras));
+                if let Some(nth) = image {
+                    self.zero.push((now_at, ordinal, vec![crate::write::paragraphs::zero::Expect::Image { nth }]));
+                }
             }
         }
         for (ordinal, attrs) in std::mem::take(&mut done.new_kids) {
@@ -138,36 +147,44 @@ impl PageOutputs {
         }
     }
 
-    /// The ends of connectors of the file that were glued or taken off their shapes.
+    /// The ends of connectors of the file that the check of the glue holds to the model.
     fn record_glued_ends(&mut self, diff: &PageDiff, done: &plan::Applied) {
+        // The ends whose shape shares its id with another, on a page whose order the save changed.
+        let kept = |end: &plan::shared_ids::KeptEnd| (end.connector, end.start, end.to);
+        self.glued.extend(done.kept_ends.iter().map(kept).map(|(connector, start, to)| GluedBack {
+            page_at: diff.page_at,
+            connector,
+            start,
+            to: Some(to),
+            by_formula: None,
+        }));
         // The ends of connectors of the file that were glued or taken off their shapes: where each connector and each shape it is glued to stands after the save (a shape the model made
         // stands after the elements of the file, at the place its number among the new shapes gives).
         if !diff.glue.is_empty() {
             // Not `new_ord.len() - diff.new.len()`: the figures of groups are numbered after the new shapes.
             let pseudo = done.first_new;
             let new_at: HashMap<u32, usize> = diff.new.iter().enumerate().map(|(k, n)| (n.shape.id, k)).collect();
+            let stands = |to: compare::GlueTo| {
+                let after = match to.at {
+                    compare::Joined::Ord(o) => done.new_ord.get(o as usize).copied(),
+                    compare::Joined::New(id) => new_at.get(&id).and_then(|k| done.new_ord.get(pseudo.saturating_add(*k))).copied(),
+                };
+                after.filter(|o| *o != 0).map(|o| (o, to.part))
+            };
             for edit in &diff.glue {
                 let Some(connector) = done.new_ord.get(edit.ord as usize).copied().filter(|o| *o != 0) else { continue };
-                let to = match edit.to {
-                    None => None,
-                    Some(to) => {
-                        let after = match to.at {
-                            compare::Joined::Ord(o) => done.new_ord.get(o as usize).copied(),
-                            compare::Joined::New(id) => new_at.get(&id).and_then(|k| done.new_ord.get(pseudo.saturating_add(*k))).copied(),
-                        };
-                        match after.filter(|o| *o != 0) {
-                            Some(o) => Some((o, to.part)),
-                            None => continue,
-                        }
-                    }
-                };
-                self.glued.push(GluedBack { page_at: diff.page_at, connector, start: edit.start, to });
+                let to = edit.to.and_then(stands);
+                if edit.to.is_some() && to.is_none() {
+                    continue;
+                }
+                self.glued.push(GluedBack { page_at: diff.page_at, connector, start: edit.start, to, by_formula: edit.by_formula.and_then(stands) });
             }
             // The ends of a group whose side ids the save changed are read back too: they stand as the model has them.
             let after = |o: u32| done.new_ord.get(o as usize).copied().filter(|n| *n != 0);
             for end in diff.renumber.iter().filter(|end| end.id.is_some()) {
                 let (Some(connector), Some(target)) = (after(end.ord), after(end.target)) else { continue };
-                self.glued.push(GluedBack { page_at: diff.page_at, connector, start: end.start, to: Some((target, end.row.saturating_add(100))) });
+                let to = Some((target, end.row.saturating_add(100)));
+                self.glued.push(GluedBack { page_at: diff.page_at, connector, start: end.start, to, by_formula: None });
             }
         }
     }

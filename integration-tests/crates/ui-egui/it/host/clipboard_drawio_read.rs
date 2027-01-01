@@ -23,6 +23,7 @@ use serde_json::json;
 use crate::edit::clipboard::clipboard_shapes::{Host, Shared, blank, paste, shapes, window};
 use crate::host::clipboard_external_read::{Clip, read};
 use crate::support::{Rest, run_command};
+use diacraft_engine::draw::worked::Worked;
 
 /// The diagram: a rectangle "Start", an ellipse "End" and a right-angle connector from the first to the second, as an editor's copy writes its model.
 const DIAGRAM: &str = concat!(
@@ -109,9 +110,9 @@ fn external(clip: &mut Clip, system: &str) -> Arc<External> {
 
 /// The text a shape of page 1 shows.
 fn words(d: &Document, id: u32) -> String {
-    let res = diacraft_engine::doc::Resolver::new(d);
+    let worked = Worked::new(d);
     let at = d.find_shape(diacraft_engine::doc::Owner::Page(1), id).unwrap();
-    shown_parts_with(&res, &at).iter().filter_map(|p| if let TextPart::Chars(t) = p { Some(t.to_string()) } else { None }).collect()
+    shown_parts_with(&worked, &at).iter().filter_map(|p| if let TextPart::Chars(t) = p { Some(t.to_string()) } else { None }).collect()
 }
 
 /// `content` pasted on page 1 of a new drawing, as the window pastes it: the drawing and the ids of the shapes made.

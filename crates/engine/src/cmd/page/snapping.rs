@@ -3,10 +3,13 @@
 //!
 //! The settings are the document's (`diacraft_engine::snap::settings`: the words of `DocumentSettings`), and `snap.set` changes them and
 //! **is no undo step**: the drawing is unsaved, so a save keeps them, and Ctrl+Z goes on undoing the drawing's
-//! edits and leaves them as they are set ([`Session::edit_snap_setting`]). A guide is a page shape (`snap::guides`), and its commands are undo steps. Lengths are paper inches, as
+//! edits and leaves them as they are set ([`Session::edit_snap_setting`]). The six snap strengths are the exception: they are the session's, the
+//! person's setting ([`Session::set_snap_strength`]), and no drawing keeps them. A guide is a page shape (`snap::guides`), and its commands are undo steps. Lengths are paper inches, as
 //! the other editing commands have them.
 
 mod at_phases;
+mod size_position;
+mod with_shapes;
 
 use serde_json::{Value, json};
 
@@ -15,7 +18,9 @@ use crate::cmd::params::{known_keys, optional_bool, optional_number, optional_wh
 use crate::cmd::snap_params::{self, Ask, snapped_json};
 use crate::cmd::{CommandSpec, has_document, required_text, required_u32};
 use crate::error::{Result, bad, failed};
-use crate::snap::guides::{add_guide, add_guide_point, delete_guide, delete_guides, move_guide, move_guide_point, move_guides, read_guides};
+use crate::snap::guides::{
+    GuideMoved, add_guide, add_guide_point, delete_guide, delete_guides, move_guide, move_guide_point, move_guides, read_guides,
+};
 use crate::snap::{Angles, Axis, DEFAULT_ZOOM, Edges, Hovered, MAX_ANGLES, NotAngles, OPTIONS, STRENGTH_MAX, STRENGTHS, SnapSettings, Use};
 use crate::undo_label;
 
@@ -128,13 +133,14 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
             None,
             "snap: boolean, optional, the Snap switch (SnapToggle); glue: boolean, optional, the Glue switch (GlueToggle); ruler: boolean, optional. Snap to the ruler's \
              subdivisions (flag 1 of SnapSettings); grid: boolean, optional, snap to the grid (2); guides: boolean, optional, snap to guides (4); snap_handles: boolean, \
-             optional. A shape snaps to the corners and side middles of other shapes' boxes (8); snap_vertices: boolean, optional, a shape snaps to other shapes' vertices \
-             (16); snap_connection_points: boolean, optional. A shape snaps to other shapes' connection points (32); snap_geometry: boolean, optional, a shape snaps to other \
-             shapes' outlines (256); alignment_box: boolean, optional. Snap to the edges and middles of other shapes (512); snap_extensions: boolean, optional, a drawing \
-             tool's point snaps along the shape extension lines that the ext_ options turn on (1024); intersections: boolean, optional. Snap to where shape geometry crosses \
-             (65536); glue_guides: boolean, optional, a connector's end glues to guides (flag 1 of GlueSettings); glue_handles: boolean, optional. It glues to the corners and \
-             side middles of a shape's box (2); glue_vertices: boolean, optional, to a shape's vertices (4); glue_connection_points: boolean, optional, to connection points \
-             (8); glue_geometry: boolean, optional. It glues to a point on a shape's outline (32); ext_alignment_box: boolean, optional. The sides of a shape's alignment box, \
+             optional. A shape snaps to the corners and side middles of other shapes' boxes (8); snap_vertices: boolean, optional. A line's end and a drawing tool's \
+             point snap to other shapes' vertices, and a dragged shape does not (16); snap_connection_points: boolean, optional. A line's end and a drawing tool's \
+             point snap to other shapes' connection points (32); snap_geometry: boolean, optional. A shape snaps to other shapes' outlines, and the end of a line to other lines and connectors too (256); alignment_box: boolean, optional. Snap to the edges and \
+             middles of other shapes (512); snap_extensions: boolean, optional, a drawing tool's point snaps along the shape extension lines that the ext_ options turn \
+             on (1024); intersections: boolean, optional. A line's end and a drawing tool's point snap to where shape geometry crosses (65536); glue_guides: boolean, \
+             optional, a connector's end glues to guides (flag 1 of GlueSettings); glue_handles: boolean, optional. It glues to the \
+             middle handles of the sides of a shape's box (2); glue_vertices: boolean, optional, to a shape's vertices (4); glue_connection_points: boolean, optional, to connection points \
+             (8); glue_geometry: boolean, optional. It glues to a point on a shape's outline, and on the path of a line or a connector away from its ends and bends (32); ext_alignment_box: boolean, optional. The sides of a shape's alignment box, \
              run on (flag 1 of SnapExtensions); ext_centre_axes: boolean, optional, the lines through the middle of the box (2); ext_tangents: boolean, optional. The tangent \
              of a curve where the pointer was over it (4); ext_segment_ends: boolean, optional, the ends of a segment (8); ext_segment_midpoints: boolean, optional, its \
              middle (16); ext_linear: boolean, optional. A line run on from its end (32); ext_curved: boolean, optional, a curve run on from its end (64); \
@@ -159,15 +165,17 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
             "page: whole number, the id of the page; x: number, optional. A place in inches from the page's left edge (give x and y for a place, or left, bottom, \
              right and top for a box); y: number, optional. Inches from the bottom edge; left: number, optional, a box's left edge; bottom: number, optional; \
              right: number, optional; top: number, optional; ids: array of whole numbers, optional. The shapes that move (never a target, and with a box their \
-             connection points are pulled with it, where the box would put them), one shape with keep or rotate; connect: boolean, optional. The place is the end \
-             of a connector (glue targets as well), and goes with x and y alone: not with a box, edges, nudge, keep or rotate; zoom: number, optional. Screen \
-             points to an inch (default 96); scaling: number, optional, the screen's device pixels to a point (default 1 at 100% display scaling, 1.25 at 125%), \
-             which the grid's lines depend on; edges: array of text, optional, with a box. The sides of it that a resize moves, from left, bottom, right and top, \
+             connection points are pulled with it to guides and handles, where the box would put them), one shape with keep or rotate; connect: boolean, optional. \
+             The place is the end of a connector (glue targets as well), and goes with x and y alone: not with a box, edges, nudge, keep or rotate. Without it the \
+             place is the end of a line, which goes onto other lines too while snap_geometry is on; zoom: number, \
+             optional. Screen points to an inch (default 96); scaling: number, optional, the screen's device pixels to a point (default 1 at 100% display scaling, 1.25 \
+             at 125%), which the grid's lines depend on; edges: array of text, optional, with a box, which without them goes to a guide first, then to other shapes' \
+             handles and outlines, then to the other lines. The sides of it that a resize moves, from left, bottom, right and top, \
              and the answer's box is the one the resize comes to; keep: text, optional, proportions, with edges. The resize keeps the proportions of the one \
              shape in ids and snaps inside them, the answer's landed being the box; lock: text, optional, x or y, with a place or a box. The move keeps to that \
              page axis, the snap goes along it only, and the box is where the move keeps it; nudge: object, optional, with a box. It is {direction, tick}, one \
-             press of an arrow key, direction being right, left, up or down. The box goes to the next place it can snap to that way however far, or by tick \
-             inches (the ruler's tick at the zoom when it is left out) when nothing is ahead. The answer's dx and dy are then the press; view: array of four \
+             press of an arrow key, direction being right, left, up or down. The box moves until a side of it comes to a ruler tick or a grid line, as snapped to, or \
+             to a guide before that. With none ahead it moves by tick inches (the ruler's tick at the zoom when it is left out). The answer's dx and dy are then the press; view: array of four \
              numbers, optional. [x0, y0, x1, y1], the visible part of the page in inches. A resize then stops at the width or height of a shape in it (every \
              shape when it is left out); hovered: array of objects, optional, with a place. It is [{shape, x, y}], at most 3 places of shapes the pointer came \
              near, the last one first, each with where it was over it. The place is pulled along their extension lines while snap_extensions and the ext_ options \
@@ -193,11 +201,18 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
             "Move Guide",
             ["View", "Visual Aids"],
             None,
-            "id: whole number, the guide; at: number, optional, the place a line guide goes to, in inches; x: number, optional, with y. It is the place a guide point \
-             goes to, in inches from the page's left edge; y: number, optional, with x, inches from the bottom edge; ids: array of whole numbers, optional. Several \
-             guides of one page moved together by dx and dy in one undo step named Move Objects, with none of id, at, x and y. A guide point moves by both, and a \
-             line guide across its own direction only; dx: number, optional, with ids. Inches to the right (a vertical line guide moves by it); dy: number, optional, \
-             with ids, inches up (a level line guide moves by it); page: whole number, optional. The id of the page (default: the first page with the guide)",
+            "id: whole number, the guide; at: number, optional, the place a level or upright guide goes to, in inches; x: number, optional, with y. It is the place a guide point \
+             goes to, or the pin of a guide that is neither level nor upright, in inches from the page's left edge; y: number, optional, with x, inches from the bottom edge; pin: object, optional, {x, y} in inches with either \
+             left out, the pin of a line guide as the Size & Position window types it (one undo step named Size & Position). The axis across the guide moves it and the \
+             shapes held to it follow, and the other moves nothing on the page; angle: number, optional, degrees counterclockwise from level. It turns a line guide about its pin \
+             (one step named Size & Position), and the shapes and line ends held to it stay held; orientation: text, optional, horizontal, vertical or rotated, turns a line \
+             guide so to lie level or upright. The value rotated changes nothing and is a step all the same, but for a guide that is rotated already; ids: array of whole numbers, optional. Several guides of one page moved together by dx and dy in one undo step named Move Objects, \
+             with none of id, at, x, y, pin, orientation and angle. A guide point and a guide that is neither level nor upright move by both, and any other line guide \
+             across its own direction only; shapes: array of whole numbers, optional, with ids. Shapes of the page that move by dx and dy in the same step. One held to a moved guide goes with it on that axis and is not moved twice; dx: number, optional, with \
+             ids. Inches to the right (a vertical line guide moves by it); dy: number, optional, with ids, inches up (a level line guide moves by it); keys: true or false, \
+             optional. The arrow keys say true, which names the step Move Objects; unit: object, optional, {x, y} with either left out, with pin or with x and y. The \
+             unit of length each is to show in, by its code (IN, FT, F_I, MM, CM, PT); page: whole number, optional. The id of the page (default: the first page with the guide). \
+             A guide's own move lock holds its axis: the answer lists under locked the guides held, with says, the words why, and a move held whole is refused",
             has_document,
             guide_move
         ),
@@ -246,7 +261,7 @@ fn settings_json(s: &SnapSettings, words: &diacraft_doc::SnapWords) -> Value {
 /// → the document's Snap & Glue settings, each option a boolean, the six snap strengths (`strength_ruler`, `strength_grid`, `strength_guides`, `strength_points`,
 /// `strength_geometry` and `strength_extensions`: whole screen pixels from 0 to 999), `isometric_angles` in degrees, and `words`: the text of `SnapSettings`, `GlueSettings`, `SnapExtensions` and
 /// `DynamicGridEnabled` as the document holds them (`null` for one it lacks). The options are the flags of those words; only the
-/// two switches, `snap` and `glue`, and the strengths are DiaCraft's own, kept in its part of the file.
+/// two switches, `snap` and `glue`, are DiaCraft's own, kept in its part of the file. The strengths are the session's and no part of the drawing.
 fn settings(s: &mut Session, _: &Value) -> Result<Value> {
     let doc = s.document_or("snap.settings")?;
     Ok(settings_json(&SnapSettings::of(doc), &doc.snap_words()))
@@ -282,7 +297,8 @@ fn angles(p: &Value, cmd: &str) -> Result<Option<Angles>> {
 }
 
 /// Changes the options, the snap strengths and the isometric angles named → the settings as `snap.settings` has them. The drawing is changed (unsaved) and **no undo step is made** (they are
-/// settings of View > Visual Aids, "unsaved, not undo"; undo and redo leave them as they are set); nothing changes when every value given is the one the drawing holds.
+/// settings of View > Visual Aids, "unsaved, not undo"; undo and redo leave them as they are set); nothing changes when every value given is the one the drawing holds. **A strength changes
+/// the session's alone** (never the person's settings, and no drawing): it marks nothing unsaved.
 fn set(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "snap.set";
     let mut given: Vec<(usize, bool)> = Vec::new();
@@ -298,14 +314,15 @@ fn set(s: &mut Session, p: &Value) -> Result<Value> {
         }
     }
     let angles = angles(p, ID)?;
-    s.edit_snap_setting(ID, |doc| {
+    let mut strength = s.snap_strength();
+    for (index, px) in &strengths {
+        strength.put(*index, *px);
+    }
+    let answer = s.edit_snap_setting(ID, |doc| {
         let before = SnapSettings::of(doc);
         let mut now = before;
         for (index, on) in &given {
             now.put(*index, *on);
-        }
-        for (index, px) in &strengths {
-            now.strength.put(*index, *px);
         }
         if let Some(angles) = angles {
             now.angles = angles;
@@ -317,8 +334,10 @@ fn set(s: &mut Session, p: &Value) -> Result<Value> {
                 "a word of the file's DocumentSettings is text that is not a whole number or a boolean, its list of isometric angles holds something else than angles, or the file's DiaCraft data is of a version this build does not change, so these options cannot be changed here",
             ));
         }
-        Ok((settings_json(&now, &doc.snap_words()), changed))
-    })
+        Ok((settings_json(&SnapSettings { strength, ..now }, &doc.snap_words()), changed))
+    })?;
+    s.set_snap_strength(strength);
+    Ok(answer)
 }
 
 /// → `{x, y, dx, dy, hits, marks, glue, truncated, examined}` for a place, or `{left, bottom, right, top, dx, dy, ...}` for a box: where the snap would put it.
@@ -354,10 +373,19 @@ fn at(s: &mut Session, p: &Value) -> Result<Value> {
     at_phases::refuse_connect(connect, has_box, &words, ID)?;
     if let Some((angle, radius)) = words.rotate {
         // A turn is a subject of its own: the one shape, and the pointer's angle and distance.
-        if x.is_some() || y.is_some() || has_box || words.edges.is_some() || words.nudge.is_some() || words.lock.is_some() || words.keep {
+        if x.is_some()
+            || y.is_some()
+            || has_box
+            || words.edges.is_some()
+            || words.nudge.is_some()
+            || words.lock.is_some()
+            || words.keep
+            || !words.hovered.is_empty()
+            || words.view.is_some()
+        {
             return Err(bad(
                 ID,
-                "`rotate` is a subject of its own: it takes `ids` and `zoom`, and no place, box, `edges`, `nudge`, `lock` or `keep`",
+                "`rotate` is a subject of its own: it takes `ids` and `zoom`, and no place, box, `edges`, `nudge`, `lock`, `keep`, `hovered` or `view`",
             ));
         }
         let [id] = moving.as_slice() else { return Err(bad(ID, "`rotate` turns one shape: name it in `ids`")) };
@@ -385,6 +413,7 @@ fn at(s: &mut Session, p: &Value) -> Result<Value> {
         pressed: press,
         frame,
         hovered: words.hovered,
+        line_end: !connect,
         ..Ask::at_zoom(zoom)
     };
     let mut snapped = snap_params::run_with(doc, read.as_deref(), subject, using, &moving, &own, ask);
@@ -440,12 +469,15 @@ fn guide_add(s: &mut Session, p: &Value) -> Result<Value> {
     Ok(guide_json(page, &info))
 }
 
-/// Moves a guide: a line → `{page, id, at, moved}`, or a point → `{page, id, x, y, moved}` (the shapes held to a point go with it, in the same step); or the guides of `ids` by one offset → `{page, ids, dx, dy, moved}`.
+/// Moves a guide: a line → `{page, id, at, moved, locked?, says?}`, or a point or the pin of a slanted line → `{page, id, x, y, moved, locked?, says?}` (the shapes held go with it, in the
+/// same step);
+/// or the guides of `ids` by one offset → `{page, ids, dx, dy, moved, locked?, says?}`. A move that the guides' locks hold to nothing fails in the words of `shape.move`.
 fn guide_move(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "guide.move";
+    let keys = optional_bool(p, "keys", ID)?.unwrap_or(false);
     if given(p, "ids") {
-        if ["id", "at", "x", "y"].iter().any(|key| given(p, key)) {
-            return Err(bad(ID, "give `ids` with `dx` and `dy`, and none of `id`, `at`, `x` and `y`"));
+        if ["id", "at", "x", "y", "pin", "orientation", "angle"].iter().any(|key| given(p, key)) {
+            return Err(bad(ID, "give `ids` with `dx` and `dy`, and none of `id`, `at`, `x`, `y`, `pin`, `orientation` and `angle`"));
         }
         let mut ids = required_ids(p, "ids", ID)?;
         let mut seen = std::collections::HashSet::new();
@@ -458,28 +490,46 @@ fn guide_move(s: &mut Session, p: &Value) -> Result<Value> {
         let named = optional_whole(p, "page", ID)?;
         let doc = s.document_or(ID)?;
         let page = page_for(doc, named, &ids, ID)?;
+        let shapes = if given(p, "shapes") { required_ids(p, "shapes", ID)? } else { Vec::new() };
         return s.edit_if(undo_label::MOVE_OBJECTS, |doc| {
-            let moved = move_guides(doc, page, &ids, dx, dy).map_err(|e| e.into_engine(ID))?;
-            Ok((json!({ "page": page, "ids": ids, "dx": dx, "dy": dy, "moved": moved }), moved))
+            if !shapes.is_empty() {
+                return with_shapes::guides_and_shapes(doc, page, &ids, &shapes, (dx, dy));
+            }
+            let done = move_guides(doc, page, &ids, dx, dy).map_err(|e| e.into_engine(ID))?;
+            guide_answer(json!({ "page": page, "ids": ids, "dx": dx, "dy": dy, "moved": done.moved }), &done)
         });
+    }
+    if ["pin", "orientation", "angle"].iter().any(|key| given(p, key)) {
+        return size_position::pin_or_turn(s, p);
     }
     let id = required_u32(p, "id", ID)?;
     if let Some((x, y)) = point_of(p, ID)? {
         if given(p, "at") {
-            return Err(bad(ID, "give `x` and `y` for a guide point, or `at` for a line guide, not both"));
+            return Err(bad(ID, "give `x` and `y` for a guide point or a slanted guide, or `at` for a level or upright one, not both"));
         }
         let page = target_page(s, p, &[id], ID)?;
+        let units = size_position::units_given(p)?;
         return s.edit_if(undo_label::MOVE_OBJECTS, |doc| {
-            let moved = move_guide_point(doc, page, id, x, y).map_err(|e| e.into_engine(ID))?;
-            Ok((json!({ "page": page, "id": id, "x": x, "y": y, "moved": moved }), moved))
+            let done = move_guide_point(doc, page, id, x, y).map_err(|e| e.into_engine(ID))?;
+            let (out, moved) = guide_answer(json!({ "page": page, "id": id, "x": x, "y": y, "moved": done.moved }), &done)?;
+            let named = size_position::give_units(doc, page, id, (Some(x), Some(y)), units)?;
+            Ok((out, moved || named))
         });
     }
     let at = required_number(p, "at", ID)?;
     let page = target_page(s, p, &[id], ID)?;
-    s.edit_if(undo_label::SET_PIN, |doc| {
-        let moved = move_guide(doc, page, id, at).map_err(|e| e.into_engine(ID))?;
-        Ok((json!({ "page": page, "id": id, "at": at, "moved": moved }), moved))
+    s.edit_if(if keys { undo_label::MOVE_OBJECTS } else { undo_label::SET_PIN }, |doc| {
+        let done = move_guide(doc, page, id, at).map_err(|e| e.into_engine(ID))?;
+        guide_answer(json!({ "page": page, "id": id, "at": at, "moved": done.moved }), &done)
     })
+}
+
+/// The answer `out` of a guide's move with what the move locks held of it: refused in their words when nothing was written for them.
+fn guide_answer(mut out: Value, done: &GuideMoved) -> Result<(Value, bool)> {
+    crate::cmd::protect::held_whole("guide.move", done.moved, &done.locked)?;
+    crate::cmd::shape::note_move_locks(&done.locked, &mut out);
+    crate::cmd::protect::note_guarded(&done.guarded, &mut out);
+    Ok((out, done.moved))
 }
 
 /// Deletes a guide → `{page, id}`, or the guides of `ids` together → `{page, ids}`: one step named Delete, a line or a point. The shapes held to a guide stay where they are, released.
@@ -504,8 +554,8 @@ fn guide_delete(s: &mut Session, p: &Value) -> Result<Value> {
     Ok(json!({ "page": page, "id": id }))
 }
 
-/// → `{page, guides: [{id, orientation, at}], points: [{id, x, y}], left_out}`: the page's guides that lie along an axis, its guide points, and how many
-/// guides are neither (a guide at another angle is kept in the file and is a snap target only for a turned shape one of whose sides is parallel to it).
+/// → `{page, guides: [{id, orientation, at, angle, pin}], points: [{id, x, y}], left_out}`: the page's line guides, its guide points, and how many guides could not be read. A guide that is
+/// neither level nor upright has the orientation `rotated` and no `at`.
 fn guide_list(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "guide.list";
     let doc = s.document_or(ID)?;
@@ -514,11 +564,14 @@ fn guide_list(s: &mut Session, p: &Value) -> Result<Value> {
         None => doc.first_foreground_page().map(|pg| pg.id).ok_or_else(|| bad(ID, "the document has no pages"))?,
     };
     let guides = read_guides(doc, page).ok_or_else(|| bad(ID, format!("there is no page {page}")))?;
-    let listed: Vec<Value> = guides
-        .lines
-        .iter()
-        .map(|g| json!({ "id": g.id, "orientation": if g.axis == Axis::X { "vertical" } else { "horizontal" }, "at": g.at }))
-        .collect();
+    let pin = |(x, y): (f64, f64)| json!({ "x": x, "y": y });
+    let along = guides.lines.iter().map(|g| {
+        let (orientation, angle) = if g.axis == Axis::X { ("vertical", 90.0) } else { ("horizontal", 0.0) };
+        json!({ "id": g.id, "orientation": orientation, "at": g.at, "angle": angle, "pin": pin(g.pin) })
+    });
+    let slanted =
+        guides.slanted.iter().map(|g| json!({ "id": g.id, "orientation": "rotated", "angle": (g.angle * 1.0e9).round() / 1.0e9, "pin": pin(g.pin) }));
+    let listed: Vec<Value> = along.chain(slanted).collect();
     let points: Vec<Value> = guides.points.iter().map(|g| json!({ "id": g.id, "x": g.x, "y": g.y })).collect();
     Ok(json!({ "page": page, "guides": listed, "points": points, "left_out": guides.left_out }))
 }

@@ -1,14 +1,32 @@
-use super::super::{Align, CharLook, Para, Piece, Rgb, Rich};
+use std::sync::Arc;
+
+use super::super::Rgb;
+use super::super::char_look::CharLook;
+use super::super::mark::Mark;
+use super::super::para::Para;
+use super::super::piece::Piece;
+use super::super::rich::Rich;
 use super::write;
+use crate::formatting::BulletSize;
 
 fn paragraph(text: &str) -> Para {
-    Para { align: Align::Left, rtl: false, pieces: vec![Piece { look: 0, text: text.to_owned() }] }
+    Para { pieces: vec![Piece::new(0, text.to_owned())], ..Para::default() }
 }
 
 fn one(font: &str, text: &str) -> Rich {
     Rich {
-        looks: vec![CharLook { font: font.to_owned(), size: 10.5, color: Rgb(1, 2, 3), bold: false, italic: false, underline: false }],
+        looks: vec![CharLook {
+            font: font.to_owned(),
+            size: 10.5,
+            color: Rgb(1, 2, 3),
+            bold: false,
+            italic: false,
+            underline: false,
+            double_underline: false,
+            ..CharLook::default()
+        }],
         paragraphs: vec![paragraph(text)],
+        ..Rich::default()
     }
 }
 
@@ -63,6 +81,16 @@ fn a_space_at_an_end_of_the_copy_does_not_make_a_pre() {
 fn a_fragment_past_its_budget_is_none() {
     let rich = one("Arial", &"<".repeat(100));
     let whole = write(&rich, usize::MAX).unwrap();
+    assert_eq!(write(&rich, whole.len()).as_deref(), Some(whole.as_str()));
+    assert_eq!(write(&rich, whole.len() - 1), None);
+}
+
+#[test]
+fn a_fragment_with_a_list_past_its_budget_is_none() {
+    let mut rich = one("Arial", "x");
+    rich.paragraphs[0].mark = Mark::new(1, "\u{2192}", "Arial".to_owned(), 12.0, Rgb(1, 2, 3), BulletSize::Percent(100.0)).map(Arc::new);
+    let whole = write(&rich, usize::MAX).unwrap();
+    assert!(whole.starts_with("<ul ") && whole.ends_with("</li></ul>"), "{whole}");
     assert_eq!(write(&rich, whole.len()).as_deref(), Some(whole.as_str()));
     assert_eq!(write(&rich, whole.len() - 1), None);
 }

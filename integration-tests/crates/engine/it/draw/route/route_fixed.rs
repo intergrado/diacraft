@@ -36,15 +36,19 @@ fn square(route: &[P]) -> bool {
     route.windows(2).all(|w| (w[0].0 - w[1].0).abs() < 1.0e-6 || (w[0].1 - w[1].1).abs() < 1.0e-6)
 }
 
-/// Box A at (3, 4) and box B at (9, 4), joined from A's right point to B's left point, and the path edited by hand: out a quarter inch, down an inch and across, up, and in.
-/// Its corners are (3.75, 4), (4, 4), (4, 3), (8, 3), (8, 4), (8.25, 4); the two in the middle, (4, 3) and (8, 3), are no end's neighbour. It holds `ConFixedCode` 3.
+/// Box A at (3, 4) and box B at (9, 4), joined from A's right point to B's left point, and the path edited by hand: out 0.1875 in, down an inch and across, up, and in.
+/// Its corners are (3.75, 4), (3.9375, 4), (3.9375, 3), (8.0625, 3), (8.0625, 4), (8.25, 4); the two in the middle, (3.9375, 3) and (8.0625, 3), are no end's neighbour. It holds `ConFixedCode` 3.
 fn hand_pair() -> (Session, u32, u32, u32) {
     let mut s = crate::blank_session();
     let a = drop_shape(&mut s, "legacy.rectangle", 3.0, 4.0);
     let b = drop_shape(&mut s, "legacy.rectangle", 9.0, 4.0);
     let c = id_of(&run(&mut s, "connector.add", json!({"from": {"id": a, "point": 3}, "to": {"id": b, "point": 1}})));
     run(&mut s, "connector.edit_path", json!({"id": c, "leg": 0, "to": 3.0}));
-    assert_route("the path edited by hand", &route(doc(&s), c), &[(3.75, 4.0), (4.0, 4.0), (4.0, 3.0), (8.0, 3.0), (8.0, 4.0), (8.25, 4.0)]);
+    assert_route(
+        "the path edited by hand",
+        &route(doc(&s), c),
+        &[(3.75, 4.0), (3.9375, 4.0), (3.9375, 3.0), (8.0625, 3.0), (8.0625, 4.0), (8.25, 4.0)],
+    );
     assert_eq!(cell(doc(&s), c, "ConFixedCode"), Some(3.0));
     (s, a, b, c)
 }
@@ -92,18 +96,18 @@ fn reroute_v1_a_connector_set_never_keeps_its_interior_corners_and_stretches_the
     set(&mut s, c, "never");
     let was = snapshot(&s);
     mv(&mut s, b, 0.0, 1.0);
-    assert_route("B up an inch", &route(doc(&s), c), &[(3.75, 4.0), (4.0, 4.0), (4.0, 3.0), (8.0, 3.0), (8.0, 5.0), (8.25, 5.0)]);
+    assert_route("B up an inch", &route(doc(&s), c), &[(3.75, 4.0), (3.9375, 4.0), (3.9375, 3.0), (8.0625, 3.0), (8.0625, 5.0), (8.25, 5.0)]);
     assert_eq!(cell(doc(&s), c, "ConFixedCode"), Some(2.0), "the setting is kept");
     assert_eq!(snapshot(&s).undo_steps, was.undo_steps + 1, "the move and the stretch are one undo step");
-    // The begin end: A up an inch takes the first corner up, and the second corner (4, 3) stays.
+    // The begin end: A up an inch takes the first corner up, and the second corner (3.9375, 3) stays.
     mv(&mut s, a, 0.0, 1.0);
-    assert_route("A up an inch too", &route(doc(&s), c), &[(3.75, 5.0), (4.0, 5.0), (4.0, 3.0), (8.0, 3.0), (8.0, 5.0), (8.25, 5.0)]);
+    assert_route("A up an inch too", &route(doc(&s), c), &[(3.75, 5.0), (3.9375, 5.0), (3.9375, 3.0), (8.0625, 3.0), (8.0625, 5.0), (8.25, 5.0)]);
     let (begin, end) = end_cells(doc(&s), c);
     let r = route(doc(&s), c);
     assert_route("the route runs from the begin to the end", &[r[0], r[r.len() - 1]], &[begin, end]);
     // One undo takes the stretch back with the move.
     run(&mut s, "edit.undo", json!({}));
-    assert_route("undone", &route(doc(&s), c), &[(3.75, 4.0), (4.0, 4.0), (4.0, 3.0), (8.0, 3.0), (8.0, 5.0), (8.25, 5.0)]);
+    assert_route("undone", &route(doc(&s), c), &[(3.75, 4.0), (3.9375, 4.0), (3.9375, 3.0), (8.0625, 3.0), (8.0625, 5.0), (8.25, 5.0)]);
     assert_eq!(check_session(&s), Ok(()));
 }
 
@@ -114,9 +118,9 @@ fn the_same_at_as_needed_and_on_crossover_when_no_leg_crosses_a_glued_shape() {
         let (mut s, a, b, c) = hand_pair();
         set(&mut s, c, word);
         mv(&mut s, b, 0.0, 1.0);
-        assert_route(word, &route(doc(&s), c), &[(3.75, 4.0), (4.0, 4.0), (4.0, 3.0), (8.0, 3.0), (8.0, 5.0), (8.25, 5.0)]);
+        assert_route(word, &route(doc(&s), c), &[(3.75, 4.0), (3.9375, 4.0), (3.9375, 3.0), (8.0625, 3.0), (8.0625, 5.0), (8.25, 5.0)]);
         mv(&mut s, a, 0.0, 1.0);
-        assert_route(word, &route(doc(&s), c), &[(3.75, 5.0), (4.0, 5.0), (4.0, 3.0), (8.0, 3.0), (8.0, 5.0), (8.25, 5.0)]);
+        assert_route(word, &route(doc(&s), c), &[(3.75, 5.0), (3.9375, 5.0), (3.9375, 3.0), (8.0625, 3.0), (8.0625, 5.0), (8.25, 5.0)]);
         assert_eq!(cell(doc(&s), c, "ConFixedCode"), Some(code), "{word}: the setting stays");
         assert_eq!(check_session(&s), Ok(()), "{word}");
     }
@@ -128,7 +132,7 @@ fn a_z_moves_both_corners_across_their_end_legs() {
     let (mut s, _, b, c) = z_pair();
     set(&mut s, c, "never");
     mv(&mut s, b, 1.0, 1.0);
-    assert_route("B up and along", &route(doc(&s), c), &[(3.75, 4.0), (6.0, 4.0), (6.0, 7.0), (9.25, 7.0)]);
+    assert_route("B up and along", &route(doc(&s), c), &[(3.75, 4.0), (3.9375, 4.0), (3.9375, 7.0), (9.25, 7.0)]);
     assert_eq!(check_session(&s), Ok(()));
 }
 
@@ -172,18 +176,22 @@ fn a_route_of_one_leg_stays_one_leg_and_slants_when_an_end_moves_off_its_line() 
 /// through the shape), and at 2 the fold is kept, since never means never.
 #[test]
 fn a_folded_route_is_made_again_at_as_needed_and_on_crossover_and_kept_at_never() {
-    // B an inch and a half to the left and an inch up: its left point (6.75, 5) is short of the corner (8, 4) the last leg came out of, so the last leg, which ran right to B,
+    // B an inch and a half to the left and an inch up: its left point (6.75, 5) is short of the corner (8.0625, 4) the last leg came out of, so the last leg, which ran right to B,
     // now runs left to it.
     let (mut s, _, b, c) = hand_pair();
     set(&mut s, c, "never");
     mv(&mut s, b, -1.5, 1.0);
-    assert_route("never: the fold is kept", &route(doc(&s), c), &[(3.75, 4.0), (4.0, 4.0), (4.0, 3.0), (8.0, 3.0), (8.0, 5.0), (6.75, 5.0)]);
+    assert_route(
+        "never: the fold is kept",
+        &route(doc(&s), c),
+        &[(3.75, 4.0), (3.9375, 4.0), (3.9375, 3.0), (8.0625, 3.0), (8.0625, 5.0), (6.75, 5.0)],
+    );
     assert_eq!(cell(doc(&s), c, "ConFixedCode"), Some(2.0));
     for (word, code) in [("as_needed", 1.0), ("on_crossover", 3.0)] {
         let (mut s, _, b, c) = hand_pair();
         set(&mut s, c, word);
         mv(&mut s, b, -1.5, 1.0);
-        assert_route(word, &route(doc(&s), c), &[(3.75, 4.0), (5.25, 4.0), (5.25, 5.0), (6.75, 5.0)]);
+        assert_route(word, &route(doc(&s), c), &[(3.75, 4.0), (3.9375, 4.0), (3.9375, 5.0), (6.75, 5.0)]);
         assert_eq!(cell(doc(&s), c, "ConFixedCode"), Some(code), "{word}: the setting is kept, a route made so is no hand edit undone");
         assert_eq!(check_session(&s), Ok(()), "{word}");
     }
@@ -195,9 +203,9 @@ fn a_leg_that_shrinks_to_nothing_is_dropped_and_is_no_fold() {
     for word in ["never", "as_needed", "on_crossover"] {
         let (mut s, _, b, c) = hand_pair();
         set(&mut s, c, word);
-        // B down an inch: its left point is at (8.25, 3), level with the corner (8, 3), which the last leg's corner takes: the leg of an inch between them is gone.
+        // B down an inch: its left point is at (8.25, 3), level with the corner (8.0625, 3), which the last leg's corner takes: the leg of an inch between them is gone.
         mv(&mut s, b, 0.0, -1.0);
-        assert_route(word, &route(doc(&s), c), &[(3.75, 4.0), (4.0, 4.0), (4.0, 3.0), (8.25, 3.0)]);
+        assert_route(word, &route(doc(&s), c), &[(3.75, 4.0), (3.9375, 4.0), (3.9375, 3.0), (8.25, 3.0)]);
         assert_eq!(check_session(&s), Ok(()), "{word}");
     }
 }
@@ -219,7 +227,7 @@ fn a_glued_shape_turned_leaves_the_legs_level_and_upright() {
     assert_route_within(
         "the corners stay, the end leg stretches",
         &r,
-        &[(3.75, 4.0), (4.0, 4.0), (4.0, 3.0), (8.0, 3.0), (8.0, 3.25), (9.0, 3.25)],
+        &[(3.75, 4.0), (3.9375, 4.0), (3.9375, 3.0), (8.0625, 3.0), (8.0625, 3.25), (9.0, 3.25)],
         1.0e-6,
     );
     assert_eq!(check_session(&s), Ok(()));
@@ -232,7 +240,7 @@ fn a_connector_of_a_file_follows_its_ends_square_too() {
     as_a_files(&mut s, c);
     set(&mut s, c, "never");
     mv(&mut s, b, 0.0, 1.0);
-    assert_route("a file's", &route(doc(&s), c), &[(3.75, 4.0), (4.0, 4.0), (4.0, 3.0), (8.0, 3.0), (8.0, 5.0), (8.25, 5.0)]);
+    assert_route("a file's", &route(doc(&s), c), &[(3.75, 4.0), (3.9375, 4.0), (3.9375, 3.0), (8.0625, 3.0), (8.0625, 5.0), (8.25, 5.0)]);
     assert_eq!(check_session(&s), Ok(()));
 }
 
@@ -264,7 +272,7 @@ fn both_ends_moved_by_one_vector_carry_the_route_along_unwritten() {
         set(&mut s, c, word);
         let kept = route_section(doc(&s), c);
         run(&mut s, "shape.move", json!({"ids": [a, b], "dx": 2.0, "dy": 1.0}));
-        assert_route(word, &route(doc(&s), c), &[(5.75, 5.0), (6.0, 5.0), (6.0, 4.0), (10.0, 4.0), (10.0, 5.0), (10.25, 5.0)]);
+        assert_route(word, &route(doc(&s), c), &[(5.75, 5.0), (5.9375, 5.0), (5.9375, 4.0), (10.0625, 4.0), (10.0625, 5.0), (10.25, 5.0)]);
         assert!(Arc::ptr_eq(&kept, &route_section(doc(&s), c)), "{word}: the rows are the same");
     }
 }
@@ -329,7 +337,7 @@ fn a_freely_connector_is_routed_again_and_not_followed() {
     set(&mut s, c, "freely");
     assert_eq!(connector_reroute(doc(&s), 1, c), Some(Reroute::Freely));
     mv(&mut s, b, 0.0, 1.0);
-    // A new route by the style: out a quarter inch, up, in: not the hand path's corners.
+    // A new route by the style: out 0.1875 in, up, in: not the hand path's corners.
     let r = route(doc(&s), c);
     assert!(r.len() <= 4, "routed again by the style: {r:?}");
 }
@@ -337,7 +345,7 @@ fn a_freely_connector_is_routed_again_and_not_followed() {
 /// Gives connector `c` a path of 45 points: out of A, up, 40 slanted legs across between y = 6 and y = 6.5, down, and into B.
 fn long_path(s: &mut Session, c: u32) -> Vec<P> {
     let across = (0..=40).map(|step| (4.0 + f64::from(step) * 0.1, if step % 2 == 0 { 6.0 } else { 6.5 }));
-    let path: Vec<P> = [(3.75, 4.0), (4.0, 4.0)].into_iter().chain(across).chain([(8.0, 4.0), (8.25, 4.0)]).collect();
+    let path: Vec<P> = [(3.75, 4.0), (3.9375, 4.0)].into_iter().chain(across).chain([(8.0625, 4.0), (8.25, 4.0)]).collect();
     // The connector is level, so a place in its frame is one on the page moved by its begin.
     let (begin, first) = (end_cells(doc(s), c).0, geometry(doc(s), c)[0].clone());
     let mut section = Section::new("Geometry", Some(0));
@@ -381,7 +389,7 @@ fn a_long_path_of_an_opened_drawing_follows_its_ends_square() {
         assert_route_within(&what, &route(doc(&s), c), &path, 1.0e-6);
         mv(&mut s, b, 0.5, 1.0);
         let count = path.len();
-        path[count - 2] = (8.0, 5.0);
+        path[count - 2] = (8.0625, 5.0);
         path[count - 1] = (8.75, 5.0);
         assert_route_within(&what, &route(doc(&s), c), &path, 1.0e-6);
         assert_eq!(check_session(&s), Ok(()), "{what}");

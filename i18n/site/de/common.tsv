@@ -1,0 +1,107 @@
+# Translations of the website: context, English and translation, separated by tabs.
+	DiaCraft diagramming software, illustrated with an octopus connecting shapes.	Diagramm-Software DiaCraft, illustriert mit einem Oktopus, der Formen verbindet.
+	Skip to content	Zum Inhalt springen
+	DiaCraft home	DiaCraft-Startseite
+	Main navigation	Hauptnavigation
+	Features	Funktionen
+	Guides	Anleitungen
+	Changelog	Änderungen
+	Downloads {span1}	Downloads {span1}
+	DiaCraft on GitHub	DiaCraft auf GitHub
+	Architecture diagrams	Architekturdiagramme
+	Download DiaCraft {span1}	DiaCraft herunterladen {span1}
+	Open DiaCraft in your browser {span1}	Im Browser öffnen {span1}
+	Shapes	Formen
+	Exports	Exportiert
+	What it does not have	Was es nicht gibt
+	{strong1}An early release.{/strong1} Many controls of the window are grayed, and their tips say “Not available yet”.	{strong1}Eine frühe Version.{/strong1} Viele Schaltflächen und Felder des Fensters sind ausgegraut, und ihre Tooltips sagen „Noch nicht verfügbar“.
+	On this page	Auf dieser Seite
+	More	Mehr
+	Learn	Lernen
+	All {span1}guides {span2}{/span1}	Alle {span1}Anleitungen {span2}{/span1}
+	Get {em1}DiaCraft.{/em1}	Holen Sie sich {em1}DiaCraft.{/em1}
+	Linux · Windows · macOS · Browser	Linux · Windows · macOS · Browser
+	An engraved octopus holds a process rectangle and a decision diamond, joined by a connector.	Ein Oktopus im Stil eines Kupferstichs hält ein Rechteck für einen Prozess und eine Raute für eine Entscheidung, die ein Verbinder verbindet.
+	Free diagram software for Linux, Windows, macOS and the browser. Open source, under the MIT or Apache 2.0 license.	Kostenlose Diagramm-Software für Linux, Windows, macOS und den Browser. Open Source, unter der MIT- oder der Apache-2.0-Lizenz.
+	Footer	Fußzeile
+	Product	Produkt
+	Feature comparison	Funktionsvergleich
+	Visio alternative	Visio-Alternative
+	Downloads	Downloads
+	In your browser	Im Browser
+	Diagrams	Diagramme
+	Flowcharts	Flussdiagramme
+	Org charts	Organigramme
+	Architecture	Architektur
+	All guides	Alle Anleitungen
+	First diagram	Erstes Diagramm
+	File formats	Dateiformate
+	Native format	DiaCraft-Format
+	Command line	Befehlszeile
+	AI agents	KI-Agenten
+	Project	Projekt
+	GitHub	GitHub
+	Issues	Issues
+	Privacy	Datenschutz
+	Open DiaCraft in your browser	DiaCraft im Browser öffnen
+	the list of the stencils’ shapes, right after the start, and the file of a stencil you open;	die Liste der Formen in den Schablonen, gleich nach dem Start, und die Datei einer Schablone, die Sie öffnen;
+	the pictures of the templates and of the File view’s Home page, and five small illustrations;	die Bilder der Vorlagen und der Seite „Start“ der Dateiansicht sowie fünf kleine Illustrationen;
+	Draw your first {span1}diagram {span2}{/span1}	Erstes {span1}Diagramm zeichnen {span2}{/span1}
+	Or install it	Oder installieren
+	Release	Version
+	Platforms	Plattformen
+	Text	Text
+	The window	Das Fenster
+	Connectors	Verbinder
+	Cross-functional flowcharts	Schwimmbahndiagramme
+	Drawing and editing	Zeichnen und Bearbeiten
+	Shapes and stencils	Formen und Schablonen
+	Files and formats	Dateien und Formate
+	The browser version	Die Browserversion
+	Follow the first guide {span1}	Der ersten Anleitung folgen {span1}
+	Price	Preis
+	{b1}Free{/b1}, no account	{b1}Kostenlos{/b1}, ohne Konto
+	License	Lizenz
+	MIT or Apache 2.0	MIT oder Apache 2.0
+	Draw your first diagram	Erstes Diagramm zeichnen
+	Business processes in BPMN	Geschäftsprozesse in BPMN
+	Open and save drawing files	Zeichnungsdateien öffnen und speichern
+	Work with .diacraft files	Mit .diacraft-Dateien arbeiten
+	Convert drawings from the command line	Zeichnungen auf der Befehlszeile umwandeln
+	Draw with an AI agent	Mit einem KI-Agenten zeichnen
+	Saves	Speichert
+	Next	Weiter
+	Automation	Automatisierung
+	Terminal	Terminal
+site	Translated with AI; corrections welcome	Mit KI übersetzt; Korrekturen willkommen
+site	Languages	Sprachen
+site	The English page has changed since this translation.	Die englische Seite hat sich seit dieser Übersetzung geändert.
+site	Older versions are listed in English.	Ältere Versionen sind auf Englisch aufgeführt.
+help	Guides	Anleitungen
+help	Help	Hilfe
+help	Drawing guides	Anleitungen zum Zeichnen
+help	Start here	Hier beginnen
+help	Read	Lesen
+help	On this page	Auf dieser Seite
+help	{n} of {count}	{n} von {count}
+help	Next guide · {n} of {count}	Nächste Anleitung · {n} von {count}
+help	You have read all {all}	Sie haben alle {all} gelesen
+help	Download DiaCraft	DiaCraft herunterladen
+help	More guides	Weitere Anleitungen
+help	Overview	Übersicht
+help	All guides	Alle Anleitungen
+help	{pc}, or {mac} on a Mac	{pc}, auf einem Mac {mac}
+help	{mac} on a Mac	{mac} auf einem Mac
+help	What each drawing can be saved as	Als was sich jede Zeichnung speichern lässt
+help	Exit statuses	Beendigungsstatus
+help	The entries of a .diacraft file	Die Einträge einer .diacraft-Datei
+help	The shape of {stencil}	Die Form der Schablone {stencil}
+help	The {count} shapes of {stencil}	Die {count} Formen der Schablone {stencil}
+help	Terminal	Terminal
+help	MCP client settings	Einstellungen für den MCP-Client
+help	Page moved	Seite umgezogen
+help	This page has moved to {title}.	Diese Seite steht jetzt unter {title}.
+help	What's New	Neuigkeiten
+help	The release notes of DiaCraft {version} and of the versions before it.	Die Versionshinweise zu DiaCraft {version} und zu den Versionen davor.
+help	what's new, new, release, release notes, changes, changelog, version, update, updated	neuigkeiten, neu, release, versionshinweise, änderungen, changelog, version, update, aktualisiert
+help	These are the notes of DiaCraft {version} and of the releases before it. [All release notes](https://diacraft.dev/changelog) are on the website.	Das sind die Versionshinweise zu DiaCraft {version} und zu den Versionen davor. [Alle Versionshinweise](https://diacraft.dev/changelog) stehen auf der Website.

@@ -3,32 +3,40 @@
 //!
 //! The rows: before anything is typed, the five commands last run from search, newest first, then up to five recent drawings;
 //! with words typed, at most five commands ([`diacraft_help::rank`] over [`super::candidates`]: every word the start of a word of the
-//! label, the place or a keyword), then Search help for "words", then the recent drawings whose names hold every word. A command that
+//! label, the place or a keyword, or, when nothing matches so, one small typo from it), then Search help for "words", then the recent
+//! drawings whose names hold every word. A command that
 //! cannot run now is listed greyed with the engine's reason, and nothing of the drawing is listed. The keys, a menu row's side list and a
 //! split button's row are of the spec. Opening the box keeps the selection and an open text edit, with its
 //! characters selected, so that a text command run from the box applies to them and the edit goes on.
 
+mod outcome;
+mod ranking;
+mod row;
 mod view;
 
 use egui::{Context, EventFilter, Id, Key, Modifiers, Pos2, Rect};
 use serde_json::{Map, Value, json};
 
+use self::outcome::{asks_for_a_file, greyed_reason, say_unseen, seen};
+use self::ranking::Ranking;
+use self::row::Row;
 use super::candidates::{self, What};
 use crate::app::DiacraftApp;
 use crate::commands::bad;
 use crate::ribbon::controls::{ctl_enabled, reason_of};
 use crate::ribbon::keytips::Target as KeyTarget;
 use crate::ribbon::spec::{Body, Ctl, Kind};
+use crate::window::i18n::{RIBBON_TAB, ribbon_label, ribbon_label_in};
 use crate::window::icons::{Base, Icon};
 use crate::window::sentence::capitalised;
 use diacraft_engine::file_access::{Access, Refusal, ScopeHandle};
 use diacraft_engine::prefs::recent::{folder_text, name_text};
 use diacraft_engine::{EngineError, Result, shown};
-use diacraft_help::fold::{Casing, cut_query};
+use diacraft_help::fold::cut_query;
 use diacraft_help::nav::next_row;
-use diacraft_help::rank::{Candidate as Ranked, rank};
 use diacraft_help::tables::{MapTarget, Place};
-use diacraft_help::{MAX_COMMAND_ROWS, MAX_DRAWING_ROWS, MAX_QUERY_CHARS};
+use diacraft_help::{MAX_DRAWING_ROWS, MAX_QUERY_CHARS};
+use diacraft_i18n::{n_, tl};
 
 /// The most commands the empty box lists, and the most the person's settings keep.
 pub(crate) const MAX_RECENT_COMMANDS: usize = 5;
@@ -37,16 +45,13 @@ const MAX_ID_BYTES: usize = 64;
 /// The most characters of a drawing's folder a row holds.
 const FOLDER_CHARS: usize = 160;
 /// The line of an empty list with nothing recent.
-pub(crate) const NOTHING_RECENT: &str = "Type to find a command or help";
+pub(crate) const NOTHING_RECENT: &str = n_!("Type to find a command or help");
 
 /// The window command whose parameter failures these are.
 const ID: &str = "window.search";
 
 /// How many frames a row waits to be drawn in its tab before the drop is given up.
 const DROP_FRAMES: u32 = 3;
-
-/// The commands a program cannot run from a row, since they ask a person for a file.
-const ASKS_FOR_A_FILE: [&str; 4] = ["file.export", "orgchart.import", "window.insertPicture", "shapes.openStencil"];
 
 /// The kind of a row, as a program and a screen reader are told it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -65,20 +70,6 @@ enum RowTarget {
     /// Help's own search for these words.
     Help(String),
     Drawing(String),
-}
-
-#[derive(Clone)]
-struct Row {
-    kind: RowKind,
-    label: String,
-    place: String,
-    id: String,
-    enabled: bool,
-    reason: Option<String>,
-    about: Option<&'static str>,
-    key: Option<String>,
-    icon: Option<Icon>,
-    target: RowTarget,
 }
 
 /// A menu's list open at the side: the control whose items it shows, and the item reached.
@@ -138,8 +129,8 @@ pub(crate) struct SearchState {
     covers: Option<Rect>,
     /// Where the lists were last drawn.
     lists: Vec<Rect>,
-    /// The candidates found for the words typed and the commands run last, so that they are ranked once, not once a frame.
-    ranked: Option<(String, Vec<String>, Vec<usize>)>,
+    /// The candidates found for the words typed, the commands run last and the language, so that they are ranked once, not once a frame.
+    ranked: Option<Ranking>,
     drop: Option<DropWait>,
     /// Collapsed or narrow when last drawn.
     compact: bool,
@@ -197,31 +188,30 @@ impl DiacraftApp {
             let ctx = ctx?;
             crate::commands::shortcuts::key_for(ctx.os(), self.in_browser(), command, args).map(|key| super::links::key_text(ctx, key))
         };
-        let (kind, enabled, reason, key, icon, label) = match candidate.what {
+        let (kind, enabled, why, key, icon, label) = match candidate.what {
             What::Control { ctl, .. } => {
                 let kind = if drops(ctl) || side_menu(ctl) { RowKind::Menu } else { RowKind::Command };
                 let enabled = ctl_enabled(self, ctl);
-                let reason = if enabled { None } else { reason_of(self, ctl).map(|r| capitalised(&r)) };
+                let why = (!enabled).then(|| reason_of(self, ctl).unwrap_or_else(|| outcome::NOT_YET.to_owned()));
                 let key = ctl.command.and_then(|command| os_key(command, ctl.args));
-                let label = if ctl.command == Some("format.paper") { self.paper_caption() } else { candidate.label };
-                (kind, enabled, reason, key, Some(ctl.icon), label.to_owned())
+                let label = if ctl.command == Some("format.paper") { ribbon_label(self.paper_caption()) } else { candidate.caption() };
+                (kind, enabled, why, key, Some(ctl.icon), label.to_owned())
             }
             What::Command(id) => {
                 let verdict = self
                     .command_enabled(id)
                     .and_then(|()| if id == "file.save" && !self.can_save() { Err("there is nothing to save to".to_owned()) } else { Ok(()) });
-                let reason = verdict.as_ref().err().map(|r| capitalised(r));
-                (RowKind::Command, verdict.is_ok(), reason, os_key(id, ""), None, candidate.label.to_owned())
+                (RowKind::Command, verdict.is_ok(), verdict.err(), os_key(id, ""), None, candidate.caption().to_owned())
             }
         };
         Some(Row {
             kind,
             label,
-            place: candidate.place.join(" \u{203a} "),
+            place: candidate.place_shown().join(" \u{203a} "),
             id: candidate.id.to_owned(),
             enabled,
-            reason,
-            about: candidate.description,
+            why,
+            about: candidate.about(),
             key,
             icon,
             target: RowTarget::Candidate(index),
@@ -240,7 +230,7 @@ impl DiacraftApp {
                 place: shown(&folder_text(&entry.path, home), FOLDER_CHARS),
                 id: entry.path.clone(),
                 enabled: true,
-                reason: None,
+                why: None,
                 about: None,
                 key: None,
                 icon: Some(Icon::of(Base::Page)),
@@ -263,14 +253,7 @@ impl DiacraftApp {
                 }
             }
         } else {
-            let found = match &self.ui.search.ranked {
-                Some((of, run, found)) if *of == words && *run == recent => found.clone(),
-                _ => {
-                    let found = ranked(&words, &recent);
-                    self.ui.search.ranked = Some((words.clone(), recent.clone(), found.clone()));
-                    found
-                }
-            };
+            let found = Ranking::of(&mut self.ui.search.ranked, &words, &recent).to_vec();
             for index in found {
                 if let Some(row) = self.candidate_row(ctx, index) {
                     rows.push(row);
@@ -279,11 +262,11 @@ impl DiacraftApp {
             let words = cut_query(&words, MAX_QUERY_CHARS).to_owned();
             rows.push(Row {
                 kind: RowKind::Help,
-                label: format!("Search help for \"{words}\""),
+                label: tl!("Search help for \"{words}\"").replace("{words}", &words),
                 place: String::new(),
                 id: "help".to_owned(),
                 enabled: true,
-                reason: None,
+                why: None,
                 about: None,
                 key: None,
                 icon: Some(Icon::of(Base::Help)),
@@ -483,12 +466,14 @@ impl DiacraftApp {
             _ => json!({}),
         };
         if let Err(e) = self.execute("window.help", &params) {
-            self.set_notice(&e.to_string());
+            self.say_failure(&e);
         }
     }
 
     fn activate(&mut self, ctx: &Context, row: Row, how: How) {
         if !row.enabled {
+            // It runs nothing and the list stays: the status bar says why.
+            self.set_notice(row.said().as_deref().unwrap_or_default());
             return;
         }
         match row.target {
@@ -506,13 +491,13 @@ impl DiacraftApp {
                             self.run_search_control(ctx, ctl, candidate.id);
                         }
                     }
-                    What::Command(id) => self.run_search_command(ctx, id, how),
+                    What::Command(id) => self.run_search_command(ctx, id, candidate.caption(), how),
                 }
             }
             RowTarget::Help(words) => {
                 self.search_leave();
                 if let Err(e) = self.execute("window.help", &json!({"search": words})) {
-                    self.set_notice(&e.to_string());
+                    self.say_failure(&e);
                 }
             }
             RowTarget::Drawing(path) => {
@@ -535,6 +520,7 @@ impl DiacraftApp {
     /// A row of a side list was chosen.
     fn activate_item(&mut self, ctx: &Context, item: &'static Ctl, how: How) {
         if !ctl_enabled(self, item) {
+            self.set_notice(&greyed_reason(self, item));
             return;
         }
         let found = candidates::all().iter().find(|c| matches!(c.what, What::Control { ctl, .. } if std::ptr::eq(ctl, item)));
@@ -559,44 +545,45 @@ impl DiacraftApp {
         if ctl.command.is_some_and(|c| !c.starts_with("file.")) {
             self.ui.backstage = None;
         }
+        let before = seen(self);
         self.run_ribbon_command(ctx, ctl);
+        say_unseen(self, &before, ctl.command.unwrap_or_default(), ctl.caption());
     }
 
-    fn run_search_command(&mut self, ctx: &Context, id: &'static str, how: How) {
+    fn run_search_command(&mut self, ctx: &Context, id: &'static str, name: &str, how: How) {
         let program = how == How::Program;
         self.note_search_run(id);
         self.search_leave();
         if !id.starts_with("file.") && id != "window.openView" {
             self.ui.backstage = None;
         }
+        let before = seen(self);
         match id {
             "file.new" => self.ask_then(ctx, crate::files::save::Then::New),
-            // A program's run asks no dialog: the engine says what it needs.
-            "file.save" | "file.save_as" if program => {
-                if let Err(e) = self.execute(id, &json!({})) {
-                    self.set_notice(&e.to_string());
-                }
-            }
-            "file.save" => self.save(ctx),
-            "file.save_as" => self.save_as(ctx),
+            // A program's run opens no dialog and asks nothing: the command says what it needs, or what it would lose.
+            "file.save" if !program => self.save(ctx),
+            "file.save_as" if !program => self.save_as(ctx),
+            "window.closeDrawing" if !program => self.close_front_drawing(ctx),
             "file.print" => self.open_print_view(),
             "window.openView" if self.browser_files() => self.pick_and_open(ctx),
             _ => {
                 if let Err(e) = self.execute(id, &json!({})) {
-                    self.set_notice(&e.to_string());
+                    self.say_failure(&e);
                 }
             }
         }
+        say_unseen(self, &before, id, name);
     }
 
     /// A gallery, or a menu the window makes, opens its tab and drops there: the ribbon's own KeyTips press it, once it is drawn.
     fn search_drop(&mut self, tab: &'static crate::ribbon::spec::Tab, group: &'static str, ctl: &'static Ctl) {
         if !crate::ribbon::spec::visible_tabs(self.tab_context()).iter().any(|t| t.id == tab.id) {
-            self.set_notice(&format!("{} is on the {} tab, which is not showing now.", ctl.label, tab.label));
+            let said = tl!("{name} is on the {tab} tab, which is not showing now.").replace("{name}", ctl.caption());
+            self.set_notice(&said.replace("{tab}", ribbon_label_in(RIBBON_TAB, tab.label)));
             return;
         }
         if let Err(e) = self.execute("window.tab", &json!({"tab": tab.label})) {
-            self.set_notice(&e.to_string());
+            self.say_failure(&e);
             return;
         }
         self.ui.search.drop = Some(DropWait { tab: tab.label, group, ctl: ctl.id, frames: 0 });
@@ -656,8 +643,9 @@ impl DiacraftApp {
         let rows = readable(self.search_rows(ctx.as_ref()));
         let Some(n) = run else { return Ok(self.search_answer(&rows)) };
         let Some(row) = rows.get(n).cloned() else { return Err(bad(ID, format!("there is no row {n}: the list has {}", rows.len()))) };
-        if let Some(reason) = if row.enabled { asks_for_a_file(&row) } else { Some(row.reason.as_deref().unwrap_or("it cannot run now")) } {
-            return Err(EngineError::Disabled { cmd: "window.search".to_owned(), reason: reason.to_owned() });
+        let cannot = || row.reason().unwrap_or_else(|| "it cannot run now".to_owned());
+        if let Some(reason) = if row.enabled { asks_for_a_file(&row).map(str::to_owned) } else { Some(cannot()) } {
+            return Err(EngineError::Disabled { cmd: "window.search".to_owned(), reason });
         }
         let Some(ctx) = ctx else { return Err(bad(ID, "the window has drawn no frame yet")) };
         let answer = self.search_answer(&rows);
@@ -675,7 +663,7 @@ impl DiacraftApp {
                     "place": r.place,
                     "id": r.id,
                     "enabled": r.enabled,
-                    "reason": r.reason,
+                    "reason": r.reason(),
                     "key": r.key,
                 })
             })
@@ -731,15 +719,6 @@ fn readable(rows: Vec<Row>) -> Vec<Row> {
         .collect()
 }
 
-fn asks_for_a_file(row: &Row) -> Option<&'static str> {
-    let RowTarget::Candidate(index) = row.target else { return None };
-    (match candidates::all().get(index)?.what {
-        What::Command(id) => ASKS_FOR_A_FILE.contains(&id),
-        What::Control { ctl: c, .. } => !drops(c) && !(side_menu(c) && c.kind == Kind::Menu) && ASKS_FOR_A_FILE.contains(&c.command.unwrap_or("")),
-    })
-    .then_some("That row asks for a file: run its command with a path.")
-}
-
 /// A menu that opens a list at the side: not a gallery, a palette, a box or a list the window makes, which are dropped in their tab.
 fn side_menu(ctl: &Ctl) -> bool {
     !drops(ctl) && matches!(ctl.kind, Kind::Menu | Kind::Split) && !ctl.items.is_empty()
@@ -753,24 +732,6 @@ fn drops(ctl: &Ctl) -> bool {
 /// The rows of a menu, without its headings.
 fn items(ctl: &'static Ctl) -> impl Iterator<Item = &'static Ctl> {
     ctl.items.iter().filter(|item| item.kind != Kind::Heading)
-}
-
-/// The candidates that match `words`, best first: at most the rows of the list.
-fn ranked(words: &str, recent: &[String]) -> Vec<usize> {
-    let all = candidates::all();
-    let ranked: Vec<Ranked<'_>> = all
-        .iter()
-        .enumerate()
-        .map(|(n, c)| Ranked {
-            label: c.label,
-            place: &c.place,
-            keywords: &c.keywords,
-            english: None,
-            order: u32::try_from(n).unwrap_or(u32::MAX),
-            recent: recent.iter().position(|id| id == c.id).and_then(|p| u32::try_from(p).ok()),
-        })
-        .collect();
-    rank(words, &ranked, Casing::Standard, MAX_COMMAND_ROWS).into_iter().map(|hit| hit.index).collect()
 }
 
 #[cfg(test)]

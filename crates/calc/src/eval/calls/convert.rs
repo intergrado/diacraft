@@ -12,9 +12,11 @@ use std::sync::Arc;
 use diacraft_formula::Expr;
 use diacraft_units::{Quantity, Unit};
 
+use crate::eval::calls::registry::Spelling;
+use crate::eval::reading::spelling::one_number;
 use crate::eval::values::ops::Operand;
 use crate::eval::values::store::encode;
-use crate::eval::values::strnum::{format_number_digits, read_quantity};
+use crate::eval::values::strnum::format_number_digits;
 use crate::eval::values::value::{CellError, Value};
 use crate::eval::{Env, Evaluator};
 use crate::functions::picture::{Locale, date_string};
@@ -41,21 +43,41 @@ enum Unreadable {
 }
 
 impl Evaluator<'_, '_> {
-    /// A string as a formula, worked out on the context's sheet: `None` for a string that is not one (it does not parse). The
-    /// evaluation is one level deeper, so a string that reads itself ends (`MAX_STRING_FORMULA_DEPTH`).
+    /// A string as a formula, worked out on the context's sheet: `None` for a string that is not one (it does not parse). It is asked for a number, a truth or a colour, so a text it comes to
+    /// is read on, in the universal spelling (`spelling.rs`).
     pub(crate) fn eval_string_formula(&mut self, text: &str, env: &Env) -> Option<Value> {
+        self.universally(|ev| ev.eval_text_as_formula(text, env))
+    }
+
+    /// `work` in the universal spelling (`spelling.rs`), after which the spelling is the one of before.
+    pub(crate) fn universally<T>(&mut self, work: impl FnOnce(&mut Self) -> T) -> T {
+        let outer = std::mem::replace(&mut self.spelling, Spelling::Universal);
+        let done = work(self);
+        self.spelling = outer;
+        done
+    }
+
+    /// [`Evaluator::eval_string_formula`] in the spelling that holds, for a caller that hands on what it comes to.
+    pub(crate) fn eval_text_as_formula(&mut self, text: &str, env: &Env) -> Option<Value> {
+        let read = self.read_string_formula(text, env)?;
+        Some(read.map_or_else(|stopped| stopped, |(expr, inner)| self.eval(&expr, &inner)))
+    }
+
+    /// The expression that a string spells and the context to work it out in: `None` for a string that is not one, and an error where the budget does not reach for the parse. The
+    /// context is one level deeper, so a string that reads itself ends (`MAX_STRING_FORMULA_DEPTH`).
+    pub(crate) fn read_string_formula(&mut self, text: &str, env: &Env) -> Option<Result<(Expr, Env), Value>> {
         if env.string_depth >= MAX_STRING_FORMULA_DEPTH || text.len() > MAX_STRING_FORMULA_BYTES || text.trim().is_empty() {
             return None;
         }
         // The parse costs its length: 4 KB parsed again and again is what a step must not stand for.
         if !self.work(text.len()) {
-            return Some(Value::Error(LOOP_ERROR));
+            return Some(Err(Value::Error(LOOP_ERROR)));
         }
         let formula = diacraft_formula::parse(text);
         let expr: Expr = formula.ast.ok()?;
         let mut inner = env.clone();
         inner.string_depth += 1;
-        Some(self.eval(&expr, &inner))
+        Some(Ok((expr, inner)))
     }
 
     /// `vDoubleEx`: a number with its unit and dimension, or a currency with its code. A string is read as a number, or as the
@@ -81,7 +103,7 @@ impl Evaluator<'_, '_> {
         if s.is_empty() && unreadable == Unreadable::EmptyIsZero {
             return Ok(Operand::Num(Quantity::new(0.0, Unit::Unitless)));
         }
-        if let Some(q) = read_quantity(s) {
+        if let Some(q) = one_number(s, self.decimal_comma()) {
             return Ok(Operand::Num(q));
         }
         if let Some(inner) = self.eval_string_formula(s, env) {
@@ -147,7 +169,7 @@ impl Evaluator<'_, '_> {
         if s.trim().is_empty() {
             return Ok(false);
         }
-        if let Some(q) = read_quantity(s) {
+        if let Some(q) = one_number(s, self.decimal_comma()) {
             return Ok(q.stored != 0.0);
         }
         match self.eval_string_formula(s, env) {
@@ -163,11 +185,14 @@ impl Evaluator<'_, '_> {
     }
 
     /// `vString`: a string stays; a number is its digits, with the unit's mark straight after when
-    /// it has one, in the number shown in that unit; a Boolean is `TRUE` or `FALSE`.
+    /// it has one, in the number shown in that unit, with the decimal mark of the spelling that holds (`spelling.rs`); a Boolean is `TRUE` or `FALSE`.
     pub(crate) fn read_text(&mut self, v: &Value) -> Result<Arc<str>, Value> {
         match v {
             Value::Text(s) => Ok(Arc::clone(s)),
-            Value::Number(q) => Ok(Arc::from(number_to_text(*q, crate::functions::text::locale(self, None)))),
+            Value::Number(q) => {
+                let marks = if self.spelling == Spelling::Universal { Locale::EN_US } else { crate::functions::text::locale(self, None) };
+                Ok(Arc::from(number_to_text(*q, marks)))
+            }
             Value::Bool(b) => Ok(Arc::from(if *b { "TRUE" } else { "FALSE" })),
             // `vString` does not list a currency (`unknown`): project rule, the form `V` holds.
             // A colour joined to text reads as `RGB(r, g, b)`.

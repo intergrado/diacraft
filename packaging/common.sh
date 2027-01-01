@@ -138,7 +138,7 @@ package_version() { # package_version NAME
 # The CPU a Linux or Windows program was built for, read from its own header, and not guessed from the machine that runs the script: x86_64 or arm64. The name of a
 # download says what is in it, so a program of the other kind (or a file that is no program) stops the script.
 hex_bytes() { # hex_bytes FILE OFFSET COUNT: COUNT bytes of FILE from OFFSET, as hex digits with no spaces
-    od -An -tx1 -j "$2" -N "$3" "$1" | tr -d ' \n'
+    PATH="/usr/bin:$PATH" od -An -tx1 -j "$2" -N "$3" "$1" | tr -d ' \n'
 }
 binary_arch() { # binary_arch linux|windows FILE
     local machine

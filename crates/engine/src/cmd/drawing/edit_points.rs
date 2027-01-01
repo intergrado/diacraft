@@ -15,13 +15,12 @@ use crate::draw::{self, Problem};
 use crate::error::{Result, bad};
 use crate::undo_label;
 
-/// How far from an outline a place may be to be on it, and how far from a chord a control point may be to make the segment straight, in paper inches.
+/// How far from an outline a place may be to be on it, in paper inches.
 const DEFAULT_REACH: f64 = 0.05;
 
 /// The farthest reach a call may give, in paper inches.
 const MOST_REACH: f64 = 10.0;
 
-#[expect(clippy::too_many_lines, reason = "command table")]
 pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
     vec![
         cmd!(
@@ -42,8 +41,8 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
             "id: whole number, the shape; \
              section: whole number, the IX of its Geometry section (0 for the first); \
              row: whole number. It is the IX of the row whose vertex moves; \
-             x: number, inches from the page's left edge, where the vertex goes; \
-             y: number, inches from the page's bottom edge; \
+             point: whole number, optional. It moves a control point instead of the vertex, from 1: an inner point of a NURBSTo row, or an end of an axis of an Ellipse row (1 and 3 the first axis, 2 and 4 the second), whose other axis stays square to it; \
+             x: number, inches from the page's left edge, where the vertex or the point goes; y: number, inches from the page's bottom edge; \
              page: whole number, optional. The id of the page (default: the first page with the shape)",
             has_document,
             move_command
@@ -84,7 +83,6 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
              row: whole number. It is the IX of the row that ends the segment, a LineTo, ArcTo or EllipticalArcTo row; \
              x: number, inches from the page's left edge. It is the place the segment passes through (its control point); \
              y: number, inches from the page's bottom edge; \
-             reach: number, optional, more than 0 and at most 10 inches (default 0.05). A place this near the chord makes the segment a LineTo; \
              page: whole number, optional, the id of the page (default: the first page with the shape)",
             has_document,
             bend_command
@@ -175,6 +173,9 @@ fn listing_json(listing: &Listing) -> Value {
                         if let Some(control) = row.control {
                             map.insert("control".to_owned(), point(control));
                         }
+                        if !row.points.is_empty() {
+                            map.insert("points".to_owned(), Value::Array(row.points.iter().copied().map(point).collect()));
+                        }
                         if let Some(reason) = &row.reason {
                             map.insert("reason".to_owned(), json!(reason));
                         }
@@ -196,7 +197,7 @@ fn listing_json(listing: &Listing) -> Value {
     out
 }
 
-/// Lists the points of a shape → `{page, id, editable, reason?, cut, sections: [{section, closed, no_show, rows: [{row, kind, x, y, control?, editable, reason?, ellipse?}]}]}`.
+/// Lists the points of a shape → `{page, id, editable, reason?, cut, sections: [{section, closed, no_show, rows: [{row, kind, x, y, control?, points?, editable, reason?, ellipse?}]}]}`.
 fn vertices_command(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "shape.vertices";
     let id = required_u32(p, "id", ID)?;
@@ -206,14 +207,18 @@ fn vertices_command(s: &mut Session, p: &Value) -> Result<Value> {
     Ok(listing_json(&listing))
 }
 
-/// Moves a vertex → `{page, id, section, row, rows, width, height, changed}`.
+/// Moves a vertex, or with `point` a control point → `{page, id, section, row, rows, width, height, changed}`.
 fn move_command(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "shape.vertex_move";
     let id = required_u32(p, "id", ID)?;
     let (section, row) = (required_u32(p, "section", ID)?, required_u32(p, "row", ID)?);
     let (page, k) = page_and_scale(s, p, id, ID)?;
     let to = place_of(p, ID, k)?;
-    let done = edited(s, ID, undo_label::MOVE_VERTEX, (page, id), |doc| vertices::move_vertex(doc, page, id, section, row, to))?;
+    let point = optional_whole(p, "point", ID)?;
+    let done = edited(s, ID, undo_label::EDIT_SEGMENT, (page, id), |doc| match point {
+        Some(point) => vertices::move_point(doc, page, id, section, row, point, to),
+        None => vertices::move_vertex(doc, page, id, section, row, to),
+    })?;
     Ok(answer(page, id, Some(row), &done, k))
 }
 
@@ -244,8 +249,8 @@ fn bend_command(s: &mut Session, p: &Value) -> Result<Value> {
     let id = required_u32(p, "id", ID)?;
     let (section, row) = (required_u32(p, "section", ID)?, required_u32(p, "row", ID)?);
     let (page, k) = page_and_scale(s, p, id, ID)?;
-    let (to, reach) = (place_of(p, ID, k)?, reach_of(p, ID, k)?);
-    let done = edited(s, ID, undo_label::CHANGE_SEGMENT, (page, id), |doc| vertices::bend_segment(doc, page, id, section, row, to, reach))?;
+    let to = place_of(p, ID, k)?;
+    let done = edited(s, ID, undo_label::EDIT_SEGMENT, (page, id), |doc| vertices::bend_segment(doc, page, id, section, row, to))?;
     Ok(answer(page, id, Some(row), &done, k))
 }
 
@@ -256,7 +261,8 @@ fn eccentricity_command(s: &mut Session, p: &Value) -> Result<Value> {
     let (section, row) = (required_u32(p, "section", ID)?, required_u32(p, "row", ID)?);
     let (angle, ratio) = (required_number(p, "angle", ID)?, required_number(p, "ratio", ID)?);
     let (page, k) = page_and_scale(s, p, id, ID)?;
-    let done =
-        edited(s, ID, undo_label::CHANGE_ARC, (page, id), |doc| vertices::set_eccentricity(doc, page, id, section, row, angle.to_radians(), ratio))?;
+    let done = edited(s, ID, undo_label::EDIT_SEGMENT, (page, id), |doc| {
+        vertices::set_eccentricity(doc, page, id, section, row, angle.to_radians(), ratio)
+    })?;
     Ok(answer(page, id, Some(row), &done, k))
 }

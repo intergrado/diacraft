@@ -3,7 +3,12 @@
 
 #![allow(clippy::approx_constant, reason = "the spec's own rounded numbers, transcribed as it writes them")]
 
-use super::super::tables::{D91, D92, D93, D94, D95, D96, D97, D98, D99, D100, FIGURE, MASTER_NAMES};
+use super::super::tables::{
+    BRINGS_IN_CAPILLARY_TUBE, BRINGS_IN_DATA, BRINGS_IN_ELECTRIC, BRINGS_IN_ELECTRIC_2, BRINGS_IN_ELECTRIC_3, BRINGS_IN_ELECTRIC_BINARY,
+    BRINGS_IN_ELECTRIC_BINARY_2, BRINGS_IN_ELECTROMAGNETIC, BRINGS_IN_ELECTROMAGNETIC_2, BRINGS_IN_HEAT_TRACE, BRINGS_IN_HEATED_COOLED,
+    BRINGS_IN_HYDRAULIC, BRINGS_IN_HYDRAULIC_2, BRINGS_IN_MECHANICAL, BRINGS_IN_MECHANICAL_2, BRINGS_IN_PNEUMATIC, BRINGS_IN_PNEUMATIC_2,
+    BRINGS_IN_PNEUMATIC_BINARY, BRINGS_IN_SIGNAL, D91, D92, D93, D94, D95, D96, D97, D98, D99, D100, FIGURE, MASTER_NAMES,
+};
 use crate::stencil::look::{ConnectorLook, LineEnd};
 use crate::stencil::{MasterSpec, More, Outline, names, pt};
 
@@ -334,7 +339,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 69] = [
         identity: (992, 32),
         outline: Outline::Connector(ConnectorLook { pattern: 1, weight_pt: Some(0.24), ..ConnectorLook::plain(LineEnd::None, LineEnd::None) }),
         points: &[],
-        more: &More::NONE,
+        more: &BRINGS_IN_SIGNAL,
     },
     MasterSpec {
         id: "pe-instruments.data",
@@ -344,7 +349,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 69] = [
         identity: (992, 33),
         outline: Outline::Connector(ConnectorLook { pattern: 1, weight_pt: Some(0.75), ..ConnectorLook::plain(LineEnd::None, LineEnd::None) }),
         points: &[],
-        more: &More::NONE,
+        more: &BRINGS_IN_DATA,
     },
     MasterSpec {
         id: "pe-instruments.pneumatic",
@@ -354,7 +359,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 69] = [
         identity: (992, 34),
         outline: Outline::Connector(ConnectorLook { pattern: 1, weight_pt: Some(0.75), ..ConnectorLook::plain(LineEnd::None, LineEnd::None) }),
         points: &[],
-        more: &More::NONE,
+        more: &BRINGS_IN_PNEUMATIC,
     },
     MasterSpec {
         id: "pe-instruments.pneumatic-2",
@@ -364,7 +369,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 69] = [
         identity: (992, 35),
         outline: Outline::Connector(ConnectorLook { pattern: 1, weight_pt: Some(0.75), ..ConnectorLook::plain(LineEnd::None, LineEnd::None) }),
         points: &[],
-        more: &More::NONE,
+        more: &BRINGS_IN_PNEUMATIC_2,
     },
     MasterSpec {
         id: "pe-instruments.pneumatic-binary",
@@ -374,7 +379,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 69] = [
         identity: (992, 36),
         outline: Outline::Connector(ConnectorLook { pattern: 1, weight_pt: Some(0.75), ..ConnectorLook::plain(LineEnd::None, LineEnd::None) }),
         points: &[],
-        more: &More::NONE,
+        more: &BRINGS_IN_PNEUMATIC_BINARY,
     },
     MasterSpec {
         id: "pe-instruments.electric",
@@ -384,7 +389,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 69] = [
         identity: (992, 37),
         outline: Outline::Connector(ConnectorLook { pattern: 1, weight_pt: Some(0.75), ..ConnectorLook::plain(LineEnd::None, LineEnd::None) }),
         points: &[],
-        more: &More::NONE,
+        more: &BRINGS_IN_ELECTRIC,
     },
     MasterSpec {
         id: "pe-instruments.electric-2",
@@ -394,7 +399,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 69] = [
         identity: (992, 38),
         outline: Outline::Connector(ConnectorLook { pattern: 1, weight_pt: Some(0.75), ..ConnectorLook::plain(LineEnd::None, LineEnd::None) }),
         points: &[],
-        more: &More::NONE,
+        more: &BRINGS_IN_ELECTRIC_2,
     },
     MasterSpec {
         id: "pe-instruments.electric-3",
@@ -404,7 +409,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 69] = [
         identity: (992, 39),
         outline: Outline::Connector(ConnectorLook { pattern: 1, weight_pt: Some(0.24), ..ConnectorLook::plain(LineEnd::None, LineEnd::None) }),
         points: &[],
-        more: &More::NONE,
+        more: &BRINGS_IN_ELECTRIC_3,
     },
     MasterSpec {
         id: "pe-instruments.electric-binary",
@@ -414,7 +419,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 69] = [
         identity: (992, 40),
         outline: Outline::Connector(ConnectorLook { pattern: 1, weight_pt: Some(0.75), ..ConnectorLook::plain(LineEnd::None, LineEnd::None) }),
         points: &[],
-        more: &More::NONE,
+        more: &BRINGS_IN_ELECTRIC_BINARY,
     },
     MasterSpec {
         id: "pe-instruments.electric-binary-2",
@@ -424,7 +429,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 69] = [
         identity: (992, 41),
         outline: Outline::Connector(ConnectorLook { pattern: 1, weight_pt: Some(0.24), ..ConnectorLook::plain(LineEnd::None, LineEnd::None) }),
         points: &[],
-        more: &More::NONE,
+        more: &BRINGS_IN_ELECTRIC_BINARY_2,
     },
     MasterSpec {
         id: "pe-instruments.capillary-tube",
@@ -434,7 +439,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 69] = [
         identity: (992, 42),
         outline: Outline::Connector(ConnectorLook { pattern: 1, weight_pt: Some(0.75), ..ConnectorLook::plain(LineEnd::None, LineEnd::None) }),
         points: &[],
-        more: &More::NONE,
+        more: &BRINGS_IN_CAPILLARY_TUBE,
     },
     MasterSpec {
         id: "pe-instruments.hydraulic",
@@ -444,7 +449,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 69] = [
         identity: (992, 43),
         outline: Outline::Connector(ConnectorLook { pattern: 1, weight_pt: Some(0.75), ..ConnectorLook::plain(LineEnd::None, LineEnd::None) }),
         points: &[],
-        more: &More::NONE,
+        more: &BRINGS_IN_HYDRAULIC,
     },
     MasterSpec {
         id: "pe-instruments.hydraulic-2",
@@ -454,7 +459,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 69] = [
         identity: (992, 44),
         outline: Outline::Connector(ConnectorLook { pattern: 1, weight_pt: Some(0.75), ..ConnectorLook::plain(LineEnd::None, LineEnd::None) }),
         points: &[],
-        more: &More::NONE,
+        more: &BRINGS_IN_HYDRAULIC_2,
     },
     MasterSpec {
         id: "pe-instruments.electromagnetic",
@@ -464,7 +469,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 69] = [
         identity: (992, 45),
         outline: Outline::Connector(ConnectorLook { pattern: 1, weight_pt: Some(0.75), ..ConnectorLook::plain(LineEnd::None, LineEnd::None) }),
         points: &[],
-        more: &More::NONE,
+        more: &BRINGS_IN_ELECTROMAGNETIC,
     },
     MasterSpec {
         id: "pe-instruments.electromagnetic-2",
@@ -474,7 +479,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 69] = [
         identity: (992, 46),
         outline: Outline::Connector(ConnectorLook { pattern: 1, weight_pt: Some(0.75), ..ConnectorLook::plain(LineEnd::None, LineEnd::None) }),
         points: &[],
-        more: &More::NONE,
+        more: &BRINGS_IN_ELECTROMAGNETIC_2,
     },
     MasterSpec {
         id: "pe-instruments.heated-cooled",
@@ -484,7 +489,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 69] = [
         identity: (992, 47),
         outline: Outline::Connector(ConnectorLook { pattern: 1, weight_pt: Some(0.75), ..ConnectorLook::plain(LineEnd::None, LineEnd::None) }),
         points: &[],
-        more: &More::NONE,
+        more: &BRINGS_IN_HEATED_COOLED,
     },
     MasterSpec {
         id: "pe-instruments.heat-trace",
@@ -494,7 +499,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 69] = [
         identity: (992, 48),
         outline: Outline::Connector(ConnectorLook { pattern: 1, weight_pt: Some(0.24), ..ConnectorLook::plain(LineEnd::None, LineEnd::None) }),
         points: &[],
-        more: &More::NONE,
+        more: &BRINGS_IN_HEAT_TRACE,
     },
     MasterSpec {
         id: "pe-instruments.mechanical",
@@ -504,7 +509,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 69] = [
         identity: (992, 49),
         outline: Outline::Connector(ConnectorLook { pattern: 1, weight_pt: Some(0.75), ..ConnectorLook::plain(LineEnd::None, LineEnd::None) }),
         points: &[],
-        more: &More::NONE,
+        more: &BRINGS_IN_MECHANICAL,
     },
     MasterSpec {
         id: "pe-instruments.mechanical-2",
@@ -514,7 +519,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 69] = [
         identity: (992, 50),
         outline: Outline::Connector(ConnectorLook { pattern: 1, weight_pt: Some(0.75), ..ConnectorLook::plain(LineEnd::None, LineEnd::None) }),
         points: &[],
-        more: &More::NONE,
+        more: &BRINGS_IN_MECHANICAL_2,
     },
     MasterSpec {
         id: "pe-instruments.pid-signal",

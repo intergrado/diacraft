@@ -1,12 +1,13 @@
 //! A pasted list of files (ours): Windows' `CF_HDROP` (a `DROPFILES` header and a list of paths), a `text/uri-list` or a macOS
 //! file URL, and a file manager's list that begins with `copy` or `cut`. **Local files only**: a `file:` address with no host or `localhost`, or a path from
 //! a drive or the root; a network address (`file://server/…`, `\\server\share`, any other scheme) is never resolved. The pictures among them are read as
-//! Insert, Pictures reads them (an SVG or an SVGZ file among them), at most [`MAX_FILES`] files, [`MAX_FILE_BYTES`] between the pictures; a drawing is named and not opened; what else there is
+//! Insert, Pictures reads them (an SVG or an SVGZ file among them), at most [`MAX_FILES`] files, [`MAX_FILE_BYTES`] between the pictures, a compressed one counted by what it unpacks to; a drawing is named and not opened; what else there is
 //! is left and counted.
 
 use std::path::{Path, PathBuf};
 
 use super::{Content, Kind, Picture, Read, content};
+use crate::draw::links::address_in;
 use crate::draw::pictures::{self, MAX_PICTURE_BYTES};
 
 /// The most files a pasted list names.
@@ -17,7 +18,7 @@ pub const MAX_FILE_BYTES: u64 = 128 * 1024 * 1024;
 pub(super) const MAX_LIST_BYTES: usize = 1024 * 1024;
 
 /// The file types of drawings, told by their names: they are not read.
-const DRAWINGS: [&str; 27] = [
+const DRAWINGS: [&str; 28] = [
     "diacraft",
     "diacraft-stencil",
     "diacraft-template",
@@ -43,6 +44,7 @@ const DRAWINGS: [&str; 27] = [
     "dot",
     "gv",
     "bpmn",
+    "xpdl",
     "mmd",
     "mermaid",
 ];
@@ -73,6 +75,33 @@ pub fn list_paths(kind: Kind, bytes: &[u8]) -> Result<(Vec<PathBuf>, usize), Str
     }
 }
 
+/// The address Paste as Hyperlink takes from a list of files: the full path of the first file the list names, as the system writes it, with no percent sequences. A
+/// network share's path is one too, for it is written and never opened, and a line of the list that is another address, a web page's or a network file's, is that address. `None` for a list
+/// that names nothing a link can hold. No file is looked at, and the length of the list does not count.
+pub(super) fn first_address(kind: Kind, bytes: &[u8]) -> Result<Option<String>, String> {
+    if kind == Kind::DropFiles {
+        let share = |name: &str| name.starts_with("\\\\");
+        return Ok(drop_names(bytes)?.into_iter().find(|name| is_local(name) || share(name)));
+    }
+    // A Mac's file named by reference, whose path could not be told, has no address that lasts.
+    let of_line = |line: &str| match local_path(line) {
+        Some(path) => path.to_str().filter(|path| !path.starts_with("/.file/id=")).map(str::to_owned),
+        None => address_in(line).map(str::to_owned),
+    };
+    Ok(uri_lines(list_text(bytes)?).find_map(of_line))
+}
+
+/// The text of a list of `file:` addresses.
+fn list_text(bytes: &[u8]) -> Result<&str, String> {
+    std::str::from_utf8(bytes).map_err(|_| "the list of files is not text".to_owned())
+}
+
+/// The addresses of a list, a line each: comments and a file manager's first line `copy` or `cut` left out.
+fn uri_lines(text: &str) -> impl Iterator<Item = &str> {
+    let lines = text.split(['\n', '\r', '\0']).map(str::trim).filter(|line| !line.is_empty());
+    lines.enumerate().filter(|(at, line)| !line.starts_with('#') && !(*at == 0 && matches!(*line, "copy" | "cut"))).map(|(_, line)| line)
+}
+
 /// `file:` addresses, a line each, comments and a file manager's first line `copy` or `cut` left out.
 pub(super) fn uri_list(bytes: &[u8]) -> Result<Read, String> {
     let (paths, refused) = uri_paths(bytes)?;
@@ -80,13 +109,9 @@ pub(super) fn uri_list(bytes: &[u8]) -> Result<Read, String> {
 }
 
 fn uri_paths(bytes: &[u8]) -> Result<(Vec<PathBuf>, usize), String> {
-    let text = std::str::from_utf8(bytes).map_err(|_| "the list of files is not text".to_owned())?;
     let mut paths = Vec::new();
     let mut refused = 0usize;
-    for (at, line) in text.split(['\n', '\r', '\0']).map(str::trim).filter(|l| !l.is_empty()).enumerate() {
-        if line.starts_with('#') || (at == 0 && (line == "copy" || line == "cut")) {
-            continue;
-        }
+    for line in uri_lines(list_text(bytes)?) {
         match local_path(line) {
             Some(path) => paths.push(path),
             None => refused = refused.saturating_add(1),
@@ -156,13 +181,14 @@ pub(super) fn drop_files(bytes: &[u8]) -> Result<Read, String> {
     read_all(paths, refused)
 }
 
-fn drop_paths(bytes: &[u8]) -> Result<(Vec<PathBuf>, usize), String> {
+/// The names a `DROPFILES` block lists, as they are written.
+fn drop_names(bytes: &[u8]) -> Result<Vec<String>, String> {
     let broken = || "the list of files on the clipboard is broken".to_owned();
     let number = |at: usize| bytes.get(at..at.checked_add(4)?).and_then(|b| <[u8; 4]>::try_from(b).ok()).map(u32::from_le_bytes);
     let start = number(0).and_then(|n| usize::try_from(n).ok()).filter(|n| *n >= 20).ok_or_else(broken)?;
     let wide = number(16).ok_or_else(broken)? != 0;
     let list = bytes.get(start..).ok_or_else(broken)?;
-    let names: Vec<String> = if wide {
+    let mut names: Vec<String> = if wide {
         let units: Vec<u16> = list.as_chunks::<2>().0.iter().map(|b| u16::from_le_bytes(*b)).collect();
         let end = units.windows(2).position(|w| w == [0, 0]).ok_or_else(broken)?;
         units.get(..end).unwrap_or_default().split(|u| *u == 0).map(String::from_utf16).collect::<Result<_, _>>().map_err(|_| broken())?
@@ -171,9 +197,14 @@ fn drop_paths(bytes: &[u8]) -> Result<(Vec<PathBuf>, usize), String> {
         // The bytes of a narrow list are the computer's code page: Western European, as a name's ASCII is in every one.
         list.get(..end).unwrap_or_default().split(|b| *b == 0).map(|name| name.iter().map(|b| super::text::windows_1252(*b)).collect()).collect()
     };
+    names.retain(|name| !name.is_empty());
+    Ok(names)
+}
+
+fn drop_paths(bytes: &[u8]) -> Result<(Vec<PathBuf>, usize), String> {
     let mut paths = Vec::new();
     let mut refused = 0usize;
-    for name in names.iter().filter(|n| !n.is_empty()) {
+    for name in &drop_names(bytes)? {
         if is_local(name) {
             paths.push(PathBuf::from(name));
         } else {
@@ -196,6 +227,15 @@ fn is_drawing(path: &Path) -> bool {
     path.extension().and_then(|e| e.to_str()).is_some_and(|e| DRAWINGS.iter().any(|d| e.eq_ignore_ascii_case(d)))
 }
 
+/// Adds `bytes` to the `total` a paste holds: a list past [`MAX_FILE_BYTES`] is refused whole.
+fn charge(total: &mut u64, bytes: u64) -> Result<(), String> {
+    *total = total.saturating_add(bytes);
+    if *total > MAX_FILE_BYTES {
+        return Err(format!("the pictures of the list are more than {} MiB between them", MAX_FILE_BYTES / (1024 * 1024)));
+    }
+    Ok(())
+}
+
 /// Reads the pictures of `paths` within the budgets, and says what was left.
 fn read_all(paths: Vec<PathBuf>, refused: usize) -> Result<Read, String> {
     let mut set = FileSet::default();
@@ -215,16 +255,15 @@ fn read_all(paths: Vec<PathBuf>, refused: usize) -> Result<Read, String> {
             others = others.saturating_add(1);
             continue;
         }
-        total = total.saturating_add(len);
-        if total > MAX_FILE_BYTES {
-            return Err(format!("the pictures of the list are more than {} MiB between them", MAX_FILE_BYTES / (1024 * 1024)));
-        }
+        charge(&mut total, len)?;
         let Ok(bytes) = crate::file::read_file(&path, MAX_PICTURE_BYTES) else {
             others = others.saturating_add(1);
             continue;
         };
         match pictures::read_picture(bytes) {
             Ok(taken) => {
+                // What a compressed file unpacks to is what is held, so that is charged too: small files that unpack to much are held to the same bytes.
+                charge(&mut total, (taken.bytes.len() as u64).saturating_sub(len))?;
                 let name = name_of(&path);
                 // A picture that is held and shown as a placeholder says why, as an insertion of it does, and so does a BMP whose every pixel is see-through.
                 if let Some(why) = &taken.note {

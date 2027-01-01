@@ -4,6 +4,8 @@
 use jiff::civil::{Date, Weekday};
 use jiff::{Span, ToSpan};
 
+use crate::local_time::Now;
+
 /// The day a serial counts from.
 const EPOCH: Date = Date::constant(1899, 12, 30);
 
@@ -68,7 +70,7 @@ pub(crate) fn date_of(serial: f64) -> Option<Date> {
 }
 
 /// The date `days` after `date` (before it when negative); `None` past the calendar or when `days` is too large for a span.
-pub fn add_days(date: Date, days: i64) -> Option<Date> {
+pub(crate) fn add_days(date: Date, days: i64) -> Option<Date> {
     date.checked_add(Span::new().try_days(days).ok()?).ok()
 }
 
@@ -123,9 +125,10 @@ pub(crate) fn week_start(date: Date, first: u8) -> Option<Date> {
     add_days(date, -i64::from(column(date, first)))
 }
 
-/// Today's date by the clock `now` gives (seconds since 1970, UTC); `None` with no clock.
-pub(crate) fn today(now: Option<i64>) -> Option<Date> {
-    let days = now?.div_euclid(86_400);
+/// Today's date where the session is, by the moment `now` gives; `None` with no clock.
+pub(crate) fn today(now: Option<&Now>) -> Option<Date> {
+    let now = now?;
+    let days = now.unix.checked_add(i64::from(now.utc_offset))?.div_euclid(86_400);
     add_days(Date::constant(1970, 1, 1), days)
 }
 

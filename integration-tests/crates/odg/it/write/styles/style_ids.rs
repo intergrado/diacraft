@@ -240,20 +240,21 @@ fn a_file_written_from_a_gapped_drawing_is_saved_into_edit_after_edit() {
     assert!(!third.edited, "and the file as it is read is no edit");
 }
 
-/// The file's own numbering is the place for a file that has no gap: a new style sheet whose `ID` is not the next place is the splice writer's old refusal.
+/// A new style sheet keeps its `ID` in a file whose own numbers are the places of its styles: its entry says the number, and the styles of the file keep theirs.
 #[test]
-fn a_file_with_no_gap_keeps_the_splice_writers_rule_for_a_new_style_sheet() {
+fn a_new_style_sheet_keeps_its_id_in_a_file_with_no_gap() {
     let doc = drawing(1, vec![style(1, "Normal", (0, 0, 0), "0.02")]);
     let o = open_bytes(saved(&doc));
-    let mut grown = o.doc.clone();
-    grown.styles.push(Arc::new(style(9, "Added", (0, 0, 0), "0.07")));
-    let Err(WriteError::Unsupported(words)) = real(&grown, &o.bytes, &o.index) else {
-        panic!("a new style sheet whose ID is not its place is refused for a file with none")
-    };
-    assert!(words.contains("a new style sheet that is not an empty common style"), "{words}");
-    let mut next = o.doc.clone();
-    next.styles.push(Arc::new(style(u32::try_from(next.styles.len()).unwrap(), "Added", (0, 0, 0), "0.07")));
-    assert!(real(&next, &o.bytes, &o.index).is_ok());
+    for id in [2, 9] {
+        let mut grown = o.doc.clone();
+        grown.styles.push(Arc::new(style(id, "Added", (0, 0, 0), "0.07")));
+        link_shape(&mut grown, 1, id);
+        let made = real(&grown, &o.bytes, &o.index).unwrap();
+        let back = open_bytes(made.bytes);
+        assert_eq!(shown(&back.doc), shown(&grown));
+        assert_eq!(shape_links(&back.doc), shape_links(&grown), "the shape has the new style");
+        assert!(!real(&back.doc, &back.bytes, &back.index).unwrap().edited, "and the file as it is read is no edit");
+    }
 }
 
 /// What a read does with an entry of the document file that gives a style sheet an `ID`, when the file was edited by another program or is hostile: an `ID` another style sheet has is

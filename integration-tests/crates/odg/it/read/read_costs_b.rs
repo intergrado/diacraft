@@ -382,9 +382,11 @@ fn route_marker_items() -> u64 {
 fn a_connector_is_charged_its_route_marker_as_a_section_of_one_row() {
     // A connector with no path is a line with two route cells and `User.DiaCraftRoute`: beside four items for each cell, the marker costs a
     // section and a row, by what they keep (a section and a row by the reader's rule before, `section_items` and `row_items`).
-    let read_one = |shape: &str| read_partial(&Drawing::a4().page(shape).bytes(), &Limits::default()).1;
-    let line = read_one(r#"<draw:line svg:x1="1cm" svg:y1="1cm" svg:x2="3cm" svg:y2="2cm"/>"#);
-    let connector = read_one(r#"<draw:connector svg:x1="1cm" svg:y1="1cm" svg:x2="3cm" svg:y2="2cm"/>"#);
+    // Both name a cap: a line that names none is given one as a cell, a connector is not (4).
+    let round = r#"<style:style style:name="gr1" style:family="graphic"><style:graphic-properties svg:stroke-linecap="round"/></style:style>"#;
+    let read_one = |shape: &str| read_partial(&Drawing::a4().auto(round).page(shape).bytes(), &Limits::default()).1;
+    let line = read_one(r#"<draw:line draw:style-name="gr1" svg:x1="1cm" svg:y1="1cm" svg:x2="3cm" svg:y2="2cm"/>"#);
+    let connector = read_one(r#"<draw:connector draw:style-name="gr1" svg:x1="1cm" svg:y1="1cm" svg:x2="3cm" svg:y2="2cm"/>"#);
     let cells = (connector.stats.cells - line.stats.cells) as u64;
     assert_eq!(cells, 3, "ShapeRouteStyle, ConLineRouteExt and the marker's value");
     // And its `.odg` data: the value that says it wrote no `draw:type` (one); the slot of the shape, the ends and the element are the line's too. The route's section holds a cell
@@ -477,6 +479,23 @@ fn a_long_font_family_is_stamped_once_however_many_shapes_show_it() {
     }
 }
 
+/// The rows that an empty paragraph gives are stamped once too, for all the boxes on its style.
+#[test]
+fn a_long_font_family_of_empty_boxes_is_stamped_once_however_many_there_are() {
+    let empty = |n: usize| {
+        let mut drawing = long_family(n, "f", false);
+        drawing.pages = drawing.pages.replace(">x</text:p>", "/>");
+        drawing
+    };
+    let one = empty(1).read().0;
+    assert_eq!((only(&one).text.is_none(), diacraft_doc::empty_text_as_read(only(&one))), (true, Some(true)));
+    let stamped = |n: usize| work_of(&empty(n).bytes()).work.stamped_bytes;
+    let (some, twice) = (stamped(50), stamped(100));
+    assert!(some >= LONG as u64, "the long family is stamped: {some}");
+    assert!(some <= 2 * LONG as u64, "once, not once a shape: {some}");
+    assert_eq!(twice, some, "more boxes on the one style stamp no more");
+}
+
 #[test]
 fn the_read_is_charged_the_bytes_of_each_row_of_a_long_text_that_it_stamps() {
     // Two runs of two styles that name one family and differ in size: two rows, and each row's long family is stamped and charged.
@@ -555,7 +574,7 @@ fn a_long_font_family_is_stamped_once_for_the_formatting_of_carried_texts() {
 
 /// The parts of a drawing that DiaCraft 0.2.8 saved: two rectangles whose texts name a family of more than 64 bytes, with a run in italics,
 /// carried in DiaCraft's data with stamps of their formatting.
-fn saved_by_0_2_8() -> Vec<u8> {
+pub(crate) fn saved_by_0_2_8() -> Vec<u8> {
     let part = |name: &str, bytes: &str| (name.to_owned(), bytes.as_bytes().to_vec());
     write(
         Some(DRAWING),
@@ -627,8 +646,33 @@ fn a_long_list_in_the_data_of_a_style_is_charged_for_each_caption_that_reads_it(
             r#"<draw:caption xml:id="c{n}" draw:style-name="gr1" svg:x="1cm" svg:y="1cm" svg:width="2cm" svg:height="1cm"><text:p/></draw:caption>"#
         )
     };
-    let items = |captions: usize| Drawing::a4().auto(&style).page(&(0..captions).map(caption).collect::<String>()).read().1.work.items;
-    let each = items(2) - items(1);
+    let work = |captions: usize| Drawing::a4().auto(&style).page(&(0..captions).map(caption).collect::<String>()).read().1.work;
+    let (one, two) = (work(1), work(2));
+    // A part of it is given back once a caption has what the list says.
+    let each = two.items - one.items + one.most_items_given_back;
     // The list walked for the shape and again for its flips, searched for the word, and copied: four times its bytes in lines of 64.
     assert!(each >= 4 * (SPACES as u64 / 64), "a caption costs {each} items");
+}
+
+/// A paragraph that says nothing beyond its shape makes no row on the shape's sheet, and is charged for none; one with a look of its own is.
+#[test]
+fn an_empty_paragraph_costs_no_row() {
+    const N: usize = 1_000;
+    let style = r#"<style:style style:name="P1" style:family="paragraph"><style:paragraph-properties fo:text-align="end"/></style:style>"#;
+    let read = |inner: &str| {
+        let rect = format!(r#"<draw:rect svg:x="1cm" svg:y="1cm" svg:width="2cm" svg:height="1cm">{inner}</draw:rect>"#);
+        let (doc, report) = Drawing::a4().auto(style).page(&rect.repeat(N)).read();
+        let rows: usize = page(&doc, 0)
+            .shapes
+            .iter()
+            .flat_map(|shape| shape.sheet.sections.iter())
+            .filter(|s| s.name.as_str() == "Paragraph")
+            .map(|s| s.rows.len())
+            .sum();
+        (rows, report.work.items / N as u64)
+    };
+    let (none, empty, of_its_own) = (read(""), read("<text:p/>"), read(r#"<text:p text:style-name="P1"/>"#));
+    assert_eq!((none.0, empty.0, of_its_own.0), (0, 0, N), "the rows of the sheets");
+    assert!(empty.1 - none.1 < 21, "an empty paragraph costs {} items, a row's 21 among them", empty.1 - none.1);
+    assert!(of_its_own.1 - empty.1 >= 21, "a paragraph with a row costs {} items more than one without", of_its_own.1 - empty.1);
 }

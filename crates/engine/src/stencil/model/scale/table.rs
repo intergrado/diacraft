@@ -1,13 +1,27 @@
 //! The scales of the stencils of Maps and Floor Plans, their drawing aids, Rack-mounted Equipment and the sampled assembly stencils: **one row per stencil**, the single place to correct.
 //! Each row gives the metric and the US scale with what it rests on, and the masters that differ. Sizes are millimetres as the specifications write them.
-//! The sizes the tester measured on pages are the scale tests' (`scale/measured.rs`).
+//! The sizes the tester measured on pages are the scale tests' (`scale/measured.rs`). The rows of the plan symbols are in `table/symbols.rs`, the crime-scene ones in `table/crime.rs`.
 //!
 //! Sources: (the stencils' scales, the provisional symbol scales, US masters, the measured exceptions),
 //! (the pages, the measured drops), each per-stencil spec's M5 and M20.
 
+mod crime;
+mod paper_symbols;
+mod symbols;
+
 use super::Extent::{Box, Line, Width};
 use super::Grade::{Lists, Measured as Observed, Plausible, Rule, Sample, Unknown};
-use super::{Extent, MasterScale, Ratio, StencilScale, UnitScale};
+use super::{Extent, MasterScale, PageSides, Ratio, StencilScale, UnitScale};
+use crime::{CRIME_SCENE_EVIDENCE, CRIME_SCENE_INDOOR, CRIME_SCENE_OUTDOOR};
+use paper_symbols::{
+    ANNOTATIONS, EE_ANALOG_DIGITAL_LOGIC, EE_COMPOSITE_ASSEMBLIES, EE_FUNDAMENTAL_ITEMS_CLASSIC, EE_MAINTENANCE_SYMBOLS, EE_MAPS_CHARTS,
+    EE_QUALIFYING_SYMBOLS_CLASSIC, EE_ROTATING_MECHANICAL, EE_SEMICONDUCTORS_CLASSIC, EE_TRANSMISSION_PATHS, FILL_PATTERNS_UNSCALED, GANTT,
+    HOUSE_OF_QUALITY, IDEF0, LINE_PATTERNS, TITLE_BLOCKS, UML_ACTIVITY, UML_CLASS, UML_COMPONENT, UML_DEPLOYMENT, UML_STATE,
+};
+use symbols::{
+    ALARM_ACCESS_CONTROL, ELECTRICAL_TELECOM, HVAC_EQUIPMENT, INITIATION_ANNUNCIATION, IRRIGATION, OFFICE_EQUIPMENT_CLASSIC, PIPES_1, PIPES_2,
+    PLUMBING, SPACE_PLAN_RESOURCES, UNSCALED, VALVES_1, VALVES_2, VIDEO_SURVEILLANCE,
+};
 
 /// A row with nothing but its id: the base of the table's rows.
 const BASE: StencilScale =
@@ -29,7 +43,7 @@ const LISTS_100: UnitScale = UnitScale::paper(R1_100, Lists, "1:100, the stencil
 const PLAUSIBLE_100: UnitScale =
     UnitScale::paper(R1_100, Plausible, "1:100, plausible only (the blank-page sizes times 100 are believable real sizes)");
 
-/// The provisional metric scale of building-service and security symbols.
+/// The provisional metric scale of building-service and security symbols, kept only where no source shows none (the characterised-port valve).
 const SYMBOLS_50: UnitScale = UnitScale::paper(R1_50, Rule, "1:50 provisionally, where the measured drops agree");
 
 /// The provisional US scale of building-service and security symbols.
@@ -51,9 +65,9 @@ pub(super) const WALLS_SHELL_STRUCTURE: StencilScale = StencilScale {
     masters: &[
         // The US Door of a sample: 30 by 6 in, in drawing units.
         MasterScale::of("door").us_size(Box(762.0, 152.4)),
-        // 20 mm on the blank page and 1,000 mm on the 1:50 Floor Plan: a 1:50 master; the US one stays an inch square on paper (1:1).
+        // A mark on the drawing, not a thing of the building: 20 mm square on paper, and in the US an inch square on paper (1:1).
         MasterScale::of("grid_origin")
-            .metric(measured_scale(R1_50, "20 mm on the blank page, 1,000 mm on the metric Floor Plan (1:50)"))
+            .metric(UNSCALED)
             .us(UnitScale::one(Observed, "1 in square on paper on the US 1:48 and 1:50 pages"))
             .us_size(Box(25.4, 25.4)),
     ],
@@ -65,36 +79,67 @@ const BUILDING_CORE: StencilScale = StencilScale {
         MasterScale::of("straight_staircase")
             .metric(data_sized(R1_100, "sized from its data; 2,388 by 914 mm on the metric Floor Plan"))
             .metric_size(Box(2388.0, 914.0)),
+        MasterScale::of("multi_urinal")
+            .metric(data_sized(R1_100, "sized from its number of urinals; 610 by 1,524 mm on the metric Floor Plan"))
+            .metric_size(Box(610.0, 1524.0)),
         MasterScale::of("elevator")
             .metric(data_sized(R1_100, "sized from its data; about 2,709 by 2,489 mm on the metric Floor Plan"))
             .metric_size(Box(2709.0, 2489.0)),
-        // Masters that kept a size of their own data on the blank page, which is no paper size at 1:100 (M5): their size is in drawing units, the least size they
-        // keep.
+        // Masters that size themselves from their data on the Floor Plan, which is no paper size at 1:100 (M5).
         MasterScale::of("ornamental_stair")
-            .metric(data_sized(R1_100, "254 mm square on the blank page: a size of its own data"))
-            .metric_size(Box(254.0, 254.0)),
+            .metric(data_sized(R1_100, "sized from its data; 762 by 914 mm on the metric Floor Plan"))
+            .metric_size(Box(762.0, 914.0)),
         MasterScale::of("scissor_staircase")
-            .metric(data_sized(R1_100, "914.4 by 19.81 mm on the blank page: a size of its own data"))
-            .metric_size(Box(914.4, 19.81)),
+            .metric(data_sized(R1_100, "sized from its data; 1,829 by 1,981 mm on the metric Floor Plan"))
+            .metric_size(Box(1829.0, 1981.0)),
         MasterScale::of("spiral_staircase")
-            .metric(data_sized(R1_100, "610 mm square on the blank page: a size of its own data"))
-            .metric_size(Box(610.0, 610.0)),
+            .metric(data_sized(R1_100, "sized from its data; 1,676 mm square on the metric Floor Plan"))
+            .metric_size(Box(1676.0, 1676.0)),
+        MasterScale::of("multi_urinal")
+            .only("building-core-classic")
+            .metric(data_sized(R1_100, "sized from its number of urinals; 600 by 1,500 mm on the metric Floor Plan"))
+            .metric_size(Box(600.0, 1500.0)),
+        MasterScale::of("ornamental_stair")
+            .only("building-core-classic")
+            .metric(data_sized(R1_100, "sized from its data; 800 by 1,000 mm on the metric Floor Plan"))
+            .metric_size(Box(800.0, 1000.0)),
+        MasterScale::of("scissor_staircase")
+            .only("building-core-classic")
+            .metric(data_sized(R1_100, "sized from its data; 1,800 by 2,200 mm on the metric Floor Plan"))
+            .metric_size(Box(1800.0, 2200.0)),
+        MasterScale::of("spiral_staircase")
+            .only("building-core-classic")
+            .metric(data_sized(R1_100, "sized from its data; 1,600 mm square on the metric Floor Plan"))
+            .metric_size(Box(1600.0, 1600.0)),
+        MasterScale::of("straight_staircase")
+            .only("building-core-classic")
+            .metric(data_sized(R1_100, "sized from its data; 2,000 by 1,000 mm on the metric Floor Plan"))
+            .metric_size(Box(2000.0, 1000.0)),
         MasterScale::of("capsule_elevator")
             .metric(data_sized(R1_100, "2,489 by 2,707 mm on the blank page: a size of its own data"))
             .metric_size(Box(2489.0, 2707.0)),
         MasterScale::of("freight_elevator")
             .metric(data_sized(R1_100, "2,709 by 2,489 mm on the blank page: a size of its own data"))
             .metric_size(Box(2709.0, 2489.0)),
+        // The size read on a page of 1:1 was scaled twice; the older file's copy holds 5,500 by 1,400 mm by the same reading.
+        MasterScale::of("loading_dock").metric(data_sized(R1_100, "5,182 by 1,372 mm on a page of 1:100")).metric_size(Box(5182.0, 1372.0)),
     ],
     also: &["building-core-classic"],
     ..plan_sampled("building-core")
 };
 
 const CABINETS: StencilScale = StencilScale {
-    masters: &[MasterScale::of("l_shaped_countertop")
-        .metric(data_sized(R1_100, "sized from its data; 1,270 mm square on the metric Home Plan"))
-        .metric_size(Box(1270.0, 1270.0))
-        .us_size(Box(1270.0, 1270.0))],
+    masters: &[
+        MasterScale::of("l_shaped_countertop")
+            .metric(data_sized(R1_100, "sized from its data; 1,270 mm square on the metric Home Plan"))
+            .metric_size(Box(1270.0, 1270.0))
+            .us_size(Box(1270.0, 1270.0)),
+        MasterScale::of("l_shaped_countertop")
+            .only("cabinets-classic")
+            .metric(data_sized(R1_100, "sized from its data; 1,200 mm square on the metric Home Plan"))
+            .metric_size(Box(1200.0, 1200.0))
+            .us_size(Box(1270.0, 1270.0)),
+    ],
     also: &["cabinets-classic"],
     ..plan_sampled("cabinets")
 };
@@ -124,31 +169,18 @@ const GARDEN_ACCESSORIES: StencilScale = StencilScale {
         pathway("cobblestone_pathway_2"),
         pathway("cobblestone_pathway_3"),
         pathway("cobblestone_pathway_4"),
+        MasterScale::of("patio").only("garden-accessories-classic").metric_size(Box(45.0, 30.0)),
     ],
     also: &["garden-accessories-classic"],
     ..plan_lists("garden-accessories")
 };
 
-const PLUMBING: StencilScale = StencilScale {
-    metric: UnitScale::paper(
-        R1_50,
-        Observed,
-        "all 22 metric drops on the 1:50 plan are fifty times their blank-page sizes, which replaces the estimate of 1:100",
-    ),
-    us: us_unknown(R1_50),
-    masters: &[MasterScale::of("boiler").us_size(Box(914.4, 1219.2))],
-    ..plan_plausible("plumbing")
-};
-
-const IRRIGATION: StencilScale = StencilScale {
-    metric: UnitScale::paper(
-        Ratio::metric(200.0),
-        Observed,
-        "nine of eleven metric drops on the 1:200 Site Plan are 200 times their blank-page sizes",
-    ),
-    us: us_unknown(Ratio::metric(200.0)),
-    masters: &[spray_head("var_circ_spray_head"), spray_head("var_rect_spray_head")],
-    ..plan_plausible("irrigation")
+/// Drain, Waste and Vent Fittings, which is DiaCraft's own: every length of a part is a length of the world.
+const DWV_FITTINGS: StencilScale = StencilScale {
+    stencil: "dwv-fittings",
+    metric: UnitScale::drawing(Ratio::metric(20.0), Rule, "1:20, DiaCraft's own choice for a drawing of pipes"),
+    us: UnitScale::drawing(Ratio::inch_to_feet(1.0), Rule, "1 in = 1 ft, DiaCraft's own choice for a drawing of pipes"),
+    ..BASE
 };
 
 const HVAC_DUCTWORK: StencilScale = StencilScale {
@@ -184,11 +216,16 @@ const PARKING_ROADS: StencilScale = StencilScale {
         parking("parking_strip_2", 11930.0, 10251.98),
         parking("radial_strip_1", 2500.0, 5000.0),
         parking("radial_strip_2", 2500.0, 10000.0),
-        parking("parking_lane_1", 3731.97, 3050.0),
-        parking("parking_lane_2", 12136.25, 4955.0),
-        parking("road_junction_1", 16100.0, 11121.34),
-        parking("road_junction_2", 9112.19, 9112.19),
-        parking("straight_road", 6100.0, 15240.0),
+        parking("parking_lane_1", 12192.0, 3048.0),
+        parking("parking_lane_1", 12192.0, 3048.0).only("parking-roads-classic"),
+        parking("parking_lane_2", 18288.0, 4956.0),
+        parking("parking_lane_2", 18288.0, 3048.0).only("parking-roads-classic"),
+        parking("road_junction_1", 16100.0, 21768.0),
+        parking("road_junction_2", 15196.0, 15196.0),
+        // The straight road is a 1:200 master; the other road pieces are 1:500.
+        MasterScale::of("straight_road")
+            .metric(data_sized(Ratio::metric(200.0), "laid out from its road data; the master is drawn at 1:200"))
+            .metric_size(Box(6100.0, 6096.0)),
     ],
     also: &["parking-roads-classic"],
     ..plan_plausible("parking-roads")
@@ -202,99 +239,31 @@ const SPORT_FIELDS: StencilScale = StencilScale {
     ..plan_lists("sport-fields-recreation")
 };
 
-// ---- Crime scene ------------------------------------------------------------------------------------------------------------------------------------
-
-const CRIME_SCENE_INDOOR: StencilScale = StencilScale {
-    metric: UnitScale::paper(QUARTER, Lists, "1/4 in = 1 ft by its lists (a 10 by 8 ft room, a 30 in door); a US scale in a file opened as metric"),
-    us: us_unknown(QUARTER),
-    masters: &[
-        MasterScale::of("room").us_size(Box(3048.0, 2438.4)),
-        MasterScale::of("lamp").metric(measured_scale(Ratio::measured(3.57, 457.2), "3.57 mm on the blank page, 457.2 mm on the 1:50 page")),
-    ],
-    ..plan_lists("crime-scene-indoor")
-};
-
-const CRIME_SCENE_EVIDENCE: StencilScale = StencilScale {
-    metric: UnitScale::paper(QUARTER, Plausible, "1/4 in = 1 ft, plausible (a 1.8 m body outline)"),
-    us: us_unknown(QUARTER),
-    masters: &[MasterScale::of("generic_evidence")
-        .metric(measured_scale(Ratio::measured(16.68, 2133.6), "16.68 mm on the blank page, 2,133.6 mm on the 1:50 page"))],
-    ..plan_plausible("crime-scene-evidence")
-};
-
-const CRIME_SCENE_OUTDOOR: StencilScale = StencilScale {
-    metric: UnitScale::paper(Ratio::inch_to_feet(20.0), Plausible, "1 in = 20 ft (1:240), plausible (a 5.1 m car, an 18 m street)"),
-    us: us_unknown(Ratio::inch_to_feet(20.0)),
-    masters: &[MasterScale::of("cactus").metric(measured_scale(QUARTER, "63.5 mm on the blank page, 3,048 mm on the 1:50 page: 48 times, not 240"))],
-    ..plan_plausible("crime-scene-outdoor")
-};
-
-/// A US Electrical and Telecom master that kept its drawing size on the 1:48 and 1:50 pages.
-const KEPT_48: UnitScale = UnitScale::drawing(QUARTER, Observed, "kept its drawing size on the US 1:48 Floor Plan and the 1:50 crime-scene page");
-
-const ELECTRICAL_TELECOM: StencilScale = StencilScale {
-    metric: UnitScale::paper(R1_50, Observed, "28 of 31 metric drops on the 1:50 Floor Plan are fifty times their blank-page sizes"),
-    us: UnitScale::one(Observed, "29 of 35 US masters keep their size on paper on the 1:48 and 1:50 pages: 1:1, provisionally"),
-    masters: &[
-        hundredfold("batten_fluores"),
-        hundredfold("modular_fluores"),
-        hundredfold("wire_connecter").us(KEPT_48).us_size(Line(2438.4)),
-        MasterScale::of("multi_light_bar").us(KEPT_48).us_size(Box(609.6, 139.7)),
-        MasterScale::of("service_panels").us(KEPT_48).us_size(Box(76.2, 304.8)),
-        us_only("track_light", KEPT_48).us_size(Box(2438.4, 152.4)),
-        us_only("troffer_fluores", KEPT_48),
-        us_only("surface_fluores", KEPT_48),
-        us_only("surface_ceiling_light", UnitScale::one(Observed, "0.25 in on paper on the US 1:48 and 1:50 pages")).us_size(Box(6.35, 6.35)),
-    ],
-    ..symbols("electrical-telecom")
-};
-
-// Sources: M5, M20.
-
-const VIDEO_SURVEILLANCE: StencilScale = StencilScale {
-    metric: UnitScale::paper(R1_50, Observed, "19 metric drops on the 1:50 Security and Access Plan are fifty times their blank-page sizes"),
-    masters: &[MasterScale::of("camera").us_size(Box(457.2, 304.8)), hundredfold("wire_connecter")],
-    ..symbols("video-surveillance")
-};
-
-const ALARM_ACCESS_CONTROL: StencilScale =
-    StencilScale { masters: &[MasterScale::of("card_access").us_size(Box(304.8, 304.8))], ..symbols("alarm-access-control") };
-
-const INITIATION_ANNUNCIATION: StencilScale =
-    StencilScale { masters: &[MasterScale::of("multiplex_panel").us_size(Box(304.8, 304.8))], ..symbols("initiation-annunciation") };
-
-const HVAC_EQUIPMENT: StencilScale =
-    StencilScale { masters: &[MasterScale::of("rotary_pump").us_size(Box(457.2, 457.2))], ..symbols("hvac-equipment") };
-
-const PIPES_1: StencilScale = StencilScale { masters: &[MasterScale::of("crossings").us_size(Line(1219.2))], ..symbols("pipes-1") };
-
-const PIPES_2: StencilScale = StencilScale { masters: &[MasterScale::of("butt_welds").us_size(Line(1219.2))], ..symbols("pipes-2") };
-
-const VALVES_1: StencilScale = StencilScale { masters: &[MasterScale::of("in_line_valves").us_size(Box(609.6, 304.8))], ..symbols("valves-1") };
-
-const VALVES_2: StencilScale = StencilScale { masters: &[MasterScale::of("in_line_valves").us_size(Box(609.6, 304.8))], ..symbols("valves-2") };
-
 // Sources: M5, M20.
 
 const POINTS_OF_INTEREST: StencilScale = StencilScale {
     metric: UnitScale::one(Rule, "1:1 provisionally for Points of Interest"),
     us: UnitScale::one(Observed, "the US You are here keeps its size on paper at 1:48, 1:50 and 1:120"),
-    masters: &[MasterScale::of("you_are_here").us_size(Box(12.7, 20.066)), MasterScale::of("telephone").us_size(Box(12.7, 20.066))],
+    masters: &[
+        MasterScale::of("you_are_here").us_size(Box(12.7, 20.066)),
+        MasterScale::of("telephone").us_size(Box(12.7, 20.066)),
+        MasterScale::of("legend").only("points-of-interest-classic").metric_size(Box(48.77, 27.66)),
+    ],
     also: &["points-of-interest-classic"],
-    ..symbols("points-of-interest")
+    ..bare("points-of-interest")
 };
 
 /// An unscaled control-logic stencil.
 const CONTROL_LOGIC: UnitScale =
     UnitScale::one(Rule, "opened only by the 1:1 HVAC Control Logic Diagram; its unscaled drops identify no intrinsic scale");
 
-const HVAC_CONTROLS: StencilScale = StencilScale { metric: CONTROL_LOGIC, us: CONTROL_LOGIC, ..symbols("hvac-controls") };
+const HVAC_CONTROLS: StencilScale = StencilScale { metric: CONTROL_LOGIC, us: CONTROL_LOGIC, ..bare("hvac-controls") };
 
 const HVAC_CONTROLS_EQUIPMENT: StencilScale = StencilScale {
     metric: CONTROL_LOGIC,
     us: CONTROL_LOGIC,
     masters: &[MasterScale::of("duct").us_size(Line(101.6))],
-    ..symbols("hvac-controls-equipment")
+    ..bare("hvac-controls-equipment")
 };
 
 // ---- Drawing aids -------------------------------------------------------------------------------------------------------------------------------------
@@ -311,7 +280,10 @@ const DIMENSIONING_ARCHITECTURAL: StencilScale = StencilScale {
 };
 
 const DIMENSIONING_ENGINEERING: StencilScale = StencilScale {
-    masters: &[MasterScale::of("room-measure").metric_size(Box(50.0, 50.0)).us_size(Box(50.8, 50.8))],
+    masters: &[
+        MasterScale::of("room-measure").metric_size(Box(50.0, 50.0)).us_size(Box(50.8, 50.8)),
+        MasterScale::of("special-characters").metric(ON_PAPER).us(ON_PAPER),
+    ],
     ..aids("dimensioning-engineering")
 };
 
@@ -348,20 +320,52 @@ const KEPT_ON_BOTH: UnitScale = UnitScale::drawing(
 const ASSEMBLY_US: UnitScale = UnitScale::one(Rule, "the US size in drawing units on the 1:4 page, within the range of a 1:1 master");
 // Sources.
 
+/// A symbol that the blank page and the page of 1:4 (US) or 1:5 (metric) both show at its size on paper: no scale, and its size follows the page's by formula.
+const ON_PAPER: UnitScale = UnitScale::one(
+    Observed,
+    "its size on paper on the blank page and on the page of 1:4 or 1:5: no scale, and a size that follows the page's by formula",
+)
+.by_page_formula(PageSides::Both);
+
+/// One of those stencils' masters that keeps its size in drawing units on both pages.
+const DRAWN: UnitScale = UnitScale::one(Observed, "the same size in drawing units on the blank page and on the page of 1:4 or 1:5: no scale");
+
 const ME_FASTENERS_1: StencilScale = StencilScale {
     masters: &[MasterScale::of("hex-head").metric(KEPT_ON_BOTH).us(ASSEMBLY_US).metric_size(Box(15.0, 5.0)).us_size(inches(0.75, 0.25))],
     ..assembly("me-fasteners-1")
 };
+
+/// The metric Ball plunger is as large on paper on every page, and its US form, which has a size of its own, keeps the size in the drawing.
+const ME_FASTENERS_2: StencilScale = StencilScale { masters: &[MasterScale::of("ball-plunger").metric(ON_PAPER)], ..assembly("me-fasteners-2") };
 
 const ME_SPRINGS_BEARINGS: StencilScale = StencilScale {
     masters: &[MasterScale::of("helical-spring").metric(KEPT_ON_BOTH).us(ASSEMBLY_US).metric_size(Box(30.0, 40.0)).us_size(inches(1.0, 1.5))],
     ..assembly("me-springs-bearings")
 };
 
-const ME_WELDING_SYMBOLS: StencilScale =
-    StencilScale { masters: &[MasterScale::of("fillet").us_size(inches(1.0, 1.0))], ..assembly("me-welding-symbols") };
+const ME_WELDING_SYMBOLS: StencilScale = StencilScale {
+    masters: &[
+        MasterScale::of("fillet").us_size(inches(0.25, 0.25)),
+        drawn("additional-arrow"),
+        drawn_when_metric("field-weld"),
+        // Read at 10 by 5 mm on the blank page and at 9.5 by 1 mm at 1:5: neither the one nor the other.
+        drawn_when_metric("text-block"),
+    ],
+    ..symbols("me-welding-symbols")
+};
 
-const ME_GDT: StencilScale = StencilScale { masters: &[MasterScale::of("1-datum-frame").us_size(inches(6.0, 1.0))], ..assembly("me-gdt") };
+const ME_GDT: StencilScale = StencilScale {
+    masters: &[
+        MasterScale::of("1-datum-frame").us_size(inches(1.5, 0.25)),
+        drawn("all-around-callout"),
+        drawn("box-callout"),
+        drawn("callout"),
+        drawn("datum-targets"),
+        drawn_when_metric("statistical-tolerance"),
+        drawn_when_metric("surface-finish"),
+    ],
+    ..symbols("me-gdt")
+};
 
 // ---- The table --------------------------------------------------------------------------------------------------------------------------------------
 
@@ -385,10 +389,12 @@ pub(crate) static TABLE: &[StencilScale] = &[
     plan_lists("registers-grills-diffusers"),
     StencilScale { also: &["site-accessories-classic"], ..plan_lists("site-accessories") },
     GARDEN_ACCESSORIES,
-    StencilScale { metric: UnitScale::paper(R1_100, Lists, "1:100 by its design-scale row"), ..plan_lists("space-plan-resources") },
-    StencilScale { also: &["office-equipment-classic"], ..plan_plausible("office-equipment") },
+    SPACE_PLAN_RESOURCES,
+    plan_plausible("office-equipment"),
+    OFFICE_EQUIPMENT_CLASSIC,
     HVAC_DUCTWORK,
     PLUMBING,
+    DWV_FITTINGS,
     StencilScale { also: &["vehicles-classic"], ..plan_plausible("vehicles") },
     StencilScale { also: &["planting-classic"], ..plan_plausible("planting") },
     IRRIGATION,
@@ -421,18 +427,38 @@ pub(crate) static TABLE: &[StencilScale] = &[
     map("transportation-shapes", MAP),
     map("directional-map-3d", MAP),
     // Drawing aids.
-    aids("annotations"),
+    ANNOTATIONS,
     DIMENSIONING_ARCHITECTURAL,
     DIMENSIONING_ENGINEERING,
     aids("drawing-tools"),
-    aids("title-blocks"),
+    TITLE_BLOCKS,
     // Rack and assembly.
     RACK_EQUIPMENT,
     ME_FASTENERS_1,
-    assembly("me-fasteners-2"),
+    ME_FASTENERS_2,
     ME_SPRINGS_BEARINGS,
     ME_WELDING_SYMBOLS,
     ME_GDT,
+    // Symbols, notes and title blocks that are as large on paper on a page to scale.
+    EE_ANALOG_DIGITAL_LOGIC,
+    EE_COMPOSITE_ASSEMBLIES,
+    EE_FUNDAMENTAL_ITEMS_CLASSIC,
+    EE_MAINTENANCE_SYMBOLS,
+    EE_QUALIFYING_SYMBOLS_CLASSIC,
+    EE_SEMICONDUCTORS_CLASSIC,
+    EE_MAPS_CHARTS,
+    EE_ROTATING_MECHANICAL,
+    EE_TRANSMISSION_PATHS,
+    FILL_PATTERNS_UNSCALED,
+    LINE_PATTERNS,
+    IDEF0,
+    HOUSE_OF_QUALITY,
+    GANTT,
+    UML_ACTIVITY,
+    UML_CLASS,
+    UML_COMPONENT,
+    UML_DEPLOYMENT,
+    UML_STATE,
 ];
 
 /// The US scale no source gives: the metric ratio, a size in drawing units, graded unknown.
@@ -455,9 +481,9 @@ const fn plan_sampled(stencil: &'static str) -> StencilScale {
     StencilScale { stencil, metric: LISTS_100, us: US_SAMPLE, ..BASE }
 }
 
-/// A symbol stencil at the provisional 1:50 and 1:48.
-const fn symbols(stencil: &'static str) -> StencilScale {
-    StencilScale { stencil, metric: SYMBOLS_50, us: SYMBOLS_48, ..BASE }
+/// A row whose two scales its own entry says.
+const fn bare(stencil: &'static str) -> StencilScale {
+    StencilScale { stencil, ..BASE }
 }
 
 /// A stencil of map pieces at 1:1.
@@ -493,11 +519,6 @@ const fn pathway(master: &'static str) -> MasterScale {
     MasterScale::of(master).metric(measured_scale(R1_50, "fifty times the blank-page size on the metric Home Plan (1:50) and Site Plan (1:200)"))
 }
 
-/// A spray head of Irrigation: a hundred times its blank-page size on the 1:200 page.
-const fn spray_head(master: &'static str) -> MasterScale {
-    MasterScale::of(master).metric(measured_scale(R1_100, "a hundred times its blank-page size on the metric Site Plan (1:200)"))
-}
-
 // Sources: M5. The stalls, strips, lanes, junctions and the straight road lay themselves out from their data:
 // the side their data give is the tester's blank-page reading in drawing units, the other side its blank-page paper size at 1:500.
 
@@ -508,18 +529,19 @@ const fn parking(master: &'static str, w: f64, h: f64) -> MasterScale {
         .metric_size(Box(w, h))
 }
 
-// ---- Symbols ----------------------------------------------------------------------------------------------------------------------------------------
-
-// Sources: M5, M20.
-
-/// An Electrical and Telecom master a hundred times its blank-page size on the 1:50 Floor Plan.
-const fn hundredfold(master: &'static str) -> MasterScale {
-    MasterScale::of(master).metric(measured_scale(R1_100, "a hundred times its blank-page size on the metric Floor Plan (1:50)"))
+/// A stencil of symbols that are as large on paper on every page, but for the masters that its entry names.
+const fn symbols(stencil: &'static str) -> StencilScale {
+    StencilScale { stencil, metric: ON_PAPER, us: ON_PAPER, ..BASE }
 }
 
-/// A master of the US file only, at its US scale whichever page it is built for.
-const fn us_only(master: &'static str, scale: UnitScale) -> MasterScale {
-    MasterScale::of(master).metric(scale).us(scale)
+/// A master of [`symbols`] that keeps its size in drawing units on a US and on a metric page.
+const fn drawn(master: &'static str) -> MasterScale {
+    MasterScale::of(master).metric(DRAWN).us(DRAWN)
+}
+
+/// A master of [`symbols`] that does so on a metric page alone.
+const fn drawn_when_metric(master: &'static str) -> MasterScale {
+    MasterScale::of(master).metric(DRAWN)
 }
 
 /// Inches as millimetres.

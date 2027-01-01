@@ -42,6 +42,7 @@ fn row(file: &SourceFile, defs: &Defs, open: usize) -> Result<Row, String> {
         params: text_of(defs, &file.rel, params, &[], 0)?,
         kind: Some(kind),
         module: file.module.clone(),
+        file: file.rel.clone(),
         id,
     })
 }

@@ -29,6 +29,7 @@ fn drawings_offer_their_own_type_first(all: &impl Fn(&str) -> bool) {
             "drawio",
             "drawio.svg",
             "drawio.png",
+            "bpmn",
             "excalidraw",
             "vsdm",
             "vssx",
@@ -47,6 +48,7 @@ fn drawings_offer_their_own_type_first(all: &impl Fn(&str) -> bool) {
             "drawio",
             "drawio.svg",
             "drawio.png",
+            "bpmn",
             "excalidraw",
             "vsdx",
             "vsdm",
@@ -66,6 +68,7 @@ fn drawings_offer_their_own_type_first(all: &impl Fn(&str) -> bool) {
             "drawio",
             "drawio.svg",
             "drawio.png",
+            "bpmn",
             "excalidraw",
             "vsdx",
             "vsdm",
@@ -88,6 +91,7 @@ fn templates_offer_their_own_type_first(all: &impl Fn(&str) -> bool) {
             "drawio",
             "drawio.svg",
             "drawio.png",
+            "bpmn",
             "excalidraw",
             "vsdx",
             "vsdm",
@@ -107,6 +111,7 @@ fn templates_offer_their_own_type_first(all: &impl Fn(&str) -> bool) {
             "drawio",
             "drawio.svg",
             "drawio.png",
+            "bpmn",
             "excalidraw",
             "vsdx",
             "vsdm",
@@ -127,6 +132,7 @@ fn templates_offer_their_own_type_first(all: &impl Fn(&str) -> bool) {
             "drawio",
             "drawio.svg",
             "drawio.png",
+            "bpmn",
             "excalidraw",
             "vsdx",
             "vsdm",
@@ -150,6 +156,7 @@ fn a_drawio_drawing_offers_drawio_first(all: &impl Fn(&str) -> bool) {
             "otg",
             "drawio.svg",
             "drawio.png",
+            "bpmn",
             "excalidraw",
             "vsdx",
             "vsdm",
@@ -173,6 +180,7 @@ fn a_diagram_in_a_picture_comes_first(all: &impl Fn(&str) -> bool) {
             "odg",
             "otg",
             "drawio.svg",
+            "bpmn",
             "excalidraw",
             "vsdx",
             "vsdm",
@@ -202,12 +210,42 @@ fn a_kind_the_engine_does_not_allow_is_left_out() {
     let no_odg = |e: &str| e != "odg";
     assert_eq!(
         extensions(&save_kinds("diacraft", false, no_odg)),
-        ["diacraft", "diacraft-template", "otg", "drawio", "drawio.svg", "drawio.png", "excalidraw", "vsdx", "vsdm", "vssx", "vssm", "vstx", "vstm"]
+        [
+            "diacraft",
+            "diacraft-template",
+            "otg",
+            "drawio",
+            "drawio.svg",
+            "drawio.png",
+            "bpmn",
+            "excalidraw",
+            "vsdx",
+            "vsdm",
+            "vssx",
+            "vssm",
+            "vstx",
+            "vstm"
+        ]
     );
     let no_drawio = |e: &str| e != "drawio";
     assert_eq!(
         extensions(&save_kinds("diacraft", false, no_drawio)),
-        ["diacraft", "diacraft-template", "odg", "otg", "drawio.svg", "drawio.png", "excalidraw", "vsdx", "vsdm", "vssx", "vssm", "vstx", "vstm"]
+        [
+            "diacraft",
+            "diacraft-template",
+            "odg",
+            "otg",
+            "drawio.svg",
+            "drawio.png",
+            "bpmn",
+            "excalidraw",
+            "vsdx",
+            "vsdm",
+            "vssx",
+            "vssm",
+            "vstx",
+            "vstm"
+        ]
     );
     let only_odg_and_native = |e: &str| e.starts_with("diacraft") || e == "odg";
     assert_eq!(extensions(&save_kinds("odg", false, only_odg_and_native)), ["odg", "diacraft", "diacraft-template"]);
@@ -230,6 +268,7 @@ fn a_flat_drawing_and_an_unknown_type_are_never_kinds() {
                 "drawio",
                 "drawio.svg",
                 "drawio.png",
+                "bpmn",
                 "excalidraw",
                 "vsdx",
                 "vsdm",
@@ -262,6 +301,7 @@ fn each_macro_free_type_has_a_macro_enabled_twin() {
     assert_eq!(macro_twin("drawio"), Some("vsdm"), "a diagram holds no project");
     assert_eq!(macro_twin("DIO"), Some("vsdm"));
     assert_eq!((macro_twin("drawio.svg"), macro_twin("Drawio.PNG")), (Some("vsdm"), Some("vsdm")));
+    assert_eq!(macro_twin("BPMN"), Some("vsdm"), "a process model holds no project");
     for twin in ["vsdm", "vssm", "vstm"] {
         assert!(kind_of(twin).is_some(), "{twin} is a kind");
     }
@@ -284,8 +324,13 @@ fn the_vsdx_types_are_named_by_their_file_type_labels() {
     assert_eq!(label("otg"), Some("OpenDocument drawing template (.otg)"));
     assert_eq!(label("drawio"), Some("draw.io diagram (.drawio)")); // brand-ok: a test names the label to hold it
     assert!(names_kind("drawio", "DIO") && names_kind("drawio", "DrawIO") && !names_kind("drawio", "dia") && !names_kind("odg", "dio"));
-    assert_eq!(label("drawio.svg"), Some("draw.io diagram in an SVG image (.drawio.svg)")); // brand-ok: a test names the label to hold it
-    assert_eq!(label("drawio.png"), Some("draw.io diagram in a PNG image (.drawio.png)")); // brand-ok: a test names the label to hold it
+    assert!(
+        names_kind("jpg", "JPEG") && names_kind("jpg", "jfif") && names_kind("jpg", "jpe") && names_kind("tif", "tiff") && names_kind("bmp", "dib")
+    );
+    assert!(!names_kind("jpg", "png") && !names_kind("tif", "dib"), "another type is another");
+    assert_eq!(label("drawio.svg"), Some("draw.io SVG (.drawio.svg)")); // brand-ok: a test names the label to hold it
+    assert_eq!(label("drawio.png"), Some("draw.io PNG (.drawio.png)")); // brand-ok: a test names the label to hold it
+    assert_eq!(label("bpmn"), Some("BPMN process model (.bpmn)"));
 }
 
 /// The type a name is called by has two parts for a diagram inside a picture, in any case, and the stem is the name without it.

@@ -4,9 +4,15 @@
 //! ([`enhanced_path`], [`file_outline`]) and of a new one ([`new_outline`]: the sets of R30, the polylines, arcs and ellipses of R33, splines, and a
 //! line with no end as what of it is on the page), and `draw:modifiers`, the values a handle drag changed, in their places. Every function gives the
 //! text or the words of why not; none guesses.
+mod file_outline;
+pub(crate) mod flat;
 mod glue_frame;
+mod glue_rows;
+mod line_rows;
+mod outline_box;
 mod page_window;
 pub(crate) mod plain_form;
+mod rounded;
 mod run;
 mod sec;
 pub(crate) mod shown;
@@ -20,15 +26,17 @@ use diacraft_formula::Expr;
 use diacraft_geom::kurbo::{Point, Rect, Size as CurveSize};
 use diacraft_geom::{Bound, DrawStep, GeomRow, InfiniteLine, Nurbs, Polyline, build_row_draws, elliptical_arc};
 
-use super::deletions::rows_left;
 use crate::read::elements::geometry::ViewBox;
 use crate::read::values::names::Ns;
-use crate::write::elements::drawn_frame::backward;
+pub(crate) use file_outline::{file_outline, written_outline};
 pub(crate) use glue_frame::GlueFrame;
+pub(crate) use glue_rows::{GlueRow, begins_with, glue_points_of, glue_rows_of, in_a_list, point_of};
+pub(crate) use line_rows::{LineBox, line_rows_of};
 pub(crate) use page_window::PageWindow;
+use rounded::round_section;
 use run::Run;
 use sec::Sec;
-use shown::{geometry_sections, of_shown, of_the_rest};
+use shown::{geometry_sections, of_shown, of_the_rest, rounding};
 use size::Size;
 
 /// The most a coordinate or a modifier may be when it is written: the bound `points_text` always had (a row of `Width*1e300`
@@ -127,7 +135,7 @@ enum Class {
     Hidden,
 }
 
-/// A connection point as a glue point says it: its place as a share of the frame (`x` from the left, `y` from the bottom) and the way out its `DirX` and `DirY` give, `None` for none.
+/// A connection point as a glue point says it: its place as a share of the frame (`x` from the left, `y` from the bottom) and the way out ([`crate::ext::connects::glue_way::way_out`]), `None` for none.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct GluePoint {
     pub x: f64,
@@ -140,6 +148,15 @@ type Pt = (f64, f64);
 
 /// A set of subpaths and the flags it ends with before `N`.
 type Set = (Vec<String>, &'static str);
+
+impl Piece {
+    /// Where the piece ends.
+    fn end(&self) -> Pt {
+        match self {
+            Piece::Line(p) | Piece::Arc { to: p, .. } | Piece::Cubic { to: p, .. } | Piece::Quad { to: p, .. } => *p,
+        }
+    }
+}
 
 /// Whether the kept standard markup draws the flipped shape's own outline. The save check uses this when the reader's plain rectangle or ellipse
 /// element record comes back as a custom shape. Read the actual path even when carried rows would give DiaCraft the original outline on reopening.
@@ -420,27 +437,6 @@ fn view((x, y): (f64, f64)) -> Result<Pt, &'static str> {
     if within(p.0) && within(p.1) { Ok(p) } else { Err(WORDS_RANGE) }
 }
 
-/// **The path a save writes for a custom shape of the file whose outline changed, and whether the reader gives the model's sections back from it**: the plain path of DiaCraft's
-/// basic shapes ([`enhanced_path`]) while the rows are its forms; else the path with the sets of R30 and the arcs of R33 ([`new_outline`]: a section not filled, not stroked or not shown, as an org
-/// chart family hides a member's outline); else the path drawn by the rows' values ([`drawn_outline`]: a coordinate or a flag a formula gives). A path the reader does not give the rows back from
-/// leaves them to DiaCraft's data on the shape's style (`compare.rs`, the shape's tier 2). The words of the plain path's refusal when none can be made.
-pub(crate) fn file_outline(sheet: &Sheet) -> Result<(String, bool), &'static str> {
-    file_outline_on(sheet, None)
-}
-
-/// [`file_outline`] of a shape that stands as `window` says, so that a line with no end is written as what of it is on the page.
-pub(crate) fn file_outline_on(sheet: &Sheet, window: Option<PageWindow>) -> Result<(String, bool), &'static str> {
-    written_outline(sheet, window).map(|outline| (outline.path, outline.reader_form))
-}
-
-/// [`file_outline_on`] with what is known of the path: its subpaths and whether they stand for the model's sections. (The plain path's do, and are not counted.)
-pub(crate) fn written_outline(sheet: &Sheet, window: Option<PageWindow>) -> Result<NewOutline, &'static str> {
-    of_shown(sheet, |sheet| match enhanced_path(sheet) {
-        Ok(path) => Ok(NewOutline { path, subpaths: 0, reader_form: true, rows: 0, aligned: true }),
-        Err(plain) => outline_on(sheet, window).map_err(|_| plain),
-    })
-}
-
 /// **A path of the 21600 box as the same path in the view box `vb`** (an outline edited in a custom shape whose element keeps its own `svg:viewBox`): each point of `M`, `L`, `C`,
 /// `Q`, `A` and `W` is mapped, and of `U` its centre (a point) and its radii (lengths); its two angles stay. `Z`, `N`, `F` and `S` hold no numbers. `None` for a path of any other command or of numbers
 /// that do not fit one, which the writer makes none of.
@@ -701,6 +697,7 @@ fn rel_curve(row: &Row, kind: &str, pen: (f64, f64), size: &Size, rows_seen: &mu
     }
     Ok(end)
 }
+
 /// The cubic curves of an arc of a turned ellipse (frame inches, y up) in the view box, ending at `end`: pieces of at most an eighth of a turn, each with arms of 4/3 tan(step/4) of the
 /// ellipse's own derivative.
 #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, clippy::cast_precision_loss, reason = "count clamped to 1 to 64, k below, exact")]
@@ -738,112 +735,6 @@ fn ellipse_piece(p0: Pt, p1: Pt, p2: Pt, ratio: f64, (w, h): (f64, f64), (from, 
         return Err(WORDS_RANGE);
     }
     Ok(Piece::Arc { ccw, bx, from, to })
-}
-
-/// **A corner of straight lines rounded** (the bullet on flips, item 2): the quarter ellipse tangent to the two sides at `radius` (inches, held to half the shorter side) from the corner,
-/// as an `A` or `W` arc where the sides are the frame's own axes and else a cubic curve, with the point it starts at. `None` for a corner with no turn. The points are in the view box
-/// (y down), `(w, h)` the frame's size in inches.
-fn rounded_corner(before: Pt, corner: Pt, after: Pt, radius: f64, (w, h): (f64, f64)) -> Option<(Pt, Piece)> {
-    let inches = |p: Pt| (p.0 * w / VIEW, p.1 * h / VIEW);
-    let (a, b, c) = (inches(before), inches(corner), inches(after));
-    let (into, out) = ((b.0 - a.0, b.1 - a.1), (c.0 - b.0, c.1 - b.1));
-    let (l1, l2) = (into.0.hypot(into.1), out.0.hypot(out.1));
-    let (u1, u2) = ((into.0 / l1, into.1 / l1), (out.0 / l2, out.1 / l2));
-    let turn = u1.0 * u2.1 - u1.1 * u2.0;
-    let r = radius.min(l1 / 2.0).min(l2 / 2.0);
-    if r.is_nan() || r <= 0.0 || !turn.is_finite() || turn.abs() <= 1e-9 {
-        return None;
-    }
-    let to_view = |p: (f64, f64)| (p.0 / w * VIEW, p.1 / h * VIEW);
-    let from = to_view((b.0 - u1.0 * r, b.1 - u1.1 * r));
-    let to = to_view((b.0 + u2.0 * r, b.1 + u2.1 * r));
-    let axis = |u: (f64, f64)| u.0.abs() <= 1e-9 || u.1.abs() <= 1e-9;
-    let piece = if axis(u1) && axis(u2) {
-        let centre = (from.0 + to.0 - corner.0, from.1 + to.1 - corner.1);
-        let (rx, ry) = (r / w * VIEW, r / h * VIEW);
-        // With y down the page, a turn of positive cross product is clockwise as seen.
-        Piece::Arc { ccw: turn < 0.0, bx: [centre.0 - rx, centre.1 - ry, centre.0 + rx, centre.1 + ry], from, to }
-    } else {
-        // The quarter of a circle by its usual cubic, carried by the affine map of the two sides.
-        const ARM: f64 = 0.552_284_749_830_793_4;
-        let toward = |p: Pt| (p.0 + (corner.0 - p.0) * ARM, p.1 + (corner.1 - p.1) * ARM);
-        Piece::Cubic { c1: toward(from), c2: toward(to), to }
-    };
-    Some((from, piece))
-}
-
-/// The run of straight lines `run` with each corner rounded by `radius` (inches), or `None` for a run with no corner to round, or with a curve or an arc.
-fn rounded_run(run: &Run, radius: f64, size: (f64, f64)) -> Option<Run> {
-    let mut points = vec![run.start];
-    for piece in &run.pieces {
-        let Piece::Line(to) = piece else { return None };
-        // A side of no length is no side.
-        if points.last().is_none_or(|last| (last.0 - to.0).abs() > 1e-9 || (last.1 - to.1).abs() > 1e-9) {
-            points.push(*to);
-        }
-    }
-    let closed = run.closed() && points.len() > 3;
-    if closed {
-        points.pop();
-    }
-    let n = points.len();
-    let corner = |i: usize| -> Option<(Pt, Piece)> {
-        if !closed && (i == 0 || i + 1 >= n) {
-            return None;
-        }
-        rounded_corner(*points.get((i + n - 1) % n)?, *points.get(i)?, *points.get((i + 1) % n)?, radius, size)
-    };
-    let corners: Vec<Option<(Pt, Piece)>> = (0..n).map(corner).collect();
-    if corners.iter().all(Option::is_none) {
-        return None;
-    }
-    // The run starts where the first point's own corner ends (a closed run) or at the first point.
-    let after = |piece: &Piece| match piece {
-        Piece::Line(p) | Piece::Arc { to: p, .. } | Piece::Cubic { to: p, .. } | Piece::Quad { to: p, .. } => *p,
-    };
-    let first = corners.first().and_then(Option::as_ref);
-    let start = first.map_or(*points.first()?, |(_, piece)| after(piece));
-    let mut pieces: Vec<Piece> = Vec::new();
-    let mut pen = start;
-    let line_to = |pieces: &mut Vec<Piece>, pen: &mut Pt, to: Pt| {
-        if (pen.0 - to.0).abs() > 1e-9 || (pen.1 - to.1).abs() > 1e-9 {
-            pieces.push(Piece::Line(to));
-            *pen = to;
-        }
-    };
-    let round = |pieces: &mut Vec<Piece>, pen: &mut Pt, i: usize| match corners.get(i).and_then(Option::as_ref) {
-        Some((from, piece)) => {
-            line_to(pieces, pen, *from);
-            pieces.push(*piece);
-            *pen = after(piece);
-        }
-        None => {
-            if let Some(p) = points.get(i) {
-                line_to(pieces, pen, *p);
-            }
-        }
-    };
-    for i in 1..n {
-        round(&mut pieces, &mut pen, i);
-    }
-    if closed {
-        round(&mut pieces, &mut pen, 0);
-    }
-    Some(Run { start, pieces })
-}
-
-/// The runs of `sec` with the corners of its straight lines rounded by `radius` (inches), when it has only straight lines.
-fn round_section(sec: &mut Sec, radius: f64, size: (f64, f64)) {
-    let Body::Runs(runs) = &mut sec.body else { return };
-    if runs.iter().any(|r| r.pieces.iter().any(|p| !matches!(p, Piece::Line(_)))) {
-        return;
-    }
-    for run in runs {
-        if let Some(rounded) = rounded_run(run, radius, size) {
-            *run = rounded;
-            sec.reproduced = false;
-        }
-    }
 }
 
 /// **The curve of a `NURBSTo` row, or of a `SplineStart` row and its `SplineKnot` rows**, from the pen at the shares `pen`, as the renderer draws it (the table):
@@ -1291,8 +1182,7 @@ fn outline_at(sheet: &Sheet, size: Size) -> Result<NewOutline, &'static str> {
         parse_section(section, at, &size.of_section(section), &mut rows, &mut secs)?;
     }
     // A rounded shape's corners are drawn in the path (the bullet on flips, item 2), by the radius its `Rounding` cell holds.
-    let rounding = sheet.cell("Rounding").and_then(|c| c.value.as_ref()?.number()).filter(|r| r.is_finite() && *r > 0.0);
-    if let (Some(radius), Some(w), Some(h)) = (rounding, size.w, size.h) {
+    if let (Some(radius), Some(w), Some(h)) = (rounding(sheet), size.w, size.h) {
         for sec in &mut secs {
             round_section(sec, radius, (w, h));
         }
@@ -1323,7 +1213,7 @@ fn outline_at(sheet: &Sheet, size: Size) -> Result<NewOutline, &'static str> {
         return Err(WORDS_TOO_MANY);
     }
     let reader_form = plain && in_set_order(&secs) && secs.iter().all(|s| s.reproduced);
-    let numbered = sections.iter().enumerate().all(|(at, s)| s.ix.is_some_and(|ix| usize::try_from(ix).ok() == Some(at)));
+    let numbered = file_outline::is_numbered(&sections);
     // (As many subpaths as sections, none of a section more than one: each is one.)
     let aligned = plain
         && numbered
@@ -1334,22 +1224,12 @@ fn outline_at(sheet: &Sheet, size: Size) -> Result<NewOutline, &'static str> {
     Ok(NewOutline { path, subpaths, reader_form, rows, aligned })
 }
 
-/// A glue point's coordinate as a share of the frame: the share its formula says (`0`, `Width`, `Width*k`), or, for any other cell, **its value** over the shape's size along the axis
-/// (a point a doubling put on a curve is `PNTX(POINTALONGPATH(...))`, a point on a straight edge of a shape whose corners are lengths is a length, and another program keeps such a point where
-/// it stands, not by the formula; the formula rides in DiaCraft's data and the value is where the glue point is). `None` when the value is no number or the size no length.
-fn glue_share(cell: Option<&Cell>, axis: &str, size: Option<f64>) -> Option<f64> {
-    share_of(cell, axis).or_else(|| {
-        let value = cell?.value.as_ref()?.number().filter(|n| n.is_finite())?;
-        size.map(|s| value / s).filter(|share| share.is_finite())
-    })
-}
-
 /// The connection points of a new custom shape as its geometry's own glue points (the case of rows that are not the four standard ones):
 /// `draw:glue-points`, every row of the `Connection` section from row 0 in row order, in the view box `0 0 21600 21600` (a share *s* of the width is
-/// 21600 *s*, of the height 21600 (1 − *s*)), and `draw:glue-point-leaving-directions` from `DirX` and `DirY` (degrees clockwise as seen from the x axis, as the reader reads
+/// 21600 *s*, of the height 21600 (1 − *s*)), and `draw:glue-point-leaving-directions` from the ways out (degrees clockwise as seen from the x axis, as the reader reads
 /// them) when every row has a way out. `None` when the rows are not `IX` 0, 1, 2, ... in order (the reader would not number them as the model does), or a coordinate is no
 /// number. A coordinate in the forms DiaCraft's basic shapes use (the constant 0, `Width`, `Width*k`, and the same of `Height`) is written as that share, which LibreOffice keeps
-/// when the frame is resized; any other is written from its value ([`glue_share`]), the share of the frame it stands at now, with its formula carried in DiaCraft's data.
+/// when the frame is resized; any other is written from its value, the share of the frame it stands at now, with its formula carried in DiaCraft's data.
 pub(crate) fn glue_points_text(sheet: &Sheet) -> Option<(String, Option<String>)> {
     glue_points_listed(&glue_points_of(sheet)?)
 }
@@ -1380,31 +1260,6 @@ pub(crate) fn glue_points_listed(list: &[GluePoint]) -> Option<(String, Option<S
         angles.push_str(&num(degrees));
     }
     Some((points, every_way.then_some(angles)))
-}
-
-/// The rows of the shape's `Connection` section as glue points, in row order, the deleted rows left out: `None` when it has none, has more than [`MOST_GLUE_POINTS`], the rows that stay are not
-/// numbered `IX` 0, 1, 2, ... in order, or one holds a coordinate that is no number (see [`glue_share`]).
-pub(crate) fn glue_points_of(sheet: &Sheet) -> Option<Vec<GluePoint>> {
-    let drawn = backward(sheet);
-    let sheet = drawn.as_ref().unwrap_or(sheet);
-    let section = rows_left(sheet.sections.iter().find(|s| s.name.as_str() == "Connection" && !s.del)?);
-    if section.rows.is_empty() || section.rows.len() > MOST_GLUE_POINTS {
-        return None;
-    }
-    let size = Size::of(sheet);
-    let mut out = Vec::with_capacity(section.rows.len());
-    for (k, row) in section.rows.iter().enumerate() {
-        if row.ix != u32::try_from(k).ok() {
-            return None;
-        }
-        let x = glue_share(row.cells.get("X"), "Width", size.w)?;
-        // A line has a length and no height: a place on it is at the middle of its height, which has no length to say it in.
-        let on_the_line = size.w.is_some() && size.h.is_none() && number(row, "Y") == Some(0.0);
-        let y = if on_the_line { 0.5 } else { glue_share(row.cells.get("Y"), "Height", size.h)? };
-        let (dx, dy) = (number(row, "DirX").unwrap_or(0.0), number(row, "DirY").unwrap_or(0.0));
-        out.push(GluePoint { x, y, way: (dx != 0.0 || dy != 0.0).then_some((dx, dy)) });
-    }
-    Some(out)
 }
 
 /// `draw:escape-direction` for a way out: `left`, `right`, `up` or `down` along an axis, `auto` for none or any other way.

@@ -14,13 +14,41 @@ fn a_drawing_scale_that_is_a_formula_and_no_saved_value_counts_the_ruler_in_the_
     assert_eq!(read(None), saved);
 }
 
-/// The smallest of 1, 2 and 5 times a power of ten that is at least a number: that number itself when it is one, and 1 for what is not above 0.
+/// The places of a drag and of a press on a ruler are the ticks it draws, in paper inches, at the drawing's scale.
 #[test]
-fn the_ladder_climbs_one_two_and_five_times_a_power_of_ten() {
-    for (x, step) in [(1.0, 1.0), (1.1, 2.0), (2.0, 2.0), (3.0, 5.0), (7.0, 10.0), (0.3, 0.5), (120.0, 200.0), (0.02, 0.02)] {
-        assert!((ladder_at_least(x) - step).abs() < step * 1e-9, "{x}: {}", ladder_at_least(x));
+fn the_marks_of_the_ruler_are_the_ticks_it_draws() {
+    for (unit, density, tick) in
+        [(Unit::InchFine, 32.0, 1.0 / 32.0), (Unit::InchFine, 8.0, 1.0 / 8.0), (Unit::Inch, 32.0, 0.2), (Unit::Inch, 20.0, 0.2)]
+    {
+        let cells = GridCells { ruler_unit: unit, ruler_density: (density, density), ..GridCells::default() };
+        let got = cells.ruler(Axis::X, 1.0, 96.0, 1.0).unwrap().pitch;
+        assert!((got - tick).abs() < 1e-12, "{unit:?} {density}: {got}");
     }
-    for x in [0.0, -3.0, f64::NAN, f64::INFINITY] {
-        assert!((ladder_at_least(x) - 1.0).abs() < 1e-12, "{x}");
-    }
+    // A page at 1:2: a drawing inch is half a paper inch, and the marks are in paper inches.
+    let fine = GridCells { ruler_unit: Unit::InchFine, ..GridCells::default() };
+    let ticks = fine.ruler(Axis::X, 2.0, 96.0, 1.0).unwrap();
+    assert!((ticks.pitch - 1.0 / 32.0).abs() < 1e-12, "{ticks:?}");
+    let mm = GridCells { ruler_unit: Unit::Millimetre, ..GridCells::default() };
+    let ticks = mm.ruler(Axis::Y, 1.0, 96.0, 1.0).unwrap();
+    assert!((ticks.pitch - 5.0 / 25.4).abs() < 1e-12, "{ticks:?}");
+    assert_eq!(fine.ruler(Axis::X, 1.0, 0.0, 1.0), None);
+}
+
+/// A fixed grid of 0.01 in at 25% draws every 15th line (0.15 in), while a drag goes by the spacing; a variable grid's drag is the lines it draws; no spacing and a spacing so
+/// small that the numbers make no lines pull nothing, as the drawn grid draws nothing.
+#[test]
+fn a_fixed_grid_pulls_a_drag_to_its_spacing_and_an_arrow_key_to_the_lines_drawn() {
+    let dense = GridCells { density: (0.0, 0.0), spacing: (0.01, 0.01), ..GridCells::default() };
+    let drawn = dense.look(Axis::X, 1.0, 24.0, 1.0).unwrap();
+    assert!((drawn.lines.pitch - 0.15).abs() < 1e-12, "0.01 in at 25% draws every 15th line: {drawn:?}");
+    let dragged = dense.drag_grid(Axis::X, 1.0, 24.0, 1.0).unwrap();
+    assert!((dragged.pitch - 0.01).abs() < 1e-12, "a drag goes by the spacing: {dragged:?}");
+    assert!((dragged.nearest(1.333).unwrap() - 1.33).abs() < 1e-12, "{dragged:?}");
+    let variable = GridCells::default();
+    let look = variable.look(Axis::X, 1.0, 96.0, 1.0).unwrap();
+    assert_eq!(variable.drag_grid(Axis::X, 1.0, 96.0, 1.0), Some(look.lines));
+    let tiny = GridCells { density: (0.0, 0.0), spacing: (1.0e-320, 1.0e-320), ..GridCells::default() };
+    assert_eq!((tiny.grid(Axis::X, 1.0, 24.0, 1.0), tiny.drag_grid(Axis::X, 1.0, 24.0, 1.0)), (None, None));
+    let none = GridCells { density: (0.0, 0.0), spacing: (0.0, 0.0), ..GridCells::default() };
+    assert_eq!((none.grid(Axis::X, 1.0, 24.0, 1.0), none.drag_grid(Axis::X, 1.0, 24.0, 1.0)), (None, None));
 }

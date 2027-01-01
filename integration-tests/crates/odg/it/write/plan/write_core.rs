@@ -123,6 +123,14 @@ pub fn num_of(shape: &Shape, cell: &str) -> f64 {
     shape.sheet.cell(cell).and_then(|c| c.value.as_ref()?.number()).unwrap_or(0.0)
 }
 
+/// The number of the `rotate (<number>)` in `markup`, and `markup` with `<turn>` in the number's place. The last digit of an angle is the system's (the C library's arc tangent gives it), so a test
+/// holds the number to its last digit but one, and every other character as it is written.
+pub fn turn_and_rest(markup: &str) -> (f64, String) {
+    let (before, from) = markup.split_once("rotate (").unwrap_or_else(|| panic!("no turn: {markup}"));
+    let (turn, after) = from.split_once(')').unwrap_or_else(|| panic!("no end of the turn: {markup}"));
+    (turn.parse().unwrap_or_else(|_| panic!("the turn is no number: {markup}")), format!("{before}rotate (<turn>){after}"))
+}
+
 /// Moves the shape on the page by (`dx`, `dy`) centimetres, y up, as a drag in the engine does: `PinX` and `PinY`.
 pub fn move_by(doc: &mut Document, page: usize, id: u32, dx: f64, dy: f64) {
     let s = shape_mut(doc, page, id);
@@ -248,10 +256,9 @@ fn resize_and_rotate_change_only_owned_attributes(save: &Saver) {
     let after = part(&turned.bytes, "content.xml");
     let line = after.lines().find(|l| l.contains("draw:name=\"s2\"")).unwrap();
     assert!(!line.contains("svg:x=") && !line.contains("svg:y="), "{line}");
-    assert!(
-        line.contains("svg:width=\"4cm\" svg:height=\"2.5cm\"") && line.contains("draw:transform=\"rotate (0.5235987755982988) translate ("),
-        "{line}"
-    );
+    let (turn, rest) = turn_and_rest(line);
+    assert!((turn - angle).abs() < 1e-15, "{line}");
+    assert!(rest.contains("svg:width=\"4cm\" svg:height=\"2.5cm\"") && rest.contains("draw:transform=\"rotate (<turn>) translate ("), "{line}");
     // Read back: the same pin, turned 30 degrees.
     let back = open_bytes(turned.bytes.clone());
     let s = back.doc.pages.get(0).unwrap().shapes.get(1).unwrap();

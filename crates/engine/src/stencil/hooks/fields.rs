@@ -5,6 +5,7 @@ use std::collections::HashSet;
 
 use diacraft_doc::{Document, Shape};
 
+use crate::local_time::Now;
 use crate::stencil::{MasterSpec, stencil_of_guid};
 
 /// The stencils of the Drawing Aids, whose shapes' fields the refresh reads.
@@ -22,15 +23,17 @@ const STENCILS: [&str; 11] = [
     "dimensioning-architectural",
 ];
 
-/// The fields a drop writes the formula of, on the master's last member: the master, the field's `IX`, and the formula.
-const LIVE: [(&str, u32, &str); 7] = [
-    ("title-blocks.date", 0, "FORMAT(NOW(),\"d MMMM yyyy\")"),
-    ("title-blocks.revised", 0, "FORMAT(DOCLASTEDIT(),\"d MMMM yyyy\")"),
-    ("title-blocks.filename", 0, "FILENAME()"),
-    ("title-blocks.file-path", 0, "DIRECTORY()"),
-    ("title-blocks.file-path", 1, "FILENAME()"),
-    ("banners.date-block-1", 0, "FORMAT(NOW(),\"d MMMM yyyy\")"),
-    ("banners.date-block-2", 0, "FORMAT(NOW(),\"d MMMM yyyy\")"),
+/// The fields a drop writes the formula of: the master, how many of its members stand after the one that holds the field, the field's `IX`, and the formula.
+const LIVE: [(&str, usize, u32, &str); 8] = [
+    ("title-blocks.date", 0, 0, "FORMAT(NOW(),\"d MMMM yyyy\")"),
+    ("title-blocks.revised", 0, 0, "FORMAT(DOCLASTEDIT(),\"d MMMM yyyy\")"),
+    ("title-blocks.filename", 0, 0, "FILENAME()"),
+    ("title-blocks.file-path", 0, 0, "DIRECTORY()"),
+    ("title-blocks.file-path", 0, 1, "FILENAME()"),
+    // The day of Date Block 1 stands on the member before its last one, which holds the month and the year.
+    ("banners.date-block-1", 1, 0, "FORMAT(NOW(),\"d\")"),
+    ("banners.date-block-1", 0, 0, "FORMAT(NOW(),\"MMMM yyyy\")"),
+    ("banners.date-block-2", 0, 0, "FORMAT(NOW(),\"d MMMM yyyy\")"),
 ];
 
 /// Whether the master `id` is a Drawing Aids master (its stencil is the first part of its id).
@@ -52,25 +55,24 @@ fn of_one(masters: &HashSet<u32>, shape: &Shape) -> bool {
 /// Our rule: the fields of a master of the Drawing Aids (a dimension's length, a Room measure, a title block's date, page or scale) show what they work out
 /// to where the shape lands, in the drop's own edit, and again when the page's drawing scale or units change ([`refresh_page`]): a field reads its page, which no cell of the shape
 /// changes. A refresh that cannot be made leaves the text as it was.
-pub(super) fn on_drop(doc: &mut Document, page: u32, id: u32, spec: &MasterSpec, now: Option<i64>) {
+pub(super) fn on_drop(doc: &mut Document, page: u32, id: u32, spec: &MasterSpec, now: Option<&Now>) {
     // The master is read first: a drop of any other family's master looks at nothing of the page.
     if !has_fields(spec.id) {
         return;
     }
     let Some(at) = doc.find_shape(diacraft_doc::Owner::Page(page), id) else { return };
     let members = doc.shape(&at).map_or(0, |shape| shape.children.len());
-    // The fields that read the clock or the file take their formula on the shape that shows them, the last member.
-    if let Some(last) = members.checked_sub(1) {
+    // The fields that read the clock or the file take their formula on the member that shows them.
+    for &(_, after, ix, formula) in LIVE.iter().filter(|(master, ..)| *master == spec.id) {
+        let Some(member) = members.checked_sub(after + 1) else { continue };
         let mut path = at.path.clone();
-        path.push(u32::try_from(last).unwrap_or(u32::MAX));
+        path.push(u32::try_from(member).unwrap_or(u32::MAX));
         if let Some(member) = crate::draw::shape_mut(doc, page, &path) {
-            for (_, ix, formula) in LIVE.iter().filter(|(master, ..)| *master == spec.id) {
-                let addr = diacraft_doc::CellAddr::in_row("Field", None, diacraft_doc::RowKey::Ix(*ix), "Value");
-                let cell = diacraft_doc::Cell::with_formula(formula, Some(diacraft_doc::Value::from_text(""))).with_unit("STR");
-                // A drawing that deleted the row leaves it as it is: the refresh below then leaves the text as it was.
-                if let Err(why) = std::sync::Arc::make_mut(&mut member.sheet).set_cell(&addr, cell) {
-                    log::warn!("a title block's field at {addr:?} was refused: {why}");
-                }
+            let addr = diacraft_doc::CellAddr::in_row("Field", None, diacraft_doc::RowKey::Ix(ix), "Value");
+            let cell = diacraft_doc::Cell::with_formula(formula, Some(diacraft_doc::Value::from_text(""))).with_unit("STR");
+            // A drawing that deleted the row leaves it as it is: the refresh below then leaves the text as it was.
+            if let Err(why) = std::sync::Arc::make_mut(&mut member.sheet).set_cell(&addr, cell) {
+                log::warn!("a title block's field at {addr:?} was refused: {why}");
             }
         }
     }
@@ -81,7 +83,7 @@ pub(super) fn on_drop(doc: &mut Document, page: u32, id: u32, spec: &MasterSpec,
             diacraft_doc::ShapeRef { owner: at.owner, path }
         }))
         .collect();
-    let env = crate::draw::fields::Env::new(now, None);
+    let env = crate::draw::fields::Env::new(now.cloned(), None);
     let _ = crate::draw::fields::refresh(doc, crate::draw::fields::Scope::Refs(page, &refs), &env, false);
 }
 

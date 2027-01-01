@@ -6,16 +6,17 @@ use std::sync::Arc;
 
 use base64::Engine as _;
 use diacraft_engine::{FilesRead, Result};
+use diacraft_i18n::{n_, text, tl};
 use serde_json::{Value, json};
 
 use super::refresh_state::sets_of;
 use super::{Asked, CANCELED, READING, Run, UNABLE, Web};
 use crate::app::DiacraftApp;
-use crate::dialogs::shape_data::words;
+use crate::commands::refusal::refusal_words;
 use crate::host::file_host::FileHost;
 
 /// What the status bar says while the files are read.
-const READING_FILES: &str = "Reading the data files...";
+const READING_FILES: &str = n_!("Reading the data files...");
 
 impl DiacraftApp {
     /// Whether the files of a refresh the person asked for are being read.
@@ -35,7 +36,7 @@ impl DiacraftApp {
     /// What `data.refresh` is given for `run`, whose questions are answered: the data sets the person did not decline, all in one call and one undo step. `None` when none is left.
     fn refresh_call(&mut self, run: &Run) -> Option<Value> {
         for set in &run.declined {
-            self.ui.refresh.progress.insert(*set, CANCELED);
+            self.ui.refresh.progress.say(*set, CANCELED);
         }
         let ids: Vec<u32> = run.sets.iter().copied().filter(|id| !run.declined.contains(id)).collect();
         if ids.is_empty() {
@@ -69,23 +70,28 @@ impl DiacraftApp {
         let Some(params) = self.refresh_call(&run) else { return };
         match run.scope.clone().run_beneath(|| self.read_for_command("data.refresh", &params)) {
             Ok(Some(read)) => {
-                self.ui.refresh.progress.extend(sets_of(&params).into_iter().map(|set| (set, READING)));
-                self.set_work_notice(READING_FILES);
+                self.ui.refresh.progress.say_of(sets_of(&params), READING);
+                self.set_work_notice(crate::window::notice::Work::Refresh, text(READING_FILES));
                 run.reading = Some(Asked { params, read });
                 self.ui.refresh.run = Some(run);
                 self.take_refresh();
             }
             // `data.refresh` always reads.
             Ok(None) => {}
-            Err(e) => self.set_notice(&words(&e)),
+            Err(e) => self.say_failure(&e),
         }
     }
 
-    /// Puts the rows that were read in the drawing. They wait while a text is being edited, and while a dialog is up that is not the Refresh Data box itself: it may name a row or a shape that
-    /// the refresh changes.
-    pub(super) fn take_refresh(&mut self) {
+    /// Whether rows that have been read wait to go into the drawing: while a text is being edited, and while a dialog is up that is not the Refresh Data box itself, for it may name a row or a
+    /// shape that the refresh changes.
+    fn rows_wait(&self) -> bool {
         let covered = if self.ui.refresh.dialog.is_some() { self.refresh_box_covered() } else { self.is_modal_open() };
-        if covered || self.ui.edit.editing_text() {
+        covered || self.ui.edit.editing_text()
+    }
+
+    /// Puts the rows that were read in the drawing, unless they wait.
+    pub(super) fn take_refresh(&mut self) {
+        if self.rows_wait() {
             return;
         }
         let Some(read) = self.ui.refresh.run.as_ref().and_then(|run| run.reading.as_ref()).and_then(|asked| asked.read.take()) else { return };
@@ -93,7 +99,7 @@ impl DiacraftApp {
         let sets = sets_of(&asked.params);
         match scope.run_beneath(|| self.refresh_with(asked.params, read)) {
             Ok(answer) => self.refreshed(&answer, true),
-            Err(e) => self.refresh_refused(&sets, &words(&e)),
+            Err(e) => self.refresh_refused(&sets, &refusal_words(&e)),
         }
     }
 
@@ -104,7 +110,8 @@ impl DiacraftApp {
     }
 
     fn refresh_refused(&mut self, sets: &[u32], why: &str) {
-        self.ui.refresh.progress.extend(sets.iter().map(|set| (*set, UNABLE)));
+        self.ui.refresh.progress.say_of(sets.iter().copied(), UNABLE);
+        self.drop_refresh_lines();
         self.set_notice(why);
     }
 
@@ -118,7 +125,8 @@ impl DiacraftApp {
             stopped.extend(web.reading.map(|(set, _)| set));
             stopped.extend(web.queue);
         }
-        self.ui.refresh.progress.extend(stopped.into_iter().map(|set| (set, CANCELED)));
+        self.ui.refresh.progress.say_of(stopped, CANCELED);
+        self.drop_refresh_lines();
     }
 
     /// Has the file read that the browser put at `path` in the engine's memory for the data set `set`, and lets go of it there. `None` when it cannot be read, which is said.
@@ -126,33 +134,35 @@ impl DiacraftApp {
         let bytes = diacraft_engine::memfs::take(path);
         host.release(path);
         let Some(bytes) = bytes else {
-            self.refresh_refused(&[set], "The file the browser chose could not be read.");
+            self.refresh_refused(&[set], tl!("The file the browser chose could not be read."));
             return None;
         };
         let params = json!({"sets": [set], "bytes": base64::engine::general_purpose::STANDARD.encode(bytes)});
         match self.read_for_command("data.refresh", &params) {
             Ok(read) => {
-                self.ui.refresh.progress.insert(set, READING);
-                self.set_work_notice(READING_FILES);
+                self.ui.refresh.progress.say(set, READING);
+                self.set_work_notice(crate::window::notice::Work::Refresh, text(READING_FILES));
                 read.map(|read| Asked { params, read })
             }
             Err(e) => {
-                self.refresh_refused(&[set], &words(&e));
+                self.refresh_refused(&[set], &refusal_words(&e));
                 None
             }
         }
     }
 
-    /// Puts the rows of the file the browser chose in the drawing, once they are read. → whether no file is being read any more.
+    /// Puts the rows of the file the browser chose in the drawing, once they are read and need not wait. → whether no file is being read any more.
     pub(super) fn take_chosen(&mut self, web: &mut Web) -> bool {
         let Some((set, asked)) = web.reading.take() else { return true };
-        let Some(read) = asked.read.take() else {
+        // Rows that wait are as rows not read yet. No frame is asked for: what closes the dialog or ends the text draws one.
+        let read = if self.rows_wait() { None } else { asked.read.take() };
+        let Some(read) = read else {
             web.reading = Some((set, asked));
             return false;
         };
         match self.refresh_with(asked.params, read) {
             Ok(answer) => self.refreshed(&answer, true),
-            Err(e) => self.refresh_refused(&[set], &words(&e)),
+            Err(e) => self.refresh_refused(&[set], &refusal_words(&e)),
         }
         true
     }

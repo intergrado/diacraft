@@ -123,6 +123,20 @@ impl Look {
         }
     }
 
+    /// Writes what the face on top of a cylinder takes of the look beside what follows its body by itself: the line, the fill's transparency, and no fill where the node has none.
+    pub(super) fn write_face(&self, sheet: &mut Sheet) {
+        self.write_line(sheet);
+        match self.fill {
+            Some(Some(colour)) if colour.a < u8::MAX => {
+                put(sheet, "FillForegndTrans", plain(colour.transparency()));
+            }
+            Some(None) => {
+                put(sheet, "FillPattern", plain(NO_LINE));
+            }
+            _ => {}
+        }
+    }
+
     /// Writes how the letters are set in the first `Character` row of a shape that has them `theirs` points large: what the look says of them, and their size where it is another.
     pub(super) fn write_letters(&self, sheet: &mut Sheet, theirs: f64) {
         let mut cells: Vec<(&str, Cell)> = Vec::new();

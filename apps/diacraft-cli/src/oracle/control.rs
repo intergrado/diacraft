@@ -19,7 +19,8 @@ use super::file::{Read, examine};
 
 const PAGE: u32 = 1;
 const MASTER: u32 = 1;
-const STYLE: u32 = 1;
+/// The lowest number that a style of its own name keeps in a file: a save gives one under it another.
+const STYLE: u32 = 7;
 /// The group on the page, its member (depth 2), the instance of the master, and the master's shape.
 const GROUP: u32 = 2;
 const MEMBER: u32 = 3;
@@ -159,7 +160,8 @@ fn probes() -> Vec<Probe> {
         on("s14_colour", page_shape(GROUP, 1), user("s14"), "RGB(1,2,3)", Some("#010204"), true),
         // A colour where the file saved a text: values of unlike kinds are never the same.
         with(on("s17_unlike_kinds", page_shape(GROUP, 1), user("s17"), "RGB(1,2,3)", Some("abc"), true), Some("STR"), None),
-        on("s15_section_ix_and_row", page_shape(GROUP, 1), CellAddr::in_row("Geometry", Some(2), RowKey::Ix(3), "X"), "1+1", Some("3"), true),
+        // (The first row of a path: the writer numbers the rows from 1 without a gap, and the report names the row of the file.)
+        on("s15_section_ix_and_row", page_shape(GROUP, 1), CellAddr::in_row("Geometry", Some(2), RowKey::Ix(1), "X"), "1+1", Some("3"), true),
         // The error: a formula that fails and saved none; one that works and saved one; two that are not the same; an error beside a `V` that
         // is no value to compare.
         on("s08_error_unexpected", page_shape(MEMBER, 2), user("s08"), "1/0", Some("1"), true),

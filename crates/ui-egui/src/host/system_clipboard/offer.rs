@@ -9,12 +9,14 @@
 //! [`external`](super::external) within their kind's cap, checked by the engine (`diacraft_engine::external`) on the thread that reads.
 
 mod foreign;
+mod words_first;
 
 pub use diacraft_clipboard::webmap::{
     MAX_MAP_BYTES, Platform, data_format as web_data_format, find as web_map_find, map_format as web_map_format, write as web_map,
 };
 
 use foreign::Foreign;
+use words_first::words_first;
 
 use std::collections::VecDeque;
 use std::sync::Arc;
@@ -23,6 +25,7 @@ use diacraft_clipboard::{Backend, ClipboardError, CustomFormat, Format, Item, MA
 use diacraft_engine::draw::ClipboardPicture;
 use diacraft_engine::external::{self, Content, External, Kind, Read};
 use diacraft_engine::native_fragment;
+use diacraft_i18n::{filled, reason, tl};
 
 // The clipboard's deadlines are `web_time`'s, which is std's but in the browser, where std's panics.
 use web_time::Instant;
@@ -97,6 +100,8 @@ enum Phase {
 pub struct OfferRead {
     step: Step,
     platform: Platform,
+    /// Whether the clipboard is a browser's, whose order is not that of the program that copied.
+    browser: bool,
     /// The names listed, kept for the read of another program's formats when no shapes are there after all, by their own name or by the web map.
     names: Vec<String>,
     /// The change count taken before the names were listed (`None`: not taken yet; `Some(None)`: the system keeps none).
@@ -111,7 +116,12 @@ impl OfferRead {
 
     /// [`OfferRead::new`] of a clipboard whose names are `platform`'s.
     pub fn on(platform: Platform, trust_own: bool) -> OfferRead {
-        OfferRead { step: if trust_own { Step::Owns } else { Step::Types }, platform, names: Vec::new(), counted: None }
+        OfferRead { step: if trust_own { Step::Owns } else { Step::Types }, platform, browser: false, names: Vec::new(), counted: None }
+    }
+
+    /// [`OfferRead::new`] of a browser's clipboard, whose names are MIME names.
+    pub fn in_browser(trust_own: bool) -> OfferRead {
+        OfferRead { browser: true, ..OfferRead::on(Platform::Unix, trust_own) }
     }
 
     pub fn want(&self) -> Want {
@@ -175,7 +185,7 @@ impl OfferRead {
                 } else if names.is_empty() {
                     Step::Done(ShapesOffer::Empty)
                 } else {
-                    foreign_step(names, self.platform, before)
+                    foreign_step(names, self.platform, self.browser, before)
                 }
             }
             Err(why) => Step::Done(offer_of(why)),
@@ -210,6 +220,16 @@ impl OfferRead {
                 (candidate, false)
             }
         };
+        if candidate.words_first {
+            let mut next = foreign.word_probe(&candidate, answer, before);
+            if next.is_none() && matches!(foreign.phase, Phase::Loading { .. }) {
+                next = foreign.finish(before);
+            }
+            if let Some(offer) = next {
+                self.step = Step::Done(offer);
+            }
+            return;
+        }
         // The Windows metafile handle gives way to the next format when it cannot be pasted: an EMF under another name
         // does not.
         let handle = candidate.format == Format::Emf;
@@ -222,15 +242,7 @@ impl OfferRead {
                 foreign.pass(handle_unread(None));
                 None
             }
-            Err(why) => {
-                let offer = offer_of(why);
-                if probe {
-                    foreign.deferred = Some(Deferred::Offer(offer));
-                    None
-                } else {
-                    Some(offer)
-                }
-            }
+            Err(why) => foreign.offer_or_defer(probe, offer_of(why)),
             // It was listed and is gone: the clipboard changed under the read.
             Ok(None) => Some(changed()),
             Ok(Some(bytes)) => match external::read(candidate.kind, &bytes) {
@@ -238,15 +250,7 @@ impl OfferRead {
                     foreign.pass(why);
                     None
                 }
-                Err(why) => {
-                    let offer = ShapesOffer::Refused(why);
-                    if probe {
-                        foreign.deferred = Some(Deferred::Offer(offer));
-                        None
-                    } else {
-                        Some(offer)
-                    }
-                }
+                Err(why) => foreign.offer_or_defer(probe, ShapesOffer::Refused(why)),
                 // A format that cannot be pasted in the form a paste makes of it gives way to the next; the first one's words are kept.
                 Ok(Read::Skipped(why)) => {
                     foreign.pass(why);
@@ -260,6 +264,8 @@ impl OfferRead {
                     }
                     None
                 }
+                // A diagram that waits for a stencil's file is what the paste takes: its bytes are kept, so nothing is compared with a clipboard that changed since.
+                Ok(Read::Waits(stencils)) => Some(ShapesOffer::Waits { kind: candidate.kind, bytes: Arc::from(bytes), stencils }),
                 Ok(Read::Content(content)) => {
                     // A list of files is taken before the others only when it holds a picture.
                     if probe && !holds_picture(&content) {
@@ -297,11 +303,11 @@ impl OfferRead {
             // A web page's map with no shapes of DiaCraft's, or none there: its other formats are another program's.
             (Step::Map, Ok(Some(bytes))) => match web_map_find(&bytes, native_fragment::MIME_NAME) {
                 Some(n) => Step::Data(n),
-                None => foreign_step(std::mem::take(&mut self.names), self.platform, before),
+                None => foreign_step(std::mem::take(&mut self.names), self.platform, self.browser, before),
             },
             // Shapes listed that hold nothing, and no web map to look in, or a map or its data that holds none: the other formats are another program's.
             (Step::Shapes { map: false } | Step::Map | Step::Data(_), Ok(None)) => {
-                foreign_step(std::mem::take(&mut self.names), self.platform, before)
+                foreign_step(std::mem::take(&mut self.names), self.platform, self.browser, before)
             }
             _ => return,
         };
@@ -327,24 +333,24 @@ fn item_of(fragment: Option<&[u8]>, labels: &str, picture: Option<&ClipboardPict
     let mut notes = Vec::new();
     if let Some(fragment) = fragment {
         let added = shapes_format()
-            .ok_or_else(|| "the shapes have no format name".to_owned())
+            .ok_or_else(|| tl!("the shapes have no format name").to_owned())
             .and_then(|format| item.add(format, fragment.to_vec()).map_err(|why| why.to_string()));
         match added {
             Ok(()) if fragment.len() <= MAX_WEB_COPY => {
                 if let (Some(map), Some(data)) = (web_map_format(), web_data_format(0)) {
-                    // Never the path of the drawing: a web page reads this copy.
-                    let web = native_fragment::without_source(fragment).map_err(|why| why.to_string()).and_then(|anonymous| {
+                    // Never the path of the drawing and never a setting of another program: a web page reads this copy.
+                    let web = native_fragment::for_web_page(fragment).map_err(|why| why.to_string()).and_then(|safe| {
                         item.add(map, web_map(native_fragment::MIME_NAME, 0, platform))
-                            .and_then(|()| item.add(data, anonymous))
+                            .and_then(|()| item.add(data, safe))
                             .map_err(|why| why.to_string())
                     });
                     if let Err(why) = web {
-                        notes.push(format!("a web page cannot read the shapes copied: {why}"));
+                        notes.push(tl!("a web page cannot read the shapes copied: {why}").replace("{why}", &why));
                     }
                 }
             }
-            Ok(()) => notes.push("the shapes are too large to be put there for a web page too".to_owned()),
-            Err(why) => notes.push(format!("the shapes could not be put on the system clipboard: {why}")),
+            Ok(()) => notes.push(tl!("the shapes are too large to be put there for a web page too").to_owned()),
+            Err(why) => notes.push(tl!("the shapes could not be put on the system clipboard: {why}").replace("{why}", &why)),
         }
     }
     if let Some(picture) = picture {
@@ -355,7 +361,7 @@ fn item_of(fragment: Option<&[u8]>, labels: &str, picture: Option<&ClipboardPict
         && !labels.is_empty()
         && let Err(why) = item.add(Format::Text, labels.as_bytes().to_vec())
     {
-        notes.push(format!("the labels' text could not be put on the system clipboard: {why}"));
+        notes.push(tl!("the labels' text could not be put on the system clipboard: {why}").replace("{why}", &why.to_string()));
     }
     (item, notes)
 }
@@ -368,15 +374,27 @@ pub fn page_picture_item(picture: &ClipboardPicture, platform: Platform) -> (Ite
     item_of(None, "", Some(picture), platform, true)
 }
 
-/// The first step of a read of another program's formats among `names`, the names of a clipboard of `platform`, whose change count before they were listed was `before`.
-fn foreign_step(names: Vec<String>, platform: Platform, before: Option<u64>) -> Step {
+/// The first step of a read of another program's formats among `names`, the names of a clipboard of `platform`, a browser's where `browser` says so, whose change count before they were listed was `before`.
+fn foreign_step(names: Vec<String>, platform: Platform, browser: bool, before: Option<u64>) -> Step {
     let mut candidates: VecDeque<Candidate> = candidates(&names, platform).into();
     let probe = take_file_list(&mut candidates);
+    words_first(&mut candidates, &names, platform, browser);
     let why = unread(&names, platform);
     if candidates.is_empty() && probe.is_none() {
         return Step::Done(why.map_or(ShapesOffer::Other, ShapesOffer::Refused));
     }
-    Step::Foreign(Box::new(Foreign { candidates, probe, deferred: None, listed: sorted(names), why, passed: None, phase: Phase::Loading { before } }))
+    let listed = sorted(names);
+    Step::Foreign(Box::new(Foreign {
+        candidates,
+        probe,
+        deferred: None,
+        held: None,
+        led: false,
+        listed,
+        why,
+        passed: None,
+        phase: Phase::Loading { before },
+    }))
 }
 
 /// The list of files among `candidates`, taken out to be read first: a list that holds a picture comes before the text and pictures beside it. A list is one of the kind of a
@@ -394,18 +412,21 @@ fn holds_picture(external: &External) -> bool {
 /// Why the Windows metafile handle could not be read, in words that hold none of its data: said only when no format is pasted.
 fn handle_unread(why: Option<&ClipboardError>) -> String {
     const MIB: usize = 1024 * 1024;
-    let what = Kind::Emf.word();
     match why {
-        Some(ClipboardError::TooLarge { limit }) if *limit >= MIB => format!("the {what} is larger than the {} MiB a paste takes", limit / MIB),
-        Some(ClipboardError::TooLarge { limit }) => format!("the {what} is larger than the {limit} bytes a paste takes"),
-        Some(other) => format!("the {what} there could not be read: {other}"),
-        None => format!("the {what} there could not be read"),
+        Some(ClipboardError::TooLarge { limit }) if *limit >= MIB => {
+            tl!("the EMF picture is larger than the {size} MiB a paste takes").replace("{size}", &(limit / MIB).to_string())
+        }
+        Some(ClipboardError::TooLarge { limit }) => {
+            tl!("the EMF picture is larger than the {size} bytes a paste takes").replace("{size}", &limit.to_string())
+        }
+        Some(other) => filled(tl!("the EMF picture there could not be read: {why}"), &[("why", &reason(&other.to_string()))]),
+        None => tl!("the EMF picture there could not be read").to_owned(),
     }
 }
 
 /// What a read says of a clipboard that changed under it.
 fn changed() -> ShapesOffer {
-    ShapesOffer::Unreadable("it changed while it was read".to_owned())
+    ShapesOffer::Unreadable(tl!("it changed while it was read").to_owned())
 }
 
 /// The names, sorted, so that two listings are compared whatever their order.
@@ -418,7 +439,9 @@ pub(super) fn sorted(mut names: Vec<String>) -> Vec<String> {
 pub(super) fn offer_of(why: ClipboardError) -> ShapesOffer {
     match why {
         ClipboardError::Unavailable(_) | ClipboardError::Unsupported(_) | ClipboardError::Closed => ShapesOffer::Unavailable,
-        ClipboardError::TooLarge { limit } => ShapesOffer::Unreadable(format!("what it holds is larger than the {limit} bytes that are read")),
+        ClipboardError::TooLarge { limit } => {
+            ShapesOffer::Unreadable(tl!("what it holds is larger than the {size} bytes that are read").replace("{size}", &limit.to_string()))
+        }
         other => ShapesOffer::Unreadable(other.to_string()),
     }
 }
@@ -445,7 +468,7 @@ pub fn read_offer_on(client: &mut dyn Backend, platform: Platform, trust_own: bo
     for _ in 0..MAX_STEPS {
         let want = read.want();
         if read_time::passed(deadline) {
-            return ShapesOffer::Unreadable("it did not answer in time".to_owned());
+            return ShapesOffer::Unreadable(tl!("it did not answer in time").to_owned());
         }
         if let Want::Done(offer) = want {
             return offer;
@@ -458,5 +481,5 @@ pub fn read_offer_on(client: &mut dyn Backend, platform: Platform, trust_own: bo
             Want::Done(_) => {}
         }
     }
-    ShapesOffer::Unreadable("the read did not end".to_owned())
+    ShapesOffer::Unreadable(tl!("the read did not end").to_owned())
 }

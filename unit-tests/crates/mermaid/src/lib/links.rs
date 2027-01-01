@@ -40,6 +40,7 @@ fn chains_and_lists_join_every_pair_in_order() {
     assert_eq!(pairs(&chart("flowchart TB\nA & B --> C & D")), ["A-C", "A-D", "B-C", "B-D"]);
     assert_eq!(pairs(&chart("graph\nA-->B-->C;D---A")), ["A-B", "B-C", "D-A"]);
     assert_eq!(pairs(&chart("graph\nA&B --> C")), ["A&B-C"], "an & with no blank is part of the id");
+    assert_eq!(pairs(&chart("graph\nA & &B --> C")), ["A-C", "&B-C"], "and so is an & with a blank on one side");
     assert_eq!(pairs(&chart("graph\nA --> B\nA --> B\nA --> A")), ["A-B", "A-B", "A-A"], "a link made again is another one");
 }
 
@@ -50,6 +51,22 @@ fn a_link_may_stand_on_the_next_line() {
     assert_eq!(pairs(&chart("graph\nA\nx--> B\no--o C")), ["x-B", "o-C"], "a letter that starts a line is a node");
 }
 
+/// Mermaid takes the text of a link up to the part that ends it, on whichever line that stands.
+#[test]
+fn the_text_of_a_link_may_go_on_in_the_next_line() {
+    for (link, text) in [
+        ("-- a text\n  on two lines -->", "a text\non two lines"),
+        ("-- a text\n-->", "a text"),
+        ("--\n  a text -->", "a text"),
+        ("== a text\n  on two lines ==>", "a text\non two lines"),
+        ("-. a text\n  on two lines .->", "a text\non two lines"),
+    ] {
+        let chart = chart(&format!("flowchart LR\n  A[One] {link} B[Two]"));
+        assert_eq!(pairs(&chart), ["A-B"], "{link}");
+        assert_eq!(&*chart.links[0].label, text, "{link}");
+    }
+}
+
 #[test]
 fn marks_that_do_not_go_together_and_a_text_with_no_end_are_refused() {
     for text in [
@@ -57,7 +74,7 @@ fn marks_that_do_not_go_together_and_a_text_with_no_end_are_refused() {
         "A <--- B",
         "A <-- text --x B",
         "A -- text B",
-        "A -- text\n--> B",
+        "A -- text\non and on",
         "A -->|text B",
         "A -- say \"hi\" --> B",
         "A -- \"hi\" there --> B",

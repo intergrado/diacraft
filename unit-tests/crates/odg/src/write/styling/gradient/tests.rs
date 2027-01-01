@@ -1,9 +1,9 @@
 use diacraft_doc::{Cell, CellName, Sheet, Value};
 
-use super::{SWITCH, followed, unsay};
+use super::{SWITCH, unsay};
 use crate::ext::native::Display;
-use crate::shown_looks::ShownGradient;
-use crate::write::styling::fx::Fill;
+use crate::write::styling::fx::{Fill, Stands};
+use crate::write::styling::shown_looks::ShownGradient;
 
 const TWO: [(u32, f64); 2] = [(0x00ff_0000, 0.0), (0x0000_00ff, 1.0)];
 
@@ -16,7 +16,12 @@ fn sheet(cells: &[(&str, &str)]) -> Sheet {
 }
 
 fn shown(dir: u8, angle: f64, stops: &[(u32, f64)]) -> ShownGradient {
-    ShownGradient { dir, angle, stops: stops.to_vec() }
+    ShownGradient { dir, angle, stops: stops.to_vec(), see_through: None, outline: None }
+}
+
+/// The gradient `shown` for a shape that stands upright.
+fn followed(sheet: &Sheet, shown: Option<&ShownGradient>) -> Option<Fill> {
+    super::followed(sheet, shown, Stands::UPRIGHT)
 }
 
 fn name(fill: Option<Fill>) -> Option<String> {

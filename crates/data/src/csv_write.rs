@@ -2,7 +2,8 @@
 //!
 //! The file's form: UTF-8 after a byte order mark, every record ended by CR LF
 //! and as wide as the header (RFC 4180, section 2), a field in double quotes only where it needs them, and a single quote before a field a
-//! spreadsheet would run as a formula ([`Written::guarded`] counts them).
+//! spreadsheet would run as a formula ([`Written::guarded`] counts them). [`Writer::new_utf16`] writes the same form in UTF-16 little-endian, for the
+//! file of an organization chart's people, and puts the quote before a formula after a tab or a line break inside a field too ([`unguarded_in`] takes it off).
 //!
 //! A field keeps at most [`MAX_FIELD_CHARS`] characters, the guard's quote counted, and a longer one ends in [`ELLIPSIS`] ([`Written::cut`]). The
 //! byte cap is the caller's: a record that would pass it is refused with [`Error::Limit`] and changes nothing, so a caller can stop there and keep
@@ -12,7 +13,7 @@ mod separator;
 mod writer;
 
 pub use separator::Separator;
-pub use writer::{BYTE_ORDER_MARK, ELLIPSIS, MAX_FIELD_CHARS, Writer};
+pub use writer::{BYTE_ORDER_MARK, ELLIPSIS, MAX_FIELD_CHARS, Writer, unguarded, unguarded_in};
 
 use crate::Error;
 

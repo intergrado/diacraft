@@ -146,29 +146,29 @@ fn odg_styles_a_slanted_stroke_through_the_vertex_is_centred_and_reaches_one_poi
     assert_eq!(b.view_box, "0 0 2000 2326");
     // The vertex is the box's centre, and the stroke is on both sides of it.
     assert!(fills(&b, 1000.0, 1163.0));
-    assert!(fills(&b, 1900.0, 1163.0 - 900.0 - 20.0) || fills(&b, 1900.0, 1163.0 - 900.0 + 20.0));
+    assert!(fills(&b, 1900.0, 1163.0 + 900.0 - 20.0) || fills(&b, 1900.0, 1163.0 + 900.0 + 20.0));
     let paths = parse(&b.d);
     let ys: Vec<f64> = paths.iter().flatten().map(|p| p.1).collect();
     assert_eq!((ys.iter().cloned().fold(f64::MAX, f64::min), ys.iter().cloned().fold(f64::MIN, f64::max)), (0.0, 2326.0));
 }
 
 #[test]
-fn odg_styles_the_boxes_of_the_unmeasured_marks_and_the_art_in_them() {
-    // 44: an open head and one crossbar, the bar 0.75 S behind the head's back: y 2635 to 2865.
+fn odg_styles_the_boxes_of_44_8_and_19_and_the_art_in_them() {
+    // 44: an open head and one crossbar, the bar 1 S behind the head's back: y 2885 to 3115.
     let b = built(44, 23);
-    assert_eq!(b.view_box, "0 0 2000 2865");
-    assert!(fills(&b, 400.0, 2750.0) && !fills(&b, 400.0, 2600.0) && fills(&b, 1000.0, 2400.0));
+    assert_eq!(b.view_box, "0 0 2000 3115");
+    assert!(fills(&b, 400.0, 3000.0) && !fills(&b, 400.0, 2850.0) && fills(&b, 1000.0, 2400.0));
     // A bar that followed the head at a leading bar's 1.5 S would make the box 3615 high.
-    assert!(view(&b)[3] < 3000);
-    // 8: a solid head with the back hollowed to 1.5 S, in 4's box.
+    assert!(view(&b)[3] < 3200);
+    // 8: a solid head with the back hollowed to 1.764 S in the middle, in 4's box.
     let b = built(8, 0);
-    assert_eq!((b.view_box.as_str(), b.d.as_str()), ("0 0 2000 2000", "M 1000 0 L 2000 2000 L 1000 1500 L 0 2000 Z"));
-    assert!(fills(&b, 1000.0, 1400.0) && !fills(&b, 1000.0, 1600.0));
+    assert_eq!((b.view_box.as_str(), b.d.matches(" C ").count(), b.d.matches('M').count()), ("0 0 2000 2000", 3, 1), "{}", b.d);
+    assert!(fills(&b, 1000.0, 1700.0) && !fills(&b, 1000.0, 1800.0));
     // 19: the same head hollow: the outer contour, and against it the hole.
     let b = built(19, 23);
     assert_eq!(b.view_box, "0 0 2000 2000");
-    assert_eq!(b.d, "M 1000 0 L 2000 2000 L 1000 1500 L 0 2000 Z M 1000 514 L 514 1486 L 1000 1243 L 1486 1486 Z");
-    assert!(!fills(&b, 1000.0, 1000.0) && fills(&b, 1000.0, 1400.0) && fills(&b, 1000.0, 300.0));
+    assert_eq!((b.d.matches(" C ").count(), b.d.matches('M').count()), (6, 2), "{}", b.d);
+    assert!(!fills(&b, 1000.0, 1300.0) && fills(&b, 1000.0, 1000.0) && fills(&b, 1000.0, 1650.0) && fills(&b, 1000.0, 300.0));
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------------------------
@@ -181,6 +181,7 @@ fn in_piece(piece: &Piece, p: F) -> bool {
             let d = p.0.hypot(p.1 - *cy as f64);
             d <= *r as f64 && d > *hole as f64
         }
+        Piece::Curved(contours) => in_piece(&Piece::Poly(arcs::flat(contours)), p),
         Piece::Poly(contours) => {
             let paths: Vec<Vec<F>> = contours.iter().map(|c| c.iter().map(|q| (q.0 as f64, q.1 as f64)).collect()).collect();
             nonzero(&paths, p) != 0
@@ -200,6 +201,7 @@ fn edge_distance(pieces: &[Piece], p: F) -> f64 {
                     best = best.min((d - *hole as f64).abs());
                 }
             }
+            Piece::Curved(contours) => best = best.min(edge_distance(&[Piece::Poly(arcs::flat(contours))], p)),
             Piece::Poly(contours) => {
                 for c in contours {
                     for i in 0..c.len() {
@@ -278,13 +280,13 @@ fn every_marker_is_within_its_bounds_with_whole_numbers_and_the_spread_of_its_nu
             let spread = crate::read::styling::props::spread(n).unwrap();
             assert_eq!(size[2], (spread * 1000.0).round() as i64, "number {n} band {band}: {}", b.view_box);
             assert!(b.d.len() <= MOST_PATH_BYTES, "{n}/{band}: {} bytes", b.d.len());
-            // Every number of the path is a whole number within the box.
+            // Every number of the path is a whole number within the box, but a handle of the bulging back of 6 and 18, which reaches past the outline.
             let (mut lo, mut hi) = (i64::MAX, i64::MIN);
             for t in b.d.split(' ').filter(|t| t.parse::<f64>().is_ok()) {
                 let v: i64 = t.parse().unwrap_or_else(|_| panic!("{n}/{band}: {t} is not whole in {}", b.d));
                 (lo, hi) = (lo.min(v), hi.max(v));
             }
-            assert!(lo >= 0 && hi <= size[2].max(size[3]), "{n}/{band}: {lo}..{hi} in {}", b.view_box);
+            assert!(lo >= 0 && (hi <= size[2].max(size[3]) || matches!(n, 6 | 18)), "{n}/{band}: {lo}..{hi} in {}", b.view_box);
             // The box is touched on all four sides by the path (the path's own box is the view box).
             let paths = parse(&b.d);
             let xs: Vec<f64> = paths.iter().flatten().map(|p| p.0).collect();
@@ -329,7 +331,7 @@ fn no_two_sides_of_a_united_path_cross() {
 #[test]
 fn the_open_side_of_each_open_piece_is_horizontal_at_the_back_or_the_front() {
     // `back` is the side farthest from the vertex and `front` the nearest: the sides the table names are the horizontal ones at the greatest and the least y.
-    for (shape, side, back) in [(tri(0.0, 2.0, 1.0), 1, true), (curved(), 2, true), (fork(), 0, false)] {
+    for (shape, side, back) in [(tri(0.0, 2.0, 1.0), 1, true), (fork(), 0, false)] {
         let n = shape.len();
         let (a, b) = (shape[side], shape[(side + 1) % n]);
         assert_eq!(a.1, b.1, "{shape:?}");
@@ -353,7 +355,7 @@ fn which_marks_have_a_band_and_which_are_centred_is_table() {
         assert!(!has_band(n), "{n}");
     }
     let centred: Vec<u32> = (1..=45).filter(|n| is_centred(*n)).collect();
-    assert_eq!(centred, [9, 10, 11, 20, 21, 42]);
+    assert_eq!(centred, [9, 10, 11, 20, 21]);
 }
 
 #[test]
@@ -421,9 +423,9 @@ fn the_work_of_building_every_marker_is_counted_and_follows_the_pieces_not_the_b
     }
     // 35 numbers with a band at 99 band classes each, and ten without: 3,475 markers, all that there can be.
     assert_eq!(count, 35 * 99 + 10);
-    // Measured: 1,654,177 steps in all; the worst marker is 45's at band 1 with 2,736 (the most edges: two heads, a bar and two spines); the longest path is 499
+    // Measured: 1,588,230 steps in all; the worst marker is 45's at band 1 with 2,736 (the most edges: two heads, a bar and two spines); the longest path is 499
     // bytes (33 at band 50). A marker costs the pairs of its edges and the edges walked by a winding count of each cut: no more than its pieces make.
-    assert!((1_600_000..=1_700_000).contains(&total), "{total} steps in all");
+    assert!((1_550_000..=1_650_000).contains(&total), "{total} steps in all");
     assert!(worst.0 >= 2_500 && worst.0 <= 2_800, "the worst marker: {worst:?}");
     assert!(longest.0 >= 450 && longest.0 <= 520, "the longest path: {longest:?}");
     // The cap on a path is far above the longest, and the cap on a cluster of edges above the largest cluster.
@@ -549,13 +551,11 @@ fn a_length_is_thousandths_half_away_from_zero_and_a_polygon_loses_its_repeated_
 fn the_named_shapes_are_the_points_gives() {
     assert_eq!(tri(0.0, 2.0, 1.0), vec![(0.0, 0.0), (1.0, 2.0), (-1.0, 2.0)]);
     assert_eq!(tri(2.0, 4.0, 1.0), vec![(0.0, 2.0), (1.0, 4.0), (-1.0, 4.0)]);
-    assert_eq!(head(2.0, 0.995, 1.75), vec![(0.0, 0.0), (0.995, 2.0), (0.0, 1.75), (-0.995, 2.0)]);
     assert_eq!(diamond(0.0, 4.5, 1.12), vec![(0.0, 0.0), (1.12, 2.25), (0.0, 4.5), (-1.12, 2.25)]);
     assert_eq!(diamond(1.5, 6.0, 1.12), vec![(0.0, 1.5), (1.12, 3.75), (0.0, 6.0), (-1.12, 3.75)]);
     assert_eq!(square(0.0, 0.75), vec![(-0.75, -0.75), (0.75, -0.75), (0.75, 0.75), (-0.75, 0.75)]);
     assert_eq!(square(2.0, 0.5), vec![(-0.5, 1.5), (0.5, 1.5), (0.5, 2.5), (-0.5, 2.5)]);
     assert_eq!(fork(), vec![(-0.75, 0.0), (0.75, 0.0), (0.0, 1.5)]);
-    assert_eq!(curved(), vec![(0.0, 0.08), (0.48, 0.5), (0.96, 1.84), (-0.96, 1.84), (-0.48, 0.5)]);
 }
 
 #[test]
@@ -708,7 +708,7 @@ fn an_inset_moves_every_side_in_and_is_empty_when_the_polygon_would_turn_over_or
     // By a band on one side only the other sides keep their length.
     assert!(inset(&sq, &[0.0, 0.5, 0.5, 0.5]).is_some());
     // The notch of a concave head moves inward as the sides do: the V32 numbers for 19's hole at 0.23.
-    let w = inset(&head(2.0, 1.0, 1.5), &[0.23; 4]).unwrap();
+    let w = inset(&[(0.0, 0.0), (1.0, 2.0), (0.0, 1.5), (-1.0, 2.0)], &[0.23; 4]).unwrap();
     for (got, want) in w.iter().zip([(0.0, 0.5143), (0.4857, 1.4857), (0.0, 1.2429), (-0.4857, 1.4857)]) {
         assert!((got.0 - want.0).abs() < 1e-3 && (got.1 - want.1).abs() < 1e-3, "{w:?}");
     }

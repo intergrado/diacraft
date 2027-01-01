@@ -2,20 +2,23 @@
 //! the page fitted round it.
 
 mod drawn;
+mod rank_lines;
 
 pub(crate) use drawn::{Drawn, Named, to_margins};
+pub(crate) use rank_lines::RankLines;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
-use diacraft_calc::{Budget, Scope, commit_in, commit_scratch_estimate};
-use diacraft_doc::Document;
+use diacraft_calc::rules::{KEY_BYTES, MEMO_ENTRY_BYTES};
+use diacraft_calc::{Budget, Changes, Scope, commit_changed, commit_in, commit_scratch_estimate};
+use diacraft_doc::{CellAddr, Document, SheetRef};
 use diacraft_layout::{Direction, Style};
 use diacraft_sheetxml::model::SharedUnits;
 
 use super::NoMemory;
 use crate::draw::relayout::{self, Request, Routing};
-use crate::draw::{self, MAX_ROUTED_PER_EDIT};
+use crate::draw::{self, Beside, MAX_ROUTED_PER_EDIT};
 use crate::drawiofile::room::{Room, observe};
 
 /// The white space round a drawing that an import lays out, on every side of the page, in inches. A file that gives the places keeps them, with none.
@@ -42,8 +45,8 @@ pub(crate) struct Flowing {
     pub(crate) direction: Direction,
     /// The least space between the nodes of a rank, and between two ranks, in inches.
     pub(crate) gaps: (f64, f64),
-    /// `ShapeRouteStyle` and `ConLineRouteExt` of the connectors.
-    pub(crate) routes: (f64, f64),
+    /// How the connectors run from rank to rank.
+    pub(crate) lines: RankLines,
     /// A straight connector bends at the lane the layout kept for it (`relayout::Request::straight_bends`).
     pub(crate) straight_bends: bool,
 }
@@ -70,6 +73,45 @@ pub(crate) fn within<T>(doc: &mut Document, room: u64, arrange: impl FnOnce(&mut
 /// Works out every value of `page`, whose equal sheets and sections are one allocation after it. `None` when the memory ran out.
 pub(crate) fn work_out(doc: &mut Document, page: u32) -> Option<()> {
     work_out_in_parts(doc, page, REMEMBERED)
+}
+
+/// Works out what the cells `written` of `page` changed: those cells, and the cells that read them, on any shape of the page (a member of a
+/// figure, a connector glued to one, a container), without routing a connector, moving a container or writing a label's place, as an import
+/// leaves them. Equal sheets and sections are one allocation afterwards. `None` when the memory ran out.
+///
+/// The written cells are weighed against the whole page's scratch estimate: once they are as many as every formula cell that the estimate
+/// counts (`KEY_BYTES` and `MEMO_ENTRY_BYTES` each), the commit over their readers has as much to hold as the whole page and its reader index,
+/// which walks every formula of the page anyway, costs more; the page is then worked out in parts as [`work_out`] does. When the commit runs out
+/// of steps and not memory, the whole page is worked out with [`work_out`] and its answer given.
+pub(crate) fn work_out_written(doc: &mut Document, page: u32, written: Vec<(SheetRef, CellAddr)>) -> Option<()> {
+    work_out_written_within(doc, page, written, &Budget::default())
+}
+
+/// [`work_out_written`] with `budget` for the commit over the cells `written` and what reads them.
+fn work_out_written_within(doc: &mut Document, page: u32, written: Vec<(SheetRef, CellAddr)>, budget: &Budget) -> Option<()> {
+    let mut seen = HashSet::new();
+    let written: Vec<(SheetRef, CellAddr)> = written.into_iter().filter(|cell| seen.insert(cell.clone())).collect();
+    if written.is_empty() {
+        return Some(());
+    }
+    let entry = KEY_BYTES.saturating_add(MEMO_ENTRY_BYTES);
+    let short = u64::try_from(written.len()).unwrap_or(u64::MAX).saturating_mul(entry);
+    if short >= commit_scratch_estimate(doc, Scope::Page(page)) {
+        return work_out(doc, page);
+    }
+    let changes = Changes { cells: written, ..Changes::default() };
+    let done = commit_changed(doc, budget, crate::measure::eval_options(), page, &changes);
+    if done.memory_exhausted {
+        return None;
+    }
+    if done.budget_exhausted {
+        return work_out(doc, page);
+    }
+    let count = doc.page(page)?.shapes.len();
+    let mut units = SharedUnits::default();
+    hold_once(doc, page, 0..count, &mut units)?;
+    observe(doc).ok()?;
+    Some(())
 }
 
 /// [`work_out`] of as many shapes at a time as the evaluator remembers in `remembered` bytes, one at the least. All the shapes are on the page from the start, so what a cell reads of a shape of
@@ -125,10 +167,11 @@ pub(crate) fn route(doc: &mut Document, page: u32, ids: &[u32]) -> u64 {
     u64::try_from(ids.len().saturating_sub(routed)).unwrap_or(u64::MAX)
 }
 
-/// Draws the connectors between the same two ends beside each other. Where the engine will not, they lie on each other, as it routes them.
-pub(crate) fn part(doc: &mut Document, page: u32, drawn: &Drawn) {
-    if !drawn.bundles.is_empty() {
-        let _ = draw::set_beside(doc, page, &drawn.bundles);
+/// Draws the connectors of each of `bundles`, which have the same two ends, beside each other. Where the engine will not, they lie on each other, as it routes
+/// them.
+pub(crate) fn part(doc: &mut Document, page: u32, bundles: &[Vec<Beside>]) {
+    if !bundles.is_empty() {
+        let _ = draw::set_beside(doc, page, bundles);
     }
 }
 
@@ -159,24 +202,28 @@ pub(crate) fn lay_out(doc: &mut Document, page: u32, flowing: &Flowing, drawn: &
 /// Lays the page out with the space `between` two ranks, and fits it with [`MARGIN`] round it. A graph past what a layout takes keeps the grid it stands in, with its connectors routed by their glue.
 fn lay_out_with(doc: &mut Document, page: u32, flowing: &Flowing, drawn: &Drawn, between: f64) -> Arranged {
     let beside = flowing.gaps.0;
+    let (style, appearance) = flowing.lines.cells(Some(flowing.direction));
     let request = Request {
         style: Style::Flowchart(flowing.direction),
         // Along x and along y: the nodes of a rank stand beside each other across the way the ranks go.
         avenue: if flowing.is_level() { (between, beside) } else { (beside, between) },
         cells: Vec::new(),
-        routing: Routing::Everywhere(flowing.routes.0, flowing.routes.1),
+        routing: Routing::Everywhere(style, appearance),
         resize_page: None,
         org: false,
-        keep_glue: true,
         straight_bends: flowing.straight_bends,
     };
     let before = doc.clone();
     let mut arranged = Arranged::default();
-    if let Err(problem) = relayout::relayout(doc, page, None, &request) {
-        *doc = before;
-        arranged = Arranged { left_unrouted: route(doc, page, &drawn.unrouted), refused: Some(problem.message) };
+    let mut own_ways = HashSet::new();
+    match relayout::relayout(doc, page, None, &request) {
+        Ok(done) => own_ways = done.own_ways,
+        Err(problem) => {
+            *doc = before;
+            arranged = Arranged { left_unrouted: route(doc, page, &drawn.unrouted), refused: Some(problem.message) };
+        }
     }
-    part(doc, page, drawn);
+    part(doc, page, &drawn.beside_but(&own_ways));
     if let Err(why) = fit(doc, page, drawn, MARGIN) {
         arranged.refused.get_or_insert(why);
     }

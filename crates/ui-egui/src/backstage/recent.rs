@@ -13,7 +13,8 @@ use std::path::Path;
 use diacraft_engine::file_access::Access;
 use diacraft_engine::prefs::RecentStore;
 use diacraft_engine::prefs::recent::{RecentEntry, folder_text, name_text, same_path, when_text};
-use diacraft_engine::{EngineError, Result, shown};
+use diacraft_engine::{EngineError, Result, said, shown};
+use diacraft_i18n::{filled, n_, text, tl};
 use egui::text::{LayoutJob, TextWrapping};
 use egui::{Color32, CornerRadius, FontId, Key, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 use serde_json::{Map, Value, json};
@@ -32,13 +33,13 @@ const ROW_H: f32 = 48.0;
 const ROW_MAX_W: f32 = 720.0;
 
 /// The words of an empty Recent tab (today's words).
-pub(crate) const NO_RECENT: &str = "No recent drawings yet.";
+pub(crate) const NO_RECENT: &str = n_!("No recent drawings yet.");
 
 /// The words of an empty Favorites tab.
-pub(crate) const NO_FAVORITES: &str = "No favourites yet. Right-click a recent drawing to add it.";
+pub(crate) const NO_FAVORITES: &str = n_!("No favorites yet. Right-click a recent drawing to add it.");
 
 /// What the browser version's Home says in place of the list.
-pub(crate) const BROWSER_WORDS: &str = "The browser version keeps no list of recent drawings.";
+pub(crate) const BROWSER_WORDS: &str = n_!("The browser version keeps no list of recent drawings.");
 
 /// The most characters of a name or a folder a message holds.
 const WORDS_CHARS: usize = 120;
@@ -87,10 +88,14 @@ impl DiacraftApp {
         &mut self.recent
     }
 
-    /// The time zone a row's time is told in: **the one place it is decided** (local time, stored times stay UTC). The machine's,
-    /// unless the store was given one (a test pins one, `RecentStore::with_zone`).
+    /// The time zone the window tells times in: **the one place it is decided** (local time, stored times stay UTC). The store's where one was given (a test pins one,
+    /// `RecentStore::with_zone`), else the computer's, which the browser version asks of the engine, the web build carrying no zone database.
     pub(crate) fn time_zone(&self) -> diacraft_engine::prefs::recent::TimeZone {
-        self.recent.zone()
+        match self.recent.pinned_zone() {
+            Some(zone) => zone,
+            None if self.browser_files() => diacraft_engine::local_time::zone(),
+            None => diacraft_engine::prefs::recent::TimeZone::system(),
+        }
     }
 
     /// Whether the window is the browser version's, whose files come through the page (its file host) and which keeps no list and has no Open page: in a page
@@ -143,10 +148,12 @@ impl DiacraftApp {
         let text = path.to_string_lossy();
         let name = shown(&name_text(&text), WORDS_CHARS);
         let folder = shown(&folder_text(&text, self.recent.home()), WORDS_CHARS * 4);
-        format!("{name} could not be opened: it is no longer in {folder}. It may have been moved, renamed or deleted.")
+        // i18n: {name}: a file's name. {folder}: the folder it was in.
+        let gone = tl!("{name} could not be opened: it is no longer in {folder}. It may have been moved, renamed or deleted.");
+        filled(gone, &[("name", &name), ("folder", &folder)])
     }
 
-    /// A click or Enter on a row: the drawing on view only closes the File view; any other is opened after the question about unsaved changes.
+    /// A click or Enter on a row: the drawing on view only closes the File view; any other is opened, and one that is open already comes to the front.
     pub(crate) fn open_recent(&mut self, ctx: &egui::Context, path: &str) {
         let own = self.session.drawing_path().and_then(Path::to_str);
         let on_view = own.is_some_and(|own| same_path(own, path, diacraft_engine::prefs::recent::FOLD_CASE));
@@ -178,14 +185,15 @@ impl DiacraftApp {
         let mut now = chosen;
         ui.horizontal(|ui| {
             for &(tab, name) in tabs {
-                let galley = one_line(ui, name, theme::font(size::TAB + 0.5), t.text, 200.0);
+                let words = text(name);
+                let galley = one_line(ui, words, theme::font(size::TAB + 0.5), t.text, 200.0);
                 let (r, resp) = ui.allocate_exact_size(vec2(galley.size().x + 20.0, 30.0), Sense::click());
-                widgets::name_toggle(&resp, true, tab == chosen, name);
+                widgets::name_toggle(&resp, true, tab == chosen, words);
                 if resp.hovered() || resp.has_focus() {
                     ui.painter().rect_filled(r, CornerRadius::same(4), t.hover);
                 }
                 let colour = if tab == chosen { t.text } else { t.text_dim };
-                let galley = one_line(ui, name, theme::font(size::TAB + 0.5), colour, 200.0);
+                let galley = one_line(ui, words, theme::font(size::TAB + 0.5), colour, 200.0);
                 ui.painter().galley(pos2(r.left() + 10.0, r.center().y - galley.size().y / 2.0), galley, colour);
                 if tab == chosen {
                     ui.painter().hline(r.x_range().shrink(6.0), r.bottom() - 1.5, Stroke::new(3.0, t.accent));
@@ -193,7 +201,7 @@ impl DiacraftApp {
                 let element = format!("{prefix}.tab.{name}");
                 self.keytips_row(&element, resp.id, true);
                 self.note(element, r, true);
-                if resp.menu_tip(name).clicked() {
+                if resp.menu_tip(words).clicked() {
                     now = tab;
                 }
             }
@@ -277,17 +285,17 @@ impl DiacraftApp {
     /// Home's Open section: its Recent and Favorites tabs, at most [`HOME_ROWS`] rows, and More drawings, which leads to the Open page. In the browser version, the
     /// words that it keeps no list, and no tab but Recent.
     pub(crate) fn home_recent(&mut self, ui: &mut Ui, t: &Tokens) {
-        ui.label(egui::RichText::new("Open").font(theme::font(size::TAB + 1.0)).color(t.text_dim));
+        ui.label(egui::RichText::new(tl!("Open")).font(theme::font(size::TAB + 1.0)).color(t.text_dim));
         ui.add_space(4.0);
         if self.browser_files() {
-            let label = ui.add(egui::Label::new(egui::RichText::new("Recent").font(theme::font(size::TAB + 0.5)).color(t.text)));
+            let label = ui.add(egui::Label::new(egui::RichText::new(tl!("Recent")).font(theme::font(size::TAB + 0.5)).color(t.text)));
             self.note("home.recent.tab.Recent", label.rect, false);
             ui.add_space(6.0);
-            self.list_words(ui, t, BROWSER_WORDS, "home.recent.browser");
+            self.list_words(ui, t, text(BROWSER_WORDS), "home.recent.browser");
             return;
         }
         self.read_recent_for_file_view();
-        let tab = self.list_tabs(ui, t, "home.recent", &[(ListTab::Recent, "Recent"), (ListTab::Favorites, "Favorites")], self.ui.home_tab);
+        let tab = self.list_tabs(ui, t, "home.recent", &[(ListTab::Recent, n_!("Recent")), (ListTab::Favorites, n_!("Favorites"))], self.ui.home_tab);
         self.ui.home_tab = tab;
         ui.add_space(6.0);
         let rows = self.recent_rows(tab, HOME_ROWS);
@@ -302,7 +310,7 @@ impl DiacraftApp {
                 ListTab::Recent => NO_RECENT,
                 ListTab::Favorites => NO_FAVORITES,
             };
-            self.list_words(ui, t, words, &format!("{prefix}.empty"));
+            self.list_words(ui, t, text(words), &format!("{prefix}.empty"));
             if words == NO_RECENT {
                 // An empty list of recent drawings has the empty-start illustration under its words.
                 self.illustration(ui, crate::Asset::EmptyStart, 96.0, t);
@@ -311,10 +319,11 @@ impl DiacraftApp {
             self.recent_list(ui, t, &rows, prefix, false);
         }
         ui.add_space(8.0);
-        let more = ui.add(egui::Button::new(egui::RichText::new("More drawings").font(theme::font(size::LABEL + 1.0)).color(t.accent)).frame(false));
-        widgets::name_button(&more, true, "More drawings");
+        let more =
+            ui.add(egui::Button::new(egui::RichText::new(tl!("More drawings")).font(theme::font(size::LABEL + 1.0)).color(t.accent)).frame(false));
+        widgets::name_button(&more, true, tl!("More drawings"));
         self.note("home.recent.more", more.rect, true);
-        if more.menu_tip("All the recent drawings, on the Open page").clicked() {
+        if more.menu_tip(tl!("All the recent drawings, on the Open page")).clicked() {
             self.ui.new_page.close_detail();
             self.ui.backstage = Some(crate::state::BackstagePage::Open);
             self.ui.open_place = crate::state::OpenPlace::Recent;
@@ -346,7 +355,7 @@ impl DiacraftApp {
         };
         let outside = || EngineError::Disabled {
             cmd: ID.to_owned(),
-            reason: "the path is outside the folders this control channel may read (--automation-read-root)".to_owned(),
+            reason: said!("the path is outside the folders this control channel may read (--automation-read-root)").to_owned(),
         };
         match action {
             "list" => {
@@ -389,9 +398,9 @@ impl DiacraftApp {
 
     /// The Open page's This PC place (ours until the place is observed): the words and Browse.
     pub(crate) fn this_pc(&mut self, ui: &mut Ui, t: &Tokens) {
-        ui.label(egui::RichText::new("This PC").font(theme::font(size::TAB + 1.0)).color(t.text));
+        ui.label(egui::RichText::new(tl!("This PC")).font(theme::font(size::TAB + 1.0)).color(t.text));
         ui.add_space(6.0);
-        self.list_words(ui, t, "Open a drawing from a folder on this computer with the Open dialog.", "open.thisPc.words");
+        self.list_words(ui, t, tl!("Open a drawing from a folder on this computer with the Open dialog."), "open.thisPc.words");
         ui.add_space(10.0);
         self.browse_button(ui, t);
     }
@@ -399,13 +408,13 @@ impl DiacraftApp {
     /// The Browse button: the system's Open dialog, as `file.open` has it (Ctrl+F12).
     pub(crate) fn browse_button(&mut self, ui: &mut Ui, t: &Tokens) {
         let enabled = self.can_pick_file();
-        let button = egui::Button::new(egui::RichText::new("Browse").font(theme::font(size::LABEL + 1.0)))
+        let button = egui::Button::new(egui::RichText::new(tl!("Browse")).font(theme::font(size::LABEL + 1.0)))
             .fill(t.accent_soft)
             .stroke(Stroke::new(1.0, t.accent));
         let resp = ui.add_enabled(enabled, button.min_size(vec2(110.0, 30.0)));
-        widgets::name_button(&resp, enabled, "Browse");
+        widgets::name_button(&resp, enabled, tl!("Browse"));
         self.note("open.browse", resp.rect, enabled);
-        if resp.menu_tip(widgets::tip("Browse for a drawing with the Open dialog (Ctrl+F12)", enabled)).clicked() {
+        if resp.menu_tip(widgets::tip(tl!("Browse for a drawing with the Open dialog (Ctrl+F12)"), enabled)).clicked() {
             let ctx = ui.ctx().clone();
             self.pick_and_open(&ctx);
         }

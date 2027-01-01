@@ -16,7 +16,7 @@ fn cells(names: [&str; 2], values: [&str; 2]) -> String {
 fn drawing(of_page: [&str; 2], of_master: [&str; 2], own: [&str; 2]) -> Vec<u8> {
     let frame = concat!(
         r#"<Cell N="PinX" V="5"/><Cell N="PinY" V="6.5"/><Cell N="Width" V="2"/><Cell N="Height" V="3"/><Cell N="LocPinX" V="1"/><Cell N="LocPinY" V="1.5"/>"#,
-        r#"<Cell N="BeginX" V="4"/><Cell N="BeginY" V="5"/><Cell N="EndX" V="6"/><Cell N="EndY" V="8"/>"#
+        r#"<Cell N="BeginX" V="4" F="4"/><Cell N="BeginY" V="5" F="5"/><Cell N="EndX" V="6" F="6"/><Cell N="EndY" V="8" F="8"/>"#
     );
     let line = concat!(
         r#"<Section N="Geometry" IX="0"><Cell N="NoFill" V="1"/><Row T="MoveTo" IX="1"><Cell N="X" V="0"/><Cell N="Y" V="0"/></Row>"#,
@@ -56,7 +56,7 @@ fn drawn_type(bytes: &[u8]) -> String {
 fn drawing_with_own(own: &str) -> Vec<u8> {
     let frame = concat!(
         r#"<Cell N="PinX" V="5"/><Cell N="PinY" V="6.5"/><Cell N="Width" V="2"/><Cell N="Height" V="3"/><Cell N="LocPinX" V="1"/><Cell N="LocPinY" V="1.5"/>"#,
-        r#"<Cell N="BeginX" V="4"/><Cell N="BeginY" V="5"/><Cell N="EndX" V="6"/><Cell N="EndY" V="8"/>"#
+        r#"<Cell N="BeginX" V="4" F="4"/><Cell N="BeginY" V="5" F="5"/><Cell N="EndX" V="6" F="6"/><Cell N="EndY" V="8" F="8"/>"#
     );
     let line = concat!(
         r#"<Section N="Geometry" IX="0"><Cell N="NoFill" V="1"/><Row T="MoveTo" IX="1"><Cell N="X" V="0"/><Cell N="Y" V="0"/></Row>"#,

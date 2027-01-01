@@ -9,8 +9,8 @@ use crate::error::{Result, failed};
 const CMD: &str = "file.open";
 
 impl Session {
-    /// Takes the stencils `from` has open for editing into this session, as `file.open` keeps them: with their unsaved changes, their undo histories and the master windows of their
-    /// masters. The drawing and the master windows of the drawing stay in `from`. A window that reads a drawing into a session of its own calls it before it lets the old session go.
+    /// Takes the stencils `from` has open for editing into this session, as `file.open` keeps them: with their unsaved changes and the master windows of their masters, and with nothing to undo,
+    /// as their steps are of the drawing they were made beside. The drawing, its own steps and its master windows stay in `from`. A window that reads a drawing into a session of its own calls it before it lets the old session go.
     /// From then on this session gives no stencil id, master window number or title of a new stencil that `from` has given.
     pub fn carry_editable_stencils(&mut self, from: &mut Session) -> Result<()> {
         self.stencils_mut().count_on_from(from.stencils());
@@ -32,6 +32,8 @@ impl Session {
         self.side.take_stencils_of(&mut from.side);
         from.publish_held();
         self.publish_held();
+        from.settle_stencil_marks();
+        self.settle_stencil_marks();
         Ok(())
     }
 }

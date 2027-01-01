@@ -5,8 +5,8 @@ use egui::{Rect, Vec2, pos2, vec2};
 use crate::ribbon::controls::row_item_width;
 use crate::ribbon::mini_strip::{Band, Place};
 
-/// The height of a button, in logical pixels.
-pub(super) const BUTTON: f32 = 24.0;
+/// The height of a button, in logical pixels: two bands of them, the pixels between and the frame of 5 round them make a strip 66 high, for a mouse and a finger alike.
+pub(super) const BUTTON: f32 = 27.0;
 
 /// The pixels between two buttons, and between the two bands.
 pub(super) const GAP: f32 = 2.0;

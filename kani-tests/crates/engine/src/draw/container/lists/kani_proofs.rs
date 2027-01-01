@@ -1,8 +1,10 @@
-//! Kani harnesses of the band of a list of phases ([`band_of`]) and of a structure seen in a mirror (
+//! Kani harnesses of the band of a list of phases ([`band_of`], in a drawing in US units or a metric one) and of a structure seen in a mirror (
 //! [`Screen::mirrored`], [`mirrored_side`]). The band's harnesses hold for any held number or none, at each of the eight scales in [`KS`], or for any
 //! `k` as each says; what is not proved is the last section of this file.
 
-use super::{EPS, PHASE_BAND_INCHES, Screen, band_of, mirrored_side};
+use super::band::{band_of, phase_band_inches};
+use super::{EPS, Screen, mirrored_side};
+use crate::stencil::Units;
 use crate::stencil::container::Side;
 
 /// The most drawing units to a paper inch for which four inches of paper are a number: a quarter of the largest number.
@@ -15,23 +17,28 @@ const KS: [f64; 8] = [1.0e-12, 1.0 / 12.0, 1.0, 2.54, 25.4, 96.0, 1.0e6, MOST_K]
 /// The sides a heading can lie along, in a list to pick from.
 const SIDES: [Side; 4] = [Side::Left, Side::Right, Side::Top, Side::Bottom];
 
-/// A held length from 0.1 to 4 inches of paper (each within [`EPS`]) is the band; any other number, or none, gives the usual 0.35 inch; at each
-/// of [`KS`].
+/// A drawing's units, one of the two.
+fn any_units() -> Units {
+    if kani::any() { Units::Metric } else { Units::Us }
+}
+
+/// A held length from 0.1 to 4 inches of paper (each within [`EPS`]) is the band; any other number, or none, gives the usual one (0.25 inch, or 5 mm
+/// in a metric drawing); at each of [`KS`].
 #[kani::proof]
 #[kani::unwind(9)]
 fn a_held_band_from_a_tenth_to_four_inches_is_kept_and_any_other_is_the_usual_one_at_eight_scales() {
-    let held: Option<f64> = kani::any();
+    let (held, units): (Option<f64>, Units) = (kani::any(), any_units());
     let (mut kept, mut thin, mut thick) = (false, false, false);
     let mut i = 0;
     while i < KS.len() {
         let k = KS[i];
-        let band = band_of(held, k);
+        let band = band_of(held, k, units);
         match held {
             Some(b) if b >= 0.1 * k - EPS && b <= 4.0 * k + EPS => {
                 assert!(band.to_bits() == b.to_bits());
             }
             _ => {
-                assert!(band.to_bits() == (0.35 * k).to_bits());
+                assert!(band.to_bits() == (phase_band_inches(units) * k).to_bits());
             }
         }
         kept |= held.is_some_and(|b| band == b);
@@ -49,11 +56,11 @@ fn a_held_band_from_a_tenth_to_four_inches_is_kept_and_any_other_is_the_usual_on
 #[kani::proof]
 #[kani::unwind(9)]
 fn a_held_number_that_is_not_finite_gives_the_usual_band_at_eight_scales() {
-    let held: f64 = kani::any();
+    let (held, units): (f64, Units) = (kani::any(), any_units());
     kani::assume(!held.is_finite());
     let mut i = 0;
     while i < KS.len() {
-        assert!(band_of(Some(held), KS[i]).to_bits() == (PHASE_BAND_INCHES * KS[i]).to_bits());
+        assert!(band_of(Some(held), KS[i], units).to_bits() == (phase_band_inches(units) * KS[i]).to_bits());
         i += 1;
     }
     kani::cover!(held == f64::INFINITY, "a held infinity");
@@ -64,11 +71,11 @@ fn a_held_number_that_is_not_finite_gives_the_usual_band_at_eight_scales() {
 #[kani::proof]
 #[kani::unwind(9)]
 fn the_band_is_a_number_from_a_tenth_to_four_inches_at_eight_scales() {
-    let held: Option<f64> = kani::any();
+    let (held, units): (Option<f64>, Units) = (kani::any(), any_units());
     let mut nothing = false;
     let mut i = 0;
     while i < KS.len() {
-        let (k, band) = (KS[i], band_of(held, KS[i]));
+        let (k, band) = (KS[i], band_of(held, KS[i], units));
         assert!(band.is_finite() && band >= 0.1 * k - EPS && band <= 4.0 * k + EPS);
         nothing |= band <= 0.0;
         i += 1;
@@ -88,20 +95,20 @@ fn any_k() -> f64 {
 /// finite `k`, `the_band_is_a_number_for_any_k` shows that a held number that is not finite is never the band.
 #[kani::proof]
 fn a_held_number_that_is_not_finite_gives_the_usual_band_for_any_power_of_two_k() {
-    let held: f64 = kani::any();
+    let (held, units): (f64, Units) = (kani::any(), any_units());
     kani::assume(!held.is_finite());
     let exponent: u64 = kani::any();
     kani::assume((1..=2046).contains(&exponent));
     let k = f64::from_bits(exponent << 52);
-    assert!(band_of(Some(held), k).to_bits() == (PHASE_BAND_INCHES * k).to_bits());
+    assert!(band_of(Some(held), k, units).to_bits() == (phase_band_inches(units) * k).to_bits());
     kani::cover!(4.0 * k == f64::INFINITY, "a k past which four inches of paper are no number");
 }
 
 /// The band is a finite number, for any finite `k` above 0.
 #[kani::proof]
 fn the_band_is_a_number_for_any_k() {
-    let (held, k): (Option<f64>, f64) = (kani::any(), any_k());
-    assert!(band_of(held, k).is_finite());
+    let (held, k, units): (Option<f64>, f64, Units) = (kani::any(), any_k(), any_units());
+    assert!(band_of(held, k, units).is_finite());
 }
 
 fn any_screen() -> Screen {

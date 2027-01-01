@@ -18,6 +18,8 @@ pub(super) struct FindParams {
     pub(super) what: Option<String>,
     pub(super) with: Option<String>,
     pub(super) match_case: Option<bool>,
+    pub(super) match_width: Option<bool>,
+    pub(super) match_kana: Option<bool>,
     pub(super) whole_words: Option<bool>,
 }
 
@@ -46,13 +48,16 @@ impl DiacraftApp {
                 (d.in_text, d.in_data, d.in_name, d.in_user) = (text, data, name, user);
                 d.current = None;
             }
-            if let Some(case) = params.match_case {
-                d.match_case = case;
-                d.current = None;
-            }
-            if let Some(whole) = params.whole_words {
-                d.whole_words = whole;
-                d.current = None;
+            for (on, slot) in [
+                (params.match_case, &mut d.match_case),
+                (params.match_width, &mut d.match_width),
+                (params.match_kana, &mut d.match_kana),
+                (params.whole_words, &mut d.whole_words),
+            ] {
+                if let Some(on) = on {
+                    *slot = on;
+                    d.current = None;
+                }
             }
         }
     }
@@ -113,6 +118,17 @@ pub(super) fn find_params(p: &Map<String, Value>) -> Result<FindParams> {
         None => None,
         Some(word) => Some(Action::from_name(&word).ok_or_else(|| bad("`action` must be next, replace or replace_all".to_owned()))?),
     };
-    let (what, with, case, whole) = (text_of("what")?, text_of("with")?, flag_of("match_case")?, flag_of("whole_words")?);
-    Ok(FindParams { close: false, mode, scope, places, action, what, with, match_case: case, whole_words: whole })
+    Ok(FindParams {
+        close: false,
+        mode,
+        scope,
+        places,
+        action,
+        what: text_of("what")?,
+        with: text_of("with")?,
+        match_case: flag_of("match_case")?,
+        match_width: flag_of("match_width")?,
+        match_kana: flag_of("match_kana")?,
+        whole_words: flag_of("whole_words")?,
+    })
 }

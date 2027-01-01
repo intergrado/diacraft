@@ -2,7 +2,7 @@
 
 use diacraft_doc::{CellAddr, Document, Owner, Resolver, RowKey, SheetRef};
 
-use crate::stencil::MasterSpec;
+use crate::stencil::{MasterSpec, known_master};
 
 impl MasterSpec {
     /// The two actual cell writes for a local drag of Silt Chain's top Length grip, suitable for a single `sheet.set_cells` call.
@@ -25,11 +25,7 @@ impl MasterSpec {
         if shape.children.is_empty() {
             return None;
         }
-        let master = doc.master(shape.master?)?;
-        let guid = self.guid();
-        if ![master.unique_id.as_deref(), master.raw.get("BaseID")].into_iter().flatten().any(|id| id.eq_ignore_ascii_case(&guid)) {
-            return None;
-        }
+        known_master(doc.master(shape.master?)?).filter(|(_, held)| held.id == self.id)?;
         let res = Resolver::new(doc);
         let sheet = SheetRef::Shape(at);
         let number = |addr: CellAddr| res.resolve(&sheet, &addr)?.value.cell?.value.as_ref()?.number();

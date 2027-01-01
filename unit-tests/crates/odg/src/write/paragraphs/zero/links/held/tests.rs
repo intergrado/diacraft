@@ -1,8 +1,9 @@
 use std::sync::Arc;
 
-use diacraft_doc::{ExtData, Kept, OdfText, RawAttrs, Text, TextPart};
+use diacraft_doc::{ExtData, OdfText, RawAttrs, Text, TextPart};
 
 use super::*;
+use crate::write::runs_model::characters_stamp;
 
 /// A text of the characters `now`, whose markup was read of the characters `read`, each paragraph with a link from and to these characters.
 fn text(read: &[(&str, (u32, u32))], now: &str) -> Text {
@@ -19,7 +20,7 @@ fn text(read: &[(&str, (u32, u32))], now: &str) -> Text {
         })
         .collect();
     let mut text = Text { parts: vec![TextPart::Chars(Arc::from(now))], ..Text::default() };
-    *text.ext.make_mut() = ExtData { odf: OdfText { kept: Kept::default(), paragraphs }, ..ExtData::default() };
+    *text.ext.make_mut() = ExtData { odf: OdfText { paragraphs, ..OdfText::default() }, ..ExtData::default() };
     text
 }
 

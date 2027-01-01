@@ -11,6 +11,10 @@ use diacraft_desktop::logging::{
 use diacraft_desktop::test_support::log_dir_with;
 use log::{Level, LevelFilter, Log};
 
+/// The far year 401970, or on Windows the last year `SystemTime` can hold, 30828.
+const FAR_SECS: u64 = if cfg!(windows) { 910_692_730_085 } else { 12_622_780_800_000 };
+const FAR_TEXT: &str = if cfg!(windows) { "30828-09-14T02:48:05.000Z" } else { "401970-01-01T00:00:00.000Z" };
+
 struct TempDir(PathBuf);
 
 impl TempDir {
@@ -37,9 +41,14 @@ fn read(path: &Path) -> String {
     std::fs::read_to_string(path).unwrap()
 }
 
-fn env(pairs: &[(&'static str, &'static str)]) -> impl Fn(&str) -> Option<OsString> {
-    let pairs: Vec<(&'static str, &'static str)> = pairs.to_vec();
-    move |key| pairs.iter().find(|(k, _)| *k == key).map(|(_, v)| OsString::from(*v))
+/// An absolute path of the platform the test runs on: the path itself on Unix, `C:` before its slashes on Windows.
+fn absolute(path: &str) -> String {
+    if cfg!(windows) { format!("C:{}", path.replace('/', "\\")) } else { path.to_owned() }
+}
+
+fn env(pairs: &[(&'static str, &str)]) -> impl Fn(&str) -> Option<OsString> {
+    let pairs: Vec<(&'static str, OsString)> = pairs.iter().map(|(k, v)| (*k, OsString::from(*v))).collect();
+    move |key| pairs.iter().find(|(k, _)| *k == key).map(|(_, v)| v.clone())
 }
 
 #[test]
@@ -51,21 +60,26 @@ fn the_documented_limits() {
 
 #[test]
 fn the_log_lives_in_the_config_folder_under_diacraft_logs() {
-    let linux = log_dir_with("linux", &env(&[("XDG_CONFIG_HOME", "/xdg"), ("HOME", "/home/u")]));
-    assert_eq!(linux, Some(PathBuf::from("/xdg/diacraft/logs")));
-    let linux = log_dir_with("linux", &env(&[("HOME", "/home/u")]));
-    assert_eq!(linux, Some(PathBuf::from("/home/u/.config/diacraft/logs")));
+    let xdg = absolute("/xdg");
+    let home = absolute("/home/u");
+    let linux = log_dir_with("linux", &env(&[("XDG_CONFIG_HOME", xdg.as_str()), ("HOME", home.as_str())]));
+    assert_eq!(linux, Some(PathBuf::from(xdg.as_str()).join("diacraft").join("logs")));
+    let linux = log_dir_with("linux", &env(&[("HOME", home.as_str())]));
+    assert_eq!(linux, Some(PathBuf::from(home.as_str()).join(".config").join("diacraft").join("logs")));
     // A relative or empty XDG_CONFIG_HOME is not a place to write: the specification says to ignore it.
     for bad in ["", "relative/dir"] {
-        let other = log_dir_with("other", &env(&[("XDG_CONFIG_HOME", bad), ("HOME", "/home/u")]));
-        assert_eq!(other, Some(PathBuf::from("/home/u/.config/diacraft/logs")), "{bad:?}");
+        let other = log_dir_with("other", &env(&[("XDG_CONFIG_HOME", bad), ("HOME", home.as_str())]));
+        assert_eq!(other, Some(PathBuf::from(home.as_str()).join(".config").join("diacraft").join("logs")), "{bad:?}");
     }
-    let mac = log_dir_with("macos", &env(&[("HOME", "/Users/u")]));
-    assert_eq!(mac, Some(PathBuf::from("/Users/u/Library/Application Support/diacraft/logs")));
-    let windows = log_dir_with("windows", &env(&[("APPDATA", "C:\\Users\\u\\AppData\\Roaming")]));
-    assert_eq!(windows, Some(PathBuf::from("C:\\Users\\u\\AppData\\Roaming").join("diacraft").join("logs")));
+    let mac_home = absolute("/Users/u");
+    let mac = log_dir_with("macos", &env(&[("HOME", mac_home.as_str())]));
+    assert_eq!(mac, Some(PathBuf::from(mac_home.as_str()).join("Library").join("Application Support").join("diacraft").join("logs")));
+    let appdata = absolute("/Users/u/AppData/Roaming");
+    let windows = log_dir_with("windows", &env(&[("APPDATA", appdata.as_str())]));
+    assert_eq!(windows, Some(PathBuf::from(appdata.as_str()).join("diacraft").join("logs")));
     assert_eq!(log_dir_with("linux", &env(&[])), None, "no home, no place: standard error only");
-    assert_eq!(log_dir_with("windows", &env(&[("HOME", "/h")])), None);
+    let home_mac = absolute("/h");
+    assert_eq!(log_dir_with("windows", &env(&[("HOME", home_mac.as_str())])), None);
 }
 
 /// The Windows `-portable.zip` ships an empty `portable` marker, and the log follows it as the settings do: a file named
@@ -79,24 +93,34 @@ fn the_portable_marker_moves_the_log_beside_the_program() {
         assert_eq!(log_dir_in(os, &env(&[]), Some(dir.path())), Some(dir.path().join("config").join("logs")), "{os}: a marker next to the program");
     }
     // The variable is first, marker or not.
-    assert_eq!(log_dir_in("windows", &env(&[("DIACRAFT_CONFIG_DIR", "D:\\cfg")]), Some(dir.path())), Some(PathBuf::from("D:\\cfg").join("logs")));
+    let cfg = absolute("/cfg");
+    assert_eq!(
+        log_dir_in("windows", &env(&[("DIACRAFT_CONFIG_DIR", cfg.as_str())]), Some(dir.path())),
+        Some(PathBuf::from(cfg.as_str()).join("logs"))
+    );
     // A folder of that name is not a marker (craft-settings tests is_file()), so the platform's folder is what is left.
     let folder = TempDir::new();
     std::fs::create_dir(folder.path().join("portable")).unwrap();
-    assert_eq!(log_dir_in("linux", &env(&[("HOME", "/home/u")]), Some(folder.path())), Some(PathBuf::from("/home/u/.config/diacraft/logs")));
+    let home = absolute("/home/u");
+    assert_eq!(
+        log_dir_in("linux", &env(&[("HOME", home.as_str())]), Some(folder.path())),
+        Some(PathBuf::from(home.as_str()).join(".config").join("diacraft").join("logs"))
+    );
     // No marker: the platform's folder.
     let plain = TempDir::new();
+    let appdata = absolute("/Users/u/AppData/Roaming");
     assert_eq!(
-        log_dir_in("windows", &env(&[("APPDATA", "C:\\Users\\u\\AppData\\Roaming")]), Some(plain.path())),
-        Some(PathBuf::from("C:\\Users\\u\\AppData\\Roaming").join("diacraft").join("logs"))
+        log_dir_in("windows", &env(&[("APPDATA", appdata.as_str())]), Some(plain.path())),
+        Some(PathBuf::from(appdata.as_str()).join("diacraft").join("logs"))
     );
     // On macOS the marker is looked for next to the `.app`, and the log is in `config` beside the `.app`.
     let bundle = TempDir::new();
     let macos = bundle.path().join("DiaCraft.app").join("Contents").join("MacOS");
     std::fs::create_dir_all(&macos).unwrap();
     std::fs::write(bundle.path().join("portable"), "").unwrap();
+    let mac_home = absolute("/Users/u");
     assert_eq!(
-        log_dir_in("macos", &env(&[("HOME", "/Users/u")]), Some(&macos)),
+        log_dir_in("macos", &env(&[("HOME", mac_home.as_str())]), Some(&macos)),
         Some(bundle.path().join("config").join("logs")),
         "the folder holding the app"
     );
@@ -113,15 +137,19 @@ fn no_prefs_means_no_log_file() {
 /// `DIACRAFT_NO_PREFS` does: an agent that isolates itself that way must not rotate away the logs of the person's own runs either.
 #[test]
 fn the_config_dir_variable_moves_the_log_and_empty_means_none() {
-    let moved = log_dir_with("linux", &env(&[("DIACRAFT_CONFIG_DIR", "/elsewhere"), ("HOME", "/home/u")]));
-    assert_eq!(moved, Some(PathBuf::from("/elsewhere/logs")));
-    let windows = log_dir_with("windows", &env(&[("DIACRAFT_CONFIG_DIR", "D:\\cfg"), ("APPDATA", "C:\\a")]));
-    assert_eq!(windows, Some(PathBuf::from("D:\\cfg").join("logs")));
+    let elsewhere = absolute("/elsewhere");
+    let home = absolute("/home/u");
+    let moved = log_dir_with("linux", &env(&[("DIACRAFT_CONFIG_DIR", elsewhere.as_str()), ("HOME", home.as_str())]));
+    assert_eq!(moved, Some(PathBuf::from(elsewhere.as_str()).join("logs")));
+    let cfg = absolute("/cfg");
+    let appdata = absolute("/a");
+    let windows = log_dir_with("windows", &env(&[("DIACRAFT_CONFIG_DIR", cfg.as_str()), ("APPDATA", appdata.as_str())]));
+    assert_eq!(windows, Some(PathBuf::from(cfg.as_str()).join("logs")));
     // Empty is not a place: the platform's folder is what is left, and `prefs_enabled_with` says not to use it.
-    let empty = log_dir_with("linux", &env(&[("DIACRAFT_CONFIG_DIR", ""), ("HOME", "/home/u")]));
-    assert_eq!(empty, Some(PathBuf::from("/home/u/.config/diacraft/logs")));
+    let empty = log_dir_with("linux", &env(&[("DIACRAFT_CONFIG_DIR", ""), ("HOME", home.as_str())]));
+    assert_eq!(empty, Some(PathBuf::from(home.as_str()).join(".config").join("diacraft").join("logs")));
     assert!(!prefs_enabled_with(&env(&[("DIACRAFT_CONFIG_DIR", "")])), "isolated: no settings and no log file");
-    assert!(prefs_enabled_with(&env(&[("DIACRAFT_CONFIG_DIR", "/elsewhere")])), "a folder of its own is a place to write");
+    assert!(prefs_enabled_with(&env(&[("DIACRAFT_CONFIG_DIR", elsewhere.as_str())])), "a folder of its own is a place to write");
 }
 
 #[test]
@@ -160,8 +188,8 @@ fn a_clock_far_in_the_future_still_converts() {
     let year_10000 = UNIX_EPOCH.checked_add(Duration::from_secs(253_402_300_800)).unwrap();
     assert_eq!(timestamp(year_10000), "10000-01-01T00:00:00.000Z");
     // 400 Gregorian years are 12_622_780_800 seconds, and the calendar repeats after them.
-    let later = SystemTime::checked_add(&UNIX_EPOCH, Duration::from_secs(12_622_780_800 * 1_000)).unwrap();
-    assert_eq!(timestamp(later), "401970-01-01T00:00:00.000Z");
+    let later = SystemTime::checked_add(&UNIX_EPOCH, Duration::from_secs(FAR_SECS)).unwrap();
+    assert_eq!(timestamp(later), FAR_TEXT);
     // Whatever the system can represent converts.
     for secs in [u64::from(u32::MAX), 1 << 40, 1 << 50, u64::MAX / 4] {
         if let Some(t) = UNIX_EPOCH.checked_add(Duration::from_secs(secs)) {
@@ -180,7 +208,7 @@ fn the_timestamp_at_the_edges_of_the_years_and_of_the_cycles_is_what_it_was() {
         (12_622_780_799, 0, "2369-12-31T23:59:59.000Z"),
         (12_622_780_800, 0, "2370-01-01T00:00:00.000Z"),
         (13_574_563_200, 5_000_000, "2400-02-29T00:00:00.005Z"),
-        (12_622_780_800_000, 0, "401970-01-01T00:00:00.000Z"),
+        (FAR_SECS, 0, FAR_TEXT),
         (1 << 40, 7, "36812-02-20T00:36:16.000Z"),
         (1 << 50, 999_999_999, "35680317-09-25T18:57:04.999Z"),
         (u64::MAX / 4, 123_456_789, "146138514283-06-19T07:45:03.123Z"),
@@ -192,11 +220,7 @@ fn the_timestamp_at_the_edges_of_the_years_and_of_the_cycles_is_what_it_was() {
         }
     }
     // The edges that every system holds.
-    for (secs, want) in [
-        (253_402_300_799u64, "9999-12-31T23:59:59.000Z"),
-        (253_402_300_800, "10000-01-01T00:00:00.000Z"),
-        (12_622_780_800_000, "401970-01-01T00:00:00.000Z"),
-    ] {
+    for (secs, want) in [(253_402_300_799u64, "9999-12-31T23:59:59.000Z"), (253_402_300_800, "10000-01-01T00:00:00.000Z"), (FAR_SECS, FAR_TEXT)] {
         assert_eq!(timestamp(UNIX_EPOCH.checked_add(Duration::from_secs(secs)).unwrap()), want, "{secs}");
     }
 }

@@ -25,8 +25,12 @@ pub(crate) struct Form {
     pub(super) stroke: BezPath,
     /// The shapes of a DiaCraft line end, each drawn with its own width and, where it keeps them, colours: empty for any other master, whose drawing is `fill` and `stroke`.
     pub(super) parts: Vec<EndPart>,
+    /// The outlines of another master's shapes that have weights of their own, in the line's paint: the paths are the master's, sized with it, and each width is a weight on paper.
+    pub(super) weighted: Vec<EndPart>,
     /// The height of the master's alignment box, in inches: what an unscaled end is as tall as the weight by.
     pub box_height: f64,
+    /// How far behind the pin the back edge of the box is, in inches, where a turning end cuts the line; `None` for an older end of DiaCraft's own, which is cut at the back of its figure.
+    pub(super) box_back: Option<f64>,
     pub(super) upright: bool,
     pub(super) scaled: bool,
     /// The rows of geometry the build made (the frame counts them against its own).
@@ -52,20 +56,23 @@ impl Form {
         if factor.is_finite() && factor > 0.0 { Ok(Sizing::By(factor)) } else { Err(Refusal::Unusable) }
     }
 
-    /// The end sized by `factor`: its drawing in paper inches, with the trim a turning end makes (where the drawing's back is behind the pin). `None` when the drawing is not one the
+    /// The end sized by `factor`: its drawing in paper inches, with the trim a turning end makes (to the back edge of its box). `None` when the drawing is not one the
     /// line's size can hold (a coordinate no number, or past [`MOST_REACH`]).
     pub(crate) fn sized(&self, factor: f64) -> Option<CustomEnd> {
         let scale = Affine::scale(factor);
         let (fill, strokes) = (scale * self.fill.clone(), scale * self.stroke.clone());
-        let parts: Vec<EndPart> = self.parts.iter().map(|p| p.scaled(factor)).collect();
+        let mut parts: Vec<EndPart> = self.parts.iter().map(|p| p.scaled(factor)).collect();
+        // A weight on paper stays, whatever the size of the drawing.
+        parts.extend(self.weighted.iter().map(|p| EndPart { width: p.width, ..p.scaled(factor) }));
         let paths = [&fill, &strokes].into_iter().chain(parts.iter().flat_map(|p| [&p.fill, &p.stroke]));
         let boxes = paths.filter(|p| !p.is_empty()).map(|p| p.bounding_box()).reduce(|a, b| a.union(b))?;
         if ![boxes.x0, boxes.y0, boxes.x1, boxes.y1].iter().all(|c| c.is_finite() && c.abs() <= MOST_REACH) {
             return None;
         }
-        // The shaft is cut where the drawing's back is: the farthest the geometry reaches behind the pin (the project rule), and not at all for an upright end.
-        let trim = if self.upright { 0.0 } else { (-boxes.x0).max(0.0) };
-        if !parts.iter().all(|p| p.width.is_finite() && p.width <= MOST_REACH) {
+        // The shaft is cut at the back edge of the box, whatever the figure does; an older end of DiaCraft's own at the back of its figure; an upright end not at all.
+        let back = self.box_back.map_or_else(|| (-boxes.x0).max(0.0), |back| back * factor);
+        let trim = if self.upright { 0.0 } else { back };
+        if !(trim.is_finite() && trim <= MOST_REACH && parts.iter().all(|p| p.width.is_finite() && p.width <= MOST_REACH)) {
             return None;
         }
         Some(CustomEnd { fill, strokes, parts, upright: self.upright, trim })

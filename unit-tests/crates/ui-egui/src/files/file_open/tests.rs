@@ -2,6 +2,10 @@ use super::*;
 
 use std::sync::atomic::AtomicUsize;
 
+use diacraft_engine::{ImportRefusal, OpenProblem};
+
+use crate::host::file_host::FileHost;
+
 static HUNG: AtomicUsize = AtomicUsize::new(0);
 static BLOCKED: AtomicUsize = AtomicUsize::new(0);
 
@@ -9,8 +13,36 @@ static GATE: AtomicUsize = AtomicUsize::new(0);
 
 // ------------------------------------------------------------------------------------------------ the open thread beside a drawing that is held
 
+#[cfg(unix)]
 const CHILD_FIRST: &str = "DIACRAFT_UI_OPEN_FIRST";
+#[cfg(unix)]
 const CHILD_SECOND: &str = "DIACRAFT_UI_OPEN_SECOND";
+
+/// A page that only remembers the files it was told to let go of.
+#[derive(Default)]
+struct Releases(std::sync::Mutex<Vec<PathBuf>>);
+
+impl FileHost for Releases {
+    fn choose(&self, _: &Context, _: Want) -> Receiver<Option<PathBuf>> {
+        std::sync::mpsc::channel().1
+    }
+
+    fn deliver(&self, _: &Context, _: &Path) -> Receiver<Result<crate::host::file_host::Delivered, String>> {
+        std::sync::mpsc::channel().1
+    }
+
+    fn dropped(&self) -> Vec<crate::host::file_host::DroppedFile> {
+        Vec::new()
+    }
+
+    fn refusals(&self) -> Vec<String> {
+        Vec::new()
+    }
+
+    fn release(&self, path: &Path) {
+        self.0.lock().unwrap().push(path.to_path_buf());
+    }
+}
 
 #[test]
 fn every_problem_has_words_that_name_the_file_and_no_class() {
@@ -53,7 +85,7 @@ fn the_words_for_a_file_that_is_no_drawing_name_the_two_types_of_a_diagram() {
 #[test]
 fn a_newer_version_of_the_format_is_told_by_its_version_and_every_other_refusal_by_its_kind() {
     let newer = "made by a newer DiaCraft (format 2.0): this DiaCraft cannot open it, and a newer one can (newer_major)";
-    let said = refusal_words("plan.diacraft", OpenProblem::NotAPackage, newer);
+    let said = refusal_words("plan.diacraft", OpenProblem::NotAPackage, newer, None);
     assert!(said.starts_with("plan.diacraft was made by a newer DiaCraft (format 2.0), which this DiaCraft cannot open."), "{said}");
     assert!(said.contains("not damaged") && !said.contains("newer_major") && !said.contains("not a drawing file"), "{said}");
     // A version that is more than numbers and dots is not repeated (the words are the engine's, and the file chose the numbers), and the words are the same without one.
@@ -63,11 +95,11 @@ fn a_newer_version_of_the_format_is_told_by_its_version_and_every_other_refusal_
         "made by a newer DiaCraft: x",
         "made by a newer DiaCraft (format 1234567890123456789012345.0): x",
     ] {
-        let said = refusal_words("a.diacraft", OpenProblem::NotAPackage, odd);
+        let said = refusal_words("a.diacraft", OpenProblem::NotAPackage, odd, None);
         assert!(said.starts_with("a.diacraft was made by a newer DiaCraft, which this DiaCraft cannot open."), "{odd}: {said}");
     }
     let needs = "the file needs a part of the role \"x\" and this DiaCraft does not know it: this DiaCraft cannot open it (required_role)";
-    let said = refusal_words("a.diacraft", OpenProblem::NotAPackage, needs);
+    let said = refusal_words("a.diacraft", OpenProblem::NotAPackage, needs, None);
     assert!(
         said.contains("needs a part that this DiaCraft does not know")
             && said.contains("not damaged")
@@ -76,32 +108,83 @@ fn a_newer_version_of_the_format_is_told_by_its_version_and_every_other_refusal_
         "{said}"
     );
     // Another reason, or the same words under another kind, is told as the kind says.
-    assert_eq!(refusal_words("a", OpenProblem::NotAPackage, "this is not a drawing file (not_zip): x"), refusal_text("a", OpenProblem::NotAPackage));
-    assert_eq!(refusal_words("a", OpenProblem::Damaged, newer), refusal_text("a", OpenProblem::Damaged));
-    assert_eq!(refusal_words("a", OpenProblem::NotAPackage, ""), refusal_text("a", OpenProblem::NotAPackage));
+    assert_eq!(
+        refusal_words("a", OpenProblem::NotAPackage, "this is not a drawing file (not_zip): x", None),
+        refusal_text("a", OpenProblem::NotAPackage)
+    );
+    assert_eq!(refusal_words("a", OpenProblem::Damaged, newer, None), refusal_text("a", OpenProblem::Damaged));
+    assert_eq!(refusal_words("a", OpenProblem::NotAPackage, "", None), refusal_text("a", OpenProblem::NotAPackage));
 }
 
 /// A file named as a legacy XML type that holds no XML is told in the words the command line gives, and only under the kind the engine gives them.
 #[test]
 fn a_legacy_xml_name_with_no_xml_is_told_in_the_engine_s_words() {
     let words = diacraft_engine::legacyxmlfile::NO_XML;
-    assert_eq!(refusal_words("a.vdx", OpenProblem::NotAPackage, words), format!("a.vdx cannot be read: {words}."));
-    assert_eq!(refusal_words("a.vdx", OpenProblem::Damaged, words), refusal_text("a.vdx", OpenProblem::Damaged));
-    assert_eq!(refusal_words("a.vdx", OpenProblem::NotAPackage, "this is not a legacy XML drawing"), refusal_text("a.vdx", OpenProblem::NotAPackage));
+    assert_eq!(refusal_words("a.vdx", OpenProblem::NotAPackage, words, None), format!("a.vdx cannot be read: {words}."));
+    assert_eq!(refusal_words("a.vdx", OpenProblem::Damaged, words, None), refusal_text("a.vdx", OpenProblem::Damaged));
+    assert_eq!(
+        refusal_words("a.vdx", OpenProblem::NotAPackage, "this is not a legacy XML drawing", None),
+        refusal_text("a.vdx", OpenProblem::NotAPackage)
+    );
+}
+
+/// The kind of a refusal, not the English words, says that the words are the importer's: with other words, as a catalog or a new wording would give, the box still shows them.
+#[test]
+fn the_box_of_a_refused_file_shows_the_importer_s_words_whatever_they_are() {
+    let failure = |refusal| {
+        Failure::Refused(EngineError::CannotOpen { cmd: "file.open".into(), problem: OpenProblem::Damaged, refusal, msg: "andere Worte".into() })
+    };
+    let said = failure_text("flow.mmd", &failure(Some(ImportRefusal::Damaged)), false);
+    assert_eq!(said, "andere Worte");
+    assert!(failure_text("flow.mmd", &failure(None), false).contains("damaged"), "without the kind the box says that the file is damaged");
 }
 
 #[test]
 fn a_mermaid_file_is_refused_in_the_engine_s_words_with_the_line() {
     let words = "flow.mmd is a Mermaid flowchart DiaCraft cannot read: line 3: a quote is not closed.";
     for problem in [OpenProblem::Damaged, OpenProblem::NotAPackage, OpenProblem::TooBig] {
-        assert_eq!(refusal_words("flow.mmd", problem, words), words);
-        assert_eq!(refusal_words("flow.vsdx", problem, words), refusal_text("flow.vsdx", problem), "the words of another file are not repeated");
+        for refusal in [ImportRefusal::Refused, ImportRefusal::Damaged] {
+            assert_eq!(refusal_words("flow.mmd", problem, words, Some(refusal)), words);
+        }
+        assert_eq!(
+            refusal_words("flow.vsdx", problem, words, None),
+            refusal_text("flow.vsdx", problem),
+            "words that no importer gave are not repeated"
+        );
     }
+}
+
+/// A package's refusal is told in the engine's words under each name it is taken by, and the list of types names it after BPMN.
+#[test]
+fn an_xpdl_package_is_refused_in_the_engine_s_words_and_the_list_names_it() {
+    for (name, words) in [
+        ("plan.xpdl", "plan.xpdl is not an XPDL file: its root is not an XPDL Package element."),
+        ("plan.xpdl", "plan.xpdl is an XPDL file DiaCraft cannot open: the file has more than 20000 steps, artifacts and data shapes."),
+        ("plan.xml", "plan.xml is not an XPDL file DiaCraft can read: line 2: a tag is not closed."),
+        ("plan.xpdl", "plan.xpdl holds a document type or an entity declaration, which DiaCraft never reads, so it was not opened."),
+        ("plan.xpdl", "plan.xpdl is written in a version of XPDL that DiaCraft does not read: http://www.wfmc.org/2030/XPDL9.0."),
+    ] {
+        for problem in [OpenProblem::Damaged, OpenProblem::NotAPackage, OpenProblem::TooBig] {
+            assert_eq!(refusal_words(name, problem, words, Some(ImportRefusal::Refused)), words);
+            assert_eq!(
+                refusal_words("flow.vsdx", problem, words, None),
+                refusal_text("flow.vsdx", problem),
+                "words that no importer gave are not repeated"
+            );
+        }
+    }
+    let said = refusal_text("notes.drawio", OpenProblem::NotAPackage);
+    assert!(said.contains("BPMN process models (.bpmn), XPDL process models (.xpdl), and Mermaid diagrams"), "{said}");
 }
 
 #[test]
 fn a_failure_says_the_old_drawing_is_still_open_only_when_there_is_one() {
-    let failure = Failure::Refused(EngineError::CannotOpen { cmd: "file.open".into(), problem: OpenProblem::Damaged, msg: "raw reader text".into() });
+    let failure = Failure::Refused(EngineError::CannotOpen {
+        cmd: "file.open".into(),
+        problem: OpenProblem::Damaged,
+        refusal: None,
+        msg: "raw reader text".into(),
+    });
     let with = failure_text("a.vsdx", &failure, true);
     assert!(with.contains("still open") && with.contains("damaged") && !with.contains("raw reader text"), "{with}");
     assert!(!failure_text("a.vsdx", &failure, false).contains("still open"));
@@ -121,6 +204,7 @@ fn panicking(_: &Path, _: bool) -> Result<Opened, Failure> {
 
 /// As [`wait_for_the_reading`], for a read that takes as long as the machine makes it (two parses of 80,000 shapes, one after the other, on a loaded one): a hang is still an end, after
 /// two minutes of looks (the window reads no time of its own: `integration-tests/crates/ui-egui/it/window/clock/clock.rs`).
+#[cfg(unix)]
 fn wait_for_a_long_reading(app: &mut DiacraftApp, ctx: &Context) {
     for _ in 0..24_000 {
         app.advance_open(ctx);
@@ -231,8 +315,8 @@ fn an_open_on_a_hung_disk_can_be_cancelled_and_the_next_open_goes_through() {
     );
     assert!(app.cancel_open());
     assert!(app.opening_now().is_none(), "the progress card goes");
-    assert_eq!(answer.try_recv().expect("the control channel is told").unwrap_err(), "Opening plans.vsdx was cancelled.");
-    assert!(app.notice().is_some_and(|n| n == "Cancelled opening plans.vsdx."), "{:?}", app.notice());
+    assert_eq!(answer.try_recv().expect("the control channel is told").unwrap_err(), "Opening plans.vsdx was canceled.");
+    assert!(app.notice().is_some_and(|n| n == "Canceled opening plans.vsdx."), "{:?}", app.notice());
     assert!(!app.cancel_open(), "nothing left to cancel");
     // The next open goes through, though the hung thread is still alive.
     app.opening.reader = quick;
@@ -368,16 +452,36 @@ fn threads_left_blocked_by_cancelled_opens_are_bounded() {
     wait_for_the_reading(&mut app, &ctx);
 }
 
-/// A line of `/proc/self/status`, in kibibytes.
-fn status_kib(key: &str) -> u64 {
-    let text = std::fs::read_to_string("/proc/self/status").unwrap();
-    text.lines()
-        .find_map(|l| l.strip_prefix(key))
-        .and_then(|rest| rest.trim_start_matches(':').split_whitespace().next().and_then(|n| n.parse().ok()))
-        .unwrap()
+/// An Open that cannot begin leaves no file in the page: the host is told to let go of what it holds for the path.
+#[test]
+fn a_file_of_an_open_that_cannot_begin_is_let_go() {
+    let page = Arc::new(Releases::default());
+    let mut app = DiacraftApp::new(Session::new(), None).with_file_host(page.clone());
+    app.opening.readers.store(MAX_READERS, Ordering::SeqCst);
+    app.open_path(&Context::default(), PathBuf::from("/web/1/plan.vsdx"));
+    assert!(app.notice().is_some_and(|notice| notice.contains("plan.vsdx was not opened")), "{:?}", app.notice());
+    assert_eq!(*page.0.lock().unwrap(), [PathBuf::from("/web/1/plan.vsdx")]);
+}
+
+/// The most address space this process has had, for the parent that reads what a child prints: `unknown` on a system that does not say (`measured_kib`).
+#[cfg(unix)]
+fn peak() -> String {
+    diacraft_testkit_base::cost::measured_kib("VmPeak").map_or_else(|| "unknown".to_owned(), |kib| format!("{kib}KiB"))
+}
+
+/// The child whose line is `state` stayed a tenth below the 3,000,000 KiB it was allowed. Where the system does not say, the child that ended well under the limit is the check.
+#[cfg(unix)]
+fn peak_is_below_the_limit(state: &str) {
+    let peak = state.split("VmPeak=").nth(1).unwrap_or_else(|| panic!("no peak: {state}"));
+    if peak == "unknown" {
+        return;
+    }
+    let kib: u64 = peak.strip_suffix("KiB").and_then(|n| n.parse().ok()).unwrap_or_else(|| panic!("the peak is no number: {state}"));
+    assert!(kib < 3_000_000 / 100 * 90, "the address space reached {kib} KiB of the 3,000,000 the limit allows: {state}");
 }
 
 /// The child: a window whose session holds a drawing of 80,000 shapes, and the real reader of the open thread (a session of its own, on a thread) asked for a second file.
+#[cfg(unix)]
 #[test]
 #[ignore = "run by the test below under `ulimit -v`; alone it needs the files in the environment"]
 fn window_child() {
@@ -389,11 +493,12 @@ fn window_child() {
     app.start_open(&ctx, PathBuf::from(&second), None, OpenKind::Open { edit_template: false }).unwrap();
     wait_for_the_reading(&mut app, &ctx);
     println!("\nWINDOW message={}", app.open_error().unwrap_or("none"));
-    println!("WINDOW pages={} VmPeak={}KiB", app.session().document().map_or(0, |d| d.pages.len()), status_kib("VmPeak"));
+    println!("WINDOW pages={} VmPeak={}", app.session().document().map_or(0, |d| d.pages.len()), peak());
 }
 
 /// The window's own reader, on a machine that takes the thread off its core at the moment the read gives its room back: the thread still has the drawing it read then. It goes on when another
 /// read has taken the room, or when none has in a second of looks.
+#[cfg(unix)]
 fn read_and_pause(path: &Path, edit_template: bool) -> Result<Opened, Failure> {
     let mut paused = false;
     let pause = move || {
@@ -411,6 +516,7 @@ fn read_and_pause(path: &Path, edit_template: bool) -> Result<Opened, Failure> {
 
 /// The child of the cancelled read: a window with no drawing is asked to open a drawing of 80,000 shapes, Cancel is pressed at once, and the same file is opened again while the
 /// cancelled thread (a thread cannot be stopped) still parses. **The order is the one of a loaded machine**: the cancelled read gives its room back and stops there with its drawing in hand.
+#[cfg(unix)]
 #[test]
 #[ignore = "run by the test below under `ulimit -v`; alone it needs the file in the environment"]
 fn cancelled_child() {
@@ -441,20 +547,22 @@ fn cancelled_child() {
         std::thread::sleep(Duration::from_millis(10));
     }
     println!("\nWINDOW message={}", app.open_error().unwrap_or("none"));
-    println!("WINDOW pages={} VmPeak={}KiB", app.session().document().map_or(0, |d| d.pages.len()), status_kib("VmPeak"));
+    println!("WINDOW pages={} VmPeak={}", app.session().document().map_or(0, |d| d.pages.len()), peak());
     println!("WINDOW reserved={}", diacraft_engine::memory::reserved());
 }
 
 /// Runs `cancelled_child` under the limit on `first`, and then `second` (the same file when there is none): what it printed.
 ///
 /// The limit is on address space, and it has to measure what the window holds. The C library of this test program gives each thread an arena of its own, and the arena of a thread that has
-/// ended keeps the address space of a drawing that is gone, 1.5 GB for 80,000 shapes: the next thread takes as much again. So the child has one arena for all threads. (The app's allocator,
-/// mimalloc, gives a thread the memory another has freed.) Two such drawings that are alive at once do not fit under the limit with one arena either.
+/// ended keeps the address space of a drawing that is gone, 1.5 GB for 80,000 shapes: the next thread takes as much again. So the child has one arena for all threads: `MALLOC_ARENA_MAX`
+/// says so to the C library of Linux, and `MALLOC_CONF` to the one of FreeBSD. (The app's allocator, mimalloc, gives a thread the memory another has freed.) Two such drawings that are
+/// alive at once do not fit under the limit with one arena either. The memory limit of a child process is a thing of Unix.
+#[cfg(unix)]
 fn run_cancelled_child(first: &Path, second: Option<&Path>) -> String {
     let exe = std::env::current_exe().unwrap();
     let script = "ulimit -v 3000000 && exec \"$0\" --exact files::file_open::tests::cancelled_child --ignored --nocapture --test-threads=1";
     let mut command = std::process::Command::new("/bin/sh");
-    command.arg("-c").arg(script).arg(exe).env("MALLOC_ARENA_MAX", "1").env(CHILD_FIRST, first);
+    command.arg("-c").arg(script).arg(exe).env("MALLOC_ARENA_MAX", "1").env("MALLOC_CONF", "narenas:1").env(CHILD_FIRST, first);
     if let Some(second) = second {
         command.env(CHILD_SECOND, second);
     }
@@ -465,6 +573,7 @@ fn run_cancelled_child(first: &Path, second: Option<&Path>) -> String {
     stdout
 }
 
+#[cfg(unix)]
 #[test]
 #[cfg_attr(
     target_os = "macos",
@@ -486,6 +595,7 @@ fn a_small_file_opened_after_a_cancelled_read_of_80000_shapes_waits_for_it_and_i
     assert!(state.starts_with("WINDOW pages=1 "), "and it is the drawing that is open: {state}");
 }
 
+#[cfg(unix)]
 #[test]
 #[cfg_attr(
     target_os = "macos",
@@ -506,10 +616,10 @@ fn a_file_opened_again_while_its_cancelled_read_still_parses_is_read_when_that_d
     let state = stdout.lines().find(|l| l.starts_with("WINDOW pages=")).unwrap_or("no state line");
     assert_eq!(message, "WINDOW message=none", "the file opens alone, and so it opens after a cancelled read of it: {stdout}");
     assert!(state.starts_with("WINDOW pages=20 "), "and it is the drawing that is open: {state}");
-    let kib: u64 = state.split("VmPeak=").nth(1).and_then(|r| r.split("KiB").next()).and_then(|n| n.parse().ok()).unwrap();
-    assert!(kib < 3_000_000 / 100 * 90, "the address space reached {kib} KiB of the 3,000,000 the limit allows: {state}");
+    peak_is_below_the_limit(state);
 }
 
+#[cfg(unix)]
 #[test]
 #[cfg_attr(
     target_os = "macos",
@@ -537,6 +647,14 @@ fn a_file_the_open_thread_reads_beside_the_drawing_of_80000_shapes_the_window_ho
     assert!(!message.contains("diacraft-ui-open") && !message.contains('_'), "nothing of the folder and no class word: {message}");
     let state = stdout.lines().find(|l| l.starts_with("WINDOW pages=")).unwrap_or("no state line");
     assert!(state.contains("pages=20"), "the drawing that was open is open still: {state}");
-    let kib: u64 = state.split("VmPeak=").nth(1).and_then(|r| r.split("KiB").next()).and_then(|n| n.parse().ok()).unwrap();
-    assert!(kib < 3_000_000 / 100 * 90, "the address space reached {kib} KiB of the 3,000,000 the limit allows: {state}");
+    peak_is_below_the_limit(state);
+}
+
+/// A reader's refusal that is no kind of failure to open is a sentence of the window around the reason, which stays as it was said.
+#[test]
+fn a_file_that_a_command_refuses_to_open_says_so_in_the_language_of_the_window() {
+    diacraft_i18n::set_language(diacraft_i18n::catalogs().lang("pseudo").expect("a debug build has the pseudo language"));
+    let failure = Failure::Refused(EngineError::Disabled { cmd: "file.open".into(), reason: "no room".into() });
+    let said = failure_text("a.vsdx", &failure, false);
+    assert!(said.starts_with('⟦') && said.contains("a.vsdx") && said.contains("no room"), "{said}");
 }

@@ -8,7 +8,7 @@ fn a_calendar_with_no_ids_left_is_refused_and_changes_nothing() {
             1,
             PageBuilder::new()
                 .shape(ShapeBuilder::new(1).group().cell("Width", "2").cell("Height", "2"))
-                .shape(ShapeBuilder::new(u32::MAX).cell("PinX", "1").cell("PinY", "1").cell("Width", "1").cell("Height", "1")),
+                .shape(ShapeBuilder::new(2_147_483_647).cell("PinX", "1").cell("PinY", "1").cell("Width", "1").cell("Height", "1")),
         )
         .build();
     let before = doc.clone();

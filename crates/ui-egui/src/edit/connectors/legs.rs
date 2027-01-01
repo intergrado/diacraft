@@ -8,6 +8,7 @@
 //! write (`draw::moved_route`), and the release is one `connector.edit_path`. Shift with an arrow key moves a leg by one screen point
 //! (`Legs::nudge_target`, `DiacraftApp::nudge_leg`).
 
+use diacraft_engine::draw::pen::Tool as PenTool;
 use diacraft_engine::draw::{agreed_reroute, connector_path, connector_reroute, leg_subject, moved_route};
 use egui::{Painter, Pos2, Rect, Stroke, vec2};
 use serde_json::{Value, json};
@@ -66,6 +67,32 @@ impl Legs {
         self.units.iter().map(|p| (p.0 / self.per_inch, p.1 / self.per_inch)).collect()
     }
 
+    /// The handle of the leg at the middle of the route, by length: the one the Pencil marks. Where that leg is too short for a handle, the nearest one that has one.
+    pub(in crate::edit) fn middle_handle(&self, scale: f64) -> Option<LegHandle> {
+        let points = self.points();
+        let mut left = points.windows(2).map(|w| geom::distance(w[0], w[1])).sum::<f64>() / 2.0;
+        let (leg, half) = points.windows(2).enumerate().find_map(|(leg, w)| {
+            let long = geom::distance(w[0], w[1]);
+            if long >= left && long > 0.0 {
+                let along = left / long;
+                let at = (w[0].0 + (w[1].0 - w[0].0) * along, w[0].1 + (w[1].1 - w[0].1) * along);
+                return Some((leg, at));
+            }
+            left -= long;
+            None
+        })?;
+        let handles = self.handles(scale);
+        if let Some(held) = handles.iter().find(|handle| handle.leg == leg) {
+            return Some(*held);
+        }
+        handles.into_iter().map(|h| (geom::distance(h.at, half), h)).min_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, h)| h)
+    }
+
+    /// The drag that moves the leg of `handle`.
+    pub(in crate::edit) fn leg_drag(&self, id: u32, handle: LegHandle) -> Option<Mode> {
+        Some(Mode::Leg { id, leg: handle.leg, level: handle.level, line: self.line_of(handle.leg)? })
+    }
+
     /// The handles that fit at `scale` screen points to an inch: one at the middle of each leg that is long enough on the screen.
     pub(in crate::edit) fn handles(&self, scale: f64) -> Vec<LegHandle> {
         let mut out = Vec::new();
@@ -102,14 +129,11 @@ impl Legs {
 }
 
 impl DiacraftApp {
-    /// Reads the route of the one connector selected for the revision of `cx`, once for each revision: the Pointer Tool on and no text typed.
-    fn legs_refresh(&mut self, cx: &Cx) {
+    /// Reads the route of the one connector selected for the revision of `cx`, once for each revision: the Pointer Tool or the Pencil on and no text typed.
+    pub(in crate::edit) fn legs_refresh(&mut self, cx: &Cx) {
+        let takes_legs = matches!(self.ui.edit.tool, Tool::Pointer | Tool::Draw(PenTool::Pencil));
         let id = match self.single() {
-            Some(item)
-                if item.kind == Kind::Connector && !item.no_obj_handles && self.ui.edit.tool == Tool::Pointer && self.ui.edit.text.is_none() =>
-            {
-                Some(item.id)
-            }
+            Some(item) if item.kind == Kind::Connector && !item.no_obj_handles && takes_legs && self.ui.edit.text.is_none() => Some(item.id),
             _ => None,
         };
         let Some(id) = id.filter(|_| self.ui.edit.scene.as_ref().is_some_and(|s| s.page == cx.page)) else {
@@ -134,7 +158,8 @@ impl DiacraftApp {
     pub(crate) fn legs_update(&mut self, cx: &Cx) {
         self.legs_refresh(cx);
         let scale = cx.view.scale();
-        let hits: Vec<(usize, Rect)> = match &self.ui.edit.legs {
+        // The Pencil marks one leg only, as a mark of its own (`points/connector.rs`): the frame's elements are the Pointer Tool's handles.
+        let hits: Vec<(usize, Rect)> = match self.ui.edit.legs.as_ref().filter(|_| self.ui.edit.tool == Tool::Pointer) {
             Some(legs) => legs
                 .handles(scale)
                 .into_iter()
@@ -151,6 +176,9 @@ impl DiacraftApp {
     /// it was taken: not when the selection is not one connector with handles, when it moves by itself (an end is free: it is nudged as a shape), or when no leg has a handle the key
     /// moves.
     pub(crate) fn nudge_leg(&mut self, page: u32, (x, y): (f64, f64)) -> bool {
+        if self.ui.edit.tool != Tool::Pointer {
+            return false;
+        }
         let Some(cx) = self.cx_of(page) else { return false };
         self.ensure_scene(page);
         self.legs_refresh(&cx);
@@ -190,8 +218,7 @@ impl DiacraftApp {
     /// A press at `p` on a handle of the connector `id` selected: the drag that moves its leg.
     pub(in crate::edit) fn press_on_leg(&self, cx: &Cx, id: u32, p: P) -> Option<Mode> {
         let handle = self.leg_at(cx, id, p)?;
-        let legs = self.ui.edit.legs.as_ref()?;
-        Some(Mode::Leg { id, leg: handle.leg, level: handle.level, line: legs.line_of(handle.leg)? })
+        self.ui.edit.legs.as_ref()?.leg_drag(id, handle)
     }
 
     /// The cursor over a handle of the connector selected: the two-headed arrow across the leg, the way it goes.

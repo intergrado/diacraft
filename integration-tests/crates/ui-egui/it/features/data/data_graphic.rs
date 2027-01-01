@@ -6,12 +6,13 @@ use std::collections::BTreeSet;
 use diacraft_engine::draw::data_graphic::definition::ItemType;
 use diacraft_ui_egui::work;
 use egui::{Event, Key, Modifiers, PointerButton, Rect, Shape as Painted};
+use egui_kittest::kittest::Queryable;
 use serde_json::{Value as Json, json};
 
-use crate::edit::text::editing::{edit_window, key, type_text};
+use crate::edit::text::editing::{at, edit_window, key, type_text};
 use crate::host::stencil_fetch::{Fake, browser_window, file, in_the_browser};
 use crate::stencils::stencils::{Textures, paint, save_png};
-use crate::support::{Rest, Window, click, elements_named, fast_window_with, press, run_command};
+use crate::support::{Rest, Window, click, elements_named, fast_window_with, move_to, press, run_command};
 
 /// The eleven decorative designs, in the order the menu holds them.
 const SAMPLES: [&str; 11] = [
@@ -70,6 +71,34 @@ fn right_click_on(w: &mut Window, name: &str) {
         w.step();
     }
     w.rest();
+}
+
+fn right_click_page(w: &mut Window, pos: egui::Pos2) {
+    for _ in 0..3 {
+        move_to(w, pos);
+    }
+    for pressed in [true, false] {
+        w.input_mut().events.push(Event::PointerButton { pos, button: PointerButton::Secondary, pressed, modifiers: Modifiers::NONE });
+        w.step();
+    }
+    w.rest();
+}
+
+fn shape_data_menu_at(w: &mut Window, x: f64, y: f64) {
+    let pos = at(w, x, y);
+    right_click_page(w, pos);
+    click_on(w, "menu.CanvasData");
+}
+
+fn tip_says(w: &mut Window, name: &str, words: &str) -> bool {
+    let pos = w.state().element(name).unwrap_or_else(|| panic!("{name} is not drawn")).rect.center();
+    for _ in 0..3 {
+        move_to(w, pos);
+    }
+    for _ in 0..90 {
+        w.step();
+    }
+    w.query_by_label_contains(words).is_some()
 }
 
 fn run(w: &mut Window, id: &str, params: Json) -> Json {
@@ -823,4 +852,67 @@ fn the_icons_of_edit_item_are_drawn_when_their_stencil_has_come() {
         assert_eq!(icons(&w), 5, "one for each icon of the set");
         assert_eq!(host.wanted("icon-sets"), 1, "and the stencil is not asked for again");
     });
+}
+
+// ------------------------------------------------------------------------------------------------------------------ the sample of an expression
+
+/// The data graphic Words of one Text item on an expression, on a shape whose Status is On, when `apply` says so.
+fn window_with_an_expression(apply: bool) -> Window {
+    let (mut w, a, _) = window_with_data([1400.0, 900.0]);
+    run(&mut w, "shapedata.define", json!({"id": a, "fields": [{"label": "Status", "name": "Status", "type": "string", "value": "On"}]}));
+    run(&mut w, "data_graphic.define", json!({"name": "Words", "items": [{"type": "text", "field": "\"Job \"&Prop.Status"}]}));
+    if apply {
+        run(&mut w, "data_graphic.apply", json!({"graphic": "Words", "ids": [a]}));
+    }
+    open_gallery(&mut w);
+    w
+}
+
+#[test]
+fn an_item_on_an_expression_has_its_worked_out_text_as_the_sample() {
+    let w = window_with_an_expression(true);
+    assert_eq!(w.state().window_state()["dataGraphicSamples"]["Words"], json!(["Job On"]), "worked out on the first shape of the page that has it");
+}
+
+#[test]
+fn an_item_on_an_expression_with_no_shape_shows_the_word_text() {
+    let w = window_with_an_expression(false);
+    assert_eq!(w.state().window_state()["dataGraphicSamples"]["Words"], json!(["Text"]));
+}
+
+// ------------------------------------------------------------------------------------------------------------------ the Data menu of a shape
+
+#[test]
+fn the_data_menu_has_data_graphic_fields_which_opens_its_pane() {
+    let (mut w, a, _) = window_with_data([1400.0, 900.0]);
+    select(&mut w, &[a]);
+    shape_data_menu_at(&mut w, 2.5, 6.0);
+    assert!(w.state().element("menu.CanvasDataGraphicFields").is_some(), "the Data submenu has Data Graphic Fields");
+    assert!(enabled(&w, "menu.CanvasDataGraphicFields"), "it is live in a drawing");
+    click_on(&mut w, "menu.CanvasDataGraphicFields");
+    assert!(w.state().element("pane.data_graphic_fields").is_some(), "it opens the Data Graphic Fields pane");
+    assert_eq!(w.state().ui_panics(), 0);
+}
+
+#[test]
+fn the_data_menu_removes_a_data_graphic_and_waits_when_the_shape_has_none() {
+    let (mut w, a, b) = window_with_data([1400.0, 900.0]);
+    select(&mut w, &[b]);
+    shape_data_menu_at(&mut w, 6.0, 6.0);
+    assert!(w.state().element("menu.CanvasRemoveDataGraphic").is_some(), "the Data submenu has Remove Data Graphic");
+    assert!(!enabled(&w, "menu.CanvasRemoveDataGraphic"), "the shape selected has no data graphic");
+    assert!(tip_says(&mut w, "menu.CanvasRemoveDataGraphic", "Select a shape that has a data graphic"), "the row says why");
+    key(&mut w, Key::Escape, Modifiers::NONE);
+    key(&mut w, Key::Escape, Modifiers::NONE);
+    run(&mut w, "data_graphic.define", json!({"name": "Plan", "items": [{"type": "data_bar", "field": "{Progress}"}]}));
+    run(&mut w, "data_graphic.apply", json!({"graphic": "Plan", "ids": [a]}));
+    assert!(hosts(&mut w).iter().any(|h| h.0 == a), "the fixture: the shape has a data graphic");
+    select(&mut w, &[a]);
+    let steps = undo_steps(&w);
+    shape_data_menu_at(&mut w, 2.5, 6.0);
+    assert!(enabled(&w, "menu.CanvasRemoveDataGraphic"), "the shape selected has a data graphic");
+    click_on(&mut w, "menu.CanvasRemoveDataGraphic");
+    assert!(hosts(&mut w).iter().all(|h| h.0 != a), "the data graphic is taken off");
+    assert_eq!(undo_steps(&w), steps + 1, "one undo step");
+    assert_eq!(w.state().ui_panics(), 0);
 }

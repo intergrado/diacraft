@@ -39,6 +39,7 @@ macro_rules! kinds {
 kinds! {
     a_shape_is_charged_what_it_costs: "shape", 16_385, ["shape"];
     a_shape_with_a_picture_is_charged_what_it_costs: "shape+picture", 16_385, ["foreign", "picture"];
+    a_shape_with_a_stand_in_is_charged_what_it_costs: "shape+stand-in", 16_385, ["stand-in"];
     a_shape_with_a_sheet_is_charged_what_it_costs: "shape+sheet", 16_385, ["sheet"];
     a_shape_with_a_text_is_charged_what_it_costs: "shape+text", 16_385, ["text"];
     a_shape_with_a_slot_is_charged_what_it_costs: "shape+ext", 16_385, ["ext", "odf"];
@@ -60,6 +61,7 @@ kinds! {
     an_unknown_comment_is_charged_what_it_costs: "native+comment", 16_385, [];
     an_unknown_instruction_is_charged_what_it_costs: "native+pi", 16_385, [];
     a_text_run_is_charged_what_it_costs: "t", 16_385, ["t"];
+    a_hidden_run_of_a_text_is_charged_what_it_costs: "hidden", 16_385, ["hidden"];
     a_character_marker_is_charged_what_it_costs: "cp", 16_385, ["cp"];
     a_paragraph_marker_is_charged_what_it_costs: "pp", 16_385, ["pp"];
     a_text_marker_is_charged_what_it_costs: "tp", 16_385, ["tp"];
@@ -70,6 +72,7 @@ kinds! {
     a_paragraph_of_a_texts_data_is_charged_what_it_costs: "paragraph", 16_385, ["paragraph"];
     a_paragraph_with_its_style_is_charged_what_it_costs: "paragraph+style", 16_385, ["text-style", "held-style"];
     a_run_of_a_texts_data_is_charged_what_it_costs: "run", 16_385, ["run"];
+    a_place_of_a_link_is_charged_what_it_costs: "text-link", 16_385, ["text-link"];
     a_level_of_a_paragraph_is_charged_what_it_costs: "paragraph+level", 16_385, ["level", "list", "item"];
     the_element_of_a_paragraph_is_charged_what_it_costs: "paragraph+element", 16_385, ["element"];
     the_element_of_a_run_is_charged_what_it_costs: "run+element", 16_385, [];
@@ -203,6 +206,8 @@ const MEASURED_NEEDS: &[(&[&str], u64)] = &[
     (&["text"], 200),
     (&["ext", "odf"], 165),
     (&["foreign", "picture"], 142),
+    // A picture and a stand-in of its own for each shape: counted by the law, less the shape.
+    (&["foreign", "picture", "stand-in"], 498),
     (&["Cell"], 50),
     (&["Row"], 167),
     (&["Section"], 222),
@@ -216,6 +221,7 @@ const MEASURED_NEEDS: &[(&[&str], u64)] = &[
     (&["custom"], 206),
     (&["definition"], 118),
     (&["fld"], 155),
+    (&["hidden"], 155),
     (&["held"], 74),
     (&["held-style"], 64),
     (&["kept"], 148),
@@ -303,7 +309,12 @@ fn span(text: &str, name: &str) -> (usize, usize) {
 
 /// What a shape holds, for the kinds that are a shape with something in it: the picture it shows, an empty sheet of links, a text, a slot of the other format.
 fn shape_holding(what: &str, i: usize) -> String {
+    // A picture and a stand-in of its own for each shape: shapes that show one picture share them.
+    let own = format!(
+        "<QD:foreign rel-id=\"r\" text=\"t\"><QD:picture part=\"/media/p{i}.png\" type=\"image/png\" blob=\"0\"/><QD:stand-in part=\"/media/s{i}.png\" blob=\"0\"/></QD:foreign>"
+    );
     let inner = match what {
+        "stand-in" => own.as_str(),
         "picture" => "<QD:foreign rel-id=\"r\" text=\"t\"><QD:picture part=\"/media/p.png\" type=\"image/png\" blob=\"0\"/></QD:foreign>",
         "sheet" => "<QD:sheet LineStyle=\"1\" FillStyle=\"2\" TextStyle=\"3\"/>",
         "text" => "<QD:text><QD:t>YQ==</QD:t></QD:text>",
@@ -709,6 +720,7 @@ fn every_kind_the_table_names_is_priced_as_the_table_says_and_not_at_the_default
         (el::KEPT, 192),
         (el::COLOR, 176),
         (el::CHARS, 208),
+        (el::HIDDEN, 208),
         (el::FLD, 208),
         (el::CUSTOM, 272),
         (el::TEXT_STYLE, 128),
@@ -732,6 +744,7 @@ fn every_kind_the_table_names_is_priced_as_the_table_says_and_not_at_the_default
         (el::DEFINITION, 160),
         (el::FOREIGN, 112),
         (el::PICTURE, 96),
+        (el::STAND_IN, 480),
         (el::CP, 128),
         (el::PP, 128),
         (el::TP, 128),

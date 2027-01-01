@@ -8,6 +8,7 @@ use diacraft_engine::{EngineError, Session};
 use serde_json::{Value as Json, json};
 
 use crate::draw::shapes::edit::{doc, drop_shape, geometry, id_of, num};
+use crate::support::facing::join_points;
 use crate::{blank_session, check_session, run, snapshot};
 
 const TOL: f64 = 1.0e-6;
@@ -198,7 +199,7 @@ fn two_joined() -> Session {
     let mut s = blank_session();
     assert_eq!(drop_shape(&mut s, "rectangle", 2.0, 2.0), 1);
     assert_eq!(drop_shape(&mut s, "rectangle", 6.0, 4.0), 2);
-    assert_eq!(id_of(&run(&mut s, "connector.add", json!({"from": {"id": 1}, "to": {"id": 2}}))), 3);
+    assert_eq!(id_of(&join_points(&mut s, 1, 1, 2)), 3);
     s
 }
 
@@ -373,7 +374,7 @@ fn the_ids_are_capped_and_a_repeated_id_is_changed_once() {
     let r = run(&mut s, "shape.change", json!({"ids": [a, a, a], "master": "ellipse"}));
     assert_eq!(r["changed"], json!([now_of(&r, a)]), "{r}");
     assert_eq!(r["renumbered"].as_array().map(Vec::len), Some(1), "changed once: {r}");
-    let many: Vec<u32> = (0..600).collect();
+    let many: Vec<u32> = (0..10_001).collect();
     let why = refusal(&mut s, json!({"ids": many, "master": "ellipse"}));
     assert!(why.contains("at most"), "{why}");
 }

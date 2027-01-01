@@ -40,6 +40,9 @@ impl Builder {
         let mut parts = Parts { text: None, rest: Vec::new() };
         for child in children {
             let Some(c) = graph.cell(*child) else { continue };
+            if graph.beside_connector(c) {
+                continue;
+            }
             if !is_label(c.role) {
                 self.drop_cells(reading, graph, *child, true)?;
                 continue;
@@ -87,7 +90,7 @@ fn is_figure(style: &Style) -> bool {
     style.text(Key::Shape).is_some_and(|name| !matches!(name, "label" | "text")) || style.is_set(Key::FillColor) || style.is_set(Key::StrokeColor)
 }
 
-/// Whether a cell below a connector is a label: a shape inside it (with a relative geometry, or an absolute one) or a port.
+/// Whether a cell below a connector is a label: a shape inside it or a port, unless it stands beside the connector (`Graph::beside_connector`).
 fn is_label(role: Role) -> bool {
     matches!(role, Role::Label | Role::Shape | Role::Port)
 }

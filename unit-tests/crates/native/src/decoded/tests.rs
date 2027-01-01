@@ -109,3 +109,17 @@ fn more_blob_numbers_than_a_package_has_entries_name_no_blobs_the_part_could_be_
     let fits: String = (0..named).map(|i| format!("<b blob=\"{i}\"/>")).collect();
     assert_eq!(blobs_named_bytes(format!("<a>{fits}</a>").as_bytes()).map(|v| v.len()), Some(MAX_NAMED));
 }
+
+/// A page that is another allocation now is remembered as the new one, and the part of every other page as it was.
+#[test]
+fn a_page_that_stands_for_the_one_read_is_the_one_its_part_holds() {
+    let read: Vec<Arc<Page>> = (1..=3).map(|id| Arc::new(Page::new(id, "P"))).collect();
+    let mut now = read.clone();
+    now[1] = Arc::new(Page::new(2, "P"));
+    let entry = EntryRecord { name: String::new(), crc: 0, size: 0 };
+    let record = |page: &Arc<Page>| PartRecord { id: page.id, entry: entry.clone(), object: Arc::clone(page), blobs: None };
+    // (The parts stand in an order of their own.)
+    let mut decoded = Decoded { pages: read.iter().rev().map(record).collect(), ..Decoded::default() };
+    decoded.stand_for(&SharedVec::from_vec(read), &SharedVec::from_vec(now.clone()));
+    assert!(decoded.pages.iter().zip(now.iter().rev()).all(|(record, page)| Arc::ptr_eq(&record.object, page)));
+}

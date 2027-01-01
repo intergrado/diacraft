@@ -4,11 +4,11 @@
 
 use std::sync::Arc;
 
-use diacraft_doc::{Document, Value};
+use diacraft_doc::{Cell, CellName, Document, Value};
 use diacraft_odg::{OriginalPackage, WriteOptions, WriteWork, write_counted};
 
 use crate::support::drawing::{Drawing, cm};
-use crate::write::plan::write_core::{custom, move_by, open, open_bytes, part, real, shape_mut};
+use crate::write::plan::write_core::{custom, move_by, num_of, open, open_bytes, part, real, set_num, shape_mut};
 use crate::write::shapes::write_new::{a_line, connector, push_shape, rectangle};
 
 fn set_page_cell(doc: &mut Document, page: usize, cell: &str, value: f64) {
@@ -137,4 +137,37 @@ fn the_check_of_the_bytes_made_reads_back_each_kind_of_edit_and_counts_what_it_r
     // What the check reads of the styles a new shape names is 4 for the line and 4 for the connector, and what it reads of the tag is the rest.
     assert!(line >= 4 + 4, "the four ends of a new line's tag, and the styles it names: {line}");
     assert!(joined >= 4 + 2 + 4, "the four ends, the path and the view box of a new connector's tag, and the styles it names: {joined}");
+}
+
+/// A shape that is no connector and holds a `ShapeRouteStyle` in its sheet is still the element it is, and an edit of it is saved.
+#[test]
+fn a_shape_with_a_routing_style_in_its_sheet_is_no_connector_of_the_file() {
+    let frame = r#"svg:x="1cm" svg:y="1cm" svg:width="4cm" svg:height="2cm""#;
+    let line = r#"svg:x1="1cm" svg:y1="1cm" svg:x2="5cm" svg:y2="1cm""#;
+    for element in [
+        format!(r#"<draw:rect draw:name="x" {frame}/>"#),
+        format!(r#"<draw:ellipse draw:name="x" {frame}/>"#),
+        format!(r#"<draw:frame draw:name="x" {frame}><draw:text-box><text:p>a</text:p></draw:text-box></draw:frame>"#),
+        custom("x", "1cm"),
+        format!(r#"<draw:measure draw:name="x" {line}/>"#),
+        format!(r#"<draw:line draw:name="x" {line}/>"#),
+        format!(r#"<draw:connector draw:name="x" {line}/>"#),
+    ] {
+        let mut o = open(&Drawing::a4().page(&element));
+        let id = o.doc.pages.get(0).unwrap().shapes.get(0).unwrap().id;
+        let style = Cell::constant(Value::from_number(1.0).unwrap());
+        Arc::make_mut(&mut shape_mut(&mut o.doc, 0, id).sheet).cells.insert(CellName::new("ShapeRouteStyle"), style);
+        let saved = real(&o.doc, &o.bytes, &o.index).unwrap_or_else(|e| panic!("not saved: {e}: {element}"));
+        let mut again = open_bytes(saved.bytes);
+        // (A line stands by its two ends, and any other shape by its pin.)
+        let shape = shape_mut(&mut again.doc, 0, id);
+        let places: &[&str] = if shape.sheet.cell("BeginX").is_some() { &["BeginX", "EndX"] } else { &["PinX"] };
+        for cell in places {
+            let at = num_of(shape, cell);
+            set_num(shape, cell, at + cm(1.0));
+        }
+        let moved = real(&again.doc, &again.bytes, &again.index).unwrap_or_else(|e| panic!("not saved again: {e}: {element}"));
+        let content = part(&moved.bytes, "content.xml");
+        assert!(moved.edited && (content.contains(r#"svg:x="2cm""#) || content.contains(r#"svg:x1="2cm""#)), "{element}: {content}");
+    }
 }

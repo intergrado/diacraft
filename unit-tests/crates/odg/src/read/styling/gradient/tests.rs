@@ -86,7 +86,7 @@ fn a_centre_is_taken_to_the_nearest_origin_and_its_places_to_the_writers_scale()
     );
     assert_eq!(
         [at(Layout::Ellipsoid, 50.0, 100.0), at(Layout::Ellipsoid, 50.0, 0.0), at(Layout::Rectangular, 50.0, 100.0), at(Layout::Square, 50.0, 0.0)],
-        [4, 5, 4, 5]
+        [5, 4, 5, 4]
     );
     assert_eq!(
         [at(Layout::Radial, 0.0, 50.0), at(Layout::Radial, 100.0, 50.0), at(Layout::Rectangular, 0.0, 50.0), at(Layout::Radial, 40.0, 60.0)],

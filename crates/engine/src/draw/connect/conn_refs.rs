@@ -10,6 +10,8 @@
 
 mod at;
 mod fate;
+mod many;
+mod named;
 mod place;
 mod scan_work;
 mod walk;
@@ -17,6 +19,9 @@ mod walk;
 pub use fate::Fate;
 pub use place::Place;
 pub use scan_work::{MAX_RENUMBERED_ENDS, MAX_SCAN_BYTES, MAX_SCAN_CELLS, ScanWork};
+
+pub(crate) use many::{renumber_connects_for, renumber_shapes_on_page};
+pub(in crate::draw::connect) use named::{NamedRows, rows_named};
 
 use std::cell::Cell as Flag;
 use std::collections::HashMap;

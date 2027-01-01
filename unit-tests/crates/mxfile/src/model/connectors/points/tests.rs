@@ -11,7 +11,8 @@ fn pt(x: f64, y: f64) -> Pt {
 fn a_points_list_is_read_in_order_with_its_offsets_and_a_bad_one_is_no_list() {
     let list = parse_points("[[0.25,0],[1,0.5,0,10,-5],[0.5, 1]]", 100).unwrap();
     assert_eq!(list.len(), 3);
-    assert_eq!(list[1], Cp { x: 1.0, y: 0.5, dx: 10.0, dy: -5.0 });
+    assert_eq!(list[1], Cp { x: 1.0, y: 0.5, dx: 10.0, dy: -5.0, perimeter: false });
+    assert!(list[0].perimeter && list[2].perimeter, "the perimeter is on when the third number is left out");
     assert_eq!(parse_points("[]", 10), Some(Vec::new()));
     assert_eq!(parse_points(" [ ] ", 10), Some(Vec::new()));
     assert_eq!(parse_points("nonsense", 10), None);
@@ -34,7 +35,7 @@ fn the_outward_normal_is_the_nearest_side_and_ties_go_top_right_bottom_left() {
 
 #[test]
 fn a_point_in_the_middle_of_a_shape_faces_no_side() {
-    let middle = Base::List(vec![Cp { x: 0.5, y: 0.5, dx: 0.0, dy: 0.0 }]);
+    let middle = Base::List(vec![Cp { x: 0.5, y: 0.5, dx: 0.0, dy: 0.0, perimeter: true }]);
     let mut b = crate::model::Builder::new(&mut diacraft_doc::Document::empty(), &crate::Limits::default());
     for (w, h) in [(0.8, 0.8), (1.6, 0.8), (0.8, 1.6)] {
         let added = [Added { at: pt(w * 50.0, h * 50.0) }];
@@ -79,7 +80,7 @@ fn dense_lookup_charges_only_the_neighbouring_rows_and_keeps_the_first_coinciden
 
 #[test]
 fn custom_point_offsets_and_large_fractions_obey_the_pixel_coordinate_limit() {
-    let base = Base::List(vec![Cp { x: 1.0e6, y: -1.0e6, dx: 1.0, dy: -1.0 }]);
+    let base = Base::List(vec![Cp { x: 1.0e6, y: -1.0e6, dx: 1.0, dy: -1.0, perimeter: true }]);
     let px = base.local(0, 11.0, 11.0).unwrap();
     let cap = crate::limits::MAX_COORD_PX;
     assert!((px.x - cap).abs() < 1.0e-6 && (px.y + cap).abs() < 1.0e-6);
@@ -91,7 +92,7 @@ fn custom_point_offsets_and_large_fractions_obey_the_pixel_coordinate_limit() {
 
 #[test]
 fn declared_and_added_rows_share_the_same_admitted_large_fraction() {
-    let base = Base::List(vec![Cp { x: 1001.0, y: 1.0, dx: 0.0, dy: 0.0 }]);
+    let base = Base::List(vec![Cp { x: 1001.0, y: 1.0, dx: 0.0, dy: 0.0, perimeter: true }]);
     let added = [Added { at: pt(1001.0, 1.0) }];
     let mut b = crate::model::Builder::new(&mut diacraft_doc::Document::empty(), &crate::Limits::default());
     let rows = section(&mut b.forms(), &base, &added, 0.01, 0.01).unwrap().unwrap();
@@ -119,7 +120,7 @@ fn declared_and_added_rows_share_the_same_admitted_large_fraction() {
 #[test]
 fn rows_are_formulas_of_the_box_and_offsets_are_added_in_the_models_direction() {
     let mut b = crate::model::Builder::new(&mut diacraft_doc::Document::empty(), &crate::Limits::default());
-    let rows = base_rows(&mut b.forms(), &Base::List(vec![Cp { x: 1.0, y: 0.5, dx: 10.0, dy: -5.0 }]), 1.0, 0.5).unwrap();
+    let rows = base_rows(&mut b.forms(), &Base::List(vec![Cp { x: 1.0, y: 0.5, dx: 10.0, dy: -5.0, perimeter: true }]), 1.0, 0.5).unwrap();
     let x = rows[0].cells.get("X").unwrap();
     let y = rows[0].cells.get("Y").unwrap();
     assert_eq!((x.formula.text(), y.formula.text()), (Some("Width+0.1"), Some("Height*0.5+0.05")));

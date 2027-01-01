@@ -5,3 +5,4 @@ pub mod print;
 pub mod webpage;
 
 pub(crate) mod picture_standin;
+pub(crate) mod shape_links;

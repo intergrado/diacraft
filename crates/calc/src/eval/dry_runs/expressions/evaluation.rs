@@ -21,11 +21,11 @@ impl<'d> Evaluation<'d> {
     }
 
     /// Works `expression` out on `sheet` (the sheet its references and calls are read on). A text that does not parse is the bad-argument error, and a run the budget stopped is
-    /// the loop error ([`Evaluation::exhausted`] says which).
+    /// the loop error ([`Evaluation::exhausted`] says which). An expression that names a Shape Data row the sheet lacks is the missing row's error, whatever stands before the row.
     pub fn evaluate(&mut self, sheet: &SheetRef, expression: &Expression) -> Value {
         let Ok(expr) = &expression.formula.ast else { return Value::Error(CellError::Value) };
         let env = Env::new(sheet.clone(), None);
-        self.ev.eval(expr, &env)
+        self.ev.eval_with_rows(expr, &expression.rows, &env)
     }
 
     /// Whether the budget has run out, of steps or of memory: everything worked out after that is an error and not a result.

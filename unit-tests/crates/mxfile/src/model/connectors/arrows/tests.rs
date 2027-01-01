@@ -37,3 +37,13 @@ fn the_size_class_is_the_nearest_base_and_a_tie_goes_to_the_smaller() {
     }
     assert_eq!(class(f64::NAN, f64::NAN), 1, "the defaults: 6 px on a line of 1 px");
 }
+
+/// A diamond's size class is the one that is as long as draw.io's diamond: `size + width` over 4.5, less the width.
+#[test]
+fn a_diamonds_size_class_is_that_of_its_length() {
+    let plain = PaperScale::default();
+    let class = |size: f64, width: f64| Mark::Diamond.size_class(size, width, plain);
+    assert_eq!([class(6.0, 1.0), class(12.0, 1.0), class(15.0, 1.0), class(20.0, 1.0)], [0, 0, 1, 2]);
+    assert_eq!(Mark::Classic.size_class(6.0, 1.0, plain), 1, "a triangle keeps its class");
+    assert!(class(f64::NAN, f64::INFINITY) <= 5);
+}

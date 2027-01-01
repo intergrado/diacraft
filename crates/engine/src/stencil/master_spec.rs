@@ -1,18 +1,24 @@
 //! One master of the stencil.
 
-use std::sync::LazyLock;
+use std::sync::Arc;
 
-use diacraft_doc::{DocError, Document, Master};
+use diacraft_doc::{Cell, CellAddr, DocError, Document, MAX_SHAPE_DEPTH, Master, ShapeList};
 
-use super::catalogue;
+use super::catalogue::{self, former_identities};
+use super::families::tables_drop_filled;
 use super::index;
 use super::records;
 use super::scale;
-use super::{Co, ConnectorLook, Dress, Identity, MasterError, More, Outline, PartKind, Point, Role, Sizes, TextBox, Units};
-use super::{bring, cloud_import, find_same_master, hooks, line_ends, meta, quick, stencils, store, tables_drop_filled, xfunc};
+use super::{Co, ConnectorLook, Dress, Identity, MasterError, More, Outline, PartKind, Point, Role, Sizes, TextBox, Units, Way};
+use super::{bring, cloud_import, find_same_master, hooks, meta, quick, stencils, store, xfunc};
+use crate::formatting::line_styles::build::use_formula;
+use crate::stencil::store::taken_names::TakenNames;
 
 /// The most masters a master brings in a chain (a master that brings another that brings another): a chain past it is left as far as it went.
 pub(super) const MAX_BRING_DEPTH: usize = 4;
+
+/// The cells that name a master by `USE()`.
+const USE_CELLS: [&str; 4] = ["LinePattern", "FillPattern", "BeginArrow", "EndArrow"];
 
 /// One master of the stencil.
 pub struct MasterSpec {
@@ -80,7 +86,7 @@ impl MasterSpec {
     /// Flowchart `D1AC0002`, each numbered from 1, and the second batch's stencils series 9 to 21 and the hidden line ends 22. A series past 255 is spelt the same way (`D1AC0100` for 256,
     /// up to `D1ACFFFF` for 65,535). A master with a US and a metric size has a `BaseID` for each ([`MasterSpec::guid_for`]).
     /// The ordinal is the one the master writes: for the masters that the lists of `model/meta/renewed.rs` name (`RENEWED`, `RESIZED`,
-    /// `RESTYLED`, `NO_OBJTYPE` and `KEYED`) it is not the one the descriptor declares
+    /// `RESTYLED`, `NO_OBJTYPE` and `BPMN`) it is not the one the descriptor declares
     /// ([`MasterSpec::written_identity`]).
     pub(crate) fn guid(&self) -> String {
         let (series, at) = self.written_identity();
@@ -177,8 +183,8 @@ impl MasterSpec {
         hooks::part_kind(self)
     }
 
-    /// Whether the AutoConnect strip may offer this master: it is no connector, no part of a structure, no container, **no shape that no connector joins** (a title or a key: the strip adds
-    /// a shape and joins it to the one it came from), and in a stencil that feeds the strip.
+    /// Whether the AutoConnect strip may offer this master: a master of a stencil that feeds the strip, other than a connector, a part of a structure,
+    /// a container role, or a master marked as having no connection point, such as a title or a key.
     pub(super) fn on_strip(&self) -> bool {
         if let Some(record) = self.record() {
             return record.strip;
@@ -205,6 +211,12 @@ impl MasterSpec {
 }
 
 impl MasterSpec {
+    /// Whether the figure of `held`, a drawing's copy of this master, follows the row `row` of its menu: that of a former identity may not (`catalogue/former_identities.rs`).
+    pub(crate) fn row_works_on(&self, held: &Master, row: &str) -> bool {
+        let former = || held.raw.get("BaseID").or(held.unique_id.as_deref()).is_some_and(|guid| by_guid(guid).is_none());
+        former_identities::follows(self.id, row) || !former()
+    }
+
     /// The writes the master makes of a drag of its control row `row` on the page shape `id` by `delta` (the distance asked, in the shape's own frame, in
     /// inches, not held to the row's axes), as one `sheet.set_cells` request (`{writes: [{page, id, cell, formula, force?}]}`); `None` leaves the drag to the generic rule
     /// of `draw::controls`. **The one place a stencil family gives a master a construction of its own**: a family adds its master here, and the window's
@@ -221,29 +233,13 @@ impl MasterSpec {
     }
 }
 
-/// Whether a fresh drop of `spec` gives the new shape a solid fill of its own: a link of the Extras with a closed filled body or a piece of the rack's equipment.
+/// Whether a fresh drop of `spec` gives the new shape a solid fill of its own: a link of the Extras with a closed filled body, a piece of the rack's equipment,
+/// and any other figure along a line that has a body, such as a block arrow or a valve (`master_parts/solid.rs`).
 pub(crate) fn drops_filled(spec: &MasterSpec) -> bool {
     match spec.record() {
         Some(record) => record.filled,
         None => tables_drop_filled(spec),
     }
-}
-
-/// The built-in masters' `BaseID`s (every identity a drawing may hold the master by, [`MasterSpec::identities`], in capitals). One table of the shipped catalogue, made once.
-fn guid_table() -> &'static std::collections::HashSet<String> {
-    static TABLE: LazyLock<std::collections::HashSet<String>> = LazyLock::new(|| {
-        let mut table = std::collections::HashSet::new();
-        catalogue::shipped().each_identity(|guid, _, _| {
-            table.insert(guid);
-        });
-        for master in line_ends::MASTERS.iter() {
-            for guid in master.identities() {
-                table.insert(guid.to_ascii_uppercase());
-            }
-        }
-        table
-    });
-    &TABLE
 }
 
 /// The id of the shipped built-in stencil that holds the master whose identity is `guid` (`MasterSpec::identities`, compared whole, in any case, with white space round it), if one does: what a drawing's masters say about the stencils they came from. A master that is in no stencil
@@ -252,24 +248,24 @@ pub(crate) fn stencil_of_guid(guid: &str) -> Option<&'static str> {
     by_guid(guid).map(|(stencil, _)| stencil)
 }
 
-/// The id of the built-in master whose identity is `guid`, as [`stencil_of_guid`] compares it: what a master of a drawing is, whatever `UniqueID` the drawing gave it.
-pub(crate) fn builtin_master_id(guid: &str) -> Option<&'static str> {
-    by_guid(guid).map(|(_, spec)| spec.id)
-}
-
 /// The shipped stencil and its master that `guid` names, as [`stencil_of_guid`] compares it.
 fn by_guid(guid: &str) -> Option<(&'static str, &'static MasterSpec)> {
-    // No built-in guid is longer than 38 characters (`{D1AC0001-0000-4000-8000-000000000001}`): a longer text is none of them and is not copied.
-    if guid.len() > 64 {
-        return None;
-    }
-    catalogue::current().by_identity(&guid.trim().to_ascii_uppercase())
+    catalogue::current().by_identity(&compared(guid)?)
 }
 
-/// Whether `guid` is the `BaseID` of a built-in master, shipped or hidden (compared as [`stencil_of_guid`] does): a master that holds one is a built-in master of some build, whatever `UniqueID`
-/// that build gave it, and a copy of it in another drawing is the same master by it alone.
-pub(crate) fn is_builtin_guid(guid: &str) -> bool {
-    guid.len() <= 64 && guid_table().contains(&guid.trim().to_ascii_uppercase())
+/// `guid` as the tables of identities hold one: in capitals, with no white space round it.
+fn compared(guid: &str) -> Option<String> {
+    // No built-in guid is longer than 38 characters (`{D1AC0001-0000-4000-8000-000000000001}`): a longer text is none of them and is not copied.
+    (guid.len() <= 64).then(|| guid.trim().to_ascii_uppercase())
+}
+
+/// The built-in stencil and its master that a drawing's master is a copy of, by the identity it holds (`BaseID`, else `UniqueID`): the one a master writes now, else the one it wrote in
+/// 0.2.8 or 0.3.0 (`catalogue/former_identities.rs`). **What a shape on a page is and does asks this**: its wall, its fields, its timeline, its label, its menu and its handles. A
+/// drop, a paste and the stencils a drawing opens go by the identity written now ([`stencil_of_guid`], [`super::bring::as_made`]).
+pub(crate) fn known_master(master: &Master) -> Option<(&'static str, &'static MasterSpec)> {
+    let guid = compared(master.raw.get("BaseID").or(master.unique_id.as_deref())?)?;
+    let catalogue = catalogue::current();
+    catalogue.by_identity(&guid).or_else(|| catalogue.by_former_identity(&guid))
 }
 
 /// A built-in master by its exact id, shipped or hidden: what [`More::brings`] names.
@@ -277,18 +273,17 @@ pub(crate) fn find_any(id: &str) -> Option<&'static MasterSpec> {
     catalogue::current().find_exact(id)
 }
 
-/// The built-in master the shape `id` of `page` is an instance of, by the identity of the drawing's master (`BaseID`, else `UniqueID`): the shape's own `Master` only, so a
+/// The built-in master the shape `id` of `page` is an instance of, by the identity of the drawing's master ([`known_master`]): the shape's own `Master` only, so a
 /// member of a group master's instance has none. `None` for any other shape, and for a shape that is not there.
 pub(crate) fn builtin_of_shape(doc: &diacraft_doc::Document, page: u32, id: u32) -> Option<&'static MasterSpec> {
     let at = doc.find_shape(diacraft_doc::Owner::Page(page), id)?;
     builtin_of_master(doc.master(doc.shape(&at)?.master?)?)
 }
 
-/// The built-in master a drawing's master stands for: the one whose identity it holds (`BaseID`, else `UniqueID`), else, for a master another program made,
+/// The built-in master a drawing's master stands for: the one whose identity it holds ([`known_master`]), else, for a master another program made,
 /// the generic cloud master its name is an import key of (`cloud_import`: read only here, when a drawing's master is looked at).
 pub(crate) fn builtin_of_master(master: &diacraft_doc::Master) -> Option<&'static MasterSpec> {
-    let by_identity = master.raw.get("BaseID").or(master.unique_id.as_deref()).and_then(by_guid).map(|(_, spec)| spec);
-    by_identity.or_else(|| cloud_import::master_of(master))
+    known_master(master).map(|(_, spec)| spec).or_else(|| cloud_import::master_of(master))
 }
 
 /// The built-in stencil a drawing's master that is no copy of a built-in one opens: the stencil of the generic cloud master its name is an import key of;
@@ -312,9 +307,9 @@ pub(crate) fn drops_as_group(spec: &MasterSpec, units: Units) -> bool {
 }
 
 /// The `ID` of the master `spec` is in `doc`, copying the master in when the document has none of it, in the size of the units of the drawing's own page ([`Units::of_drawing`]). Whether it has
-/// is decided by the one matcher ([`find_same_master`]): a built-in master is known by its fixed `BaseID`, whatever `UniqueID` the drawing's copy holds. The copy this adds keeps
-/// its own `UniqueID` (`unique.rs`) unless the first three groups of it are another master's (`bring::unique_id_for`).
-/// **The masters it brings** (`More::brings`: a connector's line end) are copied in first, each by the same rule.
+/// is decided by the one matcher: what DiaCraft brings by itself is known by its fixed `BaseID`, whatever `UniqueID` the drawing's copy holds, also one that a person changed; what a
+/// person picks is asked for by [`ensure_master_by`]. The copy this adds keeps its own `UniqueID` (`unique.rs`) unless the first three groups of it are another master's (`bring::unique_id_for`).
+/// **The masters it brings** (`More::brings`: a connector's line end, a signal line's pattern master) are copied in first, each by the same rule.
 /// **The master comes from the store** (`store.rs`): built from the tables, or read from its stencil's file, which can fail.
 pub fn ensure_master(doc: &mut Document, spec: &MasterSpec) -> Result<u32, MasterError> {
     let units = Units::of_drawing(Some(doc));
@@ -323,30 +318,94 @@ pub fn ensure_master(doc: &mut Document, spec: &MasterSpec) -> Result<u32, Maste
 
 /// [`ensure_master`] for a page of `units`: a master with a US and a metric size is the one of those units, and a drawing keeps one of each it was given.
 pub fn ensure_master_in(doc: &mut Document, spec: &MasterSpec, units: Units) -> Result<u32, MasterError> {
-    ensure_master_within(doc, spec, units, MAX_BRING_DEPTH)
+    ensure_master_by(doc, spec, units, Way::ByIds)
 }
 
-fn ensure_master_within(doc: &mut Document, spec: &MasterSpec, units: Units, depth: usize) -> Result<u32, MasterError> {
-    // The probe names the master by its `BaseID` alone: the `UniqueID` this build would give it costs the master built to make.
+/// [`ensure_master_in`] for who asks: a person who picks the master ([`Way::Dropped`]) gets the drawing's master that is ticked to be matched by this name, else an unchanged copy, and a copy
+/// that a person changed stays as it is beside the one this adds. The masters it brings are the drawing's own, changed or not.
+pub(crate) fn ensure_master_by(doc: &mut Document, spec: &MasterSpec, units: Units, way: Way) -> Result<u32, MasterError> {
+    ensure_master_within(doc, spec, units, way, MAX_BRING_DEPTH)
+}
+
+/// The master of `doc` that a person who picks `spec` gets for its name (Match master by name on drop) and that is no copy of `spec`: one of the person's own.
+pub(crate) fn own_named(doc: &Document, spec: &MasterSpec) -> Option<u32> {
+    let found = bring::by_name(doc, spec.name)?;
+    let copy = known_master(found).is_some_and(|(_, known)| std::ptr::eq(known, spec));
+    (!copy).then_some(found.id)
+}
+
+/// The master of `doc` that `spec` is for `way`. The `UniqueID` this build would give `spec` is not asked for: it costs the master built to make.
+fn held_master(doc: &Document, spec: &MasterSpec, units: Units, way: Way) -> Option<u32> {
+    let base = spec.guid_for(units);
+    if way == Way::Dropped {
+        return bring::by_name(doc, spec.name).or_else(|| bring::as_made(doc, &base, None, Some(spec.name))).map(|held| held.id);
+    }
     let mut probe = Master::default();
-    probe.raw.push("BaseID", &spec.guid_for(units));
-    if let Some(found) = find_same_master(doc, &probe, Identity { unique_is_unique: false, base_is_unique: true }) {
+    probe.raw.push("BaseID", &base);
+    find_same_master(doc, &probe, Identity { unique_is_unique: false, base_is_unique: true }, way)
+}
+
+fn ensure_master_within(doc: &mut Document, spec: &MasterSpec, units: Units, way: Way, depth: usize) -> Result<u32, MasterError> {
+    if let Some(found) = held_master(doc, spec, units, way) {
         return Ok(found);
     }
     // What the master needs is had before anything is added, so that a stencil file that cannot be used leaves the drawing as it was.
     store::ready(spec, units)?;
+    let mut brought = Vec::new();
     if depth > 0 {
         for id in store::brings(spec) {
-            if let Some(brought) = find_any(id).filter(|m| !std::ptr::eq(*m, spec)) {
-                ensure_master_within(doc, brought, units, depth - 1)?;
+            if let Some(piece) = find_any(id).filter(|m| !std::ptr::eq(*m, spec)) {
+                brought.push((ensure_master_within(doc, piece, units, Way::ByIds, depth - 1)?, piece.name));
             }
         }
     }
     let id = doc.masters.iter().map(|m| m.id).max().map_or(Some(1), |highest| highest.checked_add(1)).ok_or(DocError::IdsExhausted)?;
     let mut master = store::master(spec, id, units)?;
+    name_brought(doc, &brought, &mut master)?;
     master.unique_id = bring::unique_id_for(doc, master.unique_id.as_deref());
+    TakenNames::for_arrivals(doc).take(&mut master);
     doc.add_master(master)?;
+    // The style master of a data graphic may hold the name of what arrived.
+    crate::draw::data_graphic::style_master::keep_names_apart(doc, id)?;
     Ok(id)
+}
+
+/// Points the formulas of `master`'s shapes that name a master `brought` for it by its own name at the name the drawing holds it under, or at its `UniqueID`: `USE` finds the first
+/// master of a name, which would draw the line with another's marks.
+fn name_brought(doc: &Document, brought: &[(u32, &str)], master: &mut Master) -> Result<(), DocError> {
+    for &(id, own) in brought {
+        let by_name = format!("USE(\"{own}\")");
+        let Some(formula) = use_formula(doc, id).filter(|formula| *formula != by_name) else { continue };
+        repoint(&mut master.shapes, &by_name, &formula, 1)?;
+    }
+    Ok(())
+}
+
+/// Gives the cells of `list` and of their members that hold the formula `was` the formula `now`, keeping their values.
+fn repoint(list: &mut ShapeList, was: &str, now: &str, depth: usize) -> Result<(), DocError> {
+    if depth > MAX_SHAPE_DEPTH {
+        return Ok(());
+    }
+    for at in 0..list.len() {
+        let Some(shape) = list.get(at) else { continue };
+        let held: Vec<(&str, Cell)> = USE_CELLS
+            .into_iter()
+            .filter_map(|name| {
+                let cell = shape.sheet.cell(name).filter(|cell| cell.formula.text() == Some(was))?;
+                Some((name, Cell::with_formula(now, cell.value.clone())))
+            })
+            .collect();
+        if held.is_empty() && shape.children.is_empty() {
+            continue;
+        }
+        let Some(slot) = list.get_mut(at) else { continue };
+        let shape = Arc::make_mut(slot);
+        for (name, cell) in held {
+            Arc::make_mut(&mut shape.sheet).set_cell(&CellAddr::direct(name), cell)?;
+        }
+        repoint(&mut shape.children, was, now, depth + 1)?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

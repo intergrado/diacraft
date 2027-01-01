@@ -3,15 +3,19 @@
 
 use std::path::PathBuf;
 
-use super::{CoverStep, CoverTrace, FontDb, Verdict, is_ignorable};
-use crate::catalog::{Budgets, Entry, MAX_ENTRIES, Origin, Source};
+use super::Question;
+use super::search::Wanted;
+use super::{CoverStep, CoverTrace, FontDb, FontStyle, is_ignorable};
+use crate::catalog::{Budgets, Entry, MAX_ENTRIES, Origin, Round, Source};
+use crate::face::parts_of;
 
 impl FontDb {
     /// As [`FontDb::with_font_dirs`] with a time of its own for the scan, for tests that cannot wait for eight seconds.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn with_font_dirs_for(dirs: &[PathBuf], scan_time: std::time::Duration) -> FontDb {
         let mut entries = FontDb::built_in();
-        crate::system::scan_for(dirs, Origin::System, MAX_ENTRIES, &mut entries, scan_time);
+        let mut clock = std::time::Instant::now;
+        crate::system::scan_for(dirs, Origin::System, MAX_ENTRIES, &mut entries, scan_time, scan_time, &mut clock);
         FontDb::build(entries)
     }
 
@@ -29,16 +33,21 @@ impl FontDb {
     }
 
     /// The search [`FontDb::covering_checked`] makes for `cluster`, face by face, for a diagnostic: every face in the order the search looks
-    /// at them, with the pass it is looked at in and what the search's test made of it, and the face the search takes. The search stops at
-    /// that face; this goes on to the end, so it loads every face whose `cmap` has the cluster, and it is not remembered.
+    /// at them, with the pass it is looked at in and what the search's test made of it, and the face the search takes. This goes on to the
+    /// last face, so it loads every face whose `cmap` has the cluster, and it is not remembered.
     pub fn explain_cover(&self, cluster: &[char]) -> CoverTrace {
         let wanted: Vec<char> = cluster.iter().copied().filter(|c| !is_ignorable(*c)).collect();
         let mut trace = CoverTrace { wanted: wanted.clone(), ..CoverTrace::default() };
         let Some(&first) = wanted.first() else { return trace };
-        for (pass, i) in self.search_order(first) {
+        let parts = parts_of(&wanted);
+        let asked = Wanted { chars: &wanted, parts: parts.as_deref(), bold: false };
+        let taken = self.search_covering(&wanted, FontStyle::default(), Question::Cluster).0;
+        for (pass, i) in
+            [Round::Faces, Round::CarriedHan, Round::Fallback, Round::Handwriting].into_iter().flat_map(|round| self.passes(first, round))
+        {
             let Some(e) = self.entries.get(i) else { continue };
-            let (verdict, face) = self.judge(e, &wanted);
-            if verdict == Verdict::Draws && trace.chosen.is_none() {
+            let (verdict, face) = self.judge(e, asked);
+            if Some(i) == taken {
                 trace.chosen = Some(trace.steps.len());
             }
             trace.steps.push(CoverStep {

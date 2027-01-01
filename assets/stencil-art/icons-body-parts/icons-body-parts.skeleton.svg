@@ -1,0 +1,9 @@
+<svg data-goes="family" data-line="drawn" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 38.94 80.00">
+  <path class="outline" d="M 10 11 C 10 4 14 2 19.5 2 C 25 2 29 4 29 11 C 29 15 27 17 24 18 L 23 21 H 16 L 15 18 C 12 17 10 15 10 11 Z" fill="white" stroke="black" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="solid" d="M 13.399999999999999 11 A 2.3 2.6 0 1 1 18 11 A 2.3 2.6 0 1 1 13.399999999999999 11 Z" fill="black" stroke="none"/>
+  <path class="solid" d="M 21 11 A 2.3 2.6 0 1 1 25.6 11 A 2.3 2.6 0 1 1 21 11 Z" fill="black" stroke="none"/>
+  <path class="line" d="M 19.5 21 V 50 M 19.5 25 L 10 24 L 7 35 L 3 44 M 19.5 25 L 29 24 L 32 35 L 36 44" fill="none" stroke="black" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="line" d="M 11 28 C 10 32 15 33 19.5 33 C 24 33 29 32 28 28 M 11 35 C 12 39 16 39 19.5 39 C 23 39 27 39 28 35 M 14 41 C 16 44 23 44 25 41" fill="none" stroke="black" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="outline" d="M 10 47 L 17 48 L 19.5 51 L 22 48 L 29 47 L 27 53 L 22 57 H 17 L 12 53 Z" fill="white" stroke="black" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="line" d="M 15 56 L 12 65 L 11 76 L 7 78 M 24 56 L 27 65 L 28 76 L 32 78" fill="none" stroke="black" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

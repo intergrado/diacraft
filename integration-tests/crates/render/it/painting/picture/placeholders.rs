@@ -41,7 +41,7 @@ fn changed(a: &Pic, b: &Pic) -> Option<(f64, f64, f64, f64)> {
             (x0, y0, x1, y1, any) = (x0.min(x), y0.min(y), x1.max(x), y1.max(y), true);
         }
     }
-    any.then(|| (x0 as f64 / a.ppi, a.page_h - (y1 as f64 + 1.0) / a.ppi, (x1 as f64 + 1.0) / a.ppi, a.page_h - y0 as f64 / a.ppi))
+    any.then_some((x0 as f64 / a.ppi, a.page_h - (y1 as f64 + 1.0) / a.ppi, (x1 as f64 + 1.0) / a.ppi, a.page_h - y0 as f64 / a.ppi))
 }
 
 /// An object with no picture is its frame's box, pale, with a cross, and the frame counts it once, saying what it is; the frame is not said to have a

@@ -1,11 +1,11 @@
 ---
 id: about-diacraft
-title: About DiaCraft and its licences
-summary: The About panel shows DiaCraft's version, release, year and licence; Third-party licences lists the libraries DiaCraft is built from and their licences.
-keywords: about, about diacraft, version, release, build, licence, license, mit, apache, third-party licences, open source, libraries, splash, copyright, trademarks, github, repository, project
-description: Find which version and release of DiaCraft you run, read its licence, and see the libraries it is built from and their licences in Third-party licences.
+title: About DiaCraft and its licenses
+summary: The About panel shows DiaCraft's version, release, year and license; Third-party licenses lists the libraries DiaCraft is built from and their licenses.
+keywords: about, about diacraft, version, release, build, licence, license, mit, apache, third-party licenses, third-party licences, open source, libraries, splash, copyright, trademarks, github, repository, project
+description: Find which version and release of DiaCraft you run, read its license, and see the libraries it is built from and their licenses in Third-party licenses.
 ---
-The About panel says which DiaCraft you run, which you need when you report a problem. The Third-party licences window lists the work of others that DiaCraft is built on.
+The About panel says which DiaCraft you run, which you need when you report a problem. The Third-party licenses window lists the work of others that DiaCraft is built on.
 
 ## The About panel {#about}
 
@@ -13,8 +13,8 @@ Choose [About DiaCraft](ctl:AboutDiaCraft) on the Help tab, or **File**, then **
 
 - **DiaCraft** and its version number, and the git release it was built from.
 - The copyright line, with the year, for the DiaCraft contributors.
-- **Licensed under the MIT License or the Apache License 2.0.** Each licence's name is a link to its text.
-- **Third-party licences**, a link to the window described below.
+- **Licensed under the MIT License or the Apache License 2.0.** Each license's name is a link to its text.
+- **Third-party licenses**, a link to the window described below.
 - **GitHub**, beside it, a link to DiaCraft's public repository, where its source and its issues are kept.
 - A notice about the trademarks of the formats and programs DiaCraft works with, and that DiaCraft is not affiliated with their owners.
 
@@ -22,9 +22,9 @@ The links open your browser. A click anywhere else, or [Esc](key:Escape), closes
 
 When DiaCraft starts, the same panel shows for four seconds as a splash, without the trademark notice and the GitHub link. It stays while the pointer is over it, so that you can reach its links.
 
-## Third-party licences {#licences}
+## Third-party licenses {#licences}
 
-Choose **Third-party licences** in the About panel. The window lists the libraries DiaCraft is built from and the licences they are under. It is the same text as the file that comes in the download, so you can read it whatever folder the program is in.
+Choose **Third-party licenses** in the About panel. The window lists the libraries DiaCraft is built from and the licenses they are under. It is the same text as the file that comes in the download, so you can read it whatever folder the program is in.
 
 Scroll with the wheel, the bar, [Page Up](key:PageUp), [Page Down](key:PageDown), [Home](key:Home), [End](key:End) and the arrow keys. **Close** or [Esc](key:Escape) closes the window.
 

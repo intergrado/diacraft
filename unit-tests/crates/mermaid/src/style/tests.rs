@@ -69,3 +69,29 @@ fn a_colour_longer_than_any_is_not_kept() {
     let (style, unread) = read(&format!("fill:{},color:{}", "a".repeat(129), "b".repeat(129)));
     assert_eq!((style, unread), (Style::default(), vec!["fill".to_owned(), "color".to_owned()]));
 }
+
+#[test]
+fn style_words_are_read_in_any_letter_case() {
+    for (written, lower) in [
+        ("stroke-dasharray:None", "stroke-dasharray:none"),
+        ("stroke-dasharray:NONE", "stroke-dasharray:none"),
+        ("font-weight:Bold", "font-weight:bold"),
+        ("font-weight:NORMAL", "font-weight:normal"),
+        ("font-style:Italic", "font-style:italic"),
+        ("font-style:Oblique", "font-style:oblique"),
+        ("font-size:12PT", "font-size:12pt"),
+        ("stroke-width:2PX", "stroke-width:2px"),
+    ] {
+        let (upper, upper_notes) = read(written);
+        let (expected, expected_notes) = read(lower);
+        assert!(expected_notes.is_empty(), "{lower}: {expected_notes:?}");
+        assert_eq!(upper, expected, "{written}");
+        assert!(upper_notes.is_empty(), "{written}: {upper_notes:?}");
+    }
+}
+
+#[test]
+fn a_word_that_is_not_a_style_value_is_still_noted() {
+    let (style, unread) = read("font-weight:Heavy");
+    assert_eq!((style.is_bold, unread), (None, vec!["font-weight".to_owned()]));
+}

@@ -5,7 +5,9 @@ use diacraft_doc::Document;
 use super::is_group;
 use crate::draw::Problem;
 use crate::draw::scan::Named;
-use crate::draw::select::MAX_SELECT_TYPE_SHAPES;
+
+/// The most members one call lists: a list is an answer a program reads, and `unread` says how many are left.
+const MAX_MEMBERS_READ: usize = 50_000;
 
 /// One shape directly inside a group.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -16,7 +18,7 @@ pub struct Member {
 }
 
 /// The shapes directly inside the group `id` of page `page`, in its order (back to front), and how many were left unread because it holds more than
-/// [`MAX_SELECT_TYPE_SHAPES`], the most a selection by type reads of a page. A deleted member is no member. A shape that is not on the page, and one that is no group,
+/// [`MAX_MEMBERS_READ`]. A deleted member is no member. A shape that is not on the page, and one that is no group,
 /// are refused in words.
 pub(crate) fn direct_members(doc: &Document, page: u32, id: u32) -> Result<(Vec<Member>, usize), Problem> {
     let at = Named::of(doc, page, [id])?.require(id)?;
@@ -24,9 +26,9 @@ pub(crate) fn direct_members(doc: &Document, page: u32, id: u32) -> Result<(Vec<
     let members = shape
         .children
         .iter()
-        .take(MAX_SELECT_TYPE_SHAPES)
+        .take(MAX_MEMBERS_READ)
         .filter(|member| !member.del)
         .map(|member| Member { id: member.id, group: is_group(member) })
         .collect();
-    Ok((members, shape.children.len().saturating_sub(MAX_SELECT_TYPE_SHAPES)))
+    Ok((members, shape.children.len().saturating_sub(MAX_MEMBERS_READ)))
 }

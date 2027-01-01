@@ -3,6 +3,7 @@
 mod made;
 mod marker;
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use diacraft_container::xml::{El, Node};
@@ -15,7 +16,7 @@ use crate::ns::Scope;
 use crate::reader::Reader;
 use crate::report::{ELEMENT_UNKNOWN, TEXT_CUT, TEXT_MARKER_INVALID};
 use crate::sheet::SheetRows;
-use crate::values::{text_of, whole};
+use crate::values::{characters, text_of, whole};
 
 use made::Made;
 use marker::Marker;
@@ -56,7 +57,10 @@ impl Reader<'_> {
         }
         for node in &el.children {
             match node {
-                Node::Text(text) | Node::CData(text) => made.add(text),
+                Node::Text(text) | Node::CData(text) => {
+                    let text = characters::decoded(Cow::Borrowed(text.as_str()));
+                    made.add(&text);
+                }
                 Node::Comment(_) | Node::Pi { .. } => {}
                 Node::El(child) => {
                     let Some((_, _)) = self.known(sc, child)? else { continue };
@@ -96,7 +100,7 @@ impl Reader<'_> {
 
     /// A field: the row it names, and the text it shows. One that names no row is the text alone, since the first row would be another field.
     fn field(&mut self, made: &mut Made, el: &El, rows: TextRows<'_>) -> Result<(), Error> {
-        let shown = text_of(el);
+        let shown = characters::decoded(text_of(el));
         let written = el.attr("IX").unwrap_or_default();
         let Some(ix) = whole(written).filter(|ix| rows.has_field(*ix)) else {
             self.notes.note(TEXT_MARKER_INVALID, &case(el.local(), written));

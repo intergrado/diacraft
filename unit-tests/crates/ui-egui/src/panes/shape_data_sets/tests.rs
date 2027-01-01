@@ -14,5 +14,5 @@ fn a_press_of_the_pane_whose_command_is_refused_shows_the_words() {
     pane.get_by_label("Delete").click();
     pane.run();
     let said = pane.state().notice().unwrap_or_default().to_owned();
-    assert!(said.contains("the drawing has no shape data set named \"Gone\""), "the notice says why: {said:?}");
+    assert!(said.contains("The drawing has no shape data set named \"Gone\""), "the notice says why: {said:?}");
 }

@@ -59,11 +59,9 @@ fn an_index_of_other_pages_than_the_files_is_refused_and_a_model_of_other_pages_
         }
         other => panic!("an index of more pages than the file: {other:?}"),
     }
-    // The third page of another file holds that file's markup (the attributes of its element), which a new page of this writer cannot: refused, in words that name it.
-    match real(&three.doc, &two.bytes, &two.index) {
-        Err(WriteError::Unsupported(words)) => assert!(words.contains("new page") && words.contains("markup"), "{words}"),
-        other => panic!("a page that holds another file's markup: {other:?}"),
-    }
+    // The third page of another file holds the attributes of its element, and is written with them, as a page is that an undo brings back.
+    let saved = real(&three.doc, &two.bytes, &two.index).unwrap_or_else(|e| panic!("a page that holds the markup of its element was refused: {e}"));
+    assert!(saved.edited && saved.notes.is_empty() && saved.index.pages() == 3);
     // A page as the engine adds one is written.
     let mut doc = two.doc.clone();
     let mut page = diacraft_doc::Page::new(2, "Page-3");

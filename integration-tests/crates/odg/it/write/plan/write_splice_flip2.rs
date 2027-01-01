@@ -1,6 +1,6 @@
 //! **The flips a save into the file writes** (the bullet on flips, item 6): a caption, a dimension line, a text
 //! box that holds more than its text, an element with no content flipped beside a change of its text, outlines of NURBS, splines and infinite lines, a turn of a plain element whose transform flips it, and a
-//! 3-D scene. Embedded objects, tables and form controls stay refused, in new words. The vectors are.
+//! 3-D scene. The frame of an embedded object or a table says no flip, which rides in DiaCraft's data, and a form control stays refused, in words. The vectors are.
 //!
 //! **What is asserted is the standard markup** and DiaCraft's reading of it. `ODGSPLICEFLIP_OUT` names a folder into which the files are written, for a look by LibreOffice (headless).
 
@@ -17,8 +17,7 @@ use crate::write::plan::write_splice_flip::{
 };
 use crate::write::shapes::write_new::{connector as new_connector, glue, push_shape};
 
-const REFUSED: &str =
-    "a flip of an embedded object, a table or a form control (LibreOffice cannot draw its mirror image: undo the flip, or save as .diacraft)";
+const REFUSED: &str = "a flip of a form control (LibreOffice cannot draw its mirror image: undo the flip, or save as .diacraft)";
 
 // ---- V129: a caption --------------------------------------------------------------------------------------------------------------------------------------
 
@@ -455,14 +454,23 @@ fn v134_a_turn_or_a_resize_of_a_plain_element_whose_transform_flips_it_writes_th
 // ---- V135: what stays refused -------------------------------------------------------------------------------------------------------------------------------
 
 #[test]
-fn v135_a_flip_of_an_embedded_object_a_table_or_a_form_control_is_refused_in_words() {
+fn v135_a_flip_of_a_form_control_is_refused_in_words_and_one_of_an_embedded_object_or_a_table_rides_in_the_data() {
     let object = r#"<draw:frame draw:style-name="gr1" draw:layer="layout" draw:name="O" svg:x="1cm" svg:y="1cm" svg:width="3cm" svg:height="2cm"><draw:object xlink:href="./Object 1" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/></draw:frame>"#;
     let table = r#"<draw:frame draw:style-name="gr1" draw:layer="layout" draw:name="O" svg:x="1cm" svg:y="1cm" svg:width="3cm" svg:height="2cm"><table:table><table:table-column/><table:table-row><table:table-cell><text:p>a</text:p></table:table-cell></table:table-row></table:table></draw:frame>"#;
     let control = r#"<draw:control draw:style-name="gr1" draw:layer="layout" draw:name="O" draw:control="control1" svg:x="1cm" svg:y="1cm" svg:width="3cm" svg:height="1cm"/>"#;
     for shape in [object, table, control] {
         let o = open(&drawing(shape));
-        for axis in ["FlipX", "FlipY"] {
-            refused(&o, &with(&o, id_of(&o, "O"), &[(axis, 1.0)]), REFUSED);
+        for (axis, wanted) in [("FlipX", (1.0, 0.0)), ("FlipY", (0.0, 1.0))] {
+            let flipped = with(&o, id_of(&o, "O"), &[(axis, 1.0)]);
+            if shape == control {
+                refused(&o, &flipped, REFUSED);
+                continue;
+            }
+            let (written, back) = saved(&o, &flipped);
+            let after = content(&written.bytes);
+            assert_eq!(unstyled(&element(&after, "O")), unstyled(&element(&content(&o.bytes), "O")), "the element is the file's");
+            assert!(!after.contains("style:mirror"), "{after}");
+            assert_eq!(flips(shape_named(&back.doc, "O")), wanted);
         }
         let same = real(&o.doc, &o.bytes, &o.index).expect("the undo");
         assert!(!same.edited && same.bytes == o.bytes, "the undo saves as no edit");

@@ -45,7 +45,7 @@ impl Call<'_> {
     fn line_hit(&self, query: &Query<'_>, res: &cs::Snapped, h: &cs::Hit, target: Target, anchor: Anchor, out: &mut Snapped) -> Option<(Axis, f64)> {
         let direction = h.direction?;
         let Some(axis) = page_axis(direction) else {
-            // A line along no page axis: a side of the turned subject's own, lined up with the like side of a shape turned alike or with a slanted guide parallel to it.
+            // A line along no page axis: a side of the turned subject's own, lined up with the like side of a shape turned alike.
             if let Some(frame) = self.subject_frame() {
                 out.hits.push(own_hit(target, h, direction, &frame, res, &query.subject));
             }

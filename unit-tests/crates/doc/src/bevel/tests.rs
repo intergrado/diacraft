@@ -69,6 +69,24 @@ fn the_convex_profile_bulges_above_the_chord_and_the_concave_one_below_it() {
     }
 }
 
+/// A lighting angle is radians with or without the unit `DEG`; with no unit a whole number or a size above a whole turn is the degrees of an older drawing.
+#[test]
+fn a_lighting_angle_reads_radians_and_old_degrees_for_whole_numbers_or_above_a_turn() {
+    let close = |a: f64, b: f64| (a - b).abs() < 1.0e-4;
+    let turned: f64 = "0.5236".parse().unwrap();
+    assert!(close(lighting_angle(turned, true), 30.0), "0.5236 with DEG");
+    assert!(close(lighting_angle(turned, false), 30.0), "0.5236 with no unit");
+    assert_eq!(lighting_angle(30.0, false), 30.0, "30 with no unit is degrees");
+    assert_eq!(lighting_angle(6.0, false), 6.0, "6 with no unit is degrees");
+    assert_eq!(lighting_angle(5.0, false), 5.0, "5 with no unit is degrees");
+    assert!(close(lighting_angle(6.0, true), 343.774_677), "6 with DEG is radians");
+    assert!(close(lighting_angle(5.5, false), 315.126_760), "5.5 with no unit is radians");
+    assert_eq!(lighting_angle(400.0, false), 40.0, "400 with no unit is degrees");
+    assert!(close(lighting_angle(-90.0, false), 270.0), "negative old degrees wrap");
+    assert_eq!(lighting_angle(f64::NAN, false), 0.0);
+    assert_eq!(lighting_angle(f64::INFINITY, true), 0.0);
+}
+
 /// The upper-left key is left of, above and in front of the face; a quarter turn clockwise puts it at the upper right.
 #[test]
 fn a_direction_is_a_unit_vector_that_turns_clockwise() {

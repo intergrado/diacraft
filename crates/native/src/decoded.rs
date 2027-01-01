@@ -13,7 +13,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use diacraft_container::xml::{El, Node, XmlText};
-use diacraft_doc::{Master, Page};
+use diacraft_doc::{Master, Page, SharedVec};
 use diacraft_sheetxml::model::Stamp;
 
 /// The most distinct blob numbers one part may be remembered as naming: a package's most entries. A part that names more is never copied as it is.
@@ -102,6 +102,17 @@ impl Decoded {
     /// How many parts of an unknown role are remembered.
     pub fn extras(&self) -> usize {
         self.extras.len()
+    }
+
+    /// Notes that each page of `now` stands for the page of `read` at its place: what a program changes of a page as it opens the file, and that is no edit, leaves the page the one its part holds.
+    pub fn stand_for(&mut self, read: &SharedVec<Arc<Page>>, now: &SharedVec<Arc<Page>>) {
+        let changed = read.iter().zip(now.iter()).filter(|(was, is)| !Arc::ptr_eq(was, is));
+        let changed: HashMap<*const Page, &Arc<Page>> = changed.map(|(was, is)| (Arc::as_ptr(was), is)).collect();
+        for record in &mut self.pages {
+            if let Some(is) = changed.get(&Arc::as_ptr(&record.object)) {
+                record.object = Arc::clone(is);
+            }
+        }
     }
 
     /// Whether the package remembered holds a preview picture: a write that has none to give copies this one when the model is as it was, and writes none when the package had none (the

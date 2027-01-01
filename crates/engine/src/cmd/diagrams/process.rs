@@ -13,15 +13,10 @@ use serde_json::{Value, json};
 use crate::Session;
 use crate::cmd::params::optional_bool;
 use crate::cmd::{CommandSpec, has_document, required_text, required_u32};
-use crate::draw::overlap;
 use crate::error::{EngineError, Result, bad, failed};
-use crate::validate::rule_sets::{self, FLOWCHART_SET};
+use crate::validate::fixes::offers::Offers;
+use crate::validate::rule_sets::{self, Served};
 use crate::validate::{self, Runs};
-
-/// The rule of the Flowchart Rule Set whose issue offers Delete Connector.
-const FLOWCHART_CONNECTOR_RULE: &str = "Unglued or Connect";
-/// The rule of the DiaCraft Rule Set whose issue offers Delete Connector.
-const LOOSE_CONNECTOR_RULE: &str = "LooseConnector";
 
 // ------------------------------------------------------------------------------------------------------------ the rules
 
@@ -70,9 +65,9 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
             "Issues",
             ["Process", "Diagram Validation"],
             None,
-            "show_ignored: true or false, optional, whether ignored issues are listed (default the drawing's own setting, Show Ignored Issues). Answers {issues, ignored, show_ignored, last_validated, rule_sets_active}. Each \
+            "show_ignored: true or false, optional, whether ignored issues are listed (default the drawing's own setting, Show Ignored Issues). Answers {issues, ignored, show_ignored, last_validated, rule_sets_active, unread_rules}. unread_rules is true while the drawing holds rules that DiaCraft cannot read. Each \
              issue is {id, rule_set, rule, name_u, category, description, page, shape, ignored, ignored_by, note, fix}. Its ignored_by is issue or rule or null, and note says shape not found, page not found or not checked by \
-             DiaCraft where that is so. Its fix is {action, command, params} for the issue's one fix button (delete_connector, select_both) or null. The order is the pane's: the rules in order, and each rule's issues in order",
+             DiaCraft where that is so. Its fix is {action, command, params} for the issue's one fix button or null, worked out as the drawing stands. Its action is delete_connector, change_to_message_flow, change_to_sequence_flow, select_both, select_all, edit_text or create_page. The order is the pane's: the rules in order, and each rule's issues in order",
             has_document,
             issues
         ),
@@ -81,7 +76,7 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
             "Ignore This Issue",
             ["Process", "Diagram Validation"],
             None,
-            "issue: whole number, the id of the issue as process.issues lists it. The issue is hidden until Show Ignored Issues is on, and a later check keeps it ignored. One undo step",
+            "issue: whole number, the id of the issue as process.issues lists it. The issue is hidden until Show Ignored Issues is on, and a later check keeps it ignored. One undo step, Ignore Issue",
             has_issue,
             ignore_issue
         ),
@@ -135,7 +130,7 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
             "Rules to Check",
             ["Process", "Diagram Validation"],
             None,
-            "rule_set: whole number, the id of the rule set as process.rule_sets lists it; enabled: true or false, whether the set is checked. One undo step",
+            "rule_set: whole number, the id of the rule set as process.rule_sets lists it; enabled: true or false, whether the set is checked. One undo step, Choose Rules",
             has_document,
             rule_set_enable
         ),
@@ -144,8 +139,8 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
             "Import Rules",
             ["Process", "Diagram Validation"],
             None,
-            "from: text, flowchart for the Flowchart Rule Set, diacraft for the DiaCraft Rule Set, or the path of a drawing whose rule sets are all imported. A set whose universal name the drawing holds replaces it, \
-             so the same import twice leaves one set. Answers {imported, rule_sets}. One undo step",
+            "from: text, flowchart for the Flowchart Rule Set, diacraft for the DiaCraft Rule Set, bpmn for the BPMN 2.0 Rule Set, diacraft_bpmn for the DiaCraft BPMN Rule Set, the path of a drawing whose rule sets are all imported, or, in a window, drawing:<id> for the rule sets of another open drawing as it stands (the id under drawings of window.state). A set whose \
+             universal name the drawing holds replaces it, so the same import twice leaves one set. Answers {imported, rule_sets}. One undo step",
             has_document,
             import_rules
         ),
@@ -155,7 +150,7 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
             ["Process", "Diagram Validation"],
             None,
             "issue: whole number, the id of an issue. Answers {page, shape, shapes}: the page and the shape of the issue and the shapes its \
-             fix works on, which for an overlapping shape are the shape and every shape it overlaps as the page stands, in the page's order",
+             fix works on, which for an overlapping shape are the shape and every shape it overlaps and for a doubled one the shapes of its group, as the page stands, in the page's order",
             has_issue,
             issue_shapes
         ),
@@ -212,21 +207,8 @@ fn ids_of_page(doc: &Document, page: u32) -> Option<HashSet<u32>> {
     Some(ids)
 }
 
-/// The fix an issue offers: the words of the action, the command and its params, or `None` where the rule has none.
-fn fix_of(set: &RuleSet, rule: &Rule, issue: &Issue) -> Option<Value> {
-    let connector_rule = (&*set.name_u == rule_sets::DIACRAFT_SET && &*rule.name_u == LOOSE_CONNECTOR_RULE)
-        || (&*set.name_u == FLOWCHART_SET && &*rule.name_u == FLOWCHART_CONNECTOR_RULE);
-    if connector_rule && let (Some(page), Some(shape)) = (issue.page, issue.shape) {
-        return Some(json!({"action": "delete_connector", "command": "shape.delete", "params": {"ids": [shape], "page": page}}));
-    }
-    if rule_sets::is_overlap(set, rule) && issue.shape.is_some() {
-        return Some(json!({"action": "select_both", "command": "process.issue_shapes", "params": {"issue": issue.id}}));
-    }
-    None
-}
-
 /// One issue as the answers give it.
-fn issue_json(doc: &Document, rules: &Rules<'_>, issue: &Issue, pages: &mut HashMap<u32, Option<HashSet<u32>>>) -> Value {
+fn issue_json(doc: &Document, rules: &Rules<'_>, issue: &Issue, pages: &mut HashMap<u32, Option<HashSet<u32>>>, offers: &mut Offers<'_>) -> Value {
     let found = rules.of_issue(issue);
     let rule_ignored = found.is_some_and(|(_, r)| r.ignored);
     let ignored_by = if issue.ignored {
@@ -237,11 +219,11 @@ fn issue_json(doc: &Document, rules: &Rules<'_>, issue: &Issue, pages: &mut Hash
         Value::Null
     };
     let note = match (found, issue.page, issue.shape) {
-        (None, ..) => Some("not checked by DiaCraft"),
+        (None, ..) => Some(crate::said!("not checked by DiaCraft")),
         (Some(_), Some(page), shape) => match pages.entry(page).or_insert_with(|| ids_of_page(doc, page)) {
             None => Some("page not found"),
             Some(ids) => match shape {
-                Some(shape) if !ids.contains(&shape) => Some("shape not found"),
+                Some(shape) if !ids.contains(&shape) => Some(validate::SHAPE_NOT_FOUND),
                 _ => None,
             },
         },
@@ -259,24 +241,32 @@ fn issue_json(doc: &Document, rules: &Rules<'_>, issue: &Issue, pages: &mut Hash
         "ignored": issue.ignored || rule_ignored,
         "ignored_by": ignored_by,
         "note": note,
-        "fix": found.and_then(|(s, r)| fix_of(s, r, issue)),
+        "fix": found.and_then(|(s, r)| offers.of(s, r, issue)),
     })
 }
 
 /// The issues a person sees, in the pane's order: those of the active rule sets, and the ones whose rule the drawing no longer holds. Ignored ones only when `with_ignored`.
 fn listed(doc: &Document, rules: &Rules<'_>, with_ignored: bool) -> Vec<Value> {
     let mut pages: HashMap<u32, Option<HashSet<u32>>> = HashMap::new();
+    let mut offers = Offers::new(doc);
     doc.validation
         .issues
         .iter()
         .filter(|i| rules.active(i))
         .filter(|i| with_ignored || !(i.ignored || rules.ignored(i)))
-        .map(|i| issue_json(doc, rules, i, &mut pages))
+        .map(|i| issue_json(doc, rules, i, &mut pages, &mut offers))
         .collect()
 }
 
 fn count_ignored(doc: &Document, rules: &Rules<'_>) -> usize {
     doc.validation.issues.iter().filter(|i| rules.active(i)).filter(|i| i.ignored || rules.ignored(i)).count()
+}
+
+/// How many issues a person sees in the pane, `None` for a drawing that was never checked.
+pub(super) fn open_issues(doc: &Document) -> Option<usize> {
+    doc.validation.last_validated()?;
+    let rules = Rules::of(&doc.validation);
+    Some(doc.validation.issues.iter().filter(|issue| rules.active(issue) && !issue.ignored && !rules.ignored(issue)).count())
 }
 
 /// How many issues each rule has, by rule set and rule: one pass over the issues, however many rules there are.
@@ -289,13 +279,18 @@ fn issues_by_rule(issues: &[Arc<Issue>]) -> HashMap<(u32, u32), usize> {
     counts
 }
 
+/// The name a rule set is listed under: its own, or its universal name where it has none, as the reference application's sets have none.
+fn listed_name(set_name: &str, name_u: &str) -> String {
+    if set_name.is_empty() { name_u.to_owned() } else { set_name.to_owned() }
+}
+
 fn rule_set_json(set: &RuleSet, counts: &HashMap<(u32, u32), usize>) -> Value {
     let rules: Vec<Value> = set
         .rules
         .iter()
         .map(|r| {
             let (runs, why) = match validate::how_it_runs(set, r) {
-                Runs::Expressions | Runs::Code => (true, None),
+                Runs::Expressions | Runs::Code(_) => (true, None),
                 Runs::No(why) => (false, Some(why)),
             };
             json!({
@@ -306,7 +301,7 @@ fn rule_set_json(set: &RuleSet, counts: &HashMap<(u32, u32), usize>) -> Value {
         })
         .collect();
     json!({
-        "id": set.id, "name": &*set.name, "name_u": &*set.name_u, "description": &*set.description, "enabled": set.enabled, "hidden": set.hidden(), "rules": rules,
+        "id": set.id, "name": listed_name(&set.name, &set.name_u), "name_u": &*set.name_u, "description": &*set.description, "enabled": set.enabled, "hidden": set.hidden(), "rules": rules,
     })
 }
 
@@ -346,7 +341,12 @@ fn check_diagram(s: &mut Session, _: &Value) -> Result<Value> {
     let doc = s.document_or(ID)?;
     let mut notes = checked.notes.clone();
     if imported {
-        notes.insert(0, "this drawing had no active rule set, so the DiaCraft Rule Set was imported and checked".to_owned());
+        // i18n: A rule set is a named group of rules that a diagram is checked against.
+        notes.insert(0, crate::said!("this drawing had no active rule set, so the DiaCraft Rule Set was imported and checked").to_owned());
+    }
+    // First of all, at every check while the bytes are there: the rules DiaCraft could not read were not used.
+    if doc.holds_unread_rules() {
+        notes.insert(0, validate::UNREAD_RULES.to_owned());
     }
     let rules = Rules::of(&doc.validation);
     let hidden = count_ignored(doc, &rules);
@@ -375,6 +375,7 @@ fn issues(s: &mut Session, p: &Value) -> Result<Value> {
         "show_ignored": with_ignored,
         "last_validated": doc.validation.last_validated(),
         "rule_sets_active": doc.validation.rule_sets.iter().any(|set| set.enabled),
+        "unread_rules": doc.holds_unread_rules(),
     }))
 }
 
@@ -405,13 +406,13 @@ fn set_issue_ignored(s: &mut Session, label: &str, cmd: &str, id: u32, on: bool)
 fn ignore_issue(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "process.ignore_issue";
     let id = required_u32(p, "issue", ID)?;
-    set_issue_ignored(s, "Ignore This Issue", ID, id, true)
+    set_issue_ignored(s, crate::step!("Ignore Issue"), ID, id, true)
 }
 
 fn stop_ignoring_issue(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "process.stop_ignoring_issue";
     let id = required_u32(p, "issue", ID)?;
-    set_issue_ignored(s, "Stop Ignoring Issue", ID, id, false)
+    set_issue_ignored(s, crate::step!("Stop Ignoring Issue"), ID, id, false)
 }
 
 /// Sets `Ignored` of the rule of an issue.
@@ -467,14 +468,15 @@ fn show_ignored(s: &mut Session, p: &Value) -> Result<Value> {
 
 fn rule_sets_command(s: &mut Session, _: &Value) -> Result<Value> {
     let doc = s.document_or("process.rule_sets")?;
-    Ok(json!({"rule_sets": rule_sets_answer(doc, false)}))
+    Ok(json!({"rule_sets": rule_sets_answer(doc, false), "unread_rules": doc.holds_unread_rules()}))
 }
 
 fn rule_set_enable(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "process.rule_set_enable";
     let id = required_u32(p, "rule_set", ID)?;
     let on = optional_bool(p, "enabled", ID)?.ok_or_else(|| bad(ID, "missing `enabled`"))?;
-    let changed = s.edit_if("Rules to Check", |doc| {
+    let changed = s.edit_if("Choose Rules", |doc| {
+        // i18n: A rule set is a named group of rules that a diagram is checked against.
         let Some(current) = doc.validation.rule_set(id).map(|set| set.enabled) else { return Err(bad(ID, format!("no rule set has id {id}"))) };
         if current == on {
             return Ok((false, false));
@@ -492,30 +494,37 @@ fn sets_of_file(s: &Session, path: &str, cmd: &str) -> Result<Vec<RuleSet>> {
     let mut other = Session::with_budget(s.budget().clone());
     other
         .execute("file.open", &json!({"path": path}))
+        // i18n: A rule set is a named group of rules that a diagram is checked against.
         .map_err(|e| failed(cmd, format!("the drawing could not be opened to take its rule sets: {e}")))?;
-    let doc = other.document().ok_or_else(|| failed(cmd, "the drawing could not be opened to take its rule sets"))?;
-    if doc.validation.rule_sets.is_empty() {
-        return Err(failed(cmd, "that drawing holds no rule set"));
-    }
-    Ok(doc.validation.rule_sets.iter().map(|s| (**s).clone()).collect())
+    other.rule_sets_offered()
 }
 
 fn import_rules(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "process.import_rules";
     let from = required_text(p, "from", ID)?;
-    let sets: Vec<RuleSet> = match from {
-        "flowchart" => vec![rule_sets::flowchart()],
-        "diacraft" => vec![rule_sets::diacraft()],
-        path => sets_of_file(s, path, ID)?,
-    };
+    if let Some(shipped) = rule_sets::shipped().iter().find(|set| set.word == from) {
+        return s.import_rule_sets(vec![(shipped.make)()]);
+    }
+    // Only the window knows its open drawings, and it takes their sets itself (`Session::import_rule_sets`).
+    if from.starts_with("drawing:") {
+        // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
+        return Err(failed(ID, "only a window has open drawings: send process.import_rules on its own to the window, or give the path of a drawing"));
+    }
+    let sets = sets_of_file(s, from, ID)?;
+    s.import_rule_sets(sets)
+}
+
+/// The one step of `process.import_rules` and [`Session::import_rule_sets`]: the sets put into the drawing, and what the command answers.
+pub(crate) fn import_sets(s: &mut Session, sets: Vec<RuleSet>) -> Result<Value> {
+    const ID: &str = "process.import_rules";
     let ids = s.edit("Import Rules", |doc| {
         let v = Arc::make_mut(&mut doc.validation);
         let mut ids = Vec::new();
         for set in sets {
             let name_u = set.name_u.clone();
-            let name = set.name.clone();
+            let name = listed_name(&set.name, &set.name_u);
             let id = v.import_rule_set(set).map_err(|e| refused(ID, &e))?;
-            ids.push(json!({"id": id, "name_u": &*name_u, "name": &*name}));
+            ids.push(json!({"id": id, "name_u": &*name_u, "name": name}));
         }
         Ok(ids)
     })?;
@@ -531,14 +540,12 @@ fn issue_shapes(s: &mut Session, p: &Value) -> Result<Value> {
     let Some(issue) = doc.validation.issues.get(at) else { return Err(bad(ID, format!("no issue has id {id}"))) };
     let mut shapes: Vec<u32> = Vec::new();
     if let (Some(page), Some(shape)) = (issue.page, issue.shape) {
-        let overlapping = doc
-            .validation
-            .rule_set(issue.rule_set)
-            .and_then(|set| doc.validation.rule(issue.rule_set, issue.rule).map(|r| rule_sets::is_overlap(set, r)));
+        let served =
+            doc.validation.rule_set(issue.rule_set).and_then(|set| doc.validation.rule(issue.rule_set, issue.rule).and_then(|r| Served::of(set, r)));
         shapes.push(shape);
-        if overlapping == Some(true) {
-            let with = overlap::overlapping_with(doc, page, shape);
-            // In the page's order: the shape and those it overlaps, each once.
+        if let Some(served) = served {
+            let with = served.found_with(doc, page, shape);
+            // In the page's order: the shape and those the rule finds with it, each once.
             let mut ordered: Vec<u32> = Vec::new();
             if let Some(p) = doc.page(page) {
                 for sh in p.shapes.iter() {

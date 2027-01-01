@@ -213,7 +213,7 @@ impl<'p> Reader<'p> {
     pub(crate) fn read_windows(&mut self, doc_rels: &diacraft_opc::Rels) -> Result<(), VsdxError> {
         let Some(part) = self.target_of(doc_rels, &format!("{VIS}windows")) else { return Ok(()) };
         let Some(bytes) = self.bytes_of(&part) else { return Ok(()) };
-        let Ok((root, tree)) = self.parse_held(&part, bytes) else {
+        let Ok((root, tree)) = self.parse_held(&part, &bytes) else {
             self.notes.warn("windows_unreadable", || "the windows part is not read as XML, and is held as the bytes it is".to_owned());
             return Ok(());
         };
@@ -238,19 +238,15 @@ impl<'p> Reader<'p> {
     /// The custom properties, as a list the writer can write back exactly, from the part `custom` of the package's relationships: a part whose root declares
     /// anything but the two standard namespaces, or whose properties hold anything but one text value each, is not one of these, and is held as bytes.
     pub(crate) fn read_custom(&mut self, root_rels: &diacraft_opc::Rels) -> Result<(), VsdxError> {
-        let reached: Vec<(&str, &str)> = root_rels
-            .items
-            .iter()
-            .filter_map(|r| Some((r.ty.as_str(), r.target.as_deref()?)))
-            .filter(|(_, part)| self.pkg.part(part).is_some())
-            .collect();
+        let reached: Vec<(&str, &str)> =
+            root_rels.items.iter().filter_map(|r| Some((r.ty.as_str(), r.target.as_deref()?))).filter(|(_, part)| self.has_part(part)).collect();
         let rel = format!("{OD}custom-properties");
         let Some(target) = crate::parts::props::property_part(&reached, &rel, CT_CUSTOM, |part| self.pkg.content_type(part)).map(str::to_owned)
         else {
             return self.note_absent_property(root_rels, &rel);
         };
         let Some(bytes) = self.bytes_of(&target) else { return Ok(()) };
-        let Ok((root, tree)) = self.parse_held(&target, bytes) else { return Ok(()) };
+        let Ok((root, tree)) = self.parse_held(&target, &bytes) else { return Ok(()) };
         let list = self.custom_list(&root);
         self.give_bytes(tree);
         match list? {
@@ -293,7 +289,7 @@ impl<'p> Reader<'p> {
     /// list the document's `VsdxHeld` takes says so, as `-absent/{the type's last word}` (`core-properties`, `extended-properties`, `custom-properties`), so that a save of the
     /// drawing as it was read writes no part where the file had none (`write/from_model/held/book.rs`, `properties`). The row itself is held with the package's others.
     pub(crate) fn note_absent_property(&mut self, root_rels: &diacraft_opc::Rels, ty: &str) -> Result<(), VsdxError> {
-        let dangling = root_rels.items.iter().any(|r| r.ty == ty && r.target.as_deref().is_some_and(|t| self.pkg.part(t).is_none()));
+        let dangling = root_rels.items.iter().any(|r| r.ty == ty && r.target.as_deref().is_some_and(|t| !self.has_part(t)));
         if !dangling {
             return Ok(());
         }
@@ -413,7 +409,7 @@ impl<'p> Reader<'p> {
             return Ok(());
         }
         let held = self.held.pending.iter().fold(0u64, |sum, part| sum.saturating_add(part.len as u64));
-        let package = pkg.parts().filter_map(|name| pkg.part(name)).fold(0u64, |sum, bytes| sum.saturating_add(bytes.len() as u64));
+        let package = pkg.parts().fold(0u64, |sum, name| sum.saturating_add(self.len_of(name) as u64));
         let room = self.sheets.bytes_left().saturating_add(package.saturating_sub(held));
         if room < arc_str(largest) {
             return Err(VsdxError::Limit { kind: crate::error::LimitKind::Memory, max: self.limits.max_memory });
@@ -478,7 +474,7 @@ impl<'p> Reader<'p> {
     /// is, and the part has no rows.
     fn rows_of_held(&mut self, name: &str) -> Result<Vec<Rel>, VsdxError> {
         let rels_name = rels_part_name(name);
-        if self.pkg.part(&rels_name).is_none() {
+        if !self.has_part(&rels_name) {
             return Ok(Vec::new());
         }
         let rels = match self.rels_of(name) {

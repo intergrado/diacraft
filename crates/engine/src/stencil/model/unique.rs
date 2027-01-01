@@ -1,15 +1,24 @@
 //! The `UniqueID` of a master DiaCraft makes (`docs/commands/shapes.md`, "Masters in the drawing").
 //!
 //! A built-in master's `BaseID` is its fixed identity, `{D1AC<series>-0000-4000-8000-<ordinal>}` ([`MasterSpec::guid`]): it names the master across
-//! drawings, and a drawing that holds it is found again by it (`find_same_master`), never by its `UniqueID`. The VSDX application keeps only
+//! drawings, and a drawing that holds an unchanged copy is found again by it (`store/bring/same_master.rs`). The VSDX application keeps only
 //! the first three groups of a `UniqueID` (it writes its own last two when it loads the file) and keeps `BaseID` as written (a tester's observation),
 //! so masters alike in their first three groups are one master there. A `UniqueID` is therefore a version 4 GUID hashed from the master's identity
 //! and what it holds (`unique_id_for`): the same in every drawing and file, and apart from every other master's in its first three groups.
+//!
+//! **The version digit says whether the master is as it was made** ([`is_as_made`]): 4 in every id made here, 8 in the one a person's change gives, 0 in those of the VSDX application.
+//! An id a copy is given for a clash keeps the digit of the one it replaces ([`renewed`]).
 
 use diacraft_doc::{Digest, Master};
 use diacraft_sheetxml::model::{MemBlobs, encode_master_by_name, stamp_of_bytes};
 
 use crate::stencil::MasterSpec;
+
+/// The version digit of the `UniqueID`s made here for a master as it is.
+const MADE: u8 = 4;
+
+/// The version digit of the `UniqueID` a master gets when a person changes it (RFC 9562 leaves version 8 to ids that a program makes in its own way).
+const CHANGED: u8 = 8;
 
 impl MasterSpec {
     /// The `UniqueID` a drawing of US units gives this master, a hash of its identity and of what it holds: the same text in every drawing. A master with a US and a metric size has another in a metric
@@ -57,31 +66,82 @@ pub(crate) fn unique_id_for(series: u16, at: u16, master: &Master) -> String {
     guid_text(mix64(hashed("master-unique-id-1")), mix64(hashed("master-unique-id-2")))
 }
 
-/// A `UniqueID` for a copy of a master whose own the drawing cannot hold (`bring::unique_id_for`): the `attempt`th one, a hash of the text it replaces.
+/// A `UniqueID` for a copy of a master whose own the drawing cannot hold (`same_master::unique_id_for`): the `attempt`th one, a hash of the text it replaces, of the version of that text (of
+/// version 4 where it is no GUID), so that a changed master stays a changed one and an unchanged one unchanged.
 pub(crate) fn renewed(was: &str, attempt: u64) -> String {
-    let hashed = |domain: &str| Digest::new(domain).text(was.trim()).bytes(&attempt.to_le_bytes()).finish().0;
-    guid_text(mix64(hashed("renewed-unique-id-1")), mix64(hashed("renewed-unique-id-2")))
+    let was = was.trim();
+    let hashed = |domain: &str| Digest::new(domain).text(was).bytes(&attempt.to_le_bytes()).finish().0;
+    guid_of_version(version_of(was).unwrap_or(MADE), mix64(hashed("renewed-unique-id-1")), mix64(hashed("renewed-unique-id-2")))
 }
 
-/// The first three groups of a GUID text, trimmed and in capitals: all the VSDX application keeps of a `UniqueID`, so what tells two masters apart there. A text of fewer than four groups is
-/// its own key, whole.
-pub(crate) fn prefix_key(text: &str) -> String {
+/// The `UniqueID`s for `master`, which a person changed and which still has the one it had: the first that no other master of its document has in its first three groups is to be taken. Each is a hash
+/// of the `BaseID`, of the `UniqueID` it had and of what the master holds now, so that a change, its undo and another change do not give two pictures one id.
+pub(crate) fn changed_ids(master: &Master) -> impl Iterator<Item = String> {
+    let text = |text: Option<&str>| text.map(|text| text.trim().to_ascii_uppercase()).unwrap_or_default();
+    let (base, was) = (text(master.raw.get("BaseID")), text(master.unique_id.as_deref()));
+    let content = content_stamp(master).unwrap_or(0).to_le_bytes();
+    (0_u64..).map(move |attempt| {
+        let hashed = |domain: &str| Digest::new(domain).text(&base).text(&was).bytes(&content).bytes(&attempt.to_le_bytes()).finish().0;
+        guid_of_version(CHANGED, mix64(hashed("changed-unique-id-1")), mix64(hashed("changed-unique-id-2")))
+    })
+}
+
+/// Where the third group of `text` begins, for a GUID: five groups of 8, 4, 4, 4 and 12 hexadecimal digits, in braces or not. `None` for any other text.
+fn third_group(text: &str) -> Option<usize> {
+    let bare = text.strip_prefix('{').and_then(|rest| rest.strip_suffix('}')).unwrap_or(text);
+    let formed =
+        bare.len() == 36 && bare.bytes().enumerate().all(|(at, b)| if matches!(at, 8 | 13 | 18 | 23) { b == b'-' } else { b.is_ascii_hexdigit() });
+    formed.then(|| usize::from(bare.len() < text.len()).saturating_add(14))
+}
+
+/// The version digit of a GUID, the first of its third group.
+fn version_of(text: &str) -> Option<u8> {
     let text = text.trim();
-    let mut groups = text.splitn(4, '-');
-    match (groups.next(), groups.next(), groups.next(), groups.next()) {
-        (Some(a), Some(b), Some(c), Some(_)) => format!("{a}-{b}-{c}").to_ascii_uppercase(),
-        _ => text.to_ascii_uppercase(),
-    }
+    let digit = char::from(*text.as_bytes().get(third_group(text)?)?).to_digit(16)?;
+    u8::try_from(digit).ok()
 }
 
-/// A GUID of the version 4 form from 124 bits: `hi` makes the first two groups and the third (after its version digit 4, which takes the place of `hi`'s lowest four bits), `lo` the rest (the fourth
-/// group's variant, 8 to B, takes the place of `lo`'s two highest bits). Upper-case digits, braces, as the other GUIDs DiaCraft writes.
+/// Whether a master with this `UniqueID` counts as one that nobody changed: it has none, or one of version 4.
+pub(crate) fn is_as_made(unique_id: Option<&str>) -> bool {
+    unique_id.is_none_or(|text| version_of(text) == Some(MADE))
+}
+
+/// Whether `base` is a `BaseID` as the built-in stencils' masters have it: `{D1AC<series>-<variant>-4000-8000-<ordinal>}`.
+pub(crate) fn is_built_in_form(base: &str) -> bool {
+    let base = base.trim();
+    third_group(base) == Some(15) && base.get(1..5).is_some_and(|series| series.eq_ignore_ascii_case("D1AC")) && base.get(15..24) == Some("4000-8000")
+}
+
+/// The first three groups of a GUID text: all the VSDX application keeps of a `UniqueID`, so what tells two masters apart there. A text that is no GUID is whole.
+fn prefix(text: &str) -> &str {
+    let text = text.trim();
+    third_group(text).and_then(|at| text.get(..at.saturating_add(4))).unwrap_or(text)
+}
+
+/// [`prefix`] in capitals, as a key.
+pub(crate) fn prefix_key(text: &str) -> String {
+    prefix(text).to_ascii_uppercase()
+}
+
+/// Whether two `UniqueID`s have the same first three groups, in any letter case.
+pub(crate) fn same_prefix(a: &str, b: &str) -> bool {
+    prefix(a).eq_ignore_ascii_case(prefix(b))
+}
+
+/// A GUID of the version 4 form from 124 bits ([`guid_groups`]). Upper-case digits, braces, as the other GUIDs DiaCraft writes.
 pub(crate) fn guid_text(hi: u64, lo: u64) -> String {
+    guid_of_version(MADE, hi, lo)
+}
+
+/// [`guid_text`] of another version, a digit from 0 to 15.
+fn guid_of_version(version: u8, hi: u64, lo: u64) -> String {
     let [a, b, c, d, e] = guid_groups(hi, lo);
+    let c = (c & 0x0FFF) | (u64::from(version & 0xF) << 12);
     format!("{{{a:08X}-{b:04X}-{c:04X}-{d:04X}-{e:012X}}}")
 }
 
-/// The numbers of the five groups [`guid_text`] writes from `hi` and `lo`, in their order.
+/// The numbers of the five groups [`guid_text`] writes from `hi` and `lo`, in their order: `hi` makes the first two groups and the third (after its version digit 4, which takes the place of
+/// `hi`'s lowest four bits), `lo` the rest (the fourth group's variant, 8 to B, takes the place of `lo`'s two highest bits).
 fn guid_groups(hi: u64, lo: u64) -> [u64; 5] {
     [hi >> 32, (hi >> 16) & 0xFFFF, 0x4000 | ((hi & 0xFFFF) >> 4), 0x8000 | ((lo >> 48) & 0x3FFF), lo & 0xFFFF_FFFF_FFFF]
 }

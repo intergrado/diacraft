@@ -14,6 +14,7 @@ use diacraft_doc::{Cell, Section, Shape, ShapeList, ShapeType, Sheet};
 
 use super::finish::{controls_section, hide_data, length_of};
 use super::spec::{Extra, MAX_CELLS};
+use crate::stencil::model::us_sizes::Outside;
 use crate::stencil::{MASTER_SHAPE_ID, flagged_section, plain, put, row};
 
 /// A part of the house: what its member draws.
@@ -238,7 +239,7 @@ fn grid_member(id: u32, part: Part) -> Shape {
 }
 
 /// The part's shape: a group of the rules' member and the words' member, sized by its counts.
-pub(super) fn finish(part: Part, extra: &Extra, (w, h): (f64, f64), shape: &mut Shape) {
+pub(super) fn finish(part: Part, extra: &Extra, (w, h): (f64, f64), outside: Option<Outside>, shape: &mut Shape) {
     let sheet = Arc::make_mut(&mut shape.sheet);
     put_user(sheet, growth_rows(part));
     if part.has_columns() {
@@ -249,7 +250,7 @@ pub(super) fn finish(part: Part, extra: &Extra, (w, h): (f64, f64), shape: &mut 
     }
     put(&mut sheet.cells, "IsTextEditTarget", plain(0.0));
     if !extra.handles.is_empty() {
-        sheet.insert_section(usize::MAX, Arc::new(controls_section(extra.handles, (w, h))));
+        sheet.insert_section(usize::MAX, Arc::new(controls_section(extra.handles, (w, h), outside)));
     }
     sheet.remove_sections(|s| matches!(s.name.as_str(), "Character" | "Paragraph"));
     let grid = grid_member(MASTER_SHAPE_ID + 1, part);

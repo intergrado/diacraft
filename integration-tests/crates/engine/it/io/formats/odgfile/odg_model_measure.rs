@@ -303,6 +303,7 @@ sweep_per_stencil! {
     sweep_todo_list => "todo-list",
     sweep_kubernetes => "kubernetes",
     sweep_residential_equipment => "residential-equipment",
+    sweep_dwv_fittings => "dwv-fittings",
     // The org chart family stencils.
     sweep_orgchart_compact => "orgchart-compact",
     sweep_orgchart_raised => "orgchart-raised",
@@ -485,7 +486,7 @@ fn writer_outcome(doc: &Document) -> (String, Option<WriteError>) {
             said.dedup();
             (if said.is_empty() { "written".to_owned() } else { format!("written, said: {}", said.join(", ")) }, None)
         }
-        Err(e) => (format!("refused: {}", e.to_string().chars().take(110).collect::<String>()), Some(e)),
+        Err(e) => (format!("refused: {}", e.to_string().chars().take(240).collect::<String>()), Some(e)),
     }
 }
 

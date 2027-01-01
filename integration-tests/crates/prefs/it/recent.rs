@@ -6,6 +6,7 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use crate::absolute;
 use diacraft_prefs::recent::{self, MAX_FAVORITES, MAX_RECENT, MAX_RECENT_FILE_BYTES, RECENT_FILE, RecentChange, RecentList};
 use diacraft_prefs::{Location, Os, Probe, RecentOptions, RecentRule, RecentStore, recent_dir};
 use jiff::Timestamp;
@@ -130,12 +131,14 @@ fn v8_config_dir_moves_the_list_beside_config_toml_and_config_toml_holds_no_path
 fn v8_on_linux_the_list_is_in_the_state_folder_of_xdg_state_home_and_not_beside_the_settings() {
     let state = Scratch::new("xdg-state");
     let config = Scratch::new("xdg-config");
-    let env = vec![("XDG_STATE_HOME", os(state.path())), ("HOME", OsString::from("/home/someone"))];
+    let home = absolute("/home/someone");
+    let plan = absolute("/srv/plans/a.vsdx");
+    let env = vec![("XDG_STATE_HOME", os(state.path())), ("HOME", OsString::from(home.as_str()))];
     let place = recent_dir(&Location::Auto, &probe(env.clone(), None, Some(config.path().to_owned())), Os::Linux);
     assert_eq!((place.dir, place.rule), (Some(state.path().join("diacraft")), RecentRule::StateFolder));
     let (store, _) = RecentStore::open(RecentOptions::new(Location::Auto).probe(probe(env, None, Some(config.path().to_owned()))).os(Os::Linux));
     let mut store = store.with_clock(ticking_clock());
-    store.add(Path::new("/srv/plans/a.vsdx")).unwrap();
+    store.add(Path::new(&plan)).unwrap();
     store.flush().unwrap();
     assert!(state.path().join("diacraft").join(RECENT_FILE).is_file());
     assert!(walk(config.path()).is_empty(), "none in the config folder");
@@ -143,10 +146,13 @@ fn v8_on_linux_the_list_is_in_the_state_folder_of_xdg_state_home_and_not_beside_
 
 #[test]
 fn v8_a_relative_or_empty_xdg_state_home_is_ignored_for_the_home_folders_local_state() {
+    let home = absolute("/home/someone");
+    let config = PathBuf::from(absolute("/home/someone/.config"));
+    let state = PathBuf::from(absolute("/home/someone/.local/state/diacraft"));
     for value in ["relative/dir", ""] {
-        let env = vec![("XDG_STATE_HOME", OsString::from(value)), ("HOME", OsString::from("/home/someone"))];
-        let place = recent_dir(&Location::Auto, &probe(env, None, Some(PathBuf::from("/home/someone/.config"))), Os::Linux);
-        assert_eq!(place.dir, Some(PathBuf::from("/home/someone/.local/state/diacraft")), "{value:?}");
+        let env = vec![("XDG_STATE_HOME", OsString::from(value)), ("HOME", OsString::from(home.as_str()))];
+        let place = recent_dir(&Location::Auto, &probe(env, None, Some(config.clone())), Os::Linux);
+        assert_eq!(place.dir, Some(state.clone()), "{value:?}");
     }
     // No home folder and no variable: no folder, and the list lives for the run.
     let place = recent_dir(&Location::Auto, &probe(Vec::new(), None, None), Os::Linux);
@@ -157,12 +163,13 @@ fn v8_a_relative_or_empty_xdg_state_home_is_ignored_for_the_home_folders_local_s
 fn v8_on_windows_the_list_is_under_localappdata_and_not_appdata() {
     let local = Scratch::new("localappdata");
     let roaming = Scratch::new("appdata");
+    let plan = absolute("/srv/plans/a.vsdx");
     let env = vec![("LOCALAPPDATA", os(local.path())), ("APPDATA", os(roaming.path())), ("USERPROFILE", os(local.path()))];
     let place = recent_dir(&Location::Auto, &probe(env.clone(), None, Some(roaming.path().to_owned())), Os::Windows);
     assert_eq!((place.dir.clone(), place.rule), (Some(local.path().join("diacraft")), RecentRule::StateFolder));
     let (store, _) = RecentStore::open(RecentOptions::new(Location::Auto).probe(probe(env, None, Some(roaming.path().to_owned()))).os(Os::Windows));
     let mut store = store.with_clock(ticking_clock());
-    store.add(Path::new("/srv/plans/a.vsdx")).unwrap();
+    store.add(Path::new(&plan)).unwrap();
     store.flush().unwrap();
     assert!(local.path().join("diacraft").join(RECENT_FILE).is_file());
     assert!(walk(roaming.path()).is_empty(), "none under %APPDATA%");
@@ -173,8 +180,10 @@ fn v8_on_windows_the_list_is_under_localappdata_and_not_appdata() {
 
 #[test]
 fn v8_on_macos_the_list_is_in_application_support_beside_the_settings() {
-    let support = PathBuf::from("/Users/someone/Library/Application Support");
-    let env = vec![("HOME", OsString::from("/Users/someone")), ("XDG_STATE_HOME", OsString::from("/elsewhere"))];
+    let support = PathBuf::from(absolute("/Users/someone/Library/Application Support"));
+    let home = absolute("/Users/someone");
+    let elsewhere = absolute("/elsewhere");
+    let env = vec![("HOME", OsString::from(home)), ("XDG_STATE_HOME", OsString::from(elsewhere))];
     let place = recent_dir(&Location::Auto, &probe(env, None, Some(support.clone())), Os::MacOs);
     assert_eq!((place.dir, place.rule), (Some(support.join("diacraft")), RecentRule::StateFolder));
 }
@@ -183,6 +192,7 @@ fn v8_on_macos_the_list_is_in_application_support_beside_the_settings() {
 fn v8_in_portable_mode_the_list_is_beside_the_portable_config_toml() {
     let program = Scratch::new("portable");
     let state = Scratch::new("portable-state");
+    let plan = absolute("/srv/plans/a.vsdx");
     std::fs::write(program.path().join("portable"), b"").unwrap();
     let env = vec![("XDG_STATE_HOME", os(state.path()))];
     let place = recent_dir(&Location::Auto, &probe(env.clone(), Some(program.path().to_owned()), None), Os::Linux);
@@ -191,7 +201,7 @@ fn v8_in_portable_mode_the_list_is_beside_the_portable_config_toml() {
     assert!(dir.starts_with(program.path()), "{dir:?}");
     let (store, _) = RecentStore::open(RecentOptions::new(Location::Auto).probe(probe(env, Some(program.path().to_owned()), None)).os(Os::Linux));
     let mut store = store.with_clock(ticking_clock());
-    store.add(Path::new("/srv/plans/a.vsdx")).unwrap();
+    store.add(Path::new(&plan)).unwrap();
     store.flush().unwrap();
     assert!(dir.join(RECENT_FILE).is_file());
     assert!(walk(state.path()).is_empty(), "nowhere else");
@@ -475,7 +485,7 @@ fn two_windows_cannot_take_the_shared_list_past_a_hundred_favourites() {
     assert!(held.iter().all(|p| favorites.contains(&p.to_str().unwrap().to_owned())), "and no favourite was dropped for it");
     let notes = two.take_notes();
     assert_eq!(notes.len(), 1, "{notes:?}");
-    assert!(notes[0].contains("the list keeps no more than 100 favourites"), "{notes:?}");
+    assert!(notes[0].contains("the list keeps no more than 100 favorites"), "{notes:?}");
     assert_eq!(two.favorites().count(), MAX_FAVORITES, "the second window shows the shared list");
 }
 
@@ -552,7 +562,8 @@ fn v10_ten_thousand_entries_are_read_to_the_caps_and_the_bad_ones_are_dropped_in
     // As many short entries as fit in the cap: far more than 10,000 bytes of rows, all valid, a third of them favourites.
     let mut n = 0_u32;
     loop {
-        let row = entry(&format!("/d/{n}.vsdx"), "2026-11-28T10:00:00Z", n.is_multiple_of(3));
+        let path = absolute(&format!("/d/{n}.vsdx"));
+        let row = entry(&path, "2026-11-28T10:00:00Z", n.is_multiple_of(3));
         if text.len() + row.len() > MAX_RECENT_FILE_BYTES {
             break;
         }
@@ -615,12 +626,28 @@ fn v10_text_that_is_not_a_list_is_moved_aside_and_odd_values_are_dropped_without
         assert_eq!(store.recent().count(), 0, "{bad:?}");
         assert_eq!(report.notes.len(), 1, "{bad:?}: {report:?}");
     }
+    let a = absolute("/a.vsdx");
+    let control = absolute("/a\u{7}.vsdx");
+    let quoted = |path: &str| {
+        let mut out = String::from("\"");
+        for c in path.chars() {
+            match c {
+                '\\' => out.push_str("\\\\"),
+                '"' => out.push_str("\\\""),
+                c if c.is_control() => out.push_str(&format!("\\u{:04X}", u32::from(c))),
+                c => out.push(c),
+            }
+        }
+        out.push('"');
+        out
+    };
+    let (a, control) = (quoted(&a), quoted(&control));
     for odd in [
-        "[[drawing]]\npath = 3\nat = \"2026-11-29T10:00:00Z\"\n",
-        "[[drawing]]\npath = \"/a.vsdx\"\nat = \"yesterday\"\n",
-        "[[drawing]]\npath = \"/a.vsdx\"\n",
-        "[[drawing]]\npath = \"/a\\u0007.vsdx\"\nat = \"2026-11-29T10:00:00Z\"\n",
-        "version = -4\n[[drawing]]\npath = \"/a.vsdx\"\nat = \"2026-11-29T10:00:00Z\"\nrecent = \"yes\"\n",
+        "[[drawing]]\npath = 3\nat = \"2026-11-29T10:00:00Z\"\n".to_owned(),
+        format!("[[drawing]]\npath = {a}\nat = \"yesterday\"\n"),
+        format!("[[drawing]]\npath = {a}\n"),
+        format!("[[drawing]]\npath = {control}\nat = \"2026-11-29T10:00:00Z\"\n"),
+        format!("version = -4\n[[drawing]]\npath = {a}\nat = \"2026-11-29T10:00:00Z\"\nrecent = \"yes\"\n"),
     ] {
         let parsed = recent::parse(odd.as_bytes()).unwrap_or_else(|e| panic!("{odd:?}: {e:?}"));
         assert!(parsed.list.entries().len() <= 1, "{odd:?}");
@@ -630,15 +657,17 @@ fn v10_text_that_is_not_a_list_is_moved_aside_and_odd_values_are_dropped_without
 #[test]
 fn a_file_of_a_newer_build_is_read_and_never_written_over() {
     let dir = Scratch::new("newer");
-    let text = "version = 9\n[[drawing]]\npath = \"/srv/a.vsdx\"\nat = \"2026-11-29T10:00:00Z\"\nlater_key = 3\n";
-    std::fs::write(dir.path().join(RECENT_FILE), text).unwrap();
+    let path = absolute("/srv/a.vsdx");
+    let other = absolute("/srv/b.vsdx");
+    let text = format!("version = 9\n[[drawing]]\npath = {path:?}\nat = \"2026-11-29T10:00:00Z\"\nlater_key = 3\n");
+    std::fs::write(dir.path().join(RECENT_FILE), &text).unwrap();
     let env = vec![("DIACRAFT_CONFIG_DIR", os(dir.path()))];
     let (store, report) = RecentStore::open(RecentOptions::new(Location::Auto).probe(probe(env, None, None)).os(Os::Linux));
     let mut store = store.with_clock(ticking_clock());
-    assert_eq!(recent_paths(&store), ["/srv/a.vsdx"]);
+    assert_eq!(recent_paths(&store), [path]);
     assert_eq!(report.notes.len(), 1, "{report:?}");
     assert!(store.is_newer() && !store.is_persistent());
-    store.add(Path::new("/srv/b.vsdx")).unwrap();
+    store.add(Path::new(&other)).unwrap();
     store.flush().unwrap();
     assert_eq!(std::fs::read_to_string(dir.path().join(RECENT_FILE)).unwrap(), text, "left as it is");
     assert_eq!(store.recent().count(), 2, "the run keeps its rows in memory");
@@ -648,10 +677,12 @@ fn a_file_of_a_newer_build_is_read_and_never_written_over() {
 fn what_is_written_reads_back_as_it_was() {
     let mut list = RecentList::default();
     let at = |s: &str| s.parse::<Timestamp>().unwrap();
-    for (n, path) in ["/a b/\"quoted\".vsdx", "/ünïcödé/план.odg", "/x/y.diacraft"].into_iter().enumerate() {
-        list.apply(&RecentChange::Add { path: path.to_owned(), at: at(&format!("2026-11-2{}T10:00:00Z", n + 1)) });
+    let favorite = absolute("/x/y.diacraft");
+    let paths = [absolute("/a b/\"quoted\".vsdx"), absolute("/ünïcödé/план.odg"), favorite.clone()];
+    for (n, path) in paths.iter().enumerate() {
+        list.apply(&RecentChange::Add { path: path.clone(), at: at(&format!("2026-11-2{}T10:00:00Z", n + 1)) });
     }
-    list.apply(&RecentChange::Favorite { path: "/x/y.diacraft".to_owned(), on: true, at: at("2026-11-29T10:00:00Z") });
+    list.apply(&RecentChange::Favorite { path: favorite, on: true, at: at("2026-11-29T10:00:00Z") });
     let text = recent::render(&list);
     let back = recent::parse(text.as_bytes()).unwrap();
     assert_eq!(back.list, list, "{text}");
@@ -660,10 +691,11 @@ fn what_is_written_reads_back_as_it_was() {
 
 #[test]
 fn an_entry_stored_in_the_future_is_kept_and_listed_by_its_time() {
-    let text =
-        "[[drawing]]\npath = \"/later.vsdx\"\nat = \"2090-01-01T00:00:00Z\"\n[[drawing]]\npath = \"/now.vsdx\"\nat = \"2026-11-29T10:00:00Z\"\n";
+    let later = absolute("/later.vsdx");
+    let now = absolute("/now.vsdx");
+    let text = format!("[[drawing]]\npath = {later:?}\nat = \"2090-01-01T00:00:00Z\"\n[[drawing]]\npath = {now:?}\nat = \"2026-11-29T10:00:00Z\"\n");
     let parsed = recent::parse(text.as_bytes()).unwrap();
-    assert_eq!(parsed.list.recent().map(|e| e.path.as_str()).collect::<Vec<_>>(), ["/later.vsdx", "/now.vsdx"]);
+    assert_eq!(parsed.list.recent().map(|e| e.path.as_str()).collect::<Vec<_>>(), [later.as_str(), now.as_str()]);
 }
 
 /// Every file under `dir`.

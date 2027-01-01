@@ -7,11 +7,13 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use diacraft_doc::{Cell, CellName, Cells, RawNode, Row, RowKey, Section, SectionKey, Sheet, Text, TextPart, Value};
+use diacraft_doc::{Cell, CellName, Cells, RawNode, Row, RowKey, Section, SectionKey, Sheet, Text, TextPart, Value, breaks_kept};
 
+use super::empty_text;
 use super::shape_state::ShapeRead;
 use crate::error::OdgError;
 use crate::ext::fingerprint::{PARAGRAPH_CELLS, RUN_CELLS, format_value};
+use crate::ext::hidden_runs;
 use crate::ext::names::Gone;
 use crate::ext::payload::Tier2;
 use crate::read::elements::shapes::Cx;
@@ -20,6 +22,7 @@ use crate::read::kept::apart::Apart;
 use crate::read::kept::held;
 use crate::read::values::cells::long_text_bytes;
 use crate::read::{ITEMS_PER_CELL, Reader, cost};
+use crate::write::paragraphs::runs::says_none_over_row;
 use crate::write::runs_model::{ModelPara, Stretch, characters_stamp, model_paragraphs};
 
 /// The most stretches of a paragraph looked at for the one a span's own characters are in: a span of more spans than this keeps the row its markup has.
@@ -50,7 +53,8 @@ impl<'s> Beside<'s> {
         if let Some(number) = self.numbers.get(&(markup, carried)) {
             return Ok(*number);
         }
-        let find = |section: Option<&'s Section>, ix: u32| section.and_then(|s| s.row(&RowKey::Ix(ix))).map(|row| &**row);
+        // A row of hidden words is the row without the mark of them.
+        let find = |section: Option<&'s Section>, ix: u32| section.and_then(|s| s.row(&RowKey::Ix(hidden_runs::row_of(ix)))).map(|row| &**row);
         let was = find(self.markup, markup);
         let now = carried.and_then(|ix| find(self.carried, ix)).filter(|now| says_what(self.names, now, was));
         let cells = now.or(was).map(|row| &row.cells);
@@ -81,8 +85,12 @@ fn share_long(r: &mut Reader, cells: &mut Cells, was: &Row) {
 }
 
 /// Whether the row `now` says nothing that the markup's row `was` does not: each of the cells `names` it holds has the value the markup has for it, or is off where the markup says nothing. A face
-/// given by its place in the document's table is written as its name, and is not compared.
+/// given by its place in the document's table is written as its name, and is not compared. **A row that names no face, where the markup's names one, says something else** ([`says_none_over_row`]): no
+/// attribute says that, so a drawing written anew that took the row for the markup's would show the markup's face.
 fn says_what(names: &[&str], now: &Row, was: Option<&Row>) -> bool {
+    if was.is_some_and(|was| says_none_over_row(now, was)) {
+        return false;
+    }
     let number = |cell: &Cell| cell.value.as_ref().and_then(Value::number);
     names.iter().all(|name| {
         let Some(cell) = now.cells.get(*name) else { return true };
@@ -90,7 +98,7 @@ fn says_what(names: &[&str], now: &Row, was: Option<&Row>) -> bool {
             return true;
         }
         match was.and_then(|row| row.cells.get(*name)) {
-            Some(said) => format_value(name, said) == format_value(name, cell),
+            Some(said) => format_value(name, said) == format_value(name, cell) && said.is_automatic_colour() == cell.is_automatic_colour(),
             None => number(cell) == Some(0.0),
         }
     })
@@ -191,12 +199,14 @@ fn first_on(para: &ModelPara<'_>, row: u32, (from, to): (usize, usize), looks: u
 /// Holds what the markup says of the shape's text beside the text that DiaCraft's data carries in its place ([`keep_markup`]). The words of a group ride on its face, which a save into the file writes
 /// again as its characters alone once the group is moved: what is held beside them is the markup of the same text, marker for marker, and no look that the data says another way.
 pub(super) fn hold_text_markup(r: &mut Reader, state: &mut ShapeRead<'_, '_, '_, '_>, tier2: &mut Tier2) -> Result<(), OdgError> {
+    empty_text::judge(state, tier2);
     if tier2.text.is_none() {
         return Ok(());
     }
     let (markup, native) = (state.shape.text.take(), std::mem::take(&mut state.work.text_paragraphs));
     let on_a_face = state.graphic.and_then(|g| state.cx.set.get(g)).is_some_and(|style| style.dia.face.is_some());
-    let one_text = || markup.as_ref().zip(tier2.text.as_ref()).is_some_and(|(said, carried)| said.parts == carried.parts);
+    let one_text =
+        || markup.as_ref().zip(tier2.text.as_ref()).is_some_and(|(said, carried)| said.parts == breaks_kept(carried.parts.clone(), |_| false));
     if on_a_face && !one_text() {
         return Ok(());
     }
@@ -251,7 +261,8 @@ pub(super) fn keep_markup(
         para.row = paragraphs.row(r, para.row, Some(now.pp))?;
         let mut held = |row: u32, place: (usize, usize), looks: usize| {
             let at = first_on(was, row, place, looks);
-            runs.row(r, row, at.and_then(|at| stretch_at(now, at)).map(|s| s.row))
+            // A row of hidden words stays one (its new number takes the mark).
+            runs.row(r, row, at.and_then(|at| stretch_at(now, at)).map(|s| s.row)).map(|number| number | (row & hidden_runs::HIDDEN_ROW))
         };
         for span in &mut para.spans {
             if let Some(row) = span.row {

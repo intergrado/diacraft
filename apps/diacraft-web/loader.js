@@ -14,7 +14,28 @@
 //   4. keeps the browser's offer to open the app in a window of its own: Chrome and Edge fire `beforeinstallprompt` once, soon after the page has loaded, usually before the
 //      program has started. The program asks for the offer later (`window.diacraftInstallOffer`, taken by its install button), so the event has to be kept from here. Nothing is sent anywhere.
 //
+//   5. watches for the program's end once the program has started. It is built with `panic = "abort"`: after a panic, memory that could not be had, any other trap or too deep a recursion,
+//      its own code cannot be trusted to draw. This script then shows the card of the page: what happened, what the panic said where the program left it in `window.diacraftStopped`,
+//      Reload, and the link that reports the fault. Where the program left the time of its newest recovery copy in `window.diacraftCopy`, the card says that one is kept, and from when.
+//      Any other error is left to the console, and a second fault changes nothing. The program hears no more keys, and its guard for unsaved
+//      changes does not ask about the reload, since it can save nothing.
+//
 // Everything is a file of this folder, named by the manifest: nothing here reaches another site, and no address is written in this script but the manifest's.
+
+// Set from the start of the program on (before that, what goes wrong is `fail`'s), and when the program has stopped (5).
+let running = false;
+let stopped = false;
+
+// Once the program has stopped, its handlers hear no key and its guard for unsaved changes does not hold a reload back. These listeners are on the window before any of the program's,
+// in the capture phase, so they come first.
+for (const name of ['beforeunload', 'keydown', 'keyup', 'keypress']) {
+  const hush = (event) => {
+    if (stopped) event.stopImmediatePropagation();
+  };
+  window.addEventListener(name, hush, true);
+}
+window.addEventListener('error', (event) => stop(event.error));
+window.addEventListener('unhandledrejection', (event) => stop(event.reason));
 
 // The install offer (4): the event, kept for the program; `appinstalled` lets it go. The program also listens, to wake its window.
 window.addEventListener('beforeinstallprompt', (event) => {
@@ -56,6 +77,46 @@ function fail(text) {
   failed = true;
   if (bar) bar.hidden = true;
   if (again) again.hidden = false;
+}
+
+/** Whether `error` ends the program: every trap of WebAssembly (a panic, memory that could not be had), or too deep a recursion in it. */
+function isFault(error) {
+  if (error instanceof WebAssembly.RuntimeError) return true;
+  const deep = error instanceof RangeError || (typeof InternalError === 'function' && error instanceof InternalError);
+  return deep && String(error.stack).includes('wasm');
+}
+
+/** The program has stopped: the card says so, once, and takes the page. */
+function stop(error) {
+  if (!running || failed || stopped || !isFault(error)) return;
+  stopped = true;
+  const canvas = document.getElementById('diacraft_canvas');
+  const card = document.getElementById('diacraft_stopped');
+  const again = document.getElementById('diacraft_reload');
+  const said = document.getElementById('diacraft_said');
+  const saidLine = document.getElementById('diacraft_said_line');
+  const lost = document.getElementById('diacraft_stopped_words');
+  // Nothing of the program is to be seen over the card, focused or typed into: its canvas, the hidden text field beside it and the loading words. A phone's keyboard goes away.
+  if (canvas) {
+    canvas.inert = true;
+    if (canvas.parentElement) canvas.parentElement.inert = true;
+  }
+  if (document.activeElement) document.activeElement.blur();
+  const loading = document.getElementById('diacraft_loading');
+  if (loading) loading.remove();
+  const words = window.diacraftStopped;
+  if (typeof words === 'string' && words && said && saidLine) {
+    saidLine.textContent = words.slice(0, 600);
+    said.hidden = false;
+    saidLine.hidden = false;
+  }
+  const copy = window.diacraftCopy;
+  if (typeof copy === 'string' && /^\d\d:\d\d$/.test(copy) && lost) {
+    lost.textContent = 'A fault in the program stopped it. DiaCraft kept a recovery copy at ' + copy + '. Reload to open it. Changes after that are lost.';
+  }
+  if (again) again.addEventListener('click', () => location.reload());
+  if (card) card.hidden = false;
+  if (again) again.focus();
 }
 
 const mib = (bytes) => (bytes / (1024 * 1024)).toFixed(1);
@@ -279,6 +340,8 @@ async function start() {
   try {
     // The glue, the compiled module and every part's check: the program starts when all three are done, and not before the last check has passed.
     const [glue, module] = await Promise.all([import(glueUrl), compiled, Promise.all(parts.map((part) => part.checked))]);
+    // From here on what the program throws later is its end (5); what its start throws is told below.
+    running = true;
     const wasm = await glue.default({ module_or_path: module });
     window.wasmBindings = glue;
     dispatchEvent(new CustomEvent('TrunkApplicationStarted', { detail: { wasm } }));

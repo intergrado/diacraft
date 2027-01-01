@@ -10,6 +10,7 @@ pub(crate) mod mini_toolbar;
 pub(crate) mod notice;
 pub(crate) mod page_tabs;
 pub(crate) mod splash;
+mod status_bar;
 pub(crate) mod status_menu;
 pub(crate) mod theme;
 pub(crate) mod title_bar;

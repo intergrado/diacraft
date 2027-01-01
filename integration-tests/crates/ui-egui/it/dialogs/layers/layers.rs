@@ -108,7 +108,7 @@ fn a_shape_on_a_locked_or_hidden_layer_cannot_be_picked() {
     click_on(&mut w, ids[0]);
     assert!(selection(&w).is_empty(), "a locked layer's shape is not selectable: {:?}", selection(&w));
     run_command(&mut w, "edit.selectAll", json!({}));
-    assert_eq!(selection(&w), [ids[1], ids[2]], "Select All leaves the locked shape");
+    assert_eq!(selection(&w), [ids[2], ids[1]], "Select All leaves the locked shape, and takes the others from the front to the back");
     // Hidden: the same, and it is not drawn either.
     run_command(&mut w, "layer.set", json!({"layer": "Away", "visible": false}));
     click_at(&mut w, 0.5, 2.0);
@@ -120,7 +120,7 @@ fn a_shape_on_a_locked_or_hidden_layer_cannot_be_picked() {
     run_command(&mut w, "layer.set", json!({"layer": "Held", "lock": false}));
     run_command(&mut w, "layer.set", json!({"layer": "Away", "visible": true}));
     run_command(&mut w, "edit.selectAll", json!({}));
-    assert_eq!(selection(&w), [ids[0], ids[1], ids[2]]);
+    assert_eq!(selection(&w), [ids[2], ids[1], ids[0]]);
 }
 
 #[test]
@@ -135,7 +135,7 @@ fn no_member_of_a_group_on_a_locked_layer_is_picked_though_the_member_is_on_no_l
     // Two clicks apart in time, so that they are not one double click.
     let click_twice = |w: &mut Window| {
         click_at(w, first.0, first.1);
-        for _ in 0..30 {
+        for _ in 0..40 {
             w.step();
         }
         click_at(w, first.0, first.1);

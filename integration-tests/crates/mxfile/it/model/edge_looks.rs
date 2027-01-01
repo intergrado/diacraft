@@ -4,7 +4,7 @@ use crate::model::mapping_vectors::shapes_model::{S, read_cells, top, warning};
 
 #[test]
 fn a_connector_of_a_shape_with_no_outline_here_is_counted_by_the_name_of_its_shape() {
-    for name in ["flexArrow", "link"] {
+    for name in ["pipe", "filledEdge"] {
         let read = read_cells(&format!(
             "<mxCell id=\"e\" style=\"shape={name};fillColor=#ff0000;\" edge=\"1\" parent=\"1\"><mxGeometry relative=\"1\" as=\"geometry\"><mxPoint x=\"100\" y=\"100\" as=\"sourcePoint\"/><mxPoint x=\"500\" y=\"100\" as=\"targetPoint\"/></mxGeometry></mxCell>"
         ));
@@ -14,8 +14,8 @@ fn a_connector_of_a_shape_with_no_outline_here_is_counted_by_the_name_of_its_sha
 
 #[test]
 fn a_connector_of_a_shape_with_no_outline_here_keeps_its_name_its_widths_and_its_colour() {
-    let flex = "shape=flexArrow;endArrow=classic;fillColor=#ff0000;width=40;endWidth=30;startWidth=x;";
-    for (style, rows) in [(flex, [Some("flexArrow"), Some("width=40;endWidth=30")]), ("shape=link;", [Some("link"), None])] {
+    let pipe = "shape=pipe;endArrow=classic;fillColor=#ff0000;width=40;endWidth=30;startWidth=x;";
+    for (style, rows) in [(pipe, [Some("pipe"), Some("width=40;endWidth=30")]), ("shape=wire;", [Some("wire"), None])] {
         let read = read_cells(&format!(
             "<mxCell id=\"e\" style=\"{style}\" edge=\"1\" parent=\"1\"><mxGeometry relative=\"1\" as=\"geometry\"><mxPoint x=\"100\" y=\"100\" as=\"sourcePoint\"/><mxPoint x=\"500\" y=\"100\" as=\"targetPoint\"/></mxGeometry></mxCell>"
         ));
@@ -24,10 +24,8 @@ fn a_connector_of_a_shape_with_no_outline_here_keeps_its_name_its_widths_and_its
         let user = s.user();
         assert_eq!([user.get("drawio_shape"), user.get("drawio_arrow_values")].map(|v| v.map(String::as_str)), rows, "{style}");
         assert_eq!(s.o("FillPattern"), Some(0.0), "{style}: nothing is filled");
-        if style == flex {
+        if style == pipe {
             assert_eq!(s.t("FillForegnd").as_deref(), Some("#FF0000"), "{style}");
-        } else {
-            assert_eq!((s.o("BeginArrow").unwrap_or(0.0), s.o("EndArrow").unwrap_or(0.0)), (0.0, 0.0), "{style}: a link has no arrowheads");
         }
     }
 }

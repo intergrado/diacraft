@@ -3,31 +3,31 @@
 //!
 //! - **A frame's `draw:glue-point`**: a frame's points are rows, placed where LibreOffice places them (in the page's axes, from the box the frame takes up: as a custom shape's,
 //!   measured here; even a frame's point before its text box or picture, which LibreOffice drops, is a row), and the end is glued to its row, which a move
-//!   and a resize carry; a turn is refused at save in words, as for a custom shape.
+//!   and a resize carry; a turn writes the element again for the box the frame takes up then, as for a custom shape.
 //! - **Whole-shape glue of an `.odg` connector**: the reader gives such an end plain values for the engine to place, and marks every connector
 //!   it reads as one DiaCraft may route again, so the engine places the end at the shape's connection point nearest the other end.
 //!
 //! Each drawing is written by hand from the OASIS ODF standard (`odg_build.rs`); the oracle is the place of the glue point on the page, worked out here from the markup.
 
 use diacraft_engine::Session;
+use diacraft_odg::Say;
 use serde_json::json;
 
-use crate::io::formats::odgfile::odg_file::{refused, save};
+use crate::io::formats::odgfile::odg_file::save;
 use crate::run;
 use crate::support::odg_build::{Dir, Drawing, content_of, id_of, open_bytes_in, open_drawing};
 
 const PAGE_H: f64 = 29.7 / 2.54;
 
 /// The words of the refusal of a turn of a shape of the file glued at a point LibreOffice places on the box the shape takes up (`odg` crate, `write/compare.rs`).
-pub(crate) const WORDS_TURNED_GLUE: &str =
-    "a turn of a shape of the file whose connectors are glued to a glue point that LibreOffice places on the box the shape takes up on the page";
+pub(crate) const WORDS_TURNED_GLUE: &str = Say::GlueTurn.words();
 
 /// A one-pixel picture, for a picture frame.
 const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg==";
 
 /// The glue point of every shape below: id 4, a quarter of the box's width right of its centre on its top side, in LibreOffice's own form (2.5 cm and -5 cm are 25 % and
 /// -50 % of the box, from its centre).
-const POINT: &str = r#"<draw:glue-point draw:id="4" svg:x="2.5cm" svg:y="-5cm" draw:escape-direction="auto"/>"#;
+pub(crate) const POINT: &str = r#"<draw:glue-point draw:id="4" svg:x="2.5cm" svg:y="-5cm" draw:escape-direction="auto"/>"#;
 
 /// Where [`POINT`] is on a shape whose frame is 4 cm by 2 cm at (4 cm, 4 cm), unturned: (7 cm, 4 cm).
 const AT: (f64, f64) = (7.0, 4.0);
@@ -38,7 +38,7 @@ const KINDS: [&str; 11] =
     ["text frame", "picture frame", "rectangle", "ellipse", "circle", "polygon", "polyline", "path", "regular polygon", "custom shape", "group"];
 
 /// A length of the file (`cm`, `mm`, `in`) in inches.
-fn inches(text: &str) -> f64 {
+pub(crate) fn inches(text: &str) -> f64 {
     let (n, unit) = text.split_at(text.find(|c: char| c.is_ascii_alphabetic()).unwrap_or(text.len()));
     let n: f64 = n.trim().parse().unwrap_or_else(|_| panic!("a length: {text}"));
     n / match unit {
@@ -59,7 +59,7 @@ fn attr(element: &str, name: &str) -> Option<String> {
 }
 
 /// The start tags of the file's elements named `tag`, in order.
-fn elements<'a>(content: &'a str, tag: &str) -> Vec<&'a str> {
+pub(crate) fn elements<'a>(content: &'a str, tag: &str) -> Vec<&'a str> {
     content.match_indices(&format!("<{tag} ")).map(|(at, _)| &content[at..at + content[at..].find('>').expect("a tag's end")]).collect()
 }
 
@@ -72,13 +72,13 @@ fn connector_tag<'a>(content: &'a str, name: &str) -> &'a str {
 }
 
 /// The stated end (`svg:x2`, `svg:y2`, inches from the page's top left) of the connector called `name`.
-fn stated_end(content: &str, name: &str) -> (f64, f64) {
+pub(crate) fn stated_end(content: &str, name: &str) -> (f64, f64) {
     let c = connector_tag(content, name);
     (inches(&attr(c, "svg:x2").expect("an x2")), inches(&attr(c, "svg:y2").expect("a y2")))
 }
 
 /// The end of the connector called `name` in the session's model, inches from the page's top left.
-fn model_end(s: &Session, name: &str) -> (f64, f64) {
+pub(crate) fn model_end(s: &Session, name: &str) -> (f64, f64) {
     let doc = s.document().unwrap();
     let id = id_of(doc, 0, name);
     let shape = doc.pages.get(0).unwrap().shapes.iter().find(|x| x.id == id).unwrap();
@@ -94,7 +94,7 @@ fn near(got: (f64, f64), want: (f64, f64), what: &str) {
 
 /// A connector called `name` from the free place `from` to glue point `point` of the shape `to` (none: the whole shape), its stated end at `end` (centimetres from the
 /// page's top left), drawn as a straight line.
-fn connector(name: &str, to: &str, point: Option<u32>, from: (f64, f64), end: (f64, f64)) -> String {
+pub(crate) fn connector(name: &str, to: &str, point: Option<u32>, from: (f64, f64), end: (f64, f64)) -> String {
     let glue = point.map(|p| format!(" draw:end-glue-point=\"{p}\"")).unwrap_or_default();
     format!(
         "<draw:connector draw:style-name=\"gr1\" draw:text-style-name=\"P1\" draw:layer=\"layout\" draw:name=\"{name}\" draw:type=\"line\" draw:end-shape=\"{to}\"{glue} svg:x1=\"{}cm\" svg:y1=\"{}cm\" svg:x2=\"{}cm\" svg:y2=\"{}cm\" svg:d=\"M {} {} L {} {}\" svg:viewBox=\"0 0 {} {}\"><text:p/></draw:connector>",
@@ -114,7 +114,7 @@ fn connector(name: &str, to: &str, point: Option<u32>, from: (f64, f64), end: (f
 /// A shape of `kind` called `S`, with `xml:id` and `draw:id` `s1`, its frame 4 cm by 2 cm at (4 cm, 4 cm) (a group's is the box of its one member, so), holding the glue
 /// points `points`, and `transform` in place of `svg:x` and `svg:y` when it is given. Each child is where the standard puts it: a glue point before a shape's text, after a
 /// frame's content, before a group's members.
-fn shape_of(kind: &str, points: &str, transform: Option<&str>) -> String {
+pub(crate) fn shape_of(kind: &str, points: &str, transform: Option<&str>) -> String {
     let place = match transform {
         Some(t) => format!(r#"draw:transform="{t}""#),
         None => r#"svg:x="4cm" svg:y="4cm""#.to_owned(),
@@ -226,23 +226,21 @@ fn frameglue_a_resize_of_any_shape_takes_the_end_glued_to_its_glue_point_child_t
 
 /// A text frame and a picture frame turned to 30 degrees about their centre: in the session the end turns with the row of the frame's `draw:glue-point`. LibreOffice
 /// places a frame's `draw:glue-point` in the page's axes from the box the frame takes up on the page, as it places a custom shape's (measured: text and picture
-/// frames turned 0 and 30 degrees, every end within 0.001 cm), so a turn the file does not say would put the point elsewhere than the row: the save is refused in words, as
-/// it is for a custom shape, and a turn of a frame glued only at a standard point is saved.
+/// frames turned 0 and 30 degrees, every end within 0.001 cm), so the save writes the element again for the turned frame's box, and the end is on it when the file is read again. A turn of a
+/// frame glued only at a standard point is saved too.
 #[test]
-fn frameglue_a_turn_of_a_frame_glued_at_its_glue_point_turns_the_end_and_is_refused_at_save_in_words() {
+fn frameglue_a_turn_of_a_frame_glued_at_its_glue_point_turns_the_end_and_is_saved_on_the_turned_point() {
     for kind in ["text frame", "picture frame"] {
         let dir = Dir::new();
         let mut s = open_drawing(&dir, &drawing(kind));
         run(&mut s, "shape.rotate", json!({ "ids": [1], "angle": 30.0 }));
         // The point is 1 cm right of the centre (6 cm, 5 cm) and 1 cm above it; turned 30 degrees counterclockwise on the page with the frame.
         let (sn, cs) = 30f64.to_radians().sin_cos();
-        near(
-            model_end(&s, "C"),
-            (cm(6.0 + (cs - sn)), cm(5.0 - (sn + cs))),
-            &format!("a {kind} turned 30 degrees: the end turns with its glue point"),
-        );
-        let said = refused(&mut s);
-        assert!(said.contains(WORDS_TURNED_GLUE), "a {kind}: the turn is refused in words: {said}");
+        let turned = (cm(6.0 + (cs - sn)), cm(5.0 - (sn + cs)));
+        near(model_end(&s, "C"), turned, &format!("a {kind} turned 30 degrees: the end turns with its glue point"));
+        save(&mut s);
+        near(stated_end(&content_of(&dir.read("a.odg")), "C"), turned, &format!("a {kind} turned 30 degrees: the stated end"));
+        reads_back_on_the_point(&dir, &format!("a {kind} turned"));
         // Glued at a standard point only, the turn is saved.
         let dir = Dir::new();
         let points = Drawing::new().page(&format!("{}{}", shape_of(kind, POINT, None), connector("C", "s1", Some(0), (1.0, 1.0), (6.0, 4.0))));

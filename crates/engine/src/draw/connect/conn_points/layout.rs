@@ -205,11 +205,18 @@ pub fn blend(a: &EndAxis, b: &EndAxis, t: f64, of: &str, size: f64) -> Blended {
     Blended { formula: Some(format!("{ta}+({tb}-{ta})*{t_text}")), value }
 }
 
-/// The way out and the type of the points a doubling makes: the way out the edge's points all share (an edge with none, or whose ways differ, has none to take),
-/// and the type they share, else 0.
-pub(super) fn common_way_out(ways: &[(f64, f64)]) -> Option<(f64, f64)> {
+/// The direction the points of an edge all share: an edge with no point, or whose directions differ, has none to give.
+pub(super) fn common_direction(ways: &[(f64, f64)]) -> Option<(f64, f64)> {
     let first = *ways.first()?;
     ways.iter().all(|w| (w.0 - first.0).abs() <= TIE && (w.1 - first.1).abs() <= TIE).then_some(first)
+}
+
+/// The direction of a point a doubling makes on an edge that the shape is left by going `outward`: the one the edge's points share, else straight across the edge. It faces into
+/// the shape, whichever way the points it is taken from face, but for a point of type 1, which faces out of it.
+pub(super) fn new_direction(shared: Option<(f64, f64)>, outward: (f64, f64), kind: f64) -> (f64, f64) {
+    let given = shared.unwrap_or(outward);
+    let faces_out = given.0 * outward.0 + given.1 * outward.1 > TIE;
+    if faces_out && (kind - 1.0).abs() > TIE { (0.0 - given.0, 0.0 - given.1) } else { given }
 }
 
 /// The type the points of an edge share, else 0.

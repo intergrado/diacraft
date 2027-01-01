@@ -26,7 +26,7 @@ pub enum Kind {
     Bmp,
     Tiff,
     Jpeg,
-    /// A GIF, kept as it is and drawn as a placeholder.
+    /// A GIF, kept as it is, whose first frame is drawn.
     Gif,
     /// Windows' `HTML Format`: UTF-8 behind a header of byte offsets.
     CfHtml,

@@ -87,6 +87,27 @@ impl<'a> View<'a> {
         }
     }
 
+    /// The level that gives the words their colour, and whether the colour it gives is the automatic one: the nearest that says `fo:color` or
+    /// `style:use-window-font-color="true"`, which makes its colour automatic even beside an `fo:color` of its own. `None` where no level says either.
+    pub(crate) fn colour_level(&self, r: &mut Reader) -> Option<(Hit, bool)> {
+        let chosen = self.hit(r, Kind::Text, P::Color);
+        // Only `true` is a property (`props_read::mapped`).
+        match (self.hit(r, Kind::Text, P::WindowFontColor), chosen) {
+            (Some(automatic), Some(colour)) if colour.rank() < automatic.rank() => Some((colour, false)),
+            (Some(automatic), _) => Some((automatic, true)),
+            (None, colour) => colour.map(|colour| (colour, false)),
+        }
+    }
+
+    /// Whether the colour comes from a black default graphic style.
+    pub(crate) fn has_graphic_default_black(&self, r: &mut Reader) -> bool {
+        self.colour_level(r).is_some_and(|(hit, automatic)| {
+            !automatic
+                && self.layers.get(hit.layer).is_some_and(|(_, serves)| *serves == Serves::GraphicDefault)
+                && self.colour(r, Kind::Text, P::Color).as_deref() == Some("#000000")
+        })
+    }
+
     /// The nearest tab stops.
     pub(crate) fn tabs(&self) -> Option<&'a Rc<[Tab]>> {
         for (resolved, serves) in &self.layers {

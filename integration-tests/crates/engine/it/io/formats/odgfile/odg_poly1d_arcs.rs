@@ -192,23 +192,29 @@ fn a_line_whose_geometry_is_a_closed_area_saved_as_an_odg_is_a_path_closed_and_f
     assert_saves_again_as_no_edit(&dir, &mut s, "a.odg");
 }
 
-/// **What the markup cannot say is refused whole**: the area of a file opened again, opened up (its last point moved off its first) while it still fills, is filled as if closed and stroked
-/// open by DiaCraft, which no path says; its save into the file is refused in words, and the file, the drawing and its undo are as they were. A Save As to `.diacraft` keeps it.
+/// **An area of a file that is opened up while it fills is written anew where it stood**, as a first save writes it: the area of a file opened again, its last point moved off its
+/// first, is saved into the file, reads back as the session has it and saves again as no edit. A Save As to `.diacraft` keeps it too.
 #[test]
-fn an_area_of_a_file_opened_up_while_it_fills_is_refused_whole_and_the_file_is_unchanged() {
+fn an_area_of_a_file_opened_up_while_it_fills_is_written_anew_and_reads_back_as_the_session_has_it() {
     let (mut made, page, id) = area_link();
     let dir = Dir::new();
     run(&mut made, "file.save_as", json!({ "path": dir.path("a.odg") }));
     let mut s = Session::isolated();
     run(&mut s, "file.open", json!({ "path": dir.path("a.odg") }));
     run(&mut s, "sheet.set_cell", json!({ "page": page, "id": id, "cell": "Geometry1.X6", "formula": "Width*0.1" }));
-    let before = dir.read("a.odg");
-    let (steps, document) = (s.history().unwrap().undo_len(), s.document().unwrap().clone());
-    let refused = s.execute("file.save", &json!({})).expect_err("an open area that fills").to_string();
-    assert!(refused.contains("polyline or a path") && refused.contains("could not be saved"), "{refused}");
-    assert_eq!(dir.read("a.odg"), before, "the file is as it was");
-    assert_eq!(s.history().unwrap().undo_len(), steps, "the undo is as it was");
-    assert!(*s.document().unwrap() == document, "the drawing is as it was");
+    assert_eq!(cell(&mut s, page, id, "Geometry1.NoFill"), json!(0.0), "it still fills");
+    let saved = run(&mut s, "file.save", json!({}));
+    assert_eq!((&saved["edited"], &saved["warning_count"], &saved["checked"]["classes"]), (&json!(true), &json!(0), &json!([])), "{saved}");
+    // DiaCraft fills it as if closed and strokes it open, which no path says: the element is the line between its ends, and DiaCraft's data holds the figure.
+    let content = content_of(&dir.read("a.odg"));
+    assert_eq!((content.matches("<draw:line ").count(), content.matches("<draw:path ").count()), (1, 0), "{content}");
+    let mut back = Session::isolated();
+    run(&mut back, "file.open", json!({ "path": dir.path("a.odg") }));
+    for name in ["Geometry1.X6", "Geometry1.Y6", "Geometry1.NoFill", "BeginX", "BeginY", "EndX", "EndY"] {
+        assert_eq!(cell(&mut s, page, id, name), cell(&mut back, page, id, name), "{name} reads back");
+    }
+    assert_reads_back_as_made(s.document().unwrap(), back.document().unwrap(), 0, "the open area in its file");
+    assert_saves_again_as_no_edit(&dir, &mut s, "a.odg");
     let kept = dir.path("kept.diacraft");
     run(&mut s, "file.save_as", json!({ "path": kept }));
     let mut again = Session::isolated();

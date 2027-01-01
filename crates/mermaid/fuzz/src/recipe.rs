@@ -94,6 +94,14 @@ pub const WORDS: &[&str] = &[
     "%%",
     "\u{202e}",
     "\0",
+    "&lt;",
+    "&#39;",
+    "&#x110000;",
+    "<span a='",
+    "<p>",
+    "</i>",
+    "[|b:lr|",
+    "\nstyle A,B ",
 ];
 
 /// The text `data` stands for: a word for a byte below their number, else the byte.

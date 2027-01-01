@@ -3,8 +3,8 @@
 //! (`draw/group/lift/along.rs`).
 //!
 //! The rows are read once, moved by a map and written as numbers in the shape's own frame, as a route is (`route/rows.rs`). At most [`MAX_SECTIONS`]
-//! sections of [`MAX_SHAPE_ROWS`] rows are read for a shape, within what the caller's call may read; a path that holds a row of another kind, or more
-//! of them, is left as it is ([`Path::Kept`]).
+//! sections are read for a shape, each of no more rows than the caller says, within what the caller's call may read; a path with a list of points that
+//! cannot be read, or more of them, is left as it is ([`Path::Kept`]).
 
 use std::sync::Arc;
 
@@ -18,9 +18,6 @@ use crate::draw::route::P;
 use crate::draw::rows::{BOW_UNIT, length, plain, polyline_text, put};
 use crate::draw::shapeops::{CRow, carry};
 use crate::stencil::number_text;
-
-/// The most rows one section of a shape's path may have to be carried.
-const MAX_SHAPE_ROWS: usize = crate::draw::hand::MAX_ROWS;
 
 /// The most `Geometry` sections a shape may have to have its path carried.
 const MAX_SECTIONS: usize = 16;
@@ -36,8 +33,6 @@ pub(in crate::draw) struct OldSection {
     pub(in crate::draw) inherited: Option<Vec<u32>>,
     /// Whether the last row's `X` was a formula (a file's fixed route has `Width*1` there).
     pub(in crate::draw) follows_width: bool,
-    /// Whether every row says where it ends in numbers, the `X` of the last apart: a route, and no path that follows the size by its formulas.
-    pub(in crate::draw) in_numbers: bool,
 }
 
 /// The path of a shape as it was, or why it is kept.
@@ -55,25 +50,14 @@ pub(in crate::draw) struct NewSection {
     pub(in crate::draw) inherited: Option<Vec<u32>>,
 }
 
-/// The geometry crate's rows as the path of a shape can be carried: `Ellipse`, `InfiniteLine`, the spline rows and the relative Bezier rows are not carried over, and a
-/// constructor that cannot be read is not guessed.
+/// The geometry crate's rows as the path of a shape can be carried: a list of points that cannot be read is not guessed, and an infinite line is carried only where it is
+/// alone in its section, as the drawing has it.
 fn can_be_carried(rows: &[GeomRow]) -> bool {
     rows.iter().all(|row| match row {
-        GeomRow::MoveTo { .. }
-        | GeomRow::RelMoveTo { .. }
-        | GeomRow::LineTo { .. }
-        | GeomRow::RelLineTo { .. }
-        | GeomRow::ArcTo { .. }
-        | GeomRow::EllipticalArcTo { .. }
-        | GeomRow::RelEllipticalArcTo { .. } => true,
         GeomRow::PolylineTo { polyline, .. } => polyline.is_some(),
         GeomRow::NurbsTo { nurbs, .. } => nurbs.is_some(),
-        GeomRow::SplineStart { .. }
-        | GeomRow::SplineKnot { .. }
-        | GeomRow::RelCubBezTo { .. }
-        | GeomRow::RelQuadBezTo { .. }
-        | GeomRow::Ellipse { .. }
-        | GeomRow::InfiniteLine { .. } => false,
+        GeomRow::InfiniteLine { .. } => rows.len() == 1,
+        _ => true,
     })
 }
 
@@ -119,6 +103,24 @@ fn same_row(a: &CRow, b: &CRow) -> bool {
                 && points.len() == points2.len()
                 && points.iter().zip(points2).all(|(p, q)| near_point(p.0, q.0) && (p.1 - q.1).abs() < SAME && (p.2 - q.2).abs() < SAME)
         }
+        (CRow::Ellipse { centre, first, second }, CRow::Ellipse { centre: centre2, first: first2, second: second2 }) => {
+            near_point(*centre, *centre2) && near_point(*first, *first2) && near_point(*second, *second2)
+        }
+        (CRow::Cubic { c1, c2, to }, CRow::Cubic { c1: a2, c2: b2, to: to2 }) => {
+            near_point(*c1, *a2) && near_point(*c2, *b2) && near_point(*to, *to2)
+        }
+        (CRow::Quad { c, to }, CRow::Quad { c: c2, to: to2 }) => near_point(*c, *c2) && near_point(*to, *to2),
+        (
+            CRow::SplineStart { to, second_knot, first_knot, last_knot, degree },
+            CRow::SplineStart { to: to2, second_knot: second2, first_knot: first2, last_knot: last2, degree: degree2 },
+        ) => {
+            near_point(*to, *to2)
+                && (second_knot - second2).abs() < SAME
+                && (first_knot - first2).abs() < SAME
+                && (last_knot - last2).abs() < SAME
+                && (degree - degree2).abs() < SAME
+        }
+        (CRow::SplineKnot { to, knot }, CRow::SplineKnot { to: to2, knot: knot2 }) => near_point(*to, *to2) && (knot - knot2).abs() < SAME,
         _ => false,
     }
 }
@@ -127,9 +129,14 @@ pub(in crate::draw) fn same_rows(a: &[CRow], b: &[CRow]) -> bool {
     a.len() == b.len() && a.iter().zip(b).all(|(x, y)| same_row(x, y))
 }
 
-/// The row `ix` of a path, written as constants in the shape's own frame as a route is (`rows.rs`). `follow_width` makes the `X` of the last row `Width*1`, as the last row
-/// of a file's fixed route is. `None` for a row that is not one of the kinds a carried path holds.
-fn emit_row(i: usize, row: &CRow, follow_width: bool, last: usize) -> Option<Arc<Row>> {
+/// The share `value` is of `size`, for a row whose numbers are shares of the box: 0 for 0 where the box has no extent, and `None` for any other number there.
+fn share(value: f64, size: f64) -> Option<f64> {
+    if size.abs() < SAME { (value.abs() < SAME).then_some(0.0) } else { Some(value / size) }
+}
+
+/// The row `ix` of a path, written as constants in the shape's own frame as a route is (`rows.rs`), in a box of `size`. `follow_width` makes the `X` of the last row
+/// `Width*1`, as the last row of a file's fixed route is. A relative Bezier row stays one, its numbers shares of the box. `None` where a share cannot be had.
+fn emit_row(i: usize, row: &CRow, follow_width: bool, last: usize, size: P) -> Option<Arc<Row>> {
     let ix = u32::try_from(i.checked_add(1)?).unwrap_or(u32::MAX);
     let (kind, to) = match row {
         CRow::Move(to) => ("MoveTo", *to),
@@ -138,7 +145,11 @@ fn emit_row(i: usize, row: &CRow, follow_width: bool, last: usize) -> Option<Arc
         CRow::EllipticalArc { to, .. } => ("EllipticalArcTo", *to),
         CRow::Polyline { to, .. } => ("PolylineTo", *to),
         CRow::Nurbs { to, .. } => ("NURBSTo", *to),
-        CRow::Ellipse { .. } | CRow::Cubic { .. } | CRow::Quad { .. } | CRow::SplineStart { .. } | CRow::SplineKnot { .. } => return None,
+        CRow::Ellipse { centre, .. } => ("Ellipse", *centre),
+        CRow::SplineStart { to, .. } => ("SplineStart", *to),
+        CRow::SplineKnot { to, .. } => ("SplineKnot", *to),
+        CRow::Cubic { c1, c2, to } => return relative_row(ix, "RelCubBezTo", &[*to, *c1, *c2], size),
+        CRow::Quad { c, to } => return relative_row(ix, "RelQuadBezTo", &[*to, *c], size),
     };
     let mut out = Row { ix: Some(ix), row_type: Some(Arc::from(kind)), ..Row::default() };
     let x = if follow_width && i == last && i > 0 {
@@ -156,6 +167,17 @@ fn emit_row(i: usize, row: &CRow, follow_width: bool, last: usize) -> Option<Arc
             put(&mut out, "C", plain(*angle));
             put(&mut out, "D", plain(*ratio));
         }
+        CRow::Ellipse { first, second, .. } => {
+            for (name, value) in [("A", first.x), ("B", first.y), ("C", second.x), ("D", second.y)] {
+                put(&mut out, name, length(value));
+            }
+        }
+        CRow::SplineStart { second_knot, first_knot, last_knot, degree, .. } => {
+            for (name, value) in [("A", second_knot), ("B", first_knot), ("C", last_knot), ("D", degree)] {
+                put(&mut out, name, plain(*value));
+            }
+        }
+        CRow::SplineKnot { knot, .. } => put(&mut out, "A", plain(*knot)),
         CRow::Polyline { points, .. } => {
             let via: Vec<P> = points.iter().map(|p| (p.x, p.y)).collect();
             put(&mut out, "A", Cell::constant(Value::from_text(&polyline_text(&via))).with_unit("POLYLINE"));
@@ -172,21 +194,35 @@ fn emit_row(i: usize, row: &CRow, follow_width: bool, last: usize) -> Option<Arc
             put(&mut out, "D", plain(knots.first_weight));
             put(&mut out, "E", Cell::constant(Value::from_text(&text)).with_unit("NURBS"));
         }
-        CRow::Move(_)
-        | CRow::Line(_)
-        | CRow::Ellipse { .. }
-        | CRow::Cubic { .. }
-        | CRow::Quad { .. }
-        | CRow::SplineStart { .. }
-        | CRow::SplineKnot { .. } => {}
+        CRow::Move(_) | CRow::Line(_) | CRow::Cubic { .. } | CRow::Quad { .. } => {}
     }
     Some(Arc::new(out))
 }
 
-/// The rows of a carried path, numbered from 1.
-pub(in crate::draw) fn emit(rows: &[CRow], follow_width: bool) -> Option<Vec<Arc<Row>>> {
+/// A `RelCubBezTo` or `RelQuadBezTo` row: the end, `X` and `Y`, and then each control point in `A` to `D`, all shares of a box of `size`.
+fn relative_row(ix: u32, kind: &str, points: &[Point], size: P) -> Option<Arc<Row>> {
+    let mut out = Row { ix: Some(ix), row_type: Some(Arc::from(kind)), ..Row::default() };
+    let names = ["X", "Y", "A", "B", "C", "D"];
+    let numbers = points.iter().flat_map(|p| [share(p.x, size.0), share(p.y, size.1)]);
+    for (name, number) in names.into_iter().zip(numbers) {
+        put(&mut out, name, plain(number?));
+    }
+    Some(Arc::new(out))
+}
+
+/// The one row of an infinite line through `a` and `b`.
+fn infinite_row(a: Point, b: Point) -> Arc<Row> {
+    let mut out = Row { ix: Some(1), row_type: Some(Arc::from("InfiniteLine")), ..Row::default() };
+    for (name, value) in [("X", a.x), ("Y", a.y), ("A", b.x), ("B", b.y)] {
+        put(&mut out, name, length(value));
+    }
+    Arc::new(out)
+}
+
+/// The rows of a carried path, numbered from 1, in a box of `size`.
+pub(in crate::draw) fn emit(rows: &[CRow], follow_width: bool, size: P) -> Option<Vec<Arc<Row>>> {
     let last = rows.len().saturating_sub(1);
-    rows.iter().enumerate().map(|(i, row)| emit_row(i, row, follow_width, last)).collect()
+    rows.iter().enumerate().map(|(i, row)| emit_row(i, row, follow_width, last, size)).collect()
 }
 
 pub(in crate::draw) fn finite(rows: &[CRow]) -> bool {
@@ -196,7 +232,10 @@ pub(in crate::draw) fn finite(rows: &[CRow]) -> bool {
         CRow::EllipticalArc { to, mid, angle, ratio } => to.is_finite() && mid.is_finite() && angle.is_finite() && ratio.is_finite(),
         CRow::Polyline { to, points } => to.is_finite() && points.iter().all(|p| p.is_finite()),
         CRow::Nurbs { to, points, .. } => to.is_finite() && points.iter().all(|p| p.0.is_finite()),
-        CRow::Ellipse { .. } | CRow::Cubic { .. } | CRow::Quad { .. } | CRow::SplineStart { .. } | CRow::SplineKnot { .. } => false,
+        CRow::Ellipse { centre, first, second } => centre.is_finite() && first.is_finite() && second.is_finite(),
+        CRow::Cubic { c1, c2, to } => c1.is_finite() && c2.is_finite() && to.is_finite(),
+        CRow::Quad { c, to } => c.is_finite() && to.is_finite(),
+        CRow::SplineStart { to, .. } | CRow::SplineKnot { to, .. } => to.is_finite(),
     })
 }
 
@@ -221,7 +260,14 @@ fn last_x_is_formula(rows: &[EffectiveRow<'_>]) -> bool {
         .is_some_and(|(_, found)| found.formula.cell.is_some_and(|cell| matches!(cell.formula, FormulaSlot::Local(_))))
 }
 
-/// Whether the `X` and the `Y` of every row are numbers, but for the `X` of the last, which may follow `Width`.
+/// Whether a cell of a row holds a formula of its own.
+fn holds_formulas(rows: &[EffectiveRow<'_>]) -> bool {
+    rows.iter()
+        .flat_map(|row| row.cells.iter())
+        .any(|(_, found)| found.formula.cell.is_some_and(|cell| matches!(cell.formula, FormulaSlot::Local(_))))
+}
+
+/// Whether every row says where it ends in numbers, the `X` of the last apart, which may follow `Width`: a route, and no path that follows the size by its formulas.
 fn in_numbers(rows: &[EffectiveRow<'_>]) -> bool {
     let last = rows.len().saturating_sub(1);
     rows.iter().enumerate().all(|(place, row)| {
@@ -232,45 +278,69 @@ fn in_numbers(rows: &[EffectiveRow<'_>]) -> bool {
     })
 }
 
-/// The path of the shape at `at`: its `Geometry` sections, read within what the shape and the call may read (`budget` is what the call has left).
-pub(in crate::draw) fn read_path(reader: &Reader<'_>, at: &ShapeRef, budget: &mut usize) -> Path {
+/// The path of the shape at `at`: its `Geometry` sections, each of at most `most` rows, within what the call may read (`budget` is what the call has left). With
+/// `numbers_only`, a section whose points follow the size by formulas is passed over, whatever its rows are.
+pub(in crate::draw) fn read_path(reader: &Reader<'_>, at: &ShapeRef, most: usize, numbers_only: bool, budget: &mut usize) -> Path {
     let sheet = SheetRef::Shape(at.clone());
-    let keys = match reader.resolver().effective_sections_within(&sheet, "Geometry", MAX_SECTIONS) {
+    // The count goes over the shape and its master, and a path that was carried before has a section of its own over each it inherits.
+    let keys = match reader.resolver().effective_sections_within(&sheet, "Geometry", MAX_SECTIONS * 2) {
         None => return Path::Sections(Vec::new()),
-        Some(Err(_)) => return Path::Kept,
-        Some(Ok(keys)) => keys,
+        Some(Ok(keys)) if keys.len() <= MAX_SECTIONS => keys,
+        Some(_) => return Path::Kept,
     };
     let mut sections = Vec::with_capacity(keys.len());
-    for key in keys {
-        let room = MAX_SHAPE_ROWS.min(*budget);
+    // The outline of a wide arrow follows its route, and is made again when the route's rows are written.
+    let outlined = keys.iter().any(|key| crate::draw::connectors::block::is_outline(reader, at, key.ix));
+    for key in keys.into_iter().filter(|key| !outlined || key.ix == Some(0)) {
+        let room = most.min(*budget);
         let rows = match reader.resolver().effective_rows_within(&sheet, &key, room) {
             None => continue,
             Some(Err(_)) => return Path::Kept,
             Some(Ok(rows)) => rows,
         };
         *budget = budget.saturating_sub(rows.len());
+        if numbers_only && !in_numbers(&rows) {
+            continue;
+        }
         let (geom, skipped) = diacraft_render::geom_rows(&rows);
         if skipped > 0 || !can_be_carried(&geom) {
+            // Rows that follow the size by a formula go on following it, whether they can be read or not.
+            if numbers_only && holds_formulas(&rows) {
+                continue;
+            }
             return Path::Kept;
         }
         let inherited = inherited_ix(reader, at, &key);
-        sections.push(OldSection { key, rows: geom, inherited, follows_width: last_x_is_formula(&rows), in_numbers: in_numbers(&rows) });
+        sections.push(OldSection { key, rows: geom, inherited, follows_width: last_x_is_formula(&rows) });
     }
     Path::Sections(sections)
 }
 
 /// The sections a path is given when `rows_of` says how the rows of each go, from the rows as they are held and the rows carried by `map` from a shape
-/// of `size`. `across` is the width the shape has now, which the `X` of a last row that followed it goes on following when it ends there. A section
-/// whose rows come out as they are held is left, with its formulas. `None` when a row cannot be carried.
+/// of `size`. `now` is the size the shape has now: its width is what the `X` of a last row that followed it goes on following when it ends there, and a
+/// relative row is written as shares of it. A section whose rows come out as they are held is left, with its formulas. An infinite line is carried by its
+/// two points, and no `rows_of` changes it. `None` when a row cannot be carried.
 pub(in crate::draw) fn carried_sections<'s>(
     sections: impl IntoIterator<Item = &'s OldSection>,
     size: P,
     map: Affine,
-    across: f64,
+    now: P,
     rows_of: impl Fn(Vec<CRow>) -> Option<Vec<CRow>>,
 ) -> Option<Vec<NewSection>> {
     let mut out = Vec::new();
+    let across = now.0;
     for section in sections {
+        if let [GeomRow::InfiniteLine { x, y, other_x, other_y }] = section.rows.as_slice() {
+            let (a, b) = (Point::new(*x, *y), Point::new(*other_x, *other_y));
+            let (to_a, to_b) = (map * a, map * b);
+            if !to_a.is_finite() || !to_b.is_finite() {
+                return None;
+            }
+            if !(near_point(a, to_a) && near_point(b, to_b)) {
+                out.push(NewSection { ix: section.key.ix, rows: vec![infinite_row(to_a, to_b)], inherited: section.inherited.clone() });
+            }
+            continue;
+        }
         let stored = carry(&section.rows, size, Affine::IDENTITY);
         let carried = carry(&section.rows, size, map);
         if !finite(&stored) || !finite(&carried) {
@@ -281,7 +351,11 @@ pub(in crate::draw) fn carried_sections<'s>(
             continue;
         }
         let ends_at_width = want.last().and_then(end_of).is_some_and(|last| (last.x - across).abs() < SAME * across.abs().max(1.0));
-        out.push(NewSection { ix: section.key.ix, rows: emit(&want, section.follows_width && ends_at_width)?, inherited: section.inherited.clone() });
+        out.push(NewSection {
+            ix: section.key.ix,
+            rows: emit(&want, section.follows_width && ends_at_width, now)?,
+            inherited: section.inherited.clone(),
+        });
     }
     Some(out)
 }
@@ -294,3 +368,7 @@ pub(in crate::draw) fn label_pins(reader: &Reader<'_>, sheet: &SheetRef, at: Poi
         .filter(|(addr, want)| want.is_finite() && (reader.addr_number(sheet, addr) - want).abs() > SAME)
         .collect()
 }
+
+#[cfg(kani)]
+#[path = "../../../../../kani-tests/crates/engine/src/draw/connect/carried/kani_proofs.rs"]
+mod kani_proofs;

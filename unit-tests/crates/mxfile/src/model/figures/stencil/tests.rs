@@ -32,6 +32,7 @@ fn shape_cell() -> Cell {
         geometry: None,
         frame: Pt { x: 0.0, y: 0.0 },
         rect: None,
+        made: false,
     }
 }
 
@@ -44,7 +45,7 @@ fn the_rows_of_a_stencil_are_held_against_the_models_budget_before_they_are_made
     let lines = Painted { fill: false, line: true, figure: Figure::Path(commands), rings: None };
     b.stencils.texts.insert(Box::from("k"), Arc::new(Decoded::Read(drawing(vec![lines]))));
     let style = b.styles.resolve(Some("shape=stencil(k)"), CellKind::Shape, &mut reading).unwrap();
-    let ctx = Ctx { style: &style, w: 100.0, h: 100.0, direction: Direction::East, body_filled: false };
+    let ctx = Ctx { style: &style, w: 100.0, h: 100.0, direction: Direction::East, body_filled: false, steps: None };
     let made = outline(&mut b, &mut reading, &shape_cell(), &ctx, (false, false));
     assert_eq!(made.map(|paths| paths.map(|p| p.len())).unwrap_err().class, "out_of_memory");
 }
@@ -127,7 +128,7 @@ fn a_drawing_past_what_is_kept_is_not_kept_and_a_page_begins_empty() {
         h: 1.0,
         fixed: false,
         figures: Vec::new(),
-        connections: vec![Cp { x: 0.0, y: 0.0, dx: 0.0, dy: 0.0 }; MOST_KEPT + 1],
+        connections: vec![Cp { x: 0.0, y: 0.0, dx: 0.0, dy: 0.0, perimeter: false }; MOST_KEPT + 1],
         dropped: false,
         overlap: false,
         compared: 0,

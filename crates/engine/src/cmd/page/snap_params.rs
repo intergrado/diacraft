@@ -26,12 +26,12 @@ pub(in crate::cmd) use ask::{Ask, run_on, run_turn, run_with};
 pub(in crate::cmd) use settled::{Settled, read_before_edit, read_for};
 
 /// Every word of `snap` there is.
-const ALL_WORDS: [&str; 8] = ["zoom", "scaling", "lock", "view", "keep", "radius", "nudge", "hovered"];
+const ALL_WORDS: [&str; 9] = ["zoom", "scaling", "lock", "view", "guides_shown", "keep", "radius", "nudge", "hovered"];
 
 /// What a zoom must be beside a number above 0, for the words of a refusal: one at which the strongest pull is a distance on the page ([`crate::snap::takes_zoom`]).
 pub(in crate::cmd) const ZOOM_WORDS: &str = "at which the strongest pull (999 points) is a distance on the page (5.6E-306 points to an inch or more)";
 
-/// Which of the words of `snap` a command has beyond `zoom` and `view`.
+/// Which of the words of `snap` a command has beyond `zoom`, `scaling`, `view` and `guides_shown`.
 #[derive(Clone, Copy, Debug)]
 pub(in crate::cmd) struct Words {
     pub lock: bool,
@@ -42,7 +42,7 @@ pub(in crate::cmd) struct Words {
 }
 
 impl Words {
-    /// `zoom`, `scaling` and `view` only: a drop, a place, the ends of a new connector.
+    /// `zoom`, `scaling`, `view` and `guides_shown` only: a drop, a place, the ends of a new connector.
     pub const PLACE: Words = Words { lock: false, keep: false, radius: false, nudge: false, hovered: false };
     /// `connector.reconnect`: the end knows which shapes the pointer came near.
     pub const END: Words = Words { hovered: true, ..Words::PLACE };
@@ -55,7 +55,7 @@ impl Words {
 
     /// The words, in the order the docs give them.
     fn names(&self) -> Vec<&'static str> {
-        let mut names = vec!["zoom", "scaling", "view"];
+        let mut names = vec!["zoom", "scaling", "view", "guides_shown"];
         for (has, name) in [(self.lock, "lock"), (self.nudge, "nudge"), (self.keep, "keep"), (self.radius, "radius"), (self.hovered, "hovered")] {
             if has {
                 names.push(name);
@@ -64,7 +64,7 @@ impl Words {
         names
     }
 
-    /// "zoom, scaling and view", "zoom, scaling, view, lock and nudge".
+    /// "zoom, scaling, view and guides_shown", "zoom, scaling, view, guides_shown, lock and nudge".
     fn listed(&self) -> String {
         let names = self.names();
         match names.split_last() {
@@ -132,6 +132,20 @@ pub(in crate::cmd) fn hovered_word(v: Option<&Value>, cmd: &str, name: &str) -> 
     over.map(|list| Hovered::new(&list)).ok_or_else(refuse)
 }
 
+/// The `zoom` in `v`, a number above 0 that a snap takes ([`crate::snap::takes_zoom`]), under the parameter's name `name`.
+fn zoom_word(v: &Value, cmd: &str, name: &str) -> Result<f64> {
+    v.as_f64().filter(|z| crate::snap::takes_zoom(*z)).ok_or_else(|| bad(cmd, format!("`{name}` must be a number above 0, {ZOOM_WORDS}")))
+}
+
+/// The screen's points to a paper inch of the command `cmd`, for what is measured on the screen (how deep the band below a classifier list is): its own `zoom`, else the `zoom` of its
+/// `snap`, else 100 % ([`DEFAULT_ZOOM`]).
+pub(in crate::cmd) fn screen_zoom(p: &Value, ask: Option<Ask>, cmd: &str) -> Result<f64> {
+    match p.get("zoom") {
+        None | Some(Value::Null) => Ok(ask.map_or(DEFAULT_ZOOM, |a| a.zoom)),
+        Some(v) => zoom_word(v, cmd, "zoom"),
+    }
+}
+
 /// The display's `scaling` (device pixels to a screen point): a finite number above 0, or `None` (1, 100% display scaling) when it is left out.
 pub(in crate::cmd) fn scaling_word(v: Option<&Value>, cmd: &str, name: &str) -> Result<Option<f64>> {
     match v {
@@ -168,10 +182,7 @@ pub(in crate::cmd) fn parse(p: &Value, cmd: &str, words: Words) -> Result<Option
             let lock = lock_word(map.get("lock"), cmd, "snap.lock")?;
             let zoom = match map.get("zoom") {
                 None | Some(Value::Null) => DEFAULT_ZOOM,
-                Some(v) => v
-                    .as_f64()
-                    .filter(|z| crate::snap::takes_zoom(*z))
-                    .ok_or_else(|| bad(cmd, format!("`snap.zoom` must be a number above 0, {ZOOM_WORDS}")))?,
+                Some(v) => zoom_word(v, cmd, "snap.zoom")?,
             };
             let scaling = scaling_word(map.get("scaling"), cmd, "snap.scaling")?;
             let view = view_word(map.get("view"), cmd, "snap.view")?;
@@ -191,13 +202,32 @@ pub(in crate::cmd) fn parse(p: &Value, cmd: &str, words: Words) -> Result<Option
                 Some(_) => return Err(bad(cmd, "`snap.nudge` must be an object {tick}")),
             };
             let hovered = hovered_word(map.get("hovered"), cmd, "snap.hovered")?;
-            Ok(Some(Ask { zoom, scaling, lock, view, keep, ratio: None, radius, nudge, pressed: None, frame: None, hovered }))
+            let guides_shown = match map.get("guides_shown") {
+                None | Some(Value::Null) => None,
+                Some(shown) => Some(shown.as_bool().ok_or_else(|| bad(cmd, "`snap.guides_shown` must be true or false"))?),
+            };
+            Ok(Some(Ask {
+                zoom,
+                scaling,
+                lock,
+                view,
+                keep,
+                ratio: None,
+                radius,
+                nudge,
+                pressed: None,
+                frame: None,
+                hovered,
+                guides_shown,
+                drop: false,
+                line_end: false,
+            }))
         }
         Some(_) => Err(bad(cmd, "`snap` must be true, false, or an object {zoom}")),
     }
 }
 
-/// How far a press of an arrow key goes, `snapped` being what the snap said of it (`None` when the call asked for no snap): to the next place it can snap to, however
+/// How far a press of an arrow key goes, `snapped` being what the snap said of it (`None` when the call asked for no snap): to the next stop ahead, however
 /// far, and with nothing ahead (or with the Snap switch off, when the snap says nothing) one tick of the press. `shape.move` and `snap.at` both take it from here.
 pub(in crate::cmd) fn nudged(snapped: Option<&Snapped>, press: Nudge) -> (f64, f64) {
     let by = |d: f64| if press.axis == Axis::X { (d, 0.0) } else { (0.0, d) };
@@ -209,12 +239,14 @@ pub(in crate::cmd) fn nudged(snapped: Option<&Snapped>, press: Nudge) -> (f64, f
     }
 }
 
-/// The ruler's tick on `axis` at `zoom` on the page read `read`, in paper inches: how far an arrow key moves a shape when nothing is ahead. A page whose
-/// ruler has none gives the pitch of the grid drawn at `zoom` on a display of `scaling`, and a page with neither (or none) an eighth of an inch.
+/// The ruler's tick on `axis` at `zoom` on the page read `read`, in paper inches: how far an arrow key moves a shape when nothing is ahead, the smallest
+/// distance of two ticks the ruler draws. A page whose ruler has none gives the pitch of the grid drawn at `zoom` on a display of `scaling`, and a page with neither (or none) an eighth of an inch.
 pub(in crate::cmd) fn ruler_tick(read: Option<&SnapPage>, axis: Axis, zoom: f64, scaling: Option<f64>) -> f64 {
     let Some(snap_page) = read else { return 0.125 };
     let k = snap_page.k;
-    snap_page.grid.ruler(axis, k, zoom).or_else(|| snap_page.grid.grid(axis, k, zoom, scaling.unwrap_or(1.0))).map_or(0.125, |m| m.pitch)
+    let scaling = scaling.unwrap_or(1.0);
+    let ruler = snap_page.grid.ruler(axis, k, zoom, scaling).map(|m| m.pitch);
+    ruler.or_else(|| snap_page.grid.grid(axis, k, zoom, scaling).map(|m| m.pitch)).unwrap_or(0.125)
 }
 
 fn number(n: f64) -> Value {
@@ -268,7 +300,7 @@ pub(in crate::cmd) fn snapped_json(s: &Snapped) -> Value {
                 m.insert("axis".into(), json!(axis.name()));
                 m.insert("line".into(), number(h.line));
             }
-            // A line along no axis (a side of a turned shape's own, a slanted guide): told by its normal in degrees and its offset along it.
+            // A line along no axis (a side of a turned shape's own): told by its normal in degrees and its offset along it.
             if let Some(normal) = h.normal {
                 m.insert("normal".into(), number(normal.to_degrees()));
                 m.insert("line".into(), number(h.line));

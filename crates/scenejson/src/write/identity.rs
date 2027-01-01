@@ -11,6 +11,8 @@ use super::Draft;
 
 /// The largest seed, and the largest `versionNonce`.
 const MOST: u64 = (1 << 31) - 1;
+/// That largest seed as a number, exact in `f64`.
+const MOST_AS_F64: f64 = 2_147_483_647.0;
 
 /// A group of a [`super::Writer`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -21,6 +23,8 @@ pub struct Group(pub(super) usize);
 pub struct Kept {
     pub id: Option<String>,
     pub seed: Option<f64>,
+    /// The `SketchSeed` of a shape that shows a sketch: its seed where it keeps none from a scene, not checked yet either.
+    pub sketch: Option<f64>,
 }
 
 /// How an element is known in its scene.
@@ -39,9 +43,10 @@ pub(super) fn seed(n: u64) -> u64 {
     n % MOST + 1
 }
 /// The seed a drawing kept, when it is one the source editor could have written.
+#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a whole number from 1 to MOST after the range check and fraction check")]
 pub(super) fn kept_seed(seed: f64) -> Option<u64> {
     // The range first: the fraction of an infinity is no number.
-    ((1.0..=MOST as f64).contains(&seed) && seed.fract() == 0.).then_some(seed as u64)
+    ((1.0..=MOST_AS_F64).contains(&seed) && seed.fract() == 0.).then_some(seed as u64)
 }
 
 /// Every element and group named. A kept id of 1 to `most` bytes is given back to the first element in the order of the array that holds it. Every such id is known before a new one is drawn: a
@@ -60,7 +65,8 @@ pub(super) fn name(drafts: &[Draft], groups: &[Stream], most: usize) -> Named {
             let id = kept.cloned().unwrap_or_else(|| streams.new_id(draft.stream, &mut taken));
             let fresh = seed(streams.draw(draft.stream));
             let nonce = streams.draw(draft.stream) % (MOST + 1);
-            Known { id, seed: draft.kept.seed.and_then(kept_seed).unwrap_or(fresh), nonce }
+            let own = draft.kept.seed.and_then(kept_seed).or_else(|| draft.kept.sketch.and_then(kept_seed));
+            Known { id, seed: own.unwrap_or(fresh), nonce }
         })
         .collect();
     let groups = groups.iter().map(|stream| streams.new_id(*stream, &mut taken)).collect();

@@ -169,6 +169,74 @@ fn the_cap_and_the_compound_line_are_words_and_numbers_of_their_cells() {
     assert!(msg.contains("single, double, thick_thin, thin_thick or triple"), "{msg}");
 }
 
+/// The formula and value of the marks' color of shape `id`.
+fn marks(s: &Session, id: u32) -> (Option<String>, String) {
+    fv(&local(doc(s), id, "FillForegnd").expect("a local FillForegnd"))
+}
+
+fn accent() -> (Option<String>, String) {
+    (Some(r#"THEMEGUARD(THEMEVAL("AccentColor"))"#.to_owned()), "#c05046".to_owned())
+}
+
+#[test]
+fn a_switch_to_pattern_fill_gives_marks_that_can_be_told_from_the_ground() {
+    let (mut s, id) = session_with_rectangle();
+    run(&mut s, "shape.format", json!({"ids": [id], "fill": "#FFFFFF", "fill_background": "#FFFFFF"}));
+    let steps = s.history().unwrap().undo_len();
+    run(&mut s, "shape.format", json!({"ids": [id], "fill_pattern": 5}));
+    assert_eq!(marks(&s, id), accent(), "white marks on white take Accent 1 of the table, as a pick of the theme");
+    assert_eq!(number(&local(doc(&s), id, "FillPattern").unwrap()), 5.0);
+    assert_eq!(s.history().unwrap().undo_len(), steps + 1, "one undo step");
+}
+
+#[test]
+fn a_switch_to_pattern_fill_keeps_a_color_that_can_be_told_and_the_colors_a_call_names() {
+    let (mut s, id) = session_with_rectangle();
+    run(&mut s, "shape.format", json!({"ids": [id], "fill": "#1E6FD9", "fill_background": "#FFFFFF"}));
+    run(&mut s, "shape.format", json!({"ids": [id], "fill_pattern": 5}));
+    assert_eq!(marks(&s, id).1, "#1e6fd9", "blue can be told from white");
+    let (mut s, id) = session_with_rectangle();
+    run(&mut s, "shape.format", json!({"ids": [id], "fill": "#FFFFFF", "fill_background": "#FFFFFF", "fill_pattern": 5}));
+    assert_eq!(marks(&s, id).1, "#ffffff", "a call that names the fill color stays what it says");
+}
+
+#[test]
+fn another_pattern_of_a_shape_that_has_one_leaves_its_marks_alone() {
+    let (mut s, id) = session_with_rectangle();
+    run(&mut s, "shape.format", json!({"ids": [id], "fill": "#FFFFFF", "fill_background": "#FFFFFF", "fill_pattern": 5}));
+    run(&mut s, "shape.format", json!({"ids": [id], "fill_pattern": 7}));
+    assert_eq!(marks(&s, id).1, "#ffffff", "no switch: the shape has a pattern fill already");
+}
+
+#[test]
+fn accent_marks_that_cannot_be_told_give_way_to_the_dark_color_of_the_theme() {
+    let (mut s, id) = session_with_rectangle();
+    run(&mut s, "shape.format", json!({"ids": [id], "fill": "#C05046"}));
+    run(&mut s, "shape.format", json!({"ids": [id], "fill_pattern": 5, "fill_background": "#C05046"}));
+    let (formula, value) = marks(&s, id);
+    assert_eq!(value, "#000000", "Accent 1 cannot be told from itself: the text color of the table");
+    assert!(formula.is_some_and(|f| f.contains("THEMEVAL")), "as a pick of the theme");
+}
+
+#[test]
+fn a_switch_of_two_shapes_leaves_no_marks_that_nobody_sees() {
+    let (mut s, white) = session_with_rectangle();
+    let blue = drop_shape(&mut s, "rectangle", 6.0, 4.0);
+    run(&mut s, "shape.format", json!({"ids": [white], "fill": "#FFFFFF", "fill_background": "#FFFFFF"}));
+    run(&mut s, "shape.format", json!({"ids": [blue], "fill": "#1E6FD9", "fill_background": "#FFFFFF"}));
+    run(&mut s, "shape.format", json!({"ids": [white, blue], "fill_pattern": 5}));
+    assert_eq!(marks(&s, white), accent());
+    assert_eq!(marks(&s, blue), accent(), "one color for all the shapes the call names");
+}
+
+#[test]
+fn white_marks_over_the_black_ground_of_a_new_rectangle_can_be_told_and_stay() {
+    let (mut s, id) = session_with_rectangle();
+    run(&mut s, "shape.format", json!({"ids": [id], "fill": "#FFFFFF"}));
+    run(&mut s, "shape.format", json!({"ids": [id], "fill_pattern": 5}));
+    assert_eq!(marks(&s, id).1, "#ffffff", "the color between the marks is the style's black");
+}
+
 // ---- gradients ---------------------------------------------------------------------------------------------------------------
 
 fn red_to_blue() -> Value {
@@ -207,7 +275,7 @@ fn a_linear_gradient_runs_from_its_first_stop_to_its_last_at_its_angle() {
 #[test]
 fn a_gradient_angle_a_hair_below_zero_is_written_as_zero_and_not_as_minus_zero() {
     // The angle in radians is rounded to nine places before the test for 0, so an angle below 0 by less than half a billionth of a radian is not
-    // written as -0 (gaps F39).
+    // written as -0, which a proof of the rounding found.
     let (mut s, id) = session_with_rectangle();
     run(&mut s, "shape.gradient", json!({"ids": [id], "kind": "linear", "angle": -1.0e-10, "stops": red_to_blue()}));
     assert_eq!(fv(&local(doc(&s), id, "FillGradientAngle").unwrap()), (None, "0".to_owned()));
@@ -266,7 +334,7 @@ fn a_gradient_refuses_the_wrong_number_of_stops_and_bad_values_in_words() {
     assert!(many.contains("from 2 to 10 stops") && many.contains("11"), "{many}");
     let bad_colour =
         refused(&mut s, "shape.gradient", json!({"ids": [id], "stops": [{"position": 0, "color": "red"}, {"position": 1, "color": "#000000"}]}));
-    assert!(bad_colour.contains("stop 0") && bad_colour.contains("colour"), "{bad_colour}");
+    assert!(bad_colour.contains("stop 0") && bad_colour.contains("must be a color"), "{bad_colour}");
     let bad_at = refused(
         &mut s,
         "shape.gradient",
@@ -292,7 +360,8 @@ fn the_layouts_are_the_numbers_of_the_cell_by_its_table() {
         ("linear", None, 0),
         ("radial", Some("center"), 3),
         ("radial", Some("top_left"), 7),
-        ("radial", Some("bottom"), 4),
+        ("radial", Some("bottom"), 5),
+        ("radial", Some("top"), 4),
         ("rectangular", Some("top_left"), 12),
         ("rectangular", Some("bottom_right"), 8),
         ("rectangular", None, 10),
@@ -463,7 +532,7 @@ fn a_shadow_is_refused_in_words_outside_its_ranges() {
         ("size", json!("big"), "must be a number"),
         ("blur", json!(true), "must be a number"),
         ("transparency", json!(120), "from 0 to 100 percent"),
-        ("color", json!("black"), "colour"),
+        ("color", json!("black"), "must be a color"),
         ("preset", json!("everywhere"), "bottom_right"),
         ("on", json!("yes"), "true or false"),
     ] {
@@ -557,7 +626,7 @@ fn the_variant_styles_are_the_first_to_fourth_style_of_the_pages_variant() {
 #[test]
 fn a_quick_style_of_a_place_at_the_end_of_the_whole_numbers_is_refused_in_words() {
     // `QuickStyle::at` and `variant` ask whether the place is one of the gallery's before they work the style's numbers out, so a column or a variant
-    // near the largest whole number is refused in words rather than overflowing (gaps F39).
+    // near the largest whole number is refused in words rather than overflowing, which a proof found it did.
     let (mut s, id) = themed_session();
     let msg = refused(&mut s, "shape.quick_style", json!({"ids": [id], "row": 1, "column": u32::MAX}));
     assert!(msg.contains("from 1 to 6") && msg.contains("from 1 to 7"), "{msg}");

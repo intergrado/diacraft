@@ -208,13 +208,13 @@ fn a_group_named_many_times_is_walked_once() {
 
 #[test]
 fn what_a_command_looks_at_is_charged_to_one_budget_whatever_it_keeps() {
-    // 150 groups, each inside the one before and each holding 100 shapes of its own, all named: every group is walked down to the bottom, a million
-    // shapes looked at for about 15,000 kept. The budget refuses it as `Failed`, and nothing changes.
+    // 180 groups, each inside the one before and each holding 300 shapes of its own, all named: every group is walked down to the bottom, almost five million
+    // shapes looked at for about 54,000 kept, past the budget of four pages of shapes. The command is refused as `Failed`, and nothing changes.
     let mut inner: Option<ShapeBuilder> = None;
-    for level in (0..150_u32).rev() {
-        let mut group = ShapeBuilder::new(1 + level * 101).group();
-        for leaf in 1..=100 {
-            group = group.child(ShapeBuilder::new(2 + level * 101 + (leaf - 1)));
+    for level in (0..180_u32).rev() {
+        let mut group = ShapeBuilder::new(1 + level * 301).group();
+        for leaf in 1..=300 {
+            group = group.child(ShapeBuilder::new(2 + level * 301 + (leaf - 1)));
         }
         if let Some(below) = inner.take() {
             group = group.child(below);
@@ -229,7 +229,7 @@ fn what_a_command_looks_at_is_charged_to_one_budget_whatever_it_keeps() {
         Ok(())
     })
     .unwrap();
-    let ids: Vec<u32> = (0..150_u32).map(|level| 1 + level * 101).collect();
+    let ids: Vec<u32> = (0..180_u32).map(|level| 1 + level * 301).collect();
     let before = snapshot(&s);
     let e = s.execute("shape.format", &json!({"ids": ids, "fill": "#336699"})).unwrap_err();
     assert!(matches!(e, diacraft_engine::EngineError::Failed { .. }), "{e:?}");
@@ -237,12 +237,12 @@ fn what_a_command_looks_at_is_charged_to_one_budget_whatever_it_keeps() {
     assert_eq!(snapshot(&s), before);
     // The same groups named once each, the outermost, are fine: the walk is of what it holds, once.
     let r = run(&mut s, "shape.format", json!({"ids": [1], "fill": "#336699"}));
-    assert_eq!(r["formatted"], 15_000);
+    assert_eq!(r["formatted"], 54_000);
 }
 
 #[test]
-fn the_formatting_of_a_group_is_its_first_member_even_when_the_group_is_larger_than_a_command_formats() {
-    // 25,000 members, past the 20,000 `shape.format` takes: the query goes down to the first member and answers, and 4,096 names cost 4,096 steps down.
+fn the_formatting_of_a_group_is_its_first_member_however_many_the_group_holds() {
+    // 25,000 members, past what `shape.format` once took: the query goes down to the first member and answers, and 4,096 names cost 4,096 steps down.
     let mut s = session_with_group(25_000);
     diacraft_calc::work::reset();
     let r = run(&mut s, "shape.formatting", json!({"ids": vec![1; 4_096]}));
@@ -255,9 +255,6 @@ fn the_formatting_of_a_group_is_its_first_member_even_when_the_group_is_larger_t
     assert_eq!(r["shapes"][0]["id"], 1, "the answer is for the shape named, whatever member it was read from");
     // Counted, not timed: a read works nothing out.
     assert_eq!((diacraft_calc::work::commits(), diacraft_calc::work::steps()), (0, 0), "a read recalculates nothing");
-    // The command that writes is still limited to what it formats.
-    let before = snapshot(&s);
-    let e = s.execute("shape.format", &json!({"ids": [1], "fill": "#336699"})).unwrap_err();
-    assert!(e.to_string().contains("more than"), "{e}");
-    assert_eq!(snapshot(&s), before);
+    // The command that writes takes every one of them.
+    assert_eq!(run(&mut s, "shape.format", json!({"ids": [1], "fill": "#336699"}))["formatted"], 25_000);
 }

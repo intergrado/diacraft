@@ -1,5 +1,11 @@
-//! The menu items of a dimension (of S-R7): Set As Page Default, Revert To Page Default and
-//! Reset Text Position. The masters' figures and `User` rows are the family's (`family_drawing_aids/dims.rs`), which reads [`UNITS`] here.
+//! The menu items of a dimension: Set As Page Default and Revert To Page Default ([`page_default`]) and
+//! Reset Text Position; and the drag of the handle that sets the distance of the lines of a baseline ([`control_drag_writes`], S-R10). The masters' figures and `User` rows are the family's (`family_drawing_aids/dims.rs`), which reads [`UNITS`] here.
+
+#[cfg(feature = "stencil-tables")]
+pub(in crate::stencil) mod form;
+pub(crate) mod page_default;
+
+pub(in crate::stencil) use page_default::{REVERT_TO_PAGE_DEFAULT, SET_PAGE_DEFAULT};
 
 use std::sync::Arc;
 
@@ -7,7 +13,9 @@ use diacraft_doc::{Cell, CellAddr, Document, Owner, Resolver, RowKey, ShapeRef, 
 
 use crate::draw::actions::Handler;
 use crate::draw::{Problem, Reader, settle_pages};
-use crate::stencil::{number_text, stencil_of_guid};
+#[cfg(feature = "stencil-tables")]
+use crate::stencil::family_general::figure::Path;
+use crate::stencil::{known_master, number_text};
 
 /// The items of the Units row, in order (M10); the index of an item is the unit the text formulas read.
 pub(in crate::stencil) const UNITS: &str =
@@ -16,16 +24,37 @@ pub(in crate::stencil) const UNITS: &str =
 /// The unit DiaCraft adds for a foot page's own units: feet with decimal inches.
 pub(in crate::stencil) const FEET_DECIMAL_INCHES: u8 = 10;
 
-pub(in crate::stencil) const SET_PAGE_DEFAULT: Handler = Handler { key: "set_as_page_default", word: "set_as_page_default", run: set_page_default };
+/// The `User` row of a baseline that holds how far its lines stand apart.
+pub(in crate::stencil) const LINE_STEP: &str = "LineStep";
 
-pub(in crate::stencil) const REVERT_TO_PAGE_DEFAULT: Handler =
-    Handler { key: "revert_to_page_default", word: "revert_to_page_default", run: revert_to_page_default };
+/// The dimensions whose fifth handle is the height of their second line, a [`LINE_STEP`] above the fourth.
+const BASELINES: [&str; 4] = [
+    "dimensioning-architectural.horizontal-baseline",
+    "dimensioning-architectural.vertical-baseline",
+    "dimensioning-engineering.horizontal-baseline",
+    "dimensioning-engineering.vertical-baseline",
+];
+
+/// The two multi-ordinates, whose first three handles are further ends as those of a baseline are.
+const MULTI_ORDINATES: [&str; 2] = ["dimensioning-engineering.ordinate-multi-horizontal", "dimensioning-engineering.ordinate-multi-vertical"];
+
+/// The handles of a set of dimensions that its tile shows past its end, one after the other.
+const PAST_THE_END: [(&str, &str); 2] = [("Controls.Row_1", "Width*1.25"), ("Controls.Row_2", "Width*1.5")];
 
 pub(in crate::stencil) const RESET_TEXT_POSITION: Handler =
     Handler { key: "reset_text_position", word: "reset_text_position", run: reset_text_position };
 
-fn number(n: f64) -> Cell {
-    Cell::constant(Value::from_text(&number_text(n)))
+/// `path`, an extension line of a dimension, hidden while Extension Lines is `other_alone` (the choice that leaves the other line alone) or Neither (S-R9).
+/// A value that is none of the four choices shows both lines. The family's figures and the frames of the uneven dimensions (`store/own_frames/uneven.rs`) both draw with it.
+#[cfg(feature = "stencil-tables")]
+pub(in crate::stencil) fn extension_line(path: Path, other_alone: &str) -> Path {
+    path.hidden_when(format!("OR(STRSAME(Prop.ExtensionLines,\"{other_alone}\"),STRSAME(Prop.ExtensionLines,\"Neither\"))"))
+}
+
+/// The cells that are set on the shape of the master `id` for the picture of its tile, and their formulas; none for most. **A set of dimensions has one line after its drop**, or one
+/// leader, and its tile would be that of the single dimension: it shows the set with two of its handles past its end, as three.
+pub fn tile_cells(id: &str) -> &'static [(&'static str, &'static str)] {
+    if BASELINES.contains(&id) || MULTI_ORDINATES.contains(&id) { &PAST_THE_END } else { &[] }
 }
 
 fn formula(text: &str) -> Cell {
@@ -36,15 +65,9 @@ fn missing(id: u32, page: u32) -> Problem {
     Problem::bad(format!("shape {id} is not on page {page}"))
 }
 
-/// Where shape `id` of `page` is, and the stencil of its master.
-fn read(doc: &Document, page: u32, id: u32) -> Result<(ShapeRef, Option<&'static str>), Problem> {
-    let at = doc.find_shape(Owner::Page(page), id).ok_or_else(|| missing(id, page))?;
-    let stencil = doc
-        .shape(&at)
-        .and_then(|s| s.master)
-        .and_then(|m| doc.master(m))
-        .and_then(|m| m.raw.get("BaseID").or(m.unique_id.as_deref()).and_then(stencil_of_guid));
-    Ok((at, stencil))
+/// The id of the built-in master of the shape at `at`.
+fn master_of(doc: &Document, at: &ShapeRef) -> Option<&'static str> {
+    doc.shape(at).and_then(|shape| shape.master).and_then(|master| known_master(doc.master(master)?)).map(|(_, spec)| spec.id)
 }
 
 /// The value of a cell of a sheet, as it is held or inherited.
@@ -60,116 +83,55 @@ fn user_number(doc: &Document, sheet: &SheetRef, row: &str) -> f64 {
     Reader::new(doc).addr_number(sheet, &CellAddr::in_row("User", None, RowKey::name(row), "Value"))
 }
 
-/// The page rows a shape of `stencil` reads.
-fn prefix_of(stencil: Option<&str>) -> &'static str {
-    if stencil == Some("dimensioning-architectural") { "DimArch" } else { "DimEng" }
-}
-
-/// Set As Page Default: the shape's unit, precision and unit display become the page's for its stencil.
-fn set_page_default(doc: &mut Document, page: u32, id: u32) -> Result<(), Problem> {
-    let (at, stencil) = read(doc, page, id)?;
-    let sheet = SheetRef::Shape(at);
-    let prefix = prefix_of(stencil);
-    let chosen = user_number(doc, &sheet, "UnitIndex");
-    // The page's own unit where the shape takes it: its drawing unit, as the shape reads it.
-    let unit = if chosen > 0.0 { chosen } else { page_drawing_unit(doc, page) };
-    let precision = prop_text(doc, &sheet, "Precision");
-    let show = user_number(doc, &sheet, "ShowUnit");
-    let before = doc.clone();
-    let slot = doc.pages.iter().position(|p| p.id == page).ok_or_else(|| Problem::bad(format!("there is no page {page}")))?;
-    let target = doc.pages.get_mut(slot).ok_or_else(|| Problem::failed("the page went away"))?;
-    let sheet = Arc::make_mut(&mut Arc::make_mut(target).sheet);
-    for (row, cell) in
-        [("Units", number(unit)), ("Precision", Cell::constant(Value::from_text(&precision)).with_unit("STR")), ("ShowUnits", number(show))]
-    {
-        sheet
-            .set_cell(&CellAddr::in_row("User", None, RowKey::name(&format!("{prefix}{row}")), "Value"), cell)
-            .map_err(|e| Problem::failed(e.to_string()))?;
+/// The writes of a drag of the handle of the second line's height on a baseline, as a `sheet.set_cells` request; `None` for any other handle. The step takes the drag and the
+/// handle keeps its formula, so the handle and all lines still go with the first line afterwards. The formula says the same to a program that reads `SETATREFEXPR`.
+pub(super) fn control_drag_writes(master: &str, doc: &Document, page: u32, id: u32, row: &str, (_, up): (f64, f64)) -> Option<serde_json::Value> {
+    if row != "Row_5" || !BASELINES.contains(&master) {
+        return None;
     }
-    settle_pages(doc, &before)?;
-    super::fields::refresh_page(doc, page);
-    Ok(())
-}
-
-/// The index of the drawing unit of `page` in the list of [`UNITS`].
-fn page_drawing_unit(doc: &Document, page: u32) -> f64 {
-    let unit =
-        doc.page(page).and_then(|p| p.sheet.cell("DrawingScale").and_then(|c| c.unit.as_deref().map(str::to_ascii_uppercase))).unwrap_or_default();
-    match unit.as_str() {
-        "FT" | "F_I" => f64::from(FEET_DECIMAL_INCHES),
-        "MI" => 5.0,
-        "MM" => 6.0,
-        "CM" => 7.0,
-        "M" => 8.0,
-        "KM" => 9.0,
-        _ => 3.0,
-    }
-}
-
-/// Revert To Page Default: the page's precision and unit display become the shape's, unless its Units names a unit of its own that is not the page's default: that
-/// dimension keeps its rows. The Units row is never written.
-fn revert_to_page_default(doc: &mut Document, page: u32, id: u32) -> Result<(), Problem> {
-    let (at, stencil) = read(doc, page, id)?;
-    let sheet = SheetRef::Shape(at.clone());
-    let prefix = prefix_of(stencil);
-    let Some(page_sheet) = doc.page(page).map(|p| SheetRef::Page(p.id)) else { return Err(Problem::bad(format!("there is no page {page}"))) };
+    let sheet = SheetRef::Shape(doc.find_shape(Owner::Page(page), id)?);
     let reader = Reader::new(doc);
-    let row = |name: &str| CellAddr::in_row("User", None, RowKey::name(&format!("{prefix}{name}")), "Value");
-    if !reader.is_set(&page_sheet, &row("Units")) {
-        // No default of the stencil on the page: nothing to take.
-        return Ok(());
+    // A drawing may hold the master of an earlier release, which has no such row.
+    if !reader.is_set(&sheet, &CellAddr::in_row("User", None, RowKey::name(LINE_STEP), "Value")) {
+        return None;
     }
-    let unit = reader.addr_number(&page_sheet, &row("Units"));
-    let precision = held(doc, &page_sheet, &row("Precision")).map(|v| v.text().to_owned()).unwrap_or_else(|| "0.00".to_owned());
-    let show = reader.addr_number(&page_sheet, &row("ShowUnits"));
-    let items: Vec<&str> = UNITS.split(';').collect();
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        clippy::cast_precision_loss,
-        reason = "the UNITS row lists ten items, and the unit is checked from 1 below its length before it indexes them"
-    )]
-    let unit_item = if unit >= 1.0 && unit < items.len() as f64 { items.get(unit as usize).copied().unwrap_or(items[0]) } else { items[0] };
-    let own_units = prop_text(doc, &sheet, "Units");
-    if !own_units.is_empty() && own_units != items[0] && own_units != unit_item {
-        // An explicit unit of its own: its text stays as it is.
-        return Ok(());
-    }
-    let writes = [("Precision", precision), ("UnitsDisplay", if show > 0.0 { "Show Units".to_owned() } else { "Don't Show Units".to_owned() })];
-    let before = doc.clone();
-    let mut changed = false;
-    let now: Vec<String> = writes.iter().map(|(name, _)| prop_text(doc, &sheet, name)).collect();
-    {
-        let shape = crate::draw::shape_mut(doc, page, &at.path).ok_or_else(|| missing(id, page))?;
-        for ((name, text), was) in writes.into_iter().zip(now) {
-            let addr = CellAddr::in_row("Property", None, RowKey::name(name), "Value");
-            let same = was == text;
-            if !same {
-                Arc::make_mut(&mut shape.sheet)
-                    .set_cell(&addr, Cell::constant(Value::from_text(&text)).with_unit("STR"))
-                    .map_err(|e| Problem::failed(e.to_string()))?;
-                changed = true;
-            }
-        }
-    }
-    if changed {
-        settle_pages(doc, &before)?;
-        super::fields::refresh_page(doc, page);
-    }
-    Ok(())
+    let height = |row: &str| reader.addr_number(&sheet, &CellAddr::in_row("Control", None, RowKey::name(row), "Y"));
+    let step = height(row) + up - height("Row_4");
+    let write = serde_json::json!({"page": page, "id": id, "cell": format!("User.{LINE_STEP}"), "formula": format!("{} in", number_text(step))});
+    step.is_finite().then(|| serde_json::json!({"writes": [write]}))
 }
 
-/// Reset Text Position: the text handle back to its place over the middle of the dimension line.
+/// The formula of a cell of a sheet, as it is held or inherited.
+fn formula_of(doc: &Document, sheet: &SheetRef, addr: &CellAddr) -> Option<String> {
+    Resolver::new(doc).resolve(sheet, addr)?.formula.cell?.formula.text().map(str::to_owned)
+}
+
+/// The handle that the number of a dimension stands at: the one its text block reads. A master of an earlier release reads none, and its second handle is meant.
+fn text_handle(doc: &Document, sheet: &SheetRef) -> Option<String> {
+    formula_of(doc, sheet, &CellAddr::direct("TxtPinX"))?.strip_prefix("Controls.").map(str::to_owned)
+}
+
+/// Reset Text Position: the text handle back to its place, which the master says: the shape's own cells for it go. In a drawing of an earlier release, over the middle of the dimension line.
 fn reset_text_position(doc: &mut Document, page: u32, id: u32) -> Result<(), Problem> {
-    let (at, _) = read(doc, page, id)?;
+    let at = doc.find_shape(Owner::Page(page), id).ok_or_else(|| missing(id, page))?;
+    let handle = text_handle(doc, &SheetRef::Shape(at.clone()));
     let before = doc.clone();
     {
         let shape = crate::draw::shape_mut(doc, page, &at.path).ok_or_else(|| missing(id, page))?;
+        let has_master = shape.master.is_some();
         let sheet = Arc::make_mut(&mut shape.sheet);
-        for (cell, text) in [("X", "Width*0.5"), ("Y", "Controls.Row_1.Y")] {
-            sheet
-                .set_cell(&CellAddr::in_row("Control", None, RowKey::name("Row_2"), cell), formula(text).with_unit("IN"))
-                .map_err(|e| Problem::failed(e.to_string()))?;
+        let of = |row: &str, cell: &str| CellAddr::in_row("Control", None, RowKey::name(row), cell);
+        match handle.filter(|_| has_master) {
+            Some(row) => {
+                for cell in ["X", "Y"] {
+                    sheet.remove_cell(&of(&row, cell));
+                }
+            }
+            None => {
+                for (cell, text) in [("X", "Width*0.5"), ("Y", "Controls.Row_1.Y")] {
+                    sheet.set_cell(&of("Row_2", cell), formula(text).with_unit("IN")).map_err(|e| Problem::failed(e.to_string()))?;
+                }
+            }
         }
     }
     settle_pages(doc, &before)

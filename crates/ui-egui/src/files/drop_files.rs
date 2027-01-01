@@ -1,10 +1,10 @@
 //! A file dropped on the window or the browser page, and the control channel's
 //! `window.dropFiles`, which does what a drop does.
 //!
-//! **The bytes decide** (`diacraft_engine::drop_kind`): a file `file.open` opens as a drawing opens, with its unsaved-changes question; a picture `insert.picture` takes is placed on the page in view,
-//! selected, one undo step, and asks nothing; any other file is refused in `file.open`'s words. A drop on the browser page puts the picture's middle at the point it was let go, held to the page; a drop
-//! on the desktop gives the program no point, and the picture goes to the middle of the part of the page the window shows. Every picture of a drop of several files is placed, and a drawing among them
-//! opens in its turn. A drop with no drawing open is an open.
+//! **The bytes decide** (`diacraft_engine::drop_kind`): a file `file.open` opens as a drawing opens in a tab of its own, and one that is open already goes to its tab; a picture `insert.picture` takes is
+//! placed on the page in view, selected, one undo step; any other file is refused in `file.open`'s words. Nothing is asked. A drop on the browser page puts the picture's middle at the point it was let go, held to the page; a drop
+//! on the desktop gives the program no point, and the picture goes to the middle of the part of the page the window shows. Every picture of a drop of several files is placed, and each drawing among them
+//! opens in its turn, in the order dropped. A drop with no drawing open is an open.
 
 use std::path::{Path, PathBuf};
 
@@ -15,6 +15,7 @@ use serde_json::{Map, Value, json};
 use crate::answer::id_of;
 use crate::app::DiacraftApp;
 use crate::canvas::view::View;
+use crate::files::file_open::OpenKind;
 use crate::files::save::Then;
 
 /// The most files one `window.dropFiles` takes, and one drop on the browser page.
@@ -25,7 +26,7 @@ pub const MAX_DROP_FILES: usize = 8;
 pub(crate) enum Dropped {
     /// A picture on a page, the shape selected.
     Placed { page: u32, id: u32 },
-    /// A drawing that is opened or, for a person's drop with unsaved changes, asked about.
+    /// A drawing that is opened: for a person's drop its reading has begun.
     Opened,
     /// Left, with the words of why.
     Refused(String),
@@ -50,7 +51,8 @@ impl DiacraftApp {
         Ok((page, id))
     }
 
-    /// Takes one dropped file. With a `ctx` it is a person's drop, asked about unsaved changes before a drawing replaces theirs; without one it is a program's, which opens no dialog.
+    /// Takes one dropped file. With a `ctx` it is a person's drop, whose drawing is read beside the window's thread; without one it is a program's, whose drawing is open when
+    /// this returns.
     pub(crate) fn drop_file(&mut self, ctx: Option<&Context>, path: &Path, at: Option<Pos2>) -> Dropped {
         let kind = if self.session().document().is_none() { Ok(DropKind::Open) } else { drop_kind(path) };
         match kind {
@@ -58,19 +60,15 @@ impl DiacraftApp {
                 Ok((page, id)) => Dropped::Placed { page, id },
                 Err(e) => Dropped::Refused(e.to_string()),
             },
-            // The open says what is wrong with a file that is none: a person's drop goes to it (with its question about unsaved changes), and a file that could not be looked at too.
+            // The open says what is wrong with a file that is none: a person's drop goes to it, and a file that could not be looked at too.
             other => match (ctx, other) {
                 (Some(ctx), _) => {
                     self.ask_then(ctx, Then::Open(path.to_path_buf()));
                     Dropped::Opened
                 }
-                // A program's drop opens no dialog.
-                (None, Ok(_)) => match path.to_str() {
-                    Some(path) => match self.execute("file.open", &json!({ "path": path })) {
-                        Ok(_) => Dropped::Opened,
-                        Err(e) => Dropped::Refused(e.to_string()),
-                    },
-                    None => Dropped::Refused("the name of the file is not text".to_owned()),
+                (None, Ok(_)) => match self.open_in_a_tab_now(path, OpenKind::Open { edit_template: false }) {
+                    Ok(_) => Dropped::Opened,
+                    Err(e) => Dropped::Refused(e.to_string()),
                 },
                 (None, Err(e)) => Dropped::Refused(e.to_string()),
             },
@@ -82,7 +80,7 @@ impl DiacraftApp {
         let done = self.drop_file(Some(ctx), path, at);
         match &done {
             Dropped::Placed { .. } => self.say_picture_note(),
-            Dropped::Refused(words) => self.set_notice(words),
+            Dropped::Refused(words) => self.set_notice(&crate::commands::refusal::said_words(words)),
             Dropped::Opened => {}
         }
         done

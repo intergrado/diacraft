@@ -96,7 +96,8 @@ fn hexadecimal_pairs_are_channels() {
 fn the_six_sectors_of_the_hue_give_the_primaries_and_the_mixes() {
     let sixths = [[255, 0, 0], [255, 255, 0], [0, 255, 0], [0, 255, 255], [0, 0, 255], [255, 0, 255], [255, 0, 0]];
     for (place, wanted) in sixths.into_iter().enumerate() {
-        assert_eq!(hsv_to_rgb(place as f64 / 6.0, 1.0, 1.0), wanted, "{place} sixths");
+        let share = f64::from(u32::try_from(place).unwrap_or(u32::MAX)) / 6.0;
+        assert_eq!(hsv_to_rgb(share, 1.0, 1.0), wanted, "{place} sixths");
     }
     assert_eq!(hsv_to_rgb(0.3, 0.0, 0.5), [128, 128, 128]);
 }

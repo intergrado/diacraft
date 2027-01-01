@@ -21,6 +21,13 @@ pub trait UrlData {
     }
 }
 
+/// Whether `url` names a file by reference (`file:///.file/id=...`) and not by its path. The macOS file manager may give such a URL. It names the file only until the computer starts
+/// again or the volume is mounted again, and no other program reads it as a path.
+pub fn is_reference(url: &[u8]) -> bool {
+    const HEAD: &[u8] = b"file:///.file/id=";
+    url.get(..HEAD.len()).is_some_and(|head| head.eq_ignore_ascii_case(HEAD))
+}
+
 /// Why a list of more items than are asked is refused.
 fn too_many() -> ClipboardError {
     ClipboardError::Failed(format!("the list holds more than {MAX_FILE_URLS} items"))

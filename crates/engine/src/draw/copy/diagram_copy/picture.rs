@@ -8,6 +8,8 @@ use base64::engine::general_purpose::STANDARD;
 use diacraft_doc::Media;
 use diacraft_mxfile::write::encode_component;
 
+use crate::picture_standin::{Budget, SAVE, starview_png};
+
 /// The most bytes one attribute holds (W-R12), and what is left of it for the other keys of the style that holds the picture.
 const MAX_ATTRIBUTE: usize = 32 * 1024 * 1024;
 const ROOM: usize = 4 * 1024;
@@ -17,24 +19,35 @@ pub(super) struct Pictures<'d> {
     total: usize,
     used: usize,
     made: HashMap<(&'d str, &'d [u8]), Option<Arc<str>>>,
+    /// What the PNGs made of StarView metafiles may still take.
+    drawn: Budget,
 }
 
 impl<'d> Pictures<'d> {
     /// Pictures that together hold at most `total` bytes of addresses.
     pub(super) fn new(total: usize) -> Pictures<'d> {
-        Pictures { total, used: 0, made: HashMap::new() }
+        Pictures { total, used: 0, made: HashMap::new(), drawn: Budget::new(SAVE) }
     }
 
     /// The address of `media`, counted against the budget, or `None` for a picture of a kind the file does not hold, too large for one attribute, or past the budget.
     pub(super) fn address(&mut self, media: &'d Media) -> Option<Arc<str>> {
         let key = (&*media.content_type, &*media.bytes);
-        let made = self.made.entry(key).or_insert_with(|| address(&media.content_type, &media.bytes).map(Arc::from)).clone()?;
+        let drawn = &mut self.drawn;
+        let made = self.made.entry(key).or_insert_with(|| held(media, drawn).map(Arc::from)).clone()?;
         let used = self.used.saturating_add(made.len());
         if used > self.total {
             return None;
         }
         self.used = used;
         Some(made)
+    }
+}
+
+/// The address of `media`: a StarView metafile, which the file holds in no form, goes as a PNG of it.
+fn held(media: &Media, budget: &mut Budget) -> Option<String> {
+    match starview_png(media, budget) {
+        Some((png, _)) => address("image/png", &png),
+        None => address(&media.content_type, &media.bytes),
     }
 }
 

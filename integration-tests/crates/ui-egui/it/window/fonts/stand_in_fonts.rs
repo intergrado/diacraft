@@ -26,6 +26,22 @@ use crate::files::fixture::{placed, rectangle};
 use crate::files::saving::ctrl_shift;
 use crate::support::{Rest, TempDir, Window, call, controlled, controlled_with, send};
 
+/// One test for each part of the walk over the blank drawing and the built-in templates, and the list of the parts that have one.
+macro_rules! parts {
+    ($($name:ident: $part:expr,)*) => {
+        $(
+            #[test]
+            fn $name() {
+                no_font_said_of_new_drawings($part);
+            }
+        )*
+
+        const TESTED_PARTS: &[usize] = &[$($part),*];
+    };
+}
+
+/// The number of parts the walk is split in, so that each test is short.
+const PARTS: usize = 24;
 /// The lines of the list behind the status bar's mark of the window's drawing, after the picture of full quality has arrived.
 fn findings_of(w: &mut Window, tx: &Sender<ControlRequest>) -> Vec<String> {
     w.rest();
@@ -110,34 +126,61 @@ fn fonts_said_of_a_new_drawing(dir: &TempDir, template: Option<&str>, ext: &str)
     said
 }
 
-/// The routes of [`fonts_said_of_a_new_drawing`] for every built-in template and the blank drawing, saved first as `ext`.
-fn no_font_said_of_new_drawings_saved_as(ext: &str) {
+/// The new drawings of the part `part`: each of the blank one (`None`) and the built-in templates, with each of the three formats it is saved in first.
+fn new_drawings(part: usize) -> Vec<(Option<&'static str>, &'static str)> {
+    let templates = diacraft_engine::template::templates().iter().map(|t| Some(t.id));
+    let drawings = std::iter::once(None).chain(templates);
+    drawings.flat_map(|id| ["vsdx", "odg", "diacraft"].map(|ext| (id, ext))).skip(part).step_by(PARTS).collect()
+}
+
+/// The routes of [`fonts_said_of_a_new_drawing`] for the drawings of the part `part`: **a new drawing, blank or from any built-in template, saved as a VSDX file, an `.odg` or a `.diacraft` file,
+/// opened again and saved as each format, names no font** on faces without Arial. The findings of the new and the reopened drawing hold no stand-in for the font table's unused row, and no save
+/// card says a font is missing.
+fn no_font_said_of_new_drawings(part: usize) {
     faces_without_arial();
-    let dir = TempDir::new(&format!("default-font-{ext}"));
-    let mut ids: Vec<Option<&str>> = vec![None];
-    ids.extend(diacraft_engine::template::templates().iter().map(|t| Some(t.id)));
-    assert!(ids.len() >= 14, "the blank drawing and the shipped templates: {ids:?}");
-    let said: Vec<String> = ids.iter().flat_map(|id| fonts_said_of_a_new_drawing(&dir, *id, ext)).collect();
+    let dir = TempDir::new(&format!("default-font-{part}"));
+    let said: Vec<String> = new_drawings(part).into_iter().flat_map(|(id, ext)| fonts_said_of_a_new_drawing(&dir, id, ext)).collect();
     assert!(said.is_empty(), "a drawing DiaCraft made, unmodified, names a font: {said:#?}");
 }
 
-/// **A new drawing, blank or from any built-in template, saved as a VSDX file, opened again and saved as each format, names no font** on faces without Arial: the findings of
-/// the new and the reopened drawing hold no stand-in for the font table's unused row, and no save card says a font is missing.
-#[test]
-fn a_new_drawing_saved_as_a_vsdx_file_and_reopened_on_faces_without_arial_names_no_font() {
-    no_font_said_of_new_drawings_saved_as("vsdx");
+parts! {
+    a_new_drawing_saved_and_reopened_on_faces_without_arial_names_no_font_part_1: 0,
+    a_new_drawing_saved_and_reopened_on_faces_without_arial_names_no_font_part_2: 1,
+    a_new_drawing_saved_and_reopened_on_faces_without_arial_names_no_font_part_3: 2,
+    a_new_drawing_saved_and_reopened_on_faces_without_arial_names_no_font_part_4: 3,
+    a_new_drawing_saved_and_reopened_on_faces_without_arial_names_no_font_part_5: 4,
+    a_new_drawing_saved_and_reopened_on_faces_without_arial_names_no_font_part_6: 5,
+    a_new_drawing_saved_and_reopened_on_faces_without_arial_names_no_font_part_7: 6,
+    a_new_drawing_saved_and_reopened_on_faces_without_arial_names_no_font_part_8: 7,
+    a_new_drawing_saved_and_reopened_on_faces_without_arial_names_no_font_part_9: 8,
+    a_new_drawing_saved_and_reopened_on_faces_without_arial_names_no_font_part_10: 9,
+    a_new_drawing_saved_and_reopened_on_faces_without_arial_names_no_font_part_11: 10,
+    a_new_drawing_saved_and_reopened_on_faces_without_arial_names_no_font_part_12: 11,
+    a_new_drawing_saved_and_reopened_on_faces_without_arial_names_no_font_part_13: 12,
+    a_new_drawing_saved_and_reopened_on_faces_without_arial_names_no_font_part_14: 13,
+    a_new_drawing_saved_and_reopened_on_faces_without_arial_names_no_font_part_15: 14,
+    a_new_drawing_saved_and_reopened_on_faces_without_arial_names_no_font_part_16: 15,
+    a_new_drawing_saved_and_reopened_on_faces_without_arial_names_no_font_part_17: 16,
+    a_new_drawing_saved_and_reopened_on_faces_without_arial_names_no_font_part_18: 17,
+    a_new_drawing_saved_and_reopened_on_faces_without_arial_names_no_font_part_19: 18,
+    a_new_drawing_saved_and_reopened_on_faces_without_arial_names_no_font_part_20: 19,
+    a_new_drawing_saved_and_reopened_on_faces_without_arial_names_no_font_part_21: 20,
+    a_new_drawing_saved_and_reopened_on_faces_without_arial_names_no_font_part_22: 21,
+    a_new_drawing_saved_and_reopened_on_faces_without_arial_names_no_font_part_23: 22,
+    a_new_drawing_saved_and_reopened_on_faces_without_arial_names_no_font_part_24: 23,
 }
 
-/// As above for a new drawing saved first as an `.odg`.
+/// The parts together are the blank drawing and every built-in template in each of the three formats, each once, and every part has its test.
 #[test]
-fn a_new_drawing_saved_as_an_odg_and_reopened_on_faces_without_arial_names_no_font() {
-    no_font_said_of_new_drawings_saved_as("odg");
-}
-
-/// As above for a new drawing saved first as `.diacraft`.
-#[test]
-fn a_new_drawing_saved_as_diacraft_and_reopened_on_faces_without_arial_names_no_font() {
-    no_font_said_of_new_drawings_saved_as("diacraft");
+fn the_parts_hold_every_new_drawing_in_every_format_once() {
+    assert_eq!(TESTED_PARTS, (0..PARTS).collect::<Vec<_>>(), "a test for each part of the walk");
+    let mut held: Vec<_> = (0..PARTS).flat_map(new_drawings).collect();
+    let walked = held.len();
+    held.sort_unstable();
+    held.dedup();
+    assert_eq!(held.len(), walked, "no drawing twice");
+    assert_eq!(walked, 3 * (diacraft_engine::template::templates().len() + 1));
+    assert!(held.contains(&(None, "odg")), "the blank drawing among them");
 }
 
 /// The words of the findings line for text blocks set in `face` that the machine lacks, up to the face that drew them.

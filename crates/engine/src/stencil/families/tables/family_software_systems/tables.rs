@@ -224,7 +224,7 @@ static FORM_DATA: [FieldDef; 1] = [FieldDef {
 static FORM_DRESS: Dress = Dress { data: &FORM_DATA, ..Dress::NONE };
 pub(in crate::stencil) static FORM: More = More { dress: Some(&FORM_DRESS), ..More::NONE };
 
-static GATEWAY_DATA: [FieldDef; 1] = [FieldDef { row: "Description", label: "Description", kind: FieldKind::String, value: "0.0000", prompt: "" }];
+static GATEWAY_DATA: [FieldDef; 1] = [FieldDef { row: "Description", label: "Description", kind: FieldKind::String, value: "", prompt: "" }];
 static GATEWAY_DRESS: Dress = Dress { data: &GATEWAY_DATA, ..Dress::NONE };
 pub(in crate::stencil) static GATEWAY: More = More { dress: Some(&GATEWAY_DRESS), ..More::NONE };
 

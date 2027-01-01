@@ -11,3 +11,8 @@ pub(in crate::stencil) fn joining_ties(spec: &MasterSpec) -> Option<Vec<&'static
 pub(in crate::stencil) fn owns(id: &str) -> bool {
     super::tables::NAMES.iter().any(|(own, _)| *own == id)
 }
+
+/// Whether `id` is one of the doors and bays of Warehouse - Shipping and Receiving that have no height, as their specs give them: a gap in a wall band.
+pub(in crate::stencil) fn no_height(id: &str) -> bool {
+    super::finish::NO_HEIGHT.contains(&id)
+}

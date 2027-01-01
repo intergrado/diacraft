@@ -27,7 +27,17 @@ pub(super) fn rooms(doc: &Document, page: u32, ids: &[u32], style: Style) -> Res
 /// The lanes of connectors `ids` as the routes take them. `straight_bends` bends a straight connector at its lane (`relayout::Request::straight_bends`).
 pub(super) fn kept(ids: &[u32], lanes: Vec<Lane>, straight_bends: bool) -> Lanes {
     let lanes: HashMap<u32, Lane> = ids.iter().copied().zip(lanes).filter(|(_, lane)| !lane.corners.is_empty()).collect();
-    Lanes { lanes, bend_straight: straight_bends }
+    Lanes { lanes, bend_straight: straight_bends, ..Lanes::default() }
+}
+
+/// The connectors of `ids`, whose two shapes `edges` gives in the same order, that another of them joins too, whichever way it points.
+pub(super) fn shared(ids: &[u32], edges: &[(u32, u32)]) -> HashSet<u32> {
+    let pair = |&(a, b): &(u32, u32)| (a.min(b), a.max(b));
+    let mut count: HashMap<(u32, u32), usize> = HashMap::new();
+    for edge in edges {
+        *count.entry(pair(edge)).or_default() += 1;
+    }
+    ids.iter().zip(edges).filter(|(_, edge)| count.get(&pair(edge)).is_some_and(|&n| n > 1)).map(|(&id, _)| id).collect()
 }
 
 #[cfg(test)]

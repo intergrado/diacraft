@@ -75,3 +75,26 @@ fn underline_keeps_the_bold_pair_of_a_style() {
     apply(&mut doc, TextFormat { underline: Some(false), ..TextFormat::default() });
     assert_eq!(style_of(&doc), 17.0, "underline off clears bit 4 and keeps bits 1 and 16");
 }
+
+#[test]
+fn the_cells_of_a_line_that_each_call_is_to_write() {
+    use super::line_cells;
+    let (on, off) = (Some(true), Some(false));
+    // Whether the double cell is on, the single key, the double key: the single cell and the double cell to write.
+    for (doubled, single, double, want) in [
+        (false, None, None, (None, None)),
+        (true, None, None, (None, None)),
+        (false, on, None, (on, off)),
+        (true, on, None, (on, off)),
+        (false, None, on, (off, on)),
+        (true, None, on, (off, on)),
+        (false, off, None, (off, None)),
+        (true, off, None, (None, None)),
+        (false, None, off, (None, off)),
+        (true, None, off, (off, off)),
+        (false, off, off, (off, off)),
+        (true, off, off, (off, off)),
+    ] {
+        assert_eq!(line_cells(doubled, single, double), want, "doubled {doubled}, {single:?}, {double:?}");
+    }
+}

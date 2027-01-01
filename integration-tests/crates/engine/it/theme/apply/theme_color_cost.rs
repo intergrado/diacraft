@@ -11,7 +11,7 @@ use crate::draw::shapes::edit_cost::{CONNECTORS, big_page, steps_of_the_whole_pa
 use crate::{check_session, run, snapshot};
 
 /// The most shape ids a command takes (`cmd/params.rs`).
-const MAX_IDS: usize = diacraft_engine::draw::MAX_SHAPES_NAMED;
+const MAX_IDS: usize = 5_000;
 
 fn counted(s: &mut Session, id: &str, params: Value) -> (Value, u64, u64) {
     diacraft_calc::work::reset();
@@ -232,24 +232,17 @@ fn a_theme_colour_on_a_selection_follows_the_theme_in_one_pass_and_costs_what_a_
 }
 
 #[test]
-fn a_theme_colour_on_a_group_of_more_shapes_than_the_cap_is_refused_in_words_before_any_pass_is_made() {
-    // One group named by one id holds 15,000 members: past the cap of a theme colour, under the cap of the shapes a command formats.
-    let (mut s, _) = themed_page_of(15_001, true);
+fn a_theme_colour_on_a_group_of_more_shapes_than_a_command_once_took_follows_in_one_pass() {
+    // One group named by one id holds 15,000 members: past what a colour of the theme was once put on.
     for (what, id, params) in [
         ("a fill", "shape.format", json!({"ids": [50], "fill": "theme:accent2"})),
         ("a text colour", "text.format", json!({"ids": [50], "color": "theme:accent2"})),
     ] {
-        diacraft_engine::theme::reset_follow_work();
-        let e = s.execute(id, &params).unwrap_err().to_string();
-        assert!(e.contains("at most 10000 shapes at a time") && e.contains("apply the theme"), "{what}: {e}");
-        assert_eq!(diacraft_engine::theme::follow_work(), diacraft_engine::theme::FollowWork::default(), "{what}: no pass was made");
+        let (mut s, _) = themed_page_of(15_001, true);
+        let (_, _, work) = followed(&mut s, id, params);
+        assert_eq!(work.page_walks, 0, "{what}: the shapes named are not found by a walk each: {work:?}");
+        assert!(work.shapes_planned >= 15_000 && work.shapes_planned <= 15_002, "{what}: each shape is planned once: {work:?}");
     }
-    // A plain colour on the same group is not held to the cap of a colour of the theme.
-    run(&mut s, "shape.format", json!({"ids": [50], "fill": "#336699"}));
-    // A group of 100,000 members: past the cap of the shapes a command formats at all, a refusal in words.
-    let (mut big, _) = themed_page_of(100_001, true);
-    let e = big.execute("shape.format", &json!({"ids": [50], "fill": "theme:accent2"})).unwrap_err().to_string();
-    assert!(e.contains("more than"), "{e}");
 }
 
 // ---- one walk of the page for the shapes a command names -------------------------------------------------------------------------

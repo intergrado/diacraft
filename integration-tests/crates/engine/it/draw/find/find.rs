@@ -380,7 +380,7 @@ fn replace_all_replaces_every_match_of_the_page_as_one_undo_step_and_keeps_the_r
     assert_eq!(parts(&s, 1, 1), ["cp0", "\"Bye world\"", "cp1", "\" Bye\""], "each run keeps its marker and its characters outside the match");
     assert_eq!(chars(&s, 2, 1), "hello again, Hello", "the other page is not touched");
     assert_eq!(s.history().unwrap().undo_len(), steps + 1, "one undo step for all of it");
-    assert_eq!(s.history().unwrap().next_undo_label(), Some("Replace All"));
+    assert_eq!(s.history().unwrap().next_undo_label(), Some("Replace"));
     run(&mut s, "edit.undo", json!({}));
     assert_eq!(chars(&s, 1, 1), "Hello world Hello");
     run(&mut s, "edit.redo", json!({}));
@@ -692,7 +692,7 @@ fn replace_all_replaces_what_the_instances_of_a_page_show_as_one_undo_step() {
     assert_eq!((own(&s, 1, 5), own(&s, 2, 1)), (None, None), "no match, and another page: nothing is written");
     assert_eq!(doc(&s).masters, before.masters);
     assert_eq!(found(&mut s, json!({"what": "shared", "scope": "all"})), ["2/1 text 0-6"]);
-    assert_eq!((s.history().unwrap().undo_len(), s.history().unwrap().next_undo_label()), (steps + 1, Some("Replace All")));
+    assert_eq!((s.history().unwrap().undo_len(), s.history().unwrap().next_undo_label()), (steps + 1, Some("Replace")));
     run(&mut s, "edit.undo", json!({}));
     assert_eq!(*doc(&s), before);
     assert_eq!(check_session(&s), Ok(()));

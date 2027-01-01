@@ -1,4 +1,4 @@
-//! Pieces of drawing the stencils share: a box, a line along a one-dimensional master, a dimension's lines and an arrowhead. Every place is a share of the box or a formula, so that a
+//! Pieces of drawing the stencils share: a box, a line along a one-dimensional master and an arrowhead. Every place is a share of the box or a formula, so that a
 //! resize reshapes the figure (the fixed lengths follow the drop factor).
 
 use super::build::Figure;
@@ -23,38 +23,17 @@ pub(super) fn arrowhead(fig: &mut Figure, x: &str, y: &str, dx: f64) {
     fig.pen.path(Path::from(f(back.clone()), f(up)).line(f(x), f(y)).line(f(back), f(down)).open());
 }
 
-/// A dimension's lines on a one-dimensional master (M18): two extension lines at its ends, from its line to its height, and the dimension line between them at the place of its first
-/// handle, with an arrowhead at each end.
-pub(super) fn dimension_line(fig: &mut Figure) {
-    let at = if fig.pen.facts.handles.is_empty() { "Height".to_owned() } else { "Controls.Row_1.Y".to_owned() };
-    fig.pen.path(Path::from(w(0.0), h(0.0)).line(w(0.0), f(at.clone())).open());
-    fig.pen.path(Path::from(w(1.0), h(0.0)).line(w(1.0), f(at.clone())).open());
-    fig.pen.path(Path::from(w(0.0), f(at.clone())).line(w(1.0), f(at.clone())).open());
-    arrowhead(fig, "0", &at, -1.0);
-    arrowhead(fig, "Width", &at, 1.0);
+/// A stroke through `points`, each a place along the line of the ends and one across it, on a master that drops in the box of its run.
+pub(super) fn run_stroke(points: &[(&str, &str)]) -> Path {
+    let mut points = points.iter().map(|(along, across)| link_frame::on_line(along, across));
+    let (x, y) = points.next().unwrap_or_default();
+    points.fold(Path::from(f(x), f(y)), |path, (x, y)| path.line(f(x), f(y))).open()
 }
 
-/// [`dimension_line`] of a master that drops in the box of its run: the same lines and arrowheads, laid along the line of its ends.
-pub(super) fn run_dimension_line(fig: &mut Figure) {
-    let at = if fig.pen.facts.handles.is_empty() { "Height".to_owned() } else { "Controls.Row_1.Y".to_owned() };
-    let place = |along: &str, across: &str| {
-        let (x, y) = link_frame::on_line(along, across);
-        (f(x), f(y))
-    };
-    let stroke = |fig: &mut Figure, points: &[(&str, &str)]| {
-        let mut points = points.iter().map(|(along, across)| place(along, across));
-        if let Some((x, y)) = points.next() {
-            fig.pen.path(points.fold(Path::from(x, y), |path, (x, y)| path.line(x, y)).open());
-        }
-    };
-    let long = link_frame::LONG;
-    stroke(fig, &[("0", "0"), ("0", &at)]);
-    stroke(fig, &[(long, "0"), (long, &at)]);
-    stroke(fig, &[("0", &at), (long, &at)]);
+/// An open arrowhead with its point at `tip` and its back at `back` along the line of the ends, `at` across it, on a master that drops in the box of its run.
+pub(super) fn run_arrowhead(tip: &str, back: &str, at: &str) -> Path {
     let (up, down) = (format!("{at}+{}", mm(0.6)), format!("{at}-{}", mm(0.6)));
-    let (near, far) = (mm(2.0), format!("{long}-{}", mm(2.0)));
-    stroke(fig, &[(&near, &up), ("0", &at), (&near, &down)]);
-    stroke(fig, &[(&far, &up), (long, &at), (&far, &down)]);
+    run_stroke(&[(back, &up), (tip, at), (back, &down)])
 }
 
 /// What a master draws where its stencil's drawing gives it nothing of its own: its line, or its box.

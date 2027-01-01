@@ -31,7 +31,7 @@ impl Tables {
     pub(crate) fn of_master(&self, id: &str) -> Option<(&'static StencilScale, Option<&'static MasterScale>)> {
         let (stencil, local) = split_id(id)?;
         let row = self.row(stencil)?;
-        Some((row, row.master(local)))
+        Some((row, row.master_in(stencil, local)))
     }
 }
 

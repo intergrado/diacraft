@@ -3,7 +3,7 @@ use diacraft_scenejson::{Limits, read};
 #[test]
 fn empty_scene_uses_native_defaults() {
     let r = read(&encoded(&[]), &Limits::default()).unwrap();
-    assert_eq!(r.doc, diacraft_doc::Document::new_blank());
+    assert_eq!(r.doc, blank_scene_drawing());
 }
 #[test]
 fn element_budget_is_charged_before_deleted_record_is_skipped() {

@@ -596,23 +596,29 @@ fn any_reader() -> crate::propagate::affected::Reader {
     (diacraft_doc::SheetRef::Document, diacraft_doc::CellAddr::direct("PinX"))
 }
 
-/// `walk_ord` and `connect_ord`: for **every** pair of numbers, the place of a formula in the walk of the page is its number in the low half and phase 0, the
-/// place of an end of a `Connect` row is its number in the low half and phase 1 (`Entry::phase` says so), and so **every `Connect` row's entry sorts after every formula's**,
-/// whatever the two numbers. Each place is one number for one input, so no two formulas, and no two ends, share one.
+/// `walk_ord`, `inherited_ord` and `connect_ord`: for **every** three numbers, the place of a formula that a sheet holds comes before the place of one that it takes from its master, both are in
+/// phase 0, and the place of an end of a `Connect` row is in phase 1 (`Entry::phase` says so) with its number in the low half, so that **every `Connect` row's entry sorts after every
+/// formula's**, whatever the numbers. A number under the first place of the inherited formulas (2^31, more than a page of any size holds) is kept, so no two such formulas share a place, and no two
+/// ends do; a number past it stays in its own part of the order.
 #[kani::proof]
 fn a_connect_rows_place_is_after_every_formulas_and_keeps_its_number() {
     use crate::propagate::index::built::connect_ord;
-    use crate::propagate::index::{Entry, walk_ord};
-    let (a, b): (u32, u32) = (kani::any(), kani::any());
-    let (w, c) = (walk_ord(a), connect_ord(b));
-    assert!(w >> 32 == 0 && w as u32 == a);
-    assert!(c >> 32 == 1 && c as u32 == b);
-    assert!(w < c);
-    assert!(Entry::new(w, any_reader()).phase() == 0);
-    assert!(Entry::new(c, any_reader()).phase() == 1);
-    let other: u32 = kani::any();
-    assert!((walk_ord(other) == w) == (other == a) && (connect_ord(other) == c) == (other == b));
-    kani::cover!((a == u32::MAX) & (b == 0), "the last formula of the walk before the first end");
+    use crate::propagate::index::{Entry, inherited_ord, walk_ord};
+    let (a, n, b): (u32, usize, u32) = (kani::any(), kani::any(), kani::any());
+    let first = inherited_ord(0);
+    let (w, i, c) = (walk_ord(a), inherited_ord(n), connect_ord(b));
+    assert!(w < first && first <= i && i < c);
+    assert!(Entry::new(w, any_reader()).phase() == 0 && Entry::new(i, any_reader()).phase() == 0);
+    assert!(Entry::new(c, any_reader()).phase() == 1 && c as u32 == b);
+    let (is_kept, is_kept_too) = (u64::from(a) < first, (n as u64) < first);
+    assert!(!is_kept || w == u64::from(a));
+    assert!(!is_kept_too || i == first + n as u64);
+    let (other, more): (u32, usize) = (kani::any(), kani::any());
+    assert!((connect_ord(other) == c) == (other == b));
+    assert!(!is_kept || u64::from(other) >= first || (walk_ord(other) == w) == (other == a));
+    assert!(!is_kept_too || more as u64 >= first || (inherited_ord(more) == i) == (more == n));
+    kani::cover!(!is_kept & (n == 0) & (b == 0), "a number past every page's, before the first inherited formula and the first end");
+    kani::cover!(is_kept & is_kept_too, "numbers that a page can hold");
 }
 
 /// Any zero to sixteen bytes. Sixteen decimal digits fit exactly in u64; the scanner

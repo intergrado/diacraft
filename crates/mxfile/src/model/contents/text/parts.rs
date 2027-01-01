@@ -28,6 +28,12 @@ impl Parts {
         self.list.push(part);
     }
 
+    /// Words that are not shown: a part of their own, between the characters that are.
+    pub(super) fn hidden(&mut self, words: &str) {
+        self.flush();
+        self.list.push(TextPart::Hidden(Arc::from(words)));
+    }
+
     pub(super) fn field(&mut self, ix: u32, shown: &str) {
         self.flush();
         self.list.push(TextPart::Fld { ix, text: Arc::from(shown) });

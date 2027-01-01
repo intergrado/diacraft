@@ -264,8 +264,7 @@ fn a_panic_on_every_frame_does_not_spin() {
     assert!(delay <= std::time::Duration::from_millis(200), "{delay:?}");
 }
 
-/// The window starts in the light theme whatever the desktop prefers, and the dark theme is kept as a token set that a command
-/// switches to.
+/// With nothing chosen the window follows the desktop's colors, and is light where the platform reports none, as here; the dark theme is a token set that a command switches to.
 #[test]
 fn the_window_is_light_by_default_and_keeps_a_dark_theme() {
     let mut window = crate::support::drawing_window([1000.0, 600.0]);
@@ -323,12 +322,10 @@ fn shortcuts_run_their_commands_when_the_commands_can_run() {
     let zoom = window.state().zoom();
     key(&mut window, egui::Key::Equals, ctrl);
     assert!(window.state().zoom() > zoom * 1.2, "Ctrl+= zoomed in");
-    // The drawing has an edit that is not saved (the page it added, then took back and brought again): Ctrl+N asks before it replaces it.
+    // The drawing has an edit that is not saved (the page it added, then took back and brought again): Ctrl+N leaves it open in its tab.
     key(&mut window, egui::Key::N, ctrl);
-    assert!(window.state().prompt_open());
-    assert_eq!(pages(&window), 2, "and has not replaced it yet");
-    window.get_by_label("Don't Save").click();
-    window.rest();
+    assert!(!window.state().prompt_open());
     window.get_by_label("Drawing2 - DiaCraft");
+    assert!(window.state().session_numbered(1).is_some_and(|first| first.is_dirty() && first.document().unwrap().pages.len() == 2));
     assert_eq!(pages(&window), 1, "Ctrl+N made a new drawing");
 }

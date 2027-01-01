@@ -20,7 +20,7 @@ const DATA_CALENDAR_01: [FieldDef; 5] = [
         prompt: "",
     },
     FieldDef { row: "Year", label: "Year", kind: FieldKind::Number, value: "2026", prompt: "" },
-    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "0", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" },
     FieldDef { row: "StartDate", label: "Start date", kind: FieldKind::String, value: "46327", prompt: "" },
     FieldDef { row: "EndDate", label: "End date", kind: FieldKind::String, value: "46356", prompt: "" },
 ];
@@ -51,7 +51,7 @@ static CAT_CALENDAR_01: Catalog = Catalog {
 const DATA_CALENDAR_02: [FieldDef; 3] = [
     FieldDef { row: "StartDate", label: "Start date", kind: FieldKind::Date, value: "", prompt: "" },
     FieldDef { row: "EndDate", label: "End date", kind: FieldKind::Date, value: "", prompt: "" },
-    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "0", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" },
 ];
 static DRESS_CALENDAR_02: Dress = Dress { data: &DATA_CALENDAR_02, ..Dress::NONE };
 static MORE_CALENDAR_02: More = More { dress: Some(&DRESS_CALENDAR_02), hidden: false, brings: &[] };
@@ -80,7 +80,7 @@ static CAT_CALENDAR_02: Catalog = Catalog {
 const DATA_CALENDAR_03: [FieldDef; 3] = [
     FieldDef { row: "StartDate", label: "Start date", kind: FieldKind::Date, value: "", prompt: "" },
     FieldDef { row: "EndDate", label: "End date", kind: FieldKind::Date, value: "", prompt: "" },
-    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "0", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" },
 ];
 static DRESS_CALENDAR_03: Dress = Dress { data: &DATA_CALENDAR_03, ..Dress::NONE };
 static MORE_CALENDAR_03: More = More { dress: Some(&DRESS_CALENDAR_03), hidden: false, brings: &[] };
@@ -189,7 +189,7 @@ static CAT_CALENDAR_05: Catalog = Catalog {
 };
 const DATA_CALENDAR_06: [FieldDef; 2] = [
     FieldDef { row: "Date", label: "Date", kind: FieldKind::Date, value: "", prompt: "" },
-    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "0", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" },
 ];
 static DRESS_CALENDAR_06: Dress = Dress { data: &DATA_CALENDAR_06, ..Dress::NONE };
 static MORE_CALENDAR_06: More = More { dress: Some(&DRESS_CALENDAR_06), hidden: false, brings: &[] };
@@ -243,7 +243,7 @@ const DATA_CALENDAR_08: [FieldDef; 5] = [
     FieldDef { row: "EndDate", label: "End date", kind: FieldKind::Date, value: "", prompt: "" },
     FieldDef { row: "Subject", label: "Subject", kind: FieldKind::String, value: "Event", prompt: "" },
     FieldDef { row: "Location", label: "Location", kind: FieldKind::String, value: "", prompt: "" },
-    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "0", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" },
 ];
 static DRESS_CALENDAR_08: Dress = Dress { data: &DATA_CALENDAR_08, ..Dress::NONE };
 static MORE_CALENDAR_08: More = More { dress: Some(&DRESS_CALENDAR_08), hidden: false, brings: &[] };
@@ -972,7 +972,7 @@ static CAT_GANTT_03: Catalog = Catalog {
     pattern: None,
 };
 const DATA_GANTT_04: [FieldDef; 21] = [
-    FieldDef { row: "Name", label: "Name", kind: FieldKind::String, value: "0", prompt: "" },
+    FieldDef { row: "Name", label: "Name", kind: FieldKind::String, value: "", prompt: "" },
     FieldDef { row: "StartDate", label: "Start Date", kind: FieldKind::Date, value: "", prompt: "" },
     FieldDef { row: "EndDate", label: "End Date", kind: FieldKind::Date, value: "", prompt: "" },
     FieldDef { row: "Duration", label: "Duration", kind: FieldKind::String, value: "1", prompt: "" },
@@ -1035,7 +1035,7 @@ static CAT_GANTT_04: Catalog = Catalog {
     pattern: None,
 };
 const DATA_GANTT_05: [FieldDef; 21] = [
-    FieldDef { row: "Name", label: "Name", kind: FieldKind::String, value: "0", prompt: "" },
+    FieldDef { row: "Name", label: "Name", kind: FieldKind::String, value: "", prompt: "" },
     FieldDef { row: "StartDate", label: "Start Date", kind: FieldKind::Date, value: "", prompt: "" },
     FieldDef { row: "EndDate", label: "End Date", kind: FieldKind::Date, value: "", prompt: "" },
     FieldDef { row: "Duration", label: "Duration", kind: FieldKind::String, value: "1", prompt: "" },
@@ -1498,7 +1498,7 @@ static CAT_TIMELINE_01: Catalog = Catalog {
     data: &DATA_TIMELINE_01,
     actions: &[
         ActionRow::new("ConfigureTimeline", "Configure Timeline...").does(Behaviour::Open(Dialog::Own("timeline"))),
-        ActionRow::new("ChangeDateTimeFormats", "Change Date/Time Formats..."),
+        ActionRow::new("ChangeDateTimeFormats", "Change Date/Time Formats...").does(Behaviour::Open(Dialog::Own("timeline"))),
         ActionRow::new("TimelineType", "Timeline Type"),
         ActionRow::new("Block", "Block").checked().does(Behaviour::Choose { cell: Local::Prop("TimelineType"), value: Literal::Text("Block") }),
         ActionRow::new("Line", "Line").does(Behaviour::Choose { cell: Local::Prop("TimelineType"), value: Literal::Text("Line") }),
@@ -1543,6 +1543,7 @@ static CAT_TIMELINE_01: Catalog = Catalog {
         UserRow { name: "TimeScale", value: UserValue::Formula("5") },
         UserRow { name: "BeginWeek", value: UserValue::Formula("0") },
         UserRow { name: "FiscalStart", value: UserValue::Formula("1") },
+        UserRow { name: "DateFormat", value: UserValue::Text("d MMM yyyy") },
     ],
     layers: &[],
     points: Points::Observed(0),
@@ -1575,7 +1576,7 @@ static CAT_TIMELINE_02: Catalog = Catalog {
     data: &DATA_TIMELINE_02,
     actions: &[
         ActionRow::new("ConfigureTimeline", "Configure Timeline...").does(Behaviour::Open(Dialog::Own("timeline"))),
-        ActionRow::new("ChangeDateTimeFormats", "Change Date/Time Formats..."),
+        ActionRow::new("ChangeDateTimeFormats", "Change Date/Time Formats...").does(Behaviour::Open(Dialog::Own("timeline"))),
         ActionRow::new("TimelineType", "Timeline Type"),
         ActionRow::new("Block", "Block").does(Behaviour::Choose { cell: Local::Prop("TimelineType"), value: Literal::Text("Block") }),
         ActionRow::new("Line", "Line").checked().does(Behaviour::Choose { cell: Local::Prop("TimelineType"), value: Literal::Text("Line") }),
@@ -1624,6 +1625,7 @@ static CAT_TIMELINE_02: Catalog = Catalog {
         UserRow { name: "TimeScale", value: UserValue::Formula("5") },
         UserRow { name: "BeginWeek", value: UserValue::Formula("0") },
         UserRow { name: "FiscalStart", value: UserValue::Formula("1") },
+        UserRow { name: "DateFormat", value: UserValue::Text("d MMM yyyy") },
     ],
     layers: &[],
     points: Points::Observed(0),
@@ -1656,7 +1658,7 @@ static CAT_TIMELINE_03: Catalog = Catalog {
     data: &DATA_TIMELINE_03,
     actions: &[
         ActionRow::new("ConfigureTimeline", "Configure Timeline...").does(Behaviour::Open(Dialog::Own("timeline"))),
-        ActionRow::new("ChangeDateTimeFormats", "Change Date/Time Formats..."),
+        ActionRow::new("ChangeDateTimeFormats", "Change Date/Time Formats...").does(Behaviour::Open(Dialog::Own("timeline"))),
         ActionRow::new("TimelineType", "Timeline Type"),
         ActionRow::new("Block", "Block").does(Behaviour::Choose { cell: Local::Prop("TimelineType"), value: Literal::Text("Block") }),
         ActionRow::new("Line", "Line").does(Behaviour::Choose { cell: Local::Prop("TimelineType"), value: Literal::Text("Line") }),
@@ -1703,6 +1705,7 @@ static CAT_TIMELINE_03: Catalog = Catalog {
         UserRow { name: "TimeScale", value: UserValue::Formula("5") },
         UserRow { name: "BeginWeek", value: UserValue::Formula("0") },
         UserRow { name: "FiscalStart", value: UserValue::Formula("1") },
+        UserRow { name: "DateFormat", value: UserValue::Text("d MMM yyyy") },
     ],
     layers: &[],
     points: Points::Observed(0),
@@ -1735,7 +1738,7 @@ static CAT_TIMELINE_04: Catalog = Catalog {
     data: &DATA_TIMELINE_04,
     actions: &[
         ActionRow::new("ConfigureTimeline", "Configure Timeline...").does(Behaviour::Open(Dialog::Own("timeline"))),
-        ActionRow::new("ChangeDateTimeFormats", "Change Date/Time Formats..."),
+        ActionRow::new("ChangeDateTimeFormats", "Change Date/Time Formats...").does(Behaviour::Open(Dialog::Own("timeline"))),
         ActionRow::new("TimelineType", "Timeline Type"),
         ActionRow::new("Block", "Block").checked().does(Behaviour::Choose { cell: Local::Prop("TimelineType"), value: Literal::Text("Block") }),
         ActionRow::new("Line", "Line").does(Behaviour::Choose { cell: Local::Prop("TimelineType"), value: Literal::Text("Line") }),
@@ -1780,6 +1783,7 @@ static CAT_TIMELINE_04: Catalog = Catalog {
         UserRow { name: "TimeScale", value: UserValue::Formula("5") },
         UserRow { name: "BeginWeek", value: UserValue::Formula("0") },
         UserRow { name: "FiscalStart", value: UserValue::Formula("1") },
+        UserRow { name: "DateFormat", value: UserValue::Text("d MMM yyyy") },
     ],
     layers: &[],
     points: Points::Observed(0),
@@ -1812,7 +1816,7 @@ static CAT_TIMELINE_05: Catalog = Catalog {
     data: &DATA_TIMELINE_05,
     actions: &[
         ActionRow::new("ConfigureTimeline", "Configure Timeline...").does(Behaviour::Open(Dialog::Own("timeline"))),
-        ActionRow::new("ChangeDateTimeFormats", "Change Date/Time Formats..."),
+        ActionRow::new("ChangeDateTimeFormats", "Change Date/Time Formats...").does(Behaviour::Open(Dialog::Own("timeline"))),
         ActionRow::new("TimelineType", "Timeline Type"),
         ActionRow::new("Block", "Block").does(Behaviour::Choose { cell: Local::Prop("TimelineType"), value: Literal::Text("Block") }),
         ActionRow::new("Line", "Line").does(Behaviour::Choose { cell: Local::Prop("TimelineType"), value: Literal::Text("Line") }),
@@ -1857,6 +1861,7 @@ static CAT_TIMELINE_05: Catalog = Catalog {
         UserRow { name: "TimeScale", value: UserValue::Formula("5") },
         UserRow { name: "BeginWeek", value: UserValue::Formula("0") },
         UserRow { name: "FiscalStart", value: UserValue::Formula("1") },
+        UserRow { name: "DateFormat", value: UserValue::Text("d MMM yyyy") },
     ],
     layers: &[],
     points: Points::Observed(0),
@@ -1889,7 +1894,7 @@ static CAT_TIMELINE_06: Catalog = Catalog {
     data: &DATA_TIMELINE_06,
     actions: &[
         ActionRow::new("ConfigureTimeline", "Configure Timeline...").does(Behaviour::Open(Dialog::Own("timeline"))),
-        ActionRow::new("ChangeDateTimeFormats", "Change Date/Time Formats..."),
+        ActionRow::new("ChangeDateTimeFormats", "Change Date/Time Formats...").does(Behaviour::Open(Dialog::Own("timeline"))),
         ActionRow::new("TimelineType", "Timeline Type"),
         ActionRow::new("Block", "Block").does(Behaviour::Choose { cell: Local::Prop("TimelineType"), value: Literal::Text("Block") }),
         ActionRow::new("Line", "Line").does(Behaviour::Choose { cell: Local::Prop("TimelineType"), value: Literal::Text("Line") }),
@@ -1935,6 +1940,7 @@ static CAT_TIMELINE_06: Catalog = Catalog {
         UserRow { name: "TimeScale", value: UserValue::Formula("5") },
         UserRow { name: "BeginWeek", value: UserValue::Formula("0") },
         UserRow { name: "FiscalStart", value: UserValue::Formula("1") },
+        UserRow { name: "DateFormat", value: UserValue::Text("d MMM yyyy") },
     ],
     layers: &[],
     points: Points::Observed(0),
@@ -1980,8 +1986,13 @@ static CAT_TIMELINE_07: Catalog = Catalog {
         ActionRow::new("ShowDate", "Show Date").checked().does(Behaviour::Toggle { cell: Local::User("ShowDate") }),
         ActionRow::new("ShowDescription", "Show Description").checked().does(Behaviour::Toggle { cell: Local::User("ShowDescription") }),
         ActionRow::new("Position", "Position"),
-        ActionRow::new("AutomaticMilestonePosition", "Automatic Milestone Position").disabled(),
-        ActionRow::new("MiddleMilestonePosition", "Middle Milestone Position").checked().disabled(),
+        ActionRow::new("AutomaticMilestonePosition", "Automatic Milestone Position")
+            .disabled()
+            .does(Behaviour::Choose { cell: Local::User("MilestonePosition"), value: Literal::Number(0.0) }),
+        ActionRow::new("MiddleMilestonePosition", "Middle Milestone Position")
+            .checked()
+            .disabled()
+            .does(Behaviour::Choose { cell: Local::User("MilestonePosition"), value: Literal::Number(1.0) }),
         ActionRow::new("AutomaticCaptionPosition", "Automatic Caption Position")
             .checked()
             .does(Behaviour::Choose { cell: Local::User("CaptionManual"), value: Literal::Number(0.0) }),
@@ -1997,6 +2008,7 @@ static CAT_TIMELINE_07: Catalog = Catalog {
     user: &[
         UserRow { name: "ShowDate", value: UserValue::Formula("1") },
         UserRow { name: "ShowDescription", value: UserValue::Formula("1") },
+        UserRow { name: "MilestonePosition", value: UserValue::Formula("1.0") },
         UserRow { name: "CaptionManual", value: UserValue::Formula("0.0") },
         UserRow { name: "DescriptionBelow", value: UserValue::Formula("1.0") },
         UserRow { name: "Timeline", value: UserValue::Formula("0") },
@@ -2049,8 +2061,11 @@ static CAT_TIMELINE_08: Catalog = Catalog {
         ActionRow::new("ShowDate", "Show Date").checked().does(Behaviour::Toggle { cell: Local::User("ShowDate") }),
         ActionRow::new("ShowDescription", "Show Description").checked().does(Behaviour::Toggle { cell: Local::User("ShowDescription") }),
         ActionRow::new("Position", "Position"),
-        ActionRow::new("AutomaticMilestonePosition", "Automatic Milestone Position").checked(),
-        ActionRow::new("MiddleMilestonePosition", "Middle Milestone Position"),
+        ActionRow::new("AutomaticMilestonePosition", "Automatic Milestone Position")
+            .checked()
+            .does(Behaviour::Choose { cell: Local::User("MilestonePosition"), value: Literal::Number(0.0) }),
+        ActionRow::new("MiddleMilestonePosition", "Middle Milestone Position")
+            .does(Behaviour::Choose { cell: Local::User("MilestonePosition"), value: Literal::Number(1.0) }),
         ActionRow::new("AutomaticCaptionPosition", "Automatic Caption Position")
             .checked()
             .does(Behaviour::Choose { cell: Local::User("CaptionManual"), value: Literal::Number(0.0) }),
@@ -2066,6 +2081,7 @@ static CAT_TIMELINE_08: Catalog = Catalog {
     user: &[
         UserRow { name: "ShowDate", value: UserValue::Formula("1") },
         UserRow { name: "ShowDescription", value: UserValue::Formula("1") },
+        UserRow { name: "MilestonePosition", value: UserValue::Formula("0.0") },
         UserRow { name: "CaptionManual", value: UserValue::Formula("0.0") },
         UserRow { name: "DescriptionBelow", value: UserValue::Formula("1.0") },
         UserRow { name: "Timeline", value: UserValue::Formula("0") },
@@ -2116,8 +2132,11 @@ static CAT_TIMELINE_09: Catalog = Catalog {
         ActionRow::new("ShowDate", "Show Date").checked().does(Behaviour::Toggle { cell: Local::User("ShowDate") }),
         ActionRow::new("ShowDescription", "Show Description").checked().does(Behaviour::Toggle { cell: Local::User("ShowDescription") }),
         ActionRow::new("Position", "Position"),
-        ActionRow::new("AutomaticMilestonePosition", "Automatic Milestone Position"),
-        ActionRow::new("MiddleMilestonePosition", "Middle Milestone Position").checked(),
+        ActionRow::new("AutomaticMilestonePosition", "Automatic Milestone Position")
+            .does(Behaviour::Choose { cell: Local::User("MilestonePosition"), value: Literal::Number(0.0) }),
+        ActionRow::new("MiddleMilestonePosition", "Middle Milestone Position")
+            .checked()
+            .does(Behaviour::Choose { cell: Local::User("MilestonePosition"), value: Literal::Number(1.0) }),
         ActionRow::new("AutomaticCaptionPosition", "Automatic Caption Position")
             .checked()
             .does(Behaviour::Choose { cell: Local::User("CaptionManual"), value: Literal::Number(0.0) }),
@@ -2133,6 +2152,7 @@ static CAT_TIMELINE_09: Catalog = Catalog {
     user: &[
         UserRow { name: "ShowDate", value: UserValue::Formula("1") },
         UserRow { name: "ShowDescription", value: UserValue::Formula("1") },
+        UserRow { name: "MilestonePosition", value: UserValue::Formula("1.0") },
         UserRow { name: "CaptionManual", value: UserValue::Formula("0.0") },
         UserRow { name: "DescriptionBelow", value: UserValue::Formula("1.0") },
         UserRow { name: "Timeline", value: UserValue::Formula("0") },
@@ -2185,8 +2205,13 @@ static CAT_TIMELINE_10: Catalog = Catalog {
         ActionRow::new("ShowDate", "Show Date").checked().does(Behaviour::Toggle { cell: Local::User("ShowDate") }),
         ActionRow::new("ShowDescription", "Show Description").checked().does(Behaviour::Toggle { cell: Local::User("ShowDescription") }),
         ActionRow::new("Position", "Position"),
-        ActionRow::new("AutomaticMilestonePosition", "Automatic Milestone Position").disabled(),
-        ActionRow::new("MiddleMilestonePosition", "Middle Milestone Position").checked().disabled(),
+        ActionRow::new("AutomaticMilestonePosition", "Automatic Milestone Position")
+            .disabled()
+            .does(Behaviour::Choose { cell: Local::User("MilestonePosition"), value: Literal::Number(0.0) }),
+        ActionRow::new("MiddleMilestonePosition", "Middle Milestone Position")
+            .checked()
+            .disabled()
+            .does(Behaviour::Choose { cell: Local::User("MilestonePosition"), value: Literal::Number(1.0) }),
         ActionRow::new("AutomaticCaptionPosition", "Automatic Caption Position")
             .checked()
             .does(Behaviour::Choose { cell: Local::User("CaptionManual"), value: Literal::Number(0.0) }),
@@ -2202,6 +2227,7 @@ static CAT_TIMELINE_10: Catalog = Catalog {
     user: &[
         UserRow { name: "ShowDate", value: UserValue::Formula("1") },
         UserRow { name: "ShowDescription", value: UserValue::Formula("1") },
+        UserRow { name: "MilestonePosition", value: UserValue::Formula("1.0") },
         UserRow { name: "CaptionManual", value: UserValue::Formula("0.0") },
         UserRow { name: "DescriptionBelow", value: UserValue::Formula("1.0") },
         UserRow { name: "Timeline", value: UserValue::Formula("0") },
@@ -2252,8 +2278,11 @@ static CAT_TIMELINE_11: Catalog = Catalog {
         ActionRow::new("ShowDate", "Show Date").checked().does(Behaviour::Toggle { cell: Local::User("ShowDate") }),
         ActionRow::new("ShowDescription", "Show Description").checked().does(Behaviour::Toggle { cell: Local::User("ShowDescription") }),
         ActionRow::new("Position", "Position"),
-        ActionRow::new("AutomaticMilestonePosition", "Automatic Milestone Position").checked(),
-        ActionRow::new("MiddleMilestonePosition", "Middle Milestone Position"),
+        ActionRow::new("AutomaticMilestonePosition", "Automatic Milestone Position")
+            .checked()
+            .does(Behaviour::Choose { cell: Local::User("MilestonePosition"), value: Literal::Number(0.0) }),
+        ActionRow::new("MiddleMilestonePosition", "Middle Milestone Position")
+            .does(Behaviour::Choose { cell: Local::User("MilestonePosition"), value: Literal::Number(1.0) }),
         ActionRow::new("AutomaticCaptionPosition", "Automatic Caption Position")
             .checked()
             .does(Behaviour::Choose { cell: Local::User("CaptionManual"), value: Literal::Number(0.0) }),
@@ -2269,6 +2298,7 @@ static CAT_TIMELINE_11: Catalog = Catalog {
     user: &[
         UserRow { name: "ShowDate", value: UserValue::Formula("1") },
         UserRow { name: "ShowDescription", value: UserValue::Formula("1") },
+        UserRow { name: "MilestonePosition", value: UserValue::Formula("0.0") },
         UserRow { name: "CaptionManual", value: UserValue::Formula("0.0") },
         UserRow { name: "DescriptionBelow", value: UserValue::Formula("1.0") },
         UserRow { name: "Timeline", value: UserValue::Formula("0") },
@@ -2321,8 +2351,11 @@ static CAT_TIMELINE_12: Catalog = Catalog {
         ActionRow::new("ShowDate", "Show Date").checked().does(Behaviour::Toggle { cell: Local::User("ShowDate") }),
         ActionRow::new("ShowDescription", "Show Description").checked().does(Behaviour::Toggle { cell: Local::User("ShowDescription") }),
         ActionRow::new("Position", "Position"),
-        ActionRow::new("AutomaticMilestonePosition", "Automatic Milestone Position").checked(),
-        ActionRow::new("MiddleMilestonePosition", "Middle Milestone Position"),
+        ActionRow::new("AutomaticMilestonePosition", "Automatic Milestone Position")
+            .checked()
+            .does(Behaviour::Choose { cell: Local::User("MilestonePosition"), value: Literal::Number(0.0) }),
+        ActionRow::new("MiddleMilestonePosition", "Middle Milestone Position")
+            .does(Behaviour::Choose { cell: Local::User("MilestonePosition"), value: Literal::Number(1.0) }),
         ActionRow::new("AutomaticCaptionPosition", "Automatic Caption Position")
             .checked()
             .does(Behaviour::Choose { cell: Local::User("CaptionManual"), value: Literal::Number(0.0) }),
@@ -2338,6 +2371,7 @@ static CAT_TIMELINE_12: Catalog = Catalog {
     user: &[
         UserRow { name: "ShowDate", value: UserValue::Formula("1") },
         UserRow { name: "ShowDescription", value: UserValue::Formula("1") },
+        UserRow { name: "MilestonePosition", value: UserValue::Formula("0.0") },
         UserRow { name: "CaptionManual", value: UserValue::Formula("0.0") },
         UserRow { name: "DescriptionBelow", value: UserValue::Formula("1.0") },
         UserRow { name: "Timeline", value: UserValue::Formula("0") },
@@ -2388,8 +2422,11 @@ static CAT_TIMELINE_13: Catalog = Catalog {
         ActionRow::new("ShowDate", "Show Date").checked().does(Behaviour::Toggle { cell: Local::User("ShowDate") }),
         ActionRow::new("ShowDescription", "Show Description").checked().does(Behaviour::Toggle { cell: Local::User("ShowDescription") }),
         ActionRow::new("Position", "Position"),
-        ActionRow::new("AutomaticMilestonePosition", "Automatic Milestone Position").checked(),
-        ActionRow::new("MiddleMilestonePosition", "Middle Milestone Position"),
+        ActionRow::new("AutomaticMilestonePosition", "Automatic Milestone Position")
+            .checked()
+            .does(Behaviour::Choose { cell: Local::User("MilestonePosition"), value: Literal::Number(0.0) }),
+        ActionRow::new("MiddleMilestonePosition", "Middle Milestone Position")
+            .does(Behaviour::Choose { cell: Local::User("MilestonePosition"), value: Literal::Number(1.0) }),
         ActionRow::new("AutomaticCaptionPosition", "Automatic Caption Position")
             .checked()
             .does(Behaviour::Choose { cell: Local::User("CaptionManual"), value: Literal::Number(0.0) }),
@@ -2405,6 +2442,7 @@ static CAT_TIMELINE_13: Catalog = Catalog {
     user: &[
         UserRow { name: "ShowDate", value: UserValue::Formula("1") },
         UserRow { name: "ShowDescription", value: UserValue::Formula("1") },
+        UserRow { name: "MilestonePosition", value: UserValue::Formula("0.0") },
         UserRow { name: "CaptionManual", value: UserValue::Formula("0.0") },
         UserRow { name: "DescriptionBelow", value: UserValue::Formula("1.0") },
         UserRow { name: "Timeline", value: UserValue::Formula("0") },
@@ -2455,8 +2493,11 @@ static CAT_TIMELINE_14: Catalog = Catalog {
         ActionRow::new("ShowDate", "Show Date").checked().does(Behaviour::Toggle { cell: Local::User("ShowDate") }),
         ActionRow::new("ShowDescription", "Show Description").checked().does(Behaviour::Toggle { cell: Local::User("ShowDescription") }),
         ActionRow::new("Position", "Position"),
-        ActionRow::new("AutomaticMilestonePosition", "Automatic Milestone Position").checked(),
-        ActionRow::new("MiddleMilestonePosition", "Middle Milestone Position"),
+        ActionRow::new("AutomaticMilestonePosition", "Automatic Milestone Position")
+            .checked()
+            .does(Behaviour::Choose { cell: Local::User("MilestonePosition"), value: Literal::Number(0.0) }),
+        ActionRow::new("MiddleMilestonePosition", "Middle Milestone Position")
+            .does(Behaviour::Choose { cell: Local::User("MilestonePosition"), value: Literal::Number(1.0) }),
         ActionRow::new("AutomaticCaptionPosition", "Automatic Caption Position")
             .checked()
             .does(Behaviour::Choose { cell: Local::User("CaptionManual"), value: Literal::Number(0.0) }),
@@ -2472,6 +2513,7 @@ static CAT_TIMELINE_14: Catalog = Catalog {
     user: &[
         UserRow { name: "ShowDate", value: UserValue::Formula("1") },
         UserRow { name: "ShowDescription", value: UserValue::Formula("1") },
+        UserRow { name: "MilestonePosition", value: UserValue::Formula("0.0") },
         UserRow { name: "CaptionManual", value: UserValue::Formula("0.0") },
         UserRow { name: "DescriptionBelow", value: UserValue::Formula("1.0") },
         UserRow { name: "Timeline", value: UserValue::Formula("0") },
@@ -2524,8 +2566,11 @@ static CAT_TIMELINE_15: Catalog = Catalog {
         ActionRow::new("ShowDate", "Show Date").checked().does(Behaviour::Toggle { cell: Local::User("ShowDate") }),
         ActionRow::new("ShowDescription", "Show Description").checked().does(Behaviour::Toggle { cell: Local::User("ShowDescription") }),
         ActionRow::new("Position", "Position"),
-        ActionRow::new("AutomaticMilestonePosition", "Automatic Milestone Position").checked(),
-        ActionRow::new("MiddleMilestonePosition", "Middle Milestone Position"),
+        ActionRow::new("AutomaticMilestonePosition", "Automatic Milestone Position")
+            .checked()
+            .does(Behaviour::Choose { cell: Local::User("MilestonePosition"), value: Literal::Number(0.0) }),
+        ActionRow::new("MiddleMilestonePosition", "Middle Milestone Position")
+            .does(Behaviour::Choose { cell: Local::User("MilestonePosition"), value: Literal::Number(1.0) }),
         ActionRow::new("AutomaticCaptionPosition", "Automatic Caption Position")
             .checked()
             .does(Behaviour::Choose { cell: Local::User("CaptionManual"), value: Literal::Number(0.0) }),
@@ -2541,6 +2586,7 @@ static CAT_TIMELINE_15: Catalog = Catalog {
     user: &[
         UserRow { name: "ShowDate", value: UserValue::Formula("1") },
         UserRow { name: "ShowDescription", value: UserValue::Formula("1") },
+        UserRow { name: "MilestonePosition", value: UserValue::Formula("0.0") },
         UserRow { name: "CaptionManual", value: UserValue::Formula("0.0") },
         UserRow { name: "DescriptionBelow", value: UserValue::Formula("1.0") },
         UserRow { name: "Timeline", value: UserValue::Formula("0") },
@@ -2591,8 +2637,13 @@ static CAT_TIMELINE_16: Catalog = Catalog {
         ActionRow::new("ShowDate", "Show Date").checked().does(Behaviour::Toggle { cell: Local::User("ShowDate") }),
         ActionRow::new("ShowDescription", "Show Description").checked().does(Behaviour::Toggle { cell: Local::User("ShowDescription") }),
         ActionRow::new("Position", "Position"),
-        ActionRow::new("AutomaticMilestonePosition", "Automatic Milestone Position").disabled(),
-        ActionRow::new("MiddleMilestonePosition", "Middle Milestone Position").checked().disabled(),
+        ActionRow::new("AutomaticMilestonePosition", "Automatic Milestone Position")
+            .disabled()
+            .does(Behaviour::Choose { cell: Local::User("MilestonePosition"), value: Literal::Number(0.0) }),
+        ActionRow::new("MiddleMilestonePosition", "Middle Milestone Position")
+            .checked()
+            .disabled()
+            .does(Behaviour::Choose { cell: Local::User("MilestonePosition"), value: Literal::Number(1.0) }),
         ActionRow::new("AutomaticCaptionPosition", "Automatic Caption Position")
             .checked()
             .does(Behaviour::Choose { cell: Local::User("CaptionManual"), value: Literal::Number(0.0) }),
@@ -2608,6 +2659,7 @@ static CAT_TIMELINE_16: Catalog = Catalog {
     user: &[
         UserRow { name: "ShowDate", value: UserValue::Formula("1") },
         UserRow { name: "ShowDescription", value: UserValue::Formula("1") },
+        UserRow { name: "MilestonePosition", value: UserValue::Formula("1.0") },
         UserRow { name: "CaptionManual", value: UserValue::Formula("0.0") },
         UserRow { name: "DescriptionBelow", value: UserValue::Formula("1.0") },
         UserRow { name: "Timeline", value: UserValue::Formula("0") },

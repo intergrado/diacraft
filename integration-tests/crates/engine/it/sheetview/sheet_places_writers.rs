@@ -292,12 +292,12 @@ fn cases() -> Vec<Case> {
 fn instance_cell_commands(case: &mut impl FnMut(&'static str, usize, fn(&mut Session), Subject, bool, &[&str])) {
     // ---- the cell commands, on an instance: a cell written into a row or a section its master gives makes the row and the section the instance holds.
     case(
-        "an instance: a cell of a row its master gives makes the row after the rows it holds",
+        "an instance: a cell of a row its master gives makes the row by its number among the rows it holds",
         1,
         |s| call(s, "sheet.set_cell", json!({"id": 4, "cell": "Scratch.A1", "formula": "7"})),
         SHAPE_4,
         true,
-        &["c:PinX", "?AfterPinX4", "c:PinY", "Scratch[?Lead4,i1,new,?Note4]", "?Tail4"],
+        &["c:PinX", "?AfterPinX4", "c:PinY", "Scratch[?Lead4,new,i1,?Note4]", "?Tail4"],
     );
     case(
         "an instance: a cell of a section its master gives makes the section ahead of the node that trailed the sections",
@@ -339,7 +339,7 @@ fn instance_cell_commands(case: &mut impl FnMut(&'static str, usize, fn(&mut Ses
         },
         SHAPE_4,
         false,
-        &["c:PinX", "?AfterPinX4", "c:PinY", "c:Angle", "Scratch[?Lead4,i1,new,?Note4]", "User[new]", "?Tail4"],
+        &["c:PinX", "?AfterPinX4", "c:PinY", "c:Angle", "Scratch[?Lead4,new,i1,?Note4]", "User[new]", "?Tail4"],
     );
 }
 

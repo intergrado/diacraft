@@ -8,6 +8,7 @@ pub(crate) mod glue;
 pub(crate) mod member_places;
 pub(crate) mod mirrors;
 pub(crate) mod named;
+pub(crate) mod named_outside;
 pub(crate) mod outline;
 pub(crate) mod poly;
 pub(crate) mod regroup;

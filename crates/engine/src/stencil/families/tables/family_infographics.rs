@@ -91,7 +91,7 @@ fn facts_of(spec: &MasterSpec) -> Option<(&'static Facts, Which)> {
 ///   figure reads it; the rest take the generic rule.
 fn finish(spec: &MasterSpec, units: Units, shape: &mut Shape) {
     let Some((facts, which)) = facts_of(spec) else { return };
-    let mut pen = Pen::new(facts);
+    let mut pen = Pen::new(facts).on(units);
     let mut look = kit::Look::new(facts);
     match which {
         Which::Pictogram => pictogram::draw(facts, &mut pen, &mut look),

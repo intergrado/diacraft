@@ -47,6 +47,20 @@ fn a_cut_leaves_no_blank_before_the_ellipsis() {
     assert_eq!(fit("ab cd", ":2", 5.0, width), "ab\u{2026}:2");
 }
 
+/// The name of a group gives way after the drawing's, and its sign stays whole.
+#[test]
+fn the_long_name_of_a_group_is_cut_before_its_sign() {
+    let suffix = ":the pumps of the old house <GROUP>";
+    assert_eq!(fit("plan.vsdx", suffix, 60.0, width), format!("plan.vsdx{suffix}"));
+    assert_eq!(fit("plan.vsdx", suffix, 40.0, width), format!("plan\u{2026}{suffix}"));
+    let shown = fit("plan.vsdx", suffix, 25.0, width);
+    assert_eq!(shown, "\u{2026}:the pumps of t\u{2026} <GROUP>");
+    for room in 10..=60 {
+        let shown = fit("plan.vsdx", suffix, room as f32, width);
+        assert!(shown.ends_with(" <GROUP>") && width(&shown) <= room as f32, "{room}: {shown}");
+    }
+}
+
 /// The answer a search from the whole name down, one character at a time, gives.
 fn by_hand(name: &str, suffix: &str, room: f32, width: &dyn Fn(&str) -> f32) -> String {
     let whole = format!("{name}{suffix}");

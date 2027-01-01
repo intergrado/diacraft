@@ -203,7 +203,7 @@ impl Dec<'_> {
                 el::DATA_CONNECTIONS => d.data_connections(child, csc, &mut record)?,
                 el::DATA_SORT => {
                     if sorts.len() >= MAX_DATA_SETS {
-                        return Err(limit("sorts of data sets", MAX_DATA_SETS));
+                        return Err(limit("sort orders of data sets", MAX_DATA_SETS));
                     }
                     sorts.push(d.data_sort(child, csc)?);
                 }

@@ -16,7 +16,7 @@ use crate::{blank_session, run};
 const TABLE: &str = include_str!("odg_dashes.tsv");
 
 /// What the table of line patterns gives each pattern as ODF says it, for a round or projecting cap: `(pattern, dots1, length1, dots2, length2, distance)` with the lengths
-/// and the distance in percent of the weight. A mark of 0 is a dot, and `dots2` of 0 says no second kind of mark.
+/// and the distance in percent of the weight. A dot is written as a mark of 1, and `dots2` of 0 says no second kind of mark.
 static ROUND: std::sync::LazyLock<Vec<DashRow>> = std::sync::LazyLock::new(|| dash_rows("round", 22));
 
 /// The same under a flat cap: each mark a weight longer and each gap a weight shorter.
@@ -456,7 +456,8 @@ fn a_file_that_holds_dashes_reads_them_saves_unedited_as_it_was_and_keeps_the_da
     run(&mut s, "shape.format", json!({"ids": [ids[0]], "page": page, "pattern": 5}));
     run(&mut s, "file.save", json!({}));
     let (content, styles) = parts(&path);
-    assert!(content.contains("draw:stroke-dash=\"DiaCraft_20_dash_20_5\""), "{content}");
+    // The other make's line names no cap, so its ends are flat, and the pattern set on it is written in the flat form.
+    assert!(content.contains("draw:stroke-dash=\"DiaCraft_20_dash_20_5_20_flat\""), "{content}");
     assert!(styles.contains("draw:name=\"Fine_20_Dots\""), "the definition of another make stays: {styles}");
     assert_eq!(lines(&mut reopened(&path)).iter().map(|l| l.1).collect::<Vec<_>>(), [5, 4]);
 }

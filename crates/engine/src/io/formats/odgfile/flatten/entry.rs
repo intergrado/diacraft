@@ -15,6 +15,7 @@ pub(super) struct Entry {
 
 impl Entry {
     pub(super) fn made(&self, source: &Arc<Shape>, master: Option<Arc<Master>>, glued: Option<[Option<EndGlue>; 2]>, selection: [u32; 7]) -> Made {
-        Made { source: Arc::clone(source), flat: Arc::clone(&self.flat), lost: self.lost, master, glued, style: self.style, selection }
+        let left = Vec::new();
+        Made { source: Arc::clone(source), flat: Arc::clone(&self.flat), lost: self.lost, master, glued, style: self.style, selection, left }
     }
 }

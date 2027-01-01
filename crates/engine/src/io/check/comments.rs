@@ -10,23 +10,20 @@
 
 use std::collections::HashMap;
 
-use diacraft_doc::{Comment, Document, Page, Shape};
+use diacraft_doc::{Comment, Document};
+use diacraft_odg::PageRoll;
 
 use super::meter::Stop;
 
 /// The place of each shape among its page's shapes, by `ID`, for each page that has a comment on a shape.
 type Orders = HashMap<u32, HashMap<u32, usize>>;
 
-/// The place of each shape of `page` among its shapes, in pre-order, by `ID`: the first shape of the page that has an `ID` is the one the number names.
-fn order(page: &Page, step: &mut dyn FnMut(usize) -> Result<(), Stop>) -> Result<HashMap<u32, usize>, Stop> {
+/// The place of each of `ids`, those of the shapes of a page in pre-order: the first shape of the page that has an `ID` is the one the number names.
+fn order(ids: impl Iterator<Item = u32>, step: &mut dyn FnMut(usize) -> Result<(), Stop>) -> Result<HashMap<u32, usize>, Stop> {
     let mut out: HashMap<u32, usize> = HashMap::new();
-    let mut stack: Vec<&Shape> = page.shapes.iter().rev().map(|s| &**s).collect();
-    let mut at = 0_usize;
-    while let Some(shape) = stack.pop() {
+    for (at, id) in ids.enumerate() {
         step(1)?;
-        out.entry(shape.id).or_insert(at);
-        at += 1;
-        stack.extend(shape.children.iter().rev().map(|s| &**s));
+        out.entry(id).or_insert(at);
     }
     Ok(out)
 }
@@ -35,8 +32,12 @@ fn lines(text: &str) -> String {
     text.replace("\r\n", "\n").replace(['\r', '\u{2028}'], "\n")
 }
 
-/// How many comments of `before` are not in `after` as they are.
-pub(crate) fn differing(before: &Document, after: &Document, step: &mut dyn FnMut(usize) -> Result<(), Stop>) -> Result<u64, Stop> {
+/// How many comments of `before` are not in `after` as they are. `rolls` says which shapes the pages of `after` have, where it does not hold them.
+pub(crate) fn differing(
+    before: &Document,
+    (after, rolls): (&Document, Option<&[PageRoll]>),
+    step: &mut dyn FnMut(usize) -> Result<(), Stop>,
+) -> Result<u64, Stop> {
     let (wanted, found) = (&before.comments, &after.comments);
     if wanted.is_empty() {
         return Ok(0);
@@ -72,7 +73,7 @@ pub(crate) fn differing(before: &Document, after: &Document, step: &mut dyn FnMu
             && c.parent == f.parent;
         if same && (c.shape.is_some() || f.shape.is_some()) {
             // The shape each names, by its place among its page's shapes; a shape the drawing no longer has names none.
-            let place = |doc: &Document,
+            let place = |(doc, rolls): (&Document, Option<&[PageRoll]>),
                          orders: &mut Orders,
                          at: usize,
                          shape: Option<u32>,
@@ -81,12 +82,15 @@ pub(crate) fn differing(before: &Document, after: &Document, step: &mut dyn FnMu
                 let Some(shape) = shape else { return Ok(None) };
                 let Some(page) = doc.pages.get(at) else { return Ok(None) };
                 if let std::collections::hash_map::Entry::Vacant(slot) = orders.entry(page.id) {
-                    slot.insert(order(page, step)?);
+                    slot.insert(match rolls {
+                        Some(rolls) => order(rolls.get(at).and_then(PageRoll::ids).unwrap_or_default().iter().copied(), step)?,
+                        None => order(page.shapes.walk().map(|(shape, _)| shape.id), step)?,
+                    });
                 }
                 Ok(orders.get(&page.id).and_then(|m| m.get(&shape)).copied())
             };
-            let was = place(before, &mut orders.0, pb, c.shape, step)?;
-            let now = place(after, &mut orders.1, pa, f.shape, step)?;
+            let was = place((before, None), &mut orders.0, pb, c.shape, step)?;
+            let now = place((after, rolls), &mut orders.1, pa, f.shape, step)?;
             same = was == now;
         }
         if !same {

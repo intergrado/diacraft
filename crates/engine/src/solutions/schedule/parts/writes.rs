@@ -34,7 +34,7 @@ impl Writes {
             changed.push((sheet.clone(), addr.clone()));
             batch.push((sheet, CellWrite { addr, edit: CellEdit::Cell(cell), origin: WriteOrigin::AutomationForce }));
         }
-        doc.write_batch(batch).map_err(|e| Problem::failed(format!("the build could not be written: {e}")))?;
+        doc.write_batch(batch).map_err(|e| Problem::failed(format!("the parts of the chart could not be written: {e}")))?;
         draw::drop_scale::recalculate(doc, page, changed)
     }
 }

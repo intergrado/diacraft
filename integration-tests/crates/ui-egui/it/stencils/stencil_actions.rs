@@ -148,7 +148,9 @@ fn ok_writes_the_values_typed_in_one_step() {
     press(&mut w, "ask.ok");
     assert!(ask(&w).is_null());
     assert_eq!(value_of(&mut w, id, "Owner"), "Ann");
-    assert_eq!(undo_steps(&w), steps + 1);
+    assert_eq!(undo_steps(&w), steps, "the drop and its card are one step");
+    run_command(&mut w, "edit.undo", json!({}));
+    assert!(shape_ids(&w).is_empty(), "one Undo takes the drop and its values away");
 }
 
 #[test]

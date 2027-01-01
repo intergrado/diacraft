@@ -272,6 +272,10 @@ fn the_key_stands_aside_while_text_is_edited_or_a_menu_is_open() {
     // A text box is open over the shape.
     let (x, y, width, height) = frame_of(&w, id);
     let centre = at(&w, x + width / 2.0, y + height / 2.0);
+    // Longer than a double click, which the press on the ribbon would else begin.
+    for _ in 0..40 {
+        w.step();
+    }
     click(&mut w, centre);
     click(&mut w, centre);
     w.rest();
@@ -501,7 +505,7 @@ fn a_selection_past_the_windows_cap_leaves_the_rows_enabled_and_the_engines_word
     hit(&mut w, "ribbon.Home.ConnectionPointTool");
     assert!(enabled(&w, "menu.ConnectionPointsHalve"), "past the cap Halve is left enabled, though nothing was added");
     hit(&mut w, "menu.ConnectionPointsHalve");
-    assert!(notice(&w).contains("nothing to halve"), "the engine's words: {}", notice(&w));
+    assert!(notice(&w).contains("Nothing to halve"), "the engine's words: {}", notice(&w));
     assert_eq!(shape_ids(&w).len(), 257);
 }
 
@@ -752,7 +756,7 @@ fn the_options_row_saves_the_minimum_once_and_a_second_window_reads_it() {
         w.step();
     }
     run_command(&mut w, "window.options", json!({"tab": "Advanced"}));
-    let _ = w.get_by_label_contains("The distance is kept with your settings");
+    let _ = w.get_by_label("Kept with your settings, unless a note says otherwise.");
     press(&mut w, "options.ok");
     let same = held(&w);
     run_command(&mut w, "window.connectionMinGap", json!({"inches": same}));

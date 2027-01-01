@@ -64,10 +64,15 @@ impl LineFrame {
 }
 
 /// Whether the frame of a connector is the one the reader gives a segment: worked out from its ends by the reader's own formulas, with the pin on the line. **The formulas are asked and not the
-/// values**, since the values follow them. A sheet with no pin has no frame of its own, and is read the same way.
+/// values**, since the values follow them. **A `FlipX` or `FlipY` that is not 0** puts the rows in a frame the reader does not make; a missing flip or one of 0 changes nothing. A sheet with no pin
+/// has no frame of its own, and is read the same way.
 fn lies_along_the_ends(sheet: &Sheet) -> bool {
     if sheet.cell("PinX").is_none() {
         return true;
+    }
+    let flipped = |name: &str| own::cell_number(sheet, name).is_some_and(|value| value != 0.0);
+    if flipped("FlipX") || flipped("FlipY") {
+        return false;
     }
     let holds = |(name, formula): &(&str, &str)| sheet.cell(name).is_some_and(|cell| cell.formula.text() == Some(*formula));
     BY_THE_ENDS.iter().all(holds) && own::cell_number(sheet, "LocPinY") == Some(0.0)

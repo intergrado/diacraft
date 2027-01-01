@@ -8,6 +8,7 @@
 
 use std::collections::HashMap;
 
+use super::shapes_window::DOCUMENT_STENCIL;
 use super::{Kind, StencilInfo};
 use diacraft_sort::SharedSort as _;
 
@@ -36,7 +37,8 @@ pub fn put_in_order(list: &mut [StencilInfo], order: &[String]) {
         let cut = list.iter().position(StencilInfo::is_gathered).unwrap_or(list.len());
         list.split_at_mut(cut)
     };
-    stencils.shared_sort_by_key(|s| ranks.get(s.id.as_str()).copied().unwrap_or(usize::MAX));
+    // The Document Stencil stands first of the stencils, whatever the person moved.
+    stencils.shared_sort_by_key(|s| (s.id != DOCUMENT_STENCIL, ranks.get(s.id.as_str()).copied().unwrap_or(usize::MAX)));
     let places: HashMap<String, usize> = stencils.iter().enumerate().map(|(at, s)| (s.id.clone(), at)).collect();
     for s in gathered.iter_mut().filter(|s| s.kind == Kind::Quick) {
         // A stable sort: the masters of one stencil keep their order.

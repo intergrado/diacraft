@@ -8,6 +8,7 @@ use crate::{EngineError, Session};
 const ID: &str = "stencil.open";
 
 /// What a bundled stencil that would not fit beside the open ones is refused with.
+// i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
 pub(super) const NO_ROOM: &str = "the open stencils together would hold more than one drawing file may: close one with stencil.close first";
 
 /// Refuses, in words, when no more stencils may be opened.
@@ -22,6 +23,7 @@ pub(super) fn file_refused(why: AddError) -> EngineError {
         AddError::TooMuch => failed(
             ID,
             format!(
+                // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
                 "the open stencils together would hold more than one drawing file may ({} MiB of XML, {} million items and {} MiB of pictures): close one with stencil.close first",
                 MAX_OPEN_XML_BYTES / (1024 * 1024),
                 MAX_OPEN_ITEMS / 1_000_000,
@@ -40,5 +42,6 @@ pub(super) fn bundled_refused(why: AddError) -> EngineError {
 }
 
 fn too_many() -> EngineError {
+    // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
     failed(ID, format!("{MAX_OPEN_STENCILS} stencils are open, and that is the most: close one with stencil.close first"))
 }

@@ -15,8 +15,8 @@ const NAME_N: &[Name] = &[Name { ns: "", local: "n" }];
 /// A test's own lists: `c` and `d` keyed by `n`, `len` a number, ODF's paragraph elements, and `t` mixed content.
 const RULES: Rules = Rules {
     keyed: &[
-        Keyed { child: Name { ns: "", local: "c" }, key: NAME_N, fold: KeyFold::Exact },
-        Keyed { child: Name { ns: "", local: "d" }, key: NAME_N, fold: KeyFold::Exact },
+        Keyed { child: Name { ns: "", local: "c" }, key: NAME_N, fold: KeyFold::Exact, ordered: false },
+        Keyed { child: Name { ns: "", local: "d" }, key: NAME_N, fold: KeyFold::Exact, ordered: false },
     ],
     numbers: &[Name { ns: "", local: "len" }],
     lengths: &[],
@@ -76,7 +76,7 @@ const PAIRS: &[(&str, &str, bool)] = &[
 // ------------------------------------------------------------------------------------------- a key that is a number, and text:s
 
 const NUMBER_KEYED: Rules = Rules {
-    keyed: &[Keyed { child: Name { ns: "", local: "c" }, key: NAME_N, fold: KeyFold::Exact }],
+    keyed: &[Keyed { child: Name { ns: "", local: "c" }, key: NAME_N, fold: KeyFold::Exact, ordered: false }],
     numbers: &[Name { ns: "", local: "n" }],
     lengths: &[],
     qnames: &[],
@@ -106,8 +106,8 @@ const LENGTHS: Rules = Rules { lengths: &[Name { ns: "", local: "len" }], ..Rule
 /// `c` keyed by `n` folded by ASCII case, and `d` by `n` folded as a part name.
 const FOLDED: Rules = Rules {
     keyed: &[
-        Keyed { child: Name { ns: "", local: "c" }, key: NAME_N, fold: KeyFold::AsciiCase },
-        Keyed { child: Name { ns: "", local: "d" }, key: NAME_N, fold: KeyFold::PartName },
+        Keyed { child: Name { ns: "", local: "c" }, key: NAME_N, fold: KeyFold::AsciiCase, ordered: false },
+        Keyed { child: Name { ns: "", local: "d" }, key: NAME_N, fold: KeyFold::PartName, ordered: false },
     ],
     ..Rules::NONE
 };

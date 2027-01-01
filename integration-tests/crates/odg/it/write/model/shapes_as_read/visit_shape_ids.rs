@@ -358,7 +358,7 @@ fn a_draw_id_that_is_no_name_is_said_in_the_notes_of_the_save() {
     let said: Vec<String> =
         written.notes.iter().filter(|n| matches!(n, diacraft_odg::SaveNote::NewShapeUnwritten { .. })).map(ToString::to_string).collect();
     assert_eq!(said.len(), 1, "{said:?}");
-    assert!(said[0].contains("1 attribute"), "{said:?}");
+    assert!(said[0].contains("had settings of another program"), "{said:?}");
 }
 
 // ------------------------------------------------------------------------------------------------------------------------------------------------ a flat drawing

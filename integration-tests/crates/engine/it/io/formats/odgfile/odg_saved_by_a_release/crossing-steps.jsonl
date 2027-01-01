@@ -1,0 +1,9 @@
+{"id":"file.new"}
+{"id":"shape.drop","params":{"master":"rectangle","page":1,"x":1.5,"y":5}}
+{"id":"shape.drop","params":{"master":"rectangle","page":1,"x":6.5,"y":5}}
+{"id":"shape.drop","params":{"master":"rectangle","page":1,"x":4,"y":8}}
+{"id":"shape.drop","params":{"master":"rectangle","page":1,"x":4,"y":2}}
+{"id":"connector.add","params":{"page":1,"from":{"id":1},"to":{"id":2}}}
+{"id":"connector.add","params":{"page":1,"from":{"id":3},"to":{"id":4}}}
+{"id":"file.save_as","params":{"path":"own.odg"}}
+{"id":"file.save_as","params":{"path":"own.vsdx"}}

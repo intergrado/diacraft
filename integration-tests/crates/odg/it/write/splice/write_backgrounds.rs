@@ -8,8 +8,9 @@ use std::sync::Arc;
 use diacraft_container::zip::{ArchiveWriter, Method};
 use diacraft_doc::{Cell, CellAddr, CellName, Document, Page, Row, Section, Shape, ShapeList, Value};
 use diacraft_odg::package::Package;
-use diacraft_odg::{Limits, WriteOptions, Written, read, write_with};
+use diacraft_odg::{Limits, WriteError, WriteOptions, Written, read, write_with};
 
+use crate::support::drawing::Drawing;
 use crate::write::plan::write_core::{Open, num_of, open_bytes, part, real, set_num};
 use crate::write::shapes::write_new::rectangle;
 
@@ -448,6 +449,26 @@ fn a_new_background_page_named_by_a_page_of_the_file_gets_a_new_master_page() {
     assert_second_save_is_no_edit(&o.doc, &saved);
 }
 
+/// A master page with shapes is a background page. Made a page and saved, it keeps the master page's child nodes and no attributes of its own. A change of what it keeps is refused, as on any page: written
+/// anew, it would lose that without a word.
+#[test]
+fn a_page_that_was_a_master_page_is_not_written_anew_when_what_it_keeps_changes() {
+    let mut d = Drawing::a4().page(r#"<draw:rect svg:x="1cm" svg:y="1cm" svg:width="2cm" svg:height="1cm"/>"#);
+    d.masters += r#"<style:master-page style:name="Behind" style:page-layout-name="PM1"><draw:rect svg:x="4cm" svg:y="1cm" svg:width="2cm" svg:height="1cm"/><x:page-child b="2"/></style:master-page>"#;
+    d.ns = d.ns.replace("xmlns:diacraft", "xmlns:x=\"urn:example:extension\" xmlns:diacraft");
+    let o = open_bytes(d.bytes());
+    let at = o.doc.pages.iter().position(|page| page.background).expect("the background page");
+    let mut turned = o.doc.clone();
+    page_mut(&mut turned, at).background = false;
+    let made = real(&turned, &o.bytes, &o.index).unwrap_or_else(|e| panic!("{e}"));
+    let mut changed = turned.clone();
+    page_mut(&mut changed, at).ext.make_mut().odf.kept.raw = diacraft_doc::RawAttrs::from_pairs([("x:mark", "1")]);
+    match real(&changed, &made.bytes, &made.index) {
+        Err(WriteError::Unsupported(words)) => assert!(!words.is_empty()),
+        other => panic!("the page is written anew: {:?}", other.map(|w| w.edited)),
+    }
+}
+
 #[test]
 fn the_undo_of_each_change_before_the_save_is_no_edit() {
     let o = v126_opened();
@@ -544,6 +565,39 @@ fn a_page_that_differs_only_in_margins_names_the_background_s_own_master_page_an
         assert_eq!(paper_of(&read, other), paper_of(&back, other), "{page}: the other page keeps its own");
         assert_second_save_is_no_edit(&o.doc, &moved);
     }
+}
+
+/// A page that names no way of its paper keeps none over a background page whose layout names one, and the file saved again is no edit.
+#[test]
+fn a_page_without_the_cell_keeps_no_paper_way_over_a_background_that_names_one() {
+    let mut doc = v126();
+    set_page_cell(&mut doc, 1, "PrintPageOrientation", 2.0, None);
+    let saved = written(&doc);
+    let back = read_back(&saved.bytes);
+    assert!(named(&back, "Page-1").sheet.cell("PrintPageOrientation").is_none(), "the page names no way: {:?}", paper_of(&back, "Page-1"));
+    assert_eq!(paper_of(&back, "Background-1")[4], 2.0, "the background page keeps its way");
+    assert_second_save_is_no_edit(&doc, &saved);
+}
+
+/// The same over a background page held upright by its size stays no way, and a page that names its own way keeps it over a background page that names another.
+#[test]
+fn a_page_with_its_own_paper_way_stays_as_saved_over_a_background() {
+    let upright = v126();
+    let saved = written(&upright);
+    let back = read_back(&saved.bytes);
+    assert!(named(&back, "Page-1").sheet.cell("PrintPageOrientation").is_none(), "{:?}", paper_of(&back, "Page-1"));
+    assert_second_save_is_no_edit(&upright, &saved);
+    let mut doc = v126();
+    set_page_cell(&mut doc, 0, "PrintPageOrientation", 1.0, None);
+    set_page_cell(&mut doc, 1, "PrintPageOrientation", 2.0, None);
+    let saved = written(&doc);
+    let back = read_back(&saved.bytes);
+    assert_eq!(paper_of(&back, "Page-1")[4], 1.0, "the page keeps its own way");
+    assert_eq!(paper_of(&back, "Background-1")[4], 2.0, "the background page keeps its own way");
+    assert_second_save_is_no_edit(&doc, &saved);
+    let o = open_bytes(saved.bytes.clone());
+    let again = real(&o.doc, &o.bytes, &o.index).unwrap_or_else(|e| panic!("{e}"));
+    assert!(!again.edited, "a save of what was read is no edit");
 }
 
 /// Two pages of one size, another than their background page's, share one copy of its master page whatever their margins; each keeps its own, in a first save, in a save into the file with no

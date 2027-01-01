@@ -3,10 +3,9 @@
 //! One pass, four steps: (A) each top-level pointer is compared with the allocation the scene read; (B) what is gone or differs is taken out, its
 //! cells kept aside to be found again by `ID` (a group or an ungroup moves a shape between top-level shapes); (C) the top-level shapes are visited in
 //! page order, each kept or read within the budgets; (D) what a glue changed is put right, and what was kept aside and not found is reported gone. A
-//! `fresh` pass reads the page whole. A pass that stops (its work ran out, or a repeated `ID`) puts the candidates back
-//! ([`Scene::restore_baseline`]), so that the next compares with the boxes of the last complete pass. Three budgets, in page order and charged before
-//! the read: `Caps::shapes` (a group's members each count), `Caps::lines` and `Caps::route_rows` (one at least for each connector). A shape past its
-//! budget is held as skipped with its pointer, its kind told by the four cells that say it is one-dimensional.
+//! `fresh` pass reads the page whole. A pass that stops (its work ran out, or a repeated `ID`) puts the candidates back ([`Scene::restore_baseline`])
+//! for the next to compare with. Three budgets, in page order and charged before the read: `Caps::shapes` (a group's members each count),
+//! `Caps::lines` and `Caps::route_rows` (one at least for each connector). A shape past its budget is held by its pointer, its kind told by four cells.
 
 mod phases;
 
@@ -85,6 +84,7 @@ impl Scene {
             obstacles: self.obstacles.len() as u64,
             wires: self.wires.len() as u64,
             wire_legs: self.wires.leg_count() as u64,
+            slants: self.wires.slant_count() as u64,
             glue_from: self.glue.from.len() as u64,
             glue_to: self.glue.to.len() as u64,
             ..Parts::default()

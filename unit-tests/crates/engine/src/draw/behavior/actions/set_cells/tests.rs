@@ -46,7 +46,7 @@ fn drawing() -> Document {
 fn the_targets_of_an_item_are_asked_for_their_layers_in_one_walk_of_the_page() {
     let mut doc = drawing();
     crate::tally::draw::reset();
-    let ran = run(&mut doc, (1, 1), "All", &EvalOptions::default()).unwrap();
+    let ran = run(&mut doc, (1, Some(1)), "All", &EvalOptions::default()).unwrap();
     let walked = crate::tally::draw::nodes_walked();
     assert_eq!(ran.notes, ["1 call of the item left out: the shape it sets a cell of is on a locked layer"]);
     assert!(walked <= 4 * usize::try_from(SHAPES).unwrap(), "{walked} shapes walked for {TARGETS} targets on a page of {SHAPES}");

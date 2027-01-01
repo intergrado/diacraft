@@ -7,17 +7,27 @@
 //!
 //! Each style, attribute and child is a step, and each child is taken from the part's budget and charged before it is made ([`super::node_total`]).
 
+use std::collections::{BTreeSet, HashMap};
+
 use diacraft_container::xml::{El, Node};
-use diacraft_doc::{Document, HeldGroup, OdfStyle, Passthrough, RawNode, Row, Sheet, Style, TextGroup, stamp_text_group};
+use diacraft_doc::{Document, HeldGroup, OdfStyle, Passthrough, RawNode, Row, Sheet, Style, TextGroup, Value, stamp_text_group};
 
 use super::{WORDS_KEPT, node_total};
 use crate::limits::Limits;
 use crate::read::values::names::Ns;
 use crate::read::values::units::LenUnit;
+use crate::write::changes::compare::Fills;
 use crate::write::markup::kept::{Bindings, is_qname, placeable};
 use crate::write::markup::lengths::{length_text, unit_of_word};
 use crate::write::styling::stylemap::{Op, Val};
 use crate::write::{WriteError, WriteWork};
+
+use crate::read::values::names::LOEXT_URI;
+use crate::write::markup::scan::LOEXT_PREFIX;
+use crate::write::paragraphs::runs::{Above, is_automatic};
+use crate::write::runs_model::{ModelRows, faces_by_place};
+use crate::write::splice::attrs::OPACITY;
+use crate::write::splice::styles::markers::{Key, key_of};
 
 use crate::ns::{DRAW as DRAW_URI, FO as FO_URI, STYLE as STYLE_URI, SVG as SVG_URI, TEXT as TEXT_URI};
 
@@ -40,13 +50,22 @@ pub(crate) struct Written {
     /// The dashes of DiaCraft's own name that the styles written name, once each: a style sheet's line pattern is a dash its cells write, and the definition is put in
     /// `office:styles` when the model's own definitions (as they were read) hold none of that name.
     pub dashes: Vec<crate::write::styling::dash::DashKey>,
+    /// The same of the markers of the line ends: a style sheet whose line end is written from its cells names a marker of DiaCraft's.
+    pub markers: BTreeSet<Key>,
+}
+
+/// What the cells of the style sheets are read with, made once for all of them: the resolver (it keeps the map of the sheets by `ID`), the colours the palette names and the faces of the table by
+/// their places.
+struct Drawn<'a> {
+    res: diacraft_doc::Resolver<'a>,
+    colours: Fills<'a>,
+    faces: HashMap<i64, String>,
 }
 
 /// One style sheet's common style, passed to [`one`].
 struct OneStyle<'a> {
     doc: &'a Document,
-    /// One resolver for all the style sheets: it keeps the map of them by `ID`, which a resolver for each would build again.
-    res: &'a diacraft_doc::Resolver<'a>,
+    drawn: &'a Drawn<'a>,
     style: &'a Style,
     odf: &'a OdfStyle,
     kept: &'a Passthrough,
@@ -138,15 +157,15 @@ fn odf_of(style: &Style) -> Option<&OdfStyle> {
     style.ext.get().map(|d| &d.odf).filter(|o| matches!(o.family.as_deref(), Some("graphic" | "paragraph")) && o.name.is_some())
 }
 
-/// How many of the model's style sheets after the root this step writes: the run of those the `.odg` reader made, each with a name, and each numbered by its place (the `ID` the reader gives the
-/// style it reads in that place). A name a container holds twice is the file's own and does not end the run.
+/// How many of the model's style sheets after the root this step writes: the run of those the `.odg` reader made, each with a name. A name a container holds twice is the file's own and does not end
+/// the run, and neither does a number that is not the style's place: the package made is read with the drawing's numbers (`newstyles::numbered_as`).
 pub(crate) fn count(doc: &Document) -> usize {
     let mut n = 0usize;
-    for (at, style) in doc.styles.iter().enumerate().skip(1) {
+    for style in doc.styles.iter().skip(1) {
         let Some(odf) = odf_of(style) else { break };
         let (Some(_), Some(name)) = (odf.family.as_deref(), odf.name.as_deref()) else { break };
         // A name a container holds twice is the file's own (the first is the one a reference finds): the style that repeats it is written under it again, as read.
-        if u32::try_from(at).ok() != Some(style.id) || name.is_empty() {
+        if name.is_empty() {
             break;
         }
         n += 1;
@@ -208,11 +227,13 @@ fn unit_for(local: &str, sheet: &Sheet, row: Option<&Row>) -> LenUnit {
     found.unwrap_or(if local.starts_with("font-size") { LenUnit::Pt } else { LenUnit::Cm })
 }
 
-/// Puts the ops `ops` (a cell's attributes) on `props`, each under its standard prefix: a removal is nothing to write, and a namespace this step has no prefix for is left out.
+/// Puts the ops `ops` (a cell's attributes) on `props`, each under its standard prefix: a removal is nothing to write, and a namespace this step has no prefix for is left out. Of the foreign
+/// namespaces it writes LibreOffice's `opacity` of the letters, which the root of the part then declares (`document::put`).
 fn put_ops(props: &mut Props, ops: &[Op], sheet: &Sheet, row: Option<&Row>, work: &mut WriteWork) -> Result<(), WriteError> {
     for op in ops {
         work.charge_steps(1)?;
-        let Some((prefix, uri)) = prefix_of(op.ns) else { continue };
+        let loext = (op.ns == Ns::Other && op.local == OPACITY).then_some((LOEXT_PREFIX, LOEXT_URI));
+        let Some((prefix, uri)) = prefix_of(op.ns).or(loext) else { continue };
         let value = match &op.val {
             Val::Remove => continue,
             Val::Text(t) => t.clone(),
@@ -269,23 +290,26 @@ pub(crate) fn common_styles(
     let n = count(doc);
     let mut out = Vec::with_capacity(n);
     let mut written = Written::default();
-    let res = diacraft_doc::Resolver::new(doc);
+    work.charge_steps(doc.fonts.len())?;
+    let drawn = Drawn { res: diacraft_doc::Resolver::new(doc), colours: Fills::new(doc), faces: faces_by_place(doc) };
     for (at, style) in doc.styles.iter().enumerate().skip(1).take(n) {
         work.charge_steps(1)?;
         let Some(odf) = odf_of(style) else { break };
         // In ODF 1.4's form: the form the save worked out for the style before it wrote anything (`ext::odf14::prepare`).
         let form = crate::ext::odf14::cached(work, at, odf);
         let kept = form.as_ref().and_then(|f| f.kept.as_ref()).unwrap_or(&odf.kept.kept);
-        let made = one(OneStyle { doc, res: &res, style, odf, kept, bindings, limits, work, budget, left: &mut written.left })?;
-        note_dashes(&made, &mut written.dashes, work)?;
+        let made = one(OneStyle { doc, drawn: &drawn, style, odf, kept, bindings, limits, work, budget, left: &mut written.left })?;
+        note_definitions(&made, &mut written, work)?;
         out.push(made);
         written.styles += 1;
     }
     Ok((out, written))
 }
 
-/// Notes the dashes of DiaCraft's own name that the style `made` names (`draw:stroke-dash` on a properties element of it) into `dashes`, once each: at most one for each pattern and cap form.
-fn note_dashes(made: &El, dashes: &mut Vec<crate::write::styling::dash::DashKey>, work: &mut WriteWork) -> Result<(), WriteError> {
+/// Notes in `written` the dashes and the markers of DiaCraft's own name that the style `made` names (`draw:stroke-dash`, `draw:marker-start` and `draw:marker-end` on a properties element of it), once each: at
+/// most one dash for each pattern and cap form, and one marker for each line end and band.
+fn note_definitions(made: &El, written: &mut Written, work: &mut WriteWork) -> Result<(), WriteError> {
+    let Written { dashes, markers, .. } = written;
     for child in &made.children {
         let Node::El(props) = child else { continue };
         work.charge_steps(props.attrs.len().saturating_add(1))?;
@@ -299,6 +323,9 @@ fn note_dashes(made: &El, dashes: &mut Vec<crate::write::styling::dash::DashKey>
                     .map_err(|_| WriteError::Limit { what: "memory for the dashes of the style sheets", max: dashes.len() as u64 })?;
                 dashes.push(key);
             }
+            if matches!(local(name), "marker-start" | "marker-end") {
+                markers.extend(key_of(value));
+            }
         }
     }
     Ok(())
@@ -311,7 +338,7 @@ fn odf_name(doc: &Document, id: u32) -> Option<&str> {
 
 /// One style sheet's common style.
 fn one(args: OneStyle<'_>) -> Result<El, WriteError> {
-    let OneStyle { doc, res, style, odf, kept, bindings, limits, work, budget, left } = args;
+    let OneStyle { doc, drawn, style, odf, kept, bindings, limits, work, budget, left } = args;
     let sheet = &*style.sheet;
     let family = odf.family.as_deref().unwrap_or("graphic");
     let mut attrs: Vec<(String, String)> = Vec::new();
@@ -321,8 +348,9 @@ fn one(args: OneStyle<'_>) -> Result<El, WriteError> {
     attrs.push(("style:family".to_owned(), family.to_owned()));
     parent_style(&mut attrs, doc, sheet);
     other_attributes(&mut attrs, odf, bindings, work, left)?;
-    let (mut graphic, mut paragraph, mut text) = cell_properties(res, style, odf, bindings, work, left)?;
+    let (mut graphic, mut paragraph, mut text) = cell_properties(drawn, style, odf, bindings, work, left)?;
     unmapped_properties(&mut graphic, &mut paragraph, &mut text, odf, bindings, work, left)?;
+    say_nought(&mut text, sheet);
     let (in_graphic, in_paragraph, in_text, after) = held_children((odf, kept), bindings, limits, work, budget, left)?;
     // The group `Style` the schema of the version written lists no value of is written in the value it lists nearest, the file's carried.
     text.in_1_4_form(work)?;
@@ -385,13 +413,14 @@ fn other_attributes(
 
 /// What the cells come to: the graphic properties as a new shape's style writes them, the text's as a paragraph's and a run's.
 fn cell_properties(
-    res: &diacraft_doc::Resolver<'_>,
+    drawn: &Drawn<'_>,
     style: &Style,
     odf: &OdfStyle,
     bindings: &Bindings,
     work: &mut WriteWork,
     left: &mut usize,
 ) -> Result<(Props, Props, Props), WriteError> {
+    let res = &drawn.res;
     let sheet = &*style.sheet;
     let family = odf.family.as_deref().unwrap_or("graphic");
     let mut graphic = Props::default();
@@ -399,17 +428,25 @@ fn cell_properties(
     let mut text = Props::default();
     if family == "graphic" {
         let (_, mut ops, mut said) = crate::write::elements::shapes::native_style_as(sheet, &[], true, false);
+        work.older_boxes.fit(&mut ops);
         crate::write::styling::held::graphic_ops_of(sheet, &odf.held, &mut ops, &mut said);
+        crate::write::styling::line_ends::follow_the_line(res, &diacraft_doc::SheetRef::Style(style.id), sheet, &mut ops, &work.older_boxes);
         crate::ext::native::gradient::say_solid(&mut ops, res, &diacraft_doc::SheetRef::Style(style.id), sheet);
         put_ops(&mut graphic, &ops, sheet, None, work)?;
     }
-    let no_palette = |_: i64| None;
+    let palette = |index: i64| drawn.colours.palette(index);
+    let faces = |place: i64| drawn.faces.get(&place).cloned();
     let mut steps = 0u64;
     for (section, is_paragraph) in [("Paragraph", true), ("Character", false)] {
         let row = row_zero(sheet, section);
-        let mut rows = crate::write::paragraphs::runs::Rows::of(sheet, is_paragraph, &no_palette, &mut steps);
-        // A row the writer cannot say as attributes (a formula, a colour of the palette) is the document file's: nothing of it is written here.
-        let Ok(Some(props)) = rows.props(0) else { continue };
+        // As a run's row is said: a cell the file cannot say (a number the palette lacks) takes no other with it, and a formula's is said as its value. The row rides in the document file.
+        let mut rows = ModelRows::of(sheet, is_paragraph, &palette, &faces, &mut steps);
+        let Some((mut props, _)) = rows.props(0) else { continue };
+        // A sheet says its share as a run's style does ([`Above`]). Letters of the automatic colour are said on every sheet that holds them, as the file says them.
+        if !is_paragraph {
+            let above = Above::of((res, &diacraft_doc::SheetRef::Style(sheet.links.text.unwrap_or(0))), (sheet, Some(sheet)), &mut steps);
+            props = if is_automatic(&props) { above.of_automatic_letters() } else { above }.say(&props);
+        }
         let target = if is_paragraph { &mut paragraph } else { &mut text };
         // A row that states no underline is not given one that says "none" (as a run's style is not): the row holds no `DblUnderline`, and the style would read back with it.
         let ops: Vec<Op> = props
@@ -452,6 +489,16 @@ fn cell_properties(
     Ok((graphic, paragraph, text))
 }
 
+/// **A style of the automatic colour says `0%` for opaque letters** (items 1 and 3), as LibreOffice wrote it: the cell is 0, which writes no attribute of its own. Its letters are
+/// automatic while no cell gives them a colour, and only then is the `true` among the style's attributes ([`Above::of_automatic_letters`]).
+fn say_nought(text: &mut Props, sheet: &Sheet) {
+    let automatic = text.attrs.iter().any(|(_, name, value)| local(name) == "use-window-font-color" && value == "true");
+    let share = row_zero(sheet, "Character").and_then(|row| row.cells.get("ColorTrans")).and_then(|cell| cell.value.as_ref()).and_then(Value::number);
+    if automatic && share == Some(0.0) {
+        text.put(LOEXT_URI, format!("{LOEXT_PREFIX}:{OPACITY}"), "0%".to_owned(), true);
+    }
+}
+
 /// The properties no cell reads, each on the element it was read from, under every value a cell or a held value gives.
 fn unmapped_properties(
     graphic: &mut Props,
@@ -475,6 +522,10 @@ fn unmapped_properties(
             "text-properties" => &mut *text,
             _ => continue,
         };
+        // A level given a colour says the automatic one no longer (item 2).
+        if local(attribute) == "use-window-font-color" && target.attrs.iter().any(|(uri, name, _)| uri == FO_URI && local(name) == "color") {
+            continue;
+        }
         match uri_of(attribute, bindings) {
             Some(uri) if is_qname(attribute) => target.put(uri, attribute.to_owned(), value.to_owned(), false),
             _ => *left = left.saturating_add(1),

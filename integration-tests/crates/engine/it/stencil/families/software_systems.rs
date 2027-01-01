@@ -7,9 +7,11 @@ mod vectors;
 
 use std::collections::BTreeMap;
 
+use crate::stencil::drop_sizes::us_sizes::us_size;
 use diacraft_doc::{Document, Owner};
 use diacraft_engine::Session;
 use diacraft_engine::draw::{connection_points, shape_frame, shown_text_view};
+use diacraft_engine::stencil::find_master;
 use serde_json::{Value, json};
 use vectors::{VECTORS, Want};
 
@@ -249,7 +251,7 @@ fn applet_and_applet_links_are_listed_by_their_new_names_and_found_by_the_refere
 
 #[test]
 fn sv2_every_master_drops_at_its_metric_size_on_a_us_page_and_a_metric_page() {
-    // No spec records a US size: a US page takes the metric file's size (each spec's R5).
+    // A master with no US size of its own takes the metric file's size on a US page (each spec's R5); one with a size read on a US page has that there.
     for (stencil, _, shown, hidden) in STENCILS {
         for master in spec_order(stencil).into_iter().take(shown + hidden) {
             let mut sizes = Vec::new();
@@ -260,7 +262,11 @@ fn sv2_every_master_drops_at_its_metric_size_on_a_us_page_and_a_metric_page() {
                 let p = page(&s);
                 sizes.push((cell(doc, p, id, "Width").unwrap(), cell(doc, p, id, "Height").unwrap()));
             }
-            assert!((sizes[0].0 - sizes[1].0).abs() < 1e-9 && (sizes[0].1 - sizes[1].1).abs() < 1e-9, "{master}: {sizes:?}");
+            // A connector's size is its length, whatever way it runs.
+            let connector = find_master(master).unwrap().is_connector();
+            let size = |(w, h): (f64, f64)| if connector { (w.hypot(h), 0.0) } else { (w, h) };
+            let (got, want) = (size(sizes[0]), size(us_size(master).unwrap_or(sizes[1])));
+            assert!((got.0 - want.0).abs() < 1e-6 && (got.1 - want.1).abs() < 1e-6, "{master}: {sizes:?}, want {want:?} on a US page");
         }
     }
 }
@@ -410,4 +416,15 @@ fn the_templates_of_these_stencils_are_listed_and_open_them() {
 
 fn ids_of_open(listed: &Value) -> Vec<String> {
     ids(&listed["stencils"])
+}
+
+#[test]
+fn the_outline_of_a_main_object_is_three_times_as_heavy_as_that_of_a_web_page() {
+    let mut s = blank("metric");
+    let main = drop(&mut s, "conceptual-web-site", "conceptual-web-site.main-object", 3.0, 3.0);
+    let web = drop(&mut s, "conceptual-web-site", "conceptual-web-site.web-page", 6.0, 3.0);
+    let p = page(&s);
+    let doc = s.document().unwrap();
+    let weight = |id| cell(doc, p, id, "LineWeight").unwrap_or_else(|| panic!("{id} has no line weight"));
+    assert!((weight(main) - 3.0 * weight(web)).abs() < 1e-9, "{} is not three times {}", weight(main), weight(web));
 }

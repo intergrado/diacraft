@@ -48,7 +48,7 @@ fn the_first_number_of_the_members_names_a_row_of_the_model_and_the_name_is_writ
     assert_eq!(of(&page, &page, Some("2")).0, on("Notes", Some(0)));
 }
 
-/// The markup says `Notes` and `Other`, and the model's rows are others: the name is written only where the markup's row has the model's name.
+/// The markup says `Notes` and `Other`, and the model's rows are others: the name is written when the markup's set declares it, and resolves to the model's row.
 #[test]
 fn a_name_the_markups_row_does_not_have_is_not_written_whatever_the_model_s_row_says() {
     let markup = ["Notes", "Other"];
@@ -56,8 +56,8 @@ fn a_name_the_markups_row_does_not_have_is_not_written_whatever_the_model_s_row_
     assert_eq!(of(&markup, &["Comments", "Other"], Some("0")).0, on(DEFAULT_LAYER, None));
     assert_eq!(of(&markup, &["Comments", "Other"], Some("1")).0, on("Other", Some(1)), "a row nothing changed");
     // The rows in another order: `Other` is the markup's row 1 and the model's row 0.
-    assert_eq!(of(&markup, &["Other", "Notes"], Some("0")).0, on(DEFAULT_LAYER, None));
-    assert_eq!(of(&markup, &["Other", "Notes"], Some("1")).0, on(DEFAULT_LAYER, None));
+    assert_eq!(of(&markup, &["Other", "Notes"], Some("0")).0, on("Other", Some(0)));
+    assert_eq!(of(&markup, &["Other", "Notes"], Some("1")).0, on("Notes", Some(1)));
     // A page whose model has more rows than the markup.
     assert_eq!(of(&markup, &["Notes", "Other", "Third"], Some("2")).0, on(DEFAULT_LAYER, None));
     // A page whose markup has no layer set with a row: nothing is resolved.
@@ -66,13 +66,15 @@ fn a_name_the_markups_row_does_not_have_is_not_written_whatever_the_model_s_row_
     assert_eq!(of(&markup, &markup, Some("0")).0, on("Notes", Some(0)));
 }
 
-/// The row the reader gives a name back as is the **markup's** first row of it, not the model's. The markup has `Notes` twice and the model's row 0 is renamed, so the
-/// model's first row of `Notes` is row 1 and the markup's is row 0: a shape on the model's row 1 is written under `Notes` and reads back as row 0 (and so is carried).
+/// The row the reader gives a name back as is the **page's** row of that name, the model's: the number the markup's set gives the name where the model's row of that number
+/// has it, else the model's first row of it. The markup has `Notes` twice and the model's row 0 is renamed, so a shape on the model's row 1 is written under `Notes` and reads back
+/// as row 1.
 #[test]
-fn the_row_a_name_reads_back_as_is_the_first_of_the_markups_rows_and_not_the_models() {
-    assert_eq!(of(&["Notes", "Notes"], &["Comments", "Notes"], Some("1")).0, on("Notes", Some(0)));
-    // The model's rows the other way round: its first `Notes` is row 0 and the markup's is row 1's name too; the shape on the model's row 1 is the markup's row 1.
-    assert_eq!(of(&["Other", "Notes", "Notes"], &["Notes", "Other", "Notes"], Some("2")).0, on("Notes", Some(1)));
+fn the_row_a_name_reads_back_as_is_the_pages_row_of_that_name() {
+    assert_eq!(of(&["Notes", "Notes"], &["Comments", "Notes"], Some("1")).0, on("Notes", Some(1)));
+    // The markup's first `Notes` is row 1, and the model's row 1 has another name: the model's first `Notes`, row 0, is read back.
+    assert_eq!(of(&["Other", "Notes", "Notes"], &["Notes", "Other", "Notes"], Some("2")).0, on("Notes", Some(0)));
+    // Both rows have the name: the markup's first counts, row 0.
     assert_eq!(of(&["Notes", "Notes"], &["Notes", "Notes"], Some("1")).0, on("Notes", Some(0)));
 }
 

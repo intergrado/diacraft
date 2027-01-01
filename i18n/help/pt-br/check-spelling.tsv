@@ -1,0 +1,41 @@
+# Translations of a help topic: context, English and translation, separated by tabs.
+# Original AI-assisted translation written for DiaCraft from the meaning of the English topic, by the style note in docs/translating.md and the glossary
+# in i18n/app/locales/pt-br/glossary.tsv. No other program's translation was consulted; see ATTRIBUTION.md.
+title	Check spelling	Verificar a ortografia
+summary	Go through the misspelled and repeated words of a drawing with F7, and keep your own dictionaries.	Percorra com F7 as palavras erradas e as repetidas de um desenho e mantenha seus próprios dicionários.
+keywords	spelling, spell check, F7, proofing, misspelled, repeated word, ignore, ignore all, add to dictionary, change all, custom dictionaries, word list, suggestions	ortografia, verificar ortografia, corretor ortográfico, F7, revisão de texto, erro de digitação, palavra errada, palavra repetida, ignorar, ignorar todas, adicionar ao dicionário, alterar todas, dicionários personalizados, lista de palavras, sugestões
+para	**Spelling** takes you through the words of a drawing that no dictionary knows, and words written twice. Press [F7](key:F7), or choose **Review**, then [Spelling](ctl:Spelling).	**Ortografia** leva você pelas palavras de um desenho que nenhum dicionário conhece e pelas palavras escritas duas vezes seguidas. Pressione [F7](key:F7), ou escolha **Revisão** e depois [Ortografia](ctl:Spelling).
+heading	Check a drawing	Verificar um desenho
+para	The check reads the text of every shape on every page, starting at the first shape selected, else the first shape of the page on view. It goes on to the next page and back round to where it began.	A verificação lê o texto de todas as formas de todas as páginas. Ela começa na primeira forma selecionada ou, sem seleção, na primeira forma da página exibida. Segue para a página seguinte e dá a volta até onde começou.
+para	It does not read master shapes, Shape Data, comments, page names or layer names. It skips shapes marked **Do not check spelling**, hidden text and hidden layers. See [Set the language of text](topic:set-the-language).	Ela não lê mestres, dados da forma, comentários, nomes de página nem nomes de camada. Também pula as formas marcadas com **Não verificar ortografia**, o texto oculto e as camadas ocultas. Veja [Definir o idioma do texto](topic:set-the-language).
+para	While a word is shown, its page is on view, and the word is selected in its shape. The window stands to one side so that you can see it.	Enquanto uma palavra é mostrada, a página dela está exibida, e a palavra está selecionada na forma. A janela fica de lado para não cobri-la.
+heading	The buttons	Os botões
+cell	Button	Botão
+cell	What it does	O que faz
+cell	Ignore	Ignorar
+cell	Goes to the next word and changes nothing. The check does not stop at that place again until you close the drawing.	Vai para a próxima palavra e não altera nada. A verificação não para mais nesse lugar até você fechar o desenho.
+cell	Ignore All	Ignorar todas
+cell	Leaves every copy of the word alone until you make or open another drawing.	Não aponta mais nenhuma ocorrência da palavra até você criar ou abrir outro desenho.
+cell	Add	Adicionar
+cell	Puts the word in your dictionary.	Coloca a palavra no seu dicionário.
+cell	Change	Alterar
+cell	Puts the text of **Change to** in place of the word.	Coloca o texto de **Alterar para** no lugar da palavra.
+cell	Change All	Alterar todas
+cell	Changes every copy of the word, keeping capitals as they were.	Altera todas as ocorrências da palavra e mantém as maiúsculas como estavam.
+cell	Delete	Excluir
+cell	Removes a repeated word and the space before it.	Remove uma palavra repetida e o espaço antes dela.
+cell	Delete All	Excluir todas
+cell	Removes every repeat of the word.	Remove todas as repetições da palavra.
+para	Each change is one step that [Undo](cmd:edit.undo) takes back. **Change All** and **Delete All** are one step each.	Cada alteração é uma etapa que [Desfazer](cmd:edit.undo) reverte. **Alterar todas** e **Excluir todas** contam como uma etapa cada.
+para	For a repeated word, **Change** is grayed. For a shape whose text is locked, only **Ignore**, **Ignore All** and **Add** work. **Change All** and **Delete All** leave words on locked layers, and say how many.	Em uma palavra repetida, **Alterar** fica esmaecido. Em uma forma com o texto bloqueado, só **Ignorar**, **Ignorar todas** e **Adicionar** funcionam. **Alterar todas** e **Excluir todas** não mexem nas palavras em camadas bloqueadas e informam quantas são.
+para	**Cancel** closes the window and keeps the changes made. **Options** opens the settings of the check.	**Cancelar** fecha a janela e mantém as alterações feitas. **Opções** abre as configurações da verificação.
+para	When every word has been visited, the window says the check is complete. It names the languages it could not check, for want of a dictionary.	Depois de passar por todas as palavras, a janela informa que a verificação foi concluída. Ela indica os idiomas que não pôde verificar por falta de um dicionário.
+heading	Your words	Suas palavras
+para	Choose **Custom Dictionaries...** on the **Proofing** page of [Options](topic:options#proofing). The window lists your dictionaries, the default one first.	Escolha **Dicionários personalizados...** na página **Revisão de texto** de [Opções](topic:options#proofing). A janela lista seus dicionários, com o padrão em primeiro lugar.
+item	**New** makes a dictionary. **Add...** takes a word list file, one word a line.	**Novo** cria um dicionário. **Adicionar...** aceita um arquivo de lista de palavras, com uma palavra por linha.
+item	**Edit Word List** adds, deletes and clears words. A word that starts with `#` is refused, because such a line of a word list is a comment. A list whose file cannot be opened, such as one on a drive that is not connected, says why.	**Editar lista de palavras** adiciona, exclui e limpa palavras. Uma palavra que começa com `#` é recusada, porque em uma lista de palavras essa linha é um comentário. Uma lista cujo arquivo não pode ser aberto, como o de uma unidade desconectada, diz por quê.
+item	**Change Default** chooses where **Add** writes.	**Alterar padrão** escolhe onde **Adicionar** grava.
+item	**Remove** takes a dictionary off the list and keeps its file.	**Remover** tira um dicionário da lista e mantém o arquivo dele.
+item	**Dictionary language** limits a dictionary to text in one language.	**Idioma do dicionário** limita um dicionário aos textos de um idioma.
+para	Your dictionaries are settings of yours. They are never written into a drawing.	Seus dicionários são configurações suas. Eles nunca são gravados em um desenho.
+para	To have slips put right while you type, see [Correct text as you type](topic:autocorrect).	Para corrigir deslizes enquanto você digita, veja [Corrigir o texto enquanto você digita](topic:autocorrect).

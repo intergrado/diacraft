@@ -505,8 +505,9 @@ fn themeval_a_bare_call_gives_the_root_styles_cell_of_the_hosts_name_with_or_wit
     expect("TextBkgnd, theme", at(&doc, None, "TextBkgnd"), E::N(3.0));
     let doc = world("40", 1, &|r| r);
     expect("TextBkgnd, theme, no root cell", at(&doc, None, "TextBkgnd"), E::N(0.0));
-    // The fonts and the gradient switch are in the table and the part does not answer them: the saved value stands.
-    expect("ComplexScriptFont, theme", at(&doc, Some("Character"), "ComplexScriptFont"), E::Unsupported);
+    // The fonts and the gradient switch are in the table and no theme part answers them: the root style's cell does, and where it holds none the call gives no value, as
+    // with no theme.
+    expect("ComplexScriptFont, theme, no root cell", at(&doc, Some("Character"), "ComplexScriptFont"), E::Err(CellError::Na));
 }
 
 #[test]

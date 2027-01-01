@@ -38,6 +38,30 @@ fn line_feeds_end_paragraphs_and_a_carriage_return_breaks_a_line() {
     }
 }
 
+/// The control characters of the old format stand for what they mean in a shape's text and its fields.
+#[test]
+fn control_characters_of_the_old_format_stand_for_what_they_mean() {
+    let opened = shape("<Text>Office&#xE00A;&#xE00A;80 sq. ft.</Text>");
+    assert_eq!(parts(&opened), [chars("Office\n\n80 sq. ft.")]);
+    opened.counted(&[]);
+
+    let opened = shape("<Text>a&#xE00D;b</Text>");
+    assert_eq!(parts(&opened), [chars("a\u{2028}b")]);
+    opened.counted(&[]);
+
+    let opened = shape("<Field IX='0'><Value>1</Value></Field><Text>n<fld IX='0'>&#xE000;</fld></Text>");
+    assert_eq!(parts(&opened), [chars("n"), TextPart::Fld { ix: 0, text: Arc::from("") }]);
+    opened.counted(&[]);
+}
+
+/// A line feed written as a control character starts a paragraph, so a paragraph's marker after it counts.
+#[test]
+fn a_line_feed_of_the_old_format_starts_a_paragraph() {
+    let opened = shape("<Para IX='0'/><Para IX='1'/><Text>a&#xE00A;<pp IX='1'/>b</Text>");
+    assert_eq!(parts(&opened), [chars("a\n"), TextPart::Pp(1), chars("b")]);
+    opened.counted(&[]);
+}
+
 /// A field shows its text, and one that names no row is the text alone.
 #[test]
 fn a_field_is_its_row_and_the_text_it_shows() {

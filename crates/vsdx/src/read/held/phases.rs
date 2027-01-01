@@ -34,7 +34,7 @@ impl<'p> Reader<'p> {
             work::held_part();
             if is_rels_part(name) {
                 if let Some(source) = rels_source(name)
-                    && (source == "/" || (pkg.part(&source).is_some() && !is_rels_part(&source)))
+                    && (source == "/" || (self.has_part(&source) && !is_rels_part(&source)))
                     && (source == "/" || rebuilt.contains(&fold(&source)))
                 {
                     self.hold_rels_of(&source, name)?;
@@ -56,7 +56,7 @@ impl<'p> Reader<'p> {
         let empty: Arc<Vec<Rel>> = Arc::new(Vec::new());
         let mut parts: Vec<PendingPart> = Vec::new();
         for (name, rows) in pending {
-            let len = pkg.part(name).map_or(0, <[u8]>::len);
+            let len = self.len_of(name);
             let content_type = pkg.content_type(name).unwrap_or("");
             let role = self.held.roles.get(&fold(name)).copied().or_else(|| role_of_content_type(content_type)).unwrap_or(PartRole::Other);
             let rels = if rows.is_empty() {
@@ -78,11 +78,11 @@ impl<'p> Reader<'p> {
             if !is_rels_part(name) {
                 continue;
             }
-            let owned = rels_source(name).is_some_and(|source| source == "/" || (pkg.part(&source).is_some() && !is_rels_part(&source)));
+            let owned = rels_source(name).is_some_and(|source| source == "/" || (self.has_part(&source) && !is_rels_part(&source)));
             if owned && !self.held.unreadable_rels.contains(&fold(name)) {
                 continue;
             }
-            let len = pkg.part(name).map_or(0, <[u8]>::len);
+            let len = self.len_of(name);
             let content_type = pkg.content_type(name).unwrap_or("");
             let part = self.plan_part(name, content_type, PartRole::Other, len, Arc::clone(empty), parts.len())?;
             parts.push(part);

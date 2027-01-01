@@ -1,10 +1,10 @@
 //! Bullets.
 
-use diacraft_fonts::FontDb;
 use diacraft_fonts::synth::SynthFont;
-use diacraft_text::{BlockFormat, CharFormat, Laid, ParaFormat, Rgba, lay_out, work};
+use diacraft_fonts::{FontDb, FontStyle, HANDWRITING_FAMILY};
+use diacraft_text::{BlockFormat, CharFormat, Laid, Note, ParaFormat, Rgba, lay_out, work};
 
-use crate::{cf, close, db, pt, run};
+use crate::{baselines, cf, close, db, left, pt, run};
 
 fn block() -> BlockFormat {
     BlockFormat { vertical_align: 0, height: Some(2.0), ..BlockFormat::default() }
@@ -106,18 +106,57 @@ fn bul_the_bullet_size_and_where_the_text_starts() {
     close(size_of(0.25), pt(18.0));
     close(size_of(-1.0), pt(10.0));
     close(size_of(0.0), pt(10.0));
-    // The text starts 0.25 inch from the bullet's start when TextPosAfterBullet is 0 or less, and where it says otherwise.
+    // When TextPosAfterBullet is 0 or less, the text starts at the next stop right of the bullet's start (0.5 inch here, the default step), and where the cell says otherwise.
     let start_of = |gap: f64| {
         let p = ParaFormat { text_pos_after_bullet: gap, ..bullet_para(1) };
         let laid = lay(&db, &[run("a", &c, &p)]);
         let bullet_x = laid.lines[0].bullet.as_ref().expect("bullet").glyphs[0].x;
         (laid.lines[0].runs[0].glyphs[0].x - bullet_x, laid.lines[0].x)
     };
-    close(start_of(0.0).0, 0.25);
-    close(start_of(-0.3).0, 0.25);
+    close(start_of(0.0).0, 0.5);
+    close(start_of(-0.3).0, 0.5);
     close(start_of(0.5).0, 0.5);
     // 0.001 is less than the bullet is wide (10 points), so the text follows the bullet at once.
     close(start_of(0.001).0, pt(10.0));
+}
+
+#[test]
+fn bul_a_bullet_larger_than_the_text_counts_in_the_height_of_its_lines() {
+    let db = db(&[text_face(), marks("Marks")]);
+    let twelve = cf("Em", 12.0);
+    let p = ParaFormat { bullet_size: -1.8, ..bullet_para(1) };
+    let laid = lay(&db, &[run("a\nb\nc", &twelve, &p)]);
+    assert_eq!(laid.lines.len(), 3);
+    close(laid.lines[0].height, pt(25.92));
+    let b = baselines(&laid);
+    close(b[0] - b[1], pt(25.92));
+    close(b[1] - b[2], pt(25.92));
+    let p20 = ParaFormat { bullet_size: 20.0 / 72.0, ..bullet_para(1) };
+    let laid = lay(&db, &[run("a\nb", &twelve, &p20)]);
+    close(laid.lines[0].height, pt(24.0));
+    let b = baselines(&laid);
+    close(b[0] - b[1], pt(24.0));
+    let small = ParaFormat { bullet_size: -0.8, ..bullet_para(1) };
+    let laid = lay(&db, &[run("a\nb", &twelve, &small)]);
+    close(laid.lines[0].height, pt(14.4));
+    let b = baselines(&laid);
+    close(b[0] - b[1], pt(14.4));
+    let laid = lay(&db, &[run("a\u{2028}b\u{2028}c\nd\u{2028}e\u{2028}f", &twelve, &p)]);
+    assert_eq!(laid.lines.len(), 6);
+    assert!(laid.lines[0].bullet.is_some() && laid.lines[1].bullet.is_none());
+    assert!(laid.lines[2].bullet.is_none() && laid.lines[3].bullet.is_some());
+    assert!(laid.lines[4].bullet.is_none() && laid.lines[5].bullet.is_none());
+    let b = baselines(&laid);
+    for (pair, want) in b.windows(2).zip([17.28, 14.4, 23.04, 17.28, 14.4]) {
+        close(pair[0] - pair[1], pt(want));
+    }
+    let fixed = ParaFormat { bullet: 1, bullet_size: -1.8, sp_line: 0.5, ..left() };
+    let laid = lay(&db, &[run("a\nb", &twelve, &fixed)]);
+    let b = baselines(&laid);
+    close(b[0] - b[1], 0.5);
+    let laid = lay(&db, &[run("a", &twelve, &p)]);
+    let line = &laid.lines[0];
+    close(line.bullet.as_ref().expect("a bullet").glyphs[0].y, line.baseline);
 }
 
 #[test]
@@ -202,4 +241,133 @@ fn the_search_for_the_mark_of_a_bullet_is_one_of_the_searches_of_the_block() {
     let laid = lay(&db, &[run("a", &tenth(), &bullet_para(1))]);
     assert_eq!(glyph_in(&laid, 0).1, "Marks");
     assert_eq!(work::face_searches(), 1);
+}
+
+#[test]
+fn a_bullet_string_in_a_named_face_that_lacks_the_sign_is_drawn_in_dejavu_sans() {
+    let db = FontDb::bundled();
+    let dejavu = db.pick("DejaVu Sans", FontStyle::default());
+    let text = CharFormat { size: 0.1, ..cf("DejaVu Sans", 0.0) };
+    for sign in ['\u{25CF}', '\u{25A0}', '\u{25B6}', '\u{2713}'] {
+        let glyph = dejavu.glyph_for(sign);
+        assert_ne!(glyph, 0, "DejaVu Sans has {sign}");
+        for named in ["StarSymbol", "OpenSymbol", "No Such Face"] {
+            let p = ParaFormat { bullet: 1, bullet_string: sign.to_string(), bullet_font: named.into(), halign: 0, ..ParaFormat::default() };
+            let laid = lay(&db, &[run("a", &text, &p)]);
+            let b = laid.lines[0].bullet.as_ref().expect("the string is a bullet");
+            assert_eq!((b.face.family(), b.glyphs[0].gid), ("DejaVu Sans", glyph), "{sign} in {named}");
+            assert!(!laid.notes.iter().any(|n| matches!(n, Note::MissingGlyphs { .. })), "{sign} in {named}: {:?}", laid.notes);
+        }
+    }
+}
+
+#[test]
+fn a_bullet_string_that_the_named_face_draws_keeps_that_face() {
+    let db = FontDb::bundled();
+    let hack = db.pick("Hack", FontStyle::default());
+    let p = ParaFormat { bullet: 1, bullet_string: "ab".into(), bullet_font: "Hack".into(), halign: 0, ..ParaFormat::default() };
+    let text = CharFormat { size: 0.1, ..cf("DejaVu Sans", 0.0) };
+    let laid = lay(&db, &[run("a", &text, &p)]);
+    let b = laid.lines[0].bullet.as_ref().expect("bullet");
+    assert_eq!(b.face.family(), "Hack");
+    assert_eq!(b.glyphs.iter().map(|g| g.gid).collect::<Vec<_>>(), vec![hack.glyph_for('a'), hack.glyph_for('b')]);
+    assert!(!laid.notes.iter().any(|n| matches!(n, Note::MissingGlyphs { .. })));
+}
+
+#[test]
+fn a_bullet_string_that_no_built_in_face_draws_is_one_missing_sign() {
+    let db = FontDb::bundled();
+    let p = ParaFormat { bullet: 1, bullet_string: "\u{E000}".into(), bullet_font: "StarSymbol".into(), halign: 0, ..ParaFormat::default() };
+    let text = CharFormat { size: 0.1, ..cf("DejaVu Sans", 0.0) };
+    let laid = lay(&db, &[run("a", &text, &p)]);
+    let b = laid.lines[0].bullet.as_ref().expect("bullet");
+    assert_eq!(b.glyphs[0].gid, 0);
+    assert_eq!(laid.notes.iter().filter(|n| matches!(n, Note::MissingGlyphs { .. })).count(), 1);
+    assert!(laid.notes.contains(&Note::MissingGlyphs { clusters: 1 }));
+}
+
+#[test]
+fn a_bullet_string_with_no_named_face_is_drawn_from_a_face_that_has_the_sign() {
+    let db = FontDb::bundled();
+    let text = CharFormat { size: 0.1, ..cf("Ubuntu Light", 0.0) };
+    for sign in ['\u{25CF}', '\u{25A0}', '\u{25B6}', '\u{2713}'] {
+        let p = ParaFormat { bullet: 1, bullet_string: sign.to_string(), halign: 0, ..ParaFormat::default() };
+        let laid = lay(&db, &[run("a", &text, &p)]);
+        let b = laid.lines[0].bullet.as_ref().expect("bullet");
+        assert_ne!(b.face.family(), "Ubuntu Light", "{sign}");
+        assert_ne!(b.glyphs[0].gid, 0, "{sign}");
+        assert_eq!(b.glyphs[0].gid, b.face.glyph_for(sign), "{sign}");
+        assert!(!laid.notes.iter().any(|n| matches!(n, Note::MissingGlyphs { .. })), "{sign}: {:?}", laid.notes);
+    }
+}
+
+#[test]
+fn a_handwritten_bullet_string_keeps_its_face_where_it_has_the_sign_and_takes_another_where_it_lacks_it() {
+    let db = FontDb::bundled();
+    let dejavu = db.pick("DejaVu Sans", FontStyle::default());
+    let text = CharFormat { size: 0.1, ..cf("DejaVu Sans", 0.0) };
+    let lay_hand = |string: &str| {
+        let p = ParaFormat { bullet: 1, bullet_string: string.into(), halign: 0, ..ParaFormat::default() };
+        let block = BlockFormat { vertical_align: 0, height: Some(2.0), handwritten: true, ..BlockFormat::default() };
+        lay_out(&[run("a", &text, &p)], &block, Some(5.0), &db)
+    };
+    let kept = lay_hand("*");
+    let b = kept.lines[0].bullet.as_ref().expect("bullet");
+    assert_eq!(b.face.family(), HANDWRITING_FAMILY);
+    assert!(b.by_hand);
+    let moved = lay_hand("\u{2192}");
+    let b = moved.lines[0].bullet.as_ref().expect("bullet");
+    assert_eq!(b.face.family(), "DejaVu Sans");
+    assert_eq!(b.glyphs[0].gid, dejavu.glyph_for('\u{2192}'));
+    assert!(!b.by_hand);
+    assert!(!moved.notes.iter().any(|n| matches!(n, Note::MissingGlyphs { .. })));
+}
+
+/// The first line's words, measured from the bullet's left edge, of `text` in a box `width` wide with no margins and a default step of `step`.
+fn words_start(db: &FontDb, p: &ParaFormat, step: f64, width: f64) -> f64 {
+    let block = BlockFormat { default_tab_stop: step, ..block() };
+    let laid = lay_out(&[run("a", &tenth(), p)], &block, Some(width), db);
+    let bullet_x = laid.lines[0].bullet.as_ref().expect("bullet").glyphs[0].x;
+    laid.lines[0].runs[0].glyphs[0].x - bullet_x
+}
+
+#[test]
+fn bul_r4_the_first_line_starts_at_the_next_stop_and_the_later_lines_at_ind_left() {
+    let db = db(&[text_face(), marks("Marks")]);
+    let laid = lay_out(&[run("aaaa bbbb cccc dddd", &tenth(), &bullet_para(1))], &block(), Some(1.2), &db);
+    // The bullet at the edge and the words at the stop at 0.5: the room for the first line is 0.7, which holds one word of 0.4 and not two (0.9).
+    close(laid.lines[0].bullet.as_ref().expect("bullet").glyphs[0].x, 0.0);
+    close(laid.lines[0].x, 0.5);
+    close(laid.lines[0].width, 0.4);
+    // The later lines start at `IndLeft`, the edge here.
+    close(laid.lines[1].x, 0.0);
+}
+
+#[test]
+fn bul_r4_a_bullet_wider_than_the_room_to_the_stop_goes_on_to_the_next_stop_at_or_after_its_end() {
+    let db = db(&[text_face(), marks("Marks")]);
+    // A string of `n` letters 0.1 wide as the bullet, in the text's own face.
+    let wide = |n: usize, ind_first: f64, ind_left: f64| ParaFormat { bullet_string: "M".repeat(n), ind_first, ind_left, ..bullet_para(1) };
+    // Ending on the stop at 0.5: that stop. Ending past it: the next one, 1.0.
+    close(words_start(&db, &wide(5, 0.0, 0.0), 0.5, 5.0), 0.5);
+    close(words_start(&db, &wide(6, 0.0, 0.0), 0.5, 5.0), 1.0);
+    // Wider than the hanging indent of 0.25: not at `IndLeft`, but at the next stop after the bullet's end.
+    close(words_start(&db, &wide(6, -0.25, 0.25), 0.5, 5.0), 1.0);
+    // `IndLeft` is a stop too, and the nearest one past the bullet's end wins: 0.8 before the step at 1.0.
+    close(words_start(&db, &wide(6, -0.8, 0.8), 0.5, 5.0), 0.8);
+}
+
+#[test]
+fn bul_r4_with_no_stop_to_the_right_the_words_start_a_quarter_of_an_inch_on_and_never_inside_the_bullet() {
+    let db = db(&[text_face(), marks("Marks")]);
+    let para = |ind_first: f64, ind_left: f64| ParaFormat { ind_first, ind_left, ..bullet_para(1) };
+    for step in [0.0, -0.5] {
+        close(words_start(&db, &para(0.0, 0.0), step, 5.0), 0.25);
+        // `IndLeft` at the bullet's start is not to its right.
+        close(words_start(&db, &para(0.0, 0.5), step, 5.0), 0.25);
+        // `IndLeft` to its right is a stop, however the step is.
+        close(words_start(&db, &para(-0.5, 0.5), step, 5.0), 0.5);
+        let wide = ParaFormat { bullet_string: "MMMMMM".to_owned(), ..bullet_para(1) };
+        close(words_start(&db, &wide, step, 5.0), 0.6);
+    }
 }

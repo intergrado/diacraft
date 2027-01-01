@@ -1,14 +1,14 @@
 //! Page setup: a page's size, orientation, drawing scale, printer paper and Auto Size, and deleting and reordering pages.
 //!
 //! The pages are the ones real files hold: US Letter (8.5 by 11 inches) and A4 (210 by 297 mm) and their landscape forms, with drawing scales like
-//! 1:1, 1:100 and 1/4 in = 1 ft. A new drawing's page is Letter landscape, 11 by 8.5; a test of whole sheets of paper uses a page with no margins (`borderless_session`).
+//! 1:1, 1:100 and 1/4 in = 1 ft. A new drawing's page is Letter landscape, 11 by 8.5; a test of whole sheets of paper uses a page with no margins (`sideways_borderless_session`).
 
 use diacraft_doc::{Cell, CellAddr, CellEdit, Owner, SheetRef, Value, WriteOrigin};
 use diacraft_engine::draw::{connection_points, shape_frame};
 use diacraft_engine::{EngineError, Session};
 use serde_json::{Value as Json, json};
 
-use crate::{blank_session, borderless_session, check_session, page_names, run, snapshot};
+use crate::{blank_session, check_session, page_names, run, sideways_borderless_session, sideways_session, snapshot};
 
 fn near(a: f64, b: f64) -> bool {
     (a - b).abs() < 1e-6
@@ -477,7 +477,7 @@ fn a_page_that_defers_to_its_size_type_keeps_its_auto_size_when_the_size_is_set(
 
 #[test]
 fn the_page_grows_by_a_sheet_when_a_shape_is_dropped_past_its_right_edge() {
-    let mut s = borderless_session();
+    let mut s = sideways_borderless_session();
     let kept = drop_at(&mut s, 3.0, 4.0);
     auto_size_on(&mut s);
     let before = snapshot(&s);
@@ -495,7 +495,7 @@ fn the_page_grows_by_a_sheet_when_a_shape_is_dropped_past_its_right_edge() {
 
 #[test]
 fn the_page_grows_by_as_many_whole_sheets_as_take_the_shape_in() {
-    let mut s = borderless_session();
+    let mut s = sideways_borderless_session();
     auto_size_on(&mut s);
     // 25 centred: the box reaches 25.75, 14.75 past the edge: two sheets, 33 wide.
     drop_at(&mut s, 25.0, 4.0);
@@ -512,10 +512,10 @@ fn the_page_grows_by_as_many_whole_sheets_as_take_the_shape_in() {
 
 #[test]
 fn a_shape_dropped_past_the_left_or_bottom_edge_carries_the_drawing_to_the_right_or_up() {
-    let mut s = borderless_session();
+    let mut s = sideways_borderless_session();
     let a = drop_at(&mut s, 3.0, 4.0);
     let b = drop_at(&mut s, 7.0, 4.0);
-    let joiner = u32::try_from(run(&mut s, "connector.add", json!({"from": {"id": a}, "to": {"id": b}}))["id"].as_u64().unwrap()).unwrap();
+    let joiner = u32::try_from(crate::support::facing::join_points(&mut s, 1, a, b)["id"].as_u64().unwrap()).unwrap();
     auto_size_on(&mut s);
     let ends_before = {
         let d = s.document().unwrap();
@@ -563,7 +563,7 @@ fn a_page_with_auto_size_off_does_not_grow() {
 
 #[test]
 fn a_page_of_a4_grows_by_sheets_of_a4_held_the_way_the_paper_is() {
-    let mut s = borderless_session();
+    let mut s = sideways_borderless_session();
     run(&mut s, "page.orientation", json!({"orientation": "portrait"}));
     run(&mut s, "page.size", json!({"preset": "a4"}));
     auto_size_on(&mut s);
@@ -571,15 +571,15 @@ fn a_page_of_a4_grows_by_sheets_of_a4_held_the_way_the_paper_is() {
     drop_at(&mut s, 9.0, 5.0);
     close(&json!(num(&s, 1, "PageWidth")), 2.0 * 210.0 / 25.4);
     close(&json!(num(&s, 1, "PageHeight")), 297.0 / 25.4);
-    // Paper turned sideways: a sheet is 11.69 wide and 8.27 high, whatever the page is.
+    // Paper turned sideways: a sheet is 11.69 wide and 8.27 high. The page is no count of these, so the edit makes whole ones: two hold the box at 12.
     run(&mut s, "page.paper", json!({"orientation": "landscape"}));
     drop_at(&mut s, 5.0, 12.0);
-    close(&json!(num(&s, 1, "PageHeight")), 297.0 / 25.4 + 210.0 / 25.4);
+    close(&json!(num(&s, 1, "PageHeight")), 2.0 * 210.0 / 25.4);
 }
 
 #[test]
 fn a_page_of_a_drawing_scale_grows_by_the_sheet_in_drawing_units() {
-    let mut s = borderless_session();
+    let mut s = sideways_borderless_session();
     run(&mut s, "page.scale", json!({"preset": "arch_1_4"}));
     auto_size_on(&mut s);
     // The page is 528 by 408 drawing units, a sheet of Letter landscape. x is in paper inches: 11.5 is 552 drawing units, and the box (1.5 wide in
@@ -594,7 +594,7 @@ fn a_page_of_a_drawing_scale_grows_by_the_sheet_in_drawing_units() {
 
 #[test]
 fn every_command_that_puts_or_moves_a_shape_grows_the_page() {
-    let mut s = borderless_session();
+    let mut s = sideways_borderless_session();
     let a = drop_at(&mut s, 3.0, 4.0);
     let wide = drop_at(&mut s, 5.0, 7.9);
     run(&mut s, "shape.resize", json!({"id": wide, "x": 3.0, "y": 7.4, "width": 4.0, "height": 1.0}));
@@ -608,7 +608,7 @@ fn every_command_that_puts_or_moves_a_shape_grows_the_page() {
     run(&mut s, "shape.move", json!({"ids": [a], "dx": -8.5, "dy": 0}));
     // shape.resize
     run(&mut s, "shape.resize", json!({"id": a, "x": 2.0, "y": 3.0, "width": 21.0, "height": 1.0}));
-    assert_eq!(width(&s).as_deref(), Some("33"), "resize: a box to 23 needs a second sheet");
+    assert_eq!(width(&s).as_deref(), Some("33"), "resize: a box to 23 needs three sheets");
     run(&mut s, "shape.resize", json!({"id": a, "x": 2.0, "y": 3.0, "width": 1.5, "height": 1.0}));
     // shape.rotate: the wide shape (x 3 to 7, y 7.4 to 8.4) turned a quarter reaches y 9.9, past the top at 8.5.
     run(&mut s, "shape.rotate", json!({"ids": [wide], "by": 90}));
@@ -616,7 +616,7 @@ fn every_command_that_puts_or_moves_a_shape_grows_the_page() {
     // edit.paste and shape.duplicate
     run(&mut s, "edit.copy", json!({"ids": [a]}));
     run(&mut s, "edit.paste", json!({"x": 40.0, "y": 4.0}));
-    assert_eq!(width(&s).as_deref(), Some("44"), "paste: 40 centred reaches 40.75, 7.75 past 33: one more sheet");
+    assert_eq!(width(&s).as_deref(), Some("44"), "paste: 40 centred reaches 40.75: four sheets");
     let before_duplicate = width(&s);
     run(&mut s, "shape.duplicate", json!({"ids": [a], "dx": 50.0, "dy": 0.0}));
     assert_ne!(width(&s), before_duplicate, "duplicate: a copy at 52.75 reaches 53.5");
@@ -634,7 +634,7 @@ fn every_command_that_puts_or_moves_a_shape_grows_the_page() {
 
 #[test]
 fn a_shape_off_the_page_is_not_the_reason_the_page_grows_for_another() {
-    let mut s = blank_session();
+    let mut s = sideways_session();
     let a = drop_at(&mut s, 3.0, 4.0);
     let off = drop_at(&mut s, 30.0, 4.0);
     auto_size_on(&mut s);
@@ -646,7 +646,7 @@ fn a_shape_off_the_page_is_not_the_reason_the_page_grows_for_another() {
 
 #[test]
 fn a_page_does_not_grow_past_its_limits_and_the_drop_still_works() {
-    let mut s = borderless_session();
+    let mut s = sideways_borderless_session();
     auto_size_on(&mut s);
     // 100,000 inches is more than the 10,000 a page may be: the shape is off the page.
     let b = drop_at(&mut s, 100_000.0, 4.0);
@@ -660,7 +660,7 @@ fn a_page_does_not_grow_past_its_limits_and_the_drop_still_works() {
 
 #[test]
 fn a_page_whose_size_is_protected_stays_and_the_drop_goes_on() {
-    let mut s = blank_session();
+    let mut s = sideways_session();
     auto_size_on(&mut s);
     s.edit("test: a protected width", |doc| {
         doc.write_cell(
@@ -684,7 +684,7 @@ fn a_page_whose_size_is_protected_stays_and_the_drop_goes_on() {
 
 #[test]
 fn a_page_with_too_many_shapes_to_carry_grows_only_where_nothing_is_carried() {
-    let mut s = borderless_session();
+    let mut s = sideways_borderless_session();
     let a = drop_at(&mut s, 3.0, 4.0);
     // Pad the page with shapes that are nowhere in particular, to one more than a shift carries.
     s.edit("test: a full page", |doc| {
@@ -717,7 +717,7 @@ fn a_new_page_can_copy_the_setup_of_the_page_on_view() {
     run(&mut s, "page.orientation", json!({"orientation": "portrait"}));
     run(&mut s, "page.scale", json!({"preset": "metric_1_20"}));
     let plain = u32::try_from(run(&mut s, "page.add", json!({}))["id"].as_u64().unwrap()).unwrap();
-    assert_eq!(cell(&s, plain, "PageWidth").as_deref(), Some("11"), "without `like` the page is the default one");
+    assert_eq!(cell(&s, plain, "PageWidth"), cell(&s, 1, "PageWidth"), "without `like` the page takes the measure of the first page");
     let r = run(&mut s, "page.add", json!({"name": "Plan", "like": 1}));
     let id = u32::try_from(r["id"].as_u64().unwrap()).unwrap();
     let setup = run(&mut s, "page.setup", json!({"page": id}));
@@ -855,9 +855,9 @@ fn a_saved_drawing_keeps_the_setup_and_the_order_of_its_pages() {
     );
     assert_eq!((first["auto_size"].as_bool(), first["paper"]["name"].as_str()), (Some(true), Some("A4")));
     close(&first["width"], 210.0 / 25.4);
-    // The page `Three` was added after the first, with the default setup.
+    // The page `Three` was added after the first: it has the first page's measure, and no Auto Size.
     let three = run(&mut again, "page.setup", json!({"page": 3}));
-    assert_eq!((three["orientation"].as_str(), three["auto_size"].as_bool()), (Some("landscape"), Some(false)));
+    assert_eq!((three["orientation"].as_str(), three["auto_size"].as_bool()), (Some("portrait"), Some(false)));
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -975,6 +975,7 @@ fn a_member_of_a_turned_group_grows_the_page_by_where_its_box_is_on_the_page() {
     let b = drop_at(&mut s, 5.0, 4.0);
     let group = u32::try_from(run(&mut s, "shape.group", json!({"ids": [a, b]}))["id"].as_u64().unwrap()).unwrap();
     run(&mut s, "shape.rotate", json!({"ids": [group], "by": 90}));
+    drop_at(&mut s, 2.0, 1.0); // holds the first sheet
     auto_size_on(&mut s);
     // The group moved 12 inches right: both boxes, which the group's turn carries, pass the edge at 11.
     run(&mut s, "shape.move", json!({"ids": [group], "dx": 12.0, "dy": 0.0}));
@@ -982,14 +983,13 @@ fn a_member_of_a_turned_group_grows_the_page_by_where_its_box_is_on_the_page() {
     assert!(on_the_page(&s, a) && on_the_page(&s, b));
     // One member moved on its own, along the page's x axis (a quarter turn makes that its group's y): its box is found through the group too.
     run(&mut s, "shape.move", json!({"ids": [a], "dx": 30.0, "dy": 0.0}));
-    assert!(on_the_page(&s, a), "the page grew for the member");
-    assert!(on_the_page(&s, b));
+    assert!(on_the_page(&s, a) && on_the_page(&s, b), "the page grew for the member");
     assert_eq!(check_session(&s), Ok(()));
 }
 
 #[test]
 fn only_the_page_a_shape_is_put_on_grows() {
-    let mut s = blank_session();
+    let mut s = sideways_session();
     run(&mut s, "page.add", json!({}));
     run(&mut s, "page.auto_size", json!({"on": true, "page": 2}));
     run(&mut s, "shape.drop", json!({"master": "rectangle", "page": 2, "x": 12.0, "y": 4.0}));
@@ -1004,7 +1004,7 @@ fn only_the_page_a_shape_is_put_on_grows() {
 
 #[test]
 fn a_batch_that_grows_the_page_twice_is_one_undo_step() {
-    let mut s = borderless_session();
+    let mut s = sideways_borderless_session();
     let first = drop_at(&mut s, 3.0, 4.0);
     auto_size_on(&mut s);
     let before = snapshot(&s);
@@ -1026,7 +1026,7 @@ fn a_batch_that_grows_the_page_twice_is_one_undo_step() {
 
 #[test]
 fn a_shape_with_an_endless_size_does_not_grow_the_page_or_stop_the_command() {
-    let mut s = blank_session();
+    let mut s = sideways_session();
     s.edit("test: a shape of no size", |doc| {
         let page = doc.pages.get_mut(0).map(std::sync::Arc::make_mut).unwrap();
         let mut sheet = diacraft_doc::Sheet::default();
@@ -1049,7 +1049,7 @@ fn a_shape_with_an_endless_size_does_not_grow_the_page_or_stop_the_command() {
 fn the_sheets_do_not_turn_when_the_page_grows_taller_than_wide() {
     // A new drawing's page holds no orientation for its paper, so the paper is held the way the page is (landscape, 11 by 8.5). The page grows upward
     // to 11 by 17, which is taller than wide: the sheet must stay 11 by 8.5, and the next growth to the right is 11 inches, not 8.5.
-    let mut s = borderless_session();
+    let mut s = sideways_borderless_session();
     auto_size_on(&mut s);
     drop_at(&mut s, 5.0, 8.9);
     assert_eq!((cell(&s, 1, "PageWidth").as_deref(), cell(&s, 1, "PageHeight").as_deref()), (Some("11"), Some("17")));
@@ -1180,7 +1180,7 @@ fn resizing_paper_left_and_bottom_carries_the_page_on_a_scale_in_one_undo_step()
             "commands": [
                 {"command": "page.auto_size", "params": {"page": 1, "on": false}},
                 {"command": "page.size", "params": {"page": 1, "width": 9, "height": 5, "origin_x": -1, "origin_y": 1}}
-            ], "label": "Resize page"
+            ], "label": "Change Page Dimensions"
         }),
     );
     let setup = run(&mut s, "page.setup", json!({"page": 1}));

@@ -360,7 +360,7 @@ fn the_options_box_sets_show_new_screen_on_launch() {
     let the_box = w.state().element("options.newScreen").expect("the box is drawn").rect;
     assert!(the_box.top() >= w.state().element("options.recentCount").unwrap().rect.bottom(), "below the number of recent drawings");
     assert_eq!(w.state().options_dialog_shows_new_screen(), Some(false));
-    w.get_by_label_contains("With Show New screen on launch on, DiaCraft starts on the File view's Home page, and Back shows the new drawing.");
+    w.get_by_label("On, DiaCraft starts on Home. Takes effect at the next start.");
     scroll_to_the_box(&mut w);
     press(&mut w, "options.newScreen");
     assert_eq!(w.state().options_dialog_shows_new_screen(), Some(true));

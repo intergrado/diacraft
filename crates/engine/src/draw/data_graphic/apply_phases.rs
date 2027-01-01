@@ -89,7 +89,7 @@ pub(super) fn insert_tag_fields(doc: &mut Document, page: u32, plans: &[(u32, Li
         let tag = ShapeRef { owner: Owner::Page(page), path: vec![place, at_member] };
         let formula = text_formula(source, *kind);
         let planned = fields::plan(doc, &tag, "custom", None, Some(&formula), format.as_deref())?;
-        placings.push(fields::Placing { at: tag, lead: String::new(), at_char: None, plan: planned });
+        placings.push(fields::Placing { at: tag, lead: String::new(), at_char: None, to_char: None, plan: planned });
     }
     fields::insert_fields(doc, page, &placings, &fields::Env::none())?;
     Ok(())

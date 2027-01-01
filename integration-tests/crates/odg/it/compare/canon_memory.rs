@@ -3,7 +3,7 @@
 //! `#[ignore]` and does the work, and each parent runs it with one scenario and reads what it printed.
 //!
 //! These are the inputs of the flat path, which builds a tree for each side: a picture named again and again, a picture of text past what one side may
-//! inline, and a flat file or a part at the item limit.
+//! inline, and a flat file or a part at the item limit. The memory limit of a child process is a thing of Unix.
 
 use diacraft_odg::{Limits, compare_content};
 use diacraft_testkit_base::cost;

@@ -1,0 +1,109 @@
+# Translations of the website into French: context, English and translation, separated by tabs.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the French note of docs/translating.md and by i18n/app/locales/fr/glossary.tsv.
+# No other program's website, help or translation was read.
+	DiaCraft diagramming software, illustrated with an octopus connecting shapes.	DiaCraft, logiciel de diagrammes, illustré par une pieuvre qui relie des formes.
+	Skip to content	Aller au contenu
+	DiaCraft home	Accueil de DiaCraft
+	Main navigation	Navigation principale
+	Features	Fonctions
+	Guides	Guides
+	Changelog	Versions
+	Downloads {span1}	Téléchargements {span1}
+	DiaCraft on GitHub	DiaCraft sur GitHub
+	Architecture diagrams	Schémas d’architecture
+	Download DiaCraft {span1}	Télécharger DiaCraft {span1}
+	Open DiaCraft in your browser {span1}	Ouvrir dans le navigateur {span1}
+	Shapes	Formes
+	Exports	Exportations
+	What it does not have	Ce qui manque
+	{strong1}An early release.{/strong1} Many controls of the window are grayed, and their tips say “Not available yet”.	{strong1}Un programme à ses débuts.{/strong1} De nombreuses commandes de la fenêtre sont grisées, et leur infobulle dit « Pas encore disponible ».
+	On this page	Sur cette page
+	More	Autres pages
+	Learn	Apprendre
+	All {span1}guides {span2}{/span1}	Tous les {span1}guides {span2}{/span1}
+	Get {em1}DiaCraft.{/em1}	Obtenir {em1}DiaCraft.{/em1}
+	Linux · Windows · macOS · Browser	Linux · Windows · macOS · Navigateur
+	An engraved octopus holds a process rectangle and a decision diamond, joined by a connector.	Une pieuvre gravée tient un rectangle de processus et un losange de décision, reliés par un connecteur.
+	Free diagram software for Linux, Windows, macOS and the browser. Open source, under the MIT or Apache 2.0 license.	Logiciel de diagrammes gratuit pour Linux, Windows, macOS et le navigateur. Logiciel libre, sous licence MIT ou Apache 2.0.
+	Footer	Pied de page
+	Product	Produit
+	Feature comparison	Comparaison des fonctions
+	Visio alternative	Alternative à Visio
+	Downloads	Téléchargements
+	In your browser	Dans votre navigateur
+	Diagrams	Diagrammes
+	Flowcharts	Logigrammes
+	Org charts	Organigrammes
+	Architecture	Architecture
+	All guides	Tous les guides
+	First diagram	Premier diagramme
+	File formats	Formats de fichier
+	Native format	Format natif
+	Command line	Ligne de commande
+	AI agents	Agents d’IA
+	Project	Projet
+	GitHub	GitHub
+	Issues	Tickets
+	Privacy	Confidentialité
+	Open DiaCraft in your browser	Ouvrir DiaCraft dans votre navigateur
+	the list of the stencils’ shapes, right after the start, and the file of a stencil you open;	la liste des formes des gabarits, juste après le démarrage, et le fichier d’un gabarit que vous ouvrez ;
+	the pictures of the templates and of the File view’s Home page, and five small illustrations;	les images des modèles et de la page Accueil de la vue Fichier, et cinq petites illustrations ;
+	Draw your first {span1}diagram {span2}{/span1}	Dessiner votre premier {span1}diagramme {span2}{/span1}
+	Or install it	Ou l’installer
+	Release	Version
+	Platforms	Plateformes
+	Text	Texte
+	The window	La fenêtre
+	Connectors	Connecteurs
+	Cross-functional flowcharts	Logigrammes interfonctionnels
+	Drawing and editing	Dessin et modification
+	Shapes and stencils	Formes et gabarits
+	Files and formats	Fichiers et formats
+	The browser version	La version pour navigateur
+	Follow the first guide {span1}	Suivre le premier guide {span1}
+	Price	Prix
+	{b1}Free{/b1}, no account	{b1}Gratuit{/b1}, sans compte
+	License	Licence
+	MIT or Apache 2.0	MIT ou Apache 2.0
+	Draw your first diagram	Dessiner votre premier diagramme
+	Business processes in BPMN	Processus métier en BPMN
+	Open and save drawing files	Ouvrir et enregistrer des fichiers de dessin
+	Work with .diacraft files	Travailler avec des fichiers .diacraft
+	Convert drawings from the command line	Convertir des dessins en ligne de commande
+	Draw with an AI agent	Dessiner avec un agent d’IA
+	Saves	Enregistre
+	Next	Ensuite
+	Automation	Automatisation
+	Terminal	Terminal
+site	Translated with AI; corrections welcome	Traduit par IA ; les corrections sont les bienvenues
+site	Languages	Langues
+site	The English page has changed since this translation.	La page en anglais a changé depuis cette traduction.
+site	Older versions are listed in English.	Les versions plus anciennes sont listées en anglais.
+help	Guides	Guides
+help	Help	Aide
+help	Drawing guides	Guides de dessin
+help	Start here	Commencer ici
+help	Read	Lire
+help	On this page	Sur cette page
+help	{n} of {count}	{n} sur {count}
+help	Next guide · {n} of {count}	Guide suivant · {n} sur {count}
+help	You have read all {all}	Vous avez lu les {all} guides
+help	Download DiaCraft	Télécharger DiaCraft
+help	More guides	Autres guides
+help	Overview	Vue d’ensemble
+help	All guides	Tous les guides
+help	{pc}, or {mac} on a Mac	{pc}, ou {mac} sur un Mac
+help	{mac} on a Mac	{mac} sur un Mac
+help	What each drawing can be saved as	En quel type chaque dessin peut être enregistré
+help	Exit statuses	Codes de sortie
+help	The entries of a .diacraft file	Les entrées d’un fichier .diacraft
+help	The shape of {stencil}	La forme du gabarit {stencil}
+help	The {count} shapes of {stencil}	Les {count} formes du gabarit {stencil}
+help	Terminal	Terminal
+help	MCP client settings	Paramètres du client MCP
+help	Page moved	Page déplacée
+help	This page has moved to {title}.	Cette page a été déplacée vers {title}.
+help	What's New	Nouveautés
+help	The release notes of DiaCraft {version} and of the versions before it.	Les notes de version de DiaCraft {version} et des versions précédentes.
+help	what's new, new, release, release notes, changes, changelog, version, update, updated	nouveautés, nouveau, version, notes de version, changements, modifications, journal des versions, mise à jour, mis à jour
+help	These are the notes of DiaCraft {version} and of the releases before it. [All release notes](https://diacraft.dev/changelog) are on the website.	Voici les notes de DiaCraft {version} et des versions précédentes. [Toutes les notes de version](https://diacraft.dev/changelog) sont sur le site web.

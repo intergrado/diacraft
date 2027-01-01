@@ -4,6 +4,8 @@
 
 /// Records walked in one EMF (the largest in files holds 205,183).
 pub const MAX_RECORDS: u64 = 4_000_000;
+/// Actions read in one StarView metafile, the nested ones included (the largest in files holds 5,415).
+pub const MAX_ACTIONS: u64 = 1_000_000;
 /// Painted items (fills, strokes, bitmaps, text runs) in one picture (the largest in files, counting each plain `LINETO`, holds
 /// 139,143).
 pub const MAX_ITEMS: u64 = 1_000_000;
@@ -48,6 +50,7 @@ pub const MAX_TEXT_CHARS: usize = 65_536;
 #[derive(Debug)]
 pub(crate) struct Budget {
     records: u64,
+    actions: u64,
     items: u64,
     points: u64,
     pixels: u64,
@@ -58,7 +61,15 @@ pub(crate) struct Budget {
 
 impl Budget {
     pub fn new() -> Budget {
-        Budget { records: MAX_RECORDS, items: MAX_ITEMS, points: MAX_POINTS, pixels: MAX_TOTAL_PIXELS, work: MAX_WORK, reached: None }
+        Budget {
+            records: MAX_RECORDS,
+            actions: MAX_ACTIONS,
+            items: MAX_ITEMS,
+            points: MAX_POINTS,
+            pixels: MAX_TOTAL_PIXELS,
+            work: MAX_WORK,
+            reached: None,
+        }
     }
 
     fn take(left: &mut u64, n: u64, reached: &mut Option<&'static str>, what: &'static str) -> bool {
@@ -76,6 +87,11 @@ impl Budget {
         Self::take(&mut self.records, 1, &mut self.reached, "records")
     }
 
+    /// One action of a StarView metafile.
+    pub fn action(&mut self) -> bool {
+        Self::take(&mut self.actions, 1, &mut self.reached, "actions")
+    }
+
     pub fn item(&mut self) -> bool {
         Self::take(&mut self.items, 1, &mut self.reached, "painted items")
     }
@@ -91,8 +107,18 @@ impl Budget {
     /// Whether `n` more points are within what is left, without spending them: asked before a path of `n` points is built, so that the
     /// path of a record that could not be kept is not built at all. A refusal is a cap reached.
     pub fn has_points(&mut self, n: u64) -> bool {
-        if n > self.points {
+        if n > self.points_left() {
             self.reached.get_or_insert("path points");
+            false
+        } else {
+            true
+        }
+    }
+
+    /// Whether `n` more pixels are within what is left, without spending them: asked before a stream that holds them is unpacked.
+    pub fn has_pixels(&mut self, n: u64) -> bool {
+        if n > self.pixels {
+            self.reached.get_or_insert("bitmap pixels");
             false
         } else {
             true

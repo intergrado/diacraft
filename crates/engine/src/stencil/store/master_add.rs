@@ -15,9 +15,12 @@ use diacraft_doc::{CellAddr, Comments, Document, FormulaSlot, Master, RawAttrs, 
 use crate::draw::{Clipboard, PasteRoute, Placement, Problem, carry_layers, paste_shapes};
 use crate::master_window::{WINDOW_PAGE, plain_window};
 use crate::stencil::bring::unique_id_for;
-use crate::stencil::{bring_shapes, guid_key, unique};
+use crate::stencil::{MASTER_SHAPE_ID, bring_shapes, guid_key, unique};
 use crate::text::shown;
 use crate::theme::{SELECTORS, carry_parts};
+
+/// The number below that of every shape of a master a person makes: they are numbered on from it, as the shapes of DiaCraft's own masters are.
+pub(crate) const BELOW_SHAPES: u32 = MASTER_SHAPE_ID - 1;
 
 /// The most masters a stencil holds.
 pub(crate) const MAX_STENCIL_MASTERS: usize = 4_096;
@@ -44,12 +47,25 @@ pub(crate) struct Scratch {
     size: (f64, f64),
     /// The sheet of the page the shapes came from, for the size and the scale of the master.
     reference: Option<Arc<Sheet>>,
+    /// How many tables the shapes held, which the master has as ordinary groups.
+    ordinary_tables: usize,
 }
 
 impl Scratch {
     /// The shapes at the top of the pasted page.
     fn tops(&self) -> Vec<Arc<Shape>> {
         self.doc.page(WINDOW_PAGE).map(|page| page.shapes.iter().filter(|shape| !shape.del).cloned().collect()).unwrap_or_default()
+    }
+
+    /// What is said of the tables the shapes held; `None` when they held none.
+    pub(crate) fn tables_note(&self) -> Option<String> {
+        (self.ordinary_tables > 0).then(|| {
+            crate::counted!(
+                self.ordinary_tables,
+                "{n} table became an ordinary group: a master holds no table",
+                "{n} tables became ordinary groups: a master holds no table"
+            )
+        })
     }
 
     /// The name of the master the first shape stood for, when it stood for one.
@@ -103,8 +119,9 @@ impl Scratch {
         }
         let (shapes, layers) = with_own_layers(&plain, &page.shapes)?;
         let shapes = bring_shapes(target, &plain, &shapes)
-            .map_err(|why| Problem::failed(format!("the styles, colours or faces of the shapes cannot be brought in: {why}")))?;
+            .map_err(|why| Problem::failed(format!("the styles, colors or faces of the shapes cannot be brought in: {why}")))?;
         carry_parts(target, &plain, WINDOW_PAGE)?;
+        target.stand_ins.take_for(&self.doc.stand_ins, &shapes);
         let sheet = shapes_sheet(self.reference.as_deref(), self.size, layers)?;
         let (unique_id, raw) = identities(target, seed);
         let mut master = Master { sheet, connects: page.connects.clone(), unique_id, raw, ..Master::default() };
@@ -161,7 +178,7 @@ fn with_own_layers(from: &Document, shapes: &ShapeList) -> Result<(ShapeList, Op
     let mut bare = from.clone();
     bare.pages = SharedVec::from_vec(vec![Arc::new(diacraft_doc::Page::new(WINDOW_PAGE, "Master"))]);
     let mut notes = Vec::new();
-    let carried = carry_layers(&mut bare, WINDOW_PAGE, from, WINDOW_PAGE, shapes.iter().cloned().collect(), &mut notes)?;
+    let (carried, _) = carry_layers(&mut bare, WINDOW_PAGE, from, WINDOW_PAGE, shapes.iter().cloned().collect(), &mut notes)?;
     let rows = bare.page(WINDOW_PAGE).and_then(|page| page.sheet.section(&SectionKey::new("Layer", None)).cloned());
     Ok((ShapeList::from_vec(carried), rows))
 }
@@ -185,6 +202,28 @@ pub(crate) fn blank(doc: &Document, seed: &str) -> Result<Master, Problem> {
     let sheet = page_sheet(reference_sheet(doc).as_deref(), None)?;
     let (unique_id, raw) = identities(doc, seed);
     Ok(Master { sheet, unique_id, raw, ..Master::default() })
+}
+
+/// A copy of the master `id` of `doc`, to stand beside it in `doc`: it is called `name`, has a `UniqueID` of its own, names no part of the package and is shown in the list where `id` is
+/// hidden. It keeps the `BaseID`, as every copy does. A `doc` that no longer holds `id` gives a blank master ([`blank`]) of that name. The master is not added.
+///
+/// # Errors
+/// In words: the page sheet of a blank master could not be made.
+pub(crate) fn copy_beside(doc: &Document, id: u32, name: &str) -> Result<Master, Problem> {
+    // What the file says of the master it was is not said of the copy.
+    const NOT_COPIED: [&str; 3] = ["ID", "UniqueID", "Hidden"];
+    let mut copy = match doc.master(id) {
+        Some(master) => {
+            let raw = RawAttrs::from_pairs(master.raw.iter().filter(|(held, _)| !NOT_COPIED.contains(held)));
+            let seed = master.unique_id.as_deref().map_or_else(|| unique::renewed(&format!("unique|{name}|{id}"), 0), str::to_owned);
+            Master { raw, unique_id: unique_id_for(doc, Some(&seed)), ..Master::clone(master) }
+        }
+        None => blank(doc, &format!("{name}|{id}"))?,
+    };
+    copy.leave_package();
+    copy.name = Some(Arc::from(name));
+    copy.name_u = copy.name.clone();
+    Ok(copy)
 }
 
 /// Adds `master` last, with the next `ID`, and puts it at place `at` of the list when one is given (clamped to the end). → its `ID`.
@@ -264,9 +303,13 @@ pub(crate) fn paste_apart(base: &Document, clip: &Clipboard, page: Option<u32>) 
     if let Some(sheet) = &reference {
         one.sheet = Arc::clone(sheet);
     }
+    // (The pasted shapes are measured where they are put: the page does not grow round them and carry them.)
+    crate::master_window::keep_size(&mut one.sheet);
     doc.pages = SharedVec::from_vec(vec![Arc::new(one)]);
-    paste_shapes(&mut doc, WINDOW_PAGE, clip, Placement::Offset(-left, -bottom), 0, PasteRoute::Paste)?;
-    Ok(Scratch { doc, size, reference })
+    paste_shapes(&mut doc, WINDOW_PAGE, clip, Placement::Offset(-left, -bottom), BELOW_SHAPES, PasteRoute::Master)?;
+    // A master holds no table: a drop would make a table of an `.odg` no file has.
+    let ordinary_tables = crate::draw::tables::make_ordinary(&mut doc);
+    Ok(Scratch { doc, size, reference, ordinary_tables })
 }
 
 /// Whether the instance of `master` holds no cell but where it stands and the scale it was dropped at, and no row of its own, no text but what a drop gives it, and members as a drop

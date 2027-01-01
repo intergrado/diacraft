@@ -4,6 +4,7 @@
 //!
 //! **What this reader admits today is not what 3 GB holds** (the caps are to be lowered to 20 million items, 16 million cells, 2 million shapes): a package that
 //! the reader admits may not be read under the address limit at all, and the line says so, as the reader's own `read=` result.
+//! The memory limit of a child process is a thing of Unix.
 use std::process::Command;
 
 use diacraft_container::Limits as ContainerLimits;

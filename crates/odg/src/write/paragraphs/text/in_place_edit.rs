@@ -1,7 +1,7 @@
 //! The phases of keeping a paragraph's bytes for an edit that lies inside one run of raw text.
 
 use super::{START, State, Token, walk};
-use crate::write::paragraphs::runs::View;
+use crate::write::paragraphs::runs::{View, agree};
 
 /// The characters the two texts share at their head and tail, and what the edit puts between them.
 pub(super) struct Span {
@@ -32,6 +32,29 @@ pub(super) fn shared_span(old: &View, new: &View) -> Span {
     let with = new.chars.get(byte_of(&new.chars, head)..byte_of(&new.chars, new_len - tail)).unwrap_or_default().to_owned();
     let delta = new_len as isize - old_len as isize;
     Span { old_len, from, to, with, delta }
+}
+
+/// The paragraph's bytes can be edited in place: the runs hold ([`runs_hold`]), and in a paragraph with a field element every field stays ([`fields_hold`]) and none
+/// comes, or an element that the model holds as plain text would stay round the letters of the new field.
+pub(super) fn holds(tokens: &[Token], (old, new): (&View, &View), span: &Span) -> bool {
+    let without_element = || !tokens.iter().any(|t| matches!(t, Token::Field { .. }));
+    runs_hold(old, new, span) && (without_element() || old.fields.len() == new.fields.len() && fields_hold(old, new, span))
+}
+
+/// Every field the model held is a field of its kind still, clear of the replaced span and moved by what the edit added.
+#[expect(clippy::cast_sign_loss, reason = "a field at or after the replaced span lies in the new text, so the shifted place is not negative")]
+pub(super) fn fields_hold(old: &View, new: &View, span: &Span) -> bool {
+    old.fields.iter().all(|was| {
+        let at = if was.at >= span.to {
+            (was.at as isize + span.delta) as usize
+        } else if was.at.saturating_add(was.len) <= span.from {
+            was.at
+        } else {
+            return false;
+        };
+        let found = new.fields.binary_search_by_key(&at, |field| field.at).ok().and_then(|i| new.fields.get(i));
+        found.is_some_and(|now| now.len == was.len && agree(now.kind, was.kind))
+    })
 }
 
 /// The edit does not cross a boundary of a run, or lie at one, and the boundaries the model has now are those it had, moved by what the edit added.

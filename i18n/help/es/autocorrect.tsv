@@ -1,0 +1,39 @@
+# DiaCraft's Help in Spanish: the topic `autocorrect`, a row for every piece of help/topics/, in its order.
+# Original AI-assisted translation written for DiaCraft from the meaning of the English text, by the Spanish style note of docs/translating.md and
+# the glossary i18n/app/locales/es/glossary.tsv. No other program's translated window, help or documentation was consulted.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Correct text as you type	Corregir el texto mientras escribe
+summary	AutoCorrect puts common slips right while you type in a shape. Choose its rules, your own replacements and the exceptions.	La corrección automática arregla errores comunes mientras escribe en una forma. Elija sus reglas, sus propios reemplazos y las excepciones.
+keywords	autocorrect, auto correct, correct as you type, replace text, replacement list, smart quotes, curly quotes, fractions, ordinals, dashes, arrows, faces, capitals, exceptions, undo correction	corrección automática, autocorrección, corregir al escribir, reemplazar texto, lista de reemplazos, comillas tipográficas, comillas rectas, fracciones, ordinales, rayas, guiones, flechas, caritas, mayúsculas, excepciones, deshacer corrección
+para	**AutoCorrect** puts common slips right while you type the text of a shape. Choose its rules and your own replacements in the window of [AutoCorrect Options](cmd:window.autoCorrectOptions): **File**, **Options**, **Proofing**, then **AutoCorrect Options...**.	La **Corrección automática** arregla errores comunes mientras escribe el texto de una forma. Elija sus reglas y sus propios reemplazos en la ventana [Opciones de corrección automática](cmd:window.autoCorrectOptions): **Archivo**, **Opciones**, **Corrección** y luego **Opciones de corrección automática...**.
+heading	What is corrected	Qué se corrige
+para	Every rule is on at first. A word is corrected as you finish it, for example with a space or a full stop.	Al principio todas las reglas están activadas. Una palabra se corrige al terminarla, por ejemplo con un espacio o un punto.
+item	Two capitals at the start of a word: `TWo` becomes `Two`.	Dos mayúsculas al principio de una palabra: `TWo` pasa a ser `Two`.
+item	The first letter of a sentence takes a capital.	La primera letra de una oración se pone en mayúscula.
+item	The English names of days take a capital.	Los nombres de los días en inglés se ponen con mayúscula.
+item	A word typed with Caps Lock on: `hELLO` becomes `Hello`.	Una palabra escrita con Bloq Mayús activado: `hELLO` pasa a ser `Hello`.
+item	A text of your replacement list: `teh` becomes `the`, and `(c)` becomes ©.	Un texto de su lista de reemplazos: `teh` pasa a ser `the`, y `(c)` pasa a ser ©.
+item	Straight quotes become the curly quotes of the language.	Las comillas rectas pasan a ser las comillas tipográficas del idioma.
+item	`1/2`, `1/4` and `3/4` become one character each, in American English.	`1/2`, `1/4` y `3/4` pasan a ser un solo carácter cada uno, en inglés de Estados Unidos.
+item	The letters of an ordinal such as `1st` are raised, in English.	Las letras de un ordinal como `1st` se elevan, en inglés.
+item	Two hyphens between spaces become a dash.	Dos guiones entre espacios pasan a ser una raya.
+item	`-->`, `:)` and the like become arrows and faces.	`-->`, `:)` y otros parecidos pasan a ser flechas y caritas.
+para	Nothing is corrected in a hyperlink, in a shape marked **Do not check spelling**, in text of no language or in text that a program puts in a shape.	No se corrige nada en un hipervínculo, en una forma marcada con **No comprobar ortografía**, en un texto sin idioma ni en un texto que un programa pone en una forma.
+heading	Undo one correction	Deshacer una corrección
+para	Press [Undo](cmd:edit.undo) right after a correction. It takes back the correction and leaves what you typed.	Presione [Deshacer](cmd:edit.undo) justo después de una corrección. Anula la corrección y deja lo que escribió.
+heading	Turn a rule off	Desactivar una regla
+para	Open the window of **AutoCorrect Options...**. Each rule has a box on the **AutoCorrect** tab or the **AutoFormat As You Type** tab. Clear the box and choose **OK**. **Cancel** or [Esc](key:Escape) closes the window and changes nothing.	Abra la ventana de **Opciones de corrección automática...**. Cada regla tiene una casilla en la pestaña **Corrección automática** o en la pestaña **Formato automático al escribir**. Desmarque la casilla y elija **Aceptar**. **Cancelar** o [Esc](key:Escape) cierra la ventana y no cambia nada.
+heading	Your own replacements	Sus propios reemplazos
+para	On the **AutoCorrect** tab, choose the **Language** of the list. English comes with a list of common mistakes and four symbols. The other languages start empty.	En la pestaña **Corrección automática**, elija el **Idioma** de la lista. El inglés trae una lista de errores comunes y cuatro símbolos. Los demás idiomas empiezan vacíos.
+item	Type the text to look for in **Replace** and what it becomes in **With**, then choose **Add** or press [Enter](key:Enter).	Escriba en **Reemplazar** el texto que se busca y en **Por** el texto que lo reemplaza, y luego elija **Agregar** o presione [Enter](key:Enter).
+item	A text already in the list makes the button read **Replace**.	Si el texto ya está en la lista, el botón dice **Reemplazar**.
+item	Click a pair to put it in the two boxes. **Delete**, or [Delete](key:Delete) on the pair, takes it out. A pair of DiaCraft's own list that you delete stays deleted.	Haga clic en un par para ponerlo en los dos cuadros. **Eliminar**, o [Delete](key:Delete) sobre el par, lo quita. Si elimina un par de la lista que trae DiaCraft, queda eliminado.
+para	A list holds at most 10,000 pairs. The text to look for has at most 64 characters, and its replacement at most 1,024.	Una lista contiene como máximo 10 000 pares. El texto que se busca tiene como máximo 64 caracteres, y su reemplazo como máximo 1024.
+heading	Exceptions	Excepciones
+para	Choose **Exceptions...** on the **AutoCorrect** tab.	Elija **Excepciones...** en la pestaña **Corrección automática**.
+item	**First Letter** lists abbreviations, such as `e.g.`, after which no capital is made.	**Primera letra** contiene abreviaturas, como `e.g.`, después de las cuales no se pone mayúscula.
+item	**INitial CAps** lists words that keep two capitals, such as `IDs`.	**DOs MAyúsculas** contiene palabras que conservan dos mayúsculas, como `IDs`.
+para	Type a word with no space and choose **Add**. **Delete** takes out a word of your own. The entries that DiaCraft carries stay.	Escriba una palabra sin espacios y elija **Agregar**. **Eliminar** quita una palabra que haya agregado. Las entradas que trae DiaCraft se quedan.
+para	The window's **OK** keeps your words in the AutoCorrect window, and they are saved when you choose **OK** there.	El botón **Aceptar** de esta ventana conserva sus palabras en la ventana Corrección automática, y se guardan cuando elige **Aceptar** allí.
+heading	Where they are kept	Dónde se guardan
+para	The rules, the lists and the exceptions are settings of yours. They are never written into a drawing, and they make no undo step. In the browser version they are kept in the browser's storage.	Las reglas, las listas y las excepciones son parte de su configuración. Nunca se escriben en un dibujo y no crean ningún paso de deshacer. En la versión para navegador se guardan en el almacenamiento del navegador.

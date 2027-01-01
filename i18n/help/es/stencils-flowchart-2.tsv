@@ -1,0 +1,38 @@
+# Translations of a help topic: context, English and translation, separated by tabs.
+# Original AI-assisted translation written for DiaCraft from the meaning of the English page, by the Spanish style note of docs/translating.md and the glossary
+# of the window's Spanish catalog. No other program's translation was consulted.
+title	Flowchart stencils: W	Catálogos de Diagrama de flujo: W
+summary	Shapes for flowcharts and workflows: process, decision and document boxes, swimlanes, BPMN tasks and events, arrows, IDEF0, SDL and department pictures.	Formas para diagramas de flujo y flujos de trabajo: cuadros de proceso, decisión y documento, carriles, tareas y eventos BPMN, flechas, IDEF0, SDL e imágenes de departamentos.
+keywords	flowchart, flow chart, process, decision, start, end, document, data, arrow, swimlane, cross-functional, bpmn, task, event, gateway, pool, workflow, department, people, idef0, sdl, pin, map marker, chevron, process steps	diagrama de flujo, flujograma, proceso, decisión, inicio, fin, documento, datos, flecha, carril, diagrama de carriles, swimlane, interfuncional, bpmn, tarea, evento, compuerta, pool, flujo de trabajo, departamento, personas, idef0, sdl, marcador de mapa, cheurón, pasos de un proceso, diagrama de procesos
+description	W: Every shape in DiaCraft's Flowchart stencils, for flowcharts and related process diagrams: a picture of each stencil and the names of its shapes.	W: todas las formas de los catálogos de Diagrama de flujo de DiaCraft, para diagramas de flujo y de procesos: imágenes y nombres de las formas.
+para	Show the steps of a process and the choices between them. Start with [Basic Flowchart](stencil:flowchart) or with the template **Basic Flowchart** in File, New. The template **Cross-Functional Flowchart** gives each team a lane, and **BPMN Diagram** opens the BPMN shapes. [Cross-functional flowcharts](topic:cross-functional-flowcharts) explains the lanes.	Muestre los pasos de un proceso y las decisiones entre ellos. Empiece con [Basic Flowchart](stencil:flowchart) o con la plantilla **Diagrama de flujo básico** en Archivo, Nuevo. La plantilla **Diagrama de flujo interfuncional** da un carril a cada equipo, y **Diagrama BPMN** abre las formas BPMN. [Diagramas de flujo interfuncionales](topic:cross-functional-flowcharts) explica los carriles.
+heading	Work Flow Objects	Work Flow Objects
+para	25 shapes. [Open this stencil](stencil:workflow-objects)	25 formas. [Abrir este catálogo](stencil:workflow-objects)
+alt	Shapes of Work Flow Objects	Formas de Work Flow Objects
+heading	Work Flow Objects - 3D	Work Flow Objects - 3D
+para	26 shapes. [Open this stencil](stencil:workflow-objects-3d)	26 formas. [Abrir este catálogo](stencil:workflow-objects-3d)
+alt	Shapes of Work Flow Objects - 3D	Formas de Work Flow Objects - 3D
+heading	Work Flow Steps	Work Flow Steps
+para	22 shapes. [Open this stencil](stencil:workflow-steps)	22 formas. [Abrir este catálogo](stencil:workflow-steps)
+alt	Shapes of Work Flow Steps	Formas de Work Flow Steps
+heading	Work Flow Steps - 3D	Work Flow Steps - 3D
+para	15 shapes. [Open this stencil](stencil:workflow-steps-3d)	15 formas. [Abrir este catálogo](stencil:workflow-steps-3d)
+alt	Shapes of Work Flow Steps - 3D	Formas de Work Flow Steps - 3D
+heading	Workflow Actions	Workflow Actions
+para	42 shapes. [Open this stencil](stencil:workflow-actions)	42 formas. [Abrir este catálogo](stencil:workflow-actions)
+alt	Shapes of Workflow Actions	Formas de Workflow Actions
+heading	Workflow Actions (Classic)	Workflow Actions (Classic)
+para	36 shapes. [Open this stencil](stencil:workflow-actions-classic)	36 formas. [Abrir este catálogo](stencil:workflow-actions-classic)
+alt	Shapes of Workflow Actions (Classic)	Formas de Workflow Actions (Classic)
+heading	Workflow Conditions	Workflow Conditions
+para	8 shapes. [Open this stencil](stencil:workflow-conditions)	8 formas. [Abrir este catálogo](stencil:workflow-conditions)
+alt	Shapes of Workflow Conditions	Formas de Workflow Conditions
+heading	Workflow Conditions (Classic)	Workflow Conditions (Classic)
+para	11 shapes. [Open this stencil](stencil:workflow-conditions-classic)	11 formas. [Abrir este catálogo](stencil:workflow-conditions-classic)
+alt	Shapes of Workflow Conditions (Classic)	Formas de Workflow Conditions (Classic)
+heading	Workflow Stages and Steps	Workflow Stages and Steps
+para	9 shapes. [Open this stencil](stencil:workflow-stages-steps)	9 formas. [Abrir este catálogo](stencil:workflow-stages-steps)
+alt	Shapes of Workflow Stages and Steps	Formas de Workflow Stages and Steps
+heading	Workflow Terminators (Classic)	Workflow Terminators (Classic)
+para	2 shapes. [Open this stencil](stencil:workflow-terminators-classic)	2 formas. [Abrir este catálogo](stencil:workflow-terminators-classic)
+alt	Shapes of Workflow Terminators (Classic)	Formas de Workflow Terminators (Classic)

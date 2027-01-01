@@ -22,7 +22,7 @@ fn look(w: &Window, id: u32) -> ShapeLook {
     look_of(w.state().session().document().unwrap(), page_id(w), &[id]).unwrap().remove(0)
 }
 
-/// Lets the pointer rest for a while, so that the next click is not a double click of the last one (0.3 s apart at most, in frames of 1/60 s).
+/// Lets the pointer rest for a while, so that the next click is not a double click of the last one (0.5 s apart at most, in frames of 1/60 s).
 fn pause(w: &mut Window) {
     for _ in 0..40 {
         w.step();
@@ -178,6 +178,7 @@ fn the_format_painter_is_quiet_with_nothing_selected_and_says_why() {
     w.state_mut().execute("edit.select", &json!({"ids": []})).unwrap();
     w.rest();
     assert!(w.state().element("ribbon.Home.FormatPainter").unwrap().enabled, "it can be put down");
+    pause(&mut w);
     hit(&mut w, "ribbon.Home.FormatPainter");
     assert!(painter(&w).is_null());
 }

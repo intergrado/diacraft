@@ -1,8 +1,8 @@
 //! Which face a character reads.
 
-use diacraft_fonts::FontSlot;
 use diacraft_fonts::script::{needs_shaping, script_of, slot_of, slot_of_script};
 use diacraft_fonts::test_support::script_ranges;
+use diacraft_fonts::{AsianLetters, FontSlot, LetterSet, MAX_SET_LETTERS, letter_set};
 
 #[test]
 fn east_asian_letters_read_the_asian_face() {
@@ -136,4 +136,36 @@ fn the_tatweel_is_arabic_so_a_stretched_word_keeps_one_face() {
     // U+0640 is Common to Unicode, but it lengthens a joining letter: drawn in another face it breaks the word.
     assert_eq!(script_of('\u{0640}'), Some(*b"Arab"));
     assert_eq!(slot_of('\u{0640}'), FontSlot::Complex);
+}
+
+#[test]
+fn hangul_letters_are_one_set_and_han_kana_and_bopomofo_the_other() {
+    for c in ['软', '件', '々', 'か', 'ア', 'ｱ', 'ㄅ', '\u{20000}'] {
+        assert_eq!(letter_set(c), Some(LetterSet::Han), "{c:?}");
+    }
+    for c in ['한', '글', '\u{1100}', 'ﾡ'] {
+        assert_eq!(letter_set(c), Some(LetterSet::Hangul), "{c:?}");
+    }
+    // Yi has faces with no Han; punctuation and the long vowel mark read `Font`, as other letters do.
+    for c in ['ꀀ', 'a', 'λ', '1', ' ', '。', 'ー', 'ا'] {
+        assert_eq!(letter_set(c), None, "{c:?}");
+    }
+}
+
+#[test]
+fn the_letters_of_a_set_are_held_once_up_to_a_limit_and_given_in_the_order_of_their_code_points() {
+    let mut letters = AsianLetters::default();
+    for c in "件软a件한软".chars() {
+        letters.add(c);
+    }
+    assert_eq!(letters.sorted(LetterSet::Han), ['件', '软']);
+    assert_eq!(letters.sorted(LetterSet::Hangul), ['한']);
+    // The first letters are kept, whatever their code points.
+    let mut many = AsianLetters::default();
+    let mut first: Vec<char> = (0u32..).take(MAX_SET_LETTERS).filter_map(|i| char::from_u32(0x5000 + i)).collect();
+    first.reverse();
+    first.iter().chain(['一'].iter()).for_each(|c| many.add(*c));
+    let kept = many.sorted(LetterSet::Han);
+    assert_eq!(kept.len(), MAX_SET_LETTERS);
+    assert!(!kept.contains(&'一') && kept.windows(2).all(|w| w[0] < w[1]), "{kept:?}");
 }

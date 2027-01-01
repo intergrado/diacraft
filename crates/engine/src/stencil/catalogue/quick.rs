@@ -287,8 +287,9 @@ pub(crate) fn offer_gathered(opened: &OpenedStencils, held: &Held) -> Vec<(Strin
 /// Our rule where the specification is silent. The strip shows the first four shapes of the stencil that is selected
 /// and that "not all stencils feed it (the Arrow Shapes stencil does not)", and no page says what the strip shows while such a stencil is selected. So: **a master feeds the strip** when it
 /// is no connector, **no part of a structure** (a Swimlane or a Separator, whose drop is put in a list of lanes or phases, and a stencil file's master whose shape is typed `Container` or
-/// `List`: `MasterEntry::part`; and a built-in master of the container role, a package or a subject: `MasterSpec::is_container`), **no built-in master that no connector joins** (a title or a key, which have no connection point) and of a stencil that feeds it (every built-in one but Arrow
-/// Shapes, and every stencil file). Such masters stay Quick Shapes where they are (the group is
+/// `List`: `MasterEntry::part`; and a built-in master of the container role, a package or a subject: `MasterSpec::is_container`), and no master marked as having no connection point,
+/// such as a title or a key.
+/// The stencil also has to feed the strip (every built-in one but Arrow Shapes, and every stencil file). Such masters stay Quick Shapes where they are (the group is
 /// the person's), and the strip passes over them. **A stencil that feeds the strip nothing** (Arrow Shapes, Cross-Functional Flowchart Shapes, a file of parts) gives it what the first open
 /// stencil that feeds it offers, in the order the window lists them: the default R3 names, "the stencil that follows the Quick Shapes stencil". → the stencil the masters are of, and them;
 /// `view`'s own id and none when no open stencil feeds the strip.
@@ -352,6 +353,33 @@ pub(crate) fn reset(held: &mut Held, view: &View<'_>) -> bool {
         }
     } else {
         held.entries.retain(|e| !(e.builtin == view.is_builtin() && e.stencil == *key));
+    }
+    *held != before
+}
+
+/// Moves what `held` has for the stencil `was` to the key that `now`, the same stencil, has after a save gave it another file: the first save of a stencil with no file, or a
+/// Save As under another name. The choice of the saved stencil wins over a group held for the file it is saved to, also when it chose nothing. No group stays for the
+/// file it was saved from, unless another of the `opened` stencils is known by the same key. → whether what is held changed.
+pub(crate) fn follow_save(held: &mut Held, opened: &OpenedStencils, was: &View<'_>, now: &View<'_>) -> bool {
+    let (old, new) = (was.key(), now.key());
+    if old == new {
+        return false;
+    }
+    let before = held.clone();
+    let chosen = held.entry(false, &old).or_else(|| was.name_key().and_then(|key| held.entry(false, &key))).map(|entry| entry.masters.clone());
+    if !opened.iter().any(|s| s.id() != now.id() && View::File(s).key() == old) {
+        held.entries.retain(|e| e.builtin || e.stencil != *old);
+    }
+    match chosen {
+        // A key that the data cannot hold, or data with no room for one more group, keeps what it has.
+        Some(masters) => {
+            if let Ok(entry) = held.entry_mut(false, &new, Vec::new()) {
+                entry.masters = masters;
+            }
+        }
+        None => {
+            reset(held, now);
+        }
     }
     *held != before
 }

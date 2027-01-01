@@ -23,7 +23,6 @@ use serde_json::Value;
 use super::{Session, State};
 use crate::calc_index::SharedSteps;
 use crate::error::{EngineError, Result, bad, failed, shown};
-use crate::history::History;
 use crate::theme::{self, Base, MAX_PREVIEW_SHAPES, PREVIEW_STEPS, PreviewRequest, shapes_up_to};
 
 /// The id a refusal of a preview is said for.
@@ -92,9 +91,9 @@ impl CommandWork {
             Ok(_) => {
                 self.copy.document().map(|doc| CommandPreview::Shown(Box::new(doc.clone()))).ok_or_else(|| failed(ID, "the copy lost its drawing"))
             }
-            Err(problem) if past_the_steps(&problem) => {
-                Ok(CommandPreview::TooLarge("the page is too large to preview in the time a preview may take: press it to see it".to_owned()))
-            }
+            Err(problem) if past_the_steps(&problem) => Ok(CommandPreview::TooLarge(
+                crate::said!("the page is too large to preview in the time a preview may take: press it to see it").to_owned(),
+            )),
             Err(problem) => Err(problem),
         }
     }
@@ -132,7 +131,8 @@ impl Session {
         let held = shapes_up_to(&state.doc, page, MAX_PREVIEW_SHAPES).ok_or_else(|| bad(ID, format!("there is no page {page}")))?;
         if held > MAX_PREVIEW_SHAPES {
             return Ok(Prepared::TooLarge(format!(
-                "the page holds more than {MAX_PREVIEW_SHAPES} shapes, so no preview is made: press it to see it"
+                crate::said!("the page holds more than {most} shapes, so no preview is made: press it to see it"),
+                most = &MAX_PREVIEW_SHAPES
             )));
         }
         Ok(Prepared::Work(CommandWork { copy: Box::new(self.preview_copy(state)), id: id.to_owned(), params: params.clone() }))
@@ -140,23 +140,20 @@ impl Session {
 
     /// A working copy of the drawing and of what a command reads of the session, with no history and no clipboard. The drawing is shared with this
     /// session, which holds it already, so only what the command adds is counted for the copy.
-    fn preview_copy(&self, state: &State) -> Session {
+    pub(super) fn preview_copy(&self, state: &State) -> Session {
         let mut copy = Session::working_copy_on(self.budget.clone());
-        let mut copied = state.clone();
-        copied.history = History::default();
-        copied.clipboard = None;
-        copied.incoming = None;
-        copied.linked = None;
-        copied.opened = copied.held.bytes;
-        copied.read_counted = false;
+        let copied = state.trial_copy();
         // The count of the edit guard holds the drawing again though it is shared: the copy's figure is that much more.
         copy.model_most = self.model_most.saturating_add(copied.held.bytes);
         copy.state = Some(copied);
         copy.apply_theme_to_new_shapes = self.apply_theme_to_new_shapes;
+        copy.snap_strength = self.snap_strength;
+        copy.max_undos = self.max_undos;
         copy.comment_author = self.comment_author.clone();
         copy.editing = self.editing.clone();
         copy.stencils = self.stencils.clone();
-        copy.pin_clock(self.now());
+        copy.pin_clock_of(self);
+        copy.keep_sketch_seeds();
         copy
     }
 }

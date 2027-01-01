@@ -26,8 +26,14 @@ pub(crate) struct ConnectorLook {
 pub(crate) enum Route {
     /// The page's route style: the master writes none.
     Page,
-    /// Straight between its ends (`ShapeRouteStyle` 2, as the Connectors menu's Straight writes it).
+    /// Straight between its ends (`ShapeRouteStyle` 2; the Connectors menu's Straight writes 16).
     Straight,
+    /// Organization chart, top to bottom (`ShapeRouteStyle` 3).
+    OrgChart,
+    /// Flowchart, top to bottom (`ShapeRouteStyle` 5).
+    Flowchart,
+    /// Center to center (`ShapeRouteStyle` 16, as the Connectors menu's Straight writes it), the one style with the straight-lined appearance.
+    Centers,
     /// Right-angled (`ShapeRouteStyle` 1).
     RightAngle,
 }
@@ -66,14 +72,14 @@ impl ConnectorLook {
         }
         match self.route {
             Route::Page => {}
-            Route::Straight => {
-                cells.push(("ShapeRouteStyle", plain(2.0)));
+            Route::Straight => cells.push(("ShapeRouteStyle", plain(2.0))),
+            Route::OrgChart => cells.push(("ShapeRouteStyle", plain(3.0))),
+            Route::Flowchart => cells.push(("ShapeRouteStyle", plain(5.0))),
+            Route::Centers => {
+                cells.push(("ShapeRouteStyle", plain(16.0)));
                 cells.push(("ConLineRouteExt", plain(1.0)));
             }
-            Route::RightAngle => {
-                cells.push(("ShapeRouteStyle", plain(1.0)));
-                cells.push(("ConLineRouteExt", plain(1.0)));
-            }
+            Route::RightAngle => cells.push(("ShapeRouteStyle", plain(1.0))),
         }
         cells
     }

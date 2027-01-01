@@ -1,0 +1,5 @@
+{"command":"file.new","params":{"units":"metric"}}
+{"command":"shape.drop","params":{"page":1,"master":"rectangle","x":2.0,"y":9.0}}
+{"command":"shape.drop","params":{"page":1,"master":"uml-class.class","x":5.0,"y":9.0}}
+{"command":"shape.drop","params":{"page":1,"master":"uml-class.note","x":2.0,"y":6.0}}
+{"command":"shape.drop","params":{"page":1,"master":"uml-class.association","x":5.0,"y":6.0}}

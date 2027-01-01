@@ -9,26 +9,32 @@
 //! that repeats is interned ([`intern`], at most [`crate::read::elements::shapes::MOST_SHARED`] lists).
 
 mod element;
+mod fill_kind;
+mod from_style;
+mod hatch_in_part;
 mod templates;
+
+pub(crate) use fill_kind::{fill_kind, kind_of_held, value_of_fill, value_of_held_fill};
+use from_style::from_style;
+pub(crate) use hatch_in_part::says_a_hatch_in_part;
 
 use std::sync::Arc;
 
 use diacraft_container::xml::El;
 use diacraft_doc::{
     Held, HeldGroup, HeldStyleValue, OdfParagraph, OdfRun, OdfShape, OdfText, OdfTextStyle, Passthrough, RawAttrs, RawElement, RawNode, Row, RowKey,
-    SectionKey, Sheet, Stamp, TextGroup, stamp_all, stamp_cells, stamp_rows_named, stamp_sections,
+    SectionKey, Sheet, Stamp, TextGroup, stamp_all, stamp_cells, stamp_sections,
 };
 
 use super::apart::Apart;
 use super::stamps::TextStamps;
-use crate::error::OdgError;
 use crate::read::elements::shapes::{Kindof, Shared};
 use crate::read::elements::text::ParaOdf;
-use crate::read::styling::styles::{Kind, OdfStyle, P, StyleSet};
-use crate::read::styling::typed::{Marker, Name, Typed};
+use crate::read::styling::styles::StyleSet;
 use crate::read::values::names::{Attr, Attrs, Names, Ns};
 use crate::read::values::units;
 use crate::read::{Reader, cost, elements};
+use crate::{error::OdgError, ext::hidden_runs};
 
 /// The attribute a held [`Value::Extrusion`] says, by which a writer finds it.
 pub(crate) const EXTRUSION: &str = "draw:extrusion";
@@ -52,8 +58,8 @@ pub(crate) enum Value {
     /// other `draw:fill-image-*`; stamped by `FillPattern`, `FillGradientEnabled`, `FillGradientDir`, the rows of `FillGradient` and
     /// `FillGradientAngle` (the stand-in's angle).
     FillStyle,
-    /// A `hatch` fill, with its `draw:fill-hatch-name` and `-hatch-solid`; stamped by `FillPattern`, `FillGradientEnabled`, `FillGradientDir`, the
-    /// rows of `FillGradient` and `FillForegnd`.
+    /// A `hatch` fill, with its `draw:fill-hatch-name` and `-hatch-solid` and the `draw:fill-color` of its ground; stamped by `FillPattern`, `FillGradientEnabled`,
+    /// `FillGradientDir`, the rows of `FillGradient`, `FillForegnd` and `FillBkgnd`.
     HatchFill,
     /// `draw:opacity-name`; stamped by `FillForegndTrans`.
     FillOpacity,
@@ -88,7 +94,7 @@ pub(crate) enum Value {
     Frame1d,
     /// `draw:layer`; no stamp here: the shape reader stamps it by `LayerMember` where it gave the cell (`shape_read.rs`).
     Layer,
-    /// **Nothing but its stamp**, by the `Geometry` sections and the `User` rows `ODFEq<i>`: the element itself stays in the shape's kept markup
+    /// **Nothing but its stamp**, by the `Geometry` sections and the `User` rows of its equations and box: the element itself stays in the shape's kept markup
     /// (`odf.kept`), where the splice writer reads it.
     EnhancedGeometry,
     /// A connector's `svg:d`, `svg:viewBox` and `draw:line-skew`; no stamp.
@@ -164,6 +170,8 @@ pub(crate) struct Facts<'a, 't> {
     pub attrs: &'a Attrs<'t>,
     /// The shape's own automatic graphic style.
     pub graphic: Option<usize>,
+    /// What the chain of that style fills with, where it says a hatch in part ([`says_a_hatch_in_part`]).
+    pub fill_kind: Option<&'a str>,
     /// Whether `draw:transform` was read.
     pub transform: bool,
     pub one_d: bool,
@@ -222,7 +230,7 @@ impl Value {
         match self {
             // `FillGradientAngle` too: the stand-in of a linear or axial gradient has one, and an edit of it alone ends the keeping as an edit of the layout does.
             Value::FillStyle => &diacraft_doc::FILL_STYLE_CELLS,
-            Value::HatchFill => &["FillPattern", "FillGradientEnabled", "FillGradientDir", "FillForegnd"],
+            Value::HatchFill => &["FillPattern", "FillGradientEnabled", "FillGradientDir", "FillForegnd", "FillBkgnd"],
             Value::FillOpacity => &["FillForegndTrans"],
             Value::LineJoin => &["LineCap"],
             Value::DashStroke => &["LinePattern"],
@@ -281,7 +289,7 @@ impl Value {
             parts.push(stamp_sections(sheet, sections));
         }
         if self == Value::EnhancedGeometry {
-            parts.push(stamp_rows_named(sheet, "User", "ODFEq"));
+            parts.extend(elements::stretch::row_stamps(sheet));
         }
         match parts.as_slice() {
             [one] => Some(*one),
@@ -323,66 +331,11 @@ pub(crate) fn cells_give_dash(own: (u8, bool), pattern: Option<f64>, cap: Option
     pattern == Some(f64::from(own.0)) && own.1 == (cap == Some(1.0))
 }
 
-/// The values a shape gets from the templates of its own automatic graphic style `graphic`: the foreign dash, the foreign markers and the widths of DiaCraft's own, and the
-/// others as they are. Each is charged ([`crate::read::cost::HELD`]) before it is made; its stamp is that of `sheet`, the shape's sheet as read.
-pub(crate) fn from_style(r: &mut Reader, set: &StyleSet, graphic: Option<usize>, sheet: &Sheet, out: &mut Vec<Held>) -> Result<(), OdgError> {
-    let Some(style) = graphic.and_then(|g| set.get(g)) else { return Ok(()) };
-    // Whether the style itself names a dash DiaCraft wrote **and the cells give the same name back**: the pattern the dash's name says is the `LinePattern` the reader made of it (its lengths are the
-    // table's), and the form its name says is the form the style's own cap draws (`LineCap` 1 is flat). That dash is regenerated from the cells, as for a new shape; any other
-    // (another make's, one the drawing does not hold, and one of ours whose cells say another name: a style that names a dash and says no stroke has no pattern, a cap that is another style's)
-    // is held as written.
-    let regenerated = || {
-        let Some(Typed::Dash(Name::Found(index))) = style.own_prop(Kind::Graphic, P::StrokeDash).map(|p| &p.typed) else { return false };
-        let Some((pattern, flat)) = set.dash(*index).and_then(|d| d.own) else { return false };
-        let number = |cell: &str| sheet.cell(cell).and_then(|c| c.value.as_ref()).and_then(diacraft_doc::Value::number);
-        cells_give_dash((pattern, flat), number("LinePattern"), number("LineCap"))
-    };
-    for template in &style.templates {
-        let value = match template.value {
-            Value::Dash if regenerated() => continue,
-            // The stroke of a style whose dash the cells regenerate is held no more than that dash is: the cells say both. The stroke of a style that names none, or one the
-            // cells cannot say, is held, and the writer then names no dash of DiaCraft's own beside it (`write::held`).
-            Value::DashStroke if regenerated() => continue,
-            Value::ForeignMarker(end) => match marker_of(style, end) {
-                // No line end (an empty name), or no marker name of its own (a width alone): the width is held under the width's value, and the name is the cells' to write. (An
-                // empty name's width and centre flag would else be lost: a style written anew would say neither and its end read the parent's width.)
-                Some(Marker::Empty | Marker::Own(_)) | None => Value::OwnMarkerWidth(end),
-                Some(Marker::Other | Marker::Missing | Marker::Unresolved) => Value::ForeignMarker(end),
-            },
-            other => other,
-        };
-        let attrs = if let Value::OwnMarkerWidth(_) = value {
-            // Only the width and the centre flag, never the name (DiaCraft's own markers are written from the cells).
-            let kept: Vec<(&str, &str)> = template.attrs.iter().filter(|(name, _)| name.ends_with("-width") || name.ends_with("-center")).collect();
-            if kept.is_empty() {
-                continue;
-            }
-            r.take_items(2usize.saturating_mul(kept.len()))?;
-            r.take_bytes(kept.iter().map(|(n, v)| n.len() + v.len()).fold(0usize, usize::saturating_add))?;
-            RawAttrs::from_pairs(kept)
-        } else {
-            template.attrs.clone()
-        };
-        r.take_items(cost::HELD)?;
-        out.push(Held { group: value.group(), stamp: value.stamp(sheet), attrs, kept: template.kept.clone() });
-    }
-    Ok(())
-}
-
-/// What a style's own marker property at `end` resolved to, if it sets one.
-fn marker_of(style: &OdfStyle, end: End) -> Option<Marker> {
-    let p = if end == End::Begin { P::MarkerStart } else { P::MarkerEnd };
-    match style.own_prop(Kind::Graphic, p).map(|prop| &prop.typed) {
-        Some(Typed::Marker(m)) => Some(*m),
-        _ => None,
-    }
-}
-
 /// Warns of `unread` attributes, of a shape or of a graphic style, that hold no value the reader reads.
 fn warn_unread(r: &mut Reader, unread: u64) {
     if unread > 0 {
         r.warn_counted("frame_attribute_unread", unread, || {
-            "a coordinate, a size or a transform of a shape, or the width or centre flag of a line end in a style, is no value the reader reads (a length is a decimal number and a unit): it was read as absent, and its text is not kept".to_owned()
+            "a coordinate, size or turn of a shape, or the width of a line end in a style, is no value DiaCraft reads: it is read as absent, and its text is not kept".to_owned()
         });
     }
 }
@@ -635,11 +588,11 @@ pub(crate) fn for_sheet(
     r: &mut Reader,
     stamps: &mut TextStamps,
     (set, at): (&StyleSet, usize),
-    sheet: &Sheet,
+    (sheet, kind): (&Sheet, Option<&str>),
     odf: &mut diacraft_doc::OdfStyle,
 ) -> Result<(), OdgError> {
     let Some(style) = set.get(at) else { return Ok(()) };
-    from_style(r, set, Some(at), sheet, &mut odf.held)?;
+    from_style(r, set, Some(at), sheet, kind, &mut odf.held)?;
     let row_of = |section: &str| -> Row {
         sheet.section(&SectionKey::new(section, None)).and_then(|s| s.row(&RowKey::Ix(0))).map_or_else(Row::default, |row| (**row).clone())
     };
@@ -683,7 +636,7 @@ pub(crate) fn text_odf(
     r.take_items(items)?;
     let empty = Row::default();
     let row_of = |section: &str, ix: u32| -> &Row {
-        sheet.section(&SectionKey::new(section, None)).and_then(|s| s.row(&RowKey::Ix(ix))).map_or(&empty, |row| &**row)
+        sheet.section(&SectionKey::new(section, None)).and_then(|s| s.row(&RowKey::Ix(hidden_runs::row_of(ix)))).map_or(&empty, |row| &**row)
     };
     let mut spelling = super::spelled::Spelling::default();
     let mut paragraphs = Vec::with_capacity(paras.len());
@@ -702,7 +655,7 @@ pub(crate) fn text_odf(
                     }
                     None => Vec::new(),
                 };
-                stamps.style(r, (set, span.style), span.name.clone(), row, spelled)?
+                hidden_runs::restamped(stamps.style(r, (set, span.style), span.name.clone(), row, spelled)?, span.row)
             } else {
                 OdfTextStyle::default()
             };
@@ -718,7 +671,7 @@ pub(crate) fn text_odf(
             let values = spelling.paragraph(r, stamps, set, para.style, own)?;
             let (count, values) = (values.len(), values.to_vec());
             r.take_items(count)?;
-            values
+            hidden_runs::own_values(values, para.own_row)
         };
         let row = row_of("Paragraph", para.row);
         if let Some(at) = para.style {
@@ -732,7 +685,7 @@ pub(crate) fn text_odf(
             levels: para.levels.clone(),
         });
     }
-    Ok(Some(OdfText { kept: diacraft_doc::Kept::default(), paragraphs }))
+    Ok(Some(OdfText { paragraphs, ..OdfText::default() }))
 }
 
 /// How many held values the style at `style` gives a paragraph or a run by its templates (the values of what it stated that the cells say otherwise are charged where they are made,
@@ -752,10 +705,25 @@ pub(crate) fn shape_data<'t>(
     sheet: &Sheet,
     facts: Facts<'_, 't>,
 ) -> Result<(), OdgError> {
-    let Facts { kind, el, attrs, graphic, transform, one_d, style_name, kept, paragraphs, frame_text, bare_text, geometry_carried, apart, record } =
-        facts;
+    let Facts {
+        kind,
+        el,
+        attrs,
+        graphic,
+        fill_kind,
+        transform,
+        one_d,
+        style_name,
+        kept,
+        paragraphs,
+        frame_text,
+        bare_text,
+        geometry_carried,
+        apart,
+        record,
+    } = facts;
     let mut held_values = Vec::new();
-    from_style(r, set, graphic, sheet, &mut held_values)?;
+    from_style(r, set, graphic, sheet, fill_kind, &mut held_values)?;
     // A gradient of DiaCraft's own whose data gave the cells is no value the cells stand for: the writer says it from the cells and the box,
     // and the renderer lays it out as the cells say it.
     held_values.retain(|held| !apart.is_of_the_theme(held.group));

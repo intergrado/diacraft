@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
-description = "DiaCraft proofing: spelling checks over craft-proof with the proofing options, custom word lists and dictionary sources"
+description = "DiaCraft proofing: spelling checks over craft-proof with the proofing options, custom word lists and dictionary sources, and the rules and replacement lists of AutoCorrect"
 publish = false
 autotests = false
 
@@ -37,6 +37,8 @@ craft-proof = { workspace = true, features = ["embed-english", "builtin-moby"] }
 [dev-dependencies]
 # This crate's own tests read the dictionary load error through `test-support`, so they turn it on, whichever package is tested.
 diacraft-proof = { workspace = true, features = ["test-support"] }
+# The rows of `autocorrect.tsv`.
+diacraft-testkit-base = { workspace = true }
 proptest = { workspace = true }
 
 [[test]]

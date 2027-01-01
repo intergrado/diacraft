@@ -284,7 +284,8 @@ fn ok_at_open_makes_equal_gaps_across_in_a_step_named_distribute_shapes_and_ente
     assert!(near(centre(&w, shapes[1]).0, 3.5), "{:?}", centre(&w, shapes[1]));
 }
 
-/// V69 through the dialog: equal gaps across with the box ticked make the guides through the middles, 1.5, 3.5 and 6.5, and the last moved to 7.5 puts the second at 4.
+/// V69 through the dialog: equal gaps across with the box ticked make the guides through the middles, 1.5, 3.5 and 6.5, and the last moved to 7.5 puts the second at 3.9:
+/// it keeps its share of the span, 0.4.
 #[test]
 fn the_box_makes_the_guides_and_the_last_guide_spaces_the_others_again() {
     let (mut w, shapes) = window_with_three();
@@ -299,7 +300,7 @@ fn the_box_makes_the_guides_and_the_last_guide_spaces_the_others_again() {
     let at: Vec<f64> = guides.iter().map(|g| g["at"].as_f64().unwrap()).collect();
     assert!(at.len() == 3 && near(at[0], 1.5) && near(at[1], 3.5) && near(at[2], 6.5), "{listed}");
     w.state_mut().execute("guide.move", &json!({"id": guides[2]["id"], "at": 7.5})).unwrap();
-    assert!(near(centre(&w, shapes[1]).0, 4.0) && near(centre(&w, shapes[2]).0, 7.5), "{:?} {:?}", centre(&w, shapes[1]), centre(&w, shapes[2]));
+    assert!(near(centre(&w, shapes[1]).0, 3.9) && near(centre(&w, shapes[2]).0, 7.5), "{:?} {:?}", centre(&w, shapes[1]), centre(&w, shapes[2]));
     // One undo takes the guide's move away, and one more the guides and the distribution.
     run_command(&mut w, "edit.undo", json!({}));
     run_command(&mut w, "edit.undo", json!({}));

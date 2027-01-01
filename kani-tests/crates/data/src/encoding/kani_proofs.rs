@@ -1,5 +1,5 @@
-//! The Windows-1252 reading of a text file, byte by byte. The cap on the decoded text (`push`) is one comparison before
-//! each push and is out of reach of a bounded input (16 MiB). **Not proved here:** the UTF-16 reading (`utf16`), whose harnesses ran out of memory or past 600 s on four
+//! The Windows-1252 reading of a text file, byte by byte. The cap on the decoded text (`with_room`) is one comparison for
+//! each character and is out of reach of a bounded input (16 MiB). **Not proved here:** the UTF-16 reading (`utf16`), whose harnesses ran out of memory or past 600 s on four
 //! to six free bytes; the unit tests hold it.
 use super::*;
 
@@ -9,7 +9,7 @@ use super::*;
 #[kani::unwind(4)]
 fn every_byte_of_windows_1252_is_one_character_and_a_printable_one_where_the_code_page_assigns_it() {
     let byte: u8 = kani::any();
-    let read = windows_1252(&[byte]);
+    let read = windows_1252(&[byte], MAX_TABLE_TEXT_BYTES);
     assert!(read.is_ok());
     let Ok(text) = read else { return };
     let mut chars = text.chars();
@@ -33,12 +33,12 @@ fn every_byte_of_windows_1252_is_one_character_and_a_printable_one_where_the_cod
 #[kani::unwind(11)]
 fn three_bytes_of_windows_1252_are_read_each_on_its_own() {
     let bytes: [u8; 3] = kani::any();
-    let read = windows_1252(&bytes);
+    let read = windows_1252(&bytes, MAX_TABLE_TEXT_BYTES);
     assert!(read.is_ok());
     let Ok(text) = read else { return };
     let mut alone = String::new();
     for b in bytes {
-        let Ok(one) = windows_1252(&[b]) else { return };
+        let Ok(one) = windows_1252(&[b], MAX_TABLE_TEXT_BYTES) else { return };
         alone.push_str(&one);
     }
     assert!(text == alone);

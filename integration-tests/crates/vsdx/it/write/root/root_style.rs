@@ -22,7 +22,7 @@ use diacraft_vsdx::{OriginalBytes, WriteOptions, Written, read, write_with};
 
 use crate::read_ok;
 
-const NOW: i64 = 1_700_000_000;
+pub(super) const NOW: i64 = 1_700_000_000;
 const TABLE: &str = include_str!("root_style.tsv");
 
 fn rows_for(case: &str, count: usize) -> Vec<diacraft_testkit_base::tsv::Row> {
@@ -31,7 +31,7 @@ fn rows_for(case: &str, count: usize) -> Vec<diacraft_testkit_base::tsv::Row> {
     rows
 }
 
-fn write_new(doc: &Document) -> Written {
+pub(super) fn write_new(doc: &Document) -> Written {
     write_with(doc, None, &WriteOptions { now: Some(NOW), ..WriteOptions::default() }).unwrap_or_else(|e| panic!("{e}"))
 }
 
@@ -42,7 +42,7 @@ fn document_of(package: &Package) -> Vec<u8> {
 }
 
 /// The style 0 element of the document part of `bytes`.
-fn root_of(bytes: &[u8]) -> El {
+pub(super) fn root_of(bytes: &[u8]) -> El {
     let package = Package::read(bytes, &Limits::default()).unwrap();
     let document = xml::parse(&document_of(&package)).unwrap();
     let styles = document.child("StyleSheets").expect("a StyleSheets element");
@@ -50,7 +50,7 @@ fn root_of(bytes: &[u8]) -> El {
 }
 
 /// The cells of row 0 of the section `section` of `style`: `N` to `V`; `None` when the style has no such section or row.
-fn row0(style: &El, section: &str) -> Option<BTreeMap<String, String>> {
+pub(super) fn row0(style: &El, section: &str) -> Option<BTreeMap<String, String>> {
     let section = style.children_named("Section").find(|s| s.attr("N") == Some(section))?;
     let row = section.children_named("Row").find(|r| r.attr("IX") == Some("0"))?;
     Some(row.children_named("Cell").map(|c| (c.attr("N").unwrap_or("").to_owned(), c.attr("V").unwrap_or("").to_owned())).collect())
@@ -62,7 +62,7 @@ fn direct(style: &El) -> BTreeMap<String, String> {
 }
 
 /// The bytes of the document part.
-fn document_part(bytes: &[u8]) -> Vec<u8> {
+pub(super) fn document_part(bytes: &[u8]) -> Vec<u8> {
     document_of(&Package::read(bytes, &Limits::default()).unwrap())
 }
 
@@ -88,7 +88,7 @@ fn old_root() -> Style {
 }
 
 /// A drawing made by an earlier build: the blank drawing with the old root.
-fn drawing_with_old_root() -> Document {
+pub(super) fn drawing_with_old_root() -> Document {
     let mut doc = Document::new_blank();
     doc.styles = SharedVec::from_vec(vec![Arc::new(old_root())]);
     doc
@@ -122,9 +122,9 @@ fn a_new_drawings_root_style_holds_the_whole_text_block_and_the_cells_of_the_fir
     for (name, value) in [("Size", "0.1666667"), ("Color", "0"), ("FontScale", "1"), ("ComplexScriptSize", "-1"), ("Strikethru", "0")] {
         assert_eq!(character.get(name).map(String::as_str), Some(value), "Character row 0, {name}");
     }
-    // The root names no face and no language: a face is the font database's and a language the document's.
+    // The root names a face and a language, so that the reference application draws the words in a face without serifs (`root_face.rs`).
     for name in ["Font", "AsianFont", "ComplexScriptFont", "LangID"] {
-        assert!(!character.contains_key(name), "{name}");
+        assert!(character.contains_key(name), "{name}");
     }
 }
 
@@ -162,7 +162,10 @@ fn a_drawing_of_an_earlier_build_gets_the_cells_whose_absence_reads_otherwise_wh
     let paragraph = row0(&root, "Paragraph").expect("a Paragraph row 0");
     assert_eq!(paragraph.keys().map(String::as_str).collect::<Vec<_>>(), ["BulletFontSize", "HorzAlign", "SpLine"]);
     let character = row0(&root, "Character").expect("a Character row 0");
-    assert_eq!(character.keys().map(String::as_str).collect::<Vec<_>>(), ["Color", "ComplexScriptSize", "FontScale", "Size"]);
+    assert_eq!(
+        character.keys().map(String::as_str).collect::<Vec<_>>(),
+        ["AsianFont", "Color", "ComplexScriptFont", "ComplexScriptSize", "Font", "FontScale", "LangID", "Size"]
+    );
     assert!(!direct(&root).contains_key("TextDirection") && !direct(&root).contains_key("TextBkgnd"));
     // What the root held is as it was.
     assert_eq!(direct(&root).get("LeftMargin").map(String::as_str), Some("0.05555556"));

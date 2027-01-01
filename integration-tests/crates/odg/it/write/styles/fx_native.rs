@@ -34,10 +34,10 @@ const GRADIENT: [&str; 5] = ["FillPattern", "FillGradientEnabled", "FillGradient
 const PATTERN: [&str; 4] = ["FillPattern", "FillForegnd", "FillBkgnd", "FillGradientEnabled"];
 
 /// The cells of a fill's transparencies.
-const SHARES_OF_A_FILL: [&str; 4] = ["FillPattern", "FillGradientEnabled", "FillForegndTrans", "FillBkgndTrans"];
+pub(crate) const SHARES_OF_A_FILL: [&str; 4] = ["FillPattern", "FillGradientEnabled", "FillForegndTrans", "FillBkgndTrans"];
 
 /// The marks' share and the ground's, as a look may hold them: one, the other, both equal and both apart.
-const SHARES: [(Option<f64>, Option<f64>); 6] =
+pub(crate) const SHARES: [(Option<f64>, Option<f64>); 6] =
     [(Some(0.5), None), (Some(0.5), Some(0.5)), (Some(0.5), Some(0.25)), (None, Some(0.5)), (Some(0.25), Some(0.5)), (Some(0.0), Some(0.0))];
 
 const RED_BLUE: [(&str, f64, f64); 2] = [("#ff0000", 0.0, 0.0), ("#0000ff", 0.0, 1.0)];
@@ -134,7 +134,7 @@ fn cell_num(shape: &Shape, name: &str) -> Option<f64> {
 }
 
 /// A shape's cells as `name=value` lines, for the names given: what must be the same after a save.
-fn lines(shape: &Shape, names: &[&str]) -> Vec<String> {
+pub(crate) fn lines(shape: &Shape, names: &[&str]) -> Vec<String> {
     names
         .iter()
         .map(|n| match shape.sheet.cell(n) {
@@ -302,7 +302,7 @@ fn the_colour_of_a_shadow_comes_back_whatever_case_it_was_made_in() {
 }
 
 /// A drawing made by hand with one rectangle whose style is `gr1` (a solid fill), opened as a file: the splice writes into it.
-fn a_file() -> (Vec<u8>, crate::write::plan::write_core::Open) {
+pub(crate) fn a_file() -> (Vec<u8>, crate::write::plan::write_core::Open) {
     let auto = r##"<style:style style:name="gr1" style:family="graphic"><style:graphic-properties draw:stroke="none" draw:fill="solid" draw:fill-color="#336699"/></style:style>"##;
     let bytes = Drawing::a4().auto(auto).page(&rect("gr1", "2cm")).bytes();
     let opened = crate::write::plan::write_core::open_bytes(bytes.clone());
@@ -662,7 +662,7 @@ fn every_layout_of_a_gradient_comes_back_as_the_same_cells_and_the_path_one_is_w
 // ------------------------------------------------------------------------------------------------------------------ hatches
 
 /// A pattern DiaCraft made: the cells `shape.format fill_pattern` writes (marks, ground and the pattern).
-fn with_pattern(doc: &mut Document, id: u32, pattern: u8, marks: &str, ground: &str) {
+pub(crate) fn with_pattern(doc: &mut Document, id: u32, pattern: u8, marks: &str, ground: &str) {
     let s = shape_mut(doc, 0, id);
     number(s, "FillPattern", f64::from(pattern));
     colour(s, "FillForegnd", marks);
@@ -723,7 +723,7 @@ fn a_hatch_that_is_turned_into_a_solid_fill_reads_back_with_the_marks_as_the_col
     assert!(hatch_defs(&bytes).is_empty());
 }
 
-fn with_shares(shape: &mut Shape, (marks, ground): (Option<f64>, Option<f64>)) {
+pub(crate) fn with_shares(shape: &mut Shape, (marks, ground): (Option<f64>, Option<f64>)) {
     if let Some(share) = marks {
         number(shape, "FillForegndTrans", share);
     }
@@ -738,10 +738,6 @@ fn with_shares(shape: &mut Shape, (marks, ground): (Option<f64>, Option<f64>)) {
 fn the_shares_of_a_fill_come_back_as_the_cells_they_were_for_a_solid_an_empty_and_a_hatch_fill() {
     for pattern in [0u8, 1, 4, 13] {
         for shares in SHARES {
-            // A hatch whose ground has no cell of its own is the reader's to give: the marks' share, which the model then has too (its own share is the marks').
-            if pattern >= 2 && shares.1.is_none() {
-                continue;
-            }
             let mut doc = one_shape();
             with_pattern(&mut doc, 1, pattern, "#a02010", "#fff0c0");
             with_shares(shape_mut(&mut doc, 0, 1), shares);
@@ -756,7 +752,7 @@ fn the_shares_of_a_fill_come_back_as_the_cells_they_were_for_a_solid_an_empty_an
 // ------------------------------------------------------------------------------------------------------------------ the splice
 
 /// A rectangle of the model, as a new shape of the file (`id` the next one the file's index gives).
-fn a_new_shape_of(o: &mut crate::write::plan::write_core::Open, name: &str) -> u32 {
+pub(crate) fn a_new_shape_of(o: &mut crate::write::plan::write_core::Open, name: &str) -> u32 {
     // The index counts the shapes of the file; the ones the test has added since are the model's alone.
     let added = o.doc.pages.iter().find(|p| !p.background).unwrap().shapes.iter().map(|s| s.id).max().unwrap_or(0);
     let id = o.index.next_id(0).unwrap().max(added + 1);

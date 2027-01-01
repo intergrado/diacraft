@@ -5,7 +5,8 @@ The languages DiaCraft's window is offered in.
 It holds:
 
 - the catalogs of `i18n/app/locales/`, built in by `build.rs` from `i18n/languages.toml`, except in a `wasm32` build, which is given them while it runs (`provide`);
-- the current language and the macros `tl!`, `tc!`, `tn!`, `tid!`, `n_!` and `nc_!`;
+- the current language and the macros `tl!`, `tc!`, `tn!`, `n_!` and `nc_!`;
+- the lookup of a finished English reason of the engine or a reader of files (`reason`), which finds the row whose text with places fits it;
 - the choice of a language from the system's preferred ones;
 - the reading of a contributor's folder of catalogs.
 

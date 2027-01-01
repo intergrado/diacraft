@@ -15,28 +15,28 @@ use crate::support::native_common::Dir;
 
 // ------------------------------------------------------------------------------------------------------------------------------------------------ the files
 
-fn file_on(cells: &str) -> Vec<u8> {
+pub(crate) fn file_on(cells: &str) -> Vec<u8> {
     let page = format!(
         "<diagram id=\"p\" name=\"Page-1\"><mxGraphModel page=\"1\" pageScale=\"1\" pageWidth=\"850\" pageHeight=\"1100\"><root>{ROOT_CELLS}{cells}</root></mxGraphModel></diagram>"
     );
     mxfile(&[page]).into_bytes()
 }
 
-fn vtx(id: &str, parent: &str, x: f64, y: f64) -> String {
+pub(crate) fn vtx(id: &str, parent: &str, x: f64, y: f64) -> String {
     format!(
         "<mxCell id=\"{id}\" value=\"\" style=\"\" vertex=\"1\" parent=\"{parent}\"><mxGeometry x=\"{x}\" y=\"{y}\" width=\"100\" height=\"50\" as=\"geometry\"/></mxCell>"
     )
 }
 
 /// A straight connector `e` from the right side of `p` to the left side of `q`, with its own label.
-fn edge(parent: &str, value: &str) -> String {
+pub(crate) fn edge(parent: &str, value: &str) -> String {
     format!(
         "<mxCell id=\"e\" value=\"{value}\" style=\"exitX=1;exitY=0.5;entryX=0;entryY=0.5;\" edge=\"1\" parent=\"{parent}\" source=\"p\" target=\"q\"><mxGeometry relative=\"1\" as=\"geometry\"/></mxCell>"
     )
 }
 
 /// A label cell of the connector `e`, at the share `x` of -1 to 1 along it, `y` px beside it, moved by `offset` px.
-fn label(id: &str, value: &str, keys: &str, x: f64, y: f64, offset: (f64, f64)) -> String {
+pub(crate) fn label(id: &str, value: &str, keys: &str, x: f64, y: f64, offset: (f64, f64)) -> String {
     format!(
         "<mxCell id=\"{id}\" value=\"{value}\" style=\"edgeLabel;html=1;resizable=0;points=[];{keys}\" vertex=\"1\" connectable=\"0\" parent=\"e\"><mxGeometry x=\"{x}\" y=\"{y}\" relative=\"1\" as=\"geometry\"><mxPoint x=\"{}\" y=\"{}\" as=\"offset\"/></mxGeometry></mxCell>",
         offset.0, offset.1
@@ -56,7 +56,7 @@ fn two_labels() -> Vec<u8> {
     file_on(&cells)
 }
 
-fn open(bytes: &[u8]) -> (Session, Dir) {
+pub(crate) fn open(bytes: &[u8]) -> (Session, Dir) {
     let dir = Dir::new();
     let mut session = Session::isolated();
     let path = dir.write("labels.drawio", bytes);
@@ -66,11 +66,11 @@ fn open(bytes: &[u8]) -> (Session, Dir) {
 
 // ------------------------------------------------------------------------------------------------------------------------------------------------ reading a drawing
 
-fn doc_of(session: &Session) -> &Document {
+pub(crate) fn doc_of(session: &Session) -> &Document {
     session.document().expect("a drawing")
 }
 
-fn all_shapes(doc: &Document) -> Vec<Arc<Shape>> {
+pub(crate) fn all_shapes(doc: &Document) -> Vec<Arc<Shape>> {
     let mut out = Vec::new();
     let mut stack: Vec<Arc<Shape>> = doc.pages.get(0).map(|p| p.shapes.iter().rev().cloned().collect()).unwrap_or_default();
     while let Some(shape) = stack.pop() {
@@ -80,7 +80,7 @@ fn all_shapes(doc: &Document) -> Vec<Arc<Shape>> {
     out
 }
 
-fn said(shape: &Shape) -> String {
+pub(crate) fn said(shape: &Shape) -> String {
     shape.text.as_deref().map_or_else(String::new, |t| {
         t.parts
             .iter()
@@ -92,11 +92,11 @@ fn said(shape: &Shape) -> String {
     })
 }
 
-fn saying(doc: &Document, text: &str) -> Arc<Shape> {
+pub(crate) fn saying(doc: &Document, text: &str) -> Arc<Shape> {
     all_shapes(doc).into_iter().find(|s| said(s).trim() == text).unwrap_or_else(|| panic!("no shape says {text}"))
 }
 
-fn connector(doc: &Document) -> Arc<Shape> {
+pub(crate) fn connector(doc: &Document) -> Arc<Shape> {
     all_shapes(doc).into_iter().find(|s| s.sheet.cells.contains_key("BeginX")).expect("a connector")
 }
 
@@ -107,7 +107,7 @@ fn right_box(doc: &Document) -> u32 {
     boxes.get(1).expect("two boxes").id
 }
 
-fn formula(shape: &Shape, name: &str) -> String {
+pub(crate) fn formula(shape: &Shape, name: &str) -> String {
     shape.sheet.cells.get(name).and_then(|c| c.formula.text()).unwrap_or_default().to_owned()
 }
 
@@ -244,7 +244,8 @@ fn a_label_that_is_no_longer_tied_is_saved_as_a_shape_of_its_own() {
     let (xml, _) = save(doc_of(&session));
     assert_eq!(children_of(&xml, &format!("s{e}")), [format!("s{two}")], "{xml}");
     assert_eq!(attr(cell(&xml, &format!("s{one}")), "parent").as_deref(), Some("1"));
-    // Without its connector a label is a shape too.
+    // Without its connector a label is a shape too. A label goes with its connector unless it is locked against delete.
+    write(&mut session, two, &[(CellAddr::direct("LockDelete"), "1")]);
     run(&mut session, "shape.delete", json!({"ids": [e]}));
     let (xml, _) = save(doc_of(&session));
     assert_eq!(attr(cell(&xml, &format!("s{two}")), "parent").as_deref(), Some("1"), "{xml}");
@@ -312,7 +313,7 @@ fn labels_of_a_connector_in_a_flipped_group_are_saved_on_the_side_they_show() {
 // ------------------------------------------------------------------------------------------------------------------------------------------------ a label's box
 
 /// Writes cells of shape `id` of the first page straight, as no one command does.
-fn write(session: &mut Session, id: u32, cells: &[(CellAddr, &str)]) {
+pub(crate) fn write(session: &mut Session, id: u32, cells: &[(CellAddr, &str)]) {
     session
         .edit("test: cells", |doc| {
             let at = doc.find_shape(Owner::Page(1), id).expect("the shape");
@@ -426,7 +427,8 @@ fn a_label_border_of_a_diagram_is_a_box_round_its_words() {
     assert_eq!(said(&connector(doc)).trim(), "plain");
     // A border with no background is a box with a line and no fill, and is saved as one.
     let hollow = saying(doc, "hollow");
-    assert_eq!((flag(&hollow, "NoLine"), flag(&hollow, "NoFill")), (0.0, 1.0));
+    assert_eq!((flag(&hollow, "NoLine"), flag(&hollow, "NoFill")), (0.0, 0.0));
+    assert_eq!(number_at(&hollow, "FillPattern"), 0.0);
     let (with_hollow, _) = save(doc);
     assert_eq!(key_of(&with_hollow, &format!("s{}", hollow.id), "labelBackgroundColor").as_deref(), Some("none"), "{with_hollow}");
     let boxed = saying(doc, "boxed");
@@ -532,6 +534,40 @@ fn a_hidden_label_cell_is_written_again_as_a_hidden_label_cell() {
         assert!(children_of(xml, &edge).contains(&id), "round {round}: {xml}");
         assert!(cell(xml, &id).contains(" visible=\"0\""), "round {round}: {}", cell(xml, &id));
     });
+}
+
+#[test]
+fn an_own_label_without_relative_is_midway_after_a_drag_and_on_save() {
+    let cells = "<mxCell id=\"e\" value=\"Own\" style=\"\" edge=\"1\" parent=\"1\"><mxGeometry x=\"340\" y=\"20\" as=\"geometry\"><mxPoint x=\"100\" y=\"100\" as=\"sourcePoint\"/><mxPoint x=\"500\" y=\"100\" as=\"targetPoint\"/><Array as=\"points\"><mxPoint x=\"300\" y=\"300\"/></Array><mxPoint x=\"10\" y=\"-30\" as=\"offset\"/></mxGeometry></mxCell>";
+    let (mut session, _dir) = open(&file_on(cells));
+    let doc = doc_of(&session);
+    let e = connector(doc).id;
+    near(place(doc, e), (3.1, 10.3), 0.01);
+    run(&mut session, "connector.reconnect", json!({"id": e, "end": "end", "target": {"x": 6.0, "y": 6.0}}));
+    let doc = doc_of(&session);
+    near(place(doc, e), (3.6, 8.3), 0.01);
+    let was = place(doc, e);
+    let (xml, _) = save(doc);
+    let again = reopen(&xml);
+    near(place(&again, connector(&again).id), was, 0.02);
+}
+
+#[test]
+fn a_box_inside_a_connector_with_absolute_geometry_keeps_its_place_outline_and_fill_through_a_save() {
+    let cells = "<mxCell id=\"e\" value=\"\" style=\"\" edge=\"1\" parent=\"1\"><mxGeometry relative=\"1\" as=\"geometry\"><mxPoint x=\"100\" y=\"100\" as=\"sourcePoint\"/><mxPoint x=\"500\" y=\"100\" as=\"targetPoint\"/></mxGeometry></mxCell><mxCell id=\"b\" value=\"child box\" style=\"html=1;\" vertex=\"1\" parent=\"e\"><mxGeometry x=\"300\" y=\"600\" width=\"60\" height=\"30\" as=\"geometry\"/></mxCell>";
+    let (session, _dir) = open(&file_on(cells));
+    let look = |doc: &Document| {
+        let boxed = all_shapes(doc).into_iter().find(|s| said(s) == "child box").expect("the box");
+        let n = |name: &str| boxed.sheet.cells.get(name).and_then(|c| c.value.as_ref()).and_then(Value::number).expect("a number");
+        ((n("PinX"), n("PinY")), n("LinePattern"), n("FillPattern"))
+    };
+    let (at, line, fill) = look(doc_of(&session));
+    near(at, (3.3, 4.85), 0.001);
+    assert_eq!((line, fill), (1.0, 1.0));
+    let (xml, _) = save(doc_of(&session));
+    let (again, line, fill) = look(&reopen(&xml));
+    near(again, at, 0.001);
+    assert_eq!((line, fill), (1.0, 1.0), "{xml}");
 }
 
 #[test]

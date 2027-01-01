@@ -1,5 +1,6 @@
 //! The paragraphs being built from a text's parts.
 
+use crate::ext::hidden_runs::{self, HIDDEN_ROW};
 use crate::ext::line_breaks::{LineBreaks, first_break};
 use crate::write::model::runs_model::ModelPara;
 use crate::write::model::runs_model::ModelText;
@@ -16,6 +17,8 @@ pub(super) struct Builder<'t> {
     /// The rows in force: a `pp` holds until the next, and so does a `cp`, across paragraphs; the first paragraph and run are on row 0.
     pub(super) pp: u32,
     pub(super) cp: u32,
+    /// The `Tabs` row in force (`tp`), which holds as `pp` does.
+    pub(super) tp: u32,
     /// Where the run in force began in the paragraph being built, in characters.
     pub(super) run_start: usize,
     /// The line breaks of the text, whose two characters two parts may divide.
@@ -34,7 +37,9 @@ impl<'t> Builder<'t> {
         }
         self.steps = self.steps.saturating_add(self.closed.len() as u64 + 1);
         let mut para = std::mem::take(&mut self.current);
+        self.current.tp = self.tp;
         para.pp = self.pp;
+        para.end_row = self.cp;
         for stretch in self.closed.drain(..) {
             match para.stretches.last_mut() {
                 Some(last) if last.row == stretch.row && last.end == stretch.start => last.end = stretch.end,
@@ -43,6 +48,24 @@ impl<'t> Builder<'t> {
         }
         self.out.paras.push(para);
         self.run_start = 0;
+        Ok(())
+    }
+
+    /// Ends the run in force and begins one on the row `row`.
+    pub(super) fn switch_to(&mut self, row: u32) {
+        if self.current.count > self.run_start {
+            self.closed.push(Stretch { start: self.run_start, end: self.current.count, row: self.cp });
+        }
+        self.run_start = self.current.count;
+        self.cp = row;
+    }
+
+    /// The words another program hid: a run of their own on the row in force, which says that they are hidden.
+    pub(super) fn hidden(&mut self, words: &str) -> Result<(), &'static str> {
+        let row = hidden_runs::row_of(self.cp);
+        self.switch_to(row | HIDDEN_ROW);
+        self.chars(words)?;
+        self.switch_to(row);
         Ok(())
     }
 

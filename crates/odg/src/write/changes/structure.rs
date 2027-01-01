@@ -6,9 +6,11 @@
 //! happened and the pages match by place. Otherwise each page is looked up by `ID` ([`by_id`]): one the index lacks is new, an entry no page has is
 //! taken away, and an `ID` held twice cannot be matched, so a save whose pages changed is refused in words. The writer works in the file's order
 //! ([`file_order`]: the pages, then the background pages, as `read::pages::assemble` reads them). A page taken away is taken out with its shapes and
-//! the styles and package files only they named (its master page and layout stay, a project rule against R13), a new page is written with new shapes,
+//! the styles and package files only they named (its master page and layout stay, a project rule against R13), a new page is written with new shapes
+//! and, when an undo brought it back, with the markup its element had ([`kept_page`]),
 //! a moved page is moved with the edits inside it, and a renamed page gets its `draw:name` ([`Structure`]).
 
+mod kept_page;
 mod steps;
 
 use std::collections::{HashMap, HashSet};
@@ -24,8 +26,10 @@ use crate::read::values::names::Ns;
 use crate::write::elements::frame::Editor;
 use crate::write::markup::scan::{PartKind, ScanPage};
 use crate::write::splice::attrs::TagEdit;
+use crate::write::splice::styles::backgrounds::kept_tag::declarations;
 use crate::write::{PageOutputs, PartCtx, WriteError, WriteWork};
 use crate::write::{markup::emit::Pfx, splice};
+pub(in crate::write) use kept_page::{Stands, highest_id, kept_of};
 
 /// The words of a refusal of a change of the pages in a flat drawing, which has no page of its own to put one in (a later task writes it).
 pub(crate) const FLAT_PAGES: &str =
@@ -36,9 +40,6 @@ const SAME_ID: &str = "pages of one ID (the model's or the file's) in a drawing 
 
 /// The words of a refusal of a page that is not a background put after a background page.
 const AFTER_BACKGROUND: &str = "a page that is not a background put after a background page, or background pages in another order than the file has them (a file reads its pages first and its background pages after them)";
-
-/// The words of a refusal of a new page that holds what a new element of this writer cannot.
-const NEW_PAGE_FIELDS: &str = "a new page that holds the markup of a file's page element (a page read from a file and put back by an undo after a save took it away is one: a new element is not written with it) or holds a relationship of another format's";
 
 /// The words of a refusal of a drawing left with no page that is not a background.
 const NO_PAGE: &str = "a drawing with no page that is not a background (the file would hold no page: a drawing keeps one)";
@@ -149,7 +150,7 @@ pub(crate) fn of(
     work.page_steps = work.page_steps.saturating_add(n as u64).saturating_add(held.pages() as u64);
     work.check_steps()?;
     let (mut matched, by_place) = steps::of_matched(doc, held, flat)?;
-    let replaced = steps::of_replaced(doc, base, held, &mut matched, flat);
+    let replaced = steps::of_replaced(doc, base, held, &mut matched, flat)?;
     let slow = !by_place || replaced;
     let mut st = Structure { matched, by_id: slow, ..Structure::default() };
     let kept_places = steps::of_elements(doc, held, fresh, &mut st, slow)?;
@@ -184,17 +185,6 @@ fn by_id(doc: &Document, held: &ShapeIndex) -> Result<Vec<Option<usize>>, WriteE
         out.push(places.get(&page.id).copied());
     }
     Ok(out)
-}
-
-/// A new page holds what a new element of this writer can: no markup.
-fn check_new(page: &Page) -> Result<(), WriteError> {
-    let odf_markup = page.ext.get().is_some_and(|d| !d.odf.kept.raw.is_empty() || !d.odf.kept.kept.is_empty());
-    // What the VSDX file held of the page (its attributes and elements, the relationship and the part it came from) rides in DiaCraft's document file; the markup of an `.odg` page
-    // is what a new page of this writer does not hold.
-    if odf_markup {
-        return Err(refuse(NEW_PAGE_FIELDS));
-    }
-    Ok(())
 }
 
 /// The drawing with its pages in the order a file reads them: the pages that are not backgrounds in the order the model has them, then the background pages in the order the model has them.
@@ -320,7 +310,7 @@ pub(in crate::write) fn apply(
     Ok(())
 }
 
-/// Writes the page of the model at `at` as a new element at `to`, with its new shapes.
+/// Writes the page of the model at `at` as a new element at `to`, with its new shapes and the markup that the drawing keeps of the element it was read from.
 fn new_page(args: NewPage<'_, '_, '_, '_>) -> Result<(), WriteError> {
     let NewPage { ed, out, drawing_scope, ctx, ord_map, added, indent, to, at, model } = args;
     let diff = added.get(&at).copied().ok_or(WriteError::Mismatch("a page the plan adds has no changes"))?;
@@ -330,33 +320,35 @@ fn new_page(args: NewPage<'_, '_, '_, '_>) -> Result<(), WriteError> {
     let qname = format!("{}:page", pfx.draw);
     ed.work.charge_attribute(ed.limits)?;
     ed.work.charge_attribute(ed.limits)?;
-    let tag = format!("{indent}<{qname}{}{}", pfx.attr(Ns::Draw, "name", &model.name), pfx.attr(Ns::Draw, "master-page-name", master));
     // The page has no element in the part: its shapes are put after the start tag, which is where `to` is, in the order the model has them.
     // The page is put in the first `office:drawing`, whose bindings are the ones its new shapes' kept markup is written against, and declares nothing a kept name could use.
-    let scan = ScanPage { open: (to, to), scope, ns: Some(Vec::new()), ..ScanPage::default() };
+    let mut scan = ScanPage { open: (to, to), scope, ns: Some(Vec::new()), ..ScanPage::default() };
+    let was_read_from = ed.reads_page_from(Some(model));
+    let kept = ed.kept_page(model, &mut scan, &pfx)?;
+    ed.reads_on(was_read_from);
+    let name = pfx.attr(Ns::Draw, "name", &model.name);
+    let tag = format!("{indent}<{qname}{name}{}{}", kept.attrs, pfx.attr(Ns::Draw, "master-page-name", master));
     // The page's comments, written after its shapes.
     let block = match &diff.comments {
         Some(edit) => splice::shapes::comments::prepare(ed, &scan, scope, diff, edit, true)?,
         None => splice::shapes::comments::Block::default(),
     };
-    let holds = !diff.new.is_empty() || !block.text.is_empty();
+    let holds = !(diff.new.is_empty() && [&block.text, &kept.before, &kept.comments, &kept.after].into_iter().all(String::is_empty));
+    // **Each prefix once**: the comments' block declares what the place does not bind for its own names, the page's own prefixes among them, which the tag has already.
+    let declared = splice::merged_declarations(&pfx.declare, &declarations(&kept.declared));
     if holds {
-        // **Each prefix once**: the comments' block declares what the place does not bind for its own names, the page's own prefixes among them, which the tag has already.
-        ed.splicer.insert(to, format!("{tag}{}>", splice::merged_declarations(&pfx.declare, &block.declare)));
+        ed.splicer.insert(to, format!("{tag}{}>{}", splice::merged_declarations(&declared, &block.declare), kept.before));
     } else {
-        ed.splicer.insert(to, format!("{tag}{}/>", pfx.declare));
+        ed.splicer.insert(to, format!("{tag}{declared}/>"));
     }
     let held = PageShapes::new(diff.source);
     let mut done = super::plan::apply_page(ed, &scan, diff, &held)?;
-    if !block.text.is_empty() {
-        ed.splicer.insert(to, block.text);
-    }
-    if let Some(edit) = &diff.comments {
-        let (places, total) = splice::shapes::comments::places_after(edit);
-        done.shapes.set_comments(places, total);
-    }
+    // The comments that the drawing holds as markup alone stand before those that this save writes.
+    let (places, total) = diff.comments.as_ref().map(splice::shapes::comments::places_after).unwrap_or_default();
+    done.shapes.set_comments(places.into_iter().map(|place| place.saturating_add(kept.unread)).collect(), total.saturating_add(kept.unread));
+    done.shapes.set_own_layers(kept.own_layers);
     if holds {
-        ed.splicer.insert(to, format!("</{qname}>"));
+        ed.splicer.insert(to, format!("{}{}{}</{qname}>", kept.comments, block.text, kept.after));
     }
     let (PageSource::Page(scan_at) | PageSource::MasterPage(scan_at)) = diff.source;
     let now_at = ord_map.get(scan_at).copied().ok_or(WriteError::Mismatch("a page the plan adds is not in the part made"))?;

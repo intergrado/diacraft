@@ -46,11 +46,12 @@ fn keys(
     };
     let (body, steps) = body;
     let is_box = outline::named(body, steps, size, rounding).is_some_and(|keys| keys.iter().any(|(key, value)| *key == "rounded" && value == "0"));
-    if !is_box || !body.no_line {
+    let (filled, lined) = (reader.number(sheet, "FillPattern") != 0.0, reader.number(sheet, "LinePattern") != 0.0);
+    if !is_box || outline::paints_line(body, lined) {
         return None;
     }
     let sides = match lines {
-        Some((lines, drawn)) if lines.no_fill => sides_of(drawn, size)?,
+        Some((lines, drawn)) if !outline::paints_fill(lines, filled) => sides_of(drawn, size)?,
         Some(_) => return None,
         None => [false; 4],
     };

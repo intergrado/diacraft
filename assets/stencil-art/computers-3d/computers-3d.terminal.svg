@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="98.43" height="98.43" viewBox="0 0 98.43 98.43">
+  <path class="outline" d="M 17.717 60.042 L 51.184 53.152 L 71.854 59.058 L 70.87 69.885 L 39.372 77.76 L 17.717 71.854 Z" fill="white" stroke="black" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="outline" d="M 1.969 18.702 L 34.451 3.937 L 74.807 7.874 L 82.681 12.796 L 81.697 42.325 L 63.98 61.027 L 55.121 65.948 L 2.953 60.042 Z" fill="white" stroke="black" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="line" d="M 1.969 18.702 L 55.121 24.608 L 82.681 12.796 M 55.121 24.608 V 65.948" fill="none" stroke="black" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="outline" d="M 7.874 25.592 C 11.812 23.82 41.341 27.56 47.739 29.824 C 50.79 31.694 50.691 50.888 47.739 53.447 C 44.294 55.711 15.158 51.774 9.056 49.904 C 6.693 47.739 5.611 29.234 7.874 25.592 Z" fill="white" stroke="black" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="line" d="M 63.586 32.088 L 77.366 24.608 M 63.586 36.419 L 77.366 28.938" fill="none" stroke="black" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="outline" d="M 25.592 74.807 L 88.587 60.534 L 96.855 76.579 L 96.855 80.713 L 30.218 95.772 L 12.796 84.65 V 81.106 Z" fill="white" stroke="black" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="line" d="M 12.796 81.106 L 30.218 91.737 L 96.855 76.579 M 30.218 91.737 V 95.772 M 28.053 76.775 L 85.634 63.881 M 24.903 80.713 L 87.603 66.834 M 30.218 83.173 L 89.571 69.885 M 44.294 83.666 L 62.011 79.728" fill="none" stroke="black" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

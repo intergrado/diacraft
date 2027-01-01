@@ -353,7 +353,7 @@ fn a_connector_on_a_locked_layer_is_refused_naming_the_layer() {
 fn the_parameters_are_checked_and_a_refusal_changes_nothing() {
     let (mut s, _, _, c) = z_pair();
     let was = quiet(&s);
-    let ids: Vec<u32> = (0..5001).collect();
+    let ids: Vec<u32> = (0..1_000_001).collect();
     for (what, params) in [
         ("neither id nor ids", json!({})),
         ("both", json!({"id": c, "ids": [c]})),
@@ -404,7 +404,7 @@ fn no_length() -> Vec<u8> {
     );
     let connector = shape(
         11,
-        r#"<Cell N="BeginX" V="3"/><Cell N="BeginY" V="3"/><Cell N="EndX" V="3"/><Cell N="EndY" V="3"/><Cell N="PinX" V="3"/><Cell N="PinY" V="3"/><Cell N="Width" V="0"/><Cell N="Height" V="0"/>
+        r#"<Cell N="BeginX" V="3" F="PAR(PNT(Sheet.10!Connections.X1,Sheet.10!Connections.Y1))"/><Cell N="BeginY" V="3" F="PAR(PNT(Sheet.10!Connections.X1,Sheet.10!Connections.Y1))"/><Cell N="EndX" V="3" F="PAR(PNT(Sheet.10!Connections.X1,Sheet.10!Connections.Y1))"/><Cell N="EndY" V="3" F="PAR(PNT(Sheet.10!Connections.X1,Sheet.10!Connections.Y1))"/><Cell N="PinX" V="3"/><Cell N="PinY" V="3"/><Cell N="Width" V="0"/><Cell N="Height" V="0"/>
 <Cell N="LocPinX" V="0"/><Cell N="LocPinY" V="0"/><Cell N="Angle" V="0"/><Cell N="EndArrow" V="4"/>
 <Section N="Geometry" IX="0"><Cell N="NoFill" V="1"/><Row T="MoveTo" IX="1"><Cell N="X" V="0"/><Cell N="Y" V="0"/></Row><Row T="LineTo" IX="2"><Cell N="X" V="0"/><Cell N="Y" V="0"/></Row></Section>"#,
     );
@@ -920,9 +920,10 @@ fn a_path_of_a_kind_it_cannot_carry_over_or_of_too_many_rows_keeps_its_rows_and_
 }
 
 /// The route and the label's place of the Z of [`z_pair`] after the shape the connector came to at first is moved: with `reverse`, Reverse Ends is run between the drag and the
-/// move. The label is dragged a quarter of the route from its begin along the first leg, 0.3 inch to the left of the way.
+/// move. The label is dragged a quarter of the route from its begin along the first leg, 0.3 inch to the left of the way. The style turns half way, the same from either end.
 fn dragged_then_rerouted(reverse: bool) -> (Vec<P>, P) {
     let (mut s, _, b, c) = z_pair();
+    run(&mut s, "page.set_routing", json!({"style": "simple", "direction": "left_to_right"}));
     run(&mut s, "shape.set_text", json!({"id": c, "text": "go"}));
     let points = route(doc(&s), c);
     let length: f64 = points.windows(2).map(|w| (w[1].0 - w[0].0).hypot(w[1].1 - w[0].1)).sum();
@@ -937,8 +938,7 @@ fn dragged_then_rerouted(reverse: bool) -> (Vec<P>, P) {
         assert!(near_p(label_of(doc(&s), c).0, target), "Reverse Ends leaves it");
     }
     run(&mut s, "shape.move", json!({"ids": [b], "dx": 1.0, "dy": 1.5}));
-    let d = doc(&s);
-    (route(d, c), label_of(d, c).0)
+    (route(doc(&s), c), label_of(doc(&s), c).0)
 }
 
 /// A label a person dragged keeps its place along the route through Reverse Ends and the next reroute. Keeps the fraction of the route's length from
@@ -961,7 +961,7 @@ fn a_shape_tied_to_the_path_goes_to_the_mirrored_place_and_an_undo_brings_it_bac
     for (b_centre, offset, before, after) in [
         ((205.0, 105.0), None, (72.5, 105.0), (147.5, 105.0)),
         ((205.0, 105.0), Some("5 mm"), (72.5, 110.0), (147.5, 100.0)),
-        ((205.0, 165.0), None, (87.5, 105.0), (132.5, 165.0)),
+        ((205.0, 165.0), None, (38.75, 153.75), (132.5, 165.0)),
     ] {
         let mut s = Session::isolated();
         run(&mut s, "file.new", json!({"units": "metric"}));

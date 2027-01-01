@@ -14,11 +14,13 @@ pub enum ErrorKind {
     /// The text is a diagram of another type, which its first word names (cut to 40 characters).
     OtherDiagram(String),
     /// The text starts as no diagram does.
-    NotAFlowchart,
+    NotADiagram,
     /// The text is outside the syntax the reader takes.
     Syntax,
     /// A limit of the reader is passed.
     TooLarge,
+    /// A page is not written: it holds what no flowchart has, or its text would not open again as it is meant.
+    Unwritable,
 }
 
 /// A refusal: the line it was met at, counted from 1 in the text as it was given, and the reason. The reason holds no text of the file.

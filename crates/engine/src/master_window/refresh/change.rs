@@ -16,6 +16,16 @@ pub(in crate::master_window) struct Change {
 }
 
 impl Change {
+    /// A change that only takes members away: the ones at `paths`, from the instance at `at`.
+    pub(in crate::master_window) fn going(at: Located, paths: Vec<Vec<u32>>) -> Change {
+        Change { at, kind: None, first_id: None, leaving: Departing { paths, stays: Vec::new() } }
+    }
+
+    /// Where the instance is: its page and the places on the way down to it.
+    pub(in crate::master_window) fn instance(&self) -> (u32, Vec<u32>) {
+        (self.at.page, self.at.path.clone())
+    }
+
     /// The page of the instance.
     pub(in crate::master_window) fn page(&self) -> u32 {
         self.at.page

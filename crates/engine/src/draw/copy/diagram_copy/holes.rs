@@ -93,7 +93,7 @@ fn with_holes(drawn: &Drawn<'_>, budget: &RowBudget) -> Option<Vec<Part>> {
     let mut lined: Vec<(usize, Part)> = Vec::new();
     for (at, (section, steps)) in sections.iter().zip(walked).enumerate() {
         let steps = outline::rounded(steps.clone()?, rounding);
-        if fill && !section.no_fill && draws(&steps) {
+        if outline::paints_fill(section, fill) && draws(&steps) {
             let rings = rings(section, &steps, to_px, budget)?;
             let area = together(&rings);
             let around = area.bounding_box();
@@ -119,7 +119,7 @@ fn with_holes(drawn: &Drawn<'_>, budget: &RowBudget) -> Option<Vec<Part>> {
         }
         turn(&mut rings, &inside);
         // The one path is lined as a whole only where every section has a line and every subpath is a section's own and closed.
-        let has_line = |member: &&Filled| line && sections.get(member.at).is_some_and(|section| !section.no_line);
+        let has_line = |member: &&Filled| sections.get(member.at).is_some_and(|section| outline::paints_line(section, line));
         let whole = !crossing && set.iter().all(has_line) && rings.iter().all(|ring| !ring.open);
         let paint = if whole { Paint::FillStroke } else { Paint::Fill };
         out.push(Part { figure: Figure::Path(rings.into_iter().flat_map(|ring| ring.segments).collect()), paint });

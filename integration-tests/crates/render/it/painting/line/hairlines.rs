@@ -236,7 +236,7 @@ impl Target for Probe {
     fn fill_with_paint_transform(&mut self, path: &BezPath, paint: &Paint, even_odd: bool, _: Affine) {
         self.fill(path, paint, even_odd);
     }
-    fn stroke(&mut self, path: &BezPath, stroke: &Stroke, _: &Paint) {
+    fn stroke_with_paint_transform(&mut self, path: &BezPath, stroke: &Stroke, _: &Paint, _: Affine) {
         self.strokes.push(stroke.clone());
         self.paths.push(path.clone());
     }
@@ -987,7 +987,7 @@ fn halves(scan: &[(f64, f64)]) -> Vec<(f64, bool)> {
     scan.windows(2)
         .filter_map(|w| {
             let ((s0, a), (s1, b)) = (w[0], w[1]);
-            ((a < 0.5) != (b < 0.5)).then(|| (s0 + (0.5 - a) / (b - a) * (s1 - s0), b >= 0.5))
+            ((a < 0.5) != (b < 0.5)).then_some((s0 + (0.5 - a) / (b - a) * (s1 - s0), b >= 0.5))
         })
         .collect()
 }

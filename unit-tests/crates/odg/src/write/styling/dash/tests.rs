@@ -4,24 +4,24 @@ use super::*;
 /// length2, distance)`.
 const ROUND: [(u8, u32, u32, u32, u32, u32); 22] = [
     (2, 1, 700, 0, 0, 500),
-    (3, 1, 0, 0, 0, 500),
-    (4, 1, 700, 1, 0, 500),
-    (5, 1, 700, 2, 0, 500),
-    (6, 2, 700, 1, 0, 500),
+    (3, 1, 1, 0, 0, 500),
+    (4, 1, 700, 1, 1, 500),
+    (5, 1, 700, 2, 1, 500),
+    (6, 2, 700, 1, 1, 500),
     (7, 1, 1900, 1, 700, 500),
     (8, 1, 1900, 2, 700, 500),
     (9, 1, 300, 0, 0, 300),
-    (10, 1, 0, 0, 0, 300),
-    (11, 1, 300, 1, 0, 300),
-    (12, 1, 300, 2, 0, 300),
-    (13, 2, 300, 1, 0, 300),
+    (10, 1, 1, 0, 0, 300),
+    (11, 1, 300, 1, 1, 300),
+    (12, 1, 300, 2, 1, 300),
+    (13, 2, 300, 1, 1, 300),
     (14, 1, 900, 1, 300, 300),
     (15, 1, 900, 2, 300, 300),
     (16, 1, 1500, 0, 0, 900),
-    (17, 1, 0, 0, 0, 900),
-    (18, 1, 1500, 1, 0, 900),
-    (19, 1, 1500, 2, 0, 900),
-    (20, 2, 1500, 1, 0, 900),
+    (17, 1, 1, 0, 0, 900),
+    (18, 1, 1500, 1, 1, 900),
+    (19, 1, 1500, 2, 1, 900),
+    (20, 2, 1500, 1, 1, 900),
     (21, 1, 3900, 1, 1500, 900),
     (22, 1, 3900, 2, 1500, 900),
     (23, 1, 100, 0, 0, 200),
@@ -42,8 +42,9 @@ fn every_pattern_of_the_table_is_its_runs_in_percent_of_the_weight() {
 #[test]
 fn the_flat_form_makes_each_mark_a_weight_longer_and_each_gap_a_weight_shorter() {
     for (n, d1, l1, d2, l2, gap) in ROUND {
-        // A second kind of mark is only there when the pattern has one; a dot of 0 is one weight long under a flat cap.
-        let want = (d1, l1 + 100, d2, if d2 > 0 { l2 + 100 } else { 0 }, gap - 100);
+        // A second kind of mark is only there when the pattern has one; a dot, written 1 per cent, is one weight long under a flat cap.
+        let longer = |length: u32| if length == 1 { 100 } else { length + 100 };
+        let want = (d1, longer(l1), d2, if d2 > 0 { longer(l2) } else { 0 }, gap - 100);
         assert_eq!(form(n, true), want, "pattern {n}, flat");
     }
     // The cases prints: 8, 4 for 7, 5; 4, 2 for 3, 3; 1, 4 for 0, 5; 2, 1 for 1, 2.
@@ -77,7 +78,9 @@ fn a_form_read_back_as_runs_is_the_row_of_the_table() {
             };
             assert_eq!(runs.len(), table.len(), "pattern {n}");
             for (i, (got, want)) in runs.iter().zip(table.iter()).enumerate() {
-                assert!((back(i, *got) - want).abs() < 1e-9, "pattern {n} flat {flat} run {i}: {got} for {want}");
+                // A dot is written 1 per cent: on the limit of 0.01 weight.
+                let limit = if *want == 0.0 { 0.01 + 1e-12 } else { 1e-9 };
+                assert!((back(i, *got) - want).abs() <= limit, "pattern {n} flat {flat} run {i}: {got} for {want}");
             }
         }
     }

@@ -1,12 +1,13 @@
 use super::*;
+use crate::read::elements::stretch::Stretch;
 
 const TABLE: &str = include_str!("tests.tsv");
 
 pub(super) fn env() -> Env<'static> {
     Env {
         vb: ViewBox { left: 0.0, top: 0.0, width: 21600.0, height: 21600.0 },
-        stretch: (0.0, 0.0),
-        log: (4000.0, 2000.0),
+        stretch: Stretch::default(),
+        log: (Some(4000.0), Some(2000.0)),
         has_fill: true,
         has_stroke: true,
         mods: &[3000.0, 5400.0],

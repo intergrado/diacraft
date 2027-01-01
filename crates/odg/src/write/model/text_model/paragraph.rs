@@ -1,18 +1,21 @@
 //! The phases of writing one paragraph's element, its style, its runs and its fields and marks.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use diacraft_doc::{OdfRun, RawElement, RawNode, Row, Stamp};
 use diacraft_fonts::script::FontSlot;
 
 use super::inside::Inside;
+use super::link_runs::cut_at_links;
 use super::new_look::new_field_kind;
-use super::{Cover, Ctx, Facts, FieldAt, FieldKind};
+use super::{Cover, Ctx, Facts, FieldAt, FieldKind, Tags};
 use crate::write::WriteError;
 use crate::write::elements::frame::Editor;
 use crate::write::markup::emit::Pfx;
 use crate::write::markup::scan::{Fam, TEXT_URI};
 use crate::write::model::runs_model::{Inline, ModelRows, SlotCursor};
+use crate::write::paragraphs::runs::Props;
 
 /// What the phases of one paragraph gather: its elements, spans, fields and marks.
 #[derive(Default)]
@@ -26,6 +29,8 @@ pub(super) struct ParagraphParts<'a> {
     pub(super) elem_by: HashMap<(usize, usize), &'a OdfRun>,
     /// Where the span of `span_by` stands among the runs the file had ([`Cover::order`]).
     pub(super) span_order: HashMap<(usize, usize), usize>,
+    /// The file's spans with no character, in the order they were opened.
+    pub(super) bare: Vec<&'a OdfRun>,
     pub(super) checked: bool,
     pub(super) stretches: Vec<(usize, usize, u32)>,
     pub(super) own_stamp: Option<Stamp>,
@@ -33,6 +38,8 @@ pub(super) struct ParagraphParts<'a> {
     pub(super) own_orphan: bool,
     pub(super) seen_spans: HashSet<(usize, usize)>,
     pub(super) fields: Vec<FieldAt>,
+    /// Where the links stand that an edit put where they are, in order: a span of the model's that ends inside one is two spans.
+    pub(super) links: Vec<(usize, usize)>,
 }
 
 impl Editor<'_, '_> {
@@ -83,6 +90,9 @@ impl Editor<'_, '_> {
                 // A `text:span`: written for the model's own run that is its place.
                 parts.span_by.entry(range).or_insert(run);
                 parts.span_order.entry(range).or_insert(at);
+                if run.from == run.to {
+                    parts.bare.push(run);
+                }
                 continue;
             }
             let Some(shell) = run.element.as_ref() else { continue };
@@ -148,6 +158,8 @@ impl Editor<'_, '_> {
         // over it was no span of the file's, so the row was "not confirmed" and the text rode in DiaCraft's data whole (a paragraph the reader then read back with the markup's runs
         // forgotten: the hyperlinks among them, and a check that found one run where it had three).
         let stretches = self.split_at_held_runs(stretches, (&parts.span_by, &parts.elem_by), char_rows)?;
+        let stretches = cut_at_links(stretches, &parts.links);
+        self.work.charge_steps(parts.links.len().saturating_mul(2))?;
         // The row the paragraph's own text is on, when the file's paragraph says it (the text properties of its style): its stamp is the whole row's.
         // A style whose parent the package does not hold may say it no longer: the text is given a style of its own, from its cells, where they say more than the style ([`Editor::says_all`]).
         let said = cx.held.filter(|h| h.row_holds).map(|h| &h.para.style);
@@ -170,50 +182,102 @@ impl Editor<'_, '_> {
         cx: &Ctx<'_, '_>,
         pfx: &Pfx,
         char_rows: &mut ModelRows<'_>,
+        field_rows: &HashMap<u32, &Row>,
         facts: &mut Facts,
         parts: &mut ParagraphParts<'_>,
     ) -> Result<(), WriteError> {
         let stretches = std::mem::take(&mut parts.stretches);
-        let own_stamp = parts.own_stamp;
-        let mut cursor = SlotCursor::new(&cx.para.chars);
+        let fields = self.element_fields(cx, field_rows);
+        let mut cursor = SlotCursor::new(&cx.para.chars).leaving_out(&fields);
         for &(start, end, row) in &stretches {
             facts.used_char.insert(row);
             // Only a row that holds a language is written into a triplet: the letters of the others are not counted.
             let slot = if char_rows.row(row).is_some_and(|r| r.cells.contains_key("LangID")) {
                 let walked = cursor.walked();
-                let slot = cursor.slot(start, end);
+                let slot = cursor.letters(start, end).slot_for(crate::lang::lang_id(char_rows.row(row)));
                 self.work.charge_steps(cursor.walked().saturating_sub(walked) / 64)?;
                 slot
             } else {
                 FontSlot::Latin
             };
-            let Some((props, lossy)) = char_rows.props_in(row, slot) else { continue };
-            facts.native &= !lossy;
-            if !props.writes() {
-                continue;
-            }
             // A row no held span says is not confirmed: the file would number it again, and give it the cells of its chain.
             let held_run = parts.span_by.get(&(start, end)).copied();
-            let row_stamp = char_rows.stamp(row);
-            let confirmed = held_run.is_some_and(|r| super::stands_for_row(r, row_stamp, parts.elem_by.contains_key(&(start, end))));
-            // (A span of no style is written by [`Editor::held_spans`], when it has an attribute of its own.)
-            if confirmed && held_run.is_some_and(|run| run.style.name.is_some()) {
-                parts.seen_spans.insert((start, end));
+            if let Some(tags) = self.span_over(cx, pfx, (char_rows, facts, parts), (start, end), (row, slot, held_run))? {
+                parts.covers.push(Cover { from: start, to: end, tags, raw: false, held: false, inside: Inside::default(), order: None });
             }
-            // Text of no span of the file's that is on the row the paragraph's style gives its own text needs no span: the paragraph's style says it.
-            if held_run.is_none() && own_stamp == Some(row_stamp) && (!parts.own_orphan || self.says_all(cx, facts, (row, slot), &props)?) {
-                continue;
-            }
-            if !confirmed {
-                facts.native = false;
-            }
-            let Some(name) = self.run_style_name(&props, char_rows.row(row), held_run, confirmed)? else { continue };
-            facts.look = true;
-            let tags = self.span_tags(&name, held_run.filter(|_| confirmed), cx, pfx)?;
-            parts.covers.push(Cover { from: start, to: end, tags, raw: false, held: false, inside: Inside::default(), order: None });
         }
         parts.stretches = stretches;
+        if cx.para.count == 0 {
+            // **A line with no letter** says the look of its end by a `text:span` with no character, wherever a letter in that place would have one.
+            let row = cx.para.end_row;
+            facts.used_char.insert(row);
+            let stamp = char_rows.stamp(row);
+            let held_run = parts.bare.iter().rev().find(|run| super::stands_for_row(run, stamp, false)).copied();
+            let tags = match self.span_over(cx, pfx, (char_rows, facts, parts), (0, 0), (row, FontSlot::Latin, held_run))? {
+                Some(tags) => Some(tags),
+                None => self.bare_span(cx, pfx, char_rows, (row, held_run))?,
+            };
+            if let Some(tags) = tags {
+                parts.empties.push((0, format!("{}{}", tags.open, tags.close)));
+                parts.checked = false;
+            }
+        }
         Ok(())
+    }
+
+    /// The tags of the `text:span` over the characters `range`, on `row` and of letters of the script type `slot`, where a file needs one: `None` where the row writes nothing, or where the
+    /// paragraph's own style says it already. `held_run` is the file's span over those characters.
+    fn span_over<'a>(
+        &mut self,
+        cx: &Ctx<'_, '_>,
+        pfx: &Pfx,
+        (char_rows, facts, parts): (&mut ModelRows<'_>, &mut Facts, &mut ParagraphParts<'a>),
+        range: (usize, usize),
+        (row, slot, held_run): (u32, FontSlot, Option<&'a OdfRun>),
+    ) -> Result<Option<Tags>, WriteError> {
+        let Some((props, lossy)) = char_rows.props_in(row, slot) else { return Ok(None) };
+        facts.native &= !lossy;
+        let own_stamp = parts.own_stamp;
+        let row_stamp = char_rows.stamp(row);
+        let confirmed = held_run.is_some_and(|r| super::stands_for_row(r, row_stamp, parts.elem_by.contains_key(&range)));
+        if !props.writes() {
+            // (A row that the file's own text or span stands for was read through the style of the paragraph.)
+            if facts.native && !confirmed && own_stamp != Some(row_stamp) {
+                facts.native = !self.keeps_a_face_over(cx, char_rows.row(row))?;
+            }
+            return Ok(None);
+        }
+        // (A span of no style is written by [`Editor::held_spans`], when it has an attribute of its own.)
+        if confirmed && held_run.is_some_and(|run| run.style.name.is_some()) {
+            parts.seen_spans.insert(range);
+        }
+        // Text of no span of the file's that is on the row the paragraph's style gives its own text needs no span: the paragraph's style says it.
+        if held_run.is_none() && own_stamp == Some(row_stamp) && (!parts.own_orphan || self.says_all(cx, facts, (row, slot), &props)?) {
+            return Ok(None);
+        }
+        if !confirmed {
+            facts.native = false;
+        }
+        let Some(name) = self.run_style_name(&props, char_rows.row(row), held_run, confirmed)? else { return Ok(None) };
+        facts.look = true;
+        Ok(Some(self.span_tags(&name, held_run.filter(|_| confirmed), cx, pfx)?))
+    }
+
+    /// The tags of the file's span with no character on a row that writes nothing: its style says what no cell reads, such as the size of a text that states none, and stays on an
+    /// empty line as it does on letters ([`Editor::held_spans`]).
+    fn bare_span(
+        &mut self,
+        cx: &Ctx<'_, '_>,
+        pfx: &Pfx,
+        char_rows: &mut ModelRows<'_>,
+        (row, held_run): (u32, Option<&OdfRun>),
+    ) -> Result<Option<Tags>, WriteError> {
+        let Some((run, name)) = held_run.and_then(|run| Some((run, run.style.name.as_deref()?))) else { return Ok(None) };
+        let nothing = Arc::new(Props::nothing());
+        let props = char_rows.props(row).map_or(nothing, |(props, _)| props);
+        let made = self.run_style_name(&props, char_rows.row(row), Some(run), true)?;
+        let Some(name) = made.or_else(|| self.commons.contains(name).then(|| name.to_owned())) else { return Ok(None) };
+        self.span_tags(&name, Some(run), cx, pfx).map(Some)
     }
 
     /// **The file's spans that no stretch of the model stands for**: a span whose style says nothing a cell reads is on a row that writes nothing, or on the row of the text round it,
@@ -239,6 +303,22 @@ impl Editor<'_, '_> {
         Ok(())
     }
 
+    /// The element the field of row `ix` that shows `shown` is written as: `None` for one written as its text.
+    fn field_element_of(&self, field_rows: &HashMap<u32, &Row>, ix: u32, shown: &str) -> Option<FieldKind> {
+        let kind = if self.work.model_path { super::field_kind } else { new_field_kind };
+        kind(field_rows, ix, shown)
+    }
+
+    /// The bytes of the characters of the paragraph's fields that are written as elements, in order: a field written as its text is letters like any other.
+    fn element_fields(&self, cx: &Ctx<'_, '_>, field_rows: &HashMap<u32, &Row>) -> Vec<(usize, usize)> {
+        let element = |inline: &Inline<'_>| {
+            let Inline::Field { ix, bytes, .. } = inline else { return None };
+            let shown = cx.para.chars.get(bytes.0..bytes.1).unwrap_or_default();
+            self.field_element_of(field_rows, *ix, shown).map(|_| *bytes)
+        };
+        cx.para.inlines.iter().filter_map(element).collect()
+    }
+
     /// The fields and marks, and the check of what the bytes made read.
     pub(super) fn fields_and_marks(
         &mut self,
@@ -252,8 +332,7 @@ impl Editor<'_, '_> {
             match inline {
                 Inline::Field { at, len, ix, bytes } => {
                     let shown = cx.para.chars.get(bytes.0..bytes.1).unwrap_or_default();
-                    let kind = if self.work.model_path { super::field_kind } else { new_field_kind };
-                    match kind(field_rows, *ix, shown) {
+                    match self.field_element_of(field_rows, *ix, shown) {
                         Some(FieldKind { local, whole }) => {
                             facts.used_field.insert(*ix);
                             // The element is written whatever the row says; a row that says more than it reads back as is carried.
@@ -300,12 +379,13 @@ impl Editor<'_, '_> {
 
     /// The markup of the mark `el`. One that is not written, and that the save says so of, is empty: it keeps its place, as the elements round it count it.
     fn mark_text(&mut self, el: &RawElement, cx: &Ctx<'_, '_>, facts: &mut Facts) -> Result<String, WriteError> {
-        let Some(el) = self.copied_mark(el, cx.page, cx.pfx) else {
+        let Some(el) = self.copied_mark(el, cx.page, cx.pfx)? else {
             facts.crossing = facts.crossing.saturating_add(1);
             facts.native = false;
             return Ok(String::new());
         };
         if let Some((text, _)) = self.kept_element(&el, cx.page, cx.pfx)? {
+            self.hold_markup(text.len())?;
             return Ok(text);
         }
         // (A prefix the page binds nothing for.)

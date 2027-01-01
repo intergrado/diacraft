@@ -73,15 +73,17 @@ fn a_drag_of_a_shape_locked_both_ways_says_the_refusal() {
 }
 
 #[test]
-fn the_delete_key_on_a_shape_locked_against_deletion_says_the_refusal() {
+fn the_delete_key_on_a_shape_locked_against_deletion_says_nothing() {
     let (mut w, id) = locked_window(&["LockDelete"]);
     let before = steps(&w);
     key(&mut w, Key::Delete, Modifiers::NONE);
-    refused_and_kept(&w, id, before, "is locked against deletion, so it was not deleted");
-    // A Cut still copies: it says the note and is no error.
+    assert!(notice(&w).is_empty(), "no message: {:?}", notice(&w));
+    assert_eq!((w.state().selection(), steps(&w)), (&[id][..], before), "the shape stays selected, with no undo step");
+    assert!(!w.state().is_modal_open(), "no dialog opens");
+    // A Cut still copies, and says nothing either.
     run_command(&mut w, "clipboard.cut", json!({}));
-    let said = notice(&w);
-    assert!(said.contains("so it was not removed") && !said.contains(TAIL) && !said.contains("failed"), "the status bar: {said:?}");
+    assert!(notice(&w).is_empty(), "no message: {:?}", notice(&w));
+    assert_eq!(w.state().ui_panics(), 0);
 }
 
 #[test]

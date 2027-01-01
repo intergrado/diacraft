@@ -71,8 +71,10 @@ fn read_preview(w: &Window) -> Preview {
 /// The bundled stencil that holds the master `name`, looked up in the table so that the crops may be one stencil or several. A stencil of the engine's own, which is in no table, is
 /// named as it is.
 fn stencil_of(name: &str) -> String {
-    if name == "Raised Bed" {
-        return "garden-planning".to_owned();
+    match name {
+        "Raised Bed" => return "garden-planning".to_owned(),
+        "Simple Arrow" => return "arrows".to_owned(),
+        _ => {}
     }
     let holds = |row: &&diacraft_engine::stencil::bundled_rows::Bundled| {
         let mut session = diacraft_engine::Session::new();
@@ -204,6 +206,30 @@ fn a_dragged_raised_bed_shows_its_outline_where_it_will_stand() {
     previews_its_outline("Raised Bed", ((0.0, 1.0), (0.0, 1.0)));
 }
 
+/// A dragged arrow made of one filled outline is drawn as that outline, not as a straight line across its middle.
+#[test]
+fn a_dragged_filled_arrow_shows_its_outline_and_not_a_straight_line() {
+    let mut w = edit_window(WIDE);
+    let stencil = stencil_of("Simple Arrow");
+    run_command(&mut w, "stencil.open", json!({"id": stencil}));
+    assert!(w.state_mut().show_stencil(&stencil));
+    run_command(&mut w, "window.shapeFilter", json!({"query": "Simple Arrow"}));
+    let to = drag_over(&mut w, "Simple Arrow", TO);
+    let preview = read_preview(&w);
+    assert!(preview.ghost.height() > 4.0, "the ghost has the height of the arrow: {:?}", preview.ghost);
+    let area: f32 = preview.fill.iter().map(|[a, b, c]| ((b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y)).abs() / 2.0).sum();
+    assert!(area >= 0.05 * preview.ghost.area(), "the arrow is drawn as a filled area: {area} of {}", preview.ghost.area());
+    let span = Rect::from_points(&preview.dashes.iter().flatten().copied().collect::<Vec<_>>());
+    assert!(
+        span.height() > 0.5 * preview.ghost.height(),
+        "the outline follows the arrow and is not a straight line across its middle: {span:?} in {:?}",
+        preview.ghost
+    );
+    button(&mut w, to, false);
+    w.rest();
+    assert_eq!(w.state().ui_panics(), 0);
+}
+
 /// Pictures of the preview of two crops and the Raised Bed over the page, written to the folder `CROP_GHOST_SHOTS` names, for a person to look at. Not a test of anything.
 #[test]
 #[ignore = "writes pictures of drag previews to CROP_GHOST_SHOTS, for a person to look at"]
@@ -228,9 +254,9 @@ fn a_look_at_the_drag_previews() {
 
 // ------------------------------------------------------------------------------------------------------- the pointer's reading of a `PolylineTo`
 
-/// Half a second of frames: the next click is not the second of a double click.
+/// More than half a second of frames: the next click is not the second of a double click.
 fn pause(w: &mut Window) {
-    for _ in 0..30 {
+    for _ in 0..40 {
         w.step();
     }
 }
@@ -403,11 +429,11 @@ fn members(w: &Window, id: u32) -> Vec<u32> {
     doc.pages.get(0).unwrap().shapes.iter().find(|s| s.id == id).unwrap().children.iter().map(|c| c.id).collect()
 }
 
-/// A second click on a selected crop picks the art under the pointer, and one where no art is leaves the crop selected. The places are shares of the box read from the rings of the Carrot
-/// master: (0.53, 0.51) is inside its first colour area and (0.82, 0.80) inside its fourth, 0.035 inches or more from every other ring, and (0.79, 0.95) and (0.21, 0.95) are above the
+/// A second click on a selected crop picks the art under the pointer. A click where no art is goes through the crop, as a group is met where a member is and not in its box:
+/// it selects nothing, and clears a selection. The places are shares of the box read from the rings of the Carrot master: (0.53, 0.51) is inside its first colour area and (0.82, 0.80) inside its fourth, 0.035 inches or more from every other ring, and (0.79, 0.95) and (0.21, 0.95) are above the
 /// art, where no member is (the dates' band is the lower 0.4 of the box). At 300% the pointer reaches 0.017 inches.
 #[test]
-fn a_second_click_in_a_crop_picks_the_art_under_it_and_one_in_a_gap_keeps_the_crop() {
+fn a_second_click_in_a_crop_picks_the_art_under_it_and_one_in_a_gap_goes_through_the_crop() {
     let (mut w, id) = window_with_a_crop();
     run_command(&mut w, "view.zoom", json!({"percent": 300}));
     let parts = members(&w, id);
@@ -429,31 +455,39 @@ fn a_second_click_in_a_crop_picks_the_art_under_it_and_one_in_a_gap_keeps_the_cr
         w.rest();
         pause(&mut w);
         click_at(&mut w, px, py);
+        assert!(w.state().selection().is_empty(), "no art at ({x}, {y}): the click takes nothing: {:?}", w.state().selection());
+        w.state_mut().select(&[id]);
+        w.rest();
         pause(&mut w);
         click_at(&mut w, px, py);
-        assert_eq!(w.state().selection(), [id], "no art at ({x}, {y}): the crop stays");
+        assert!(w.state().selection().is_empty(), "no art at ({x}, {y}): the selection is cleared: {:?}", w.state().selection());
     }
     assert_eq!(w.state().ui_panics(), 0);
 }
 
-/// The ghost of a resized crop holds the outlines of its art.
+/// A crop's `Width` and `Height` are guarded, so a handle does not resize it, and the preview shows what the release will do: the ghost of a
+/// corner drag stays in the box the crop has and holds the outlines of its art there.
 #[test]
 fn a_resized_crop_ghost_holds_its_art() {
     let (mut w, id) = window_with_a_crop();
     w.state_mut().select(&[id]);
     w.rest();
-    let (left, bottom, width, height) = paper_frame(&w, id);
+    let before = paper_frame(&w, id);
+    let (left, bottom, width, height) = before;
     let from = at(&w, left + width, bottom + height);
     let to = at(&w, left + 2.0 * width, bottom + 2.0 * height);
     drag_held(&mut w, from, to);
     let points = ghost_points(&w);
-    let boxed = Rect::from_two_pos(at(&w, left, bottom + 2.0 * height), at(&w, left + 2.0 * width, bottom));
-    // The upper half of the new box holds art and no band of dates.
+    let boxed = Rect::from_two_pos(at(&w, left, bottom + height), at(&w, left + width, bottom));
+    // The upper half of the box holds art and no band of dates.
     let upper = Rect::from_min_max(boxed.min, egui::pos2(boxed.max.x, boxed.center().y)).shrink(3.0);
     let inside = points.iter().filter(|p| upper.contains(**p)).count();
     assert!(inside >= 40, "{inside} points of the ghost are in the upper half {upper:?}");
+    let outside: Vec<Pos2> = points.into_iter().filter(|p| !boxed.expand(3.0).contains(*p)).collect();
+    assert!(outside.is_empty(), "the size is held, but the ghost leaves the box {boxed:?}: {outside:?}");
     button(&mut w, to, false);
     w.rest();
+    assert_eq!(paper_frame(&w, id), before, "the release leaves the crop as the preview showed it");
     assert_eq!(w.state().ui_panics(), 0);
 }
 

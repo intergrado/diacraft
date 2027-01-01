@@ -8,18 +8,24 @@
 //! Strokes are uniform in scale (the page transform is a scale and a flip), so a width or a dash in paper inches is the same number times
 //! the scale.
 
+mod gradient;
+mod hidden;
+mod images;
+mod link;
+
 use std::collections::HashSet;
 use std::fmt::Write as _;
+use std::ops::Range;
 use std::sync::Arc;
 
-use base64::{Engine as _, engine::general_purpose::STANDARD};
 use diacraft_color::Rgba;
-use diacraft_render::export::{ExportError, TextMode, pixmap_png};
-use diacraft_render::{Gradient, GradientKind, Layer, Paint, Pixmap, ShapeLabel, Target};
+use diacraft_render::export::{ExportError, TextMode};
+use diacraft_render::{ImageCell, Layer, Paint, Pixmap, ShapeLabel, Target, TextRun, without_points};
 use kurbo::{Affine, BezPath, Cap, Join, PathEl, Rect, Stroke};
 
-use crate::html::{HtmlLinks, PageLink, allowed_href};
-use crate::num::{coord, escape, hex, matrix, num, opacity};
+use crate::html::HtmlLinks;
+use crate::num::{coord, hex, matrix, num, opacity};
+use hidden::{Finished, Hidden};
 
 /// A shape's group in the file carries the SVG standard's own title and description. The group's `<title>` is the alt text's title and its `<desc>` the
 /// description, written as they are; **a shape with no alt text at all gets its name as the `<title>`** (so that every shape has an accessible name, and a file read by a program that knows no
@@ -58,6 +64,11 @@ enum Open {
     },
     /// The content of a masked layer, in the group that wears the mask.
     Masked,
+    /// A shape a layer hides: what was in the body and the definitions when it opened, its own content being written in fresh ones.
+    Hidden {
+        body: String,
+        defs: String,
+    },
 }
 
 pub(crate) struct SvgTarget {
@@ -82,6 +93,7 @@ pub(crate) struct SvgTarget {
     failed: Option<ExportError>,
     /// What an SVG that stands inline in a web page adds; `None` for a file of its own.
     inline: Option<Inline>,
+    hidden: Hidden,
 }
 
 /// What an SVG inside a web page is made with (`html.rs`): the prefix of every id it defines, so that the pages of one file never share an id, and the links and anchors of the
@@ -114,6 +126,7 @@ impl SvgTarget {
             overflow: false,
             failed: None,
             inline: None,
+            hidden: Hidden::default(),
         }
     }
 
@@ -122,6 +135,11 @@ impl SvgTarget {
         let mut target = SvgTarget::new(to_px, size, text, cap);
         target.inline = Some(Inline { prefix: format!("p{page}-"), page, links, dropped: HashSet::new() });
         target
+    }
+
+    /// Asks the walk for the shapes a layer hides, written in groups that are not drawn.
+    pub(crate) fn ask_hidden(&mut self, asked: bool) {
+        self.hidden.asked = asked;
     }
 
     /// Output units to a paper inch.
@@ -141,9 +159,29 @@ impl SvgTarget {
     }
 
     fn fits(&mut self, text: &str) -> bool {
+        if self.in_hidden() {
+            // What a layer hides goes first when the file would pass its bytes, so it is counted apart.
+            return self.hidden.hold(text.len(), self.cap.saturating_sub(self.bytes));
+        }
         self.bytes = self.bytes.saturating_add(text.len());
+        if self.bytes.saturating_add(self.hidden.bytes()) > self.cap {
+            self.hidden.give_up();
+        }
         self.overflow |= self.bytes > self.cap;
         self.bytes <= self.cap
+    }
+
+    fn in_hidden(&self) -> bool {
+        self.open.iter().any(|open| matches!(open, Open::Hidden { .. }))
+    }
+
+    /// Takes back the bytes of text set aside to be written again.
+    fn release(&mut self, len: usize) {
+        if self.in_hidden() {
+            self.hidden.release(len);
+        } else {
+            self.bytes = self.bytes.saturating_sub(len);
+        }
     }
 
     fn put_def(&mut self, text: &str) {
@@ -206,48 +244,6 @@ impl SvgTarget {
         }
     }
 
-    /// Defines a gradient whose space reaches output units through `to_px`, and gives its id.
-    fn gradient(&mut self, g: &Gradient, to_px: Affine) -> String {
-        let id = self.id("g");
-        let c = to_px.as_coeffs();
-        let mut def = String::new();
-        let transform = matrix(c);
-        match g.kind {
-            GradientKind::Linear { start, end } => {
-                let _ = write!(
-                    def,
-                    "<linearGradient id=\"{id}\" gradientUnits=\"userSpaceOnUse\" x1=\"{}\" y1=\"{}\" x2=\"{}\" y2=\"{}\" gradientTransform=\"{transform}\">",
-                    num(start.x, 6),
-                    num(start.y, 6),
-                    num(end.x, 6),
-                    num(end.y, 6)
-                );
-            }
-            GradientKind::Radial { center, radius } => {
-                let _ = write!(
-                    def,
-                    "<radialGradient id=\"{id}\" gradientUnits=\"userSpaceOnUse\" cx=\"{x}\" cy=\"{y}\" fx=\"{x}\" fy=\"{y}\" r=\"{}\" gradientTransform=\"{transform}\">",
-                    num(radius, 6),
-                    x = num(center.x, 6),
-                    y = num(center.y, 6)
-                );
-            }
-        }
-        for stop in &g.stops {
-            let _ = write!(def, "<stop offset=\"{}\" stop-color=\"{}\"", num(stop.offset.clamp(0.0, 1.0), 4), hex(stop.color));
-            if let Some(o) = opacity(stop.color.a) {
-                let _ = write!(def, " stop-opacity=\"{o}\"");
-            }
-            def.push_str("/>");
-        }
-        def.push_str(match g.kind {
-            GradientKind::Linear { .. } => "</linearGradient>\n",
-            GradientKind::Radial { .. } => "</radialGradient>\n",
-        });
-        self.put_def(&def);
-        id
-    }
-
     fn fill_with(&mut self, path: &BezPath, paint: &Paint, even_odd: bool, paint_transform: Affine) {
         let d = self.path_data(path);
         if d.is_empty() {
@@ -270,8 +266,9 @@ impl SvgTarget {
             // A mask cut short is dropped with what it was to be: its group was never opened.
             Some(Open::Mask { outer, .. }) => {
                 let inner = std::mem::replace(&mut self.body, outer);
-                self.bytes = self.bytes.saturating_sub(inner.len());
+                self.release(inner.len());
             }
+            Some(Open::Hidden { body, defs }) => self.close_hidden(body, defs),
             Some(Open::Shape { written, linked }) => {
                 if written {
                     self.put("</g>\n");
@@ -283,7 +280,7 @@ impl SvgTarget {
             Some(Open::Blur { outer, sigma, bbox, .. }) => {
                 let inner = std::mem::replace(&mut self.body, outer);
                 // Bytes held for the layer were counted when written; the layer's content is put back in the body whole.
-                self.bytes = self.bytes.saturating_sub(inner.len());
+                self.release(inner.len());
                 let Some(b) = bbox else {
                     return;
                 };
@@ -306,14 +303,10 @@ impl SvgTarget {
         }
     }
 
-    /// The file, or why there is none.
-    pub(crate) fn finish(self, title: Option<&str>, description: Option<&str>) -> Result<String, ExportError> {
-        self.finish_with(title, description).map(|(svg, _)| svg)
-    }
-
-    /// The file, or why there is none, and the shapes whose link was left out (by page and `ID`): the address is not one a web page may hold, or the link would stand inside another. A target made by [`SvgTarget::inline`] gives the root element alone, with no
+    /// The file, or why there is none, the shapes whose link was left out (by page and `ID`): the address is not one a web page may hold, or the link would stand inside another, and
+    /// how many hidden shapes it holds. A target made by [`SvgTarget::inline`] gives the root element alone, with no
     /// XML declaration, for a web page to hold; any other gives the file of its own.
-    pub(crate) fn finish_with(mut self, title: Option<&str>, description: Option<&str>) -> Result<(String, HashSet<(u32, u32)>), ExportError> {
+    pub(crate) fn finish_with(mut self, title: Option<&str>, description: Option<&str>) -> Result<Finished, ExportError> {
         self.rewind(0);
         if let Some(e) = self.failed.take() {
             return Err(e);
@@ -341,47 +334,39 @@ impl SvgTarget {
         }
         // A title or a description with nothing but white space is never written (SVG 2, 5.7).
         if let Some(title) = title.filter(|t| !is_blank(t)) {
-            let _ = writeln!(out, "<title>{}</title>", escape(title));
+            let _ = writeln!(out, "<title>{}</title>", diacraft_report::html::escape(title));
         }
         if let Some(description) = description.filter(|d| !is_blank(d)) {
-            let _ = writeln!(out, "<desc>{}</desc>", escape(description));
+            let _ = writeln!(out, "<desc>{}</desc>", diacraft_report::html::escape(description));
         }
-        if !self.defs.is_empty() {
+        // The head and the foot of the file take room of their own: the hidden shapes are given up first.
+        let drawn = out.len() + self.defs.len() + self.body.len() + "<defs>\n</defs>\n</svg>\n".len();
+        if drawn.saturating_add(self.hidden.bytes()) > self.cap {
+            self.hidden.give_up();
+        }
+        if !self.defs.is_empty() || self.hidden.has_defs() {
             out.push_str("<defs>\n");
             out.push_str(&self.defs);
+            self.hidden.write_defs(&mut out);
             out.push_str("</defs>\n");
         }
-        out.push_str(&self.body);
+        self.hidden.write_body(&self.body, &mut out);
         out.push_str("</svg>\n");
-        Ok((out, self.inline.map_or_else(HashSet::new, |i| i.dropped)))
-    }
-}
-
-impl SvgTarget {
-    /// For a shape in a web page: the opening tag of the link it is wrapped in, and the id its group is given when a link of the page points at it (`shape-<page>-<id>`, made of numbers).
-    /// A link whose address the web page's own check does not take, and the link of a shape that is inside a linked shape (a link is never inside another), are counted and not written. Both are `None` outside a web page and for a shape of a master.
-    fn page_link(&mut self, label: &ShapeLabel<'_>) -> (Option<String>, Option<String>) {
-        // A link is never written inside another: the shape the group is in already is one, and the link of the member is counted with those that are left out.
-        let inside_a_link = self.open.iter().any(|open| matches!(open, Open::Shape { linked: true, .. }));
-        let (Some(inline), Some(page)) = (self.inline.as_mut(), label.page) else {
-            return (None, None);
-        };
-        // The id is written where the shape's own page is drawn: the same shape is drawn again behind each page that uses its page, and an id is in the file once.
-        let anchor = (page == inline.page && inline.links.is_anchor(page, label.id)).then(|| format!("shape-{page}-{}", label.id));
-        let Some(link) = inline.links.link_of(page, label.id) else {
-            return (None, anchor);
-        };
-        if inside_a_link || !allowed_href(&link.href) {
-            inline.dropped.insert((page, label.id));
-            return (None, anchor);
-        }
-        (Some(link_tag(link)), anchor)
+        let totals = self.hidden.totals();
+        Ok((out, self.inline.map_or_else(HashSet::new, |i| i.dropped), totals))
     }
 }
 
 impl Target for SvgTarget {
     fn to_px(&self) -> Affine {
         self.to_px * self.moved
+    }
+
+    /// The file's own box, and for a shape a layer hides the page too: a picture of a part holds the page's hidden shapes.
+    fn pixel_rect(&self) -> Rect {
+        let (width, height) = self.size();
+        let shown = Rect::new(0.0, 0.0, width, height);
+        self.hidden.page.map_or(shown, |page| page.union(shown))
     }
 
     fn size(&self) -> (f64, f64) {
@@ -396,14 +381,14 @@ impl Target for SvgTarget {
         self.fill_with(path, paint, even_odd, paint_transform);
     }
 
-    fn stroke(&mut self, path: &BezPath, stroke: &Stroke, paint: &Paint) {
+    fn stroke_with_paint_transform(&mut self, path: &BezPath, stroke: &Stroke, paint: &Paint, paint_transform: Affine) {
+        let path = &*without_points(path);
         let d = self.path_data(path);
         if d.is_empty() {
             return;
         }
-        let Some(attrs) = self.paint_attrs("stroke", paint, Affine::IDENTITY) else { return };
-        let k = self.scale;
-        self.grow_blur_box(path, stroke.width * k / 2.0 * stroke.miter_limit.clamp(1.0, 10.0));
+        let Some(attrs) = self.paint_attrs("stroke", paint, paint_transform) else { return };
+        self.grow_blur_box(path, stroke.width * self.scale / 2.0 * stroke.miter_limit.clamp(1.0, 10.0));
         let cap = match stroke.start_cap {
             Cap::Butt => "butt",
             Cap::Square => "square",
@@ -416,16 +401,16 @@ impl Target for SvgTarget {
         };
         let mut s = format!(
             "<path d=\"{d}\" fill=\"none\" {attrs} stroke-width=\"{}\" stroke-linecap=\"{cap}\" stroke-linejoin=\"{join}\"",
-            num(stroke.width * k, 4)
+            num(stroke.width * self.scale, 4)
         );
         if stroke.join == Join::Miter {
             let _ = write!(s, " stroke-miterlimit=\"{}\"", num(stroke.miter_limit.max(1.0), 3));
         }
         if !stroke.dash_pattern.is_empty() {
-            let dashes: Vec<String> = stroke.dash_pattern.iter().map(|d| num(d * k, 4)).collect();
+            let dashes: Vec<String> = stroke.dash_pattern.iter().map(|d| num(d * self.scale, 4)).collect();
             let _ = write!(s, " stroke-dasharray=\"{}\"", dashes.join(" "));
             if stroke.dash_offset != 0.0 {
-                let _ = write!(s, " stroke-dashoffset=\"{}\"", num(stroke.dash_offset * k, 4));
+                let _ = write!(s, " stroke-dashoffset=\"{}\"", num(stroke.dash_offset * self.scale, 4));
             }
         }
         s.push_str("/>\n");
@@ -465,7 +450,7 @@ impl Target for SvgTarget {
         match self.open.pop() {
             Some(Open::Mask { outer, layer }) => {
                 let inner = std::mem::replace(&mut self.body, outer);
-                self.bytes = self.bytes.saturating_sub(inner.len());
+                self.release(inner.len());
                 let id = self.id("m");
                 let r = self.to_px.transform_rect_bbox(layer.area);
                 let place = format!("x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"", coord(r.x0), coord(r.y0), coord(r.width()), coord(r.height()));
@@ -516,29 +501,15 @@ impl Target for SvgTarget {
     }
 
     fn image(&mut self, image: &Arc<Pixmap>, place: Affine) {
-        if self.overflow {
-            return;
-        }
-        let png = match pixmap_png(image) {
-            Ok(png) => png,
-            Err(e) => {
-                self.failed.get_or_insert(e);
-                return;
-            }
-        };
-        let m = self.to_px * place;
-        if !m.as_coeffs().iter().all(|c| c.is_finite()) {
-            return;
-        }
-        // A file of its own names the address with `xlink:href`, which every reader takes; HTML has no `xlink` and reads `href`.
-        let href = if self.inline.is_some() { "href" } else { "xlink:href" };
-        self.put(&format!(
-            "<image width=\"{}\" height=\"{}\" transform=\"{}\" preserveAspectRatio=\"none\" {href}=\"data:image/png;base64,{}\"/>\n",
-            image.width(),
-            image.height(),
-            matrix(m.as_coeffs()),
-            STANDARD.encode(&png)
-        ));
+        self.write_image(image, place);
+    }
+
+    fn image_cells(&mut self, image: &Arc<Pixmap>, cells: &[ImageCell]) {
+        self.write_cells(image, cells);
+    }
+
+    fn shares_images(&self) -> bool {
+        true
     }
 
     fn mark(&self) -> usize {
@@ -553,6 +524,25 @@ impl Target for SvgTarget {
 
     fn wants_labels(&self) -> bool {
         true
+    }
+
+    fn wants_hidden(&self) -> bool {
+        self.hidden.asked
+    }
+
+    fn begin_hidden(&mut self, paper: Rect) {
+        self.hidden.page = Some(self.to_px().transform_rect_bbox(paper));
+        self.open_hidden();
+    }
+
+    fn end_hidden(&mut self) {
+        self.hidden.page = None;
+        // A clip or a layer a drawing cut short left above it is closed first.
+        let Some(at) = self.open.iter().rposition(|open| matches!(open, Open::Hidden { .. })) else {
+            return;
+        };
+        self.rewind(at + 1);
+        self.close_top();
     }
 
     fn begin_shape(&mut self, label: &ShapeLabel<'_>) {
@@ -585,10 +575,10 @@ impl Target for SvgTarget {
                 None => head.push_str("<g>\n"),
             }
             if let Some(title) = title {
-                let _ = writeln!(head, "<title>{}</title>", escape(title));
+                let _ = writeln!(head, "<title>{}</title>", diacraft_report::html::escape(title));
             }
             if let Some(description) = description {
-                let _ = writeln!(head, "<desc>{}</desc>", escape(description));
+                let _ = writeln!(head, "<desc>{}</desc>", diacraft_report::html::escape(description));
             }
         }
         self.put(&head);
@@ -608,7 +598,11 @@ impl Target for SvgTarget {
         self.text == TextMode::AsText
     }
 
-    fn text_run(&mut self, run: &diacraft_render::TextRun<'_>) -> bool {
+    fn text_stretches(&mut self, run: &TextRun<'_>) -> Vec<Range<usize>> {
+        crate::text::stretches(run)
+    }
+
+    fn text_run(&mut self, run: &TextRun<'_>) -> bool {
         crate::text::write_run(self, run)
     }
 }
@@ -616,20 +610,6 @@ impl Target for SvgTarget {
 /// Whether a text holds nothing but white space (Unicode's `White_Space`).
 fn is_blank(text: &str) -> bool {
     text.chars().all(char::is_whitespace)
-}
-
-/// `<a href rel [target] [title]>` for a link the caller checked: the address and the title are escaped, a link that leaves the page opens with no `opener` and no referrer, and one the
-/// row asks to be in a new window gets `target="_blank"`.
-fn link_tag(link: &PageLink) -> String {
-    let mut tag = format!("<a href=\"{}\" rel=\"noopener noreferrer\"", escape(&link.href));
-    if link.new_window && !link.href.starts_with('#') {
-        tag.push_str(" target=\"_blank\"");
-    }
-    if !is_blank(&link.title) {
-        let _ = write!(tag, " title=\"{}\"", escape(&link.title));
-    }
-    tag.push_str(">\n");
-    tag
 }
 
 fn solid_attrs(attr: &str, c: Rgba) -> Option<String> {

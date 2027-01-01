@@ -32,9 +32,11 @@ fn doc() -> Document {
         .build()
 }
 
+/// Every kind of subject asks for the shapes by them: a box by the lines of the others, a point by their corners.
 fn settings() -> SnapSettings {
     let mut s = SnapSettings::none();
     s.snap = true;
+    s.snap_vertices = true;
     s.guides = true;
     s.alignment_box = true;
     s.dynamic_grid = true;
@@ -79,9 +81,9 @@ fn what_warm_makes_ready_is_what_the_query_of_that_kind_asks_for() {
             };
             snap_ext(&doc, page, &settings(), &query, Extras { frame: framed.then(frame), ..Extras::default() });
         }
-        Kind::Point(using) => {
+        Kind::Point(using) | Kind::LineEnd(using) => {
             let query = Query { subject: Subject::Point((3.0, 4.0)), using, moving: &[1], zoom: 96.0, own_points: &[] };
-            snap_ext(&doc, page, &settings(), &query, Extras::default());
+            snap_ext(&doc, page, &settings(), &query, Extras { line_end: matches!(kind, Kind::LineEnd(_)), ..Extras::default() });
         }
         Kind::Turn => {
             snap_turn(&doc, page, &settings(), &[1], Turn { pivot: (3.0, 4.0), angle: 0.7, radius: 1.5, zoom: 96.0 });
@@ -94,6 +96,7 @@ fn what_warm_makes_ready_is_what_the_query_of_that_kind_asks_for() {
         Kind::Edges { framed: true },
         Kind::Point(Use::Place),
         Kind::Point(Use::Connect),
+        Kind::LineEnd(Use::Place),
         Kind::Turn,
     ] {
         let job = job(&doc, kind);

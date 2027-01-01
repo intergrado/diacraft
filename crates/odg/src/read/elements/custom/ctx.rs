@@ -1,7 +1,8 @@
 //! What a geometry's quantities are worked out against.
 
-use super::super::equations::{self, ByName, Compiled, Env, Eval};
+use super::super::equations::{self, ByName, Compiled, Env, Eval, FrameSize};
 use super::super::geometry::ViewBox;
+use super::super::stretch::Stretch;
 use super::Q;
 use crate::error::OdgError;
 use crate::read::Reader;
@@ -13,8 +14,8 @@ use std::collections::BTreeSet;
 pub(super) struct Ctx<'a> {
     pub(super) by_name: ByName<'a>,
     pub(super) vb: ViewBox,
-    pub(super) stretch: (f64, f64),
-    pub(super) log: (f64, f64),
+    pub(super) stretch: Stretch,
+    pub(super) log: FrameSize,
     pub(super) has_fill: bool,
     pub(super) has_stroke: bool,
     pub(super) mods: Vec<f64>,
@@ -24,11 +25,20 @@ pub(super) struct Ctx<'a> {
     pub(super) named_mods: BTreeSet<u32>,
     /// The bytes of the expressions compiled since the last charge ([`Ctx::charge`]).
     pub(super) unpaid: usize,
+    /// Whether the equations each compiled formula names are gathered in `uses`.
+    pub(super) track_uses: bool,
+    /// The equations the formulas compiled since they were last taken name.
+    pub(super) uses: BTreeSet<u32>,
 }
 
 impl Ctx<'_> {
     pub(super) fn env(&self) -> Env<'_> {
         Env { vb: self.vb, stretch: self.stretch, log: self.log, has_fill: self.has_fill, has_stroke: self.has_stroke, mods: &self.mods }
+    }
+
+    /// The word that a place written as `word` is read as ([`equations::as_side_of_the_box`]).
+    pub(super) fn place<'w>(&self, word: &'w str) -> &'w str {
+        equations::as_side_of_the_box(word.trim(), self.log)
     }
 
     /// The values of the equations `compiled`, each worked out once (`equations::evaluate_all`).
@@ -60,7 +70,11 @@ impl Ctx<'_> {
     pub(super) fn compile(&mut self, token: &str) -> Compiled {
         self.work.compiled = self.work.compiled.saturating_add(token.len() as u64);
         self.unpaid = self.unpaid.saturating_add(token.len());
-        equations::compile(token, &self.by_name, &self.env())
+        let compiled = equations::compile(token, &self.by_name, &self.env());
+        if self.track_uses {
+            self.uses.extend(compiled.deps.iter().copied());
+        }
+        compiled
     }
 
     /// Charges the items the expressions compiled since the last call stand for (one for each 64 bytes of their text), before the next is

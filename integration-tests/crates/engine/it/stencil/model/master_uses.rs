@@ -126,16 +126,16 @@ fn a_rename_keeps_the_universal_name_a_custom_colour_set_is_found_by() {
     assert_ne!(wears(&mut s), Value::Null, "the page still has its colour set");
 }
 
-/// A master nothing names by `NameU` is renamed in both names, as before.
+/// A master nothing names by `NameU` keeps it too: other drawings and formulas find the master by it. Catches a rename that writes the new name to `NameU`.
 #[test]
-fn a_rename_writes_both_names_of_a_master_no_formula_names() {
+fn a_rename_keeps_the_universal_name_of_a_master_no_formula_names() {
     let mut s = blank_session();
     let shape = drop_shape(&mut s, "rectangle", 3.0, 3.0);
     run(&mut s, "shape.delete", json!({"ids": [shape]}));
     let was = doc(&s).masters.iter().next().and_then(|m| m.name.as_deref().map(str::to_owned)).expect("a master");
     run(&mut s, "master.rename", json!({"master": was, "name": "Crate"}));
     let master = doc(&s).masters.iter().next().expect("a master");
-    assert_eq!((master.name.as_deref(), master.name_u.as_deref()), (Some("Crate"), Some("Crate")));
+    assert_eq!((master.name.as_deref(), master.name_u.as_deref()), (Some("Crate"), Some(was.as_str())));
 }
 
 /// A delete of 256 masters of a drawing of 300 makes the listing of the masters once for the call, as `diacraft_doc::work::list_reads` counts the elements read out of the lists.

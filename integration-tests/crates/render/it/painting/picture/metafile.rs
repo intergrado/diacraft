@@ -205,6 +205,43 @@ fn a_path_gradient_is_centred_in_its_rectangle_even_when_the_file_names_a_corner
     }
 }
 
+/// The way out of a rectangle is as long to its corners as to its sides. The picture has the edge's colour at the corners only, not over all
+/// that an ellipse in the rectangle leaves out.
+#[test]
+fn a_path_gradient_runs_to_the_corners_of_its_rectangle() {
+    let pic = draw_meta(path_gradient_rect([40.0, 20.0]));
+    // From the middle (0) to a corner (1), and as far to a side.
+    for (u, v, out) in [(50.0, 25.0, 0.5), (30.0, 15.0, 0.5), (56.0, 28.0, 0.8), (24.0, 12.0, 0.8), (54.0, 20.0, 0.7), (40.0, 27.0, 0.7)] {
+        let mix = |light: f64, dark: f64| (light + (dark - light) * out).round() as u8;
+        let wanted = (mix(48.0, 8.0), mix(192.0, 31.0), mix(48.0, 14.0));
+        assert!(is(&pic, u, v, wanted), "({u}, {v}): {wanted:?}, not {:?}", pic.at(at(u, v).0, at(u, v).1));
+    }
+}
+
+/// A colour for each corner of the rectangle, and between two the mixture along the edge.
+#[test]
+fn a_path_gradient_has_the_colour_of_each_of_its_points() {
+    let mut brush = u32s(&[0xDBC0_1002, 3, 0, 0, argb(0x30, 0xC0, 0x30, 255)]);
+    brush.extend(f32s(&[40.0, 20.0]));
+    brush.extend(u32s(&[4, argb(255, 0, 0, 255), argb(0, 255, 0, 255), argb(0, 0, 255, 255), argb(255, 255, 255, 255), 4]));
+    brush.extend(f32s(&[0.0, 0.0, 80.0, 0.0, 80.0, 40.0, 0.0, 40.0]));
+    let fill = [u32s(&[1, 1]), f32s(&[0.0, 0.0, 80.0, 40.0])].concat();
+    let pic = draw_meta(emf(&[hp(), c(&[p(0x4008, 0x0101, &brush), p(0x400A, 0, &fill)]), end_plus()]));
+    assert!(pic.r.skipped.is_empty(), "{:?}", pic.r.skipped);
+    let wanted = [
+        (0.5, 0.5, (255, 0, 0)),
+        (79.5, 0.5, (0, 255, 0)),
+        (79.5, 39.5, (0, 0, 255)),
+        (0.5, 39.5, (255, 255, 255)),
+        (40.0, 0.5, (128, 128, 0)),
+        (79.5, 20.0, (0, 128, 128)),
+        (40.0, 20.0, (0x30, 0xC0, 0x30)),
+    ];
+    for (u, v, color) in wanted {
+        assert!(is(&pic, u, v, color), "({u}, {v}): {color:?}, not {:?}", pic.at(at(u, v).0, at(u, v).1));
+    }
+}
+
 #[test]
 fn a_pen_of_emf_plus_strokes_a_path_object() {
     // A path of two lines drawn with a pen of width 4 in blue (DrawPath).

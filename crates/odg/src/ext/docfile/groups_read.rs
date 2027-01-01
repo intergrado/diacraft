@@ -3,11 +3,11 @@
 use diacraft_container::xml::El;
 
 use super::super::items;
-use super::group_entry::{ATTR_WORDS, NO_WORDS};
+use super::group_entry::words;
 use super::markers::read_markers;
-use super::{GroupEntry, Groups, delta_of, kept_frame_of};
+use super::{GroupEntry, Groups, delta_sharing, from_master, kept_frame_of};
 use crate::error::OdgError;
-use crate::ext::body::Sc;
+use crate::ext::body::{SameRows, Sc};
 use crate::ext::payload::Glue;
 use crate::read::Reader;
 
@@ -15,7 +15,7 @@ use crate::read::Reader;
 const MOST_TOKENS: usize = 4;
 
 pub(super) fn group_entries_list(r: &mut Reader<'_>, root: &El, sc: &Sc, groups: &mut Groups) -> Result<(), OdgError> {
-    let mut repeated = false;
+    let (mut repeated, mut rows) = (false, SameRows::default());
     for child in root.elements() {
         let csc = sc.enter(child);
         if !csc.is(child, "group") {
@@ -31,7 +31,7 @@ pub(super) fn group_entries_list(r: &mut Reader<'_>, root: &El, sc: &Sc, groups:
         // An entry with no `nth` is keyed by the name alone (the writer saw it unique); one with an `nth` that is no number is the first of its name, as it always was.
         let nth = child.attr("nth").map(|_| number("nth"));
         let (page_key, key) = ((page.to_owned(), number("page-nth")), (name.to_owned(), nth));
-        let (cells, sections, gone) = delta_of(r, child, &csc)?;
+        let (cells, sections, gone) = delta_sharing(r, child, &csc, &mut rows)?;
         let markers = read_markers(r, root, child, &csc)?;
         let number_of = |attr: &str| child.attr(attr).and_then(diacraft_sheetxml::passthrough::canonical_u32);
         // The frame the entry keeps: both attributes, each four numbers; anything else keeps none, and the group is the box of its members.
@@ -41,7 +41,7 @@ pub(super) fn group_entries_list(r: &mut Reader<'_>, root: &El, sc: &Sc, groups:
             given: given.map(std::sync::Arc::from),
             master: number_of("master"),
             master_shape: number_of("master-shape"),
-            no_words: child.attr(ATTR_WORDS) == Some(NO_WORDS),
+            words: words::read(r, child)?,
             cells,
             sections,
             gone,
@@ -53,6 +53,7 @@ pub(super) fn group_entries_list(r: &mut Reader<'_>, root: &El, sc: &Sc, groups:
             connects: glue_of_entry(r, child)?,
             units: crate::ext::units::entries::read(r, child)?,
             markers,
+            from_master: from_master::read_places(r, child, &csc)?,
         };
         match groups.pages.entry(page_key).or_default().entry(key) {
             std::collections::hash_map::Entry::Vacant(slot) => {
@@ -102,7 +103,7 @@ pub(super) fn group_items_list(r: &mut Reader<'_>, root: &El, sc: &Sc, groups: &
             given: None,
             master: None,
             master_shape: None,
-            no_words: false,
+            words: None,
             cells: diacraft_doc::Cells::new(),
             sections: Vec::new(),
             gone: Vec::new(),
@@ -114,6 +115,7 @@ pub(super) fn group_items_list(r: &mut Reader<'_>, root: &El, sc: &Sc, groups: &
             ends: None,
             connects: Vec::new(),
             markers: Vec::new(),
+            from_master: Vec::new(),
         });
         if entry.item.is_none() {
             entry.item = Some(item);

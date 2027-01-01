@@ -102,20 +102,6 @@ pub(in crate::stencil::families::tables::family_icons) fn protecting_hand(p: &mu
     p.m(1.0, 9.0).l(4.0, 9.0).c(5.0, 9.0, 6.0, 8.0, 6.5, 6.0).c(7.0, 4.5, 8.5, 4.5, 9.0, 6.0).l(9.5, 9.5).l(11.0, 9.5);
 }
 
-/// A whole skeleton, standing: the skull, the shoulders, the spine with two ribs, the pelvis, the arms held out from the body and the legs.
-pub(in crate::stencil::families::tables::family_icons) fn skeleton(p: &mut Pen) {
-    p.circle(12.0, 2.8, 2.0);
-    p.line(12.0, 4.8, 12.0, 13.5);
-    p.line(8.5, 6.5, 15.5, 6.5);
-    p.m(9.8, 9.0).q(12.0, 8.0, 14.2, 9.0);
-    p.m(10.2, 11.5).q(12.0, 10.6, 13.8, 11.5);
-    p.poly(&[(8.5, 6.5), (6.5, 11.0), (5.5, 15.5)]);
-    p.poly(&[(15.5, 6.5), (17.5, 11.0), (18.5, 15.5)]);
-    p.polygon(&[(9.5, 13.5), (14.5, 13.5), (12.0, 16.0)]);
-    p.poly(&[(10.5, 15.0), (9.8, 19.0), (9.3, 23.0)]);
-    p.poly(&[(13.5, 15.0), (14.2, 19.0), (14.7, 23.0)]);
-}
-
 /// The stomach: the gullet coming down into the bag, which bulges to the left and narrows to the gut leaving on the right.
 pub(in crate::stencil::families::tables::family_icons) fn stomach(p: &mut Pen) {
     p.m(13.0, 2.0)

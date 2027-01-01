@@ -15,6 +15,7 @@ use crate::error::Error;
 use crate::limits::{Limits, TREE_ITEM_BYTES};
 use crate::ns::{Scope, Space, enter};
 use crate::report::{ELEMENT_UNKNOWN, MACROS_LEFT_OUT, PART_LEFT_OUT, PARTS_REPEATED, Report};
+use crate::shape_size::Stated;
 use crate::shapes::{MasterShapes, Part, Under};
 use crate::tables::{Fonts, Palette};
 use crate::values::{flag, whole};
@@ -65,6 +66,8 @@ pub(crate) struct Reader<'l> {
     pub fonts: Fonts,
     /// The numbers of the styles there are.
     pub styles: HashSet<u32>,
+    /// What each style states of a shape's size, with what the styles it is based on state.
+    pub style_sizes: HashMap<u32, Stated>,
     pub masters: HashMap<u32, MasterShapes>,
     pub shapes_left: usize,
     /// The bytes all pictures and icons may still decode to.
@@ -90,6 +93,7 @@ impl<'l> Reader<'l> {
             palette: Palette::default(),
             fonts: Fonts::default(),
             styles: HashSet::from([0]),
+            style_sizes: HashMap::new(),
             masters: HashMap::new(),
             shapes_left: limits.shapes,
             binary_left: limits.all_binary_bytes,
@@ -339,8 +343,14 @@ impl<'l> Reader<'l> {
         page.back_page = el.attr("BackPage").and_then(whole);
         self.keep_attributes(el, &PAGE_ATTRIBUTES, &mut page.raw)?;
         let (sheet, shapes, connects) = self.contents(&mut Part::default(), el, sc, Under::Nothing)?;
-        // A page with no core sheet has the size and the scale a new one has.
-        page.sheet = sheet.unwrap_or_else(|| Arc::clone(blank));
+        // A page with no core sheet has the size and the scale a new one has, and one whose sheet leaves out a side gets that side at its scale.
+        page.sheet = match sheet {
+            Some(mut sheet) => {
+                self.fill_sides(Arc::make_mut(&mut sheet), blank)?;
+                sheet
+            }
+            None => Arc::clone(blank),
+        };
         page.shapes = shapes;
         page.connects = connects;
         Ok(page)

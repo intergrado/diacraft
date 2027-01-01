@@ -1,18 +1,21 @@
 //! The tools: their names, descriptions and schemas, and what each does on a [`Backend`].
 //!
-//! Six tools, which are the whole of what an agent needs at this stage. Everything the app can do is a command,
+//! Seven tools, which are the whole of what an agent needs at this stage. Everything the app can do is a command,
 //! so three of them reach the command registry (`command_list`, `command_run`, `command_batch`) and the other
-//! three look: at the document (`doc_inspect`) and, with the app attached, at its window (`ui_inspect`,
-//! `ui_screenshot`).
+//! four look: at the document (`doc_inspect`), at a page as a picture (`page_picture`) and, with the app attached,
+//! at its window (`ui_inspect`, `ui_screenshot`).
 
+mod image;
 mod tool_result;
 
+pub use image::Image;
 pub use tool_result::ToolResult;
 
+use diacraft_engine::prefs::hidden_escaped;
 use diacraft_engine::{MAX_BATCH_STEPS, guard, shown};
 use serde_json::{Map, Value, json};
 
-use crate::backend::Backend;
+use crate::backend::{Backend, Refused};
 use crate::protocol::{MOST_PANIC, MOST_SHOWN};
 
 /// Every tool, in the order `tools/list` gives them.
@@ -26,40 +29,57 @@ const TOOLS: &[Tool] = &[
         read_only: true,
         schema: command_list_schema,
         run: command_list,
+        image: None,
     },
     Tool {
         name: "command_run",
         title: "Run a command",
         description: "Run one command by id with its params (an object; the parameter doc from command_list says what it takes). \
                       An unknown parameter is an error that names the nearest known one. A command that fails changes nothing. \
-                      The result is the command's own.",
+                      The result is the command's own. drawing names one of the open drawings of the window, which stays where it is.",
         read_only: false,
         schema: command_run_schema,
         run: command_run,
+        image: None,
     },
     Tool {
         name: "command_batch",
         title: "Run several commands",
         description: "Run commands in order as one undo step, all or nothing: if a step fails, none of them has any effect and the error names the step \
-                      (counting from 0). At most 256 steps. A batch needs a document to be open, and results come back in order. These are refused in \
+                      (counting from 0). At most 256 steps, all of them in one drawing. A batch needs a document to be open, and results come back in order. These are refused in \
                       a batch, and then none of it has any effect: another batch; edit.undo and edit.redo; file.new, file.open, file.save, \
-                      file.save_as, file.check_compatibility, file.export and file.print; report.export; stencil.save and stencil.save_as; \
+                      file.save_as, file.check_compatibility, file.export and file.print; report.export; process.document; page.picture; orgchart.export; simulation.export; stencil.save and stencil.save_as; \
                       drawing.compare with results; master.add_to_my_shapes into a file; the commands that change the person's dictionaries or \
                       proofing settings (dictionary.add_word, dictionary.remove_word, dictionary.new, dictionary.attach, dictionary.detach, \
                       dictionary.set_default, dictionary.set_language, dictionary.clear, proofing.options, language.add_dictionary and \
-                      language.remove_dictionary); and any command that has to switch to another document, such as document.activate, document.run, \
+                      language.remove_dictionary); the commands that change the AutoCorrect settings (autocorrect.options, autocorrect.set_entry, \
+                      autocorrect.remove_entry and autocorrect.exceptions); and any command that has to switch to another document, such as document.activate, document.run, \
                       master.edit or a master command on an open stencil.",
         read_only: false,
         schema: command_batch_schema,
         run: command_batch,
+        image: None,
     },
     Tool {
         name: "doc_inspect",
         title: "Inspect the document",
-        description: "The open document: title, version, pages (id, name and whether it is a background page) and the undo and redo depth. The pages are listed in the order they are numbered: the foreground pages first, in the file's order, then the background pages, so page N is the N-th. An error says so when no document is open.",
+        description: "The open document: title, version, pages (id, name and whether it is a background page) and the undo and redo depth. The pages are listed in the order they are numbered: the foreground pages first, in the file's order, then the background pages, so page N is the N-th. An error says so when no document is open. drawing names one of the open drawings of the window; without it, it is the one in front.",
         read_only: true,
-        schema: no_arguments_schema,
+        schema: doc_inspect_schema,
         run: doc_inspect,
+        image: None,
+    },
+    Tool {
+        name: "page_picture",
+        title: "Picture of a page",
+        description: "A picture of a page as an export draws it, on white paper, not the window: the PNG comes back as an image in the answer, after its size and what was left out. \
+                      page is a page id as doc_inspect lists them (default: the first page that is not a background). max_side is the length in pixels of the longer side, \
+                      from 32 to 4096 (default 1024). It needs neither the app nor a folder, and writes no file. ui_screenshot is for the window. \
+                      drawing names one of the open drawings of the window; without it, it is the one in front.",
+        read_only: true,
+        schema: page_picture_schema,
+        run: page_picture,
+        image: Some("png"),
     },
     Tool {
         name: "ui_inspect",
@@ -69,6 +89,7 @@ const TOOLS: &[Tool] = &[
         read_only: true,
         schema: no_arguments_schema,
         run: ui_inspect,
+        image: None,
     },
     Tool {
         name: "ui_screenshot",
@@ -78,6 +99,7 @@ const TOOLS: &[Tool] = &[
         read_only: false,
         schema: screenshot_schema,
         run: ui_screenshot,
+        image: None,
     },
 ];
 
@@ -90,7 +112,9 @@ pub(crate) struct Tool {
     read_only: bool,
     schema: fn() -> Value,
     /// Takes the arguments by value: they can be as big as a line may be, and the tool moves what it passes on.
-    run: fn(&mut Backend, Args) -> Result<Value, String>,
+    run: fn(&mut Backend, Args) -> Result<Value, Refused>,
+    /// The key of the answer that is the picture, for the tool that answers one: it goes in an image block and not in the text.
+    image: Option<&'static str>,
 }
 
 /// What a tool is given: the `arguments` of the call.
@@ -140,20 +164,42 @@ pub fn tool_definitions() -> Vec<Value> {
 
 /// Runs `tool` with `args`, which the protocol layer has checked for unknown keys.
 pub(crate) fn call(backend: &mut Backend, tool: &Tool, args: Args) -> ToolResult {
-    guarded(tool.name, || (tool.run)(backend, args))
+    let mut picture = None;
+    let result = guarded(tool.name, || {
+        let mut answer = (tool.run)(backend, args)?;
+        if let Some(key) = tool.image {
+            picture = Some(take_picture(&mut answer, key)?);
+        }
+        Ok(answer)
+    });
+    ToolResult { image: picture, ..result }
+}
+
+/// Takes the picture that `answer` holds under `key` out of it, so that it is moved on and not copied, and what is left is the
+/// text block. An answer with no such text is an error in words: an app may say anything.
+fn take_picture(answer: &mut Value, key: &str) -> Result<Image, String> {
+    match answer.as_object_mut().and_then(|members| members.remove(key)) {
+        Some(Value::String(data)) if !data.is_empty() => Ok(Image { data, mime: "image/png" }),
+        _ => Err("the app gave no picture".to_owned()),
+    }
 }
 
 /// The result of `run`, which is a tool's work: its value as the result, its error as an `isError` result, and a
 /// panic (a bug, caught) as an `isError` result that says so. Nothing escapes as a panic or as a protocol error.
-pub(crate) fn guarded(name: &str, run: impl FnOnce() -> Result<Value, String>) -> ToolResult {
-    match guard::catch_panic(run) {
+pub(crate) fn guarded(name: &str, run: impl FnOnce() -> Result<Value, Refused>) -> ToolResult {
+    let result = match guard::catch_panic(run) {
         // Compact JSON: one line of it is a few tokens, and the model reads either.
-        Ok(Ok(value)) => ToolResult { text: value.to_string(), is_error: false },
-        Ok(Err(message)) => ToolResult { text: message, is_error: true },
-        Err(panic) => {
-            ToolResult { text: shown(&format!("internal error in `{name}`: {panic} (please report this bug)"), MOST_PANIC), is_error: true }
-        }
-    }
+        Ok(Ok(value)) => ToolResult { text: value.to_string(), is_error: false, image: None, fields: None },
+        Ok(Err(Refused { words, fields })) => ToolResult { text: words, is_error: true, image: None, fields },
+        Err(panic) => ToolResult {
+            text: shown(&format!("internal error in `{name}`: {panic} (please report this bug)"), MOST_PANIC),
+            is_error: true,
+            image: None,
+            fields: None,
+        },
+    };
+    // The model reads the text as it is: nothing in it may be there and not be seen.
+    ToolResult { text: hidden_escaped(result.text), ..result }
 }
 
 // ---------- schemas ----------
@@ -190,9 +236,22 @@ fn command_list_schema() -> Value {
     )
 }
 
+/// The `drawing` of the tools that work on one.
+fn drawing() -> Value {
+    json!({
+        "type": "integer",
+        "minimum": 1,
+        "description": "The number of an open drawing, as ui_inspect lists them in ui.drawings (default: the drawing in front). It is worked on where it is and does not come to the front. Needs the app",
+    })
+}
+
 fn command_run_schema() -> Value {
     object(
-        &json!({"id": string("The command id, such as file.new or page.add"), "params": {"type": "object", "description": "The command's parameters"}}),
+        &json!({
+            "id": string("The command id, such as file.new or page.add"),
+            "params": {"type": "object", "description": "The command's parameters"},
+            "drawing": drawing(),
+        }),
         &["id"],
     )
 }
@@ -203,9 +262,25 @@ fn command_batch_schema() -> Value {
         &json!({
             "steps": {"type": "array", "maxItems": MAX_BATCH_STEPS, "items": step, "description": "The commands to run, in order"},
             "label": string("The name of the one undo step the batch makes (default Batch)"),
+            "drawing": drawing(),
         }),
         &["steps"],
     )
+}
+
+fn doc_inspect_schema() -> Value {
+    object(&json!({"drawing": drawing()}), &[])
+}
+
+fn page_picture_schema() -> Value {
+    let page = json!({"type": "integer", "minimum": 0, "description": "The id of a page, as doc_inspect lists them (default: the first page that is not a background)"});
+    let max_side = json!({
+        "type": "integer",
+        "minimum": 32,
+        "maximum": 4096,
+        "description": "The length in pixels of the longer side of the picture (default 1024)",
+    });
+    object(&json!({"page": page, "max_side": max_side, "drawing": drawing()}), &[])
 }
 
 fn screenshot_schema() -> Value {
@@ -256,12 +331,16 @@ fn take_params(args: &mut Args, key: &str) -> Result<Value, String> {
     }
 }
 
-/// The params of `engine.execute` for `command` with `params`, which are moved into it.
-fn execute_params(command: String, params: Value) -> Value {
-    let mut execute = Map::new();
-    execute.insert("command".to_owned(), Value::String(command));
-    execute.insert("params".to_owned(), params);
-    Value::Object(execute)
+/// Takes the `drawing` that `args` name out of them, as the params of a request to the app: none when it is left out or `null`. Whether it is a drawing that is open, the app says.
+fn take_drawing(args: &mut Args) -> Map<String, Value> {
+    args.remove("drawing").filter(|drawing| !drawing.is_null()).map(|drawing| ("drawing".to_owned(), drawing)).into_iter().collect()
+}
+
+/// The params of `engine.execute` for `command` with `params`, which are moved into it, in the drawing that `request` names.
+fn execute_params(mut request: Map<String, Value>, command: String, params: Value) -> Value {
+    request.insert("command".to_owned(), Value::String(command));
+    request.insert("params".to_owned(), params);
+    Value::Object(request)
 }
 
 /// Fails, saying what the tool needs, unless a window is attached.
@@ -275,11 +354,11 @@ fn need_app(backend: &Backend, tool: &str) -> Result<(), String> {
     ))
 }
 
-fn command_list(backend: &mut Backend, args: Args) -> Result<Value, String> {
+fn command_list(backend: &mut Backend, args: Args) -> Result<Value, Refused> {
     let filter = optional_text(&args, "filter")?.map(str::to_lowercase).filter(|f| !f.is_empty());
     let (enabled_only, brief) = (flag(&args, "enabled_only")?, flag(&args, "brief")?);
     let Value::Array(commands) = backend.call("engine.commands", &json!({}))? else {
-        return Err("the list of commands is not an array (please report this bug)".to_owned());
+        return Err("the list of commands is not an array (please report this bug)".to_owned().into());
     };
     let text = |command: &Value, key: &str| command.get(key).and_then(Value::as_str).unwrap_or_default().to_lowercase();
     let listed = commands
@@ -296,30 +375,30 @@ fn command_list(backend: &mut Backend, args: Args) -> Result<Value, String> {
     Ok(Value::Array(listed))
 }
 
-fn command_run(backend: &mut Backend, mut args: Args) -> Result<Value, String> {
+fn command_run(backend: &mut Backend, mut args: Args) -> Result<Value, Refused> {
     let id = take_text(&mut args, "id")?;
     let params = take_params(&mut args, "params")?;
-    backend.call("engine.execute", &execute_params(id, params))
+    backend.call("engine.execute", &execute_params(take_drawing(&mut args), id, params))
 }
 
-fn command_batch(backend: &mut Backend, mut args: Args) -> Result<Value, String> {
+fn command_batch(backend: &mut Backend, mut args: Args) -> Result<Value, Refused> {
     let steps = match args.remove("steps") {
         Some(Value::Array(steps)) => steps,
-        Some(_) => return Err("`steps` must be an array of {id, params} objects".to_owned()),
-        None => return Err("missing `steps`: an array of {id, params} objects".to_owned()),
+        Some(_) => return Err("`steps` must be an array of {id, params} objects".to_owned().into()),
+        None => return Err("missing `steps`: an array of {id, params} objects".to_owned().into()),
     };
     // Refused before a command is built for any step, and before a request is sent: a line may hold more than a million steps.
     // The engine's `command.batch` limits the count as well, but only once the request has been built and, for the app, sent.
     if steps.len() > MAX_BATCH_STEPS {
-        return Err(format!("`steps` holds {} steps; a batch takes at most {MAX_BATCH_STEPS}", steps.len()));
+        return Err(format!("`steps` holds {} steps; a batch takes at most {MAX_BATCH_STEPS}", steps.len()).into());
     }
     let mut commands = Vec::with_capacity(steps.len());
     for (index, step) in steps.into_iter().enumerate() {
         let Value::Object(mut step) = step else {
-            return Err(format!("steps[{index}] must be an object {{id, params}}"));
+            return Err(format!("steps[{index}] must be an object {{id, params}}").into());
         };
         if let Some(key) = step.keys().find(|k| *k != "id" && *k != "params") {
-            return Err(format!("steps[{index}] has an unknown key `{}`; a step takes `id` and `params`", shown(key, MOST_SHOWN)));
+            return Err(format!("steps[{index}] has an unknown key `{}`; a step takes `id` and `params`", shown(key, MOST_SHOWN)).into());
         }
         let id = take_text(&mut step, "id").map_err(|e| format!("steps[{index}]: {e}"))?;
         let params = take_params(&mut step, "params").map_err(|e| format!("steps[{index}]: {e}"))?;
@@ -334,19 +413,27 @@ fn command_batch(backend: &mut Backend, mut args: Args) -> Result<Value, String>
     if let Some(label) = optional_text(&args, "label")? {
         batch.insert("label".to_owned(), Value::String(label.to_owned()));
     }
-    backend.call("engine.execute", &execute_params("command.batch".to_owned(), Value::Object(batch)))
+    backend.call("engine.execute", &execute_params(take_drawing(&mut args), "command.batch".to_owned(), Value::Object(batch)))
 }
 
-fn doc_inspect(backend: &mut Backend, _: Args) -> Result<Value, String> {
-    backend.call("document.inspect", &json!({}))
+fn doc_inspect(backend: &mut Backend, mut args: Args) -> Result<Value, Refused> {
+    backend.call("document.inspect", &Value::Object(take_drawing(&mut args)))
 }
 
-fn ui_inspect(backend: &mut Backend, _: Args) -> Result<Value, String> {
+/// Runs `page.picture` with what `args` give, a `null` as left out: what each value must be, the command says, so that the
+/// words are in one place.
+fn page_picture(backend: &mut Backend, mut args: Args) -> Result<Value, Refused> {
+    let request = take_drawing(&mut args);
+    args.retain(|_, value| !value.is_null());
+    backend.call("engine.execute", &execute_params(request, "page.picture".to_owned(), Value::Object(args)))
+}
+
+fn ui_inspect(backend: &mut Backend, _: Args) -> Result<Value, Refused> {
     need_app(backend, "ui_inspect")?;
     backend.call("ui.inspect", &json!({}))
 }
 
-fn ui_screenshot(backend: &mut Backend, args: Args) -> Result<Value, String> {
+fn ui_screenshot(backend: &mut Backend, args: Args) -> Result<Value, Refused> {
     need_app(backend, "ui_screenshot")?;
     let path = required_text(&args, "path")?;
     backend.call("ui.screenshot", &json!({"path": path}))

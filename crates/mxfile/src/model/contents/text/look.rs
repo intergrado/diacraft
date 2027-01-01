@@ -11,9 +11,9 @@ use crate::style::{Colour, HAlign, Paints, Style};
 /// What the text's look is, by the style: row 0 of `Character` and of `Paragraph`.
 pub(super) struct Look {
     pub(super) base: CharKey,
-    /// The scale of the page, which the sizes of the runs go through.
-    paper: PaperScale,
-    /// The transparency of a colour a run gives: `textOpacity` and `opacity`, with no colour's own opacity.
+    /// The scale of the page, which the sizes of the runs and the lengths of the paragraphs go through.
+    pub(super) paper: PaperScale,
+    /// The transparency of a colour a run gives: `textOpacity`, with no colour's own opacity. `opacity` thins the fill and the line and not the letters.
     run_trans: f64,
     pub(super) align: u8,
     /// The `Flags` of a paragraph the style gives: 1 for right to left (`textDirection=rtl`, S-R40), else 0.
@@ -26,7 +26,7 @@ impl Look {
     pub(super) fn of(style: &Style, paints: &Paints, paper: PaperScale) -> Look {
         let font = html::first_family(style.font_family()).unwrap_or_else(|| Arc::from("Arial"));
         let colour = paints.font.unwrap_or(Colour::BLACK);
-        let own = transparency(style.text_opacity() * 100.0, style.opacity() * 100.0);
+        let own = transparency(style.text_opacity() * 100.0, 100.0);
         let f = style.font_style();
         let bits = u8::from(f.bold) | (u8::from(f.italic) << 1) | (u8::from(f.underline) << 2);
         let base = CharKey {
@@ -49,9 +49,11 @@ impl Look {
             Some(false) => 0,
             None => base.bits & bit,
         };
+        // A size of 0 stays 0: the scale of the page gives no size of its own to letters that have none.
+        let size = fmt.size_px.map_or(base.size, |px| if px > 0.0 { self.paper.inches(self.paper.letters(px)).to_bits() } else { 0.0_f64.to_bits() });
         CharKey {
             font: fmt.family.clone().unwrap_or_else(|| Arc::clone(&base.font)),
-            size: fmt.size_px.map_or(base.size, |px| self.paper.inches(self.paper.letters(px)).to_bits()),
+            size,
             bits: flag(1, fmt.bold) | flag(2, fmt.italic) | flag(4, fmt.underline),
             strike: fmt.strike.unwrap_or(base.strike),
             pos: match fmt.script {
@@ -60,7 +62,7 @@ impl Look {
                 Script::Sub => 2,
             },
             rgb: fmt.color.map_or(base.rgb, |c| [c.r, c.g, c.b]),
-            trans: if fmt.color.is_some() { self.run_trans.to_bits() } else { base.trans },
+            trans: fmt.color.map_or(base.trans, |c| with_alpha(self.run_trans, c.a).to_bits()),
         }
     }
 }

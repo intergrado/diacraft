@@ -3,7 +3,7 @@
 //! everything must build, test and run without craft-fonts: problems are cargo warnings and the faces are skipped.
 //!
 //! The handwriting face the repository itself carries (`faces/handwriting/`) is written here too, as `HANDWRITING_FACE`: its bytes
-//! on a desktop build, none on `wasm32`.
+//! on a desktop build, none on `wasm32`. So are the Japanese and Chinese faces (`faces/cjk/`), as `HAN_FACES`.
 
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 #![forbid(unsafe_code)]
@@ -30,7 +30,8 @@ fn main() {
         return;
     };
     let out = PathBuf::from(out);
-    for (name, text) in [("craft_fonts.rs", source), ("handwriting.rs", build_input::handwriting(wasm))] {
+    let written = [("craft_fonts.rs", source), ("handwriting.rs", build_input::handwriting(wasm)), ("han.rs", build_input::han(wasm))];
+    for (name, text) in written {
         let path = out.join(name);
         if let Err(e) = std::fs::write(&path, text) {
             println!("cargo::error=writing {}: {e}", path.display());

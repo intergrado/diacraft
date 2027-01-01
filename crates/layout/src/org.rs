@@ -11,7 +11,7 @@
 
 use std::cmp::Ordering;
 
-use crate::forest::{Forest, forest};
+use crate::forest::{Forest, forest, forest_with, preorder};
 use crate::frame::Item;
 use crate::model::{Error, Spread, Work};
 use diacraft_sort::SharedSort as _;
@@ -52,6 +52,33 @@ pub(crate) fn org(items: &[Item], edges: &[(u32, u32)], spreads: &[Spread], gaps
         }
     }
     Ok((0..n).map(|v| (at_c[v], at_top[v] + thick[v] / 2.0)).collect())
+}
+
+/// The shapes in the order an org chart lists them: a shape nothing points at, then each of its reports with everything under it, the reports of a manager in the order the
+/// layout takes them; the roots in their own order (`items`'); what is in a loop, or under one, last and in its own order. The walk is a loop over a stack.
+pub(crate) fn listing(items: &[Item], edges: &[(u32, u32)], spreads: &[Spread], work: &mut Work) -> Result<Vec<usize>, Error> {
+    let n = items.len();
+    work.charge(n as u64 * 4 + edges.len() as u64)?;
+    let own_order: Vec<u32> = (0..u32::try_from(n).unwrap_or(u32::MAX)).collect();
+    let mut f = forest_with(items, edges, &own_order);
+    sort_columns(&mut f, items, &|v| spreads.get(v).copied().unwrap_or_default());
+    // Only what nothing points at is a root of the list: the first shape of a ring, which the forest made one, is not.
+    let mut pointed = vec![false; n];
+    for &(_, b) in edges {
+        if let Some(slot) = pointed.get_mut(b as usize) {
+            *slot = true;
+        }
+    }
+    f.roots.retain(|&r| !pointed.get(r as usize).copied().unwrap_or(true));
+    let mut out: Vec<usize> = preorder(&f).into_iter().map(|v| v as usize).collect();
+    let mut listed = vec![false; n];
+    for &v in &out {
+        if let Some(slot) = listed.get_mut(v) {
+            *slot = true;
+        }
+    }
+    out.extend((0..n).filter(|&v| !listed.get(v).copied().unwrap_or(true)));
+    Ok(out)
 }
 
 /// The reports of a manager that hangs them are taken in the order they stand along the flow now (then across it): they are a column, and a person reads a column from the

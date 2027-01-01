@@ -20,7 +20,7 @@ use crate::window::mini_toolbar::mini_toolbar::{
 const WIDE: [f32; 2] = [1280.0, 900.0];
 
 /// The text strip's controls in reading order, by id: the top band, then the bottom band.
-const TEXT_STRIP: [&str; 15] = [
+pub(crate) const TEXT_STRIP: [&str; 15] = [
     "Font",
     "FontSize",
     "FontSizeIncrease",
@@ -39,8 +39,18 @@ const TEXT_STRIP: [&str; 15] = [
 ];
 
 /// The rows of the menu of an open text, in their order.
-const ROWS: [&str; 9] =
-    ["CanvasCut", "CanvasCopy", "CanvasPaste", "TextFont", "TextParagraph", "TextBullets", "TextInsertField", "TextRuler", "TextReconvert"];
+const ROWS: [&str; 10] = [
+    "CanvasCut",
+    "CanvasCopy",
+    "CanvasPaste",
+    "TextFont",
+    "TextParagraph",
+    "TextBullets",
+    "TextInsertField",
+    "TextSpelling",
+    "TextRuler",
+    "TextReconvert",
+];
 
 /// A window with two rectangles, the first of which has its text "one two" open with "two" selected. → the window and the first rectangle.
 fn words_selected() -> (Window, u32) {
@@ -78,7 +88,7 @@ fn text_of(w: &Window, id: u32) -> String {
 }
 
 /// Whether the characters `from..to` of shape `id` are italic, and bold.
-fn styles(w: &Window, id: u32, from: usize, to: usize) -> (bool, bool) {
+pub(crate) fn styles(w: &Window, id: u32, from: usize, to: usize) -> (bool, bool) {
     let look = look_of_range(w.state().session().document().unwrap(), page_id(w), &[id], from, to).unwrap().look;
     (look.italic, look.bold)
 }
@@ -92,7 +102,7 @@ fn a_right_click_on_selected_words_opens_their_menu_and_strip_and_keeps_them_sel
     assert!(w.state().element("menu.CanvasGridMenu").is_none() && w.state().element("menu.CanvasEditText").is_none(), "and no other menu");
     let tops: Vec<f32> = ROWS.iter().map(|id| menu_row(&w, id).0.top()).collect();
     assert!(tops.windows(2).all(|pair| pair[0] < pair[1]), "the rows stand in order: {tops:?}");
-    for id in ["CanvasCut", "CanvasCopy", "CanvasPaste", "TextFont", "TextParagraph", "TextBullets", "TextInsertField"] {
+    for id in ["CanvasCut", "CanvasCopy", "CanvasPaste", "TextFont", "TextParagraph", "TextBullets", "TextInsertField", "TextSpelling"] {
         assert!(menu_row(&w, id).1, "{id} is live");
     }
     for id in ["TextRuler", "TextReconvert"] {
@@ -129,7 +139,7 @@ fn the_text_strip_holds_fifteen_controls_in_two_bands() {
     assert!(live(&w, "MiniBringForward") && live(&w, "MiniSendBackward"));
 }
 
-/// With the shape alone on its page Bring Forward and Send Backward are greyed, and the ribbon's two buttons are not.
+/// With the shape alone on its page Bring Forward and Send Backward are greyed, and the ribbon's order commands are too, box open or closed.
 #[test]
 fn a_lone_shapes_order_buttons_wait_in_the_text_strip() {
     let mut w = edit_window(WIDE);
@@ -139,7 +149,15 @@ fn a_lone_shapes_order_buttons_wait_in_the_text_strip() {
     type_text(&mut w, "alone");
     right_click_in_text(&mut w, 2);
     assert!(!live(&w, "MiniBringForward") && !live(&w, "MiniSendBackward"));
-    assert!(w.state().command_enabled("arrange.order").is_ok(), "the ribbon's are as they were");
+    assert!(w.state().command_enabled("arrange.order").is_err(), "the ribbon's wait too while the text is edited");
+    // The menu, the strip and then the box.
+    for _ in 0..3 {
+        if w.state().edited_text().is_some() {
+            key(&mut w, Key::Escape, Modifiers::NONE);
+        }
+    }
+    assert_eq!((w.state().edited_text(), w.state().selection().len()), (None, 1), "the box is closed and the shape still selected");
+    assert!(w.state().command_enabled("arrange.order").is_err(), "the ribbon's are grey with only one shape, box open or closed");
 }
 
 /// Italic pressed in the strip makes the selected word italic and no other, keeps the box open with the word selected, and closes the menu.
@@ -171,7 +189,7 @@ fn fills_left_part_fills_the_shape_and_changes_no_character() {
     press(&mut w, "ribbon.mini.FillColorGallery.main");
     w.rest();
     let after = look(&w, a);
-    assert_eq!(after.fill, Rgb::parse("#ffff00"), "yellow, the colour it starts at");
+    assert_eq!(after.fill, Rgb::parse("#000000"), "black, the colour it starts at");
     assert_ne!(after.fill, before.fill);
     assert_eq!(after.color, before.color);
     assert_eq!(styles(&w, a, 0, 7), (false, false));
@@ -382,14 +400,16 @@ fn the_text_strip_is_a_toolbar_and_the_keyboard_reaches_it() {
     assert!(w.state().element("size.input").is_some(), "Down opens the size list");
 }
 
-/// Format Painter ends the strip.
+/// Format Painter leaves the text open, with its words selected, and the strip with it.
 #[test]
-fn the_format_painter_ends_the_text_strip() {
+fn the_format_painter_leaves_the_text_strip_and_the_text() {
     let (mut w, _) = words_selected();
     right_click_in_text(&mut w, 5);
     press(&mut w, "ribbon.mini.FormatPainter");
     w.rest();
-    assert!(closed(&w));
+    assert!(!closed(&w), "the strip stays");
+    assert_eq!(w.state().edited_text_selection(), Some((4, 7)), "and the words selected");
+    assert_eq!(w.state().window_state()["formatPainter"]["paints"], "words");
 }
 
 /// The ribbon's commands keep their rules while the text is open, and one undo takes back a press of the strip.

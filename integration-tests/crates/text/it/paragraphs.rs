@@ -1,11 +1,20 @@
 //! Paragraph settings: and the vectors of the `Paragraph` cells.
 
-use diacraft_text::{BlockFormat, CharFormat, ParaFormat, lay_out};
+use diacraft_text::{BlockFormat, CharFormat, DecorationKind, ParaFormat, PlacedGlyph, lay_out, style};
 
 use crate::{baselines, cf, close, em_db, glyph_count, lay_text, left, line_text, pt, run};
 
 fn tenth() -> CharFormat {
     CharFormat { size: 0.1, ..cf("Em", 0.0) }
+}
+
+fn glyphs(line: &diacraft_text::Line) -> Vec<&PlacedGlyph> {
+    line.runs.iter().flat_map(|r| r.glyphs.iter()).collect()
+}
+
+fn letter_db() -> diacraft_fonts::FontDb {
+    let font = diacraft_fonts::synth::SynthFont::new("Letter").ascii(500).advance('M', 1000).advance('i', 250);
+    crate::db(&[font])
 }
 
 fn top_block(width: f64) -> (BlockFormat, Option<f64>) {
@@ -144,6 +153,80 @@ fn halign_a_stray_value_reads_as_the_roots_centre_and_6_to_8_justify() {
 }
 
 #[test]
+fn a_single_letter_wider_than_its_room_starts_at_the_room_left_edge_whatever_the_alignment() {
+    let db = letter_db();
+    let block = BlockFormat { vertical_align: 0, height: Some(2.0), ..BlockFormat::default() };
+    let (m, i) = (pt(12.0), pt(3.0));
+    for width in [0.0, 0.05, 0.15] {
+        for (ch, adv) in [('M', m), ('i', i)] {
+            for halign in [0u8, 1, 2] {
+                let p = ParaFormat { halign, ..ParaFormat::default() };
+                let laid = lay_text(&db, &ch.to_string(), &cf("Letter", 12.0), &p, &block, Some(width));
+                assert_eq!(laid.lines.len(), 1);
+                let want = if adv > width + 1e-9 {
+                    0.0
+                } else {
+                    match halign {
+                        0 => 0.0,
+                        1 => (width - adv) / 2.0,
+                        _ => width - adv,
+                    }
+                };
+                close(laid.lines[0].x, want);
+                close(laid.lines[0].width, adv);
+            }
+        }
+    }
+    let p = ParaFormat { halign: 1, ind_left: 0.02, ..ParaFormat::default() };
+    close(lay_text(&db, "M", &cf("Letter", 12.0), &p, &block, Some(0.15)).lines[0].x, 0.02);
+    let p = ParaFormat { flags: 1, halign: 1, ind_left: 0.02, ..ParaFormat::default() };
+    close(lay_text(&db, "M", &cf("Letter", 12.0), &p, &block, Some(0.15)).lines[0].x, 0.15 - 0.02 - m);
+}
+
+#[test]
+fn a_space_takes_a_line_of_its_own_in_a_block_too_narrow_for_two_characters() {
+    let db = em_db();
+    let block = BlockFormat { vertical_align: 0, height: Some(2.0), ..BlockFormat::default() };
+    let laid = lay_text(&db, "AB CD", &tenth(), &left(), &block, Some(0.0));
+    assert_eq!(laid.lines.len(), 5);
+    let texts: Vec<String> = laid.lines.iter().map(|l| line_text("AB CD", l)).collect();
+    assert_eq!(texts, ["A", "B", " ", "C", "D"]);
+    let counts: Vec<usize> = laid.lines.iter().map(glyph_count).collect();
+    assert_eq!(counts, [1, 1, 0, 1, 1]);
+    let b = baselines(&laid);
+    for pair in b.windows(2) {
+        close(pair[0] - pair[1], 0.12);
+    }
+    close(laid.lines[2].width, 0.0);
+    for idx in [0usize, 1, 3, 4] {
+        close(laid.lines[idx].width, 0.1);
+    }
+}
+
+#[test]
+fn a_wide_kept_whole_line_of_several_characters_is_centred_as_before() {
+    let db = letter_db();
+    let block = BlockFormat { vertical_align: 0, height: Some(2.0), whole_words: true, ..BlockFormat::default() };
+    let p = ParaFormat { halign: 1, ..ParaFormat::default() };
+    let laid = lay_text(&db, "MMMM", &cf("Letter", 12.0), &p, &block, Some(0.15));
+    let line = &laid.lines[0];
+    let width = 4.0 * pt(12.0);
+    close(line.width, width);
+    close(line.x, (0.15 - width) / 2.0);
+}
+
+#[test]
+fn a_block_measured_by_the_font_keeps_its_alignment_and_space_wrap() {
+    let db = letter_db();
+    let block = BlockFormat { vertical_align: 0, height: Some(2.0), font_lines: true, ..BlockFormat::default() };
+    let p = ParaFormat { halign: 1, ..ParaFormat::default() };
+    let laid = lay_text(&db, "M", &cf("Letter", 12.0), &p, &block, Some(0.15));
+    close(laid.lines[0].x, (0.15 - pt(12.0)) / 2.0);
+    let laid = lay_text(&em_db(), "AB CD", &tenth(), &left(), &block, Some(0.0));
+    assert_eq!(laid.lines.len(), 4);
+}
+
+#[test]
 fn para_justifying_stretches_gaps_on_every_line_but_the_last_and_4_stretches_it_too() {
     let db = em_db();
     let block = BlockFormat { vertical_align: 0, height: Some(2.0), ..BlockFormat::default() };
@@ -175,6 +258,238 @@ fn a_justified_line_with_one_word_cannot_be_stretched() {
     let p = ParaFormat { halign: 3, ..ParaFormat::default() };
     let laid = lay_text(&db, "aaaa\nbbbb", &tenth(), &p, &block, Some(1.0));
     close(laid.lines[0].width, 0.4);
+}
+
+#[test]
+fn distributed_spreads_every_gap_across_the_line() {
+    let db = em_db();
+    let block = BlockFormat { vertical_align: 0, height: Some(2.0), ..BlockFormat::default() };
+    let p = ParaFormat { halign: 4, ..ParaFormat::default() };
+    let laid = lay_text(&db, "ab cd", &tenth(), &p, &block, Some(2.0));
+    let line = &laid.lines[0];
+    let g = glyphs(line);
+    assert_eq!(g.len(), 5);
+    close(line.x, 0.0);
+    close(line.width, 2.0);
+    close(g[0].x, 0.0);
+    let want = (2.0 - 0.5) / 4.0;
+    for pair in g.windows(2) {
+        close(pair[1].x - (pair[0].x + pair[0].advance), want);
+    }
+    let last = g[4];
+    close(last.x + last.advance, 2.0);
+}
+
+#[test]
+fn distributed_spreads_the_last_line_where_justified_leaves_it() {
+    let db = em_db();
+    let block = BlockFormat { vertical_align: 0, height: Some(2.0), ..BlockFormat::default() };
+    let text = "ab cd\u{2028}ef";
+    let laid = lay_text(&db, text, &tenth(), &ParaFormat { halign: 4, ..ParaFormat::default() }, &block, Some(2.0));
+    assert_eq!(laid.lines.len(), 2);
+    close(laid.lines[0].width, 2.0);
+    close(laid.lines[1].width, 2.0);
+    let second = glyphs(&laid.lines[1]);
+    assert_eq!(second.len(), 2);
+    close(second[0].x, 0.0);
+    close(second[1].x, 0.1 + (2.0 - 0.2));
+    close(second[1].x + second[1].advance, 2.0);
+    // Justified: the first line as before, the last line short.
+    let laid = lay_text(&db, text, &tenth(), &ParaFormat { halign: 3, ..ParaFormat::default() }, &block, Some(2.0));
+    assert_eq!(laid.lines.len(), 2);
+    let first = glyphs(&laid.lines[0]);
+    for (glyph, wanted) in first.iter().zip([0.0, 0.1, 0.2, 1.8, 1.9]) {
+        close(glyph.x, wanted);
+    }
+    close(laid.lines[0].width, 2.0);
+    close(laid.lines[1].width, 0.2);
+    close(laid.lines[1].x, 0.0);
+}
+
+#[test]
+fn distributed_centres_a_lone_letter_a_full_line_and_trailing_spaces() {
+    let db = em_db();
+    let block = BlockFormat { vertical_align: 0, height: Some(2.0), ..BlockFormat::default() };
+    let p = ParaFormat { halign: 4, ..ParaFormat::default() };
+    let lone = lay_text(&db, "a", &tenth(), &p, &block, Some(2.0));
+    close(lone.lines[0].x, 0.95);
+    close(lone.lines[0].width, 0.1);
+    close(glyphs(&lone.lines[0])[0].x, 0.95);
+    let he = diacraft_fonts::synth::SynthFont::new("He").chars("אבגד", 1000).ascii(1000);
+    let he_db = crate::db(std::slice::from_ref(&he));
+    let rtl = ParaFormat { flags: 1, halign: 4, ..ParaFormat::default() };
+    let centred = lay_text(&he_db, "א", &CharFormat { size: 0.1, ..cf("He", 0.0) }, &rtl, &block, Some(2.0));
+    close(centred.lines[0].x, 0.95);
+    close(centred.lines[0].width, 0.1);
+    let exact = lay_text(&db, "ab", &tenth(), &p, &block, Some(0.2));
+    close(exact.lines[0].width, 0.2);
+    close(glyphs(&exact.lines[0])[1].x, 0.1);
+    let over = lay_text(&db, "a", &tenth(), &p, &block, Some(0.05));
+    close(over.lines[0].width, 0.1);
+    close(over.lines[0].x, 0.0);
+    let trailing = lay_text(&db, "ab   ", &tenth(), &p, &block, Some(2.0));
+    let g = glyphs(&trailing.lines[0]);
+    assert_eq!(g.len(), 2);
+    close(trailing.lines[0].width, 2.0);
+    close(g[1].x, 1.9);
+    close(g[1].x + g[1].advance, 2.0);
+}
+
+#[test]
+fn distributed_spreads_hebrew_letters_and_only_the_spaces_of_arabic() {
+    let block = BlockFormat { vertical_align: 0, height: Some(2.0), ..BlockFormat::default() };
+    let p = ParaFormat { flags: 1, halign: 4, ..ParaFormat::default() };
+    let he = diacraft_fonts::synth::SynthFont::new("He").chars("אבגד", 1000).ascii(1000);
+    let he_db = crate::db(std::slice::from_ref(&he));
+    let c = CharFormat { size: 0.1, ..cf("He", 0.0) };
+    let laid = lay_text(&he_db, "אב גד", &c, &p, &block, Some(2.0));
+    let line = &laid.lines[0];
+    close(line.x, 0.0);
+    close(line.width, 2.0);
+    let g = glyphs(line);
+    assert_eq!(g.len(), 5);
+    close(g[0].x, 0.0);
+    let want = (2.0 - 0.5) / 4.0;
+    for pair in g.windows(2) {
+        close(pair[1].x - (pair[0].x + pair[0].advance), want);
+    }
+    let last = g[4];
+    close(last.x + last.advance, 2.0);
+    assert_eq!(last.chars, 0..1);
+    let ar = diacraft_fonts::synth::SynthFont::new("Ar").chars("ابتثجحخد", 1000).ascii(1000);
+    let ar_db = crate::db(std::slice::from_ref(&ar));
+    let ca = CharFormat { size: 0.1, ..cf("Ar", 0.0) };
+    let laid = lay_text(&ar_db, "ابت ث", &ca, &p, &block, Some(1.0));
+    let line = &laid.lines[0];
+    close(line.width, 1.0);
+    let g = glyphs(line);
+    assert_eq!(g.len(), 5);
+    let gaps: Vec<f64> = g.windows(2).map(|pair| pair[1].x - (pair[0].x + pair[0].advance)).collect();
+    close(gaps[0], 0.0);
+    close(gaps[1], 0.5);
+    close(gaps[2], 0.0);
+    close(gaps[3], 0.0);
+}
+
+#[test]
+fn distributed_gap_comes_on_top_of_another_size_and_letterspace() {
+    let db = em_db();
+    let block = BlockFormat { vertical_align: 0, height: Some(2.0), ..BlockFormat::default() };
+    let p = ParaFormat { halign: 4, ..ParaFormat::default() };
+    let a = CharFormat { size: 0.1, ..cf("Em", 0.0) };
+    let b = CharFormat { size: 0.2, letterspace: 0.05, ..cf("Em", 0.0) };
+    let laid = lay_out(&[run("ab", &a, &p), run(" cd", &b, &p)], &block, Some(2.15), &db);
+    let g = glyphs(&laid.lines[0]);
+    assert_eq!(g.len(), 5);
+    close(g[0].advance, 0.1);
+    close(g[1].advance, 0.1);
+    close(g[2].advance, 0.2);
+    close(g[3].advance, 0.2);
+    close(g[4].advance, 0.2);
+    close(g[1].x - (g[0].x + g[0].advance), 0.3);
+    close(g[2].x - (g[1].x + g[1].advance), 0.3);
+    close(g[3].x - (g[2].x + g[2].advance), 0.35);
+    close(g[4].x - (g[3].x + g[3].advance), 0.35);
+    close(g[4].x + g[4].advance, 2.1);
+    close(laid.lines[0].width, 2.15);
+}
+
+#[test]
+fn distributed_caret_after_a_letter_stands_at_the_next_letters_start() {
+    let db = em_db();
+    let block = BlockFormat { vertical_align: 0, height: Some(2.0), ..BlockFormat::default() };
+    let p = ParaFormat { halign: 4, ..ParaFormat::default() };
+    let c = CharFormat { letterspace: 0.05, ..tenth() };
+    let laid = lay_text(&db, "abcd", &c, &p, &block, Some(1.0));
+    let g = glyphs(&laid.lines[0]);
+    assert_eq!(g.len(), 4);
+    let gap = (1.0 - 4.0 * 0.15) / 3.0;
+    close(g[3].x, g[2].x + g[2].advance + 0.05 + gap);
+    close(g[3].x, 0.85);
+    assert!((g[3].x - (g[2].x + g[2].advance + gap)).abs() > 1e-6);
+}
+
+#[test]
+fn distributed_underline_runs_from_the_first_letter_to_the_last() {
+    let db = em_db();
+    let block = BlockFormat { vertical_align: 0, height: Some(2.0), ..BlockFormat::default() };
+    let p = ParaFormat { halign: 4, ..ParaFormat::default() };
+    let c = CharFormat { style: style::UNDERLINE, ..tenth() };
+    let laid = lay_text(&db, "abcd", &c, &p, &block, Some(2.0));
+    let line = &laid.lines[0];
+    let under = line.decorations.iter().find(|d| d.kind == DecorationKind::Underline).expect("an underline");
+    close(under.x0, 0.0);
+    close(under.x1, 2.0);
+    close(line.width, 2.0);
+}
+
+#[test]
+fn distributed_gives_no_gap_to_a_ligature_or_a_zero_width_letter() {
+    let block = BlockFormat { vertical_align: 0, height: Some(2.0), ..BlockFormat::default() };
+    let p = ParaFormat { halign: 4, ..ParaFormat::default() };
+    let mut lig = diacraft_fonts::synth::SynthFont::new("Lig").ascii(1000);
+    (lig.ligatures, lig.ligature_feature) = (vec![('f', 'i', 1500)], *b"rlig");
+    let laid = lay_text(&crate::db(&[lig]), "fi x", &CharFormat { size: 0.1, ..cf("Lig", 0.0) }, &p, &block, Some(1.35));
+    let g = glyphs(&laid.lines[0]);
+    assert_eq!(g.len(), 3);
+    close(g[0].x, 0.0);
+    close(g[0].advance, 0.15);
+    close(g[1].x, 0.65);
+    close(g[2].x, 1.25);
+    close(g[2].x + g[2].advance, 1.35);
+    let zero = diacraft_fonts::synth::SynthFont::new("Zero").ascii(1000).chars("\u{200B}", 0);
+    let laid = lay_text(&crate::db(&[zero]), "a\u{200B}b", &CharFormat { size: 0.1, ..cf("Zero", 0.0) }, &p, &block, Some(1.0));
+    let g: Vec<&PlacedGlyph> = glyphs(&laid.lines[0]).into_iter().filter(|g| g.advance > 0.0).collect();
+    assert_eq!(g.len(), 2);
+    close(g[0].x, 0.0);
+    close(g[1].x, 0.9);
+    close(g[1].x + g[1].advance, 1.0);
+}
+
+#[test]
+#[expect(clippy::cast_precision_loss, reason = "a line of at most ten glyphs and random room in thousandths fit f64")]
+fn distributed_advances_and_gaps_sum_to_the_room_over_two_hundred_lines() {
+    let db = em_db();
+    let block = BlockFormat { vertical_align: 0, height: Some(2.0), ..BlockFormat::default() };
+    let p = ParaFormat { halign: 4, ..ParaFormat::default() };
+    let mut state = 0x2545_F491_4F6C_DD1Du64;
+    let next = |state: &mut u64| {
+        *state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        usize::try_from(*state >> 33).unwrap_or(0)
+    };
+    for case in 0..200 {
+        let tail = 2 + next(&mut state) % 8;
+        let mut text = String::from(if next(&mut state) % 2 == 0 { "a" } else { "b" });
+        text.push(if next(&mut state) % 2 == 0 { 'a' } else { 'b' });
+        for _ in 0..tail {
+            let chars = ['a', 'b', 'c', ' ', ' '];
+            text.push(chars[next(&mut state) % chars.len()]);
+        }
+        let drawn = text.trim_end_matches(' ').chars().count();
+        let natural = drawn as f64 * 0.1;
+        let room = natural + 0.2 + (next(&mut state) % 1000) as f64 / 1000.0;
+        let laid = lay_text(&db, &text, &tenth(), &p, &block, Some(room));
+        assert_eq!(laid.lines.len(), 1, "case {case}: one line for {text:?}");
+        let line = &laid.lines[0];
+        let g = glyphs(line);
+        assert_eq!(g.len(), drawn, "case {case}: glyphs for {text:?}");
+        let advance: f64 = g.iter().map(|glyph| glyph.advance).sum();
+        let mut gaps = Vec::with_capacity(g.len().saturating_sub(1));
+        for pair in g.windows(2) {
+            gaps.push(pair[1].x - (pair[0].x + pair[0].advance));
+        }
+        let want = (room - advance) / (g.len() - 1) as f64;
+        let mut total = advance;
+        for (at, gap) in gaps.iter().enumerate() {
+            assert!((gap - want).abs() < 1e-6, "case {case}: gap {at} is {gap}, wanted {want}");
+            total += gap;
+        }
+        assert!((total - room).abs() < 1e-6, "case {case}: advances and gaps make {total}, room {room}");
+        close(line.x, 0.0);
+        close(line.width, room);
+        let last = g[g.len() - 1];
+        close(last.x + last.advance, room);
+    }
 }
 
 #[test]

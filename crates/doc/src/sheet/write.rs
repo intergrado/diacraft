@@ -20,6 +20,9 @@ use crate::sheet::sheet_ref::SheetRef;
 use crate::sheet::value::Value;
 use crate::sheet::{CellAddr, Lookup, RowKey, SectionKey};
 
+/// The cells that say where a shape is and how big.
+const FRAME: [&str; 8] = ["PinX", "PinY", "Width", "Height", "BeginX", "BeginY", "EndX", "EndY"];
+
 /// What a write puts in a cell.
 #[derive(Clone, Debug, PartialEq)]
 pub enum CellEdit {
@@ -89,6 +92,8 @@ struct Judged {
     protected: bool,
     /// Whether there is anything for a clear to go back to.
     inheritable: bool,
+    /// The unit a value takes along that is the sheet's first own one in the cell ([`unit_to_take`]).
+    unit: Option<Arc<str>>,
     /// The type `T` the row the write reaches is to be given, when it has none and the master's row has one ([`type_to_give`]).
     row_type: Option<Arc<str>>,
 }
@@ -190,7 +195,20 @@ fn judge(resolver: &Resolver<'_>, sheet: &SheetRef, write: &CellWrite) -> Result
         (Some(section), Some(row)) => type_to_give(resolver, sheet, section, row),
         _ => None,
     };
-    Ok(Judged { protected, inheritable, row_type })
+    let unit = if matches!(write.edit, CellEdit::Value(_)) { unit_to_take(resolver, sheet, &write.addr) } else { None };
+    Ok(Judged { protected, inheritable, unit, row_type })
+}
+
+/// The unit that the cell at `addr` shows in through its master, for a value that gives the sheet its first cell of its own there: a shape of a master in millimetres stays in them when it is
+/// sized. Only for where a shape is and how big ([`FRAME`]), and not for `IN`, which says no more than a cell with no unit: its number is inches.
+fn unit_to_take(resolver: &Resolver<'_>, sheet: &SheetRef, addr: &CellAddr) -> Option<Arc<str>> {
+    let name = addr.cell.as_str();
+    if addr.section.is_some() || addr.row.is_some() || !FRAME.contains(&name) || resolver.sheet(sheet)?.cell(name).is_some() {
+        return None;
+    }
+    let found = resolver.resolve(sheet, addr)?;
+    let unit = found.value.cell.and_then(|cell| cell.unit.as_ref()).or_else(|| found.formula.cell.and_then(|cell| cell.unit.as_ref()));
+    unit.filter(|unit| !unit.eq_ignore_ascii_case("IN")).cloned()
 }
 
 /// The type `T` a row of an instance is to be given: that of the master's row it overrides, when the section is one whose rows take it ([`rows_inherit_type`]), the row the
@@ -221,7 +239,7 @@ fn give_type(target: &mut Counted<'_>, section: &SectionKey, row: &RowKey, t: Ar
 
 /// One write of a batch, on the sheet it is for.
 fn apply(target: &mut Counted<'_>, write: CellWrite, judged: Judged) -> Result<WriteOutcome, DocError> {
-    let Judged { protected, inheritable, row_type } = judged;
+    let Judged { protected, inheritable, unit, row_type } = judged;
     let CellWrite { addr, edit, origin } = write;
     // A write into a deleted row or section is refused whatever the guard says: it would be lost.
     if let Some(what) = target.sheet.deleted_part(&addr) {
@@ -242,14 +260,14 @@ fn apply(target: &mut Counted<'_>, write: CellWrite, judged: Judged) -> Result<W
             let mut cell = old.unwrap_or_default();
             cell.formula = FormulaSlot::Local(formula);
             cell.value = value.or(cell.value);
-            cell.error = None;
+            cell.begin_write();
             cell
         }
         CellEdit::Value(value) => {
-            let mut cell = old.unwrap_or_default();
+            let mut cell = old.unwrap_or_else(|| Cell { unit, ..Cell::default() });
             cell.formula = FormulaSlot::Absent;
             cell.value = Some(value);
-            cell.error = None;
+            cell.begin_write();
             cell
         }
         CellEdit::ClearFormula => {
@@ -257,7 +275,7 @@ fn apply(target: &mut Counted<'_>, write: CellWrite, judged: Judged) -> Result<W
                 return Ok(WriteOutcome::Written);
             };
             cell.formula = if inheritable { FormulaSlot::Inherit } else { FormulaSlot::NoFormula };
-            cell.error = None;
+            cell.begin_write();
             cell
         }
         CellEdit::Cached { value, error, unit } => {

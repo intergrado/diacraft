@@ -4,6 +4,7 @@ use serde_json::json;
 
 use crate::draw::shapes::edit::doc;
 use crate::draw::shapes::edit_foreign::Dir;
+use crate::support::stencil_box::stencil_box;
 use crate::{blank_session, run};
 
 const START: Point = (3.75, 6.1);
@@ -30,10 +31,11 @@ impl Mode {
 fn author(mode: Mode) -> Session {
     let mut s = blank_session();
     run(&mut s, "page.size", json!({"width": 11, "height": 8.5}));
-    for points in [[[2.650, 5.720], [3.750, 6.480]], [[7.150, 3.920], [8.250, 4.680]]] {
-        run(&mut s, "shape.draw", json!({"page": 1, "tool": "rectangle", "points": points}));
+    for corners in [[[2.650, 5.720], [3.750, 6.480]], [[7.150, 3.920], [8.250, 4.680]]] {
+        stencil_box(&mut s, corners);
     }
-    run(&mut s, "connector.add", json!({"from": {"id": 1, "point": 3}, "to": {"id": 2, "point": 1}}));
+    // From the right side of the first box to the left side of the second.
+    run(&mut s, "connector.add", json!({"from": {"id": 1, "point": 1}, "to": {"id": 2, "point": 3}}));
     let style = if mode.straight() { "straight" } else { "right_angle" };
     run(&mut s, "connector.style", json!({"style": style, "ids": [3]}));
     if mode == Mode::FixedStraight {
@@ -53,7 +55,7 @@ fn vertices(mode: Mode, aligned: bool) -> Vec<Point> {
     if mode.straight() {
         return vec![START, END];
     }
-    let x = if mode == Mode::Hand { STATION } else { 5.45 };
+    let x = if mode == Mode::Hand { STATION } else { 3.9375 };
     vec![START, (x, START.1), (x, END.1), END]
 }
 
@@ -92,8 +94,7 @@ fn replay(mode: Mode, placed: bool, turn: f64, reopen_aligned: bool) {
         let after_size = pin(&mut s).0;
         // On the asymmetric route these displacements are along and left of the final rightward leg.
         let (dx, dy) = match mode {
-            Mode::Hand => (0.35, 0.30),
-            Mode::Free => (0.30, -0.35),
+            Mode::Hand | Mode::Free => (0.35, 0.30),
             Mode::Straight | Mode::FixedStraight => {
                 let (x, y) = (END.0 - START.0, END.1 - START.1);
                 (0.0673076923 * x - 0.30 * y / x.hypot(y), 0.0673076923 * y + 0.30 * x / x.hypot(y))

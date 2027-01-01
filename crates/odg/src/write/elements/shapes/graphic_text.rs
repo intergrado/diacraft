@@ -4,19 +4,23 @@
 //!
 //! * an attribute the cells only approximate (an underline other than a solid one, a font family, a lowercase transform) is written as the file had it, as is one no cell reads;
 //! * one whose group of cells row 0 of the shape lacks is written as the file had it while the style sheet of the shape's text says the same (the reader makes no cell of what a style sheet gives),
-//!   and is left out otherwise: the shape then takes it from there, or from the default; so is a size ODF 1.4 refuses (0);
-//! * for a shape with characters it is written as the file had it, since a run or a paragraph style states what an edit changed;
+//!   and is left out otherwise: the shape then takes it from there, or from the default; so is a size ODF 1.4 refuses (0). A writing mode whose lines run down stays: the shape says it, and no row;
+//! * for a shape with characters it is written as the file had it, since a run or a paragraph style states what an edit changed, and so it is for a shape whose kept empty paragraph says its rows;
 //! * for a shape with none, where the graphic style is the one thing that states the text's formatting, it is written as the cells of row 0 say it (as the file had it while that says the same).
 
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use diacraft_doc::{Cell, CellAddr, CellName, RawAttrs, RawElement, Row, RowKey, Section, Shape, Sheet, SheetRef, TextGroup, TextPart};
+use diacraft_doc::{Cell, CellAddr, CellName, RawAttrs, RawElement, Row, RowKey, Section, Shape, Sheet, SheetRef, TextGroup, TextPart, Value};
 
 use super::Editor;
 use crate::ext::odf14;
+use crate::read::styling::words::is_vertical;
 use crate::read::values::units::length;
-use crate::read::{styling, values::names::Ns};
+use crate::read::{
+    styling,
+    values::names::{LOEXT_URI, Ns},
+};
 use crate::scripts;
 use crate::write::WriteError;
 use crate::write::markup::emit::Pfx;
@@ -24,7 +28,8 @@ use crate::write::markup::kept::{Bindings, declared_by};
 use crate::write::markup::lengths::{length_text, same};
 use crate::write::model::shapes_as_read::attr_ns;
 use crate::write::model::sheets::{face_named, row_zero};
-use crate::write::paragraphs::runs::{Props, owned};
+use crate::write::paragraphs::runs::{AUTOMATIC_ATTRIBUTE, Props, is_automatic, owned, said_in_full};
+use crate::write::splice::attrs::OPACITY;
 use crate::write::styling::stylemap::Val;
 use crate::write::styling::styles::{KeptProperties, KeptRest, ReadAttribute, Said, SaidElement};
 
@@ -36,6 +41,23 @@ struct First<'a> {
     inherited: Option<Arc<Props>>,
     /// The shape is one of a master, which gives it those cells before any style sheet does.
     of_a_master: bool,
+}
+
+impl First<'_> {
+    /// Whether the attribute `read` of the element `said` is of a colour that the row no longer has: the mark of an automatic one, with the opacity that is written beside it, where the
+    /// cells give a colour, and a colour where they give the automatic one.
+    fn has_left(&self, said: &SaidElement, read: &ReadAttribute) -> bool {
+        let Some(props) = self.props.as_deref().filter(|_| self.row.is_some_and(|row| row.cells.contains_key("Color"))) else { return false };
+        let was_automatic = said.read.iter().any(|read| read.ns == Ns::Style && read.local == AUTOMATIC_ATTRIBUTE && read.value == "true");
+        let is_opaque =
+            || !props.ops.iter().any(|op| op.ns == Ns::Other && op.local == OPACITY && matches!(&op.val, Val::Text(said) if said != "100%"));
+        match (read.ns, read.local.as_str()) {
+            (Ns::Style, AUTOMATIC_ATTRIBUTE) => was_automatic && !is_automatic(props),
+            (Ns::Other, OPACITY) => was_automatic && !is_automatic(props) && is_opaque(),
+            (Ns::Fo, "color") => !was_automatic && is_automatic(props),
+            _ => false,
+        }
+    }
 }
 
 impl Editor<'_, '_> {
@@ -59,7 +81,7 @@ impl Editor<'_, '_> {
             .enumerate()
             .filter(|(_, (name, _))| declared_by(name).is_none())
             .filter_map(|(at, (name, value))| {
-                let (ns, local) = attr_ns(name)?;
+                let (ns, local) = attr_ns(name).or_else(|| opacity_name(name, element, bound))?;
                 let cells = cells_of(!text, ns, local)?;
                 Some(ReadAttribute { at, ns, local: local.to_owned(), value: value.to_owned(), cells })
             })
@@ -80,7 +102,7 @@ impl Editor<'_, '_> {
         }
         // The shape's text is looked at once.
         self.work.charge_steps(shape.text.as_ref().map_or(0, |text| text.parts.len()))?;
-        let characters = holds_characters(shape);
+        let characters = holds_characters(shape) || self.kept.beside.says_the_rows;
         let mut out = Vec::with_capacity(rest.properties.len());
         for kept in &rest.properties {
             let Some(said) = &kept.said else {
@@ -102,7 +124,7 @@ impl Editor<'_, '_> {
         Ok(out)
     }
 
-    /// What each attribute of `said` that the cells read is written as for `shape`, which holds characters when `characters` ([the module's rules](self)).
+    /// What each attribute of `said` that the cells read is written as for `shape`, whose text or kept empty paragraph says its look when `characters` ([the module's rules](self)).
     fn decisions(&mut self, shape: &Shape, characters: bool, paragraph: bool, said: &SaidElement) -> Result<Vec<Said>, WriteError> {
         let sheet: &Sheet = &shape.sheet;
         self.work.charge_steps(said.read.len())?;
@@ -113,8 +135,9 @@ impl Editor<'_, '_> {
             if of_a_master { HashSet::new() } else { said.read.iter().filter(lacks).flat_map(|read| read.cells.iter().copied()).collect() };
         let first = First {
             row,
-            props: if characters { None } else { self.first_row_props(sheet, paragraph)? },
-            inherited: self.inherited_props(sheet, paragraph, &lacking)?,
+            // A row that is opaque or of the automatic colour says so here, where nothing is written for it elsewhere: the style said otherwise ([`said_in_full`]).
+            props: if characters { None } else { self.first_row_props(sheet, paragraph)?.map(|props| said_in_full(&props)) },
+            inherited: self.inherited_props(sheet, paragraph, &lacking)?.map(|props| said_in_full(&props)),
             of_a_master,
         };
         let mut decisions: Vec<Said> = said
@@ -127,6 +150,13 @@ impl Editor<'_, '_> {
                     return Said::Left;
                 }
                 if only_approximated(&read.local, value) {
+                    return Said::Stated;
+                }
+                if first.has_left(said, read) {
+                    return Said::Left;
+                }
+                // Beside the automatic colour the file's 0% is opaque as 100% is (item 4): either stands while the letters are opaque.
+                if is_opaque_beside_the_automatic_colour(&said.element, read) && self.opaque(&first, sheet) {
                     return Said::Stated;
                 }
                 let stated = if self.legacy { value } else { in_1_4_form(read.ns, &read.local, value) };
@@ -178,10 +208,10 @@ impl Editor<'_, '_> {
         let at = SheetRef::Style(sheet.links.text.unwrap_or(0));
         let name = if paragraph { "Paragraph" } else { "Character" };
         let mut row = Row { ix: Some(0), ..Row::default() };
-        for cell in TextGroup::ALL.iter().flat_map(|group| group.cells()).chain(&["LangID"]).filter(|cell| lacking.contains(*cell)) {
+        for cell in TextGroup::ALL.iter().flat_map(|group| group.cells()).chain(&["LangID", "ColorTrans"]).filter(|cell| lacking.contains(*cell)) {
             let found = self.resolver.resolve(&at, &CellAddr::in_row(name, None, RowKey::Ix(0), cell));
-            if let Some(value) = found.and_then(|found| found.value.cell?.value.clone()) {
-                row.put_cell(&CellName::new(cell), Cell::constant(value))
+            if let Some(given) = found.and_then(|found| found.value.cell).and_then(Cell::as_shown) {
+                row.put_cell(&CellName::new(cell), given)
                     .map_err(|_| WriteError::Limit { what: "cells of a row", max: diacraft_doc::MAX_CELLS_PER_CONTAINER as u64 })?;
             }
         }
@@ -195,9 +225,25 @@ impl Editor<'_, '_> {
         self.first_row_props(&given, paragraph)
     }
 
+    /// Whether the letters of the shape are opaque, by row 0 of its own `sheet` or by what its style sheet gives.
+    fn opaque(&self, first: &First<'_>, sheet: &Sheet) -> bool {
+        let own = first.row.and_then(|row| row.cells.get("ColorTrans"));
+        if own.is_none() && first.of_a_master {
+            return true;
+        }
+        let of_the_style = || {
+            let at = CellAddr::in_row("Character", None, RowKey::Ix(0), "ColorTrans");
+            self.resolver.resolve(&SheetRef::Style(sheet.links.text.unwrap_or(0)), &at).and_then(|found| found.value.cell)
+        };
+        own.or_else(of_the_style).and_then(|cell| cell.value.as_ref()).and_then(Value::number).is_none_or(|share| share == 0.0)
+    }
+
     /// Whether the shape has what `stated` says of the attribute `local` of `ns` from the style sheet of its text, or, for a writing mode, from the default: the reader makes no cell of such an
-    /// attribute, and one written again changes nothing.
+    /// attribute, and one written again changes nothing. A mode whose lines run down is said by a cell of the shape and by none of a row: the writer of the block of words finds it in the style.
     fn is_inherited(&self, first: &First<'_>, ns: Ns, local: &str, stated: &str) -> bool {
+        if local == "writing-mode" && is_vertical(stated) {
+            return true;
+        }
         if first.of_a_master {
             return false;
         }
@@ -223,6 +269,12 @@ impl Editor<'_, '_> {
     }
 }
 
+/// Whether `read` is a share that `element` says beside the automatic colour and that is opaque there.
+fn is_opaque_beside_the_automatic_colour(element: &RawElement, read: &ReadAttribute) -> bool {
+    let automatic = element.attrs.iter().any(|(name, value)| value == "true" && attr_ns(name) == Some((Ns::Style, AUTOMATIC_ATTRIBUTE)));
+    read.ns == Ns::Other && read.local == OPACITY && matches!(read.value.as_str(), "0%" | "100%") && automatic
+}
+
 /// **What a style says of the words of another script type goes with what it says of Latin words** ([`scripts::first_of`]): it is written as the file had it while that is, and from the cells when an
 /// edit changed them. `decisions` has one for each attribute of `read`.
 fn with_the_first(read: &[ReadAttribute], decisions: &mut [Said]) {
@@ -240,12 +292,24 @@ fn cells_of(paragraph: bool, ns: Ns, local: &str) -> Option<&'static [&'static s
     if !crate::read::reads_text_attribute(paragraph, ns, local) {
         return None;
     }
+    // LibreOffice's opacity is one cell that is no group of the style sheets' held values.
+    if ns == Ns::Other && local == OPACITY {
+        return (!paragraph).then_some(&["ColorTrans"]);
+    }
     let owns = |group: &str| owned(group).iter().any(|&(owner, name)| owner == ns && name == local);
     if let Some(group) = TextGroup::ALL.iter().find(|group| group.is_paragraph() == paragraph && owns(group.id())) {
         return Some(group.cells());
     }
     // A run's language is one cell, whichever triplet of the script types states it.
     (!paragraph && ["LangLatin", "LangAsian", "LangComplex"].into_iter().any(owns)).then_some(&["LangID"])
+}
+
+/// `name` as LibreOffice's `opacity`, under whatever prefix binds its extension where the style is: `element`'s own declarations first, then those round it.
+fn opacity_name<'n>(name: &'n str, element: &RawElement, bound: [&Bindings; 2]) -> Option<(Ns, &'n str)> {
+    let (prefix, local) = name.split_once(':')?;
+    let own = element.attrs.iter().find_map(|(declaring, uri)| (declared_by(declaring) == Some(prefix)).then_some(uri));
+    let uri = own.or_else(|| bound.iter().find_map(|bindings| bindings.get(prefix).map(String::as_str)))?;
+    (local == OPACITY && uri == LOEXT_URI).then_some((Ns::Other, local))
 }
 
 /// Whether the cells only approximate the value `value` of the mapped attribute `local` (the values `held::found_text` lists, and a size or a position in percent): it is written as the file had it.
@@ -291,7 +355,7 @@ fn in_1_4_form<'v>(ns: Ns, local: &str, value: &'v str) -> &'v str {
 fn holds_characters(shape: &Shape) -> bool {
     shape.text.as_ref().is_some_and(|text| {
         text.parts.iter().any(|part| match part {
-            TextPart::Chars(characters) => characters.chars().any(|c| c != '\n'),
+            TextPart::Chars(characters) | TextPart::Hidden(characters) => characters.chars().any(|c| c != '\n'),
             TextPart::Fld { .. } => true,
             _ => false,
         })

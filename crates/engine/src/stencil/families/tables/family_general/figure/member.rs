@@ -37,6 +37,13 @@ impl Member {
         self
     }
 
+    /// A fill of the group's fill with its lightness moved by `percent` as `TINT` moves it: darker for a negative one. It follows the group's colour and its theme, and is guarded: the shade is a part
+    /// of the figure.
+    pub(in crate::stencil) fn shaded(mut self, percent: i32) -> Member {
+        self.cells.push(("FillForegnd", Cell::with_formula(&format!("GUARD(TINT(Sheet.{MASTER_SHAPE_ID}!FillForegnd,{percent}))"), None)));
+        self
+    }
+
     pub(in crate::stencil) fn cell(mut self, name: &'static str, cell: Cell) -> Member {
         self.cells.push((name, cell));
         self

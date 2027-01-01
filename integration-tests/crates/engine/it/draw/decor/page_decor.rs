@@ -824,3 +824,31 @@ fn a_design_on_a_locked_layer_does_not_stop_a_change_that_writes_none_of_its_sha
     run(&mut s, "page.design_border", json!({"design": slug(BORDERS[1]), "page": 1}));
     run(&mut s, "page.design_title", json!({"text": "Changed", "page": 1}));
 }
+
+/// An `Ellipse` row is the one row of its `Geometry` section. No design, saved as a `.vsdx` and opened, has a section that holds one beside another row.
+#[test]
+fn no_design_saved_as_vsdx_has_a_section_with_an_ellipse_row_and_another_row() {
+    let designs = BACKGROUNDS.iter().map(|n| ("page.design_background", *n)).chain(BORDERS.iter().map(|n| ("page.design_border", *n)));
+    let dir = Dir::new();
+    let mut wrong = Vec::new();
+    for (command, name) in designs {
+        let mut s = blank_session();
+        apply(&mut s, command, &slug(name), 1);
+        let path = dir.path(&format!("{}.vsdx", slug(name)));
+        run(&mut s, "file.save_as", json!({ "path": path }));
+        let mut again = Session::isolated();
+        run(&mut again, "file.open", json!({ "path": path }));
+        let pages: Vec<u32> = doc(&again).pages.iter().map(|p| p.id).collect();
+        for page in pages {
+            for shape in shapes(&again, page) {
+                for section in shape.sheet.sections.iter().filter(|sec| sec.name.as_str() == "Geometry") {
+                    let kinds: Vec<&str> = section.rows.iter().filter_map(|r| r.row_type.as_deref()).collect();
+                    if kinds.contains(&"Ellipse") && kinds.len() > 1 {
+                        wrong.push(format!("{name}: shape {} holds {} rows with an Ellipse", shape.id, kinds.len()));
+                    }
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}

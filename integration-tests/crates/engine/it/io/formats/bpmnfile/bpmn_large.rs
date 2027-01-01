@@ -78,6 +78,37 @@ fn as_many_tasks_as_a_file_may_hold_open_with_their_flows() {
     opens(&chain(5_000), 5_000, 4_999);
 }
 
+/// One expanded sub-process with as many steps as a file may hold, each joined to the next: it is given its members by one call, so that the work grows with them and is never refused. A step and a
+/// flow each name it, and it names each of them once.
+#[test]
+fn as_many_steps_as_a_file_may_hold_are_in_one_sub_process() {
+    let steps = 4_999;
+    let text = placed(steps, |_| "100".to_owned());
+    let flows: String = (1..steps).map(|at| format!(r#"<sequenceFlow id="f{at}" sourceRef="t{}" targetRef="t{at}"/>"#, at - 1)).collect();
+    let text = text
+        .replace(r#"<process id="p">"#, r#"<process id="p"><subProcess id="S">"#)
+        .replace("</process>", &format!("{flows}</subProcess></process>"));
+    let around = r#"<d:BPMNShape bpmnElement="S" isExpanded="true"><c:Bounds x="-50" y="-50" width="14100" height="10900"/></d:BPMNShape>"#;
+    let edges: String = (1..steps).map(|at| format!(r#"<d:BPMNEdge bpmnElement="f{at}"/>"#)).collect();
+    let text = text.replace(r#"<d:BPMNPlane bpmnElement="p">"#, &format!(r#"<d:BPMNPlane bpmnElement="p">{around}"#));
+    let text = text.replace("</d:BPMNPlane>", &format!("{edges}</d:BPMNPlane>"));
+
+    let dir = Dir::new();
+    let path = dir.path("steps.bpmn");
+    std::fs::write(&path, text).unwrap();
+    let mut s = Session::isolated();
+    let open = run(&mut s, "file.open", json!({"path": path}));
+    let notes = open["imported"]["notes"].as_array().unwrap();
+    assert!(notes.iter().all(|note| note["class"] != "bpmn_not_carried"), "{}", open["imported"]);
+    let page = s.document().unwrap().page(1).unwrap();
+    let ties = |shape: &Shape| shape.sheet.cell("Relationships").and_then(|cell| cell.formula.text()).unwrap_or_default().to_owned();
+    let mut shapes = page.shapes.iter();
+    let sub_process = shapes.next().unwrap();
+    assert_eq!((datum(sub_process, "BpmnId"), ties(sub_process).matches("SheetRef()").count()), ("S".to_owned(), steps + steps - 1));
+    let name = format!("Sheet.{}!SheetRef()", sub_process.id);
+    assert_eq!(shapes.filter(|shape| ties(shape).matches(&name).count() == 1).count(), steps + steps - 1);
+}
+
 /// In the browser a model waits for the stencil of its shapes, which is asked for as the first of them is made: one that is too large is refused and asks for nothing.
 #[test]
 fn a_model_too_large_for_the_memory_is_refused_before_a_shape_is_made() {

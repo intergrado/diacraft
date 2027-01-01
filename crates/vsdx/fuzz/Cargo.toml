@@ -29,6 +29,10 @@ crc32fast = "1.5.6"
 # (`xtask/src/code/stats.rs` skips a nested `fuzz` folder).
 [workspace]
 
+# Independent workspaces must repeat the root patch used by diacraft-fonts.
+[patch.crates-io]
+epaint_default_fonts = { git = "https://github.com/intergrado/egui.git", rev = "fe12050573553cd777356405966e330437ff8150" }
+
 # The seeds, the properties and the plan of `vsdx_carry` that the targets share.
 [lib]
 test = false

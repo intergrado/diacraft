@@ -83,7 +83,9 @@ fn asked(pending: &Pending, scene: &crate::draw::route_scene::Scene, work: &mut 
     for change in &pending.obstacles {
         if let (Some(now), Some(obstacle)) = (change.new, scene.obstacles().get(change.id).copied()) {
             let was = change.old.map(|rect| Obstacle { rect, ..obstacle });
-            for wire in scene.wires().meeting(&now, work) {
+            let mut under = scene.wires().meeting(&now, work);
+            under.extend(scene.wires().slants_meeting(&now, work));
+            for wire in under {
                 if scene.connector(wire).is_some_and(|facts| gone_round(&facts, change.id) && lands(&facts, &obstacle, was.as_ref())) {
                     met.push(wire);
                 }
@@ -93,7 +95,7 @@ fn asked(pending: &Pending, scene: &crate::draw::route_scene::Scene, work: &mut 
             break;
         }
     }
-    // The box a shape left is the one the router held, and else the one it was settled on.
+    // The box a shape left is the one the router held, and else the one it was settled on. A slanted leg is not asked for: a line that went round the shape has right angles there.
     let mut left: BTreeMap<u32, Rect> = pending.obstacles.iter().filter_map(|change| change.old.map(|old| (change.id, old))).collect();
     left.extend(pending.held.iter().map(|(id, held)| (*id, *held)));
     for (shape, old) in left {
@@ -116,24 +118,7 @@ fn asked(pending: &Pending, scene: &crate::draw::route_scene::Scene, work: &mut 
 /// box. A connector that ran through the shape did not go round it, and a shape already across a leg asks nothing when it moves.
 fn went_round(facts: &ConnectorFacts, old: &Rect, around: &Rect) -> bool {
     let was = Obstacle { id: 0, rect: *old, pass_level: false, pass_upright: false };
-    facts.legs.iter().any(|&(a, b)| touches(a, b, around)) && !facts.legs.iter().any(|&(a, b)| enters(a, b, &was))
-}
-
-/// Whether the piece from `a` to `b` meets `rect`, its sides included.
-fn touches(a: Point, b: Point, rect: &Rect) -> bool {
-    let (mut t0, mut t1) = (0.0_f64, 1.0_f64);
-    for (p, d, lo, hi) in [(a.x, b.x - a.x, rect.x0, rect.x1), (a.y, b.y - a.y, rect.y0, rect.y1)] {
-        if d == 0.0 {
-            if p < lo || p > hi {
-                return false;
-            }
-            continue;
-        }
-        let (u, v) = ((lo - p) / d, (hi - p) / d);
-        t0 = t0.max(u.min(v));
-        t1 = t1.min(u.max(v));
-    }
-    t0 <= t1
+    facts.legs.iter().any(|&(a, b)| around.meets_leg(a, b)) && !facts.legs.iter().any(|&(a, b)| enters(a, b, &was))
 }
 
 /// **The second row**: a connector that a shape lands on goes round it when it is DiaCraft's (one of a file keeps the route its file gave it), on the page and not in a

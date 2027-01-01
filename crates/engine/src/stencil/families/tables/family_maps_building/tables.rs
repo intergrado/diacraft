@@ -3437,36 +3437,57 @@ pub(super) static EXTRAS: [Extra; 668] = [
         identity: (643, 2),
         align: (1, 1),
         margins: [4.0, 4.0, 4.0, 4.0],
-        block: Some([0.5, 0.25, 0.11111, 0.02778]),
+        block: Some([0.5, 0.25, 0.037036667, 0.007720044]),
         handles: &HANDLES_37,
         hidden_data: &["ShapeClass", "ShapeType", "SubShapeType", "ArrowDir", "HideArrowPrompt", "SwapArrowDirection"],
         flip_x: None,
         flip_y: None,
-        sized: Some(Sized { width_row: "FlightRun", height_row: Some("Width"), size_mm: (254.0, 254.0), least_mm: (254.0, 254.0), us_in: None }),
+        sized: Some(Sized {
+            width_row: "FlightRun",
+            height_row: Some("Width"),
+            size_mm: (762.0, 914.0),
+            least_mm: (254.0, 254.0),
+            us_in: None,
+            least_on_data: true,
+        }),
         measure: false,
     },
     Extra {
         identity: (643, 3),
         align: (1, 1),
         margins: [4.0, 4.0, 4.0, 4.0],
-        block: Some([0.5, 0.143, 0.030863889, 0.356189803]),
+        block: Some([0.5, 0.143, 0.015430257, 0.003561898]),
         handles: &HANDLES_38,
         hidden_data: &["ShapeClass", "ShapeType", "SubShapeType", "HideSegment", "StairDir", "StairDirReverse"],
         flip_x: None,
         flip_y: None,
-        sized: Some(Sized { width_row: "Width", height_row: None, size_mm: (914.4, 19.81), least_mm: (914.4, 19.81), us_in: Some((72.0, 78.0)) }),
+        sized: Some(Sized {
+            width_row: "Width",
+            height_row: None,
+            size_mm: (1829.0, 1981.0),
+            least_mm: (914.4, 19.81),
+            us_in: Some((72.0, 78.0)),
+            least_on_data: true,
+        }),
         measure: false,
     },
     Extra {
         identity: (643, 4),
         align: (1, 1),
         margins: [4.0, 4.0, 4.0, 4.0],
-        block: Some([0.25, 0.25, 0.046265475, 0.01156741]),
+        block: Some([0.25, 0.25, 0.016838866, 0.004210095]),
         handles: &HANDLES_39,
         hidden_data: &["ShapeClass", "ShapeType", "SubShapeType", "FireRating", "ExitStair"],
         flip_x: None,
         flip_y: None,
-        sized: Some(Sized { width_row: "Size", height_row: Some("Size"), size_mm: (610.0, 610.0), least_mm: (610.0, 610.0), us_in: None }),
+        sized: Some(Sized {
+            width_row: "Size",
+            height_row: Some("Size"),
+            size_mm: (1676.0, 1676.0),
+            least_mm: (610.0, 610.0),
+            us_in: None,
+            least_on_data: true,
+        }),
         measure: false,
     },
     Extra {
@@ -3502,7 +3523,14 @@ pub(super) static EXTRAS: [Extra; 668] = [
         hidden_data: &["ShapeClass", "ShapeType", "SubShapeType", "HideTop", "HideBottom"],
         flip_x: None,
         flip_y: None,
-        sized: Some(Sized { width_row: "FlightRun", height_row: Some("Width"), size_mm: (2388.0, 914.0), least_mm: (254.0, 305.0), us_in: None }),
+        sized: Some(Sized {
+            width_row: "FlightRun",
+            height_row: Some("Width"),
+            size_mm: (2388.0, 914.0),
+            least_mm: (254.0, 305.0),
+            us_in: None,
+            least_on_data: false,
+        }),
         measure: false,
     },
     Extra {
@@ -3562,7 +3590,14 @@ pub(super) static EXTRAS: [Extra; 668] = [
         hidden_data: &["ShapeClass", "ShapeType", "SubShapeType"],
         flip_x: None,
         flip_y: None,
-        sized: Some(Sized { width_row: "Width", height_row: Some("Depth"), size_mm: (2489.0, 2707.0), least_mm: (2489.0, 2707.0), us_in: None }),
+        sized: Some(Sized {
+            width_row: "Width",
+            height_row: Some("Depth"),
+            size_mm: (2489.0, 2707.0),
+            least_mm: (2489.0, 2707.0),
+            us_in: None,
+            least_on_data: false,
+        }),
         measure: false,
     },
     Extra {
@@ -3574,7 +3609,14 @@ pub(super) static EXTRAS: [Extra; 668] = [
         hidden_data: &["ShapeClass", "ShapeType", "SubShapeType"],
         flip_x: None,
         flip_y: None,
-        sized: Some(Sized { width_row: "Depth", height_row: Some("Width"), size_mm: (2709.0, 2489.0), least_mm: (2709.0, 2489.0), us_in: None }),
+        sized: Some(Sized {
+            width_row: "Depth",
+            height_row: Some("Width"),
+            size_mm: (2709.0, 2489.0),
+            least_mm: (2709.0, 2489.0),
+            us_in: None,
+            least_on_data: false,
+        }),
         measure: false,
     },
     Extra {
@@ -3598,7 +3640,14 @@ pub(super) static EXTRAS: [Extra; 668] = [
         hidden_data: &["ShapeClass", "ShapeType", "SubShapeType"],
         flip_x: None,
         flip_y: None,
-        sized: Some(Sized { width_row: "Depth", height_row: Some("Width"), size_mm: (2709.0, 2489.0), least_mm: (2709.0, 2489.0), us_in: None }),
+        sized: Some(Sized {
+            width_row: "Depth",
+            height_row: Some("Width"),
+            size_mm: (2709.0, 2489.0),
+            least_mm: (2709.0, 2489.0),
+            us_in: None,
+            least_on_data: false,
+        }),
         measure: false,
     },
     Extra {
@@ -3653,12 +3702,19 @@ pub(super) static EXTRAS: [Extra; 668] = [
         identity: (643, 20),
         align: (1, 1),
         margins: [4.0, 4.0, 4.0, 4.0],
-        block: Some([0.5, -0.01, 0.462613115, 0.020102906]),
+        block: Some([0.5, -0.231481, 0.004626131, 0.00463]),
         handles: &HANDLES_51,
         hidden_data: &["ShapeClass", "ShapeType", "SubShapeType"],
         flip_x: Some("FlipH"),
         flip_y: None,
-        sized: None,
+        sized: Some(Sized {
+            width_row: "Depth",
+            height_row: Some("Width"),
+            size_mm: (610.0, 1524.0),
+            least_mm: (0.0, 0.0),
+            us_in: Some((24.0, 60.0)),
+            least_on_data: true,
+        }),
         measure: false,
     },
     Extra {
@@ -3725,7 +3781,7 @@ pub(super) static EXTRAS: [Extra; 668] = [
         identity: (643, 26),
         align: (1, 1),
         margins: [4.0, 4.0, 4.0, 4.0],
-        block: Some([0.5, -24.713, 5.426807692, 50.400857143]),
+        block: Some([0.5, 0.743, 0.000544566, 0.005142945]),
         handles: &HANDLES_55,
         hidden_data: &["ShapeClass", "ShapeType", "SubShapeType"],
         flip_x: None,
@@ -6556,6 +6612,7 @@ pub(super) static EXTRAS: [Extra; 668] = [
             size_mm: (1270.0, 1270.0),
             least_mm: (610.0, 610.0),
             us_in: Some((50.0, 50.0)),
+            least_on_data: false,
         }),
         measure: false,
     },
@@ -8200,36 +8257,57 @@ pub(super) static EXTRAS: [Extra; 668] = [
         identity: (656, 2),
         align: (1, 1),
         margins: [4.0, 4.0, 4.0, 4.0],
-        block: Some([0.5, 0.25, 0.11111, 0.02778]),
+        block: Some([0.5, 0.25, 0.035277425, 0.00705612]),
         handles: &HANDLES_37,
         hidden_data: &["ShapeClass", "ShapeType", "SubShapeType", "ArrowDir", "HideArrowPrompt", "SwapArrowDirection"],
         flip_x: None,
         flip_y: None,
-        sized: Some(Sized { width_row: "FlightRun", height_row: Some("Width"), size_mm: (254.0, 254.0), least_mm: (254.0, 254.0), us_in: None }),
+        sized: Some(Sized {
+            width_row: "FlightRun",
+            height_row: Some("Width"),
+            size_mm: (800.0, 1000.0),
+            least_mm: (254.0, 254.0),
+            us_in: None,
+            least_on_data: true,
+        }),
         measure: false,
     },
     Extra {
         identity: (656, 3),
         align: (1, 1),
         margins: [4.0, 4.0, 4.0, 4.0],
-        block: Some([0.5, 0.143, 0.05644388, 0.320732727]),
+        block: Some([0.5, 0.143, 0.015678856, 0.003207327]),
         handles: &HANDLES_38,
         hidden_data: &["ShapeClass", "ShapeType", "SubShapeType", "HideSegment", "StairDir", "StairDirReverse"],
         flip_x: None,
         flip_y: None,
-        sized: Some(Sized { width_row: "Width", height_row: None, size_mm: (500.0, 22.0), least_mm: (500.0, 22.0), us_in: None }),
+        sized: Some(Sized {
+            width_row: "Width",
+            height_row: None,
+            size_mm: (1800.0, 2200.0),
+            least_mm: (500.0, 22.0),
+            us_in: None,
+            least_on_data: true,
+        }),
         measure: false,
     },
     Extra {
         identity: (656, 4),
         align: (1, 1),
         margins: [4.0, 4.0, 4.0, 4.0],
-        block: Some([0.25, 0.25, 0.046265475, 0.01156741]),
+        block: Some([0.25, 0.25, 0.017638713, 0.004410075]),
         handles: &HANDLES_39,
         hidden_data: &["ShapeClass", "ShapeType", "SubShapeType", "FireRating", "ExitStair"],
         flip_x: None,
         flip_y: None,
-        sized: Some(Sized { width_row: "Size", height_row: Some("Size"), size_mm: (610.0, 610.0), least_mm: (610.0, 610.0), us_in: None }),
+        sized: Some(Sized {
+            width_row: "Size",
+            height_row: Some("Size"),
+            size_mm: (1600.0, 1600.0),
+            least_mm: (610.0, 610.0),
+            us_in: None,
+            least_on_data: true,
+        }),
         measure: false,
     },
     Extra {
@@ -8260,12 +8338,19 @@ pub(super) static EXTRAS: [Extra; 668] = [
         identity: (656, 7),
         align: (1, 1),
         margins: [4.0, 4.0, 4.0, 4.0],
-        block: Some([0.5, 0.25, 0.011818233, 0.007720044]),
+        block: Some([0.5, 0.25, 0.01411097, 0.00705612]),
         handles: &HANDLES_42,
         hidden_data: &["ShapeClass", "ShapeType", "SubShapeType", "HideTop", "HideBottom"],
         flip_x: None,
         flip_y: None,
-        sized: Some(Sized { width_row: "FlightRun", height_row: Some("Width"), size_mm: (2388.0, 914.0), least_mm: (254.0, 305.0), us_in: None }),
+        sized: Some(Sized {
+            width_row: "FlightRun",
+            height_row: Some("Width"),
+            size_mm: (2000.0, 1000.0),
+            least_mm: (254.0, 305.0),
+            us_in: None,
+            least_on_data: true,
+        }),
         measure: false,
     },
     Extra {
@@ -8308,7 +8393,7 @@ pub(super) static EXTRAS: [Extra; 668] = [
         identity: (656, 11),
         align: (1, 1),
         margins: [4.0, 4.0, 4.0, 4.0],
-        block: Some([0.5, -0.347, 0.046291667, 0.6945]),
+        block: Some([0.5, -0.347, 0.047032333, 0.705612]),
         handles: &HANDLES_46,
         hidden_data: &["ShapeClass", "ShapeType", "SubShapeType"],
         flip_x: None,
@@ -8325,7 +8410,14 @@ pub(super) static EXTRAS: [Extra; 668] = [
         hidden_data: &["ShapeClass", "ShapeType", "SubShapeType"],
         flip_x: None,
         flip_y: None,
-        sized: Some(Sized { width_row: "Depth", height_row: Some("Width"), size_mm: (2000.0, 2300.0), least_mm: (2000.0, 2300.0), us_in: None }),
+        sized: Some(Sized {
+            width_row: "Depth",
+            height_row: Some("Width"),
+            size_mm: (2000.0, 2300.0),
+            least_mm: (2000.0, 2300.0),
+            us_in: None,
+            least_on_data: false,
+        }),
         measure: false,
     },
     Extra {
@@ -8349,7 +8441,14 @@ pub(super) static EXTRAS: [Extra; 668] = [
         hidden_data: &["ShapeClass", "ShapeType", "SubShapeType"],
         flip_x: None,
         flip_y: None,
-        sized: Some(Sized { width_row: "Depth", height_row: Some("Width"), size_mm: (2600.0, 2300.0), least_mm: (2600.0, 2300.0), us_in: None }),
+        sized: Some(Sized {
+            width_row: "Depth",
+            height_row: Some("Width"),
+            size_mm: (2600.0, 2300.0),
+            least_mm: (2600.0, 2300.0),
+            us_in: None,
+            least_on_data: false,
+        }),
         measure: false,
     },
     Extra {
@@ -8380,7 +8479,7 @@ pub(super) static EXTRAS: [Extra; 668] = [
         identity: (656, 17),
         align: (1, 1),
         margins: [4.0, 4.0, 4.0, 4.0],
-        block: Some([0.5, -0.193, 0.185166667, 0.385791143]),
+        block: Some([0.5, -0.193, 0.188129333, 0.392006667]),
         handles: &HANDLES_50,
         hidden_data: &["ShapeClass", "ShapeType", "SubShapeType"],
         flip_x: Some("FlipH"),
@@ -8392,12 +8491,19 @@ pub(super) static EXTRAS: [Extra; 668] = [
         identity: (656, 18),
         align: (1, 1),
         margins: [4.0, 4.0, 4.0, 4.0],
-        block: Some([0.5, -0.01, 0.462613115, 0.020102906]),
+        block: Some([0.5, -0.231481, 0.004703233, 0.00470408]),
         handles: &HANDLES_51,
         hidden_data: &["ShapeClass", "ShapeType", "SubShapeType"],
         flip_x: Some("FlipH"),
         flip_y: None,
-        sized: None,
+        sized: Some(Sized {
+            width_row: "Depth",
+            height_row: Some("Width"),
+            size_mm: (600.0, 1500.0),
+            least_mm: (0.0, 0.0),
+            us_in: Some((24.0, 60.0)),
+            least_on_data: true,
+        }),
         measure: false,
     },
     Extra {
@@ -8440,7 +8546,7 @@ pub(super) static EXTRAS: [Extra; 668] = [
         identity: (656, 22),
         align: (1, 1),
         margins: [4.0, 4.0, 4.0, 4.0],
-        block: Some([0.5, 0.5, 2.315171452, 0.578844955]),
+        block: Some([0.5, 0.5, 2.351828333, 0.58801]),
         handles: &HANDLES_5,
         hidden_data: &["ShapeClass", "ShapeType", "SubShapeType"],
         flip_x: None,
@@ -8452,8 +8558,8 @@ pub(super) static EXTRAS: [Extra; 668] = [
         identity: (656, 23),
         align: (1, 1),
         margins: [4.0, 4.0, 4.0, 4.0],
-        block: Some([0.5, -24.713, 5.1308, 50.400857143]),
-        handles: &HANDLES_55,
+        block: Some([0.5, 0.778, 0.00051308, 0.005040086]),
+        handles: &HANDLES_266,
         hidden_data: &["ShapeClass", "ShapeType", "SubShapeType"],
         flip_x: None,
         flip_y: None,
@@ -8464,7 +8570,7 @@ pub(super) static EXTRAS: [Extra; 668] = [
         identity: (656, 24),
         align: (1, 1),
         margins: [4.0, 4.0, 4.0, 4.0],
-        block: Some([0.5, -0.01, 0.564388, 2.016034286]),
+        block: Some([0.5, -0.231481, 0.564388, 2.016034286]),
         handles: &[],
         hidden_data: &["ShapeClass", "ShapeType", "SubShapeType"],
         flip_x: Some("FlipH"),
@@ -8489,7 +8595,7 @@ pub(super) static EXTRAS: [Extra; 668] = [
         align: (1, 1),
         margins: [0.0, 0.0, 0.0, 0.0],
         block: Some([0.5, 0.25, 0.0, 0.352848333]),
-        handles: &HANDLES_73,
+        handles: &HANDLES_267,
         hidden_data: &["ShapeClass", "ShapeType", "SubShapeType", "BelongsTo"],
         flip_x: None,
         flip_y: None,
@@ -8572,7 +8678,7 @@ pub(super) static EXTRAS: [Extra; 668] = [
         identity: (657, 8),
         align: (1, 1),
         margins: [4.0, 4.0, 4.0, 4.0],
-        block: Some([0.7, 0.5, 0.185166667, 0.2315]),
+        block: Some([0.7, 0.5, 0.188129333, 0.235204]),
         handles: &HANDLES_80,
         hidden_data: &["ShapeClass", "ShapeType", "SubShapeType", "BelongsTo"],
         flip_x: None,
@@ -8584,7 +8690,7 @@ pub(super) static EXTRAS: [Extra; 668] = [
         identity: (657, 9),
         align: (1, 1),
         margins: [4.0, 4.0, 4.0, 4.0],
-        block: Some([0.7, 0.5, 0.185166667, 0.2315]),
+        block: Some([0.7, 0.5, 0.188129333, 0.235204]),
         handles: &HANDLES_80,
         hidden_data: &["ShapeClass", "ShapeType", "SubShapeType", "BelongsTo"],
         flip_x: None,
@@ -8596,7 +8702,7 @@ pub(super) static EXTRAS: [Extra; 668] = [
         identity: (657, 10),
         align: (1, 1),
         margins: [4.0, 4.0, 4.0, 4.0],
-        block: Some([0.7, 0.5, 0.185166667, 0.2315]),
+        block: Some([0.7, 0.5, 0.188129333, 0.235204]),
         handles: &HANDLES_80,
         hidden_data: &["ShapeClass", "ShapeType", "SubShapeType", "BelongsTo"],
         flip_x: None,
@@ -8608,7 +8714,7 @@ pub(super) static EXTRAS: [Extra; 668] = [
         identity: (657, 11),
         align: (1, 1),
         margins: [4.0, 4.0, 4.0, 4.0],
-        block: Some([0.7, 0.5, 0.185166667, 0.463]),
+        block: Some([0.7, 0.5, 0.188129333, 0.470408]),
         handles: &HANDLES_80,
         hidden_data: &["ShapeClass", "ShapeType", "SubShapeType", "BelongsTo"],
         flip_x: None,
@@ -9413,7 +9519,7 @@ pub(super) static EXTRAS: [Extra; 668] = [
         align: (1, 1),
         margins: [0.0, 0.0, 0.0, 0.0],
         block: Some([0.5, 0.25, 0.0, 0.352848333]),
-        handles: &HANDLES_151,
+        handles: &HANDLES_268,
         hidden_data: &["ShapeClass", "ShapeType", "SubShapeType", "BelongsTo"],
         flip_x: None,
         flip_y: None,
@@ -9472,7 +9578,7 @@ pub(super) static EXTRAS: [Extra; 668] = [
         identity: (660, 13),
         align: (1, 0),
         margins: [4.0, 4.0, 4.0, 4.0],
-        block: Some([3.961, 0.5, 6.121816393, 1.481909762]),
+        block: Some([3.961, 0.5, 6.223846667, 1.505373333]),
         handles: &HANDLES_155,
         hidden_data: &["ShapeClass", "ShapeType", "SubShapeType", "BelongsTo"],
         flip_x: None,
@@ -9484,7 +9590,7 @@ pub(super) static EXTRAS: [Extra; 668] = [
         identity: (660, 14),
         align: (1, 1),
         margins: [0.0, 0.0, 0.0, 0.0],
-        block: Some([0.5, 0.5, 3.464393443, 0.833470057]),
+        block: Some([0.5, 0.5, 3.522133333, 0.846666667]),
         handles: &HANDLES_156,
         hidden_data: &["ShapeClass", "ShapeType", "SubShapeType", "BelongsTo"],
         flip_x: None,
@@ -10216,7 +10322,7 @@ pub(super) static EXTRAS: [Extra; 668] = [
         identity: (663, 8),
         align: (1, 1),
         margins: [4.0, 4.0, 4.0, 4.0],
-        block: Some([0.5, -0.386, 0.308746171, 0.772004376]),
+        block: Some([0.5, -0.386, 0.313548889, 0.784013333]),
         handles: &HANDLES_52,
         hidden_data: &["ShapeClass", "ShapeType", "SubShapeType"],
         flip_x: Some("FlipH"),
@@ -10432,7 +10538,7 @@ pub(super) static EXTRAS: [Extra; 668] = [
         identity: (664, 4),
         align: (1, 1),
         margins: [0.0, 0.0, 0.0, 0.0],
-        block: Some([0.5, -0.232, 0.0, 0.463258206]),
+        block: Some([0.5, -0.232, 0.0, 0.470464444]),
         handles: &HANDLES_205,
         hidden_data: &["ShapeClass", "ShapeType", "SubShapeType"],
         flip_x: Some("FlipH"),
@@ -10612,7 +10718,7 @@ pub(super) static EXTRAS: [Extra; 668] = [
         identity: (664, 19),
         align: (1, 1),
         margins: [0.0, 0.0, 0.0, 0.0],
-        block: Some([0.5, -0.003, 0.0, 0.003334]),
+        block: Some([0.5, -0.003, 0.0, 0.003528483]),
         handles: &HANDLES_208,
         hidden_data: &["ShapeClass", "ShapeType", "SubShapeType"],
         flip_x: None,
@@ -10620,9 +10726,10 @@ pub(super) static EXTRAS: [Extra; 668] = [
         sized: Some(Sized {
             width_row: "Length",
             height_row: Some("Depth"),
-            size_mm: (1270.0, 1270.0),
+            size_mm: (1200.0, 1200.0),
             least_mm: (610.0, 610.0),
             us_in: Some((50.0, 50.0)),
+            least_on_data: true,
         }),
         measure: false,
     },
@@ -10631,7 +10738,7 @@ pub(super) static EXTRAS: [Extra; 668] = [
         align: (1, 1),
         margins: [4.0, 4.0, 4.0, 4.0],
         block: Some([0.5, -0.772, 0.617492341, 1.544008753]),
-        handles: &HANDLES_209,
+        handles: &HANDLES_269,
         hidden_data: &["ShapeClass", "ShapeType", "SubShapeType"],
         flip_x: None,
         flip_y: None,
@@ -11157,7 +11264,7 @@ pub(super) static MASTERS_WALLS_SHELL_STRUCTURE: [MasterSpec; 41] = [
         width: 18.0 / 25.4,
         height: 2.0 / 25.4,
         identity: (642, 19),
-        outline: Outline::Paths { paths: &looks::L_DOOR2, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_OPPOSING, text: TextBox::FULL },
         points: &POINTS_3,
         more: &MORE_WALLS_SHELL_STRUCTURE_OPPOSING,
     },
@@ -11197,7 +11304,7 @@ pub(super) static MASTERS_WALLS_SHELL_STRUCTURE: [MasterSpec; 41] = [
         width: 18.0 / 25.4,
         height: 2.0 / 25.4,
         identity: (642, 23),
-        outline: Outline::Paths { paths: &looks::L_SLIDING, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_SLIDING_GLASS, text: TextBox::FULL },
         points: &POINTS_3,
         more: &MORE_WALLS_SHELL_STRUCTURE_SLIDING_GLASS,
     },
@@ -11207,7 +11314,7 @@ pub(super) static MASTERS_WALLS_SHELL_STRUCTURE: [MasterSpec; 41] = [
         width: 18.0 / 25.4,
         height: 2.0 / 25.4,
         identity: (642, 24),
-        outline: Outline::Paths { paths: &looks::L_DOOR2, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_UNEVEN, text: TextBox::FULL },
         points: &POINTS_3,
         more: &MORE_WALLS_SHELL_STRUCTURE_UNEVEN,
     },
@@ -11237,7 +11344,7 @@ pub(super) static MASTERS_WALLS_SHELL_STRUCTURE: [MasterSpec; 41] = [
         width: 15.0 / 25.4,
         height: 2.0 / 25.4,
         identity: (642, 27),
-        outline: Outline::Paths { paths: &looks::L_SLIDING, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_GLIDER_WINDOW, text: TextBox::FULL },
         points: &POINTS_4,
         more: &MORE_WALLS_SHELL_STRUCTURE_GLIDER_WINDOW,
     },
@@ -11397,8 +11504,8 @@ pub(super) static MASTERS_BUILDING_CORE: [MasterSpec; 26] = [
     MasterSpec {
         id: "building-core.ornamental-stair",
         name: names::in_table(&NAMES, "building-core.ornamental-stair"),
-        width: 254.0 / 25.4,
-        height: 254.0 / 25.4,
+        width: 762.0 / 25.4,
+        height: 914.0 / 25.4,
         identity: (643, 2),
         outline: Outline::Paths { paths: &looks::L_ORNAMENTAL, text: TextBox::FULL },
         points: &[],
@@ -11407,8 +11514,8 @@ pub(super) static MASTERS_BUILDING_CORE: [MasterSpec; 26] = [
     MasterSpec {
         id: "building-core.scissor-staircase",
         name: names::in_table(&NAMES, "building-core.scissor-staircase"),
-        width: 914.4 / 25.4,
-        height: 19.81 / 25.4,
+        width: 1829.0 / 25.4,
+        height: 1981.0 / 25.4,
         identity: (643, 3),
         outline: Outline::Paths { paths: &looks::L_SCISSOR, text: TextBox::FULL },
         points: &[],
@@ -11417,8 +11524,8 @@ pub(super) static MASTERS_BUILDING_CORE: [MasterSpec; 26] = [
     MasterSpec {
         id: "building-core.spiral-staircase",
         name: names::in_table(&NAMES, "building-core.spiral-staircase"),
-        width: 610.0 / 25.4,
-        height: 610.0 / 25.4,
+        width: 1676.0 / 25.4,
+        height: 1676.0 / 25.4,
         identity: (643, 4),
         outline: Outline::Paths { paths: &looks::L_SPIRAL, text: TextBox::FULL },
         points: &[],
@@ -11530,7 +11637,7 @@ pub(super) static MASTERS_BUILDING_CORE: [MasterSpec; 26] = [
         width: 2709.0 / 25.4,
         height: 2489.0 / 25.4,
         identity: (643, 15),
-        outline: Outline::Paths { paths: &looks::L_ELEVATOR, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_FREIGHT_ELEVATOR, text: TextBox::FULL },
         points: &[],
         more: &MORE_BUILDING_CORE_FREIGHT_ELEVATOR,
     },
@@ -11577,8 +11684,8 @@ pub(super) static MASTERS_BUILDING_CORE: [MasterSpec; 26] = [
     MasterSpec {
         id: "building-core.multi-urinal",
         name: names::in_table(&NAMES, "building-core.multi-urinal"),
-        width: 6.1 / 25.4,
-        height: 351.0 / 25.4,
+        width: 610.0 / 25.4,
+        height: 1524.0 / 25.4,
         identity: (643, 20),
         outline: Outline::Paths { paths: &looks::L_URINALS, text: TextBox::FULL },
         points: &POINTS_8,
@@ -11620,7 +11727,7 @@ pub(super) static MASTERS_BUILDING_CORE: [MasterSpec; 26] = [
         width: 19.05 / 25.4,
         height: 19.05 / 25.4,
         identity: (643, 24),
-        outline: Outline::Paths { paths: &looks::L_COUNTER, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_COUNTER_L, text: TextBox::FULL },
         points: &[],
         more: &MORE_BUILDING_CORE_WASHROOM_COUNTER_2,
     },
@@ -11637,8 +11744,8 @@ pub(super) static MASTERS_BUILDING_CORE: [MasterSpec; 26] = [
     MasterSpec {
         id: "building-core.loading-dock",
         name: names::in_table(&NAMES, "building-core.loading-dock"),
-        width: 0.52 / 25.4,
-        height: 0.14 / 25.4,
+        width: 5182.0 / 25.4,
+        height: 1372.0 / 25.4,
         identity: (643, 26),
         outline: Outline::Paths { paths: &looks::L_DOCK, text: TextBox::FULL },
         points: &[],
@@ -11951,7 +12058,7 @@ pub(super) static MASTERS_ELECTRICAL_TELECOM: [MasterSpec; 35] = [
         id: "electrical-telecom.wire-connecter",
         name: names::in_table(&NAMES, "electrical-telecom.wire-connecter"),
         width: 30.0 / 25.4,
-        height: 5.0 / 25.4,
+        height: 5.08 / 25.4,
         identity: (644, 31),
         outline: Outline::Fixed1D { look: line_look(2, 0.24), paths: &looks::D_WIRE_CONNECTER },
         points: &[],
@@ -12006,7 +12113,7 @@ pub(super) static MASTERS_OFFICE_FURNITURE: [MasterSpec; 29] = [
         width: 11.57 / 25.4,
         height: 11.54 / 25.4,
         identity: (645, 1),
-        outline: Outline::Paths { paths: &looks::L_CORNER_SURFACE, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_SURFACE_OFFICE, text: TextBox::FULL },
         points: &POINTS_22,
         more: &MORE_OFFICE_FURNITURE_CORNER_SURFACE,
     },
@@ -12036,7 +12143,7 @@ pub(super) static MASTERS_OFFICE_FURNITURE: [MasterSpec; 29] = [
         width: 6.1 / 25.4,
         height: 6.1 / 25.4,
         identity: (645, 4),
-        outline: Outline::Paths { paths: &looks::L_CIRCLE, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_QUARTER_DISC, text: TextBox::FULL },
         points: &POINTS_23,
         more: &MORE_OFFICE_FURNITURE_ROUND_CORNER,
     },
@@ -12136,7 +12243,7 @@ pub(super) static MASTERS_OFFICE_FURNITURE: [MasterSpec; 29] = [
         width: 15.24 / 25.4,
         height: 30.48 / 25.4,
         identity: (645, 14),
-        outline: Outline::Paths { paths: &looks::L_MULTI_CHAIR_RECT, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_MEETING_BOAT, text: TextBox::FULL },
         points: &[],
         more: &MORE_OFFICE_FURNITURE_MULTI_CHAIR_BOAT_SHAPE,
     },
@@ -12146,7 +12253,7 @@ pub(super) static MASTERS_OFFICE_FURNITURE: [MasterSpec; 29] = [
         width: 15.24 / 25.4,
         height: 30.48 / 25.4,
         identity: (645, 15),
-        outline: Outline::Paths { paths: &looks::L_MULTI_CHAIR_RECT, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_MEETING_RACETRACK, text: TextBox::FULL },
         points: &[],
         more: &MORE_OFFICE_FURNITURE_MULTI_CHAIR_RACETRACK,
     },
@@ -12156,7 +12263,7 @@ pub(super) static MASTERS_OFFICE_FURNITURE: [MasterSpec; 29] = [
         width: 15.24 / 25.4,
         height: 30.48 / 25.4,
         identity: (645, 16),
-        outline: Outline::Paths { paths: &looks::L_MULTI_CHAIR_RECT, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_MEETING_RECTANGLE, text: TextBox::FULL },
         points: &[],
         more: &MORE_OFFICE_FURNITURE_MULTI_CHAIR_RECTANGLE,
     },
@@ -12196,7 +12303,7 @@ pub(super) static MASTERS_OFFICE_FURNITURE: [MasterSpec; 29] = [
         width: 7.15 / 25.4,
         height: 8.31 / 25.4,
         identity: (645, 20),
-        outline: Outline::Paths { paths: &looks::L_CHAIR, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_EXECUTIVE_CHAIR, text: TextBox::FULL },
         points: &[],
         more: &MORE_OFFICE_FURNITURE_EXECUTIVE_CHAIR,
     },
@@ -12206,7 +12313,7 @@ pub(super) static MASTERS_OFFICE_FURNITURE: [MasterSpec; 29] = [
         width: 19.07 / 25.4,
         height: 5.82 / 25.4,
         identity: (645, 21),
-        outline: Outline::Paths { paths: &looks::L_CHAIR, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_GUEST_CHAIR, text: TextBox::FULL },
         points: &[],
         more: &MORE_OFFICE_FURNITURE_GUEST_CHAIR,
     },
@@ -12216,7 +12323,7 @@ pub(super) static MASTERS_OFFICE_FURNITURE: [MasterSpec; 29] = [
         width: 6.55 / 25.4,
         height: 6.71 / 25.4,
         identity: (645, 22),
-        outline: Outline::Paths { paths: &looks::L_CHAIR, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_LOUNGE_CHAIR, text: TextBox::FULL },
         points: &[],
         more: &MORE_OFFICE_FURNITURE_LOUNGE_CHAIR,
     },
@@ -12226,7 +12333,7 @@ pub(super) static MASTERS_OFFICE_FURNITURE: [MasterSpec; 29] = [
         width: 6.67 / 25.4,
         height: 6.07 / 25.4,
         identity: (645, 23),
-        outline: Outline::Paths { paths: &looks::L_CHAIR, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_PRIVATE_CHAIR, text: TextBox::FULL },
         points: &[],
         more: &MORE_OFFICE_FURNITURE_PRIVATE_OFFICE_CHAIR,
     },
@@ -12266,7 +12373,7 @@ pub(super) static MASTERS_OFFICE_FURNITURE: [MasterSpec; 29] = [
         width: 8.89 / 25.4,
         height: 14.48 / 25.4,
         identity: (645, 27),
-        outline: Outline::Paths { paths: &looks::L_LID, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_CREDENZA, text: TextBox::FULL },
         points: &POINTS_26,
         more: &MORE_OFFICE_FURNITURE_CREDENZA,
     },
@@ -12602,7 +12709,7 @@ pub(super) static MASTERS_OFFICE_EQUIPMENT: [MasterSpec; 25] = [
         width: 16.77 / 25.4,
         height: 5.02 / 25.4,
         identity: (647, 2),
-        outline: Outline::Paths { paths: &looks::L_KEYS, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_LSX, text: TextBox::FULL },
         points: &[],
         more: &MORE_OFFICE_EQUIPMENT_LSX,
     },
@@ -12702,7 +12809,7 @@ pub(super) static MASTERS_OFFICE_EQUIPMENT: [MasterSpec; 25] = [
         width: 1.4 / 25.4,
         height: 0.91 / 25.4,
         identity: (647, 12),
-        outline: Outline::Paths { paths: &looks::L_KEYS, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_HUB, text: TextBox::FULL },
         points: &[],
         more: &MORE_OFFICE_EQUIPMENT_HUB,
     },
@@ -12722,7 +12829,7 @@ pub(super) static MASTERS_OFFICE_EQUIPMENT: [MasterSpec; 25] = [
         width: 1.86 / 25.4,
         height: 1.93 / 25.4,
         identity: (647, 14),
-        outline: Outline::Paths { paths: &looks::L_KEYS, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_TELEPHONE, text: TextBox::FULL },
         points: &[],
         more: &MORE_OFFICE_EQUIPMENT_TELEPHONE,
     },
@@ -12742,7 +12849,7 @@ pub(super) static MASTERS_OFFICE_EQUIPMENT: [MasterSpec; 25] = [
         width: 2.17 / 25.4,
         height: 5.4 / 25.4,
         identity: (647, 16),
-        outline: Outline::Paths { paths: &looks::L_SLOT, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_SHREDDER, text: TextBox::FULL },
         points: &[],
         more: &MORE_OFFICE_EQUIPMENT_DOCUMENT_SHREDDER,
     },
@@ -12762,7 +12869,7 @@ pub(super) static MASTERS_OFFICE_EQUIPMENT: [MasterSpec; 25] = [
         width: 3.66 / 25.4,
         height: 3.71 / 25.4,
         identity: (647, 18),
-        outline: Outline::Paths { paths: &looks::L_TRAY, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_PRINTER, text: TextBox::FULL },
         points: &[],
         more: &MORE_OFFICE_EQUIPMENT_PRINTER,
     },
@@ -12935,7 +13042,7 @@ pub(super) static MASTERS_CUBICLES: [MasterSpec; 16] = [
         width: 50.8 / 25.4,
         height: 50.8 / 25.4,
         identity: (648, 10),
-        outline: Outline::Paths { paths: &looks::L_CORNER_SURFACE, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_SURFACE_CUBICLES, text: TextBox::FULL },
         points: &POINTS_32,
         more: &MORE_CUBICLES_CORNER_SURFACE,
     },
@@ -12945,7 +13052,7 @@ pub(super) static MASTERS_CUBICLES: [MasterSpec; 16] = [
         width: 6.1 / 25.4,
         height: 6.1 / 25.4,
         identity: (648, 11),
-        outline: Outline::Paths { paths: &looks::L_CIRCLE, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_QUARTER_DISC, text: TextBox::FULL },
         points: &POINTS_23,
         more: &MORE_CUBICLES_ROUND_CORNER,
     },
@@ -13008,7 +13115,7 @@ pub(super) static MASTERS_FURNITURE: [MasterSpec; 33] = [
         width: 5.33 / 25.4,
         height: 5.33 / 25.4,
         identity: (649, 1),
-        outline: Outline::Paths { paths: &looks::L_CHAIR, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_CHAIR_AND_BACK, text: TextBox::FULL },
         points: &[],
         more: &MORE_FURNITURE_CHAIR,
     },
@@ -13028,7 +13135,7 @@ pub(super) static MASTERS_FURNITURE: [MasterSpec; 33] = [
         width: 7.62 / 25.4,
         height: 13.21 / 25.4,
         identity: (649, 3),
-        outline: Outline::Paths { paths: &looks::L_SOFA, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_LOVE_SEAT, text: TextBox::FULL },
         points: &[],
         more: &MORE_FURNITURE_LOVE_SEAT,
     },
@@ -13038,7 +13145,7 @@ pub(super) static MASTERS_FURNITURE: [MasterSpec; 33] = [
         width: 12.45 / 25.4,
         height: 8.64 / 25.4,
         identity: (649, 4),
-        outline: Outline::Paths { paths: &looks::L_CHAIR, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_RECLINER, text: TextBox::FULL },
         points: &[],
         more: &MORE_FURNITURE_RECLINER,
     },
@@ -13078,7 +13185,7 @@ pub(super) static MASTERS_FURNITURE: [MasterSpec; 33] = [
         width: 8.0 / 25.4,
         height: 10.0 / 25.4,
         identity: (649, 8),
-        outline: Outline::Paths { paths: &looks::L_DESK, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_DESK_PEDESTALS, text: TextBox::FULL },
         points: &[],
         more: &MORE_FURNITURE_DESK,
     },
@@ -13198,7 +13305,7 @@ pub(super) static MASTERS_FURNITURE: [MasterSpec; 33] = [
         width: 11.18 / 25.4,
         height: 14.73 / 25.4,
         identity: (649, 20),
-        outline: Outline::Paths { paths: &looks::L_LID, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_MINI_BAR, text: TextBox::FULL },
         points: &[],
         more: &MORE_FURNITURE_MINI_BAR,
     },
@@ -13208,7 +13315,7 @@ pub(super) static MASTERS_FURNITURE: [MasterSpec; 33] = [
         width: 5.59 / 25.4,
         height: 5.84 / 25.4,
         identity: (649, 21),
-        outline: Outline::Paths { paths: &looks::L_LID, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_NIGHT_STAND, text: TextBox::FULL },
         points: &[],
         more: &MORE_FURNITURE_NIGHT_STAND,
     },
@@ -13228,7 +13335,7 @@ pub(super) static MASTERS_FURNITURE: [MasterSpec; 33] = [
         width: 8.38 / 25.4,
         height: 28.96 / 25.4,
         identity: (649, 23),
-        outline: Outline::Paths { paths: &looks::L_LID, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_TV_UNIT, text: TextBox::FULL },
         points: &[],
         more: &MORE_FURNITURE_TV_UNIT,
     },
@@ -13341,7 +13448,7 @@ pub(super) static MASTERS_APPLIANCES: [MasterSpec; 21] = [
         width: 9.14 / 25.4,
         height: 6.1 / 25.4,
         identity: (650, 1),
-        outline: Outline::Paths { paths: &looks::L_DOOR_LINE, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_BUILT_IN_REFRG, text: TextBox::FULL },
         points: &[],
         more: &MORE_APPLIANCES_BUILT_IN_REFRG,
     },
@@ -13361,7 +13468,7 @@ pub(super) static MASTERS_APPLIANCES: [MasterSpec; 21] = [
         width: 9.91 / 25.4,
         height: 5.84 / 25.4,
         identity: (650, 3),
-        outline: Outline::Paths { paths: &looks::L_LID, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_FOOD_COOLER, text: TextBox::FULL },
         points: &[],
         more: &MORE_APPLIANCES_FOOD_COOLER,
     },
@@ -13371,7 +13478,7 @@ pub(super) static MASTERS_APPLIANCES: [MasterSpec; 21] = [
         width: 6.1 / 25.4,
         height: 6.1 / 25.4,
         identity: (650, 4),
-        outline: Outline::Paths { paths: &looks::L_DOOR_LINE, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_REFRIGERATOR, text: TextBox::FULL },
         points: &[],
         more: &MORE_APPLIANCES_REFRIGERATOR,
     },
@@ -13391,7 +13498,7 @@ pub(super) static MASTERS_APPLIANCES: [MasterSpec; 21] = [
         width: 7.62 / 25.4,
         height: 6.1 / 25.4,
         identity: (650, 6),
-        outline: Outline::Paths { paths: &looks::L_DOOR_LINE, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_BUILT_IN_OVEN, text: TextBox::FULL },
         points: &[],
         more: &MORE_APPLIANCES_BUILT_IN_OVEN,
     },
@@ -13431,7 +13538,7 @@ pub(super) static MASTERS_APPLIANCES: [MasterSpec; 21] = [
         width: 6.1 / 25.4,
         height: 6.1 / 25.4,
         identity: (650, 10),
-        outline: Outline::Paths { paths: &looks::L_DOOR_LINE, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_DISHWASHER_RACKS, text: TextBox::FULL },
         points: &[],
         more: &MORE_APPLIANCES_DISHWASHER,
     },
@@ -13441,7 +13548,7 @@ pub(super) static MASTERS_APPLIANCES: [MasterSpec; 21] = [
         width: 6.1 / 25.4,
         height: 3.81 / 25.4,
         identity: (650, 11),
-        outline: Outline::Paths { paths: &looks::L_DOOR_LINE, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_TRASH_RAM, text: TextBox::FULL },
         points: &[],
         more: &MORE_APPLIANCES_TRASH_COMPACTOR,
     },
@@ -13481,7 +13588,7 @@ pub(super) static MASTERS_APPLIANCES: [MasterSpec; 21] = [
         width: 3.99 / 25.4,
         height: 2.21 / 25.4,
         identity: (650, 15),
-        outline: Outline::Paths { paths: &looks::L_PLAIN, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_MEDIA_PLAYER, text: TextBox::FULL },
         points: &POINTS_27,
         more: &MORE_APPLIANCES_MEDIA_PLAYER,
     },
@@ -13511,7 +13618,7 @@ pub(super) static MASTERS_APPLIANCES: [MasterSpec; 21] = [
         width: 2.18 / 25.4,
         height: 3.0 / 25.4,
         identity: (650, 18),
-        outline: Outline::Paths { paths: &looks::L_PLAIN, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_TOWER_SPEAKER, text: TextBox::FULL },
         points: &POINTS_27,
         more: &MORE_APPLIANCES_TOWER_SPEAKER,
     },
@@ -13521,7 +13628,7 @@ pub(super) static MASTERS_APPLIANCES: [MasterSpec; 21] = [
         width: 8.84 / 25.4,
         height: 5.71 / 25.4,
         identity: (650, 19),
-        outline: Outline::Paths { paths: &looks::L_PANEL, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_VENDING_MACHINE, text: TextBox::FULL },
         points: &[],
         more: &MORE_APPLIANCES_VENDING_MACHINE,
     },
@@ -13564,7 +13671,7 @@ pub(super) static MASTERS_BATH_KITCHEN: [MasterSpec; 27] = [
         width: 6.1 / 25.4,
         height: 5.33 / 25.4,
         identity: (651, 2),
-        outline: Outline::Paths { paths: &looks::L_BASIN, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_PEDESTAL_SINK, text: TextBox::FULL },
         points: &[],
         more: &MORE_BATH_KITCHEN_PEDESTAL_SINK_1,
     },
@@ -13624,7 +13731,7 @@ pub(super) static MASTERS_BATH_KITCHEN: [MasterSpec; 27] = [
         width: 4.83 / 25.4,
         height: 3.81 / 25.4,
         identity: (651, 8),
-        outline: Outline::Paths { paths: &looks::L_BASIN, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_WALL_HUNG_SINK, text: TextBox::FULL },
         points: &POINTS_35,
         more: &MORE_BATH_KITCHEN_WALL_HUNG_SINK_1,
     },
@@ -13634,7 +13741,7 @@ pub(super) static MASTERS_BATH_KITCHEN: [MasterSpec; 27] = [
         width: 3.81 / 25.4,
         height: 3.81 / 25.4,
         identity: (651, 9),
-        outline: Outline::Paths { paths: &looks::L_BASIN, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_WALL_HUNG_SINK, text: TextBox::FULL },
         points: &POINTS_35,
         more: &MORE_BATH_KITCHEN_WALL_HUNG_SINK_2,
     },
@@ -13857,7 +13964,7 @@ pub(super) static MASTERS_CABINETS: [MasterSpec; 25] = [
         width: 9.14 / 25.4,
         height: 9.14 / 25.4,
         identity: (652, 4),
-        outline: Outline::Paths { paths: &looks::L_CAB_CORNER, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_CAB_CORNER_CUT, text: TextBox::FULL },
         points: &POINTS_43,
         more: &MORE_CABINETS_BASE_CORNER,
     },
@@ -13907,7 +14014,7 @@ pub(super) static MASTERS_CABINETS: [MasterSpec; 25] = [
         width: 6.1 / 25.4,
         height: 3.05 / 25.4,
         identity: (652, 9),
-        outline: Outline::Paths { paths: &looks::L_CAB_END_SHELF, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_PENINSULA_END_SHELF, text: TextBox::FULL },
         points: &POINTS_36,
         more: &MORE_CABINETS_PENINSULA_END_SHELF,
     },
@@ -13917,7 +14024,7 @@ pub(super) static MASTERS_CABINETS: [MasterSpec; 25] = [
         width: 3.05 / 25.4,
         height: 3.05 / 25.4,
         identity: (652, 10),
-        outline: Outline::Paths { paths: &looks::L_CAB_WALL, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_WALL_CABINET, text: TextBox::FULL },
         points: &POINTS_45,
         more: &MORE_CABINETS_WALL_1,
     },
@@ -13927,7 +14034,7 @@ pub(super) static MASTERS_CABINETS: [MasterSpec; 25] = [
         width: 3.05 / 25.4,
         height: 7.62 / 25.4,
         identity: (652, 11),
-        outline: Outline::Paths { paths: &looks::L_CAB_WALL, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_WALL_CABINET, text: TextBox::FULL },
         points: &POINTS_45,
         more: &MORE_CABINETS_WALL_2,
     },
@@ -13937,7 +14044,7 @@ pub(super) static MASTERS_CABINETS: [MasterSpec; 25] = [
         width: 3.3 / 25.4,
         height: 3.3 / 25.4,
         identity: (652, 12),
-        outline: Outline::Paths { paths: &looks::L_CAB_ANGLE, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_WALL_ANGLE, text: TextBox::FULL },
         points: &POINTS_44,
         more: &MORE_CABINETS_WALL_ANGLE_CABINET,
     },
@@ -13947,7 +14054,7 @@ pub(super) static MASTERS_CABINETS: [MasterSpec; 25] = [
         width: 3.81 / 25.4,
         height: 6.1 / 25.4,
         identity: (652, 13),
-        outline: Outline::Paths { paths: &looks::L_CAB_BLIND, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_WALL_BLIND, text: TextBox::FULL },
         points: &POINTS_46,
         more: &MORE_CABINETS_WALL_BLIND_CORNER_1,
     },
@@ -13957,7 +14064,7 @@ pub(super) static MASTERS_CABINETS: [MasterSpec; 25] = [
         width: 3.81 / 25.4,
         height: 9.14 / 25.4,
         identity: (652, 14),
-        outline: Outline::Paths { paths: &looks::L_CAB_BLIND, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_WALL_BLIND, text: TextBox::FULL },
         points: &POINTS_47,
         more: &MORE_CABINETS_WALL_BLIND_CORNER_2,
     },
@@ -13967,7 +14074,7 @@ pub(super) static MASTERS_CABINETS: [MasterSpec; 25] = [
         width: 6.1 / 25.4,
         height: 3.81 / 25.4,
         identity: (652, 15),
-        outline: Outline::Paths { paths: &looks::L_CAB_BLIND, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_WALL_BLIND, text: TextBox::FULL },
         points: &POINTS_48,
         more: &MORE_CABINETS_WALL_BLIND_PENINSULA,
     },
@@ -13977,7 +14084,7 @@ pub(super) static MASTERS_CABINETS: [MasterSpec; 25] = [
         width: 6.1 / 25.4,
         height: 6.1 / 25.4,
         identity: (652, 16),
-        outline: Outline::Paths { paths: &looks::L_CAB_CORNER, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_WALL_CORNER_CUT, text: TextBox::FULL },
         points: &POINTS_49,
         more: &MORE_CABINETS_WALL_CORNER,
     },
@@ -13987,7 +14094,7 @@ pub(super) static MASTERS_CABINETS: [MasterSpec; 25] = [
         width: 3.05 / 25.4,
         height: 1.5 / 25.4,
         identity: (652, 17),
-        outline: Outline::Paths { paths: &looks::L_CAB_END_SHELF, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_WALL_END_SHELF, text: TextBox::FULL },
         points: &POINTS_50,
         more: &MORE_CABINETS_WALL_END_SHELF,
     },
@@ -13997,7 +14104,7 @@ pub(super) static MASTERS_CABINETS: [MasterSpec; 25] = [
         width: 3.05 / 25.4,
         height: 4.57 / 25.4,
         identity: (652, 18),
-        outline: Outline::Paths { paths: &looks::L_CAB_PENINSULA, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_WALL_PENINSULA_TALL, text: TextBox::FULL },
         points: &POINTS_45,
         more: &MORE_CABINETS_WALL_PENINSULA_1,
     },
@@ -14007,7 +14114,7 @@ pub(super) static MASTERS_CABINETS: [MasterSpec; 25] = [
         width: 3.05 / 25.4,
         height: 6.1 / 25.4,
         identity: (652, 19),
-        outline: Outline::Paths { paths: &looks::L_CAB_PENINSULA, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_WALL_PENINSULA_TALL, text: TextBox::FULL },
         points: &POINTS_45,
         more: &MORE_CABINETS_WALL_PENINSULA_2,
     },
@@ -14047,7 +14154,7 @@ pub(super) static MASTERS_CABINETS: [MasterSpec; 25] = [
         width: 3.05 / 25.4,
         height: 3.05 / 25.4,
         identity: (652, 23),
-        outline: Outline::Paths { paths: &looks::L_CAB_END_ANGLE, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_TRACK_BEVEL_SLOTS, text: TextBox::FULL },
         points: &POINTS_8,
         more: &MORE_CABINETS_TRACK_END_BEVEL,
     },
@@ -14573,7 +14680,7 @@ pub(super) static MASTERS_CRIME_SCENE_INDOOR: [MasterSpec; 58] = [
         width: 30.96 / 25.4,
         height: 24.34 / 25.4,
         identity: (654, 10),
-        outline: Outline::Paths { paths: &looks::L_CHAIR, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_CHAIR_AND_BACK, text: TextBox::FULL },
         points: &[],
         more: &MORE_CRIME_SCENE_INDOOR_CHAIR,
     },
@@ -14603,7 +14710,7 @@ pub(super) static MASTERS_CRIME_SCENE_INDOOR: [MasterSpec; 58] = [
         width: 15.1 / 25.4,
         height: 20.31 / 25.4,
         identity: (654, 13),
-        outline: Outline::Paths { paths: &looks::L_DESK, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_DESK_PEDESTALS, text: TextBox::FULL },
         points: &[],
         more: &MORE_CRIME_SCENE_INDOOR_DESK,
     },
@@ -14673,7 +14780,7 @@ pub(super) static MASTERS_CRIME_SCENE_INDOOR: [MasterSpec; 58] = [
         width: 15.88 / 25.4,
         height: 27.52 / 25.4,
         identity: (654, 20),
-        outline: Outline::Paths { paths: &looks::L_SOFA, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_LOVE_SEAT, text: TextBox::FULL },
         points: &[],
         more: &MORE_CRIME_SCENE_INDOOR_LOVE_SEAT,
     },
@@ -14683,7 +14790,7 @@ pub(super) static MASTERS_CRIME_SCENE_INDOOR: [MasterSpec; 58] = [
         width: 11.46 / 25.4,
         height: 11.98 / 25.4,
         identity: (654, 21),
-        outline: Outline::Paths { paths: &looks::L_LID, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_NIGHT_STAND, text: TextBox::FULL },
         points: &[],
         more: &MORE_CRIME_SCENE_INDOOR_NIGHT_STAND,
     },
@@ -14733,7 +14840,7 @@ pub(super) static MASTERS_CRIME_SCENE_INDOOR: [MasterSpec; 58] = [
         width: 25.93 / 25.4,
         height: 17.99 / 25.4,
         identity: (654, 26),
-        outline: Outline::Paths { paths: &looks::L_CHAIR, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_RECLINER, text: TextBox::FULL },
         points: &[],
         more: &MORE_CRIME_SCENE_INDOOR_RECLINER,
     },
@@ -14803,7 +14910,7 @@ pub(super) static MASTERS_CRIME_SCENE_INDOOR: [MasterSpec; 58] = [
         width: 17.19 / 25.4,
         height: 59.37 / 25.4,
         identity: (654, 33),
-        outline: Outline::Paths { paths: &looks::L_LID, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_TV_UNIT, text: TextBox::FULL },
         points: &[],
         more: &MORE_CRIME_SCENE_INDOOR_TV_UNIT,
     },
@@ -14863,7 +14970,7 @@ pub(super) static MASTERS_CRIME_SCENE_INDOOR: [MasterSpec; 58] = [
         width: 12.5 / 25.4,
         height: 10.94 / 25.4,
         identity: (654, 39),
-        outline: Outline::Paths { paths: &looks::L_BASIN, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_PEDESTAL_SINK, text: TextBox::FULL },
         points: &[],
         more: &MORE_CRIME_SCENE_INDOOR_PEDESTAL_SINK_1,
     },
@@ -15086,7 +15193,7 @@ pub(super) static MASTERS_CRIME_SCENE_OUTDOOR: [MasterSpec; 28] = [
         width: 18.5 / 25.4,
         height: 6.7 / 25.4,
         identity: (655, 3),
-        outline: Outline::Paths { paths: &looks::L_CAR_SIDE, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_CAR_MINI_PICKUP, text: TextBox::FULL },
         points: &POINTS_60,
         more: &MORE_CRIME_SCENE_OUTDOOR_MINI_PICKUP,
     },
@@ -15096,7 +15203,7 @@ pub(super) static MASTERS_CRIME_SCENE_OUTDOOR: [MasterSpec; 28] = [
         width: 18.82 / 25.4,
         height: 7.65 / 25.4,
         identity: (655, 4),
-        outline: Outline::Paths { paths: &looks::L_CAR_SIDE, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_CAR_MINI_VAN, text: TextBox::FULL },
         points: &POINTS_61,
         more: &MORE_CRIME_SCENE_OUTDOOR_MINI_VAN,
     },
@@ -15116,7 +15223,7 @@ pub(super) static MASTERS_CRIME_SCENE_OUTDOOR: [MasterSpec; 28] = [
         width: 21.27 / 25.4,
         height: 6.35 / 25.4,
         identity: (655, 6),
-        outline: Outline::Paths { paths: &looks::L_CAR_SIDE, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_CAR_POLICE_CAR, text: TextBox::FULL },
         points: &POINTS_62,
         more: &MORE_CRIME_SCENE_OUTDOOR_POLICE_CAR,
     },
@@ -15136,7 +15243,7 @@ pub(super) static MASTERS_CRIME_SCENE_OUTDOOR: [MasterSpec; 28] = [
         width: 18.5 / 25.4,
         height: 7.02 / 25.4,
         identity: (655, 8),
-        outline: Outline::Paths { paths: &looks::L_CAR_SIDE, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_CAR_SPORT_UTILITY_VEHICLE, text: TextBox::FULL },
         points: &POINTS_64,
         more: &MORE_CRIME_SCENE_OUTDOOR_SPORT_UTILITY_VEHICLE,
     },
@@ -15216,7 +15323,7 @@ pub(super) static MASTERS_CRIME_SCENE_OUTDOOR: [MasterSpec; 28] = [
         width: 10.21 / 25.4,
         height: 0.64 / 25.4,
         identity: (655, 16),
-        outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::D_LINE_MID },
+        outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::D_FENCE_CHAIN_LINK },
         points: &POINTS_7,
         more: &MORE_CRIME_SCENE_OUTDOOR_CHAIN_LINK_FENCE,
     },
@@ -15236,7 +15343,7 @@ pub(super) static MASTERS_CRIME_SCENE_OUTDOOR: [MasterSpec; 28] = [
         width: 3.81 / 25.4,
         height: 3.81 / 25.4,
         identity: (655, 18),
-        outline: Outline::Paths { paths: &looks::L_PLANT_LEAF, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_PLANT_POTTED, text: TextBox::FULL },
         points: &[],
         more: &MORE_CRIME_SCENE_OUTDOOR_POTTED_PLANT,
     },
@@ -15256,7 +15363,7 @@ pub(super) static MASTERS_CRIME_SCENE_OUTDOOR: [MasterSpec; 28] = [
         width: 10.16 / 25.4,
         height: 0.64 / 25.4,
         identity: (655, 20),
-        outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::D_LINE_MID },
+        outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::D_FENCE_WOOD },
         points: &POINTS_7,
         more: &MORE_CRIME_SCENE_OUTDOOR_WOOD_FENCE,
     },
@@ -15356,8 +15463,8 @@ pub(super) static MASTERS_BUILDING_CORE_CLASSIC: [MasterSpec; 25] = [
     MasterSpec {
         id: "building-core-classic.ornamental-stair",
         name: names::in_table(&NAMES, "building-core-classic.ornamental-stair"),
-        width: 254.0 / 25.4,
-        height: 254.0 / 25.4,
+        width: 800.0 / 25.4,
+        height: 1000.0 / 25.4,
         identity: (656, 2),
         outline: Outline::Paths { paths: &looks::L_ORNAMENTAL, text: TextBox::FULL },
         points: &[],
@@ -15366,8 +15473,8 @@ pub(super) static MASTERS_BUILDING_CORE_CLASSIC: [MasterSpec; 25] = [
     MasterSpec {
         id: "building-core-classic.scissor-staircase",
         name: names::in_table(&NAMES, "building-core-classic.scissor-staircase"),
-        width: 500.0 / 25.4,
-        height: 22.0 / 25.4,
+        width: 1800.0 / 25.4,
+        height: 2200.0 / 25.4,
         identity: (656, 3),
         outline: Outline::Paths { paths: &looks::L_SCISSOR, text: TextBox::FULL },
         points: &[],
@@ -15376,8 +15483,8 @@ pub(super) static MASTERS_BUILDING_CORE_CLASSIC: [MasterSpec; 25] = [
     MasterSpec {
         id: "building-core-classic.spiral-staircase",
         name: names::in_table(&NAMES, "building-core-classic.spiral-staircase"),
-        width: 610.0 / 25.4,
-        height: 610.0 / 25.4,
+        width: 1600.0 / 25.4,
+        height: 1600.0 / 25.4,
         identity: (656, 4),
         outline: Outline::Paths { paths: &looks::L_SPIRAL, text: TextBox::FULL },
         points: &[],
@@ -15406,8 +15513,8 @@ pub(super) static MASTERS_BUILDING_CORE_CLASSIC: [MasterSpec; 25] = [
     MasterSpec {
         id: "building-core-classic.straight-staircase",
         name: names::in_table(&NAMES, "building-core-classic.straight-staircase"),
-        width: 2388.0 / 25.4,
-        height: 914.0 / 25.4,
+        width: 2000.0 / 25.4,
+        height: 1000.0 / 25.4,
         identity: (656, 7),
         outline: Outline::Paths { paths: &looks::L_STAIRS, text: TextBox::FULL },
         points: &[],
@@ -15446,8 +15553,8 @@ pub(super) static MASTERS_BUILDING_CORE_CLASSIC: [MasterSpec; 25] = [
     MasterSpec {
         id: "building-core-classic.ramp",
         name: names::in_table(&NAMES, "building-core-classic.ramp"),
-        width: 60.96 / 25.4,
-        height: 10.16 / 25.4,
+        width: 60.0 / 25.4,
+        height: 10.0 / 25.4,
         identity: (656, 11),
         outline: Outline::Paths { paths: &looks::L_RAMP, text: TextBox::FULL },
         points: &[],
@@ -15479,7 +15586,7 @@ pub(super) static MASTERS_BUILDING_CORE_CLASSIC: [MasterSpec; 25] = [
         width: 2600.0 / 25.4,
         height: 2300.0 / 25.4,
         identity: (656, 14),
-        outline: Outline::Paths { paths: &looks::L_ELEVATOR, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_FREIGHT_ELEVATOR, text: TextBox::FULL },
         points: &[],
         more: &MORE_BUILDING_CORE_CLASSIC_FREIGHT_ELEVATOR,
     },
@@ -15506,8 +15613,8 @@ pub(super) static MASTERS_BUILDING_CORE_CLASSIC: [MasterSpec; 25] = [
     MasterSpec {
         id: "building-core-classic.multi-stall",
         name: names::in_table(&NAMES, "building-core-classic.multi-stall"),
-        width: 15.24 / 25.4,
-        height: 18.29 / 25.4,
+        width: 15.0 / 25.4,
+        height: 18.0 / 25.4,
         identity: (656, 17),
         outline: Outline::Paths { paths: &looks::L_STALLS, text: TextBox::FULL },
         points: &[],
@@ -15516,8 +15623,8 @@ pub(super) static MASTERS_BUILDING_CORE_CLASSIC: [MasterSpec; 25] = [
     MasterSpec {
         id: "building-core-classic.multi-urinal",
         name: names::in_table(&NAMES, "building-core-classic.multi-urinal"),
-        width: 6.1 / 25.4,
-        height: 351.0 / 25.4,
+        width: 600.0 / 25.4,
+        height: 1500.0 / 25.4,
         identity: (656, 18),
         outline: Outline::Paths { paths: &looks::L_URINALS, text: TextBox::FULL },
         points: &POINTS_8,
@@ -15549,15 +15656,15 @@ pub(super) static MASTERS_BUILDING_CORE_CLASSIC: [MasterSpec; 25] = [
         width: 20.0 / 25.4,
         height: 20.0 / 25.4,
         identity: (656, 21),
-        outline: Outline::Paths { paths: &looks::L_COUNTER, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_COUNTER_L, text: TextBox::FULL },
         points: &[],
         more: &MORE_BUILDING_CORE_CLASSIC_WASHROOM_COUNTER_2,
     },
     MasterSpec {
         id: "building-core-classic.chute",
         name: names::in_table(&NAMES, "building-core-classic.chute"),
-        width: 12.19 / 25.4,
-        height: 12.19 / 25.4,
+        width: 12.0 / 25.4,
+        height: 12.0 / 25.4,
         identity: (656, 22),
         outline: Outline::Paths { paths: &looks::L_CHUTE, text: TextBox::FULL },
         points: &[],
@@ -15566,8 +15673,8 @@ pub(super) static MASTERS_BUILDING_CORE_CLASSIC: [MasterSpec; 25] = [
     MasterSpec {
         id: "building-core-classic.loading-dock",
         name: names::in_table(&NAMES, "building-core-classic.loading-dock"),
-        width: 0.55 / 25.4,
-        height: 0.14 / 25.4,
+        width: 5500.0 / 25.4,
+        height: 1400.0 / 25.4,
         identity: (656, 23),
         outline: Outline::Paths { paths: &looks::L_DOCK, text: TextBox::FULL },
         points: &[],
@@ -15579,7 +15686,7 @@ pub(super) static MASTERS_BUILDING_CORE_CLASSIC: [MasterSpec; 25] = [
         width: 5.0 / 25.4,
         height: 3.5 / 25.4,
         identity: (656, 24),
-        outline: Outline::Paths { paths: &looks::L_URINALS, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_URINAL, text: TextBox::FULL },
         points: &POINTS_63,
         more: &MORE_BUILDING_CORE_CLASSIC_URINAL,
     },
@@ -15589,7 +15696,7 @@ pub(super) static MASTERS_BUILDING_CORE_CLASSIC: [MasterSpec; 25] = [
         width: 15.0 / 25.4,
         height: 9.0 / 25.4,
         identity: (656, 25),
-        outline: Outline::Paths { paths: &looks::L_STALLS, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_TOILET_STALL, text: TextBox::FULL },
         points: &[],
         more: &MORE_BUILDING_CORE_CLASSIC_TOILET_STALL,
     },
@@ -15602,7 +15709,7 @@ pub(super) static MASTERS_OFFICE_FURNITURE_CLASSIC: [MasterSpec; 35] = [
         width: 12.0 / 25.4,
         height: 12.0 / 25.4,
         identity: (657, 1),
-        outline: Outline::Paths { paths: &looks::L_CORNER_SURFACE, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_SURFACE_OFFICE_CLASSIC, text: TextBox::FULL },
         points: &POINTS_22,
         more: &MORE_OFFICE_FURNITURE_CLASSIC_CORNER_SURFACE,
     },
@@ -15612,7 +15719,7 @@ pub(super) static MASTERS_OFFICE_FURNITURE_CLASSIC: [MasterSpec; 35] = [
         width: 6.1 / 25.4,
         height: 6.1 / 25.4,
         identity: (657, 2),
-        outline: Outline::Paths { paths: &looks::L_CIRCLE, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_QUARTER_DISC, text: TextBox::FULL },
         points: &POINTS_23,
         more: &MORE_OFFICE_FURNITURE_CLASSIC_ROUND_CORNER,
     },
@@ -15669,38 +15776,38 @@ pub(super) static MASTERS_OFFICE_FURNITURE_CLASSIC: [MasterSpec; 35] = [
     MasterSpec {
         id: "office-furniture-classic.multi-chair-boat-shape",
         name: names::in_table(&NAMES, "office-furniture-classic.multi-chair-boat-shape"),
-        width: 15.24 / 25.4,
-        height: 30.48 / 25.4,
+        width: 15.0 / 25.4,
+        height: 30.0 / 25.4,
         identity: (657, 8),
-        outline: Outline::Paths { paths: &looks::L_MULTI_CHAIR_RECT, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_MEETING_BOAT, text: TextBox::FULL },
         points: &[],
         more: &MORE_OFFICE_FURNITURE_CLASSIC_MULTI_CHAIR_BOAT_SHAPE,
     },
     MasterSpec {
         id: "office-furniture-classic.multi-chair-racetrack",
         name: names::in_table(&NAMES, "office-furniture-classic.multi-chair-racetrack"),
-        width: 15.24 / 25.4,
-        height: 30.48 / 25.4,
+        width: 15.0 / 25.4,
+        height: 30.0 / 25.4,
         identity: (657, 9),
-        outline: Outline::Paths { paths: &looks::L_MULTI_CHAIR_RECT, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_MEETING_RACETRACK, text: TextBox::FULL },
         points: &[],
         more: &MORE_OFFICE_FURNITURE_CLASSIC_MULTI_CHAIR_RACETRACK,
     },
     MasterSpec {
         id: "office-furniture-classic.multi-chair-rectangle",
         name: names::in_table(&NAMES, "office-furniture-classic.multi-chair-rectangle"),
-        width: 15.24 / 25.4,
-        height: 30.48 / 25.4,
+        width: 15.0 / 25.4,
+        height: 30.0 / 25.4,
         identity: (657, 10),
-        outline: Outline::Paths { paths: &looks::L_MULTI_CHAIR_RECT, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_MEETING_RECTANGLE, text: TextBox::FULL },
         points: &[],
         more: &MORE_OFFICE_FURNITURE_CLASSIC_MULTI_CHAIR_RECTANGLE,
     },
     MasterSpec {
         id: "office-furniture-classic.multi-chair-round-table",
         name: names::in_table(&NAMES, "office-furniture-classic.multi-chair-round-table"),
-        width: 15.24 / 25.4,
-        height: 15.24 / 25.4,
+        width: 15.0 / 25.4,
+        height: 15.0 / 25.4,
         identity: (657, 11),
         outline: Outline::Paths { paths: &looks::L_MULTI_CHAIR_ROUND, text: TextBox::FULL },
         points: &[],
@@ -15762,7 +15869,7 @@ pub(super) static MASTERS_OFFICE_FURNITURE_CLASSIC: [MasterSpec; 35] = [
         width: 8.0 / 25.4,
         height: 16.0 / 25.4,
         identity: (657, 17),
-        outline: Outline::Paths { paths: &looks::L_DESK, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_DESK_CLASSIC, text: TextBox::FULL },
         points: &POINTS_69,
         more: &MORE_OFFICE_FURNITURE_CLASSIC_DESK,
     },
@@ -15772,7 +15879,7 @@ pub(super) static MASTERS_OFFICE_FURNITURE_CLASSIC: [MasterSpec; 35] = [
         width: 7.0 / 25.4,
         height: 4.0 / 25.4,
         identity: (657, 18),
-        outline: Outline::Paths { paths: &looks::L_PLAIN, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_FILE_CLASSIC, text: TextBox::FULL },
         points: &POINTS_63,
         more: &MORE_OFFICE_FURNITURE_CLASSIC_FILE,
     },
@@ -15782,7 +15889,7 @@ pub(super) static MASTERS_OFFICE_FURNITURE_CLASSIC: [MasterSpec; 35] = [
         width: 4.0 / 25.4,
         height: 12.0 / 25.4,
         identity: (657, 19),
-        outline: Outline::Paths { paths: &looks::L_PLAIN, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_LATERAL_FILE_CLASSIC, text: TextBox::FULL },
         points: &POINTS_63,
         more: &MORE_OFFICE_FURNITURE_CLASSIC_LATERAL_FILE,
     },
@@ -15792,7 +15899,7 @@ pub(super) static MASTERS_OFFICE_FURNITURE_CLASSIC: [MasterSpec; 35] = [
         width: 3.0 / 25.4,
         height: 10.0 / 25.4,
         identity: (657, 20),
-        outline: Outline::Paths { paths: &looks::L_PLAIN, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_BOOKSHELF_CLASSIC, text: TextBox::FULL },
         points: &POINTS_63,
         more: &MORE_OFFICE_FURNITURE_CLASSIC_BOOKSHELF,
     },
@@ -15812,7 +15919,7 @@ pub(super) static MASTERS_OFFICE_FURNITURE_CLASSIC: [MasterSpec; 35] = [
         width: 9.0 / 25.4,
         height: 12.0 / 25.4,
         identity: (657, 22),
-        outline: Outline::Paths { paths: &looks::L_PLAIN, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_FLAT_FILE_CLASSIC, text: TextBox::FULL },
         points: &POINTS_63,
         more: &MORE_OFFICE_FURNITURE_CLASSIC_FLAT_FILE,
     },
@@ -15822,7 +15929,7 @@ pub(super) static MASTERS_OFFICE_FURNITURE_CLASSIC: [MasterSpec; 35] = [
         width: 8.0 / 25.4,
         height: 8.0 / 25.4,
         identity: (657, 23),
-        outline: Outline::Paths { paths: &looks::L_PLAIN, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_SWIVEL_TILT_CHAIR_CLASSIC, text: TextBox::FULL },
         points: &[],
         more: &MORE_OFFICE_FURNITURE_CLASSIC_SWIVEL_TILT_CHAIR,
     },
@@ -15832,7 +15939,7 @@ pub(super) static MASTERS_OFFICE_FURNITURE_CLASSIC: [MasterSpec; 35] = [
         width: 8.0 / 25.4,
         height: 16.0 / 25.4,
         identity: (657, 24),
-        outline: Outline::Paths { paths: &looks::L_PLAIN, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_TWO_SEAT_SOFA_CLASSIC, text: TextBox::FULL },
         points: &[],
         more: &MORE_OFFICE_FURNITURE_CLASSIC_2_SEAT_SOFA,
     },
@@ -15852,7 +15959,7 @@ pub(super) static MASTERS_OFFICE_FURNITURE_CLASSIC: [MasterSpec; 35] = [
         width: 5.0 / 25.4,
         height: 5.0 / 25.4,
         identity: (657, 26),
-        outline: Outline::Paths { paths: &looks::L_PLAIN, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_HIGH_STOOL_CLASSIC, text: TextBox::FULL },
         points: &[],
         more: &MORE_OFFICE_FURNITURE_CLASSIC_HIGH_STOOL,
     },
@@ -15862,7 +15969,7 @@ pub(super) static MASTERS_OFFICE_FURNITURE_CLASSIC: [MasterSpec; 35] = [
         width: 5.0 / 25.4,
         height: 5.0 / 25.4,
         identity: (657, 27),
-        outline: Outline::Paths { paths: &looks::L_PLAIN, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_SIDE_CHAIR_CLASSIC, text: TextBox::FULL },
         points: &[],
         more: &MORE_OFFICE_FURNITURE_CLASSIC_SIDE_CHAIR_W_O_ARMS,
     },
@@ -15872,7 +15979,7 @@ pub(super) static MASTERS_OFFICE_FURNITURE_CLASSIC: [MasterSpec; 35] = [
         width: 5.0 / 25.4,
         height: 5.0 / 25.4,
         identity: (657, 28),
-        outline: Outline::Paths { paths: &looks::L_PLAIN, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_SIDE_CHAIR_ARMS_CLASSIC, text: TextBox::FULL },
         points: &[],
         more: &MORE_OFFICE_FURNITURE_CLASSIC_SIDE_CHAIR_WITH_ARMS,
     },
@@ -15882,7 +15989,7 @@ pub(super) static MASTERS_OFFICE_FURNITURE_CLASSIC: [MasterSpec; 35] = [
         width: 9.0 / 25.4,
         height: 8.0 / 25.4,
         identity: (657, 29),
-        outline: Outline::Paths { paths: &looks::L_PLAIN, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_SEAT_MODULE_CLASSIC, text: TextBox::FULL },
         points: &POINTS_41,
         more: &MORE_OFFICE_FURNITURE_CLASSIC_SEAT_MODULE,
     },
@@ -15892,7 +15999,7 @@ pub(super) static MASTERS_OFFICE_FURNITURE_CLASSIC: [MasterSpec; 35] = [
         width: 9.0 / 25.4,
         height: 9.0 / 25.4,
         identity: (657, 30),
-        outline: Outline::Paths { paths: &looks::L_PLAIN, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_SEAT_MODULE_ONE_ARM_CLASSIC, text: TextBox::FULL },
         points: &POINTS_41,
         more: &MORE_OFFICE_FURNITURE_CLASSIC_1_ARM_SEAT_MODULE,
     },
@@ -15902,7 +16009,7 @@ pub(super) static MASTERS_OFFICE_FURNITURE_CLASSIC: [MasterSpec; 35] = [
         width: 9.0 / 25.4,
         height: 10.0 / 25.4,
         identity: (657, 31),
-        outline: Outline::Paths { paths: &looks::L_PLAIN, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_SEAT_MODULE_TWO_ARM_CLASSIC, text: TextBox::FULL },
         points: &POINTS_41,
         more: &MORE_OFFICE_FURNITURE_CLASSIC_2_ARM_SEAT_MODULE,
     },
@@ -15912,7 +16019,7 @@ pub(super) static MASTERS_OFFICE_FURNITURE_CLASSIC: [MasterSpec; 35] = [
         width: 9.0 / 25.4,
         height: 9.0 / 25.4,
         identity: (657, 32),
-        outline: Outline::Paths { paths: &looks::L_PLAIN, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_TABLE_90_CLASSIC, text: TextBox::FULL },
         points: &POINTS_70,
         more: &MORE_OFFICE_FURNITURE_CLASSIC_90_DEG_TABLE,
     },
@@ -15922,7 +16029,7 @@ pub(super) static MASTERS_OFFICE_FURNITURE_CLASSIC: [MasterSpec; 35] = [
         width: 6.0 / 25.4,
         height: 9.0 / 25.4,
         identity: (657, 33),
-        outline: Outline::Paths { paths: &looks::L_PLAIN, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_TABLE_45_CLASSIC, text: TextBox::FULL },
         points: &POINTS_71,
         more: &MORE_OFFICE_FURNITURE_CLASSIC_45_DEG_TABLE,
     },
@@ -15932,7 +16039,7 @@ pub(super) static MASTERS_OFFICE_FURNITURE_CLASSIC: [MasterSpec; 35] = [
         width: 9.0 / 25.4,
         height: 8.0 / 25.4,
         identity: (657, 34),
-        outline: Outline::Paths { paths: &looks::L_PLAIN, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_SEAT_WEDGE_IN_CLASSIC, text: TextBox::FULL },
         points: &POINTS_72,
         more: &MORE_OFFICE_FURNITURE_CLASSIC_SEAT_30_DEG_IN_MODULE,
     },
@@ -15942,7 +16049,7 @@ pub(super) static MASTERS_OFFICE_FURNITURE_CLASSIC: [MasterSpec; 35] = [
         width: 9.0 / 25.4,
         height: 8.0 / 25.4,
         identity: (657, 35),
-        outline: Outline::Paths { paths: &looks::L_PLAIN, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_SEAT_WEDGE_OUT_CLASSIC, text: TextBox::FULL },
         points: &POINTS_73,
         more: &MORE_OFFICE_FURNITURE_CLASSIC_SEAT_30_DEG_OUT_MODULE,
     },
@@ -16025,7 +16132,7 @@ pub(super) static MASTERS_OFFICE_ACCESSORIES_CLASSIC: [MasterSpec; 11] = [
         width: 3.5 / 25.4,
         height: 3.0 / 25.4,
         identity: (658, 8),
-        outline: Outline::Paths { paths: &looks::L_PLAIN, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_PLANT_SMALL, text: TextBox::FULL },
         points: &[],
         more: &MORE_OFFICE_ACCESSORIES_CLASSIC_SMALL_PLANT,
     },
@@ -16035,7 +16142,7 @@ pub(super) static MASTERS_OFFICE_ACCESSORIES_CLASSIC: [MasterSpec; 11] = [
         width: 10.0 / 25.4,
         height: 10.0 / 25.4,
         identity: (658, 9),
-        outline: Outline::Paths { paths: &looks::L_PLAIN, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_PLANT_LARGE, text: TextBox::FULL },
         points: &[],
         more: &MORE_OFFICE_ACCESSORIES_CLASSIC_LARGE_PLANT,
     },
@@ -16045,7 +16152,7 @@ pub(super) static MASTERS_OFFICE_ACCESSORIES_CLASSIC: [MasterSpec; 11] = [
         width: 6.0 / 25.4,
         height: 6.0 / 25.4,
         identity: (658, 10),
-        outline: Outline::Paths { paths: &looks::L_PLAIN, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_PLANT_SIX_LEAVES, text: TextBox::FULL },
         points: &[],
         more: &MORE_OFFICE_ACCESSORIES_CLASSIC_PLANT,
     },
@@ -16055,7 +16162,7 @@ pub(super) static MASTERS_OFFICE_ACCESSORIES_CLASSIC: [MasterSpec; 11] = [
         width: 3.2 / 25.4,
         height: 2.4 / 25.4,
         identity: (658, 11),
-        outline: Outline::Paths { paths: &looks::L_PLAIN, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_PAPER_TRAY, text: TextBox::FULL },
         points: &[],
         more: &MORE_OFFICE_ACCESSORIES_CLASSIC_PAPER_TRAY,
     },
@@ -16128,7 +16235,7 @@ pub(super) static MASTERS_OFFICE_EQUIPMENT_CLASSIC: [MasterSpec; 24] = [
         width: 5.0 / 25.4,
         height: 5.0 / 25.4,
         identity: (659, 7),
-        outline: Outline::Paths { paths: &looks::L_KEYS, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_HUB, text: TextBox::FULL },
         points: &[],
         more: &MORE_OFFICE_EQUIPMENT_CLASSIC_HUB,
     },
@@ -16148,7 +16255,7 @@ pub(super) static MASTERS_OFFICE_EQUIPMENT_CLASSIC: [MasterSpec; 24] = [
         width: 2.0 / 25.4,
         height: 1.5 / 25.4,
         identity: (659, 9),
-        outline: Outline::Paths { paths: &looks::L_KEYS, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_TELEPHONE, text: TextBox::FULL },
         points: &[],
         more: &MORE_OFFICE_EQUIPMENT_CLASSIC_TELEPHONE,
     },
@@ -16168,7 +16275,7 @@ pub(super) static MASTERS_OFFICE_EQUIPMENT_CLASSIC: [MasterSpec; 24] = [
         width: 3.5 / 25.4,
         height: 3.7 / 25.4,
         identity: (659, 11),
-        outline: Outline::Paths { paths: &looks::L_SLOT, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_SHREDDER, text: TextBox::FULL },
         points: &[],
         more: &MORE_OFFICE_EQUIPMENT_CLASSIC_DOCUMENT_SHREDDER,
     },
@@ -16188,7 +16295,7 @@ pub(super) static MASTERS_OFFICE_EQUIPMENT_CLASSIC: [MasterSpec; 24] = [
         width: 6.0 / 25.4,
         height: 6.0 / 25.4,
         identity: (659, 13),
-        outline: Outline::Paths { paths: &looks::L_TRAY, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_PRINTER, text: TextBox::FULL },
         points: &[],
         more: &MORE_OFFICE_EQUIPMENT_CLASSIC_PRINTER,
     },
@@ -16268,7 +16375,7 @@ pub(super) static MASTERS_OFFICE_EQUIPMENT_CLASSIC: [MasterSpec; 24] = [
         width: 4.3 / 25.4,
         height: 3.8 / 25.4,
         identity: (659, 21),
-        outline: Outline::Paths { paths: &looks::L_PC, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_PC_MONITOR_TOP, text: TextBox::FULL },
         points: &[],
         more: &MORE_OFFICE_EQUIPMENT_CLASSIC_PC_MONITOR,
     },
@@ -16278,7 +16385,7 @@ pub(super) static MASTERS_OFFICE_EQUIPMENT_CLASSIC: [MasterSpec; 24] = [
         width: 3.8 / 25.4,
         height: 3.8 / 25.4,
         identity: (659, 22),
-        outline: Outline::Paths { paths: &looks::L_PLAIN, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_TYPEWRITER, text: TextBox::FULL },
         points: &[],
         more: &MORE_OFFICE_EQUIPMENT_CLASSIC_TYPEWRITER,
     },
@@ -16288,7 +16395,7 @@ pub(super) static MASTERS_OFFICE_EQUIPMENT_CLASSIC: [MasterSpec; 24] = [
         width: 7.6 / 25.4,
         height: 25.0 / 25.4,
         identity: (659, 23),
-        outline: Outline::Paths { paths: &looks::L_PLAIN, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_DUPLICATOR, text: TextBox::FULL },
         points: &[],
         more: &MORE_OFFICE_EQUIPMENT_CLASSIC_DUPLICATOR,
     },
@@ -16298,7 +16405,7 @@ pub(super) static MASTERS_OFFICE_EQUIPMENT_CLASSIC: [MasterSpec; 24] = [
         width: 5.0 / 25.4,
         height: 6.3 / 25.4,
         identity: (659, 24),
-        outline: Outline::Paths { paths: &looks::L_PLAIN, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_DESKTOP_COPIER, text: TextBox::FULL },
         points: &[],
         more: &MORE_OFFICE_EQUIPMENT_CLASSIC_DESKTOP_COPIER,
     },
@@ -16351,14 +16458,14 @@ pub(super) static MASTERS_CUBICLES_CLASSIC: [MasterSpec; 18] = [
         width: 7.0 / 25.4,
         height: 7.0 / 25.4,
         identity: (660, 5),
-        outline: Outline::Paths { paths: &looks::L_CURVED_PANEL, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_CURVED_PANEL_CLASSIC, text: TextBox::FULL },
         points: &POINTS_29,
         more: &MORE_CUBICLES_CLASSIC_CURVED_PANEL,
     },
     MasterSpec {
         id: "cubicles-classic.panel",
         name: names::in_table(&NAMES, "cubicles-classic.panel"),
-        width: 12.18 / 25.4,
+        width: 12.0 / 25.4,
         height: 0.5 / 25.4,
         identity: (660, 6),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::D_PANEL },
@@ -16381,7 +16488,7 @@ pub(super) static MASTERS_CUBICLES_CLASSIC: [MasterSpec; 18] = [
         width: 12.0 / 25.4,
         height: 12.0 / 25.4,
         identity: (660, 8),
-        outline: Outline::Paths { paths: &looks::L_CORNER_SURFACE, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_SURFACE_CUBICLES_CLASSIC, text: TextBox::FULL },
         points: &POINTS_32,
         more: &MORE_CUBICLES_CLASSIC_CORNER_SURFACE,
     },
@@ -16391,7 +16498,7 @@ pub(super) static MASTERS_CUBICLES_CLASSIC: [MasterSpec; 18] = [
         width: 6.1 / 25.4,
         height: 6.1 / 25.4,
         identity: (660, 9),
-        outline: Outline::Paths { paths: &looks::L_CIRCLE, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_QUARTER_DISC, text: TextBox::FULL },
         points: &POINTS_23,
         more: &MORE_CUBICLES_CLASSIC_ROUND_CORNER,
     },
@@ -16428,8 +16535,8 @@ pub(super) static MASTERS_CUBICLES_CLASSIC: [MasterSpec; 18] = [
     MasterSpec {
         id: "cubicles-classic.susp-open-shelf",
         name: names::in_table(&NAMES, "cubicles-classic.susp-open-shelf"),
-        width: 3.05 / 25.4,
-        height: 12.19 / 25.4,
+        width: 3.0 / 25.4,
+        height: 12.0 / 25.4,
         identity: (660, 13),
         outline: Outline::Paths { paths: &looks::L_SHELF, text: TextBox::FULL },
         points: &POINTS_9,
@@ -16438,8 +16545,8 @@ pub(super) static MASTERS_CUBICLES_CLASSIC: [MasterSpec; 18] = [
     MasterSpec {
         id: "cubicles-classic.suspended-lateral-file",
         name: names::in_table(&NAMES, "cubicles-classic.suspended-lateral-file"),
-        width: 3.05 / 25.4,
-        height: 12.19 / 25.4,
+        width: 3.0 / 25.4,
+        height: 12.0 / 25.4,
         identity: (660, 14),
         outline: Outline::Paths { paths: &looks::L_SHELF, text: TextBox::FULL },
         points: &POINTS_9,
@@ -16481,7 +16588,7 @@ pub(super) static MASTERS_CUBICLES_CLASSIC: [MasterSpec; 18] = [
         width: 4.0 / 25.4,
         height: 12.0 / 25.4,
         identity: (660, 18),
-        outline: Outline::Paths { paths: &looks::L_PLAIN, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_COAT_BAR_SHELF, text: TextBox::FULL },
         points: &POINTS_63,
         more: &MORE_CUBICLES_CLASSIC_SUSP_COAT_BAR_SHELF,
     },
@@ -16494,7 +16601,7 @@ pub(super) static MASTERS_FURNITURE_CLASSIC: [MasterSpec; 25] = [
         width: 5.0 / 25.4,
         height: 5.0 / 25.4,
         identity: (661, 1),
-        outline: Outline::Paths { paths: &looks::L_CHAIR, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_CHAIR_AND_BACK, text: TextBox::FULL },
         points: &[],
         more: &MORE_FURNITURE_CLASSIC_CHAIR,
     },
@@ -16514,7 +16621,7 @@ pub(super) static MASTERS_FURNITURE_CLASSIC: [MasterSpec; 25] = [
         width: 9.0 / 25.4,
         height: 7.5 / 25.4,
         identity: (661, 3),
-        outline: Outline::Paths { paths: &looks::L_CHAIR, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_RECLINER, text: TextBox::FULL },
         points: &[],
         more: &MORE_FURNITURE_CLASSIC_RECLINER,
     },
@@ -16554,7 +16661,7 @@ pub(super) static MASTERS_FURNITURE_CLASSIC: [MasterSpec; 25] = [
         width: 10.0 / 25.4,
         height: 5.0 / 25.4,
         identity: (661, 7),
-        outline: Outline::Paths { paths: &looks::L_DESK, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_DESK_PEDESTALS, text: TextBox::FULL },
         points: &[],
         more: &MORE_FURNITURE_CLASSIC_DESK,
     },
@@ -16624,7 +16731,7 @@ pub(super) static MASTERS_FURNITURE_CLASSIC: [MasterSpec; 25] = [
         width: 6.0 / 25.4,
         height: 6.0 / 25.4,
         identity: (661, 14),
-        outline: Outline::Paths { paths: &looks::L_LID, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_NIGHT_STAND, text: TextBox::FULL },
         points: &[],
         more: &MORE_FURNITURE_CLASSIC_NIGHT_STAND,
     },
@@ -16747,7 +16854,7 @@ pub(super) static MASTERS_APPLIANCES_CLASSIC: [MasterSpec; 24] = [
         width: 5.5 / 25.4,
         height: 6.0 / 25.4,
         identity: (662, 1),
-        outline: Outline::Paths { paths: &looks::L_DOOR_LINE, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_BUILT_IN_REFRG_CLASSIC, text: TextBox::FULL },
         points: &[],
         more: &MORE_APPLIANCES_CLASSIC_BUILT_IN_REFRG,
     },
@@ -16767,7 +16874,7 @@ pub(super) static MASTERS_APPLIANCES_CLASSIC: [MasterSpec; 24] = [
         width: 10.0 / 25.4,
         height: 6.0 / 25.4,
         identity: (662, 3),
-        outline: Outline::Paths { paths: &looks::L_LID, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_FOOD_COOLER, text: TextBox::FULL },
         points: &[],
         more: &MORE_APPLIANCES_CLASSIC_FOOD_COOLER,
     },
@@ -16817,7 +16924,7 @@ pub(super) static MASTERS_APPLIANCES_CLASSIC: [MasterSpec; 24] = [
         width: 6.1 / 25.4,
         height: 6.1 / 25.4,
         identity: (662, 8),
-        outline: Outline::Paths { paths: &looks::L_DOOR_LINE, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_DISHWASHER_STROKE, text: TextBox::FULL },
         points: &[],
         more: &MORE_APPLIANCES_CLASSIC_DISHWASHER,
     },
@@ -16847,7 +16954,7 @@ pub(super) static MASTERS_APPLIANCES_CLASSIC: [MasterSpec; 24] = [
         width: 10.0 / 25.4,
         height: 9.0 / 25.4,
         identity: (662, 11),
-        outline: Outline::Paths { paths: &looks::L_PANEL, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_VENDING_MACHINE, text: TextBox::FULL },
         points: &[],
         more: &MORE_APPLIANCES_CLASSIC_VENDING_MACHINE,
     },
@@ -16867,7 +16974,7 @@ pub(super) static MASTERS_APPLIANCES_CLASSIC: [MasterSpec; 24] = [
         width: 6.5 / 25.4,
         height: 7.11 / 25.4,
         identity: (662, 13),
-        outline: Outline::Paths { paths: &looks::L_DOOR_LINE, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_REFRIGERATOR, text: TextBox::FULL },
         points: &[],
         more: &MORE_APPLIANCES_CLASSIC_REFRG_1,
     },
@@ -16877,7 +16984,7 @@ pub(super) static MASTERS_APPLIANCES_CLASSIC: [MasterSpec; 24] = [
         width: 9.14 / 25.4,
         height: 7.87 / 25.4,
         identity: (662, 14),
-        outline: Outline::Paths { paths: &looks::L_DOOR_LINE, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_REFRIGERATOR, text: TextBox::FULL },
         points: &[],
         more: &MORE_APPLIANCES_CLASSIC_REFRG_3,
     },
@@ -16887,7 +16994,7 @@ pub(super) static MASTERS_APPLIANCES_CLASSIC: [MasterSpec; 24] = [
         width: 6.9 / 25.4,
         height: 6.9 / 25.4,
         identity: (662, 15),
-        outline: Outline::Paths { paths: &looks::L_DRUM2, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_STACKED_WD, text: TextBox::FULL },
         points: &[],
         more: &MORE_APPLIANCES_CLASSIC_STACKED_W_D,
     },
@@ -16907,7 +17014,7 @@ pub(super) static MASTERS_APPLIANCES_CLASSIC: [MasterSpec; 24] = [
         width: 7.87 / 25.4,
         height: 7.87 / 25.4,
         identity: (662, 17),
-        outline: Outline::Paths { paths: &looks::L_DOOR_LINE, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_REFRIGERATOR, text: TextBox::FULL },
         points: &[],
         more: &MORE_APPLIANCES_CLASSIC_REFRG_2,
     },
@@ -16947,7 +17054,7 @@ pub(super) static MASTERS_APPLIANCES_CLASSIC: [MasterSpec; 24] = [
         width: 6.86 / 25.4,
         height: 5.84 / 25.4,
         identity: (662, 21),
-        outline: Outline::Paths { paths: &looks::L_DOOR_LINE, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_WALL_OVEN, text: TextBox::FULL },
         points: &[],
         more: &MORE_APPLIANCES_CLASSIC_WALL_OVEN,
     },
@@ -16967,7 +17074,7 @@ pub(super) static MASTERS_APPLIANCES_CLASSIC: [MasterSpec; 24] = [
         width: 7.0 / 25.4,
         height: 6.0 / 25.4,
         identity: (662, 23),
-        outline: Outline::Paths { paths: &looks::L_DRUM2, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_TUMBLE_DRYER, text: TextBox::FULL },
         points: &[],
         more: &MORE_APPLIANCES_CLASSIC_TUMBLE_DRYER,
     },
@@ -16977,7 +17084,7 @@ pub(super) static MASTERS_APPLIANCES_CLASSIC: [MasterSpec; 24] = [
         width: 3.81 / 25.4,
         height: 6.0 / 25.4,
         identity: (662, 24),
-        outline: Outline::Paths { paths: &looks::L_DOOR_LINE, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_REFUSE_COMPACTOR, text: TextBox::FULL },
         points: &[],
         more: &MORE_APPLIANCES_CLASSIC_REFUSE_COMPACTOR,
     },
@@ -17000,7 +17107,7 @@ pub(super) static MASTERS_BATH_KITCHEN_CLASSIC: [MasterSpec; 22] = [
         width: 6.1 / 25.4,
         height: 5.33 / 25.4,
         identity: (663, 2),
-        outline: Outline::Paths { paths: &looks::L_BASIN, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_PEDESTAL_SINK, text: TextBox::FULL },
         points: &[],
         more: &MORE_BATH_KITCHEN_CLASSIC_PEDESTAL_SINK_1,
     },
@@ -17057,8 +17164,8 @@ pub(super) static MASTERS_BATH_KITCHEN_CLASSIC: [MasterSpec; 22] = [
     MasterSpec {
         id: "bath-kitchen-classic.shower",
         name: names::in_table(&NAMES, "bath-kitchen-classic.shower"),
-        width: 9.14 / 25.4,
-        height: 9.14 / 25.4,
+        width: 9.0 / 25.4,
+        height: 9.0 / 25.4,
         identity: (663, 8),
         outline: Outline::Paths { paths: &looks::L_SHOWER, text: TextBox::FULL },
         points: &[],
@@ -17240,11 +17347,11 @@ pub(super) static MASTERS_CABINETS_CLASSIC: [MasterSpec; 27] = [
     MasterSpec {
         id: "cabinets-classic.base-corner",
         name: names::in_table(&NAMES, "cabinets-classic.base-corner"),
-        width: 9.14 / 25.4,
-        height: 9.14 / 25.4,
+        width: 9.0 / 25.4,
+        height: 9.0 / 25.4,
         identity: (664, 4),
         outline: Outline::Paths { paths: &looks::L_CAB_CORNER, text: TextBox::FULL },
-        points: &POINTS_43,
+        points: &POINTS_77,
         more: &MORE_CABINETS_CLASSIC_BASE_CORNER,
     },
     MasterSpec {
@@ -17293,7 +17400,7 @@ pub(super) static MASTERS_CABINETS_CLASSIC: [MasterSpec; 27] = [
         width: 3.0 / 25.4,
         height: 6.0 / 25.4,
         identity: (664, 9),
-        outline: Outline::Paths { paths: &looks::L_CAB_END_SHELF, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_PENINSULA_END_SHELF, text: TextBox::FULL },
         points: &POINTS_36,
         more: &MORE_CABINETS_CLASSIC_PENINSULA_END_SHELF,
     },
@@ -17303,7 +17410,7 @@ pub(super) static MASTERS_CABINETS_CLASSIC: [MasterSpec; 27] = [
         width: 4.0 / 25.4,
         height: 3.0 / 25.4,
         identity: (664, 10),
-        outline: Outline::Paths { paths: &looks::L_CAB_WALL, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_WALL_CABINET, text: TextBox::FULL },
         points: &POINTS_45,
         more: &MORE_CABINETS_CLASSIC_WALL_1,
     },
@@ -17313,7 +17420,7 @@ pub(super) static MASTERS_CABINETS_CLASSIC: [MasterSpec; 27] = [
         width: 6.0 / 25.4,
         height: 3.0 / 25.4,
         identity: (664, 11),
-        outline: Outline::Paths { paths: &looks::L_CAB_WALL, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_WALL_CABINET, text: TextBox::FULL },
         points: &POINTS_45,
         more: &MORE_CABINETS_CLASSIC_WALL_2,
     },
@@ -17323,7 +17430,7 @@ pub(super) static MASTERS_CABINETS_CLASSIC: [MasterSpec; 27] = [
         width: 3.0 / 25.4,
         height: 3.0 / 25.4,
         identity: (664, 12),
-        outline: Outline::Paths { paths: &looks::L_CAB_ANGLE, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_WALL_ANGLE, text: TextBox::FULL },
         points: &POINTS_44,
         more: &MORE_CABINETS_CLASSIC_WALL_ANGLE_CABINET,
     },
@@ -17333,7 +17440,7 @@ pub(super) static MASTERS_CABINETS_CLASSIC: [MasterSpec; 27] = [
         width: 6.0 / 25.4,
         height: 4.0 / 25.4,
         identity: (664, 13),
-        outline: Outline::Paths { paths: &looks::L_CAB_BLIND, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_WALL_BLIND, text: TextBox::FULL },
         points: &POINTS_46,
         more: &MORE_CABINETS_CLASSIC_WALL_BLIND_CORNER_1,
     },
@@ -17343,7 +17450,7 @@ pub(super) static MASTERS_CABINETS_CLASSIC: [MasterSpec; 27] = [
         width: 9.0 / 25.4,
         height: 3.8 / 25.4,
         identity: (664, 14),
-        outline: Outline::Paths { paths: &looks::L_CAB_BLIND, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_WALL_BLIND, text: TextBox::FULL },
         points: &POINTS_47,
         more: &MORE_CABINETS_CLASSIC_WALL_BLIND_CORNER_2,
     },
@@ -17353,7 +17460,7 @@ pub(super) static MASTERS_CABINETS_CLASSIC: [MasterSpec; 27] = [
         width: 6.0 / 25.4,
         height: 4.0 / 25.4,
         identity: (664, 15),
-        outline: Outline::Paths { paths: &looks::L_CAB_BLIND, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_WALL_BLIND, text: TextBox::FULL },
         points: &POINTS_48,
         more: &MORE_CABINETS_CLASSIC_WALL_BLIND_PENINSULA,
     },
@@ -17363,7 +17470,7 @@ pub(super) static MASTERS_CABINETS_CLASSIC: [MasterSpec; 27] = [
         width: 1.5 / 25.4,
         height: 3.0 / 25.4,
         identity: (664, 16),
-        outline: Outline::Paths { paths: &looks::L_CAB_END_SHELF, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_WALL_END_SHELF_CLASSIC, text: TextBox::FULL },
         points: &POINTS_50,
         more: &MORE_CABINETS_CLASSIC_WALL_END_SHELF,
     },
@@ -17373,7 +17480,7 @@ pub(super) static MASTERS_CABINETS_CLASSIC: [MasterSpec; 27] = [
         width: 4.0 / 25.4,
         height: 3.0 / 25.4,
         identity: (664, 17),
-        outline: Outline::Paths { paths: &looks::L_CAB_PENINSULA, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_WALL_PENINSULA_WIDE, text: TextBox::FULL },
         points: &POINTS_45,
         more: &MORE_CABINETS_CLASSIC_WALL_PENINSULA_1,
     },
@@ -17383,15 +17490,15 @@ pub(super) static MASTERS_CABINETS_CLASSIC: [MasterSpec; 27] = [
         width: 6.0 / 25.4,
         height: 3.0 / 25.4,
         identity: (664, 18),
-        outline: Outline::Paths { paths: &looks::L_CAB_PENINSULA, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_WALL_PENINSULA_WIDE, text: TextBox::FULL },
         points: &POINTS_45,
         more: &MORE_CABINETS_CLASSIC_WALL_PENINSULA_2,
     },
     MasterSpec {
         id: "cabinets-classic.l-shaped-countertop",
         name: names::in_table(&NAMES, "cabinets-classic.l-shaped-countertop"),
-        width: 1270.0 / 25.4,
-        height: 1270.0 / 25.4,
+        width: 1200.0 / 25.4,
+        height: 1200.0 / 25.4,
         identity: (664, 19),
         outline: Outline::Paths { paths: &looks::L_CAB_L_COUNTER, text: TextBox::FULL },
         points: &[],
@@ -17400,10 +17507,10 @@ pub(super) static MASTERS_CABINETS_CLASSIC: [MasterSpec; 27] = [
     MasterSpec {
         id: "cabinets-classic.track-45-deg",
         name: names::in_table(&NAMES, "cabinets-classic.track-45-deg"),
-        width: 4.57 / 25.4,
-        height: 4.57 / 25.4,
+        width: 4.5 / 25.4,
+        height: 4.5 / 25.4,
         identity: (664, 20),
-        outline: Outline::Paths { paths: &looks::L_CAB_TRACK_45, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_CAB_TRACK_45_CLASSIC, text: TextBox::FULL },
         points: &POINTS_51,
         more: &MORE_CABINETS_CLASSIC_TRACK_45_DEG,
     },
@@ -17423,7 +17530,7 @@ pub(super) static MASTERS_CABINETS_CLASSIC: [MasterSpec; 27] = [
         width: 3.05 / 25.4,
         height: 3.05 / 25.4,
         identity: (664, 22),
-        outline: Outline::Paths { paths: &looks::L_CAB_END_ANGLE, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_TRACK_BEVEL_STROKE, text: TextBox::FULL },
         points: &POINTS_8,
         more: &MORE_CABINETS_CLASSIC_TRACK_END_BEVEL,
     },
@@ -17453,7 +17560,7 @@ pub(super) static MASTERS_CABINETS_CLASSIC: [MasterSpec; 27] = [
         width: 3.0 / 25.4,
         height: 5.8 / 25.4,
         identity: (664, 25),
-        outline: Outline::Paths { paths: &looks::L_CAB_BASE, text: TextBox::FULL },
+        outline: Outline::Paths { paths: &looks::L_UTILITY_CABINET, text: TextBox::FULL },
         points: &POINTS_7,
         more: &MORE_CABINETS_CLASSIC_UTILITY_CABINET_1,
     },
@@ -17473,8 +17580,8 @@ pub(super) static MASTERS_CABINETS_CLASSIC: [MasterSpec; 27] = [
         width: 6.0 / 25.4,
         height: 6.0 / 25.4,
         identity: (664, 27),
-        outline: Outline::Paths { paths: &looks::L_CAB_CORNER, text: TextBox::FULL },
-        points: &POINTS_77,
+        outline: Outline::Paths { paths: &looks::L_WALL_CORNER, text: TextBox::FULL },
+        points: &POINTS_78,
         more: &MORE_CABINETS_CLASSIC_WALL_CORNER,
     },
 ];
@@ -20426,7 +20533,7 @@ static DATA_73: [FieldDef; 13] = [
     FieldDef { row: "ShapeClass", label: "Shape class", kind: FieldKind::String, value: "Building Component", prompt: "" },
     FieldDef { row: "ShapeType", label: "Shape type", kind: FieldKind::String, value: "Stair", prompt: "" },
     FieldDef { row: "SubShapeType", label: "Subshape type", kind: FieldKind::String, value: "", prompt: "" },
-    FieldDef { row: "DockWidth", label: "Loading dock width", kind: FieldKind::Number, value: "51.82", prompt: "" },
+    FieldDef { row: "DockWidth", label: "Loading dock width", kind: FieldKind::Number, value: "5182", prompt: "" },
     FieldDef { row: "TopOfSlabElevation", label: "Elevation (top of slab)", kind: FieldKind::Number, value: "0", prompt: "" },
     FieldDef { row: "Thickness", label: "Thickness", kind: FieldKind::Number, value: "305", prompt: "" },
     FieldDef { row: "FireRating", label: "Fire rating", kind: FieldKind::String, value: "", prompt: "" },
@@ -20434,7 +20541,7 @@ static DATA_73: [FieldDef; 13] = [
     FieldDef { row: "ShowStair", label: "Show stair", kind: FieldKind::Boolean, value: "0", prompt: "" },
     FieldDef { row: "ShowLadder", label: "Show ladder", kind: FieldKind::Boolean, value: "0", prompt: "" },
     FieldDef { row: "ShowLeveler", label: "Show dock leveler", kind: FieldKind::Boolean, value: "1", prompt: "" },
-    FieldDef { row: "DockDepth", label: "Loading dock depth", kind: FieldKind::Number, value: "13.72", prompt: "" },
+    FieldDef { row: "DockDepth", label: "Loading dock depth", kind: FieldKind::Number, value: "1372", prompt: "" },
     FieldDef { row: "DockAngle", label: "Loading dock angle", kind: FieldKind::Number, value: "60", prompt: "" },
 ];
 static DATA_74: [FieldDef; 6] = [
@@ -23248,13 +23355,55 @@ static DATA_232: [FieldDef; 3] = [
     FieldDef { row: "ShapeType", label: "Shape type", kind: FieldKind::String, value: "Electrical Fixture", prompt: "" },
     FieldDef { row: "SubShapeType", label: "Subshape type", kind: FieldKind::String, value: "Light Fixture", prompt: "" },
 ];
-static DATA_233: [FieldDef; 4] = [
+static DATA_233: [FieldDef; 8] = [
+    FieldDef { row: "ShapeClass", label: "Shape class", kind: FieldKind::String, value: "Building Component", prompt: "" },
+    FieldDef { row: "ShapeType", label: "Shape type", kind: FieldKind::String, value: "Ramp", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "Subshape type", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SubType", label: "Slope", kind: FieldKind::FixedList("1:12;1:16;1:20"), value: "1:12", prompt: "" },
+    FieldDef { row: "SubType2", label: "Rise", kind: FieldKind::Number, value: "500 mm", prompt: "" },
+    FieldDef { row: "Width", label: "Ramp width", kind: FieldKind::Number, value: "1 m", prompt: "" },
+    FieldDef { row: "Length", label: "Run length", kind: FieldKind::Number, value: "6000 mm", prompt: "" },
+    FieldDef { row: "HideDims", label: "Hide dimensions", kind: FieldKind::Boolean, value: "0", prompt: "" },
+];
+static DATA_234: [FieldDef; 9] = [
+    FieldDef { row: "ShapeClass", label: "Shape class", kind: FieldKind::String, value: "Building Component", prompt: "" },
+    FieldDef { row: "ShapeType", label: "Shape type", kind: FieldKind::String, value: "Built in Accessory", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "Subshape type", kind: FieldKind::String, value: "Restroom", prompt: "" },
+    FieldDef { row: "Depth", label: "Depth", kind: FieldKind::Number, value: "1.5 m", prompt: "" },
+    FieldDef { row: "Width", label: "Width", kind: FieldKind::Number, value: "1.8 m", prompt: "" },
+    FieldDef { row: "StallCount", label: "Number of stalls (Maximum = 2)", kind: FieldKind::Number, value: "2", prompt: "" },
+    FieldDef { row: "BaseElevation", label: "Base elevation", kind: FieldKind::Number, value: "0", prompt: "" },
+    FieldDef { row: "PanelThickness", label: "Panel thickness", kind: FieldKind::Number, value: "25 mm", prompt: "" },
+    FieldDef {
+        row: "DoorWidth",
+        label: "Door width",
+        kind: FieldKind::VariableList("600 mm;700 mm;711 mm;762 mm;800 mm"),
+        value: "700 mm",
+        prompt: "",
+    },
+];
+static DATA_235: [FieldDef; 13] = [
+    FieldDef { row: "ShapeClass", label: "Shape class", kind: FieldKind::String, value: "Building Component", prompt: "" },
+    FieldDef { row: "ShapeType", label: "Shape type", kind: FieldKind::String, value: "Stair", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "Subshape type", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "DockWidth", label: "Loading dock width", kind: FieldKind::Number, value: "5500", prompt: "" },
+    FieldDef { row: "TopOfSlabElevation", label: "Elevation (top of slab)", kind: FieldKind::Number, value: "0", prompt: "" },
+    FieldDef { row: "Thickness", label: "Thickness", kind: FieldKind::Number, value: "305", prompt: "" },
+    FieldDef { row: "FireRating", label: "Fire rating", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SlabType", label: "Slab type", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ShowStair", label: "Show stair", kind: FieldKind::Boolean, value: "0", prompt: "" },
+    FieldDef { row: "ShowLadder", label: "Show ladder", kind: FieldKind::Boolean, value: "0", prompt: "" },
+    FieldDef { row: "ShowLeveler", label: "Show dock leveler", kind: FieldKind::Boolean, value: "1", prompt: "" },
+    FieldDef { row: "DockDepth", label: "Loading dock depth", kind: FieldKind::Number, value: "1400", prompt: "" },
+    FieldDef { row: "DockAngle", label: "Loading dock angle", kind: FieldKind::Number, value: "60", prompt: "" },
+];
+static DATA_236: [FieldDef; 4] = [
     FieldDef { row: "ShapeClass", label: "Shape class", kind: FieldKind::String, value: "Building Component", prompt: "" },
     FieldDef { row: "ShapeType", label: "Shape type", kind: FieldKind::String, value: "Stair", prompt: "" },
     FieldDef { row: "SubShapeType", label: "Subshape type", kind: FieldKind::String, value: "", prompt: "" },
     FieldDef { row: "TopElevation", label: "Top elevation", kind: FieldKind::Number, value: "1524", prompt: "" },
 ];
-static DATA_234: [FieldDef; 8] = [
+static DATA_237: [FieldDef; 8] = [
     FieldDef { row: "ShapeClass", label: "Shape class", kind: FieldKind::String, value: "Building Component", prompt: "" },
     FieldDef { row: "ShapeType", label: "Shape type", kind: FieldKind::String, value: "Stair", prompt: "" },
     FieldDef { row: "SubShapeType", label: "Subshape type", kind: FieldKind::String, value: "", prompt: "" },
@@ -23270,7 +23419,7 @@ static DATA_234: [FieldDef; 8] = [
         prompt: "",
     },
 ];
-static DATA_235: [FieldDef; 19] = [
+static DATA_238: [FieldDef; 19] = [
     FieldDef { row: "ShapeClass", label: "Shape class", kind: FieldKind::String, value: "Asset", prompt: "" },
     FieldDef { row: "ShapeType", label: "Shape type", kind: FieldKind::String, value: "Furniture", prompt: "" },
     FieldDef { row: "SubShapeType", label: "Subshape type", kind: FieldKind::String, value: "Worksurface", prompt: "" },
@@ -23321,7 +23470,7 @@ static DATA_235: [FieldDef; 19] = [
         prompt: "",
     },
 ];
-static DATA_236: [FieldDef; 16] = [
+static DATA_239: [FieldDef; 16] = [
     FieldDef { row: "ShapeClass", label: "Shape class", kind: FieldKind::String, value: "Asset", prompt: "" },
     FieldDef { row: "ShapeType", label: "Shape type", kind: FieldKind::String, value: "Furniture", prompt: "" },
     FieldDef { row: "SubShapeType", label: "Subshape type", kind: FieldKind::String, value: "Table", prompt: "" },
@@ -23351,7 +23500,7 @@ static DATA_236: [FieldDef; 16] = [
         prompt: "",
     },
 ];
-static DATA_237: [FieldDef; 16] = [
+static DATA_240: [FieldDef; 16] = [
     FieldDef { row: "ShapeClass", label: "Shape class", kind: FieldKind::String, value: "Asset", prompt: "" },
     FieldDef { row: "ShapeType", label: "Shape type", kind: FieldKind::String, value: "Furniture", prompt: "" },
     FieldDef { row: "SubShapeType", label: "Subshape type", kind: FieldKind::String, value: "Table", prompt: "" },
@@ -23381,7 +23530,7 @@ static DATA_237: [FieldDef; 16] = [
         prompt: "",
     },
 ];
-static DATA_238: [FieldDef; 16] = [
+static DATA_241: [FieldDef; 16] = [
     FieldDef { row: "ShapeClass", label: "Shape class", kind: FieldKind::String, value: "Asset", prompt: "" },
     FieldDef { row: "ShapeType", label: "Shape type", kind: FieldKind::String, value: "Furniture", prompt: "" },
     FieldDef { row: "SubShapeType", label: "Subshape type", kind: FieldKind::String, value: "Table", prompt: "" },
@@ -23411,7 +23560,7 @@ static DATA_238: [FieldDef; 16] = [
         prompt: "",
     },
 ];
-static DATA_239: [FieldDef; 16] = [
+static DATA_242: [FieldDef; 16] = [
     FieldDef { row: "ShapeClass", label: "Shape class", kind: FieldKind::String, value: "Asset", prompt: "" },
     FieldDef { row: "ShapeType", label: "Shape type", kind: FieldKind::String, value: "Furniture", prompt: "" },
     FieldDef { row: "SubShapeType", label: "Subshape type", kind: FieldKind::String, value: "Table", prompt: "" },
@@ -23430,18 +23579,18 @@ static DATA_239: [FieldDef; 16] = [
         row: "Width",
         label: "Width",
         kind: FieldKind::VariableList("2 ft;3 ft;4 ft;5 ft;6 ft;8 ft;10 ft;12 ft;15 ft"),
-        value: "1524.0000 mm",
+        value: "1500 mm",
         prompt: "",
     },
     FieldDef {
         row: "Length",
         label: "Length",
         kind: FieldKind::VariableList("2 ft;3 ft;4 ft;5 ft;6 ft;8 ft;10 ft;12 ft;15 ft"),
-        value: "3048.0000 mm",
+        value: "3000 mm",
         prompt: "",
     },
 ];
-static DATA_240: [FieldDef; 16] = [
+static DATA_243: [FieldDef; 16] = [
     FieldDef { row: "ShapeClass", label: "Shape class", kind: FieldKind::String, value: "Asset", prompt: "" },
     FieldDef { row: "ShapeType", label: "Shape type", kind: FieldKind::String, value: "Furniture", prompt: "" },
     FieldDef { row: "SubShapeType", label: "Subshape type", kind: FieldKind::String, value: "Table", prompt: "" },
@@ -23460,18 +23609,18 @@ static DATA_240: [FieldDef; 16] = [
         row: "Width",
         label: "Width",
         kind: FieldKind::VariableList("5 ft;6 ft;8 ft;10 ft;12 ft;15 ft;6 ft. 10.4661 in"),
-        value: "5 ft",
+        value: "1500 mm",
         prompt: "",
     },
     FieldDef {
         row: "Length",
         label: "Length",
         kind: FieldKind::VariableList("5 ft;6 ft;8 ft;10 ft;12 ft;15 ft;7 ft. 10.743 in"),
-        value: "3048.0000 mm",
+        value: "3000 mm",
         prompt: "",
     },
 ];
-static DATA_241: [FieldDef; 16] = [
+static DATA_244: [FieldDef; 16] = [
     FieldDef { row: "ShapeClass", label: "Shape class", kind: FieldKind::String, value: "Asset", prompt: "" },
     FieldDef { row: "ShapeType", label: "Shape type", kind: FieldKind::String, value: "Furniture", prompt: "" },
     FieldDef { row: "SubShapeType", label: "Subshape type", kind: FieldKind::String, value: "Table", prompt: "" },
@@ -23490,18 +23639,18 @@ static DATA_241: [FieldDef; 16] = [
         row: "Width",
         label: "Width",
         kind: FieldKind::VariableList("2 ft;3 ft;4 ft;5 ft;6 ft;8 ft;10 ft;12 ft;15 ft;26.6311 in;12 ft 5.0911 in"),
-        value: "1524.0000 mm",
+        value: "1500 mm",
         prompt: "",
     },
     FieldDef {
         row: "Length",
         label: "Length",
         kind: FieldKind::VariableList("2 ft;3 ft;4 ft;5 ft;6 ft;8 ft;10 ft;12 ft;15 ft;53.2622 in;23 ft 0.208 in"),
-        value: "3048.0000 mm",
+        value: "3000 mm",
         prompt: "",
     },
 ];
-static DATA_242: [FieldDef; 15] = [
+static DATA_245: [FieldDef; 15] = [
     FieldDef { row: "ShapeClass", label: "Shape class", kind: FieldKind::String, value: "Asset", prompt: "" },
     FieldDef { row: "ShapeType", label: "Shape type", kind: FieldKind::String, value: "Furniture", prompt: "" },
     FieldDef { row: "SubShapeType", label: "Subshape type", kind: FieldKind::String, value: "Table", prompt: "" },
@@ -23520,11 +23669,11 @@ static DATA_242: [FieldDef; 15] = [
         row: "Diameter",
         label: "Diameter",
         kind: FieldKind::VariableList("2 ft;3 ft;4 ft;5 ft;6 ft;8 ft;10 ft;12 ft;15 ft;12 ft. 4.5 in"),
-        value: "5 ft",
+        value: "1500 mm",
         prompt: "",
     },
 ];
-static DATA_243: [FieldDef; 17] = [
+static DATA_246: [FieldDef; 17] = [
     FieldDef { row: "ShapeClass", label: "Shape class", kind: FieldKind::String, value: "Asset", prompt: "" },
     FieldDef { row: "ShapeType", label: "Shape type", kind: FieldKind::String, value: "Furniture", prompt: "" },
     FieldDef { row: "SubShapeType", label: "Subshape type", kind: FieldKind::String, value: "Chair", prompt: "" },
@@ -23543,7 +23692,7 @@ static DATA_243: [FieldDef; 17] = [
     FieldDef { row: "Depth", label: "Depth", kind: FieldKind::Number, value: "762", prompt: "" },
     FieldDef { row: "SeatCount", label: "Seat count", kind: FieldKind::Number, value: "3", prompt: "" },
 ];
-static DATA_244: [FieldDef; 17] = [
+static DATA_247: [FieldDef; 17] = [
     FieldDef { row: "ShapeClass", label: "Shape class", kind: FieldKind::String, value: "Asset", prompt: "" },
     FieldDef { row: "ShapeType", label: "Shape type", kind: FieldKind::String, value: "Furniture", prompt: "" },
     FieldDef { row: "SubShapeType", label: "Subshape type", kind: FieldKind::String, value: "Storage", prompt: "" },
@@ -23568,7 +23717,7 @@ static DATA_244: [FieldDef; 17] = [
         prompt: "",
     },
 ];
-static DATA_245: [FieldDef; 16] = [
+static DATA_248: [FieldDef; 16] = [
     FieldDef { row: "ShapeClass", label: "Shape class", kind: FieldKind::String, value: "Asset", prompt: "" },
     FieldDef { row: "ShapeType", label: "Shape type", kind: FieldKind::String, value: "Furniture", prompt: "" },
     FieldDef { row: "SubShapeType", label: "Subshape type", kind: FieldKind::String, value: "Table", prompt: "" },
@@ -23598,7 +23747,7 @@ static DATA_245: [FieldDef; 16] = [
     FieldDef { row: "ProductNumber", label: "Product number", kind: FieldKind::String, value: "", prompt: "" },
     FieldDef { row: "BaseElevation", label: "Base elevation", kind: FieldKind::Number, value: "0", prompt: "" },
 ];
-static DATA_246: [FieldDef; 16] = [
+static DATA_249: [FieldDef; 16] = [
     FieldDef { row: "ShapeClass", label: "Shape class", kind: FieldKind::String, value: "Asset", prompt: "" },
     FieldDef { row: "ShapeType", label: "Shape type", kind: FieldKind::String, value: "Furniture", prompt: "" },
     FieldDef { row: "SubShapeType", label: "Subshape type", kind: FieldKind::String, value: "Table", prompt: "" },
@@ -23628,7 +23777,7 @@ static DATA_246: [FieldDef; 16] = [
     FieldDef { row: "ProductNumber", label: "Product number", kind: FieldKind::String, value: "", prompt: "" },
     FieldDef { row: "BaseElevation", label: "Base elevation", kind: FieldKind::Number, value: "0", prompt: "" },
 ];
-static DATA_247: [FieldDef; 16] = [
+static DATA_250: [FieldDef; 16] = [
     FieldDef { row: "ShapeClass", label: "Shape class", kind: FieldKind::String, value: "Asset", prompt: "" },
     FieldDef { row: "ShapeType", label: "Shape type", kind: FieldKind::String, value: "Furniture", prompt: "" },
     FieldDef { row: "SubShapeType", label: "Subshape type", kind: FieldKind::String, value: "Table", prompt: "" },
@@ -23658,7 +23807,7 @@ static DATA_247: [FieldDef; 16] = [
     FieldDef { row: "ProductNumber", label: "Product number", kind: FieldKind::String, value: "", prompt: "" },
     FieldDef { row: "BaseElevation", label: "Base elevation", kind: FieldKind::Number, value: "0", prompt: "" },
 ];
-static DATA_248: [FieldDef; 15] = [
+static DATA_251: [FieldDef; 15] = [
     FieldDef { row: "ShapeClass", label: "Shape class", kind: FieldKind::String, value: "Asset", prompt: "" },
     FieldDef { row: "ShapeType", label: "Shape type", kind: FieldKind::String, value: "Furniture", prompt: "" },
     FieldDef { row: "SubShapeType", label: "Subshape type", kind: FieldKind::String, value: "Light Fixture", prompt: "" },
@@ -23681,7 +23830,7 @@ static DATA_248: [FieldDef; 15] = [
         prompt: "",
     },
 ];
-static DATA_249: [FieldDef; 16] = [
+static DATA_252: [FieldDef; 16] = [
     FieldDef { row: "ShapeClass", label: "Shape class", kind: FieldKind::String, value: "Asset", prompt: "" },
     FieldDef { row: "ShapeType", label: "Shape type", kind: FieldKind::String, value: "Furniture", prompt: "" },
     FieldDef { row: "SubShapeType", label: "Subshape type", kind: FieldKind::String, value: "Plant", prompt: "" },
@@ -23699,7 +23848,7 @@ static DATA_249: [FieldDef; 16] = [
     FieldDef { row: "ProductNumber", label: "Product number", kind: FieldKind::String, value: "", prompt: "" },
     FieldDef { row: "BaseElevation", label: "Base elevation", kind: FieldKind::Number, value: "0", prompt: "" },
 ];
-static DATA_250: [FieldDef; 16] = [
+static DATA_253: [FieldDef; 16] = [
     FieldDef { row: "ShapeClass", label: "Shape class", kind: FieldKind::String, value: "Asset", prompt: "" },
     FieldDef { row: "ShapeType", label: "Shape type", kind: FieldKind::String, value: "Furniture", prompt: "" },
     FieldDef { row: "SubShapeType", label: "Subshape type", kind: FieldKind::String, value: "Cubical", prompt: "" },
@@ -23717,7 +23866,7 @@ static DATA_250: [FieldDef; 16] = [
     FieldDef { row: "Length", label: "Length", kind: FieldKind::VariableList("2.2 m"), value: "2388.0000 mm", prompt: "" },
     FieldDef { row: "Depth", label: "Depth", kind: FieldKind::VariableList("3 m"), value: "2896.0000 mm", prompt: "" },
 ];
-static DATA_251: [FieldDef; 16] = [
+static DATA_254: [FieldDef; 16] = [
     FieldDef { row: "ShapeClass", label: "Shape class", kind: FieldKind::String, value: "Asset", prompt: "" },
     FieldDef { row: "ShapeType", label: "Shape type", kind: FieldKind::String, value: "Furniture", prompt: "" },
     FieldDef { row: "SubShapeType", label: "Subshape type", kind: FieldKind::String, value: "Cubical", prompt: "" },
@@ -23735,7 +23884,7 @@ static DATA_251: [FieldDef; 16] = [
     FieldDef { row: "Length", label: "Length", kind: FieldKind::VariableList("8 ft"), value: "2540.0000 mm", prompt: "" },
     FieldDef { row: "Depth", label: "Depth", kind: FieldKind::VariableList("8 ft"), value: "2489.0000 mm", prompt: "" },
 ];
-static DATA_252: [FieldDef; 16] = [
+static DATA_255: [FieldDef; 16] = [
     FieldDef { row: "ShapeClass", label: "Shape class", kind: FieldKind::String, value: "Asset", prompt: "" },
     FieldDef { row: "ShapeType", label: "Shape type", kind: FieldKind::String, value: "Furniture", prompt: "" },
     FieldDef { row: "SubShapeType", label: "Subshape type", kind: FieldKind::String, value: "Cubical", prompt: "" },
@@ -23753,7 +23902,7 @@ static DATA_252: [FieldDef; 16] = [
     FieldDef { row: "Length", label: "Length", kind: FieldKind::VariableList("7 ft"), value: "2235.0000 mm", prompt: "" },
     FieldDef { row: "Depth", label: "Depth", kind: FieldKind::VariableList("5 ft"), value: "1575.0000 mm", prompt: "" },
 ];
-static DATA_253: [FieldDef; 16] = [
+static DATA_256: [FieldDef; 16] = [
     FieldDef { row: "ShapeClass", label: "Shape class", kind: FieldKind::String, value: "Asset", prompt: "" },
     FieldDef { row: "ShapeType", label: "Shape type", kind: FieldKind::String, value: "Furniture", prompt: "" },
     FieldDef { row: "SubShapeType", label: "Subshape type", kind: FieldKind::String, value: "Cubical", prompt: "" },
@@ -23771,7 +23920,7 @@ static DATA_253: [FieldDef; 16] = [
     FieldDef { row: "Length", label: "Length", kind: FieldKind::VariableList("10 ft"), value: "2540.0000 mm", prompt: "" },
     FieldDef { row: "Depth", label: "Depth", kind: FieldKind::VariableList("10 ft"), value: "1880.0000 mm", prompt: "" },
 ];
-static DATA_254: [FieldDef; 16] = [
+static DATA_257: [FieldDef; 16] = [
     FieldDef { row: "ShapeClass", label: "Shape class", kind: FieldKind::String, value: "Asset", prompt: "" },
     FieldDef { row: "ShapeType", label: "Shape type", kind: FieldKind::String, value: "Furniture", prompt: "" },
     FieldDef { row: "SubShapeType", label: "Subshape type", kind: FieldKind::String, value: "Office Furniture Panel", prompt: "" },
@@ -23795,7 +23944,7 @@ static DATA_254: [FieldDef; 16] = [
         prompt: "",
     },
 ];
-static DATA_255: [FieldDef; 16] = [
+static DATA_258: [FieldDef; 16] = [
     FieldDef { row: "ShapeClass", label: "Shape class", kind: FieldKind::String, value: "Asset", prompt: "" },
     FieldDef { row: "ShapeType", label: "Shape type", kind: FieldKind::String, value: "Furniture", prompt: "" },
     FieldDef { row: "SubShapeType", label: "Subshape type", kind: FieldKind::String, value: "Office Furniture Panel", prompt: "" },
@@ -23815,11 +23964,11 @@ static DATA_255: [FieldDef; 16] = [
         row: "Length",
         label: "Panel length",
         kind: FieldKind::VariableList(".8 m;1 m;1.2 m;1.4 m;1.6 m;1.8 m;2 m"),
-        value: "1218.0000 mm",
+        value: "1.2 m",
         prompt: "",
     },
 ];
-static DATA_256: [FieldDef; 15] = [
+static DATA_259: [FieldDef; 15] = [
     FieldDef { row: "ShapeClass", label: "Shape class", kind: FieldKind::String, value: "Asset", prompt: "" },
     FieldDef { row: "ShapeType", label: "Shape type", kind: FieldKind::String, value: "Furniture", prompt: "" },
     FieldDef { row: "SubShapeType", label: "Subshape type", kind: FieldKind::String, value: "Office Furniture Panel", prompt: "" },
@@ -23836,7 +23985,7 @@ static DATA_256: [FieldDef; 15] = [
     FieldDef { row: "BaseElevation", label: "Base elevation", kind: FieldKind::Number, value: "0", prompt: "" },
     FieldDef { row: "Thickness", label: "Panel thickness", kind: FieldKind::VariableList("25 mm;50 mm;75 mm;100 mm"), value: "50 mm", prompt: "" },
 ];
-static DATA_257: [FieldDef; 19] = [
+static DATA_260: [FieldDef; 19] = [
     FieldDef { row: "ShapeClass", label: "Shape class", kind: FieldKind::String, value: "Asset", prompt: "" },
     FieldDef { row: "ShapeType", label: "Shape type", kind: FieldKind::String, value: "Furniture", prompt: "" },
     FieldDef { row: "SubShapeType", label: "Subshape type", kind: FieldKind::String, value: "Worksurface", prompt: "" },
@@ -23887,7 +24036,7 @@ static DATA_257: [FieldDef; 19] = [
         prompt: "",
     },
 ];
-static DATA_258: [FieldDef; 17] = [
+static DATA_261: [FieldDef; 17] = [
     FieldDef { row: "ShapeClass", label: "Shape class", kind: FieldKind::String, value: "Asset", prompt: "" },
     FieldDef { row: "ShapeType", label: "Shape type", kind: FieldKind::String, value: "Furniture", prompt: "" },
     FieldDef { row: "SubShapeType", label: "Subshape type", kind: FieldKind::String, value: "Worksurface", prompt: "" },
@@ -23924,7 +24073,7 @@ static DATA_258: [FieldDef; 17] = [
         prompt: "",
     },
 ];
-static DATA_259: [FieldDef; 16] = [
+static DATA_262: [FieldDef; 16] = [
     FieldDef { row: "ShapeClass", label: "Shape class", kind: FieldKind::String, value: "Asset", prompt: "" },
     FieldDef { row: "ShapeType", label: "Shape type", kind: FieldKind::String, value: "Furniture", prompt: "" },
     FieldDef { row: "SubShapeType", label: "Subshape type", kind: FieldKind::String, value: "File Cabinet", prompt: "" },
@@ -23942,7 +24091,7 @@ static DATA_259: [FieldDef; 16] = [
     FieldDef { row: "Width", label: "Width", kind: FieldKind::VariableList("200 mm;300 mm;400 mm;500 mm;600 mm"), value: "421.0000 mm", prompt: "" },
     FieldDef { row: "Depth", label: "Depth", kind: FieldKind::VariableList("200 mm;300 mm;400 mm;500 mm;600 mm"), value: "551.0000 mm", prompt: "" },
 ];
-static DATA_260: [FieldDef; 17] = [
+static DATA_263: [FieldDef; 17] = [
     FieldDef { row: "ShapeClass", label: "Shape class", kind: FieldKind::String, value: "Asset", prompt: "" },
     FieldDef { row: "ShapeType", label: "Shape type", kind: FieldKind::String, value: "Furniture", prompt: "" },
     FieldDef { row: "SubShapeType", label: "Subshape type", kind: FieldKind::String, value: "Storage", prompt: "" },
@@ -23961,7 +24110,54 @@ static DATA_260: [FieldDef; 17] = [
     FieldDef { row: "Depth", label: "Depth", kind: FieldKind::VariableList("200 mm;300 mm;400 mm;500 mm;600 mm"), value: "305.0000 mm", prompt: "" },
     FieldDef { row: "Height", label: "Height", kind: FieldKind::VariableList("32 in;42 in;54 in"), value: "1372.0000 mm", prompt: "" },
 ];
-static DATA_261: [FieldDef; 16] = [
+static DATA_264: [FieldDef; 16] = [
+    FieldDef { row: "ShapeClass", label: "Shape class", kind: FieldKind::String, value: "Asset", prompt: "" },
+    FieldDef { row: "ShapeType", label: "Shape type", kind: FieldKind::String, value: "Furniture", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "Subshape type", kind: FieldKind::String, value: "Shelf", prompt: "" },
+    FieldDef {
+        row: "Width",
+        label: "Width",
+        kind: FieldKind::VariableList("400 mm;600 mm;800 mm;1000 mm;1200 mm;1400 mm;1600 mm"),
+        value: "1200 mm",
+        prompt: "",
+    },
+    FieldDef { row: "Depth", label: "Depth", kind: FieldKind::VariableList("200 mm;300 mm;400 mm;500 mm;600 mm"), value: "300 mm", prompt: "" },
+    FieldDef { row: "Height", label: "Height", kind: FieldKind::VariableList("50 mm;100 mm;150 mm;200 mm;250 mm"), value: "150 mm", prompt: "" },
+    FieldDef { row: "ID", label: "ID", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Name", label: "Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Department", label: "Department", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "BelongsTo", label: "Belongs to", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Modify", label: "Modified", kind: FieldKind::Date, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PurchaseDate", label: "Purchase date", kind: FieldKind::Date, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product number", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_265: [FieldDef; 15] = [
+    FieldDef { row: "ShapeClass", label: "Shape class", kind: FieldKind::String, value: "Asset", prompt: "" },
+    FieldDef { row: "ShapeType", label: "Shape type", kind: FieldKind::String, value: "Furniture", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "Subshape type", kind: FieldKind::String, value: "Shelf", prompt: "" },
+    FieldDef {
+        row: "Width",
+        label: "Width",
+        kind: FieldKind::VariableList("400 mm;600 mm;800 mm;1000 mm;1200 mm;1400 mm;1600 mm"),
+        value: "1200 mm",
+        prompt: "",
+    },
+    FieldDef { row: "Depth", label: "Depth", kind: FieldKind::VariableList("200 mm;300 mm;400 mm;500 mm;600 mm"), value: "300 mm", prompt: "" },
+    FieldDef { row: "ID", label: "ID", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Name", label: "Name", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Department", label: "Department", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "BelongsTo", label: "Belongs to", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "Modify", label: "Modified", kind: FieldKind::Date, value: "", prompt: "" },
+    FieldDef { row: "AssetNumber", label: "Asset number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "SerialNumber", label: "Serial number", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "ProductDescription", label: "Product description", kind: FieldKind::String, value: "", prompt: "" },
+    FieldDef { row: "PurchaseDate", label: "Purchase date", kind: FieldKind::Date, value: "", prompt: "" },
+    FieldDef { row: "ProductNumber", label: "Product number", kind: FieldKind::String, value: "", prompt: "" },
+];
+static DATA_266: [FieldDef; 16] = [
     FieldDef { row: "ShapeClass", label: "Shape class", kind: FieldKind::String, value: "Asset", prompt: "" },
     FieldDef { row: "ShapeType", label: "Shape type", kind: FieldKind::String, value: "Furniture", prompt: "" },
     FieldDef { row: "SubShapeType", label: "Subshape type", kind: FieldKind::String, value: "Cubical", prompt: "" },
@@ -23979,7 +24175,7 @@ static DATA_261: [FieldDef; 16] = [
     FieldDef { row: "ProductNumber", label: "Product number", kind: FieldKind::String, value: "", prompt: "" },
     FieldDef { row: "BaseElevation", label: "Base elevation", kind: FieldKind::Number, value: "0", prompt: "" },
 ];
-static DATA_262: [FieldDef; 17] = [
+static DATA_267: [FieldDef; 17] = [
     FieldDef { row: "ShapeClass", label: "Shape class", kind: FieldKind::String, value: "Asset", prompt: "" },
     FieldDef { row: "ShapeType", label: "Shape type", kind: FieldKind::String, value: "Furniture", prompt: "" },
     FieldDef { row: "SubShapeType", label: "Subshape type", kind: FieldKind::String, value: "Cubical", prompt: "" },
@@ -24010,7 +24206,7 @@ static DATA_262: [FieldDef; 17] = [
     FieldDef { row: "ProductNumber", label: "Product number", kind: FieldKind::String, value: "", prompt: "" },
     FieldDef { row: "BaseElevation", label: "Base elevation", kind: FieldKind::Number, value: "0", prompt: "" },
 ];
-static DATA_263: [FieldDef; 15] = [
+static DATA_268: [FieldDef; 15] = [
     FieldDef { row: "ShapeClass", label: "Shape class", kind: FieldKind::String, value: "Asset", prompt: "" },
     FieldDef { row: "ShapeType", label: "Shape type", kind: FieldKind::String, value: "Furniture", prompt: "" },
     FieldDef { row: "SubShapeType", label: "Subshape type", kind: FieldKind::String, value: "Chair", prompt: "" },
@@ -24027,7 +24223,14 @@ static DATA_263: [FieldDef; 15] = [
     FieldDef { row: "ProductNumber", label: "Product number", kind: FieldKind::String, value: "", prompt: "" },
     FieldDef { row: "BaseElevation", label: "Base elevation", kind: FieldKind::Number, value: "0", prompt: "" },
 ];
-static DATA_264: [FieldDef; 5] = [
+static DATA_269: [FieldDef; 5] = [
+    FieldDef { row: "ShapeClass", label: "Shape class", kind: FieldKind::String, value: "Building Component", prompt: "" },
+    FieldDef { row: "ShapeType", label: "Shape type", kind: FieldKind::String, value: "Counter Or Shelf", prompt: "" },
+    FieldDef { row: "SubShapeType", label: "Subshape type", kind: FieldKind::String, value: "Counter Top", prompt: "" },
+    FieldDef { row: "ShowerWidth", label: "Shower width", kind: FieldKind::String, value: "90cm x 90cm", prompt: "" },
+    FieldDef { row: "Height", label: "Height", kind: FieldKind::VariableList("762 mm;914 mm"), value: "762 mm", prompt: "" },
+];
+static DATA_270: [FieldDef; 5] = [
     FieldDef { row: "ShapeClass", label: "Shape class", kind: FieldKind::String, value: "Building Component", prompt: "" },
     FieldDef { row: "ShapeType", label: "Shape type", kind: FieldKind::String, value: "Plumbing Fixture", prompt: "" },
     FieldDef { row: "SubShapeType", label: "Subshape type", kind: FieldKind::String, value: "Sink", prompt: "" },
@@ -24042,7 +24245,7 @@ static DATA_264: [FieldDef; 5] = [
     },
     FieldDef { row: "TopElevation", label: "Top elevation", kind: FieldKind::Number, value: "0", prompt: "" },
 ];
-static DATA_265: [FieldDef; 7] = [
+static DATA_271: [FieldDef; 7] = [
     FieldDef { row: "ShapeClass", label: "Shape class", kind: FieldKind::String, value: "Building Component", prompt: "" },
     FieldDef { row: "ShapeType", label: "Shape type", kind: FieldKind::String, value: "Cabinet", prompt: "" },
     FieldDef { row: "SubShapeType", label: "Subshape type", kind: FieldKind::String, value: "Base Single", prompt: "" },
@@ -25607,17 +25810,17 @@ static USER_135: [UserRow; 4] = [
     UserRow { name: "ShapeType", value: UserValue::Formula("21") },
     UserRow { name: "SubShapeType", value: UserValue::Formula("68") },
 ];
-static USER_136: [UserRow; 5] = [
+static USER_136: [UserRow; 3] = [
+    UserRow { name: "ShapeClass", value: UserValue::Formula("2") },
+    UserRow { name: "ShapeType", value: UserValue::Formula("21") },
+    UserRow { name: "SubShapeType", value: UserValue::Formula("12") },
+];
+static USER_137: [UserRow; 5] = [
     UserRow { name: "HideArms", value: UserValue::Formula("FALSE") },
     UserRow { name: "ShapeClass", value: UserValue::Formula("2") },
     UserRow { name: "ShapeType", value: UserValue::Formula("21") },
     UserRow { name: "SubShapeType", value: UserValue::Formula("12") },
     UserRow { name: "Arms", value: UserValue::Formula("1") },
-];
-static USER_137: [UserRow; 3] = [
-    UserRow { name: "ShapeClass", value: UserValue::Formula("2") },
-    UserRow { name: "ShapeType", value: UserValue::Formula("21") },
-    UserRow { name: "SubShapeType", value: UserValue::Formula("12") },
 ];
 static USER_138: [UserRow; 4] = [
     UserRow { name: "ShapeClass", value: UserValue::Formula("2") },
@@ -26128,50 +26331,50 @@ static POINTS_64: [Point; 1] = [pt(0.586, 0.455, 0.0, 0.0)];
 static POINTS_65: [Point; 1] = [pt(0.492, 0.5, 0.0, 0.0)];
 static POINTS_66: [Point; 2] = [pt(0.0, 0.5, 0.0, 0.0), pt(-0.991, 0.5, 0.0, 0.0)];
 static POINTS_67: [Point; 14] = [
-    pt(119.822, 0.0, 0.0, 0.0),
-    pt(119.644, 79.998, 0.0, 0.0),
-    pt(119.822, 0.0, 0.0, 0.0),
-    pt(119.644, 79.998, 0.0, 0.0),
-    pt(119.822, 0.0, 0.0, 0.0),
-    pt(119.644, 79.998, 0.0, 0.0),
-    pt(119.822, 0.0, 0.0, 0.0),
-    pt(119.644, 79.998, 0.0, 0.0),
-    pt(119.822, 0.0, 0.0, 0.0),
-    pt(119.644, 79.998, 0.0, 0.0),
-    pt(119.822, 0.0, 0.0, 0.0),
-    pt(119.644, 79.998, 0.0, 0.0),
-    pt(119.822, 0.0, 0.0, 0.0),
-    pt(119.644, 79.998, 0.0, 0.0),
+    pt(0.67, 0.0, 0.0, 0.0),
+    pt(0.669, 0.668, 0.0, 0.0),
+    pt(0.67, 0.0, 0.0, 0.0),
+    pt(0.669, 0.668, 0.0, 0.0),
+    pt(0.67, 0.0, 0.0, 0.0),
+    pt(0.669, 0.668, 0.0, 0.0),
+    pt(0.67, 0.0, 0.0, 0.0),
+    pt(0.669, 0.668, 0.0, 0.0),
+    pt(0.67, 0.0, 0.0, 0.0),
+    pt(0.669, 0.668, 0.0, 0.0),
+    pt(0.67, 0.0, 0.0, 0.0),
+    pt(0.669, 0.668, 0.0, 0.0),
+    pt(0.501, 0.0, 0.0, 0.0),
+    pt(0.5, 0.668, 0.0, 0.0),
 ];
 static POINTS_68: [Point; 28] = [
-    pt(0.0, 119.459, 0.0, 0.0),
-    pt(0.0, 119.459, 0.0, 0.0),
-    pt(0.0, 119.459, 0.0, 0.0),
-    pt(0.0, 119.459, 0.0, 0.0),
-    pt(0.0, 119.459, 0.0, 0.0),
-    pt(0.0, 119.459, 0.0, 0.0),
-    pt(0.0, 119.459, 0.0, 0.0),
-    pt(1.0, 119.459, 0.0, 0.0),
-    pt(1.0, 119.459, 0.0, 0.0),
-    pt(1.0, 119.459, 0.0, 0.0),
-    pt(1.0, 119.459, 0.0, 0.0),
-    pt(1.0, 119.459, 0.0, 0.0),
-    pt(1.0, 119.459, 0.0, 0.0),
-    pt(1.0, 119.459, 0.0, 0.0),
-    pt(-18.911, 119.459, 0.0, 0.0),
-    pt(-18.911, 119.459, 0.0, 0.0),
-    pt(-18.911, 119.459, 0.0, 0.0),
-    pt(-18.911, 119.459, 0.0, 0.0),
-    pt(-18.911, 119.459, 0.0, 0.0),
-    pt(-18.911, 119.459, 0.0, 0.0),
-    pt(-18.911, 119.459, 0.0, 0.0),
-    pt(-18.911, 119.459, 0.0, 0.0),
-    pt(-18.911, 119.459, 0.0, 0.0),
-    pt(-18.911, 119.459, 0.0, 0.0),
-    pt(-18.911, 119.459, 0.0, 0.0),
-    pt(-18.911, 119.459, 0.0, 0.0),
-    pt(-18.911, 119.459, 0.0, 0.0),
-    pt(-18.911, 119.459, 0.0, 0.0),
+    pt(0.0, 1.0, 0.0, 0.0),
+    pt(0.0, 1.0, 0.0, 0.0),
+    pt(0.0, 1.0, 0.0, 0.0),
+    pt(0.0, 1.0, 0.0, 0.0),
+    pt(0.0, 1.0, 0.0, 0.0),
+    pt(0.0, 1.0, 0.0, 0.0),
+    pt(0.0, 0.5, 0.0, 0.0),
+    pt(1.0, 0.5, 0.0, 0.0),
+    pt(1.0, 1.0, 0.0, 0.0),
+    pt(1.0, 1.0, 0.0, 0.0),
+    pt(1.0, 1.0, 0.0, 0.0),
+    pt(1.0, 1.0, 0.0, 0.0),
+    pt(1.0, 1.0, 0.0, 0.0),
+    pt(1.0, 1.0, 0.0, 0.0),
+    pt(0.25, 1.0, 0.0, 0.0),
+    pt(0.25, 1.0, 0.0, 0.0),
+    pt(0.25, 1.0, 0.0, 0.0),
+    pt(0.25, 1.0, 0.0, 0.0),
+    pt(0.25, 1.0, 0.0, 0.0),
+    pt(0.25, 1.0, 0.0, 0.0),
+    pt(0.25, 0.5, 0.0, 0.0),
+    pt(0.75, 1.0, 0.0, 0.0),
+    pt(0.75, 1.0, 0.0, 0.0),
+    pt(0.75, 1.0, 0.0, 0.0),
+    pt(0.75, 1.0, 0.0, 0.0),
+    pt(0.75, 1.0, 0.0, 0.0),
+    pt(0.75, 1.0, 0.0, 0.0),
+    pt(0.75, 0.5, 0.0, 0.0),
 ];
 static POINTS_69: [Point; 4] = [pt(0.0, 0.5, 0.0, 0.0), pt(0.5, 0.0, 0.0, 0.0), pt(1.0, 0.5, 0.0, 0.0), pt(0.5, 1.0, 0.0, 0.0)];
 static POINTS_70: [Point; 2] = [pt(1.0, 0.5, 0.0, 0.0), pt(0.5, 0.0, 0.0, 0.0)];
@@ -26181,7 +26384,8 @@ static POINTS_73: [Point; 2] = [pt(0.5, 0.84, 0.0, 0.0), pt(0.5, 0.16, 0.0, 0.0)
 static POINTS_74: [Point; 1] = [pt(0.5, 1.0, 0.0, 0.0)];
 static POINTS_75: [Point; 1] = [pt(0.5, 1.1, 0.0, 0.0)];
 static POINTS_76: [Point; 1] = [pt(0.5, 1.05, 0.0, 0.0)];
-static POINTS_77: [Point; 2] = [pt(1.0, 0.75, 0.0, 0.0), pt(0.25, 0.0, 0.0, 0.0)];
+static POINTS_77: [Point; 2] = [pt(0.333, 0.5, 0.0, 0.0), pt(1.0, 0.333, 0.0, 0.0)];
+static POINTS_78: [Point; 2] = [pt(1.0, 0.75, 0.0, 0.0), pt(0.25, 0.0, 0.0, 0.0)];
 
 static HANDLES_1: [Handle; 2] = [
     Handle { row: "Row_1", x: 0.5, y: 0.5, y_inches: false, xcon: 0, ycon: 0, glue: true, tip: "" },
@@ -26206,7 +26410,7 @@ static HANDLES_4: [Handle; 5] = [
 ];
 static HANDLES_5: [Handle; 1] = [Handle { row: "Row_1", x: 0.5, y: 0.5, y_inches: false, xcon: 2, ycon: 7, glue: false, tip: "Reposition Text" }];
 static HANDLES_6: [Handle; 2] = [
-    Handle { row: "Row_1", x: 0.5, y: 37.321, y_inches: false, xcon: 1, ycon: 0, glue: true, tip: "Drag to change radius." },
+    Handle { row: "Row_1", x: 0.5, y: 2.679492, y_inches: false, xcon: 1, ycon: 0, glue: true, tip: "Drag to change radius." },
     Handle { row: "Row_2", x: 0.5, y: -2.634, y_inches: false, xcon: 2, ycon: 7, glue: false, tip: "Reposition Text" },
 ];
 static HANDLES_7: [Handle; 2] = [
@@ -26250,15 +26454,15 @@ static HANDLES_20: [Handle; 2] = [
 ];
 static HANDLES_21: [Handle; 2] = [
     Handle { row: "Row_1", x: 0.5, y: -1.976, y_inches: false, xcon: 7, ycon: 2, glue: false, tip: "Reposition Text" },
-    Handle { row: "Row_2", x: 1.0, y: 1.0, y_inches: false, xcon: 0, ycon: 1, glue: false, tip: "Set Opening Percent" },
+    Handle { row: "Row_2", x: 0.555556, y: 1.0, y_inches: false, xcon: 0, ycon: 1, glue: false, tip: "Set Opening Percent" },
 ];
 static HANDLES_22: [Handle; 2] = [
     Handle { row: "Row_1", x: 0.5, y: -1.976, y_inches: false, xcon: 7, ycon: 2, glue: false, tip: "Reposition Text" },
-    Handle { row: "Row_2", x: 1.0, y: 0.75, y_inches: false, xcon: 0, ycon: 1, glue: false, tip: "Set Opening Percent" },
+    Handle { row: "Row_2", x: 0.763889, y: 0.75, y_inches: false, xcon: 0, ycon: 1, glue: false, tip: "Set Opening Percent" },
 ];
 static HANDLES_23: [Handle; 2] = [
     Handle { row: "Row_1", x: 0.5, y: -1.976, y_inches: false, xcon: 7, ycon: 2, glue: false, tip: "Reposition Text" },
-    Handle { row: "Row_2", x: 0.5, y: 1.0, y_inches: false, xcon: 0, ycon: 1, glue: false, tip: "Set Opening Percent" },
+    Handle { row: "Row_2", x: 0.277778, y: 1.0, y_inches: false, xcon: 0, ycon: 1, glue: false, tip: "Set Opening Percent" },
 ];
 static HANDLES_24: [Handle; 2] = [
     Handle { row: "Row_1", x: 0.5, y: -1.976, y_inches: false, xcon: 7, ycon: 2, glue: false, tip: "Reposition Text" },
@@ -26266,7 +26470,7 @@ static HANDLES_24: [Handle; 2] = [
 ];
 static HANDLES_25: [Handle; 2] = [
     Handle { row: "Row_1", x: 0.5, y: -1.976, y_inches: false, xcon: 7, ycon: 2, glue: false, tip: "Reposition Text" },
-    Handle { row: "Row_2", x: 1.0, y: 10.5, y_inches: false, xcon: 1, ycon: 0, glue: false, tip: "Set Opening Percent" },
+    Handle { row: "Row_2", x: 1.0, y: 6.25, y_inches: false, xcon: 1, ycon: 0, glue: false, tip: "Set Opening Percent" },
 ];
 static HANDLES_26: [Handle; 2] = [
     Handle { row: "Row_1", x: 0.5, y: -1.976, y_inches: false, xcon: 7, ycon: 2, glue: false, tip: "Reposition Text" },
@@ -26328,7 +26532,8 @@ static HANDLES_49: [Handle; 2] = [
     Handle { row: "Row_2", x: 0.5, y: 1.0, y_inches: false, xcon: 1, ycon: 0, glue: true, tip: "Add/Remove Sinks" },
 ];
 static HANDLES_50: [Handle; 1] = [Handle { row: "Row_1", x: 0.5, y: -0.193, y_inches: false, xcon: 2, ycon: 7, glue: true, tip: "Reposition Text" }];
-static HANDLES_51: [Handle; 1] = [Handle { row: "Row_1", x: 0.5, y: -0.01, y_inches: false, xcon: 2, ycon: 7, glue: true, tip: "Reposition Text" }];
+static HANDLES_51: [Handle; 1] =
+    [Handle { row: "Row_1", x: 0.5, y: -0.231481, y_inches: false, xcon: 2, ycon: 7, glue: true, tip: "Reposition Text" }];
 static HANDLES_52: [Handle; 1] = [Handle { row: "Row_1", x: 0.5, y: -0.386, y_inches: false, xcon: 7, ycon: 7, glue: true, tip: "Reposition Text" }];
 static HANDLES_53: [Handle; 1] = [Handle { row: "Row_1", x: 0.5, y: -0.921, y_inches: false, xcon: 2, ycon: 7, glue: true, tip: "Reposition Text" }];
 static HANDLES_54: [Handle; 2] = [
@@ -26336,8 +26541,8 @@ static HANDLES_54: [Handle; 2] = [
     Handle { row: "Row_2", x: 0.5, y: 0.815, y_inches: false, xcon: 4, ycon: 9, glue: true, tip: "Reposition Text" },
 ];
 static HANDLES_55: [Handle; 2] = [
-    Handle { row: "Row_1", x: 0.75, y: -0.635, y_inches: false, xcon: 4, ycon: 4, glue: true, tip: "Adjust Dock Angle" },
-    Handle { row: "Row_2", x: 0.5, y: -24.713, y_inches: false, xcon: 2, ycon: 7, glue: false, tip: "Reposition Text" },
+    Handle { row: "Row_1", x: 0.517, y: 0.511, y_inches: false, xcon: 4, ycon: 4, glue: true, tip: "Adjust Dock Angle" },
+    Handle { row: "Row_2", x: 0.5, y: 0.743, y_inches: false, xcon: 2, ycon: 7, glue: false, tip: "Reposition Text" },
 ];
 static HANDLES_56: [Handle; 1] = [Handle { row: "Row_1", x: 0.5, y: -6.209, y_inches: false, xcon: 7, ycon: 2, glue: false, tip: "Reposition Text" }];
 static HANDLES_57: [Handle; 1] = [Handle { row: "Row_1", x: 0.5, y: -0.621, y_inches: false, xcon: 2, ycon: 7, glue: true, tip: "Reposition Text" }];
@@ -26356,10 +26561,11 @@ static HANDLES_68: [Handle; 1] = [Handle { row: "Row_1", x: 0.5, y: -0.443, y_in
 static HANDLES_69: [Handle; 1] = [Handle { row: "Row_1", x: 0.5, y: -0.259, y_inches: false, xcon: 2, ycon: 7, glue: true, tip: "Reposition Text" }];
 static HANDLES_70: [Handle; 1] = [Handle { row: "Row_1", x: 1.621, y: 0.5, y_inches: false, xcon: 9, ycon: 2, glue: true, tip: "Reposition Text" }];
 static HANDLES_71: [Handle; 1] = [Handle { row: "Row_1", x: -0.31, y: 0.5, y_inches: false, xcon: 5, ycon: 0, glue: true, tip: "Reposition Text" }];
-static HANDLES_72: [Handle; 1] = [Handle { row: "Row_1", x: 0.5, y: -0.621, y_inches: false, xcon: 0, ycon: 5, glue: false, tip: "Reposition Text" }];
+static HANDLES_72: [Handle; 1] =
+    [Handle { row: "Row_1", x: 0.5, y: -0.611111, y_inches: false, xcon: 0, ycon: 5, glue: false, tip: "Reposition Text" }];
 static HANDLES_73: [Handle; 3] = [
     Handle { row: "Row_1", x: 0.5, y: 0.25, y_inches: false, xcon: 2, ycon: 7, glue: true, tip: "Reposition Text" },
-    Handle { row: "Row_2", x: 0.498, y: 1.0, y_inches: false, xcon: 2, ycon: 2, glue: false, tip: "Adjust Depth and Chamfer" },
+    Handle { row: "Row_2", x: 0.497834, y: 0.838832, y_inches: false, xcon: 2, ycon: 2, glue: false, tip: "Adjust Depth and Chamfer" },
     Handle { row: "Row_3", x: 0.523, y: 0.0, y_inches: false, xcon: 2, ycon: 1, glue: false, tip: "Adjust Corner Radius" },
 ];
 static HANDLES_74: [Handle; 1] = [Handle { row: "Row_1", x: 0.5, y: 0.5, y_inches: false, xcon: 1, ycon: 7, glue: true, tip: "Reposition Text" }];
@@ -26592,7 +26798,7 @@ static HANDLES_208: [Handle; 2] = [
     Handle { row: "Row_2", x: 0.5, y: -0.003, y_inches: false, xcon: 7, ycon: 4, glue: false, tip: "Reposition Text" },
 ];
 static HANDLES_209: [Handle; 2] = [
-    Handle { row: "Row_1", x: 1.0, y: 1.0, y_inches: false, xcon: 2, ycon: 1, glue: false, tip: "Set Track Width" },
+    Handle { row: "Row_1", x: 0.667396, y: 1.0, y_inches: false, xcon: 2, ycon: 1, glue: false, tip: "Set Track Width" },
     Handle { row: "Row_2", x: 0.5, y: -0.772, y_inches: false, xcon: 9, ycon: 4, glue: false, tip: "Reposition Text" },
 ];
 static HANDLES_210: [Handle; 1] =
@@ -26718,19 +26924,19 @@ static HANDLES_253: [Handle; 2] = [
 ];
 static HANDLES_254: [Handle; 2] = [
     Handle { row: "Row_1", x: 0.603, y: 0.429, y_inches: false, xcon: 0, ycon: 0, glue: false, tip: "Move Reference Point" },
-    Handle { row: "Row_2", x: 119.469, y: -91.024, y_inches: false, xcon: 4, ycon: 2, glue: true, tip: "Move Text Block" },
+    Handle { row: "Row_2", x: 0.4977875, y: -0.379266667, y_inches: false, xcon: 4, ycon: 2, glue: true, tip: "Move Text Block" },
 ];
 static HANDLES_255: [Handle; 2] = [
     Handle { row: "Row_1", x: 0.492, y: 0.458, y_inches: false, xcon: 0, ycon: 0, glue: false, tip: "Move Reference Point" },
-    Handle { row: "Row_2", x: 119.469, y: -79.646, y_inches: false, xcon: 4, ycon: 2, glue: true, tip: "Move Text Block" },
+    Handle { row: "Row_2", x: 0.4977875, y: -0.331858333, y_inches: false, xcon: 4, ycon: 2, glue: true, tip: "Move Text Block" },
 ];
 static HANDLES_256: [Handle; 2] = [
     Handle { row: "Row_1", x: 0.5, y: 0.5, y_inches: false, xcon: 0, ycon: 0, glue: false, tip: "Move Reference Point" },
-    Handle { row: "Row_2", x: -117.794, y: -79.646, y_inches: false, xcon: 2, ycon: 2, glue: true, tip: "Move Text Block" },
+    Handle { row: "Row_2", x: 0.5, y: -0.331858333, y_inches: false, xcon: 2, ycon: 2, glue: true, tip: "Move Text Block" },
 ];
 static HANDLES_257: [Handle; 2] = [
     Handle { row: "Row_1", x: 0.463, y: 0.5, y_inches: false, xcon: 0, ycon: 0, glue: true, tip: "Move Reference Point" },
-    Handle { row: "Row_2", x: 120.0, y: -96.0, y_inches: false, xcon: 4, ycon: 2, glue: true, tip: "Move Text Block" },
+    Handle { row: "Row_2", x: 0.5, y: -0.4, y_inches: false, xcon: 4, ycon: 2, glue: true, tip: "Move Text Block" },
 ];
 static HANDLES_258: [Handle; 2] = [
     Handle { row: "Row_1", x: 0.373, y: 0.5, y_inches: false, xcon: 0, ycon: 0, glue: true, tip: "Move Text Block" },
@@ -26738,31 +26944,49 @@ static HANDLES_258: [Handle; 2] = [
 ];
 static HANDLES_259: [Handle; 2] = [
     Handle { row: "Row_1", x: 0.586, y: 0.455, y_inches: false, xcon: 0, ycon: 0, glue: false, tip: "Move Reference Point" },
-    Handle { row: "Row_2", x: 119.469, y: -86.886, y_inches: false, xcon: 4, ycon: 2, glue: true, tip: "Move Text Block" },
+    Handle { row: "Row_2", x: 0.4977875, y: -0.362025, y_inches: false, xcon: 4, ycon: 2, glue: true, tip: "Move Text Block" },
 ];
 static HANDLES_260: [Handle; 2] = [
     Handle { row: "Row_1", x: 0.492, y: 0.5, y_inches: false, xcon: 0, ycon: 0, glue: false, tip: "Move Reference Point" },
-    Handle { row: "Row_2", x: 120.0, y: -87.273, y_inches: false, xcon: 4, ycon: 2, glue: true, tip: "Move Text Block" },
+    Handle { row: "Row_2", x: 0.5, y: -0.3636375, y_inches: false, xcon: 4, ycon: 2, glue: true, tip: "Move Text Block" },
 ];
 static HANDLES_261: [Handle; 2] = [
     Handle { row: "Row_1", x: 1.0, y: 0.0, y_inches: true, xcon: 4, ycon: 0, glue: true, tip: "" },
-    Handle { row: "Row_2", x: -102.539, y: 0.0, y_inches: true, xcon: 4, ycon: 1, glue: true, tip: "" },
+    Handle { row: "Row_2", x: 0.567, y: 0.0, y_inches: true, xcon: 4, ycon: 1, glue: true, tip: "" },
 ];
 static HANDLES_262: [Handle; 2] = [
-    Handle { row: "Row_1", x: -0.991, y: 0.5, y_inches: false, xcon: 4, ycon: 0, glue: true, tip: "" },
-    Handle { row: "Row_2", x: -80.637, y: 0.5, y_inches: false, xcon: 4, ycon: 1, glue: true, tip: "" },
+    Handle { row: "Row_1", x: 0.992, y: 0.5, y_inches: false, xcon: 4, ycon: 0, glue: true, tip: "" },
+    Handle { row: "Row_2", x: 0.658, y: 0.5, y_inches: false, xcon: 4, ycon: 1, glue: true, tip: "" },
 ];
 static HANDLES_263: [Handle; 3] = [
-    Handle { row: "Row_1", x: 79.646, y: 0.0, y_inches: false, xcon: 2, ycon: 1, glue: true, tip: "Set angle of intersection." },
-    Handle { row: "Row_2", x: 119.469, y: -78.646, y_inches: false, xcon: 2, ycon: 1, glue: true, tip: "Set width of intersection" },
+    Handle { row: "Row_1", x: 0.333, y: 0.0, y_inches: false, xcon: 2, ycon: 1, glue: true, tip: "Set angle of intersection." },
+    Handle { row: "Row_2", x: 0.5, y: 0.667, y_inches: false, xcon: 2, ycon: 1, glue: true, tip: "Set width of intersection" },
     Handle { row: "Row_3", x: 0.5, y: 1.0, y_inches: false, xcon: 1, ycon: 4, glue: true, tip: "Set intersection mask." },
 ];
 static HANDLES_264: [Handle; 3] = [
-    Handle { row: "Row_1", x: 7.965, y: 119.469, y_inches: false, xcon: 1, ycon: 2, glue: true, tip: "Set number of lanes." },
-    Handle { row: "Row_2", x: 59.734, y: 0.0, y_inches: false, xcon: 2, ycon: 1, glue: true, tip: "" },
-    Handle { row: "Row_3", x: -58.734, y: 0.0, y_inches: false, xcon: 4, ycon: 1, glue: true, tip: "" },
+    Handle { row: "Row_1", x: 0.033, y: 0.5, y_inches: false, xcon: 1, ycon: 2, glue: true, tip: "Set number of lanes." },
+    Handle { row: "Row_2", x: 0.25, y: 0.0, y_inches: false, xcon: 2, ycon: 1, glue: true, tip: "" },
+    Handle { row: "Row_3", x: 0.75, y: 0.0, y_inches: false, xcon: 4, ycon: 1, glue: true, tip: "" },
 ];
 static HANDLES_265: [Handle; 1] = [Handle { row: "Row_1", x: 0.5, y: -0.056, y_inches: false, xcon: 2, ycon: 7, glue: true, tip: "Reposition text" }];
+static HANDLES_266: [Handle; 2] = [
+    Handle { row: "Row_1", x: 0.517, y: 0.511, y_inches: false, xcon: 4, ycon: 4, glue: true, tip: "Adjust Dock Angle" },
+    Handle { row: "Row_2", x: 0.5, y: 0.778, y_inches: false, xcon: 2, ycon: 7, glue: false, tip: "Reposition Text" },
+];
+static HANDLES_267: [Handle; 3] = [
+    Handle { row: "Row_1", x: 0.5, y: 0.25, y_inches: false, xcon: 2, ycon: 7, glue: true, tip: "Reposition Text" },
+    Handle { row: "Row_2", x: 0.5, y: 0.833333, y_inches: false, xcon: 2, ycon: 2, glue: false, tip: "Adjust Depth and Chamfer" },
+    Handle { row: "Row_3", x: 0.5, y: 0.0, y_inches: false, xcon: 2, ycon: 1, glue: false, tip: "Adjust Corner Radius" },
+];
+static HANDLES_268: [Handle; 3] = [
+    Handle { row: "Row_1", x: 0.5, y: 0.25, y_inches: false, xcon: 2, ycon: 7, glue: true, tip: "Reposition Text" },
+    Handle { row: "Row_2", x: 0.5, y: 0.794628, y_inches: false, xcon: 2, ycon: 2, glue: false, tip: "Adjust Depth and Chamfer" },
+    Handle { row: "Row_3", x: 0.5, y: 0.0, y_inches: false, xcon: 2, ycon: 1, glue: false, tip: "Adjust Corner Radius" },
+];
+static HANDLES_269: [Handle; 2] = [
+    Handle { row: "Row_1", x: 0.677333, y: 1.0, y_inches: false, xcon: 2, ycon: 1, glue: false, tip: "Set Track Width" },
+    Handle { row: "Row_2", x: 0.5, y: -0.772, y_inches: false, xcon: 9, ycon: 4, glue: false, tip: "Reposition Text" },
+];
 
 static DRESS_1: Dress = Dress {
     line_weight_pt: Some(0.72),
@@ -29573,6 +29797,7 @@ static DRESS_308: Dress = Dress {
     fill_pattern: Some(1),
     chars: &[CharRow { size_pt: 10.0, style: 0, color: None }],
     data: &DATA_233,
+    obj_type: Some(1),
     ..Dress::NONE
 };
 static DRESS_309: Dress = Dress {
@@ -29581,33 +29806,32 @@ static DRESS_309: Dress = Dress {
     fill_pattern: Some(1),
     chars: &[CharRow { size_pt: 10.0, style: 0, color: None }],
     data: &DATA_234,
+    obj_type: Some(1),
     ..Dress::NONE
 };
 static DRESS_310: Dress = Dress {
-    line_weight_pt: Some(0.75),
+    line_weight_pt: Some(0.24),
     line_pattern: Some(Flag::On),
     fill_pattern: Some(1),
     chars: &[CharRow { size_pt: 10.0, style: 0, color: None }],
     data: &DATA_235,
-    locks: &[("LockGroup", 1.0)],
+    obj_type: Some(1),
     ..Dress::NONE
 };
 static DRESS_311: Dress = Dress {
-    line_weight_pt: Some(0.75),
+    line_weight_pt: Some(0.24),
     line_pattern: Some(Flag::On),
     fill_pattern: Some(1),
     chars: &[CharRow { size_pt: 10.0, style: 0, color: None }],
     data: &DATA_236,
-    locks: &[("LockAspect", 1.0), ("LockGroup", 1.0)],
     ..Dress::NONE
 };
 static DRESS_312: Dress = Dress {
-    line_weight_pt: Some(0.75),
+    line_weight_pt: Some(0.24),
     line_pattern: Some(Flag::On),
     fill_pattern: Some(1),
     chars: &[CharRow { size_pt: 10.0, style: 0, color: None }],
     data: &DATA_237,
-    locks: &[("LockGroup", 1.0)],
     ..Dress::NONE
 };
 static DRESS_313: Dress = Dress {
@@ -29620,30 +29844,30 @@ static DRESS_313: Dress = Dress {
     ..Dress::NONE
 };
 static DRESS_314: Dress = Dress {
-    line_weight_pt: Some(0.24),
-    line_pattern: Some(Flag::On),
-    fill_pattern: Some(1),
-    chars: &[CharRow { size_pt: 10.0, style: 0, color: None }],
-    data: &DATA_237,
-    locks: &[("LockGroup", 1.0)],
-    ..Dress::NONE
-};
-static DRESS_315: Dress = Dress {
-    line_weight_pt: Some(0.24),
+    line_weight_pt: Some(0.75),
     line_pattern: Some(Flag::On),
     fill_pattern: Some(1),
     chars: &[CharRow { size_pt: 10.0, style: 0, color: None }],
     data: &DATA_239,
-    obj_type: Some(1),
+    locks: &[("LockAspect", 1.0), ("LockGroup", 1.0)],
     ..Dress::NONE
 };
-static DRESS_316: Dress = Dress {
-    line_weight_pt: Some(0.24),
+static DRESS_315: Dress = Dress {
+    line_weight_pt: Some(0.75),
     line_pattern: Some(Flag::On),
     fill_pattern: Some(1),
     chars: &[CharRow { size_pt: 10.0, style: 0, color: None }],
     data: &DATA_240,
-    obj_type: Some(1),
+    locks: &[("LockGroup", 1.0)],
+    ..Dress::NONE
+};
+static DRESS_316: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    line_pattern: Some(Flag::On),
+    fill_pattern: Some(1),
+    chars: &[CharRow { size_pt: 10.0, style: 0, color: None }],
+    data: &DATA_241,
+    locks: &[("LockGroup", 1.0)],
     ..Dress::NONE
 };
 static DRESS_317: Dress = Dress {
@@ -29651,61 +29875,64 @@ static DRESS_317: Dress = Dress {
     line_pattern: Some(Flag::On),
     fill_pattern: Some(1),
     chars: &[CharRow { size_pt: 10.0, style: 0, color: None }],
-    data: &DATA_241,
-    obj_type: Some(1),
+    data: &DATA_240,
+    locks: &[("LockGroup", 1.0)],
     ..Dress::NONE
 };
 static DRESS_318: Dress = Dress {
-    line_weight_pt: Some(0.75),
+    line_weight_pt: Some(0.24),
     line_pattern: Some(Flag::On),
     fill_pattern: Some(1),
     chars: &[CharRow { size_pt: 10.0, style: 0, color: None }],
     data: &DATA_242,
-    locks: &[("LockAspect", 1.0)],
     obj_type: Some(1),
     ..Dress::NONE
 };
 static DRESS_319: Dress = Dress {
-    line_weight_pt: Some(0.75),
+    line_weight_pt: Some(0.24),
     line_pattern: Some(Flag::On),
     fill_pattern: Some(1),
     chars: &[CharRow { size_pt: 10.0, style: 0, color: None }],
     data: &DATA_243,
-    locks: &[("LockAspect", 1.0), ("LockGroup", 1.0)],
+    obj_type: Some(1),
     ..Dress::NONE
 };
 static DRESS_320: Dress = Dress {
-    line_weight_pt: Some(0.75),
+    line_weight_pt: Some(0.24),
     line_pattern: Some(Flag::On),
     fill_pattern: Some(1),
     chars: &[CharRow { size_pt: 10.0, style: 0, color: None }],
     data: &DATA_244,
-    locks: &[("LockGroup", 1.0)],
     obj_type: Some(1),
     ..Dress::NONE
 };
 static DRESS_321: Dress = Dress {
-    line_weight_pt: Some(0.24),
+    line_weight_pt: Some(0.75),
     line_pattern: Some(Flag::On),
     fill_pattern: Some(1),
-    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    chars: &[CharRow { size_pt: 10.0, style: 0, color: None }],
     data: &DATA_245,
+    locks: &[("LockAspect", 1.0)],
+    obj_type: Some(1),
     ..Dress::NONE
 };
 static DRESS_322: Dress = Dress {
-    line_weight_pt: Some(0.24),
+    line_weight_pt: Some(0.75),
     line_pattern: Some(Flag::On),
     fill_pattern: Some(1),
-    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    chars: &[CharRow { size_pt: 10.0, style: 0, color: None }],
     data: &DATA_246,
+    locks: &[("LockAspect", 1.0), ("LockGroup", 1.0)],
     ..Dress::NONE
 };
 static DRESS_323: Dress = Dress {
-    line_weight_pt: Some(0.24),
+    line_weight_pt: Some(0.75),
     line_pattern: Some(Flag::On),
     fill_pattern: Some(1),
-    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    chars: &[CharRow { size_pt: 10.0, style: 0, color: None }],
     data: &DATA_247,
+    locks: &[("LockGroup", 1.0)],
+    obj_type: Some(1),
     ..Dress::NONE
 };
 static DRESS_324: Dress = Dress {
@@ -29713,27 +29940,10 @@ static DRESS_324: Dress = Dress {
     line_pattern: Some(Flag::On),
     fill_pattern: Some(1),
     chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
-    data: &DATA_160,
+    data: &DATA_248,
     ..Dress::NONE
 };
 static DRESS_325: Dress = Dress {
-    line_weight_pt: Some(0.24),
-    line_pattern: Some(Flag::On),
-    fill_pattern: Some(1),
-    chars: &[CharRow { size_pt: 10.0, style: 0, color: None }],
-    data: &DATA_248,
-    locks: &[("LockAspect", 1.0), ("LockGroup", 1.0)],
-    ..Dress::NONE
-};
-static DRESS_326: Dress = Dress {
-    line_weight_pt: Some(0.24),
-    line_pattern: Some(Flag::On),
-    fill_pattern: Some(1),
-    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
-    data: &DATA_112,
-    ..Dress::NONE
-};
-static DRESS_327: Dress = Dress {
     line_weight_pt: Some(0.24),
     line_pattern: Some(Flag::On),
     fill_pattern: Some(1),
@@ -29741,7 +29951,57 @@ static DRESS_327: Dress = Dress {
     data: &DATA_249,
     ..Dress::NONE
 };
+static DRESS_326: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    line_pattern: Some(Flag::On),
+    fill_pattern: Some(1),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_250,
+    ..Dress::NONE
+};
+static DRESS_327: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    line_pattern: Some(Flag::On),
+    fill_pattern: Some(1),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_160,
+    ..Dress::NONE
+};
 static DRESS_328: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    line_pattern: Some(Flag::On),
+    fill_pattern: Some(1),
+    chars: &[CharRow { size_pt: 10.0, style: 0, color: None }],
+    data: &DATA_251,
+    locks: &[("LockAspect", 1.0), ("LockGroup", 1.0)],
+    ..Dress::NONE
+};
+static DRESS_329: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    line_pattern: Some(Flag::On),
+    fill_pattern: Some(1),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_112,
+    ..Dress::NONE
+};
+static DRESS_330: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    line_pattern: Some(Flag::On),
+    fill_pattern: Some(1),
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_252,
+    ..Dress::NONE
+};
+static DRESS_331: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    line_pattern: Some(Flag::On),
+    fill_pattern: Some(1),
+    chars: &[CharRow { size_pt: 10.0, style: 0, color: None }],
+    data: &DATA_131,
+    obj_type: Some(1),
+    ..Dress::NONE
+};
+static DRESS_332: Dress = Dress {
     line_weight_pt: Some(0.24),
     line_pattern: Some(Flag::On),
     fill_pattern: Some(1),
@@ -29749,34 +30009,7 @@ static DRESS_328: Dress = Dress {
     data: &DATA_131,
     ..Dress::NONE
 };
-static DRESS_329: Dress = Dress {
-    line_weight_pt: Some(0.75),
-    line_pattern: Some(Flag::On),
-    fill_pattern: Some(1),
-    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
-    data: &DATA_250,
-    obj_type: Some(1),
-    ..Dress::NONE
-};
-static DRESS_330: Dress = Dress {
-    line_weight_pt: Some(0.75),
-    line_pattern: Some(Flag::On),
-    fill_pattern: Some(1),
-    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
-    data: &DATA_251,
-    obj_type: Some(1),
-    ..Dress::NONE
-};
-static DRESS_331: Dress = Dress {
-    line_weight_pt: Some(0.75),
-    line_pattern: Some(Flag::On),
-    fill_pattern: Some(1),
-    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
-    data: &DATA_252,
-    obj_type: Some(1),
-    ..Dress::NONE
-};
-static DRESS_332: Dress = Dress {
+static DRESS_333: Dress = Dress {
     line_weight_pt: Some(0.75),
     line_pattern: Some(Flag::On),
     fill_pattern: Some(1),
@@ -29785,62 +30018,51 @@ static DRESS_332: Dress = Dress {
     obj_type: Some(1),
     ..Dress::NONE
 };
-static DRESS_333: Dress = Dress {
-    line_weight_pt: Some(0.24),
+static DRESS_334: Dress = Dress {
+    line_weight_pt: Some(0.75),
     line_pattern: Some(Flag::On),
     fill_pattern: Some(1),
     chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
     data: &DATA_254,
-    locks: &[("LockAspect", 1.0)],
+    obj_type: Some(1),
     ..Dress::NONE
 };
-static DRESS_334: Dress =
-    Dress { line_weight_pt: Some(0.24), chars: &[CharRow { size_pt: 12.0, style: 0, color: None }], data: &DATA_255, ..Dress::NONE };
 static DRESS_335: Dress = Dress {
-    line_weight_pt: Some(0.24),
+    line_weight_pt: Some(0.75),
     line_pattern: Some(Flag::On),
     fill_pattern: Some(1),
     chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
-    data: &DATA_256,
-    locks: &[("LockAspect", 1.0)],
+    data: &DATA_255,
+    obj_type: Some(1),
     ..Dress::NONE
 };
 static DRESS_336: Dress = Dress {
     line_weight_pt: Some(0.75),
     line_pattern: Some(Flag::On),
     fill_pattern: Some(1),
-    chars: &[CharRow { size_pt: 10.0, style: 0, color: None }],
-    data: &DATA_257,
-    locks: &[("LockGroup", 1.0)],
-    ..Dress::NONE
-};
-static DRESS_337: Dress = Dress {
-    line_weight_pt: Some(0.75),
-    line_pattern: Some(Flag::On),
-    fill_pattern: Some(1),
     chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
-    data: &DATA_236,
-    locks: &[("LockAspect", 1.0)],
-    ..Dress::NONE
-};
-static DRESS_338: Dress = Dress {
-    line_weight_pt: Some(0.75),
-    line_pattern: Some(Flag::On),
-    fill_pattern: Some(1),
-    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
-    data: &DATA_258,
-    locks: &[("LockGroup", 1.0)],
+    data: &DATA_256,
     obj_type: Some(1),
     ..Dress::NONE
 };
+static DRESS_337: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    line_pattern: Some(Flag::On),
+    fill_pattern: Some(1),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    data: &DATA_257,
+    locks: &[("LockAspect", 1.0)],
+    ..Dress::NONE
+};
+static DRESS_338: Dress =
+    Dress { line_weight_pt: Some(0.24), chars: &[CharRow { size_pt: 12.0, style: 0, color: None }], data: &DATA_258, ..Dress::NONE };
 static DRESS_339: Dress = Dress {
     line_weight_pt: Some(0.24),
     line_pattern: Some(Flag::On),
     fill_pattern: Some(1),
-    chars: &[CharRow { size_pt: 10.0, style: 0, color: None }],
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
     data: &DATA_259,
-    locks: &[("LockGroup", 1.0)],
-    obj_type: Some(1),
+    locks: &[("LockAspect", 1.0)],
     ..Dress::NONE
 };
 static DRESS_340: Dress = Dress {
@@ -29850,23 +30072,25 @@ static DRESS_340: Dress = Dress {
     chars: &[CharRow { size_pt: 10.0, style: 0, color: None }],
     data: &DATA_260,
     locks: &[("LockGroup", 1.0)],
-    obj_type: Some(1),
     ..Dress::NONE
 };
 static DRESS_341: Dress = Dress {
-    line_weight_pt: Some(0.24),
+    line_weight_pt: Some(0.75),
+    line_pattern: Some(Flag::On),
+    fill_pattern: Some(1),
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    data: &DATA_239,
+    locks: &[("LockAspect", 1.0)],
+    ..Dress::NONE
+};
+static DRESS_342: Dress = Dress {
+    line_weight_pt: Some(0.75),
     line_pattern: Some(Flag::On),
     fill_pattern: Some(1),
     chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
     data: &DATA_261,
-    ..Dress::NONE
-};
-static DRESS_342: Dress = Dress {
-    line_weight_pt: Some(0.24),
-    line_pattern: Some(Flag::On),
-    fill_pattern: Some(1),
-    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
-    data: &DATA_262,
+    locks: &[("LockGroup", 1.0)],
+    obj_type: Some(1),
     ..Dress::NONE
 };
 static DRESS_343: Dress = Dress {
@@ -29874,8 +30098,9 @@ static DRESS_343: Dress = Dress {
     line_pattern: Some(Flag::On),
     fill_pattern: Some(1),
     chars: &[CharRow { size_pt: 10.0, style: 0, color: None }],
-    data: &DATA_263,
+    data: &DATA_262,
     locks: &[("LockGroup", 1.0)],
+    obj_type: Some(1),
     ..Dress::NONE
 };
 static DRESS_344: Dress = Dress {
@@ -29883,52 +30108,50 @@ static DRESS_344: Dress = Dress {
     line_pattern: Some(Flag::On),
     fill_pattern: Some(1),
     chars: &[CharRow { size_pt: 10.0, style: 0, color: None }],
-    data: &DATA_105,
+    data: &DATA_263,
     locks: &[("LockGroup", 1.0)],
+    obj_type: Some(1),
     ..Dress::NONE
 };
 static DRESS_345: Dress = Dress {
-    line_weight_pt: Some(0.24),
+    line_weight_pt: Some(0.38),
     line_pattern: Some(Flag::On),
     fill_pattern: Some(1),
-    chars: &[CharRow { size_pt: 10.0, style: 0, color: None }],
-    data: &DATA_105,
-    locks: &[("LockGroup", 1.0)],
+    chars: &[CharRow { size_pt: 12.0, style: 0, color: None }],
+    data: &DATA_264,
     ..Dress::NONE
 };
 static DRESS_346: Dress = Dress {
-    line_weight_pt: Some(0.24),
+    line_weight_pt: Some(0.75),
     line_pattern: Some(Flag::On),
     fill_pattern: Some(1),
-    chars: &[CharRow { size_pt: 10.0, style: 0, color: None }],
-    data: &DATA_105,
-    locks: &[("LockAspect", 1.0), ("LockGroup", 1.0)],
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_265,
+    obj_type: Some(1),
     ..Dress::NONE
 };
 static DRESS_347: Dress = Dress {
     line_weight_pt: Some(0.24),
     line_pattern: Some(Flag::On),
     fill_pattern: Some(1),
-    chars: &[CharRow { size_pt: 10.0, style: 0, color: None }],
-    data: &DATA_170,
-    locks: &[("LockGroup", 1.0)],
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_266,
     ..Dress::NONE
 };
 static DRESS_348: Dress = Dress {
-    line_weight_pt: Some(0.75),
+    line_weight_pt: Some(0.24),
     line_pattern: Some(Flag::On),
     fill_pattern: Some(1),
-    chars: &[CharRow { size_pt: 10.0, style: 0, color: None }],
-    data: &DATA_170,
-    locks: &[("LockGroup", 1.0)],
+    chars: &[CharRow { size_pt: 8.0, style: 0, color: None }],
+    data: &DATA_267,
     ..Dress::NONE
 };
 static DRESS_349: Dress = Dress {
-    line_weight_pt: Some(0.75),
+    line_weight_pt: Some(0.24),
     line_pattern: Some(Flag::On),
     fill_pattern: Some(1),
     chars: &[CharRow { size_pt: 10.0, style: 0, color: None }],
-    data: &DATA_264,
+    data: &DATA_268,
     locks: &[("LockGroup", 1.0)],
     ..Dress::NONE
 };
@@ -29937,11 +30160,75 @@ static DRESS_350: Dress = Dress {
     line_pattern: Some(Flag::On),
     fill_pattern: Some(1),
     chars: &[CharRow { size_pt: 10.0, style: 0, color: None }],
+    data: &DATA_105,
+    locks: &[("LockGroup", 1.0)],
+    ..Dress::NONE
+};
+static DRESS_351: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    line_pattern: Some(Flag::On),
+    fill_pattern: Some(1),
+    chars: &[CharRow { size_pt: 10.0, style: 0, color: None }],
+    data: &DATA_105,
+    locks: &[("LockGroup", 1.0)],
+    ..Dress::NONE
+};
+static DRESS_352: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    line_pattern: Some(Flag::On),
+    fill_pattern: Some(1),
+    chars: &[CharRow { size_pt: 10.0, style: 0, color: None }],
+    data: &DATA_105,
+    locks: &[("LockAspect", 1.0), ("LockGroup", 1.0)],
+    ..Dress::NONE
+};
+static DRESS_353: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    line_pattern: Some(Flag::On),
+    fill_pattern: Some(1),
+    chars: &[CharRow { size_pt: 10.0, style: 0, color: None }],
+    data: &DATA_170,
+    locks: &[("LockGroup", 1.0)],
+    ..Dress::NONE
+};
+static DRESS_354: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    line_pattern: Some(Flag::On),
+    fill_pattern: Some(1),
+    chars: &[CharRow { size_pt: 10.0, style: 0, color: None }],
+    data: &DATA_170,
+    locks: &[("LockGroup", 1.0)],
+    ..Dress::NONE
+};
+static DRESS_355: Dress = Dress {
+    line_weight_pt: Some(0.24),
+    line_pattern: Some(Flag::On),
+    fill_pattern: Some(1),
+    chars: &[CharRow { size_pt: 10.0, style: 0, color: None }],
+    data: &DATA_269,
+    locks: &[("LockAspect", 1.0), ("LockGroup", 1.0)],
+    obj_type: Some(1),
+    ..Dress::NONE
+};
+static DRESS_356: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    line_pattern: Some(Flag::On),
+    fill_pattern: Some(1),
+    chars: &[CharRow { size_pt: 10.0, style: 0, color: None }],
+    data: &DATA_270,
+    locks: &[("LockGroup", 1.0)],
+    ..Dress::NONE
+};
+static DRESS_357: Dress = Dress {
+    line_weight_pt: Some(0.75),
+    line_pattern: Some(Flag::On),
+    fill_pattern: Some(1),
+    chars: &[CharRow { size_pt: 10.0, style: 0, color: None }],
     data: &DATA_188,
     locks: &[("LockAspect", 1.0), ("LockGroup", 1.0)],
     ..Dress::NONE
 };
-static DRESS_351: Dress = Dress {
+static DRESS_358: Dress = Dress {
     line_weight_pt: Some(0.75),
     line_pattern: Some(Flag::On),
     fill_pattern: Some(1),
@@ -29950,7 +30237,7 @@ static DRESS_351: Dress = Dress {
     locks: &[("LockGroup", 1.0)],
     ..Dress::NONE
 };
-static DRESS_352: Dress = Dress {
+static DRESS_359: Dress = Dress {
     line_weight_pt: Some(0.24),
     line_pattern: Some(Flag::On),
     fill_pattern: Some(1),
@@ -29958,12 +30245,12 @@ static DRESS_352: Dress = Dress {
     data: &DATA_188,
     ..Dress::NONE
 };
-static DRESS_353: Dress = Dress {
+static DRESS_360: Dress = Dress {
     line_weight_pt: Some(0.24),
     line_pattern: Some(Flag::On),
     fill_pattern: Some(1),
     chars: &[CharRow { size_pt: 10.0, style: 0, color: None }],
-    data: &DATA_265,
+    data: &DATA_271,
     locks: &[("LockGroup", 1.0)],
     ..Dress::NONE
 };
@@ -30835,7 +31122,7 @@ static CATALOG_BUILDING_CORE_CORNER_LANDING: Catalog = Catalog {
 };
 static MORE_BUILDING_CORE_CORNER_LANDING: More = More { dress: Some(&DRESS_51), hidden: false, brings: &[] };
 static CATALOG_BUILDING_CORE_ORNAMENTAL_STAIR: Catalog = Catalog {
-    sizes: Sizes::Observed { us: None, metric: Some(mm(254.0, 254.0)) },
+    sizes: Sizes::Observed { us: None, metric: Some(mm(762.0, 914.0)) },
     data: &DATA_49,
     actions: &ACTIONS_16,
     user: &USER_44,
@@ -30853,7 +31140,7 @@ static CATALOG_BUILDING_CORE_ORNAMENTAL_STAIR: Catalog = Catalog {
 };
 static MORE_BUILDING_CORE_ORNAMENTAL_STAIR: More = More { dress: Some(&DRESS_52), hidden: false, brings: &[] };
 static CATALOG_BUILDING_CORE_SCISSOR_STAIRCASE: Catalog = Catalog {
-    sizes: Sizes::Variants { us: Size { width: 72.0, height: 78.0 }, metric: mm(914.4, 19.81) },
+    sizes: Sizes::Variants { us: Size { width: 72.0, height: 78.0 }, metric: mm(1829.0, 1981.0) },
     data: &DATA_50,
     actions: &ACTIONS_17,
     user: &USER_45,
@@ -30873,7 +31160,7 @@ static CATALOG_BUILDING_CORE_SCISSOR_STAIRCASE: Catalog = Catalog {
 };
 static MORE_BUILDING_CORE_SCISSOR_STAIRCASE: More = More { dress: Some(&DRESS_53), hidden: false, brings: &[] };
 static CATALOG_BUILDING_CORE_SPIRAL_STAIRCASE: Catalog = Catalog {
-    sizes: Sizes::Observed { us: None, metric: Some(mm(610.0, 610.0)) },
+    sizes: Sizes::Observed { us: None, metric: Some(mm(1676.0, 1676.0)) },
     data: &DATA_51,
     actions: &ACTIONS_18,
     user: &USER_46,
@@ -31083,7 +31370,7 @@ static CATALOG_BUILDING_CORE_MULTI_STALL: Catalog = Catalog {
 };
 static MORE_BUILDING_CORE_MULTI_STALL: More = More { dress: Some(&DRESS_69), hidden: false, brings: &[] };
 static CATALOG_BUILDING_CORE_MULTI_URINAL: Catalog = Catalog {
-    sizes: Sizes::Variants { us: Size { width: 24.0, height: 60.0 }, metric: mm(6.1, 351.0) },
+    sizes: Sizes::Variants { us: Size { width: 24.0, height: 60.0 }, metric: mm(610.0, 1524.0) },
     data: &DATA_67,
     actions: &ACTIONS_26,
     user: &USER_62,
@@ -31149,7 +31436,7 @@ static CATALOG_BUILDING_CORE_CHUTE: Catalog = Catalog {
 };
 static MORE_BUILDING_CORE_CHUTE: More = More { dress: Some(&DRESS_75), hidden: false, brings: &[] };
 static CATALOG_BUILDING_CORE_LOADING_DOCK: Catalog = Catalog {
-    sizes: Sizes::Observed { us: None, metric: Some(mm(0.52, 0.14)) },
+    sizes: Sizes::Observed { us: None, metric: Some(mm(5182.0, 1372.0)) },
     data: &DATA_73,
     actions: &ACTIONS_29,
     user: &USER_66,
@@ -31499,7 +31786,7 @@ static CATALOG_ELECTRICAL_TELECOM_GROUND: Catalog = Catalog {
 };
 static MORE_ELECTRICAL_TELECOM_GROUND: More = More { dress: Some(&DRESS_92), hidden: false, brings: &[] };
 static CATALOG_ELECTRICAL_TELECOM_WIRE_CONNECTER: Catalog = Catalog {
-    sizes: Sizes::Variants { us: Size { width: 96.0, height: 16.0 }, metric: mm(30.0, 5.0) },
+    sizes: Sizes::Variants { us: Size { width: 96.0, height: 11.52 }, metric: mm(30.0, 5.08) },
     data: &DATA_87,
     actions: &ACTIONS_5,
     user: &USER_82,
@@ -32636,7 +32923,7 @@ static CATALOG_FURNITURE_CHAIR: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(5.33, 5.33)) },
     data: &DATA_105,
     actions: &ACTIONS_47,
-    user: &USER_96,
+    user: &USER_136,
     layers: &["Movable Furnishings", "Furniture"],
     points: Points::Observed(0),
     unknown: &["what the menu item Show Arm does", "the size in the US file", "what each control handle's drag does, read from its tip only"],
@@ -32647,7 +32934,7 @@ static CATALOG_FURNITURE_LOUNGE_CHAIR: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(12.19, 6.1)) },
     data: &DATA_104,
     actions: &ACTIONS_34,
-    user: &USER_136,
+    user: &USER_137,
     layers: &["Movable Furnishings", "Furniture"],
     points: Points::Observed(0),
     unknown: &["the size in the US file", "what each control handle's drag does, read from its tip only"],
@@ -32658,7 +32945,7 @@ static CATALOG_FURNITURE_LOVE_SEAT: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(7.62, 13.21)) },
     data: &DATA_105,
     actions: &ACTIONS_5,
-    user: &USER_137,
+    user: &USER_136,
     layers: &["Movable Furnishings", "Furniture"],
     points: Points::Observed(0),
     unknown: &["the size in the US file", "what each control handle's drag does, read from its tip only"],
@@ -32894,7 +33181,7 @@ static CATALOG_FURNITURE_ELLIPTICAL: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(13.97, 11.18)) },
     data: &DATA_166,
     actions: &ACTIONS_5,
-    user: &USER_137,
+    user: &USER_136,
     layers: &["Movable Furnishings", "Furniture", "Equipment"],
     points: Points::Observed(0),
     unknown: &["the size in the US file", "what each control handle's drag does, read from its tip only"],
@@ -32905,7 +33192,7 @@ static CATALOG_FURNITURE_EXERCYCLE: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(11.18, 6.35)) },
     data: &DATA_167,
     actions: &ACTIONS_5,
-    user: &USER_137,
+    user: &USER_136,
     layers: &["Movable Furnishings", "Furniture", "Equipment"],
     points: Points::Observed(0),
     unknown: &["the size in the US file", "what each control handle's drag does, read from its tip only"],
@@ -32949,7 +33236,7 @@ static CATALOG_FURNITURE_TREADMILL: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(16.76, 8.13)) },
     data: &DATA_169,
     actions: &ACTIONS_5,
-    user: &USER_137,
+    user: &USER_136,
     layers: &["Movable Furnishings", "Furniture", "Equipment"],
     points: Points::Observed(0),
     unknown: &["the size in the US file", "what each control handle's drag does, read from its tip only"],
@@ -34538,7 +34825,7 @@ static CATALOG_CRIME_SCENE_INDOOR_CHAIR: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(30.96, 24.34)) },
     data: &DATA_105,
     actions: &ACTIONS_47,
-    user: &USER_96,
+    user: &USER_136,
     layers: &["Movable Furnishings", "Furniture"],
     points: Points::Observed(0),
     unknown: &["what the menu item Show Arm does", "the size in the US file", "what each control handle's drag does, read from its tip only"],
@@ -34637,7 +34924,7 @@ static CATALOG_CRIME_SCENE_INDOOR_LOUNGE_CHAIR: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(25.4, 12.7)) },
     data: &DATA_104,
     actions: &ACTIONS_34,
-    user: &USER_136,
+    user: &USER_137,
     layers: &["Movable Furnishings", "Furniture"],
     points: Points::Observed(0),
     unknown: &["the size in the US file", "what each control handle's drag does, read from its tip only"],
@@ -34648,7 +34935,7 @@ static CATALOG_CRIME_SCENE_INDOOR_LOVE_SEAT: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(15.88, 27.52)) },
     data: &DATA_105,
     actions: &ACTIONS_5,
-    user: &USER_137,
+    user: &USER_136,
     layers: &["Movable Furnishings", "Furniture"],
     points: Points::Observed(0),
     unknown: &["the size in the US file", "what each control handle's drag does, read from its tip only"],
@@ -35321,7 +35608,7 @@ static CATALOG_BUILDING_CORE_CLASSIC_CORNER_LANDING: Catalog = Catalog {
 };
 static MORE_BUILDING_CORE_CLASSIC_CORNER_LANDING: More = More { dress: Some(&DRESS_51), hidden: false, brings: &[] };
 static CATALOG_BUILDING_CORE_CLASSIC_ORNAMENTAL_STAIR: Catalog = Catalog {
-    sizes: Sizes::Observed { us: None, metric: Some(mm(254.0, 254.0)) },
+    sizes: Sizes::Observed { us: None, metric: Some(mm(800.0, 1000.0)) },
     data: &DATA_49,
     actions: &ACTIONS_65,
     user: &USER_44,
@@ -35338,7 +35625,7 @@ static CATALOG_BUILDING_CORE_CLASSIC_ORNAMENTAL_STAIR: Catalog = Catalog {
 };
 static MORE_BUILDING_CORE_CLASSIC_ORNAMENTAL_STAIR: More = More { dress: Some(&DRESS_52), hidden: false, brings: &[] };
 static CATALOG_BUILDING_CORE_CLASSIC_SCISSOR_STAIRCASE: Catalog = Catalog {
-    sizes: Sizes::Observed { us: None, metric: Some(mm(500.0, 22.0)) },
+    sizes: Sizes::Observed { us: None, metric: Some(mm(1800.0, 2200.0)) },
     data: &DATA_50,
     actions: &ACTIONS_66,
     user: &USER_45,
@@ -35358,7 +35645,7 @@ static CATALOG_BUILDING_CORE_CLASSIC_SCISSOR_STAIRCASE: Catalog = Catalog {
 };
 static MORE_BUILDING_CORE_CLASSIC_SCISSOR_STAIRCASE: More = More { dress: Some(&DRESS_53), hidden: false, brings: &[] };
 static CATALOG_BUILDING_CORE_CLASSIC_SPIRAL_STAIRCASE: Catalog = Catalog {
-    sizes: Sizes::Observed { us: None, metric: Some(mm(610.0, 610.0)) },
+    sizes: Sizes::Observed { us: None, metric: Some(mm(1600.0, 1600.0)) },
     data: &DATA_51,
     actions: &ACTIONS_18,
     user: &USER_46,
@@ -35407,7 +35694,7 @@ static CATALOG_BUILDING_CORE_CLASSIC_STAIR_LANDING: Catalog = Catalog {
 };
 static MORE_BUILDING_CORE_CLASSIC_STAIR_LANDING: More = More { dress: Some(&DRESS_56), hidden: false, brings: &[] };
 static CATALOG_BUILDING_CORE_CLASSIC_STRAIGHT_STAIRCASE: Catalog = Catalog {
-    sizes: Sizes::Observed { us: None, metric: Some(mm(2388.0, 914.0)) },
+    sizes: Sizes::Observed { us: None, metric: Some(mm(2000.0, 1000.0)) },
     data: &DATA_54,
     actions: &ACTIONS_67,
     user: &USER_49,
@@ -35458,8 +35745,8 @@ static CATALOG_BUILDING_CORE_CLASSIC_HANDRAIL: Catalog = Catalog {
 };
 static MORE_BUILDING_CORE_CLASSIC_HANDRAIL: More = More { dress: Some(&DRESS_60), hidden: false, brings: &[] };
 static CATALOG_BUILDING_CORE_CLASSIC_RAMP: Catalog = Catalog {
-    sizes: Sizes::Observed { us: None, metric: Some(mm(60.96, 10.16)) },
-    data: &DATA_58,
+    sizes: Sizes::Observed { us: None, metric: Some(mm(60.0, 10.0)) },
+    data: &DATA_233,
     actions: &ACTIONS_22,
     user: &USER_53,
     layers: &["Building Envelope", "Ramp"],
@@ -35467,7 +35754,7 @@ static CATALOG_BUILDING_CORE_CLASSIC_RAMP: Catalog = Catalog {
     unknown: &["what the menu item Hide Dimensions does", "the size in the US file", "what each control handle's drag does, read from its tip only"],
     ..Catalog::NONE
 };
-static MORE_BUILDING_CORE_CLASSIC_RAMP: More = More { dress: Some(&DRESS_61), hidden: false, brings: &[] };
+static MORE_BUILDING_CORE_CLASSIC_RAMP: More = More { dress: Some(&DRESS_308), hidden: false, brings: &[] };
 static CATALOG_BUILDING_CORE_CLASSIC_ELEVATOR: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(2000.0, 2300.0)) },
     data: &DATA_60,
@@ -35530,18 +35817,18 @@ static CATALOG_BUILDING_CORE_CLASSIC_MULTI_SINK: Catalog = Catalog {
 };
 static MORE_BUILDING_CORE_CLASSIC_MULTI_SINK: More = More { dress: Some(&DRESS_68), hidden: false, brings: &[] };
 static CATALOG_BUILDING_CORE_CLASSIC_MULTI_STALL: Catalog = Catalog {
-    sizes: Sizes::Variants { us: Size { width: 60.0, height: 72.0 }, metric: mm(15.24, 18.29) },
-    data: &DATA_66,
+    sizes: Sizes::Observed { us: None, metric: Some(mm(15.0, 18.0)) },
+    data: &DATA_234,
     actions: &ACTIONS_27,
     user: &USER_61,
     layers: &["Built in Accessory", "Fixture", "Non-Movable Furnishings"],
     points: Points::Observed(0),
-    unknown: &["what each control handle's drag does, read from its tip only"],
+    unknown: &["the size in the US file", "what each control handle's drag does, read from its tip only"],
     ..Catalog::NONE
 };
-static MORE_BUILDING_CORE_CLASSIC_MULTI_STALL: More = More { dress: Some(&DRESS_69), hidden: false, brings: &[] };
+static MORE_BUILDING_CORE_CLASSIC_MULTI_STALL: More = More { dress: Some(&DRESS_309), hidden: false, brings: &[] };
 static CATALOG_BUILDING_CORE_CLASSIC_MULTI_URINAL: Catalog = Catalog {
-    sizes: Sizes::Variants { us: Size { width: 24.0, height: 60.0 }, metric: mm(6.1, 351.0) },
+    sizes: Sizes::Variants { us: Size { width: 24.0, height: 60.0 }, metric: mm(600.0, 1500.0) },
     data: &DATA_67,
     actions: &ACTIONS_26,
     user: &USER_62,
@@ -35585,7 +35872,7 @@ static CATALOG_BUILDING_CORE_CLASSIC_WASHROOM_COUNTER_2: Catalog = Catalog {
 };
 static MORE_BUILDING_CORE_CLASSIC_WASHROOM_COUNTER_2: More = More { dress: Some(&DRESS_74), hidden: false, brings: &[] };
 static CATALOG_BUILDING_CORE_CLASSIC_CHUTE: Catalog = Catalog {
-    sizes: Sizes::Observed { us: None, metric: Some(mm(12.19, 12.19)) },
+    sizes: Sizes::Observed { us: None, metric: Some(mm(12.0, 12.0)) },
     data: &DATA_72,
     actions: &ACTIONS_5,
     user: &USER_65,
@@ -35596,8 +35883,8 @@ static CATALOG_BUILDING_CORE_CLASSIC_CHUTE: Catalog = Catalog {
 };
 static MORE_BUILDING_CORE_CLASSIC_CHUTE: More = More { dress: Some(&DRESS_75), hidden: false, brings: &[] };
 static CATALOG_BUILDING_CORE_CLASSIC_LOADING_DOCK: Catalog = Catalog {
-    sizes: Sizes::Observed { us: None, metric: Some(mm(0.55, 0.14)) },
-    data: &DATA_73,
+    sizes: Sizes::Observed { us: None, metric: Some(mm(5500.0, 1400.0)) },
+    data: &DATA_235,
     actions: &ACTIONS_29,
     user: &USER_66,
     layers: &["Building Envelope", "Slab"],
@@ -35611,10 +35898,10 @@ static CATALOG_BUILDING_CORE_CLASSIC_LOADING_DOCK: Catalog = Catalog {
     ],
     ..Catalog::NONE
 };
-static MORE_BUILDING_CORE_CLASSIC_LOADING_DOCK: More = More { dress: Some(&DRESS_76), hidden: false, brings: &[] };
+static MORE_BUILDING_CORE_CLASSIC_LOADING_DOCK: More = More { dress: Some(&DRESS_310), hidden: false, brings: &[] };
 static CATALOG_BUILDING_CORE_CLASSIC_URINAL: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(5.0, 3.5)) },
-    data: &DATA_233,
+    data: &DATA_236,
     actions: &ACTIONS_26,
     user: &USER_203,
     layers: &["Fixture", "Plumbing Fixture"],
@@ -35622,10 +35909,10 @@ static CATALOG_BUILDING_CORE_CLASSIC_URINAL: Catalog = Catalog {
     unknown: &["the size in the US file"],
     ..Catalog::NONE
 };
-static MORE_BUILDING_CORE_CLASSIC_URINAL: More = More { dress: Some(&DRESS_308), hidden: false, brings: &[] };
+static MORE_BUILDING_CORE_CLASSIC_URINAL: More = More { dress: Some(&DRESS_311), hidden: false, brings: &[] };
 static CATALOG_BUILDING_CORE_CLASSIC_TOILET_STALL: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(15.0, 9.0)) },
-    data: &DATA_234,
+    data: &DATA_237,
     actions: &ACTIONS_27,
     user: &USER_204,
     layers: &["Built in Accessory"],
@@ -35633,10 +35920,10 @@ static CATALOG_BUILDING_CORE_CLASSIC_TOILET_STALL: Catalog = Catalog {
     unknown: &["the size in the US file"],
     ..Catalog::NONE
 };
-static MORE_BUILDING_CORE_CLASSIC_TOILET_STALL: More = More { dress: Some(&DRESS_309), hidden: false, brings: &[] };
+static MORE_BUILDING_CORE_CLASSIC_TOILET_STALL: More = More { dress: Some(&DRESS_312), hidden: false, brings: &[] };
 static CATALOG_OFFICE_FURNITURE_CLASSIC_CORNER_SURFACE: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(12.0, 12.0)) },
-    data: &DATA_235,
+    data: &DATA_238,
     actions: &ACTIONS_5,
     user: &USER_83,
     layers: &["Non-Movable Furnishings", "Furniture"],
@@ -35644,10 +35931,10 @@ static CATALOG_OFFICE_FURNITURE_CLASSIC_CORNER_SURFACE: Catalog = Catalog {
     unknown: &["the size in the US file", "what each control handle's drag does, read from its tip only"],
     ..Catalog::NONE
 };
-static MORE_OFFICE_FURNITURE_CLASSIC_CORNER_SURFACE: More = More { dress: Some(&DRESS_310), hidden: false, brings: &[] };
+static MORE_OFFICE_FURNITURE_CLASSIC_CORNER_SURFACE: More = More { dress: Some(&DRESS_313), hidden: false, brings: &[] };
 static CATALOG_OFFICE_FURNITURE_CLASSIC_ROUND_CORNER: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(6.1, 6.1)) },
-    data: &DATA_236,
+    data: &DATA_239,
     actions: &ACTIONS_5,
     user: &USER_86,
     layers: &["Furniture", "Non-Movable Furnishings"],
@@ -35655,10 +35942,10 @@ static CATALOG_OFFICE_FURNITURE_CLASSIC_ROUND_CORNER: Catalog = Catalog {
     unknown: &["the size in the US file", "what each control handle's drag does, read from its tip only"],
     ..Catalog::NONE
 };
-static MORE_OFFICE_FURNITURE_CLASSIC_ROUND_CORNER: More = More { dress: Some(&DRESS_311), hidden: false, brings: &[] };
+static MORE_OFFICE_FURNITURE_CLASSIC_ROUND_CORNER: More = More { dress: Some(&DRESS_314), hidden: false, brings: &[] };
 static CATALOG_OFFICE_FURNITURE_CLASSIC_BOAT_SHAPE_TABLE: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(10.0, 18.0)) },
-    data: &DATA_237,
+    data: &DATA_240,
     actions: &ACTIONS_5,
     user: &USER_87,
     layers: &["Movable Furnishings", "Furniture"],
@@ -35666,7 +35953,7 @@ static CATALOG_OFFICE_FURNITURE_CLASSIC_BOAT_SHAPE_TABLE: Catalog = Catalog {
     unknown: &["the size in the US file", "what each control handle's drag does, read from its tip only"],
     ..Catalog::NONE
 };
-static MORE_OFFICE_FURNITURE_CLASSIC_BOAT_SHAPE_TABLE: More = More { dress: Some(&DRESS_312), hidden: false, brings: &[] };
+static MORE_OFFICE_FURNITURE_CLASSIC_BOAT_SHAPE_TABLE: More = More { dress: Some(&DRESS_315), hidden: false, brings: &[] };
 static CATALOG_OFFICE_FURNITURE_CLASSIC_CORNER_TABLE: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(9.0, 9.0)) },
     data: &DATA_94,
@@ -35680,7 +35967,7 @@ static CATALOG_OFFICE_FURNITURE_CLASSIC_CORNER_TABLE: Catalog = Catalog {
 static MORE_OFFICE_FURNITURE_CLASSIC_CORNER_TABLE: More = More { dress: Some(&DRESS_100), hidden: false, brings: &[] };
 static CATALOG_OFFICE_FURNITURE_CLASSIC_RACETRACK_TABLE: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(10.0, 18.0)) },
-    data: &DATA_238,
+    data: &DATA_241,
     actions: &ACTIONS_5,
     user: &USER_87,
     layers: &["Movable Furnishings", "Furniture"],
@@ -35688,7 +35975,7 @@ static CATALOG_OFFICE_FURNITURE_CLASSIC_RACETRACK_TABLE: Catalog = Catalog {
     unknown: &["the size in the US file", "what each control handle's drag does, read from its tip only"],
     ..Catalog::NONE
 };
-static MORE_OFFICE_FURNITURE_CLASSIC_RACETRACK_TABLE: More = More { dress: Some(&DRESS_313), hidden: false, brings: &[] };
+static MORE_OFFICE_FURNITURE_CLASSIC_RACETRACK_TABLE: More = More { dress: Some(&DRESS_316), hidden: false, brings: &[] };
 static CATALOG_OFFICE_FURNITURE_CLASSIC_ROUND_TABLE: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(12.0, 12.0)) },
     data: &DATA_98,
@@ -35706,7 +35993,7 @@ static CATALOG_OFFICE_FURNITURE_CLASSIC_ROUND_TABLE: Catalog = Catalog {
 static MORE_OFFICE_FURNITURE_CLASSIC_ROUND_TABLE: More = More { dress: Some(&DRESS_104), hidden: false, brings: &[] };
 static CATALOG_OFFICE_FURNITURE_CLASSIC_TABLE: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(10.0, 18.0)) },
-    data: &DATA_237,
+    data: &DATA_240,
     actions: &ACTIONS_5,
     user: &USER_84,
     layers: &["Movable Furnishings", "Furniture"],
@@ -35714,51 +36001,51 @@ static CATALOG_OFFICE_FURNITURE_CLASSIC_TABLE: Catalog = Catalog {
     unknown: &["the size in the US file", "what each control handle's drag does, read from its tip only"],
     ..Catalog::NONE
 };
-static MORE_OFFICE_FURNITURE_CLASSIC_TABLE: More = More { dress: Some(&DRESS_314), hidden: false, brings: &[] };
+static MORE_OFFICE_FURNITURE_CLASSIC_TABLE: More = More { dress: Some(&DRESS_317), hidden: false, brings: &[] };
 static CATALOG_OFFICE_FURNITURE_CLASSIC_MULTI_CHAIR_BOAT_SHAPE: Catalog = Catalog {
-    sizes: Sizes::Observed { us: None, metric: Some(mm(15.24, 30.48)) },
-    data: &DATA_239,
-    actions: &ACTIONS_5,
-    user: &USER_90,
-    layers: &["Movable Furnishings", "Furniture"],
-    points: Points::Observed(0),
-    unknown: &["the size in the US file", "what each control handle's drag does, read from its tip only"],
-    ..Catalog::NONE
-};
-static MORE_OFFICE_FURNITURE_CLASSIC_MULTI_CHAIR_BOAT_SHAPE: More = More { dress: Some(&DRESS_315), hidden: false, brings: &[] };
-static CATALOG_OFFICE_FURNITURE_CLASSIC_MULTI_CHAIR_RACETRACK: Catalog = Catalog {
-    sizes: Sizes::Observed { us: None, metric: Some(mm(15.24, 30.48)) },
-    data: &DATA_240,
-    actions: &ACTIONS_5,
-    user: &USER_90,
-    layers: &["Movable Furnishings", "Furniture"],
-    points: Points::Observed(0),
-    unknown: &["the size in the US file", "what each control handle's drag does, read from its tip only"],
-    ..Catalog::NONE
-};
-static MORE_OFFICE_FURNITURE_CLASSIC_MULTI_CHAIR_RACETRACK: More = More { dress: Some(&DRESS_316), hidden: false, brings: &[] };
-static CATALOG_OFFICE_FURNITURE_CLASSIC_MULTI_CHAIR_RECTANGLE: Catalog = Catalog {
-    sizes: Sizes::Variants { us: Size { width: 60.0, height: 120.0 }, metric: mm(15.24, 30.48) },
-    data: &DATA_241,
-    actions: &ACTIONS_5,
-    user: &USER_90,
-    layers: &["Movable Furnishings", "Furniture"],
-    points: Points::Observed(0),
-    unknown: &["what each control handle's drag does, read from its tip only"],
-    ..Catalog::NONE
-};
-static MORE_OFFICE_FURNITURE_CLASSIC_MULTI_CHAIR_RECTANGLE: More = More { dress: Some(&DRESS_317), hidden: false, brings: &[] };
-static CATALOG_OFFICE_FURNITURE_CLASSIC_MULTI_CHAIR_ROUND_TABLE: Catalog = Catalog {
-    sizes: Sizes::Variants { us: Size { width: 60.0, height: 60.0 }, metric: mm(15.24, 15.24) },
+    sizes: Sizes::Observed { us: None, metric: Some(mm(15.0, 30.0)) },
     data: &DATA_242,
+    actions: &ACTIONS_5,
+    user: &USER_90,
+    layers: &["Movable Furnishings", "Furniture"],
+    points: Points::Observed(0),
+    unknown: &["the size in the US file", "what each control handle's drag does, read from its tip only"],
+    ..Catalog::NONE
+};
+static MORE_OFFICE_FURNITURE_CLASSIC_MULTI_CHAIR_BOAT_SHAPE: More = More { dress: Some(&DRESS_318), hidden: false, brings: &[] };
+static CATALOG_OFFICE_FURNITURE_CLASSIC_MULTI_CHAIR_RACETRACK: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(15.0, 30.0)) },
+    data: &DATA_243,
+    actions: &ACTIONS_5,
+    user: &USER_90,
+    layers: &["Movable Furnishings", "Furniture"],
+    points: Points::Observed(0),
+    unknown: &["the size in the US file", "what each control handle's drag does, read from its tip only"],
+    ..Catalog::NONE
+};
+static MORE_OFFICE_FURNITURE_CLASSIC_MULTI_CHAIR_RACETRACK: More = More { dress: Some(&DRESS_319), hidden: false, brings: &[] };
+static CATALOG_OFFICE_FURNITURE_CLASSIC_MULTI_CHAIR_RECTANGLE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(15.0, 30.0)) },
+    data: &DATA_244,
+    actions: &ACTIONS_5,
+    user: &USER_90,
+    layers: &["Movable Furnishings", "Furniture"],
+    points: Points::Observed(0),
+    unknown: &["the size in the US file", "what each control handle's drag does, read from its tip only"],
+    ..Catalog::NONE
+};
+static MORE_OFFICE_FURNITURE_CLASSIC_MULTI_CHAIR_RECTANGLE: More = More { dress: Some(&DRESS_320), hidden: false, brings: &[] };
+static CATALOG_OFFICE_FURNITURE_CLASSIC_MULTI_CHAIR_ROUND_TABLE: Catalog = Catalog {
+    sizes: Sizes::Observed { us: None, metric: Some(mm(15.0, 15.0)) },
+    data: &DATA_245,
     actions: &ACTIONS_5,
     user: &USER_91,
     layers: &["Movable Furnishings", "Furniture"],
     points: Points::Observed(0),
-    unknown: &["what each control handle's drag does, read from its tip only"],
+    unknown: &["the size in the US file", "what each control handle's drag does, read from its tip only"],
     ..Catalog::NONE
 };
-static MORE_OFFICE_FURNITURE_CLASSIC_MULTI_CHAIR_ROUND_TABLE: More = More { dress: Some(&DRESS_318), hidden: false, brings: &[] };
+static MORE_OFFICE_FURNITURE_CLASSIC_MULTI_CHAIR_ROUND_TABLE: More = More { dress: Some(&DRESS_321), hidden: false, brings: &[] };
 static CATALOG_OFFICE_FURNITURE_CLASSIC_DESK_CHAIR: Catalog = Catalog {
     sizes: Sizes::Variants { us: Size { width: 24.0, height: 24.0 }, metric: mm(6.1, 6.1) },
     data: &DATA_104,
@@ -35775,7 +36062,7 @@ static CATALOG_OFFICE_FURNITURE_CLASSIC_DESK_CHAIR: Catalog = Catalog {
 static MORE_OFFICE_FURNITURE_CLASSIC_DESK_CHAIR: More = More { dress: Some(&DRESS_111), hidden: false, brings: &[] };
 static CATALOG_OFFICE_FURNITURE_CLASSIC_SOFA: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(8.0, 22.0)) },
-    data: &DATA_243,
+    data: &DATA_246,
     actions: &ACTIONS_5,
     user: &USER_97,
     layers: &["Furniture", "Movable Furnishings"],
@@ -35787,7 +36074,7 @@ static CATALOG_OFFICE_FURNITURE_CLASSIC_SOFA: Catalog = Catalog {
     ],
     ..Catalog::NONE
 };
-static MORE_OFFICE_FURNITURE_CLASSIC_SOFA: More = More { dress: Some(&DRESS_319), hidden: false, brings: &[] };
+static MORE_OFFICE_FURNITURE_CLASSIC_SOFA: More = More { dress: Some(&DRESS_322), hidden: false, brings: &[] };
 static CATALOG_OFFICE_FURNITURE_CLASSIC_STOOL: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(4.0, 4.0)) },
     data: &DATA_105,
@@ -35816,7 +36103,7 @@ static CATALOG_OFFICE_FURNITURE_CLASSIC_CREDENZA: Catalog = Catalog {
 static MORE_OFFICE_FURNITURE_CLASSIC_CREDENZA: More = More { dress: Some(&DRESS_118), hidden: false, brings: &[] };
 static CATALOG_OFFICE_FURNITURE_CLASSIC_STORAGE_UNIT: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(3.0, 5.0)) },
-    data: &DATA_244,
+    data: &DATA_247,
     actions: &ACTIONS_69,
     user: &USER_102,
     layers: &["Furniture", "Movable Furnishings"],
@@ -35824,87 +36111,87 @@ static CATALOG_OFFICE_FURNITURE_CLASSIC_STORAGE_UNIT: Catalog = Catalog {
     unknown: &["the size in the US file", "what each control handle's drag does, read from its tip only"],
     ..Catalog::NONE
 };
-static MORE_OFFICE_FURNITURE_CLASSIC_STORAGE_UNIT: More = More { dress: Some(&DRESS_320), hidden: false, brings: &[] };
+static MORE_OFFICE_FURNITURE_CLASSIC_STORAGE_UNIT: More = More { dress: Some(&DRESS_323), hidden: false, brings: &[] };
 static CATALOG_OFFICE_FURNITURE_CLASSIC_DESK: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(8.0, 16.0)) },
-    data: &DATA_245,
+    data: &DATA_248,
     actions: &ACTIONS_5,
     layers: &["Movable Furnishings", "Furniture"],
     points: Points::Observed(4),
     unknown: &["the size in the US file", "the shortcut menu of the older master: a Properties item is given"],
     ..Catalog::NONE
 };
-static MORE_OFFICE_FURNITURE_CLASSIC_DESK: More = More { dress: Some(&DRESS_321), hidden: false, brings: &[] };
+static MORE_OFFICE_FURNITURE_CLASSIC_DESK: More = More { dress: Some(&DRESS_324), hidden: false, brings: &[] };
 static CATALOG_OFFICE_FURNITURE_CLASSIC_FILE: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(7.0, 4.0)) },
-    data: &DATA_246,
+    data: &DATA_249,
     actions: &ACTIONS_5,
     layers: &["Movable Furnishings", "Furniture"],
     points: Points::Observed(1),
     unknown: &["the size in the US file", "the shortcut menu of the older master: a Properties item is given"],
     ..Catalog::NONE
 };
-static MORE_OFFICE_FURNITURE_CLASSIC_FILE: More = More { dress: Some(&DRESS_322), hidden: false, brings: &[] };
+static MORE_OFFICE_FURNITURE_CLASSIC_FILE: More = More { dress: Some(&DRESS_325), hidden: false, brings: &[] };
 static CATALOG_OFFICE_FURNITURE_CLASSIC_LATERAL_FILE: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(4.0, 12.0)) },
-    data: &DATA_246,
+    data: &DATA_249,
     actions: &ACTIONS_5,
     layers: &["Movable Furnishings", "Furniture"],
     points: Points::Observed(1),
     unknown: &["the size in the US file", "the shortcut menu of the older master: a Properties item is given"],
     ..Catalog::NONE
 };
-static MORE_OFFICE_FURNITURE_CLASSIC_LATERAL_FILE: More = More { dress: Some(&DRESS_322), hidden: false, brings: &[] };
+static MORE_OFFICE_FURNITURE_CLASSIC_LATERAL_FILE: More = More { dress: Some(&DRESS_325), hidden: false, brings: &[] };
 static CATALOG_OFFICE_FURNITURE_CLASSIC_BOOKSHELF: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(3.0, 10.0)) },
-    data: &DATA_245,
+    data: &DATA_248,
     actions: &ACTIONS_5,
     layers: &["Movable Furnishings", "Furniture"],
     points: Points::Observed(1),
     unknown: &["the size in the US file", "the shortcut menu of the older master: a Properties item is given"],
     ..Catalog::NONE
 };
-static MORE_OFFICE_FURNITURE_CLASSIC_BOOKSHELF: More = More { dress: Some(&DRESS_321), hidden: false, brings: &[] };
+static MORE_OFFICE_FURNITURE_CLASSIC_BOOKSHELF: More = More { dress: Some(&DRESS_324), hidden: false, brings: &[] };
 static CATALOG_OFFICE_FURNITURE_CLASSIC_WORK_SURFACE: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(6.0, 12.0)) },
-    data: &DATA_247,
+    data: &DATA_250,
     actions: &ACTIONS_5,
     layers: &["Non-Movable Furnishings", "Furniture"],
     points: Points::Observed(2),
     unknown: &["the size in the US file", "the shortcut menu of the older master: a Properties item is given"],
     ..Catalog::NONE
 };
-static MORE_OFFICE_FURNITURE_CLASSIC_WORK_SURFACE: More = More { dress: Some(&DRESS_323), hidden: false, brings: &[] };
+static MORE_OFFICE_FURNITURE_CLASSIC_WORK_SURFACE: More = More { dress: Some(&DRESS_326), hidden: false, brings: &[] };
 static CATALOG_OFFICE_FURNITURE_CLASSIC_FLAT_FILE: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(9.0, 12.0)) },
-    data: &DATA_246,
+    data: &DATA_249,
     actions: &ACTIONS_5,
     layers: &["Movable Furnishings", "Furniture"],
     points: Points::Observed(1),
     unknown: &["the size in the US file", "the shortcut menu of the older master: a Properties item is given"],
     ..Catalog::NONE
 };
-static MORE_OFFICE_FURNITURE_CLASSIC_FLAT_FILE: More = More { dress: Some(&DRESS_322), hidden: false, brings: &[] };
+static MORE_OFFICE_FURNITURE_CLASSIC_FLAT_FILE: More = More { dress: Some(&DRESS_325), hidden: false, brings: &[] };
 static CATALOG_OFFICE_FURNITURE_CLASSIC_SWIVEL_TILT_CHAIR: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(8.0, 8.0)) },
-    data: &DATA_246,
+    data: &DATA_249,
     actions: &ACTIONS_5,
     layers: &["Movable Furnishings", "Furniture"],
     points: Points::Observed(0),
     unknown: &["the size in the US file", "the shortcut menu of the older master: a Properties item is given"],
     ..Catalog::NONE
 };
-static MORE_OFFICE_FURNITURE_CLASSIC_SWIVEL_TILT_CHAIR: More = More { dress: Some(&DRESS_322), hidden: false, brings: &[] };
+static MORE_OFFICE_FURNITURE_CLASSIC_SWIVEL_TILT_CHAIR: More = More { dress: Some(&DRESS_325), hidden: false, brings: &[] };
 static CATALOG_OFFICE_FURNITURE_CLASSIC_2_SEAT_SOFA: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(8.0, 16.0)) },
-    data: &DATA_246,
+    data: &DATA_249,
     actions: &ACTIONS_5,
     layers: &["Movable Furnishings", "Furniture"],
     points: Points::Observed(0),
     unknown: &["the size in the US file", "the shortcut menu of the older master: a Properties item is given"],
     ..Catalog::NONE
 };
-static MORE_OFFICE_FURNITURE_CLASSIC_2_SEAT_SOFA: More = More { dress: Some(&DRESS_322), hidden: false, brings: &[] };
+static MORE_OFFICE_FURNITURE_CLASSIC_2_SEAT_SOFA: More = More { dress: Some(&DRESS_325), hidden: false, brings: &[] };
 static CATALOG_OFFICE_FURNITURE_CLASSIC_CHAIR: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(6.0, 6.0)) },
     data: &DATA_160,
@@ -35915,7 +36202,7 @@ static CATALOG_OFFICE_FURNITURE_CLASSIC_CHAIR: Catalog = Catalog {
     unknown: &["the size in the US file", "the shortcut menu of the older master: a Properties item is given"],
     ..Catalog::NONE
 };
-static MORE_OFFICE_FURNITURE_CLASSIC_CHAIR: More = More { dress: Some(&DRESS_324), hidden: false, brings: &[] };
+static MORE_OFFICE_FURNITURE_CLASSIC_CHAIR: More = More { dress: Some(&DRESS_327), hidden: false, brings: &[] };
 static CATALOG_OFFICE_FURNITURE_CLASSIC_HIGH_STOOL: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(5.0, 5.0)) },
     data: &DATA_160,
@@ -35925,7 +36212,7 @@ static CATALOG_OFFICE_FURNITURE_CLASSIC_HIGH_STOOL: Catalog = Catalog {
     unknown: &["the size in the US file", "the shortcut menu of the older master: a Properties item is given"],
     ..Catalog::NONE
 };
-static MORE_OFFICE_FURNITURE_CLASSIC_HIGH_STOOL: More = More { dress: Some(&DRESS_324), hidden: false, brings: &[] };
+static MORE_OFFICE_FURNITURE_CLASSIC_HIGH_STOOL: More = More { dress: Some(&DRESS_327), hidden: false, brings: &[] };
 static CATALOG_OFFICE_FURNITURE_CLASSIC_SIDE_CHAIR_W_O_ARMS: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(5.0, 5.0)) },
     data: &DATA_160,
@@ -35935,7 +36222,7 @@ static CATALOG_OFFICE_FURNITURE_CLASSIC_SIDE_CHAIR_W_O_ARMS: Catalog = Catalog {
     unknown: &["the size in the US file", "the shortcut menu of the older master: a Properties item is given"],
     ..Catalog::NONE
 };
-static MORE_OFFICE_FURNITURE_CLASSIC_SIDE_CHAIR_W_O_ARMS: More = More { dress: Some(&DRESS_324), hidden: false, brings: &[] };
+static MORE_OFFICE_FURNITURE_CLASSIC_SIDE_CHAIR_W_O_ARMS: More = More { dress: Some(&DRESS_327), hidden: false, brings: &[] };
 static CATALOG_OFFICE_FURNITURE_CLASSIC_SIDE_CHAIR_WITH_ARMS: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(5.0, 5.0)) },
     data: &DATA_160,
@@ -35945,7 +36232,7 @@ static CATALOG_OFFICE_FURNITURE_CLASSIC_SIDE_CHAIR_WITH_ARMS: Catalog = Catalog 
     unknown: &["the size in the US file", "the shortcut menu of the older master: a Properties item is given"],
     ..Catalog::NONE
 };
-static MORE_OFFICE_FURNITURE_CLASSIC_SIDE_CHAIR_WITH_ARMS: More = More { dress: Some(&DRESS_324), hidden: false, brings: &[] };
+static MORE_OFFICE_FURNITURE_CLASSIC_SIDE_CHAIR_WITH_ARMS: More = More { dress: Some(&DRESS_327), hidden: false, brings: &[] };
 static CATALOG_OFFICE_FURNITURE_CLASSIC_SEAT_MODULE: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(9.0, 8.0)) },
     data: &DATA_160,
@@ -35955,7 +36242,7 @@ static CATALOG_OFFICE_FURNITURE_CLASSIC_SEAT_MODULE: Catalog = Catalog {
     unknown: &["the size in the US file", "the shortcut menu of the older master: a Properties item is given"],
     ..Catalog::NONE
 };
-static MORE_OFFICE_FURNITURE_CLASSIC_SEAT_MODULE: More = More { dress: Some(&DRESS_324), hidden: false, brings: &[] };
+static MORE_OFFICE_FURNITURE_CLASSIC_SEAT_MODULE: More = More { dress: Some(&DRESS_327), hidden: false, brings: &[] };
 static CATALOG_OFFICE_FURNITURE_CLASSIC_1_ARM_SEAT_MODULE: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(9.0, 9.0)) },
     data: &DATA_160,
@@ -35965,7 +36252,7 @@ static CATALOG_OFFICE_FURNITURE_CLASSIC_1_ARM_SEAT_MODULE: Catalog = Catalog {
     unknown: &["the size in the US file", "the shortcut menu of the older master: a Properties item is given"],
     ..Catalog::NONE
 };
-static MORE_OFFICE_FURNITURE_CLASSIC_1_ARM_SEAT_MODULE: More = More { dress: Some(&DRESS_324), hidden: false, brings: &[] };
+static MORE_OFFICE_FURNITURE_CLASSIC_1_ARM_SEAT_MODULE: More = More { dress: Some(&DRESS_327), hidden: false, brings: &[] };
 static CATALOG_OFFICE_FURNITURE_CLASSIC_2_ARM_SEAT_MODULE: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(9.0, 10.0)) },
     data: &DATA_160,
@@ -35975,7 +36262,7 @@ static CATALOG_OFFICE_FURNITURE_CLASSIC_2_ARM_SEAT_MODULE: Catalog = Catalog {
     unknown: &["the size in the US file", "the shortcut menu of the older master: a Properties item is given"],
     ..Catalog::NONE
 };
-static MORE_OFFICE_FURNITURE_CLASSIC_2_ARM_SEAT_MODULE: More = More { dress: Some(&DRESS_324), hidden: false, brings: &[] };
+static MORE_OFFICE_FURNITURE_CLASSIC_2_ARM_SEAT_MODULE: More = More { dress: Some(&DRESS_327), hidden: false, brings: &[] };
 static CATALOG_OFFICE_FURNITURE_CLASSIC_90_DEG_TABLE: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(9.0, 9.0)) },
     data: &DATA_160,
@@ -35985,7 +36272,7 @@ static CATALOG_OFFICE_FURNITURE_CLASSIC_90_DEG_TABLE: Catalog = Catalog {
     unknown: &["the size in the US file", "the shortcut menu of the older master: a Properties item is given"],
     ..Catalog::NONE
 };
-static MORE_OFFICE_FURNITURE_CLASSIC_90_DEG_TABLE: More = More { dress: Some(&DRESS_324), hidden: false, brings: &[] };
+static MORE_OFFICE_FURNITURE_CLASSIC_90_DEG_TABLE: More = More { dress: Some(&DRESS_327), hidden: false, brings: &[] };
 static CATALOG_OFFICE_FURNITURE_CLASSIC_45_DEG_TABLE: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(6.0, 9.0)) },
     data: &DATA_160,
@@ -35995,7 +36282,7 @@ static CATALOG_OFFICE_FURNITURE_CLASSIC_45_DEG_TABLE: Catalog = Catalog {
     unknown: &["the size in the US file", "the shortcut menu of the older master: a Properties item is given"],
     ..Catalog::NONE
 };
-static MORE_OFFICE_FURNITURE_CLASSIC_45_DEG_TABLE: More = More { dress: Some(&DRESS_324), hidden: false, brings: &[] };
+static MORE_OFFICE_FURNITURE_CLASSIC_45_DEG_TABLE: More = More { dress: Some(&DRESS_327), hidden: false, brings: &[] };
 static CATALOG_OFFICE_FURNITURE_CLASSIC_SEAT_30_DEG_IN_MODULE: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(9.0, 8.0)) },
     data: &DATA_160,
@@ -36005,7 +36292,7 @@ static CATALOG_OFFICE_FURNITURE_CLASSIC_SEAT_30_DEG_IN_MODULE: Catalog = Catalog
     unknown: &["the size in the US file", "the shortcut menu of the older master: a Properties item is given"],
     ..Catalog::NONE
 };
-static MORE_OFFICE_FURNITURE_CLASSIC_SEAT_30_DEG_IN_MODULE: More = More { dress: Some(&DRESS_324), hidden: false, brings: &[] };
+static MORE_OFFICE_FURNITURE_CLASSIC_SEAT_30_DEG_IN_MODULE: More = More { dress: Some(&DRESS_327), hidden: false, brings: &[] };
 static CATALOG_OFFICE_FURNITURE_CLASSIC_SEAT_30_DEG_OUT_MODULE: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(9.0, 8.0)) },
     data: &DATA_160,
@@ -36015,7 +36302,7 @@ static CATALOG_OFFICE_FURNITURE_CLASSIC_SEAT_30_DEG_OUT_MODULE: Catalog = Catalo
     unknown: &["the size in the US file", "the shortcut menu of the older master: a Properties item is given"],
     ..Catalog::NONE
 };
-static MORE_OFFICE_FURNITURE_CLASSIC_SEAT_30_DEG_OUT_MODULE: More = More { dress: Some(&DRESS_324), hidden: false, brings: &[] };
+static MORE_OFFICE_FURNITURE_CLASSIC_SEAT_30_DEG_OUT_MODULE: More = More { dress: Some(&DRESS_327), hidden: false, brings: &[] };
 static CATALOG_OFFICE_ACCESSORIES_CLASSIC_MARKER_BOARD: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(0.75, 10.0)) },
     data: &DATA_115,
@@ -36073,7 +36360,7 @@ static CATALOG_OFFICE_ACCESSORIES_CLASSIC_ROUND_WASTE_CAN: Catalog = Catalog {
 static MORE_OFFICE_ACCESSORIES_CLASSIC_ROUND_WASTE_CAN: More = More { dress: Some(&DRESS_126), hidden: false, brings: &[] };
 static CATALOG_OFFICE_ACCESSORIES_CLASSIC_TABLE_LAMP: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(4.0, 4.0)) },
-    data: &DATA_248,
+    data: &DATA_251,
     actions: &ACTIONS_5,
     user: &USER_111,
     layers: &["Equipment", "Furniture"],
@@ -36081,7 +36368,7 @@ static CATALOG_OFFICE_ACCESSORIES_CLASSIC_TABLE_LAMP: Catalog = Catalog {
     unknown: &["the size in the US file", "what each control handle's drag does, read from its tip only"],
     ..Catalog::NONE
 };
-static MORE_OFFICE_ACCESSORIES_CLASSIC_TABLE_LAMP: More = More { dress: Some(&DRESS_325), hidden: false, brings: &[] };
+static MORE_OFFICE_ACCESSORIES_CLASSIC_TABLE_LAMP: More = More { dress: Some(&DRESS_328), hidden: false, brings: &[] };
 static CATALOG_OFFICE_ACCESSORIES_CLASSIC_SQUARE_WASTE_CAN: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(3.0, 3.0)) },
     data: &DATA_116,
@@ -36102,7 +36389,7 @@ static CATALOG_OFFICE_ACCESSORIES_CLASSIC_SMALL_PLANT: Catalog = Catalog {
     unknown: &["the size in the US file", "the shortcut menu of the older master: a Properties item is given"],
     ..Catalog::NONE
 };
-static MORE_OFFICE_ACCESSORIES_CLASSIC_SMALL_PLANT: More = More { dress: Some(&DRESS_326), hidden: false, brings: &[] };
+static MORE_OFFICE_ACCESSORIES_CLASSIC_SMALL_PLANT: More = More { dress: Some(&DRESS_329), hidden: false, brings: &[] };
 static CATALOG_OFFICE_ACCESSORIES_CLASSIC_LARGE_PLANT: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(10.0, 10.0)) },
     data: &DATA_112,
@@ -36112,7 +36399,7 @@ static CATALOG_OFFICE_ACCESSORIES_CLASSIC_LARGE_PLANT: Catalog = Catalog {
     unknown: &["the size in the US file", "the shortcut menu of the older master: a Properties item is given"],
     ..Catalog::NONE
 };
-static MORE_OFFICE_ACCESSORIES_CLASSIC_LARGE_PLANT: More = More { dress: Some(&DRESS_326), hidden: false, brings: &[] };
+static MORE_OFFICE_ACCESSORIES_CLASSIC_LARGE_PLANT: More = More { dress: Some(&DRESS_329), hidden: false, brings: &[] };
 static CATALOG_OFFICE_ACCESSORIES_CLASSIC_PLANT: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(6.0, 6.0)) },
     data: &DATA_112,
@@ -36122,17 +36409,17 @@ static CATALOG_OFFICE_ACCESSORIES_CLASSIC_PLANT: Catalog = Catalog {
     unknown: &["the size in the US file", "the shortcut menu of the older master: a Properties item is given"],
     ..Catalog::NONE
 };
-static MORE_OFFICE_ACCESSORIES_CLASSIC_PLANT: More = More { dress: Some(&DRESS_326), hidden: false, brings: &[] };
+static MORE_OFFICE_ACCESSORIES_CLASSIC_PLANT: More = More { dress: Some(&DRESS_329), hidden: false, brings: &[] };
 static CATALOG_OFFICE_ACCESSORIES_CLASSIC_PAPER_TRAY: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(3.2, 2.4)) },
-    data: &DATA_249,
+    data: &DATA_252,
     actions: &ACTIONS_5,
     layers: &["Equipment", "Furniture"],
     points: Points::Observed(0),
     unknown: &["the size in the US file", "the shortcut menu of the older master: a Properties item is given"],
     ..Catalog::NONE
 };
-static MORE_OFFICE_ACCESSORIES_CLASSIC_PAPER_TRAY: More = More { dress: Some(&DRESS_327), hidden: false, brings: &[] };
+static MORE_OFFICE_ACCESSORIES_CLASSIC_PAPER_TRAY: More = More { dress: Some(&DRESS_330), hidden: false, brings: &[] };
 static CATALOG_OFFICE_EQUIPMENT_CLASSIC_KEYBOARD: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(1.8, 4.6)) },
     data: &DATA_131,
@@ -36145,16 +36432,16 @@ static CATALOG_OFFICE_EQUIPMENT_CLASSIC_KEYBOARD: Catalog = Catalog {
 };
 static MORE_OFFICE_EQUIPMENT_CLASSIC_KEYBOARD: More = More { dress: Some(&DRESS_143), hidden: false, brings: &[] };
 static CATALOG_OFFICE_EQUIPMENT_CLASSIC_MONITOR: Catalog = Catalog {
-    sizes: Sizes::Observed { us: None, metric: Some(mm(196.06, 511.45)) },
+    sizes: Sizes::Variants { us: Size { width: 7.71875, height: 20.13587 }, metric: mm(196.06, 511.45) },
     data: &DATA_131,
     actions: &ACTIONS_5,
     user: &USER_113,
     layers: &["Equipment", "Computer"],
     points: Points::Observed(0),
-    unknown: &["the size in the US file", "what each control handle's drag does, read from its tip only"],
+    unknown: &["what each control handle's drag does, read from its tip only"],
     ..Catalog::NONE
 };
-static MORE_OFFICE_EQUIPMENT_CLASSIC_MONITOR: More = More { dress: Some(&DRESS_143), hidden: false, brings: &[] };
+static MORE_OFFICE_EQUIPMENT_CLASSIC_MONITOR: More = More { dress: Some(&DRESS_331), hidden: false, brings: &[] };
 static CATALOG_OFFICE_EQUIPMENT_CLASSIC_PC: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(4.57, 5.11)) },
     data: &DATA_131,
@@ -36371,7 +36658,7 @@ static CATALOG_OFFICE_EQUIPMENT_CLASSIC_PC_MONITOR: Catalog = Catalog {
     unknown: &["the size in the US file", "the shortcut menu of the older master: a Properties item is given"],
     ..Catalog::NONE
 };
-static MORE_OFFICE_EQUIPMENT_CLASSIC_PC_MONITOR: More = More { dress: Some(&DRESS_328), hidden: false, brings: &[] };
+static MORE_OFFICE_EQUIPMENT_CLASSIC_PC_MONITOR: More = More { dress: Some(&DRESS_332), hidden: false, brings: &[] };
 static CATALOG_OFFICE_EQUIPMENT_CLASSIC_TYPEWRITER: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(3.8, 3.8)) },
     data: &DATA_131,
@@ -36385,7 +36672,7 @@ static CATALOG_OFFICE_EQUIPMENT_CLASSIC_TYPEWRITER: Catalog = Catalog {
     ],
     ..Catalog::NONE
 };
-static MORE_OFFICE_EQUIPMENT_CLASSIC_TYPEWRITER: More = More { dress: Some(&DRESS_328), hidden: false, brings: &[] };
+static MORE_OFFICE_EQUIPMENT_CLASSIC_TYPEWRITER: More = More { dress: Some(&DRESS_332), hidden: false, brings: &[] };
 static CATALOG_OFFICE_EQUIPMENT_CLASSIC_DUPLICATOR: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(7.6, 25.0)) },
     data: &DATA_131,
@@ -36395,7 +36682,7 @@ static CATALOG_OFFICE_EQUIPMENT_CLASSIC_DUPLICATOR: Catalog = Catalog {
     unknown: &["the size in the US file", "the shortcut menu of the older master: a Properties item is given"],
     ..Catalog::NONE
 };
-static MORE_OFFICE_EQUIPMENT_CLASSIC_DUPLICATOR: More = More { dress: Some(&DRESS_328), hidden: false, brings: &[] };
+static MORE_OFFICE_EQUIPMENT_CLASSIC_DUPLICATOR: More = More { dress: Some(&DRESS_332), hidden: false, brings: &[] };
 static CATALOG_OFFICE_EQUIPMENT_CLASSIC_DESKTOP_COPIER: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(5.0, 6.3)) },
     data: &DATA_131,
@@ -36405,10 +36692,10 @@ static CATALOG_OFFICE_EQUIPMENT_CLASSIC_DESKTOP_COPIER: Catalog = Catalog {
     unknown: &["the size in the US file", "the shortcut menu of the older master: a Properties item is given"],
     ..Catalog::NONE
 };
-static MORE_OFFICE_EQUIPMENT_CLASSIC_DESKTOP_COPIER: More = More { dress: Some(&DRESS_328), hidden: false, brings: &[] };
+static MORE_OFFICE_EQUIPMENT_CLASSIC_DESKTOP_COPIER: More = More { dress: Some(&DRESS_332), hidden: false, brings: &[] };
 static CATALOG_CUBICLES_CLASSIC_COUNCIL_WORKSTATION: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(30.0, 23.0)) },
-    data: &DATA_250,
+    data: &DATA_253,
     actions: &ACTIONS_5,
     user: &USER_128,
     layers: &["Furniture", "Movable Furnishings", "Computer", "Equipment", "Non-Movable Furnishings"],
@@ -36416,10 +36703,10 @@ static CATALOG_CUBICLES_CLASSIC_COUNCIL_WORKSTATION: Catalog = Catalog {
     unknown: &["the size in the US file", "what each control handle's drag does, read from its tip only"],
     ..Catalog::NONE
 };
-static MORE_CUBICLES_CLASSIC_COUNCIL_WORKSTATION: More = More { dress: Some(&DRESS_329), hidden: false, brings: &[] };
+static MORE_CUBICLES_CLASSIC_COUNCIL_WORKSTATION: More = More { dress: Some(&DRESS_333), hidden: false, brings: &[] };
 static CATALOG_CUBICLES_CLASSIC_CUBE_WORKSTATION: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(24.5, 31.0)) },
-    data: &DATA_251,
+    data: &DATA_254,
     actions: &ACTIONS_5,
     user: &USER_128,
     layers: &["Furniture", "Movable Furnishings", "Computer", "Equipment", "Non-Movable Furnishings"],
@@ -36427,10 +36714,10 @@ static CATALOG_CUBICLES_CLASSIC_CUBE_WORKSTATION: Catalog = Catalog {
     unknown: &["the size in the US file", "what each control handle's drag does, read from its tip only"],
     ..Catalog::NONE
 };
-static MORE_CUBICLES_CLASSIC_CUBE_WORKSTATION: More = More { dress: Some(&DRESS_330), hidden: false, brings: &[] };
+static MORE_CUBICLES_CLASSIC_CUBE_WORKSTATION: More = More { dress: Some(&DRESS_334), hidden: false, brings: &[] };
 static CATALOG_CUBICLES_CLASSIC_STRAIGHT_WORKSTATION: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(14.5, 21.0)) },
-    data: &DATA_252,
+    data: &DATA_255,
     actions: &ACTIONS_5,
     user: &USER_128,
     layers: &["Furniture", "Movable Furnishings", "Computer", "Equipment", "Non-Movable Furnishings"],
@@ -36442,10 +36729,10 @@ static CATALOG_CUBICLES_CLASSIC_STRAIGHT_WORKSTATION: Catalog = Catalog {
     ],
     ..Catalog::NONE
 };
-static MORE_CUBICLES_CLASSIC_STRAIGHT_WORKSTATION: More = More { dress: Some(&DRESS_331), hidden: false, brings: &[] };
+static MORE_CUBICLES_CLASSIC_STRAIGHT_WORKSTATION: More = More { dress: Some(&DRESS_335), hidden: false, brings: &[] };
 static CATALOG_CUBICLES_CLASSIC_U_SHAPED_WORKSTATION: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(20.5, 25.0)) },
-    data: &DATA_253,
+    data: &DATA_256,
     actions: &ACTIONS_5,
     user: &USER_128,
     layers: &["Furniture"],
@@ -36457,10 +36744,10 @@ static CATALOG_CUBICLES_CLASSIC_U_SHAPED_WORKSTATION: Catalog = Catalog {
     ],
     ..Catalog::NONE
 };
-static MORE_CUBICLES_CLASSIC_U_SHAPED_WORKSTATION: More = More { dress: Some(&DRESS_332), hidden: false, brings: &[] };
+static MORE_CUBICLES_CLASSIC_U_SHAPED_WORKSTATION: More = More { dress: Some(&DRESS_336), hidden: false, brings: &[] };
 static CATALOG_CUBICLES_CLASSIC_CURVED_PANEL: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(7.0, 7.0)) },
-    data: &DATA_254,
+    data: &DATA_257,
     actions: &ACTIONS_5,
     user: &USER_130,
     layers: &["Non-Movable Furnishings", "Furniture"],
@@ -36468,21 +36755,21 @@ static CATALOG_CUBICLES_CLASSIC_CURVED_PANEL: Catalog = Catalog {
     unknown: &["the size in the US file", "what each control handle's drag does, read from its tip only"],
     ..Catalog::NONE
 };
-static MORE_CUBICLES_CLASSIC_CURVED_PANEL: More = More { dress: Some(&DRESS_333), hidden: false, brings: &[] };
+static MORE_CUBICLES_CLASSIC_CURVED_PANEL: More = More { dress: Some(&DRESS_337), hidden: false, brings: &[] };
 static CATALOG_CUBICLES_CLASSIC_PANEL: Catalog = Catalog {
-    sizes: Sizes::Variants { us: Size { width: 48.0, height: 2.0 }, metric: mm(12.18, 0.5) },
-    data: &DATA_255,
+    sizes: Sizes::Observed { us: None, metric: Some(mm(12.0, 0.5)) },
+    data: &DATA_258,
     actions: &ACTIONS_5,
     user: &USER_131,
     layers: &["Non-Movable Furnishings", "Furniture"],
     points: Points::Observed(2),
-    unknown: &["what each control handle's drag does, read from its tip only"],
+    unknown: &["the size in the US file", "what each control handle's drag does, read from its tip only"],
     ..Catalog::NONE
 };
-static MORE_CUBICLES_CLASSIC_PANEL: More = More { dress: Some(&DRESS_334), hidden: false, brings: &[] };
+static MORE_CUBICLES_CLASSIC_PANEL: More = More { dress: Some(&DRESS_338), hidden: false, brings: &[] };
 static CATALOG_CUBICLES_CLASSIC_PANEL_POST: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(0.5, 0.5)) },
-    data: &DATA_256,
+    data: &DATA_259,
     actions: &ACTIONS_5,
     user: &USER_130,
     layers: &["Furniture"],
@@ -36490,10 +36777,10 @@ static CATALOG_CUBICLES_CLASSIC_PANEL_POST: Catalog = Catalog {
     unknown: &["the size in the US file", "what each control handle's drag does, read from its tip only"],
     ..Catalog::NONE
 };
-static MORE_CUBICLES_CLASSIC_PANEL_POST: More = More { dress: Some(&DRESS_335), hidden: false, brings: &[] };
+static MORE_CUBICLES_CLASSIC_PANEL_POST: More = More { dress: Some(&DRESS_339), hidden: false, brings: &[] };
 static CATALOG_CUBICLES_CLASSIC_CORNER_SURFACE: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(12.0, 12.0)) },
-    data: &DATA_257,
+    data: &DATA_260,
     actions: &ACTIONS_5,
     user: &USER_83,
     layers: &["Non-Movable Furnishings", "Furniture"],
@@ -36501,10 +36788,10 @@ static CATALOG_CUBICLES_CLASSIC_CORNER_SURFACE: Catalog = Catalog {
     unknown: &["the size in the US file", "what each control handle's drag does, read from its tip only"],
     ..Catalog::NONE
 };
-static MORE_CUBICLES_CLASSIC_CORNER_SURFACE: More = More { dress: Some(&DRESS_336), hidden: false, brings: &[] };
+static MORE_CUBICLES_CLASSIC_CORNER_SURFACE: More = More { dress: Some(&DRESS_340), hidden: false, brings: &[] };
 static CATALOG_CUBICLES_CLASSIC_ROUND_CORNER: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(6.1, 6.1)) },
-    data: &DATA_236,
+    data: &DATA_239,
     actions: &ACTIONS_5,
     user: &USER_86,
     layers: &["Furniture", "Non-Movable Furnishings"],
@@ -36512,10 +36799,10 @@ static CATALOG_CUBICLES_CLASSIC_ROUND_CORNER: Catalog = Catalog {
     unknown: &["the size in the US file", "what each control handle's drag does, read from its tip only"],
     ..Catalog::NONE
 };
-static MORE_CUBICLES_CLASSIC_ROUND_CORNER: More = More { dress: Some(&DRESS_337), hidden: false, brings: &[] };
+static MORE_CUBICLES_CLASSIC_ROUND_CORNER: More = More { dress: Some(&DRESS_341), hidden: false, brings: &[] };
 static CATALOG_CUBICLES_CLASSIC_WORK_PENINSULA: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(10.0, 6.0)) },
-    data: &DATA_258,
+    data: &DATA_261,
     actions: &ACTIONS_5,
     user: &USER_132,
     layers: &["Non-Movable Furnishings", "Furniture"],
@@ -36523,10 +36810,10 @@ static CATALOG_CUBICLES_CLASSIC_WORK_PENINSULA: Catalog = Catalog {
     unknown: &["the size in the US file", "what each control handle's drag does, read from its tip only"],
     ..Catalog::NONE
 };
-static MORE_CUBICLES_CLASSIC_WORK_PENINSULA: More = More { dress: Some(&DRESS_338), hidden: false, brings: &[] };
+static MORE_CUBICLES_CLASSIC_WORK_PENINSULA: More = More { dress: Some(&DRESS_342), hidden: false, brings: &[] };
 static CATALOG_CUBICLES_CLASSIC_PEDESTAL: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(3.0, 3.0)) },
-    data: &DATA_259,
+    data: &DATA_262,
     actions: &ACTIONS_37,
     user: &USER_133,
     layers: &["Movable Furnishings", "Furniture", "Non-Movable Furnishings"],
@@ -36539,10 +36826,10 @@ static CATALOG_CUBICLES_CLASSIC_PEDESTAL: Catalog = Catalog {
     ],
     ..Catalog::NONE
 };
-static MORE_CUBICLES_CLASSIC_PEDESTAL: More = More { dress: Some(&DRESS_339), hidden: false, brings: &[] };
+static MORE_CUBICLES_CLASSIC_PEDESTAL: More = More { dress: Some(&DRESS_343), hidden: false, brings: &[] };
 static CATALOG_CUBICLES_CLASSIC_STORAGE_UNIT: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(3.0, 5.0)) },
-    data: &DATA_260,
+    data: &DATA_263,
     actions: &ACTIONS_69,
     user: &USER_102,
     layers: &["Connector", "Furniture", "Movable Furnishings"],
@@ -36550,10 +36837,10 @@ static CATALOG_CUBICLES_CLASSIC_STORAGE_UNIT: Catalog = Catalog {
     unknown: &["the size in the US file", "what each control handle's drag does, read from its tip only"],
     ..Catalog::NONE
 };
-static MORE_CUBICLES_CLASSIC_STORAGE_UNIT: More = More { dress: Some(&DRESS_340), hidden: false, brings: &[] };
+static MORE_CUBICLES_CLASSIC_STORAGE_UNIT: More = More { dress: Some(&DRESS_344), hidden: false, brings: &[] };
 static CATALOG_CUBICLES_CLASSIC_SUSP_OPEN_SHELF: Catalog = Catalog {
-    sizes: Sizes::Observed { us: None, metric: Some(mm(3.05, 12.19)) },
-    data: &DATA_153,
+    sizes: Sizes::Observed { us: None, metric: Some(mm(3.0, 12.0)) },
+    data: &DATA_264,
     actions: &ACTIONS_5,
     user: &USER_134,
     layers: &["Non-Movable Furnishings", "Furniture"],
@@ -36565,10 +36852,10 @@ static CATALOG_CUBICLES_CLASSIC_SUSP_OPEN_SHELF: Catalog = Catalog {
     ],
     ..Catalog::NONE
 };
-static MORE_CUBICLES_CLASSIC_SUSP_OPEN_SHELF: More = More { dress: Some(&DRESS_170), hidden: false, brings: &[] };
+static MORE_CUBICLES_CLASSIC_SUSP_OPEN_SHELF: More = More { dress: Some(&DRESS_345), hidden: false, brings: &[] };
 static CATALOG_CUBICLES_CLASSIC_SUSPENDED_LATERAL_FILE: Catalog = Catalog {
-    sizes: Sizes::Observed { us: None, metric: Some(mm(3.05, 12.19)) },
-    data: &DATA_154,
+    sizes: Sizes::Observed { us: None, metric: Some(mm(3.0, 12.0)) },
+    data: &DATA_265,
     actions: &ACTIONS_37,
     user: &USER_135,
     layers: &["Movable Furnishings", "Furniture"],
@@ -36581,52 +36868,52 @@ static CATALOG_CUBICLES_CLASSIC_SUSPENDED_LATERAL_FILE: Catalog = Catalog {
     ],
     ..Catalog::NONE
 };
-static MORE_CUBICLES_CLASSIC_SUSPENDED_LATERAL_FILE: More = More { dress: Some(&DRESS_171), hidden: false, brings: &[] };
+static MORE_CUBICLES_CLASSIC_SUSPENDED_LATERAL_FILE: More = More { dress: Some(&DRESS_346), hidden: false, brings: &[] };
 static CATALOG_CUBICLES_CLASSIC_L_WORKSTATION: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(20.5, 20.5)) },
-    data: &DATA_261,
+    data: &DATA_266,
     actions: &ACTIONS_5,
     layers: &["Furniture"],
     points: Points::Observed(0),
     unknown: &["the size in the US file", "the shortcut menu of the older master: a Properties item is given"],
     ..Catalog::NONE
 };
-static MORE_CUBICLES_CLASSIC_L_WORKSTATION: More = More { dress: Some(&DRESS_341), hidden: false, brings: &[] };
+static MORE_CUBICLES_CLASSIC_L_WORKSTATION: More = More { dress: Some(&DRESS_347), hidden: false, brings: &[] };
 static CATALOG_CUBICLES_CLASSIC_L_SHAPED_WORKSTATION: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(30.5, 31.0)) },
-    data: &DATA_261,
+    data: &DATA_266,
     actions: &ACTIONS_5,
     layers: &["Furniture"],
     points: Points::Observed(0),
     unknown: &["the size in the US file", "the shortcut menu of the older master: a Properties item is given"],
     ..Catalog::NONE
 };
-static MORE_CUBICLES_CLASSIC_L_SHAPED_WORKSTATION: More = More { dress: Some(&DRESS_341), hidden: false, brings: &[] };
+static MORE_CUBICLES_CLASSIC_L_SHAPED_WORKSTATION: More = More { dress: Some(&DRESS_347), hidden: false, brings: &[] };
 static CATALOG_CUBICLES_CLASSIC_WORK_SURFACE: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(6.0, 12.0)) },
-    data: &DATA_261,
+    data: &DATA_266,
     actions: &ACTIONS_5,
     layers: &["Non-Movable Furnishings", "Furniture"],
     points: Points::Observed(2),
     unknown: &["the size in the US file", "the shortcut menu of the older master: a Properties item is given"],
     ..Catalog::NONE
 };
-static MORE_CUBICLES_CLASSIC_WORK_SURFACE: More = More { dress: Some(&DRESS_341), hidden: false, brings: &[] };
+static MORE_CUBICLES_CLASSIC_WORK_SURFACE: More = More { dress: Some(&DRESS_347), hidden: false, brings: &[] };
 static CATALOG_CUBICLES_CLASSIC_SUSP_COAT_BAR_SHELF: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(4.0, 12.0)) },
-    data: &DATA_262,
+    data: &DATA_267,
     actions: &ACTIONS_5,
     layers: &["Non-Movable Furnishings", "Furniture"],
     points: Points::Observed(1),
     unknown: &["the size in the US file", "the shortcut menu of the older master: a Properties item is given"],
     ..Catalog::NONE
 };
-static MORE_CUBICLES_CLASSIC_SUSP_COAT_BAR_SHELF: More = More { dress: Some(&DRESS_342), hidden: false, brings: &[] };
+static MORE_CUBICLES_CLASSIC_SUSP_COAT_BAR_SHELF: More = More { dress: Some(&DRESS_348), hidden: false, brings: &[] };
 static CATALOG_FURNITURE_CLASSIC_CHAIR: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(5.0, 5.0)) },
     data: &DATA_105,
     actions: &ACTIONS_5,
-    user: &USER_96,
+    user: &USER_136,
     layers: &["Movable Furnishings", "Furniture"],
     points: Points::Observed(0),
     unknown: &["the size in the US file", "what each control handle's drag does, read from its tip only"],
@@ -36637,7 +36924,7 @@ static CATALOG_FURNITURE_CLASSIC_LOUNGE_CHAIR: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(9.0, 9.0)) },
     data: &DATA_104,
     actions: &ACTIONS_5,
-    user: &USER_136,
+    user: &USER_137,
     layers: &["Movable Furnishings", "Furniture"],
     points: Points::Observed(0),
     unknown: &[
@@ -36842,14 +37129,14 @@ static CATALOG_FURNITURE_CLASSIC_TABLE_TENNIS_TABLE: Catalog = Catalog {
 static MORE_FURNITURE_CLASSIC_TABLE_TENNIS_TABLE: More = More { dress: Some(&DRESS_131), hidden: false, brings: &[] };
 static CATALOG_FURNITURE_CLASSIC_ADJUSTABLE_BED: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(16.0, 20.0)) },
-    data: &DATA_263,
+    data: &DATA_268,
     actions: &ACTIONS_5,
     layers: &["Movable Furnishings", "Furniture"],
     points: Points::Observed(0),
     unknown: &["the size in the US file", "the shortcut menu of the older master: a Properties item is given"],
     ..Catalog::NONE
 };
-static MORE_FURNITURE_CLASSIC_ADJUSTABLE_BED: More = More { dress: Some(&DRESS_343), hidden: false, brings: &[] };
+static MORE_FURNITURE_CLASSIC_ADJUSTABLE_BED: More = More { dress: Some(&DRESS_349), hidden: false, brings: &[] };
 static CATALOG_FURNITURE_CLASSIC_COUCH: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(20.0, 9.0)) },
     data: &DATA_105,
@@ -36859,7 +37146,7 @@ static CATALOG_FURNITURE_CLASSIC_COUCH: Catalog = Catalog {
     unknown: &["the size in the US file", "the shortcut menu of the older master: a Properties item is given"],
     ..Catalog::NONE
 };
-static MORE_FURNITURE_CLASSIC_COUCH: More = More { dress: Some(&DRESS_344), hidden: false, brings: &[] };
+static MORE_FURNITURE_CLASSIC_COUCH: More = More { dress: Some(&DRESS_350), hidden: false, brings: &[] };
 static CATALOG_FURNITURE_CLASSIC_CIRCULAR_DINING_TABLE: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(16.76, 16.76)) },
     data: &DATA_105,
@@ -36869,7 +37156,7 @@ static CATALOG_FURNITURE_CLASSIC_CIRCULAR_DINING_TABLE: Catalog = Catalog {
     unknown: &["the size in the US file", "the shortcut menu of the older master: a Properties item is given"],
     ..Catalog::NONE
 };
-static MORE_FURNITURE_CLASSIC_CIRCULAR_DINING_TABLE: More = More { dress: Some(&DRESS_344), hidden: false, brings: &[] };
+static MORE_FURNITURE_CLASSIC_CIRCULAR_DINING_TABLE: More = More { dress: Some(&DRESS_350), hidden: false, brings: &[] };
 static CATALOG_FURNITURE_CLASSIC_SQUARE_TABLE: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(15.24, 15.24)) },
     data: &DATA_105,
@@ -36879,7 +37166,7 @@ static CATALOG_FURNITURE_CLASSIC_SQUARE_TABLE: Catalog = Catalog {
     unknown: &["the size in the US file", "the shortcut menu of the older master: a Properties item is given"],
     ..Catalog::NONE
 };
-static MORE_FURNITURE_CLASSIC_SQUARE_TABLE: More = More { dress: Some(&DRESS_345), hidden: false, brings: &[] };
+static MORE_FURNITURE_CLASSIC_SQUARE_TABLE: More = More { dress: Some(&DRESS_351), hidden: false, brings: &[] };
 static CATALOG_FURNITURE_CLASSIC_LARGE_PLANT: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(8.0, 8.02)) },
     data: &DATA_105,
@@ -36889,7 +37176,7 @@ static CATALOG_FURNITURE_CLASSIC_LARGE_PLANT: Catalog = Catalog {
     unknown: &["the size in the US file", "the shortcut menu of the older master: a Properties item is given"],
     ..Catalog::NONE
 };
-static MORE_FURNITURE_CLASSIC_LARGE_PLANT: More = More { dress: Some(&DRESS_346), hidden: false, brings: &[] };
+static MORE_FURNITURE_CLASSIC_LARGE_PLANT: More = More { dress: Some(&DRESS_352), hidden: false, brings: &[] };
 static CATALOG_FURNITURE_CLASSIC_SMALL_PLANT: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(4.0, 3.16)) },
     data: &DATA_105,
@@ -36899,7 +37186,7 @@ static CATALOG_FURNITURE_CLASSIC_SMALL_PLANT: Catalog = Catalog {
     unknown: &["the size in the US file", "the shortcut menu of the older master: a Properties item is given"],
     ..Catalog::NONE
 };
-static MORE_FURNITURE_CLASSIC_SMALL_PLANT: More = More { dress: Some(&DRESS_346), hidden: false, brings: &[] };
+static MORE_FURNITURE_CLASSIC_SMALL_PLANT: More = More { dress: Some(&DRESS_352), hidden: false, brings: &[] };
 static CATALOG_FURNITURE_CLASSIC_HOUSE_PLANT: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(6.0, 6.0)) },
     data: &DATA_105,
@@ -36909,7 +37196,7 @@ static CATALOG_FURNITURE_CLASSIC_HOUSE_PLANT: Catalog = Catalog {
     unknown: &["the size in the US file", "the shortcut menu of the older master: a Properties item is given"],
     ..Catalog::NONE
 };
-static MORE_FURNITURE_CLASSIC_HOUSE_PLANT: More = More { dress: Some(&DRESS_346), hidden: false, brings: &[] };
+static MORE_FURNITURE_CLASSIC_HOUSE_PLANT: More = More { dress: Some(&DRESS_352), hidden: false, brings: &[] };
 static CATALOG_APPLIANCES_CLASSIC_BUILT_IN_REFRG: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(5.5, 6.0)) },
     data: &DATA_170,
@@ -37063,7 +37350,7 @@ static CATALOG_APPLIANCES_CLASSIC_REFRG_1: Catalog = Catalog {
     unknown: &["the size in the US file", "the shortcut menu of the older master: a Properties item is given"],
     ..Catalog::NONE
 };
-static MORE_APPLIANCES_CLASSIC_REFRG_1: More = More { dress: Some(&DRESS_347), hidden: false, brings: &[] };
+static MORE_APPLIANCES_CLASSIC_REFRG_1: More = More { dress: Some(&DRESS_353), hidden: false, brings: &[] };
 static CATALOG_APPLIANCES_CLASSIC_REFRG_3: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(9.14, 7.87)) },
     data: &DATA_170,
@@ -37073,7 +37360,7 @@ static CATALOG_APPLIANCES_CLASSIC_REFRG_3: Catalog = Catalog {
     unknown: &["the size in the US file", "the shortcut menu of the older master: a Properties item is given"],
     ..Catalog::NONE
 };
-static MORE_APPLIANCES_CLASSIC_REFRG_3: More = More { dress: Some(&DRESS_347), hidden: false, brings: &[] };
+static MORE_APPLIANCES_CLASSIC_REFRG_3: More = More { dress: Some(&DRESS_353), hidden: false, brings: &[] };
 static CATALOG_APPLIANCES_CLASSIC_STACKED_W_D: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(6.9, 6.9)) },
     data: &DATA_170,
@@ -37083,7 +37370,7 @@ static CATALOG_APPLIANCES_CLASSIC_STACKED_W_D: Catalog = Catalog {
     unknown: &["the size in the US file", "the shortcut menu of the older master: a Properties item is given"],
     ..Catalog::NONE
 };
-static MORE_APPLIANCES_CLASSIC_STACKED_W_D: More = More { dress: Some(&DRESS_347), hidden: false, brings: &[] };
+static MORE_APPLIANCES_CLASSIC_STACKED_W_D: More = More { dress: Some(&DRESS_353), hidden: false, brings: &[] };
 static CATALOG_APPLIANCES_CLASSIC_COMBO_W_D: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(8.6, 7.1)) },
     data: &DATA_170,
@@ -37093,7 +37380,7 @@ static CATALOG_APPLIANCES_CLASSIC_COMBO_W_D: Catalog = Catalog {
     unknown: &["the size in the US file", "the shortcut menu of the older master: a Properties item is given"],
     ..Catalog::NONE
 };
-static MORE_APPLIANCES_CLASSIC_COMBO_W_D: More = More { dress: Some(&DRESS_347), hidden: false, brings: &[] };
+static MORE_APPLIANCES_CLASSIC_COMBO_W_D: More = More { dress: Some(&DRESS_353), hidden: false, brings: &[] };
 static CATALOG_APPLIANCES_CLASSIC_REFRG_2: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(7.87, 7.87)) },
     data: &DATA_170,
@@ -37103,7 +37390,7 @@ static CATALOG_APPLIANCES_CLASSIC_REFRG_2: Catalog = Catalog {
     unknown: &["the size in the US file", "the shortcut menu of the older master: a Properties item is given"],
     ..Catalog::NONE
 };
-static MORE_APPLIANCES_CLASSIC_REFRG_2: More = More { dress: Some(&DRESS_347), hidden: false, brings: &[] };
+static MORE_APPLIANCES_CLASSIC_REFRG_2: More = More { dress: Some(&DRESS_353), hidden: false, brings: &[] };
 static CATALOG_APPLIANCES_CLASSIC_COOKER_1: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(5.33, 6.35)) },
     data: &DATA_170,
@@ -37113,7 +37400,7 @@ static CATALOG_APPLIANCES_CLASSIC_COOKER_1: Catalog = Catalog {
     unknown: &["the size in the US file", "the shortcut menu of the older master: a Properties item is given"],
     ..Catalog::NONE
 };
-static MORE_APPLIANCES_CLASSIC_COOKER_1: More = More { dress: Some(&DRESS_347), hidden: false, brings: &[] };
+static MORE_APPLIANCES_CLASSIC_COOKER_1: More = More { dress: Some(&DRESS_353), hidden: false, brings: &[] };
 static CATALOG_APPLIANCES_CLASSIC_COOKER_2: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(7.62, 6.86)) },
     data: &DATA_170,
@@ -37123,7 +37410,7 @@ static CATALOG_APPLIANCES_CLASSIC_COOKER_2: Catalog = Catalog {
     unknown: &["the size in the US file", "the shortcut menu of the older master: a Properties item is given"],
     ..Catalog::NONE
 };
-static MORE_APPLIANCES_CLASSIC_COOKER_2: More = More { dress: Some(&DRESS_347), hidden: false, brings: &[] };
+static MORE_APPLIANCES_CLASSIC_COOKER_2: More = More { dress: Some(&DRESS_353), hidden: false, brings: &[] };
 static CATALOG_APPLIANCES_CLASSIC_COOKER_3: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(7.62, 7.11)) },
     data: &DATA_170,
@@ -37133,7 +37420,7 @@ static CATALOG_APPLIANCES_CLASSIC_COOKER_3: Catalog = Catalog {
     unknown: &["the size in the US file", "the shortcut menu of the older master: a Properties item is given"],
     ..Catalog::NONE
 };
-static MORE_APPLIANCES_CLASSIC_COOKER_3: More = More { dress: Some(&DRESS_347), hidden: false, brings: &[] };
+static MORE_APPLIANCES_CLASSIC_COOKER_3: More = More { dress: Some(&DRESS_353), hidden: false, brings: &[] };
 static CATALOG_APPLIANCES_CLASSIC_WALL_OVEN: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(6.86, 5.84)) },
     data: &DATA_170,
@@ -37143,7 +37430,7 @@ static CATALOG_APPLIANCES_CLASSIC_WALL_OVEN: Catalog = Catalog {
     unknown: &["the size in the US file", "the shortcut menu of the older master: a Properties item is given"],
     ..Catalog::NONE
 };
-static MORE_APPLIANCES_CLASSIC_WALL_OVEN: More = More { dress: Some(&DRESS_348), hidden: false, brings: &[] };
+static MORE_APPLIANCES_CLASSIC_WALL_OVEN: More = More { dress: Some(&DRESS_354), hidden: false, brings: &[] };
 static CATALOG_APPLIANCES_CLASSIC_WASHING_MACHINE: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(6.9, 6.9)) },
     data: &DATA_170,
@@ -37153,7 +37440,7 @@ static CATALOG_APPLIANCES_CLASSIC_WASHING_MACHINE: Catalog = Catalog {
     unknown: &["the size in the US file", "the shortcut menu of the older master: a Properties item is given"],
     ..Catalog::NONE
 };
-static MORE_APPLIANCES_CLASSIC_WASHING_MACHINE: More = More { dress: Some(&DRESS_347), hidden: false, brings: &[] };
+static MORE_APPLIANCES_CLASSIC_WASHING_MACHINE: More = More { dress: Some(&DRESS_353), hidden: false, brings: &[] };
 static CATALOG_APPLIANCES_CLASSIC_TUMBLE_DRYER: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(7.0, 6.0)) },
     data: &DATA_170,
@@ -37163,7 +37450,7 @@ static CATALOG_APPLIANCES_CLASSIC_TUMBLE_DRYER: Catalog = Catalog {
     unknown: &["the size in the US file", "the shortcut menu of the older master: a Properties item is given"],
     ..Catalog::NONE
 };
-static MORE_APPLIANCES_CLASSIC_TUMBLE_DRYER: More = More { dress: Some(&DRESS_347), hidden: false, brings: &[] };
+static MORE_APPLIANCES_CLASSIC_TUMBLE_DRYER: More = More { dress: Some(&DRESS_353), hidden: false, brings: &[] };
 static CATALOG_APPLIANCES_CLASSIC_REFUSE_COMPACTOR: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(3.81, 6.0)) },
     data: &DATA_170,
@@ -37173,7 +37460,7 @@ static CATALOG_APPLIANCES_CLASSIC_REFUSE_COMPACTOR: Catalog = Catalog {
     unknown: &["the size in the US file", "the shortcut menu of the older master: a Properties item is given"],
     ..Catalog::NONE
 };
-static MORE_APPLIANCES_CLASSIC_REFUSE_COMPACTOR: More = More { dress: Some(&DRESS_348), hidden: false, brings: &[] };
+static MORE_APPLIANCES_CLASSIC_REFUSE_COMPACTOR: More = More { dress: Some(&DRESS_354), hidden: false, brings: &[] };
 static CATALOG_BATH_KITCHEN_CLASSIC_COUNTERTOP_SINK: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(6.0, 6.0)) },
     data: &DATA_187,
@@ -37257,8 +37544,8 @@ static CATALOG_BATH_KITCHEN_CLASSIC_CORNER_SHOWER: Catalog = Catalog {
 };
 static MORE_BATH_KITCHEN_CLASSIC_CORNER_SHOWER: More = More { dress: Some(&DRESS_216), hidden: false, brings: &[] };
 static CATALOG_BATH_KITCHEN_CLASSIC_SHOWER: Catalog = Catalog {
-    sizes: Sizes::Observed { us: None, metric: Some(mm(9.14, 9.14)) },
-    data: &DATA_192,
+    sizes: Sizes::Observed { us: None, metric: Some(mm(9.0, 9.0)) },
+    data: &DATA_269,
     actions: &ACTIONS_13,
     user: &USER_171,
     layers: &["Fixtures", "Plumbing Fixture"],
@@ -37270,7 +37557,7 @@ static CATALOG_BATH_KITCHEN_CLASSIC_SHOWER: Catalog = Catalog {
     ],
     ..Catalog::NONE
 };
-static MORE_BATH_KITCHEN_CLASSIC_SHOWER: More = More { dress: Some(&DRESS_217), hidden: false, brings: &[] };
+static MORE_BATH_KITCHEN_CLASSIC_SHOWER: More = More { dress: Some(&DRESS_355), hidden: false, brings: &[] };
 static CATALOG_BATH_KITCHEN_CLASSIC_BIDET: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(5.0, 7.0)) },
     data: &DATA_69,
@@ -37328,7 +37615,7 @@ static CATALOG_BATH_KITCHEN_CLASSIC_TP_DISPENSER: Catalog = Catalog {
 static MORE_BATH_KITCHEN_CLASSIC_TP_DISPENSER: More = More { dress: Some(&DRESS_224), hidden: false, brings: &[] };
 static CATALOG_BATH_KITCHEN_CLASSIC_BATH_1: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(7.0, 15.0)) },
-    data: &DATA_264,
+    data: &DATA_270,
     actions: &ACTIONS_26,
     user: &USER_203,
     layers: &["Fixtures", "Plumbing Fixture"],
@@ -37336,7 +37623,7 @@ static CATALOG_BATH_KITCHEN_CLASSIC_BATH_1: Catalog = Catalog {
     unknown: &["the size in the US file"],
     ..Catalog::NONE
 };
-static MORE_BATH_KITCHEN_CLASSIC_BATH_1: More = More { dress: Some(&DRESS_349), hidden: false, brings: &[] };
+static MORE_BATH_KITCHEN_CLASSIC_BATH_1: More = More { dress: Some(&DRESS_356), hidden: false, brings: &[] };
 static CATALOG_BATH_KITCHEN_CLASSIC_CORNER_BATH: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(12.0, 12.0)) },
     data: &DATA_188,
@@ -37347,7 +37634,7 @@ static CATALOG_BATH_KITCHEN_CLASSIC_CORNER_BATH: Catalog = Catalog {
     unknown: &["the size in the US file"],
     ..Catalog::NONE
 };
-static MORE_BATH_KITCHEN_CLASSIC_CORNER_BATH: More = More { dress: Some(&DRESS_350), hidden: false, brings: &[] };
+static MORE_BATH_KITCHEN_CLASSIC_CORNER_BATH: More = More { dress: Some(&DRESS_357), hidden: false, brings: &[] };
 static CATALOG_BATH_KITCHEN_CLASSIC_BATH_2: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(8.0, 15.25)) },
     data: &DATA_188,
@@ -37358,7 +37645,7 @@ static CATALOG_BATH_KITCHEN_CLASSIC_BATH_2: Catalog = Catalog {
     unknown: &["the size in the US file"],
     ..Catalog::NONE
 };
-static MORE_BATH_KITCHEN_CLASSIC_BATH_2: More = More { dress: Some(&DRESS_351), hidden: false, brings: &[] };
+static MORE_BATH_KITCHEN_CLASSIC_BATH_2: More = More { dress: Some(&DRESS_358), hidden: false, brings: &[] };
 static CATALOG_BATH_KITCHEN_CLASSIC_OVAL_BATH: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(10.5, 15.25)) },
     data: &DATA_188,
@@ -37369,7 +37656,7 @@ static CATALOG_BATH_KITCHEN_CLASSIC_OVAL_BATH: Catalog = Catalog {
     unknown: &["the size in the US file"],
     ..Catalog::NONE
 };
-static MORE_BATH_KITCHEN_CLASSIC_OVAL_BATH: More = More { dress: Some(&DRESS_351), hidden: false, brings: &[] };
+static MORE_BATH_KITCHEN_CLASSIC_OVAL_BATH: More = More { dress: Some(&DRESS_358), hidden: false, brings: &[] };
 static CATALOG_BATH_KITCHEN_CLASSIC_WALL_TOILET: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(5.5, 8.0)) },
     data: &DATA_188,
@@ -37380,7 +37667,7 @@ static CATALOG_BATH_KITCHEN_CLASSIC_WALL_TOILET: Catalog = Catalog {
     unknown: &["the size in the US file"],
     ..Catalog::NONE
 };
-static MORE_BATH_KITCHEN_CLASSIC_WALL_TOILET: More = More { dress: Some(&DRESS_350), hidden: false, brings: &[] };
+static MORE_BATH_KITCHEN_CLASSIC_WALL_TOILET: More = More { dress: Some(&DRESS_357), hidden: false, brings: &[] };
 static CATALOG_BATH_KITCHEN_CLASSIC_TOILET: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(4.1, 6.5)) },
     data: &DATA_188,
@@ -37391,7 +37678,7 @@ static CATALOG_BATH_KITCHEN_CLASSIC_TOILET: Catalog = Catalog {
     unknown: &["the size in the US file"],
     ..Catalog::NONE
 };
-static MORE_BATH_KITCHEN_CLASSIC_TOILET: More = More { dress: Some(&DRESS_350), hidden: false, brings: &[] };
+static MORE_BATH_KITCHEN_CLASSIC_TOILET: More = More { dress: Some(&DRESS_357), hidden: false, brings: &[] };
 static CATALOG_BATH_KITCHEN_CLASSIC_SQUAT_WC: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(6.0, 5.7)) },
     data: &DATA_188,
@@ -37402,7 +37689,7 @@ static CATALOG_BATH_KITCHEN_CLASSIC_SQUAT_WC: Catalog = Catalog {
     unknown: &["the size in the US file"],
     ..Catalog::NONE
 };
-static MORE_BATH_KITCHEN_CLASSIC_SQUAT_WC: More = More { dress: Some(&DRESS_352), hidden: false, brings: &[] };
+static MORE_BATH_KITCHEN_CLASSIC_SQUAT_WC: More = More { dress: Some(&DRESS_359), hidden: false, brings: &[] };
 static CATALOG_BATH_KITCHEN_CLASSIC_BASIN: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(5.5, 5.0)) },
     data: &DATA_188,
@@ -37413,7 +37700,7 @@ static CATALOG_BATH_KITCHEN_CLASSIC_BASIN: Catalog = Catalog {
     unknown: &["the size in the US file"],
     ..Catalog::NONE
 };
-static MORE_BATH_KITCHEN_CLASSIC_BASIN: More = More { dress: Some(&DRESS_350), hidden: false, brings: &[] };
+static MORE_BATH_KITCHEN_CLASSIC_BASIN: More = More { dress: Some(&DRESS_357), hidden: false, brings: &[] };
 static CATALOG_BATH_KITCHEN_CLASSIC_DOUBLE_BASIN: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(10.0, 5.0)) },
     data: &DATA_188,
@@ -37424,7 +37711,7 @@ static CATALOG_BATH_KITCHEN_CLASSIC_DOUBLE_BASIN: Catalog = Catalog {
     unknown: &["the size in the US file"],
     ..Catalog::NONE
 };
-static MORE_BATH_KITCHEN_CLASSIC_DOUBLE_BASIN: More = More { dress: Some(&DRESS_351), hidden: false, brings: &[] };
+static MORE_BATH_KITCHEN_CLASSIC_DOUBLE_BASIN: More = More { dress: Some(&DRESS_358), hidden: false, brings: &[] };
 static CATALOG_CABINETS_CLASSIC_BASE_1: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(4.0, 6.0)) },
     data: &DATA_198,
@@ -37467,7 +37754,7 @@ static CATALOG_CABINETS_CLASSIC_BASE_BLIND_CORNER: Catalog = Catalog {
 };
 static MORE_CABINETS_CLASSIC_BASE_BLIND_CORNER: More = More { dress: Some(&DRESS_228), hidden: false, brings: &[] };
 static CATALOG_CABINETS_CLASSIC_BASE_CORNER: Catalog = Catalog {
-    sizes: Sizes::Observed { us: None, metric: Some(mm(9.14, 9.14)) },
+    sizes: Sizes::Observed { us: None, metric: Some(mm(9.0, 9.0)) },
     data: &DATA_201,
     actions: &ACTIONS_55,
     user: &USER_180,
@@ -37640,7 +37927,7 @@ static CATALOG_CABINETS_CLASSIC_WALL_PENINSULA_2: Catalog = Catalog {
 };
 static MORE_CABINETS_CLASSIC_WALL_PENINSULA_2: More = More { dress: Some(&DRESS_242), hidden: false, brings: &[] };
 static CATALOG_CABINETS_CLASSIC_L_SHAPED_COUNTERTOP: Catalog = Catalog {
-    sizes: Sizes::Variants { us: Size { width: 50.0, height: 50.0 }, metric: mm(1270.0, 1270.0) },
+    sizes: Sizes::Variants { us: Size { width: 50.0, height: 50.0 }, metric: mm(1200.0, 1200.0) },
     data: &DATA_215,
     actions: &ACTIONS_5,
     user: &USER_193,
@@ -37651,7 +37938,7 @@ static CATALOG_CABINETS_CLASSIC_L_SHAPED_COUNTERTOP: Catalog = Catalog {
 };
 static MORE_CABINETS_CLASSIC_L_SHAPED_COUNTERTOP: More = More { dress: Some(&DRESS_243), hidden: false, brings: &[] };
 static CATALOG_CABINETS_CLASSIC_TRACK_45_DEG: Catalog = Catalog {
-    sizes: Sizes::Observed { us: None, metric: Some(mm(4.57, 4.57)) },
+    sizes: Sizes::Observed { us: None, metric: Some(mm(4.5, 4.5)) },
     data: &DATA_215,
     actions: &ACTIONS_5,
     user: &USER_194,
@@ -37712,7 +37999,7 @@ static CATALOG_CABINETS_CLASSIC_LOCKER: Catalog = Catalog {
 static MORE_CABINETS_CLASSIC_LOCKER: More = More { dress: Some(&DRESS_246), hidden: false, brings: &[] };
 static CATALOG_CABINETS_CLASSIC_UTILITY_CABINET_1: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(3.0, 5.8)) },
-    data: &DATA_265,
+    data: &DATA_271,
     actions: &ACTIONS_54,
     user: &USER_209,
     layers: &["Fixtures", "Cabinet"],
@@ -37720,10 +38007,10 @@ static CATALOG_CABINETS_CLASSIC_UTILITY_CABINET_1: Catalog = Catalog {
     unknown: &["the size in the US file"],
     ..Catalog::NONE
 };
-static MORE_CABINETS_CLASSIC_UTILITY_CABINET_1: More = More { dress: Some(&DRESS_353), hidden: false, brings: &[] };
+static MORE_CABINETS_CLASSIC_UTILITY_CABINET_1: More = More { dress: Some(&DRESS_360), hidden: false, brings: &[] };
 static CATALOG_CABINETS_CLASSIC_UTILITY_CABINET_2: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(6.0, 5.8)) },
-    data: &DATA_265,
+    data: &DATA_271,
     actions: &ACTIONS_54,
     user: &USER_209,
     layers: &["Fixtures", "Cabinet"],
@@ -37731,10 +38018,10 @@ static CATALOG_CABINETS_CLASSIC_UTILITY_CABINET_2: Catalog = Catalog {
     unknown: &["the size in the US file"],
     ..Catalog::NONE
 };
-static MORE_CABINETS_CLASSIC_UTILITY_CABINET_2: More = More { dress: Some(&DRESS_353), hidden: false, brings: &[] };
+static MORE_CABINETS_CLASSIC_UTILITY_CABINET_2: More = More { dress: Some(&DRESS_360), hidden: false, brings: &[] };
 static CATALOG_CABINETS_CLASSIC_WALL_CORNER: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(6.0, 6.0)) },
-    data: &DATA_265,
+    data: &DATA_271,
     actions: &ACTIONS_55,
     user: &USER_204,
     layers: &["Fixtures", "Cabinet"],
@@ -37742,4 +38029,4 @@ static CATALOG_CABINETS_CLASSIC_WALL_CORNER: Catalog = Catalog {
     unknown: &["the size in the US file"],
     ..Catalog::NONE
 };
-static MORE_CABINETS_CLASSIC_WALL_CORNER: More = More { dress: Some(&DRESS_353), hidden: false, brings: &[] };
+static MORE_CABINETS_CLASSIC_WALL_CORNER: More = More { dress: Some(&DRESS_360), hidden: false, brings: &[] };

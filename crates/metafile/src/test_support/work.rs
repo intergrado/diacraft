@@ -10,6 +10,10 @@
 
 pub(crate) fn points(_: usize) {}
 
+pub(crate) fn unpacked(_: usize) {}
+
+pub(crate) fn pixel_of_a_run() {}
+
 pub(crate) fn slot_passed() {}
 
 pub(crate) fn region_rects(_: usize) {}

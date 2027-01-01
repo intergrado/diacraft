@@ -9,6 +9,7 @@
 //! naming one part, a macro part of text that looks like XML. Each test counts the work in the units the loop walks (`diacraft_vsdx::work`), with a bound near the measured value.
 
 mod odf;
+mod table_marks;
 
 use std::sync::Arc;
 
@@ -29,7 +30,6 @@ use crate::write::model::model_writer::{new_picture_shape, picture};
 const NOW: i64 = 1_700_000_000;
 const SOLUTION: &str = "/visio/solutions/solution1.xml";
 const PAGE1: &str = "/visio/pages/page1.xml";
-
 const SOLUTION_RELS: &str = "/visio/solutions/_rels/solution1.xml.rels";
 
 const SCENARIO: &str = "DIACRAFT_CARRY_SCENARIO";

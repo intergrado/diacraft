@@ -116,7 +116,7 @@ fn near(a: P, b: P) -> bool {
 }
 
 /// The point of the route at `share` of its length from the begin, `left` inches to the left of the way.
-fn along(route: &[P], share: f64, left: f64) -> P {
+pub(crate) fn along(route: &[P], share: f64, left: f64) -> P {
     let legs: Vec<(P, P, f64)> = route.windows(2).map(|w| (w[0], w[1], (w[1].0 - w[0].0).hypot(w[1].1 - w[0].1))).collect();
     let mut wanted = share * legs.iter().map(|leg| leg.2).sum::<f64>();
     for (a, b, length) in legs {
@@ -143,7 +143,7 @@ fn assert_together(s: &mut Session, want: P, pin: (&str, &str), what: &str) {
     assert_eq!(check_session(s), Ok(()));
 }
 
-/// A glued shape moved: the connector is routed again, as a Z whose middle leg is upright at x 5. The text, a quarter of the way along the line before, is a quarter of the way
+/// A glued shape moved: the connector is routed again, as a Z whose middle leg is upright at x 3.1875. The text, a quarter of the way along the line before, is a quarter of the way
 /// along the new route. Then one undo, and a save and reopen.
 fn move_a_glued_shape(bytes: Vec<u8>, pin: (&str, &str)) {
     let dir = Dir::new();
@@ -151,13 +151,13 @@ fn move_a_glued_shape(bytes: Vec<u8>, pin: (&str, &str)) {
     let before = (label_on_page(doc(&s), 20).0, handle(&mut s));
     assert!(near(before.0, (4.0, 2.0)) && near(before.1, (4.0, 2.0)), "as the file has it: {before:?}");
     run(&mut s, "shape.move", json!({"ids": [11], "dx": 0.0, "dy": 2.0}));
-    assert!(near(middle_leg_centre(&route(doc(&s), 20)), (5.0, 3.0)), "{:?}", route(doc(&s), 20));
-    assert_together(&mut s, (4.5, 2.0), pin, "after the move");
+    assert!(near(middle_leg_centre(&route(doc(&s), 20)), (3.1875, 3.0)), "{:?}", route(doc(&s), 20));
+    assert_together(&mut s, (3.1875, 3.3125), pin, "after the move");
     let out = dir.path("out.vsdx");
     run(&mut s, "file.save_as", json!({"path": out}));
     let mut again = Session::isolated();
     run(&mut again, "file.open", json!({"path": out}));
-    assert_together(&mut again, (4.5, 2.0), pin, "after a save and reopen");
+    assert_together(&mut again, (3.1875, 3.3125), pin, "after a save and reopen");
     run(&mut s, "edit.undo", json!({}));
     assert!(near(label_on_page(doc(&s), 20).0, (4.0, 2.0)) && near(handle(&mut s), (4.0, 2.0)), "one undo takes the label and the handle back");
 }
@@ -184,7 +184,7 @@ fn a_pin_that_reads_the_text_control_keeps_its_formula_and_the_control_takes_the
     move_a_leg(drawing(&on_control(PLAIN), None), PLAIN);
 }
 
-/// A control in the middle of the line is a text that nobody has placed: it goes to the middle of the middle leg, as a file connector's text does.
+/// A control in the middle of the line is a text that nobody has placed: it goes halfway along the new route, as every connector's text does.
 #[test]
 fn a_text_control_in_the_middle_of_the_line_goes_to_the_middle_of_the_new_route() {
     let middle = CONTROL.replace(r#"V="1" F="Width*0.25""#, r#"V="2" F="Width*0.5""#).replace(r#"N="XDyn" V="1""#, r#"N="XDyn" V="2""#);
@@ -194,7 +194,8 @@ fn a_text_control_in_the_middle_of_the_line_goes_to_the_middle_of_the_new_route(
     let mut s = opened(&dir, drawing(&link, None));
     assert!(near(handle(&mut s), (5.0, 2.0)), "as the file has it: {:?}", handle(&mut s));
     run(&mut s, "shape.move", json!({"ids": [11], "dx": 0.0, "dy": 2.0}));
-    assert_together(&mut s, (5.0, 3.0), PLAIN, "after the move");
+    // The route is 6 long: up to (3.1875, 4) and 0.8125 along the last leg.
+    assert_together(&mut s, (4.0, 4.0), PLAIN, "after the move");
 }
 
 /// A person's drag of the text handle stays, and a later reroute keeps the text where the person put it relative to the route: here three quarters of the way and half an
@@ -207,7 +208,7 @@ fn a_persons_move_of_the_text_handle_sticks_and_a_reroute_keeps_its_place_along_
         run(&mut s, "shape.move_control", json!({"id": 20, "row": "TextPosition", "x": 6.0, "y": 2.5}));
         assert_together(&mut s, (6.0, 2.5), pin, "after the drag");
         run(&mut s, "shape.move", json!({"ids": [11], "dx": 0.0, "dy": 2.0}));
-        // The Z is 6 long: 4.5 along it is half an inch into the last leg, whose left is up.
+        // The Z is 6 long: 4.5 along it is on the last leg, whose left is up.
         assert_together(&mut s, (5.5, 4.5), pin, "after the move");
         let want = along(&route(doc(&s), 20), 0.75, 0.5);
         assert!(near(want, (5.5, 4.5)), "{want:?}");
@@ -251,7 +252,9 @@ fn a_text_handle_on_a_connector_of_ours_stays_where_it_was_dragged() {
     run(&mut s, "shape.move_control", json!({"id": c, "row": 0, "x": 3.0, "y": 3.5}));
     assert!(near(marker(&mut s), (3.0, 3.5)), "after the drag: {:?}", marker(&mut s));
     run(&mut s, "sheet.set_cells", json!({"writes": [{"id": c, "cell": "EndX", "formula": "10 in"}]}));
-    assert!(near(marker(&mut s), (4.0, 3.5)), "a quarter of the longer line: {:?}", marker(&mut s));
+    // The line steps down by 0.1875 inch, runs along and comes up again. The text stood beside the place 1.1875 inches along its 4.375, and stands beside the same share of 8.375.
+    let along = 2.0 + 8.375 * 1.1875 / 4.375 - 0.1875;
+    assert!(near(marker(&mut s), (along, 3.5)), "the same share of the longer line: {:?}", marker(&mut s));
     run(&mut s, "shape.move_control", json!({"id": c, "row": 0, "x": 11.0, "y": 3.5}));
     run(&mut s, "shape.move", json!({"ids": [c], "dx": 0.0, "dy": 1.0}));
     assert!(near(marker(&mut s), (11.0, 4.5)), "the whole connector moved: {:?}", marker(&mut s));
@@ -335,4 +338,23 @@ fn reverse(bytes: Vec<u8>, pin: (&str, &str)) {
 fn reverse_ends_keeps_the_pin_formulas_and_the_handle_with_the_text() {
     reverse(drawing(&on_control(SETATREF), None), SETATREF);
     reverse(drawing(&on_control(PLAIN), None), PLAIN);
+}
+
+/// The same handle on a curved connector DiaCraft made (the `User.DiaCraftRoute` row says it made the route): a drag of it stays, and a later reroute keeps its share
+/// of the way and its offset, measured along the corners the curve is drawn through, again when the curve it is measured on is bent.
+#[test]
+fn a_dragged_text_handle_of_a_curved_connector_of_ours_keeps_its_share_of_the_way() {
+    let dir = Dir::new();
+    let marker = r#"<Section N="User"><Row N="DiaCraftRoute"><Cell N="Value" V="1"/></Row></Section><Text>"#;
+    let ours = local(SETATREF, (1.0, 0.0)).replace("<Text>", marker);
+    let mut s = opened(&dir, drawing(&ours, None));
+    run(&mut s, "connector.style", json!({"ids": [20], "style": "curved"}));
+    run(&mut s, "text.block_move", json!({"id": 20, "dx": 0.0, "dy": 0.25}));
+    assert_together(&mut s, (4.0, 2.25), SETATREF, "after the drag");
+    run(&mut s, "shape.move", json!({"ids": [11], "dx": 0.0, "dy": 2.0}));
+    // A quarter of the way along the corners (3, 2), (3.1875, 2), (3.1875, 4) and (7, 4), a quarter of an inch to the left of the way.
+    assert_together(&mut s, (2.9375, 3.3125), SETATREF, "after the move");
+    run(&mut s, "shape.move", json!({"ids": [11], "dx": 0.0, "dy": 1.0}));
+    // The same share of the bent curve, now to (3.1875, 5) and (7, 5): 1.75 of 7.
+    assert_together(&mut s, (2.9375, 3.5625), SETATREF, "after the second move");
 }

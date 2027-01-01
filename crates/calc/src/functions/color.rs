@@ -15,11 +15,12 @@ use diacraft_formula::Expr;
 use diacraft_units::{Quantity, Unit};
 
 use crate::eval::calls::convert::{bad_argument, signed_int, unsigned_int};
-use crate::eval::calls::registry::{FnDef, Slots, eager, lazy};
+use crate::eval::calls::registry::{FnDef, Slots, Spelling, eager, lazy};
 use crate::eval::values::value::{CellError, Rgb, Value};
 use crate::eval::{Env, Evaluator, Site};
 use crate::rules::{EMBELLISHMENT_WITH_NO_THEME, FIRST_THEME_PART, KEY_BYTES, LOOP_ERROR};
-use crate::theme::names::{P, canonical, host_property, keeps_the_default, mapped_root_cell, other_host_cell, table_name};
+use crate::theme::names::{P, canonical, host_property, keeps_the_default, table_name};
+use crate::theme::root_answers;
 use crate::theme::tables::{COLOUR_PROPERTIES, COLOUR_SCHEMES, EFFECT_PROPERTIES, EFFECT_SCHEMES};
 
 /// The five scheme cells.
@@ -69,10 +70,10 @@ pub(crate) static DEFS: &[FnDef] = &[
     eager("SHADE", 2, 2, shade),
     eager("THEME", 1, 1, theme),
     eager("THEMECBV", 2, 2, themecbv),
-    eager("THEMEGUARD", 1, 1, themeguard),
+    eager("THEMEGUARD", 1, 1, themeguard).spelled(Spelling::Caller),
     eager("THEMEPROP", 1, 1, themeprop),
     lazy("THEMERESTORE", 1, 1, themerestore),
-    lazy("THEMEVAL", 0, 2, themeval),
+    lazy("THEMEVAL", 0, 2, themeval).spelled(Spelling::Caller),
     eager("TINT", 2, 2, tint),
     eager("TONE", 2, 2, tone),
     eager("USE", 1, 1, use_call),
@@ -645,7 +646,7 @@ pub(crate) fn custom_scheme_value(addr: &CellAddr, expr: &Expr) -> Option<Value>
 }
 
 /// Whether the scheme numbers `cells` (of [`SCHEME_CELLS`]) name a theme for a call with no `default`.
-fn theme_selected(cells: [f64; 5]) -> bool {
+pub(crate) fn theme_selected(cells: [f64; 5]) -> bool {
     cells[0] != 0.0 && cells[1] != 0.0 && cells[4] != 0.0
 }
 
@@ -781,6 +782,12 @@ fn themeval(ev: &mut Evaluator<'_, '_>, site: &Site<'_>) -> Value {
         Ask::Number(x) => number_property(*x),
     };
     let Some(property) = property else { return Value::Error(CellError::Value) };
+    // No theme part answers the two other faces and `UseGroupGradient`, so the root style does, as where no theme is selected.
+    match (&ask, property) {
+        (Ask::Name(n), P::Other) => return root_answers::named(ev, n),
+        (Ask::Host(Some(addr)), P::Other) => return root_answers::other_host(ev, addr),
+        _ => {}
+    }
     let answer = ev.select(&sheet, cells).and_then(|sel| match (&ask, property) {
         (Ask::Number(x), P::Other) => ev.quick_property(&sel, *x),
         // A scheme of 0 for the lists is no list: the fallback for formats.
@@ -841,12 +848,8 @@ fn themeval_without_theme(ev: &mut Evaluator<'_, '_>, site: &Site<'_>, ask: Ask)
             // theme that is the root style's cell of the host's name, colours included. MS-VSDX's column of
             // colours is for a call that names one, which the arm above gives.
             match host_property(&addr) {
-                // In the table, and not worked out from a theme here (the other fonts, `UseGroupGradient`): the root's cell of the same name.
-                // A root that holds none gives no value, as `themeval_host_root` says.
-                Some(P::Other) => {
-                    let root = ev.read_cell(&SheetRef::Style(0), &other_host_cell(&addr));
-                    if root.found { root.view.clone() } else { Value::Error(CellError::Na) }
-                }
+                // In the table, and answered by no theme part: the root's cell of the same name.
+                Some(P::Other) => root_answers::other_host(ev, &addr),
                 // An effect reads as a cell no table covers does: the root's cell, and 0 where the root holds none, as in DiaCraft's own new drawings,
                 // which hold no effect cell there.
                 Some(P::Effect(_)) => themeval_uncovered_host(ev, &addr),
@@ -871,7 +874,7 @@ fn named_without_theme(ev: &mut Evaluator<'_, '_>, name: &str, property: P) -> V
             Some(colour) => {
                 THEMEVAL_COLOURS.iter().find(|(n, _)| *n == colour).map_or_else(|| Value::unsupported("THEMEVAL"), |(_, rgb)| rgb_of(*rgb))
             }
-            None => themeval_root_cell(ev, name),
+            None => root_answers::named(ev, name),
         },
     }
 }
@@ -923,14 +926,6 @@ fn themeval_host_root(ev: &mut Evaluator<'_, '_>, site: &Site<'_>, p: P) -> Valu
         Ok(None) => root,
         Err(v) => v,
     }
-}
-/// A property that is no colour of the table, on a sheet with no theme: the root style's cell that the name maps to (
-/// `ConnectorWeight` is `LineWeight`, `ConnectorBeginSize` is `BeginArrowSize`, `ShadowXOffset` is `ShapeShdwOffsetX`, `LatinFont` is the `Font`
-/// of the first `Character` row, `FillStop2Position` is the `GradientStopPosition` of the second `FillGradient` row). A name the table lacks is
-/// `#VALUE!`, and the cell that is not in the root is the cell's own default.
-fn themeval_root_cell(ev: &mut Evaluator<'_, '_>, name: &str) -> Value {
-    let Some(addr) = mapped_root_cell(name) else { return Value::Error(CellError::Value) };
-    ev.read_cell(&SheetRef::Style(0), &addr).view.clone()
 }
 /// The two font names `THEME` knows and has no table of: `AsianFont` and `ComplexFont`, in any letter case, with the spelling of
 /// the master's row (`msvThemeAsianFont`, `msvThemeComplexFont`).

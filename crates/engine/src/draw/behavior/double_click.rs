@@ -1,68 +1,74 @@
-//! What a double click on a shape does, as far as its `EventDblClick` says (OPENGROUPWIN).
+//! What a double click on a shape does, as its `EventDblClick` says.
 //!
-//! The shape's `EventDblClick` is read where the sheet finds it (the shape, its master, a style), and **never worked out**: an action cell is data, so the
-//! formula is looked at for the one call this module is about. `OPENGROUPWIN()` (and its old spelling `_OPENGROUPWIN()`) opens a group in a window of its own,
-//! where its members can be edited apart. **No group window exists in DiaCraft** (a project rule): a double click on a **group** whose cell calls it
-//! opens nothing, and the status bar says so ([`NO_GROUP_WINDOWS`]); on a shape that is no group the call does nothing, and says nothing (no error for it). Either way the
-//! call stands in for the double click's default, so no text box opens.
+//! The cell is read where the shape or its master holds it and **never worked out** ([`ClickChoice`]). A **group** whose cell calls `OPENGROUPWIN()` opens in a window of its own, where
+//! its members are edited alone ([`DoubleClick::GroupWindow`]). On a shape that is no group the call does nothing and says nothing. Help of a file and a macro are none of DiaCraft's:
+//! a cell that asks for help says so ([`NO_HELP_FILES`]), and a value of 0 does nothing.
 //!
-//! A cell that does not call it, one that does not parse and a shape with none are the default: the text of the shape is edited ([`DoubleClick::EditText`]). The formula is
-//! walked with a stack of its own, so a tree of any depth the parser makes is looked at without recursion.
+//! A cell with no formula, `DEFAULTEVENT()`, a macro, an OLE verb and a custom formula are the default: an off-page reference with a link to a page that is there follows it
+//! ([`DoubleClick::FollowLink`]), and any other shape has its text edited ([`DoubleClick::EditText`]). With no cell, or `DEFAULTEVENT()`, a group that a person or a
+//! file made opens no text ([`DoubleClick::ShutGroup`], `plain_group`).
 
-use diacraft_doc::{CellAddr, Document, FormulaSlot, Owner, Resolver, ShapeType, SheetRef};
-use diacraft_formula::Expr;
+mod click_choice;
+mod plain_group;
 
-/// What the status bar says when a double click would open a group's window: that it would, and that there are none.
-pub const NO_GROUP_WINDOWS: &str = "Double clicking this group opens a group window, and DiaCraft has no group windows, so nothing was opened.";
+pub use click_choice::ClickChoice;
+pub use click_choice::MOST_HELP;
+
+use diacraft_doc::{Document, Owner, Resolver, ShapeType, SheetRef};
+
+use self::plain_group::is_plain_group;
+use crate::draw::page::off_page;
+
+/// What the status bar says when a double click asks for help of a file.
+pub const NO_HELP_FILES: &str =
+    crate::said!("Double clicking this shape asks for help in a file, and DiaCraft opens no help file of a drawing, so nothing was opened.");
 
 /// What a double click on a shape comes to.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DoubleClick {
     /// The default: the shape's text is edited (the shape's own words, or the member that holds them: `IsTextEditTarget`).
     EditText,
-    /// The cell calls `OPENGROUPWIN()` on a group: nothing opens, and [`NO_GROUP_WINDOWS`] is said.
+    /// The cell calls `OPENGROUPWIN()` on a group: the group opens in a window of its own.
     GroupWindow,
-    /// The cell calls `OPENGROUPWIN()` on a shape that is no group: nothing opens, and nothing is said.
+    /// Nothing opens and nothing is said: a value of 0, or `OPENGROUPWIN()` on a shape that is no group.
     Nothing,
+    /// The default on a group that a person or a file made: its text stays shut, and a link of the member under the pointer is followed.
+    ShutGroup,
+    /// An off-page reference with a link to a page or a shape of this drawing that is there: the link is followed ([`followed_link`]) and no text box opens.
+    FollowLink,
+    /// The shape's ShapeSheet opens.
+    OpenSheet,
+    /// The cell asks for help of a file: nothing opens, and [`NO_HELP_FILES`] is said.
+    Help,
+    /// The page `name` is shown, in a new window of the drawing when `new_window`.
+    Page { name: String, new_window: bool },
 }
 
-/// Whether the formula calls `OPENGROUPWIN` (or `_OPENGROUPWIN`) anywhere in it.
-fn calls_open_group_window(expr: &Expr) -> bool {
-    let mut stack: Vec<&Expr> = vec![expr];
-    while let Some(e) = stack.pop() {
-        match e {
-            Expr::Call(c) => {
-                if c.qualifiers.is_empty() && (c.is("OPENGROUPWIN") || c.is("_OPENGROUPWIN")) {
-                    return true;
-                }
-                stack.extend(c.args.iter().flatten());
-            }
-            Expr::Unary(_, x) | Expr::Percent(x) => stack.push(x),
-            Expr::Binary(_, a, b) => {
-                stack.push(a);
-                stack.push(b);
-            }
-            _ => {}
-        }
-    }
-    false
+/// The name of the hyperlink row a double click on the off-page reference `id` of page `page` follows, `None` for every other shape and for one with no link to a page that is there.
+pub fn followed_link(doc: &Document, page: u32, id: u32) -> Option<String> {
+    off_page::followed_link(doc, page, id)
 }
 
 /// What a double click on shape `id` of page `page` does. A shape the page does not have is the default.
 pub fn on_double_click(doc: &Document, page: u32, id: u32) -> DoubleClick {
-    let Some(at) = doc.find_shape(Owner::Page(page), id) else { return DoubleClick::EditText };
-    let Some(shape) = doc.shape(&at) else { return DoubleClick::EditText };
-    let res = Resolver::new(doc);
-    let found = res.resolve(&SheetRef::Shape(at), &CellAddr::direct("EventDblClick"));
-    let Some(FormulaSlot::Local(formula)) = found.as_ref().and_then(|f| f.formula.cell).map(|c| &c.formula) else { return DoubleClick::EditText };
-    match &formula.ast {
-        Ok(expr) if calls_open_group_window(expr) => {
-            if shape.kind == ShapeType::Group {
-                DoubleClick::GroupWindow
-            } else {
-                DoubleClick::Nothing
-            }
-        }
-        _ => DoubleClick::EditText,
+    if let Some(does) = set_by_cell(doc, page, id) {
+        return does;
+    }
+    if followed_link(doc, page, id).is_some() { DoubleClick::FollowLink } else { DoubleClick::EditText }
+}
+
+/// What the cell of shape `id` asks for when it is not the default.
+fn set_by_cell(doc: &Document, page: u32, id: u32) -> Option<DoubleClick> {
+    let at = doc.find_shape(Owner::Page(page), id)?;
+    let group = doc.shape(&at)?.kind == ShapeType::Group;
+    match ClickChoice::read(&Resolver::new(doc), &SheetRef::Shape(at.clone())) {
+        ClickChoice::GroupWindow => Some(if group { DoubleClick::GroupWindow } else { DoubleClick::Nothing }),
+        ClickChoice::Nothing => Some(DoubleClick::Nothing),
+        ClickChoice::EditText => Some(DoubleClick::EditText),
+        ClickChoice::Sheet => Some(DoubleClick::OpenSheet),
+        ClickChoice::Help(_) => Some(DoubleClick::Help),
+        ClickChoice::Page { name, new_window } => Some(DoubleClick::Page { name, new_window }),
+        ClickChoice::Default => is_plain_group(doc, &at).then_some(DoubleClick::ShutGroup),
+        ClickChoice::OleVerb | ClickChoice::Macro | ClickChoice::Custom => None,
     }
 }

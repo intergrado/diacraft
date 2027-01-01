@@ -1,5 +1,5 @@
 //! A `.diacraft` made from a drawing opened from an `.odg` carries the package data of the file the drawing stands on after a save too: the
-//! generator and the rows of the package that the save wrote. The thumbnail it carries only while the drawing is what it was read as.
+//! generator and the rows of the package that the save wrote, but no picture of the first page that such a file had.
 //!
 //! These tests call [`save_native`](crate::cmd::file::fixtures::save_native) itself, the function the save routes to for a drawing opened from an `.odg`, on a session
 //! whose file is an `.odg`; the engine's tests of the table are in `native_file.rs`.
@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use diacraft_container::zip::{ArchiveWriter, Method};
-use diacraft_doc::{Document, PartRole, SharedVec};
+use diacraft_doc::{PartRole, SharedVec};
 use diacraft_native::Kind as NativeKind;
 use diacraft_odg::{Limits, PackageData};
 use serde_json::json;
@@ -75,6 +75,16 @@ fn data_of_odg(bytes: &[u8]) -> PackageData {
     diacraft_odg::read_package_data(bytes, &Limits::default()).unwrap()
 }
 
+/// [`data_of_odg`] without the picture of its first page, which the file has: the data that a `.diacraft` written from an edited drawing holds.
+fn data_without_thumbnail(bytes: &[u8]) -> PackageData {
+    let (mut doc, _) = diacraft_odg::read(bytes, &Limits::default()).unwrap();
+    data_of_odg(bytes).put(&mut doc, None);
+    let rest: Vec<_> = doc.parts.iter().filter(|part| part.role != PartRole::Thumbnail).cloned().collect();
+    assert_eq!(rest.len() + 1, doc.parts.iter().count(), "the file has one picture of its first page");
+    doc.parts = SharedVec::from_vec(rest);
+    PackageData::of(&doc)
+}
+
 /// The package data of a `.diacraft` file: the model it opens as.
 fn data_of_diacraft(path: &std::path::Path) -> PackageData {
     let mut s = Session::new();
@@ -82,19 +92,9 @@ fn data_of_diacraft(path: &std::path::Path) -> PackageData {
     PackageData::of(s.document().unwrap())
 }
 
-/// `data` as a drawing holds it, and the number of its thumbnails, which a `.diacraft` leaves out once the drawing was edited since it was read: the picture may show what was deleted.
-/// Each side is put on one blank drawing, so that two are compared field by field.
-fn but_the_thumbnail(data: &PackageData) -> (PackageData, usize) {
-    let mut doc = Document::new_blank();
-    data.put(&mut doc, None);
-    let thumbnails = doc.parts.iter().filter(|part| part.role == PartRole::Thumbnail).count();
-    doc.parts = SharedVec::from_vec(doc.parts.iter().filter(|part| part.role != PartRole::Thumbnail).cloned().collect());
-    (PackageData::of(&doc), thumbnails)
-}
-
 /// **The plan's check, as far as it can be run before the lift:** a drawing is opened from an `.odg`, edited and saved (the save writes DiaCraft's generator and renews the
-/// thumbnail), and then saved as `.diacraft`: the package rows of the `.diacraft` are those of the file on disk, and not those the drawing was read with. And a second Save As
-/// after a further edit and an undo of it is the same.
+/// thumbnail), and then saved as `.diacraft`: the package rows of the `.diacraft` are those of the file on disk, and not those the drawing was read with. The `.diacraft` has a picture of its own,
+/// and takes none along of a drawing that was edited. And a second Save As after a further edit and an undo of it is the same.
 #[test]
 fn a_diacraft_made_after_an_odg_save_carries_the_package_data_of_the_file_written() {
     let dir = folder();
@@ -108,20 +108,15 @@ fn a_diacraft_made_after_an_odg_save_carries_the_package_data_of_the_file_writte
     let as_read = PackageData::of(&read);
     s.execute("shape.drop", &json!({ "master": "rectangle", "page": 0, "x": 4.0, "y": 4.0 })).unwrap();
     s.execute("file.save", &json!({})).unwrap();
-    let on_disk = data_of_odg(&std::fs::read(&odg).unwrap());
-    assert_ne!(on_disk, as_read, "the save wrote a generator and a thumbnail of its own");
+    let written = std::fs::read(&odg).unwrap();
+    assert_ne!(data_of_odg(&written), as_read, "the save wrote a generator and a thumbnail of its own");
     // The model the session holds is the drawing as it was read, but for the time of the save: it does not hold the file's package data now.
     std::sync::Arc::make_mut(&mut read.props).modified = s.document().unwrap().props.modified.clone();
     assert_eq!(PackageData::of(s.document().unwrap()), PackageData::of(&read));
     // Save As `.diacraft`, through the function the lift routes to.
     let first = dir.join("one.diacraft");
     save_native(&mut s, "file.save_as", &first, first.clone(), NativeKind::Drawing).unwrap();
-    let (written, thumbnails) = but_the_thumbnail(&data_of_diacraft(&first));
-    assert_eq!(
-        (written, thumbnails),
-        (but_the_thumbnail(&on_disk).0, 0),
-        "the `.diacraft` carries the package rows of the file on disk, and no thumbnail"
-    );
+    assert_eq!(data_of_diacraft(&first), data_without_thumbnail(&written), "the `.diacraft` carries the package rows of the file on disk");
 }
 
 /// The same after an edit that was undone: the version of the drawing is an earlier one, whose package data is the one it was read with, and the file is what it is.
@@ -135,15 +130,14 @@ fn an_undo_does_not_bring_the_old_package_data_back() {
     s.execute("file.open", &json!({ "path": odg.to_str().unwrap() })).unwrap();
     s.execute("shape.drop", &json!({ "master": "rectangle", "page": 0, "x": 4.0, "y": 4.0 })).unwrap();
     s.execute("file.save", &json!({})).unwrap();
-    let on_disk = data_of_odg(&std::fs::read(&odg).unwrap());
+    let written = std::fs::read(&odg).unwrap();
     // Undo back to the drawing as it was read: its model holds the package data it was read with.
     s.execute("edit.undo", &json!({})).unwrap();
     let second = dir.join("two.diacraft");
     save_native(&mut s, "file.save_as", &second, second.clone(), NativeKind::Drawing).unwrap();
-    let (written, thumbnails) = but_the_thumbnail(&data_of_diacraft(&second));
     assert_eq!(
-        (written, thumbnails),
-        (but_the_thumbnail(&on_disk).0, 0),
+        data_of_diacraft(&second),
+        data_without_thumbnail(&written),
         "the package rows are the file's, whatever version of the drawing is written"
     );
 }

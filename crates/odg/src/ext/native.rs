@@ -2,28 +2,33 @@
 //!
 //! **The rebuild is predicted, then compared.** [`rebuilt`] builds the sheet the reader's defaults give for what was written
 //! natively: the place, the style cells, the outline, the four side-middle connection rows and the plain text. The delta of the model against that
-//! sheet ([`diacraft_sheetxml::sheet_delta`]) is exactly the cells and sections the rebuild would not give, and the cells it would give that the
-//! model lacks ([`tier2_with`]).
+//! sheet ([`diacraft_sheetxml::sheet_delta`]) is exactly the cells and sections the rebuild would not give, and the cells it would give that the model lacks ([`tier2_with`]).
 //!
 //! **The check of the bytes made reads the file back and compares** ([`reads_back`]), so a rebuild predicted too kindly is a refused save and never a silent loss.
 
+pub(crate) mod as_master;
+pub(crate) mod cells_back;
+mod display;
+pub(crate) mod frame_of_master;
 pub(crate) mod gradient;
+mod inherited_look;
 mod outline;
 mod rebuild;
+mod segment_on_page;
 pub(crate) mod style_look;
 
 use std::sync::Arc;
 
-use diacraft_doc::{
-    Cell, CellAddr, CellName, Cells, Document, FormulaSlot, Links, Resolver, Section, SectionKey, Shape, ShapeRef, ShapeType, Sheet, SheetRef, Text,
-    TextPart, Value,
-};
+use diacraft_doc::{Cell, CellName, Cells, FormulaSlot, Section, SectionKey, Shape, ShapeType, Sheet, Text, TextPart, Value};
 use diacraft_sheetxml::sheet_delta;
 
-use super::fingerprint::Key;
 use super::last_break;
 use super::names::Gone;
 use super::payload::Tier2;
+use cells_back::{carried_reads_back, cells_read_back};
+pub(crate) use display::Display;
+pub(crate) use inherited_look::restore_inherited;
+pub(crate) use segment_on_page::segment_on_page;
 
 /// The cells of a frame that a segment written as an outline carries whole: the reader makes the first six of the box of the polyline (a model that lacks one has it said gone), and the
 /// others it does not make (a model that lacks one has nothing to say).
@@ -42,27 +47,6 @@ pub(crate) enum Frame {
     /// segment's frame is none of that shape's: its ends, the pose they work out and the geometry in its own frame ride in DiaCraft's data over it (every frame cell the model holds, whatever
     /// the box says, and the geometry's sections), so that a read gives the same segment back. The box is never predicted: no frame cell is the reader's.
     Segment,
-}
-
-/// **What the display forms of a style do beside the cells written natively**: a visible shadow, a gradient or a hatch is written for the programs that draw it, and the cells that go
-/// with it ride in DiaCraft's data, so the reader (which makes a stand-in for each from the markup) gives back more than the model's cells say, and gives some of the model's fingerprinted
-/// cells another value than the model has. The writer says both, so that the rebuild it predicts is the reader's.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub(crate) struct Display {
-    /// The cells the reader makes from the markup written whatever the model holds (a visible shadow gives `ShapeShdwType` 1, a gradient `FillGradientDir`): rebuilt as a cell the model's own
-    /// is carried against, so that a model that lacks one has it taken out again, in tier 2.
-    pub adds: Vec<&'static str>,
-    /// The sections the reader makes the same way (the stops of a gradient: `FillGradient`).
-    pub adds_sections: Vec<&'static str>,
-    /// The fingerprinted cells whose native output the markup says another value for than the model's cell does (a hatch's `FillPattern` reads back as the solid stand-in 1, its `FillForegnd` as
-    /// the ground): the cell the reader makes, or none.
-    pub native: Vec<(&'static str, Option<Cell>)>,
-    /// The fingerprinted cells that are **not judged** (no fingerprint is made for them): a cell whose native output is no more than a value the style chain may give as well (a hatch's
-    /// `FillPattern` reads as the solid 1, which LibreOffice's parent style `standard` gives too, and the reader then leaves no local cell: a plain save of the file would call the carried
-    /// pattern stale and drop it).
-    pub unjudged: Vec<&'static str>,
-    /// The shadow the style says, as the reader will make it (`write::styling::shadow`): what the fingerprints of the shadow's items stand for.
-    pub shadow: Option<Box<Sheet>>,
 }
 
 /// What the writer wrote natively for a new shape.
@@ -96,7 +80,7 @@ pub(crate) struct Native<'a> {
     pub text: &'a str,
     /// **The file says all of the text**: the paragraphs, runs, lists, headings and fields written natively are read back as the model's text and its `Paragraph`, `Character` and
     /// `Field` rows (each row confirmed by a held stamp, no carriage return, no tab stop marker, no field the file cannot hold). The text and those three sections are then reproduced, and tier 2
-    /// carries none of them. False for a text that was written as plain characters, as it always was: the text and its rows are tier 2.
+    /// carries none of them. So are the rows of a shape with no text while its kept empty paragraph says them. False for a text written as plain characters: the text and its rows are tier 2.
     pub text_native: bool,
     /// The fingerprint of the text's formatting as the markup written says it (`fingerprint::format_fp`): for a text written as plain characters it is the plain text's
     /// (`fingerprint::plain_format_fp`), and for the model writer's text it is what a read of the file made gives (`WriteWork::formats`). `None` when it is not known: the item is then judged by
@@ -168,12 +152,12 @@ fn style_reproduced_by(name: &str, cell: &Cell, read: bool) -> bool {
 }
 
 /// Whether a cell holds exactly the formula `text` of its own.
-fn formula_is(cell: Option<&Cell>, text: &str) -> bool {
+pub(super) fn formula_is(cell: Option<&Cell>, text: &str) -> bool {
     cell.is_some_and(|c| matches!(c.formula, FormulaSlot::Local(_)) && c.formula.text() == Some(text) && c.extra.is_none() && c.raw.is_empty())
 }
 
 /// Whether the value a cell holds is the length `want` to the nine places a drawing's cached values keep: a cache rounded there, of a width rounded there, is within a billionth of an inch.
-fn to_nine_places(held: f64, want: f64) -> bool {
+pub(super) fn to_nine_places(held: f64, want: f64) -> bool {
     (held - want).abs() <= 1e-9
 }
 
@@ -299,35 +283,14 @@ pub(crate) fn rebuilt(shape: &Shape, n: &Native<'_>) -> Sheet {
     rebuild::put_display_forms(m, n, &mut p);
     rebuild::put_layer(n, &mut p);
     outline::put_outline(&mut p, m, n);
-    rebuild::put_text_rows(m, n, &mut p);
+    rebuild::put_text_rows(shape, n, &mut p);
     rebuild::put_connection_rows(m, n, &mut p);
     rebuild::put_user_section(m, n, &mut p);
     p
 }
 
-/// The route kind cells of a connector the reader rebuilds from the `draw:type` written (`route`, the numbers the type gives them, `None` when the cells are taken as the
-/// model holds them): a cell of the model that is another number is carried against the reader's. The reader gives a connector both cells, so a cell the model lacks is carried as gone: a
-/// model may hold one of the two, or neither, as a drawn line that is glued does.
-fn put_route(p: &mut Sheet, m: &Sheet, route: Option<(f64, f64)>) {
-    let kinds = [("ShapeRouteStyle", route.map(|r| r.0)), ("ConLineRouteExt", route.map(|r| r.1))];
-    for (name, written) in kinds {
-        match (m.cells.get(name), written) {
-            (Some(c), _) => {
-                let reproduced = written.is_none_or(|w| constant_near(Some(c), w));
-                p.cells.insert(CellName::new(name), if reproduced { c.clone() } else { unlike(name) });
-            }
-            (None, Some(w)) => {
-                if let Some(value) = diacraft_doc::Value::from_number(w) {
-                    p.cells.insert(CellName::new(name), Cell::constant(value));
-                }
-            }
-            (None, None) => {}
-        }
-    }
-}
-
 /// A shape's tier 2: what of it the rebuild from `n` does not give. `referenced`: another shape's formula or glue names this shape, so that it keeps its `ID`. `markers` are the
-/// deleted-member markers of a shape written as one element because its members are all markers: its shell holds them, and `look` what its copy holds for the markup alone.
+/// deleted-member markers of a shape written as one element because its members are all markers: its shell holds them. `look` is what the copy of the shape holds for the markup alone.
 /// `looks_said` and the flag given beside the tier 2: see [`of_new_shape`](super::payload::of_new_shape).
 pub(crate) fn tier2_with(
     shape: &Shape,
@@ -335,6 +298,7 @@ pub(crate) fn tier2_with(
     above: gradient::Above,
     (referenced, looks_said): (bool, bool),
     (markers, look): style_look::Beside<'_>,
+    counterpart: Option<as_master::Counterpart<'_>>,
 ) -> (Tier2, bool) {
     let p = rebuilt(shape, n);
     let delta = sheet_delta(&shape.sheet, &p);
@@ -352,6 +316,9 @@ pub(crate) fn tier2_with(
     let changed = delta.sections.into_iter().map(|section| Arc::new(section.section.clone())).collect();
     t.sections = super::section_twins::with_twins(changed, &shape.sheet.sections);
     gone.extend(delta.removed_sections.into_iter().map(Gone::Section));
+    if let Some(counterpart) = counterpart {
+        counterpart.put_item(&mut t, shape, &n.frame, &mut gone);
+    }
     // The text: the characters written, as one run, and the line break after them.
     let left_to_the_markup = super::payload::of_new_shape(&mut t, shape, n, looks_said, &mut gone);
     style_look::leave_rows(&mut t, &mut gone, shape, look);
@@ -373,9 +340,9 @@ pub(crate) fn tier2_with(
     t.master_shape = shape.master_shape;
     // A guide has no element of its own in ODF: the writer writes it as a shape, and the extension says what it is.
     t.kind = (shape.kind == ShapeType::Guide).then_some(ShapeType::Guide);
-    // The VSDX data no ODF attribute says, and the foreign data beyond the picture: shells of the shape and of its foreign data.
+    // The VSDX data no ODF attribute says, and the foreign data beyond the picture: shells of the shape and of its foreign data. (A linked picture has no bytes that say a type, and the reader gives it none.)
     t.vsdx = super::shell::shape_shell_with(shape, &n.expected, markers).map(Arc::new);
-    let reads = n.picture_bytes.map(|bytes| crate::package::picturetype::held_kind(bytes).map(|kind| kind.foreign));
+    let reads = (n.picture && !n.object).then(|| n.picture_bytes.and_then(crate::package::picturetype::held_kind).map(|kind| kind.foreign));
     t.foreign = shape.foreign.as_deref().and_then(|f| super::shell::foreign_shell(f, reads));
     gone.sort_by_cached_key(Gone::token);
     gone.dedup();
@@ -388,85 +355,13 @@ pub(crate) fn tier2_with(
         native: n.style,
         display: n.display.map_or(&[][..], |d| &d.native[..]),
         unjudged: n.display.map_or(&[][..], |d| &d.unjudged[..]),
+        other_ends: n.display.map_or(&[][..], |d| &d.other_ends[..]),
         shadow: n.display.and_then(|d| d.shadow.as_deref()),
     };
     super::tier3::stamp_new(&mut t, n.text, n.format, n.name, n.outline, n.picture_bytes, cells);
     above.stamp_solid(&mut t);
+    super::said_cap::stamp(&mut t, shape, n.display.and_then(|d| d.cap_said));
     (t, left_to_the_markup)
-}
-
-/// **What DiaCraft's data says of the style cells the engine holds as inherited**. The engine's copy holds a cell of the look that a master gives by a formula, and each cell of the look of a line
-/// or a connector that its master or the root style gives, as an inherited cell (`F="Inh"`) with the value it shows, so that the writer writes the attribute that draws the shape and carries the cell
-/// ([`tier2_with`]). **A 2-D shape is read again with that cell**, which holds no formula of its own: a save of it from the model alone then writes the attribute again.
-///
-/// **A line or a connector holds none of the cells**, and none is added to it: one that shows what the shape reads with no cell of its own is said to be **gone**, so that the file read again
-/// inherits it (the engine works the look out again for a save from the model alone), and one that shows another value (the cached value of a master's formula that reads the shape's data) is
-/// carried whole. Each is stamped with the fingerprint of what the markup gives, so that a value another program changes stands. One that is carried and not judged (a display form) stays as it
-/// is. `shape` is at `at` in `doc`. Returns the steps it took.
-pub(crate) fn restore_inherited(t: &mut Tier2, doc: &Document, at: &ShapeRef, shape: &Shape) -> usize {
-    if !shape.sheet.cells.contains_key("BeginX") {
-        return 1;
-    }
-    let held: Vec<&CellName> = shape
-        .sheet
-        .cells
-        .iter()
-        .filter(|(name, cell)| cell.formula == FormulaSlot::Inherit && super::fingerprint::CELLS.contains(&name.as_str()))
-        .map(|(name, _)| name)
-        .collect();
-    let steps = shape.sheet.cells.len().saturating_add(held.len());
-    if held.is_empty() {
-        return steps;
-    }
-    let res = Resolver::new(doc);
-    let master = res.master_step(at).ok().flatten().and_then(|step| res.shape(&step.shape));
-    let links = shape.sheet.links;
-    for name in held {
-        let key = Key::Cell(name.as_str().to_owned()).attr();
-        let Some(shown) = t.cells.get(name).filter(|_| t.fps.contains_key(&key)).and_then(|cell| cell.value.as_ref()) else { continue };
-        if master.is_some_and(|master| shows_the_inherited(&res, doc, (master, links), name.as_str(), shown)) {
-            t.cells.remove(name);
-            t.gone.push(Gone::Cell(name.as_str().to_owned()));
-        }
-    }
-    t.gone.sort_by_cached_key(Gone::token);
-    t.gone.dedup();
-    steps
-}
-/// Whether `shown` is what a shape reads for the style cell `name` with no cell of its own: its master shape's cell, or else the cell of the style its own link of the cell's family names (`links`;
-/// the root style where it names none), or else the cell's default (a line end's size is 2, medium; every other is 0). A value the theme gives (`Themed`) is what the engine shows from the theme.
-/// A colour held as an index of the palette is the colour of the index.
-#[expect(clippy::cast_possible_truncation, reason = "a palette index is checked from 0 to 1e9 before the cast")]
-fn shows_the_inherited(res: &Resolver<'_>, doc: &Document, (master, links): (&Shape, Links), name: &str, shown: &Value) -> bool {
-    let held = match master.sheet.cells.get(name) {
-        Some(cell) => match &cell.value {
-            Some(value) => Some(value),
-            None => return false,
-        },
-        None => {
-            let link = if name.starts_with("Fill") { links.fill } else { links.line };
-            let found = res.resolve(&SheetRef::Style(link.unwrap_or(0)), &CellAddr::direct(name));
-            let held = found.and_then(|found| found.value.cell).and_then(|cell| cell.value.as_ref());
-            if held.is_some_and(Value::is_themed) {
-                return true;
-            }
-            held
-        }
-    };
-    let Some(held) = held else {
-        let default = if matches!(name, "BeginArrowSize" | "EndArrowSize") { 2.0 } else { 0.0 };
-        return shown.number().is_some_and(|n| crate::write::markup::lengths::same(n, default));
-    };
-    match (held.number(), shown.number()) {
-        (Some(a), Some(b)) => crate::write::markup::lengths::same(a, b),
-        (Some(index), None) => {
-            // As the readers of the drawing take an index: one that is no entry of the palette is entry 0.
-            let index = if (0.0..1.0e9).contains(&index) { index.round() as i64 } else { 0 };
-            let colour = doc.color(index).or_else(|| doc.color(0));
-            colour.is_some_and(|c| shown.text().eq_ignore_ascii_case(&format!("#{:02x}{:02x}{:02x}", c.r, c.g, c.b)))
-        }
-        _ => held.text().eq_ignore_ascii_case(shown.text()),
-    }
 }
 
 /// **A turn or a flip that DiaCraft's data carries for a member of a turned or flipped group, as the page shows it** (the reader takes it back into the group's frame
@@ -548,35 +443,6 @@ pub(crate) fn formula_sheets(cell: &Cell) -> Vec<u32> {
 
 // ------------------------------------------------------------------------------------------------------------------ the check of the file made
 
-/// Whether two cells are the same for what a save promises: the same formula text, and where there is none the same value (the same text, or the same
-/// number within a rounding), the same error, attributes and content; the unit is not compared: the read-back does not judge units.
-fn cell_reads_back(a: &Cell, b: &Cell) -> bool {
-    if a.formula.text() != b.formula.text() || a.error != b.error || a.extra != b.extra || a.raw != b.raw {
-        return false;
-    }
-    if a.formula.text().is_some() {
-        return true;
-    }
-    match (&a.value, &b.value) {
-        (Some(x), Some(y)) => {
-            x.text() == y.text() || x.number().zip(y.number()).is_some_and(|(m, n)| (m - n).abs() <= 1e-9 * (1.0 + m.abs().max(n.abs())))
-        }
-        (None, None) => true,
-        _ => false,
-    }
-}
-
-fn cells_read_back(a: &Cells, b: &Cells, steps: &mut u64) -> bool {
-    let names: std::collections::BTreeSet<&CellName> = a.keys().chain(b.keys()).collect();
-    names.into_iter().all(|name| {
-        *steps = steps.saturating_add(1);
-        match (a.get(name), b.get(name)) {
-            (Some(x), Some(y)) => cell_reads_back(x, y),
-            (x, y) => gradient::default_zero(name.as_str(), x.or(y), false),
-        }
-    })
-}
-
 /// The parts of a text with the runs of characters that follow each other made one, and the empty ones left out (one pass, with one string for a run).
 pub(crate) fn runs_joined(text: &Text) -> Vec<TextPart> {
     let mut out: Vec<TextPart> = Vec::new();
@@ -604,11 +470,11 @@ pub(crate) fn runs_joined(text: &Text) -> Vec<TextPart> {
 /// Whether the shape `read`, as the file made reads, holds what tier 2 `t` carried and none of what it said is gone: its names and links to a master, its text, its
 /// cells, and its sections with their rows and cells, each as it was written; and no cell, section, text or name that `gone` names. Only what tier 2 carries is
 /// compared: what is written natively has the checks of its own, and a read adds cells and sections of its own (the layer, the rows of the text) that the model
-/// of a shape never read does not have. A row type of `""` is none. `Err` says what differs, in words.
+/// of a shape never read does not have. `off` is how far off a member's place may be ([`carried_reads_back`]). A row type of `""` is none. `Err` says what differs.
 ///
 /// The work is linear in what tier 2 carries and in the sections of the shape read: its sections are indexed by their keys once, and each section carried is a look
 /// in the index (a search of the shape's sections for each was a pass over them for each), every turn counted in `steps`.
-pub(crate) fn reads_back(t: &Tier2, read: &Shape, steps: &mut u64) -> Result<(), &'static str> {
+pub(crate) fn reads_back(t: &Tier2, read: &Shape, off: f64, steps: &mut u64) -> Result<(), &'static str> {
     if let Some(want) = &t.name
         && read.name.as_deref() != Some(want.as_str())
     {
@@ -643,7 +509,7 @@ pub(crate) fn reads_back(t: &Tier2, read: &Shape, steps: &mut u64) -> Result<(),
     for (name, cell) in &t.cells {
         *steps = steps.saturating_add(1);
         match sheet.cells.get(name) {
-            Some(back) if cell_reads_back(cell, back) || t.measured.contains(name) && super::member_positions::measured_alike(cell, back) => {}
+            Some(back) if carried_reads_back(t, name, cell, back, off) => {}
             _ => return Err("a cell"),
         }
     }
@@ -691,7 +557,7 @@ pub(crate) fn reads_back(t: &Tier2, read: &Shape, steps: &mut u64) -> Result<(),
             return Err("something said to be gone");
         }
     }
-    Ok(())
+    as_master::reads_back(t, read, steps)
 }
 
 #[cfg(test)]

@@ -1,6 +1,7 @@
 //! The drawing tools' side of the engine: `shape.draw` draws a shape with the Rectangle, Ellipse, Line, Freeform, Arc or Pencil tool from the points of a drag, or carries
 //! a shape's path on from its end vertex or its first, and `shape.close` closes an open path. The rules are named in `draw/pen`, `stencil/model/drawn.rs` and `docs/commands/draw.md`, "The drawing tools". A new shape with
-//! two ends (a line, an arc, a stroke of one segment) has each end that `begin` or `end` names glued to a connection point in the step that makes it.
+//! two ends (a line, an arc, a stroke of one segment) has each end that `begin` or `end` names glued to a connection point, or to a place on an edge or a path, or held by a guide,
+//! in the step that makes it.
 //!
 //! Lengths are paper inches on the page, as the other editing commands have them; the cells hold the page's drawing units, and the command turns them at its edge.
 
@@ -8,12 +9,16 @@ use diacraft_doc::Document;
 use serde_json::{Value, json};
 
 use crate::Session;
-use crate::cmd::params::{end_of, optional_bool, optional_number, optional_whole, page_for, page_scale};
+use crate::cmd::connector::glue_json;
+use crate::cmd::params::{end_of, optional_bool, optional_number, optional_whole, page_for, page_scale, required_ids};
 use crate::cmd::{CommandSpec, has_document, optional_text, required_text, required_u32};
+use crate::draw::pen::Calls;
 use crate::draw::pen::edit::{self, Ends, Side};
 use crate::draw::pen::{self, DEFAULT_SMOOTHING, DEFAULT_TOLERANCE, MAX_STROKE_POINTS, P, Settings, Tool};
 use crate::draw::{self, End, Problem, Which};
 use crate::error::{Result, bad, shown};
+use crate::snap::DEFAULT_ZOOM;
+use crate::snap::hold::{EndGuides, hold_end, place_on};
 use crate::undo_label;
 
 /// The command's own name, which a drawing that is no 1-D shape keeps as its undo step's name.
@@ -25,7 +30,8 @@ const TWO_ENDS: &str = "`begin` and `end` glue the two ends of a new line, arc o
 /// What comes of the ends asked for: the glue to write, what the answer says of each, and why an end is not glued.
 #[derive(Default)]
 struct Ties {
-    glue: Vec<(Which, End)>,
+    glue: Vec<(&'static str, Which, End)>,
+    held: Vec<(&'static str, Which, EndGuides)>,
     answer: Vec<(&'static str, Value)>,
     notes: Vec<String>,
 }
@@ -44,33 +50,78 @@ struct DrawParams {
     above: u32,
 }
 
-/// An end of a new shape that `shape.draw` is asked to glue: the parameter that names it, which end it is, and the connection point as the shape's id and the point's number.
-type Asked = (&'static str, Which, (u32, u32));
+/// What an end of a new shape is asked to be tied to.
+enum Tie {
+    /// The connection point of a shape, or the place on one in the page's drawing units.
+    Place(End),
+    /// The guide or the guide point, or the upright and the level guide that cross.
+    Guides(Vec<u32>),
+}
+
+/// An end of a new shape that `shape.draw` is asked to glue: the parameter that names it, which end it is, and what it is tied to.
+type Asked = (&'static str, Which, Tie);
 
 impl Ties {
-    /// Puts each end that can be glued on its connection point, before the stroke is fitted, so that the shape is made between the places its ends will have. An end that cannot be glued
+    /// Puts each end that can be glued where its glue has it, before the stroke is fitted, so that the shape is made between the places its ends will have. An end that cannot be glued
     /// stays where the stroke has it. `k` is the drawing units to a paper inch.
     fn of(doc: &Document, page: u32, k: f64, asked: &[Asked], points: &mut [P]) -> Ties {
         let mut ties = Ties::default();
-        for &(key, which, (id, point)) in asked {
-            match draw::glue_place(doc, page, id, point) {
-                Ok((x, y)) => {
-                    let at = Some((x / k, y / k));
-                    let (first, last) = if which == Which::Begin { (at, None) } else { (None, at) };
+        for (key, which, tie) in asked {
+            let (key, which) = (*key, *which);
+            let near = if which == Which::Begin { points.first() } else { points.last() };
+            match ties.place_of(doc, page, k, (key, which, tie), near.copied().unwrap_or((0.0, 0.0))) {
+                Ok(at) => {
+                    let (first, last) = if which == Which::Begin { (Some(at), None) } else { (None, Some(at)) };
                     tied(points, first, last);
-                    ties.glue.push((which, End::Shape { id, point: Some(point) }));
-                    ties.answer.push((key, json!({ "id": id, "point": point })));
                 }
                 Err(problem) => {
                     ties.answer.push((key, Value::Null));
-                    ties.notes.push(format!("the {key} is not glued: {}", problem.message));
+                    // i18n: key = begin | end
+                    ties.notes.push(format!(crate::said!("the {key} is not glued: {why}"), key = &key, why = problem.message));
                 }
             }
         }
         ties
     }
 
-    /// Adds to the command's answer, for each end asked for, the connection point it is glued to or null, and the reasons.
+    /// Where the tie puts the end `which` that the stroke has at `near` (paper inches); the tie is kept, to be written when the shape is there.
+    fn place_of(
+        &mut self,
+        doc: &Document,
+        page: u32,
+        k: f64,
+        (key, which, tie): (&'static str, Which, &Tie),
+        near: P,
+    ) -> std::result::Result<P, Problem> {
+        match tie {
+            Tie::Place(end) => {
+                let (x, y) = draw::glue_place(doc, page, end)?;
+                self.glue.push((key, which, *end));
+                Ok((x / k, y / k))
+            }
+            Tie::Guides(ids) => {
+                let (guides, at) = place_on(doc, page, ids, near)?;
+                self.held.push((key, which, guides));
+                Ok(at)
+            }
+        }
+    }
+
+    /// Glues the ends of the new shape `id`, as `connector.reconnect` writes it. → what the answer says of each: the connection point it is glued to, or the guides that hold it.
+    fn put(&self, doc: &mut Document, page: u32, id: u32) -> std::result::Result<Vec<(&'static str, Value)>, Problem> {
+        let mut glued = Vec::with_capacity(self.glue.len() + self.held.len());
+        for &(key, which, end) in &self.glue {
+            let info = draw::reconnect_connector(doc, page, id, which, &end)?;
+            glued.push((key, glue_json(if which == Which::Begin { info.begin } else { info.end })));
+        }
+        for &(key, which, guides) in &self.held {
+            hold_end(doc, page, id, which, guides)?;
+            glued.push((key, json!({ "guides": guides.ids() })));
+        }
+        Ok(glued)
+    }
+
+    /// Adds to the command's answer, for each end asked for, the connection point it is glued to, the guides that hold it or null, and the reasons.
     fn tell(self, answer: &mut Value) {
         let Some(map) = answer.as_object_mut() else { return };
         for (key, value) in self.answer {
@@ -92,20 +143,23 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
             "page: whole number, the id of the page; tool: text, rectangle, ellipse, line, freeform, arc or pencil; points: array of [x, y] pairs, \
              inches from the page's left and bottom edges, at most 5000 of them. The rectangle, ellipse, line and arc tools read the first and the \
              last (the two ends of a drag: a rectangle's and an ellipse's opposite corners, a line's and an arc's ends). The pencil and the freeform \
-             tool read the whole stroke; shift: true or false, optional (default false). Shift held gives a square, a circle, or a straight segment \
-             from the first point held to a step of 45 degrees; tolerance: number, optional, 0.0001 to 10 inches (default 0.03125). It is the most \
-             the lines and arcs of the pencil, or the curve of the freeform tool, may stand from the stroke; smoothing: number, optional, 0 to 1 \
+             tool read the whole stroke; shift: true or false, optional (default false). Shift held gives a square, a circle, or with the line and pencil tools a straight segment \
+             from the first point held to a step of 45 degrees. The arc and freeform tools do not read it; tolerance: number, optional, 0.0001 to 10 inches (default 0.03125). It is the most \
+             the pencil's stroke may tremble off its segment, or the curve of the freeform tool may stand from the stroke; smoothing: number, optional, 0 to 1 \
              (default 0.5). It is how much the freeform stroke is smoothed before the curve is fitted; continue: whole number, optional, the id of a \
              shape on the page whose open path goes on from its end vertex. It works with the line, arc, freeform and pencil tools. The first point \
              is taken to be that vertex, and the shape's box grows to the path drawn on; vertex: text, optional, start or end (default end), with \
              continue: the vertex the path goes on from. From start the added segments come before the path, and the stroke's last point becomes the \
              path's first vertex; close: true or false, optional (default false). The last point is put on the first vertex of the path (the \
-             stroke's own with the pencil and freeform tools, the shape's with continue, the other vertex of it when vertex is start). The path is \
-             closed and takes the fill; begin: object, optional, {id, point}. It is the connection point the first end of the drawn shape is glued \
-             to in the same undo step: id a shape on the page, point the number of its connection point from 0. Only a drawn shape with two ends \
-             takes it (a line, an arc, a pencil or freeform stroke of one segment), so it is refused for any other and with continue. An end that \
-             cannot be glued (the shape or the point is not there, or the shape's layers allow no glue) stays where the points have it, and the \
-             result's notes say why; end: object, optional, {id, point}. It is the same for the last end of the drawn shape",
+             stroke's own with the freeform tool, the shape's with continue, the other vertex of it when vertex is start). A pencil stroke that ends where it began makes no shape. The path is \
+             closed and takes the fill; begin: object, optional, {id, point}, {id, x, y} or {guides}. It is what the first end of the drawn shape is \
+             glued to in the same undo step: id a shape on the page and point the number of its connection point from 0, or x and y a place in \
+             inches near the edge of the shape or the path of the line id, as connector.add's from. Only a drawn shape with two ends \
+             takes it (a line, an arc, a pencil or freeform stroke of one segment), so it is refused for any other and with continue. {guides} in \
+             its place, an array of one or two whole numbers, names the guide that holds the end where the line comes to it, the guide point it goes to, \
+             or the level and the upright guide that cross there. An end that \
+             cannot be glued (the shape, the point or the guide is not there, or the shape's layers allow no glue) stays where the points have it, and the \
+             result's notes say why; end: object, optional, {id, point}, {id, x, y} or {guides}. It is the same for the last end of the drawn shape",
             has_document,
             draw_command
         ),
@@ -120,6 +174,18 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
             close_command
         ),
     ]
+}
+
+/// The name of the step a drawing tool's first stroke makes, `one_d` for a shape with two ends: "Draw Shape" for the Freeform, whatever it drew, "Add 1-D Shape"
+/// for a shape with two ends of another tool, "Add Rectangle" and "Add Oval" for the Rectangle and Ellipse tools' boxes; a shape of another tool with a box keeps the command's own name.
+fn drawn_step(tool: Tool, one_d: bool) -> &'static str {
+    match tool {
+        Tool::Freeform => undo_label::DRAW_SHAPE,
+        _ if one_d => undo_label::ADD_ONE_D_SHAPE,
+        Tool::Rectangle => undo_label::ADD_RECTANGLE,
+        Tool::Ellipse => undo_label::ADD_OVAL,
+        _ => DRAW_A_SHAPE,
+    }
 }
 
 /// The stroke `p` gives as `points`: an array of `[x, y]` pairs of numbers, at most [`MAX_STROKE_POINTS`] (counted before any is read).
@@ -145,17 +211,24 @@ fn points_of(p: &Value, cmd: &str) -> Result<Vec<P>> {
         .collect()
 }
 
-/// The ends that `begin` and `end` name, each a connection point of a shape.
-fn asked_ends(p: &Value, cmd: &str) -> Result<Vec<Asked>> {
+/// The ends that `begin` and `end` name, each a connection point of a shape, a place on one, at `k` drawing units to a paper inch, or the guides that hold it.
+fn asked_ends(p: &Value, cmd: &str, k: f64) -> Result<Vec<Asked>> {
     let mut asked = Vec::new();
     for (key, which) in [("begin", Which::Begin), ("end", Which::End)] {
         if p.get(key).is_none_or(Value::is_null) {
             continue;
         }
-        // The scale is for a place, which this does not take.
-        match end_of(p, key, cmd, 1.0)? {
-            End::Shape { id, point: Some(point) } => asked.push((key, which, (id, point))),
-            _ => return Err(bad(cmd, format!("`{key}` names a connection point of a shape: {{id, point}}"))),
+        if let Some(guides) = p.get(key).filter(|end| end.get("guides").is_some()) {
+            asked.push((key, which, Tie::Guides(required_ids(guides, "guides", cmd)?)));
+            continue;
+        }
+        match end_of(p, key, cmd, k)? {
+            end @ (End::Shape { point: Some(_), .. } | End::Along { .. }) => asked.push((key, which, Tie::Place(end))),
+            _ => {
+                let words =
+                    format!("`{key}` names a connection point of a shape, {{id, point}}, a place on one, {{id, x, y}}, or guides, {{guides}}");
+                return Err(bad(cmd, words));
+            }
         }
     }
     Ok(asked)
@@ -200,12 +273,12 @@ fn params_of(s: &Session, p: &Value, cmd: &str) -> Result<DrawParams> {
     let close = optional_bool(p, "close", cmd)?.unwrap_or(false);
     let continuing = optional_whole(p, "continue", cmd)?;
     let side = side_of(p, cmd, continuing.is_some())?;
-    let asked = asked_ends(p, cmd)?;
+    let k = page_scale(s, page);
+    let asked = asked_ends(p, cmd, k)?;
     // The rectangle and the ellipse tool make closed shapes, and a path that goes on has two segments: refused before anything is put on a point or fitted.
     if !asked.is_empty() && (continuing.is_some() || !tool.goes_on()) {
         return Err(bad(cmd, format!("{TWO_ENDS}: they do not go with `continue`, nor with the rectangle or the ellipse tool")));
     }
-    let k = page_scale(s, page);
     // The id is above every one the session has given on the page and the file it saved from holds (`Session::id_floor`).
     let above = s.id_floor(page);
     Ok(DrawParams { page, tool, points, settings, close, continuing, side, asked, k, above })
@@ -216,8 +289,8 @@ fn fitted(params: &DrawParams, points: &[P]) -> std::result::Result<pen::Drawn, 
     pen::draw(params.tool, points, &params.settings).and_then(|drawn| drawn.scaled(params.k))
 }
 
-/// Draws a new shape, with its ends glued where asked, → the shape made and whether it carried a path on.
-fn fresh_shape(s: &mut Session, cmd: &str, params: &DrawParams, ties: &mut Ties) -> Result<(edit::Made, bool)> {
+/// Draws a new shape, with its ends glued where asked, → the shape made, whether it carried a path on, and the notes for a container on a locked layer passed over.
+fn fresh_shape(s: &mut Session, cmd: &str, params: &DrawParams, ties: &mut Ties) -> Result<(edit::Made, bool, Vec<String>)> {
     let mut points = params.points.clone();
     if params.close {
         if !matches!(params.tool, Tool::Pencil | Tool::Freeform) {
@@ -231,45 +304,41 @@ fn fresh_shape(s: &mut Session, cmd: &str, params: &DrawParams, ties: &mut Ties)
     if !params.asked.is_empty() && edit::one_d_of(&drawn).is_none() {
         return Err(bad(cmd, format!("{TWO_ENDS}, and what this call draws has a box")));
     }
-    // The step's name is the reference's for the shapes it was read for: "Add 1-D Shape" for a drawn 1-D shape and "Add Rectangle" for the Rectangle
-    // tool's; every other shape it draws keeps the command's own name.
-    let label = if edit::one_d_of(&drawn).is_some() {
-        undo_label::ADD_ONE_D_SHAPE
-    } else if params.tool == Tool::Rectangle {
-        undo_label::ADD_RECTANGLE
-    } else {
-        DRAW_A_SHAPE
-    };
+    let label = drawn_step(params.tool, edit::one_d_of(&drawn).is_some());
     let follow = s.apply_theme_to_new_shapes();
-    let made = s.edit(label, |doc| {
+    let (made, glued, notes) = s.edit(label, |doc| {
         let made = edit::add_drawn_shape_above(doc, params.page, params.tool, &drawn, params.above).map_err(|problem| problem.into_engine(cmd))?;
         // A page that has a theme gives it to the new shape (`theme/apply.rs`) unless Apply Theme to New Shapes is off, in the same undo step.
         crate::theme::new_shapes(doc, params.page, &[made.id], follow).map_err(|problem| problem.into_engine(cmd))?;
         // The formatting set with nothing selected goes on the new shape, after the theme, in the same undo step (`formatting/next.rs`).
         crate::formatting::take_next_format(doc, params.page, made.id).map_err(|problem| problem.into_engine(cmd))?;
         crate::draw::layers::join_active(doc, params.page, made.id).map_err(|problem| problem.into_engine(cmd))?;
-        // The glue of the ends, as `connector.reconnect` writes it, in the same undo step.
-        for (which, to) in &ties.glue {
-            draw::reconnect_connector(doc, params.page, made.id, *which, to).map_err(|problem| problem.into_engine(cmd))?;
-        }
+        // In the same undo step.
+        let glued = ties.put(doc, params.page, made.id).map_err(|problem| problem.into_engine(cmd))?;
         // A page with Auto Size on grows to take the shape in (`draw/page/page_fit.rs`), in the same undo step.
         draw::fit_page(doc, params.page, &[made.id]).map_err(|problem| problem.into_engine(cmd))?;
-        Ok(made)
+        // A shape drawn inside a container joins it, as a dropped shape does; one on a locked layer is passed over and noted.
+        let (_fitted, notes) =
+            crate::draw::container::arrive_made(doc, params.page, &[made.id], DEFAULT_ZOOM).map_err(|problem| problem.into_engine(cmd))?;
+        Ok((made, glued, notes))
     })?;
+    ties.answer.extend(glued);
     s.note_id(params.page, made.id);
-    Ok((made, false))
+    Ok((made, false, notes))
 }
 
-/// Carries the path of shape `id` on, → the shape changed and whether it continued a path.
-fn continued_shape(s: &mut Session, cmd: &str, params: &DrawParams, id: u32) -> Result<(edit::Made, bool)> {
+/// Carries the path of shape `id` on, → the shape changed, whether it continued a path, and the notes for a container on a locked layer passed over.
+fn continued_shape(s: &mut Session, cmd: &str, params: &DrawParams, id: u32) -> Result<(edit::Made, bool, Vec<String>)> {
     if !params.tool.goes_on() {
         return Err(bad(
             cmd,
             format!("`continue` goes on from the end of a path with the line, arc, freeform or pencil tool, not the {}", params.tool.name()),
         ));
     }
-    let made = s.edit(undo_label::ADD_SEGMENT, |doc| {
-        let made = edit::continue_shape(doc, params.page, id, params.side, params.close, |ends: Ends| {
+    let (made, notes) = s.edit(undo_label::ADD_SEGMENT, |doc| {
+        let before = doc.clone();
+        let new_calls = Calls::of_tool(params.tool);
+        let made = edit::continue_shape(doc, params.page, id, params.side, params.close, new_calls, |ends: Ends| {
             // The stroke is tied to the vertex it goes on from, and with `close` to the other one: both are in drawing units, the stroke in inches.
             let inches = |q: P| (q.0 / params.k, q.1 / params.k);
             let (from, other) = ends.from(params.side);
@@ -281,21 +350,25 @@ fn continued_shape(s: &mut Session, cmd: &str, params: &DrawParams, id: u32) -> 
         })
         .map_err(|problem| problem.into_engine(cmd))?;
         draw::fit_page(doc, params.page, &[id]).map_err(|problem| problem.into_engine(cmd))?;
-        Ok(made)
+        // A path that is carried on is a shape changed in place: its containers fit it as a resize does.
+        let passed = crate::draw::container::changed(doc, &before, params.page, &[id]).map_err(|problem| problem.into_engine(cmd))?.locked;
+        let notes = crate::draw::container::locked_notes(doc, params.page, &passed).map_err(|problem| problem.into_engine(cmd))?;
+        Ok((made, notes))
     })?;
-    Ok((made, true))
+    Ok((made, true, notes))
 }
 
 /// Draws a shape, or carries a path on → `{page, id, tool, rows, closed, continued, width, height}`: the size of the shape's box in inches. For each of `begin` and `end` given, the
-/// answer has the same key with the connection point the end was glued to, or null with the reason in `notes`.
+/// answer has the same key with the connection point the end was glued to or the guides that hold it, or null with the reason in `notes`.
 fn draw_command(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "shape.draw";
     let params = params_of(s, p, ID)?;
     let mut ties = Ties::default();
-    let (made, continued) = match params.continuing {
+    let (made, continued, notes) = match params.continuing {
         None => fresh_shape(s, ID, &params, &mut ties)?,
         Some(id) => continued_shape(s, ID, &params, id)?,
     };
+    ties.notes.extend(notes);
     let mut answer = json!({
         "page": params.page,
         "id": made.id,
@@ -317,10 +390,20 @@ fn close_command(s: &mut Session, p: &Value) -> Result<Value> {
     let doc = s.document_or(ID)?;
     let page = page_for(doc, named, &[id], ID)?;
     let k = page_scale(s, page);
-    let made = s.edit("Close shape", |doc| {
+    let (made, notes) = s.edit("Close shape", |doc| {
+        let before = doc.clone();
         let made = edit::close_shape(doc, page, id).map_err(|problem: Problem| problem.into_engine(ID))?;
-        draw::fit_page(doc, page, &[id]).map_err(|problem| problem.into_engine(ID))?;
-        Ok(made)
+        draw::fit_page(doc, page, &[id]).map_err(|problem: Problem| problem.into_engine(ID))?;
+        // A shape whose path is closed is changed in place: its containers fit it as a resize does.
+        let passed = crate::draw::container::changed(doc, &before, page, &[id]).map_err(|problem: Problem| problem.into_engine(ID))?.locked;
+        let notes = crate::draw::container::locked_notes(doc, page, &passed).map_err(|problem: Problem| problem.into_engine(ID))?;
+        Ok((made, notes))
     })?;
-    Ok(json!({ "page": page, "id": id, "rows": made.rows, "closed": made.closed, "width": made.width / k, "height": made.height / k }))
+    let mut answer = json!({ "page": page, "id": id, "rows": made.rows, "closed": made.closed, "width": made.width / k, "height": made.height / k });
+    if !notes.is_empty()
+        && let Some(map) = answer.as_object_mut()
+    {
+        map.insert("notes".to_owned(), json!(notes));
+    }
+    Ok(answer)
 }

@@ -66,7 +66,7 @@ fn scene(y2: f64) -> Document {
 fn session_with(doc: Document) -> Session {
     let mut s = blank_session();
     s.edit("build", move |target| {
-        *target = doc;
+        *target = super::snap_library_settings::keeping_size(doc);
         Ok(())
     })
     .unwrap();
@@ -372,6 +372,7 @@ fn the_reader_and_a_command_at_once_agree() {
                     Kind::Edges { framed: false },
                     Kind::Point(Use::Place),
                     Kind::Point(Use::Connect),
+                    Kind::LineEnd(Use::Place),
                     Kind::Turn,
                 ];
                 let mut n = t;
@@ -654,6 +655,7 @@ fn reader_threads_making_ready_while_failing_batches_with_drops_run_leave_no_dra
                     Kind::Edges { framed: false },
                     Kind::Point(Use::Place),
                     Kind::Point(Use::Connect),
+                    Kind::LineEnd(Use::Place),
                     Kind::Turn,
                 ];
                 let mut n = t;

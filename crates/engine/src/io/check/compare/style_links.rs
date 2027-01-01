@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use diacraft_doc::{Cell, CellAddr, Family, MAX_STYLE_STEPS, Resolver, RowKey, Sheet, SheetRef, cell_info};
 
-use super::super::cells::{Same, is_default, is_theme_placeholder, kind_of};
+use super::super::cells::{Same, is_the_default, is_theme_placeholder, kind_of};
 use super::super::class::Class;
 use super::super::meter::Stop;
 use super::given::is_judged_by_what_shows;
@@ -22,7 +22,7 @@ const TEXT_SECTIONS: [&str; 3] = ["Character", "Paragraph", "Tabs"];
 /// A cell a style chain gives: where it is, and the drawing's cell that says what kind of value it holds.
 pub(super) type Given<'d> = (CellAddr, &'d str, &'d Cell, Option<&'d str>);
 
-impl<'d> Compare<'d> {
+impl<'d> Compare<'d, '_> {
     /// The classes a sheet differs in because it follows other style sheets than in the drawing: the cells the drawing's style sheets give it that the file does not. → as bits.
     ///
     /// The cells of the look and of the text block of a shape of an `.odg` are not asked for here: [`Compare::given_by_other_sheets`] asks for those that show.
@@ -59,7 +59,7 @@ impl<'d> Compare<'d> {
         Ok(match effective(self.resolver_after(), &sheets.1, addr).value {
             Some(has) => self.same(kind, given, has)? == Same::No,
             None if self.reads_odg() && is_theme_placeholder(kind, given) => false,
-            None => !is_default(kind, given),
+            None => !is_the_default(addr.section.as_ref().map(|section| section.name.as_str()), addr.cell.as_str(), kind, given),
         })
     }
 

@@ -93,13 +93,19 @@ fn three_shapes_on_a_circle_keep_apart_when_two_of_them_take_more_than_half_of_i
     }
 }
 
+/// The shapes stand at `places`. The last digit of a sine is another one from system to system, so it is not asked for.
+fn assert_places(at: &[(f64, f64)], places: &[(f64, f64)]) {
+    assert_eq!(at.len(), places.len());
+    assert!(at.iter().zip(places).all(|(a, b)| near(a.0, b.0) && near(a.1, b.1)), "{at:?} for {places:?}");
+}
+
 #[test]
 fn shapes_of_one_size_keep_the_places_of_a_ring_of_neighbours() {
     let path = graph(row(8), &[(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 6), (6, 7)]);
     let circle = layout(&path, &settings(Style::Circular, 1.0, 1.0)).unwrap();
-    assert_eq!(
-        circle,
-        vec![
+    assert_places(
+        &circle,
+        &[
             (4.2281265712236245, 0.0),
             (7.217863541450876, -1.2383896009963737),
             (8.456253142447249, -4.2281265712236245),
@@ -108,13 +114,13 @@ fn shapes_of_one_size_keep_the_places_of_a_ring_of_neighbours() {
             (1.2383896009963737, -7.217863541450876),
             (0.0, -4.228126571223625),
             (1.2383896009963729, -1.2383896009963737),
-        ]
+        ],
     );
     let star = graph(row(8), &[(0, 1), (0, 2), (0, 3), (0, 4), (0, 5), (0, 6), (0, 7)]);
     let radial = layout(&star, &settings(Style::Radial, 1.0, 1.0)).unwrap();
-    assert_eq!(
-        radial,
-        vec![
+    assert_places(
+        &radial,
+        &[
             (3.729187897294069, -3.6356893708426314),
             (7.08907009531451, -2.0176553820927365),
             (4.559010271098529, 0.0),
@@ -123,8 +129,37 @@ fn shapes_of_one_size_keep_the_places_of_a_ring_of_neighbours() {
             (1.4040772741162022, -6.551285872985888),
             (4.559010271098528, -7.271378741685263),
             (7.089070095314509, -5.253723359592527),
-        ]
+        ],
     );
+}
+
+#[test]
+fn a_radial_tree_and_a_circle_laid_out_twice_come_out_the_same() {
+    // As a person draws them: a root over two shapes, the first of them over two more; three roots that share what is under them; and a deeper tree of shapes of many sizes. The order round
+    // the middle is not the order from left to right, so a layout that reads only the latter puts the children of a shape the other way round the second time.
+    let small: Vec<_> = [(4.0, 8.0), (2.0, 6.0), (7.0, 6.0), (1.0, 4.0), (3.0, 4.0)].iter().map(|(x, y)| node(2.0, 1.0, *x, *y)).collect();
+    let size = |i: i32| (1.0 + f64::from(i % 5), 1.0 + f64::from(i % 3));
+    let of_many_sizes: Vec<_> = (0..40).map(|i| node(size(i).0, size(i).1, f64::from(i * 7 % 50), f64::from(i * 13 % 50))).collect();
+    let deeper: Vec<(u32, u32)> = (1..40).map(|i| ((i - 1) / 3, i)).collect();
+    let diagrams = [
+        ("a tree", graph(small.clone(), &[(0, 1), (0, 2), (1, 3), (1, 4)])),
+        ("three roots", graph(small, &[(0, 3), (1, 3), (2, 3), (2, 4)])),
+        ("a deeper tree", graph(of_many_sizes, &deeper)),
+    ];
+    for (what, g) in diagrams {
+        for style in [Style::Radial, Style::Circular] {
+            let s = settings(style, 0.5, 0.5);
+            let once = layout(&g, &s).unwrap();
+            let mut again = g.clone();
+            for (node, at) in again.nodes.iter_mut().zip(&once) {
+                (node.x, node.y) = *at;
+            }
+            let twice = layout(&again, &s).unwrap();
+            for (a, b) in once.iter().zip(&twice) {
+                assert!(near(a.0, b.0) && near(a.1, b.1), "{what}, {style:?}: {once:?} {twice:?}");
+            }
+        }
+    }
 }
 
 #[test]

@@ -1,7 +1,8 @@
-//! The pictures a drawing holds that are not drawn from their own bytes, SVG and WebP, and the PNG that stands in for one.
+//! The pictures a drawing holds that a PNG stands in for, SVG, WebP and TIFF, and that PNG.
 //!
 //! * **Which bytes** ([`Original`]): judged by the bytes. A WebP is a RIFF file with `WEBP` at bytes 8 to 11; an SVG is text whose root element
-//!   is `svg` in the SVG namespace (or in none, which DiaCraft's SVG reader takes too).
+//!   is `svg` in the SVG namespace (or in none, which DiaCraft's SVG reader takes too); a TIFF begins `II*` or `MM`, a byte of 0 and `*`.
+//!   A TIFF is drawn from its own bytes, so that its PNG is made for an `.odg` file alone ([`Original::drawn_from_its_bytes`]).
 //! * **The stand-in** ([`StandIns`]): the PNG that is shown, and written beside the original in `.odg` and VSDX files. A cache beside the pictures
 //!   and never content: two documents are equal whatever it holds, and no format of DiaCraft's own stores it (the engine draws it again).
 
@@ -19,6 +20,11 @@ pub(crate) const STAND_IN_MAX_SIDE: u32 = 4096;
 
 /// The size in pixels of the stand-in of a frame `width` by `height` inches on paper: `STAND_IN_PPI` pixels to the inch, the longer side at most
 /// `STAND_IN_MAX_SIDE` and each side at least 1.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "each side is round and clamped to 1 to STAND_IN_MAX_SIDE after the finite check"
+)]
 pub fn stand_in_pixels(width: f64, height: f64) -> (u32, u32) {
     let pixels = |inches: f64| {
         let px = inches.abs() * STAND_IN_PPI;

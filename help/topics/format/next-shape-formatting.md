@@ -10,16 +10,16 @@ The Font, Paragraph and Shape Styles controls of the Home tab format the shapes 
 ## Set the formatting of the next shapes {#set}
 
 1. Click an empty part of the page, or press Escape, so that nothing is selected.
-2. On the Home tab, choose the formatting. For example, press [Bold](ctl:Bold), choose a colour from [Fill](ctl:FillColorGallery), and choose 18 in [Font Size](ctl:FontSize).
+2. On the Home tab, choose the formatting. For example, press [Bold](ctl:Bold), choose a color from [Fill](ctl:FillColorGallery), and choose 18 in [Font Size](ctl:FontSize).
 3. Draw a shape with a tool of [Drawing Tools](ctl:DrawingToolsMenu), such as the Rectangle.
 
-The rectangle has the red fill, and the text you type in it is bold and 18 points.
+The rectangle has the fill you chose, and the text you type in it is bold and 18 points.
 
 While nothing is selected, the controls show what the next shape will be. The Font Size box shows the size it will have, and Bold shows pressed when its text will be bold. A press toggles from what the controls show, so a second press of Bold turns bold off again for the next shapes.
 
 ## What the controls set {#controls}
 
-- From the Font group: the font, the size and its steps up and down, Bold, Italic, Underline, Strikethrough, Change Case and the font colour.
+- From the Font group: the font, the size and its steps up and down, Bold, Italic, Underline, Strikethrough, Change Case and the font color.
 - From the Paragraph group: the alignments, Bullets, the indents, the reading direction and vertical text.
 - From the Shape Styles group: the fill and the line, with the line's weight, dashes and arrows.
 

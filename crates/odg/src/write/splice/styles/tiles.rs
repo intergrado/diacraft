@@ -1,20 +1,25 @@
 //! The tiles of the custom fill patterns a save writes as bitmap fills (ours).
 //!
 //! A fill whose pattern is a master (`FillPattern` 254, `USE("<name>")`) has no form in an OpenDocument drawing, and this crate draws nothing: the caller draws each tile
-//! ([`WriteOptions::pattern_tiles`](super::super::super::WriteOptions::pattern_tiles), one PNG for each master's name) and the save writes the fill as `draw:fill="bitmap"`, naming a `draw:fill-image` of
+//! ([`WriteOptions::pattern_tiles`](super::super::super::WriteOptions::pattern_tiles), one PNG for each pattern and pair of colors, and which shape wears which, [`PatternWorn`]) and the save writes the fill as `draw:fill="bitmap"`, naming a `draw:fill-image` of
 //! DiaCraft's own in `office:styles` whose picture is `Pictures/DiaCraft_tile_<hash>.png` (`fx.rs`, `TileDef`), with `style:repeat` from the pattern's mode. The `USE` formula and the master
 //! travel in DiaCraft's own data as every cell the markup cannot say, so DiaCraft reads its own pattern back and another program shows the tile.
 //!
 //! **The tiles are the save's own for as long as it runs** ([`in_force()`]): a save runs on one thread, and the style writers ask for a tile by the name a cell holds, where nothing else of the
 //! options reaches. A tile is named by a hash of its bytes (64 bits, FNV-1a), so the same picture is one definition and one entry however many masters draw it, and a file saved again keeps them.
 mod in_force;
+mod put_pictures;
 mod tile_repeat;
+mod worn;
 
 pub use tile_repeat::TileRepeat;
+pub use worn::PatternWorn;
 
 pub(crate) use in_force::InForce;
+pub(in crate::write) use put_pictures::put_tile_pictures;
 use std::cell::RefCell;
 use std::sync::Arc;
+pub(crate) use worn::{is_edited, wear, worn_by};
 
 /// The most distinct tile pictures a save takes: past it the rest are not written as bitmaps (their fills are carried, as any fill the markup cannot say).
 pub const MOST_TILES: usize = 256;
@@ -43,6 +48,8 @@ pub struct PatternTile {
     /// The tile's size on paper, in inches.
     pub width: f64,
     pub height: f64,
+    /// How opaque the fill is as a whole, in percent: the picture has no clear part.
+    pub opacity: u8,
 }
 
 /// A tile in force: what a style writer needs of it.
@@ -54,6 +61,8 @@ pub(crate) struct Tile {
     /// Thousandths of an inch, at least 1.
     pub width: u32,
     pub height: u32,
+    /// In percent, at most 100.
+    pub opacity: u8,
     pub hash: u64,
 }
 
@@ -98,7 +107,7 @@ pub(crate) fn in_force(given: &[PatternTile]) -> InForce {
             }
             pictures += 1;
         }
-        now.push(Tile { name: t.name.clone(), png: Arc::clone(&t.png), repeat: t.repeat, width, height, hash });
+        now.push(Tile { name: t.name.clone(), png: Arc::clone(&t.png), repeat: t.repeat, width, height, opacity: t.opacity.min(100), hash });
     }
     let before = TILES.with(|t| t.try_borrow_mut().map(|mut t| std::mem::replace(&mut *t, now)).unwrap_or_default());
     InForce { before }

@@ -1,5 +1,7 @@
 //! An item of the menu, in the menu's order.
 
+use diacraft_i18n::n_;
+
 /// An item of the menu, in the menu's order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum StatusItem {
@@ -61,24 +63,24 @@ impl StatusItem {
         }
     }
 
-    /// The item's name, as the menu shows it.
+    /// The item's name in English, as the menu shows it: the menu looks it up, and `window.statusBar` and the window's state keep it.
     pub const fn label(self) -> &'static str {
         match self {
-            StatusItem::PageNumber => "Page Number",
-            StatusItem::Width => "Width",
-            StatusItem::Height => "Height",
-            StatusItem::Length => "Length",
-            StatusItem::Angle => "Angle",
-            StatusItem::Language => "Language",
-            StatusItem::MacroRecording => "Macro Recording",
-            StatusItem::Permissions => "Permissions",
-            StatusItem::UploadStatus => "Upload Status",
-            StatusItem::ViewShortcuts => "View Shortcuts",
-            StatusItem::Zoom => "Zoom",
-            StatusItem::ZoomSlider => "Zoom Slider",
-            StatusItem::ZoomToFit => "Zoom to Fit",
-            StatusItem::PanZoomWindow => "Pan & Zoom Window",
-            StatusItem::SwitchWindows => "Switch Windows",
+            StatusItem::PageNumber => n_!("Page Number"),
+            StatusItem::Width => n_!("Width"),
+            StatusItem::Height => n_!("Height"),
+            StatusItem::Length => n_!("Length"),
+            StatusItem::Angle => n_!("Angle"),
+            StatusItem::Language => n_!("Language"),
+            StatusItem::MacroRecording => n_!("Macro Recording"),
+            StatusItem::Permissions => n_!("Permissions"),
+            StatusItem::UploadStatus => n_!("Upload Status"),
+            StatusItem::ViewShortcuts => n_!("View Shortcuts"),
+            StatusItem::Zoom => n_!("Zoom"),
+            StatusItem::ZoomSlider => n_!("Zoom Slider"),
+            StatusItem::ZoomToFit => n_!("Zoom to Fit"),
+            StatusItem::PanZoomWindow => n_!("Pan & Zoom Window"),
+            StatusItem::SwitchWindows => n_!("Switch Windows"),
         }
     }
 

@@ -13,11 +13,13 @@ use std::sync::Arc;
 
 use diacraft_doc::stamp::{Digest, Stamp};
 use diacraft_doc::{
-    Cell, Comments, Connect, Connects, Document, Ext, FormulaSlot, Kept, Master, Page, Passthrough, RawAttrs, RawNode, Row, Section, Shape, Sheet,
-    Style, Text, TextPart,
+    Cell, Comments, Connect, Connects, Document, Ext, FormulaSlot, Kept, Master, MemberMark, Page, Passthrough, RawAttrs, RawNode, Row, Section,
+    Shape, Sheet, Style, Text, TextPart,
 };
 
+use crate::carry::shell::rides_in_text;
 use crate::work;
+use crate::write::as_the_file_holds;
 
 thread_local! {
     /// The steps of stamping this thread has made: each node, cell, row and section hashed. **Always on** (the judge of a read charges its budget by the difference of two readings), and
@@ -32,6 +34,9 @@ const VIEW: [&str; 3] = ["ViewScale", "ViewCenterX", "ViewCenterY"];
 /// shows a picture. The picture's length and first eight bytes stand for it: a picture swapped for another of the same length and beginning is not told, and the data that rides beside
 /// a picture is about its place and not its pixels.
 const WRITER_GIVEN: [&str; 6] = ["ForeignType", "CompressionType", "ObjectType", "ShowAsIcon", "ObjectWidth", "ObjectHeight"];
+
+/// The attribute of a cell's item that says the shape without the characters of its text ([`shape_stamp_but_words`]).
+pub(crate) const FP_BUT_WORDS: &str = "fp-but-words";
 
 /// What copying a text costs.
 #[derive(Clone, Copy, Debug)]
@@ -83,7 +88,7 @@ impl SheetStamps {
             bump(1);
             cost.parts = cost.parts.saturating_add(1);
             match part {
-                TextPart::Chars(chars) => cost.bytes = cost.bytes.saturating_add(chars.len() as u64),
+                TextPart::Chars(chars) | TextPart::Hidden(chars) => cost.bytes = cost.bytes.saturating_add(chars.len() as u64),
                 TextPart::Fld { text, .. } => cost.bytes = cost.bytes.saturating_add(text.len() as u64),
                 TextPart::Raw(node) => cost.parts = cost.parts.saturating_add(raw_nodes(node)),
                 TextPart::OdfRaw(node) | TextPart::NativeRaw(node) => cost.parts = cost.parts.saturating_add(raw_nodes(node)),
@@ -285,15 +290,19 @@ fn sheet(d: &mut Digest, s: &Sheet) {
     vsdx_side(d, &s.ext);
 }
 
-fn text(d: &mut Digest, t: &Text) {
+/// The text of a shape, with its characters (`words`) or without them: what is left are the markers, the fields with what they show, the kept nodes and what the slot holds.
+fn text(d: &mut Digest, t: &Text, words: bool) {
     // The characters between two markers are one run, however the model split them: VSDX writes them as one text and reads them back as one.
     let mut run = String::new();
-    count(d, t.parts.len().min(1));
+    // Whether the text has any part that VSDX says: a text of riding parts alone is written as an empty one, and reads back with no parts.
+    count(d, usize::from(words && t.parts.iter().any(|part| !rides_in_text(part))));
     for part in &t.parts {
         bump(1);
         let marker: Option<(u8, u32, &str)> = match part {
             TextPart::Chars(chars) => {
-                run.push_str(chars);
+                if words {
+                    run.push_str(chars);
+                }
                 None
             }
             TextPart::Cp(ix) => Some((1, *ix, "")),
@@ -309,7 +318,7 @@ fn text(d: &mut Digest, t: &Text) {
                 None
             }
             // What rides is not what VSDX says.
-            TextPart::OdfRaw(_) | TextPart::NativeRaw(_) => None,
+            TextPart::OdfRaw(_) | TextPart::NativeRaw(_) | TextPart::Hidden(_) => None,
         };
         if let Some((tag, ix, shown)) = marker {
             d.bytes(b"c").text(&std::mem::take(&mut run));
@@ -359,9 +368,27 @@ fn with_sheet(d: &mut Digest, sheets: &mut SheetStamps, s: &Arc<Sheet>) {
     d.bytes(&sheets.of(s).0.to_le_bytes());
 }
 
+/// The attributes that name the item of the shape `shape` of the page or master `of`. The item of a table's cell also says the shape without its words: a program that changes only those leaves it a cell.
+pub(crate) fn shape_keys(of: u32, shape: &Shape, sheets: &mut SheetStamps) -> Vec<(&'static str, String)> {
+    let mut keys = vec![("of", of.to_string()), ("id", shape.id.to_string())];
+    if shape.ext.get().is_some_and(|data| matches!(MemberMark::of(&data.odf), Some(MemberMark::Cell(_)))) {
+        keys.push((FP_BUT_WORDS, shape_stamp_but_words(shape, sheets).text()));
+    }
+    keys
+}
+
 /// The stamp of a shape: its fields, its sheet, its text and its picture's place. Not its children.
 pub(crate) fn shape_stamp(s: &Shape, sheets: &mut SheetStamps) -> Stamp {
-    let mut d = Digest::new("carry/shape");
+    stamp_of(s, sheets, true)
+}
+
+/// [`shape_stamp`] without the characters of the text.
+pub(crate) fn shape_stamp_but_words(s: &Shape, sheets: &mut SheetStamps) -> Stamp {
+    stamp_of(s, sheets, false)
+}
+
+fn stamp_of(s: &Shape, sheets: &mut SheetStamps, words: bool) -> Stamp {
+    let mut d = Digest::new(if words { "carry/shape" } else { "carry/shape-but-words" });
     d.bytes(&s.id.to_le_bytes());
     opt(&mut d, s.name.as_deref());
     opt(&mut d, s.name_u.as_deref());
@@ -373,9 +400,14 @@ pub(crate) fn shape_stamp(s: &Shape, sheets: &mut SheetStamps) -> Stamp {
     opt(&mut d, s.data2.as_deref());
     opt(&mut d, s.data3.as_deref());
     with_sheet(&mut d, sheets, &s.sheet);
-    flag(&mut d, s.text.is_some());
-    if let Some(t) = &s.text {
-        text(&mut d, t);
+    if words {
+        flag(&mut d, s.text.is_some());
+        if let Some(t) = &s.text {
+            text(&mut d, t, true);
+        }
+    } else {
+        // A shape with no text says what one with words alone says: the other program may have typed the first word or taken out the last.
+        text(&mut d, s.text.as_deref().unwrap_or(&Text::default()), false);
     }
     flag(&mut d, s.foreign.is_some());
     if let Some(f) = &s.foreign {
@@ -406,10 +438,12 @@ pub(crate) fn page_stamp(p: &Page, sheets: &mut SheetStamps) -> Stamp {
     flag(&mut d, p.background);
     number(&mut d, p.back_page);
     with_sheet(&mut d, sheets, &p.sheet);
-    connects(&mut d, &p.connects);
+    let whole = as_the_file_holds(&p.connects, &p.ext);
+    let (rows, ext) = whole.as_ref().map_or((&p.connects, &p.ext), |(rows, ext)| (rows, ext));
+    connects(&mut d, rows);
     attrs(&mut d, &p.raw, &VIEW);
     nodes(&mut d, &p.passthrough);
-    vsdx_side_but(&mut d, &p.ext, &["PageContents", "Rel"]);
+    vsdx_side_but(&mut d, ext, &["PageContents", "Rel"]);
     d.finish()
 }
 
@@ -422,10 +456,12 @@ pub(crate) fn master_stamp(m: &Master, sheets: &mut SheetStamps) -> Stamp {
     number(&mut d, m.pattern_flags);
     opt(&mut d, m.icon.as_deref());
     with_sheet(&mut d, sheets, &m.sheet);
-    connects(&mut d, &m.connects);
+    let whole = as_the_file_holds(&m.connects, &m.ext);
+    let (rows, ext) = whole.as_ref().map_or((&m.connects, &m.ext), |(rows, ext)| (rows, ext));
+    connects(&mut d, rows);
     attrs(&mut d, &m.raw, &[]);
     nodes(&mut d, &m.passthrough);
-    vsdx_side(&mut d, &m.ext);
+    vsdx_side(&mut d, ext);
     d.finish()
 }
 

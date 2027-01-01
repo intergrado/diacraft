@@ -1,0 +1,27 @@
+# DiaCraft's Help in German: the topic `stencils-maps-floor-plans`.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the German style note of docs/translating.md
+# and by i18n/app/locales/de/glossary.tsv. No other program's translation was read.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Maps and Floor Plans stencils: gardens	Schablonen unter „Karten und Grundrisse“: Gärten
+summary	Shapes for planning a garden: a raised bed, a planting key, and pictures of vegetables, herbs, peppers, mushrooms, fruit, flowers and field crops to place.	Formen für die Gartenplanung: ein Hochbeet, eine Pflanzlegende und Bilder von Gemüse, Kräutern, Paprika, Pilzen, Obst, Blumen und Feldfrüchten zum Einsetzen.
+keywords	garden, garden planner, raised bed, vegetable garden, kitchen garden, planting plan, planting key, vegetables, tomato, carrot, lettuce, herbs, basil, pepper, chili, mushroom, fruit, apple, berry, flowers, sunflower, crops, corn, wheat, farm	garten, gartenplaner, gartenplanung, hochbeet, gemüsegarten, küchengarten, pflanzplan, pflanzlegende, gemüse, tomate, karotte, salat, kräuter, basilikum, paprika, chili, pilz, obst, apfel, beere, blumen, sonnenblume, feldfrüchte, mais, weizen, bauernhof
+description	Every shape in DiaCraft's Maps and Floor Plans stencils, such as planting and crime scene plans: a picture of each stencil and its shapes' names.	Alle Formen der Schablonen unter „Karten und Grundrisse“ in DiaCraft, etwa für Pflanz- und Tatortpläne: ein Bild je Schablone und die Namen ihrer Formen.
+para	Plan a garden bed and the crops in it. Start with [Garden Planning](stencil:garden-planning) or with the template **Raised Bed Garden** in File, New, which opens the vegetables and the flowers too. [Raised bed gardens](topic:raised-bed-gardens) explains spacing and the planting key. Fences, paths and trees are under [Building Plan](topic:stencils-all#building-plan).	Planen Sie ein Gartenbeet und die Pflanzen darin. Beginnen Sie mit [Garden Planning](stencil:garden-planning) oder mit der Vorlage **Hochbeetgarten** unter Datei, Neu, die auch das Gemüse und die Blumen öffnet. Mehr über die Abstände und die Pflanzlegende steht unter [Hochbeetgarten planen](topic:raised-bed-gardens). Zäune, Wege und Bäume finden Sie unter [Gebäudeplan](topic:stencils-all#building-plan).
+heading	Field and Fibre Crops	Field and Fibre Crops
+para	16 shapes. [Open this stencil](stencil:crops-field-fibre)	16 Formen. [Diese Schablone öffnen](stencil:crops-field-fibre)
+alt	Shapes of Field and Fibre Crops	Formen der Schablone Field and Fibre Crops
+heading	Flowers	Flowers
+para	13 shapes. [Open this stencil](stencil:crops-flowers)	13 Formen. [Diese Schablone öffnen](stencil:crops-flowers)
+alt	Shapes of Flowers	Formen der Schablone Flowers
+heading	Fruit	Fruit
+para	26 shapes. [Open this stencil](stencil:crops-fruit)	26 Formen. [Diese Schablone öffnen](stencil:crops-fruit)
+alt	Shapes of Fruit	Formen der Schablone Fruit
+heading	Garden Planning	Garden Planning
+para	2 shapes. [Open this stencil](stencil:garden-planning)	2 Formen. [Diese Schablone öffnen](stencil:garden-planning)
+alt	Shapes of Garden Planning	Formen der Schablone Garden Planning
+heading	Kitchen Garden	Kitchen Garden
+para	92 shapes. [Open this stencil](stencil:crops-kitchen-garden)	92 Formen. [Diese Schablone öffnen](stencil:crops-kitchen-garden)
+alt	Shapes of Kitchen Garden	Formen der Schablone Kitchen Garden
+heading	Vegetables	Vegetables
+para	103 shapes. [Open this stencil](stencil:crops-vegetables)	103 Formen. [Diese Schablone öffnen](stencil:crops-vegetables)
+alt	Shapes of Vegetables	Formen der Schablone Vegetables

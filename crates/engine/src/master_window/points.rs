@@ -111,7 +111,8 @@ pub(super) fn diff(old: &ShapeList, new: &ShapeList) -> Result<(Vec<PointChange>
         let entries = match_rows(&old_rows, &new_rows);
         let lost: Vec<u32> = entries.iter().filter(|e| matches!(e.fate, Fate::Removed(_))).map(|e| e.index).collect();
         let map = RowMap::new(entries)?;
-        if !map.is_identity() {
+        // A point put after the last one moves no row, but a point an instance holds behind the master's has to stay behind it.
+        if !map.is_identity() || new_rows.len() > old_rows.len() {
             changes.push(PointChange { shape: *id, map, lost });
         }
     }

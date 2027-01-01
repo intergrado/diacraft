@@ -60,23 +60,47 @@ fn the_drawing_s_declared_language_is_doc_lang_id_and_then_the_core_language() {
 #[test]
 fn a_default_graphic_style_is_made_of_the_roots_text_defaults_and_a_declared_language() {
     let mut doc = Document::new_blank();
-    // No language: the root's paragraph defaults alone (centred, 1.2 lines to a line; before, none).
+    // No language: the root's paragraph defaults (centred, 1.2 lines to a line) and the colour of its letters.
     assert_eq!(
         default_style(&doc).as_deref(),
         Some(
-            r#"<style:default-style style:family="graphic"><style:paragraph-properties fo:text-align="center" fo:line-height="120%"/></style:default-style>"#
+            r##"<style:default-style style:family="graphic"><style:paragraph-properties fo:text-align="center" fo:line-height="120%"/><style:text-properties fo:color="#000000"/></style:default-style>"##
         )
     );
     std::sync::Arc::make_mut(&mut doc.props).language = Some("sr-Latn-RS".into());
     assert_eq!(
         default_style(&doc).as_deref(),
         Some(
-            r#"<style:default-style style:family="graphic"><style:paragraph-properties fo:text-align="center" fo:line-height="120%"/><style:text-properties fo:language="sr" fo:script="Latn" fo:country="RS"/></style:default-style>"#
+            r##"<style:default-style style:family="graphic"><style:paragraph-properties fo:text-align="center" fo:line-height="120%"/><style:text-properties fo:color="#000000" fo:language="sr" fo:script="Latn" fo:country="RS"/></style:default-style>"##
         )
     );
     std::sync::Arc::make_mut(&mut doc.props).language = Some("de-CH-1996".into());
     let made = default_style(&doc).unwrap_or_default();
     assert!(made.contains(r#"style:rfc-language-tag="de-CH-1996""#) && made.contains(r#"fo:language="de""#), "{made}");
+}
+
+/// The default graphic style of a new drawing whose root's `Color` is `cell`.
+fn style_with_the_colour(cell: diacraft_doc::Cell) -> String {
+    let mut doc = Document::new_blank();
+    let mut root = diacraft_doc::Style::clone(doc.style(0).unwrap());
+    let at = diacraft_doc::CellAddr::in_row("Character", None, diacraft_doc::RowKey::Ix(0), "Color");
+    std::sync::Arc::make_mut(&mut root.sheet).set_cell(&at, cell).unwrap();
+    doc.styles = [std::sync::Arc::new(root)].into_iter().collect();
+    default_style(&doc).unwrap_or_default()
+}
+
+#[test]
+fn a_new_drawing_says_the_colour_of_the_letters_that_state_none() {
+    for (held, said) in [("#AA00FF", "#aa00ff"), ("2", "#ff0000"), ("0", "#000000"), ("no colour", "#000000")] {
+        let style = style_with_the_colour(diacraft_doc::Cell::text_constant(held));
+        assert!(style.contains(&format!(r#"<style:text-properties fo:color="{said}"/>"#)), "{held}: {style}");
+    }
+}
+
+#[test]
+fn a_drawing_whose_root_has_the_automatic_colour_says_none() {
+    let style = style_with_the_colour(diacraft_doc::Cell::automatic_colour());
+    assert!(style.contains("fo:text-align") && !style.contains("color"), "{style}");
 }
 
 #[test]
@@ -87,7 +111,7 @@ fn a_root_that_states_no_alignment_has_its_words_in_the_middle() {
         default_style(&doc).as_deref(),
         Some(concat!(
             r#"<style:default-style style:family="graphic"><style:graphic-properties draw:textarea-vertical-align="middle"/>"#,
-            r#"<style:paragraph-properties fo:text-align="center"/></style:default-style>"#
+            r##"<style:paragraph-properties fo:text-align="center"/><style:text-properties fo:color="#000000"/></style:default-style>"##
         ))
     );
 }

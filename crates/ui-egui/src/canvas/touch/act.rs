@@ -35,6 +35,10 @@ impl DiacraftApp {
     /// The part that answers on the drawing: taps, the hold, the second finger's taps and the strip's down arrow.
     pub(crate) fn touch_act(&mut self, ctx: &Context, cx: &Cx) {
         while let Some(act) = self.ui.touch.acts.pop_front() {
+            // A finger on the drawing is a press of the pointer, which ends the shape walk's focus (`edit/keyboard/shape_focus.rs`).
+            if matches!(act, Act::Tap(_) | Act::Hold(_) | Act::HeldTap { .. }) {
+                self.ui.edit.focus_walk.end();
+            }
             match act {
                 Act::Tap(at) => self.tapped(ctx, cx, at),
                 Act::Hold(at) => self.held(ctx, cx, at),
@@ -74,8 +78,7 @@ impl DiacraftApp {
         self.ensure_scene(page);
         let Some(doc) = self.session.document() else { return middle };
         let step = diacraft_engine::draw::paste_step_on_paper(doc, page);
-        let pins: Vec<(f64, f64)> =
-            self.ui.edit.scene().filter(|s| s.page == page).map_or_else(Vec::new, |s| s.items.iter().map(|i| i.pin).collect());
+        let pins: Vec<(f64, f64)> = self.ui.edit.scene().filter(|s| s.page == page).map_or_else(Vec::new, |s| s.pins().collect());
         let mut at = middle;
         // Each step leaves at most one pin behind.
         for _ in 0..pins.len() {
@@ -128,7 +131,7 @@ impl DiacraftApp {
             self.auto_open_for_finger(ctx, cx.page, arrow);
             return;
         }
-        let press = self.finger_hit(cx, at).and_then(|id| self.finger_press_on(cx, at, id)).unwrap_or(at);
+        let press = self.finger_menu_press(cx, at);
         self.ui.touch.click(press, PointerButton::Secondary);
     }
 

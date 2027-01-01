@@ -2,8 +2,8 @@ use egui::{Color32, Shape, Stroke};
 
 use super::*;
 
-/// The boxes of the numbers measured and the others: how far back from the vertex a mark runs, from where to where,
-/// and how wide it is, in units of `S`. And how far the line stops from the vertex, which is the back of the rearmost solid or hollow part.
+/// The boxes: how far back from the vertex a mark runs, from where to where, and how wide it is, in units of `S`. And how
+/// far the line stops from the vertex.
 const BOXES: &str = include_str!("tests.tsv");
 
 #[test]
@@ -37,7 +37,7 @@ fn solid_hollow_and_open_marks_are_told_apart_by_what_the_specification_says() {
     assert_eq!(kind(4), [4], "solid");
     assert_eq!(kind(16), [2], "hollow");
     assert_eq!(kind(3), [1], "open");
-    assert_eq!(kind(29), [1, 2], "a fork and a hollow disc");
+    assert_eq!(kind(29), [1, 1, 2], "a fork, its middle stroke and a hollow disc");
     assert_eq!(kind(38), [4, 2], "a solid disc and a hollow diamond");
     assert!(mark(4).unwrap().solid_back() && !mark(16).unwrap().solid_back() && !mark(3).unwrap().solid_back());
 }
@@ -125,30 +125,35 @@ fn painted(number: u8, fill: Color32) -> Vec<Shape> {
     out.shapes.into_iter().map(|clipped| clipped.shape).collect()
 }
 
-/// How many shapes are a filled polygon of this colour.
+/// Whether a shape is a mesh painted in this colour.
+fn mesh_of(shape: &Shape, colour: Color32) -> bool {
+    matches!(shape, Shape::Mesh(m) if !m.vertices.is_empty() && m.vertices.iter().all(|v| v.color == colour))
+}
+
+/// How many triangles are painted in this colour: a closed part is cut into them.
 fn fills_of(shapes: &[Shape], colour: Color32) -> usize {
-    shapes.iter().filter(|s| matches!(s, Shape::Path(p) if p.fill == colour)).count()
+    shapes.iter().map(|s| if let Shape::Mesh(m) = s { if mesh_of(s, colour) { m.indices.len() / 3 } else { 0 } } else { 0 }).sum()
 }
 
 #[test]
 fn the_closed_part_of_a_hollow_mark_takes_the_tiles_fill_under_its_outline_and_nothing_else_does() {
     // A hollow mark's inside is painted with the tile's fill (`Tokens::stencil_fill`), which is transparent in both themes and so shows the panel; given a colour, it
-    // shows. A square (21) is four corners, a fan of two triangles; the disc and the diamond of 34 are a fan of 14 and one of 2.
+    // shows. A square (21) is four corners, two triangles; the disc and the diamond of 34 are 14 and 2.
     let (green, clear) = (crate::theme::Tokens::light().accent, crate::theme::Tokens::light().stencil_fill);
     assert!(green.a() > 0 && clear.a() == 0 && green != crate::theme::Tokens::light().stencil_ink, "the tokens the test relies on");
     for (number, triangles) in [(21, 2), (20, 14), (16, 1), (22, 2), (34, 16), (40, 2)] {
         let shapes = painted(number, green);
-        assert_eq!(fills_of(&shapes, green), triangles, "number {number}: the closed part is a fan of triangles");
-        // Under the outline: the first fill comes before the first closed outline (a path with no fill, closed), and each mark's own fan before its own outline.
+        assert_eq!(fills_of(&shapes, green), triangles, "number {number}: the closed part is cut into triangles");
+        // Under the outline: the first fill comes before the first closed outline (a path with no fill, closed), and each mark's own fill before its own outline.
         let first_outline = shapes.iter().position(|s| matches!(s, Shape::Path(p) if p.fill == clear && p.closed)).expect("the outline");
-        let first_fill = shapes.iter().position(|s| matches!(s, Shape::Path(p) if p.fill == green)).expect("a fill");
+        let first_fill = shapes.iter().position(|s| mesh_of(s, green)).expect("a fill");
         assert!(first_fill < first_outline, "number {number}: the fill is painted before the outline");
     }
     // Solid marks are ink, open marks have no closed part: the fill colour is not used. Transparent: nothing is added.
     for number in [4, 13, 10, 11, 3, 1, 12, 24, 43] {
         assert_eq!(fills_of(&painted(number, green), green), 0, "number {number} has no hollow part");
     }
-    for (number, fan) in [(21, 2), (34, 16), (4, 0), (3, 0)] {
-        assert_eq!(painted(number, clear).len() + fan, painted(number, green).len(), "number {number}: a transparent fill adds nothing");
+    for (number, parts) in [(21, 1), (34, 2), (4, 0), (3, 0)] {
+        assert_eq!(painted(number, clear).len() + parts, painted(number, green).len(), "number {number}: a transparent fill adds nothing");
     }
 }

@@ -113,7 +113,7 @@ fn words_for(reader: &Reader<'_>, doc: &Document, page: u32, plant: &Plant, lang
             size = Some(wanted);
         }
     }
-    let text = (!shows(&shown_parts_with(reader.resolver(), &inner), &text)).then_some(text);
+    let text = (!shows(&shown_parts_with(reader.worked(), &inner), &text)).then_some(text);
     let over_master = text.is_some() && master_text(reader.resolver(), &inner).is_some();
     (text.is_some() || size.is_some()).then_some(Words { at: inner, member, text, over_master, size })
 }

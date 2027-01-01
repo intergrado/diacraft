@@ -7,32 +7,36 @@ use std::sync::Arc;
 use diacraft_doc::{Document, MAX_SHAPES_PER_PAGE, Shape, ShapeList, ShapeRef};
 
 use super::note_work;
+use super::own::{self, Stay};
 use crate::draw::Problem;
 use crate::draw::arrange::{put_siblings, siblings};
 
 /// Where the shapes of lists that had groups replaced by their members went: by the list (as it was named, the path of the shape it is in) the places of
-/// the groups in it, in order, with how many members each held.
+/// the groups in it, in order, with how many shapes each was replaced by.
 pub(super) struct Rebuilt {
     by_list: BTreeMap<Vec<u32>, ListShifts>,
 }
 
-/// The groups replaced in one list, by place, with the running total of how many places each moves the shapes after it on (its members less the one
-/// place it had): a place's shift is a lookup in the total, not a sum over the groups before it.
+/// The groups replaced in one list, by place, with the running total of how many places each moves the shapes after it on (the shapes it was
+/// replaced by less the one place it had): a place's shift is a lookup in the total, not a sum over the groups before it.
 struct ListShifts {
     places: Vec<usize>,
     /// `moved_on[i]` is the total for the groups at `places[0..=i]`.
     moved_on: Vec<usize>,
 }
 
+/// A group replaced in a list, by its place: how many members it holds, and whether it has a shape of its own that stays behind them or after them.
+type PlacePlan = (usize, Option<Stay>);
+
 impl Rebuilt {
-    /// The groups of each list by place, with how many members each holds.
+    /// The groups of each list by place, with how many shapes each is replaced by.
     pub(super) fn new(by_list: BTreeMap<Vec<u32>, BTreeMap<usize, usize>>) -> Rebuilt {
         let lists = by_list
             .into_iter()
             .map(|(list, groups)| {
                 let (mut places, mut moved_on, mut total) = (Vec::with_capacity(groups.len()), Vec::with_capacity(groups.len()), 0_usize);
-                for (place, members) in groups {
-                    total = total.saturating_add(members.saturating_sub(1));
+                for (place, replaced) in groups {
+                    total = total.saturating_add(replaced.saturating_sub(1));
                     places.push(place);
                     moved_on.push(total);
                 }
@@ -73,7 +77,7 @@ impl Rebuilt {
 /// Where the members of each group went, in the order of the groups and of the members: `counts[i]` members for `groups[i]`. The path of a group's first
 /// member is worked out once for the group (a lookup for each level it is at, however many members it holds); the others are that path with the last
 /// place on by one for each.
-pub(super) fn member_paths(rebuilt: &Rebuilt, groups: &[(u32, ShapeRef)], counts: &[usize]) -> Vec<ShapeRef> {
+fn member_paths(rebuilt: &Rebuilt, groups: &[(u32, ShapeRef)], counts: &[usize]) -> Vec<ShapeRef> {
     let mut out: Vec<ShapeRef> = Vec::with_capacity(counts.iter().fold(0_usize, |sum, n| sum.saturating_add(*n)));
     for ((_, at), count) in groups.iter().zip(counts) {
         let first = rebuilt.first_member_path(&at.path);
@@ -85,6 +89,34 @@ pub(super) fn member_paths(rebuilt: &Rebuilt, groups: &[(u32, ShapeRef)], counts
     out
 }
 
+/// Where each group's members and its staying shape went, in the order of the groups and of the members: `counts[i]` members for `groups[i]`, and the path of
+/// the shape that stays where there is one. A group's first shape is worked out once for the group; the other shapes are that path with the last place on by one.
+pub(super) fn placed_paths(
+    rebuilt: &Rebuilt,
+    groups: &[(u32, ShapeRef)],
+    counts: &[usize],
+    stays: &[Option<Stay>],
+) -> (Vec<ShapeRef>, Vec<Option<ShapeRef>>) {
+    if stays.iter().all(Option::is_none) {
+        return (member_paths(rebuilt, groups, counts), vec![None; groups.len()]);
+    }
+    let mut members: Vec<ShapeRef> = Vec::with_capacity(counts.iter().fold(0_usize, |sum, n| sum.saturating_add(*n)));
+    let mut staying: Vec<Option<ShapeRef>> = Vec::with_capacity(groups.len());
+    for (((_, at), count), stay) in groups.iter().zip(counts).zip(stays) {
+        let first = rebuilt.first_member_path(&at.path);
+        let start = usize::from(stay.is_some_and(|stay| stay.behind));
+        for k in 0..*count {
+            note_work(1);
+            members.push(ShapeRef { owner: at.owner, path: with_place_on(&first, start.saturating_add(k)) });
+        }
+        staying.push(stay.map(|stay| {
+            let offset = if stay.behind { 0 } else { *count };
+            ShapeRef { owner: at.owner, path: with_place_on(&first, offset) }
+        }));
+    }
+    (members, staying)
+}
+
 /// `path` with its last place `k` on.
 pub(super) fn with_place_on(path: &[u32], k: usize) -> Vec<u32> {
     let mut path = path.to_vec();
@@ -94,25 +126,41 @@ pub(super) fn with_place_on(path: &[u32], k: usize) -> Vec<u32> {
     path
 }
 
-/// In each list that holds a group named, the group is replaced by its members, in its place and in their order. Each list is rebuilt once, the
-/// innermost and the latest first: a list inside a shape is found by the shape's place, which an earlier list's change would move.
-pub(super) fn replace_groups_by_members(doc: &mut Document, page: u32, groups: &[(u32, ShapeRef)]) -> Result<Rebuilt, Problem> {
-    // The groups of each list by place, with how many members each holds.
-    let mut by_list: BTreeMap<Vec<u32>, BTreeMap<usize, usize>> = BTreeMap::new();
-    for (_, at) in groups {
+/// In each list that holds a group named, the group is replaced by its members, in its place and in their order, with the shape that stays before them or after them as
+/// `stays` says. Each list is rebuilt once, the innermost and the latest first: a list inside a shape is found by the shape's place, which an earlier list's change
+/// would move.
+pub(super) fn replace_groups_by_members(
+    doc: &mut Document,
+    page: u32,
+    groups: &[(u32, ShapeRef)],
+    stays: &[Option<Stay>],
+) -> Result<Rebuilt, Problem> {
+    // The groups of each list by place, with how many members each holds and whether one stays.
+    let mut plans: BTreeMap<Vec<u32>, BTreeMap<usize, PlacePlan>> = BTreeMap::new();
+    for ((_, at), stay) in groups.iter().zip(stays) {
         if let Some((last, up)) = at.path.split_last() {
             let members = doc.shape(at).map_or(0, |g| g.children.len());
-            by_list.entry(up.to_vec()).or_default().insert(usize::try_from(*last).unwrap_or(usize::MAX), members);
+            plans.entry(up.to_vec()).or_default().insert(usize::try_from(*last).unwrap_or(usize::MAX), (members, *stay));
         }
     }
-    for (parent, places) in by_list.iter().rev() {
+    for (parent, places) in plans.iter().rev() {
         let list = siblings(doc, page, parent).ok_or_else(|| Problem::failed("the list of shapes went away"))?;
         let mut rebuilt: Vec<Arc<Shape>> = Vec::with_capacity(list.len());
         for (i, shape) in list.iter().enumerate() {
-            if places.contains_key(&i) {
-                rebuilt.extend(shape.children.iter().cloned());
-            } else {
+            let Some((_, stay)) = places.get(&i) else {
                 rebuilt.push(Arc::clone(shape));
+                continue;
+            };
+            match stay {
+                Some(stay) if stay.behind => {
+                    rebuilt.push(Arc::new(own::plain(shape)));
+                    rebuilt.extend(shape.children.iter().cloned());
+                }
+                Some(_) => {
+                    rebuilt.extend(shape.children.iter().cloned());
+                    rebuilt.push(Arc::new(own::plain(shape)));
+                }
+                None => rebuilt.extend(shape.children.iter().cloned()),
             }
         }
         if rebuilt.len() > MAX_SHAPES_PER_PAGE {
@@ -120,7 +168,17 @@ pub(super) fn replace_groups_by_members(doc: &mut Document, page: u32, groups: &
         }
         put_siblings(doc, page, parent, ShapeList::from_vec(rebuilt))?;
     }
-    Ok(Rebuilt::new(by_list))
+    let replaced = plans
+        .into_iter()
+        .map(|(list, groups)| {
+            let counts = groups
+                .into_iter()
+                .map(|(place, (members, stay))| (place, members.saturating_add(usize::from(stay.is_some()))))
+                .collect::<BTreeMap<usize, usize>>();
+            (list, counts)
+        })
+        .collect();
+    Ok(Rebuilt::new(replaced))
 }
 
 #[cfg(test)]

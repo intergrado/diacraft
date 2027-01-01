@@ -7,26 +7,29 @@
 //! handed over ([`Grayed`]). The luma is a weighted mean, so both ways give the same result, premultiplied alpha included. **Ours**
 //! (in `docs/commands/file.md`): no specification says how a print in black and white is drawn.
 
+use std::ops::Range;
 use std::sync::Arc;
 
 use kurbo::{Affine, BezPath, Rect, Stroke};
 use vello_cpu::Pixmap;
 
-use crate::painting::target::{Gradient, GradientStop, Layer, Paint, Refused, Target, TextRun};
+use crate::painting::target::{Gradient, GradientStop, ImageCell, Layer, Paint, Refused, ShapeLabel, Target, TextRun};
 
 /// A target that hands every colour on to `inner` as its grey: what a sheet in black and white is drawn onto when it is not drawn as pixels.
 /// A blur or a layer is then made of grey paints, so its pictures are grey too.
 ///
-/// Everything else is `inner`'s: its units, its size, its clips, its layers and blurs, its text. **It blurs only where `inner` also draws
+/// Everything else is `inner`'s: its units, its size, its clips, its layers and blurs, its text, and what it writes of each shape. **It blurs only where `inner` also draws
 /// masked layers** (as a PDF, the one target a print is written to, does): its blurs are opened and closed ([`Target::push_blur`]), since a
 /// closure of its own drawing cannot be handed to `inner`'s [`Target::blurred`].
 pub(crate) struct Grayed<'t, T: Target> {
     inner: &'t mut T,
+    /// The masks whose ink is being painted, nested ones included: a mask is not a colour to turn.
+    masks: usize,
 }
 
 impl<'t, T: Target> Grayed<'t, T> {
     pub(crate) fn new(inner: &'t mut T) -> Grayed<'t, T> {
-        Grayed { inner }
+        Grayed { inner, masks: 0 }
     }
 }
 
@@ -47,8 +50,8 @@ impl<T: Target> Target for Grayed<'_, T> {
         self.inner.fill_with_paint_transform(path, &gray_paint(paint), even_odd, paint_transform);
     }
 
-    fn stroke(&mut self, path: &BezPath, stroke: &Stroke, paint: &Paint) {
-        self.inner.stroke(path, stroke, &gray_paint(paint));
+    fn stroke_with_paint_transform(&mut self, path: &BezPath, stroke: &Stroke, paint: &Paint, paint_transform: Affine) {
+        self.inner.stroke_with_paint_transform(path, stroke, &gray_paint(paint), paint_transform);
     }
 
     fn min_stroke(&self) -> f64 {
@@ -82,10 +85,12 @@ impl<T: Target> Target for Grayed<'_, T> {
     }
 
     fn push_mask(&mut self, layer: &Layer) {
+        self.masks = self.masks.saturating_add(1);
         self.inner.push_mask(layer);
     }
 
     fn mask_content(&mut self) {
+        self.masks = self.masks.saturating_sub(1);
         self.inner.mask_content();
     }
 
@@ -105,6 +110,10 @@ impl<T: Target> Target for Grayed<'_, T> {
         self.inner.layer_pixels(layer)
     }
 
+    fn print_ink_bounds(&mut self, bounds: Rect) {
+        self.inner.print_ink_bounds(bounds);
+    }
+
     fn push_clip(&mut self, path: &BezPath) {
         self.inner.push_clip(path);
     }
@@ -114,7 +123,28 @@ impl<T: Target> Target for Grayed<'_, T> {
     }
 
     fn image(&mut self, image: &Arc<Pixmap>, place: Affine) {
-        self.inner.gray_image(image, place);
+        if self.masks > 0 {
+            self.inner.image(image, place);
+        } else {
+            self.inner.gray_image(image, place);
+        }
+    }
+
+    fn image_cells(&mut self, image: &Arc<Pixmap>, cells: &[ImageCell]) {
+        if self.masks > 0 {
+            self.inner.image_cells(image, cells);
+        } else {
+            // One grey copy for all the cells.
+            self.inner.image_cells(&Arc::new(gray_pixmap(image)), cells);
+        }
+    }
+
+    fn paints_pixels(&self) -> bool {
+        self.inner.paints_pixels()
+    }
+
+    fn shares_images(&self) -> bool {
+        self.inner.shares_images()
     }
 
     fn mark(&self) -> usize {
@@ -125,8 +155,36 @@ impl<T: Target> Target for Grayed<'_, T> {
         self.inner.rewind(mark);
     }
 
+    fn recorded(&self) -> usize {
+        self.inner.recorded()
+    }
+
+    fn wants_labels(&self) -> bool {
+        self.inner.wants_labels()
+    }
+
+    fn begin_shape(&mut self, label: &ShapeLabel<'_>) {
+        self.inner.begin_shape(label);
+    }
+
+    fn end_shape(&mut self) {
+        self.inner.end_shape();
+    }
+
+    fn begin_words(&mut self, words: &str) {
+        self.inner.begin_words(words);
+    }
+
+    fn end_words(&mut self) {
+        self.inner.end_words();
+    }
+
     fn wants_text(&self) -> bool {
         self.inner.wants_text()
+    }
+
+    fn text_stretches(&mut self, run: &TextRun<'_>) -> Vec<Range<usize>> {
+        self.inner.text_stretches(run)
     }
 
     fn text_run(&mut self, run: &TextRun<'_>) -> bool {

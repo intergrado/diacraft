@@ -110,6 +110,7 @@ pub(super) fn composite_part(
         Some(t) => Arc::clone(&t.bytes),
         None => by_scheme(now.theme)
             .map(|t| Arc::clone(&t.bytes))
+            // i18n: A part is one of the files that together make a drawing or stencil file.
             .ok_or_else(|| Problem::failed("the drawing holds no part of the page's theme, so there is no part to copy"))?,
     };
     let read = read_theme_part("theme.xml", &base);

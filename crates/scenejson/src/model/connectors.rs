@@ -1,18 +1,24 @@
 //! Native saved routes and point glue. Import never invokes a router.
 use super::{
     cells::{formula, put},
+    path_row::path_row,
     price::{CONNECT, ROW, SECTION, SHAPE},
 };
 use crate::{
     ImportError,
     geom::{PageTransform, Point, source_point},
+    paint,
     scene::{Binding, Element, Scene, memory},
     setting::Setting,
-    tables,
+    tables::{self, Head},
     work::Budget,
 };
 use diacraft_doc::{Connect, Links, Row, Section, Shape, Sheet};
 use std::{collections::BTreeMap, sync::Arc};
+/// The shortest leg a route keeps, in inches. A shorter one has no direction: its two places differ only by the rounding of the numbers, and the path functions take
+/// the direction from the begin to the end of the route for it, which turns a label beside the end.
+const SHORTEST_LEG: f64 = 1e-4;
+
 struct Positions<'a> {
     ids: BTreeMap<&'a str, usize>,
     positions: BTreeMap<usize, usize>,
@@ -119,20 +125,34 @@ impl Attach<'_, '_> {
 pub(super) fn is_linear(e: &Element) -> bool {
     matches!(e.kind.as_str(), "line" | "arrow")
 }
-pub(super) fn build(e: &Element, id: u32, place: &PageTransform, b: &mut Budget<'_>) -> Result<Shape, ImportError> {
-    b.model(SHAPE)?;
-    let mut points = Vec::new();
-    b.charge(1, u64::try_from(e.points.len().max(2)).map_err(|_| ImportError::limit())?.checked_mul(32).ok_or_else(ImportError::limit)?)?;
+/// The places of the points of `e` on the page: a point on top of the one before it is left out, and so are the points on top of the end, which leaves at least the
+/// begin and the end.
+pub(super) fn route(e: &Element, place: &PageTransform, b: &mut Budget<'_>) -> Result<Vec<Point>, ImportError> {
+    let apart = |a: Point, z: Point| (z.x - a.x).hypot(z.y - a.y) > SHORTEST_LEG;
+    let mut points: Vec<Point> = Vec::new();
     points.try_reserve(e.points.len().max(2)).map_err(|_| memory())?;
+    let mut end = None;
     for p in &e.points {
         b.charge(1, 0)?;
-        points.push(place.map(source_point(e, *p))?);
+        let p = place.map(source_point(e, *p))?;
+        if points.last().is_none_or(|&last| apart(last, p)) {
+            points.push(p);
+        }
+        end = Some(p);
     }
+    let end = end.ok_or_else(ImportError::malformed)?;
+    while points.len() > 1 && points.last().is_some_and(|&last| !apart(last, end)) {
+        points.pop();
+    }
+    points.push(end);
+    Ok(points)
+}
+pub(super) fn build(e: &Element, id: u32, place: &PageTransform, b: &mut Budget<'_>) -> Result<Shape, ImportError> {
+    b.model(SHAPE)?;
+    b.charge(1, u64::try_from(e.points.len().max(2)).map_err(|_| ImportError::limit())?.checked_mul(32).ok_or_else(ImportError::limit)?)?;
+    let points = route(e, place, b)?;
     let begin = points.first().copied().ok_or_else(ImportError::malformed)?;
     let end = points.last().copied().ok_or_else(ImportError::malformed)?;
-    if points.len() == 1 {
-        points.push(begin);
-    }
     let width = (end.x - begin.x).hypot(end.y - begin.y);
     let angle = (end.y - begin.y).atan2(end.x - begin.x);
     let (sin, cos) = angle.sin_cos();
@@ -165,12 +185,7 @@ fn geometry(points: &[Point], begin: Point, sin: f64, cos: f64, b: &mut Budget<'
     put(&mut geometry.cells, "NoFill", 1., None, b)?;
     let last = points.len().saturating_sub(1);
     for (at, p) in points.iter().enumerate() {
-        b.model(ROW)?;
-        let mut row = Row {
-            ix: Some(u32::try_from(at).map_err(|_| ImportError::limit())?.checked_add(1).ok_or_else(ImportError::limit)?),
-            row_type: Some(Arc::from(if at == 0 { "MoveTo" } else { "LineTo" })),
-            ..Default::default()
-        };
+        let mut row = path_row(at, if at == 0 { "MoveTo" } else { "LineTo" }, b)?;
         let dx = p.x - begin.x;
         let dy = p.y - begin.y;
         let x = dx * cos + dy * sin;
@@ -194,10 +209,7 @@ fn end_cells(e: &Element, sheet: &mut Sheet, b: &mut Budget<'_>) -> Result<(), I
     {
         put(&mut sheet.cells, name, n, None, b)?;
     }
-    for (name, value, default) in [("BeginArrow", &e.start_arrow, 0.), ("EndArrow", &e.end_arrow, if e.kind == "arrow" { 1. } else { 0. })] {
-        let mark = arrow(value, default, e, b)?;
-        put(&mut sheet.cells, name, mark, None, b)?;
-    }
+    line_ends(e, sheet, b)?;
     if matches!(e.roundness, Setting::Object) {
         b.note("curve_approximated", &e.id)?;
     } else if !matches!(e.roundness, Setting::Missing | Setting::Null) {
@@ -211,22 +223,39 @@ fn end_cells(e: &Element, sheet: &mut Sheet, b: &mut Budget<'_>) -> Result<(), I
     sheet.push_section(Arc::new(user));
     Ok(())
 }
-fn arrow(value: &Setting, default: f64, e: &Element, b: &mut Budget<'_>) -> Result<f64, ImportError> {
+/// The line ends of the arrowheads: their numbers, and for each one that is drawn the size class nearest to the head's.
+fn line_ends(e: &Element, sheet: &mut Sheet, b: &mut Budget<'_>) -> Result<(), ImportError> {
+    // Only an `arrow` has a head where the file says nothing, at its end.
+    let usual = (e.kind == "arrow").then(|| tables::head_called("arrow")).flatten();
+    let (stroke, weight) = (paint::stroke_px(e), paint::line_px(e));
+    for (name, size_name, value, default, begin) in
+        [("BeginArrow", "BeginArrowSize", &e.start_arrow, None, true), ("EndArrow", "EndArrowSize", &e.end_arrow, usual, false)]
+    {
+        let head = arrow(value, default, e, b)?;
+        put(&mut sheet.cells, name, head.map_or(0., |h| f64::from(h.end)), None, b)?;
+        if let Some(head) = head {
+            put(&mut sheet.cells, size_name, f64::from(head.size.class(end_piece(&e.points, begin), stroke, weight)), None, b)?;
+        }
+    }
+    Ok(())
+}
+/// The length of the piece of line at one end, in scene pixels: a head is drawn shorter on a short one.
+fn end_piece(points: &[[f64; 2]], begin: bool) -> f64 {
+    let pair: Option<&[[f64; 2]; 2]> = if begin { points.first_chunk() } else { points.last_chunk() };
+    pair.map_or(f64::INFINITY, |[a, b]| (b[0] - a[0]).hypot(b[1] - a[1]))
+}
+/// The line end an arrowhead setting names, `default` where it says nothing, `None` for none.
+fn arrow(value: &Setting, default: Option<&'static Head>, e: &Element, b: &mut Budget<'_>) -> Result<Option<&'static Head>, ImportError> {
     Ok(match value {
         Setting::Missing => default,
-        Setting::Null => 0.,
-        Setting::Text(s) => match tables::head_called(s) {
-            Some(head) => {
-                if head.nearest {
-                    b.note("arrow_approximated", &e.id)?;
-                }
-                f64::from(head.end)
-            }
-            None => {
+        Setting::Null => None,
+        Setting::Text(s) => {
+            let named = tables::head_called(s);
+            if named.is_none_or(|head| head.nearest) {
                 b.note("arrow_approximated", &e.id)?;
-                1.
             }
-        },
+            named.or_else(|| tables::head_called("arrow"))
+        }
         _ => {
             b.note("arrow_approximated", &e.id)?;
             default

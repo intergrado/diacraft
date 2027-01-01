@@ -30,12 +30,14 @@ struct Content<'z> {
     in_link: bool,
     /// How often the run's span was opened.
     opened: usize,
+    /// No span is opened and no character written once the content holds more bytes than these: it is then refused.
+    most: usize,
 }
 
 impl Content<'_> {
     /// Opens the run's span, when it has one that is not open.
     fn open_span(&mut self) {
-        if let Some(tag) = self.span.as_ref().filter(|_| !self.in_span) {
+        if let Some(tag) = self.span.as_ref().filter(|_| !self.in_span && self.out.len() <= self.most) {
             self.out.push_str(tag);
             self.in_span = true;
             self.opened = self.opened.saturating_add(1);
@@ -131,7 +133,8 @@ impl Editor<'_, '_> {
         // One stretch of characters for each run: the whole paragraph, with no span, when it has none.
         let whole = [runs::Run { start: 0, end: total, row: 0, props: None }];
         let stretches: &[runs::Run] = if runs.is_empty() { &whole } else { runs };
-        let spaces = zero::Spaces::new(shown, text_prefix, declare);
+        let most = self.markup_left();
+        let spaces = zero::Spaces::new(shown, text_prefix, declare).within(most);
         let span_end = format!("</{text_prefix}:span>");
         let mut content = Content {
             zeros,
@@ -145,6 +148,7 @@ impl Editor<'_, '_> {
             in_span: false,
             in_link: false,
             opened: 0,
+            most,
         };
         self.work.order_steps = self.work.order_steps.saturating_add(content.zeros.len() as u64);
         let mut chars = shown.char_indices().peekable();
@@ -163,6 +167,7 @@ impl Editor<'_, '_> {
                 content.open_span();
             }
             content.run((shown, &mut chars), run)?;
+            self.markup_fits(content.out.len())?;
             if let Some(style) = style {
                 self.spans_again(&style, content.opened)?;
             }
@@ -175,6 +180,7 @@ impl Editor<'_, '_> {
         if content.in_link {
             return Err(WriteError::Mismatch("a link of a paragraph is not closed"));
         }
+        self.markup_fits(content.out.len())?;
         Ok((content.out, content.items))
     }
 

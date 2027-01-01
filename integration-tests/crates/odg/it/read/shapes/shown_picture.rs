@@ -72,8 +72,28 @@ pub(crate) fn png() -> Vec<u8> {
     vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 7]
 }
 
-fn gif() -> Vec<u8> {
+pub(crate) fn gif() -> Vec<u8> {
     b"GIF89a\x01\x00\x01\x00".to_vec()
+}
+
+/// A small SVG with the given width, so two of them differ. It draws a rectangle: an SVG of nothing is not a picture that is drawn.
+pub(crate) fn svg(width: u32) -> Vec<u8> {
+    format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="1"><rect width="{width}" height="1"/></svg>"#).into_bytes()
+}
+
+/// An SVG with a filter, which DiaCraft does not draw.
+pub(crate) fn filtered_svg() -> Vec<u8> {
+    br#"<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><filter id="f"><feGaussianBlur stdDeviation="1"/></filter><rect width="4" height="4" filter="url(#f)"/></svg>"#.to_vec()
+}
+
+/// An SVG whose document type declares an entity, which DiaCraft does not read.
+pub(crate) fn entity_svg() -> Vec<u8> {
+    br#"<?xml version="1.0"?><!DOCTYPE svg [<!ENTITY a "b">]><svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect width="4" height="4"/></svg>"#.to_vec()
+}
+
+/// An SVG that draws nothing.
+fn empty_svg() -> Vec<u8> {
+    br#"<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"/>"#.to_vec()
 }
 
 fn tiff() -> Vec<u8> {
@@ -129,7 +149,7 @@ fn the_picture_that_is_shown_whole_is_taken_else_the_first_that_is_shown_at_all(
         ("a symbol font before a GIF", vec![lettered(), gif()], 0),
         ("a GIF before a symbol font", vec![gif(), lettered()], 1),
         ("a cut short metafile before a GIF", vec![cut_short(), gif()], 0),
-        ("a TIFF, which is no picture of ours, before a symbol font", vec![tiff(), lettered()], 1),
+        ("a TIFF before a symbol font", vec![tiff(), lettered()], 0),
         ("a GIF before a PNG", vec![gif(), png()], 1),
     ];
     for (what, pictures, wanted) in cases {
@@ -137,6 +157,80 @@ fn the_picture_that_is_shown_whole_is_taken_else_the_first_that_is_shown_at_all(
             assert_eq!(shown(only(&doc)), pictures[wanted], "{what}, {how}");
         }
     }
+}
+
+#[test]
+fn an_svg_is_shown_before_a_png_and_the_first_of_a_kind_stays() {
+    let mut second_png = png();
+    second_png.push(8);
+    let cases: [(&str, Vec<Vec<u8>>, usize); 5] = [
+        ("a PNG before an SVG", vec![png(), svg(1)], 1),
+        ("an SVG before a PNG", vec![svg(1), png()], 0),
+        ("a PNG before a PNG", vec![png(), second_png], 0),
+        ("an SVG before an SVG", vec![svg(1), svg(2)], 0),
+        ("a whole metafile before an SVG", vec![whole(), svg(1)], 0),
+    ];
+    for (what, pictures, wanted) in cases {
+        for (how, (doc, _)) in [("package", packaged(&pictures).read()), ("flat", flat(&pictures).read())] {
+            assert_eq!(shown(only(&doc)), pictures[wanted], "{what}, {how}");
+        }
+    }
+}
+
+#[test]
+fn an_svg_that_is_not_drawn_gives_way_to_a_picture_that_is() {
+    let cases: [(&str, Vec<Vec<u8>>, usize); 9] = [
+        ("a PNG before an SVG with a filter", vec![png(), filtered_svg()], 0),
+        ("a PNG before an SVG with an entity", vec![png(), entity_svg()], 0),
+        ("a PNG before an SVG of nothing", vec![png(), empty_svg()], 0),
+        ("an SVG with a filter alone", vec![filtered_svg()], 0),
+        ("an SVG with a filter before a whole metafile", vec![filtered_svg(), whole()], 1),
+        ("a whole metafile before an SVG with a filter", vec![whole(), filtered_svg()], 0),
+        ("an SVG with a filter, a whole metafile and a PNG", vec![filtered_svg(), whole(), png()], 1),
+        ("an SVG with a filter, a metafile drawn in part and a PNG", vec![filtered_svg(), lettered(), png()], 2),
+        ("an SVG with a filter before an SVG that is drawn", vec![filtered_svg(), svg(1)], 1),
+    ];
+    for (what, pictures, wanted) in cases {
+        for (how, (doc, _)) in [("package", packaged(&pictures).read()), ("flat", flat(&pictures).read())] {
+            assert_eq!(shown(only(&doc)), pictures[wanted], "{what}, {how}");
+        }
+    }
+}
+
+/// The page shows the PNG that stands right after an SVG for it, so the SVG stays the shape's picture there.
+#[test]
+fn an_svg_that_is_not_drawn_stays_before_the_png_that_stands_for_it() {
+    let mut second = png();
+    second.push(8);
+    for unread in [filtered_svg(), entity_svg()] {
+        let cases = [
+            ("the SVG and its PNG", vec![unread.clone(), png()], png()),
+            ("a PNG, the SVG and its PNG", vec![png(), unread.clone(), second.clone()], second.clone()),
+        ];
+        for (what, pictures, stands) in cases {
+            for (how, (doc, _)) in [("package", packaged(&pictures).read()), ("flat", flat(&pictures).read())] {
+                let shape = only(&doc);
+                assert_eq!(shown(shape), unread, "{what}, {how}");
+                let media = shape.foreign.as_ref().and_then(|f| f.picture.as_ref()).expect("a picture");
+                assert_eq!(doc.stand_ins.png(media).map(|png| png.bytes.to_vec()), Some(stands.clone()), "{what}, {how}: on the page");
+            }
+        }
+    }
+}
+
+#[test]
+fn the_picture_shown_is_told_by_its_media_type() {
+    let (doc, _) = flat(&[png(), svg(1)]).read();
+    let media = only(&doc).foreign.as_ref().and_then(|f| f.picture.as_ref()).expect("a picture");
+    assert_eq!(&*media.content_type, "image/svg+xml");
+    assert_eq!(shown(only(&doc)), svg(1));
+    let (doc, _) = flat(&[svg(1), png()]).read();
+    let media = only(&doc).foreign.as_ref().and_then(|f| f.picture.as_ref()).expect("a picture");
+    assert_eq!(&*media.content_type, "image/svg+xml");
+    assert_eq!(shown(only(&doc)), svg(1));
+    let (doc, _) = flat(&[png()]).read();
+    let media = only(&doc).foreign.as_ref().and_then(|f| f.picture.as_ref()).expect("a picture");
+    assert_eq!(&*media.content_type, "image/png");
 }
 
 #[test]

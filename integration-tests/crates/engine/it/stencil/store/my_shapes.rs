@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use diacraft_engine::Session;
+use diacraft_engine::file::seams::bytes_compared;
 use diacraft_engine::file_access::{self, AutomationRoots};
 use diacraft_engine::prefs::my_shapes::NAME_WORDS;
 use diacraft_engine::prefs::{DesktopStore, MemoryStore, MyShapesError, MyShapesFile, MyShapesName, MyShapesStore};
@@ -136,23 +137,23 @@ fn basic_two() -> [(String, String); 2] {
     [first, second]
 }
 
-/// A store that holds `Pipes.vssx`, `Favorites.diacraft-stencil` and `Arrows.vssm` is listed Favorites first, then by name, with each file's title, type and size, and where the files
-/// are. Catches a list in the store's own order, a Favorites that sorts with the others, and an answer with no size.
+/// A store that holds `Zeta.vssx`, `Favorites.diacraft-stencil` and `Alpha.vssm` is listed by name and then Favorites, with each file's title, type and size, and where the files are. Catches a
+/// list in the store's own order, a Favorites that sorts with the others or leads, and an answer with no size.
 #[test]
-fn v_h3_stencil_my_shapes_lists_favorites_first_and_then_by_name() {
-    let pipes = stencil_bytes();
+fn v_h3_stencil_my_shapes_lists_by_name_and_then_favorites() {
+    let zeta = stencil_bytes();
     let (mut s, _) =
-        session_with(&[("Pipes.vssx", pipes.clone()), ("Favorites.diacraft-stencil", b"fav".to_vec()), ("Arrows.vssm", b"arrows".to_vec())]);
+        session_with(&[("Zeta.vssx", zeta.clone()), ("Favorites.diacraft-stencil", b"fav".to_vec()), ("Alpha.vssm", b"arrows".to_vec())]);
     let answer = run(&mut s, "stencil.my_shapes", json!({}));
     assert_eq!(answer["kept_in"], "memory");
     let files = answer["files"].as_array().unwrap();
     let names: Vec<&str> = files.iter().map(|f| f["name"].as_str().unwrap()).collect();
-    assert_eq!(names, ["Favorites.diacraft-stencil", "Arrows.vssm", "Pipes.vssx"]);
+    assert_eq!(names, ["Alpha.vssm", "Zeta.vssx", "Favorites.diacraft-stencil"]);
     assert_eq!(
-        (files[0]["title"].as_str(), files[0]["type"].as_str(), files[0]["bytes"].as_u64()),
+        (files[2]["title"].as_str(), files[2]["type"].as_str(), files[2]["bytes"].as_u64()),
         (Some("Favorites"), Some("diacraft-stencil"), Some(3))
     );
-    assert_eq!(files[2]["bytes"].as_u64(), Some(pipes.len() as u64));
+    assert_eq!(files[1]["bytes"].as_u64(), Some(zeta.len() as u64));
     assert!(files.iter().all(|f| f["open"].is_null() && f["editable"] == false), "no file is open yet: {answer}");
     assert_eq!((answer["count"].as_u64(), answer["more"].as_u64()), (Some(3), Some(0)));
 }
@@ -181,6 +182,24 @@ fn v_h3_at_most_256_files_are_listed_and_the_rest_is_counted() {
     s.set_my_shapes_store(store);
     let answer = run(&mut s, "stencil.my_shapes", json!({}));
     assert_eq!((answer["files"].as_array().unwrap().len(), answer["count"].as_u64(), answer["more"].as_u64()), (256, Some(300), Some(44)));
+}
+
+/// Favorites is always in the list. It is last, and a folder of more than 256 files keeps it. Catches a Favorites that the limit cuts off because it sorts last.
+#[test]
+fn favorites_stays_in_the_list_of_a_folder_past_the_limit() {
+    let store = Arc::new(MemoryStore::new());
+    for n in 0..300 {
+        store.write(&name(&format!("s{n:03}.vssx")), b"x").unwrap();
+    }
+    store.write(&name("Favorites.diacraft-stencil"), b"x").unwrap();
+    let mut s = blank_session();
+    s.set_my_shapes_store(store);
+    let answer = run(&mut s, "stencil.my_shapes", json!({}));
+    let files = answer["files"].as_array().unwrap();
+    assert_eq!((files.len(), answer["count"].as_u64(), answer["more"].as_u64()), (256, Some(301), Some(45)));
+    assert_eq!(files[255]["name"], "Favorites.diacraft-stencil");
+    assert_eq!(files[0]["name"], "s000.vssx");
+    assert_eq!(files[254]["name"], "s254.vssx");
 }
 
 /// A store that cannot be looked at is refused in words, and the answer names no path. Catches a failure that panics or is passed for an empty folder.
@@ -212,7 +231,7 @@ fn v_h4_add_to_favorites_makes_the_stencil_and_a_second_copy_is_star_dot_one() {
     assert_eq!(opened["name"], "Favorites");
     let made = run(&mut s, "master.add_to_my_shapes", json!({"stencil": "basic", "masters": [star], "to": {"new": "Mine"}}));
     assert_eq!((made["to"].as_str(), made["created"].as_bool()), (Some("Mine.diacraft-stencil"), Some(true)));
-    assert_eq!(files_listed(&mut s), ["Favorites.diacraft-stencil", "Mine.diacraft-stencil"]);
+    assert_eq!(files_listed(&mut s), ["Mine.diacraft-stencil", "Favorites.diacraft-stencil"]);
     assert!(store.read(&name("Mine.diacraft-stencil"), u64::MAX).unwrap().is_some());
 }
 
@@ -326,11 +345,10 @@ fn v_h5_a_stencil_open_for_editing_takes_the_masters_unsaved_in_one_step_and_the
     assert!(unsaved(&mut s, &id));
     assert_eq!(bytes_of(&store, "Pipes.vssx"), before, "the file is unchanged");
     // One undo takes both back.
-    let document = format!("stencil:{id}");
-    run(&mut s, "document.run", json!({"document": document, "command": "edit.undo"}));
+    run(&mut s, "edit.undo", json!({}));
     assert_eq!(names_of(&listed(&mut s, &id)), ["Process", "Decision", "Link"]);
     assert!(!unsaved(&mut s, &id), "the stencil is as the file has it");
-    run(&mut s, "document.run", json!({"document": document, "command": "edit.redo"}));
+    run(&mut s, "edit.redo", json!({}));
     assert_eq!(names_of(&listed(&mut s, &id)), all);
     run(&mut s, "stencil.save", json!({"stencil": id}));
     assert!(!unsaved(&mut s, &id));
@@ -375,6 +393,57 @@ fn v_h6_a_file_changed_in_the_store_is_not_replaced_without_force() {
     // The file as that save left it is what the next one compares with.
     run(&mut s, "master.rename", json!({"stencil": id, "master": "Task", "name": "Step"}));
     run(&mut s, "stencil.save", json!({"stencil": id}));
+}
+
+/// A file of the store that something else wrote with other bytes and as many of them is refused as a longer one is, and one that is as it was is compared whole and saved. Catches a store compared by the
+/// size of its files alone.
+#[test]
+fn a_file_changed_in_the_store_to_the_same_length_is_not_replaced_without_force() {
+    let (mut s, store) = session_with(&[("Pipes.vssx", stencil_with_a_vendor_part())]);
+    let id = run(&mut s, "stencil.open", json!({"my_shapes": "Pipes.vssx"}))["id"].as_str().unwrap().to_owned();
+    run(&mut s, "stencil.edit", json!({"stencil": id}));
+    run(&mut s, "master.rename", json!({"stencil": id, "master": "Process", "name": "Task"}));
+    let mut theirs = bytes_of(&store, "Pipes.vssx");
+    let middle = theirs.len() / 2;
+    theirs[middle] ^= 1;
+    store.write(&name("Pipes.vssx"), &theirs).unwrap();
+    let words = refusal(&mut s, "stencil.save", json!({"stencil": id}));
+    assert!(words.contains("changed by something else"), "{words}");
+    assert_eq!(bytes_of(&store, "Pipes.vssx"), theirs, "the file is untouched");
+    run(&mut s, "stencil.save", json!({"stencil": id, "force": true}));
+    assert_eq!(masters_in(&store, "Pipes.vssx"), ["Task", "Decision", "Link"]);
+    // The file that is as that save left it is compared whole, once, and saved.
+    run(&mut s, "master.rename", json!({"stencil": id, "master": "Task", "name": "Step"}));
+    let length = bytes_of(&store, "Pipes.vssx").len() as u64;
+    let before = bytes_compared();
+    run(&mut s, "stencil.save", json!({"stencil": id}));
+    assert_eq!(bytes_compared() - before, length);
+}
+
+/// A stencil of a folder store is a file of the disk: one written again with other bytes, as many of them, and the old time is refused. Catches a folder compared by size and time alone.
+#[test]
+fn a_file_of_a_folder_store_changed_with_the_same_size_and_time_is_not_replaced_without_force() {
+    let scratch = Dir::new();
+    let folder = PathBuf::from(scratch.path("My Shapes"));
+    std::fs::create_dir_all(&folder).unwrap();
+    let file = folder.join("Pipes.vssx");
+    std::fs::write(&file, stencil_with_a_vendor_part()).unwrap();
+    let mut s = blank_session();
+    s.set_my_shapes_store(Arc::new(DesktopStore::new(folder.clone())));
+    let id = run(&mut s, "stencil.open", json!({"my_shapes": "Pipes.vssx"}))["id"].as_str().unwrap().to_owned();
+    run(&mut s, "stencil.edit", json!({"stencil": id}));
+    run(&mut s, "master.rename", json!({"stencil": id, "master": "Process", "name": "Task"}));
+    let old = std::fs::metadata(&file).unwrap();
+    let mut theirs = std::fs::read(&file).unwrap();
+    let middle = theirs.len() / 2;
+    theirs[middle] ^= 1;
+    std::fs::write(&file, &theirs).unwrap();
+    std::fs::OpenOptions::new().write(true).open(&file).unwrap().set_modified(old.modified().unwrap()).unwrap();
+    let words = refusal(&mut s, "stencil.save", json!({"stencil": id}));
+    assert!(words.contains("changed by something else"), "{words}");
+    assert_eq!(std::fs::read(&file).unwrap(), theirs, "the file is untouched");
+    run(&mut s, "stencil.save", json!({"stencil": id, "force": true}));
+    assert_ne!(std::fs::read(&file).unwrap(), theirs);
 }
 
 /// A new stencil saved to My Shapes by `stencil.save_as {my_shapes}` is a file of the store, titled by its name; a later `stencil.save` writes through the store again; the type is

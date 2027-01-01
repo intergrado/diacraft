@@ -1,7 +1,7 @@
-//! A read of a browser's clipboard, one step at a time: the desktop's read ([`OfferRead`]) over the browser's MIME names, so that a paste in the browser takes what a paste on the desktop takes, in the same order and within the same caps.
+//! A read of a browser's clipboard, one step at a time: the desktop's read ([`OfferRead`]) over the browser's MIME names, so that a paste in the browser takes what a paste on the desktop takes, in the same order and within the same caps, but that a picture beside words comes first there.
 
 use diacraft_clipboard::ClipboardError;
-use diacraft_ui_egui::system_clipboard::{OfferRead, Platform, ShapesOffer, Want};
+use diacraft_ui_egui::system_clipboard::{OfferRead, ShapesOffer, Want};
 
 use super::{MAX_STEPS, Need, browser_type, listed};
 
@@ -15,7 +15,7 @@ pub struct Reading {
 impl Reading {
     /// A read; `trust_own`: the window holds the copy it last put there, so that finding its mark is enough.
     pub fn new(trust_own: bool) -> Reading {
-        Reading { read: OfferRead::on(Platform::Unix, trust_own) }
+        Reading { read: OfferRead::in_browser(trust_own) }
     }
 
     pub fn need(&mut self) -> Need {

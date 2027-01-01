@@ -3,7 +3,7 @@
 //! The box edits the characters of a shape and sends them when the edit ends (`draw::text_edit`), so the paragraphs it must lay out are those of the text **as it
 //! will be once the edit is sent**: [`editor_paragraphs`] takes the edit the person has made so far (the range of the shape's characters replaced, and what replaced
 //! it), makes the parts the commit would make (`draw::replaced`: new characters join the run of the first character they replace, or of the one before them), and
-//! reads one paragraph for each line feed and one more, as the box splits its characters. **A paragraph has the format of the run that holds its last character**
+//! reads one paragraph for each line feed that the box shows and one more, as the box splits its characters. **A paragraph has the format of the run that holds its last character**
 //! (a line feed ends a paragraph and belongs to it), the empty one after a final line feed the format in force at the end of the text.
 //!
 //! The cells are read as the renderer reads them (`look.rs`): by inheritance, through the theme, a missing `HorzAlign` centred and every other missing
@@ -17,6 +17,7 @@ use super::look::{Reader, eval_ctx, row_addr};
 use super::runs::paragraph_rows;
 use super::text::single;
 use super::{Align, Direction};
+use crate::draw::text_end::TextEnd;
 use crate::draw::{Problem, replaced, shown_parts};
 
 /// The most paragraphs [`editor_paragraphs`] reads: a text of a hundred thousand line feeds is not read paragraph by paragraph for the box. The paragraphs
@@ -37,7 +38,7 @@ pub struct EditorParagraph {
 }
 
 /// The paragraphs of the text of shape `id` on a page as the box lays them out when `edit` has been made to it: the characters `start..end` (counted in
-/// characters, fields not counted, as `shape.set_text` counts them) replaced by `text`; `None` for the text as it is. One for each line feed and one more, at most
+/// characters, fields not counted, as `shape.set_text` counts them) replaced by `text`; `None` for the text as it is. One for each line feed but the mark at the end of the text (`draw::text_end`) and one more, at most
 /// [`MAX_EDITOR_PARAGRAPHS`]. A shape that is not there, a group, and a range the text does not have are refused in words.
 pub fn editor_paragraphs(doc: &Document, page: u32, id: u32, edit: Option<(usize, usize, &str)>) -> Result<Vec<EditorParagraph>, Problem> {
     let at = single(doc, page, &[id])?;
@@ -55,11 +56,13 @@ pub fn editor_paragraphs(doc: &Document, page: u32, id: u32, edit: Option<(usize
         },
         None => own,
     };
+    // The box shows no line for the mark at the end of the text.
+    let ends = TextEnd::of(parts);
     let mut ctx = eval_ctx();
     let reader = Reader::new(doc, &mut ctx);
     let sheet = SheetRef::Shape(at);
     let mut read: HashMap<u32, EditorParagraph> = HashMap::new();
-    let paragraphs = paragraph_rows(parts, 0, usize::MAX, MAX_EDITOR_PARAGRAPHS)
+    let paragraphs = paragraph_rows(&ends.words, 0, usize::MAX, MAX_EDITOR_PARAGRAPHS)
         .into_iter()
         .map(|row| {
             *read.entry(row).or_insert_with(|| {

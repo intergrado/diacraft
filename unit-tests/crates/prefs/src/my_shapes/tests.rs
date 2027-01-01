@@ -32,9 +32,22 @@ proptest! {
 }
 
 #[test]
-fn the_order_puts_favorites_first_and_then_names_without_regard_to_case() {
+fn the_order_puts_names_without_regard_to_case_and_then_favorites() {
     let mut files = vec![file("b.vssx", 1), file("A.vssx", 1), file("a.vssx", 1), file("Favorites.vssm", 1), file("favorites.diacraft-stencil", 1)];
     order(&mut files);
     let names: Vec<&str> = files.iter().map(|f| f.name.as_str()).collect();
-    assert_eq!(names, ["favorites.diacraft-stencil", "Favorites.vssm", "A.vssx", "a.vssx", "b.vssx"]);
+    assert_eq!(names, ["A.vssx", "a.vssx", "b.vssx", "favorites.diacraft-stencil", "Favorites.vssm"]);
+}
+
+#[test]
+fn a_listing_cut_down_keeps_its_favorites() {
+    let mut files = vec![file("c.vssx", 1), file("a.vssx", 1), file("Favorites.vssm", 1), file("b.vssx", 1)];
+    order(&mut files);
+    keep_at_most(&mut files, 3);
+    let names: Vec<&str> = files.iter().map(|f| f.name.as_str()).collect();
+    assert_eq!(names, ["a.vssx", "b.vssx", "Favorites.vssm"]);
+    keep_at_most(&mut files, 3);
+    assert_eq!(files.len(), 3, "a listing that fits is left as it is");
+    keep_at_most(&mut files, 0);
+    assert!(files.is_empty(), "nothing fits nowhere");
 }

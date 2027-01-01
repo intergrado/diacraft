@@ -6,11 +6,19 @@
 //! the decoded size is worked out from the letters and never allocated before it is known to be within [`MAX_ICON_BYTES`], and the window is
 //! told the kind of picture from its first bytes. The file's `IconSize` attribute says nothing here and is never read.
 
+pub(crate) mod drawn;
 mod icon_problem;
+mod line_picture;
+mod scaled;
+mod whole;
 
-pub(crate) use icon_problem::IconProblem;
+pub use line_picture::LinePicture;
 
 use diacraft_container::base64::sextet;
+pub(crate) use drawn::{IconMaker, ico_of};
+pub(crate) use icon_problem::IconProblem;
+pub(crate) use scaled::picture_of;
+pub(crate) use whole::whole_ico;
 
 /// The most bytes a decoded icon may hold and still be listed or answered. Real icons are a few kilobytes; this is ours.
 const MAX_ICON_BYTES: usize = 256 * 1024;
@@ -152,6 +160,11 @@ pub(super) fn decode(text: &str) -> Result<(IconFormat, Vec<u8>), IconProblem> {
         true
     })?;
     Ok((info.format, out))
+}
+
+/// Whether the base64 text `text` is a whole ICO file.
+pub(crate) fn is_whole_ico_text(text: &str) -> bool {
+    decode(text).is_ok_and(|(_, bytes)| whole_ico(&bytes))
 }
 
 /// The text without its white space, as it is answered.

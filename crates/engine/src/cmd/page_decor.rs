@@ -109,7 +109,7 @@ fn apply(s: &mut Session, p: &Value, family: Family, cmd: &'static str, label: &
     let above = s.id_floor(page).max(back.map_or(0, |b| s.id_floor(b)));
     let mut given = None;
     // A border's footer shows the date the session's clock reads.
-    let clock = crate::draw::fields::Env::new(s.now(), None);
+    let clock = crate::draw::fields::Env::new(s.local_now(), None);
     let said = s.edit_if(label, |doc| {
         let before = doc.clone();
         let applied = decor::set_design(doc, page, family, id, above).map_err(|e| e.into_engine(cmd))?;
@@ -133,12 +133,12 @@ fn apply(s: &mut Session, p: &Value, family: Family, cmd: &'static str, label: &
 
 /// Puts a background design on a page, or takes it off → what the page shows. A change of nothing is no undo step.
 fn background(s: &mut Session, p: &Value) -> Result<Value> {
-    apply(s, p, Family::Background, "page.design_background", "Apply Background")
+    apply(s, p, Family::Background, "page.design_background", crate::step!("Apply Background"))
 }
 
 /// Puts a border and title design on a page, or takes it off → what the page shows.
 fn border(s: &mut Session, p: &Value) -> Result<Value> {
-    apply(s, p, Family::Border, "page.design_border", "Borders and titles")
+    apply(s, p, Family::Border, "page.design_border", crate::step!("Borders and titles"))
 }
 
 /// Background Color: gives the ground of the page's background design a colour → what the page shows. One undo step; the colour the ground has is none. Refused in words, with
@@ -167,6 +167,7 @@ fn title(s: &mut Session, p: &Value) -> Result<Value> {
     let page = page_or_first(s, p, ID)?;
     let text = optional_text(p, "text", ID)?.ok_or_else(|| bad(ID, "missing `text`"))?;
     if s.document().is_some_and(|d| decor::title_target(d, page).is_none()) {
+        // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
         return Err(failed(ID, format!("page {page} has no border design to give a title: apply one with page.design_border")));
     }
     s.edit_if("Border title", |doc| {

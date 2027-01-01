@@ -1,22 +1,25 @@
 //! The memory a save holds for the trees the document file's writer makes: each tree's is taken from the save's room ([`WriteWork::hold`]) **before** the tree is made, and all of it is given back together once the file's bytes are made.
 
+use super::HeldUnits;
 use super::body::{self};
 use super::names::Gone;
 use super::section_order;
-use crate::delmarkers::Markers;
 use crate::ext::connects::KeptGlue;
+use crate::ext::docfile::Elements;
 use crate::ext::docfile::MAX_THEMES;
 use crate::ext::docfile::MOST_BYTES;
 use crate::ext::docfile::Native;
 use crate::ext::docfile::Steps;
-use crate::ext::docfile::WORDS_MEMORY;
 use crate::ext::docfile::WORDS_MORE_THAN_THE_FILE_HOLDS;
 use crate::ext::docfile::WORDS_STEPS;
 use crate::ext::docfile::el;
 use crate::ext::docfile::small;
+use crate::ext::units::members::Members;
 use crate::ext::units::{Of, entries};
-use crate::given::Given;
-use crate::write::{WriteError, WriteWork};
+use crate::members::delmarkers::Markers;
+use crate::members::from_master::FromMaster;
+use crate::members::given::Given;
+use crate::write::{HiddenText, WriteError, WriteWork};
 use diacraft_container::xml::{El, Node};
 use diacraft_doc::cells_of;
 use diacraft_doc::{Document, Sheet, SnapWords};
@@ -24,7 +27,12 @@ use diacraft_sheetxml::model::BlobId;
 use diacraft_sheetxml::model::MemBlobs;
 use diacraft_sheetxml::sheet_delta;
 use diacraft_sort::SharedSort as _;
+use std::collections::HashMap;
 use std::sync::Arc;
+
+/// The words of the refusal of a save that would hold more memory than it may for the trees of the document file.
+pub(crate) const WORDS_MEMORY: &str =
+    "bytes of memory a save holds (the trees of DiaCraft's document file, counted from the models before they are made)";
 
 /// The memory a save holds for the trees the document file's writer makes: each tree's is taken from the save's room ([`WriteWork::hold`]) **before** the tree is made, and
 /// all of it is given back together once the file's bytes are made. A comparison of two models by the elements they would make holds nothing, since it saves nothing
@@ -36,8 +44,15 @@ pub(super) struct Gate<'w> {
     pub(super) by_name: bool,
     /// For a flat drawing, the turned or flipped groups of the page whose face says their text block: their block cells are the markup's and no data.
     pub(super) face_said: std::collections::HashSet<u32>,
+    /// The shapes whose text the caller says is hidden ([`crate::write::WriteOptions::hidden_text`]), of the drawing and of the file read again alike: a group that takes the cell from its master has its
+    /// `ID` in its entry, and so in both.
+    pub(super) hidden_text: HiddenText,
     /// The entries are made for the check of a flat drawing ([`flat_group_data`]): a frame or pose cell that holds a formula is then no data, since a flat drawing keeps none.
     pub(super) flat_check: bool,
+    /// In that check, the groups of the page that the file has no element of: each is written with the style it was read with, so the cells of that style are the markup's and no data.
+    pub(super) flat_new: std::collections::HashSet<u32>,
+    /// The groups with words on their faces among those whose entries were made: what the face says of the words is no data of a group in a flat drawing, nor of one with no key (`groups_write::face_says`).
+    pub(super) worded: std::collections::HashSet<u32>,
     /// The groups the save puts an `ID` on in their entries, by the page's `ID` and the group's (`WriteWork::stamped_groups`): an entry is made for each, with `nth` where its name is not its own.
     pub(super) stamped: std::collections::HashSet<(u32, u32)>,
     /// The deleted-member markers taken out of the drawing whose entries are made, and those of the file read again, for the entries made of it ([`Gate::of_base`]).
@@ -49,6 +64,13 @@ pub(super) struct Gate<'w> {
     /// The connections no element says as they are (`ext::connects`), of the drawing and of the file read again.
     pub(super) glue: Arc<KeptGlue>,
     pub(super) base_glue: Arc<KeptGlue>,
+    /// The shapes that stand for members a group leaves to its master (`crate::members::from_master`), of the drawing and of the file read again.
+    pub(super) from_master: FromMaster,
+    pub(super) base_from_master: FromMaster,
+    /// The units the file has for the first members of the drawing's groups ([`Gate::with`]). The file read again says its own.
+    pub(super) members: Arc<Members>,
+    /// The units that the entries of the file hold for its groups, where the save makes the file anew.
+    pub(super) held_units: HeldUnits,
     /// The pictures the markers show, which go in the file's list of pictures before the masters'.
     pub(super) blobs: MemBlobs,
 }
@@ -58,7 +80,21 @@ impl<'w> Gate<'w> {
         let (markers, base_markers) = (Arc::clone(&work.del_markers), Arc::clone(&work.base_del_markers));
         let (given, base_given) = (Arc::clone(&work.given), Arc::clone(&work.base_given));
         let (glue, base_glue) = (Arc::clone(&work.kept_glue), work.base_kept_glue.clone().unwrap_or_default());
-        Gate { work: Some(work), markers, base_markers, given, base_given, glue, base_glue, ..Gate::empty() }
+        let (from_master, base_from_master) = (Arc::clone(&work.from_master), Arc::clone(&work.base_from_master));
+        let hidden_text = Arc::clone(&work.hidden_text);
+        Gate {
+            work: Some(work),
+            hidden_text,
+            markers,
+            base_markers,
+            given,
+            base_given,
+            glue,
+            base_glue,
+            from_master,
+            base_from_master,
+            ..Gate::empty()
+        }
     }
 
     /// A gate that holds nothing, of drawings with no marker.
@@ -68,7 +104,10 @@ impl<'w> Gate<'w> {
             taken: 0,
             by_name: false,
             face_said: Default::default(),
+            hidden_text: Arc::default(),
             flat_check: false,
+            flat_new: Default::default(),
+            worded: Default::default(),
             stamped: Default::default(),
             markers: Arc::default(),
             base_markers: Arc::default(),
@@ -76,8 +115,17 @@ impl<'w> Gate<'w> {
             base_given: Arc::default(),
             glue: Arc::default(),
             base_glue: Arc::default(),
+            from_master: Arc::default(),
+            base_from_master: Arc::default(),
+            members: Arc::default(),
+            held_units: HeldUnits::default(),
             blobs: MemBlobs::new(),
         }
+    }
+
+    /// The gate for entries of the drawing whose shapes are the elements that `elements` says.
+    pub(super) fn with(self, elements: &Elements<'_>) -> Gate<'w> {
+        Gate { members: Arc::clone(elements.members), ..self }
     }
 
     /// What `run` makes of the file read again: the entries it makes hold that drawing's markers and connections and the names its groups were given.
@@ -85,10 +133,19 @@ impl<'w> Gate<'w> {
         std::mem::swap(&mut self.markers, &mut self.base_markers);
         std::mem::swap(&mut self.given, &mut self.base_given);
         std::mem::swap(&mut self.glue, &mut self.base_glue);
+        std::mem::swap(&mut self.from_master, &mut self.base_from_master);
+        // The groups found with words, and those the file lacks, are the model's, whose numbers the file's groups may have too.
+        let worded = std::mem::take(&mut self.worded);
+        let flat_new = std::mem::take(&mut self.flat_new);
+        let members = std::mem::take(&mut self.members);
         let out = run(self);
+        self.worded = worded;
+        self.flat_new = flat_new;
+        self.members = members;
         std::mem::swap(&mut self.markers, &mut self.base_markers);
         std::mem::swap(&mut self.given, &mut self.base_given);
         std::mem::swap(&mut self.glue, &mut self.base_glue);
+        std::mem::swap(&mut self.from_master, &mut self.base_from_master);
         out
     }
 
@@ -100,21 +157,25 @@ impl<'w> Gate<'w> {
     }
 
     /// The two gates of the comparison of the drawing of a save with the file read again ([`Gate::comparing`]), each with what was taken out of the two.
-    pub(super) fn of_both(work: &WriteWork) -> (Gate<'static>, Gate<'static>) {
+    pub(super) fn of_both(work: &WriteWork, elements: &Elements<'_>) -> (Gate<'static>, Gate<'static>) {
         let gate = || Gate {
+            hidden_text: Arc::clone(&work.hidden_text),
             markers: Arc::clone(&work.del_markers),
             base_markers: Arc::clone(&work.base_del_markers),
             given: Arc::clone(&work.given),
             base_given: Arc::clone(&work.base_given),
             glue: Arc::clone(&work.kept_glue),
             base_glue: work.base_kept_glue.clone().unwrap_or_default(),
+            from_master: Arc::clone(&work.from_master),
+            base_from_master: Arc::clone(&work.base_from_master),
             ..Gate::comparing()
         };
         let (now, mut then) = (gate(), gate());
         std::mem::swap(&mut then.markers, &mut then.base_markers);
         std::mem::swap(&mut then.given, &mut then.base_given);
         std::mem::swap(&mut then.glue, &mut then.base_glue);
-        (now, then)
+        std::mem::swap(&mut then.from_master, &mut then.base_from_master);
+        (now.with(elements), then)
     }
 
     /// Takes `bytes` of the room a save has left, or refuses the save in words.
@@ -188,15 +249,16 @@ pub(super) fn delta_el(
         // (A stable sort: two sections of one key keep the order they have, which is how they are told apart.)
         sections.shared_sort_by(|a, b| a.name.as_str().cmp(b.name.as_str()).then(a.ix.cmp(&b.ix)));
     }
-    if cells.is_empty() && sections.is_empty() && gone.is_empty() && attrs.is_empty() {
+    let mut delta = Sheet { cells, sections, ..Sheet::default() };
+    crate::ext::native::gradient::keep_switch(&mut delta, &gone, model);
+    if delta.cells.is_empty() && delta.sections.is_empty() && gone.is_empty() && attrs.is_empty() {
         return Ok(None);
     }
     if !gone.is_empty() {
         attrs.push(("gone".to_owned(), gone.iter().map(Gone::token).collect::<Vec<_>>().join(" ")));
     }
     let mut children = Vec::new();
-    if !cells.is_empty() || !sections.is_empty() {
-        let delta = Sheet { cells, sections, ..Sheet::default() };
+    if !delta.cells.is_empty() || !delta.sections.is_empty() {
         // The tree of the sheet is held before it is made: its cells and sections, and its own element.
         gate.take(body::tree_bytes(&crate::figures::of_sheet(&delta), 1))?;
         children.push(Node::El(body::sheet_node(&delta)?));
@@ -204,17 +266,16 @@ pub(super) fn delta_el(
     Ok(Some(el(name, attrs, children)))
 }
 
-/// The entry of a page, as [`delta_el`] makes it, with the `units` of the page's lengths that the markup gives another unit. `entry` is set where it
-/// names a unit, for the page then has an entry whatever else it holds.
-pub(super) fn page_el(
-    mut attrs: Vec<(String, String)>,
-    model: &Sheet,
-    markup: &Sheet,
-    gate: &mut Gate<'_>,
-    entry: &mut bool,
-) -> Result<Option<El>, WriteError> {
+/// Whether the sheet of a page differs from `markup`, the sheet the markup alone gives it, in a cell, a section or a unit: a page that does is given an entry.
+pub(super) fn page_differs(model: &Sheet, markup: &Sheet) -> bool {
     let (units, said) = entries::compared(model, markup, Of::Page);
-    *entry |= entries::put_attr(&units, &mut attrs);
+    !units.is_empty() || !sheet_delta(model, &said).is_empty()
+}
+
+/// The entry of a page, as [`delta_el`] makes it, with the `units` of the page's lengths that the markup gives another unit.
+pub(super) fn page_el(mut attrs: Vec<(String, String)>, model: &Sheet, markup: &Sheet, gate: &mut Gate<'_>) -> Result<Option<El>, WriteError> {
+    let (units, said) = entries::compared(model, markup, Of::Page);
+    entries::put_attr(&units, &mut attrs);
     delta_el("page", attrs, model, &said, gate)
 }
 
@@ -359,6 +420,8 @@ fn words_el(words: &SnapWords) -> Option<El> {
 /// style's) are `ID`s, which the reader gives back. **A style whose sections stand in another order than the reader would put them in says it in `order`** ([`section_order`]).
 fn style_entries(doc: &Document, native: &Native, gate: &mut Gate<'_>) -> Result<Vec<El>, WriteError> {
     let mut out: Vec<El> = Vec::new();
+    // How many style sheets of each name stand so far: a name that the file states again is another style sheet, and its entry says which with `nth`.
+    let mut named: HashMap<&str, u32> = HashMap::new();
     for (at, style) in doc.styles.iter().enumerate() {
         let Some(n) = native.styles.get(at) else { continue };
         let root = at == 0;
@@ -370,6 +433,11 @@ fn style_entries(doc: &Document, native: &Native, gate: &mut Gate<'_>) -> Result
         } else {
             let Some(name) = n.name_u.as_deref() else { continue };
             attrs.push(("name".to_owned(), name.to_owned()));
+            let nth = named.entry(name).or_insert(0);
+            *nth = nth.saturating_add(1);
+            if *nth > 1 {
+                attrs.push(("nth".to_owned(), nth.to_string()));
+            }
         }
         // The names the markup does not give, and those it gives a sheet that has none (every common style has a name).
         let mut lacks: Vec<String> = Vec::new();

@@ -8,24 +8,33 @@
 //! [`apply`], which deletes the originals by the engine's own delete and puts the made shapes at the front, in one undo step.
 
 mod apply;
+mod arcs;
 mod args;
 mod budget;
 mod carry;
+mod conic;
 mod fit;
+mod group;
 mod join;
 mod look;
+mod meeting;
 mod offset;
 mod operand;
 mod ops;
+mod picture;
+mod piece;
+mod pieces;
 mod rows;
 mod runs;
 mod snap;
+mod split;
 mod ties;
 mod touch;
 mod trim;
 
 pub use apply::{Made, check, run, run_with};
 pub use args::Args;
+pub use picture::pictures_dropped;
 
 pub(crate) use operand::MAX_OPERANDS;
 
@@ -80,11 +89,11 @@ pub enum Op {
     Fragment,
     /// One shape for the area every operand covers.
     Intersect,
-    /// The first shape less the area the others cover.
+    /// One shape for the first shape's area less what the others cover.
     Subtract,
     /// One shape holding the paths of all, those that abut chained into one section.
     Join,
-    /// One shape for each stretch of the paths between the places they cross or touch.
+    /// One shape for each stretch of each path between the places it is cut at.
     Trim,
     /// Parallel paths on each side of each path, the originals kept.
     Offset,
@@ -108,14 +117,6 @@ impl Op {
         }
     }
 
-    /// The fewest shapes the command takes: Fragment, Trim, Offset and Fit Curve take one, the others two.
-    pub const fn fewest(self) -> usize {
-        match self {
-            Op::Fragment | Op::Trim | Op::Offset | Op::FitCurve => 1,
-            Op::Union | Op::Combine | Op::Intersect | Op::Subtract | Op::Join => 2,
-        }
-    }
-
     /// The name the command is called by in a message.
     pub const fn name(self) -> &'static str {
         match self {
@@ -131,34 +132,40 @@ impl Op {
         }
     }
 
-    /// Whether every operand must have a fill area: Union, Intersect and Subtract do; Combine takes any path, and Fragment needs one operand with a fill
-    /// area and takes paths of the others.
-    pub(crate) const fn needs_fill_area(self) -> bool {
-        matches!(self, Op::Union | Op::Intersect | Op::Subtract)
-    }
-
-    /// Whether the command deletes the operand at place `k` of the shapes named: Union, Combine, Fragment, Intersect, Join and Trim delete them all, Subtract all but the
-    /// first, and Offset and Fit Curve none (Offset keeps the originals, R38, and Fit Curve changes them in place).
-    pub(crate) const fn deletes(self, k: usize) -> bool {
+    /// Whether the shape named at place `k`, counted from 0, must have a fill area: each does for Intersect, and the first alone for Subtract, from
+    /// which what has none takes nothing away. Combine takes any path, and Union and Fragment need one operand with a fill
+    /// area and take the paths of the others.
+    pub(crate) const fn needs_fill_area(self, k: usize) -> bool {
         match self {
-            Op::Union | Op::Combine | Op::Fragment | Op::Intersect | Op::Join | Op::Trim => true,
-            Op::Subtract => k != 0,
-            Op::Offset | Op::FitCurve => false,
-        }
-    }
-
-    /// Whether the command changes the vertices of the operand at place `k`: Subtract's first shape, and every shape of Fit Curve.
-    pub(crate) const fn edits_vertices(self, k: usize) -> bool {
-        match self {
+            Op::Intersect => true,
             Op::Subtract => k == 0,
-            Op::FitCurve => true,
-            Op::Union | Op::Combine | Op::Fragment | Op::Intersect | Op::Join | Op::Trim | Op::Offset => false,
+            _ => false,
         }
     }
 
-    /// Whether a shape the command makes holds the first shape's text: Union, Combine, Intersect and Join do; Fragment, Trim and Offset make shapes with none.
+    /// Whether the command takes a connector named at place `k`: it adds nothing to a Union and, after the first shape, takes
+    /// nothing from a Subtract.
+    pub(crate) const fn takes_connector(self, k: usize) -> bool {
+        match self {
+            Op::Union => true,
+            Op::Subtract => k > 0,
+            _ => false,
+        }
+    }
+
+    /// Whether the command deletes its operands: all but Offset, which keeps the originals, and Fit Curve, which changes them in place.
+    pub(crate) const fn deletes(self) -> bool {
+        !matches!(self, Op::Offset | Op::FitCurve)
+    }
+
+    /// Whether the command changes the vertices of its operands: Fit Curve.
+    pub(crate) const fn edits_vertices(self) -> bool {
+        matches!(self, Op::FitCurve)
+    }
+
+    /// Whether a shape the command makes holds the first shape's text: Union, Combine, Intersect, Subtract and Join do; Fragment, Trim and Offset make shapes with none.
     pub(crate) const fn gives_text(self) -> bool {
-        matches!(self, Op::Union | Op::Combine | Op::Intersect | Op::Join)
+        matches!(self, Op::Union | Op::Combine | Op::Intersect | Op::Subtract | Op::Join)
     }
 }
 
@@ -169,9 +176,25 @@ pub(super) fn cell_of(p: Point) -> (i64, i64) {
     ((p.x / MERGE).floor() as i64, (p.y / MERGE).floor() as i64)
 }
 
-/// The area each of the top-level shapes of a page covers, in the page's coordinates (inches), for the check of overlapping shapes: see [`operand::fill_areas`].
-pub(crate) fn fill_areas(doc: &diacraft_doc::Document, shapes: &[(u32, diacraft_doc::ShapeRef)]) -> Vec<Option<kurbo::BezPath>> {
-    operand::fill_areas(doc, shapes)
+/// The area one shape shows, carried into the page by `map`, for the check of overlapping shapes: see [`operand::fill_of`].
+pub(crate) fn fill_of(
+    reader: &crate::draw::Reader<'_>,
+    id: u32,
+    at: &diacraft_doc::ShapeRef,
+    map: kurbo::Affine,
+    budget: &mut Budget,
+) -> Result<Option<kurbo::BezPath>, crate::draw::Problem> {
+    operand::fill_of(reader, id, at, map, budget)
+}
+
+/// The area that several fills cover together, each filled by the odd-crossings rule: `None` when the path library refuses them.
+pub(crate) fn united(fills: &[kurbo::BezPath]) -> Option<kurbo::BezPath> {
+    ops::union(fills).ok()
+}
+
+/// Whether some of the shapes draws a closed outline that takes a fill: see [`operand::draws_closed_outline`].
+pub(crate) fn draws_closed_outline(doc: &diacraft_doc::Document, shapes: &[(u32, diacraft_doc::ShapeRef)]) -> bool {
+    operand::draws_closed_outline(doc, shapes)
 }
 
 /// The area two fills share, in square inches, or `None` when the path library refuses them (a shape it cannot work on shares nothing a check can measure).

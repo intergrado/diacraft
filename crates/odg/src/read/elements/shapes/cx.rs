@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use super::{ShapeStyle, Shared};
+use super::{ShapeStyle, Shared, Turns};
 use crate::package::Package;
 use crate::read::styling::sheets::Sheets;
 use crate::read::styling::styles::{File, Resolver, StyleSet};
@@ -19,8 +19,8 @@ pub(crate) struct Cx<'a> {
     /// inline or linked.
     pub package: Option<&'a Package>,
     pub file: File,
-    /// Each shape style worked out, by its graphic and paragraph style.
-    pub styles: HashMap<(Option<usize>, Option<usize>, bool), Rc<ShapeStyle>>,
+    /// Each shape style worked out, by what it is made from.
+    pub styles: HashMap<StyleKey, Rc<ShapeStyle>>,
     /// Sections that are the same for many shapes, built once and shared (the model's sections are behind `Arc`): a rectangle's geometry,
     /// and the connection rows of each size (at most [`super::MOST_SHARED`] sizes).
     pub shared: &'a mut Shared,
@@ -30,7 +30,12 @@ pub(crate) struct Cx<'a> {
     /// 1.2 and later say it, beside an `xml:id` of the same value (a visit writes ODF 1.4, which takes `draw:id` only so, and the file written then reads as the file
     /// visited did).
     pub legacy: bool,
+    /// The number of the drawing page being read and how many the drawing has, for a field whose stored words are a placeholder; `None` for a master page.
+    pub page: Option<(usize, usize)>,
 }
+
+/// What a shape style is made from: its graphic and paragraph styles, whether the shape carries data of its own, and how far the words turn.
+type StyleKey = (Option<usize>, Option<usize>, bool, Turns);
 
 impl<'a> Cx<'a> {
     pub(crate) fn new(
@@ -42,6 +47,6 @@ impl<'a> Cx<'a> {
         shared: &'a mut Shared,
         legacy: bool,
     ) -> Cx<'a> {
-        Cx { set, res, sheets, package, file, styles: HashMap::new(), shared, texts: StyleTexts::of(set), legacy }
+        Cx { set, res, sheets, package, file, styles: HashMap::new(), shared, texts: StyleTexts::of(set), legacy, page: None }
     }
 }

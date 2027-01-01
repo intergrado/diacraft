@@ -25,6 +25,13 @@ fn every_break_is_a_line_feed_and_what_draws_nothing_is_left_out() {
 }
 
 #[test]
+fn blanks_and_line_breaks_in_a_run_of_their_own_are_in_the_text() {
+    let shown = ShownText::new(&[run("one", 0), run(" \n", 0), run("two", 0), run("\n    ", 0), run("3", 0)]);
+    assert_eq!(shown.of(0..14), "one \ntwo\n    3");
+    assert_eq!(shown.of(3..5), " \n");
+}
+
+#[test]
 fn characters_past_the_text_are_none() {
     let shown = ShownText::new(&[run("ab", 0)]);
     assert_eq!(shown.of(1..9), "b");

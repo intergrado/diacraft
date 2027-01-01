@@ -3,13 +3,13 @@
 //! Update Alignment Box, the last item of the same menu, is `draw/place/align_box`.
 //!
 //! Each takes `ids`, the shapes to work on, the first named being the first shape (SHAPEOPS-PRIMARY), and `page`; Offset also a `distance` and Fit Curve a
-//! `tolerance` and `flags`. Each is one undo step, and one that is refused changes nothing and adds no step. A Fit Curve that finds nothing to make smaller
+//! `tolerance` and `flags`. The seven that remove their shapes take a picture with `drop_pictures` alone (`draw/shapeops/picture.rs`). Each is one undo step, and one that is refused changes nothing and adds no step. A Fit Curve that finds nothing to make smaller
 //! is not refused and changes nothing either.
 
 use serde_json::{Value, json};
 
 use crate::Session;
-use crate::cmd::params::{optional_whole, required_ids, required_number};
+use crate::cmd::params::{optional_bool, optional_whole, required_ids, required_number};
 use crate::cmd::{CommandSpec, has_document};
 use crate::draw::{self, Op, ShapeOpsArgs};
 use crate::error::{Result, bad, failed};
@@ -22,9 +22,9 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
             "Union",
             ["Developer", "Shape Design", "Operations"],
             None,
-            "ids: array of whole numbers, the shapes to unite, two at least, all on the page or all members of one group, the first named \
-             being the first shape. They make one shape with the outline of all of them, in front, with the first shape's text and formatting, \
-             and the originals are gone; page: whole number, optional. The id of the page (default: the first page holding all the shapes)",
+            "ids: array of whole numbers, the shapes to unite, one at least, all on the page or all members of one group, the first named \
+             being the first shape. They make one shape with the outline of all of them, in front, with the first shape's text and formatting. \
+             A line or a connector among them adds nothing, and the originals are gone; page: whole number, optional. The id of the page (default: the first page holding all the shapes); drop_pictures: true or false, optional (default false). With true a picture counts as the rectangle of its box and goes with its shape, and without it a shape that shows one is refused",
             has_document,
             union
         ),
@@ -33,10 +33,10 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
             "Combine",
             ["Developer", "Shape Design", "Operations"],
             None,
-            "ids: array of whole numbers, the shapes to combine, two at least, all on the page or all members of one group, \
+            "ids: array of whole numbers, the shapes to combine, one at least, all on the page or all members of one group, \
              the first named being the first shape. One shape is made with a section for each section of each original, in \
              front, so that where they overlapped there is a hole, with the first shape's text and formatting. The originals \
-             go; page: whole number, optional, the id of the page (default: the first page holding all the shapes)",
+             go; page: whole number, optional, the id of the page (default: the first page holding all the shapes); drop_pictures: true or false, optional (default false). With true a picture counts as the rectangle of its box and goes with its shape, and without it a shape that shows one is refused",
             has_document,
             combine
         ),
@@ -48,7 +48,7 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
             "ids: array of whole numbers, the shapes to break up, one at least, all on the page or all members of one \
              group, the first named being the first shape. They make a shape for each region the shapes make together, \
              lines among them cutting the regions, in front, with the first shape's formatting and no text. The originals \
-             are gone; page: whole number, optional, the id of the page (default: the first page holding all the shapes)",
+             are gone; page: whole number, optional, the id of the page (default: the first page holding all the shapes); drop_pictures: true or false, optional (default false). With true a picture counts as the rectangle of its box and goes with its shape, and without it a shape that shows one is refused",
             has_document,
             fragment
         ),
@@ -57,10 +57,10 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
             "Intersect",
             ["Developer", "Shape Design", "Operations"],
             None,
-            "ids: array of whole numbers, the shapes to intersect, two at least, all on the page or all members of one \
+            "ids: array of whole numbers, the shapes to intersect, one at least, all on the page or all members of one \
              group, the first named being the first shape. One shape is made for the area all of them cover, in front, \
              with the first shape's text and formatting, and the originals go. A call with no common area is refused; \
-             page: whole number, optional, the id of the page (default: the first page holding all the shapes)",
+             page: whole number, optional, the id of the page (default: the first page holding all the shapes); drop_pictures: true or false, optional (default false). With true a picture counts as the rectangle of its box and goes with its shape, and without it a shape that shows one is refused",
             has_document,
             intersect
         ),
@@ -69,10 +69,10 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
             "Subtract",
             ["Developer", "Shape Design", "Operations"],
             None,
-            "ids: array of whole numbers, the shapes, two at least, all on the page or all members of one group. The \
-             area of every shape after the first is taken away from the first, which stays the same shape with its \
-             id, text, data, glue and place, and the others are deleted. It is refused when nothing of the first is \
-             left; page: whole number, optional, the id of the page (default: the first page holding all the shapes)",
+            "ids: array of whole numbers, the shapes, one at least, all on the page or all members of one group, the first named \
+             being the first shape, which needs a fill area. The area of every shape after the first is taken away from that of \
+             the first. A line, an open path or a connector there takes nothing away and goes. One shape is made of what is left, in front, with the first shape's text and formatting and no Shape Data. A group \
+             first counts as its lowest member. The originals are gone, and it is refused when nothing is left; page: whole number, optional, the id of the page (default: the first page holding all the shapes); drop_pictures: true or false, optional (default false). With true a picture counts as the rectangle of its box and goes with its shape, and without it a shape that shows one is refused",
             has_document,
             subtract
         ),
@@ -81,10 +81,10 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
             "Join",
             ["Developer", "Shape Design", "Operations"],
             None,
-            "ids: array of whole numbers, the shapes to join, two at least, all on the page or all members of one \
+            "ids: array of whole numbers, the shapes to join, one at least, all on the page or all members of one \
              group, the first named being the first shape. They make one shape, in front, with the first shape's text \
              and formatting and one section for each chain of their paths whose ends meet. The originals are gone; \
-             page: whole number, optional, the id of the page (default: the first page holding all the shapes)",
+             page: whole number, optional, the id of the page (default: the first page holding all the shapes); drop_pictures: true or false, optional (default false). With true a picture counts as the rectangle of its box and goes with its shape, and without it a shape that shows one is refused",
             has_document,
             join
         ),
@@ -94,9 +94,10 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
             ["Developer", "Shape Design", "Operations"],
             None,
             "ids: array of whole numbers, the shapes to trim, one at least, all on the page or all members of one group, \
-             the first named being the first shape. They make a shape for each stretch of their paths between the places \
-             where the paths cross or touch, in front, with the first shape's formatting and no text. The originals are \
-             gone; page: whole number, optional, the id of the page (default: the first page holding all the shapes)",
+             the first named being the first shape. They make a shape for each stretch of each path between the places where \
+             it crosses or touches, and at the ends of the others that lie on it, nothing merged, in front, with the first \
+             shape's formatting and no text. The originals are gone; page: whole number, optional, the id of the page \
+             (default: the first page holding all the shapes); drop_pictures: true or false, optional (default false). With true a picture counts as the rectangle of its box and goes with its shape, and without it a shape that shows one is refused",
             has_document,
             trim
         ),
@@ -143,9 +144,9 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
     ]
 }
 
-/// Runs `op` → `{page, ids, deleted, kept, changed, not_fitted}`: the `ID`s of the shapes made (the last in front), of the shapes deleted, the shape that stayed (Subtract's first
-/// shape, or `null`), the shapes changed in place besides it (Fit Curve's) and the shapes Fit Curve left as they were though they hold something to fit. A refused command is no
-/// undo step.
+/// Runs `op` → `{page, ids, deleted, changed, not_fitted, without_path}`: the `ID`s of the shapes made (the last in front), of the shapes deleted, the shapes changed in
+/// place (Fit Curve's), the shapes Fit Curve left as they were though they hold something to fit and how many shapes of groups went with no path. A refused command is
+/// no undo step.
 ///
 /// `args` are the distance of Offset and the tolerance and flags of Fit Curve **in the cells' own units** (inches on a page of the default scale, the drawing's units on a
 /// scaled one), as the shape operations take their tolerances: no conversion by the page's drawing scale is made here. The window's dialog is what turns the page's
@@ -161,26 +162,33 @@ fn operate(s: &mut Session, p: &Value, op: Op, args: &ShapeOpsArgs) -> Result<Va
     // A command that finds nothing to change (Fit Curve of paths it cannot make smaller) changes nothing: no undo step (`Session::edit_if`).
     let made = s.edit_if(op.name(), |doc| {
         let made = draw::shape_ops_with(doc, page, op, &ids, above, args).map_err(|problem| problem.into_engine(id))?;
-        let changed = !(made.produced.is_empty() && made.deleted.is_empty() && made.kept.is_none() && made.changed.is_empty());
+        let changed = !(made.produced.is_empty() && made.deleted.is_empty() && made.changed.is_empty());
         Ok((made, changed))
     })?;
     if let Some(highest) = made.produced.iter().max() {
         s.note_id(page, *highest);
     }
-    Ok(
-        json!({ "page": page, "ids": made.produced, "deleted": made.deleted, "kept": made.kept, "changed": made.changed, "not_fitted": made.not_fitted }),
-    )
+    let mut answer = json!({
+        "page": page, "ids": made.produced, "deleted": made.deleted, "changed": made.changed, "not_fitted": made.not_fitted,
+        "without_path": made.without_path,
+    });
+    if !made.notes.is_empty()
+        && let Some(map) = answer.as_object_mut()
+    {
+        map.insert("notes".to_owned(), json!(made.notes));
+    }
+    Ok(answer)
 }
 
 /// `shape.update_alignment_box {ids, page?}` → `{page, ids, unchanged, skipped}`: the `ID`s of the shapes whose frame was written, of those whose box fits already, and
-/// the shapes left as they were, each `{id, why}`. One undo step when anything was fitted.
+/// the shapes left as they were, each `{id, why}`. One undo step, made also when every box fits already; a call that leaves every shape is refused.
 fn update_alignment_box(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "shape.update_alignment_box";
     let ids = required_ids(p, "ids", ID)?;
     let named = optional_whole(p, "page", ID)?;
     let doc = s.document_or(ID)?;
     let page = draw::page_holding(doc, named, &ids).ok_or_else(|| bad(ID, "the document has no pages"))?;
-    let done = s.edit_if("Update Alignment Box", |doc| {
+    let done = s.edit_or_empty_step("Update Alignment Box", |doc| {
         let done = draw::update_alignment_box(doc, page, &ids).map_err(|problem| problem.into_engine(ID))?;
         if done.fitted.is_empty()
             && done.unchanged.is_empty()
@@ -195,32 +203,37 @@ fn update_alignment_box(s: &mut Session, p: &Value) -> Result<Value> {
     Ok(json!({ "page": page, "ids": done.fitted, "unchanged": done.unchanged, "skipped": skipped }))
 }
 
+/// The arguments of a command that removes its shapes: whether it may remove their pictures.
+fn dropping(p: &Value, op: Op) -> Result<ShapeOpsArgs> {
+    Ok(ShapeOpsArgs { drop_pictures: optional_bool(p, "drop_pictures", op.id())?.unwrap_or(false), ..ShapeOpsArgs::default() })
+}
+
 fn union(s: &mut Session, p: &Value) -> Result<Value> {
-    operate(s, p, Op::Union, &ShapeOpsArgs::default())
+    operate(s, p, Op::Union, &dropping(p, Op::Union)?)
 }
 
 fn combine(s: &mut Session, p: &Value) -> Result<Value> {
-    operate(s, p, Op::Combine, &ShapeOpsArgs::default())
+    operate(s, p, Op::Combine, &dropping(p, Op::Combine)?)
 }
 
 fn fragment(s: &mut Session, p: &Value) -> Result<Value> {
-    operate(s, p, Op::Fragment, &ShapeOpsArgs::default())
+    operate(s, p, Op::Fragment, &dropping(p, Op::Fragment)?)
 }
 
 fn intersect(s: &mut Session, p: &Value) -> Result<Value> {
-    operate(s, p, Op::Intersect, &ShapeOpsArgs::default())
+    operate(s, p, Op::Intersect, &dropping(p, Op::Intersect)?)
 }
 
 fn subtract(s: &mut Session, p: &Value) -> Result<Value> {
-    operate(s, p, Op::Subtract, &ShapeOpsArgs::default())
+    operate(s, p, Op::Subtract, &dropping(p, Op::Subtract)?)
 }
 
 fn join(s: &mut Session, p: &Value) -> Result<Value> {
-    operate(s, p, Op::Join, &ShapeOpsArgs::default())
+    operate(s, p, Op::Join, &dropping(p, Op::Join)?)
 }
 
 fn trim(s: &mut Session, p: &Value) -> Result<Value> {
-    operate(s, p, Op::Trim, &ShapeOpsArgs::default())
+    operate(s, p, Op::Trim, &dropping(p, Op::Trim)?)
 }
 
 /// `shape.offset {ids, distance}`: the distance is required, in the cells' own units, and checked by the operation (above 0, finite, at least

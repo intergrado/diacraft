@@ -1,5 +1,7 @@
 //! Where the dialog looks.
 
+use diacraft_i18n::n_;
+
 /// Where the dialog looks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Scope {
@@ -26,9 +28,9 @@ impl Scope {
 
     pub(super) const fn caption(self) -> &'static str {
         match self {
-            Scope::Selection => "Selection",
-            Scope::Page => "Current page",
-            Scope::All => "All pages",
+            Scope::Selection => n_!("Selection"),
+            Scope::Page => n_!("Current page"),
+            Scope::All => n_!("All pages"),
         }
     }
 }

@@ -9,6 +9,7 @@ fn the_selections_model_counts_its_own_four_elements_toward_the_caps() {
             parent: "1".to_owned(),
             label: String::new(),
             style: Vec::new(),
+            settings: Vec::new(),
             link: None,
             shape: Shape::Vertex { x: 0.0, y: 0.0, width: 1.0, height: 1.0 },
         },

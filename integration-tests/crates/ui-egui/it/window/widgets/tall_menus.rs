@@ -88,9 +88,10 @@ fn wheel(w: &mut Window, at: Pos2, by: f32) {
     }
 }
 
-/// The room a menu's row has in the open menu: inside the menu's own rectangle, less the frame, and so in the window as well.
+/// The room a menu's row has in the open menu: inside the menu's own rectangle, less the frame, and so in the window as well, and under no arrow strip.
 fn on_the_screen(w: &Window, row: Rect) -> bool {
-    popups(w).iter().any(|menu| menu.shrink(3.0).contains_rect(row)) && window_rect(w).contains_rect(row)
+    let under_a_strip = elements_named(w, "menuStrip.").iter().any(|(_, strip, _)| strip.intersects(row.shrink(1.0)));
+    popups(w).iter().any(|menu| menu.shrink(3.0).contains_rect(row)) && window_rect(w).contains_rect(row) && !under_a_strip
 }
 
 /// Brings the row the last frame drew under `name` whole onto the screen by turning the wheel over its menu: a menu taller than the window scrolls. → the row's place, or `None` when the
@@ -103,7 +104,7 @@ pub fn bring_into_view(w: &mut Window, name: &str) -> Option<Rect> {
         }
         // The menu the row is in is the one whose width holds the row's middle: the wheel over it moves the rows under the pointer, down for a row below the menu, up for one above.
         let menu = popups(w).into_iter().find(|menu| menu.x_range().contains(row.center().x))?;
-        wheel(w, menu.center(), if row.bottom() > menu.bottom() { 120.0 } else { -120.0 });
+        wheel(w, menu.center(), if row.center().y > menu.center().y { 120.0 } else { -120.0 });
     }
     None
 }

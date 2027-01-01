@@ -29,6 +29,9 @@ die() {
     exit 1
 }
 
+# The name the messages of the script begin with, for the shared functions of packaging/stencils.sh.
+script=mcp-bundle-check
+
 # The stencil files, and the checks of them that every script that looks at a package shares.
 # shellcheck source=packaging/stencils.sh
 source "$(dirname "$0")/stencils.sh"
@@ -63,7 +66,7 @@ name_version=${name_version%-macos-*}
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/diacraft-mcp-check.XXXXXX")
 # Windows cannot remove a folder that is the current one, so the trap leaves it first.
-trap 'cd / && rm -rf "$work"' EXIT
+trap 'code=$?; cd / || true; remove_folder "$work"; exit "$code"' EXIT
 unpacked=$work/unpacked
 mkdir "$unpacked"
 # On Windows the archive is unpacked by PowerShell, as the workflow's own step unpacks the portable zip: a program of Windows takes the paths of Windows, which `unzip` of Git Bash may not be given.
@@ -87,7 +90,7 @@ for f in manifest.json icon.png $licences; do
     [ -s "$unpacked/$f" ] || die "$f is empty"
 done
 [ -d "$unpacked/server" ] || die "the bundle has no server folder"
-[ "$(head -c 8 "$unpacked/icon.png" | od -An -tx1 | tr -d ' \n')" = "89504e470d0a1a0a" ] || die "icon.png is not a PNG picture"
+[ "$(head -c 8 "$unpacked/icon.png" | PATH="/usr/bin:$PATH" od -An -tx1 | tr -d ' \n')" = "89504e470d0a1a0a" ] || die "icon.png is not a PNG picture"
 for entry in $(ls -A "$unpacked"); do
     case " manifest.json icon.png server $licences " in
     *" $entry "*) ;;

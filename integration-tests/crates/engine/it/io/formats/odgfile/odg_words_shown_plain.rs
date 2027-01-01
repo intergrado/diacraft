@@ -66,11 +66,11 @@ fn the_color_of_the_theme_is_on_the_words_of_a_shape_of_a_style_based_on_the_the
     }
 }
 
-/// **A save that writes words with a format that no `.odg` says names it**, once for the drawing, in a new file and in the file itself: the transparency of a color. DiaCraft reads it back with the same value, and
-/// other programs show the words without it. A transparency of 0 shows as it is, and a save that writes no words names nothing.
+/// **A save that writes words with a format that no `.odg` says names it**, once for the drawing, in a new file and in the file itself: a transparency of a color that is no share from 0 to 1. DiaCraft reads it back with the
+/// same value, and other programs show the words without it. A share is in the markup, a transparency of 0 shows as it is, and a save that writes no words names nothing.
 #[test]
 fn a_format_that_no_odg_says_is_named_by_the_save_that_writes_it() {
-    for (transparency, named) in [("0.25", 1), ("0", 0)] {
+    for (transparency, named) in [("1.5", 1), ("0.25", 0), ("0", 0)] {
         let rows = format!("<Section N=\"Character\"><Row IX=\"0\"><Cell N=\"ColorTrans\" V=\"{transparency}\"/></Row></Section>");
         let text = format!("{rows}<Text><cp IX=\"0\"/>Hello</Text>");
         let dir = Dir::new();
@@ -91,5 +91,54 @@ fn a_format_that_no_odg_says_is_named_by_the_save_that_writes_it() {
         }
         run(&mut s, "shape.format", json!({ "ids": [1], "line": "#ff0000" }));
         assert_eq!(warned(&save(&mut s, &dir, None)), 0, "{transparency}: no words are written");
+    }
+}
+
+/// **Words that are hidden are shown by no program**, so a save names no format of theirs: in a new file, and in the file itself. (The shape at 5 inches says "Own", and has both the cell that hides
+/// and the format.) The same words are named where they are shown.
+#[test]
+fn a_format_of_hidden_words_is_not_named() {
+    let rows = "<Section N=\"Character\"><Row IX=\"0\"><Cell N=\"ColorTrans\" V=\"1.5\"/></Row></Section><Text><cp IX=\"0\"/>Own</Text>";
+    let hidden = ("<Cell N=\"PinX\" V=\"5\"", "<Cell N=\"HideText\" V=\"1\"/><Cell N=\"PinX\" V=\"5\"");
+    for (changes, named) in [(vec![hidden, ("<Text>Own</Text>", rows)], 0), (vec![("<Text>Own</Text>", rows)], 1)] {
+        let dir = Dir::new();
+        let mut s = of_another_vsdx(&dir, &changes);
+        assert_eq!(warned(&save_as(&mut s, &dir, "0.odg")), named, "a new file");
+        let mut s = opened(&dir.path("0.odg"));
+        run(&mut s, "text.format", json!({ "ids": [2], "italic": true }));
+        assert_eq!(warned(&save(&mut s, &dir, None)), named, "the file itself");
+    }
+}
+
+/// **A theme that is taken away leaves no face of it on the words** of a part of a text formatted alone, whose row holds the word for the theme's face: without a theme the word stands for no face, and DiaCraft shows
+/// its own. The markup names none then, in a shape of the style `Theme` and in one of a style based on it, and an undo brings the face back. (The markup kept the old face, and other programs showed it.)
+#[test]
+fn a_theme_that_is_taken_away_leaves_no_face_of_it_on_the_words() {
+    for (of_normal, as_new) in [(false, false), (false, true), (true, false), (true, true)] {
+        let what = format!("a style based on the theme's: {of_normal}, each save a new file: {as_new}");
+        let dir = Dir::new();
+        let mut s = normal_shape(&dir, "");
+        if !of_normal {
+            s = opened(&dir.path("made.vsdx"));
+        }
+        run(&mut s, "shape.set_text", json!({ "page": 1, "id": 1, "text": "Hello words" }));
+        run(&mut s, "text.format", json!({ "ids": [1], "start": 0, "end": 5, "underline": true }));
+        let face = format!("style:font-name=\"{}\"", shown(&mut s)[0]["font"].as_str().unwrap());
+        save_as(&mut s, &dir, "0.odg");
+        assert!(content_of(&dir.read("0.odg")).contains(&face), "{what}: {face}");
+        let mut s = opened(&dir.path("0.odg"));
+        let rows = |s: &Session| shapes(s.document().unwrap())[0].sheet.sections.iter().find(|section| section.name.as_str() == "Character").cloned();
+        let was = rows(&s);
+        for (at, (command, params, names)) in
+            [("theme.apply", json!({ "theme": "none" }), false), ("edit.undo", json!({}), true)].into_iter().enumerate()
+        {
+            run(&mut s, command, params);
+            let name = if as_new { format!("{}.odg", at + 1) } else { "0.odg".to_owned() };
+            save(&mut s, &dir, as_new.then_some(name.as_str()));
+            assert_eq!(content_of(&dir.read(&name)).contains(&face), names, "{what}: {command}: {face}");
+            let mut back = opened(&dir.path(&name));
+            assert_eq!(rows(&back), was, "{what}: {command}: the word for the theme's face comes back");
+            assert_eq!(shown(&mut back)[0]["font"], shown(&mut s)[0]["font"], "{what}: {command}");
+        }
     }
 }

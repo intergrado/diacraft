@@ -10,48 +10,57 @@
 //! and the view takes paper inches to pixels.
 
 mod cast;
+pub(crate) mod choice;
 mod counts;
 mod flips;
+mod members_alone;
+mod off_view;
+mod page_now;
+mod paper;
+mod shadow;
 mod shape_ctx;
+mod tiles;
 mod work_meter;
 
-use cast::Cast;
 pub(crate) use counts::Counts;
 pub(crate) use flips::Flips;
 pub(crate) use shape_ctx::ShapeCtx;
 pub(crate) use work_meter::WorkMeter;
 
 use std::borrow::Cow;
+use std::num::NonZeroUsize;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::time::Duration;
 
 use diacraft_color::Rgba;
 use diacraft_doc::{Member, Owner, Shape, ShapeList, ShapeRef, ShapeType, SheetRef};
 use diacraft_fonts::FontDb;
+use diacraft_geom::corners;
 use diacraft_geom::{combined_fill, finite_or_zero, kurbo::Size};
-use kurbo::{Affine, BezPath, ParamCurveArclen, Rect, Shape as _};
+use kurbo::{Affine, BezPath, Rect};
 
 use crate::cells::geometry::{self, ShapeGeometry};
-use crate::cells::layers::{LayerTable, Verdict, members_of};
+use crate::cells::layers::{LayerRule, LayerTable, Verdict, members_of};
 use crate::cells::read::{Cx, sheet_of};
-use crate::cells::style::{EffectsLook, FillLook, GradientSpec, LineLook, Looks, SHADOW_BLUR_DEVIATIONS, ShadowKind, ShadowLook};
+use crate::cells::style::{EffectsLook, FillLook, GradientSpec, LineLook, Looks, ShadowKind, ShadowLook};
 use crate::frames::clock::Clock;
 use crate::frames::limits::{
-    Cancel, DRAWN_PIXELS_PER_WORK, Limits, MAX_BLUR_PIXELS_PER_FRAME, MAX_BLUR_SPREAD_PX, MAX_BLURS_PER_FRAME, MAX_PATTERN_COPIES,
-    MAX_PATTERN_PIECES, MAX_PATTERN_PIECES_PER_FRAME, MAX_STROKE_PX, RECT_GRADIENT_BANDS, WORK_PER_DASH, WORK_PER_DRAWN_SHAPE, WORK_PER_END_FILL,
-    WORK_PER_END_ROW, WORK_PER_LAYER_ROW, WORK_PER_MARK, WORK_PER_PATTERN_COPY, WORK_PER_SHAPE,
+    Cancel, DRAWN_PIXELS_PER_WORK, Limits, MAX_STROKE_PX, RECT_GRADIENT_BANDS, WORK_PER_DRAWN_SHAPE, WORK_PER_END_FILL, WORK_PER_END_ROW,
+    WORK_PER_LAYER_ROW, WORK_PER_MARK, WORK_PER_SHAPE,
 };
 use crate::frames::par::{PUBLISH_STEPS, share::Tally};
 use crate::frames::skips::SkipKind;
+use crate::frames::view;
 use crate::lettering::text::{Caches, TextBlock};
 use crate::painting::effects::three_d::{self, Around, FrontArt, TextMove};
 use crate::painting::effects::{Mirrored, Silhouette, Sketch, Taken, Wanted, box_on_page, reach_margin, visible_part};
-use crate::painting::fill::custom_pattern::{self, Tile, Tiling, Why};
+use crate::painting::fill::custom_pattern::Why;
 use crate::painting::fill::gradient::{self, GradFill};
-use crate::painting::line::corners;
 use crate::painting::line::custom_end::{self, Refusal, Sizing};
 use crate::painting::line::dash;
 use crate::painting::line::ends;
+use crate::painting::line::line_paint::LinePaint;
+use crate::painting::line::shaft::Shaft;
 use crate::painting::target::{Paint, Refused, ShapeLabel, Target};
 
 /// The deepest group the walk enters: `diacraft_doc::MAX_SHAPE_DEPTH`, the limit the document itself holds shapes to.
@@ -123,17 +132,15 @@ pub(crate) struct Frame<'f, 'a, 'c, T: Target> {
     pub cancel: Option<Cancel>,
     /// Set when `cancel` ended the frame's drawing.
     cancelled: bool,
-    /// The walk is a print's: a shape with `NonPrinting` 1 is left off with its members, and a layer's `Print` counts and its `Visible` does
-    /// not (`print.rs`).
-    pub print: bool,
+    /// Which layers show a shape, and whether what does not print is left out ([`crate::Renderer::set_layer_rule`]).
+    pub layer_rule: LayerRule,
     pub(crate) snap_strokes: bool,
     /// Whether any shape's text is drawn ([`crate::Renderer::set_words`]).
     pub words: bool,
     /// Starts a transparent foreground at the omitted label's place in the serial raster walk.
     pub(crate) split_at_text: Option<TextSplit<'f, T>>,
-    /// A print of a selection (`print.rs`, `Sheet::shapes`): the top shapes of the page (by `ID`, sorted) the walk draws, each with what is in
-    /// it; the page's other top shapes are not entered. `None`: all of them.
-    pub only: Option<std::sync::Arc<[u32]>>,
+    /// The top shapes of the page being walked that are entered: all of them, unless the caller chose.
+    pub choice: choice::Choice,
     /// This is a share of a parallel walk (`share.rs`): it has the cache and the counters of its own, so what depends on the shapes before it
     /// (a picture, which the frame's one forced decode and the kept pictures serve in order) is not done here. A share that meets such a shape sets
     /// [`Frame::bailed`] and stops, and the whole walk is done again on one thread.
@@ -145,8 +152,8 @@ pub(crate) struct Frame<'f, 'a, 'c, T: Target> {
     /// What the share has added to the tally so far, and how many steps ago it did.
     published: Counts,
     since_publish: u32,
-    /// The scale of the page being walked (paper inches to a drawing unit): what a pattern that scales with the page is sized by (`custom_pattern.rs`).
-    page_scale_now: f64,
+    /// The page being walked.
+    pub(crate) page_now: page_now::PageNow,
     /// The rows of the copies of pattern tiles and custom line ends drawn so far ([`MAX_PATTERN_PIECES_PER_FRAME`]).
     pattern_pieces: usize,
 }
@@ -175,24 +182,20 @@ struct EndChoice {
     custom: Option<ends::CustomEnd>,
 }
 
-/// What a copy of a pattern's tile is painted with: its shapes' own colours under an alpha (a fill pattern), or the line's paint at the line's width.
-enum Ink<'p> {
-    Own(u8),
-    Line(&'p Paint, f64),
-}
-
-/// The fill ring and the stroke path of a shape, in its own frame, and whether the fill is by the odd-crossings rule (else the winding rule).
+/// The fill ring and the stroke path of a shape, in its own frame, whether the fill is by the odd-crossings rule (else the winding rule), and the light on the face of a deep shape seen face on.
 struct Paths {
     fill: BezPath,
     stroke: BezPath,
     even_odd: bool,
+    light: Option<crate::painting::effects::bevel::Light>,
 }
 
 /// The outlines of a fill in the shape's frame: the true one, whose box lays a gradient and places a pattern, and the one a sketch paints in its place
 /// where there is one.
-type Outlines<'a> = (&'a BezPath, Option<&'a BezPath>);
+pub(crate) type Outlines<'a> = (&'a BezPath, Option<&'a BezPath>);
 type Painted<'a> = (&'a FillLook, Option<&'a LineLook>);
 type Who<'a> = &'a dyn Fn() -> String;
+type Tipped<'a> = (&'a BezPath, Option<ends::Tips>);
 
 impl<'f, 'a, 'c, T: Target> Frame<'f, 'a, 'c, T> {
     pub(crate) fn new(cx: &'f Cx<'a, 'c>, canvas: &'f mut T, fonts: &'f FontDb, caches: &'f mut Caches, limits: Limits) -> Self {
@@ -223,17 +226,17 @@ impl<'f, 'a, 'c, T: Target> Frame<'f, 'a, 'c, T> {
             stopped: false,
             cancel: None,
             cancelled: false,
-            print: false,
+            layer_rule: LayerRule::Visible,
             snap_strokes: true,
             words: true,
             split_at_text: None,
-            only: None,
+            choice: choice::Choice::All,
             speculative: false,
             bailed: false,
             tally: None,
             published: Counts::default(),
             since_publish: 0,
-            page_scale_now: 1.0,
+            page_now: page_now::PageNow::default(),
             pattern_pieces: 0,
         }
     }
@@ -280,28 +283,9 @@ impl<'f, 'a, 'c, T: Target> Frame<'f, 'a, 'c, T> {
         self.canvas.min_stroke() / self.px_per_inch.max(1.0e-9)
     }
 
-    /// `PageScale` over `DrawingScale`, each read as 1 when missing, zero, negative or not a number.
+    /// [`view::page_scale`] of the page.
     pub(crate) fn page_scale(&self, page: &SheetRef) -> f64 {
-        let positive = |name: &str| {
-            let n = self.cx.num(page, name);
-            if n.is_finite() && n > 0.0 { n } else { 1.0 }
-        };
-        let s = positive("PageScale") / positive("DrawingScale");
-        if s.is_finite() && s > 0.0 { s } else { 1.0 }
-    }
-
-    /// The paper of a page: its rectangle in paper inches filled with `color` (`PageWidth` and `PageHeight` are in drawing units).
-    pub(crate) fn paper(&mut self, page_id: u32, color: Rgba) {
-        let sheet = SheetRef::Page(page_id);
-        let s = self.page_scale(&sheet);
-        let (w, h) = (self.cx.num(&sheet, "PageWidth") * s, self.cx.num(&sheet, "PageHeight") * s);
-        if !(w.is_finite() && h.is_finite() && w > 0.0 && h > 0.0) {
-            return;
-        }
-        let path = Rect::new(0.0, 0.0, w, h).to_path(0.1);
-        if let Ok(true) = self.canvas.check(&path, 0.0) {
-            self.canvas.fill(&path, &Paint::Solid(color), false);
-        }
+        view::page_scale(self.cx, page)
     }
 
     /// What the frame has left of its time, for work that is done between two looks at the clock (a metafile's bitmaps are decoded in one
@@ -433,8 +417,7 @@ impl<'f, 'a, 'c, T: Target> Frame<'f, 'a, 'c, T> {
     fn page_ctx(&mut self, page_id: u32) -> PageCtx {
         let sheet = SheetRef::Page(page_id);
         crate::fault::strike_page(self.cx);
-        let scale = self.page_scale(&sheet);
-        self.page_scale_now = scale;
+        let scale = self.begin_page(page_id);
         let rows = LayerTable::rows_at(self.cx, &sheet);
         let layers = if self.charge(rows.saturating_mul(WORK_PER_LAYER_ROW), &|| format!("the layers of page {page_id}")) {
             LayerTable::read(self.cx, &sheet)
@@ -447,13 +430,7 @@ impl<'f, 'a, 'c, T: Target> Frame<'f, 'a, 'c, T> {
     /// The places of the shapes to visit, in the page's order, and how many past the room are left out. A print of a selection takes the selected shapes of the whole range, so that the count holds the shapes it draws and not the ones it passes by.
     fn places_to_visit(&self, top: &ShapeList, range: std::ops::Range<usize>) -> Vec<usize> {
         let room = self.limits.max_shapes.saturating_sub(self.drawn);
-        let (places, past): (Vec<usize>, usize) = match &self.only {
-            None => (range.clone().take(room).collect(), range.len().saturating_sub(room)),
-            Some(only) => {
-                let mut selected = range.filter(|&i| top.get(i).is_some_and(|shape| only.binary_search(&shape.id).is_ok()));
-                (selected.by_ref().take(room).collect(), selected.count())
-            }
-        };
+        let (places, past) = self.choice.places(top, range, room);
         if past > 0 {
             self.cx.note_n(SkipKind::ShapeLimit, past, || "shapes of the page past the count a frame draws".to_owned());
         }
@@ -549,7 +526,7 @@ impl<'f, 'a, 'c, T: Target> Frame<'f, 'a, 'c, T> {
         let affine = parent * local_transform(cx, &sheet);
         // What the members see above them: the flips above this shape, and this shape's own.
         let members_flips = flips.then(Flips::of(cx, &sheet));
-        let verdict = if ctx.layers.is_empty() { Verdict::PLAIN } else { ctx.layers.verdict(&members_of(cx, &sheet), self.print) };
+        let verdict = if ctx.layers.is_empty() { Verdict::PLAIN } else { ctx.layers.verdict(&members_of(cx, &sheet), self.layer_rule) };
         let mode = cx.num_or(&sheet, "DisplayMode", 2.0);
         let (members, members_ok) = self.members_to_queue(shape, &at, stack.len(), depth);
         let own = || Work::Draw { at: at.clone(), affine, flips, depth, verdict };
@@ -559,7 +536,7 @@ impl<'f, 'a, 'c, T: Target> Frame<'f, 'a, 'c, T> {
         stack.extend(label.as_ref().map(|_| Work::Close));
         let painted = crate::cells::own_drawing::OwnDrawing::of(mode);
         let (draw_behind, draw_in_front) = painted.behind_and_in_front();
-        stack.extend(draw_in_front.then(&own));
+        stack.extend(draw_in_front.then(own));
         if members_ok {
             for member in members.into_iter().rev() {
                 let (Member::Local(child) | Member::Omitted(child)) = member;
@@ -584,8 +561,8 @@ impl<'f, 'a, 'c, T: Target> Frame<'f, 'a, 'c, T> {
         if shape.master.is_some() && cx.res.master_step(at).is_err() {
             cx.note(SkipKind::DanglingLink, || format!("shape {}: a master that is not there", shape.id));
         }
-        // A print leaves a non-printing shape off with everything in it.
-        self.print && cx.flag(sheet, "NonPrinting", false)
+        // A print, a PDF and a picture of pixels leave a non-printing shape off with everything in it.
+        self.layer_rule.leaves_out_non_printing() && cx.flag(sheet, "NonPrinting", false)
     }
     /// Members: only where there can be some (a group, a shape with a master or standing for a shape of one).
     /// The room cap and the depth rule, with what they leave out noted.
@@ -619,11 +596,22 @@ impl<'f, 'a, 'c, T: Target> Frame<'f, 'a, 'c, T> {
         Some(ShapeLabel { title: alt.title.text, description: alt.description.text, name, page, id: shape.id })
     }
 
-    /// Draws one shape's own geometry and text.
+    /// Draws one shape's own geometry and text. A shape that only its layer hides is drawn apart, for a target that writes such shapes.
     fn draw_shape(&mut self, page: &PageCtx, at: &ShapeRef, affine: Affine, flips: Flips, depth: usize, verdict: &Verdict) {
-        if !verdict.drawn {
+        let hidden = !verdict.drawn;
+        if hidden && (self.layer_rule != LayerRule::Visible || !self.canvas.wants_hidden()) {
             return;
         }
+        if hidden {
+            self.canvas.begin_hidden(off_view::paper_of(self.cx, &page.sheet, page.scale));
+        }
+        self.draw_own(page, at, affine, flips, depth, verdict);
+        if hidden {
+            self.canvas.end_hidden();
+        }
+    }
+
+    fn draw_own(&mut self, page: &PageCtx, at: &ShapeRef, affine: Affine, flips: Flips, depth: usize, verdict: &Verdict) {
         let cx = self.cx;
         let Some(shape) = cx.res.shape(at) else {
             return;
@@ -634,10 +622,10 @@ impl<'f, 'a, 'c, T: Target> Frame<'f, 'a, 'c, T> {
         let sheet = sheet_of(at);
         let (width, height) = (cx.num(&sheet, "Width"), cx.num(&sheet, "Height"));
         let to_paper = Affine::scale(page.scale) * affine;
-        if self.is_off_view(to_paper, width, height, 0.0) {
+        if off_view::is_off_view(self.canvas, to_paper, width, height, 0.0) {
             // A 3-D turn can bring a shape whose frame is far off the view into it: the area looked at grows to what the solid can reach.
             let reach = three_d::reach(cx, &sheet, to_paper, Rect::new(0.0, 0.0, width, height).abs());
-            if reach <= 0.0 || self.is_off_view(to_paper, width, height, reach) {
+            if reach <= 0.0 || off_view::is_off_view(self.canvas, to_paper, width, height, reach) {
                 return;
             }
         }
@@ -671,23 +659,6 @@ impl<'f, 'a, 'c, T: Target> Frame<'f, 'a, 'c, T> {
         }
     }
 
-    /// Whether a shape's frame, with a margin, is wholly outside the view (a shortcut before building its geometry; paths that leave their
-    /// frame by more than the margin are not drawn when the frame is off the view, which is rare). `further` widens the margin, in paper
-    /// inches.
-    fn is_off_view(&self, to_paper: Affine, width: f64, height: f64, further: f64) -> bool {
-        let frame = Rect::new(0.0, 0.0, width, height).abs();
-        let margin_paper = further + 3.0 + 3.0 * (width.abs().max(height.abs()) * to_paper.determinant().abs().sqrt());
-        let det = to_paper.determinant().abs().sqrt().max(1.0e-12);
-        let m = (margin_paper / det).min(1.0e12);
-        let px = self.canvas.to_px().transform_rect_bbox(to_paper.transform_rect_bbox(frame.inflate(m, m)));
-        if !(px.x0.is_finite() && px.y0.is_finite() && px.x1.is_finite() && px.y1.is_finite()) {
-            // Not drawable: let `check` report it where the paths are.
-            return false;
-        }
-        let view = self.canvas.pixel_rect();
-        px.x1 < view.x0 || px.x0 > view.x1 || px.y1 < view.y0 || px.y0 > view.y1
-    }
-
     /// Draws a shape's geometry and picture with its effects, from the back: reflection, shadow, glow, then the fill, the picture, the
     /// inner shadow and the line, under the soft edges. `text` is the shape's block, laid out when a reflection is to copy it. Gives how a 3-D
     /// turn of the shape places its text, for a shape that is turned.
@@ -699,8 +670,10 @@ impl<'f, 'a, 'c, T: Target> Frame<'f, 'a, 'c, T> {
         text: Option<&TextBlock>,
         who: &dyn Fn() -> String,
     ) -> Option<TextMove> {
-        let (fill, line, paths) = self.shape_paths(sc, geom, who);
-        let sketch = self.sketch_for(sc, effects, (&fill, line.as_ref()), &paths, who);
+        let (fill, line, paths) = self.shape_paths(sc, geom, effects, who);
+        self.note_undrawn_effects(effects, who);
+        let painted = ((&fill, line.as_ref()), (&paths.fill, &paths.stroke));
+        let sketch = effects.sketch.then(|| self.sketch_of(sc, (sc.page.scale, geom), painted, who)).flatten();
         let (inner, behind) = self.shadows_of(sc, geom, effects);
         let place = (sc.to_paper, sc.page.scale);
         let glow = effects.glow.as_ref().filter(|_| !effects.sketch);
@@ -725,7 +698,7 @@ impl<'f, 'a, 'c, T: Target> Frame<'f, 'a, 'c, T> {
         // The line is made ready once, before anything is painted. A shape just off the view whose glow or reflection reaches into it keeps its silhouette: the margin is the farthest either reaches.
         let high = reflection.map_or(0.0, |_| box_on_page(self.cx.num(&sc.sheet, "Width"), self.cx.num(&sc.sheet, "Height"), sc.to_paper).height());
         let margin = reach_margin(glow, reflection, high, self.px_per_inch);
-        let prepared = line.as_ref().and_then(|line| self.prepare_line(line, &paths.stroke, place, (margin, 0.0), who));
+        let prepared = line.as_ref().and_then(|line| self.prepare_line(line, &paths.stroke, place, (margin, None), who));
         let drawn_line = line.as_ref().zip(prepared.as_ref());
         let silhouette = self.silhouette(sc, picture, (&fill, &paths.fill), drawn_line, margin);
         if let Some(look) = reflection.filter(|_| wanted.reflection) {
@@ -739,6 +712,7 @@ impl<'f, 'a, 'c, T: Target> Frame<'f, 'a, 'c, T> {
                 silhouette: &silhouette,
                 soft: soft.filter(|_| wanted.soft),
                 text,
+                light: paths.light,
                 solid: None,
             };
             self.draw_reflection(look, &copy, who);
@@ -751,8 +725,7 @@ impl<'f, 'a, 'c, T: Target> Frame<'f, 'a, 'c, T> {
             self.draw_glow(glow, &silhouette, who);
         }
         let faded = soft.is_some_and(|size| wanted.soft && !silhouette.is_empty() && self.open_soft_edges(size, &silhouette, who) == Taken::Yes);
-        self.draw_fill(&fill, (&paths.fill, None), sc.to_paper, who);
-        self.draw_picture(sc, geom, who);
+        self.draw_flat_face((sc, geom), (&fill, (&paths.fill, None)), paths.light, who);
         // Over the fill and the picture, under the line.
         if let Some(shadow) = inner.as_ref().filter(|_| wanted.inner) {
             self.draw_inner_shadow(shadow, &silhouette, who);
@@ -765,7 +738,7 @@ impl<'f, 'a, 'c, T: Target> Frame<'f, 'a, 'c, T> {
         }
         turned
     }
-    fn shape_paths(&self, sc: &ShapeCtx<'_>, geom: &ShapeGeometry, who: Who<'_>) -> (FillLook, Option<LineLook>, Paths) {
+    fn shape_paths(&self, sc: &ShapeCtx<'_>, geom: &ShapeGeometry, effects: &EffectsLook, who: Who<'_>) -> (FillLook, Option<LineLook>, Paths) {
         let fill = Looks::fill(self.cx, &sc.sheet, sc.layer.as_ref(), who);
         let line = Looks::line(self.cx, &sc.sheet, sc.layer.as_ref(), who);
         let rounding = self.cx.num(&sc.sheet, "Rounding").max(0.0);
@@ -777,13 +750,7 @@ impl<'f, 'a, 'c, T: Target> Frame<'f, 'a, 'c, T> {
         for section in geom.sections.iter().filter(|s| s.flags.paint(false).stroke) {
             stroke_local.extend(rounded(&section.stroke).elements().iter().copied());
         }
-        (fill, line, Paths { fill: fill_local, stroke: stroke_local, even_odd: true })
-    }
-    fn sketch_for(&mut self, sc: &ShapeCtx<'_>, effects: &EffectsLook, look: Painted<'_>, paths: &Paths, who: Who<'_>) -> Option<Sketch> {
-        self.note_undrawn_effects(effects, who);
-        let fills = effects.sketch && !matches!(look.0, FillLook::None) && !paths.fill.is_empty();
-        let strokes = effects.sketch && look.1.is_some_and(|l| l.color.a != 0 || l.gradient.is_some()) && !paths.stroke.is_empty();
-        effects.sketch.then(|| self.sketch_of(sc, sc.page.scale, (fills.then_some(&paths.fill), strokes.then_some(&paths.stroke)), who)).flatten()
+        (fill, line, Paths { fill: fill_local, stroke: stroke_local, even_odd: true, light: effects.turn.flat_light.filter(|_| !effects.sketch) })
     }
     fn shadows_of(&self, sc: &ShapeCtx<'_>, geom: &ShapeGeometry, effects: &EffectsLook) -> (Option<ShadowLook>, Option<ShadowLook>) {
         let shadow = Looks::shadow(self.cx, &sc.sheet, &sc.page.sheet).filter(|shadow| {
@@ -856,20 +823,16 @@ impl<'f, 'a, 'c, T: Target> Frame<'f, 'a, 'c, T> {
         // The shadow of a line with marks at its ends takes the line's shortened shaft and its marks, so that line is made ready before the shadow is drawn. A line with none is made
         // ready where it is painted. A sketch has no shadow, so there is no wobbled path or added weight here.
         let marked = line.filter(|line| behind.is_some() && line.has_ends());
-        let ready = marked.and_then(|line| self.prepare_line(line, &paths.stroke, place, (0.0, 0.0), who));
+        let ready = marked.and_then(|line| self.prepare_line(line, &paths.stroke, place, (0.0, None), who));
         if let Some(shadow) = behind {
             self.draw_shadow(sc, shadow, paths, (fill, line), ready.as_ref(), who);
         }
         let wobbled = sketch.and_then(|s| s.fill.as_ref());
-        self.draw_fill(fill, (&paths.fill, wobbled), sc.to_paper, who);
-        self.draw_picture(sc, geom, who);
+        self.draw_flat_face((sc, geom), (fill, (&paths.fill, wobbled)), paths.light, who);
         let Some(line) = line else { return };
         if marked.is_none() {
-            let (stroke, widen) = match sketch {
-                Some(Sketch { stroke: Some(wobbled), widen, .. }) => (wobbled, *widen),
-                _ => (&paths.stroke, 0.0),
-            };
-            self.draw_line(line, stroke, place, fill, widen, who);
+            let (stroke, sketched) = sketch.and_then(|s| s.stroke.as_ref().map(|wobbled| (wobbled, Some(s)))).unwrap_or((&paths.stroke, None));
+            self.draw_line(line, stroke, place, fill, sketched, who);
         } else if let Some(ready) = &ready {
             self.paint_line(line, ready, place, fill, who);
         }
@@ -940,141 +903,7 @@ impl<'f, 'a, 'c, T: Target> Frame<'f, 'a, 'c, T> {
                     crate::painting::fill::pattern::draw(&mut *self.canvas, *number, *fore, *back, paper);
                 }
             }
-            // A master as the pattern; one that cannot be drawn paints the foreground and says why. One the budget has no room for draws nothing.
-            FillLook::Custom { used, fore } => match self.custom_fill(used.as_ref(), *fore, outlines, paper, to_paper, who) {
-                Ok(()) | Err(Why::Budget) => {}
-                Err(why) => {
-                    self.cx.note(SkipKind::CustomPattern, || format!("{}: fill pattern 254 painted plain: {}", who(), why.words()));
-                    self.canvas.fill(paper, &Paint::Solid(*fore), true);
-                }
-            },
-        }
-    }
-
-    /// The master `used` names, built and charged as work, for a pattern of the kind `kind` reads from its flags (`custom_pattern.rs`).
-    fn pattern_tile<M>(
-        &mut self,
-        used: Option<&std::sync::Arc<str>>,
-        kind: fn(u32) -> Option<M>,
-        who: &dyn Fn() -> String,
-    ) -> Result<(Tile, M), Why> {
-        let cx = self.cx;
-        let master = custom_pattern::find(cx.doc, used)?;
-        let mode = kind(master.pattern_flags.unwrap_or(0)).ok_or(Why::NotThatKind)?;
-        let counted = custom_pattern::count(cx, master)?;
-        let units =
-            (counted.shapes as u64).saturating_mul(WORK_PER_DRAWN_SHAPE).saturating_add((counted.rows as u64).saturating_mul(WORK_PER_END_ROW));
-        if !self.charge(units, who) {
-            return Err(Why::Budget);
-        }
-        let tile = custom_pattern::build(cx, master, self.limits.max_rows.saturating_sub(self.rows))?;
-        self.rows = self.rows.saturating_add(tile.rows);
-        Ok((tile, mode))
-    }
-
-    /// Charges `copies` copies of a master of `rows_each` rows before they are drawn, within the copies and the rows a shape draws and the frame's count of them.
-    fn charge_copies(&mut self, rows_each: usize, copies: usize, who: &dyn Fn() -> String) -> Result<(), Why> {
-        let pieces = copies.saturating_mul(rows_each);
-        let past = copies > MAX_PATTERN_COPIES || pieces > MAX_PATTERN_PIECES;
-        if past || self.pattern_pieces.saturating_add(pieces) > MAX_PATTERN_PIECES_PER_FRAME {
-            return Err(Why::TooMany);
-        }
-        let units = (copies as u64).saturating_mul(WORK_PER_PATTERN_COPY).saturating_add((pieces as u64).saturating_mul(WORK_PER_END_ROW));
-        if !self.charge(units, who) {
-            return Err(Why::Budget);
-        }
-        self.pattern_pieces = self.pattern_pieces.saturating_add(pieces);
-        Ok(())
-    }
-
-    /// A fill whose pattern is a master: the copies of its tile that cover the fill (`outlines`, in the shape's frame, which `to_paper` takes to paper inches), clipped to `paper`,
-    /// each shape in its own colours under the foreground's transparency.
-    fn custom_fill(
-        &mut self,
-        used: Option<&std::sync::Arc<str>>,
-        fore: Rgba,
-        (local, wobbled): Outlines<'_>,
-        paper: &BezPath,
-        to_paper: Affine,
-        who: &dyn Fn() -> String,
-    ) -> Result<(), Why> {
-        let (tile, mode) = self.pattern_tile(used, custom_pattern::fill_mode, who)?;
-        // The part of the shape's frame the target shows: only the copies there are drawn.
-        let view = self.canvas.paper_view().filter(|_| to_paper.determinant().abs() > 1.0e-18).map(|v| to_paper.inverse().transform_rect_bbox(v));
-        // One centred or stretched copy is placed by the true path's box. Repeated copies are laid from the shape's origin whatever the box, and have to reach as far as a sketch's outline does.
-        let laid = match (mode.0, wobbled) {
-            (Tiling::Repeat, Some(wobbled)) => wobbled,
-            _ => local,
-        };
-        let copies = tile.fill_copies(mode, self.page_scale_now, laid.control_box(), view)?;
-        self.charge_copies(tile.rows_each(), copies.len(), who)?;
-        self.canvas.push_clip(paper);
-        for copy in &copies {
-            self.draw_tile(&tile, to_paper * *copy, &Ink::Own(fore.a), who);
-        }
-        self.canvas.pop_clip();
-        Ok(())
-    }
-
-    /// A line whose pattern is a master: copies of its tile along `shaft` (paper inches), in the line's paint and as wide as the line.
-    fn custom_line(&mut self, line: &LineLook, shaft: &BezPath, page_scale: f64, ink: &Ink<'_>, who: &dyn Fn() -> String) -> Result<(), Why> {
-        let (tile, mode) = self.pattern_tile(line.pattern_use.as_ref(), custom_pattern::line_mode, who)?;
-        // As true as a quarter of a pixel of the target, and never finer than a ten-thousandth of an inch.
-        let tolerance = (0.25 / self.px_per_inch.max(1.0e-9)).max(1.0e-4);
-        let copies = tile.line_copies(mode, page_scale, shaft, tolerance)?;
-        self.charge_copies(tile.rows_each(), copies.len(), who)?;
-        for (place, cut) in copies {
-            let clipped = match cut {
-                Some(rect) => {
-                    let clip = place * rect.to_path(0.1);
-                    if !matches!(self.canvas.check(&clip, 0.0), Ok(true)) {
-                        continue;
-                    }
-                    self.canvas.push_clip(&clip);
-                    true
-                }
-                None => false,
-            };
-            self.draw_tile(&tile, place, ink, who);
-            if clipped {
-                self.canvas.pop_clip();
-            }
-        }
-        Ok(())
-    }
-
-    /// One copy of a tile, placed on paper by `place`: each shape's fill and outline, in the paint `ink` says.
-    fn draw_tile(&mut self, tile: &Tile, place: Affine, ink: &Ink<'_>, who: &dyn Fn() -> String) {
-        let ppi = self.px_per_inch.max(1.0e-9);
-        for part in &tile.parts {
-            let (fill, stroke, width) = match ink {
-                Ink::Own(alpha) => {
-                    let tint = |c: Rgba| Paint::Solid(Rgba { a: u8::try_from(u16::from(c.a) * u16::from(*alpha) / 255).unwrap_or(u8::MAX), ..c });
-                    (part.fill_colour.map(tint), part.stroke_colour.map(tint), dash::Widths::of(part.weight, self.hairline()).drawn)
-                }
-                Ink::Line(paint, width) => (part.fill_colour.map(|_| (*paint).clone()), part.stroke_colour.map(|_| (*paint).clone()), *width),
-            };
-            if let Some(paint) = fill.filter(|_| !part.fill.is_empty()) {
-                let path = place * part.fill.clone();
-                match self.canvas.check(&path, 0.0) {
-                    Ok(true) => self.canvas.fill(&path, &paint, true),
-                    Ok(false) => {}
-                    Err(Refused::OutOfRange) => self.cx.note(SkipKind::OutOfRange, || format!("{}: a copy of a pattern's tile", who())),
-                }
-            }
-            if let Some(paint) = stroke.filter(|_| !part.stroke.is_empty()) {
-                let width = width.min(MAX_STROKE_PX / ppi);
-                let path = place * part.stroke.clone();
-                match self.canvas.check(&path, width * ppi) {
-                    Ok(true) => {
-                        let (cap, join) = dash::cap_and_join(part.cap);
-                        let pen = kurbo::Stroke::new(width).with_caps(cap).with_join(join).with_miter_limit(dash::MITRE_LIMIT);
-                        self.canvas.stroke(&path, &pen, &paint);
-                    }
-                    Ok(false) => {}
-                    Err(Refused::OutOfRange) => self.cx.note(SkipKind::OutOfRange, || format!("{}: a copy of a pattern's tile", who())),
-                }
-            }
+            FillLook::Custom { used, fore, back } => self.paint_custom(used.as_ref(), (*fore, *back), outlines, paper, to_paper, who),
         }
     }
 
@@ -1124,51 +953,41 @@ impl<'f, 'a, 'c, T: Target> Frame<'f, 'a, 'c, T> {
         match gradient::build(spec, frame_box, frame_to_paper) {
             GradFill::Flat(color) => self.canvas.fill(paper, &Paint::Solid(color), true),
             GradFill::Paint { paint, paint_transform } => self.canvas.fill_with_paint_transform(paper, &paint, true, paint_transform),
+            // A sketch's outline passes the true box here and there: the outermost rectangle reaches as far as it does.
             GradFill::Bands { rects, unit_to_paper } => {
-                self.canvas.push_clip(paper);
-                // A sketch's outline passes the true box here and there: the outermost rectangle reaches as far as it does.
-                let reach = (wobbled.is_some() && unit_to_paper.determinant().abs() > 1.0e-18)
-                    .then(|| unit_to_paper.inverse().transform_rect_bbox(paper.control_box()));
-                for (i, (rect, color)) in rects.into_iter().enumerate() {
-                    let rect = match reach {
-                        Some(reach) if i == 0 => rect.union(reach),
-                        _ => rect,
-                    };
-                    let band = unit_to_paper * rect.to_path(0.1);
-                    self.canvas.fill(&band, &Paint::Solid(color), false);
-                }
-                self.canvas.pop_clip();
+                let hole = NonZeroUsize::new(1).filter(|_| rects.iter().any(|(_, color)| color.a != u8::MAX));
+                gradient::paint_bands(self.canvas, paper, &rects, unit_to_paper, (wobbled.is_some(), hole));
             }
         }
     }
 
     /// The stroke of a shape's outline, `weight` wide on paper. `place` is the shape's frame to paper inches and the page's scale (paper inches to a drawing inch: what a scaled custom end
-    /// follows). `fill` is the shape's own fill, which the inside of a hollow line end takes. `widen` is what a sketch adds to the width, on paper.
+    /// follows). `fill` is the shape's own fill, which the inside of a hollow line end takes. A `sketch` widens the line and says where its ends are.
     pub(crate) fn draw_line(
         &mut self,
         line: &LineLook,
         local: &BezPath,
         place: (Affine, f64),
         fill: &FillLook,
-        widen: f64,
+        sketch: Option<&Sketch>,
         who: &dyn Fn() -> String,
     ) {
         if line.color.a == 0 && line.gradient.is_none() {
             return;
         }
-        if let Some(ready) = self.prepare_line(line, local, place, (0.0, widen), who) {
+        if let Some(ready) = self.prepare_line(line, local, place, (0.0, sketch), who) {
             self.paint_line(line, &ready, place, fill, who);
         }
     }
 
     /// The stroke of a shape's outline made ready: its path on paper, its widths and the marks of its ends. `None` when there is nothing of it
-    /// within `margin_px` of the view. The stroke is the line's weight and `widen` wide.
+    /// within `margin_px` of the view. The stroke is the line's weight wide, and a `sketch`'s added weight.
     pub(crate) fn prepare_line(
         &mut self,
         line: &LineLook,
         local: &BezPath,
         place: (Affine, f64),
-        (margin_px, widen): (f64, f64),
+        (margin_px, sketch): (f64, Option<&Sketch>),
         who: &dyn Fn() -> String,
     ) -> Option<PreparedLine> {
         let (to_paper, page_scale) = place;
@@ -1177,7 +996,7 @@ impl<'f, 'a, 'c, T: Target> Frame<'f, 'a, 'c, T> {
         }
         let paper_full = to_paper * local.clone();
         let ppi = self.px_per_inch.max(1.0e-9);
-        let asked = line.weight + widen;
+        let asked = line.weight + sketch.map_or(0.0, |s| s.widen);
         let mut weight = asked;
         if weight * ppi > MAX_STROKE_PX {
             weight = MAX_STROKE_PX / ppi;
@@ -1199,7 +1018,8 @@ impl<'f, 'a, 'c, T: Target> Frame<'f, 'a, 'c, T> {
         // Line ends: the shaft is shortened under each mark, and the marks are drawn once, solid, whatever the pattern.
         // A path that was cut to the view has its ends somewhere else, so it has no line ends.
         let wants_ends = line.has_ends() && !clipped;
-        let ends = if wants_ends { self.plan_ends(line, &paper, (end_widths, page_scale), who) } else { None };
+        let tips = sketch.map(|s| s.tips.placed(to_paper));
+        let ends = if wants_ends { self.plan_ends(line, (&paper, tips), (end_widths, page_scale), who) } else { None };
         Some(PreparedLine { paper, weight, widths, end_widths, ends })
     }
 
@@ -1213,101 +1033,83 @@ impl<'f, 'a, 'c, T: Target> Frame<'f, 'a, 'c, T> {
         let PreparedLine { paper, weight, widths, end_widths, ends } = ready;
         let (weight, widths, end_widths) = (*weight, *widths, *end_widths);
         let shaft = ends.as_ref().map_or(paper, |e| &e.shaft);
-        let length = if line.pattern > 1 { path_length(shaft) } else { 0.0 };
-        let plan = match line.dash {
-            Some(style) => dash::plan_style(widths, style, line.cap, length, ppi),
-            None => dash::plan(widths, line.pattern, line.cap, length, ppi),
-        };
         // A compound line is a stroke for each band, along the path offset to the band's side. The dashes of each band and the offset of the path are work, counted
         // before they are done.
-        let bands = dash::bands(line.compound, widths.drawn);
-        let strokes = u64::try_from(bands.len().max(1)).unwrap_or(1);
+        let strokes = Shaft::of(line, widths, shaft, ppi);
+        let Shaft { plan, bands, length } = &strokes;
         // Only the screen centres thin, single-band shafts on pixels. Exports keep the paper coordinates.
         let thin = weight * ppi <= dash::SNAP_MAX_PX + 1.0e-9;
         let snap = self.snap_strokes && thin && bands.is_empty() && self.hairline() > 0.0;
-        let path_work = if snap { dash::snap_work(dash::snap_elements(shaft)) } else { dash::offset_work(shaft, bands.len()) };
-        let work = plan.dashes.saturating_mul(WORK_PER_DASH).saturating_mul(strokes).saturating_add(path_work);
-        if !self.charge(work, who) {
+        let path_work = if snap { dash::snap_work(dash::snap_elements(shaft)) } else { strokes.path_work(shaft) };
+        // A gradient is laid over the box of the line's path. Each piece painted with its rectangles is work of its own.
+        let paint = LinePaint::of(line, paper.control_box(), 0.1 / ppi);
+        let painted = paint.work(shaft, plan.dashes, u64::try_from(bands.len().max(1)).unwrap_or(1), ends.as_ref());
+        if !self.charge(strokes.dash_work().saturating_add(path_work).saturating_add(painted), who) {
             return;
         }
-        // How bands behave with a dash pattern or a line end is where no source says: the bands take the stroke's dashes and the end is drawn once at the line's full size, our rule, and
-        // the frame says so.
+        // How bands behave with a dash pattern or a line end is where no source says it all: the bands take the stroke's dashes, a round cap is one over the whole width, and the end is
+        // drawn once at the line's full size, our rule, and the frame says so.
         if !bands.is_empty() && (plan.dashes > 0 || ends.is_some()) {
             self.cx.note(SkipKind::CompoundApproximate, || format!("{}: compound line {} with a dash pattern or a line end", who(), line.compound));
         }
         if plan.solid_for_count {
             self.cx.note(SkipKind::DashesTooMany, || format!("{}: pattern {} on a path {length:.1} inches long", who(), line.pattern));
         }
-        let paint = match &line.gradient {
-            Some(spec) => match gradient::build(spec, paper.control_box(), Affine::IDENTITY) {
-                GradFill::Paint { paint, .. } => paint,
-                GradFill::Flat(c) => Paint::Solid(c),
-                GradFill::Bands { rects, .. } => Paint::Solid(rects.first().map_or(line.color, |(_, c)| *c)),
-            },
-            None => Paint::Solid(line.color),
-        };
-        // A master as the pattern is drawn in place of the stroke; one that cannot be is a solid line, and the frame says why.
-        let custom = line.pattern == 254
-            && !shaft.is_empty()
-            && match self.custom_line(line, shaft, page_scale, &Ink::Line(&paint, widths.drawn), who) {
-                Ok(()) | Err(Why::Budget) => true,
-                Err(why) => {
-                    self.cx.note(SkipKind::CustomPattern, || format!("{}: line pattern 254 drawn solid: {}", who(), why.words()));
-                    false
-                }
-            };
-        if !shaft.is_empty() && !custom {
-            let snapped = if snap { dash::on_pixel_middles(shaft, self.canvas.to_px()) } else { None };
-            self.stroke_shaft(snapped.as_ref().unwrap_or(shaft), &plan, &bands, &paint);
+        if let Some(spec) = line.gradient.as_ref().filter(|spec| spec.dir >= 8) {
+            self.cx.note(SkipKind::GradientApproximate, || format!("{}: line gradient direction {}", who(), spec.dir));
         }
+        self.paint_shaft(line, shaft, &strokes, &paint, (widths, page_scale, snap), who);
         if let Some(ends) = ends {
             if !ends.fill.is_empty() {
-                self.canvas.fill(&ends.fill, &paint, false);
+                paint.fill(self.canvas, &ends.fill, false);
             }
             if !ends.fill_even_odd.is_empty() {
-                self.canvas.fill(&ends.fill_even_odd, &paint, true);
+                paint.fill(self.canvas, &ends.fill_even_odd, true);
             }
             // The inside of a hollow mark takes the shape's fill, under its outline; the fill is whole whatever the line's pattern (nothing of a mark is dashed).
             for region in &ends.hollow {
                 self.draw_end_fill(fill, region, to_paper, end_widths.drawn * ppi, who);
             }
             if !ends.strokes.is_empty() {
-                self.canvas.stroke(&ends.strokes, &mark_pen(end_widths), &paint);
+                paint.stroke(self.canvas, &ends.strokes, &mark_pen(end_widths));
             }
             self.draw_end_parts(&ends.parts, line, &paint, (end_widths, ppi), who);
+        }
+        if paint.fell_flat() {
+            self.cx.note(SkipKind::GradientApproximate, || format!("{}: a line's rectangular gradient painted in one colour", who()));
         }
     }
 
     /// The shapes of DiaCraft line ends (`custom_end.rs`), one after the other: each filled, then outlined at its own width (no narrower than the target can show), in its own colour
     /// under the line's transparency, or in the line's paint when it keeps none. A layer's colour paints them as the line.
-    fn draw_end_parts(&mut self, parts: &[ends::EndPart], line: &LineLook, paint: &Paint, size: (dash::Widths, f64), who: &dyn Fn() -> String) {
+    fn draw_end_parts(&mut self, parts: &[ends::EndPart], line: &LineLook, paint: &LinePaint, size: (dash::Widths, f64), who: &dyn Fn() -> String) {
         let (widths, ppi) = size;
         for part in parts {
             // The line's transparency over the part's own.
             let tinted = |own: Option<diacraft_color::Rgba>| match own.filter(|_| !line.layered) {
                 Some(c) => {
                     let alpha = u16::from(c.a) * u16::from(line.color.a) / 255;
-                    Paint::Solid(diacraft_color::Rgba { a: u8::try_from(alpha).unwrap_or(u8::MAX), ..c })
+                    Cow::Owned(LinePaint::solid(Rgba { a: u8::try_from(alpha).unwrap_or(u8::MAX), ..c }))
                 }
-                None => paint.clone(),
+                None => Cow::Borrowed(paint),
             };
             if !part.fill.is_empty() {
-                self.canvas.fill(&part.fill, &tinted(part.fill_color), true);
+                tinted(part.fill_color).fill(self.canvas, &part.fill, true);
             }
             if !part.stroke.is_empty() {
-                let (pen, clamped) = self.part_pen(part, widths, ppi);
+                let (pen, clamped) = self.part_pen(part, 1.0, widths, ppi);
                 if clamped {
                     self.cx.note(SkipKind::StrokeClamped, || format!("{}: a line end's outline {} inches", who(), part.width));
                 }
-                self.canvas.stroke(&part.stroke, &pen, &tinted(part.stroke_color));
+                tinted(part.stroke_color).stroke(self.canvas, &part.stroke, &pen);
             }
         }
     }
 
-    /// The pen of the outline of one shape of a DiaCraft line end, and whether its width was held to the widest a stroke is drawn: no narrower than the target can show, and a part of
-    /// no width is drawn as the line's thinnest.
-    fn part_pen(&self, part: &ends::EndPart, widths: dash::Widths, ppi: f64) -> (kurbo::Stroke, bool) {
-        let mut width = part.width.max(self.hairline());
+    /// The pen of the outline of one shape of a DiaCraft line end at `scale` times its size, and whether its width was held to the widest a stroke is drawn: no narrower than the target can
+    /// show, and a part of no width is drawn as the line's thinnest.
+    fn part_pen(&self, part: &ends::EndPart, scale: f64, widths: dash::Widths, ppi: f64) -> (kurbo::Stroke, bool) {
+        let mut width = if part.thinnest { dash::Widths::of(0.0, self.hairline()).drawn } else { (part.width * scale).max(self.hairline()) };
         let clamped = width * ppi > MAX_STROKE_PX;
         if clamped {
             width = MAX_STROKE_PX / ppi;
@@ -1317,53 +1119,51 @@ impl<'f, 'a, 'c, T: Target> Frame<'f, 'a, 'c, T> {
         (kurbo::Stroke::new(width).with_caps(cap).with_join(join).with_miter_limit(dash::MITRE_LIMIT), clamped)
     }
 
-    /// The shaft of a line: one stroke, or for a compound line a stroke for each band along the shaft offset to the band's side, as wide as the band and with the stroke's dashes and cap.
-    fn stroke_shaft(&mut self, shaft: &BezPath, plan: &dash::StrokePlan, bands: &[dash::Band], paint: &Paint) {
-        if bands.is_empty() {
-            self.canvas.stroke(shaft, &plan.stroke, paint);
+    /// The shaft of a line along `path`: one stroke, or for a compound line its bands ([`Shaft::bands_along`]).
+    fn stroke_shaft(&mut self, path: &BezPath, shaft: &Shaft, paint: &LinePaint) {
+        if shaft.bands.is_empty() {
+            paint.stroke(self.canvas, path, &shaft.plan.stroke);
             return;
         }
         // The offset is as true as a tenth of a pixel.
-        let tolerance = 0.1 / self.px_per_inch.max(1.0e-9);
-        for band in bands {
-            let path = dash::offset_path(shaft, band.offset, tolerance);
-            if !path.is_empty() {
-                let mut stroke = plan.stroke.clone();
-                stroke.width = band.width;
-                self.canvas.stroke(&path, &stroke, paint);
+        for (band, pen) in shaft.bands_along(path, 0.1 / self.px_per_inch.max(1.0e-9)) {
+            match pen {
+                Some(pen) => paint.stroke(self.canvas, &band, &pen),
+                None => paint.fill(self.canvas, &band, false),
             }
         }
     }
 
     /// The line ends of a stroke whose path is `paper` (paper inches): the marks of the numbers, and the custom ends drawn from their masters.
-    fn plan_ends(&mut self, line: &LineLook, paper: &BezPath, sizes: (dash::Widths, f64), who: &dyn Fn() -> String) -> Option<ends::Ends> {
+    fn plan_ends(&mut self, line: &LineLook, (paper, tips): Tipped<'_>, sizes: (dash::Widths, f64), who: Who<'_>) -> Option<ends::Ends> {
         let widths = sizes.0;
         // A master as the end that cannot be drawn is number 4 at the cell's size, and says so.
         let custom = |n: i64| if n == 254 { 4 } else { n };
-        if [line.begin_arrow, line.end_arrow].iter().any(|n| ends::is_unmeasured(*n)) {
-            self.cx.note(SkipKind::LineEndApproximate, || format!("{}: a line end whose box no source measures", who()));
-        }
         // A size class outside 0 to 6 is drawn as class 2, and the frame says so. A size with no mark to size is nothing to say: number 0, and any
         // number no art is drawn for, draw nothing (the custom end is drawn as a master, or as 4).
         let bad_size = |number: i64, size: i64| ends::size_is_standin(size) && ends::is_drawn(custom(number));
         if bad_size(line.begin_arrow, line.begin_size) || bad_size(line.end_arrow, line.end_size) {
             self.cx.note(SkipKind::LineEndApproximate, || format!("{}: a line end size class outside 0 to 6, drawn as class 2", who()));
         }
-        // A master is drawn at the tip of every open piece of the line: the pieces are counted before it is.
-        let copies = if line.begin_arrow == 254 || line.end_arrow == 254 { custom_end::copies_on(paper) } else { 0 };
-        let begin = self.choose_end(line.begin_arrow, (line.begin_use.as_ref(), copies), line.begin_size, sizes, who);
-        let end = self.choose_end(line.end_arrow, (line.end_use.as_ref(), copies), line.end_size, sizes, who);
+        // A master is drawn at the tip of every open line of the path: the lines are counted before it is.
+        let copies = if line.begin_arrow == 254 || line.end_arrow == 254 { custom_end::copies_on(paper, line.jump_gaps, tips.as_ref()) } else { 0 };
+        let [begin_size, end_size] = [line.begin_size, line.end_size].map(|size| ends::drawn_size(size, tips.is_some()));
+        let begin = self.choose_end(line.begin_arrow, (line.begin_use.as_ref(), copies), begin_size, sizes, who);
+        let end = self.choose_end(line.end_arrow, (line.end_use.as_ref(), copies), end_size, sizes, who);
         let request = ends::Request {
             begin: begin.number,
             end: end.number,
-            begin_size: line.begin_size,
-            end_size: line.end_size,
+            begin_size,
+            end_size,
             weight: widths.weight,
             see_through: line.color.a < 255,
             begin_custom: begin.custom,
             end_custom: end.custom,
+            tips,
         };
-        let planned = ends::plan(paper, &request);
+        // A drawing of an OpenDocument file is measured by the font, and its ends cut as the program that wrote it cuts them.
+        let plan = if self.cx.doc.line_measure.is_font() { ends::plan_along_the_path } else { ends::plan };
+        let planned = plan(paper, &request, line.jump_gaps);
         // A path with no direction anywhere (every segment of no length) can hold no mark, and the frame says why.
         self.cx.note_n(SkipKind::LineEndNoDirection, planned.directionless, || {
             format!("{}: a line end left off a path with no direction (every segment has no length)", who())
@@ -1385,8 +1185,8 @@ impl<'f, 'a, 'c, T: Target> Frame<'f, 'a, 'c, T> {
     }
 
     /// What an end of a line is drawn as: its number, or a custom end drawn from its master. A custom end whose master cannot be drawn is number 4 and the frame says so;
-    /// one whose box has no height draws nothing and says nothing; one the work budget has no room for draws nothing. `used` is the name of the master and how many copies
-    /// of it the line takes there.
+    /// one whose `USE` finds no master draws nothing and the frame says so; one whose box has no height draws nothing and says nothing; one the work budget has
+    /// no room for draws nothing. `used` is the name of the master and how many copies of it the line takes there.
     fn choose_end(
         &mut self,
         number: i64,
@@ -1400,10 +1200,10 @@ impl<'f, 'a, 'c, T: Target> Frame<'f, 'a, 'c, T> {
         }
         match self.custom_end(used, size, sizes, who) {
             Ok(custom) => EndChoice { number: 0, custom },
-            Err(Refusal::Budget) => EndChoice { number: 0, custom: None },
-            Err(_) => {
-                self.cx.note(SkipKind::CustomLineEnd, || format!("{}: a master as a line end", who()));
-                EndChoice { number: 4, custom: None }
+            Err(why) => {
+                let Some((number, kind, words)) = why.stand_in() else { return EndChoice { number: 0, custom: None } };
+                self.cx.note(kind, || format!("{}: {words}", who()));
+                EndChoice { number, custom: None }
             }
         }
     }
@@ -1419,7 +1219,7 @@ impl<'f, 'a, 'c, T: Target> Frame<'f, 'a, 'c, T> {
         who: &dyn Fn() -> String,
     ) -> Result<Option<ends::CustomEnd>, Refusal> {
         let (widths, page_scale) = sizes;
-        let master = used.and_then(|name| custom_end::master_named(self.cx.doc, name)).ok_or(Refusal::NotAnEnd)?;
+        let master = self.cx.master_by_use(used.ok_or(Refusal::NotAnEnd)?).ok_or(Refusal::NotFound)?;
         let survey = custom_end::survey(self.cx, master)?;
         if widths.weight <= 0.0 && !survey.scaled() {
             return Ok(None);
@@ -1437,227 +1237,11 @@ impl<'f, 'a, 'c, T: Target> Frame<'f, 'a, 'c, T> {
         }
         Ok(Some(end))
     }
-
-    /// The shadow of the solid of a 3-D turn: of everything it covers, `outline` on paper.
-    pub(crate) fn draw_solid_shadow(&mut self, sc: &ShapeCtx<'_>, shadow: &ShadowLook, outline: &BezPath, who: &dyn Fn() -> String) {
-        // A shape of no size has no frame for the shadow to be placed by.
-        if sc.to_paper.determinant().abs() <= 1.0e-12 {
-            return;
-        }
-        let paths = Paths { fill: sc.to_paper.inverse() * outline.clone(), stroke: BezPath::new(), even_odd: false };
-        self.draw_shadow(sc, shadow, &paths, (&FillLook::Solid(Rgba::BLACK), None), None, who);
-    }
-
-    /// A shadow behind the shape: its fill and its line, placed as the shadow says. **The shadow of a line with marks at its ends is the line as it
-    /// is drawn** (our rule until the reference app's look is measured): the shaft shortened under each mark, and the marks. `ready` is the line made
-    /// ready to be painted; it is `None` for a line with no marks, which casts its whole path, and for one that is out of view.
-    fn draw_shadow(
-        &mut self,
-        sc: &ShapeCtx<'_>,
-        shadow: &ShadowLook,
-        paths: &Paths,
-        look: (&FillLook, Option<&LineLook>),
-        ready: Option<&PreparedLine>,
-        who: &dyn Fn() -> String,
-    ) {
-        let (place, on_paper) = self.shadow_place(sc, shadow);
-        let (sigma, cut, reach_px) = self.shadow_blur(shadow);
-        let Some(casts) = self.shadow_casts(sc, paths, look, (ready, reach_px), (place, on_paper), who) else { return };
-        self.paint_shadow(sc, shadow, &casts, (sigma, cut, reach_px), who);
-    }
-    /// Where a shadow lies, and the same placement for what is on paper already: its shear, its scale about the pin and its offset.
-    fn shadow_place(&self, sc: &ShapeCtx<'_>, shadow: &ShadowLook) -> (Affine, Affine) {
-        let pin = (self.cx.num(&sc.sheet, "LocPinX"), self.cx.num(&sc.sheet, "LocPinY"));
-        let oblique = shadow.kind == ShadowKind::Oblique;
-        let (sin, cos) = if oblique { shadow.oblique.sin_cos() } else { (0.0, 1.0) };
-        // A shear and squash that leaves the base line of the frame fixed.
-        let local_shear = if oblique { Affine::new([1.0, 0.0, shadow.scale * sin, shadow.scale * cos, 0.0, 0.0]) } else { Affine::IDENTITY };
-        let scale = if oblique { 1.0 } else { shadow.scale };
-        let pin_paper = sc.to_paper * kurbo::Point::new(pin.0, pin.1);
-        // Scaled about the pin, then moved along the page's axes. The offset is on paper.
-        let about_pin = Affine::translate((shadow.offset.0, shadow.offset.1))
-            * Affine::translate(pin_paper.to_vec2())
-            * Affine::scale(scale)
-            * Affine::translate(-pin_paper.to_vec2());
-        let place = about_pin * sc.to_paper * local_shear;
-        // The same placement for what is on paper already, as the marks and the shortened shaft are: an oblique shadow's shear is in the shape's frame, so it is taken there and back. A frame that cannot be turned back (a page of no scale to speak of) is not leaned.
-        let lean = oblique && sc.to_paper.determinant().abs() > 1.0e-18;
-        let on_paper = if lean { about_pin * sc.to_paper * local_shear * sc.to_paper.inverse() } else { about_pin };
-        (place, on_paper)
-    }
-    /// The blur's standard deviation, whether it was cut, and its reach in pixels: a Gaussian whose standard deviation is the cell over 1.5 (a project rule: SHADOW_BLUR_DEVIATIONS). Its reach, three deviations, is what the rasteriser pads the layer by, and so what the layer costs: it is cut to MAX_BLUR_SPREAD_PX pixels. An infinite cell is cut the same way (`f64::min` of an infinity is the other number), and a cell that is not a number was read as 0.
-    fn shadow_blur(&self, shadow: &ShadowLook) -> (f64, bool, f64) {
-        let ppi = self.px_per_inch.max(1.0e-9);
-        let wanted = shadow.blur / SHADOW_BLUR_DEVIATIONS;
-        let widest = MAX_BLUR_SPREAD_PX / (3.0 * self.blur_px_per_inch());
-        let cut = wanted > widest;
-        let sigma = wanted.min(widest);
-        let reach_px = 3.0 * sigma * ppi;
-        (sigma, cut, reach_px)
-    }
-    /// What a shadow casts: the shape's fill and its line's stroke and marks (`shadow_of_line`), dropped when the target would not show them.
-    fn shadow_casts(
-        &mut self,
-        sc: &ShapeCtx<'_>,
-        paths: &Paths,
-        look: (&FillLook, Option<&LineLook>),
-        (ready, reach_px): (Option<&PreparedLine>, f64),
-        (place, on_paper): (Affine, Affine),
-        who: &dyn Fn() -> String,
-    ) -> Option<Vec<Cast>> {
-        let (fill, line) = look;
-        let filled = !matches!(fill, FillLook::None);
-        let mut casts = Vec::new();
-        let fill = (filled && !paths.fill.is_empty()).then(|| place * paths.fill.clone());
-        casts.extend(fill.filter(|p| matches!(self.canvas.check(p, reach_px), Ok(true))).map(|p| Cast::Fill(p, paths.even_odd)));
-        if let Some(line) = line.filter(|_| !paths.stroke.is_empty()) {
-            let (stroke, marks) = self.shadow_of_line(sc, line, &paths.stroke, (place, on_paper), (ready, filled, reach_px), who);
-            casts.extend(stroke.map(|(p, s)| Cast::Stroke(p, s)));
-            casts.extend(marks);
-        }
-        (!casts.is_empty()).then_some(casts)
-    }
-    /// Paints a shadow's casts: blurred when the target can and the frame has room, else hard-edged, with the layer's cost counted.
-    fn paint_shadow(&mut self, sc: &ShapeCtx<'_>, shadow: &ShadowLook, casts: &[Cast], blur: (f64, bool, f64), who: &dyn Fn() -> String) {
-        let (sigma, cut, reach_px) = blur;
-        let cx = self.cx;
-        let paint = Paint::Solid(shadow.color);
-        let draw = |canvas: &mut T| {
-            crate::fault::strike_in_layer(cx, &sc.at);
-            for cast in casts {
-                match cast {
-                    Cast::Fill(p, even_odd) => canvas.fill(p, &paint, *even_odd),
-                    Cast::Stroke(p, pen) => canvas.stroke(p, pen, &paint),
-                }
-            }
-        };
-        // What the layer would cost, counted against the frame's pixels: the rasteriser keeps every layer until the frame is finished. A target that cannot blur (an EMF) pays nothing, and an SVG's filter is a cost to the viewer much as a raster layer is to us.
-        let area = (sigma > 0.0).then(|| casts.iter().map(Cast::bounds).reduce(|a, b| a.union(b))).flatten();
-        let cost = area.map_or(0, |a| self.canvas.blur_layer_pixels(a, reach_px));
-        let room = self.blur_pixels.saturating_add(cost) <= MAX_BLUR_PIXELS_PER_FRAME;
-        if sigma > 0.0 && sigma.is_finite() && self.blurs < MAX_BLURS_PER_FRAME && room && self.canvas.can_blur() {
-            self.blurs += 1;
-            self.blur_pixels = self.blur_pixels.saturating_add(cost);
-            if cut {
-                let at = MAX_BLUR_SPREAD_PX / (3.0 * self.blur_px_per_inch()) * SHADOW_BLUR_DEVIATIONS;
-                cx.note(SkipKind::ShadowApproximate, || {
-                    format!("{}: a blur of {} inches drawn as one of {at:.3} to bound its cost", who(), shadow.blur)
-                });
-            }
-            self.canvas.blurred(sigma, draw);
-        } else {
-            if sigma > 0.0 {
-                // A target that cannot blur flattens every blur; one that can runs out of room.
-                let kind = if self.canvas.can_blur() { SkipKind::ShadowApproximate } else { SkipKind::BlurFlattened };
-                cx.note(kind, || format!("{}: a blurred shadow drawn hard-edged", who()));
-            }
-            draw(self.canvas);
-        }
-    }
-
-    /// What a shape's line (`local`, in the shape's frame) casts: the stroke of its path and, for a line with marks at its ends, of its shortened shaft instead, with what the marks
-    /// cast. `placing` puts the shape's frame and what is on paper already where the shadow lies; `ready` is the line made ready, `filled` whether the shape has a fill and `reach_px`
-    /// how far a blur reaches. What the target would not show is left out.
-    fn shadow_of_line(
-        &mut self,
-        sc: &ShapeCtx<'_>,
-        line: &LineLook,
-        local: &BezPath,
-        (place, on_paper): (Affine, Affine),
-        (ready, filled, reach_px): (Option<&PreparedLine>, bool, f64),
-        who: &dyn Fn() -> String,
-    ) -> (Option<(BezPath, kurbo::Stroke)>, Vec<Cast>) {
-        let ppi = self.px_per_inch.max(1.0e-9);
-        // The line's own widths (the marks are outlined by them) and the pen its shadow is stroked with.
-        let widths = dash::Widths::of(line.weight.min(MAX_STROKE_PX / ppi), self.hairline());
-        let pen = dash::plan(widths, 1, line.cap, 0.0, ppi).stroke;
-        let margin = pen.width * ppi + reach_px;
-        let whole = place * local.clone();
-        let whole_seen = matches!(self.canvas.check(&whole, margin), Ok(true));
-        // A line out of view was not made ready, and its shadow may be in view all the same.
-        let planned = if ready.is_none() && whole_seen { self.ends_out_of_view(sc, line, local, widths, who) } else { None };
-        let ends = match ready {
-            Some(ready) => ready.ends.as_ref(),
-            None => planned.as_ref(),
-        };
-        let Some(ends) = ends else {
-            return (whole_seen.then_some((whole, pen)), Vec::new());
-        };
-        let shaft = on_paper * ends.shaft.clone();
-        let shaft = matches!(self.canvas.check(&shaft, margin), Ok(true)).then_some((shaft, pen));
-        (shaft, self.shadow_marks(ends, on_paper, filled, (widths, reach_px), who))
-    }
-
-    /// The marks of a line that is wholly out of view, which [`Frame::prepare_line`] left unplanned, for the shadow that is not out of view. `None` for a line with no marks and for one
-    /// that is not just out of view (an out-of-range outline has none, and its painting has said it is left out).
-    fn ends_out_of_view(
-        &mut self,
-        sc: &ShapeCtx<'_>,
-        line: &LineLook,
-        local: &BezPath,
-        widths: dash::Widths,
-        who: &dyn Fn() -> String,
-    ) -> Option<ends::Ends> {
-        if !line.has_ends() {
-            return None;
-        }
-        let paper = sc.to_paper * local.clone();
-        if !matches!(self.canvas.check(&paper, widths.drawn * self.px_per_inch.max(1.0e-9)), Ok(false)) {
-            return None;
-        }
-        self.plan_ends(line, &paper, (widths, sc.page.scale), who)
-    }
-
-    /// What the marks at a line's ends cast, in the order [`Frame::paint_line`] paints them: the solid parts, the filled sections of a custom end, the insides of the hollow parts, the
-    /// outlines, and the shapes of a DiaCraft end. **A hollow part's inside casts only where the shape has a fill** (`filled`); with none, what is behind shows inside the mark, and only
-    /// its outline casts. Each is put on paper as the shadow places the shape (`on_paper`) and dropped when the target would not show it within `reach_px`, the blur's reach. `widths`
-    /// are the line's own, which the marks are outlined by.
-    fn shadow_marks(
-        &mut self,
-        ends: &ends::Ends,
-        on_paper: Affine,
-        filled: bool,
-        (widths, reach_px): (dash::Widths, f64),
-        who: &dyn Fn() -> String,
-    ) -> Vec<Cast> {
-        let ppi = self.px_per_inch.max(1.0e-9);
-        let place = |path: &BezPath| on_paper * path.clone();
-        let mut casts = vec![Cast::Fill(place(&ends.fill), false), Cast::Fill(place(&ends.fill_even_odd), true)];
-        // One fill for each closed part, as when the line is painted, and counted as work before it is made.
-        if filled && !ends.hollow.is_empty() {
-            let parts = u64::try_from(ends.hollow.len()).unwrap_or(u64::MAX);
-            if self.charge(parts.saturating_mul(WORK_PER_END_FILL), who) {
-                casts.extend(ends.hollow.iter().map(|region| Cast::Fill(place(region), true)));
-            }
-        }
-        casts.push(Cast::Stroke(place(&ends.strokes), mark_pen(widths)));
-        for part in &ends.parts {
-            casts.push(Cast::Fill(place(&part.fill), true));
-            if !part.stroke.is_empty() {
-                // A width that is held to the widest a stroke is drawn is said where the line is painted.
-                let (pen, _) = self.part_pen(part, widths, ppi);
-                casts.push(Cast::Stroke(place(&part.stroke), pen));
-            }
-        }
-        casts.retain(|cast| {
-            let (path, margin) = match cast {
-                Cast::Fill(path, _) => (path, reach_px),
-                Cast::Stroke(path, pen) => (path, pen.width * ppi + reach_px),
-            };
-            matches!(self.canvas.check(path, margin), Ok(true))
-        });
-        casts
-    }
 }
 
 /// The pen of the outlines of a numbered mark: round, as wide as the line's own widths say.
 fn mark_pen(widths: dash::Widths) -> kurbo::Stroke {
     kurbo::Stroke::new(widths.drawn).with_caps(kurbo::Cap::Round).with_join(kurbo::Join::Round)
-}
-
-/// The length of a path, in its own units.
-fn path_length(path: &BezPath) -> f64 {
-    path.segments().map(|seg| seg.arclen(1.0e-3)).sum()
 }
 
 /// A shape's transform to its parent's frame: minus the local pin, flipped, turned counterclockwise, plus the pin.

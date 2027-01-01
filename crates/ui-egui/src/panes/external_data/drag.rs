@@ -13,12 +13,12 @@ pub(super) use over::Over;
 
 use diacraft_engine::doc::data_sets::LinkReplace;
 use diacraft_engine::shown;
+use diacraft_i18n::{tl, tn};
 use egui::{Context, CursorIcon, Id, Key, LayerId, Modifiers, Order, Rect, Stroke, StrokeKind, vec2};
 use serde_json::{Value, json};
 
 use crate::answer::ids_of;
 use crate::app::DiacraftApp;
-use crate::dialogs::shape_data::words;
 use crate::edit::inch;
 use crate::window::theme::{self, Tokens, size};
 
@@ -67,6 +67,11 @@ impl DiacraftApp {
         true
     }
 
+    /// The drawing goes to the back: rows that are dragged land nowhere.
+    pub(crate) fn end_row_drag(&mut self) {
+        self.ui.external_data.drag = None;
+    }
+
     /// Follows a drag of rows, once a frame, when the window has been drawn: what the pointer is over is found and shown while the button is down, and where it comes up the rows
     /// land. A data set that is gone, or a dialog that has opened over the drag, ends it with nothing done.
     pub(crate) fn external_data_drag_frame(&mut self, ctx: &Context) {
@@ -76,7 +81,7 @@ impl DiacraftApp {
             return;
         }
         drag.over = if drag.cancelled { Over::Nothing } else { self.row_drag_over(ctx) };
-        if ctx.input(|i| i.pointer.primary_down()) {
+        if self.pointer_is_down(ctx) {
             self.paint_row_drag(ctx, &drag);
             self.ui.external_data.drag = Some(drag);
             return;
@@ -88,6 +93,10 @@ impl DiacraftApp {
 
     /// What the pointer is over: a shape of the page on view, blank space of it, or nothing of the drawing.
     fn row_drag_over(&mut self, ctx: &Context) -> Over {
+        // Rows let go on a pane that lies over the drawing, this window among them, go to no page.
+        if self.pointer_at(ctx).is_some_and(|at| self.ui.panes.covers(at)) {
+            return Over::Nothing;
+        }
         let Some((cx, at)) = self.canvas_page_point(ctx) else { return Over::Nothing };
         match self.shape_under(&cx, at) {
             Some(shape) => Over::Shape(shape),
@@ -118,13 +127,14 @@ impl DiacraftApp {
             (data.settings().replace_links == LinkReplace::Never).then(|| shown(data.name(), NAME_CHARS))
         });
         if let Some(name) = never {
-            self.set_notice(&format!("{name} never replaces an existing link, so the shape stays linked to its row."));
+            // i18n: said when a row is dropped on a shape and {name}, the data source, is set never to replace a link
+            self.set_notice(&tl!("{name} never replaces an existing link, so the shape stays linked to its row.").replace("{name}", &name));
             return;
         }
         // The question of a data set that prompts is `window.linkRow`'s to ask, and a refusal is said in the status bar.
         let params = json!({"set": drag.set, "row": row, "shapes": [shape], "page": page});
         if let Err(e) = self.execute("window.linkRow", &params) {
-            self.set_notice(&words(&e));
+            self.say_failure(&e);
         }
     }
 
@@ -144,24 +154,27 @@ impl DiacraftApp {
                 self.keep_preview(page, &made);
                 self.select(&made);
             }
-            Err(e) => self.set_notice(&words(&e)),
+            Err(e) => self.say_failure(&e),
         }
     }
 
     /// The cursor, the shape the rows would link to, and a note beside the pointer, while the button is down.
     fn paint_row_drag(&mut self, ctx: &Context, drag: &RowDrag) {
-        ctx.set_cursor_icon(match drag.over {
+        let icon = match drag.over {
             Over::Nothing => CursorIcon::NoDrop,
             Over::Shape(_) => CursorIcon::Alias,
             Over::Page(_) => CursorIcon::Copy,
-        });
+        };
+        self.show_drag_cursor(ctx, icon);
+        let rows = u64::try_from(drag.rows.len()).unwrap_or(u64::MAX);
         let note = match drag.over {
             Over::Nothing => return,
-            Over::Shape(_) => "Link to this shape".to_owned(),
-            Over::Page(_) if drag.rows.len() == 1 => "Make a shape from this row".to_owned(),
-            Over::Page(_) => format!("Make {} shapes from these rows", drag.rows.len()),
+            // i18n: a note beside the pointer while rows are dragged over a shape
+            Over::Shape(_) => tl!("Link to this shape").to_owned(),
+            Over::Page(_) if rows == 1 => tl!("Make a shape from this row").to_owned(),
+            Over::Page(_) => tn!(rows, "Make {n} shape from these rows", "Make {n} shapes from these rows"),
         };
-        let (Some(pointer), Some(page)) = (ctx.input(|i| i.pointer.latest_pos()), self.current_page()) else { return };
+        let (Some(pointer), Some(page)) = (self.pointer_at(ctx), self.current_page()) else { return };
         let Some(cx) = self.cx_of(page) else { return };
         let t = Tokens::get(ctx);
         let painter = ctx.layer_painter(LayerId::new(Order::Tooltip, Id::unique("external_data_row_drag")));

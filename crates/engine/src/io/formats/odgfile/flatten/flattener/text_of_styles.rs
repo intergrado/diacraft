@@ -6,12 +6,15 @@ use std::sync::Arc;
 
 use diacraft_doc::{
     Cell, CellAddr, CellName, Family, FormulaSlot, Reading, Resolved, Row, RowKey, Section, SectionKey, Sheet, SheetRef, Source, Text, TextPart,
-    Value,
+    Value, root_face,
 };
 
 use super::super::Work;
 use super::{Flattener, MAX_ROWS, names_what_the_copy_lacks};
 use crate::formatting::LookVal;
+
+/// The cells of a run that name a face.
+const FACES: [&str; 3] = ["Font", "AsianFont", "ComplexScriptFont"];
 
 /// The rows a text is formatted by.
 pub(super) struct NamedRows {
@@ -103,12 +106,7 @@ impl Flattener<'_, '_, '_> {
                 places.entry(ix).or_insert(place);
             }
         }
-        if rows.len() > MAX_ROWS {
-            return Err(format!(
-                "a style sheet gives a new shape a {section} section of {} rows, and an .odg save writes at most {MAX_ROWS}",
-                rows.len()
-            ));
-        }
+        within_the_rows_written(section, rows.len())?;
         let section_key = SectionKey::new(section, None);
         let (mut given, mut left): (Vec<GivenRow>, bool) = (Vec::new(), false);
         for ix in rows {
@@ -198,10 +196,43 @@ impl Flattener<'_, '_, '_> {
         Ok(given)
     }
 
-    /// The value that the cell `name` of the row `ix` of `section` shows, as an inherited cell.
+    /// **Words that name no face are in DiaCraft's own** ([`root_face::DEFAULT_FACE`], which the 0 of a face cell stands for), and another program draws a face that no style names in a serif of its own:
+    /// each row of `sheet` that formats `text` with no other face holds it, as an inherited cell.
+    pub(super) fn say_the_face(&self, at: &SheetRef, text: &Text, sheet: &mut Sheet, work: &mut Work) -> Result<(), String> {
+        let place = sheet.sections.iter().position(|section| section.name.as_str() == "Character" && section.ix.is_none() && !section.del);
+        let named = named_rows(Some(text)).characters;
+        within_the_rows_written("Character", named.len())?;
+        // (The rows of the copy are looked at once, however many the text names.)
+        let held = place.and_then(|place| sheet.sections.get(place));
+        work.tick(held.map_or(0, |held| held.rows.len()) as u64)?;
+        let mut places: HashMap<u32, usize> = HashMap::new();
+        for (place, row) in held.iter().flat_map(|held| held.rows.iter()).enumerate() {
+            if let Some(ix) = row.ix {
+                places.entry(ix).or_insert(place);
+            }
+        }
+        let mut rows = Vec::new();
+        for ix in named {
+            work.tick(1)?;
+            let face = self.shown_value(at, &CellAddr::in_row("Character", None, RowKey::Ix(ix), "Font"));
+            if face.is_some_and(|face| face.number() != Some(0.0) && !face.text().is_empty()) {
+                continue;
+            }
+            let cell = Cell { formula: FormulaSlot::Inherit, ..Cell::constant(Value::from_text(root_face::DEFAULT_FACE)) };
+            rows.push(GivenRow { place: places.get(&ix).copied(), ix, cells: vec![(CellName::new("Font"), cell)] });
+        }
+        if !rows.is_empty() {
+            put_rows(sheet, place, "Character", rows);
+        }
+        Ok(())
+    }
+
+    /// The value that the cell `name` of the row `ix` of `section` shows, as an inherited cell. **A face for which the theme gives no value is the drawing's own**, the 0 that a style names no face for: a style of the
+    /// file that names the face of a theme before loses it.
     fn shown_in_row(&self, at: &SheetRef, section: &SectionKey, ix: u32, name: &CellName) -> Option<(CellName, Cell)> {
         let addr = CellAddr { section: Some(section.clone()), row: Some(RowKey::Ix(ix)), cell: name.clone() };
-        let value = self.shown_value(at, &addr).filter(|value| !matches!(value.reading(), Reading::Empty | Reading::Themed))?;
+        let shown = self.shown_value(at, &addr).filter(|value| !matches!(value.reading(), Reading::Empty | Reading::Themed));
+        let value = shown.or_else(|| FACES.contains(&name.as_str()).then(|| Value::from_text("0")))?;
         Some((name.clone(), Cell { formula: FormulaSlot::Inherit, ..Cell::constant(value) }))
     }
 
@@ -227,12 +258,13 @@ impl Flattener<'_, '_, '_> {
         }
     }
 
-    /// Whether the root style says of `addr` what `cell` does: the same value, unit and formula.
+    /// Whether the root style says of `addr` what `cell` does: the same value, unit and formula, and a colour that is automatic in both or in neither.
     fn root_says(&self, addr: &CellAddr, cell: &Cell) -> bool {
         self.look.res.resolve(&SheetRef::Style(0), addr).and_then(|found| found.value.cell).is_some_and(|root| {
             root.value.as_ref().map(Value::text) == cell.value.as_ref().map(Value::text)
                 && root.unit == cell.unit
                 && root.formula.text() == cell.formula.text()
+                && root.is_automatic_colour() == cell.is_automatic_colour()
         })
     }
 }
@@ -261,6 +293,14 @@ pub(super) fn named_rows(text: Option<&Text>) -> NamedRows {
 /// equal numbers and for a number that is not one (a comparison with it is false).
 pub(super) fn block_differs(now: f64, default: f64) -> bool {
     (now - default).abs() > 1e-9 * (1.0 + default.abs())
+}
+
+/// Refuses a `section` to which a style sheet gives more rows than a save writes: it is called before one is put in.
+pub(super) fn within_the_rows_written(section: &str, rows: usize) -> Result<(), String> {
+    if rows > MAX_ROWS {
+        return Err(format!("a style sheet gives a new shape a {section} section of {rows} rows, and an .odg save writes at most {MAX_ROWS}"));
+    }
+    Ok(())
 }
 
 /// Whether the cell that was found holds a value or a formula at all.

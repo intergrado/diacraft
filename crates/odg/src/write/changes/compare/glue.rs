@@ -1,11 +1,17 @@
 //! The phases of comparing the glue of a page's connections with the file's.
 
+pub(super) mod by_formula;
+pub(super) mod edit;
+pub(super) mod made_connectors;
+pub(super) mod missing_point;
+
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use diacraft_doc::{Connect, Page, Shape};
 
-use super::{GlueChanges, GlueEdit, GlueTo, Join, Joined, NewShape, Nodes, end_named, glue_part};
+use super::{GlueChanges, GlueEdit, GlueTo, Join, Joined, NewShape, Nodes, end_named};
 use crate::index::PageShapes;
+use crate::write::elements::own;
 use crate::write::{WriteError, WriteWork};
 
 /// The groups of a page that are one-dimensional shapes, by `ID`, in the model and in the file: the connections from them are DiaCraft's data and no element's.
@@ -28,7 +34,7 @@ impl LineGroups {
             return Ok(LineGroups::default());
         }
         work.charge_steps(nodes.doc.len().saturating_add(nodes.base.len()).saturating_add(new.len()))?;
-        let is_one = |shape: &Shape| !shape.children.is_empty() && shape.sheet.cell("BeginX").is_some();
+        let is_one = |shape: &Shape| own::is_drawn_group(shape) && shape.sheet.cells.has_end("BeginX");
         let of_file = nodes.doc.iter().filter(|n| is_one(n.shape)).map(|n| n.id);
         let made = new.iter().filter(|n| is_one(&n.shape)).map(|n| n.shape.id);
         Ok(LineGroups { doc: of_file.chain(made).collect(), base: nodes.base.iter().filter(|n| is_one(n.shape)).map(|n| n.id).collect() })
@@ -125,14 +131,14 @@ pub(super) fn glued_edits(touched: &BTreeSet<(u32, bool)>, glued_now: &GluedNow,
     out.try_reserve_exact(touched.len()).map_err(|_| starved(touched.len()))?;
     for &(ord, start) in touched {
         match glued_now.get(&(ord, start)) {
-            None => out.push(GlueEdit { ord, start, to: None }),
+            None => out.push(GlueEdit { ord, start, to: None, by_formula: None }),
             Some(&(joined, part, target)) => {
                 if glued_before.get(&(ord, start)) == Some(&(joined, part)) {
                     // The same shape and part: only a spelling of the connection changed.
                     continue;
                 }
                 // (A shape the model made is named, and its points numbered, as for a new connector's end: the writer has made it by then.)
-                out.push(GlueEdit { ord, start, to: Some(GlueTo { target, part, at: joined }) });
+                out.push(GlueEdit { ord, start, to: Some(GlueTo { target, part, at: joined }), by_formula: None });
             }
         }
     }
@@ -179,4 +185,9 @@ pub(super) fn glue_edits(
     let (glued_now, glued_before) = glued_ends(&now, &before, &touched)?;
     let out = glued_edits(&touched, &glued_now, &glued_before)?;
     Ok((begin_before_end(out), new_connects))
+}
+
+/// What a connection is glued to, as `ToPart` says it: 3 for the whole shape, 100 and the row for a connection point. Any other part is no glue the file can say.
+fn glue_part(to_part: Option<u32>) -> Option<u32> {
+    to_part.filter(|part| *part == 3 || *part >= 100)
 }

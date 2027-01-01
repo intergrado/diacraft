@@ -120,13 +120,13 @@ fn the_uses_of_a_style_are_a_constant_each_and_the_style_is_looked_at_once() {
 }
 
 /// A paragraph style 64 levels deep, each level holding text properties and the next as its parent, used by 1 paragraph and by 10,000: the chain is read once, and each use costs what a
-/// paragraph that holds a held value costs.
+/// paragraph that holds a held value costs, and one step more for the look at what stands behind its words (`fo:background-color`).
 #[test]
 fn a_paragraph_style_sixty_four_levels_deep_is_read_once_and_each_use_costs_a_constant() {
     let (one, many) = (counts(&deep(1)), counts(&deep(10_000)));
     assert_eq!(one.value_parses, many.value_parses, "the chain's values are parsed once: {one:?} {many:?}");
     assert!(one.value_parses <= 2 * 64, "{one:?}");
-    assert!(many.style_steps <= one.style_steps + 13 * 10_000, "{one:?} {many:?}");
+    assert!(many.style_steps <= one.style_steps + 14 * 10_000, "{one:?} {many:?}");
     assert!(many.items <= one.items + 5 * 10_000, "{one:?} {many:?}");
     assert!(many.steps <= one.steps + 11 * 10_000, "{one:?} {many:?}");
 }

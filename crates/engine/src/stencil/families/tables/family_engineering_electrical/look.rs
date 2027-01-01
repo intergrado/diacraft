@@ -10,12 +10,14 @@ use std::sync::Arc;
 
 use diacraft_doc::{Cell, CellAddr, CellName, Row, RowKey, Rows, Section, Shape, Sheet, Text, TextPart, Value};
 
+use super::drawn;
 use super::kit::{self, Cv};
 use crate::stencil::MASTER_SHAPE_ID;
 use crate::stencil::build::put_cell as put;
 use crate::stencil::family_general::figure::{self, E, Facts, Member, UserValue, f, mm as fixed_mm, own_inches};
 use crate::stencil::group_master::{Factor, drop_factor};
 use crate::stencil::meta::Units;
+use crate::stencil::model::{us_sizes, word_places};
 use crate::stencil::number_text;
 
 const MM_PER_INCH: f64 = 25.4;
@@ -23,6 +25,10 @@ const MM_PER_INCH: f64 = 25.4;
 /// The least width of a text block, in inches, and the share of a line a block's height adds to the text size.
 const LEAST_WIDTH_IN: f64 = 0.5;
 const LINE: f64 = 1.25;
+
+/// The reach of the Resize Label handle of the current Transmission Paths label, and the step of the labels' letters, in millimetres.
+const LABEL_REACH_MM: f64 = 6.5;
+const LABEL_STEP_MM: f64 = 1.25;
 
 const MARGINS: [&str; 4] = ["LeftMargin", "RightMargin", "TopMargin", "BottomMargin"];
 
@@ -123,6 +129,11 @@ impl Ee {
 
     /// The box the master drops at in `units`, in millimetres: for a one-dimensional master its length and the height its frame reads.
     pub(in crate::stencil) fn box_mm(&self, units: Units) -> (f64, f64) {
+        if units == Units::Us
+            && let Some((w, h)) = us_sizes::box_of(self.facts.id, self.facts.metric_mm.1 / MM_PER_INCH)
+        {
+            return (w * MM_PER_INCH, h * MM_PER_INCH);
+        }
         match (units, self.facts.us_in) {
             (Units::Us, Some((w, h, _))) if !self.one_d() => (w * MM_PER_INCH, h * MM_PER_INCH),
             (Units::Us, Some((w, _, _))) => (w * MM_PER_INCH, self.facts.metric_mm.1),
@@ -166,17 +177,58 @@ fn user_value(value: &str) -> Option<UserValue> {
     }
 }
 
-/// The row of the master's "Reposition Text" handle, if it has one.
-fn text_handle(facts: &Facts, tips: &[&str]) -> Option<String> {
-    let at = tips.iter().position(|tip| *tip == "Reposition Text")?;
+/// The row of the master's handle whose tip is `tip`, if it has one.
+fn handle_row(facts: &Facts, tips: &[&str], tip: &str) -> Option<String> {
+    let at = tips.iter().position(|shown| *shown == tip)?;
     Some(facts.handles.get(at).and_then(|h| h.name).map_or_else(|| format!("Row_{}", at + 1), str::to_owned))
 }
 
+/// The row of the master's "Reposition Text" handle, if it has one.
+fn text_handle(facts: &Facts, tips: &[&str]) -> Option<String> {
+    handle_row(facts, tips, "Reposition Text")
+}
+
+/// The two Transmission Paths labels: the `Resize Label` handle sizes their letters, and in the current stencil weights their line.
+fn resize_label(ee: &Ee, tips: &[&str], sheet: &mut Sheet) {
+    let current = match ee.facts.id {
+        "ee-transmission-paths.label" => true,
+        "ee-transmission-paths-classic.label" => false,
+        _ => return,
+    };
+    let Some(row) = handle_row(&ee.facts, tips, "Resize Label") else { return };
+    let reach = if current { LABEL_REACH_MM } else { LABEL_STEP_MM };
+    let at = |cell: &str| CellAddr::in_row("Control", None, RowKey::name(&row), cell);
+    put(sheet, &at("X"), Cell::with_formula(&fixed_mm(reach), None).with_unit("IN"));
+    put(sheet, &at("Y"), Cell::number(0.0).with_unit("IN"));
+    let step = format!("({})*1 in", fixed_mm(LABEL_STEP_MM));
+    let size = format!("MAX(1 pt,ABS(Controls.{row})/({step})*6 pt)");
+    put(sheet, &CellAddr::in_row("Character", None, RowKey::Ix(0), "Size"), Cell::with_formula(&size, None).with_unit("PT"));
+    if current {
+        let weight = format!("MAX(0.24 pt,ABS(Controls.{row})/({step})*0.2834645669 pt)");
+        put(sheet, &CellAddr::direct("LineWeight"), Cell::with_formula(&weight, None).with_unit("PT"));
+    }
+}
+
 /// The text block's cells: each cell's name and formula, none for a block that is the whole box.
-fn text_block(ee: &Ee, (w_mm, h_mm): (f64, f64), tips: &[&str]) -> Vec<(&'static str, String)> {
+fn text_block(ee: &Ee, (w_mm, h_mm): (f64, f64), units: Units, tips: &[&str]) -> Vec<(&'static str, String)> {
     let look = &ee.look;
+    if matches!(ee.facts.id, "ee-transmission-paths.label" | "ee-transmission-paths-classic.label") {
+        return vec![
+            ("TxtPinX", "Width*0.5".to_owned()),
+            ("TxtPinY", "Height*0.5".to_owned()),
+            ("TxtWidth", "TEXTWIDTH(TheText)".to_owned()),
+            ("TxtHeight", "TEXTHEIGHT(TheText,TxtWidth)".to_owned()),
+            ("TxtLocPinX", "TxtWidth*0.5".to_owned()),
+            ("TxtLocPinY", "TxtHeight*0.5".to_owned()),
+        ];
+    }
     let Some((x, y, bw, bh)) = look.block else { return Vec::new() };
     let handle = text_handle(&ee.facts, tips);
+    if handle.is_none() && !ee.one_d() && word_places::no_block_read(&[x, y, bw, bh]) {
+        return Vec::new();
+    }
+    let outside = us_sizes::outside(ee.facts.id, units, ee.facts.metric_inches());
+    let (y, bh) = outside.map_or((y, bh), |outside| outside.words((y, bh)));
     let (w_in, h_in) = (w_mm / MM_PER_INCH, h_mm / MM_PER_INCH);
     let least_h = look.text_pt / 72.0 * LINE + 2.0 * look.margins_pt / 72.0;
     let n = number_text;
@@ -246,17 +298,20 @@ pub(in crate::stencil) fn finish(ee: &'static Ee, builders: Builders, units: Uni
     let look = &ee.look;
     let box_mm = ee.box_mm(units);
     let tips = super::tables::tips(ee.facts.id);
-    let kit::Drawn { paths, words, points: points_at } = drawn_figure(ee, builders, box_mm);
-    let mut pen = figure::Pen::new(&ee.facts);
+    let kit::Drawn { paths, words, points: points_at, drawing } = drawn_figure(ee, builders, box_mm);
+    let mut pen = figure::Pen::new(&ee.facts).on(units).tipped(tips);
     let solid = paths.iter().any(|p| p.fill);
     pen_look(ee, look, solid, &mut pen);
     let texts = pen_users(ee, &mut pen);
     pen_handles(ee, look, &mut pen);
     pen_points(points_at, &mut pen);
-    let block = text_block(ee, box_mm, tips);
+    let block = text_block(ee, box_mm, units, tips);
     let group = ee.group();
     pen_drawing(ee, look, paths, words, block, solid, &mut pen);
     figure::apply(pen, shape);
+    if let Some(hidden) = drawing {
+        drawn::lay(ee, &hidden, shape);
+    }
     if group && let Some(last) = shape.children.len().checked_sub(1).and_then(|at| shape.children.get_mut(at)) {
         let member = Arc::make_mut(last);
         if look.words == Words::Label {
@@ -265,6 +320,7 @@ pub(in crate::stencil) fn finish(ee: &'static Ee, builders: Builders, units: Uni
         paragraph(Arc::make_mut(&mut member.sheet), look.halign, look.valign);
     }
     let sheet = Arc::make_mut(&mut shape.sheet);
+    resize_label(ee, tips, sheet);
     for (name, value) in texts {
         put(sheet, &CellAddr::in_row("User", None, RowKey::name(name), "Value"), text(value));
     }

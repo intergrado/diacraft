@@ -171,6 +171,20 @@ pub(crate) fn on_outlines(a: Box2, b: Box2, edges: [Edge<'_>; 2], work: &mut Wor
     best.map(|(_, across, met)| ends(across, met))
 }
 
+/// The ends of the straight leg through the middle of the stretch that boxes `a` and `b` share, each on the outline `edges` of its shape, however deep in its box that is.
+pub(super) fn straight_leg(a: Box2, b: Box2, edges: [Edge<'_>; 2], work: &mut Work) -> Option<(P, P)> {
+    let share = Share::of(a, b)?;
+    let middle = (share.lo + share.hi) / 2.0;
+    leg(&share, edges, middle, work).map(|met| (share.at(met[0].0, middle), share.at(met[1].0, middle)))
+}
+
+/// Where the line from `from`, a place in box `of`, to `toward` leaves the outline `edge` of its shape ([`Edge::exit`]), `toward` itself where that is it but for the rounding of the sums.
+pub(super) fn exit(edge: Edge<'_>, (lo, hi): Box2, (from, toward): (P, P)) -> Option<P> {
+    let place = edge.exit(&[lo, (hi.0, lo.1), hi, (lo.0, hi.1)], from, toward)?;
+    let tight = 1.0e-9 * (1.0 + toward.0.abs().max(toward.1.abs()));
+    Some(if (place.0 - toward.0).abs() <= tight && (place.1 - toward.1).abs() <= tight { toward } else { place })
+}
+
 #[cfg(test)]
 #[path = "../../../../../../unit-tests/crates/engine/src/draw/connect/slant_glue/on_outline/tests.rs"]
 mod tests;

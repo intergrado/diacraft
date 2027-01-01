@@ -786,11 +786,10 @@ fn the_odf_and_the_vsdx_child_of_an_ext_are_each_read_in_either_order() {
 
 #[test]
 fn a_second_text_style_of_a_paragraph_or_a_run_is_counted_and_not_read() {
-    use diacraft_doc::{Kept, OdfParagraph, OdfRun, OdfText, OdfTextStyle};
+    use diacraft_doc::{OdfParagraph, OdfRun, OdfText, OdfTextStyle};
     let style = |n: &str| OdfTextStyle { name: Some(Arc::from(n)), ..OdfTextStyle::default() };
     let mut text = Text { parts: vec![TextPart::Chars(Arc::from("a"))], ..Text::default() };
     text.ext.make_mut().odf = OdfText {
-        kept: Kept::default(),
         paragraphs: vec![OdfParagraph {
             style: style("pa"),
             characters: None,
@@ -798,6 +797,7 @@ fn a_second_text_style_of_a_paragraph_or_a_run_is_counted_and_not_read() {
             element: None,
             levels: Vec::new(),
         }],
+        ..OdfText::default()
     };
     let d = page_of(vec![Shape { id: 1, text: Some(Arc::new(text)), ..Shape::default() }]);
     assert_round_trip(&d);
@@ -1164,19 +1164,19 @@ fn groups_at_the_depth_cap_holding_a_kept_tree_at_its_cap() {
 
 #[test]
 fn content_stamp_of_the_blank_drawing_is_pinned() {
-    // Recorded at the vocabulary freeze. May change it only in one commit with the reason.
-    // **Moved it** (`00ebc460d282d097` before): the root style of a new drawing holds `DropOnPageScale` 1, one cell. The stamp of the blank drawing as it was, with
-    // that cell out of its root, is the freeze's, which the format's Vector 1 states (`docs/diacraft-format.md`, "The content stamp of Vector 1's model"): the algorithm is as it was.
-    // **Moved it again** (`2a5bda518f5b4efb` before): the root style of a new drawing states the text cells the renderer assumes (a `Paragraph` row, the rest of the text block and
-    // the cells of the first run). With those out of its root too the stamp is the one gave it, which pins that the algorithm is as it was.
+    // Recorded at the vocabulary freeze: it moves only with a reason, and with what a new drawing holds since then taken out again each earlier stamp is the one it was, so the algorithm is too.
+    // **Moved it** (`00ebc460d282d097` before, which the format's Vector 1 states, `docs/diacraft-format.md`): the root style of a new drawing holds `DropOnPageScale` 1, one cell.
+    // **Moved it again** (`2a5bda518f5b4efb` before): the root style states the text cells that the renderer assumes (a `Paragraph` row, the rest of the text block, the first run's cells).
     // **Moved it** (`c43fd9d9d0153d90` before): a new drawing's page holds `PageScale` and `DrawingScale` in fractional inches (`IN_F`). With those
     // units back in decimal inches (`with_decimal_inch_scale`), and the page's print margins at 0 (`without_page_margins`), each earlier stamp is the one it was.
-    let stamp = |doc: &Document| content_stamp(doc, &mut Budget::for_open(&Limits::default())).unwrap().text();
-    let decimal = || diacraft_testkit::fixtures::with_decimal_inch_scale(diacraft_testkit::fixtures::without_page_margins(Document::new_blank()));
-    assert_eq!(stamp(&diacraft_testkit::fixtures::without_root_factor(decimal())), "00ebc460d282d097");
-    assert_eq!(stamp(&diacraft_testkit::fixtures::without_root_text_cells(decimal())), "2a5bda518f5b4efb");
+    // **Moved it** (`be71a5e9f27c5412` before): a new drawing's page says `DrawingResizeType` 2, that it does not grow by itself (`without_resize_type`).
+    use diacraft_testkit::fixtures as kit;
+    let decimal = || kit::with_decimal_inch_scale(kit::without_page_margins(kit::without_resize_type(Document::new_blank())));
+    assert_eq!(stamp(&kit::without_root_factor(decimal())), "00ebc460d282d097");
+    assert_eq!(stamp(&kit::without_root_text_cells(decimal())), "2a5bda518f5b4efb");
     assert_eq!(stamp(&decimal()), "c43fd9d9d0153d90");
-    assert_eq!(stamp(&Document::new_blank()), "be71a5e9f27c5412");
+    assert_eq!(stamp(&kit::without_resize_type(Document::new_blank())), "be71a5e9f27c5412");
+    assert_eq!(stamp(&Document::new_blank()), "f84e1f498eedb2d0");
 }
 
 fn stamp(d: &Document) -> String {

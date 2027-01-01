@@ -1,24 +1,25 @@
 //! The plan of a save to a package: the parts in the order they are written, their relationships and content types.
 
-mod document;
+pub(super) mod document;
 mod document_changes;
 mod finish;
 mod masters;
 mod matched;
-mod new_content;
 mod pages;
 mod properties;
 mod read_back_failed;
+mod save_into;
 mod shared_parts;
+mod windows;
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use document_changes::DocumentChanges;
 use matched::Matched;
-use new_content::new_content;
-pub(crate) use read_back_failed::read_back_failed;
+pub(crate) use read_back_failed::{NO_ROOM_TO_CHECK, read_back_failed};
+pub(super) use save_into::run;
 
-use diacraft_doc::{Connects, Document, Format, Master, Page, ShapeList, is_macro_name};
+use diacraft_doc::{Connects, Document, Ext, Format, Master, Page, ShapeList, is_macro_name};
 use diacraft_opc::Package;
 use diacraft_opc::name::{fold, is_rels_part, rels_source, resolve};
 use diacraft_opc::xml::{El, Node};
@@ -28,15 +29,15 @@ use crate::limits::Limits;
 use crate::ns::{OD, REMOVABLE_TARGETS, Scope, THUMBNAIL, VIS, rel_type};
 use crate::parts::macro_type::is_macro_type;
 use crate::parts::props::CT_CUSTOM;
-use crate::read::Known;
 use crate::read::unheld::part_label;
 use crate::report::{Kind, Variant};
 use crate::write::beside_pages::{props, settings};
 use crate::write::foreign::page_rows;
 use crate::write::from_model::skeleton;
 use crate::write::trees::build;
+use crate::write::trees::content_part::ContentPart;
 use crate::write::trees::par::{Rewrite, patch_together};
-use crate::write::trees::parts::{CT_PAGES, CT_WINDOWS, RelRow, RelsTree, Tree, folder_of, relative_target, rels_name};
+use crate::write::trees::parts::{CT_PAGES, RelRow, RelsTree, Tree, folder_of, relative_target, rels_name};
 use crate::write::trees::patch;
 use crate::write::trees::types::TypesTree;
 use crate::write::{Carried, MacroProject, NameWalk, WriteError, WriteOptions, Written};
@@ -67,7 +68,7 @@ pub(super) struct Plan<'a> {
     /// The relationships parts that were opened to edit, by the folded name of their source.
     pub(super) rels: HashMap<String, RelsTree>,
     pub(super) types: TypesTree,
-    root_rels: Vec<RelRow>,
+    pub(super) root_rels: Vec<RelRow>,
     pub(super) document_part: String,
     pub(super) document_rels: Vec<RelRow>,
     /// The solutions index this save made, when the file had none: a second solution of the save goes into it.
@@ -75,7 +76,7 @@ pub(super) struct Plan<'a> {
     pub(super) pages_index: Option<String>,
     pub(super) masters_index: Option<String>,
     pub(super) base_page_parts: Vec<Option<String>>,
-    base_master_parts: Vec<Option<String>>,
+    pub(super) base_master_parts: Vec<Option<String>>,
     /// The part of each master of the new model, by `ID`.
     master_part: HashMap<u32, String>,
     /// The masters this save gave a part of their own, by `ID`: the part each shared (`shared_parts.rs`).
@@ -553,9 +554,9 @@ impl<'a> Plan<'a> {
         let out = tree.bytes(&index)?;
         self.set_part(&index, out, None);
         for (place, _, part) in made {
-            let content =
-                new_content("PageContents", &ShapeList::default(), &Connects::default(), &diacraft_doc::Ext::<diacraft_doc::Kept>::default())?;
-            self.set_part(&part, content.bytes(&part)?, Some(CT_PAGE));
+            let nothing = diacraft_doc::Ext::<diacraft_doc::Kept>::default();
+            let content = new_content(&part, "PageContents", &ShapeList::default(), &Connects::default(), &nothing)?;
+            self.set_part(&part, content, Some(CT_PAGE));
             if let Some(slot) = self.base_page_parts.get_mut(place) {
                 *slot = Some(part.clone());
             }
@@ -592,13 +593,13 @@ impl<'a> Plan<'a> {
             return Ok(());
         }
         if changes.unknown {
-            document::unknown(&mut tree, &sc, doc)?;
+            document::unknown(&mut tree, &sc, base, doc)?;
         }
         if changes.colors {
             document::colors(&mut tree, &sc, &prefix, doc)?;
         }
         if changes.fonts {
-            document::fonts(&mut tree, &sc, &prefix, doc)?;
+            document::fonts(&mut tree, &sc, &prefix, base, doc)?;
         }
         if changes.styles {
             document::styles(&mut tree, &sc, &prefix, base, doc)?;
@@ -624,11 +625,11 @@ impl<'a> Plan<'a> {
     pub(super) fn masters(&mut self) -> R<()> {
         let (base, doc) = (self.base, self.doc);
         let masters = Matched::by_id(base.masters.iter().map(|m| &**m), doc.masters.iter().map(|m| &**m), |m: &Master| m.id);
-        let mut index_changed = masters.base.len() != masters.now.len();
-        index_changed |= self.master_jobs(&masters)?;
+        let (rows_differ, moved) = self.master_jobs(&masters)?;
+        let index_changed = rows_differ || masters.base.len() != masters.now.len();
         if index_changed {
             self.edited = true;
-            self.masters_index_edit(&masters)?;
+            self.masters_index_edit(&masters, &moved)?;
         }
         Ok(())
     }
@@ -811,8 +812,8 @@ impl<'a> Plan<'a> {
             let Some(page) = doc.page(*id) else { continue };
             let made = carried.get(id);
             let shapes = made.and_then(|c| c.shapes.as_ref()).unwrap_or(&page.shapes);
-            let content = new_content("PageContents", shapes, &page.connects, &page.ext)?;
-            self.set_part(part, content.bytes(part)?, Some(CT_PAGE));
+            let content = new_content(part, "PageContents", shapes, &page.connects, &page.ext)?;
+            self.set_part(part, content, Some(CT_PAGE));
             // The rows the shapes name come first, under the ids they name: the rows to the masters and the background are given ids of their own after them.
             if let Some(made) = made {
                 self.write_carried(part, made)?;
@@ -876,106 +877,10 @@ impl<'a> Plan<'a> {
         Ok(())
     }
 
-    /// The windows part. A `Window` row that names a page or a master since taken out is dropped, and **the window settings the model holds
-    /// are written into it**: each flag of the model's drawing window that the file's does not hold already is set where the file holds it,
-    /// and nothing else of the part changes ([`diacraft_doc::WindowFlags::written`]; a part whose drawing window was dropped gains one, so the settings stay, and a part that held
-    /// none, and so no settings, gains the model's drawing window). A drawing whose
-    /// settings are those it was read with, and that was not cut, writes the part as it was: nothing is parsed. A model that holds no windows part sets nothing. A file
-    /// with no windows part is given one, the model's, when the model holds one. A part that is not a `Windows` the writer can read keeps its bytes, and the save says so.
-    fn sync_windows(&mut self) -> R<()> {
-        let dropping = !(self.removed_pages.is_empty() && self.removed_masters.is_empty());
-        // The flags the model holds a value for. They are written where the model's differ from the file's as it was read, or where a cut may have taken the window that held them.
-        let wanted = self.doc.window_flags().filter(|w| !w.is_empty());
-        let setting = wanted.filter(|w| dropping || self.base.window_flags() != Some(*w));
-        if !dropping && setting.is_none() {
-            return Ok(());
-        }
-        let found =
-            self.document_rels.iter().find(|r| r.ty == rel_type(VIS, "windows") && !r.external).and_then(|r| resolve(&self.document_part, &r.target));
-        let Some(part) = found else { return self.add_windows(setting.is_some()) };
-        let Some(bytes) = self.bytes_of(&part) else { return Ok(()) };
-        let mut tree = match Tree::parse(&part, bytes) {
-            Ok(tree) => tree,
-            Err(e) if dropping => return Err(e),
-            Err(_) => {
-                self.warnings.push(
-                    "the window's settings (grid, rulers, guides, connection points) were not saved: the file's windows part is not XML".to_owned(),
-                );
-                return Ok(());
-            }
-        };
-        let mut changed = false;
-        let (pages, masters) = (self.removed_pages.clone(), self.removed_masters.clone());
-        let names = |el: &El, attr: &str, gone: &[u32]| el.attr(attr).and_then(|v| v.parse::<u32>().ok()).is_some_and(|id| gone.contains(&id));
-        let cut = |w: &El| w.is("Window") && (names(w, "Page", &pages) || names(w, "Master", &masters));
-        if dropping {
-            let before = tree.root.children.len();
-            tree.root.children.retain(|n| !matches!(n, Node::El(w) if cut(w)));
-            changed = tree.root.children.len() != before;
-        }
-        if let Some(flags) = setting {
-            if !tree.root.is("Windows") {
-                self.warnings
-                    .push("the window's settings (grid, rulers, guides, connection points) were not saved: the file's windows part has another root than Windows".to_owned());
-            } else {
-                let mut root = diacraft_sheetxml::passthrough::raw_element(&tree.root);
-                // **A part that holds no drawing window** (it held no settings) is given the model's, the window of a new drawing's part that `window.settings.set` put in,
-                // so that the file holds the window the model holds; but not one that names a page or a master taken out: its flags go into a window of their own.
-                let model = self.doc.vsdx.as_ref().and_then(|v| v.windows.as_deref());
-                let given = model
-                    .and_then(|model| diacraft_doc::with_drawing_window(&root, model))
-                    .filter(|given| !diacraft_sheetxml::passthrough::to_tree(given).children.iter().any(|n| matches!(n, Node::El(w) if cut(w))));
-                let gained = given.is_some();
-                if let Some(given) = given {
-                    root = given;
-                }
-                let made = flags.written(&root);
-                let set = made.is_some();
-                if let Some(made) = made {
-                    root = made;
-                }
-                if gained || set {
-                    tree.root = diacraft_sheetxml::passthrough::to_tree(&root);
-                    changed = true;
-                    self.edited = true;
-                }
-            }
-        }
-        if changed {
-            let out = tree.bytes(&part)?;
-            self.set_part(&part, out, None);
-        }
-        Ok(())
-    }
-
-    /// A file with no windows part, whose model holds one with settings to write (`setting`): the model's part goes in, `windows.xml` beside the document part (or the next free
-    /// name), with the document's relationship to it and its content type.
-    fn add_windows(&mut self, setting: bool) -> R<()> {
-        let held = self.doc.vsdx.as_ref().and_then(|v| v.windows.as_deref());
-        let Some(held) = held.filter(|_| setting) else { return Ok(()) };
-        let folder = folder_of(&self.document_part);
-        let preferred = format!("{folder}windows.xml");
-        let name = if !self.present.contains_key(&fold(&preferred)) && !self.reserved.contains(&fold(&preferred)) {
-            preferred
-        } else {
-            self.fresh_names(folder, "windows", ".xml", 1).pop().ok_or(WriteError::Limit("no part name was left for the windows part"))?
-        };
-        self.reserved.insert(fold(&name));
-        let bytes = Tree::new(diacraft_sheetxml::passthrough::to_tree(held)).bytes(&name)?;
-        self.set_part(&name, bytes, Some(CT_WINDOWS));
-        let document = self.document_part.clone();
-        let target = relative_target(&document, &name);
-        let rels = self.rels_mut(&document)?;
-        let id = rels.next_id();
-        rels.add(&id, &rel_type(VIS, "windows"), &target);
-        self.edited = true;
-        Ok(())
-    }
-
     // ------------------------------------------------------------------------------------------------ page and master parts
 
     /// The patches of the parts of `jobs`, **made on up to [`Plan::threads`] threads** when there is more than one, and put in the plan in the order of the jobs: the first job that failed
-    /// is the error, as it is when each is made as it is met. The trees of the parts in flight are held to `REWRITE_WINDOW`, each charged [`Rewrite::charge`] before it is made.
+    /// is the error, as it is when each is made as it is met. The parts in flight are held to `REWRITE_WINDOW`, each charged [`Rewrite::charge`] before it is made.
     fn rewrite_all(&mut self, jobs: Vec<Rewrite<'_>>) -> R<()> {
         const MISSING: WriteError = WriteError::Mismatch("a page or master part is not in the file");
         if self.threads <= 1 || jobs.len() < 2 {
@@ -1049,7 +954,7 @@ impl<'a> Plan<'a> {
         let list: Vec<&diacraft_doc::CustomProp> = list.iter().collect();
         let tree = {
             let _room = build::PartRoom::enter(0, 0);
-            props::model_custom(&list, &props::CustomWrite { new_drawing: false, recalc: self.opts.recalc_document })?
+            props::model_custom(&list, &props::CustomWrite { new_drawing: false, recalc: self.opts.recalc_document, metric: self.doc.is_metric() })?
         };
         match self.property_part(&rel_type(OD, "custom-properties"), CT_CUSTOM) {
             Some(part) => {
@@ -1121,6 +1026,7 @@ impl<'a> Plan<'a> {
         self.write_edited_rels()?;
         let names: Vec<String> = self.order.iter().filter(|n| self.alive(n)).cloned().collect();
         let types_bytes = self.type_untyped_parts(&names)?;
+        self.let_go_of_replaced_parts();
         let out = self.write_package(&types_bytes, &names)?;
         let kept = names.iter().filter(|n| !matches!(self.bodies.get(&fold(n)), Some(Body::New(_) | Body::Shared(_)))).count();
         self.let_go_of_parts();
@@ -1147,6 +1053,7 @@ impl<'a> Plan<'a> {
             natively: self.natively_parts,
             unread_data_left_out: !self.unread_left.is_empty(),
             as_written: None,
+            added_cells: Default::default(),
         })
     }
 }
@@ -1166,68 +1073,6 @@ pub(super) fn stencil_notes(doc: &Document) -> Vec<String> {
         notes.push("the stencil has no masters, so it offers no shapes to other drawings".to_owned());
     }
     notes
-}
-
-pub(super) fn run(doc: &Document, bytes: &[u8], baseline: Option<&Document>, options: &WriteOptions, new_file: bool, threads: usize) -> R<Written> {
-    let limits = Limits::default();
-    // **The parts the model holds as bytes are the model's**: the file's entry of such a part, when it holds those bytes (its size and checksum), is not inflated into a
-    // copy beside them, and the part the save writes is the model's bytes, which are the file's. The model holds every part it does not rebuild, so a copy of each, here
-    // and in the check of the file made (`finish`), would hold every embedded object two or three times over where the save before it held it once.
-    let known = Known::of(doc);
-    let pkg = known.package(bytes, &limits.opc).map_err(|e| WriteError::Original(VsdxError::Package(e)))?;
-    let owned;
-    let base: &Document = match baseline {
-        Some(b) => b,
-        None => {
-            let mut read_back = crate::read::read_back(bytes, &limits, &known).map_err(WriteError::Original)?.doc;
-            if new_file {
-                // The skeleton's font table is the model's table and the faces its cells name (`skeleton.rs`). What it holds beyond the model's
-                // own is the writer's, not an edit of the caller's: the baseline says the table is the caller's, so that the table is not
-                // rewritten to the caller's (shorter) one.
-                read_back.fonts = doc.fonts.clone();
-            }
-            owned = read_back;
-            &owned
-        }
-    };
-    // (A drawing that was never saved and holds unknown elements of its document is the model writer's, `held::wanted`; the skeleton holds only the Snap & Glue words.)
-    // **The page names are the ones the program that opens the file keeps** (`page_names.rs`): a page the file holds under its names is left as it is, and a page that is new or
-    // renamed has the names that program would give, said in the save's warnings.
-    let kept = crate::pages::names::keep_page_names(doc, Some(base));
-    let doc = kept.as_ref().map_or(doc, |k| &k.doc);
-    // **A language cell is written as the files hold one** (`plain_languages.rs`): a cell the file holds as it is stands, and one the edit wrote is the tag alone.
-    let plain = crate::pages::plain_languages::plain_languages(doc, Some(base));
-    let doc = plain.as_ref().map_or(doc, |p| p);
-    // **The text of a `User` or `Field` row that DiaCraft made says `STR`** (`string_units.rs`): a cell the file holds with no unit stays so, whoever wrote the file,
-    // so another program's cells are the same after every save. A drawing never saved was given the unit by `write_new`.
-    let strung = (!new_file).then(|| crate::read::string_units::string_units_in_file(doc, base)).flatten();
-    let doc = strung.as_ref().map_or(doc, |fitted| &fitted.doc);
-    let fitted = (!new_file).then(|| crate::pages::fit_for_readers(doc, Some(base))).flatten(); // the rows of letters its words use and the rest of a text block
-    let doc = fitted.as_ref().unwrap_or(doc);
-    // The themes of a drawing that was never saved are added to the skeleton like any other (`themes.rs`).
-    let mut plan = Plan::new(pkg, base, doc, options, new_file)?;
-    if let Some(words) = kept.as_ref().filter(|k| !k.renamed.is_empty()).map(crate::pages::names::KeptNames::words) {
-        plan.warnings.push(words);
-    }
-    plan.threads = threads;
-    plan.layout()?;
-    plan.variant()?;
-    plan.document_part()?;
-    plan.themes()?;
-    plan.comments()?;
-    plan.validation()?;
-    plan.masters()?;
-    plan.parts_for_pages()?;
-    plan.pages()?;
-    plan.objects_gone()?;
-    plan.data_sets()?;
-    plan.diacraft()?;
-    plan.shape_data_sets()?;
-    plan.properties()?;
-    let mut written = plan.finish(&limits)?;
-    // The forms above are what a save into a file wrote; a file made from a skeleton is a drawing written from the model alone, which asked for them itself.
-    written.as_written = (!new_file && (kept.is_some() || plain.is_some() || strung.is_some() || fitted.is_some())).then(|| doc.clone());
-    Ok(written)
 }
 
 pub(super) fn rows_of(rels: &diacraft_opc::Rels) -> Vec<RelRow> {
@@ -1281,6 +1126,13 @@ fn replace_unknown(root: &mut El, sc: &Scope, doc: &Document) -> R<()> {
     }
     root.children = diacraft_sheetxml::build::weave(typed, &[&doc.passthrough]);
     Ok(())
+}
+
+/// The text of `part`, a page or master part for a page or master the edit added: the shapes and the connects, in the standard root `root`, **with what the item keeps of its part** (its slot's
+/// entries for the root, the `Shapes` and the `Connects`: the nodes beside the shapes and the rows, and the prefixes the root declared for them), as the model writer writes them
+/// (`trees/content_part.rs`). A master brought from a stencil keeps those (`Master::leave_package`), and a part written without them would lose them; an item with none is the part it always was.
+fn new_content<T: Default + Clone + PartialEq>(part: &str, root: &'static str, shapes: &ShapeList, connects: &Connects, ext: &Ext<T>) -> R<Vec<u8>> {
+    ContentPart::of(root, shapes, connects, ext, true).bytes(part)
 }
 
 /// The `ID` of each master the shapes of a part use, nested shapes too.

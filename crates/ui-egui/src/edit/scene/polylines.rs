@@ -14,11 +14,13 @@ const MAX_PAGE_CONSTRUCTOR_BYTES: usize = 32 * 1024 * 1024;
 pub(super) struct Polylines {
     pub(super) vertices: Cell<usize>,
     pub(super) bytes: Cell<usize>,
+    /// How many constructors were refused for want of room, the shape's or the page's.
+    pub(super) refused: Cell<usize>,
 }
 
 impl Polylines {
     pub(super) fn new() -> Self {
-        Polylines { vertices: Cell::new(MAX_PAGE_VERTICES), bytes: Cell::new(MAX_PAGE_CONSTRUCTOR_BYTES) }
+        Polylines { vertices: Cell::new(MAX_PAGE_VERTICES), bytes: Cell::new(MAX_PAGE_CONSTRUCTOR_BYTES), refused: Cell::new(0) }
     }
 
     /// The constructor `text` of a shape that may still read `shape` vertices, which are taken from the shape and from the page. `None` (the row is a straight piece) for a text that is no
@@ -26,6 +28,7 @@ impl Polylines {
     pub(super) fn read(&self, text: &str, shape: &mut usize) -> Option<Polyline> {
         let most = (*shape).min(self.vertices.get());
         if text.len() > most.saturating_add(1).saturating_mul(VERTEX_BYTES) || text.len() > self.bytes.get() {
+            self.refused.set(self.refused.get().saturating_add(1));
             return None;
         }
         self.bytes.set(self.bytes.get().saturating_sub(text.len()));

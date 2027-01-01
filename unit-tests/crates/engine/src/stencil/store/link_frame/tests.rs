@@ -15,7 +15,7 @@ fn the_table_is_in_the_order_of_the_ids_and_every_row_names_a_one_dimensional_ma
             // A drop gives these to a routed line.
             Frame::Thick(_) | Frame::Level(_) => assert!(!master.is_fixed_1d(), "{id}: routed"),
             // A figure draws these itself.
-            Frame::Raised(_) | Frame::Aimed | Frame::Drawn => assert!(master.is_fixed_1d(), "{id}: a figure"),
+            Frame::Raised(_) | Frame::Aimed | Frame::Beside | Frame::Drawn => assert!(master.is_fixed_1d(), "{id}: a figure"),
             Frame::Run | Frame::Rise(_) => {}
         }
     }

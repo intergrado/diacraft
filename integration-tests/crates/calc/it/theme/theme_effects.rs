@@ -9,6 +9,7 @@ use diacraft_calc::{Budget, CellAddress, EvalCtx, EvalOptions, Evaluator, Value}
 use diacraft_doc::{CellAddr, Document, Owner, ShapeRef, SheetRef};
 use diacraft_testkit::build::{DocBuilder, PageBuilder, ShapeBuilder, StyleBuilder};
 use diacraft_testkit::theme::{ThemeXml, scheme_clr, srgb_clr, style_variant};
+use diacraft_units::Unit;
 
 use crate::{E, mismatch};
 
@@ -207,7 +208,7 @@ fn themefx_v3_a_bevel_a_material_and_a_light_by_drawingmls_names() {
     check("THEMEFX", answer(&soft, "1", "BevelMaterialType"), number(6.0));
     let lit = one_entry(effect("", &scene3d("twoPt", 2_700_000)));
     check("THEMEFX", answer(&lit, "1", "BevelLightingType"), number(13.0));
-    check("THEMEFX", answer(&lit, "1", "BevelLightingAngle"), number(45.0));
+    check("THEMEFX", answer(&lit, "1", "BevelLightingAngle"), E::U(45_f64.to_radians(), Unit::AngleDefault));
 }
 
 #[test]

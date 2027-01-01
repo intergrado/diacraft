@@ -82,7 +82,11 @@ fn an_index_is_printed_so_it_reads_back_as_itself() {
         (Index::Name("Site-2".into()), "P[Site-2]"),
         (Index::Name("2".into()), "P['2']"),
         (Index::Name("a]b".into()), "P['a]b']"),
-        (Index::Name("O'B".into()), "P['O''B']"),
+        // An apostrophe inside a name is one of its characters. At the start it would open quotes.
+        (Index::Name("O'B".into()), "P[O'B]"),
+        (Index::Name("Boss'".into()), "P[Boss']"),
+        (Index::Name("'B".into()), "P['''B']"),
+        (Index::Name("O'B]".into()), "P['O''B]']"),
         (Index::Name(" lead".into()), "P[' lead']"),
         (Index::Name("trail ".into()), "P['trail ']"),
         (Index::Name("Site 2".into()), "P[Site 2]"),
@@ -228,6 +232,10 @@ fn review_an_index_over_256_bytes_is_printed_in_quotes() {
     let edge = "x".repeat(256);
     assert_eq!(printed(&format!("A['{edge}']")), format!("A[{edge}]"));
     assert_eq!(printed("A['2']"), "A['2']");
+    // A quote inside a name is one of its characters, and at its start it would open a quoted name.
+    for (src, text) in [("A['Bob''s']", "A[Bob's]"), ("A['''s']", "A['''s']"), ("A['a]b']", "A['a]b']")] {
+        assert_eq!((printed(src).as_str(), read_back(src)), (text, Ok(())), "{src}");
+    }
     // Also behind a qualifier and in a call's qualifier path.
     assert_eq!(read_back(&format!("Pages['{long}']!Sheet.1!Width")), Ok(()));
 }

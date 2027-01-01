@@ -21,7 +21,7 @@ pub const ROOT_CELLS: &str = r#"<mxCell id="0"/><mxCell id="1" parent="0"/>"#;
 
 /// The kinds of drawing the counted-memory tests of the draw.io reader read: the things a drawing can repeat that the reader builds in different ways.
 /// The first thirteen are the kinds the readback measured; the rest hold what those thirteen leave out. `pages` repeats a page of one box, not a cell.
-pub const COUNTED_KINDS: [&str; 21] = [
+pub const COUNTED_KINDS: [&str; 23] = [
     "rect",
     "label",
     "html",
@@ -42,8 +42,16 @@ pub const COUNTED_KINDS: [&str; 21] = [
     "glued",
     "member",
     "onto",
+    "wrapped",
+    "wrappedkept",
     "pages",
 ];
+
+/// Pictures in a row of [`svg_pictures`].
+const IN_A_ROW: usize = 13;
+/// The side of one picture of [`svg_pictures`] and the step from one to the next, in the units of its page.
+const SIDE: usize = 50;
+const STEP: usize = 60;
 
 /// `text` as JavaScript's `encodeURIComponent` writes it: every byte of its UTF-8 as `%XX` (upper case) but those of `A-Z a-z 0-9 - _ . ! ~ * ' ( )`.
 pub fn uri_encode(text: &str) -> String {
@@ -116,6 +124,33 @@ pub fn mxfile(pages: &[String]) -> String {
     format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<mxfile host=\"app.diagrams.net\" version=\"24.0.0\">{}</mxfile>", pages.concat()) // brand-ok: the host a diagram file names, as the files say it
 }
 
+/// A small square SVG picture of its own colour, the `n`th: magenta when `marked`, else a colour that no other `n` below 65,536 has.
+pub fn svg_square(n: usize, marked: bool) -> String {
+    let fill = if marked { "#ff00ff".to_owned() } else { format!("#00{:02x}{:02x}", n % 256, (n / 256) % 256) };
+    format!("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 4 4\"><!--{n}--><rect width=\"4\" height=\"4\" fill=\"{fill}\"/></svg>")
+}
+
+/// A drawing of one page with `count` different SVG pictures in rows, at most 130 on the page, the picture at index `marked` magenta.
+pub fn svg_pictures(count: usize, marked: usize) -> String {
+    let cells: String = (0..count)
+        .map(|n| {
+            let data = base64(svg_square(n, n == marked).as_bytes());
+            let style = escape_attr(&format!("shape=image;imageAspect=0;image=data:image/svg+xml,{data}"));
+            let (x, y) = (10 + STEP * (n % IN_A_ROW), 10 + STEP * (n / IN_A_ROW));
+            format!(
+                "<mxCell id=\"p{n}\" value=\"\" style=\"{style}\" vertex=\"1\" parent=\"1\"><mxGeometry x=\"{x}\" y=\"{y}\" width=\"{SIDE}\" height=\"{SIDE}\" as=\"geometry\"/></mxCell>"
+            )
+        })
+        .collect();
+    mxfile(&[plain_page("Page-1", &cells)])
+}
+
+/// Where the middle of the picture at index `n` of [`svg_pictures`] is, as shares of the page across from its left and down from its top.
+pub fn picture_place(n: usize) -> (f64, f64) {
+    let middle = |at: usize| (10 + STEP * at + SIDE / 2) as f64;
+    (middle(n % IN_A_ROW) / 850.0, middle(n / IN_A_ROW) / 1100.0)
+}
+
 /// `n` copies of `byte` as raw DEFLATE, at level 9, which makes the one-bit codes a run of one byte allows: about a thousand to one, so that a hundred megabytes is about a
 /// hundred kilobytes. It is written a megabyte at a time, so the test holds the compressed stream and never what it inflates to.
 pub fn bomb(byte: u8, n: u64) -> Vec<u8> {
@@ -170,6 +205,9 @@ fn counted_unit(kind: &str, i: usize) -> String {
         "ellipse" => vertex("", "ellipse;"),
         "rounded" => vertex("", "rounded=1;shadow=1;dashed=1;gradientColor=#ff0000;fillColor=#00ff00;"),
         "link" => wrapped(format!("link=\"https://example.test/{i}\"")),
+        // A label whose words stay whole, in a shape with no other row of its own and in one that keeps values of its style in rows beside it.
+        "wrapped" => vertex(&format!("Shape {i}"), "whiteSpace=wrap;html=1;"),
+        "wrappedkept" => vertex("", "shape=mxgraph.nothing.known;whiteSpace=wrap;"),
         "standin" => vertex("", "shape=mxgraph.nothing.known;resIcon=mxgraph.nothing.icon;"),
         "layers" => format!("<mxCell id=\"l{i}\" value=\"Layer {i}\" parent=\"0\"/>{}", vertex_of(format!("v{i}"), "", "", &format!("l{i}"))),
         "edgelabel" => format!(

@@ -112,9 +112,15 @@ fn a_new_window_and_a_search_make_only_the_masters_in_view_and_a_drag_drops_the_
     // Basic Shapes is on view. A figure drawn in code makes nothing; any other tile in view is drawn from its master, made once on a scratch drawing, and a tile out of view makes none.
     let drawn = tiles_drawn_from_masters(&w);
     assert_eq!(c.masters, drawn, "a master for each tile in view drawn from its outline, and no other: {c:?}");
+    // The drop of each looks its master up, and a master with two ends is looked up once before it, to learn whether its drop routes it.
+    let view = w.state().window_state()["stencil"].as_str().expect("a stencil on view").to_owned();
+    let two_ends = stencils().iter().find(|s| s.id == view).expect("a built-in stencil").listed().filter(|m| m.is_connector()).count() as u64;
     // A master's outline is made into geometry once, and once more where its family's finisher is asked whether its drop makes a group.
     assert!(c.geometry <= 2 * c.masters, "{c:?}");
-    assert!(c.lookups <= c.masters, "the drop of each master a tile is drawn from, and none for the listing: {c:?}");
+    assert!(
+        c.lookups <= c.masters + two_ends,
+        "the drop of each master a tile is drawn from, one more for each of {two_ends} with two ends, and none for the listing: {c:?}"
+    );
     assert!(c.examined <= 2 * open_descriptors() + 100, "each listed descriptor a few times at most: {} of {}", c.examined, open_descriptors());
 
     work::reset();
@@ -209,9 +215,15 @@ fn view_whole_families(w: &mut Window, n: usize) {
         let id = format!("syn-{family:02}");
         run_command(w, "stencil.open", json!({ "id": id }));
         run_command(w, "window.stencil", json!({ "stencil": id }));
+        // The gallery lists the masters in their order, so the last master's tile is drawn only once the wheel has brought the end into view; the wheel goes no further.
+        let last = format!("{id}.m{:04}", synthetic::PER_FAMILY - 1);
         for _ in 0..40 {
+            if w.state().tile_art(None, &last).is_some() {
+                break;
+            }
             wheel(w, 500.0);
         }
+        assert!(w.state().tile_art(None, &last).is_some(), "{id} was wheeled through to its end");
     }
 }
 
@@ -221,6 +233,8 @@ fn the_window_keeps_a_bounded_number_of_tile_figures_however_many_masters_are_lo
     let mut w = edit_window(SIZE);
     view_whole_families(&mut w, 6);
     assert!(w.state().tiles_read() <= HELD, "{}", w.state().tiles_read());
+    // The six families hold more masters than the figures the window keeps, and none of their tiles is an icon.
+    assert!(w.state().tiles_read() <= MAX_FIGURES, "{}", w.state().tiles_read());
     assert!(w.state().tile_bytes() <= MAX_FIGURE_BYTES + MAX_ICON_PIXEL_BYTES, "{}", w.state().tile_bytes());
     // A master that was drawn long ago is drawn again when it comes back into view.
     run_command(&mut w, "window.stencil", json!({"stencil": "syn-00"}));

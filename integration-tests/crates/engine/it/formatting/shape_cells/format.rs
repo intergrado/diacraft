@@ -37,14 +37,19 @@ const SHAPE_FORMAT_KEYS: &[&str] = &[
     "end_marker",
     "dash_style",
     "rounding",
+    "unit",
     "fill_transparency",
     "line_transparency",
     "fill_pattern",
     "fill_background",
     "fill_pattern_master",
     "line_pattern_master",
+    "begin_arrow_master",
+    "end_arrow_master",
+    "pattern_stencil",
     "line_cap",
     "compound",
+    "label",
 ];
 
 /// The keys the `text.format` params doc names, in order.
@@ -58,7 +63,9 @@ const TEXT_FORMAT_KEYS: &[&str] = &[
     "bold",
     "italic",
     "underline",
+    "double_underline",
     "strike",
+    "double_strike",
     "color",
     "align",
     "valign",
@@ -93,6 +100,7 @@ const TEXT_FORMAT_KEYS: &[&str] = &[
     "margin_right",
     "margin_top",
     "margin_bottom",
+    "unit",
     "label",
 ];
 
@@ -289,6 +297,26 @@ fn arrowheads_and_rounding_go_to_a_connector_and_a_shape_and_draw() {
 /// (the Format Shape pane's Line section has **Begin Arrow size** and **End Arrow size**, a combo each, Medium by default; the size classes 0 to 6 of `BeginArrowSize` and `EndArrowSize`).
 /// `shape.format` takes `begin_arrow_size` and `end_arrow_size`, 0 to 6, and writes
 /// those cells; `shape.formatting` reads them back (2, Medium, where a shape holds none); a bigger class draws a bigger head.
+/// The edge of a card that lies behind another stops at the card in front, and an arrowhead would stand there. A whole outline shows none either.
+#[test]
+fn a_shape_whose_back_part_is_cut_at_the_front_takes_no_line_ends_and_the_format_goes_on_with_the_others() {
+    let mut s = blank_session();
+    let cards = drop_shape(&mut s, "orgchart.multiple-shapes", 2.0, 2.0);
+    let line = crate::draw::shapes::edit::id_of(&run(&mut s, "shape.draw", json!({"page": 1, "tool": "line", "points": [[4.0, 4.0], [6.0, 4.0]]})));
+    let ends = |s: &mut Session, id: u32| {
+        let look = run(s, "shape.formatting", json!({"ids": [id]}))["shapes"][0].clone();
+        [look["begin_arrow"].as_u64(), look["end_arrow"].as_u64()]
+    };
+    let before = render(&s).rgba_premul.clone();
+    let alone = run(&mut s, "shape.format", json!({"ids": [cards], "begin_arrow": 4, "end_arrow": 13}));
+    assert_eq!(alone["formatted"], json!(0), "{alone}");
+    assert_eq!(render(&s).rgba_premul, before, "nothing shows at the cuts");
+    run(&mut s, "shape.format", json!({"ids": [cards, line], "begin_arrow": 4, "end_arrow": 13, "weight": 2.0}));
+    assert_eq!(ends(&mut s, line), [Some(4), Some(13)]);
+    assert_eq!(ends(&mut s, cards), [Some(0), Some(0)]);
+    assert!((number(&local(doc(&s), cards, "LineWeight").unwrap()) - 2.0 / 72.0).abs() < 1.0e-9, "the weight is written all the same");
+}
+
 #[test]
 fn the_size_of_an_arrowhead_is_a_cell_and_a_bigger_class_draws_a_bigger_head() {
     let mut s = blank_session();
@@ -404,7 +432,7 @@ fn bad_parameters_are_refused_and_change_nothing() {
         json!({"ids": [id], "fill": "#1234567"}),
         json!({"ids": [id], "fill": 5}),
         json!({"ids": [id], "line": "#00000"}),
-        json!({"ids": [id], "weight": 0}),
+        json!({"ids": [id], "weight": -0.001}),
         json!({"ids": [id], "weight": -1}),
         json!({"ids": [id], "weight": 1.0e6}),
         json!({"ids": [id], "weight": "thick"}),
@@ -754,4 +782,20 @@ fn a_group_is_formatted_through_its_members_and_a_range_names_a_shape_with_chara
     )
     .unwrap_err();
     assert!(problem.bad_params, "{}", problem.message);
+}
+
+#[test]
+fn a_weight_of_0_is_taken_for_a_shape_and_for_the_next_one() {
+    let (mut s, id) = session_with_rectangle();
+    run(&mut s, "shape.format", json!({"ids": [id], "weight": 0}));
+    assert_eq!(number(&local(doc(&s), id, "LineWeight").unwrap()), 0.0);
+    // The line is drawn still, as a hairline.
+    assert!(count(&render(&s), (2.2, 3.55, 2.3, 4.45), (255, 255, 255), 8) < count(&render(&s), (2.4, 3.55, 2.5, 4.45), (255, 255, 255), 8));
+    let before = snapshot(&s);
+    assert!(s.execute("document.next_format", &json!({"weight": -1})).is_err(), "less than nothing is no weight");
+    assert_eq!(snapshot(&s), before);
+    run(&mut s, "document.next_format", json!({"weight": 0}));
+    let made = run(&mut s, "shape.draw", json!({"page": 1, "tool": "rectangle", "points": [[6.0, 4.0], [7.0, 5.0]]}));
+    let next = u32::try_from(made["id"].as_u64().unwrap()).unwrap();
+    assert_eq!(number(&local(doc(&s), next, "LineWeight").unwrap()), 0.0, "the next shape drawn takes it");
 }

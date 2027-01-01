@@ -312,7 +312,7 @@ fn holds_ignoring_case(text: &str, needle: &str) -> bool {
 }
 
 /// The formula cells of one sheet, each with where it is: `visit(section, row key, cell name, cell)`.
-fn each_formula<'a>(sheet: &'a Sheet, mut visit: impl FnMut(Option<&'a Section>, Option<RowKey>, &'a str, &'a Cell)) {
+pub(in crate::draw) fn each_formula<'a>(sheet: &'a Sheet, mut visit: impl FnMut(Option<&'a Section>, Option<RowKey>, &'a str, &'a Cell)) {
     for (name, cell) in &sheet.cells {
         if matches!(cell.formula, FormulaSlot::Local(_)) {
             visit(None, None, name.as_str(), cell);
@@ -343,7 +343,7 @@ fn each_formula<'a>(sheet: &'a Sheet, mut visit: impl FnMut(Option<&'a Section>,
 }
 
 /// The shapes of a part, each with its path, outermost first, to the depth the model holds: a group before its members.
-fn each_shape<'a>(top: &'a ShapeList, mut visit: impl FnMut(&[u32], &'a Shape)) {
+pub(in crate::draw) fn each_shape<'a>(top: &'a ShapeList, mut visit: impl FnMut(&[u32], &'a Shape)) {
     let mut stack: Vec<(&'a ShapeList, usize)> = vec![(top, 0)];
     let mut path: Vec<u32> = Vec::new();
     let mut walked = 0_usize;

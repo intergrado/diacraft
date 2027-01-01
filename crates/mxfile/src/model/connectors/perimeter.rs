@@ -1,180 +1,140 @@
-//! The perimeter of a shape: where the line from a shape's centre toward a point crosses its outline, and the frame a shape's own places are
-//! carried to the page through.
+//! The perimeter of a shape (S-R63): the outline that its style's `perimeter` names, and the frame a shape's own
+//! places are carried to the page through.
 //!
-//! **The outline is the shape's own** (the table): a box for the box-shaped and the stand-ins, an ellipse for the ellipses (and a 6 px disc for a waypoint), and for the polygons
-//! and the cylinders and the document the first path the outline module builds for it, its arcs flattened to sixteen steps each. It is measured in the shape's own box, in px from its
-//! top-left corner with y down, as the outline is built, and carried to the page by [`Xf`]: mirrored within the box (a flip of the shape's own, the outline of a group being mirrored when it is
-//! built) and then turned about the box's centre, as draw.io draws it (S-R20). A crossing is worked out in the box and carried out, so a turned or mirrored shape needs no special case.
+//! **The word of `perimeter` alone names the outline**, as in draw.io: never the word of `shape=`. A name draw.io does not know, `none` and no key give no line, and an end there is
+//! at the middle of the shape. It is measured in the shape's own box, in px from its top-left corner with y down, as the box is built, and carried to the page by [`Xf`]: mirrored
+//! within the box (a flip of the shape's own, the outline of a group being mirrored when it is built) and then turned about the box's centre, as draw.io draws it (S-R20). An end is
+//! worked out in the box and carried out, so a turned or mirrored shape needs no special case. [`meet`] says where on an outline an end lies, on the line to the middle or level and
+//! upright, and [`Rim`] does so in the box grown by the perimeter spacings.
 //!
-//! The nearest crossing on the ray wins. A deep notch can put the box centre outside the polygon. If the ray misses, use the nearest crossing behind the centre on the same line.
+//! The ends on the outlines are adapted from draw.io's perimeter functions (`src/main/webapp/mxgraph/src/view/mxPerimeter.js` and `src/main/webapp/js/grapheditor/Shapes.js`,
+//! commit `2b09b3e228467cb4b74c2318ad364d5542ec76fb`, Apache License 2.0, Copyright (c) 2006-2015, JGraph Holdings Ltd and draw.io AG): see `NOTICE` and `docs/provenance.md`.
 
+mod backbone;
+mod callout;
+mod corners;
+mod ellipse;
+mod flatten;
+mod loop_end;
+mod meet;
+mod nearest;
 mod outline;
+mod polygon_point;
+mod rectangle;
+mod rhombus;
+mod rim;
+mod triangle;
 mod xf;
-use crate::model::figures::outlines::{Ctx, Family, Seg, paths};
-use crate::read::geom::Pt;
-use crate::style::Style;
+
+pub(in crate::model) use loop_end::loop_end;
+use meet::{crossing, meet, on_line};
 pub(in crate::model) use outline::Outline;
+pub(in crate::model) use rim::Rim;
 pub(in crate::model) use xf::Xf;
 
-/// The steps an arc of an outline is flattened to.
-const ARC_STEPS: u32 = 16;
+use crate::model::figures::outlines::{Ctx, Family, Seg, Spot, label_inset, paths};
+use crate::read::geom::{PX_PER_IN, Pt};
+use crate::style::{Direction, Key, Style};
+use backbone::backbone;
+use callout::tail_outline;
+use corners::{hexagon, old_hexagon, parallelogram, step, trapezoid};
+use flatten::polygon;
 
-/// The radius of a `waypoint`'s disc, in px.
-const WAYPOINT_RADIUS: f64 = 3.0;
+/// The head of a `lifeline` with no `size`, in px.
+const HEAD: f64 = 40.0;
 
 /// The outline of a shape of `family` with `style` in a box of `w` by `h` px; `flip` mirrors it (a group's outline is built mirrored, a shape's mirror is its cell's).
 pub(in crate::model) fn outline(family: Family, style: &Style, w: f64, h: f64, flip: (bool, bool)) -> Outline {
-    match family {
-        Family::Box | Family::Image | Family::Stencil | Family::Stand | Family::Swimlane | Family::Process | Family::PartialRect | Family::Line => {
-            Outline::Rect
-        }
-        Family::Ellipse | Family::DoubleEllipse => Outline::Ellipse { rx: w * 0.5, ry: h * 0.5 },
-        Family::Waypoint => Outline::Ellipse { rx: WAYPOINT_RADIUS, ry: WAYPOINT_RADIUS },
-        Family::Rhombus
-        | Family::Triangle
-        | Family::Hexagon
-        | Family::Parallelogram
-        | Family::Trapezoid
-        | Family::Step
-        | Family::Note
-        | Family::Card
-        | Family::Cylinder
-        | Family::Document => {
-            let ctx = Ctx { style, w, h, direction: style.direction(), body_filled: false };
-            let first = paths(family, &ctx, flip).into_iter().next();
-            first.map_or(Outline::Rect, |path| polygon(&path.segs, w, h))
-        }
+    let poly = |corners: Vec<Pt>| Outline::Poly(mirrored(corners, w, h, flip));
+    match style.text(Key::Perimeter).unwrap_or_default() {
+        // The convex outline of all a shape paints and the painted figure of a person are not built: the box.
+        "rectanglePerimeter" | "outlinePerimeter" | "mermaidPersonPerimeter" => Outline::Rect,
+        "orthogonalPerimeter" => Outline::Bar,
+        "ellipsePerimeter" => Outline::Ellipse { rx: w * 0.5, ry: h * 0.5 },
+        "rhombusPerimeter" => Outline::Rhombus,
+        "trianglePerimeter" => Outline::Triangle(mirrored_direction(style.direction(), flip)),
+        "hexagonPerimeter" => poly(old_hexagon(style, w, h)),
+        "hexagonPerimeter2" => poly(hexagon(style, w, h)),
+        "parallelogramPerimeter" => poly(parallelogram(style, w, h)),
+        "trapezoidPerimeter" => poly(trapezoid(style, w, h)),
+        "stepPerimeter" => poly(step(style, w, h)),
+        "cloudPerimeter" => cloud(family, style, w, h, flip),
+        "calloutPerimeter" => callout(family, style, w, h, flip),
+        "lifelinePerimeter" => stem(family, style, w, h, flip),
+        "backbonePerimeter" => backbone(style),
+        _ => Outline::Middle,
     }
 }
 
-/// The corners of a path of the outline module, in px: its lines as they are and each arc flattened to [`ARC_STEPS`] points of the half ellipse that joins its two ends through `via`.
-fn polygon(segs: &[Seg], w: f64, h: f64) -> Outline {
-    let mut points: Vec<Pt> = Vec::with_capacity(segs.len().saturating_add(2 * ARC_STEPS as usize));
-    let mut pen = (0.0f64, 0.0f64);
-    for seg in segs {
-        match *seg {
-            Seg::Move(x, y) | Seg::Line(x, y) => {
-                points.push(Pt { x: x * w, y: y * h });
-                pen = (x, y);
-            }
-            Seg::Arc { to, via, .. } => {
-                // A half ellipse: its ends are opposite ends of one axis, and `via` is the end of the other half-axis.
-                let c = ((pen.0 + to.0) * 0.5, (pen.1 + to.1) * 0.5);
-                let a = (pen.0 - c.0, pen.1 - c.1);
-                let b = (via.0 - c.0, via.1 - c.1);
-                for i in 1..=ARC_STEPS {
-                    let t = std::f64::consts::PI * f64::from(i) / f64::from(ARC_STEPS);
-                    let (sin, cos) = t.sin_cos();
-                    points.push(Pt { x: (c.0 + a.0 * cos + b.0 * sin) * w, y: (c.1 + a.1 * cos + b.1 * sin) * h });
-                }
-                pen = to;
-            }
-            Seg::Ellipse(_) => {}
-        }
+/// The corners of an outline mirrored within its box.
+fn mirrored(corners: Vec<Pt>, w: f64, h: f64, flip: (bool, bool)) -> Vec<Pt> {
+    if flip == (false, false) {
+        return corners;
     }
-    if points.len() < 3 { Outline::Rect } else { Outline::Poly(points) }
+    corners.into_iter().map(|p| Pt { x: if flip.0 { w - p.x } else { p.x }, y: if flip.1 { h - p.y } else { p.y } }).collect()
 }
 
-/// Where the level line `y = at` (or, not `level`, the upright line `x = at`) crosses `outline` in a box of `w` by `h` px: the coordinate along the line of the crossing
-/// on the low side (left or top) when `low`, else on the high side. `None` when the line misses the outline.
-pub(in crate::model) fn on_line(outline: &Outline, w: f64, h: f64, level: bool, at: f64, low: bool) -> Option<f64> {
-    let (along, across) = if level { (w, h) } else { (h, w) };
-    match outline {
-        Outline::Rect => (0.0..=across).contains(&at).then_some(if low { 0.0 } else { along }),
-        Outline::Ellipse { rx, ry } => {
-            let (near, off) = if level { (*rx, *ry) } else { (*ry, *rx) };
-            let share = (at - across * 0.5) / off;
-            (share.abs() <= 1.0).then(|| {
-                let reach = near * (1.0 - share * share).sqrt();
-                if low { along * 0.5 - reach } else { along * 0.5 + reach }
-            })
-        }
-        Outline::Poly(points) => {
-            let turned = |p: Pt| if level { (p.x, p.y) } else { (p.y, p.x) };
-            let mut best: Option<f64> = None;
-            let mut keep = |v: f64| best = Some(best.map_or(v, |b| if low { b.min(v) } else { b.max(v) }));
-            for (i, p) in points.iter().enumerate() {
-                let Some(q) = points.get((i + 1) % points.len().max(1)) else { continue };
-                let ((pa, pb), (qa, qb)) = (turned(*p), turned(*q));
-                if (pb - at) * (qb - at) > 0.0 {
-                    continue;
-                }
-                if (qb - pb).abs() < 1.0e-12 {
-                    keep(pa);
-                    keep(qa);
-                } else {
-                    keep(pa + (at - pb) * (qa - pa) / (qb - pb));
-                }
-            }
-            best
-        }
+/// The side a direction names after the flips.
+fn mirrored_direction(direction: Direction, flip: (bool, bool)) -> Direction {
+    match direction {
+        Direction::East if flip.0 => Direction::West,
+        Direction::West if flip.0 => Direction::East,
+        Direction::North if flip.1 => Direction::South,
+        Direction::South if flip.1 => Direction::North,
+        other => other,
     }
 }
 
-/// Where the ray from the centre of a box of `w` by `h` px toward `toward` (a point of the box's own frame) leaves `outline`: the box's own frame again. The centre when the box has
-/// no size or `toward` is the centre.
-pub(in crate::model) fn crossing(outline: &Outline, w: f64, h: f64, toward: Pt) -> Pt {
-    let c = Pt { x: w * 0.5, y: h * 0.5 };
-    let (dx, dy) = (toward.x - c.x, toward.y - c.y);
-    if !(dx.is_finite() && dy.is_finite()) || (dx.abs() < 1.0e-12 && dy.abs() < 1.0e-12) {
-        return c;
-    }
-    let t = match outline {
-        Outline::Rect => rect_t(w, h, dx, dy),
-        Outline::Ellipse { rx, ry } => ellipse_t(*rx, *ry, dx, dy),
-        Outline::Poly(_) if w == 0.0 || h == 0.0 => rect_t(w, h, dx, dy),
-        Outline::Poly(points) => match poly_t(points, c, dx, dy) {
-            Some(t) => Some(t),
-            // No side crosses the line, even behind the centre. A vertex still belongs to the outline.
-            None => return points.first().copied().unwrap_or(c),
-        },
-    };
-    match t {
-        Some(t) if t.is_finite() => Pt { x: c.x + dx * t, y: c.y + dy * t },
-        _ => c,
+/// The painted cloud of a shape that is one, and the ellipse of its box for any other shape with `cloudPerimeter`.
+fn cloud(family: Family, style: &Style, w: f64, h: f64, flip: (bool, bool)) -> Outline {
+    let painted = (family == Family::Cloud).then(|| first_path(family, style, w, h, flip));
+    match painted {
+        Some(Outline::Poly(corners)) => Outline::Cloud(corners),
+        _ => Outline::Ellipse { rx: w * 0.5, ry: h * 0.5 },
     }
 }
 
-/// The share of `(dx, dy)` that reaches the sides of a box of `w` by `h` from its centre.
-fn rect_t(w: f64, h: f64, dx: f64, dy: f64) -> Option<f64> {
-    let tx = if dx == 0.0 { f64::INFINITY } else { (w * 0.5) / dx.abs() };
-    let ty = if dy == 0.0 { f64::INFINITY } else { (h * 0.5) / dy.abs() };
-    let t = tx.min(ty);
-    t.is_finite().then_some(t)
+/// The body of a callout, where its label is, with the tail for an end in line with it. The box for a shape that is no callout.
+fn callout(family: Family, style: &Style, w: f64, h: f64, flip: (bool, bool)) -> Outline {
+    if family != Family::Callout {
+        return Outline::Rect;
+    }
+    let Some(inset) = label_inset(family, &built_from(style, w, h), flip) else { return Outline::Rect };
+    let [left, top, right, bottom] = inset.values(w / PX_PER_IN, h / PX_PER_IN).map(|side| side * PX_PER_IN);
+    let upright = matches!(style.direction(), Direction::North | Direction::South);
+    let flipped = if upright { flip.0 } else { flip.1 };
+    let tail = if flipped { Vec::new() } else { tail_outline(style, w, h) };
+    Outline::Part { x: left, y: top, w: (w - left - right).max(0.0), h: (h - top - bottom).max(0.0), tail }
 }
 
-/// The share of `(dx, dy)` that reaches an ellipse of half-axes `rx` and `ry` from its centre.
-fn ellipse_t(rx: f64, ry: f64, dx: f64, dy: f64) -> Option<f64> {
-    if rx <= 0.0 || ry <= 0.0 {
-        return None;
+/// The stem of a lifeline, which a message leaves level: for a shape that is one, the line its figure paints; for any other, from the head's foot to the foot of the box.
+fn stem(family: Family, style: &Style, w: f64, h: f64, flip: (bool, bool)) -> Outline {
+    if family != Family::Lifeline {
+        let head = style.num(Key::Size).unwrap_or(HEAD).max(0.0);
+        let foot = if style.flag(Key::LifelineMirror) { h - head } else { h };
+        return Outline::Stem { from: Pt { x: w * 0.5, y: head }, to: Pt { x: w * 0.5, y: foot.max(head) } };
     }
-    let k = (dx / rx).powi(2) + (dy / ry).powi(2);
-    (k > 0.0).then(|| 1.0 / k.sqrt())
+    match paths(family, &built_from(style, w, h), flip).last().map(|path| path.segs.as_slice()) {
+        Some([Seg::MoveAt(from), Seg::LineAt(to)]) => Outline::Stem { from: placed(from, w, h), to: placed(to, w, h) },
+        _ => Outline::Rect,
+    }
 }
 
-/// The first crossing from the box centre along the ray. Keep the closest crossing behind it in the same walk in case the forward ray misses.
-fn poly_t(points: &[Pt], c: Pt, dx: f64, dy: f64) -> Option<f64> {
-    let mut best: Option<f64> = None;
-    let mut behind: Option<f64> = None;
-    for (i, p) in points.iter().enumerate() {
-        let Some(q) = points.get((i + 1) % points.len().max(1)) else { continue };
-        let (ex, ey) = (q.x - p.x, q.y - p.y);
-        let det = dx * ey - dy * ex;
-        if det.abs() < 1.0e-12 {
-            continue;
-        }
-        let (px, py) = (p.x - c.x, p.y - c.y);
-        let t = (px * ey - py * ex) / det;
-        let s = (px * dy - py * dx) / det;
-        if (-1.0e-9..=1.0 + 1.0e-9).contains(&s) {
-            if t > 1.0e-12 {
-                best = Some(best.map_or(t, |b| b.min(t)));
-            } else {
-                behind = Some(behind.map_or(t, |b| b.max(t)));
-            }
-        }
-    }
-    best.or(behind)
+/// What the outline of a shape of `style` in a box of `w` by `h` px is built from.
+fn built_from(style: &Style, w: f64, h: f64) -> Ctx<'_> {
+    Ctx::of(style, (w, h), style.direction())
+}
+
+/// Where a point of lengths is in a box of `w` by `h` px, in px.
+fn placed(p: &Spot, w: f64, h: f64) -> Pt {
+    let (x, y) = p.at(w / PX_PER_IN, h / PX_PER_IN);
+    Pt { x: x * PX_PER_IN, y: y * PX_PER_IN }
+}
+
+/// The first path the outline module builds for a shape of `family`, as a polygon.
+fn first_path(family: Family, style: &Style, w: f64, h: f64, flip: (bool, bool)) -> Outline {
+    let first = paths(family, &built_from(style, w, h), flip).into_iter().next();
+    first.map_or(Outline::Rect, |path| polygon(&path.segs, w, h))
 }
 
 #[cfg(test)]

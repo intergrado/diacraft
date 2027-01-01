@@ -13,9 +13,9 @@ mod row_ref_error;
 mod row_target;
 mod scan;
 
+pub use diacraft_formula::digits_value;
 pub use row_ref_error::RowRefError;
 pub use row_target::RowTarget;
-pub use scan::digits_value;
 
 use scan::Scan;
 

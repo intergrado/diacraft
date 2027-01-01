@@ -1,10 +1,10 @@
 //! The org chart layout: a tree in which each manager says how its reports are set out, side by side under it or in a column to one side.
 //! The rules are ours, so a vector is a property of the result.
 
-use diacraft_layout::{Direction, Error, Node, OrgSettings, Spread, Work, org_chart, org_chart_with};
+use diacraft_layout::{Direction, Error, Node, OrgSettings, Spread, Work, org_chart, org_chart_with, org_order};
 use proptest::prelude::*;
 
-use crate::support::{near, node, overlapping, top_left};
+use crate::support::{near, node, overlapping, row, top_left};
 
 fn at<'a>(direction: Direction, spreads: &'a [Spread], gap_x: f64, gap_y: f64) -> OrgSettings<'a> {
     OrgSettings { direction, spreads, gap_x, gap_y }
@@ -217,4 +217,67 @@ proptest! {
         let (old, new) = (top_left(&nodes, &nodes.iter().map(|n| (n.x, n.y)).collect::<Vec<_>>()), top_left(&nodes, &p));
         prop_assert!((old.0 - new.0).abs() < 1e-6 && (old.1 - new.1).abs() < 1e-6);
     }
+}
+
+/// The listing order of `nodes` and `edges` in a chart that flows down with every manager's reports side by side.
+fn listed(nodes: Vec<Node>, edges: Vec<(u32, u32)>) -> Vec<usize> {
+    org_order(&graph(nodes, edges), &at(Direction::TopToBottom, &[], 0.0, 0.0), &mut Work::new()).unwrap()
+}
+
+#[test]
+fn a_chain_of_nine_thousand_is_listed_from_the_top_down() {
+    // Catches a walk that recurses, and one that lists the shapes by their places and not by their links: the places run against the links.
+    let nodes = (0..9_000_u32).map(|i| node(2.0, 1.0, 0.0, f64::from(i))).collect();
+    let edges = (0..8_999).map(|i| (i, i + 1)).collect();
+    assert_eq!(listed(nodes, edges), (0..9_000).collect::<Vec<_>>());
+}
+
+#[test]
+fn the_reports_of_a_manager_are_listed_in_the_order_they_stand() {
+    // The reports are numbered from right to left on the page: the order is the page's, not the graph's.
+    let mut nodes = vec![node(2.0, 1.0, 0.0, 10.0)];
+    let mut edges = Vec::new();
+    for k in 1..=3_000_u32 {
+        nodes.push(node(2.0, 1.0, -5.0 * f64::from(k), 0.0));
+        edges.push((0, k));
+    }
+    let want: Vec<usize> = std::iter::once(0).chain((1..=3_000).rev()).collect();
+    assert_eq!(listed(nodes, edges), want);
+}
+
+#[test]
+fn each_report_is_listed_with_everything_under_it_before_the_next() {
+    // 0 manages 1 (left) and 2; 1 manages 3; 2 manages 4: a breadth-first list would be 0, 1, 2, 3, 4.
+    let nodes =
+        vec![node(2.0, 1.0, 0.0, 20.0), node(2.0, 1.0, -5.0, 10.0), node(2.0, 1.0, 5.0, 10.0), node(2.0, 1.0, -5.0, 0.0), node(2.0, 1.0, 5.0, 0.0)];
+    assert_eq!(listed(nodes, vec![(0, 1), (0, 2), (1, 3), (2, 4)]), [0, 1, 3, 2, 4]);
+}
+
+#[test]
+fn a_hanging_column_is_listed_from_the_top_of_the_column() {
+    // The reports of a hanging manager stand one under another: the higher one is first though it is to the right.
+    let nodes = vec![node(2.0, 1.0, 0.0, 30.0), node(2.0, 1.0, -1.0, 0.0), node(2.0, 1.0, 1.0, 10.0)];
+    let g = graph(nodes, vec![(0, 1), (0, 2)]);
+    let order = org_order(&g, &at(Direction::TopToBottom, &[Spread::After], 0.0, 0.0), &mut Work::new()).unwrap();
+    assert_eq!(order, [0, 2, 1]);
+}
+
+#[test]
+fn a_ring_is_listed_last_in_the_order_of_the_graph() {
+    // 0, 1 and 2 report to each other in a ring, listed after the tree of 3 even though they come first in the graph.
+    let nodes = row(5);
+    assert_eq!(listed(nodes, vec![(0, 1), (1, 2), (2, 0), (3, 4)]), [3, 4, 0, 1, 2]);
+}
+
+#[test]
+fn roots_are_listed_in_the_order_of_the_graph_each_with_its_reports() {
+    // Root 0 is to the right of root 1 on the page and is listed first.
+    let nodes = vec![node(2.0, 1.0, 10.0, 10.0), node(2.0, 1.0, -10.0, 10.0), node(2.0, 1.0, 10.0, 0.0), node(2.0, 1.0, -10.0, 0.0)];
+    assert_eq!(listed(nodes, vec![(0, 2), (1, 3)]), [0, 2, 1, 3]);
+}
+
+#[test]
+fn a_connector_to_a_shape_that_is_not_there_is_refused_in_words() {
+    let err = org_order(&graph(row(1), vec![(0, 7)]), &at(Direction::TopToBottom, &[], 0.0, 0.0), &mut Work::new()).unwrap_err();
+    assert!(matches!(&err, Error::Invalid(words) if !words.is_empty()), "{err:?}");
 }

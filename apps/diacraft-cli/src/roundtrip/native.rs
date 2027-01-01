@@ -85,17 +85,24 @@ fn wrong_type_words(format: Format, template: bool) -> &'static str {
 
 // ------------------------------------------------------------------------------------------------------------------------ the content line
 
-/// What the content check found, for the line: whether the two are the same, how many differences there are (exactly), and the first of them (200 at the most, the check's own cap) by part,
-/// path and kind.
+/// What the content check found, for the line: whether the two are the same, how many differences there are (exactly), how many of those are a sheet or a row whose cells stand in another
+/// order (`cell_orders`, told apart: each is a fault of a writer), and the first of all of them (200 at the most, the check's own cap) by part, path and kind.
 fn content_json(format: Format, diff: &ContentDiff) -> Value {
     let differences: Vec<Value> =
         diff.shown.iter().map(|d| json!({ "part": part_word(format, &d.part), "path": d.path, "found": d.found.word() })).collect();
-    json!({ "compared": true, "same": diff.same(), "count": diff.count, "differences": differences, "class": null })
+    json!({
+        "compared": true,
+        "same": diff.same(),
+        "count": diff.count,
+        "cell_orders": diff.keyed_orders,
+        "differences": differences,
+        "class": null,
+    })
 }
 
 /// The content line of a check that was not made: it never says same, and it says why when the check itself refused.
 fn not_compared(class: Option<&'static str>) -> Value {
-    json!({ "compared": false, "same": null, "count": null, "differences": [], "class": class })
+    json!({ "compared": false, "same": null, "count": null, "cell_orders": null, "differences": [], "class": class })
 }
 
 /// The content line of two files, `read` the source and `written` the file a Save As wrote of it, as `compare --content` tells it: the check made, or not made and why. The time of that

@@ -1,0 +1,50 @@
+# DiaCraft's Help in German: the topic `re-layout-a-page`.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the German style note of docs/translating.md
+# and by i18n/app/locales/de/glossary.tsv. No other program's translation was read.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Lay out a diagram again	Diagramm neu anordnen
+summary	Let DiaCraft place the shapes of a page, or of a selection, as a flowchart, a hierarchy, a compact tree, a ring or a circle, and route the connectors again.	DiaCraft die Formen einer Seite oder einer Auswahl als Flussdiagramm, Hierarchie, kompakten Baum, Ring oder Kreis anordnen und die Verbinder neu führen lassen.
+keywords	re-layout, relayout, layout, lay out, arrange, tidy, flowchart, hierarchy, tree, compact tree, radial, circular, spacing, direction, configure layout, design, layout and routing	neu anordnen, Layout, automatisches Layout, automatisch anordnen, anordnen, aufräumen, ordnen, Flussdiagramm, Hierarchie, Baum, Baumstruktur, kompakter Baum, radial, kreisförmig, Abstand, Richtung, Layout konfigurieren, Entwurf, Layout und Linienführung
+description	Let DiaCraft place the shapes of a page or a selection again as a flowchart, a hierarchy, a compact tree, a ring or a circle, and route the connectors anew.	DiaCraft die Formen einer Seite oder Auswahl als Flussdiagramm, Hierarchie, kompakten Baum, Ring oder Kreis neu anordnen und die Verbinder neu führen lassen.
+para	When a diagram has grown untidy, DiaCraft can place its shapes for you. It follows the connectors from shape to shape, sets the shapes out in the style you choose, and routes the connectors again. The shapes keep their sizes and no two overlap.	Ist ein Diagramm unübersichtlich geworden, kann DiaCraft seine Formen für Sie anordnen. Es folgt den Verbindern von Form zu Form, stellt die Formen im gewählten Stil auf und führt die Verbinder neu. Die Formen behalten ihre Größe, und keine überlappt eine andere.
+heading	Lay out the page	Seite neu anordnen
+item	Select the shapes to lay out, or select nothing to lay out the whole page.	Wählen Sie die Formen aus, die angeordnet werden sollen, oder wählen Sie nichts aus, um die ganze Seite neu anzuordnen.
+item	On the Design tab, choose [Re-Layout Page](ctl:PageRelayoutGallery).	Wählen Sie auf der Registerkarte „Entwurf“ [Seite neu anordnen](ctl:PageRelayoutGallery).
+item	Choose a tile. Each tile is a picture of the layout it makes.	Wählen Sie eine Kachel. Jede Kachel ist ein Bild der Anordnung, die sie erstellt.
+para	The tiles come in five groups:	Die Kacheln stehen in fünf Gruppen:
+cell	Group	Gruppe
+cell	Tiles	Kacheln
+cell	Flowchart	Flussdiagramm
+cell	Top to bottom, bottom to top, left to right and right to left. The shapes stand in steps along the flow, with few crossings	Von oben nach unten, von unten nach oben, von links nach rechts und von rechts nach links. Die Formen stehen stufenweise entlang des Flusses, mit wenigen Kreuzungen
+cell	Hierarchy	Hierarchie
+cell	The same four directions: each shape above or beside the shapes it leads to	Dieselben vier Richtungen: jede Form über oder neben den Formen, zu denen sie führt
+cell	Compact Tree	Kompakter Baum
+cell	Down and right, up and right, right and down, left and down: an outline, each level set off from the one before	Nach unten und rechts, nach oben und rechts, nach rechts und unten, nach links und unten: eine Gliederung, in der jede Ebene gegen die vorige versetzt ist
+cell	Radial	Radial
+cell	One shape at the middle and the others on rings round it	Eine Form in der Mitte und die anderen auf Ringen darum herum
+cell	Circular	Kreisförmig
+cell	Every shape on one circle	Alle Formen auf einem Kreis
+para	Rest the pointer on a tile to [see the layout on the page](topic:align-and-space-shapes#preview) before you press it. With the keyboard, [Down](key:Down) moves through the tiles and [Enter](key:Enter) runs the tile that has the focus.	Lassen Sie den Mauszeiger auf einer Kachel ruhen, um [die Anordnung auf der Seite zu sehen](topic:align-and-space-shapes#preview), bevor Sie darauf klicken. Mit der Tastatur gehen Sie mit [Pfeil nach unten](key:Down) durch die Kacheln, und [Eingabe](key:Enter) führt die Kachel aus, die den Fokus hat.
+para	The layout is one step, called Lay Out Shapes: [Ctrl+Z](key:Cmd+Z) puts every shape back. The top-left corner of the diagram stays where it was. Re-Layout Page and More Layout Options are grayed while the drawing has no shapes to lay out.	Das Anordnen ist ein Schritt mit dem Namen „Formen anordnen“: [Strg+Z](key:Cmd+Z) setzt alle Formen zurück. Die linke obere Ecke des Diagramms bleibt, wo sie war. „Seite neu anordnen“ und „Weitere Layoutoptionen“ sind ausgegraut, solange die Zeichnung keine Formen zum Anordnen enthält.
+heading	What moves and what stays	Was sich bewegt und was bleibt
+item	The shapes joined by connectors glued at both ends make the diagram. A flow follows the way the connectors point.	Das Diagramm besteht aus den Formen, die durch Verbinder mit zwei angeklebten Enden verbunden sind. Ein Fluss folgt der Richtung, in die die Verbinder zeigen.
+item	Separate parts of a diagram are laid out each by itself and set out in rows, in the order they have now.	Getrennte Teile eines Diagramms werden einzeln angeordnet und in ihrer derzeitigen Reihenfolge in Reihen aufgestellt.
+item	Shapes inside a container move with the container, and a callout tied to a shape moves with the shape.	Formen in einem Container wandern mit dem Container, und ein Hinweis, der an eine Form gebunden ist, wandert mit der Form.
+item	A shape that lands inside a container joins it, and one that lands outside its container leaves it, as when you move it by hand.	Eine Form, die in einem Container landet, gehört danach dazu, und eine, die außerhalb ihres Containers landet, verlässt ihn, wie beim Verschieben von Hand.
+item	A shape on a locked layer stays where it is. A connector on a locked layer keeps its glue and its route.	Eine Form auf einer gesperrten Ebene bleibt, wo sie ist. Ein Verbinder auf einer gesperrten Ebene behält seine Klebung und seinen Verlauf.
+item	Connectors keep the points you gave them: an end glued to a connection point stays on that point, and an end glued to the whole shape stays so. Each connector is routed again.	Verbinder behalten die Punkte, die Sie ihnen gegeben haben: Ein Ende, das an einem Verbindungspunkt klebt, bleibt an diesem Punkt, und ein Ende, das an der ganzen Form klebt, bleibt an der ganzen Form. Jeder Verbinder wird neu geführt.
+item	With [Auto Size](ctl:AutoSizePage) on, or **Enlarge page to fit drawing** ticked in Configure Layout, the page grows to hold the diagram.	Ist [Automatische Größe](ctl:AutoSizePage) eingeschaltet oder im Dialog „Layout konfigurieren“ **Seite vergrößern, damit die Zeichnung passt** aktiviert, wächst die Seite, bis das Diagramm darauf passt.
+heading	More choices	Weitere Möglichkeiten
+para	[More Layout Options...](ctl:LayoutMoreOptions), at the foot of the gallery, opens the **Configure Layout** dialog. There you choose:	[Weitere Layoutoptionen...](ctl:LayoutMoreOptions) unten im Katalog öffnet den Dialog **Layout konfigurieren**. Dort wählen Sie:
+item	the style and the direction;	den Stil und die Richtung;
+item	the alignment of a parent over the shapes under it;	die Ausrichtung einer übergeordneten Form über den Formen darunter;
+item	the spacing between shapes;	den Abstand zwischen Formen;
+item	the style and look of the connectors;	Stil und Aussehen der Verbinder;
+item	whether the page grows to fit the drawing;	ob die Seite wächst, damit die Zeichnung passt;
+item	whether the settings go to the selection or the page.	ob die Einstellungen für die Auswahl oder für die Seite gelten.
+para	With the settings going to the selection, the style and look of the connectors are written to the selected connectors only. A connector between two selected shapes that you did not select keeps its style.	Gelten die Einstellungen für die Auswahl, gelten Stil und Aussehen der Verbinder nur für die ausgewählten Verbinder. Ein nicht ausgewählter Verbinder zwischen zwei ausgewählten Formen behält seinen Stil.
+para	A preview shows the result before you choose **OK** or **Apply**.	Eine Vorschau zeigt das Ergebnis, bevor Sie **OK** oder **Übernehmen** wählen.
+para	The page keeps the style you chose, so a later layout starts from it.	Die Seite behält den gewählten Stil, sodass ein späteres Anordnen damit beginnt.
+para	The arrow at the lower right of the Layout group, [Layout & Routing](ctl:PageSetupLayoutAndRoutingDialog), opens Page Setup on its **Layout and Routing** tab. The tab sets how the page's connectors are routed and where they jump.	Der Pfeil unten rechts in der Gruppe „Layout“, [Layout und Linienführung](ctl:PageSetupLayoutAndRoutingDialog), öffnet „Seite einrichten“ mit der Registerkarte **Layout und Linienführung**. Dort legen Sie fest, wie die Verbinder der Seite geführt werden und wo sie springen.
+heading	The connectors	Verbinder
+para	[Connectors](ctl:ConnectorsGallery) beside Re-Layout Page sets the style of the connectors selected, or of the page when none is, and turns line jumps on and off. See [Connector styles and line jumps](topic:connectors-and-line-jumps).	[Verbinder](ctl:ConnectorsGallery) neben „Seite neu anordnen“ legt den Stil der ausgewählten Verbinder oder, wenn keiner ausgewählt ist, der Seite fest und schaltet Liniensprünge ein und aus. Siehe [Verbinderstile und Liniensprünge](topic:connectors-and-line-jumps).

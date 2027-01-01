@@ -12,6 +12,8 @@ Six stencils under **More Shapes**, **Software and Database** draw programs, the
 
 A new drawing does not open them. Open one from **More Shapes**, or start from a template that opens it.
 
+To see each shape first, choose a stencil in [All stencils and their shapes](topic:stencils-all#software-database).
+
 ## Components and objects {#com-ole}
 
 - **COM object** is a box with up to eleven interfaces round it. Drag one of its yellow handles out of the box to show an interface there: a stem and a circle, with a connection point at the circle.
@@ -29,7 +31,7 @@ A new drawing does not open them. Open one from **More Shapes**, or start from a
 
 - **Function / subroutine** is a module with twelve connection points. **Invocation** draws a call from one module to another; **Invocation w / jump** hops over a line it crosses.
 - **Data flow** and **Flag flow** are short arrows to set beside a call: drag their handles to move the arrow along the call and away from it.
-- **Flowchart shapes** is one shape whose right-click menu chooses **Process**, **Decision**, **Document** or **Input/Output**; the outline changes and the item chosen is ticked. [Cmd+Z](key:Cmd+Z) takes a choice back.
+- **Flowchart shapes** is one shape whose right-click menu chooses **Process**, **Decision**, **Document** or **Input/Output**; the outline changes and the item chosen is ticked. [Ctrl+Z](key:Cmd+Z) takes a choice back.
 
 ## Memory {#memory}
 
@@ -40,7 +42,7 @@ A new drawing does not open them. Open one from **More Shapes**, or start from a
 ## Web sites and site maps {#web}
 
 - **Conceptual Web Site Shapes** plans a site: pages, groups of pages, page elements, pop-ups and forms, a cloud for what lies outside, and lines between them.
-- **Web Site Map Shapes** has a node for each kind of page or file a site holds, such as pages, scripts, style sheets, pictures and documents. It also has four coloured markers.
+- **Web Site Map Shapes** has a node for each kind of page or file a site holds, such as pages, scripts, style sheets, pictures and documents. It also has four colored markers.
 - Each node holds a hyperlink and the rows **Title**, **Error**, **File size** and **Last modification date**, and goes on the layer **Web Site Map Shapes**.
-- A node's menu shows the site map's items greyed, and they do nothing. **Modify Shape Text...** opens the node's text, and **Properties** opens the Shape Data window.
+- A node's menu shows the site map's items grayed, and they do nothing. **Modify Shape Text...** opens the node's text, and **Properties** opens the Shape Data window.
 - **Applet** is the node for a small program in a page. Searching for its older name finds it too.

@@ -225,3 +225,17 @@ fn a_hostile_value_in_any_cell_the_drawing_reads_still_makes_a_file_a_reader_ope
         }
     }
 }
+
+#[test]
+fn a_tiny_font_with_widely_spaced_letters_writes_no_infinite_number() {
+    let sb = rect(1, 0.5, 0.5, 3.0, 1.0)
+        .cell("FillPattern", "0")
+        .cell("LinePattern", "0")
+        .text("Hi")
+        .row_cell("Character", None, RowKey::Ix(0), "Size", "1e-300")
+        .row_cell("Character", None, RowKey::Ix(0), "Letterspace", "1");
+    let options = PdfOptions { compress: false, ..PdfOptions::default() };
+    let out = export_page(&mut Renderer::new(), &one_page(vec![sb]), 1, &options).expect("exports");
+    assert!(!out.bytes.windows(4).any(|window| window == b"-inf"), "a finite drawing must not write an infinite number");
+    assert_eq!(read(&out.bytes).pages, 1);
+}

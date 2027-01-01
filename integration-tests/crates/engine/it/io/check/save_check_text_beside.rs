@@ -77,7 +77,7 @@ fn differences(dir: &Dir, said: &Value, session: &Session) -> (Vec<String>, Vec<
 }
 
 #[test]
-fn what_a_text_holds_beside_its_characters_is_asked_for_in_the_file() {
+pub(crate) fn what_a_text_holds_beside_its_characters_is_asked_for_in_the_file() {
     let (found, dir) = visit(&Drawing::new().page(&frame_with_beside()).bytes());
     assert_eq!(found, Vec::<String>::new(), "a visit that keeps it");
     let attribute = named_without(&dir, |text| text.ext.make_mut().odf.kept.raw = diacraft_doc::RawAttrs::default());
@@ -87,7 +87,7 @@ fn what_a_text_holds_beside_its_characters_is_asked_for_in_the_file() {
 }
 
 #[test]
-fn what_a_list_holds_beside_its_paragraphs_is_asked_for_in_the_file() {
+pub(crate) fn what_a_list_holds_beside_its_paragraphs_is_asked_for_in_the_file() {
     let (found, dir) = visit(&Drawing::new().page(&frame_with_beside()).bytes());
     assert_eq!(found, Vec::<String>::new(), "a visit that keeps it");
     let note = named_without(&dir, |text| {
@@ -101,7 +101,7 @@ fn what_a_list_holds_beside_its_paragraphs_is_asked_for_in_the_file() {
 
 /// Each part holds an automatic style `P9`, over a common one: the writer may give either a name of its own, so neither is looked for by its name.
 #[test]
-fn an_automatic_style_of_a_master_page_is_no_style_sheet_the_file_lost() {
+pub(crate) fn an_automatic_style_of_a_master_page_is_no_style_sheet_the_file_lost() {
     let style = |tide: &str| {
         format!(
             r#"<style:style style:name="P9" style:family="paragraph" style:parent-style-name="Quay"><style:text-properties ext:tide="{tide}"/></style:style>"#
@@ -125,7 +125,7 @@ fn an_automatic_style_of_a_master_page_is_no_style_sheet_the_file_lost() {
 /// A span whose element says only how many marks stand inside its ends is a `text:span` to the check, which the writer may write with none: a span with an attribute of its own is an element
 /// it asks for.
 #[test]
-fn a_span_that_says_only_which_marks_it_holds_is_no_element_to_the_check() {
+pub(crate) fn a_span_that_says_only_which_marks_it_holds_is_no_element_to_the_check() {
     let lose_elements = |text: &mut Text| {
         for run in text.ext.make_mut().odf.paragraphs.iter_mut().flat_map(|para| para.runs.iter_mut()) {
             run.element = None;
@@ -145,7 +145,7 @@ fn a_span_that_says_only_which_marks_it_holds_is_no_element_to_the_check() {
 
 /// Words typed in a shape take the place of its empty paragraphs, which are not looked for in the file: one with nothing in it, one that names a style, and two, which are a text of one line break.
 #[test]
-fn words_typed_in_a_shape_take_the_place_of_its_empty_paragraphs() {
+pub(crate) fn words_typed_in_a_shape_take_the_place_of_its_empty_paragraphs() {
     let empty = r#"<text:p text:style-name="P1"/>"#;
     for paragraphs in ["<text:p/>".to_owned(), empty.to_owned(), empty.repeat(2)] {
         let shape = rect("A", (2.0, 2.0, 4.0, 2.0), "").replace("<text:p/>", &paragraphs);
@@ -163,7 +163,7 @@ fn words_typed_in_a_shape_take_the_place_of_its_empty_paragraphs() {
 
 /// The shape whose markup named a style goes, and another shape has the style: a new file and the drawing's own hold it with that shape.
 #[test]
-fn a_style_is_not_missed_when_the_markup_that_named_it_goes_and_a_shape_has_it() {
+pub(crate) fn a_style_is_not_missed_when_the_markup_that_named_it_goes_and_a_shape_has_it() {
     let note = r#"<ext:note draw:style-name="gr2"/></draw:custom-shape>"#;
     let beside = rect("B", (8.0, 2.0, 4.0, 2.0), "").replace("</draw:custom-shape>", note);
     let shapes = [rect_on("gr2", "A", (2.0, 2.0, 4.0, 2.0), ""), beside].concat();
@@ -180,7 +180,7 @@ fn a_style_is_not_missed_when_the_markup_that_named_it_goes_and_a_shape_has_it()
 
 /// The file's text of two paragraphs, of which one is left: the formatting of that one is asked for, and that of the other is not.
 #[test]
-fn a_text_with_fewer_paragraphs_than_its_file_had_is_asked_for_as_many_as_it_has() {
+pub(crate) fn a_text_with_fewer_paragraphs_than_its_file_had_is_asked_for_as_many_as_it_has() {
     let shape = rect("A", (2.0, 2.0, 4.0, 2.0), "").replace("<text:p/>", "<text:p>ebb</text:p><text:p>flood</text:p>");
     let (found, dir) = visit(&Drawing::new().page(&shape).bytes());
     assert_eq!(found, Vec::<String>::new(), "a visit that keeps it");
@@ -210,7 +210,7 @@ fn lose_the_section(kept: &mut Kept) {
 
 /// A custom shape has no text box: DiaCraft carries what the box held on the shape.
 #[test]
-fn what_a_flipped_text_box_holds_is_found_on_the_custom_shape_the_file_writes_it_as() {
+pub(crate) fn what_a_flipped_text_box_holds_is_found_on_the_custom_shape_the_file_writes_it_as() {
     for axis in ["horizontal", "vertical"] {
         let (found, dir) = visit(&Drawing::new().page(BOXED).bytes());
         assert_eq!(found, Vec::<String>::new(), "a visit with no flip");
@@ -223,7 +223,7 @@ fn what_a_flipped_text_box_holds_is_found_on_the_custom_shape_the_file_writes_it
 }
 
 #[test]
-fn what_a_text_box_in_a_flipped_group_holds_is_found_in_the_file() {
+pub(crate) fn what_a_text_box_in_a_flipped_group_holds_is_found_in_the_file() {
     let group = format!(r#"<draw:g draw:name="Harbour">{BOXED}</draw:g>"#);
     let (_, dir) = visit(&Drawing::new().page(&group).bytes());
     let (said, session) = edited(&dir, "Harbour", "shape.flip", |id| json!({ "ids": [id], "axis": "horizontal" }));
@@ -233,7 +233,7 @@ fn what_a_text_box_in_a_flipped_group_holds_is_found_in_the_file() {
 
 /// The file flips the frame, and a flip in the session makes the writer give the box up for a custom shape.
 #[test]
-fn a_section_of_a_text_box_written_as_a_custom_shape_is_found_on_that_shape() {
+pub(crate) fn a_section_of_a_text_box_written_as_a_custom_shape_is_found_on_that_shape() {
     let frame = format!(
         r#"<draw:frame draw:name="Notice" svg:width="6cm" svg:height="4cm" draw:transform="scale (1 -1) translate (2cm 6cm)"><draw:text-box fo:min-height="3cm"><text:p>first</text:p>{SECTION}<text:p>second</text:p></draw:text-box></draw:frame>"#
     );
@@ -245,9 +245,35 @@ fn a_section_of_a_text_box_written_as_a_custom_shape_is_found_on_that_shape() {
     assert!(lost.contains(&Class::KeptData.id().to_owned()), "the section: {lost:?}");
 }
 
+/// ODF has no section in a custom shape: it rides in DiaCraft's data, and a read of the file gives it back to the text.
+#[test]
+fn a_section_among_the_paragraphs_of_a_custom_shape_is_found_on_its_text() {
+    let words = format!("<text:p>first</text:p>{SECTION}<text:p>second</text:p>");
+    let shape = rect("A", (2.0, 2.0, 4.0, 2.0), "").replace("<text:p/>", &words);
+    let dir = Dir::new();
+    dir.write("a.fodg", &Drawing::new().page(&shape).flat_bytes());
+    let said = leg(&dir, "a.fodg", "b.odg");
+    assert_eq!(named(&said), Vec::<String>::new(), "{}", said["checked"]);
+    let lost = named_tampered(&dir, "a.fodg", |doc| first_text(doc).ext.make_mut().odf.kept.kept = diacraft_doc::Passthrough::new());
+    assert_eq!(lost, vec![Class::KeptData.id().to_owned()], "the section");
+}
+
+/// A flip makes the writer give a rectangle up for a custom shape.
+#[test]
+fn a_section_of_a_flipped_rectangle_is_found_on_its_text() {
+    let shape = format!(
+        r#"<draw:rect draw:name="Notice" svg:x="2cm" svg:y="2cm" svg:width="6cm" svg:height="4cm"><text:p>first</text:p>{SECTION}<text:p>second</text:p></draw:rect>"#
+    );
+    let (found, dir) = visit(&Drawing::new().page(&shape).bytes());
+    assert_eq!(found, Vec::<String>::new(), "a visit with no flip");
+    let (said, session) = edited(&dir, "Notice", "shape.flip", |id| json!({ "ids": [id], "axis": "horizontal" }));
+    let (found, differs) = differences(&dir, &said, &session);
+    assert!(!found.contains(&Class::KeptData.id().to_owned()), "{differs:?}");
+}
+
 /// The box of an empty text is kept whole on the shape; once words stand in it, what it held is on the box of the words.
 #[test]
-fn words_typed_in_an_empty_text_box_keep_what_the_box_held() {
+pub(crate) fn words_typed_in_an_empty_text_box_keep_what_the_box_held() {
     let empty = BOXED.replace("<text:p>first</text:p>", "<text:p/>");
     let (found, dir) = visit(&Drawing::new().page(&empty).bytes());
     assert_eq!(found, Vec::<String>::new(), "the empty box comes back");
@@ -260,7 +286,7 @@ fn words_typed_in_an_empty_text_box_keep_what_the_box_held() {
 
 /// What the file holds as a text box is looked for on its text alone: attributes moved from there to the shape are lost.
 #[test]
-fn what_a_text_box_lost_is_not_looked_for_on_the_shape_while_the_file_holds_a_text_box() {
+pub(crate) fn what_a_text_box_lost_is_not_looked_for_on_the_shape_while_the_file_holds_a_text_box() {
     let (found, dir) = visit(&Drawing::new().page(BOXED).bytes());
     assert_eq!(found, Vec::<String>::new(), "a visit that keeps it");
     let moved = named_tampered(&dir, "b.diacraft", |doc| {

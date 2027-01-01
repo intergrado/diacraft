@@ -2,6 +2,8 @@
 //! dynamic grid on and nothing else, 100 percent zoom (96 screen points to an inch), paper inches, y up, on a 20 by 20 inch page. The container goes from (2, 2) to (7, 6), its heading
 //! strip is 0.5 inch at the top and its margin 0.25 inch, so the room for members is from (2.25, 2.25) to (6.75, 5.25).
 
+mod snap_draw;
+
 use diacraft_doc::{Document, RowKey};
 use diacraft_engine::snap::reads::counts;
 use diacraft_engine::snap::reads::seams::reset_counts;
@@ -77,8 +79,8 @@ fn line_marks(out: &Snapped, axis: Axis, at: f64) -> Vec<&SnapMark> {
 }
 
 #[test]
-fn the_left_side_of_a_square_lands_on_the_left_line_of_the_room_and_a_line_shows_the_container_high() {
-    // V22 (1): left side at 2.3 lands at 2.25; the dashed line is at x 2.25 between y 2 and 6, the container's box.
+fn the_left_side_of_a_square_lands_on_the_left_line_of_the_room_and_a_line_shows_the_room_high() {
+    // V22 (1): left side at 2.3 lands at 2.25; the dashed line is at x 2.25 between y 2.25 and 5.25, the room for members (under the heading, inside the border).
     let doc = vector_page();
     let out = drag(&doc, &settings(), square(2.3, 3.0), &[]);
     assert!(near(out.dx, -0.05) && near(out.dy, 0.0), "{out:?}");
@@ -87,7 +89,10 @@ fn the_left_side_of_a_square_lands_on_the_left_line_of_the_room_and_a_line_shows
     let marks = line_marks(&out, Axis::X, 2.25);
     let [SnapMark::Line { from, to, shape, targets, hit, .. }] = marks.as_slice() else { panic!("one line at x 2.25: {:?}", out.marks) };
     assert!(*hit && *shape == Some(10) && targets.contains(&Target::PageMargin), "{marks:?}");
-    assert!(near(from.0, 2.25) && near(to.0, 2.25) && near(from.1.min(to.1), 2.0) && near(from.1.max(to.1), 6.0), "from y 2 to y 6: {marks:?}");
+    assert!(
+        near(from.0, 2.25) && near(to.0, 2.25) && near(from.1.min(to.1), 2.25) && near(from.1.max(to.1), 5.25),
+        "from y 2.25 to y 5.25: {marks:?}"
+    );
 }
 
 #[test]
@@ -378,4 +383,75 @@ fn the_room_makes_three_queries_of_the_library_at_the_most() {
             }
         }
     }
+}
+
+// ---- the lines end at the room's sides ----------------------------------------------------------------------------------------
+
+/// The length of the line on `axis` at `at`: the y of an upright line, the x of a level one, lowest first. One line is drawn there.
+fn length_of(out: &Snapped, axis: Axis, at: f64) -> (f64, f64) {
+    let marks = line_marks(out, axis, at);
+    let [SnapMark::Line { from, to, targets, hit: true, .. }] = marks.as_slice() else { panic!("one line on {axis:?} at {at}: {:?}", out.marks) };
+    assert!(targets.contains(&Target::PageMargin), "{marks:?}");
+    let (a, b) = if axis == Axis::X { (from.1, to.1) } else { (from.0, to.0) };
+    (a.min(b), a.max(b))
+}
+
+/// The span the hit on `axis` tells, lowest first.
+fn span_of(out: &Snapped, axis: Axis) -> (f64, f64) {
+    let span = out.hits.iter().find(|h| h.axis == Some(axis)).and_then(|h| h.span).unwrap_or_else(|| panic!("a span on {axis:?}: {out:?}"));
+    (span.0.min(span.1), span.0.max(span.1))
+}
+
+/// Holds that the line on `axis` at `at` and its hit run from `lo` to `hi`.
+fn runs(out: &Snapped, axis: Axis, at: f64, (lo, hi): (f64, f64)) {
+    for (what, (a, b)) in [("the line", length_of(out, axis, at)), ("the hit", span_of(out, axis))] {
+        assert!(near(a, lo) && near(b, hi), "{what} on {axis:?} at {at} runs from {lo} to {hi}, not {a} to {b}: {out:?}");
+    }
+}
+
+#[test]
+fn the_lines_run_across_the_room_under_a_heading_at_the_top() {
+    // The room is from (2.25, 2.25) to (6.75, 5.25): the heading strip of 0.5 inch and the margin are outside it.
+    let doc = vector_page();
+    // The left side and the top land on the room's sides.
+    let out = drag(&doc, &settings(), square(2.3, 4.2), &[]);
+    runs(&out, Axis::X, 2.25, (2.25, 5.25));
+    runs(&out, Axis::Y, 5.25, (2.25, 6.75));
+    // The middles land on the room's middle lines.
+    let out = drag(&doc, &settings(), square(3.95, 3.3), &[]);
+    runs(&out, Axis::X, 4.5, (2.25, 5.25));
+    runs(&out, Axis::Y, 3.75, (2.25, 6.75));
+}
+
+/// A container from (2, 2) to (7, 6) with its heading strip of 0.5 inch at the left (`DiaCraftContainerHeading` 3) and a margin of 0.25: the room is from (2.75, 2.25) to (6.75, 5.75).
+fn side_heading_page() -> Document {
+    let c = container(10, (2.0, 2.0, 7.0, 6.0), 0.5, 0.25).row_cell("User", None, RowKey::name("DiaCraftContainerHeading"), "Value", "3");
+    page_of(vec![c])
+}
+
+#[test]
+fn the_lines_run_across_the_room_beside_a_heading_at_the_side() {
+    let doc = side_heading_page();
+    let out = drag(&doc, &settings(), square(2.8, 4.7), &[]);
+    runs(&out, Axis::X, 2.75, (2.25, 5.75));
+    runs(&out, Axis::Y, 5.75, (2.75, 6.75));
+    let out = drag(&doc, &settings(), square(4.2, 3.45), &[]);
+    runs(&out, Axis::X, 4.75, (2.25, 5.75));
+    runs(&out, Axis::Y, 4.0, (2.75, 6.75));
+}
+
+#[test]
+fn the_lines_run_across_the_room_of_a_container_with_no_heading() {
+    // A container with no strip of ours: the room is the box less the margin, from (2.25, 2.25) to (6.75, 5.75).
+    let plain = rect(10, (2.0, 2.0, 7.0, 6.0)).row_cell("User", None, RowKey::name("msvStructureType"), "Value", "Container").row_cell(
+        "User",
+        None,
+        RowKey::name("DiaCraftContainerMargin"),
+        "Value",
+        "0.25",
+    );
+    let doc = page_of(vec![plain]);
+    let out = drag(&doc, &settings(), square(2.3, 4.7), &[]);
+    runs(&out, Axis::X, 2.25, (2.25, 5.75));
+    runs(&out, Axis::Y, 5.75, (2.25, 6.75));
 }

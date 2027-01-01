@@ -1,9 +1,11 @@
 //! Linking rows to shapes (`data.link`, `data.unlink`, `data.autolink`, `data.create_shapes`), parts C and D, as the control channel,
 //! the CLI and MCP call them. The tests add their data sets to the model, as an import does; the last one imports a file.
 
+mod bpmn_events;
 mod clashed_column;
 mod create_cost;
 mod create_places;
+mod data_link;
 mod date_save;
 mod donor_graphic;
 mod drop_step;
@@ -232,7 +234,7 @@ fn linking_the_same_row_again_is_no_step_and_a_call_that_cannot_be_done_changes_
         (json!({"set": 7, "row": 1, "shapes": [id]}), "no data set has id 7"),
         (json!({"set": set, "row": 1, "shapes": [999]}), "no shape 999"),
         (json!({"set": set, "row": 1}), "missing `shapes`"),
-        (json!({"set": set, "row": 1, "shapes": vec![1; 5001]}), "between 1 and 5000"),
+        (json!({"set": set, "row": 1, "shapes": vec![1; 1_000_001]}), "between 1 and 1000000"),
     ] {
         let why = refused(&mut s, "data.link", params.clone());
         assert!(why.contains(words), "{params}: {why}");
@@ -297,6 +299,32 @@ fn a_second_data_set_with_the_same_headings_gets_fields_of_its_own() {
     run(&mut s, "data.unlink", json!({"shapes": [id], "set": second}));
     assert_eq!(linked_flag(&s, id, "_VisDM_Cost_2").as_deref(), Some("0"));
     assert_eq!(linked_flag(&s, id, "_VisDM_Cost").as_deref(), Some("1"), "the first set's stays linked");
+}
+
+#[test]
+fn data_sets_says_which_sets_may_be_written() {
+    let mut s = blank_session();
+    let kept = DataSet::new(DataSetParts {
+        id: 1,
+        name: Arc::from("kept"),
+        columns: vec![Column::new("Key", "_VisDM_Key")],
+        read_only: Some(ReadOnly::Query),
+        ..DataSetParts::default()
+    })
+    .unwrap();
+    let open =
+        DataSet::new(DataSetParts { id: 2, name: Arc::from("open"), columns: vec![Column::new("Key", "_VisDM_Key_2")], ..DataSetParts::default() })
+            .unwrap();
+    let sets = DataSets::from_parts(vec![kept, open], 3, WindowState::default()).unwrap();
+    s.edit("test: a read-only data set", |d| {
+        d.data_sets = Arc::new(sets);
+        Ok(())
+    })
+    .unwrap();
+    let listed = run(&mut s, "data.sets", json!({}));
+    let answered: Vec<(&str, &Json)> =
+        listed["sets"].as_array().unwrap().iter().map(|set| (set["name"].as_str().unwrap(), &set["read_only"])).collect();
+    assert_eq!(answered, [("kept", &json!(true)), ("open", &json!(false))]);
 }
 
 #[test]
@@ -687,7 +715,7 @@ fn create_shapes_uses_the_master_named_and_refuses_what_it_cannot_do() {
     assert_eq!(ids.len(), 1, "a row named twice is one shape");
     assert_eq!(linked_to(&mut s, set, 1), ids);
     for (params, words) in [
-        (json!({"set": set, "rows": []}), "1 to 5000"),
+        (json!({"set": set, "rows": []}), "1 to 1000000"),
         (json!({"set": set, "rows": [9]}), "no row 9"),
         (json!({"set": set, "rows": [2], "master": "no such master"}), "no master"),
         (json!({"set": set, "rows": [2], "at": {"x": 1.0}}), "both x and y"),
@@ -835,6 +863,7 @@ fn a_data_cell_has_a_number_by_its_columns_type() {
     assert!(number(ColumnType::Date, None, "2026-03-04") < number(ColumnType::Date, None, "2026-03-05"));
     assert!(number(ColumnType::Duration, None, "36 hours") < number(ColumnType::Duration, None, "2 d"));
     assert_eq!(number(ColumnType::Currency, None, "$1,234.50"), Some(1234.5));
+    assert_eq!(number(ColumnType::Currency, None, "12,50"), None, "no comma of thousands: the text is kept, and not taken for 1250");
     // A text, a blank cell and a value that is no value of the type have none.
     assert_eq!(number(ColumnType::String, None, "12"), None);
     assert_eq!(number(ColumnType::Number, None, "n/a"), None);

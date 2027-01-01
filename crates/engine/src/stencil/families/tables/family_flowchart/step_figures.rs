@@ -37,18 +37,19 @@ pub(super) static VERTICAL_CHEVRON: [Rows; 1] = [filled(&[
     L("0", "Height"),
 ])];
 
-/// A chevron band that runs down and turns to point right; handle 1 the angle.
+/// A chevron band that runs down and turns to point right; handle 1 the angle and, by its height, the thickness of the band, handle 2 how deep the notch of its tail is and, with it, the point
+/// at its other end.
 pub(super) static BENDING_CHEVRON: [Rows; 1] = [filled(&[
     M("0", "Height"),
-    L("{1x}*3", "Height-{1y}*0.5"),
-    L("{1x}*6", "Height"),
-    L("{1x}*6", "{1y}"),
-    L("Width-{2x}", "{1y}"),
-    L("Width", "{1y}*0.5"),
-    L("Width-{2x}", "0"),
-    L("0", "0"),
-    L("{2x}", "{1y}*0.5"),
-    L("0", "{1y}"),
+    L("Width", "Height"),
+    L("Width", "0"),
+    L("{1x}+({2x}-{2x0})", "0"),
+    L("0", "{1y}*0.5"),
+    L("{1x}+({2x}-{2x0})", "{1y}"),
+    L("Width*0.592-({1y}-{1y0})", "{1y}"),
+    L("Width*0.592-({1y}-{1y0})", "Height-{1y}"),
+    L("0", "Height-{1y}"),
+    L("{1x}+({2x}-{2x0})", "Height-{1y}*0.5"),
     L("0", "Height"),
 ])];
 
@@ -79,18 +80,22 @@ pub(super) static PROCESS_ARROW: [Rows; 1] = [filled(&[
     L("{3x}-{3x0}+Height*0.25", "Height*0.5"),
 ])];
 
-/// A block arrow that runs right and turns down, its head at the bottom. Handle 1 the head's shape, 2 the body's width, 3 the corner.
+/// Bending Arrow: a band that turns twice and comes back as an arrow, notched at its begin. Handle 1 the head's base x and y, 2 the body's inner x and thickness,
+/// 3 the notch.
 pub(super) static BENDING_ARROW: [Rows; 1] = [filled(&[
-    M("0", "Height"),
-    L("{1x}", "Height"),
-    A("Width-{2y}*0.5", "{1y}", "{1x}+(Width-{2y}*0.5-{1x})*0.7", "Height-(Height-{1y})*0.3"),
-    L("Width", "{1y}"),
-    L("{1x}+{2x}*0.5", "0"),
-    L("{3x}", "{1y}"),
-    L("{3x}+{2x}*0.3", "{1y}"),
-    A("{1x}", "Height-{2y}", "{1x}", "Height-{2y}*1.4"),
-    L("0", "Height-{2y}"),
+    M("0", "0"),
     L("0", "Height"),
+    L("Width*0.119+({3x}-{3x0})", "Height*0.907+({3y}-{3y0})"),
+    L("Width*0.238+({2y}-{2y0})", "Height"),
+    L("Width*0.238+({2y}-{2y0})", "Height*0.294+({2y}-{2y0})"),
+    L("Width*0.714+({2x}-{2x0})", "Height*0.294+({2y}-{2y0})"),
+    L("Width*0.714+({2x}-{2x0})", "Height*0.901+({1y}-{1y0})"),
+    L("Width*0.667+({1x}-{1x0})", "Height*0.901+({1y}-{1y0})"),
+    L("Width*0.833+({2x}-{2x0})+({2y}-{2y0})*0.5", "Height"),
+    L("Width", "Height*0.901+({1y}-{1y0})"),
+    L("Width*0.952+({2x}-{2x0})+({2y}-{2y0})", "Height*0.901+({1y}-{1y0})"),
+    L("Width*0.952+({2x}-{2x0})+({2y}-{2y0})", "0"),
+    L("0", "0"),
 ])];
 
 /// A half-ring band that ends in an arrowhead; handles 1 and 2 how much of the circle it covers.

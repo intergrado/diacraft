@@ -28,6 +28,10 @@ pub(super) enum PaintSpec {
     Current,
     /// A paint server in this drawing, with what to use when it cannot be.
     Server(Rc<str>, Option<Fallback>),
+    /// `context-fill`: in a marker's drawing, what the line it is on is filled with.
+    ContextFill,
+    /// `context-stroke`: in a marker's drawing, what the line it is on is drawn with.
+    ContextStroke,
 }
 
 /// What a paint server's reference falls back to.
@@ -104,14 +108,18 @@ pub(super) struct Style {
     letter_spaced: bool,
     word_spaced: bool,
     pub baseline: Baseline,
+    /// How far `baseline-shift` raises the letters above their line, in user units, with the shifts of the elements around them.
+    pub raise: f64,
     pub vertical: bool,
     pub right_to_left: bool,
     pub preserve_space: bool,
     pub visible: bool,
     /// `paint-order` paints the line first.
     pub line_first: bool,
-    /// `marker-start`, `marker-mid` and `marker-end` set.
-    pub markers: [bool; 3],
+    /// What `marker-start`, `marker-mid` and `marker-end` name: the target of the `url()` as written, `#id` or a link outside.
+    pub markers: [Option<Rc<str>>; 3],
+    /// In a marker's drawing, the fill and the stroke of the line it is on, for `context-fill` and `context-stroke`.
+    pub context_paint: Option<Rc<(PaintSpec, PaintSpec)>>,
     /// The product of the `opacity` of the element and those around it.
     pub opacity: f64,
     /// The element's own `opacity`, before those around it.
@@ -129,6 +137,8 @@ pub(super) struct Own {
     pub blend: bool,
     pub style_transform: bool,
     pub non_scaling: bool,
+    /// `overflow` is `visible`: a marker's drawing is not cut to its tile.
+    pub shows_overflow: bool,
 }
 
 /// A colour and its alpha.
@@ -143,6 +153,10 @@ impl Style {
             s.font_size = font_size(v, self.font_size)?;
         }
         let m = Measure { font_size: s.font_size, ..m };
+        // A shift is measured against the text round the element, and adds to the shift of what holds it.
+        if let Some(v) = props.get("baseline-shift") {
+            s.raise += shift(v, self.font_size, s.font_size);
+        }
         s.paints(props)?;
         s.lines(props, m)?;
         s.text(props)?;
@@ -164,7 +178,7 @@ impl Style {
 
     fn paints(&mut self, props: &Props<'_, '_>) -> Result<(), ReadError> {
         if let Some(v) = props.get("color") {
-            let (c, a) = colour(v).ok_or_else(|| malformed("an unreadable colour"))?;
+            let (c, a) = colour(v).ok_or_else(|| malformed("an unreadable color"))?;
             self.color = (c, a);
         }
         if let Some(v) = props.get("fill") {
@@ -191,11 +205,10 @@ impl Style {
             let fill = v.find("fill");
             self.line_first = v.find("stroke").is_some_and(|s| fill.is_none_or(|f| s < f));
         }
-        for (i, name) in ["marker-start", "marker-mid", "marker-end"].into_iter().enumerate() {
-            if let Some(v) = props.get(name).or_else(|| props.get("marker"))
-                && let Some(slot) = self.markers.get_mut(i)
-            {
-                *slot = v != "none";
+        for (slot, name) in self.markers.iter_mut().zip(["marker-start", "marker-mid", "marker-end"]) {
+            // A value that is none of these is ignored, as CSS ignores it, so that what the element inherits stands.
+            if let Some(named) = props.marker(name).and_then(marker_target) {
+                *slot = named;
             }
         }
         Ok(())
@@ -313,7 +326,28 @@ impl Style {
         own.blend = props.get("mix-blend-mode").is_some_and(|v| v != "normal");
         own.non_scaling = props.get("vector-effect") == Some("non-scaling-stroke");
         own.style_transform = props.declares("transform");
+        own.shows_overflow = matches!(props.get("overflow"), Some("visible" | "auto"));
         Ok(own)
+    }
+
+    /// The line's paint that `context-fill` or `context-stroke` stands for: none outside a marker's drawing.
+    pub(super) fn context(&self, spec: &PaintSpec) -> Option<&PaintSpec> {
+        let (fill, stroke) = self.context_paint.as_deref()?;
+        match spec {
+            PaintSpec::ContextFill => Some(fill),
+            PaintSpec::ContextStroke => Some(stroke),
+            _ => None,
+        }
+    }
+
+    /// `spec` with `currentColor` made the colour it is here and a context paint the paint it stands for, so that it means the same
+    /// in a marker's drawing, whose `color` is another.
+    pub(super) fn resolved(&self, spec: &PaintSpec) -> PaintSpec {
+        match spec {
+            PaintSpec::Current => PaintSpec::Colour(self.color),
+            PaintSpec::ContextFill | PaintSpec::ContextStroke => self.context(spec).cloned().unwrap_or(PaintSpec::None),
+            other => other.clone(),
+        }
     }
 
     /// The colour `current` stands for.
@@ -352,12 +386,14 @@ impl Default for Style {
             letter_spaced: false,
             word_spaced: false,
             baseline: Baseline::Alphabetic,
+            raise: 0.0,
             vertical: false,
             right_to_left: false,
             preserve_space: false,
             visible: true,
             line_first: false,
-            markers: [false; 3],
+            markers: [None, None, None],
+            context_paint: None,
             opacity: 1.0,
             own_opacity: 1.0,
         }
@@ -368,11 +404,22 @@ fn malformed(what: &'static str) -> ReadError {
     ReadError::Malformed { element: "style", what }
 }
 
+/// What a `marker` property names: `Some(None)` for `none`, the target of a `url()`, and `None` for a value that is neither.
+fn marker_target(value: &str) -> Option<Option<Rc<str>>> {
+    if value == "none" {
+        return Some(None);
+    }
+    let inside = value.strip_prefix("url(")?.strip_suffix(')')?.trim();
+    Some(Some(Rc::from(inside.trim_matches(|c| c == '"' || c == '\'').trim())))
+}
+
 /// A `fill` or `stroke` value.
 fn paint(text: &str) -> Result<PaintSpec, ReadError> {
     let tint = |c: svgtypes::Color| (Rgba { r: c.red, g: c.green, b: c.blue, a: 255 }, f64::from(c.alpha) / 255.0);
     match Paint::from_str(text) {
-        Ok(Paint::None | Paint::ContextFill | Paint::ContextStroke) => Ok(PaintSpec::None),
+        Ok(Paint::None) => Ok(PaintSpec::None),
+        Ok(Paint::ContextFill) => Ok(PaintSpec::ContextFill),
+        Ok(Paint::ContextStroke) => Ok(PaintSpec::ContextStroke),
         Ok(Paint::Inherit) => Err(malformed("an inherited paint here")),
         Ok(Paint::CurrentColor) => Ok(PaintSpec::Current),
         Ok(Paint::Color(c)) => Ok(PaintSpec::Colour(tint(c))),
@@ -387,7 +434,7 @@ fn paint(text: &str) -> Result<PaintSpec, ReadError> {
         Err(_) => Err(if text.trim_start().starts_with("url(") {
             ReadError::Unsupported { features: vec![super::error::Feature::ExternalReference] }
         } else {
-            malformed("an unreadable colour")
+            malformed("an unreadable color")
         }),
     }
 }
@@ -416,6 +463,7 @@ fn font_size(text: &str, parent: f64) -> Result<f64, ReadError> {
         .ok_or_else(|| malformed("an unreadable font size"))
 }
 
+#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a weight from 1 to 1000 after the filter, truncated to a whole number")]
 fn weight(text: &str, parent: u16) -> Result<u16, ReadError> {
     Ok(match text {
         "normal" => 400,
@@ -442,22 +490,45 @@ fn unescape(name: &str) -> String {
     out
 }
 
-/// The first family of a `font-family` list, with a generic family given the name of an open face of its kind.
+/// How far a `baseline-shift` raises letters of size `own` in a text of size `around`: `sub` and `super` are the program's own places
+/// for lowered and raised letters, a percentage is of the text round it, a length is itself, and what is none of these raises nothing.
+fn shift(text: &str, around: f64, own: f64) -> f64 {
+    match text {
+        "sub" => -0.14 * around,
+        "super" => 0.45 * around,
+        _ => length(text, Measure { percent_of: around, font_size: own }).unwrap_or(0.0),
+    }
+}
+
+/// The first family of a `font-family` list, with a generic family given the name of an open face of its kind. A list the grammar does
+/// not take (`3of9`, `A&B`) is read up to its first comma.
 fn family(text: &str) -> Result<Option<Rc<str>>, ReadError> {
     if text.len() > MAX_FAMILY_BYTES {
         return Err(ReadError::TooLarge { what: "bytes of font names", limit: MAX_FAMILY_BYTES as u64 });
     }
     let quoted = text.trim_start().starts_with('\'') || text.trim_start().starts_with('"');
-    let families = parse_font_families(text).map_err(|_| malformed("an unreadable font family"))?;
+    let Ok(families) = parse_font_families(text) else { return Ok(words_to_comma(text)) };
     Ok(families.into_iter().next().map(|f| match f {
         FontFamily::Named(name) => {
             let name = if quoted { unescape(&name) } else { name };
-            Rc::from(name.chars().filter(|c| !c.is_control()).take(255).collect::<String>().as_str())
+            face_name(&name)
         }
         FontFamily::Serif => Rc::from("Liberation Serif"),
         FontFamily::Monospace => Rc::from("Liberation Mono"),
         FontFamily::SansSerif | FontFamily::Cursive | FontFamily::Fantasy => Rc::from("Liberation Sans"),
     }))
+}
+
+/// The words of a list up to its first comma, with no quotes round them and one space between words: `None` when there are none.
+fn words_to_comma(text: &str) -> Option<Rc<str>> {
+    let first = text.split(',').next().unwrap_or_default().trim().trim_matches(['\'', '"']);
+    let name = face_name(&first.split_whitespace().collect::<Vec<_>>().join(" "));
+    (!name.is_empty()).then_some(name)
+}
+
+/// A family's name as a cell holds it: no controls, and at most 255 characters.
+fn face_name(name: &str) -> Rc<str> {
+    Rc::from(name.chars().filter(|c| !c.is_control()).take(255).collect::<String>().as_str())
 }
 
 /// Whether a `letter-spacing` or `word-spacing` value is more than `normal`.
@@ -476,3 +547,7 @@ fn dashes(text: &str, m: Measure) -> Result<Rc<[f64]>, ReadError> {
     // A pattern that is all zeros draws a solid line.
     if list.iter().sum::<f64>() <= 0.0 { Ok(Rc::from([])) } else { Ok(Rc::from(list)) }
 }
+
+#[cfg(test)]
+#[path = "../../../../unit-tests/crates/svg/src/read/style/tests.rs"]
+mod tests;

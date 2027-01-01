@@ -9,7 +9,7 @@ use diacraft_bpmn::model::{Area, Frame, Kind, Node, Page, Place, Point, Pool};
 
 use super::arrange::along_activity;
 use super::rows;
-use crate::draw::container::BAND_INCHES;
+use crate::draw::container::POOL_STRIP_INCHES;
 use crate::stencil::find_master;
 
 /// The space between two columns, and between an area and the next, in inches.
@@ -69,7 +69,7 @@ impl Columns {
             stack.push(step.node);
         }
         // The strip of the pool's name, then the one of the lanes' headings.
-        let mut at = 2.0 * BAND_INCHES + END_SPACE;
+        let mut at = 2.0 * POOL_STRIP_INCHES + END_SPACE;
         for (left, width) in columns.values_mut() {
             *left = at;
             at += *width + between;
@@ -120,7 +120,7 @@ fn placed_pool(pool: &Pool) -> PoolFrame {
     let is_said = pool.lanes.iter().all(|lane| lane.thickness > 0.0);
     let lanes = pool.lanes.iter().map(|lane| if is_said { lane.thickness } else { across / count }).collect();
     // A pool too short for its strip keeps half of it for its lanes.
-    let strip = pool.strip.unwrap_or(BAND_INCHES).min(along / 2.0);
+    let strip = pool.strip.unwrap_or(POOL_STRIP_INCHES).min(along / 2.0);
     PoolFrame { frame, strip, lanes, is_vertical: pool.is_vertical }
 }
 
@@ -220,7 +220,7 @@ fn stand_in_pool(page: &Page, area: &Area, columns: &Columns, (pool, length, top
     let bottom = top - thick;
     if let Some(held) = made.pools.get_mut(pool) {
         held.frame = hanging((0.0, top), (length, thick));
-        (held.strip, held.lanes) = (BAND_INCHES, lanes);
+        (held.strip, held.lanes) = (POOL_STRIP_INCHES, lanes);
     }
     let (mut left, mut lowest) = (0.0, bottom);
     for node in &area.loose {

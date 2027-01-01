@@ -381,3 +381,30 @@ fn a_loop_of_containers_put_in_by_hand_moves_each_once_with_each_shapes_ties_rea
     crate::draw::move_shapes(&mut doc, 1, &[1], 1.0, 0.0).unwrap();
     assert!((1..=n).all(|id| (pin_x(&doc, id) - (f64::from(id % 50) + 1.0)).abs() < 1e-9), "each went the distance once");
 }
+
+#[test]
+fn a_list_of_2000_items_in_a_container_is_read_once_for_a_move_a_person_asks_for() {
+    // 1 is a container of the list 2 and of its items 3 to 2002; the list names the items and each names the list.
+    let n = 2_000_u32;
+    let items: Vec<u32> = (3..3 + n).collect();
+    let named: Vec<String> = items.iter().map(|i| format!("Sheet.{i}!SheetRef()")).collect();
+    let mut container = boxed(1, 0.0, 0.0);
+    tie_cell(&mut container, &format!("SUM(DEPENDSON(1,Sheet.2!SheetRef(),{}))", named.join(",")));
+    let mut list = boxed(2, 1.0, 0.0);
+    tie_cell(&mut list, &format!("SUM(DEPENDSON(2,{}),DEPENDSON(4,Sheet.1!SheetRef()))", named.join(",")));
+    let mut shapes = vec![container, list];
+    for item in &items {
+        let mut shape = boxed(*item, 2.0, 0.0);
+        tie_cell(&mut shape, "SUM(DEPENDSON(4,Sheet.1!SheetRef()),DEPENDSON(5,Sheet.2!SheetRef()))");
+        shapes.push(shape);
+    }
+    // A locked item: the locks are asked of every member, and an item is let go of them.
+    Arc::make_mut(&mut shapes[2].sheet).cells.insert(diacraft_doc::CellName::new("LockMoveX"), Cell::constant(Value::from_text("1")));
+    let doc = doc_of(shapes);
+    let at = doc.find_shape(Owner::Page(1), 1).unwrap();
+    crate::tally::draw::reset();
+    let followed = followers_held(&doc, 1, &[(1, at, (1.0, 0.0))], &HashSet::new()).unwrap();
+    assert_eq!(crate::tally::draw::item_lists_read(), 1, "the one list is read once for the call");
+    assert_eq!(followed.shapes.len(), n as usize + 1);
+    assert!(followed.shapes.iter().all(|(_, _, d)| *d == (1.0, 0.0)), "the locked item goes with its list");
+}

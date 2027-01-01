@@ -9,9 +9,8 @@ use super::format::{self, Master, Stencil};
 use super::{packing, records, write};
 use crate::stencil::catalogue::{self, Catalogue, simple};
 use crate::stencil::family::FAMILIES;
-use crate::stencil::{
-    MasterSpec, StencilSpec, Units, builtin_stencil, files, find_master, is_builtin_guid, line_ends, master_json_in, stencil_of_guid, stencils,
-};
+use crate::stencil::unique::is_built_in_form;
+use crate::stencil::{MasterSpec, StencilSpec, Units, builtin_stencil, files, find_master, line_ends, master_json_in, stencil_of_guid, stencils};
 
 const AGAIN: &str = "run `cargo xtask stencils` and commit what it writes";
 
@@ -60,6 +59,15 @@ fn the_shipped_catalogue_reads_the_index() {
     assert!(catalogue::shipped().indexed().is_some());
 }
 
+/// A new session takes the stencils that open by default from the build's list and decodes no index for them.
+#[test]
+fn a_new_session_does_not_decode_the_whole_index() {
+    assert_eq!(crate::tally::stencil::index_decodes(), 0, "the index was decoded before the session was made");
+    let session = crate::Session::new();
+    assert_eq!(session.stencils().open_builtins(), ["basic", "flowchart", "decorative", "arrows", "gane-sarson", "cross-functional", "orgchart"]);
+    assert_eq!(crate::tally::stencil::index_decodes(), 0, "a new session decoded the whole stencil index");
+}
+
 #[test]
 fn the_committed_index_is_what_the_tables_give() {
     let order: Vec<&str> = held().iter().map(|r| r.id.as_str()).collect();
@@ -86,6 +94,39 @@ fn a_record_reads_back_as_it_was_written() {
     }
     let order = write::order_text().unwrap();
     assert_eq!(packing::parse_order(&order).unwrap(), write::ids());
+}
+
+/// The pack the browser's program holds until its page has fetched the whole: the first line of every stencil, which says all but its masters, and the two stencils the program
+/// draws from its tables whole.
+#[test]
+fn the_first_lines_say_everything_of_a_stencil_but_its_masters() {
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("stencil-index");
+    let read = |id: &str| (id.to_owned(), std::fs::read_to_string(folder.join(format!("{id}{}", format::EXTENSION))).unwrap());
+    let files: Vec<(String, String)> = write::ids().into_iter().map(read).collect();
+    let text = packing::pack(&packing::first_lines(&files));
+    let first = format::unpack(&text).unwrap();
+    assert_eq!(packing::WHOLE_IN_FIRST, crate::stencil::store::BASIC_SET);
+    assert_eq!(first.len(), held().len());
+    for (first, whole) in first.iter().zip(held()) {
+        if packing::WHOLE_IN_FIRST.contains(&whole.id.as_str()) {
+            assert_eq!(first, whole);
+            continue;
+        }
+        let line = Stencil { file: None, parts: Vec::new(), members: Vec::new(), masters: Vec::new(), entries: Vec::new(), ..whole.clone() };
+        assert_eq!(*first, line);
+    }
+    assert!(text.len() < 100_000, "{} bytes", text.len());
+}
+
+/// The mark of a pack tells it from one with a byte changed, moved or missing.
+#[test]
+fn the_mark_of_a_pack_tells_it_from_a_damaged_one() {
+    assert_eq!(packing::mark(b""), 0xcbf2_9ce4_8422_2325);
+    assert_eq!(packing::mark(b"foobar"), 0x8594_4171_f739_67e8, "FNV-1a as published");
+    let whole = packing::mark(b"==\tbasic\nstencil\tbasic\n");
+    for other in [&b"==\tbasic\nstencil\tbasid\n"[..], b"==\tbasci\nstencil\tbasic\n", b"==\tbasic\nstencil\tbasic", b"==\tbasic\n"] {
+        assert_ne!(packing::mark(other), whole);
+    }
 }
 
 #[test]
@@ -189,14 +230,14 @@ fn every_identity_of_every_master_in_both_units_answers_from_the_index_as_from_t
             assert_eq!(indexed.by_identity(&guid).map(|(s, m)| (s, m.id)), found.map(|(s, m)| (s, m.id)), "{guid}");
             assert_eq!(stencil_of_guid(&format!("  {} ", guid.to_ascii_lowercase())), found.map(|(s, _)| s), "{guid}");
         }
-        assert!(spec.identities().iter().all(|guid| is_builtin_guid(guid)), "{}", spec.id);
+        assert!(spec.identities().iter().all(|guid| stencil_of_guid(guid).is_some()), "{}", spec.id);
     }
     for text in JUNK {
         assert_eq!(indexed.by_identity(text).map(|(s, _)| s), tables.by_identity(text).map(|(s, _)| s), "{text:?}");
     }
     for spec in line_ends::MASTERS.iter() {
         assert!(stencil_of_guid(&spec.guid()).is_none(), "{} is in no stencil", spec.id);
-        assert!(is_builtin_guid(&spec.guid()), "{}", spec.id);
+        assert!(is_built_in_form(&spec.guid()), "{}", spec.id);
     }
 }
 
@@ -246,7 +287,7 @@ fn observed(us: Option<(f64, f64)>, metric: Option<(f64, f64)>) -> Option<Value>
 
 /// The entry `stencil.list` gives of a master in the listing of `stencil`, made from the index alone.
 fn listing(stencil: &Stencil, master: &Master) -> Value {
-    let (width, height) = if master.scaled { size_in(master, Units::Us) } else { master.size };
+    let (width, height) = if master.scaled || master.variants.is_some() { size_in(master, Units::Us) } else { master.size };
     let mut value = json!({"id": master.id, "name": master.name, "width": width, "height": height, "connection_points": master.points.len()});
     let map = value.as_object_mut().unwrap();
     let mut say = |key: &str, held: Value| {

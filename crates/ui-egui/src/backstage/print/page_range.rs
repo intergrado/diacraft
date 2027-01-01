@@ -1,5 +1,7 @@
 //! What to print: the Print view's Print What.
 
+use diacraft_i18n::n_;
+
 /// What to print: the Print view's Print What.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum PageRange {
@@ -33,22 +35,22 @@ impl PageRange {
     /// What the Print view calls it.
     pub const fn label(self) -> &'static str {
         match self {
-            PageRange::All => "Print All Pages",
-            PageRange::Current => "Print Current Page",
-            PageRange::View => "Current View",
-            PageRange::Selection => "Print Selection",
-            PageRange::Custom => "Custom Print",
+            PageRange::All => n_!("Print All Pages"),
+            PageRange::Current => n_!("Print Current Page"),
+            PageRange::View => n_!("Current View"),
+            PageRange::Selection => n_!("Print Selection"),
+            PageRange::Custom => n_!("Custom Print"),
         }
     }
 
     /// What the choice prints, for its tip.
     pub const fn says(self) -> &'static str {
         match self {
-            PageRange::All => "Print every page, in the order of the page tabs",
-            PageRange::Current => "Print the page on view",
-            PageRange::View => "Print the part of the page on view that the drawing area shows",
-            PageRange::Selection => "Print only the shapes selected on the page on view",
-            PageRange::Custom => "Print the pages from Pages to to, counted from 1",
+            PageRange::All => n_!("Print every page, in the order of the page tabs"),
+            PageRange::Current => n_!("Print the page on view"),
+            PageRange::View => n_!("Print the part of the page on view that the drawing area shows"),
+            PageRange::Selection => n_!("Print only the shapes selected on the page on view"),
+            PageRange::Custom => n_!("Print a range of pages, counted from 1"),
         }
     }
 

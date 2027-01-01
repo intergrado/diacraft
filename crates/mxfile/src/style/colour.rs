@@ -1,8 +1,9 @@
 //! Colours and colour keywords (S-R17).
 //!
 //! A colour value is `#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa`; `rgb()`, `rgba()`, `hsl()` or `hsla()` with commas or spaces; a CSS colour name (any case of ASCII letters; the 148 of
-//! [`diacraft_color::css_named`], and `transparent`); `light-dark(a, b)`, whose first colour is the light-mode one (the importer has no dark mode); or one of six keywords that name a colour by the
-//! rules of the cell and its parent: `default`, `inherit`, `fillColor`, `strokeColor`, `parentFillColor` and `parentStrokeColor`. [`parse`] reads one into a [`Spec`]; the keywords are
+//! [`diacraft_color::css_named`], and `transparent`); `light-dark(a, b)`, whose first colour is the light-mode one (the importer has no dark mode); or one of seven keywords that name a colour by the
+//! rules of the cell and its parent: `default`, `inherit`, `fillColor`, `strokeColor`, `parentFillColor`, `parentStrokeColor` and `swimlane`, the last in `fillColor`, `strokeColor` and
+//! `gradientColor` alone. [`parse`] reads one into a [`Spec`]; the keywords are
 //! resolved against the cell and its parent by `Style::paints`, one level and never a loop.
 //!
 //! **A colour is short.** A value longer than [`MAX_COLOUR_BYTES`] is no colour, before any of it is looked at, so that a megabyte of `light-dark(` or of spaces costs nothing. Nothing
@@ -46,6 +47,8 @@ pub enum Spec {
     ParentFill,
     /// `parentStrokeColor`: the parent's line.
     ParentStroke,
+    /// `swimlane`: the same key of the lane the cell stands in.
+    Swimlane,
 }
 
 impl Colour {
@@ -98,6 +101,7 @@ fn parse_plain(text: &str) -> Option<Spec> {
         "strokeColor" => return Some(Spec::Stroke),
         "parentFillColor" => return Some(Spec::ParentFill),
         "parentStrokeColor" => return Some(Spec::ParentStroke),
+        "swimlane" => return Some(Spec::Swimlane),
         _ => {}
     }
     if let Some(digits) = text.strip_prefix('#') {
@@ -171,6 +175,7 @@ fn parts(args: &str) -> Option<([&str; 4], usize)> {
 }
 
 /// A byte from a number: rounded, and held to 0 to 255. NaN is 0.
+#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a number clamped to 0 to 255 and rounded, with NaN as 0")]
 pub fn to_u8(v: f64) -> u8 {
     if v.is_nan() { 0 } else { v.clamp(0.0, 255.0).round() as u8 }
 }
@@ -206,6 +211,11 @@ fn parse_hsl(args: &str) -> Option<Colour> {
 }
 
 /// The red, green and blue, each 0 to 1, of the colour with hue `h` degrees (any number: it wraps), saturation `s` and lightness `l` (each held to 0 to 1).
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "a finite hue wraps to 0 to less than 360 degrees, so its sector is 0 to 5"
+)]
 pub fn hsl_to_rgb(h: f64, s: f64, l: f64) -> [f64; 3] {
     let clamp = |v: f64| if v.is_nan() { 0.0 } else { v.clamp(0.0, 1.0) };
     let (s, l) = (clamp(s), clamp(l));

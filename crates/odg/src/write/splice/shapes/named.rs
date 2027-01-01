@@ -2,7 +2,7 @@
 //! carried number first: `diacraft:id` on the shape's own automatic style, or a group's `id` in its entry of DiaCraft's document file. A save into a file therefore writes it on:
 //!
 //! * each shape of the file that a formula of a new shape names ([`wanted_of_new`]), and each line or connector of the file that an end is glued to anew, and
-//! * each shape a formula or a `Connect` row of the model names whose number the save moves: a shape put, or taken away, before it on the page moves its place, and the reader numbers by place. The
+//! * each shape a formula, a `Connect` row, a data link or an issue of the model names whose number the save moves: a shape put, or taken away, before it on the page moves its place, and the reader numbers by place. The
 //!   file made is read, the shapes it numbers otherwise than the model does are found ([`misread`]), and the save is made again with them given their numbers (`write_stamped`), and
 //! * each shape that a read would number as one that something names and the page does not hold: the name would mean that shape, and a kept connection to a missing shape would be left out.
 
@@ -11,6 +11,7 @@ use std::collections::{BTreeSet, HashSet};
 use diacraft_doc::{Document, Page, Shape, Sheet};
 
 use super::super::super::changes::compare::PageDiff;
+use super::super::super::save::counted_read::read_made;
 use super::super::super::{MOST_READ_BACK, WriteError, WriteWork, formats_limits};
 use crate::ext::native;
 use crate::index::ShapeIndex;
@@ -68,7 +69,7 @@ fn sheet_size(sheet: &Sheet) -> u64 {
     sheet.cells.len().saturating_add(rows) as u64
 }
 
-/// The `ID`s that a formula of the page's own sheet or of any of its shapes (members of groups included), or a `Connect` row of the page, names. A formula that names a shape of another page is
+/// The `ID`s that a formula of the page's own sheet or of any of its shapes (members of groups included), a `Connect` row of the page, a data link or an issue names. A formula that names a shape of another page is
 /// taken for a name on this one: the shapes are asked for by `ID` among the page's own, so it costs a number given to a shape nothing names, and no more. Every cell is a step, and **each sheet is
 /// charged before it is walked**, so a cap stops the walk.
 pub(crate) fn named_on_page(page: &Page, work: &mut WriteWork) -> Result<HashSet<u32>, WriteError> {
@@ -91,6 +92,9 @@ pub(crate) fn named_on_page(page: &Page, work: &mut WriteWork) -> Result<HashSet
     if !work.flat {
         out.extend(work.kept_glue.named(page.id));
     }
+    let outside = std::sync::Arc::clone(&work.named_outside);
+    work.charge_steps(outside.data(page.id).len())?;
+    out.extend(outside.data(page.id));
     Ok(out)
 }
 
@@ -147,7 +151,10 @@ pub(crate) fn misread(
     work.read_back_bytes = work.read_back_bytes.saturating_add(bytes.len() as u64);
     // A read the save cannot hold beside what it has asks for every named shape, as a file past what a read back reads does.
     let own = formats_limits(limits, share);
-    let Ok((_, report)) = crate::read::read_unscaled(bytes, &own) else { return Ok(Misread { wrong: all(&asked), told: false }) };
+    let (read, report) = read_made(bytes, &own, work);
+    if read.map(drop).is_err() {
+        return Ok(Misread { wrong: all(&asked), told: false });
+    }
     let mut wrong = Wanted::new();
     for Asked { at, ids, absent } in asked {
         let (Some(wrote), Some(read)) = (index.page(at), report.index.page(at)) else { continue };

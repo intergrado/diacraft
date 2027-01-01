@@ -2,3 +2,4 @@
 
 pub(crate) mod page_names;
 pub(crate) mod page_order;
+pub(crate) mod path_rows;

@@ -9,16 +9,19 @@
 //! master lost or moved are glued again ([`points`]), a member an instance loses is forgotten as a deleted shape is ([`taken`]), and the pages that
 //! use the master are worked out again. An Update past [`UpdateCaps`], counted first, is refused in words and changes nothing.
 
+mod gone;
 mod open;
 mod parts;
+mod places;
 mod points;
+mod recast;
 mod refresh;
 mod taken;
 mod update;
 
-pub(crate) use open::{WINDOW_PAGE, title_of, window_document};
+pub(crate) use open::{WINDOW_PAGE, bare, keep_size, page_of, title_of, window_document};
 pub(crate) use parts::listing;
-pub(crate) use update::{Done, apply, plain_window, plan};
+pub(crate) use update::{Done, GONE, apply, plain_window, plan};
 
 /// The most instances one Update reaches.
 pub(crate) const MAX_UPDATED_INSTANCES: usize = 100_000;

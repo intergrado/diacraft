@@ -6,31 +6,38 @@
 //! hashes what tells units apart and only finds candidates, each compared in full by the model's own `==`. A key holds at most [`BUCKET_MAX`]
 //! units, so a part of colliding keys costs a few comparisons a unit, and each unit beyond is a class of its own: the classes are sound and not
 //! complete. A sheet's sections are compared by their classes, not row by row again. The classes are made once for each part, by a walk of its
-//! shapes with a stack of its own, before the part is made, and each allocation is visited once.
+//! shapes with a stack of its own, before the part is made, and each allocation is visited once: the places of a sheet are counted, and its
+//! sections have as many, so that a sheet of thousands of sections costs the same in one shape and in a thousand.
 
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 
-use diacraft_doc::{Cells, Row, Section, ShapeList, Sheet};
+use diacraft_doc::{CellPlace, Cells, Row, Section, ShapeList, Sheet};
 
+use super::one_copy::written_alike;
 use super::share::BUCKET_MAX;
 
-/// A sheet met before: the address that names its class, the sheet, and the classes of its sections.
-struct SheetEntry<'a> {
-    rep: usize,
+thread_local! {
+    static SECTIONS_LOOKED_AT: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// A class of equal sheets: the first of them, the classes of its sections, which are those of each of them, and how many places hold one of them.
+struct SheetClass<'a> {
     sheet: &'a Sheet,
     sections: Box<[usize]>,
+    places: u32,
 }
 
 /// The classes of the units of a part: for each allocation, the address of the first allocation equal to it, and for each class how many places hold it.
 pub(super) struct Classifier<'a> {
     /// The class of every unit met, by its address.
     by_addr: HashMap<usize, usize>,
-    sheets: HashMap<u64, Vec<SheetEntry<'a>>>,
+    /// The classes of the sheets, each by the address that names it.
+    classes: HashMap<usize, SheetClass<'a>>,
+    /// The classes of the sheets of a key.
+    sheets: HashMap<u64, Vec<usize>>,
     sections: HashMap<u64, Vec<(usize, &'a Section)>>,
-    /// The places that hold each class.
-    counts: HashMap<usize, u32>,
     /// For the tests: every key is the same, so that the comparison is all that tells units apart.
     collide: crate::fault::Collide,
 }
@@ -47,9 +54,9 @@ impl<'a> Classifier<'a> {
     pub(super) fn new() -> Classifier<'a> {
         Classifier {
             by_addr: HashMap::new(),
+            classes: HashMap::new(),
             sheets: HashMap::new(),
             sections: HashMap::new(),
-            counts: HashMap::new(),
             collide: crate::fault::Collide::default(),
         }
     }
@@ -58,15 +65,11 @@ impl<'a> Classifier<'a> {
         crate::fault::key(self.collide, hash)
     }
 
-    /// Notes a place that holds the sheet `s`, and each of its sections.
+    /// Notes a place that holds the sheet `s`. Its sections have the places that it has, and are given them once every place is noted.
     pub(super) fn place(&mut self, s: &'a Arc<Sheet>) {
         let rep = self.sheet(s);
-        let count = self.counts.entry(rep).or_insert(0);
-        *count = count.saturating_add(1);
-        for section in &s.sections {
-            let rep = self.section(section);
-            let count = self.counts.entry(rep).or_insert(0);
-            *count = count.saturating_add(1);
+        if let Some(class) = self.classes.get_mut(&rep) {
+            class.places = class.places.saturating_add(1);
         }
     }
 
@@ -85,6 +88,7 @@ impl<'a> Classifier<'a> {
 
     /// The class of a section: the address of the first allocation equal to it.
     fn section(&mut self, s: &'a Arc<Section>) -> usize {
+        looked();
         let addr = Arc::as_ptr(s).addr();
         if let Some(rep) = self.by_addr.get(&addr) {
             return *rep;
@@ -117,12 +121,15 @@ impl<'a> Classifier<'a> {
         let key = self.key(sheet_key(s, &sections));
         let sheet: &'a Sheet = s;
         let bucket = self.sheets.entry(key).or_default();
-        let rep = match bucket.iter().find(|other| equal_sheets(other.sheet, &other.sections, sheet, &sections)) {
-            Some(other) => other.rep,
+        let classes = &mut self.classes;
+        let equal = |rep: &&usize| classes.get(*rep).is_some_and(|other| equal_sheets(other.sheet, &other.sections, sheet, &sections));
+        let rep = match bucket.iter().find(equal) {
+            Some(rep) => *rep,
             None => {
                 if bucket.len() < BUCKET_MAX {
-                    bucket.push(SheetEntry { rep: addr, sheet, sections });
+                    bucket.push(addr);
                 }
+                classes.insert(addr, SheetClass { sheet, sections, places: 0 });
                 addr
             }
         };
@@ -132,22 +139,50 @@ impl<'a> Classifier<'a> {
 
     /// The classes, once every place is noted.
     pub(super) fn finish(self) -> Classes {
+        let mut held = self.places();
+        held.retain(|_, places| *places >= 2);
         let class = self.by_addr.into_iter().filter(|(addr, rep)| addr != rep).collect();
-        let held = self.counts.into_iter().filter(|(_, n)| *n >= 2).collect();
         Classes { class, held }
     }
+
+    /// How many places hold each class: those of each class of sheets, for itself and for each of its sections, one that it holds twice counted twice.
+    fn places(&self) -> HashMap<usize, u32> {
+        let mut counts: HashMap<usize, u32> = HashMap::with_capacity(self.by_addr.len());
+        let mut add = |rep: usize, places: u32| {
+            let count = counts.entry(rep).or_insert(0);
+            *count = count.saturating_add(places);
+        };
+        for (rep, class) in &self.classes {
+            add(*rep, class.places);
+            for section in &class.sections {
+                looked();
+                add(*section, class.places);
+            }
+        }
+        counts
+    }
+}
+
+/// Notes that a section was looked at, for the tests.
+fn looked() {
+    SECTIONS_LOOKED_AT.with(|c| c.set(c.get().saturating_add(1)));
 }
 
 /// Whether two sheets are equal and written alike: everything but their sections by `==`, their cells read in the same order, and their sections by class (which is equal sections written
 /// alike: the same number of them, each in the class of the one in its place).
 pub(crate) fn equal_sheets(a: &Sheet, a_sections: &[usize], b: &Sheet, b_sections: &[usize]) -> bool {
-    a_sections == b_sections
-        && a.links == b.links
-        && a.cells == b.cells
-        && a.cells.same_read_order(&b.cells)
-        && a.raw == b.raw
-        && a.passthrough == b.passthrough
-        && a.ext == b.ext
+    a.cells.same_read_order(&b.cells) && equal_in_any_order(a, a_sections, b, b_sections)
+}
+
+/// [`equal_sheets`] for a sheet that may be a drawing's own, in the place of the one that was read ([`super::one_copy`]): the cells of the two are written in the same order, whatever each says of
+/// the order it was read in.
+pub(crate) fn sheets_written_alike(a: &Sheet, a_sections: &[usize], b: &Sheet, b_sections: &[usize]) -> bool {
+    equal_in_any_order(a, a_sections, b, b_sections) && written_alike(&a.cells, &b.cells, CellPlace::Sheet)
+}
+
+/// Whether two sheets are equal in all but the order of their cells: their sections by class, and everything else by `==`.
+fn equal_in_any_order(a: &Sheet, a_sections: &[usize], b: &Sheet, b_sections: &[usize]) -> bool {
+    a_sections == b_sections && a.links == b.links && a.cells == b.cells && a.raw == b.raw && a.passthrough == b.passthrough && a.ext == b.ext
 }
 
 fn hash_cells(cells: &Cells, h: &mut DefaultHasher) {
@@ -212,3 +247,7 @@ pub(super) fn sheet_floor_key(s: &Sheet) -> u64 {
 #[cfg(test)]
 #[path = "../../../../unit-tests/crates/sheetxml/src/model/byvalue/tests.rs"]
 mod tests;
+
+#[cfg(any(test, feature = "test-support"))]
+#[path = "../../../../unit-tests/crates/sheetxml/src/model/byvalue/seams.rs"]
+pub(crate) mod seams;

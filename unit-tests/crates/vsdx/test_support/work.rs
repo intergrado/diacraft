@@ -48,6 +48,18 @@ thread_local! {
     static OBJECT_BYTES_COPIED: Cell<u64> = const { Cell::new(0) };
 }
 
+// The size from which a page or master part is read shape by shape, when a test says another than the reader's ([`streaming_from`]), and the parts that were read so.
+thread_local! {
+    static STREAM_FROM: Cell<Option<usize>> = const { Cell::new(None) };
+    static PARTS_STREAMED: Cell<u64> = const { Cell::new(0) };
+}
+
+// Whether a save makes a page or master part from one tree of it ([`from_trees`]), and what looks on as the parts are made ([`watching_parts`]).
+thread_local! {
+    static FROM_TREES: Cell<bool> = const { Cell::new(false) };
+    static WATCHER: Cell<Option<fn(usize)>> = const { Cell::new(None) };
+}
+
 // The walks of the kept markup of shapes that may name relationships (`write/page_rows/kept.rs`), counted on their own: a test reads them before and after the work it
 // measures, so `reset` need not know them.
 thread_local! {
@@ -70,6 +82,25 @@ thread_local! {
 // The search for what a drawing let go of (`let_go.rs`), counted on its own: a test reads the count before and after the work it measures.
 thread_local! {
     static LET_GO_STEPS: Cell<u64> = const { Cell::new(0) };
+}
+
+/// Puts back the size from which a part is read shape by shape, whatever ends the reads of a test.
+struct StreamFrom(Option<usize>);
+
+/// How the parts were made before a test asked for something else, given back when it is dropped.
+struct PartsMade(bool, Option<fn(usize)>);
+
+impl Drop for StreamFrom {
+    fn drop(&mut self) {
+        STREAM_FROM.with(|c| c.set(self.0));
+    }
+}
+
+impl Drop for PartsMade {
+    fn drop(&mut self) {
+        FROM_TREES.set(self.0);
+        WATCHER.set(self.1);
+    }
 }
 
 /// Starts every count over.
@@ -166,6 +197,27 @@ pub fn wait_for_the_work_ahead(on: bool) {
 
 pub(crate) fn waits_for_the_work_ahead() -> bool {
     WAITS_FOR_AHEAD.with(Cell::get)
+}
+
+/// Runs `reads` with every page and master part of `bytes` or more read shape by shape on this thread, and every smaller one from its tree: 0 for all of them, `usize::MAX` for none. A read comes to
+/// the same either way.
+pub fn streaming_from<T>(bytes: usize, reads: impl FnOnce() -> T) -> T {
+    let _back = StreamFrom(STREAM_FROM.with(|c| c.replace(Some(bytes))));
+    reads()
+}
+
+/// The page and master parts that reads on this thread have read shape by shape.
+#[must_use]
+pub fn parts_streamed() -> u64 {
+    PARTS_STREAMED.with(Cell::get)
+}
+
+pub(crate) fn stream_from(bytes: usize) -> usize {
+    STREAM_FROM.with(Cell::get).unwrap_or(bytes)
+}
+
+pub(crate) fn part_streamed() {
+    PARTS_STREAMED.with(|c| c.set(c.get().saturating_add(1)));
 }
 
 /// What the judge of the ODF object frames looked at: each shape once, and each node of a shape's kept list at most once, and each node of an inline object's data.
@@ -561,4 +613,27 @@ pub fn let_go_steps_taken() -> u64 {
 
 pub(crate) fn let_go_steps(steps: usize) {
     LET_GO_STEPS.with(|c| c.set(c.get().saturating_add(steps as u64)));
+}
+
+/// Runs `saves` with every page and master part that a save on this thread makes from the model, or patches in the file it saves into, made from one tree of the whole part, and not written shape by
+/// shape. The text of a part made from the model is the same; that of a patched part has the same content, in the spelling of a tree that is written again.
+pub fn from_trees<T>(saves: impl FnOnce() -> T) -> T {
+    let _back = PartsMade(FROM_TREES.replace(true), WATCHER.get());
+    saves()
+}
+
+/// Runs `saves` and calls `look` each time a save on this thread has made a piece of a page or master part and has not let go of it: with the bytes that the text of the part has taken so far.
+pub fn watching_parts<T>(look: fn(usize), saves: impl FnOnce() -> T) -> T {
+    let _back = PartsMade(FROM_TREES.get(), WATCHER.replace(Some(look)));
+    saves()
+}
+
+pub(crate) fn makes_trees() -> bool {
+    FROM_TREES.get()
+}
+
+pub(crate) fn part_text(held: usize) {
+    if let Some(look) = WATCHER.get() {
+        look(held);
+    }
 }

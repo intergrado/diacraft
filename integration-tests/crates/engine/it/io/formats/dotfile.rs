@@ -3,4 +3,5 @@
 pub(crate) mod dot_fuzzed;
 pub(crate) mod dot_loops;
 pub(crate) mod dot_open;
+pub(crate) mod dot_rings;
 pub(crate) mod dot_vectors;

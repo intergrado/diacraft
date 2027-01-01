@@ -9,7 +9,7 @@ use diacraft_doc::{CellAddr, Document, RowKey};
 
 use crate::draw::actions::Handler;
 use crate::draw::sheet::{Write, apply};
-use crate::draw::{End, Problem, add_connector, drop_shape, move_shapes, shape_corners, shape_frame, units_per_inch};
+use crate::draw::{Problem, add_connector, drop_shape, facing_ends, move_shapes, shape_corners, shape_frame, units_per_inch};
 use crate::sheetview::Target;
 use crate::stencil::{builtin_of_shape, find_master};
 
@@ -69,7 +69,9 @@ fn topic_under(doc: &mut Document, page: u32, parent: u32, near: (f64, f64), pla
     let frame = shape_frame(doc, page, made.id).ok_or_else(|| Problem::failed("the new topic went away"))?;
     let (x, y) = place(frame.width, frame.height);
     move_shapes(doc, page, &[made.id], x - frame.pin_x, y - frame.pin_y)?;
-    add_connector(doc, page, &End::Shape { id: parent, point: None }, &End::Shape { id: made.id, point: None })?;
+    // The line of a topic stands at the points that face each other, which it names.
+    let (from, to) = facing_ends(doc, page, parent, made.id)?;
+    add_connector(doc, page, &from, &to)?;
     Ok(made.id)
 }
 

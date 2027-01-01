@@ -10,7 +10,7 @@ pub(in crate::master_window) struct Located {
 }
 
 impl Located {
-    pub(super) fn at(&self) -> ShapeRef {
+    pub(in crate::master_window) fn at(&self) -> ShapeRef {
         ShapeRef { owner: Owner::Page(self.page), path: self.path.clone() }
     }
 }

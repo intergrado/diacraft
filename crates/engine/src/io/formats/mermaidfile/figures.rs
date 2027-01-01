@@ -20,6 +20,9 @@ const SLANT: f64 = 0.25;
 /// How far the inner circle of two is inside the outer one, in inches.
 const RING: f64 = 0.05;
 
+/// The share of the height of an upright cylinder that a label in the middle of its box has under the face on top.
+const UNDER_FACE: f64 = 0.6;
+
 /// The white space a shape leaves round its label on every side, in inches.
 const SPACE: f64 = 0.1;
 
@@ -47,6 +50,8 @@ enum Narrows {
     /// The sides meet in points: the width of the label, so many times, and its height, as shares of the box, are 1 together at the line.
     Points(f64),
     Round,
+    /// A face on top covers the upper part of the box.
+    Face,
 }
 
 /// What a shape is before its label is measured.
@@ -96,6 +101,7 @@ impl Base {
         let (width, height) = even((self.size.0.max(spaced.0 / self.block.0), self.size.1.max(spaced.1 / self.block.1)));
         let (reach, most) = match narrows(outline) {
             Narrows::Not => return (width, height),
+            Narrows::Face => return (width, height.max(spaced.1 / UNDER_FACE)),
             Narrows::Slants => return (width.max(label.0 + SLANT * (height + label.1)), height),
             Narrows::Notched => return (width.max(label.0 + 2.0 * SLANT * height), height),
             Narrows::Points(times) => (times * label.0 / width + label.1 / height, times + 1.0),
@@ -111,6 +117,8 @@ pub(super) fn figure(outline: Outline) -> Figure {
     let master = match outline {
         Outline::SmallCircle => return Figure::Master("circle", Some(SMALL)),
         Outline::FilledCircle => return Figure::Master("circle", Some(SMALLER)),
+        // Its master drops taller than the boxes of a flowchart are.
+        Outline::Cylinder => return Figure::Master("can", Some(OWN_SIZE)),
         Outline::Asymmetric | Outline::LeanLeft | Outline::Trapezoid | Outline::DoubleCircle | Outline::FlippedTriangle | Outline::Text => {
             return Figure::Own;
         }
@@ -118,7 +126,7 @@ pub(super) fn figure(outline: Outline) -> Figure {
         Outline::Rounded => "rounded_rectangle",
         Outline::Terminator => "terminator",
         Outline::Subroutine => "predefined_process",
-        Outline::Cylinder => "database",
+        Outline::LyingCylinder => "database",
         Outline::Circle => "circle",
         Outline::Decision => "decision",
         Outline::Hexagon => "preparation",
@@ -190,6 +198,7 @@ fn narrows(outline: Outline) -> Narrows {
         Outline::Circle | Outline::SmallCircle | Outline::DoubleCircle | Outline::CrossedCircle => Narrows::Round,
         Outline::LeanLeft | Outline::Trapezoid => Narrows::Slants,
         Outline::Asymmetric => Narrows::Notched,
+        Outline::Cylinder => Narrows::Face,
         _ => Narrows::Not,
     }
 }

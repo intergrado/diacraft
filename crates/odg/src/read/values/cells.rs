@@ -14,6 +14,9 @@ use crate::read::cost;
 use diacraft_doc::{Cell, FormulaSlot, Value};
 use diacraft_formula::Formula;
 
+/// The cell that says the family of scales a page's scale is of.
+pub(crate) const SCALE_TYPE: &str = "DrawingScaleType";
+
 /// The longest text of a cell that is compared as it is, or written into a key as it is. A cell's text longer than this is a style's text (a
 /// font's family, a bullet's characters), made once for each distinct text and shared by every cell that shows it (`StyleTexts::value`), so
 /// two such texts are the same exactly when they are the same value, and are told apart by where they are held and not by reading them. The
@@ -60,7 +63,7 @@ impl Forms {
     }
 
     /// The parse of `source`, shared with every earlier cell that holds the same text.
-    fn formula(&mut self, source: &str) -> Arc<Formula> {
+    pub(crate) fn formula(&mut self, source: &str) -> Arc<Formula> {
         if let Some(found) = self.parsed.get(source) {
             return Arc::clone(found);
         }
@@ -71,10 +74,7 @@ impl Forms {
         let nodes = made.node_count();
         self.nodes_left = self.nodes_left.saturating_sub(nodes);
         let kept = self.parsed.len() < MOST_FORMS && source.len() <= MOST_FORM_BYTES;
-        // The text is held by the formula, and again as the key of a shared one.
-        // As text, at nine eighths of its length.
-        let text = cost::text(if kept { source.len().saturating_mul(2) } else { source.len() });
-        let bytes = text.saturating_add(nodes.saturating_mul(FORMULA_NODE_BYTES));
+        let bytes = bytes_of_a_formula(source.len(), nodes, kept);
         self.unpaid_bytes = self.unpaid_bytes.saturating_add(bytes);
         self.unpaid_nodes = self.unpaid_nodes.saturating_add(nodes as u64);
         if kept {
@@ -127,6 +127,12 @@ impl Default for Forms {
     }
 }
 
+/// What a formula is charged, in bytes, whose text of `length` bytes was parsed to `nodes` nodes. The text is held by the formula, and again as the key of one that is `kept` for sharing: as text, at
+/// nine eighths of its length ([`cost::text`]).
+pub(crate) const fn bytes_of_a_formula(length: usize, nodes: usize, kept: bool) -> usize {
+    cost::text(if kept { length.saturating_mul(2) } else { length }).saturating_add(nodes.saturating_mul(FORMULA_NODE_BYTES))
+}
+
 /// The bytes of a cell's long texts, its value and its formula when longer than [`SHORT_TEXT`]: what a stamp of the cell hashes of them.
 pub(crate) fn long_text_bytes(cell: &Cell) -> usize {
     [cell.value.as_ref().map(Value::text), cell.formula.text()].into_iter().flatten().map(str::len).filter(|&length| length > SHORT_TEXT).sum()
@@ -161,6 +167,11 @@ fn unit_arc(word: &str) -> Arc<str> {
     static SHARED: OnceLock<[Arc<str>; 7]> = OnceLock::new();
     let shared = SHARED.get_or_init(|| ["CM", "MM", "IN", "PT", "P", "DEG", "DATE"].map(Arc::from));
     shared.iter().find(|u| u.as_ref() == word).cloned().unwrap_or_else(|| Arc::from(word))
+}
+
+/// The type of a scale that a file's settings say: they name no family, so it is a custom one. A page of type 0 is one with no scale, which a drop does not follow.
+pub(crate) fn custom_scale() -> Cell {
+    plain(3.0)
 }
 
 /// A value cell holding a number, with no unit.

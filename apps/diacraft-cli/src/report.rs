@@ -3,13 +3,14 @@
 //! The drawing is opened by `file.open` in a session of this process, as `convert` opens it, and the report is the engine's `report.export`
 //! or `report.list` run through the registry: the same definitions, matching, file and refusals as the window and the control channel
 //! give. The command line has no granted folders, so the file goes exactly where `--out` says, whole or not at all, and never over the
-//! drawing, whose file the session knows. The line is the engine's answer; its fields and the exit statuses are in `docs/cli.md`, "report".
+//! drawing itself. An import opens as a new drawing with no path, so the command line checks the input path as well. The line is the
+//! engine's answer; its fields and the exit statuses are in `docs/cli.md`, "report".
 
 use serde_json::{Value, json};
 
 use crate::args::ReportArgs;
 use crate::convert::engine_words;
-use crate::export::no_such_page;
+use crate::export::{no_such_page, refuse_the_drawing_itself};
 use crate::{Failure, write_answer};
 
 pub fn run(args: ReportArgs) -> Result<(), Failure> {
@@ -33,6 +34,7 @@ pub fn make(args: &ReportArgs) -> Result<Value, Failure> {
     let (Some(report), Some(out)) = (args.report.as_deref(), args.out.as_deref()) else {
         return Err(Failure::Message("nothing to run: give --report ID and --out PATH".to_owned()));
     };
+    refuse_the_drawing_itself(file, out)?;
     let mut params = json!({ "report": report, "path": out });
     if args.all_pages {
         params["scope"] = json!("all");

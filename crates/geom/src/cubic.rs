@@ -1,7 +1,8 @@
 //! The cubic of a curved connector over points as `(x, y)`: the control points a right-angle route gives, and their knots.
 //!
 //! The curve is clamped, of degree 3, and every weight is 1. Its control points are the route's vertices, with a quarter point on each end leg of a route of one or two legs, and with
-//! the midpoint of each long leg of a route of more. Each knot past the fourth adds a third of the distance between two control points three places apart.
+//! the midpoint of each long leg of a route of more. Each knot past the fourth adds a third of the distance between two control points three places apart, or a third of the length
+//! along the control points between them when those two are the same point.
 
 /// Lengths that differ by less than this are the same: the rounding of a route carried into a connector's frame, and of cells rounded to nine places.
 pub const SAME: f64 = 1.0e-6;
@@ -77,15 +78,23 @@ pub fn on_leg(a: (f64, f64), b: (f64, f64), p: (f64, f64)) -> bool {
 }
 
 /// The listed knots of the clamped cubic on `control`: four 0s, then one for each control point past the fourth, each the one before plus a third of the distance between two
-/// control points three places apart. The last is then implied three more times.
+/// control points three places apart, or of the length along the control points between them when those two are the same. The last is then implied three more times.
 pub fn knots(control: &[(f64, f64)]) -> Vec<f64> {
     let mut out = vec![0.0; 4];
     let mut last = 0.0;
     for four in control.windows(4) {
-        if let &[a, _, _, b] = four {
-            last += distance(a, b) / 3.0;
+        if let &[a, b, c, d] = four {
+            let span = distance(a, d);
+            let step = if span < SAME { along(a, b, c, d) } else { span };
+            last += step / 3.0;
             out.push(last);
         }
     }
     out
+}
+
+/// The length along the control points from `a` to `d` through `b` and `c`, or 0 when it is under [`SAME`].
+fn along(a: (f64, f64), b: (f64, f64), c: (f64, f64), d: (f64, f64)) -> f64 {
+    let length = distance(a, b) + distance(b, c) + distance(c, d);
+    if length < SAME { 0.0 } else { length }
 }

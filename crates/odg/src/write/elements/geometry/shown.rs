@@ -42,6 +42,11 @@ pub(crate) fn shown(sheet: &Sheet) -> Cow<'_, Sheet> {
     Cow::Owned(out)
 }
 
+/// The radius (inches) that the corners of the shape's straight lines are drawn with, by its `Rounding` cell: `None` for sharp ones.
+pub(super) fn rounding(sheet: &Sheet) -> Option<f64> {
+    sheet.cell("Rounding").and_then(|c| c.value.as_ref()?.number()).filter(|r| r.is_finite() && *r > 0.0)
+}
+
 /// The path that stands for the outline of a shape whose rows no path says: a rectangle on its frame, which the `Geometry` kept in DiaCraft's data replaces when DiaCraft reads the file. It is filled
 /// where a section the shape shows is filled and stroked where one is stroked, so that an open line is no box of color in another program.
 pub(crate) fn stand_in(sheet: &Sheet) -> &'static str {
@@ -77,9 +82,14 @@ pub(crate) fn ends_by_value(row: &Row) -> bool {
     row.row_type.as_deref().is_some_and(|t| !t.starts_with("Rel")) && (by_value("X", "Width") || by_value("Y", "Height"))
 }
 
-/// The outline `make` gives of what the shape shows. A shape that shows no section has the frame's, neither filled nor stroked.
+/// Whether the shape shows no row: it has no `Geometry` section, or each one it shows is empty.
+pub(crate) fn no_point(sheet: &Sheet) -> bool {
+    geometry_sections(&shown(sheet)).iter().all(|section| section.rows.is_empty())
+}
+
+/// The outline `make` gives of what the shape shows. A shape that shows no row has the frame's, neither filled nor stroked.
 pub(super) fn of_shown(sheet: &Sheet, make: impl FnOnce(&Sheet) -> Result<NewOutline, &'static str>) -> Result<NewOutline, &'static str> {
-    if geometry_sections(&shown(sheet)).is_empty() {
+    if no_point(sheet) {
         return Ok(NewOutline { path: NO_OUTLINE.to_owned(), subpaths: 1, reader_form: false, rows: 0, aligned: false });
     }
     of_the_rest(sheet, make)

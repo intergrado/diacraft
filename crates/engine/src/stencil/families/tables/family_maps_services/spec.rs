@@ -12,6 +12,9 @@ pub(super) static DUCT_SIZE: [FieldText; 1] = [FieldText {
     line_after: false,
 }];
 
+/// The formula of [`DUCT_SIZE`] on a US page: in inches, whole or with the sixteenths that the length has, and no unit.
+pub(super) const DUCT_SIZE_US: &str = "IF(User.DuctShape=1,\"\u{d8}\"&FORMAT(Prop.DuctWidth,\"<,IN># #/#16\"),FORMAT(Prop.DuctWidth,\"<,IN># #/#16\")&\" x \"&FORMAT(Prop.DuctDepth,\"<,IN># #/#16\"))";
+
 /// One control handle (M8): its row, its place (shares of the box; `y` in inches on the master's paper where the spec gives inches), its behaviour codes, whether it glues,
 /// and its tip.
 #[derive(Clone, Copy, Debug)]

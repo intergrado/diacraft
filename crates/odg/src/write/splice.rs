@@ -30,6 +30,9 @@ pub(crate) use sweep::{WORDS_XML_CHAR, has_bad_char, names_are_writable};
 /// neither is the character the text had.
 pub(crate) const WORDS_CARRIAGE_RETURN: &str = "a text with a carriage return (the file reads it as white space; a new line is a line feed)";
 
+/// The words of a refusal of all that the edits of a save put into one part.
+const BYTES_WRITTEN: &str = "bytes that a save writes";
+
 /// What an edit does at its place.
 enum What {
     /// Puts this text where the bytes were (nothing for a removal).
@@ -63,6 +66,8 @@ pub(crate) struct WrittenAttr {
 pub(crate) struct Splicer<'a> {
     source: &'a [u8],
     edits: Vec<Edit>,
+    /// The bytes of the text of the edits, summed as they are made.
+    text: usize,
     units: Vec<(usize, usize)>,
     /// The attributes written, for the check of the part made.
     pub(crate) written: Vec<WrittenAttr>,
@@ -74,7 +79,7 @@ pub(crate) struct Splicer<'a> {
 
 impl<'a> Splicer<'a> {
     pub(crate) fn new(source: &'a [u8]) -> Splicer<'a> {
-        Splicer { source, edits: Vec::new(), units: Vec::new(), written: Vec::new(), declared: HashSet::new(), starved: false }
+        Splicer { source, edits: Vec::new(), text: 0, units: Vec::new(), written: Vec::new(), declared: HashSet::new(), starved: false }
     }
 
     /// An edit is kept by `try_reserve`, never by the abort a `Vec` makes: memory that is not had is noted, and [`Splicer::apply`] refuses.
@@ -94,6 +99,9 @@ impl<'a> Splicer<'a> {
         if !self.reserve_edit() {
             self.starved = true;
             return;
+        }
+        if let What::Text(text) = &what {
+            self.text = self.text.saturating_add(text.len());
         }
         self.edits.push(Edit { start, end, what, seq, first });
     }
@@ -191,6 +199,25 @@ impl<'a> Splicer<'a> {
         self.apply(work, limits).map(Some)
     }
 
+    /// The bytes of the text that the edits put in the part.
+    pub(crate) fn text_bytes(&self) -> usize {
+        self.text
+    }
+
+    /// Refuses edits whose text, with `built` bytes that are made for the part and not yet put in, is past the `most` bytes of one part. The part made holds the text of the edits, so a part that fits is not
+    /// refused. The counts with reasons of their own stand before this one, which is there so that no writer of a part is left out.
+    pub(crate) fn within(&self, built: usize, most: u64) -> Result<(), WriteError> {
+        if self.text.saturating_add(built) as u64 > most {
+            return Err(WriteError::Limit { what: BYTES_WRITTEN, max: most });
+        }
+        Ok(())
+    }
+
+    /// [`Splicer::text_bytes`] of the edits made since there were `edits` of them ([`Splicer::edits_len`]).
+    pub(crate) fn text_bytes_since(&self, edits: usize) -> usize {
+        self.edits.iter().skip(edits).fold(0, |sum, edit| if let What::Text(text) = &edit.what { sum.saturating_add(text.len()) } else { sum })
+    }
+
     /// The part with every edit made. Refuses edits that overlap or reach outside the source, and a part past the write cap, with nothing
     /// made; counts every byte copied and every edit.
     pub(crate) fn apply(mut self, work: &mut WriteWork, limits: &Limits) -> Result<Vec<u8>, WriteError> {
@@ -198,6 +225,7 @@ impl<'a> Splicer<'a> {
         if self.starved {
             return Err(WriteError::Limit { what: "memory for the edits to a part", max: self.edits.len() as u64 });
         }
+        self.within(0, most_of_a_part(limits))?;
         work.edits = work.edits.saturating_add(self.edits.len() as u64);
         if self.edits.len() > limits.max_write_edits {
             return Err(WriteError::Limit { what: "edits to one part", max: limits.max_write_edits as u64 });
@@ -212,12 +240,19 @@ impl<'a> Splicer<'a> {
         if self.edits.iter().any(|e| e.start > e.end || e.end > self.source.len()) {
             return Err(WriteError::Mismatch("an edit reaches outside the part"));
         }
+        // The part is made in one piece of memory: one that grows is copied as it does, and is held twice then.
+        let most = self.source.len().saturating_add(self.text_bytes());
         let mut out = Vec::new();
-        out.try_reserve(self.source.len()).map_err(|_| WriteError::Limit { what: "memory for a part", max: self.source.len() as u64 })?;
+        out.try_reserve(most).map_err(|_| WriteError::Limit { what: "memory for a part", max: most as u64 })?;
         let sweep = Sweep { source: self.source, edits: &self.edits, units: &self.units, limits };
         sweep.run(0, self.source.len(), false, 0, &mut out, work)?;
         Ok(out)
     }
+}
+
+/// The most bytes of one part that the read of what a save made takes.
+pub(crate) fn most_of_a_part(limits: &Limits) -> u64 {
+    limits.container.max_part_bytes.min(limits.max_xml_bytes)
 }
 
 /// Whether a text can be written in a file: it holds no character XML 1.0 does not allow, and no carriage return.

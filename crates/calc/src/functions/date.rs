@@ -8,6 +8,7 @@
 
 use diacraft_formula::{currency_by_code, currency_by_id};
 use jiff::civil::{Date, DateTime, Time};
+use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Span};
 
 use crate::eval::calls::convert::{signed_int, signed_long};
@@ -428,7 +429,7 @@ fn now(ev: &mut Evaluator<'_, '_>, _: &Site<'_>, _: Slots<'_>) -> Value {
 }
 
 /// A document date: the core property in UTC, shifted by the machine's zone to the wall clock; unsupported where the file holds
-/// none or there is no zone to ask.
+/// none or there is no zone to ask. A known zone gives the offset of the date's own moment, so that summer time is right.
 fn doc_date(ev: &mut Evaluator<'_, '_>, name: &str, pick: fn(&diacraft_doc::DocProps) -> Option<&std::sync::Arc<str>>) -> Value {
     ev.ctx.clock_touched = true;
     let Some(text) = pick(&ev.doc.props) else { return Value::unsupported(name) };
@@ -438,7 +439,10 @@ fn doc_date(ev: &mut Evaluator<'_, '_>, name: &str, pick: fn(&diacraft_doc::DocP
     }) else {
         return Value::unsupported(name);
     };
-    let local = utc.checked_add(SignedDuration::from_secs(i64::from(ev.ctx.opts.clock.utc_offset_seconds))).ok();
+    let clock = &ev.ctx.opts.clock;
+    let moment = clock.zone.as_ref().zip(TimeZone::UTC.to_timestamp(utc).ok());
+    let offset = moment.map_or(clock.utc_offset_seconds, |(zone, at)| zone.to_offset(at).seconds());
+    let local = utc.checked_add(SignedDuration::from_secs(i64::from(offset))).ok();
     match local {
         Some(l) => date_value(datetime_to_serial(l)),
         None => Value::unsupported(name),

@@ -10,12 +10,18 @@
 mod arrangement;
 mod chart;
 mod codes;
+mod dotted;
+mod identifier;
+mod order;
 
 pub use chart::Chart;
 pub use codes::kind_of_code;
 
 use self::codes::code_of;
-pub(crate) use arrangement::{ARRANGEMENTS, Arrangement};
+pub(crate) use arrangement::{ARRANGEMENTS, Arrangement, arrangement_of};
+pub(crate) use dotted::{dotted_among, hierarchy};
+pub(crate) use identifier::{Identifier, identifier_of, write_identifier};
+pub(crate) use order::listed_order;
 use std::collections::{HashMap, HashSet};
 
 use diacraft_doc::{CellAddr, CellEdit, Document, Lookup, Owner, Resolver, RowKey, Shape, ShapeRef, ShapeType, SheetRef, Value as CellValue};
@@ -25,7 +31,7 @@ use super::super::route::Dir;
 use super::scope::{self, MAX_GLUE_ROWS, MAX_NODES, MAX_PAGE_SHAPES, Scope};
 use super::{Current, Done, Request, Routing, current, org_locks, relayout};
 use crate::draw::read::Reader;
-use crate::draw::{End, Problem, add_connector_above, move_shapes, write_cells};
+use crate::draw::{Problem, add_connector_above, facing_ends, move_shapes, write_cells};
 use crate::stencil::orgchart::MARKER_ROW;
 
 /// The longest the kind of a position is read as, in characters.
@@ -86,10 +92,11 @@ pub enum ChartLayout {
     HangingLeft,
 }
 
-/// How an org chart of a scope is laid out: the flow, and how each shape of the scope (by its place in the scope) sets out its reports.
+/// How an org chart of a scope is laid out: the flow, how each shape of the scope (by its place in the scope) sets out its reports, and the dotted lines, which keep their glue.
 pub(super) struct Plan {
     flow: Direction,
     spreads: Vec<Spread>,
+    pub(super) dotted: HashSet<u32>,
 }
 
 /// What a call lays out and how.
@@ -315,6 +322,8 @@ pub fn chart(doc: &Document, page: u32) -> Result<Chart, Problem> {
         })
         .collect();
     links.sort_unstable_by_key(|l| l.connector);
+    let dotted = dotted_among(doc, page, links.iter().map(|l| l.connector))?;
+    links.retain(|l| !dotted.contains(&l.connector));
     let place: HashMap<u32, usize> = positions.iter().enumerate().map(|(i, p)| (p.id, i)).collect();
     let (mut of_manager, mut of_report): (HashMap<u32, Vec<usize>>, HashMap<u32, Vec<usize>>) = (HashMap::new(), HashMap::new());
     for (i, l) in links.iter().enumerate() {
@@ -367,11 +376,11 @@ fn spread_of_code(code: u8, flow: Direction, page: Spread) -> Spread {
 }
 
 /// The plan of a scope: the flow and the page's choice from `req.style`, each shape's own choice from its `ShapePlaceStyle`.
-pub(super) fn plan(doc: &Document, scope: &Scope, req: &Request) -> Result<Plan, Problem> {
+pub(super) fn plan(doc: &Document, scope: &Scope, req: &Request, dotted: HashSet<u32>) -> Result<Plan, Problem> {
     let (flow, page) = flow_of(req.style).ok_or_else(|| Problem::bad("an org chart is laid out as a hierarchy or a compact tree"))?;
     let reader = Reader::new(doc);
     let spreads: Vec<Spread> = scope.nodes.iter().map(|n| spread_of_code(code_of(&reader, &n.at), flow, page)).collect();
-    Ok(Plan { flow, spreads })
+    Ok(Plan { flow, spreads, dotted })
 }
 
 /// The sides a connector from the manager at place `manager` of the scope is glued at (ours): out of the manager along the flow and into the report from the side it
@@ -490,8 +499,7 @@ pub(crate) fn lay_out(doc: &mut Document, page: u32, req: &ChartRequest) -> Resu
     let now = current(doc, page)?;
     let style = req.layout.map_or_else(|| page_style(&now), ChartLayout::style);
     let avenue = req.spacing.unwrap_or(now.avenue);
-    let request =
-        Request { style, avenue, cells: Vec::new(), routing: Routing::Keep, resize_page: None, org: true, keep_glue: false, straight_bends: false };
+    let request = Request { style, avenue, cells: Vec::new(), routing: Routing::Keep, resize_page: None, org: true, straight_bends: false };
     let done = relayout(doc, page, Some(&ids), &request)?;
     Ok(Laid { positions: ids.len(), changed: *doc != before, done })
 }
@@ -530,11 +538,6 @@ pub(crate) fn arrange(doc: &mut Document, page: u32, id: u32, how: Arrangement) 
     Ok(true)
 }
 
-/// The arrangement a position holds (its `ShapePlaceStyle`, as [`Arrangement::of_code`] reads it).
-pub(crate) fn arrangement_of(doc: &Document, at: &ShapeRef) -> Arrangement {
-    Arrangement::of_code(code_of(&Reader::new(doc), at))
-}
-
 pub(super) fn not_a_position(page: u32, id: u32) -> Problem {
     Problem::bad(format!("shape {id} of page {page} is not a position of an org chart (a shape dropped from the Organization Chart Shapes)"))
 }
@@ -554,14 +557,14 @@ pub fn link(doc: &mut Document, page: u32, report: u32, manager: u32, above: u32
     if let Some(same) = chart.managers_of(report).find(|l| l.manager == manager) {
         return Ok(Linked { connector: same.connector, replaced: Vec::new(), changed: false });
     }
-    if reaches(&chart, report, manager) {
+    if chart.reaches(report, manager) {
         return Err(Problem::bad(format!(
             "position {manager} reports to position {report}, directly or through others: making it {report}'s manager would close a reporting loop"
         )));
     }
     let replaced: Vec<u32> = chart.managers_of(report).map(|l| l.connector).collect();
     org_locks::delete_links(doc, page, &replaced)?;
-    let made = add_connector_above(doc, page, &End::Shape { id: manager, point: None }, &End::Shape { id: report, point: None }, above)?;
+    let made = facing_ends(doc, page, manager, report).and_then(|(from, to)| add_connector_above(doc, page, &from, &to, above))?; // at connection points
     // The new report goes last among the manager's: it is set past the others in the layout's frame, where the layout reads the order from.
     let siblings: Vec<u32> = chart.reports_of(manager).filter(|l| l.report != report).map(|l| l.report).collect();
     if !siblings.is_empty() {
@@ -569,23 +572,6 @@ pub fn link(doc: &mut Document, page: u32, report: u32, manager: u32, above: u32
         set_last(doc, page, report, &siblings, flow)?;
     }
     Ok(Linked { connector: made.id, replaced, changed: true })
-}
-
-/// Whether `to` is among the reports of `from`, directly or through others: a walk down the links, each position once.
-fn reaches(chart: &Chart, from: u32, to: u32) -> bool {
-    let mut seen: HashSet<u32> = HashSet::from([from]);
-    let mut stack = vec![from];
-    while let Some(v) = stack.pop() {
-        for l in chart.reports_of(v) {
-            if l.report == to {
-                return true;
-            }
-            if seen.insert(l.report) {
-                stack.push(l.report);
-            }
-        }
-    }
-    false
 }
 
 /// The manager a drop at `at` (the page's drawing units) lands on: the position, other than `except`, whose box holds the point; the smallest box, and the later one in the page's order
@@ -651,7 +637,7 @@ pub(crate) fn on_drop_with(
             (Some(done), None)
         }
         Ok(None) => (None, None),
-        Err(problem) => (None, Some(format!("the position was left where it was dropped and not linked to a manager: {}", problem.message))),
+        Err(problem) => (None, Some(chart::unlinked_words(&problem.message))),
     }
 }
 

@@ -176,12 +176,14 @@ fn apply(doc: &mut Document, page: u32, id: u32, kind: &Kind) -> Result<(), Prob
     let mut write =
         |addr: CellAddr, text: String| writes.push(Write { target: Target::Shape { id, page: Some(page), master: None }, addr, text, force: false });
     let composite = matches!(kind.begin, End::Composite) || matches!(kind.end, End::Composite);
-    if composite && let Some(spec) = crate::stencil::catalogue::current().find_exact("line-end.filled-diamond") {
-        crate::stencil::ensure_master_in(doc, spec, Units::of_page(doc, page)).map_err(Problem::from)?;
-    }
+    let diamond = if composite {
+        crate::stencil::model::line_ends::bring_filled_diamond(doc, Units::of_page(doc, page)).map_err(Problem::from)?
+    } else {
+        String::new()
+    };
     let end_text = |end: End| match end {
         End::N(n) => n.to_string(),
-        End::Composite => format!("USE(\"{}\")", crate::stencil::master_name("line-end.filled-diamond")),
+        End::Composite => diamond.clone(),
     };
     // A crow's foot end is its cardinality word, whose formula draws the mark: the ends are written only by a kind that writes no Shape Data.
     if kind.props.is_empty() {

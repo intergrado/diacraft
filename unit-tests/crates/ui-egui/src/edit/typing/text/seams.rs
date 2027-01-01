@@ -1,5 +1,8 @@
 //! Where the open text box stood and what its last frame laid out, as the tests read it, behind the `test-support` feature.
 
+use std::sync::Arc;
+
+use diacraft_engine::doc::Document;
 use egui::Rect;
 use egui::text::CCursor;
 
@@ -24,6 +27,13 @@ impl DiacraftApp {
     pub fn edited_text_caret_rect(&self, index: usize) -> Option<Rect> {
         let shown = self.ui.edit.text.as_ref()?.shown.as_ref()?;
         Some(shown.galley.pos_from_cursor(CCursor::new(index)).translate(shown.at.to_vec2()))
+    }
+
+    /// The drawing the picture of the open editor is made from, with what was typed in it, and the shape of it that holds the text. `None` when no box is open or none has been
+    /// drawn.
+    pub fn edited_text_drawing(&self) -> Option<(Arc<Document>, u32)> {
+        self.ui.edit.text.as_ref()?;
+        self.ui.edit.text_canvas.placed().map(|placed| (Arc::clone(&placed.doc), placed.shape))
     }
 
     /// The results of the fields the open text box shows and does not edit, in order.

@@ -1,6 +1,7 @@
 //! What this crate's tests and the crates above use that the program does not: the number text, a cell's attributes, the reader that makes every
 //! key collide, and the doors of the codec that keep every part's tree or nothing of it.
 
+pub use crate::model::byvalue::seams::sections_looked_at;
 pub use crate::model::decode::seams::{check_decodes, check_decodes_from, decode_held};
 pub use crate::model::encode::seams::encode_held;
 pub use crate::model::gauge::seams::gauge_bytes_read;

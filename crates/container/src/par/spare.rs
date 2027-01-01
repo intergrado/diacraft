@@ -6,7 +6,7 @@
 //! may map the address space each thread takes, and a process that cannot map what it asks for **aborts**, and not only in the work that
 //! made the threads: the save that follows a read or a frame needs the space their threads left mapped. So work is held to the threads
 //! whose cost (`THREAD_COST_BYTES`) fits in an eighth of what the limit leaves beside the process's own and the work's whole budget.
-//! Where the process has no limit, or the system does not say (only Linux does), every thread asked for is used.
+//! Where the process has no limit, or the system is not asked (Linux and FreeBSD are), every thread asked for is used.
 
 use crate::par;
 
@@ -22,12 +22,19 @@ pub(crate) const THREAD_COST_BYTES: u64 = 192 << 20;
 /// The memory a read is taken to hold at the most when its limits do not say (the budget of the VSDX reader, 2.6 GB).
 pub const READ_ROOM_BYTES: u64 = 2_600_000_000;
 
-/// The address space this process has mapped now, in bytes: `None` where the system does not say.
+/// The address space this process has mapped now, in bytes, as [`fit`] takes it: `None` where there is no figure. FreeBSD says it in no way that needs no `unsafe` code and
+/// no further crate, so there nothing is taken as in use: the limit itself is reckoned with, and the eighth of it that threads may have is the margin.
 pub(crate) fn address_space_used() -> Option<u64> {
-    if !cfg!(target_os = "linux") {
-        return None;
+    used_on(std::env::consts::OS, || std::fs::read_to_string("/proc/self/status").ok())
+}
+
+/// [`address_space_used`] on the system `os`, of which `status` reads `/proc/self/status`.
+fn used_on(os: &str, status: impl FnOnce() -> Option<String>) -> Option<u64> {
+    match os {
+        "linux" => size_in(&status()?),
+        "freebsd" => Some(0),
+        _ => None,
     }
-    size_in(&std::fs::read_to_string("/proc/self/status").ok()?)
 }
 
 /// `VmSize` of the text of `/proc/self/status`, in bytes.

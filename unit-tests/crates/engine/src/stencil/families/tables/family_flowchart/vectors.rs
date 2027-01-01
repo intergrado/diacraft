@@ -935,7 +935,7 @@ pub(super) static VECTORS: [Vector; 218] = [
         data: Some(&["ElementType", "Id", "Categories", "Documentation", "Name", "GatewayType", "ExclusiveType", "MarkerVisible"]),
         menu: Some(&["Gateway Type"]),
         layers: Some(&["Flowchart"]),
-        text: Some((8.0, 1, 1)),
+        text: Some((8.0, 1, 0)),
     },
     Vector {
         id: "bpmn.start-event",

@@ -1,8 +1,8 @@
 //! The releases that end a gesture before a drag goes on: handing the keyboard to the drawing, a text box, an added point, an AutoConnect arrow, a guide point let go and a click.
 
-use egui::Context;
+use egui::{Context, Modifiers, Pos2};
 
-use super::{Gesture, Mode};
+use super::{Enter, Gesture, Mode};
 use crate::app::DiacraftApp;
 use crate::edit::drawing::points::PointsMode;
 use crate::edit::{Cx, HIT_REACH, Tool};
@@ -14,6 +14,11 @@ impl DiacraftApp {
         if gesture.active {
             self.give_keyboard_to_drawing(ctx);
         }
+    }
+
+    /// Whether a shape dragged to `at` was let go on the row of tabs, which takes no drop: the shapes stay where they were.
+    pub(super) fn dropped_on_tabs(&self, gesture: &Gesture, at: Pos2) -> bool {
+        gesture.active && matches!(gesture.mode, Mode::Move { .. }) && self.drawings.row_holds(at)
     }
 
     /// The Text tool's press ends in a text box that is open, whether it was a click or a drag.
@@ -58,6 +63,7 @@ impl DiacraftApp {
         if gesture.active {
             return false;
         }
+        self.choose_cell_on_click(cx, gesture);
         match gesture.on_click {
             // A click on a member of the selected group: the member is selected now (a drag would have moved the group).
             super::OnClick::Select(member) => self.set_selection(cx.page, vec![member]),
@@ -73,9 +79,33 @@ impl DiacraftApp {
                     self.set_selection(cx.page, now);
                 }
             }
+            // A Shift-click with Area Select or Lasso Select: the shape joins the selection, or leaves it, and follows no link.
+            super::OnClick::Shift(id) => {
+                let mut now = self.ui.edit.selection.clone();
+                if let Some(at) = now.iter().position(|s| *s == id) {
+                    now.remove(at);
+                } else {
+                    now.push(id);
+                }
+                self.set_selection(cx.page, now);
+            }
+            // A second click on a group set to group only: the group is let go.
+            super::OnClick::Clear => self.set_selection(cx.page, Vec::new()),
             // A click of the Pointer Tool on empty paper (no shape, no guide: a press on either starts another drag): a Paste with nothing selected goes there.
-            // Area Select's own click, and the other tools', leave none.
+            // Area Select's own click leaves none; a click with a drawing tool selects the shape under it, or clears the selection on empty paper.
             super::OnClick::Nothing => {
+                // A click on an end or a corner of the selected path selects that vertex and keeps the path (`points.rs`), whatever lies over it.
+                if let Mode::Draw { onto, .. } = &gesture.mode
+                    && !self.points_select_at(cx, gesture.origin)
+                    && onto.is_none()
+                {
+                    let reach = cx.reach(HIT_REACH);
+                    let under = match self.member_under(gesture.origin, reach) {
+                        Enter::Now(id) | Enter::OnClick(id) => Some(id),
+                        Enter::No => self.ui.edit.scene.as_ref().and_then(|s| s.hit(gesture.origin, reach)).map(|item| item.id),
+                    };
+                    self.set_selection(cx.page, under.into_iter().collect());
+                }
                 if self.ui.edit.tool == Tool::Pointer && matches!(gesture.mode, Mode::Marquee { .. }) {
                     self.note_empty_click(cx, gesture.origin);
                 }
@@ -83,4 +113,9 @@ impl DiacraftApp {
         }
         true
     }
+}
+
+/// Whether `mods` hold the copy key: Ctrl, or Command, which is Ctrl on a Mac.
+pub(in crate::edit) fn copying(mods: Modifiers) -> bool {
+    mods.command || mods.ctrl
 }

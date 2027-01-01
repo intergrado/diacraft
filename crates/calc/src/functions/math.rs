@@ -172,19 +172,19 @@ fn bitnot(ev: &mut Evaluator<'_, '_>, site: &Site<'_>, slots: Slots<'_>) -> Valu
 }
 
 /// A number made a whole multiple of `multiple`, by `step`, with a fuzz so that a quotient a rounding error left just off a whole number
-/// (`0.3 / 0.1`) counts as that number: "a number already on a multiple stays there". The fuzz, four units of `f64::EPSILON`
-/// relative to the whole number, is DiaCraft's own; from 2^49 up it is still at least a half.
+/// (`0.3 / 0.1`) counts as that number: "a number already on a multiple stays there". The fuzz is DiaCraft's own ([`snapped`]).
 fn quotient(n: f64, m: f64) -> f64 {
     snapped(n / m)
 }
 
 /// The fuzz of `CEILING` and `FLOOR`, through [`quotient`], and of `ROUND` and `TRUNC`: `r`, or the whole number nearest it when `r` is within
-/// four units of `f64::EPSILON` relative to that number (from 2^49 up, still at least a half). It joins a number a rounding error left a hair off
-/// a whole number (`0.29 * 100` is 28.999999999999996). Its own function so that the fuzz can be checked apart from the division or scaling that
-/// makes it.
+/// four units of `f64::EPSILON` relative to that number and less than a quarter from it: a number a quarter or more off stays, however large it is. It joins a
+/// number a rounding error left a hair off a whole number (`0.29 * 100` is 28.999999999999996). Its own function so that the fuzz can be checked apart from the
+/// division or scaling that makes it.
 fn snapped(r: f64) -> f64 {
     let whole = r.round();
-    if (r - whole).abs() <= 4.0 * f64::EPSILON * whole.abs().max(1.0) { whole } else { r }
+    let off = (r - whole).abs();
+    if off < 0.25 && off <= 4.0 * f64::EPSILON * whole.abs().max(1.0) { whole } else { r }
 }
 
 /// The number a result of [`to_multiple`] is: `x` shown in the unit and dimension `like` carries. Not [`unbasis`]: `CEILING` and `FLOOR` do not follow

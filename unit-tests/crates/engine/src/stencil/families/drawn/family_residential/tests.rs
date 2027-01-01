@@ -99,7 +99,7 @@ fn user(name: &str) -> CellAddr {
 fn shown(s: &Session, id: u32) -> String {
     let doc = s.document().unwrap();
     let at = shape_ref(s, id);
-    crate::draw::shown_parts_with(&Resolver::new(doc), &at)
+    crate::draw::shown_parts_with(&Worked::new(doc), &at)
         .iter()
         .filter_map(|part| match part {
             TextPart::Chars(text) => Some(text.to_string()),
@@ -352,7 +352,7 @@ fn every_part_has_a_point_on_each_side() {
         let points = connection_points(s.document().unwrap(), 1, id);
         let found: Vec<(f64, f64, f64, f64)> = points.iter().map(|p| (p.x - 10.0, p.y - 10.0, p.dir_x, p.dir_y)).collect();
         let (hw, hh) = (width / 2.0, height / 2.0);
-        for want in [(0.0, hh, 0.0, 1.0), (-hw, 0.0, -1.0, 0.0), (0.0, -hh, 0.0, -1.0), (hw, 0.0, 1.0, 0.0)] {
+        for want in [(0.0, hh, 0.0, -1.0), (-hw, 0.0, 1.0, 0.0), (0.0, -hh, 0.0, 1.0), (hw, 0.0, -1.0, 0.0)] {
             assert!(
                 found.iter().any(|f| (f.0 - want.0).abs() < 1e-6 && (f.1 - want.1).abs() < 1e-6 && (f.2, f.3) == (want.2, want.3)),
                 "{master}: no point {want:?} in {found:?}"

@@ -1,0 +1,36 @@
+# DiaCraft's Help in German: the topic `stencils-electrical-engineering-1`.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the German style note of docs/translating.md
+# and by i18n/app/locales/de/glossary.tsv. No other program's translation was read.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Electrical Engineering stencils: A to Q	Schablonen unter „Elektrotechnik“: A bis Q
+summary	Shapes for circuits, wiring and breaker panels: resistors, switches, relays, logic gates, transistors, transformers, connectors, breakers and enclosures.	Formen für Schaltungen, Verdrahtung und Verteilerkästen: Widerstände, Schalter, Relais, Logikgatter, Transistoren, Transformatoren, Stecker, Sicherungsautomaten, Gehäuse.
+keywords	electrical, electronics, circuit, schematic, wiring diagram, resistor, capacitor, inductor, diode, transistor, switch, relay, logic gate, integrated circuit, chip, transformer, motor, fuse, ground, battery, connector, circuit breaker, breaker box, breaker panel, electrical panel, distribution board, fuse box, telecom, radio, waveguide	elektrotechnik, elektronik, schaltplan, stromlaufplan, schaltung, verdrahtung, widerstand, kondensator, spule, diode, transistor, schalter, relais, logikgatter, integrierter schaltkreis, chip, transformator, motor, sicherung, erdung, batterie, stecker, sicherungsautomat, sicherungskasten, verteilerkasten, stromverteiler, unterverteilung, telekommunikation, funk, hohlleiter
+description	A to Q: Every shape in DiaCraft's Electrical Engineering stencils, for circuits and wiring plans: a picture of each stencil and the names of its shapes.	A bis Q: Alle Formen der Schablonen unter „Elektrotechnik“ in DiaCraft, für Schaltungen und Schaltpläne: ein Bild je Schablone und die Namen der Formen.
+para	Draw a circuit, or lay out the breaker box of a home. For a circuit, start with [Fundamental Items](stencil:ee-fundamental-items) or with the template **Basic Electrical** in File, New: see [Draw electrical and electronic schematics](topic:electrical-diagrams). For a breaker box, start with [Residential Equipment](stencil:residential-equipment) or with the template **Residential Electrical Panel**: see [Plan a residential electrical panel](topic:electrical-panels).	Zeichnen Sie eine Schaltung oder planen Sie den Verteilerkasten eines Wohnhauses. Für eine Schaltung beginnen Sie mit [Fundamental Items](stencil:ee-fundamental-items) oder mit der Vorlage **Elektrotechnik, Grundlagen** unter Datei, Neu: siehe [Elektro- und Elektronikschaltpläne zeichnen](topic:electrical-diagrams). Für einen Verteilerkasten beginnen Sie mit [Residential Equipment](stencil:residential-equipment) oder mit der Vorlage **Verteilerkasten für Wohnhaus**: siehe [Verteilerkasten für ein Wohnhaus planen](topic:electrical-panels).
+heading	Analog and Digital Logic	Analog and Digital Logic
+para	26 shapes. [Open this stencil](stencil:ee-analog-digital-logic)	26 Formen. [Diese Schablone öffnen](stencil:ee-analog-digital-logic)
+alt	Shapes of Analog and Digital Logic	Formen der Schablone Analog and Digital Logic
+heading	Composite Assemblies	Composite Assemblies
+para	28 shapes. [Open this stencil](stencil:ee-composite-assemblies)	28 Formen. [Diese Schablone öffnen](stencil:ee-composite-assemblies)
+alt	Shapes of Composite Assemblies	Formen der Schablone Composite Assemblies
+heading	Fundamental Items	Fundamental Items
+para	56 shapes. [Open this stencil](stencil:ee-fundamental-items)	56 Formen. [Diese Schablone öffnen](stencil:ee-fundamental-items)
+alt	Shapes of Fundamental Items	Formen der Schablone Fundamental Items
+heading	Fundamental Items (Classic)	Fundamental Items (Classic)
+para	50 shapes. [Open this stencil](stencil:ee-fundamental-items-classic)	50 Formen. [Diese Schablone öffnen](stencil:ee-fundamental-items-classic)
+alt	Shapes of Fundamental Items (Classic)	Formen der Schablone Fundamental Items (Classic)
+heading	Integrated Circuit Components	Integrated Circuit Components
+para	35 shapes. [Open this stencil](stencil:ee-ic-components)	35 Formen. [Diese Schablone öffnen](stencil:ee-ic-components)
+alt	Shapes of Integrated Circuit Components	Formen der Schablone Integrated Circuit Components
+heading	Maintenance Symbols	Maintenance Symbols
+para	13 shapes. [Open this stencil](stencil:ee-maintenance-symbols)	13 Formen. [Diese Schablone öffnen](stencil:ee-maintenance-symbols)
+alt	Shapes of Maintenance Symbols	Formen der Schablone Maintenance Symbols
+heading	Maps and Charts	Maps and Charts
+para	36 shapes. [Open this stencil](stencil:ee-maps-charts)	36 Formen. [Diese Schablone öffnen](stencil:ee-maps-charts)
+alt	Shapes of Maps and Charts	Formen der Schablone Maps and Charts
+heading	Qualifying Symbols	Qualifying Symbols
+para	25 shapes. [Open this stencil](stencil:ee-qualifying-symbols)	25 Formen. [Diese Schablone öffnen](stencil:ee-qualifying-symbols)
+alt	Shapes of Qualifying Symbols	Formen der Schablone Qualifying Symbols
+heading	Qualifying Symbols (Classic)	Qualifying Symbols (Classic)
+para	25 shapes. [Open this stencil](stencil:ee-qualifying-symbols-classic)	25 Formen. [Diese Schablone öffnen](stencil:ee-qualifying-symbols-classic)
+alt	Shapes of Qualifying Symbols (Classic)	Formen der Schablone Qualifying Symbols (Classic)

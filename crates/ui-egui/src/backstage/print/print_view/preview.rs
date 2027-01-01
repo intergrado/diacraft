@@ -1,6 +1,7 @@
 //! The phases of the Print view's preview: the sheet, its margins and picture, the map, the bar and the keys.
 
 use diacraft_engine::print::{JobPlan, PagePlan, Sheet};
+use diacraft_i18n::{text, tl};
 use egui::{Align2, Context, CornerRadius, Painter, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 
 use super::{BAR_H, PAD, POINTS_PER_INCH_AT_100, map_size};
@@ -66,6 +67,18 @@ pub(super) fn draw_margins(place: &SheetPlace, t: &Tokens, printable: Rect) {
 /// The picture of the sheet, drawn at a resolution that serves its size on the screen, with what says it is being drawn or was lost.
 pub(super) fn sheet_picture(app: &mut DiacraftApp, ctx: &Context, t: &Tokens, area: Rect, sheet: &Sheet, place: &SheetPlace, n: usize) {
     // The picture of the sheet, at a resolution that serves its size on the screen.
+    // A sheet of words drawn in a handwriting face that is on its way waits for it, and is not shown in another face meanwhile.
+    let missing = app.preview_needs_handwriting(sheet.page);
+    if missing {
+        app.want_handwriting(ctx);
+        if app.ui.handwriting.coming() {
+            let words = tl!("Waiting for the handwriting typeface...");
+            place.painter.text(place.sheet_rect.center(), Align2::CENTER_CENTER, words, theme::font(size::LABEL), t.text_dim);
+            app.note("print.sheet", place.sheet_rect, true);
+            app.note("print.sheet.waiting", place.sheet_rect, true);
+            return;
+        }
+    }
     let generation = app.ui.pictures.generation();
     let revision = app.session().revision();
     let max_side = f64::from(ctx.input(|i| i.max_texture_side) as f32);
@@ -84,10 +97,15 @@ pub(super) fn sheet_picture(app: &mut DiacraftApp, ctx: &Context, t: &Tokens, ar
     if let Some(shown) = app.ui.print.preview.shown_for(generation, app.ui.print.scope_serial, n) {
         place.painter.image(shown.texture.id(), place.sheet_rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), t.picture_tint);
     } else if app.ui.print.preview.busy() {
-        place.painter.text(place.sheet_rect.center(), Align2::CENTER_CENTER, "Drawing the sheet...", theme::font(size::LABEL), t.text_dim);
+        place.painter.text(place.sheet_rect.center(), Align2::CENTER_CENTER, tl!("Drawing the sheet..."), theme::font(size::LABEL), t.text_dim);
     }
-    if let Some(lost) = app.ui.print.preview.lost() {
-        let galley = place.painter.layout(lost.to_owned(), theme::font(size::LABEL), t.notice_text, (area.width() - 2.0 * PAD).max(40.0));
+    let stand_in = (missing && app.ui.handwriting.failed())
+        .then(|| tl!("The handwriting typeface could not be loaded, so this preview is in the stand-in typeface. Save as PDF tries again."));
+    if stand_in.is_some() {
+        app.note("print.sheet.standin", place.sheet_rect, true);
+    }
+    if let Some(words) = app.ui.print.preview.lost().map(text).or(stand_in) {
+        let galley = place.painter.layout(words.to_owned(), theme::font(size::LABEL), t.notice_text, (area.width() - 2.0 * PAD).max(40.0));
         place.painter.galley(pos2(area.center().x - galley.size().x / 2.0, area.bottom() - galley.size().y - 6.0), galley, t.notice_text);
     }
     app.note("print.sheet", place.sheet_rect, true);

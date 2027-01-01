@@ -12,6 +12,8 @@ const MOST_KEY: usize = 64;
 /// The words in which a caller of [`execute_args`] and [`only_keys`] refuses params, where the window's words and the headless server's differ.
 #[derive(Debug, Clone, Copy)]
 pub struct ParamWords {
+    /// The keys `engine.execute` takes of this caller: `command` and `params`, and of a window with several drawings `drawing` too, which the caller reads itself.
+    pub execute_keys: &'static [&'static str],
     /// What `engine.execute` says `command` must be, as in "needs a `command_type` `command`".
     pub command_type: &'static str,
     /// What follows the method's name when it takes no parameter and was given one.
@@ -21,7 +23,7 @@ pub struct ParamWords {
 /// What `engine.execute` runs: the command's id and its params (`{}` when none were given), the params borrowed from the
 /// request as they are: a request can be megabytes, and this runs on the thread the window is drawn by.
 pub fn execute_args<'a>(params: &'a Map<String, Value>, words: &ParamWords) -> Result<(&'a str, Cow<'a, Value>), String> {
-    only_keys(params, "engine.execute", &["command", "params"], words)?;
+    only_keys(params, "engine.execute", words.execute_keys, words)?;
     let Some(Value::String(command)) = params.get("command") else {
         return Err(format!("`engine.execute` needs a {} `command`: the id of the command to run", words.command_type));
     };

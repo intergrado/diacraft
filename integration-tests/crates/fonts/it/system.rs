@@ -132,11 +132,11 @@ fn a_font_is_listed_from_a_folder_if_and_only_if_the_same_bytes_are_a_face_when_
 
 #[test]
 fn the_search_for_a_fallback_face_is_the_same_whether_the_font_came_from_a_folder_or_from_bytes() {
-    // A font of ten glyphs whose character map names twenty characters of Han (which no bundled face has): the reader cuts a map where
+    // A font of ten glyphs whose character map names twenty Hangul syllables (which no bundled face has): the reader cuts a map where
     // the glyph count of the font ends, and the search of a font read from its `cmap` alone has to cut it at the same place, the glyph
     // count of the font's own `maxp`. Glyph 0 is the missing glyph, so the first nine characters (by code point) are covered.
-    let han: String = (0..20).map(|i| char::from_u32(0x4E00 + i).unwrap_or('一')).collect();
-    let base = SynthFont::new("Cut Map").chars(&han, 500).build();
+    let syllables: String = (0..20).map(|i| char::from_u32(0xAC00 + i).unwrap_or('가')).collect();
+    let base = SynthFont::new("Cut Map").chars(&syllables, 500).build();
     let ten_glyphs = crate::hostile::with_table(&base, b"maxp", vec![0, 0, 0x50, 0, 0, 10]);
     let d = Dir::new("cut");
     d.write("cut.ttf", &ten_glyphs);
@@ -144,7 +144,7 @@ fn the_search_for_a_fallback_face_is_the_same_whether_the_font_came_from_a_folde
     let mut from_bytes = FontDb::empty();
     assert_eq!(from_bytes.add_font_data(ten_glyphs).added, 1);
     for i in 0..20u32 {
-        let c = char::from_u32(0x4E00 + i).unwrap_or('一');
+        let c = char::from_u32(0xAC00 + i).unwrap_or('가');
         let (a, b) = (from_folder.covering(&[c]).map(|f| f.family().to_owned()), from_bytes.covering(&[c]).map(|f| f.family().to_owned()));
         assert_eq!(a, b, "U+{:04X}", c as u32);
         assert_eq!(a.as_deref() == Some("Cut Map"), i < 9, "U+{:04X}", c as u32);

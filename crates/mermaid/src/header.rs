@@ -1,7 +1,13 @@
-//! The header of a flowchart: the line that says what the diagram is and which way it runs.
+//! The header of a diagram: the line that says what it is, and for a flowchart which way it runs.
 
 /// The words a flowchart starts with.
 const WORDS: [&[u8]; 3] = [b"flowchart", b"graph", b"flowchart-elk"];
+
+/// The word a sequence diagram starts with.
+pub(crate) const SEQUENCE_WORD: &str = "sequenceDiagram";
+
+/// The words a class diagram starts with.
+pub(crate) const CLASS_WORDS: [&str; 2] = ["classDiagram", "classDiagram-v2"];
 
 /// Most characters of the name of another type of diagram.
 const WORD_CHARS: usize = 40;
@@ -21,6 +27,10 @@ pub enum Direction {
 pub(crate) enum Header {
     /// A flowchart's, with the byte its statements start at.
     Flowchart { direction: Direction, rest: usize },
+    /// A sequence diagram's, with the byte its statements start at.
+    Sequence { rest: usize },
+    /// A class diagram's, with the word it is written with and the byte after it.
+    Class { word: &'static str, rest: usize },
     /// A line that starts with a flowchart's word and is no header.
     Broken,
     /// The header of another type of diagram, by its name.
@@ -49,10 +59,15 @@ pub(crate) fn of(line: &str) -> Header {
     }
     let start = line.trim_start();
     let word = start.get(..start.find(|c: char| !c.is_alphanumeric() && c != '-').unwrap_or(start.len())).unwrap_or_default();
+    let rest = line.len().saturating_sub(start.len()).saturating_add(word.len());
     if word.is_empty() || word.starts_with('-') {
         Header::Missing
     } else if WORDS.iter().any(|known| word.as_bytes().eq_ignore_ascii_case(known)) {
         Header::Broken
+    } else if word == SEQUENCE_WORD {
+        Header::Sequence { rest }
+    } else if let Some(word) = CLASS_WORDS.iter().copied().find(|known| *known == word) {
+        Header::Class { word, rest }
     } else {
         Header::Other(word.chars().take(WORD_CHARS).collect())
     }

@@ -41,7 +41,7 @@ impl Target for Families {
     }
     fn fill(&mut self, _: &BezPath, _: &Paint, _: bool) {}
     fn fill_with_paint_transform(&mut self, _: &BezPath, _: &Paint, _: bool, _: Affine) {}
-    fn stroke(&mut self, _: &BezPath, _: &Stroke, _: &Paint) {}
+    fn stroke_with_paint_transform(&mut self, _: &BezPath, _: &Stroke, _: &Paint, _: Affine) {}
     fn blurred<F: FnOnce(&mut Self)>(&mut self, _: f64, draw: F) {
         draw(self);
     }

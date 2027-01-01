@@ -3,21 +3,29 @@
 //! On the desktop a Hunspell `.aff` or `.dic` goes with the file beside it of the other kind; anything else, a zip or a LibreOffice extension, goes whole. In the browser
 //! the page chooses one file at a time and puts it in the engine's memory, with no file beside it: an `.aff` or a `.dic` waits for the other, which the next press of the
 //! button chooses (a page may open a chooser only for a click), and an archive goes whole. The engine reads the files within its budgets and refuses in words what is
-//! no dictionary. A dictionary added in the browser lasts as long as the page, and the window says so. A word list to attach as a custom dictionary is chosen with the
+//! no dictionary. The files are read beside the window's thread (`features/data/reads.rs`), which may take long for a large one: the status bar says so, and another is
+//! refused until it is in. A dictionary added in the browser lasts as long as the page, and the window says so. A word list to attach as a custom dictionary is chosen with the
 //! desktop app's dialog only: the browser has no file to attach.
 
 use std::path::{Path, PathBuf};
 
 use diacraft_engine::doc::lang;
+use diacraft_i18n::{n_, tl, tn};
 use egui::Context;
 use serde_json::{Value, json};
 
 use crate::app::DiacraftApp;
 use crate::features::data::file::chooser_closed;
+use crate::features::data::reads::DataRead;
 use crate::files::chooser::{self, Answer, Chooser};
 use crate::files::file_dialog::FileDialog;
 use crate::files::file_open::FilePicker;
 use crate::host::file_host::Want;
+
+/// The command that adds a dictionary of a language.
+const ADD: &str = "language.add_dictionary";
+/// What the status bar says while a dictionary's files are read.
+const ADDING: &str = n_!("Adding the dictionary...");
 
 /// What the chooser's file is for.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -44,6 +52,16 @@ pub(crate) struct DictionaryChooser {
     word_list_added: bool,
     /// A dictionary of a language was added since Options last read the states of the languages.
     language_added: bool,
+    /// The dictionary whose files are being read, until it is added.
+    adding: Option<Adding>,
+}
+
+/// A dictionary whose files are read beside the window's thread: letting go of it, as a window that closes does, cancels the read.
+struct Adding {
+    read: DataRead,
+    params: Value,
+    /// The files a host put in memory for it, let go of when it has been added or refused.
+    files: Vec<PathBuf>,
 }
 
 /// What a file is in a dictionary: by its extension.
@@ -85,13 +103,19 @@ impl DiacraftApp {
         std::mem::take(&mut self.ui.proof.dictionary.language_added)
     }
 
+    /// Whether the files of a dictionary are being read.
+    pub(crate) fn adding_dictionary(&self) -> bool {
+        self.ui.proof.dictionary.adding.is_some()
+    }
+
     /// Whether a word list was attached since the last call.
     pub(crate) fn take_word_list_added(&mut self) -> bool {
         std::mem::take(&mut self.ui.proof.dictionary.word_list_added)
     }
 
-    /// Starts the chooser that was asked for, takes its answer when it has come and adds the dictionary. Runs before every frame.
+    /// Starts the chooser that was asked for, takes its answer when it has come and adds the dictionary, once its files have been read. Runs before every frame.
     pub(crate) fn advance_dictionary(&mut self, ctx: &Context) {
+        self.take_dictionary_read(ctx);
         if let Some(wanted) = self.ui.proof.dictionary.want.take() {
             self.show_dictionary_chooser(ctx, wanted);
         }
@@ -128,12 +152,12 @@ impl DiacraftApp {
     /// Attaches the word list at `path` as a custom dictionary.
     fn attach_word_list(&mut self, path: &Path) {
         let Some(file) = path.to_str() else {
-            self.set_notice("That file's name is not text, so the dictionary was not added.");
+            self.set_notice(tl!("That file's name is not text, so the dictionary was not added."));
             return;
         };
         match self.execute("dictionary.attach", &json!({"file": file})) {
             Ok(_) => self.ui.proof.dictionary.word_list_added = true,
-            Err(e) => self.set_notice(&e.to_string()),
+            Err(e) => self.say_failure(&e),
         }
     }
 
@@ -142,7 +166,7 @@ impl DiacraftApp {
         if !self.has_file_host() {
             match add_params(&path) {
                 Some(params) => self.add_dictionary(&params, &[]),
-                None => self.set_notice("That file's name is not text, so the dictionary was not added."),
+                None => self.set_notice(tl!("That file's name is not text, so the dictionary was not added.")),
             }
             return;
         }
@@ -170,20 +194,45 @@ impl DiacraftApp {
 
     fn wait_for_the_other(&mut self, path: PathBuf, kind: Kind) {
         let other = if kind == Kind::Affix { ".dic" } else { ".aff" };
-        self.set_notice(&format!("A dictionary needs its {other} file too. Press Add a dictionary from a file again and choose it."));
+        let words = tl!("A dictionary needs its {kind} file too. Press Add a dictionary from a file again and choose it.").replace("{kind}", other);
+        self.set_notice(&words);
         self.ui.proof.dictionary.half = Some(path);
     }
 
-    /// Adds the dictionary `params` name, says what came of it and lets go of the `files` a host put in memory for it.
+    /// Reads the files of the dictionary `params` name beside the window's thread and says so until it is added; `files` are what a host put in memory for it.
     fn add_dictionary(&mut self, params: &Value, files: &[PathBuf]) {
-        match self.execute("language.add_dictionary", params) {
+        match self.read_for_command(ADD, params) {
+            Ok(Some(read)) => {
+                self.ui.proof.dictionary.adding = Some(Adding { read, params: params.clone(), files: files.to_vec() });
+                self.set_work_notice(crate::window::notice::Work::Dictionary, diacraft_i18n::text(ADDING));
+            }
+            Ok(None) => {
+                let done = self.execute(ADD, params);
+                self.dictionary_done(done, files);
+            }
+            Err(e) => self.dictionary_done(Err(e), files),
+        }
+    }
+
+    /// Adds what was read for the dictionary asked for, once it has been read: only the installing is done on the window's thread.
+    fn take_dictionary_read(&mut self, ctx: &Context) {
+        let Some(read) = self.ui.proof.dictionary.adding.as_ref().and_then(|adding| adding.read.take()) else { return };
+        let Some(adding) = self.ui.proof.dictionary.adding.take() else { return };
+        let done = read.and_then(|read| self.execute_read(ADD, &adding.params, read));
+        self.dictionary_done(done, &adding.files);
+        ctx.request_repaint();
+    }
+
+    /// Says what came of adding a dictionary and lets go of the `files` a host put in memory for it.
+    fn dictionary_done(&mut self, done: diacraft_engine::Result<Value>, files: &[PathBuf]) {
+        match done {
             Ok(done) => {
                 self.ui.proof.dictionary.language_added = true;
                 if let Some(words) = kept_words(&done) {
                     self.set_notice(&words);
                 }
             }
-            Err(e) => self.set_notice(&e.to_string()),
+            Err(e) => self.say_failure(&e),
         }
         for file in files {
             self.release_file(file);
@@ -194,17 +243,24 @@ impl DiacraftApp {
         if self.ui.proof.dictionary.pick.is_some() || self.refuse_while_a_file_dialog_is_open() {
             return;
         }
+        if wanted == Use::Language && self.adding_dictionary() {
+            self.set_work_notice(
+                crate::window::notice::Work::Dictionary,
+                tl!("Adding the dictionary... Another one cannot be added until it is in."),
+            );
+            return;
+        }
         if self.has_file_host() {
             if wanted == Use::Language {
                 let chooser = self.host_chooser(ctx, FileDialog::Dictionary, Want::Dictionary);
                 self.ui.proof.dictionary.pick = chooser.map(|chooser| (wanted, chooser.of_any_drawing()));
             } else {
-                self.set_notice("Adding a file needs a file dialog, which this build does not have.");
+                self.set_notice(tl!("Adding a file needs a file dialog, which this build does not have."));
             }
             return;
         }
         let Some(picker) = self.ui.proof.dictionary.picker.clone() else {
-            self.set_notice("Adding a dictionary needs a file dialog, which this build does not have.");
+            self.set_notice(tl!("Adding a dictionary needs a file dialog, which this build does not have."));
             return;
         };
         match self.start_chooser(ctx, FileDialog::Dictionary, "diacraft-dictionary-dialog", move || picker()) {
@@ -256,11 +312,13 @@ fn kept_words(done: &Value) -> Option<String> {
         .map(|tag| lang::english_name(&tag))
         .collect();
     let what = match names.as_slice() {
-        [one] => format!("Added the dictionary for {one}."),
-        [] => "Added the dictionary.".to_owned(),
-        many => format!("Added {} dictionaries.", many.len()),
+        [one] => tl!("Added the dictionary for {language}.").replace("{language}", one),
+        [] => tl!("Added the dictionary.").to_owned(),
+        // i18n: What a file added: {n} dictionaries, two or more of them.
+        many => tn!(u64::try_from(many.len()).unwrap_or(u64::MAX), "Added {n} dictionary.", "Added {n} dictionaries."),
     };
-    Some(format!("{what} It is kept until this page is closed."))
+    // i18n: {added}: a sentence like "Added the dictionary.". A dictionary added in the browser lasts as long as the page.
+    Some(tl!("{added} It is kept until this page is closed.").replace("{added}", &what))
 }
 
 #[cfg(test)]

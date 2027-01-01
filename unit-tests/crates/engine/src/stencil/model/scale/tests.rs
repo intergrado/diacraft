@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 
 use super::stencil_scale::same_key;
 use super::tables::split_id;
-use super::{Basis, Extent, Grade, Ratio, StencilScale, TABLE, Tables, UnitScale, of, shipped};
+use super::{Basis, Extent, Grade, PageSides, Ratio, StencilScale, TABLE, Tables, UnitScale, of, shipped};
 use crate::Session;
 use crate::draw::drop_scale::{Class, class_of};
 use crate::stencil::catalogue::Catalogue;
@@ -76,6 +76,8 @@ static CORE: [MasterSpec; 1] = [master((901, 1), "building-core.elevator", "Elev
 static IRRIGATION: [MasterSpec; 1] = [master((902, 1), "irrigation.valve", "Valve", (7.5 / MM, 7.5 / MM), RECT)];
 /// Plumbing's Boiler: metric 20 by 30 mm on the blank page (M5), US 36 by 48 in on the US plan.
 static PLUMBING: [MasterSpec; 1] = [master((903, 1), "plumbing.boiler", "Boiler", (36.0, 48.0), RECT)];
+/// A unit of Rack-mounted Equipment, a stencil whose US scale no source gives, with the Boiler's sizes.
+static RACK: [MasterSpec; 1] = [master((907, 1), "rack-equipment.unit", "Unit", (36.0, 48.0), RECT)];
 
 /// Electrical and Telecom: the Wire connecter, a line 30 mm long on the blank page (M5) and 96 in on the US pages; the US file's Track light, 96 by 6 in.
 static ELECTRICAL: [MasterSpec; 2] = [
@@ -90,11 +92,12 @@ static ELECTRICAL: [MasterSpec; 2] = [
 static ARCHITECTURAL: [MasterSpec; 1] = [master((905, 1), "dimensioning-architectural.room-measure", "Room measure", (50.0 / MM, 50.0 / MM), RECT)];
 static ENGINEERING: [MasterSpec; 1] = [master((906, 1), "dimensioning-engineering.room-measure", "Room measure", (2.0, 2.0), RECT)];
 
-static STENCILS: [StencilSpec; 7] = [
+static STENCILS: [StencilSpec; 8] = [
     StencilSpec::closed("walls-shell-structure", "Walls, Shell and Structure", &tree::GENERAL, &WALLS),
     StencilSpec::closed("building-core", "Building Core", &tree::GENERAL, &CORE),
     StencilSpec::closed("irrigation", "Irrigation", &tree::GENERAL, &IRRIGATION),
     StencilSpec::closed("plumbing", "Plumbing", &tree::GENERAL, &PLUMBING),
+    StencilSpec::closed("rack-equipment", "Rack-mounted Equipment", &tree::GENERAL, &RACK),
     StencilSpec::closed("electrical-telecom", "Electrical and Telecom", &tree::GENERAL, &ELECTRICAL),
     StencilSpec::closed("dimensioning-architectural", "Dimensioning - Architectural", &tree::GENERAL, &ARCHITECTURAL),
     StencilSpec::closed("dimensioning-engineering", "Dimensioning - Engineering", &tree::GENERAL, &ENGINEERING),
@@ -114,7 +117,15 @@ static WIRE: Catalog = Catalog { sizes: Sizes::Variants { us: inches(96.0, 0.0),
 static ROOM_MEASURE: Catalog = Catalog { sizes: Sizes::Variants { us: inches(2.0, 2.0), metric: mm(50.0, 50.0) }, ..Catalog::NONE };
 
 static FAMILY: Family = Family {
-    catalog: &[((900, 1), &DOOR), ((900, 2), &GRID_ORIGIN), ((901, 1), &ELEVATOR), ((903, 1), &BOILER), ((904, 1), &WIRE), ((906, 1), &ROOM_MEASURE)],
+    catalog: &[
+        ((900, 1), &DOOR),
+        ((900, 2), &GRID_ORIGIN),
+        ((901, 1), &ELEVATOR),
+        ((903, 1), &BOILER),
+        ((904, 1), &WIRE),
+        ((906, 1), &ROOM_MEASURE),
+        ((907, 1), &BOILER),
+    ],
     ..Family::EMPTY
 };
 
@@ -308,12 +319,19 @@ fn every_row_is_indexed_once_with_usable_scales() {
             assert!(!scale.source.is_empty(), "{}: a scale says where it comes from", row.stencil);
         }
         for (at, m) in row.masters.iter().enumerate() {
-            assert!(row.masters.iter().skip(at + 1).all(|other| !same_key(other.master, m.master)), "{}: {} twice", row.stencil, m.master);
-            assert!(shipped().of_master(&format!("{}.{}", row.stencil, m.master)).is_some_and(|(r, own)| r.stencil == row.stencil && own == Some(m)));
+            assert!(
+                row.masters.iter().skip(at + 1).all(|other| other.only != m.only || !same_key(other.master, m.master)),
+                "{}: {} twice",
+                row.stencil,
+                m.master
+            );
+            let stencil = m.only.unwrap_or(row.stencil);
+            assert!(shipped().of_master(&format!("{stencil}.{}", m.master)).is_some_and(|(r, own)| r.stencil == row.stencil && own == Some(m)));
         }
     }
-    // The 46 stencils of Maps and Floor Plans, the five drawing aids, Rack-mounted Equipment and the five assembly stencils.
-    assert_eq!(TABLE.len(), 46 + 5 + 1 + 5);
+    // The 47 stencils of Maps and Floor Plans, the five drawing aids, Rack-mounted Equipment and the five assembly stencils; the classic office equipment has a row of its own, and so
+    // have the 19 stencils of which some masters are as large on paper on every page.
+    assert_eq!(TABLE.len(), 47 + 5 + 1 + 5 + 1 + 19);
     // The measurements: blank-page sizes (M5) and drops on the pages of 13 registered templates, as `docs/commands/stencils.md`, "The scale of a built-in master", counts them.
     let measured = || TABLE.iter().flat_map(|r| measured_of(r).iter());
     let blank = measured().filter(|m| m.page == Page::Blank).count();
@@ -397,11 +415,11 @@ fn built_size(row: &StencilScale, master: &str, units: Units) -> Option<(UnitSca
     Some((scale, drawing))
 }
 
-/// **The table explains the measurements**: each master built at its scale from its input size and dropped by the range of eight on each measured page gives the
+/// **The table explains the measurements**: each master built at its scale from its input size and dropped by the drop rule on each measured page gives the
 /// size the tester measured there, in drawing units, within the rounding the sources write ("about"). The blank-page sizes (M5) and the template drops are independent observations; the scale
 /// the table chose for the master is what links them. A measurement the source says no scale explains, or a least size of a master sized by its data, is left out and counted.
 #[test]
-fn every_measured_size_follows_from_the_tables_scales_by_the_range_of_eight() {
+fn every_measured_size_follows_from_the_tables_scales_by_the_drop_rule() {
     let (mut checked, mut open, mut waiting) = (0, Vec::new(), Vec::new());
     for row in TABLE {
         for m in measured_of(row) {
@@ -414,9 +432,18 @@ fn every_measured_size_follows_from_the_tables_scales_by_the_range_of_eight() {
                 continue;
             };
             let r = scale.ratio.scale() * m.denominator;
-            let expected = match class_of(r) {
-                Class::Within => drawing,
-                Class::Beyond => drawing.times(r),
+            let scaled = scale.scale_type.is_some() || !scale.ratio.is_one();
+            let expected = if scale.follows_page != PageSides::Neither {
+                // The size is a formula over the page's scale: the paper size times the page's denominator.
+                drawing.times(m.denominator)
+            } else if scaled && m.denominator != 1.0 {
+                // Master and page both have a scale: the real size.
+                drawing
+            } else {
+                match class_of(r) {
+                    Class::Within => drawing,
+                    Class::Beyond => drawing.times(r),
+                }
             };
             let (got, want) = (expected.sides(), m.extent.sides());
             for (g, w) in [(got.0, want.0), (got.1, want.1)] {
@@ -450,15 +477,16 @@ fn a_lookup_takes_a_masters_own_scale_then_its_stencils_and_the_metric_one_for_o
     assert_eq!(of(door, Units::Metric).unwrap().scale.ratio, Ratio::metric(100.0));
     assert_eq!(of(door, Units::Us).unwrap().scale.ratio, Ratio::per_foot(0.125));
     let grid = find_master("walls-shell-structure.grid_origin").unwrap();
-    assert_eq!(of(grid, Units::Metric).unwrap().scale.ratio, Ratio::metric(50.0));
+    assert_eq!(of(grid, Units::Metric).unwrap().scale.ratio, Ratio::ONE);
     assert_eq!(of(grid, Units::Us).unwrap().scale.ratio, Ratio::ONE);
-    // The Valve has one identity: the metric scale on a US page too.
-    let valve = find_master("irrigation.valve").unwrap();
-    let found = of(valve, Units::Us).unwrap();
-    assert_eq!((found.units, found.scale.ratio), (Units::Metric, Ratio::metric(200.0)));
-    // The US Boiler's scale is no source's: the metric ratio, graded unknown.
-    let boiler = of(find_master("plumbing.boiler").unwrap(), Units::Us).unwrap();
-    assert_eq!((boiler.scale.ratio, boiler.scale.grade, boiler.scale.basis), (Ratio::metric(50.0), Grade::Unknown, Basis::Drawing));
+    // The Valve, a plan symbol, has no scale.
+    assert_eq!(of(find_master("irrigation.valve").unwrap(), Units::Us).unwrap().scale.ratio, Ratio::ONE);
+    // The Elevator has one identity: the metric scale on a US page too, not the 1:96 of its stencil's US masters.
+    let found = of(find_master("building-core.elevator").unwrap(), Units::Us).unwrap();
+    assert_eq!((found.units, found.scale.ratio), (Units::Metric, Ratio::metric(100.0)));
+    // The US scale of a rack unit is no source's: the metric ratio, graded unknown.
+    let unit = of(find_master("rack-equipment.unit").unwrap(), Units::Us).unwrap();
+    assert_eq!((unit.scale.ratio, unit.scale.grade, unit.scale.basis), (Ratio::metric(20.0), Grade::Unknown, Basis::Drawing));
 }
 
 // ---- drops on the pages -------------------------------------------------------------------------------------------------------------------------------

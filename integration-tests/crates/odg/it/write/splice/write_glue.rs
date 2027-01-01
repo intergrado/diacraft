@@ -8,6 +8,10 @@
 //!
 //! Every case is a function of a *saver*, as in `write_core`: the real writer must pass each, and an echo that gives the file back must fail each (`echo_control_fails_every_glue_case`).
 
+mod end_formulas;
+mod flipped_outline;
+mod lines_of_the_file;
+
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 
@@ -36,7 +40,6 @@ case_test!(one_end_taken_off_and_the_other_glued_anew_in_one_save, one_end_free_
 
 /// The page's height, centimetres.
 const PAGE_H: f64 = 29.7;
-
 const A: u32 = 1;
 const B: u32 = 2;
 const D: u32 = 3;
@@ -124,7 +127,7 @@ fn cell_like(like: &Cell, formula: Option<&str>, inches: f64) -> Cell {
 /// Glues the end of connector `c` (the begin when `begin`) to `to` as the engine's `connector.reconnect` leaves the model: the old `Connect` row of the end replaced by one that names the
 /// part (`Some((shape, part))`: 3 for the whole shape, 100 and the row for a point), or none (a free end), and the end's two cells holding the glue's formula for a point, or the place as plain values,
 /// with `at` (centimetres from the page's lower left) as the place.
-fn glue_end(doc: &mut Document, c: u32, begin: bool, to: Option<(u32, u32)>, at: (f64, f64)) {
+pub(super) fn glue_end(doc: &mut Document, c: u32, begin: bool, to: Option<(u32, u32)>, at: (f64, f64)) {
     glue_ends(doc, &[(c, begin, to, at)]);
 }
 
@@ -436,39 +439,6 @@ fn custom_shape(name: &str, id: &str, (x, y): (f64, f64), style: &str, geometry:
     format!(
         "<draw:custom-shape{style} draw:name=\"{name}\" xml:id=\"{id}\" draw:id=\"{id}\" svg:x=\"{x}cm\" svg:y=\"{y}cm\" svg:width=\"4cm\" svg:height=\"2cm\"><draw:enhanced-geometry svg:viewBox=\"0 0 21600 21600\" draw:type=\"rectangle\"{geometry}/></draw:custom-shape>"
     )
-}
-
-/// A line is no connector: the model gluing a `draw:line` to a shape cannot be written, and is refused in words with nothing written.
-#[test]
-fn a_line_the_model_glued_is_refused_in_words() {
-    let d = Drawing::a4()
-        .page(&format!("{}<draw:line draw:name=\"l\" svg:x1=\"6cm\" svg:y1=\"4cm\" svg:x2=\"9cm\" svg:y2=\"4cm\"/>", rect("A", Some("a"), FRAME_A)));
-    let mut o = open(&d);
-    // The line is shape 2; its end glued to A's right side.
-    glue_end(&mut o.doc, 2, false, Some((A, 103)), (9.0, 4.0));
-    match real(&o.doc, &o.bytes, &o.index) {
-        Err(diacraft_odg::WriteError::Unsupported(words)) => assert!(words.contains("a line glued to a shape"), "{words}"),
-        other => panic!("a glued line was not refused in words: {:?}", other.map(|w| w.edited)),
-    }
-}
-
-/// The other end of a connector whose one end was glued anew keeps the rule: a formula set on it by hand is refused in words, as it is beside no change of glue at all.
-#[test]
-fn a_formula_on_the_end_whose_glue_is_as_it_was_is_still_refused_beside_a_changed_glue() {
-    let mut o = open(&three());
-    glue_end(&mut o.doc, C, true, None, point_of(FRAME_A, 1));
-    {
-        let connector = shape_mut(&mut o.doc, 0, C);
-        let sheet = Arc::make_mut(&mut connector.sheet);
-        let like = sheet.cells.get("EndX").cloned().unwrap_or_default();
-        sheet.cells.insert(CellName::new("EndX"), cell_like(&like, Some("BeginX+1"), cm(12.0)));
-    }
-    match real(&o.doc, &o.bytes, &o.index) {
-        Err(diacraft_odg::WriteError::Unsupported(words)) => {
-            assert!(words.contains("a formula or another attribute set on the end of a connector"), "{words}")
-        }
-        other => panic!("a formula on an end whose glue is as it was was not refused: {:?}", other.map(|w| w.edited)),
-    }
 }
 
 /// A custom shape whose style says its connection points are its own (`diacraft:glue="own"`) numbers them from 4 at its first listed point: a connector glued to its row 2 names point 6.
@@ -956,7 +926,7 @@ fn the_model_writer_gives_a_shape_of_the_file_an_element_for_each_row_the_model_
         let cm = |name: &str| attr(&tag, name).unwrap().trim_end_matches("cm").parse::<f64>().unwrap();
         let (x, y) = (0.5 + (k % 7) as f64 / 20.0, 0.25 + (k % 5) as f64 / 10.0);
         assert!((cm("svg:x") - 10.0 * (x / w - 0.5)).abs() < 1e-4 && (cm("svg:y") - 10.0 * (0.5 - y / h)).abs() < 1e-4, "{tag}");
-        assert_eq!(attr(&tag, "draw:escape-direction").as_deref(), Some("up"), "{tag}");
+        assert_eq!(attr(&tag, "draw:escape-direction").as_deref(), Some("down"), "the row faces up from the lower half: {tag}");
     }
     assert_eq!(rows_of(&open_bytes(from_the_model(&o.doc)).doc, 1), 9, "the file reads back with the rows the model has");
     // The rows taken away take their elements: the four standard rows and the file's two again.
@@ -1001,7 +971,7 @@ fn the_model_writer_writes_the_element_of_a_turned_shape_in_the_pages_axes() {
     let mut o = open(&Drawing::a4().page(&rect_with_points(0)));
     set_rows(&mut o.doc, 1, 5);
     {
-        // Row 4 at (0.75, 0.25) of the frame, and the way out up.
+        // Row 4 at (0.75, 0.25) of the frame, facing up: the bottom is nearer than the top, so its way out is down.
         set_angle(&mut o.doc, 1, std::f64::consts::FRAC_PI_2);
         let shape = shape_mut(&mut o.doc, 0, 1);
         let sheet = Arc::make_mut(&mut shape.sheet);
@@ -1019,8 +989,8 @@ fn the_model_writer_writes_the_element_of_a_turned_shape_in_the_pages_axes() {
     assert!((cm("svg:x") - 2.5).abs() < 1e-4 && (cm("svg:y") + 2.5).abs() < 1e-4, "{tag}");
     assert_eq!(
         attr(&tag, "draw:escape-direction").as_deref(),
-        Some("left"),
-        "the way out up, turned a quarter turn counterclockwise, is left: {tag}"
+        Some("right"),
+        "the way out down, turned a quarter turn counterclockwise, is right: {tag}"
     );
 }
 

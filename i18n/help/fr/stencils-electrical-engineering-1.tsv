@@ -1,0 +1,35 @@
+# Translations of a help topic: context, English and translation, separated by tabs.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the French note of docs/translating.md and by i18n/app/locales/fr/glossary.tsv.
+# No other program's translated help, window or documentation was read. The names of stencils and of the folders of More Shapes stay as the window shows them.
+title	Electrical Engineering stencils: A to Q	Gabarits Électrotechnique : A à Q
+summary	Shapes for circuits, wiring and breaker panels: resistors, switches, relays, logic gates, transistors, transformers, connectors, breakers and enclosures.	Des formes pour les circuits, le câblage et les tableaux électriques : résistances, interrupteurs, relais, portes logiques, transistors, transformateurs, connecteurs, disjoncteurs et coffrets.
+keywords	electrical, electronics, circuit, schematic, wiring diagram, resistor, capacitor, inductor, diode, transistor, switch, relay, logic gate, integrated circuit, chip, transformer, motor, fuse, ground, battery, connector, circuit breaker, breaker box, breaker panel, electrical panel, distribution board, fuse box, telecom, radio, waveguide	électricité, électronique, circuit, schéma électrique, schéma de câblage, résistance, condensateur, bobine, diode, transistor, interrupteur, relais, porte logique, circuit intégré, puce, transformateur, moteur, fusible, terre, batterie, connecteur, disjoncteur, tableau électrique, coffret, tableau de distribution, télécommunication, radio, guide d’ondes
+description	A to Q: Every shape in DiaCraft's Electrical Engineering stencils, for circuits and wiring plans: a picture of each stencil and the names of its shapes.	A à Q : toutes les formes des gabarits Électrotechnique de DiaCraft, pour les circuits et le câblage : une image par gabarit et le nom de ses formes.
+para	Draw a circuit, or lay out the breaker box of a home. For a circuit, start with [Fundamental Items](stencil:ee-fundamental-items) or with the template **Basic Electrical** in File, New: see [Draw electrical and electronic schematics](topic:electrical-diagrams). For a breaker box, start with [Residential Equipment](stencil:residential-equipment) or with the template **Residential Electrical Panel**: see [Plan a residential electrical panel](topic:electrical-panels).	Dessinez un circuit, ou disposez le tableau électrique d’une habitation. Pour un circuit, commencez par [Fundamental Items](stencil:ee-fundamental-items) ou par le modèle **Électricité de base** dans Fichier, Nouveau : voir [Dessiner des schémas électriques et électroniques](topic:electrical-diagrams). Pour un tableau, commencez par [Residential Equipment](stencil:residential-equipment) ou par le modèle **Tableau électrique d’habitation** : voir [Préparer un tableau électrique d’habitation](topic:electrical-panels).
+heading	Analog and Digital Logic	Analog and Digital Logic
+para	26 shapes. [Open this stencil](stencil:ee-analog-digital-logic)	26 formes. [Ouvrir ce gabarit](stencil:ee-analog-digital-logic)
+alt	Shapes of Analog and Digital Logic	Formes du gabarit Analog and Digital Logic
+heading	Composite Assemblies	Composite Assemblies
+para	28 shapes. [Open this stencil](stencil:ee-composite-assemblies)	28 formes. [Ouvrir ce gabarit](stencil:ee-composite-assemblies)
+alt	Shapes of Composite Assemblies	Formes du gabarit Composite Assemblies
+heading	Fundamental Items	Fundamental Items
+para	56 shapes. [Open this stencil](stencil:ee-fundamental-items)	56 formes. [Ouvrir ce gabarit](stencil:ee-fundamental-items)
+alt	Shapes of Fundamental Items	Formes du gabarit Fundamental Items
+heading	Fundamental Items (Classic)	Fundamental Items (Classic)
+para	50 shapes. [Open this stencil](stencil:ee-fundamental-items-classic)	50 formes. [Ouvrir ce gabarit](stencil:ee-fundamental-items-classic)
+alt	Shapes of Fundamental Items (Classic)	Formes du gabarit Fundamental Items (Classic)
+heading	Integrated Circuit Components	Integrated Circuit Components
+para	35 shapes. [Open this stencil](stencil:ee-ic-components)	35 formes. [Ouvrir ce gabarit](stencil:ee-ic-components)
+alt	Shapes of Integrated Circuit Components	Formes du gabarit Integrated Circuit Components
+heading	Maintenance Symbols	Maintenance Symbols
+para	13 shapes. [Open this stencil](stencil:ee-maintenance-symbols)	13 formes. [Ouvrir ce gabarit](stencil:ee-maintenance-symbols)
+alt	Shapes of Maintenance Symbols	Formes du gabarit Maintenance Symbols
+heading	Maps and Charts	Maps and Charts
+para	36 shapes. [Open this stencil](stencil:ee-maps-charts)	36 formes. [Ouvrir ce gabarit](stencil:ee-maps-charts)
+alt	Shapes of Maps and Charts	Formes du gabarit Maps and Charts
+heading	Qualifying Symbols	Qualifying Symbols
+para	25 shapes. [Open this stencil](stencil:ee-qualifying-symbols)	25 formes. [Ouvrir ce gabarit](stencil:ee-qualifying-symbols)
+alt	Shapes of Qualifying Symbols	Formes du gabarit Qualifying Symbols
+heading	Qualifying Symbols (Classic)	Qualifying Symbols (Classic)
+para	25 shapes. [Open this stencil](stencil:ee-qualifying-symbols-classic)	25 formes. [Ouvrir ce gabarit](stencil:ee-qualifying-symbols-classic)
+alt	Shapes of Qualifying Symbols (Classic)	Formes du gabarit Qualifying Symbols (Classic)

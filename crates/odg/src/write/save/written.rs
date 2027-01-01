@@ -2,7 +2,7 @@
 
 use crate::WriteWork;
 use crate::index::ShapeIndex;
-use crate::write::SaveNote;
+use crate::write::{SaveNote, WriteError};
 use std::fmt;
 
 /// The result of a save.
@@ -23,6 +23,18 @@ pub struct Written {
     pub edited: bool,
     /// What the save cost.
     pub work: WriteWork,
+}
+
+/// What a step of a save gives the step above it: the [`Written`] in a box. A `Written` holds every count of the save, some kilobytes of them, and a save reads the drawing, which calls itself once for
+/// each group, under its steps: what a step held by value would stand on the stack with the levels.
+pub(crate) type Saved = Result<Box<Written>, WriteError>;
+
+impl Written {
+    /// A `Written` in a box, with the counts of `work`. Out of line, so that no frame of a step of a save holds the `Written` by value.
+    #[inline(never)]
+    pub(crate) fn boxed(bytes: Vec<u8>, index: ShapeIndex, notes: Vec<SaveNote>, edited: bool, work: &WriteWork) -> Box<Written> {
+        Box::new(Written { bytes, index, notes, edited, work: work.clone() })
+    }
 }
 
 impl fmt::Debug for Written {

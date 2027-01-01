@@ -637,7 +637,7 @@ fn a_turn_that_cannot_be_made_is_refused_and_changes_nothing() {
 
 // ---- connectors and labels ----------------------------------------------------------------------------------------------------------------
 
-/// Two rectangles joined by a connector that says "yes" (places the label on the middle leg).
+/// Two rectangles joined by a connector that says "yes" (places the label halfway along it).
 fn joined() -> (Session, u32) {
     let mut s = blank_session();
     run(&mut s, "shape.drop", json!({"master": "rectangle", "page": 1, "x": 2, "y": 2}));
@@ -671,16 +671,10 @@ fn exported_bend_in_new_frame(via_native: bool) -> (Document, u32, Place) {
     assert!(same_direction(open.direction, before.direction));
     assert!(near_p(open.pin, before.pin));
 
-    let mut exported = doc(&session).clone();
+    let mut exported = diacraft_vsdx::read(&std::fs::read(&path).unwrap(), &diacraft_vsdx::Limits::default()).unwrap().0;
     let sheet = SheetRef::Shape(exported.find_shape(Owner::Page(1), id).unwrap());
-    let ends: Vec<_> = exported
-        .page(1)
-        .unwrap()
-        .connects
-        .iter()
-        .filter(|link| link.from_sheet == id)
-        .map(|link| (link.from_cell.as_deref(), link.to_sheet))
-        .collect();
+    let links = &exported.page(1).unwrap().connects;
+    let ends: Vec<_> = links.iter().filter(|link| link.from_sheet == id).map(|link| (link.from_cell.as_deref(), link.to_sheet)).collect();
     assert_eq!(ends, [(Some("BeginX"), 1), (Some("EndX"), 2)]);
     assert!(value(&exported, id, "EndArrow") > 0.0);
     run(&mut session, "shape.set_text", json!({"id": id, "text": "edited"}));
@@ -709,9 +703,11 @@ fn vsdx_displaced_bend_label_retains_its_directed_baseline_when_the_frame_turns(
 #[test]
 fn vsdx_displaced_bend_label_retains_its_block_offsets_when_the_frame_resizes() {
     let (d, id, open) = exported_bend_in_new_frame(true);
-    let worked = |name| evaluated_bend_cell(&d, id, name);
-    assert!(near_p((worked("TxtWidth"), worked("TxtHeight")), (open.width, open.height)));
-    assert!(near_p((worked("TxtLocPinX"), worked("TxtLocPinY")), (open.width * 0.5, open.height * 0.5)));
+    let cells = ["TxtWidth", "TxtHeight", "TxtLocPinX", "TxtLocPinY"].map(|name| (value(&d, id, name), evaluated_bend_cell(&d, id, name)));
+    // The block is as wide as its words in the file as in the drawing.
+    assert!(cells[0].0 > 0.1 && (cells[0].0 - open.width).abs() < 1e-6 && cells[1].0 > 0.1, "{cells:?}, {open:?}");
+    assert!(cells.iter().all(|(held, worked)| (held - worked).abs() < 1e-6), "{cells:?}, {open:?}");
+    assert!(near_p((cells[2].1, cells[3].1), (cells[0].1 * 0.5, cells[1].1 * 0.5)));
 }
 
 #[test]
@@ -746,7 +742,7 @@ fn vsdx_displaced_bend_keeps_an_explicit_local_turn_and_an_unmarked_producers_ce
         run(&mut session, "text.block_rotate", json!({"id": id, "angle": degrees}));
         let text_frame = |s: &Session| ["TxtAngle", "TxtWidth", "TxtHeight"].map(|cell| local(doc(s), id, cell));
         let authored = text_frame(&session);
-        assert_eq!(formula(doc(&session), id, "TxtWidth").as_deref(), Some("Width*1"));
+        assert_eq!(formula(doc(&session), id, "TxtWidth").as_deref(), Some("TEXTWIDTH(TheText)"));
         let path = dir.path(&format!("{name}.vsdx"));
         run(&mut session, "file.save_as", json!({"path": path}));
         run(&mut session, "file.open", json!({"path": path}));
@@ -782,7 +778,7 @@ fn native_text_block_gestures_survive_target_moves_undo_and_reopen() {
             run(&mut s, "connector.style", json!({"style": "straight", "ids": [c]}));
         }
         run(&mut s, "shape.set_text", json!({"id": c, "text": "Source to target"}));
-        // The middle leg goes up from (6,4) to (6,6), between two 2.25-inch horizontal legs.
+        // The middle leg goes up from (3.9375,4) to (3.9375,6), between horizontal legs of 0.1875 and 4.3125 inches: the middle of the 6.5 inches is on the last.
         // This drag sets fraction 0.6 and a left offset of 0.2 inches.
         let on_chord = |end_y: f64| {
             let rise = end_y - 4.0;
@@ -790,7 +786,7 @@ fn native_text_block_gestures_survive_target_moves_undo_and_reopen() {
             let (fraction, left) = if moved { (0.6, 0.2) } else { (0.5, 0.0) };
             (3.75 + 4.5 * fraction - left * rise / length, 4.0 + rise * fraction + left * 4.5 / length)
         };
-        let bent_pin = if moved { (5.8, 5.65) } else { (6.0, 5.0) };
+        let bent_pin = if moved { (5.65, 6.2) } else { (5.0, 6.0) };
         let original = if straight { on_chord(6.0) } else { bent_pin };
         if moved {
             let pin = place(&mut s, c).pin;
@@ -818,7 +814,7 @@ fn native_text_block_gestures_survive_target_moves_undo_and_reopen() {
         run(&mut s, "file.save_as", json!({"path": path}));
         run(&mut s, "file.open", json!({"path": path}));
         check(&mut s, original);
-        let bent = if moved { (5.8, 6.25) } else { (6.0, 5.5) };
+        let bent = if moved { (5.25, 7.2) } else { (4.5, 7.0) };
         for (dy, end_y, expected) in [(1.0, 7.0, if straight { on_chord(7.0) } else { bent }), (-2.0, 4.0, on_chord(4.0))] {
             run(&mut s, "shape.move", json!({"ids": [target], "dx": 0, "dy": dy}));
             let points = route(doc(&s), c);
@@ -844,7 +840,7 @@ fn a_displaced_pin_and_a_local_turn_with_no_recorded_inputs_are_kept_through_a_r
     let path = dir.path("no-inputs.diacraft");
     let (mut s, _, target, c) = crate::draw::connect::connectors::connect_style::z_pair();
     run(&mut s, "shape.set_text", json!({"id": c, "text": "Old label"}));
-    run(&mut s, "text.block_move", json!({"id": c, "dx": -0.2, "dy": 0.65}));
+    run(&mut s, "text.block_move", json!({"id": c, "dx": 0.65, "dy": 0.2}));
     run(&mut s, "text.block_rotate", json!({"id": c, "angle": 40}));
     for row in ["DiaCraftTextFraction", "DiaCraftTextLeft", "DiaCraftTextLocalAngle"] {
         run(&mut s, "sheet.delete_row", json!({"id": c, "section": "User", "row": row}));
@@ -855,7 +851,7 @@ fn a_displaced_pin_and_a_local_turn_with_no_recorded_inputs_are_kept_through_a_r
     let aligned = place(&mut s, c);
     assert!(near_p(aligned.pin, (6.45, 4.2)) && same_direction(aligned.angle, 40.0), "{aligned:?}");
     run(&mut s, "shape.move", json!({"ids": [target], "dx": 0, "dy": 2}));
-    assert!(near_p(place(&mut s, c).pin, (5.8, 5.65)));
+    assert!(near_p(place(&mut s, c).pin, (5.65, 6.2)));
 }
 
 #[test]

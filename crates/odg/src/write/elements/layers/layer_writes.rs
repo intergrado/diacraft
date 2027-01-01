@@ -13,6 +13,8 @@ pub(crate) struct LayerWrites {
     pub moves: Vec<LayerMove>,
     /// The names of the layers the page had in the baseline and has no more.
     pub gone: HashSet<String>,
+    /// Whether the page's rows are not as the drawing had them, so that a read after the save may number a name otherwise.
+    pub rows_changed: bool,
 }
 
 impl LayerWrites {

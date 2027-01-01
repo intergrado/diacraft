@@ -93,3 +93,19 @@ fn a_file_is_decoded_only_to_the_size_that_was_counted() {
     assert_eq!(pixels(&lying), 1);
     assert!(make(&lying).is_none());
 }
+
+/// A bitmap file that states a resolution is counted and made by its pixels, not by the size it would come in at on a page.
+#[test]
+fn a_bitmap_that_states_a_resolution_keeps_its_pixels() {
+    let mut out = Vec::new();
+    {
+        let mut encoder = png::Encoder::new(&mut out, 240, 120);
+        encoder.set_color(png::ColorType::Rgba);
+        encoder.set_depth(png::BitDepth::Eight);
+        encoder.set_pixel_dims(Some(png::PixelDimensions { xppu: 11_811, yppu: 11_811, unit: png::Unit::Meter }));
+        encoder.write_header().unwrap().write_image_data(&vec![120; 240 * 120 * 4]).unwrap();
+    }
+    let image = mf::Image::Encoded(Arc::new(out));
+    assert_eq!(pixels(&image), 28_800);
+    assert_eq!(make(&image).expect("a picture").size, (240.0, 120.0));
+}

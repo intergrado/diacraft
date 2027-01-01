@@ -19,11 +19,20 @@ pub struct Applied {
     pub locked: usize,
     /// How many shapes that are not on a locked layer hold a number of their own that a theme lock kept (`Lock...Theme...`, `LockVariation`), whole or in part.
     pub theme_locked: usize,
+    /// How many shapes of the pages that came to another theme were given a new sketch seed; the commands of the Design tab fill it in.
+    pub seeds_renewed: usize,
 }
 
 impl Applied {
     /// Whether anything changed.
     pub fn changed(&self) -> bool {
         !self.changed_pages.is_empty() || self.part_added || self.style_added
+    }
+
+    /// Notes that the cells or the shapes of `page` changed.
+    pub(super) fn changes(&mut self, page: u32) {
+        if !self.changed_pages.contains(&page) {
+            self.changed_pages.push(page);
+        }
     }
 }

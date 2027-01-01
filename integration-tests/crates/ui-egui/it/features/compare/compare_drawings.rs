@@ -633,6 +633,23 @@ fn v11_the_org_chart_compare_lists_the_positions_that_changed() {
     assert!(w.state().pane_layout().iter().any(|space| space.contains(&"compare")));
 }
 
+/// The two Compare types of an organization chart are in DiaCraft's own words, the ones of a drawing.
+#[test]
+fn the_org_charts_compare_types_are_in_the_words_of_a_drawings() {
+    let mut w = edit_window([1400.0, 900.0]);
+    for scope in ["drawing", "org"] {
+        run(&mut w, "window.compareDrawings", json!({"scope": scope}));
+        w.rest();
+        assert_eq!(state(&w)["dialog"]["org"], json!(scope == "org"));
+        for words in ["This drawing is newer: show the changes made to it", "This drawing is older: show the changes made to the other drawing"] {
+            assert!(w.query_by_label(words).is_some(), "{scope}: {words}");
+        }
+        assert!(w.query_by_label_contains("My drawing is").is_none(), "{scope}: a sentence of another program");
+        run(&mut w, "window.compareDrawings", json!({"close": true}));
+        w.rest();
+    }
+}
+
 /// Pictures of the window for a person to look at: the dialog, then the pane over the page with the marks, in each theme. Not a test of anything.
 #[test]
 #[ignore = "writes pictures of Compare Drawings to COMPARE_DUMP, for a person to look at"]

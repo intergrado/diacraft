@@ -5,9 +5,8 @@ use super::super::html::{self, Head};
 use super::super::seo::{self, Dates, Kind};
 use super::super::settings::{self, DOWNLOADS, DateSource, Settings};
 use serde_json::{Value, json};
-use std::fs;
-use std::path::Path;
 use std::process::Command;
+use std::{fs, path::Path};
 
 // ------------------------------------------------------------------------------------------------------------------------ the web app
 
@@ -40,6 +39,7 @@ fn settings() -> Settings {
         version: "0.2.0".into(),
         licences: vec!["LICENSE-MIT".into(), "LICENSE-APACHE".into()],
         comparison: None,
+        languages: None,
     }
 }
 

@@ -10,6 +10,8 @@
 
 use std::borrow::Cow;
 
+use diacraft_container::xml::is_legacy_encoding;
+
 use crate::limits::MAX_PROLOG_BYTES;
 
 /// The eight bytes every PNG image begins with.
@@ -174,7 +176,7 @@ pub(crate) fn declared_encoding(bytes: &[u8]) -> Option<String> {
     Some(String::from_utf8_lossy(value).trim().to_owned())
 }
 
-/// Whether an encoding a file declares is one the reader reads: UTF-8, UTF-16 and US-ASCII, whatever the case.
+/// Whether an encoding a file declares is one the reader reads: UTF-8, UTF-16 and the older encodings the container reads, whatever the case.
 pub(crate) fn encoding_supported(declared: &str) -> bool {
-    ["utf-8", "utf-16", "utf-16le", "utf-16be", "us-ascii"].iter().any(|name| declared.eq_ignore_ascii_case(name))
+    ["utf-8", "utf-16", "utf-16le", "utf-16be"].iter().any(|name| declared.eq_ignore_ascii_case(name)) || is_legacy_encoding(declared)
 }

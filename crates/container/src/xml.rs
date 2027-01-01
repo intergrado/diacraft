@@ -3,7 +3,7 @@
 //! comments and instructions. Values are the strings the file gave: nothing is read as a number. Names are not resolved to
 //! namespaces but kept as written (`x:note`), which is how VSDX parts are best read.
 //!
-//! [`parse_with`] says what a parse refuses and bounds; [`XmlText`] and [`Pull`] read a document of any number of children as a stream,
+//! [`parse_with`] says what a parse refuses and bounds; [`XmlText`] reads a document of any size piece by piece, by [`Pull`] or [`Walk`],
 //! and [`RootWriter`] writes one child by child. The XML declaration and anything before or after the root are not in the tree:
 //! [`split_document`] finds the root in the part's bytes, and a save that edits a part patches those bytes. `docs/provenance.md` says
 //! what came from DeckCraft's `pptx` crate; the limits and every refusal of hostile input are this crate's.
@@ -11,10 +11,14 @@
 pub mod escape;
 pub mod scan;
 
+mod ascii_based;
+mod declared;
 mod el;
 pub(crate) mod out;
 mod parser;
 mod pull;
+mod walk;
+mod windows_1252;
 mod xml_text;
 
 pub use crate::limits::XmlLimits;
@@ -22,16 +26,18 @@ pub use crate::xml::out::{ChildSpans, RootWriter, SpanKind, XmlWriteError, child
 pub use el::{El, Tree};
 pub use parser::{is_name, name_char, name_start_char, xml_char};
 pub use pull::Pull;
+pub use walk::{Step, Walk};
 pub use xml_text::{PullLimits, XmlText};
 
 use crate::work::Work;
 use parser::Parser;
-pub(crate) use parser::external_id_only;
+pub(crate) use parser::{declares_nothing, external_id_only};
 use std::borrow::Cow;
 use std::fmt;
 
 /// Why an XML part could not be read. The class words are those, which keeps for ODF.
-/// An `offset` counts the bytes of the part from its first one, a byte order mark among them; in a UTF-16 part it counts the bytes of its text as UTF-8.
+/// An `offset` counts the bytes of the part from its first one, a byte order mark among them; in a UTF-16 part, and in a document read as Windows-1252, it counts the bytes of its
+/// text as UTF-8 ([`counted_bytes`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum XmlError {
     /// Not well-formed XML, or in an encoding R24 does not allow. Class `xml_malformed`.
@@ -71,17 +77,27 @@ pub struct ParseOptions {
     /// to any entity but the five predefined ones is refused as it always is. Old OpenDocument writers put one in a package's manifest
     /// (the ODF plan's ruling; the census); every other DTD stays `xml_entity_refused`.
     pub allow_external_doctype: bool,
-    /// Accept a declaration of the encoding `US-ASCII` (in any case) on a document that is UTF-8 with every byte of its text below 0x80, and read it as UTF-8 (a draw.io file from a tool that writes it).
-    /// Off by default: the declaration is refused, as every encoding but UTF-8 and UTF-16 is. A document
-    /// with a byte at or above 0x80, or that is UTF-16, is refused though this is on, and so is any other encoding: ASCII is the one text that is UTF-8 whatever it is
-    /// called. The text is what follows a byte order mark, when there is one.
-    pub allow_us_ascii: bool,
+    /// Where [`Self::allow_external_doctype`] accepts a DOCTYPE, accept also one that declares nothing and names no external id (`<!DOCTYPE name>`), and one with an empty
+    /// internal subset (`<!DOCTYPE name []>`, after an external id too). SVG files from some programs begin with one.
+    pub allow_empty_doctype: bool,
+    /// Read a document whose XML declaration names an older encoding, one whose lower half is ASCII. Off by default: the declaration is refused. It is for a format whose file is
+    /// one XML document; the parts of a package stay UTF-8 or UTF-16.
+    ///
+    /// The names of Windows-1252, `US-ASCII` and `ISO-8859-1` among them, are read as Windows-1252, as browsers read each of them. The first bytes alone decide: a document with a
+    /// byte order mark, or in UTF-16, is not decoded this way, whatever it declares. The five bytes that Windows-1252 leaves open are the control characters of the same numbers,
+    /// which XML 1.0 allows.
+    ///
+    /// Any other such name (`ISO-8859-2`, `windows-1251`, `KOI8-R`, `GBK`, `Big5`, `Shift_JIS`, `EUC-KR` and more) is read where every byte is below 0x80, for such a document is
+    /// the same in UTF-8; one with a byte past that is refused in words that name the encoding ([`unread_encoding`]). `US-ASCII` and `ASCII` are read behind a UTF-8 byte order
+    /// mark too, where the text is plain ASCII. Every other name stays refused.
+    pub allow_legacy_encodings: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Encoding {
     Utf8,
     Utf16,
+    Windows1252,
 }
 
 /// How the bytes of a document are to be read, from their first bytes: the encoding, and the body that follows the byte order mark if there is one.
@@ -96,10 +112,11 @@ enum Form<'b> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ParseSize {
     /// The text the parse reads, at the most, in bytes of UTF-8. A tree holds no more of its characters than this, in the strings of its names, values and text.
-    /// The bytes themselves in UTF-8; in UTF-16 a unit of two bytes is at most three bytes of UTF-8, so one and a half times the bytes.
+    /// The bytes themselves in UTF-8; in UTF-16 a unit of two bytes is at most three bytes of UTF-8, so one and a half times the bytes. Of a document read as Windows-1252
+    /// ([`parse_size_with`]) it is what its text is, a byte of the file being one to three.
     pub text_bytes: u64,
-    /// The bytes of a copy of the text that the parse makes and holds until it has done: none for UTF-8, which is read where it is, and all of the text for UTF-16,
-    /// which is decoded into a string of its own.
+    /// The bytes of a copy of the text that the parse makes and holds until it has done: none for UTF-8 and for ASCII, which are read where they are, and all of the text
+    /// for UTF-16 and for other bytes of Windows-1252, which are decoded into a string of their own.
     pub copy_bytes: u64,
 }
 
@@ -153,7 +170,7 @@ pub fn parse(bytes: &[u8]) -> Result<El, XmlError> {
 /// **What it refuses**: a DTD of any kind, an entity declaration, and a reference to any entity but the
 /// five predefined ones, as `xml_entity_refused`, before anything is expanded: no entity is ever expanded, and nothing is fetched, since
 /// no external identifier is followed (the one exception is [`ParseOptions::allow_external_doctype`]). A declared encoding that is not
-/// UTF-8 or UTF-16 is an error (see [`ParseOptions::allow_us_ascii`]), as is a document that is not well-formed: a mismatched or
+/// UTF-8 or UTF-16 is an error (see [`ParseOptions::allow_legacy_encodings`]), as is a document that is not well-formed: a mismatched or
 /// missing end tag, a second root, text outside the root, a duplicate attribute, a bad character reference, a character XML 1.0 does not
 /// allow (a literal control character or NUL, in text, an attribute, CDATA, a comment or an instruction), `]]>` in text, `--` in a
 /// comment, and attributes not separated by white space. Unclosed elements and unknown entities are errors, never folded up or dropped
@@ -177,8 +194,13 @@ pub fn parse_counted(bytes: &[u8], limits: &XmlLimits, work: &mut Work) -> Resul
 /// counts them): for a caller that parses ahead of its turn with a limit that is not the one it will hold the tree to, and keeps the tree when its items are within that one.
 /// **A tree of `n` items parsed within `limits` is the tree that a parse within any limit of `n` or more makes**, the same events and the same bytes, since a limit only ever ends a parse.
 pub fn parse_measured(bytes: &[u8], limits: &XmlLimits, work: &mut Work) -> Result<(El, usize), XmlError> {
-    let (text, encoding, mark) = decode(bytes)?;
-    let mut parser = Parser::new(&text, encoding, mark, limits, ParseOptions::default());
+    parse_measured_with(bytes, limits, ParseOptions::default(), work)
+}
+
+/// [`parse_measured`], with `options`.
+pub fn parse_measured_with(bytes: &[u8], limits: &XmlLimits, options: ParseOptions, work: &mut Work) -> Result<(El, usize), XmlError> {
+    let (text, encoding, mark) = decode(bytes, options)?;
+    let mut parser = Parser::new(&text, encoding, mark, limits, options);
     let out = parser.run();
     work.xml_events = work.xml_events.saturating_add(parser.events);
     out.map(|root| (root, parser.nodes))
@@ -186,7 +208,7 @@ pub fn parse_measured(bytes: &[u8], limits: &XmlLimits, work: &mut Work) -> Resu
 
 /// [`parse_counted`], with `options`.
 pub fn parse_with_options(bytes: &[u8], limits: &XmlLimits, options: ParseOptions, work: &mut Work) -> Result<El, XmlError> {
-    let (text, encoding, mark) = decode(bytes)?;
+    let (text, encoding, mark) = decode(bytes, options)?;
     let mut parser = Parser::new(&text, encoding, mark, limits, options);
     let out = parser.run();
     work.xml_events = work.xml_events.saturating_add(parser.events);
@@ -199,21 +221,22 @@ fn malformed(offset: usize, message: impl Into<String>) -> XmlError {
 
 /// Whether a DOCTYPE of `content` is accepted: the caller asks for one, it is written `<!DOCTYPE` and a space (the pull parser takes the keyword in
 /// any case and with no space after it, which XML 1.0 production 28 does not), it stands before the root and none was seen, and it holds a name
-/// and an external id and no internal subset. It is read and ignored.
+/// and an external id and no internal subset, or where [`ParseOptions::allow_empty_doctype`] is set, declares nothing. It is read and ignored.
 pub(crate) fn doctype_accepted(
-    allow_external_doctype: bool,
+    options: ParseOptions,
     spelled: bool,
     in_prolog: bool,
     doctype_seen: bool,
     content: &str,
 ) -> Result<(), DoctypeRefusal> {
-    if !allow_external_doctype {
+    if !options.allow_external_doctype {
         return Err(DoctypeRefusal::Dtd);
     }
     if !spelled {
         return Err(DoctypeRefusal::Spelling);
     }
-    if !in_prolog || doctype_seen || !external_id_only(content) {
+    let harmless = if options.allow_empty_doctype { declares_nothing(content) } else { external_id_only(content) };
+    if !in_prolog || doctype_seen || !harmless {
         return Err(DoctypeRefusal::Dtd);
     }
     Ok(())
@@ -262,9 +285,16 @@ fn form_of(bytes: &[u8]) -> Form<'_> {
 }
 
 /// The text of the document, the encoding it was in, and the bytes of the UTF-8 byte order mark before it.
-fn decode(bytes: &[u8]) -> Result<(Cow<'_, str>, Encoding, usize), XmlError> {
+fn decode(bytes: &[u8], options: ParseOptions) -> Result<(Cow<'_, str>, Encoding, usize), XmlError> {
+    if let Some(name) = unread_encoding(bytes, options) {
+        return Err(malformed(
+            0,
+            format!("the file is written in {name}, which is read only when every letter in it is plain ASCII: save it as UTF-8"),
+        ));
+    }
     match form_of(bytes) {
         Form::Utf32 => Err(malformed(0, "UTF-32 is not an encoding of this reader")),
+        _ if is_read_as_windows_1252(bytes, options) => Ok((windows_1252::decode(bytes), Encoding::Windows1252, 0)),
         Form::Utf8(body) => {
             let mark = bytes.len().saturating_sub(body.len());
             decode_utf8(body).map(|s| (Cow::Borrowed(s), Encoding::Utf8, mark)).map_err(|e| e.moved(mark))
@@ -273,13 +303,81 @@ fn decode(bytes: &[u8]) -> Result<(Cow<'_, str>, Encoding, usize), XmlError> {
     }
 }
 
+/// Whether a parse of `bytes` with `options` decodes them as Windows-1252.
+fn is_read_as_windows_1252(bytes: &[u8], options: ParseOptions) -> bool {
+    options.allow_legacy_encodings && windows_1252::is_declared(bytes)
+}
+
+/// The name of the encoding that `bytes` declare, when [`ParseOptions::allow_legacy_encodings`] reads it only where the file is plain ASCII and this one is not. The name is one
+/// of a list of this crate's, never the file's own spelling.
+#[must_use]
+pub fn unread_encoding(bytes: &[u8], options: ParseOptions) -> Option<&'static str> {
+    if !options.allow_legacy_encodings || bytes.is_ascii() {
+        return None;
+    }
+    declared::label(bytes).and_then(ascii_based::name_of)
+}
+
+/// Whether `declared` names an older encoding, one that [`ParseOptions::allow_legacy_encodings`] reads in some document: for a caller that says which encodings it does not read.
+#[must_use]
+pub fn is_legacy_encoding(declared: &str) -> bool {
+    windows_1252::is_a_name(declared) || ascii_based::name_of(declared).is_some()
+}
+
+/// Whether `bytes` are a document that [`ParseOptions::allow_legacy_encodings`] reads as Windows-1252: its XML declaration, with nothing before it, names that encoding.
+#[must_use]
+pub fn declares_windows_1252(bytes: &[u8]) -> bool {
+    windows_1252::is_declared(bytes)
+}
+
+/// The bytes that a limit on the size of a file counts for a parse of `bytes` with `options`: of a document read as Windows-1252 those of its text, and of any other the file's.
+#[must_use]
+pub fn text_length(bytes: &[u8], options: ParseOptions) -> u64 {
+    let length = if is_read_as_windows_1252(bytes, options) { windows_1252::length(bytes) } else { bytes.len() };
+    length as u64
+}
+
+/// The bytes that the offset of an [`XmlError`] counts after a parse of `bytes` with `options`, for a caller that says the line of it: the text of a document read as
+/// Windows-1252, and the bytes themselves of any other.
+#[must_use]
+pub fn counted_bytes(bytes: &[u8], options: ParseOptions) -> Cow<'_, [u8]> {
+    if !is_read_as_windows_1252(bytes, options) {
+        return Cow::Borrowed(bytes);
+    }
+    match windows_1252::decode(bytes) {
+        Cow::Borrowed(_) => Cow::Borrowed(bytes),
+        Cow::Owned(text) => Cow::Owned(text.into_bytes()),
+    }
+}
+
+/// [`parse_size`] for a parse with `options`. The bytes of a document read as Windows-1252 are read once, to measure its text.
+#[must_use]
+pub fn parse_size_with(bytes: &[u8], options: ParseOptions) -> ParseSize {
+    if !is_read_as_windows_1252(bytes, options) {
+        return parse_size(bytes);
+    }
+    let text = text_length(bytes, options);
+    ParseSize { text_bytes: text, copy_bytes: if bytes.is_ascii() { 0 } else { text } }
+}
+
+/// Whether `bytes` are UTF-16, as the reader tells it: by a byte order mark, or by `<?` in that encoding.
+#[must_use]
+pub fn is_utf16(bytes: &[u8]) -> bool {
+    matches!(form_of(bytes), Form::Utf16 { .. })
+}
+
 /// What a parse of `bytes` holds besides the tree ([`ParseSize`]). Bytes that are not text of this reader's encodings (UTF-32) are refused by the parse before
-/// it makes anything, and are sized as UTF-8.
+/// it makes anything, and are sized as UTF-8. **Bytes that declare Windows-1252 are sized as the text they are read as**, whether the parse that follows reads them so
+/// ([`ParseOptions::allow_legacy_encodings`]) or refuses them, so that a caller that sizes first and names no options never counts too little.
 #[must_use]
 pub fn parse_size(bytes: &[u8]) -> ParseSize {
     match form_of(bytes) {
         Form::Utf16 { body, .. } => {
             let text = (body.len() as u64).saturating_mul(3) / 2;
+            ParseSize { text_bytes: text, copy_bytes: text }
+        }
+        Form::Utf8(_) if windows_1252::is_declared(bytes) && !bytes.is_ascii() => {
+            let text = windows_1252::length(bytes) as u64;
             ParseSize { text_bytes: text, copy_bytes: text }
         }
         Form::Utf8(_) | Form::Utf32 => ParseSize { text_bytes: bytes.len() as u64, copy_bytes: 0 },

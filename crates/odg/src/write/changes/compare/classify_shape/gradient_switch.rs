@@ -26,10 +26,15 @@ pub(super) fn gradient_switch(pair: &Pair<'_>, style: Option<StyleEdit>, delta: 
     let (mut edit, mut carried) = (style.unwrap_or_default(), delta.take().unwrap_or_default());
     let pattern =
         pair.resolver.resolve_or_root(&at, &diacraft_doc::CellAddr::direct(PATTERN)).and_then(|found| gradient::number_of(found.value.cell));
-    let (filled, said) = (pattern != Some(0.0), edit.changes.iter().any(|(name, _)| *name == PATTERN));
+    let filled = pattern != Some(0.0);
+    if turned_off && filled {
+        // (A pattern taken out in the same edit would leave the fill to what is above, whose gradient is the one turned off.)
+        edit.changes.retain(|(name, value)| *name != PATTERN || value.is_some());
+    }
+    let said = edit.changes.iter().any(|(name, _)| *name == PATTERN);
     if turned_off {
         if !edit.changes.iter().any(|(name, _)| *name == GRADIENT) {
-            edit.changes.push((GRADIENT, Some(CellVal { text: "0".to_owned(), number: Some(0.0), unit: None })));
+            edit.changes.push((GRADIENT, Some(CellVal { text: "0".to_owned(), number: Some(0.0), unit: None, automatic: false })));
         }
         if filled && !said {
             edit.fill_kind = Some("solid");

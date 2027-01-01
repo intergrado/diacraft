@@ -11,13 +11,19 @@ mod affine;
 mod bounds;
 mod built;
 mod cx;
+mod data_pose;
+mod empty_groups;
 mod frame_shows;
+mod in_parts;
 mod level_read;
 mod links;
 mod number_pass;
+mod of_master;
 mod page_read;
 mod scope;
 mod shared;
+mod skipped;
+mod transform;
 mod turned;
 
 pub use frame_shows::TEXT_OBJECT_ROW;
@@ -41,7 +47,7 @@ use crate::read::styling::props::{Out, Serves};
 use crate::read::styling::styles::{Family, Resolved};
 use crate::read::values::cells::{self, Forms};
 use crate::read::values::names::{Attrs, Names, Ns};
-use crate::read::values::units::{self, LenUnit};
+use crate::read::values::units;
 use crate::read::{Reader, cost, document, styling, values};
 use crate::write::elements::groups::FaceMark;
 use crate::write::markup::Kind;
@@ -49,18 +55,19 @@ pub(crate) use affine::Affine;
 pub(crate) use bounds::Bounds;
 pub(crate) use built::Built;
 pub(crate) use cx::Cx;
-use frame_shows::{FrameShows, ShapeInput, finish_member, frame_shows, number_of, read_shape, units_of};
+pub(crate) use data_pose::says_a_turn;
+use data_pose::{flips_said, placed_by_data};
+use frame_shows::{FrameShows, ShapeInput, Turns, finish_member, frame_shows, number_of, read_shape, units_of};
 pub(crate) use frame_shows::{MemberOutput, glue_box, text_turn_beside_flips, turn_beside_mirrors};
-pub(in crate::read) use frame_shows::{Units, inline_bytes, put, resolve_href};
+pub(in crate::read) use frame_shows::{Units, inline_bytes, put, resolve_href, rows_of_text};
 pub(crate) use scope::Scope;
-pub(in crate::read) use shared::MOST_INTERNED_BYTES;
 pub(crate) use shared::Shared;
+pub(in crate::read) use shared::{MOST_INTERNED_BYTES, section_items};
+use transform::{Frame, Transform, frame_of, read_transform, sheared_frame_of};
+pub(crate) use transform::{FrameRead, frame_read, outline_frame_read, transform_map, transform_reads, transform_shears};
 
 /// The most sizes whose connection rows are kept for sharing.
 pub(in crate::read) const MOST_SHARED: usize = 4096;
-
-/// The most terms one `draw:transform` holds that are read; real ones hold two.
-const MOST_TERMS: usize = 64;
 
 /// What reading one page needs.
 pub(crate) struct PageCx {
@@ -140,6 +147,8 @@ struct Numbered {
     bound: Binding,
     /// The element is a group's face ([`Met::face`]): numbered, and no shape of the model.
     face: Option<FaceMark>,
+    /// [`Met::left_to_master`].
+    left_to_master: bool,
 }
 
 /// A shape element met in pass 1's walk: its address, the `ID` it asks for, its kind, whether the page models it and, for a group, its `draw:name` and its number among
@@ -149,6 +158,8 @@ struct Met<'t> {
     id: Option<u32>,
     kind: Kindof,
     modelled: bool,
+    /// The element says a place on the page: every one but a group with nothing in it, at any depth, that does ([`empty_groups`]).
+    stands: bool,
     group: Option<(&'t str, u32)>,
     bound: Binding,
     /// The group (its place in the walk's order) the shape is a member of, and the shape's `draw:name` (the stamps of the groups with no name).
@@ -157,6 +168,10 @@ struct Met<'t> {
     /// **The element is its group's own figure**: the first custom shape among a modelled group's own children whose automatic style carries
     /// `diacraft:face="1"`. It is numbered as every shape element is, takes no `ID` and is no member of the group: the group folds it in.
     face: Option<FaceMark>,
+    /// The element's own style says that the shape stands for a shape of a master.
+    of_a_master: bool,
+    /// The element, or the group it is in, stands for a member that its group leaves to its master ([`of_master`]): a shape of the page while it is read, with an `ID` that is none of the drawing's.
+    left_to_master: bool,
 }
 
 /// What pass 1 finds on a page: the numbering of each shape element by its address, and the shapes' ids for the connectors that name them.
@@ -170,7 +185,7 @@ struct Pass1<'t> {
     own: HashSet<usize>,
     /// What the entries of the groups say of them.
     bound: number_pass::GroupsBound,
-    /// The elements (by address) a connector may name that say no flips of their own and whose standard points are named by place ([`placed_by_data`]).
+    /// The elements (by address) a connector may name that say no flips or no turn of their own and whose standard points are named by place ([`placed_by_data`]).
     placed: HashMap<usize, Placed>,
     /// The stamps more than one group with no name has ([`PageCx::ambiguous`]).
     ambiguous: HashSet<crate::ext::fingerprint::Fp>,
@@ -192,41 +207,6 @@ struct MemberPositions {
     carried: Positions,
     style_file: styling::styles::File,
     pins: [Option<diacraft_doc::FormulaSlot>; 2],
-}
-
-/// What one level of a page holds: the modelled shapes in document order, the children kept unmodelled, and, for a group, its own figure.
-struct Level {
-    shapes: Vec<Built>,
-    passthrough: Passthrough,
-    face: Option<(Built, FaceMark)>,
-}
-
-/// A `draw:transform` read: the map, the unit of its `translate` (for `PinX`'s unit), and whether a shear was left out.
-struct Transform {
-    map: Affine,
-    translate_unit: Option<LenUnit>,
-    sheared: bool,
-}
-
-/// A shape's frame on the page as R6 reads it.
-struct Frame {
-    width: f64,
-    height: f64,
-    /// The image of the frame's centre, page coordinates (y down).
-    pin: (f64, f64),
-    angle: f64,
-    flip_y: bool,
-}
-
-/// The frame of a 2-D shape as its attributes give it (what the model writer compares the pose of a shape with, to tell the frame the shape was read with from
-/// one an edit changed): the size, the image of the frame's centre on the page (inches, y down), the turn, and whether the map flips the frame.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct FrameRead {
-    pub size: (f64, f64),
-    pub centre: (f64, f64),
-    pub angle: f64,
-    pub flipped: bool,
-    pub sheared: bool,
 }
 
 /// The kind of drawing shape `el` is, or `None` for an element that is not one.
@@ -298,10 +278,13 @@ pub(crate) fn is_scene(sheet: &Sheet) -> bool {
         .any(|row| row.cells.get("Value").and_then(|c| c.value.as_ref()).is_some_and(|v| v.text() == object_label("scene_3d")))
 }
 
-fn style_dia(r: &mut Reader, cx: &Cx<'_>, attrs: &values::names::Attrs<'_>) -> (Option<u32>, bool, Option<FaceMark>) {
-    let Some(name) = attrs.peek(Ns::Draw, "style-name") else { return (None, false, None) };
-    let Some(at) = cx.set.find(r, Family::Graphic, name, cx.file) else { return (None, false, None) };
-    cx.set.get(at).filter(|s| !s.common).map_or((None, false, None), |s| (s.dia.id, s.dia.glue_own, s.dia.face))
+/// What DiaCraft's data on the own style of an element says of the shape before it is read: its `ID`, whether its rows start with its listed glue points, the face it is, and whether it stands for a shape of a master.
+fn style_dia(r: &mut Reader, cx: &Cx<'_>, attrs: &values::names::Attrs<'_>) -> (Option<u32>, bool, Option<FaceMark>, bool) {
+    let none = (None, false, None, false);
+    let Some(name) = attrs.peek(Ns::Draw, "style-name") else { return none };
+    let Some(at) = cx.set.find(r, Family::Graphic, name, cx.file) else { return none };
+    let of_a_master = |dia: &styling::styles::Dia| dia.tier2.iter().any(|(name, _)| name == crate::ext::names::MASTER_SHAPE);
+    cx.set.get(at).filter(|s| !s.common).map_or(none, |s| (s.dia.id, s.dia.glue_own, s.dia.face, of_a_master(&s.dia)))
 }
 
 /// Whether a shape element met in pass 1 is its group's face: a custom shape of a group whose own style carries a face mark (`marked`),
@@ -368,56 +351,6 @@ fn glue_flipped<'t>(
     turned != (mirrors.0 != mirrors.1)
 }
 
-/// **The flips DiaCraft's data on the own style of an element says**, `FlipX` and `FlipY`, each `None` where it says nothing of it and `Some(false)` where it says the cell is gone.
-/// `None` for a style that says nothing of either.
-fn flips_said<'t>(r: &mut Reader, cx: &Cx<'_>, attrs: &values::names::Attrs<'t>) -> Result<Option<[Option<bool>; 2]>, OdgError> {
-    use crate::ext::names::Gone;
-    let Some(style) = attrs.peek(Ns::Draw, "style-name").and_then(|name| cx.set.find(r, Family::Graphic, name, cx.file)) else { return Ok(None) };
-    let Some(data) = cx.set.get(style).filter(|s| !s.common).map(|s| &s.dia.tier2) else { return Ok(None) };
-    let pairs = crate::ext::payload::flip_lists(r, data)?;
-    if pairs.is_empty() {
-        return Ok(None);
-    }
-    let said = crate::ext::payload::decode(r, &pairs)?;
-    let flip = |name: &str| {
-        let cell = said.cells.get(name).and_then(|c| c.value.as_ref()?.number()).map(|v| v == 1.0);
-        cell.or_else(|| said.gone.iter().any(|g| matches!(g, Gone::Cell(gone) if gone == name)).then_some(false))
-    };
-    let found = [flip("FlipX"), flip("FlipY")];
-    Ok(found.iter().any(Option::is_some).then_some(found))
-}
-
-/// **How the standard glue points of an element that says no flips of its own are named** (the bullet on flips, item 6; [`Placed`]): a caption, a 3-D scene or a frame that
-/// shows no picture, whose own style carries flips in DiaCraft's data that are not what its `draw:transform` says. `None` for any other element, whose points are named by its markup.
-/// The walk has entered `el`.
-fn placed_by_data<'t>(
-    r: &mut Reader,
-    cx: &Cx<'_>,
-    names: &mut Names<'t>,
-    el: &'t El,
-    kind: Kindof,
-    attrs: &values::names::Attrs<'t>,
-    terms: &mut usize,
-) -> Result<Option<Placed>, OdgError> {
-    let frame = match kind {
-        Kindof::Object("caption" | "scene_3d") => false,
-        Kindof::Frame => true,
-        _ => return Ok(None),
-    };
-    let Some([x, y]) = flips_said(r, cx, attrs)? else { return Ok(None) };
-    if frame && matches!(frame_shows(r, names, cx, el), FrameShows::Image(_)) {
-        return Ok(None);
-    }
-    let mut read = 0usize;
-    let turned = attrs
-        .peek(Ns::Draw, "transform")
-        .and_then(|text| read_transform(text, &mut read))
-        .is_some_and(|t| t.map.a * t.map.d - t.map.b * t.map.c < 0.0);
-    *terms += read;
-    let across = (x.unwrap_or(false), y.unwrap_or(turned) != turned);
-    Ok((across != (false, false)).then_some(Placed { beside: frame && turned, across }))
-}
-
 /// The mirrors the `style:mirror` of a picture frame's graphic style gives: none for a frame that shows no picture, or names no such style.
 fn picture_mirrors<'t>(r: &mut Reader, cx: &Cx<'_>, names: &mut Names<'t>, el: &'t El, attrs: &values::names::Attrs<'t>) -> (bool, bool) {
     if !matches!(frame_shows(r, names, cx, el), FrameShows::Image(_)) {
@@ -425,29 +358,6 @@ fn picture_mirrors<'t>(r: &mut Reader, cx: &Cx<'_>, names: &mut Names<'t>, el: &
     }
     let style = attrs.peek(Ns::Draw, "style-name").and_then(|name| cx.set.find(r, Family::Graphic, name, cx.file));
     style.map_or((false, false), |at| cx.set.mirror_of(r, at))
-}
-
-/// The stamps that more than one group with no name of the page has: each group's members are the modelled shapes the walk met inside it, in document order,
-/// and its stamp the names they have ([`crate::ext::items::group_fp`], as a group is stamped when its item is written). Each member is charged.
-fn ambiguous_stamps(r: &mut Reader, order: &[Met<'_>]) -> Result<HashSet<crate::ext::fingerprint::Fp>, OdgError> {
-    let unnamed = |m: &Met<'_>| m.kind == Kindof::Group && m.modelled && m.group.is_some_and(|(name, _)| name.is_empty());
-    let mut members: HashMap<usize, Vec<Option<&str>>> = HashMap::new();
-    for met in order.iter().filter(|m| m.modelled) {
-        if let Some(group) = met.parent.filter(|g| order.get(*g).is_some_and(unnamed)) {
-            members.entry(group).or_default().push(met.name);
-        }
-    }
-    r.take_items(members.values().map(Vec::len).sum())?;
-    let mut seen: HashMap<crate::ext::fingerprint::Fp, u32> = HashMap::new();
-    for (at, met) in order.iter().enumerate() {
-        if !unnamed(met) {
-            continue;
-        }
-        let names = members.get(&at).map_or(&[][..], Vec::as_slice);
-        let count = seen.entry(crate::ext::items::group_fp(names.iter().copied())).or_insert(0);
-        *count = count.saturating_add(1);
-    }
-    Ok(seen.into_iter().filter(|(_, n)| *n > 1).map(|(fp, _)| fp).collect())
 }
 
 /// Pass 1: every drawing shape element of the page, in pre-order, with the `ID` it takes: its DiaCraft id when no earlier shape on the
@@ -460,11 +370,14 @@ fn number<'t>(
     groups: &mut crate::ext::docfile::PageGroups,
 ) -> Result<Pass1<'t>, OdgError> {
     let mut walk = number_pass::walk_page(r, cx, names, page)?;
+    empty_groups::settle(&mut walk.order, &mut walk.group_names, groups);
     let bound = number_pass::bind_groups(&walk.group_names, groups, &mut walk.order);
+    empty_groups::drop_stale_frames(r, &walk.order, groups);
+    of_master::mark(&mut walk.order, groups);
     let (taken, owner) = number_pass::taken_ids(r, &walk.order, groups, &walk.group_names);
     let out = number_pass::assign_ids(r, &walk.order, &owner, &taken);
     r.path_units(walk.terms);
-    let ambiguous = ambiguous_stamps(r, &walk.order)?;
+    let ambiguous = number_pass::ambiguous_stamps(r, &walk.order)?;
     Ok(Pass1 {
         numbers: out,
         names: walk.by_name,
@@ -490,35 +403,28 @@ pub(crate) fn read_page<'t>(
 ) -> Result<PageShapesRead, OdgError> {
     let pass = number(r, cx, names, page, &mut pcx.groups)?;
     pcx.ambiguous.clone_from(&pass.ambiguous);
-    let ids = page_read::connector_ids(&pass);
-    let group_glue = page_read::group_glue(&pass);
-    let onto = page_read::resolve_onto(r, &pass);
-    let mut sc = Scope {
-        numbers: &pass.numbers,
-        links: &pass.links,
-        ids,
-        index: PageShapes::new(source).with_group_glue(group_glue),
-        connects: Vec::new(),
-        glued: Vec::new(),
-        modelled: None,
-        depth: 0,
-        group_ordinal: None,
-        onto,
-    };
-    let Level { shapes, passthrough, .. } = read_level(r, names, cx, page, pcx, &mut sc, true)?;
-    page_read::finish_glue(r, &mut sc)?;
+    let mut sc = page_read::scope_of(r, &pass, source);
+    let mut level = level_read::LevelOut::default();
+    read_level(r, names, cx, page, pcx, &mut sc, (true, &mut level))?;
+    let level_read::LevelOut { shapes, passthrough, .. } = level;
+    let read = r.child_start();
+    let connects = page_read::finish_glue(r, &mut sc);
     // By `draw:z-index` where present, a shape without one at its document position, document order breaking ties.
-    let (sorted, given) = page_read::sorted_under_given_names(r, shapes, &pass, source)?;
+    let sorted = page_read::sorted_on_the_page(r, &sc, shapes)?;
+    sc.index.read_mut().add(r.page_done(read));
+    r.scope.page_read(sc.notes);
     r.report.stats.max_shapes_in_a_page = r.report.stats.max_shapes_in_a_page.max(pass.numbers.len());
     r.path_units(pcx.budget.spent);
     pcx.budget.spent = 0;
     let annotations = std::mem::take(&mut pcx.annotations);
-    let mut index = sc.index.with_given(given);
+    let mut index = sc.index.with_given(sc.given);
     index.set_comments(annotations.taken.iter().map(|(place, _)| *place).collect(), annotations.seen);
-    Ok(PageShapesRead { shapes: sorted, passthrough, index, connects: sc.connects, annotations })
+    Ok(PageShapesRead { shapes: sorted, passthrough, index, connects, annotations })
 }
 
-/// The children of a page or of a group: each shape element read, one in a hyperlink as one beside it, the other children kept in the passthrough.
+/// The children of a page or of a group: each shape element read, one in a hyperlink as one beside it, the other children kept in the passthrough. Given in `out`: a group's is in the box of its shape's
+/// state, so that the frame that stands on the stack for each level of groups holds none of it.
+#[inline(always)]
 fn read_level<'t>(
     r: &mut Reader,
     names: &mut Names<'t>,
@@ -526,12 +432,10 @@ fn read_level<'t>(
     parent: &'t El,
     pcx: &mut PageCx,
     sc: &mut Scope<'_, 't>,
-    is_page: bool,
-) -> Result<Level, OdgError> {
+    (is_page, out): (bool, &mut level_read::LevelOut),
+) -> Result<(), OdgError> {
     let mut input = level_read::LevelIn { names, cx, pcx, sc, is_page, links: Vec::new() };
-    let mut out = level_read::LevelOut { shapes: Vec::new(), passthrough: Passthrough::new(), face: None, layer_sets: 0 };
-    level_read::read_children(r, parent, &mut input, &mut out)?;
-    Ok(Level { shapes: out.shapes, passthrough: out.passthrough, face: out.face })
+    level_read::read_children(r, parent, &mut input, out)
 }
 
 /// Keeps `el` whole in `passthrough`, after `after` modelled shapes, its items taken from the total first: the markup's, and its place in the list
@@ -622,104 +526,6 @@ fn take_declarations(r: &mut Reader, declared: &[(String, String)]) -> Result<()
     let bytes = declared.iter().fold(0usize, |sum, (k, v)| sum.saturating_add(k.len()).saturating_add(v.len()));
     r.take_items(declared.len().saturating_mul(2))?;
     r.take_bytes(bytes)
-}
-
-/// Whether the reader reads `text` as a `draw:transform`: the question the save asks of what it wrote (the check of the bytes made).
-pub(crate) fn transform_reads(text: &str) -> bool {
-    read_transform(text, &mut 0).is_some()
-}
-
-/// `parse_transform` without the reader's counts: it adds the terms it looked at, the one past the most included, to `terms`.
-fn read_transform(text: &str, terms: &mut usize) -> Option<Transform> {
-    let mut map = Affine::IDENTITY;
-    let mut translate_unit = None;
-    let mut sheared = false;
-    let mut rest = text;
-    loop {
-        rest = rest.trim_start_matches(|c: char| c.is_ascii_whitespace() || c == ',');
-        if rest.is_empty() {
-            break;
-        }
-        *terms += 1;
-        if *terms > MOST_TERMS {
-            return None;
-        }
-        let name_end = rest.find(|c: char| !c.is_ascii_alphabetic())?;
-        let (name, after) = rest.split_at(name_end);
-        let after = after.trim_start().strip_prefix('(')?;
-        let close = after.find(')')?;
-        let (inside, tail) = after.split_at(close);
-        rest = tail.get(1..)?;
-        let args: Vec<&str> = inside.split(|c: char| c.is_ascii_whitespace() || c == ',').filter(|s| !s.is_empty()).collect();
-        let num = |at: usize| args.get(at).and_then(|a| units::number_any(a));
-        // A coordinate of a translation: a length, or a plain number in hundredths of a millimetre, as LibreOffice reads one (`units::translation`).
-        let len = |at: usize| args.get(at).and_then(|a| units::translation(a));
-        let term = match (name, args.len()) {
-            ("rotate", 1) => {
-                let a = num(0)?;
-                let (s, c) = a.sin_cos();
-                Affine { a: c, b: -s, c: s, d: c, e: 0.0, f: 0.0 }
-            }
-            ("translate", 1 | 2) => {
-                let (tx, unit) = len(0)?;
-                let ty = if args.len() == 2 { len(1)?.0 } else { 0.0 };
-                translate_unit = unit.or(translate_unit);
-                Affine { e: tx, f: ty, ..Affine::IDENTITY }
-            }
-            ("scale", 1 | 2) => {
-                let sx = num(0)?;
-                let sy = if args.len() == 2 { num(1)? } else { sx };
-                Affine { a: sx, d: sy, ..Affine::IDENTITY }
-            }
-            ("skewX" | "skewY", 1) => {
-                num(0)?;
-                sheared = true;
-                Affine::IDENTITY
-            }
-            ("matrix", 6) => {
-                let ((e, unit), (f, _)) = (len(4)?, len(5)?);
-                translate_unit = unit.or(translate_unit);
-                Affine { a: num(0)?, b: num(1)?, c: num(2)?, d: num(3)?, e, f }
-            }
-            _ => return None,
-        };
-        map = map.then(&term);
-    }
-    let finite = [map.a, map.b, map.c, map.d, map.e, map.f].iter().all(|n| n.is_finite());
-    finite.then_some(Transform { map, translate_unit, sheared })
-}
-
-/// The frame (`x`, `y`, `w`, `h`, inches) under `transform`.
-fn frame_of(x: f64, y: f64, w: f64, h: f64, transform: Option<&Transform>) -> (Frame, bool) {
-    let map = transform.map_or(Affine::IDENTITY, |t| t.map);
-    let (a, b, c, d) = (map.a, map.b, map.c, map.d);
-    let col1 = a.hypot(b);
-    let col2 = c.hypot(d);
-    let det = a * d - b * c;
-    let sheared = col1 > 0.0 && col2 > 0.0 && (a * c + b * d).abs() > 1e-9 * col1 * col2;
-    let angle = if col1 > 0.0 { (-b).atan2(a) } else { 0.0 };
-    let height_scale = if sheared && col1 > 0.0 { det.abs() / col1 } else { col2 };
-    let pin = map.apply(x + w / 2.0, y + h / 2.0);
-    let frame = Frame { width: col1 * w, height: height_scale * h, pin, angle: if angle == 0.0 { 0.0 } else { angle }, flip_y: det < 0.0 };
-    (frame, sheared || transform.is_some_and(|t| t.sheared))
-}
-
-/// The frame of `x`, `y`, `w` and `h` (inches) under the `draw:transform` text `transform`, as the reader reads it; `None` for a list it cannot read.
-pub(crate) fn frame_read(x: f64, y: f64, w: f64, h: f64, transform: Option<&str>) -> Option<FrameRead> {
-    let transform = match transform {
-        Some(text) => Some(read_transform(text, &mut 0)?),
-        None => None,
-    };
-    let (frame, sheared) = frame_of(x, y, w.max(0.0), h.max(0.0), transform.as_ref());
-    Some(FrameRead { size: (frame.width, frame.height), centre: frame.pin, angle: frame.angle, flipped: frame.flip_y, sheared })
-}
-
-/// The map of a `draw:transform` text as the reader reads it (the identity for none); `None` for a list it cannot read.
-pub(crate) fn transform_map(transform: Option<&str>) -> Option<Affine> {
-    match transform {
-        Some(text) => Some(read_transform(text, &mut 0)?.map),
-        None => Some(Affine::IDENTITY),
-    }
 }
 
 /// A row of a section keyed by `IX`.
@@ -849,12 +655,12 @@ fn member_positions(
     if written.is_none() && !measured {
         return Ok(None);
     }
-    r.take_items(AXES.len())?;
     let centre = (bounds.x0 * 0.5 + bounds.x1 * 0.5, bounds.y0 * 0.5 + bounds.y1 * 0.5);
     let page = Positions::native(centre, line.map(|l| [l.begin, l.end]), &tier2.cells);
     if !page.any() {
         return Ok(None);
     }
+    // What is made of the axes is more than the look at each of them.
     r.take_model_bytes(cost::held(size_of::<MemberPositions>()))?;
     let pins = ["PinX", "PinY"].map(|axis| (line.is_none() && written.is_some()).then(|| tier2.cells.get(axis).map(|c| c.formula.clone())).flatten());
     let carried = Positions(AXES.map(|axis| {
@@ -872,10 +678,10 @@ fn member_positions(
     })))
 }
 
-/// Whether a style's `diacraft:glue="own"` says anything of a shape of this kind: a custom shape, whose geometry lists its points, and a line and a picture's frame, whose `draw:glue-point` elements are
-/// their points.
+/// Whether a style's `diacraft:glue="own"` says anything of a shape of this kind: a custom shape, whose geometry lists its points, and a line, the outline of a line (a polyline or a path) and a picture's
+/// frame, whose `draw:glue-point` elements are their points.
 fn lists_own_glue(kind: Kindof) -> bool {
-    matches!(kind, Kindof::Custom | Kindof::Line | Kindof::Frame)
+    matches!(kind, Kindof::Custom | Kindof::Line | Kindof::Polyline | Kindof::Path | Kindof::Frame)
 }
 
 /// The word a child kept in a shape's passthrough is counted under.

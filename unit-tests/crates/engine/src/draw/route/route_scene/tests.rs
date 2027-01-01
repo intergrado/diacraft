@@ -18,6 +18,7 @@ pub(super) struct Dump {
     pub connectors: Vec<ConnectorFacts>,
     pub wire_count: usize,
     pub wire_legs: usize,
+    pub slants: usize,
     pub glue_from: Vec<(u32, [Option<u32>; 2])>,
     pub glue_to: Vec<u32>,
     pub cut: Cut,
@@ -50,6 +51,7 @@ impl Scene {
             connectors,
             wire_count: self.wires.len(),
             wire_legs: self.wires.leg_count(),
+            slants: self.wires.slant_count(),
             glue_from,
             glue_to,
             cut: self.cut,
@@ -67,13 +69,13 @@ impl Scene {
     }
 
     /// The `ID`s the router's indexes answer for a fixed set of windows: a scene whose buckets were made some other way answers the same.
-    pub(super) fn answers(&self) -> Vec<(Vec<u32>, Vec<u32>)> {
+    pub(super) fn answers(&self) -> Vec<[Vec<u32>; 3]> {
         let mut out = Vec::new();
         for k in 0..24 {
             let (x, y) = (f64::from(k % 6) * 3.0 - 2.0, f64::from(k / 6) * 3.0 - 2.0);
             let window = Rect { x0: x, y0: y, x1: x + 2.5 + f64::from(k % 3), y1: y + 2.5 + f64::from(k % 2) };
             let hits = self.obstacles.query(&window, &mut plenty()).hits.iter().map(|o| o.id).collect();
-            out.push((hits, self.wires.meeting(&window, &mut plenty())));
+            out.push([hits, self.wires.meeting(&window, &mut plenty()), self.wires.slants_meeting(&window, &mut plenty())]);
         }
         out
     }

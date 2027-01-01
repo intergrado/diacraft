@@ -22,13 +22,16 @@ test-support = []
 craft-geom = { workspace = true }
 craft-pathops = { workspace = true }
 kurbo = { workspace = true }
-# The code pages of a WMF font's text.
+# The code pages of a WMF font's text and of a StarView metafile's.
 encoding_rs = { workspace = true }
+# The zlib streams that a StarView metafile's bitmaps stand in: the same crate and features as the other crates that unpack.
+flate2 = { version = "1.1.11", default-features = false, features = ["rust_backend"] }
 
 [dev-dependencies]
 # This crate's own tests read the counts of its work, so they turn its `test-support` feature on, whichever package is tested.
 diacraft-metafile = { workspace = true, features = ["test-support"] }
 proptest = { workspace = true }
+diacraft-testkit-base = { workspace = true }
 
 [[test]]
 name = "it"

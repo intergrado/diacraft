@@ -178,6 +178,28 @@ fn shares(doc: &Document, id: u32) -> Vec<(f64, f64)> {
     rows(doc, id).iter().map(|r| (at(r, "X", w), at(r, "Y", h))).collect()
 }
 
+/// A point moved so that the outline no longer reaches a side of its frame, as an edit in the ShapeSheet leaves it: `draw:points` cannot say the margin, since a reader puts the box of the points at the
+/// shape's corner, so DiaCraft's data carries the rows and the shape reads back as it was.
+#[test]
+fn a_polygon_edited_to_leave_a_margin_reads_back_as_it_was() {
+    let body =
+        format!(r#"<draw:polygon draw:name="g" {FRAME} svg:viewBox="0 0 1000 1000" draw:points="0,0 1000,0 500,1000"><text:p/></draw:polygon>"#);
+    let mut o = open(&Drawing::a4().page(&body));
+    let g = id_of(&o.doc, "g");
+    let mut rs = rows(&o.doc, g);
+    // The first point, and the line back to it, a fifth of the way across.
+    set(&mut rs[0], "X", 0.2);
+    set(&mut rs[3], "X", 0.2);
+    replace_rows(&mut o.doc, g, rs);
+    let saved = real(&o.doc, &o.bytes, &o.index).unwrap();
+    let back = open_bytes(saved.bytes);
+    let numbers = |doc: &Document, id: u32| -> Vec<(Option<f64>, Option<f64>)> {
+        let of = |row: &Row, name: &str| row.cells.get(name).and_then(|cell| cell.value.as_ref()?.number());
+        rows(doc, id).iter().map(|row| (of(row, "X"), of(row, "Y"))).collect()
+    };
+    assert_eq!(numbers(&back.doc, id_of(&back.doc, "g")), numbers(&o.doc, g));
+}
+
 /// **An outline edit is written in the shape's own view box**. The box is kept as the file has it and the path is written in it: a path in the
 /// 21600 box beside a `viewBox` of 1000 would be 21.6 times too large, in DiaCraft and in every other program.
 #[test]

@@ -387,7 +387,7 @@ fn ok_sends_one_batch_labelled_page_setup_with_only_what_changed() {
     assert!(w.state().window_state()["pageSetup"].is_null(), "OK closes the dialog");
     assert_eq!(w.state().session().revision(), revision + 1, "one command");
     assert_eq!(undo_steps(&w), steps + 1, "one undo step");
-    assert_eq!(undo_label(&w).as_deref(), Some("Page setup"), "a batch, with the dialog's label, though it holds one command");
+    assert_eq!(undo_label(&w).as_deref(), Some("Page Setup"), "a batch, with the dialog's label, though it holds one command");
     let now = routing(&mut w);
     assert_eq!(now["separate"], "all");
     for key in ["style", "overlap", "appearance", "plow", "split", "between_shapes", "shape_size", "connector_to_connector", "connector_to_shape"] {
@@ -421,7 +421,7 @@ fn a_change_of_routing_and_of_jumps_goes_in_the_same_one_undo_step() {
     let steps = undo_steps(&w);
     ok(&mut w);
     assert_eq!(undo_steps(&w), steps + 1, "both commands are one undo step");
-    assert_eq!(undo_label(&w).as_deref(), Some("Page setup"));
+    assert_eq!(undo_label(&w).as_deref(), Some("Page Setup"));
     let now = routing(&mut w);
     assert_eq!((&now["overlap"], &now["appearance"]), (&json!("all"), &json!("curved")));
     assert_eq!(now["separate"], before["separate"]);
@@ -768,11 +768,11 @@ fn on_a_scaled_page_defaults_are_paper_lengths_written_as_drawing_lengths() {
     let mut w = design_window();
     run_command(&mut w, "page.scale", json!({"paper": 1, "paper_unit": "in", "drawing": 10, "drawing_unit": "in"}));
     open_tab(&mut w);
-    // What the window shows of a page that holds none of the cells: the engine's default for a missing cell is 0.125 drawing inch, which is 0.0125 inch on paper.
+    // The scale command keeps the clearance on paper: the default 0.125 inch is written as 1.25 drawing inches, which is 0.125 inch on paper.
     assert_eq!(
         tab(&w)["spacing"]["connector_to_shape"],
-        json!(["0.0125", "0.0125"]),
-        "an absent cell reads 0.125 drawing inch (1.4 of the design), shown as the paper length it is on this page"
+        json!(["0.125", "0.125"]),
+        "a clearance default keeps its length on paper when the scale changes: 0.125 inch on a page of 1 inch to 10 inches"
     );
     assert_eq!(tab(&w)["unit"], "in");
     open_spacing(&mut w);
@@ -1169,7 +1169,7 @@ fn path(w: &mut Window, id: u32) -> Value {
 #[test]
 fn the_connector_menu_has_the_three_style_rows_above_reset_connector_and_each_styles_the_selection() {
     let (mut w, first, second) = two_connectors();
-    right_click_at(&mut w, 3.0, 3.0);
+    right_click_at(&mut w, 4.0, 5.0);
     let row = |w: &Window, name: &str| w.state().element(&format!("menu.Connector{name}")).map(|e| (e.rect, e.enabled));
     let names = ["RightAngleConnector", "StraightConnector", "CurvedConnector", "ResetConnector"];
     let rows: Vec<(Rect, bool)> = names.iter().map(|n| row(&w, n).unwrap_or_else(|| panic!("{n} is not in the connector's menu"))).collect();
@@ -1189,12 +1189,12 @@ fn the_connector_menu_has_the_three_style_rows_above_reset_connector_and_each_st
     assert_eq!(straight["points"].as_array().unwrap().len(), 2, "routed again as one leg: {straight}");
     assert_eq!(undo_steps(&w), steps + 1, "one undo step");
     assert_eq!(path(&mut w, second)["style"], "right_angle", "the connector that was not selected is left alone");
-    // The same through the menu again: Curved, then Right-Angle.
+    // The same through the menu again: Curved, then Right-Angle, by a press halfway along the curve.
     right_click_at(&mut w, 4.0, 4.0);
     press(&mut w, "menu.ConnectorCurvedConnector");
     w.rest();
     assert_eq!(path(&mut w, first)["style"], "curved");
-    right_click_at(&mut w, 4.0, 4.0);
+    right_click_at(&mut w, 3.352, 4.706);
     press(&mut w, "menu.ConnectorRightAngleConnector");
     w.rest();
     let again = path(&mut w, first);
@@ -1211,7 +1211,7 @@ fn the_style_rows_style_every_connector_selected_and_only_those() {
     let (mut w, first, second) = two_connectors();
     w.state_mut().select(&[first, second]);
     w.rest();
-    right_click_at(&mut w, 3.0, 3.0);
+    right_click_at(&mut w, 4.0, 5.0);
     let steps = undo_steps(&w);
     press(&mut w, "menu.ConnectorCurvedConnector");
     w.rest();

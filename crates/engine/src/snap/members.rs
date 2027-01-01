@@ -46,17 +46,38 @@ fn reads_on(reader: &Reader<'_>, at: &ShapeRef) -> bool {
     !reader.is_set(&sheet, &CellAddr::direct("IsSnapTarget")) || reader.number(&sheet, "IsSnapTarget") != 0.0
 }
 
-/// Reads the members of the groups among the first `read` shapes of `shapes`, the top level of the page, that read `IsSnapTarget` 1, and of the groups in them that do, into `found`: at
-/// most `limit` shapes in all, `found` holding those of the top level already. `k` is the drawing units to a paper inch.
-pub(super) fn read(reader: &Reader<'_>, page: u32, shapes: &ShapeList, (read, k, limit): (usize, f64, usize), found: &mut Vec<Item>) -> Members {
+/// Reads the members of the groups among the first `read` shapes of `shapes`, the top level of the page or the members of the group at the path `base`, that read `IsSnapTarget` 1, and of
+/// the groups in them that do, into `found`: at most `limit` shapes in all, `found` holding those of the list already. `k` is the drawing units to a paper inch.
+pub(super) fn read(
+    reader: &Reader<'_>,
+    on: (u32, &[u32]),
+    shapes: &ShapeList,
+    (read, k, limit): (usize, f64, usize),
+    found: &mut Vec<Item>,
+) -> Members {
+    walk(reader, on, shapes, (read, found.len(), limit), &mut |id, at| {
+        let item = if reader.is_one_d(&SheetRef::Shape(at.clone())) { None } else { item_at(reader, id, at, k) };
+        let is_taken = item.is_some();
+        found.extend(item);
+        is_taken
+    })
+}
+
+/// Walks the members that [`read`] reads and gives each, by its `ID` and where it is, to `take`, which says whether it took it. `taken` are the shapes of the list that were taken already.
+pub(super) fn walk(
+    reader: &Reader<'_>,
+    (page, base): (u32, &[u32]),
+    shapes: &ShapeList,
+    (read, taken, limit): (usize, usize, usize),
+    take: &mut dyn FnMut(u32, ShapeRef) -> bool,
+) -> Members {
     let mut out = Members::default();
     let mut open: Vec<Open<'_>> = Vec::new();
     for (i, shape) in shapes.iter().enumerate().take(read) {
-        let Ok(place) = u32::try_from(i) else { break };
+        let Some(at) = crate::draw::inside::place(page, base, i) else { break };
         if shape.del || !holds_members(shape) {
             continue;
         }
-        let at = ShapeRef { owner: Owner::Page(page), path: vec![place] };
         if reads_on(reader, &at) {
             open.push(Open { list: &shape.children, base: at.path, id: shape.id });
         }
@@ -69,7 +90,7 @@ pub(super) fn read(reader: &Reader<'_>, page: u32, shapes: &ShapeList, (read, k,
     while let Some(group) = open.pop() {
         let depth = group.base.len().saturating_add(1);
         for (i, child) in group.list.iter().enumerate() {
-            if found.len() >= limit || looked_at >= limit || work >= allowed {
+            if taken.saturating_add(out.count) >= limit || looked_at >= limit || work >= allowed {
                 out.cut = true;
                 return out;
             }
@@ -85,13 +106,9 @@ pub(super) fn read(reader: &Reader<'_>, page: u32, shapes: &ShapeList, (read, k,
             if holds_members(child) && at.path.len() <= MAX_SHAPE_DEPTH && reads_on(reader, &at) {
                 open.push(Open { list: &child.children, base: at.path.clone(), id: child.id });
             }
-            if reader.is_one_d(&SheetRef::Shape(at.clone())) {
-                continue;
-            }
-            if let Some(item) = item_at(reader, child.id, at, k) {
+            if take(child.id, at) {
                 out.parents.entry(child.id).or_insert(group.id);
                 out.count += 1;
-                found.push(item);
             }
         }
     }

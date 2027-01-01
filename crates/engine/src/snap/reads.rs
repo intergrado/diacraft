@@ -26,7 +26,7 @@ use super::{DEFAULT_ZOOM, Edges, Extras, Hovered, OwnFrame, Query, Rect, SnapPag
 pub const MAX_KEPT_BYTES: usize = 64 * 1024 * 1024;
 
 thread_local! {
-    static COUNTS: Cell<Counts> = const { Cell::new(Counts { page_reads: 0, index_builds: 0, target_builds: 0, kept_found: 0, kept_missing: 0, drops: 0, room_reads: 0 }) };
+    static COUNTS: Cell<Counts> = const { Cell::new(Counts { page_reads: 0, index_builds: 0, target_builds: 0, kept_found: 0, kept_missing: 0, drops: 0, room_reads: 0, line_reads: 0 }) };
 }
 
 /// What a thread has done reading pages for the snap since [`reset_counts`].
@@ -45,6 +45,8 @@ pub struct Counts {
     pub drops: usize,
     /// Reads of a page's containers for the dynamic grid inside them (`snap/rooms.rs`): one for a page read that is asked, whatever the moves.
     pub room_reads: usize,
+    /// Reads of the paths of a page's lines, which pull the end of a line (`snap/line_paths.rs`): one for a page read that is asked, whatever the moves.
+    pub line_reads: usize,
 }
 
 /// What a drag will ask of its page: which kind of query it makes. A subject with sides of its own turned off the page's axes (`framed`) is told the guides that lie along no axis
@@ -55,8 +57,10 @@ pub enum Kind {
     Box { framed: bool },
     /// A resize's edges.
     Edges { framed: bool },
-    /// A point: a drawing tool's, or the end of a connector.
+    /// A point: a drawing tool's, or the end of a connector or of a stroke, which goes to the ends and the corners of a line, and to its path only where it is glued.
     Point(Use),
+    /// The end of a line, drawn or dragged, which other lines pull by the boxes under Snap to as well.
+    LineEnd(Use),
     /// A turn by the rotation handle.
     Turn,
 }
@@ -78,7 +82,7 @@ struct Kept {
 }
 
 /// The reads a session keeps: at most one for each page, and at most `cap` bytes of them by [`SnapPage::held_bytes`], the page used longest ago
-/// dropped first. **A read taken while a command runs is never kept**: a command that fails puts the revision back, and the revision it reached on
+/// dropped first; **the read used last is kept whatever it holds**, so that a page of very many shapes is not read again at every drag and key. **A read taken while a command runs is never kept**: a command that fails puts the revision back, and the revision it reached on
 /// the way may be reached again by another document.
 pub struct PageReads {
     cap: usize,
@@ -101,7 +105,9 @@ impl PageReads {
     pub fn get(&self, revision: u64, page: u32, settings: &SnapSettings) -> Option<Arc<SnapPage>> {
         let mut kept = self.lock();
         let at = kept.entries.iter().position(|e| e.page == page)?;
-        let current = kept.entries.get(at).is_some_and(|e| e.revision == revision && e.settings == *settings);
+        // A read of the page is no read of a group on it (`draw/group/inside.rs`), nor one of another group.
+        let within = crate::draw::inside::Inside::group_on(page);
+        let current = kept.entries.get(at).is_some_and(|e| e.revision == revision && e.settings == *settings && e.read.within == within);
         if !current {
             kept.entries.swap_remove(at);
             return None;
@@ -188,9 +194,9 @@ pub fn make_ready(doc: &Document, page: &SnapPage, settings: &SnapSettings, movi
             let query = Query { subject: Subject::Edges(at, edges), using: Use::Place, moving, zoom: DEFAULT_ZOOM, own_points: &[] };
             snap_ext(doc, page, settings, &query, Extras { frame: frame(framed), ..Extras::default() });
         }
-        Kind::Point(using) => {
+        Kind::Point(using) | Kind::LineEnd(using) => {
             let query = Query { subject: Subject::Point((0.0, 0.0)), using, moving, zoom: DEFAULT_ZOOM, own_points: &[] };
-            snap_ext(doc, page, settings, &query, Extras::default());
+            snap_ext(doc, page, settings, &query, Extras { line_end: matches!(kind, Kind::LineEnd(_)), ..Extras::default() });
             // What the extension lines of the shapes under the pointer are looked for in, while their option is on.
             hover(doc, page, settings, Hovered::default(), (0.0, 0.0), DEFAULT_ZOOM, moving);
         }
@@ -203,7 +209,7 @@ pub fn make_ready(doc: &Document, page: &SnapPage, settings: &SnapSettings, movi
 /// Drops the entry used longest ago until the sum is within `cap`. The entry used last goes only when it is over the cap alone.
 fn trim(kept: &mut Kept, cap: usize) {
     let mut sizes: Vec<usize> = kept.entries.iter().map(|e| e.read.held_bytes()).collect();
-    while sizes.iter().sum::<usize>() > cap {
+    while sizes.len() > 1 && sizes.iter().sum::<usize>() > cap {
         let Some(oldest) = kept.entries.iter().enumerate().min_by_key(|(_, e)| e.used).map(|(i, _)| i) else { break };
         kept.entries.swap_remove(oldest);
         sizes.swap_remove(oldest);

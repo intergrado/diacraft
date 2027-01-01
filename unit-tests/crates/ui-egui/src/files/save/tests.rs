@@ -37,10 +37,10 @@ fn a_question_is_not_raised_over_another() {
     app.execute("page.add", &json!({})).expect("an edit, so that the drawing has unsaved changes");
     assert!(app.is_dirty());
     // With no card up, it asks.
-    app.ask_then(&ctx, Then::New);
-    assert_eq!(app.saving.asking, Some(Then::New));
+    app.ask_then(&ctx, Then::Close);
+    assert_eq!(app.saving.asking, Some(Then::Close));
     app.saving.asking = None;
-    // With a card of any of the four up, it asks nothing and says so.
+    // With a card of any of the four up, it asks nothing and says so; and a New, which would take the drawing away from under the card, says so too.
     for raise in [
         |s: &mut Saving| s.changed = Some(SaveAgain::InPlace),
         |s: &mut Saving| s.replacing = Some(Replacing::Save("a.vsdx".to_owned())),
@@ -50,14 +50,18 @@ fn a_question_is_not_raised_over_another() {
         app.execute("file.new", &json!({})).expect("a drawing");
         app.execute("page.add", &json!({})).expect("an edit");
         raise(&mut app.saving);
+        let front = app.drawings.front().expect("a drawing");
         let before = (app.saving.asking.clone(), app.saving.replacing.clone(), app.saving.changed.clone());
-        app.ask_then(&ctx, Then::New);
-        assert_eq!(
-            (app.saving.asking.clone(), app.saving.replacing.clone(), app.saving.changed.clone()),
-            before,
-            "the card that was up is as it was"
-        );
-        assert!(app.notice().is_some_and(|n| n.contains("waiting for its answer")), "{:?}", app.notice());
+        for (then, words) in [(Then::CloseDrawing(front), "waiting for its answer"), (Then::New, "Finish or close what is open first.")] {
+            app.ask_then(&ctx, then);
+            assert_eq!(
+                (app.saving.asking.clone(), app.saving.replacing.clone(), app.saving.changed.clone()),
+                before,
+                "the card that was up is as it was"
+            );
+            assert!(app.notice().is_some_and(|n| n.contains(words)), "{:?}", app.notice());
+        }
+        assert_eq!(app.drawings.row().len(), 1);
     }
 }
 
@@ -71,7 +75,7 @@ fn close_asked(app: &mut DiacraftApp, ctx: &Context) {
 }
 
 /// A close the desktop asks for is held back while any card of the saving flow is on the screen, the one about unsaved changes too (as `ask_then` holds back what it is asked): the
-/// card that was raised first keeps its place, what it was raised for and **the roots it was raised under** (a request's New, answered under the request's roots), and is not
+/// card that was raised first keeps its place, what it was raised for and **the roots it was raised under** (a request's close, answered under the request's roots), and is not
 /// replaced by a close card that takes the roots of the frame the person closed in.
 #[test]
 fn a_close_is_not_raised_over_the_question_about_unsaved_changes_and_keeps_the_roots_it_was_raised_under() {
@@ -83,14 +87,15 @@ fn a_close_is_not_raised_over_the_question_about_unsaved_changes_and_keeps_the_r
     let mut app = DiacraftApp::new(diacraft_engine::Session::new(), None);
     app.execute("file.new", &json!({})).expect("a drawing");
     app.execute("page.add", &json!({})).expect("an edit, so that the drawing has unsaved changes");
-    // A request asks (File > New, by a key it sent), under its roots.
-    confine_automation(Some(&roots), || app.ask_then(&ctx, Then::New));
+    // A request asks (File > Close, by a click it sent), under its roots.
+    let then = Then::CloseDrawing(app.drawings.front().expect("a drawing"));
+    confine_automation(Some(&roots), || app.ask_then(&ctx, then.clone()));
     let under_roots = |app: &DiacraftApp| app.saving.asking_scope.clone().run(|| current().is_some());
-    assert_eq!(app.saving.asking, Some(Then::New));
+    assert_eq!(app.saving.asking, Some(then.clone()));
     assert!(under_roots(&app), "the question was raised under the request's roots");
     // The person closes the window, in a frame that has no roots.
     close_asked(&mut app, &ctx);
-    assert_eq!(app.saving.asking, Some(Then::New), "the question on the screen is answered first, and not replaced by the close");
+    assert_eq!(app.saving.asking, Some(then), "the question on the screen is answered first, and not replaced by the close");
     assert!(under_roots(&app), "and it keeps the roots it was raised under");
     assert!(!app.saving.may_close, "and nothing closed");
     let _ = std::fs::remove_dir_all(&dir);
@@ -142,14 +147,16 @@ fn a_close_with_a_clean_master_window_in_front_asks_for_the_drawing() {
     assert!(!app.saving.may_close, "and nothing closed");
 }
 
-/// The same for what replaces the drawing (a file opened from the desktop, a dropped file, the Open dialog): none of them asks the engine whether a master window is open, and each
-/// takes the whole session. Catches a drawing replaced without a word while a master window with no changes is in front.
+/// A New leaves the drawing open with its changes, whichever window is in front of it. Catches a drawing replaced without a word while a master window with no changes is in front.
 #[test]
-fn an_open_with_a_clean_master_window_in_front_asks_first() {
+fn a_new_with_a_clean_master_window_in_front_leaves_the_changed_drawing_open() {
     let ctx = Context::default();
     let mut app = dirty_drawing_behind_a_clean_master_window();
-    app.ask_then(&ctx, Then::Open(PathBuf::from("other.vsdx")));
-    assert_eq!(app.saving.asking, Some(Then::Open(PathBuf::from("other.vsdx"))));
+    let first = app.drawings.front().expect("a drawing");
+    app.ask_then(&ctx, Then::New);
+    assert_eq!(app.saving.asking, None);
+    let behind = app.drawings.parked(first).expect("it is open behind the new one");
+    assert!(behind.session().drawing_is_dirty() && behind.session().master_windows().count() == 1);
 }
 
 #[test]
@@ -184,8 +191,7 @@ fn a_refusal_past_the_steps_is_said_as_any_other_refusal_is() {
     assert_eq!(save_failure_text("Plan.vsdx", &past), save_failure_text("Plan.vsdx", &failed));
     let exported = |e: &EngineError| crate::files::export::export_failure_text("Plan.pdf", e);
     assert_eq!(exported(&past), exported(&failed));
-    assert_eq!(crate::features::data::file::words(&past), crate::features::data::file::words(&failed));
-    assert_eq!(crate::dialogs::shape_data::words(&past), crate::dialogs::shape_data::words(&failed));
+    assert_eq!(crate::commands::refusal::refusal_reason(&past), crate::commands::refusal::refusal_reason(&failed));
 }
 
 #[test]
@@ -199,4 +205,10 @@ fn a_refusal_for_the_size_of_a_drawing_is_shown_whole_with_its_way_out() {
     let expected = sentence(refusal);
     assert_eq!(said, Some(expected.as_str()), "{text}");
     assert!(said.is_some_and(|words| words.ends_with("save the drawing in parts.")), "{text}");
+}
+
+#[test]
+fn a_hidden_character_of_a_file_name_is_written_as_an_escape_in_a_save_failure() {
+    let text = save_failure_text("pl\u{200b}an.vsdx", &EngineError::Failed { cmd: "file.save".into(), msg: "no room".into() });
+    assert!(text.starts_with("pl\\u{200b}an.vsdx was not saved."), "{text}");
 }

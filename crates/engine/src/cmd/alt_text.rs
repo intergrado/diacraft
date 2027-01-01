@@ -8,6 +8,7 @@
 use serde_json::{Value, json};
 
 use super::params::{optional_bool, optional_whole, page_for, page_or_first};
+use super::stencils::masters::changing;
 use super::{CommandSpec, has_document, optional_text, required_u32};
 use crate::Session;
 use crate::draw::accessibility::{self, Cut, Finding, Fix, Report, Rule, Severity};
@@ -134,9 +135,12 @@ fn on(s: &mut Session, target: &Target, given: &Given<'_>, cmd: &str) -> Result<
     let doc = s.document_or(cmd)?;
     let at: Located = alt_text::locate(doc, target).map_err(|e| e.into_engine(cmd))?;
     let changed = if given.writes() {
+        let masters = if let Target::Master { id, .. } = target { vec![*id] } else { Vec::new() };
         s.edit_if("Set alt text", |doc| {
-            let changed = alt_text::apply(doc, &at, given.title, given.description).map_err(|e| e.into_engine(cmd))?;
-            Ok((changed, changed))
+            changing(doc, &masters, cmd, |doc| {
+                let changed = alt_text::apply(doc, &at, given.title, given.description).map_err(|e| e.into_engine(cmd))?;
+                Ok((changed, changed))
+            })
         })?
     } else {
         false

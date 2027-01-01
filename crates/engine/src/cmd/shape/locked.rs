@@ -5,11 +5,12 @@
 //!
 //! The shapes named are the `ids` and the `id` (but not for [`ID_NAMES_NO_SHAPE`]), and the `container`, `lane`, `phase`, `shapes`, `group`,
 //! `into_group`, `continue` and `list`. A connector's ends and the shape a callout is tied to (`target` of `callout.attach`) are left to the layers' Glue box (
-//! `draw::layers::glue_refusal`). A call that only reads ([`READ_UNLESS_GIVEN`]), the commands of [`PASSES_OVER_LOCKED`] and the writes
-//! of `sheet.set_cells` have rules of their own. Each shape goes by its own `LayerMember` ([`crate::draw::layers::first_locked`]) on the page
-//! the commands themselves work on (`page_for`). A drawing with no locked layer costs the read of each page's table and no walk of any page.
+//! `draw::layers::glue_refusal`). A call that only reads ([`READ_UNLESS_GIVEN`]), the commands of [`PASSES_OVER_LOCKED`],
+//! those of [`CHECKS_A_LATER_SHAPE`] for a later shape of an `ID`, those of [`PASSES_OVER_SOME`] given `ids`, the pictures of `shape.ungroup` and the writes of
+//! `sheet.set_cells` have rules of their own. Each shape
+//! goes by its own `LayerMember` ([`crate::draw::layers::first_locked`]) on the page the commands work on (`page_for`); with no lock, no walk.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 use serde_json::Value;
 
@@ -18,13 +19,33 @@ use crate::cmd::CommandSpec;
 use crate::draw::{self, layers};
 use crate::error::{Result, bad};
 
-/// The commands whose `id` names no shape: a page's (`page.*`), a style's (`style.rename`), a master's (`master.alt_text`), a stencil's (`stencil.*`) or a help topic's (`help.topic`). Their `ids`, if they had any, would be shapes.
-pub(crate) const ID_NAMES_NO_SHAPE: &[&str] =
-    &["page.rename", "page.duplicate", "page.delete", "page.move", "style.rename", "master.alt_text", "stencil.open", "stencil.close", "help.topic"];
+/// The commands whose `id` names no shape: a page's (`page.*`), a style's (`style.*`), a master's (`master.alt_text`), a stencil's (`stencil.*`) or a help topic's (`help.topic`). Their `ids`, if they had any, would be shapes.
+pub(crate) const ID_NAMES_NO_SHAPE: &[&str] = &[
+    "page.rename",
+    "page.duplicate",
+    "page.delete",
+    "page.move",
+    "style.rename",
+    "style.set",
+    "style.delete",
+    "style.apply",
+    "master.alt_text",
+    "stencil.open",
+    "stencil.close",
+    "help.topic",
+];
 
 /// The commands that pass over a shape on a locked layer themselves (they change the others, name it in their answer's `skipped`, and are refused in the words of the lock when
 /// every shape they name is on one), so the registry does not refuse them for it.
-pub(crate) const PASSES_OVER_LOCKED: &[&str] = &["hyperlink.add", "shape.convert_to_group", "shape.update_alignment_box"];
+pub(crate) const PASSES_OVER_LOCKED: &[&str] = &["hyperlink.add", "process.link_subprocess", "shape.convert_to_group", "shape.update_alignment_box"];
+
+/// The commands that, given several shapes in `ids`, pass over those on a locked layer themselves and name them in their answer's `locked`, and are refused here only when every shape named is
+/// on one. With `id` they are refused as any other.
+pub(crate) const PASSES_OVER_SOME: &[&str] = &["edit.paste_hyperlink", "shapedata.set"];
+
+/// The commands whose `nth` says which of the shapes of the `id` on the page they change. The registry looks a shape up by its `ID` alone and so finds the first: for a later one
+/// (`nth` above 0) each of these asks the layers of that shape itself.
+pub(crate) const CHECKS_A_LATER_SHAPE: &[&str] = &["spelling.change", "spelling.delete"];
 
 /// The commands that read, set and clear in one call, each with the keys that make a call a write: a call that gives none of them only reads, and a read changes nothing, so it is no
 /// edit of the shape it names (the alt text of a shape on a locked layer can be read: the window reads it, and so must a program). A key is given when the call has it and it is
@@ -35,6 +56,25 @@ pub(crate) const READ_UNLESS_GIVEN: &[(&str, &[&str])] = &[("shape.alt_text", &[
 fn only_reads(spec: &CommandSpec, p: &Value) -> bool {
     let gives = |key: &&str| !matches!(p.get(*key), None | Some(Value::Null) | Some(Value::Bool(false)));
     READ_UNLESS_GIVEN.iter().any(|(id, keys)| *id == spec.id && !keys.iter().any(gives))
+}
+
+/// Whether `spec` run with `p` changes a later shape of its `ID` than the first, one of [`CHECKS_A_LATER_SHAPE`].
+fn names_a_later_shape(spec: &CommandSpec, p: &Value) -> bool {
+    CHECKS_A_LATER_SHAPE.contains(&spec.id) && p.get("nth").and_then(Value::as_u64).is_some_and(|nth| nth > 0)
+}
+
+/// The shapes of `ids` that the registry asks the layers of: all but the pictures `shape.ungroup` names, which it passes over itself and lists in `skipped`, as it does the others it leaves.
+/// A group it names is asked here as any shape is.
+fn without_pictures(s: &Session, spec: &CommandSpec, p: &Value, ids: Vec<u32>) -> Vec<u32> {
+    if spec.id != "shape.ungroup" {
+        return ids;
+    }
+    let named = p.get("page").and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok());
+    let Some(doc) = s.document() else { return ids };
+    let Some(page) = draw::page_holding(doc, named, &ids) else { return ids };
+    let Ok(pictures) = draw::convert_group::pictures_among(doc, page, &ids) else { return ids };
+    let pictures: HashSet<u32> = pictures.into_iter().collect();
+    ids.into_iter().filter(|id| !pictures.contains(id)).collect()
 }
 
 /// The shapes `p` names by `ID`, for the command `spec`: the whole numbers of its `ids`, at most `MAX_IDS` of them, and its `id`. What is not a whole number
@@ -59,8 +99,15 @@ fn named_shapes(spec: &CommandSpec, p: &Value) -> Vec<u32> {
     {
         ids.push(container);
     }
-    // The shapes a data command links, unlinks or matches are changed: their fields are written.
-    if matches!(spec.id, "data.link" | "data.unlink" | "data.autolink")
+    // The shapes a data command links, unlinks or matches are changed: their fields are written. So are those `guide.move` moves with its guides.
+    if matches!(spec.id, "data.link" | "data.unlink" | "data.autolink" | "guide.move")
+        && let Some(Value::Array(items)) = p.get("shapes")
+    {
+        ids.extend(items.iter().take(crate::cmd::params::MAX_IDS).filter_map(whole));
+    }
+    // The shapes `master.from_shapes` takes off their page are changed: they go from it.
+    if spec.id == "master.from_shapes"
+        && p.get("take") == Some(&Value::Bool(true))
         && let Some(Value::Array(items)) = p.get("shapes")
     {
         ids.extend(items.iter().take(crate::cmd::params::MAX_IDS).filter_map(whole));
@@ -121,8 +168,8 @@ fn written_shapes(p: &Value) -> Vec<(Option<u32>, Vec<u32>)> {
     by_page.into_iter().collect()
 }
 
-/// Whether one of `ids`, named on page `named` (else on the first page that holds them all), is on a locked layer.
-fn refuse_group(s: &Session, spec: &CommandSpec, named: Option<u32>, ids: &[u32]) -> Result<()> {
+/// Refuses `ids`, named on page `named` (else on the first page that holds them all), when one of them is on a locked layer, or with `every` when each of them is.
+fn refuse_group(s: &Session, spec: &CommandSpec, named: Option<u32>, ids: &[u32], every: bool) -> Result<()> {
     if ids.is_empty() {
         return Ok(());
     }
@@ -133,7 +180,14 @@ fn refuse_group(s: &Session, spec: &CommandSpec, named: Option<u32>, ids: &[u32]
         return Ok(());
     }
     let Some(page) = draw::page_holding(doc, named, ids) else { return Ok(()) };
-    match layers::first_locked(doc, page, ids).map_err(|e| e.into_engine(spec.id))? {
+    let locked = if every {
+        let all = layers::locked_of(doc, page, ids, usize::MAX).map_err(|e| e.into_engine(spec.id))?;
+        // One entry for each shape on a locked layer: fewer than the shapes named means some are free.
+        if all.len() < ids.iter().collect::<HashSet<_>>().len() { None } else { all.into_iter().next() }
+    } else {
+        layers::first_locked(doc, page, ids).map_err(|e| e.into_engine(spec.id))?
+    };
+    match locked {
         Some((id, layer)) => Err(bad(spec.id, layers::locked_words(id, &layer))),
         None => Ok(()),
     }
@@ -142,10 +196,10 @@ fn refuse_group(s: &Session, spec: &CommandSpec, named: Option<u32>, ids: &[u32]
 /// Refuses `spec` run with `p` when it changes the drawing and names a shape that is on a locked layer: a bad-parameters error whose words name the shape
 /// and the layer. Anything else passes: a query, a call that only reads ([`READ_UNLESS_GIVEN`]), a command that names no shape, no document, a page that is not there.
 pub(crate) fn refuse(s: &Session, spec: &CommandSpec, p: &Value) -> Result<()> {
-    if !spec.journal || only_reads(spec, p) || PASSES_OVER_LOCKED.contains(&spec.id) {
+    if !spec.journal || only_reads(spec, p) || PASSES_OVER_LOCKED.contains(&spec.id) || names_a_later_shape(spec, p) {
         return Ok(());
     }
-    let ids = named_shapes(spec, p);
+    let ids = without_pictures(s, spec, p, named_shapes(spec, p));
     if !ids.is_empty() {
         let named = match p.get("page") {
             None | Some(Value::Null) => Some(None),
@@ -153,13 +207,18 @@ pub(crate) fn refuse(s: &Session, spec: &CommandSpec, p: &Value) -> Result<()> {
             Some(v) => v.as_u64().and_then(|n| u32::try_from(n).ok()).map(Some),
         };
         if let Some(named) = named {
-            refuse_group(s, spec, named, &ids)?;
+            let every = PASSES_OVER_SOME.contains(&spec.id) && p.get("ids").is_some_and(|ids| !ids.is_null());
+            // Of more shapes than are read here, the command says whether any is free: it reads them all.
+            let more = p.get("ids").and_then(Value::as_array).is_some_and(|all| all.len() > crate::cmd::params::MAX_IDS);
+            if !(every && more) {
+                refuse_group(s, spec, named, &ids, every)?;
+            }
         }
     }
     // The writes of a batch of sheet writes each name a shape of their own: one on a locked layer refuses the whole call.
     if spec.id == "sheet.set_cells" {
         for (named, ids) in written_shapes(p) {
-            refuse_group(s, spec, named, &ids)?;
+            refuse_group(s, spec, named, &ids, false)?;
         }
     }
     Ok(())

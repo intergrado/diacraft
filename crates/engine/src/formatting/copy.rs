@@ -2,35 +2,40 @@
 //! write"): what a copy of a range of a shape's characters offers.
 //!
 //! The plain text, Rich Text Format made from the `Character` and `Paragraph` rows of the runs the range covers ([`rtf`]), and an HTML fragment of
-//! the same runs ([`html`]) for a browser, which has no rich text type. Nothing here touches a clipboard and nothing changes the drawing: the window
+//! the same runs ([`html`]) for a program that reads HTML. Nothing here touches a clipboard and nothing changes the drawing: the window
 //! writes the offers. `docs/commands/clipboard.md`, "Text copy", states the rules: what is copied (the characters the shape shows,
 //! its own or its master's, counted as `shape.set_text` counts them, and the value of a field the selection covers; control characters that
 //! draw nothing left out), what the rich offers keep (read as `look.rs` reads the cells; a paragraph has the format where
 //! its line feed stands), and the budgets ([`MAX_TEXT_CHARS`] characters, [`MAX_COPY_ROWS`] rows of either section, an offer
 //! of [`MAX_RICH_BYTES`]).
 
+mod char_look;
+mod gathered;
 mod html;
+mod mark;
 mod out;
 mod para;
+mod piece;
+mod read;
+mod rich;
 mod rtf;
+mod units;
 
+use gathered::Gathered;
 use out::Out;
-use para::Para;
-use std::collections::HashMap;
 
-use diacraft_doc::{Document, ShapeRef, SheetRef, TextPart};
+use diacraft_doc::{Document, TextPart};
 use diacraft_fonts::FontDb;
-use diacraft_render::with_face_reader;
 
-use super::face::{Faces, query_fonts};
-use super::look::{Reader, eval_ctx, paragraph_props, run_props};
+use super::face::query_fonts;
 use super::text::{check_range, single, total_chars};
-use super::{Align, Direction, Rgb};
+use super::{Align, Rgb};
+use crate::draw::text_end::TextEnd;
 use crate::draw::{MAX_TEXT_CHARS, Problem, replaced, shown_parts};
 
 /// The most bytes of the rich text, and of the HTML.
 pub(crate) const MAX_RICH_BYTES: usize = 8 * 1024 * 1024;
-/// The most different `Character` rows, and `Paragraph` rows, a copy reads.
+/// The most different `Character` rows, `Paragraph` rows and `Tabs` rows a copy reads.
 pub(crate) const MAX_COPY_ROWS: usize = 4_096;
 /// The face a run is given when its name holds nothing that can be written.
 const FALLBACK_FONT: &str = "Arial";
@@ -50,189 +55,12 @@ pub struct TextOffers {
     pub notes: Vec<String>,
 }
 
-/// The format of a run, as the two writers take it.
-#[derive(Clone, Debug, PartialEq)]
-struct CharLook {
-    /// The face's name as the document or the theme gives it; empty where there is none.
-    font: String,
-    /// Points.
-    size: f64,
-    color: Rgb,
-    bold: bool,
-    italic: bool,
-    underline: bool,
-}
-
-/// Characters of one format.
-#[derive(Clone, Debug, PartialEq)]
-struct Piece {
-    /// Its place in [`Rich::looks`].
-    look: usize,
-    text: String,
-}
-
-/// The runs and paragraphs copied.
-#[derive(Clone, Debug, Default, PartialEq)]
-struct Rich {
-    looks: Vec<CharLook>,
-    paragraphs: Vec<Para>,
-}
-
-/// Characters of one `Character` row in one paragraph.
-struct Stretch {
-    /// The paragraph, counted from the start of the text.
-    paragraph: usize,
-    row: u32,
-    text: String,
-}
-
-/// What a walk of a text gathers for a range.
-#[derive(Default)]
-struct Gathered {
-    plain: String,
-    stretches: Vec<Stretch>,
-    /// The first and the last paragraph the range touches; `None` until a character of it is met.
-    paragraphs: Option<(usize, usize)>,
-    /// The `Paragraph` row of each of them, in order.
-    pp_rows: Vec<u32>,
-    /// How many characters were kept.
-    kept: usize,
-}
-
-impl Gathered {
-    /// A character of the range, or of a field it covers, in `paragraph` and set in the `Character` row `row`.
-    fn take(&mut self, c: char, paragraph: usize, row: u32, field: bool) {
-        // What draws nothing is not copied.
-        if !matches!(c, '\n' | '\t') && (c.is_control() || c == '\u{2029}') {
-            return;
-        }
-        self.plain.push(c);
-        self.kept = self.kept.saturating_add(1);
-        let (first, last) = self.paragraphs.unwrap_or((paragraph, paragraph));
-        // A line feed of the text ends its paragraph, and the one after it is touched. A field's is a break inside the paragraph.
-        let ends = c == '\n' && !field;
-        self.paragraphs = Some((first, last.max(if ends { paragraph.saturating_add(1) } else { paragraph })));
-        if ends || self.kept > MAX_TEXT_CHARS {
-            return;
-        }
-        let c = if c == '\n' { '\u{2028}' } else { c };
-        match self.stretches.last_mut() {
-            Some(stretch) if stretch.paragraph == paragraph && stretch.row == row => stretch.text.push(c),
-            _ => self.stretches.push(Stretch { paragraph, row, text: c.to_string() }),
-        }
-    }
-
-    /// The paragraph `paragraph` ends, with the `Paragraph` row `row` in force.
-    fn end_of(&mut self, paragraph: usize, row: u32) {
-        if self.paragraphs.is_some_and(|(first, last)| (first..=last).contains(&paragraph)) && self.pp_rows.len() <= MAX_TEXT_CHARS {
-            self.pp_rows.push(row);
-        }
-    }
-}
-
 /// The face's name as a writer holds it: the characters `keeps` lets through, no more than [`MAX_FONT_NAME`] of them, trimmed; [`FALLBACK_FONT`] when
 /// nothing is left.
 fn face(name: &str, keeps: impl Fn(char) -> bool) -> String {
     let kept: String = name.chars().filter(|c| keeps(*c)).take(MAX_FONT_NAME).collect();
     let kept = kept.trim();
     if kept.is_empty() { FALLBACK_FONT.to_owned() } else { kept.to_owned() }
-}
-
-/// Whether the range `start..end` (not empty) of a text of `total` characters covers a field that stands before character `at`: between two characters of
-/// the range, or at an end of the text the range reaches.
-fn covers_field(at: usize, start: usize, end: usize, total: usize) -> bool {
-    (at > start || (at == 0 && start == 0)) && (at < end || (at == total && end == total))
-}
-
-/// One pass over the parts of a text for the characters `start..end`, `start` below `end`.
-fn gather(parts: &[TextPart], start: usize, end: usize, total: usize) -> Gathered {
-    let mut found = Gathered::default();
-    let (mut run, mut para, mut at, mut paragraph) = (0_u32, 0_u32, 0_usize, 0_usize);
-    for part in parts {
-        match part {
-            TextPart::Cp(ix) => run = *ix,
-            TextPart::Pp(ix) => para = *ix,
-            TextPart::Fld { text, .. } if covers_field(at, start, end, total) => {
-                for c in text.chars() {
-                    found.take(c, paragraph, run, true);
-                }
-            }
-            TextPart::Chars(chars) => {
-                for c in chars.chars() {
-                    if (start..end).contains(&at) {
-                        found.take(c, paragraph, run, false);
-                    }
-                    if c == '\n' {
-                        found.end_of(paragraph, para);
-                        paragraph = paragraph.saturating_add(1);
-                    }
-                    at = at.saturating_add(1);
-                }
-            }
-            _ => {}
-        }
-    }
-    // The last paragraph has no line feed: the row in force at the end of the text is its own.
-    found.end_of(paragraph, para);
-    found
-}
-
-/// The place of `row`'s value in `list`, read by `read` the first time the row is met.
-fn once<T>(places: &mut HashMap<u32, usize>, list: &mut Vec<T>, row: u32, read: impl FnOnce() -> T) -> usize {
-    *places.entry(row).or_insert_with(|| {
-        list.push(read());
-        list.len().saturating_sub(1)
-    })
-}
-
-/// How many different rows `rows` names, counted no further than one past [`MAX_COPY_ROWS`].
-fn distinct(rows: impl Iterator<Item = u32>) -> usize {
-    let mut seen = std::collections::HashSet::new();
-    for row in rows {
-        seen.insert(row);
-        if seen.len() > MAX_COPY_ROWS {
-            break;
-        }
-    }
-    seen.len()
-}
-
-/// The runs and paragraphs of what was gathered, with the cells of their rows read.
-fn rich_of(doc: &Document, at: &ShapeRef, found: &Gathered, fonts: &FontDb) -> Rich {
-    let mut ctx = eval_ctx();
-    let reader = Reader::new(doc, &mut ctx);
-    let sheet = SheetRef::Shape(at.clone());
-    let first = found.paragraphs.map_or(0, |(first, _)| first);
-    with_face_reader(doc, |names| {
-        let named = |shape: &ShapeRef, run: u32| names.named_font(shape, run);
-        let faces = Faces::new(&named, fonts);
-        let (mut paragraph_places, mut paragraphs_read) = (HashMap::new(), Vec::new());
-        let mut rich = Rich::default();
-        for row in &found.pp_rows {
-            let place = once(&mut paragraph_places, &mut paragraphs_read, *row, || paragraph_props(&reader, &sheet, *row));
-            if let Some(props) = paragraphs_read.get(place) {
-                rich.paragraphs.push(Para { align: props.align, rtl: props.direction == Direction::RightToLeft, pieces: Vec::new() });
-            }
-        }
-        let mut look_places = HashMap::new();
-        for stretch in &found.stretches {
-            let look = once(&mut look_places, &mut rich.looks, stretch.row, || {
-                let run = run_props(&reader, &faces, at, stretch.row);
-                CharLook {
-                    font: run.font.unwrap_or_default(),
-                    size: run.size,
-                    color: run.color,
-                    bold: run.style & 1 != 0,
-                    italic: run.style & 2 != 0,
-                    underline: run.style & 4 != 0,
-                }
-            });
-            if let Some(paragraph) = rich.paragraphs.get_mut(stretch.paragraph.saturating_sub(first)) {
-                paragraph.pieces.push(Piece { look, text: stretch.text.clone() });
-            }
-        }
-        rich
-    })
 }
 
 /// What a copy of the characters `start..end` of shape `id` on a page offers (to 3). `edit` is what the window's text box holds and has not
@@ -253,6 +81,29 @@ pub fn copy_offers_in(
     end: usize,
     fonts: &FontDb,
 ) -> Result<TextOffers, Problem> {
+    offers_of(doc, page, id, edit, Some((start, end)), fonts)
+}
+
+/// What a copy of the **whole** text of shape `id` offers, its fields with the values they show: what `text.copy` offers with no range, and a text box for a label it holds
+/// no characters of. A range of characters cannot name such a text, since a range with none offers nothing. `edit` is as [`copy_offers`] takes it.
+pub fn copy_whole_offers(doc: &Document, page: u32, id: u32, edit: Option<(usize, usize, &str)>) -> Result<TextOffers, Problem> {
+    copy_whole_offers_in(doc, page, id, edit, &query_fonts())
+}
+
+/// [`copy_whole_offers`] with the font database the renderer draws in, as [`copy_offers_in`] takes it.
+pub fn copy_whole_offers_in(doc: &Document, page: u32, id: u32, edit: Option<(usize, usize, &str)>, fonts: &FontDb) -> Result<TextOffers, Problem> {
+    offers_of(doc, page, id, edit, None, fonts)
+}
+
+/// The offers for the characters `range` of the text, or for the whole of it.
+fn offers_of(
+    doc: &Document,
+    page: u32,
+    id: u32,
+    edit: Option<(usize, usize, &str)>,
+    range: Option<(usize, usize)>,
+    fonts: &FontDb,
+) -> Result<TextOffers, Problem> {
     let at = single(doc, page, &[id])?;
     let shown = shown_parts(doc, &at);
     let changed;
@@ -263,27 +114,31 @@ pub fn copy_offers_in(
         changed = made;
         parts = &changed;
     }
+    // The mark at the end of the text is no character to copy, and a field before it stands at the end.
+    let ends = TextEnd::of(parts);
+    let parts = &ends.words;
     let total = total_chars(parts);
+    let (start, end) = range.map_or((0, total), |(start, end)| (ends.place(start), ends.place(end)));
     check_range(start, end, total)?;
-    if start == end {
+    if range.is_some() && start == end {
         return Ok(TextOffers::default());
     }
-    let found = gather(parts, start, end, total);
+    let found = Gathered::of(parts, start, end, total);
     let mut offers = TextOffers { text: found.plain.clone(), ..TextOffers::default() };
     if found.plain.is_empty() {
         return Ok(offers);
     }
-    let left_out = |why: String| format!("Only plain text is copied: {why}");
+    let left_out = |why: String| format!(crate::said!("Only plain text is copied: {why}"), why = &why);
     if found.kept > MAX_TEXT_CHARS {
-        offers.notes.push(left_out(format!("the selection is more than {MAX_TEXT_CHARS} characters")));
+        offers.notes.push(left_out(format!(crate::said!("the selection is more than {most} characters"), most = &MAX_TEXT_CHARS)));
         return Ok(offers);
     }
-    if distinct(found.stretches.iter().map(|s| s.row)) > MAX_COPY_ROWS || distinct(found.pp_rows.iter().copied()) > MAX_COPY_ROWS {
-        offers.notes.push(left_out(format!("the selection has more than {MAX_COPY_ROWS} formats of runs or paragraphs")));
+    if found.too_many_rows(MAX_COPY_ROWS) {
+        offers.notes.push(left_out(format!(crate::said!("the selection has more than {most} formats of runs or paragraphs"), most = &MAX_COPY_ROWS)));
         return Ok(offers);
     }
-    let rich = rich_of(doc, &at, &found, fonts);
-    let too_large = || left_out(format!("the rich text would be more than {} MiB", MAX_RICH_BYTES / (1024 * 1024)));
+    let rich = read::rich_of(doc, &at, &found, fonts);
+    let too_large = || left_out(format!(crate::said!("the rich text would be more than {most} MiB"), most = MAX_RICH_BYTES / (1024 * 1024)));
     offers.rtf = rtf::write(&rich, MAX_RICH_BYTES);
     offers.html = html::write(&rich, MAX_RICH_BYTES);
     if offers.rtf.is_none() || offers.html.is_none() {
@@ -292,6 +147,6 @@ pub fn copy_offers_in(
     Ok(offers)
 }
 
-#[cfg(kani)]
-#[path = "../../../../kani-tests/crates/engine/src/formatting/copy/kani_proofs.rs"]
-mod kani_proofs;
+#[cfg(test)]
+#[path = "../../../../unit-tests/crates/engine/src/formatting/copy/tests.rs"]
+mod tests;

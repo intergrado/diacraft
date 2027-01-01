@@ -48,6 +48,15 @@ impl Side {
 }
 
 impl Snapshot {
+    /// The state the document `id` had when the command began.
+    pub(in crate::session) fn state_of(&self, id: &DocId) -> Option<&State> {
+        match &self.side {
+            None => self.state.as_ref().filter(|_| id == &DocId::Drawing),
+            Some(side) if &side.focus == id => self.state.as_ref(),
+            Some(side) => side.recs.iter().find(|rec| &rec.id == id).and_then(|rec| rec.state.as_ref()),
+        }
+    }
+
     /// The command's active document is now `to`: the snapshot's own state becomes the state `to` had when the command began, if it had one.
     pub(in crate::session) fn refocus(&mut self, to: &DocId) {
         let side = self.side.get_or_insert_with(SideSnapshot::lone_drawing);

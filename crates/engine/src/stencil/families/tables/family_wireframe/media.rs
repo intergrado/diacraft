@@ -42,9 +42,14 @@ pub(in crate::stencil) fn draw(wf: &Wf, k: &mut Kit) {
             }
         }
         "charts" => {
-            k.add(part("Axes", (s(0.06, 0.96), s(0.08, 0.94)), vec![line(&[(0.0, 1.0), (0.0, 0.0), (1.0, 0.0)])]));
-            let pie = vec![kit::disc(), line(&[(0.5, 1.0), (0.5, 0.5), (0.95, 0.28)]), line(&[(0.5, 0.5), (0.1, 0.22)])];
-            k.add(hide(fill(part("Pie", (s(0.28, 0.74), s(0.12, 0.9)), pie), kit::SHADE), "Sheet.5!User.Chart<>0"));
+            // The pie's axes run along the left and the lower edge, and the pie is a circle at the size the master drops with. The bars and the
+            // line stand on axes of their own, a little inside the box.
+            let axes = vec![line(&[(0.0, 1.0), (0.0, 0.0), (1.0, 0.0)])];
+            k.add(hide(part("Pie axes", WHOLE, axes.clone()), "Sheet.5!User.Chart<>0"));
+            k.add(hide(part("Axes", (s(0.06, 0.96), s(0.08, 0.94)), axes), "Sheet.5!User.Chart=0"));
+            let across = if wf.mobile() { s(0.198, 0.862) } else { s(0.248, 0.812) };
+            let pie = vec![kit::disc(), line(&[(0.5, 1.0), (0.5, 0.5), (0.933, 0.25)]), line(&[(0.5, 0.5), (0.067, 0.25)])];
+            k.add(hide(fill(part("Pie", (across, s(0.115, 0.965)), pie), kit::SHADE), "Sheet.5!User.Chart<>0"));
             k.add(hide(
                 fill(part("Histogram", (s(0.1, 0.92), s(0.1, 0.9)), kit::bar_chart(Bx::ALL, &[0.45, 0.8, 0.6, 0.95])), kit::SHADE),
                 "Sheet.5!User.Chart<>1",

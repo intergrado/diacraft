@@ -19,7 +19,6 @@ const WITHIN: f64 = 1.0e-6;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Chosen {
     pub id: u32,
-    pub outer: Rect,
     pub inner: Rect,
 }
 
@@ -39,6 +38,11 @@ pub(crate) struct PageRooms {
 }
 
 impl PageRooms {
+    /// No container: what a snap inside a group reads, where no container of the page holds what is placed.
+    pub(super) fn none() -> PageRooms {
+        PageRooms { rooms: Rooms::default(), at: HashMap::new(), failed: false }
+    }
+
     pub(super) fn read(doc: &diacraft_doc::Document, page: u32) -> PageRooms {
         match read_rooms(doc, page) {
             Ok(rooms) => {
@@ -112,7 +116,7 @@ impl PageRooms {
                 best = Some((area, i));
             }
         }
-        let room = best.and_then(|(_, i)| self.rooms.list.get(i)).and_then(|r| r.inner.map(|inner| Chosen { id: r.id, outer: r.outer, inner }));
+        let room = best.and_then(|(_, i)| self.rooms.list.get(i)).and_then(|r| r.inner.map(|inner| Chosen { id: r.id, inner }));
         Choice { room, looked }
     }
 }

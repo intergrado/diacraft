@@ -126,12 +126,12 @@ fn vertical(lang: &str) -> (Pic, f64, f64) {
 #[test]
 fn a_japanese_underline_is_drawn_on_the_right_of_vertical_characters() {
     // The column's centre line is x 2. A character is a box of three quarters of its 0.5 em wide, standing from the centre line less half the em: x 1.75 to
-    // 2.125. The underline, 0.025 thick, has its inner edge at the cells' right edge, x 2.25, and runs the length of the two characters, y 3 down to 2.
+    // 2.125. The underline, 0.025 thick, is centred on the cells' right edge, x 2.25: x 2.2375 to 2.2625, and runs the length of the two characters, y 3 down to 2.
     let (pic, x0, x1) = vertical("ja-JP");
     assert!((x0 - 1.75).abs() < 0.03, "the characters start at {x0}");
-    assert!(x1 > 2.26 && x1 < 2.31, "the ink reaches {x1}, past the characters' own right edge, 2.125");
+    assert!(x1 > 2.26 && x1 < 2.29, "the ink reaches {x1}, past the characters' own right edge, 2.125");
     for y in [2.1, 2.5, 2.9] {
-        assert!(pic.is_dark(2.262, y), "underline at y {y}");
+        assert!(pic.is_dark(2.245, y), "underline at y {y}");
     }
     // Between the characters' ink and the underline the paper is clear.
     assert!(pic.is_white(2.2, 2.5));

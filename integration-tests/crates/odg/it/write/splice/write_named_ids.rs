@@ -251,7 +251,8 @@ fn a_group_of_the_file_that_a_formula_names_takes_its_id_in_its_entry() {
     }
 }
 
-/// A flat drawing keeps the `ID` on the shape's style; a group of one has no entry to keep it in and is refused in words that say why.
+/// A flat drawing keeps the `ID` on the shape's style. A group of one has no entry to keep it in: it is saved where the file gives it the number the drawing has for it, and where the save would move that
+/// number it is refused in words that say why.
 #[test]
 fn a_flat_drawing_keeps_the_id_of_a_shape_and_says_why_it_cannot_keep_a_groups() {
     let o = open_bytes(Flat::of(&drawing_of(3)).bytes());
@@ -261,16 +262,16 @@ fn a_flat_drawing_keeps_the_id_of_a_shape_and_says_why_it_cannot_keep_a_groups()
     let back = open_bytes(written.bytes);
     assert_eq!(resolves(&back.doc, "new"), "s2", "flat");
 
-    let page = format!("<draw:g draw:name=\"G\">{}{}</draw:g>", custom("a", "1cm"), custom("b", "6cm"));
+    let page = format!("{}<draw:g draw:name=\"G\">{}{}</draw:g>", custom("first", "15cm"), custom("a", "1cm"), custom("b", "6cm"));
     let mut o = open_bytes(Flat::of(&Drawing::a4().page(&page)).bytes());
-    let target = all(&o.doc).first().unwrap().id;
-    let id = o.index.next_id(0).unwrap();
-    let mut shape = rectangle(id, "new", (12.0, 8.0, 3.0, 2.0));
-    Arc::make_mut(&mut shape.sheet).cells.insert(CellName::new("Ref"), formula(&format!("Sheet.{target}!Width")));
-    push_shape(&mut o.doc, shape);
+    add(&mut o, "new", Some("G"));
+    let written = save(&o.doc, &o.bytes, &o.index).unwrap_or_else(|e| panic!("a group of a flat drawing that a formula names: {e}"));
+    assert_eq!(resolves(&open_bytes(written.bytes).doc, "new"), "G", "the group has its number still");
+
+    Arc::make_mut(o.doc.pages.get_mut(0).unwrap()).remove_shape(0).expect("the shape before the group");
     match save(&o.doc, &o.bytes, &o.index) {
         Err(WriteError::Unsupported(words)) => assert!(words.contains("group") && words.contains("flat"), "{words}"),
-        other => panic!("a group of a flat drawing that a formula names: {:?}", other.map(|w| w.edited)),
+        other => panic!("a group of a flat drawing that a formula names and whose number moves: {:?}", other.map(|w| w.edited)),
     }
 }
 

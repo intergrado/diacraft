@@ -5,20 +5,24 @@
 //! `operations.*` commands, which sends the engine's `shape.*` command for the shapes selected, on the page they were selected on
 //! (`selection_target`). Offset and Fit Curve take a number, from their dialogs (`dialogs/operations.rs`). The order of `ids` is the order the
 //! selection is kept in (project rule SHAPEOPS-PRIMARY). An entry is enabled only when the
-//! engine says the operation can run on the selection (`DiacraftApp::shape_op_verdict`). Nothing stays selected after any of the
-//! nine (SHAPEOPS-ORDER).
+//! engine says the operation can run on the selection (`DiacraftApp::shape_op_verdict`). The last shape an operation made is selected
+//! after it, and nothing else (project rule); Fit Curve leaves nothing selected.
 
 mod held;
 mod ops_state;
+mod remove_pictures;
 
 pub(crate) use ops_state::OpsState;
+pub(crate) use remove_pictures::RemovePictures;
 
 use held::Held;
 
 use diacraft_engine::Result;
 use diacraft_engine::draw::{Op, check_shape_ops};
+use diacraft_i18n::{reason, tn};
 use serde_json::json;
 
+use crate::answer::ids_of;
 use crate::app::DiacraftApp;
 use crate::features::format::SELECTION_ELSEWHERE;
 
@@ -75,27 +79,37 @@ impl DiacraftApp {
         let answer = self.execute("shape.update_alignment_box", &json!({"ids": ids, "page": page}))?;
         let left = answer["skipped"].as_array().map(Vec::as_slice).unwrap_or_default();
         if let Some(why) = left.first().and_then(|first| first["why"].as_str()) {
-            let more = if left.len() > 1 { format!(" ({} more shapes were left as they are)", left.len() - 1) } else { String::new() };
-            self.ui.change_note = Some(format!("{why}{more}"));
+            self.ui.change_note = Some(left_words(why, left.len() - 1));
         }
         Ok(())
     }
 
-    /// `operations.union` and the other six that take nothing: the engine's command on the shapes selected, in the order they are kept in, on the page they are selected on
-    /// (`selection_target` refuses a selection that is not of the page on view). Nothing is selected after it, nor after an Undo of it: the
-    /// selection is the window's.
-    pub(crate) fn run_shape_op(&mut self, op: Op) -> Result<()> {
-        self.run_shape_op_with(op, json!({}))
+    /// `operations.union` and the other six that take no number: the engine's command on the shapes selected, in the order they are kept in, on the page they are selected on
+    /// (`selection_target` refuses a selection that is not of the page on view). The last shape it made is selected after it, and an Undo of it selects
+    /// the shapes it was run on again, as an Undo of any step does. A person is asked first where it removes a picture ([`Self::remove_pictures_card`]), and a
+    /// program says `drop_pictures`.
+    pub(crate) fn run_shape_op(&mut self, op: Op, drop_pictures: bool) -> Result<()> {
+        self.run_shape_op_with(op, json!({}), drop_pictures)
     }
 
     /// [`DiacraftApp::run_shape_op`] with the parameters of Offset (`distance`) or of Fit Curve (`tolerance`, `flags`), in the cells' own units: added to the shapes and the page.
-    pub(crate) fn run_shape_op_with(&mut self, op: Op, args: serde_json::Value) -> Result<()> {
+    pub(crate) fn run_shape_op_with(&mut self, op: Op, args: serde_json::Value, drop_pictures: bool) -> Result<()> {
         let (page, ids) = self.selection_target(command_of(op))?;
+        if !drop_pictures && self.asks_about_pictures(op, page, &ids) {
+            return Ok(());
+        }
         let mut params = args;
         params["ids"] = json!(ids);
         params["page"] = json!(page);
-        self.execute(op.id(), &params)?;
-        self.select(&[]);
+        if drop_pictures {
+            params["drop_pictures"] = json!(true);
+        }
+        let answer = self.execute(op.id(), &params)?;
+        let last = if op == Op::FitCurve { None } else { ids_of(&answer, "ids").pop() };
+        self.select(last.as_slice());
+        if let Some(gone) = answer["without_path"].as_u64().filter(|gone| *gone > 0) {
+            self.ui.change_note = Some(tn!(gone, "{n} shape without a path went with the group", "{n} shapes without a path went with the group"));
+        }
         Ok(())
     }
 }
@@ -122,6 +136,16 @@ pub(crate) const fn dialog_of(op: Op) -> Option<&'static str> {
         Op::FitCurve => Some("operations.fitCurveDialog"),
         Op::Union | Op::Combine | Op::Fragment | Op::Intersect | Op::Subtract | Op::Join | Op::Trim => None,
     }
+}
+
+/// What the status bar says when the engine left shapes as they were: why the first was, in the display language, and how many more.
+fn left_words(why: &str, more: usize) -> String {
+    let why = reason(why);
+    if more == 0 {
+        return why.into_owned();
+    }
+    let more = u64::try_from(more).unwrap_or(u64::MAX);
+    tn!(more, "{why} ({n} more shape was left as it is)", "{why} ({n} more shapes were left as they are)").replace("{why}", &why)
 }
 
 /// The operation whose verdict says whether the window command `id` can run: the command that runs it, or the one that opens its dialog (a dialog opens when the operation

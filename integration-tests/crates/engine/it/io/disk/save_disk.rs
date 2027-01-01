@@ -6,11 +6,15 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, SystemTime};
 
+use diacraft_engine::file::seams::bytes_compared;
 use diacraft_engine::{EngineError, Session};
 use diacraft_testkit::package::{PageSpec, VsdxBuilder, shape};
 use serde_json::json;
 
 use crate::{blank_session, run, snapshot};
+
+/// A drawing's own file of each kind: what Open takes as the drawing's own file, and what a Save As makes it.
+const OWN_FILES: [&str; 5] = ["plan.vsdx", "plan.odg", "plan.diacraft", "plan.drawio", "plan.excalidraw"];
 
 /// A scratch folder under `TMPDIR`, removed on drop.
 struct Dir(PathBuf);
@@ -201,4 +205,137 @@ fn a_file_changed_on_the_disk_is_noticed_through_a_link_too() {
     std::fs::write(&real, drawing("Changed")).unwrap();
     changed_on_disk(&s.execute("file.save", &json!({})).unwrap_err());
     run(&mut s, "file.save", json!({"force": true}));
+}
+
+// ---- the same size and time ------------------------------------------------------------------------------------------------------------
+
+/// A session whose drawing's own file is `name` in `dir`, with an edit that is not saved: a `.vsdx` opened from the file the test wrote, an `.odg` or a `.diacraft` file saved from it and opened, and a draw.io file or
+/// a scene that a Save As made the drawing's own.
+fn edited_with_its_own_file(dir: &Dir, name: &str) -> (Session, String) {
+    let (mut s, vsdx) = opened_and_edited(dir);
+    if name.ends_with(".vsdx") {
+        return (s, vsdx);
+    }
+    let path = dir.path(name);
+    run(&mut s, "file.save_as", json!({"path": path}));
+    if name.ends_with(".odg") || name.ends_with(".diacraft") {
+        s = Session::isolated();
+        run(&mut s, "file.open", json!({"path": path}));
+    }
+    run(&mut s, "page.add", json!({}));
+    (s, path)
+}
+
+/// Another program writes the file again, with other bytes and as many of them, and sets the old time back, as a copy or sync program does. → what it wrote.
+fn rewritten_keeping_size_and_time(path: &str) -> Vec<u8> {
+    let before = std::fs::metadata(path).unwrap();
+    let mut bytes = std::fs::read(path).unwrap();
+    let middle = bytes.len() / 2;
+    bytes[middle] ^= 1;
+    std::fs::write(path, &bytes).unwrap();
+    std::fs::OpenOptions::new().write(true).open(path).unwrap().set_modified(before.modified().unwrap()).unwrap();
+    let after = std::fs::metadata(path).unwrap();
+    assert_eq!((after.len(), after.modified().unwrap()), (before.len(), before.modified().unwrap()), "the size and time are as they were");
+    bytes
+}
+
+#[test]
+fn a_file_changed_with_the_same_size_and_time_is_not_replaced_without_force() {
+    for name in OWN_FILES {
+        let dir = Dir::new();
+        let (mut s, path) = edited_with_its_own_file(&dir, name);
+        let theirs = rewritten_keeping_size_and_time(&path);
+        let before = snapshot(&s);
+        for command in ["file.save", "file.save_as"] {
+            let params = if command == "file.save" { json!({}) } else { json!({"path": path}) };
+            let error = s.execute(command, &params).expect_err(name);
+            let msg = changed_on_disk(&error);
+            assert!(msg.contains("changed by something else") && msg.contains("force"), "{name} {command}: {msg}");
+            assert_eq!(snapshot(&s), before, "{name} {command}: the drawing is as it was");
+            assert_eq!(std::fs::read(&path).unwrap(), theirs, "{name} {command}: the file is untouched");
+        }
+        run(&mut s, "file.save", json!({"force": true}));
+        assert_ne!(std::fs::read(&path).unwrap(), theirs, "{name}: `force` replaces it");
+    }
+}
+
+#[test]
+fn a_change_that_keeps_the_size_and_time_is_seen_after_a_save_in_the_session() {
+    for name in OWN_FILES {
+        let dir = Dir::new();
+        let (mut s, path) = edited_with_its_own_file(&dir, name);
+        run(&mut s, "file.save", json!({}));
+        run(&mut s, "page.add", json!({}));
+        let theirs = rewritten_keeping_size_and_time(&path);
+        changed_on_disk(&s.execute("file.save", &json!({})).expect_err(name));
+        assert_eq!(std::fs::read(&path).unwrap(), theirs, "{name}: the file is untouched");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_change_that_keeps_the_size_and_time_is_seen_through_a_link_too() {
+    use std::os::unix::fs::symlink;
+    let dir = Dir::new();
+    let (real, link) = (dir.path("real.vsdx"), dir.path("link.vsdx"));
+    std::fs::write(&real, drawing("Real")).unwrap();
+    symlink(&real, &link).unwrap();
+    let mut s = Session::isolated();
+    run(&mut s, "file.open", json!({"path": link}));
+    run(&mut s, "page.add", json!({}));
+    let theirs = rewritten_keeping_size_and_time(&real);
+    changed_on_disk(&s.execute("file.save", &json!({})).unwrap_err());
+    assert_eq!(std::fs::read(&real).unwrap(), theirs, "the file is untouched");
+    assert!(std::fs::symlink_metadata(&link).unwrap().file_type().is_symlink());
+    run(&mut s, "file.save", json!({"force": true}));
+}
+
+#[test]
+fn a_file_that_is_as_it_was_is_read_once_to_compare_it_and_saved() {
+    for name in OWN_FILES {
+        let dir = Dir::new();
+        let (mut s, path) = edited_with_its_own_file(&dir, name);
+        // The second save compares with what the first one wrote.
+        for save in 1..=2 {
+            let length = std::fs::metadata(&path).unwrap().len();
+            let before = bytes_compared();
+            run(&mut s, "file.save", json!({}));
+            assert_eq!(bytes_compared() - before, length, "{name}, save {save}: the file is read once, whole");
+            run(&mut s, "page.add", json!({}));
+        }
+    }
+}
+
+#[test]
+fn nothing_is_read_to_compare_when_the_time_differs_with_force_or_for_another_file() {
+    let dir = Dir::new();
+    let (mut s, path) = opened_and_edited(&dir);
+    let before = bytes_compared();
+    std::fs::OpenOptions::new().write(true).open(&path).unwrap().set_modified(SystemTime::now() + Duration::from_secs(3600)).unwrap();
+    changed_on_disk(&s.execute("file.save", &json!({})).unwrap_err());
+    run(&mut s, "file.save", json!({"force": true}));
+    run(&mut s, "page.add", json!({}));
+    run(&mut s, "file.save_as", json!({"path": dir.path("another.vsdx")}));
+    assert_eq!(bytes_compared(), before);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_file_that_cannot_be_read_now_is_judged_by_its_size_and_time() {
+    use std::os::unix::fs::PermissionsExt;
+    for name in ["plan.vsdx", "plan.drawio"] {
+        let dir = Dir::new();
+        let (mut s, path) = edited_with_its_own_file(&dir, name);
+        let theirs = rewritten_keeping_size_and_time(&path);
+        // Written and not read: the look fails, and the write does not.
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o200)).unwrap();
+        if std::fs::File::open(&path).is_ok() {
+            return; // A user who reads every file (root) makes none unreadable.
+        }
+        let before = bytes_compared();
+        run(&mut s, "file.save", json!({}));
+        assert_eq!(bytes_compared(), before, "{name}: nothing was read");
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+        assert_ne!(std::fs::read(&path).unwrap(), theirs, "{name}: the size and time decide, and the save is made");
+    }
 }

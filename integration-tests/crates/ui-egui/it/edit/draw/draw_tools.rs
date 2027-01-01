@@ -355,7 +355,7 @@ fn a_click_draws_nothing_and_a_drag_in_progress_is_shown_before_it_is_sent() {
     assert_eq!(shape_ids(&w).len(), 1);
 }
 
-/// Shift makes the Rectangle a square and the Ellipse a circle, and holds the Line and the Arc to a step of 45 degrees (the end is the pointer's, not the grid's).
+/// Shift makes the Rectangle a square and the Ellipse a circle, and holds the Line to a step of 45 degrees (the end is the pointer's, not the grid's).
 #[test]
 fn shift_makes_a_square_a_circle_and_holds_a_line_to_a_step_of_45_degrees() {
     let mut w = edit_window([1280.0, 900.0]);
@@ -422,37 +422,130 @@ fn a_segment_let_go_over_the_first_vertex_closes_the_path_and_it_takes_the_fill(
     assert_eq!(no_fill(&w, id), 0.0, "a closed shape is filled");
 }
 
-/// Arc draws a curved segment: a move and an ArcTo.
+/// An open path of three segments through (4, 3), (6, 3), (6, 4) and (4, 4), selected, with its first vertex at (4, 3).
+fn three_segment_path(w: &mut Window) -> u32 {
+    let answer = w.state_mut().execute("shape.draw", &json!({"page": 1, "tool": "line", "points": [[4, 3], [6, 3]]})).unwrap();
+    let id = u32::try_from(answer["id"].as_u64().unwrap()).unwrap();
+    w.state_mut().execute("shape.draw", &json!({"page": 1, "tool": "line", "points": [[6, 3], [6, 4]], "continue": id})).unwrap();
+    w.state_mut().execute("shape.draw", &json!({"page": 1, "tool": "line", "points": [[6, 4], [4, 4]], "continue": id})).unwrap();
+    w.state_mut().select(&[id]);
+    w.rest();
+    id
+}
+
+/// With Line, Arc and Freeform on, a stroke from the first vertex of an open path goes on before the path as one shape.
+#[test]
+fn line_arc_and_freeform_go_on_from_the_first_vertex_of_a_path() {
+    for name in ["tool.line", "tool.arc", "tool.freeform"] {
+        let mut w = edit_window([1280.0, 900.0]);
+        let id = three_segment_path(&mut w);
+        run_command(&mut w, name, json!({}));
+        w.rest();
+        drag_with(&mut w, (4.0, 3.0), (2.5, 2.0), Modifiers::NONE);
+        assert_eq!(shape_ids(&w), vec![id], "{name}: still one shape");
+        assert_eq!(kinds(&w, id).len(), 5, "{name}: one segment more: {:?}", kinds(&w, id));
+    }
+}
+
+/// A stroke from the first vertex of an open path that is let go over its other end closes the path and it takes the fill.
+#[test]
+fn line_arc_and_freeform_close_a_path_with_a_stroke_from_its_first_vertex() {
+    for name in ["tool.line", "tool.arc", "tool.freeform"] {
+        let mut w = edit_window([1280.0, 900.0]);
+        let id = three_segment_path(&mut w);
+        run_command(&mut w, name, json!({}));
+        w.rest();
+        drag_with(&mut w, (4.0, 3.0), (4.03, 4.03), Modifiers::NONE);
+        assert_eq!(shape_ids(&w), vec![id], "{name}: still one shape");
+        assert_eq!(kinds(&w, id).len(), 5, "{name}: one segment more: {:?}", kinds(&w, id));
+        assert_eq!(no_fill(&w, id), 0.0, "{name}: a closed path takes the fill");
+    }
+}
+
+/// Arc draws a curved segment, a move and an EllipticalArcTo: a quarter of the ellipse of the drag's two sides (a level drag has no curve).
 #[test]
 fn a_drag_with_the_arc_tool_draws_an_arc() {
     let mut w = edit_window([1280.0, 900.0]);
     run_command(&mut w, "tool.arc", json!({}));
-    drag_with(&mut w, (2.0, 3.0), (6.0, 3.0), Modifiers::NONE);
+    drag_with(&mut w, (2.0, 3.0), (6.0, 5.0), Modifiers::NONE);
     let id = shape_ids(&w)[0];
-    assert_eq!(kinds(&w, id), ["MoveTo", "ArcTo"]);
+    assert_eq!(kinds(&w, id), ["MoveTo", "EllipticalArcTo"]);
     let (_, _, width, height) = frame_of(&w, id);
-    assert!(near(width, 4.0) && height > 0.5 && height < 1.0, "{width} x {height}");
+    assert!(near(width, 20.0_f64.sqrt()) && height > 0.5 && height < 1.0, "{width} x {height}");
 }
 
 // ---- the tools that read the stroke -------------------------------------------------------------------------------------------------------
 
-/// Pencil: a stroke of a straight run and then a corner is lines, and a stroke round part of a circle is an arc.
+/// Pencil: one stroke is one segment, an arc through the corner it turns or round the part of a circle it follows.
 #[test]
-fn the_pencil_makes_lines_and_arcs_from_the_stroke() {
+fn the_pencil_makes_one_segment_from_each_stroke() {
     let mut w = edit_window([1600.0, 900.0]);
     run_command(&mut w, "tool.pencil", json!({}));
     let mut corner = along((2.0, 2.0), (5.0, 2.0), 20);
     corner.extend(along((5.0, 2.0), (5.0, 4.0), 12).into_iter().skip(1));
     stroke(&mut w, &corner, Modifiers::NONE);
     let id = shape_ids(&w)[0];
-    assert_eq!(kinds(&w, id), ["MoveTo", "LineTo", "LineTo"], "two lines");
+    assert_eq!(kinds(&w, id), ["MoveTo", "LineTo"], "a corner is a straight line");
     // A quarter of a circle of radius 2.5.
     let arc: Vec<(f64, f64)> =
         (0..=24).map(|i| (7.0 + 2.5 * (f64::from(i) * 3.75).to_radians().cos(), 3.0 + 2.5 * (f64::from(i) * 3.75).to_radians().sin())).collect();
     stroke(&mut w, &arc, Modifiers::NONE);
     let second = shape_ids(&w)[1];
-    assert_eq!(kinds(&w, second), ["MoveTo", "ArcTo"], "an arc");
+    assert_eq!(kinds(&w, second), ["MoveTo", "EllipticalArcTo"], "an arc");
     assert!(w.state().window_state()["drawing"].is_null());
+}
+
+/// A click with the Pencil selects the shape under the pointer, shows its points, clears the selection on empty paper, and takes no undo step.
+#[test]
+fn a_click_with_the_pencil_selects_the_shape_under_it_and_draws_nothing() {
+    let mut w = edit_window([1280.0, 900.0]);
+    run_command(&mut w, "tool.rectangle", json!({}));
+    drag_with(&mut w, (2.0, 2.0), (5.0, 3.0), Modifiers::NONE);
+    let id = shape_ids(&w)[0];
+    run_command(&mut w, "tool.pencil", json!({}));
+    w.state_mut().select(&[]);
+    w.rest();
+    let steps = w.state().session().history().map_or(0, |h| h.undo_len());
+    let on_shape = at(&w, 3.5, 2.5);
+    crate::support::click(&mut w, on_shape);
+    w.rest();
+    assert_eq!(w.state().selection(), [id].as_slice(), "the shape under the pointer is selected");
+    assert_eq!(w.state().window_state()["points"]["shape"], json!(id), "and its points show");
+    assert_eq!(w.state().session().history().map_or(0, |h| h.undo_len()), steps, "no undo step for a click");
+    let empty = at(&w, 8.0, 6.0);
+    crate::support::click(&mut w, empty);
+    w.rest();
+    assert!(w.state().selection().is_empty(), "a click on empty paper clears the selection");
+    assert_eq!(w.state().window_state()["points"], Value::Null, "and its points go");
+    assert_eq!(w.state().session().history().map_or(0, |h| h.undo_len()), steps, "no undo step for either click");
+    let before = shape_ids(&w).len();
+    drag_with(&mut w, (8.0, 6.0), (9.0, 6.5), Modifiers::NONE);
+    assert_eq!(shape_ids(&w).len(), before + 1, "a drag from the same place draws a stroke");
+    assert_eq!(w.state().ui_panics(), 0);
+}
+
+/// A click with the Pencil on a member of the selected group selects the member, whose points then show.
+#[test]
+fn a_click_with_the_pencil_on_a_member_of_a_selected_group_selects_the_member() {
+    let mut w = edit_window([1280.0, 900.0]);
+    let first = {
+        let answer = w.state_mut().execute("shape.draw", &json!({"page": 1, "tool": "rectangle", "points": [[2, 2], [4, 3]]})).unwrap();
+        u32::try_from(answer["id"].as_u64().unwrap()).unwrap()
+    };
+    let second = {
+        let answer = w.state_mut().execute("shape.draw", &json!({"page": 1, "tool": "rectangle", "points": [[6, 2], [8, 3]]})).unwrap();
+        u32::try_from(answer["id"].as_u64().unwrap()).unwrap()
+    };
+    let group = u32::try_from(w.state_mut().execute("shape.group", &json!({"ids": [first, second]})).unwrap()["id"].as_u64().unwrap()).unwrap();
+    w.state_mut().select(&[group]);
+    run_command(&mut w, "tool.pencil", json!({}));
+    w.rest();
+    let member = at(&w, 3.0, 2.5);
+    crate::support::click(&mut w, member);
+    w.rest();
+    assert_eq!(w.state().selection(), [first].as_slice(), "the member under the pointer is selected");
+    assert_eq!(w.state().window_state()["points"]["shape"], json!(first), "and its points show");
+    assert_eq!(w.state().ui_panics(), 0);
 }
 
 /// Freeform: a wavy stroke is one smooth curve, a NURBS row; its smoothing is a window setting on the 0 to 10 scale, refused in words when it is out of range.
@@ -772,16 +865,16 @@ fn the_arc_the_pencil_and_the_freeform_tool_glue_an_end_as_the_line_tool_does() 
 }
 
 #[test]
-fn a_pencil_stroke_of_two_segments_from_a_connection_point_is_not_glued() {
+fn a_pencil_stroke_round_a_corner_from_a_connection_point_is_one_line_glued_there() {
     let mut w = edit_window([1600.0, 900.0]);
-    let (_, (_, right), _) = rectangle_with_points(&mut w);
+    let (rectangle, (_, right), _) = rectangle_with_points(&mut w);
     run_command(&mut w, "tool.pencil", json!({}));
     let corner = (right.0 + 1.5, right.1);
     let mut bent = along(right, corner, 15);
     bent.extend(along(corner, (corner.0, corner.1 + 1.5), 15).into_iter().skip(1));
     let id = drawn(&mut w, &bent, Modifiers::NONE);
-    assert_eq!(kinds(&w, id).len(), 3, "a shape with a box: {:?}", kinds(&w, id));
-    assert!(glued(&w, id).is_empty());
+    assert_eq!(kinds(&w, id), ["MoveTo", "LineTo"]);
+    assert_eq!(glued(&w, id), [begin_of(rectangle)]);
 }
 
 #[test]
@@ -819,9 +912,9 @@ fn the_freeform_smoothing_still_takes_the_old_percent_and_refuses_both() {
     assert!(e.to_string().contains("from 0 to 100"), "{e}");
 }
 
-/// A stroke of the Pencil that comes back to where it began closes: the shape is filled.
+/// A stroke of the Pencil that comes back to where it began makes no shape, takes no step and says why.
 #[test]
-fn a_pencil_stroke_that_comes_back_to_its_start_is_closed_and_takes_the_fill() {
+fn a_pencil_stroke_that_comes_back_to_its_start_makes_no_shape_and_says_why() {
     let mut w = edit_window([1600.0, 900.0]);
     run_command(&mut w, "tool.pencil", json!({}));
     let mut ring: Vec<(f64, f64)> =
@@ -830,9 +923,11 @@ fn a_pencil_stroke_that_comes_back_to_its_start_is_closed_and_takes_the_fill() {
     if let Some(last) = ring.last_mut() {
         *last = (7.02, 4.02);
     }
+    let steps = w.state().session().history().map_or(0, |h| h.undo_len());
     stroke(&mut w, &ring, Modifiers::NONE);
-    let id = shape_ids(&w)[0];
-    assert_eq!(no_fill(&w, id), 0.0, "closed and filled");
+    assert!(shape_ids(&w).is_empty(), "nothing is made");
+    assert_eq!(w.state().session().history().map_or(0, |h| h.undo_len()), steps, "and no step is taken");
+    assert!(w.state().notice().is_some_and(|n| n.contains("makes no shape")), "{:?}", w.state().notice());
 }
 
 // ---- the Draw tab ---------------------------------------------------------------------------------------------------------------------------
@@ -886,9 +981,9 @@ fn the_snap_switch_decides_whether_a_drawing_tool_lands_on_the_grid() {
     let (x, y, width, _) = frame_of(&w, ellipse);
     assert!(near(x, 2.04) && near(y, 6.03) && near(x + width, 4.02), "an Ellipse with Snap off is not on the grid: {x} {y} {width}");
     run_command(&mut w, "snap.set", json!({"snap": true}));
-    drag_with(&mut w, (6.04, 6.03), (8.02, 7.97), Modifiers::NONE);
+    drag_with(&mut w, (6.04, 6.03), (9.02, 7.97), Modifiers::NONE);
     let again = shape_ids(&w)[3];
     let (x, y, width, height) = frame_of(&w, again);
-    assert!(near(x, 6.0) && near(y, 6.0) && near(width, 2.0) && near(height, 2.0), "Snap on again: on the grid, {x} {y} {width} {height}");
+    assert!(near(x, 6.0) && near(y, 6.0) && near(width, 3.0) && near(height, 2.0), "Snap on again: on the grid, {x} {y} {width} {height}");
     assert_eq!(w.state().ui_panics(), 0);
 }

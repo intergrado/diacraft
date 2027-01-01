@@ -246,11 +246,11 @@ fn a_target_with_no_connection_points_is_glued_to_the_whole_shape_and_the_end_is
     // The report's edit: a connector from a plain box (no `Connection` rows, its own or its master's) to a shape that has points.
     let dir = Dir::new();
     let mut s = opened(&dir);
-    let made = run(&mut s, "connector.add", json!({"page": 1, "from": {"id": 1}, "to": {"id": 3}}));
+    let made = run(&mut s, "connector.add", json!({"page": 1, "from": {"id": 1}, "to": {"id": 3, "point": 3}}));
     let c = id_of(&made);
     assert_eq!(made["begin"], json!({"id": 1, "point": null}), "{made}");
     assert_eq!(made["end"]["id"], 3, "{made}");
-    assert!(made["end"]["point"].is_u64(), "the shape that has points is glued at one: {made}");
+    assert!(made["end"]["point"].is_u64(), "the shape that has points is glued at the one named: {made}");
     let d = doc(&s);
     let rows = glue_rows(d, c);
     assert_eq!(rows.len(), 2, "{rows:?}");
@@ -291,7 +291,7 @@ fn a_named_point_of_a_shape_with_none_is_refused_in_words_and_nothing_is_added()
     let dir = Dir::new();
     let mut s = opened(&dir);
     let before = doc(&s).clone();
-    let e = s.execute("connector.add", &json!({"page": 1, "from": {"id": 1, "point": 0}, "to": {"id": 3}})).unwrap_err().to_string();
+    let e = s.execute("connector.add", &json!({"page": 1, "from": {"id": 1, "point": 0}, "to": {"id": 3, "point": 3}})).unwrap_err().to_string();
     assert!(e.contains("shape 1 has no connection point 0"), "{e}");
     assert_eq!(*doc(&s), before);
 }
@@ -351,7 +351,7 @@ fn a_connector_made_is_where_the_next_change_to_its_shapes_leaves_it() {
 fn the_end_follows_its_shape_when_the_shape_moves_and_stays_on_its_box() {
     let dir = Dir::new();
     let mut s = opened(&dir);
-    let c = id_of(&run(&mut s, "connector.add", json!({"page": 1, "from": {"id": 1}, "to": {"id": 3}})));
+    let c = id_of(&run(&mut s, "connector.add", json!({"page": 1, "from": {"id": 1}, "to": {"id": 3, "point": 3}})));
     let before = end_at(doc(&s), c, true);
     run(&mut s, "shape.move", json!({"ids": [1], "dx": 0.5, "dy": 3.0}));
     let d = doc(&s);
@@ -459,7 +459,7 @@ fn a_shape_with_an_empty_connection_section_is_glued_to_as_a_whole() {
     let dir = Dir::new();
     let mut s = opened(&dir);
     assert!(diacraft_engine::draw::connection_points(doc(&s), 1, 4).is_empty());
-    let made = run(&mut s, "connector.add", json!({"page": 1, "from": {"id": 4}, "to": {"id": 3}}));
+    let made = run(&mut s, "connector.add", json!({"page": 1, "from": {"id": 4}, "to": {"id": 3, "point": 3}}));
     assert_eq!(made["begin"], json!({"id": 4, "point": null}), "{made}");
     let d = doc(&s);
     assert!(on_outline(end_at(d, id_of(&made), true), box_of(d, 4)));
@@ -470,7 +470,7 @@ fn a_shape_with_an_empty_connection_section_is_glued_to_as_a_whole() {
 fn a_shape_of_no_size_is_glued_to_at_its_place_and_nothing_goes_wrong_when_it_moves() {
     let dir = Dir::new();
     let mut s = opened(&dir);
-    let made = run(&mut s, "connector.add", json!({"page": 1, "from": {"id": 5}, "to": {"id": 3}}));
+    let made = run(&mut s, "connector.add", json!({"page": 1, "from": {"id": 5}, "to": {"id": 3, "point": 3}}));
     let c = id_of(&made);
     assert_eq!(made["begin"], json!({"id": 5, "point": null}), "{made}");
     let d = doc(&s);
@@ -494,7 +494,7 @@ fn a_group_with_no_points_is_glued_to_as_a_whole_and_the_end_follows_the_group()
     let mut s = opened(&dir);
     let group = id_of(&run(&mut s, "shape.group", json!({"ids": [1, 2]})));
     assert!(diacraft_engine::draw::connection_points(doc(&s), 1, group).is_empty(), "a group made here has no connection point");
-    let made = run(&mut s, "connector.add", json!({"page": 1, "from": {"id": group}, "to": {"id": 3}}));
+    let made = run(&mut s, "connector.add", json!({"page": 1, "from": {"id": group}, "to": {"id": 3, "point": 3}}));
     let c = id_of(&made);
     assert_eq!(made["begin"], json!({"id": group, "point": null}), "{made}");
     let d = doc(&s);
@@ -567,7 +567,7 @@ fn the_glue_comes_back_from_a_save_in_each_format_and_from_a_save_into_the_file_
     for ext in ["diacraft", "vsdx", "odg", "in"] {
         let dir = Dir::new();
         let mut s = opened(&dir);
-        let made = run(&mut s, "connector.add", json!({"page": 1, "from": {"id": 1}, "to": {"id": 3}}));
+        let made = run(&mut s, "connector.add", json!({"page": 1, "from": {"id": 1}, "to": {"id": 3, "point": 3}}));
         let c = id_of(&made);
         let (box_1, box_3) = (box_of(doc(&s), 1), box_of(doc(&s), 3));
         let begin = end_at(doc(&s), c, true);
@@ -610,11 +610,11 @@ fn a_shape_with_no_points_on_a_layer_that_allows_no_glue_is_refused_in_words_lik
     run(&mut s, "layer.add", json!({"name": "Bare", "glue": false}));
     run(&mut s, "layer.assign", json!({"ids": [1], "layers": ["Bare"]}));
     let before = doc(&s).clone();
-    let e = s.execute("connector.add", &json!({"page": 1, "from": {"id": 1}, "to": {"id": 3}})).unwrap_err().to_string();
+    let e = s.execute("connector.add", &json!({"page": 1, "from": {"id": 1}, "to": {"id": 3, "point": 3}})).unwrap_err().to_string();
     assert!(e.contains("shape 1 ") && e.contains("Glue box is off"), "{e}");
     assert_eq!(*doc(&s), before, "a refusal changes nothing");
     // A shape of no layer is glued to, and the end cannot then be moved to the one on the layer.
-    let c = id_of(&run(&mut s, "connector.add", json!({"page": 1, "from": {"id": 2}, "to": {"id": 3}})));
+    let c = id_of(&run(&mut s, "connector.add", json!({"page": 1, "from": {"id": 2}, "to": {"id": 3, "point": 3}})));
     let e = s.execute("connector.reconnect", &json!({"id": c, "end": "begin", "target": {"id": 1}})).unwrap_err().to_string();
     assert!(e.contains("shape 1 ") && e.contains("Glue box is off"), "{e}");
     assert_eq!(check_session(&s), Ok(()));
@@ -628,8 +628,8 @@ fn rectangles(x: f64, bare_a: bool) -> (Session, u32, u32) {
     let [a, b] = [2.25, x].map(|x| id_of(&run(&mut s, "shape.drop", json!({"master": "rectangle", "page": 1, "x": x, "y": 6.5}))));
     run(&mut s, "sheet.set_cell", json!({"id": a, "page": 1, "cell": "Width", "formula": "2 in"}));
     for id in [a, b].into_iter().filter(|id| bare_a || *id == b) {
-        for row in 1..=5 {
-            run(&mut s, "sheet.delete_row", json!({"id": id, "page": 1, "section": "Connection", "row": row}));
+        for _ in 0..5 {
+            run(&mut s, "sheet.delete_row", json!({"id": id, "page": 1, "section": "Connection", "row": 1}));
         }
     }
     (s, a, b)
@@ -660,12 +660,12 @@ fn a_connector_from_a_point_to_the_whole_of_a_shape_close_by_ends_on_the_side_th
     }
 }
 
-/// A connector from a free place above a shape to the whole of it ends at the point of the shape's box nearest the place, not at the middle of the side.
+/// A connector from a free place above a shape to the whole of it ends at the middle of the side toward the place, with its bend at the place.
 #[test]
-fn a_connector_from_a_free_place_to_the_whole_of_a_shape_ends_nearest_the_place() {
+fn a_connector_from_a_free_place_to_the_whole_of_a_shape_ends_at_the_middle_of_the_side_toward_the_place() {
     let (mut s, _, b) = rectangles(4.25, false);
     let c = id_of(&run(&mut s, "connector.add", json!({"from": {"x": 3.75, "y": 7.5}, "to": {"id": b}})));
-    assert_ends("made", &s, c, (3.75, 7.5), (3.75, 7.0));
+    assert_ends("made", &s, c, (3.75, 7.5), (4.25, 7.0));
     assert_eq!(check_session(&s), Ok(()));
 }
 
@@ -699,8 +699,9 @@ fn drawn_shape(master: &str) -> (Session, u32, u32) {
     (s, a, shape)
 }
 
-/// A connector DiaCraft makes from a point, or from a free place, to the whole of an ellipse, a triangle or a diamond that has no connection point ends on the outline the shape draws, at
-/// the place of it nearest the begin, and not at a corner of its box where nothing is drawn; it stays on the outline when the shape moves.
+/// A connector DiaCraft makes from a point to the whole of an ellipse, a triangle or a diamond that has no connection point ends on the outline the shape draws, at the place of it nearest the
+/// begin, and one from a free place at the middle of the height of the side toward the place: not at a corner of its box, or a place on it, where
+/// nothing is drawn. It stays on the outline when the shape moves.
 #[test]
 fn a_connector_to_the_whole_of_an_ellipse_a_triangle_or_a_diamond_ends_on_the_outline_it_draws() {
     let mut wrong = Vec::new();
@@ -721,7 +722,11 @@ fn a_connector_to_the_whole_of_an_ellipse_a_triangle_or_a_diamond_ends_on_the_ou
                 }
                 let (begin, end, outline) = (end_at(doc(&s), c, true), end_at(doc(&s), c, false), box_of(doc(&s), shape));
                 let (off, least) = (drawn.off(outline, end), drawn.off(outline, begin));
-                if off > ON_THE_OUTLINE || distance(begin, end) > least + ON_THE_OUTLINE {
+                let (lo, hi) = outline;
+                let middle = ((lo.0 + hi.0) / 2.0, (lo.1 + hi.1) / 2.0);
+                let is_placed =
+                    if from_a_point { distance(begin, end) <= least + ON_THE_OUTLINE } else { end.0 < middle.0 && (end.1 - middle.1).abs() < 1.0e-6 };
+                if off > ON_THE_OUTLINE || !is_placed {
                     wrong.push(format!(
                         "{master}, from a point {from_a_point}, moved {moved}: the end {end:?} is {off:.4} off the outline and {:.4} from the begin {begin:?}, which the outline is {least:.4} from",
                         distance(begin, end)
@@ -731,12 +736,13 @@ fn a_connector_to_the_whole_of_an_ellipse_a_triangle_or_a_diamond_ends_on_the_ou
             assert_eq!(check_session(&s), Ok(()), "{master}");
         }
     }
-    assert!(wrong.is_empty(), "each end is on the outline, nearest the begin:\n{}", wrong.join("\n"));
+    assert!(wrong.is_empty(), "each end is on the outline, nearest a point and at the middle of the side toward a free place:\n{}", wrong.join("\n"));
 }
 
-/// A straight connector between the wholes of two ellipses that have no connection point has each end on its ellipse, at the place nearest the middle of the other (the pair).
+/// A straight connector between the wholes of two ellipses that have no connection point runs along the line between their middles, each end where that line leaves its ellipse
+/// (centre to centre).
 #[test]
-fn a_straight_connector_between_the_wholes_of_two_ellipses_has_each_end_on_its_own_nearest_the_other() {
+fn a_straight_connector_between_the_wholes_of_two_ellipses_runs_between_their_middles_from_outline_to_outline() {
     let (mut s, _, first) = drawn_shape("ellipse");
     let second = id_of(&run(&mut s, "shape.drop", json!({"master": "ellipse", "page": 1, "x": 2.5, "y": 8.0})));
     run(&mut s, "sheet.delete_section", json!({"id": second, "section": "Connections"}));
@@ -747,12 +753,11 @@ fn a_straight_connector_between_the_wholes_of_two_ellipses_has_each_end_on_its_o
     let (boxes, middle) = ([box_of(doc(&s), second), box_of(doc(&s), first)], |(lo, hi): (P, P)| ((lo.0 + hi.0) / 2.0, (lo.1 + hi.1) / 2.0));
     let mut wrong = Vec::new();
     for (name, at, own, other) in [("begin", begin, boxes[0], boxes[1]), ("end", end, boxes[1], boxes[0])] {
-        let (off, nearest) = (Drawn::Ellipse.off(own, at), Drawn::Ellipse.off(own, middle(other)));
-        if off > ON_THE_OUTLINE || distance(at, middle(other)) > nearest + ON_THE_OUTLINE {
-            wrong.push(format!(
-                "the {name} {at:?} is {off:.4} off its ellipse and {:.4} from the middle of the other, which its ellipse is {nearest:.4} from",
-                distance(at, middle(other))
-            ));
+        let (from, to) = (middle(own), middle(other));
+        let (way, out) = ((to.0 - from.0, to.1 - from.1), (at.0 - from.0, at.1 - from.1));
+        let (off, beside) = (Drawn::Ellipse.off(own, at), (way.0 * out.1 - way.1 * out.0) / way.0.hypot(way.1));
+        if off > ON_THE_OUTLINE || beside.abs() > 1.0e-6 || way.0 * out.0 + way.1 * out.1 <= 0.0 {
+            wrong.push(format!("the {name} {at:?} is {off:.4} off its ellipse and {beside:.4} beside the way from {from:?} to {to:?}"));
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));

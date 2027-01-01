@@ -123,7 +123,7 @@ fn a_connector_on_crossover_is_routed_again_when_a_leg_would_pass_through_a_shap
     let (mut s, _, b, c) = level_pair();
     run(&mut s, "connector.edit_path", json!({"id": c, "leg": 0, "to": 3.0}));
     assert_eq!(cell(doc(&s), c, "ConFixedCode"), Some(3.0));
-    assert_route(&route(doc(&s), c), &[(3.75, 4.0), (4.0, 4.0), (4.0, 3.0), (8.0, 3.0), (8.0, 4.0), (8.25, 4.0)]);
+    assert_route(&route(doc(&s), c), &[(3.75, 4.0), (3.9375, 4.0), (3.9375, 3.0), (8.0625, 3.0), (8.0625, 4.0), (8.25, 4.0)]);
     // B moves away along the connector: no leg meets a shape, the path stays and its end follows.
     run(&mut s, "shape.move", json!({"ids": [b], "dx": 1.0, "dy": 0.0}));
     let r = route(doc(&s), c);
@@ -181,7 +181,7 @@ fn padded(s: &mut diacraft_engine::Session, c: u32, rows: usize) {
             if k == 0 {
                 for p in 0..pads {
                     let mut cells = Cells::new();
-                    cells.insert(CellName::new("X"), Cell::constant(Value::from_text(&format!("{}", 0.2 * (p + 1) as f64 / (pads + 1) as f64))));
+                    cells.insert(CellName::new("X"), Cell::constant(Value::from_text(&format!("{}", 0.15 * (p + 1) as f64 / (pads + 1) as f64))));
                     cells.insert(CellName::new("Y"), Cell::constant(Value::from_text("0")));
                     out.push(Arc::new(Row { row_type: Some(Arc::from("LineTo")), cells, ..Row::default() }));
                 }
@@ -269,7 +269,7 @@ fn a_fixed_hand_route_and_a_straight_route_can_still_cross_an_unrelated_obstacle
     run(&mut s, "connector.edit_path", json!({"id": c, "leg": 0, "to": 5.25}));
     run(&mut s, "connector.reroute", json!({"ids": [c], "mode": "never"}));
     let mut fixed = route(doc(&s), c);
-    assert_route(&fixed, &[(3.75, 4.0), (4.0, 4.0), (4.0, 5.25), (8.0, 5.25), (8.0, 4.0), (8.25, 4.0)]);
+    assert_route(&fixed, &[(3.75, 4.0), (3.9375, 4.0), (3.9375, 5.25), (8.0625, 5.25), (8.0625, 4.0), (8.25, 4.0)]);
     run(&mut s, "shape.move", json!({"ids": [b], "dx": 1.0, "dy": 0.0}));
     *fixed.last_mut().unwrap() = (9.25, 4.0);
     assert_route(&route(doc(&s), c), &fixed);
@@ -353,11 +353,12 @@ fn the_snap_words_of_an_edit_are_the_places_words() {
 fn a_snap_that_pulls_the_leg_back_onto_its_own_line_is_no_edit() {
     let (mut s, _, _, c) = z_pair();
     run(&mut s, "snap.set", json!({"ruler": false}));
+    run(&mut s, "connector.edit_path", json!({"id": c, "leg": 1, "to": 6.0}));
     let was = quiet(&s);
     // The leg is at x = 6, on a grid line: a pointer 0.02 inch off is pulled back onto it, which is where the leg is.
     let r = run(&mut s, "connector.edit_path", json!({"id": c, "leg": 1, "to": 6.02, "snap": {"zoom": 96.0}}));
     assert_eq!(r["changed"], json!(false), "{r}");
-    assert_eq!(quiet(&s), was, "no edit, no undo step, and the path is not marked as edited");
+    assert_eq!(quiet(&s), was, "no edit and no undo step");
 }
 
 #[test]

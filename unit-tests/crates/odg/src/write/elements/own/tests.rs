@@ -1,6 +1,7 @@
 use super::save_same::text_rows_same;
 use super::*;
 use crate::write::{paragraphs, styling};
+use diacraft_doc::ShapeType;
 
 pub(super) fn sheet(cells: &[(&str, f64)]) -> Sheet {
     let mut s = Sheet::default();
@@ -142,6 +143,8 @@ fn the_table_owns_what_the_writer_writes_and_refuses_the_rest() {
     assert_eq!(owns("draw:enhanced-path"), Some(Family::Outline), "an outline is written");
     assert_eq!(owns("draw:glue-points"), Some(Family::Outline), "glue points of a custom shape's geometry are written");
     assert_eq!(owns("draw:glue-point-leaving-directions"), Some(Family::Outline));
+    assert_eq!(owns("draw:path-stretchpoint-x"), Some(Family::Outline), "a stretch point is taken out with an outline that a person changed");
+    assert_eq!(owns("draw:path-stretchpoint-y"), Some(Family::Outline));
     assert_eq!(owns("draw:glue-point"), None, "an element is no attribute");
     assert_eq!(owns("draw:fill"), Some(Family::Restyle), "a restyle is written");
     assert_eq!(owns("fo:padding-top"), Some(Family::Restyle));
@@ -151,6 +154,7 @@ fn the_table_owns_what_the_writer_writes_and_refuses_the_rest() {
         "fo:text-align",
         "fo:line-height",
         "style:line-spacing",
+        "style:tab-stop-distance",
         "fo:font-size",
         "style:text-underline-style",
         "style:text-underline-color",
@@ -164,10 +168,12 @@ fn the_table_owns_what_the_writer_writes_and_refuses_the_rest() {
         "style:country-asian",
         "style:language-complex",
         "style:rfc-language-tag-complex",
+        // LibreOffice's own: the see-through of letters.
+        "loext:opacity",
     ] {
         assert_eq!(owns(owned), Some(Family::TextStyle), "{owned}");
     }
-    for kept in ["fo:hyphenate", "style:leader-style", "style:tab-stop-distance", "fo:orphans"] {
+    for kept in ["fo:hyphenate", "style:leader-style", "fo:orphans"] {
         assert_eq!(owns(kept), None, "{kept} is kept as the file has it");
     }
     // A fill picture's attributes go with the picture, and a connector's skew goes with its route.
@@ -697,7 +703,7 @@ fn cells(list: &[(&str, &str)]) -> Sheet {
 }
 
 fn colour_edit(names: &[(&'static str, &str)]) -> styling::stylemap::StyleEdit {
-    let value = |v: &str| styling::stylemap::CellVal { text: v.to_owned(), number: v.parse().ok(), unit: None };
+    let value = |v: &str| styling::stylemap::CellVal { text: v.to_owned(), number: v.parse().ok(), unit: None, automatic: false };
     styling::stylemap::StyleEdit {
         changes: names.iter().map(|(n, v)| (*n, Some(value(v)))).collect(),
         margins: Vec::new(),
@@ -707,7 +713,15 @@ fn colour_edit(names: &[(&'static str, &str)]) -> styling::stylemap::StyleEdit {
         fx_off: None,
         line: Vec::new(),
         diamonds: Vec::new(),
+        widths_alone: Vec::new(),
         parent: None,
+        flat_cap: false,
+        line_above: styling::left_out::LineAbove::default(),
+        words_break: None,
+        down: false,
+        if_drawn: None,
+        only_if_drawn: false,
+        own_cap: false,
     }
 }
 

@@ -311,14 +311,14 @@ fn the_images_of_a_frame_come_back_in_the_order_the_file_had_them() {
     let (a, b, pdf) = (inline("image/png", PNG_2X2, ""), inline("image/png", PNG_3X2, ""), inline("application/pdf", PDF, ""));
     let svg = inline("image/svg+xml", SVG, "");
     let (png_bytes, svg_bytes) = (base64_bytes(PNG_2X2), base64_bytes(SVG));
-    // The images of the source, and where the one the frame shows (the first the reader holds: a PNG, or an SVG) stands among them.
+    // The images of the source, and where the one the frame shows (an SVG before a PNG, else the first the reader holds) stands among them.
     for (what, images, own_at, shown) in [
         ("two PNGs", vec![a.clone(), b.clone()], 0, &png_bytes),
         ("a PNG then a PDF", vec![a.clone(), pdf.clone()], 0, &png_bytes),
         ("a PDF then a PNG", vec![pdf.clone(), a.clone()], 1, &png_bytes),
         ("a PNG, a PDF and a PNG", vec![a.clone(), pdf.clone(), b.clone()], 0, &png_bytes),
         ("a PDF, a PNG and a PDF", vec![pdf.clone(), a.clone(), pdf.clone()], 1, &png_bytes),
-        ("a PNG then an SVG", vec![a.clone(), svg.clone()], 0, &png_bytes),
+        ("a PNG then an SVG", vec![a.clone(), svg.clone()], 1, &svg_bytes),
         ("an SVG then a PNG", vec![svg.clone(), a.clone()], 0, &svg_bytes),
         ("an SVG, a PNG and an SVG", vec![svg.clone(), a.clone(), svg.clone()], 0, &svg_bytes),
     ] {

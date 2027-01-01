@@ -6,6 +6,12 @@
   <title>Shape data sets · DiaCraft</title>
   <meta name="description" content="Make a named set of data fields in DiaCraft's Shape Data Sets window, give it to many shapes at once, then change, rename or delete the set." />
   <link rel="canonical" href="https://diacraft.dev/help/shape-data-sets" />
+  <link rel="alternate" hreflang="en" href="https://diacraft.dev/help/shape-data-sets" data-generated="i18n" />
+  <link rel="alternate" hreflang="de" href="https://diacraft.dev/de/help/shape-data-sets" data-generated="i18n" />
+  <link rel="alternate" hreflang="es" href="https://diacraft.dev/es/help/shape-data-sets" data-generated="i18n" />
+  <link rel="alternate" hreflang="fr" href="https://diacraft.dev/fr/help/shape-data-sets" data-generated="i18n" />
+  <link rel="alternate" hreflang="pt-BR" href="https://diacraft.dev/pt-br/help/shape-data-sets" data-generated="i18n" />
+  <link rel="alternate" hreflang="x-default" href="https://diacraft.dev/help/shape-data-sets" data-generated="i18n" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="DiaCraft" />
   <meta property="og:title" content="Shape data sets · DiaCraft" />
@@ -15,6 +21,11 @@
   <meta property="og:image:alt" content="DiaCraft diagramming software, illustrated with an octopus connecting shapes." />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
+  <meta property="og:locale" content="en_US" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="de_DE" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="es_ES" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="fr_FR" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="pt_BR" data-generated="i18n" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Shape data sets · DiaCraft" />
   <meta name="twitter:description" content="Make a named set of data fields in DiaCraft's Shape Data Sets window, give it to many shapes at once, then change, rename or delete the set." />
@@ -25,7 +36,7 @@
   <link rel="icon" href="/assets/icon-32.png" type="image/png" sizes="32x32" />
   <link rel="apple-touch-icon" href="/assets/icon-180.png" />
   <link rel="manifest" href="/site.webmanifest" />
-  <link rel="preload" href="/assets/hashed/besley-roman.f57f2cfa6c84.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+  <link rel="preload" href="/assets/hashed/besley-roman.2c0b2ec8fc3f.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
   <link rel="stylesheet" href="/styles.css" />
   <script type="application/ld+json" data-generated="">
     {
@@ -87,7 +98,7 @@
           <p>The choices for the fields are:</p>
           <ul>
             <li><strong>Create a new set</strong>: one text field, Property1.</li>
-            <li><strong>Create a new set from the selected shape</strong>: a copy of the shape's fields, with their values. It is greyed unless one shape is selected.</li>
+            <li><strong>Create a new set from the selected shape</strong>: a copy of the shape's fields, with their values. It is grayed unless one shape is selected.</li>
             <li><strong>Create a new set from an existing set</strong>: a copy of the set you pick under <strong>Existing set</strong>.</li>
           </ul>
           <p>If you leave the name empty, a message says that a name is required.</p>
@@ -99,7 +110,7 @@
             <li>Tick each set you want.</li>
             <li>Choose <strong>Apply</strong>. One step of Undo (Ctrl+Z, or ⌘Z on a Mac) takes it back.</li>
           </ol>
-          <p>The choices under the list stay greyed until a set is ticked, and <strong>Apply</strong> also until a shape is selected. <strong>Shapes selected in stencil</strong> is greyed.</p>
+          <p>The choices under the list stay grayed until a set is ticked, and <strong>Apply</strong> also until a shape is selected. <strong>Shapes selected in stencil</strong> is grayed.</p>
           <p>When you tick a set and no other set is ticked, <strong>Remove existing data sets</strong> is ticked too. Clear it if the shapes should keep the sets they have. It stays clear when you tick a second set.</p>
           <ul>
             <li>A field the shape already has from the set takes the set's label, type, format and other settings again, and keeps its value. So does a field of the shape's own with the same row name and label as one of the set's.</li>
@@ -121,21 +132,22 @@
         <section id="delete">
           <h2>Delete a set</h2>
           <p>Choose the set, choose <strong>Delete</strong> and answer <strong>Yes</strong>. The set leaves the drawing, and the fields it gave away leave the shapes that have it. Their other fields stay. One step of Undo (Ctrl+Z, or ⌘Z on a Mac) puts everything back.</p>
-          <p>If a shape that has the set is protected, <strong>Delete</strong> shows a message instead of the question: see <a href="#protected">Shapes the sets cannot change</a>.</p>
+          <p>If a shape that has the set is protected, <strong>Delete</strong> shows a message instead of the question. <strong>Rename</strong> shows the same message instead of the box. See <a href="#protected">Shapes the sets cannot change</a>.</p>
         </section>
         <section id="protected">
           <h2>Shapes the sets cannot change</h2>
-          <p>A shape can be protected against changes to its Shape Data definitions. In the ShapeSheet, the Protection section of the shape holds the lock, <code>LockCustProp</code>. A set cannot give fields to such a shape, change them, or take them away.</p>
+          <p>A shape can be protected against changes to its Shape Data definitions. In the ShapeSheet, the Protection section of the shape holds the lock, <code>LockCustProp</code>. A set cannot give fields to such a shape, change them, or take them away, and a set it has keeps its name.</p>
           <ul>
             <li><strong>Apply</strong> with one such shape selected, among others or alone, shows the message <strong>Shape Data definitions are protected</strong>. No shape gets a field.</li>
             <li><strong>Delete</strong> on a set that such a shape has shows the same message, and does not ask Yes or No. The set stays in the list, and every shape keeps its fields.</li>
+            <li><strong>Rename</strong> on a set that such a shape has shows the same message at once, and opens no box. The set keeps its name.</li>
             <li><strong>OK</strong> in <strong>Define...</strong> for a set that such a shape has shows the same message and closes the dialog. The set and every shape stay as they were.</li>
           </ul>
           <p>Choose <strong>OK</strong> to close the message. Nothing changed, so there is nothing to undo. To go on, set <code>LockCustProp</code> to 0 in the ShapeSheet of each protected shape, or leave those shapes out. See Lock and protect shapes.</p>
         </section>
         <section id="files">
           <h2>Sets in your files</h2>
-          <p>The sets are saved with the drawing, as a VSDX file, an OpenDocument drawing (.odg) or a DiaCraft drawing, and come back when you open it again. A flat OpenDocument file (.fodg) does not keep them.</p>
+          <p>The sets are saved with the drawing, as a VSDX file, an OpenDocument drawing (.odg or .fodg) or a DiaCraft drawing, and come back when you open it again.</p>
         </section>
         <section id="programs">
           <h2>Programs</h2>
@@ -174,7 +186,7 @@
     <div class="wrap foot-inner foot-block">
       <div class="foot-brand">
         <a class="brand" href="/"><img src="/assets/icon-64.png" alt="" width="64" height="64" loading="lazy" />DiaCraft</a>
-        <p>Free diagram software for Linux, Windows, macOS and the browser. Open source, under the MIT or Apache 2.0 licence.</p>
+        <p>Free diagram software for Linux, Windows, macOS and the browser. Open source, under the MIT or Apache 2.0 license.</p>
       </div>
       <nav aria-label="Footer">
         <div><p class="label">Product</p><a href="/features.html">Features</a><a href="/feature-comparison.html">Feature comparison</a><a href="/vsdx-editor.html">Visio alternative</a><a href="/#download">Downloads</a><a href="/browser.html">In your browser</a><a href="/changelog.html">Changelog</a></div>
@@ -182,6 +194,7 @@
         <div><p class="label">Guides</p><a href="/guides/">All guides</a><a href="/guides/getting-started.html">First diagram</a><a href="/guides/file-formats.html">File formats</a><a href="/guides/native-format.html">Native format</a><a href="/guides/command-line.html">Command line</a><a href="/guides/agents.html">AI agents</a></div>
         <div><p class="label">Project</p><a data-repo="" href="https://github.com/intergrado/diacraft" referrerpolicy="strict-origin">GitHub</a><a data-repo="/issues" href="https://github.com/intergrado/diacraft/issues" referrerpolicy="strict-origin">Issues</a><a href="/privacy.html">Privacy</a></div>
       </nav>
+    <nav class="languages" aria-label="Languages" data-generated="i18n"><a href="/help/shape-data-sets.html" hreflang="en" lang="en" aria-current="page">English</a> <a href="/de/help/shape-data-sets.html" hreflang="de" lang="de">Deutsch</a> <a href="/es/help/shape-data-sets.html" hreflang="es" lang="es">Español</a> <a href="/fr/help/shape-data-sets.html" hreflang="fr" lang="fr">Français</a> <a href="/pt-br/help/shape-data-sets.html" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a></nav>
       <p class="legal">Visio is a trademark of the Microsoft group of companies. OpenDocument Format (ODF) is an OASIS Standard. LibreOffice is a registered trademark of The Document Foundation. OpenOffice and Apache OpenOffice are registered trademarks of The Apache Software Foundation. ArchiMate is a registered trademark of The Open Group. UML and BPMN are trademarks of the Object Management Group. draw.io is a registered trademark of draw.io Ltd. DiaCraft is not affiliated with or endorsed by Microsoft, OASIS, The Document Foundation, The Apache Software Foundation, The Open Group, the Object Management Group or draw.io Ltd. Excalidraw is a trademark of Excalidraw s.r.o.; DiaCraft is not affiliated with or endorsed by Excalidraw s.r.o.</p>
     </div>
   </footer>

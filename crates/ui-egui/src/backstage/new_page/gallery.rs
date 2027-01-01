@@ -1,5 +1,6 @@
 //! The heading row, the open detail and the samples tab of the New page.
 
+use diacraft_i18n::text;
 use egui::{Align2, Rect, Sense, Stroke, Ui, pos2, vec2};
 
 use crate::app::DiacraftApp;
@@ -17,7 +18,8 @@ pub(super) fn new_headings(app: &mut DiacraftApp, ui: &mut Ui, t: &Tokens, body:
     for tab in NewTab::ALL {
         let heading = tab.heading();
         let font = theme::font(size::TAB + 1.0);
-        let w = text_width(ui, heading, &font);
+        let words = text(heading);
+        let w = text_width(ui, words, &font);
         if x > body.left() && x + w + 8.0 > body.right() {
             x = body.left();
             y += HEADING_ROW;
@@ -26,7 +28,7 @@ pub(super) fn new_headings(app: &mut DiacraftApp, ui: &mut Ui, t: &Tokens, body:
         let enabled = tab.works();
         let on = app.ui.new_page.tab == tab;
         let resp = ui.interact(r, ui.scope_id().with(("new_heading", heading)), if enabled { Sense::click() } else { Sense::hover() });
-        widgets::name_toggle(&resp, enabled, on, heading);
+        widgets::name_toggle(&resp, enabled, on, words);
         let colour = if !enabled {
             t.text_disabled
         } else if on {
@@ -34,12 +36,12 @@ pub(super) fn new_headings(app: &mut DiacraftApp, ui: &mut Ui, t: &Tokens, body:
         } else {
             t.text_dim
         };
-        ui.painter().text(pos2(r.left() + 4.0, r.center().y), Align2::LEFT_CENTER, heading, font, colour);
+        ui.painter().text(pos2(r.left() + 4.0, r.center().y), Align2::LEFT_CENTER, words, font, colour);
         if on {
             ui.painter().hline(r.left()..=r.right(), y + 29.0, Stroke::new(2.0, t.accent));
         }
         app.note(format!("backstage.heading.{heading}"), r, enabled);
-        if resp.menu_tip(tip(heading, enabled)).clicked() && enabled {
+        if resp.menu_tip(tip(words, enabled)).clicked() && enabled {
             app.ui.new_page.tab = tab;
             app.ui.new_page.close_detail();
             if tab == NewTab::Samples {

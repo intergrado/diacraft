@@ -17,7 +17,7 @@ use crate::stencils::stencils::{Textures, paint, save_png};
 use crate::support::{Rest, Window, button, drag, fast_window_with, run_command};
 
 /// The page's guide points as `guide.list` gives them: `ID`, x and y in paper inches.
-fn points(w: &mut Window) -> Vec<(u32, f64, f64)> {
+pub(super) fn points(w: &mut Window) -> Vec<(u32, f64, f64)> {
     let page = page_id(w);
     let answer = w.state_mut().execute("guide.list", &json!({"page": page})).unwrap();
     answer["points"]
@@ -28,14 +28,14 @@ fn points(w: &mut Window) -> Vec<(u32, f64, f64)> {
         .collect()
 }
 
-fn add_point(w: &mut Window, x: f64, y: f64) -> u32 {
+pub(super) fn add_point(w: &mut Window, x: f64, y: f64) -> u32 {
     let page = page_id(w);
     let answer = w.state_mut().execute("guide.add", &json!({"page": page, "x": x, "y": y})).unwrap();
     w.rest();
     u32::try_from(answer["id"].as_u64().unwrap()).unwrap()
 }
 
-fn select_guides_by_type(w: &mut Window) {
+pub(super) fn select_guides_by_type(w: &mut Window) {
     run_command(w, "edit.selectByType", json!({"types": ["guide"]}));
 }
 
@@ -246,7 +246,7 @@ fn size_and_position_and_shape_data_name_the_selected_point() {
     assert_eq!(shown(&w, "pane.size.y"), "3 in");
     assert_eq!(shown(&w, "pane.size.width"), "0 in");
     assert_eq!(shown(&w, "pane.size.height"), "0 in");
-    assert!(!w.state().element("pane.size.x").unwrap().enabled, "a point is moved on the drawing");
+    assert!(w.state().element("pane.size.x").unwrap().enabled, "a typed X moves a point");
     // A click on the cross: the pane loses its target.
     click_at(&mut w, 2.0, 3.0);
     w.get_by_label("Size & Position");
@@ -479,10 +479,10 @@ fn a_shape_command_acts_on_the_shapes_of_a_mixed_selection_and_the_panes_say_how
     run_command(&mut w, "window.pane", json!({"pane": "size_position", "shown": false}));
     run_command(&mut w, "window.pane", json!({"pane": "shape_data", "shown": true}));
     assert!(w.query_by_label_contains("1 shape and 3 guides are selected").is_some(), "Shape Data says it too");
-    // Duplicate copies the shapes of the selection and no guide.
+    // Duplicate copies the shapes of the selection and the guides selected with them.
     let before = crate::edit::text::editing::shape_ids(&w).len();
     run_command(&mut w, "clipboard.duplicate", json!({}));
-    assert_eq!(crate::edit::text::editing::shape_ids(&w).len(), before + 1, "one copy of the rectangle {rectangle}, none of a guide");
+    assert_eq!(crate::edit::text::editing::shape_ids(&w).len(), before + 4, "a copy of the rectangle {rectangle} and of the three guides");
     assert_eq!(w.state().ui_panics(), 0);
 }
 

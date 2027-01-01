@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use diacraft_doc::{Cell, Section, SectionKey, Shape, ShapeType, Value};
+use diacraft_doc::{Cell, CellName, Section, SectionKey, Shape, ShapeType, Value};
 use diacraft_dot::look::{GraphLook, NodeLook, Outline, VAlign};
 use diacraft_dot::{Compass, Graph, Notes};
 
@@ -13,13 +13,16 @@ use crate::graphpage::lettering::{self, Families, Ruler};
 use crate::graphpage::node::{self, Place, SIDES, point_row, shape_name};
 use crate::graphpage::parted::APART;
 use crate::graphpage::{Meter, NoMemory};
-use crate::stencil::{ellipse_row, flagged_section, number_text, plain, row, share};
+use crate::stencil::{ellipse_row, flagged_section, length_formula, number_text, plain, row, share};
 
 /// What the model holds for a node beside its text, its name counted once more.
 const NODE_BYTES: usize = 40_960;
 
 /// What it holds for a connection point beside the four every shape has.
 const POINT_BYTES: usize = 3_072;
+
+/// How far inside the first outline of a node the second one stands: 4 points, in inches.
+const RING: f64 = 4.0 / 72.0;
 
 /// What a row past a node's four is for.
 #[derive(Clone, Copy)]
@@ -125,6 +128,35 @@ fn geometry(outline: Outline, (w, h): (f64, f64)) -> Section {
     section
 }
 
+/// The second outline of a node of an ellipse or a box, [`RING`] inside the first at any size of the shape, with no fill of its own: `None` for a shape with no room for it, and hidden once a
+/// shape is made that small.
+fn ring(outline: Outline, (w, h): (f64, f64)) -> Option<Section> {
+    let least = 3.0 * RING;
+    if w <= least || h <= least {
+        return None;
+    }
+    let inset = number_text(RING);
+    let near = || length_formula(&inset, RING);
+    let far = |of: &str, size: f64| length_formula(&format!("{of}-{inset}"), size - RING);
+    let mut section = flagged_section(1, false);
+    let hidden = format!("OR(Width<={0},Height<={0})", number_text(least));
+    section.cells.insert(CellName::new("NoShow"), Cell::with_formula(&hidden, Some(Value::from_text("0"))).with_unit("BOOL"));
+    if outline == Outline::Ellipse {
+        let (x, y) = (share("Width", 0.5, w), share("Height", 0.5, h));
+        let cells = vec![("X", x.clone()), ("Y", y.clone()), ("A", far("Width", w)), ("B", y), ("C", x), ("D", far("Height", h))];
+        section.append_row(row(1, Some("Ellipse"), cells));
+        return Some(section);
+    }
+    let corners = [(false, false), (true, false), (true, true), (false, true), (false, false)];
+    for (ix, (is_right, is_top)) in (1_u32..).zip(corners) {
+        let x = if is_right { far("Width", w) } else { near() };
+        let y = if is_top { far("Height", h) } else { near() };
+        let kind = if ix == 1 { "MoveTo" } else { "LineTo" };
+        section.append_row(row(ix, Some(kind), vec![("X", x), ("Y", y)]));
+    }
+    Some(section)
+}
+
 /// Makes the shapes, placed where the file's layout has them or, with none, in a grid the layout starts from.
 pub(super) fn make(graph: &Graph, look: &GraphLook, meter: &mut Meter, notes: &mut Notes) -> Result<Nodes, NoMemory> {
     let count = graph.nodes.len();
@@ -177,6 +209,9 @@ fn shape(id: u32, look: &NodeLook, size: (f64, f64)) -> Shape {
     };
     put(&mut sheet, "VerticalAlign", plain(valign));
     sheet.push_section(Arc::new(geometry(look.outline, size)));
+    if let Some(second) = look.doubled.then(|| ring(look.outline, size)).flatten() {
+        sheet.push_section(Arc::new(second));
+    }
     sheet.push_section(Arc::new(node::sides(size)));
     Shape { kind: ShapeType::Shape, sheet: Arc::new(sheet), ..Shape::new(id) }
 }

@@ -40,9 +40,14 @@ pub(crate) fn require_floor(found: usize) -> Result<(), String> {
 
 /// The logic files under [`FOLDER`], sorted.
 pub(crate) fn files(root: &Path) -> Result<Vec<PathBuf>, String> {
+    files_under(root, FOLDER, "the engine's commands")
+}
+
+/// The logic files under `top`, a folder of `root` that holds `what`, sorted.
+pub(crate) fn files_under(root: &Path, top: &str, what: &str) -> Result<Vec<PathBuf>, String> {
     let mut found = Vec::new();
     let mut count = 0usize;
-    let mut folders = vec![(root.join(FOLDER), 0usize)];
+    let mut folders = vec![(root.join(top), 0usize)];
     while let Some((folder, depth)) = folders.pop() {
         let cannot_list = |e: std::io::Error| format!("cannot list {}: {e}", folder.display());
         for entry in std::fs::read_dir(&folder).map_err(cannot_list)? {
@@ -51,18 +56,18 @@ pub(crate) fn files(root: &Path) -> Result<Vec<PathBuf>, String> {
             let kind = entry.file_type().map_err(cannot_list)?;
             let rel = path.strip_prefix(root).unwrap_or(&path).to_string_lossy().replace('\\', "/");
             if kind.is_symlink() {
-                return Err(format!("{rel} is a link, which the engine's commands do not hold"));
+                return Err(format!("{rel} is a link, which {what} do not hold"));
             }
             if kind.is_dir() {
                 if depth >= MAX_DEPTH {
-                    return Err(format!("{rel} is more than {MAX_DEPTH} folders deep under {FOLDER}"));
+                    return Err(format!("{rel} is more than {MAX_DEPTH} folders deep under {top}"));
                 }
                 folders.push((path, depth + 1));
                 continue;
             }
             count += 1;
             if count > MAX_FILES {
-                return Err(format!("{FOLDER} holds more than {MAX_FILES} files"));
+                return Err(format!("{top} holds more than {MAX_FILES} files"));
             }
             if path.extension().is_some_and(|x| x == "rs") && !is_test_code(&rel) {
                 found.push(path);

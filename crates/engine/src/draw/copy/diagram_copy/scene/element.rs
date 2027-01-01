@@ -2,7 +2,6 @@
 
 use diacraft_color::Rgba;
 use diacraft_doc::Connect;
-use diacraft_scenejson::Dash;
 use diacraft_scenejson::write::{Ink, Kept, Look, Made, Of, arrowhead, corner_is_kept, is_a_dot, is_too_long};
 
 use super::form::{Form, Outline, Part};
@@ -129,17 +128,18 @@ impl<'d> Mapper<'_, 'd> {
     /// Writes a text: in its box, on its arrow, or where it stands.
     fn words(&mut self, item: &Item<'d>, laid: &Laid, holder: Holder, of: Of) -> Result<Made, Problem> {
         self.text_losses(item, laid);
+        let (words, centre) = self.as_written(item, laid, matches!(holder, Holder::Nothing));
         match holder {
-            Holder::Box(made) => self.writer.text_in(made, &laid.words, of),
+            Holder::Box(made) => self.writer.text_in(made, &words, of),
             Holder::Arrow(made, route) => {
                 let (at, share) = on_route(&route, laid.centre);
                 let moved = (laid.centre[0] - at[0]).hypot(laid.centre[1] - at[1]) > ON_THE_LINE;
                 if moved || !is_level(laid.angle) {
                     self.count("excalidraw_write_text_moved", item.shape);
                 }
-                self.writer.text_on(made, &laid.words, at, share, of)
+                self.writer.text_on(made, &words, at, share, of)
             }
-            Holder::Nothing => self.writer.free_text(&laid.words, laid.centre, laid.angle, of),
+            Holder::Nothing => self.writer.free_text(&words, centre, laid.angle, of),
         }
         .map_err(refused)
     }
@@ -152,7 +152,13 @@ impl<'d> Mapper<'_, 'd> {
         if !one_line {
             self.count("excalidraw_write_shape_as_outline", item.shape);
         }
-        for (class, lost) in [("excalidraw_write_holes_filled", outline.pieces), ("excalidraw_write_outline_approximated", outline.rough)] {
+        // A sketch moves each straight piece apart from the curve it stands for.
+        let straightened = look.roughness > 0 && outline.parts.iter().any(|part| part.curved);
+        for (class, lost) in [
+            ("excalidraw_write_holes_filled", outline.pieces),
+            ("excalidraw_write_outline_approximated", outline.rough),
+            ("excalidraw_write_sketch_curve_straightened", straightened),
+        ] {
             if lost {
                 self.count(class, item.shape);
             }
@@ -264,7 +270,7 @@ impl<'d> Mapper<'_, 'd> {
             return Ok(Holder::Nothing);
         }
         self.count("excalidraw_write_picture_dropped", item.shape);
-        let look = Look { line: Some(Ink { colour: PLACEHOLDER, transparency: 0.0 }), fill: None, width: 1.0, dash: Dash::Solid };
+        let look = Look { line: Some(Ink { colour: PLACEHOLDER, transparency: 0.0 }), width: 1.0, ..Look::default() };
         let made = self.writer.shape(diacraft_scenejson::write::BoxKind::Rectangle, place, &look, None, common.next()).map_err(refused)?;
         self.hold(item, made);
         Ok(Holder::Nothing)

@@ -33,7 +33,7 @@ fn table(name: &str, columns: Vec<Column>, rows: Vec<Vec<Option<Box<str>>>>) -> 
 }
 
 /// The spec's test data set: Parts, the text column Part and the number column Qty, and three rows.
-fn parts() -> NewDataSet {
+pub(crate) fn parts() -> NewDataSet {
     table(
         "Parts",
         vec![column("Part", ColumnType::String), column("Qty", ColumnType::Number)],
@@ -51,7 +51,7 @@ fn add(s: &mut Session, new: NewDataSet) -> u32 {
     s.edit("Import Data", |d| Ok(Arc::make_mut(&mut d.data_sets).add(new).unwrap())).unwrap()
 }
 
-fn drawing(sets: Vec<NewDataSet>) -> Session {
+pub(crate) fn drawing(sets: Vec<NewDataSet>) -> Session {
     let mut s = diacraft_testkit::fixtures::landscape_session();
     for set in sets {
         add(&mut s, set);
@@ -65,7 +65,7 @@ fn undo_steps(w: &Window) -> usize {
 
 // ---- the window --------------------------------------------------------------------------------------------------------------------------
 
-fn window_on(session: Session, size: [f32; 2]) -> Window {
+pub(crate) fn window_on(session: Session, size: [f32; 2]) -> Window {
     let mut w = fast_window(DiacraftApp::new(session, None).with_inline_pictures(bundled_drawer()), size);
     w.rest();
     w

@@ -115,7 +115,8 @@ impl Reader<'_> {
         let compression = el.attr("CompressionType");
         let bare = matches!(foreign_type, None | Some("Bitmap")) && matches!(compression, None | Some("None"));
         let kind = Kind::of(&bytes).filter(|kind| *kind != Kind::Bitmap || bare);
-        if kind == Some(Kind::WindowsMetafile) {
+        // A Windows metafile is kept as it is, and read when it is drawn: one with no whole record is no picture.
+        if kind == Some(Kind::WindowsMetafile) && !diacraft_metafile::wmf_holds_a_record(&bytes) {
             self.notes.note(PICTURE_LEFT_OUT, "MetaFile");
             return Ok(None);
         }

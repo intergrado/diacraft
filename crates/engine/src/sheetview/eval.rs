@@ -5,7 +5,7 @@
 //! to [`EVALUATE_STEPS`] steps of the evaluator, counted and never timed; past them the answer says `budget_exhausted`.
 
 use diacraft_calc::{Budget, EvalOptions, EvalResult, evaluate_text_with};
-use diacraft_doc::{CellAddr, Document, SheetRef};
+use diacraft_doc::{CellAddr, Document, FormulaPages, SheetRef};
 use diacraft_formula::{ParseError, ParseErrorKind};
 use serde_json::{Value, json};
 
@@ -40,6 +40,20 @@ impl Fault {
     pub fn json(&self) -> Value {
         json!({"kind": self.kind, "offset": self.offset, "words": self.words})
     }
+}
+
+/// The run `dry` as `sheet.evaluate` answers it, without the sheet.
+pub(crate) fn answer_of(dry: &Dry) -> Value {
+    json!({
+        "value": dry.typed.value.json(),
+        "unit": dry.typed.unit,
+        "shown": dry.typed.shown,
+        "error": dry.error,
+        "parse_error": dry.parse_error.as_ref().map(Fault::json),
+        "budget_exhausted": dry.budget_exhausted,
+        "worked_out": dry.worked_out,
+        "steps": dry.steps,
+    })
 }
 
 /// The text as a write reads it: cut of white space at both ends and of one leading `=`, and the bytes cut at the front.
@@ -80,9 +94,13 @@ pub(crate) fn fault_of(error: &ParseError, given: &str, front: usize) -> Fault {
     Fault { kind: error.kind.name(), offset, words: fault_words(error.kind, given, offset) }
 }
 
-/// Works `given` out as the formula of `at` (a cell, whose unit the result is fitted to) on `sheet`, or as one of the sheet's own when `at` is `None`. Nothing is written.
+/// Works `given` out as the formula of `at` (a cell, whose unit the result is fitted to) on `sheet`, or as one of the sheet's own when `at` is `None`. Nothing is written. A page is found as a
+/// write finds it: by the name of its tab first.
 pub fn evaluate(doc: &Document, sheet: &SheetRef, at: Option<&CellAddr>, given: &str, options: &EvalOptions) -> Dry {
     let (body, front) = cut_text(given);
+    // A text with a fault is worked out as it was typed, so that the fault is where it was typed.
+    let kept = FormulaPages::new(doc).kept(body);
+    let body = kept.as_ref().map_or(body, |formula| &*formula.source);
     let done = evaluate_text_with(doc, sheet, at, body, options, &Budget::with_steps(EVALUATE_STEPS));
     let nothing = || Typed { value: CellValue::None, unit: None, shown: String::new(), literal: String::new() };
     let mut dry =
@@ -106,6 +124,17 @@ pub fn evaluate(doc: &Document, sheet: &SheetRef, at: Option<&CellAddr>, given: 
         }
     }
     dry
+}
+
+/// Whether `given` names a cell, of its own sheet or of another. A text with a fault names none.
+pub fn names_a_cell(given: &str) -> bool {
+    diacraft_formula::reference_spans(cut_text(given).0).is_ok_and(|named| !named.is_empty())
+}
+
+/// What `sheet.evaluate` answers for `given` where there is no sheet to ask: it is worked out on the sheet of a document that holds nothing. Functions of numbers work. A name of
+/// a cell reads as nothing, 0, so ask [`names_a_cell`] first.
+pub fn evaluate_alone(given: &str) -> Value {
+    answer_of(&evaluate(&Document::empty(), &SheetRef::Document, None, given, &crate::measure::eval_options()))
 }
 
 #[cfg(test)]

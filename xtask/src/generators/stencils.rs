@@ -1,4 +1,5 @@
-//! `cargo xtask stencils`: the pre-built stencil files and the stencil index, written by the generator `apps/diacraft-stencil-gen`.
+//! `cargo xtask stencils`: the pre-built stencil files and the stencil index, and the website's pictures of the shapes, written by the generator
+//! `apps/diacraft-stencil-gen`.
 //!
 //! The generator runs through cargo, as xtask depends on no engine crate. It is built with no `CRAFT_FONTS_DIR`: text is then measured in the faces
 //! every build holds, so the files do not depend on the machine's fonts. It is built with the dev profile, which writes the same bytes as a release
@@ -7,17 +8,20 @@
 //! [`Mode`] says what each flag does. docs/development.md, "Files a command writes", says when to run it and how to resolve a merge conflict in the
 //! index.
 
+pub mod topics;
+
 mod documents;
 mod facts;
-mod listing;
+pub(crate) mod listing;
 mod marker;
+pub(crate) mod names;
 mod page;
 
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-const USAGE: &str = "usage: cargo xtask stencils [--write | --out <DIR> | --check]";
+const USAGE: &str = "usage: cargo xtask stencils [--write | --out <DIR> | --sheets <DIR> | --check]";
 /// The generator's package.
 const GENERATOR: &str = "diacraft-stencil-gen";
 /// The end of a stencil file's name.
@@ -41,12 +45,15 @@ pub enum Mode {
     /// Write the files. `--out DIR` names a folder: the files go into it and the index into its `index/`, and the committed index is left as it is.
     ///
     /// With no flag or `--write`, the files go into `<target>/stencils`, with a copy of the stencil files in `stencils/` of each profile folder that
-    /// holds a built `diacraft`, where a development build looks for them. The committed index ([`INDEX`]), the stencil list of `docs/stencils.md`
-    /// and the count lines (`documents`) become what the run wrote. The generator builds with a broken index too (`crates/engine/build.rs`), so this
-    /// also resolves a merge conflict in it.
+    /// holds a built `diacraft`, where a development build looks for them. The committed index ([`INDEX`]), the stencil list of `docs/stencils.md`,
+    /// the count lines (`documents`) and the help topics of the stencils ([`topics`]) become what the run wrote. The generator builds with a broken
+    /// index too (`crates/engine/build.rs`), so this also resolves a merge conflict in it.
     Write(Option<PathBuf>),
+    /// `--sheets DIR`: the pictures of the shapes of each stencil, which `cargo xtask site --web` puts on the website's pages, go into `DIR`. Nothing
+    /// else is written.
+    Sheets(PathBuf),
     /// `--check`, a step of `ci`: two runs, each into a folder of its own, must give the same bytes. The committed index is then held to what they
-    /// wrote: each stale stencil is named, and each file that the index does not give.
+    /// wrote: each stale stencil is named, and each file that the index does not give. The page of the stencils and their help topics are held to it too.
     Check,
 }
 
@@ -69,6 +76,7 @@ pub fn parse(args: &[&str]) -> Result<Mode, String> {
     match args {
         [] | ["--write"] => Ok(Mode::Write(None)),
         ["--out", dir] if !dir.is_empty() => Ok(Mode::Write(Some(PathBuf::from(dir)))),
+        ["--sheets", dir] if !dir.is_empty() => Ok(Mode::Sheets(PathBuf::from(dir))),
         ["--check"] => Ok(Mode::Check),
         _ => Err(USAGE.into()),
     }
@@ -331,6 +339,11 @@ pub fn index_files(dir: &Path) -> Result<Vec<IndexFile>, String> {
     Ok(files)
 }
 
+/// The ids of the stencils of the index in `dir` that show a shape: those whose picture a page of the website may name.
+pub fn shown_stencils(dir: &Path) -> Result<BTreeSet<String>, String> {
+    Ok(listing::read(dir)?.into_iter().filter(|stencil| stencil.shown > 0).map(|stencil| stencil.id).collect())
+}
+
 /// The workspace's target folder, as cargo says it (`CARGO_TARGET_DIR` and the configuration count).
 pub fn target_folder() -> Result<PathBuf, String> {
     crate::metadata()?.get("target_directory").and_then(|t| t.as_str()).map(PathBuf::from).ok_or_else(|| "cargo names no target folder".into())
@@ -338,9 +351,19 @@ pub fn target_folder() -> Result<PathBuf, String> {
 
 /// Runs the generator, which writes the stencil files, their index and the list of its builders' modules into `dir` (`cargo xtask site --web` runs it too, for the app's `stencils/`).
 pub fn generate(dir: &Path) -> Result<(), String> {
+    generator(&["--out"], dir)
+}
+
+/// Runs the generator, which draws the pictures of the shapes of each stencil into `dir` (`cargo xtask site --web` runs it too, for the pages).
+pub fn generate_sheets(dir: &Path) -> Result<(), String> {
+    generator(&["sheets", "--out"], dir)
+}
+
+/// Runs the generator with `args` and the folder `dir`, with no `CRAFT_FONTS_DIR`.
+fn generator(args: &[&str], dir: &Path) -> Result<(), String> {
     let mut command = crate::cargo();
-    command.args(["run", "--locked", "-p", GENERATOR, "--", "--out"]).arg(dir).env_remove("CRAFT_FONTS_DIR");
-    crate::run(command, &format!("cargo run -p {GENERATOR} -- --out {}", dir.display()))
+    command.args(["run", "--locked", "-p", GENERATOR, "--"]).args(args).arg(dir).env_remove("CRAFT_FONTS_DIR");
+    crate::run(command, &format!("cargo run -p {GENERATOR} -- {} {}", args.join(" "), dir.display()))
 }
 
 pub fn run(args: &[&str]) -> Result<(), String> {
@@ -350,6 +373,7 @@ pub fn run(args: &[&str]) -> Result<(), String> {
             let dir = std::path::absolute(&dir).map_err(|e| at("naming", &dir, e))?;
             generate(&dir)
         }
+        Mode::Sheets(dir) => generate_sheets(&std::path::absolute(&dir).map_err(|e| at("naming", &dir, e))?),
         Mode::Write(None) => {
             let target = target_folder()?;
             let dir = target.join("stencils");
@@ -357,6 +381,9 @@ pub fn run(args: &[&str]) -> Result<(), String> {
             let changed = sync_index(&dir.join(RUN_INDEX), &crate::root().join(INDEX))?;
             println!("stencils: {changed} files of {INDEX} changed");
             for file in documents::write(&crate::root(), &dir, documents::Floors::REPOSITORY)? {
+                println!("stencils: wrote {file}");
+            }
+            for file in topics::write(&crate::root(), &dir)? {
                 println!("stencils: wrote {file}");
             }
             let folders = profile_folders(&target)?;
@@ -377,8 +404,9 @@ pub fn run(args: &[&str]) -> Result<(), String> {
             same_files(&first.join(RUN_INDEX), &second.join(RUN_INDEX))?;
             check_index(&first.join(RUN_INDEX), &crate::root().join(INDEX))?;
             documents::check(&crate::root(), &first, documents::Floors::REPOSITORY)?;
+            topics::check(&crate::root(), &first)?;
             println!(
-                "stencils: two runs gave the same {} files, the committed index is what they wrote, and the pages say its counts",
+                "stencils: two runs gave the same {} files, the committed index is what they wrote, and the pages and help topics say what it holds",
                 file_names(&first)?.len()
             );
             clear()

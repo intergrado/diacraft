@@ -1,7 +1,7 @@
 //! The catalogue of faces a [`FontDb`](crate::FontDb) knows: what each is called and where its bytes are, read cheaply, with the face itself parsed the first time it is wanted.
 //!
 //! A face comes from the binary (the optional craft-fonts faces and the bundled ones), from memory a caller added, or from a file under a system font folder.
-//! Cataloguing a file reads only its `name`, `OS/2` and `head` tables, a few kilobytes; every size a file can make us read or allocate is capped here, and the
+//! Cataloguing a file reads only its `name`, `OS/2`, `head`, `maxp` and `fvar` tables, a few kilobytes; every size a file can make us read or allocate is capped here, and the
 //! folder scan has a time budget of its own ([`system`](crate::system)).
 //!
 //! **What is held in memory.** A file is read whole only when a face of it is wanted to draw with, once for all the faces of a collection, and is held for the
@@ -19,7 +19,7 @@ mod file_reads;
 
 pub(crate) use budgets::Budgets;
 pub(crate) use coverage::Coverage;
-pub(crate) use entry::{Cov, Entry};
+pub(crate) use entry::{Cov, Entry, Round};
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use file_cell::FileCell;
 #[cfg(not(target_arch = "wasm32"))]
@@ -34,7 +34,7 @@ use skrifa::font::Blob;
 use skrifa::font::Format;
 use skrifa::raw::TableProvider;
 
-use crate::face::{FontBytes, contained, declared_style, face_names, face_upem, legacy_family};
+use crate::face::{BOLD_CLASS, FontBytes, WeightAxis, contained, declared_style, face_names, face_upem, legacy_family};
 
 /// The most faces one file or collection adds, and the most faces a database holds.
 pub(crate) const MAX_FACES_PER_FILE: u32 = 64;
@@ -50,6 +50,10 @@ const MAX_NAME_TABLE: u32 = 1 << 20;
 
 #[cfg(not(target_arch = "wasm32"))]
 const MAX_SMALL_TABLE: u32 = 1 << 12;
+
+/// The largest `fvar` table read for cataloguing. A font with a longer one is listed as one with no axes: no real font has more than a few kilobytes.
+#[cfg(not(target_arch = "wasm32"))]
+const MAX_AXES_TABLE: u32 = 1 << 16;
 
 #[cfg(not(target_arch = "wasm32"))]
 const MAX_TABLES: usize = 512;
@@ -105,10 +109,12 @@ pub(crate) struct Info {
     pub family: String,
     pub legacy: Option<String>,
     pub style: String,
+    /// The weight class of the font with nothing set.
     pub weight: u16,
+    /// The weight axis of a variable font, which draws a text at more than one weight.
+    pub axis: Option<WeightAxis>,
     /// `OS/2` `usWidthClass`: 5 is normal, below it narrower.
     pub width: u16,
-    pub bold: bool,
     pub italic: bool,
     /// `OS/2` `ulUnicodeRange1` to `4`; all 0 when the face doesn't say.
     pub ranges: [u32; 4],
@@ -126,6 +132,18 @@ pub enum Hint {
     Denied,
 }
 
+impl Info {
+    /// The weight class of the face for a text that is `bold` or is not: where its weight axis is set to, else the one the font has.
+    pub fn weight_for(&self, bold: bool) -> u16 {
+        self.axis.map_or(self.weight, |axis| axis.class(bold))
+    }
+
+    /// Is the face for a text that is `bold` or is not a bold one?
+    pub fn is_bold_for(&self, bold: bool) -> bool {
+        self.weight_for(bold) >= BOLD_CLASS
+    }
+}
+
 /// What a parsed face says about itself, for the catalogue.
 pub(crate) fn info_of(font: &Font) -> Option<Info> {
     let (family, style) = face_names(font)?;
@@ -141,7 +159,7 @@ pub(crate) fn info_of(font: &Font) -> Option<Info> {
         }
         Err(_) => (5, [0; 4]),
     };
-    Some(Info { family, legacy, style, weight, width, bold: weight >= 600, italic, ranges })
+    Some(Info { family, legacy, style, weight, axis: WeightAxis::of_font(font), width, italic, ranges })
 }
 
 /// Entries for the faces in `data`, a font or a collection, from the given origin. Faces whose tables don't parse are counted in
@@ -206,7 +224,7 @@ fn face_indices(data: &[u8]) -> Vec<u32> {
     }
 }
 
-/// Entries for the faces of one font file, catalogued from its `name`, `OS/2` and `head` tables alone. The file is not kept in
+/// Entries for the faces of one font file, catalogued from its `name`, `OS/2`, `head`, `maxp` and `fvar` tables alone. The file is not kept in
 /// memory: the face is read from it when first wanted. At most `MAX_CATALOGUE_BYTES_PER_FILE` (16 MiB) of it is read.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn entries_from_file(path: &std::path::Path, origin: Origin) -> Vec<Entry> {
@@ -240,7 +258,7 @@ pub(crate) fn entries_from_file(path: &std::path::Path, origin: Origin) -> Vec<E
 }
 
 /// The catalogue entry of the face whose table directory starts at `start`, and the glyph count its `maxp` states: a font of the `name`,
-/// `OS/2`, `head` and `maxp` tables (and the `MAXP` of a font that has one) is made of what is read from the file, and is asked what a
+/// `OS/2`, `head`, `maxp` and `fvar` tables (and the `MAXP` of a font that has one) is made of what is read from the file, and is asked what a
 /// face is asked ([`face_upem`]) before it is listed, so that a font is listed if and only if the same bytes would be a face given to
 /// [`FontDb::add_font_data`](crate::FontDb::add_font_data). Only the first record of each of those tags is read. A `name` table is read up to
 /// [`MAX_NAME_TABLE`] bytes: a font with a longer one is not listed, though the same bytes may be a face.
@@ -262,11 +280,14 @@ fn face_info_from_file(reads: &mut FileReads, start: u32) -> Option<(Info, u16)>
         let cap = match &tag {
             b"name" => MAX_NAME_TABLE,
             b"OS/2" | b"head" | b"maxp" | b"MAXP" => MAX_SMALL_TABLE,
+            b"fvar" => MAX_AXES_TABLE,
             _ => continue,
         };
         // One read for each tag: a directory that lists a tag again is a lie, and its first record is the one that counts.
         if len <= cap && !wanted.iter().any(|(t, _)| *t == tag) {
-            wanted.push((tag, reads.at(u64::from(offset), len as usize)?));
+            // Axes that cannot be read are no axes, as they are where the whole font is read.
+            let data = reads.at(u64::from(offset), len as usize).or_else(|| (&tag == b"fvar").then(Vec::new));
+            wanted.push((tag, data?));
         }
     }
     if !has_outlines || !wanted.iter().any(|(t, _)| t == b"name") {

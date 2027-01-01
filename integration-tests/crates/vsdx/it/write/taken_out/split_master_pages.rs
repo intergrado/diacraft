@@ -1,5 +1,5 @@
 //! A save that gives an edited master a part of its own, in a file whose masters index named one part for two masters: what the pages that use
-//! them name, and what a save refuses.
+//! them name.
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -111,14 +111,17 @@ fn a_page_that_drops_the_instance_of_one_of_two_masters_on_a_part_keeps_the_part
     assert_eq!(parts_the_page_names(&written.bytes), BTreeSet::from(["/visio/masters/master1.xml".to_owned()]));
 }
 
+/// The two rows of the index name one relationship. The edited master gets one of its own with its part, and the page that uses both masters leads to both parts.
 #[test]
-fn an_edit_to_a_master_whose_relationship_another_master_shares_is_refused_in_words() {
-    let original = drawing(&instance(1, 1), &square(), ["rId1", "rId1"]);
+fn a_page_that_uses_two_masters_of_one_relationship_names_both_parts_after_one_is_edited() {
+    let original = drawing(&format!("{}{}", instance(1, 1), instance(2, 2)), &square(), ["rId1", "rId1"]);
     let (doc, _) = read_ok(&original);
     let mut edited = doc.clone();
     widen(&mut edited, 1);
-    let refused = save(&edited, &original, &doc).map(|written| written.warnings);
-    assert!(matches!(refused, Err(WriteError::Unsupported(_))), "{refused:?}");
+    let written = save(&edited, &original, &doc).unwrap();
+    let kept = master_part(&written.bytes, "rId1");
+    let named = parts_the_page_names(&written.bytes);
+    assert_eq!((kept.as_str(), named.len(), named.contains(&kept)), ("/visio/masters/master1.xml", 2, true), "{named:?}");
 }
 
 #[test]

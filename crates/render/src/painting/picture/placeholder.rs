@@ -126,7 +126,7 @@ impl<T: Target> Frame<'_, '_, '_, T> {
         let char_format = Arc::new(CharFormat { size, color: Rgba::rgb(90, 90, 90), ..CharFormat::default() });
         // Centred across and down in the frame: the defaults of the two formats (the centring is tested by where the label's ink lies).
         let para_format = Arc::new(ParaFormat::default());
-        let runs = [Run::new(label, char_format, para_format)];
+        let runs = Arc::new(vec![Run::new(label, char_format, para_format)]);
         // The label stands on a plate of the box's own fill, so that the cross does not run through the letters.
         let block = BlockFormat { height: (bh > 0.0).then_some(bh), background: Some((PLACEHOLDER_FILL, 0.0)), ..BlockFormat::default() };
         let Some(laid) = self.lay_out_label(&runs, &block, bw, chars) else { return };

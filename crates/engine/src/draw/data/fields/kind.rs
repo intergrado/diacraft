@@ -2,7 +2,7 @@
 
 use diacraft_calc::Value as Calc;
 
-use super::default_format;
+use super::{NUMBER_FORMAT, default_format};
 
 /// What kind of value a field holds: the `Type` cell.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -59,10 +59,16 @@ pub(crate) fn prop_kind(cell: Option<f64>) -> Kind {
     }
 }
 
-/// The picture a field that shows a shape data row is made with: the row's own `Format` when it holds a picture, and its kind's default when it holds none (a string's usually
+/// The picture a field of a shape data row that holds none of its own is made with: its kind's default, but General for a date, which shows the date alone where it has no
+/// time of day.
+pub(crate) fn row_default(kind: Kind) -> &'static str {
+    if kind == Kind::Date { NUMBER_FORMAT } else { default_format(kind) }
+}
+
+/// The picture a field that shows a shape data row is made with: the row's own `Format` when it holds a picture, and [`row_default`] when it holds none (a string's usually
 /// does not) or holds the items of a list (`Type` 1 and 4), which are no picture.
 #[expect(clippy::cast_possible_truncation, reason = "the type cell is rounded to a whole number, saturating at i64's range")]
 pub(super) fn row_picture(type_cell: Option<f64>, format: &str) -> String {
     let listed = matches!(type_cell.map(|n| n.round() as i64), Some(1 | 4));
-    if listed || format.trim().is_empty() { default_format(prop_kind(type_cell)).to_owned() } else { format.to_owned() }
+    if listed || format.trim().is_empty() { row_default(prop_kind(type_cell)).to_owned() } else { format.to_owned() }
 }

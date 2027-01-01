@@ -7,7 +7,7 @@ use crate::draw::Pose;
 fn long_wall() -> Band {
     let pose = Pose { pin: (500.0, 0.5), loc: (500.0, 0.5), angle: 0.0, flip_x: false, flip_y: false };
     let at = ShapeRef { owner: Owner::Page(1), path: vec![0] };
-    Band { id: 1, at, pose, length: 1000.0, thickness: 1.0, line_y: 0.5, stretch: (0.0, 0.0) }
+    Band { id: 1, at, pose, length: 1000.0, thickness: 1.0, line_y: 0.5, stretch: (0.0, 0.0), side: None }
 }
 
 #[test]

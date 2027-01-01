@@ -6,6 +6,7 @@
 //! buttons** work while an edit is open and are greyed while none is, and at the right of the text is the **value the text works out to** as it is typed (`= 3.25 in`), its error
 //! in the error colour, or the fault in words. A refused text has a line under the bar that says what is wrong (`fault_line`).
 
+use diacraft_i18n::{n_, reason, tl};
 use egui::{Align2, CornerRadius, Rect, Role, Sense, Stroke, StrokeKind, Ui, WidgetInfo, pos2, vec2};
 
 use super::cell::{self, CELL_PAD, Ink};
@@ -70,16 +71,18 @@ pub(crate) fn name_width(width: f32) -> f32 {
     if width.is_finite() { (width * 0.2).clamp(90.0, 180.0) } else { 90.0 }
 }
 
-/// A button drawn in the bar: an icon in a box, greyed while nothing is being edited. → whether it was pressed.
+/// A button drawn in the bar: an icon in a box, greyed while nothing is being edited. `name` is in English: it names the button's id, and is looked up where it is said.
+/// → whether it was pressed.
 fn button(ui: &Ui, rect: Rect, name: &str, enabled: bool, t: &Tokens, draw: impl FnOnce(&egui::Painter, Rect, egui::Color32)) -> bool {
     let resp = ui.interact(rect, ui.scope_id().with(("sheet_bar_button", name)), if enabled { Sense::click() } else { Sense::hover() });
-    widgets::name_button(&resp, enabled, name);
+    let words = diacraft_i18n::text(name);
+    widgets::name_button(&resp, enabled, words);
     let painter = ui.painter();
     let fill = if enabled && resp.hovered() { t.accent_soft } else { t.control_idle_fill };
     painter.rect(rect.shrink2(vec2(0.0, 2.0)), CornerRadius::same(3), fill, Stroke::new(1.0, t.input_border), StrokeKind::Inside);
     draw(painter, rect.shrink2(vec2(5.0, 7.0)), if enabled { t.text } else { t.text_disabled });
     let clicked = enabled && resp.clicked();
-    resp.screen_tip(if enabled { name.to_owned() } else { format!("{name} (nothing is being edited)") });
+    resp.screen_tip(if enabled { words.to_owned() } else { tl!("{name} (nothing is being edited)").replace("{name}", words) });
     clicked
 }
 
@@ -90,7 +93,7 @@ pub(super) fn live_text(edit: &EditState) -> Option<(String, Ink)> {
         return Some(("= ...".to_owned(), Ink::Dim));
     }
     if let Some(fault) = &live.fault {
-        return Some((fault.clone(), Ink::Error));
+        return Some((reason(fault).into_owned(), Ink::Error));
     }
     if live.error {
         return Some((format!("= {}", live.value), Ink::Error));
@@ -103,7 +106,7 @@ pub(crate) fn fault_line(ctx: &egui::Context, bar: Rect, t: &Tokens, words: &str
     let rect = Rect::from_min_size(bar.left_bottom(), vec2(bar.width(), 22.0));
     egui::Area::new(egui::Id::unique("sheet_bar_fault")).order(egui::Order::Foreground).fixed_pos(rect.min).interactable(false).show(ctx, |ui| {
         let (rect, resp) = ui.allocate_exact_size(rect.size(), Sense::hover());
-        resp.widget_info(|| WidgetInfo::labeled(Role::Label, true, format!("Problem: {words}")));
+        resp.widget_info(|| WidgetInfo::labeled(Role::Label, true, tl!("Problem: {words}").replace("{words}", words)));
         let painter = ui.painter();
         painter.rect(rect, 0.0, t.panel_header_fill, Stroke::new(1.0, t.sheet_error), StrokeKind::Inside);
         let galley = cell::cut(ui, words, t.sheet_error, rect.width() - 2.0 * CELL_PAD);
@@ -148,7 +151,7 @@ fn reference_and_buttons(ui: &Ui, painter: &egui::Painter, rect: Rect, t: &Token
     };
     boxed(name);
     let resp = ui.interact(name, ui.scope_id().with("sheet_bar_name"), Sense::hover());
-    resp.widget_info(|| WidgetInfo::labeled(Role::Label, true, format!("Reference: {reference}")));
+    resp.widget_info(|| WidgetInfo::labeled(Role::Label, true, tl!("Reference: {reference}").replace("{reference}", reference)));
     let galley = cell::cut(ui, reference, t.text, name.width() - 2.0 * CELL_PAD);
     painter.with_clip_rect(name.shrink2(vec2(CELL_PAD, 0.0))).galley(
         pos2(name.left() + CELL_PAD, name.center().y - galley.size().y / 2.0),
@@ -157,14 +160,15 @@ fn reference_and_buttons(ui: &Ui, painter: &egui::Painter, rect: Rect, t: &Token
     );
     out.notes.push(Note { name: "sheet.bar.name".to_owned(), rect: name, enabled: true });
 
-    if button(ui, cancel, "Cancel", editing, t, |p, r, ink| {
+    if button(ui, cancel, n_!("Cancel"), editing, t, |p, r, ink| {
         let stroke = Stroke::new(1.4, ink);
         p.line_segment([r.left_top() + vec2(2.0, 1.0), r.right_bottom() - vec2(2.0, 1.0)], stroke);
         p.line_segment([r.left_bottom() + vec2(2.0, -1.0), r.right_top() + vec2(-2.0, 1.0)], stroke);
     }) {
         out.press = Some(Press::Cancel);
     }
-    if button(ui, accept, "Accept", editing, t, |p, r, ink| {
+    // i18n: the button of the formula bar that takes the text typed, beside the one that gives it up (Cancel).
+    if button(ui, accept, n_!("Accept"), editing, t, |p, r, ink| {
         widgets::paint_tick(p, r.left_top() + vec2(6.0, 6.0), 1.25, Stroke::new(1.5, ink));
     }) {
         out.press = Some(Press::Accept);
@@ -199,12 +203,13 @@ fn formula_and_value(
     let text_rect = Rect::from_min_size(formula.min, vec2(text_room + 2.0 * CELL_PAD, formula.height()));
     let in_bar = edit.as_ref().is_some_and(|e| e.in_bar);
     if let (true, Some(e)) = (in_bar, edit.as_deref_mut()) {
-        edit::show_editor(ui, text_rect, e, t, "Formula bar editor");
+        // i18n: the screen reader's name of the text box of the formula bar while a formula is typed in it.
+        edit::show_editor(ui, text_rect, e, t, tl!("Formula bar editor"));
         out.notes.push(Note { name: "sheet.bar.formula".to_owned(), rect: formula, enabled: true });
     } else {
         let shown = edit.as_ref().map_or(text.formula.as_str(), |e| e.text.as_str());
         let resp = ui.interact(formula, ui.scope_id().with("sheet_bar_formula"), Sense::click());
-        resp.widget_info(|| WidgetInfo::labeled(Role::Label, true, format!("Formula: {shown}")));
+        resp.widget_info(|| WidgetInfo::labeled(Role::Label, true, tl!("Formula: {formula}").replace("{formula}", shown)));
         let galley = cell::cut(ui, shown, t.text, text_room);
         painter.with_clip_rect(Rect::from_min_size(inner.min, vec2(text_room, inner.height()))).galley(
             pos2(inner.left(), inner.center().y - galley.size().y / 2.0),
@@ -216,7 +221,7 @@ fn formula_and_value(
         }
         resp.screen_tip_ui(|ui| {
             ui.set_max_width(480.0);
-            ui.add(egui::Label::new(if shown.is_empty() { "No cell is selected." } else { shown }).wrap());
+            ui.add(egui::Label::new(if shown.is_empty() { tl!("No cell is selected.") } else { shown }).wrap());
         });
         out.notes.push(Note { name: "sheet.bar.formula".to_owned(), rect: formula, enabled: true });
     }
@@ -244,9 +249,9 @@ fn value_room(ui: &Ui, font: &egui::FontId, inner: Rect, beside: Option<&(String
 /// `fx` (its use is Insert Function, which a later task builds).
 fn fx_button(ui: &Ui, painter: &egui::Painter, fx: Rect, t: &Tokens, out: &mut BarOut) {
     let resp = ui.interact(fx, ui.scope_id().with("sheet_bar_fx"), Sense::hover());
-    widgets::name_button(&resp, false, "Insert function");
+    widgets::name_button(&resp, false, tl!("Insert function"));
     painter.text(fx.center(), Align2::CENTER_CENTER, "fx", theme::font_strong(size::LABEL), label_colour(t, false));
-    resp.screen_tip("Insert function (not available yet)");
+    resp.screen_tip(tl!("Insert function (not available yet)"));
     out.notes.push(Note { name: "sheet.bar.fx".to_owned(), rect: fx, enabled: false });
 }
 

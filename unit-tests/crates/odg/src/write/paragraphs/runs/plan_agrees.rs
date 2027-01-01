@@ -125,13 +125,16 @@ fn plan_with_map(old: &[View], new: &[View], steps: &mut u64) -> Vec<Step> {
 
 /// A paragraph of `chars` whose paragraph row is the style `pp` (`""` for none): two paragraphs of the same characters are the same only if their rows are.
 fn view(chars: &str, pp: &str) -> View {
-    let props = |key: &str| Arc::new(Props { key: key.to_owned(), ops: Vec::new(), faces: Vec::new(), bullet: false, list: None, parts: Vec::new() });
-    View { chars: chars.to_owned(), pp: (!pp.is_empty()).then(|| props(pp)), runs: Vec::new(), row: 0, empty: None, fields: Vec::new() }
+    let props = |key: &str| {
+        Arc::new(Props { key: key.to_owned(), ops: Vec::new(), faces: Vec::new(), bullet: false, list: None, parts: Vec::new(), stops: Vec::new() })
+    };
+    View { chars: chars.to_owned(), pp: (!pp.is_empty()).then(|| props(pp)), ..View::default() }
 }
 
 /// A paragraph that has one run (so that two paragraphs of the same characters and row may still differ in the run).
 fn with_run(mut v: View, key: &str) -> View {
-    let props = Arc::new(Props { key: key.to_owned(), ops: Vec::new(), faces: Vec::new(), bullet: false, list: None, parts: Vec::new() });
+    let props =
+        Arc::new(Props { key: key.to_owned(), ops: Vec::new(), faces: Vec::new(), bullet: false, list: None, parts: Vec::new(), stops: Vec::new() });
     v.runs.push(Run { start: 0, end: v.chars.chars().count(), row: 0, props: Some(props) });
     v
 }

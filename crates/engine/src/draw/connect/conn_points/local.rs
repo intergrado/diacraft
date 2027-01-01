@@ -12,11 +12,11 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use diacraft_doc::cells_of;
-use diacraft_doc::{Cell, CellName, Document, Owner, Row, RowKey, Rows, Section, SectionKey, ShapeRef, SheetRef, Source, section_class};
+use diacraft_doc::{Cell, CellName, Document, Row, RowKey, Rows, Section, SectionKey, ShapeRef, SheetRef, Source, section_class};
 use diacraft_sort::SharedSort as _;
 
 use crate::draw::sheet_copy::copied;
-use crate::draw::{Problem, Reader, shape_mut};
+use crate::draw::{Problem, Reader};
 
 /// The element name of the section.
 pub(super) const ELEMENT: &str = "Connection";
@@ -102,11 +102,9 @@ pub(super) fn inherited(reader: &Reader<'_>, at: &ShapeRef) -> Inherited {
     out
 }
 
-/// Makes the shape's own `Connection` section the rows `rows` (each with its final key) and, for every row `inherited` gives that none of them holds, a deleted row. The section's
-/// own cells are kept as the shape has them and a section it deleted is its own again. Each unknown node of the section stays after the cell or the row it followed, a row being told by
-/// its key (`Section::replace_rows`).
+/// Makes the shape's own `Connection` section the rows `rows` (each with its final key) and, for every row `inherited` gives that none of them holds, a deleted row
+/// ([`put_section`]).
 pub(super) fn write_own(doc: &mut Document, at: &ShapeRef, mut rows: Vec<Row>, inherited: &Inherited) -> Result<(), Problem> {
-    let Owner::Page(page) = at.owner else { return Err(Problem::failed("connection points are changed on a shape of a page")) };
     // No cell of a layer shows through a row of the shape's own: the row at each key the layers hold has every cell they hold there.
     let kept: HashSet<RowKey> = rows.iter().filter_map(|r| r.key(ELEMENT)).collect();
     for row in &mut rows {
@@ -126,11 +124,17 @@ pub(super) fn write_own(doc: &mut Document, at: &ShapeRef, mut rows: Vec<Row>, i
         }
         list.push(Arc::new(gone));
     }
+    put_section(doc, at, list)
+}
+
+/// Makes `list`, put in the order of the rows' numbers, the rows of the shape's own `Connection` section. The section's own cells are kept as the shape has them and a
+/// section it deleted is its own again. Each unknown node of the section stays after the cell or the row it followed, a row being told by its key
+/// (`Section::replace_rows`).
+pub(super) fn put_section(doc: &mut Document, at: &ShapeRef, mut list: Vec<Arc<Row>>) -> Result<(), Problem> {
     list.shared_sort_by_key(|row| (row.ix.is_none(), row.ix));
     let list = Rows::from(list);
-    let shape = shape_mut(doc, page, &at.path).ok_or_else(|| Problem::failed("the shape went away"))?;
     // The rows go into the section the shape holds, or into a new one after the others (`Counted` keeps the unknown nodes of the sheet where they stood).
-    let mut counted = shape.counted_sheet();
+    let mut counted = doc.counted_mut(&SheetRef::Shape(at.clone())).ok_or_else(|| Problem::failed("the shape went away"))?;
     let held = counted.sheet.sections.iter().position(|s| s.name.as_str() == ELEMENT && s.ix.is_none());
     match held.and_then(|i| counted.sheet.sections.get_mut(i)) {
         Some(slot) => {

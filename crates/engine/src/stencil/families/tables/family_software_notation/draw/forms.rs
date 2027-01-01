@@ -1,11 +1,29 @@
 //! The shapes the notation figures are built from: boxes, rounded boxes, lines, diamonds, ellipses, tags and pentagons.
 
 use super::RECT;
-use crate::stencil::family_general::figure::{E, Path, f, h, mm, w};
+use crate::stencil::family_general::figure::{E, Path, Pen, f, h, mm, w};
 
 /// `Height` less `length` millimetres of the master's paper.
 pub(super) fn below_top(length: f64) -> E {
     f(format!("Height-{}", mm(length)))
+}
+
+/// A package as UML draws its folder: the body is the whole box, and a tab of `length` millimetres of
+/// paper stands on top of it, from the left side to 0.38 of the width.
+pub(super) fn tabbed(pen: &mut Pen, length: f64) {
+    let top = f(format!("Height+{}", mm(length)));
+    pen.path(rect());
+    pen.path(Path::polygon(vec![(E::N(0.0), h(1.0)), (w(0.38), h(1.0)), (w(0.38), top.clone()), (E::N(0.0), top)]));
+}
+
+/// The height of a strip of `length` millimetres of the master's paper across the top of the box, never taller than the box.
+pub(super) fn strip_height(length: f64) -> String {
+    format!("MIN({},Height)", mm(length))
+}
+
+/// The foot of the strip of `length` millimetres across the top of the box ([`strip_height`]): where its line stands.
+pub(super) fn below_strip(length: f64) -> E {
+    f(format!("Height-{}", strip_height(length)))
 }
 
 pub(super) fn rect() -> Path {
@@ -42,6 +60,16 @@ pub(super) fn diamond(inset: f64) -> Path {
 /// The ellipse inside the box, `inset` of each side in.
 pub(super) fn ellipse(inset: f64) -> Path {
     Path::ellipse((w(0.5), h(0.5)), w(0.5 - inset), h(0.5 - inset))
+}
+
+/// The oval of a figure: the ellipse that fills the box. The offset oval process draws two ovals of that shape set off from each other, the lower one first and the upper one over it.
+pub(super) fn ovals(id: &str, pen: &mut Pen) {
+    if id == "data-flow.oval-process-offset" {
+        pen.path(Path::ellipse((w(0.56), h(0.39)), w(0.44), h(0.39)));
+        pen.path(Path::ellipse((w(0.44), h(0.61)), w(0.44), h(0.39)));
+    } else {
+        pen.path(Path::full_ellipse());
+    }
 }
 
 /// A pentagon tag at the top left of a frame: 20 mm wide and `band` millimetres tall, its right side cut at a slant over the lower 3 mm.

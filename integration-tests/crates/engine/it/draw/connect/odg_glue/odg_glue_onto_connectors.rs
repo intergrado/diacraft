@@ -128,8 +128,9 @@ fn a_connector_in_a_new_group_keeps_its_end_glued_to_a_connector_when_the_file_i
     let (row, want) = (points_of(s.document().unwrap(), c1)[0], end_on_page(&s, c2, "End"));
     assert!(!near_point(row, (3.0, 6.0)) && near_point(want, row), "the control: the end follows the row to {row:?}, and is at {want:?}");
     run(&mut back, "shape.move", json!({"ids": [a_back], "dx": 0.0, "dy": 1.0}));
-    let end = end_on_page(&back, c2b, "End");
-    assert!(near_point(end, want), "the end follows to {want:?} as in the drawing never saved, and is at {end:?}");
+    // A line of an `.odg` drawing turns half way between its shapes, so its row goes to another place than in the drawing never saved, and the end with it.
+    let (row, end) = (points_of(back.document().unwrap(), c1b)[0], end_on_page(&back, c2b, "End"));
+    assert!(near_point(row, (3.1, 7.0)) && near_point(end, row), "the end follows the row to {row:?}, and is at {end:?}");
     holds_after_a_second_save(&mut back, &dir.path("again_grouped.odg"), &format!("Connector.{c2}"), &format!("Connector.{c1}"));
 }
 

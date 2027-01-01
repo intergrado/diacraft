@@ -6,6 +6,12 @@
   <title>Run DiaCraft from the command line · DiaCraft</title>
   <meta name="description" content="diacraft-cli converts and exports drawings and runs DiaCraft's commands from a terminal or a script, with no window. See the commands, examples and exit codes." />
   <link rel="canonical" href="https://diacraft.dev/help/use-diacraft-cli" />
+  <link rel="alternate" hreflang="en" href="https://diacraft.dev/help/use-diacraft-cli" data-generated="i18n" />
+  <link rel="alternate" hreflang="de" href="https://diacraft.dev/de/help/use-diacraft-cli" data-generated="i18n" />
+  <link rel="alternate" hreflang="es" href="https://diacraft.dev/es/help/use-diacraft-cli" data-generated="i18n" />
+  <link rel="alternate" hreflang="fr" href="https://diacraft.dev/fr/help/use-diacraft-cli" data-generated="i18n" />
+  <link rel="alternate" hreflang="pt-BR" href="https://diacraft.dev/pt-br/help/use-diacraft-cli" data-generated="i18n" />
+  <link rel="alternate" hreflang="x-default" href="https://diacraft.dev/help/use-diacraft-cli" data-generated="i18n" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="DiaCraft" />
   <meta property="og:title" content="Run DiaCraft from the command line · DiaCraft" />
@@ -15,6 +21,11 @@
   <meta property="og:image:alt" content="DiaCraft diagramming software, illustrated with an octopus connecting shapes." />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
+  <meta property="og:locale" content="en_US" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="de_DE" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="es_ES" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="fr_FR" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="pt_BR" data-generated="i18n" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Run DiaCraft from the command line · DiaCraft" />
   <meta name="twitter:description" content="diacraft-cli converts and exports drawings and runs DiaCraft's commands from a terminal or a script, with no window. See the commands, examples and exit codes." />
@@ -25,7 +36,7 @@
   <link rel="icon" href="/assets/icon-32.png" type="image/png" sizes="32x32" />
   <link rel="apple-touch-icon" href="/assets/icon-180.png" />
   <link rel="manifest" href="/site.webmanifest" />
-  <link rel="preload" href="/assets/hashed/besley-roman.f57f2cfa6c84.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+  <link rel="preload" href="/assets/hashed/besley-roman.2c0b2ec8fc3f.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
   <link rel="stylesheet" href="/styles.css" />
   <script type="application/ld+json" data-generated="">
     {
@@ -94,13 +105,41 @@ diacraft-cli convert flow.drawio --out flow.diacraft</span></code></pre>
         </section>
         <section id="export">
           <h2>Export a page</h2>
-          <p><code>export</code> writes one page as a PNG, SVG or PDF file, chosen by the ending of <code>--out</code>. An ending of <code>.html</code> writes every page as one web page, and <code>.pptx</code> every page as a slide of a presentation.</p>
+          <p><code>export</code> writes one page as a picture, chosen by the ending of <code>--out</code>: PNG, JPG, GIF, TIFF, BMP, EMF, WMF, SVG or PDF. An ending of <code>.emz</code>, <code>.wmz</code> or <code>.svgz</code> writes the EMF, WMF or SVG compressed. An ending of <code>.html</code> writes every page as one web page, and <code>.pptx</code> every page as a slide of a presentation.</p>
           <figure class="console">
             <figcaption class="console-bar">Terminal</figcaption>
             <pre class="term"><code><span class="out">diacraft-cli export review.diacraft --out review.png --dpi 144
-diacraft-cli export review.diacraft --page 2 --out page2.svg</span></code></pre>
+diacraft-cli export review.diacraft --page 2 --out page2.svg
+diacraft-cli export review.diacraft --out review.jpg --quality 90
+diacraft-cli export review.diacraft --part selection --shapes 1,2 --out two-shapes.png
+diacraft-cli export review.diacraft --pages all --out review.pdf</span></code></pre>
           </figure>
-          <p><code>--page</code> counts from 1, and page 1 is the first page that is not a background page. <code>--dpi</code> sets the pixels to the inch of a PNG (96 at first). <code>--text outlines</code> writes letters as shapes in an SVG or a PDF, and <code>--transparent</code> leaves out the white paper.</p>
+          <p><code>--page</code> counts from 1, and page 1 is the first page that is not a background page. <code>--dpi</code> sets the pixels to the inch of a picture made of pixels (96 at first). <code>--text outlines</code> writes letters as shapes in an SVG or a PDF, and <code>--transparent</code> leaves out the white paper.</p>
+          <p><code>--part content</code> writes the box round every shape, and <code>--part selection</code> with <code>--shapes</code> writes the shapes you name. <code>--size</code> sets the size in pixels, inches or centimeters. Each type has choices of its own, such as <code>--quality</code> for a JPG and <code>--colors</code> for a PNG. Run <code>diacraft-cli --help</code> to see them all.</p>
+          <p>A <code>.pdf</code> holds one page. With <code>--pages</code>, <code>--view</code> or a PDF choice it is published, with its links, a contents list and its properties. <code>--pages all</code> takes every page that prints, and <code>--pages 2-3</code> a range. <code>--contents-name</code> names the contents list, <code>--no-tags</code> leaves out the accessibility tags and <code>--pdf-a</code> writes an archive file. See <a href="/help/export-a-drawing.html#publish-pdf">Publish as PDF</a>.</p>
+        </section>
+        <section id="stencil-sheet">
+          <h2>Picture a stencil</h2>
+          <p><code>stencil-sheet</code> draws all the shapes of a stencil, each with its name under it, in one PNG picture. Give a built-in stencil's id, or the path of a stencil file.</p>
+          <figure class="console">
+            <figcaption class="console-bar">Terminal</figcaption>
+            <pre class="term"><code><span class="out">diacraft-cli stencil-sheet basic --out basic.png
+diacraft-cli stencil-sheet my-shapes.vssx --out my-shapes.png --columns 6 --tile 128</span></code></pre>
+          </figure>
+          <p><code>--columns</code> sets the tiles in a row (8 at first), <code>--tile</code> the size of a tile in pixels (96 at first) and <code>--scale</code> draws the picture larger. <code>--no-names</code> leaves the names out, and <code>--transparent</code> the white paper. A shape that cannot be drawn leaves an empty frame with its name.</p>
+        </section>
+        <section id="simulate">
+          <h2>Run a process</h2>
+          <p><code>simulate</code> runs the process that the BPMN shapes of a drawing make, as the window does: see Simulate a process. Without <code>--out</code> it prints one table, with a tab between the cells. With <code>--out</code> it writes a workbook (<code>.xlsx</code>), or one table as a <code>.csv</code> or <code>.tsv</code> file.</p>
+          <figure class="console">
+            <figcaption class="console-bar">Terminal</figcaption>
+            <pre class="term"><code><span class="out">diacraft-cli simulate orders.diacraft
+diacraft-cli simulate orders.diacraft --list
+diacraft-cli simulate orders.diacraft --scenario "Two clerks" --table resources
+diacraft-cli simulate orders.diacraft --out results.xlsx</span></code></pre>
+          </figure>
+          <p><code>--table</code> picks <code>processes</code>, <code>elements</code> (at first), <code>resources</code> or <code>run</code>. <code>--level</code> takes 1, 2 or 3, and <code>--page</code> counts the pages as <code>export</code> does. <code>--list</code> prints the drawing's scenarios.</p>
+          <p>How the run ended and how long it lasted go to standard error. A process that cannot run is refused, and each shape that stops it is named. Ctrl+C stops a long run.</p>
         </section>
         <section id="run">
           <h2>Run commands</h2>
@@ -153,6 +192,8 @@ diacraft-cli man diacraft-cli-export | man -l -</span></code></pre>
             <li><a href="#install"><span>Where to find it</span></a></li>
             <li><a href="#convert"><span>Convert a drawing</span></a></li>
             <li><a href="#export"><span>Export a page</span></a></li>
+            <li><a href="#stencil-sheet"><span>Picture a stencil</span></a></li>
+            <li><a href="#simulate"><span>Run a process</span></a></li>
             <li><a href="#run"><span>Run commands</span></a></li>
             <li><a href="#result"><span>Read the result</span></a></li>
             <li><a href="#settings"><span>Your settings</span></a></li>
@@ -178,7 +219,7 @@ diacraft-cli man diacraft-cli-export | man -l -</span></code></pre>
     <div class="wrap foot-inner foot-block">
       <div class="foot-brand">
         <a class="brand" href="/"><img src="/assets/icon-64.png" alt="" width="64" height="64" loading="lazy" />DiaCraft</a>
-        <p>Free diagram software for Linux, Windows, macOS and the browser. Open source, under the MIT or Apache 2.0 licence.</p>
+        <p>Free diagram software for Linux, Windows, macOS and the browser. Open source, under the MIT or Apache 2.0 license.</p>
       </div>
       <nav aria-label="Footer">
         <div><p class="label">Product</p><a href="/features.html">Features</a><a href="/feature-comparison.html">Feature comparison</a><a href="/vsdx-editor.html">Visio alternative</a><a href="/#download">Downloads</a><a href="/browser.html">In your browser</a><a href="/changelog.html">Changelog</a></div>
@@ -186,6 +227,7 @@ diacraft-cli man diacraft-cli-export | man -l -</span></code></pre>
         <div><p class="label">Guides</p><a href="/guides/">All guides</a><a href="/guides/getting-started.html">First diagram</a><a href="/guides/file-formats.html">File formats</a><a href="/guides/native-format.html">Native format</a><a href="/guides/command-line.html">Command line</a><a href="/guides/agents.html">AI agents</a></div>
         <div><p class="label">Project</p><a data-repo="" href="https://github.com/intergrado/diacraft" referrerpolicy="strict-origin">GitHub</a><a data-repo="/issues" href="https://github.com/intergrado/diacraft/issues" referrerpolicy="strict-origin">Issues</a><a href="/privacy.html">Privacy</a></div>
       </nav>
+    <nav class="languages" aria-label="Languages" data-generated="i18n"><a href="/help/use-diacraft-cli.html" hreflang="en" lang="en" aria-current="page">English</a> <a href="/de/help/use-diacraft-cli.html" hreflang="de" lang="de">Deutsch</a> <a href="/es/help/use-diacraft-cli.html" hreflang="es" lang="es">Español</a> <a href="/fr/help/use-diacraft-cli.html" hreflang="fr" lang="fr">Français</a> <a href="/pt-br/help/use-diacraft-cli.html" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a></nav>
       <p class="legal">Visio is a trademark of the Microsoft group of companies. OpenDocument Format (ODF) is an OASIS Standard. LibreOffice is a registered trademark of The Document Foundation. OpenOffice and Apache OpenOffice are registered trademarks of The Apache Software Foundation. ArchiMate is a registered trademark of The Open Group. UML and BPMN are trademarks of the Object Management Group. draw.io is a registered trademark of draw.io Ltd. DiaCraft is not affiliated with or endorsed by Microsoft, OASIS, The Document Foundation, The Apache Software Foundation, The Open Group, the Object Management Group or draw.io Ltd. Excalidraw is a trademark of Excalidraw s.r.o.; DiaCraft is not affiliated with or endorsed by Excalidraw s.r.o.</p>
     </div>
   </footer>

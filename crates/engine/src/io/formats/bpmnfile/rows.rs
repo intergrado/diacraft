@@ -2,11 +2,17 @@
 
 use std::borrow::Cow;
 
-use diacraft_bpmn::model::{Condition, DataRole, Direction, Form, Gateway, Kind, LinkKind, Node, Position, Repeats, Task, Trigger};
+use diacraft_bpmn::model::{Besides, DataRole, Direction, Form, Gateway, Kind, LinkKind, Node, Position, Task, Trigger};
 use diacraft_doc::{Cell, CellAddr, RowKey, Sheet, Value};
 
-/// The row of what starts an event or comes of it.
-pub(super) const TRIGGER: &str = "BpmnTriggerOrResult";
+use crate::solutions::process::words::{BY_DATA, BY_EVENT, Word};
+use crate::stencil::hooks::{TRIGGER_ROWS, TriggerPair};
+
+/// The row of what starts an event or comes of it. The row of each type of event holds the same word.
+pub(super) const TRIGGER: &str = TriggerPair::GENERAL;
+
+/// The master of a sub-process, or a call of a process, that is drawn open: the one shape of a page that holds others.
+const OPEN: &str = "bpmn.expanded-sub-process";
 
 /// What a Shape Data row is given.
 #[derive(Clone, Debug, PartialEq)]
@@ -35,59 +41,6 @@ pub(super) fn write(sheet: &mut Sheet, rows: &Rows<'_>) {
     }
 }
 
-/// The word for a type of task. A plain task has none of the marks.
-fn task_word(task: Task) -> &'static str {
-    match task {
-        Task::Plain => "None",
-        Task::Service => "Service",
-        Task::Send => "Send",
-        Task::Receive => "Receive",
-        Task::InstantiatingReceive => "Instantiating Receive",
-        Task::User => "User",
-        Task::Manual => "Manual",
-        Task::Script => "Script",
-        Task::BusinessRule => "Business Rule",
-    }
-}
-
-fn repeats_word(repeats: Repeats) -> &'static str {
-    match repeats {
-        Repeats::No => "None",
-        Repeats::Standard => "Standard",
-        Repeats::Parallel => "Parallel MultiInstance",
-        Repeats::Sequential => "Sequential MultiInstance",
-    }
-}
-
-fn position_word(position: Position) -> &'static str {
-    match position {
-        Position::Start => "Start",
-        Position::StartNonInterrupting => "Start (Non-Interrupting)",
-        Position::Intermediate => "Intermediate",
-        Position::IntermediateNonInterrupting => "Intermediate (Non-Interrupting)",
-        Position::IntermediateThrowing => "Intermediate (Throwing)",
-        Position::End => "End",
-    }
-}
-
-pub(super) fn trigger_word(trigger: Trigger) -> &'static str {
-    match trigger {
-        Trigger::None => "None",
-        Trigger::Message => "Message",
-        Trigger::Timer => "Timer",
-        Trigger::Error => "Error",
-        Trigger::Escalation => "Escalation",
-        Trigger::Cancel => "Cancel",
-        Trigger::Compensation => "Compensation",
-        Trigger::Conditional => "Conditional",
-        Trigger::Link => "Link",
-        Trigger::Signal => "Signal",
-        Trigger::Terminate => "Terminate",
-        Trigger::Multiple => "Multiple",
-        Trigger::ParallelMultiple => "Parallel Multiple",
-    }
-}
-
 /// The id of the master `node` becomes.
 pub(super) fn master(node: &Node) -> &'static str {
     match &node.kind {
@@ -96,7 +49,7 @@ pub(super) fn master(node: &Node) -> &'static str {
             Form::CallOfTask(_) => "bpmn.call-activity",
             Form::CallOfProcess if !node.is_expanded => "bpmn.call-activity",
             Form::SubProcess | Form::EventSubProcess | Form::Transaction | Form::AdHoc { .. } if !node.is_expanded => "bpmn.sub-process",
-            _ => "bpmn.expanded-sub-process",
+            _ => OPEN,
         },
         Kind::Event { position: Position::Start | Position::StartNonInterrupting, .. } => "bpmn.start-event",
         Kind::Event { position: Position::End, .. } => "bpmn.end-event",
@@ -110,16 +63,43 @@ pub(super) fn master(node: &Node) -> &'static str {
     }
 }
 
-/// The rows that say what kind of thing `node` is, beside its id, its name and its notes.
+/// Whether `row` is one of the six that hold the word of [`TRIGGER`] once more, one for each type of event.
+pub(super) fn is_trigger_again(row: &str) -> bool {
+    row != TRIGGER && TRIGGER_ROWS.contains(&row)
+}
+
+/// Whether the shape of `node` holds other shapes: a sub-process, or a call of a process, that is drawn open.
+pub(super) fn is_open(node: &Node) -> bool {
+    master(node) == OPEN
+}
+
+/// The row of the categories of an element, when it is in one.
+pub(super) fn categories(held: &str) -> Option<(&'static str, Datum<'_>)> {
+    (!held.is_empty()).then_some(("BpmnCategories", Datum::Text(Cow::Borrowed(held))))
+}
+
+/// The rows that say what kind of thing `node` is, beside its id, its name and its notes, and the categories it is in.
 pub(super) fn of_node(node: &Node) -> Rows<'_> {
+    let mut rows = of_kind(node);
+    rows.extend(categories(&node.categories));
+    rows
+}
+
+fn of_kind(node: &Node) -> Rows<'_> {
     match &node.kind {
         Kind::Activity { form, repeats, is_compensation } => {
             let mut rows = of_form(form, node.is_expanded);
-            rows.push(("BpmnLoopType", word(repeats_word(*repeats))));
+            rows.push(("BpmnLoopType", word(repeats.word())));
             rows.push(("BpmnIsForCompensation", Datum::Truth(*is_compensation)));
             rows
         }
-        Kind::Event { position, trigger } => vec![("BpmnEventType", word(position_word(*position))), (TRIGGER, word(trigger_word(*trigger)))],
+        Kind::Event { position, trigger } => {
+            let mut rows = vec![(TriggerPair::TYPE, word(position.word()))];
+            // The general row comes first, and says whether the shape has a mark for the word. The master says of the others that there is none.
+            let count = if *trigger == Trigger::None { 1 } else { TRIGGER_ROWS.len() };
+            rows.extend(TRIGGER_ROWS.iter().take(count).map(|row| (*row, word(trigger.word()))));
+            rows
+        }
         Kind::Gateway(gateway) => of_gateway(*gateway, node.has_marker),
         Kind::Data { is_collection, state, role } => {
             let mut rows: Rows<'_> = vec![("BpmnCollection", Datum::Truth(*is_collection)), ("BpmnState", Datum::Text(Cow::Borrowed(state)))];
@@ -139,7 +119,7 @@ pub(super) fn of_node(node: &Node) -> Rows<'_> {
 fn of_form(form: &Form, is_expanded: bool) -> Rows<'_> {
     match form {
         Form::Task { task, script } => {
-            let mut rows: Rows<'_> = vec![("BpmnTaskType", word(task_word(*task)))];
+            let mut rows: Rows<'_> = vec![("BpmnTaskType", word(task.word()))];
             if *task == Task::InstantiatingReceive {
                 rows.push(("BpmnInstantiate", Datum::Truth(true)));
             }
@@ -151,11 +131,17 @@ fn of_form(form: &Form, is_expanded: bool) -> Rows<'_> {
         Form::SubProcess => Vec::new(),
         Form::EventSubProcess => vec![("BpmnBoundaryType", word("Event"))],
         Form::Transaction => vec![("BpmnBoundaryType", word("Transaction")), ("BpmnIsATransaction", Datum::Truth(true))],
-        Form::AdHoc { in_sequence } => {
-            vec![("BpmnAdHoc", Datum::Truth(true)), ("BpmnAdHocOrdering", word(if *in_sequence { "Sequential" } else { "Parallel" }))]
+        Form::AdHoc { in_sequence, besides } => {
+            let mut rows = match besides {
+                Besides::Nothing => Vec::new(),
+                Besides::Event => of_form(&Form::EventSubProcess, is_expanded),
+                Besides::Transaction => of_form(&Form::Transaction, is_expanded),
+            };
+            rows.extend([("BpmnAdHoc", Datum::Truth(true)), ("BpmnAdHocOrdering", word(if *in_sequence { "Sequential" } else { "Parallel" }))]);
+            rows
         }
         Form::CallOfTask(task) => {
-            vec![("BpmnActivityType", word("Task")), ("BpmnIsCollapsed", Datum::Truth(false)), ("BpmnTaskType", word(task_word(*task)))]
+            vec![("BpmnActivityType", word("Task")), ("BpmnIsCollapsed", Datum::Truth(false)), ("BpmnTaskType", word(task.word()))]
         }
         Form::CallOfProcess if is_expanded => vec![("BpmnBoundaryType", word("Call"))],
         Form::CallOfProcess => Vec::new(),
@@ -165,18 +151,15 @@ fn of_form(form: &Form, is_expanded: bool) -> Rows<'_> {
 /// The rows of a gateway. The three that start with no choice between a decision on data and one on events keep the master's rows for it.
 fn of_gateway(gateway: Gateway, has_marker: bool) -> Rows<'static> {
     let exclusive = |by: &'static str, marked: bool| {
-        vec![("BpmnGatewayType", word("Exclusive")), ("BpmnExclusiveType", word(by)), ("BpmnMarkerVisible", Datum::Truth(marked))]
+        vec![("BpmnGatewayType", word(gateway.word())), ("BpmnExclusiveType", word(by)), ("BpmnMarkerVisible", Datum::Truth(marked))]
     };
-    let kind = match gateway {
-        Gateway::Exclusive => return exclusive("Data", has_marker),
-        Gateway::EventBased => return exclusive("Event", false),
-        Gateway::Inclusive => "Inclusive",
-        Gateway::Parallel => "Parallel",
-        Gateway::Complex => "Complex",
-        Gateway::ExclusiveEventStart => "Exclusive Event (Instantiate)",
-        Gateway::ParallelEventStart => "Parallel Event (Instantiate)",
-    };
-    vec![("BpmnGatewayType", word(kind))]
+    match gateway {
+        Gateway::Exclusive => exclusive(BY_DATA, has_marker),
+        Gateway::EventBased => exclusive(BY_EVENT, false),
+        Gateway::Inclusive | Gateway::Parallel | Gateway::Complex | Gateway::ExclusiveEventStart | Gateway::ParallelEventStart => {
+            vec![("BpmnGatewayType", word(gateway.word()))]
+        }
+    }
 }
 
 /// The id of the master of a connector.
@@ -192,23 +175,9 @@ pub(super) fn link_master(kind: LinkKind) -> &'static str {
 /// The rows that say what kind of flow a connector is.
 pub(super) fn of_link(kind: LinkKind) -> Rows<'static> {
     match kind {
-        LinkKind::Sequence(condition) => {
-            let condition = match condition {
-                Condition::None => "None",
-                Condition::Default => "Default",
-                Condition::Expression => "Expression",
-            };
-            vec![("BpmnConditionType", word(condition))]
-        }
+        LinkKind::Sequence(condition) => vec![("BpmnConditionType", word(condition.word()))],
         LinkKind::Message => Vec::new(),
-        LinkKind::Association(direction) => {
-            let direction = match direction {
-                Direction::None => "None",
-                Direction::One => "One",
-                Direction::Both => "Both",
-            };
-            vec![("BpmnDirection", word(direction))]
-        }
-        LinkKind::Data => vec![("BpmnDirection", word("One"))],
+        LinkKind::Association(direction) => vec![("BpmnDirection", word(direction.word()))],
+        LinkKind::Data => vec![("BpmnDirection", word(Direction::One.word()))],
     }
 }

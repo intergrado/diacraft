@@ -10,7 +10,7 @@ use super::{
 };
 use crate::error::{LimitKind, OdgError};
 use crate::ext::docfile::{Binding, PageGroups};
-use crate::given::GivenName;
+use crate::members::given::GivenName;
 use crate::read::Reader;
 use crate::read::values::names::{Names, Ns};
 use crate::write::elements::groups::GroupGlue;
@@ -140,17 +140,17 @@ fn enter_element<'t>(
     }
     // A group's own style carries none of DiaCraft's data: its `ID` is what the document file says of it, when it says anything, and that is told once
     // the walk has counted the groups of each name.
-    let (id, group, marked) = if kind == Kindof::Group {
+    let (id, group, marked, of_a_master) = if kind == Kindof::Group {
         let name = attrs.peek(Ns::Draw, "name").unwrap_or_default();
         let count = state.group_names.entry(name).or_insert(0);
         *count = count.saturating_add(1);
-        (None, Some((name, *count)), None)
+        (None, Some((name, *count)), None, false)
     } else {
-        let (id, glue_own, marked) = style_dia(r, cx, &attrs);
+        let (id, glue_own, marked, of_a_master) = style_dia(r, cx, &attrs);
         if glue_own && lists_own_glue(kind) {
             state.own.insert(key);
         }
-        (id, None, marked)
+        (id, None, marked, of_a_master)
     };
     // A group's face: the first marked custom shape of the group, which DiaCraft writes in no hyperlink.
     let face = face_of_element(r, marked.filter(|_| stands.link.is_none()), (kind, stands.group), &mut state.faced);
@@ -161,11 +161,14 @@ fn enter_element<'t>(
         id: id.filter(|_| face.is_none()),
         kind,
         modelled: face.is_none(),
+        stands: kind != Kindof::Group,
         group,
         bound: Binding::No,
         parent: stands.group,
         name,
         face,
+        of_a_master,
+        left_to_master: false,
     });
     stack.push(Step::Leave(mark));
     if kind == Kindof::Group {
@@ -227,6 +230,8 @@ pub(super) fn taken_ids(
 pub(super) fn assign_ids(r: &mut Reader, order: &[Met<'_>], owner: &HashMap<u32, usize>, taken: &HashSet<u32>) -> HashMap<usize, Numbered> {
     let mut out = HashMap::with_capacity(order.len());
     let mut next = 1u32;
+    // The numbers of the shapes that stand for members left to a master, which are none of the drawing's: from the last there is, so that they take none that a shape of it has or is given.
+    let mut last = u32::MAX;
     for (at, met) in order.iter().enumerate() {
         let ordinal = u32::try_from(at + 1).unwrap_or(u32::MAX);
         let own = met.id.filter(|id| owner.get(id) == Some(&at));
@@ -234,8 +239,16 @@ pub(super) fn assign_ids(r: &mut Reader, order: &[Met<'_>], owner: &HashMap<u32,
         let copy = met.id.is_some() && own.is_none();
         let id = match own {
             Some(id) => id,
-            // A group's own figure is no shape of the model, and takes no number.
-            None if met.face.is_some() => 0,
+            // A group's own figure, and a group with nothing in it that no entry places, are no shapes of the model, and take no number.
+            None if !met.modelled => 0,
+            None if met.left_to_master => {
+                while taken.contains(&last) {
+                    last = last.saturating_sub(1);
+                }
+                let id = last;
+                last = last.saturating_sub(1);
+                id
+            }
             None => {
                 if met.id.is_some() {
                     r.warn("diacraft_id_repeated", || "a shape's DiaCraft id is held by an earlier shape too; it is read as a copy".to_owned());
@@ -248,7 +261,33 @@ pub(super) fn assign_ids(r: &mut Reader, order: &[Met<'_>], owner: &HashMap<u32,
                 id
             }
         };
-        out.insert(met.key, Numbered { ordinal, id, copy, modelled: met.modelled, bound: met.bound, face: met.face });
+        out.insert(
+            met.key,
+            Numbered { ordinal, id, copy, modelled: met.modelled, bound: met.bound, face: met.face, left_to_master: met.left_to_master },
+        );
     }
     out
+}
+
+/// The stamps that more than one group with no name of the page has: each group's members are the modelled shapes the walk met inside it, in document order,
+/// and its stamp the names they have ([`crate::ext::items::group_fp`], as a group is stamped when its item is written). Each member is charged.
+pub(super) fn ambiguous_stamps(r: &mut Reader, order: &[Met<'_>]) -> Result<HashSet<crate::ext::fingerprint::Fp>, OdgError> {
+    let unnamed = |m: &Met<'_>| m.kind == Kindof::Group && m.modelled && m.group.is_some_and(|(name, _)| name.is_empty());
+    let mut members: HashMap<usize, Vec<Option<&str>>> = HashMap::new();
+    for met in order.iter().filter(|m| m.modelled) {
+        if let Some(group) = met.parent.filter(|g| order.get(*g).is_some_and(unnamed)) {
+            members.entry(group).or_default().push(met.name);
+        }
+    }
+    r.take_items(members.values().map(Vec::len).sum())?;
+    let mut seen: HashMap<crate::ext::fingerprint::Fp, u32> = HashMap::new();
+    for (at, met) in order.iter().enumerate() {
+        if !unnamed(met) {
+            continue;
+        }
+        let names = members.get(&at).map_or(&[][..], Vec::as_slice);
+        let count = seen.entry(crate::ext::items::group_fp(names.iter().copied())).or_insert(0);
+        *count = count.saturating_add(1);
+    }
+    Ok(seen.into_iter().filter(|(_, n)| *n > 1).map(|(fp, _)| fp).collect())
 }

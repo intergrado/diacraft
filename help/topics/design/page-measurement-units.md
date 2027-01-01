@@ -1,20 +1,22 @@
 ---
 id: page-measurement-units
 title: Choose the units a page measures in
-summary: Show a page's rulers, sizes and positions in inches, feet and inches, millimetres, points, days or another of twenty units, without changing its scale.
+summary: Show a page's rulers, sizes and positions in inches, feet and inches, millimeters, points, days or another of twenty units, without changing its scale.
 keywords: units, measurement units, measure, inches, feet, millimeters, metric, points, picas, ciceros, didots, weeks, days, hours, ruler, size and position, timeline, gantt
 site: no
 ---
-Each page has measurement units. The rulers count in them, the Size & Position pane shows and takes lengths in them, and so do the labels of the snap marks and the status bar. Choosing other units changes how lengths read. It changes no shape and not the drawing scale.
+Each page has measurement units. The rulers count in them, and so do the status bar and the labels of the snap marks. A shape you drop or draw takes them for its place.
+
+Choosing other units changes how lengths read. It changes no shape and not the drawing scale. In the Size & Position pane, a shape keeps the unit it has.
 
 ## Choose the units
 
 1. Show the page.
 2. Open Page Setup on its Page Properties tab: on the Design tab choose the Page Setup group's launcher, or use [window.pageSetup](cmd:window.pageSetup).
 3. Open the Measurement units list and choose a unit.
-4. Choose OK. Choose Cancel, or press [Escape](key:Escape), to keep the units the page has.
+4. Choose OK. Choose Cancel, or press [Esc](key:Escape), to keep the units the page has.
 
-The change is one step that [Cmd+Z](key:Cmd+Z) takes back. A script sets the units with [page.units](cmd:page.units), which takes a unit's name or its code.
+The change is one step that [Ctrl+Z](key:Cmd+Z) takes back. A script sets the units with [page.units](cmd:page.units), which takes a unit's name or its code.
 
 ## The twenty units
 
@@ -32,7 +34,9 @@ The grid of a page in Inches or Miles is divided in halves, and its rulers count
 
 ## Typing a length
 
-A number with no unit is in the page's units: on a page in Feet and Inches, it is feet. You can always write a unit, such as `2 cm` or `1 ft. 5 in.`, and add or subtract lengths.
+A number with no unit is in the unit the box shows: in feet and inches, it is feet. You can always write a unit, such as `2 cm` or `1 ft. 5 in.`, and add or subtract lengths.
+
+Boxes show decimals as your computer's region writes them. Where that is a comma, both marks are read: `2,5 cm` and `2.5 cm` are the same. A text that begins with an equals sign is a formula, such as `=MAX(1 in, 2 cm)`. Where the comma is the decimal mark, write a semicolon between its values: `=MAX(1 in; 2 cm)`.
 
 ## Units of time
 

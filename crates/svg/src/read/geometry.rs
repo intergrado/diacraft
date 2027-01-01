@@ -38,6 +38,8 @@ struct State {
 /// A basic shape: its outline and, for a circle or an ellipse, its centre and radii.
 pub(super) struct Outline {
     pub path: BezPath,
+    /// As [`Pen::unmarked`].
+    pub unmarked: Vec<usize>,
     pub ellipse: Option<(Point, f64, f64)>,
 }
 
@@ -50,6 +52,7 @@ fn command(pen: &mut Pen<'_>, s: &mut State, segment: PathSegment, tolerance: f6
     let base = s.pen;
     let at = move |abs: bool, x: f64, y: f64| if abs { Point::new(x, y) } else { Point::new(base.x + x, base.y + y) };
     if s.closed && !matches!(segment, PathSegment::MoveTo { .. } | PathSegment::ClosePath { .. }) {
+        pen.unmarked.push(pen.path.elements().len());
         pen.move_to(s.start)?;
         s.closed = false;
     }
@@ -114,13 +117,18 @@ fn command(pen: &mut Pen<'_>, s: &mut State, segment: PathSegment, tolerance: f6
 /// The path that path data `d` describes, in user units, arcs within `tolerance`. The whole data must be well formed: a path that
 /// breaks off in the middle is refused and not drawn up to there.
 pub(super) fn path_data(d: &str, tolerance: f64, segments: &mut Segments) -> Result<BezPath, ReadError> {
+    Ok(drawn_path(d, tolerance, segments)?.path)
+}
+
+/// [`path_data`] with the elements that end at no vertex.
+pub(super) fn drawn_path(d: &str, tolerance: f64, segments: &mut Segments) -> Result<Outline, ReadError> {
     let mut pen = Pen::new(segments, "path");
     let mut state = State::default();
     for segment in PathParser::from(d) {
         let segment = segment.map_err(|_| ReadError::Malformed { element: "path", what: "path data that cannot be read" })?;
         command(&mut pen, &mut state, segment, tolerance)?;
     }
-    Ok(pen.path)
+    Ok(Outline { path: pen.path, unmarked: pen.unmarked, ellipse: None })
 }
 
 /// A length attribute of `el`, `absent` when it has none.
@@ -173,7 +181,7 @@ fn rect(el: &El, f: Frame, segments: &mut Segments) -> Result<Option<Outline>, R
         pen.line_to(Point::new(x, y + h))?;
         pen.close()?;
     }
-    Ok(Some(Outline { path: pen.path, ellipse: None }))
+    Ok(Some(Outline { path: pen.path, unmarked: Vec::new(), ellipse: None }))
 }
 
 /// A rectangle with rounded corners, clockwise on the screen from the top left.
@@ -206,7 +214,7 @@ fn ellipse(centre: Point, rx: f64, ry: f64, element: &'static str, segments: &mu
     pen.curve_to(p(-rx, -ky), p(-kx, -ry), p(0.0, -ry))?;
     pen.curve_to(p(kx, -ry), p(rx, -ky), p(rx, 0.0))?;
     pen.close()?;
-    Ok(Some(Outline { path: pen.path, ellipse: Some((centre, rx, ry)) }))
+    Ok(Some(Outline { path: pen.path, unmarked: Vec::new(), ellipse: Some((centre, rx, ry)) }))
 }
 
 fn circle(el: &El, f: Frame, segments: &mut Segments) -> Result<Option<Outline>, ReadError> {
@@ -227,7 +235,7 @@ fn line(el: &El, f: Frame, segments: &mut Segments) -> Result<Option<Outline>, R
     let mut pen = Pen::new(segments, "line");
     pen.move_to(from)?;
     pen.line_to(to)?;
-    Ok(Some(Outline { path: pen.path, ellipse: None }))
+    Ok(Some(Outline { path: pen.path, unmarked: Vec::new(), ellipse: None }))
 }
 
 /// A polyline or a polygon.
@@ -253,7 +261,7 @@ fn polygon(el: &El, element: &'static str, close: bool, segments: &mut Segments)
     if close {
         pen.close()?;
     }
-    Ok(Some(Outline { path: pen.path, ellipse: None }))
+    Ok(Some(Outline { path: pen.path, unmarked: Vec::new(), ellipse: None }))
 }
 
 fn segments_left(segments: &Segments) -> usize {
@@ -274,8 +282,8 @@ pub(super) fn outline(el: &El, name: &str, f: Frame, tolerance: f64, segments: &
             if d.trim().is_empty() || d.trim() == "none" {
                 return Ok(None);
             }
-            let path = path_data(d, tolerance, segments)?;
-            Ok((path.elements().len() > 1).then_some(Outline { path, ellipse: None }))
+            let outline = drawn_path(d, tolerance, segments)?;
+            Ok((outline.path.elements().len() > 1).then_some(outline))
         }
     }
 }

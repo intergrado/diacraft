@@ -16,6 +16,8 @@ use serde_json::{Value, json};
 /// How long a test waits for the server to answer or to close. It only ends a test whose server never does: a hang guard, generous for a machine
 /// at load 50, and no measure of cost.
 const WAIT: Duration = Duration::from_secs(30);
+const BIG_BYTES: usize = 48 * 1024 * 1024;
+const BIG_REPLIES: usize = 8;
 
 struct Fixture {
     addr: SocketAddr,
@@ -115,7 +117,7 @@ fn start_timed(limits: Limits, clock: Clock) -> Fixture {
             let reply = match request.method.as_str() {
                 "echo" => Ok(request.params.clone()),
                 "fail" => Err("nope".to_owned()),
-                "big" => Ok(json!("x".repeat(48 * 1024 * 1024))),
+                "big" => Ok(json!("x".repeat(BIG_BYTES))),
                 "hold" => {
                     held.push(request);
                     continue;
@@ -414,9 +416,11 @@ fn port_in_use_returns_a_clear_error() {
     // A listener on every address holds the port against the loopback too, on Linux. macOS lets a socket that asks to reuse an address (as
     // Rust's listeners do) bind the loopback beside a listener on every address, and gives the more particular one the loopback's connections:
     // there the channel starts (measured on macOS 26.7).
-    let wildcard = TcpListener::bind(("0.0.0.0", 0)).unwrap();
+    let wildcard = TcpListener::bind(if cfg!(windows) { ("127.0.0.1", 0) } else { ("0.0.0.0", 0) }).unwrap();
     let port = wildcard.local_addr().unwrap().port();
-    if cfg!(target_os = "macos") {
+    // On FreeBSD check the kernel's rule with a plain listener on the same port. It is dropped before the server tries.
+    let can_share = cfg!(target_os = "macos") || (cfg!(target_os = "freebsd") && TcpListener::bind(("127.0.0.1", port)).is_ok());
+    if can_share {
         assert!(Server::bind(port).is_ok());
     } else {
         assert!(matches!(Server::bind(port).err(), Some(ControlError::PortInUse { .. })));
@@ -531,7 +535,10 @@ fn a_trickled_line_has_an_absolute_deadline() {
 fn a_peer_that_does_not_read_cannot_hold_the_writer() {
     let fx = start_with(limits(30_000, 30_000, 400, 30_000));
     let mut c = fx.client();
-    c.send("{\"id\":1,\"method\":\"big\"}\n");
+    let replies = if cfg!(windows) { BIG_REPLIES } else { 1 };
+    for id in 1..=replies {
+        c.send(&format!("{{\"id\":{id},\"method\":\"big\"}}\n"));
+    }
     std::thread::sleep(Duration::from_millis(1500));
     // Whatever the buffers held arrives, then the end: the 48 MiB reply does not.
     let mut got = 0_usize;
@@ -545,7 +552,7 @@ fn a_peer_that_does_not_read_cannot_hold_the_writer() {
             Err(e) => panic!("{e}"),
         }
     }
-    assert!(got < 48 * 1024 * 1024, "the whole reply was written to a peer that was not reading ({got} bytes)");
+    assert!(got < replies * BIG_BYTES, "the whole reply was written to a peer that was not reading ({got} bytes)");
 }
 
 /// A request the window did not start in time is withdrawn, so it never runs once its caller was told it

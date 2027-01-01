@@ -80,7 +80,7 @@ impl Editor<'_, '_> {
         cuts: &[usize],
         text_prefix: &str,
     ) -> Result<(String, [usize; 2]), WriteError> {
-        let mut writer = Spaces::new(&para.chars, text_prefix, "");
+        let mut writer = Spaces::new(&para.chars, text_prefix, "").within(self.markup_left());
         let mut chars = para.chars.char_indices().peekable();
         let mut sweep = Sweep::default();
         let mut next_field = 0usize;
@@ -110,10 +110,11 @@ impl Editor<'_, '_> {
             } else {
                 writer.text(piece, &mut sweep.out);
             }
+            self.markup_fits(sweep.out.len())?;
         }
         for &c in sweep.opened.iter().rev() {
             if let Some(cover) = covers.get(c) {
-                self.push_charged(&mut sweep.out, &cover.tags.close)?;
+                self.push_fitting(&mut sweep.out, &cover.tags.close)?;
             }
         }
         Ok((sweep.out, sweep.written))
@@ -136,7 +137,7 @@ impl Editor<'_, '_> {
                 }
                 self.put_zeros(sweep, zeros, upto)?;
             }
-            self.push_charged(&mut sweep.out, &cover.tags.close)?;
+            self.push_fitting(&mut sweep.out, &cover.tags.close)?;
             sweep.raw_open = sweep.raw_open.saturating_sub(usize::from(cover.raw));
             sweep.opened.pop();
         }
@@ -152,7 +153,7 @@ impl Editor<'_, '_> {
                     *upto = upto.saturating_sub(inside);
                 }
                 self.put_zeros(sweep, zeros, upto)?;
-                self.push_charged(&mut sweep.out, &cover.tags.open)?;
+                self.push_fitting(&mut sweep.out, &cover.tags.open)?;
                 sweep.raw_open = sweep.raw_open.saturating_add(usize::from(cover.raw));
                 sweep.opened.push(sweep.next_cover);
             }
@@ -166,7 +167,7 @@ impl Editor<'_, '_> {
         for ((list, written), upto) in zeros.iter().zip(&mut sweep.written).zip(upto) {
             while *written < upto {
                 let Some((_, text)) = list.get(*written) else { break };
-                self.push_charged(&mut sweep.out, text)?;
+                self.push_fitting(&mut sweep.out, text)?;
                 *written += 1;
             }
         }
@@ -175,22 +176,22 @@ impl Editor<'_, '_> {
 
     /// A field's element round what it shows, or round what the file's element held.
     fn put_field(&mut self, out: &mut String, field: &FieldAt, shown: &str) -> Result<(), WriteError> {
-        self.push_charged(out, &field.tags.open)?;
+        self.push_fitting(out, &field.tags.open)?;
         match &field.inside {
-            Some(inside) => self.push_charged(out, inside)?,
+            Some(inside) => self.push_fitting(out, inside)?,
             None => {
                 self.work.charge_copy(shown.len(), self.limits)?;
                 out.push_str(&diacraft_container::xml::escape::minimal_text(shown));
             }
         }
-        self.push_charged(out, &field.tags.close)
+        self.push_fitting(out, &field.tags.close)
     }
 
     /// The zero-width things left, at the end.
     pub(super) fn trailing_marks(&mut self, out: &mut String, zeros: &ZeroWidth, written: [usize; 2]) -> Result<(), WriteError> {
         for (list, written) in zeros.iter().zip(written) {
             for (_, text) in list.iter().skip(written) {
-                self.push_charged(out, text)?;
+                self.push_fitting(out, text)?;
             }
         }
         Ok(())

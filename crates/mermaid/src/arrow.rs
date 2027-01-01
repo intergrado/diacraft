@@ -115,15 +115,15 @@ pub(crate) fn agree(begin: Option<Mark>, end: Option<Mark>) -> bool {
     begin.is_none() || begin == end
 }
 
-/// The place in `text` where the part of a link of `stroke` after its text starts, with that part. `None` when a line end or a quote comes first. Each byte is looked at a few times at most: a
-/// run that is no part of a link is passed as a whole.
+/// The place in `text` where the part of a link of `stroke` after its text starts, with that part. The text may go on over line ends. `None` when a quote comes first or the part is nowhere. Each
+/// byte is looked at a few times at most: a run that is no part of a link is passed as a whole.
 pub(crate) fn find_closing(text: &str, stroke: Stroke) -> Option<(usize, Closing)> {
     let line = if stroke == Stroke::Thick { b'=' } else { b'-' };
     let bytes = text.as_bytes();
     let mut at = 0;
     while let Some(byte) = bytes.get(at) {
         let passed = match byte {
-            b'\n' | b'"' => return None,
+            b'"' => return None,
             byte if *byte == line || (stroke == Stroke::Dotted && *byte == b'.') => {
                 if let Some(closing) = closing(bytes.get(at..)?, stroke) {
                     return Some((at, closing));

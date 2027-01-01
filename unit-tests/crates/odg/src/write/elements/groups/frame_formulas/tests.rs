@@ -1,6 +1,6 @@
 use diacraft_doc::{Cell, CellName, Sheet};
 
-use super::{rides_as_frame_formula, rides_in_entry};
+use super::{is_turned_by_its_master, rides_as_frame_formula, rides_in_entry, stands_beside_the_markup};
 
 fn cell(formula: Option<&str>, value: Option<&str>) -> Cell {
     Cell::read(formula, value, None, None, &mut 1_000)
@@ -27,6 +27,20 @@ fn a_formula_and_a_value_of_no_number_ride_and_a_number_and_the_middle_do_not() 
     ] {
         assert_eq!(rides_as_frame_formula(name, &cell(formula, Some(value))), rides, "{name} {formula:?} {value}");
     }
+}
+
+/// The turn that a group has from a formula of its master rides, for the markup says the number alone; a size from there is the box of the members, and a turn of 0 is no cell.
+#[test]
+fn a_turn_that_the_master_gives_rides_and_a_size_from_there_does_not() {
+    for (name, value, rides) in
+        [("Angle", "0.5", true), ("FlipY", "1", true), ("Angle", "0", false), ("Angle", "Themed", false), ("Width", "3", false)]
+    {
+        let inherited = cell(Some("Inh"), Some(value));
+        assert_eq!(is_turned_by_its_master(name, &inherited), rides, "{name} {value}");
+        assert_eq!(rides_in_entry(&sheet(&[(name, inherited.clone())]), name, &inherited), rides || value == "Themed", "{name} {value}");
+        assert_eq!(stands_beside_the_markup(name, &inherited), rides || value == "Themed", "{name} {value}");
+    }
+    assert!(!is_turned_by_its_master("Angle", &cell(None, Some("0.5"))), "a turn of the group's own");
 }
 
 #[test]

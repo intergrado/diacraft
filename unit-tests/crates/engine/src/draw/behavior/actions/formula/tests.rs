@@ -40,6 +40,25 @@ fn a_formula_that_is_one_known_command_runs_it() {
     assert_eq!(of(&format!("DOCMD(1312){}", " ".repeat(100_000))), Ok(Runs::Command(Effect::ShapeData)));
 }
 
+/// The call that opens a group's window runs as the whole formula, in either spelling and any letter case, and never beside anything else.
+#[test]
+fn the_call_that_opens_the_window_of_a_group_runs_alone() {
+    for text in ["OPENGROUPWIN()", "=openGroupWin()", "_OPENGROUPWIN()"] {
+        assert_eq!(of(text), Ok(Runs::Command(Effect::GroupWindow)), "{text}");
+    }
+    for text in [
+        "OPENGROUPWIN(1)",
+        "Sheet.2!OPENGROUPWIN()",
+        "1+OPENGROUPWIN()",
+        "SETF(GETREF(User.n),1)+OPENGROUPWIN()",
+        "DOCMD(1312)+OPENGROUPWIN()",
+        "HYPERLINK(\"x\")+OPENGROUPWIN()",
+    ] {
+        assert_eq!(of(text), Err(Reason::NotFromAMenu("OPENGROUPWIN")), "{text}");
+    }
+    assert_eq!(of("OPENGROUPWIN()+RUNADDON(\"x\")"), Err(Reason::AddOn));
+}
+
 /// A call of code anywhere in the formula keeps all of it from running, in a branch that would not be reached too.
 #[test]
 fn a_call_of_outside_code_anywhere_keeps_the_whole_formula_from_running() {
@@ -117,15 +136,9 @@ fn a_formula_past_what_the_menu_may_look_at_does_not_run() {
 /// No reason quotes the file: its add-on, its macro, its address and its rows are in none of them.
 #[test]
 fn a_reason_holds_no_text_of_the_file() {
-    for text in [
-        "RUNADDON(\"Quorlet\")",
-        "CALLTHIS(\"Quorlet\")",
-        "HYPERLINK(\"Quorlet\")",
-        "DOCMD(User.Quorlet)",
-        "User.Quorlet",
-        "Quorlet(1)",
-        "\"Quorlet\"",
-    ] {
+    for text in
+        ["RUNADDON(\"Quorlet\")", "CALLTHIS(\"Quorlet\")", "HELP(\"Quorlet\")", "DOCMD(User.Quorlet)", "User.Quorlet", "Quorlet(1)", "\"Quorlet\""]
+    {
         let words = of(text).unwrap_err().words();
         assert!(!words.contains("Quorlet") && !words.is_empty(), "{text}: {words}");
     }

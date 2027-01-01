@@ -1,12 +1,12 @@
 use craft_pdf::write::backend::geom::Size;
 use craft_pdf::write::{Metadata, Writer};
 use diacraft_color::Rgba;
-use kurbo::Shape as _;
 
 use super::*;
 
 /// Writes `n` clipped fills on a page of a print whose budget is `budget` bytes, as plain operators, and gives the file and how the target
 /// ended.
+#[expect(clippy::cast_precision_loss, reason = "the clip column index of 0 to 79 is exact in f64")]
 fn clipped_fills(n: usize, budget: u64) -> (Vec<u8>, Result<(), ExportError>) {
     let settings = krilla::SerializeSettings { compress_content_streams: false, ..Default::default() };
     let mut writer = Writer::new(settings, Metadata { creator: "test".to_owned(), producer: "test".to_owned(), ..Metadata::default() });
@@ -75,4 +75,50 @@ fn an_export_past_the_bytes_it_may_hold_fails_in_words() {
     assert!(!target.charge(MAX_EXPORT_BYTES as u64 + 1), "an export past its limit goes on writing");
     let ended = target.finish();
     assert!(matches!(&ended, Err(ExportError::TooLarge(why)) if why.contains("the file would pass")), "{ended:?}");
+}
+
+/// A closed piece of one point, a curve whose points are all one, and two lines onto their own start.
+fn nowhere() -> Vec<PathEl> {
+    let p = kurbo::Point::new;
+    vec![
+        PathEl::MoveTo(p(2.0, 8.0)),
+        PathEl::ClosePath,
+        PathEl::MoveTo(p(4.0, 8.0)),
+        PathEl::CurveTo(p(4.0, 8.0), p(4.0, 8.0), p(4.0, 8.0)),
+        PathEl::MoveTo(p(6.0, 8.0)),
+        PathEl::LineTo(p(6.0, 8.0)),
+        PathEl::LineTo(p(6.0, 8.0)),
+    ]
+}
+
+/// A closed triangle.
+fn drawn() -> Vec<PathEl> {
+    let p = kurbo::Point::new;
+    vec![PathEl::MoveTo(p(1.0, 1.0)), PathEl::LineTo(p(5.0, 1.0)), PathEl::LineTo(p(5.0, 4.0)), PathEl::ClosePath]
+}
+
+/// The file of a page with a round stroke of `path`.
+fn stroked(path: &BezPath) -> Vec<u8> {
+    let settings = krilla::SerializeSettings { compress_content_streams: false, ..Default::default() };
+    let mut writer = Writer::new(settings, Metadata { creator: "test".to_owned(), producer: "test".to_owned(), ..Metadata::default() });
+    let mut page = writer.document_mut().start_page_with(krilla::page::PageSettings::new(Size::from_wh(612.0, 792.0).unwrap()));
+    {
+        let mut pictures = Pictures::default();
+        let mut target = PdfTarget::new(page.surface(), Affine::scale(72.0), (612.0, 792.0), TextMode::AsOutlines, &mut pictures);
+        target.stroke(path, &kurbo::Stroke::new(0.5).with_caps(Cap::Round), &Paint::Solid(Rgba::rgb(0, 0, 0)));
+        target.finish().expect("written");
+    }
+    page.finish();
+    writer.finish().expect("the file is written")
+}
+
+#[test]
+fn a_stroke_writes_no_piece_of_no_length() {
+    let nothing = stroked(&BezPath::new());
+    assert!(stroked(&BezPath::from_vec(nowhere())) == nothing, "a dot");
+    // After the triangle's `ClosePath`, with no `MoveTo`, a line back onto its start is a piece of no length too.
+    let mut with = drawn();
+    with.push(PathEl::LineTo(kurbo::Point::new(1.0, 1.0)));
+    with.extend(nowhere());
+    assert!(stroked(&BezPath::from_vec(with)) == stroked(&BezPath::from_vec(drawn())), "the pieces changed the file");
 }

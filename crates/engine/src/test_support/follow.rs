@@ -6,6 +6,11 @@ use diacraft_doc::Document;
 #[derive(Clone, Copy, Default)]
 pub(crate) struct FollowHook;
 
+/// Whether the edit's rules for tables are left out: never in the program.
+pub(crate) fn tables_open(_hook: FollowHook) -> bool {
+    false
+}
+
 /// What the rule of a test says of `after`, the copy an edit made of `before`, once the program's own rules have run: nothing in the program.
 pub(crate) fn said(_hook: FollowHook, _after: &mut Document, _before: &Document) -> Option<std::result::Result<(Vec<String>, bool), String>> {
     None

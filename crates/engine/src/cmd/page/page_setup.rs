@@ -12,6 +12,8 @@ use crate::Session;
 use crate::cmd::params::{optional_bool, optional_number, optional_whole, page_or_first};
 use crate::cmd::{CommandSpec, always, has_document, optional_text, required_text, required_u32};
 use crate::draw::paper::{self, Orientation};
+use crate::draw::protect::document_protection::DocumentProtection;
+use crate::draw::protect::guard;
 use crate::draw::{self, PageSetup, PaperChoice, ScaleChoice, SizeChoice};
 use crate::error::{Result, bad, shown};
 
@@ -104,7 +106,8 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
             "Auto Size",
             ["Design", "Page Setup"],
             None,
-            "on: true or false, whether the page grows by whole sheets of its printer paper (each the paper less its two margins) when a shape is put or moved past its edge; \
+            "on: true or false, whether the page grows by whole sheets of its printer paper (each the paper less its two margins) when a shape is put or moved past its edge or a connector is routed past it, \
+             and loses the whole sheets at its edges that hold nothing any more. Turned on, it loses those it has at once; \
              page: whole number, optional. The id of the page (default: the first page that is not a background)",
             has_document,
             auto_size
@@ -285,6 +288,7 @@ fn size_choice(p: &Value, cmd: &str) -> Result<SizeChoice> {
     let (width, height) = (optional_number(p, "width", cmd)?, optional_number(p, "height", cmd)?);
     match (preset, width, height) {
         (Some(id), None, None) => {
+            // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
             let found = paper::size_preset(id).ok_or_else(|| bad(cmd, format!("no size `{}` (see page.presets)", shown(id))))?;
             Ok(SizeChoice::Preset(found))
         }
@@ -316,7 +320,7 @@ fn orientation(s: &mut Session, p: &Value) -> Result<Value> {
     let page = page_or_first(s, p, ID)?;
     let word = required_text(p, "orientation", ID)?;
     let target = Orientation::parse(word).ok_or_else(|| bad(ID, "`orientation` must be `portrait` or `landscape`"))?;
-    s.edit_if("Page orientation", |doc| {
+    s.edit_if(crate::step!("Page Orientation"), |doc| {
         let changed = draw::set_orientation(doc, page, target).map_err(|e| e.into_engine(ID))?;
         Ok((answer(doc, page, ID)?, changed))
     })
@@ -346,6 +350,7 @@ fn scale_choice(p: &Value, cmd: &str, defaults: (Unit, Unit)) -> Result<ScaleCho
         (scale_length(p, "paper", "paper_unit", defaults.0, cmd)?, scale_length(p, "drawing", "drawing_unit", defaults.1, cmd)?);
     match (preset, paper_length, drawing_length) {
         (Some(id), None, None) => {
+            // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
             let found = paper::scale_preset(id).ok_or_else(|| bad(cmd, format!("no scale `{}` (see page.presets)", shown(id))))?;
             Ok(ScaleChoice::Preset(found))
         }
@@ -386,6 +391,7 @@ fn units(s: &mut Session, p: &Value) -> Result<Value> {
         .ok_or_else(|| {
             bad(
                 ID,
+                // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
                 format!("no measurement units `{}`: give a code or a name of page.presets' units, such as IN_F, MM or Feet and Inches", shown(word)),
             )
         })?
@@ -410,6 +416,7 @@ fn paper_choice(p: &Value, cmd: &str) -> Result<PaperChoice> {
     let kind = match (preset, kind) {
         (Some(_), Some(_)) => return Err(bad(cmd, "give `preset` or `kind`, not both")),
         (Some(id), None) => {
+            // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
             let found = paper::size_preset(id).ok_or_else(|| bad(cmd, format!("no size `{}` (see page.presets)", shown(id))))?;
             Some(found.paper_kind.ok_or_else(|| bad(cmd, format!("the size `{}` is not a paper whose size is known", found.id)))?)
         }
@@ -437,10 +444,11 @@ fn auto_size(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "page.auto_size";
     let page = page_or_first(s, p, ID)?;
     let on = optional_bool(p, "on", ID)?.ok_or_else(|| bad(ID, "missing `on`"))?;
-    s.edit_if(if on { "Auto Size on" } else { "Auto Size off" }, |doc| {
-        let changed = draw::set_auto_size(doc, page, on).map_err(|e| e.into_engine(ID))?;
-        Ok((answer(doc, page, ID)?, changed))
-    })
+    s.edit_if(if on { crate::step!("Auto Size Page") } else { crate::step!("Auto Size off") }, |doc| {
+        Ok(((), draw::set_auto_size(doc, page, on).map_err(|e| e.into_engine(ID))?))
+    })?;
+    // Turned on, it makes the page whole sheets and takes the empty sheets off its edges at the end of the edit: the setup is read after that.
+    answer(s.document_or(ID)?, page, ID)
 }
 
 /// Fits a page to its drawing (`draw/page/fit_drawing.rs`) → the page's setup, with `fitted` (whether the page shows a shape to fit to), `moved` (how
@@ -466,7 +474,7 @@ fn fit_to_drawing(s: &mut Session, p: &Value) -> Result<Value> {
                 None => {
                     let name = doc.page(page).map(|p| p.name.to_string()).unwrap_or_default();
                     map.insert("fitted".to_owned(), json!(false));
-                    map.insert("says".to_owned(), json!(format!("{} shows no shapes to fit the page to.", shown(&name))));
+                    map.insert("says".to_owned(), json!(format!(crate::said!("{name} shows no shapes to fit the page to."), name = shown(&name))));
                 }
             }
         }
@@ -479,6 +487,10 @@ fn delete(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "page.delete";
     let id = required_u32(p, "id", ID)?;
     s.edit("Delete page", |doc| {
+        // Protect Document's Backgrounds box keeps a background page; it stops nothing else about one.
+        if doc.page(id).is_some_and(|page| page.background) && DocumentProtection::of(doc).backgrounds {
+            return Err(guard::background_refusal().into_engine(ID));
+        }
         let before = doc.clone();
         let deleted = draw::delete_page(doc, id).map_err(|e| e.into_engine(ID))?;
         crate::draw::settle_pages(doc, &before).map_err(|e| e.into_engine(ID))?;
@@ -497,7 +509,7 @@ fn page_type(s: &mut Session, p: &Value) -> Result<Value> {
         "foreground" => false,
         other => return Err(bad(ID, format!("`type` must be foreground or background, not `{}`", shown(other)))),
     };
-    s.edit_if(if background { "Page type: background" } else { "Page type: foreground" }, |doc| {
+    s.edit_if(if background { crate::step!("Page type: background") } else { crate::step!("Page type: foreground") }, |doc| {
         let before = doc.clone();
         let done = draw::set_page_type(doc, page, background).map_err(|e| e.into_engine(ID))?;
         crate::draw::settle_pages(doc, &before).map_err(|e| e.into_engine(ID))?;

@@ -19,6 +19,20 @@ main { display: block; width: 100%; height: 100%; }
 #diacraft_loading button { pointer-events: auto; font: inherit; color: #cdcdcd; background: #202020; border: 1px solid #cdcdcd; border-radius: 4px;
   padding: 6px 16px; cursor: pointer; }
 #diacraft_loading button:focus-visible { outline: 2px solid #cdcdcd; outline-offset: 2px; }
+/* The card of a stopped program (loader.js, part 5): over the page, which is dimmed behind it. */
+#diacraft_canvas[inert] { opacity: 0.3; pointer-events: none; }
+#diacraft_stopped { position: fixed; inset: 0; box-sizing: border-box; display: flex; padding: 16px; overflow: auto; }
+#diacraft_stopped[hidden] { display: none; }
+#diacraft_stopped_card { box-sizing: border-box; width: 100%; max-width: 30em; margin: auto; padding: 20px; color: #cdcdcd; background: #202020;
+  border: 1px solid #cdcdcd; border-radius: 6px; font: 14px system-ui, sans-serif; overflow-wrap: anywhere; }
+#diacraft_stopped_card h1 { margin: 0 0 12px; font-size: 18px; }
+#diacraft_stopped_card p { margin: 0 0 12px; }
+#diacraft_said_line { margin: 0 0 12px; padding: 8px; max-height: 30vh; overflow: auto; background: #181818; border-radius: 4px;
+  font: 12px ui-monospace, monospace; white-space: pre-wrap; user-select: text; }
+#diacraft_stopped_buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+#diacraft_reload, #diacraft_report { font: inherit; color: #cdcdcd; background: #202020; border: 1px solid #cdcdcd; border-radius: 4px;
+  padding: 6px 16px; text-decoration: none; cursor: pointer; }
+#diacraft_reload:focus-visible, #diacraft_report:focus-visible { outline: 2px solid #cdcdcd; outline-offset: 2px; }
 @media (prefers-color-scheme: light) {
   html, body { background: #e6e6e6; }
   #diacraft_loading { color: #404040; }
@@ -28,4 +42,8 @@ main { display: block; width: 100%; height: 100%; }
   #diacraft_loading progress::-moz-progress-bar { background: #404040; }
   #diacraft_loading button { color: #404040; background: #efefef; border-color: #404040; }
   #diacraft_loading button:focus-visible { outline-color: #404040; }
+  #diacraft_stopped_card { color: #404040; background: #efefef; border-color: #404040; }
+  #diacraft_said_line { background: #e6e6e6; }
+  #diacraft_reload, #diacraft_report { color: #404040; background: #efefef; border-color: #404040; }
+  #diacraft_reload:focus-visible, #diacraft_report:focus-visible { outline-color: #404040; }
 }

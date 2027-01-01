@@ -24,6 +24,15 @@ fn least(drawing: &Open) -> u64 {
     yes
 }
 
+/// The file of `bytes` with half a million letters in a comment that is no part of the drawing. A save copies them more often than the reads before it hold them, so the least memory that it is made in
+/// does not hold the copies of the stamping beside the read of the places.
+fn padded(bytes: &[u8]) -> Vec<u8> {
+    let comment = format!("<!--{}--><office:automatic-styles", "a".repeat(500_000));
+    let padded = edited(bytes, |content| content.replacen("<office:automatic-styles", &comment, 1));
+    assert!(part(&padded, "content.xml").len() > 500_000);
+    padded
+}
+
 /// `bytes` opened, with the left member of the first page's group moved a quarter inch right: the group's corner moves with it, and the other member, which stays on the page, is that much nearer to it.
 fn changed(bytes: Vec<u8>) -> Open {
     let mut drawing = open_bytes(bytes);
@@ -44,7 +53,7 @@ fn a_changed_group_whose_places_are_not_measured_has_no_record_and_keeps_its_for
     let legacy = open_bytes(group_with_position_formulas().bytes());
     let first = write_with(&legacy.doc, None, &WriteOptions::default()).unwrap().bytes;
     assert_eq!(records(&first), 1);
-    let drawing = changed(first);
+    let drawing = changed(padded(&first));
     let tight = save(&drawing, least(&drawing)).unwrap();
     assert_eq!(tight.notes, [SaveNote::MemberPlacesNotRecorded]);
     assert_eq!(records(&tight.bytes), 0);
@@ -69,7 +78,7 @@ fn a_changed_group_whose_places_are_not_measured_has_no_record_and_keeps_its_for
 #[test]
 fn the_member_of_an_unchanged_group_keeps_its_record_unless_it_shares_the_style() {
     for shared in [false, true] {
-        let drawing = changed(position_owners(shared).bytes());
+        let drawing = changed(padded(&position_owners(shared).bytes()));
         let saved = save(&drawing, least(&drawing)).unwrap();
         assert_eq!(saved.notes, [SaveNote::MemberPlacesNotRecorded], "shared: {shared}");
         assert_eq!(records(&saved.bytes), usize::from(!shared), "shared: {shared}");

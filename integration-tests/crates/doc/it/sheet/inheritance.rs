@@ -475,11 +475,18 @@ fn doc_23(master_line_weight: Option<&str>, instance_link: Option<u32>) -> Docum
 }
 
 #[test]
-fn the_master_shapes_cell_outranks_the_instances_style() {
-    // Master shape with local LineWeight 0.02, linked to A (0.03); instance with its own LineStyle B (0.05): 0.02.
-    // Trying the instance's style before the master shape gives 0.05.
+fn the_instances_own_style_outranks_the_master_shapes_cell() {
+    // Master shape with local LineWeight 0.02, linked to A (0.03); instance with its own LineStyle B (0.05): 0.05.
+    // Trying the master shape before the instance's style gives 0.02.
     let doc = doc_23(Some("0.02"), Some(2));
     let r = read(&doc, &page_shape(&[0]), "LineWeight");
+    assert_eq!((r.formula.source.clone(), value_text(&r)), (style(Family::Line, 2), Some("0.05")));
+    // With A for its own link, 0.03 through it, and with none, the master shape's 0.02.
+    let again = doc_23(Some("0.02"), Some(1));
+    let r = read(&again, &page_shape(&[0]), "LineWeight");
+    assert_eq!((r.formula.source.clone(), value_text(&r)), (style(Family::Line, 1), Some("0.03")));
+    let none = doc_23(Some("0.02"), None);
+    let r = read(&none, &page_shape(&[0]), "LineWeight");
     assert_eq!((r.formula.source.clone(), value_text(&r)), (Source::Master(master_shape(1, &[0])), Some("0.02")));
 }
 
@@ -827,4 +834,22 @@ fn the_free_function_resolves_a_direct_cell() {
     assert_eq!(value_text(&r), Some("2"));
     assert!(diacraft_doc::resolve(&doc, page_shape(&[4]), &diacraft_doc::CellName::new("Width")).is_none(), "no such shape");
     assert!(diacraft_doc::resolve(&doc, SheetRef::Style(99), &diacraft_doc::CellName::new("Width")).is_none(), "no such style");
+}
+
+/// What a caller that charges for a read by its cost asks: the sheets past the cell's own, those that hold nothing for it included.
+#[test]
+fn a_resolver_counts_the_sheets_a_cell_is_looked_for_on_past_its_own() {
+    let styles = (1..=10).fold(DocBuilder::new(), |doc, id| doc.style(id, StyleBuilder::new().links(None, None, Some(id - 1))));
+    let shape = ShapeBuilder::new(1).master(1).links(None, None, Some(10)).cell("Width", "1");
+    let doc = styles.master(1, half_width_master()).page(1, PageBuilder::new().shape(shape)).build();
+    let resolver = Resolver::new(&doc);
+    let walked = |cell: &str| {
+        let before = resolver.sheets_walked();
+        assert!(resolver.resolve(&page_shape(&[0]), &CellAddr::direct(cell)).is_some());
+        resolver.sheets_walked() - before
+    };
+    assert_eq!(walked("Width"), 0, "the shape holds it");
+    assert_eq!(walked("LocPinX"), 1, "its master shape holds it");
+    assert_eq!(walked("LeftMargin"), 12, "the master shape, ten styles and the root, none of which holds it");
+    assert_eq!(walked("LeftMargin"), 12, "and as many the second time");
 }

@@ -2,11 +2,15 @@
 //! shapes, whether the save writes into the file or a new file is made of the drawing. Every answer is read as another program reads it: from the markup, without DiaCraft's
 //! own parts.
 
+use std::sync::Arc;
+
+use diacraft_doc::{CellAddr, Document, RawAttrs};
 use diacraft_engine::Session;
+use diacraft_engine::check::seams::with_tamper;
 use serde_json::{Value, json};
 
 use crate::run;
-use crate::support::native_common::opened;
+use crate::support::native_common::{opened, pinned};
 use crate::support::odg_build::{DRAWING, Dir, Drawing, content_of, id_of, open_bytes_in, package, part_of, rect, without_ours};
 
 /// The two layers the drawings declare after LibreOffice's five.
@@ -259,6 +263,55 @@ fn a_shape_put_on_another_layer_of_the_file_keeps_the_layer_it_named() {
         let file = save(&mut s, &dir, writer);
         assert_eq!(declared(&dir, file), ["Ext", "Del"], "{writer:?}");
         assert_eq!(layer_of(&dir, file, "one"), "Ext", "{writer:?}");
+    }
+}
+
+/// The classes of what differs that a save tells.
+fn told(said: &Value) -> Vec<&str> {
+    said["checked"]["classes"].as_array().unwrap().iter().map(|class| class["class"].as_str().unwrap()).collect()
+}
+
+/// **A shape that no cell put on a layer lies on `layout`, and is put on a layer that the person adds.** The file made of the drawing names that layer and not `layout`, and no save tells a difference.
+#[test]
+fn a_shape_of_no_layer_that_is_put_on_an_added_one_is_told_of_by_no_save() {
+    for kept in ["b.diacraft", "b.vsdx"] {
+        let dir = Dir::new();
+        let mut s = pinned();
+        run(&mut s, "file.new", json!({}));
+        run(&mut s, "shape.draw", json!({ "page": 1, "tool": "rectangle", "points": [[1, 8], [4, 9]] }));
+        run(&mut s, "file.save_as", json!({ "path": dir.path("a.odg") }));
+        let mut s = opened(&dir.path("a.odg"));
+        run(&mut s, "layer.add", json!({ "page": 1, "name": "Extra" }));
+        run(&mut s, "layer.assign", json!({ "page": 1, "ids": [1], "layers": ["Extra"] }));
+        run(&mut s, "file.save_as", json!({ "path": dir.path(kept) }));
+        let mut s = opened(&dir.path(kept));
+        let said = run(&mut s, "file.save_as", json!({ "path": dir.path("c.odg") }));
+        assert_eq!(told(&said), [""; 0], "{kept}: {said}");
+        assert_eq!(listed(&dir, "c.odg"), [row("Extra", true, false, 1)], "{kept}");
+    }
+}
+
+/// The layer that no cell says is asked for: a file whose shape names none is told of, where the shape is on no layer of its own. So is one that lost the layer that a cell says.
+#[test]
+fn a_shape_that_lost_its_layer_in_the_file_is_told_of() {
+    fn without_layers(doc: &mut Document) {
+        let page = Arc::make_mut(doc.pages.get_mut(0).unwrap());
+        let shape = Arc::make_mut(page.shapes.get_mut(0).unwrap());
+        shape.counted_sheet().remove_cell(&CellAddr::direct("LayerMember"));
+        let odf = &mut shape.ext.make_mut().odf;
+        let without = |raw: &RawAttrs| RawAttrs::from_pairs(raw.iter().filter(|(name, _)| *name != "draw:layer"));
+        odf.kept.raw = without(&odf.kept.raw);
+        for held in &mut odf.held {
+            held.attrs = without(&held.attrs);
+        }
+    }
+    for (layer, class) in [("Ext", "layers"), ("layout", "geometry")] {
+        let dir = Dir::new();
+        let mut s = open_bytes_in(&dir, "a.odg", &declaring(&Drawing::new().page(&on(layer, "box", 1.0)), TWO));
+        run(&mut s, "file.save_as", json!({ "path": dir.path("b.diacraft") }));
+        let mut s = opened(&dir.path("b.diacraft"));
+        let said = with_tamper(without_layers, || run(&mut s, "file.save_as", json!({ "path": dir.path("c.odg") })));
+        assert!(told(&said).contains(&class), "{layer}: {said}");
     }
 }
 

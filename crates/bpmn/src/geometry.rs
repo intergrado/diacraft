@@ -9,6 +9,9 @@ pub(crate) use scale::Scale;
 /// The units in an inch of a diagram that does not say: the pixels of a screen.
 pub(crate) const USUAL_UNITS: f64 = 96.0;
 
+/// The strip of a pool that is made round lanes, in inches: that of a pool which DiaCraft makes.
+pub(crate) const OWN_STRIP: f64 = 0.5;
+
 /// The least strip a pool's name is given the room of, in inches.
 const LEAST_STRIP: f64 = 0.1;
 

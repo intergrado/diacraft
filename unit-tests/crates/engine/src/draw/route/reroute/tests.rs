@@ -1,5 +1,6 @@
 use super::*;
 use crate::draw::route::P;
+use diacraft_testkit::fixtures::stencil_box_steps;
 
 /// 0 freely, 1 as needed, 2 never, 3 on crossover; 4, 5, 6 and anything else read as 0.
 #[test]
@@ -56,13 +57,16 @@ fn apart(a: P, b: P) -> f64 {
 fn a_centre_to_centre_connector_set_to_never_reroute_still_reaches_the_shape_that_moved() {
     use serde_json::json;
     for style in ["straight", "network", "centre_to_centre"] {
-        let mut s = session_with(&[
-            ("shape.draw", json!({"page": 1, "tool": "rectangle", "points": [[1, 1], [2, 2]]})),
-            ("shape.draw", json!({"page": 1, "tool": "rectangle", "points": [[6, 6], [7, 7]]})),
-            ("connector.add", json!({"from": {"id": 1, "point": 0}, "to": {"id": 2, "point": 2}})),
-            ("connector.style", json!({"style": style, "ids": [3]})),
-            ("connector.reroute", json!({"ids": [3], "mode": "never"})),
-        ]);
+        let steps = [
+            &stencil_box_steps(1, [[1.0, 1.0], [2.0, 2.0]])[..],
+            &stencil_box_steps(2, [[6.0, 6.0], [7.0, 7.0]]),
+            &[
+                ("connector.add", json!({"from": {"id": 1, "point": 2}, "to": {"id": 2, "point": 0}})),
+                ("connector.style", json!({"style": style, "ids": [3]})),
+                ("connector.reroute", json!({"ids": [3], "mode": "never"})),
+            ],
+        ];
+        let mut s = session_with(&steps.concat());
         s.execute("shape.move", &json!({"ids": [2], "dx": 1, "dy": -1})).unwrap();
         let (line, begin, end) = drawn_and_ends(&s, 3);
         assert!(

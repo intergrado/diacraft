@@ -19,9 +19,7 @@ impl<'b> Made<'b> {
         if flat {
             return Ok(Made::Flat(bytes));
         }
-        crate::package::open(bytes, limits, &mut work.package)
-            .map(|opened| Made::Package(Box::new(opened)))
-            .map_err(|e| WriteError::SelfCheck(format!("{e} ({})", e.class())))
+        crate::package::open(bytes, limits, &mut work.package).map(|opened| Made::Package(Box::new(opened))).map_err(|e| WriteError::unread(&e, ""))
     }
 
     /// The bytes of the part `name`: for a flat document the whole of it.

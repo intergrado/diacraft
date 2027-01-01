@@ -11,6 +11,9 @@
 pub(crate) mod built;
 mod entry;
 mod graph;
+mod pattern;
+mod patterns;
+mod structure;
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -33,6 +36,9 @@ pub const MAX_KEPT_BYTES: u64 = 256 << 20;
 /// What a page's graph is ordered by: the phase in the high half and the place in the low. The formulas of the sheets are phase 0, in the order
 /// of the walk of the page; the `Connect` rows are phase 1, after every sheet.
 const PHASE_SHIFT: u32 = 32;
+
+/// Where the formulas a sheet takes from its master begin among the formulas of the sheet: after every formula it holds or takes from a style.
+const INHERITED_ORD: u64 = 1 << 31;
 
 /// The most pages whose graphs are kept at once beside the one an edit is on: the pages a change reached through a `Pages[..]` reference, which a later edit reaches again.
 const MAX_KEPT_PAGES: usize = 256;
@@ -151,7 +157,12 @@ impl ReaderIndex {
     }
 }
 
-/// The place of the `ordinal`-th formula of a sheet in a walk of the page.
+/// The place of the `ordinal`-th formula that a sheet holds, or takes from a style, in a walk of the page.
 pub(crate) fn walk_ord(ordinal: u32) -> u64 {
-    u64::from(ordinal)
+    u64::from(ordinal).min(INHERITED_ORD - 1)
+}
+
+/// The place of the `ordinal`-th formula that a sheet takes from its master in a walk of the page.
+pub(crate) fn inherited_ord(ordinal: usize) -> u64 {
+    INHERITED_ORD + u64::try_from(ordinal).unwrap_or(u64::MAX).min(INHERITED_ORD - 1)
 }

@@ -4,6 +4,8 @@ use diacraft_doc::{Cell, FormulaSlot, Resolver, Sheet, SheetRef, Value};
 
 /// The name of the `User` row that marks a shape of a page design.
 pub const DECOR_ROW: &str = "DiaCraftDecor";
+/// The id of the Sketch Paper, the design that is a picture of paper.
+pub const SKETCH_PAPER: &str = "sketch-paper";
 const ENABLED: &str = "SketchEnabled";
 
 /// Whether the shape at `at` is the ground of a page design with no `SketchEnabled` of its own that is on. A ground fills the page to its edges,
@@ -11,11 +13,21 @@ const ENABLED: &str = "SketchEnabled";
 pub fn is_plain_ground(res: &Resolver<'_>, at: &SheetRef) -> bool {
     let SheetRef::Shape(shape_ref) = at else { return false };
     let Some(shape) = res.shape(shape_ref) else { return false };
-    if !design_mark(&shape.sheet).is_some_and(|mark| mark.starts_with("ground:")) {
+    if !design_mark(&shape.sheet).is_some_and(is_ground) {
         return false;
     }
     let own = shape.sheet.cell(ENABLED).filter(|cell| !matches!(cell.formula, FormulaSlot::Inherit));
     own.is_none_or(|cell| number(cell) == Some(0.0))
+}
+
+/// Whether the `mark` of a design's shape is one of a ground, which fills the page behind the design.
+pub(crate) fn is_ground(mark: &str) -> bool {
+    mark.starts_with("ground:")
+}
+
+/// Whether the `mark` of a design's shape is one of the Sketch Paper, its ground included.
+pub fn is_sketch_paper(mark: &str) -> bool {
+    mark.rsplit(':').next() == Some(SKETCH_PAPER)
 }
 
 /// What `User.DiaCraftDecor` of the sheet says: the layer and the design that a shape of a page design belongs to.

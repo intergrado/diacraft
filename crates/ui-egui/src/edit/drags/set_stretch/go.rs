@@ -1,6 +1,6 @@
 //! What a stretch does to one shape of the set.
 
-use crate::edit::geom::P;
+use crate::edit::geom::{self, P};
 
 use super::Stretch;
 
@@ -13,6 +13,8 @@ pub(in crate::edit) enum Go {
     Carried,
     /// Its middle goes from `from` to `to` and its own width and height (the axes `radians` turns them to) are scaled by `fx` and `fy`.
     Sized { from: P, to: P, radians: f64, fx: f64, fy: f64 },
+    /// A one-dimensional shape in a set whose box is turned by `degrees`: every place of it is carried by the stretch in the box's axes.
+    Along { degrees: f64 },
 }
 
 impl Go {
@@ -21,6 +23,7 @@ impl Go {
         match self {
             Go::Stays => p,
             Go::Carried => stretch.map(p),
+            Go::Along { degrees } => geom::turned_about(stretch.map(geom::turned_about(p, (0.0, 0.0), -degrees)), (0.0, 0.0), degrees),
             Go::Sized { from, to, radians, fx, fy } => {
                 let (s, c) = radians.sin_cos();
                 let d = (p.0 - from.0, p.1 - from.1);

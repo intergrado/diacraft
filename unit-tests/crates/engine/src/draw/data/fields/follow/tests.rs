@@ -1,4 +1,4 @@
-use diacraft_doc::{Cell, Row, Section, Text, TextPart, Value};
+use diacraft_doc::{Cell, Row, Section, ShapeList, Text, TextPart, Value};
 use diacraft_testkit::build::{DocBuilder, PageBuilder};
 
 use super::*;
@@ -131,4 +131,25 @@ fn a_field_too_long_for_all_its_places_is_not_found_behind_at_each_edit() {
     let (before, first, second) = (holds("a"), holds(&"x".repeat(2_000)), holds(&"y".repeat(2_000)));
     assert_eq!([paths(&before, &first).len(), paths(&first, &second).len()], [0, 0], "a refresh keeps these texts, so none is asked for");
     assert_eq!(paths(&second, &holds(&"z".repeat(1_000))), [[0]], "all of these fit");
+}
+
+/// A file of another program shows one field at two places, and one of them holds an old text: the shape is behind its row, and after the edit both show what the row holds.
+#[test]
+fn a_field_named_twice_with_an_old_text_at_one_place_is_behind() {
+    let twice = |value: &str, shown: [&str; 2]| {
+        let mut shape = with_field(1, "\"new\"", value, shown[0]);
+        let section = Arc::make_mut(&mut shape.sheet).section_mut(&SectionKey::new("Field", None)).unwrap();
+        Arc::make_mut(section.rows.iter_mut().next().unwrap()).cells.insert("Format".into(), Cell::constant(Value::from_text("@")));
+        Arc::make_mut(shape.text.as_mut().unwrap()).parts = shown.map(|text| TextPart::Fld { ix: 0, text: Arc::from(text) }).to_vec();
+        page_of(vec![shape])
+    };
+    let before = twice("x", ["x", "x"]);
+    let mut doc = twice("new", ["new", "old"]);
+    assert_eq!(paths(&before, &doc), [[0]]);
+    follow_edit(&before, &mut doc);
+    let shape = doc.shape(&ShapeRef { owner: Owner::Page(1), path: vec![0] }).unwrap();
+    let texts: Vec<&str> =
+        shape.text.as_ref().unwrap().parts.iter().filter_map(|p| if let TextPart::Fld { text, .. } = p { Some(&**text) } else { None }).collect();
+    assert_eq!(texts, ["new", "new"]);
+    assert!(left_behind(&before, &twice("new", ["new", "new"])).is_empty(), "two that agree with the row are not behind");
 }

@@ -12,13 +12,15 @@ mod key;
 
 use std::collections::{BTreeSet, HashMap};
 
+use diacraft_container::xml::El;
+
 use super::super::super::elements::frame::Editor;
 use super::super::super::markup::emit::Pfx;
 use super::super::super::markup::scan::{CommonStyles, MarkerDef, PartKind, scan_part};
 use super::super::super::{WriteError, WriteWork};
 use super::super::styles::marker_art;
 use crate::limits::Limits;
-use crate::read::styling::props::{MARKER_PREFIX, SIZE_BASES, diamond_width, spread};
+use crate::read::styling::props::{MARKER_PREFIX, SIZE_BASES, is_diamond, spread, width_of_diamond};
 pub(crate) use def::{Def, key_of};
 pub(crate) use key::Key;
 
@@ -121,6 +123,7 @@ impl Editor<'_, '_> {
             if by_name.contains_key(def.name().as_str()) {
                 continue;
             }
+            let before = text.len();
             match def {
                 Def::Marker(key) => {
                     let made = art(key, &mut steps).map_err(WriteError::Unsupported)?;
@@ -172,6 +175,7 @@ impl Editor<'_, '_> {
                     text.push_str(&made);
                 }
             }
+            self.count_style(text.len().saturating_sub(before))?;
             wrote.insert(def);
         }
         self.work.marker_art_steps = self.work.marker_art_steps.saturating_add(steps);
@@ -190,7 +194,7 @@ impl Editor<'_, '_> {
 
 /// The art of marker `key`, or the words of why there is none. `steps` counts the work.
 pub(crate) fn art(key: Key, steps: &mut u64) -> Result<Art, &'static str> {
-    if key.number == DIAMOND {
+    if is_diamond(key.number) {
         let diamond = marker_art::filled_diamond();
         return Ok(Art { view_box: diamond.view_box, d: diamond.d, centred: false });
     }
@@ -238,7 +242,7 @@ fn band_class(base: f64, weight_pt: f64) -> u32 {
 }
 
 /// The number whose marker is drawn for the end `number`: the custom end (254) is drawn as number 4, the cell itself being tier 2 (the reader rebuilds 4
-/// from the marker, so a save that wrote no cell would lose the custom end); every other number is its own. DiaCraft's filled diamond is [`DIAMOND`], which a caller that knows the
+/// from the marker, so a save that wrote no cell would lose the custom end); every other number is its own. DiaCraft's filled diamonds are [`DIAMOND`] and the short one, which a caller that knows the
 /// master by its name asks for ([`crate::write::styling::stylemap::StyleEdit::diamonds`]).
 pub(crate) fn drawn_as(number: u32) -> u32 {
     if number == 254 { 4 } else { number }
@@ -246,14 +250,14 @@ pub(crate) fn drawn_as(number: u32) -> u32 {
 
 /// The marker and the width of the end of `number` at size class `class` and line weight `weight_pt`: the spread times `S`, in points. The
 /// words of a refusal for a number that is no line end, for a class the specification gives no base for, and for a weight that is no number from 0 to [`MOST_WEIGHT_PT`] (so
-/// the width and the band class are always finite and the width at most eight whole digits). [`DIAMOND`] is the filled diamond: no band, and the width of [`diamond_width`].
+/// the width and the band class are always finite and the width at most eight whole digits). [`DIAMOND`] and the short diamond's number have no band, and the width of [`width_of_diamond`].
 pub(crate) fn plan(number: u32, class: u32, weight_pt: f64) -> Result<Plan, &'static str> {
-    if number == DIAMOND {
+    if is_diamond(number) {
         let base = usize::try_from(class).ok().and_then(|c| SIZE_BASES.get(c)).copied().ok_or(WORDS_SIZE)?;
         if !weight_in_range(weight_pt) {
             return Err(WORDS_WEIGHT);
         }
-        return Ok(Plan { key: Key { number, band: 0 }, width: diamond_width(base, weight_pt) });
+        return Ok(Plan { key: Key { number, band: 0 }, width: width_of_diamond(number, base, weight_pt) });
     }
     let spread = spread(number).ok_or(WORDS_NUMBER)?;
     let base = usize::try_from(class).ok().and_then(|c| SIZE_BASES.get(c)).copied().ok_or(WORDS_SIZE)?;
@@ -269,6 +273,13 @@ pub(crate) fn plan(number: u32, class: u32, weight_pt: f64) -> Result<Plan, &'st
 pub(crate) fn points_text(pt: f64) -> String {
     let rounded = (pt * 10_000.0).round() / 10_000.0;
     format!("{rounded}pt")
+}
+
+/// The definition of the marker `key` as an element of `office:styles` that binds `draw` and `svg`, or the words of why there is none. `steps` counts the work.
+pub(crate) fn definition(key: Key, steps: &mut u64) -> Result<El, &'static str> {
+    let Art { view_box, d, .. } = art(key, steps)?;
+    let attrs = [("draw:name", key.name()), ("draw:display-name", key.display_name()), ("svg:viewBox", view_box), ("svg:d", d)];
+    Ok(El { name: "draw:marker".to_owned(), attrs: attrs.map(|(name, value)| (name.to_owned(), value)).into(), children: Vec::new() })
 }
 
 /// The element of a marker as it is written in `office:styles`, under the prefixes `draw` and `svg` (the display name has spaces).

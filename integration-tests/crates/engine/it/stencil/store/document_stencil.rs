@@ -142,28 +142,145 @@ fn with_no_drawing_the_list_has_no_document_stencil() {
     assert!(stencil_of(&list, "basic").is_some());
 }
 
-/// A master that a fill pattern, a line pattern or a line end names stays listed when it is hidden, and a hidden pattern nothing names is not.
+/// A master that is a pattern or a line end by its `PatternFlags` is not listed, whether a cell uses it or not, and a hidden master is not listed either way. Catches a pattern in use that stays
+/// among the shapes, and a master whose flags mark no pattern that is left out.
 #[test]
-fn a_hidden_master_a_cell_uses_as_a_pattern_is_listed() {
+fn a_master_that_is_a_pattern_or_a_line_end_is_not_listed_whether_a_cell_uses_it_or_not() {
     let mut s = drawing();
-    // Ring is made a line end (PatternFlags 2), and a shape names it as its end arrow.
-    s.edit("test: Ring is a line end", |d| {
-        let ring = Arc::make_mut(d.masters.get_mut(1).unwrap());
-        ring.pattern_flags = Some(2);
+    // Ring (hidden) and Star are made line ends (PatternFlags 2).
+    s.edit("test: two line ends", |d| {
+        for at in [1, 2] {
+            Arc::make_mut(d.masters.get_mut(at).unwrap()).pattern_flags = Some(2);
+        }
         Ok(())
     })
     .unwrap();
-    let unused = listed_names(&stencil_of(&run(&mut s, "stencil.list", json!({"document": true})), "document").unwrap());
-    assert_eq!(unused, ["Box", "Star"], "a hidden line end that nothing uses is not listed");
+    let listed = |s: &mut Session| listed_names(&stencil_of(&run(s, "stencil.list", json!({"document": true})), "document").unwrap());
+    assert_eq!(listed(&mut s), ["Box"], "a line end that nothing uses is not listed, visible or hidden");
     let dropped = run(&mut s, "shape.drop", json!({"stencil": "document", "master": "Box", "page": 1, "x": 2, "y": 2}));
     let line = u32::try_from(dropped["id"].as_u64().unwrap()).unwrap();
     crate::draw::data::hyperlinks::edit_shape(&mut s, line, |shape| {
         let sheet = Arc::make_mut(&mut shape.sheet);
-        let cell = diacraft_doc::Cell::with_formula("USE(\"Ring\")", diacraft_doc::Value::from_number(254.0));
+        let cell = diacraft_doc::Cell::with_formula("USE(\"Star\")", diacraft_doc::Value::from_number(254.0));
         sheet.cells.insert("EndArrow".into(), cell);
     });
-    let used = listed_names(&stencil_of(&run(&mut s, "stencil.list", json!({"document": true})), "document").unwrap());
-    assert_eq!(used, ["Box", "Ring", "Star"], "the line end a cell names is listed in the drawing's order");
+    assert_eq!(listed(&mut s), ["Box"], "a line end a cell names is not listed either");
+    let answer = run(&mut s, "stencil.list", json!({"document": true}));
+    assert_eq!(stencil_of(&answer, "document").unwrap()["masters_total"], 1);
+    // Flags that mark no pattern keep a master listed.
+    s.edit("test: Star's flags mark no pattern", |d| {
+        Arc::make_mut(d.masters.get_mut(2).unwrap()).pattern_flags = Some(8);
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(listed(&mut s), ["Box", "Star"]);
+}
+
+/// The queries and the box of the Document Stencil: a drawing that says nothing does not show it; shown, saved and read back in every format it is shown again; no undo
+/// turns it, and it is no step. Catches a state that is lost by a save in a format, turned back by an undo, or a step of its own.
+#[test]
+fn whether_the_document_stencil_shows_is_kept_with_the_drawing_and_no_undo_turns_it() {
+    let mut s = drawing();
+    assert_eq!(run(&mut s, "document_stencil.settings", json!({})), json!({"on": false, "held": false}));
+    let steps = snapshot(&s).undo_steps;
+    assert_eq!(run(&mut s, "document_stencil.set", json!({"on": true})), json!({"on": true, "held": true}));
+    assert_eq!(snapshot(&s).undo_steps, steps, "no step");
+    assert_eq!(run(&mut s, "document_stencil.settings", json!({})), json!({"on": true, "held": true}));
+    assert!(refused(&mut s, "document_stencil.set", json!({})).contains("on"));
+
+    let dir = Dir::new();
+    for name in ["shown.vsdx", "shown.odg", "shown.diacraft"] {
+        let path = dir.path(name);
+        run(&mut s, "file.save_as", json!({"path": path}));
+        let mut again = Session::isolated();
+        run(&mut again, "file.open", json!({"path": path}));
+        assert_eq!(run(&mut again, "document_stencil.settings", json!({})), json!({"on": true, "held": true}), "{name}");
+    }
+
+    drop_shape(&mut s, "rectangle", 2.0, 2.0);
+    run(&mut s, "edit.undo", json!({}));
+    assert_eq!(run(&mut s, "document_stencil.settings", json!({})), json!({"on": true, "held": true}), "an undo does not turn it");
+
+    assert_eq!(run(&mut s, "document_stencil.set", json!({"on": false})), json!({"on": false, "held": false}));
+    let path = dir.path("hidden.diacraft");
+    run(&mut s, "file.save_as", json!({"path": path}));
+    let mut again = Session::isolated();
+    run(&mut again, "file.open", json!({"path": path}));
+    assert_eq!(run(&mut again, "document_stencil.settings", json!({})), json!({"on": false, "held": false}));
+    assert_eq!(check_session(&s), Ok(()));
+}
+
+/// With the window of a master in front, Show Document Stencil still switches the drawing's stencil and leaves the window without a change. Catches a switch kept in the window's
+/// document, which closes with the window and asks whether to update the master though nothing of it changed.
+#[test]
+fn the_document_stencil_switches_with_the_drawing_while_a_masters_window_is_in_front() {
+    let mut s = drawing();
+    let opened = run(&mut s, "master.edit", json!({"master": "Box"}));
+    assert_eq!(opened["document"], "master:1", "{opened}");
+    assert_eq!(run(&mut s, "document_stencil.set", json!({"on": true})), json!({"on": true, "held": true}));
+    let listed = run(&mut s, "document.list", json!({}));
+    let entry = |id: &str| {
+        listed["documents"]
+            .as_array()
+            .and_then(|all| all.iter().find(|d| d["id"] == id))
+            .cloned()
+            .unwrap_or_else(|| panic!("no document {id}: {listed}"))
+    };
+    assert_eq!(entry("master:1")["unsaved"], false, "the master's window is not changed: {listed}");
+    assert_eq!(run(&mut s, "document_stencil.settings", json!({})), json!({"on": true, "held": true}));
+    run(&mut s, "document.activate", json!({"document": "drawing"}));
+    assert_eq!(run(&mut s, "document_stencil.settings", json!({})), json!({"on": true, "held": true}), "the drawing keeps the switch");
+    assert_eq!(check_session(&s), Ok(()));
+}
+
+/// The bits of `PatternFlags` say what a master is (1 a line pattern, 2 a line end, 4 a fill pattern), whatever the bits of how it covers: none of them is listed, used by a cell or not.
+/// DiaCraft's own fill patterns have 4 and 16388.
+#[test]
+fn a_pattern_is_not_listed_whatever_its_bits_of_how_it_covers_say() {
+    for (flags, cell) in
+        [(4, "FillPattern"), (16388, "FillPattern"), (20484, "FillPattern"), (17, "LinePattern"), (81, "LinePattern"), (1282, "BeginArrow")]
+    {
+        let mut s = drawing();
+        // Star, which is not hidden, is the pattern, so that only its flags keep it off the list.
+        s.edit("test: Star is a pattern", |d| {
+            Arc::make_mut(d.masters.get_mut(2).unwrap()).pattern_flags = Some(flags);
+            Ok(())
+        })
+        .unwrap();
+        let dropped = run(&mut s, "shape.drop", json!({"stencil": "document", "master": "Box", "page": 1, "x": 2, "y": 2}));
+        let id = u32::try_from(dropped["id"].as_u64().unwrap()).unwrap();
+        crate::draw::data::hyperlinks::edit_shape(&mut s, id, |shape| {
+            let sheet = Arc::make_mut(&mut shape.sheet);
+            sheet.cells.insert(cell.into(), diacraft_doc::Cell::with_formula("USE(\"Star\")", diacraft_doc::Value::from_number(254.0)));
+        });
+        let used = listed_names(&stencil_of(&run(&mut s, "stencil.list", json!({"document": true})), "document").unwrap());
+        assert_eq!(used, ["Box"], "PatternFlags {flags}");
+    }
+}
+
+/// A drop finds a master by `Name` first and then by `NameU`: the old name of a renamed master goes on finding it, until another master has that as its `Name`. Catches a drop that takes the
+/// first master of either name.
+#[test]
+fn a_drop_finds_a_master_by_its_name_before_a_universal_name() {
+    let mut s = drawing();
+    run(&mut s, "master.rename", json!({"master": "Box", "name": "Crate"}));
+    let dropped_master = |s: &mut Session, key: &str| {
+        let done = run(s, "shape.drop", json!({"stencil": "document", "master": key, "page": 1, "x": 2, "y": 2}));
+        let id = u32::try_from(done["id"].as_u64().unwrap()).unwrap();
+        let d = doc(s);
+        let page = d.pages.iter().next().unwrap().id;
+        let at = d.find_shape(diacraft_doc::Owner::Page(page), id).unwrap();
+        d.shape(&at).unwrap().master
+    };
+    let id_of_master = |s: &Session, at: usize| doc(s).masters.get(at).map(|m| m.id);
+    assert_eq!(dropped_master(&mut s, "Box"), id_of_master(&s, 0), "the old name is the universal name of the renamed master");
+    s.edit("test: Star is called Box", |d| {
+        Arc::make_mut(d.masters.get_mut(2).unwrap()).name = Some(Arc::from("Box"));
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(dropped_master(&mut s, "Box"), id_of_master(&s, 2), "a `Name` wins over a `NameU`");
+    assert_eq!(dropped_master(&mut s, "Crate"), id_of_master(&s, 0));
 }
 
 /// `shape.drop {stencil: "document", master: "Star"}` adds one instance of the drawing's Star and no master. Catches a drop that brings in a second Star, one that names no
@@ -238,25 +355,26 @@ fn the_icon_of_a_document_master_is_read_from_the_drawing() {
     }
 }
 
-/// `master.rename {master: "Box", name: "Crate"}` writes `Name` and `NameU` (they were equal) and `IsCustomName` 1, in one undo step "Rename Master"; undo gives Box back. Catches
-/// a rename that leaves `NameU`, one that records two steps or none, and one that changes another master.
+/// `master.rename {master: "Box", name: "Crate"}` writes `Name` and `IsCustomName` 1 and leaves `NameU` as it was, in one undo step "Master Properties"; undo gives Box back. Catches a rename
+/// that takes `NameU` along, one that records two steps or none, and one that changes another master.
 #[test]
-fn rename_master_writes_both_names_and_the_custom_name_marks_in_one_undo_step() {
+fn rename_master_writes_the_name_and_the_custom_name_mark_in_one_undo_step_and_keeps_the_universal_name() {
     let mut s = drawing();
     let (before, steps) = (doc(&s).clone(), snapshot(&s).undo_steps);
     let answer = run(&mut s, "master.rename", json!({"master": "Box", "name": "Crate"}));
     assert_eq!(answer["name"], "Crate");
     let crate_ = master(&s, "Crate");
-    assert_eq!(crate_.name_u.as_deref(), Some("Crate"));
+    assert_eq!(crate_.name_u.as_deref(), Some("Box"));
     assert_eq!(crate_.raw.get("IsCustomName"), Some("1"));
-    assert_eq!(crate_.raw.get("IsCustomNameU"), Some("1"));
+    assert_eq!(crate_.raw.get("IsCustomNameU"), None, "NameU did not change");
     assert_eq!(names(&s), ["Crate", "Ring", "Star"], "no other master is touched, and the order stands");
     let after = snapshot(&s);
     assert_eq!(after.undo_steps, steps + 1);
-    assert_eq!(after.next_undo.as_deref(), Some("Rename Master"));
-    // The identity stays.
+    assert_eq!(after.next_undo.as_deref(), Some("Master Properties"));
+    // The master stays the same one, and another version of it.
     let was = &before.masters.iter().find(|m| m.name.as_deref() == Some("Box")).unwrap();
-    assert_eq!((crate_.id, &crate_.unique_id, crate_.raw.get("BaseID")), (was.id, &was.unique_id, was.raw.get("BaseID")));
+    assert_eq!((crate_.id, crate_.raw.get("BaseID")), (was.id, was.raw.get("BaseID")));
+    assert!(crate_.unique_id.is_some() && crate_.unique_id != was.unique_id, "{:?}", crate_.unique_id);
 
     run(&mut s, "edit.undo", json!({}));
     assert_eq!(doc(&s), &before, "undo gives Box back exactly");
@@ -283,7 +401,7 @@ fn a_master_whose_name_u_differs_keeps_it() {
     assert_eq!(crate_.raw.get("IsCustomNameU"), None, "NameU did not change");
 }
 
-/// A name of 256 characters, an empty one, one with a tab and a name another master holds in any case are refused in words and change nothing.
+/// A name of 256 characters, an empty one and one with a tab are refused in words and change nothing. A name another master holds is no refusal (`master_rename`).
 #[test]
 fn rename_master_refuses_a_bad_name_in_words_and_changes_nothing() {
     let mut s = drawing();
@@ -294,10 +412,6 @@ fn rename_master_refuses_a_bad_name_in_words_and_changes_nothing() {
         let said = refused(&mut s, "master.rename", json!({"master": "Box", "name": bad}));
         assert_eq!(said, rule, "{bad:?}");
     }
-    let said = refused(&mut s, "master.rename", json!({"master": "Box", "name": "star"}));
-    assert_eq!(said, "star is taken in this stencil");
-    let said = refused(&mut s, "master.rename", json!({"master": "Box", "name": "RING"}));
-    assert_eq!(said, "RING is taken in this stencil", "a hidden master's name is taken too");
     // 255 characters are fine, and a master may be given its own name again, in another case too.
     run(&mut s, "master.rename", json!({"master": "Box", "name": "y".repeat(255)}));
     run(&mut s, "master.rename", json!({"master": "Star", "name": "STAR"}));
@@ -405,10 +519,10 @@ fn a_rename_and_a_delete_are_saved_into_the_file_the_drawing_was_opened_from() {
     assert_eq!(names(&again), ["Crate", "Star"]);
 }
 
-/// Box with 12 instances, 3 of them members of groups, refuses `master.delete` in the words of the design, and a master that is used by one shape says one. Catches a delete that
-/// counts only the top level of a page, one that deletes a used master and one that leaves a trace of its refusal.
+/// Box with 12 instances, 3 of them members of groups, is deleted with all 12 made plain (`unlinked`), and Star with its 3 as well. Catches a delete that counts only the top level of a page
+/// and one that refuses a master shapes use.
 #[test]
-fn delete_master_refuses_a_master_in_use_and_counts_the_shapes_inside_groups() {
+fn delete_master_unlinks_a_master_in_use_and_counts_the_shapes_inside_groups() {
     let mut s = drawing();
     let mut boxes = Vec::new();
     for at in 0..12 {
@@ -420,31 +534,33 @@ fn delete_master_refuses_a_master_in_use_and_counts_the_shapes_inside_groups() {
         let star = run(&mut s, "shape.drop", json!({"stencil": "document", "master": "Star", "page": 1, "x": 9.0, "y": 6.0}));
         run(&mut s, "shape.group", json!({"ids": [box_id, star["id"]]}));
     }
-    let said = refused(&mut s, "master.delete", json!({"masters": ["Box"]}));
-    assert_eq!(said, "Box is used by 12 shapes in this drawing: delete them first");
-    // One shape of the three is enough to refuse the call whole, whichever master is named first.
-    let said = refused(&mut s, "master.delete", json!({"masters": ["Ring", "Star"]}));
-    assert_eq!(said, "Star is used by 3 shapes in this drawing: delete them first");
-    assert_eq!(names(&s), ["Box", "Ring", "Star"]);
+    let done = run(&mut s, "master.delete", json!({"masters": ["Box"]}));
+    assert_eq!(done["unlinked"], 12);
+    assert_eq!(names(&s), ["Ring", "Star"]);
+    let done = run(&mut s, "master.delete", json!({"masters": ["Ring", "Star"]}));
+    assert_eq!(done["unlinked"], 3);
+    assert!(names(&s).iter().all(|name| name != "Star" && name != "Ring"));
 }
 
 #[test]
-fn a_master_used_by_one_shape_is_said_in_the_singular_and_goes_once_the_shape_is_deleted() {
+fn a_master_used_by_one_shape_is_deleted_and_the_shape_becomes_plain() {
     let mut s = drawing();
     let made = run(&mut s, "shape.drop", json!({"stencil": "document", "master": "Ring", "page": 1, "x": 3.0, "y": 3.0}));
-    assert_eq!(refused(&mut s, "master.delete", json!({"masters": ["Ring"]})), "Ring is used by 1 shape in this drawing: delete them first");
-    run(&mut s, "shape.delete", json!({"ids": [made["id"]]}));
-    run(&mut s, "master.delete", json!({"masters": ["Ring"]}));
+    let done = run(&mut s, "master.delete", json!({"masters": ["Ring"]}));
+    assert_eq!(done["unlinked"], 1);
     assert_eq!(names(&s), ["Box", "Star"]);
+    let id = u32::try_from(made["id"].as_u64().unwrap()).unwrap();
+    let shape = doc(&s).page(1).unwrap().shapes.iter().find(|shape| shape.id == id).unwrap().clone();
+    assert!(shape.master.is_none() && shape.master_shape.is_none());
 }
 
-/// A shape on another page, or a cell that names the master as a pattern or a line end, uses the master as an instance does.
+/// A shape on another page is unlinked as any other, and a cell that names the master as a pattern or a line end keeps it.
 #[test]
-fn a_master_a_cell_names_or_a_shape_of_another_page_uses_is_in_use() {
+fn a_shape_of_another_page_is_unlinked_and_a_master_a_cell_names_is_kept() {
     let mut s = drawing();
     run(&mut s, "page.add", json!({"name": "Second"}));
     run(&mut s, "shape.drop", json!({"stencil": "document", "master": "Star", "page": 2, "x": 3.0, "y": 3.0}));
-    assert_eq!(refused(&mut s, "master.delete", json!({"masters": ["Star"]})), "Star is used by 1 shape in this drawing: delete them first");
+    assert_eq!(run(&mut s, "master.delete", json!({"masters": ["Star"]}))["unlinked"], 1);
 
     let line = drop_shape(&mut s, "rectangle", 2.0, 2.0);
     crate::draw::data::hyperlinks::edit_shape(&mut s, line, |shape| {

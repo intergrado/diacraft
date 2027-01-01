@@ -7,6 +7,8 @@ site: no
 ---
 Twenty stencils in **More Shapes**, **Engineering**, **Electrical Engineering** hold the symbols of electrical and electronic drawings. Each stencil is closed in a new drawing: open it from **More Shapes**, or start from a template that opens it.
 
+To see each symbol first, read [Electrical Engineering stencils: A to Q](topic:stencils-electrical-engineering-1), [Electrical Engineering stencils: R to S](topic:stencils-electrical-engineering-2) and [Electrical Engineering stencils: T to V](topic:stencils-electrical-engineering-3).
+
 | Stencil | For |
 |---|---|
 | Fundamental Items | resistors, capacitors, inductors, sources, batteries, ground, fuses, lamps, bells, microphones, antennas |
@@ -25,7 +27,7 @@ Twenty stencils in **More Shapes**, **Engineering**, **Electrical Engineering** 
 | Transformers and Windings | transformers, windings, chokes and induction regulators |
 | VHF-UHF-SHF | waveguides, resonators, filters and other parts of radio-frequency circuits |
 
-Five stencils keep an older form of a stencil beside it: **Fundamental Items (Classic)**, **Semiconductors and Electron Tubes (Classic)**, **Switches and Relays (Classic)**, **Transmission Paths (Classic)** and **Qualifying Symbols (Classic)**. Their shapes are smaller, and a drawing made with the older shapes keeps them.
+Five stencils are older versions of the stencils beside them: **Fundamental Items (Classic)**, **Semiconductors and Electron Tubes (Classic)**, **Switches and Relays (Classic)**, **Transmission Paths (Classic)** and **Qualifying Symbols (Classic)**. Their shapes are smaller, and a drawing made with the older shapes keeps them.
 
 ## Label a part with its designator {#label}
 
@@ -41,6 +43,15 @@ The label under the symbol changes with it. Drag the label's yellow handle to mo
 A part's connection points are at the ends of its leads. Glue a connector to a point, or to the part as a whole, and it follows the part when you move it. Turn a part with its rotation handle: the label stays level on the page.
 
 Most symbols keep their proportions when you drag a corner. A part that holds options, such as a logic gate's inputs or a building block's pins, takes them in **Shape Data**.
+
+## Choose how a part is drawn {#states}
+
+Some parts change their picture with a value:
+
+- A **Photodiode** drops with light falling on it. To make it a light-emitting diode, open **Shape Data** and set **Type** to **Light emitting**.
+- The classic **Mercury switch 2** tilts to the side that you set in **Switch position**.
+- A **3-phase delta 2** shows a ground sign where you set it in **Ground**.
+- To ground a **3-phase delta 1**, right-click it and select **Grounded**. To remove the ground, right-click it and select **Ungrounded**.
 
 ## About the symbols {#symbols}
 

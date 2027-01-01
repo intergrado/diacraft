@@ -6,6 +6,12 @@
   <title>The Shape Data window · DiaCraft</title>
   <meta name="description" content="Use DiaCraft's Shape Data window to read and type the values of a shape's data fields, from text and numbers to dates, lists and true or false values." />
   <link rel="canonical" href="https://diacraft.dev/help/shape-data-window" />
+  <link rel="alternate" hreflang="en" href="https://diacraft.dev/help/shape-data-window" data-generated="i18n" />
+  <link rel="alternate" hreflang="de" href="https://diacraft.dev/de/help/shape-data-window" data-generated="i18n" />
+  <link rel="alternate" hreflang="es" href="https://diacraft.dev/es/help/shape-data-window" data-generated="i18n" />
+  <link rel="alternate" hreflang="fr" href="https://diacraft.dev/fr/help/shape-data-window" data-generated="i18n" />
+  <link rel="alternate" hreflang="pt-BR" href="https://diacraft.dev/pt-br/help/shape-data-window" data-generated="i18n" />
+  <link rel="alternate" hreflang="x-default" href="https://diacraft.dev/help/shape-data-window" data-generated="i18n" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="DiaCraft" />
   <meta property="og:title" content="The Shape Data window · DiaCraft" />
@@ -15,6 +21,11 @@
   <meta property="og:image:alt" content="DiaCraft diagramming software, illustrated with an octopus connecting shapes." />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
+  <meta property="og:locale" content="en_US" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="de_DE" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="es_ES" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="fr_FR" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="pt_BR" data-generated="i18n" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="The Shape Data window · DiaCraft" />
   <meta name="twitter:description" content="Use DiaCraft's Shape Data window to read and type the values of a shape's data fields, from text and numbers to dates, lists and true or false values." />
@@ -25,7 +36,7 @@
   <link rel="icon" href="/assets/icon-32.png" type="image/png" sizes="32x32" />
   <link rel="apple-touch-icon" href="/assets/icon-180.png" />
   <link rel="manifest" href="/site.webmanifest" />
-  <link rel="preload" href="/assets/hashed/besley-roman.f57f2cfa6c84.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+  <link rel="preload" href="/assets/hashed/besley-roman.2c0b2ec8fc3f.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
   <link rel="stylesheet" href="/styles.css" />
   <script type="application/ld+json" data-generated="">
     {
@@ -65,7 +76,7 @@
         <div class="page-title">
           <p class="label label-wire crumb"><a href="/help/">Help</a><i aria-hidden="true">/</i><span>Data</span></p>
           <h1>The Shape Data window</h1>
-          <p class="lead">A shape's data is a list of fields, such as a name, a cost or a date, each with a value. The Shape Data window shows the fields of the shape selected and lets you change their values.</p>
+          <p class="lead">A shape's data is a list of fields, such as a name, a cost or a date, each with a value. The Shape Data window shows the fields of the shape selected, or of the page with nothing selected, and lets you change their values.</p>
         </div>
       </div>
     </header>
@@ -85,7 +96,7 @@
           <h2>What it shows</h2>
           <p>One row for each field: its label at the left and its value at the right. Rest the pointer on a value to see the field's prompt, with its whole label when the label is cut short.</p>
           <ul>
-            <li>With nothing selected, the title is <strong>Shape Data - ThePage</strong>, and the window says to select a shape: the page's own data is not shown.</li>
+            <li>With nothing selected, the title is <strong>Shape Data - ThePage</strong>, and the window lists the data of the page you see, which you change as a shape's. A page with no data says so. To describe a BPMN process, see Describe the process.</li>
             <li>With several shapes selected, the window lists nothing and says to select one.</li>
             <li>A shape with no data says so: <strong>Define Shape Data...</strong> adds fields.</li>
           </ul>
@@ -99,6 +110,10 @@
             <li><strong>Boolean</strong>: a list of <strong>TRUE</strong> and <strong>FALSE</strong>.</li>
             <li><strong>Fixed list</strong>: a list of the field's items.</li>
             <li><strong>Variable list</strong>: a list of the items and <strong>New value...</strong>, which turns the row into a box for a value the list does not have.</li>
+            <li>The four rows that name who does what on a BPMN activity open a list with a box for each role and entity. What you tick is written when the list closes, and Esc (⎋ on a Mac) takes it back. The last row, <strong>Edit list...</strong>, opens the list of roles. See Say who does what.</li>
+          </ul>
+          <ul>
+            <li>The documentation row of a BPMN shape, a flow, a lane or a page: a box, and the button <strong>...</strong>, <strong>Edit Documentation...</strong>. A text of several lines shows its first line there and is changed in its card. See Write documentation.</li>
           </ul>
           <p>Each value you change is one step that Undo (Ctrl+Z, or ⌘Z on a Mac) takes back. A value the field refuses, such as text in a number field, is refused in words under the field and in the status bar.</p>
         </section>
@@ -110,7 +125,7 @@
             <li><strong>Today</strong> gives the field today's date.</li>
             <li>The two arrows beside the name of the month show the month before and the month after.</li>
             <li>Rest the pointer on a day to read its whole date in words.</li>
-            <li>Days before 30 December 1899 are greyed: a date cannot hold them.</li>
+            <li>Days before 30 December 1899 are grayed: a date cannot hold them.</li>
           </ul>
           <p>Press Esc (⎋ on a Mac), or click outside the calendar, to close it and keep the value as it was.</p>
           <p>Your system's region says which day a week begins on: Sunday in the United States, for example, and Monday in the United Kingdom. In the browser version the browser's language says it.</p>
@@ -151,7 +166,7 @@
     <div class="wrap foot-inner foot-block">
       <div class="foot-brand">
         <a class="brand" href="/"><img src="/assets/icon-64.png" alt="" width="64" height="64" loading="lazy" />DiaCraft</a>
-        <p>Free diagram software for Linux, Windows, macOS and the browser. Open source, under the MIT or Apache 2.0 licence.</p>
+        <p>Free diagram software for Linux, Windows, macOS and the browser. Open source, under the MIT or Apache 2.0 license.</p>
       </div>
       <nav aria-label="Footer">
         <div><p class="label">Product</p><a href="/features.html">Features</a><a href="/feature-comparison.html">Feature comparison</a><a href="/vsdx-editor.html">Visio alternative</a><a href="/#download">Downloads</a><a href="/browser.html">In your browser</a><a href="/changelog.html">Changelog</a></div>
@@ -159,6 +174,7 @@
         <div><p class="label">Guides</p><a href="/guides/">All guides</a><a href="/guides/getting-started.html">First diagram</a><a href="/guides/file-formats.html">File formats</a><a href="/guides/native-format.html">Native format</a><a href="/guides/command-line.html">Command line</a><a href="/guides/agents.html">AI agents</a></div>
         <div><p class="label">Project</p><a data-repo="" href="https://github.com/intergrado/diacraft" referrerpolicy="strict-origin">GitHub</a><a data-repo="/issues" href="https://github.com/intergrado/diacraft/issues" referrerpolicy="strict-origin">Issues</a><a href="/privacy.html">Privacy</a></div>
       </nav>
+    <nav class="languages" aria-label="Languages" data-generated="i18n"><a href="/help/shape-data-window.html" hreflang="en" lang="en" aria-current="page">English</a> <a href="/de/help/shape-data-window.html" hreflang="de" lang="de">Deutsch</a> <a href="/es/help/shape-data-window.html" hreflang="es" lang="es">Español</a> <a href="/fr/help/shape-data-window.html" hreflang="fr" lang="fr">Français</a> <a href="/pt-br/help/shape-data-window.html" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a></nav>
       <p class="legal">Visio is a trademark of the Microsoft group of companies. OpenDocument Format (ODF) is an OASIS Standard. LibreOffice is a registered trademark of The Document Foundation. OpenOffice and Apache OpenOffice are registered trademarks of The Apache Software Foundation. ArchiMate is a registered trademark of The Open Group. UML and BPMN are trademarks of the Object Management Group. draw.io is a registered trademark of draw.io Ltd. DiaCraft is not affiliated with or endorsed by Microsoft, OASIS, The Document Foundation, The Apache Software Foundation, The Open Group, the Object Management Group or draw.io Ltd. Excalidraw is a trademark of Excalidraw s.r.o.; DiaCraft is not affiliated with or endorsed by Excalidraw s.r.o.</p>
     </div>
   </footer>

@@ -45,6 +45,7 @@ impl DiacraftApp {
         state.cursor.set_char_range(Some(CCursorRange::one(CCursor::new(caret))));
         state.store(ctx, field);
         editing.text = new;
+        editing.typed.follow(&editing.text, Some(caret));
         editing.selection = Some((caret, caret));
         editing.armed = true;
         editing.proof.edited(&editing.text, editing.selection);

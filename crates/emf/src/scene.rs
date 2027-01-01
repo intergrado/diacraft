@@ -11,12 +11,14 @@
 mod budget;
 mod clip_area;
 mod layer;
+mod meet;
 mod text_layer;
 
 use budget::Budget;
 pub(crate) use budget::{PRECISION, path_limits};
 pub(crate) use clip_area::ClipArea;
 use layer::Layer;
+use meet::meets;
 use text_layer::TextLayer;
 
 use std::sync::Arc;
@@ -92,6 +94,8 @@ pub(crate) struct Scene {
     paused: u32,
     /// While above 0 what is kept is a see-through fill's pieces, which are no covers.
     pieces: u32,
+    /// The layers from this index are the bands of the see-through gradient being written: they meet edge to edge, so no band is cut over them.
+    bands: Option<usize>,
     budget: Budget,
     redrawn: u32,
 }
@@ -120,6 +124,15 @@ impl Scene {
 
     pub(crate) fn end_pieces(&mut self) {
         self.pieces = self.pieces.saturating_sub(1);
+    }
+
+    /// The bands of a see-through gradient are written from now. They are kept as layers for later fills, but none lies under another.
+    pub(crate) fn begin_bands(&mut self) {
+        self.bands = Some(self.layers.len());
+    }
+
+    pub(crate) fn end_bands(&mut self) {
+        self.bands = None;
     }
 
     /// The clips in force, and their boxes' common part (`None` when it is empty: nothing drawn now can show).
@@ -207,11 +220,15 @@ impl Scene {
         if !finite(rem_box) {
             return Err(NotCut);
         }
+        // Only what is inside the clips in force shows, so only that need be cut.
+        let window = self.in_force().1;
+        rem_box = shown(rem_box, window);
+        let below = self.bands.unwrap_or(usize::MAX).min(self.layers.len());
         let Scene { layers, budget, .. } = self;
         // What is left of the fill: `None` is the whole fill.
         let mut rem: Option<BezPath> = None;
         let mut out: Vec<Piece> = Vec::new();
-        for layer in layers.iter_mut().rev() {
+        for layer in layers.iter_mut().take(below).rev() {
             if !budget.visit() {
                 return Err(NotCut);
             }
@@ -231,6 +248,10 @@ impl Scene {
                 None => (f, rule(even_odd)),
                 Some(p) => (p, FillRule::NonZero),
             };
+            // Shapes whose boxes alone overlap give no piece: a boolean would be spent for nothing.
+            if !meets(cur, cur_rule, area, area_rule, budget) {
+                continue;
+            }
             let piece = budget.op(cur, cur_rule, area, area_rule, BoolOp::Intersect)?;
             if area_of(&piece) < MIN_AREA {
                 continue;
@@ -243,7 +264,7 @@ impl Scene {
             if area_of(&left) < MIN_AREA {
                 return Ok(out);
             }
-            rem_box = left.bounding_box();
+            rem_box = shown(left.bounding_box(), window);
             rem = Some(left);
         }
         out.push(Piece { path: rem, under: None });
@@ -301,6 +322,11 @@ fn rule(even_odd: bool) -> FillRule {
 fn area_of(p: &BezPath) -> f64 {
     let a = p.area().abs();
     if a.is_finite() { a } else { 0.0 }
+}
+
+/// The part of `r` inside `window`, or all of `r` when the clips in force leave nothing.
+fn shown(r: Rect, window: Option<Rect>) -> Rect {
+    window.map_or(r, |w| r.intersect(w))
 }
 
 fn overlap(a: Rect, b: Rect) -> bool {

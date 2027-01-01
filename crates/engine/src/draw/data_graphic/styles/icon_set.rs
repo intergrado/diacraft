@@ -17,6 +17,7 @@ use crate::draw::data_graphic::definition::{Item, Operand, OperandKind, RULES, r
 use crate::draw::data_graphic::host::{braced, field_named};
 use crate::draw::data_graphic::icon_rule::{self, Arg, PageRule, Side};
 use crate::draw::data_graphic::saved::ICON_NUMBER_ROW;
+use crate::draw::data_graphic::typed_value::{TypedValue, typed_value};
 use crate::draw::shapedata::{Field, Kind};
 use crate::draw::{Problem, fields};
 use crate::schedule::dates;
@@ -109,15 +110,20 @@ pub(in crate::draw::data_graphic) fn basis(field: Option<&Field>) -> Basis {
 }
 
 /// What an operand of a rule is in the formula of a page member of item `n` on the shape `host`.
-fn arg_of(operand: Option<&Operand>, host: u32, row: &str, wanted: &HashSet<String>, side: Side) -> Arg {
+fn arg_of(operand: Option<&Operand>, host: u32, row: &str, wanted: &HashSet<String>, basis: &Basis) -> Arg {
     let Some(operand) = operand else { return Arg::Missing };
     match operand.kind {
         OperandKind::Value => {
             let text = operand.text.trim();
-            if icon_rule::literal(text).is_some() { Arg::Num(text.to_owned()) } else { Arg::Text(operand.text.clone()) }
+            match typed_value(text, basis) {
+                Some(TypedValue::Number(number)) if number == text => Arg::Num(number),
+                Some(TypedValue::Number(number)) => Arg::Percent(number, operand.text.clone()),
+                Some(TypedValue::Day(serial)) => Arg::Day(serial, operand.text.clone()),
+                None => Arg::Text(operand.text.clone()),
+            }
         }
         OperandKind::Date => match dates::parse(&operand.text).map(dates::serial) {
-            Some(serial) if side != Side::Text => Arg::Day(serial, operand.text.clone()),
+            Some(serial) if basis.side != Side::Text => Arg::Day(serial, operand.text.clone()),
             _ => Arg::Text(operand.text.clone()),
         },
         OperandKind::Expression | OperandKind::Field if wanted.contains(row) => Arg::Cell(format!("Sheet.{host}!User.{row}")),
@@ -147,8 +153,8 @@ pub(in crate::draw::data_graphic) fn member_rows(
         .map(|(at, rule)| PageRule {
             value: at,
             operator: rule.operator,
-            first: arg_of(rule.first.as_ref(), host, &operand_row(n, at + 1, 0), &wanted, basis.side),
-            second: arg_of(rule.second.as_ref(), host, &operand_row(n, at + 1, 1), &wanted, basis.side),
+            first: arg_of(rule.first.as_ref(), host, &operand_row(n, at + 1, 0), &wanted, basis),
+            second: arg_of(rule.second.as_ref(), host, &operand_row(n, at + 1, 1), &wanted, basis),
         })
         .collect();
     let formula = icon_rule::page_formula(&format!("User.{field_row}"), basis.side, &rules);

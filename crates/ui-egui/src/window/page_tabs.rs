@@ -1,5 +1,5 @@
 //! The row of page tabs along the bottom of the drawing area: one tab per page, then the All menu, then the button that adds a
-//! page.
+//! page, and at the right end the lower scroll bar.
 //!
 //! A tab shows the page's name as the document holds it and switches the drawing area to the page (`page.select`). The add
 //! button adds a page like the page on view and shows it. The All menu lists every page, which is how a page is reached when there are more tabs than the row
@@ -7,22 +7,30 @@
 //! The menu a right click opens has the six rows of a page tab's menu and **Copy Page as Picture** after Duplicate (ours), each wired to the command that
 //! does it; a row that cannot run now is quiet and says why in its tooltip. The Insert tab's Pages group (`run_pages_control`) works on the page in view.
 
+mod behind;
+mod copied_lanes;
+mod page_of_master;
 mod paint_tab;
+mod row_layout;
 
 use std::time::Duration;
 
-use diacraft_engine::shown;
+use diacraft_engine::draw::protect::document_protection::DocumentProtection;
 use diacraft_engine::stencil::Units;
+use diacraft_i18n::{filled, n_, reason, text, tl, tn};
 use egui::text::CCursorRange;
 use egui::{Align2, CornerRadius, Frame, Id, Key, Rect, Sense, Stroke, TextEdit, Ui, UiBuilder, pos2, vec2};
 use serde_json::json;
 
 use crate::app::DiacraftApp;
+use crate::commands::shortcuts::{shortcut_of, shown_key};
 use crate::edit::keyboard::keyboard_menu::{MenuAgain, opened_again};
 use crate::help::ScreenTips as _;
 use crate::window::icons::{self, Base, Icon};
 use crate::window::theme::{self, Tokens, size};
 use crate::window::widgets::{self, label_colour, paint_button_bg, text_width, tip};
+use copied_lanes::{new_page_on_view, new_page_steps, structure_to_copy};
+use row_layout::RowLayout;
 
 /// The height of the row, in points.
 pub(crate) const ROW_H: f32 = 28.0;
@@ -37,9 +45,19 @@ const TRANSFER_DWELL: Duration = Duration::from_millis(400);
 const NAME_BOX_CHARS: usize = diacraft_engine::doc::MAX_PAGE_NAME_CHARS;
 
 /// The width of the menu a right click on a tab opens, in points.
-const MENU_WIDTH: f32 = 190.0;
+pub(crate) const MENU_WIDTH: f32 = 190.0;
 
-/// The width of the All menu button and of the add button, in points.
+/// The rows of a tab's menu by their English names, which their elements carry too: the menu looks them up.
+const INSERT: &str = n_!("Insert");
+const DELETE: &str = n_!("Delete");
+const RENAME: &str = n_!("Rename");
+const DUPLICATE: &str = n_!("Duplicate");
+const COPY_PAGE: &str = n_!("Copy Page as Picture");
+const PAGE_SETUP: &str = n_!("Page Setup...");
+const PROCESS: &str = n_!("Process Properties...");
+const REORDER: &str = n_!("Reorder Pages...");
+
+/// The least width of the All menu button, and the width of the add button, in points.
 const ALL_W: f32 = 48.0;
 const ADD_W: f32 = 26.0;
 
@@ -75,32 +93,6 @@ struct Rename {
     fresh: bool,
 }
 
-/// What the tab's Page copies of a structure ("A new lane's margin, and the margin
-/// Insert > Page gives" and "Insert > Page, the phases"): its orientation, each lane's title and thickness (so the number of lanes), the lanes' length (so, with the thicknesses, the frame's size),
-/// its style and the structure's margin, as `swimlane.info` tells them. The new page always gets one phase, whatever the structure on view has.
-#[derive(Clone, Debug, PartialEq)]
-struct Copied {
-    orientation: String,
-    /// Each lane's title and thickness in paper inches, the first lane first.
-    lanes: Vec<(String, f64)>,
-    /// How long the lanes are, in paper inches.
-    length: f64,
-    /// The structure's style, `None` for one that names none.
-    style: Option<String>,
-    /// The structure's margin, in paper inches: the new frame and lanes take it.
-    margin: f64,
-}
-
-/// What the tab's Page reads of the page on view's `page.setup` (R260, "Insert > Page, the new page's size and the new frame" and "Insert > Page on narrow pages and with portrait paper"):
-/// the printer paper's size as the paper is held, which the new page takes, and the widest the copied frame may be.
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct NewPage {
-    /// The printer paper's width and height in paper inches, as the paper is held: the new page's size, in the paper's own orientation.
-    paper: (f64, f64),
-    /// The widest the copied frame may be, in paper inches: the narrower of the page on view's width and the paper's, less twice a new frame's margin.
-    frame_cap: f64,
-}
-
 impl TabsState {
     /// Notes the tab that shapes being moved are over now (`over`, none when they are over none), when they came to it, and asks for a frame when the rest of `TRANSFER_DWELL` ends.
     fn rest_on(&mut self, ctx: &egui::Context, over: Option<u32>, now: Duration) {
@@ -123,123 +115,98 @@ impl TabsState {
 
 impl DiacraftApp {
     pub(crate) fn page_tabs(&mut self, ui: &mut Ui, t: Tokens) {
+        // While the windows stand together each has its row at its own foot (`drawing_views/tiles.rs`).
+        if self.drawings.tiles.is_on() {
+            return;
+        }
         let frame = Frame::new().fill(t.top_bar_fill);
-        let panel = egui::Panel::bottom("page_tabs").exact_size(ROW_H).show_separator_line(false).frame(frame).show(ui, |ui| {
-            let row = ui.max_rect();
-            let Some(current) = self.current_page() else { return };
-            let pages: Vec<(u32, String)> = self
-                .session()
-                .document()
-                .map(|d| tab_order(d).into_iter().map(|(id, name)| (id, shown(name, NAME_CHARS))).collect())
-                .unwrap_or_default();
-            // A page that was taken out (Undo, the control channel) while its tab was being dragged or its name typed leaves nothing to finish.
-            if self.ui.tabs.rename.as_ref().is_some_and(|r| !pages.iter().any(|(id, _)| *id == r.id)) {
-                self.ui.tabs.rename = None;
-            }
-            if self.ui.tabs.drag.as_ref().is_some_and(|d| !pages.iter().any(|(id, _)| *id == d.id)) {
-                self.ui.tabs.drag = None;
-            }
-            // The tabs of the pages that are not backgrounds come first (`tab_order`), and only they are moved by a drag.
-            let foreground = self.session().document().map_or(0, |d| d.pages.iter().filter(|p| !p.background).count());
-            // The tabs, then All, then the add button, each right after the one before while the tabs fit; when they do not,
-            // the tabs scroll and All and the add button stay at the right end.
-            let font = theme::font(size::BAR);
-            let widths: Vec<f32> = pages.iter().map(|(_, n)| (text_width(ui, n, &font) + 26.0).min(TAB_MAX_W)).collect();
-            let total = strip_width(&widths, foreground);
-            let room = (row.width() - 16.0 - ALL_W - ADD_W - 10.0).max(0.0);
-            let tabs = Rect::from_min_size(pos2(row.left() + 8.0, row.top()), vec2(total.min(room), row.height()));
-            let all = Rect::from_min_size(pos2(tabs.right() + 6.0, row.top() + 2.0), vec2(ALL_W, ROW_H - 4.0));
-            let add = Rect::from_min_size(pos2(all.right() + 4.0, row.top() + 2.0), vec2(ADD_W, ROW_H - 4.0));
-            self.all_pages_menu(ui, &t, all, &pages, current);
-            self.add_page_button(ui, &t, add);
-            let mut child = ui.new_child(UiBuilder::new().max_rect(tabs));
-            child.set_clip_rect(tabs);
-            self.tab_strip(&mut child, &t, tabs, (&pages, &widths, foreground), current);
-        });
-        let rect = panel.response.rect;
+        let panel = egui::Panel::bottom("page_tabs").exact_size(ROW_H).show_separator_line(false).frame(frame);
+        let rect = panel.show(ui, |ui| self.page_tab_row(ui, &t)).response.rect;
         ui.painter().hline(rect.x_range(), rect.top(), Stroke::new(1.0, t.separator));
     }
 
-    fn tab_strip(&mut self, ui: &mut Ui, t: &Tokens, area: Rect, tabs: (&[(u32, String)], &[f32], usize), current: u32) {
-        let (pages, widths, foreground) = tabs;
+    /// The row in the whole of `ui`: the tabs, then the All menu, then the button that adds a page. The window of a group has the lower scroll bar alone there, since it shows no page.
+    pub(crate) fn page_tab_row(&mut self, ui: &mut Ui, t: &Tokens) {
+        let Some(current) = self.current_page() else { return };
+        // The row's right end is the lower scroll bar's, after a divider (`canvas/scroll.rs`).
+        let tabs_part = self.lower_bar_in_row(ui, t);
+        if self.group_on_view(current).is_some() {
+            self.ui.tabs = TabsState::default();
+            return;
+        }
+        let row = RowLayout::of(ui, self.session().document(), tabs_part);
+        if self.ui.drawing_views.shows_a_master() {
+            self.page_of_master(ui, t, &row);
+            return;
+        }
+        // A page that was taken out (Undo, the control channel) while its tab was being dragged or its name typed leaves nothing to finish.
+        let is_there = |id: u32| row.pages.iter().any(|(page, _)| *page == id);
+        self.ui.tabs.rename.take_if(|rename| !is_there(rename.id));
+        self.ui.tabs.drag.take_if(|drag| !is_there(drag.id));
+        self.all_pages_menu(ui, t, row.all, &row.pages, current);
+        self.add_page_button(ui, t, row.add);
+        let mut child = ui.new_child(UiBuilder::new().max_rect(row.tabs));
+        child.set_clip_rect(row.tabs);
+        self.tab_strip(&mut child, t, &row, current);
+    }
+
+    fn tab_strip(&mut self, ui: &mut Ui, t: &Tokens, row: &RowLayout, current: u32) {
+        let (pages, foreground) = (&row.pages, row.foreground);
         let font = theme::font(size::BAR);
         let mut moved: Option<(u32, usize)> = None;
         let pointer = ui.input(|input| input.pointer.latest_pos());
         let now = self.clock.now();
         let carrying = self.is_moving_shapes(pointer);
         let mut transfer = None;
-        egui::ScrollArea::horizontal()
-            .id_salt("page_tab_scroll")
-            .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
-            .auto_shrink([false, false])
-            .show(ui, |ui| {
-                let total = strip_width(widths, foreground);
-                let (strip, _) = ui.allocate_exact_size(vec2(total.max(area.width()), area.height()), Sense::hover());
-                let mut x = strip.left();
-                let layout: Vec<Rect> = widths
-                    .iter()
-                    .enumerate()
-                    .map(|(index, w)| {
-                        let r = Rect::from_min_size(pos2(x, strip.top() + 3.0), vec2(*w, strip.height() - 3.0));
-                        x += w + TAB_GAP;
-                        // The tabs of background pages are set apart from the others by a gap and a line.
-                        if index + 1 == foreground && foreground < widths.len() {
-                            x += GROUP_GAP;
-                        }
-                        r
-                    })
-                    .collect();
-                if foreground > 0
-                    && let (Some(last), Some(first)) = (layout.get(foreground - 1), layout.get(foreground))
+        tab_scroller().show(ui, |ui| {
+            let (strip, _) = ui.allocate_exact_size(vec2(row.strip_width().max(row.tabs.width()), row.tabs.height()), Sense::hover());
+            let (layout, line) = row.tab_rects(strip);
+            paint_background_line(ui, t, line, layout.first());
+            for (index, ((id, name), r)) in pages.iter().zip(layout.iter().copied()).enumerate() {
+                let active = *id == current;
+                if self.ui.tabs.rename.as_ref().is_some_and(|rename| rename.id == *id) {
+                    self.rename_box(ui, t, r);
+                    continue;
+                }
+                // A tab of a page that is not a background can be dragged to another place among them (`page.move`); a background's cannot.
+                let movable = index < foreground;
+                let sense = if movable { Sense::click_and_drag() } else { Sense::click() };
+                let resp = ui.interact(r, ui.scope_id().with(("page_tab", *id)), sense);
+                widgets::name_button(&resp, true, name);
+                self.note(format!("page-tab.{id}"), r, true);
+                let lifted = self.ui.tabs.drag.as_ref().is_some_and(|d| d.id == *id);
+                paint_tab::paint_tab(ui, t, r, paint_tab::TabLook { name, active, lifted, resp: &resp, font: &font });
+                transfer = transfer_over(ui, t, r, *id, carrying && !active, pointer).or(transfer);
+                // Brought into view once, when the page changes: a scroll asked for every frame can ask for what a narrow
+                // row can never give and keep the window repainting.
+                if active && self.ui.tab_scrolled_to != Some(*id) {
+                    self.ui.tab_scrolled_to = Some(*id);
+                    ui.scroll_to_rect(r, None);
+                }
+                if movable && resp.dragged() {
+                    let pointer = ui.input(|i| i.pointer.latest_pos()).map_or(r.center().x, |p| p.x);
+                    let to = drop_place(&layout, foreground, index, pointer);
+                    self.ui.tabs.drag = Some(TabDrag { id: *id, from: index, to });
+                }
+                if movable
+                    && resp.drag_stopped()
+                    && let Some(drag) = self.ui.tabs.drag.take().filter(|d| d.id == *id && d.to != d.from)
                 {
-                    let at = (last.right() + first.left()) / 2.0;
-                    ui.painter().vline(at, (last.top() + 4.0)..=(last.bottom() - 3.0), Stroke::new(1.0, t.separator));
+                    moved = Some((drag.id, drag.to));
                 }
-                for (index, ((id, name), r)) in pages.iter().zip(layout.iter().copied()).enumerate() {
-                    let active = *id == current;
-                    if self.ui.tabs.rename.as_ref().is_some_and(|rename| rename.id == *id) {
-                        self.rename_box(ui, t, r);
-                        continue;
-                    }
-                    // A tab of a page that is not a background can be dragged to another place among them (`page.move`); a background's cannot.
-                    let movable = index < foreground;
-                    let sense = if movable { Sense::click_and_drag() } else { Sense::click() };
-                    let resp = ui.interact(r, ui.scope_id().with(("page_tab", *id)), sense);
-                    widgets::name_button(&resp, true, name);
-                    self.note(format!("page-tab.{id}"), r, true);
-                    let lifted = self.ui.tabs.drag.as_ref().is_some_and(|d| d.id == *id);
-                    paint_tab::paint_tab(ui, t, r, paint_tab::TabLook { name, active, lifted, resp: &resp, font: &font });
-                    transfer = transfer_over(ui, t, r, *id, carrying && !active, pointer).or(transfer);
-                    // Brought into view once, when the page changes: a scroll asked for every frame can ask for what a narrow
-                    // row can never give and keep the window repainting.
-                    if active && self.ui.tab_scrolled_to != Some(*id) {
-                        self.ui.tab_scrolled_to = Some(*id);
-                        ui.scroll_to_rect(r, None);
-                    }
-                    if movable && resp.dragged() {
-                        let pointer = ui.input(|i| i.pointer.latest_pos()).map_or(r.center().x, |p| p.x);
-                        let to = drop_place(&layout, foreground, index, pointer);
-                        self.ui.tabs.drag = Some(TabDrag { id: *id, from: index, to });
-                    }
-                    if movable
-                        && resp.drag_stopped()
-                        && let Some(drag) = self.ui.tabs.drag.take().filter(|d| d.id == *id && d.to != d.from)
-                    {
-                        moved = Some((drag.id, drag.to));
-                    }
-                    if resp.secondary_clicked() && !active {
-                        self.select_page_by_tab(*id);
-                    }
-                    let tip = resp.clone().screen_tip(if movable { name.to_owned() } else { format!("{name} (background page)") });
-                    if tip.clicked() {
-                        self.select_page_by_tab(*id);
-                    }
-                    self.page_tab_menu(&tip, *id);
+                if resp.secondary_clicked() && !active {
+                    self.select_page_by_tab(*id);
                 }
-                if let Some(drag) = &self.ui.tabs.drag {
-                    paint_drop_marker(ui, t, &layout, foreground, drag);
+                let tip = resp.clone().screen_tip(tab_tip(name, movable));
+                if tip.clicked() {
+                    self.select_page_by_tab(*id);
                 }
-            });
+                self.page_tab_menu(&tip, *id);
+            }
+            if let Some(drag) = &self.ui.tabs.drag {
+                paint_drop_marker(ui, t, &layout, foreground, drag);
+            }
+        });
         self.ui.tabs.rest_on(ui.ctx(), transfer, now);
         if let Some((id, to)) = moved {
             self.move_page_tab(id, to);
@@ -248,14 +215,14 @@ impl DiacraftApp {
 
     fn select_page_by_tab(&mut self, id: u32) {
         if let Err(e) = self.execute("page.select", &json!({ "id": id })) {
-            self.set_notice(&e.to_string());
+            self.say_failure(&e);
         }
     }
 
     /// A tab was dragged to the place `to` among the pages that are not backgrounds (`page.move`).
     fn move_page_tab(&mut self, id: u32, to: usize) {
         if let Err(e) = self.execute("page.move", &json!({ "id": id, "to": to })) {
-            self.set_notice(&e.to_string());
+            self.say_failure(&e);
         }
     }
 
@@ -270,55 +237,63 @@ impl DiacraftApp {
         popup.show(|ui| {
             // As wide as its rows and no wider: a popup's room is the screen's, and a row that took it all would make the menu as wide.
             ui.set_width(MENU_WIDTH);
-            let rows = [
-                ("Insert", self.command_enabled("page.add")),
-                ("Delete", self.delete_page_verdict(id)),
-                ("Rename", self.command_enabled("page.rename")),
-                ("Duplicate", self.command_enabled("page.duplicate")),
-                ("Copy Page as Picture", self.command_enabled("window.copyPagePicture")),
-                ("Page Setup...", self.command_enabled("window.pageSetup")),
+            let mut rows = vec![
+                (INSERT, self.command_enabled("page.add")),
+                (DELETE, self.delete_page_verdict(id)),
+                (RENAME, self.command_enabled("page.rename")),
+                (DUPLICATE, self.command_enabled("page.duplicate")),
+                (COPY_PAGE, self.command_enabled("window.copyPagePicture")),
+                (PAGE_SETUP, self.command_enabled("window.pageSetup")),
             ];
+            // A BPMN page's own data is in the card of Process Properties.
+            if self.is_bpmn_page(id) {
+                rows.push((PROCESS, self.command_enabled("window.processProperties")));
+            }
             for (label, verdict) in &rows {
-                if self.tab_menu_row(ui, &t, label, verdict) {
+                if self.tab_menu_row(ui, &t, format!("page-menu.{label}"), text(label), verdict) {
                     chosen = Some(*label);
                 }
             }
             ui.separator();
             let reorder = self.command_enabled("window.reorderPages");
-            if self.tab_menu_row(ui, &t, "Reorder Pages...", &reorder) {
-                chosen = Some("Reorder Pages...");
+            if self.tab_menu_row(ui, &t, format!("page-menu.{REORDER}"), text(REORDER), &reorder) {
+                chosen = Some(REORDER);
             }
         });
         let Some(action) = chosen else { return };
         let result = match action {
-            "Insert" => self.open_insert_page_setup(id),
-            "Delete" => self.execute("page.delete", &json!({ "id": id })).map(|answer| {
-                self.ui.views.remove(&id);
-                self.say_unassigned(&answer);
-            }),
-            "Rename" => {
+            INSERT => self.open_insert_page_setup(id),
+            DELETE => self.delete_page_and_say(id),
+            RENAME => {
                 let name = self.session().document().and_then(|d| d.page(id)).map(|p| p.name.to_string()).unwrap_or_default();
                 self.ui.tabs.rename = Some(Rename { id, original: name.clone(), text: name, fresh: true });
                 Ok(())
             }
-            "Duplicate" => self.execute("page.duplicate", &json!({ "id": id })).map(|_| ()),
-            "Copy Page as Picture" => self.execute("window.copyPagePicture", &json!({ "page": id })).map(|_| ()),
-            "Page Setup..." => self.open_page_setup(crate::dialogs::page_setup::DialogTab::PageSize, Some(id)),
+            DUPLICATE => self.execute("page.duplicate", &json!({ "id": id })).map(|_| ()),
+            COPY_PAGE => self.execute("window.copyPagePicture", &json!({ "page": id })).map(|_| ()),
+            PAGE_SETUP => self.open_page_setup(crate::dialogs::page_setup::DialogTab::PageSize, Some(id)),
+            PROCESS => self.open_process_card(Some(id)),
             _ => {
                 self.open_reorder_pages();
                 Ok(())
             }
         };
         if let Err(e) = result {
-            self.set_notice(&e.to_string());
+            self.say_failure(&e);
         }
     }
 
-    /// Whether the tab menu's Delete can run on page `id`: the engine's command, and a drawing keeps one page that is not a background (`page.delete` says so at its run, and the
-    /// row says so before it).
-    fn delete_page_verdict(&self, id: u32) -> std::result::Result<(), String> {
+    /// Whether the tab menu's Delete, and Drawing Explorer's Delete Page, can run on page `id`: the engine's command, and a drawing keeps one page that is not a
+    /// background (`page.delete` says so at its run, and the row says so before it).
+    pub(crate) fn delete_page_verdict(&self, id: u32) -> std::result::Result<(), String> {
         self.command_enabled("page.delete")?;
         let Some(doc) = self.session().document() else { return Err("no document open".to_owned()) };
+        if doc.page(id).is_some_and(|p| p.background) && DocumentProtection::of(doc).backgrounds {
+            return Err(
+                "Protect Document protects the background pages. Turn off Backgrounds in Protect Document, on the drawing's row of Drawing Explorer."
+                    .to_owned(),
+            );
+        }
         let last = doc.page(id).is_some_and(|p| !p.background) && doc.pages.iter().filter(|p| !p.background).count() < 2;
         if last { Err("a drawing keeps one page that is not a background".to_owned()) } else { Ok(()) }
     }
@@ -326,12 +301,12 @@ impl DiacraftApp {
     /// The status bar says when pages let go of a background page that was deleted (`page.delete`, `page.type`: the answer's `unassigned`).
     pub(crate) fn say_unassigned(&mut self, answer: &serde_json::Value) {
         let Some(n) = answer.get("unassigned").and_then(serde_json::Value::as_u64).filter(|n| *n > 0) else { return };
-        let words = if n == 1 {
-            "1 page had it as its background and has none now.".to_owned()
-        } else {
-            format!("{n} pages had it as their background and have none now.")
-        };
-        self.set_notice(&format!("{words} Undo puts it back."));
+        let words = tn!(
+            n,
+            "{n} page had it as its background and has none now. Undo puts it back.",
+            "{n} pages had it as their background and have none now. Undo puts it back."
+        );
+        self.set_notice(&words);
     }
 
     /// The Insert tab's Pages group: **New Page**'s own part and its **Blank Page** add a page like the page on view and show it, as Shift+F11 does
@@ -345,7 +320,7 @@ impl DiacraftApp {
             _ => self.add_page_like_and_show(page).map(|_| ()),
         };
         if let Err(e) = result {
-            self.set_notice(&e.to_string());
+            self.say_failure(&e);
         }
         ctx.request_repaint();
     }
@@ -359,13 +334,13 @@ impl DiacraftApp {
         let Some(new) = new else {
             return Err(diacraft_engine::EngineError::Internal { cmd: "page.add".to_owned(), msg: "the page just added is missing".to_owned() });
         };
-        self.execute("page.select", &json!({ "id": new }))?;
+        self.show_page_of_step(&json!(new))?;
         Ok(new)
     }
 
     /// The Cross-Functional Flowchart tab's Page: a page like the one on view but the printer paper's size, as
-    /// the paper is held, holding a structure with as many lanes as the page on view's structure, in its orientation, **each lane with its title and thickness, the lanes as
-    /// long, the structure's style and its margin** (R260, "Insert > Page, what it copies" and "A new lane's margin, and the margin Insert > Page gives"), and
+    /// the paper is held, holding a structure with as many lanes as the page on view's structure, in its orientation and direction, **each lane with its title and thickness, the
+    /// lanes as long, the structure's style and its margin** (R260, "Insert > Page, what it copies" and "A new lane's margin, and the margin Insert > Page gives"), and
     /// none of its shapes, all in one undo step, "New Page", which is then on view. A page on view with no structure gets an empty page.
     fn insert_page_copying_lanes(&mut self, page: u32) -> diacraft_engine::Result<()> {
         let ids: Vec<u32> = self.selection().to_vec();
@@ -382,20 +357,20 @@ impl DiacraftApp {
         let steps = new_page_steps(page, new_page, copy, on_view);
         self.execute("command.batch", &json!({ "commands": steps, "label": "New Page" })).and_then(|made| {
             let new = made["results"][0]["id"].clone();
-            self.execute("page.select", &json!({ "id": new })).map(|_| ())
+            self.show_page_of_step(&new)
         })
     }
 
-    /// One row of the tab menu. A row that cannot run is quiet and its tooltip says why. → whether it was pressed.
-    fn tab_menu_row(&mut self, ui: &mut Ui, t: &Tokens, label: &str, verdict: &std::result::Result<(), String>) -> bool {
+    /// One row of a tab's menu, drawn as the element `element`. A row that cannot run is quiet and its tooltip says why. → whether it was pressed.
+    pub(crate) fn tab_menu_row(&mut self, ui: &mut Ui, t: &Tokens, element: String, label: &str, verdict: &std::result::Result<(), String>) -> bool {
         let enabled = verdict.is_ok();
         let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), if enabled { Sense::click() } else { Sense::hover() });
         widgets::name_button(&resp, enabled, label);
         paint_button_bg(ui, rect, &resp, enabled, false, t, 3);
         ui.painter().text(pos2(rect.left() + 12.0, rect.center().y), Align2::LEFT_CENTER, label, theme::font(size::LABEL), label_colour(t, enabled));
-        self.note(format!("page-menu.{label}"), rect, enabled);
+        self.note(element, rect, enabled);
         if let Err(why) = verdict {
-            resp.clone().menu_tip(format!("{label} ({why})"));
+            resp.clone().menu_tip(format!("{label} ({})", reason(why)));
         }
         resp.clicked() && enabled
     }
@@ -424,7 +399,7 @@ impl DiacraftApp {
                 .char_limit(NAME_BOX_CHARS)
                 .desired_width(area.width()),
         );
-        out.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "Page name"));
+        out.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, tl!("Page name")));
         // Escape is the box's. Without this egui takes the focus from the box as the frame begins, and the drawing, whose keys run before the panes are
         // drawn, takes the Escape to clear the selection.
         ui.memory_mut(|m| {
@@ -438,44 +413,61 @@ impl DiacraftApp {
             return;
         }
         self.ui.tabs.rename = None;
-        if escape || typed.is_empty() || typed == original {
+        if !escape {
+            self.keep_page_name(id, &original, &typed);
+        }
+    }
+
+    /// Gives the page `id` the name typed in its box, unless it is empty or the name the page has.
+    fn keep_page_name(&mut self, id: u32, original: &str, typed: &str) {
+        if typed.is_empty() || typed == original {
             return;
         }
         if let Err(e) = self.execute("page.rename", &json!({ "id": id, "name": typed })) {
-            self.set_notice(&e.to_string());
+            self.say_failure(&e);
+        }
+    }
+
+    /// The drawing goes to the back: a name typed in a tab is kept, as a click away keeps it, and a tab that is dragged stays where it was.
+    pub(crate) fn end_page_tab_work(&mut self) {
+        let tabs = std::mem::take(&mut self.ui.tabs);
+        if let Some(rename) = tabs.rename {
+            self.keep_page_name(rename.id, &rename.original, rename.text.trim());
         }
     }
 
     fn add_page_button(&mut self, ui: &mut Ui, t: &Tokens, r: Rect) {
         let enabled = self.command_enabled("page.add").is_ok();
         let resp = ui.interact(r, ui.scope_id().with("add_page"), if enabled { Sense::click() } else { Sense::hover() });
-        let label = "Insert Page (Shift+F11)";
-        widgets::name_button(&resp, enabled, label);
-        paint_button_bg(ui, r, &resp, enabled, false, t, 4);
-        icons::paint(ui.painter(), r.shrink(5.0), Icon::of(Base::Page).with(icons::Badge::Plus), t, enabled);
+        let label = shortcut_of(ui.ctx().os(), "window.insertPage", true).map_or_else(
+            || tl!("Insert Page").to_owned(),
+            // i18n: The button after the page tabs. {key}: the keys that do the same.
+            |key| filled(tl!("Insert Page ({key})"), &[("key", &shown_key(ui.ctx(), &key))]),
+        );
+        widgets::name_button(&resp, enabled, &label);
+        paint_add(ui, t, r, &resp, enabled);
         self.note("page-tabs.add", r, enabled);
         // The new page copies the setup of the page on view and is shown, as the other routes that add a page show theirs.
-        if resp.screen_tip(tip(label, enabled)).clicked() {
+        if resp.screen_tip(tip(&label, enabled)).clicked() {
             let result = match self.current_page() {
                 Some(page) => self.add_page_like_and_show(page).map(|_| ()),
                 None => self.execute("page.add", &json!({})).map(|_| ()),
             };
             if let Err(e) = result {
-                self.set_notice(&e.to_string());
+                self.say_failure(&e);
             }
         }
     }
 
     fn all_pages_menu(&mut self, ui: &mut Ui, t: &Tokens, r: Rect, pages: &[(u32, String)], current: u32) {
         let resp = ui.interact(r, ui.scope_id().with("all_pages"), Sense::click());
-        widgets::name_button(&resp, true, "All");
-        paint_button_bg(ui, r, &resp, true, false, t, 4);
-        let colour = label_colour(t, true);
-        ui.painter().text(pos2(r.left() + 9.0, r.center().y), Align2::LEFT_CENTER, "All", theme::font(size::BAR), colour);
-        icons::chevron(ui.painter(), pos2(r.right() - 10.0, r.center().y), 2.5, colour);
+        // i18n: The button after the page tabs that lists every page of the drawing. It is narrow.
+        let all = tl!("All");
+        widgets::name_button(&resp, true, all);
+        paint_all(ui, t, r, &resp);
         self.note("page-tabs.all", r, true);
         let mut chosen = None;
-        egui::Popup::menu(&resp.screen_tip("All pages")).close_behavior(egui::PopupCloseBehavior::CloseOnClick).show(|ui| {
+        egui::Popup::menu(&resp.screen_tip(tl!("All pages"))).close_behavior(egui::PopupCloseBehavior::CloseOnClick).show(|ui| {
             // A drawing can have more pages than the window has room for: the list scrolls, and the arrow keys follow. Its width is its longest name's, and no less than 160 points.
             let font = egui::TextStyle::Button.resolve(ui.style());
             let widest = pages.iter().map(|(_, name)| text_width(ui, name, &font)).fold(0.0_f32, f32::max);
@@ -493,9 +485,36 @@ impl DiacraftApp {
         if let Some(id) = chosen
             && let Err(e) = self.execute("page.select", &json!({ "id": id }))
         {
-            self.set_notice(&e.to_string());
+            self.say_failure(&e);
         }
     }
+}
+
+/// What the tabs scroll in where the row has no room for all.
+fn tab_scroller() -> egui::ScrollArea {
+    let hidden = egui::scroll_area::ScrollBarVisibility::AlwaysHidden;
+    egui::ScrollArea::horizontal().id_salt("page_tab_scroll").scroll_bar_visibility(hidden).auto_shrink([false, false])
+}
+
+/// The line at `at` that sets the tabs of background pages apart from the others, as high as the tab `beside` leaves room for.
+fn paint_background_line(ui: &Ui, t: &Tokens, at: Option<f32>, beside: Option<&Rect>) {
+    if let (Some(at), Some(tab)) = (at, beside) {
+        ui.painter().vline(at, (tab.top() + 4.0)..=(tab.bottom() - 3.0), Stroke::new(1.0, t.separator));
+    }
+}
+
+/// The All menu's button: its word and an arrow.
+fn paint_all(ui: &Ui, t: &Tokens, r: Rect, resp: &egui::Response) {
+    paint_button_bg(ui, r, resp, true, false, t, 4);
+    let colour = label_colour(t, true);
+    ui.painter().text(pos2(r.left() + 9.0, r.center().y), Align2::LEFT_CENTER, tl!("All"), theme::font(size::BAR), colour);
+    icons::chevron(ui.painter(), pos2(r.right() - 10.0, r.center().y), 2.5, colour);
+}
+
+/// The button that adds a page.
+fn paint_add(ui: &Ui, t: &Tokens, r: Rect, resp: &egui::Response, enabled: bool) {
+    paint_button_bg(ui, r, resp, enabled, false, t, 4);
+    icons::paint(ui.painter(), r.shrink(5.0), Icon::of(Base::Page).with(icons::Badge::Plus), t, enabled);
 }
 
 /// The tab shapes being moved rest on at `now`, and since when: `over` (none when they are over no tab), since `now` unless it is the tab of `prior`, whose start it keeps.
@@ -509,6 +528,15 @@ fn rested(prior: Option<(u32, Duration)>, over: Option<u32>, now: Duration) -> O
 /// What is left at `now` of a rest begun at `since` before the page shows: none once `TRANSFER_DWELL` has passed, so that no frame is asked for after it.
 fn dwell_left(since: Duration, now: Duration) -> Option<Duration> {
     TRANSFER_DWELL.checked_sub(now.saturating_sub(since)).filter(|left| !left.is_zero())
+}
+
+/// The tip of the tab of the page `name`: the name, and for a background page, whose tab is not `movable`, that it is one.
+fn tab_tip(name: &str, movable: bool) -> String {
+    if movable {
+        return name.to_owned();
+    }
+    // i18n: The tip of the tab of a background page. {name}: the page's name.
+    filled(tl!("{name} (background page)"), &[("name", name)])
 }
 
 /// The id of the box a name is typed in.
@@ -528,92 +556,6 @@ fn strip_width(widths: &[f32], foreground: usize) -> f32 {
 /// and `diacraft-cli export --page N` do.
 pub(crate) fn tab_order(doc: &diacraft_engine::doc::Document) -> Vec<(u32, &str)> {
     doc.numbered_pages().map(|p| (p.id, &*p.name)).collect()
-}
-
-/// The structure a `swimlane.info` answer gives the tab's Page to copy: the one holding the first selected part, else the page's first; `None` when the page has no structure.
-fn structure_to_copy(answer: &serde_json::Value) -> Option<Copied> {
-    let structures = answer["structures"].as_array()?;
-    let selected_list = answer["selected"].as_array().and_then(|selected| selected.first()).and_then(|s| s["lane_list"].as_u64());
-    let chosen = selected_list.and_then(|list| structures.iter().find(|st| st["lane_list"].as_u64() == Some(list))).or_else(|| structures.first())?;
-    let lanes = chosen["lanes"]
-        .as_array()?
-        .iter()
-        .map(|lane| (lane["text"].as_str().unwrap_or_default().to_owned(), lane["thickness"].as_f64().unwrap_or(0.0)))
-        .collect();
-    Some(Copied {
-        orientation: chosen["orientation"].as_str()?.to_owned(),
-        lanes,
-        length: chosen["length"].as_f64().unwrap_or(0.0),
-        style: chosen["style"].as_str().map(str::to_owned),
-        margin: chosen["margin"].as_f64().filter(|m| m.is_finite() && *m >= 0.0)?,
-    })
-}
-
-/// What `page.setup` gives the tab's Page, or `None` when the answer holds no readable paper or page width. The new page takes the printer paper's width and height as the paper is held
-/// (`page.setup`'s `paper.width` and `paper.height` are the sheet the way round it is held): portrait paper gives a portrait page. The cap uses `margin`, the copied structure's
-/// margin, or a new frame's when the page on view has no structure.
-fn new_page_on_view(setup: &serde_json::Value, margin: Option<f64>, metric: bool) -> Option<NewPage> {
-    let width = setup["width"].as_f64()?;
-    let paper_width = setup["paper"]["width"].as_f64()?;
-    let paper_height = setup["paper"]["height"].as_f64()?;
-    if ![width, paper_width, paper_height].iter().all(|length| length.is_finite() && *length > 0.0) {
-        return None;
-    }
-    let margin = margin.unwrap_or_else(|| new_frame_margin_inches(metric));
-    Some(NewPage { paper: (paper_width, paper_height), frame_cap: copied_frame_width_cap(width, paper_width, margin) })
-}
-
-/// A new frame's margin at each side, in paper inches: 0.25 in in a US-units drawing and 7.5 mm in a metric one, the engine's one rule (`new_frame_margin_inches`, as
-/// `swimlane.create` makes it). The tab sends the copied structure's own margin, so this is only for a page on view with no structure.
-fn new_frame_margin_inches(metric: bool) -> f64 {
-    diacraft_engine::draw::container::swimlane::new_frame_margin_inches(if metric { Units::Metric } else { Units::Us })
-}
-
-/// The widest the copied frame may be, in paper inches: the narrower of the page on view's width and the paper's width as held, less twice the copied structure's margin (R260
-/// "A new lane's margin, and the margin Insert > Page gives": 8.268 - 0.5 = 7.768, 5.827 - 0.5 = 5.327 and 8.5 - 0.5 = 8 in, the margin being 0.25 in there). The old
-/// frame's width caps it too ([`new_page_steps`] takes the smaller). For the lanes R260 tried, the frame's width is the lanes' length.
-fn copied_frame_width_cap(page_width: f64, paper_width: f64, margin: f64) -> f64 {
-    (page_width.min(paper_width) - 2.0 * margin).max(0.0)
-}
-
-/// The `page.add` the tab's Page sends: a page like the page on view for its scale, units and grid (the size comes from [`NewPage`] in a `page.size` after it).
-fn new_page_params(page: u32) -> serde_json::Value {
-    json!({ "like": page })
-}
-
-/// The commands the tab's Page sends as one undo step, "New Page": `page.add` ([`new_page_params`]), `page.size` making the new page `new_page` the printer paper's size as it is held
-/// ([`NewPage`]), and, when the page on view has a structure, `swimlane.create` on the new page with its orientation, each lane's title and thickness, the lanes' length,
-/// one phase whatever the structure on view has, the style and the structure's margin. The lanes' length is
-/// capped at [`NewPage::frame_cap`]. A lane whose thickness or length cannot be told keeps `swimlane.create`'s. A page with no structure takes the page and its size alone.
-fn new_page_steps(page: u32, new_page: Option<u32>, copy: Option<Copied>, on_view: Option<NewPage>) -> Vec<serde_json::Value> {
-    let mut steps = vec![json!({ "command": "page.add", "params": new_page_params(page) })];
-    if let (Some(new_page), Some(on_view)) = (new_page, on_view) {
-        steps.push(json!({ "command": "page.size", "params": {
-            "page": new_page, "width": on_view.paper.0, "height": on_view.paper.1
-        } }));
-    }
-    if let (Some(new_page), Some(copy)) = (new_page, copy) {
-        let labels: Vec<&str> = copy.lanes.iter().map(|(title, _)| title.as_str()).collect();
-        let mut params = json!({ "page": new_page, "lanes": copy.lanes.len(), "phases": 1, "orientation": copy.orientation, "labels": labels });
-        if let Some(map) = params.as_object_mut() {
-            if copy.lanes.iter().all(|(_, thick)| thick.is_finite() && *thick > 0.0) {
-                let thick: Vec<f64> = copy.lanes.iter().map(|(_, thick)| *thick).collect();
-                map.insert("thicknesses".to_owned(), json!(thick));
-            }
-            if copy.length.is_finite() && copy.length > 0.0 {
-                let length = on_view.map_or(copy.length, |on_view| copy.length.min(on_view.frame_cap));
-                map.insert("length".to_owned(), json!(length));
-            }
-            if let Some(style) = copy.style {
-                map.insert("style".to_owned(), json!(style));
-            }
-            if copy.margin.is_finite() && copy.margin >= 0.0 {
-                map.insert("margin".to_owned(), json!(copy.margin));
-            }
-        }
-        steps.push(json!({ "command": "swimlane.create", "params": params }));
-    }
-    steps
 }
 
 /// The place a tab dragged from `dragged` takes if let go with the pointer at `pointer_x`: among the tabs of the pages that are not backgrounds, the

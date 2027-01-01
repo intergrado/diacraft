@@ -17,9 +17,9 @@
 #             BIN_DIR/language-packs` writes it): every desktop download carries them, and the script stops when the folder is not there or does not hold the table's packs.
 #
 # Writes (the last line printed is the archive's path; macOS also writes a disk image, and prints its path before it):
-#   Linux    diacraft-NAME-linux-CPU.tar.gz      a folder holding both programs, the launcher entry, the icon, an install script, the licences (LICENSE-MIT,
-#                                                LICENSE-APACHE), NOTICE, ATTRIBUTION.md, THIRD-PARTY-LICENSES.txt, a README, and `stencils/`, the stencil files, where
-#                                                a program started from the folder reads them (install.sh puts them in share/diacraft/stencils of its prefix)
+#   Linux    diacraft-NAME-linux-CPU.tar.gz      a folder with both programs in `bin/` and the stencil files and language packs in `share/diacraft/`.
+#                                                The desktop entry, icons, MIME registration, licences and notices are under `share/`. The install script, README
+#                                                and two DiaCraft licences are at the top.
 #   Windows  diacraft-NAME-windows-CPU-portable.zip   a folder holding both .exe files, the empty `portable` marker, the same licence files, a README, and `stencils\` beside the
 #                                                programs (the folder is diacraft-NAME-windows-CPU)
 #   macOS    diacraft-NAME-macos-CPU.zip         a folder holding DiaCraft.app (with its icon, the licence files and the stencil files, `Contents/Resources/stencils`, in its Resources:
@@ -38,8 +38,9 @@
 # Environment (all optional):
 #   DIACRAFT_REPOSITORY  owner/name of the GitHub repository, for the link in the README.
 #   MACOS_SIGN_IDENTITY  a Developer ID Application identity to sign with, hardened runtime and timestamp. Without it the app and the CLI are
-#                        signed ad hoc, which is what an arm64 Mac needs to run them at all, and macOS blocks the first opening until the person
-#                        chooses Open Anyway in System Settings, Privacy & Security (docs/releasing.md, "Signing").
+#                        signed ad hoc, which is what an arm64 Mac needs to run them at all, and macOS blocks the first start until the person
+#                        chooses Done, and then Open Anyway twice, in System Settings, Privacy & Security, and in the window that follows
+#                        (docs/releasing.md, "Opening an unsigned download" and "Signing").
 #
 # The script uses bash 3.2 syntax, because that is the bash of macOS. What it shares with the installer scripts (the checks of a name, the licence files, the
 # architecture read from a program's header) is in packaging/common.sh.
@@ -109,25 +110,25 @@ linux)
     linux_cpu_words "$arch"
     base="diacraft-$name-linux-$file_cpu"
     dir=$stage/$base
-    mkdir -p "$dir"
+    share=$dir/share
+    mkdir -p "$dir/bin" "$share/applications" "$share/icons/hicolor/256x256/apps" "$share/doc/diacraft"
     for b in diacraft diacraft-cli; do
-        cp "$(find_bin "$b")" "$dir/$b"
-        chmod 755 "$dir/$b"
+        cp "$(find_bin "$b")" "$dir/bin/$b"
+        chmod 755 "$dir/bin/$b"
     done
-    cp "$root/packaging/linux/app.diacraft.desktop" "$dir/"
-    cp "$root/assets/branding/diacraft-icon-256.png" "$dir/app.diacraft.png"
-    stage_documents "$dir/documents"
-    # The stencil files beside the programs: a program run from the unpacked folder finds `stencils` there, and install.sh copies them to where an installed one looks.
-    add_stencils "${bin_dirs[0]}/stencils" "$dir/stencils"
-    # The spelling dictionaries, one folder a language, where a program run from the unpacked folder finds them; install.sh copies them to where an installed one looks.
-    add_language_packs "${bin_dirs[0]}/language-packs" "$dir/language-packs"
+    cp "$root/packaging/linux/app.diacraft.desktop" "$share/applications/app.diacraft.desktop"
+    cp "$root/assets/branding/diacraft-icon-256.png" "$share/icons/hicolor/256x256/apps/app.diacraft.png"
+    stage_documents "$share"
+    add_stencils "${bin_dirs[0]}/stencils" "$share/diacraft/stencils"
+    add_language_packs "${bin_dirs[0]}/language-packs" "$share/diacraft/language-packs"
     cp "$root/packaging/linux/install.sh" "$dir/install.sh"
     chmod 755 "$dir/install.sh"
     render_readme "$root/packaging/linux/README.txt" "$dir/README.txt"
-    add_licences "$dir"
-    need "$dir/diacraft" "$dir/diacraft-cli" "$dir/app.diacraft.desktop" "$dir/app.diacraft.png" "$dir/install.sh" \
-        "$dir/README.txt"
-    need_licences "$dir"
+    add_licences "$share/doc/diacraft"
+    cp "$share/doc/diacraft/LICENSE-MIT" "$share/doc/diacraft/LICENSE-APACHE" "$dir/"
+    need "$dir/bin/diacraft" "$dir/bin/diacraft-cli" "$share/applications/app.diacraft.desktop" "$share/icons/hicolor/256x256/apps/app.diacraft.png" \
+        "$dir/install.sh" "$dir/README.txt" "$dir/LICENSE-MIT" "$dir/LICENSE-APACHE"
+    need_licences "$share/doc/diacraft"
     archive=$out/$base.tar.gz
     # A fixed order, no owner in the tar entries, and no name or time in the gzip header.
     (cd "$stage" && tar --sort=name --owner=0 --group=0 --numeric-owner -cf - "$base") | gzip -9n >"$archive"

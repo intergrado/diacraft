@@ -17,7 +17,7 @@ use diacraft_doc::{CellAddr, CellEdit, CellWrite, Document, Owner, Resolver, Row
 use super::enclosure::{Part, cut_name};
 use super::{Edits, Survey, listed, survey};
 use crate::draw::settle::settle_cells;
-use crate::draw::{Problem, require_shape, set_text};
+use crate::draw::{Problem, Reader, require_shape, set_text, typing_target, words_holder};
 
 /// The spaces and the breakers of one circuit name.
 #[derive(Clone, Debug, Default)]
@@ -102,9 +102,11 @@ fn label(name: &str, circuit: Option<&Circuit>) -> (String, String) {
     (format!("{head} \u{b7} {name}{both}"), spaces)
 }
 
-/// What a shape says of its own, its characters and the results of its fields, and whether it holds a field. Nothing for a shape with no `Text` of its own.
+/// What a shape says of its own, its characters and the results of its fields, and whether it holds a field. A group that sends its typing away says what the member holds
+/// (`draw::words_holder`). Nothing for a shape with no `Text` of its own.
 fn own_words(doc: &Document, page: u32, id: u32) -> (String, bool) {
-    let text = doc.find_shape(Owner::Page(page), id).and_then(|at| doc.shape(&at)).and_then(|shape| shape.text.as_ref());
+    let holder = doc.find_shape(Owner::Page(page), id).map(|at| words_holder(&Reader::new(doc), &at));
+    let text = holder.and_then(|at| doc.shape(&at)).and_then(|shape| shape.text.as_ref());
     let (mut words, mut field) = (String::new(), false);
     for part in text.iter().flat_map(|t| t.parts.iter()) {
         match part {
@@ -177,7 +179,7 @@ fn follow_renames<'a>(doc: &mut Document, was: impl FnOnce() -> &'a Survey, foun
             continue;
         }
         if kept.contains_key(&key(&old)) {
-            edits.notes.push(format!("Another breaker is still named {old}, so its symbols keep that name."));
+            edits.notes.push(format!(crate::said!("Another breaker is still named {old}, so its symbols keep that name."), old = old));
         } else {
             changes.insert(key(&old), new);
         }
@@ -265,10 +267,11 @@ pub(super) fn follow(doc: &mut Document, before: &Document, found: &mut Survey, 
             if !edits.allow(1) {
                 continue;
             }
-            set_text(doc, page.id, id, &text)?;
+            let holder = typing_target(doc, page.id, id);
+            set_text(doc, page.id, holder, &text)?;
             let quoted = lost.map_or_else(String::new, |words| cut_name(&words));
             if !quoted.is_empty() {
-                edits.notes.push(format!("The words \"{quoted}\" on the symbol were replaced by its circuit."));
+                edits.notes.push(format!(crate::said!("The words \"{quoted}\" on the symbol were replaced by its circuit."), quoted = quoted));
             }
         }
     }

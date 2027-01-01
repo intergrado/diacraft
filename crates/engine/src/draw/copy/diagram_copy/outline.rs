@@ -1,15 +1,24 @@
 //! A shape's outline as a draw.io cell holds it (M-OUT-GEO): a named outline where one fits, else an inline stencil.
 //!
 //! **A stencil is the path the renderer draws.** The walk of each shown `Geometry` section is `diacraft_geom::build_row_draws`, the renderer's own, with an `ArcTo` and an elliptical arc written
-//! as one SVG arc from the same arithmetic (`circular_arc`, `elliptical_arc`), and the renderer's rounding of corners (`diacraft_render::round_corners`) on every run of straight lines.
+//! as one SVG arc from the same arithmetic (`circular_arc`, `elliptical_arc`), and the renderer's rounding of corners
+//! (`rounded.rs`).
 //! A run that ends where it began is closed, the last line back to the start being the close itself.
+
+mod figure;
+mod painted;
+mod rounded;
+
+pub(super) use figure::is_figure;
+pub(super) use painted::{paints_fill, paints_line};
+pub(super) use rounded::rounded;
 
 use std::cell::Cell;
 use std::f64::consts::PI;
 
 use craft_pathops::{Limits, MAX_SWEEP_WORK};
 use diacraft_doc::{CellAddr, SheetRef};
-use diacraft_geom::kurbo::{Affine, BezPath, PathEl, Point, Rect, Shape as _, Size, Vec2};
+use diacraft_geom::kurbo::{Affine, Point, Rect, Shape as _, Size, Vec2};
 use diacraft_geom::{Bound, DrawStep, GeomRow, build_paths, build_row_draws, circular_arc, elliptical_arc, is_closed};
 use diacraft_mxfile::write::number;
 use diacraft_mxfile::write_stencil::{Figure, Paint, Part, Segment, Stencil};
@@ -301,48 +310,6 @@ fn close_runs(steps: Vec<Step>) -> Vec<Step> {
     out
 }
 
-/// The renderer's rounding of corners (`Rounding`), on every run that is only straight lines; a run with a curve is left as it is.
-pub(super) fn rounded(steps: Vec<Step>, radius: f64) -> Vec<Step> {
-    if !(radius.is_finite() && radius > 0.0) {
-        return steps;
-    }
-    let mut out = Vec::with_capacity(steps.len());
-    let mut run: Vec<Step> = Vec::new();
-    let flush = |run: &mut Vec<Step>, out: &mut Vec<Step>| {
-        let straight = run.iter().all(|s| matches!(s, Step::Move(_) | Step::Line(_) | Step::Close));
-        if !straight {
-            out.append(run);
-            return;
-        }
-        let mut path = BezPath::new();
-        for step in run.drain(..) {
-            match step {
-                Step::Move(p) => path.move_to(p),
-                Step::Line(p) => path.line_to(p),
-                Step::Close => path.close_path(),
-                _ => {}
-            }
-        }
-        out.extend(diacraft_render::round_corners(&path, radius).elements().iter().map(|el| match *el {
-            PathEl::MoveTo(p) => Step::Move(p),
-            PathEl::LineTo(p) => Step::Line(p),
-            PathEl::QuadTo(c, p) => Step::Quad(c, p),
-            PathEl::CurveTo(a, b, p) => Step::Cubic(a, b, p),
-            PathEl::ClosePath => Step::Close,
-        }));
-    };
-    for step in steps {
-        if matches!(step, Step::Move(_)) && !run.is_empty() {
-            flush(&mut run, &mut out);
-        }
-        run.push(step);
-    }
-    if !run.is_empty() {
-        flush(&mut run, &mut out);
-    }
-    out
-}
-
 /// The steps as a stencil's segments, through `to_px`: a frame of rotations, mirrors and one scale.
 pub(super) fn segments(steps: &[Step], to_px: Affine) -> Vec<Segment> {
     let [a, b, c, d, _, _] = to_px.as_coeffs();
@@ -470,7 +437,7 @@ fn keeps_axes(to_px: Affine) -> bool {
 
 /// A section's part of a stencil: its figure and paint, in the px of a box `to_px` makes. `None` for a part that draws nothing.
 pub(super) fn part(section: &Section, steps: &[Step], size: Size, to_px: Affine, fill: bool, line: bool) -> Option<Part> {
-    let paint = match (fill && !section.no_fill, line && !section.no_line) {
+    let paint = match (paints_fill(section, fill), paints_line(section, line)) {
         (true, true) => Paint::FillStroke,
         (true, false) => Paint::Fill,
         (false, true) => Paint::Stroke,

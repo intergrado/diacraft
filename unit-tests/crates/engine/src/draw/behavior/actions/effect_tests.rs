@@ -346,7 +346,7 @@ fn set_to_default_size_keeps_a_rotated_shape_about_its_pin() {
 }
 
 #[test]
-fn set_to_default_size_refuses_locks_guards_and_hostile_defaults() {
+fn set_to_default_size_refuses_locks_and_hostile_defaults_and_holds_a_guarded_size() {
     let _catalogue = synthetic::install();
     let _declared = declare(MASTER, &ROWS, None);
     let mut s = blank();
@@ -359,9 +359,11 @@ fn set_to_default_size_refuses_locks_guards_and_hostile_defaults() {
         assert!(refused(&mut s, id, "SetDefaultSize").contains(word));
         lock(&mut s, id, cell, off);
     }
-    // The second of the two sizes is guarded: the first is not written either.
+    // A guarded size stays and is listed, and the other size goes back.
     set(&mut s, id, "Height", "GUARD(1 in)");
-    assert!(refused(&mut s, id, "SetDefaultSize").contains("GUARD"));
+    let answer = choose(&mut s, id, "SetDefaultSize");
+    assert_eq!(answer["guarded"], json!([{"id": id, "cells": ["Height"]}]), "{answer}");
+    assert!(near(size(&s, id).0, 1.0) && near(size(&s, id).1, 1.0), "{:?}", size(&s, id));
     set_forced(&mut s, id, "Height", "1 in");
     for (value, word) in [("0", "more than 0"), ("-1 in", "more than 0"), ("1E300", "User.DefaultWidth"), ("\"wide\"", "User.DefaultWidth")] {
         set(&mut s, id, "User.DefaultWidth.Value", value);

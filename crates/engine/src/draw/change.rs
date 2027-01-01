@@ -10,18 +10,25 @@
 //! [`MAX_RECONNECTED_ENDS`] connector ends; a refusal leaves the document as it was (the caller edits a copy).
 
 pub(super) mod change_copy;
+mod change_graphic;
 pub(super) mod change_ids;
 mod change_phases;
 mod merge_phases;
+mod on_the_theme;
+mod verdict;
+mod words;
+
+pub use on_the_theme::change_shapes;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 use diacraft_doc::{
     Cell, CellAddr, CellName, Document, Links, MAX_CELLS_PER_CONTAINER, MAX_SECTIONS_PER_SHEET, MAX_SHAPE_DEPTH, Origin, Owner, Resolved, Resolver,
-    Row, RowKey, Section, SectionKey, Shape, ShapeRef, ShapeType, Sheet, SheetRef, Source, Value, owner_places_after_where,
+    Row, RowKey, Section, SectionKey, Shape, ShapeRef, Sheet, SheetRef, Source, Value, owner_places_after_where,
 };
 use diacraft_sort::SharedSort as _;
+use verdict::classify;
 
 use super::connectors::{Which, frame_cells, reconnect_unsettled, release_end};
 use super::local::below;
@@ -29,10 +36,10 @@ use super::read::{Pose, Reader};
 use super::route::P;
 use super::scan::distinct;
 use super::{End, Problem, page_mut, require_page, shape_mut, write_length};
-use crate::stencil::{self, Brought, MasterEntry, MasterSpec, OpenedStencil};
+use crate::stencil::{self, Brought, MasterEntry, MasterSpec, OpenedStencil, Way};
 
-/// The most shapes one change takes (each is a drop and a merge of its own).
-pub const MAX_CHANGED_SHAPES: usize = 512;
+/// The most shapes one change takes. Each is a drop and a merge of its own, and the work grows with their number alone: 10,000 plain shapes take about five seconds.
+pub const MAX_CHANGED_SHAPES: usize = 10_000;
 
 /// The most shape data rows of one shape that are carried over; a shape with more is skipped.
 pub const MAX_DATA_ROWS: usize = 1_024;
@@ -40,7 +47,7 @@ pub const MAX_DATA_ROWS: usize = 1_024;
 /// The most connector ends one change glues again.
 pub(crate) const MAX_RECONNECTED_ENDS: usize = 4_096;
 
-/// The most members the new instances of one change list, in all: as many as one copy holds (`MAX_UNGROUP_MEMBERS`). A master lists up to 5,000 members for an
+/// The most members the new instances of one change list, in all. A master lists up to 5,000 members for an
 /// instance (`MAX_LISTED_MEMBERS`) and a change takes up to [`MAX_CHANGED_SHAPES`] shapes, so the members are counted as they are made.
 pub(crate) const MAX_NEW_MEMBERS: usize = 50_000;
 
@@ -73,7 +80,9 @@ pub struct Skipped {
 pub enum Glued {
     /// Glued to this connection point of the shape now.
     Point(u32),
-    /// Let go: the shape has no connection point. The end stays where it was.
+    /// Glued to the whole of the shape now.
+    Whole,
+    /// Let go: the shape takes no glue to its whole. The end stays where it was.
     Free,
     /// Left as it was: the glue could not be made again.
     Left,
@@ -196,6 +205,7 @@ struct Done {
     carry: Vec<super::change_copy::Carried>,
     /// The classifier lists the shape was an item of, laid out again once it is changed (R31 (d)): [`lay_out_lists`].
     lists: Vec<u32>,
+    said: Option<words::Words>,
 }
 
 fn top_sheet(mid: u32, at: usize) -> SheetRef {
@@ -203,11 +213,11 @@ fn top_sheet(mid: u32, at: usize) -> SheetRef {
 }
 
 /// Brings the master into the document, as a drop on `page` does.
-fn bring(doc: &mut Document, page: u32, to: &Replacement<'_>) -> Result<(u32, Option<Brought>), Problem> {
+fn bring(doc: &mut Document, page: u32, to: &Replacement<'_>, way: Way) -> Result<(u32, Option<Brought>), Problem> {
     match to {
         Replacement::Builtin(spec) => {
             let units = stencil::Units::of_page(doc, page);
-            Ok((stencil::ensure_master_in(doc, spec, units)?, None))
+            Ok((stencil::ensure_master_by(doc, spec, units, way)?, None))
         }
         Replacement::Opened { stencil, entry } => {
             let named = crate::text::shown(&entry.name, 64);
@@ -261,13 +271,12 @@ fn master_facts(doc: &Document, mid: u32) -> Result<NewMaster, Problem> {
     }
 }
 
-/// The style links a changed shape keeps as its own: those of `links` that name another style than the new master's one shape links for the family, no link counting as
-/// the root's, which is what a shape with none reads. A link that is the master's says nothing the master does not (DiaCraft follows the master shape's link when the instance has none,
-/// step 3), and the VSDX application reads an instance's own link before the master's cells of that family, so it would hide the master's line ends, pattern and fill
-/// there: the connector tool's links to the root, on a connector changed to a connector master, are dropped. `master` is `None` for a master of several shapes: every link is kept.
+/// The style links a changed shape of a stencil keeps as its own, which a person gave it: those of `links` that name another style than the root and than the new master's one shape links for the family. An
+/// instance's own link is read before the master's cells of that family, so a link that says nothing would hide the master's line ends, pattern and fill. (A shape with no
+/// master keeps none, and one of the theme goes: `instance_links::leave_to_the_next_master`.) `master` is `None` for a master of several shapes, which gives the group no look: every link is kept.
 fn own_links(links: Links, master: Option<Links>) -> Links {
     let Some(master) = master else { return links };
-    let own = |mine: Option<u32>, masters: Option<u32>| mine.filter(|id| *id != masters.unwrap_or(0));
+    let own = |mine: Option<u32>, masters: Option<u32>| mine.filter(|id| *id != 0 && Some(*id) != masters);
     Links { line: own(links.line, master.line), fill: own(links.fill, master.fill), text: own(links.text, master.text) }
 }
 
@@ -286,50 +295,7 @@ fn check_locks(doc: &Document, page: u32) -> Result<(), Problem> {
 /// Why swapping is turned off in the whole document, if it is (`DocLockReplace`): for the command's `enabled`.
 pub(crate) fn swapping_locked(doc: &Document) -> Option<&'static str> {
     (Reader::new(doc).number(&SheetRef::Document, "DocLockReplace") != 0.0)
-        .then_some("shapes cannot be swapped in this document: its DocLockReplace is on")
-}
-
-fn kind_word(one_d: bool) -> &'static str {
-    if one_d { "one-dimensional" } else { "two-dimensional" }
-}
-
-fn classify(doc: &Document, at: &ShapeRef, id: u32, new: &NewMaster) -> Verdict {
-    let Some(shape) = doc.shape(at) else { return Verdict::Skip(format!("shape {id} went away")) };
-    match shape.kind {
-        ShapeType::Guide => return Verdict::Skip(format!("shape {id} is a guide, which has no master to change")),
-        ShapeType::Foreign => return Verdict::Skip(format!("shape {id} is a picture or an object, which cannot be changed to a master")),
-        _ => {}
-    }
-    if shape.master_shape.is_some() {
-        return Verdict::Skip(format!("shape {id} is a part of an instance of a group master: change the whole shape, or ungroup it first"));
-    }
-    if shape.master == Some(new.id) {
-        return Verdict::Unchanged;
-    }
-    if shape.children.iter().any(|c| c.master_shape.is_none()) {
-        return Verdict::Skip(format!(
-            "shape {id} is a group of shapes of your own, which a master would replace: change its members, or ungroup it first"
-        ));
-    }
-    let reader = Reader::new(doc);
-    let sheet = SheetRef::Shape(at.clone());
-    if reader.number(&sheet, "LockReplace") != 0.0 {
-        return Verdict::Skip(format!("shape {id} is locked against swapping (LockReplace)"));
-    }
-    let one_d = reader.is_one_d(&sheet);
-    if one_d != new.one_d {
-        return Verdict::Skip(format!(
-            "shape {id} is {} and master `{}` is {}: a shape is changed only to a master of its own dimension",
-            kind_word(one_d),
-            crate::text::shown(&new.name, 64),
-            kind_word(new.one_d)
-        ));
-    }
-    let rows = reader.resolver().rows_held(&sheet, &SectionKey::new("Property", None)).unwrap_or(0);
-    if rows > MAX_DATA_ROWS {
-        return Verdict::Skip(format!("shape {id} holds {rows} data rows, more than the {MAX_DATA_ROWS} a change carries over"));
-    }
-    Verdict::Change
+        .then_some(crate::said!("shapes cannot be swapped in this document: its DocLockReplace is on"))
 }
 
 /// A cell as a number the shape has now, held as a constant with its unit.
@@ -483,7 +449,10 @@ fn merged_sheet(
 ) -> Result<Sheet, Problem> {
     let held = &old.shape.sheet;
     let too_many = |what: &str, n: usize, most: usize| {
-        Problem::failed(format!("a sheet of the shape or of the new master holds {n} {what}, more than the {most} a sheet may hold"))
+        Problem::failed(format!(
+            // i18n: what = cells | sections
+            "a sheet of the shape or of the new master holds {n} {what}, more than the {most} a sheet may hold"
+        ))
     };
     for (what, n, most) in [
         ("cells", held.cells.len(), MAX_CELLS_PER_CONTAINER),
@@ -572,11 +541,11 @@ fn numbers_of(doc: &Document, at: &ShapeRef) -> HashMap<&'static str, f64> {
 }
 
 /// Drops an instance of the master on the page, as `shape.drop` does, and takes it off the page again.
-fn drop_instance(doc: &mut Document, page: u32, to: &Replacement<'_>, above: u32, takes_the_id_of: u32) -> Result<Dropped, Problem> {
+fn drop_instance(doc: &mut Document, page: u32, to: &Replacement<'_>, way: Way, above: u32, takes_the_id_of: u32) -> Result<Dropped, Problem> {
     let (id, highest) = match to {
         Replacement::Builtin(spec) => {
             // The trial instance is no drop on the page: the shape it stands in for keeps the size it has, so the page's drawing scale does not scale it (`drop_scale.rs`).
-            let info = super::drop_shape_following(doc, page, spec, (0.0, 0.0), above, super::Follow::Never)?;
+            let info = super::shapes::drop_asked(doc, page, (spec, None), (0.0, 0.0), above, super::Follow::Never, way)?;
             // The members of a group master's instance have `ID`s above its own: the highest on the page is the last of them.
             let highest = super::page_stats(doc, page).map_or(info.id, |(highest, _)| highest.max(info.id));
             (info.id, highest)
@@ -593,6 +562,7 @@ fn drop_instance(doc: &mut Document, page: u32, to: &Replacement<'_>, above: u32
     let at = ShapeRef::top(Owner::Page(page), u32::try_from(place).map_err(|_| Problem::failed("a page holds too many shapes"))?);
     let numbers = numbers_of(doc, &at);
     let keeps = super::shapes::kept_sizes(&Reader::new(doc), &SheetRef::Shape(at.clone()));
+    merge_phases::say_size_units(doc, &at, keeps)?;
     let list = &mut page_mut(doc, page).ok_or_else(|| Problem::failed("the page went away"))?.shapes;
     let shape = list.remove(place).ok_or_else(|| Problem::failed("the new shape went away"))?;
     // The members' formulas name the new instance by its `ID` (a member's pin and size are formulas of the group's: `tie_to_group`); the shape that takes them keeps its own.
@@ -632,7 +602,7 @@ fn rehome(shape: &mut Shape, map: &HashMap<u32, u32>, depth: usize) {
 
 // ---------------------------------------------------------------------------------------------------------------------------- shape data
 
-/// Gives the shape the data rows it had, where the new master does not give the same.
+/// Gives the shape the data rows it had, where the new master does not give the same, but the one that says which type of BPMN element the new master is.
 fn write_data(doc: &mut Document, page: u32, at: &ShapeRef, rows: &[OwnedRow], locked: bool) -> Result<(), Problem> {
     if rows.is_empty() {
         return Ok(());
@@ -645,7 +615,7 @@ fn write_data(doc: &mut Document, page: u32, at: &ShapeRef, rows: &[OwnedRow], l
         let held = res.effective_rows_within(&sheet, &key, MAX_DATA_ROWS).and_then(Result::ok).unwrap_or_default();
         for row in rows {
             let present = held.iter().find(|h| h.key == row.key);
-            if locked && present.is_some() {
+            if (locked || stencil::hooks::is_of_the_new_figure(doc, at, &row.key)) && present.is_some() {
                 continue;
             }
             let mut cells = diacraft_doc::Cells::new();
@@ -809,7 +779,8 @@ fn nearest_old_place(reader: &Reader<'_>, at: &ShapeRef, was: P) -> Option<u32> 
     best.map(|(index, _)| index)
 }
 
-/// Glues again the ends that were glued to a point of a changed shape (to the point nearest the old point's place, R31 (b)) or to a member that is gone.
+/// Glues again the ends that were glued to a point of a changed shape, to the point nearest the old point's place (R31 (b)). An end whose point has gone with none in its place, and one
+/// that was glued to a member that is gone, is glued to the whole of the shape.
 fn repair_glue(doc: &mut Document, page: u32, done: &[Done]) -> Result<Vec<Reglued>, Problem> {
     // The shape each id belongs to: the shape that changed, and the members it had.
     let mut owner: HashMap<u32, usize> = HashMap::new();
@@ -819,7 +790,7 @@ fn repair_glue(doc: &mut Document, page: u32, done: &[Done]) -> Result<Vec<Reglu
     let reader = Reader::new(doc);
     let points: Vec<HashSet<u32>> = done.iter().map(|d| reader.connection_points(&d.at).iter().map(|p| p.index).collect()).collect();
     let by_id: HashMap<u32, usize> = done.iter().enumerate().map(|(k, d)| (d.id, k)).collect();
-    // The point each end glued to a point of a changed shape goes to: the one nearest the old point's place (R31 (b)); `None` for an end that stays where it is glued.
+    // The point each end glued to a point of a changed shape goes to: the one nearest the old point's place (R31 (b)); `None` for an end that goes to the whole of the shape.
     let mut lost: Vec<(u32, Which, usize, Option<u32>)> = Vec::new();
     for c in doc.page(page).map(|p| p.connects.iter()).into_iter().flatten() {
         let Some(which) = which_of(c) else { continue };
@@ -852,13 +823,10 @@ fn repair_glue(doc: &mut Document, page: u32, done: &[Done]) -> Result<Vec<Reglu
     let mut kept: Vec<(usize, u32, Which)> = Vec::new();
     for (from, which, k, to) in lost {
         let Some(d) = done.get(k) else { continue };
-        let any = points.get(k).is_some_and(|p| !p.is_empty());
-        let now = if any {
-            if reconnect_unsettled(doc, page, from, which, &End::Shape { id: d.id, point: to }).is_ok() {
-                kept.push((out.len(), from, which));
-            }
+        let now = if reconnect_unsettled(doc, page, from, which, &End::Shape { id: d.id, point: to }).is_ok() {
+            kept.push((out.len(), from, which));
             Glued::Left
-        } else if release_end(doc, page, from, which).is_ok() {
+        } else if to.is_none() && release_end(doc, page, from, which).is_ok() {
             Glued::Free
         } else {
             Glued::Left
@@ -866,14 +834,14 @@ fn repair_glue(doc: &mut Document, page: u32, done: &[Done]) -> Result<Vec<Reglu
         out.push(Reglued { connector: from, begin: which == Which::Begin, shape: d.id, now });
     }
     if !kept.is_empty() {
-        let mut glue: HashMap<(u32, Which), Option<u32>> = HashMap::new();
+        let mut glue: HashMap<(u32, Which), Glued> = HashMap::new();
         for c in doc.page(page).map(|p| p.connects.iter()).into_iter().flatten() {
             let Some(which) = which_of(c) else { continue };
-            glue.entry((c.from_sheet, which)).or_insert_with(|| glue_index(c));
+            glue.entry((c.from_sheet, which)).or_insert_with(|| glue_index(c).map_or(Glued::Whole, Glued::Point));
         }
         for (at, from, which) in kept {
             let Some(entry) = out.get_mut(at) else { continue };
-            entry.now = glue.get(&(from, which)).copied().flatten().map_or(Glued::Left, Glued::Point);
+            entry.now = glue.get(&(from, which)).copied().unwrap_or(Glued::Left);
         }
     }
     Ok(out)
@@ -912,7 +880,8 @@ fn give_new_ids(doc: &mut Document, page: u32, give: Ids, report: &mut Changed, 
         d.id = *now;
         // What was read of the old shape and is written after this step (its shape data, the cells the new master lists) names the new `ID`s too.
         let Some(follow) = &follow else { continue };
-        let Done { at, old, carry, .. } = d;
+        let Done { at, old, carry, said, .. } = d;
+        said.iter_mut().flat_map(words::Words::field_cells).for_each(|cell| follow.cell(at, cell));
         for (_, cell) in old.data.iter_mut().flat_map(|row| row.cells.iter_mut()) {
             follow.cell(at, cell);
         }
@@ -922,12 +891,6 @@ fn give_new_ids(doc: &mut Document, page: u32, give: Ids, report: &mut Changed, 
     }
     report.changed = report.renumbered.iter().map(|(_, now)| *now).collect();
     Ok(())
-}
-
-/// Changes the shapes `ids` of a page to the master `to`, in one edit of the document the caller makes on a copy, each taking a new `ID`.
-/// `above` is the highest `ID` the session has given on the page, as for a drop.
-pub fn change_shapes(doc: &mut Document, page: u32, ids: &[u32], to: &Replacement<'_>, above: u32) -> Result<Changed, Problem> {
-    change_with(doc, page, ids, to, above, Ids::New)
 }
 
 /// [`change_shapes`] with each shape keeping its `ID`: the Org Chart family switch (`relayout/org_family.rs`), which is no Home, Change Shape and reads the positions by their `ID`s
@@ -946,7 +909,7 @@ fn change_with(doc: &mut Document, page: u32, ids: &[u32], to: &Replacement<'_>,
     check_locks(doc, page)?;
     let named = change_phases::named_on_page(doc, page, &ids)?;
     match change_phases::change_places(doc, page, &ids, to, above, give, &named)? {
-        change_phases::Started::Finished(report) => Ok(report),
+        change_phases::Started::Finished(report) => Ok(*report),
         change_phases::Started::Running(run) => change_phases::finish(doc, page, run),
     }
 }

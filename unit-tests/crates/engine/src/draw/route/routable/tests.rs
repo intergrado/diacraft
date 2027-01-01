@@ -44,3 +44,14 @@ fn the_dress_gives_what_is_lacked_and_nothing_else() {
     assert_eq!(dressed.sheet.cell("ObjType").and_then(|c| c.value.as_ref()).and_then(Value::number), Some(10.0));
     assert!(dressed.sheet.cell("GlueType").is_none());
 }
+
+/// The flag 8 of `GlueType`, alone or with others, keeps every end off the whole of a shape. A number that is no byte holds no flag.
+#[test]
+fn glue_type_8_and_nothing_else_keeps_an_end_off_the_whole_of_a_shape() {
+    for held in [8.0, 9.0, 10.0, 12.0, 15.0] {
+        assert!(is_points_only(held), "{held}");
+    }
+    for free in [0.0, 1.0, 2.0, 3.0, 4.0, 7.0, 16.0, 300.0, -8.0, f64::NAN, f64::INFINITY] {
+        assert!(!is_points_only(free), "{free}");
+    }
+}

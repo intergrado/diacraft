@@ -1,12 +1,11 @@
 //! The unit of a text a cell holds: `STR`.
 //!
-//! **A text in `V` carries `U="STR"`.** A program that takes the `U` to say what `V` is reads a text with no unit as a number it cannot read: the
-//! Shape Data of a position then shows `0 0` for a name and a title. The unit belongs to the cell that holds the value, so **a cell an instance holds of
-//! its own (`F="Inh"` and a cached result) says it too**. By the catalogue ([`cell_info`]), a cell of a text kind ([`ValueKind::Text`]) holds a text
-//! whatever it reads as (`0001` is a sort key), the empty one too, and a cell of any value (`vAny`) holds one when its `V` reads as one: a number, an
-//! empty value and a colour (`#RRGGBB`) need no unit. A cell that says a unit is never changed, and a cell with no value is not a text. A save into a
-//! file gives the unit only to a text the file does not hold, and a writer from the model only in a drawing whose units are DiaCraft's to state
-//! ([`units_are_ours_to_state`]).
+//! **A text in `V` carries `U="STR"`.** A program that takes the `U` to say what `V` is reads a text with no unit as a number it cannot read (an org chart then shows `0 0` for a name), so **a cell an
+//! instance holds of its own (`F="Inh"` and a cached result) says it too**. By the catalogue ([`cell_info`]), a cell of a text kind ([`ValueKind::Text`]) holds a text whatever it reads as
+//! (`0001` is a sort key), the empty one too, and a cell of any value (`vAny`) holds one when its `V` reads as one: a number, an empty value and a colour (`#RRGGBB`) need no unit. A cell with no
+//! value is not a text, and a cell that says a unit keeps it. **The exception:** the `Label`, `Prompt`, `Format` and `SortKey` of a Shape Data row take none ([`takes_no_string_unit`]), as the files
+//! of the program that opens them hold none: a cell that is written or made says none, and a `STR` on it is taken off. A save into a file changes only the
+//! cells it writes, and a writer from the model states units only in a drawing whose units are DiaCraft's to state ([`units_are_ours_to_state`]).
 
 use std::sync::Arc;
 
@@ -31,12 +30,18 @@ const UNTYPED_VALUE_SECTIONS: [&str; 2] = ["User", "Field"];
 /// The cell of those rows that holds the value.
 const VALUE_CELL: &str = "Value";
 
+/// The section of Shape Data.
+const SHAPE_DATA_SECTION: &str = "Property";
+
+/// The cells of a Shape Data row that say no unit.
+const UNITLESS_SHAPE_DATA: [&str; 4] = ["Label", "Prompt", "Format", "SortKey"];
+
 impl Cell {
     /// Whether this cell, `name` directly under a sheet when `section` is `None` and inside a row of the section `section` otherwise, holds a text and says no unit, where a text
-    /// carries `STR` (see the `string_unit` module).
+    /// carries `STR` (see the `string_unit` module). Never for a cell that [takes none](takes_no_string_unit).
     #[must_use]
     pub fn lacks_string_unit(&self, section: Option<&str>, name: &str) -> bool {
-        if self.unit.as_deref().is_some_and(|u| !u.trim().is_empty()) {
+        if takes_no_string_unit(section, name) || self.unit.as_deref().is_some_and(|u| !u.trim().is_empty()) {
             return false;
         }
         let Some(value) = &self.value else { return false };
@@ -75,13 +80,22 @@ impl Cell {
             && self.lacks_string_unit(section, name)
     }
 
-    /// Gives the cell `STR` when it [lacks](Cell::lacks_string_unit) it. → whether it did.
+    /// Gives the cell `STR` when it [lacks](Cell::lacks_string_unit) it, and takes a `STR` off a cell that [takes none](takes_no_string_unit). → whether it changed.
     pub fn fit_string_unit(&mut self, section: Option<&str>, name: &str) -> bool {
+        if self.holds_a_string_unit_it_takes_none_of(section, name) {
+            self.unit = None;
+            return true;
+        }
         let lacks = self.lacks_string_unit(section, name);
         if lacks {
             self.unit = Some(Arc::from(STRING_UNIT));
         }
         lacks
+    }
+
+    /// Whether this cell holds a `STR` where it [takes none](takes_no_string_unit). Any other unit is no fault here.
+    fn holds_a_string_unit_it_takes_none_of(&self, section: Option<&str>, name: &str) -> bool {
+        takes_no_string_unit(section, name) && self.unit.as_deref().is_some_and(|u| u.trim().eq_ignore_ascii_case(STRING_UNIT))
     }
 }
 
@@ -93,7 +107,8 @@ impl Sheet {
         sheet_lacks_with(self, lacks_untyped)
     }
 
-    /// Gives every cell of the sheet that [lacks](Cell::lacks_string_unit) `STR`: the cells under the sheet and under its sections, and those of the rows. → whether any cell was given it.
+    /// Gives every cell of the sheet that [lacks](Cell::lacks_string_unit) `STR`, and takes it from each that [takes none](takes_no_string_unit): the cells under the sheet and under its sections,
+    /// and those of the rows. → whether any cell changed.
     /// A section and a row that need nothing stay the very allocations they were (a model shares what an edit did not change).
     pub fn fit_string_units(&mut self) -> bool {
         self.fit_with(lacks_any)
@@ -168,8 +183,8 @@ impl Sheet {
 }
 
 impl Shape {
-    /// [`Sheet::fit_string_units`] for the shape and every member of it, to [`MAX_SHAPE_DEPTH`] levels. → whether any cell was given the unit. A shape and a member that need nothing stay
-    /// the very allocations they were.
+    /// [`Sheet::fit_string_units`] for the shape and every member of it, to [`MAX_SHAPE_DEPTH`] levels. → whether any cell changed. A shape and a member that need nothing stay the very
+    /// allocations they were.
     pub fn fit_string_units(&mut self) -> bool {
         self.fit_string_units_at(0)
     }
@@ -193,10 +208,10 @@ impl Shape {
     }
 }
 
-// What says whether a cell lacks the unit is given its section (`None` under a sheet), its name and the row it is in (`None` when it is in none): [`Cell::lacks_string_unit`] for every cell of a
-// text, [`Cell::lacks_untyped_string_unit`] for the cells a unit alone tells the application how to read.
+// What says whether a cell needs a change of its unit is given its section (`None` under a sheet), its name and the row it is in (`None` when it is in none): every cell of a text that lacks `STR`
+// and every cell that takes none and holds it, and, for the second pass, [`Cell::lacks_untyped_string_unit`] for the cells a unit alone tells the application how to read.
 fn lacks_any(cell: &Cell, section: Option<&str>, name: &str, _row: Option<&Row>) -> bool {
-    cell.lacks_string_unit(section, name)
+    cell.lacks_string_unit(section, name) || cell.holds_a_string_unit_it_takes_none_of(section, name)
 }
 
 fn lacks_untyped(cell: &Cell, section: Option<&str>, name: &str, row: Option<&Row>) -> bool {
@@ -206,6 +221,12 @@ fn lacks_untyped(cell: &Cell, section: Option<&str>, name: &str, row: Option<&Ro
 /// Whether the row's own `Type` cell says its value is no string: a number other than 0 (`Type` 0 is a string; a row with none, or one whose `Type` is no number, says nothing).
 fn row_is_typed_not_a_string(row: &Row) -> bool {
     row.cells.get("Type").and_then(|cell| cell.value.as_ref()).and_then(|value| value.number()).is_some_and(|n| n != 0.0)
+}
+
+/// Whether the cell `name` in a row of `section` is one that takes no `STR`: the label, the prompt, the format or the sort key of a Shape Data row (see the `string_unit` module).
+#[must_use]
+pub fn takes_no_string_unit(section: Option<&str>, name: &str) -> bool {
+    section == Some(SHAPE_DATA_SECTION) && UNITLESS_SHAPE_DATA.contains(&name)
 }
 
 /// Whether the units of the text a VSDX file holds are **DiaCraft's to state** when `doc` is written from the model: the drawing came from no VSDX package (a new one, one read

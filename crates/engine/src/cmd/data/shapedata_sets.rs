@@ -1,6 +1,6 @@
 //! The shape data sets commands: `shapedata.sets`, `shapedata.set_add`, `shapedata.set_rename`,
 //! `shapedata.set_define`, `shapedata.set_delete` and `shapedata.set_apply`. Each is what one action of the Shape Data Sets window does, without a dialog, and one undo step. The rules are in
-//! `draw/data/shapedata_sets.rs` and in `docs/commands/data.md`, "Shape data sets". The undo step names but Apply's are ours. A shape (or master) with `LockCustProp` on refuses a delete of a set it holds and an apply that names it, whole.
+//! `draw/data/shapedata_sets.rs` and in `docs/commands/data.md`, "Shape data sets". The undo step names but Apply's are ours. A shape (or master) with `LockCustProp` on refuses a delete or a rename of a set it holds and an apply that names it, whole.
 
 use diacraft_doc::{MAX_SHAPE_DATA_SETS, Owner, ShapeRef};
 use serde_json::{Value, json};
@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use crate::Session;
 use crate::cmd::params::{optional_bool, optional_whole, page_for, required_ids};
 use crate::cmd::shapedata::{field_json, specs_of};
+use crate::cmd::stencils::masters::changing;
 use crate::cmd::{CommandSpec, has_document, required_u32};
 use crate::draw::find_named;
 use crate::draw::shapedata::once;
@@ -43,7 +44,8 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
             None,
             "name: text, the set, as shapedata.sets names it; to: text, the name it takes, at most 128 characters \
              with no semicolon, that no other set has in any case. The shapes the set was applied to record the \
-             name it takes. Answers {name, changed}. One undo step, and a name that is the set's own is none",
+             name it takes. A shape or master it was applied to whose LockCustProp is set refuses the rename in words, with nothing changed and no undo \
+             step. Answers {name, changed}. One undo step, and a name that is the set's own is none",
             has_document,
             rename
         ),
@@ -234,6 +236,7 @@ fn apply(s: &mut Session, p: &Value) -> Result<Value> {
         }
     }
     let doc = s.document_or(ID)?;
+    let mut changed_masters = Vec::with_capacity(masters.len());
     let mut seen = std::collections::HashSet::new();
     for master in masters.into_iter().filter(|m| seen.insert(*m)) {
         let found = doc.master(master).ok_or_else(|| bad(ID, format!("there is no master {master}")))?;
@@ -241,11 +244,14 @@ fn apply(s: &mut Session, p: &Value) -> Result<Value> {
             return Err(bad(ID, format!("the master {master} has no shape")));
         }
         targets.push(ShapeRef::top(Owner::Master(master), 0));
+        changed_masters.push(master);
     }
     let done = s.edit_if(undo_label::APPLY_SET, |doc| {
-        let done = once(doc, |doc| sets::apply(doc, &targets, &names, remove)).map_err(|e| e.into_engine(ID))?;
-        let changed = done.changed;
-        Ok((done, changed))
+        changing(doc, &changed_masters, ID, |doc| {
+            let done = once(doc, |doc| sets::apply(doc, &targets, &names, remove)).map_err(|e| e.into_engine(ID))?;
+            let changed = done.changed;
+            Ok((done, changed))
+        })
     })?;
     Ok(json!({ "changed": done.changed, "shapes": done.shapes, "notes": done.notes }))
 }

@@ -4,5 +4,4 @@ pub mod file;
 pub mod file_access;
 pub mod memfs;
 pub mod memory;
-#[cfg(not(target_arch = "wasm32"))]
 pub mod recovery;

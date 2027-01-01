@@ -2,14 +2,18 @@
 mod background;
 mod cells;
 mod connectors;
+mod crop;
 mod frames;
 mod freehand;
 mod groups;
 mod identity;
 pub(crate) mod images;
 mod labels;
+mod path_row;
+mod picture_kind;
 pub(crate) mod price;
 mod shapes;
+mod sketch;
 mod styles;
 mod text;
 
@@ -27,6 +31,9 @@ use std::sync::Arc;
 pub(crate) fn build(mut scene: Scene, media: images::MediaTable, budget: &mut Budget<'_>) -> Result<Document, ImportError> {
     budget.model(price::DOCUMENT)?;
     let mut doc = Document::new_blank();
+    // The scene's program draws no line jumps.
+    let first = Arc::make_mut(doc.pages.get_mut(0).ok_or_else(ImportError::malformed)?);
+    cells::put(&mut Arc::make_mut(&mut first.sheet).cells, "LineJumpCode", 0.0, None, budget)?;
     let mut bounds = None;
     budget.charge(1, u64::try_from(scene.elements.len()).map_err(|_| ImportError::limit())?.checked_mul(64).ok_or_else(ImportError::limit)?)?;
     let mut world_bounds = Vec::new();
@@ -88,6 +95,7 @@ pub(crate) fn build(mut scene: Scene, media: images::MediaTable, budget: &mut Bu
     }
     page.connects = diacraft_doc::Connects::from_vec(connectors::attach(&scene, &mut made, budget)?);
     labels::apply(&scene, &mut made, label_plan, &place, budget)?;
+    text::keep_lines(scene.elements.iter().filter(|e| !e.deleted).zip(&mut made), budget)?;
     page.shapes = groups::assemble(made, group_plan, &place, budget)?;
     for e in scene.elements.iter().filter(|e| !e.deleted && e.kind == "text") {
         if let Some(name) = text::font(e)

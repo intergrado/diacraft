@@ -12,7 +12,7 @@
 use std::path::{Path, PathBuf};
 
 use diacraft_fonts::synth::SynthFont;
-use diacraft_fonts::{FontDb, ShapeParams, xdg_font_dirs};
+use diacraft_fonts::{Cover, FontDb, MAX_SET_LETTERS, ShapeParams, xdg_font_dirs};
 
 use crate::{BOLD, REGULAR};
 
@@ -306,6 +306,24 @@ fn a_covering_search_is_made_once_for_a_cluster_of_up_to_eight_characters() {
     assert_eq!(db.cover_searches(), 5, "nine are not, and each call searches");
 }
 
+#[test]
+fn a_covering_search_for_the_letters_of_a_set_is_remembered_however_many_they_are() {
+    let db = {
+        let mut db = FontDb::empty();
+        db.add_font_data(font("Plain").build());
+        db
+    };
+    let at = |n: usize| -> Vec<char> { (0..n).filter_map(|i| char::from_u32(0x4E00 + i as u32)).collect() };
+    for _ in 0..3 {
+        assert!(matches!(db.covering_letters(&at(MAX_SET_LETTERS), REGULAR), Cover::Missing));
+    }
+    assert_eq!(db.cover_searches(), 1, "one search, then the answer from memory");
+    for _ in 0..2 {
+        db.covering_letters(&at(MAX_SET_LETTERS + 1), REGULAR);
+    }
+    assert_eq!(db.cover_searches(), 3, "a longer list is no set, and each call searches");
+}
+
 // ---- declared Unicode ranges skip faces that couldn't have the glyph
 
 #[test]
@@ -467,6 +485,10 @@ fn of_two_faces_with_one_name_the_file_that_sorts_first_is_the_one_found() {
     assert_eq!(face.advance(face.glyph_for('a')), 500.0);
 }
 
+fn absolute(path: &str) -> String {
+    if cfg!(windows) { format!("C:{}", path.replace('/', "\\")) } else { path.to_owned() }
+}
+
 #[test]
 fn the_xdg_variables_name_absolute_folders_only_and_the_list_has_64() {
     let p = |s: &str| PathBuf::from(s);
@@ -483,5 +505,5 @@ fn the_xdg_variables_name_absolute_folders_only_and_the_list_has_64() {
     let dirs = xdg_font_dirs(None, Some(&many));
     assert_eq!(dirs.len(), 64);
     assert_eq!(dirs.last(), Some(&p("/d63/fonts")));
-    assert!(Path::new("/x").is_absolute());
+    assert!(Path::new(&absolute("/x")).is_absolute());
 }

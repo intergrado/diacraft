@@ -2,6 +2,7 @@ use serde_json::json;
 
 use super::*;
 use crate::EngineError;
+use crate::stencil::MAX_OPEN_STENCILS;
 
 fn session() -> Session {
     let mut s = Session::isolated();

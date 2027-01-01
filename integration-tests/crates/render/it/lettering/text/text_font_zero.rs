@@ -15,9 +15,9 @@ use kurbo::{Affine, BezPath, Stroke};
 
 use crate::support::{base, page, rect};
 
-/// The family and the baseline of each run of letters the renderer hands over.
+/// The family and the baseline of each run of letters the renderer hands over, and where each glyph stands in the block, left to right.
 #[derive(Default)]
-struct Runs(Vec<(String, f64)>);
+pub(crate) struct Runs(pub(crate) Vec<(String, f64)>, pub(crate) Vec<f64>);
 
 impl Target for Runs {
     fn to_px(&self) -> Affine {
@@ -28,7 +28,7 @@ impl Target for Runs {
     }
     fn fill(&mut self, _: &BezPath, _: &Paint, _: bool) {}
     fn fill_with_paint_transform(&mut self, _: &BezPath, _: &Paint, _: bool, _: Affine) {}
-    fn stroke(&mut self, _: &BezPath, _: &Stroke, _: &Paint) {}
+    fn stroke_with_paint_transform(&mut self, _: &BezPath, _: &Stroke, _: &Paint, _: Affine) {}
     fn blurred<F: FnOnce(&mut Self)>(&mut self, _: f64, draw: F) {
         draw(self);
     }
@@ -45,6 +45,7 @@ impl Target for Runs {
     fn text_run(&mut self, run: &TextRun<'_>) -> bool {
         let baseline = run.glyphs.first().map_or(0.0, |g| g.y);
         self.0.push((run.face.family().to_owned(), baseline));
+        self.1.extend(run.glyphs.iter().map(|g| g.x));
         true
     }
 }

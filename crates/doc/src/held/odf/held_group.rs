@@ -1,6 +1,6 @@
-//! How the held values are grouped: the eight groups, and the hyperlinks round a shape.
+//! How the held values are grouped: the eight groups, the hyperlinks round a shape, and the mark of a table.
 
-/// How the held values are grouped: the eight groups, and the hyperlinks round a shape.
+/// How the held values are grouped: the eight groups, the hyperlinks round a shape, and the mark of a table.
 ///
 /// **A group is only a grouping**. A shape's `held` list may hold several values of one group, and each carries its own stamp
 /// ([`Held::stamp`](crate::held::odf::Held::stamp)) over the cells R22 names for that value, so that an edit of one cell drops the values that rest on it and no others (a colour edit
@@ -31,11 +31,14 @@ pub enum HeldGroup {
     /// A `draw:a` the shape's element stands in: its attributes, and its other children, each `after` 0 before the shape and 1 after it.
     /// One value for each `draw:a`, the outermost first. **Not stamped**: no cell of the shape says it.
     Link,
+    /// The mark of the group that stands for a table of an `.odg`, and of each of its members ([`TableMark`](crate::held::odf::TableMark), [`MemberMark`](crate::held::odf::MemberMark)). **The group's two values
+    /// are stamped over its members**, not over cells of its own.
+    Table,
 }
 
 impl HeldGroup {
     /// Every group.
-    pub const ALL: [HeldGroup; 9] = [
+    pub const ALL: [HeldGroup; 10] = [
         HeldGroup::Fill,
         HeldGroup::Line,
         HeldGroup::LineEnds,
@@ -45,6 +48,7 @@ impl HeldGroup {
         HeldGroup::Glue,
         HeldGroup::Geometry,
         HeldGroup::Link,
+        HeldGroup::Table,
     ];
 
     /// The cells the group's values rest on, in all: direct cells of the shape's sheet, stamped by [`crate::held::stamp::stamp_cells`]. **Empty for
@@ -68,6 +72,7 @@ impl HeldGroup {
             HeldGroup::Glue => &[],
             HeldGroup::Geometry => &[],
             HeldGroup::Link => &[],
+            HeldGroup::Table => &[],
         }
     }
 
@@ -77,7 +82,14 @@ impl HeldGroup {
         match self {
             HeldGroup::Fill => &["FillGradient"],
             HeldGroup::Geometry => &["Geometry"],
-            HeldGroup::Line | HeldGroup::LineEnds | HeldGroup::Shadow | HeldGroup::Text | HeldGroup::Frame | HeldGroup::Glue | HeldGroup::Link => &[],
+            HeldGroup::Line
+            | HeldGroup::LineEnds
+            | HeldGroup::Shadow
+            | HeldGroup::Text
+            | HeldGroup::Frame
+            | HeldGroup::Glue
+            | HeldGroup::Link
+            | HeldGroup::Table => &[],
         }
     }
 }

@@ -15,8 +15,8 @@ use crate::stencil::dress::FieldText;
 use crate::stencil::family_general::figure::{Facts, Member, Path, f, mm};
 use crate::stencil::{MASTER_SHAPE_ID, MasterSpec, Units};
 
-/// The SI symbol's field: its Metric row.
-pub(super) const SI: [FieldText; 1] = [FieldText { formula: "Prop.Metric", shown: "", char_row: 0, line_after: false }];
+/// The SI symbol's field: the word under the outlined form, else its Metric row, which drops empty.
+pub(super) const SI: [FieldText; 1] = [FieldText { formula: "IF(User.Hollow=1,\"METRIC\",Prop.Metric)", shown: "", char_row: 0, line_after: false }];
 
 // A field that reads the clock or the file holds an empty text in the master, which no build can work out (there is no clock): the drop writes its formula (
 // `hooks::fields`).
@@ -63,7 +63,11 @@ const WORDS: [(&str, &str); 14] = [
         "title-blocks.projection-symbol",
         "{User.Projection=3}~G 0.05 0.25 0.4 0.1 0.4 0.9 0.05 0.75; {User.Projection=3}M 0 0.5 L 0.45 0.5; {User.Projection=3}~C 0.72 0.5 0.15; {User.Projection=3}~C 0.72 0.5 0.07; {User.Projection<>3}~G 0.6 0.25 0.95 0.1 0.95 0.9 0.6 0.75; {User.Projection<>3}M 0.55 0.5 L 1 0.5; {User.Projection<>3}~C 0.28 0.5 0.15; {User.Projection<>3}~C 0.28 0.5 0.07",
     ),
-    ("title-blocks.si-symbol", "{User.Hollow=1}C 0.5 0.5 0.48; {User.Hollow=0}~C 0.5 0.5 0.48"),
+    (
+        // The circle and, in its middle, the letters S and I as closed outlines, which are holes in the disc (a shape fills by the odd-crossings rule).
+        "title-blocks.si-symbol",
+        "C 0.5 0.5 0.48; M 0.522 0.65 A 0.298 0.59 0.418 0.71 A 0.418 0.47 0.3332 0.5052 A 0.478 0.41 0.4604 0.4524 A 0.366 0.38 0.418 0.35 L 0.3141 0.35 A 0.538 0.41 0.418 0.29 A 0.418 0.53 0.5029 0.4948 A 0.358 0.59 0.3756 0.5476 A 0.47 0.62 0.418 0.65 Z; G 0.642 0.29 0.702 0.29 0.702 0.71 0.642 0.71",
+    ),
     ("title-blocks.block-side-label", ""),
     ("title-blocks.block-top-label", ""),
     ("title-blocks.none", ""),
@@ -184,8 +188,28 @@ pub(super) fn draw(spec: &MasterSpec, facts: &'static Facts, _extra: &'static Ex
             _ => looks::plain(facts, fig),
         },
     }
+    if short == "si-symbol" {
+        si_forms(fig);
+    }
     if matches!(short, "title-block-large" | "title-block-small" | "continuation-sheet-large" | "continuation-sheet-small") {
         title_block(short, fig);
+    }
+}
+
+/// The SI symbol's two forms (M6, M13, M18): the solid disc is black and its rim white, the outlined one takes the colours of the theme, and the text block
+/// stands under the circle, as wide as its word needs.
+fn si_forms(fig: &mut Figure) {
+    fig.cell("FillForegnd", formula("IF(User.Hollow=1,THEMEVAL(\"FillColor\",RGB(255,255,255)),RGB(0,0,0))"));
+    fig.cell("LineColor", formula("IF(User.Hollow=1,THEMEVAL(\"LineColor\",RGB(0,0,0)),RGB(255,255,255))"));
+    for (name, value) in [
+        ("TxtPinX", "Width*0.5"),
+        ("TxtPinY", "Height*-0.2"),
+        ("TxtWidth", "MAX(Width,TEXTWIDTH(TheText))"),
+        ("TxtHeight", "Height*0.4"),
+        ("TxtLocPinX", "TxtWidth*0.5"),
+        ("TxtLocPinY", "TxtHeight*0.5"),
+    ] {
+        fig.pen.length(name, value.to_owned());
     }
 }
 

@@ -10,7 +10,7 @@ impl OptionsDialog {
         let recovery = self.recovery.error.as_deref();
         #[cfg(target_arch = "wasm32")]
         let recovery = None;
-        self.error.as_deref().or(self.recent_error.as_deref()).or(recovery)
+        self.error.as_deref().or(self.recent_error.as_deref()).or(self.max_undos_error.as_deref()).or(recovery)
     }
 }
 
@@ -51,8 +51,19 @@ impl DiacraftApp {
         self.ui.options_dialog.as_ref().map(|d| d.language.editing.languages_shown().to_vec())
     }
 
+    /// Every command listed at the left of the Quick Access Toolbar page, the rows out of view too, as `(id, name)` in the order shown (`None`: the dialog is closed). For
+    /// tests and agents.
+    pub fn options_dialog_quick_access_listed(&self) -> Option<Vec<(String, String)>> {
+        self.ui.options_dialog.as_ref().map(|d| d.quick.listed().map(|(id, name)| (id.to_owned(), name.to_owned())).collect())
+    }
+
     /// What the dialog's box "Show this number of Recent Documents" shows now (`None`: the dialog is closed). For tests and agents.
     pub fn options_dialog_recent_text(&self) -> Option<String> {
         self.ui.options_dialog.as_ref().map(|d| d.recent.clone())
+    }
+
+    /// What the dialog's box "Maximum number of undos" shows now (`None`: the dialog is closed). For tests and agents.
+    pub fn options_dialog_max_undos_text(&self) -> Option<String> {
+        self.ui.options_dialog.as_ref().map(|d| d.max_undos.clone())
     }
 }

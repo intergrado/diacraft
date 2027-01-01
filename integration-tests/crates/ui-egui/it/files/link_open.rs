@@ -358,7 +358,7 @@ fn no_command_of_either_registry_lets_a_program_open_links() {
         .iter()
         .map(|c| (c["id"].as_str().unwrap().to_owned(), c["params"].as_str().unwrap_or_default().to_owned()))
         .collect();
-    named.extend(diacraft_ui_egui::commands::UI_COMMANDS.iter().map(|c| (c.id.to_owned(), c.params.to_owned())));
+    named.extend(diacraft_ui_egui::commands::ui_commands().map(|c| (c.id.to_owned(), c.params.to_owned())));
     assert!(named.len() > 400, "both registries are listed: {}", named.len());
     for (id, params) in named {
         let keys = diacraft_engine::param_keys(&params).unwrap_or_else(|e| panic!("{id}: {e}"));
@@ -893,4 +893,49 @@ fn pictures_of_the_link_menu() {
             shot(&w, "2-no-browser");
         }
     }
+}
+
+// ---- a menu item of a shape's own -------------------------------------------------------------------------------------------------------------------------------------
+
+/// The row `Go` of a shape's own, whose `Action` is `HYPERLINK` of `address`, on a rectangle of `w` that is selected.
+fn item_of_a_link(w: &mut Window, address: &str) -> u32 {
+    let id = drop_rectangle(w, 3.0, 3.0);
+    let run = |w: &mut Window, command: &str, params: Json| {
+        w.state_mut().execute(command, &params).unwrap();
+    };
+    run(w, "sheet.add_section", json!({"id": id, "section": "Actions"}));
+    run(w, "sheet.add_row", json!({"id": id, "section": "Actions", "name": "Go"}));
+    run(w, "sheet.set_cell", json!({"id": id, "cell": "Actions.Go.Menu", "formula": "\"Go\""}));
+    run(w, "sheet.set_cell", json!({"id": id, "cell": "Actions.Go.Action", "formula": format!("HYPERLINK(\"{address}\")")}));
+    run(w, "edit.select", json!({"ids": [id]}));
+    w.rest();
+    id
+}
+
+#[test]
+fn a_person_opens_the_address_of_a_shapes_own_menu_item_and_a_programs_click_does_not() {
+    let url = "https://example.org/item";
+    let (opener, log) = recorder();
+    let mut w = window(DiacraftApp::new(Session::new(), None).with_url_opener(opener), [1280.0, 900.0]);
+    run_command(&mut w, "file.new", json!({}));
+    item_of_a_link(&mut w, url);
+    right_click(&mut w, (3.0, 3.0));
+    let item = w.state().element("menu.ShapeAction.Go").expect("the item is on the menu").rect.center();
+    crate::support::click(&mut w, item);
+    w.rest();
+    assert_eq!(handed(&log), [url]);
+
+    let (opener, log) = recorder();
+    let (mut w, tx) = controlled_with(|app| app.with_url_opener(opener));
+    call(&mut w, &tx, "engine.execute", json!({"command": "file.new", "params": {}})).unwrap();
+    w.rest();
+    item_of_a_link(&mut w, url);
+    let pos = at(&w, 3.0, 3.0);
+    call(&mut w, &tx, "ui.click", json!({"x": pos.x, "y": pos.y, "button": "secondary"})).unwrap();
+    pump(&mut w);
+    call(&mut w, &tx, "ui.click", json!({"element": "menu.ShapeAction.Go"})).unwrap();
+    pump(&mut w);
+    assert!(handed(&log).is_empty(), "{:?}", handed(&log));
+    assert!(!asked_egui_to_open(&w));
+    assert!(notice(&w).contains("Only a person's click") && notice(&w).contains(url), "{}", notice(&w));
 }

@@ -4,7 +4,7 @@
 //! A family writes it ([`crate::stencil::family::Family::catalog`], by the identity of the master), and a master with no entry is built and listed as
 //! it was. The rules are in `docs/commands/stencils.md` ("The catalogue of a master", "Stencil families"):
 //! ([`MasterSpec::guid_for`]), observed sizes ([`Sizes::Observed`]: sizes that make no variant pair are evidence, which a
-//! listing says as `observed`, and no metadata but [`Sizes::Variants`] changes an identity), (README M11).
+//! listing says as `observed`, and only [`Sizes::Variants`] and a row of [`us_sizes`] change an identity), (README M11).
 //! What no
 //! source says is listed in words ([`Catalog::unknown`]), and nothing of it is invented.
 
@@ -22,10 +22,14 @@ pub(crate) use action_row::ActionRow;
 use crate::stencil::dress::{FieldDef, FieldKind};
 use crate::stencil::group_master::{self, Factor};
 use crate::stencil::look::Flag;
+use crate::stencil::model::us_sizes;
 use crate::stencil::{MasterSpec, catalogue, number_text, put};
 pub(crate) use catalog::{Catalog, Points};
 
 const MM_PER_INCH: f64 = 25.4;
+
+/// The bits of `PatternFlags` that say what a pattern is and how it covers: 4, `&H1000`, `&H2000` and `&H4000` of a fill, 1, 16, 32 and 64 of a line, 2, 256 and 1024 of a line end.
+const KNOWN_BITS: u32 = 1 | 2 | 4 | 16 | 32 | 64 | 256 | 1024 | 0x1000 | 0x2000 | 0x4000;
 
 /// A size in inches.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -79,25 +83,49 @@ pub(crate) enum Tiling {
 /// How a line pattern covers the line: the bits of `PatternFlags` beside 1.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum LineMode {
-    /// Tiled and deformed along a curve (no bit).
+    /// Copies bent to the line (no bit).
     Deformed,
-    /// Tiled (16).
+    /// Copies placed and turned, not bent (16).
     Tiled,
-    /// Stretched to a whole count (32).
+    /// One copy over the whole line (32).
     Stretched,
-    /// Annotated (48).
+    /// Copies on top of the line, which keeps its own look (48).
     Annotated,
 }
 
-/// A master that is a pattern (ours): what a family declares in its [`Catalog`], and what the master's `PatternFlags` is built from ([`Pattern::flags`]). `scaled` is the
-/// bit that scales the pattern with the page's drawing scale (`&H4000` for a fill, 64 for a line).
+/// A master that is a pattern (ours): what a family declares in its [`Catalog`], what a person gives a pattern of the drawing, and what the master's `PatternFlags` is
+/// built from ([`Pattern::flags`]). `scaled` is the bit that scales the pattern with the page's drawing scale (`&H4000` for a fill, 64 for a line, 1024 for a line end).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Pattern {
-    Fill { tiling: Tiling, scaled: bool },
-    Line { mode: LineMode, scaled: bool },
+    Fill {
+        tiling: Tiling,
+        scaled: bool,
+    },
+    Line {
+        mode: LineMode,
+        scaled: bool,
+    },
+    /// A line end. An upright one (256) keeps the page's orientation, and any other turns with the line.
+    End {
+        upright: bool,
+        scaled: bool,
+    },
 }
 
 impl Pattern {
+    /// Every kind with every way it covers, not scaled: of each kind the first is the one it has when nothing is said.
+    pub(crate) const MODES: &'static [Pattern] = &[
+        Pattern::Fill { tiling: Tiling::Repeat, scaled: false },
+        Pattern::Fill { tiling: Tiling::Centre, scaled: false },
+        Pattern::Fill { tiling: Tiling::Stretch, scaled: false },
+        Pattern::Line { mode: LineMode::Deformed, scaled: false },
+        Pattern::Line { mode: LineMode::Tiled, scaled: false },
+        Pattern::Line { mode: LineMode::Stretched, scaled: false },
+        Pattern::Line { mode: LineMode::Annotated, scaled: false },
+        Pattern::End { upright: false, scaled: false },
+        Pattern::End { upright: true, scaled: false },
+    ];
+
     /// The `PatternFlags` the master holds (the bits, not MS-VSDX's short table): a fill is 4, with `&H1000` centred,
     /// `&H2000` stretched and `&H4000` scaled; a line is 1, with 16 tiled, 32 stretched, 48 annotated and 64 scaled.
     pub(crate) const fn flags(self) -> u32 {
@@ -119,14 +147,79 @@ impl Pattern {
                 };
                 1 | mode | if scaled { 64 } else { 0 }
             }
+            Pattern::End { upright, scaled } => 2 | if upright { 256 } else { 0 } | if scaled { 1024 } else { 0 },
         }
     }
 
-    /// The word a listing says for it: `fill` or `line`.
+    /// The pattern the `PatternFlags` of a master say by their bits: 4 a fill, 1 a line, 2 a line end, the first of them in this order. A fill with both `&H1000` and
+    /// `&H2000` is centred. `None` for a master that is no pattern.
+    pub(crate) const fn of_flags(flags: u32) -> Option<Pattern> {
+        if flags & 4 != 0 {
+            let tiling = if flags & 0x1000 != 0 {
+                Tiling::Centre
+            } else if flags & 0x2000 != 0 {
+                Tiling::Stretch
+            } else {
+                Tiling::Repeat
+            };
+            return Some(Pattern::Fill { tiling, scaled: flags & 0x4000 != 0 });
+        }
+        if flags & 1 != 0 {
+            let mode = match flags & 48 {
+                16 => LineMode::Tiled,
+                32 => LineMode::Stretched,
+                48 => LineMode::Annotated,
+                _ => LineMode::Deformed,
+            };
+            return Some(Pattern::Line { mode, scaled: flags & 64 != 0 });
+        }
+        if flags & 2 != 0 {
+            return Some(Pattern::End { upright: flags & 256 != 0, scaled: flags & 1024 != 0 });
+        }
+        None
+    }
+
+    /// The `PatternFlags` of a master that held `held` and becomes this pattern: a bit with no meaning here stays.
+    pub(crate) const fn flags_over(self, held: u32) -> u32 {
+        (held & !KNOWN_BITS) | self.flags()
+    }
+
+    /// The word a listing says for it: `fill`, `line` or `line_end`.
     pub(crate) const fn word(self) -> &'static str {
         match self {
             Pattern::Fill { .. } => "fill",
             Pattern::Line { .. } => "line",
+            Pattern::End { .. } => "line_end",
+        }
+    }
+
+    /// The word of how it covers, as the commands of patterns take it ([`Pattern::MODES`]).
+    pub(crate) const fn mode_word(self) -> &'static str {
+        match self {
+            Pattern::Fill { tiling: Tiling::Repeat, .. } => "repeated",
+            Pattern::Fill { tiling: Tiling::Centre, .. } => "centered",
+            Pattern::Fill { tiling: Tiling::Stretch, .. } => "stretched",
+            Pattern::Line { mode: LineMode::Deformed, .. } => "bent",
+            Pattern::Line { mode: LineMode::Tiled, .. } => "straight",
+            Pattern::Line { mode: LineMode::Stretched, .. } => "once",
+            Pattern::Line { mode: LineMode::Annotated, .. } => "on_top",
+            Pattern::End { upright: false, .. } => "turned",
+            Pattern::End { upright: true, .. } => "upright",
+        }
+    }
+
+    pub(crate) const fn is_scaled(self) -> bool {
+        match self {
+            Pattern::Fill { scaled, .. } | Pattern::Line { scaled, .. } | Pattern::End { scaled, .. } => scaled,
+        }
+    }
+
+    /// The same pattern, scaled with the page or not.
+    pub(crate) const fn with_scaled(self, scaled: bool) -> Pattern {
+        match self {
+            Pattern::Fill { tiling, .. } => Pattern::Fill { tiling, scaled },
+            Pattern::Line { mode, .. } => Pattern::Line { mode, scaled },
+            Pattern::End { upright, .. } => Pattern::End { upright, scaled },
         }
     }
 
@@ -141,6 +234,8 @@ impl Pattern {
             "line-tiled" => Pattern::Line { mode: LineMode::Tiled, scaled },
             "line-stretched" => Pattern::Line { mode: LineMode::Stretched, scaled },
             "line-annotated" => Pattern::Line { mode: LineMode::Annotated, scaled },
+            "end-turned" => Pattern::End { upright: false, scaled },
+            "end-upright" => Pattern::End { upright: true, scaled },
             _ => return None,
         })
     }
@@ -208,6 +303,9 @@ impl MasterSpec {
                 Units::Metric => metric,
             };
         }
+        if let Some((width, height)) = self.us_box(units) {
+            return (width, height);
+        }
         match catalog_of(self).map(|c| c.sizes) {
             Some(Sizes::Variants { us, metric }) => {
                 let size = match units {
@@ -224,12 +322,31 @@ impl MasterSpec {
     pub fn has_unit_sizes(&self) -> bool {
         match self.record() {
             Some(record) => record.variants.is_some(),
-            None => matches!(catalog_of(self).map(|c| c.sizes), Some(Sizes::Variants { .. })),
+            None => self.has_family_sizes() || us_sizes::of(self.id).is_some(),
+        }
+    }
+
+    /// Whether the master's family gives it a US and a metric size, and so shows the lengths of the metric one in millimetres.
+    pub(in crate::stencil) fn has_family_sizes(&self) -> bool {
+        matches!(catalog_of(self).map(|c| c.sizes), Some(Sizes::Variants { .. }))
+    }
+
+    /// The size the table of US sizes gives a master built from the tables on a page of `units`: `None` on a metric page and for a master with no row.
+    fn us_box(&self, units: Units) -> Option<(f64, f64)> {
+        (units == Units::Us).then(|| us_sizes::box_of(self.id, self.height)).flatten()
+    }
+
+    /// Whether the metric size is the one the master had before it had a US one, so that its metric build is the same master as ever.
+    pub(in crate::stencil) fn keeps_metric_identity(&self) -> bool {
+        match self.record() {
+            Some(record) => record.metric_kept,
+            None => us_sizes::of(self.id).is_some() && !self.has_family_sizes(),
         }
     }
 
     /// The `BaseID` of the master a drawing gets on a page of `units`: a master with two sizes has an identity for each, with the units in the second group
-    /// (`0001` US, `0002` metric); a master with one size has [`MasterSpec::guid`]. The `UniqueID` is made separately, from what the master holds (`unique.rs`).
+    /// (`0001` US, `0002` metric); a master with one size has [`MasterSpec::guid`], and one that had one size and got a US one keeps that for its metric size. The `UniqueID` is made
+    /// separately, from what the master holds (`unique.rs`).
     pub(crate) fn guid_for(&self, units: Units) -> String {
         if !self.has_unit_sizes() {
             return self.guid();
@@ -237,6 +354,7 @@ impl MasterSpec {
         let (series, at) = self.written_identity();
         let variant: u16 = match units {
             Units::Us => 1,
+            Units::Metric if self.keeps_metric_identity() => 0,
             Units::Metric => 2,
         };
         guid_text(series, variant, at)
@@ -247,9 +365,8 @@ impl MasterSpec {
         (self.identity.0, renewed::ordinal_of(self.id).unwrap_or(self.identity.1))
     }
 
-    /// Every identity a drawing may hold this master by, which are the ones a drop writes ([`MasterSpec::guid_for`]): each size's for a master with
-    /// two sizes, else the one. An identity another version of DiaCraft wrote for the master is none of them: before 1.0.0 no version owes another
-    /// compatibility.
+    /// Every identity a drop writes for this master ([`MasterSpec::guid_for`]): each size's for a master with two sizes, else the one. An identity
+    /// another version of DiaCraft wrote for it is none of them; those of 0.2.8 and 0.3.0 are in `catalogue/former_identities.rs`.
     pub(crate) fn identities(&self) -> Vec<String> {
         if self.has_unit_sizes() { vec![self.guid_for(Units::Us), self.guid_for(Units::Metric)] } else { vec![self.guid()] }
     }
@@ -388,10 +505,10 @@ fn default_length(inches: f64) -> Cell {
 
 /// Puts what the catalogue holds besides its data on the master's shape, which was built at `size` for `units`: the exact size where the catalogue says one (all its digits, so that no size is
 /// rounded into the other), the unit the lengths of a metric variant show, the menu rows and the `User` rows. → whether the values the formulas gave must be worked out again (the size is no
-/// whole number of the nine decimals the builder rounds to).
-pub(in crate::stencil) fn dress_master(catalog: &Catalog, units: Units, size: (f64, f64), shape: &mut Shape) -> bool {
+/// whole number of the nine decimals the builder rounds to). `measured` says that the size is a row's of the table of US sizes.
+pub(in crate::stencil) fn dress_master(catalog: &Catalog, units: Units, (size, measured): ((f64, f64), bool), shape: &mut Shape) -> bool {
     let sheet = std::sync::Arc::make_mut(&mut shape.sheet);
-    let exact = catalog.sizes != Sizes::Own;
+    let exact = measured || catalog.sizes != Sizes::Own;
     if exact {
         for (name, value) in [("Width", size.0), ("Height", size.1)] {
             put(&mut sheet.cells, name, exact_length(value));
@@ -405,7 +522,7 @@ pub(in crate::stencil) fn dress_master(catalog: &Catalog, units: Units, size: (f
     }
     // The metric sizes are no whole number of nine decimals, which the master's builder rounds a cached value to: what a formula gives is worked out again, with every digit
     // (`settle_values`), so that a pin and a local pin agree with the size to the last bit.
-    metric || matches!(catalog.sizes, Sizes::Observed { .. })
+    metric || measured || matches!(catalog.sizes, Sizes::Observed { .. })
 }
 
 /// Takes the cached value of every formula cell of a shape and its members away, but an action's (an action cell is never worked out) and a line end drawn from a master (`USE`,

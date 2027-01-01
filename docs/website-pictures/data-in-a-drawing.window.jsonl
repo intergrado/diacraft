@@ -1,0 +1,10 @@
+{"command":"window.openDrawing","params":{"path":"review.vsdx"}}
+{"command":"window.openDrawing","params":{"path":"network.drawio"}}
+{"command":"window.openDrawing","params":{"path":"parcel-line.diacraft"}}
+{"command":"stencil.open","params":{"id":"flowchart"}}
+{"command":"window.stencil","params":{"stencil":"flowchart"}}
+{"command":"window.tab","params":{"tab":"Data"}}
+{"command":"window.externalData","params":{"shown":true}}
+{"command":"edit.select","params":{"ids":[4]}}
+{"command":"window.showLinkedRow","params":{"id":4}}
+{"command":"view.fitPage"}

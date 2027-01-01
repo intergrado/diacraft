@@ -10,6 +10,7 @@
 
 mod in_use;
 mod kept_scenes;
+mod notices;
 
 pub(crate) use in_use::InUse;
 pub(crate) use kept_scenes::KeptScenes;
@@ -21,6 +22,7 @@ use std::sync::{Arc, Mutex, MutexGuard, TryLockError};
 use diacraft_doc::Document;
 use diacraft_route::Work;
 
+use self::notices::Notices;
 use super::{Caps, Scene};
 
 /// The steps of work a put right is given when the session puts the scenes right (an undo, a failed command): enough for every cap at once.
@@ -43,6 +45,10 @@ struct Kept {
     scenes: BTreeMap<u32, Entry>,
     tick: u64,
     cap: u64,
+    /// What a scene of the session reads at most: the program's own [`Caps`], and lower ones for a test.
+    caps: Caps,
+    /// What the scenes left unread and what the answers have said of it: kept past a scene that is let go.
+    notices: Notices,
 }
 
 /// The scenes of a session that is editing, and the drawing its edit began with.
@@ -88,13 +94,8 @@ fn current() -> Option<Current> {
 /// `f` holds the session's scenes for as long as it runs: a call to `with_scene` inside it (on the same thread) finds them held and is given a scene of its own, which it makes whole and
 /// nobody keeps, rather than waiting for itself.
 pub(crate) fn with_scene<R>(page: u32, f: impl FnOnce(&mut Scene) -> R) -> R {
-    with_caps(page, Caps::default(), f)
-}
-
-/// [`with_scene`] with the caps `caps`.
-fn with_caps<R>(page: u32, caps: Caps, f: impl FnOnce(&mut Scene) -> R) -> R {
     let Some((kept, base)) = current() else {
-        let mut scene = Scene::with_caps(page, caps);
+        let mut scene = Scene::with_caps(page, Caps::default());
         return f(&mut scene);
     };
     let mut guard = match kept.try_lock() {
@@ -104,14 +105,15 @@ fn with_caps<R>(page: u32, caps: Caps, f: impl FnOnce(&mut Scene) -> R) -> R {
             lock(&kept)
         }
         Err(TryLockError::WouldBlock) => {
-            let mut scene = Scene::with_caps(page, caps);
+            let mut scene = Scene::with_caps(page, Caps::default());
             return f(&mut scene);
         }
     };
     guard.tick = guard.tick.saturating_add(1);
-    let tick = guard.tick;
+    let (tick, caps) = (guard.tick, guard.caps);
     let (out, populated) = {
-        let entry = guard.scenes.entry(page).or_insert_with(|| Entry { scene: Scene::with_caps(page, caps), used: tick });
+        let Kept { scenes, notices, .. } = &mut *guard;
+        let entry = scenes.entry(page).or_insert_with(|| Entry { scene: Scene::with_caps(page, caps), used: tick });
         if entry.scene.caps != caps {
             entry.scene = Scene::with_caps(page, caps);
         }
@@ -123,6 +125,10 @@ fn with_caps<R>(page: u32, caps: Caps, f: impl FnOnce(&mut Scene) -> R) -> R {
         }
         entry.used = tick;
         let out = f(&mut entry.scene);
+        // A scene put right in part says nothing: its cut is not the drawing's.
+        if entry.scene.inputs.is_some() && entry.scene.is_complete() {
+            notices.met(page, &mut entry.scene);
+        }
         (out, entry.scene.inputs.is_some())
     };
     if populated {
@@ -134,6 +140,10 @@ fn with_caps<R>(page: u32, caps: Caps, f: impl FnOnce(&mut Scene) -> R) -> R {
     }
     out
 }
+
+#[cfg(any(test, feature = "test-support"))]
+#[path = "../../../../../../unit-tests/crates/engine/src/draw/route/route_scene/kept/seams.rs"]
+mod seams;
 
 #[cfg(test)]
 #[path = "../../../../../../unit-tests/crates/engine/src/draw/route/route_scene/kept/tests.rs"]

@@ -2,11 +2,14 @@
 //!
 //! Angles are degrees, counterclockwise, as the Size & Position window shows them; the cells hold radians and the command turns them at its edge.
 
+mod align_shapes;
+
 use serde_json::{Value, json};
 
+use super::add_notes;
 use crate::Session;
 use crate::cmd::params::{
-    known_keys, optional_bool, optional_number, optional_whole, page_scale, required_ids, required_number, target_page, units_per_inch,
+    known_keys, optional_bool, optional_number, optional_whole, page_scale, required_ids, required_number, step_label, target_page, units_per_inch,
 };
 use crate::cmd::snap_params;
 use crate::cmd::{CommandSpec, has_document, required_text};
@@ -25,7 +28,8 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
             ["Home", "Arrange"],
             None,
             "ids: array of whole numbers, the shapes to turn; angle: number, optional, degrees counterclockwise, the angle each shape is turned to \
-             about its own pin (give angle or by, not both); by: number, optional, degrees counterclockwise added to the angle. One shape turns about \
+             about its own pin (give angle or by, not both); by: number, optional, degrees counterclockwise added to the angle. For a member of a group, angle is its own Angle, in its group's frame, \
+             and by turns it that far as it is seen on the page. One shape turns about \
              its pin, and several turn as one about the middle of their joint box; about: {x, y}, optional, with by. It is the point of the page in \
              inches that each shape's pin turns about, instead of the pin or the middle of the joint box. A set (a selection, or a group's box) then \
              turns about the point the caller names. A shape with LockRotate set, or a line with LockWidth, LockBegin or LockEnd, is left alone and listed in the result's locked, \
@@ -33,7 +37,8 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
              radius is how far the pointer is from the pin in inches (it is needed). The angle comes to the angle of another shape within a pull of 6 \
              points at the pointer. Else it comes to the step of the rotation handle for radius times zoom points (15, 5, 1 and 0.1 degrees, finer the \
              farther out). The result's snap.angle is where it came to, and view [x0, y0, x1, y1] is the visible part of the page in inches, which a \
-             turn has no use for; page: whole number, optional. The id of the page (default: the first page holding all the shapes)",
+             turn has no use for; page: whole number, optional. The id of the page (default: the first page holding all the shapes); label: text, optional. \
+             The name of the undo step (default Rotate Shape, and Size & Position gives its own)",
             has_document,
             rotate
         ),
@@ -43,7 +48,9 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
             ["Home", "Arrange"],
             None,
             "ids: array of whole numbers, the shapes to flip; axis: text, horizontal (left to right) or vertical (top to bottom): the picture is mirrored, \
-             several shapes as one about the middle of their joint box. A shape with LockRotate, or a line with LockWidth, LockBegin or LockEnd, is not flipped (its box still counts in the joint box) and is listed in the answer's locked, \
+             several shapes as one about the middle of their joint box. A line or connector that is glued to a shape the flip does not take is mirrored with both ends and loses its glue, \
+             which the answer's notes say. One glued only to shapes that are flipped with it stays glued and follows them. A shape with LockRotate, or a line with LockWidth, LockBegin, \
+             LockEnd, or with LockMoveX (horizontal) or LockMoveY (vertical), is not flipped (its box still counts in the joint box) and is listed in the answer's locked, \
              with says, the words of why. A flip of only such shapes is refused in words; \
              page: whole number, optional, the id of the page (default: the first page holding all the shapes)",
             has_document,
@@ -66,13 +73,15 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
             "Align Shapes",
             ["Home", "Arrange"],
             None,
-            "ids: array of whole numbers, the shapes to align. The first one named stays and the others move to it. When the move locks hold all that is left to move, it fails in the words that say why; \
+            "ids: array of whole numbers, the shapes to align. The first one named stays and the others move to it. When the move locks hold all that is left to move, it fails in the words that say why. \
+             A shape that goes into or out of a container joins or leaves it, in the same undo step, and a container on a locked layer is passed over and named in the answer's notes; \
              how: text, left, center, right, top, middle or bottom; \
              page: whole number, optional. The id of the page (default: the first page holding all the shapes)",
             has_document,
             align
         ),
     ];
+    specs.extend(align_shapes::specs());
     specs.extend(array_and_move_specs());
     specs
 }
@@ -167,20 +176,22 @@ fn rotate(s: &mut Session, p: &Value) -> Result<Value> {
         (turn, None, _) => turn,
     };
     let about = about_of(p, ID)?;
-    // A quarter turn, as Ctrl+R, Ctrl+L and the ribbon's Rotate Right and Left make, is the reference's name; a turn by the rotation handle (to an angle, or of several shapes about a point) and any other
-    // angle keep DiaCraft's for now.
-    let quarter = about.is_none() && degrees(p, "by", ID)?.is_some_and(|by| (by.abs() - 90.0).abs() < 1.0e-9);
-    let label = if quarter { undo_label::ROTATE_SHAPE } else { undo_label::ROTATE_SHAPES };
+    // Every turn is Rotate Shape, unless the caller names it: Size & Position does, for the Angle typed there.
+    let label = step_label(p, undo_label::ROTATE_SHAPE, ID)?;
     let mut out = s.edit_if(label, |doc| {
+        let before = doc.clone();
         let k = units_per_inch(doc, page);
         let turned = draw::turn_shapes(doc, page, &ids, turn, about.map(|a| (a.0 * k, a.1 * k))).map_err(|problem| problem.into_engine(ID))?;
         if turned.count > 0 {
             // A page with Auto Size on grows to take a turned shape in (`draw/page/page_fit.rs`), in the same undo step.
             draw::fit_page(doc, page, &ids).map_err(|problem| problem.into_engine(ID))?;
+            // Members turned as one take other places, and go on following their group.
+            draw::tie_again(doc, &before, page).map_err(|problem| problem.into_engine(ID))?;
         }
         let mut out = json!({ "page": page, "rotated": turned.count });
         // The shapes a lock left alone, with the words that say why.
         crate::cmd::protect::note(&turned.locked, "turned", &mut out);
+        crate::cmd::protect::note_guarded(&turned.guarded, &mut out);
         Ok((out, turned.count > 0))
     })?;
     if let (Some(map), false) = (out.as_object_mut(), told.is_null()) {
@@ -189,7 +200,7 @@ fn rotate(s: &mut Session, p: &Value) -> Result<Value> {
     Ok(out)
 }
 
-/// Flips shapes → `{page, flipped}`.
+/// Flips shapes → `{page, flipped, locked?, says?, notes?}`.
 pub(in crate::cmd) fn flip(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "shape.flip";
     let ids = required_ids(p, "ids", ID)?;
@@ -200,15 +211,44 @@ pub(in crate::cmd) fn flip(s: &mut Session, p: &Value) -> Result<Value> {
     };
     let page = target_page(s, p, &ids, ID)?;
     s.edit_if(undo_label::FLIP_SHAPE, |doc| {
+        let before = doc.clone();
         // A shape a lock keeps is left alone and listed, with words.
         let flipped = draw::flip_shapes(doc, page, &ids, axis).map_err(|problem| problem.into_engine(ID))?;
         if flipped.count > 0 {
             draw::fit_page(doc, page, &ids).map_err(|problem| problem.into_engine(ID))?;
+            // Members flipped as one take other places, and go on following their group.
+            draw::tie_again(doc, &before, page).map_err(|problem| problem.into_engine(ID))?;
         }
         let mut out = json!({ "page": page, "flipped": flipped.count });
         crate::cmd::protect::note(&flipped.locked, "flipped", &mut out);
+        crate::cmd::protect::note_guarded(&flipped.guarded, &mut out);
+        add_notes(&mut out, freed_words(&flipped.freed).into_iter().collect());
         Ok((out, flipped.count > 0))
     })
+}
+
+/// The words for the lines and connectors that a flip left free of their glue: each by its name, up to five, and how many more. `None` when none was freed.
+fn freed_words(freed: &[String]) -> Option<String> {
+    const NAMED: usize = 5;
+    match freed {
+        [] => None,
+        [name] => Some(format!(crate::said!("{name} lost its glue, as the flip mirrored its ends"), name = &name)),
+        _ => {
+            let named: Vec<&str> = freed.iter().take(NAMED).map(String::as_str).collect();
+            let more = freed.len().saturating_sub(NAMED);
+            let (lines, names) = (freed.len(), named.join(", "));
+            Some(if more > 0 {
+                format!(
+                    crate::said!("{lines} lines lost their glue, as the flip mirrored their ends: {names}, and {more} more"),
+                    lines = &lines,
+                    names = &names,
+                    more = &more
+                )
+            } else {
+                format!(crate::said!("{lines} lines lost their glue, as the flip mirrored their ends: {names}"), lines = &lines, names = &names)
+            })
+        }
+    }
 }
 
 /// Changes the drawing order → `{page, moved}`: how many shapes changed place, what a container took along among them. An order that does not change is no undo step.
@@ -315,30 +355,37 @@ fn move_by(s: &mut Session, p: &Value) -> Result<Value> {
     if s.in_group() { command(s) } else { s.grouped(undo_label::MOVE_SHAPES_BY, command) }
 }
 
-/// Aligns shapes to the first one named → `{page, moved, locked?, says?}`: how many moved, and the shapes their move locks held. When the locks held all that was
-/// left to move, the align fails.
+/// Aligns shapes to the first one named → `{page, moved, locked?, says?, notes?}`: how many moved, and the shapes their move locks held. A shape
+/// that went into or out of a container joins or leaves it, in the same undo step, and a container on a locked layer is passed over and named in the
+/// answer's notes. When the locks held all that was left to move, the align fails.
 fn align(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "shape.align";
     let ids = required_ids(p, "ids", ID)?;
-    let how = match required_text(p, "how", ID)? {
-        "left" => Align::Left,
-        "center" => Align::Center,
-        "right" => Align::Right,
-        "top" => Align::Top,
-        "middle" => Align::Middle,
-        "bottom" => Align::Bottom,
+    let (how, step) = match required_text(p, "how", ID)? {
+        "left" => (Align::Left, undo_label::ALIGN_LEFT),
+        "center" => (Align::Center, undo_label::ALIGN_CENTER),
+        "right" => (Align::Right, undo_label::ALIGN_RIGHT),
+        "top" => (Align::Top, undo_label::ALIGN_TOP),
+        "middle" => (Align::Middle, undo_label::ALIGN_MIDDLE),
+        "bottom" => (Align::Bottom, undo_label::ALIGN_BOTTOM),
         _ => return Err(bad(ID, "`how` must be `left`, `center`, `right`, `top`, `middle` or `bottom`")),
     };
     let page = target_page(s, p, &ids, ID)?;
-    s.edit_if("Align shapes", |doc| {
+    s.edit_if(step, |doc| {
+        let before = doc.clone();
         // A shape goes no further than its move locks let it, and is listed with words that say why.
         let done = draw::align_shapes(doc, page, &ids, how).map_err(|problem| problem.into_engine(ID))?;
-        if done.moved > 0 {
-            draw::fit_page(doc, page, &ids).map_err(|problem| problem.into_engine(ID))?;
+        let passed = crate::cmd::shape::placement::arrive_placed(doc, &before, page, &ids, &done.moved).map_err(|problem| problem.into_engine(ID))?;
+        if !done.moved.is_empty() {
+            // A member moved goes on following its group.
+            draw::tie_again(doc, &before, page).map_err(|problem| problem.into_engine(ID))?;
         }
-        crate::cmd::protect::held_whole(ID, done.moved > 0, &done.locked)?;
-        let mut out = json!({ "page": page, "moved": done.moved });
+        let changed = !done.moved.is_empty();
+        crate::cmd::protect::held_whole(ID, changed, &done.locked)?;
+        let mut out = json!({ "page": page, "moved": done.moved.len() });
+        crate::cmd::shape::placement::note_placed(doc, &before, page, &ids, &passed, &mut out).map_err(|problem| problem.into_engine(ID))?;
         crate::cmd::shape::note_move_locks(&done.locked, &mut out);
-        Ok((out, done.moved > 0))
+        crate::cmd::protect::note_guarded(&done.guarded, &mut out);
+        Ok((out, changed))
     })
 }

@@ -76,7 +76,7 @@ impl Face {
         };
         contained(|| {
             let font = Font::new(lookup, 0)?;
-            Face::from_font(FontBytes::Shared(file), 0, font)
+            Face::from_font(FontBytes::Shared(file), 0, font, None)
         })
         .flatten()
     }

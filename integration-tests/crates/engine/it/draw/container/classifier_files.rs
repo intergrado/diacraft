@@ -25,19 +25,19 @@ use crate::{blank_session, run, snapshot};
 // ---- the geometry of a fresh drop, in millimetres --------------------------------------------------------------------------------------------------
 
 /// The Class of the fixture: its left and top edges on the page, in inches.
-const LEFT: f64 = 2.0;
-const TOP: f64 = 9.0;
-const CLASS_W: f64 = 65.0;
-const CLASS_H: f64 = 26.7785;
+pub(super) const LEFT: f64 = 2.0;
+pub(super) const TOP: f64 = 9.0;
+pub(super) const CLASS_W: f64 = 65.0;
+pub(super) const CLASS_H: f64 = 26.7785;
 const HEADER: f64 = 11.0785;
 const MARGIN: f64 = 1.0;
 const ITEM_W: f64 = CLASS_W - 2.0 * MARGIN;
-const MEMBER_H: f64 = 6.35;
+pub(super) const MEMBER_H: f64 = 6.35;
 const SEPARATOR_H: f64 = 1.0;
 /// The tolerance of a length (0.002 mm), in inches.
-const TOLERANCE: f64 = 0.002 / 25.4;
+pub(super) const TOLERANCE: f64 = 0.002 / 25.4;
 
-const CLASS: u32 = 1;
+pub(super) const CLASS: u32 = 1;
 const PARTS: [u32; 4] = [2, 3, 4, 5];
 const FIRST: u32 = 6;
 const SEPARATOR: u32 = 7;
@@ -56,7 +56,7 @@ const MASTER_PARTS: [u32; 4] = [6, 7, 8, 9];
 
 const OLD_BASE_ID: &str = "{D1AC0009-0000-4000-8000-000000000001}";
 
-fn mm(v: f64) -> f64 {
+pub(super) fn mm(v: f64) -> f64 {
     v / 25.4
 }
 
@@ -359,14 +359,14 @@ fn reference_masters() -> Vec<Master> {
 }
 
 /// **The reference's dropped Class**: eight shapes, the group of four parts and the three items at page level, tied by codes 2 and 5 only.
-fn reference_class() -> Document {
+pub(super) fn reference_class() -> Document {
     let mut shapes = vec![class_instance(LEFT, TOP, &[(2, &refs(&ITEMS))])];
     shapes.extend(fresh_items((LEFT, TOP)));
     model(shapes, reference_masters())
 }
 
 /// The model written by DiaCraft's `.vsdx` writer and opened as a file. → the session, the folder (kept while the session works on the file) and the file's path.
-fn opened(d: &Document) -> (Session, Dir, String) {
+pub(super) fn opened(d: &Document) -> (Session, Dir, String) {
     let bytes = diacraft_vsdx::write(d, None).unwrap();
     let dir = Dir::new();
     let path = dir.write("classifier.vsdx", &bytes);
@@ -375,7 +375,7 @@ fn opened(d: &Document) -> (Session, Dir, String) {
     (s, dir, path)
 }
 
-fn reopened(path: &str) -> Session {
+pub(super) fn reopened(path: &str) -> Session {
     let mut s = Session::isolated();
     run(&mut s, "file.open", json!({ "path": path }));
     s
@@ -410,7 +410,7 @@ fn words(d: &Document, id: u32) -> String {
 
 fn words_on(d: &Document, page: u32, id: u32) -> String {
     let at = d.find_shape(Owner::Page(page), id).unwrap_or_else(|| panic!("no shape {id}"));
-    shown_parts_with(&Resolver::new(d), &at)
+    shown_parts_with(&diacraft_engine::draw::worked::Worked::new(d), &at)
         .iter()
         .filter_map(|p| if let TextPart::Chars(t) = p { Some(t.to_string()) } else { None })
         .collect::<String>()
@@ -436,7 +436,7 @@ fn child_ids(d: &Document, id: u32) -> Vec<u32> {
 }
 
 /// The items `list.info` names, in its order.
-fn listed(s: &mut Session, list: u32) -> Vec<u32> {
+pub(super) fn listed(s: &mut Session, list: u32) -> Vec<u32> {
     let info = run(s, "list.info", json!({ "id": list }));
     assert_eq!(info["kind"], "classifier", "{info}");
     info["items"].as_array().unwrap().iter().map(|v| u32::try_from(v.as_u64().unwrap()).unwrap()).collect()
@@ -1007,8 +1007,9 @@ fn cells_of(d: &Document, id: u32) -> Arc<Shape> {
     page.shapes.iter().find(|sh| sh.id == id).cloned().unwrap_or_else(|| panic!("no shape {id}"))
 }
 
+/// The masters called `Class`, and the second master of that name, which takes the free one.
 fn named_class_masters(d: &Document) -> Vec<Arc<Master>> {
-    d.masters.iter().filter(|m| m.name_u.as_deref() == Some("Class")).cloned().collect()
+    d.masters.iter().filter(|m| matches!(m.name_u.as_deref(), Some("Class" | "Class.1"))).cloned().collect()
 }
 
 #[test]
@@ -1045,7 +1046,7 @@ fn cls_v26_a_new_drop_into_a_one_shape_class_drawing_adds_a_second_master_and_le
 }
 
 /// A drop of the new Class into a drawing that holds an old one (`BaseID` ordinal 1) adds a document master of ordinal 42, makes a classifier of four parts with three
-/// items, and leaves the old master and the old instance as they were; the `.diacraft` save keeps both, and so do `.vsdx` and `.odg` (two masters named `Class`).
+/// items, and leaves the old master and the old instance as they were; the `.diacraft` save keeps both, and so do `.vsdx` and `.odg` (`Class` and `Class.1`).
 fn assert_new_drop_beside(s: &mut Session, dir: &Dir, old: u32) {
     let before_masters = named_class_masters(doc(s));
     assert_eq!(before_masters.len(), 1);
@@ -1057,19 +1058,18 @@ fn assert_new_drop_beside(s: &mut Session, dir: &Dir, old: u32) {
     let masters = named_class_masters(doc(s));
     assert_eq!(masters.len(), 2, "the old master stays beside the new one: {masters:?}");
     assert_eq!(masters[0], before_masters[0], "the old master's sheet is unchanged");
-    assert!(base_id(&masters[1]).ends_with("00000000002A}"), "ordinal 42: {}", base_id(&masters[1]));
+    assert_eq!(masters[1].name_u.as_deref(), Some("Class.1"), "the new master takes the free name");
+    assert!(base_id(&masters[1]).ends_with("000000000030}"), "ordinal 48: {}", base_id(&masters[1]));
     assert_eq!(cells_of(doc(s), old), before_shape, "the old instance's cells are unchanged");
     for ext in ["diacraft", "vsdx", "odg"] {
         let path = dir.path(&format!("both.{ext}"));
         run(s, "file.save_as", json!({ "path": path }));
         let back = reopened(&path);
         let found = named_class_masters(doc(&back));
-        assert_eq!(found.len(), 2, "{ext}: both masters named Class survive: {found:?}");
+        assert_eq!(found.iter().filter_map(|m| m.name_u.as_deref()).collect::<Vec<_>>(), ["Class", "Class.1"], "{ext}: both masters survive");
         assert_eq!(base_id(&found[0]), OLD_BASE_ID, "{ext}");
         assert_eq!(list_kind(doc(&back), 1, new).unwrap(), Some(ListKind::Classifier), "{ext}");
-        if ext == "diacraft" {
-            assert_eq!(cells_of(doc(&back), old), before_shape, "{ext}: byte for byte");
-        }
+        assert!(ext != "diacraft" || cells_of(doc(&back), old) == before_shape, "{ext}: byte for byte");
     }
 }
 

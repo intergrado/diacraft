@@ -19,6 +19,8 @@ diacraft-color = { workspace = true }
 diacraft-container = { workspace = true }
 diacraft-doc = { workspace = true }
 diacraft-render = { workspace = true }
+# The writer of a documentation's blocks, and the one copy of the web page's safety code: escaping, the language tag, the content policy and the gate of an address.
+diacraft-report = { workspace = true }
 kurbo = { workspace = true }
 # The values of SVG attributes (path data, transforms, lengths, colours, paints): the parsers `usvg` reads with (MIT OR Apache-2.0).
 svgtypes = { workspace = true }
@@ -34,6 +36,8 @@ diacraft-geom = { workspace = true }
 # Synthetic faces for the tests of a made-up bold or slant: a family with a regular face only, and one with a bold face.
 diacraft-fonts = { workspace = true, features = ["test-support"] }
 diacraft-testkit = { workspace = true }
+# Reads the TSV tables of test vectors.
+diacraft-testkit-base = { workspace = true }
 serde_json = { workspace = true }
 png = { workspace = true }
 # Reads the SVG back in the tests: its strict XML parser, which knows nothing of the writer.

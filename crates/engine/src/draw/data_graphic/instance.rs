@@ -15,11 +15,12 @@ use diacraft_doc::{Cell, Document, MAX_SHAPE_DEPTH, Row, RowKey, SectionKey, Sha
 
 use super::build::{Stand, group};
 use super::definition::{Item, Position};
-use super::saved::{self, constant, string};
+use super::saved::{self, constant};
 use super::{PART_ROW, page, settings, style_master, user_value};
 use crate::draw::Problem;
 use crate::draw::remap::remap_sheet;
 use crate::draw::shapes::deleted_part::marker;
+use crate::draw::shapes::instance_links::{leave_to_the_master, make_instance};
 use crate::stencil::number_text;
 
 /// What a member says it shows.
@@ -43,7 +44,7 @@ fn live(shape: &Shape) -> impl Iterator<Item = &Arc<Shape>> {
 
 /// Makes `drawing`, whose members draw parts by name, an instance of the master `master`.
 pub(super) fn link(doc: &Document, drawing: &mut Shape, master: u32) {
-    drawing.master = Some(master);
+    make_instance(drawing, master);
     let Some(top) = master_shape(doc, master) else { return };
     hold_own_text(drawing, top);
     // The parts of the master that nothing of the drawing stands for yet.
@@ -55,6 +56,7 @@ pub(super) fn link(doc: &Document, drawing: &mut Shape, master: u32) {
             let original = open.remove(at);
             let member = Arc::make_mut(member);
             member.master_shape = Some(original.id);
+            leave_to_the_master(member);
             hold_own_text(member, original);
         }
     }
@@ -86,6 +88,7 @@ pub(super) fn icon_ids(doc: &Document, master: u32) -> usize {
 fn stand_for(copy: &mut Shape, original: &Shape, depth: usize) {
     copy.master = None;
     copy.master_shape = Some(original.id);
+    leave_to_the_master(copy);
     if depth >= MAX_SHAPE_DEPTH || copy.children.is_empty() {
         return;
     }
@@ -120,7 +123,7 @@ pub(super) fn icons(doc: &Document, id: u32, master: u32, (width, height): (f64,
         members.push(copy);
     }
     let mut drawing = group(id, members, (width, height), &Stand::At(0.0, 0.0), Vec::new());
-    drawing.master = Some(master);
+    make_instance(&mut drawing, master);
     Ok(drawing)
 }
 
@@ -191,5 +194,5 @@ pub(super) fn write_item_rows(
         }
     }
     let shown = Cell::with_formula(shows.source, shows.value.map(Value::from_text));
-    saved::add_property(member, saved::SAMPLE_ROW, vec![("Value", shown), ("SortKey", string(shows.label))])
+    saved::add_property(member, saved::SAMPLE_ROW, vec![("Value", shown), ("SortKey", constant(shows.label))])
 }

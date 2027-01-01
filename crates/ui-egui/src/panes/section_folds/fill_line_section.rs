@@ -1,5 +1,7 @@
 //! A section of the Fill & Line tab, top to bottom.
 
+use diacraft_i18n::nc_;
+
 /// A section of the Fill & Line tab, top to bottom.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum FillLineSection {
@@ -10,11 +12,11 @@ pub(crate) enum FillLineSection {
 impl FillLineSection {
     pub(crate) const ALL: [FillLineSection; 2] = [FillLineSection::Fill, FillLineSection::Line];
 
-    /// The name the heading shows and `format.options` takes.
+    /// The name in English, as `format.options` takes it: the heading looks it up where it draws it.
     pub(crate) const fn name(self) -> &'static str {
         match self {
-            FillLineSection::Fill => "Fill",
-            FillLineSection::Line => "Line",
+            FillLineSection::Fill => nc_!("ribbon", "Fill"),
+            FillLineSection::Line => nc_!("ribbon", "Line"),
         }
     }
 

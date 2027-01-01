@@ -27,6 +27,11 @@ pub(crate) fn installed() -> Option<&'static Tables> {
     INSTALLED.with(Cell::get)
 }
 
+/// The denominator of `spec`'s scale for `units`: 100 for 1:100.
+pub fn master_scale_denominator(spec: &crate::stencil::MasterSpec, units: crate::stencil::Units) -> f64 {
+    spec.master_scale(units).denominator()
+}
+
 /// Makes the calling thread's builds read `rows` in place of the shipped table: a test's correction of the table. Leaks the index it makes: a test makes a few.
 #[cfg(test)]
 #[must_use]

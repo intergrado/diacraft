@@ -6,6 +6,7 @@
 use std::time::Instant;
 
 use diacraft_mxfile::{DrawioError, Limits, Read, ReadWork, read, read_counted};
+#[cfg(target_os = "linux")]
 use diacraft_testkit_base::cost;
 
 use crate::model::mapping_vectors::shapes_model::{model, vtx};
@@ -175,14 +176,14 @@ fn edges_every_end_on_one_outline_costs_the_outline_once_and_the_page_is_linear_
         let mut cells =
             format!("{}{}", vtx("a", "1", "shape=document", 0.0, 0.0, 100.0, 100.0), vtx("b", "1", "shape=cylinder3", 400.0, 400.0, 100.0, 100.0));
         for i in 0..n {
-            cells.push_str(&format!("<mxCell id=\"e{i}\" style=\"edgeStyle=orthogonalEdgeStyle;\" edge=\"1\" parent=\"1\" source=\"a\" target=\"b\"><mxGeometry relative=\"1\" as=\"geometry\"/></mxCell>"));
+            cells.push_str(&format!("<mxCell id=\"e{i}\" style=\"edgeStyle=orthogonalEdgeStyle;jettySize=x;\" edge=\"1\" parent=\"1\" source=\"a\" target=\"b\"><mxGeometry relative=\"1\" as=\"geometry\"/></mxCell>"));
         }
         cells
     };
     let (a, wa) = counted(&page(&cells(2_000)), &Limits::default());
     let (b, wb) = counted(&page(&cells(4_000)), &Limits::default());
     let (a, b) = (a.unwrap(), b.unwrap());
-    // Each right-angle connector with no waypoint is one entry of the list, in the order of the page, and each is its own.
+    // Each right-angle connector whose route cannot be drawn (a jetty that is no number) is one entry of the list, in the order of the page, and each is its own.
     assert_eq!((a.report.to_route.len(), b.report.to_route.len()), (2_000, 4_000));
     let ids: Vec<u32> = b.report.to_route.iter().map(|t| t.id).collect();
     assert!(ids.windows(2).all(|w| w[0] < w[1]), "ascending, each once");
@@ -242,7 +243,7 @@ fn edges_a_million_connectors_are_refused_at_the_models_memory_in_words_with_bou
 #[test]
 fn edges_the_same_page_with_the_room_reads_whole() {
     let n = 3_000;
-    let cells: String = (0..n).map(|i| bare(&format!("e{i}"), "edgeStyle=orthogonalEdgeStyle;", "")).collect();
+    let cells: String = (0..n).map(|i| bare(&format!("e{i}"), "edgeStyle=orthogonalEdgeStyle;jettySize=x;", "")).collect();
     let (result, work) = counted(&page(&cells), &Limits::default());
     let read = result.unwrap();
     assert_eq!(read.doc.pages.get(0).unwrap().shapes.len(), n);
@@ -406,7 +407,7 @@ fn edges_the_rows_a_connector_is_given_for_ends_on_it_stop_at_4096_and_the_rest_
         .map(|i| {
             let x = f64::from(i) / 5_000.0;
             format!(
-                "<mxCell id=\"e{i}\" style=\"entryX={x};entryY=0;\" edge=\"1\" parent=\"1\" target=\"t\"><mxGeometry relative=\"1\" as=\"geometry\"><mxPoint x=\"0\" y=\"500\" as=\"sourcePoint\"/><mxPoint x=\"7\" y=\"9\" as=\"targetPoint\"/></mxGeometry></mxCell>"
+                "<mxCell id=\"e{i}\" style=\"entryX={x};entryY=0;entryPerimeter=0;\" edge=\"1\" parent=\"1\" target=\"t\"><mxGeometry relative=\"1\" as=\"geometry\"><mxPoint x=\"0\" y=\"500\" as=\"sourcePoint\"/><mxPoint x=\"7\" y=\"9\" as=\"targetPoint\"/></mxGeometry></mxCell>"
             )
         })
         .collect();

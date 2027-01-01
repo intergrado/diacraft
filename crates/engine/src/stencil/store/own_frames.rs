@@ -11,6 +11,7 @@
 mod block;
 mod drawing;
 mod end;
+mod uneven;
 
 use std::sync::Arc;
 
@@ -22,6 +23,7 @@ use crate::stencil::{MasterSpec, Units};
 use block::Block;
 use drawing::Drawing;
 use end::End;
+use uneven::uneven;
 
 const MM_PER_INCH: f64 = 25.4;
 
@@ -189,7 +191,7 @@ fn level(c: &Level, p: Paper) -> Drawing {
     let angle = if c.locked { "GUARD(90 deg)" } else { "90 deg" };
     let frame = [format!("GUARD({})", a.x()), format!("GUARD({})", a.y()), p.inch(c.width), p.inch(c.height), loc_x, loc_y, angle.to_owned()];
     let mut drawing = Drawing::new(c.ends, frame);
-    drawing.block = Some(Block { pin: point("Width*0.5", "Height*0.5"), size: point("Height*1", "Width*1"), angle: Some("-90 deg"), bare: false });
+    drawing.block = Some(Block { angle: Some("-90 deg"), ..Block::new(point("Width*0.5", "Height*0.5"), point("Height*1", "Width*1")) });
     let start = beside_turned(a, "0", "0");
     let tip = beside_turned(o, "0", "0");
     // The run of the leader on the page, from the box to the far end, and the way the box lies from its end (1 right or above, -1 left or below).
@@ -308,26 +310,6 @@ fn gdt(kind: Gdt, p: Paper) -> Drawing {
     drawing
 }
 
-/// An uneven dimension: its first handle is the second measured point, which sets the width, and its second the dimension line, which sets the height. The line turns with the ends.
-fn uneven(ends: (f64, f64), wide: f64, text: Point, p: Paper) -> Drawing {
-    let frame =
-        end_frame(End::Begin, "GUARD(Controls.Row_1)".to_owned(), "GUARD(Controls.Row_2.Y)".to_owned(), "GUARD(ATAN2(EndY-BeginY,EndX-BeginX))");
-    let mut drawing = Drawing::new(ends, frame);
-    drawing.handles =
-        vec![("Row_1", point(p.inch(wide), format!("-{}", p.inch(0.1969)))), ("Row_2", point("Width", p.inch(0.2756))), ("Row_3", text)];
-    let level = "Height";
-    drawing.paths = vec![
-        line(&[point("0", "0"), point("0", level)]),
-        line(&[point("Width", "Controls.Row_1.Y"), point("Width", level)]),
-        line(&[point("0", level), point("Width", level)]),
-        arrow(&point("Width", level), &point("0", level), p),
-        arrow(&point("0", level), &point("Width", level), p),
-    ];
-    let block = Block::new(point("Controls.Row_3", "Controls.Row_3.Y"), point(on_one_line(p.inch(0.2934)), p.inch(0.1334)));
-    drawing.block = Some(Block { bare: true, ..block });
-    drawing
-}
-
 /// A measure held level (`upright` false) or upright: a tape with a tick at each tenth, as wide as the run along it, and a line from each end to the tape.
 fn measure(upright: bool, p: Paper) -> Drawing {
     let (ends, width, angle) =
@@ -338,12 +320,7 @@ fn measure(upright: bool, p: Paper) -> Drawing {
     } else {
         (beside(End::Begin, "0", "0"), beside(End::End, "0", "0"))
     };
-    let mut ticks = Path::from(f("0"), f("0"));
-    for k in 0..=10 {
-        let x = figure::w(f64::from(k) / 10.0);
-        let long = if k % 5 == 0 { p.mm(1.5) } else { p.mm(0.8) };
-        ticks = ticks.line(x.clone(), f(long)).line(x, f("0"));
-    }
+    let ticks = Path::tenth_ticks(&f(p.mm(1.5)), &f(p.mm(0.8)), &f("0"));
     drawing.paths =
         vec![line(&[point("0", "0"), point("Width", "0")]), ticks.open(), line(&[begin, point("0", "0")]), line(&[end, point("Width", "0")])];
     drawing.block = Some(Block::new(point(p.inch(0.3232), "Height*0.5"), point(on_one_line(p.inch(0.6465)), "Height*1")));
@@ -509,7 +486,7 @@ fn grid_line(p: Paper) -> Drawing {
 }
 
 /// The drawing of the master `id`, `None` for every other master.
-fn drawing(id: &str, p: Paper) -> Option<Drawing> {
+fn drawing(id: &str, units: Units, p: Paper) -> Option<Drawing> {
     let across = |ends, width, height, anchor, leader, locked| Level { ends, width, height, anchor, side: Side::Across, leader, locked };
     let made = match id {
         "annotations.callout-curved" => level(&across((25.0, 25.0), 0.7334, 0.9843, End::Begin, Leader::Curved, true), p),
@@ -532,8 +509,8 @@ fn drawing(id: &str, p: Paper) -> Option<Drawing> {
         "me-gdt.callout" => gdt(Gdt::Plain, p),
         "me-gdt.box-callout" => gdt(Gdt::Box, p),
         "me-gdt.all-around-callout" => gdt(Gdt::AllAround, p),
-        "dimensioning-engineering.aligned-uneven" => uneven((10.61, 10.61), 0.9843, point("Width*0.5", "Height"), p),
-        "dimensioning-engineering.aligned-out-uneven" => uneven((3.54, 3.54), 0.3937, point(format!("-{}", p.inch(0.3133)), "Height"), p),
+        "dimensioning-engineering.aligned-uneven" | "dimensioning-architectural.aligned-uneven" => uneven(id, units, false, p),
+        "dimensioning-engineering.aligned-out-uneven" | "dimensioning-architectural.aligned-out-uneven" => uneven(id, units, true, p),
         "drawing-tools.horizontal-measure" => measure(false, p),
         "drawing-tools.vertical-measure" => measure(true, p),
         "uml-sequence.self-message" => upright_line((0.0, -11.998_96), true, p),
@@ -578,8 +555,8 @@ fn angle(formula: &str) -> Cell {
 /// Takes over the frame, the figure and the places of the master of `spec`, as built for `units`, where it is one of these; every other master is left as it is.
 pub(in crate::stencil) fn apply(spec: &MasterSpec, units: Units, shape: &mut Shape) {
     // A scaled master holds its lengths in drawing units: the denominator of its scale, 1 for every other (`scale.rs`).
-    let paper = Paper(crate::stencil::scale::drawing_size(spec, units, (1.0, 1.0)).0);
-    let Some(made) = drawing(spec.id, paper) else { return };
+    let paper = Paper(spec.master_scale(units).denominator());
+    let Some(made) = drawing(spec.id, units, paper) else { return };
     let sheet = Arc::make_mut(&mut shape.sheet);
     // The ends keep every digit of the vector, which a drop reads from these cells.
     for (name, value) in [("BeginX", 0.0), ("BeginY", 0.0), ("EndX", made.ends.0), ("EndY", made.ends.1)] {
@@ -595,7 +572,7 @@ pub(in crate::stencil) fn apply(spec: &MasterSpec, units: Units, shape: &mut Sha
             ("TxtWidth", block.size.0.as_str()),
             ("TxtHeight", block.size.1.as_str()),
             ("TxtLocPinX", "TxtWidth*0.5"),
-            ("TxtLocPinY", "TxtHeight*0.5"),
+            ("TxtLocPinY", block.low.as_deref().unwrap_or("TxtHeight*0.5")),
         ] {
             put(sheet, &CellAddr::direct(name), length(formula));
         }

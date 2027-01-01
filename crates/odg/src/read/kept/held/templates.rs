@@ -3,12 +3,13 @@
 use diacraft_container::xml::El;
 use diacraft_doc::{Passthrough, RawAttrs, RawNode};
 
-use super::{End, Found, Template, Value, is_fill_attr, is_shadow_attr};
+use super::{End, Found, Template, Value, is_fill_attr, is_shadow_attr, value_of_fill};
 use crate::error::OdgError;
 use crate::read::Reader;
 use crate::read::elements::shapes::element_cost;
 use crate::read::kept::readback;
 use crate::read::values::names::{Attr, Names, Ns};
+use crate::write::styling::fx::TileDef;
 
 /// The graphic properties of a shape's own automatic style, with their namespace mark. Gives how many widths and centre flags of a line's
 /// end are no value the reader reads: they are left out, for a save writes no value that a read would not take back.
@@ -25,9 +26,13 @@ pub(super) fn graphic_templates<'t>(names: &mut Names<'t>, graphic: Option<&'t E
         // kind from its parent (LibreOffice's `Filled Blue` names its gradient over `Filled`'s `draw:fill="gradient"`), and one that says `solid` keeps the name for when the kind turns back.
         // The cells say neither the name nor the kind left unsaid, so the value is held with the attributes as written (otherwise 272 trips would lose a gradient reference).
         let names_one = ["fill-gradient-name", "fill-hatch-name", "fill-image-name"].iter().any(|local| attrs.peek(Ns::Draw, local).is_some());
-        if matches!(fill, Some("gradient" | "hatch" | "bitmap")) || names_one {
-            let value = if fill == Some("hatch") { Value::HatchFill } else { Value::FillStyle };
-            found.push((value, pick(&is_fill_attr), None));
+        // (A tile of DiaCraft's own is not held: the data holds the cells that the next save draws it from, in the colors the shape then has.)
+        let ours = attrs.peek(Ns::Draw, "fill-image-name").is_some_and(|name| TileDef::of_name(name).is_some());
+        if (matches!(fill, Some("gradient" | "hatch" | "bitmap")) || names_one) && !ours {
+            let value = value_of_fill(fill);
+            // (The colour under the lines of a hatch is the hatch's: the cells give the lines' colour to `FillForegnd`.)
+            let ground = |a: &Attr<'_>| value == Value::HatchFill && a.ns == Ns::Draw && a.local == "fill-color";
+            found.push((value, pick(&|a: &Attr<'_>| is_fill_attr(a) || ground(a)), None));
         }
         let simple = |local: &'static str, value: Value, ns: Ns| {
             (value, attrs.iter().filter(move |a| a.ns == ns && a.local == local).map(|a| (a.name, a.value)).collect::<Vec<_>>())

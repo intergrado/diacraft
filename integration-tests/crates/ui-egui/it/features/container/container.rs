@@ -3,6 +3,7 @@
 //! while one of its members is selected. The pointer is given to egui as a person's would be; what is checked is the drawing the commands changed and what the window showed.
 
 mod designs;
+mod members;
 
 use diacraft_ui_egui::theme::Tokens;
 use egui::accesskit::{Role, Toggled};
@@ -260,10 +261,9 @@ fn an_unknown_operation_and_a_missing_value_are_refused_in_words() {
     assert!(e.to_string().contains("missing `op`"), "{e}");
 }
 
-/// A container moved by an arrow key takes its free member and leaves the one whose end a GUARD holds, and the status bar says which and
-/// why, so a person who moved it sees why a shape stayed behind.
+/// A container moved by an arrow key takes its members, and a cell of a member that a GUARD holds stays where it is. Nothing is said.
 #[test]
-fn a_container_moved_by_a_key_leaves_a_member_a_guard_holds_and_the_status_bar_says_so() {
+fn a_container_moved_by_a_key_holds_the_cell_of_a_member_that_a_guard_holds_and_says_nothing() {
     use diacraft_engine::Session;
     let mut session = Session::new();
     session.execute("file.new", &json!({})).unwrap();
@@ -292,13 +292,14 @@ fn a_container_moved_by_a_key_leaves_a_member_a_guard_holds_and_the_status_bar_s
         let at = d.find_shape(diacraft_doc::Owner::Page(1), id).unwrap();
         d.shape(&at).unwrap().sheet.cell(cell).and_then(|c| c.value.as_ref()).and_then(|v| v.number()).unwrap()
     };
-    let (rect_x, begin_x) = (pin(&w, a, "PinX"), pin(&w, line, "BeginX"));
+    let (rect_x, begin_x, end_x) = (pin(&w, a, "PinX"), pin(&w, line, "BeginX"), pin(&w, line, "EndX"));
     select(&mut w, &[c]);
+    let said = w.state().notice().map(str::to_owned);
     crate::edit::text::editing::key(&mut w, egui::Key::ArrowRight, egui::Modifiers::SHIFT);
     assert!(pin(&w, a, "PinX") > rect_x, "the free member went with its container");
-    assert_eq!(pin(&w, line, "BeginX"), begin_x, "the guarded one stayed");
-    let notice = w.state().notice().unwrap_or_default().to_owned();
-    assert!(notice.contains(&format!("shape {line} ")) && notice.contains("GUARD") && notice.contains("left where it was"), "{notice}");
+    assert_eq!(pin(&w, line, "BeginX"), begin_x, "the guarded cell stayed");
+    assert!(pin(&w, line, "EndX") > end_x, "the rest of the member went");
+    assert_eq!(w.state().notice().map(str::to_owned), said, "nothing is said");
 }
 
 /// A legend's lists and its field container hold `User.msvSDContainerNoRibbon` TRUE and bring no

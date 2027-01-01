@@ -7,9 +7,12 @@ use diacraft_doc::package::NamedLeads;
 use crate::error::OdgError;
 use crate::read::Reader;
 
-/// Makes the note of `doc`, which is read whole, charged before it is made. A drawing that carries no such relationship costs nothing.
+/// Makes the note of `doc`, charged before it is made. A drawing that carries no such relationship costs nothing.
+///
+/// A read in parts is charged as the plain read is, for the shapes that it let go of too, and notes what is left: nobody asks such a drawing for the note.
 pub(in crate::read) fn note(r: &mut Reader<'_>, doc: &mut Document) -> Result<(), OdgError> {
-    let most = NamedLeads::most_bytes(doc);
+    let let_go = r.scope.taking().as_ref().map(|taking| taking.names_let_go()).unwrap_or_default();
+    let most = NamedLeads::most_bytes_with(doc, let_go);
     if most > 0 {
         r.take_model_bytes(usize::try_from(most).unwrap_or(usize::MAX))?;
         doc.named_leads = NamedLeads::of(doc);

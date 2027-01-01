@@ -13,6 +13,7 @@ use diacraft_engine::Session;
 use diacraft_engine::draw::{connection_points, shape_frame};
 use serde_json::{Value, json};
 
+use crate::stencil::drop_sizes::us_sizes::us_size;
 use crate::stencil::model::stencil_meta::every_item;
 use vectors::{Place, VECTORS, Want};
 
@@ -121,8 +122,12 @@ fn layers_of(doc: &Document, page: u32, id: u32) -> Vec<String> {
     lists[0].iter().filter_map(|ix| layers.iter().find(|l| l.ix == *ix).map(|l| l.name.clone())).collect()
 }
 
-/// The shape that holds a shape's words: itself, or a group's last member, to which the group sends typing.
+/// The shape that text typed on the shape `id` reaches (`docs/commands/text.md`): itself, or the last member of a group whose `IsTextEditTarget` is 0. A group that keeps its words
+/// can have members too, such as the body behind a symbol.
 fn holder(doc: &Document, page: u32, id: u32) -> u32 {
+    if cell(doc, page, id, "IsTextEditTarget") != Some(0.0) {
+        return id;
+    }
     let shape = doc.find_shape(Owner::Page(page), id).and_then(|at| doc.shape(&at)).unwrap();
     shape.children.iter().next_back().map_or(id, |member| member.id)
 }
@@ -320,9 +325,10 @@ fn sv2_a_us_drawing_drops_the_recorded_us_sizes_and_the_metric_size_elsewhere() 
     assert_eq!(US_SIZES.len(), 30);
     for (stencil, _, _, _) in STENCILS.iter().copied() {
         for master in spec_order(stencil) {
-            let us = US_SIZES.iter().find(|(m, _, _)| *m == master).map(|(_, w, h)| (*w, *h));
             let metric = metric_size(master);
             let one_d = VECTORS.iter().any(|(_, m, w)| *m == master && matches!(w, Want::Long(_)));
+            let listed = us_size(master).map(|(w, h)| if one_d { (w, 0.0) } else { (w, h) });
+            let us = US_SIZES.iter().find(|(m, _, _)| *m == master).map(|(_, w, h)| (*w, *h)).or(listed);
             for (units, want) in [("us", us.unwrap_or(metric)), ("metric", metric)] {
                 let mut s = blank(units);
                 let id = drop(&mut s, stencil, master, 4.0, 4.0);
@@ -556,6 +562,10 @@ fn a_drop_is_one_undo_step_and_a_menu_item_with_no_known_effect_changes_nothing(
                     assert_eq!(s.document().unwrap(), &doc, "{master} {row}: a refused item changes nothing");
                     assert_eq!(steps_of(&s), steps, "{master} {row}: and records no step");
                 }
+            }
+            // An item that DiaCraft runs (Grounded of the closed delta) records a step of its own, which goes back before the drop does.
+            while steps_of(&s) > before + 1 {
+                run(&mut s, "edit.undo", json!({}));
             }
             run(&mut s, "edit.undo", json!({}));
             let doc = s.document().unwrap();

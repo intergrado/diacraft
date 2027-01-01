@@ -21,12 +21,16 @@ pub struct Work {
     pub thumb_left_out: usize,
     /// Pan & Zoom: points drawn in the last frame.
     pub thumb_painted: usize,
+    /// Pan & Zoom: times the page's picture was asked of its maker.
+    pub thumb_asks: usize,
     /// Drawing Explorer: times the tree's counts were worked out again from the document.
     pub explorer_scans: usize,
     /// Drawing Explorer: captions built for rows, once for each row drawn and each revision.
     pub explorer_names: usize,
     /// Drawing Explorer: names read to sort the folders that are open, once for each folder and revision.
     pub explorer_sorted: usize,
+    /// Drawing Explorer: shapes of a page read for the layers they are on, in parts, once each for a revision.
+    pub explorer_layer_read: usize,
     /// The drags' snap: times a page was read for the snap (`SnapPage::read`: its guides, its grid, and later the index of its shapes), times
     /// a move's shapes were looked up for their box and their connection points, and snaps asked.
     pub snap_page_reads: usize,
@@ -69,13 +73,62 @@ pub struct Work {
     pub verdicts_read: usize,
     /// Process, Rules to Check (`ribbon/rule_rows.rs`): times `process.rule_sets` was asked, which is once for each drawing and revision, and never for a frame.
     pub rule_sets_read: usize,
+    /// Process, Import Rules From (`ribbon/rule_rows.rs`): times the other open drawings' rule sets were listed, which is once for each change of the drawings, and never for a frame.
+    pub drawing_rules_read: usize,
     /// Doubling and halving connection points: times the engine was asked what the edges of the shapes selected can take (`shape.connection_edges`'s query: it reads the
     /// shapes' outlines), which is once for each drawing, revision, page, selection and minimum distance, and never for a frame.
     pub connection_edge_queries: usize,
     /// The pin of a selection (`edit/handles/pin.rs`): times the shapes selected were read for their joint box, which is once for each drawing, revision and selection, and never for a frame.
     pub pin_reads: usize,
+    /// The frame round a selection (`edit/scene/many.rs`): the shapes read to widen it, at most a few for a large selection, and none in a frame at rest.
+    pub frame_takes: usize,
+    /// The frames of single shapes of a selection painted (`edit/overlay/select_look.rs`), which is bounded however many are selected.
+    pub selection_marks: usize,
     /// Configure Callout: the rows of the dialog and the chosen names looked at to match them (`CalloutFieldsDialog::params`), at most four for each row.
     pub callout_rows_seen: usize,
+    /// Refresh Data: times the rows of its list were read from the engine (`data.refresh_status`), which is once for each drawing, revision, order and progress, and never for a frame.
+    pub refresh_line_reads: usize,
+    /// The open text box (`edit/typing/text/typed.rs`): the letters looked at one by one to tell what was typed where, at most six for each letter of the text in a keystroke, however many places
+    /// have changed, and none in a frame that types nothing.
+    pub typed_letters_seen: usize,
+    /// The Shapes window: times a stencil was read beside the window's thread (a chosen file, or a bundled stencil's for a tile), counted on the thread that reads it.
+    pub stencil_reads: usize,
+    /// The External Data grid: times the order and the links of all the rows were worked out, which is once for each drawing, revision, data set and arrangement, and
+    /// never for a key or a press.
+    pub grid_works: usize,
+    /// The External Data grid: lines drawn, which are those in view.
+    pub grid_lines_drawn: usize,
+    /// The words a screen reader is told of the selection (`canvas/drawing_node.rs`): times they were read of the drawing, which is once for each drawing, revision, page and selection, and never for a frame.
+    pub selection_words_read: usize,
+    /// The recovery store: times a folder was synced to the disk, counted on the thread that waits for it.
+    pub folders_synced: usize,
+    /// The queries the ribbon's tabs make of the engine (sub-pages, org chart, containers, swimlanes): none when a selection of very many shapes is made on a page they have read.
+    pub ribbon_queries: usize,
+    /// The pointer's scene: the shapes looked up by their `ID` (`Scene::get`), which a frame of a selection of very many shapes looks up a bounded number of.
+    pub scene_lookups: usize,
+    /// The pointer's scene (`edit/scene/demand.rs`): the shapes read from their cells, top-level ones and members, which a frame reads a bounded number of.
+    pub scene_shapes_read: usize,
+    /// The pointer's scene (`edit/scene/below.rs`): the calls of `gather_in` that walk a group's members by their `ID`.
+    pub scene_gathers: usize,
+    /// The ruler marks (`edit/drags/moving_box.rs`): times the boxes of the shapes of a move were read from the scene, which is once for a drag and never for a frame.
+    pub moving_box_walks: usize,
+    /// The Symbol dialog (`insert/symbol/face.rs`): the reads of a face asked for, which is one for each font shown, and never one for a frame.
+    pub symbol_face_reads: usize,
+    /// The preview of a documentation (`features/documentation/preview.rs`): times a text was read as Markdown, which is once for each text it is given, and never for a frame of a text that stands.
+    pub documentation_reads: usize,
+    /// The Info page: times `document.inspect` was asked, which is once for each drawing and revision, and never for a frame.
+    pub info_inspects: usize,
+    /// The end of a connector dragged over shapes (`edit/drags/gesture/forbidden.rs`): the questions asked of the engine, one for each shape the pointer comes onto.
+    pub flow_asks: usize,
+    /// The same drag: times the page was read as a process, which is once at most.
+    pub process_reads: usize,
+    /// The ticks and numbers of a ruler made, once for each ruler whose view or settings changed; a still view makes none.
+    pub ruler_builds: usize,
+    /// The nearest place on a connector's path (`edit/scene/take.rs`): times the route of a connector was asked for, once for each connector that an end or a finger comes to at a revision, and never
+    /// for a scene that is read or another frame.
+    pub connector_routes_read: usize,
+    /// The frames in which something was on its way in the drawing area (`canvas/glide.rs`): none while nothing is.
+    pub glide_frames: usize,
 }
 
 /// Changes the count.

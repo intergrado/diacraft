@@ -1,0 +1,15 @@
+{"command":"file.new","params":{"template":"bpmn_purchase_request","units":"us"}}
+{"command":"bpmn.resource_add","params":{"name":"Clerk"}}
+{"command":"simulation.set","params":{"ids":[7],"arrivals":100,"interval":30}}
+{"command":"simulation.set","params":{"ids":[114],"probability":0.2}}
+{"command":"simulation.set","params":{"ids":[14],"time":10}}
+{"command":"simulation.set","params":{"ids":[26],"time":5}}
+{"command":"simulation.set","params":{"ids":[50],"time":30,"needs":{"all":[{"resource":1,"quantity":1}]}}}
+{"command":"simulation.set","params":{"ids":[62],"time":10,"needs":{"all":[{"resource":1,"quantity":1}]}}}
+{"command":"simulation.set","params":{"ids":[80],"time":5}}
+{"command":"simulation.set","params":{"ids":[92],"time":10}}
+{"command":"simulation.set","params":{"resource":1,"quantity":1,"unit_cost":0.5}}
+{"command":"simulation.scenario_set","params":{"scenario":"S1","name":"One clerk","level":3}}
+{"command":"theme.apply","params":{"theme":"tidepool"}}
+{"command":"page.fit_to_drawing","params":{}}
+{"command":"file.save_as","params":{"path":"purchase.diacraft"}}

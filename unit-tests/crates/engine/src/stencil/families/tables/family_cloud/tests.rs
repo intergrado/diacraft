@@ -10,7 +10,10 @@ use super::build::{Form, badge_lines, form_of, glyph_rows, lines_of, runs, tile_
 use super::{BLUE, HUES, STENCILS, glyph_of, hue_of, keywords};
 use crate::iconset::IconSeg;
 use crate::stencil::catalogue::{current, simple};
-use crate::stencil::cloud_import::{probes::target_of, rows};
+use crate::stencil::cloud_import::{
+    probes::{data, target_of},
+    rows,
+};
 use crate::stencil::{
     MAX_ROWS, MasterSpec, Units, all_masters, builtin_of_master, builtin_stencil, ensure_master_in, find_master, stencil_of_imported,
 };
@@ -40,7 +43,7 @@ fn providers() -> [&'static str; 4] {
 }
 
 #[test]
-fn the_family_holds_743_masters_in_18_stencils_each_with_its_glyph_in_words_and_a_tabler_outline() {
+fn the_family_holds_743_masters_in_18_stencils_each_with_its_glyph_in_words_and_a_tabler_outline_or_a_drawing() {
     let all = every();
     assert_eq!(all.len(), 743);
     assert_eq!(STENCILS.len() + 1, 18);
@@ -51,10 +54,13 @@ fn the_family_holds_743_masters_in_18_stencils_each_with_its_glyph_in_words_and_
     for m in &all {
         let glyph = glyph_of(m).unwrap_or_else(|| panic!("{}: no glyph", m.id));
         assert!(glyph.words.split(' ').count() >= 2, "{}: the glyph in words", m.id);
-        assert!(glyph.icon.id.starts_with("tabler."), "{}", m.id);
+        // A glyph with no outline of the set is a drawing of DiaCraft's own.
+        assert_eq!(glyph.icon.id.is_empty(), crate::stencil::art::of(m.id).is_some(), "{}", m.id);
+        assert!(glyph.icon.id.is_empty() || glyph.icon.id.starts_with("tabler."), "{}", m.id);
         icons.insert(glyph.icon.id);
     }
-    assert_eq!(icons.len(), 487, "the published outlines the family draws");
+    icons.remove("");
+    assert_eq!(icons.len(), 482, "the published outlines the family draws");
     let ids: BTreeSet<&str> = all.iter().map(|m| m.id).collect();
     assert_eq!(ids.len(), 743, "every id once");
 }
@@ -62,7 +68,7 @@ fn the_family_holds_743_masters_in_18_stencils_each_with_its_glyph_in_words_and_
 #[test]
 fn every_tabler_outline_the_family_draws_has_its_credit_row() {
     let credits = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../ATTRIBUTION.md"));
-    for m in every() {
+    for m in every().into_iter().filter(|m| crate::stencil::art::of(m.id).is_none()) {
         let stem = glyph_of(m).unwrap().icon.id.trim_start_matches("tabler.");
         let row = format!("| `assets/icons/tabler/outline/{stem}.svg` | Paweł Kuna (Tabler Icons) |");
         assert!(credits.contains(&row), "{}: {stem} has its row", m.id);
@@ -292,7 +298,10 @@ fn every_master_builds_in_both_units_with_its_picture_name_and_handle_and_a_cont
                     assert_eq!(kind.as_ref().map(|v| v.text().to_owned()).as_deref(), Some("Container"), "{}", m.id);
                 }
                 _ => {
-                    assert_eq!(geometry, 2, "{}: the tile and the glyph", m.id);
+                    // A picture of DiaCraft's own drawings is members, the tile too, under the words of the shape.
+                    let members = shape.children.len();
+                    let wanted = if crate::stencil::art::of(m.id).is_some() { (0, true) } else { (2, false) };
+                    assert_eq!((geometry, members > 0), wanted, "{}: the tile and the glyph", m.id);
                     assert!(handle, "{}: the Reposition Text handle", m.id);
                 }
             }
@@ -300,4 +309,13 @@ fn every_master_builds_in_both_units_with_its_picture_name_and_handle_and_a_cont
             assert!(!shape.sheet.sections.iter().any(|s| s.name.as_str() == "Actions"), "{}: no menu item", m.id);
         }
     }
+}
+
+/// The program holds the import keys deflated, at less than a quarter of their text, and reads them back to the letter.
+#[test]
+fn the_packed_import_keys_are_the_file_of_the_repository() {
+    let text = include_str!("../../../../../../../../crates/engine/src/stencil/families/tables/family_cloud/import_keys.tsv");
+    let (held, packed) = data();
+    assert_eq!(held, text);
+    assert!(packed * 4 < text.len(), "{packed} bytes packed and {} as text", text.len());
 }

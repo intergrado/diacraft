@@ -8,6 +8,7 @@ use diacraft_doc::Cell;
 
 use super::super::figure::{E, Member, Path, Pen, UserValue, Z, f, from_middle, h, mm, w};
 use crate::stencil::maths::SameMaths;
+use crate::stencil::meta::Units;
 
 /// Draws the Blocks master `id` (the ids of `facts.rs`).
 pub(in crate::stencil) fn draw(id: &str, p: &mut Pen) {
@@ -424,11 +425,17 @@ fn open_closed_bar(p: &mut Pen) {
     }
 }
 
+/// How thick a ring of the Concentric and Partial layers is, in millimetres: `metric` on a metric page and a quarter of an inch on a US one, as the radii of each set step.
+fn ring_mm(p: &Pen, metric: f64) -> f64 {
+    if p.units == Units::Us { 6.35 } else { metric }
+}
+
 /// A ring whose thickness the first handle sets and whose text sits in the ring's top band where the second handle holds it.
 fn concentric_layer(p: &mut Pen, text_w: f64, text_h: f64) {
     let thickness = p.facts.handles.first().map_or(0.125, |handle| handle.x);
     let text_at = p.facts.handles.get(1).map_or(0.9, |handle| handle.y);
-    p.handle_at(0, f(mm(thickness * p.facts.metric_mm.0)), h(0.5));
+    let thickness = ring_mm(p, thickness * p.facts.metric_mm.0);
+    p.handle_at(0, f(mm(thickness)), h(0.5));
     p.handle_at(1, w(0.5), h(text_at));
     p.user("Thickness", UserValue::Length(f(held(&p.hx(0), "Width*0.01", "Width*0.49"))));
     let t = "User.Thickness";
@@ -456,7 +463,7 @@ fn partial_layer(p: &mut Pen, ring: bool) {
     let angle_handle = if ring { 1 } else { 0 };
     // The outer edge's radius is the length; the ring's handle keeps its distance from the end.
     if ring {
-        let thickness = length - p.facts.handles.first().map_or(0.0, |handle| handle.x) * 25.4;
+        let thickness = ring_mm(p, length - p.facts.handles.first().map_or(0.0, |handle| handle.x) * 25.4);
         p.handle_at(0, f(format!("Width-{}", mm(thickness))), Z);
         p.user("Inner", UserValue::Length(f(held(&p.hx(0), "Width*0.01", "Width*0.99"))));
     }

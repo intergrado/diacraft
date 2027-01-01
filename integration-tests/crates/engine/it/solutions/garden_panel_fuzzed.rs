@@ -12,6 +12,7 @@ use diacraft_engine::doc::{CellAddr, Document, Owner, Resolver, RowKey, ShapeRef
 use diacraft_engine::draw::garden;
 use diacraft_engine::memory::Budget;
 use diacraft_engine::{Session, memfs};
+use diacraft_testkit_base::parts::Part;
 use law::{HEADER, KINDS, Ran, Step};
 use proptest::prelude::*;
 use serde_json::json;
@@ -85,26 +86,19 @@ fn prop(row: &str) -> CellAddr {
 
 /// **Each of the four kinds opens and every one of the five commands is done**, for each format the seed is saved as: a target whose seeds stop at the read, or whose commands are refused,
 /// tests nothing.
-#[test]
-fn every_seed_opens_and_every_command_is_done() {
-    for (kind, name) in KINDS.iter().enumerate() {
-        for &extension in law::formats(kind) {
-            let seed = seeded(kind, extension);
-            for (plan, reaches) in [(PLAN, "the first that fits"), (seed.panel, "the panel"), (seed.garden, "the garden")] {
-                let ran = bounded(&law::input(0, plan, &seed.drawing)).unwrap_or_else(|| panic!("{name} {extension}: not looked at"));
-                let done = Ran {
-                    opened: Step::Done,
-                    moved: Step::Done,
-                    set: Step::Done,
-                    duplicated: Step::Done,
-                    deleted: Step::Done,
-                    inspected: Step::Done,
-                };
-                assert_eq!(ran, done, "{name} as {extension}, {reaches}");
-            }
+fn every_seed_opens_and_every_command_is_done(part: Part) {
+    let seeds = KINDS.into_iter().enumerate().flat_map(|(kind, name)| law::formats(kind).iter().map(move |&extension| (kind, name, extension)));
+    for (kind, name, extension) in part.of(seeds) {
+        let seed = seeded(kind, extension);
+        for (plan, reaches) in [(PLAN, "the first that fits"), (seed.panel, "the panel"), (seed.garden, "the garden")] {
+            let ran = bounded(&law::input(0, plan, &seed.drawing)).unwrap_or_else(|| panic!("{name} {extension}: not looked at"));
+            let done =
+                Ran { opened: Step::Done, moved: Step::Done, set: Step::Done, duplicated: Step::Done, deleted: Step::Done, inspected: Step::Done };
+            assert_eq!(ran, done, "{name} as {extension}, {reaches}");
         }
     }
 }
+diacraft_testkit_base::in_parts!(every_seed_opens_and_every_command_is_done: part_1, part_2, part_3);
 
 /// **The seeds hold what the design names**, so that the fuzzer starts from the hostile drawing and not from a plain one.
 #[test]
@@ -192,27 +186,44 @@ fn cut_and_flipped_seeds_hold_the_law() {
     assert_eq!(bounded(&vec![0; law::MAX_INPUT + 1]), None);
 }
 
-/// The recipe inputs: a part of a seed's package replaced or spliced, with fragments of its own words, so that what the readers' checksums would stop reaches the rules.
-#[test]
+/// The recipe inputs: a part of a seed's package replaced or spliced, with fragments of its own words, so that what the readers' checksums would
+/// stop reaches the rules. Each entry of each seed is tried as it is, cut in the middle, and with every fragment spliced at a third, with two plans.
 #[expect(clippy::cast_possible_truncation, reason = "the law's kinds and snippets number fewer than 256")]
-fn recipe_inputs_hold_the_law() {
+fn recipe_inputs() -> impl Iterator<Item = Vec<u8>> {
+    (1..=KINDS.len() as u8).flat_map(|mode| {
+        (0..12u8).flat_map(move |entry| {
+            let spliced = [vec![entry, 85, 85, 0, 0], (0..law::SNIPPETS.len() as u8).collect()].concat();
+            [vec![entry, 0, 0, 0, 0], vec![entry, 0, 128, 200, 0], spliced]
+                .into_iter()
+                .flat_map(move |rest| [PLAN, [1, 3, 2, 1, 9, 2, 3]].map(|plan| law::input(mode, plan, &rest)))
+        })
+    })
+}
+
+/// How many edits of the drawing of `input` the law did.
+fn edits_done(input: &[u8]) -> usize {
+    bounded(input).map_or(0, |ran| [&ran.moved, &ran.set, &ran.duplicated, &ran.deleted].into_iter().filter(|s| matches!(**s, Step::Done)).count())
+}
+
+/// Each of the recipe inputs holds the law.
+fn recipe_inputs_hold_the_law(part: Part) {
+    law::prepare();
+    for input in part.of(recipe_inputs()) {
+        bounded(&input);
+    }
+}
+diacraft_testkit_base::in_parts!(recipe_inputs_hold_the_law: part_1, part_2, part_3, part_4);
+
+/// **The recipe reaches the rules**: more than 40 edits are done over the recipe inputs. They are counted from the first until there are that many.
+#[test]
+fn the_recipe_inputs_reach_the_rules() {
     law::prepare();
     let mut edits = 0;
-    for mode in 1..=KINDS.len() as u8 {
-        for entry in 0..12u8 {
-            // The seed as it is (no payload), cut in the middle, and with every fragment spliced at a third.
-            for rest in
-                [vec![entry, 0, 0, 0, 0], vec![entry, 0, 128, 200, 0], [vec![entry, 85, 85, 0, 0], (0..law::SNIPPETS.len() as u8).collect()].concat()]
-            {
-                for plan in [PLAN, [1, 3, 2, 1, 9, 2, 3]] {
-                    if let Some(ran) = bounded(&law::input(mode, plan, &rest)) {
-                        edits += [&ran.moved, &ran.set, &ran.duplicated, &ran.deleted].into_iter().filter(|s| matches!(**s, Step::Done)).count();
-                    }
-                }
-            }
-        }
-    }
-    assert!(edits > 40, "{edits} edits done: the recipe reaches the rules");
+    let is_reached = recipe_inputs().any(|input| {
+        edits += edits_done(&input);
+        edits > 40
+    });
+    assert!(is_reached, "{edits} edits done: the recipe reaches the rules");
 }
 
 proptest! {

@@ -1,120 +1,152 @@
-//! Where the Shapes window stands: docked at the left of the drawing area with a divider that sizes it, floating over the drawing, or minimised
-//! to a strip (and -24 to -27).
+//! Where the whole Shapes window stands: docked at a side of the drawing area with a divider that sizes it, at first the left (and -25 to -27),
+//! folded and open over the drawing, or floating over it. Minimised, it is the strip (`strip.rs`).
 //!
-//! The docked pane is an egui panel, whose width egui keeps while the strip or the floating window stands in its place, so that the pane comes
-//! back as wide as it was. **Floating**: a drag of the heading let go over the drawing, or Float Window, makes the pane a window of its own over
+//! The docked pane is an egui panel, whose size egui keeps while the strip or the floating window stands in its place, so that the pane comes
+//! back as large as it was. **Above and below the drawing** the pane is wide and low: the heading, the search box, More Shapes and the titles stand at the left and the masters beside them.
+//! **Floating**: a drag of the heading, or Float Window, makes the pane a window of its own over
 //! the drawing, as large as it was docked; the heading moves it, its edges size it, and a double-click on the heading docks it again. The floating window is the frame
 //! every window that floats has (`inner_window.rs`) and is kept whole inside the program's window.
 
-use egui::{Frame, Rect, Sense, Stroke, StrokeKind, Ui, UiBuilder, pos2, vec2};
+use diacraft_i18n::tl;
+use egui::{Context, Frame, Panel, Rect, Stroke, Ui, UiBuilder, pos2, vec2};
 
 use crate::app::DiacraftApp;
-use crate::help::ScreenTips as _;
+use crate::panes::{Side, inner_edge, paint_inner_edge};
 use crate::stencils::metrics::{self, MIN_WIDTH, Metrics};
 use crate::window::inner_window::Window;
 use crate::window::theme::Tokens;
-use crate::window::widgets::{self, paint_button_bg};
+use crate::window::widgets;
 
-/// Space round the strip's tiles, in points.
-const STRIP_GAP: f32 = 2.0;
+/// The narrowest a pane above or below the drawing is laid out in two columns, in points.
+const TWO_COLUMNS: f32 = 420.0;
 
 impl DiacraftApp {
-    /// The pane docked at the left, `left` points from the window's edge, as wide as the person made it.
+    /// The side of the drawing the pane docks at.
+    pub(super) fn shapes_side(&self) -> Side {
+        self.ui.panes.docks.home(Window::Shapes)
+    }
+
+    /// The pane docked at its side, `left` points from the window's edge beside the drawing, as large as the person made it.
     pub(super) fn shapes_docked(&mut self, ui: &mut Ui, t: &Tokens) {
+        let side = self.shapes_side();
         let m = metrics::at(ui.ctx().pixels_per_point());
-        let screen = ui.ctx().content_rect().width();
-        let panel = egui::Panel::left("shapes")
+        let (name, panel) = match side {
+            Side::Left => ("shapes", Panel::left("shapes")),
+            Side::Right => ("shapes_right", Panel::right("shapes_right")),
+            Side::Top => ("shapes_top", Panel::top("shapes_top")),
+            Side::Bottom => ("shapes_bottom", Panel::bottom("shapes_bottom")),
+        };
+        let (first, least, most) = if side.is_upright() {
+            let screen = ui.ctx().content_rect().width();
+            (m.left + m.starting_width(screen), m.left + MIN_WIDTH, m.left + Metrics::widest(screen))
+        } else {
+            metrics::heights(ui.available_height())
+        };
+        widgets::give_panel_size(ui, name, self.ui.panes.docks.shapes_wanted[side.index()]);
+        let panel = panel
             .resizable(true)
-            .default_size(m.left + m.starting_width(screen))
-            .size_range((m.left + MIN_WIDTH)..=(m.left + Metrics::widest(screen)))
+            .default_size(first)
+            .size_range(least..=most)
             .show_separator_line(false)
             .frame(Frame::new().fill(t.panel_fill))
             .show(ui, |ui| {
                 let area = ui.max_rect();
-                // A child lays the pane out beside the gap at the left, and the panel is told it is full, or it would shrink to nothing.
+                // A child lays the pane out beside the gap at the window's edge, and the panel is told it is full, or it would shrink to nothing.
                 ui.set_min_size(area.size());
-                let pane = area.with_min_x((area.left() + m.left).min(area.right()));
-                self.ui.panes.floats.note_docked(Window::Shapes, pane.size());
-                let mut child = ui.new_child(UiBuilder::new().max_rect(pane));
-                child.set_clip_rect(pane.intersect(ui.clip_rect()));
-                self.pane_body(&mut child, t, &m, pane);
+                let pane = match side {
+                    Side::Left => area.with_min_x((area.left() + m.left).min(area.right())),
+                    Side::Right => area.with_max_x((area.right() - m.left).max(area.left())),
+                    Side::Top | Side::Bottom => area,
+                };
+                if side.is_upright() {
+                    self.ui.panes.floats.note_docked(Window::Shapes, pane.size());
+                }
+                self.shapes_in(ui, t, &m, pane);
             });
+        // i18n: The name of the handle at the edge of the Shapes window that lies at the drawing, which makes the window larger or smaller.
+        widgets::name_resize_handle(ui, name, tl!("Resize the Shapes window"));
         let rect = panel.response.rect;
-        ui.painter().vline(rect.right(), rect.y_range(), Stroke::new(1.0, t.separator));
-        self.note("shapes.resize", Rect::from_center_size(pos2(rect.right(), rect.center().y), vec2(4.0, rect.height())), true);
+        paint_inner_edge(ui, t, side, rect);
+        if widgets::panel_is_sized(ui, name) {
+            self.ui.panes.docks.shapes_wanted[side.index()] = Some(if side.is_upright() { rect.width() } else { rect.height() });
+        }
+        let at = inner_edge(side, rect);
+        let edge = if side.is_upright() {
+            Rect::from_center_size(pos2(at, rect.center().y), vec2(4.0, rect.height()))
+        } else {
+            Rect::from_center_size(pos2(rect.center().x, at), vec2(rect.width(), 4.0))
+        };
+        self.note("shapes.resize", edge, true);
+        self.ui.panes.docks.frame.handles[side.index()] = Some(at);
+        self.mark_held(ui, t, Window::Shapes, rect);
     }
 
-    /// The pane floating over the drawing, in the frame every floating window has.
-    pub(super) fn shapes_floating(&mut self, ctx: &egui::Context, t: &Tokens) {
-        self.float_frame(ctx, t, Window::Shapes, |app, ui, rect| {
-            let m = metrics::at(ui.ctx().pixels_per_point());
-            app.pane_body(ui, t, &m, rect);
-        });
-    }
-
-    /// The pane minimised to a strip: the arrow that expands it, the More Shapes icon, and one column of the masters of the
-    /// stencil on view, as large as the strip holds.
-    pub(super) fn shapes_strip(&mut self, ui: &mut Ui, t: &Tokens) {
-        let m = metrics::at(ui.ctx().pixels_per_point());
-        let panel =
-            egui::Panel::left("shapes_strip").exact_size(m.strip).show_separator_line(false).frame(Frame::new().fill(t.panel_fill)).show(ui, |ui| {
-                let area = ui.max_rect();
-                ui.set_min_size(area.size());
-                self.note("shapes.strip", area, true);
-                self.strip_expand(ui, t, area);
-                let below = self.strip_more(ui, t, area);
-                let tiles = Rect::from_min_max(pos2(area.left(), below), area.max);
-                let mut child = ui.new_child(UiBuilder::new().max_rect(tiles));
-                child.set_clip_rect(tiles.intersect(ui.clip_rect()));
-                let side = (area.width() - 2.0 * (m.left + STRIP_GAP)).max(8.0);
-                self.strip_tiles(&mut child, t, side);
-            });
-        let rect = panel.response.rect;
-        ui.painter().vline(rect.right(), rect.y_range(), Stroke::new(1.0, t.separator));
-    }
-
-    /// The arrow at the top of the strip.
-    fn strip_expand(&mut self, ui: &Ui, t: &Tokens, area: Rect) {
-        let r = Rect::from_center_size(pos2(area.center().x, area.top() + 15.0), vec2(24.0, 22.0));
-        let resp = ui.interact(r, ui.scope_id().with("shapes_expand"), Sense::click());
-        widgets::name_button(&resp, true, "Expand the Shapes window");
-        paint_button_bg(ui, r, &resp, true, false, t, 4);
-        super::paint_chevron(ui, r.center(), false, t.text);
-        self.note("shapes.expand", r, true);
-        self.pane_focusable(ui, &resp, super::keys::Part::Expand);
-        self.shapes_pane_menu(&resp, t);
-        if resp.screen_tip("Expand the Shapes window").clicked() {
-            self.ui.shapes_collapsed = false;
+    /// The pane in `pane`, docked or folded and open, laid out as its side asks.
+    fn shapes_in(&mut self, ui: &mut Ui, t: &Tokens, m: &Metrics, pane: Rect) {
+        let mut child = ui.new_child(UiBuilder::new().max_rect(pane));
+        child.set_clip_rect(pane.intersect(ui.clip_rect()));
+        if self.shapes_side().is_upright() || pane.width() < TWO_COLUMNS {
+            self.pane_body(&mut child, t, m, pane);
+        } else {
+            self.pane_in_two_columns(&mut child, t, m, pane);
         }
     }
 
-    /// The More Shapes icon under the arrow; → the bottom of the strip's heading.
-    fn strip_more(&mut self, ui: &Ui, t: &Tokens, area: Rect) -> f32 {
-        let r = Rect::from_center_size(pos2(area.center().x, area.top() + 43.0), vec2(28.0, 26.0));
-        let resp = ui.interact(r, ui.scope_id().with("shapes_strip_more"), Sense::click());
-        widgets::name_button(&resp, true, "More Shapes");
-        paint_button_bg(ui, r, &resp, true, false, t, 4);
-        paint_more_icon(ui, r.center(), t);
-        self.note("shapes.stripMore", r, true);
-        self.pane_focusable(ui, &resp, super::keys::Part::More);
-        let stencils = self.stencil_list();
-        let available = std::sync::Arc::clone(&self.ui.stencils.available);
-        let mut chosen = None;
-        let shown = egui::Popup::menu(&resp.screen_tip("More Shapes"))
-            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-            .show(|ui| chosen = self.strip_menu(ui, t, &stencils, &available));
-        self.after_more_menu(ui.ctx(), shown.is_some(), chosen);
-        let bottom = r.bottom() + 6.0;
-        ui.painter().hline(area.left() + 6.0..=area.right() - 6.0, bottom, Stroke::new(1.0, t.separator));
-        bottom + 4.0
+    /// The pane above or below the drawing: the heading, the search box, More Shapes and the titles at the left, and the masters or the results of a search at the right of them.
+    fn pane_in_two_columns(&mut self, ui: &mut Ui, t: &Tokens, m: &Metrics, pane: Rect) {
+        self.note("shapes.pane", pane, true);
+        let (left, right) = pane.split_left_right_at_x(pane.left() + m.width.min(pane.width() * 0.4));
+        let column = |ui: &mut Ui, rect: Rect| {
+            let mut column = ui.new_child(UiBuilder::new().max_rect(rect));
+            column.set_clip_rect(rect.intersect(ui.clip_rect()));
+            column.spacing_mut().item_spacing.y = 0.0;
+            column
+        };
+        let mut head = column(ui, left);
+        self.pane_header(&mut head, t, m, pane);
+        let width = head.available_width();
+        self.stencil_filter(&mut head, t, m, width);
+        if self.ui.stencils.search.is_none() {
+            let stencils = self.stencil_list();
+            self.more_shapes_row(&mut head, t, &stencils);
+            // Choosing or closing a stencil may have changed the list in this pass.
+            let stencils = self.stencil_list();
+            self.title_list(&mut head, t, m, &stencils, true);
+        }
+        ui.painter().vline(right.left(), right.y_range(), Stroke::new(1.0, t.separator));
+        let mut masters = column(ui, right);
+        let width = masters.available_width();
+        self.pane_masters(&mut masters, t, width);
     }
-}
 
-/// A stencil drawn as three shapes: the icon of More Shapes.
-fn paint_more_icon(ui: &Ui, c: egui::Pos2, t: &Tokens) {
-    let ink = Stroke::new(1.3, t.text);
-    let painter = ui.painter();
-    painter.rect_stroke(Rect::from_center_size(c + vec2(-4.5, -4.0), vec2(8.0, 6.0)), 1.0, ink, StrokeKind::Middle);
-    painter.circle_stroke(c + vec2(5.0, -4.0), 3.5, ink);
-    painter.add(egui::Shape::closed_line(vec![c + vec2(0.0, 1.0), c + vec2(5.0, 8.0), c + vec2(-5.0, 8.0)], ink));
+    /// The folded pane that stands open over the drawing, in `rect` (`panes/dock/unfolded.rs`).
+    pub(crate) fn shapes_unfolded(&mut self, ui: &mut Ui, t: &Tokens, rect: Rect) {
+        let m = metrics::at(ui.ctx().pixels_per_point());
+        self.shapes_in(ui, t, &m, rect);
+        if self.ui.panes.docks.takes_keyboard.take_if(|window| *window == Window::Shapes).is_some()
+            && let Some(first) = self.stops().first().map(|drawn| drawn.id)
+        {
+            ui.memory_mut(|m| m.request_focus(first));
+        }
+    }
+
+    /// The pane floating over the drawing, in the frame every floating window has, or in a window of its own outside the program's. What a tile dragged there did is done here, in the
+    /// program's window, which has the page.
+    pub(super) fn shapes_floating(&mut self, ctx: &Context, t: &Tokens) {
+        self.float_frame(ctx, t, Window::Shapes, |app, ui, rect| {
+            if app.ui.panes.outside.here().is_some() {
+                app.begin_pane(ui.ctx());
+            }
+            let m = metrics::at(ui.ctx().pixels_per_point());
+            app.pane_body(ui, t, &m, rect);
+        });
+        self.run_tile_step(ctx);
+    }
+
+    /// Minimises the pane to its strip, at its side.
+    pub(super) fn minimize_shapes(&mut self) {
+        self.ui.shapes_collapsed = true;
+        self.ui.panes.floats.dock(Window::Shapes);
+        self.ui.panes.docks.shapes_hides = false;
+    }
 }

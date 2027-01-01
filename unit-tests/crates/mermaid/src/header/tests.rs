@@ -39,9 +39,22 @@ fn a_line_that_starts_as_one_and_goes_on_is_broken() {
 }
 
 #[test]
+fn the_words_of_the_other_diagrams_that_are_read_are_told_apart() {
+    for (line, header) in [
+        ("sequenceDiagram", Header::Sequence { rest: 15 }),
+        ("  sequenceDiagram;", Header::Sequence { rest: 17 }),
+        ("sequenceDiagram A->>B: x", Header::Sequence { rest: 15 }),
+        ("classDiagram", Header::Class { word: "classDiagram", rest: 12 }),
+        ("classDiagram-v2 ", Header::Class { word: "classDiagram-v2", rest: 15 }),
+    ] {
+        assert_eq!(of(line), header, "{line}");
+    }
+}
+
+#[test]
 fn another_word_names_another_diagram_and_no_word_names_none() {
     for (line, word) in
-        [("sequenceDiagram", "sequenceDiagram"), ("graphite is soft", "graphite"), ("stateDiagram-v2", "stateDiagram-v2"), ("  gantt", "gantt")]
+        [("sequencediagram", "sequencediagram"), ("graphite is soft", "graphite"), ("stateDiagram-v2", "stateDiagram-v2"), ("  gantt", "gantt")]
     {
         assert_eq!(of(line), Header::Other(word.to_owned()), "{line}");
     }

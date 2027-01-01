@@ -444,8 +444,8 @@ fn a_flat_drawing_saved_in_place_and_then_as_odg_holds_both() {
     assert_eq!(content_differences(&after_save, &dir.read("plan.odg")).0, 0, "the package is the content of the flat file as it was saved");
 }
 
-/// Shapes that share one automatic paragraph style, and whose paragraphs say what the style does not, have a style each in the package: the names are the writer's, and what each style says is
-/// what the drawing did, so the check of the save tells of nothing.
+/// Shapes that share one automatic paragraph style, and whose paragraphs say what the style does not, come out of the package as they went in. The style that a shape names for its text gives a
+/// paragraph nothing, so one name serves the shapes whose words stand at one side, another side has a name of its own, every paragraph says what it said, and the check of the save tells of nothing.
 #[test]
 fn shapes_that_shared_a_paragraph_style_and_need_one_each_are_no_loss() {
     let shape = |x: u8, own: bool| {
@@ -474,16 +474,34 @@ fn shapes_that_shared_a_paragraph_style_and_need_one_each_are_no_loss() {
             let mut s = opened_flat(&dir, "plan.fodg", &fixture(text.into_bytes()));
             let saved = run(&mut s, "file.save_as", json!({ "path": dir.path("plan.odg") }));
             assert_eq!((&saved["checked"]["classes"], &saved["warnings"]), (&json!([]), &json!([])), "{what}, {order:?}: {saved}");
-            // Each shape has the style that its text asks for, and what the shared one said beside it.
+            // Each shape names a style that keeps what the shared one said.
             let content = crate::support::odg_build::content_of(&dir.read("plan.odg"));
+            let style_of = |name: &str| {
+                content.split(&format!("<style:style style:name=\"{name}\"")).nth(1).and_then(|rest| rest.split("</style:style>").next())
+            };
+            let says = |name: &str| style_of(name).is_some_and(|style| style.contains("120%") || style.contains("\"left\""));
             let names: Vec<&str> = content.split("draw:text-style-name=\"").skip(1).filter_map(|rest| rest.split('"').next()).collect();
             assert_eq!(names.len(), order.len(), "{what}, {order:?}: {content}");
             for (name, own) in names.iter().zip(order) {
-                let style = content.split(&format!("<style:style style:name=\"{name}\"")).nth(1).and_then(|rest| rest.split("</style:style>").next());
-                let style = style.unwrap_or_else(|| panic!("{what}, {order:?}: no style {name}"));
-                assert_eq!(style.contains("120%") || style.contains("\"left\""), *own, "{what}, {order:?}: {name} says {style}");
+                let style = style_of(name).unwrap_or_else(|| panic!("{what}, {order:?}: no style {name}"));
                 assert_eq!(style.contains("50%"), shared.contains("50%"), "{what}, {order:?}: {name} says {style}");
+                if what == "an alignment" {
+                    assert_eq!(says(name), *own, "{what}, {order:?}: {name} says the side of its shape: {style}");
+                }
             }
+            // The words of the shapes stand at two sides only where the alignments differ.
+            let sides = if what == "an alignment" && order.contains(&true) && order.contains(&false) { 2 } else { 1 };
+            assert_eq!(names.iter().collect::<std::collections::BTreeSet<_>>().len(), sides, "{what}, {order:?}: {names:?}");
+            // Each paragraph says what it said: its own style says it, and one with none says nothing of it.
+            let paragraphs: Vec<bool> = content
+                .split("<text:p")
+                .skip(1)
+                .map(|rest| {
+                    let tag = rest.split('>').next().unwrap_or_default();
+                    tag.split("text:style-name=\"").nth(1).and_then(|named| named.split('"').next()).is_some_and(says)
+                })
+                .collect();
+            assert_eq!(paragraphs, order, "{what}, {order:?}: {content}");
         }
     }
 }

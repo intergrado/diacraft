@@ -5,14 +5,19 @@ use std::sync::Arc;
 
 use diacraft_calc::{EvalOptions, FileInfo};
 use diacraft_doc::Document;
+use jiff::tz::TimeZone;
+
+use crate::local_time::Now;
 
 /// What the environment of a call gives the evaluator: the clock and the file.
 #[derive(Clone, Debug, Default)]
 pub struct Env {
     /// Seconds since 1970 (UTC), or `None` where there is no clock.
     pub now: Option<i64>,
-    /// The machine's offset from UTC in seconds (0: the build reads no zone).
+    /// The offset from UTC of the session's zone at `now`, in seconds.
     pub utc_offset: i32,
+    /// The session's zone, which places the document's dates.
+    pub zone: Option<TimeZone>,
     /// The file the drawing is open from.
     pub file: Option<(String, String)>,
     /// Whether `file` is known: a call made with none (the hook of an edit) leaves alone a field that reads it.
@@ -26,13 +31,16 @@ impl Env {
     }
 
     /// The environment of a session: its clock and its file.
-    pub fn new(now: Option<i64>, file: Option<(String, String)>) -> Env {
-        Env { now, utc_offset: 0, file, complete: true }
+    pub fn new(now: Option<Now>, file: Option<(String, String)>) -> Env {
+        let (utc_offset, zone) = now.as_ref().map_or((0, None), |n| (n.utc_offset, Some(n.zone.clone())));
+        Env { now: now.map(|n| n.unix), utc_offset, zone, file, complete: true }
     }
 
     /// What the evaluator is given of the clock and the file.
     pub(crate) fn options(&self) -> EvalOptions {
-        let clock = self.now.map_or_else(Default::default, |n| diacraft_calc::clock_at(n, self.utc_offset));
+        let clock = self
+            .now
+            .map_or_else(Default::default, |n| diacraft_calc::Clock { zone: self.zone.clone(), ..diacraft_calc::clock_at(n, self.utc_offset) });
         let (name, directory) = self.file.clone().unzip();
         EvalOptions { clock, file: FileInfo { name, directory }, ..crate::measure::eval_options() }
     }

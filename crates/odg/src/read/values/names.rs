@@ -8,6 +8,7 @@
 //! once, and a lookup in what it gives is a scan of a short list, or one hash probe past [`MAP_FROM`] attributes, so an element of a million
 //! attributes costs a million steps, not a million for each property the reader asks for.
 mod attrs;
+pub(crate) mod own_prefix;
 
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -17,6 +18,9 @@ use diacraft_container::xml::El;
 
 /// The URI of LibreOffice's pre-standard office namespace ([`Ns::Officeooo`]).
 pub(crate) const OFFICEOOO_URI: &str = "http://openoffice.org/2009/office";
+
+/// The URI of LibreOffice's pre-standard drawing namespace ([`Ns::Drawooo`]).
+pub(crate) const DRAWOOO_URI: &str = "http://openoffice.org/2010/draw";
 
 /// The namespace of LibreOffice's extension (`loext`), in which LibreOffice writes a gradient's stops (`loext:gradient-stop`) and a shadow's blur. The reader reads it as
 /// [`Ns::Other`], and tells it by [`Names::uri_of`] where it reads one of its names.
@@ -47,6 +51,9 @@ pub(crate) enum Ns {
     Diacraft,
     /// LibreOffice's pre-standard office namespace, `http://openoffice.org/2009/office`: a drawing it saves holds a page's comments as `officeooo:annotation`.
     Officeooo,
+    /// LibreOffice's pre-standard drawing namespace, `http://openoffice.org/2010/draw`: the whole outline of a shape that came from DrawingML stands in `drawooo:enhanced-path`, beside the
+    /// `draw:enhanced-path` that lacks a part of it.
+    Drawooo,
     /// A namespace the reader does not read: a producer's extension, or anything else.
     Other,
     /// No namespace: an unprefixed attribute, or an element under no default namespace, or a prefix bound to nothing.
@@ -254,6 +261,7 @@ pub(crate) fn ns_of_uri(uri: &str) -> Ns {
         "http://www.w3.org/1999/xlink" => Ns::Xlink,
         crate::ns::DC => Ns::Dc,
         OFFICEOOO_URI => Ns::Officeooo,
+        DRAWOOO_URI => Ns::Drawooo,
         // The pre-standard URIs (module documentation).
         "http://www.w3.org/1999/XSL/Format" => Ns::Fo,
         "http://www.w3.org/2000/svg" => Ns::Svg,

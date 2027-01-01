@@ -11,18 +11,21 @@
 mod collect;
 mod family;
 mod kind;
+mod list_level;
 mod odf_style;
 mod p;
 mod resolved;
 mod resolver;
 mod style_set;
+pub(crate) mod table_styles;
+mod walks;
 
-use crate::read::Reader;
-use crate::read::values::names::Ns;
+use crate::read::values::names::{LOEXT_URI, Names, Ns};
 use crate::read::values::units::Length;
 use collect::Collect;
 pub(crate) use family::Family;
 pub(crate) use kind::Kind;
+pub(crate) use list_level::{ListLevel, list_level};
 pub(crate) use odf_style::OdfStyle;
 pub(crate) use p::P;
 pub(crate) use resolved::Resolved;
@@ -66,8 +69,14 @@ const TEXT: &[(Ns, &str, P)] = &[
     (Ns::Fo, "text-transform", P::TextTransform),
     (Ns::Style, "text-position", P::TextPosition),
     (Ns::Fo, "color", P::Color),
+    (Ns::Fo, "background-color", P::TextBackground),
+    // Only `true` is one (`props_read::mapped`): `false` says nothing, and is held with the attributes no cell reads.
+    (Ns::Style, "use-window-font-color", P::WindowFontColor),
     (Ns::Fo, "letter-spacing", P::LetterSpacing),
     (Ns::Style, "text-scale", P::TextScale),
+    (Ns::Text, "display", P::TextDisplay),
+    // LibreOffice's own, the only name of a namespace the reader does not read that a table holds: it is matched by its URI ([`named`]).
+    (Ns::Other, "opacity", P::TextOpacity),
     (Ns::Style, "font-name", P::FontName),
     (Ns::Fo, "font-family", P::FontFamily),
     (Ns::Style, "font-name-asian", P::FontNameAsian),
@@ -117,6 +126,8 @@ pub(crate) struct Dia {
     /// The attributes of the extension the writer owns (`ext::names::owned`) but `id` and `links`, as their local names and values: a shape's cells,
     /// sections, text and names, which `ext::payload::decode` reads when a shape that is not a copy names the style.
     pub tier2: Vec<(String, String)>,
+    /// One of `tier2` marks a shape that DiaCraft drew (`ext::names::marks_drawn`): found once as the style is read, for each shape that names it asks.
+    pub drawn: bool,
     /// `diacraft:glue="own"`: the rows of the `Connection` section of a custom shape that names the style start at 0 with its
     /// first listed glue point.
     pub glue_own: bool,
@@ -138,23 +149,6 @@ pub(crate) struct Spelled {
     pub value: String,
 }
 
-/// A level of a `text:list-style`.
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct ListLevel {
-    pub level: u32,
-    /// The bullet character, for a bullet level; `None` for a numbered or image level.
-    pub bullet: Option<String>,
-    pub numbered: bool,
-    pub font_name: Option<String>,
-    /// The family, cut of white space and quotes at its ends when the level is read, so that no run or list item cuts it again.
-    pub font_family: Option<String>,
-    pub font_size: Option<String>,
-    /// What `font_size` reads as, when it is a length: read once, with the level.
-    pub font_size_length: Option<Length>,
-    pub margin_left: Option<Length>,
-    pub text_indent: Option<Length>,
-}
-
 /// Where a property's value was found along a chain: which style, and how many parent steps from the style asked (0 for its own).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Found {
@@ -164,6 +158,11 @@ pub(crate) struct Found {
 
 /// A key of [`Resolved`]: a property on one of the three elements.
 type Key = (Kind, P);
+
+/// Whether an attribute of `ns` under the name `name` is in the namespace a table of the reader means by `ns`: every [`Ns::Other`] it lists is LibreOffice's extension.
+pub(crate) fn named(names: &Names<'_>, ns: Ns, name: &str) -> bool {
+    ns != Ns::Other || names.uri_of(name) == Some(LOEXT_URI)
+}
 
 /// Whether the reader reads the attribute `local` of `ns` into cells, on a style's `style:paragraph-properties` (`paragraph`) or its `style:text-properties`.
 pub(crate) fn reads(paragraph: bool, ns: Ns, local: &str) -> bool {
@@ -178,13 +177,4 @@ pub(crate) fn text_attribute(p: P) -> Option<(Ns, &'static str)> {
 /// The attribute of `style:paragraph-properties` the property `p` is, by namespace and local name, when the model maps it.
 pub(crate) fn paragraph_attribute(p: P) -> Option<(Ns, &'static str)> {
     PARAGRAPH.iter().find(|(_, _, q)| *q == p).map(|(ns, local, _)| (*ns, *local))
-}
-
-/// The level numbered `number` in a list style's `levels`, which are sorted by number (`StyleSet::add_list_style`): the first written of
-/// that number. A binary search, so that a list style of any number of levels costs a list the logarithm of them and not all of them; the
-/// most levels it can visit (`levels.len()` has this many bits) are counted before it searches.
-pub(crate) fn list_level<'s>(r: &mut Reader, levels: &'s [ListLevel], number: u32) -> Option<&'s ListLevel> {
-    r.list_levels(levels.len().checked_ilog2().map_or(0, |bits| u64::from(bits) + 1));
-    let at = levels.partition_point(|l| l.level < number);
-    levels.get(at).filter(|l| l.level == number)
 }

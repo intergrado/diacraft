@@ -1,16 +1,13 @@
-//! What a program asks for and the window does in a later frame keeps the program's roots: a comparison its press started, an open that waited on a save, a recovery copy, a file
+//! What a program asks for and the window does in a later frame keeps the program's roots: a comparison its press started, a file its press opened, a recovery copy, a file
 //! for the bin, and a data file it was let read once. What the person asks for is under none, whatever a program did before.
-
-use std::sync::Arc;
 
 use diacraft_engine::file_access::confine_automation;
 use diacraft_engine::prefs::RecentStore;
-use diacraft_ui_egui::SavePicker;
 use diacraft_ui_egui::prefs_host::{LocaleSource, Profile, WindowPrefs};
 use diacraft_ui_egui::system_bin::Outcome;
 use serde_json::{Value, json};
 
-use super::{World, call, execute, pump, wait_for_the_open};
+use super::{World, call, execute, open_as_the_person, pump, wait_for_the_open};
 use crate::files::recovery_start::{copies_on_disk, leave_a_copy};
 use crate::host::system_bin::FolderBin;
 use crate::support::{Rest, Window, controlled_with, press};
@@ -68,32 +65,32 @@ fn the_persons_results_of_a_comparison_a_program_asked_for_are_written_where_the
     assert!(world.exists("outside", "results.csv"), "{}", compared(&window));
 }
 
-/// A recent drawing a program pressed is opened after the save it waited on, in whatever frame the person names the file: the open is still the program's.
+/// A recent drawing a program pressed is read on a thread, in frames after the press: the open is still the program's, and the changed drawing on view stays.
 #[test]
-fn an_open_that_waited_on_a_save_is_kept_to_the_read_roots_of_the_program_that_asked_for_it() {
+fn an_open_that_a_program_pressed_is_kept_to_its_read_roots() {
     let world = World::new();
     let wanted = world.dir.file("outside").join("drawing.diacraft");
     let mut recent = RecentStore::in_memory();
     recent.add(&wanted).unwrap();
-    let saved = world.dir.file("outside").join("mine.diacraft");
-    let chosen = saved.clone();
-    let picker: SavePicker = Arc::new(move |_| Some(chosen.clone()));
     let roots = world.roots.clone();
-    let (mut window, tx) = controlled_with(move |app| app.with_automation_roots(Some(roots)).with_save_picker(picker).with_recent(recent));
+    let (mut window, tx) = controlled_with(move |app| app.with_automation_roots(Some(roots)).with_recent(recent));
     window.state_mut().execute("file.new", &json!({})).unwrap();
     window.state_mut().execute("page.add", &json!({"name": "Edited"})).unwrap();
     execute(&mut window, &tx, "window.openView", json!({})).unwrap();
     window.rest();
     call(&mut window, &tx, "ui.click", json!({"element": "open.recent.row.0"})).unwrap();
     pump(&mut window);
-    assert!(window.state().prompt_open(), "the window asks about the drawing on view first");
-    call(&mut window, &tx, "ui.click", json!({"element": "prompt.save"})).unwrap();
-    pump(&mut window);
     wait_for_the_open(&mut window);
-    assert!(saved.exists(), "the person named the file in the Save dialog, and it is written");
-    assert_ne!(window.state().session().path(), Some(wanted.as_path()), "the open that waited on the save read a drawing outside the read roots");
+    assert_ne!(window.state().session().path(), Some(wanted.as_path()), "the open read a drawing outside the read roots");
+    assert!(window.state().is_dirty() && window.state().session_numbered(2).is_none(), "and left no tab");
     let said = window.state().open_error().unwrap_or_default().to_owned();
     assert!(said.contains("automation"), "{said}");
+    // The person presses it: no roots keep it.
+    execute(&mut window, &tx, "window.openView", json!({})).unwrap();
+    window.rest();
+    press(&mut window, "open.recent.row.0");
+    window.rest();
+    assert_eq!(window.state().session().path(), Some(wanted.as_path()));
 }
 
 /// The recovery copies are files outside the roots: a program that presses Open reads none, and one that presses Discard deletes none. The person's press does.
@@ -188,4 +185,22 @@ fn a_programs_yes_for_a_data_file_goes_to_the_next_drawing_with_its_roots() {
     press(&mut window, "refresh_trust.read");
     window.rest();
     assert_eq!(total(&mut window), json!(4), "the person's own yes reads the file where it is");
+}
+
+/// A key a program sends to a pane outside goes on to the program's window in a later frame, and is the program's there too.
+#[test]
+fn a_save_shortcut_sent_to_a_pane_outside_is_kept_to_the_write_roots() {
+    let world = World::new();
+    let (mut w, tx) = world.window();
+    let file = world.dir.file("outside").join("drawing.diacraft");
+    open_as_the_person(&mut w, file.clone());
+    let edit = json!({"command": "page.add", "params": {"name": "Edited"}});
+    call(&mut w, &tx, "engine.execute", edit).unwrap();
+    let before = std::fs::read(&file).unwrap();
+    let _desktop = crate::window::inner_window::outside_channel::send_out(&mut w, &tx);
+    call(&mut w, &tx, "ui.key", json!({"key": "S", "ctrl": true, "window": "size_position"})).unwrap();
+    crate::window::inner_window::outside_channel::take_input(&mut w);
+    assert_eq!(std::fs::read(&file).unwrap(), before, "Ctrl+S, sent by a program, wrote the person's file outside the roots");
+    let said = w.state().open_error().unwrap_or_default().to_owned();
+    assert!(said.contains("not saved") && said.contains("automation"), "{said}");
 }

@@ -1,7 +1,7 @@
 //! Pasted text (ours): decoded by its byte order mark (UTF-16) or as UTF-8, with line ends made LF, the NUL that ends a
 //! Windows text and every other character a label cannot hold left out, and refused past [`MAX_TEXT_CHARS`]. Text of white space only is nothing to paste.
 //! Text that is a diagram's XML is its shapes ([`super::drawio`]), read up to its own cap, and so is a scene's JSON (
-//! [`super::scene`]), and so is a Mermaid flowchart ([`super::mermaid`]).
+//! [`super::scene`]), and so is a Mermaid diagram ([`super::mermaid`]).
 
 use std::sync::Arc;
 
@@ -49,7 +49,7 @@ fn read_as(bytes: &[u8], as_shapes: bool) -> Result<Read, String> {
 }
 
 /// The words of a refusal of text longer than a shape holds.
-fn too_long() -> String {
+pub(super) fn too_long() -> String {
     format!("the text is more than {MAX_TEXT_CHARS} characters, the most a shape holds")
 }
 

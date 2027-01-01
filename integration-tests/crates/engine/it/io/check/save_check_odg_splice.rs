@@ -77,7 +77,7 @@ fn clean(what: &str, (saved, compared): (Json, u32)) {
 /// **Every save into the file is checked**: as it was read with no edit, after edits (a move, new words, a new shape, a new page), a Save As, which splices into the file the drawing stands on,
 /// and a Save As of a template. Each is compared once and names nothing.
 #[test]
-fn every_save_that_splices_into_the_odg_file_is_checked_once_and_names_nothing() {
+pub(crate) fn every_save_that_splices_into_the_odg_file_is_checked_once_and_names_nothing() {
     let dir = Dir::new();
     let mut s = own(&dir);
     clean("a save with no edit", counted(|| run(&mut s, "file.save", json!({}))));
@@ -97,7 +97,7 @@ fn every_save_that_splices_into_the_odg_file_is_checked_once_and_names_nothing()
 /// **Each class an `.odg` drawing holds is named when a save into the file loses it**: the loss is planted in the file read back, the save names that class with its count and no other, and the card
 /// says it. The file is written all the same, and the drawing in the session is as it was: the next save, with nothing planted, finds nothing.
 #[test]
-fn a_save_into_the_file_names_each_class_planted_in_what_it_read_back() {
+pub(crate) fn a_save_into_the_file_names_each_class_planted_in_what_it_read_back() {
     let bytes = odg_with_every_class();
     let dir = Dir::new();
     let session = |dir: &Dir| {
@@ -123,7 +123,7 @@ fn a_save_into_the_file_names_each_class_planted_in_what_it_read_back() {
 
 /// **A shape the splice drops is named**, and so is a page it drops, with their counts: the file read back has one shape and one page fewer than the drawing.
 #[test]
-fn a_shape_or_a_page_the_splice_drops_is_named_on_the_card() {
+pub(crate) fn a_shape_or_a_page_the_splice_drops_is_named_on_the_card() {
     let dir = Dir::new();
     let mut s = own(&dir);
     nudge(&mut s, 1.0, 0.0);
@@ -144,7 +144,7 @@ fn a_shape_or_a_page_the_splice_drops_is_named_on_the_card() {
 
 /// A Save As that splices names what the file it wrote lacks, as a save into the file does.
 #[test]
-fn a_save_as_that_splices_names_a_loss_too() {
+pub(crate) fn a_save_as_that_splices_names_a_loss_too() {
     let dir = Dir::new();
     let mut s = own(&dir);
     nudge(&mut s, 1.0, 0.0);
@@ -154,7 +154,7 @@ fn a_save_as_that_splices_names_a_loss_too() {
 
 /// **What `file.check_compatibility` answers for a splice is what the save then answers**: the file is made in memory, read back and compared, as the save does it.
 #[test]
-fn the_dry_run_of_a_splice_says_what_the_save_then_says() {
+pub(crate) fn the_dry_run_of_a_splice_says_what_the_save_then_says() {
     let dir = Dir::new();
     let mut s = own(&dir);
     nudge(&mut s, 1.0, 0.0);
@@ -172,7 +172,7 @@ fn the_dry_run_of_a_splice_says_what_the_save_then_says() {
 
 /// A macro project a save into the file keeps comes back, and one a Save As leaves out because the person chose to is no loss, then or in the saves that follow.
 #[test]
-fn a_macro_project_left_out_by_choice_is_no_loss() {
+pub(crate) fn a_macro_project_left_out_by_choice_is_no_loss() {
     let with_macros = Drawing::new()
         .page(&rect_on("gr1", "A", (2.0, 2.0, 4.0, 2.0), ""))
         .file("Basic/Standard/Module1.xml", b"<script/>")
@@ -189,7 +189,7 @@ fn a_macro_project_left_out_by_choice_is_no_loss() {
 
 /// A flat `.fodg` is saved in place as a flat file: the file read back as a flat file is compared too, and names nothing.
 #[test]
-fn a_flat_file_saved_in_place_is_checked() {
+pub(crate) fn a_flat_file_saved_in_place_is_checked() {
     let dir = Dir::new();
     let flat = Drawing::new().page(&rect_on("gr1", "A", (2.0, 2.0, 4.0, 2.0), "flat")).flat_xml(crate::support::odg_build::DRAWING);
     let mut s = pinned();
@@ -237,7 +237,7 @@ fn save_by(s: &mut Session, dir: &Dir, command: &str, file: &str) -> Json {
 /// A fill or line colour picked in DiaCraft is held as the formula `RGB(r,g,b)`, and a save into an `.odg` writes the colour alone. A formula of three fixed numbers whose colour the file holds is
 /// no loss: the save names nothing, on a splice and on a save written from the model, and the card does not show.
 #[test]
-fn a_colour_of_fixed_numbers_that_the_file_holds_is_no_loss_on_any_odg_route() {
+pub(crate) fn a_colour_of_fixed_numbers_that_the_file_holds_is_no_loss_on_any_odg_route() {
     let nothing = json!({ "done": true, "classes": [], "as_values": false, "reason": null });
     let picks = [
         ("a fill", "FillForegnd", "shape.format", json!({ "fill": "#86f656" })),
@@ -289,7 +289,7 @@ fn fill_without_its_formula(colour: Option<&'static str>) -> impl FnMut(&mut Doc
 /// **Only fixed numbers are no loss.** A colour formula that reads a cell of its shape or of another, or the theme, and one the file holds another colour for, is named lost when it does not come back.
 /// (The writer keeps such formulas, so the loss is planted in the file read back.)
 #[test]
-fn a_colour_formula_that_reads_something_or_whose_colour_is_not_held_is_still_named_lost() {
+pub(crate) fn a_colour_formula_that_reads_something_or_whose_colour_is_not_held_is_still_named_lost() {
     for route in ["package", "model"] {
         for (what, formula, colour) in [
             ("a cell of the shape", "RGB(Width*0+134,246,86)", None),
@@ -309,4 +309,55 @@ fn a_colour_formula_that_reads_something_or_whose_colour_is_not_held_is_still_na
             assert_eq!(formulas, Some((Class::Formulas, 1)), "{route}, {what}: {saved}");
         }
     }
+}
+
+/// **The masters are compared whole, as the pages are.** A drawing with a stencil shape, saved as an `.odg` and opened again, is saved into that file with no edit and after one edit, and
+/// no difference is told that is none.
+#[test]
+pub(crate) fn a_save_into_an_opened_odg_with_a_stencil_shape_names_nothing() {
+    let dir = Dir::new();
+    let mut s = own(&dir);
+    run(&mut s, "shape.drop", json!({ "master": "rectangle", "page": 0, "x": 6.0, "y": 6.0 }));
+    save_as(&mut s, &dir, "b.odg");
+    let mut s = pinned();
+    run(&mut s, "file.open", json!({ "path": dir.path("b.odg") }));
+    assert!(!s.document().unwrap().masters.is_empty(), "the drawing holds the master of the stencil shape");
+    clean("a save with no edit", counted(|| run(&mut s, "file.save", json!({}))));
+    nudge(&mut s, 1.0, 0.5);
+    clean("a save after a move", counted(|| run(&mut s, "file.save", json!({}))));
+}
+
+/// A master made from a shape that the file gave holds what that shape held: the save after the one that wrote it compares it whole.
+#[test]
+pub(crate) fn a_save_of_a_master_made_from_a_shape_of_the_file_names_nothing() {
+    let dir = Dir::new();
+    let mut s = own(&dir);
+    let doc = s.document().unwrap();
+    let (page, id) = (doc.pages.get(0).unwrap().id, crate::support::odg_build::id_of(doc, 0, "A"));
+    run(&mut s, "master.from_shapes", json!({ "page": page, "shapes": [id] }));
+    clean("the save that writes the new master", counted(|| run(&mut s, "file.save", json!({}))));
+    clean("the save that holds the master against the file", counted(|| run(&mut s, "file.save", json!({}))));
+    let mut s = pinned();
+    run(&mut s, "file.open", json!({ "path": dir.path("a.odg") }));
+    clean("a save of the file opened again", counted(|| run(&mut s, "file.save", json!({}))));
+}
+
+/// A transparency of a fill's ground that the file read back holds and the drawing does not is a difference, as that of any other fill cell is: the reader of a splice adds none of its own to a fill
+/// that draws no ground, and the writer says in DiaCraft's data that a hatch has none where the drawing holds none.
+#[test]
+pub(crate) fn a_ground_made_transparent_after_the_write_is_told() {
+    let dir = Dir::new();
+    let mut s = own(&dir);
+    nudge(&mut s, 0.5, 0.0);
+    let saved = check::seams::with_tamper(
+        |doc| {
+            let page = std::sync::Arc::make_mut(doc.pages.get_mut(0).unwrap());
+            let shape = std::sync::Arc::make_mut(page.shapes.get_mut(0).unwrap());
+            let sheet = std::sync::Arc::make_mut(&mut shape.sheet);
+            let half = diacraft_doc::Value::from_number(0.5).unwrap();
+            sheet.cells.insert(diacraft_doc::CellName::new("FillBkgndTrans"), diacraft_doc::Cell::constant(half));
+        },
+        || run(&mut s, "file.save", json!({})),
+    );
+    assert_eq!(named(&saved).0, vec![(Class::StyleContent, 1)], "{saved}");
 }

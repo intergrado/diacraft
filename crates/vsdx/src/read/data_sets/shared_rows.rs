@@ -85,7 +85,7 @@ impl Reader<'_> {
         }
         let Some(bytes) = self.bytes_of(part) else { return Ok(None) };
         self.pay(bytes.len() as u64)?;
-        let bytes: Arc<[u8]> = Arc::from(bytes);
+        let bytes: Arc<[u8]> = Arc::from(&*bytes);
         shared.bytes.insert(part.to_owned(), Arc::clone(&bytes));
         Ok(Some(bytes))
     }

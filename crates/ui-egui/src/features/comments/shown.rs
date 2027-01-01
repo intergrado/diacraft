@@ -6,8 +6,10 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use diacraft_i18n::tl;
 use egui::{RichText, Ui};
 
+use super::typed::Typed;
 use super::{Filter, Listing, Row};
 use crate::app::DiacraftApp;
 use crate::window::theme::{self, Tokens, size};
@@ -19,39 +21,47 @@ const BESIDE: f32 = 200.0;
 #[derive(Default)]
 pub(super) struct Shown {
     key: Option<Key>,
-    /// The threads listed: the place of the root in the listing's rows, and the places of its replies that show.
-    threads: Arc<Vec<(usize, Vec<usize>)>>,
+    threads: Arc<Vec<Thread>>,
     /// The height of each card by the id of its comment, with the space under it.
     heights: HashMap<u32, f32>,
 }
 
-/// What the threads were made from: the drawing's generation and revision, Show Markup, the filter and the page on view.
-type Key = (u64, u64, bool, Filter, Option<u32>);
+/// A thread the pane lists: the place of its comment in the listing's rows, whether that comment shows, and the places of the replies that show.
+struct Thread {
+    root: usize,
+    shows_root: bool,
+    replies: Vec<usize>,
+}
+
+/// What the threads were made from: the drawing's generation and revision, Show Markup, the filter, the page on view, the comment that has had Expand Comment
+/// and the boxes that hold text.
+type Key = (u64, u64, bool, Filter, Option<u32>, Option<u32>, Typed);
 
 impl DiacraftApp {
     /// The cards of the threads the Filter by entry lists, or the words that say why there are none.
     pub(super) fn comment_cards(&mut self, ui: &mut Ui, t: &Tokens, listing: &Listing, on_view: Option<u32>) {
         let filter = self.ui.comments.filter.clone();
-        let key = (listing.generation, listing.revision, listing.markers, filter.clone(), on_view);
+        let (expanded, typed) = (self.ui.comments.expanded, self.typed_boxes());
+        let key = (listing.generation, listing.revision, listing.markers, filter.clone(), on_view, expanded, typed);
         let shown = &mut self.ui.comments.shown;
         if shown.key.as_ref() != Some(&key) {
             // Another entry shows other replies, so the cards are other heights.
             if shown.key.as_ref().is_some_and(|k| k.3 != filter) {
                 shown.heights.clear();
             }
-            shown.threads = Arc::new(threads_of(listing, &filter, on_view));
+            shown.threads = Arc::new(threads_of(listing, &filter, on_view, expanded, typed));
             shown.key = Some(key);
         }
         let threads = Arc::clone(&shown.threads);
         if threads.is_empty() && self.ui.comments.composing.is_none() {
             let words = if listing.rows.is_empty() {
-                "No comments yet. New Comment adds one to the shape selected, or to the page."
+                tl!("No comments yet. New Comment adds one to the shape selected, or to the page.")
             } else {
                 filter.none_listed()
             };
             ui.add(egui::Label::new(RichText::new(words).font(theme::font(size::LABEL)).color(t.text_dim)).wrap());
         }
-        for (root, replies) in threads.iter() {
+        for Thread { root, shows_root, replies } in threads.iter() {
             let Some(root) = listing.rows.get(*root) else { continue };
             let start = ui.cursor().top();
             if let Some(height) = self.card_away(ui, root.id, replies, listing, start) {
@@ -60,7 +70,7 @@ impl DiacraftApp {
             }
             crate::work::count(|w| w.comment_cards_laid += 1);
             let replies: Vec<&Row> = replies.iter().filter_map(|&at| listing.rows.get(at)).collect();
-            self.card(ui, t, root, &replies, &filter);
+            self.card(ui, t, root, &replies, *shows_root);
             self.ui.comments.shown.heights.insert(root.id, ui.cursor().top() - start);
         }
     }
@@ -79,22 +89,23 @@ impl DiacraftApp {
     }
 }
 
-/// The threads `filter` lists while the page `on_view` shows, each with the replies that show: one pass over the rows.
-fn threads_of(listing: &Listing, filter: &Filter, on_view: Option<u32>) -> Vec<(usize, Vec<usize>)> {
+/// The threads `filter` lists while the page `on_view` shows, each with what of it shows: one pass over the rows. A box that holds text stays on view.
+fn threads_of(listing: &Listing, filter: &Filter, on_view: Option<u32>, expanded: Option<u32>, typed: Typed) -> Vec<Thread> {
     let mut replies: HashMap<u32, Vec<usize>> = HashMap::new();
     for (at, row) in listing.rows.iter().enumerate() {
         if let Some(parent) = row.parent {
             replies.entry(parent).or_default().push(at);
         }
     }
+    let shows = |row: &Row| filter.shows(row, expanded) || typed.edit_of == Some(row.id);
     let mut threads = Vec::new();
     for (at, root) in listing.rows.iter().enumerate().filter(|(_, r)| r.parent.is_none()) {
         let mut under = replies.remove(&root.id).unwrap_or_default();
-        if !filter.lists(root, under.iter().filter_map(|&r| listing.rows.get(r)), on_view) {
-            continue;
+        under.retain(|&r| listing.rows.get(r).is_some_and(shows));
+        let shows_root = shows(root);
+        if filter.lists(root, shows_root || !under.is_empty() || typed.reply_to == Some(root.id), on_view) {
+            threads.push(Thread { root: at, shows_root, replies: under });
         }
-        under.retain(|&r| listing.rows.get(r).is_some_and(|row| filter.shows(row)));
-        threads.push((at, under));
     }
     threads
 }

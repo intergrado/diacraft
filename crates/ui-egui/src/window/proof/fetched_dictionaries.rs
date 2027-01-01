@@ -6,6 +6,7 @@
 
 use diacraft_engine::doc::lang::Tag;
 use diacraft_engine::proof::English;
+use diacraft_i18n::tl;
 use egui::Context;
 
 use crate::app::DiacraftApp;
@@ -65,10 +66,10 @@ impl DiacraftApp {
         }
         let english = missing.iter().filter_map(English::of).next()?;
         if source == EnglishDictionaries::Unavailable {
-            return Some("English proofing is not available in this build.".to_owned());
+            return Some(tl!("English proofing is not available in this build.").to_owned());
         }
         let (_, words) = self.ui.proof.fetched.failed.iter().find(|(gone, _)| *gone == english)?;
-        Some(format!("English proofing is not available: {words}."))
+        Some(tl!("English proofing is not available: {why}.").replace("{why}", words))
     }
 }
 

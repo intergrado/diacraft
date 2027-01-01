@@ -86,7 +86,7 @@ impl<'a> Parser<'a> {
 
     /// The text in the middle of the link that starts at `at`, and the mark at the link's end: `-- text -->`.
     fn middle(&mut self, at: usize, stroke: Stroke) -> Result<(Option<Mark>, Written<'a>), Refusal> {
-        let unended = || Refusal::syntax(at, "the text of a link is expected between its two parts on one line, as in A -- text --> B");
+        let unended = || Refusal::syntax(at, "the text of a link is expected between its two parts, as in A -- text --> B");
         self.cursor.skip_blanks();
         if self.cursor.peek() == Some('"')
             && let Some(label) = Written::quoted(&mut self.cursor)?

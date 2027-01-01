@@ -18,7 +18,9 @@ use std::mem::size_of;
 use std::sync::Arc;
 
 use diacraft_container::xml::{El, Node};
-use diacraft_doc::{CustomProp, Document, Format, MAX_PARTS, Part, RawAttrs, RawElement, RawNode, odf_role_of};
+use diacraft_doc::{
+    Cell, CellName, CustomProp, DocProps, Document, Format, MAX_PARTS, Part, RawAttrs, RawElement, RawNode, Value, lang, odf_role_of,
+};
 use diacraft_sheetxml::passthrough::raw_element;
 
 use crate::error::OdgError;
@@ -31,6 +33,9 @@ pub(crate) use faces::{Faces, face};
 use field::Field;
 pub(crate) use held::Held;
 pub(crate) use meta::Meta;
+
+/// The cell that holds the drawing's language.
+pub(crate) const DOC_LANG_ID: &str = "DocLangID";
 
 /// The counts in front of what an `Arc` holds.
 const ARC: usize = 16;
@@ -307,19 +312,21 @@ fn is_read_elsewhere(name: &str, meta_held: bool, settings_held: bool, pictures:
     }
 }
 
+/// **`dc:language` is the drawing's language**: the core language, as written, and this cell, `DocLangID`, when what is written is a language tag. A value
+/// that says no language or is no tag (`German`) is the core language alone: the drawing is then in the language the person's settings say, or English.
+pub(crate) fn language_cell(props: &DocProps) -> Option<(CellName, Cell)> {
+    let language = props.language.as_deref().filter(|l| lang::parse(l).is_ok() && !lang::is_no_language(l))?;
+    Some((CellName::new(DOC_LANG_ID), Cell::constant(Value::from_text(language))))
+}
+
 /// Puts what `meta.xml` (or a flat drawing's `office:meta`) gave in the model: the title, the properties and the fields kept whole.
 fn put_meta(doc: &mut Document, meta: Option<Meta>) {
     if let Some(meta) = meta {
         if let Some(title) = meta.title {
             doc.title = title;
         }
-        // **`dc:language` is the drawing's language**: the core language, as written, and `DocLangID`, when what is written is a language tag. A value
-        // that says no language or is no tag (`German`) is the core language alone: the drawing is then in the language the person's settings say, or English.
-        if let Some(language) =
-            meta.props.language.as_deref().filter(|l| diacraft_doc::lang::parse(l).is_ok() && !diacraft_doc::lang::is_no_language(l))
-        {
-            let cell = diacraft_doc::Cell::constant(diacraft_doc::Value::from_text(language));
-            Arc::make_mut(&mut doc.sheet).cells.insert(diacraft_doc::CellName::new("DocLangID"), cell);
+        if let Some((name, cell)) = language_cell(&meta.props) {
+            Arc::make_mut(&mut doc.sheet).cells.insert(name, cell);
         }
         doc.props = Arc::new(meta.props);
         doc.ext.make_mut().odf.meta = meta.kept;

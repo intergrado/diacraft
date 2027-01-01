@@ -6,11 +6,20 @@
 //! (`options_dialog/language.rs`).
 
 mod fetched;
+mod months;
+pub(crate) mod numbers;
+mod pieces;
+
+use std::sync::Arc;
 
 use diacraft_i18n::limits::MAX_TAG_BYTES;
-use diacraft_i18n::{AUTO, Catalogs, DEFAULT_SETTING, Lang, catalogs, context_text, current, set_language};
+use diacraft_i18n::{
+    AUTO, Catalogs, DEFAULT_SETTING, Format, Lang, Region, asked_region, catalogs, context_text, current, set_language, set_reason_tidy,
+};
 
 use crate::app::DiacraftApp;
+pub(crate) use months::{MONTHS, month_and_year, month_name};
+pub(crate) use pieces::around;
 
 /// The context of the ribbon's rows in a catalog.
 pub(crate) const RIBBON: &str = "ribbon";
@@ -42,12 +51,16 @@ pub(crate) struct LanguageState {
     /// The choice and the format of dates of a window with no settings.
     choice: Option<String>,
     regional: RegionalFormat,
+    /// How a person of the region the window was told writes numbers ([`numbers`]).
+    pub(crate) numbers: Option<Arc<Format>>,
     /// The choice `now` was worked out from (`None`: it was not yet).
     seen: Option<String>,
     /// The language in effect (`None`: English).
     now: Option<Lang>,
     /// The languages whose fetched catalog could not be had.
     unfetched: Vec<&'static str>,
+    /// The Japanese and Chinese faces of the window, in the order of the language.
+    pub(crate) han: crate::window::fonts::HanFaces,
 }
 
 impl RegionalFormat {
@@ -75,11 +88,25 @@ impl DiacraftApp {
         self
     }
 
-    /// Starts the window in the language `code` (`auto` or an offered code): a flag, a variable or the page's address. It is not saved, and a choice made in the window
-    /// replaces it.
+    /// Tells the window the region the person writes numbers in ([`Region::system`]): the boxes show and read them with its decimal mark. The programs call it once at the
+    /// start; a window that is not told writes them as the United States do.
+    #[must_use]
+    pub fn with_region(mut self, region: &Region) -> DiacraftApp {
+        self.ui.language.numbers = Some(numbers::format_of(region));
+        numbers::follow(self.ui.language.numbers.clone());
+        self
+    }
+
+    /// Starts the window in the language `code` (`auto`, an offered code, or a code with a region after it: `en-DE`, which sets the region of the numbers too): a flag, a
+    /// variable or the page's address. It is not saved, and a choice made in the window replaces the language.
     #[must_use]
     pub fn with_language_override(mut self, code: impl Into<String>) -> DiacraftApp {
-        self.ui.language.started_in = Some(code.into());
+        let mut code = code.into();
+        if let Some((language, region)) = asked_region(&code) {
+            self = self.with_region(&region);
+            code = language.to_owned();
+        }
+        self.ui.language.started_in = Some(code);
         self.resolve_language();
         self
     }
@@ -116,13 +143,18 @@ impl DiacraftApp {
             let choice = self.language_choice().to_owned();
             self.ui.language.now = Some(language_for(catalogs(), &choice, &self.ui.language.system));
             self.ui.language.seen = Some(choice);
+            // A tile shows the letters a drop of its shape writes, in the language the drop is made in.
+            self.ui.stencils.figures.clear();
         }
     }
 
-    /// Before a frame: the lookups of the frame are in the window's language.
+    /// Before a frame: the lookups of the frame are in the window's language, its numbers are written as in the person's region, and a reason looked up loses the names of
+    /// commands.
     pub(crate) fn follow_display_language(&mut self) {
         self.resolve_language();
         set_language(self.display_language());
+        numbers::follow(self.ui.language.numbers.clone());
+        set_reason_tidy(crate::commands::refusal::as_read);
     }
 
     /// `window.displayLanguage`: takes `auto` or the code of an offered language (any case), keeps it and shows it from the next frame. `Err` says what it takes.

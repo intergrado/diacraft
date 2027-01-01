@@ -1,4 +1,4 @@
-//! A write that cells of other pages read (gap F40): the cells of the other pages that name a cell of the page through `Pages[..]` are worked out in the same call, so that the
+//! A write that cells of other pages read: the cells of the other pages that name a cell of the page through `Pages[..]` are worked out in the same call, so that the
 //! drawing is what a full evaluation gives, and **undo and redo put every page back exactly**, and **a save and a reopen give the pages the values the session has** in both formats that hold
 //! formulas. The counted costs (64 pages of 2,000 shapes, a chain through 200 pages, a chain that passes the budget) are `sheet_hostile`'s.
 

@@ -2,6 +2,7 @@
 //! Nothing here needs a network: a recorder stands where the system's browser is.
 
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use diacraft_engine::Session;
 use diacraft_engine::build_info::BuildInfo;
@@ -13,7 +14,7 @@ use diacraft_ui_egui::splash::SplashKind;
 use diacraft_ui_egui::{DiacraftApp, UrlOpener};
 use eframe::App;
 use egui::os::OperatingSystem;
-use egui::{Key, Modifiers, Pos2};
+use egui::{Key, Modifiers, Pos2, ViewportId};
 use egui_kittest::kittest::Queryable;
 use serde_json::{Value, json};
 
@@ -404,6 +405,39 @@ fn the_notice_goes_with_the_next_thing_done() {
     let mut w = started(&host, None);
     assert!(w.state().notice().is_some());
     run_command(&mut w, "view.zoom", json!({"percent": 100}));
+    assert_eq!(w.state().notice(), None);
+}
+
+/// The words after an update have no time of their own: a person reads the start screen first, and the link is there when they look. They go when it is followed.
+#[test]
+fn the_notice_after_an_update_is_there_after_a_minute_and_goes_when_its_link_is_followed() {
+    let host = recorded_host(Some("0.0.1"));
+    let mut w = started(&host, None);
+    w.advance(Duration::from_secs(60));
+    w.rest();
+    assert_eq!(w.state().notice(), Some(notice_words().as_str()), "after a minute of the window's clock");
+    press(&mut w, "status.notice");
+    assert_eq!(help(&w)["topic"], "whats-new");
+    assert_eq!(w.state().notice(), None, "followed, so it goes");
+}
+
+#[test]
+fn the_notice_after_an_update_asks_for_no_frame() {
+    let host = recorded_host(Some("0.0.1"));
+    let mut w = started(&host, None);
+    w.step();
+    assert!(w.state().notice().is_some(), "the control: it is up");
+    let delay = w.output().viewport_output.get(&ViewportId::ROOT).map(|v| v.repaint_delay);
+    assert_eq!(delay, Some(Duration::MAX), "no frame is asked for, and none sooner than any input");
+}
+
+#[test]
+fn a_query_leaves_the_notice_after_an_update_and_a_change_takes_it() {
+    let host = recorded_host(Some("0.0.1"));
+    let mut w = started(&host, None);
+    run_command(&mut w, "document.inspect", json!({}));
+    assert!(w.state().notice().is_some(), "a query leaves it");
+    run_command(&mut w, "shape.drop", json!({"master": "rectangle", "page": 1, "x": 3.0, "y": 3.0}));
     assert_eq!(w.state().notice(), None);
 }
 

@@ -1,9 +1,11 @@
 //! The look of a new shape's text in a save into a file: which texts have one, what stays of the markup they were read from, and the fields that become elements.
 
+mod copied_lists;
+
 use std::borrow::Cow;
 use std::collections::HashMap;
 
-use diacraft_doc::{OdfText, RawAttrs, RawElement, Row, Shape, TextPart, copied_text, without_names};
+use diacraft_doc::{OdfRun, OdfText, RawAttrs, RawElement, Row, Shape, TextPart, copied_text, without_names};
 
 use super::FieldKind;
 use crate::write::WriteError;
@@ -19,7 +21,7 @@ use crate::write::model::runs_model::field_text_ok;
 const LOOK_ROWS: [&str; 2] = ["Character", "Paragraph"];
 
 impl Editor<'_, '_> {
-    /// Whether the text of `shape` has more to say than its characters: a row of cells, a marker, a field, a mark or a link. **A text that has not is written as its characters alone**, and costs
+    /// Whether the text of `shape` has more to say than its characters: a row of cells, a marker, a field, a mark, a link or a list. **A text that has not is written as its characters alone**, and costs
     /// the save no second pass.
     pub(in crate::write) fn text_has_a_look(&mut self, shape: &Shape) -> Result<bool, WriteError> {
         let Some(text) = shape.text.as_deref() else { return Ok(false) };
@@ -27,48 +29,60 @@ impl Editor<'_, '_> {
         let looks = shape.sheet.sections.iter().filter(|section| LOOK_ROWS.contains(&section.name.as_str()));
         Ok(text.parts.iter().any(|part| !matches!(part, TextPart::Chars(_)))
             || looks.flat_map(|section| section.rows.iter()).any(|row| !row.cells.is_empty())
-            || text.ext.get().is_some_and(|held| holds_an_element(&held.odf)))
+            || text.ext.get().is_some_and(|held| holds_markup(&held.odf)))
     }
 
-    /// What a new shape's text in a save into a file takes of the markup it was read from: **its links and fields, and no style name, no list and no name of an element** ([`copied_text`]). A
-    /// common style that the file holds may be named by them.
-    pub(super) fn copied_markup(&mut self, held: &OdfText, page: &ScanPage, pfx: &Pfx) -> Result<OdfText, WriteError> {
+    /// What a new shape's text in a save into a file takes of the markup it was read from: **its links, its fields and its lists, and no name of an element** ([`copied_text`],
+    /// [`Editor::copy_lists`]). They name the common styles that the file holds, and the automatic ones that the drawing keeps, which are written with them ([`Editor::with_names_that_lead`]). Beside it,
+    /// how many lists are left out.
+    pub(super) fn copied_markup(&mut self, held: &OdfText, page: &ScanPage, pfx: &Pfx) -> Result<(OdfText, usize), WriteError> {
         let runs = held.paragraphs.iter().map(|paragraph| paragraph.runs.len().saturating_add(1)).fold(0, usize::saturating_add);
         self.work.charge_steps(runs)?;
-        Ok(copied_text(held, |el| bounded_element(el, MOST_KEPT_PER_SHAPE).then(|| self.copied_element(el, page, pfx))))
+        let mut failed = None;
+        let mut text = copied_text(held, |el| {
+            let is_written = failed.is_none() && bounded_element(el, MOST_KEPT_PER_SHAPE);
+            is_written.then(|| self.copied_element(el, page, pfx).map_err(|error| failed = Some(error)).ok()).flatten()
+        });
+        if let Some(error) = failed {
+            return Err(error);
+        }
+        let left = self.copy_lists(held, &mut text)?;
+        Ok((text, left))
     }
 
     /// The mark `el` of a text as the shape being written has it: as it is held in a drawing written from the model; in a save into a file without the name of its element, and `None` for a drawing
     /// object, whose styles and names are those of the text it was copied from.
-    pub(super) fn copied_mark<'m>(&self, el: &'m RawElement, page: &ScanPage, pfx: &Pfx) -> Option<Cow<'m, RawElement>> {
+    pub(super) fn copied_mark<'m>(&mut self, el: &'m RawElement, page: &ScanPage, pfx: &Pfx) -> Result<Option<Cow<'m, RawElement>>, WriteError> {
         if self.work.model_path {
-            return Some(Cow::Borrowed(el));
+            return Ok(Some(Cow::Borrowed(el)));
         }
         let drawn = matches!(self.name_uri(el, page, pfx).as_deref(), Some(DRAW_URI | DR3D_URI));
-        (!drawn).then(|| Cow::Owned(self.copied_element(el, page, pfx)))
+        Ok(if drawn { None } else { Some(Cow::Owned(self.copied_element(el, page, pfx)?)) })
     }
 
-    /// `el` as another element: without its own name, without the names of styles that the file has no common style of, and without the declarations that say what the place says already.
-    fn copied_element(&self, el: &RawElement, page: &ScanPage, pfx: &Pfx) -> RawElement {
-        let attrs = without_names(&el.attrs, |style| self.commons.contains(style));
+    /// `el` as another element: without its own name, without the names of styles that neither the file nor the drawing has, and without the declarations that say what the place says already.
+    fn copied_element(&mut self, el: &RawElement, page: &ScanPage, pfx: &Pfx) -> Result<RawElement, WriteError> {
+        let kept = self.names_kept(el)?;
+        let attrs = without_names(&el.attrs, |style| self.commons.contains(style) || kept.contains(style));
         let said_here = |name: &str, uri: &str| {
             declared_by(name).is_some_and(|prefix| self.need(page, prefix, pfx, (false, Some(uri))) == Need::Bound(uri.to_owned()))
         };
         let attrs = RawAttrs::from_pairs(attrs.iter().filter(|(name, value)| !said_here(name, value)));
-        RawElement { name: el.name.clone(), attrs, children: el.children.clone() }
+        Ok(RawElement { name: el.name.clone(), attrs, children: el.children.clone() })
     }
 }
 
-/// Whether the text of `shape` keeps an element or a mark of the markup it was read from, which are written against the bindings of the element that holds the pages.
+/// Whether the text of `shape` keeps an element, a list or a mark of the markup it was read from, which are written against the bindings of the element that holds the pages.
 pub(in crate::write) fn holds_text_markup(shape: &Shape) -> bool {
     let Some(text) = shape.text.as_deref() else { return false };
     let marks = || text.parts.iter().any(|part| matches!(part, TextPart::OdfRaw(_)));
-    marks() || text.ext.get().is_some_and(|held| holds_an_element(&held.odf))
+    marks() || text.ext.get().is_some_and(|held| holds_markup(&held.odf))
 }
 
-/// Whether a run of the markup is an element that is no span.
-fn holds_an_element(held: &OdfText) -> bool {
-    held.paragraphs.iter().flat_map(|paragraph| &paragraph.runs).any(|run| run.element.is_some() && run.style.stamp.is_none())
+/// Whether a paragraph of the markup stands in a list, or a run of it is an element that is no span.
+fn holds_markup(held: &OdfText) -> bool {
+    let is_element = |run: &OdfRun| run.element.is_some() && run.style.stamp.is_none();
+    held.paragraphs.iter().any(|paragraph| !paragraph.levels.is_empty() || paragraph.runs.iter().any(is_element))
 }
 
 /// How many fields of the text of `shape`, a new shape or a group, a save into an `.odg` file writes as the characters they show: all but the page numbers, the page counts and the file names.

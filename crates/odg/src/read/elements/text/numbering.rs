@@ -1,8 +1,9 @@
 //! Rows numbered by first use of each distinct set of what a run's (or a paragraph's) chain resolves.
 
+use super::TextRules;
 use crate::read::{Reader, cost};
 
-use crate::read::values::cells::SHORT_TEXT;
+use crate::read::values::cells::{SHORT_TEXT, text};
 
 use crate::read::styling::props::{self};
 
@@ -33,7 +34,10 @@ impl Numbering {
         }
         let cells = if self.rows.is_empty() { differing(r, full, base) } else { full };
         r.take_cells(cells.len())?;
-        r.take_items(cost::ROW)?;
+        // A row with no cells is put on no sheet: the entry for it here goes with the text.
+        if !cells.is_empty() {
+            r.take_items(cost::ROW)?;
+        }
         r.take_bytes(key.len())?;
         let ix = u32::try_from(self.rows.len()).unwrap_or(u32::MAX);
         self.by_key.insert(key, ix);
@@ -41,16 +45,45 @@ impl Numbering {
         Ok(ix)
     }
 
-    /// The row of a paragraph ([`Numbering::row`]). **A row from 1 whose chain says no alignment says the one the root is given for it**: it inherits nothing in the
-    /// model, which would centre it. Row 0 takes the shape's.
+    /// The row of a run ([`Numbering::row`]). A row from 1 holds the fallback colour itself because it inherits nothing in the model. Row 0 takes the shape's.
+    pub(super) fn run_row(
+        &mut self,
+        r: &mut Reader,
+        base: &[(&'static str, Cell)],
+        full: Vec<(&'static str, Cell)>,
+        rules: TextRules,
+    ) -> Result<u32, OdgError> {
+        let before = self.rows.len();
+        let ix = self.row(r, base, full)?;
+        if before > 0
+            && let Some(made) = self.rows.get_mut(before)
+            && !made.iter().any(|(name, _)| *name == "Color")
+        {
+            r.take_cells(1)?;
+            if made.is_empty() {
+                r.take_items(cost::ROW)?;
+            }
+            // A formatting stamp records the colour a style states, so its implicit black takes no entry.
+            let fixed_unstated_letters = r.report.fixed_unstated_letters && rules == TextRules::Current;
+            let colour = if fixed_unstated_letters { text("#000000") } else { Cell::automatic_colour() };
+            made.push(("Color", colour));
+        }
+        Ok(ix)
+    }
+
+    /// The row of a paragraph ([`Numbering::row`]). **A row from 1 whose chain says no alignment, or no line height, says the one the root is given for it**: it inherits
+    /// nothing in the model, which would centre it at 1.2 lines. Row 0 takes the shape's.
     pub(super) fn paragraph_row(&mut self, r: &mut Reader, base: &[(&'static str, Cell)], full: Vec<(&'static str, Cell)>) -> Result<u32, OdgError> {
         let before = self.rows.len();
         let ix = self.row(r, base, full)?;
         if before > 0
             && let Some(made) = self.rows.get_mut(before)
-            && sheets::left_unless_stated(made)
         {
-            r.take_cells(1)?;
+            let had_none = made.is_empty();
+            r.take_cells(sheets::unstated_defaults(made))?;
+            if had_none && !made.is_empty() {
+                r.take_items(cost::ROW)?;
+            }
         }
         Ok(ix)
     }
@@ -75,8 +108,10 @@ fn key_of(r: &Reader, cells: &[(&'static str, Cell)]) -> String {
         Some(text) => text.to_owned(),
         None => String::new(),
     };
-    let mut parts: Vec<String> =
-        cells.iter().map(|(n, c)| format!("{n}={}|{}|{}", value(c), c.formula.text().unwrap_or(""), c.unit.as_deref().unwrap_or(""))).collect();
+    let mut parts: Vec<String> = cells
+        .iter()
+        .map(|(n, c)| format!("{n}={}|{}|{}{}", value(c), c.formula.text().unwrap_or(""), c.unit.as_deref().unwrap_or(""), c.sign()))
+        .collect();
     parts.sort();
     parts.join(";")
 }

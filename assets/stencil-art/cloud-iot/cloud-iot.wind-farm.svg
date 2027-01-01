@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="50.00" height="50.00" viewBox="0 0 50.00 50.00">
+  <path class="colour" d="M 8.5 0 H 41.5 A 8.5 8.5 0 0 1 50 8.5 V 41.5 A 8.5 8.5 0 0 1 41.5 50 H 8.5 A 8.5 8.5 0 0 1 0 41.5 V 8.5 A 8.5 8.5 0 0 1 8.5 0 Z" fill="#2c9673" stroke="none"/>
+  <path class="colour" d="M 17.1 20.8 L 18.1 20.8 L 19 41.4 H 16.2 Z" fill="white" stroke="none"/>
+  <path class="colour" d="M 17.158 20.337 L 16.275 5.658 L 19.216 14.861 L 18.696 20.704 Z" fill="white" stroke="none"/>
+  <path class="colour" d="M 18.222 20.649 L 31.376 27.224 L 21.936 25.17 L 17.135 21.797 Z" fill="white" stroke="none"/>
+  <path class="colour" d="M 17.42 21.414 L 5.149 29.518 L 11.648 22.37 L 16.969 19.899 Z" fill="white" stroke="none"/>
+  <path class="colour" d="M 16.2 20.8 A 1.4 1.4 0 1 1 19 20.8 A 1.4 1.4 0 1 1 16.2 20.8 Z" fill="white" stroke="none"/>
+  <path class="colour" d="M 35 29.3 L 36 29.3 L 36.9 41.4 H 34.1 Z" fill="white" stroke="none"/>
+  <path class="colour" d="M 35.058 28.837 L 34.611 19.139 L 36.585 25.314 L 36.596 29.204 Z" fill="white" stroke="none"/>
+  <path class="colour" d="M 36.122 29.149 L 44.744 33.611 L 38.409 32.232 L 35.035 30.297 Z" fill="white" stroke="none"/>
+  <path class="colour" d="M 35.32 29.914 L 27.145 35.15 L 31.506 30.353 L 34.869 28.399 Z" fill="white" stroke="none"/>
+  <path class="colour" d="M 34.1 29.3 A 1.4 1.4 0 1 1 36.9 29.3 A 1.4 1.4 0 1 1 34.1 29.3 Z" fill="white" stroke="none"/>
+</svg>

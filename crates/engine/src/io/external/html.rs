@@ -1,18 +1,26 @@
 //! Pasted HTML (ours): Windows' `HTML Format` ([`cf_html`]) and an HTML document or fragment ([`document`]). **A diagram's
-//! model**, when the item is one or its text is one ([`drawio`]); else **its picture, else its text**: the first `img` whose address is a `data:` address in base64 is inserted as that picture; with none, the text as it reads, by the
-//! bounded reader of draw.io's labels (`diacraft_mxfile::html`: nothing runs, nothing is fetched, a `script` and a `style` go with what they hold). An
-//! address elsewhere (http, https, file, any other scheme) is never read; HTML that holds only such a picture is nothing to paste, and said so. A picture
-//! that is an SVG with no editable form passes the HTML over as it passes the SVG over.
+//! model**, when the item is one or its text is one ([`drawio`]); else **its text, else its picture**: the text as it reads, or,
+//! where there is none, the first `img` whose address is a `data:` address in base64, inserted as that picture. DiaCraft's own copy of shapes
+//! ([`LABELLED_PICTURE_MARK`]) gives its picture. The text is read by the bounded reader of draw.io's labels (`diacraft_mxfile::html`: nothing runs, nothing
+//! is fetched, a `script` and a `style` go with what they hold). An address elsewhere (http, https, file, any other scheme) is never read; HTML that holds
+//! only such a picture is nothing to paste, and said so. A picture that is an SVG with no editable form, alone, passes the HTML over as it passes the SVG
+//! over. **The text keeps its formats** ([`rich`]).
 //!
-//! **The HTML's text is taken up to 4 MiB of HTML**, and refused past that, **but for a diagram's model**: HTML whose text, as its first 64 KiB read, claims
-//! a model or a scene is read up to the diagram's own 16 MiB, as draw.io's desktop app leaves a large copy on the clipboard: its
-//! `HTML Format` on Windows holds the encoded model as the text of a `<span>`. A text that claims a model and is none is refused in the
-//! reader's words, as plain text that claims one is. A scene in the HTML's text is taken as a diagram's model is.
+//! **The HTML's text is taken up to 4 MiB of HTML**, the address of a picture inside apart, and refused past that, **but for a diagram's model**: HTML whose
+//! text, as its first 64 KiB read, claims a model or a scene is read up to the diagram's own 16 MiB, as
+//! draw.io's desktop app leaves a large copy on the clipboard: its `HTML Format` on Windows holds the encoded model as the text of a `<span>`. A text that
+//! claims a model and is none is refused in the reader's words, as plain text that claims one is. A scene in the HTML's text is taken as a diagram's model is.
+
+mod rich;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD};
+use diacraft_mxfile::html::Scan;
 
-use super::{Kind, MAX_MARKUP_BYTES, Read, bitmap, drawio, mermaid, scene, svg, text};
+use super::{Kind, MAX_MARKUP_BYTES, Read, bitmap, drawio, mermaid, scene, svg, text, words_read};
+
+/// The attribute on the HTML of DiaCraft's copy of shapes, which holds a picture of them and their labels: a paste takes the picture.
+pub const LABELLED_PICTURE_MARK: &str = "data-diacraft-picture=\"shapes\"";
 
 /// The most bytes of a header of `HTML Format` that are read: the lines are short, and a header longer than this is none.
 const MAX_HEADER_BYTES: usize = 4_096;
@@ -84,25 +92,45 @@ pub(super) fn document(bytes: &[u8]) -> Result<Read, String> {
     body(&text::decode(bytes, "HTML")?)
 }
 
-/// What a fragment of HTML makes: a diagram's model when it is one or its text is one, else its first picture, else its text.
+/// What a fragment of HTML makes: a diagram's model when it is one or its text is one, else its words, else its first picture. DiaCraft's own
+/// copy of shapes gives its picture, since its words are the labels of the shapes in it.
 fn body(html: &str) -> Result<Read, String> {
     // An item that holds the model or the scene itself, and not HTML.
     if let Some(read) = claimed(html)? {
         return Ok(read);
     }
     let scan = diacraft_mxfile::html::scan_document(html);
+    let Some(address) = scan.picture else { return words_or_nothing(&scan, None) };
+    // Words beside a picture inside are pasted in its place. HTML whose words cannot be taken still gives the picture.
+    if !html.contains(LABELLED_PICTURE_MARK)
+        && let Ok(Some(read)) = taken_words(&scan)
+    {
+        return Ok(read);
+    }
     // A picture inside that holds nothing to paste leaves the text; one that cannot be pasted passes the HTML over.
-    let held = match scan.picture {
-        Some(address) => match embedded(address)? {
-            read @ (Read::Content(_) | Read::Skipped(_)) => return Ok(read),
-            Read::Nothing(why) => why,
-        },
-        None => None,
-    };
-    // HTML whose text is a diagram's model is read up to the diagram's own cap, as draw.io's desktop app leaves a large copy
-    // any other HTML up to the cap of HTML whose text is taken.
-    let cap = if scan.body.len() <= MAX_TEXT_HTML_BYTES {
-        MAX_TEXT_HTML_BYTES
+    match embedded(address)? {
+        Read::Nothing(why) => words_or_nothing(&scan, why),
+        read => Ok(read),
+    }
+}
+
+/// What the words of the HTML make, or that there is nothing to paste, and why: `held` says why the picture inside held nothing.
+fn words_or_nothing(scan: &Scan<'_>, held: Option<String>) -> Result<Read, String> {
+    match taken_words(scan)? {
+        Some(read) => Ok(read),
+        None if scan.elsewhere => Ok(Read::Nothing(Some("the HTML holds only a link to a picture elsewhere, which is not fetched".to_owned()))),
+        None => Ok(Read::Nothing(held)),
+    }
+}
+
+/// What the words of the HTML make: the shapes of a diagram's model or a scene that they are, else the words with their formats. `None` when there are
+/// none.
+fn taken_words(scan: &Scan<'_>) -> Result<Option<Read>, String> {
+    // The address of a picture inside is no text: it does not count to the cap of HTML whose text is taken. HTML whose text is a diagram's model is read up
+    // to the diagram's own cap, as draw.io's desktop app leaves a large copy.
+    let room = MAX_TEXT_HTML_BYTES.saturating_add(scan.picture.map_or(0, str::len));
+    let cap = if scan.body.len() <= room {
+        room
     } else if starts_with_a_drawing(scan.body) {
         drawio::MAX_DRAWIO_BYTES
     } else {
@@ -112,19 +140,14 @@ fn body(html: &str) -> Result<Read, String> {
     let words = words.trim_matches(|c: char| c.is_whitespace());
     // HTML whose text is a diagram's model or a scene, as an editor's copy of it can be.
     if let Some(read) = claimed(words)? {
-        return Ok(read);
+        return Ok(Some(read));
     }
     // An editor's copy writes the spaces of a program's text as no-break spaces.
     if let Some(read) = mermaid::read(&words.replace('\u{a0}', " "))? {
-        return Ok(read);
+        return Ok(Some(read));
     }
-    match text::pasted(words)? {
-        Read::Nothing(_) if scan.elsewhere => {
-            Ok(Read::Nothing(Some("the HTML holds only a link to a picture elsewhere, which is not fetched".to_owned())))
-        }
-        Read::Nothing(why) => Ok(Read::Nothing(held.or(why))),
-        read => Ok(read),
-    }
+    let Some(made) = rich::rich_words(scan.body, cap, scan.elsewhere)? else { return Err("the HTML is too complex to read".to_owned()) };
+    Ok(made.map(words_read))
 }
 
 /// The text `html` reads as, by the bounded reader of draw.io's labels, held to `cap` bytes of HTML: `None` when it is too complex to read. A paragraph ends
@@ -147,8 +170,8 @@ fn claimed(text: &str) -> Result<Option<Read>, String> {
     scene::read(text)
 }
 
-/// Whether the text of `html` claims a diagram's model or a scene as its start reads: only the first [`DIAGRAM_HEAD_BYTES`] of the HTML are read, so
-/// that HTML too long for its text to be taken costs no more than that to refuse.
+/// Whether the text of `html` claims a diagram's model or a scene as its start reads: only the first
+/// [`DIAGRAM_HEAD_BYTES`] of the HTML are read, so that HTML too long for its text to be taken costs no more than that to refuse.
 fn starts_with_a_drawing(html: &str) -> bool {
     let mut end = html.len().min(DIAGRAM_HEAD_BYTES);
     // A character is never more than four bytes: the loop ends within three steps.

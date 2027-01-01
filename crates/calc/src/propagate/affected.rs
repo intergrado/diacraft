@@ -10,10 +10,14 @@
 
 mod found;
 mod scratch;
+mod spelled;
+mod text_reads;
 
 pub(crate) use found::Found;
+pub(crate) use spelled::{plain_sheet_id, through_members};
 
 use scratch::Scratch;
+use text_reads::{list_measure, shapes_the_words, words_place};
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
@@ -24,10 +28,10 @@ use diacraft_doc::{
 };
 
 use crate::eval::{Env, Evaluator};
-use crate::facts::{PATH_FUNCTIONS, TEXT_MEASURES, TextRead, reach};
+use crate::facts::{PATH_FUNCTIONS, TEXT_MEASURES, reach};
 use crate::propagate::changes::{Changes, SectionFormulas, each_cell, each_formula};
 use crate::propagate::heirs;
-use crate::propagate::index::{Graph, ReaderIndex, walk_ord};
+use crate::propagate::index::{Graph, ReaderIndex, inherited_ord, walk_ord};
 use crate::propagate::pages::{CrossMap, Target};
 use crate::rules::{KEY_BYTES, READING_BYTES};
 
@@ -247,9 +251,11 @@ impl<'i> Affected<'i> {
         if !self.followed.insert(key.clone()) || !ev.steps(1) {
             return;
         }
-        for reader in self.readers_of(ev, &key) {
+        let (readers, held) = self.readers_of(ev, &key);
+        for reader in readers {
             self.add(ev, reader);
         }
+        ev.ctx.release_bytes(held);
     }
 
     /// A shape that is new, or has another master: the formulas it inherits are worked out, and every cell its master holds counts as changed (a
@@ -307,19 +313,20 @@ impl<'i> Affected<'i> {
     }
 
     /// The cells that read the cell `key`: through other sheets, in its own sheet, and in an instance of its sheet's master shape.
-    fn readers_of(&mut self, ev: &mut Evaluator<'_, '_>, key: &Key) -> Vec<Reader> {
+    /// With what the list is charged ([`Graph::readers`]), for the caller to give back when it is done with it.
+    fn readers_of(&mut self, ev: &mut Evaluator<'_, '_>, key: &Key) -> (Vec<Reader>, u64) {
         let mut out: Vec<Reader> = Vec::new();
         let (sheet, place) = key;
         // The readers through other sheets: those the commit's page holds, and, for a cell of another page, the page's own and those of the pages that name it. **A cell of a sheet no page holds**
         // (the document's, a style's, a master's and its shapes') is read by the sheets that name it on every page (`TheDoc!`, `Styles!`, `Masters[..]!`), which the listing says
         // the commit's page's graph answers its own.
-        across_in(self.index.graph_of(self.page), key, &mut out);
+        let mut held = across_in(ev, self.index.graph_of(self.page), key, &mut out);
         let target = Target::of(sheet);
         if let Target::Page(home) = target
             && home != self.page
             && self.reach(ev, home)
         {
-            across_in(self.index.graph_of(home), key, &mut out);
+            held = held.saturating_add(across_in(ev, self.index.graph_of(home), key, &mut out));
             // A page a change has reached is a page that changed: its cells that read what their text does not name are worked out, as those of the commit's page are.
             if self.dynamic_noted.insert(home)
                 && let Some(graph) = self.index.graph_of(home)
@@ -360,7 +367,7 @@ impl<'i> Affected<'i> {
                 out.extend(inherited.get(any).into_iter().flatten().map(|addr| (sheet.clone(), addr.clone())));
             }
         }
-        out
+        (out, held)
     }
 }
 
@@ -400,16 +407,6 @@ fn path_reads(named: &CellAddr) -> Vec<KeyCell> {
         }
         _ => Vec::new(),
     }
-}
-
-/// What `TEXTWIDTH` and `TEXTHEIGHT` read of the sheet that holds the text, and its text does not name: the formats of its runs, its tab stops and
-/// its margins (`functions/measure.rs`).
-fn text_reads() -> Vec<KeyCell> {
-    let mut reads: Vec<KeyCell> = ["Character", "Paragraph", "Tabs"].into_iter().map(|s| any_of(&SectionKey::new(s, None))).collect();
-    reads.extend(
-        ["LeftMargin", "RightMargin", "TopMargin", "BottomMargin", "VerticalAlign", "TextDirection", "DefaultTabStop"].into_iter().map(direct_place),
-    );
-    reads
 }
 
 /// The sheet of the page or master part a shape is on: its scale is read by the text measures.
@@ -482,31 +479,28 @@ pub(crate) fn page_of(sheet: &SheetRef) -> Option<u32> {
 }
 
 /// The readers of the cell `key` in a graph: through a qualified reference, a frame function or a `Connect` row, and the readers of the whole section it is in, and of the frame it is part of.
-fn across_in(graph: Option<&Graph>, key: &Key, out: &mut Vec<Reader>) {
-    let Some(graph) = graph else { return };
+/// → what they are charged ([`Graph::readers`]).
+fn across_in(ev: &mut Evaluator<'_, '_>, graph: Option<&Graph>, key: &Key, out: &mut Vec<Reader>) -> u64 {
+    let Some(graph) = graph else { return 0 };
     let (sheet, place) = key;
-    out.extend(graph.cross.get(key).into_iter().flatten().map(|e| e.reader.clone()));
-    // A function that reads a whole section is listed under the section's wildcard, and reads every cell of it.
-    if let Some(any) = place.0.as_ref().map(any_of) {
-        out.extend(graph.cross.get(&(sheet.clone(), any)).into_iter().flatten().map(|e| e.reader.clone()));
-    }
-    if is_pose_cell(place) {
-        let group = (sheet.clone(), (None, None, CellName::new(POSE_GROUP)));
-        out.extend(graph.cross.get(&group).into_iter().flatten().map(|e| e.reader.clone()));
-    }
+    let held = graph.readers(ev, key, out);
+    also_under(place).fold(held, |held, place| held.saturating_add(graph.readers(ev, &(sheet.clone(), place), out)))
 }
 
 /// [`across_in`] for what the sheets that name a page read of it.
 fn across_map(map: &CrossMap, key: &Key, out: &mut Vec<Reader>) {
     let (sheet, place) = key;
     out.extend(map.cross.get(key).into_iter().flatten().cloned());
-    if let Some(any) = place.0.as_ref().map(any_of) {
-        out.extend(map.cross.get(&(sheet.clone(), any)).into_iter().flatten().cloned());
+    for also in also_under(place) {
+        out.extend(map.cross.get(&(sheet.clone(), also)).into_iter().flatten().cloned());
     }
-    if is_pose_cell(place) {
-        let group = (sheet.clone(), (None, None, CellName::new(POSE_GROUP)));
-        out.extend(map.cross.get(&group).into_iter().flatten().cloned());
-    }
+}
+
+/// The places that the readers of the cell `place` through other sheets are listed under besides its own: the wildcard of its section, which a function that reads the whole section is under, the
+/// frame it is part of, and the words it shapes.
+fn also_under(place: &KeyCell) -> impl Iterator<Item = KeyCell> {
+    let group = if is_pose_cell(place) { Some(direct_place(POSE_GROUP)) } else { shapes_the_words(place).then(words_place) };
+    [place.0.as_ref().map(any_of), group].into_iter().flatten()
 }
 
 /// Whether the place is one of the seven cells that set a shape's frame.
@@ -525,7 +519,6 @@ pub(crate) fn reaches_beyond_own_sheet(ev: &mut Evaluator<'_, '_>, formula: &For
 /// Finds what the formulas of the sheet `sheet` (whose cells are `data`) read beyond the sheet: those it holds, and those it inherits from its master
 /// shape, which `memo` keeps for the master shape for the next instance. What is found is in `found`, each entry in the place a walk of the page
 /// would list it.
-/// The cells of the sections are listed once for each section in `formulas`, however many sheets share it.
 pub(crate) fn classify_sheet(
     ev: &mut Evaluator<'_, '_>,
     sheet: &SheetRef,
@@ -534,6 +527,18 @@ pub(crate) fn classify_sheet(
     formulas: &mut SectionFormulas,
     found: &mut Found,
 ) {
+    classify_held(ev, sheet, data, formulas, found);
+    let SheetRef::Shape(at) = sheet else { return };
+    let Ok(Some(step)) = ev.res.master_step(at) else { return };
+    let env = Env::new(sheet.clone(), Some(Rebind { instance: step.instance, master: step.master }));
+    for (n, (addr, formula)) in master_cross_of(ev, memo, &step.shape).iter().enumerate() {
+        classify(ev, found, sheet, addr, formula, &env, inherited_ord(n));
+    }
+}
+
+/// [`classify_sheet`] for the formulas the sheet holds and those a style gives it, and not those of its master.
+/// The cells of the sections are listed once for each section in `formulas`, however many sheets share it.
+pub(crate) fn classify_held(ev: &mut Evaluator<'_, '_>, sheet: &SheetRef, data: &Sheet, formulas: &mut SectionFormulas, found: &mut Found) {
     let own = Env::new(sheet.clone(), None);
     let mut ordinal = 0_u32;
     each_formula(data, formulas, |addr, formula| {
@@ -548,21 +553,10 @@ pub(crate) fn classify_sheet(
         classify(ev, found, sheet, &addr, &formula, &own, walk_ord(ordinal));
         ordinal = ordinal.saturating_add(1);
     }
-    let SheetRef::Shape(at) = sheet else { return };
-    let Ok(Some(step)) = ev.res.master_step(at) else { return };
-    let inherited = master_cross_of(ev, memo, &step.shape);
-    if inherited.is_empty() {
-        return;
-    }
-    let env = Env::new(sheet.clone(), Some(Rebind { instance: step.instance, master: step.master }));
-    for (addr, formula) in inherited.iter() {
-        classify(ev, found, sheet, addr, formula, &env, walk_ord(ordinal));
-        ordinal = ordinal.saturating_add(1);
-    }
 }
 
 /// The formulas a master shape holds that read other sheets (or what their text does not name): found once for the shape.
-fn master_cross_of(ev: &mut Evaluator<'_, '_>, memo: &mut MasterCross, shape: &ShapeRef) -> Arc<Formulas> {
+pub(crate) fn master_cross_of(ev: &mut Evaluator<'_, '_>, memo: &mut MasterCross, shape: &ShapeRef) -> Arc<Formulas> {
     let sheet = SheetRef::Shape(shape.clone());
     if let Some(known) = memo.get(&sheet) {
         return Arc::clone(known);
@@ -582,34 +576,16 @@ fn master_cross_of(ev: &mut Evaluator<'_, '_>, memo: &mut MasterCross, shape: &S
     list
 }
 
-/// The `ID` a reference names when it is a plain `Sheet.<id>` of the part its formula is in (`Sheet.12!Width`, no other qualifier, not found on a master): the one
-/// spelling whose answer a shape taken out from the page decides by its `ID` alone. `None` for any other.
-pub(crate) fn plain_sheet_id(r: &diacraft_formula::CellRef, env: &Env) -> Option<u32> {
-    if env.rebind.is_some() {
-        return None;
-    }
-    let [diacraft_formula::Qualifier::Path(segments)] = r.qualifiers.as_slice() else { return None };
-    let [word, id] = segments.as_slice() else { return None };
-    if !word.name.eq_ignore_ascii_case("Sheet") || word.index.is_some() || id.index.is_some() {
-        return None;
-    }
-    id.name.parse().ok()
-}
-
-/// Whether a reference is a plain `Sheet.<id>` in a formula found on a master and read for an instance: it names the instance or a member of it,
-/// found through the instance's own members (`Resolver::rebind`) and never through the page, so **a shape added to the page is not what it names** (one
-/// that finds no member goes on finding none, whatever the page gains).
-pub(crate) fn through_members(r: &diacraft_formula::CellRef, env: &Env) -> bool {
-    if env.rebind.is_none() {
-        return false;
-    }
-    let [diacraft_formula::Qualifier::Path(segments)] = r.qualifiers.as_slice() else { return false };
-    let [word, id] = segments.as_slice() else { return false };
-    word.index.is_none() && id.index.is_none() && word.name.eq_ignore_ascii_case("Sheet")
-}
-
 /// Records what the formula of the cell `addr` of `sheet` reads beyond the sheet's own cells, if anything: the `ord`-th formula of the sheet.
-fn classify(ev: &mut Evaluator<'_, '_>, found: &mut Found, sheet: &SheetRef, addr: &CellAddr, formula: &Arc<Formula>, env: &Env, ord: u64) {
+pub(crate) fn classify(
+    ev: &mut Evaluator<'_, '_>,
+    found: &mut Found,
+    sheet: &SheetRef,
+    addr: &CellAddr,
+    formula: &Arc<Formula>,
+    env: &Env,
+    ord: u64,
+) {
     // Most formulas name nothing but cells of their own sheet: they are told by a walk that allocates nothing, and their references are not listed.
     if !reaches_beyond_own_sheet(ev, formula) {
         return;
@@ -656,29 +632,8 @@ fn classify(ev: &mut Evaluator<'_, '_>, found: &mut Found, sheet: &SheetRef, add
         }
     }
     // A text measure reads the formats, tab stops and margins of the sheet that holds the text, and the scale of the page or master it is on.
-    if calls_any(&facts.functions, &TEXT_MEASURES) {
-        for read in &facts.text_reads {
-            let holder = match read {
-                TextRead::Own => Some(sheet.clone()),
-                TextRead::Of(r) => ev.locate(r, env).ok().map(|(s, _)| s),
-            };
-            let Some(holder) = holder else { continue };
-            let scale_sheet = part_sheet(&holder);
-            for place in text_reads() {
-                if !ev.steps(1) || !found.charge(ev, READING_BYTES) {
-                    return;
-                }
-                found.cross.push(((holder.clone(), place), reader.clone(), ord));
-            }
-            if let Some(page) = scale_sheet {
-                for name in ["PageScale", "DrawingScale"] {
-                    if !found.charge(ev, READING_BYTES) {
-                        return;
-                    }
-                    found.cross.push(((page.clone(), direct_place(name)), reader.clone(), ord));
-                }
-            }
-        }
+    if calls_any(&facts.functions, &TEXT_MEASURES) && !list_measure(ev, found, &facts, env, &reader, ord) {
+        return;
     }
     for frame in &frames {
         for key in pose_keys(frame).into_iter().filter(|key| posed.insert(key.clone())) {

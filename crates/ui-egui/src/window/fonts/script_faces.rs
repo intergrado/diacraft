@@ -1,11 +1,10 @@
 //! Faces for the scripts the interface fonts may lack: Arabic and Hebrew.
 //!
-//! Hack, Ubuntu Light and most open sans families the window prefers (`UI_FAMILIES`) have neither, and egui lays out what a person types in its
-//! own faces, so without one a text box shows a box for each letter; the drawing is not affected, since the renderer picks its own faces. For
-//! each script this adds one face behind the proportional faces, from the database the interface family comes from: the face the drawing falls
-//! back on ([`FontDb::covering`]) when egui may take it, else the first of a short list of open families. A face passes the interface faces'
-//! checks (`safe_interface_outlines`) and its bytes are capped before they are copied; a script no admitted face has is left out. It runs where
-//! `font_definitions_with` runs, on the interface fonts' worker, never on the window's thread.
+//! Hack, Ubuntu Light and most of `UI_FAMILIES` have neither, and egui lays out what a person types into a box in its own faces, so without one each
+//! letter is a box (a shape's text box draws its letters as the drawing does). Each script gets one face behind the proportional faces: the face of
+//! the machine that the drawing falls back on ([`FontDb::covering`]), else the first of a short list of open families, each held to the interface
+//! faces' checks. A script no face of the machine serves takes the DejaVu Sans every build carries, as in a browser. It runs with
+//! `font_definitions_with`: on the interface fonts' worker on the desktop, on the first frame in a browser.
 
 use diacraft_fonts::{Face, FontDb, FontStyle, MatchKind};
 use egui::{FontDefinitions, FontFamily};
@@ -34,46 +33,21 @@ struct Script {
     families: &'static [&'static str],
 }
 
-/// Whether egui may take `face` for text in `script`: upright, of ordinary weight, with the script's letters, and passing the checks of the interface faces.
-fn admitted(face: &Face, script: &Script) -> bool {
-    !face.is_null()
-        && !face.is_broken()
-        && !face.is_italic()
-        && (300..=600).contains(&face.weight())
-        && face.data().len() <= MAX_UI_FACE_BYTES
-        && script.letters.iter().all(|&letter| face.glyph_for(letter) != 0)
-        && LOGOS.iter().all(|&logo| face.glyph_for(logo) == 0)
-        // The DejaVu Sans every build carries is for a drawing's words, not the interface's (`diacraft_fonts::is_carried_dejavu_sans`).
-        && !diacraft_fonts::is_carried_dejavu_sans(face)
-        && safe_interface_outlines(face)
-}
-
-/// The face for `script` from `db`: the one the drawing falls back on if egui may take it, else the first of the open families that has the letters and may be taken.
-fn face_for(db: &FontDb, script: &Script) -> Option<Face> {
-    if let Some(face) = db.covering(script.letters).filter(|face| admitted(face, script)) {
-        return Some(face);
-    }
-    script.families.iter().find_map(|family| {
-        // Names a drawing might use for another family are not asked for: a name that is not on the machine gets a stand-in, which is never taken.
-        if !db.has_family(family) {
-            return None;
-        }
-        let resolved = db.resolve(family, FontStyle { bold: false, italic: false });
-        (resolved.kind == MatchKind::Named && resolved.face.family().eq_ignore_ascii_case(family) && admitted(&resolved.face, script))
-            .then_some(resolved.face)
-    })
-}
-
-/// Puts a face for each script of [`SCRIPTS`] behind the proportional faces and the strong ones, where `db` has one egui may take. A face that has both scripts is
-/// copied once.
+/// Puts a face for each script of [`SCRIPTS`] behind the proportional faces and the strong ones: the machine's first, then the carried one for a
+/// script that none of them serves. A face that has both scripts is copied once.
 pub(super) fn add_script_faces(db: &FontDb, definitions: &mut FontDefinitions) {
     let mut added: Vec<Face> = Vec::new();
+    add_missing(&mut added, definitions, |script| face_for(db, script));
+    add_missing(&mut added, definitions, |script| carried(db, script));
+}
+
+/// For each script that no face of `added` serves, adds the face `find` gives for it.
+fn add_missing(added: &mut Vec<Face>, definitions: &mut FontDefinitions, find: impl Fn(&Script) -> Option<Face>) {
     for script in &SCRIPTS {
-        // A face already added that has the script's letters serves it too.
-        if added.iter().any(|face| script.letters.iter().all(|&letter| face.glyph_for(letter) != 0)) {
+        if added.iter().any(|face| has_letters(face, script)) {
             continue;
         }
-        let Some(face) = face_for(db, script) else { continue };
+        let Some(face) = find(script) else { continue };
         let name = format!("{}-Script-{}", script.name, face.family());
         insert_face(definitions, &name, &face);
         for family in [FontFamily::Proportional, strong_family()] {
@@ -82,3 +56,51 @@ pub(super) fn add_script_faces(db: &FontDb, definitions: &mut FontDefinitions) {
         added.push(face);
     }
 }
+
+/// The face of the machine for `script` in `db`: the one the drawing falls back on if egui may take it, else the first of the open families that may be taken.
+fn face_for(db: &FontDb, script: &Script) -> Option<Face> {
+    if let Some(face) = db.covering(script.letters).filter(|face| admitted(face, script)) {
+        return Some(face);
+    }
+    script.families.iter().find_map(|family| named(db, family).filter(|face| admitted(face, script)))
+}
+
+/// The DejaVu Sans Regular every build carries, where `db` answers its name with it: the face the drawing shows the words in, so a box takes it too.
+/// Its outlines are not walked, so that a browser does no work for them on its first frame: it is the file the program is built with, and a test walks it.
+fn carried(db: &FontDb, script: &Script) -> Option<Face> {
+    named(db, "DejaVu Sans").filter(|face| diacraft_fonts::is_carried_dejavu_sans(face) && has_letters(face, script))
+}
+
+/// The face `db` answers `family` with, regular and upright, when it is that family's own. A name `db` lacks is not asked for: it would get a stand-in.
+fn named(db: &FontDb, family: &str) -> Option<Face> {
+    if !db.has_family(family) {
+        return None;
+    }
+    let resolved = db.resolve(family, FontStyle { bold: false, italic: false });
+    (resolved.kind == MatchKind::Named && resolved.face.family().eq_ignore_ascii_case(family)).then_some(resolved.face)
+}
+
+/// Whether egui may take `face` of the machine for text in `script`: not the DejaVu Sans the program carries ([`carried`] takes that last), and [`fits`].
+fn admitted(face: &Face, script: &Script) -> bool {
+    !diacraft_fonts::is_carried_dejavu_sans(face) && fits(face, script)
+}
+
+/// The checks a face egui takes for text in `script` passes: upright, of ordinary weight, with the script's letters, and passing the checks of the interface faces.
+fn fits(face: &Face, script: &Script) -> bool {
+    !face.is_null()
+        && !face.is_broken()
+        && !face.is_italic()
+        && (300..=600).contains(&face.weight())
+        && face.data().len() <= MAX_UI_FACE_BYTES
+        && has_letters(face, script)
+        && LOGOS.iter().all(|&logo| face.glyph_for(logo) == 0)
+        && safe_interface_outlines(face)
+}
+
+fn has_letters(face: &Face, script: &Script) -> bool {
+    script.letters.iter().all(|&letter| face.glyph_for(letter) != 0)
+}
+
+#[cfg(test)]
+#[path = "../../../../../unit-tests/crates/ui-egui/src/window/fonts/script_faces/tests.rs"]
+mod tests;

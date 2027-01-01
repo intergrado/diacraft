@@ -99,9 +99,17 @@ impl Item {
         if self.use_default_position { default } else { self.position }
     }
 
-    /// An item whose own position equals the default takes the default, and the position of an item that uses it is the default.
+    /// An item whose own position equals the default takes the default. Edit Item and Edit Data Graphic apply it; a Position choice does not.
     pub(super) fn follow_default(&mut self, default: Position) {
-        if self.kind == ItemType::ColorByValue || self.position == default {
+        if self.position == default {
+            self.use_default_position = true;
+        }
+        self.sync_default(default);
+    }
+
+    /// The position of an item that uses the default is the default, and a Color by Value item, which has none of its own, always uses it.
+    pub(super) fn sync_default(&mut self, default: Position) {
+        if self.kind == ItemType::ColorByValue {
             self.use_default_position = true;
         }
         if self.use_default_position {

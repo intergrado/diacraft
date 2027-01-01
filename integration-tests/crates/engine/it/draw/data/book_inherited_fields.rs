@@ -8,7 +8,7 @@
 
 use std::sync::Arc;
 
-use diacraft_doc::{Cell, CellAddr, Document, Owner, Resolver, RowKey, SectionKey, TextPart, Value};
+use diacraft_doc::{Cell, CellAddr, Document, Owner, RowKey, SectionKey, TextPart, Value};
 use diacraft_engine::Session;
 use diacraft_engine::draw::{shown_parts_with, shown_text_view, text_view};
 use diacraft_testkit::build::{DocBuilder, MasterBuilder, PageBuilder, ShapeBuilder};
@@ -16,6 +16,7 @@ use serde_json::{Value as Json, json};
 
 use crate::stencil::store::stencil_open::Dir;
 use crate::{blank_session, check_session, run};
+use diacraft_engine::draw::worked::Worked;
 
 const TAG: u32 = 1;
 const KEY: u32 = 2;
@@ -219,8 +220,8 @@ fn sorted(texts: &[&str]) -> Vec<String> {
 fn shown(s: &Session, id: u32) -> String {
     let d = doc(s);
     let at = d.find_shape(Owner::Page(1), id).unwrap();
-    let res = Resolver::new(d);
-    shown_parts_with(&res, &at)
+    let worked = Worked::new(d);
+    shown_parts_with(&worked, &at)
         .iter()
         .filter_map(|part| match part {
             TextPart::Chars(c) => Some(c.to_string()),

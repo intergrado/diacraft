@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use diacraft_engine::build_info::BuildInfo;
 use diacraft_ui_egui::{Asset, AssetHost, Bytes, DiacraftApp, Fetch, UrlOpener};
+use egui::accesskit::Role;
 use egui::os::OperatingSystem;
 use egui::{Context, Key, Modifiers, OutputCommand, Rect};
 use egui_kittest::kittest::Queryable;
@@ -19,7 +20,7 @@ const SIZE: [f32; 2] = [1280.0, 900.0];
 
 /// A host of the browser version's assets: it answers what the test put in it for the help file, and counts what the window asked and let go of.
 #[derive(Default)]
-struct Fake {
+pub(crate) struct Fake {
     help: Mutex<Option<Fetch>>,
     wanted: Mutex<usize>,
     released: Mutex<usize>,
@@ -28,7 +29,7 @@ struct Fake {
 type Log = Arc<Mutex<Vec<String>>>;
 
 impl Fake {
-    fn serving(fetch: Fetch) -> Arc<Fake> {
+    pub(crate) fn serving(fetch: Fetch) -> Arc<Fake> {
         let fake = Fake::default();
         *fake.help.lock().unwrap() = Some(fetch);
         Arc::new(fake)
@@ -67,30 +68,30 @@ impl AssetHost for Fake {
 
 // ------------------------------------------------------------------------------------------------ helpers
 
-fn help(w: &Window) -> Value {
+pub(crate) fn help(w: &Window) -> Value {
     w.state().window_state()["help"].clone()
 }
 
-fn drawn(w: &Window, name: &str) -> bool {
+pub(crate) fn drawn(w: &Window, name: &str) -> bool {
     w.state().element(name).is_some()
 }
 
-fn rect_of(w: &Window, name: &str) -> Rect {
+pub(crate) fn rect_of(w: &Window, name: &str) -> Rect {
     w.state().element(name).unwrap_or_else(|| panic!("{name} is not drawn")).rect
 }
 
-fn click_on(w: &mut Window, name: &str) {
+pub(crate) fn click_on(w: &mut Window, name: &str) {
     let at = rect_of(w, name).center();
     click(w, at);
     w.rest();
 }
 
-fn open(w: &mut Window, params: Value) {
+pub(crate) fn open(w: &mut Window, params: Value) {
     run_command(w, "window.help", params);
     w.rest();
 }
 
-fn revision(w: &Window) -> u64 {
+pub(crate) fn revision(w: &Window) -> u64 {
     w.state().session().revision()
 }
 
@@ -117,22 +118,22 @@ fn is_help(asset: Asset) -> bool {
 }
 
 /// A topic of a test's own, with `header` lines after the id and the title.
-fn topic(id: &str, title: &str, header: &str, body: &str) -> (String, String) {
+pub(crate) fn topic(id: &str, title: &str, header: &str, body: &str) -> (String, String) {
     let site = if header.contains("site:") { "" } else { "site: no\n" };
     (id.to_owned(), format!("---\nid: {id}\ntitle: {title}\nsummary: About {id}.\nkeywords: {id}\n{site}{header}---\n{body}"))
 }
 
-fn packed(topics: &[(String, String)]) -> Fetch {
+pub(crate) fn packed(topics: &[(String, String)]) -> Fetch {
     let listed: Vec<(&str, &str)> = topics.iter().map(|(id, text)| (id.as_str(), text.as_str())).collect();
     Fetch::Ready(Bytes::Shared(Arc::from(diacraft_help::catalog::pack(&listed).into_bytes())))
 }
 
-fn home() -> (String, String) {
+pub(crate) fn home() -> (String, String) {
     topic("home", "Test help", "unlisted: yes\n", "The test home.\n")
 }
 
 /// A window whose help is what the host serves.
-fn served(fake: &Arc<Fake>, build: impl FnOnce(DiacraftApp) -> DiacraftApp) -> Window {
+pub(crate) fn served(fake: &Arc<Fake>, build: impl FnOnce(DiacraftApp) -> DiacraftApp) -> Window {
     let host: Arc<dyn AssetHost> = fake.clone();
     edit_window_with(SIZE, |app| build(app.with_asset_host(host)))
 }
@@ -329,6 +330,8 @@ fn every_topic_of_the_help_tree_and_the_two_the_program_makes_open_and_are_drawn
     open(&mut w, json!({}));
     let mut ids: Vec<String> = diacraft_help::embedded().ids().into_iter().map(str::to_owned).collect();
     ids.extend(diacraft_help::host::GENERATED_TOPICS.iter().map(|s| (*s).to_owned()));
+    // The topics of the stencils draw hundreds of shapes each: the list of all names and one of them stand for them (`help_stencils.rs` holds what they show).
+    ids.retain(|id| !id.starts_with("stencils-") || id == "stencils-all" || id == "stencils-general");
     assert!(ids.len() > 20, "the tree is there: {}", ids.len());
     for id in &ids {
         open(&mut w, json!({"topic": id}));
@@ -421,6 +424,52 @@ fn a_link_to_a_control_says_its_label_and_key_and_a_click_shows_it_without_runni
     w.advance(Duration::from_millis(200));
     w.rest();
     assert!(!drawn(&w, "help.outline"), "gone after two");
+}
+
+/// The link of the topic Copy and paste to a row of the shape's right-click menu reads as the row's name, and a click says where it is and runs nothing.
+#[test]
+fn a_link_of_copy_and_paste_to_a_menu_row_says_where_it_is_and_runs_nothing() {
+    let mut w = edit_window(SIZE);
+    drag_tile_to(&mut w, "Rectangle", 4.0, 5.0);
+    open(&mut w, json!({"topic": "copy-and-paste", "anchor": "diagram-text"}));
+    w.get_by_role_and_label(Role::Link, "Copy as draw.io Diagram").scroll_to_me();
+    w.rest();
+    let before = (revision(&w), w.state().selection().to_vec(), w.state().window_state()["tab"].clone());
+    w.get_by_role_and_label(Role::Link, "Copy as draw.io Diagram").click();
+    w.rest();
+    assert_eq!(w.state().notice(), Some("Copy as draw.io Diagram is on the right-click menu of a shape."));
+    assert!(copied(&w).is_empty(), "nothing was copied");
+    assert!(!drawn(&w, "help.outline"), "no tab is opened and nothing is outlined");
+    assert_eq!((revision(&w), w.state().selection().to_vec(), w.state().window_state()["tab"].clone()), before);
+}
+
+/// For the right-click menus: the label and the key are the row's own, a click names the menu it is on, and a control on a tab stays the tab's.
+#[test]
+fn a_link_to_a_row_of_a_menu_says_its_key_and_names_the_menu() {
+    let body = "[a](ctl:CanvasCut)\n\n[b](ctl:CanvasShowGrid)\n\n[c](ctl:RibbonCustomize)\n\n[d](ctl:TextFont)\n\n[e](ctl:ObjectBringToFront)\n";
+    let fake = Fake::serving(packed(&[home(), topic("ctl", "Controls", "", body)]));
+    let mut w = served(&fake, |app| app);
+    open(&mut w, json!({"topic": "ctl"}));
+    let tab = w.state().window_state()["tab"].clone();
+    let before = revision(&w);
+    for (link, said) in [
+        ("Cut (Ctrl+X)", "Cut is on the right-click menu of a shape."),
+        ("Show Grid", "Show Grid is on the right-click menu of an empty part of the page."),
+        ("Customize the Ribbon...", "Customize the Ribbon... is on the right-click menu of the ribbon."),
+        ("Font... (F11)", "Font... is on the right-click menu of open text."),
+    ] {
+        w.get_by_role_and_label(Role::Link, link).click();
+        w.rest();
+        assert_eq!(w.state().notice(), Some(said), "{link}");
+        assert!(!drawn(&w, "help.outline"), "{link}: nothing is outlined");
+        assert_eq!(w.state().window_state()["tab"], tab, "{link}: no tab is opened");
+    }
+    assert_eq!(revision(&w), before);
+    assert!(w.state().window_state()["options"].is_null(), "no dialog is opened");
+    // A row that is on a tab too is the tab's.
+    w.get_by_role_and_label(Role::Link, "Bring to Front (Ctrl+Shift+F)").click();
+    w.rest();
+    assert_eq!(w.state().window_state()["tab"], "Home", "the tab of the control opened");
 }
 
 #[test]

@@ -21,7 +21,7 @@ fn id_of(v: &Value) -> u32 {
 }
 
 /// What a shape holds itself in a cell: the formula's text, the value and the unit.
-fn local(s: &Session, id: u32, name: &str) -> (Option<String>, Option<f64>, Option<String>) {
+pub(super) fn local(s: &Session, id: u32, name: &str) -> (Option<String>, Option<f64>, Option<String>) {
     let doc = s.document().unwrap();
     let at = doc.find_shape(Owner::Page(1), id).unwrap();
     let shape = doc.shape(&at).unwrap();
@@ -31,12 +31,12 @@ fn local(s: &Session, id: u32, name: &str) -> (Option<String>, Option<f64>, Opti
     }
 }
 
-fn formula(s: &Session, id: u32, name: &str) -> Option<String> {
+pub(super) fn formula(s: &Session, id: u32, name: &str) -> Option<String> {
     local(s, id, name).0
 }
 
 /// The value of a cell, found by inheritance.
-fn value(s: &Session, id: u32, name: &str) -> f64 {
+pub(super) fn value(s: &Session, id: u32, name: &str) -> f64 {
     let doc = s.document().unwrap();
     let sheet = SheetRef::Shape(doc.find_shape(Owner::Page(1), id).unwrap());
     Resolver::new(doc).resolve(&sheet, &CellAddr::direct(name)).and_then(|f| f.value.cell?.value.as_ref()?.number()).unwrap_or(0.0)
@@ -47,7 +47,7 @@ fn near(a: f64, b: f64) -> bool {
 }
 
 /// The `Connect` rows of page 1 from shape `id`: `(FromCell, FromPart, ToSheet, ToCell, ToPart)`.
-fn rows_from(s: &Session, id: u32) -> Vec<(String, u32, u32, String, u32)> {
+pub(super) fn rows_from(s: &Session, id: u32) -> Vec<(String, u32, u32, String, u32)> {
     let doc = s.document().unwrap();
     doc.page(1)
         .unwrap()
@@ -67,7 +67,7 @@ fn rows_from(s: &Session, id: u32) -> Vec<(String, u32, u32, String, u32)> {
 }
 
 /// A session where only guides pull (no grid, ruler or dynamic grid).
-fn guides_only() -> Session {
+pub(super) fn guides_only() -> Session {
     let mut s = blank_session();
     run(&mut s, "snap.set", json!({"grid": false, "ruler": false, "dynamic_grid": false}));
     s
@@ -78,17 +78,17 @@ fn box_at(s: &mut Session, x: f64, y: f64) -> u32 {
     sized_box(s, (x, y), (2.0, 1.0))
 }
 
-fn sized_box(s: &mut Session, (x, y): (f64, f64), (w, h): (f64, f64)) -> u32 {
+pub(super) fn sized_box(s: &mut Session, (x, y): (f64, f64), (w, h): (f64, f64)) -> u32 {
     let id = id_of(&run(s, "shape.drop", json!({"master": "legacy.rectangle", "page": 1, "x": x, "y": y})));
     run(s, "shape.resize", json!({"id": id, "x": x - w / 2.0, "y": y - h / 2.0, "width": w, "height": h}));
     id
 }
 
-fn guide(s: &mut Session, orientation: &str, at: f64) -> u32 {
+pub(super) fn guide(s: &mut Session, orientation: &str, at: f64) -> u32 {
     id_of(&run(s, "guide.add", json!({"page": 1, "orientation": orientation, "at": at})))
 }
 
-fn single(func: &str, g: u32, place: (&str, &str)) -> String {
+pub(super) fn single(func: &str, g: u32, place: (&str, &str)) -> String {
     format!("{func}(Sheet.{g}!PinX,Sheet.{g}!PinY,Sheet.{g}!Angle,{} DL,{} DL,Sheet.{g}!Angle+90 deg)", place.0, place.1)
 }
 
@@ -97,7 +97,7 @@ fn crossing(func: &str, a: u32, b: u32) -> String {
 }
 
 /// The four cells that hold no guide are `_MARKER(1)` with `V` 1 and no `U`.
-fn assert_markers(s: &Session, id: u32, guide_cells: &[&str]) {
+pub(super) fn assert_markers(s: &Session, id: u32, guide_cells: &[&str]) {
     for name in SIX.iter().filter(|n| !guide_cells.contains(n)) {
         assert_eq!(local(s, id, name), (Some("_MARKER(1)".to_owned()), Some(1.0), None), "{name}");
     }
@@ -226,8 +226,8 @@ fn a_turned_guide_carries_its_shape_to_the_foot_of_the_square_line() {
     run(&mut s, "shape.rotate", json!({"ids": [g], "angle": 45.0}));
     assert!(near(value(&s, id, "AlignCenter"), 1.0) && near(value(&s, id, "AlignMiddle"), 1.0), "{}", value(&s, id, "AlignCenter"));
     assert!(near(value(&s, id, "PinX"), 1.0) && near(value(&s, id, "PinY"), 1.0));
-    // The guide is now at an angle: it is not a snap target and not listed, and the glue stays.
-    assert_eq!(run(&mut s, "guide.list", json!({}))["left_out"], json!(1));
+    // The guide is now at an angle: it is listed as one that is turned, and the glue stays.
+    assert_eq!(run(&mut s, "guide.list", json!({}))["guides"][0]["orientation"], json!("rotated"));
     assert_eq!(rows_from(&s, id).len(), 1);
 }
 
@@ -267,7 +267,7 @@ fn a_shape_whose_pin_is_not_in_its_middle_stays_where_it_is_when_held() {
     let mut s = guides_only();
     let g = guide(&mut s, "vertical", 3.0);
     let id = box_at(&mut s, 6.0, 4.0);
-    run(&mut s, "shape.pin", json!({"ids": [id], "at": "bottom-left"}));
+    run(&mut s, "shape.pin", json!({"ids": [id], "at": "bottom-left", "shape_stays": true}));
     assert!(near(value(&s, id, "PinX"), 5.0) && near(value(&s, id, "PinY"), 3.5));
     let out = run(&mut s, "shape.move", json!({"ids": [id], "dx": -1.97, "dy": 0.0, "snap": true}));
     assert_eq!(out["snap"]["held"], json!([id]), "{out}");
@@ -292,23 +292,12 @@ fn several_shapes_moved_together_are_held_where_their_own_edge_is_on_the_guide()
 }
 
 #[test]
-fn what_is_not_held_turned_shapes_lines_guides_and_glue_turned_off() {
+fn what_is_not_held_lines_guides_and_glue_turned_off() {
     let mut s = guides_only();
     let g = guide(&mut s, "vertical", 3.0);
-    // A turned box is pulled by its box and not held (the forms have no turn). Pulled by its middle, which is the middle of its own frame too,
-    // so that only the turn keeps it from being held.
-    let turned = box_at(&mut s, 6.0, 2.0);
-    run(&mut s, "shape.rotate", json!({"ids": [turned], "angle": 30.0}));
-    let out = run(&mut s, "shape.move", json!({"ids": [turned], "dx": -2.96, "dy": 0.0, "snap": true}));
-    assert_eq!(out["snap"]["holds"][0]["anchor"], json!("middle"), "{out}");
-    assert!(near(value(&s, turned, "PinX"), 3.0), "pulled onto the guide by its middle");
-    assert_eq!(out["snap"]["held"], json!([]), "{out}");
-    assert!(rows_from(&s, turned).is_empty());
-    // A connector's end is not written to a guide (read and kept, never written).
-    let c = run(&mut s, "connector.add", json!({"from": {"x": 3.03, "y": 7.0}, "to": {"x": 5.0, "y": 7.0}, "snap": true}));
+    // A line moved with its box's edge on the guide is not held by that edge: its pin follows its ends.
+    let c = run(&mut s, "connector.add", json!({"from": {"x": 3.0, "y": 7.0}, "to": {"x": 5.0, "y": 7.0}}));
     let line = id_of(&c);
-    assert!(rows_from(&s, line).is_empty() && formula(&s, line, "BeginX").is_none(), "{c}");
-    // Nor is a line moved with its box's edge on the guide: its pin follows its ends.
     let out = run(&mut s, "shape.move", json!({"ids": [line], "dx": 0.0, "dy": 0.5, "snap": true}));
     assert_eq!(out["snap"]["holds"][0]["guide"], json!(g), "pulled: {out}");
     assert_eq!(out["snap"]["held"], json!([]), "{out}");
@@ -963,19 +952,20 @@ fn a_page_that_grows_on_the_left_keeps_every_hold_and_an_unrelated_edit_keeps_th
 }
 
 #[test]
-fn a_held_shape_turned_or_flipped_is_released_and_one_turned_a_half_turn_is_not() {
-    // The forms place an unturned box; a shape turned by a half turn keeps its box where the forms put it, and stays held.
+fn a_turn_takes_the_row_of_a_held_shape_and_leaves_its_cells_and_a_flip_about_its_middle_leaves_both() {
+    // A shape that was not turned when it was held follows its guide on with no row.
+    for angle in [180.0, 30.0] {
+        let (mut s, g, id) = held_by_its_left_edge();
+        run(&mut s, "shape.rotate", json!({"ids": [id], "angle": angle}));
+        assert!(rows_from(&s, id).is_empty() && formula(&s, id, "AlignLeft").is_some(), "{angle}");
+        run(&mut s, "guide.move", json!({"id": g, "at": 3.5}));
+        assert!(near(value(&s, id, "PinX"), 4.5), "{angle}");
+    }
     let (mut s, g, id) = held_by_its_left_edge();
-    run(&mut s, "shape.rotate", json!({"ids": [id], "angle": 180.0}));
-    assert_eq!(rows_from(&s, id).len(), 1, "a half turn");
+    run(&mut s, "shape.flip", json!({"ids": [id], "axis": "horizontal"}));
+    assert_eq!(rows_from(&s, id).len(), 1, "flipped");
     run(&mut s, "guide.move", json!({"id": g, "at": 3.5}));
     assert!(near(value(&s, id, "PinX"), 4.5));
-    run(&mut s, "shape.rotate", json!({"ids": [id], "angle": 30.0}));
-    assert!(rows_from(&s, id).is_empty(), "turned");
-    assert_eq!(formula(&s, id, "AlignLeft"), None);
-    let (mut s, _, id) = held_by_its_left_edge();
-    run(&mut s, "shape.flip", json!({"ids": [id], "axis": "horizontal"}));
-    assert!(rows_from(&s, id).is_empty(), "flipped");
     assert_eq!(check_session(&s), Ok(()));
 }
 
@@ -1104,21 +1094,19 @@ fn a_crossing_written_on_one_axis_is_released_whole_and_one_written_back_on_both
 }
 
 #[test]
-fn a_half_turned_shape_whose_pin_is_off_its_middle_is_released() {
-    // Held by its left edge, its pin moved to its bottom-left corner (the left edge stays on the guide: the hold is
-    // written again), then turned a half turn about that pin: its box is now x 1 to 3, its right edge on the guide, which `AlignLeft` and `FromPart` 1
-    // would not say. It is released, and stays where the turn put it.
+fn a_shape_turned_about_a_pin_off_its_middle_stands_where_the_turn_puts_it_and_follows_its_guide() {
+    // Held by its left edge, its pin moved to its bottom-left corner (the left edge stays on the guide: the hold is written again), then turned a half turn about that pin: its box is now
+    // x 1 to 3, its right edge on the guide. The row goes, and the pin's formula keeps the pin on the guide.
     let (mut s, g, id) = held_by_its_left_edge();
-    run(&mut s, "shape.pin", json!({"ids": [id], "at": "bottom-left"}));
+    run(&mut s, "shape.pin", json!({"ids": [id], "at": "bottom-left", "shape_stays": true}));
     assert_eq!(rows_from(&s, id).len(), 1, "re-pinned on its line, still held");
     assert!(near(value(&s, id, "PinX"), 3.0));
     run(&mut s, "shape.rotate", json!({"ids": [id], "angle": 180.0}));
-    assert!(rows_from(&s, id).is_empty());
-    assert_eq!(formula(&s, id, "AlignLeft"), None);
-    let corners = diacraft_engine::draw::shape_corners(s.document().unwrap(), 1, id).unwrap();
+    assert!(rows_from(&s, id).is_empty() && formula(&s, id, "AlignLeft").is_some());
+    let left = |s: &Session| diacraft_engine::snap::box_of(s.document().unwrap(), 1, &[id]).unwrap().x0;
+    assert!(near(left(&s), 1.0), "{}", left(&s));
     run(&mut s, "guide.move", json!({"id": g, "at": 2.0}));
-    let after = diacraft_engine::draw::shape_corners(s.document().unwrap(), 1, id).unwrap();
-    assert!(corners.iter().zip(after.iter()).all(|(p, q)| near_p(*p, *q)), "the guide carries it no more");
+    assert!(near(left(&s), 0.0) && near(value(&s, id, "PinX"), 2.0), "{}", left(&s));
     assert_eq!(check_session(&s), Ok(()));
 }
 
@@ -1148,22 +1136,6 @@ fn deleting_a_guide_freezes_every_alignment_cell_that_names_it_whatever_its_form
     assert_eq!(local(&s, 2, "AlignLeft"), (None, Some(3.0), None));
     assert!(near(value(&s, 1, "PinX"), 4.0) && near(value(&s, 2, "PinX"), 4.0));
     assert!(rows_from(&s, 1).is_empty());
-    assert_eq!(check_session(&s), Ok(()));
-}
-
-#[test]
-fn a_half_turned_shape_pinned_in_the_middle_of_its_width_only_is_released() {
-    // The pin has to be in the middle both ways for a half turn to keep the hold. Pinned at its bottom centre, the box half turned keeps its left
-    // edge at x 3 but turns about a point that is not its middle, so it is released all the same.
-    let (mut s, g, id) = held_by_its_left_edge();
-    run(&mut s, "shape.pin", json!({"ids": [id], "at": "bottom-center"}));
-    assert_eq!(rows_from(&s, id).len(), 1, "re-pinned in the middle of its width, still held");
-    run(&mut s, "shape.rotate", json!({"ids": [id], "angle": 180.0}));
-    assert!(rows_from(&s, id).is_empty());
-    assert_eq!(formula(&s, id, "AlignLeft"), None);
-    let pin = (value(&s, id, "PinX"), value(&s, id, "PinY"));
-    run(&mut s, "guide.move", json!({"id": g, "at": 2.0}));
-    assert!(near_p(pin, (value(&s, id, "PinX"), value(&s, id, "PinY"))), "the guide carries it no more");
     assert_eq!(check_session(&s), Ok(()));
 }
 

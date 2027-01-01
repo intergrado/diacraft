@@ -616,7 +616,7 @@ fn odf_data_of_the_document_that_is_not_written_yet_is_said_in_a_note() {
     // The layer and the common style are written: what is said is the piece of the containers the part made has no place for.
     assert_eq!(*note, SaveNote::DocumentDataUnwritten { definitions: 0, layers: 0, styles: 0, containers: 1 });
     let said = note.to_string();
-    assert!(said.contains("1 piece of the containers' markup"), "{said}");
+    assert!(said.contains("1 piece of container data"), "{said}");
     let (back, _) = read_back(&save(&doc, &WriteOptions::default()).unwrap().bytes);
     let after = back.ext.get().map(|d| d.odf.clone()).unwrap_or_default();
     assert!(after.layers.iter().any(|l| l.attrs.get("draw:name") == Some("extra")), "the layer is in the file");

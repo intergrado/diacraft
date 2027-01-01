@@ -1,4 +1,5 @@
-//! Snap strength: the six pulls of the Snap & Glue dialog's Advanced tab, in screen pixels, are the document's settings. A kind of target
+//! Snap strength: the six pulls of the Snap & Glue dialog's Advanced tab, in screen pixels, are the person's settings, which a session
+//! holds and no drawing keeps. A kind of target
 //! pulls a shape only within its strength at the zoom of the query, and the grid and the ruler pull only within theirs too.
 //!
 //! Distances are chosen well away from the boundary of a pull, so that no test rests on the rounding of a pixel. The grid's lines at 96 screen points to an inch are a
@@ -240,6 +241,9 @@ fn a_place_farther_than_the_grids_strength_lands_where_it_was_put_and_one_within
 #[test]
 fn the_ruler_pulls_within_its_own_strength() {
     let mut s = alone(&["ruler"]);
+    // Coarse: ticks 1/8 in apart, 12 pixels. At Fine they are 3 pixels apart, and nothing stands farther than 1.5 from one.
+    let cell = |name: &str| json!({"page": 1, "cell": name, "formula": "8"});
+    run(&mut s, "sheet.set_cells", json!({"writes": [cell("XRulerDensity"), cell("YRulerDensity")]}));
     // Probe the ticks: with a strength that reaches everything, the nearest tick to 1.0 + a little.
     run(&mut s, "snap.set", json!({"strength_ruler": 999}));
     let (far_x, _, _) = at(&mut s, 1.3, 1.3, 96.0);
@@ -456,115 +460,79 @@ fn part_text(path: &str, name: &str) -> String {
     String::from_utf8(pkg.part(name).unwrap_or_else(|| panic!("no part {name}")).to_vec()).unwrap()
 }
 
-/// **A saved VSDX keeps the strengths and a reopened one reads them back.** `DocumentSettings` has no element for them, so they are DiaCraft's own, attributes of the
-/// `snap` child of its solution part, written for the values that are not the defaults only; a second change, saved over the file, is patched, and the defaults again
-/// take the attributes (and the part) out.
+/// Whether the bytes of a saved drawing, in any entry of its archive, hold a strength.
+fn holds_a_strength(path: &str) -> bool {
+    let bytes = std::fs::read(path).unwrap();
+    let mut zip = diacraft_container::zip::Archive::read(&bytes, &diacraft_container::Limits::default()).unwrap();
+    let mut work = diacraft_container::Work::default();
+    (0..zip.entries().len()).any(|i| String::from_utf8_lossy(&zip.inflate(i, &mut work).unwrap()).contains("strength_"))
+}
+
+/// **A drawing holds no strength, in no format**: they are the person's. A new session, which has nobody's settings, reads the defaults.
 #[test]
-fn a_saved_vsdx_keeps_the_strengths_and_reads_them_back() {
+fn a_saved_drawing_holds_no_strength() {
     let dir = Dir::new();
-    let path = dir.path("strength.vsdx");
-    let mut s = blank_session();
-    run(&mut s, "snap.set", json!({"strength_grid": 9, "strength_extensions": 100, "strength_ruler": 0}));
-    let want = run(&mut s, "snap.settings", json!({}));
-    run(&mut s, "file.save_as", json!({"path": path}));
-    let solution = part_text(&path, "/visio/solutions/solution1.xml");
-    for attr in [r#"strength_grid="9""#, r#"strength_extensions="100""#, r#"strength_ruler="0""#] {
-        assert!(solution.contains(attr), "{attr}: {solution}");
-    }
-    assert!(!solution.contains("strength_guides") && !solution.contains("strength_points"), "only the values that are not the defaults: {solution}");
-    // The words of DocumentSettings are the file's own and say nothing of it.
-    assert!(!part_text(&path, "/visio/document.xml").contains("strength"));
-    let mut t = Session::isolated();
-    run(&mut t, "file.open", json!({"path": path}));
-    assert_eq!(run(&mut t, "snap.settings", json!({})), want, "a new session reads the same strengths");
-    // A switch changed beside them keeps them, and a strength changed keeps the switch.
-    run(&mut t, "snap.set", json!({"snap": false}));
-    let r = run(&mut t, "snap.settings", json!({}));
-    assert_eq!(
-        (&r["strength_grid"], &r["strength_extensions"], &r["strength_ruler"], &r["snap"]),
-        (&json!(9), &json!(100), &json!(0), &json!(false))
-    );
-    run(&mut t, "snap.set", json!({"strength_guides": 11}));
-    run(&mut t, "file.save", json!({}));
-    let mut u = Session::isolated();
-    run(&mut u, "file.open", json!({"path": path}));
-    let r = run(&mut u, "snap.settings", json!({}));
-    assert_eq!(
-        (&r["strength_grid"], &r["strength_extensions"], &r["strength_ruler"], &r["strength_guides"], &r["snap"]),
-        (&json!(9), &json!(100), &json!(0), &json!(11), &json!(false))
-    );
-    // Every strength back at its default: the attributes go, and with the switches on the part does.
-    let mut back = serde_json::Map::new();
-    for (name, default) in STRENGTHS {
-        back.insert(name.to_owned(), json!(default));
-    }
-    back.insert("snap".to_owned(), json!(true));
-    run(&mut u, "snap.set", Value::Object(back));
-    run(&mut u, "file.save", json!({}));
-    let bytes = std::fs::read(&path).unwrap();
-    let pkg = diacraft_opc::Package::read(&bytes, &diacraft_opc::Limits::default()).unwrap();
-    assert!(pkg.parts().all(|p| !p.contains("solution")), "the defaults need no part: {:?}", pkg.parts().collect::<Vec<_>>());
-    let mut v = Session::isolated();
-    run(&mut v, "file.open", json!({"path": path}));
-    for (name, default) in STRENGTHS {
-        assert_eq!(run(&mut v, "snap.settings", json!({}))[name], json!(default), "{name}");
+    for name in ["strength.vsdx", "strength.diacraft", "strength.odg"] {
+        let path = dir.path(name);
+        let mut s = blank_session();
+        run(&mut s, "snap.set", json!({"strength_grid": 9, "strength_extensions": 100, "strength_ruler": 0, "snap": false, "grid": false}));
+        run(&mut s, "file.save_as", json!({"path": path}));
+        assert!(!holds_a_strength(&path), "{name}");
+        let mut t = Session::isolated();
+        run(&mut t, "file.open", json!({"path": path}));
+        let r = run(&mut t, "snap.settings", json!({}));
+        assert_eq!(
+            (&r["strength_grid"], &r["strength_extensions"], &r["strength_ruler"], &r["snap"], &r["grid"]),
+            (&json!(5), &json!(13), &json!(4), &json!(false), &json!(false)),
+            "{name}: {r}"
+        );
     }
 }
 
-/// The native format carries them too, as it carries the switches: a `.diacraft` saved from a drawing with strengths reopens with them. (An `.odg` keeps DiaCraft's part in
-/// its own data, as a VSDX does: the `docfile` tests of `crates/odg`.)
+/// The strengths are the session's: every drawing it opens or makes is snapped by them, and a change of them alone leaves a drawing saved.
 #[test]
-fn the_native_format_keeps_the_strengths_too() {
+fn the_strengths_hold_for_every_drawing_of_a_session_and_mark_none_unsaved() {
     let dir = Dir::new();
-    let path = dir.path("strength.diacraft");
+    let path = dir.path("first.vsdx");
     let mut s = blank_session();
-    run(&mut s, "snap.set", json!({"strength_grid": 17, "strength_points": 3, "grid": false}));
     run(&mut s, "file.save_as", json!({"path": path}));
-    let mut t = Session::isolated();
-    run(&mut t, "file.open", json!({"path": path}));
-    let r = run(&mut t, "snap.settings", json!({}));
-    assert_eq!(
-        (&r["strength_grid"], &r["strength_points"], &r["strength_guides"], &r["grid"]),
-        (&json!(17), &json!(3), &json!(10), &json!(false)),
-        "{r}"
-    );
+    run(&mut s, "snap.set", json!({"strength_guides": 27}));
+    assert_eq!(run(&mut s, "file.status", json!({}))["dirty"], json!(false), "a strength is no change of the drawing");
+    run(&mut s, "file.new", json!({}));
+    assert_eq!(run(&mut s, "snap.settings", json!({}))["strength_guides"], json!(27), "a new drawing");
+    run(&mut s, "file.open", json!({"path": path}));
+    assert_eq!(run(&mut s, "snap.settings", json!({}))["strength_guides"], json!(27), "an opened drawing");
+    assert_eq!(run(&mut s, "file.status", json!({}))["dirty"], json!(false));
 }
 
-/// Hostile data: an attribute of the part that is not a whole number from 0 to 999 is not read (the default stands), whatever else the child holds, and the next change
-/// of a strength drops it; a file whose DiaCraft data is of another version reads the defaults and refuses a change of strength in words, as it does for a switch.
+/// A file of an older version holds strength attributes: it opens without a word and keeps them as they stand, unread, until the next change of a switch
+/// writes the child again, and it saves without a fault.
 #[test]
-fn a_file_with_odd_strength_attributes_reads_the_defaults_for_them() {
+fn a_file_that_holds_strengths_opens_by_the_persons_strengths_and_saves() {
     let dir = Dir::new();
-    let path = dir.path("odd.vsdx");
+    let path = dir.path("old.vsdx");
     let solution = concat!(
         r#"<SolutionXML Name="DiaCraft"><dc:Data xmlns:dc="urn:app.diacraft:extension" dc:version="1"><dc:snap "#,
-        r#"strength_grid="1000" strength_ruler="-4" strength_guides="ten" strength_points="7.5" strength_geometry="" strength_extensions="21" "#,
-        r#"strength_unknown="5"/></dc:Data></SolutionXML>"#
+        r#"strength_grid="40" strength_guides="ten" strength_extensions="21"/></dc:Data></SolutionXML>"#
     );
     let bytes =
         diacraft_testkit::package::VsdxBuilder::new().page(diacraft_testkit::package::PageSpec::new(1, "A")).solution("DiaCraft", solution).build();
     std::fs::write(&path, bytes).unwrap();
     let mut s = Session::isolated();
-    run(&mut s, "file.open", json!({"path": path}));
+    let answer = run(&mut s, "file.open", json!({"path": path}));
+    assert!(!answer.to_string().contains("strength"), "no word about them: {answer}");
     let r = run(&mut s, "snap.settings", json!({}));
-    assert_eq!(
-        (&r["strength_grid"], &r["strength_ruler"], &r["strength_guides"], &r["strength_points"], &r["strength_geometry"], &r["strength_extensions"]),
-        (&json!(5), &json!(4), &json!(10), &json!(10), &json!(8), &json!(21)),
-        "{r}"
-    );
-    // A change of one strength writes the child again with the strengths that are not the defaults, and what was not read is gone.
-    run(&mut s, "snap.set", json!({"strength_guides": 12}));
-    let copy = dir.path("odd2.vsdx");
-    run(&mut s, "file.save_as", json!({"path": copy}));
-    let solution = part_text(&copy, "/visio/solutions/solution1.xml");
-    assert!(solution.contains(r#"strength_guides="12""#) && solution.contains(r#"strength_extensions="21""#), "{solution}");
-    for gone in ["strength_grid=", "strength_ruler=", "=\"ten\"", "strength_points=", "strength_geometry=", "strength_unknown"] {
-        assert!(!solution.contains(gone), "{gone} was not read, and is not kept: {solution}");
-    }
+    assert_eq!((&r["strength_grid"], &r["strength_guides"], &r["strength_extensions"]), (&json!(5), &json!(10), &json!(13)), "{r}");
+    run(&mut s, "file.save", json!({}));
+    assert_eq!(part_text(&path, "/visio/solutions/solution1.xml"), solution, "nothing changed, nothing rewritten");
+    run(&mut s, "snap.set", json!({"snap": false}));
+    run(&mut s, "file.save", json!({}));
+    let part = part_text(&path, "/visio/solutions/solution1.xml");
+    assert!(part.contains(r#"snap="0""#) && !part.contains("strength"), "{part}");
 }
 
 #[test]
-fn data_of_another_version_refuses_a_change_of_strength_in_words() {
+fn data_of_another_version_does_not_stop_a_change_of_strength() {
     let dir = Dir::new();
     let path = dir.path("later.vsdx");
     let solution = r#"<SolutionXML Name="DiaCraft"><dc:Data xmlns:dc="urn:app.diacraft:extension" dc:version="9"><dc:snap strength_grid="40"/></dc:Data></SolutionXML>"#;
@@ -575,9 +543,10 @@ fn data_of_another_version_refuses_a_change_of_strength_in_words() {
     run(&mut s, "file.open", json!({"path": path}));
     assert_eq!(run(&mut s, "snap.settings", json!({}))["strength_grid"], json!(5), "not interpreted");
     let before = snapshot(&s);
-    let err = s.execute("snap.set", &json!({"strength_grid": 20})).unwrap_err();
+    assert_eq!(run(&mut s, "snap.set", json!({"strength_grid": 20}))["strength_grid"], json!(20), "the session's alone");
+    assert_eq!(snapshot(&s).document, before.document, "nothing of the drawing changed");
+    let err = s.execute("snap.set", &json!({"snap": false})).unwrap_err();
     assert!(matches!(err, EngineError::Failed { .. }) && err.to_string().contains("DiaCraft data is of a version"), "{err}");
-    assert_eq!(snapshot(&s).document, before.document, "nothing changed");
 }
 
 /// A rectangle from (3, 6) to (3.5, 6.5), the shape.
@@ -725,10 +694,10 @@ fn a_guide_in_reach_wins_over_the_grid_whatever_the_strengths_and_out_of_reach_t
     assert!(near(&json!(x), 3.0 + 4.0 * PX) && hits.as_array().unwrap().is_empty(), "Grid 3 and Guides 1: it stays: {x} {hits}");
 }
 
-/// V25 (between two places): a vertex in reach wins over an outline whatever the strengths, with places of the box's own, which make the call ask the outlines apart, and
-/// without; an outline wins where the vertex is out of reach.
+/// V25 (between two places): a box passes a vertex in reach and goes to an outline in reach, whatever the strengths, with places of the box's own, which make the call ask the
+/// outlines apart, and without. A place at the box's corner goes to the vertex wherever it reaches, and to the outline where it does not.
 #[test]
-fn a_vertex_in_reach_wins_over_an_outline_whatever_the_strengths_and_out_of_reach_the_outline_does() {
+fn a_box_passes_a_vertex_and_goes_to_an_outline_in_reach_and_a_place_goes_to_the_vertex_first() {
     use diacraft_engine::snap::{Query, Rect, SnapPage, SnapSettings, Strength, Subject, Target, Use, snap};
     let mut s = blank_session();
     rectangle(&mut s);
@@ -741,28 +710,25 @@ fn a_vertex_in_reach_wins_over_an_outline_whatever_the_strengths_and_out_of_reac
     let x1 = 3.0 - 6.0 * PX;
     let y0 = 6.0 + 6.0 * PX;
     let r = Rect { x0: x1 - 0.5, y0, x1, y1: y0 + 0.5 };
-    let goes = |settings: &SnapSettings, own: &[(f64, f64)]| {
-        let query = Query { subject: Subject::Box(r), using: Use::Place, moving: &[], zoom: 96.0, own_points: own };
+    let goes = |settings: &SnapSettings, subject: Subject, own: &[(f64, f64)]| {
+        let query = Query { subject, using: Use::Place, moving: &[], zoom: 96.0, own_points: own };
         let out = snap(doc, &page, settings, &query);
-        (out.dx, out.dy, out.hits.first().map(|h| h.target))
+        (out.hits.first().map(|h| h.target), (out.dx / PX).round(), (out.dy / PX).round())
     };
+    let (outline, vertex, nothing) = ((Some(Target::Outline), 6.0, 0.0), (Some(Target::Vertex), 6.0, -6.0), (None, 0.0, 0.0));
     // A place of the moving shape's own, far from anything: it makes the call ask the outlines apart.
     let far = [(9.0, 9.0)];
-    for own in [&[][..], &far[..]] {
-        for strength in [
-            Strength::default(),
-            Strength { points: 12, geometry: 24, ..Strength::default() },
-            Strength { points: 12, geometry: 0, ..Strength::default() },
-        ] {
-            settings.strength = strength;
-            let (dx, dy, target) = goes(&settings, own);
-            assert_eq!(target, Some(Target::Vertex), "{strength:?}, {} places of its own: the vertex", own.len());
-            assert!((dx - 6.0 * PX).abs() < 1e-6 && (dy + 6.0 * PX).abs() < 1e-6, "6 pixels right and 6 down, to the corner: {dx} {dy}");
+    for (points, geometry, boxed, place) in [(10, 8, outline, vertex), (12, 24, outline, vertex), (12, 0, nothing, vertex), (5, 24, outline, outline)]
+    {
+        settings.strength = Strength { points, geometry, ..Strength::default() };
+        for own in [&[][..], &far[..]] {
+            assert_eq!(
+                goes(&settings, Subject::Box(r), own),
+                boxed,
+                "the box, Points {points}, Geometry {geometry}, {} places of its own",
+                own.len()
+            );
         }
-        // The vertex, 8.5 pixels off, is out of Points 5's reach: the side, 6 pixels off, is within Geometry 24.
-        settings.strength = Strength { points: 5, geometry: 24, ..Strength::default() };
-        let (dx, dy, target) = goes(&settings, own);
-        assert_eq!(target, Some(Target::Outline), "Points 5 and Geometry 24, {} places of its own: the outline", own.len());
-        assert!((dx - 6.0 * PX).abs() < 1e-6 && dy.abs() < 1e-6, "6 pixels right, to the side: {dx} {dy}");
+        assert_eq!(goes(&settings, Subject::Point((x1, y0)), &[]), place, "a place, Points {points}, Geometry {geometry}");
     }
 }

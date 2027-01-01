@@ -8,16 +8,20 @@
 //! link) is given everything its master gave it, each formula of the master as its own. A command is charged for all of its copies
 //! before any is written, and refused in words past [`MAX_LOCALISED_WORK`].
 
+mod keep;
+
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use diacraft_doc::{
-    Cell, CellAddr, CellName, Document, FormulaSlot, Links, MAX_SHAPE_DEPTH, Rebind, Resolved, Resolver, Row, RowKey, Section, SectionKey, ShapeRef,
-    Sheet, SheetRef, Source,
+    Cell, CellAddr, CellName, Cells, Counted, Document, ForeignData, FormulaSlot, Links, MAX_SHAPE_DEPTH, Rebind, Resolved, Resolver, Row, RowKey,
+    Section, SectionKey, Shape, ShapeRef, ShapeType, Sheet, SheetRef, Source, Text,
 };
 
 use crate::draw::remap::{rewrite_refs, sheet_refs};
-use crate::draw::{Problem, shape_mut};
+use crate::draw::worked::Worked;
+use crate::draw::{Problem, drop_markers, drop_scale, shape_mut};
+pub(crate) use keep::keep_names;
 
 /// The most sections, rows and cells one command may copy into shapes, counted over the master's `Geometry` and what the shapes hold already: one
 /// million (about 40,000 shapes of 25 each).
@@ -25,6 +29,9 @@ pub(crate) const MAX_LOCALISED_WORK: usize = 1_000_000;
 
 /// How much work is planned before it is written: what is held beside the document at one time.
 const CHUNK: usize = 50_000;
+
+/// The bytes of a formula that [`unlink_work`] counts as one cell more.
+const FORMULA_BYTES_PER_UNIT: usize = 64;
 
 const GEOMETRY: &str = "Geometry";
 
@@ -50,6 +57,17 @@ struct ShapePlan {
     /// Cells directly under the sheet.
     cells: Vec<NewCell>,
     sections: Vec<SectionPlan>,
+}
+
+/// What a shape takes from its master when the link to it goes.
+struct Taken {
+    plan: ShapePlan,
+    links: Links,
+    text: Option<Arc<Text>>,
+    data: [Option<Arc<str>>; 3],
+    picture: Option<Arc<ForeignData>>,
+    /// The type of the master's shape, for a shape that says none.
+    kind: Option<ShapeType>,
 }
 
 /// A cell to add to a row or a section.
@@ -169,6 +187,34 @@ fn new_row(plan: RowPlan) -> Row {
     row
 }
 
+/// Makes the sections of `wanted` that the sheet lacks, empty, each `Geometry` one in the order of its number: a shape
+/// may hold a later one already, a cell of which was worked out and written when the shape was dropped. → the names and `IX`es of those made.
+fn make_missing(counted: &mut Counted<'_>, wanted: &[SectionPlan]) -> HashSet<(String, Option<u32>)> {
+    let held = &counted.sheet.sections;
+    let mut there: HashSet<(String, Option<u32>)> = held.iter().map(|s| (s.name.as_str().to_owned(), s.ix)).collect();
+    let mut highest = held.iter().filter(|s| s.name.as_str() == GEOMETRY).filter_map(|s| s.ix).max();
+    let mut made = HashSet::new();
+    for section in wanted {
+        let key = (section.name.to_string(), section.ix);
+        if !there.insert(key.clone()) {
+            continue;
+        }
+        made.insert(key);
+        let empty = Arc::new(Section::new(&section.name, section.ix));
+        match section.ix.filter(|_| &*section.name == GEOMETRY) {
+            // Only a number below one the shape holds is put in its place: the others go after the rest, with no look through them.
+            Some(ix) if highest.is_some_and(|highest| ix < highest) => {
+                counted.insert_geometry_section(ix, empty);
+            }
+            ix => {
+                highest = highest.max(ix);
+                counted.push_section(empty);
+            }
+        }
+    }
+    made
+}
+
 /// Writes a plan into the shape's sheet. A section the shape has is added to and the rows it has are kept in their place; the cells written are the
 /// ones the plan found missing.
 fn apply(doc: &mut Document, page: u32, plan: ShapePlan) -> Result<(), Problem> {
@@ -177,6 +223,7 @@ fn apply(doc: &mut Document, page: u32, plan: ShapePlan) -> Result<(), Problem> 
     for (name, cell) in plan.cells {
         counted.set_cell(&CellAddr::direct(name.as_str()), cell)?;
     }
+    let mut made = make_missing(&mut counted, &plan.sections);
     // The first section of each name and `IX`, as every lookup finds it.
     let mut at: HashMap<(String, Option<u32>), usize> = HashMap::new();
     for (place, section) in counted.sheet.sections.iter().enumerate() {
@@ -184,15 +231,8 @@ fn apply(doc: &mut Document, page: u32, plan: ShapePlan) -> Result<(), Problem> 
     }
     for wanted in plan.sections {
         let key = (wanted.name.to_string(), wanted.ix);
-        let existed = at.contains_key(&key);
-        let place = match at.get(&key) {
-            Some(place) => *place,
-            None => {
-                let place = counted.push_section(Arc::new(Section::new(&wanted.name, wanted.ix)));
-                at.insert(key, place);
-                place
-            }
-        };
+        let existed = !made.remove(&key);
+        let place = *at.get(&key).ok_or_else(|| Problem::failed("a section went away"))?;
         let section = counted.sheet.sections.get_mut(place).map(Arc::make_mut).ok_or_else(|| Problem::failed("a section went away"))?;
         for (name, cell) in wanted.cells {
             section.put_cell(&name, cell)?;
@@ -313,13 +353,44 @@ fn rebound(res: &Resolver<'_>, rebind: Option<&Rebind>, source: &str) -> Option<
     Some(rewrite_refs(source, &map))
 }
 
+/// What [`unlink_master`] may write for the shape at `at`, in the units of [`MAX_LOCALISED_WORK`]: the cells, sections and rows of the master shape it
+/// stands for, one more for each [`FORMULA_BYTES_PER_UNIT`] bytes of a formula, which may be written anew for the shape, and the parts of the text it is
+/// given when it holds none. 0 for a shape that stands for none.
+pub(crate) fn unlink_work(res: &Resolver<'_>, at: &ShapeRef) -> usize {
+    let Ok(Some(step)) = res.master_step(at) else { return 0 };
+    let Some(master) = res.shape(&step.shape) else { return 0 };
+    let own_text = res.shape(at).is_some_and(|shape| shape.text.is_some());
+    let text = master.text.as_ref().filter(|_| !own_text).map_or(0, |text| text.parts.len());
+    size(&master.sheet, weight).saturating_add(text)
+}
+
+/// The sections and rows of a sheet, one each, and its cells as `of` counts those of one place.
+fn size(sheet: &Sheet, of: fn(&Cells) -> usize) -> usize {
+    sheet.sections.iter().fold(of(&sheet.cells), |total, section| {
+        let rows = section.rows.iter().fold(0_usize, |total, row| total.saturating_add(1).saturating_add(of(&row.cells)));
+        total.saturating_add(1).saturating_add(of(&section.cells)).saturating_add(rows)
+    })
+}
+
+/// One for each cell, and one more for each [`FORMULA_BYTES_PER_UNIT`] bytes of its formula.
+fn weight(cells: &Cells) -> usize {
+    cells.into_iter().fold(0_usize, |total, (_, cell)| {
+        let bytes = match &cell.formula {
+            FormulaSlot::Local(formula) => formula.source.len(),
+            _ => 0,
+        };
+        total.saturating_add(1).saturating_add(bytes / FORMULA_BYTES_PER_UNIT)
+    })
+}
+
 /// What the instance at `at`, whose master's shape is `master`, takes from it: the cells, sections and rows it does not hold itself. The work is charged against `left` before it is done.
 fn plan_unlink(res: &Resolver<'_>, at: &ShapeRef, master: &Sheet, left: &mut usize) -> Result<ShapePlan, Problem> {
     let sheet = SheetRef::Shape(at.clone());
     let local = res.shape(at).ok_or_else(|| Problem::failed("the shape went away"))?;
-    charge(left, master.cells.len())?;
+    charge(left, size(master, |cells| cells.len()))?;
     let mut cells: Vec<NewCell> = Vec::new();
-    for name in master.cells.keys() {
+    // No master gives a list of layers: the numbers of its list are those of its own page.
+    for name in master.cells.keys().filter(|name| name.as_str() != "LayerMember") {
         if let Some(cell) = res.resolve(&sheet, &CellAddr::direct(name.as_str())).and_then(|found| owned(res, &found)) {
             cells.push((name.clone(), cell));
         }
@@ -328,10 +399,6 @@ fn plan_unlink(res: &Resolver<'_>, at: &ShapeRef, master: &Sheet, left: &mut usi
     let mut seen: HashSet<(&str, Option<u32>)> = HashSet::new();
     for section in master.sections.iter() {
         let name = section.name.as_str();
-        charge(left, 1 + section.cells.len())?;
-        for row in &section.rows {
-            charge(left, 1 + row.cells.len())?;
-        }
         if !seen.insert((name, section.ix)) {
             continue;
         }
@@ -379,41 +446,113 @@ fn written(at: &ShapeRef, plan: &ShapePlan) -> Vec<(SheetRef, CellAddr)> {
     out
 }
 
-/// Makes the instance at `at` on `page` a shape of its own: what its master gave it is written on it (the cells, sections and rows, each formula as its own, the text it showed, and the
-/// style links), and the link to the master goes. What a style gives it is left to the style. A master that is not there gave it nothing, and the link just goes. → the cells written, which are to be
-/// worked out again.
-pub(crate) fn unlink_master(doc: &mut Document, page: u32, at: &ShapeRef) -> Result<Vec<(SheetRef, CellAddr)>, Problem> {
-    let taken = {
-        let res = Resolver::new(doc);
-        let shape = res.shape(at).ok_or_else(|| Problem::failed("the shape went away"))?;
-        match res.master_step(at).ok().flatten().and_then(|step| res.shape(&step.shape)) {
-            Some(master) => {
-                let mut left = MAX_LOCALISED_WORK;
-                let plan = plan_unlink(&res, at, &master.sheet, &mut left)?;
-                let (own, theirs) = (shape.sheet.links, master.sheet.links);
-                let links = Links { line: own.line.or(theirs.line), fill: own.fill.or(theirs.fill), text: own.text.or(theirs.text) };
-                let text = shape.text.clone().or_else(|| master.text.as_ref().map(|text| diacraft_calc::inherited_text(&res, at, text)));
-                let data = [
-                    shape.data1.clone().or_else(|| master.data1.clone()),
-                    shape.data2.clone().or_else(|| master.data2.clone()),
-                    shape.data3.clone().or_else(|| master.data3.clone()),
-                ];
-                Some((plan, links, text, data))
-            }
-            None => None,
-        }
-    };
+/// The picture that `master` holds for the shape that shows it and holds none of its own, as a page holds one: with no relationship of the master's part. `None` for a master that shows no picture
+/// it holds whole.
+fn picture_of(master: &Shape) -> Option<Arc<ForeignData>> {
+    let held = master.foreign.as_ref().filter(|data| data.picture.is_some() && !data.is_object())?;
+    Some(Arc::new(ForeignData { rel_id: None, ..ForeignData::clone(held) }))
+}
+
+/// What the shape at `at`, an instance or a part of one, takes from its master's shape: `None` for a shape whose master is not there. The work is charged against `left`. Nothing is written.
+fn taken_by(worked: &Worked<'_>, at: &ShapeRef, left: &mut usize) -> Result<Option<Taken>, Problem> {
+    let res = worked.resolver();
+    let shape = res.shape(at).ok_or_else(|| Problem::failed("the shape went away"))?;
+    let Some(master) = res.master_step(at).ok().flatten().and_then(|step| res.shape(&step.shape)) else { return Ok(None) };
+    let plan = plan_unlink(res, at, &master.sheet, left)?;
+    let (own, theirs) = (shape.sheet.links, master.sheet.links);
+    Ok(Some(Taken {
+        plan,
+        links: Links { line: own.line.or(theirs.line), fill: own.fill.or(theirs.fill), text: own.text.or(theirs.text) },
+        // The text it showed, each field with the value the picture drew.
+        text: shape.text.clone().or_else(|| master.text.as_ref().map(|text| worked.inherited_text(at, text))),
+        data: [
+            shape.data1.clone().or_else(|| master.data1.clone()),
+            shape.data2.clone().or_else(|| master.data2.clone()),
+            shape.data3.clone().or_else(|| master.data3.clone()),
+        ],
+        picture: shape.foreign.is_none().then(|| picture_of(master)).flatten(),
+        kind: (shape.kind == ShapeType::Unspecified).then(|| master.kind.clone()),
+    }))
+}
+
+/// Makes the shape at `at` on `page` a shape of its own: `taken` is written on it and the link to the master goes. → the cells written, which are to be worked out again.
+fn write_taken(doc: &mut Document, page: u32, at: &ShapeRef, taken: Option<Taken>) -> Result<Vec<(SheetRef, CellAddr)>, Problem> {
     let mut changed = Vec::new();
-    if let Some((plan, links, text, [data1, data2, data3])) = taken {
+    if let Some(Taken { plan, links, text, data: [data1, data2, data3], picture, kind }) = taken {
         changed = written(at, &plan);
         apply(doc, page, plan)?;
         let shape = shape_mut(doc, page, &at.path).ok_or_else(|| Problem::failed("the shape went away"))?;
         Arc::make_mut(&mut shape.sheet).links = links;
         (shape.text, shape.data1, shape.data2, shape.data3) = (text, data1, data2, data3);
+        if let Some(kind) = kind {
+            shape.kind = kind;
+        }
+        if let Some(picture) = picture {
+            (shape.kind, shape.foreign) = (ShapeType::Foreign, Some(picture));
+        }
     }
     let shape = shape_mut(doc, page, &at.path).ok_or_else(|| Problem::failed("the shape went away"))?;
     (shape.master, shape.master_shape) = (None, None);
     Ok(changed)
+}
+
+/// Makes the instance at `at` on `page` a shape of its own: what its master gave it is written on it (the cells, sections and rows, each formula as its own, the text it showed, the
+/// picture it showed and the style links), and the link to the master goes. What a style gives it is left to the style. A master that is not there gave it nothing, and the link just goes. → the cells
+/// written, which are to be worked out again.
+pub(crate) fn unlink_master(doc: &mut Document, page: u32, at: &ShapeRef) -> Result<Vec<(SheetRef, CellAddr)>, Problem> {
+    let taken = taken_by(&Worked::new(doc), at, &mut { MAX_LOCALISED_WORK })?;
+    write_taken(doc, page, at, taken)
+}
+
+/// Each shape at `tops` on page `page`, and all inside it, that came from a master made a shape of its own ([`unlink_master`]), and the cells written worked out again; the deleted-member
+/// markers inside them go. The paths in `tops` hold, as long as none of them is inside another. The work is charged against `left`, or each shape has its own cap when there is none.
+pub(crate) fn unlink_trees(doc: &mut Document, page: u32, tops: &[ShapeRef], left: Option<&mut usize>) -> Result<(), Problem> {
+    let mut linked: Vec<ShapeRef> = Vec::new();
+    let mut markers: Vec<Vec<u32>> = Vec::new();
+    for top in tops {
+        for at in std::iter::once(top.clone()).chain(below(doc, top)) {
+            let Some(shape) = doc.shape(&at) else { continue };
+            if shape.del {
+                markers.push(at.path);
+            } else if shape.master.is_some() || shape.master_shape.is_some() {
+                linked.push(at);
+            }
+        }
+    }
+    let written = unlink_listed(doc, page, &linked, left)?;
+    drop_scale::recalculate(doc, page, written)?;
+    // Last: the places of the other shapes hold until a marker leaves its list.
+    drop_markers(doc, page, markers);
+    Ok(())
+}
+
+/// Makes each of the shapes `linked` a shape of its own ([`unlink_master`]). What each takes is read before any is written: a formula that names a part finds it by the link that the part still
+/// has. → the cells written, which are to be worked out again.
+pub(crate) fn unlink_listed(
+    doc: &mut Document,
+    page: u32,
+    linked: &[ShapeRef],
+    mut left: Option<&mut usize>,
+) -> Result<Vec<(SheetRef, CellAddr)>, Problem> {
+    let mut taken: Vec<Option<Taken>> = Vec::with_capacity(linked.len());
+    {
+        let worked = Worked::new(doc);
+        for at in linked {
+            taken.push(match left.as_deref_mut() {
+                Some(left) => {
+                    // A shape costs one, so that very many shapes with nothing to take are bounded too.
+                    charge(left, 1)?;
+                    taken_by(&worked, at, left)?
+                }
+                None => taken_by(&worked, at, &mut { MAX_LOCALISED_WORK })?,
+            });
+        }
+    }
+    let mut written = Vec::new();
+    for (at, taken) in linked.iter().zip(taken) {
+        written.extend(write_taken(doc, page, at, taken)?);
+    }
+    Ok(written)
 }
 
 /// Every shape below the one at `at`, to any depth the model allows: their places, parents first. Iterative.

@@ -14,6 +14,7 @@ mod warning;
 pub use diacraft_container::XmlError;
 pub use warning::Warning;
 
+use std::borrow::Cow;
 use std::fmt;
 
 use diacraft_container::ContainerError;
@@ -28,7 +29,8 @@ pub enum OpcError {
     OleWithPackageExtension,
     /// The central directory cannot be read, entries overlap or lie about where they are, a part fails to inflate, or its size or
     /// checksum is not what the archive says. Class `zip_corrupt`.
-    ZipCorrupt { detail: String },
+    /// The `detail` is borrowed when it is a sentence written in the code, and owned when it may hold a name or a number of the file.
+    ZipCorrupt { detail: Cow<'static, str> },
     /// An item name with `..`, a leading slash, a backslash or a drive letter. Class `path_traversal`. No name from the
     /// archive ever reaches a file system: this crate opens no file.
     PathTraversal { name: String },
@@ -110,6 +112,31 @@ impl OpcError {
         }
     }
 
+    /// Whether the message may hold something of the file: a name, a value, or words about its text. `false` for words that are the code's own with the numbers of its
+    /// limits, which may be told whole. A `zip_corrupt` detail that was put together counts as the file's.
+    pub fn quotes_the_file(&self) -> bool {
+        match self {
+            OpcError::NotZip
+            | OpcError::OleWithPackageExtension
+            | OpcError::MissingContentTypes
+            | OpcError::PackageTooLarge { .. }
+            | OpcError::TooManyParts { .. }
+            | OpcError::TooManyContentTypeEntries { .. } => false,
+            OpcError::ZipCorrupt { detail } => matches!(detail, Cow::Owned(_)),
+            OpcError::PathTraversal { .. }
+            | OpcError::InvalidPartName { .. }
+            | OpcError::ZipRatioExceeded { .. }
+            | OpcError::PartTooLarge { .. }
+            | OpcError::UnsupportedCompression { .. }
+            | OpcError::EncryptedPackage { .. }
+            | OpcError::DuplicatePart { .. }
+            | OpcError::PartNamePrefix { .. }
+            | OpcError::TooManyRelationships { .. }
+            | OpcError::Xml { .. }
+            | OpcError::OutOfMemory { .. } => true,
+        }
+    }
+
     /// The class word. See the variants for which come from the spec and which are this crate's.
     pub fn class(&self) -> &'static str {
         match self {
@@ -140,7 +167,14 @@ impl fmt::Display for OpcError {
         match self {
             OpcError::NotZip => write!(f, "not a ZIP archive"),
             OpcError::OleWithPackageExtension => write!(f, "a compound file, not a ZIP package (an old or an encrypted Office file)"),
-            OpcError::ZipCorrupt { detail } => write!(f, "the ZIP archive is damaged: {}", detail.escape_debug()),
+            // A sentence of the code holds nothing to escape; one that was put together may. The name of the place is the key of the sentence in the translations.
+            OpcError::ZipCorrupt { detail } => {
+                let detail = match detail {
+                    Cow::Borrowed(detail) => Cow::Borrowed(*detail),
+                    Cow::Owned(detail) => Cow::Owned(detail.escape_debug().to_string()),
+                };
+                write!(f, "the ZIP archive is damaged: {escape_debug}", escape_debug = detail)
+            }
             OpcError::PathTraversal { name } => write!(f, "item name \"{}\" would leave the package", name.escape_debug()),
             OpcError::InvalidPartName { name, reason } => write!(f, "item name \"{}\" is not a legal part name: {reason}", name.escape_debug()),
             OpcError::ZipRatioExceeded { name, limit } => write!(f, "part \"{}\" inflates more than {limit} times its size", name.escape_debug()),
@@ -162,7 +196,8 @@ impl fmt::Display for OpcError {
             OpcError::PartNamePrefix { prefix, part } => {
                 write!(f, "part \"{}\" is a path prefix of part \"{}\"", prefix.escape_debug(), part.escape_debug())
             }
-            OpcError::MissingContentTypes => write!(f, "the package has no [Content_Types].xml"),
+            // The exact cause stands behind the words a person reads, for whoever runs a command on a broken file.
+            OpcError::MissingContentTypes => write!(f, "this is not a drawing file (the package has no [Content_Types].xml)"),
             OpcError::TooManyRelationships { part, limit } => {
                 write!(f, "\"{}\" has more than {limit} relationships", part.escape_debug())
             }

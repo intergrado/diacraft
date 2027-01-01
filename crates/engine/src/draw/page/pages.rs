@@ -14,6 +14,7 @@ use std::sync::Arc;
 use diacraft_doc::{DocError, Document, Kept, MAX_PAGES, Page, RawAttrs, check_given_page_name, check_page_name, page_name_key};
 
 use crate::draw::Problem;
+use crate::solutions::process::simulation::follow;
 
 /// What a move of a page did.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -98,6 +99,7 @@ pub(crate) fn delete_page(doc: &mut Document, id: u32) -> Result<Deleted, Proble
         if doc.data_sets.names_shapes(id, |_| true) {
             Arc::make_mut(&mut doc.data_sets).forget_page(id);
         }
+        follow::forget_page(doc, id)?;
     }
     Ok(Deleted { name, unassigned })
 }
@@ -170,7 +172,7 @@ pub fn duplicate_page(doc: &mut Document, from: u32) -> Result<Duplicated, Probl
         for key in ["PageWidth", "PageHeight"] {
             let cell = Arc::make_mut(&mut back.sheet).cells.get_mut(key).ok_or_else(|| Problem::failed("the background size cell went away"))?;
             // Numeric indices resolve only universal names, never mutable display aliases.
-            let text = format!("Pages[{universal}]!{key}");
+            let text = format!("Pages[{universal}]!ThePage!{key}");
             cell.formula = diacraft_doc::Cell::with_formula(&text, None).formula;
         }
         copy.back_page = Some(back_id);
@@ -186,14 +188,16 @@ pub fn duplicate_page(doc: &mut Document, from: u32) -> Result<Duplicated, Probl
         doc.pages.insert(background_place(doc), Arc::new(back)).map_err(|_| Problem::failed("the list of pages went away"))?;
     }
     // The copies of linked shapes are linked to the same rows, as the copies a paste makes are.
+    let backs = doc.page(from).and_then(|p| p.back_page).zip(copied_back);
+    let copies: Vec<(u32, u32)> = std::iter::once((from, id)).chain(backs).collect();
     if !doc.data_sets.is_empty() {
-        let source_back = doc.page(from).and_then(|p| p.back_page);
         let sets = Arc::make_mut(&mut doc.data_sets);
-        sets.copy_page_links(from, id);
-        if let (Some(source_back), Some(copied_back)) = (source_back, copied_back) {
-            sets.copy_page_links(source_back, copied_back);
+        for (page, copy) in &copies {
+            sets.copy_page_links(*page, *copy);
         }
     }
+    // And so do the values of the simulation, with those of the page itself.
+    follow::copy_pages(doc, &copies)?;
     Ok(Duplicated { id, name })
 }
 
@@ -222,7 +226,7 @@ fn copied_page(source: &Page, id: u32, name: &str) -> Page {
 /// Ordinary shared backgrounds retain their existing duplication behavior.
 fn size_tracks_page(doc: &Document, back: &Page, source: &Page) -> bool {
     use diacraft_doc::FormulaSlot;
-    use diacraft_formula::{Expr, Index, Qualifier};
+    use diacraft_formula::{Expr, Qualifier};
     ["PageWidth", "PageHeight"].iter().all(|key| {
         let Some(cell) = back.sheet.cells.get(*key) else {
             return false;
@@ -236,17 +240,16 @@ fn size_tracks_page(doc: &Document, back: &Page, source: &Page) -> bool {
         let [field] = reference.path.as_slice() else {
             return false;
         };
-        let [Qualifier::Path(qualifier)] = reference.qualifiers.as_slice() else {
+        // The page's own sheet by its full name, or by the short one of a file.
+        let page = match reference.qualifiers.as_slice() {
+            [Qualifier::Path(page)] => page,
+            [Qualifier::Path(page), Qualifier::Path(own)] if crate::draw::entry_names::is_the_page(own) => page,
+            _ => return false,
+        };
+        let [page] = page.as_slice() else {
             return false;
         };
-        let [page] = qualifier.as_slice() else {
-            return false;
-        };
-        let tracks = match &page.index {
-            Some(Index::Name(name)) => doc.page_a_formula_names(name).is_some_and(|p| p.id == source.id),
-            Some(Index::Number(n)) => source.name_u.as_deref() == Some(n.to_string().as_str()),
-            None => false,
-        };
+        let tracks = page.index.as_ref().and_then(|index| doc.page_an_index_finds(index)).is_some_and(|p| p.id == source.id);
         field.name.eq_ignore_ascii_case(key) && field.index.is_none() && page.name.eq_ignore_ascii_case("Pages") && tracks
     })
 }

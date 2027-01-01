@@ -19,7 +19,7 @@ const SAVED: &str = concat!(
     r#"<root>"#,
     r#"<mxCell id="0"/>"#,
     r#"<mxCell id="1" parent="0"/>"#,
-    r#"<mxCell id="s1" value="&lt;div&gt;run 0 &lt;span style=&quot;font-size:19.44px&quot;&gt;&lt;b&gt;run 1 &lt;/b&gt;&lt;/span&gt;&lt;span style=&quot;font-size:10.07px&quot;&gt;&lt;i&gt;run 2&amp;nbsp;&lt;/i&gt;&lt;/span&gt;&lt;/div&gt;" style="html=1;rounded=0;points=[];fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.69;fontFamily=Calibri;fontSize=13.89;fontColor=#000000;align=center;verticalAlign=middle;whiteSpace=wrap;spacing=0;spacingLeft=5.56;spacingRight=5.56;spacingTop=2.78;spacingBottom=2.78;labelBackgroundColor=none;" vertex="1" parent="1">"#,
+    r#"<mxCell id="s1" value="&lt;div style=&quot;font-size:10.07px&quot;&gt;&lt;span style=&quot;font-size:13.89px&quot;&gt;run 0 &lt;/span&gt;&lt;span style=&quot;font-size:19.44px&quot;&gt;&lt;b&gt;run 1 &lt;/b&gt;&lt;/span&gt;&lt;i&gt;run 2&amp;nbsp;&lt;/i&gt;&lt;/div&gt;" style="html=1;rounded=0;points=[];fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.69;fontFamily=Calibri;fontSize=13.89;fontColor=#000000;align=center;verticalAlign=middle;whiteSpace=wrap;spacing=0;spacingLeft=5.56;spacingRight=5.56;spacingTop=2.78;spacingBottom=2.78;labelBackgroundColor=none;" vertex="1" parent="1">"#,
     r#"<mxGeometry x="100" y="200" width="200" height="100" as="geometry"/>"#,
     r#"</mxCell>"#,
     r#"<mxCell id="s2" value="&lt;div&gt;run 0 &lt;span style=&quot;font-size:500px&quot;&gt;&lt;u&gt;run 1&amp;nbsp;&lt;/u&gt;&lt;/span&gt;&lt;/div&gt;" style="html=1;rounded=0;points=[];fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0;fontFamily=Calibri;fontSize=1;fontColor=#000000;align=center;verticalAlign=middle;whiteSpace=wrap;spacing=0;spacingLeft=5.56;spacingRight=5.56;spacingTop=2.78;spacingBottom=2.78;labelBackgroundColor=none;" vertex="1" parent="1">"#,
@@ -55,7 +55,7 @@ const COPIED: &str = concat!(
     r#"<root>"#,
     r#"<mxCell id="0"/>"#,
     r#"<mxCell id="1" parent="0"/>"#,
-    r#"<mxCell id="2" value="&lt;div&gt;run 0 &lt;span style=&quot;font-size:19.44px&quot;&gt;&lt;b&gt;run 1 &lt;/b&gt;&lt;/span&gt;&lt;span style=&quot;font-size:10.07px&quot;&gt;&lt;i&gt;run 2&amp;nbsp;&lt;/i&gt;&lt;/span&gt;&lt;/div&gt;" style="html=1;rounded=0;points=[];fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.69;fontFamily=Calibri;fontSize=13.89;fontColor=#000000;align=center;verticalAlign=middle;whiteSpace=wrap;spacing=0;spacingLeft=5.56;spacingRight=5.56;spacingTop=2.78;spacingBottom=2.78;labelBackgroundColor=none;" vertex="1" parent="1">"#,
+    r#"<mxCell id="2" value="&lt;div style=&quot;font-size:10.07px&quot;&gt;&lt;span style=&quot;font-size:13.89px&quot;&gt;run 0 &lt;/span&gt;&lt;span style=&quot;font-size:19.44px&quot;&gt;&lt;b&gt;run 1 &lt;/b&gt;&lt;/span&gt;&lt;i&gt;run 2&amp;nbsp;&lt;/i&gt;&lt;/div&gt;" style="html=1;rounded=0;points=[];fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.69;fontFamily=Calibri;fontSize=13.89;fontColor=#000000;align=center;verticalAlign=middle;whiteSpace=wrap;spacing=0;spacingLeft=5.56;spacingRight=5.56;spacingTop=2.78;spacingBottom=2.78;labelBackgroundColor=none;" vertex="1" parent="1">"#,
     r#"<mxGeometry x="100" y="200" width="200" height="100" as="geometry"/>"#,
     r#"</mxCell>"#,
     r#"<mxCell id="3" value="&lt;div&gt;run 0 &lt;span style=&quot;font-size:500px&quot;&gt;&lt;u&gt;run 1&amp;nbsp;&lt;/u&gt;&lt;/span&gt;&lt;/div&gt;" style="html=1;rounded=0;points=[];fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0;fontFamily=Calibri;fontSize=1;fontColor=#000000;align=center;verticalAlign=middle;whiteSpace=wrap;spacing=0;spacingLeft=5.56;spacingRight=5.56;spacingTop=2.78;spacingBottom=2.78;labelBackgroundColor=none;" vertex="1" parent="1">"#,
@@ -83,15 +83,24 @@ const COPIED: &str = concat!(
     r#"</mxGraphModel>"#,
 );
 
-/// The file a save of [`drawio_file`], opened, writes.
-const OPENED_AND_SAVED: &str = concat!(
+/// The file a save of [`drawio_file`], opened, writes, up to its first box.
+const OPENED_HEAD: &str = concat!(
     r#"<mxfile host="DiaCraft" agent="DiaCraft test" compressed="false">"#,
     r#"<diagram id="p1" name="Page-1" diacraftUnits="IN_F">"#,
     r#"<mxGraphModel page="1" pageScale="1" pageWidth="850" pageHeight="1100">"#,
     r#"<root>"#,
     r#"<mxCell id="0"/>"#,
     r#"<mxCell id="1" parent="0"/>"#,
-    r#"<mxCell id="s1" value="&lt;div&gt;Room&lt;br&gt;&lt;span style=&quot;font-size:18px&quot;&gt;large&lt;/span&gt; &lt;span style=&quot;font-size:32px&quot;&gt;six&lt;/span&gt; &lt;span style=&quot;font-size:24px&quot;&gt;&lt;b&gt;two&lt;/b&gt;&lt;/span&gt;&lt;/div&gt;" style="html=1;rounded=0;points=[[0.5,0],[0,0.5],[0.5,1],[1,0.5]];fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=2;shadow=1;fontFamily=Helvetica;fontSize=12;fontColor=#000000;align=center;verticalAlign=middle;whiteSpace=wrap;spacing=0;spacingLeft=14;spacingRight=10;spacingTop=10;spacingBottom=10;labelBackgroundColor=none;" vertex="1" parent="1">"#,
+);
+
+/// The first box where nobody changed its label: the value the file has, in the style of a label written anew.
+const BOX_AS_THE_FILE_HAS_IT: &str = r#"<mxCell id="s1" value="Room&lt;br&gt;&lt;span style=&quot;font-size:18px&quot;&gt;large&lt;/span&gt; &lt;font size=&quot;6&quot;&gt;six&lt;/font&gt; &lt;b style=&quot;font-size:2em&quot;&gt;two&lt;/b&gt;" style="html=1;rounded=0;points=[[0.5,0],[0,0.5],[0.5,1],[1,0.5]];fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=2;shadow=1;fontFamily=Helvetica;fontSize=12;fontColor=#000000;align=center;verticalAlign=middle;whiteSpace=wrap;spacing=0;spacingLeft=14;spacingRight=10;spacingTop=10;spacingBottom=10;labelBackgroundColor=none;" vertex="1" parent="1">"#;
+
+/// The first box where nothing was kept beside its label: the label is written from the model, and its sizes go through no scale.
+const BOX_WRITTEN_ANEW: &str = r#"<mxCell id="s1" value="&lt;div&gt;Room&lt;br&gt;&lt;span style=&quot;font-size:18px&quot;&gt;large&lt;/span&gt; &lt;span style=&quot;font-size:32px&quot;&gt;six&lt;/span&gt; &lt;span style=&quot;font-size:24px&quot;&gt;&lt;b&gt;two&lt;/b&gt;&lt;/span&gt;&lt;/div&gt;" style="html=1;rounded=0;points=[[0.5,0],[0,0.5],[0.5,1],[1,0.5]];fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=2;shadow=1;fontFamily=Helvetica;fontSize=12;fontColor=#000000;align=center;verticalAlign=middle;whiteSpace=wrap;spacing=0;spacingLeft=14;spacingRight=10;spacingTop=10;spacingBottom=10;labelBackgroundColor=none;" vertex="1" parent="1">"#;
+
+/// The rest of that file.
+const OPENED_REST: &str = concat!(
     r#"<mxGeometry x="40" y="40" width="160" height="80" as="geometry"/>"#,
     r#"</mxCell>"#,
     r#"<mxCell id="s2" value="Lane" style="swimlane;startSize=30;rounded=0;points=[[0.5,0],[0,0.5],[0.5,1],[1,0.5]];fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=2.5;fontFamily=Helvetica;fontSize=16;fontColor=#000000;fontStyle=1;align=center;verticalAlign=middle;whiteSpace=wrap;spacing=0;spacingLeft=2;spacingRight=2;spacingTop=2;spacingBottom=2;labelBackgroundColor=none;" vertex="1" parent="1">"#,
@@ -122,6 +131,9 @@ const OPENED_AND_SAVED: &str = concat!(
     r#"</diagram>"#,
     r#"</mxfile>"#,
 );
+
+/// The markup of the first box of [`drawio_file`].
+const WORDS: &str = "Room&lt;br&gt;&lt;span style=&quot;font-size:18px&quot;&gt;large&lt;/span&gt; &lt;font size=&quot;6&quot;&gt;six&lt;/font&gt; &lt;b style=&quot;font-size:2em&quot;&gt;two&lt;/b&gt;";
 
 /// `n` as a cell holds it.
 fn text(n: f64) -> String {
@@ -175,8 +187,7 @@ fn drawing() -> PageBuilder {
 }
 
 /// The cells of a draw.io file with no scale: a box of words with runs of their own, a lane, a connector with words, a label beside it and one in a border, and sizes past the ends of the range.
-fn drawio_file() -> String {
-    let html = "Room&lt;br&gt;&lt;span style=&quot;font-size:18px&quot;&gt;large&lt;/span&gt; &lt;font size=&quot;6&quot;&gt;six&lt;/font&gt; &lt;b style=&quot;font-size:2em&quot;&gt;two&lt;/b&gt;";
+fn drawio_file(html: &str) -> String {
     let label = |id: &str, value: &str, style: &str, at: &str| {
         format!(
             "<mxCell id=\"{id}\" value=\"{value}\" style=\"edgeLabel;{style}\" vertex=\"1\" connectable=\"0\" parent=\"e\"><mxGeometry x=\"{at}\" y=\"20\" relative=\"1\" as=\"geometry\"/></mxCell>"
@@ -214,5 +225,13 @@ fn a_drawing_with_no_scale_is_saved_and_copied_byte_for_byte() {
 #[test]
 fn a_draw_io_file_with_no_scale_is_opened_and_saved_byte_for_byte() {
     diacraft_engine::measure::use_bundled_fonts();
-    assert_eq!(save(&reopen(&drawio_file())).0, OPENED_AND_SAVED);
+    assert_eq!(save(&reopen(&drawio_file(WORDS))).0, [OPENED_HEAD, BOX_AS_THE_FILE_HAS_IT, OPENED_REST].concat());
+}
+
+#[test]
+fn a_label_written_anew_in_a_draw_io_file_with_no_scale_goes_through_no_scale() {
+    diacraft_engine::measure::use_bundled_fonts();
+    // A label with a comment in its markup is never kept, and the comment changes nothing in the drawing.
+    let words = format!("{WORDS}&lt;!----&gt;");
+    assert_eq!(save(&reopen(&drawio_file(&words))).0, [OPENED_HEAD, BOX_WRITTEN_ANEW, OPENED_REST].concat());
 }

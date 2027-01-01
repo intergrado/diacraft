@@ -43,6 +43,20 @@ const INSTANCES: &str = concat!(
     r#"<Shape ID="3" Master="2" Type="Shape"><Cell N="PinX" V="6"/><Cell N="PinY" V="4"/><Cell N="Width" V="2"/></Shape>"#,
 );
 
+/// A style that states a line weight and a size of type.
+const TYPE_STYLE: &str = r#"<StyleSheet ID="3" NameU="Thick" Name="Thick" LineStyle="0" FillStyle="0" TextStyle="0"><Cell N="LineWeight" V="0.01388888888888889" F="1 pt"/><Section N="Character"><Row IX="0"><Cell N="Size" V="0.1666666666666667" U="PT"/></Row></Section></StyleSheet>"#;
+
+/// A master whose shape holds neither a line weight nor a row of type: its shapes take both from the style.
+const BARE_MASTER: &str = r#"<Shape ID="5" Type="Shape" LineStyle="3" FillStyle="3" TextStyle="3"><Cell N="PinX" V="0.5"/><Cell N="PinY" V="0.25"/><Cell N="Width" V="1"/><Cell N="Height" V="0.5"/></Shape>"#;
+
+/// Shape 2 holds the weight and the size as inherited, with the values the style gave; shape 3 holds a weight of its own; shape 4 holds nothing of either.
+const KEPT_INSTANCES: &str = concat!(
+    r#"<Shape ID="2" Master="2" Type="Shape"><Cell N="PinX" V="4"/><Cell N="PinY" V="4"/><Cell N="LineWeight" V="0.01388888888888889" F="Inh"/>"#,
+    r#"<Section N="Character"><Row IX="0"><Cell N="Size" V="0.1666666666666667" U="PT" F="Inh"/></Row></Section></Shape>"#,
+    r#"<Shape ID="3" Master="2" Type="Shape"><Cell N="PinX" V="6"/><Cell N="PinY" V="4"/><Cell N="LineWeight" V="0.02777777777777778" U="PT"/></Shape>"#,
+    r#"<Shape ID="4" Master="2" Type="Shape"><Cell N="PinX" V="8"/><Cell N="PinY" V="4"/></Shape>"#,
+);
+
 /// The drawing the session holds after the edit, and the three saves of it: straight to VSDX (the splice path), as `.diacraft` (the model as reopened),
 /// and from that, in a session of its own, to VSDX (the model writer).
 struct Saved {
@@ -80,6 +94,10 @@ fn drawing_of_an_unlinked_master() -> Vec<u8> {
 
 fn span() -> CellAddr {
     CellAddr::in_row("User", None, RowKey::name("Span"), "Value")
+}
+
+fn size() -> CellAddr {
+    CellAddr::in_row("Character", None, RowKey::Ix(0), "Size")
 }
 
 /// What shape `id` of the first page holds itself: its cells directly under it, by name, and its sections, by name and number of rows.
@@ -234,5 +252,25 @@ fn an_instance_the_theme_reaches_by_links_of_its_own_holds_the_one_cell_the_them
             assert_eq!(slot, FormulaSlot::Inherit, "{path}: shape {id}: no formula text is copied down");
             assert!(value.as_deref().is_some_and(|v| v.starts_with('#') && v != "#abcdef"), "{path}: shape {id} holds {value:?}");
         }
+    }
+}
+
+#[test]
+fn a_cell_a_master_gets_for_the_first_time_reaches_the_shapes_that_kept_the_old_value_on_any_save_path() {
+    let source = VsdxBuilder::new()
+        .more_styles(TYPE_STYLE)
+        .master(MasterSpec::new(2, "Bare").shapes(BARE_MASTER))
+        .page(PageSpec::new(0, "P").shapes(KEPT_INSTANCES))
+        .build();
+    let saved = saved_after(&source, |s| {
+        run(s, "sheet.set_cell", json!({"master": 2, "id": 5, "cell": "LineWeight", "formula": "3 pt"}));
+        run(s, "sheet.set_cell", json!({"master": 2, "id": 5, "cell": "Char.Size", "formula": "24 pt"}));
+    });
+    for (path, doc) in saved.each() {
+        let weight = |id| shown(doc, id, &CellAddr::direct("LineWeight"));
+        assert!(near(weight(2), 3.0 * POINT), "{path}: shape 2 shows a weight of {}", weight(2));
+        assert!(near(shown(doc, 2, &size()), 24.0 * POINT), "{path}: shape 2 shows a size of {}", shown(doc, 2, &size()));
+        assert!(near(weight(3), 2.0 * POINT), "{path}: shape 3 keeps its own weight, not {}", weight(3));
+        assert!(near(weight(4), 3.0 * POINT), "{path}: shape 4 shows a weight of {}", weight(4));
     }
 }

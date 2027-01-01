@@ -27,13 +27,15 @@ Uninstall
   ~/Library/Application Support/diacraft: delete that folder to remove them too.
 
 Opening an app that is not signed
-  The download is not signed, so macOS blocks it the first time: open System Settings, Privacy & Security, and choose Open Anyway.
-  Either of these works. Do it once for the app, and once more for diacraft-cli if you use it.
+  DiaCraft is not signed, so macOS blocks its first start. Either of these works. Do it once for the app, and once more for
+  diacraft-cli if you use it.
 
-  1. Open DiaCraft.app. macOS says it cannot verify it. Choose Done. Then open System Settings, Privacy & Security,
-     scroll down to the line about DiaCraft and choose "Open Anyway". In the box that follows, choose "Open Anyway"
-     again, then confirm with an administrator's Touch ID or password.
-     On macOS 14 and older, instead Control-click DiaCraft.app, choose Open, then choose Open in the box.
+  1. Double-click DiaCraft once. A window says that it was not opened. Choose "Done", not "Move to Trash" ("Move to Bin"
+     in British English), which throws the app away.
+     Then open System Settings, Privacy & Security, scroll down to Security, and choose "Open Anyway" beside the line that
+     says DiaCraft was blocked. Choose "Open Anyway" again in the window that follows, and confirm with Touch ID or an
+     administrator's password. After that DiaCraft starts like any other app.
+     On macOS 14 and older, instead Control-click DiaCraft.app, choose Open, then choose Open in the window that follows.
 
   2. In Terminal, remove the quarantine mark that your browser put on the download:
        xattr -dr com.apple.quarantine /Applications/DiaCraft.app

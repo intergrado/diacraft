@@ -8,6 +8,7 @@ pub(crate) mod canon_flat;
 pub(crate) mod canon_free_names;
 pub(crate) mod canon_free_names_scale;
 pub(crate) mod canon_hostile;
+#[cfg(unix)]
 pub(crate) mod canon_memory;
 pub(crate) mod canon_repairs;
 pub(crate) mod canon_repairs_more;

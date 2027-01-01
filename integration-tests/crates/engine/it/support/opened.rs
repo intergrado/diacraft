@@ -70,7 +70,7 @@ impl Opened {
         self.cell(id, &diacraft_doc::CellAddr::in_row("Character", None, diacraft_doc::RowKey::Ix(0), cell))
     }
 
-    /// The paragraphs of a shape: how each stands (`HorzAlign`) and its text.
+    /// The paragraphs of a shape: how each stands (`HorzAlign`) and its text. Its letters are of one format, so the only mark of letters is the one of the first row, before the first word.
     pub fn paragraphs(&self, id: u32) -> Vec<(String, String)> {
         let Some(text) = self.shape(id).text.as_ref() else { return Vec::new() };
         let mut row = 0;
@@ -91,6 +91,7 @@ impl Opened {
                         last.1.push_str(line);
                     }
                 }
+                TextPart::Cp(0) if found == [(row, String::new())] => {}
                 other => panic!("an unexpected part: {other:?}"),
             }
         }

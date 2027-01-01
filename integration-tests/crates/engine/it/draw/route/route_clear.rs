@@ -6,8 +6,9 @@
 //! the commands make, and the connection points' own directions.
 
 use diacraft_doc::Document;
+use diacraft_engine::Session;
 use diacraft_engine::draw::{connection_points, shape_corners};
-use serde_json::json;
+use serde_json::{Value as Json, json};
 
 use crate::draw::shapes::edit::{doc, drop_shape, id_of, route};
 use crate::{blank_session, check_session, run};
@@ -64,9 +65,10 @@ fn corners_of(d: &Document, id: u32) -> [P; 4] {
     shape_corners(d, 1, id).unwrap()
 }
 
+/// The place of a point of a side and the way out of its shape there: the opposite of its direction, which is into the shape.
 fn point_of(d: &Document, id: u32, index: u32) -> (P, P) {
     let p = connection_points(d, 1, id).into_iter().find(|p| p.index == index).unwrap();
-    ((p.x, p.y), snap((p.dir_x, p.dir_y)))
+    ((p.x, p.y), snap((0.0 - p.dir_x, 0.0 - p.dir_y)))
 }
 
 /// Two rectangles, A at (`a`) and B at (`b`), joined from A's point `p` to B's point `q`.
@@ -123,8 +125,8 @@ fn a_flipped_target_is_gone_round_and_not_through() {
     assert_clear(doc(&s), a, 3, b, 1, c, "after the flip");
     assert!(r.len() >= 5, "the route goes round: {r:?}");
     // Round the top or the bottom of B (level with it, so by a standoff past its edge), by one standoff past each end.
-    assert!(r.iter().any(|p| (p.1 - 4.75).abs() < 1.0e-6 || (p.1 - 3.25).abs() < 1.0e-6), "{r:?}");
-    assert!((length(&r) - 8.0).abs() < 1.0e-6, "the shortest way round is 8 inches long: {r:?}");
+    assert!(r.iter().any(|p| (p.1 - 4.6875).abs() < 1.0e-6 || (p.1 - 3.3125).abs() < 1.0e-6), "{r:?}");
+    assert!((length(&r) - 7.75).abs() < 1.0e-6, "the shortest way round is 7.75 inches long: {r:?}");
     assert_eq!(check_session(&s), Ok(()));
 }
 
@@ -189,4 +191,135 @@ fn every_flip_and_turn_of_either_shape_leaves_by_the_point_and_goes_round_and_no
         }
     }
     assert_eq!(checked, 9 * 6 * 4 * 2);
+}
+
+/// The corners of connector `id` on the page.
+fn corners(s: &mut Session, id: u32) -> Vec<P> {
+    let path = run(s, "connector.path", json!({"id": id}));
+    path["points"].as_array().unwrap().iter().map(|p| (p[0].as_f64().unwrap(), p[1].as_f64().unwrap())).collect()
+}
+
+fn connector(s: &mut Session, from: Json, to: Json) -> u32 {
+    id_of(&run(s, "connector.add", json!({"page": 1, "from": from, "to": to})))
+}
+
+/// Whether a leg of the route runs back over the one before it.
+fn runs_back(route: &[P]) -> bool {
+    route.windows(3).any(|w| {
+        let (a, b) = ((w[1].0 - w[0].0, w[1].1 - w[0].1), (w[2].0 - w[1].0, w[2].1 - w[1].1));
+        (a.0 * b.1 - a.1 * b.0).abs() < 1.0e-6 && a.0 * b.0 + a.1 * b.1 < 0.0
+    })
+}
+
+fn assert_corners(got: &[P], want: &[P], what: &str) {
+    let is_same = got.len() == want.len() && got.iter().zip(want).all(|(p, q)| (p.0 - q.0).abs() < 1.0e-6 && (p.1 - q.1).abs() < 1.0e-6);
+    assert!(is_same, "{what}: {got:?}, not {want:?}");
+}
+
+/// That a line from point `point` of a shape whose centre is at (4.5, 6) to the place `to` runs along `path`, told from the centre, and one drawn the other way the same way back.
+fn assert_line(s: &mut Session, (shape, point): (u32, usize), to: &Json, path: &[P]) {
+    let mut want: Vec<P> = path.iter().map(|(x, y)| (4.5 + x, 6.0 + y)).collect();
+    let glued = json!({"id": shape, "point": point});
+    let line = connector(s, glued.clone(), to.clone());
+    assert_corners(&corners(s, line), &want, &format!("from point {point} to {to}"));
+    want.reverse();
+    let line = connector(s, to.clone(), glued);
+    assert_corners(&corners(s, line), &want, &format!("from {to} to point {point}"));
+}
+
+#[test]
+fn a_line_to_the_centre_of_its_own_shape_comes_in_from_below_round_the_shape_and_straight_from_the_bottom() {
+    // A Rectangle is 1.5 by 1 in: its points are at the bottom, the right, the top, the left and the centre.
+    let mut s = blank_session();
+    let shape = drop_shape(&mut s, "rectangle", 4.5, 6.0);
+    let paths: [&[P]; 4] = [
+        &[(0.0, -0.5), (0.0, 0.0)],
+        &[(0.75, 0.0), (0.9375, 0.0), (0.9375, -0.6875), (0.0, -0.6875), (0.0, 0.0)],
+        &[(0.0, 0.5), (0.0, 0.6875), (0.9375, 0.6875), (0.9375, -0.6875), (0.0, -0.6875), (0.0, 0.0)],
+        &[(-0.75, 0.0), (-0.9375, 0.0), (-0.9375, -0.6875), (0.0, -0.6875), (0.0, 0.0)],
+    ];
+    for (point, path) in paths.into_iter().enumerate() {
+        assert_line(&mut s, (shape, point), &json!({"id": shape, "point": 4}), path);
+    }
+    check_session(&s).unwrap();
+}
+
+#[test]
+fn a_line_to_a_free_place_in_its_own_shape_comes_in_by_the_side_it_left_and_straight_where_the_two_are_in_line() {
+    let mut s = blank_session();
+    let shape = drop_shape(&mut s, "rectangle", 4.5, 6.0);
+    let paths: [(usize, &[P]); 13] = [
+        (3, &[(-0.75, 0.0), (-0.875, 0.0), (-0.875, 0.3), (0.3, 0.3)]),
+        (1, &[(0.75, 0.0), (0.875, 0.0), (0.875, 0.3), (-0.3, 0.3)]),
+        (2, &[(0.0, 0.5), (0.0, 0.625), (-0.3, 0.625), (-0.3, 0.2)]),
+        (0, &[(0.0, -0.5), (0.0, -0.625), (-0.3, -0.625), (-0.3, -0.2)]),
+        (0, &[(0.0, -0.5), (0.0, -0.625), (0.5, -0.625), (0.5, 0.3)]),
+        (3, &[(-0.75, 0.0), (0.3, 0.0)]),
+        (1, &[(0.75, 0.0), (-0.3, 0.0)]),
+        (2, &[(0.0, 0.5), (0.0, 0.2)]),
+        (0, &[(0.0, -0.5), (0.0, -0.25)]),
+        // The place in the middle, with no glue to the point there.
+        (3, &[(-0.75, 0.0), (0.0, 0.0)]),
+        (1, &[(0.75, 0.0), (0.0, 0.0)]),
+        (2, &[(0.0, 0.5), (0.0, 0.0)]),
+        (0, &[(0.0, -0.5), (0.0, 0.0)]),
+    ];
+    for (point, path) in paths {
+        let (x, y) = path[path.len() - 1];
+        assert_line(&mut s, (shape, point), &json!({"x": 4.5 + x, "y": 6.0 + y}), path);
+    }
+    check_session(&s).unwrap();
+}
+
+#[test]
+fn a_line_into_its_own_shape_keeps_the_distances_of_the_page() {
+    // To a free place by the Connector to shape, a third of the space between shapes at the most, and to the centre by half of that space, each axis by its own.
+    let mut s = blank_session();
+    let shape = drop_shape(&mut s, "rectangle", 4.5, 6.0);
+    run(&mut s, "page.set_routing", json!({"between_shapes": {"x": 0.75, "y": 0.75}, "connector_to_shape": {"x": 0.4, "y": 0.4}}));
+    assert_line(&mut s, (shape, 3), &json!({"x": 4.8, "y": 6.3}), &[(-0.75, 0.0), (-1.0, 0.0), (-1.0, 0.3), (0.3, 0.3)]);
+    run(&mut s, "page.set_routing", json!({"between_shapes": {"x": 0.75, "y": 0.375}, "connector_to_shape": {"x": 0.125, "y": 0.125}}));
+    assert_line(&mut s, (shape, 3), &json!({"id": shape, "point": 4}), &[(-0.75, 0.0), (-1.125, 0.0), (-1.125, -0.6875), (0.0, -0.6875), (0.0, 0.0)]);
+}
+
+#[test]
+fn a_line_to_the_centre_of_its_own_shape_never_runs_back_over_itself_where_the_shape_is_turned_or_in_a_group_on_its_side() {
+    for by in [0, 30, 45, 90, 180, 270] {
+        for is_in_group in [false, true] {
+            for is_line_inside in [false, true] {
+                let mut s = blank_session();
+                let shape = drop_shape(&mut s, "rectangle", 4.0, 4.0);
+                let mut members = vec![shape, drop_shape(&mut s, "ellipse", 7.0, 4.0)];
+                let lines = |s: &mut Session| {
+                    (0..4).map(|point| connector(s, json!({"id": shape, "point": point}), json!({"id": shape, "point": 4}))).collect()
+                };
+                let mut drawn: Vec<u32> = if is_line_inside { lines(&mut s) } else { Vec::new() };
+                let turned = if is_in_group {
+                    members.extend(&drawn);
+                    id_of(&run(&mut s, "shape.group", json!({"ids": members})))
+                } else {
+                    shape
+                };
+                run(&mut s, "shape.rotate", json!({"ids": [turned], "by": by}));
+                if !is_line_inside {
+                    drawn = lines(&mut s);
+                }
+                let what = format!("turned by {by}, in a group {is_in_group}, the lines drawn before the turn {is_line_inside}");
+                let paths: Vec<Vec<P>> = drawn.iter().map(|id| corners(&mut s, *id)).collect();
+                assert!(paths.iter().all(|path| !runs_back(path)), "{what}: {paths:?}");
+                if by % 90 == 0 {
+                    // One of the four points stands straight under or over the centre on the page and its line is one upright leg, five corners join the two beside it and six the last.
+                    let mut counts: Vec<usize> = paths.iter().map(Vec::len).collect();
+                    counts.sort_unstable();
+                    assert_eq!(counts, [2, 5, 5, 6], "{what}: {paths:?}");
+                    let straight = paths.iter().find(|path| path.len() == 2).unwrap();
+                    assert!((straight[0].0 - straight[1].0).abs() < 1.0e-6, "{what}: {paths:?}");
+                    if !is_in_group {
+                        assert!(paths.iter().all(|path| path[path.len() - 2].1 < path[path.len() - 1].1), "{what}, in from below: {paths:?}");
+                    }
+                }
+                check_session(&s).unwrap();
+            }
+        }
+    }
 }

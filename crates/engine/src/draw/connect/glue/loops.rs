@@ -24,10 +24,11 @@ pub(super) fn places(
         return None;
     }
     let shape = paths.get(&target)?;
-    let points = cache.points(reader, target, shape);
+    cache.of(reader, target, shape);
+    let (points, of_whole) = (cache.held(target), cache.held_for_whole(target));
     // In the order of the shape's own frame.
     let [low_left, low_right, high_right, high_left] = reader.corners(shape);
-    let mut side = |a: P, b: P| nearest_spot(reader, outlines, shape, points, ((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0));
+    let mut side = |a: P, b: P| nearest_spot(reader, outlines, shape, of_whole, ((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0));
     let (right, top) = (side(low_right, high_right), side(high_right, high_left));
     let (left, bottom) = (side(high_left, low_left), side(low_left, low_right));
     let held = |part: u32| points.iter().find(|point| Some(point.index) == part.checked_sub(TO_PART_BASE)).map(|point| (point.x, point.y));

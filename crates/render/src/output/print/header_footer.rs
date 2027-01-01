@@ -13,7 +13,7 @@ use crate::cells::read::Cx;
 use crate::frames::frame::Frame;
 use crate::frames::skips::{SkipKind, Skips};
 use crate::painting::target::{Target, TextSource};
-use crate::{Renderer, eval_ctx};
+use crate::{LayerRule, Renderer, eval_ctx};
 
 const MAX_EXPANDED_CHARS: usize = 2_048;
 
@@ -83,7 +83,7 @@ impl Renderer {
         frame.clock = self.clock.clone();
         frame.start = frame.clock.now();
         frame.cancel = self.cancel.clone();
-        frame.print = true;
+        frame.layer_rule = LayerRule::Print;
         let settings = &labels.settings;
         let char_fmt = Arc::new(CharFormat {
             font: settings.font_family.clone(),
@@ -118,7 +118,7 @@ impl Renderer {
                     continue;
                 }
                 let x = sheet.printable.x0 + x;
-                let runs = [Run::new(&text, Arc::clone(&char_fmt), Arc::new(ParaFormat { halign, ..ParaFormat::default() }))];
+                let runs = Arc::new(vec![Run::new(&text, Arc::clone(&char_fmt), Arc::new(ParaFormat { halign, ..ParaFormat::default() }))]);
                 let byte_at: Vec<_> = text.char_indices().map(|(i, _)| i).chain(std::iter::once(text.len())).collect();
                 let chars = byte_at.len().saturating_sub(1);
                 let who = || "print header or footer".to_owned();

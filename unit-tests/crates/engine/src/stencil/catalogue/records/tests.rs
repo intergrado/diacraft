@@ -4,7 +4,7 @@ use crate::stencil::{self, Units, builtin_stencil, catalogue, drops_as_group, dr
 const UNITS: [Units; 2] = [Units::Us, Units::Metric];
 
 /// What a command or a listing asks of a descriptor, as one text: two descriptors that give the same text answer the same.
-fn asked(m: &MasterSpec, of: &str) -> String {
+fn asked(m: &'static MasterSpec, of: &str) -> String {
     let mut text = format!(
         "{} {} {} {} points {} offsets {:?} {:?}\n",
         m.id,

@@ -9,7 +9,7 @@ use crate::scripts;
 use crate::write::markup::lengths::length_text;
 use crate::write::styling::stylemap::{CellVal, Op, Val, is_colour};
 
-use super::{ListSpec, Part, WORDS_FONT_PLACE, WORDS_PARAGRAPH_CELL, WORDS_RUN_CELL, WORDS_VALUE, list_spec, op, text};
+use super::{ListSpec, Part, WORDS_FONT_PLACE, WORDS_PARAGRAPH_CELL, WORDS_RUN_CELL, WORDS_VALUE, automatic, list_spec, op, opacity, text};
 
 fn get<'a>(cells: &'a [(&str, CellVal)], n: &str) -> Option<&'a CellVal> {
     cells.iter().find(|(name, _)| *name == n).map(|(_, v)| v)
@@ -23,8 +23,8 @@ fn number(cells: &[(&str, CellVal)], n: &str) -> Result<Option<f64>, &'static st
 }
 
 /// What a cell is, for the groups that stand on one cell: its value and unit.
-fn sig_of(v: &CellVal) -> String {
-    format!("{}|{}", v.text, v.unit.as_deref().unwrap_or(""))
+pub(super) fn sig_of(v: &CellVal) -> String {
+    v.signature()
 }
 
 fn part(id: &'static str, sig: String, ops: Vec<Op>) -> Part {
@@ -150,7 +150,9 @@ pub(super) fn run_cell(
         }
         "Case" => Ok(Some(case_part(v)?)),
         "Pos" => Ok(Some(pos_part(v)?)),
-        "Color" => Ok(Some(color_part(v, palette)?)),
+        automatic::ID if v.automatic => Ok(Some(automatic::part(v))),
+        automatic::ID => Ok(Some(color_part(v, palette)?)),
+        opacity::ID => Ok(Some(opacity::part(v)?)),
         "Letterspace" => Ok(Some(letterspace_part(v)?)),
         "FontScale" => Ok(Some(font_scale_part(v)?)),
         "Font" | "AsianFont" | "ComplexScriptFont" => Ok(Some(font_part(name, v)?)),
@@ -218,6 +220,8 @@ pub(super) fn paragraph_parts(cells: &[(&str, CellVal)]) -> Result<(Vec<Part>, b
                 parts.push(part("SpLine", sig_of(v), vec![write]));
             }
             "Bullet" | "BulletStr" | "BulletFont" | "BulletFontSize" => {}
+            // The gap after a bullet is said by the list style's widths and the paragraph's indent.
+            "TextPosAfterBullet" if is_bullet => {}
             _ => return Err(WORDS_PARAGRAPH_CELL),
         }
     }

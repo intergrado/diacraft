@@ -3,10 +3,12 @@
 //! inventory (SV1), units (SV2) and every master's M20 vectors are checked against the numbers the specs give (`wireframes/vectors.rs`), never against DiaCraft's own tables.
 
 mod behaviour;
+mod time_picker;
 mod vectors;
 
 use std::collections::BTreeMap;
 
+use crate::stencil::drop_sizes::us_sizes::us_size;
 use diacraft_doc::{Document, Owner};
 use diacraft_engine::Session;
 use diacraft_engine::draw::{connection_points, shape_frame, shown_text_view};
@@ -185,7 +187,7 @@ fn sv1_the_quick_shapes_are_the_references_above_its_divider_or_every_master() {
 
 #[test]
 fn sv2_every_master_drops_at_its_metric_size_on_a_us_page_and_a_metric_page() {
-    // No spec records a US size: a US page takes the metric file's size (each spec's R5).
+    // A master with no US size of its own takes the metric file's size on a US page (each spec's R5); one with a size read on a US page has that there.
     for (stencil, ..) in STENCILS {
         for master in spec_order(stencil) {
             let mut sizes = Vec::new();
@@ -196,7 +198,8 @@ fn sv2_every_master_drops_at_its_metric_size_on_a_us_page_and_a_metric_page() {
                 let p = page(&s);
                 sizes.push((cell(doc, p, id, "Width").unwrap(), cell(doc, p, id, "Height").unwrap()));
             }
-            assert!((sizes[0].0 - sizes[1].0).abs() < 1e-9 && (sizes[0].1 - sizes[1].1).abs() < 1e-9, "{master}: {sizes:?}");
+            let want = us_size(master).unwrap_or(sizes[1]);
+            assert!((sizes[0].0 - want.0).abs() < 1e-6 && (sizes[0].1 - want.1).abs() < 1e-6, "{master}: {sizes:?}, want {want:?} on a US page");
         }
     }
 }

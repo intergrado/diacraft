@@ -10,7 +10,7 @@
 use diacraft_color::hex_digit;
 use diacraft_container::Work;
 use diacraft_container::inflate::{self, InflateError};
-use diacraft_container::xml::{ParseOptions, XmlText, parse_with_options};
+use diacraft_container::xml::{ParseOptions, XmlText, declares_windows_1252, parse_with_options};
 
 use crate::error::{DrawioError, ErrorKind, class, size_words};
 use crate::limits::MAX_PROLOG_BYTES;
@@ -123,11 +123,11 @@ fn uri(bytes: &[u8], reading: &mut Reading<'_>) -> Result<String, DrawioError> {
 
 /// The text of the diagram in the `content` of the SVG `bytes`.
 fn svg_text(bytes: &[u8], reading: &mut Reading<'_>) -> Result<String, DrawioError> {
-    // UTF-16 is made into a string of its own; UTF-8 is read where it is, so that the rest of the SVG is never looked at.
+    // UTF-16 and Windows-1252 are made into a string of their own; UTF-8 is read where it is, so that the rest of the SVG is never looked at.
     let decoded;
-    let body: &[u8] = if is_utf16(bytes) {
+    let body: &[u8] = if is_utf16(bytes) || declares_windows_1252(bytes) {
         reading.charge(Unit::ImageBytes, bytes.len() as u64)?;
-        decoded = XmlText::new(bytes).map_err(|_| DrawioError::not_a_drawing())?;
+        decoded = XmlText::new_with(bytes, decode::XML).map_err(|_| DrawioError::not_a_drawing())?;
         decoded.as_str().as_bytes()
     } else {
         bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(bytes)

@@ -1,4 +1,5 @@
 use super::*;
+use diacraft_doc::{CellName, FormulaSlot};
 
 fn page_with(cells: &[(&str, &str)]) -> Document {
     let mut doc = Document::new_blank();
@@ -13,6 +14,19 @@ fn auto(doc: &Document) -> bool {
     auto_size_on(&Reader::new(doc), &SheetRef::Page(1))
 }
 
+/// [`page_with`] on a page that says nothing of Auto Size: a new blank page says 2.
+fn page_without(cells: &[(&str, &str)]) -> Document {
+    let mut doc = page_with(cells);
+    doc.counted_mut(&SheetRef::Page(1)).unwrap().remove_cell(&CellAddr::direct("DrawingResizeType"));
+    doc
+}
+
+/// Puts `cell` as `DrawingResizeType` on the root style.
+fn root_says(doc: &mut Document, cell: Cell) {
+    let style = Arc::make_mut(doc.styles.get_mut(0).unwrap());
+    Arc::make_mut(&mut style.sheet).cells.insert(CellName::new("DrawingResizeType"), cell);
+}
+
 #[test]
 fn auto_size_reads_the_cells_as_the_specification_says() {
     // 1 grows, 2 does not, 0 defers to DrawingSizeType, which grows only at 0.
@@ -22,8 +36,13 @@ fn auto_size_reads_the_cells_as_the_specification_says() {
     assert!(auto(&page_with(&[("DrawingResizeType", "0")])), "a size type that is absent is 0");
     assert!(!auto(&page_with(&[("DrawingResizeType", "0"), ("DrawingSizeType", "3")])));
     assert!(!auto(&page_with(&[("DrawingResizeType", "7")])), "a number the specification does not list is off");
-    assert!(!auto(&page_with(&[])), "A page with no DrawingResizeType has it off");
-    assert!(!auto(&page_with(&[("DrawingSizeType", "0")])));
+    assert!(auto(&page_without(&[])), "A page with no DrawingResizeType has it on");
+    assert!(auto(&page_without(&[("DrawingSizeType", "3")])), "the size type is not asked of a page that says nothing");
+    let mut doc = page_without(&[]);
+    root_says(&mut doc, Cell { formula: FormulaSlot::NoFormula, value: Some(Value::from_text("0")), ..Cell::default() });
+    assert!(auto(&doc), "a root's `No Formula` 0 is no value");
+    root_says(&mut doc, Cell::constant(Value::from_text("2")));
+    assert!(!auto(&doc), "a value of the root is the page's");
 }
 
 #[test]

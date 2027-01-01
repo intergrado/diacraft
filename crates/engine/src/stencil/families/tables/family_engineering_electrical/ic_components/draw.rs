@@ -297,7 +297,8 @@ pub(in crate::stencil) fn driver(c: &mut Cv) {
     let (x0, y0, x1, y1) = labelled(c);
     let (cx, bh) = ((x0 + x1) / 2.0, y1 - y0);
     let s = (x1 - x0) * 0.12;
-    for k in [0.3, 0.7] {
+    // At the two ends, so that the four names of the outputs stand clear between them.
+    for k in [0.12, 0.88] {
         let y = y0 + bh * k;
         c.outline(&[(cx - s, y - s), (cx + s, y), (cx - s, y + s)]);
     }
@@ -313,7 +314,15 @@ pub(in crate::stencil) fn voltage_converter(c: &mut Cv) {
 }
 
 pub(in crate::stencil) fn pwm(c: &mut Cv) {
-    let (x0, y0, x1, y1) = labelled(c);
+    let (x0, y0, x1, y1) = chip(c, true);
+    // The inputs stand low at the left and the outputs high at the right, by their leads, each list with most of the width.
+    let names: Vec<&'static str> = c.ee.look.member_words.iter().flatten().copied().collect();
+    let (bw, bh) = (x1 - x0, y1 - y0);
+    if let [inputs, outputs] = names[..] {
+        let pt = pin_pt(c);
+        c.word(inputs, (x0 + bw * 0.38, y0 + bh * 0.25), (bw * 0.62, bh * 0.4), pt);
+        c.word(outputs, (x1 - bw * 0.36, y0 + bh * 0.82), (bw * 0.62, bh * 0.3), pt);
+    }
     let (cx, cy, s) = ((x0 + x1) / 2.0, y0 + (y1 - y0) * 0.6, (x1 - x0) * 0.08);
     let mut points = vec![(cx - s * 3.0, cy)];
     for k in 0..3 {

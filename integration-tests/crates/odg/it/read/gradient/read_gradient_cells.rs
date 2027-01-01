@@ -123,7 +123,7 @@ fn expected() -> Vec<Look> {
         (0.0, Some(90.0), vec![row(b, 0.0), row(g, 0.375), row(r, 0.5), row(g, 0.625), row(b, 1.0)]),
         (3.0, None, vec![row(b, 0.0), row(r, 1.0)]),
         (7.0, None, centred_three(2.0)),
-        (4.0, None, vec![row(b, 0.0), row(r, 1.0 / 1.581_138_83), row(r, 1.0)]),
+        (5.0, None, vec![row(b, 0.0), row(r, 1.0 / 1.581_138_83), row(r, 1.0)]),
         (1.0, None, centred_three(2.0)),
         (10.0, None, vec![row(b, 0.0), row(r, 1.0)]),
         (11.0, None, centred_three(2.0)),

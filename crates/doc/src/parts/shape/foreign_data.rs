@@ -4,6 +4,9 @@ use crate::parts::package::{Ext, Kept};
 use crate::sheet::raw::{Passthrough, RawAttrs};
 use std::sync::Arc;
 
+/// The bit of `ObjectType` that says a control.
+const CONTROL_BIT: u32 = 0x400;
+
 /// A picture held by the package, as the reader found it through a relationship, shared by every shape that shows it.
 /// The bytes are the part's, unchanged; the model never decodes them.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -43,5 +46,15 @@ impl ForeignData {
     /// Whether the picture is all it shows: of the types of R42, those whose relationship leads to the picture itself, and not to an object beside it.
     pub fn is_picture(&self) -> bool {
         matches!(self.attr("ForeignType"), Some("Bitmap" | "EnhMetaFile" | "MetaFile"))
+    }
+
+    /// Whether it says that it is an object of another program, or ink, which the picture beside it only stands for.
+    pub fn is_object(&self) -> bool {
+        matches!(self.attr("ForeignType"), Some("Object" | "Ink"))
+    }
+
+    /// Whether its `ObjectType` says a control.
+    pub fn is_control(&self) -> bool {
+        self.attr("ObjectType").and_then(|bits| bits.trim().parse::<u32>().ok()).is_some_and(|bits| bits & CONTROL_BIT != 0)
     }
 }

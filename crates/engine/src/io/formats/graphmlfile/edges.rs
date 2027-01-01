@@ -66,6 +66,8 @@ impl PagePath {
 pub(super) fn make(graph: &Graph, layout: Layout, nodes: &mut Nodes, making: &mut Making) -> Result<Edges, NoMemory> {
     let mut made = Edges::default();
     let first = u32::try_from(graph.nodes.len()).unwrap_or(u32::MAX).saturating_add(1);
+    // Down the page where DiaCraft places the nodes; a file that places them says no way.
+    let routes = FLOWING.lines.cells(layout.plane().is_none().then_some(FLOWING.direction));
     for (id, edge) in (first..).zip(&graph.edges) {
         making.meter.charge(EDGE_BYTES)?;
         let mut path = layout.plane().and_then(|plane| drawn_path(graph, edge, plane));
@@ -76,7 +78,7 @@ pub(super) fn make(graph: &Graph, layout: Layout, nodes: &mut Nodes, making: &mu
             keep_apart(&mut ends, path, edge.target.node, nodes, &mut making.meter)?;
         }
         let (mut connector, glue) = imported_connector(id, ends[0], ends[1]);
-        let reach = dress(&mut connector, edge, path.is_some());
+        let reach = dress(&mut connector, edge, path.is_none().then_some(routes));
         values::write(&mut connector, &edge.values, &mut making.meter)?;
         let frame = Frame::between(ends[0].at, ends[1].at);
         let (label, letters) = (look::paragraphs(edge.label.as_ref()), look::letters(edge.label.as_ref()));
@@ -182,8 +184,8 @@ fn end(
     Ok(Some(ImportedEnd { glue: EndGlue::Whole { shape }, at: on_path.unwrap_or(facing) }))
 }
 
-/// The look of a connector: its line, its marks and how it is routed. → how far in from its end the longer of its marks reaches, in inches.
-fn dress(connector: &mut Shape, edge: &Edge, has_path: bool) -> f64 {
+/// The look of a connector: its line, its marks and how it is routed, `routes` being `ShapeRouteStyle` and `ConLineRouteExt` where the file gives it no path. → how far in from its end the longer of its marks reaches, in inches.
+fn dress(connector: &mut Shape, edge: &Edge, routes: Option<(f64, f64)>) -> f64 {
     let sheet = Arc::make_mut(&mut connector.sheet);
     let mut weight = 1.0;
     if let Some(look) = &edge.look {
@@ -200,11 +202,11 @@ fn dress(connector: &mut Shape, edge: &Edge, has_path: bool) -> f64 {
     if edge.label.as_ref().is_some_and(|label| label.hidden) {
         put(sheet, "HideText", plain(1.0));
     }
-    if has_path {
-        put(sheet, "ConFixedCode", plain(BY_HAND));
+    if let Some((style, appearance)) = routes {
+        put(sheet, "ShapeRouteStyle", plain(style));
+        put(sheet, "ConLineRouteExt", plain(appearance));
     } else {
-        put(sheet, "ShapeRouteStyle", plain(FLOWING.routes.0));
-        put(sheet, "ConLineRouteExt", plain(FLOWING.routes.1));
+        put(sheet, "ConFixedCode", plain(BY_HAND));
     }
     reach
 }

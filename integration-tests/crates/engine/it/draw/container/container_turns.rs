@@ -12,7 +12,7 @@ use serde_json::json;
 use crate::draw::connect::connectors::connect_wholesave::changed_parts;
 use crate::draw::container::classifier_lists::{dropped, items};
 use crate::draw::container::container::{add_container, members, two_in_a_container};
-use crate::draw::container::swimlane::{ids, made};
+use crate::draw::container::lanes::swimlane::{ids, made};
 use crate::draw::shapes::edit::{doc, id_of};
 use crate::support::odg_build::Dir;
 use crate::{blank_session, check_session, run};
@@ -55,7 +55,9 @@ fn a_flowchart_turned_and_turned_back_is_saved_as_it_was_in_every_style() {
     for style in &FLOWCHART_STYLES {
         let (mut s, r) = made("horizontal");
         run(&mut s, "swimlane.style", json!({"id": r["frame"], "style": style.id}));
-        let (before, saved) = (doc(&s).clone(), package(&mut s));
+        // (A save gives the document the marks of a flowchart with lanes.)
+        let saved = package(&mut s);
+        let before = doc(&s).clone();
         run(&mut s, "swimlane.orientation", json!({"id": r["frame"], "orientation": "vertical"}));
         assert!(!explain(&before, doc(&s)).is_empty(), "{}: the turn is no change", style.id);
         run(&mut s, "swimlane.orientation", json!({"id": r["frame"], "orientation": "horizontal"}));
@@ -70,7 +72,9 @@ fn lane_labels_turned_and_turned_back_leave_the_file_as_it_was_in_every_style() 
     for style in &FLOWCHART_STYLES {
         let (mut s, r) = made("horizontal");
         run(&mut s, "swimlane.style", json!({"id": r["frame"], "style": style.id}));
-        let (before, saved) = (doc(&s).clone(), package(&mut s));
+        // (A save gives the document the marks of a flowchart with lanes.)
+        let saved = package(&mut s);
+        let before = doc(&s).clone();
         run(&mut s, "swimlane.rotate_label", json!({"ids": ids(&r["lanes"])}));
         assert!(!explain(&before, doc(&s)).is_empty(), "{}: the turn is no change", style.id);
         run(&mut s, "swimlane.rotate_label", json!({"ids": ids(&r["lanes"])}));
@@ -88,7 +92,9 @@ fn a_heading_moved_round_the_four_sides_leaves_the_container_as_it_was_in_every_
         run(&mut s, "container.auto_resize", json!({"ids": [c], "mode": "none"}));
         run(&mut s, "sheet.set_cell", json!({"id": c, "page": 1, "cell": "LineColor", "formula": "RGB(200,0,0)"}));
         run(&mut s, "container.heading", json!({"ids": [c], "side": "top"}));
-        let (before, saved) = (doc(&s).clone(), package(&mut s));
+        // (A save gives the document the marks of a flowchart with lanes.)
+        let saved = package(&mut s);
+        let before = doc(&s).clone();
         run(&mut s, "container.heading", json!({"ids": [c], "rotate": true}));
         assert!(!explain(&before, doc(&s)).is_empty(), "{}: the turn is no change", style.id);
         for _ in 0..3 {

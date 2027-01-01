@@ -4,6 +4,7 @@
 //!
 //! What the check does not claim, and these tests do not test: a pair of parts *within* the limits that is more than the machine holds (a pair
 //! at the item limit holds 3 GB) is not refused, since the trees are built with ordinary allocation, as the parser's are.
+//! Windows does not have `ulimit -v`, so these tests are left out there. The memory limit of a child process is a thing of Unix.
 
 use diacraft_container::canon::{Entry, Name, ODF_TEXT_NAMESPACE, QKind, Qualified, Rules, compare_entries};
 use diacraft_container::{Work, XmlLimits};
@@ -72,6 +73,8 @@ fn events_of(text: &str) -> u64 {
     work.xml_events
 }
 
+/// Runs under `ulimit -v`, which Windows does not have.
+#[cfg(unix)]
 #[test]
 #[ignore = "run by the tests below under `ulimit -v`; alone it needs the scenario in the environment"]
 fn child() {
@@ -125,6 +128,8 @@ fn result_line(stdout: &str) -> String {
     stdout.lines().find(|l| l.starts_with("RESULT")).unwrap_or("no RESULT line").to_owned()
 }
 
+/// Runs its child under `ulimit -v`, which Windows does not have.
+#[cfg(unix)]
 #[test]
 #[cfg_attr(
     target_os = "macos",
@@ -136,6 +141,8 @@ fn a_part_at_the_item_limit_against_one_past_it_is_refused_in_words_and_does_not
     assert_eq!(result_line(&stdout), "RESULT xml_too_complex");
 }
 
+/// Runs its child under `ulimit -v`, which Windows does not have.
+#[cfg(unix)]
 #[test]
 #[cfg_attr(
     target_os = "macos",
@@ -152,6 +159,8 @@ fn a_part_past_the_item_limit_is_refused_before_its_partner_is_read() {
     assert!(events.is_some() && events == alone, "{line}");
 }
 
+/// Runs its child under `ulimit -v`, which Windows does not have.
+#[cfg(unix)]
 #[test]
 #[cfg_attr(
     target_os = "macos",
@@ -163,6 +172,8 @@ fn a_part_with_an_attribute_or_a_depth_past_the_limits_is_refused_in_words_and_d
     assert_eq!(result_line(&stdout), "RESULT attribute=xml_too_complex depth=xml_too_complex");
 }
 
+/// Runs its child under `ulimit -v`, which Windows does not have.
+#[cfg(unix)]
 #[test]
 #[cfg_attr(
     target_os = "macos",
@@ -174,6 +185,8 @@ fn a_paragraph_of_32_mib_of_words_is_compared_under_the_address_limit_and_does_n
     assert_eq!(result_line(&stdout), "RESULT compared count=1");
 }
 
+/// Runs its child under `ulimit -v`, which Windows does not have.
+#[cfg(unix)]
 #[test]
 #[cfg_attr(
     target_os = "macos",

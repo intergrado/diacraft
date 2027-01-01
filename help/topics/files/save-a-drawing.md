@@ -2,7 +2,7 @@
 id: save-a-drawing
 title: Save a drawing
 summary: Save a drawing to its file or under a new name and type, and answer the questions DiaCraft asks before it replaces a file or throws changes away.
-keywords: save, save as, file, type, format, name, keep, store, write, unsaved, changes, replace, overwrite, changed on the disk, macros, ctrl+s, ctrl+shift+s
+keywords: save, save as, file, type, format, name, keep, store, write, close, close a drawing, unsaved, changes, replace, overwrite, changed on the disk, macros, ctrl+s, ctrl+shift+s
 description: Save a drawing in DiaCraft with Save or Save As, choose its file type, and answer the questions about unsaved changes, replaced files and macros.
 ---
 DiaCraft does not save on its own. A star in front of the drawing's name in the title bar means it has changes that are not saved yet. Save often.
@@ -10,6 +10,10 @@ DiaCraft does not save on its own. A star in front of the drawing's name in the 
 ## Save {#save}
 
 [Save](cmd:file.save) writes the drawing to its own file, in the type the file already has. It is the first button of the Quick Access Toolbar, and **Save** in the File view runs it too. When the save is done, the star goes and the status bar says *Saved* and the file's name.
+
+A large drawing can take a while to save. A card then says that it is being saved, and the drawing takes no changes until the save has ended. Drawings in other tabs stay free to work in, and if you close the window, it closes once the file is written.
+
+Some network drives never confirm that a file is on the disk. The status bar then says so once for that folder, and DiaCraft keeps a [recovery copy](topic:reopen-drawings#recovery), unless recovery copies are turned off. The copy stays until a later save is safe, you close the drawing or you end DiaCraft.
 
 A drawing that has no file yet asks for a name and a type first, as Save As does. That is a new drawing, a drawing made from a template, a diagram or an SVG drawing you opened, and a copy opened from the list of recent drawings.
 
@@ -22,7 +26,7 @@ A drawing that has no file yet asks for a name and a type first, as Save As does
 3. Choose the type in the list of types. The name's ending follows the type you choose.
 4. Choose **Save**.
 
-The list starts with the drawing's own type, the one it was opened as or last saved as. A new drawing's own type is `.diacraft`. Then come the other types DiaCraft can write for this drawing: DiaCraft's own, the OpenDocument types, the `.drawio` types and the VSDX types. A stencil is offered only the stencil types.
+The list starts with the drawing's own type, the one it was opened as or last saved as. A new drawing's own type is `.diacraft`. Then come the other types DiaCraft can write for this drawing. A stencil is offered only the stencil types.
 
 After Save As, the new file is the drawing's own file: Save writes to it from then on, and the file you had stays as it was.
 
@@ -41,35 +45,41 @@ Which type to choose:
 
 A picture or a PDF is not a Save As type: use [Export a drawing](topic:export-a-drawing). [Save in another format](topic:save-across-formats) says what a type keeps of a drawing that came from another one.
 
+## Close a drawing {#close}
+
+**Close** in the File view closes the drawing you are looking at, with all its windows. DiaCraft stays open. If the drawing has changes that are not saved, DiaCraft [asks about them](#unsaved) first.
+
+After you close the last drawing, the File view shows Home. Start a new drawing or open one from there. What needs a drawing is grayed until then.
+
 ## Unsaved changes {#unsaved}
 
-Before [New](cmd:file.new), Open or closing the window would throw changes away, DiaCraft asks *Do you want to save changes to* and the name:
+Before closing a drawing or the window would throw changes away, DiaCraft asks *Do you want to save changes to* and the name:
 
 - **Save** saves first, and then goes on. If the save does not happen, for example when you cancel the Save dialog, nothing else happens either.
-- **Don't Save** goes on and leaves the file as it was on the disk.
+- **Don't Save** goes on and leaves the file as it was on the disk. The desktop app keeps the drawing for seven days: see [Recover work](topic:reopen-drawings#recovery).
 - **Cancel**, or [Esc](key:Escape), goes back to your drawing as it was.
 
 A label you are typing counts as part of the drawing when DiaCraft asks.
 
-Closing the window also asks about each stencil you are editing that has changes not saved, and about each master window with changes behind the window in front. The questions come one after another: those master windows first, then the drawing, then the stencils in the order you started to edit them.
+[New](cmd:file.new) and [Open](cmd:file.open) ask nothing. They open a tab beside your drawing, which stays open with its changes, its master windows and the stencils you are editing. See [Work with several drawings at once](topic:several-drawings).
+
+Closing a drawing or the window also asks about each stencil you are editing that has changes not saved, and about each master window with changes. The questions come one after another: the master windows first, then the drawing, then the stencils in the order you started to edit them.
 
 - **Save** writes the stencil to its file. A new stencil has no file, so DiaCraft asks for a name first.
-- **Cancel** keeps the window and every change.
+- **Cancel** closes nothing and keeps every change.
 - In the browser version, **Save** downloads the stencil, and a stencil of My Shapes is saved in My Shapes.
 
 See [The Document Stencil and master names](topic:edit-stencils#close).
 
-New and Open ask about each master window of the drawing that has changes, in front or behind, before they ask about the drawing. The new drawing or the file you open takes the place of the drawing and of its master windows.
-
-- **Save** puts the window's changes into the master, and then DiaCraft asks about the drawing.
-- **Don't Save** drops them, and **Cancel** keeps everything.
-- The stencils you are editing stay open, with their changes and their master windows.
+For a master window, **Save** puts the window's changes into the master, and then DiaCraft asks about the drawing. **Don't Save** drops them.
 
 The card for a stencil or a master window says *Do you want to save changes to* and its title, such as *Stencil1* or *Master.0 (Document Stencil)*. The buttons are **Save**, **Don't Save** and **Cancel**.
 
-Below the title, the card says why it asks, such as *DiaCraft is closing.* or *The file you chose replaces this drawing.* Then it says *Changes that are not saved will be lost.*
+Below the title, the card says why it asks: *DiaCraft is closing.* or *The drawing is closing.* For a drawing, the desktop app then says *Without saving, DiaCraft keeps this version for 7 days under File, Recover.*
 
-A master window is opened by a command: see [Edit a master](topic:edit-masters). When you close the window with a master window in front, DiaCraft asks about the drawing. Close a master window in front that has changes, with Update or without it, before you choose **Save**.
+It says *Changes that are not saved will be lost.* for a stencil or a master window. It says the same in the browser version, and when [the box that keeps the last version](topic:options#save) is clear.
+
+A master window is opened by a command: see [Edit a master](topic:edit-masters).
 
 ## When the file changed on the disk {#changed}
 

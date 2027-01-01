@@ -24,6 +24,11 @@ impl Rgb {
     pub fn hex(self) -> String {
         format!("#{:02x}{:02x}{:02x}", self.0, self.1, self.2)
     }
+
+    /// The contrast of the two colors, from 1 (alike) to 21 (black and white), as WCAG works it out.
+    pub fn contrast(self, other: Rgb) -> f64 {
+        diacraft_color::Rgba::rgb(self.0, self.1, self.2).contrast(diacraft_color::Rgba::rgb(other.0, other.1, other.2))
+    }
 }
 
 #[cfg(test)]

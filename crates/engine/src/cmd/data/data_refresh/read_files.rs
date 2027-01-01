@@ -61,10 +61,12 @@ pub(super) fn as_they_are_now(read: Vec<SetRead>, now: &DataSets) -> Vec<SetRead
         .map(|SetRead { set, outcome }| match now.get(set.id()) {
             Some(current) if reads_the_same(&set, current) => SetRead { set: Arc::clone(current), outcome },
             Some(current) => {
-                let words = "the data set changed while its file was read: refresh it again".to_owned();
+                // i18n: A data set is a table of data that shapes are linked to.
+                let words = crate::said!("the data set changed while its file was read: refresh it again").to_owned();
                 SetRead { set: Arc::clone(current), outcome: Outcome::Skipped(words) }
             }
-            None => SetRead { set, outcome: Outcome::Skipped("the data set was removed while its file was read".to_owned()) },
+            // i18n: A data set is a table of data that shapes are linked to.
+            None => SetRead { set, outcome: Outcome::Skipped(crate::said!("the data set was removed while its file was read").to_owned()) },
         })
         .collect()
 }
@@ -124,7 +126,7 @@ fn read_notes(set: &DataSet, read: &Reread) -> Vec<String> {
         .gone
         .iter()
         .filter_map(|identity| set.column(identity))
-        .map(|column| format!("the column \"{}\" is not in the file any more, and reads blank", shown(&column.display_name)))
+        .map(|column| format!(crate::said!("the column \"{name}\" is not in the file any more, and reads blank"), name = shown(&column.display_name)))
         .collect();
     said.extend(notes(read.blank_formulas));
     said
@@ -134,8 +136,11 @@ fn read_notes(set: &DataSet, read: &Reread) -> Vec<String> {
 fn matched_rows(set: &DataSet, source: &Source, read: Reread) -> Outcome {
     if let Some(column) = data_refresh::missing_key_column(set, &read.gone) {
         return Outcome::Failed(format!(
-            "the key column \"{}\" is not in the file any more: choose another key in Configure Refresh, or another file with Change Data Source",
-            shown(column)
+            crate::said!(
+                // i18n: The key is the column that tells one row of the data from another.
+                "the key column \"{name}\" is not in the file any more: choose another key in Configure Refresh, or another file with Change Data Source"
+            ),
+            name = shown(column)
         ));
     }
     let said = read_notes(set, &read);
@@ -153,15 +158,17 @@ fn read_set(files: &mut FileMemory, set: &DataSet, bytes: Option<&str>, trusted_
         return Outcome::Skipped(why.tip().to_owned());
     }
     if !set.settings().refreshes() {
-        return Outcome::Skipped("the data set takes no part in a refresh".to_owned());
+        // i18n: A data set is a table of data that shapes are linked to.
+        return Outcome::Skipped(crate::said!("the data set takes no part in a refresh").to_owned());
     }
-    let Some(source) = set.source() else { return Outcome::Skipped("the data set does not say where its rows came from".to_owned()) };
+    // i18n: A row is a row of the table of data that shapes are linked to.
+    let Some(source) = set.source() else { return Outcome::Skipped(crate::said!("the data set does not say where its rows came from").to_owned()) };
     let read = || read_again(&request_of(source, bytes), set);
     // With the bytes in the call, nothing is read from the disk.
     let read = if bytes.is_some() {
         read()
     } else if !can_read(&source.path) {
-        return Outcome::NeedsFile("DiaCraft holds only this file's name: choose the file again".to_owned());
+        return Outcome::NeedsFile(crate::said!("DiaCraft holds only this file's name: choose the file again").to_owned());
     } else if let Some(read) = files.read(&source.path, trusted_now, read) {
         read
     } else {

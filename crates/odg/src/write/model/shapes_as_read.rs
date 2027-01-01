@@ -8,6 +8,8 @@
 //! written once, and a name two different styles would take goes fresh to the second ([`held_graphic_names`]).
 mod args;
 mod as_read;
+mod frame_attrs;
+mod held_frames;
 mod now;
 mod object_kind;
 mod plain;
@@ -22,11 +24,10 @@ use diacraft_doc::{Document, HeldGroup, RawElement, RawNode, Shape, Sheet};
 pub(crate) use crate::read::values::cells::route_of_type;
 use crate::read::values::names::Ns;
 use crate::read::values::units::{LenUnit, length};
-use crate::read::{frame_read, transform_map, turn_beside_mirrors};
+use crate::read::{transform_map, turn_beside_mirrors};
 use crate::write::changes::compare::PageDiff;
 use crate::write::elements::own::{self, Pose};
 use crate::write::elements::shapes::{Editor, Element, Kind, NewShape, TierCtx, refuse, static_name, turn_and_flips};
-use crate::write::elements::transform::{placing, translated};
 use crate::write::markup::emit::Pfx;
 use crate::write::markup::kept::{Bindings, own_binding};
 use crate::write::markup::lengths::{length_text, same, unit_of_suffix, unit_of_word};
@@ -37,7 +38,7 @@ use crate::write::styling::styles::{KeptAttr, KeptAttrs, KeptRest};
 use crate::write::{WriteError, WriteWork, elements};
 pub(crate) use args::HeadAttrs;
 pub(crate) use as_read::AsRead;
-use now::Now;
+use held_frames::{before_shear, held_frame, shear_is_dropped};
 pub(crate) use object_kind::ObjectKind;
 
 /// The words of the refusal of an automatic style that keeps more than a shape's kept markup may be.
@@ -249,62 +250,6 @@ impl Editor<'_, '_> {
         read.and_then(|r| r.held_unit(attr)).or_else(|| sheet.cell(cell).and_then(|c| c.unit.as_deref()).and_then(unit_of_word)).unwrap_or(self.unit)
     }
 
-    /// The attributes of the frame of a 2-D shape (the corner it is placed by, its size and its transform) for the element of `read` or for a new shape (`read` is `None`): the frame the
-    /// shape was read with while it is the frame it has, moved by what it moved, and otherwise written from the cells in the units the lengths were read in.
-    pub(in crate::write) fn frame_attrs(
-        &self,
-        read: Option<&AsRead>,
-        (sheet, pose, angle, flipped): (&Sheet, &Pose, f64, bool),
-        pfx: &Pfx,
-        wrote: &mut Vec<(Ns, &'static str)>,
-    ) -> Result<String, WriteError> {
-        let (w, h) = pose.size;
-        let centre = pose.centre;
-        let now = Now { centre, size: pose.size, angle, flipped };
-        if let Some(held) = read.and_then(|r| r.frame2d.as_deref()) {
-            match now.against(held, self.height) {
-                Was::Same => return held_text(pfx, held, wrote),
-                Was::Moved(dx, dy) => {
-                    let mut moved: Vec<(String, String)> = Vec::with_capacity(held.len());
-                    for (name, value) in held {
-                        if name == "draw:transform" {
-                            let text = translated(value, dx, dy, self.unit).ok_or(WriteError::Unsupported("a length too large to write"))?;
-                            moved.push((name.clone(), text));
-                        } else {
-                            moved.push((name.clone(), value.clone()));
-                        }
-                    }
-                    return held_text(pfx, &moved, wrote);
-                }
-                Was::Changed => {}
-            }
-        }
-        let mut text = String::new();
-        for (attr, cell, value) in [("svg:width", "Width", w), ("svg:height", "Height", h)] {
-            let unit = self.unit_for(read, attr, sheet, cell);
-            let local = local(attr);
-            text.push_str(&pfx.attr(Ns::Svg, local, &length_in(value, unit)?));
-            wrote.push((Ns::Svg, static_name(local)));
-        }
-        let top = self.height - centre.1;
-        if !flipped && angle == 0.0 {
-            for (attr, cell, value) in [("svg:x", "PinX", centre.0 - w / 2.0), ("svg:y", "PinY", top - h / 2.0)] {
-                let unit = self.unit_for(read, attr, sheet, cell);
-                let local = local(attr);
-                text.push_str(&pfx.attr(Ns::Svg, local, &length_in(value, unit)?));
-                wrote.push((Ns::Svg, static_name(local)));
-            }
-        } else {
-            // **A frame that is flipped keeps its flip**: a plain element has no mirror of its own, so the flip a shape was read with, or was given, is in the transform (the reader's
-            // `FlipY`), and a frame written with a turn or none would lose it.
-            let unit = self.unit_for(read, "draw:transform", sheet, "PinX");
-            let transform = placing(angle, (centre.0, top), (w, h), flipped, unit).ok_or(WriteError::Unsupported("a length too large to write"))?;
-            text.push_str(&pfx.attr(Ns::Draw, "transform", &transform));
-            wrote.push((Ns::Draw, "transform"));
-        }
-        Ok(text)
-    }
-
     /// The ends of a segment (`svg:x1` to `svg:y2`): the ends as written while they are the ends the segment has, and otherwise the ends from the cells, each in the unit it was read in.
     pub(in crate::write) fn ends_attrs(
         &self,
@@ -336,13 +281,13 @@ impl Editor<'_, '_> {
         Ok(text)
     }
 
-    /// The style ops of a shape read from a file that is written as a custom shape: **a plain element that becomes a custom shape keeps its frame**. LibreOffice fits a custom
-    /// shape's frame to its text when the style says nothing of `draw:auto-grow-height`, and the style of a `draw:rect` or a `draw:ellipse` need say nothing: a flipped
-    /// rectangle 56.69 pt tall was drawn 27.3 pt tall. It is a new custom shape: one that holds text, whose own style has no `draw:auto-grow-height` (one a
-    /// parent has does not count), gets `false`. **A custom shape of the file keeps its style as it was** (adding it would change the frame of a shape nobody retyped).
+    /// The style ops of a shape read from a file that is written as a custom shape: **a plain element that becomes a custom shape keeps its frame**. LibreOffice fits a custom shape's frame
+    /// to its text when the style says nothing of `draw:auto-grow-height`: a flipped `draw:rect` 56.69 pt tall was drawn 27.3 pt tall. So one that holds text, whose own
+    /// style has no `draw:auto-grow-height` (one a parent has does not count), gets `false`. **A custom shape that stays in its file keeps its style as it was**:
+    /// the model writer writes those. In a save into a file this is a new element, a copy or one that an undo brought back, and new to R48 as well: what it was made from may have held no text.
     pub(in crate::write) fn frame_held(&mut self, read: &AsRead, holds_text: bool, mut ops: Vec<Op>) -> Result<Vec<Op>, WriteError> {
         const GROW: &str = "auto-grow-height";
-        if !holds_text || read.element == "custom-shape" {
+        if !holds_text || self.work.model_path && read.element == "custom-shape" {
             return Ok(ops);
         }
         let own = match read.style.as_deref().filter(|name| !name.is_empty()) {
@@ -383,12 +328,12 @@ impl Editor<'_, '_> {
         self.write_graphic_style(write)
     }
 
-    /// Whether a connector modelled from an ODG already centres its text area.
-    pub(in crate::write) fn kept_label_is_centered(&mut self, read: &AsRead) -> Result<bool, WriteError> {
-        let Some(name) = read.style.as_deref() else { return Ok(false) };
-        let Some(kept) = self.remainder_of(name)? else { return Ok(false) };
+    /// Whether the text area of the style that a connector of a file was read with moves with its paddings as a centred one does, across and down: not where the style holds it at one side.
+    pub(in crate::write) fn kept_text_area_moves(&mut self, read: &AsRead) -> Result<[bool; 2], WriteError> {
+        let Some(kept) = read.style.as_deref().map(|name| self.remainder_of(name)).transpose()?.flatten() else { return Ok([true; 2]) };
         self.work.charge_steps(kept.attrs.len())?;
-        Ok(kept.attrs.iter().any(|(ns, local, value)| *ns == Ns::Draw && local == "textarea-horizontal-align" && value == "center"))
+        let says = |name: &str, at: [&str; 2]| kept.attrs.iter().any(|(ns, l, v)| *ns == Ns::Draw && l == name && at.contains(&v.as_str()));
+        Ok([!says("textarea-horizontal-align", ["left", "right"]), !says("textarea-vertical-align", ["top", "bottom"])])
     }
 
     /// The start tag's first attributes of a shape: its style, its text style (a new shape's; the shape of a file keeps its own among the attributes it kept), its layer, its place in
@@ -399,7 +344,7 @@ impl Editor<'_, '_> {
         if let Some(graphic) = graphic {
             tag.push_str(&pfx.attr(Ns::Draw, "style-name", graphic));
         }
-        if let Some(paragraph) = paragraph {
+        if let Some(paragraph) = paragraph.filter(|_| !self.kept.beside.keeps_named) {
             tag.push_str(&pfx.attr(Ns::Draw, "text-style-name", paragraph));
         }
         if let Some(layer) = layer {
@@ -426,12 +371,12 @@ impl Editor<'_, '_> {
     pub(in crate::write) fn as_read_kind(&mut self, n: &NewShape, kind: Kind) -> Result<(Option<AsRead>, usize, Kind), WriteError> {
         // Counted before anything is made, **by what is walked and cloned**: each held value, each of its attributes and kept nodes, the attributes and the children of the elements it keeps,
         // and each unit are a step (a shape with one held value of 100,000 attributes is 100,000 steps).
-        // **A shape that holds the element of a callout, a dimension line or a 3-D scene is read in a save into the file as well**: a copy of one is written as that element again.
-        let reads = self.work.model_path || writes_kept_markup(&n.shape);
+        // **A shape that holds a geometry or an element of its program's own is read in a save into the file as well** ([`writes_kept_markup`]): a copy of one is written with it again.
+        let reads = self.work.model_path || n.object.is_some() || writes_kept_markup(&n.shape);
         if reads && let Some(slot) = n.shape.ext.get() {
             self.work.charge_steps(walked(&slot.odf))?;
         }
-        let (read, refused) = match (reads && n.shape.children.is_empty()).then(|| AsRead::of(&n.shape)) {
+        let (read, refused) = match (reads && !own::is_drawn_group(&n.shape)).then(|| AsRead::of(&n.shape)) {
             Some(Ok(read)) => (Some(read), 0),
             Some(Err(NotRead::Refused(count))) => (None, count),
             _ => (None, 0),
@@ -448,8 +393,8 @@ impl Editor<'_, '_> {
             (Some(r), Kind::Custom) if writes_plain(r, n, &n.shape.sheet) => Kind::Plain,
             (_, kind) => kind,
         };
-        // A save into the file reads nothing of the file for a shape it writes as a stand-in: it writes it as it always did.
-        let read = if !self.work.model_path && !matches!(kind, Kind::Object | Kind::Plain) { None } else { read };
+        // A save into the file reads nothing of the file for a shape it writes as a stand-in: it writes it as it always did. (An object that an undo brought back is written as it was read.)
+        let read = read.filter(|_| self.work.model_path || n.object.is_some() || AsRead::is_written_with(kind, true));
         Ok((read, refused, kind))
     }
 
@@ -538,8 +483,12 @@ fn writes_plain(read: &AsRead, n: &NewShape, sheet: &Sheet) -> bool {
     }
     let Some(pose) = own::pose_2d(sheet, &n.outer) else { return false };
     let Ok((angle, flip)) = turn_and_flips(sheet, &pose, n.outer_turn) else { return false };
+    // A sheared outline whose frame changed cannot keep its points beside a transform written without the shear: it is written from its rows.
+    if shear_is_dropped(read, (&pose, angle)) {
+        return false;
+    }
     // A flip is the frame's own only when the file's transform flipped it and still does (the held frame is judged with it); a shape flipped since is written as a custom shape.
-    let flipped_as_read = read.frame2d.as_deref().and_then(held_frame).is_some_and(|f| f.flipped);
+    let flipped_as_read = held_frame(read).is_some_and(|f| f.flipped);
     if (flip.0 || (flip.1 && !flipped_as_read)) && !text_box_keeps_element(read) {
         return false;
     }
@@ -612,15 +561,15 @@ pub(crate) fn holds_mapped_frame(shape: &Shape) -> bool {
     frame && as_read::more_than_text(shape)
 }
 
-/// Whether `shape` keeps markup of its file that a save into the file writes again with it: the element of an object, or a text frame's image map or contour.
+/// Whether `shape` keeps markup of its file that a save into the file writes again with it: the element of an object, a text frame's image map or contour, or a custom shape's own geometry.
 pub(crate) fn writes_kept_markup(shape: &Shape) -> bool {
-    holds_object_element(shape) || holds_mapped_frame(shape)
+    holds_object_element(shape) || holds_mapped_frame(shape) || as_read::holds_own_geometry(shape)
 }
 
 /// Whether a text box is written as its own `draw:frame`, unflipped, with its flips in DiaCraft's data (the bullet on objects written again, item 2): it holds more than its
 /// text box, and the frame the file had is not one its transform flips.
 pub(in crate::write) fn text_box_keeps_element(read: &AsRead) -> bool {
-    read.element == "frame" && read.more_than_text && !read.frame2d.as_deref().and_then(held_frame).is_some_and(|f| f.flipped)
+    read.element == "frame" && read.more_than_text && !held_frame(read).is_some_and(|f| f.flipped)
 }
 
 /// Whether `shape` is a form control: it keeps the `draw:control` attribute that names its control, which no other shape keeps.
@@ -672,20 +621,14 @@ fn text_of<'a>(held: &'a [(String, String)], name: &str) -> Option<&'a str> {
 /// The place of a glue point a `draw:glue-point` element gave was worked out in that turn and those flips (LibreOffice places such an element in the page's axes): an element is still the
 /// row it made only while the shape has them.
 pub(in crate::write) fn place_as_read(read: &AsRead, mirrors: (bool, bool)) -> (f64, (bool, bool)) {
-    let frame = read.frame2d.as_deref().and_then(held_frame);
+    let frame = held_frame(read);
     let (turn, flipped) = frame.map_or((0.0, false), |f| (f.angle, f.flipped));
     (turn_beside_mirrors(turn, mirrors.0, mirrors.1), (mirrors.0, mirrors.1 != flipped))
 }
 
 /// The size (inches) of the frame a shape was read with, when its element had a transform: the one held value that says it.
 pub(in crate::write) fn size_as_read(read: &AsRead) -> Option<(f64, f64)> {
-    read.frame2d.as_deref().and_then(held_frame).map(|f| f.size)
-}
-
-/// The frame a held `Frame2d` value gives, as the reader reads it.
-fn held_frame(held: &[(String, String)]) -> Option<crate::read::FrameRead> {
-    let get = |name: &str| inches(held, name).unwrap_or(0.0);
-    frame_read(get("svg:x"), get("svg:y"), get("svg:width"), get("svg:height"), text_of(held, "draw:transform"))
+    held_frame(read).map(|f| f.size)
 }
 
 /// What reading a shape's held values walks and clones, in steps (see [`Editor::as_read_kind`]): the units, and for each held value one, its attributes, its kept nodes and the attributes and the

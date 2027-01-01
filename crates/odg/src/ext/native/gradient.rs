@@ -1,8 +1,11 @@
 //! **The 0 of `FillGradientEnabled` over a gradient** that a shape takes from above it (its master, a style sheet, a theme) is no default: it is the
 //! "no gradient" a person chose. DiaCraft's data carries it and the markup says `draw:fill="solid"`, so that another program sees the solid fill and a
-//! read gives no gradient back (`docs/diacraft-format.md` 7.3).
+//! read gives no gradient back (`docs/diacraft-format.md` 7.3). And the switch that says whether a gradient turns with its shape, which a read gives the
+//! gradients of other programs' files as 0 and DiaCraft's data says for its own.
 
-use diacraft_doc::{Cell, CellAddr, FormulaSlot, Resolver, SheetRef, Source, Value, cell_info};
+use std::sync::Arc;
+
+use diacraft_doc::{Cell, CellAddr, Cells, FormulaSlot, Resolver, Section, Sheet, SheetRef, Source, Value, cell_info};
 
 use crate::ext::fingerprint::{Key, cell_fp};
 use crate::ext::names::Gone;
@@ -10,6 +13,14 @@ use crate::ext::payload::Tier2;
 use crate::write::styling::stylemap::{Op, fill_ops};
 
 const CELL: &str = "FillGradientEnabled";
+
+/// The cell that says whether a gradient turns and flips with its shape: 1, the default, for one of DiaCraft's own, and 0 for one of
+/// another program, which LibreOffice lays out in the upright box round the shape.
+pub(crate) const ROTATES: &str = "RotateGradientWithShape";
+
+/// The cells by which DiaCraft's data speaks of the gradient of a sheet, and the section of its stops.
+const SPOKEN: [&str; 3] = [CELL, "FillGradientDir", "FillGradientAngle"];
+const ROWS: &str = "FillGradient";
 
 /// What a new shape takes from above it, as far as its tier 2 depends on it.
 #[derive(Clone, Copy, Debug, Default)]
@@ -48,6 +59,43 @@ impl Above {
             t.fps.insert(key, cell_fp("FillPattern", one.as_ref()).text());
         }
     }
+}
+
+/// Whether DiaCraft's data speaks of a gradient: by one of `cells`, by the rows of one among `sections`, or by a cell or a section among `gone`, the
+/// names of those that it says are taken out. The data then says whether the gradient turns with its shape, and where it says nothing the default does.
+pub(crate) fn is_spoken_of<'a>(cells: &Cells, sections: &[Arc<Section>], gone: impl IntoIterator<Item = &'a str>) -> bool {
+    SPOKEN.iter().any(|name| cells.contains_key(*name))
+        || sections.iter().any(|section| section.name.as_str() == ROWS)
+        || gone.into_iter().any(|name| name == ROWS || SPOKEN.contains(&name))
+}
+
+/// Takes the switch of 0 that a read gives a gradient of the file out of `sheet` where DiaCraft's data, `cells`, `sections` and `gone`, speaks of that
+/// gradient ([`is_spoken_of`]).
+pub(crate) fn drop_the_markup_s_switch(sheet: &mut Sheet, cells: &Cells, sections: &[Arc<Section>], gone: &[Gone]) {
+    if is_spoken_of(cells, sections, names_of(gone)) {
+        sheet.remove_cell(&CellAddr::direct(ROTATES));
+    }
+}
+
+/// Puts the switch that `model` holds into `data`, what DiaCraft's data is to say of the sheet beside `gone`, where that speaks of its gradient: a
+/// reader takes the switch that the markup gives out of such a sheet ([`drop_the_markup_s_switch`]), so the data says it too where the markup says the
+/// same.
+pub(crate) fn keep_switch(data: &mut Sheet, gone: &[Gone], model: &Sheet) {
+    if is_spoken_of(&data.cells, &data.sections, names_of(gone))
+        && let Some(switch) = model.cells.get(ROTATES)
+    {
+        // (A sheet of a difference has room for one more cell.)
+        let _ = data.set_cell(&CellAddr::direct(ROTATES), switch.clone());
+    }
+}
+
+/// The names of the cells and the sections among `gone`.
+fn names_of(gone: &[Gone]) -> impl Iterator<Item = &str> {
+    gone.iter().filter_map(|gone| match gone {
+        Gone::Cell(name) => Some(name.as_str()),
+        Gone::Section(key) => Some(key.name.as_str()),
+        Gone::Name | Gone::NameU | Gone::Text => None,
+    })
 }
 
 /// Whether the cell `name` says no more than the default of `FillGradientEnabled`: no cell, or the constant 0, where the shape takes no gradient from

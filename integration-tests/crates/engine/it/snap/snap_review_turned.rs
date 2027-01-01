@@ -2,8 +2,8 @@
 //! origin is still turned.
 
 use diacraft_doc::{Document, RowKey};
-use diacraft_engine::draw::{Turn, connection_points, drop_shape, turn_shapes};
-use diacraft_engine::snap::{Axis, Rect, SnapPage, Target, bounds_of, box_of};
+use diacraft_engine::draw::{Turn, connection_points, drop_shape, shape_corners, turn_shapes};
+use diacraft_engine::snap::{Axis, Query, Rect, SnapPage, SnapSettings, Subject, Target, Use, bounds_of, box_of, snap};
 use diacraft_engine::stencil::find_master;
 use diacraft_testkit::build::{DocBuilder, PageBuilder, ShapeBuilder};
 use serde_json::json;
@@ -56,7 +56,7 @@ fn shape_place_snaps_a_turned_shape_by_the_box_round_its_paths_as_shape_move_doe
 fn snap_at_shifts_the_own_points_of_a_turned_shape_by_the_move_of_its_path_box() {
     // `snap.at` with `ids` carries the shapes' connection points with the box the caller gives, by how far the box is from the box of the shapes now. For a turned shape that is
     // the box round its paths (the box `shape.move` and the window's preview move), and not the box round its corners, which is 0.21 and 0.27 inch out for the 2 by 1 ellipse at
-    // 30 degrees: carrying the points by the corner box would put a point 0.02 inch from another shape's out of reach.
+    // 30 degrees: carrying the points by the corner box would put a point 0.02 inch from another shape's handle out of reach.
     let (mut doc, ellipse, ..) = turned_ellipse(30.0);
     let target = drop_shape(&mut doc, 1, find_master("rectangle").unwrap(), 11.0, 9.0).unwrap();
     let own = connection_points(&doc, 1, ellipse).into_iter().find(|p| p.index == 0).expect("the ellipse's first connection point");
@@ -64,23 +64,51 @@ fn snap_at_shifts_the_own_points_of_a_turned_shape_by_the_move_of_its_path_box()
         .into_iter()
         .find(|p| (p.x - (11.0 - target.width / 2.0)).abs() < 1e-9 && (p.y - 9.0).abs() < 1e-9)
         .expect("the rectangle's left middle");
-    // The box round the ellipse's paths, moved so that its first point is 0.02 inch right of and 0.01 inch above the rectangle's.
+    // The box round the ellipse's paths, moved so that its first point is 0.02 inch right of and 0.01 inch above the middle of the rectangle's left side.
     let (by_x, by_y) = (t_left.x + 0.02 - own.x, t_left.y + 0.01 - own.y);
     let at = bounds_of(&doc, 1, &[ellipse]).unwrap().rect;
     let mut s = session_of(doc);
     run(
         &mut s,
         "snap.set",
-        json!({"snap_connection_points": true, "dynamic_grid": false, "alignment_box": false, "snap_geometry": false, "snap_vertices": false, "snap_handles": false, "intersections": false, "guides": false}),
+        json!({"snap_connection_points": true, "dynamic_grid": false, "alignment_box": false, "snap_geometry": false, "snap_vertices": false, "snap_handles": true, "intersections": false, "guides": false}),
     );
     let r = run(
         &mut s,
         "snap.at",
         json!({"page": 1, "left": at.x0 + by_x, "bottom": at.y0 + by_y, "right": at.x1 + by_x, "top": at.y1 + by_y, "ids": [ellipse], "zoom": 96.0}),
     );
-    let hit = r["hits"].as_array().unwrap().iter().find(|h| h["target"] == json!("connection_point")).unwrap_or_else(|| panic!("{r}")).clone();
-    assert_eq!((hit["shape"].clone(), hit["point"].clone()), (json!(target.id), json!(t_left.index)), "{r}");
+    let hit = r["hits"].as_array().unwrap().iter().find(|h| h["target"] == json!("handle")).unwrap_or_else(|| panic!("{r}")).clone();
+    assert_eq!((hit["shape"].clone(), hit["at"].clone()), (json!(target.id), json!([t_left.x, t_left.y])), "{r}");
     assert!(near(r["dx"].as_f64().unwrap(), -0.02) && near(r["dy"].as_f64().unwrap(), -0.01), "{r}");
+}
+
+// ---------------------------------------------------------------------------------------------------------------- the handles of a turned shape are those of its own box
+
+#[test]
+fn a_place_goes_to_every_handle_of_a_turned_ellipse_those_outside_the_box_round_its_curve_too() {
+    // The curve stands 0.27 inch inside the level box round the corners at the top and at the bottom, so the upper and the lower corner handle are farther than the pull from the box round the curve.
+    let (doc, ellipse, ..) = turned_ellipse(30.0);
+    let corners = shape_corners(&doc, 1, ellipse).unwrap();
+    let curve = bounds_of(&doc, 1, &[ellipse]).unwrap().rect;
+    assert_eq!(corners.iter().filter(|c| c.1 > curve.y1 + 0.2 || c.1 < curve.y0 - 0.2).count(), 2, "{corners:?} {curve:?}");
+    let middles = [0, 1, 2, 3].map(|i| {
+        let (a, b) = (corners[i], corners[(i + 1) % 4]);
+        ((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0)
+    });
+    let page = SnapPage::read(&doc, 1).unwrap();
+    let settings = SnapSettings { snap: true, snap_handles: true, ..SnapSettings::none() };
+    for handle in corners.into_iter().chain(middles) {
+        let query =
+            Query { subject: Subject::Point((handle.0 + 0.04, handle.1 - 0.03)), using: Use::Place, moving: &[], zoom: 96.0, own_points: &[] };
+        let out = snap(&doc, &page, &settings, &query);
+        assert!(near(out.dx, -0.04) && near(out.dy, 0.03), "{handle:?}: {out:?}");
+        assert_eq!((out.hits.len(), out.hits[0].target, out.hits[0].shape), (1, Target::Handle, Some(ellipse)), "{handle:?}: {out:?}");
+    }
+    // A query that the handles do not pull in is asked of the same set.
+    let to_vertices = SnapSettings { snap: true, snap_vertices: true, ..SnapSettings::none() };
+    snap(&doc, &page, &to_vertices, &Query { subject: Subject::Point((1.0, 1.0)), using: Use::Place, moving: &[], zoom: 96.0, own_points: &[] });
+    assert_eq!(page.target_builds(), 1);
 }
 
 // ---------------------------------------------------------------------------------------------------------------- L7, a turned shape far from the origin is turned
@@ -257,7 +285,6 @@ fn a_turned_group_of_more_shapes_than_the_cap_is_a_cut_of_the_page_and_the_resul
 #[test]
 fn a_target_the_budget_could_not_pay_for_is_told_by_every_query_of_a_drag_not_only_the_first() {
     // The targets are kept on the page for a drag: the second query is told from the kept set, with its count.
-    use diacraft_engine::snap::{Query, Subject, Use, snap};
     let (doc, _) = super::snap_review_fixes::budget_spent_by(512);
     let page = SnapPage::read(&doc, 1).unwrap();
     let query = Query {

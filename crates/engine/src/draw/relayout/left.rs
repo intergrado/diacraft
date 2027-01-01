@@ -6,9 +6,9 @@ use std::collections::HashSet;
 use diacraft_doc::{Document, SheetRef};
 
 use super::scope::Wire;
+use crate::draw::connector_split::is_connector;
 use crate::draw::layers::Locks;
 use crate::draw::read::Reader;
-use crate::draw::reroute::is_wire;
 use crate::draw::{Problem, scan};
 
 /// The wires of `wires` a command writes, and how many of the others are connectors on a locked layer. One walk of the page.
@@ -23,7 +23,7 @@ pub(super) fn written(doc: &Document, page: u32, wires: &[Wire]) -> Result<(Vec<
     let mut locks = Locks::default();
     for wire in wires {
         let Some((at, shape)) = found.get(&wire.id).and_then(|at| Some((at, doc.shape(at)?))) else { continue };
-        if !is_wire(&reader, page, at) {
+        if !is_connector(&reader, &SheetRef::Shape(at.clone())) {
             continue;
         }
         if locks.of(reader.worked(), page, shape, || SheetRef::Shape(at.clone()))?.is_some() {

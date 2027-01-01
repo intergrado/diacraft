@@ -15,7 +15,7 @@ macro_rules! a_view_box_stops_the_reader_exactly_when_it_has_no_width_or_height 
             #[kani::unwind(12)]
             fn $name() {
                 let [_, _, width, height] = any_numbers();
-                let got = reads_no_glue_points($path, Some($text));
+                let got = reads_no_glue_points($path, Some($text), None);
                 assert!(got == (width <= 0.0 || height <= 0.0));
                 kani::cover!((width < 0.0) & (height > 0.0), "a negative width");
                 kani::cover!((width > 0.0) & (height == 0.0), "a height of 0");
@@ -41,7 +41,7 @@ macro_rules! a_view_box_that_does_not_read_never_stops_the_reader {
             #[kani::unwind(12)]
             fn $name() {
                 let [left, top, width, height] = any_numbers();
-                assert!(!reads_no_glue_points(None, Some($text)));
+                assert!(!reads_no_glue_points(None, Some($text), None));
                 kani::cover!((left < 0.0) & (top < 0.0) & (width < 0.0) & (height < 0.0), "negative numbers alone");
             }
         )*
@@ -78,7 +78,7 @@ fn a_text_path_stops_the_reader_exactly_when_it_is_the_word_true() {
     let given: bool = kani::any();
     let [a, b, c, d, _] = bytes;
     let is_true = len == 4 && a == b't' && b == b'r' && c == b'u' && d == b'e';
-    assert!(reads_no_glue_points(given.then_some(word), None) == (given && is_true));
+    assert!(reads_no_glue_points(given.then_some(word), None, None) == (given && is_true));
     kani::cover!(given & is_true, "a fontwork");
     kani::cover!(given & (len == 5) & (a == b'f'), "a word that starts as false does");
     kani::cover!(given & (len == 0), "an empty value");
@@ -110,6 +110,6 @@ fn number_said(text: &str) -> Option<f64> {
 #[kani::unwind(12)]
 fn a_fontwork_stops_the_reader_whatever_its_view_box_is() {
     let [_, _, width, height] = any_numbers();
-    assert!(reads_no_glue_points(Some("true"), Some("0 1 2 3")));
+    assert!(reads_no_glue_points(Some("true"), Some("0 1 2 3"), None));
     kani::cover!((width > 0.0) & (height > 0.0), "a whole view box");
 }

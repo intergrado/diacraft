@@ -15,7 +15,7 @@ pub(crate) use dec::{PictureFailure, Subject, date_string, format, lower_char, p
 pub(crate) use locale::Locale;
 use printer::Printer;
 
-use diacraft_units::Unit;
+use diacraft_units::{Quantity, Unit};
 
 /// The unit a cast shows in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -65,6 +65,16 @@ struct Holes {
 
 /// Asked with the bytes of a text before a picture builds it: `false` where the reader takes none that long, or cannot pay for it.
 pub(crate) type May<'m> = &'m mut dyn FnMut(usize) -> bool;
+
+/// Whether `picture` is one of numbers, once `esc(n)` and `{<n>}` are replaced as they are for a number.
+pub(crate) fn is_numeric(picture: &str) -> bool {
+    // A picture past the cap is read by nothing, so none of it is replaced.
+    if picture.chars().nth(dec::MAX_PICTURE_CHARS).is_some() {
+        return false;
+    }
+    let number = Subject::Number(Quantity::new(0.0, Unit::Unitless));
+    matches!(dec::family(&dec::scan(&dec::expand(picture, &number))), dec::Family::Numeric)
+}
 
 /// The table: the picture a field picture code stands for.
 pub(crate) fn code_picture(code: u32) -> Option<&'static str> {

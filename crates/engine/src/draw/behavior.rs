@@ -1,9 +1,9 @@
 //! The Behavior dialog's Placement tab as cells: how a shape is laid out and routed round (`shape.behavior`, `shape.set_behavior`).
 //!
 //! Each box is a cell:
-//! the placement behavior is `ObjType` 0, 1 or 4, and Do not move during placement is flag 1 of `ShapeFixedCode`, each with the
-//! other flags kept; then `ShapePermeablePlace`, `ShapePlowCode`, `ShapePermeableX` and `ShapePermeableY`. The tab's box "Do not allow other shapes
-//! to move this shape away on drop" has no word here, and its cell is kept.
+//! the placement behavior is `ObjType` 0, 1 or 4, Do not move during placement is flag 1 of `ShapeFixedCode` and Do not allow
+//! other shapes to move this shape away on drop its flag 2, each with the other flags kept; then `ShapePermeablePlace`, `ShapePlowCode`,
+//! `ShapePermeableX` and `ShapePermeableY`.
 //!
 //! A cell that reads what is asked is not written, a cell is written locally, and a call that writes nothing is no undo step. Setting a behavior
 //! routes nothing (`docs/commands/connectors.md`, "What a route goes round"). Only a two-dimensional shape has
@@ -15,22 +15,36 @@ pub mod controls;
 
 pub mod actions;
 
+pub mod connector_tab;
+
+pub mod interaction;
+
 pub(super) mod behavior_tab;
 mod placement;
 mod plow;
+mod point_use;
 
 pub use placement::Placement;
 pub use plow::Plow;
+pub(crate) use point_use::PointUse;
 
-use diacraft_doc::{CellAddr, CellEdit, Document, Owner, ShapeRef, ShapeType, SheetRef, Value};
+use std::sync::Arc;
 
-use self::behavior_tab::Field;
+use diacraft_doc::{Cell, CellAddr, CellEdit, Document, Owner, ShapeRef, ShapeType, SheetRef, Value};
+
+use self::behavior_tab::{Field, Kind, Resize};
+use self::double_click::ClickChoice;
+use self::interaction::Interaction;
+use super::nested::untie_size;
 use super::obstacle::{self, HiddenLayers, NEITHER, PLACEABLE, ROUTABLE, flags_of, read_candidate};
 use super::read::Reader;
 use super::{Problem, scan, write_cells};
 
 /// `ShapeFixedCode` flag 1: layout leaves the shape where it is.
 const DO_NOT_MOVE: u8 = 1;
+
+/// `ShapeFixedCode` flag 2: the shape stays put, and a shape that shoves may not land on it.
+const NO_MOVE_ON_DROP: u8 = 2;
 
 /// What a shape holds of the Placement tab's boxes, and whether a route goes round it now.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -43,6 +57,8 @@ pub struct Behavior {
     pub route_through_y: bool,
     /// `ShapeFixedCode` flag 1.
     pub do_not_move: bool,
+    /// `ShapeFixedCode` flag 2.
+    pub no_move_on_drop: bool,
     /// `ShapePermeablePlace`.
     pub allow_on_top: bool,
     pub plow: Plow,
@@ -52,19 +68,38 @@ pub struct Behavior {
     pub tab: behavior_tab::Values,
     /// The boxes of the Behavior tab that fit the shape: the others are greyed.
     pub fits: Vec<Field>,
+    /// Whether the Placement tab's boxes are the shape's: a two-dimensional shape.
+    pub placement_fits: bool,
+    /// Whether the shape is a group, which alone may be set to open in a window of its own.
+    pub is_group: bool,
+    /// What the Double-Click tab shows, `None` for a guide, which has no double click of its own.
+    pub double_click: Option<ClickChoice>,
+    /// What the Connector tab's lists read, `None` for a shape that is no connector.
+    pub connector: Option<connector_tab::Values>,
+    /// Whether the shape is a line or a box, `None` for a guide.
+    pub interaction: Option<Interaction>,
+    /// Why the shape keeps the way it is handled, `None` when it may be made over.
+    pub interaction_blocked: Option<interaction::Blocked>,
 }
 
 /// What a call changes: each field that is set (`None` leaves the cell).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct BehaviorChange {
     pub placement: Option<Placement>,
     pub route_through_x: Option<bool>,
     pub route_through_y: Option<bool>,
     pub do_not_move: Option<bool>,
+    pub no_move_on_drop: Option<bool>,
     pub allow_on_top: Option<bool>,
     pub plow: Option<Plow>,
     /// The Behavior tab's boxes (`draw/behavior/behavior_tab.rs`).
     pub tab: behavior_tab::Change,
+    /// The Double-Click tab's choice (`draw/behavior/double_click/click_choice.rs`).
+    pub double_click: Option<ClickChoice>,
+    /// The Connector tab's lists (`draw/behavior/connector_tab.rs`).
+    pub connector: connector_tab::Change,
+    /// The Interaction style: make each shape a line or a box.
+    pub interaction: Option<Interaction>,
 }
 
 /// A cell and the number a write gives it.
@@ -78,7 +113,13 @@ impl BehaviorChange {
 
     /// Whether any of the Placement tab's boxes is asked, which only a two-dimensional shape has.
     fn asks_placement(&self) -> bool {
-        *self != BehaviorChange { tab: self.tab, ..BehaviorChange::default() }
+        self.placement.is_some()
+            || self.route_through_x.is_some()
+            || self.route_through_y.is_some()
+            || self.do_not_move.is_some()
+            || self.no_move_on_drop.is_some()
+            || self.allow_on_top.is_some()
+            || self.plow.is_some()
     }
 }
 
@@ -97,6 +138,7 @@ fn describe(reader: &Reader<'_>, at: &ShapeRef, id: u32, glued: &std::collection
     let sheet = SheetRef::Shape(at.clone());
     let flags = flags_of(reader.number(&sheet, "ObjType"));
     let flag = |name: &str| reader.number(&sheet, name) != 0.0;
+    let kind = behavior_tab::kind_of(reader, at);
     let why_not = match read_candidate(reader, at, layers) {
         Err(why) => Some(why.words()),
         Ok(facts) => facts.check(glued.contains(&id)).err().map(obstacle::NotObstacle::words),
@@ -108,14 +150,18 @@ fn describe(reader: &Reader<'_>, at: &ShapeRef, id: u32, glued: &std::collection
         route_through_x: flag("ShapePermeableX"),
         route_through_y: flag("ShapePermeableY"),
         do_not_move: flags_of(reader.number(&sheet, "ShapeFixedCode")) & DO_NOT_MOVE != 0,
+        no_move_on_drop: flags_of(reader.number(&sheet, "ShapeFixedCode")) & NO_MOVE_ON_DROP != 0,
         allow_on_top: flag("ShapePermeablePlace"),
         plow: Plow::from_code(reader.number(&sheet, "ShapePlowCode")),
         why_not,
         tab: behavior_tab::read(reader, at),
-        fits: {
-            let kind = behavior_tab::kind_of(reader, at);
-            Field::ALL.into_iter().filter(|field| field.fits(kind)).collect()
-        },
+        fits: Field::ALL.into_iter().filter(|field| field.fits(kind)).collect(),
+        placement_fits: matches!(kind, Kind::Box | Kind::Group),
+        is_group: is_group_shape(reader, at),
+        double_click: (kind != Kind::Guide).then(|| ClickChoice::read(reader.resolver(), &sheet)),
+        connector: connector_tab::read(reader, at),
+        interaction: (kind != Kind::Guide).then(|| interaction::of(reader, at)),
+        interaction_blocked: (kind != Kind::Guide).then(|| interaction::Blocked::of(reader, at)).flatten(),
     }
 }
 
@@ -152,12 +198,12 @@ fn plan(reader: &Reader<'_>, sheet: &SheetRef, change: &BehaviorChange, writes: 
             writes.push(number_write(sheet, name, u8::from(on)));
         }
     }
-    if let Some(on) = change.do_not_move {
-        let held = flags_of(reader.number(sheet, "ShapeFixedCode"));
-        let next = with_flag(held, DO_NOT_MOVE, on);
-        if next != held {
-            writes.push(number_write(sheet, "ShapeFixedCode", next));
-        }
+    let held = flags_of(reader.number(sheet, "ShapeFixedCode"));
+    let next = [(DO_NOT_MOVE, change.do_not_move), (NO_MOVE_ON_DROP, change.no_move_on_drop)]
+        .into_iter()
+        .fold(held, |code, (flag, wanted)| wanted.map_or(code, |on| with_flag(code, flag, on)));
+    if next != held {
+        writes.push(number_write(sheet, "ShapeFixedCode", next));
     }
     if let Some(plow) = change.plow
         && Plow::from_code(reader.number(sheet, "ShapePlowCode")) != plow
@@ -184,33 +230,110 @@ fn tab_refusal(reader: &Reader<'_>, id: u32, at: &ShapeRef, change: &BehaviorCha
     change.tab.fields().find(|field| !field.fits(kind)).map(|field| behavior_tab::refuse(id, kind, field))
 }
 
+/// Whether the shape at `at` is a group, one that is a line too.
+fn is_group_shape(reader: &Reader<'_>, at: &ShapeRef) -> bool {
+    reader.doc().shape(at).is_some_and(|shape| shape.kind == ShapeType::Group)
+}
+
+/// Why the double click of shape `id` cannot be set to `wanted`, if it cannot: a guide, a group window on a shape that is no group, or a cell that `GUARD` keeps.
+fn double_click_refusal(reader: &Reader<'_>, id: u32, at: &ShapeRef, wanted: &ClickChoice) -> Option<Problem> {
+    if behavior_tab::kind_of(reader, at) == Kind::Guide {
+        return Some(Problem::bad(format!("shape {id} is a guide: it is an aid, and it has no double click of its own")));
+    }
+    let now = ClickChoice::read(reader.resolver(), &SheetRef::Shape(at.clone()));
+    if *wanted == ClickChoice::GroupWindow && now != *wanted && !is_group_shape(reader, at) {
+        return Some(Problem::bad(format!("shape {id} is no group: only a group opens in a window of its own")));
+    }
+    let found = reader.resolver().resolve(&SheetRef::Shape(at.clone()), &CellAddr::direct("EventDblClick"));
+    found
+        .and_then(|f| f.formula.cell)
+        .is_some_and(Cell::is_guarded)
+        .then(|| Problem::failed(format!("the double click of shape {id} is protected by GUARD, so it cannot be changed")))
+}
+
+/// The write that makes the double click of `sheet` `wanted`, unless it is that already: the call of the choice, or for nothing the value 0 and no formula.
+fn plan_double_click(reader: &Reader<'_>, sheet: &SheetRef, wanted: &ClickChoice, writes: &mut Vec<Write>) {
+    if ClickChoice::read(reader.resolver(), sheet) == *wanted {
+        return;
+    }
+    let edit = match wanted.formula() {
+        Some(formula) => CellEdit::Formula { formula: Arc::new(diacraft_formula::parse(&formula)), value: Some(Value::from_text("0")) },
+        None => CellEdit::Value(Value::from_text("0")),
+    };
+    writes.push((sheet.clone(), CellAddr::direct("EventDblClick"), edit));
+}
+
+/// Why the call cannot be made of the shape `id`, if it asks something that does not fit it.
+fn refuse_what_does_not_fit(doc: &Document, reader: &Reader<'_>, (id, at): (u32, &ShapeRef), change: &BehaviorChange) -> Result<(), Problem> {
+    let mut problem = tab_refusal(reader, id, at, change);
+    if problem.is_none() && change.asks_placement() {
+        problem = refusal(doc, reader, id, at);
+    }
+    if problem.is_none()
+        && let Some(wanted) = &change.double_click
+    {
+        problem = double_click_refusal(reader, id, at, wanted);
+    }
+    if problem.is_none()
+        && let Some(wanted) = change.interaction
+    {
+        problem = interaction::refusal(reader, id, at, wanted);
+    }
+    problem.map_or(Ok(()), Err)
+}
+
+/// Adds to `writes` and `connectors` what brings the shape `id` to what `change` asks.
+fn plan_shape(
+    reader: &Reader<'_>,
+    (id, at): (u32, &ShapeRef),
+    change: &BehaviorChange,
+    writes: &mut Vec<Write>,
+    connectors: &mut connector_tab::Jobs,
+) -> Result<(), Problem> {
+    let sheet = SheetRef::Shape(at.clone());
+    plan(reader, &sheet, change, writes);
+    behavior_tab::plan(reader, at, &change.tab, writes);
+    if let Some(wanted) = &change.double_click {
+        plan_double_click(reader, &sheet, wanted, writes);
+    }
+    if change.connector != connector_tab::Change::default() {
+        let now = connector_tab::read(reader, at).ok_or_else(|| Problem::bad(format!("shape {id} is not a connector")))?;
+        connectors.add(id, &now, &change.connector).map_err(Problem::bad)?;
+    }
+    Ok(())
+}
+
 /// Sets the Placement tab's boxes of the shapes `ids` of page `page`, written locally, each only where it differs from what the shape reads, and routes nothing.
+/// Choosing Reposition only also writes numbers over the size ties of a member of a group, which would else grow with it.
 /// → how many shapes were written. A shape that is not on the page, a connector, a line or a guide is an error and nothing changes (all or nothing).
 pub fn set_behavior(doc: &mut Document, page: u32, ids: &[u32], change: &BehaviorChange) -> Result<usize, Problem> {
     let (_, found) = scan::named(doc, page, ids)?;
     let mut writes: Vec<Write> = Vec::new();
-    let mut written = 0usize;
+    // Each shape with whether a cell of it is written.
+    let mut shapes: Vec<(ShapeRef, bool)> = Vec::new();
+    let mut connectors = connector_tab::Jobs::default();
     {
         let reader = Reader::new(doc);
         for (id, at) in &found {
-            if let Some(problem) = tab_refusal(&reader, *id, at, change) {
-                return Err(problem);
-            }
-            if change.asks_placement()
-                && let Some(problem) = refusal(doc, &reader, *id, at)
-            {
-                return Err(problem);
-            }
+            refuse_what_does_not_fit(doc, &reader, (*id, at), change)?;
             let before = writes.len();
-            plan(&reader, &SheetRef::Shape(at.clone()), change, &mut writes);
-            behavior_tab::plan(&reader, at, &change.tab, &mut writes);
-            written += usize::from(writes.len() > before);
+            plan_shape(&reader, (*id, at), change, &mut writes, &mut connectors)?;
+            shapes.push((at.clone(), writes.len() > before));
         }
     }
     if !writes.is_empty() {
         write_cells(doc, writes)?;
     }
-    Ok(written)
+    if change.tab.in_group == Some(Resize::Reposition) {
+        for (at, written) in &mut shapes {
+            *written |= untie_size(doc, at)?;
+        }
+    }
+    let mut others = connectors.apply(doc, page, &change.connector)?;
+    if let Some(wanted) = change.interaction {
+        others.extend(interaction::apply(doc, page, &found, wanted)?);
+    }
+    Ok(shapes.iter().zip(&found).filter(|((_, written), (id, _))| *written || others.contains(id)).count())
 }
 
 #[cfg(test)]

@@ -1,5 +1,5 @@
-//! **A glued line of a file is routed only when it draws a line**: one stroke of straight pieces. A drawing of several strokes and a closed, filled outline are
-//! figures, and keep their rows when the box they are glued to moves.
+//! **A glued line of a file that is no connector is never routed**: whatever it draws, one stroke of straight pieces, a line with jumps or a figure, it keeps its
+//! rows when the box it is glued to moves.
 
 use std::sync::Arc;
 
@@ -89,7 +89,7 @@ fn a_glued_closed_and_filled_outline_keeps_its_drawing_when_its_box_moves() {
 }
 
 #[test]
-fn a_glued_line_of_a_file_with_the_gap_of_a_line_jump_still_goes_with_its_box() {
+fn a_glued_line_that_is_no_connector_gets_no_line_jump_and_keeps_its_rows_when_its_box_moves() {
     let (mut s, held, line) = glued(&[("MoveTo", 0.0, 0.0), ("LineTo", 1.0, 0.0), ("LineTo", 3.0, 0.0)], false);
     s.edit("page cell", |d| {
         d.write_cell(&SheetRef::Page(1), &CellAddr::direct("LineJumpStyle"), CellEdit::Value(Value::from_text("2")), WriteOrigin::Drawing)
@@ -97,11 +97,56 @@ fn a_glued_line_of_a_file_with_the_gap_of_a_line_jump_still_goes_with_its_box() 
             .map_err(|e| EngineError::Internal { cmd: "test".into(), msg: e.to_string() })
     })
     .unwrap();
+    let was = drawn(&s, line);
     run(&mut s, "connector.add", json!({"from": {"x": 3.5, "y": 2.0}, "to": {"x": 3.5, "y": 6.0}}));
-    let jumped = drawn(&s, line);
-    assert!(jumped.iter().skip(1).any(|r| r.0 == "MoveTo"), "the fixture: the line jumps with a gap: {jumped:?}");
+    assert_eq!(drawn(&s, line), was, "a line that is no connector takes no jump");
     move_up(&mut s, held);
-    let after = drawn(&s, line);
-    // The begin went up with the box, so the line, 2.75 along from there to its end at first, now spans that and the move; rows that were kept would end where they did.
-    assert!((after[after.len() - 1].1 - 2.75_f64.hypot(1.0)).abs() < 1.0e-6, "the line goes up with its box: {after:?}");
+    assert_eq!(drawn(&s, line), was, "and keeps its rows");
+}
+
+/// [`glued`] for a path with one `ArcTo` row of the bow `bow`.
+fn glued_with_an_arc(steps: &[Step], bow: f64) -> (Session, u32, u32) {
+    let (mut s, held, line) = glued(steps, false);
+    let ix = steps.iter().position(|step| step.0 == "ArcTo").unwrap() + 1;
+    run(&mut s, "sheet.set_cell", json!({"id": line, "cell": format!("Geometry1.A{ix}"), "formula": bow.to_string()}));
+    (s, held, line)
+}
+
+/// Half a circle that goes on along its leg is a line jump. One that folds back over the way the line came is part of the drawing.
+#[test]
+fn half_a_circle_that_folds_back_over_its_leg_is_no_line_jump() {
+    let with_arc_to = |x: f64| [("MoveTo", 0.0, 0.0), ("LineTo", 1.5, 0.0), ("ArcTo", x, 0.0), ("LineTo", 3.0, 0.0)];
+    let (mut s, held, line) = glued_with_an_arc(&with_arc_to(1.3), 0.1);
+    let was = drawn(&s, line);
+    move_up(&mut s, held);
+    assert_eq!(drawn(&s, line), was, "the half circle goes back: a figure, whose rows stay");
+
+    let (mut s, held, line) = glued_with_an_arc(&with_arc_to(1.7), 0.1);
+    let was = drawn(&s, line);
+    move_up(&mut s, held);
+    assert_eq!(drawn(&s, line), was, "the half circle goes on: a line, and no connector either");
+}
+
+/// A jump over two lines close together leaves a gap longer than a chord. A line that holds it, on a page whose jumps are gaps, keeps it as any other row.
+#[test]
+fn a_glued_line_of_a_file_with_the_long_gap_of_one_jump_over_two_lines_keeps_it_when_its_box_moves() {
+    let (mut s, held, line) = glued(&[("MoveTo", 0.0, 0.0), ("LineTo", 1.0, 0.0), ("MoveTo", 1.2, 0.0), ("LineTo", 3.0, 0.0)], false);
+    s.edit("page cell", |d| {
+        d.write_cell(&SheetRef::Page(1), &CellAddr::direct("LineJumpStyle"), CellEdit::Value(Value::from_text("2")), WriteOrigin::Drawing)
+            .map(|_| ())
+            .map_err(|e| EngineError::Internal { cmd: "test".into(), msg: e.to_string() })
+    })
+    .unwrap();
+    let was = drawn(&s, line);
+    move_up(&mut s, held);
+    assert_eq!(drawn(&s, line), was, "a line that is no connector keeps its rows");
+}
+
+/// On a page whose jumps are arcs, a move along the leg that no jump is as long as starts a second stroke: a figure, whose rows stay.
+#[test]
+fn a_glued_line_with_a_long_move_along_its_leg_is_a_figure_where_the_jumps_are_no_gaps() {
+    let (mut s, held, line) = glued(&[("MoveTo", 0.0, 0.0), ("LineTo", 1.0, 0.0), ("MoveTo", 1.2, 0.0), ("LineTo", 3.0, 0.0)], false);
+    let was = drawn(&s, line);
+    move_up(&mut s, held);
+    assert_eq!(drawn(&s, line), was, "two strokes are a figure");
 }

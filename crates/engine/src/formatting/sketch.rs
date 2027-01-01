@@ -7,15 +7,17 @@
 //! on. **Turned off**, only `SketchEnabled` 0 is written. **`only`** writes exactly the cells given, and a seed only with the
 //! switch turned on, as the Format Painter needs, which passes the four amounts on as the source takes them (
 //! [`SketchFromStyle`]). **The seed** is made from the IDs of the page and the shape, so the same call on the same drawing writes the same bytes,
-//! with no clock and no chance; `new_seed` makes the next one from the seed held.
+//! with no clock and no chance; `new_seed` makes the next one from the seed held. `fresh_seed` draws one at random instead, for the Format Painter.
 
-use diacraft_doc::{CellAddr, Document, SheetRef, Source, splitmix64};
+use diacraft_doc::{Cell, CellAddr, Document, SheetRef, Source, splitmix64};
+use diacraft_render::SketchCells;
 
 use super::effects::rounded;
 use super::look::{Reader, eval_ctx, pattern_shown};
 use super::theme_link::{ThemeLink, calls_theme, linked, plan_theme_link};
 use super::{Edits, New, targets};
 use crate::draw::Problem;
+use crate::session::clocks::SketchSeeds;
 
 /// The most moved points of a segment (`SketchAmount`, MS-VSDX).
 pub(crate) const SKETCH_MAX_AMOUNT: f64 = 25.0;
@@ -57,6 +59,8 @@ pub(crate) struct SketchFormat {
     pub seed: Option<f64>,
     /// Make a new seed from the one held. Not with `seed`.
     pub new_seed: bool,
+    /// Give each shape a seed drawn from the session's source, whatever it holds. Not with `seed` or `new_seed`.
+    pub fresh_seed: bool,
     /// Write the cells given and no other.
     pub only: bool,
     /// The amounts that follow the theme: written as the call `THEMEVAL()`, and no setting's constant is written to them.
@@ -97,25 +101,50 @@ fn seed_from(x: u64) -> f64 {
     f64::from(n)
 }
 
-fn amount_shown(v: f64) -> f64 {
+/// What `shape.sketch` writes for an amount given to it.
+fn amount_given(v: f64) -> f64 {
     v.round().clamp(0.0, SKETCH_MAX_AMOUNT)
 }
 
+// What a cell is said to hold is what the drawing takes it for: the renderer's own readers, the changes then in percent and the
+// weight in points.
+
+fn amount_shown(v: f64) -> f64 {
+    f64::from(SketchCells::amount_of(v))
+}
+
 fn percent_shown(share: f64) -> f64 {
-    rounded(share.clamp(0.0, 1.0) * 100.0, 4)
+    rounded(SketchCells::change_of(share) * 100.0, 4)
 }
 
 fn points_shown(inches: f64) -> f64 {
-    rounded((inches * 72.0).clamp(0.0, SKETCH_MAX_WEIGHT_POINTS), 4)
+    rounded(SketchCells::line_weight_of(inches) * 72.0, 4)
 }
 
 fn seed_shown(v: f64) -> f64 {
-    v.trunc().rem_euclid(65_536.0)
+    f64::from(SketchCells::seed_of(v))
+}
+
+/// Whether the sketch reaches the shape at `sheet`: `SketchEnabled` reads other than 0, through its own cells, its master, a style or the theme, and it is not the
+/// ground of a page design, which no style reaches. A guide is drawn plain whatever it reads: its callers pass it over by its kind.
+pub(crate) fn is_sketched(r: &Reader<'_, '_>, sheet: &SheetRef) -> bool {
+    !diacraft_render::is_plain_ground(&r.res, sheet) && r.num(sheet, &CellAddr::direct("SketchEnabled"), 0.0) != 0.0
+}
+
+/// The seed a sketch command takes the shape to hold: its whole part modulo 65,536, and 0 where it shows none. A seed above 2^31 - 1 counts here
+/// as held, though the drawing and `shape.formatting` take it for 0.
+pub(crate) fn seed_of(r: &Reader<'_, '_>, sheet: &SheetRef) -> f64 {
+    r.num(sheet, &CellAddr::direct("SketchSeed"), 0.0).trunc().rem_euclid(65_536.0)
+}
+
+/// Whether the shape holds a seed of its own that reads other than 0: a seed only a master or a style holds is not its own.
+pub(crate) fn holds_own_seed(r: &Reader<'_, '_>, sheet: &SheetRef) -> bool {
+    holds_own(r, sheet, "SketchSeed") && seed_of(r, sheet) != 0.0
 }
 
 /// Sets the sketch cells of the shapes `ids` of a page, and of the shapes inside them: a group is formatted through its members and its own sheet is not written. → the
 /// IDs of the shapes that were changed, in the order the shapes are named.
-pub(crate) fn format_sketch(doc: &mut Document, page: u32, ids: &[u32], f: &SketchFormat) -> Result<Vec<u32>, Problem> {
+pub(crate) fn format_sketch(doc: &mut Document, page: u32, ids: &[u32], f: &SketchFormat, seeds: &mut SketchSeeds) -> Result<Vec<u32>, Problem> {
     let shapes = targets(doc, page, ids)?;
     let mut edits = Edits::default();
     let mut changed = Vec::new();
@@ -126,7 +155,7 @@ pub(crate) fn format_sketch(doc: &mut Document, page: u32, ids: &[u32], f: &Sket
             let Some(id) = doc.shape(at).map(|shape| shape.id) else { continue };
             edits.begin();
             let before = edits.len();
-            plan(doc, &reader, &SheetRef::Shape(at.clone()), (page, id), f, &mut edits);
+            plan(doc, &reader, &SheetRef::Shape(at.clone()), (page, id), f, seeds, &mut edits);
             if edits.len() > before {
                 changed.push(id);
             }
@@ -144,7 +173,7 @@ fn holds_own(r: &Reader<'_, '_>, sheet: &SheetRef, name: &str) -> bool {
 }
 
 #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "the held seed is a whole number from 1 to SKETCH_MAX_SEED")]
-fn plan(doc: &Document, r: &Reader<'_, '_>, sheet: &SheetRef, (page, id): (u32, u32), f: &SketchFormat, edits: &mut Edits) {
+fn plan(doc: &Document, r: &Reader<'_, '_>, sheet: &SheetRef, (page, id): (u32, u32), f: &SketchFormat, seeds: &mut SketchSeeds, edits: &mut Edits) {
     let direct = CellAddr::direct;
     let off = f.on == Some(false);
     if !f.only {
@@ -157,7 +186,7 @@ fn plan(doc: &Document, r: &Reader<'_, '_>, sheet: &SheetRef, (page, id): (u32, 
     }
     // Each of the four: the value given, in the cell's unit; else, unless `only`, the default where the shape holds no value of its own. An amount the theme link names is the
     // theme's call, written after, and one that comes from a style is left where the shape reads the same from its own master or styles.
-    let amount = (f.amount.map(amount_shown), DEFAULT_AMOUNT, f.from_style.amount);
+    let amount = (f.amount.map(amount_given), DEFAULT_AMOUNT, f.from_style.amount);
     let line = (f.line.map(|v| v.clamp(0.0, 100.0)), DEFAULT_CHANGE_PERCENT, f.from_style.line);
     let fill = (f.fill.map(|v| v.clamp(0.0, 100.0)), DEFAULT_CHANGE_PERCENT, f.from_style.fill);
     let weight = (f.weight.map(|v| v.clamp(0.0, SKETCH_MAX_WEIGHT_POINTS)), DEFAULT_WEIGHT_POINTS, f.from_style.weight);
@@ -174,8 +203,10 @@ fn plan(doc: &Document, r: &Reader<'_, '_>, sheet: &SheetRef, (page, id): (u32, 
             edits.put(doc, sheet, direct(name), &New::number(rounded(v / per_unit, 9)));
         }
     }
-    let held = holds_own(r, sheet, "SketchSeed").then(|| seed_shown(r.num(sheet, &direct("SketchSeed"), 0.0))).filter(|seed| *seed != 0.0);
-    let seed = if let Some(seed) = f.seed {
+    let held = holds_own(r, sheet, "SketchSeed").then(|| seed_of(r, sheet)).filter(|seed| *seed != 0.0);
+    let seed = if f.fresh_seed {
+        fresh_seed(r, sheet, seeds)
+    } else if let Some(seed) = f.seed {
         Some(seed.clamp(0.0, SKETCH_MAX_SEED).round())
     } else if f.new_seed {
         // `held` is a whole number from 1 to 65,535 here.
@@ -205,6 +236,12 @@ fn inherits_the_same(r: &Reader<'_, '_>, sheet: &SheetRef, name: &str, shown: f6
         _ => percent_shown(num(0.0)),
     };
     (there - shown).abs() < 1.0e-6
+}
+
+/// A seed for the shape from `seeds`, never the one it shows. `None` where `GUARD` keeps the cell, and from a source that draws none.
+pub(super) fn fresh_seed(r: &Reader<'_, '_>, sheet: &SheetRef, seeds: &mut SketchSeeds) -> Option<f64> {
+    let guarded = r.res.resolve(sheet, &CellAddr::direct("SketchSeed")).and_then(|found| found.formula.cell).is_some_and(Cell::is_guarded);
+    (seeds.draws() && !guarded).then(|| seeds.next(seed_of(r, sheet)))
 }
 
 /// The sketch the shape at `sheet` shows: `None` while `SketchEnabled` is false, and for a shape that paints no fill and no line, which has nothing to sketch.

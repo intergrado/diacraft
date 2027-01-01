@@ -9,6 +9,7 @@
 mod fields;
 mod rows;
 
+use std::borrow::Cow;
 use std::cmp::Ordering;
 
 use crate::ContainerError;
@@ -105,7 +106,8 @@ pub(crate) struct RowFields<'a> {
     pub comment: &'a [u8],
 }
 
-pub(crate) fn corrupt(detail: impl Into<String>) -> ContainerError {
+/// A `zip_corrupt` refusal. A `&'static str` is kept as one, which tells a caller that the words are the code's own.
+pub(crate) fn corrupt(detail: impl Into<Cow<'static, str>>) -> ContainerError {
     ContainerError::ZipCorrupt { detail: detail.into() }
 }
 

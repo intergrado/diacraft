@@ -11,19 +11,19 @@ use serde_json::{Value, json};
 use crate::Session;
 use crate::cmd::dictionary::saved;
 use crate::cmd::params::optional_bool;
-use crate::cmd::{CommandSpec, always, optional_text, refuse_in_group, required_text};
+use crate::cmd::{CommandSpec, ReadHalf, always, optional_text, refuse_in_group, required_text};
 use crate::error::{Result, bad, failed};
 use crate::file::read_file;
-use crate::proof::{Proofing, install, remove_pair};
+use crate::proof::{Proofing, remove_pair};
 
 /// The options a command sets, in the order the answer lists them.
 const OPTIONS: [&str; 7] =
     ["check_as_you_type", "hide_errors", "ignore_uppercase", "ignore_numbers", "ignore_internet", "flag_repeated", "main_dictionary_only"];
 
 /// What a call names to add: the two files of one pair, or an archive.
-enum Given<'a> {
-    Pair(&'a str, &'a str),
-    Archive(&'a str),
+pub(in crate::cmd) enum Given {
+    Pair(String, String),
+    Archive(String),
 }
 
 pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
@@ -198,11 +198,12 @@ fn dictionaries_command(s: &mut Session, _: &Value) -> Result<Value> {
 }
 
 /// The folder a dictionary is added to, refused in words where there is none. `None` where the dictionaries a person adds last a visit (the browser) and no folder is kept.
-fn folder_of(s: &mut Session, cmd: &str) -> Result<Option<PathBuf>> {
-    if s.proofing_mut().dictionaries_last_a_visit() {
+fn folder_of(s: &Session, cmd: &str) -> Result<Option<PathBuf>> {
+    let proofing = s.proofing();
+    if proofing.is_some_and(Proofing::dictionaries_last_a_visit) {
         return Ok(None);
     }
-    let folder = s.proofing_mut().sources().folders().0;
+    let folder = proofing.and_then(|proofing| proofing.sources().folders().0);
     folder.map(Some).ok_or_else(|| failed(cmd, "this run keeps no settings, so it has no folder for dictionaries"))
 }
 
@@ -214,25 +215,36 @@ fn import_error(error: &ImportError, cmd: &str) -> crate::error::EngineError {
     failed(cmd, error.to_string())
 }
 
-fn given_of<'a>(p: &'a Value, cmd: &str) -> Result<Given<'a>> {
+fn given_of(p: &Value, cmd: &str) -> Result<Given> {
     let (aff, dic, file) = (optional_text(p, "aff", cmd)?, optional_text(p, "dic", cmd)?, optional_text(p, "file", cmd)?);
     match (aff, dic, file) {
-        (Some(aff), Some(dic), None) => Ok(Given::Pair(aff, dic)),
-        (None, None, Some(file)) => Ok(Given::Archive(file)),
+        (Some(aff), Some(dic), None) => Ok(Given::Pair(aff.to_owned(), dic.to_owned())),
+        (None, None, Some(file)) => Ok(Given::Archive(file.to_owned())),
         _ => Err(bad(cmd, "give `aff` and `dic`, or `file`")),
     }
 }
 
-/// The pairs the given files hold.
-fn pairs_of(given: &Given<'_>, cmd: &str) -> Result<Vec<Pair>> {
-    match *given {
+/// The pairs the given files hold: read, unpacked and checked. It needs no session, so a program that must not wait runs it on a thread of its own ([`crate::FileWork`]).
+pub(in crate::cmd) fn read(given: &Given) -> Result<Vec<Pair>> {
+    const ID: &str = "language.add_dictionary";
+    match given {
         Given::Pair(aff, dic) => {
-            let name = Path::new(dic).file_stem().and_then(std::ffi::OsStr::to_str).ok_or_else(|| bad(cmd, "`dic` must name a file"))?;
-            let pair = pair(name, read_path(aff, MAX_DICTIONARY_FILE, cmd)?, read_path(dic, MAX_DICTIONARY_FILE, cmd)?);
-            Ok(vec![pair.map_err(|e| import_error(&e, cmd))?])
+            let name = Path::new(dic).file_stem().and_then(std::ffi::OsStr::to_str).ok_or_else(|| bad(ID, "`dic` must name a file"))?;
+            let pair = pair(name, read_path(aff, MAX_DICTIONARY_FILE, ID)?, read_path(dic, MAX_DICTIONARY_FILE, ID)?);
+            Ok(vec![pair.map_err(|e| import_error(&e, ID))?])
         }
-        Given::Archive(file) => import_archive(&read_path(file, MAX_ARCHIVE_BYTES, cmd)?).map_err(|e| import_error(&e, cmd)),
+        Given::Archive(file) => import_archive(&read_path(file, MAX_ARCHIVE_BYTES, ID)?).map_err(|e| import_error(&e, ID)),
     }
+}
+
+/// What the reading half of `language.add_dictionary` reads, with what the command refuses before it reads refused here.
+pub(in crate::cmd) fn work_of(s: &Session, p: &Value) -> Result<Given> {
+    const ID: &str = "language.add_dictionary";
+    refuse_in_group(s, ID)?;
+    let given = given_of(p, ID)?;
+    language_of(p, ID)?;
+    folder_of(s, ID)?;
+    Ok(given)
 }
 
 /// The language `p` names, when it names one.
@@ -251,14 +263,23 @@ fn add_command(s: &mut Session, p: &Value) -> Result<Value> {
     let given = given_of(p, ID)?;
     let language = language_of(p, ID)?;
     let folder = folder_of(s, ID)?;
-    let pairs = pairs_of(&given, ID)?;
+    let pairs = match s.data_files_mut().take_held(ID, p) {
+        Some(ReadHalf::Dictionary(read)) => read?,
+        _ => read(&given)?,
+    };
+    install(s, folder, &pairs, language.as_ref())
+}
+
+/// Adds the pairs to the person's `folder`, or with none to the check for the visit, and says what came of it.
+fn install(s: &mut Session, folder: Option<PathBuf>, pairs: &[Pair], language: Option<&Tag>) -> Result<Value> {
+    const ID: &str = "language.add_dictionary";
     let added = match &folder {
         Some(folder) => {
-            let added = install(folder, &pairs, language.as_ref()).map_err(|problem| problem.into_engine(ID))?;
+            let added = crate::proof::install(folder, pairs, language).map_err(|problem| problem.into_engine(ID))?;
             s.proofing_mut().reread_dictionaries();
             added
         }
-        None => s.proofing_mut().add_for_the_visit(&pairs, language.as_ref()).map_err(|problem| problem.into_engine(ID))?,
+        None => s.proofing_mut().add_for_the_visit(pairs, language).map_err(|problem| problem.into_engine(ID))?,
     };
     let added: Vec<Value> = added.iter().map(|a| json!({ "name": a.name, "language": a.language.as_ref().map(Tag::as_str) })).collect();
     let (place, kept) = match &folder {

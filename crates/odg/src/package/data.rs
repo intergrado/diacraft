@@ -7,13 +7,17 @@
 //! on, as it is now, and [`PackageData::put`] puts that on the model that is to be written (the `.diacraft` save, and the VSDX save across the
 //! formats). The drawing is the model's; the package is the file's.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use diacraft_doc::{CustomProp, Definition, DocProps, Document, FaceName, Kept, KeptStyle, Part, Passthrough, RawAttrs, RawElement, SharedVec};
+use diacraft_doc::{
+    CustomProp, Definition, DocProps, Document, FaceName, Format, Kept, KeptStyle, Part, PartRole, Passthrough, RawAttrs, RawElement, SharedVec,
+};
 
 use crate::error::OdgError;
 use crate::limits::Limits;
+use crate::unshown::named_entries;
+use crate::write::bookkeeping::objects::{is_named, structural};
 
 /// What a model holds of its package: the fields of the model that a read of the file sets from the package and its small parts, and nothing of the
 /// drawing. That is the title and the properties `meta.xml` gives, the rest of its fields, `settings.xml`, the roots of the parts, `mimetype`, the
@@ -62,6 +66,9 @@ pub struct PackageData {
     kept: Kept,
 }
 
+/// The entries a save brings back, and the manifest rows of their folders.
+type BroughtBack = (Vec<Arc<Part>>, Vec<(Arc<str>, RawAttrs)>);
+
 impl PackageData {
     /// The package data `doc` holds: shared with it, nothing copied but the lists of pointers.
     pub fn of(doc: &Document) -> PackageData {
@@ -83,8 +90,43 @@ impl PackageData {
         }
     }
 
+    /// The entries that a shape of `doc` names and that this package data lacks, or has with other bytes, with the manifest rows of their folders: those of an object that an undo brought back since the
+    /// file was written, which the drawing alone holds. They cost a walk of the drawing only when `doc` holds an entry that this does not.
+    fn brought_back(&self, doc: &Document) -> BroughtBack {
+        let theirs: HashMap<&str, &Arc<Part>> = self.parts.iter().map(|part| (&*part.name, part)).collect();
+        let own = |part: &&Arc<Part>| {
+            part.format == Format::Odf && !structural(&part.name) && theirs.get(&*part.name).is_none_or(|theirs| theirs.bytes != part.bytes)
+        };
+        let mut parts: Vec<Arc<Part>> = doc.parts.iter().filter(own).map(Arc::clone).collect();
+        if parts.is_empty() {
+            return Default::default();
+        }
+        // A drawing past the limits of the walk has the entries of the file.
+        let Some(named) = named_entries(doc) else { return Default::default() };
+        parts.retain(|part| is_named(&named, part.name.trim_end_matches('/')));
+        let is_folder = |name: &str| name.ends_with('/') && parts.iter().any(|part| part.name.starts_with(name));
+        let held: HashSet<&str> = self.manifest_rows.iter().map(|(name, _)| &**name).collect();
+        let rows = doc.ext.get().into_iter().flat_map(|data| data.odf.manifest_rows.iter());
+        let rows = rows.filter(|(name, _)| is_folder(name) && !held.contains(&**name)).cloned().collect();
+        (parts, rows)
+    }
+
+    /// The names of the entries that saves of this session wrote for copies of an object and that `doc` has no use for: a copy says in the drawing the names of the object it was
+    /// copied from. `doc` holds every entry its file was read with, so one that it neither holds nor names is a copy's. They cost a walk of the drawing only when there may be one.
+    fn of_copies(&self, doc: &Document) -> HashSet<Arc<str>> {
+        let held: HashSet<&str> = doc.parts.iter().filter(|part| part.format == Format::Odf).map(|part| &*part.name).collect();
+        let of_a_shape = |part: &&Arc<Part>| part.format == Format::Odf && part.role != PartRole::Font && !structural(&part.name);
+        let new: Vec<&Arc<Part>> = self.parts.iter().filter(of_a_shape).filter(|part| !held.contains(&*part.name)).collect();
+        if new.is_empty() {
+            return HashSet::new();
+        }
+        let Some(named) = named_entries(doc) else { return HashSet::new() };
+        new.into_iter().filter(|part| !is_named(&named, part.name.trim_end_matches('/'))).map(|part| Arc::clone(&part.name)).collect()
+    }
+
     /// Puts this package data on `doc`, in place of the package data it held, and leaves the rest of it (its pages, styles, fonts and every other field of its ODF data) as it was. An
-    /// entry of `doc` that is the same, bytes and all, as one of this keeps its allocation, so that what the save copied is held once.
+    /// entry of `doc` that is the same, bytes and all, as one of this keeps its allocation, so that what the save copied is held once. **An entry that a shape of `doc` names and that the file lacks is
+    /// the drawing's and stays**: the object that an undo brought back since the file was written. **The entries of a copy of an object, which a save wrote, are the file's alone** ([`Self::of_copies`]).
     ///
     /// **The title and each property that `doc` holds otherwise than `read_as`**, the drawing as its file was last read or saved, is the person's and stays, one that was taken away
     /// among them, each user-defined property by its name; what the person did not change is as the file has it now.
@@ -101,20 +143,33 @@ impl PackageData {
                 doc.props = Arc::clone(&self.props);
             }
         }
+        let (back, back_rows) = self.brought_back(doc);
+        let of_copies = self.of_copies(doc);
         let held: HashMap<Arc<str>, Arc<Part>> = doc.parts.iter().map(|part| (Arc::clone(&part.name), Arc::clone(part))).collect();
-        let parts: Vec<Arc<Part>> = self
+        let back_names: HashSet<Arc<str>> = back.iter().map(|part| Arc::clone(&part.name)).collect();
+        let mut parts: Vec<Arc<Part>> = self
             .parts
             .iter()
+            .filter(|part| !back_names.contains(&part.name) && !of_copies.contains(&part.name))
             .map(|part| match held.get(&part.name) {
                 Some(old) if **old == **part => Arc::clone(old),
                 _ => Arc::clone(part),
             })
             .collect();
+        parts.extend(back);
         doc.parts = SharedVec::from_vec(parts);
         let odf = &mut doc.ext.make_mut().odf;
         odf.mimetype.clone_from(&self.mimetype);
         odf.roots.clone_from(&self.roots);
         odf.manifest_rows.clone_from(&self.manifest_rows);
+        odf.manifest_rows.extend(back_rows);
+        if !of_copies.is_empty() {
+            // The rows of a folder that nothing is left in.
+            let folder = |name: &Arc<str>| name.split_once('/').map(|(folder, _)| folder.to_owned());
+            let left: HashSet<String> = doc.parts.iter().filter_map(|part| folder(&part.name)).collect();
+            let empty: HashSet<String> = of_copies.iter().filter_map(folder).filter(|folder| !left.contains(folder)).collect();
+            odf.manifest_rows.retain(|(name, _)| folder(name).is_none_or(|folder| !empty.contains(&folder)));
+        }
         odf.meta = self.meta.clone();
         odf.settings.clone_from(&self.settings);
         odf.definitions.clone_from(&self.definitions);
@@ -124,7 +179,7 @@ impl PackageData {
         // The font table is the file's, and **the faces the session added since are kept**: a text formatted in a font the file does not declare adds a face to the table
         // (an edit of the drawing, which a splice save writes as a declaration beside the style that names it), and the model of a `.diacraft` must hold it though no save has
         // written it yet. The file's faces come first, as the file declares them.
-        let held: std::collections::HashSet<&str> = self.fonts.iter().map(|face| &*face.name_u).collect();
+        let held: HashSet<&str> = self.fonts.iter().map(|face| &*face.name_u).collect();
         let added: Vec<FaceName> = doc.fonts.iter().filter(|face| !held.contains(&*face.name_u)).cloned().collect();
         if added.is_empty() {
             doc.fonts = Arc::clone(&self.fonts);

@@ -2,10 +2,11 @@
 
 use std::path::PathBuf;
 
+use diacraft_i18n::tl;
 use egui::Context;
 use serde_json::{Value, json};
 
-use super::Choices;
+use super::{Choices, ReportRun};
 use crate::features::data::file::chooser_closed;
 use crate::files::chooser::{self, Answer, Chooser};
 
@@ -17,8 +18,6 @@ pub(crate) struct RunStep {
     pub(crate) message: Option<String>,
     /// The path came from the system's Save dialog with its `.csv`, so the dialog asked about replacing the very file that OK writes.
     pub(super) browsed: bool,
-    /// A typed file that is already there, which the next OK replaces.
-    pub(super) replace: Option<String>,
     /// The place in the engine's memory a host's own dialog named (the browser), for the name in the box.
     pub(super) hosted: Option<PathBuf>,
     /// The Save dialog that is running is a host's: its answer is a place in the engine's memory.
@@ -36,8 +35,22 @@ impl RunStep {
             all_pages: choices.all_pages,
             message: None,
             browsed: false,
-            replace: None,
             hosted: None,
+            host_pick: false,
+            pick: None,
+        }
+    }
+
+    /// The step as it was when `run` was asked, with `words` in it.
+    pub(super) fn again(run: &ReportRun, words: String) -> RunStep {
+        RunStep {
+            csv: true,
+            path: run.typed.clone(),
+            separator: run.separator,
+            all_pages: run.all_pages,
+            message: Some(words),
+            browsed: run.browsed,
+            hosted: run.hosted.clone(),
             host_pick: false,
             pick: None,
         }
@@ -65,13 +78,12 @@ impl RunStep {
                 let name = path.file_name().filter(|_| self.host_pick);
                 // A name that is not text is refused: the nearest text would name another file.
                 let Some(text) = name.unwrap_or(path.as_os_str()).to_str().map(str::to_owned) else {
-                    self.message = Some("The name of the chosen file is not text DiaCraft can use.".to_owned());
+                    self.message = Some(tl!("The name of the chosen file is not text DiaCraft can use.").to_owned());
                     return;
                 };
                 self.hosted = name.is_some().then_some(path);
                 self.path = text;
                 self.browsed = asked_about;
-                self.replace = None;
                 self.message = None;
             }
             Answer::Failed => self.message = Some(chooser_closed().to_owned()),
@@ -82,7 +94,6 @@ impl RunStep {
     /// The box was edited: what was chosen with Browse no longer stands.
     pub(super) fn edited(&mut self) {
         self.browsed = false;
-        self.replace = None;
         self.hosted = None;
         self.message = None;
     }

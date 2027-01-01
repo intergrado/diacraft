@@ -5,8 +5,15 @@ use std::sync::Arc;
 
 use crate::canvas::Canvas;
 use crate::clip::{self, Clip, ClipSet, RPart};
-use crate::model::{self, Detail, Drawn, Item, LinearPaint, Paint, Path, Picture, Placement, RadialPaint, Seg, Stroke};
+use crate::model::{
+    self, BoundaryPaint, Detail, Drawn, HAlign, Item, LinearPaint, Paint, Path, Picture, Placement, RadialPaint, Seg, Stroke, TextItem, VAlign,
+};
 use crate::xf::Xf;
+
+/// The width of a letter as a share of the size of its text, where its face is not known: an estimate.
+const LETTER: f64 = 0.6;
+/// How far a text reaches below its baseline, as a share of its size.
+const BELOW: f64 = 0.25;
 
 fn pt(xf: &Xf, p: [f32; 2]) -> [f32; 2] {
     let q = xf.apply([f64::from(p[0]), f64::from(p[1])]);
@@ -48,7 +55,7 @@ fn linear(xf: &Xf, l: &LinearPaint) -> LinearPaint {
     }
 }
 
-fn radial(xf: &Xf, r: &RadialPaint) -> RadialPaint {
+pub(crate) fn radial(xf: &Xf, r: &RadialPaint) -> RadialPaint {
     let right = xf.apply_vector([r.basis[0], r.basis[1]]);
     let up = xf.apply_vector([r.basis[2], r.basis[3]]);
     RadialPaint { center: xf.apply(r.center), basis: [right[0], right[1], up[0], up[1]], stops: r.stops.clone() }
@@ -60,6 +67,12 @@ pub(crate) fn paint(xf: &Xf, p: &Paint) -> Paint {
         Paint::Solid(c) => Paint::Solid(*c),
         Paint::Linear(l) => Paint::Linear(Arc::new(linear(xf, l))),
         Paint::Radial(r) => Paint::Radial(Arc::new(radial(xf, r))),
+        Paint::Boundary(b) => {
+            let to = Xf::from_array(b.basis).then(*xf);
+            let moved = BoundaryPaint { boundary: Arc::clone(&b.boundary), basis: [to.a, to.b, to.c, to.d, to.e, to.f] };
+            // A place that cannot be turned round has no point of the brush for a point of the frame.
+            if to.inverse().is_some() { Paint::Boundary(Arc::new(moved)) } else { Paint::Radial(Arc::new(moved.nearest_radial())) }
+        }
     }
 }
 
@@ -98,6 +111,7 @@ pub(crate) fn item(xf: &Xf, it: &Item) -> Item {
             moved.placement = match &t.placement {
                 Placement::Origins(o) => Placement::Origins(o.iter().map(|p| xf.apply(*p)).collect()),
                 Placement::Flow { origin, h_align } => Placement::Flow { origin: xf.apply(*origin), h_align: *h_align },
+                Placement::Fitted { origin, end } => Placement::Fitted { origin: xf.apply(*origin), end: xf.apply(*end) },
             };
             Drawn::Text(Box::new(moved))
         }
@@ -128,6 +142,7 @@ fn finite_paint(p: &Paint) -> bool {
         Paint::Solid(_) => true,
         Paint::Linear(l) => l.start.iter().chain(l.end.iter()).all(|v| v.is_finite()),
         Paint::Radial(r) => r.center.iter().chain(r.basis.iter()).all(|v| v.is_finite()),
+        Paint::Boundary(b) => b.basis.iter().all(|v| v.is_finite()),
     }
 }
 
@@ -151,6 +166,7 @@ pub(crate) fn finite(drawn: &Drawn) -> bool {
                 && match &t.placement {
                     Placement::Origins(o) => o.iter().flatten().all(|v| v.is_finite()),
                     Placement::Flow { origin, .. } => origin.iter().all(|v| v.is_finite()),
+                    Placement::Fitted { origin, end } => origin.iter().chain(end).all(|v| v.is_finite()),
                 }
         }
     }
@@ -240,10 +256,7 @@ pub(crate) fn fit_to_extent(pic: &mut Picture) -> [f64; 2] {
                     grow(q);
                 }
             }
-            Drawn::Text(t) => match &t.placement {
-                Placement::Origins(o) => o.iter().for_each(|p| grow(*p)),
-                Placement::Flow { origin, .. } => grow(*origin),
-            },
+            Drawn::Text(t) => box_of_text(t, &mut grow),
         }
     }
     if !(lo[0].is_finite() && hi[0].is_finite() && lo[1].is_finite() && hi[1].is_finite()) {
@@ -261,6 +274,46 @@ pub(crate) fn fit_to_extent(pic: &mut Picture) -> [f64; 2] {
     pic.width = (hi[0] - lo[0]).max(1.0);
     pic.height = (hi[1] - lo[1]).max(1.0);
     lo
+}
+
+/// Gives `grow` the corners of what `t` covers, about: from each origin its size upward and a quarter of it below, and past the last of them
+/// the width of a letter. Letters that follow one another are as many widths from the origin, back from it where the text ends there or on both sides of it.
+pub(crate) fn box_of_text(t: &TextItem, grow: &mut impl FnMut([f64; 2])) {
+    let along = |ems: f64| [t.basis[0] * t.size * ems, t.basis[1] * t.size * ems];
+    // From the reference point, the top of the line and its bottom, in ems upward.
+    let (top, bottom) = match t.v_align {
+        VAlign::Top => (0.0, -1.0 - BELOW),
+        VAlign::Baseline => (1.0, -BELOW),
+        VAlign::Bottom => (1.0 + BELOW, 0.0),
+    };
+    let mut column = |at: [f64; 2]| {
+        for ems in [top, bottom] {
+            grow([at[0] + t.basis[2] * t.size * ems, at[1] + t.basis[3] * t.size * ems]);
+        }
+    };
+    let past = |at: [f64; 2], ems: f64| [at[0] + along(ems)[0], at[1] + along(ems)[1]];
+    match &t.placement {
+        Placement::Origins(origins) => {
+            origins.iter().for_each(|p| column(*p));
+            if let Some(last) = origins.last() {
+                column(past(*last, LETTER));
+            }
+        }
+        Placement::Flow { origin, h_align } => {
+            let letters = f64::from(u32::try_from(t.text.chars().count()).unwrap_or(u32::MAX)) * LETTER;
+            let start = match h_align {
+                HAlign::Left => 0.0,
+                HAlign::Center => -letters / 2.0,
+                HAlign::Right => -letters,
+            };
+            column(past(*origin, start));
+            column(past(*origin, start + letters));
+        }
+        Placement::Fitted { origin, end } => {
+            column(*origin);
+            column(*end);
+        }
+    }
 }
 
 #[cfg(test)]

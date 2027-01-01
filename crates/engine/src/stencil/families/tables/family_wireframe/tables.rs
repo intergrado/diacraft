@@ -350,8 +350,8 @@ static WT_PROGRESS_BAR_ROWS_DRESS: Dress = Dress { data: &WT_PROGRESS_BAR_ROWS_D
 pub(in crate::stencil) static WT_PROGRESS_BAR_ROWS: More = More { dress: Some(&WT_PROGRESS_BAR_ROWS_DRESS), ..More::NONE };
 
 static WT_TIME_PICKER_ROWS_DATA: [FieldDef; 2] = [
-    FieldDef { row: "Format1", label: "Time", kind: FieldKind::Date, value: "10:10:10", prompt: "" },
-    FieldDef { row: "Format2", label: "Time", kind: FieldKind::Date, value: "10:10:10", prompt: "" },
+    FieldDef { row: "Format1", label: "Time", kind: FieldKind::Date, value: "1899-12-30T10:10:10", prompt: "" },
+    FieldDef { row: "Format2", label: "Time", kind: FieldKind::Date, value: "1899-12-30T10:10:10", prompt: "" },
 ];
 static WT_TIME_PICKER_ROWS_DRESS: Dress = Dress { data: &WT_TIME_PICKER_ROWS_DATA, ..Dress::NONE };
 pub(in crate::stencil) static WT_TIME_PICKER_ROWS: More = More { dress: Some(&WT_TIME_PICKER_ROWS_DRESS), ..More::NONE };
@@ -407,7 +407,7 @@ static WN_WIZARD_ROWS_DATA: [FieldDef; 3] = [
 static WN_WIZARD_ROWS_DRESS: Dress = Dress { data: &WN_WIZARD_ROWS_DATA, ..Dress::NONE };
 pub(in crate::stencil) static WN_WIZARD_ROWS: More = More { dress: Some(&WN_WIZARD_ROWS_DRESS), ..More::NONE };
 
-static WX_FONT_SIZE_SELECTOR_ROWS_DATA: [FieldDef; 1] = [FieldDef { row: "Row_1", label: "", kind: FieldKind::String, value: "0", prompt: "" }];
+static WX_FONT_SIZE_SELECTOR_ROWS_DATA: [FieldDef; 1] = [FieldDef { row: "Row_1", label: "", kind: FieldKind::String, value: "", prompt: "" }];
 static WX_FONT_SIZE_SELECTOR_ROWS_DRESS: Dress = Dress { data: &WX_FONT_SIZE_SELECTOR_ROWS_DATA, ..Dress::NONE };
 pub(in crate::stencil) static WX_FONT_SIZE_SELECTOR_ROWS: More = More { dress: Some(&WX_FONT_SIZE_SELECTOR_ROWS_DRESS), ..More::NONE };
 

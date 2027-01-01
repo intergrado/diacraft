@@ -178,7 +178,7 @@ fn text_member(look: &Look, words: &'static str) -> Member {
 /// Builds the master of `wf` on `shape`: the spec's facts and look, and the figure `draw` makes.
 pub(in crate::stencil) fn finish(wf: &'static Wf, draw: Draw, units: Units, shape: &mut Shape) {
     let look = &wf.look;
-    let mut pen = Pen::new(&wf.facts);
+    let mut pen = Pen::new(&wf.facts).on(units).tipped(super::tables::tips(wf.facts.id));
     let one_d = wf.facts.one_d();
     pen.line_points(look.line_pt);
     set_outline_line(&mut pen, look, one_d);
@@ -202,12 +202,16 @@ pub(in crate::stencil) fn finish(wf: &'static Wf, draw: Draw, units: Units, shap
     }
     for (at, parts) in fields {
         if let Some(child) = shape.children.get_mut(at) {
-            fields_text(Arc::make_mut(child), &parts);
+            fields_text(Arc::make_mut(child), &parts, units);
         }
     }
     let sheet = Arc::make_mut(&mut shape.sheet);
     if bullet {
         put(sheet, &CellAddr::in_row("Paragraph", None, RowKey::Ix(0), "Bullet"), plain(1.0));
+        // The usual hanging indent of a bulleted paragraph: the words at a quarter of an inch and the mark at the margin. With none the words would start at the tab stop at half an inch and wrap.
+        for (name, inches) in [("IndFirst", -0.25), ("IndLeft", 0.25)] {
+            put(sheet, &CellAddr::in_row("Paragraph", None, RowKey::Ix(0), name), plain(inches).with_unit("IN"));
+        }
     }
     if !group {
         // A hyperlink's words are underlined in the link colour.
@@ -220,7 +224,6 @@ pub(in crate::stencil) fn finish(wf: &'static Wf, draw: Draw, units: Units, shap
     prompts(wf, sheet);
     menu(look, sheet);
     data(look, sheet);
-    let _ = units;
 }
 
 /// Sets the outline's line pattern: an outline that fills is drawn with the wireframe's line where the observation reads none.
@@ -372,8 +375,34 @@ fn data(look: &Look, sheet: &mut Sheet) {
     }
 }
 
+/// Whether a format picture asks for a unit: `u`, `uu` or `uuu` outside double quotes.
+fn asks_for_unit(picture: &str) -> bool {
+    let mut quoted = false;
+    let mut escaped = false;
+    for c in picture.chars() {
+        if escaped {
+            escaped = false;
+        } else if quoted && c == '\\' {
+            escaped = true;
+        } else if c == '"' {
+            quoted = !quoted;
+        } else if !quoted && matches!(c, 'u' | 'U') {
+            return true;
+        }
+    }
+    false
+}
+
+/// The unit of a field whose picture asks for one: the page's length unit; a picture that shows text keeps text.
+fn field_unit(part: &FieldPart, units: Units) -> Option<&'static str> {
+    asks_for_unit(part.format).then_some(match units {
+        Units::Us => "IN",
+        Units::Metric => "MM",
+    })
+}
+
 /// Gives `shape` a text of fields, each reading its formula, and the `Field` section that holds them.
-fn fields_text(shape: &mut Shape, parts: &[FieldPart]) {
+fn fields_text(shape: &mut Shape, parts: &[FieldPart], units: Units) {
     let mut text_parts = Vec::with_capacity(parts.len() * 2);
     let sheet = Arc::make_mut(&mut shape.sheet);
     for (ix, part) in parts.iter().enumerate() {
@@ -386,9 +415,13 @@ fn fields_text(shape: &mut Shape, parts: &[FieldPart]) {
             text_parts.push(TextPart::Chars(Arc::from("\n")));
         }
         let at = |cell: &str| CellAddr::in_row("Field", None, RowKey::Ix(ix32), cell);
-        put(sheet, &at("Value"), Cell::with_formula(&part.formula, Some(Value::from_text(&part.shown))).with_unit("STR"));
+        let (value, kind) = match field_unit(part, units) {
+            Some(unit) => (Cell::with_formula(&part.formula, None).with_unit(unit), 2.0),
+            None => (Cell::with_formula(&part.formula, Some(Value::from_text(&part.shown))).with_unit("STR"), 0.0),
+        };
+        put(sheet, &at("Value"), value);
         put(sheet, &at("Format"), text(part.format));
-        put(sheet, &at("Type"), plain(0.0));
+        put(sheet, &at("Type"), plain(kind));
     }
     shape.text = Some(Arc::new(Text { parts: text_parts, ..Text::default() }));
 }

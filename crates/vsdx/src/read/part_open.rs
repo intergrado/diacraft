@@ -35,20 +35,12 @@ impl Reader<'_> {
             });
             return Ok(None);
         };
-        let (root, held) = self.parse_part(name, bytes)?;
+        let (root, held) = self.parse_part(name, &bytes)?;
+        // A tree holds its own strings: the bytes of a part that was inflated for the asking are let go before the model is made from it.
+        drop(bytes);
         let sc = Scope::empty().enter(&root);
         if !sc.is(&root, expected_root(kind)) {
-            // Read as unknown: the part is held as the bytes it is, and the warning says so.
-            self.notes.warn("part_unexpected_root", || match kind {
-                PartKind::Masters => format!("{} is reached as the masters index and its root is not Masters", name.escape_debug()),
-                PartKind::Pages => format!("{} is reached as the pages index and its root is not Pages", name.escape_debug()),
-                PartKind::MasterContents => {
-                    format!("the part {} is reached as a master part and its root is not MasterContents", name.escape_debug())
-                }
-                PartKind::PageContents => {
-                    format!("the part {} is reached as a page part and its root is not PageContents", name.escape_debug())
-                }
-            });
+            self.warn_of_root(name, kind);
             drop(sc);
             match kind {
                 PartKind::Masters | PartKind::Pages => {
@@ -63,9 +55,20 @@ impl Reader<'_> {
         let kept = self.note_root(name, &root, &sc)?;
         Ok(Some(OpenedPart { root, held, sc, kept }))
     }
+
+    /// Warns that the root of the part `name` is not the one its kind has: the part is read as unknown and held as the bytes it is.
+    pub(super) fn warn_of_root(&mut self, name: &str, kind: PartKind) {
+        self.notes.warn("part_unexpected_root", || match kind {
+            PartKind::Masters => format!("{} is reached as the masters index and its root is not Masters", name.escape_debug()),
+            PartKind::Pages => format!("{} is reached as the pages index and its root is not Pages", name.escape_debug()),
+            PartKind::MasterContents => format!("the part {} is reached as a master part and its root is not MasterContents", name.escape_debug()),
+            PartKind::PageContents => format!("the part {} is reached as a page part and its root is not PageContents", name.escape_debug()),
+        });
+    }
 }
 
-fn expected_root(kind: PartKind) -> &'static str {
+/// The root that a part of `kind` has.
+pub(super) fn expected_root(kind: PartKind) -> &'static str {
     match kind {
         PartKind::Masters => "Masters",
         PartKind::Pages => "Pages",

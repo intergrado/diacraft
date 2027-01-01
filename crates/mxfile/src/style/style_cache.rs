@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use diacraft_sort::SharedSort as _;
 
-use super::{CellKind, Ignored, Key, Resolver, Span, Style, Val, defaults, grammar, named, warn};
+use super::{CellKind, FillMarks, Ignored, Key, Resolver, Span, Style, Val, defaults, grammar, named, warn};
 use crate::error::{DrawioError, shown};
 use crate::report::{Reading, Unit};
 
@@ -24,6 +24,18 @@ struct Entry {
     other_ignored: u32,
     /// How many times the cache gave this style out.
     uses: u64,
+    kept: Kept,
+}
+
+/// The ignored keys of one style text that the shapes with it keep for a save ([`StyleCache::keep`]).
+#[derive(Clone, Copy, Debug, Default)]
+struct Kept {
+    /// The shapes that keep them.
+    shapes: u64,
+    /// A bit for each of the entry's `ignored` names, in their order.
+    names: u64,
+    /// How many of the keys past [`MAX_IGNORED_NAMES`](crate::style::MAX_IGNORED_NAMES) they keep.
+    others: u32,
 }
 
 /// The styles of a read, each distinct text of each [`CellKind`] parsed once. Keep one for the whole read, and call [`StyleCache::finish`] when the last cell has been resolved.
@@ -90,7 +102,7 @@ impl StyleCache {
             }
         }
         let style = Arc::new(Style { source: source.clone(), vals: parsed.vals.into_boxed_slice() });
-        let entry = Entry { style: style.clone(), ignored: parsed.ignored, other_ignored: parsed.other_ignored, uses: 1 };
+        let entry = Entry { style: style.clone(), ignored: parsed.ignored, other_ignored: parsed.other_ignored, uses: 1, kept: Kept::default() };
         if let Some(map) = self.maps.get_mut(kind.slot()) {
             map.insert(source, self.entries.len());
             self.entries.push(entry);
@@ -98,8 +110,28 @@ impl StyleCache {
         Ok(style)
     }
 
-    /// Notes the keys the importer does not read: `drawio_style_keys_ignored` with the number of times they were named (once for each cell that has them) and the
-    /// [`TOP_IGNORED`] most frequent as its cases, each "name count" (S-R6). Call it once, after the last cell.
+    /// Takes the keys `names` of one shape of the style `style` out of the count of the keys that are not read: the shape keeps them for a save (M-KEEP). They are the same for every shape
+    /// of the style.
+    pub(crate) fn keep<'n>(&mut self, style: &Style, names: impl Iterator<Item = &'n str>) {
+        let Some(at) = self.maps.get(CellKind::Shape.slot()).and_then(|map| map.get(&*style.source)) else { return };
+        let Some(entry) = self.entries.get_mut(*at) else { return };
+        if entry.kept.shapes == 0 {
+            for name in names {
+                match entry.ignored.binary_search_by(|(held, _)| (**held).cmp(name)) {
+                    Ok(place) => entry.kept.names |= bit_of(place),
+                    // A key that is no ignored one here was never counted.
+                    Err(_) if Key::from_name(name).is_none_or(|key| key.shapes().is_some()) => {
+                        entry.kept.others = entry.kept.others.saturating_add(1)
+                    }
+                    Err(_) => {}
+                }
+            }
+        }
+        entry.kept.shapes = entry.kept.shapes.saturating_add(1);
+    }
+
+    /// Notes the keys the importer does not read: `drawio_style_keys_ignored` with the number of times they were named (once for each cell that has them, but for a shape that
+    /// keeps them) and the [`TOP_IGNORED`] most frequent as its cases, each "name count" (S-R6). Call it once, after the last cell.
     pub fn finish(self, reading: &mut Reading<'_>) -> Result<(), DrawioError> {
         // The names each style kept are visited once, which is charged before they are.
         let visited: u64 = self.entries.iter().map(|entry| entry.ignored.len() as u64).sum();
@@ -107,13 +139,19 @@ impl StyleCache {
         let mut totals: BTreeMap<&str, u64> = BTreeMap::new();
         let mut count = 0u64;
         for entry in &self.entries {
-            for (name, n) in entry.ignored.iter() {
-                let uses = u64::from(*n).saturating_mul(entry.uses);
+            let kept = entry.kept;
+            for (place, (name, n)) in entry.ignored.iter().enumerate() {
+                let cells = if kept.names & bit_of(place) == 0 { entry.uses } else { entry.uses.saturating_sub(kept.shapes) };
+                let uses = u64::from(*n).saturating_mul(cells);
+                if uses == 0 {
+                    continue;
+                }
                 let total = totals.entry(name).or_insert(0);
                 *total = total.saturating_add(uses);
                 count = count.saturating_add(uses);
             }
-            count = count.saturating_add(u64::from(entry.other_ignored).saturating_mul(entry.uses));
+            let others = u64::from(entry.other_ignored).saturating_mul(entry.uses);
+            count = count.saturating_add(others.saturating_sub(u64::from(kept.others).saturating_mul(kept.shapes)));
         }
         if count == 0 {
             return Ok(());
@@ -145,6 +183,8 @@ fn parse_style(source: &str, kind: CellKind, reading: &mut Reading<'_>) -> Resul
             resolver.set_static(key, value);
         }
     }
+    // Whether a key was met that only some shapes read, or one of a fill of marks: which shape this is, and whether it draws marks, is known at the end.
+    let (mut of_some_shapes, mut of_fill_marks) = (false, false);
     for piece in grammar::pieces(source) {
         reading.charge(Unit::StylePieces, 1)?;
         if piece.text.is_empty() {
@@ -152,11 +192,10 @@ fn parse_style(source: &str, kind: CellKind, reading: &mut Reading<'_>) -> Resul
         }
         match piece.pair() {
             Some((name, value)) => match Key::from_name(name) {
+                Some(key) if key.shapes().is_some() => of_some_shapes = true,
                 Some(key) => {
-                    // The value is the rest of the piece after the first `=`: a place in the text, not a copy.
-                    let end = piece.offset.saturating_add(piece.text.len());
-                    let start = end.saturating_sub(value.len());
-                    resolver.set(key, value, Val::Text(Span { start: as_u32(start), end: as_u32(end) }));
+                    of_fill_marks |= key.of_fill_marks();
+                    resolver.set(key, value, place_of(&piece, value));
                 }
                 None => ignored.add(name),
             },
@@ -168,8 +207,60 @@ fn parse_style(source: &str, kind: CellKind, reading: &mut Reading<'_>) -> Resul
             }
         }
     }
+    if of_fill_marks {
+        note_tuning_keys(source, &resolver, &mut ignored, reading)?;
+    }
+    if of_some_shapes {
+        let shape = text_of(source, &resolver, Key::Shape);
+        for piece in grammar::pieces(source) {
+            reading.charge(Unit::StylePieces, 1)?;
+            let Some((name, value)) = piece.pair() else { continue };
+            let Some(key) = Key::from_name(name).filter(|key| key.shapes().is_some()) else { continue };
+            if shape.is_some_and(|shape| key.read_by(shape)) {
+                resolver.set(key, value, place_of(&piece, value));
+            } else {
+                ignored.add(name);
+            }
+        }
+    }
     let other_ignored = ignored.other;
     Ok(Parsed { vals: resolver.vals, bad: resolver.bad, ignored: ignored.into_sorted(), other_ignored })
+}
+
+/// The text that the style sets for `key`, a key that holds text.
+fn text_of<'a>(source: &'a str, resolver: &Resolver, key: Key) -> Option<&'a str> {
+    let (_, val) = resolver.vals.iter().find(|(held, _)| *held == key)?;
+    match val {
+        Val::Text(span) => source.get(span.start as usize..span.end as usize),
+        Val::Static(text) => Some(*text),
+        _ => None,
+    }
+}
+
+/// Names the keys of a fill of marks that draw nothing (S-R6, S-R38): all four with `sketch=1`, whose look they tune, and the three beside `fillStyle` without one that draws marks.
+fn note_tuning_keys<'a>(source: &'a str, resolver: &Resolver, ignored: &mut Ignored<'a>, reading: &mut Reading<'_>) -> Result<(), DrawioError> {
+    let sketched = resolver.vals.iter().any(|(key, val)| *key == Key::Sketch && matches!(val, Val::Flag(true)));
+    let hatched = FillMarks::new(text_of(source, resolver, Key::FillStyle), None, None, None).is_some();
+    for piece in grammar::pieces(source) {
+        reading.charge(Unit::StylePieces, 1)?;
+        let Some((name, _)) = piece.pair() else { continue };
+        let Some(key) = Key::from_name(name).filter(|key| key.of_fill_marks()) else { continue };
+        if sketched || (key != Key::FillStyle && !hatched) {
+            ignored.add(name);
+        }
+    }
+    Ok(())
+}
+
+/// The bit of [`Kept::names`] for the ignored name at `place`: none past the last, of which there are at most as many as bits.
+fn bit_of(place: usize) -> u64 {
+    u32::try_from(place).ok().and_then(|place| 1u64.checked_shl(place)).unwrap_or(0)
+}
+
+/// The value of the pair `piece` as a place in the style's text: the rest of the piece after the first `=`, and not a copy.
+fn place_of(piece: &grammar::Piece<'_>, value: &str) -> Val {
+    let end = piece.offset.saturating_add(piece.text.len());
+    Val::Text(Span { start: as_u32(end.saturating_sub(value.len())), end: as_u32(end) })
 }
 
 /// A place in a text as a `u32`: a text that has one longer than that is refused before it is read, so that this never saturates.

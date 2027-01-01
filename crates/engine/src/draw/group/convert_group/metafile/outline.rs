@@ -76,12 +76,12 @@ pub(super) fn shows(paint: &mf::Paint) -> bool {
         mf::Paint::Solid(c) => c[3] > 0,
         mf::Paint::Linear(l) => l.stops.iter().any(|s| s.1[3] > 0),
         mf::Paint::Radial(r) => r.stops.iter().any(|s| s.1[3] > 0),
+        mf::Paint::Boundary(b) => b.boundary.nearest.stops.iter().any(|s| s.1[3] > 0),
     }
 }
 
 /// What a fill is painted with, in the viewport `map` leads to.
 pub(super) fn ink(paint: &mf::Paint, map: &Map, notes: &mut Notes) -> Option<Ink> {
-    let stops = |stops: &[(f64, [u8; 4])]| -> Rc<[(f64, Colour)]> { stops.iter().map(|(at, c)| (at.clamp(0.0, 1.0), colour(*c))).collect() };
     match paint {
         mf::Paint::Solid(c) => Some(Ink::Solid(colour(*c))),
         mf::Paint::Linear(l) => {
@@ -96,15 +96,23 @@ pub(super) fn ink(paint: &mf::Paint, map: &Map, notes: &mut Notes) -> Option<Ink
             }
             Some(Ink::Linear { normal, offset, stops: stops(&l.stops) })
         }
-        mf::Paint::Radial(r) => {
-            let last = colour(r.stops.last()?.1);
-            if r.stops.len() < 2 {
-                return Some(Ink::Solid(last));
-            }
-            notes.add(Said::Reader(NoteKind::RadialGradient));
-            Some(Ink::Radial { stops: stops(&r.stops) })
-        }
+        mf::Paint::Radial(r) => radial(r, notes),
+        // A shape has no fill that follows its outline: the ellipse nearest to it.
+        mf::Paint::Boundary(b) => radial(&b.nearest_radial(), notes),
     }
+}
+
+fn radial(r: &mf::RadialPaint, notes: &mut Notes) -> Option<Ink> {
+    let last = colour(r.stops.last()?.1);
+    if r.stops.len() < 2 {
+        return Some(Ink::Solid(last));
+    }
+    notes.add(Said::Reader(NoteKind::RadialGradient));
+    Some(Ink::Radial { stops: stops(&r.stops) })
+}
+
+fn stops(stops: &[(f64, [u8; 4])]) -> Rc<[(f64, Colour)]> {
+    stops.iter().map(|(at, c)| (at.clamp(0.0, 1.0), colour(*c))).collect()
 }
 
 /// The line of a path of `segments` segments.
@@ -118,6 +126,10 @@ pub(super) fn line(stroke: &mf::Stroke, segments: usize, map: &Map, notes: &mut 
         mf::Paint::Radial(r) => {
             notes.add(Said::LineGradient);
             r.stops.first()?.1
+        }
+        mf::Paint::Boundary(b) => {
+            notes.add(Said::LineGradient);
+            b.boundary.nearest.stops.first()?.1
         }
     };
     let cap = match stroke.cap {
@@ -134,10 +146,8 @@ pub(super) fn line(stroke: &mf::Stroke, segments: usize, map: &Map, notes: &mut 
         notes.add(Said::Reader(NoteKind::Dashes));
     }
     let width = stroke.width * map.lengths;
-    // The pattern is told by the marks as the pen gave them: a round dash cap inside them was taken off each.
-    let taken = if stroke.dash_caps_inside { stroke.width } else { 0.0 };
-    let marks: Vec<f64> = stroke.dashes.iter().map(|d| d + taken).collect();
-    let pattern = Line::nearest_pattern(&marks, stroke.width);
+    // A round dash cap that lay inside the pen's entries is already taken off them: they are as a round cap draws them.
+    let pattern = Line::nearest_pattern(&stroke.dashes, stroke.width, cap);
     Some(Line { ink: Ink::Solid(colour(first)), width, widest: width, cap, pattern, corners: None })
 }
 

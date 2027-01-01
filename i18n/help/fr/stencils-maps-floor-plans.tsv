@@ -1,0 +1,26 @@
+# Translations of a help topic: context, English and translation, separated by tabs.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the French note of docs/translating.md and by i18n/app/locales/fr/glossary.tsv.
+# No other program's translated help, window or documentation was read. The names of stencils and of the folders of More Shapes stay as the window shows them.
+title	Maps and Floor Plans stencils: gardens	Gabarits Cartes et plans d’étage : jardins
+summary	Shapes for planning a garden: a raised bed, a planting key, and pictures of vegetables, herbs, peppers, mushrooms, fruit, flowers and field crops to place.	Des formes pour préparer un jardin : un carré potager, une légende de plantation, et des images de légumes, d’herbes, de piments, de champignons, de fruits, de fleurs et de cultures.
+keywords	garden, garden planner, raised bed, vegetable garden, kitchen garden, planting plan, planting key, vegetables, tomato, carrot, lettuce, herbs, basil, pepper, chili, mushroom, fruit, apple, berry, flowers, sunflower, crops, corn, wheat, farm	jardin, plan de jardin, carré potager, jardin surélevé, potager, plan de plantation, légende de plantation, légumes, tomate, carotte, laitue, herbes aromatiques, basilic, poivron, piment, champignon, fruit, pomme, fruits rouges, fleurs, tournesol, cultures, maïs, blé, ferme
+description	Every shape in DiaCraft's Maps and Floor Plans stencils, such as planting and crime scene plans: a picture of each stencil and its shapes' names.	Toutes les formes des gabarits Cartes et plans d’étage de DiaCraft, pour les plans de jardin et de scène : une image par gabarit et le nom de ses formes.
+para	Plan a garden bed and the crops in it. Start with [Garden Planning](stencil:garden-planning) or with the template **Raised Bed Garden** in File, New, which opens the vegetables and the flowers too. [Raised bed gardens](topic:raised-bed-gardens) explains spacing and the planting key. Fences, paths and trees are under [Building Plan](topic:stencils-all#building-plan).	Préparez un carré de jardin et ses cultures. Commencez par [Garden Planning](stencil:garden-planning) ou par le modèle **Carrés potagers** dans Fichier, Nouveau, qui ouvre aussi les légumes et les fleurs. La rubrique [Préparer un carré potager](topic:raised-bed-gardens) explique l’espacement et la légende de plantation. Les clôtures, les allées et les arbres sont sous [Plan de bâtiment](topic:stencils-all#building-plan).
+heading	Field and Fibre Crops	Field and Fibre Crops
+para	16 shapes. [Open this stencil](stencil:crops-field-fibre)	16 formes. [Ouvrir ce gabarit](stencil:crops-field-fibre)
+alt	Shapes of Field and Fibre Crops	Formes du gabarit Field and Fibre Crops
+heading	Flowers	Flowers
+para	13 shapes. [Open this stencil](stencil:crops-flowers)	13 formes. [Ouvrir ce gabarit](stencil:crops-flowers)
+alt	Shapes of Flowers	Formes du gabarit Flowers
+heading	Fruit	Fruit
+para	26 shapes. [Open this stencil](stencil:crops-fruit)	26 formes. [Ouvrir ce gabarit](stencil:crops-fruit)
+alt	Shapes of Fruit	Formes du gabarit Fruit
+heading	Garden Planning	Garden Planning
+para	2 shapes. [Open this stencil](stencil:garden-planning)	2 formes. [Ouvrir ce gabarit](stencil:garden-planning)
+alt	Shapes of Garden Planning	Formes du gabarit Garden Planning
+heading	Kitchen Garden	Kitchen Garden
+para	92 shapes. [Open this stencil](stencil:crops-kitchen-garden)	92 formes. [Ouvrir ce gabarit](stencil:crops-kitchen-garden)
+alt	Shapes of Kitchen Garden	Formes du gabarit Kitchen Garden
+heading	Vegetables	Vegetables
+para	103 shapes. [Open this stencil](stencil:crops-vegetables)	103 formes. [Ouvrir ce gabarit](stencil:crops-vegetables)
+alt	Shapes of Vegetables	Formes du gabarit Vegetables

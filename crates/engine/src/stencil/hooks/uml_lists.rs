@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 
 use super::frame::{SAME, finite, keeping_left_edge};
 use crate::draw::{Follow, Problem, Reader, drop_shape_from, require_shape_indexed, write_length};
-use crate::stencil::{MasterSpec, Units, builtin_stencil};
+use crate::stencil::{MasterSpec, builtin_stencil};
 
 /// The items a classifier's drop makes, in list order: the attribute group, the separator, the operation group.
 const CLASSIFIER_ITEMS: [&str; 3] = ["uml-class.member", "uml-class.separator", "uml-class.member"];
@@ -52,10 +52,6 @@ const CEILING_MM: f64 = 2540.0;
 
 /// A millimetre in the drawing's units.
 const MM_PER_INCH: f64 = 25.4;
-
-/// The height of the Separator the master holds, and the height of the one a US Class holds (1/32 in), both on paper, in inches. The Member and the Separator have no US master.
-const SEPARATOR_IN: f64 = 1.0 / MM_PER_INCH;
-const US_SEPARATOR_IN: f64 = 0.03125;
 
 /// A list whose drop makes its items: the master, the stencil the items are dropped from, the items in list order, and whether the items' heights follow their place in a list (their ties
 /// are then written and worked out before the heights are read).
@@ -138,18 +134,6 @@ pub(super) fn on_drop(doc: &mut Document, page: u32, id: u32, master: &str, abov
         let sheet = SheetRef::Shape(require_shape_indexed(doc, page, *item)?);
         write_length(doc, &sheet, "Width", inside)?;
         written.push((sheet, CellAddr::direct("Width")));
-    }
-    // The US Class's Separator is 1/32 in where the Separator master is 1 mm: it keeps the drop's own factor, which the master's height carries.
-    if master == "uml-class.class"
-        && Units::of_page(doc, page) == Units::Us
-        && let Some(separator) = made.get(1)
-    {
-        let sheet = SheetRef::Shape(require_shape_indexed(doc, page, *separator)?);
-        let tall = finite(Reader::new(doc).number(&sheet, "Height")) * (US_SEPARATOR_IN / SEPARATOR_IN);
-        if tall > SAME {
-            write_length(doc, &sheet, "Height", tall)?;
-            written.push((sheet, CellAddr::direct("Height")));
-        }
     }
     crate::draw::drop_scale::recalculate(doc, page, written)?;
     // An entity's items are as tall as their place in a list says: they are tied to it, and their ties worked out, before their heights are read.

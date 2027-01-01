@@ -1,23 +1,25 @@
 //! What a shape, a page and the drawing say beside the shapes, shared by Copy as draw.io Diagram and Save As: the wrapper's properties, tooltip and
 //! link, the page's data and the file's `vars` (M-OUT-DATA, W-R9).
 //!
-//! A shape that keeps a draw.io library name (`User.drawio_shape`) writes only the `Prop` rows it holds itself, so a draw.io file opened and saved
-//! gains no data from DiaCraft's master. A section of more than [`MAX_ROWS_PER_SECTION`] rows, a shape's and its master's together, refuses the write
-//! in words, as does a drawing past one budget of `Prop` rows for all its shapes and pages (`DRAWING_DATA_ROWS`); a shape's row text past
+//! A shape that keeps a draw.io library name (`User.drawio_shape`) writes only the `Prop` rows it holds itself, and of a BPMN one not the kind rows
+//! its style says, so a draw.io file opened and saved gains no data from DiaCraft's master. A section of more than [`MAX_ROWS_PER_SECTION`] rows, a
+//! shape's and its master's together, refuses the write in words, as does a drawing past one budget of `Prop` rows for all its shapes and pages
+//! (`DRAWING_DATA_ROWS`); a shape's row text past
 //! [`MAX_PROPERTY_BYTES`] refuses the page.
 
 use std::collections::{HashMap, HashSet};
 
-use diacraft_doc::{Document, MAX_ROWS_PER_SECTION, Origin, RowKey, SectionKey, ShapeRef, SheetRef, is_program_property};
+use diacraft_doc::{Document, MAX_ROWS_PER_SECTION, Origin, RowKey, SectionKey, ShapeRef, SheetRef, TextPart, is_program_property};
+use diacraft_mxfile::write::Cell;
 use diacraft_mxfile::write_file::{Layer, Wrapper, property_name};
 use diacraft_mxfile::write_html::placeholder_text;
 
 use super::layers::rows::LayerRows;
 use super::outline;
-use super::shape::keeps_library_name;
+use super::shape::{keeps_library_name, said_by_style};
 use super::text;
 use crate::draw::read::Reader;
-use crate::draw::{Problem, links, shapedata};
+use crate::draw::{Problem, links, shapedata, shown_parts_with, words_holder};
 use crate::drawiofile::Written;
 use crate::shown;
 
@@ -87,7 +89,14 @@ pub(super) fn wrapper(
 ) -> Result<(Wrapper, Option<String>, PropNames), Problem> {
     let sheet = SheetRef::Shape(at.clone());
     let case = text::case_of(reader, at);
-    let own = keeps_library_name(reader, &sheet).then(|| own_rows(reader, at));
+    let own = keeps_library_name(reader, &sheet).then(|| {
+        let mut own = own_rows(reader, at);
+        if !own.is_empty() {
+            let said = said_by_style(reader, at);
+            own.retain(|row| !said.contains(row.as_str()));
+        }
+        own
+    });
     let data = properties(reader, &sheet, &case, budget, own.as_ref(), None)?;
     if data.as_text {
         let case = case.clone();
@@ -100,7 +109,7 @@ pub(super) fn wrapper(
     Ok((Wrapper { tooltip, link_new_window, placeholders, tags: data.tags, properties: data.properties }, link, data.names))
 }
 
-/// The page's data: the root cell's wrapper properties and tags. The rows that belong to the page's `layers` go into their wrappers.
+/// The page's data: the root cell's wrapper properties and tags. The links of the page itself have no place in the file and are counted. The rows that belong to the page's `layers` go into their wrappers.
 pub(super) fn page_data(
     reader: &Reader<'_>,
     page: u32,
@@ -117,12 +126,16 @@ pub(super) fn page_data(
     if data.as_text {
         written.note("drawio_write_data_as_text", name);
     }
+    // Links that cannot be read (too many rows, too much text) are one that is not saved.
+    for _ in 0..links::read_page_links(reader.doc(), page).map_or(1, |own| own.len()) {
+        written.note("drawio_write_page_link_dropped", name);
+    }
     Ok(PageData { properties: data.properties, tags: data.tags })
 }
 
 /// The words of a section of more rows than are read.
-fn too_many_rows(what: &str, rows: usize) -> Problem {
-    Problem::too_large(format!("{what} has {rows} rows of shape data, more than the {MAX_ROWS_PER_SECTION} that can be written"))
+fn too_many_rows(holder: &str, rows: usize) -> Problem {
+    Problem::too_large(format!("{holder} has {rows} rows of shape data, more than the {MAX_ROWS_PER_SECTION} that can be written"))
 }
 
 /// The words of a write whose shapes and pages hold more `Prop` rows than a drawing's budget: the number is the budget, as [`too_many_rows`] names the section's.
@@ -316,6 +329,32 @@ fn page_link(sub_address: &str, pages: &PageIds) -> Option<String> {
     let named = |name: &str| pages.names.get(name).map(|id| id.as_deref());
     let page = named(text).or_else(|| text.match_indices('/').take(64).find_map(|(at, _)| named(text.get(..at)?)))?;
     page.map(|id| format!("data:page/id,{id}"))
+}
+
+/// The words that name the data of the shape at `at` when they stand on a member of it (`draw::words_holder`): `None` for a shape that shows words of
+/// its own, and for one that has none.
+pub(super) fn words_of_member(reader: &Reader<'_>, at: &ShapeRef) -> Option<String> {
+    let holder = words_holder(reader, at);
+    if &holder == at {
+        return None;
+    }
+    let words: String = shown_parts_with(reader.worked(), &holder)
+        .iter()
+        .filter_map(|part| match part {
+            TextPart::Chars(chars) => Some(&**chars),
+            TextPart::Fld { text, .. } => Some(&**text),
+            _ => None,
+        })
+        .collect();
+    let words = words.trim_end_matches('\n');
+    (!words.is_empty()).then(|| words.to_owned())
+}
+
+/// Gives the wrapped cell of a group the label `words`, hidden: its `UserObject` says what the shape is known by, and the member draws the words once.
+pub(super) fn name_hidden(cell: &mut Cell, words: String) {
+    cell.label = words;
+    cell.style.retain(|(key, _)| *key != "html" && *key != "noLabel");
+    cell.style.push(("noLabel", "1".to_owned()));
 }
 
 #[cfg(test)]

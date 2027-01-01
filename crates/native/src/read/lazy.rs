@@ -18,6 +18,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use diacraft_container::Work;
 use diacraft_container::zip::{Archive, Detached};
+use diacraft_doc::standin::StandIns;
 use diacraft_doc::{Document, Master, SharedVec};
 use diacraft_sheetxml::model::{Budget, CodecError, DecodeNote, PartContext, decode_document_part, decode_page_part, part_lists};
 
@@ -51,6 +52,7 @@ struct Kept {
     position: usize,
     bytes: u64,
     master: Arc<Master>,
+    stand_ins: StandIns,
 }
 
 /// What of a lazy package changes as it is read.
@@ -203,7 +205,7 @@ impl LazyPackage {
             highest.extend(highest_ids(&one));
         }
         for (position, (id, name)) in masters.iter().enumerate() {
-            let (master, spent) = fixed.master(live, &mut loaded, (*id, name), budget.items, notes)?;
+            let (master, _, spent) = fixed.master(live, &mut loaded, (*id, name), budget.items, notes)?;
             budget.charge_items(spent.items)?;
             sizes.push(spent.bytes);
             visit(skeleton, position, &master);
@@ -262,25 +264,33 @@ impl LazyPackage {
     /// # Errors
     /// A position past the list, a damaged part, or a part past a limit, in the words of [`read`](super::read).
     pub fn master(&self, position: usize) -> Result<Arc<Master>, NativeError> {
+        self.master_beside(position).map(|(master, _)| master)
+    }
+
+    /// [`LazyPackage::master`], with the PNGs that the file holds beside the master's pictures.
+    ///
+    /// # Errors
+    /// As [`LazyPackage::master`].
+    pub fn master_beside(&self, position: usize) -> Result<(Arc<Master>, StandIns), NativeError> {
         let mut live = self.live();
         if let Some(at) = live.cache.iter().position(|kept| kept.position == position) {
             let kept = live.cache.remove(at);
-            let master = Arc::clone(&kept.master);
+            let found = (Arc::clone(&kept.master), kept.stand_ins.clone());
             live.cache.push(kept);
-            return Ok(master);
+            return Ok(found);
         }
         let (id, name) = self.masters.get(position).ok_or_else(|| NativeError::damaged("part_missing"))?;
-        let (master, spent) = self.fixed.master(&mut live, &mut Loaded::new(), (*id, name), self.fixed.pools.items, &mut Vec::new())?;
+        let (master, stand_ins, spent) = self.fixed.master(&mut live, &mut Loaded::new(), (*id, name), self.fixed.pools.items, &mut Vec::new())?;
         if spent.bytes <= CACHED_BYTES {
             live.cache_bytes = live.cache_bytes.saturating_add(spent.bytes);
-            live.cache.push(Kept { position, bytes: spent.bytes, master: Arc::clone(&master) });
+            live.cache.push(Kept { position, bytes: spent.bytes, master: Arc::clone(&master), stand_ins: stand_ins.clone() });
             // Each turn takes one out, and there is at least the one just put in, which is within both bounds by itself.
             while live.cache.len() > CACHED_MASTERS || live.cache_bytes > CACHED_BYTES {
                 let out = live.cache.remove(0);
                 live.cache_bytes = live.cache_bytes.saturating_sub(out.bytes);
             }
         }
-        Ok(master)
+        Ok((master, stand_ins))
     }
 
     /// The bytes of model, by the decode's count, that the master at `position` was when a checked open read it: what a caller that reads one too large to be

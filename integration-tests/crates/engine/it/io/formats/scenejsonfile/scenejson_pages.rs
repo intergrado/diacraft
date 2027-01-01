@@ -7,9 +7,13 @@ use serde_json::json;
 
 /// A session holding a scene opened from a file with a page colour: page 1 and its own background page.
 fn coloured() -> Session {
+    coloured_as("#123456")
+}
+
+fn coloured_as(colour: &str) -> Session {
     let dir = Dir::new();
     let input = serde_json::to_vec(&json!({"type":"excalidraw","version":2,
-        "elements":[rect("a",0.,0.,96.,48.)], "appState":{"viewBackgroundColor":"#123456"}}))
+        "elements":[rect("a",0.,0.,96.,48.)], "appState":{"viewBackgroundColor":colour}}))
     .unwrap();
     let path = dir.write("coloured.json", &input);
     let mut s = Session::new();
@@ -26,6 +30,12 @@ fn duplicating_a_page_with_its_own_background_is_one_undo_step() {
     let mut s = coloured();
     assert_eq!(doc(&s).pages.len(), 2, "the scene page and its colour");
     let own = doc(&s).page(1).unwrap().back_page.unwrap();
+    // The background is as large as its page, whose cells it names in full: the form every program reads.
+    let said = |name: &str| match &doc(&s).page(own).unwrap().sheet.cell(name).unwrap().formula {
+        diacraft_doc::FormulaSlot::Local(formula) => formula.source.to_string(),
+        other => panic!("no formula of its own: {other:?}"),
+    };
+    assert_eq!(["PageWidth", "PageHeight"].map(said), ["Pages[1]!ThePage!PageWidth", "Pages[1]!ThePage!PageHeight"]);
     let before = snapshot(&s);
     let copy = u32::try_from(run(&mut s, "page.duplicate", json!({"id":1}))["id"].as_u64().unwrap()).unwrap();
     // The copy and a background of its own, which the source keeps.
@@ -60,4 +70,29 @@ fn a_page_with_its_own_background_is_not_duplicated_past_the_page_limit() {
     let made = diacraft_engine::draw::duplicate_page(&mut full, 1).unwrap();
     assert_eq!(full.pages.len(), MAX_PAGES);
     assert!(full.page(made.id).unwrap().back_page.is_some_and(|back| back != doc(&s).page(1).unwrap().back_page.unwrap()));
+}
+
+/// The fill colour, pattern and transparency of the rectangle that is the background of the page `page`.
+fn background_fill(s: &Session, page: u32) -> (String, f64, f64) {
+    let back = &doc(s).background_chain(page)[0];
+    let sheet = &back.shapes.get(0).unwrap().sheet;
+    let value = |name: &str| sheet.cells.get(name).and_then(|cell| cell.value.clone());
+    let number = |name: &str| value(name).and_then(|v| v.number()).unwrap_or(0.);
+    (value("FillForegnd").unwrap().text().to_owned(), number("FillPattern"), number("FillForegndTrans"))
+}
+
+#[test]
+fn the_page_colour_of_a_scene_is_the_same_after_odg() {
+    for (given, trans) in [("#123456", 0.), ("#12345680", 1. - 128. / 255.)] {
+        let mut s = coloured_as(given);
+        let dir = Dir::new();
+        let out = dir.path("page.odg");
+        run(&mut s, "file.save_as", json!({"path":out}));
+        let mut again = Session::new();
+        run(&mut again, "file.open", json!({"path":out}));
+        let (colour, pattern, transparency) = background_fill(&again, 1);
+        assert_eq!((colour.as_str(), pattern), ("#123456", 1.), "{given}");
+        // .odg holds opacity as a whole percentage.
+        assert!((transparency - trans).abs() < 0.01, "{given}: {transparency}");
+    }
 }

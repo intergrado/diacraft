@@ -1,0 +1,6 @@
+<svg data-goes="Figure" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 39.37 15.75">
+  <path class="line" d="M 0 0.984 V 14.569 H 8.465 M 30.512 14.569 H 39.37 V 0.984 M 8.465 14.569 L 29.823 8.958 M 19.685 5.217 V 6.989 M 19.685 8.663 V 10.73" fill="none" stroke="black" stroke-width="0.65" stroke-linejoin="round" stroke-linecap="round"/>
+  <path class="outline" d="M 15.453 5.119 A 4.232 4.233 0 0 1 23.917 5.119 Z" fill="white" stroke="black" stroke-width="0.65" stroke-linejoin="round" stroke-linecap="round"/>
+  <path class="outline" d="M 8.071 14.323 A 0.787 0.788 0 1 1 9.646 14.323 A 0.787 0.788 0 1 1 8.071 14.323 Z" fill="white" stroke="black" stroke-width="0.65" stroke-linejoin="round" stroke-linecap="round"/>
+  <path class="outline" d="M 29.528 14.323 A 0.787 0.788 0 1 1 31.102 14.323 A 0.787 0.788 0 1 1 29.528 14.323 Z" fill="white" stroke="black" stroke-width="0.65" stroke-linejoin="round" stroke-linecap="round"/>
+</svg>

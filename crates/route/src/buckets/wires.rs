@@ -6,21 +6,20 @@ use crate::geom::{EPS, Point, Rect};
 use crate::work::{Step, Work};
 
 use super::index::Index;
-use super::{Leg, MAX_QUERY_VISITS, cell_for};
+use super::slants::Slants;
+use super::{Leg, MAX_QUERY_VISITS, cell_for, outgrown, widest_bucket};
 
 /// The most legs one wire may have, and the most legs all the wires may have: a wire past either is left out and counted.
 pub(crate) const MAX_WIRE_LEGS: usize = 4_096;
 pub(crate) const MAX_WIRES_LEGS: usize = 400_000;
 /// The most buckets one leg may lie in before it is one of the big entries every query looks at.
 const MAX_BUCKETS_PER_LEG: i64 = 48;
-/// The most buckets the extent of the legs is cut into along a side.
-const MOST_BUCKETS_A_SIDE: u32 = 32;
 
 /// The legs of the other connectors of a page: a route keeps its spacing from them and pays for crossing them.
 #[derive(Clone, Debug)]
 pub struct Wire {
     pub id: u32,
-    /// The legs, each from one point to another: level or upright (a leg that is neither is left out and counted).
+    /// The legs, each from one point to another. A route knows the level and the upright ones: a slanted leg is left out for it and counted, and [`Wires::slants_meeting`] finds it.
     pub legs: Vec<(Point, Point)>,
     /// The shapes its ends are glued to: two wires that share one are related.
     pub glued: [Option<u32>; 2],
@@ -37,6 +36,7 @@ pub struct Wires {
     pub(crate) skipped: usize,
     live: usize,
     built_for: usize,
+    slants: Slants,
 }
 
 impl Wires {
@@ -51,23 +51,27 @@ impl Wires {
             skipped: 0,
             live: 0,
             built_for: 0,
+            slants: Slants::none(),
         };
         for w in &list {
             me.add(w);
         }
         me.rebuild();
+        me.slants.rebuild();
         me
     }
 
     /// Adds the legs of `w` to the lists (not to the buckets).
     fn add(&mut self, w: &Wire) -> Vec<u32> {
         let mut slots = Vec::new();
-        if w.legs.len() > MAX_WIRE_LEGS || self.by_wire.contains_key(&w.id) || self.live.saturating_add(w.legs.len()) > MAX_WIRES_LEGS {
+        let there = self.live.saturating_add(self.slants.len());
+        if w.legs.len() > MAX_WIRE_LEGS || self.by_wire.contains_key(&w.id) || there.saturating_add(w.legs.len()) > MAX_WIRES_LEGS {
             self.rejected += 1;
             return slots;
         }
         let (legs, skipped) = kept_legs(w);
         self.skipped += skipped;
+        self.slants.keep(w.id, slanted_legs(w));
         for leg in legs {
             let slot = match self.free.pop() {
                 Some(s) => s,
@@ -118,6 +122,11 @@ impl Wires {
         self.live
     }
 
+    /// How many slanted legs are kept beside those.
+    pub fn slant_count(&self) -> usize {
+        self.slants.len()
+    }
+
     /// Puts `new` in the place of the wire `id` (taking it out when `None`).
     pub fn replace(&mut self, id: u32, new: Option<Wire>) {
         if let Some(slots) = self.by_wire.remove(&id) {
@@ -128,9 +137,11 @@ impl Wires {
                 }
                 self.free.push(slot);
             }
+            self.slants.remove(id);
         }
         if let Some(w) = new {
             let slots = self.add(&Wire { id, ..w });
+            self.slants.bucket(id);
             for slot in slots {
                 if let Some(Some(leg)) = self.legs.get(slot as usize) {
                     let r = leg.rect();
@@ -138,7 +149,7 @@ impl Wires {
                 }
             }
         }
-        if self.live > self.built_for.saturating_mul(4).saturating_add(64) || (self.built_for > 64 && self.live.saturating_mul(4) < self.built_for) {
+        if outgrown(self.live, self.built_for) {
             self.compact();
         }
     }
@@ -160,7 +171,7 @@ impl Wires {
         self.rebuild();
     }
 
-    /// The `id`s of the wires with a leg that meets `window`, in order, every visit charged to `work`.
+    /// The `id`s of the wires with a level or an upright leg that meets `window`, in order, every visit charged to `work`.
     pub fn meeting(&self, window: &Rect, work: &mut Work) -> Vec<u32> {
         let mut legs = Vec::new();
         self.legs_meeting(window, work, &mut legs);
@@ -168,6 +179,11 @@ impl Wires {
         ids.sort_unstable();
         ids.dedup();
         ids
+    }
+
+    /// The `id`s of the wires with a slanted leg that meets `window`, the leg itself and not its box, in order, every visit charged to `work`.
+    pub fn slants_meeting(&self, window: &Rect, work: &mut Work) -> Vec<u32> {
+        self.slants.meeting(window, work)
     }
 
     /// The legs that meet `window` into `out`, which is emptied first. `true` when the query was cut.
@@ -217,13 +233,17 @@ fn kept_legs(w: &Wire) -> (Vec<Leg>, usize) {
     (out, skipped)
 }
 
-/// The size of a bucket for these legs: as for boxes ([`cell_for`]), and no more than their extent over the root of their number, over [`MOST_BUCKETS_A_SIDE`] at
-/// most, so that on a page of long connectors no bucket holds most of the page.
+/// The legs of a wire that are neither level nor upright, and within the limit.
+fn slanted_legs(w: &Wire) -> Vec<(Point, Point)> {
+    let slanted = |p: Point, q: Point| (q.x - p.x).abs() > EPS && (q.y - p.y).abs() > EPS;
+    w.legs.iter().copied().filter(|&(p, q)| p.is_ok() && q.is_ok() && slanted(p, q)).collect()
+}
+
+/// The size of a bucket for these legs: as for boxes ([`cell_for`]), and no more than [`widest_bucket`] says.
 fn bucket_size(legs: &[Option<Leg>]) -> f64 {
     let sides: Vec<f64> = legs.iter().flatten().map(|l| (l.b.x - l.a.x).max(l.b.y - l.a.y)).collect();
     let count = sides.len();
     let by_median = cell_for(sides);
     let Some(extent) = legs.iter().flatten().map(Leg::rect).reduce(|all, leg| all.union(&leg)) else { return by_median };
-    let across = u32::try_from(count.isqrt()).map_or(MOST_BUCKETS_A_SIDE, |root| root.clamp(1, MOST_BUCKETS_A_SIDE));
-    by_median.min(extent.width().max(extent.height()) / f64::from(across)).max(1.0e-6)
+    by_median.min(widest_bucket(&extent, count)).max(1.0e-6)
 }

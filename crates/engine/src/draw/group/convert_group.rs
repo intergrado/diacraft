@@ -7,10 +7,15 @@
 //! [`breaks_a_master`]). At most [`MAX_PICTURES`] pictures and [`MAX_BYTES`] of their files go in one call, their shapes and segments held to the
 //! reader's budgets for one read, and nothing is written until every picture has been read.
 
+mod for_ungroup;
+mod member;
 mod metafile;
 mod object;
 mod phases;
 mod spent;
+
+pub use for_ungroup::{ungroup_breaks_a_master, ungroup_takes_a_picture};
+pub use member::member_shows_a_bitmap;
 
 use std::sync::Arc;
 
@@ -18,15 +23,15 @@ use diacraft_calc::Changes;
 use diacraft_doc::cells_of;
 use diacraft_doc::standin::Original;
 use diacraft_doc::{
-    Cell, CellAddr, Document, Links, Resolver, Row, RowKey, Section, SectionKey, Shape, ShapeList, ShapeRef, ShapeType, Sheet, SheetRef, Source,
-    Value,
+    Cell, CellAddr, Document, ForeignData, Links, Resolver, Row, RowKey, Section, SectionKey, Shape, ShapeList, ShapeRef, ShapeType, Sheet, SheetRef,
+    Source, Value,
 };
 use diacraft_svg::read::{Limits, ReadError, Selection, Stretch, read as read_svg, read_stretched};
 
 use crate::draw::change::kept_cell;
-use crate::draw::connector_split::is_connector;
 use crate::draw::layers::{self, Locks};
 use crate::draw::local::unlink_master;
+use crate::draw::pictures::shown_foreign;
 use crate::draw::protect::{self, Lock, Passed, Why, passed_words};
 use crate::draw::read::Reader;
 use crate::draw::scan::Named;
@@ -34,6 +39,7 @@ use crate::draw::settle::commit;
 use crate::draw::shapes::deleted_part::{leave_markers, parts_at};
 use crate::draw::worked::Worked;
 use crate::draw::{Problem, require_page, shape_mut};
+pub(crate) use for_ungroup::{convert_for_ungroup, pictures_among};
 use metafile::Notes;
 use spent::Spent;
 
@@ -97,11 +103,11 @@ const TEXT_SECTIONS: [&str; 4] = ["Character", "Paragraph", "Tabs", "Field"];
 /// The most rows of one section that are carried.
 const MAX_ROWS: usize = 1_024;
 
+/// The word for ink of another program, which Ungroup leaves as it is.
+const INK: &str = "ink";
+
 /// Closer than this to the box the picture's own crop is no crop.
 const SAME: f64 = 1.0e-6;
-
-/// The words that begin why a shape that is no picture is not turned into a group ((B)).
-const PLAIN_ONLY: &str = "Convert to Group takes plain shapes drawn on the page";
 
 /// A picture or a plain shape that became a group.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -136,6 +142,8 @@ enum Form {
 
 /// A picture to convert.
 struct Wanted {
+    /// The name of a picture that is its master's: it converts with `break_master` alone, as that breaks the link.
+    of_master: Option<String>,
     media: Arc<diacraft_doc::Media>,
     form: Form,
     /// What the shape holds besides its picture, in a word, when it stands for something of another program.
@@ -165,6 +173,8 @@ struct Skip {
 
 /// One picture read, and where its shapes go.
 struct Read {
+    /// The picture is its master's, and the shape loses that link first.
+    of_master: bool,
     id: u32,
     at: ShapeRef,
     made: Made,
@@ -197,22 +207,22 @@ impl Skip {
 
     /// A shape that is no picture and cannot be turned into a group, with the case `why`.
     fn not_picture(name: &str, why: &str) -> Skip {
-        Skip { refuses: Some(format!("{PLAIN_ONLY}; {why}")), ..Skip::new(format!("{name} is not a picture")) }
+        Skip {
+            refuses: Some(format!(crate::said!("Convert to Group takes plain shapes drawn on the page; {why}"), why = why)),
+            ..Skip::new(format!(crate::said!("{name} is not a picture"), name = name))
+        }
     }
 }
 
-/// Why the shape at `at`, which holds no picture, is not turned into a group: `None` for a plain shape, what the reference application was read to convert.
-fn not_plain(reader: &Reader<'_>, shape: &Shape, at: &ShapeRef, name: &str) -> Option<String> {
+/// Why the shape `shape`, which holds no picture, is not turned into a group: `None` for a plain shape, what the reference application was read to convert. A connector is one, and stays a connector
+/// as a group; what keeps a member of a group is [`member::refusal`].
+fn not_plain(shape: &Shape, name: &str) -> Option<String> {
     if shape.kind == ShapeType::Group || !shape.children.is_empty() {
-        Some(format!("{name} is a group already"))
+        Some(format!(crate::said!("{name} is a group already"), name = name))
     } else if shape.kind == ShapeType::Guide {
         Some(format!("{name} is a guide"))
     } else if shape.kind != ShapeType::Shape || shape.foreign.is_some() {
-        Some(format!("{name} is an object, not a plain shape"))
-    } else if at.path.len() > 1 {
-        Some(format!("{name} is in a group"))
-    } else if reader.is_one_d(&SheetRef::Shape(at.clone())) && is_connector(reader, &SheetRef::Shape(at.clone())) {
-        Some(format!("{name} is a connector"))
+        Some(format!(crate::said!("{name} is an object, not a plain shape"), name = name))
     } else {
         None
     }
@@ -226,13 +236,13 @@ fn form_of(media: &diacraft_doc::Media) -> Option<Form> {
     diacraft_metafile::sniff(&media.bytes).map(|_| Form::Metafile)
 }
 
-/// What a picture shape holds besides its picture: an object or ink of another program.
-fn object_of(shape: &Shape) -> Option<&'static str> {
-    let kind = shape.foreign.as_ref().and_then(|f| f.attr("ForeignType"));
+/// What a picture shape holds besides its picture: an object or ink of another program. `shown` is the data the shape shows, its own or its master's.
+fn object_of(shape: &Shape, shown: &ForeignData) -> Option<&'static str> {
+    let kind = shown.attr("ForeignType");
     if kind == Some("Ink") {
-        return Some("ink");
+        return Some(INK);
     }
-    (crate::across::hold::is_vsdx_object(shape) || crate::across::hold::is_odf_object(shape)).then_some("object")
+    (kind == Some("Object") || crate::across::hold::is_odf_object(shape)).then_some("object")
 }
 
 /// The word of the format of a picture that does not convert, with its article.
@@ -248,25 +258,44 @@ fn format_words(media: &diacraft_doc::Media) -> String {
     }
 }
 
+/// Whether the shape at `at` is made from a master by itself: it names one, or stands for a shape of one while no shape round it can hold the master. A member that stands for a shape of a master
+/// is a part of the instance round it.
+fn is_whole_instance(shape: &Shape, at: &ShapeRef) -> bool {
+    shape.master.is_some() || shape.master_shape.is_some() && at.path.len() < 2
+}
+
+/// What the plain shape at `at` is, unless it is a member that stays as it is.
+fn plain_kind(doc: &Document, reader: &Reader<'_>, shape: &Shape, at: &ShapeRef, id: u32, name: String) -> Kind {
+    if let Some(skip) = member::refusal(doc, reader, shape, at, id, &name) {
+        Kind::Skip(skip)
+    } else if is_whole_instance(shape, at) {
+        Kind::Instance(name)
+    } else {
+        // A part of a shape made from a master is converted as a plain member is, and keeps its link.
+        Kind::Plain(name)
+    }
+}
+
 fn classify(doc: &Document, reader: &Reader<'_>, worked: &Worked<'_>, locks: &mut Locks, page: u32, id: u32, at: &ShapeRef) -> Result<Kind, Problem> {
-    let shape = doc.shape(at).ok_or_else(|| Problem::failed("the shape went away"))?;
+    let shape = reader.doc().shape(at).ok_or_else(|| Problem::failed("the shape went away"))?;
     let name = protect::name_of(doc, at, id);
     // A shape on a locked layer is left as it is whatever it is, in the words of the lock, as every command that names shapes does.
     if let Some(layer) = locks.of(worked, page, shape, || SheetRef::Shape(at.clone()))? {
         return Ok(Kind::Skip(Skip::new(layers::locked_words(id, &layer))));
     }
-    let Some(media) = shape.foreign.as_ref().and_then(|f| f.picture.as_ref()) else {
-        return Ok(match not_plain(reader, shape, at, &name) {
+    // A picture of a master holds no data of its own, and shows the master's.
+    let shown = shown_foreign(reader.resolver(), at, shape).and_then(|data| Some((data, data.picture.as_ref()?)));
+    let Some((data, media)) = shown else {
+        return Ok(match not_plain(shape, &name) {
             Some(why) => Kind::Skip(Skip::not_picture(&name, &why)),
-            None if shape.master.is_some() || shape.master_shape.is_some() => Kind::Instance(name),
-            None => Kind::Plain(name),
+            None => plain_kind(doc, reader, shape, at, id, name),
         });
     };
-    let object = object_of(shape);
+    let object = object_of(shape, data);
     let Some(form) = form_of(media) else {
         let word = format_words(media);
         let what = object.map_or_else(|| format!("the picture {name} is"), |object| format!("the {object} in {name} shows"));
-        return Ok(Kind::Skip(Skip::new(format!("{what} {word}: Convert to Group converts only SVG, EMF and WMF pictures"))));
+        return Ok(Kind::Skip(Skip::new(format!("{what} {word}: Convert to Group converts only SVG, EMF, WMF and StarView pictures"))));
     };
     let sheet = SheetRef::Shape(at.clone());
     let passed = if protect::is_on(reader, &sheet, Lock::Delete) {
@@ -279,14 +308,16 @@ fn classify(doc: &Document, reader: &Reader<'_>, worked: &Worked<'_>, locks: &mu
     if let Some((passed, done)) = passed {
         return Ok(Kind::Skip(Skip { by_protection: true, ..Skip::new(passed_words(&[passed], done).unwrap_or_default()) }));
     }
-    Ok(Kind::Picture(Wanted { media: Arc::clone(media), form, object }))
+    let of_master = shape.foreign.is_none().then_some(name);
+    Ok(Kind::Picture(Wanted { of_master, media: Arc::clone(media), form, object }))
 }
 
-/// B: turns each of the plain shapes into a group of no members: its kind changes and nothing else of it, but an instance first loses its master, keeping what it gave.
-fn convert_plain(doc: &mut Document, page: u32, plain: &[(u32, ShapeRef)], outcome: &mut Outcome) -> Result<(), Problem> {
+/// B: turns each of the plain shapes into a group of no members: its kind changes and nothing else of it, but an instance first loses its master, keeping what it gave. A part of
+/// a shape made from a master keeps its link, as the shape keeps its master.
+fn convert_plain(doc: &mut Document, page: u32, plain: Vec<(u32, ShapeRef)>, outcome: &mut Outcome) -> Result<(), Problem> {
     let mut changed = Vec::new();
-    for (id, at) in plain {
-        if doc.shape(at).is_some_and(|shape| shape.master.is_some() || shape.master_shape.is_some()) {
+    for (id, at) in &plain {
+        if doc.shape(at).is_some_and(|shape| is_whole_instance(shape, at)) {
             changed.extend(unlink_master(doc, page, at)?);
         }
         shape_mut(doc, page, &at.path).ok_or_else(|| Problem::failed("the shape went away"))?.kind = ShapeType::Group;
@@ -331,15 +362,19 @@ fn mark_parts(doc: &mut Document, page: u32, parts: &[(ShapeRef, u32)]) -> Resul
     Ok(())
 }
 
-/// Whether Convert to Group of the shapes `ids` of `page` with `break_master` would break one of them from its master, which the window asks the person about first. Never with a
-/// picture that converts among them, since the call then converts pictures; and no for shapes that cannot be looked at, which the command refuses in its own words.
+/// Whether Convert to Group of the shapes `ids` of `page` with `break_master` would break one of them from its master, which the window asks the person about first. With a
+/// picture that converts among them the call converts pictures, so a picture of a master is what counts then; and no for shapes that cannot be looked at, which the command refuses in its own words.
 pub fn breaks_a_master(doc: &Document, page: u32, ids: &[u32]) -> bool {
     let ids = crate::draw::scan::distinct(ids);
     if ids.len() > MAX_PICTURES {
         return false;
     }
     kinds_of(doc, page, &ids).is_ok_and(|kinds| {
-        !kinds.iter().any(|(_, _, kind)| matches!(kind, Kind::Picture(_))) && kinds.iter().any(|(_, _, kind)| matches!(kind, Kind::Instance(_)))
+        if phases::pictures_named(&kinds, true) {
+            kinds.iter().any(|(_, _, kind)| matches!(kind, Kind::Picture(picture) if picture.of_master.is_some()))
+        } else {
+            kinds.iter().any(|(_, _, kind)| matches!(kind, Kind::Instance(_)))
+        }
     })
 }
 
@@ -352,9 +387,9 @@ fn cannot(name: &str, why: &ReadError) -> Problem {
                 Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
                 _ => kinds.join(", "),
             };
-            format!("its SVG uses {list}, which has no editable form, so it stays a picture")
+            format!(crate::said!("its SVG uses {list}, which has no editable form, so it stays a picture"), list = list)
         }
-        ReadError::Empty => "its SVG draws nothing".to_owned(),
+        ReadError::Empty => crate::said!("its SVG draws nothing").to_owned(),
         why => why.to_string(),
     };
     unconverted(name, &words)
@@ -390,7 +425,7 @@ fn read_one(doc: &Document, page: u32, id: u32, at: ShapeRef, wanted: &Wanted, s
     let image = (given("ImgWidth", width), given("ImgHeight", height));
     let offset = (number(&reader, &at, "ImgOffsetX"), number(&reader, &at, "ImgOffsetY"));
     if !(image.0 > 0.0 && image.1 > 0.0 && offset.0.is_finite() && offset.1.is_finite()) {
-        return Err(unconverted(&name, "it has no size"));
+        return Err(unconverted(&name, crate::said!("it has no size")));
     }
     let cropped = offset.0 < -SAME || offset.1 < -SAME || offset.0 + image.0 > width + SAME || offset.1 + image.1 > height + SAME;
     // Drawing units to a paper inch: line weights and text are on paper, and the box is in drawing units.
@@ -402,8 +437,9 @@ fn read_one(doc: &Document, page: u32, id: u32, at: ShapeRef, wanted: &Wanted, s
             metafile::Refusal::Budget(problem) => problem,
         })?,
     };
-    let gone = wanted.object.map(|object| format!("the {object} in {name} is gone: its picture became shapes"));
-    Ok(Read { id, at, made, gone, offset, cropped })
+    let gone =
+        wanted.object.map(|object| format!(crate::said!("the {object} in {name} is gone: its picture became shapes"), object = object, name = name));
+    Ok(Read { of_master: wanted.of_master.is_some(), id, at, made, gone, offset, cropped })
 }
 
 /// The shapes of an SVG laid on `place`.
@@ -416,7 +452,7 @@ fn svg_shapes(media: &diacraft_doc::Media, name: &str, place: Place, spent: &mut
     let (sx, sy) = (image.0 / first.size.0, image.1 / first.size.1);
     let (px, py) = (sx / k, sy / k);
     if !(sx.is_finite() && sy.is_finite() && sx > 0.0 && sy > 0.0 && px > 0.0 && py > 0.0) {
-        return Err(unconverted(name, "its size is not one its SVG can be laid on"));
+        return Err(unconverted(name, crate::said!("its size is not one its SVG can be laid on")));
     }
     let close = |a: f64| (a - 1.0).abs() < 1.0e-9;
     let selection = if close(sx) && close(sy) && close(px) && close(py) {
@@ -540,11 +576,11 @@ pub fn convert_to_group(doc: &mut Document, page: u32, ids: &[u32], above: u32, 
     let mut outcome = Outcome::default();
     let kinds = kinds_of(doc, page, &ids)?;
     let parts = parts_of(doc, page, &kinds);
-    let pictures = phases::pictures_named(&kinds);
+    let pictures = phases::pictures_named(&kinds, break_master);
     if let Some(wanted) = phases::collect_wanted(doc, page, kinds, pictures, break_master, &mut outcome)? {
         phases::convert_pictures(doc, page, wanted, above, &mut outcome)?;
+        mark_parts(doc, page, &parts)?;
     }
-    mark_parts(doc, page, &parts)?;
     Ok(outcome)
 }
 

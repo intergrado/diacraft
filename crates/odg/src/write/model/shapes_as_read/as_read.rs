@@ -4,6 +4,8 @@ use crate::read::HeldValue as Value;
 
 use crate::read::values::units::LenUnit;
 
+use crate::write::elements::shapes::Kind;
+
 use crate::write::markup::lengths::unit_of_suffix;
 
 use crate::write::model::shapes_as_read::NotRead;
@@ -64,6 +66,8 @@ pub(crate) struct AsRead {
     /// A connector's route (`svg:d`, `svg:viewBox`, `draw:line-skew`), while the rows are as they were read; and whether the file held one at all.
     pub route: Option<Vec<(String, String)>>,
     pub route_held: bool,
+    /// For a connector that the file held no path of, while the rows are the route it was opened with: which of its ends were glued then, the begin first.
+    pub routed_open: Option<[bool; 2]>,
     /// A connector's `draw:type` as written (`Some(None)`: the file wrote none), when the shape is a connector.
     pub conn_type: Option<Option<String>>,
 }
@@ -116,7 +120,7 @@ impl AsRead {
     }
 
     /// What a **group** of the model held when it was read, as far as the model writer writes it back: the automatic graphic style it named, and nothing else (a `draw:g` has
-    /// no frame, outline or layer of its own). `Ok(None)` for a group that names no style, or names the empty one, which is a new group with none. **The record is checked as a shape's is**
+    /// no frame, outline or layer of its own). A new element of a shape whose words run down takes the name of its style the same way. `Ok(None)` for a group that names no style, or names the empty one, which is a new group with none. **The record is checked as a shape's is**
     /// ([`AsRead::validated`]): a style name with a character XML 1.0 does not allow is `Err`, so that the group's own style, which the markup writes, is refused where the shape's is, and the
     /// document file and the markup tell a styled group by this one answer ([`super::super::super::elements::groups::names_a_style`]).
     pub(crate) fn of_group(shape: &Shape) -> Result<Option<AsRead>, NotRead> {
@@ -188,6 +192,10 @@ impl AsRead {
                     if !crate::write::is_stale_path(h, &shape.sheet) {
                         self.route = Some(pairs(&h.attrs));
                     }
+                } else if let Some(glued) = crate::read::kept::no_path::glued_at_the_open(h) {
+                    if self.element == "connector" && !crate::write::is_stale_path(h, &shape.sheet) {
+                        self.routed_open = Some(glued);
+                    }
                 } else if h.attrs.get("svg:viewBox").is_some() && h.attrs.iter().count() == 1 {
                     self.view_box = get("svg:viewBox");
                 } else if self.element == "connector" && h.attrs.get("draw:type").is_some() && h.attrs.iter().count() == 1 {
@@ -209,6 +217,18 @@ impl AsRead {
     pub(super) fn held_unit(&self, attr: &str) -> Option<LenUnit> {
         self.units.iter().find(|(k, _)| k == attr).and_then(|(_, v)| unit_of_suffix(v))
     }
+
+    /// Whether a save into the file writes a new shape of `kind` with the markup of the shape it was made of, where that was read (`read`): an object, a shape of an element of its own, and a custom shape that
+    /// holds its program's geometry.
+    pub(in crate::write) fn is_written_with(kind: Kind, read: bool) -> bool {
+        kind == Kind::Object || (matches!(kind, Kind::Plain | Kind::Custom) && read)
+    }
+}
+
+/// Whether `shape` holds the geometry that its program gave a custom shape (`draw:enhanced-geometry`): its type, its handles and the formulas of its path, which no cell says.
+pub(super) fn holds_own_geometry(shape: &Shape) -> bool {
+    let geometry = |node: &RawNode| matches!(node, RawNode::Element(e) if local(&e.name) == "enhanced-geometry");
+    shape.ext.get().is_some_and(|data| data.odf.kept.kept.iter().any(|placed| geometry(&placed.node)))
 }
 
 /// Whether the text frame `shape` was read from holds more than its text box, or its text box more than paragraphs: what a custom shape written in its place would not hold.

@@ -179,3 +179,16 @@ pub(in crate::stencil) fn operator(c: &mut Cv, f: &F, from: P, len: f64) -> P {
     dashed(c, from, to, 3);
     to
 }
+
+/// A magnet between the two ends, a letter at each pole: letters of `letters` times half its length, `spread` times half its body from its middle.
+pub(in crate::stencil) fn magnet(c: &mut Cv, letters: f64, spread: f64) {
+    let f = c.between(0, 1);
+    let b = f.half * 0.75;
+    let t = (f.half * 0.18).min(c.across(&f) * 0.8);
+    c.frect(&f, -b, -t, b, t);
+    c.fl(&f, &[(-f.half, 0.0), (-b, 0.0)]);
+    c.fl(&f, &[(b, 0.0), (f.half, 0.0)]);
+    let size = f.half * letters;
+    glyph(c, 'N', f.at(-b * spread, t + size * 0.9), size);
+    glyph(c, 'S', f.at(b * spread, t + size * 0.9), size);
+}

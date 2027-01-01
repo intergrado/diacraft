@@ -154,8 +154,8 @@ fn field(s: &mut Session, p: &Value) -> Result<Value> {
     let given = floors(s);
     let step = match (&look, on) {
         (Some(_), _) => undo_label::APPLY_CALLOUT,
-        (None, true) => "Show data field",
-        (None, false) => "Hide data field",
+        (None, true) => crate::step!("Show data field"),
+        (None, false) => crate::step!("Hide data field"),
     };
     let changed = s.edit_if(step, |doc| {
         let changed = match &look {

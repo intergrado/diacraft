@@ -9,7 +9,7 @@ use crate::insert::link_target::TargetPicker;
 #[derive(Clone, Debug)]
 pub(crate) struct LinksDialog {
     pub(super) page: u32,
-    /// The shapes it is for, in the order they were selected: one, whose list the draft is, or several, which the draft's rows are added to.
+    /// The shapes it is for, in the order they were selected: one, whose list the draft is, or several, which the draft's rows are added to. None: the draft is the page's own list.
     pub(super) ids: Vec<u32>,
     pub(crate) rows: Vec<Row>,
     /// The row the boxes show.

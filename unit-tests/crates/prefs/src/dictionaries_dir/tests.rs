@@ -9,32 +9,43 @@ use craft_settings::{Location, Probe};
 use super::dictionaries_dir;
 use crate::disk::{NO_PREFS, location_for};
 
+fn absolute(path: &str) -> String {
+    if cfg!(windows) { format!("C:{}", path.replace('/', "\\")) } else { path.to_owned() }
+}
+
 fn probe(env: &[(&str, &str)]) -> Probe {
     let env: HashMap<String, OsString> = env.iter().map(|(k, v)| ((*k).to_owned(), OsString::from(v))).collect();
-    Probe { env: Box::new(move |key: &str| env.get(key).cloned()), platform_config_dir: Some(PathBuf::from("/home/u/.config")), ..Probe::default() }
+    Probe {
+        env: Box::new(move |key: &str| env.get(key).cloned()),
+        platform_config_dir: Some(PathBuf::from(absolute("/home/u/.config"))),
+        ..Probe::default()
+    }
 }
 
 fn dir(env: &[(&str, &str)]) -> Option<PathBuf> {
     let probe = probe(env);
     let location = location_for(&|key| (probe.env)(key));
-    dictionaries_dir(&location, &probe, Some(Path::new("/home/u/.local/share/diacraft")))
+    let data = absolute("/home/u/.local/share/diacraft");
+    dictionaries_dir(&location, &probe, Some(Path::new(&data)))
 }
 
 #[test]
 fn a_run_on_the_platforms_folders_keeps_them_in_the_data_folder() {
-    assert_eq!(dir(&[]), Some(PathBuf::from("/home/u/.local/share/diacraft/dictionaries")));
+    assert_eq!(dir(&[]), Some(PathBuf::from(absolute("/home/u/.local/share/diacraft/dictionaries"))));
 }
 
 #[test]
 fn a_named_settings_folder_holds_them_beside_the_settings() {
-    assert_eq!(dir(&[("DIACRAFT_CONFIG_DIR", "/tmp/c")]), Some(PathBuf::from("/tmp/c/dictionaries")));
+    let config = absolute("/tmp/c");
+    assert_eq!(dir(&[("DIACRAFT_CONFIG_DIR", config.as_str())]), Some(PathBuf::from(config.as_str()).join("dictionaries")));
 }
 
 #[test]
 fn a_run_that_keeps_nothing_has_none() {
     assert_eq!(dir(&[(NO_PREFS, "1")]), None);
     assert_eq!(dir(&[("DIACRAFT_CONFIG_DIR", "")]), None);
-    assert_eq!(dictionaries_dir(&Location::Memory, &probe(&[]), Some(Path::new("/d"))), None);
+    let data = absolute("/d");
+    assert_eq!(dictionaries_dir(&Location::Memory, &probe(&[]), Some(Path::new(&data))), None);
 }
 
 #[test]

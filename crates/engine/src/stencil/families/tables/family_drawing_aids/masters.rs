@@ -754,7 +754,7 @@ static CAT_BANNERS_23: Catalog = Catalog {
     pattern: None,
     ..Catalog::NONE
 };
-const DATA_BANNERS_24: [FieldDef; 1] = [FieldDef { row: "Month", label: "Month", kind: FieldKind::String, value: "0", prompt: "" }];
+const DATA_BANNERS_24: [FieldDef; 1] = [FieldDef { row: "Month", label: "Month", kind: FieldKind::String, value: "", prompt: "" }];
 static DRESS_BANNERS_24: Dress = Dress { data: &DATA_BANNERS_24, text: TextSpec::None, ..Dress::NONE };
 static MORE_BANNERS_24: More = More { dress: Some(&DRESS_BANNERS_24), hidden: false, brings: &[] };
 static CAT_BANNERS_24: Catalog = Catalog {
@@ -1179,7 +1179,7 @@ static CAT_FILL_SCALED_05: Catalog = Catalog {
     user: &[],
     layers: &[],
     points: Points::Observed(0),
-    unknown: &["the US file's size and fields", "double-click and link behaviour", "what dragging a handle does"],
+    unknown: &["double-click and link behaviour", "what dragging a handle does"],
     pattern: Some(Pattern::Fill { tiling: Tiling::Repeat, scaled: true }),
     ..Catalog::NONE
 };
@@ -1190,7 +1190,7 @@ static CAT_FILL_SCALED_06: Catalog = Catalog {
     user: &[],
     layers: &[],
     points: Points::Observed(0),
-    unknown: &["the US file's size and fields", "double-click and link behaviour", "what dragging a handle does"],
+    unknown: &["double-click and link behaviour", "what dragging a handle does"],
     pattern: Some(Pattern::Fill { tiling: Tiling::Repeat, scaled: true }),
     ..Catalog::NONE
 };
@@ -1437,7 +1437,7 @@ static CAT_FILL_UNSCALED_17: Catalog = Catalog {
     user: &[],
     layers: &[],
     points: Points::Observed(0),
-    unknown: &["the US file's size and fields", "double-click and link behaviour", "what dragging a handle does"],
+    unknown: &["double-click and link behaviour", "what dragging a handle does"],
     pattern: Some(Pattern::Fill { tiling: Tiling::Repeat, scaled: false }),
     ..Catalog::NONE
 };
@@ -1525,7 +1525,7 @@ static CAT_FILL_UNSCALED_25: Catalog = Catalog {
     user: &[],
     layers: &[],
     points: Points::Observed(0),
-    unknown: &["the US file's size and fields", "double-click and link behaviour", "what dragging a handle does"],
+    unknown: &["double-click and link behaviour", "what dragging a handle does"],
     pattern: Some(Pattern::Fill { tiling: Tiling::Repeat, scaled: false }),
     ..Catalog::NONE
 };
@@ -1624,7 +1624,7 @@ static CAT_FILL_UNSCALED_34: Catalog = Catalog {
     user: &[],
     layers: &[],
     points: Points::Observed(0),
-    unknown: &["the US file's size and fields", "double-click and link behaviour", "what dragging a handle does"],
+    unknown: &["double-click and link behaviour", "what dragging a handle does"],
     pattern: Some(Pattern::Fill { tiling: Tiling::Repeat, scaled: false }),
     ..Catalog::NONE
 };
@@ -1635,7 +1635,7 @@ static CAT_FILL_UNSCALED_35: Catalog = Catalog {
     user: &[],
     layers: &[],
     points: Points::Observed(0),
-    unknown: &["the US file's size and fields", "double-click and link behaviour", "what dragging a handle does"],
+    unknown: &["double-click and link behaviour", "what dragging a handle does"],
     pattern: Some(Pattern::Fill { tiling: Tiling::Repeat, scaled: false }),
     ..Catalog::NONE
 };
@@ -1712,7 +1712,7 @@ static CAT_FILL_UNSCALED_42: Catalog = Catalog {
     user: &[],
     layers: &[],
     points: Points::Observed(0),
-    unknown: &["the US file's size and fields", "double-click and link behaviour", "what dragging a handle does"],
+    unknown: &["double-click and link behaviour", "what dragging a handle does"],
     pattern: Some(Pattern::Fill { tiling: Tiling::Repeat, scaled: false }),
     ..Catalog::NONE
 };
@@ -1842,7 +1842,7 @@ const DATA_DIM_ENGINEERING_01: [FieldDef; 5] = [
 static DRESS_DIM_ENGINEERING_01: Dress = Dress { data: &DATA_DIM_ENGINEERING_01, text: TextSpec::Fields(&super::dims::LENGTH), ..Dress::NONE };
 static MORE_DIM_ENGINEERING_01: More = More { dress: Some(&DRESS_DIM_ENGINEERING_01), hidden: false, brings: &[] };
 static CAT_DIM_ENGINEERING_01: Catalog = Catalog {
-    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 7.0)) },
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 0.25 }, metric: mm(25.0, 7.0) },
     data: &DATA_DIM_ENGINEERING_01,
     actions: &[
         ActionRow::new("PrecisionUnits", "Precision & Units...").does(Behaviour::Open(Dialog::ShapeData(&["Precision", "Units", "UnitsDisplay"]))),
@@ -1854,7 +1854,7 @@ static CAT_DIM_ENGINEERING_01: Catalog = Catalog {
     user: &[],
     layers: &["Dimensions"],
     points: Points::Observed(0),
-    unknown: &["the US file's size and fields", "double-click and link behaviour", "what dragging a handle does"],
+    unknown: &["double-click and link behaviour", "what dragging a handle does"],
     pattern: None,
     ..Catalog::NONE
 };
@@ -1888,7 +1888,7 @@ const DATA_DIM_ENGINEERING_02: [FieldDef; 5] = [
 static DRESS_DIM_ENGINEERING_02: Dress = Dress { data: &DATA_DIM_ENGINEERING_02, text: TextSpec::Fields(&super::dims::LENGTH), ..Dress::NONE };
 static MORE_DIM_ENGINEERING_02: More = More { dress: Some(&DRESS_DIM_ENGINEERING_02), hidden: false, brings: &[] };
 static CAT_DIM_ENGINEERING_02: Catalog = Catalog {
-    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 0.0)) },
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 0.0 }, metric: mm(25.0, 0.0) },
     data: &DATA_DIM_ENGINEERING_02,
     actions: &[
         ActionRow::new("PrecisionUnits", "Precision & Units...").does(Behaviour::Open(Dialog::ShapeData(&["Precision", "Units", "UnitsDisplay"]))),
@@ -1900,7 +1900,7 @@ static CAT_DIM_ENGINEERING_02: Catalog = Catalog {
     user: &[],
     layers: &["Dimensions"],
     points: Points::Observed(0),
-    unknown: &["the US file's size and fields", "double-click and link behaviour", "what dragging a handle does"],
+    unknown: &["double-click and link behaviour", "what dragging a handle does"],
     pattern: None,
     ..Catalog::NONE
 };
@@ -1934,7 +1934,7 @@ const DATA_DIM_ENGINEERING_03: [FieldDef; 5] = [
 static DRESS_DIM_ENGINEERING_03: Dress = Dress { data: &DATA_DIM_ENGINEERING_03, text: TextSpec::Fields(&super::dims::LENGTH), ..Dress::NONE };
 static MORE_DIM_ENGINEERING_03: More = More { dress: Some(&DRESS_DIM_ENGINEERING_03), hidden: false, brings: &[] };
 static CAT_DIM_ENGINEERING_03: Catalog = Catalog {
-    sizes: Sizes::Observed { us: None, metric: Some(mm(10.0, 7.0)) },
+    sizes: Sizes::Variants { us: Size { width: 0.5, height: 0.25 }, metric: mm(10.0, 7.0) },
     data: &DATA_DIM_ENGINEERING_03,
     actions: &[
         ActionRow::new("PrecisionUnits", "Precision & Units...").does(Behaviour::Open(Dialog::ShapeData(&["Precision", "Units", "UnitsDisplay"]))),
@@ -1946,7 +1946,7 @@ static CAT_DIM_ENGINEERING_03: Catalog = Catalog {
     user: &[],
     layers: &["Dimensions"],
     points: Points::Observed(0),
-    unknown: &["the US file's size and fields", "double-click and link behaviour", "what dragging a handle does"],
+    unknown: &["double-click and link behaviour", "what dragging a handle does"],
     pattern: None,
     ..Catalog::NONE
 };
@@ -1980,7 +1980,7 @@ const DATA_DIM_ENGINEERING_04: [FieldDef; 5] = [
 static DRESS_DIM_ENGINEERING_04: Dress = Dress { data: &DATA_DIM_ENGINEERING_04, text: TextSpec::Fields(&super::dims::LENGTH), ..Dress::NONE };
 static MORE_DIM_ENGINEERING_04: More = More { dress: Some(&DRESS_DIM_ENGINEERING_04), hidden: false, brings: &[] };
 static CAT_DIM_ENGINEERING_04: Catalog = Catalog {
-    sizes: Sizes::Observed { us: None, metric: Some(mm(10.0, 0.0)) },
+    sizes: Sizes::Variants { us: Size { width: 0.5, height: 0.0 }, metric: mm(10.0, 0.0) },
     data: &DATA_DIM_ENGINEERING_04,
     actions: &[
         ActionRow::new("PrecisionUnits", "Precision & Units...").does(Behaviour::Open(Dialog::ShapeData(&["Precision", "Units", "UnitsDisplay"]))),
@@ -1992,7 +1992,7 @@ static CAT_DIM_ENGINEERING_04: Catalog = Catalog {
     user: &[],
     layers: &["Dimensions"],
     points: Points::Observed(0),
-    unknown: &["the US file's size and fields", "double-click and link behaviour", "what dragging a handle does"],
+    unknown: &["double-click and link behaviour", "what dragging a handle does"],
     pattern: None,
     ..Catalog::NONE
 };
@@ -2025,7 +2025,7 @@ const DATA_DIM_ENGINEERING_05: [FieldDef; 4] = [
 static DRESS_DIM_ENGINEERING_05: Dress = Dress { data: &DATA_DIM_ENGINEERING_05, text: TextSpec::Fields(&super::dims::LENGTH), ..Dress::NONE };
 static MORE_DIM_ENGINEERING_05: More = More { dress: Some(&DRESS_DIM_ENGINEERING_05), hidden: false, brings: &[] };
 static CAT_DIM_ENGINEERING_05: Catalog = Catalog {
-    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 0.0)) },
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 0.0 }, metric: mm(25.0, 0.0) },
     data: &DATA_DIM_ENGINEERING_05,
     actions: &[
         ActionRow::new("PrecisionUnits", "Precision & Units...").does(Behaviour::Open(Dialog::ShapeData(&["Precision", "Units", "UnitsDisplay"]))),
@@ -2037,7 +2037,7 @@ static CAT_DIM_ENGINEERING_05: Catalog = Catalog {
     user: &[],
     layers: &["Dimensions"],
     points: Points::Observed(0),
-    unknown: &["the US file's size and fields", "double-click and link behaviour", "what dragging a handle does"],
+    unknown: &["double-click and link behaviour", "what dragging a handle does"],
     pattern: None,
     ..Catalog::NONE
 };
@@ -2070,7 +2070,7 @@ const DATA_DIM_ENGINEERING_06: [FieldDef; 4] = [
 static DRESS_DIM_ENGINEERING_06: Dress = Dress { data: &DATA_DIM_ENGINEERING_06, text: TextSpec::Fields(&super::dims::LENGTH), ..Dress::NONE };
 static MORE_DIM_ENGINEERING_06: More = More { dress: Some(&DRESS_DIM_ENGINEERING_06), hidden: false, brings: &[] };
 static CAT_DIM_ENGINEERING_06: Catalog = Catalog {
-    sizes: Sizes::Observed { us: None, metric: Some(mm(15.0, 0.0)) },
+    sizes: Sizes::Variants { us: Size { width: 0.5, height: 0.0 }, metric: mm(15.0, 0.0) },
     data: &DATA_DIM_ENGINEERING_06,
     actions: &[
         ActionRow::new("PrecisionUnits", "Precision & Units...").does(Behaviour::Open(Dialog::ShapeData(&["Precision", "Units", "UnitsDisplay"]))),
@@ -2082,7 +2082,7 @@ static CAT_DIM_ENGINEERING_06: Catalog = Catalog {
     user: &[],
     layers: &["Dimensions"],
     points: Points::Observed(0),
-    unknown: &["the US file's size and fields", "double-click and link behaviour", "what dragging a handle does"],
+    unknown: &["double-click and link behaviour", "what dragging a handle does"],
     pattern: None,
     ..Catalog::NONE
 };
@@ -2115,7 +2115,7 @@ const DATA_DIM_ENGINEERING_07: [FieldDef; 4] = [
 static DRESS_DIM_ENGINEERING_07: Dress = Dress { data: &DATA_DIM_ENGINEERING_07, text: TextSpec::Fields(&super::dims::LENGTH), ..Dress::NONE };
 static MORE_DIM_ENGINEERING_07: More = More { dress: Some(&DRESS_DIM_ENGINEERING_07), hidden: false, brings: &[] };
 static CAT_DIM_ENGINEERING_07: Catalog = Catalog {
-    sizes: Sizes::Observed { us: None, metric: Some(mm(10.0, 0.0)) },
+    sizes: Sizes::Variants { us: Size { width: 0.5, height: 0.0 }, metric: mm(10.0, 0.0) },
     data: &DATA_DIM_ENGINEERING_07,
     actions: &[
         ActionRow::new("PrecisionUnits", "Precision & Units...").does(Behaviour::Open(Dialog::ShapeData(&["Precision", "Units", "UnitsDisplay"]))),
@@ -2127,7 +2127,7 @@ static CAT_DIM_ENGINEERING_07: Catalog = Catalog {
     user: &[],
     layers: &["Dimensions"],
     points: Points::Observed(0),
-    unknown: &["the US file's size and fields", "double-click and link behaviour", "what dragging a handle does"],
+    unknown: &["double-click and link behaviour", "what dragging a handle does"],
     pattern: None,
     ..Catalog::NONE
 };
@@ -2160,7 +2160,7 @@ const DATA_DIM_ENGINEERING_08: [FieldDef; 4] = [
 static DRESS_DIM_ENGINEERING_08: Dress = Dress { data: &DATA_DIM_ENGINEERING_08, text: TextSpec::Fields(&super::dims::LENGTH), ..Dress::NONE };
 static MORE_DIM_ENGINEERING_08: More = More { dress: Some(&DRESS_DIM_ENGINEERING_08), hidden: false, brings: &[] };
 static CAT_DIM_ENGINEERING_08: Catalog = Catalog {
-    sizes: Sizes::Observed { us: None, metric: Some(mm(5.0, 0.0)) },
+    sizes: Sizes::Variants { us: Size { width: 0.25, height: 0.0 }, metric: mm(5.0, 0.0) },
     data: &DATA_DIM_ENGINEERING_08,
     actions: &[
         ActionRow::new("PrecisionUnits", "Precision & Units...").does(Behaviour::Open(Dialog::ShapeData(&["Precision", "Units", "UnitsDisplay"]))),
@@ -2172,7 +2172,7 @@ static CAT_DIM_ENGINEERING_08: Catalog = Catalog {
     user: &[],
     layers: &["Dimensions"],
     points: Points::Observed(0),
-    unknown: &["the US file's size and fields", "double-click and link behaviour", "what dragging a handle does"],
+    unknown: &["double-click and link behaviour", "what dragging a handle does"],
     pattern: None,
     ..Catalog::NONE
 };
@@ -2206,7 +2206,7 @@ const DATA_DIM_ENGINEERING_09: [FieldDef; 5] = [
 static DRESS_DIM_ENGINEERING_09: Dress = Dress { data: &DATA_DIM_ENGINEERING_09, text: TextSpec::Fields(&super::dims::LENGTH), ..Dress::NONE };
 static MORE_DIM_ENGINEERING_09: More = More { dress: Some(&DRESS_DIM_ENGINEERING_09), hidden: false, brings: &[] };
 static CAT_DIM_ENGINEERING_09: Catalog = Catalog {
-    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 7.0)) },
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 0.25 }, metric: mm(25.0, 7.0) },
     data: &DATA_DIM_ENGINEERING_09,
     actions: &[
         ActionRow::new("PrecisionUnits", "Precision & Units...").does(Behaviour::Open(Dialog::ShapeData(&["Precision", "Units", "UnitsDisplay"]))),
@@ -2216,7 +2216,7 @@ static CAT_DIM_ENGINEERING_09: Catalog = Catalog {
     user: &[],
     layers: &["Dimensions"],
     points: Points::Observed(0),
-    unknown: &["the US file's size and fields", "double-click and link behaviour", "what dragging a handle does"],
+    unknown: &["double-click and link behaviour", "what dragging a handle does"],
     pattern: None,
     ..Catalog::NONE
 };
@@ -2250,7 +2250,7 @@ const DATA_DIM_ENGINEERING_10: [FieldDef; 5] = [
 static DRESS_DIM_ENGINEERING_10: Dress = Dress { data: &DATA_DIM_ENGINEERING_10, text: TextSpec::Fields(&super::dims::LENGTH), ..Dress::NONE };
 static MORE_DIM_ENGINEERING_10: More = More { dress: Some(&DRESS_DIM_ENGINEERING_10), hidden: false, brings: &[] };
 static CAT_DIM_ENGINEERING_10: Catalog = Catalog {
-    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 0.0)) },
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 0.0 }, metric: mm(25.0, 0.0) },
     data: &DATA_DIM_ENGINEERING_10,
     actions: &[
         ActionRow::new("PrecisionUnits", "Precision & Units...").does(Behaviour::Open(Dialog::ShapeData(&["Precision", "Units", "UnitsDisplay"]))),
@@ -2260,7 +2260,7 @@ static CAT_DIM_ENGINEERING_10: Catalog = Catalog {
     user: &[],
     layers: &["Dimensions"],
     points: Points::Observed(0),
-    unknown: &["the US file's size and fields", "double-click and link behaviour", "what dragging a handle does"],
+    unknown: &["double-click and link behaviour", "what dragging a handle does"],
     pattern: None,
     ..Catalog::NONE
 };
@@ -2294,7 +2294,7 @@ const DATA_DIM_ENGINEERING_11: [FieldDef; 5] = [
 static DRESS_DIM_ENGINEERING_11: Dress = Dress { data: &DATA_DIM_ENGINEERING_11, text: TextSpec::Fields(&super::dims::LENGTH), ..Dress::NONE };
 static MORE_DIM_ENGINEERING_11: More = More { dress: Some(&DRESS_DIM_ENGINEERING_11), hidden: false, brings: &[] };
 static CAT_DIM_ENGINEERING_11: Catalog = Catalog {
-    sizes: Sizes::Observed { us: None, metric: Some(mm(10.0, 0.0)) },
+    sizes: Sizes::Variants { us: Size { width: 0.5, height: 0.0 }, metric: mm(10.0, 0.0) },
     data: &DATA_DIM_ENGINEERING_11,
     actions: &[
         ActionRow::new("PrecisionUnits", "Precision & Units...").does(Behaviour::Open(Dialog::ShapeData(&["Precision", "Units", "UnitsDisplay"]))),
@@ -2306,7 +2306,7 @@ static CAT_DIM_ENGINEERING_11: Catalog = Catalog {
     user: &[],
     layers: &["Dimensions"],
     points: Points::Observed(0),
-    unknown: &["the US file's size and fields", "double-click and link behaviour", "what dragging a handle does", "effects of the greyed menu rows"],
+    unknown: &["double-click and link behaviour", "what dragging a handle does", "effects of the greyed menu rows"],
     pattern: None,
     ..Catalog::NONE
 };
@@ -2340,7 +2340,7 @@ const DATA_DIM_ENGINEERING_12: [FieldDef; 5] = [
 static DRESS_DIM_ENGINEERING_12: Dress = Dress { data: &DATA_DIM_ENGINEERING_12, text: TextSpec::Fields(&super::dims::LENGTH), ..Dress::NONE };
 static MORE_DIM_ENGINEERING_12: More = More { dress: Some(&DRESS_DIM_ENGINEERING_12), hidden: false, brings: &[] };
 static CAT_DIM_ENGINEERING_12: Catalog = Catalog {
-    sizes: Sizes::Observed { us: None, metric: Some(mm(10.0, 0.0)) },
+    sizes: Sizes::Variants { us: Size { width: 0.5, height: 0.0 }, metric: mm(10.0, 0.0) },
     data: &DATA_DIM_ENGINEERING_12,
     actions: &[
         ActionRow::new("PrecisionUnits", "Precision & Units...").does(Behaviour::Open(Dialog::ShapeData(&["Precision", "Units", "UnitsDisplay"]))),
@@ -2352,7 +2352,7 @@ static CAT_DIM_ENGINEERING_12: Catalog = Catalog {
     user: &[],
     layers: &["Dimensions"],
     points: Points::Observed(0),
-    unknown: &["the US file's size and fields", "double-click and link behaviour", "what dragging a handle does", "effects of the greyed menu rows"],
+    unknown: &["double-click and link behaviour", "what dragging a handle does", "effects of the greyed menu rows"],
     pattern: None,
     ..Catalog::NONE
 };
@@ -2386,7 +2386,7 @@ const DATA_DIM_ENGINEERING_13: [FieldDef; 5] = [
 static DRESS_DIM_ENGINEERING_13: Dress = Dress { data: &DATA_DIM_ENGINEERING_13, text: TextSpec::Fields(&super::dims::LENGTH), ..Dress::NONE };
 static MORE_DIM_ENGINEERING_13: More = More { dress: Some(&DRESS_DIM_ENGINEERING_13), hidden: false, brings: &[] };
 static CAT_DIM_ENGINEERING_13: Catalog = Catalog {
-    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 0.0)) },
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 0.0 }, metric: mm(25.0, 0.0) },
     data: &DATA_DIM_ENGINEERING_13,
     actions: &[
         ActionRow::new("PrecisionUnits", "Precision & Units...").does(Behaviour::Open(Dialog::ShapeData(&["Precision", "Units", "UnitsDisplay"]))),
@@ -2396,7 +2396,7 @@ static CAT_DIM_ENGINEERING_13: Catalog = Catalog {
     user: &[],
     layers: &["Dimensions"],
     points: Points::Observed(0),
-    unknown: &["the US file's size and fields", "double-click and link behaviour", "what dragging a handle does"],
+    unknown: &["double-click and link behaviour", "what dragging a handle does"],
     pattern: None,
     ..Catalog::NONE
 };
@@ -2430,7 +2430,7 @@ const DATA_DIM_ENGINEERING_14: [FieldDef; 5] = [
 static DRESS_DIM_ENGINEERING_14: Dress = Dress { data: &DATA_DIM_ENGINEERING_14, text: TextSpec::Fields(&super::dims::LENGTH), ..Dress::NONE };
 static MORE_DIM_ENGINEERING_14: More = More { dress: Some(&DRESS_DIM_ENGINEERING_14), hidden: false, brings: &[] };
 static CAT_DIM_ENGINEERING_14: Catalog = Catalog {
-    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 0.0)) },
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 0.0 }, metric: mm(25.0, 0.0) },
     data: &DATA_DIM_ENGINEERING_14,
     actions: &[
         ActionRow::new("PrecisionUnits", "Precision & Units...").does(Behaviour::Open(Dialog::ShapeData(&["Precision", "Units", "UnitsDisplay"]))),
@@ -2440,7 +2440,7 @@ static CAT_DIM_ENGINEERING_14: Catalog = Catalog {
     user: &[],
     layers: &["Dimensions"],
     points: Points::Observed(0),
-    unknown: &["the US file's size and fields", "double-click and link behaviour", "what dragging a handle does"],
+    unknown: &["double-click and link behaviour", "what dragging a handle does"],
     pattern: None,
     ..Catalog::NONE
 };
@@ -2473,7 +2473,7 @@ const DATA_DIM_ENGINEERING_15: [FieldDef; 4] = [
 static DRESS_DIM_ENGINEERING_15: Dress = Dress { data: &DATA_DIM_ENGINEERING_15, text: TextSpec::Fields(&super::dims::RADIUS), ..Dress::NONE };
 static MORE_DIM_ENGINEERING_15: More = More { dress: Some(&DRESS_DIM_ENGINEERING_15), hidden: false, brings: &[] };
 static CAT_DIM_ENGINEERING_15: Catalog = Catalog {
-    sizes: Sizes::Observed { us: None, metric: Some(mm(28.28, 0.0)) },
+    sizes: Sizes::Variants { us: Size { width: 1.06066, height: 0.0 }, metric: mm(28.28, 0.0) },
     data: &DATA_DIM_ENGINEERING_15,
     actions: &[
         ActionRow::new("PrecisionUnits", "Precision & Units...").does(Behaviour::Open(Dialog::ShapeData(&["Precision", "Units", "UnitsDisplay"]))),
@@ -2484,7 +2484,7 @@ static CAT_DIM_ENGINEERING_15: Catalog = Catalog {
     user: &[],
     layers: &["Dimensions"],
     points: Points::Observed(1),
-    unknown: &["the US file's size and fields", "double-click and link behaviour", "what dragging a handle does", "effects of the greyed menu rows"],
+    unknown: &["double-click and link behaviour", "what dragging a handle does", "effects of the greyed menu rows"],
     pattern: None,
     ..Catalog::NONE
 };
@@ -2517,7 +2517,7 @@ const DATA_DIM_ENGINEERING_16: [FieldDef; 4] = [
 static DRESS_DIM_ENGINEERING_16: Dress = Dress { data: &DATA_DIM_ENGINEERING_16, text: TextSpec::Fields(&super::dims::RADIUS), ..Dress::NONE };
 static MORE_DIM_ENGINEERING_16: More = More { dress: Some(&DRESS_DIM_ENGINEERING_16), hidden: false, brings: &[] };
 static CAT_DIM_ENGINEERING_16: Catalog = Catalog {
-    sizes: Sizes::Observed { us: None, metric: Some(mm(28.28, 0.0)) },
+    sizes: Sizes::Variants { us: Size { width: 1.06066, height: 0.0 }, metric: mm(28.28, 0.0) },
     data: &DATA_DIM_ENGINEERING_16,
     actions: &[
         ActionRow::new("PrecisionUnits", "Precision & Units...").does(Behaviour::Open(Dialog::ShapeData(&["Precision", "Units", "UnitsDisplay"]))),
@@ -2528,7 +2528,7 @@ static CAT_DIM_ENGINEERING_16: Catalog = Catalog {
     user: &[],
     layers: &["Dimensions"],
     points: Points::Observed(1),
-    unknown: &["the US file's size and fields", "double-click and link behaviour", "what dragging a handle does", "effects of the greyed menu rows"],
+    unknown: &["double-click and link behaviour", "what dragging a handle does", "effects of the greyed menu rows"],
     pattern: None,
     ..Catalog::NONE
 };
@@ -2561,7 +2561,7 @@ const DATA_DIM_ENGINEERING_17: [FieldDef; 4] = [
 static DRESS_DIM_ENGINEERING_17: Dress = Dress { data: &DATA_DIM_ENGINEERING_17, text: TextSpec::Fields(&super::dims::RADIUS), ..Dress::NONE };
 static MORE_DIM_ENGINEERING_17: More = More { dress: Some(&DRESS_DIM_ENGINEERING_17), hidden: false, brings: &[] };
 static CAT_DIM_ENGINEERING_17: Catalog = Catalog {
-    sizes: Sizes::Observed { us: None, metric: Some(mm(28.28, 0.0)) },
+    sizes: Sizes::Variants { us: Size { width: 1.06066, height: 0.0 }, metric: mm(28.28, 0.0) },
     data: &DATA_DIM_ENGINEERING_17,
     actions: &[
         ActionRow::new("PrecisionUnits", "Precision & Units...").does(Behaviour::Open(Dialog::ShapeData(&["Precision", "Units", "UnitsDisplay"]))),
@@ -2572,7 +2572,7 @@ static CAT_DIM_ENGINEERING_17: Catalog = Catalog {
     user: &[],
     layers: &["Dimensions"],
     points: Points::Observed(1),
-    unknown: &["the US file's size and fields", "double-click and link behaviour", "what dragging a handle does", "effects of the greyed menu rows"],
+    unknown: &["double-click and link behaviour", "what dragging a handle does", "effects of the greyed menu rows"],
     pattern: None,
     ..Catalog::NONE
 };
@@ -2606,7 +2606,7 @@ const DATA_DIM_ENGINEERING_18: [FieldDef; 5] = [
 static DRESS_DIM_ENGINEERING_18: Dress = Dress { data: &DATA_DIM_ENGINEERING_18, text: TextSpec::Fields(&super::dims::DIAMETER), ..Dress::NONE };
 static MORE_DIM_ENGINEERING_18: More = More { dress: Some(&DRESS_DIM_ENGINEERING_18), hidden: false, brings: &[] };
 static CAT_DIM_ENGINEERING_18: Catalog = Catalog {
-    sizes: Sizes::Observed { us: None, metric: Some(mm(28.28, 0.0)) },
+    sizes: Sizes::Variants { us: Size { width: 1.06066, height: 0.0 }, metric: mm(28.28, 0.0) },
     data: &DATA_DIM_ENGINEERING_18,
     actions: &[
         ActionRow::new("PrecisionUnits", "Precision & Units...").does(Behaviour::Open(Dialog::ShapeData(&["Precision", "Units", "UnitsDisplay"]))),
@@ -2617,7 +2617,7 @@ static CAT_DIM_ENGINEERING_18: Catalog = Catalog {
     user: &[],
     layers: &["Dimensions"],
     points: Points::Observed(1),
-    unknown: &["the US file's size and fields", "double-click and link behaviour", "what dragging a handle does", "effects of the greyed menu rows"],
+    unknown: &["double-click and link behaviour", "what dragging a handle does", "effects of the greyed menu rows"],
     pattern: None,
     ..Catalog::NONE
 };
@@ -2651,7 +2651,7 @@ const DATA_DIM_ENGINEERING_19: [FieldDef; 5] = [
 static DRESS_DIM_ENGINEERING_19: Dress = Dress { data: &DATA_DIM_ENGINEERING_19, text: TextSpec::Fields(&super::dims::DIAMETER), ..Dress::NONE };
 static MORE_DIM_ENGINEERING_19: More = More { dress: Some(&DRESS_DIM_ENGINEERING_19), hidden: false, brings: &[] };
 static CAT_DIM_ENGINEERING_19: Catalog = Catalog {
-    sizes: Sizes::Observed { us: None, metric: Some(mm(28.28, 0.0)) },
+    sizes: Sizes::Variants { us: Size { width: 1.06066, height: 0.0 }, metric: mm(28.28, 0.0) },
     data: &DATA_DIM_ENGINEERING_19,
     actions: &[
         ActionRow::new("PrecisionUnits", "Precision & Units...").does(Behaviour::Open(Dialog::ShapeData(&["Precision", "Units", "UnitsDisplay"]))),
@@ -2662,7 +2662,7 @@ static CAT_DIM_ENGINEERING_19: Catalog = Catalog {
     user: &[],
     layers: &["Dimensions"],
     points: Points::Observed(1),
-    unknown: &["the US file's size and fields", "double-click and link behaviour", "what dragging a handle does", "effects of the greyed menu rows"],
+    unknown: &["double-click and link behaviour", "what dragging a handle does", "effects of the greyed menu rows"],
     pattern: None,
     ..Catalog::NONE
 };
@@ -2690,7 +2690,7 @@ const DATA_DIM_ENGINEERING_20: [FieldDef; 7] = [
 static DRESS_DIM_ENGINEERING_20: Dress = Dress { data: &DATA_DIM_ENGINEERING_20, text: TextSpec::Fields(&super::dims::ANGLE), ..Dress::NONE };
 static MORE_DIM_ENGINEERING_20: More = More { dress: Some(&DRESS_DIM_ENGINEERING_20), hidden: false, brings: &[] };
 static CAT_DIM_ENGINEERING_20: Catalog = Catalog {
-    sizes: Sizes::Observed { us: None, metric: Some(mm(15.0, 0.0)) },
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 0.0 }, metric: mm(15.0, 0.0) },
     data: &DATA_DIM_ENGINEERING_20,
     actions: &[
         ActionRow::new("PrecisionUnits", "Precision & Units...").does(Behaviour::Open(Dialog::ShapeData(&["Precision", "Units", "UnitsDisplay"]))),
@@ -2702,7 +2702,7 @@ static CAT_DIM_ENGINEERING_20: Catalog = Catalog {
     user: &[],
     layers: &["Dimensions"],
     points: Points::Observed(1),
-    unknown: &["the US file's size and fields", "double-click and link behaviour", "what dragging a handle does"],
+    unknown: &["double-click and link behaviour", "what dragging a handle does"],
     pattern: None,
     ..Catalog::NONE
 };
@@ -2730,7 +2730,7 @@ const DATA_DIM_ENGINEERING_21: [FieldDef; 7] = [
 static DRESS_DIM_ENGINEERING_21: Dress = Dress { data: &DATA_DIM_ENGINEERING_21, text: TextSpec::Fields(&super::dims::ANGLE), ..Dress::NONE };
 static MORE_DIM_ENGINEERING_21: More = More { dress: Some(&DRESS_DIM_ENGINEERING_21), hidden: false, brings: &[] };
 static CAT_DIM_ENGINEERING_21: Catalog = Catalog {
-    sizes: Sizes::Observed { us: None, metric: Some(mm(15.0, 0.0)) },
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 0.0 }, metric: mm(15.0, 0.0) },
     data: &DATA_DIM_ENGINEERING_21,
     actions: &[
         ActionRow::new("PrecisionUnits", "Precision & Units...").does(Behaviour::Open(Dialog::ShapeData(&["Precision", "Units", "UnitsDisplay"]))),
@@ -2742,7 +2742,7 @@ static CAT_DIM_ENGINEERING_21: Catalog = Catalog {
     user: &[],
     layers: &["Dimensions"],
     points: Points::Observed(1),
-    unknown: &["the US file's size and fields", "double-click and link behaviour", "what dragging a handle does"],
+    unknown: &["double-click and link behaviour", "what dragging a handle does"],
     pattern: None,
     ..Catalog::NONE
 };
@@ -2770,7 +2770,7 @@ const DATA_DIM_ENGINEERING_22: [FieldDef; 7] = [
 static DRESS_DIM_ENGINEERING_22: Dress = Dress { data: &DATA_DIM_ENGINEERING_22, text: TextSpec::Fields(&super::dims::ANGLE), ..Dress::NONE };
 static MORE_DIM_ENGINEERING_22: More = More { dress: Some(&DRESS_DIM_ENGINEERING_22), hidden: false, brings: &[] };
 static CAT_DIM_ENGINEERING_22: Catalog = Catalog {
-    sizes: Sizes::Observed { us: None, metric: Some(mm(15.0, 0.0)) },
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 0.0 }, metric: mm(15.0, 0.0) },
     data: &DATA_DIM_ENGINEERING_22,
     actions: &[
         ActionRow::new("PrecisionUnits", "Precision & Units...").does(Behaviour::Open(Dialog::ShapeData(&["Precision", "Units", "UnitsDisplay"]))),
@@ -2782,7 +2782,7 @@ static CAT_DIM_ENGINEERING_22: Catalog = Catalog {
     user: &[],
     layers: &["Dimensions"],
     points: Points::Observed(1),
-    unknown: &["the US file's size and fields", "double-click and link behaviour", "what dragging a handle does"],
+    unknown: &["double-click and link behaviour", "what dragging a handle does"],
     pattern: None,
     ..Catalog::NONE
 };
@@ -2810,7 +2810,7 @@ const DATA_DIM_ENGINEERING_23: [FieldDef; 7] = [
 static DRESS_DIM_ENGINEERING_23: Dress = Dress { data: &DATA_DIM_ENGINEERING_23, text: TextSpec::Fields(&super::dims::ANGLE), ..Dress::NONE };
 static MORE_DIM_ENGINEERING_23: More = More { dress: Some(&DRESS_DIM_ENGINEERING_23), hidden: false, brings: &[] };
 static CAT_DIM_ENGINEERING_23: Catalog = Catalog {
-    sizes: Sizes::Observed { us: None, metric: Some(mm(15.0, 0.0)) },
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 0.0 }, metric: mm(15.0, 0.0) },
     data: &DATA_DIM_ENGINEERING_23,
     actions: &[
         ActionRow::new("PrecisionUnits", "Precision & Units...").does(Behaviour::Open(Dialog::ShapeData(&["Precision", "Units", "UnitsDisplay"]))),
@@ -2822,7 +2822,7 @@ static CAT_DIM_ENGINEERING_23: Catalog = Catalog {
     user: &[],
     layers: &["Dimensions"],
     points: Points::Observed(1),
-    unknown: &["the US file's size and fields", "double-click and link behaviour", "what dragging a handle does"],
+    unknown: &["double-click and link behaviour", "what dragging a handle does"],
     pattern: None,
     ..Catalog::NONE
 };
@@ -2859,12 +2859,12 @@ static CAT_DIM_ENGINEERING_24: Catalog = Catalog {
     user: &[],
     layers: &["Dimensions"],
     points: Points::Observed(0),
-    unknown: &["the US file's size and fields", "double-click and link behaviour", "what dragging a handle does"],
+    unknown: &["double-click and link behaviour", "what dragging a handle does"],
     pattern: None,
     ..Catalog::NONE
 };
 static CAT_DIM_ENGINEERING_25: Catalog = Catalog {
-    sizes: Sizes::Observed { us: None, metric: Some(mm(0.0, 0.0)) },
+    sizes: Sizes::Variants { us: Size { width: 0.0, height: 0.0 }, metric: mm(0.0, 0.0) },
     data: &[],
     actions: &[],
     user: &[],
@@ -2875,13 +2875,13 @@ static CAT_DIM_ENGINEERING_25: Catalog = Catalog {
     ..Catalog::NONE
 };
 static CAT_DIM_ENGINEERING_26: Catalog = Catalog {
-    sizes: Sizes::Observed { us: None, metric: Some(mm(12.5, 5.0)) },
+    sizes: Sizes::Variants { us: Size { width: 0.5, height: 0.25 }, metric: mm(12.5, 5.0) },
     data: &[],
     actions: &[],
     user: &[],
     layers: &["Dimensions"],
     points: Points::Observed(4),
-    unknown: &["the US file's size and fields", "double-click and link behaviour", "what dragging a handle does"],
+    unknown: &["double-click and link behaviour", "what dragging a handle does"],
     pattern: None,
     ..Catalog::NONE
 };
@@ -3181,7 +3181,7 @@ static CAT_DRAWING_TOOLS_21: Catalog = Catalog {
     user: &[UserRow { name: "ShowAlignment", value: UserValue::Formula("0") }],
     layers: &[],
     points: Points::Observed(3),
-    unknown: &["the US file's size and fields", "double-click and link behaviour", "what dragging a handle does"],
+    unknown: &["double-click and link behaviour", "what dragging a handle does"],
     pattern: None,
     ..Catalog::NONE
 };
@@ -3355,7 +3355,7 @@ pub(super) static DRAWING_TOOLS: [MasterSpec; 31] = [
 ];
 
 const DATA_ICON_SETS_01: [FieldDef; 2] = [
-    FieldDef { row: "msvCalloutField", label: "", kind: FieldKind::String, value: "0", prompt: "" },
+    FieldDef { row: "msvCalloutField", label: "", kind: FieldKind::String, value: "", prompt: "" },
     FieldDef { row: "DisplayIcon", label: "Display Icon", kind: FieldKind::FixedList("0;1;2;3;4;5"), value: "1", prompt: "" },
 ];
 static DRESS_ICON_SETS_01: Dress = Dress { data: &DATA_ICON_SETS_01, text: TextSpec::None, ..Dress::NONE };
@@ -3372,7 +3372,7 @@ static CAT_ICON_SETS_01: Catalog = Catalog {
     ..Catalog::NONE
 };
 const DATA_ICON_SETS_02: [FieldDef; 2] = [
-    FieldDef { row: "msvCalloutField", label: "", kind: FieldKind::String, value: "0", prompt: "" },
+    FieldDef { row: "msvCalloutField", label: "", kind: FieldKind::String, value: "", prompt: "" },
     FieldDef { row: "DisplayIcon", label: "Display Icon", kind: FieldKind::FixedList("0;1;2;3;4;5"), value: "1", prompt: "" },
 ];
 static DRESS_ICON_SETS_02: Dress = Dress { data: &DATA_ICON_SETS_02, text: TextSpec::None, ..Dress::NONE };
@@ -3389,7 +3389,7 @@ static CAT_ICON_SETS_02: Catalog = Catalog {
     ..Catalog::NONE
 };
 const DATA_ICON_SETS_03: [FieldDef; 2] = [
-    FieldDef { row: "msvCalloutField", label: "", kind: FieldKind::String, value: "0", prompt: "" },
+    FieldDef { row: "msvCalloutField", label: "", kind: FieldKind::String, value: "", prompt: "" },
     FieldDef { row: "DisplayIcon", label: "Display Icon", kind: FieldKind::FixedList("0;1;2;3;4;5"), value: "1", prompt: "" },
 ];
 static DRESS_ICON_SETS_03: Dress = Dress { data: &DATA_ICON_SETS_03, text: TextSpec::None, ..Dress::NONE };
@@ -3406,7 +3406,7 @@ static CAT_ICON_SETS_03: Catalog = Catalog {
     ..Catalog::NONE
 };
 const DATA_ICON_SETS_04: [FieldDef; 2] = [
-    FieldDef { row: "msvCalloutField", label: "", kind: FieldKind::String, value: "0", prompt: "" },
+    FieldDef { row: "msvCalloutField", label: "", kind: FieldKind::String, value: "", prompt: "" },
     FieldDef { row: "DisplayIcon", label: "Display Icon", kind: FieldKind::FixedList("0;1;2;3;4;5"), value: "1", prompt: "" },
 ];
 static DRESS_ICON_SETS_04: Dress = Dress { data: &DATA_ICON_SETS_04, text: TextSpec::None, ..Dress::NONE };
@@ -3423,7 +3423,7 @@ static CAT_ICON_SETS_04: Catalog = Catalog {
     ..Catalog::NONE
 };
 const DATA_ICON_SETS_05: [FieldDef; 2] = [
-    FieldDef { row: "msvCalloutField", label: "", kind: FieldKind::String, value: "0", prompt: "" },
+    FieldDef { row: "msvCalloutField", label: "", kind: FieldKind::String, value: "", prompt: "" },
     FieldDef { row: "DisplayIcon", label: "Display Icon", kind: FieldKind::FixedList("0;1;2;3;4;5"), value: "1", prompt: "" },
 ];
 static DRESS_ICON_SETS_05: Dress = Dress { data: &DATA_ICON_SETS_05, text: TextSpec::None, ..Dress::NONE };
@@ -3440,7 +3440,7 @@ static CAT_ICON_SETS_05: Catalog = Catalog {
     ..Catalog::NONE
 };
 const DATA_ICON_SETS_06: [FieldDef; 2] = [
-    FieldDef { row: "msvCalloutField", label: "", kind: FieldKind::String, value: "0", prompt: "" },
+    FieldDef { row: "msvCalloutField", label: "", kind: FieldKind::String, value: "", prompt: "" },
     FieldDef { row: "DisplayIcon", label: "Display Icon", kind: FieldKind::FixedList("0;1;2;3;4;5"), value: "1", prompt: "" },
 ];
 static DRESS_ICON_SETS_06: Dress = Dress { data: &DATA_ICON_SETS_06, text: TextSpec::None, ..Dress::NONE };
@@ -3457,7 +3457,7 @@ static CAT_ICON_SETS_06: Catalog = Catalog {
     ..Catalog::NONE
 };
 const DATA_ICON_SETS_07: [FieldDef; 2] = [
-    FieldDef { row: "msvCalloutField", label: "", kind: FieldKind::String, value: "0", prompt: "" },
+    FieldDef { row: "msvCalloutField", label: "", kind: FieldKind::String, value: "", prompt: "" },
     FieldDef { row: "DisplayIcon", label: "Display Icon", kind: FieldKind::FixedList("0;1;2;3;4"), value: "1", prompt: "" },
 ];
 static DRESS_ICON_SETS_07: Dress = Dress { data: &DATA_ICON_SETS_07, text: TextSpec::None, ..Dress::NONE };
@@ -3474,7 +3474,7 @@ static CAT_ICON_SETS_07: Catalog = Catalog {
     ..Catalog::NONE
 };
 const DATA_ICON_SETS_08: [FieldDef; 2] = [
-    FieldDef { row: "msvCalloutField", label: "", kind: FieldKind::String, value: "0", prompt: "" },
+    FieldDef { row: "msvCalloutField", label: "", kind: FieldKind::String, value: "", prompt: "" },
     FieldDef { row: "DisplayIcon", label: "Display Icon", kind: FieldKind::FixedList("0;1;2;3;4;5"), value: "4", prompt: "" },
 ];
 static DRESS_ICON_SETS_08: Dress = Dress { data: &DATA_ICON_SETS_08, text: TextSpec::None, ..Dress::NONE };
@@ -3491,7 +3491,7 @@ static CAT_ICON_SETS_08: Catalog = Catalog {
     ..Catalog::NONE
 };
 const DATA_ICON_SETS_09: [FieldDef; 2] = [
-    FieldDef { row: "msvCalloutField", label: "", kind: FieldKind::String, value: "0", prompt: "" },
+    FieldDef { row: "msvCalloutField", label: "", kind: FieldKind::String, value: "", prompt: "" },
     FieldDef { row: "DisplayIcon", label: "Display Icon", kind: FieldKind::FixedList("0;1;2;3;4;5"), value: "4", prompt: "" },
 ];
 static DRESS_ICON_SETS_09: Dress = Dress { data: &DATA_ICON_SETS_09, text: TextSpec::None, ..Dress::NONE };
@@ -3508,7 +3508,7 @@ static CAT_ICON_SETS_09: Catalog = Catalog {
     ..Catalog::NONE
 };
 const DATA_ICON_SETS_10: [FieldDef; 2] = [
-    FieldDef { row: "msvCalloutField", label: "", kind: FieldKind::String, value: "0", prompt: "" },
+    FieldDef { row: "msvCalloutField", label: "", kind: FieldKind::String, value: "", prompt: "" },
     FieldDef { row: "DisplayIcon", label: "Display Icon", kind: FieldKind::FixedList("0;1;2;3;4;5"), value: "4", prompt: "" },
 ];
 static DRESS_ICON_SETS_10: Dress = Dress { data: &DATA_ICON_SETS_10, text: TextSpec::None, ..Dress::NONE };
@@ -3525,7 +3525,7 @@ static CAT_ICON_SETS_10: Catalog = Catalog {
     ..Catalog::NONE
 };
 const DATA_ICON_SETS_11: [FieldDef; 2] = [
-    FieldDef { row: "msvCalloutField", label: "", kind: FieldKind::String, value: "0", prompt: "" },
+    FieldDef { row: "msvCalloutField", label: "", kind: FieldKind::String, value: "", prompt: "" },
     FieldDef { row: "DisplayIcon", label: "Display Icon", kind: FieldKind::FixedList("0;1;2;3;4;5"), value: "3", prompt: "" },
 ];
 static DRESS_ICON_SETS_11: Dress = Dress { data: &DATA_ICON_SETS_11, text: TextSpec::None, ..Dress::NONE };
@@ -3542,7 +3542,7 @@ static CAT_ICON_SETS_11: Catalog = Catalog {
     ..Catalog::NONE
 };
 const DATA_ICON_SETS_12: [FieldDef; 2] = [
-    FieldDef { row: "msvCalloutField", label: "", kind: FieldKind::String, value: "0", prompt: "" },
+    FieldDef { row: "msvCalloutField", label: "", kind: FieldKind::String, value: "", prompt: "" },
     FieldDef { row: "DisplayIcon", label: "Display Icon", kind: FieldKind::FixedList("0;1;2;3;4;5"), value: "1", prompt: "" },
 ];
 static DRESS_ICON_SETS_12: Dress = Dress { data: &DATA_ICON_SETS_12, text: TextSpec::None, ..Dress::NONE };
@@ -3559,7 +3559,7 @@ static CAT_ICON_SETS_12: Catalog = Catalog {
     ..Catalog::NONE
 };
 const DATA_ICON_SETS_13: [FieldDef; 2] = [
-    FieldDef { row: "msvCalloutField", label: "", kind: FieldKind::String, value: "0", prompt: "" },
+    FieldDef { row: "msvCalloutField", label: "", kind: FieldKind::String, value: "", prompt: "" },
     FieldDef { row: "DataIcon", label: "Data Icon", kind: FieldKind::FixedList("0;1;2;3;4;5"), value: "1", prompt: "" },
 ];
 static DRESS_ICON_SETS_13: Dress = Dress { data: &DATA_ICON_SETS_13, text: TextSpec::None, ..Dress::NONE };
@@ -3576,7 +3576,7 @@ static CAT_ICON_SETS_13: Catalog = Catalog {
     ..Catalog::NONE
 };
 const DATA_ICON_SETS_14: [FieldDef; 2] = [
-    FieldDef { row: "msvCalloutField", label: "", kind: FieldKind::String, value: "0", prompt: "" },
+    FieldDef { row: "msvCalloutField", label: "", kind: FieldKind::String, value: "", prompt: "" },
     FieldDef { row: "DisplayIcon", label: "Display Icon", kind: FieldKind::FixedList("0;1;2;3;4;5"), value: "1", prompt: "" },
 ];
 static DRESS_ICON_SETS_14: Dress = Dress { data: &DATA_ICON_SETS_14, text: TextSpec::None, ..Dress::NONE };
@@ -4076,7 +4076,7 @@ static CAT_TITLE_BLOCKS_04: Catalog = Catalog {
     pattern: None,
     ..Catalog::NONE
 };
-const DATA_TITLE_BLOCKS_05: [FieldDef; 1] = [FieldDef { row: "Metric", label: "metric", kind: FieldKind::String, value: "0", prompt: "" }];
+const DATA_TITLE_BLOCKS_05: [FieldDef; 1] = [FieldDef { row: "Metric", label: "metric", kind: FieldKind::String, value: "", prompt: "" }];
 static DRESS_TITLE_BLOCKS_05: Dress = Dress { data: &DATA_TITLE_BLOCKS_05, text: TextSpec::Fields(&super::titles::SI), ..Dress::NONE };
 static MORE_TITLE_BLOCKS_05: More = More { dress: Some(&DRESS_TITLE_BLOCKS_05), hidden: false, brings: &[] };
 static CAT_TITLE_BLOCKS_05: Catalog = Catalog {
@@ -4096,7 +4096,7 @@ static CAT_TITLE_BLOCKS_05: Catalog = Catalog {
     pattern: None,
     ..Catalog::NONE
 };
-const DATA_TITLE_BLOCKS_06: [FieldDef; 1] = [FieldDef { row: "OF", label: "OF", kind: FieldKind::String, value: "0", prompt: "" }];
+const DATA_TITLE_BLOCKS_06: [FieldDef; 1] = [FieldDef { row: "OF", label: "OF", kind: FieldKind::String, value: "", prompt: "" }];
 static DRESS_TITLE_BLOCKS_06: Dress = Dress { data: &DATA_TITLE_BLOCKS_06, text: TextSpec::None, ..Dress::NONE };
 static MORE_TITLE_BLOCKS_06: More = More { dress: Some(&DRESS_TITLE_BLOCKS_06), hidden: false, brings: &[] };
 static CAT_TITLE_BLOCKS_06: Catalog = Catalog {
@@ -4106,11 +4106,11 @@ static CAT_TITLE_BLOCKS_06: Catalog = Catalog {
     user: &[UserRow { name: "Editing", value: UserValue::Formula("0") }],
     layers: &[],
     points: Points::Observed(0),
-    unknown: &["the US file's size and fields", "double-click and link behaviour", "what dragging a handle does"],
+    unknown: &["double-click and link behaviour", "what dragging a handle does"],
     pattern: None,
     ..Catalog::NONE
 };
-const DATA_TITLE_BLOCKS_07: [FieldDef; 1] = [FieldDef { row: "OF", label: "OF", kind: FieldKind::String, value: "0", prompt: "" }];
+const DATA_TITLE_BLOCKS_07: [FieldDef; 1] = [FieldDef { row: "OF", label: "OF", kind: FieldKind::String, value: "", prompt: "" }];
 static DRESS_TITLE_BLOCKS_07: Dress = Dress { data: &DATA_TITLE_BLOCKS_07, text: TextSpec::None, ..Dress::NONE };
 static MORE_TITLE_BLOCKS_07: More = More { dress: Some(&DRESS_TITLE_BLOCKS_07), hidden: false, brings: &[] };
 static CAT_TITLE_BLOCKS_07: Catalog = Catalog {
@@ -4120,11 +4120,11 @@ static CAT_TITLE_BLOCKS_07: Catalog = Catalog {
     user: &[UserRow { name: "Editing", value: UserValue::Formula("0") }],
     layers: &[],
     points: Points::Observed(0),
-    unknown: &["the US file's size and fields", "double-click and link behaviour", "what dragging a handle does"],
+    unknown: &["double-click and link behaviour", "what dragging a handle does"],
     pattern: None,
     ..Catalog::NONE
 };
-const DATA_TITLE_BLOCKS_08: [FieldDef; 1] = [FieldDef { row: "OF", label: "OF", kind: FieldKind::String, value: "0", prompt: "" }];
+const DATA_TITLE_BLOCKS_08: [FieldDef; 1] = [FieldDef { row: "OF", label: "OF", kind: FieldKind::String, value: "", prompt: "" }];
 static DRESS_TITLE_BLOCKS_08: Dress = Dress { data: &DATA_TITLE_BLOCKS_08, text: TextSpec::None, ..Dress::NONE };
 static MORE_TITLE_BLOCKS_08: More = More { dress: Some(&DRESS_TITLE_BLOCKS_08), hidden: false, brings: &[] };
 static CAT_TITLE_BLOCKS_08: Catalog = Catalog {
@@ -4138,7 +4138,7 @@ static CAT_TITLE_BLOCKS_08: Catalog = Catalog {
     pattern: None,
     ..Catalog::NONE
 };
-const DATA_TITLE_BLOCKS_09: [FieldDef; 1] = [FieldDef { row: "OF", label: "OF", kind: FieldKind::String, value: "0", prompt: "" }];
+const DATA_TITLE_BLOCKS_09: [FieldDef; 1] = [FieldDef { row: "OF", label: "OF", kind: FieldKind::String, value: "", prompt: "" }];
 static DRESS_TITLE_BLOCKS_09: Dress = Dress { data: &DATA_TITLE_BLOCKS_09, text: TextSpec::None, ..Dress::NONE };
 static MORE_TITLE_BLOCKS_09: More = More { dress: Some(&DRESS_TITLE_BLOCKS_09), hidden: false, brings: &[] };
 static CAT_TITLE_BLOCKS_09: Catalog = Catalog {
@@ -4148,7 +4148,7 @@ static CAT_TITLE_BLOCKS_09: Catalog = Catalog {
     user: &[UserRow { name: "Editing", value: UserValue::Formula("0") }],
     layers: &[],
     points: Points::Observed(0),
-    unknown: &["the US file's size and fields", "double-click and link behaviour", "what dragging a handle does"],
+    unknown: &["double-click and link behaviour", "what dragging a handle does"],
     pattern: None,
     ..Catalog::NONE
 };
@@ -4203,7 +4203,7 @@ static CAT_TITLE_BLOCKS_14: Catalog = Catalog {
     user: &[],
     layers: &[],
     points: Points::Observed(0),
-    unknown: &["the US file's size and fields", "double-click and link behaviour", "what dragging a handle does"],
+    unknown: &["double-click and link behaviour", "what dragging a handle does"],
     pattern: None,
     ..Catalog::NONE
 };
@@ -4214,7 +4214,7 @@ static CAT_TITLE_BLOCKS_15: Catalog = Catalog {
     user: &[],
     layers: &[],
     points: Points::Observed(0),
-    unknown: &["the US file's size and fields", "double-click and link behaviour", "what dragging a handle does"],
+    unknown: &["double-click and link behaviour", "what dragging a handle does"],
     pattern: None,
     ..Catalog::NONE
 };
@@ -4225,7 +4225,7 @@ static CAT_TITLE_BLOCKS_16: Catalog = Catalog {
     user: &[],
     layers: &[],
     points: Points::Observed(0),
-    unknown: &["the US file's size and fields", "double-click and link behaviour", "what dragging a handle does"],
+    unknown: &["double-click and link behaviour", "what dragging a handle does"],
     pattern: None,
     ..Catalog::NONE
 };
@@ -4236,7 +4236,7 @@ static CAT_TITLE_BLOCKS_17: Catalog = Catalog {
     user: &[],
     layers: &[],
     points: Points::Observed(0),
-    unknown: &["the US file's size and fields", "double-click and link behaviour", "what dragging a handle does"],
+    unknown: &["double-click and link behaviour", "what dragging a handle does"],
     pattern: None,
     ..Catalog::NONE
 };
@@ -4258,7 +4258,7 @@ static CAT_TITLE_BLOCKS_19: Catalog = Catalog {
     user: &[UserRow { name: "LabelLeft", value: UserValue::Formula("0") }],
     layers: &[],
     points: Points::Observed(0),
-    unknown: &["the US file's size and fields", "double-click and link behaviour", "what dragging a handle does"],
+    unknown: &["double-click and link behaviour", "what dragging a handle does"],
     pattern: None,
     ..Catalog::NONE
 };
@@ -4280,7 +4280,7 @@ static CAT_TITLE_BLOCKS_21: Catalog = Catalog {
     user: &[UserRow { name: "LabelLeft", value: UserValue::Formula("0") }],
     layers: &[],
     points: Points::Observed(0),
-    unknown: &["the US file's size and fields", "double-click and link behaviour", "what dragging a handle does"],
+    unknown: &["double-click and link behaviour", "what dragging a handle does"],
     pattern: None,
     ..Catalog::NONE
 };
@@ -4291,7 +4291,7 @@ static CAT_TITLE_BLOCKS_22: Catalog = Catalog {
     user: &[UserRow { name: "LabelLeft", value: UserValue::Formula("0") }],
     layers: &[],
     points: Points::Observed(0),
-    unknown: &["the US file's size and fields", "double-click and link behaviour", "what dragging a handle does"],
+    unknown: &["double-click and link behaviour", "what dragging a handle does"],
     pattern: None,
     ..Catalog::NONE
 };
@@ -4302,7 +4302,7 @@ static CAT_TITLE_BLOCKS_23: Catalog = Catalog {
     user: &[UserRow { name: "LabelLeft", value: UserValue::Formula("0") }],
     layers: &[],
     points: Points::Observed(0),
-    unknown: &["the US file's size and fields", "double-click and link behaviour", "what dragging a handle does"],
+    unknown: &["double-click and link behaviour", "what dragging a handle does"],
     pattern: None,
     ..Catalog::NONE
 };
@@ -4313,7 +4313,7 @@ static CAT_TITLE_BLOCKS_24: Catalog = Catalog {
     user: &[UserRow { name: "LabelLeft", value: UserValue::Formula("0") }],
     layers: &[],
     points: Points::Observed(0),
-    unknown: &["the US file's size and fields", "double-click and link behaviour", "what dragging a handle does"],
+    unknown: &["double-click and link behaviour", "what dragging a handle does"],
     pattern: None,
     ..Catalog::NONE
 };
@@ -4357,7 +4357,7 @@ static CAT_TITLE_BLOCKS_28: Catalog = Catalog {
     user: &[UserRow { name: "LabelLeft", value: UserValue::Formula("1") }],
     layers: &[],
     points: Points::Observed(0),
-    unknown: &["the US file's size and fields", "double-click and link behaviour", "what dragging a handle does"],
+    unknown: &["double-click and link behaviour", "what dragging a handle does"],
     pattern: None,
     ..Catalog::NONE
 };
@@ -4368,7 +4368,7 @@ static CAT_TITLE_BLOCKS_29: Catalog = Catalog {
     user: &[UserRow { name: "LabelLeft", value: UserValue::Formula("0") }],
     layers: &[],
     points: Points::Observed(0),
-    unknown: &["the US file's size and fields", "double-click and link behaviour", "what dragging a handle does"],
+    unknown: &["double-click and link behaviour", "what dragging a handle does"],
     pattern: None,
     ..Catalog::NONE
 };
@@ -4437,7 +4437,7 @@ const DATA_DIM_ARCHITECTURAL_01: [FieldDef; 5] = [
 static DRESS_DIM_ARCHITECTURAL_01: Dress = Dress { data: &DATA_DIM_ARCHITECTURAL_01, text: TextSpec::Fields(&super::dims::LENGTH), ..Dress::NONE };
 static MORE_DIM_ARCHITECTURAL_01: More = More { dress: Some(&DRESS_DIM_ARCHITECTURAL_01), hidden: false, brings: &[] };
 static CAT_DIM_ARCHITECTURAL_01: Catalog = Catalog {
-    sizes: Sizes::Observed { us: Some(Size { width: 1.0, height: 0.2755905511811024 }), metric: None },
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 0.25 }, metric: mm(25.4, 7.0) },
     data: &DATA_DIM_ARCHITECTURAL_01,
     actions: &[
         ActionRow::new("PrecisionUnits", "Precision & Units...").does(Behaviour::Open(Dialog::ShapeData(&["Precision", "Units", "UnitsDisplay"]))),
@@ -4447,7 +4447,7 @@ static CAT_DIM_ARCHITECTURAL_01: Catalog = Catalog {
     user: &[],
     layers: &["Dimensions"],
     points: Points::Observed(0),
-    unknown: &["the US file's size and fields", "double-click and link behaviour", "what dragging a handle does"],
+    unknown: &["double-click and link behaviour", "what dragging a handle does"],
     pattern: None,
     ..Catalog::NONE
 };
@@ -4488,28 +4488,445 @@ static CAT_DIM_ARCHITECTURAL_02: Catalog = Catalog {
     pattern: None,
     ..Catalog::NONE
 };
+const DATA_DIM_ARCHITECTURAL_04: [FieldDef; 5] = [
+    FieldDef { row: "Precision", label: "Precision", kind: FieldKind::FixedList("0;0.0;0.00;0.000;0.0000"), value: "0.00", prompt: "" },
+    FieldDef {
+        row: "Units",
+        label: "Units",
+        kind: FieldKind::FixedList(
+            "Use Drawing Page's Units;Feet-Inch (1'-0\");Feet (1.00');Inches;Feet (1.00ft);Miles;Millimeters;Centimeters;Meters;Kilometers",
+        ),
+        value: "Use Drawing Page's Units",
+        prompt: "",
+    },
+    FieldDef {
+        row: "UnitsDisplay",
+        label: "Units Display",
+        kind: FieldKind::FixedList("Don't Show Units;Show Units"),
+        value: "Don't Show Units",
+        prompt: "",
+    },
+    FieldDef {
+        row: "ExtensionLines",
+        label: "Extension Lines",
+        kind: FieldKind::FixedList("Both;End only;Begin only;Neither"),
+        value: "Both",
+        prompt: "",
+    },
+    FieldDef { row: "Angle", label: "Angle", kind: FieldKind::Number, value: "0.0000", prompt: "" },
+];
+static DRESS_DIM_ARCHITECTURAL_04: Dress = Dress { data: &DATA_DIM_ARCHITECTURAL_04, text: TextSpec::Fields(&super::dims::LENGTH), ..Dress::NONE };
+static MORE_DIM_ARCHITECTURAL_04: More = More { dress: Some(&DRESS_DIM_ARCHITECTURAL_04), hidden: false, brings: &[] };
+static CAT_DIM_ARCHITECTURAL_04: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 0.25 }, metric: mm(25.0, 7.0) },
+    data: &DATA_DIM_ARCHITECTURAL_04,
+    actions: &[
+        ActionRow::new("PrecisionUnits", "Precision & Units...").does(Behaviour::Open(Dialog::ShapeData(&["Precision", "Units", "UnitsDisplay"]))),
+        ActionRow::new("SetAsPageDefault", "Set As Page Default").does(Behaviour::Run(crate::stencil::hooks::dims::SET_PAGE_DEFAULT)),
+        ActionRow::new("RevertToPageDefault", "Revert To Page Default").does(Behaviour::Run(crate::stencil::hooks::dims::REVERT_TO_PAGE_DEFAULT)),
+        ActionRow::new("ResetTextPosition", "Reset Text Position").does(Behaviour::Run(crate::stencil::hooks::dims::RESET_TEXT_POSITION)),
+        ActionRow::new("ExtensionLines", "Extension Lines...").does(Behaviour::Open(Dialog::ShapeData(&["ExtensionLines"]))),
+    ],
+    user: &[],
+    layers: &["Dimensions"],
+    points: Points::Observed(0),
+    unknown: &["double-click and link behaviour", "what dragging a handle does"],
+    pattern: None,
+    ..Catalog::NONE
+};
+const DATA_DIM_ARCHITECTURAL_05: [FieldDef; 5] = [
+    FieldDef { row: "Precision", label: "Precision", kind: FieldKind::FixedList("0;0.0;0.00;0.000;0.0000"), value: "0.00", prompt: "" },
+    FieldDef {
+        row: "Units",
+        label: "Units",
+        kind: FieldKind::FixedList(
+            "Use Drawing Page's Units;Feet-Inch (1'-0\");Feet (1.00');Inches;Feet (1.00ft);Miles;Millimeters;Centimeters;Meters;Kilometers",
+        ),
+        value: "Use Drawing Page's Units",
+        prompt: "",
+    },
+    FieldDef {
+        row: "UnitsDisplay",
+        label: "Units Display",
+        kind: FieldKind::FixedList("Don't Show Units;Show Units"),
+        value: "Don't Show Units",
+        prompt: "",
+    },
+    FieldDef {
+        row: "ExtensionLines",
+        label: "Extension Lines",
+        kind: FieldKind::FixedList("Both;End only;Begin only;Neither"),
+        value: "Both",
+        prompt: "",
+    },
+    FieldDef { row: "Angle", label: "Angle", kind: FieldKind::Number, value: "90.0000", prompt: "" },
+];
+static DRESS_DIM_ARCHITECTURAL_05: Dress = Dress { data: &DATA_DIM_ARCHITECTURAL_05, text: TextSpec::Fields(&super::dims::LENGTH), ..Dress::NONE };
+static MORE_DIM_ARCHITECTURAL_05: More = More { dress: Some(&DRESS_DIM_ARCHITECTURAL_05), hidden: false, brings: &[] };
+static CAT_DIM_ARCHITECTURAL_05: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 0.0 }, metric: mm(25.0, 0.0) },
+    data: &DATA_DIM_ARCHITECTURAL_05,
+    actions: &[
+        ActionRow::new("PrecisionUnits", "Precision & Units...").does(Behaviour::Open(Dialog::ShapeData(&["Precision", "Units", "UnitsDisplay"]))),
+        ActionRow::new("SetAsPageDefault", "Set As Page Default").does(Behaviour::Run(crate::stencil::hooks::dims::SET_PAGE_DEFAULT)),
+        ActionRow::new("RevertToPageDefault", "Revert To Page Default").does(Behaviour::Run(crate::stencil::hooks::dims::REVERT_TO_PAGE_DEFAULT)),
+        ActionRow::new("ResetTextPosition", "Reset Text Position").does(Behaviour::Run(crate::stencil::hooks::dims::RESET_TEXT_POSITION)),
+        ActionRow::new("ExtensionLines", "Extension Lines...").does(Behaviour::Open(Dialog::ShapeData(&["ExtensionLines"]))),
+    ],
+    user: &[],
+    layers: &["Dimensions"],
+    points: Points::Observed(0),
+    unknown: &["double-click and link behaviour", "what dragging a handle does"],
+    pattern: None,
+    ..Catalog::NONE
+};
+const DATA_DIM_ARCHITECTURAL_06: [FieldDef; 5] = [
+    FieldDef { row: "Precision", label: "Precision", kind: FieldKind::FixedList("0;0.0;0.00;0.000;0.0000"), value: "0.00", prompt: "" },
+    FieldDef {
+        row: "Units",
+        label: "Units",
+        kind: FieldKind::FixedList(
+            "Use Drawing Page's Units;Feet-Inch (1'-0\");Feet (1.00');Inches;Feet (1.00ft);Miles;Millimeters;Centimeters;Meters;Kilometers",
+        ),
+        value: "Use Drawing Page's Units",
+        prompt: "",
+    },
+    FieldDef {
+        row: "UnitsDisplay",
+        label: "Units Display",
+        kind: FieldKind::FixedList("Don't Show Units;Show Units"),
+        value: "Don't Show Units",
+        prompt: "",
+    },
+    FieldDef {
+        row: "ExtensionLines",
+        label: "Extension Lines",
+        kind: FieldKind::FixedList("Both;End only;Begin only;Neither"),
+        value: "Both",
+        prompt: "",
+    },
+    FieldDef { row: "Angle", label: "Angle", kind: FieldKind::Number, value: "90.0000", prompt: "" },
+];
+static DRESS_DIM_ARCHITECTURAL_06: Dress = Dress { data: &DATA_DIM_ARCHITECTURAL_06, text: TextSpec::Fields(&super::dims::LENGTH), ..Dress::NONE };
+static MORE_DIM_ARCHITECTURAL_06: More = More { dress: Some(&DRESS_DIM_ARCHITECTURAL_06), hidden: false, brings: &[] };
+static CAT_DIM_ARCHITECTURAL_06: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 0.0 }, metric: mm(25.0, 0.0) },
+    data: &DATA_DIM_ARCHITECTURAL_06,
+    actions: &[
+        ActionRow::new("PrecisionUnits", "Precision & Units...").does(Behaviour::Open(Dialog::ShapeData(&["Precision", "Units", "UnitsDisplay"]))),
+        ActionRow::new("SetAsPageDefault", "Set As Page Default").does(Behaviour::Run(crate::stencil::hooks::dims::SET_PAGE_DEFAULT)),
+        ActionRow::new("RevertToPageDefault", "Revert To Page Default").does(Behaviour::Run(crate::stencil::hooks::dims::REVERT_TO_PAGE_DEFAULT)),
+    ],
+    user: &[],
+    layers: &["Dimensions"],
+    points: Points::Observed(0),
+    unknown: &["double-click and link behaviour", "what dragging a handle does"],
+    pattern: None,
+    ..Catalog::NONE
+};
+const DATA_DIM_ARCHITECTURAL_07: [FieldDef; 4] = [
+    FieldDef { row: "Precision", label: "Precision", kind: FieldKind::FixedList("0;0.0;0.00;0.000;0.0000"), value: "0.00", prompt: "" },
+    FieldDef {
+        row: "Units",
+        label: "Units",
+        kind: FieldKind::FixedList(
+            "Use Drawing Page's Units;Feet-Inch (1'-0\");Feet (1.00');Inches;Feet (1.00ft);Miles;Millimeters;Centimeters;Meters;Kilometers",
+        ),
+        value: "Use Drawing Page's Units",
+        prompt: "",
+    },
+    FieldDef {
+        row: "UnitsDisplay",
+        label: "Units Display",
+        kind: FieldKind::FixedList("Don't Show Units;Show Units"),
+        value: "Don't Show Units",
+        prompt: "",
+    },
+    FieldDef {
+        row: "ExtensionLines",
+        label: "Extension Lines",
+        kind: FieldKind::FixedList("Both;End only;Begin only;Neither"),
+        value: "Both",
+        prompt: "",
+    },
+];
+static DRESS_DIM_ARCHITECTURAL_07: Dress = Dress { data: &DATA_DIM_ARCHITECTURAL_07, text: TextSpec::Fields(&super::dims::LENGTH), ..Dress::NONE };
+static MORE_DIM_ARCHITECTURAL_07: More = More { dress: Some(&DRESS_DIM_ARCHITECTURAL_07), hidden: false, brings: &[] };
+static CAT_DIM_ARCHITECTURAL_07: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 0.0 }, metric: mm(25.0, 0.0) },
+    data: &DATA_DIM_ARCHITECTURAL_07,
+    actions: &[
+        ActionRow::new("PrecisionUnits", "Precision & Units...").does(Behaviour::Open(Dialog::ShapeData(&["Precision", "Units", "UnitsDisplay"]))),
+        ActionRow::new("SetAsPageDefault", "Set As Page Default").does(Behaviour::Run(crate::stencil::hooks::dims::SET_PAGE_DEFAULT)),
+        ActionRow::new("RevertToPageDefault", "Revert To Page Default").does(Behaviour::Run(crate::stencil::hooks::dims::REVERT_TO_PAGE_DEFAULT)),
+        ActionRow::new("ResetTextPosition", "Reset Text Position").does(Behaviour::Run(crate::stencil::hooks::dims::RESET_TEXT_POSITION)),
+        ActionRow::new("ExtensionLines", "Extension Lines...").does(Behaviour::Open(Dialog::ShapeData(&["ExtensionLines"]))),
+    ],
+    user: &[],
+    layers: &["Dimensions"],
+    points: Points::Observed(0),
+    unknown: &["double-click and link behaviour", "what dragging a handle does"],
+    pattern: None,
+    ..Catalog::NONE
+};
+const DATA_DIM_ARCHITECTURAL_08: [FieldDef; 4] = [
+    FieldDef { row: "Precision", label: "Precision", kind: FieldKind::FixedList("0;0.0;0.00;0.000;0.0000"), value: "0.00", prompt: "" },
+    FieldDef {
+        row: "Units",
+        label: "Units",
+        kind: FieldKind::FixedList(
+            "Use Drawing Page's Units;Feet-Inch (1'-0\");Feet (1.00');Inches;Feet (1.00ft);Miles;Millimeters;Centimeters;Meters;Kilometers",
+        ),
+        value: "Use Drawing Page's Units",
+        prompt: "",
+    },
+    FieldDef {
+        row: "UnitsDisplay",
+        label: "Units Display",
+        kind: FieldKind::FixedList("Don't Show Units;Show Units"),
+        value: "Don't Show Units",
+        prompt: "",
+    },
+    FieldDef {
+        row: "ExtensionLines",
+        label: "Extension Lines",
+        kind: FieldKind::FixedList("Both;End only;Begin only;Neither"),
+        value: "Both",
+        prompt: "",
+    },
+];
+static DRESS_DIM_ARCHITECTURAL_08: Dress = Dress { data: &DATA_DIM_ARCHITECTURAL_08, text: TextSpec::Fields(&super::dims::LENGTH), ..Dress::NONE };
+static MORE_DIM_ARCHITECTURAL_08: More = More { dress: Some(&DRESS_DIM_ARCHITECTURAL_08), hidden: false, brings: &[] };
+static CAT_DIM_ARCHITECTURAL_08: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 0.5, height: 0.0 }, metric: mm(15.0, 0.0) },
+    data: &DATA_DIM_ARCHITECTURAL_08,
+    actions: &[
+        ActionRow::new("PrecisionUnits", "Precision & Units...").does(Behaviour::Open(Dialog::ShapeData(&["Precision", "Units", "UnitsDisplay"]))),
+        ActionRow::new("SetAsPageDefault", "Set As Page Default").does(Behaviour::Run(crate::stencil::hooks::dims::SET_PAGE_DEFAULT)),
+        ActionRow::new("RevertToPageDefault", "Revert To Page Default").does(Behaviour::Run(crate::stencil::hooks::dims::REVERT_TO_PAGE_DEFAULT)),
+        ActionRow::new("ResetTextPosition", "Reset Text Position").does(Behaviour::Run(crate::stencil::hooks::dims::RESET_TEXT_POSITION)),
+        ActionRow::new("ExtensionLines", "Extension Lines...").does(Behaviour::Open(Dialog::ShapeData(&["ExtensionLines"]))),
+    ],
+    user: &[],
+    layers: &["Dimensions"],
+    points: Points::Observed(0),
+    unknown: &["double-click and link behaviour", "what dragging a handle does"],
+    pattern: None,
+    ..Catalog::NONE
+};
+const DATA_DIM_ARCHITECTURAL_09: [FieldDef; 5] = [
+    FieldDef { row: "Precision", label: "Precision", kind: FieldKind::FixedList("0;0.0;0.00;0.000;0.0000"), value: "0.00", prompt: "" },
+    FieldDef {
+        row: "Units",
+        label: "Units",
+        kind: FieldKind::FixedList(
+            "Use Drawing Page's Units;Feet-Inch (1'-0\");Feet (1.00');Inches;Feet (1.00ft);Miles;Millimeters;Centimeters;Meters;Kilometers",
+        ),
+        value: "Use Drawing Page's Units",
+        prompt: "",
+    },
+    FieldDef {
+        row: "UnitsDisplay",
+        label: "Units Display",
+        kind: FieldKind::FixedList("Don't Show Units;Show Units"),
+        value: "Don't Show Units",
+        prompt: "",
+    },
+    FieldDef {
+        row: "ExtensionLines",
+        label: "Extension Lines",
+        kind: FieldKind::FixedList("Both;End only;Begin only;Neither"),
+        value: "Both",
+        prompt: "",
+    },
+    FieldDef { row: "Angle", label: "Angle", kind: FieldKind::Number, value: "90.0000", prompt: "" },
+];
+static DRESS_DIM_ARCHITECTURAL_09: Dress = Dress { data: &DATA_DIM_ARCHITECTURAL_09, text: TextSpec::Fields(&super::dims::LENGTH), ..Dress::NONE };
+static MORE_DIM_ARCHITECTURAL_09: More = More { dress: Some(&DRESS_DIM_ARCHITECTURAL_09), hidden: false, brings: &[] };
+static CAT_DIM_ARCHITECTURAL_09: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 0.5, height: 0.0 }, metric: mm(10.0, 0.0) },
+    data: &DATA_DIM_ARCHITECTURAL_09,
+    actions: &[
+        ActionRow::new("PrecisionUnits", "Precision & Units...").does(Behaviour::Open(Dialog::ShapeData(&["Precision", "Units", "UnitsDisplay"]))),
+        ActionRow::new("SetAsPageDefault", "Set As Page Default").does(Behaviour::Run(crate::stencil::hooks::dims::SET_PAGE_DEFAULT)),
+        ActionRow::new("RevertToPageDefault", "Revert To Page Default").does(Behaviour::Run(crate::stencil::hooks::dims::REVERT_TO_PAGE_DEFAULT)),
+        ActionRow::new("ResetTextPosition", "Reset Text Position").does(Behaviour::Run(crate::stencil::hooks::dims::RESET_TEXT_POSITION)),
+        ActionRow::new("ExtensionLines", "Extension Lines...").does(Behaviour::Open(Dialog::ShapeData(&["ExtensionLines"]))),
+    ],
+    user: &[],
+    layers: &["Dimensions"],
+    points: Points::Observed(0),
+    unknown: &["double-click and link behaviour", "what dragging a handle does"],
+    pattern: None,
+    ..Catalog::NONE
+};
+const DATA_DIM_ARCHITECTURAL_10: [FieldDef; 4] = [
+    FieldDef { row: "Precision", label: "Precision", kind: FieldKind::FixedList("0;0.0;0.00;0.000;0.0000"), value: "0.00", prompt: "" },
+    FieldDef {
+        row: "Units",
+        label: "Units",
+        kind: FieldKind::FixedList(
+            "Use Drawing Page's Units;Feet-Inch (1'-0\");Feet (1.00');Inches;Feet (1.00ft);Miles;Millimeters;Centimeters;Meters;Kilometers",
+        ),
+        value: "Use Drawing Page's Units",
+        prompt: "",
+    },
+    FieldDef {
+        row: "UnitsDisplay",
+        label: "Units Display",
+        kind: FieldKind::FixedList("Don't Show Units;Show Units"),
+        value: "Don't Show Units",
+        prompt: "",
+    },
+    FieldDef {
+        row: "ExtensionLines",
+        label: "Extension Lines",
+        kind: FieldKind::FixedList("Both;End only;Begin only;Neither"),
+        value: "Both",
+        prompt: "",
+    },
+];
+static DRESS_DIM_ARCHITECTURAL_10: Dress = Dress { data: &DATA_DIM_ARCHITECTURAL_10, text: TextSpec::Fields(&super::dims::LENGTH), ..Dress::NONE };
+static MORE_DIM_ARCHITECTURAL_10: More = More { dress: Some(&DRESS_DIM_ARCHITECTURAL_10), hidden: false, brings: &[] };
+static CAT_DIM_ARCHITECTURAL_10: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 0.5, height: 0.0 }, metric: mm(10.0, 0.0) },
+    data: &DATA_DIM_ARCHITECTURAL_10,
+    actions: &[
+        ActionRow::new("PrecisionUnits", "Precision & Units...").does(Behaviour::Open(Dialog::ShapeData(&["Precision", "Units", "UnitsDisplay"]))),
+        ActionRow::new("SetAsPageDefault", "Set As Page Default").does(Behaviour::Run(crate::stencil::hooks::dims::SET_PAGE_DEFAULT)),
+        ActionRow::new("RevertToPageDefault", "Revert To Page Default").does(Behaviour::Run(crate::stencil::hooks::dims::REVERT_TO_PAGE_DEFAULT)),
+        ActionRow::new("ResetTextPosition", "Reset Text Position").does(Behaviour::Run(crate::stencil::hooks::dims::RESET_TEXT_POSITION)),
+        ActionRow::new("ExtensionLines", "Extension Lines...").does(Behaviour::Open(Dialog::ShapeData(&["ExtensionLines"]))),
+    ],
+    user: &[],
+    layers: &["Dimensions"],
+    points: Points::Observed(0),
+    unknown: &["double-click and link behaviour", "what dragging a handle does"],
+    pattern: None,
+    ..Catalog::NONE
+};
+const DATA_DIM_ARCHITECTURAL_11: [FieldDef; 4] = [
+    FieldDef { row: "Precision", label: "Precision", kind: FieldKind::FixedList("0;0.0;0.00;0.000;0.0000"), value: "0.00", prompt: "" },
+    FieldDef {
+        row: "Units",
+        label: "Units",
+        kind: FieldKind::FixedList(
+            "Use Drawing Page's Units;Feet-Inch (1'-0\");Feet (1.00');Inches;Feet (1.00ft);Miles;Millimeters;Centimeters;Meters;Kilometers",
+        ),
+        value: "Use Drawing Page's Units",
+        prompt: "",
+    },
+    FieldDef {
+        row: "UnitsDisplay",
+        label: "Units Display",
+        kind: FieldKind::FixedList("Don't Show Units;Show Units"),
+        value: "Don't Show Units",
+        prompt: "",
+    },
+    FieldDef {
+        row: "ExtensionLines",
+        label: "Extension Lines",
+        kind: FieldKind::FixedList("Both;End only;Begin only;Neither"),
+        value: "Both",
+        prompt: "",
+    },
+];
+static DRESS_DIM_ARCHITECTURAL_11: Dress = Dress { data: &DATA_DIM_ARCHITECTURAL_11, text: TextSpec::Fields(&super::dims::LENGTH), ..Dress::NONE };
+static MORE_DIM_ARCHITECTURAL_11: More = More { dress: Some(&DRESS_DIM_ARCHITECTURAL_11), hidden: false, brings: &[] };
+static CAT_DIM_ARCHITECTURAL_11: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 0.25, height: 0.0 }, metric: mm(5.0, 0.0) },
+    data: &DATA_DIM_ARCHITECTURAL_11,
+    actions: &[
+        ActionRow::new("PrecisionUnits", "Precision & Units...").does(Behaviour::Open(Dialog::ShapeData(&["Precision", "Units", "UnitsDisplay"]))),
+        ActionRow::new("SetAsPageDefault", "Set As Page Default").does(Behaviour::Run(crate::stencil::hooks::dims::SET_PAGE_DEFAULT)),
+        ActionRow::new("RevertToPageDefault", "Revert To Page Default").does(Behaviour::Run(crate::stencil::hooks::dims::REVERT_TO_PAGE_DEFAULT)),
+        ActionRow::new("ResetTextPosition", "Reset Text Position").does(Behaviour::Run(crate::stencil::hooks::dims::RESET_TEXT_POSITION)),
+        ActionRow::new("ExtensionLines", "Extension Lines...").does(Behaviour::Open(Dialog::ShapeData(&["ExtensionLines"]))),
+    ],
+    user: &[],
+    layers: &["Dimensions"],
+    points: Points::Observed(0),
+    unknown: &["double-click and link behaviour", "what dragging a handle does"],
+    pattern: None,
+    ..Catalog::NONE
+};
+const DATA_DIM_ARCHITECTURAL_12: [FieldDef; 5] = [
+    FieldDef { row: "Precision", label: "Precision", kind: FieldKind::FixedList("0;0.0;0.00;0.000;0.0000"), value: "0.00", prompt: "" },
+    FieldDef {
+        row: "Units",
+        label: "Units",
+        kind: FieldKind::FixedList(
+            "Use Drawing Page's Units;Feet-Inch (1'-0\");Feet (1.00');Inches;Feet (1.00ft);Miles;Millimeters;Centimeters;Meters;Kilometers",
+        ),
+        value: "Use Drawing Page's Units",
+        prompt: "",
+    },
+    FieldDef {
+        row: "UnitsDisplay",
+        label: "Units Display",
+        kind: FieldKind::FixedList("Don't Show Units;Show Units"),
+        value: "Don't Show Units",
+        prompt: "",
+    },
+    FieldDef {
+        row: "ExtensionLines",
+        label: "Extension Lines",
+        kind: FieldKind::FixedList("Both;End only;Begin only;Neither"),
+        value: "Both",
+        prompt: "",
+    },
+    FieldDef { row: "Angle", label: "Angle", kind: FieldKind::Number, value: "0.0000", prompt: "" },
+];
+static DRESS_DIM_ARCHITECTURAL_12: Dress = Dress { data: &DATA_DIM_ARCHITECTURAL_12, text: TextSpec::Fields(&super::dims::LENGTH), ..Dress::NONE };
+static MORE_DIM_ARCHITECTURAL_12: More = More { dress: Some(&DRESS_DIM_ARCHITECTURAL_12), hidden: false, brings: &[] };
+static CAT_DIM_ARCHITECTURAL_12: Catalog = Catalog {
+    sizes: Sizes::Variants { us: Size { width: 0.5, height: 0.25 }, metric: mm(10.0, 7.0) },
+    data: &DATA_DIM_ARCHITECTURAL_12,
+    actions: &[
+        ActionRow::new("PrecisionUnits", "Precision & Units...").does(Behaviour::Open(Dialog::ShapeData(&["Precision", "Units", "UnitsDisplay"]))),
+        ActionRow::new("SetAsPageDefault", "Set As Page Default").does(Behaviour::Run(crate::stencil::hooks::dims::SET_PAGE_DEFAULT)),
+        ActionRow::new("RevertToPageDefault", "Revert To Page Default").does(Behaviour::Run(crate::stencil::hooks::dims::REVERT_TO_PAGE_DEFAULT)),
+        ActionRow::new("ResetTextPosition", "Reset Text Position").does(Behaviour::Run(crate::stencil::hooks::dims::RESET_TEXT_POSITION)),
+        ActionRow::new("ExtensionLines", "Extension Lines...").does(Behaviour::Open(Dialog::ShapeData(&["ExtensionLines"]))),
+    ],
+    user: &[],
+    layers: &["Dimensions"],
+    points: Points::Observed(0),
+    unknown: &["double-click and link behaviour", "what dragging a handle does"],
+    pattern: None,
+    ..Catalog::NONE
+};
 
 /// The masters `dimensioning-architectural` defines itself; it lists the others of Dimensioning - Engineering ([`DIM_ARCHITECTURAL_MEMBERS`]).
 #[rustfmt::skip]
-pub(super) static DIM_ARCHITECTURAL: [MasterSpec; 2] = [
+pub(super) static DIM_ARCHITECTURAL: [MasterSpec; 11] = [
     MasterSpec { id: "dimensioning-architectural.horizontal-baseline", name: names::in_table(&NAMES, "dimensioning-architectural.horizontal-baseline"), width: 1.0, height: 0.2755905511811024, identity: (730, 1), outline: LINE, points: &[], more: &MORE_DIM_ARCHITECTURAL_01 },
     MasterSpec { id: "dimensioning-architectural.room-measure", name: names::in_table(&NAMES, "dimensioning-architectural.room-measure"), width: 1.968503937007874, height: 1.968503937007874, identity: (730, 2), outline: FIGURE, points: &[], more: &MORE_DIM_ARCHITECTURAL_02 },
+    MasterSpec { id: "dimensioning-architectural.horizontal", name: names::in_table(&NAMES, "dimensioning-architectural.horizontal"), width: 0.984251968503937, height: 0.2755905511811024, identity: (730, 4), outline: LINE, points: &[], more: &MORE_DIM_ARCHITECTURAL_04 },
+    MasterSpec { id: "dimensioning-architectural.vertical", name: names::in_table(&NAMES, "dimensioning-architectural.vertical"), width: 0.984251968503937, height: 0.0, identity: (730, 5), outline: LINE, points: &[], more: &MORE_DIM_ARCHITECTURAL_05 },
+    MasterSpec { id: "dimensioning-architectural.vertical-baseline", name: names::in_table(&NAMES, "dimensioning-architectural.vertical-baseline"), width: 0.984251968503937, height: 0.0, identity: (730, 6), outline: LINE, points: &[], more: &MORE_DIM_ARCHITECTURAL_06 },
+    MasterSpec { id: "dimensioning-architectural.aligned-even", name: names::in_table(&NAMES, "dimensioning-architectural.aligned-even"), width: 0.984251968503937, height: 0.0, identity: (730, 7), outline: LINE, points: &[], more: &MORE_DIM_ARCHITECTURAL_07 },
+    MasterSpec { id: "dimensioning-architectural.aligned-uneven", name: names::in_table(&NAMES, "dimensioning-architectural.aligned-uneven"), width: 0.5905511811023623, height: 0.0, identity: (730, 8), outline: LINE, points: &[], more: &MORE_DIM_ARCHITECTURAL_08 },
+    MasterSpec { id: "dimensioning-architectural.vertical-outside", name: names::in_table(&NAMES, "dimensioning-architectural.vertical-outside"), width: 0.3937007874015748, height: 0.0, identity: (730, 9), outline: LINE, points: &[], more: &MORE_DIM_ARCHITECTURAL_09 },
+    MasterSpec { id: "dimensioning-architectural.aligned-out-even", name: names::in_table(&NAMES, "dimensioning-architectural.aligned-out-even"), width: 0.3937007874015748, height: 0.0, identity: (730, 10), outline: LINE, points: &[], more: &MORE_DIM_ARCHITECTURAL_10 },
+    MasterSpec { id: "dimensioning-architectural.aligned-out-uneven", name: names::in_table(&NAMES, "dimensioning-architectural.aligned-out-uneven"), width: 0.1968503937007874, height: 0.0, identity: (730, 11), outline: LINE, points: &[], more: &MORE_DIM_ARCHITECTURAL_11 },
+    MasterSpec { id: "dimensioning-architectural.horizontal-outside", name: names::in_table(&NAMES, "dimensioning-architectural.horizontal-outside"), width: 0.3937007874015748, height: 0.2755905511811024, identity: (730, 12), outline: LINE, points: &[], more: &MORE_DIM_ARCHITECTURAL_12 },
 ];
 
-/// The listing of `dimensioning-architectural`: the 26 masters in the order the reference's US file lists them (the same order as the engineering stencil's file), its own two and the
+/// The listing of `dimensioning-architectural`: the 26 masters in the order the reference's US file lists them (the same order as the engineering stencil's file), its own and the
 /// definitions it shares with Dimensioning - Engineering.
 #[rustfmt::skip]
 pub(super) static DIM_ARCHITECTURAL_MEMBERS: [Member; 26] = [
     Member::of("dimensioning-architectural.horizontal-baseline"),
-    Member::of("dimensioning-engineering.vertical-baseline"),
-    Member::of("dimensioning-engineering.horizontal-outside"),
-    Member::of("dimensioning-engineering.horizontal"),
-    Member::of("dimensioning-engineering.vertical-outside"),
-    Member::of("dimensioning-engineering.vertical"),
-    Member::of("dimensioning-engineering.aligned-out-even"),
-    Member::of("dimensioning-engineering.aligned-out-uneven"),
-    Member::of("dimensioning-engineering.aligned-even"),
-    Member::of("dimensioning-engineering.aligned-uneven"),
+    Member::of("dimensioning-architectural.vertical-baseline"),
+    Member::of("dimensioning-architectural.horizontal-outside"),
+    Member::of("dimensioning-architectural.horizontal"),
+    Member::of("dimensioning-architectural.vertical-outside"),
+    Member::of("dimensioning-architectural.vertical"),
+    Member::of("dimensioning-architectural.aligned-out-even"),
+    Member::of("dimensioning-architectural.aligned-out-uneven"),
+    Member::of("dimensioning-architectural.aligned-even"),
+    Member::of("dimensioning-architectural.aligned-uneven"),
     Member::of("dimensioning-engineering.arc-radius"),
     Member::of("dimensioning-engineering.radius-outside"),
     Member::of("dimensioning-engineering.radius"),
@@ -4530,7 +4947,7 @@ pub(super) static DIM_ARCHITECTURAL_MEMBERS: [Member; 26] = [
 
 /// What the catalogue holds of each master, by identity.
 #[rustfmt::skip]
-pub(super) static CATALOG: [((u16, u16), &Catalog); 282] = [
+pub(super) static CATALOG: [((u16, u16), &Catalog); 291] = [
     ((720, 1), &CAT_ANNOTATIONS_01),
     ((720, 2), &CAT_ANNOTATIONS_02),
     ((720, 3), &CAT_ANNOTATIONS_03),
@@ -4813,11 +5230,20 @@ pub(super) static CATALOG: [((u16, u16), &Catalog); 282] = [
     ((729, 29), &CAT_TITLE_BLOCKS_29),
     ((730, 1), &CAT_DIM_ARCHITECTURAL_01),
     ((730, 2), &CAT_DIM_ARCHITECTURAL_02),
+    ((730, 4), &CAT_DIM_ARCHITECTURAL_04),
+    ((730, 5), &CAT_DIM_ARCHITECTURAL_05),
+    ((730, 6), &CAT_DIM_ARCHITECTURAL_06),
+    ((730, 7), &CAT_DIM_ARCHITECTURAL_07),
+    ((730, 8), &CAT_DIM_ARCHITECTURAL_08),
+    ((730, 9), &CAT_DIM_ARCHITECTURAL_09),
+    ((730, 10), &CAT_DIM_ARCHITECTURAL_10),
+    ((730, 11), &CAT_DIM_ARCHITECTURAL_11),
+    ((730, 12), &CAT_DIM_ARCHITECTURAL_12),
 ];
 
 /// The name a person reads of each master.
 #[rustfmt::skip]
-pub(super) static NAMES: [(&str, &str); 282] = [
+pub(super) static NAMES: [(&str, &str); 291] = [
     ("annotations.callout-curved", "Callout - curved"),
     ("annotations.callout-bent", "Callout - bent"),
     ("annotations.callout-straight", "Callout - straight"),
@@ -5100,11 +5526,20 @@ pub(super) static NAMES: [(&str, &str); 282] = [
     ("title-blocks.block-top-label", "Block - top label"),
     ("dimensioning-architectural.horizontal-baseline", "Horizontal baseline"),
     ("dimensioning-architectural.room-measure", "Room measure"),
+    ("dimensioning-architectural.horizontal", "Horizontal"),
+    ("dimensioning-architectural.vertical", "Vertical"),
+    ("dimensioning-architectural.vertical-baseline", "Vertical baseline"),
+    ("dimensioning-architectural.aligned-even", "Aligned even"),
+    ("dimensioning-architectural.aligned-uneven", "Aligned uneven"),
+    ("dimensioning-architectural.vertical-outside", "Vertical outside"),
+    ("dimensioning-architectural.aligned-out-even", "Aligned out even"),
+    ("dimensioning-architectural.aligned-out-uneven", "Aligned out uneven"),
+    ("dimensioning-architectural.horizontal-outside", "Horizontal outside"),
 ];
 
 /// The search words DiaCraft adds to each master (field M1).
 #[rustfmt::skip]
-pub(super) static WORDS: [(&str, &str); 282] = [
+pub(super) static WORDS: [(&str, &str); 291] = [
     ("annotations.callout-curved", "callout, leader, note, curved"),
     ("annotations.callout-bent", "callout, leader, note, elbow"),
     ("annotations.callout-straight", "callout, leader, note"),
@@ -5387,6 +5822,15 @@ pub(super) static WORDS: [(&str, &str); 282] = [
     ("title-blocks.block-top-label", "field, label"),
     ("dimensioning-architectural.horizontal-baseline", "baseline, dimension, horizontal, stacked"),
     ("dimensioning-architectural.room-measure", "room, area, size, measure"),
+    ("dimensioning-architectural.horizontal", "dimension, horizontal, length, width"),
+    ("dimensioning-architectural.vertical", "dimension, vertical, height"),
+    ("dimensioning-architectural.vertical-baseline", "baseline, dimension, vertical"),
+    ("dimensioning-architectural.aligned-even", "dimension, aligned, slanted, true length"),
+    ("dimensioning-architectural.aligned-uneven", "dimension, aligned"),
+    ("dimensioning-architectural.vertical-outside", "dimension, vertical, outside"),
+    ("dimensioning-architectural.aligned-out-even", "dimension, aligned, slanted, outside"),
+    ("dimensioning-architectural.aligned-out-uneven", "dimension, aligned, outside"),
+    ("dimensioning-architectural.horizontal-outside", "dimension, horizontal, outside, short"),
 ];
 
 /// The reference's universal names that differ from DiaCraft's (the order tables): import keys and search words, never shown.
@@ -5460,4 +5904,4 @@ pub(super) const SYMBOLS_QUICK: Option<&[&str]> =
 pub(super) const TITLE_BLOCKS_QUICK: Option<&[&str]> = None;
 /// The Quick Shapes of `dimensioning-architectural`: the first two of its file's order, as the engineering file shows them above its divider (S-R1 of that spec).
 pub(super) const DIM_ENGINEERING_QUICK_ARCHITECTURAL: Option<&[&str]> =
-    Some(&["dimensioning-architectural.horizontal-baseline", "dimensioning-engineering.vertical-baseline"]);
+    Some(&["dimensioning-architectural.horizontal-baseline", "dimensioning-architectural.vertical-baseline"]);

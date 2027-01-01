@@ -1,10 +1,16 @@
 //! The word keys of `text.format`, checked one group at a time.
 
+use diacraft_units::Unit;
 use serde_json::Value;
 
+use super::validate::{both_or_one, units_beside};
+use crate::Session;
 use crate::cmd::optional_text;
+use crate::cmd::params::unit_given;
+use crate::draw::units_of_page;
 use crate::error::{Result, bad, shown};
-use crate::formatting::{Align, BulletSize, Case, Direction, Indent, LineSpacing, Position, VAlign};
+use crate::formatting::{Align, BulletSize, Case, Direction, Indent, LineSpacing, Position, TextLength, TextUnits, VAlign};
+use crate::lengths::written_unit;
 
 /// Reads the `align` key.
 pub(super) fn align_of(p: &Value, cmd: &str) -> Result<Option<Align>> {
@@ -86,7 +92,20 @@ pub(super) fn language_of(p: &Value, cmd: &str) -> Result<Option<String>> {
 
 /// Reads the line spacing and bullet size key pairs.
 pub(super) fn spacing_of(p: &Value, cmd: &str) -> Result<(Option<LineSpacing>, Option<BulletSize>)> {
-    let line = super::both_or_one(p, ("line_spacing", "line_height"), LineSpacing::Percent, LineSpacing::Points, cmd)?;
-    let bullet_size = super::both_or_one(p, ("bullet_size", "bullet_points"), BulletSize::Percent, BulletSize::Points, cmd)?;
+    let line = both_or_one(p, ("line_spacing", "line_height"), LineSpacing::Percent, LineSpacing::Points, cmd)?;
+    let bullet_size = both_or_one(p, ("bullet_size", "bullet_points"), BulletSize::Percent, BulletSize::Points, cmd)?;
     Ok((line, bullet_size))
+}
+
+/// Reads the `unit` key of `text.format`: the units that lengths given in the same call are to show in, by the keys of those lengths, as their cells hold them on the page `page`.
+pub(super) fn units_of(s: &Session, p: &Value, page: u32, cmd: &str) -> Result<TextUnits> {
+    let Some(units) = units_beside(p, cmd)? else { return Ok(TextUnits::new()) };
+    let on_paper = s.document().map_or(Unit::Inch, |doc| units_of_page(doc, page));
+    let mut read = TextUnits::new();
+    for length in TextLength::ALL {
+        if let Some(unit) = unit_given(units.get(length.key()), cmd)? {
+            read.insert(length, written_unit(unit, if length.is_in_points() { Unit::Point } else { on_paper }));
+        }
+    }
+    Ok(read)
 }

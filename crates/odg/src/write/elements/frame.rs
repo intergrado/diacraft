@@ -7,6 +7,9 @@
 //! are `svg:x1` to `svg:y2` from the ends on the page, with `draw:transform` taken out. Every length keeps the unit its attribute was written
 //! in, and one the element lacks takes the page's. Every write is counted ([`WriteWork::attributes_written`]) and charged before it is made.
 
+mod line_route;
+mod made_connector;
+
 use super::geometry::plain_form::circle_form;
 use super::own::Pose;
 use super::transform::{flips_the_frame, has_more_than_a_turn, has_more_than_a_turn_and_mirrors, parse_terms, placing, translated};
@@ -26,10 +29,6 @@ use diacraft_doc::Sheet;
 /// The words of the refusal of an outline that is not of the kind of element the file holds a segment as.
 pub(crate) const WORDS_POLY_KIND: &str = "a one-dimensional shape the file holds as a polyline or a path whose outline now needs the other (a curve where the file has a polyline, none where it has a path): a save does not change the element";
 
-/// The words of the refusal of a line the model glued to a shape: ODF's `draw:line` has no attribute to name a shape in.
-pub(crate) const WORDS_GLUED_LINE: &str =
-    "a line glued to a shape (only a connector of an .odg can be: a draw:line has no attribute to say what it is glued to)";
-
 /// What a frame written whole does with a term of the element's `draw:transform` that flips it (the reader's `FlipY`; the bullet on flips).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum TransformFlip {
@@ -37,6 +36,8 @@ pub(crate) enum TransformFlip {
     Refused,
     /// The shape's flips are said elsewhere (the mirrors of its geometry, a picture's `style:mirror`): the term goes.
     SaidElsewhere,
+    /// The outline is written anew from the rows, which hold the shear, and says the flips too: every term but the turn and the place goes, and nothing is lost.
+    InOutline,
     /// The element says no flips of its own: the list is written flipped as the page shows the shape now (`flips`, x and y), `turn` being the turn of its frame without them.
     Held { flips: (bool, bool), turn: f64 },
     /// The shape's flips are DiaCraft's data (item 6): the term is the file's own and stays, beside the turn of the frame without the data's flips.
@@ -71,8 +72,13 @@ pub(crate) struct Editor<'a, 'w> {
     /// What DiaCraft's extension was written to carry of each shape an edit gave a tier 2, by the shape's element ordinal before the save: the check of
     /// the bytes made reads the file back and compares each, as it does the new shapes' (`check_tier2`).
     pub tier2_edited: Vec<(u32, std::sync::Arc<crate::ext::payload::Tier2>)>,
+    /// The connectors of the page being written, by their element ordinal before the save, whose route was written before the ends that the save glues had their names: the skew of each is
+    /// written with the names ([`Editor::set_line_skew`]).
+    pub skew_waits: std::collections::BTreeSet<u32>,
     /// The largest number in an id of the form `id` and digits that the part holds: a new id is one more.
     pub max_id: u64,
+    /// The pages of the part whose order the save changes and on which shapes share an id.
+    pub(in crate::write) shared_ids: crate::write::changes::plan::shared_ids::SharedIds,
     /// The part declares ODF 1.0 or 1.1 (or none): what 1.2 added is not written in it (`scan::is_legacy`).
     pub legacy: bool,
     /// The markers (a number and a band class) of the line ends whose styles this save wrote: their `draw:marker` elements are the save's to add to
@@ -82,8 +88,8 @@ pub(crate) struct Editor<'a, 'w> {
     pub texts: paragraphs::text::TextStyles,
     /// `office:font-face-decls` of the part, when it has one and the scan was asked for the styles: where a declaration the save adds goes.
     pub fonts: Option<markup::scan::FaceDecls>,
-    /// A flat drawing with no `office:font-face-decls`: where the save makes the element, before the first of the children R30 puts after it. `None` for a package.
-    pub fonts_at: Option<usize>,
+    /// The child of the root that a `office:font-face-decls` the save makes goes before, the first of those R30 puts after it. `None` when the part has none that will do.
+    pub fonts_at: Option<markup::scan::RootChild>,
     /// The part being written: which of the model's kept styles its names find (`model/kept_styles.rs`).
     pub part: markup::scan::PartKind,
     /// The part is a flat drawing's: a new picture is written inline.
@@ -101,9 +107,21 @@ pub(crate) struct Editor<'a, 'w> {
     /// edit**: an `office:styles` that is an empty element (`<office:styles/>`) is rewritten whole to hold them, and two edits of the same bytes are
     /// refused, which would refuse a save that adds a marker and a style sheet at once (a connector with an end drawn after a theme).
     pub common_text: String,
+    /// The tables of the frames the save writes words into, as the scan noted their rows and cells ([`Editor::write_tables`]).
+    pub table_tags: Vec<markup::scan::TableTag>,
+    /// The automatic styles of the rows, which a row that takes a new height is given one of.
+    pub row_styles: super::tables::RowStyles,
+    /// The bytes that the markup of words, the automatic styles, and the row styles and style names of tables, written into the part took so far ([`Editor::count_markup`]).
+    pub markup_room: Option<super::tables::Room>,
+    /// Of those, the bytes of the automatic styles, which stay in the part whatever becomes of the words they were made for ([`Editor::count_style`]).
+    pub style_bytes: usize,
+    /// The frames whose pictures this save took out (the page's place in the part's scan and the ordinal): their entries go unless something else names them.
+    pub unpictured: Vec<(u32, u32)>,
     /// The markup of the file a new shape of the model path keeps, for the element being written: the attributes for its start tag, the children for its end and a custom shape's own
     /// geometry ([`Editor::kept_markup`]). Set before each new shape is written and taken by the function that writes its element.
     pub kept: super::shapes::KeptMarkup,
+    /// The automatic styles that the markup of the file names, as the part has them ([`Editor::name_that_leads`]).
+    pub(in crate::write) kept_names: model::kept_names::KeptNames<'w>,
     /// The document being saved: its colour table and its font table, which the rows of a shape's text are read through.
     pub doc: &'w diacraft_doc::Document,
     /// The document's resolver, for the alt text a new shape takes from its master: its maps are built once for the save.
@@ -117,12 +135,12 @@ pub(crate) struct Editor<'a, 'w> {
     /// The entries the model holds (`Document::parts`) by name, as an `href` of the markup a shape kept finds them (`package::href_entry`); made at the first kept `draw:image` that asks
     /// ([`Editor::is_the_frames_picture`]) and taken from the save's memory room for good.
     pub part_names: Option<std::collections::HashMap<String, usize>>,
-    /// The names of the entries the model's pictures were read from (`Media::part`), shared with the model; made at the first kept `draw:image` link that the package has no entry of, to tell a link
-    /// to the picture another frame shows (an entry the save has yet to write) from a link that names no entry ([`Editor::link_out_of_the_package`]).
-    pub picture_names: Option<std::collections::HashSet<std::sync::Arc<str>>>,
-    /// The `ID`s of the shapes an end of a connector of the file may be glued to as to a connector, each with whether that is to the whole of it (`Editor::connector_targets`), found for a page whose connectors of the file are glued to
-    /// one; empty for any other.
-    pub onto_targets: std::collections::HashSet<(u32, bool)>,
+    /// The model's pictures by the names of the entries they were read from (`Media::part`), shared with the model; made at the first kept `draw:image` link that the package has no entry of, to tell
+    /// a link to the picture another frame shows (an entry the save has yet to write) from a link that names no entry ([`Editor::link_out_of_the_package`]).
+    pub picture_names: Option<std::collections::HashMap<std::sync::Arc<str>, std::sync::Arc<diacraft_doc::Media>>>,
+    /// What the ends of the connectors of the file are glued to as to a connector, each by the `ID` of the shape and the part of it, `ToPart` (`Editor::connector_targets`), found for a page whose
+    /// connectors of the file are glued to a shape with two ends; empty for any other.
+    pub onto_targets: std::collections::HashSet<(u32, u32)>,
 }
 
 /// A length attribute of a tag: where it is, what it reads as and the unit it was written in.
@@ -236,7 +254,7 @@ impl<'a> Editor<'a, '_> {
                 if flips_the_frame(&text, &terms) {
                     match flips {
                         TransformFlip::Refused => return Err(refused),
-                        TransformFlip::SaidElsewhere => {}
+                        TransformFlip::SaidElsewhere | TransformFlip::InOutline => {}
                         // The flips of the shape now, said as a flip across the frame's own x axis and half a turn.
                         TransformFlip::Held { flips: (x, y), turn } => {
                             (angle, flipped) = (if x { turn + std::f64::consts::PI } else { turn }, x != y)
@@ -247,6 +265,7 @@ impl<'a> Editor<'a, '_> {
                 let dropped = match flips {
                     TransformFlip::Held { .. } | TransformFlip::Stays => has_more_than_a_turn_and_mirrors(&text, &terms),
                     TransformFlip::Refused | TransformFlip::SaidElsewhere => has_more_than_a_turn(&terms),
+                    TransformFlip::InOutline => false,
                 };
                 if dropped {
                     self.notes.push(SaveNote::ShearDropped { page: who.0, shape: who.1 });
@@ -454,48 +473,22 @@ impl<'a> Editor<'a, '_> {
         }
     }
 
-    /// Writes a connector's path and its view box: `svg:d` and `svg:viewBox`, in place, added where the element has none.
-    ///
-    /// **In a part of ODF 1.0 or 1.1** a connector has neither: the route is its ends, which the frame's write has made, and the schemas
-    /// of those versions have no `svg:d` or `svg:viewBox` on a `draw:connector`. Neither is added; one the file has (a file that is not valid for its
-    /// version) is taken out, since it describes the route the ends no longer say.
-    ///
-    /// **`draw:line-skew` goes with the route** (Connectors: "remove when DiaCraft routes the connector anew", kept until then): it describes the route the
-    /// file had, and a consumer that computes its own from the type and the skew would draw this one differently. It is taken out
-    /// whichever version the part is, since a route has been written (or, in ODF 1.0 and 1.1, the ends say it).
-    ///
-    /// **In a part of ODF 1.0 or 1.1 the save says so** ([`SaveNote::RouteDroppedForVersion`], naming the connector at `who`, its page and `ID`): the route the model has is
-    /// not in the file, which draws the connector as its reader routes it from the ends.
-    pub(crate) fn set_route(&mut self, shape: &ScanShape, path: &str, view_box: &str, who: (usize, u32)) -> Result<(), WriteError> {
-        let mut tag = self.tag(shape)?;
-        if let Some(at) = tag.find(&mut self.scopes, Ns::Draw, "line-skew", self.work) {
-            self.charge()?;
-            tag.remove(&mut self.splicer, at)?;
+    /// Takes `draw:name` out of the element of a group that has no name any more.
+    pub(crate) fn take_name(&mut self, shape: &ScanShape) -> Result<(), WriteError> {
+        let tag = self.tag(shape)?;
+        self.charge()?;
+        match tag.find(&mut self.scopes, Ns::Draw, "name", self.work) {
+            Some(at) => tag.remove(&mut self.splicer, at),
+            None => Ok(()),
         }
-        if self.legacy {
-            for local in ["d", "viewBox"] {
-                if let Some(at) = tag.find(&mut self.scopes, Ns::Svg, local, self.work) {
-                    self.charge()?;
-                    tag.remove(&mut self.splicer, at)?;
-                }
-            }
-            self.notes.push(SaveNote::RouteDroppedForVersion { page: who.0, shape: who.1 });
-            return Ok(());
-        }
-        for (local, text) in [("d", path), ("viewBox", view_box)] {
-            self.charge()?;
-            match tag.find(&mut self.scopes, Ns::Svg, local, self.work) {
-                Some(at) => tag.set(&mut self.splicer, at, text)?,
-                None => tag.add(&mut self.splicer, &mut self.scopes, self.work, Ns::Svg, local, text)?,
-            }
-        }
-        Ok(())
     }
 
-    /// Whether the connector's element holds a path (`svg:d`).
-    pub(crate) fn holds_path(&mut self, shape: &ScanShape) -> Result<bool, WriteError> {
+    /// The path that the connector's element holds (`svg:d`), and `None` where it holds none. A step for each byte of it.
+    pub(crate) fn path_held(&mut self, shape: &ScanShape) -> Result<Option<String>, WriteError> {
         let tag = self.tag(shape)?;
-        Ok(tag.find(&mut self.scopes, Ns::Svg, "d", self.work).is_some())
+        let path = tag.find(&mut self.scopes, Ns::Svg, "d", self.work).map(|at| tag.text(at));
+        self.work.charge_steps(path.as_ref().map_or(0, String::len))?;
+        Ok(path)
     }
 
     /// Moves the path of a connector the save keeps `by` hundredths of a millimetre down the page: the connector no edit touched, through a change of the page's height.
@@ -542,10 +535,10 @@ impl<'a> Editor<'a, '_> {
     /// says already what is to be written), **added after the tag's last attribute** when it has not, and taken out when it is not to be written (an end glued to the whole of a shape
     /// loses the point it named). `name` is the name the reader finds the shape by (`xml:id`, else `draw:id`).
     ///
-    /// **Only a `draw:connector` has these attributes** (ODF 1.4, 10.3.10): a line the model glued, which the writer cannot say with one, is refused in words and nothing is written.
+    /// **Only a `draw:connector` has these attributes** (ODF 1.4, 10.3.10): a `draw:line` that the model glued is one by now ([`Editor::make_connector`]).
     pub(crate) fn write_glue_end(&mut self, shape: &ScanShape, start: bool, name: &str, point: Option<u32>) -> Result<(), WriteError> {
         if shape.kind != Kind::Connector {
-            return Err(WriteError::Unsupported(WORDS_GLUED_LINE));
+            return Err(WriteError::Mismatch("an end glued on an element that is no connector"));
         }
         let mut tag = self.tag(shape)?;
         let (shape_attr, point_attr) = if start { ("start-shape", "start-glue-point") } else { ("end-shape", "end-glue-point") };

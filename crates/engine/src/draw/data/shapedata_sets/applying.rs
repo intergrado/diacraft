@@ -5,8 +5,8 @@ use std::collections::{BTreeMap, HashSet};
 use diacraft_doc::{Document, ShapeRef};
 
 use crate::draw::shapedata::{
-    self, Field, FieldSpec, MAX_FIELDS, MAX_TEXT_CHARS, MAX_VALUE_CHARS, apply_at, calendar_name, is_hidden, is_language_tag, items_of, read_at,
-    reads_as, typed_value,
+    self, Field, FieldSpec, MAX_FIELDS, MAX_TEXT_CHARS, MAX_VALUE_CHARS, apply_at, calendar_name, is_hidden, is_language_tag, read_at, reads_as,
+    typed_value,
 };
 use crate::draw::{Problem, row_names};
 
@@ -144,9 +144,15 @@ pub(super) fn value_of(field: &Field, notes: &mut Vec<String>) -> Option<String>
     if value.is_empty() {
         return None;
     }
-    let taken = reads_as(field.kind, &value, &items_of(&field.format));
+    let taken = reads_as(field.kind, &value, &field.format);
     if !taken {
-        let note = format!("the value {} of {} does not read as a {}: it was left out", q(&value), q(&field.row), field.kind.label().to_lowercase());
+        let note = format!(
+            // i18n: kind = string | fixed list | number | boolean | variable list | date | duration | currency
+            crate::said!("the value {value} of {row} does not read as a {kind}: it was left out"),
+            value = q(&value),
+            row = q(&field.row),
+            kind = field.kind.label().to_lowercase()
+        );
         if notes.len() < 20 && !notes.contains(&note) {
             notes.push(note);
         }

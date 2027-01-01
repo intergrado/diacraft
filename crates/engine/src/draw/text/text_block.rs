@@ -3,12 +3,14 @@
 //!
 //! The block sits in the shape's frame by seven cells (`TxtPinX`, `TxtPinY`, `TxtLocPinX`, `TxtLocPinY`, `TxtWidth`, `TxtHeight`, `TxtAngle`), and
 //! these functions write those and nothing of the shape. A point of the block goes to the shape's by [`Pose::up`] with the block's cells and the
-//! shape's flips, the groups' flips taken as the renderer takes them, and a cell found nowhere has its default. A
+//! shape's flips, the groups' flips taken as the renderer takes them, and the block's own pin as [`laid_local_pin`] has it on a
+//! mirrored axis, so that the whole block is mirrored with the shape. A cell found nowhere has its default. A
 //! move writes the pins as values, a `BOUND` or `SETATREF` formula kept, and records a connector label's place along its
 //! route; a resize is made as a shape's, and a turn keeps the angle in the range the files hold.
 //! A connector label's gesture recalculates the changed cells and what reads them (`settle_kept`).
 
 use diacraft_calc::Changes;
+use diacraft_doc::block_pin::laid_local_pin;
 use diacraft_doc::{CellAddr, CellEdit, Document, Owner, Resolver, ShapeRef, SheetRef, Value};
 
 use crate::draw::arrange::{MAX_TURN, SAME_PLACE, Turn, same_angle, tidy_angle, write_angle_cell};
@@ -60,9 +62,15 @@ pub(crate) struct TextExtent {
 impl Block {
     /// The block's frame in the shape's, with the flips of the shape whose pose is `shape` and those of the groups it is in. The
     /// groups' flips are the renderer's too (no flip above a shape mirrors its text, so the block takes them as it takes the shape's,
-    /// about its local pin, and the block is drawn where this says), and with them the frame is right-handed on the page.
+    /// about its local pin as [`laid_local_pin`] has it, and the block is drawn where this says), and with them the frame is right-handed on the page.
     fn pose(&self, shape: &Pose, groups: (bool, bool)) -> Pose {
-        Pose { pin: self.pin, loc: self.loc, angle: self.angle, flip_x: shape.flip_x != groups.0, flip_y: shape.flip_y != groups.1 }
+        let flips = (shape.flip_x != groups.0, shape.flip_y != groups.1);
+        Pose { pin: self.pin, loc: self.laid_pin(self.loc, (self.width, self.height), flips), angle: self.angle, flip_x: flips.0, flip_y: flips.1 }
+    }
+
+    /// The block's own pin `loc` as a block `size` wide and high is laid out under `flips`: the whole block is mirrored with its shape.
+    fn laid_pin(&self, loc: P, size: P, flips: (bool, bool)) -> P {
+        (laid_local_pin(loc.0, size.0, flips.0), laid_local_pin(loc.1, size.1, flips.1))
     }
 }
 
@@ -79,6 +87,11 @@ fn number_of(res: &Resolver<'_>, worked: &Worked<'_>, sheet: &SheetRef, name: &s
     let Ok(factor) = factor.trim().parse::<f64>() else { return 0.0 };
     let value = number_of(res, worked, sheet, base.trim(), depth + 1) * factor;
     if value.is_finite() { value } else { 0.0 }
+}
+
+/// What the text-block cell `name` of `sheet` is: the number it holds, or, where no sheet holds the cell, what the printed formula says of the block ([`Reader::number`] has 0 there).
+pub(crate) fn block_number(reader: &Reader<'_>, sheet: &SheetRef, name: &str) -> f64 {
+    number_of(reader.resolver(), reader.worked(), sheet, name, 0)
 }
 
 fn read_block(reader: &Reader<'_>, sheet: &SheetRef) -> Block {
@@ -185,6 +198,13 @@ fn settle_cells(doc: &mut Document, page: u32, sheet: &SheetRef, addresses: Vec<
     settle_kept(doc, page, &changes)
 }
 
+/// Writes the `rows` of a label's saved place. → the addresses written, for the recalculation.
+fn write_rows(doc: &mut Document, sheet: &SheetRef, rows: Vec<(CellAddr, f64)>) -> Result<Vec<CellAddr>, Problem> {
+    let addresses = rows.iter().map(|(addr, _)| addr.clone()).collect();
+    write_cells(doc, rows.into_iter().map(|(addr, n)| (sheet.clone(), addr, CellEdit::Value(Value::from_text(&n.to_string())))).collect())?;
+    Ok(addresses)
+}
+
 /// Moves the text block of shape `id` by (`dx`, `dy`), a distance on the page in drawing units. → whether anything changed: a
 /// distance of nothing writes nothing.
 pub(crate) fn move_text_block(doc: &mut Document, page: u32, id: u32, dx: f64, dy: f64) -> Result<bool, Problem> {
@@ -211,14 +231,7 @@ pub(crate) fn move_text_block(doc: &mut Document, page: u32, id: u32, dx: f64, d
         written.push(CellAddr::direct(name));
     }
     if let Some(anchor) = anchor {
-        let writes = anchor
-            .into_iter()
-            .map(|(addr, n)| {
-                written.push(addr.clone());
-                (sheet.clone(), addr, CellEdit::Value(Value::from_text(&n.to_string())))
-            })
-            .collect();
-        write_cells(doc, writes)?;
+        written.extend(write_rows(doc, &sheet, anchor)?);
     }
     if let Some(imported) = imported {
         let writes = crate::draw::label::anchor_writes(&sheet, &imported)
@@ -263,13 +276,22 @@ pub(crate) fn resize_text_block(doc: &mut Document, page: u32, id: u32, x: f64, 
     // The local pin for the new size, worked out on its own (the pin is placed with it, and the page is recalculated once).
     let loc = (evaluate_number(doc, &sheet, "TxtLocPinX").unwrap_or(block.loc.0), evaluate_number(doc, &sheet, "TxtLocPinY").unwrap_or(block.loc.1));
     // The pin is the local pin carried from the corner by the block's turn and the flips of the shape and of its groups.
-    let to_pin = Pose { pin: (0.0, 0.0), loc: (0.0, 0.0), angle: block.angle, flip_x: shape.flip_x != groups.0, flip_y: shape.flip_y != groups.1 }
-        .up_vector(loc);
-    for (name, was, now) in [("TxtPinX", block.pin.0, corner.0 + to_pin.0), ("TxtPinY", block.pin.1, corner.1 + to_pin.1)] {
+    let flips = (shape.flip_x != groups.0, shape.flip_y != groups.1);
+    let laid = block.laid_pin(loc, (width, height), flips);
+    let to_pin = Pose { pin: (0.0, 0.0), loc: (0.0, 0.0), angle: block.angle, flip_x: flips.0, flip_y: flips.1 }.up_vector(laid);
+    let pin = (corner.0 + to_pin.0, corner.1 + to_pin.1);
+    let mut moved = false;
+    for (name, was, now) in [("TxtPinX", block.pin.0, pin.0), ("TxtPinY", block.pin.1, pin.1)] {
         if (now - was).abs() > SAME_PLACE {
             write_length(doc, &sheet, name, checked(name, now)?)?;
             written.push(CellAddr::direct(name));
+            moved = true;
         }
+    }
+    // A block the handle moved is a label a person put: it is recorded as a drag records it.
+    let rows = moved.then(|| crate::draw::label::position_after_drag(&Reader::new(doc), &at, &sheet, pin)).flatten();
+    if let Some(rows) = rows {
+        written.extend(write_rows(doc, &sheet, rows)?);
     }
     settle_cells(doc, page, &sheet, written)?;
     Ok(true)

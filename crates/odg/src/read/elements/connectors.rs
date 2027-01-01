@@ -14,16 +14,18 @@ mod linear;
 mod place;
 mod placed;
 pub(in crate::read) mod points;
+mod words_box;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use diacraft_doc::{Cell, CellName, Connect, RawAttrs, Row, Section};
+use diacraft_doc::{Cell, Connect, RawAttrs, Row, Section};
 use diacraft_sort::SharedSort as _;
 
 use super::geometry::{self, Budget, ViewBox};
 use super::shapes::{Units, row};
 use crate::error::OdgError;
+use crate::ext::units::shared_units::copied_for_a_change;
 use crate::read::values::cells::{self, Forms};
 use crate::read::values::names::{Attrs, Names, Ns};
 use crate::read::values::units::{self};
@@ -32,7 +34,8 @@ pub(crate) use extent::Extent;
 pub(crate) use line::{Line, no_fill};
 pub(crate) use linear::Linear;
 pub(crate) use place::Place;
-pub(crate) use placed::Placed;
+pub(crate) use placed::{Placed, quarter_turns};
+pub(crate) use words_box::{route_marker, words_to_box};
 
 /// The ids of glue points that name a row: below the rows a section holds. A larger id names no row.
 const MOST_ID: usize = diacraft_doc::MAX_ROWS_PER_SECTION;
@@ -67,7 +70,7 @@ pub(crate) struct Ids<'t> {
     /// The groups whose entry in DiaCraft's document file says which standard glue id each of their first four rows is on (item 5): an end that names id *i* of
     /// such a group is glued to the row that holds *i*.
     pub sides: HashMap<u32, [u32; 4]>,
-    /// The shapes whose elements say no flips of their own and whose standard points are named by place ([`Placed`]).
+    /// The shapes whose elements say no flips or no turn of their own and whose standard points are named by place ([`Placed`]).
     pub placed: HashMap<u32, Placed>,
 }
 
@@ -216,15 +219,6 @@ pub(crate) fn connect(from: u32, which: Which, glue: Glue) -> Connect {
     }
 }
 
-/// The marker section `User.DiaCraftRoute`: a route DiaCraft may route again.
-pub(crate) fn route_marker() -> Section {
-    let mut user = Section::new("User", None);
-    let mut marker = Row { name: Some(Arc::from("DiaCraftRoute")), ..Row::default() };
-    marker.cells.insert(CellName::new("Value"), cells::plain(1.0));
-    user.rows.push(Arc::new(marker));
-    user
-}
-
 /// The `Geometry` section through the points of a connector's `svg:d`: `MoveTo` at the
 /// start, `LineTo` for each straight segment, a `NURBSTo` of degree 3 for each cubic one (a quadratic is raised to a cubic, an arc is its
 /// chord), as lengths in the connector's own frame, with the view box ignored. `None` when the connector has no readable path: the caller
@@ -337,17 +331,17 @@ pub(in crate::read) fn glue_points<'t>(
             match attrs.peek(Ns::Draw, "id").and_then(units::integer).and_then(|n| u32::try_from(n).ok()) {
                 Some(id) if id >= 4 && (id as usize) < MOST_ID => {
                     if (id as usize) < 4usize.saturating_add(listed) {
-                        r.warn("glue_point_id", || "a draw:glue-point has the id of a listed glue point; it is kept and makes no row".to_owned());
+                        r.warn("glue_point_id", || "a connection point of a shape has the number of a standard one, so it is left out".to_owned());
                     } else if seen.insert(id) {
                         let made = glue_point_row(r, &attrs, id, size, u, place)?;
                         found.push((id, made));
                     } else {
-                        r.warn("glue_point_repeated", || "a draw:glue-point repeats an earlier one's id; it is kept and makes no row".to_owned());
+                        r.warn("glue_point_repeated", || {
+                            "a connection point of a shape has a number that another one has, so it is left out".to_owned()
+                        });
                     }
                 }
-                _ => r.warn("glue_point_id", || {
-                    "a draw:glue-point has no usable id (4 up to the rows a section holds); it is kept and makes no row".to_owned()
-                }),
+                _ => r.warn("glue_point_id", || "a connection point of a shape has no usable number, so it is left out".to_owned()),
             }
         }
         names.leave(mark);
@@ -458,7 +452,7 @@ pub(in crate::read) fn outline_standard_rows(forms: &mut Forms, place: Place, si
     let mut section = Section::new("Connection", None);
     for (ix, ((x, y), dir)) in sides.into_iter().enumerate() {
         let (lx, ly) = place.local(x, y);
-        let (dx, dy) = place.local_direction(dir);
+        let (dx, dy) = crate::ext::connects::glue_way::cells_for((lx.at(size), ly.at(size)), size, place.local_direction(dir));
         section.rows.push(row(
             u32::try_from(ix).unwrap_or(u32::MAX),
             None,
@@ -518,8 +512,8 @@ fn glue_point_row(r: &mut Reader, attrs: &Attrs<'_>, id: u32, size: (f64, f64), 
             cells_out.push(("Y", gy.cell(&mut r.forms, size, u.height)));
         }
         (Some(Pos::Percent(x)), Some(Pos::Percent(y)), _) => {
-            cells_out.push(("X", r.forms.cell(&format!("Width*(0.5+{}/100)", n(x)), w * (0.5 + x / 100.0), u.width)));
-            cells_out.push(("Y", r.forms.cell(&format!("Height*(0.5-{}/100)", n(y)), h * (0.5 - y / 100.0), u.height)));
+            cells_out.push(("X", r.forms.cell(&points::by_percent(x, y).0, w * (0.5 + x / 100.0), u.width)));
+            cells_out.push(("Y", r.forms.cell(&points::by_percent(x, y).1, h * (0.5 - y / 100.0), u.height)));
         }
         (Some(Pos::Length(x)), Some(Pos::Length(y)), None) => {
             // LibreOffice's own form: the length in hundredths of a millimetre is the share in hundredths of a percent, in any unit.
@@ -545,15 +539,12 @@ fn glue_point_row(r: &mut Reader, attrs: &Attrs<'_>, id: u32, size: (f64, f64), 
             cells_out.push(("Y", y_cell));
         }
         _ => {
-            r.warn("glue_point_position", || "a draw:glue-point's position cannot be read; it is placed at the centre".to_owned());
+            r.warn("glue_point_position", || "the place of a connection point of a shape cannot be read, so it is put at the centre".to_owned());
             cells_out.push(("X", r.forms.cell("Width*0.5", w * 0.5, u.width)));
             cells_out.push(("Y", r.forms.cell("Height*0.5", h * 0.5, u.height)));
         }
     }
-    if let Some((dx, dy)) = points::glue_direction(attrs, place) {
-        cells_out.push(("DirX", cells::plain(dx)));
-        cells_out.push(("DirY", cells::plain(dy)));
-    }
+    points::put_direction(&mut cells_out, attrs, place, size);
     r.take_items(cost::ROW)?;
     r.take_cells(cells_out.len())?;
     let mut made = row(id, None, cells_out);
@@ -593,8 +584,8 @@ pub(crate) fn restore_held_glue(r: &mut Reader, sheet: &mut diacraft_doc::Sheet,
         .enumerate()
         .filter_map(|(at, row)| {
             let held = by_ix.get(&row.ix?)?;
-            let free = row.ext.get().is_none_or(|e| e.odf.held.is_none());
-            (free && held.stamp == Some(diacraft_doc::stamp_row(row))).then(|| (at, (*held).clone()))
+            let is_free = row.ext.get().is_none_or(|e| e.odf.held.is_none()) && held.stamp == Some(diacraft_doc::stamp_row(row));
+            is_free.then(|| (at, (*held).clone()))
         })
         .collect();
     if wanted.is_empty() {
@@ -603,11 +594,10 @@ pub(crate) fn restore_held_glue(r: &mut Reader, sheet: &mut diacraft_doc::Sheet,
     let section = Arc::make_mut(section);
     for (at, held) in wanted {
         let (items, bytes) = held.attrs.iter().fold((0usize, 0usize), |(i, b), (k, v)| (i.saturating_add(2), b.saturating_add(k.len() + v.len())));
-        r.take_items(cost::EXT_ROW.saturating_add(items))?;
+        let Some(row) = section.rows.get_mut(at) else { continue };
+        r.take_items(cost::EXT_ROW.saturating_add(items).saturating_add(copied_for_a_change(row)))?;
         r.take_bytes(bytes)?;
-        if let Some(row) = section.rows.get_mut(at) {
-            Arc::make_mut(row).ext.make_mut().odf.held = Some(held);
-        }
+        Arc::make_mut(row).ext.make_mut().odf.held = Some(held);
     }
     Ok(())
 }

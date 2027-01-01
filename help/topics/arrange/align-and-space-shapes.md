@@ -2,7 +2,7 @@
 id: align-and-space-shapes
 title: Align and space shapes
 summary: Line shapes up with Align or Auto Align, space them with Auto Space or Distribute, turn a diagram with Rotate Diagram, and keep shapes off the page breaks.
-keywords: align, alignment, line up, left, center, centre, right, top, middle, bottom, auto align, straight connectors, auto space, space, spacing, distribute, distribute shapes, guides, glue, even, gap, page breaks, position, arrange, rotate diagram, flip diagram, turn diagram, direction
+keywords: align, alignment, align shapes, line up, left, center, centre, right, top, middle, bottom, auto align, straight connectors, auto space, space, spacing, distribute, distribute shapes, guides, glue, even, gap, page breaks, position, arrange, rotate diagram, flip diagram, turn diagram, direction
 description: Line shapes up with Align or Auto Align in DiaCraft, space joined shapes evenly with Auto Space, set the space between them, and keep shapes off page breaks.
 ---
 The Arrange group of the Home tab moves shapes into order. [Align](ctl:AlignGallery) lines shapes up with one of them. [Position](ctl:PositionMenu) spaces them out, turns a diagram so that it runs another way and keeps shapes off the edges of the printed sheets. Each command is one step of Undo, and connectors glued to the shapes follow them.
@@ -13,10 +13,16 @@ Rest the pointer on a row or a tile, and the page shows what a press would make.
 
 - The page goes back when the pointer leaves, when the menu closes, or when you press.
 - This works for Align, Auto Align, Auto Space, Auto Align & Space, Distribute, Quick Styles, Container, Callout and Re-Layout Page.
-- A greyed row, and a row that opens a dialog, shows nothing.
+- A grayed row, and a row that opens a dialog, shows nothing.
 - A menu that you open with the keys shows nothing until the pointer moves.
 - On a big page the preview takes a moment to come. The window goes on meanwhile, and the page shows the preview when it is ready. If you move to another row first, the page shows the preview of that row.
 - A page with more than 5,000 shapes has no preview. The status bar says so, and a press still works.
+
+## What you see when shapes move {#glide}
+
+When you press one of these commands, the shapes glide from their old places to the new ones, so that you can follow them. The drawing has them at the new places at once: you can go on with the next press or key without waiting. On a page with very many shapes they jump.
+
+To have them jump always, clear **Enable transitions** in [File, Options, Advanced](topic:options#advanced).
 
 ## Align shapes {#align}
 
@@ -29,7 +35,23 @@ The shape you selected first stays where it is, and the others move to it:
 - [Align Left](ctl:AlignShapesLeft), [Align Center](ctl:AlignShapesCenter) and [Align Right](ctl:AlignShapesRight) line up the left sides, the middles across or the right sides.
 - [Align Top](ctl:AlignShapesTop), [Align Middle](ctl:AlignShapesMiddle) and [Align Bottom](ctl:AlignShapesBottom) line up the tops, the middles up and down or the bottoms.
 
-These rows are greyed until two shapes or more are selected. A shape locked against moving stays where it is.
+These rows are grayed until two shapes or more are selected. A shape locked against moving stays where it is.
+
+### The Align Shapes dialog {#align-shapes-dialog}
+
+Press [F8](key:F8), or type Align Shapes in the search box at the top of the window. The dialog opens for two shapes or more, and lines them up in both directions at once.
+
+- **Vertical alignment:** Top, Center, Bottom or None.
+- **Horizontal alignment:** Left, Center, Right or None.
+
+Both begin with None, and **OK** with None twice changes nothing. One **OK** is one step of Undo, **Align Shapes**. The first shape you selected stays where it is, or, after a box or Select All, the one at the back.
+
+Tick **Create guide and glue shapes to it** and DiaCraft adds a guide where the shape that stays is, and glues every shape to it:
+
+- With both directions chosen, the guide is a guide point. Drag it, and all the shapes move with it.
+- With one direction chosen, it is a line guide: upright for Left, Center and Right, level for Top, Center and Bottom.
+
+A line, a shape inside a group and a turned shape whose outline is off the guide are lined up but not glued, and the status bar says how many. A guide is made even while the Guides box of the View tab is off; turn it on to see it.
 
 ## Straighten the connectors {#auto-align}
 
@@ -61,7 +83,7 @@ A shape's data graphic counts as part of it. Callouts and the members of a conta
 
 ## Set the space {#spacing}
 
-[Spacing Options...](ctl:SpacingOptionsDialog) opens a dialog with the space between shapes across, **Horizontal**, and up and down, **Vertical**, in inches. **Use same spacing for both** gives Vertical the space of Horizontal. The page keeps the space, and Auto Space uses it, as Re-Layout Page on the Design tab does.
+[Spacing Options...](ctl:SpacingOptionsDialog) opens a dialog with the space between shapes across, **Horizontal**, and up and down, **Vertical**, in the unit of the page's rulers and at its drawing scale. **Use same spacing for both** gives Vertical the space of Horizontal. The page keeps the space, and Auto Space uses it, as Re-Layout Page on the Design tab does.
 
 ## Distribute shapes {#distribute}
 
@@ -71,7 +93,7 @@ Distribute spaces three or more shapes evenly between the outermost two. The sha
 - [Distribute Vertically](ctl:DistributeMiddle) makes the gaps equal up and down.
 - [More Distribute Options...](ctl:DistributeShapesDialog) opens the Distribute Shapes dialog.
 
-The three are greyed, with the reason, until three shapes or more are selected that Distribute counts. A group counts as one shape. A connector or a line glued at both ends, and a guide, are not counted and do not move. A shape locked against moving stays where it is.
+The three are grayed, with the reason, until three shapes or more are selected that Distribute counts. A group counts as one shape. A connector or a line glued at both ends, and a guide, are not counted and do not move. A shape locked against moving stays where it is.
 
 ### The Distribute Shapes dialog {#distribute-dialog}
 
@@ -79,7 +101,7 @@ The dialog has two groups of four buttons: **Vertical distribution** above and *
 
 | Horizontal button | Vertical button | What stays even |
 |---|---|---|
-| Space | Space | The gap between neighbouring shapes |
+| Space | Space | The gap between neighboring shapes |
 | Left | Top | The distance from one left or top edge to the next |
 | Center | Center | The distance from one middle to the next |
 | Right | Bottom | The distance from one right or bottom edge to the next |
@@ -90,15 +112,15 @@ Boxes can overlap. The gaps are then even and below zero.
 
 Tick **Create guides and glue shapes to them** and DiaCraft adds one guide for each shape, along the edge or middle that is even. For equal gaps the guide runs through the middle of each shape. Each shape is glued to its guide.
 
-- Drag the first or the last guide, and the shapes between them move so that they stay evenly spaced.
-- Drag a guide between them, and its shape follows that guide alone. The others stay as they are.
+- Move the first or the last guide, and the guides between them move with it. Each keeps its share of the way between the two, so equal gaps become unequal. Distribute again to make them equal.
+- A guide between them is locked. It cannot be dragged, moved with an arrow key or typed out of line.
 - Delete the first or the last guide, and the guides between them stay where they are.
 
-A turned or flipped shape, a line and a shape inside a group are not glued. They stay where they are, and the status bar names them.
+A line, a shape inside a group and a turned shape whose outline is off the guide are not glued. They stay where they are, and the status bar names them.
 
 ## Page breaks {#page-breaks}
 
-When a page is bigger than the printer paper, it prints on several sheets. Neighbouring sheets share a band as wide as the page's two margins, and a shape across the line where the next sheet begins may be split between them. To see those lines, tick **Page Breaks** on the View tab.
+When a page is bigger than the printer paper, it prints on several sheets. Neighboring sheets share a band as wide as the page's two margins, and a shape across the line where the next sheet begins may be split between them. To see those lines, tick **Page Breaks** on the View tab.
 
 - [Move off Page Breaks](ctl:ShapesMoveOffPageBreaks) moves the shapes selected, or every shape of the page with nothing selected, off the edges of the sheets. A shape bigger than a sheet stays.
 - [Avoid Page Breaks](ctl:AvoidPageBreaks) is a setting of the page. While it is ticked, Auto Space and Auto Align do not leave a shape across a page break.

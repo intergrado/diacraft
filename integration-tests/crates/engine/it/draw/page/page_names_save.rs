@@ -3,14 +3,21 @@
 //! as a VSDX type gives the page the default form (`Page-N` for the lowest N no page has, in both names), says so in the save's warnings, and the drawing becomes what the file reads as.
 //! **The `.odg` and the `.diacraft` writers keep the names as they are.** Every input is made by the tests' own builders and by commands.
 
-use diacraft_doc::Document;
+use std::sync::Arc;
+
+use diacraft_doc::{Cell, Document, Owner, Row, RowKey, Section, SectionKey, Text, TextPart, Value};
 use diacraft_engine::Session;
+use diacraft_engine::draw::shown_text_view;
 use serde_json::json;
 
-use crate::support::odg_build::{Dir, Drawing, open_bytes_in, open_drawing, read_back, rect};
+use crate::draw::shapes::edit::doc;
+use crate::support::odg_build::{DRAWING, Dir, Drawing, id_of, open_bytes_in, open_drawing, package, read_back, rect};
 use crate::{blank_session, check_session, page_names, run};
 
 const SAID: &str = "given a new name in the file";
+
+/// A field of a test shape: its saved value and unit, its formula, its format and its type.
+type FieldSpec<'a> = (&'a str, Option<&'a str>, &'a str, &'a str, u32);
 
 fn two_pages() -> Drawing {
     Drawing::new().page(&rect("A", (2.0, 3.0, 4.0, 2.0), "")).page(&rect("B", (2.0, 3.0, 4.0, 2.0), ""))
@@ -42,6 +49,113 @@ fn with_a_repeated_name() -> Session {
     .unwrap();
     assert_eq!(page_names(&s), ["Page-1", "Page-1"]);
     s
+}
+
+/// Gives shape `id` of page `page` the `Field` rows `fields` and a text that shows them with `shown`.
+fn give_fields(s: &mut Session, page: u32, id: u32, fields: &[FieldSpec<'_>], shown: &[&str]) {
+    s.edit("test: fields", |d| {
+        let at = d.find_shape(Owner::Page(page), id).expect("the shape");
+        assert_eq!(at.path.len(), 1, "the test shape is a top-level shape");
+        let page_at = d.pages.iter().position(|p| p.id == page).expect("the page");
+        let page = Arc::make_mut(d.pages.get_mut(page_at).expect("the page"));
+        let shape = Arc::make_mut(page.shapes.get_mut(at.path[0] as usize).expect("the shape"));
+        let mut section = Section::new("Field", None);
+        for (ix, (value, unit, formula, format, kind)) in fields.iter().enumerate() {
+            let ix = u32::try_from(ix).expect("a field number");
+            let mut row = Row { ix: Some(ix), ..Row::default() };
+            let mut value_cell = Cell::with_formula(formula, Some(Value::from_text(value)));
+            if let Some(unit) = unit {
+                value_cell = value_cell.with_unit(unit);
+            }
+            row.cells.insert("Value".into(), value_cell);
+            row.cells.insert("Format".into(), Cell::constant(Value::from_text(format)).with_unit("STR"));
+            row.cells.insert("Type".into(), Cell::constant(Value::from_text(&kind.to_string())));
+            section.rows.push(Arc::new(row));
+        }
+        let sheet = Arc::make_mut(&mut shape.sheet);
+        sheet.sections.retain(|kept| kept.name.as_str() != "Field");
+        sheet.sections.push(Arc::new(section));
+        let mut parts = Vec::new();
+        for (ix, text) in shown.iter().enumerate() {
+            if ix > 0 {
+                parts.push(TextPart::Chars(Arc::from(" ")));
+            }
+            let ix = u32::try_from(ix).expect("a field number");
+            parts.push(TextPart::Fld { ix, text: Arc::from(*text) });
+        }
+        shape.text = Some(Arc::new(Text { parts, ..Text::default() }));
+        Ok(())
+    })
+    .unwrap();
+}
+
+/// Gives shape `id` of page `page` a `User.Title` cell that reads `PAGENAME()`.
+fn give_user_title(s: &mut Session, page: u32, id: u32) {
+    s.edit("test: user title", |d| {
+        let at = d.find_shape(Owner::Page(page), id).expect("the shape");
+        assert_eq!(at.path.len(), 1, "the test shape is a top-level shape");
+        let page_at = d.pages.iter().position(|p| p.id == page).expect("the page");
+        let page = Arc::make_mut(d.pages.get_mut(page_at).expect("the page"));
+        let shape = Arc::make_mut(page.shapes.get_mut(at.path[0] as usize).expect("the shape"));
+        let mut section = Section::new("User", None);
+        let mut row = Row { name: Some(Arc::from("Title")), ..Row::default() };
+        row.cells.insert("Value".into(), Cell::with_formula("PAGENAME()", Some(Value::from_text("page1"))));
+        section.rows.push(Arc::new(row));
+        let sheet = Arc::make_mut(&mut shape.sheet);
+        sheet.sections.retain(|kept| kept.name.as_str() != "User");
+        sheet.sections.push(Arc::new(section));
+        Ok(())
+    })
+    .unwrap();
+}
+
+/// An `.odg` drawing with one page called `page1` and a shape named `fields` holding `fields` and showing `shown`: → the session, the page and the shape.
+fn opened_drawing_with_fields(dir: &Dir, fields: &[FieldSpec<'_>], shown: &[&str]) -> (Session, u32, u32) {
+    let drawing = Drawing::new().page(&rect("fields", (2.0, 3.0, 4.0, 2.0), ""));
+    let mut s = open_drawing(dir, &drawing);
+    let page = s.document().expect("the drawing").pages.iter().find(|p| !p.background).expect("a page").id;
+    let id = id_of(s.document().expect("the drawing"), 0, "fields");
+    give_fields(&mut s, page, id, fields, shown);
+    (s, page, id)
+}
+
+/// An `.odg` drawing with one page called `page1` and a master page whose frame is a shape named `fields` holding `fields` and showing `shown`: → the session, the background page and the shape.
+fn opened_background_with_fields(dir: &Dir, fields: &[FieldSpec<'_>], shown: &[&str]) -> (Session, u32, u32) {
+    let drawing = Drawing::new().page("");
+    let master = format!(
+        r#"<style:master-page style:name="Default" style:page-layout-name="PM1">{}</style:master-page>"#,
+        rect("fields", (2.0, 3.0, 4.0, 2.0), "")
+    );
+    let styles = drawing.styles_xml().replace(r#"<style:master-page style:name="Default" style:page-layout-name="PM1"/>"#, &master);
+    let files = vec![
+        ("content.xml".to_owned(), drawing.content_xml().into_bytes()),
+        ("styles.xml".to_owned(), styles.into_bytes()),
+        ("meta.xml".to_owned(), drawing.meta_xml().into_bytes()),
+    ];
+    let mut s = open_bytes_in(dir, "fields.odg", &package(DRAWING, files));
+    let (page, id) = {
+        let d = s.document().expect("the drawing");
+        let page = d.pages.iter().find(|p| p.background).expect("the background page");
+        let shape = page.shapes.iter().find(|shape| shape.name_u.as_deref() == Some("fields")).expect("the shape");
+        (page.id, shape.id)
+    };
+    give_fields(&mut s, page, id, fields, shown);
+    (s, page, id)
+}
+
+/// What the fields of shape `id` on page `page` show in `doc`.
+fn shown_fields(doc: &Document, page: u32, id: u32) -> Vec<String> {
+    shown_text_view(doc, page, id).expect("the shape").fields.into_iter().map(|field| field.text).collect()
+}
+
+/// The formula, saved value, format and type of the `Field` row `ix` of shape `id` on page `page`.
+fn field_cells(doc: &Document, page: u32, id: u32, ix: u32) -> (Option<String>, Option<String>, Option<String>, Option<String>) {
+    let at = doc.find_shape(Owner::Page(page), id).expect("the shape");
+    let shape = doc.shape(&at).expect("the shape");
+    let row = shape.sheet.section(&SectionKey::new("Field", None)).and_then(|section| section.row(&RowKey::Ix(ix))).expect("the Field row");
+    let value = |name: &str| row.cells.get(name).and_then(|cell| cell.value.as_ref().map(|value| value.text().to_owned()));
+    let formula = row.cells.get("Value").and_then(|cell| cell.formula.text().map(str::to_owned));
+    (formula, value("Value"), value("Format"), value("Type"))
 }
 
 #[test]
@@ -151,7 +265,7 @@ fn a_cell_that_names_a_page_the_save_renamed_names_its_new_name_keeps_its_value_
         let after = crate::draw::page::page_readers::full(session, 1, id, "Width");
         assert_eq!(after["error"], serde_json::Value::Null, "{what}: no `#REF!` for the page the save renamed: {after}");
         assert_eq!(after["value"], before["value"], "{what}: the value is kept");
-        assert_eq!(after["formula"], json!("Pages[Page-1]!PageWidth*0+1"), "{what}: the formula names the page by its new name");
+        assert_eq!(after["formula"], json!("Pages[Page-1]!ThePage!PageWidth*0+1"), "{what}: the formula names the page by its new name");
         crate::sheetview::sheet_cross_pages::settled(session.document().unwrap());
     }
 }
@@ -180,6 +294,207 @@ fn many_odg_pages_saved_as_a_vsdx_file_are_each_named_by_their_place_and_a_save_
         assert!(said(&again).is_empty(), "{count} pages: {again}");
         assert_eq!(dir.read("out.vsdx"), before, "{count} pages: no edit, no change");
         check_session(&s).unwrap();
+    }
+}
+
+#[test]
+fn a_page_renamed_by_a_save_keeps_a_page_number_beside_a_page_name() {
+    let dir = Dir::new();
+    let fields = [("page1", Some("STR"), "PAGENAME()", "@", 0), ("9", Some("STR"), "PAGENUMBER()", "esc(0)", 2)];
+    let (mut s, page, id) = opened_drawing_with_fields(&dir, &fields, &["page1", "9"]);
+    assert_eq!(page_names(&s), ["page1"]);
+    assert_eq!(shown_fields(doc(&s), page, id), ["page1", "9"], "before the save the saved number is 9");
+    let out = run(&mut s, "file.save_as", json!({ "path": dir.path("out.vsdx") }));
+    assert_eq!(said(&out).len(), 1, "{out}");
+    assert_eq!(out["checked"]["classes"], json!([]), "{out}");
+    assert_eq!(page_names(&s), ["Page-1"]);
+    let file = read_vsdx(&dir.read("out.vsdx"));
+    for (what, d) in [("the drawing", doc(&s)), ("the file", &file)] {
+        assert_eq!(shown_fields(d, page, id), ["Page-1", "9"], "{what}");
+        assert_eq!(
+            field_cells(d, page, id, 0),
+            (Some("PAGENAME()".to_owned()), Some("Page-1".to_owned()), Some("@".to_owned()), Some("0".to_owned())),
+            "{what}: the page name row is worked out"
+        );
+        assert_eq!(
+            field_cells(d, page, id, 1),
+            (Some("PAGENUMBER()".to_owned()), Some("9".to_owned()), Some("esc(0)".to_owned()), Some("2".to_owned())),
+            "{what}: the page number row keeps its value, its format and its type"
+        );
+    }
+    let mut reopened = Session::isolated();
+    run(&mut reopened, "file.open", json!({ "path": dir.path("out.vsdx") }));
+    assert_eq!(shown_fields(doc(&reopened), page, id), ["Page-1", "9"], "the file read again");
+    check_session(&s).unwrap();
+}
+
+#[test]
+fn a_page_renamed_by_a_save_keeps_a_page_count_and_a_date_beside_a_page_name() {
+    let count_dir = Dir::new();
+    let count_fields = [("page1", Some("STR"), "PAGENAME()", "@", 0), ("9", Some("STR"), "PAGECOUNT()", "esc(0)", 2)];
+    let (mut s, page, id) = opened_drawing_with_fields(&count_dir, &count_fields, &["page1", "9"]);
+    let out = run(&mut s, "file.save_as", json!({ "path": count_dir.path("count.vsdx") }));
+    assert_eq!(said(&out).len(), 1, "{out}");
+    assert_eq!(out["checked"]["classes"], json!([]), "{out}");
+    let count_file = read_vsdx(&count_dir.read("count.vsdx"));
+    for (what, d) in [("the drawing", doc(&s)), ("the file", &count_file)] {
+        assert_eq!(shown_fields(d, page, id), ["Page-1", "9"], "{what}: the page count keeps its text");
+        assert_eq!(
+            field_cells(d, page, id, 1),
+            (Some("PAGECOUNT()".to_owned()), Some("9".to_owned()), Some("esc(0)".to_owned()), Some("2".to_owned())),
+            "{what}: the page count row keeps its value, its format and its type"
+        );
+    }
+
+    let date_dir = Dir::new();
+    let date_fields = [("page1", Some("STR"), "PAGENAME()", "@", 0), ("2026-03-04T00:00:00", Some("DATE"), "NOW()", "yyyy-MM-dd", 5)];
+    let (mut s, page, id) = opened_drawing_with_fields(&date_dir, &date_fields, &["page1", "2026-03-04"]);
+    let out = run(&mut s, "file.save_as", json!({ "path": date_dir.path("date.vsdx") }));
+    assert_eq!(said(&out).len(), 1, "{out}");
+    assert_eq!(out["checked"]["classes"], json!([]), "{out}");
+    let date_file = read_vsdx(&date_dir.read("date.vsdx"));
+    for (what, d) in [("the drawing", doc(&s)), ("the file", &date_file)] {
+        assert_eq!(shown_fields(d, page, id), ["Page-1", "2026-03-04"], "{what}: the date keeps its text");
+        assert_eq!(
+            field_cells(d, page, id, 1),
+            (Some("NOW()".to_owned()), Some("2026-03-04T00:00:00".to_owned()), Some("yyyy-MM-dd".to_owned()), Some("5".to_owned())),
+            "{what}: the date row keeps its value, its format and its type"
+        );
+    }
+}
+
+#[test]
+fn a_page_renamed_by_a_save_works_out_a_field_that_reads_the_page_name_through_a_user_cell() {
+    let dir = Dir::new();
+    let drawing = Drawing::new().page(&rect("fields", (2.0, 3.0, 4.0, 2.0), ""));
+    let mut s = open_drawing(&dir, &drawing);
+    let page = s.document().expect("the drawing").pages.iter().find(|p| !p.background).expect("a page").id;
+    let id = id_of(s.document().expect("the drawing"), 0, "fields");
+    give_user_title(&mut s, page, id);
+    let fields = [
+        ("page1", Some("STR"), "User.Title", "@", 0),
+        ("9", Some("STR"), "PAGENUMBER()", "esc(0)", 2),
+        ("2026-03-04T00:00:00", Some("DATE"), "NOW()", "yyyy-MM-dd", 5),
+    ];
+    give_fields(&mut s, page, id, &fields, &["page1", "9", "2026-03-04"]);
+    assert_eq!(shown_fields(doc(&s), page, id), ["page1", "9", "2026-03-04"], "before the save");
+    let out = run(&mut s, "file.save_as", json!({ "path": dir.path("out.vsdx") }));
+    assert_eq!(said(&out).len(), 1, "{out}");
+    assert_eq!(out["checked"]["classes"], json!([]), "{out}");
+    assert_eq!(page_names(&s), ["Page-1"]);
+    let file = read_vsdx(&dir.read("out.vsdx"));
+    for (what, d) in [("the drawing", doc(&s)), ("the file", &file)] {
+        assert_eq!(shown_fields(d, page, id), ["Page-1", "9", "2026-03-04"], "{what}");
+        assert_eq!(
+            field_cells(d, page, id, 0),
+            (Some("User.Title".to_owned()), Some("Page-1".to_owned()), Some("@".to_owned()), Some("0".to_owned())),
+            "{what}: the user cell row is worked out"
+        );
+        assert_eq!(
+            field_cells(d, page, id, 1),
+            (Some("PAGENUMBER()".to_owned()), Some("9".to_owned()), Some("esc(0)".to_owned()), Some("2".to_owned())),
+            "{what}: the page number row keeps its value, its format and its type"
+        );
+        assert_eq!(
+            field_cells(d, page, id, 2),
+            (Some("NOW()".to_owned()), Some("2026-03-04T00:00:00".to_owned()), Some("yyyy-MM-dd".to_owned()), Some("5".to_owned())),
+            "{what}: the date row keeps its value, its format and its type"
+        );
+    }
+    check_session(&s).unwrap();
+}
+
+#[test]
+fn a_page_renamed_by_a_save_works_out_a_field_that_reads_the_page_name_from_another_shapes_user_cell() {
+    let dir = Dir::new();
+    let drawing = Drawing::new().page(&format!("{}{}", rect("fields", (2.0, 3.0, 4.0, 2.0), ""), rect("title", (7.0, 3.0, 2.0, 1.0), "")));
+    let mut s = open_drawing(&dir, &drawing);
+    let page = s.document().expect("the drawing").pages.iter().find(|p| !p.background).expect("a page").id;
+    let id = id_of(s.document().expect("the drawing"), 0, "fields");
+    let title = id_of(s.document().expect("the drawing"), 0, "title");
+    give_user_title(&mut s, page, title);
+    let formula = format!("Sheet.{title}!User.Title");
+    let fields = [
+        ("page1", Some("STR"), formula.as_str(), "@", 0),
+        ("9", Some("STR"), "PAGENUMBER()", "esc(0)", 2),
+        ("2026-03-04T00:00:00", Some("DATE"), "NOW()", "yyyy-MM-dd", 5),
+    ];
+    give_fields(&mut s, page, id, &fields, &["page1", "9", "2026-03-04"]);
+    assert_eq!(shown_fields(doc(&s), page, id), ["page1", "9", "2026-03-04"], "before the save");
+    let out = run(&mut s, "file.save_as", json!({ "path": dir.path("out.vsdx") }));
+    assert_eq!(said(&out).len(), 1, "{out}");
+    assert_eq!(out["checked"]["classes"], json!([]), "{out}");
+    assert_eq!(page_names(&s), ["Page-1"]);
+    let file = read_vsdx(&dir.read("out.vsdx"));
+    for (what, d) in [("the drawing", doc(&s)), ("the file", &file)] {
+        assert_eq!(shown_fields(d, page, id), ["Page-1", "9", "2026-03-04"], "{what}");
+        assert_eq!(
+            field_cells(d, page, id, 0),
+            (Some(formula.clone()), Some("Page-1".to_owned()), Some("@".to_owned()), Some("0".to_owned())),
+            "{what}: the field row reads the other shape's user cell and is worked out"
+        );
+        assert_eq!(
+            field_cells(d, page, id, 1),
+            (Some("PAGENUMBER()".to_owned()), Some("9".to_owned()), Some("esc(0)".to_owned()), Some("2".to_owned())),
+            "{what}: the page number row keeps its value, its format and its type"
+        );
+        assert_eq!(
+            field_cells(d, page, id, 2),
+            (Some("NOW()".to_owned()), Some("2026-03-04T00:00:00".to_owned()), Some("yyyy-MM-dd".to_owned()), Some("5".to_owned())),
+            "{what}: the date row keeps its value, its format and its type"
+        );
+    }
+    check_session(&s).unwrap();
+}
+
+#[test]
+fn a_page_renamed_by_a_save_works_out_one_formula_that_names_the_page_and_its_number() {
+    let dir = Dir::new();
+    let fields = [("page1 9", Some("STR"), r#"PAGENAME() & " " & PAGENUMBER()"#, "@", 0)];
+    let (mut s, page, id) = opened_drawing_with_fields(&dir, &fields, &["page1 9"]);
+    let out = run(&mut s, "file.save_as", json!({ "path": dir.path("out.vsdx") }));
+    assert_eq!(said(&out).len(), 1, "{out}");
+    assert_eq!(out["checked"]["classes"], json!([]), "{out}");
+    let file = read_vsdx(&dir.read("out.vsdx"));
+    for (what, d) in [("the drawing", doc(&s)), ("the file", &file)] {
+        assert_eq!(shown_fields(d, page, id), ["Page-1 1"], "{what}");
+        assert_eq!(
+            field_cells(d, page, id, 0),
+            (Some(r#"PAGENAME() & " " & PAGENUMBER()"#.to_owned()), Some("Page-1 1".to_owned()), Some("@".to_owned()), Some("0".to_owned())),
+            "{what}: the formula reads the page name, so it is worked out"
+        );
+    }
+}
+
+#[test]
+fn page_rename_on_the_same_drawing_works_out_the_page_name_and_the_page_number_as_before() {
+    let dir = Dir::new();
+    let fields = [("page1", Some("STR"), "PAGENAME()", "@", 0), ("9", Some("STR"), "PAGENUMBER()", "esc(0)", 2)];
+    let (mut s, page, id) = opened_drawing_with_fields(&dir, &fields, &["page1", "9"]);
+    assert_eq!(shown_fields(doc(&s), page, id), ["page1", "9"], "before the rename the saved number is 9");
+    run(&mut s, "page.rename", json!({"id": page, "name": "Overview"}));
+    // As page.rename works today: every field of the shape is worked out, so the saved number becomes the present number 1.
+    assert_eq!(shown_fields(doc(&s), page, id), ["Overview", "1"]);
+    check_session(&s).unwrap();
+}
+
+#[test]
+fn a_background_pages_fields_that_show_the_page_in_front_keep_their_text_through_a_save() {
+    let dir = Dir::new();
+    let fields = [("page1", Some("STR"), "PAGENAME()", "@", 0), ("9", Some("STR"), "PAGENUMBER()", "esc(0)", 2)];
+    let (mut s, page, id) = opened_background_with_fields(&dir, &fields, &["page1", "9"]);
+    let out = run(&mut s, "file.save_as", json!({ "path": dir.path("out.vsdx") }));
+    assert_eq!(said(&out).len(), 1, "{out}");
+    assert_eq!(out["checked"]["classes"], json!([]), "{out}");
+    assert!(page_names(&s).iter().any(|name| name == "Page-1"), "{:?}", page_names(&s));
+    let file = read_vsdx(&dir.read("out.vsdx"));
+    for (what, d) in [("the drawing", doc(&s)), ("the file", &file)] {
+        assert_eq!(shown_fields(d, page, id), ["page1", "9"], "{what}: the background page's fields keep their text");
+        assert_eq!(
+            field_cells(d, page, id, 1),
+            (Some("PAGENUMBER()".to_owned()), Some("9".to_owned()), Some("esc(0)".to_owned()), Some("2".to_owned())),
+            "{what}: the page number row keeps its value, its format and its type"
+        );
     }
 }
 

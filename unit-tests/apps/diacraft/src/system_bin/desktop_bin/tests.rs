@@ -6,6 +6,9 @@ use super::super::tests::{
     BYTES, PROBE_EXTENDED, PROBE_LOCAL_WHOLE, PROBE_SHARE, Shelf, checked, copies_in, drawing, index_of, judged, netted, now, offered, scratch,
 };
 
+#[cfg(target_os = "macos")]
+use super::mac_trash::on_this_machine;
+use super::mac_trash::{folder_made_whole, trash_check};
 use super::*;
 
 const PROBE_LOCAL: &str = r"C:\Users\carlo\trash-probe-files\a.txt";
@@ -262,10 +265,10 @@ fn a_file_made_again_where_the_moved_one_was_keeps_its_copy() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
-/// macOS and Linux have no check of their own: their bins are asked.
-#[cfg(not(windows))]
+/// Linux has no check of its own: its bin is asked.
+#[cfg(not(any(windows, target_os = "macos")))]
 #[test]
-fn only_windows_has_a_check_of_its_own() {
+fn linux_has_no_check_of_its_own() {
     let bin = DesktopBin::system(None);
     for path in [r"\\server\share\plan.vsdx", r"\\.\C:\plan.vsdx", "/media/stick/plan.vsdx"] {
         assert_eq!((bin.check)(Path::new(path)), None, "{path}");
@@ -279,6 +282,111 @@ fn the_windows_bin_knows_a_share_without_asking_the_crate() {
     let bin = DesktopBin::system(None);
     let verdict = (bin.check)(Path::new(r"\\localhost\C$\diacraft-no-such-folder\plan.vsdx"));
     assert_eq!(verdict, Some(Verdict::NoBin("it is on a network path".to_owned())));
+}
+
+/// On a Mac the machine's bin asks the system for the Trash of the file: the start disk has one, and a folder that is not there is a plain refusal.
+#[cfg(target_os = "macos")]
+#[test]
+fn the_macs_bin_asks_the_system_for_the_files_trash() {
+    let bin = DesktopBin::system(None);
+    let dir = scratch("mac-asks");
+    let file = dir.join("plan.vsdx");
+    std::fs::write(&file, BYTES).unwrap();
+    assert_eq!((bin.check)(&file), None, "the start disk has a Trash");
+    assert!(on_this_machine(&file), "the start disk is this machine's");
+    assert_eq!((bin.check)(&dir.join("gone").join("plan.vsdx")), Some(Verdict::Refused("its folder could not be reached".to_owned())));
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// What the Mac's check says of a disk with no Trash, on a bin that counts the moves: the mover is never asked, and the second question's words are told.
+fn trashless(calls: Arc<AtomicUsize>, asked_again: impl Fn() -> Result<(), String> + Send + Sync + 'static) -> DesktopBin {
+    DesktopBin::with_mover(
+        "Trash",
+        Box::new(move |_| {
+            calls.fetch_add(1, Ordering::SeqCst);
+            Ok(())
+        }),
+    )
+    .checked_by(Box::new(move |path| trash_check(path, folder_made_whole, |_| asked_again(), |_| false)))
+}
+
+#[test]
+fn a_disk_with_no_trash_refuses_the_move_and_only_the_permanent_delete_takes_the_file() {
+    let dir = scratch("trashless");
+    let file = dir.join("plan.vsdx");
+    std::fs::write(&file, BYTES).unwrap();
+    let calls = Arc::new(AtomicUsize::new(0));
+    let bin = trashless(calls.clone(), || Err("no such folder".to_owned()));
+    assert_eq!(bin.cannot_take(&file).as_deref(), Some("no Trash was found for the disk it is on"));
+    assert_eq!(bin.take(&file, &|_| {}).unwrap_err(), "it cannot be moved to the Trash: no Trash was found for the disk it is on");
+    assert_eq!(std::fs::read(&file).unwrap(), BYTES, "looking and a move delete nothing");
+    bin.delete_permanently(&file).unwrap();
+    assert!(!file.exists());
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// The system finds a Trash between the second question and the yes: the file is not deleted.
+#[test]
+fn a_trash_that_is_found_before_the_delete_keeps_the_file() {
+    let dir = scratch("trash-found");
+    let file = dir.join("plan.vsdx");
+    std::fs::write(&file, BYTES).unwrap();
+    let asked = Arc::new(AtomicUsize::new(0));
+    let counted = asked.clone();
+    let bin =
+        trashless(
+            Arc::new(AtomicUsize::new(0)),
+            move || {
+                if counted.fetch_add(1, Ordering::SeqCst) == 0 { Err("no such folder".to_owned()) } else { Ok(()) }
+            },
+        );
+    assert_eq!(bin.cannot_take(&file).as_deref(), Some("no Trash was found for the disk it is on"));
+    assert_eq!(bin.delete_permanently(&file).unwrap_err(), "the Trash can take it now, so it was not deleted permanently");
+    assert_eq!(std::fs::read(&file).unwrap(), BYTES);
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// A bin with no safety copy whose mover does `moves` and answers that all is well.
+fn unguarded(moves: impl Fn(&Path) + Send + Sync + 'static) -> DesktopBin {
+    DesktopBin::with_mover(
+        "Trash",
+        Box::new(move |path| {
+            moves(path);
+            Ok(())
+        }),
+    )
+}
+
+/// With no safety copy, a mover that says all is well and leaves the file at its path is told, and the file is not said to be in the bin. So is a file that
+/// another program made there again at once.
+#[test]
+fn a_move_that_leaves_a_file_at_its_path_is_told_and_is_not_moved() {
+    let dir = scratch("left");
+    let file = dir.join("plan.vsdx");
+    std::fs::write(&file, BYTES).unwrap();
+    let still = "the Trash did not take it: it is still in its folder";
+    assert_eq!(unguarded(|_| {}).take(&file, &|_| {}), Err(still.to_owned()));
+    assert_eq!(std::fs::read(&file).unwrap(), BYTES);
+    let again = unguarded(|path| {
+        std::fs::remove_file(path).unwrap();
+        std::fs::write(path, b"made again").unwrap();
+    });
+    assert_eq!(again.take(&file, &|_| {}), Err(still.to_owned()), "made again");
+    assert_eq!(std::fs::read(&file).unwrap(), b"made again");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// With no safety copy, a mover that takes the file: it is in the bin.
+#[test]
+fn a_move_that_takes_the_file_with_no_copy_is_in_the_bin() {
+    let dir = scratch("taken");
+    let file = dir.join("plan.vsdx");
+    std::fs::write(&file, BYTES).unwrap();
+    let bin = unguarded(|path| std::fs::remove_file(path).unwrap());
+    assert_eq!(bin.take(&file, &|_| panic!("no copy is made")), Ok(Taken::InBin));
+    assert!(!file.exists());
+    std::fs::remove_dir_all(&dir).ok();
 }
 
 /// A share is known by its text: nothing on the network is looked at.

@@ -28,8 +28,7 @@ fn registered_template(id: &str) -> &'static TemplateSpec {
     registered().iter().find(|t| t.id == id).unwrap()
 }
 
-/// The search keywords of File > New are a fact of the catalogue: each entry names a template once, and the three templates people look for by another name carry
-/// theirs.
+/// The search keywords of File > New are a fact of the catalogue: each entry names a template once, and the templates people look for by another name carry theirs.
 #[test]
 fn the_search_keywords_name_templates_of_the_catalogue() {
     use super::catalogue::template_spec::KEYWORDS;
@@ -41,14 +40,29 @@ fn the_search_keywords_name_templates_of_the_catalogue() {
     }
     let mut held: Vec<_> = registered().iter().filter(|t| !t.keywords().is_empty()).map(|t| (t.id, t.keywords())).collect();
     held.sort_unstable();
-    assert_eq!(held, [("basic_network", "lan topology"), ("gantt_chart", "project schedule"), ("organization_chart", "hierarchy reporting")]);
+    let words = [
+        ("basic_network", "lan topology"),
+        ("bpmn_customer_complaint", "return claim warranty service"),
+        ("bpmn_employee_onboarding", "hire hiring joiner staff human resources orientation"),
+        ("bpmn_help_desk_ticket", "incident service issue escalation troubleshooting"),
+        ("bpmn_leave_request", "vacation holiday time absence approval"),
+        ("bpmn_purchase_request", "procurement buying requisition approval supplier"),
+        ("drain_waste_vent_plan", "plumbing drain waste vent dwv sewer pipe fittings bathroom"),
+        ("gantt_chart", "project schedule"),
+        ("organization_chart", "hierarchy reporting"),
+    ];
+    assert_eq!(held, words);
 }
 
 #[test]
 fn every_registered_variant_has_an_ordered_unique_stencil_list_and_valid_paper_and_theme() {
     use std::collections::HashSet;
     let ids: HashSet<_> = registered().iter().map(|t| t.id).collect();
-    assert_eq!(ids.len(), 95, "the distinct template ids: 93 of the reference catalogue and C4, and DiaCraft's own two");
+    assert_eq!(
+        ids.len(),
+        101,
+        "the distinct template ids: 93 of the reference catalogue and C4, DiaCraft's own three and its five finished BPMN processes"
+    );
     assert_eq!(FEATURED.len(), 25);
     assert_eq!(FEATURED.iter().copied().collect::<HashSet<_>>().len(), 25);
     assert!(FEATURED.iter().all(|id| ids.contains(id)));
@@ -117,8 +131,8 @@ fn registered_variant_models_and_listed_public_commands_create_their_pages_and_s
             }
         }
     }
-    // 186 unit variants of the 95 templates, and 34 of their pages are scaled (more than 1.001 drawing inches to one on paper).
-    assert_eq!((count, scaled), (186, 34));
+    // 198 unit variants of the 101 templates, and 36 of their pages are scaled (more than 1.001 drawing inches to one on paper).
+    assert_eq!((count, scaled), (198, 36));
 }
 
 fn assert_page_cells_and_content(t: &TemplateSpec, doc: &Document, actual: &diacraft_doc::Page, expected: &PageSpec, units: stencil::Units) {
@@ -148,12 +162,15 @@ fn assert_page_cells_and_content(t: &TemplateSpec, doc: &Document, actual: &diac
         assert_eq!((got.visible, got.print, got.snap, got.glue, got.colour), (want.visible, want.print, want.snap, want.glue, want.colour));
     }
     match t.seed {
+        // The content of a finished process brings its masters' layers after the page's own.
+        None if starter_of(t.id).is_some() => assert!(!actual.shapes.is_empty() && layers.len() >= expected.layers.len(), "{}", t.id),
         None => {
             assert_eq!(layers.len(), expected.layers.len(), "{} {}", t.id, expected.name);
             assert!(actual.shapes.is_empty(), "{} {}", t.id, expected.name);
         }
         Some(Seed::OrgChart) => assert_eq!(actual.shapes.len(), 1),
         Some(Seed::Swimlanes { .. }) => assert!(!actual.shapes.is_empty()),
+        Some(Seed::Pool) => assert_eq!(actual.shapes.len(), 3, "{}: the frame of the pool, its list and its lane", t.id),
     }
     if let Some((id, colour, style)) = expected.theme {
         let got = theme::selection_of(doc, actual.id).unwrap();
@@ -303,7 +320,7 @@ fn each_template_is_a_package_that_reads_back_as_the_document_with_nothing_odd()
         assert_eq!(doc.pages.len(), spec.default_start().pages().count(), "{}", spec.id);
         assert_eq!(&*doc.pages.iter().next().unwrap().name, spec.default_start().page.name);
         // A template that seeds its page with an org chart has dropped one shape: the master of it is copied in, and no other.
-        // The lanes of a cross-functional flowchart are made by the lanes' commands, from no master.
+        // The lanes of a cross-functional flowchart and the pool of a BPMN drawing are made by the lanes' commands, from no master.
         let seeded = usize::from(spec.seed == Some(Seed::OrgChart));
         assert_eq!(doc.masters.len(), seeded, "{}: the stencils hold the masters until a shape is dropped", spec.id);
         assert_eq!(stencil_names(&doc).map(|n| n.ids), Some(spec.default_start().stencils.to_vec()), "{}", spec.id);
@@ -552,20 +569,43 @@ fn a_drawing_opens_the_stencils_its_list_names_or_with_none_the_defaults_and_tho
 }
 
 #[test]
-fn release_catalogue_registers_the_ninety_five_distinct_drawings() {
+fn release_catalogue_registers_the_hundred_distinct_drawings() {
     let expected = [
         "audit_diagram brainstorming_diagram business_frameworks cause_and_effect_diagram charts_and_graphs epc_diagram fault_tree_analysis it_service_management marketing_charts organization_chart organization_chart_wizard drill_down_diagram remote_work process_improvement_diagram step_infographics to_do_list tqm_diagram value_stream_map",
         "basic_electrical circuits_and_logic fluid_power industrial_control_systems part_and_assembly_drawing piping_and_instrumentation process_flow_diagram residential_electrical_panel electrical_systems",
-        "basic_flowchart bpmn_diagram cross_functional_flowchart idef0_diagram workflow_actions_conditions workflow_stages pin_marking process_steps sdl_diagram work_flow_diagram work_flow_diagram_3d",
+        "basic_flowchart bpmn_diagram bpmn_purchase_request bpmn_employee_onboarding bpmn_help_desk_ticket bpmn_leave_request bpmn_customer_complaint cross_functional_flowchart idef0_diagram workflow_actions_conditions workflow_stages pin_marking process_steps sdl_diagram work_flow_diagram work_flow_diagram_3d",
         "basic_diagram block_diagram block_diagram_perspective cycle_diagram blank_drawing",
-        "crime_scene directional_map directional_map_3d electrical_telecom_plan floor_plan home_plan hvac_control_logic hvac_plan office_layout plant_layout plumbing_piping_plan raised_bed_garden reflected_ceiling_plan security_access_plan site_plan social_distancing space_plan",
+        "crime_scene directional_map directional_map_3d drain_waste_vent_plan electrical_telecom_plan floor_plan home_plan hvac_control_logic hvac_plan office_layout plant_layout plumbing_piping_plan raised_bed_garden reflected_ceiling_plan security_access_plan site_plan social_distancing space_plan",
         "cloud_architecture basic_network basic_network_3d detailed_network detailed_network_3d ldap_directory rack_diagram",
         "calendar gantt_chart pert_chart timeline",
         "chen_notation com_and_ole conceptual_web_site crows_foot data_flow_diagram gane_sarson database_model_diagram enterprise_application idef1x_notation program_structure uml_activity uml_class uml_communication uml_component uml_database_notation uml_deployment uml_sequence uml_state_machine uml_use_case web_site_map wireframe_mobile wireframe_website wireframe_diagram c4_diagram",
     ];
     let ids: Vec<_> = registered().iter().map(|t| t.id).collect();
-    assert_eq!(ids.len(), 95);
+    assert_eq!(ids.len(), 101);
     assert_eq!(ids, expected.iter().flat_map(|category| category.split_whitespace()).collect::<Vec<_>>());
+}
+
+/// The drain plan is A3 across at 1 to 20 or Letter at 1 inch to 1 foot, both with the parts and the annotations, and a tee dropped there has the size of the master of the page's
+/// units with no factor of a drop.
+#[test]
+fn the_drain_plan_has_its_page_scale_and_stencils_in_both_units() {
+    use crate::stencil::Units::{Metric, Us};
+    use serde_json::json;
+    let spec = registered_template("drain_waste_vent_plan");
+    assert!(find("drain_waste_vent_plan").is_some(), "its stencils are listed");
+    for (units, size, paper, scale) in [(Metric, "a3", (420.0 / 25.4, 297.0 / 25.4), 20.0), (Us, "letter", (11.0, 8.5), 12.0)] {
+        assert_eq!(spec.start(units).page.size, size, "{units:?}");
+        let mut s = crate::Session::new();
+        s.execute("file.new", &json!({"template": spec.id, "units": units.word()})).unwrap();
+        assert_eq!(s.stencils().open_builtins(), ["dwv-fittings", "annotations"], "{units:?}");
+        let setup = crate::draw::read_setup(s.document().unwrap(), 1).unwrap();
+        assert!((setup.width - paper.0).abs() < 1e-8 && (setup.height - paper.1).abs() < 1e-8, "{units:?}: {} {}", setup.width, setup.height);
+        assert!((setup.units_per_inch - scale).abs() < 1e-8, "{units:?}: {}", setup.units_per_inch);
+        let answer = s.execute("shape.drop", &json!({"master": "dwv-fittings.sanitary-tee", "page": 1, "x": 4.0, "y": 5.0})).unwrap();
+        assert!(answer["drop_on_page_scale"].is_null(), "{units:?}: {answer}");
+        let width = answer["width"].as_f64().unwrap();
+        assert!((width * scale - 6.5285).abs() < 0.001, "{units:?}: {width} paper inches");
+    }
 }
 
 #[test]

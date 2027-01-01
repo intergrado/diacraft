@@ -502,7 +502,7 @@ fn an_edit_that_is_open_is_committed_before_a_row_is_inserted_and_a_refused_one_
     assert_eq!(sent(&w, "sheet.add_row").len(), 0, "a refused edit: no row was inserted");
     assert_ne!(sheet(&w)["edit"], Value::Null, "the edit stays open with its words");
     assert_eq!(sheet(&w)["edit"]["text"], json!("1/"));
-    assert!(footer(&w).contains("the formula has an error"), "{}", footer(&w));
+    assert!(footer(&w).contains("The formula has an error"), "{}", footer(&w));
     assert_eq!(steps(&w), undo);
     typed(&mut w, "2");
     assert_eq!(sheet(&w)["edit"]["text"], json!("1/2"));
@@ -690,7 +690,7 @@ fn a_refused_formula_keeps_the_card_open_with_the_words() {
     assert!(is_drawn(&w, "sheet.card.formula.words"), "the words are in the card");
     assert!(!is_drawn(&w, "sheet.card.formula.value"), "what is wrong is said once: the value waits until the text is right");
     assert!(!is_drawn(&w, "sheet.bar.fault"), "and the card says it, so the line under the bar does not");
-    assert!(footer(&w).contains("the formula has an error"), "{}", footer(&w));
+    assert!(footer(&w).contains("The formula has an error"), "{}", footer(&w));
     typed(&mut w, "2");
     assert_eq!(sheet(&w)["edit"]["fault"], Value::Null, "the mark goes when the text changes");
     press(&mut w, "sheet.card.formula.ok");

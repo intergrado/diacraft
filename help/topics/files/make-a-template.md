@@ -41,4 +41,4 @@ A program can open the template file itself instead, with the command `file.open
 
 ## Your templates on the New page {#not-yet}
 
-**Personal** on the New page is greyed: DiaCraft has no folder of your own templates, so your templates are not listed there with the built-in ones. Open them with Open. The search box of the New page finds the built-in templates only: see [Find a template](topic:start-from-template#search).
+**Personal** on the New page is grayed: DiaCraft has no folder of your own templates, so your templates are not listed there with the built-in ones. Open them with Open. The search box of the New page finds the built-in templates only: see [Find a template](topic:start-from-template#search).

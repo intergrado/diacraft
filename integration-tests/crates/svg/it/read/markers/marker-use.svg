@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="300" height="160" viewBox="0 0 300 160">
+<style>.line{fill:none;stroke:#336699;stroke-width:1.5}.tip{fill:#336699;stroke:#336699;stroke-width:0.25}</style>
+<defs id="Markers"><g id="head"><path d="M2 1L0 0L2 -1Z" style="stroke:none"/></g>
+<marker id="endtip" class="tip" refX="-10" orient="auto" markerUnits="strokeWidth" overflow="visible"><use xlink:href="#head" transform="scale(-5,-5)"/></marker>
+<marker id="starttip" class="tip" refX="10" orient="auto" markerUnits="strokeWidth" overflow="visible"><use xlink:href="#head" transform="scale(5)"/></marker></defs>
+<path class="line" d="M35 30H250" style="marker-start:url(#starttip);marker-end:url(#endtip)"/>
+<path class="line" d="M35 60H200V130" marker-end="url(#endtip)"/>
+<path class="line" d="M35 100L150 140" marker-end="url(#endtip)" stroke-dasharray="10.5 7.5"/>
+</svg>

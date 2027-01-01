@@ -14,12 +14,14 @@ mod css;
 mod error;
 pub(crate) mod geometry;
 mod limits;
+mod marker;
 mod paint;
 pub(crate) mod scene;
 pub(crate) mod style;
 mod text;
 mod tidy;
 mod values;
+mod vertex;
 mod viewport;
 mod walk;
 mod xml;
@@ -130,7 +132,8 @@ pub fn stated_size(bytes: &[u8], limits: &Limits) -> Result<(f64, f64), ReadErro
 
 /// The root of the SVG in `bytes`, within the held `limits`.
 fn root_of(bytes: &[u8], limits: &Limits) -> Result<diacraft_container::xml::El, ReadError> {
-    if bytes.len() > limits.max_input_bytes {
+    // The limit counts the text of the file, which is longer than the file where each byte of it is a letter.
+    if diacraft_container::xml::text_length(bytes, xml::OPTIONS) > limits.max_input_bytes as u64 {
         return Err(ReadError::TooLarge { what: "bytes", limit: limits.max_input_bytes as u64 });
     }
     xml::parse(bytes, limits)

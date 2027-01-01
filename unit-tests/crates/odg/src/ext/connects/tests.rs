@@ -273,3 +273,17 @@ fn an_end_is_glued_in_the_file_when_an_element_names_what_it_is_glued_to() {
     assert_eq!(glued_ends(&bare).0, HashMap::from([(3, [None, None])]), "the end's own formula says the point");
     assert_eq!(glued_ends(&page(Vec::new())), (HashMap::new(), 0));
 }
+
+#[test]
+fn a_connector_drawn_as_an_outline_is_glued_by_no_element() {
+    let mut arrow = line(3);
+    let mut user = diacraft_doc::Section::new("User", None);
+    user.rows.push(Arc::new(diacraft_doc::Row { name: Some(Arc::from(diacraft_doc::connector_block::KIND_ROW)), ..diacraft_doc::Row::default() }));
+    Arc::make_mut(&mut arrow.sheet).sections.push(Arc::new(user));
+    let point = row((3, "BeginX", Some(9)), (1, "Connections.X3", Some(102)));
+    let page = page_of(vec![shape(1, &[("PinX", None, 1.0), ("PinY", None, 5.0)]), arrow], vec![point.clone()]);
+    let (glued, _) = glued_ends(&page);
+    assert_eq!(glued.get(&3), Some(&[None, None]), "the line is listed, with neither end glued by an element");
+    let plain = page_of(vec![shape(1, &[("PinX", None, 1.0), ("PinY", None, 5.0)]), line(3)], vec![point]);
+    assert!(glued_ends(&plain).0.get(&3).is_some_and(|ends| ends[0].is_some()), "a plain line's element glues its begin");
+}

@@ -1,9 +1,9 @@
 //! The Icons stencils: Accessibility, Body Parts, Bugs, Holidays, Landscape, Process and Puzzles and Games, 160 masters in seven stencils under More
 //! Shapes > Icons, series 1030 to 1036 (`/`).
 //!
-//! The rules are (S-R2, S-R7: 97 masters draw a Tabler Icons outline icon, MIT, from `stencil::icon_data`, which `cargo
-//! xtask icons` imports from the pinned files of `assets/icons/tabler/`, and 63 draw DiaCraft's own picture in the set's stroke style, `own/`; no
-//! icon of an older set, no application art and no brand mark), (S-R3 to S-R5: a group of the glyph and its outline form),
+//! The rules are (S-R2, S-R7: 86 masters draw a Tabler Icons outline icon, MIT, from `stencil::icon_data`, which `cargo
+//! xtask icons` imports from the pinned files of `assets/icons/tabler/`, and 74 draw DiaCraft's own picture in the set's stroke style, `own/` and
+//! `assets/stencil-art/`; no icon of an older set, no application art and no brand mark), (S-R3 to S-R5: a group of the glyph and its outline form),
 //! (S-R2, [`masters::ALIASES`]) and (S-R2). [`masters`] is written from the specs, [`art`] holds what each
 //! master draws and the pen of the own drawings, and [`build`] is the finisher.
 
@@ -140,8 +140,10 @@ fn art_of(spec: &MasterSpec) -> Option<&'static Art> {
 
 /// The finisher: the picture, line, locks and caption of a master of this family. Any other family's master is left as it is.
 fn finish(spec: &MasterSpec, units: Units, shape: &mut Shape) {
-    if let Some(art) = art_of(spec) {
-        build::finish(&art.glyph(), spec.size_in(units), shape);
+    match art_of(spec) {
+        Some(Art::Drawing) => build::finish_drawing(spec.id, shape),
+        Some(art) => build::finish(&art.glyph(), spec.size_in(units), shape),
+        None => {}
     }
 }
 

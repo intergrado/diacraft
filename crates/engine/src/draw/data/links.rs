@@ -1,7 +1,7 @@
-//! The hyperlinks of a shape: Insert, Links, Link (the cells are). The rules are in
+//! The hyperlinks of a shape, and of a page itself: Insert, Links, Link (the cells are). The rules are in
 //! `docs/commands/clipboard.md` "Links".
 //!
-//! A link is a row of the shape's `Hyperlink` section, keyed by name, with `Description`, `Address`, `SubAddress`, `ExtraInfo`, `Frame`, `SortKey`,
+//! A link is a row of the `Hyperlink` section of the shape's or the page's sheet, keyed by name, with `Description`, `Address`, `SubAddress`, `ExtraInfo`, `Frame`, `SortKey`,
 //! `NewWindow`, `Default` and `Invisible`. The dialog writes `Description`, `Address` and `SubAddress`, and `NewWindow`, `Default`, `Invisible`,
 //! `ExtraInfo` and `Frame` only when they are set or were there; a cell a row lacks reads as empty or off. A click follows web, FTP and mail
 //! addresses and the links of this drawing alone, written again from what was checked, so that a drawing cannot start a program.
@@ -9,14 +9,26 @@
 //! A section of more than [`MAX_ROWS`] rows is refused before any row is read; the text a call reads is charged to [`MAX_READ_BYTES`], each text cut
 //! at [`MAX_TEXT_CHARS`] characters.
 
-mod set_phases;
+mod gain;
+mod holder;
+mod mail;
+mod pasted;
+pub(crate) mod set_phases;
+
+pub use holder::page_has_links;
+pub use pasted::address_fault;
+pub(crate) use pasted::{PastedLink, paste_link};
 
 use diacraft_doc::{CellAddr, CellEdit, Document, Owner, Resolver, RowKey, SectionKey, ShapeList, ShapeRef, SheetRef, Value};
 use diacraft_sort::SharedSort as _;
 
+use gain::Gain;
+use holder::{Holder, sheet_of};
+use mail::follow_mail;
+
 use crate::draw::link_page_ref::sub_address_edit;
 use crate::draw::worked::{RowView, Worked};
-use crate::draw::{Problem, require_shape, row_names, write_cells};
+use crate::draw::{Problem, write_cells};
 
 /// The most links one shape lists or is given, and the most rows of the section that are read.
 pub const MAX_LINKS: usize = 256;
@@ -40,9 +52,6 @@ const PASTED_SCHEMES: [&str; 5] = ["http", "https", "ftp", "mailto", "file"];
 const MAX_ADD_ROWS: usize = 65_536;
 /// The most bytes of text one [`add_links`] writes over all its shapes (the text of the links given, once for each shape). Counted before any shape is read.
 const MAX_ADD_BYTES: usize = 64 * 1024 * 1024;
-
-/// The parameters of a mail link a click passes on: the subject, the body and the copies. Anything else, an attachment above all, is not passed.
-const MAIL_PARAMS: [&str; 4] = ["subject", "body", "cc", "bcc"];
 
 /// The most characters of a link's name in the shortcut menu.
 const MENU_LABEL_CHARS: usize = 60;
@@ -111,15 +120,6 @@ pub(crate) struct AddOutcome {
     pub added: usize,
 }
 
-/// What one shape gains in an add, worked out before anything is written.
-struct Gain {
-    at: ShapeRef,
-    /// The name of each new row, in the order of the links given.
-    names: Vec<String>,
-    /// The rows it has that are its default, whose `Default` a new default link clears.
-    defaults: Vec<String>,
-}
-
 /// What kind of address a link has, the way a click treats it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Scheme {
@@ -152,12 +152,8 @@ fn key() -> SectionKey {
     SectionKey::new("Hyperlink", None)
 }
 
-fn too_many(n: usize) -> Problem {
-    Problem::failed(format!("the shape's Hyperlink section has {n} rows, and at most {MAX_ROWS} are read"))
-}
-
-/// The text of cell `name` of a link's row, as the picture reads it: a cell that holds a formula and no saved value is what the formula works out to.
-fn text_of(row: &RowView<'_, '_>, name: &str, spent: &mut usize) -> Result<String, Problem> {
+/// The text of cell `name` of a row of the links of `holder`, as the picture reads it: a cell that holds a formula and no saved value is what the formula works out to.
+fn text_of(row: &RowView<'_, '_>, name: &str, holder: Holder, spent: &mut usize) -> Result<String, Problem> {
     let Some(text) = row.text(name) else {
         return Ok(String::new());
     };
@@ -166,7 +162,7 @@ fn text_of(row: &RowView<'_, '_>, name: &str, spent: &mut usize) -> Result<Strin
     let take = text.char_indices().nth(MAX_TEXT_CHARS).map_or(text.len(), |(at, _)| at);
     *spent = spent.saturating_add(take);
     if *spent > MAX_READ_BYTES {
-        return Err(Problem::failed(format!("the shape's links hold more text than is read at once: at most {MAX_READ_BYTES} bytes")));
+        return Err(holder.too_much_text());
     }
     Ok(text.get(..take).unwrap_or_default().to_owned())
 }
@@ -182,48 +178,56 @@ fn flag_of(row: &RowView<'_, '_>, name: &str) -> bool {
 
 /// The links of shape `id` on a page, in row order (the shape's own rows, and those it takes from its master). Refused, in words, past [`MAX_ROWS`] rows or [`MAX_READ_BYTES`] of text.
 pub fn read_links(doc: &Document, page: u32, id: u32) -> Result<Vec<Link>, Problem> {
-    let at = require_shape(doc, page, id)?;
-    read_links_at(doc, &at)
+    read_sheet_links(doc, &sheet_of(doc, page, Some(id))?)
 }
 
-fn read_links_at(doc: &Document, at: &ShapeRef) -> Result<Vec<Link>, Problem> {
-    read_links_with(doc, &Resolver::new(doc), at)
+/// [`read_links`] of the page `page` itself, the rows of its own sheet.
+pub fn read_page_links(doc: &Document, page: u32) -> Result<Vec<Link>, Problem> {
+    read_sheet_links(doc, &sheet_of(doc, page, None)?)
+}
+
+fn read_sheet_links(doc: &Document, sheet: &SheetRef) -> Result<Vec<Link>, Problem> {
+    read_sheet_links_with(doc, &Resolver::new(doc), sheet)
 }
 
 /// [`read_links`] for the shape at `at`, read through `res`: a caller that reads the links of every shape of a page (the web page export) makes one resolver and keeps what it builds.
 pub(crate) fn read_links_with(doc: &Document, res: &Resolver<'_>, at: &ShapeRef) -> Result<Vec<Link>, Problem> {
-    let rows = match res.effective_rows_within(&SheetRef::Shape(at.clone()), &key(), MAX_ROWS) {
+    read_sheet_links_with(doc, res, &SheetRef::Shape(at.clone()))
+}
+
+fn read_sheet_links_with(doc: &Document, res: &Resolver<'_>, sheet: &SheetRef) -> Result<Vec<Link>, Problem> {
+    let holder = Holder::of(sheet);
+    let rows = match res.effective_rows_within(sheet, &key(), MAX_ROWS) {
         None => return Ok(Vec::new()),
-        Some(Err(n)) => return Err(too_many(n)),
+        Some(Err(n)) => return Err(holder.too_many_rows(n)),
         Some(Ok(rows)) => rows,
     };
     let mut spent = 0usize;
     let mut out = Vec::with_capacity(rows.len().min(MAX_LINKS));
-    // One reader for the shape's rows: the cells that hold a formula and no saved value are worked out once each.
+    // One reader for the sheet's rows: the cells that hold a formula and no saved value are worked out once each.
     let worked = Worked::new(doc);
-    let sheet = SheetRef::Shape(at.clone());
     let section = key();
     for effective in &rows {
         let RowKey::Name(name) = &effective.key else { continue };
         if out.len() >= MAX_LINKS {
-            return Err(Problem::failed(format!("the shape has more than {MAX_LINKS} hyperlinks, and at most {MAX_LINKS} are read")));
+            return Err(holder.too_many_links());
         }
-        let row = worked.row(&sheet, &section, effective);
+        let row = worked.row(sheet, &section, effective);
         let cut = ["Address", "SubAddress"].iter().any(|cell| is_cut(&row, cell));
         out.push(Link {
             cut,
             name: name.to_string(),
-            description: text_of(&row, "Description", &mut spent)?,
-            address: text_of(&row, "Address", &mut spent)?,
-            sub_address: text_of(&row, "SubAddress", &mut spent)?,
-            extra_info: text_of(&row, "ExtraInfo", &mut spent)?,
-            frame: text_of(&row, "Frame", &mut spent)?,
+            description: text_of(&row, "Description", holder, &mut spent)?,
+            address: text_of(&row, "Address", holder, &mut spent)?,
+            sub_address: text_of(&row, "SubAddress", holder, &mut spent)?,
+            extra_info: text_of(&row, "ExtraInfo", holder, &mut spent)?,
+            frame: text_of(&row, "Frame", holder, &mut spent)?,
             new_window: flag_of(&row, "NewWindow"),
             default: flag_of(&row, "Default"),
             invisible: flag_of(&row, "Invisible"),
             sort_key: match row.number("SortKey") {
                 Some(key) => key.to_string(),
-                None => text_of(&row, "SortKey", &mut spent)?,
+                None => text_of(&row, "SortKey", holder, &mut spent)?,
             },
         });
     }
@@ -253,7 +257,7 @@ pub fn address_in(text: &str) -> Option<&str> {
 }
 
 /// A character a link's text may not hold: the controls, and the invisible and direction marks that make an address read as another.
-fn is_hidden(c: char) -> bool {
+pub(in crate::draw) fn is_hidden(c: char) -> bool {
     c.is_control() || matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{feff}')
 }
 
@@ -285,24 +289,24 @@ fn address_turns(was: Option<&Link>, link: &Link) -> bool {
     !link.cut && !link.sub_address.is_empty() && was.is_some_and(|was| was.address.trim().is_empty() != link.address.trim().is_empty())
 }
 
-/// Sets the links of shape `id` on a page to `specs`. Refused, with the document as it was, for a name the shape has no row of, two links named alike, text a link may not hold,
-/// no address and no sub-address, more than one default, more than [`MAX_LINKS`] links, and a shape that lists more rows than [`MAX_ROWS`].
-pub(crate) fn set_links(doc: &mut Document, page: u32, id: u32, specs: &[LinkSpec]) -> Result<SetOutcome, Problem> {
+/// Sets the links of shape `id` on a page, or of the page itself with no `id`, to `specs`. Refused, with the document as it was, for a name there is no row of, two links named alike,
+/// text a link may not hold, no address and no sub-address, more than one default, more than [`MAX_LINKS`] links, and a sheet that lists more rows than [`MAX_ROWS`].
+pub(crate) fn set_links(doc: &mut Document, page: u32, id: Option<u32>, specs: &[LinkSpec]) -> Result<SetOutcome, Problem> {
+    let sheet = sheet_of(doc, page, id)?;
     if specs.len() > MAX_LINKS {
-        return Err(Problem::bad(format!("a shape holds at most {MAX_LINKS} hyperlinks")));
+        return Err(Holder::of(&sheet).holds_at_most());
     }
-    let at = require_shape(doc, page, id)?;
-    let current = read_links_at(doc, &at)?;
+    let current = read_sheet_links(doc, &sheet)?;
     let names: Vec<String> = current.iter().map(|l| l.name.clone()).collect();
-    let planned = set_phases::plan_links(doc, &at, &current, &names, specs)?;
-    let writes = set_phases::link_writes(doc, &at, &current, &planned.finals);
+    let planned = set_phases::plan_links(doc, &sheet, &current, &names, specs)?;
+    let writes = set_phases::link_writes(doc, &sheet, &current, &planned.finals);
     if writes.is_empty() && planned.gone.is_empty() {
         return Ok(SetOutcome { changed: false });
     }
-    set_phases::remove_gone(doc, page, &at, &planned.gone)?;
+    set_phases::remove_gone(doc, &sheet, &planned.gone)?;
     let changed: Vec<(SheetRef, CellAddr)> = writes.iter().map(|(s, a, _)| (s.clone(), a.clone())).collect();
     write_cells(doc, writes)?;
-    set_phases::drop_empty_section(doc, page, &at);
+    set_phases::drop_empty_section(doc, &sheet);
     crate::draw::settle::settle_cells(doc, page, changed)?;
     Ok(SetOutcome { changed: true })
 }
@@ -335,7 +339,7 @@ fn check_added(specs: &[LinkSpec], shapes: usize) -> Result<(), Problem> {
             ("frame", &spec.frame),
         ] {
             if let Some(text) = text {
-                check_text(what, text).map_err(|p| Problem::bad(format!("link {label}: {}", p.message)))?;
+                check_text(what, text).map_err(|p| Problem::bad(format!("link {n}: {why}", n = label, why = p.message)))?;
                 bytes = bytes.saturating_add(text.len());
             }
         }
@@ -370,13 +374,13 @@ pub(crate) fn add_links(doc: &mut Document, page: u32, ids: &[u32], specs: &[Lin
     crate::draw::require_page(doc, page)?;
     let (gains, mut outcome) = plan_gains(doc, page, &ids, specs.len())?;
     if outcome.linked.is_empty() {
-        let why = outcome.skipped.first().map_or_else(|| "no shape is named".to_owned(), |(_, why)| why.clone());
+        let why = outcome.skipped.first().map_or_else(|| crate::said!("no shape is named").to_owned(), |(_, why)| why.clone());
         return Err(Problem::bad(why));
     }
     let takes_default = specs.iter().any(|s| s.default == Some(true));
     let mut writes: Vec<(SheetRef, CellAddr, CellEdit)> = Vec::new();
     for gain in &gains {
-        gain_writes(doc, gain, specs, takes_default, &mut writes);
+        gain.writes(doc, specs, takes_default, &mut writes);
         outcome.added = outcome.added.saturating_add(gain.names.len());
     }
     let changed: Vec<(SheetRef, CellAddr)> = writes.iter().map(|(s, a, _)| (s.clone(), a.clone())).collect();
@@ -402,55 +406,18 @@ fn plan_gains(doc: &Document, page: u32, ids: &[u32], count: usize) -> Result<(V
             outcome.skipped.push((*id, crate::draw::layers::locked_words(*id, &layer)));
             continue;
         }
-        let current = read_links_at(doc, at)?;
+        let sheet = SheetRef::Shape(at.clone());
+        let current = read_sheet_links(doc, &sheet)?;
         if current.len().saturating_add(count) > MAX_LINKS {
             return Err(Problem::bad(format!(
                 "shape {id} holds {} hyperlinks, and {count} more would be more than the {MAX_LINKS} a shape holds",
                 current.len()
             )));
         }
-        let taken = row_names::taken(doc, at, "Hyperlink", current.iter().map(|l| l.name.as_str()));
-        let mut names: Vec<String> = Vec::with_capacity(count);
-        for _ in 0..count {
-            let name = fresh_name(&taken, &names);
-            names.push(name);
-        }
-        let defaults = current.iter().filter(|l| l.default).map(|l| l.name.clone()).collect();
-        gains.push(Gain { at: at.clone(), names, defaults });
+        gains.push(Gain::of(doc, sheet, &current, count));
         outcome.linked.push(*id);
     }
     Ok((gains, outcome))
-}
-
-/// The cells one shape's gain writes: the `Default` of its old default rows cleared when a new link is the default, and each new row's cells, the three the dialog shows always and
-/// the others when they hold something.
-fn gain_writes(doc: &Document, gain: &Gain, specs: &[LinkSpec], takes_default: bool, writes: &mut Vec<(SheetRef, CellAddr, CellEdit)>) {
-    let sheet = SheetRef::Shape(gain.at.clone());
-    let mut put = |name: &str, cell: &str, edit: CellEdit| {
-        writes.push((sheet.clone(), CellAddr::in_row("Hyperlink", None, RowKey::name(name), cell), edit));
-    };
-    let text_edit = |text: &str| CellEdit::Value(Value::from_text(text));
-    if takes_default {
-        for name in &gain.defaults {
-            put(name, "Default", text_edit("0"));
-        }
-    }
-    for (spec, name) in specs.iter().zip(&gain.names) {
-        let text = |t: &Option<String>| t.clone().unwrap_or_default();
-        put(name, "Description", text_edit(&text(&spec.description)));
-        put(name, "Address", text_edit(&text(&spec.address)));
-        put(name, "SubAddress", sub_address_edit(doc, &text(&spec.address), &text(&spec.sub_address)));
-        for (cell, value) in [("ExtraInfo", &spec.extra_info), ("Frame", &spec.frame)] {
-            if let Some(value) = value.as_deref().filter(|v| !v.is_empty()) {
-                put(name, cell, text_edit(value));
-            }
-        }
-        for (cell, on) in [("NewWindow", spec.new_window), ("Default", spec.default), ("Invisible", spec.invisible)] {
-            if on == Some(true) {
-                put(name, cell, text_edit("1"));
-            }
-        }
-    }
 }
 
 /// Writes every link of `doc` whose sub-address names a page of the drawing as the reference to the page, so that it follows a rename of the page; a link with an address or naming no page stays as it is.
@@ -593,82 +560,10 @@ fn fragment_safe(c: char) -> bool {
     c.is_ascii_alphanumeric() || "-._~!$&'()*+,;=:@/?".contains(c)
 }
 
-/// The characters of a mail link's recipient that are written as they are: **none of the marks that start or part the parameters** (`?`, `&`, `=`, `#`, `%`) and not the comma that parts the
-/// recipients, which a recipient made of them would otherwise re-make a query or another recipient with.
-fn recipient_safe(c: char) -> bool {
-    c.is_ascii_alphanumeric() || "-._~!$'()*+;:@/".contains(c)
-}
-
-/// The characters of a mail parameter's value that are written as they are: the same, with the comma (a `cc` lists recipients), and **not the question mark** (a client could take it for the
-/// start of another query).
-fn value_safe(c: char) -> bool {
-    c.is_ascii_alphanumeric() || "-._~!$'()*+,;:@/".contains(c)
-}
-
-/// A mail link: recipients, and `subject`, `body`, `cc` and `bcc` after a question mark. Each recipient and value is read as text (a percent sequence that is none, bytes that
-/// are no text, a control character or an invisible mark refuse the link) and **written again** in the form this module gives, so that what reaches the mail client is exactly what was
-/// checked. A parameter that is not one of the four, an `attach` or an `attachment` among them, is refused, and so is an empty one.
-fn follow_mail(address: &str, rest: &str) -> Result<Target, Problem> {
-    let refuse = |why: String| Problem::failed(format!("the link's mail address {} is not followed: {why}", crate::error::shown(address)));
-    if address.chars().any(is_hidden) {
-        return Err(refuse("it holds control characters or invisible marks".to_owned()));
-    }
-    let (recipients, query) = match rest.split_once('?') {
-        Some((to, query)) => (to, Some(query)),
-        None => (rest, None),
-    };
-    if recipients.trim().is_empty() && query.is_none_or(|q| q.trim().is_empty()) {
-        return Err(refuse("it names no one".to_owned()));
-    }
-    let text = |part: &str, what: &str| -> Result<String, Problem> {
-        let decoded = percent_decode(part)
-            .ok_or_else(|| refuse(format!("its {what} has a percent sign that starts no sequence, or bytes that are no text")))?;
-        if decoded.chars().any(is_hidden) {
-            return Err(refuse(format!("its {what} holds control characters or invisible marks")));
-        }
-        Ok(decoded)
-    };
-    let mut url = String::from("mailto:");
-    let mut people: Vec<String> = Vec::new();
-    for person in recipients.split(',').filter(|r| !r.trim().is_empty()) {
-        let read = text(person.trim(), "recipient")?;
-        // A recipient that reads as nothing (`%20`) names nobody.
-        if !read.trim().is_empty() {
-            people.push(percent_encode(read.trim(), recipient_safe, false));
-        }
-    }
-    url.push_str(&people.join(","));
-    let mut params: Vec<String> = Vec::new();
-    for part in query.into_iter().flat_map(|q| q.split('&')) {
-        if part.is_empty() {
-            return Err(refuse("it has an empty parameter".to_owned()));
-        }
-        let Some((name, value)) = part.split_once('=') else {
-            return Err(refuse(format!("its parameter {} has no value", crate::error::shown(part))));
-        };
-        let lower = text(name, "parameter name")?.trim().to_ascii_lowercase();
-        if !MAIL_PARAMS.contains(&lower.as_str()) {
-            return Err(refuse(format!(
-                "its parameter {} is not passed on: a click passes on only subject, body, cc and bcc",
-                crate::error::shown(&lower)
-            )));
-        }
-        params.push(format!("{lower}={}", percent_encode(&text(value, &format!("{lower} value"))?, value_safe, false)));
-    }
-    if people.is_empty() && params.is_empty() {
-        return Err(refuse("it names no one".to_owned()));
-    }
-    if !params.is_empty() {
-        url.push('?');
-        url.push_str(&params.join("&"));
-    }
-    Ok(Target::Mail { url })
-}
-
 /// How an address is followed, or why it is not: a web or FTP address is written with the characters no address holds as percent sequences, and the sub-address is
 /// its fragment when the address has none, **held to the rules of the address** (no control character or invisible mark, also as percent sequences) and written with every character that is not
 /// safe in a fragment as percent sequences; a mail address is read and written again by [`follow_mail`]. No other scheme, and no path, is followed.
-fn follow_address(address: &str, sub_address: &str) -> Result<Target, Problem> {
+pub(crate) fn follow_address(address: &str, sub_address: &str) -> Result<Target, Problem> {
     let address = address.trim();
     // A mail address is looked at by `follow_mail`, in its own words.
     if classify(address) != Scheme::Mail && address.chars().any(is_hidden) {
@@ -816,7 +711,7 @@ pub fn check_opening(url: &str) -> Result<(), String> {
         return Err("the address holds a backslash".to_owned());
     }
     let hidden = |c: char| is_hidden(c) || matches!(c, '\u{2028}' | '\u{2029}');
-    let said = || "the address holds a control character, a line break or an invisible mark".to_owned();
+    let said = || crate::said!("the address holds a control character, a line break or an invisible mark").to_owned();
     if url.chars().any(hidden) {
         return Err(said());
     }
@@ -838,7 +733,7 @@ pub fn follow(doc: &Document, link: &Link) -> Result<(Target, Option<String>), P
     }
     Ok(match look_in_drawing(doc, &link.sub_address)? {
         InDrawing::Found(target) => (target, None),
-        InDrawing::NoShape { page, why } => (Target::Page { page }, Some(format!("{why}, so the page is shown"))),
+        InDrawing::NoShape { page, why } => (Target::Page { page }, Some(format!(crate::said!("{why}, so the page is shown"), why = why))),
     })
 }
 
@@ -894,17 +789,13 @@ pub fn menu_label(link: &Link) -> String {
     crate::text::shown(words, MENU_LABEL_CHARS)
 }
 
-/// The link a click follows: the default one, else the first that is not hidden, else the first; or the one named `name`.
-pub fn pick<'a>(links: &'a [Link], name: Option<&str>) -> Result<&'a Link, Problem> {
+/// The link a click follows: the default one, else the first that is not hidden, else the first; or the one named `name`. `of_page`: the links are the page's own.
+pub fn pick<'a>(links: &'a [Link], name: Option<&str>, of_page: bool) -> Result<&'a Link, Problem> {
+    let holder = if of_page { Holder::Page } else { Holder::Shape };
     match name {
-        Some(name) => {
-            links.iter().find(|l| l.name == name).ok_or_else(|| Problem::bad(format!("the shape has no link named {}", crate::error::shown(name))))
+        Some(name) => links.iter().find(|l| l.name == name).ok_or_else(|| holder.no_link_named(name)),
+        None => {
+            links.iter().find(|l| l.default).or_else(|| links.iter().find(|l| !l.invisible)).or_else(|| links.first()).ok_or_else(|| holder.no_link())
         }
-        None => links
-            .iter()
-            .find(|l| l.default)
-            .or_else(|| links.iter().find(|l| !l.invisible))
-            .or_else(|| links.first())
-            .ok_or_else(|| Problem::failed("the shape has no hyperlink")),
     }
 }

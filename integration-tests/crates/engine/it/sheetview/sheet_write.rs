@@ -28,17 +28,17 @@ fn session_of(doc: Document) -> Session {
 }
 
 /// A session with one page and one shape, 10, on it.
-fn one_shape(shape: ShapeBuilder) -> Session {
+pub(super) fn one_shape(shape: ShapeBuilder) -> Session {
     session_of(DocBuilder::new().page(1, PageBuilder::new().name("Page-1").shape(shape)).build())
 }
 
 /// The words of a refusal.
-fn refused(s: &mut Session, id: &str, params: Value) -> String {
+pub(super) fn refused(s: &mut Session, id: &str, params: Value) -> String {
     s.execute(id, &params).unwrap_err().to_string()
 }
 
 /// `sheet.cell` of a cell of shape 10.
-fn cell(s: &mut Session, name: &str) -> Value {
+pub(super) fn cell(s: &mut Session, name: &str) -> Value {
     run(s, "sheet.cell", json!({"id": 10, "cell": name}))
 }
 
@@ -47,7 +47,7 @@ fn set(s: &mut Session, name: &str, formula: &str) -> Value {
     run(s, "sheet.set_cell", json!({"id": 10, "cell": name, "formula": formula}))
 }
 
-fn undo_len(s: &Session) -> usize {
+pub(super) fn undo_len(s: &Session) -> usize {
     s.history().map_or(0, |h| h.undo_len())
 }
 
@@ -353,11 +353,11 @@ fn a_cell_that_is_not_there_is_refused_in_words() {
     assert!(e.contains("sheet.add_section"), "a row of a section the sheet has not got needs the section too: {e}");
     let e = words(&mut s, json!({"id": 10, "cell": "Geometry2.NoFill", "formula": "1"}));
     assert!(e.contains("the sheet has no cell Geometry2.NoFill: add the section first (sheet.add_section)"), "{e}");
-    // A page-sheet cell is no cell of a shape; a cell no batch lists is no cell anyone's reader knows.
+    // A page-sheet cell is no cell of a shape; a cell no list has is no cell anyone's reader knows, and says so in the same words.
     let e = words(&mut s, json!({"id": 10, "cell": "PageWidth", "formula": "5"}));
-    assert!(e.contains("the sheet has no cell PageWidth"), "{e}");
+    assert!(e.contains("the sheet has no cell PageWidth: a shape sheet does not hold it"), "{e}");
     let e = words(&mut s, json!({"id": 10, "cell": "NoSuchCell", "formula": "5"}));
-    assert!(e.contains("the sheet has no cell NoSuchCell"), "{e}");
+    assert!(e.contains("the sheet has no cell NoSuchCell: a shape sheet does not hold it"), "{e}");
     // A cell of a row the sheet has, that the catalogue does not list for the section, is not made either.
     let e = words(&mut s, json!({"id": 10, "cell": "User.Rate.Nonsense", "formula": "5"}));
     assert!(e.contains("the sheet has no cell User.Rate.Nonsense"), "{e}");
@@ -816,7 +816,7 @@ fn a_master_cell_that_widens_the_instances_routes_the_connectors_glued_to_them_a
     let mut s = blank_session();
     assert_eq!(drop_shape(&mut s, "rectangle", 2.0, 2.0), 1);
     assert_eq!(drop_shape(&mut s, "rectangle", 6.0, 4.0), 2);
-    assert_eq!(id_of(&run(&mut s, "connector.add", json!({"from": {"id": 1}, "to": {"id": 2}}))), 3);
+    assert_eq!(id_of(&crate::support::facing::join_points(&mut s, 1, 1, 2)), 3);
     assert!(ends_on_their_points(&s));
     let (master, shape) = {
         let d = doc(&s);

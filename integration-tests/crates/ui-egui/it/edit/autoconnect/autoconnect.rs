@@ -18,7 +18,7 @@ use crate::edit::text::editing::{at, edit_window, frame_of, key, shape_ids};
 use crate::files::saving::ctrl;
 use crate::support::{Rest, Window, button, click, move_to, run_command};
 
-fn page_id(w: &Window) -> u32 {
+pub(super) fn page_id(w: &Window) -> u32 {
     w.state().session().document().unwrap().pages.get(0).unwrap().id
 }
 
@@ -85,7 +85,7 @@ fn painted_text(w: &Window, words: &str) -> bool {
 }
 
 /// What the connector's end is glued to: its `Connect` row's cell and part, from the page.
-fn end_glue(w: &Window, connector: u32) -> Option<(u32, Option<String>, Option<u32>)> {
+pub(super) fn end_glue(w: &Window, connector: u32) -> Option<(u32, Option<String>, Option<u32>)> {
     let page = w.state().session().document().unwrap().pages.get(0).unwrap();
     page.connects
         .iter()
@@ -826,7 +826,7 @@ fn drag_down_arrow(w: &mut Window, to: (f64, f64)) -> Pos2 {
 
 /// The outlines the last frame painted in the glue colour that egui draws: what is lit as the shape a release would join. A closed path of two points draws nothing (its corners have no
 /// direction), so it is not one.
-fn glue_outlines(w: &Window) -> Vec<Vec<Pos2>> {
+pub fn glue_outlines(w: &Window) -> Vec<Vec<Pos2>> {
     let glue = egui::epaint::PathStroke::new(2.0, Tokens::light().glue_on);
     painted(w)
         .into_iter()

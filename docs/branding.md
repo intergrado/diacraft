@@ -40,7 +40,8 @@ and ICNS containers are platform export work. The cover's lettering is generated
 ## The app id on Linux
 
 The desktop file name, `Icon`, `StartupWMClass`, the runtime app id and the macOS `CFBundleIdentifier`
-(`packaging/macos/Info.plist`) are all `app.diacraft`, from the domain `diacraft.app`. The file namespace is
+(`packaging/macos/Info.plist`) are all `app.diacraft`, from the domain `diacraft.app`. On X11, the runtime app id is both the
+instance and the class of the window (`WM_CLASS`). The file namespace is
 `urn:app.diacraft:extension` ([the file format](diacraft-format.md), 3.1). The window library ignores the runtime icon on Wayland,
 so Linux needs the desktop entry `packaging/linux/app.diacraft.desktop` (`Exec=diacraft %F`) and the icon in a hicolor theme. For
 an installed `diacraft` on `PATH`:

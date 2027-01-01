@@ -3,7 +3,7 @@
 use serde_json::{Value, json};
 
 use crate::cmd::{CommandSpec, always, has_document, required_text};
-use crate::error::{EngineError, bad, shown};
+use crate::error::{EngineError, bad, failed, shown};
 use crate::session::{DocEntry, DocId, DocKind, PAGES_WORDS, SAVE_WORDS};
 use crate::{Result, Session, find_command};
 
@@ -25,10 +25,17 @@ const NOT_INSIDE_A_RUN: &[&str] = &[
 
 /// What the commands that save the drawing say of a stencil.
 const STENCIL_SAVE_WORDS: &str =
+    // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
     "A stencil is saved with stencil.save, or with stencil.save_as to give it another file: file.save and file.save_as save the drawing.";
 
 /// What the commands that change the drawing's pages say of a stencil.
 const STENCIL_PAGES_WORDS: &str = "A stencil has no page to show: its masters are the stencil, and the master commands change them. Add, copy, move and delete pages in the drawing.";
+
+/// The commands that take a step of the history back or put it again: a stencil has no history of its own that a person or a program steps through.
+const STEPS_OF_THE_DRAWING: &[&str] = &["edit.undo", "edit.redo"];
+
+/// Why `document.run` refuses [`STEPS_OF_THE_DRAWING`] in a stencil.
+const STENCIL_UNDO_WORDS: &str = crate::said!("A change of a stencil is a step of the drawing: undo it there.");
 
 pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
     vec![
@@ -50,7 +57,8 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
             None,
             "document: text, the id of the document to run the command in. It is drawing, stencil:ID for a stencil open for editing, or master:N for a master window (see document.list); command: text, the id of the command to \
              run, which may not open, close, save or switch documents. Those are document.activate, document.run, file.new, file.open, master.edit, master.close and the stencil commands that open, close or save a stencil, which \
-             name the stencil in their own params; params: object, optional, the command's own params. The step the command makes is recorded in that document's undo history, and the active document is the one it was before",
+             name the stencil in their own params, and in a stencil edit.undo and edit.redo, as a change of a stencil is a step of the drawing's undo history; params: object, optional, the command's own params. The step the command \
+             makes is recorded in that document's undo history, and one made in a stencil in the drawing's. The active document is the one it was before",
             has_document,
             run_in
         ),
@@ -120,7 +128,8 @@ fn activate(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 /// Runs a command in a document → `{document, command, result}`, `result` being the command's own answer. The document is the active one for the length of the call and the earlier active
-/// document is active again at its end, a command that fails included. The command's undo step is recorded in the document it ran in. A command that journals is journaled as this call.
+/// document is active again at its end, a command that fails included. The command's undo step is recorded in the document it ran in, and in the drawing for a stencil. A command that journals is
+/// journaled as this call.
 fn run_in(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "document.run";
     let target = document_param(p, ID)?;
@@ -130,6 +139,9 @@ fn run_in(s: &mut Session, p: &Value) -> Result<Value> {
             ID,
             format!("`{}` opens, closes, saves or switches documents, so it cannot run inside a document.run call.", shown(command)),
         ));
+    }
+    if target.kind() == DocKind::Stencil && s.side_is_open(&target) && STEPS_OF_THE_DRAWING.contains(&command) {
+        return Err(failed(ID, STENCIL_UNDO_WORDS));
     }
     let spec = find_command(command).ok_or_else(|| EngineError::UnknownCommand(shown(command)))?;
     let none = Value::Null;

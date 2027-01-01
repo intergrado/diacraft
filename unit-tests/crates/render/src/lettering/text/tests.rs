@@ -1,6 +1,44 @@
 use super::*;
 use crate::cells::read::eval_ctx;
 use diacraft_doc::{Document, RowKey};
+use std::hash::{BuildHasherDefault, Hasher};
+
+/// A hasher that answers 0 for everything, so that every key falls in one place and only equality tells two apart.
+#[derive(Default)]
+struct OneHash;
+
+impl Hasher for OneHash {
+    fn finish(&self) -> u64 {
+        0
+    }
+
+    fn write(&mut self, _: &[u8]) {}
+}
+
+/// One run of `text` in the default formats.
+fn one_run(text: &str) -> Arc<Vec<Run>> {
+    Arc::new(vec![Run::new(text, Arc::default(), Arc::default())])
+}
+
+#[test]
+fn two_texts_with_one_hash_are_two_layouts() {
+    let input = |text| LayoutInput { runs: one_run(text), block: BlockFormat::default(), width: 1.0 };
+    let mut kept: HashMap<LayoutInput, &str, BuildHasherDefault<OneHash>> = HashMap::default();
+    kept.insert(input("ab"), "the first");
+    kept.insert(input("ac"), "the second");
+    assert_eq!(kept.len(), 2, "two texts that differ in one letter are two entries");
+    assert_eq!(kept.get(&input("ab")), Some(&"the first"), "each its own");
+    assert_eq!(kept.get(&input("ac")), Some(&"the second"), "each its own");
+}
+
+#[test]
+fn one_list_of_runs_in_another_block_or_width_is_another_layout() {
+    let runs = one_run("ab");
+    let input = |left_margin, width| LayoutInput { runs: Arc::clone(&runs), block: BlockFormat { left_margin, ..BlockFormat::default() }, width };
+    assert!(input(0.0, 1.0) == input(0.0, 1.0), "the same list, block and width");
+    assert!(input(0.0, 1.0) != input(0.2, 1.0), "the block counts though the list is one");
+    assert!(input(0.0, 1.0) != input(0.0, 2.0), "so does the width");
+}
 
 fn build(parts: Vec<TextPart>, max_chars: usize) -> (Vec<Run>, Vec<usize>, bool) {
     let doc = Document::new_blank();
@@ -88,17 +126,20 @@ fn a_text_that_names_every_row_of_a_long_tabs_section_reads_each_row_once() {
 }
 
 #[test]
-fn indentation_uses_input_room_without_adding_displayed_characters() {
-    let indent = TextPart::Fld { ix: 0, text: "\n ".into() };
-    let mut parts = vec![indent.clone(); 5];
-    parts.push(TextPart::Chars("é".into()));
-    let (runs, places, cut) = build(parts.clone(), 3);
-    assert_eq!(runs.len(), 1);
-    assert_eq!(places, [0, 1]);
+fn a_line_break_and_a_blank_in_a_run_of_their_own_are_displayed_characters() {
+    let parts = vec![TextPart::Chars("one".into()), TextPart::Cp(1), TextPart::Chars(" \n".into()), TextPart::Cp(2), TextPart::Chars("two".into())];
+    let (runs, places, cut) = build(parts, 16);
+    assert_eq!(runs.iter().map(|r| r.text.as_str()).collect::<Vec<_>>(), ["one", " \n", "two"]);
+    assert_eq!(places, [0, 1, 2, 3, 4, 5, 6, 7, 8], "each character of the text has a place of its own");
     assert!(!cut);
-    parts.insert(0, indent);
-    let (runs, _, cut) = build(parts, 3);
-    assert!(runs.is_empty(), "the six indents have spent the twelve input bytes");
+    // A field's blanks and line break count against the block as other characters do, and the block is cut where they pass the most it holds.
+    let field = TextPart::Fld { ix: 0, text: "\n ".into() };
+    let (runs, places, cut) = build(vec![field.clone(), TextPart::Chars("é".into())], 3);
+    assert_eq!(runs.iter().map(|r| r.text.as_str()).collect::<Vec<_>>(), ["\n ", "é"]);
+    assert_eq!(places, [2, 3]);
+    assert!(!cut);
+    let (runs, _, cut) = build(vec![field.clone(), field], 3);
+    assert_eq!(runs.iter().map(|r| r.text.as_str()).collect::<Vec<_>>(), ["\n ", "\n"]);
     assert!(cut);
 }
 

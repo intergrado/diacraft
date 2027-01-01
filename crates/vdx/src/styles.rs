@@ -11,6 +11,7 @@ use crate::error::Error;
 use crate::ns::{Scope, enter};
 use crate::reader::Reader;
 use crate::report::{PARTS_REPEATED, STYLE_LINK_INVALID};
+use crate::shape_size::style_sizes;
 use crate::values::whole;
 
 /// The families a style links by.
@@ -55,6 +56,7 @@ impl Reader<'_> {
             into.push(Arc::new(Style { id, name, name_u, sheet: Arc::new(sheet), ..Style::default() }));
         }
         self.open_circles(&ids, into);
+        self.style_sizes = style_sizes(into);
         Ok(())
     }
 

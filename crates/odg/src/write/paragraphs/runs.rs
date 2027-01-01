@@ -7,6 +7,12 @@
 //! inverted; a cell this does not map is refused in words), and a face is named by the `style:font-face` that declares it (the number 0 is the
 //! document's own face). The cells of a bullet make the paragraph an item of a `text:list` with an automatic list style ([`ListSpec`]), and
 //! [`plan`] sets the paragraphs beside each other in linear time.
+mod above;
+mod automatic;
+mod bullet_share;
+mod coloured_styles;
+mod field_kinds;
+mod opacity;
 mod paragraph_views;
 mod plan_steps;
 mod props;
@@ -23,13 +29,26 @@ use std::sync::Arc;
 use diacraft_doc::{Row, Sheet, Text, TextPart};
 use diacraft_fonts::script::FontSlot;
 
+use crate::read::values::label_widths::{MARKS, SYMBOL_MARKS};
 use crate::read::values::names::Ns;
+use crate::write::paragraphs::tab_stops;
 use crate::write::styling::stylemap::{CellVal, Op, Val};
+pub(crate) use above::{Above, names_no_face, says_no_face_where_none_was_read, says_none_over_another, says_none_over_row};
+pub(crate) use automatic::{ATTRIBUTE as AUTOMATIC_ATTRIBUTE, is_automatic};
+pub(crate) use bullet_share::Shares;
+pub(crate) use coloured_styles::ColouredStyles;
+pub(crate) use field_kinds::{Kind, agree, kinds_kept, kinds_of, of_element};
+pub(crate) use opacity::said_in_full;
+pub(crate) use paragraph_views::views_of;
 pub(crate) use props::Props;
 pub(crate) use rows::Rows;
-pub(crate) use said_rows::{rides_anew, said_by_styles, shown_otherwise};
-pub(crate) use unsaid::row_holds_unsaid;
+pub(crate) use said_rows::{SaidSheets, rides_anew, said_by_styles, shown_otherwise, shown_otherwise_in_lists};
+use unsaid::left_out_of_row;
+pub(crate) use unsaid::{has_no_attribute, row_holds_unsaid};
 pub(crate) use view::View;
+
+/// The group of the attribute that hides a run's words (`text:display="none"`).
+const DISPLAY: &str = "Display";
 
 /// The most paragraphs a retext holds: the views of the two texts are a record for each, and the text may be as long as [`super::text::MOST_EDITED_TEXT`].
 pub(crate) const MOST_PARAGRAPHS: usize = 2_000_000;
@@ -51,9 +70,6 @@ const WORDS_BULLET_FONT_PLACE: &str =
 
 const WORDS_VALUE: &str = "a run's or a paragraph's cell with a value its attribute cannot hold";
 const WORDS_FORMULA: &str = crate::write::save::refusal_place::RUN_FORMULA;
-
-/// The bullet characters of `Bullet` 1 to 7 (the reader's table).
-const BULLETS: [char; 7] = ['\u{2022}', '\u{25C6}', '\u{25AA}', '\u{25A1}', '\u{2756}', '\u{27A2}', '\u{2713}'];
 
 /// **The least font size the writer writes**, in inches: a tenth of a point. ODF 1.4 takes a positive font size only (1.0 and 1.1 took any length), so a size of 0, which a file of an earlier version
 /// may hold, is written as this, and the 0 rides in DiaCraft's data. Text of either size is too small to see.
@@ -77,16 +93,20 @@ pub(crate) struct Part {
     pub faces: Vec<(&'static str, String)>,
 }
 
-/// The cells of a list's row that its automatic list style holds: the bullet, its face and size, and the label's margin and indent. The writer makes a
+/// The cells of a list's row that its automatic list style holds: the bullet, its face and size, the label's margin and indent and the gap after it. The writer makes a
 /// list style of one level from them.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct ListSpec {
     /// The bullet character: the table's for `Bullet` 1 to 7, or `BulletStr`.
     pub bullet: String,
+    /// A mark of the table with no face of a person's, which the list says in the symbol face.
+    pub symbol: bool,
     /// `BulletFont`: a family.
     pub font: Option<String>,
-    /// `BulletFontSize`, in inches.
+    /// `BulletFontSize`: inches above 0, a share of the first letter's size below 0 (`-0.45` is 45 %), none for the cell's `-1`.
     pub size: Option<f64>,
+    /// `TextPosAfterBullet` in inches, none for 0 or less.
+    pub gap: Option<f64>,
     /// `IndLeft` and `IndFirst`, in inches.
     pub ind_left: Option<f64>,
     pub ind_first: Option<f64>,
@@ -151,9 +171,12 @@ pub(crate) fn owned(id: &str) -> &'static [(Ns, &'static str)] {
         "Overline" => &[(Ns::Style, "text-overline-style"), (Ns::Style, "text-overline-color"), (Ns::Style, "text-overline-width")],
         "Case" => &[(Ns::Fo, "text-transform")],
         "Pos" => &[(Ns::Style, "text-position")],
-        "Color" => &[(Ns::Fo, "color")],
+        automatic::ID => &[(Ns::Fo, "color"), (Ns::Style, AUTOMATIC_ATTRIBUTE)],
+        opacity::ID => &[(Ns::Other, "opacity")],
+        super::highlight::ID => &[(Ns::Fo, "background-color")],
         "Letterspace" => &[(Ns::Fo, "letter-spacing")],
         "FontScale" => &[(Ns::Style, "text-scale")],
+        DISPLAY => &[(Ns::Text, "display")],
         "LangLatin" => &[(Ns::Fo, "language"), (Ns::Fo, "script"), (Ns::Fo, "country"), (Ns::Style, "rfc-language-tag")],
         "LangAsian" => {
             &[(Ns::Style, "language-asian"), (Ns::Style, "script-asian"), (Ns::Style, "country-asian"), (Ns::Style, "rfc-language-tag-asian")]
@@ -172,6 +195,7 @@ pub(crate) fn owned(id: &str) -> &'static [(Ns, &'static str)] {
         "SpBefore" => &[(Ns::Fo, "margin-top")],
         "SpAfter" => &[(Ns::Fo, "margin-bottom")],
         "SpLine" => &[(Ns::Fo, "line-height"), (Ns::Style, "line-spacing"), (Ns::Style, "line-height-at-least")],
+        tab_stops::DISTANCE => &[(Ns::Style, "tab-stop-distance")],
         _ => &[],
     }
 }
@@ -238,7 +262,7 @@ pub(crate) fn groups_of_paragraph(row: &Row) -> Vec<&'static str> {
 
 /// Whether a group is a paragraph row's (its attributes are on `style:paragraph-properties`).
 fn is_paragraph_group(id: &str) -> bool {
-    matches!(id, "HorzAlign" | "Flags" | "IndLeft" | "IndRight" | "IndFirst" | "SpBefore" | "SpAfter" | "SpLine")
+    matches!(id, "HorzAlign" | "Flags" | "IndLeft" | "IndRight" | "IndFirst" | "SpBefore" | "SpAfter" | "SpLine" | tab_stops::DISTANCE)
 }
 
 fn key_of(p: &Option<Arc<Props>>) -> &str {
@@ -294,7 +318,7 @@ fn value(cell: &diacraft_doc::Cell) -> Result<CellVal, &'static str> {
 fn worked_out(cell: &diacraft_doc::Cell) -> Result<CellVal, &'static str> {
     if matches!(cell.formula, diacraft_doc::FormulaSlot::Local(_) | diacraft_doc::FormulaSlot::Inherit) {
         let held = cell.value.as_ref().ok_or(WORDS_FORMULA)?;
-        return Ok(CellVal { text: held.text().to_owned(), number: held.number(), unit: cell.unit.as_deref().map(str::to_owned) });
+        return Ok(CellVal::showing(cell, held));
     }
     value(cell)
 }
@@ -321,13 +345,19 @@ pub(crate) fn shown_props(row: &Row, palette: &dyn Fn(i64) -> Option<String>, sl
 }
 
 /// The cells of a row as the values they are written as, in the row's order, and the key of the row they make (each cell's name, value and unit). A cell that holds a formula is
-/// taken as the value it was worked out to when `formulas_as_values`, else refused.
-fn row_cells(row: &Row, formulas_as_values: bool) -> Result<RowCells<'_>, &'static str> {
+/// taken as the value it was worked out to when `formulas_as_values`, else refused. **A cell that no attribute says** ([`left_out_of_row`]) is left out of them then, and is in the key: the rows ride in
+/// DiaCraft's data, which has it.
+fn row_cells(row: &Row, paragraph: bool, formulas_as_values: bool) -> Result<RowCells<'_>, &'static str> {
     let mut key = String::new();
     let mut cells: Vec<(&str, CellVal)> = Vec::new();
     for (name, cell) in &row.cells {
+        if formulas_as_values && left_out_of_row(row, name.as_str(), cell, paragraph) {
+            let value = cell.value.as_ref().map_or("", |value| value.text());
+            key.push_str(&format!("{}~{value}|{};", name.as_str(), cell.unit.as_deref().unwrap_or("")));
+            continue;
+        }
         let v = if formulas_as_values { worked_out(cell)? } else { value(cell)? };
-        key.push_str(&format!("{}={}|{};", name.as_str(), v.text, v.unit.as_deref().unwrap_or("")));
+        key.push_str(&format!("{}={};", name.as_str(), v.signature()));
         cells.push((name.as_str(), v));
     }
     Ok((key, cells))
@@ -341,7 +371,7 @@ fn row_props_with(
     script: Option<FontSlot>,
     formulas_as_values: bool,
 ) -> Result<Option<Arc<Props>>, &'static str> {
-    let (mut key, cells) = row_cells(row, formulas_as_values)?;
+    let (mut key, cells) = row_cells(row, paragraph, formulas_as_values)?;
     if cells.is_empty() {
         return Ok(None);
     }
@@ -369,11 +399,16 @@ pub(crate) fn with_groups(props: Option<&Props>, said: Vec<Part>) -> Arc<Props> 
     finish(key, parts, false, None)
 }
 
+/// The group of a run whose words another program hid ([`crate::ext::hidden_runs`]).
+pub(crate) fn hidden_part() -> Part {
+    Part { id: DISPLAY, sig: "none".to_owned(), ops: vec![text(2, Ns::Text, "display", "none")], faces: Vec::new() }
+}
+
 /// A row's `Props`: the attributes and faces of its groups, in the order of the groups.
 fn finish(key: String, parts: Vec<Part>, bullet: bool, list: Option<ListSpec>) -> Arc<Props> {
     let ops = parts.iter().flat_map(|p| p.ops.iter().cloned()).collect();
     let faces = parts.iter().flat_map(|p| p.faces.iter().cloned()).collect();
-    Arc::new(Props { key, ops, faces, bullet, list, parts })
+    Arc::new(Props { key, ops, faces, bullet, list, parts, stops: Vec::new() })
 }
 
 /// The cells of a list's row as the bullet its list style holds: the character, the face, the size, the margin and the indent.
@@ -387,16 +422,6 @@ fn list_spec(cells: &[(&str, CellVal)]) -> Result<ListSpec, &'static str> {
         }
     };
     let kind = number("Bullet")?.ok_or(WORDS_VALUE)?;
-    let from_table = || -> Result<String, &'static str> {
-        let at = kind.is_finite() && kind.fract() == 0.0 && (1.0..=7.0).contains(&kind);
-        let found = if at { BULLETS.get(kind as usize - 1) } else { None };
-        found.map(char::to_string).ok_or(WORDS_VALUE)
-    };
-    // A character of the file's own is `BulletStr`, with `Bullet` 1.
-    let bullet = match get("BulletStr") {
-        Some(v) if !v.text.is_empty() => v.text.clone(),
-        _ => from_table()?,
-    };
     // A face is a family; the number 0 (as the engine's rows have it), the text 0 and nothing are the document's own face, which a list style names none for.
     let font = match get("BulletFont") {
         None => None,
@@ -406,14 +431,25 @@ fn list_spec(cells: &[(&str, CellVal)]) -> Result<ListSpec, &'static str> {
             None => Some(v.text.clone()).filter(|f| !f.trim().is_empty() && f.trim() != "0"),
         },
     };
+    // A character of the file's own is `BulletStr`, with `Bullet` 1.
+    let own = get("BulletStr").map(|v| v.text.as_str()).filter(|text| !text.is_empty());
+    let symbol = own.is_none() && font.is_none();
+    let from_table = || -> Result<String, &'static str> {
+        let at = kind.is_finite() && kind.fract() == 0.0 && (1.0..=7.0).contains(&kind);
+        let table = if symbol { &SYMBOL_MARKS } else { &MARKS };
+        let found = if at { table.get(kind as usize - 1) } else { None };
+        found.map(char::to_string).ok_or(WORDS_VALUE)
+    };
+    let bullet = match own {
+        Some(own) => own.to_owned(),
+        None => from_table()?,
+    };
     // `-1` is the cell's own default, "same size" (a share of the first character's size below 0, the cell's default, which the root of a drawing states): a list level that
-    // states no size, so none is written, and a row that holds it (a VSDX file's, or one a save to VSDX completed) is written as a row that holds none. Another
-    // share below 0 has no attribute of a list level here.
+    // states no size, and a row that holds it (a VSDX file's, or one a save to VSDX completed) is written as a row that holds none.
     let size = number("BulletFontSize")?.filter(|s| *s != -1.0);
-    if size.is_some_and(|s| s < 0.0) {
-        return Err(WORDS_VALUE);
-    }
-    Ok(ListSpec { bullet, font, size, ind_left: number("IndLeft")?, ind_first: number("IndFirst")? })
+    // A gap of 0 or less states none: the words start at the next stop, which `stop_gap` says for the list.
+    let gap = number("TextPosAfterBullet")?.filter(|gap| *gap > 0.0);
+    Ok(ListSpec { bullet, symbol, font, size, gap, ind_left: number("IndLeft")?, ind_first: number("IndFirst")? })
 }
 
 /// The rows of the `Character` and `Paragraph` sections of a sheet, each as the cells it holds (the `IX` is no part of it): `(is a paragraph's, cells)`. A row with
@@ -434,7 +470,7 @@ pub(crate) fn row_keys(sheet: &Sheet, steps: &mut u64) -> std::collections::Hash
             let mut key = String::new();
             for (name, cell) in &row.cells {
                 match CellVal::of(cell) {
-                    Ok(v) => key.push_str(&format!("{}={}|{};", name.as_str(), v.text, v.unit.as_deref().unwrap_or(""))),
+                    Ok(v) => key.push_str(&format!("{}={};", name.as_str(), v.signature())),
                     Err(_) => key.push_str(&format!("{}=?;", name.as_str())),
                 }
             }
@@ -442,11 +478,6 @@ pub(crate) fn row_keys(sheet: &Sheet, steps: &mut u64) -> std::collections::Hash
         }
     }
     out
-}
-
-/// Whether the text shows no character, or there is none.
-pub(crate) fn shows_no_character(text: Option<&Arc<Text>>) -> bool {
-    text.is_none_or(|text| text.parts.iter().filter_map(shown_by).all(str::is_empty))
 }
 
 /// The paragraphs of a text with the rows of each, for a model whose rows are `characters` and `paragraphs`: `Err` in words for a text the writer does not
@@ -465,7 +496,7 @@ pub(crate) fn views(
 
 /// The characters a part of a text shows: its own, or those of a field. `None` for a marker and for what the text holds whole of the file.
 pub(crate) fn shown_by(part: &TextPart) -> Option<&str> {
-    if let TextPart::Chars(shown) | TextPart::Fld { text: shown, .. } = part { Some(shown) } else { None }
+    if let TextPart::Chars(shown) | TextPart::Hidden(shown) | TextPart::Fld { text: shown, .. } = part { Some(shown) } else { None }
 }
 
 /// The bits of a hash the buckets of a list of `places` places are made from: a bucket for about each place (the number of bits it takes to write the count), one at the

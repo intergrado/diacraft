@@ -22,7 +22,7 @@ Right-click the [Shape Data window](topic:shape-data-window) and choose **Shape 
 The choices for the fields are:
 
 - **Create a new set**: one text field, Property1.
-- **Create a new set from the selected shape**: a copy of the shape's fields, with their values. It is greyed unless one shape is selected.
+- **Create a new set from the selected shape**: a copy of the shape's fields, with their values. It is grayed unless one shape is selected.
 - **Create a new set from an existing set**: a copy of the set you pick under **Existing set**.
 
 If you leave the name empty, a message says that a name is required.
@@ -33,7 +33,7 @@ If you leave the name empty, a message says that a name is required.
 2. Tick each set you want.
 3. Choose **Apply**. One step of [Undo](cmd:edit.undo) takes it back.
 
-The choices under the list stay greyed until a set is ticked, and **Apply** also until a shape is selected. **Shapes selected in stencil** is greyed.
+The choices under the list stay grayed until a set is ticked, and **Apply** also until a shape is selected. **Shapes selected in stencil** is grayed.
 
 When you tick a set and no other set is ticked, **Remove existing data sets** is ticked too. Clear it if the shapes should keep the sets they have. It stays clear when you tick a second set.
 
@@ -49,27 +49,28 @@ Click a set's name to choose it. Then:
 
 - **Define...** opens [Define a shape's data fields](topic:define-shape-data) on the set's own fields. **OK** changes the set and the shapes that have it, in one step. Each shape gets the label, type, format and other settings you changed, and keeps its own values.
 - A field you add goes to the shapes. A field you take out stays on them as their own, and a later **Delete** leaves it.
-- **Rename** turns the name into a box. Type the new name and press [Enter](key:Enter), or press [Escape](key:Escape) to keep the old one.
+- **Rename** turns the name into a box. Type the new name and press [Enter](key:Enter), or press [Esc](key:Escape) to keep the old one.
 
 ## Delete a set {#delete}
 
 Choose the set, choose **Delete** and answer **Yes**. The set leaves the drawing, and the fields it gave away leave the shapes that have it. Their other fields stay. One step of [Undo](cmd:edit.undo) puts everything back.
 
-If a shape that has the set is protected, **Delete** shows a message instead of the question: see [Shapes the sets cannot change](#protected).
+If a shape that has the set is protected, **Delete** shows a message instead of the question. **Rename** shows the same message instead of the box. See [Shapes the sets cannot change](#protected).
 
 ## Shapes the sets cannot change {#protected}
 
-A shape can be protected against changes to its Shape Data definitions. In the ShapeSheet, the Protection section of the shape holds the lock, `LockCustProp`. A set cannot give fields to such a shape, change them, or take them away.
+A shape can be protected against changes to its Shape Data definitions. In the ShapeSheet, the Protection section of the shape holds the lock, `LockCustProp`. A set cannot give fields to such a shape, change them, or take them away, and a set it has keeps its name.
 
 - **Apply** with one such shape selected, among others or alone, shows the message **Shape Data definitions are protected**. No shape gets a field.
 - **Delete** on a set that such a shape has shows the same message, and does not ask Yes or No. The set stays in the list, and every shape keeps its fields.
+- **Rename** on a set that such a shape has shows the same message at once, and opens no box. The set keeps its name.
 - **OK** in **Define...** for a set that such a shape has shows the same message and closes the dialog. The set and every shape stay as they were.
 
 Choose **OK** to close the message. Nothing changed, so there is nothing to undo. To go on, set `LockCustProp` to 0 in the ShapeSheet of each protected shape, or leave those shapes out. See [Lock and protect shapes](topic:locked-shapes#data).
 
 ## Sets in your files {#files}
 
-The sets are saved with the drawing, as a VSDX file, an OpenDocument drawing (.odg) or a DiaCraft drawing, and come back when you open it again. A flat OpenDocument file (.fodg) does not keep them.
+The sets are saved with the drawing, as a VSDX file, an OpenDocument drawing (.odg or .fodg) or a DiaCraft drawing, and come back when you open it again.
 
 ## Programs {#programs}
 

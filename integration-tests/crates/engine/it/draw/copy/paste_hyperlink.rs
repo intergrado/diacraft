@@ -1,17 +1,17 @@
 //! Paste as Hyperlink's side of the engine (
-//! vector V11): `edit.paste_hyperlink` makes one text shape with one hyperlink in one undo step, the address Paste as Hyperlink takes from text, and a copy
-//! that names its drawing's file in the shapes format (fragment version 2); version 1 is refused. Numbers are paper inches on the fixtures' US landscape
-//! page (11 by 8.5 in).
+//! vector V11): `edit.paste_hyperlink` puts one hyperlink on the shapes named, or on the page itself, in one undo step and makes no shape, the address Paste as Hyperlink takes from
+//! text, and a copy that names its drawing's file in the shapes format (fragment version 4); version 1 is refused.
+
+mod page_links;
+mod page_links_files;
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use diacraft_doc::{Owner, Resolver, TextPart};
 use diacraft_engine::draw::links::address_in;
-use diacraft_engine::draw::shown_parts_with;
 use diacraft_engine::{ClipboardOffer, Session, find_command, native_fragment, param_keys};
 use serde_json::{Value, json};
 
-use crate::draw::shapes::edit::{doc, num, paste_step};
+use crate::draw::shapes::edit::doc;
 use crate::{blank_session, run, snapshot};
 
 /// A folder of its own under the temporary folder, removed when it goes.
@@ -46,15 +46,18 @@ fn ids(answer: &Value) -> Vec<u32> {
     answer["ids"].as_array().unwrap().iter().map(|v| u32::try_from(v.as_u64().unwrap()).unwrap()).collect()
 }
 
-fn words(s: &Session, id: u32) -> String {
-    let d = doc(s);
-    let res = Resolver::new(d);
-    let at = d.find_shape(Owner::Page(1), id).unwrap();
-    shown_parts_with(&res, &at).iter().filter_map(|p| if let TextPart::Chars(t) = p { Some(t.to_string()) } else { None }).collect()
-}
-
 fn links(s: &mut Session, id: u32) -> Vec<Value> {
     run(s, "hyperlink.list", json!({"id": id}))["links"].as_array().unwrap().clone()
+}
+
+/// The links of page `page` itself.
+fn page_links(s: &mut Session, page: u32) -> Vec<Value> {
+    run(s, "hyperlink.list", json!({"page": page}))["links"].as_array().unwrap().clone()
+}
+
+/// What each link of a list is called and where it goes: its row, its address, its description and its sub-address.
+fn told(links: &[Value]) -> Vec<[&str; 4]> {
+    links.iter().map(|link| ["name", "address", "description", "sub_address"].map(|key| link[key].as_str().unwrap())).collect()
 }
 
 fn drop_rectangles(s: &mut Session) {
@@ -63,119 +66,179 @@ fn drop_rectangles(s: &mut Session) {
     }
 }
 
-/// The clipboard's text `  https://example.org/a  ` gives one new text shape showing the address, with one Hyperlink row whose address and
-/// description are that text trimmed, in one undo step; a rectangle that was there is unchanged.
+/// The words of a refusal, and that it left the drawing and its history as they were.
+#[track_caller]
+fn refused(s: &mut Session, params: Value) -> String {
+    let before = snapshot(s);
+    let words = s.execute("edit.paste_hyperlink", &params).expect_err("refused").to_string();
+    assert_eq!(snapshot(s), before, "{params}: nothing changes");
+    words
+}
+
+/// The clipboard's text `  https://example.org/a  ` with no shape named gives the page one Hyperlink row whose address and description are that text trimmed, in one
+/// undo step. No shape is made, and the rectangle that was there is unchanged.
 #[test]
-fn an_address_makes_one_text_shape_with_one_link_in_one_undo_step() {
+fn an_address_with_no_shape_named_is_a_link_of_the_page() {
     let mut s = blank_session();
     run(&mut s, "shape.drop", json!({"master": "rectangle", "page": 1, "x": 2.0, "y": 6.0}));
     let before = snapshot(&s);
-    let rectangle = doc(&s).page(1).unwrap().shapes.get(0).unwrap().clone();
     let address = address_in("  https://example.org/a  ").expect("an address");
     assert_eq!(address, "https://example.org/a", "the spaces at its ends are trimmed");
-    let made = ids(&run(&mut s, "edit.paste_hyperlink", json!({"address": address})));
-    assert_eq!(made.len(), 1, "one new shape");
-    let id = made[0];
-    assert_ne!(id, rectangle.id);
-    assert_eq!(words(&s, id), "https://example.org/a");
-    let listed = links(&mut s, id);
-    assert_eq!(listed.len(), 1, "one Hyperlink row: {listed:?}");
-    assert_eq!(listed[0]["address"], json!("https://example.org/a"));
-    assert_eq!(listed[0]["description"], json!("https://example.org/a"), "the description is the address");
-    assert_eq!(listed[0]["sub_address"], json!(""), "no sub-address");
-    let page = doc(&s).page(1).unwrap();
-    assert_eq!(page.shapes.len(), 2);
-    assert_eq!(page.shapes.get(0).unwrap(), &rectangle, "the rectangle is unchanged: no link is added to it");
-    assert!(links(&mut s, rectangle.id).is_empty());
+    let answer = run(&mut s, "edit.paste_hyperlink", json!({"address": address}));
+    assert_eq!(answer, json!({"page": 1, "on": "page", "ids": [], "added": 1, "link": "Row_1"}), "the answer says where the row went");
+    assert_eq!(told(&page_links(&mut s, 1)), [["Row_1", "https://example.org/a", "https://example.org/a", ""]]);
+    assert_eq!(doc(&s).page(1).unwrap().shapes, before.document.as_ref().unwrap().page(1).unwrap().shapes, "no shape is made, and none is changed");
     let history = s.history().unwrap();
     assert_eq!(history.undo_len(), before.undo_steps + 1, "one undo step");
     assert_eq!(history.next_undo_label(), Some("Paste as Hyperlink"));
     run(&mut s, "edit.undo", json!({}));
-    assert_eq!(s.document(), before.document.as_ref(), "one undo takes it all back");
+    assert_eq!(s.document(), before.document.as_ref(), "one undo takes it back");
+    run(&mut s, "edit.redo", json!({}));
+    assert_eq!(page_links(&mut s, 1).len(), 1);
 }
 
-/// Text that is not one web, FTP, mail or file address gives none; an address is taken with the blanks at its ends trimmed.
+/// With shapes named the row goes on each of them, after the links it has, in one undo step. No shape is made and the page gets no link.
 #[test]
-fn only_one_address_is_an_address() {
-    for (text, want) in [
-        ("  https://example.org/a  ", Some("https://example.org/a")),
-        ("http://example.org", Some("http://example.org")),
-        ("HTTPS://EXAMPLE.ORG/A?b=c#d", Some("HTTPS://EXAMPLE.ORG/A?b=c#d")),
-        ("ftp://files.example.org/x.zip", Some("ftp://files.example.org/x.zip")),
-        ("mailto:someone@example.org", Some("mailto:someone@example.org")),
-        ("file:///home/a/plan.diacraft", Some("file:///home/a/plan.diacraft")),
-        ("\nhttps://example.org/line\n", Some("https://example.org/line")),
-        ("two words", None),
-        ("https://example.org/a b", None),
-        ("https://example.org/a\nhttps://example.org/b", None),
-        ("https://", None),
-        ("https:///path", None),
-        ("http:example.org", None),
-        ("mailto:", None),
-        ("file:", None),
-        ("file:///", None),
-        ("javascript:alert(1)", None),
-        ("ms-msdt:/id", None),
-        ("/home/a/plan.diacraft", None),
-        (r"C:\plan.diacraft", None),
-        ("example.org", None),
-        ("https://exa\u{200b}mple.org", None),
-        ("https://example.org/\u{7}", None),
-        ("", None),
-        ("   ", None),
-    ] {
-        assert_eq!(address_in(text), want, "{text:?}");
-    }
-    let long = format!("https://example.org/{}", "a".repeat(4_096));
-    assert_eq!(address_in(&long), None, "past 4,096 characters");
-}
-
-/// The link goes where it is asked; with no place, to the middle of the page, 3% of the page's width further right and down for each link to the same address.
-#[test]
-fn a_link_goes_where_asked_or_to_the_middle_a_step_further_each_time() {
+fn each_shape_named_gets_the_link_after_those_it_has() {
     let mut s = blank_session();
-    let pin = |s: &Session, id: u32| (num(doc(s), id, "PinX"), num(doc(s), id, "PinY"));
-    let at = ids(&run(&mut s, "edit.paste_hyperlink", json!({"address": "https://example.org/a", "x": 3.0, "y": 2.0})))[0];
-    assert_eq!(pin(&s, at), (3.0, 2.0));
-    let first = ids(&run(&mut s, "edit.paste_hyperlink", json!({"address": "https://example.org/b"})))[0];
-    assert_eq!(pin(&s, first), (5.5, 4.25), "the middle of the page");
-    let second = ids(&run(&mut s, "edit.paste_hyperlink", json!({"address": "https://example.org/b"})))[0];
-    let step = paste_step(doc(&s), 1);
-    let at_step = pin(&s, second);
-    assert!((at_step.0 - (5.5 + step)).abs() < 1e-9 && (at_step.1 - (4.25 - step)).abs() < 1e-9, "a step right and down: {at_step:?}");
-    let other = ids(&run(&mut s, "edit.paste_hyperlink", json!({"address": "mailto:a@example.org", "description": "Write to us"})))[0];
-    assert_eq!(pin(&s, other), (5.5, 4.25), "another address starts again");
-    assert_eq!(words(&s, other), "Write to us", "the shape shows the description");
-    assert_eq!(links(&mut s, other)[0]["address"], json!("mailto:a@example.org"));
+    drop_rectangles(&mut s);
+    run(&mut s, "hyperlink.set", json!({"id": 1, "links": [{"address": "https://example.org/old", "description": "Old", "default": true}]}));
+    let before = snapshot(&s);
+    let path = r"C:\Users\a\l1.txt";
+    let answer = run(&mut s, "edit.paste_hyperlink", json!({"address": path, "ids": [2, 1, 2]}));
+    assert_eq!(answer, json!({"page": 1, "on": "shapes", "ids": [2, 1], "added": 2}));
+    assert_eq!(
+        told(&links(&mut s, 1)),
+        [["Row_1", "https://example.org/old", "Old", ""], ["Row_2", path, path, ""]],
+        "the link it had is kept, and first"
+    );
+    assert_eq!(told(&links(&mut s, 2)), [["Row_1", path, path, ""]]);
+    assert!(page_links(&mut s, 1).is_empty(), "the page gets none");
+    assert_eq!(doc(&s).page(1).unwrap().shapes.len(), 2, "no shape is made");
+    assert_eq!(s.history().unwrap().undo_len(), before.undo_steps + 1, "one undo step for both");
+    assert_eq!(s.history().unwrap().next_undo_label(), Some("Paste as Hyperlink"));
+    run(&mut s, "edit.undo", json!({}));
+    assert_eq!(s.document(), before.document.as_ref());
+}
+
+/// A shape on a locked layer gets no link: it is left out and named with why, and the others get theirs. With none left the call is refused, and the page gets none either. A lock of the
+/// `Protection` section keeps no link off, as for `hyperlink.add`.
+#[test]
+fn a_shape_on_a_locked_layer_is_left_out_and_named() {
+    let mut s = blank_session();
+    for x in [1.0, 3.0, 5.0] {
+        run(&mut s, "shape.drop", json!({"master": "rectangle", "page": 1, "x": x, "y": 6.0}));
+    }
+    run(&mut s, "shape.rename", json!({"id": 3, "name": "Plan"}));
+    for lock in ["LockFormat", "LockCustProp"] {
+        run(&mut s, "sheet.set_cell", json!({"id": 2, "cell": lock, "formula": "1"}));
+    }
+    run(&mut s, "layer.add", json!({"name": "Frozen"}));
+    run(&mut s, "layer.assign", json!({"ids": [3], "layers": ["Frozen"]}));
+    run(&mut s, "layer.set", json!({"layer": "Frozen", "lock": true}));
+    let answer = run(&mut s, "edit.paste_hyperlink", json!({"address": "/home/a/l1.txt", "ids": [1, 2, 3]}));
+    assert_eq!((&answer["ids"], &answer["locked"], &answer["added"]), (&json!([1, 2]), &json!([3]), &json!(2)), "{answer}");
+    assert_eq!(answer["says"], json!("Plan is on the locked layer \"Frozen\", so it was not changed"));
+    assert_eq!([1, 2, 3].map(|id| links(&mut s, id).len()), [1, 1, 0]);
+    let words = refused(&mut s, json!({"address": "/home/a/l2.txt", "ids": [3]}));
+    assert!(words.contains("\"Frozen\"") && words.contains("unlock the layer first"), "{words}");
+    assert!(page_links(&mut s, 1).is_empty(), "a link with no shape to go on does not go on the page");
+}
+
+/// A path is written as the system gives it: no blank, sign or letter outside ASCII becomes a percent sequence or is lost. Each paste adds a row of its own.
+#[test]
+fn a_path_is_kept_as_it_is() {
+    let mut s = blank_session();
+    drop_rectangles(&mut s);
+    let paths = [
+        "/home/a/my plan #1 50% \u{fc}ber.txt",
+        "/Users/a/Zeichnungen/\u{56f3}.pdf",
+        r"C:\Users\a b\100% #2.docx",
+        r"\\server\share\r&d; <q>.txt",
+        "/home/a/%41.txt",
+    ];
+    for path in paths {
+        run(&mut s, "edit.paste_hyperlink", json!({"address": path}));
+        run(&mut s, "edit.paste_hyperlink", json!({"address": path, "ids": [1]}));
+    }
+    let want: Vec<[String; 4]> =
+        paths.iter().enumerate().map(|(at, path)| [format!("Row_{}", at + 1), (*path).to_owned(), (*path).to_owned(), String::new()]).collect();
+    assert_eq!(told(&page_links(&mut s, 1)), want.iter().map(|row| row.each_ref().map(String::as_str)).collect::<Vec<_>>());
+    assert_eq!(told(&links(&mut s, 1)), want.iter().map(|row| row.each_ref().map(String::as_str)).collect::<Vec<_>>());
+    let refused = s.execute("hyperlink.follow", &json!({"page": 1})).unwrap_err().to_string();
+    assert!(
+        refused.contains("my plan #1 50%") && refused.contains("is a file or a path, and is not followed"),
+        "a click says where it goes and opens nothing: {refused}"
+    );
+}
+
+/// The page is the one named, a background page among them; with no page named it is the first with the shapes, else the first that is not a background.
+#[test]
+fn the_link_goes_on_the_page_named() {
+    let mut s = blank_session();
+    run(&mut s, "page.add", json!({"name": "Behind", "background": true}));
+    run(&mut s, "page.add", json!({"name": "Second"}));
+    let named = |s: &Session, name: &str| doc(s).pages.iter().find(|page| &*page.name == name).unwrap().id;
+    let (behind, second) = (named(&s, "Behind"), named(&s, "Second"));
+    let shape = run(&mut s, "shape.drop", json!({"master": "rectangle", "page": second, "x": 2.0, "y": 6.0}))["id"].as_u64().unwrap();
+    run(&mut s, "edit.paste_hyperlink", json!({"address": "/a", "page": behind}));
+    run(&mut s, "edit.paste_hyperlink", json!({"address": "/b", "description": "The second", "page": second}));
+    assert_eq!(told(&page_links(&mut s, behind)), [["Row_1", "/a", "/a", ""]], "a background page has links of its own");
+    assert_eq!(told(&page_links(&mut s, second)), [["Row_1", "/b", "The second", ""]]);
+    assert!(page_links(&mut s, 1).is_empty());
+    let answer = run(&mut s, "edit.paste_hyperlink", json!({"address": "/c", "ids": [shape]}));
+    assert_eq!(answer["page"], json!(second), "the page that holds the shape");
 }
 
 /// The command's params doc names the keys it takes.
 #[test]
 fn the_params_doc_names_the_keys() {
     let keys = param_keys(find_command("edit.paste_hyperlink").unwrap().params).unwrap();
-    assert_eq!(keys, ["address", "description", "page", "x", "y"]);
+    assert_eq!(keys, ["address", "description", "ids", "page"]);
 }
 
-/// A link the engine refuses changes nothing and says why.
+/// A link the engine refuses changes nothing and says why. An address is data: one with a line break, a control character or an invisible mark, and one that is too long, are refused in words
+/// for a person, on a shape and on the page.
 #[test]
 fn a_link_that_is_refused_changes_nothing() {
     let mut s = blank_session();
-    let before = snapshot(&s);
-    for params in [
-        json!({}),
-        json!({"address": ""}),
-        json!({"address": "   "}),
-        json!({"address": "https://example.org/\u{7}"}),
-        json!({"address": "https://example.org/", "description": "two\u{0}parts"}),
-        json!({"address": "https://example.org/", "x": 1.0}),
-        json!({"address": "https://example.org/", "page": 9}),
-        json!({"address": 5}),
+    drop_rectangles(&mut s);
+    let long = format!("/home/a/{}", "a".repeat(32_000));
+    for (params, says) in [
+        (json!({}), "missing `address`"),
+        (json!({"address": ""}), "must not be empty"),
+        (json!({"address": "   "}), "must not be empty"),
+        (json!({"address": 5}), "`address` must be text"),
+        (json!({"address": "/home/a/two\nlines.txt"}), "holds a line break, a control character or an invisible mark"),
+        (json!({"address": "/home/a/\u{7}.txt"}), "holds a line break, a control character or an invisible mark"),
+        (json!({"address": "/home/a/\u{202e}txt.exe"}), "holds a line break, a control character or an invisible mark"),
+        (json!({"address": long}), "is longer than 4096 characters"),
+        (json!({"address": "/a", "description": "two\u{0}parts"}), "must not hold control characters"),
+        (json!({"address": "/a", "page": 9}), "9"),
+        (json!({"address": "/a", "ids": [77]}), "has no shape 77"),
+        (json!({"address": "/a", "ids": []}), "`ids` must hold between 1 and"),
+        (json!({"address": "/a", "ids": "1"}), "`ids` must be an array"),
+        (json!({"address": "/a", "x": 1.0, "y": 2.0}), "unknown parameter"),
     ] {
-        let refused = s.execute("edit.paste_hyperlink", &params).expect_err("refused").to_string();
-        assert!(!refused.is_empty(), "{params}");
-        assert_eq!(snapshot(&s).document, before.document, "{params}: nothing changes");
-        assert_eq!(s.history().unwrap().undo_len(), before.undo_steps, "{params}: no undo step");
+        let words = refused(&mut s, params.clone());
+        assert!(words.contains(says), "{params}: {words}");
+        if params.get("ids").is_none() && params.get("page").is_none() {
+            let mut on_a_shape = params;
+            on_a_shape["ids"] = json!([1]);
+            let words = refused(&mut s, on_a_shape);
+            assert!(words.contains(says), "on a shape: {words}");
+        }
     }
+}
+
+/// A page holds at most 256 links, as a shape does.
+#[test]
+fn a_full_page_takes_no_more_links() {
+    let mut s = blank_session();
+    let full: Vec<Value> = (0..256).map(|n| json!({"address": format!("/{n}")})).collect();
+    run(&mut s, "hyperlink.set", json!({"page": 1, "links": full}));
+    let words = refused(&mut s, json!({"address": "/one more"}));
+    assert!(words.contains("a page holds at most 256 hyperlinks"), "{words}");
 }
 
 /// A copy of two rectangles from a drawing never saved names no file; once the drawing is saved, a copy and a cut name its
@@ -235,8 +298,8 @@ fn build(version: u16, meta: &[u8], package: &[u8]) -> Vec<u8> {
     out
 }
 
-/// A version-2 fragment of two rectangles with a path length of 0 pastes both. A version-1 one,
-/// a version-3 one (refused in words that a newer DiaCraft copied it) and one whose path length passes its meta block are refused, and none changes anything.
+/// A version-4 fragment of two rectangles with a path length of 0 pastes both. A version-1 one,
+/// a version-5 one (refused in words that a newer DiaCraft copied it) and one whose path length passes its meta block are refused, and none changes anything.
 #[test]
 fn an_older_a_newer_or_a_hostile_fragment_changes_nothing() {
     let mut source = blank_session();
@@ -246,17 +309,16 @@ fn an_older_a_newer_or_a_hostile_fragment_changes_nothing() {
     let (meta, package) = split(&two);
     assert_eq!(&meta[meta.len() - 4..], &[0, 0, 0, 0], "a drawing never saved: a path length of 0");
     let mut s = blank_session();
-    s.receive_clipboard(ClipboardOffer::Shapes(&two)).unwrap_or_else(|e| panic!("version 2 with no path: {e}"));
+    s.receive_clipboard(ClipboardOffer::Shapes(&two)).unwrap_or_else(|e| panic!("version 4 with no path: {e}"));
     assert_eq!(s.clipboard().unwrap().source(), None);
     assert_eq!(ids(&run(&mut s, "edit.paste", json!({}))).len(), 2, "both rectangles");
     let one = build(1, &meta[..meta.len() - 4], &package);
-    let three = build(3, &meta, &package);
+    let five = build(5, &meta, &package);
     let mut past = meta[..meta.len() - 4].to_vec();
     past.extend_from_slice(&1_000_u32.to_le_bytes());
     past.extend_from_slice(b"/home/a/plan.diacraft");
-    let hostile = build(2, &past, &package);
-    for (what, bytes, says) in [("version 1", &one, "version"), ("version 3", &three, "newer DiaCraft"), ("a path past its block", &hostile, "path")]
-    {
+    let hostile = build(4, &past, &package);
+    for (what, bytes, says) in [("version 1", &one, "version"), ("version 5", &five, "newer DiaCraft"), ("a path past its block", &hostile, "path")] {
         let mut s = blank_session();
         let before = snapshot(&s);
         let refused = s.receive_clipboard(ClipboardOffer::Shapes(bytes)).expect_err(what).to_string();

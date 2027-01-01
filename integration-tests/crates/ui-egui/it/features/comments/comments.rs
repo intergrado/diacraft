@@ -233,6 +233,11 @@ fn undo_steps(w: &Window) -> usize {
     w.state().session().history().map_or(0, |h| h.undo_len())
 }
 
+/// The name of the step that Undo takes back next.
+fn next_undo(w: &Window) -> Option<&str> {
+    w.state().session().history().and_then(|h| h.next_undo_label())
+}
+
 /// The names that start with `prefix`, top to bottom.
 fn top_to_bottom(w: &Window, prefix: &str) -> Vec<String> {
     let mut found = elements_named(w, prefix);
@@ -288,7 +293,7 @@ fn the_pane_lists_a_pages_own_comment_before_the_comments_on_its_shapes_page_by_
     assert_eq!(listed(&w), EVERY_COMMENT);
 }
 
-/// Recent: the drawing goes to the page of the newest comment, and the list holds every comment and reply. The session's clock is pinned to the last second
+/// Recent: the drawing goes to the page of the newest comment, one step Go To Page, and the list holds every comment and reply. The session's clock is pinned to the last second
 /// of a minute, so the replies fall into the next minute and Thread C, a minute and a bit later, is still the newest: the run does not depend on the wall clock.
 #[test]
 fn recent_shows_the_page_of_the_newest_comment_and_lists_every_comment() {
@@ -299,7 +304,10 @@ fn recent_shows_the_page_of_the_newest_comment_and_lists_every_comment() {
     assert_eq!(filter_shows(&w).as_deref(), Some("Recent"));
     assert_eq!(w.state_mut().current_page(), Some(2), "the page of Thread C, the newest");
     assert_eq!(listed(&w), EVERY_COMMENT);
-    assert_eq!(undo_steps(&w), steps, "no undo step");
+    assert_eq!((undo_steps(&w), next_undo(&w)), (steps + 1, Some("Go To Page")), "the change of page is the only step");
+    choose_filter(&mut w, "all");
+    choose_filter(&mut w, "recent");
+    assert_eq!(undo_steps(&w), steps + 1, "with that page on view the choice is no undo step");
 }
 
 /// The pinned clock gives every comment and reply of [`two_pages_of_comments`] a fixed, known date: Thread A and the page's comment on the last second of 08:00, the replies
@@ -316,7 +324,7 @@ fn the_comments_of_two_pages_are_dated_by_the_pinned_clock() {
     );
 }
 
-/// Expanded and Collapsed: no comment can be collapsed yet, so Expanded lists every one and Collapsed none, and neither moves the drawing.
+/// Expanded and Collapsed: while no card has had Expand Comment, Expanded lists every comment and Collapsed none, and neither moves the drawing.
 #[test]
 fn expanded_lists_every_comment_and_collapsed_lists_none() {
     let mut w = two_pages_of_comments();
@@ -375,6 +383,87 @@ fn filter_by_ends_with_an_entry_for_each_author_that_lists_what_they_wrote() {
     }
     assert_eq!(filter_shows(&w).as_deref(), Some("All"));
     assert_eq!(listed(&w), ["Grace notes"]);
+}
+
+/// Written in this order: `first` writes "one" on Page-1; then `second` writes "two" on Page-1, a reply "re" to "one", and "three" on Page-2. The pane is open
+/// and Page-1 is on view.
+fn threads_of_two_writers(first: &str, second: &str) -> Window {
+    let mut w = edit_window([1280.0, 900.0]);
+    run_command(&mut w, "comment.author", json!({"name": first}));
+    run_command(&mut w, "comment.add", json!({"page": 1, "text": "one"}));
+    run_command(&mut w, "comment.author", json!({"name": second}));
+    run_command(&mut w, "comment.add", json!({"page": 1, "text": "two"}));
+    run_command(&mut w, "comment.reply", json!({"comment": 1, "text": "re"}));
+    run_command(&mut w, "page.add", json!({}));
+    run_command(&mut w, "comment.add", json!({"page": 2, "text": "three"}));
+    run_command(&mut w, "page.select", json!({"id": 1}));
+    run_command(&mut w, "window.pane", json!({"pane": "comments", "shown": true}));
+    w
+}
+
+/// The authors stand in the order they first wrote, and an author's entry lists what that author wrote, a reply without the comment it
+/// answers. Run with the names both ways round, so that an order by name fails.
+#[test]
+fn an_authors_entry_lists_a_reply_without_the_comment_it_answers_and_authors_stand_as_they_first_wrote() {
+    for (first, second) in [("Ada Lovelace", "Grace Hopper"), ("Grace Hopper", "Ada Lovelace")] {
+        let mut w = threads_of_two_writers(first, second);
+        click_on(&mut w, "comments.filter");
+        let entries = ["all", "page", "recent", "collapsed", "expanded", "author.1", "author.2"].map(|key| format!("comments.filter.{key}"));
+        assert_eq!(top_to_bottom(&w, "comments.filter."), entries);
+        click_on(&mut w, "comments.filter.author.1");
+        assert_eq!(filter_shows(&w).as_deref(), Some(first));
+        assert_eq!(listed(&w), ["one"], "{first} wrote first");
+        choose_filter(&mut w, "author.2");
+        assert_eq!(filter_shows(&w).as_deref(), Some(second));
+        assert_eq!(listed(&w), ["re", "two", "three"], "{second}: the reply on its own");
+        choose_filter(&mut w, "all");
+        assert_eq!(listed(&w), ["one", "re", "two", "three"]);
+    }
+}
+
+/// A comment counts as collapsed once its card has had Expand Comment, and until Collapse Comment. Collapsed lists it, and Expanded
+/// every other comment and reply.
+#[test]
+fn collapsed_lists_the_comment_that_has_had_expand_comment_and_expanded_every_other() {
+    let mut w = threads_of_two_writers("Ada Lovelace", "Grace Hopper");
+    choose_filter(&mut w, "collapsed");
+    assert!(listed(&w).is_empty(), "no card has been expanded: {:?}", listed(&w));
+    choose_filter(&mut w, "expanded");
+    assert_eq!(listed(&w), ["one", "re", "two", "three"]);
+    choose_filter(&mut w, "all");
+    click_on(&mut w, "comments.head.1");
+    click_on(&mut w, "comments.expand.1");
+    choose_filter(&mut w, "collapsed");
+    assert_eq!(listed(&w), ["one"], "after Expand Comment");
+    choose_filter(&mut w, "expanded");
+    assert_eq!(listed(&w), ["re", "two", "three"], "the reply on its own");
+    choose_filter(&mut w, "collapsed");
+    click_on(&mut w, "comments.expand.1");
+    assert!(listed(&w).is_empty(), "after Collapse Comment: {:?}", listed(&w));
+    assert!(w.query_by_label("No comments are collapsed.").is_some());
+    choose_filter(&mut w, "expanded");
+    assert_eq!(listed(&w), ["one", "re", "two", "three"]);
+}
+
+/// Text typed into a box is not taken out of view when its comment stops being one that Expanded or Collapsed lists.
+#[test]
+fn a_box_with_text_stays_on_view_when_expanded_or_collapsed_no_longer_lists_its_comment() {
+    let mut w = two_threads();
+    choose_filter(&mut w, "expanded");
+    click_on(&mut w, "comments.head.1");
+    click_on(&mut w, "comments.textbox.1");
+    key(&mut w, Key::A, ctrl());
+    write(&mut w, "A changed");
+    click_on(&mut w, "comments.expand.1");
+    assert!(drawn(&w, "comments.editbox.1"), "the change typed stays on view");
+    click_on(&mut w, "comments.save");
+    assert_eq!(listed(&w), ["Thread B"], "saved, the expanded comment leaves the Expanded list");
+    click_on(&mut w, "comments.reply.2");
+    write(&mut w, "half");
+    choose_filter(&mut w, "collapsed");
+    assert!(drawn(&w, "comments.replybox.2"), "the reply typed stays on view");
+    click_on(&mut w, "comments.reply_cancel");
+    assert!(!drawn(&w, "comments.card.2") && drawn(&w, "comments.card.1"), "with nothing typed, only the collapsed comment");
 }
 
 /// The card that is chosen has Expand Comment and its comment in a box to type in. Expand Comment shows the comment as text, in full, and is then named
@@ -487,7 +576,7 @@ fn the_menus_comments_pane_has_a_tick_while_the_pane_is_open() {
 }
 
 /// Filter by is a list that shows the chosen entry, All at first, holding All, Page, Recent, Collapsed, Expanded and the authors. Page lists the threads
-/// of the page on view and follows it. The choice is the window's: no undo step and no unsaved mark.
+/// of the page on view and follows it. The choice is the window's: no undo step and no unsaved mark. The one step made here is that of the page brought into view, Go To Page.
 #[test]
 fn filter_by_is_a_list_that_shows_its_choice_and_page_follows_the_page_on_view() {
     let mut w = edit_window([1280.0, 900.0]);
@@ -507,12 +596,14 @@ fn filter_by_is_a_list_that_shows_its_choice_and_page_follows_the_page_on_view()
     click_on(&mut w, "comments.filter.page");
     assert_eq!(filter_shows(&w).as_deref(), Some("Page"));
     assert!(drawn(&w, "comments.card.1") && !drawn(&w, "comments.card.2"), "page one's thread only");
+    assert_eq!(undo_steps(&w), steps, "choosing Page is no undo step");
     run_command(&mut w, "page.select", json!({"id": 2}));
+    assert_eq!((undo_steps(&w), next_undo(&w)), (steps + 1, Some("Go To Page")), "the page brought into view is a step of its own");
     assert!(!drawn(&w, "comments.card.1") && drawn(&w, "comments.card.2"), "the list follows the page on view");
     choose_filter(&mut w, "all");
     assert_eq!(filter_shows(&w).as_deref(), Some("All"));
     assert!(drawn(&w, "comments.card.1") && drawn(&w, "comments.card.2"), "both again");
-    assert_eq!(undo_steps(&w), steps, "no undo step");
+    assert_eq!(undo_steps(&w), steps + 1, "choosing All is no undo step");
     assert!(!w.state().is_dirty(), "no unsaved mark");
 }
 

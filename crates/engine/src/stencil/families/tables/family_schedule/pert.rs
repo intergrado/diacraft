@@ -49,13 +49,13 @@ pub(super) fn draw(facts: &'static Facts, _: &'static Extra, fig: &mut Figure) {
             }
             fig.text_member(name_band((0.5, 1.0 - third / 2.0), (1.0, third)));
         }
-        // Two stacked rectangles of equal size with a short line from the upper one's bottom edge, which its handle moves (M18).
+        // Two stacked rectangles of equal size, and a line down the lower one from the upper one's bottom edge (M18). The handle moves the line: across with it, and its lower end up and down with it.
         "summarization-structure" => {
             fig.pen.member(boxed("Lower", (0.5, 0.25), (1.0, 0.5)));
             let mut upper = boxed("Upper", (0.5, 0.75), (1.0, 0.5));
             upper.text = Some("Summarization Structure");
             fig.text_member(upper);
-            fig.pen.path(Path::from(w(0.5), h(0.5)).line(f("Controls.Row_1"), f("Controls.Row_1.Y")).open());
+            fig.pen.path(Path::from(f("Controls.Row_1"), h(0.5)).line(f("Controls.Row_1"), f("Controls.Row_1.Y-Height*0.859")).open());
         }
         // A straight line whose handle bends it into two straight legs (M18).
         "line-connector" => {

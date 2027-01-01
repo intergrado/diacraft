@@ -1,4 +1,4 @@
-use diacraft_doc::SectionKey;
+use diacraft_doc::{CellName, SectionKey};
 
 use super::*;
 use crate::limits::Limits;

@@ -71,9 +71,13 @@ pub(crate) fn note_dropped(calls: u64) {
 /// The words an edit says of `dropped` `SETF` calls it did not make: how many, and the caps they were past (the window shows these words in its status bar).
 #[must_use]
 pub fn dropped_words(dropped: u64) -> String {
-    let calls = if dropped == 1 { "1 SETF call was".to_owned() } else { format!("{dropped} SETF calls were") };
-    format!(
-        "{calls} dropped: one edit makes at most {MAX_SETF_WRITES} SETF writes and {MAX_SETF_ROUNDS} rounds of them, so a SETF that sets itself off again stops there"
+    crate::counted!(
+        dropped,
+        // i18n: SETF is the name of a function of the ShapeSheet, which stays as it is.
+        "{n} SETF call was dropped: one edit makes at most {MAX_SETF_WRITES} SETF writes and {MAX_SETF_ROUNDS} rounds of them, so a SETF that sets itself off again stops there",
+        "{n} SETF calls were dropped: one edit makes at most {MAX_SETF_WRITES} SETF writes and {MAX_SETF_ROUNDS} rounds of them, so a SETF that sets itself off again stops there",
+        MAX_SETF_WRITES = &MAX_SETF_WRITES,
+        MAX_SETF_ROUNDS = &MAX_SETF_ROUNDS
     )
 }
 

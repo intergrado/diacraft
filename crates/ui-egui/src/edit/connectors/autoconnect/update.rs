@@ -114,6 +114,7 @@ impl DiacraftApp {
                     current: None,
                     ghost: None,
                     asked: Vec::new(),
+                    refused: None,
                 });
             }
             (None, Some((_, _, false))) => {

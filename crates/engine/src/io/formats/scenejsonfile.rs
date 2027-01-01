@@ -12,8 +12,16 @@ use crate::{
     memory::Reservation,
 };
 use diacraft_doc::Document;
-use diacraft_scenejson::{ErrorKind, ImportError, Limits, Read};
+use diacraft_scenejson::{ErrorKind, ImportError, Limits, Read, picture};
 use std::{path::Path, sync::Arc};
+
+/// The class of the refusal of a picture whose scene is damaged, which the refusal's words hold in brackets.
+pub const PICTURE_DAMAGED: &str = picture::DAMAGED;
+
+/// What a person is told of a PNG that holds no scene and no draw.io diagram.
+pub const ONLY_A_PICTURE: &str =
+    crate::said!("This picture holds no scene or diagram to open. To use it, open or make a drawing and choose Insert > Pictures.");
+
 fn limits(reserved: u64, input: usize) -> Limits {
     Limits {
         max_live_bytes: reserved.saturating_sub(u64::try_from(input).unwrap_or(u64::MAX)).min(Limits::default().max_live_bytes),
@@ -47,9 +55,44 @@ fn refused(e: &ImportError, held: &HeldMemory, reads: u64) -> String {
         _ => crate::shown(&format!("this file is damaged ({}): {}", e.class, e.words), 400),
     }
 }
-fn read(bytes: &[u8], name: &str, reserved: u64) -> std::result::Result<Option<(Document, Imported, &'static str)>, ImportError> {
-    read_within(bytes, name, &limits(reserved, bytes.len()), reserved)
+
+/// Whether `bytes` are a scene, or a picture that may carry one, which [`read`] looks for: the first bytes say so.
+pub(crate) fn recognises(bytes: &[u8]) -> bool {
+    is_picture(bytes) || diacraft_scenejson::sniff(bytes).is_some()
 }
+
+/// Whether `bytes` are a PNG or an SVG, as the draw.io reader tells its own.
+fn is_picture(bytes: &[u8]) -> bool {
+    use diacraft_mxfile::Kind;
+    matches!(diacraft_mxfile::sniff(bytes), Some(Kind::Png | Kind::Svg))
+}
+
+/// Whether `bytes` are a PNG.
+pub fn is_png(bytes: &[u8]) -> bool {
+    diacraft_mxfile::sniff(bytes) == Some(diacraft_mxfile::Kind::Png)
+}
+
+/// Reads a scene, or the scene inside a picture. `None` for another format, and for a picture without a scene.
+fn read(bytes: &[u8], name: &str, reserved: u64) -> std::result::Result<Option<(Document, Imported, &'static str)>, ImportError> {
+    let within = limits(reserved, bytes.len());
+    if !is_picture(bytes) {
+        return read_within(bytes, name, &within, reserved);
+    }
+    let Some(picture) = picture::find(bytes) else { return Ok(None) };
+    let scene = picture.decode(&within)?;
+    // The picture stays in memory beside its scene.
+    let room = reserved.saturating_sub((bytes.len() + scene.capacity() - scene.len()) as u64);
+    let read = read_within(&scene, name, &limits(room, scene.len()), room).map_err(in_picture)?;
+    let (doc, mut imported, _) = read.ok_or_else(picture::damaged)?;
+    words::say_from_picture(&mut imported);
+    Ok(Some((doc, imported, picture.form())))
+}
+
+/// The refusal of a scene read out of a picture: one that is damaged says that the scene is, and not the picture.
+fn in_picture(e: ImportError) -> ImportError {
+    if problem(&e, &HeldMemory::default()) == OpenProblem::Damaged { picture::damaged() } else { e }
+}
+
 fn read_within(
     bytes: &[u8],
     name: &str,
@@ -62,9 +105,12 @@ fn read_within(
     let Read { mut doc, mut report } = diacraft_scenejson::read(bytes, limits)?;
     crate::drawiofile::show_in(&mut doc, &[], crate::template::system_units());
     let available = reserved.saturating_sub(u64::try_from(bytes.len()).unwrap_or(u64::MAX));
+    crate::draw::give_letter_languages(&mut doc, |_, _| true);
     finish::finish(&mut doc, &mut report, available)?;
     let file_name = Path::new(name).file_name().and_then(|s| s.to_str()).unwrap_or_default();
     let stem = Path::new(file_name).file_stem().and_then(|s| s.to_str()).unwrap_or(file_name);
+    // A picture with its scene is called `plan.excalidraw.png`.
+    let stem = stem.strip_suffix(".excalidraw").unwrap_or(stem);
     if !stem.is_empty() {
         doc.title = Arc::from(crate::shown(stem, 128));
     }
@@ -88,7 +134,7 @@ pub(crate) fn open(s: &mut Session, cmd: &str, path: &str, bytes: Vec<u8>, reser
     drop(bytes);
     let pages = doc.pages.len();
     s.replace_document(cmd, doc)?;
-    Ok(Outcome::Done(Done { imported, form, pages, bytes: size }))
+    Ok(Outcome::Done(Done { imported, form, pages, bytes: size, diagram: None }))
 }
 /// Read a scene to be pasted into the drawing that is open, within `reserved` bytes and no more elements than a copy holds shapes. `None` for another format.
 pub(crate) fn read_pasted(bytes: &[u8], reserved: u64) -> std::result::Result<Option<(Document, Imported)>, ImportError> {
@@ -97,8 +143,11 @@ pub(crate) fn read_pasted(bytes: &[u8], reserved: u64) -> std::result::Result<Op
     read_within(bytes, "", &limits, reserved).map(|v| v.map(|(d, i, _)| (d, i)))
 }
 /// Read a scene for unattended conversion, within the existing process reservation.
-/// Returns `None` for another format, and sanitized refusal words for a recognized scene.
+/// Returns `None` for another format or a picture without a scene, and sanitized refusal words for a recognized scene.
 pub fn read_unattended(bytes: &[u8], name: &str) -> std::result::Result<Option<(Document, Imported)>, String> {
+    if !recognises(bytes) {
+        return Ok(None);
+    }
     let reservation = crate::memory::reserve_read();
     read(bytes, name, reservation.bytes()).map(|v| v.map(|(d, i, _)| (d, i))).map_err(|e| refused(&e, &HeldMemory::default(), 0))
 }

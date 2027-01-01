@@ -61,25 +61,20 @@ fn picture(kind: &str, held: bool) -> Shape {
 }
 
 #[test]
-fn a_transferred_picture_lets_go_of_its_pages_relationship_and_what_cannot_move_is_refused_in_words() {
+fn a_transferred_picture_lets_go_of_its_pages_relationship_and_what_leads_elsewhere_keeps_its_own() {
     let mut shape = picture("Bitmap", true);
-    unbind_page_relationships(&mut shape, true).unwrap();
+    free_picture(&mut shape);
     let data = shape.foreign.as_ref().unwrap();
     assert!(data.rel_id.is_none(), "the new page gives it a relationship of its own when the drawing is saved");
     assert!(data.picture.is_some(), "the picture goes with it");
-    // A paste or a duplicate on the same page keeps it.
-    let mut kept = picture("Bitmap", true);
-    unbind_page_relationships(&mut kept, false).unwrap();
-    assert!(kept.foreign.as_ref().unwrap().rel_id.is_some());
-    // An embedded object, ink, and a picture whose part was not read cannot move.
+    // An embedded object and ink lead to a document, of which the picture is only the look, and a picture that is not held is found by its row alone.
     for (kind, held) in [("Object", true), ("Ink", true), ("Bitmap", false)] {
         let mut shape = picture(kind, held);
-        let refused = unbind_page_relationships(&mut shape, true).unwrap_err();
-        assert!(refused.message.contains("cannot move to another page"), "{kind}, held {held}: {}", refused.message);
-        assert!(shape.foreign.as_ref().unwrap().rel_id.is_some(), "{kind}: a refusal changes nothing");
+        free_picture(&mut shape);
+        assert_eq!(shape, picture(kind, held), "{kind}, held {held}");
     }
     // A shape with no picture has nothing to let go of.
     let mut plain = Shape::default();
-    unbind_page_relationships(&mut plain, true).unwrap();
+    free_picture(&mut plain);
     assert_eq!(plain, Shape::default());
 }

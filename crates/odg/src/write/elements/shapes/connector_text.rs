@@ -1,28 +1,32 @@
 //! A new connector written as its `draw:connector` element.
 
 mod route_type;
+mod text_area;
 mod unseen_line;
 
 use std::sync::Arc;
 
-use diacraft_doc::{CellAddr, Owner, Sheet};
+use diacraft_doc::{CellAddr, Owner, Sheet, SheetRef, connector_block};
 
 use crate::ext::connects::EndGlue;
 use crate::ext::native::{Display, Native};
 use crate::ext::payload;
+use crate::read::styling::words::Holder;
 use crate::read::values::names::Ns;
 use crate::write::changes::compare::{NewShape, PageDiff};
 use crate::write::elements::own;
 use crate::write::markup::emit::Pfx;
 use crate::write::model::shapes_as_read::{AsRead, HeadAttrs, route_of_type, type_agrees};
 use crate::write::splice::shapes::route;
-use crate::write::styling::stylemap::{GRAPHIC, Op, Val};
+use crate::write::styling::stylemap::Op;
 
 use super::Parents;
 use super::args::ConnectorText;
+use super::native_style::native_style_tiled;
+use super::word_block::say_down;
 use super::{
-    CONNECTOR_CELLS, Editor, Element, NewWrote, Targets, TierCtx, WriteError, is_drawn_line_outline, is_fixed_figure, is_line_outline,
-    native_style_as, refuse, standard_connection, static_name,
+    CONNECTOR_CELLS, Editor, Element, NewWrote, Targets, TierCtx, WordsIn, WriteError, is_drawn_line_outline, is_fixed_figure, is_own_figure,
+    is_plain_line, refuse, standard_comes_back, static_name,
 };
 
 /// How far a point of a route may be from the file's grid, in its steps of 0.01 mm, and still read back within the check's billionth of an inch: 4E-10 inch.
@@ -64,6 +68,8 @@ struct Connector<'a, 'e, 'w, 't> {
     style_names: Vec<&'static str>,
     display: Option<Display>,
     glued: [Option<EndGlue>; 2],
+    /// The glue points the ends name.
+    named: [Option<u32>; 2],
     layer_text: Option<String>,
     layer_row: Option<u32>,
     tier2: payload::Tier2,
@@ -119,6 +125,7 @@ impl<'a, 'e, 'w, 't> Connector<'a, 'e, 'w, 't> {
             style_names: Vec::new(),
             display: None,
             glued: [None; 2],
+            named: [None; 2],
             layer_text: None,
             layer_row: None,
             tier2: payload::Tier2::default(),
@@ -140,11 +147,7 @@ impl<'a, 'e, 'w, 't> Connector<'a, 'e, 'w, 't> {
         let page = if let Owner::Page(id) = self.n.at.owner { self.ed.resolver.page(id) } else { None };
         let of_page = |name: &str| page.and_then(|page| page.sheet.cell(name)?.value.as_ref()?.number());
         let drawn = |own: &str, page: &str| route_type::drawn_kind(kind(own), of_page(page));
-        let draw_type: Option<String> = match (drawn("ShapeRouteStyle", "RouteStyle"), drawn("ConLineRouteExt", "LineRouteExt")) {
-            (Some(2.0), Some(1.0)) => Some("line".to_owned()),
-            (Some(1.0), Some(2.0)) => Some("curve".to_owned()),
-            _ => None,
-        };
+        let draw_type = route_type::type_of(drawn("ShapeRouteStyle", "RouteStyle"), drawn("ConLineRouteExt", "LineRouteExt")).map(str::to_owned);
         self.draw_type = match self.asread.as_ref().and_then(|r| r.conn_type.as_ref()) {
             Some(held) if type_agrees(held.as_deref(), (kind("ShapeRouteStyle"), kind("ConLineRouteExt"))) => held.clone(),
             _ => draw_type,
@@ -155,18 +158,35 @@ impl<'a, 'e, 'w, 't> Connector<'a, 'e, 'w, 't> {
     /// keeps no path of the file's (`svg:d`), so `line` is the one that draws what the figure runs along, the straight line between the glue points (`standard` and `lines` would bend it, `curve`
     /// too), and it keeps the end glued when a shape moves. The points of the figure are the path all the same (the standard asks it of a producer), and its geometry, the cells and the master ride
     /// in DiaCraft's data: a read of the file gives the zigzag back as it was, to the last digit, and not the path's, in hundredths of a millimetre. (A connector draws no fill: an area's outline is
-    /// its path as it is, and the area rides in DiaCraft's data with the rest of the geometry.) **So is a fixed figure whose geometry is the plain line between its ends** (an arrow
+    /// its path as it is, and the area rides in DiaCraft's data with the rest of the geometry.) So is one whose outline this writer does not say, a spline of other weights for one. **So is a fixed figure whose geometry is the plain line between its ends** (an arrow
     /// of the Extras, glued, was a `standard` connector, which another program routes in right angles): its route cells are the fixed geometry's, which a reroute leaves alone, and the straight line
     /// between the glue points is what it draws. A drawn line that is glued is straight between its glue points too (the glued bullet): another program routes a connector of no type in right
-    /// angles.
+    /// angles. So is the plain line that the reader makes of a `draw:line` where no route is set on it: the shape has no route cell and DiaCraft does not route it ([`Self::is_unrouted_line`]). **A line that
+    /// DiaCraft routes is no figure of its own**, though its rows are a route with corners and it holds no route cell ([`Self::is_routed`]): another program bends it too.
     fn own_route(&mut self) -> Result<(), WriteError> {
         let sheet = &*self.n.shape.sheet;
         let own = self.ed.own_route(self.n)?.map(|outline| outline.segs);
-        if own.is_some() || is_fixed_figure(sheet) || is_drawn_line_outline(sheet) {
+        // (An outline along a route is a figure, though its connector is routed.)
+        let figure = is_own_figure(sheet) && (connector_block::has_outline(sheet) || !self.is_routed());
+        if figure || is_fixed_figure(sheet) || is_drawn_line_outline(sheet) || self.is_unrouted_line() {
             self.draw_type = Some("line".to_owned());
         }
         self.own = own;
         Ok(())
+    }
+
+    /// Whether the shape is the plain line between its ends ([`is_plain_line`]) that no one routes. What a person or a file set as a route wins: a route cell on the line, or a line that DiaCraft routes
+    /// ([`Self::is_routed`]).
+    fn is_unrouted_line(&self) -> bool {
+        let sheet = &*self.n.shape.sheet;
+        sheet.cell("ShapeRouteStyle").is_none() && sheet.cell("ConLineRouteExt").is_none() && is_plain_line(sheet) && !self.is_routed()
+    }
+
+    /// Whether DiaCraft routes the shape as a connector: it holds the route marker, or an `ObjType`, its own or its master's, with the flag 2, routable, and not 4, neither, which outranks it.
+    /// (`connector.add` gives the marker and 2, and no route cell.)
+    fn is_routed(&self) -> bool {
+        let found = self.ed.resolver.resolve(&SheetRef::Shape(self.n.at.clone()), &CellAddr::direct("ObjType"));
+        is_marked(&self.n.shape.sheet) || found.and_then(|found| found.value.cell?.value.as_ref()?.number()).is_some_and(says_routable)
     }
 
     /// The cells the reader makes of the type that is written, which the model's are carried against.
@@ -180,16 +200,20 @@ impl<'a, 'e, 'w, 't> Connector<'a, 'e, 'w, 't> {
     /// **A route with line jumps is written without them** (a new connector that crossed another, as connectors glued to a flipped shape often do, was refused): the file's path has
     /// no place for a hop and LibreOffice draws none, so the path is the route's corners, and the rows the session has (the hops) are tier 2, which DiaCraft reads back. **A curved route**
     /// (`NURBSTo` rows) is written as the cubics it is, and its rows are tier 2 as a hop's are. **A route of any other rows** (an arc, a rounded corner, a spline, rows in shares of the frame) is written as the
-    /// one line it draws ([`route::one_path`]), its rows tier 2 too. **So are the rows of a connector in a frame of its own** (a VSDX connector's, upright and as wide as its run), which the reader does not
+    /// one line it draws ([`route::path_of_other_rows`]), its rows tier 2 too. **So are the rows of a connector in a frame of its own** (a VSDX connector's, upright and as wide as its run), which the reader does not
     /// give back: its path is where the frame puts them on the page. **One that draws more than one line is written with no path**: its ends and its glue are in the file, its rows are tier 2, and the
     /// save says that another program draws a line of its own ([`crate::SaveNote::PathNotWritten`]). **One that draws no line at all** has no path either, and its style says that it has no line
     /// ([`unseen_line`]), so that another program draws none. **The route the file held is written as it was** while the rows are as they were read and the ends are where the file had them; a
-    /// connector the file wrote no path for, whose rows are still the straight line the reader makes of it, is written with none.
+    /// connector the file wrote no path for, whose rows are still the straight line the reader makes of it, is written with none. **So is one that still has the route it was opened with**, for
+    /// the open makes it again, while its ends are where the file had them and the same ones are glued: an end that lost its shape would open with the route of a free end. **A plain line that no one routes always has its
+    /// path** ([`Self::is_unrouted_line`]): DiaCraft routes a connector with no path when it opens the file, and this one is to stay straight.
     fn route_path(&mut self) -> Result<(), WriteError> {
         let sheet = &*self.n.shape.sheet;
-        let file_route: Option<Vec<(String, String)>> =
-            self.asread.as_ref().filter(|r| self.ed.ends_as_read(r, self.ends)).and_then(|r| r.route.clone());
-        let no_path = self.asread.as_ref().is_some_and(|r| !r.route_held) && is_standin_outline(sheet);
+        let read = self.asread.as_ref().filter(|r| self.ed.ends_as_read(r, self.ends));
+        let glued_then = read.and_then(|r| r.routed_open);
+        let opens_so = glued_then == Some([true, false].map(|begin| self.is_glued(begin)));
+        let file_route: Option<Vec<(String, String)>> = read.filter(|_| glued_then.is_none() || opens_so).and_then(|r| r.route.clone());
+        let no_path = opens_so || self.asread.as_ref().is_some_and(|r| !r.route_held) && is_plain_line(sheet) && !self.is_unrouted_line();
         self.no_path = no_path;
         if file_route.is_some() || no_path {
             self.file_route = file_route;
@@ -205,12 +229,7 @@ impl<'a, 'e, 'w, 't> Connector<'a, 'e, 'w, 't> {
             Some(figure) => (figure, false),
             None => match route::of(sheet, outer) {
                 Some(segs) => (segs, !route::rows_read_back(sheet)),
-                None => {
-                    let segs = route::without_hops(sheet, outer, steps)
-                        .or_else(|| route::curve(sheet, outer, steps))
-                        .or_else(|| route::one_path(sheet, outer, steps));
-                    (segs.unwrap_or_default(), true)
-                }
+                None => (route::path_of_other_rows(sheet, outer, steps).unwrap_or_default(), true),
             },
         };
         match route::text(&segs, self.diff.height) {
@@ -229,6 +248,11 @@ impl<'a, 'e, 'w, 't> Connector<'a, 'e, 'w, 't> {
         Ok(())
     }
 
+    /// Whether the begin, or the end, of the connector is glued to a shape.
+    fn is_glued(&self, begin: bool) -> bool {
+        self.connects.iter().any(|c| c.from_cell.as_deref().is_some_and(|f| f.starts_with("Begin") == begin))
+    }
+
     fn text(&mut self) -> Result<(), WriteError> {
         let (paragraphs, holds_text, read, plain, text_native) = self.ed.line_paragraphs(self.n, self.pfx, self.asread.as_ref())?;
         self.paragraphs = paragraphs;
@@ -242,37 +266,34 @@ impl<'a, 'e, 'w, 't> Connector<'a, 'e, 'w, 't> {
     fn style(&mut self) -> Result<(), WriteError> {
         let sheet = &*self.n.shape.sheet;
         let look = crate::write::styling::shadow::shown(&self.ed.resolver, &self.n.at, sheet);
-        let (_, mut ops, mut style_names) = native_style_as(&look, &CONNECTOR_CELLS, self.asread.is_some(), true);
-        crate::write::styling::held::graphic_ops_said(&self.n.shape, &mut ops, &mut style_names);
+        let tile = self.ed.worn_tile(self.n, sheet);
+        let (_, mut ops, mut style_names) = native_style_tiled(&look, &CONNECTOR_CELLS, self.asread.is_some(), tile);
+        self.ed.work.older_boxes.fit(&mut ops);
+        crate::write::styling::held::graphic_ops_said(&self.n.shape, false, &mut ops, &mut style_names);
+        crate::write::styling::line_ends::follow_the_line(
+            &self.ed.resolver,
+            &diacraft_doc::SheetRef::Shape(self.n.at.clone()),
+            sheet,
+            &mut ops,
+            &self.ed.work.older_boxes,
+        );
         crate::ext::native::gradient::say_solid(&mut ops, &self.ed.resolver, &diacraft_doc::SheetRef::Shape(self.n.at.clone()), sheet);
         let mut ops = if self.asread.is_some() || self.ed.work.model_path { self.ed.in_cell_units(ops, sheet) } else { ops };
         let mut display = crate::write::styling::fx::display_of(sheet, &ops, self.asread.is_some());
         crate::write::styling::shadow::unsay(sheet, &look, &ops, &mut style_names, &mut display);
+        super::shown_style::say_opaque(sheet, tile, &mut display);
+        self.ed.say_cap(self.n, (self.asread.is_some(), false, &style_names), &mut ops, &mut display);
         if self.unseen {
             unseen_line::say_none(sheet, &mut ops, &mut style_names, &mut display);
         }
-        if self.holds_text && self.parents.graphic.is_none() {
-            let new_style = self.asread.is_none();
-            if new_style {
-                ops.push(Op { prop: GRAPHIC, ns: Ns::Draw, local: "textarea-horizontal-align", val: Val::Text("center".to_owned()) });
-            }
-            let padding = if self.draw_type.is_none() && sheet.cell("TxtPinX").is_some() {
-                self.ed.label_padding(sheet, &self.n.outer, &self.segs, self.asread.as_ref(), self.file_route.is_some())?
-            } else {
-                None
-            };
-            if (new_style || padding.is_some()) && sheet.cell("VerticalAlign").is_none() {
-                ops.push(Op { prop: GRAPHIC, ns: Ns::Draw, local: "textarea-vertical-align", val: Val::Text("middle".to_owned()) });
-                display.adds.push("VerticalAlign");
-            }
-            if let Some([left, right]) = padding {
-                for (cell, local, value) in [("LeftMargin", "padding-left", left), ("RightMargin", "padding-right", right)] {
-                    ops.retain(|op| (op.ns, op.local) != (Ns::Fo, local));
-                    ops.push(Op { prop: GRAPHIC, ns: Ns::Fo, local, val: Val::Length(value) });
-                    display.adds.push(cell);
-                }
-            }
+        self.ed.say_what_is_read(self.n, &ops, &mut style_names, &mut display)?;
+        if self.holds_text {
+            self.text_area(&mut ops, &mut style_names, &mut display)?;
         }
+        if self.asread.is_none() {
+            say_down(sheet, (&mut ops, &mut style_names));
+        }
+        self.ed.say_block(self.n, WordsIn::line(Holder::Connector, self.asread.as_ref(), &self.plain), &mut ops, &mut display)?;
         self.ops = ops;
         self.style_names = style_names;
         self.display = Some(display);
@@ -293,7 +314,7 @@ impl<'a, 'e, 'w, 't> Connector<'a, 'e, 'w, 't> {
 
     fn layer(&mut self) -> Result<(), WriteError> {
         let sheet = &*self.n.shape.sheet;
-        let layer = self.diff.layers.of_shape(sheet);
+        let layer = self.diff.layers.of_new(self.n);
         let (layer_text, layer_row) = match &self.asread {
             Some(r) => self.ed.read_layer(r.layer_as_read(), sheet, &self.diff.layers)?,
             None => (Some(layer.name.clone()), layer.row),
@@ -316,7 +337,7 @@ impl<'a, 'e, 'w, 't> Connector<'a, 'e, 'w, 't> {
             geometry: !self.hops && self.own.is_none() && !is_drawn_line_outline(sheet) && self.route_comes_back(sheet),
             outline_sections: 1,
             picture: false,
-            connection: !sheet.sections.iter().any(|s| s.name.as_str() == "Connection") || standard_connection(sheet),
+            connection: !sheet.sections.iter().any(|s| s.name.as_str() == "Connection") || standard_comes_back(sheet),
             connector: true,
             route: self.route,
             glued: self.glued,
@@ -389,6 +410,8 @@ impl<'a, 'e, 'w, 't> Connector<'a, 'e, 'w, 't> {
                     let id = glue_of(c.to_sheet, p - 100)
                         .ok_or(WriteError::Unsupported("a connector glued to a connection point past the ones a shape can hold"))?;
                     self.tag.push_str(&self.pfx.attr(Ns::Draw, &attr, &id.to_string()));
+                    let [at_start, at_end] = &mut self.named;
+                    *if start { at_start } else { at_end } = Some(id);
                     self.wrote.push((Ns::Draw, if start { "start-glue-point" } else { "end-glue-point" }));
                 }
                 _ => return refuse("a connection of a kind the writer does not know"),
@@ -425,8 +448,19 @@ impl<'a, 'e, 'w, 't> Connector<'a, 'e, 'w, 't> {
             self.tag.push_str(&self.pfx.attr(Ns::Svg, "viewBox", &self.view_box));
             self.wrote.push((Ns::Svg, "d"));
             self.wrote.push((Ns::Svg, "viewBox"));
+            self.skew();
         }
         Ok(())
+    }
+
+    /// How far the legs stand from where another program puts them, for a right-angled connector: the other types have no such legs.
+    fn skew(&mut self) {
+        let is_right_angled = self.draw_type.as_deref().is_none_or(|kind| kind == "standard");
+        let skew = self.ed.line_skew(&self.segs, (self.diff.page_at, self.n.shape.id), (self.diff.height, self.named)).filter(|_| is_right_angled);
+        if let Some(skew) = skew {
+            self.tag.push_str(&self.pfx.attr(Ns::Draw, "line-skew", &skew));
+            self.wrote.push((Ns::Draw, "line-skew"));
+        }
     }
 
     fn finish(&mut self) -> Result<Element, WriteError> {
@@ -451,14 +485,14 @@ impl<'a, 'e, 'w, 't> Connector<'a, 'e, 'w, 't> {
 impl Connector<'_, '_, '_, '_> {
     /// **Whether a read of what is written gives back the rows of the route**. The reader lays the rows of the path along the ends, as
     /// values on the file's grid of 0.01 mm, with no formula. So they come back when the path is the file's own, which they were read from; when no path is written and they are the
-    /// straight stand-in the reader makes then; and when they are straight rows of plain numbers in the frame the reader makes ([`route::rows_read_back`]) and each point of the path
-    /// is on the grid. Any other route (a formula, a curve, a frame of its own, a point off the grid) rides whole in DiaCraft's data, its `NoFill` with it.
+    /// straight stand-in the reader makes then, or the route that the open of the file made in its place and makes again; and when they are straight rows of plain numbers in the frame the reader
+    /// makes ([`route::rows_read_back`]) and each point of the path is on the grid. Any other route (a formula, a curve, a frame of its own, a point off the grid) rides whole in DiaCraft's data, its `NoFill` with it.
     fn route_comes_back(&self, sheet: &Sheet) -> bool {
         if self.file_route.is_some() {
             return true;
         }
         if self.no_path {
-            return is_standin_outline(sheet);
+            return is_plain_line(sheet) || self.asread.as_ref().is_some_and(|read| read.routed_open.is_some());
         }
         let height = self.diff.height;
         let on_grid = |n: f64| (n - n.round()).abs() <= GRID_SLACK;
@@ -472,6 +506,17 @@ impl Connector<'_, '_, '_, '_> {
     }
 }
 
+/// Whether an `ObjType` holds the flag 2 and not 4.
+fn says_routable(obj_type: f64) -> bool {
+    let rounded = obj_type.round();
+    if !(0.0..=255.0).contains(&rounded) {
+        return false;
+    }
+    #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "the number is checked to be from 0 to 255")]
+    let flags = rounded as u8;
+    flags & 2 != 0 && flags & 4 == 0
+}
+
 /// Whether every `Geometry` section of `sheet` holds only `MoveTo` and `LineTo` rows of plain numbers: no formula, and nothing else of a cell's own.
 fn straight_rows_of_numbers(sheet: &Sheet) -> bool {
     let plain = |cell: &diacraft_doc::Cell| {
@@ -482,14 +527,6 @@ fn straight_rows_of_numbers(sheet: &Sheet) -> bool {
     };
     let straight = |row: &Arc<diacraft_doc::Row>| matches!(row.row_type.as_deref(), Some("MoveTo" | "LineTo")) && row.cells.values().all(plain);
     sheet.sections.iter().filter(|s| s.name.as_str() == "Geometry").all(|s| s.rows.iter().all(straight))
-}
-
-/// Whether the `Geometry` of a connector is the straight line the reader makes of one with no path: a drawn line's ([`is_line_outline`]) in a section that takes no
-/// fill.
-fn is_standin_outline(sheet: &Sheet) -> bool {
-    let mut bare = sheet.clone();
-    let no_fill = bare.remove_cell(&CellAddr::in_section("Geometry", Some(0), "NoFill"));
-    no_fill.is_none_or(|cell| cell.value.as_ref().and_then(diacraft_doc::Value::number) == Some(1.0)) && is_line_outline(&bare)
 }
 
 /// A new connector written as its `draw:connector` element: its type, its ends, its glue, its path, its text and its style.
@@ -509,6 +546,12 @@ pub(super) fn connector_text(ed: &mut Editor<'_, '_>, args: ConnectorText<'_, '_
     connector.glue_attrs()?;
     connector.ends_and_path()?;
     connector.finish()
+}
+
+/// Whether the connector of this sheet holds the marker of a route DiaCraft makes, `User.DiaCraftRoute`.
+pub(super) fn is_marked(sheet: &Sheet) -> bool {
+    let rows = sheet.sections.iter().filter(|s| s.name.as_str() == "User").flat_map(|s| s.rows.iter());
+    rows.filter_map(|row| row.name.as_deref()).any(|name| name == "DiaCraftRoute")
 }
 
 #[cfg(test)]

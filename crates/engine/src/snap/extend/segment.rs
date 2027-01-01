@@ -159,7 +159,7 @@ impl Segment {
 }
 
 /// The way a piece runs at `t`, as a unit vector: that of a place a little way along where the curve stands still at `t`.
-fn along(piece: &PathSeg, t: f64) -> Option<Vec2> {
+pub(in crate::snap) fn along(piece: &PathSeg, t: f64) -> Option<Vec2> {
     let way = match piece {
         PathSeg::Line(l) => l.p1 - l.p0,
         PathSeg::Quad(q) => q.deriv().eval(t).to_vec2(),

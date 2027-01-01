@@ -28,6 +28,19 @@ pub(in crate::master_window) struct Plan {
 }
 
 impl Plan {
+    /// The plan of an Update that gives its instances another shape than [`super::plan`] would: the instances, the changes that take members away, how many members come and go, the highest
+    /// `ID` given on each page, and the shape of the master each instance stands for itself.
+    pub(in crate::master_window) fn recast(
+        instances: Vec<Located>,
+        changes: Vec<Change>,
+        (added, removed): (usize, usize),
+        highest: BTreeMap<u32, u32>,
+        top: Option<u32>,
+        touched: BTreeMap<u32, Vec<u32>>,
+    ) -> Plan {
+        Plan { instances, changes, added, removed, highest, top, touched, ..Plan::default() }
+    }
+
     /// Hands over the changes, to be written.
     pub(in crate::master_window) fn take_changes(&mut self) -> Changes {
         Changes { list: std::mem::take(&mut self.changes), source: self.source.clone(), kinds: std::mem::take(&mut self.kinds) }

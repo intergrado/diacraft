@@ -7,7 +7,13 @@ site: no
 ---
 My Shapes holds the stencils you make and keep for yourself. Each one is a stencil file. You add masters to it from any stencil or from your drawing, and open it like any other stencil.
 
-My Shapes is reached by commands from the command line and from agents. **My Shapes** in More Shapes and **Add to My Shapes** on a master's menu are greyed.
+## Open a stencil of My Shapes {#menu}
+
+1. Choose **More Shapes** in the Shapes window.
+2. Point at **My Shapes**. Its stencils are listed by name, and then **Favorites**.
+3. Choose a stencil. It opens and its shapes show. A check mark means that it is open: choose it again to close it. A stencil with changes asks first whether to save them.
+
+With no stencil in the folder, the list says **No stencils yet**. The list shows at most 256 stencils, and a last line counts the others. **My Shapes** is grayed when the folder cannot be read, as in a browser that gives the page no storage. Rest the pointer on it to see why.
 
 ## Where the files are {#where}
 
@@ -31,13 +37,18 @@ A stencil you make is saved as `.diacraft-stencil` unless you choose another typ
 
 ## Favorites {#favorites}
 
-**Favorites** is the stencil that comes first in the list. [Add to My Shapes](cmd:master.add_to_my_shapes) makes it the first time you add a master to it. Favorites may be of any of the three types: DiaCraft uses the one that is there.
+**Favorites** is the stencil that comes last in the list. A long list keeps it. [Add to My Shapes](cmd:master.add_to_my_shapes) makes it the first time you add a master to it. Favorites may be of any of the three types: DiaCraft uses the one that is there.
 
 ## Add masters {#add}
 
 [Add to My Shapes](cmd:master.add_to_my_shapes) copies masters from the Document Stencil, a stencil that comes with DiaCraft, a stencil file or a stencil you are editing.
 
-- Choose **Favorites**, a stencil of My Shapes, or a new stencil with a name you give.
+1. Right-click a tile and point at **Add to My Shapes**. The menu acts on the tiles you selected, or on the tile you clicked when it is not one of them.
+2. Choose **Favorites**, a stencil of My Shapes, or **Add to New Stencil...**.
+3. For a new stencil, type its name and choose **OK**. DiaCraft offers the first free name: Stencil1, Stencil2 and so on. A name that is already there is refused, and the dialog stays open.
+
+The status bar says what was added.
+
 - Every master is added as a copy of its own. A name the stencil holds already gets `.1`, `.2` and so on.
 - A stencil you are editing takes the masters unsaved, in one undo step. Save it to keep them.
 - Any other stencil is changed and written at once. A stencil that is open to read only shows the new masters.
@@ -45,7 +56,7 @@ A stencil you make is saved as `.diacraft-stencil` unless you choose another typ
 
 ## Open and save {#open}
 
-[My Shapes](cmd:stencil.my_shapes) lists the stencil files, Favorites first and then by name. A list shows at most 256 files and counts the rest.
+[My Shapes](cmd:stencil.my_shapes) lists the stencil files by name, and then Favorites. A list shows at most 256 files and counts the rest.
 
 [Open Stencil](cmd:stencil.open) opens one of them. [Edit Stencil](cmd:stencil.edit) and [Save Stencil](cmd:stencil.save) write it back to the same file. [Save Stencil As](cmd:stencil.save_as) with a My Shapes name makes a new file there. See [The Document Stencil and master names](topic:edit-stencils) for how a stencil is edited.
 

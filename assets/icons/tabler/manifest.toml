@@ -173,12 +173,6 @@ file = "outline/cloud-rain.svg"
 sha256 = "6714d8335d0694af000a94cfeafff75ad30492cf2e2103b395f97a2a772ba19f"
 
 [[icon]]
-id = "tabler.clover-2"
-name = "Clover 2"
-file = "outline/clover-2.svg"
-sha256 = "c81e0214fc372548e4503092d5af096fa9f5ef3b7cdebf06baa4eabd2693b8f7"
-
-[[icon]]
 id = "tabler.clover"
 name = "Clover"
 file = "outline/clover.svg"
@@ -251,12 +245,6 @@ file = "outline/ear.svg"
 sha256 = "1f2839e1a6ff3c4c4b09f070252368cd8aa91915b8015490ae07bf4f5f01810a"
 
 [[icon]]
-id = "tabler.eggs"
-name = "Eggs"
-file = "outline/eggs.svg"
-sha256 = "681656408f94e5cdec1896ca1b8d9b16fab95fb8cf42b197bf90530dd9653991"
-
-[[icon]]
 id = "tabler.eyeglass"
 name = "Eyeglass"
 file = "outline/eyeglass.svg"
@@ -293,12 +281,6 @@ file = "outline/grave.svg"
 sha256 = "8030262fec5a284853b99ed786347414ca2264db6fb51a7b8c3080a89cc668de"
 
 [[icon]]
-id = "tabler.hand-love-you"
-name = "Hand love you"
-file = "outline/hand-love-you.svg"
-sha256 = "a4308b05c263599223ce8108166c7c2133b6ee5330b5c95e0dea2edb9a90c73d"
-
-[[icon]]
 id = "tabler.hand-stop"
 name = "Hand stop"
 file = "outline/hand-stop.svg"
@@ -309,12 +291,6 @@ id = "tabler.home"
 name = "Home"
 file = "outline/home.svg"
 sha256 = "069600f461f3e967685765723a851af7b35f24b715e03d41a2928152cf75644c"
-
-[[icon]]
-id = "tabler.horseshoe"
-name = "Horseshoe"
-file = "outline/horseshoe.svg"
-sha256 = "dd2dcac69d14171122b75f269ce08cfdf1eaab851722ba465032510e1e5ba614"
 
 [[icon]]
 id = "tabler.infinity"
@@ -443,12 +419,6 @@ file = "outline/puzzle.svg"
 sha256 = "b51d3edacb69bde36e0914ba64998fe47875f25f0699a599a5407adf3ba6d14c"
 
 [[icon]]
-id = "tabler.pyramid"
-name = "Pyramid"
-file = "outline/pyramid.svg"
-sha256 = "147c3f0052d79095ffea20624ac83e25696ec8eab563d19a83f278d15366a460"
-
-[[icon]]
 id = "tabler.rainbow"
 name = "Rainbow"
 file = "outline/rainbow.svg"
@@ -545,12 +515,6 @@ file = "outline/topology-ring-3.svg"
 sha256 = "3a8de8b530a181686111a272a440268d2576801780f4b353e5e2d85153723ec1"
 
 [[icon]]
-id = "tabler.topology-ring"
-name = "Topology ring"
-file = "outline/topology-ring.svg"
-sha256 = "fb1de1d8bc6a0498fa76a8a6fdc60bc70f2662b44b68b8e1bbee508bd14189e6"
-
-[[icon]]
 id = "tabler.topology-star"
 name = "Topology star"
 file = "outline/topology-star.svg"
@@ -591,12 +555,6 @@ id = "tabler.wheelchair"
 name = "Wheelchair"
 file = "outline/wheelchair.svg"
 sha256 = "80510f350cfdf472cb00e3e891568a55065220b02a0cd51081696c74754d3fdc"
-
-[[icon]]
-id = "tabler.windmill"
-name = "Windmill"
-file = "outline/windmill.svg"
-sha256 = "9d296f23289a32f951a20848157a1899b5774c78b847da874b3e25e9a7ea30d6"
 
 # The icons of the Software and Wireframe folders' icon and cursor stencils.
 
@@ -1533,12 +1491,6 @@ file = "outline/bell-ringing.svg"
 sha256 = "c8ec7f932ea390c2cc18cda43393c8a38c7e9c3287aff9239cea678a17f66967"
 
 [[icon]]
-id = "tabler.bike"
-name = "Bike"
-file = "outline/bike.svg"
-sha256 = "3ee7df4fb336b02f431540d0175d425e13548e04bea6f209b941f5ddc5e087db"
-
-[[icon]]
 id = "tabler.bolt"
 name = "Bolt"
 file = "outline/bolt.svg"
@@ -1899,12 +1851,6 @@ file = "outline/circles-relation.svg"
 sha256 = "437e549287a377a4b7b05714f53b60b5263571520769125ab2e405d2686cb604"
 
 [[icon]]
-id = "tabler.circuit-pushbutton"
-name = "Circuit pushbutton"
-file = "outline/circuit-pushbutton.svg"
-sha256 = "b3c1bbb1cb4d689aa089db1bc66cce972a9f7e43a4d7302cade7ae94cc0985d8"
-
-[[icon]]
 id = "tabler.click"
 name = "Click"
 file = "outline/click.svg"
@@ -1999,12 +1945,6 @@ id = "tabler.code-plus"
 name = "Code plus"
 file = "outline/code-plus.svg"
 sha256 = "f943c650eb31e2baa3edb110e55480d3132da92ace72e911a673958def31782f"
-
-[[icon]]
-id = "tabler.coffee"
-name = "Coffee"
-file = "outline/coffee.svg"
-sha256 = "755728c2ee5189f2f06d295edf1d64c816e4065becf657e36eee8b7811226fce"
 
 [[icon]]
 id = "tabler.coin"
@@ -2227,12 +2167,6 @@ id = "tabler.device-mobile-message"
 name = "Device mobile message"
 file = "outline/device-mobile-message.svg"
 sha256 = "cce13486d9d95c5d085dc20eab3497c29a10beddad555e3f83671952bb557246"
-
-[[icon]]
-id = "tabler.device-sd-card"
-name = "Device sd card"
-file = "outline/device-sd-card.svg"
-sha256 = "2a1667646a9acbf9f1a717963bcd72de229429a12f4756599fe32af2f9272d39"
 
 [[icon]]
 id = "tabler.device-tv"

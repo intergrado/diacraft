@@ -7,9 +7,11 @@
 //! operation's readers come from one [`WorkedBudget`], a [`CHUNK`] at a time; past them, or past [`MAX_GIVE_UPS`] cells given up, a cell is read as
 //! saved, and an evaluator past [`WORKED_BYTES`] is made again. A formula that gives no [`Answer`] is read by [`Worked::unanswered`], as the renderer
 //! reads it. A reader keeps at most [`MAX_ANSWER_TEXT`] bytes of one answer's text and [`MAX_ANSWER_BYTES`] in all; [`counts`] are for the tests.
+//! The text of a field keeps the unit of its value ([`Worked::worked_value`]), so that a date stays a date.
 
 mod held;
 mod row_view;
+mod whole_value;
 mod worked_budget;
 mod worked_scope;
 
@@ -103,6 +105,8 @@ pub struct Counts {
 struct State<'a> {
     ev: Option<Evaluator<'a, 'static>>,
     answers: HashMap<(SheetRef, CellAddr), Option<Answer>>,
+    /// The whole values of the cells asked for as such ([`Worked::worked_value`], the `Value` cells of `Field` rows), bounded with `answers`.
+    whole: HashMap<(SheetRef, CellAddr), Option<Calc>>,
     /// The budget the steps come from (the scope's when the reader was made in one, found at the first cell, else the reader's own) and what the evaluator holds of it.
     held: Option<Held>,
     give_ups: u32,
@@ -147,7 +151,16 @@ impl<'a> Worked<'a> {
             part,
             bytes,
             answers,
-            state: RefCell::new(State { ev: None, answers: HashMap::new(), held: None, give_ups: 0, flushes: 0, text_bytes: 0, out: false }),
+            state: RefCell::new(State {
+                ev: None,
+                answers: HashMap::new(),
+                whole: HashMap::new(),
+                held: None,
+                give_ups: 0,
+                flushes: 0,
+                text_bytes: 0,
+                out: false,
+            }),
             consulted: Cell::new(0),
             res: OnceCell::new(),
             shared: None,
@@ -354,30 +367,27 @@ impl<'a> Worked<'a> {
             count(|c| c.unanswered = c.unanswered.saturating_add(1));
             return None;
         }
-        let mut answer = self.work_out(&mut state, &key);
-        if let Some(Answer::Text(text)) = &answer {
-            if text.len() > MAX_ANSWER_TEXT {
-                // Too long to keep: no answer, and the cell is read by the rule for a formula that gave none.
-                count(|c| c.unanswered = c.unanswered.saturating_add(1));
-                answer = None;
-            } else {
-                state.text_bytes = state.text_bytes.saturating_add(text.len());
-                if state.text_bytes >= MAX_ANSWER_BYTES {
-                    state.out = true;
-                }
-            }
+        let mut answer = self.work_out(&mut state, &key).and_then(answer_of);
+        if let Some(Answer::Text(text)) = &answer
+            && !keeps_text(&mut state, text.len())
+        {
+            answer = None;
         }
         state.answers.insert(key, answer.clone());
-        // A table that is full is the end of the reader's work: what it holds is what it answers, and the rest is read as saved.
-        if state.answers.len() >= self.answers {
+        self.stop_when_full(&mut state);
+        answer
+    }
+
+    /// A table that is full is the end of the reader's work: what it holds is what it answers, and the rest is read as saved.
+    fn stop_when_full(&self, state: &mut State<'a>) {
+        if state.answers.len().saturating_add(state.whole.len()) >= self.answers {
             state.out = true;
         }
-        answer
     }
 
     /// Runs the formula of `key`, in an evaluator with steps taken from the budget; lets go of the evaluator, and tries once more with a new one, if the memory it was allowed
     /// ran out, and gives up on the cell if the steps for one formula did.
-    fn work_out(&self, state: &mut State<'a>, key: &(SheetRef, CellAddr)) -> Option<Answer> {
+    fn work_out(&self, state: &mut State<'a>, key: &(SheetRef, CellAddr)) -> Option<Calc> {
         let at = CellAddress::new(key.0.clone(), key.1.clone());
         let held = state.held.get_or_insert_with(|| Held { budget: current().unwrap_or_else(|| WorkedBudget::new(WORKED_STEPS)), steps: 0 });
         for _ in 0..2 {
@@ -402,14 +412,7 @@ impl<'a> Worked<'a> {
                 c.steps = c.steps.saturating_add(stats.steps.saturating_sub(steps_before));
             });
             if !stats.budget_exhausted {
-                return match worked {
-                    Some(Calc::Number(q)) if q.stored.is_finite() => Some(Answer::Number(q.stored)),
-                    Some(Calc::Bool(b)) => Some(Answer::Number(if b { 1.0 } else { 0.0 })),
-                    Some(Calc::Text(t)) => Some(Answer::Text(t)),
-                    Some(Calc::Color(c)) => Some(Answer::Colour(c.r, c.g, c.b)),
-                    Some(Calc::Error(CellError::Na)) => Some(Answer::Empty),
-                    _ => None,
-                };
+                return worked;
             }
             // The run ended: what the evaluator holds is no use (a budget that ran out stays out), and it is let go of with what it had left, which is nothing.
             state.ev = None;
@@ -434,6 +437,32 @@ impl std::fmt::Debug for Worked<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("Worked")
     }
+}
+
+/// The [`Answer`] a value gives: none for an error but `#N/A`, a number that is not finite, a point or a value of a function the evaluator lacks.
+fn answer_of(value: Calc) -> Option<Answer> {
+    match value {
+        Calc::Number(q) if q.stored.is_finite() => Some(Answer::Number(q.stored)),
+        Calc::Bool(b) => Some(Answer::Number(if b { 1.0 } else { 0.0 })),
+        Calc::Text(t) => Some(Answer::Text(t)),
+        Calc::Color(c) => Some(Answer::Colour(c.r, c.g, c.b)),
+        Calc::Error(CellError::Na) => Some(Answer::Empty),
+        _ => None,
+    }
+}
+
+/// Whether a text of `bytes` bytes is kept, and charged to what the reader holds; a text too long to keep is no answer, and the cell is read by the rule for a formula that gave
+/// none. Past [`MAX_ANSWER_BYTES`] in all the reader works no more cells out.
+fn keeps_text(state: &mut State<'_>, bytes: usize) -> bool {
+    if bytes > MAX_ANSWER_TEXT {
+        count(|c| c.unanswered = c.unanswered.saturating_add(1));
+        return false;
+    }
+    state.text_bytes = state.text_bytes.saturating_add(bytes);
+    if state.text_bytes >= MAX_ANSWER_BYTES {
+        state.out = true;
+    }
+    true
 }
 
 /// What the calling thread's readers have done since [`reset_counts`].

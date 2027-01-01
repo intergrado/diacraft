@@ -12,7 +12,7 @@ use craft_settings::Settings;
 use diacraft_prefs::{
     AutoCorrectExceptions, AutoCorrectPrefs, Change, DictionaryEntry, EnginePrefs, FileKind, FileName, LanguagePrefs, LocaleSource, Location,
     MAX_CONFIG_BYTES, MAX_DICTIONARIES, MAX_EDITING_LANGUAGES, MAX_EXCEPTIONS, MemoryHost, OpenOptions, Prefs, PrefsError, Probe, Profile,
-    ProfileChange, ProofingPrefs, Report, SCHEMA_VERSION, ThemesPrefs, diff, location_for,
+    ProfileChange, ProofingPrefs, Report, SCHEMA_VERSION, SnapPrefs, ThemesPrefs, diff, interface_language, location_for,
 };
 use serde::{Deserialize, Serialize};
 
@@ -30,6 +30,10 @@ future_key = "keep this" # my note
 [language]
 editing = ["de-DE"]
 "#;
+
+/// Settings with a dictionary whose file name leaves the folder, as another program might write them.
+const OUT_OF_RANGE: &str =
+    "schema_version = 1\n[proofing]\ndictionaries = [{ name = \"Bad\", file = \"../evil.dic\", language = \"all\", default = true }]\n";
 
 struct TempDir(PathBuf);
 
@@ -140,14 +144,16 @@ fn lived_in() -> EnginePrefs {
             day_names: false,
             caps_lock: false,
             replace_text: false,
-            use_suggestions: false,
             smart_quotes: false,
             fractions: false,
+            ordinals: false,
+            dashes: false,
             arrows_and_faces: false,
             exceptions: AutoCorrectExceptions { initial_caps: vec!["IDs".into(), "KBs".into()], first_letter: vec!["e.g.".into()] },
         },
         language: LanguagePrefs { editing: vec!["pt-BR".into(), "en-GB".into()] },
         themes: ThemesPrefs { apply_to_new_shapes: false },
+        snap: SnapPrefs { ruler: 1, grid: 2, guides: 3, points: 4, geometry: 5, extensions: 999 },
     }
 }
 
@@ -165,15 +171,18 @@ fn the_defaults_are_the_designs() {
             && a.day_names
             && a.caps_lock
             && a.replace_text
-            && a.use_suggestions
             && a.smart_quotes
             && a.fractions
+            && a.ordinals
+            && a.dashes
             && a.arrows_and_faces,
         "AutoCorrect is on with every option (the owner, O3)"
     );
     assert!(d.language.editing.is_empty(), "the first editing language comes from the system when a profile is opened");
     assert_eq!(d.language.preferred(), "en-US", "and en-US when nothing says");
     assert!(d.themes.apply_to_new_shapes, "Apply Theme to New Shapes is on at first");
+    let s = d.snap;
+    assert_eq!((s.ruler, s.grid, s.guides, s.points, s.geometry, s.extensions), (4, 5, 10, 10, 8, 13), "the documented strengths");
     assert_eq!(EnginePrefs::APP_ID, "diacraft");
     assert_eq!(EnginePrefs::SCHEMA_VERSION, SCHEMA_VERSION);
 }
@@ -190,10 +199,11 @@ fn a_store_in_a_folder_round_trips_every_section() {
     assert_ne!(before.autocorrect, after.autocorrect);
     assert_ne!(before.language, after.language);
     assert_ne!(before.themes, after.themes);
+    assert_ne!(before.snap, after.snap);
     p.update(|e| *e = lived_in());
     p.flush().unwrap();
     let text = tmp.text();
-    for section in ["schema_version = 1", "[proofing]", "[autocorrect]", "[autocorrect.exceptions]", "[language]", "[themes]"] {
+    for section in ["schema_version = 1", "[proofing]", "[autocorrect]", "[autocorrect.exceptions]", "[language]", "[themes]", "[snap]"] {
         assert!(text.contains(section), "{section} in\n{text}");
     }
     let (q, report) = open(tmp.path());
@@ -428,6 +438,28 @@ fn check_recovery(open_profile: impl Fn() -> (Profile<EnginePrefs>, Report), sav
 }
 
 #[test]
+fn snap_strengths_that_are_damaged_or_out_of_range_fall_back_to_the_defaults() {
+    let tmp = TempDir::new();
+    // A number past the range: that strength alone goes back to its default, and the person is told.
+    std::fs::write(tmp.config(), "schema_version = 1\n[snap]\ngrid = 1000\nguides = 30\nextensions = 65535\n").unwrap();
+    let (p, report) = open(tmp.path());
+    let s = p.get().snap;
+    assert_eq!((s.grid, s.guides, s.extensions, s.ruler), (5, 30, 13, 4));
+    let note = report.notes.join("; ");
+    assert!(note.contains("snap strengths set back to the default: 2") && note.contains("0 to 999"), "{note}");
+    // A value that is no whole number goes back to its default alone as well: the other strengths and sections are kept.
+    for damaged in ["-1", "2.5", "\"five\"", "70000", "true", "[1]", "{ px = 3 }"] {
+        std::fs::write(tmp.config(), format!("schema_version = 1\n[snap]\ngrid = {damaged}\nguides = 30\n[language]\nediting = [\"de-DE\"]\n"))
+            .unwrap();
+        let (p, report) = open(tmp.path());
+        assert_eq!(p.get().snap, SnapPrefs { guides: 30, ..SnapPrefs::default() }, "{damaged}");
+        assert_eq!(p.get().language.editing, ["de-DE"], "{damaged}");
+        let note = report.notes.join("; ");
+        assert!(note.contains("snap strengths set back to the default: 1"), "{damaged}: {note}");
+    }
+}
+
+#[test]
 fn a_hand_written_file_keeps_unknown_keys_when_repairing_sections() {
     let tmp = TempDir::new();
     std::fs::write(tmp.config(), NEEDS_RECOVERY).unwrap();
@@ -503,6 +535,58 @@ fn values_another_program_wrote_are_in_range_once_a_save_has_taken_them_in() {
     for entry in &proofing.dictionaries {
         assert!(FileName::new(FileKind::Dictionary, &entry.file).is_ok(), "{:?} is no name for a dictionary", entry.file);
     }
+}
+
+#[test]
+fn what_a_save_took_in_and_put_right_is_saved_though_no_one_touches_the_window() {
+    let tmp = TempDir::new();
+    let quiet = Duration::from_millis(10);
+    let options = OpenOptions::new(Location::Dir(tmp.path().to_path_buf())).locale(fixed("en_US.UTF-8")).debounce(quiet);
+    let (mut p, _) = Profile::<EnginePrefs>::open_with(options);
+    p.flush().unwrap();
+    std::fs::write(tmp.config(), OUT_OF_RANGE).unwrap();
+    p.update(|e| e.proofing.hide_errors = true);
+    std::thread::sleep(quiet * 2);
+    let taken_in = p.tick();
+    assert!(taken_in.saved);
+    assert_eq!(taken_in.next_in, Some(quiet), "the window is asked for the frame that saves what was put right");
+    std::thread::sleep(quiet * 2);
+    assert!(p.tick().saved);
+    assert!(!tmp.text().contains("evil"), "{}", tmp.text());
+}
+
+#[test]
+fn a_host_is_asked_at_once_to_save_what_a_save_took_in_and_put_right() {
+    let host = Arc::new(MemoryHost::default());
+    let (mut p, _) = Profile::<EnginePrefs>::open_host(host.clone(), fixed("en_US"));
+    p.flush().unwrap();
+    host.set_config(OUT_OF_RANGE);
+    p.update(|e| e.proofing.hide_errors = true);
+    let taken_in = p.tick();
+    assert!(taken_in.saved);
+    assert_eq!(taken_in.next_in, Some(Duration::ZERO));
+    assert!(p.tick().saved);
+    let text = host.config_text().unwrap();
+    assert!(!text.contains("evil"), "{text}");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_word_list_that_cannot_be_opened_is_listed_and_reading_it_says_why() {
+    let tmp = TempDir::new();
+    let (p, _) = open(tmp.path());
+    let folder = tmp.path().join("proofing").join("dictionaries");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("good.dic"), "alpha\n").unwrap();
+    std::os::unix::fs::symlink(tmp.path().join("gone").join("away.dic"), folder.join("away.dic")).unwrap();
+    // A folder and a device of such a name are no word lists.
+    std::fs::create_dir(folder.join("folder.dic")).unwrap();
+    std::os::unix::fs::symlink("/dev/null", folder.join("device.dic")).unwrap();
+    let listed = p.list_files(FileKind::Dictionary).unwrap();
+    assert_eq!(listed, vec![dictionary_file("away.dic"), dictionary_file("good.dic")]);
+    assert_eq!(p.read_file(&listed[1]).unwrap().as_deref(), Some(&b"alpha\n"[..]));
+    let refused = p.read_file(&listed[0]).unwrap_err().to_string();
+    assert!(refused.contains("away.dic"), "{refused}");
 }
 
 #[test]
@@ -816,4 +900,47 @@ fn a_profile_knows_whether_settings_existed_when_it_was_opened() {
     let (second, _) = open(tmp.path());
     assert!(second.was_stored(), "the folder has `config.toml` now");
     assert!(!Profile::<EnginePrefs>::in_memory(fixed("en_US")).was_stored(), "a profile in memory has no settings of its own");
+}
+
+// ------------------------------------------------------------------------------------------------------------------------ the one key read for the help
+
+/// The language of the settings in `dir`, as a program asks for it to write its help, with no environment of its own.
+fn language_of(dir: &Path) -> Option<String> {
+    interface_language(Location::Dir(dir.to_path_buf()), probe(&[], None))
+}
+
+#[test]
+fn the_interface_language_is_read_with_nothing_written() {
+    let dir = TempDir::new();
+    std::fs::write(dir.config(), HAND_MADE).unwrap();
+    assert_eq!(language_of(dir.path()), Some("de".to_owned()));
+    assert_eq!(dir.text(), HAND_MADE);
+    assert_eq!(dir.names(), ["config.toml"]);
+    let missing = dir.path().join("not-there");
+    assert_eq!(language_of(&missing), None);
+    assert!(!missing.exists(), "reading a setting made a folder");
+    assert_eq!(interface_language(Location::Memory, probe(&[], None)), None, "a run that keeps no settings reads none");
+}
+
+#[test]
+fn settings_that_are_broken_or_name_no_language_give_none_and_stay_as_they_are() {
+    let large = format!("[interface]\nlanguage = \"de\"\n#{}\n", "x".repeat(MAX_CONFIG_BYTES));
+    for content in [
+        "[interface\nlanguage = \"de\"\n".as_bytes(),
+        b"[interface]\nlanguage = 7\n",
+        b"[interface]\nlanguage = \"\"\n",
+        b"[proofing]\nignore_uppercase = true\n",
+        b"\xff\xfe[interface]\n",
+        b"",
+        large.as_bytes(),
+    ] {
+        let dir = TempDir::new();
+        std::fs::write(dir.config(), content).unwrap();
+        assert_eq!(language_of(dir.path()), None, "{:?}", String::from_utf8_lossy(&content[..content.len().min(60)]));
+        assert_eq!(std::fs::read(dir.config()).unwrap(), content);
+        assert_eq!(dir.names(), ["config.toml"]);
+    }
+    let dir = TempDir::new();
+    std::fs::create_dir_all(dir.config()).unwrap();
+    assert_eq!(language_of(dir.path()), None, "a folder where the file should be");
 }

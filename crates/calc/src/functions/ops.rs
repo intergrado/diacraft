@@ -7,7 +7,7 @@
 use diacraft_formula::{BinaryOp, UnaryOp};
 
 use crate::eval::calls::convert::slot;
-use crate::eval::calls::registry::{FnDef, eager};
+use crate::eval::calls::registry::{FnDef, Spelling, eager};
 use crate::eval::values::value::Value;
 use crate::eval::{Evaluator, Site};
 
@@ -41,7 +41,7 @@ binary_calls! {
 
 pub(crate) static DEFS: &[FnDef] = &[
     eager("_ADD", 2, 2, add),
-    eager("_CAT", 2, 2, cat),
+    eager("_CAT", 2, 2, cat).spelled(Spelling::Caller),
     eager("_DIV", 2, 2, div),
     eager("_EEQ", 2, 2, eeq),
     eager("_EGE", 2, 2, ege),

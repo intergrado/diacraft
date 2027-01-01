@@ -1,0 +1,26 @@
+# Translations of a help topic: context, English and translation, separated by tabs.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the French note of docs/translating.md and by i18n/app/locales/fr/glossary.tsv.
+# No other program's translated help, window or documentation was read. The names of stencils and of the folders of More Shapes stay as the window shows them.
+title	Drawing Aids stencils: D to T	Gabarits Aides au dessin : D à T
+summary	Shapes that finish a drawing: title blocks, dimensions, callouts, north arrows, section marks, banners, connectors, signs, and line and fill patterns.	Des formes qui terminent un dessin : cartouches, cotes, annotations, flèches du nord, repères de coupe, bannières, connecteurs, panneaux, motifs de ligne et de remplissage.
+keywords	drawing aids, title block, sheet frame, border, revision block, parts list, dimension, measure, callout, note, annotation, north arrow, section mark, revision cloud, banner, connector, bracket, sign, symbol, icon set, traffic light, pattern, hatch, brick, tangent	aides au dessin, cartouche, cadre de feuille, bordure, bloc de révision, nomenclature, cote, mesure, annotation, note, flèche du nord, repère de coupe, nuage de révision, bannière, connecteur, accolade, panneau, symbole, jeu d’icônes, feu tricolore, motif, hachures, brique, tangente
+description	D to T: Every shape in DiaCraft's Drawing Aids stencils, such as title blocks, legends and ornaments: a picture of each stencil and the names of its shapes.	D à T : toutes les formes des gabarits Aides au dessin de DiaCraft, comme les cartouches, légendes et ornements : une image par gabarit et le nom de ses formes.
+para	Label, measure and frame a drawing of any kind. Start with [Annotations](stencil:annotations) for notes, section marks and north arrows, and with [Title Blocks](stencil:title-blocks) for the sheet. The template **Floor Plan** in File, New opens the annotations and the dimensions. [Annotate, dimension and frame a drawing](topic:drawing-aids) explains how a dimension measures itself.	Annotez, mesurez et encadrez un dessin de toute sorte. Commencez par [Annotations](stencil:annotations) pour les notes, les repères de coupe et les flèches du nord, et par [Title Blocks](stencil:title-blocks) pour la feuille. Le modèle **Plan d’étage** dans Fichier, Nouveau ouvre les annotations et les cotes. La rubrique [Annoter, coter et encadrer un dessin](topic:drawing-aids) explique comment une cote se mesure d’elle-même.
+heading	Dimensioning - Architectural	Dimensioning - Architectural
+para	26 shapes. [Open this stencil](stencil:dimensioning-architectural)	26 formes. [Ouvrir ce gabarit](stencil:dimensioning-architectural)
+alt	Shapes of Dimensioning - Architectural	Formes du gabarit Dimensioning - Architectural
+heading	Dimensioning - Engineering	Dimensioning - Engineering
+para	26 shapes. [Open this stencil](stencil:dimensioning-engineering)	26 formes. [Ouvrir ce gabarit](stencil:dimensioning-engineering)
+alt	Shapes of Dimensioning - Engineering	Formes du gabarit Dimensioning - Engineering
+heading	Drawing Tool Shapes	Drawing Tool Shapes
+para	31 shapes. [Open this stencil](stencil:drawing-tools)	31 formes. [Ouvrir ce gabarit](stencil:drawing-tools)
+alt	Shapes of Drawing Tool Shapes	Formes du gabarit Drawing Tool Shapes
+heading	Icon Sets	Icon Sets
+para	14 shapes. [Open this stencil](stencil:icon-sets)	14 formes. [Ouvrir ce gabarit](stencil:icon-sets)
+alt	Shapes of Icon Sets	Formes du gabarit Icon Sets
+heading	Symbols	Symbols
+para	34 shapes. [Open this stencil](stencil:symbols)	34 formes. [Ouvrir ce gabarit](stencil:symbols)
+alt	Shapes of Symbols	Formes du gabarit Symbols
+heading	Title Blocks	Title Blocks
+para	29 shapes. [Open this stencil](stencil:title-blocks)	29 formes. [Ouvrir ce gabarit](stencil:title-blocks)
+alt	Shapes of Title Blocks	Formes du gabarit Title Blocks

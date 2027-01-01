@@ -65,7 +65,8 @@ pub const LIST_HEADER_BYTES: u64 = chunk(16 + 24) as u64;
 pub const TREE_ITEM_BYTES: u64 = 160;
 
 /// What a process holds before it opens a drawing, as an address space: the executable and its libraries, the stacks of its threads and the arenas the
-/// allocator reserves. Measured at about 180 MiB in the test process; the figure is a quarter above and rounded.
+/// allocator reserves. Measured at about 200 MiB in the test process, which holds the tables of every stencil, as no shipped program does; the figure is a
+/// quarter above and rounded. What the allocator gives back before anything is opened (the other half of what it asks for to align an arena) is not in it.
 pub const BASE_BYTES: u64 = 256 << 20;
 
 /// What the model keeps of an element of each kind, in bytes, beyond its attributes and its text (which the decoder charges besides): the
@@ -91,14 +92,18 @@ pub fn element_bytes(local: &str) -> u64 {
         el::PAGE_REF => 192,
         el::KEPT => 192,
         el::COLOR => 176,
-        el::CHARS | el::FLD => 208,
+        el::CHARS | el::FLD | el::HIDDEN => 208,
         el::ODF_RAW => 176,
         el::TEXT_STYLE | el::MASTER_REF | el::EXTRA | el::ATTR | el::PROPS | el::VSDX_HELD => 128,
         el::KEPT_COMMENT | el::KEPT_PI => 144,
         el::LEVEL | el::ELEMENT | el::LIST | el::ITEM => 96,
+        // Where the links of a text stand: the list behind an `Arc`, and twenty bytes for each place, in a vector with room for twice what it holds.
+        el::TEXT_LINKS => 128,
+        el::TEXT_LINK => 64,
         el::HELD | el::LINK => 112,
         el::DEFINITION => 160,
         el::FOREIGN => 112,
+        el::STAND_IN => 480,
         el::PICTURE | el::ODF_ROOT | el::MANIFEST_ROW | el::HELD_STYLE | el::KEPT_TEXT | el::BLOB => 96,
         el::KEPT_EL => 80,
         // Counted: what the model keeps of each at the count that leaves its vector's room at its emptiest, a quarter above glibc's own count of

@@ -9,6 +9,7 @@ use diacraft_doc::{Cell as ModelCell, Cells, round9};
 use crate::error::DrawioError;
 use crate::model::figures::outlines::{self, Family};
 use crate::model::passes::kit::Forms;
+use crate::read::geom::{Rect, clamp_px};
 use crate::style::{Direction, HAlign, Key, Style};
 
 /// The header of a shape: its thickness in px and the side of the box it lies on.
@@ -30,6 +31,16 @@ enum Side {
 type Line = ((f64, f64), (f64, f64));
 
 impl Header {
+    /// The box `inner` with this header outside it, on its side: what a container whose size its children give takes round them.
+    pub(in crate::model) fn around(&self, inner: Rect) -> Rect {
+        match self.side {
+            Side::Top => Rect { y: clamp_px(inner.y - self.px), height: clamp_px(inner.height + self.px), ..inner },
+            Side::Bottom => Rect { height: clamp_px(inner.height + self.px), ..inner },
+            Side::Left => Rect { x: clamp_px(inner.x - self.px), width: clamp_px(inner.width + self.px), ..inner },
+            Side::Right => Rect { width: clamp_px(inner.width + self.px), ..inner },
+        }
+    }
+
     /// The header of a swimlane, or of a `table` whose `startSize` is above 0, and `None` for any other shape. It lies at the top, at the left with `horizontal=0`, turned by
     /// `direction` as the outline is. A `group` holds no flip cell, so its header is mirrored with the outline.
     pub(in crate::model) fn of(style: &Style, direction: Direction, group: bool) -> Option<Header> {
@@ -112,14 +123,16 @@ pub(super) fn block(
     cells.put(along_pin, along.place(forms, if mirrored { 1.0 - own } else { own })?);
     cells.put(across_pin, across.place(forms, 0.5)?);
     let block = along.strip();
-    let pinned = if own <= 0.0 {
+    // The block's own pin: a flip of x mirrors the block with the shape, so it is as far from the other edge of the block.
+    let held = if flip.0 { 1.0 - own } else { own };
+    let pinned = if held <= 0.0 {
         ModelCell::inches(0.0)
-    } else if own >= 1.0 {
+    } else if held >= 1.0 {
         forms.length("TxtWidth", block)?
     } else {
         forms.length("TxtWidth*0.5", block * 0.5)?
     };
     cells.put("TxtLocPinX", pinned);
-    cells.put("TxtLocPinY", forms.length("TxtHeight*0.5", thick * 0.5)?);
+    cells.put("TxtLocPinY", forms.length("TxtHeight*0.5", across.strip() * 0.5)?);
     Ok(())
 }

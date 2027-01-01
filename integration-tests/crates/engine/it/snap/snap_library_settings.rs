@@ -2,7 +2,7 @@
 //! and the helpers `snap_turned_sides.rs` (row 3) shares. Each test names the spec's R and V number it pins. The settings are the spec's "Settings for vectors" (see `snap_adoption.rs`): the Snap and Glue switches, guides and the
 //! dynamic grid on, the grid and the ruler off, a 20 by 20 inch page, 96 screen points to an inch; every shape a plain rectangle with a visible line.
 
-use diacraft_doc::{Document, ShapeType};
+use diacraft_doc::{Cell, CellAddr, Document, ShapeType, SheetRef, Value as Said};
 use diacraft_engine::Session;
 use diacraft_engine::draw::{connection_points, drop_shape, shape_corners};
 use diacraft_engine::snap::{Rect, box_of};
@@ -52,11 +52,21 @@ pub fn page_of_shapes(shapes: Vec<ShapeBuilder>) -> Document {
     DocBuilder::new().page(1, page).build()
 }
 
+/// `doc` whose pages keep their size where they say nothing of Auto Size, which is on there: the pages these tests build have the places of their shapes told in words.
+pub fn keeping_size(mut doc: Document) -> Document {
+    let unsaid: Vec<u32> = doc.pages.iter().filter(|page| page.sheet.cell("DrawingResizeType").is_none()).map(|page| page.id).collect();
+    for id in unsaid {
+        let mut sheet = doc.counted_mut(&SheetRef::Page(id)).unwrap();
+        sheet.set_cell(&CellAddr::direct("DrawingResizeType"), Cell::constant(Said::from_text("2"))).unwrap();
+    }
+    doc
+}
+
 /// A session holding `doc`, with the grid and the ruler off.
 pub fn session_of(doc: Document) -> Session {
     let mut s = blank_session();
     s.edit("build", |d| {
-        *d = doc;
+        *d = keeping_size(doc);
         Ok(())
     })
     .unwrap();
@@ -164,10 +174,10 @@ fn a_place_off_the_line_of_travel_pulls_a_locked_move_not_at_all() {
 }
 
 #[test]
-fn a_locked_move_meets_a_connection_point_on_its_line_and_snap_at_says_the_same() {
-    // The stencil rectangle's connection points are places of the page. The rectangle is dropped where its first connection point is on y = 2.5, the line the middle places of the
-    // box (2, 2) to (3, 3) travel along when the move is held to x. Dragged to 0.03 inch short of the point, the box's right middle place is pulled onto it, by the command and
-    // by `snap.at` with the same words. Only the connection points are on.
+fn a_locked_move_passes_a_connection_point_on_its_line_and_meets_the_handle_there_and_snap_at_says_the_same() {
+    // The stencil rectangle's first connection point is the middle of a side, a handle too. The rectangle is dropped where it is on y = 2.5, the line the middle places of the
+    // box (2, 2) to (3, 3) travel along when the move is held to x. Dragged to 0.03 inch short of it, the box is left there while only the connection points are on, and with
+    // the handles on its right middle place is pulled onto the handle, by the command and by `snap.at` with the same words.
     let mut doc = page_of_shapes(vec![rect(1, 2.0, 2.0, 3.0, 3.0)]);
     let probe = drop_shape(&mut doc, 1, find_master("rectangle").unwrap(), 8.0, 8.0).unwrap();
     let first = connection_points(&doc, 1, probe.id).into_iter().find(|p| p.index == 0).expect("a connection point");
@@ -183,42 +193,44 @@ fn a_locked_move_meets_a_connection_point_on_its_line_and_snap_at_says_the_same(
         json!({"snap_connection_points": true, "snap_handles": false, "snap_vertices": false, "snap_geometry": false, "intersections": false, "dynamic_grid": false, "alignment_box": false}),
     );
     let dx = point.x - 0.03 - 3.0;
+    let passing = run(&mut s, "snap.at", json!({"page": 1, "left": 2.0 + dx, "bottom": 2.0, "right": 3.0 + dx, "top": 3.0, "ids": [1], "lock": "x"}));
+    assert_eq!((&passing["dx"], &passing["hits"]), (&json!(0.0), &json!([])), "a dragged shape passes a connection point: {passing}");
+    run(&mut s, "snap.set", json!({"snap_handles": true}));
     let asked = run(&mut s, "snap.at", json!({"page": 1, "left": 2.0 + dx, "bottom": 2.3, "right": 3.0 + dx, "top": 3.3, "ids": [1], "lock": "x"}));
     // `snap.at` moves from the box it is given: the box was raised 0.3 and the lock holds it where it is asked, so the place is on y = 2.8 for the middle: not on the line.
     assert_eq!(asked["hits"], json!([]), "a box whose lines of travel miss the point: {asked}");
     let asked = run(&mut s, "snap.at", json!({"page": 1, "left": 2.0 + dx, "bottom": 2.0, "right": 3.0 + dx, "top": 3.0, "ids": [1], "lock": "x"}));
     assert!(close(asked["dx"].as_f64().unwrap(), 0.03, 1e-9) && asked["dy"] == json!(0.0), "{asked}");
-    assert_eq!(asked["hits"][0]["target"], json!("connection_point"), "{asked}");
+    assert_eq!(asked["hits"][0]["target"], json!("handle"), "{asked}");
     let moved = run(&mut s, "shape.move", json!({"ids": [1], "dx": dx, "dy": 0.3, "snap": {"lock": "x"}}));
     let landed = box_in(&s, 1);
     assert!(close(landed.x1, point.x, 1e-9) && landed.y0 == 2.0, "{landed:?} against the point {point:?}: {moved}");
-    assert_eq!(moved["snap"]["hits"][0]["target"], json!("connection_point"), "{moved}");
+    assert_eq!(moved["snap"]["hits"][0]["target"], json!("handle"), "{moved}");
 }
 
-// ---------------------------------------------------------------------------------------------------------------- R15, places that stop an arrow key
+// ---------------------------------------------------------------------------------------------------------------- R15, places that stop no arrow key
 
-/// One press of an arrow key on shape 1, `tick` inches when nothing is ahead.
+/// One press of an arrow key on shape 1, `tick` inches when nothing is ahead. The tick is long, so that it passes the other shapes of these tests.
 fn press(s: &mut Session, dx: f64, dy: f64) -> Value {
-    run(s, "shape.move", json!({"ids": [1], "dx": dx, "dy": dy, "snap": {"zoom": 96.0, "nudge": {"tick": 0.125}}}))
+    run(s, "shape.move", json!({"ids": [1], "dx": dx, "dy": dy, "snap": {"zoom": 96.0, "nudge": {"tick": 4.0}}}))
 }
 
 #[test]
-fn a_place_on_the_line_an_arrow_key_travels_along_stops_it_before_the_next_like_line() {
-    // The box (1, 1) to (2, 2) and a rectangle (3, 0.5) to (4, 1.5) whose left side middle (3, 1) is a handle on the line y = 1 the box's bottom places travel along. The next
-    // like lines are 2 inches ahead (the rectangle's left, middle and right lines against the box's own); the place is 1 inch ahead (the box's bottom right corner onto it): the
-    // key stops at the nearest stop whatever its kind, 1 inch.
+fn a_place_on_the_line_an_arrow_key_travels_along_does_not_stop_it() {
+    // The box (1, 1) to (2, 2) and a rectangle (3, 0.5) to (4, 1.5) whose left side middle (3, 1) is a handle on the line y = 1 the box's bottom places travel along. The
+    // place is 1 inch ahead (the box's bottom right corner onto it) and the next like lines 2 inches: neither stops the key, which goes its tick.
     let mut s = session_of(page_of_shapes(vec![rect(1, 1.0, 1.0, 2.0, 2.0), rect(2, 3.0, 0.5, 4.0, 1.5)]));
     run(&mut s, "snap.set", json!({"snap_handles": true}));
     let r = press(&mut s, 1.0, 0.0);
     let b = box_in(&s, 1);
-    assert!(close(b.x0, 2.0, 1e-9), "{b:?} {r}");
-    assert_eq!(r["snap"]["hits"][0]["target"], json!("handle"), "{r}");
+    assert!(close(b.x0, 5.0, 1e-9), "{b:?} {r}");
+    assert_eq!(r["snap"]["hits"], json!([]), "{r}");
 }
 
 #[test]
-fn the_nearest_place_ahead_stops_the_key_whatever_its_rank_and_a_better_ranked_one_farther_on_does_not() {
-    // The engine ranks a connection point above a handle (`Choose::Ranked`). Ahead of the box (1, 1) to (2, 2): a handle 1 inch ahead (the rectangle's left side
-    // middle on y = 1), and the stencil rectangle's connection point 3 inches ahead on y = 1.5. A key goes to the nearest stop and priority only breaks a tie: 1 inch.
+fn handles_and_connection_points_of_other_shapes_stop_no_arrow_key() {
+    // Ahead of the box (1, 1) to (2, 2): a handle 1 inch ahead (the rectangle's left side middle on y = 1), and the stencil rectangle's connection point 3 inches ahead on
+    // y = 1.5. A key passes both.
     let mut doc = page_of_shapes(vec![rect(1, 1.0, 1.0, 2.0, 2.0), rect(2, 3.0, 0.5, 4.0, 1.5)]);
     let far = drop_shape(&mut doc, 1, find_master("rectangle").unwrap(), 9.0, 9.0).unwrap();
     let point = connection_points(&doc, 1, far.id).into_iter().find(|p| p.index == 0).unwrap();
@@ -226,12 +238,11 @@ fn the_nearest_place_ahead_stops_the_key_whatever_its_rank_and_a_better_ranked_o
     let (dx, dy) = (5.0 - point.x, 1.5 - point.y);
     let mut s = session_of(doc);
     run(&mut s, "shape.move", json!({"ids": [far.id], "dx": dx, "dy": dy}));
-    // Only places stop it: no like line or equal gap is in the way.
     run(&mut s, "snap.set", json!({"snap_handles": true, "snap_connection_points": true, "dynamic_grid": false, "alignment_box": false}));
     let r = press(&mut s, 1.0, 0.0);
     let b = box_in(&s, 1);
-    assert!(close(b.x0, 2.0, 1e-9), "{b:?} {r}");
-    assert_eq!(r["snap"]["hits"][0]["target"], json!("handle"), "{r}");
+    assert!(close(b.x0, 5.0, 1e-9), "{b:?} {r}");
+    assert_eq!(r["snap"]["hits"], json!([]), "{r}");
 }
 
 // ---------------------------------------------------------------------------------------------------------------- the other items

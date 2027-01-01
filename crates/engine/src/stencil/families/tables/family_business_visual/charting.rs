@@ -175,19 +175,7 @@ pub(super) fn draw(facts: &'static Facts, _extra: &'static Extra, fig: &mut Figu
             fig.pen.member(words(part("Y-Axis", (0.38, 0.5, 0.46, 1.0), vec![unpainted()]), "Y-Axis", 10.0));
             fig.text_member(words(part("X-Axis", (0.5, 0.42, 1.0, 0.5), vec![unpainted()]), "X-Axis", 10.0));
         }
-        "charting.3-d-axis" => {
-            fig.pen.member(filled(
-                part("Floor", (0.0, 0.0, 1.0, 0.3), vec![poly(&[(0.0, 0.0), (0.8, 0.0), (1.0, 1.0), (0.2, 1.0)])]),
-                &kit::tint(1, 80),
-            ));
-            fig.pen.member(filled(part("Back wall", (0.2, 0.3, 1.0, 1.0), vec![rect(0.0, 0.0, 1.0, 1.0)]), &kit::tint(1, 90)));
-            fig.pen.member(filled(
-                part("Side wall", (0.0, 0.0, 0.2, 1.0), vec![poly(&[(0.0, 0.0), (1.0, 0.3), (1.0, 1.0), (0.0, 0.7)])]),
-                &kit::tint(1, 70),
-            ));
-            let rules: Vec<Path> = (1..=4).map(|k| polyline(&[(0.0, f64::from(k) / 5.0), (1.0, f64::from(k) / 5.0)])).collect();
-            fig.pen.member(part("Grid", (0.2, 0.3, 1.0, 1.0), rules));
-        }
+        "charting.3-d-axis" => super::axis_3d::axis_3d(fig),
         "charting.x-axis" | "charting.y-axis" | "charting.z-axis" | "charting.column-header" => fig.pen.path(kit::along()),
         "charting.graph-scale" => graph_scale(fig),
         "charting.x-axis-label" | "charting.y-axis-label" | "charting.z-axis-label" => {
@@ -219,7 +207,7 @@ pub(super) fn draw(facts: &'static Facts, _extra: &'static Extra, fig: &mut Figu
 }
 
 /// The frame of a member over the whole box of its group.
-fn whole_frame() -> [String; 4] {
+pub(super) fn whole_frame() -> [String; 4] {
     [format!("{GROUP}!Width*0.5"), format!("{GROUP}!Height*0.5"), format!("{GROUP}!Width"), format!("{GROUP}!Height")]
 }
 

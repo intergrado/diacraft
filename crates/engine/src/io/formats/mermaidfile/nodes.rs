@@ -3,7 +3,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use diacraft_doc::{Cell, Document, Shape, ShapeType, Text, TextPart};
+use diacraft_doc::{Cell, CellAddr, Document, RowKey, Shape, ShapeType, Text, TextPart, Value};
 use diacraft_mermaid::{Flowchart, Node, Outline};
 
 use super::GAP;
@@ -15,15 +15,18 @@ use crate::graphpage::instances::{Instances, Unmade};
 use crate::graphpage::lettering::{Letters, Ruler, paragraphs};
 use crate::graphpage::node::{self, Place, set_size, shape_name};
 use crate::graphpage::{Meter, NoMemory};
-use crate::stencil::plain;
+use crate::stencil::{MasterSpec, plain};
 
 /// What the model holds for a node beside its texts, and how often it holds them: as its name, its text and what is worked out from it.
 const NODE_BYTES: usize = 65_536;
 const TEXT_COPIES: usize = 4;
 
+/// The `User` row of the short name of a node's shape, where the drawing stands in for the shape or has no master of it, so that the name can be written again.
+pub(super) const KEPT_SHAPE: &str = "mermaid_shape";
+
 /// The flowchart's nodes as shapes, each in its place of the grid the layout starts from.
 pub(super) struct Nodes {
-    pub(super) shapes: Vec<Shape>,
+    pub(super) shapes: Vec<Arc<Shape>>,
     pub(super) places: Vec<Place>,
     /// Measures the labels of the links too: what it measures has one most for the whole drawing.
     pub(super) ruler: Ruler,
@@ -34,8 +37,15 @@ pub(super) fn text(label: &str) -> Option<Arc<Text>> {
     (!label.is_empty()).then(|| Arc::new(Text { parts: vec![TextPart::Chars(Arc::from(label))], ..Text::default() }))
 }
 
-/// Makes the shapes of `chart`.
-pub(super) fn make(doc: &mut Document, chart: &Flowchart, looks: &Looks, given: &mut Instances, meter: &mut Meter) -> Result<Nodes, Unmade> {
+/// Makes the shapes of `chart`, on the page `page`, which holds nothing.
+pub(super) fn make(
+    doc: &mut Document,
+    page: u32,
+    chart: &Flowchart,
+    looks: &Looks,
+    given: &mut Instances,
+    meter: &mut Meter,
+) -> Result<Nodes, Unmade> {
     let count = chart.nodes.len();
     let mut made = Nodes { shapes: Vec::with_capacity(count), places: Vec::with_capacity(count), ruler: Ruler::new() };
     let ids: HashSet<&str> = chart.nodes.iter().map(|node| node.id.as_str()).collect();
@@ -44,25 +54,47 @@ pub(super) fn make(doc: &mut Document, chart: &Flowchart, looks: &Looks, given: 
     for node in &chart.nodes {
         meter.charge(node.id.len().saturating_add(node.label.len()).saturating_mul(TEXT_COPIES).saturating_add(NODE_BYTES))?;
         let mut shape = Shape { kind: ShapeType::Shape, ..Shape::new(given.next_id()?) };
-        let base = match figures::figure(node.outline) {
-            Figure::Own => Base::OWN,
+        let (base, master) = match figures::figure(node.outline) {
+            Figure::Own => (Base::OWN, None),
             Figure::Master(id, size) => {
-                given.become_one(doc, meter, &mut shape, id)?;
+                let master = given.become_one(doc, meter, &mut shape, id)?;
                 let theirs = shape.master.and_then(|master| doc.master(master)).and_then(|master| master.shapes.get(0)).ok_or(NoMemory)?;
                 let base = *bases.entry(id).or_insert_with(|| Base::of(theirs));
-                Base { size: size.unwrap_or(base.size), ..base }
+                (Base { size: size.unwrap_or(base.size), ..base }, Some(master))
             }
         };
         let look = looks.together(&node.styles);
         let size = base.round(node.outline, shown_size(node, &look, &mut made.ruler));
         dress(&mut shape, node, &look, &base, size);
+        keep_shape_name(&mut shape, node);
         name(&mut shape, node, &ids);
-        made.shapes.push(shape);
+        made.shapes.push(match master {
+            Some(master) => with_members(doc, page, given, (shape, master), &look)?,
+            None => Arc::new(shape),
+        });
         sizes.push(size);
     }
     for ((shape, size), centre) in made.shapes.iter_mut().zip(&sizes).zip(node::grid(&sizes, (GAP, GAP))) {
-        node::pin(shape, centre);
+        node::pin(Arc::make_mut(shape), centre);
         made.places.push(Place { centre, size: *size });
+    }
+    Ok(made)
+}
+
+/// `shape`, an instance of `master`, with the members its master gives it, which of a cylinder that stands is its face on top; they take the `look` of the node.
+fn with_members(
+    doc: &mut Document,
+    page: u32,
+    given: &mut Instances,
+    (shape, master): (Shape, &MasterSpec),
+    look: &Look,
+) -> Result<Arc<Shape>, Unmade> {
+    let mut made = given.with_members(doc, page, shape, master)?;
+    let group = Arc::make_mut(&mut made);
+    for at in 0..group.children.len() {
+        if let Some(face) = group.children.get_mut(at) {
+            look.write_face(Arc::make_mut(&mut Arc::make_mut(face).sheet));
+        }
     }
     Ok(made)
 }
@@ -106,6 +138,14 @@ fn dress(shape: &mut Shape, node: &Node, look: &Look, base: &Base, size: (f64, f
     look.write_line(sheet);
     look.write_letters(sheet, base.letters);
     shape.text = text(&node.label);
+}
+
+/// Writes the short name of the node's shape in its `User` row, when it keeps one.
+fn keep_shape_name(shape: &mut Shape, node: &Node) {
+    let Some(kept) = &node.kept else { return };
+    let row = CellAddr::in_row("User", None, RowKey::name(KEPT_SHAPE), "Value");
+    // A sheet with no room for the row goes without it: the shape is then written by its figure.
+    Arc::make_mut(&mut shape.sheet).set_cell(&row, Cell::constant(Value::from_text(kept))).ok();
 }
 
 /// Calls `shape` by the id of `node`. An id that no shape can have leaves the name of its master, with the shape's number after it where another node has that for its id.

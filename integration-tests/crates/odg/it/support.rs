@@ -3,6 +3,9 @@
 pub(crate) mod build;
 pub(crate) mod carry_model;
 pub(crate) mod drawing;
+pub(crate) mod line_edits;
+pub(crate) mod picture_headers;
+pub(crate) mod without_ours;
 pub(crate) use diacraft_testkit_base::zip as zipbuild;
 
 /// An honest stored entry, made by MS-DOS version 2.0 as the tests' archives were.

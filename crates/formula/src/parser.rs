@@ -13,6 +13,8 @@ mod recorder;
 
 pub(crate) use recorder::Recorder;
 
+use std::ops::Range;
+
 use crate::{
     BinaryOp, Expr, MAX_DEPTH, MAX_NESTING, MAX_NODES, MAX_SOURCE_BYTES, ParseError, ParseErrorKind, QualifierChain, QuotedQualifier, RefSpan,
     UnaryOp,
@@ -103,7 +105,16 @@ impl<'a> Parser<'a> {
 
     fn skip_ws(&mut self) {
         let rest = self.rest();
-        self.pos += rest.len() - rest.trim_start().len();
+        let end = self.pos + rest.len() - rest.trim_start().len();
+        self.note_blanks(self.pos..end);
+        self.pos = end;
+    }
+
+    /// Notes the white space at `place`, which the reading passes over, when it is listed.
+    fn note_blanks(&mut self, place: Range<usize>) {
+        if let Some(rec) = self.rec.as_mut() {
+            rec.note_blanks(self.src, place);
+        }
     }
 
     fn fail<T>(&self, kind: ParseErrorKind) -> Res<T> {
@@ -335,6 +346,12 @@ pub(crate) fn parse_chains(source: &str) -> Result<Vec<QualifierChain>, ParseErr
 /// Parses `source` as [`parse`] does, with the limits of the crate, and gives each quoted name that begins a qualifier, in the order of the text.
 pub(crate) fn parse_quoted(source: &str) -> Result<Vec<QuotedQualifier>, ParseError> {
     Ok(parse_noting(source, Recorder { quoted: Some(Vec::new()), ..Recorder::default() })?.quoted.unwrap_or_default())
+}
+
+/// Parses `source` as [`parse`] does, with the limits of the crate, and gives its tree and where each blank outside ASCII sits that the reading passes over, in the order of the text.
+pub(crate) fn parse_blanks(source: &str) -> Result<(Expr, Vec<usize>), ParseError> {
+    let (expr, rec) = read(source, MAX_NODES, Some(Recorder { blanks: Some(Vec::new()), ..Recorder::default() }))?;
+    Ok((expr, rec.and_then(|rec| rec.blanks).unwrap_or_default()))
 }
 
 pub(crate) fn is_name_start(c: char) -> bool {

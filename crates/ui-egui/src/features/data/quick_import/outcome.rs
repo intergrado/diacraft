@@ -1,5 +1,7 @@
 //! How a phase of a quick import ended: waiting, done, skipped or failed.
 
+use diacraft_i18n::n_;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub(super) enum Outcome {
     #[default]
@@ -23,9 +25,9 @@ impl Outcome {
     pub(super) fn shown(self) -> &'static str {
         match self {
             Outcome::Waiting => "...",
-            Outcome::Done => "Done",
-            Outcome::Skipped => "Skipped",
-            Outcome::Failed => "Failed",
+            Outcome::Done => n_!("Done"),
+            Outcome::Skipped => n_!("Skipped"),
+            Outcome::Failed => n_!("Failed"),
         }
     }
 }

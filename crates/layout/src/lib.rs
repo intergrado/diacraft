@@ -1,7 +1,7 @@
 //! Graph layout: placing the shapes of a diagram by the connectors between them.
 //!
 //! [`layout`] takes a [`Graph`] (the boxes of the shapes and the connectors, each from one shape to another) and [`Settings`] (a [`Style`] and the spaces between
-//! shapes) and gives the middle of each shape; [`org_chart`] lays out an org chart (`org.rs`). Neither changes anything or knows a document: the engine builds the
+//! shapes) and gives the middle of each shape; [`org_chart`] lays out an org chart (`org.rs`), and [`org_order`] lists its shapes. None changes anything or knows a document: the engine builds the
 //! graph from a page, writes the places as cell writes, and routes the connectors again. The reference application publishes no layout algorithm,
 //! so every rule is DiaCraft's own: `docs/commands/diagrams.md`, "Re-Layout Page" and "The layout of a chart", states
 //! them, and each [`Style`] names the module that lays it out.
@@ -52,8 +52,8 @@ type Edges<'a> = (&'a [(u32, u32)], &'a [f64]);
 /// The middle of each shape of `graph`, as `settings` ask, in the order of `graph.nodes`. Each separate part of the diagram (shapes joined by connectors
 /// either way) is laid out by itself, and the parts are set in rows (`pack.rs`) in the order of their places on the page. Shapes keep their sizes, no two
 /// boxes overlap at the spaces asked for or more, and the whole is moved so that its top-left corner is where the diagram's was. A connector from a shape
-/// to itself, and one repeated, are ignored. The places start from the order and the places the shapes have, so a diagram laid out twice comes out the
-/// same, and one that is already laid out changes little.
+/// to itself is ignored, and one repeated moves no shape against the others of its part; in a flowchart the part is as wide as its lanes. The places start
+/// from the order and the places the shapes have, so a diagram laid out twice comes out the same, and one that is already laid out changes little.
 pub fn layout(graph: &Graph, settings: &Settings) -> Result<Vec<(f64, f64)>, Error> {
     layout_with(graph, settings, &mut Work::new())
 }
@@ -64,7 +64,8 @@ pub fn layout_with(graph: &Graph, settings: &Settings, work: &mut Work) -> Resul
 }
 
 /// [`layout_with`], with the lanes of the connectors. `rooms` is the room across the flow that the label of each connector asks for, in the order of `Graph::edges`; a connector past its end
-/// asks for none. A label has its room in the middle layer of those its connector passes.
+/// asks for none. A label has its room in the middle layer of those its connector passes. Each connector between two shapes has a lane of its own, those between
+/// the same two side by side.
 pub fn layout_lanes(graph: &Graph, rooms: &[f64], settings: &Settings, work: &mut Work) -> Result<Layout, Error> {
     graph.check()?;
     settings.check()?;
@@ -72,12 +73,15 @@ pub fn layout_lanes(graph: &Graph, rooms: &[f64], settings: &Settings, work: &mu
         return Ok(Layout { places: Vec::new(), lanes: vec![Lane::default(); graph.edges.len()] });
     }
     work.charge((graph.nodes.len() + graph.edges.len()) as u64)?;
-    let edges = forest::clean_edges(&graph.edges);
+    // A flowchart keeps a lane for every connector between two shapes, so it takes them one by one; the other styles take each pair once.
+    let by_line = matches!(settings.style, Style::Flowchart(_));
+    let lines = if by_line { lanes::lines(&graph.edges) } else { Vec::new() };
+    let edges = if by_line { lines.iter().map(|&i| graph.edges[i as usize]).collect() } else { forest::clean_edges(&graph.edges) };
     let mut laid = match settings.style {
         Style::CompactTree { run, level } => Laid::places(tree::compact(&graph.nodes, &edges, run, level, settings.gaps(), work)?, edges.len()),
         style => {
             let (frame, gaps) = frame_of(style, settings);
-            let rooms = lanes::rooms(&graph.edges, rooms, &edges);
+            let rooms = lanes::rooms(rooms, &lines);
             by_parts(graph, (&edges, &rooms), (frame, gaps), &Laying::Style(style), work)?
         }
     };
@@ -85,7 +89,7 @@ pub fn layout_lanes(graph: &Graph, rooms: &[f64], settings: &Settings, work: &mu
     if laid.at.iter().chain(laid.lane_points()).any(|p| !(p.0.is_finite() && p.1.is_finite())) {
         return Err(Error::TooLarge("the diagram would be too large to place: lay out part of it".to_owned()));
     }
-    Ok(Layout { lanes: lanes::as_given(&graph.edges, &edges, &laid.lanes), places: laid.at })
+    Ok(Layout { lanes: lanes::as_given(graph.edges.len(), &lines, laid.lanes), places: laid.at })
 }
 
 /// The frame a style is laid out in and the spaces across and along it.
@@ -124,6 +128,19 @@ pub fn org_chart_with(graph: &Graph, settings: &OrgSettings<'_>, work: &mut Work
         return Err(Error::TooLarge("the diagram would be too large to place: lay out part of it".to_owned()));
     }
     Ok(laid.at)
+}
+
+/// The shapes of `graph` (their numbers) in the order an org chart lists them (`org.rs`): a shape nothing points at, then each of its reports with everything under it, the
+/// reports of one shape in the order [`org_chart`] takes them for `settings`; several shapes nothing points at follow the graph's order, and what is in a loop, or under one,
+/// comes last in the graph's order. Every shape is listed once. No walk recurses, so a chain of any length costs no stack.
+pub fn org_order(graph: &Graph, settings: &OrgSettings<'_>, work: &mut Work) -> Result<Vec<usize>, Error> {
+    graph.check()?;
+    settings.check()?;
+    work.charge((graph.nodes.len() + graph.edges.len()) as u64)?;
+    let edges = forest::clean_edges(&graph.edges);
+    let frame = Frame::new(settings.direction);
+    let items: Vec<Item> = graph.nodes.iter().map(|n| frame.item(n)).collect();
+    org::listing(&items, &edges, settings.spreads, work)
 }
 
 /// One part of the diagram laid out as `laying` says: its shapes, its connectors (numbered in the part), the numbers the shapes have in the whole diagram and the spaces across and

@@ -5,11 +5,11 @@
 | --- | --- | --- | --- | --- | --- |
 | `autoconnect.set` | AutoConnect | View > Visual Aids |  | on: boolean, true or false, the AutoConnect box of the drawing (View, Visual Aids, AutoConnect): on shows the arrows on a shape the pointer is over | edit |
 | `autoconnect.settings` | AutoConnect Settings | View > Visual Aids |  | none | query |
-| `connector.add` | Add Connector | Home > Tools |  | from: object, the begin: {id, point} for a shape, {id, x, y} for a place on a connector or a line, or {x, y} for a free place in inches. In {id, point}, point is the connection point's number from 0, optional, else the nearest. A shape with no connection point is glued to as a whole, at the place of its box nearest the other end, where a point named is refused. A connector or a line with none is glued at the point of its path nearest the other end. {id, x, y} is glued at the point of its path nearest that place in inches, to the connection point it has there or to one added for the end. It is refused on any other shape, on the connector itself and where it would make a loop; to: object, the end, the same way; page: whole number, optional. The id of the page (default: the first page with the shapes named, else the first page that is not a background); snap: true or {zoom, scaling, view}, optional. Snap an end given as {x, y} by the document's Snap & Glue settings: onto a connection point it is glued to (snap.settings); context: text, optional, tool or flowchart. It is the Dynamic connector of the flowchart notation, with 8 pt centred text on the layer Connector (made if the page lacks it). The value tool is what the Connector tool sends, and flowchart also takes from given as {x, y} with no to, the end 1 inch to the right of it and 1 inch below | edit |
-| `connector.autoconnect` | AutoConnect |  |  | from: whole number, the shape whose arrow is taken; direction: text, right, left, up or down, the side of the shape the added one goes; master: text or whole number, optional. The id or the name of a master to drop beside the shape, as shape.drop takes it. A copy of the shape, without its text, is made when this is left out; stencil: text, optional, the stencil of the master, as shape.drop takes it; existing: true or false, optional. A click on the arrow: join the nearest neighbour of the shape in that direction (see connector.neighbour) and make no shape, or make a copy when there is none (not with master or to); to: whole number, optional. A drag from the arrow onto a shape: join that shape wherever it is and make no shape (not with master or existing); to_point: whole number, optional. The connection point of the shape to to glue to (default: the nearest one); at: array of two numbers [x, y], optional, paper inches. Where the drag was let go on the shape to: a drawn line is joined by a loose end at the place of its path nearest it (default: nearest the arrow, and not with to_point); page: whole number, optional. The id of the page (default: the first page with the shape) | edit |
+| `connector.add` | Add Connector | Home > Tools |  | from: object, the begin: {id, point} for a shape, {id, x, y} for a place on the edge of a shape, on a connector or on a line, or {x, y} for a free place in inches. In {id, point}, point is the connection point's number from 0, optional. A shape with no point: the whole shape, whose sides the end takes as the shapes move. A Raised Bed is refused, with or without a point. A connector or a line with no point is glued at the nearest of its connection points, or at the point of its path nearest the other end where it has none. {id, x, y} is glued at the point of its edge, or of the path of a connector or a line, nearest that place in inches, to the connection point it has there or to one added for the end. A point added to an edge goes with the last end on it. A place at a corner is the whole of the shape, with no point, while glue_vertices is off in the drawing. It is refused on a shape that draws no edge, on the connector itself and where it would make a loop; to: object, the end, the same way; page: whole number, optional. The id of the page (default: the first page with the shapes named, else the first page that is not a background); stencil: text, optional, with master. The stencil of the connector master to draw, as shape.drop takes it; master: text or whole number, optional, with stencil. The id or the name of a connector master, as shape.drop takes it. The connector is an instance of it, made as its drop makes it, with its line, ends, texts, layers and data, and its two ends are then put as from and to say, in one undo step. Give stencil and master together or neither. A master that is no connector is refused, context adds nothing to it, and what a stencil checks of a connector's ends is checked as for a dropped one; snap: true or {zoom, scaling, view}, optional. Snap an end given as {x, y} by the document's Snap & Glue settings: onto a connection point it is glued to, onto the edge of a shape too while glue_geometry is on, or the middle handle of a side while glue_handles is, and onto a guide that then holds it (snap.settings). At a corner it is glued to a point there while glue_vertices is on, and else it takes the whole of the shape while any of the glue_ options is on; context: text, optional, tool or flowchart. It is the Dynamic connector of the flowchart notation, with 8 pt centred text on the layer Connector (made if the page lacks it). The value tool is what the Connector tool sends: on a BPMN page it draws a BPMN flow. The value flowchart also takes from given as {x, y} with no to, the end 1 inch to the right of it and 1 inch below; bpmn_check: boolean, optional. Whether the flow that context tool draws is refused where BPMN allows none between the two shapes (default: true). With false it is made as a sequence flow, and notes holds the words of what it breaks | edit |
+| `connector.autoconnect` | AutoConnect |  |  | from: whole number, the shape whose arrow is taken; direction: text, right, left, up or down, the side of the shape the added one goes; master: text or whole number, optional. The id or the name of a master to drop beside the shape, as shape.drop takes it. A copy of the shape, without its text, is made when this is left out; stencil: text, optional, the stencil of the master, as shape.drop takes it; existing: true or false, optional. A click on the arrow: join the nearest neighbour of the shape in that direction (see connector.neighbour) and make no shape, or make a copy when there is none (not with master or to); to: whole number, optional. A drag from the arrow onto a shape: join that shape wherever it is and make no shape (not with master or existing); to_point: whole number, optional. The connection point of the shape to to glue to. A shape with no point: the whole shape, as the shape from always is; at: array of two numbers [x, y], optional, paper inches. Where the drag was let go on the shape to: a drawn line is joined by a loose end at the place of its path nearest it (default: nearest the arrow, and not with to_point), and any other shape is glued to the edge at the place nearest it, as connector.add takes {id, x, y}, refused on a shape that draws no edge; page: whole number, optional. The id of the page (default: the first page with the shape); bpmn_check: boolean, optional. Whether a flow that BPMN forbids is refused, and no shape made (default: true). With false it is made as a sequence flow, and notes holds the words of what it breaks | edit |
 | `connector.neighbour` | AutoConnect Neighbour |  |  | from: whole number, the shape whose arrow is taken; direction: text, right, left, up or down, the side of the shape; page: whole number, optional, the id of the page (default: the first page with the shape) | query |
-| `connector.reconnect` | Reconnect Connector | Home > Tools |  | id: whole number, the connector; end: text, begin or end; target: object, where that end goes: {id, point}, {id, x, y} or {x, y}, as connector.add's from. A connector or a line with no connection point named by {id} alone is glued at the point of its path nearest where this end is. An end whose LockBegin or LockEnd is set, and either end of a line whose LockWidth is set, is not moved: refused in words (glue still moves it with its shape); page: whole number, optional. The id of the page (default: the first page with the connector); snap: true or {zoom, scaling, view, hovered}, optional. Snap a target given as {x, y}, as connector.add's does. Its hovered is at most 3 places of shapes the pointer came near, [{shape, x, y}] with the last one first, along whose extension lines the target is pulled while the options for them are on | edit |
-| `connector.reverse_ends` | Reverse Ends | Home > Tools | `Cmd+Alt+R` | id: whole number, optional, the connector or line to reverse (give id or ids, not both); ids: array of whole numbers, optional, the connectors and lines to reverse in one undo step, at most 5000. A shape that is no connector or line is left alone and listed in the result's skipped. One whose begin or end is protected (LockBegin or LockEnd) is left alone and listed in the result's locked; page: whole number, optional. The id of the page (default: the first page holding all the shapes named) | edit |
+| `connector.reconnect` | Reconnect Connector | Home > Tools |  | id: whole number, the connector; end: text, begin or end; target: object, where that end goes: {id, point}, {id, x, y} or {x, y}, as connector.add's from, or {guides, x, y}, the place nearest {x, y} on the guide named or where the two named cross, which hold the end there without a snap. A shape with no point: the whole shape. A connector or a line with no connection point named by {id} alone is glued at the point of its path nearest where this end is. An end whose LockBegin or LockEnd is set, and either end of a line whose LockWidth is set, is not moved: refused in words (glue still moves it with its shape); page: whole number, optional. The id of the page (default: the first page with the connector); snap: true or {zoom, scaling, view, hovered}, optional. Snap a target given as {x, y}, as connector.add's does. The end of a line that is no connector takes no whole shape at a corner, whatever glue_vertices says. An end is held by the guide it comes to, and the answer has {guides} for it. A guide point holds the end of a line, and that of a connector lands on it and stays free. Its hovered is at most 3 places of shapes the pointer came near, [{shape, x, y}] with the last one first, along whose extension lines the target is pulled while the options for them are on; bpmn_check: boolean, optional. Whether the end of a BPMN flow is refused at a shape that BPMN does not let the flow join (default: true). With false it goes there, and notes holds the words of what it breaks | edit |
+| `connector.reverse_ends` | Reverse Ends | Home > Tools | `Cmd+Alt+R` | id: whole number, optional, the connector or line to reverse (give id or ids, not both); ids: array of whole numbers, optional, the connectors and lines to reverse in one undo step. A shape that is no connector or line is left alone and listed in the result's skipped. One whose begin or end is protected (LockBegin or LockEnd) is left alone and listed in the result's locked; page: whole number, optional. The id of the page (default: the first page holding all the shapes named); bpmn_check: boolean, optional. Whether a BPMN flow that BPMN does not allow the other way round is left alone and listed in the result's forbidden (default: true). With false it is turned, and notes holds the words of what it breaks | edit |
 | `page.routing` | Layout and Routing | Design > Layout |  | page: whole number, optional, the id of the page (default: the first page that is not a background) | query |
 | `page.set_routing` | Page Routing | Design > Layout |  | style: text, optional, the page's routing style: right_angle, straight, org_chart, flowchart, tree, network, centre_to_centre or simple (RouteStyle). A style change routes again the connectors that follow the page and are set to reroute freely; direction: text, optional. For an org_chart, a flowchart, a tree or a simple style it is top_to_bottom (the default), left_to_right, bottom_to_top or right_to_left, and for a simple style level_first or upright_first too. With no style it turns the page's own style, and a style that takes none refuses it; separate: text, optional, which connectors running over each other are pushed apart: unrelated, all, none or by_style (LineAdjustFrom, written and kept, and not acted on); overlap: text, optional. Which nearby connectors may be laid over each other: by_style, all, none or related (LineAdjustTo, written and kept, and not acted on); appearance: text, optional, straight or curved, the look of connectors drawn after it (LineRouteExt). Connectors already there take it at their next route; plow: true or false, optional. Move other shapes away on drop (PlowCode: written and kept, and not acted on); split: true or false, optional. Enable connector splitting (PageShapeSplit: a shape dropped or moved onto a connector of the page splits it, see shape.drop); between_shapes: object, optional. The space between shapes as {x, y} in paper inches, each more than 0 and either alone (AvenueSizeX and AvenueSizeY, which the next route of a connector reads); shape_size: object, optional, the average shape size as {x, y} (BlockSizeX and BlockSizeY); connector_to_connector: object, optional. The least space between connectors as {x, y} (LineToLineX and LineToLineY, which no route reads, though the size of a line jump is worked from them); connector_to_shape: object, optional, the least space between connectors and shapes as {x, y} (LineToNodeX and LineToNodeY, which the next route reads); page: whole number, optional. The id of the page (default: the first page that is not a background). The cells the call names are written in one undo step, in the page's drawing units, and nothing else is: routes already made stay as they are, but for a change of style. Give the lengths of a page with a drawing scale in paper inches | edit |
 <!-- end generated -->
@@ -20,11 +20,11 @@
 |---|---|
 | `autoconnect.set` | What `autoconnect.settings` answers. The drawing is changed (unsaved), and **no undo step is made** and no revision moves. Nothing changes when the box is as asked. A drawing whose extension data is of a version this build does not change is refused, with nothing changed |
 | `autoconnect.settings` | `{on, held}`: whether AutoConnect is on for the drawing, as it is for one that holds nothing, and what the drawing holds, `false` or `null` for nothing |
-| `connector.add` | `{page, id, begin, end}`, each of `begin` and `end` `{id, point}` or `null`. `point` is `null` for the whole of a shape that has no connection point. Both ends at one connection point of one shape are refused in words, for the connector would have no length. With `snap` the answer has `snap`, `{from, to}`, and with a flowchart `context` it has `notes` when the layer `Connector` cannot take a shape |
-| `connector.autoconnect` | `{page, from, direction, created, id, connector, begin, end, name, width, height, x, y}`, and `drop_on_page_scale` and `notes` for a master dropped by the rule of the page's drawing scale, as `shape.drop` gives them. With a shape made, `created` is true; with `existing` or `to`, the shape was there, `created` is false and `name` null. One step, `Drop On Page` with a `master` or a drawn line as `to`, else `AutoConnect` |
+| `connector.add` | `{page, id, begin, end, flow}`, each of `begin` and `end` `{id, point}` or `null`. `point` is `null` for the whole of a shape. `flow` is the kind of a BPMN flow, or `null`. With `snap` the answer has `snap`, `{from, to}`. With a `context`, `notes` names a locked layer `Connector` and tells a flow's kind, or what it breaks. With a `master` the answer has `master`, the master's name, and `notes` holds the drop's own words |
+| `connector.autoconnect` | `{page, from, direction, created, id, connector, begin, end, flow, name, width, height, x, y}`. `flow` and `notes` are as for `connector.add`, with the drop's own words. `drop_on_page_scale` and `brought_with` are as [`shape.drop`](shapes.md#what-a-drop-takes-and-answers) gives them. With a shape made, `created` is true. With `existing` or `to` the shape was there: `created` is false and `name` null. One step, `Drop On Page` with a `master` or a drawn line as `to`, else `AutoConnect` |
 | `connector.neighbour` | `{page, from, direction, neighbour}`: the shape a click on that arrow would join, `null` when it would make a copy. It writes nothing |
-| `connector.reconnect` | As `connector.add`, but its `snap` is that of the one end |
-| `connector.reverse_ends` | `{page, reversed, ids, says, locked?, skipped?, geometry_kept?}`, and for one shape reversed `id`, `begin` and `end` as `connector.reconnect` answers. A shape with no begin and end is listed in `skipped`, one with `LockBegin` or `LockEnd` on in `locked`, and one whose path it cannot read in `geometry_kept`. A call that reverses none is refused in words |
+| `connector.reconnect` | As `connector.add` without `flow`, but its `snap` is that of the one end. An end of a BPMN flow is asked about. A drain pipe takes the size of the end it is glued to, or `notes` says why not |
+| `connector.reverse_ends` | `{page, reversed, ids, says, locked?, skipped?, forbidden?, geometry_kept?, notes?}`, and for one shape reversed `id`, `begin` and `end` as `connector.reconnect` answers. A shape with no begin and end is listed in `skipped`, one with `LockBegin` or `LockEnd` on in `locked`, and one whose path it cannot read in `geometry_kept`. `forbidden` lists each flow that BPMN does not allow the other way round, as `{id, reason}`. A call that reverses none is refused in words |
 | `page.routing` | `{page, style, direction, style_code, separate, overlap, appearance, line_jumps, plow, split, between_shapes, shape_size, connector_to_connector, connector_to_shape, held}`: the Layout and Routing tab's values, lengths in paper inches, and for each setting whether the page holds it |
 | `page.set_routing` | What `page.routing` answers, and `routed`. One step; a call that changes nothing is none |
 
@@ -33,12 +33,20 @@ The connector commands of [the drawing commands' page](draw.md), `connector.styl
 
 ## Connectors
 
-* **`connector.add`** takes `from` and `to`, each a shape and a point `{id, point?}`, a place on a connector or a line `{id, x, y}`,
-  or a place on the page `{x, y}`. It takes `page`, `snap` and `context`, `tool` or `flowchart`.
-* **`connector.reconnect`** takes `id`, `end` (`begin` or `end`) and `target`, of the same forms. An end with `LockBegin` or
+* **`connector.add`** takes `from` and `to`, each a shape and a point `{id, point?}`, a place on a shape's edge, a connector or a
+  line `{id, x, y}`, or a place on the page `{x, y}`. It takes `page`, `snap` and `context`, `tool` or `flowchart`.
+  Both ends at one connection point of one shape are refused in words, for the connector would have no length.
+* **A connector of a stencil.** With `stencil` and `master`, both or neither, named as `shape.drop` names them, the connector is an instance of that master, made as its drop
+  makes it: its line, ends, texts, layers and data. Its two ends are then put as `from` and `to` say and glued, with the same snap, in one step named Drop On Page. A master that is
+  not drawn along a line is refused in words. `context` adds nothing to it. What a stencil checks of a connector's ends is checked as for a dropped one. For example
+  `connector.add {from: {id: 1}, to: {id: 2}, stencil: "uml-class", master: "uml-class.association"}` joins two classes with an Association.
+* **`connector.reconnect`** takes `id`, `end` (`begin` or `end`) and `target`, of the same forms, or `{guides, x, y}` for a place
+  on a guide that holds the end there. An end with `LockBegin` or
   `LockEnd`, and either end of a line with `LockWidth`, is refused in words. So is an end moved onto the
-  connection point the other end is at already.
-* **`connector.reverse_ends`** takes `id` or `ids`, at most 5,000.
+  connection point the other end is at already. A free place is a point of the page. For a line in a group it is carried down
+  through the groups the line is in (of [shapes.md](shapes.md)). A cell of the end that `GUARD` holds stays, the
+  other cell of the end goes to the place, and the end takes no glue. The answer lists it under `guarded`.
+* **`connector.reverse_ends`** takes `id` or `ids`.
 
 ## AutoConnect
 
@@ -54,19 +62,19 @@ The connector commands of [the drawing commands' page](draw.md), `connector.styl
   moved: it stays on the page's middle.
 * The gap is the page's `AvenueSizeX` (right and left) or `AvenueSizeY` (up and down), which a published account has AutoConnect
   use, and three quarters of an inch where the page holds none.
-* A connector is glued from the source's connection point that **faces that way on the page**, its direction through the shape's
-  turns and flips, to the shape's point that faces back. Of several that face it, the nearest to the middle of that side is
-  taken. So a flipped shape's right arrow uses the point that is on its right.
-* Where a shape has no point facing so, the nearest pair is taken.
-* The connector is glued by point, as `connector.add` does, takes the page's style, and is routed.
-* A shape with no connection point, such as a group or a plain box of a file, is glued to as a whole, as `connector.add` glues it.
-  A copy of a group is a group, glued to as a whole too.
-* The reference application's AutoConnect makes dynamic glue, which DiaCraft writes only for the whole of a shape that has no point
-  to glue to.
+* A connector is glued **from the whole of `from` to the whole of the shape made**, a copy or a
+  master's, whether they have connection points or not. Side by side, it runs straight between the sides that face each other. It
+  takes the page's style, and is routed. On a BPMN page it can be a flow.
 
 A place that another shape of the page holds already is slid along to the next free one on the perpendicular. The
 first 5,000 shapes of the page are looked at.
 
+* **The containers that `from` stands in hold no place**, for the shape that is made may stand in them too. Such a container has the
+  middle of `from` in its box. Of a cross-functional flowchart or a pool it is the frame, the lanes and the phases. So beside a Task
+  of a lane the shape made is in line with it, in the same lane. Any other container is a shape like the rest.
+* **The shape made joins the containers it then stands in**, as a shape dropped there does,
+  and the connector goes by the two shapes. A classifier takes it by
+  its box alone, as for a paste, so a shape made below a class is no item of it.
 * Each slide is a shape's size and a gap, alternately to one side and the other, up to 8 times. So a second arrow on the same side
   makes a second shape beside the first, not on top of it. If all are taken, the shape goes to the first place.
 * One undo step holds the shape, its move, the connector and, with Auto Size on, the growth of the page. It is **named Drop On
@@ -83,15 +91,17 @@ first 5,000 shapes of the page are looked at.
 * It **shares some of its extent across it**: the two boxes' ranges along the other axis overlap by more than nothing. A shape that
   is only diagonal is not "to the right".
 * The nearest comes first. A tie goes to the one whose centre is nearer the line through `from`'s middle, then to the lower `ID`.
-* It is a shape **that a connector can be glued to**. A shape with no connection point, a group among them, is one: it is glued to as
-  a whole. A shape whose layers allow no glue, or whose `Connection` section holds more than 256 rows, is not.
+* It is a shape **whose whole a connector can be glued to**. A shape with no connection point, a group among them, is one. A shape
+  whose layers allow no glue, or one whose `Connection` section holds more than 256 rows, is not.
+* From a BPMN element, a BPMN element that no flow from it may join is passed over too, and the next nearest is the
+  neighbour. A shape that is no BPMN element is never passed over for this.
 * **When the nearest such shape is joined to `from` already** by a connector, either way round, **there is no neighbour**. The
   `Connect` rows of the page are read, the first 200,000. The click makes a copy. So a second click on the same arrow makes the next
   shape beside the first, never a second connector between the same two shapes. The shapes beyond are not looked at.
-* With a neighbour, nothing moves and no shape is made. The connector is glued from `from`'s point that faces the arrow to the
-  neighbour's nearest point, by the page's style, and routed.
+* With a neighbour, nothing moves and no shape is made. The connector is glued from the whole of `from` to the whole of the
+  neighbour, by the page's style, and routed.
 * **`to`** is a drag from an arrow let go on a shape: that shape, wherever it is, is joined the same way, at its `to_point` when one
-  is named. `to_point` needs `to`.
+  is named. The begin is glued to the whole of `from` in both cases. `to_point` needs `to`.
 * A connector, `from` itself, a shape that is not there, and a point it has not (any point on a shape with none) are refused in
   words. The parameters `to` and `existing` do not go together, nor does either with `master` or `stencil`: they join a shape that
   is there.
@@ -103,7 +113,8 @@ first 5,000 shapes of the page are looked at.
     the end where it is.
   * `to_point` with `to` a drawn line still glues to that point. `at` goes with `to` and not with `to_point`.
   * A drawn line has no arrows of its own, and a click on an arrow never picks one. `created` is false for both.
-* A Raised Bed as `from` or `to` is refused in words, and is never a neighbour.
+* A part that no connector joins is refused in words as `from` or `to`, and is never a neighbour. These are a
+  Raised Bed, and a pipe or a fitting of Drain, Waste and Vent Fittings.
 
 **The drawing's AutoConnect box.** The View tab's AutoConnect box is the **drawing's**.
 
@@ -117,13 +128,16 @@ first 5,000 shapes of the page are looked at.
   drawing unsaved, and undo and redo carry the setting across, so a box turned off stays off through an undo of an edit.
 * The Snap and Glue switches keep their own part of the data.
 * The command works whatever the box says: the box governs the window's arrows only.
-* The **program-wide** setting over it, File, Options, Advanced, Enable AutoConnect, is the window's own, on at first and not saved.
+* The **program-wide** setting over it, File, Options, Advanced, Enable AutoConnect, is the window's own, on at first and kept with
+  your settings.
 
 ### AutoConnect in the window
 
 * **The arrows.** With the box and the program's setting on, the Pointer Tool in use and nothing being dragged, **the pointer resting
   on a shape for 250 ms shows four arrows round it**. They show on a shape whose layers allow glue, **with or without a connection
-  point**, but not on a group or a connector.
+  point**, but not on a group or a connector. **A BPMN element is a group and has them**, as any shape has. A shape whose
+  `GlueType` holds 8 has none, such as a container, a lane, a milestone or an expanded sub-process. Nor has a callout
+  or BPMN's Text Annotation.
 * Each arrow is a small pale sky-blue triangle at the middle of each side of the box that holds the shape, and a deeper blue on the
   one the pointer is on. They are the theme tokens `auto_arrow` and `auto_arrow_hot`, each 3:1 or more on the page and on the
   canvas in both themes.
@@ -133,9 +147,12 @@ first 5,000 shapes of the page are looked at.
   made is selected, or the connector when a neighbour was joined.
 * **A drag from an arrow** shows the rubber line from the middle of the side to the pointer. It is green over what it would join,
   with the connection points marked as the Connector tool marks them.
-* On release it is `connector.autoconnect` with `to`, and `to_point` when it was let go on a connection point. **Let go over bare
-  page, or on the shape it began on, it makes nothing.** The Glue switch does not matter, for this is a command of its own.
-* **The drag shows no words and no circle.** The desktop joins an arrow to a shape on the page by this drag from the arrow itself.
+* On release it is `connector.autoconnect` with `to`, with `to_point` when it was let go on a connection point, and with `at` when
+  it was let go on an edge or a corner of a shape. **Let go over bare page, or on the shape it began on, it makes nothing.**
+  - The boxes of Glue to say what the end takes, as for the Connector tool, and the same mark and tip show the place.
+  - With the Glue switch off the drag still joins a point or the whole of a shape, for this is a command of its own, but no edge.
+    With Alt held the Connector tool's rule holds.
+* The desktop joins an arrow to a shape on the page by this drag from the arrow itself.
 * **The flyout.** The pointer resting on an arrow for 400 ms opens it: up to four masters, as a strip across the arrow's direction.
   That is a column beside a left or right arrow and a row beyond an up or down one, which leaves the preview in view.
 * The masters are **the Quick Shapes of the stencil the Shapes window shows** that are no connector and no part of a structure,
@@ -168,29 +185,144 @@ master that holds the same formulas) is known by the engine's drop of it on a co
   and down go on, left and up go back, and the ends stay. Enter drops the current one, and Escape closes the flyout.
 * A flyout opened by the keyboard is not taken over by the pointer.
 
+**The right-click menu.** While the View box shows ticked, the menu of a shape holds **Auto Connect** after Paste, with **Left**,
+**Right**, **Top** and **Bottom**. Each row is Alt with that arrow key for the shape right-clicked, which may be one of several
+selected: `connector.autoconnect` with `existing: true`. A shape with no arrows, a connector and a guide have no such row, and a
+locked drawing greys it. Lane, phase, connector, open-text and empty-page menus do not hold it.
+
 **The View box.** Visual Aids, AutoConnect (window command `view.autoConnect {on?}`) shows the drawing's box, and each press is one
 `autoconnect.set`. That is no undo step: the drawing is unsaved, and Ctrl+Z leaves the box as it was turned.
 
 * It is greyed out, with the reason as its tip, **while the program-wide setting is off**. That setting is
-  `window.enableAutoConnect {on?}`, on at first, not saved, and the window's own; no Options page holds it.
+  `window.enableAutoConnect {on?}`, on at first, the window's own and kept with your settings. The box Enable AutoConnect of
+  File, Options, Advanced shows it.
 * `ui.inspect` tells `autoConnect`: `program`, `drawing`, `arrows` (the shape whose arrows show) and `flyout` (its shape, side,
   masters and the one current).
 * `ui.elements` names `autoconnect.arrow.<side>`, `autoconnect.flyout` and `autoconnect.flyout.<n>`.
 * The delays, 250 and 400 ms, and the exact blues are DiaCraft's own, and so are the strip and the keys.
-* **Not built:** reordering stencils, which reorders their Quick Shapes; the arrows on a touch tap; and the Options page.
+* **Not built:** reordering stencils, which reorders their Quick Shapes, and the arrows on a touch tap.
+
+## The shape between two others goes
+
+A shape B has one connector that ends at it (from A) and one that begins at it (to C). When B is deleted or cut, one
+connector leads on from A to C and the other goes, in the same step, Delete or Cut.
+
+* The one with words of its own stays, with its `ID`, words, look, layers and data. With words on neither, the first stays, the one that
+  ends at B. Its moved end is glued to **the whole** of the shape at the other's far end, also where the other was on a connection point.
+  It takes that point where the shape takes glue at its points alone (a container, a lane) or is a line, and where the connector itself
+  may not glue to a whole shape (`GlueType` 4). Its own end stays as it was.
+  So the first is glued anew at its end, on C, and the second at its begin, on A.
+* Its route is made as after a drag of that end. The other goes with its words, callouts and comments.
+* `joined` in the answer lists each pair as `{kept, gone}`, and `connectors_deleted` of `shape.delete` names the connector that went. A Cut
+  puts B alone on the clipboard.
+* **Several shapes that go at once count as one** where connectors join them, so A to B1 to B2 to C with B1 and B2 deleted gives one
+  connector from A to C. A list, a lane or a container that goes takes its shapes along, and each counts so.
+* **Not joined:**
+  * words of their own on both: both stay, each with a free end where B was;
+  * two connectors of one direction, or three or more connectors at B;
+  * `connectors: false`, A and C one shape, or a free far end;
+  * lines that are neither connectors nor pipelines, such as two dimension lines;
+  * a lock or a layer that keeps one of the two, or a lock on the end that would move (`LockBegin`, `LockEnd`);
+  * a rule that forbids a connector from A to C;
+  * A or C goes itself, or is a connector that goes;
+  * the joined connector cannot be written, for one because a `GUARD` holds the end that would move. A Delete is never refused for a join.
+
+  In each case the two connectors do what they do at any delete.
+* A valve deleted from a pipeline joins its two halves by this rule.
+
+## A flow that BPMN forbids
+
+A flow that [BPMN does not allow](diagrams.md#whether-bpmn-allows-a-flow) is refused when a command would draw it,
+move an end of it or turn it round. The refusal is in the words of the tables there. It changes nothing, makes no undo step and
+leaves the drawing's unsaved mark as it is.
+
+| What is done | What is asked | What a refusal leaves |
+|---|---|---|
+| `connector.add` with the `context` `tool` | Whether a flow of any kind may join the two ends | No connector |
+| `connector.autoconnect`, in each of its forms | The same | No connector and no shape |
+| `connector.reconnect` of a flow | Whether the flow, of the kind it has, may go to that shape | The end where it was |
+| `connector.reverse_ends` | Each flow, the other way round | That flow as it was, in `forbidden`. The others are turned. A call that turns none is refused in the words for the first flow |
+| Sequence Flow and Message Flow in a flow's right-click menu | Whether the flow may be of that kind where it is | The kind it has. The item can be chosen all the same |
+| A shape dropped or moved onto a flow | Whether both parts may be flows of its kind | The shape where it was put and the flow whole. `notes` says why |
+
+* **A loose end is asked nothing.** The rules about the other end hold, and those that compare the two wait. An end let go on the
+  paper is never refused, nor is one put back on its own shape.
+* **An event or a task that the command itself makes or drops has no kind:** its trigger, its result or its task type is None. A
+  rule that asks for one of these does not hold against it. So the arrow of an event-based gateway makes an intermediate event, and
+  no end event.
+* **These are never refused:**
+  * a connector that is no flow: one with an end at a shape that is no BPMN element, and one drawn without a `context` or with
+    `flowchart`;
+  * an association;
+  * the kind of a flow written as a value, with `shapedata.set`, `sheet.set_cell` or the Shape Data window, and a change of a shape
+    at its end;
+  * a move of a shape to another pool or sub-process, a layout, an open, an import, a paste, a duplicate, an undo and a redo.
+* A flow that BPMN forbids and that is on the page stays as it is, and is saved.
+* **`bpmn_check`** is for a program. It is a parameter of the four connector commands and `true` when it is left out. With `false`
+  they do what they are asked: a pair that no flow may join gets a sequence flow, and `notes` holds the words of what is broken.
+  The window never sends it.
+* **A page past the limits of [`bpmn.graph`](diagrams.md#the-process-of-a-bpmn-page)** is not asked about. A flow drawn there is
+  a sequence flow, and `notes` says `This page is too large for the BPMN check of flows.` A split is made there without a word.
+* **The error has four fields for a program**, beside its words:
+
+  | Field | What it is |
+  |---|---|
+  | `reason` | The fixed word of the rule, as `out_of_end` |
+  | `kind` | `sequence` or `message`: the flow that the rule is about |
+  | `from` | The `ID` of the shape at its begin, or `null` |
+  | `to` | The `ID` of the shape at its end, or `null` for a loose end and for a shape that the command was to make |
+
+  They stand in the answer of [the control channel](../control-protocol.md#requests-and-answers), in a tool's result over
+  [MCP](../mcp.md#tool-errors-are-results) and on a line of standard error of [the command line](../cli.md#when-a-step-fails). A step
+  of `command.batch` gives them too.
 
 ## What a connector holds
 
 **The Dynamic connector.** `connector.add` takes `context`: `tool`, which the window's Connector tool sends on every
 drag, whatever stencils are open or on view, and `flowchart`, for a program.
 
-* Both give the connector 8 pt centred text and put it on the layer **Connector**, made if the page lacks it. A locked layer is passed
-  over and said in `notes`.
+* Both give the connector 8 pt centred text and put it on the layer **Connector**, made if the page lacks it, and on no active layer.
+  A locked layer is passed over and said in `notes`, and the connector then joins the active layers.
 * Its ends, route, line and marks are as without a context: the page's route, a solid line, no mark at the begin, and a solid head at
   the end.
 * With `flowchart`, a `from` given as `{x, y}` and no `to` takes the end 1 inch right and 1 inch below, as the reference application's
   drop of its Dynamic connector does (35.92 mm).
-* Without a context a connector is as it always was, and the connectors AutoConnect makes are unchanged.
+* Without a context a connector takes neither the text size nor the layer: it joins the active layers.
+* The connector `connector.autoconnect` makes holds the same text and layer as the tool's, whether the command makes the shape it
+  goes to or joins one that is there. A theme sets no text size over it. The connectors of an import and of a layout take neither.
+
+**A flow on a BPMN page.** On a [BPMN page](diagrams.md#the-description-version-and-author-of-a-process), `connector.add` with the
+`context` `tool` and `connector.autoconnect` draw a BPMN flow when each end is at a BPMN element or loose.
+
+* An end at any other shape, a drawn line and a connector among them, gives the plain connector of other drawings. So does
+  `connector.add` without a `context`, or with `flowchart`, on every page.
+* **The kind** is the first of sequence flow, message flow and association that
+  [BPMN allows between the two ends](diagrams.md#whether-bpmn-allows-a-flow).
+* Two shapes that BPMN joins by no flow get none: the command is refused.
+* **A BPMN shape that AutoConnect makes from a BPMN shape** joins the pool, the lane or the sub-process that it stands in, as any
+  shape it makes does. For the question whether BPMN allows the flow, it counts as in the pool and the sub-process
+  of `from`, unless it stands in others. A sequence flow to a shape that so hangs over the edge of the pool
+  is drawn, and `notes` says `The new shape lies outside the pool.`
+* The flow has the category, the Shape Data, the right-click menu and the look of the Sequence Flow master, set to its kind.
+  It holds no master. Its text, its layer and its theme are those of any connector of the tool.
+* All of it is in the command's own undo step.
+* `flow` in the answer is `sequence`, `message` or `association`, and `null` for a plain connector. `notes` says
+  `Drawn as a message flow, since the two shapes are in different pools.` or `Drawn as an association.`, and the window's status bar
+  shows the same words. A sequence flow is drawn without a word.
+* A flow with no description of its own gets its kind as one, in the alt text's description row: `Sequence flow`, `Message flow` or
+  `Association`. A formula follows `BpmnConnectingObjectType`, and a screen reader is told the word. A flow that is dropped from a
+  stencil has no such word.
+
+**The window asks before it sends.** While an end is dragged, and as the strip of shapes opens, the window asks the engine whether
+[BPMN allows](diagrams.md#whether-bpmn-allows-a-flow) the flow. Where it does not, the window says why and sends no command.
+
+* **A dragged end**, of the Connector tool, an AutoConnect arrow or a flow's handle: the engine is asked once as the end comes onto a
+  shape. Over a shape it may not join, a red outline goes round the shape and a barred circle stands by the pointer, with no mark of glue.
+  The status bar says the reason while the pointer is there. Letting go there makes nothing, and a flow's end goes back.
+* **The strip of AutoConnect** dims a shape that BPMN would not let join. Its tip and its accessible description give the reason,
+  and a click or Enter says it in the status bar.
+* A click on an arrow, or its key, is sent as ever, and the status bar says the command's refusal.
+* A screen reader is told the words of a refusal as well.
 
 **A connector** is a shape with no master, one-dimensional.
 
@@ -199,7 +331,8 @@ drag, whatever stencils are open or on view, and `flowchart`, for a program.
 * `ObjType` 2 and `GlueType` 2 make it a connector the reference application routes again.
 * A `User` row `DiaCraftRoute` marks a connector as one DiaCraft made. A connector read from a VSDX file has none, and is routed again
   only as [the rule for routing again](#when-a-connector-is-routed-again) says.
-* The `.odg` reader gives every connector it reads the marker, as one DiaCraft may route again.
+* The `.odg` reader gives every connector it reads the marker, as one DiaCraft may route again. The value is `2` on a connector
+  of another program, whose words [stand in the middle of its box](#the-label), and `1` on every other.
 * Its label (`TxtPinX`, `TxtPinY`, `TxtAngle`, `TextBkgnd`) follows [the rule for labels](#the-label).
 
 **How an end holds its glue.** An end glued to connection point `IX` `n - 1` of shape `S` holds
@@ -212,15 +345,46 @@ drag, whatever stencils are open or on view, and `flowchart`, for a program.
 * The engine puts such an end where [the rule for a whole shape](#where-an-end-on-a-whole-shape-goes) says, as the cached value of its cells, and the
   formula stays as the file had it.
 
+### A wide arrow
+
+A connector of a draw.io file with `shape=flexArrow`, `arrowConnector`, `arrow` or `link` is drawn as draw.io draws it:
+a wide arrow, or two lines side by side. It stays a connector, with its glue, its route and its label.
+
+* The first `Geometry` section is the route, with `NoFill` 1 and `NoLine` 1. The second is the outline, whose places are formulas of
+  the route's rows, of the line's weight and of these `User` rows.
+
+| `User` row | What it holds |
+|---|---|
+| `DiaCraftBlock` | `arrow`, `link`, or `straight` for draw.io's plain `arrow`, which goes from end to end past every bend |
+| `DiaCraftBlockRounded` | 1 when the outer side of each bend is round |
+| `DiaCraftBlockWidth` | How wide the body is, or how far apart the two lines are |
+| `DiaCraftBlockBeginSize`, `DiaCraftBlockEndSize` | The size of each head: the head is three times as long, and the line's weight longer |
+| `DiaCraftBlockBeginWidth`, `DiaCraftBlockEndWidth` | How much wider than the body each head is, less the line's weight |
+
+* A head shows at each end that has an arrow (`BeginArrow` and `EndArrow` above 0). It is a triangle whatever the arrow is.
+* The body grows by what the line's weight passes 0.01 inch by, and the outline keeps half that weight clear of the route's ends.
+* The `Scratch` section holds the lengths of the heads, the direction of each leg and the corner at each bend.
+* **The outline is made again with every route.** Whatever writes the rows of the route (a shape that moves, a leg moved by hand,
+  Reverse Ends, Reset Connector) gives the outline as many rows as the bends need.
+* A curved connector's outline runs along short lines that follow the curve, each about 0.08 inch and about 192 at the most. The
+  curve is cut where a head begins, so that the base of the head stands on it, as draw.io cuts it.
+* A route of more than 512 points has no outline and is drawn as a plain connector.
+* `ConLineJumpCode` is 1: a wide arrow takes no line jump.
+* **The width** has a control handle, `Controls.DiaCraftBlockWidth`, a quarter of the way along the first leg. A drag of it sets the
+  width to twice its distance from the leg. The Size & Position window sets it too.
+
 ### The route
 
 Is the right-angle rule.
 
-* Z for ends that face each other, its middle leg half way between them, except as [the rule for where a Z turns](#where-a-z-turns) says.
+* Z for ends that face each other. Its middle leg stands near one of them, as [the rule for where a line turns](#where-a-line-turns)
+  says.
 * L for a corner ahead of both, C for ends that leave the same way, and a detour by a standoff otherwise.
-* **The lengths of a route are lengths on paper**, so that a drawing looks the same at any drawing scale. The standoff is a quarter
-  inch, and no less than the page's Connector to shape (`LineToNodeX` for a leg along x, `LineToNodeY` along y). A way
-  goes a quarter inch past what it goes round, and a bend costs half an inch.
+* **Every distance is half the page's space between shapes**: `AvenueSizeX` / 2 for a leg along x and beside an upright leg,
+  `AvenueSizeY` / 2 for a leg along y and beside a level one. That is 0.1875 in on a blank page and 0.25 in on a flowchart's. It is
+  the standoff at an end, and how far a way goes past what it goes round. The page's Connector to shape does not change it.
+* It is a length on paper, so that a drawing looks the same at any drawing scale. A bend costs half an inch.
+* A connector of an `.odg` drawing has a quarter inch for every distance, and no less than the page's Connector to shape at an end.
 * **Rule 6:** a route that would double back is replaced by a bridge between the two standoff points, with the shortest standoffs that
   keep it clear of itself. Which side a detour goes round is the first of equal cost, and fixed. Ends at the same point are a
   connector of no length.
@@ -238,13 +402,14 @@ Is the right-angle rule.
 
 #### Round the glued shapes
 
-**Rule 7. A route leaves each end the way its connection point faces, and goes round the shapes it is glued to.**
+**Rule 7. A route leaves each end the way out of its connection point, and goes round the shapes it is glued to.**
 
-* The way a point faces is its `DirX` and `DirY`, carried through the shape's turns, flips and groups to the page and snapped to an
-  axis. A flip or a turn of the shape changes it with the point. A point with none leaves the way rule 1 gives. For the way out of a
-  point on the outline.
+* The way out of the point is read from its `DirX` and `DirY` ([below](#the-way-an-end-leaves)), carried through the shape's turns,
+  flips and groups to the page and snapped to an axis. A flip or a turn of the shape changes it with the point. A point with none leaves
+  the way rule 1 gives.
 * Rules 1 to 6 know the ends and not the shapes under them. Alone, they could lay a leg across a shape that a flip carried a point
   behind, or hook over its top by a standoff, which is across it.
+* A connector or a line has no box here: see [An end on a line](#an-end-on-a-line).
 * So the two boxes the ends stand on are known: those of [the drawn outline](#the-outline-of-a-shape-with-no-point), carried through the
   shape's turns, a quadrilateral and not its holding box.
 * A route of rules 1 to 6 that no leg of enters a box is kept.
@@ -252,50 +417,173 @@ Is the right-angle rule.
   the reverse.
 * Their lines are chosen from the middle between the two standoff points, each standoff point's own line, a standoff past each box's
   edges and past both standoff points.
-* The middle legs keep an eighth of an inch from the boxes (`LineToNode`), and the first and the last leg stand on their boxes.
+* The middle legs keep an eighth of an inch from the boxes, or the standoff where that is shorter. The first and the last leg stand on
+  their boxes.
+* Between two ends that face each other, the end behind, the way round is
+  [out of the begin, back beside one of the boxes, and in](#where-a-line-turns).
 * The price is the length and half an inch for each bend, the same as rule 6, and the first of equal prices wins, in a fixed order.
 * A way round with a flaw, a leg doubling back or two legs over each other, is not a candidate.
+* **Between two connection points on sides that do not face each other** a line also keeps its distance from the shape that it passes.
+  Its *t* is half the page's space between shapes ([Where a line turns](#where-a-line-turns)):
+  * The route of rules 1 to 5 is kept where each of its legs passes a shape at a third of *t* or more.
+  * Otherwise the line takes the shortest way round. The legs between its first and its last keep *t* off both shapes. The first and the
+    last pass the shape at the other end at a third of *t* or more. A bend costs 0.3 in here.
+  * Where the shapes leave no such way, all these distances are halved together, up to six times.
+  * A line with no way after that runs as the points above say.
+  * It holds with one end on a whole shape too.
 * An end inside its own box (a point at the middle of a shape), or leaving it inwards, has no box to leave, and that box is no
   obstacle. When no way round is clear, as when the shapes overlap, the route of rules 1 to 6 stands.
+* A point inside the box near a side is routed from that side, with the box as an obstacle. The piece from the
+  point to the side lies along the first leg, so it adds no bend. The second pass searches from the side too.
 * This first route considers only the two glued shapes. The curve of a curved connector is drawn through that route.
 * For a top-level right-angle connector with DiaCraft's route marker, a second pass can go round other placeable shapes during an edit:
   see [Routes past other shapes](#routes-past-other-shapes).
 
 #### The way an end leaves
 
-An end glued to a connection point leaves the way the point faces: `DirX`, `DirY`, turned with its shape, on the
-nearest axis.
+An ordinary connection point (`Type` 0) faces **into** its shape: the point on the right side of a box has `DirX`
+-1 and `DirY` 0. An end glued to it leaves the opposite way, turned with the shape, on the nearest axis.
 
-* The reference application writes an ordinary point's direction into its shape, and DiaCraft writes it out of it. So the way out is
-  the one of the direction and its opposite that is out of the shape's box by the shorter way. That holds for a point on the box,
-  inside it or outside it, as that application's stored routes leave such points. A point on the box so leaves it at once.
+* The points of a drawing made with DiaCraft 0.3.0 or before face out of their shape. Such a drawing keeps its cells, and its lines go
+  as they did. The box of the shape says which way is out: of the direction and its opposite, the one that leaves the box by
+  the shorter way. That holds for a point on the box, inside it or outside it. A point on the box so leaves it at once.
 * The direction is taken as written where both ways are as long, and where it runs along the side the point stands on.
-* A point at the exact middle of its shape says nothing of the way out with its direction: its end is a free end of rule 1.
+* A point in the exact middle of the box has no way of its own, whatever its direction: its end is a free end of rule 1.
+* Every point DiaCraft makes faces into its shape: of a doubled edge, a text box, an opened `.odg`, `.drawio`, DOT, GraphML or Mermaid file.
+  A saved `.odg` says the way out again, as the format has it.
 * A point that faces no way (both 0) leaves its shape's box outward through the side it stands on. The four points of a UML Class,
   Interface or Enumeration are such points, and so are the points of an ellipse or a diamond.
 * At a corner, it leaves by the side that faces the connector's other end. No route starts or arrives along its own shape's edge.
-* A point inside the box, and a point of a connector, a line or another open path, that faces no way has no way of its own, and its
-  end is a free end of rule 1.
+* A point inside the box that faces no way, within a quarter of the box's width or height of a side, leaves by that side. Within a
+  quarter of two sides, it leaves by the nearer one, and at one distance by the side that faces the connector's other end more. The
+  side points of a Semi-circle and a Semi-ellipse are such points.
+* A symbol drawn as open lines, such as an AC source or a battery, has a box like any other shape. So has a drawn open path of more than
+  one segment. Their points leave by its sides.
+* A point farther inside that faces no way has no way of its own, and its end is a free end of rule 1.
 * An end glued to the whole of a shape that stands on such a point leaves the same way.
+* A point of a connector or another line with two ends has [ways of its own](#an-end-on-a-line). So has a point well inside the box of an
+  open path.
 
-#### Where a Z turns
+#### An end on a line
 
-A Z whose two ends are both glued to connection points that face no way and stand on their shapes' boxes turns near
-one of the two shapes, not half way between them. The points of a UML Class, an ellipse or a diamond are such points.
+An end glued to a point of a connector or a line comes in from the side of the line that gives the shorter route
+with fewer corners. It ends exactly on the point, and the route does not run along the line.
 
-* Its middle leg lies half the page's space between shapes out of one end, along that end's way out: `AvenueSizeY` / 2 for a level
-  leg and `AvenueSizeX` / 2 for an upright one.
-* That is 0.1875 in at the US value of 0.375 in, and 3.75 mm at the metric 7.5 mm. A UML Class drawing that the File view makes holds 1
-  in between shapes, so its lines turn 0.5 in out.
-* The two cells are read as `page.routing` answers them, and one over one inch of paper reads as one inch. The distance to the shapes
-  (`LineToNodeX`, `LineToNodeY`) plays no part.
-* The leg stays near the begin, unless the two shapes' boxes, seen along the middle leg, stand at most 0.25 in apart or overlap by
-  less than 0.25 in. Then it stays near the end.
-* Where half the distance between the two ends is less than the turn distance, the leg is half way.
-* Every other Z is half way too: one with an end on a point that faces a way (a Basic Flowchart Process), one with a free end, and one
-  with an end glued to the whole of a shape.
-* Two differences from the reference application are known and left as they are. It turns a UML Class's line about 0.06 in farther
-  from the shape, and it turns a line between two Process shapes near the upper one.
+* The end may come in by each of the four ways that does not run along the line where the point is. A way runs along the line when it
+  goes less than 1 across for every 4 along it.
+  * On a leg, the end comes in from either side of it.
+  * At a corner, it comes in from the two outer sides, and at an open end of the line from the three that the line leaves free.
+  * On a slanted line it may come in by any way, and on a curve by the direction the curve has there.
+* A point that faces a way keeps that way.
+* **The line keeps no distance to itself.** The box of its frame is no obstacle to an end on it, and rule 7 goes round the shape at the
+  other end only.
+* Rules 1 to 7 make a route for each way, and for each pair of ways where both ends are on lines. The price is the one of rule 6. An
+  end that is free, at the other end, may set out by any way too.
+* A route that runs along the line is taken only where every other does too. A connector from a shape in line with the line turns off
+  before the line starts, and goes beside it.
+* Of two routes at one price, the one that crosses the line less often wins, and then the one on the side of the other end.
+* The [second pass](#routes-past-other-shapes) searches from the same ways.
+* A one-dimensional shape with a closed outline, such as a wall or a block arrow, is gone round as a box is.
+
+#### Where a line turns
+
+A right-angle connector between two ends that face each other turns close behind one of them, and not half way between
+them. A curve is drawn along the same legs. *t* is half the page's space between shapes: `AvenueSizeX` / 2 for an upright middle leg and
+`AvenueSizeY` / 2 for a level one. On a page with a theme it is no less than 0.176 in on paper. What counts as a theme is the page's
+`ColorSchemeIndex`: 1 to 60, or 1001 and more.
+
+* It holds for ends on connection points, on whole shapes and free, for a connector just made and for one routed again. A route in a file
+  stays until something moves.
+* The two cells are read as `page.routing` answers them, and one over one inch of paper reads as one inch. A UML Class drawing that the
+  File view makes holds 1 in between shapes, so its lines turn 0.5 in out.
+* **Which end it is** goes by the routing style and by the way the line runs. The room is the free space between the two boxes across the
+  line, less than 0 where they share a stretch. *w* is the shortest side of the two boxes.
+
+| Style | A level line | An upright line |
+|---|---|---|
+| Right angle (0, 1) and network (9) | The begin | The end where the room is more than -3/16 of *w* and less than `AvenueSizeX` + 0.25 in - 3/16 of *w*, else the begin |
+| Flowchart to the right or left (6, 13) | The begin | The end where the room is more than -3/16 of *w*, else the begin |
+| Flowchart down or up (5, 12) | The begin | The begin |
+| Organization chart (3, 4, 10, 11) | Along its flow the end, beside it the begin | The same |
+| Simple with a direction (17 to 20) | Half way | Half way |
+| Level first (21), upright first (22) | The begin | Between two whole shapes the end, else as a right angle |
+
+* For boxes 1 by 0.75 in that is -0.141 in and, with 0.375 in between shapes, 0.484 in.
+* **A tree's line (7, 8, 14, 15) does not turn.** It is one straight leg from its begin to its end, on connection points, on whole shapes
+  and with one end free. These have corners all the same:
+  * one between two free ends, which runs along its longer way and turns half way;
+  * one from a shape to itself, and one with [a shape in its way](#routes-past-other-shapes);
+  * a curve, which is drawn along a Z that turns half way.
+* **A short line.** *n* is the page's Connector to shape, and at most a third of the space between shapes. On a page with a theme it is no
+  less than 0.117 in on paper, two thirds of the least *t*. A line longer than *t* + *n* turns *t* out. On a shorter one *t* and *n* are
+  halved together until they fit.
+  * A flowchart's line between two connection points whose boxes share no stretch goes round instead, out by *t* and in by *t*.
+  * A flowchart's or an organization chart's line with an end on no point, longer than 4/3 of *t* and between boxes that share no stretch,
+    turns *t* before its end.
+* **The two places on one line, the end ahead:** one straight leg.
+* **The end behind.**
+  * Where one of the two places lies in the other shape's box, its border counted in, the line runs straight back: to *t* before the
+    end's place, across, and in. It is one leg where the two are level.
+  * Else the line goes round the two boxes, *t* off every side that it passes, by the shortest way. Of two ways as long the inner leg
+    stands beside the end's box where the line leaves level, and beside the begin's where it leaves upright.
+  * A connector from a shape to itself goes round the shape.
+* **Round one shape.** A line between two sides that do not face each other may have to go round one of its two shapes. One leg of it then
+  lies between a turn to one side and a turn to the other. The line is as long with that leg beside either shape, *t* off it:
+  * An upright leg stands beside the begin's shape, and a level one beside the end's.
+  * It is another way where the two boxes share more than 3/16 of *w* along that leg. With three turns round one shape the leg is beside
+    the other. With two turns it is beside the shape that the line goes round for right angles and a network, and beside the other for a
+    flowchart and an organization chart. Level first and upright first keep to the line above there.
+  * With two turns or three round each of the two shapes, an upright leg stands beside the begin's shape and a level one beside the end's,
+    however much the boxes share.
+  * In a simple style with a direction the leg stands half way between the two shapes, whatever the turns. Where the boxes leave no room
+    between them there, it stays as the way round has it.
+  * It holds with one end on a whole shape and the other on a connection point too.
+* **The first and the last leg.** A line leaves a connection point the way the point faces, and comes in to one from that way. It runs
+  straight back instead where one end lies in the shape of the other, and to a place in line inside its own shape.
+
+**A free end** stands as a box of no size at its place. So does an end on a point well inside its shape, which has no way out of its own.
+
+| Ends | Right angle and network (0, 1, 9) | A style with a flow (flowchart, organization chart, simple with a direction) |
+|---|---|---|
+| Begin on a point, end free | One bend: straight on to the free place's height or line, then across to it | Four points. Up or down across a level flow, to a place beside the shape: one bend |
+| Begin free, end on a point | One bend: across first, into the line of the point, then straight in | Four points. Level across an upright flow, from a place over or under the height of the shape: one bend |
+| A whole shape and a free end | One bend, out of the middle of a side: upright first where the free place is more than 0.375 in over or under the shape, or less than 0.25 in off both ways, else level first. In line with a side, straight out of its middle, the bend at the free place | Four points, out of the side that faces the free place along the flow, or across it where the free place stands beside the shape |
+| Two free ends | A right angle: a step out of a long level or upright line, else one bend (below). A network: straight where the two are level or upright, else one bend, upright first or level first by the same two lengths | Four points along the flow, straight where the two are level or upright |
+
+* **A right-angle line between two free places** goes by how long it is across the page and up and down. It is long where it is longer than
+  the page's `BlockSize` and `AvenueSize` together, of x for its length across and of y for the other: 0.625 in on a US page with the usual
+  spacing.
+  - Level and long, it steps down, runs along, and comes back up. The step is half of `AvenueSizeY`.
+  - Upright and long, it steps to the right by half of `AvenueSizeX`, runs along, and comes back.
+  - Level or upright and not long, it is straight.
+  - Every other one has one bend: across the page first where it is long across and not up and down, else up or down first.
+  - On a page with a theme a step is no less than 0.176 in on paper. A long line there that is less than 0.117 in off a level or an
+    upright line has its short leg first. On a page without a theme, as a blank drawing has it, the step may be smaller and the long leg
+    comes first.
+  - Where a shape stands in the way of the step or the bend, the other way round is tried: the step up or to the left, and the other bend.
+  - A line from a point well inside a shape to a free place takes no step. It is straight where it is level or upright, and else it has one
+    bend as on a network.
+  - The window shows this line while a connector is drawn, or an end of one is dragged, between two free places. With an end on a shape it
+    shows a straight one. An end that a guide holds is a free one here, for a guide has no box to go round.
+* The four points turn as the first table says, the room and *w* taken from the free place and the one shape. A flowchart's line from a
+  point to a free place turns near the point. Across the flow every such style goes as a flowchart.
+* Less than 0.25 in ahead along the flow, such a line has one bend, at the free place.
+* Level first (21) and upright first (22) say it by their names. A tree's line from a shape to a free place is one straight leg.
+* **The free place behind the point:** out of the point by *t*, and round its shape *t* off its sides, by the shorter way. The free place is
+  reached level. It is reached upright where it stands beside the shape, and by a flowchart's line that leaves level for a place over or
+  under the shape, with room for a last leg of *t*.
+* **A free place in the point's own shape** is reached by the side that the line left. The line goes out of the point by the page's
+  Connector to shape (0.125 in with the page's defaults), along the side to the line of the place, and straight in. Where the place is in
+  line with the point, the middle of the shape too, it is one straight leg.
+* **The centre of the point's own shape, glued,** is reached from below, *t* outside the shape all the way round.
+  - From a point at the left or the right the line goes under the shape.
+  - From a point at the top it goes round the nearer side, the right one where both are as near.
+  - From a point straight under the centre it is one leg.
+* **A shape in the way** of a line with a free end: the leg stands near the end instead, and one bend between two free ends goes the other way
+  round. Where that is shut too, the connector [goes round the shape](#routes-past-other-shapes), and reaches the end of two free ones level.
+* A connector of an `.odg` drawing turns half way, as LibreOffice draws it.
+* Two differences from the reference application are known. It turns a UML Class's line about 0.06 in farther from the shape. And a leg that
+  passes a third shape nearer than *t* makes it turn at the other end, where DiaCraft goes round a shape only when a leg would run through it.
 
 #### What reads a route
 
@@ -325,25 +613,47 @@ their rows, and the label cells with them, after the recalculation of the edit.
 
 ### The label
 
-A straight or right-angle connector DiaCraft made starts with an upright label halfway along its total path length.
-The label of a curved one goes to its middle leg.
+A connector DiaCraft made starts with an upright label, halfway along the line it draws: on a curved one halfway along
+the curve. The label of a file's connector goes there too when the connector is routed again, where it has no place of its own. A
+connector of another program's `.odg` is the exception, below.
 
 * A Text Block drag by hand sets a fraction of that length and a signed offset, positive to the left from source to target.
 * A turn of the label by its handle keeps the directed heading when the connector reroutes.
-* **The label of a curved connector DiaCraft made** is upright, at the middle of the middle leg of the route its curve is drawn
-  through. For an even count of legs, it is on the longer central one. Each reroute puts a
-  label with no handle there again, so a drag or a turn of it by hand lasts until the connector reroutes.
+* An angle written in `TxtAngle`, in the ShapeSheet or with `sheet.set_cell`, is kept in the connector's frame too, and `0` or an emptied
+  cell puts the label upright again.
+* Where neither the connector nor its master holds `TxtAngle`, nobody turned the label, and a route puts it upright. A connector read
+  from a draw.io, Mermaid, DOT, GraphML or BPMN file holds the turn that keeps words upright also when the file gives it no label, so
+  words typed on it stand upright at once.
+* On a curved connector a resize of the label sets the fraction and the offset too. Both are measured along the route the curve is
+  drawn through, and a reroute puts the label there again.
+* A change of the style keeps a moved label at the same share and offset. Swap Ends turns both over. A route past other shapes does
+  not move a label a person put on a curve.
+* A save as `.diacraft`, VSDX or `.odg` and a reopen keep a moved label. A connector read from `.odg` is one DiaCraft made where it
+  holds the rows of the label's place, `User.DiaCraftTextFraction` and `User.DiaCraftTextLeft`.
 * When alignment for a while flattens a hand-edited three-leg bend, the drawing keeps the middle leg's position along the aligned
   segment. Separating the ends restores the bend, also after a save as `.diacraft` and a reopen while aligned.
 * `TxtPinX` and `TxtPinY` locate the pin in the connector frame. Imported anchors keep their format's own placement.
+* The label stays centred on the pin when its words change. Where its width follows the words (a formula in `TxtWidth`), a route
+  writes `TxtLocPinX` as `TxtWidth*0.5` and not as a number.
+* **The block of a connector DiaCraft makes is as wide and as high as its words**: `TxtWidth` is `TEXTWIDTH(TheText)` and `TxtHeight`
+  is `TEXTHEIGHT(TheText,TxtWidth)`, whichever way it is made and whichever file it is read from. So a label has the lines that were
+  typed and no others, and no word is broken. A label wider than the way between two shapes runs over them.
+  * The side of a paragraph works inside that block: lines stand level with each other at the left or the right, and a label of one
+    line stands in the middle whatever its side is.
+  * A label at the top hangs under its line and one at the bottom stands on it. `TxtLocPinY` is `TxtHeight*1`, `TxtHeight*0.5` or
+    `TxtHeight*0` for the top, the middle and the bottom, and a change of `VerticalAlign` writes it. A turning centre that says anything
+    else stays.
+  * **A connector whose block is as wide as the connector is long** (`Width*1` by `Height*1`, as in a drawing of an earlier version)
+    keeps its cells and wraps there. No open, no route and no change of its words writes others.
 * **A draw.io file's label always holds an imported anchor**, half along the route and on the line where the file says nothing else.
-  So a later route keeps it where the file had it, and does not move it to the middle leg.
+  So a later route keeps it where the file had it along the route.
 * A Text Block drag of such a label writes the anchor again, at the share of the route, the distance to the left and the offset it was
   dragged to.
+* `TxtPinX` or `TxtPinY` written as a number, in the ShapeSheet or with `sheet.set_cell`, moves the label as a drag to that place
+  does. The share, the distance to the left and, for an imported anchor, the offset are recorded, and later routes keep them.
 * A connector that holds an imported anchor, the four `User.DiaCraftLabel*` rows, keeps the angle its text has, a formula or a nonzero
   value, when it is routed again. So a label a draw.io file laid along its line keeps following the line by its
   formula, and a turn a person gives it afterwards stays.
-* A connector of a file with no anchor uses the middle leg, or the longer central leg for an even count.
 * **A pin that a formula drives keeps the formula.** The number goes to the cell a `SETATREF` names, or to the control cell a plain
   reference reads. A connector master drives its pin from the `TextPosition` control, so the yellow handle goes with the text.
 * Only a pin with no formula, or with the formula it is created with (`Width*0.5`, `Height*0.5`), is written over. Any other formula,
@@ -355,50 +665,137 @@ The label of a curved one goes to its middle leg.
   its offset to the left of the way. Both are measured on the route as the command found it. One on an automatic place goes to the
   place the route gives.
 * **The label has a text background that hides the line under it**: `TextBkgnd` `#FFFFFF`, painted as a rectangle hugging the text.
-  A background the connector already has is left.
+  It is given once, to a connector with no `TextBkgnd` of its own: a cell a person or a file gave it stays, 0 (no background) too, and so
+  does a background it inherits.
 * It is written for a connector DiaCraft made whenever it is routed. For a connector of a file, it is written only when
   routes it again and it has text. The text cells of any other connector of a file are not touched.
+* A connector with no label that comes from a `.drawio` or a `.bpmn` file gets the background when the file is opened, so that words
+  typed on it later cover the line. A `.drawio` connector gets the color its style says (`labelBackgroundColor`), and none where that
+  says `none`. A save as `.drawio` writes no color for a connector without words.
 * A cell that already holds the value is not written, and a guarded cell stays.
+
+**The words of a connector of an `.odg`** stand where LibreOffice puts them: by the box round the line. That is the smallest
+upright box that holds the whole drawn line, a curve with its bulge. Across, they are in the middle of the box. Words at the top of
+their block stand under the box's upper edge by the padding above, and words at the bottom over its lower edge by the padding below.
+Words in the middle stand in the middle of what the two paddings leave. For a straight line, and for a line of three pieces that
+turns half way, the middle of the box is also the place half way along.
+
+* It is so for a connector of another program: one whose own style in the file holds no data of DiaCraft. Alignment and margins of
+  the words work from there.
+* A move of an end, or of a shape that the line is glued to, keeps the words by the box of the line as it is then. So does a save
+  and a reopen.
+* A label that a person moved stays where it was put.
+* It gets no white background where blank space pads its words, because that would cover what stands behind the blanks. Blank space
+  pads them where the first or the last line is empty, and where a line begins or ends with a tab or four blanks or more. A background that the file or a person gave stays.
+* Every connector that DiaCraft writes holds data of DiaCraft. So a connector of DiaCraft's own that went through an `.odg` keeps its
+  words half way along the line.
+* In the model, the `User.DiaCraftRoute` row holds `2` for the box and `1` for the other rule.
+
+**An `.odg` save carries the place of the words.** LibreOffice reads no pin of a connector's words. It puts them in the middle of
+the box and moves them by the margins of the text: half the difference of the two margins of a direction. A difference longer than
+the box's side moves them by half the side plus a quarter of the rest.
+
+* The save writes `fo:padding-left`, `-right`, `-top` and `-bottom` that put the words where the window shows them. It does this for
+  a connector it adds, and for one whose line or words changed.
+* It does this for lines with corners and curves, for a block that is turned or level, and for words on one side of the line.
+* Words at the top or bottom that a person moved along the height change the padding of that side. A padding cannot go below zero,
+  so for a move past the edge the file keeps the padding, and only DiaCraft's data holds the move.
+* The margins of the drawing stay as they are: DiaCraft's data holds them, and an open gives them back. A second save writes the same
+  bytes.
+* A side of a paragraph that another program set for the whole text area stays, and the save does not move the words that way.
+* A save with no edit leaves the bytes of the file.
+
+Our rule. In a VSDX file the label of a connector DiaCraft made has a block that other programs keep whole.
+A program that lays the connector out again gives it a level frame, as wide as the way across and as high as the way up. A block as
+wide and as high as the connector is then 0.25 inch wide or has a height below zero, and a turn held as a number tilts the words.
+
+* **It is the file's and not the drawing's.** The save puts the block in and an open takes it out again, so the picture, the route
+  and every other format go by the cells of the drawing.
+
+| Cell | In the drawing | In the file |
+|---|---|---|
+| `TxtWidth` | as wide as the connector is long | `MIN(TEXTWIDTH(TheText),3.2 in)`, with the width the label wraps at and no less than its longest word needs. A connector with no words has `TEXTWIDTH(TheText)` |
+| `TxtHeight` | as high as the connector, or 0 | `TEXTHEIGHT(TheText,TxtWidth)` |
+| `TxtAngle` | a number, in a frame that turns with the line | `IF(FlipX=FlipY,1,-1)*(0 deg-Angle)`, and for a turned label its angle on the page in place of `0 deg` |
+
+* A block that goes by the words in the drawing too, as that of every connector DiaCraft makes, has the same sizes in the file, and
+  only the turn is another.
+* The pins stay as they are.
+* In a block as large as the connector, a label with paragraphs at the left or the right keeps its width as a number, and one at the
+  top or the bottom its height. So the words stay where they are.
+* A size that a person or a file gave the block, and a turn that is a formula, stay as they are.
+* An instance that takes its block from its master has cells of its own in the file. The master in the file stays as it is.
+* What the drawing held stands in the `User` rows `DiaCraftWasTxtWidth`, `DiaCraftWasTxtHeight` and `DiaCraftWasTxtAngle`. The open
+  takes them away.
+* **A connector that comes back in another program's frame keeps the block of the file**, for a block as wide as the connector would
+  break there. So does a cell that somebody changed in the other program.
+* A file written for the first time and a Save As have the block on every page. A save into a file gives it to the pages that an
+  edit changed, and a page nobody touched keeps its bytes. A connector that is in the file as it is in the drawing keeps the block
+  it has there.
 
 ## Glue
 
-How an end of a connector is glued: to a connection point, to the whole of a shape, or to a place on a connector or a line.
+How an end of a connector is glued: to a connection point, to the whole of a shape, or to a place on a shape's edge, a connector or a
+line.
+A connector glued to two shapes is a member of each container that holds both.
 
-### Which point an end takes
+### What an end is glued to
 
-With no `point`, an end takes the pair of connection points, one on each shape, with the least distance between them.
-With one end free, it takes the point nearest that end.
+**An end that names a shape and no `point` is glued to the whole of the shape**, whether the shape has connection points or
+not. An end that names a `point` is glued to that point.
 
-* Two ends on one shape do not take the same point while there is a choice.
-* A shape with no connection point is one place, the whole of it.
+* It holds for `connector.add`, `connector.reconnect` and `connector.autoconnect`, so for the window, a program and MCP alike.
+* An end on a point stays on it. An end on the whole of a shape takes the side that faces the other end, and takes another when the
+  shapes move.
+* A connector or a line has no whole to glue to. With no `point`, an end takes the nearest of the connection points it has, or a
+  place on its path when it has none.
+* DiaCraft names the points itself for the lines of an org chart and of a brainstorming topic, so they
+  stand at points that face each other.
+* **In the window**, a connector end dragged (the Connector tool, an AutoConnect arrow or an end handle) shows what a release
+  would glue. Over a shape, away from its points, a green outline goes round the whole shape. Within 10 screen points of a
+  connection point, that point is marked. With Shape vertices, Shape handles or Shape geometry ticked, a corner, a middle handle or a
+  place on the edge is marked too ([Glue to the edge of a shape](#glue-to-the-edge-of-a-shape)). The release glues what is shown.
 
-**A point already held.** A point that is the nearest, and that another connector already holds, is given up
-for an end whose `point` was not named.
+**A shape glued to at its points only.** `GlueType` 8 on a shape keeps an end that a person drags off the whole of
+it.
 
-* It is given up for the free point on the same side of the shape that is nearest the other end, when there is one. The same side is
-  the same way out, snapped to an axis.
-* Two connectors between the same shapes then leave by different points and do not share a leg.
-* With none free on that side, the nearest stays and the legs are shared. A point that is named is the point.
-* A connector being moved does not count its own place as taken.
-* It governs `connector.add` and `connector.reconnect`, and nothing a file holds.
+* **Who holds it.** Containers do: a BPMN pool or expanded sub-process, a lane, the frame of a cross-functional
+  flowchart, a package, and a container that Insert › Container makes. So do a milestone, an interval, a fish frame, an icon of a
+  set and the parts of a house of quality.
+* **By hand.** In the window, an end let go on such a shape away from its points stays where it is let go, with no glue and no
+  message. Where a box under Glue to is ticked for it, the edge, a corner or a middle handle takes the end.
+* **A command does not ask for it.** An end of `connector.add` or `connector.reconnect` with no `point` is glued to the whole of the
+  shape. AutoConnect joins the shape too, by a command and by a click on the arrow of a neighbour.
+* **No arrows of its own.** The pointer resting on such a shape shows no AutoConnect arrows
+  ([the arrows](#autoconnect-in-the-window)).
+* Such a shape dropped on a connector does not split it, and `notes` says why.
+* **A row of a UML class stands for its class.** A Member and a Separator (`User.msvShapeCategories`) hold `GlueType` 8 and have no
+  connection point. An end let go on one is glued to the whole of the class that holds it, and the answer names the class.
+  * This holds for a drag in the window and for the shape numbers of `connector.add`, `connector.reconnect`, `connector.autoconnect`
+    and `connector.neighbour`. The class is the neighbour of a click on an arrow, never a row of it.
+  * The arrows round a row belong to its class: the connector begins at the class, and the shape an arrow makes stands beside it.
+  * A row on no class takes the end itself. Glue that a drawing holds on a row stays there.
+
+**A shape that takes no glue.** No connector joins a Raised Bed. `connector.add` and `connector.reconnect` refuse it in words,
+with or without a `point`. A place over the bed is a free place, and a plant that stands on the bed takes glue. A bed may hold a
+connection point of its own: an end let go there with `snap` is not pulled to it and stays free. The window shows no outline and no
+mark on a bed. A connector of an older drawing that is glued to a bed stays glued and follows it.
 
 ### The whole of a shape
 
-**A shape with no connection point is glued to as a whole.** A target `{id}` with no `point` on a shape that has no
-connection point gives the end `ToPart` 3 and `ToCell` `PinX`, the glue a file's dynamic (whole-shape) end has.
+**What glue to the whole of a shape is.** A target `{id}` with no `point` gives the end `ToPart` 3 and
+`ToCell` `PinX`, the glue a file's dynamic (whole-shape) end has.
 
-* A shape has no connection point when it has none of its own and none from its master, a `Connection` section with no rows, or no
-  size. A group made here has none.
-* With no point to glue to, the end's two cells hold the `_WALKGLUE` formulas with its place as their result, and its trigger cell
-  names the shape. Why.
+* The end's two cells hold the `_WALKGLUE` formulas with its place as their result, and its trigger cell names the shape.
+  Why.
 * The engine places the end as it places the end of a connector a file holds.
 * **The end is put by the rule that puts every whole-shape end, once when the connector is made and again each time either shape
   changes.** So the connector made and the connector moved agree.
 * A connector DiaCraft makes carries `User.DiaCraftRoute`, which is also what keys on. Is for connectors of
   `.odg` drawings only.
-* For a right-angle connector between two boxes on a slant or side by side, the end is at the middle of the side of the shape's box
-  that picks.
-* Otherwise it is at the point of the outline the shape draws nearest the other end.
+* Between two boxes that do not overlap, the end is on the side that the connector's routing style takes.
+* Otherwise it is at the connection point nearest the other end, or, on a shape with none, at the point of the outline the shape draws
+  nearest it.
 * The way the route leaves is the normal of the side of the box the end is nearest.
 * **Known limit:** the reference application's rule for such an end is not measured. Its end may stay where DiaCraft's slides along a
   side.
@@ -418,8 +815,8 @@ connection point gives the end `ToPart` 3 and `ToCell` `PinX`, the glue a file's
   leaves.
 * It is one undo step with the connector. A `.diacraft` file, a VSDX file and an `.odg` file keep the glue. A VSDX save holds the end
   as a `Connect` row with the `_WALKGLUE` end cells and the trigger.
-* **The Connector tool, the drag of an end and AutoConnect take such a shape.** The arrows show on it, and a click joins its nearest
-  neighbour: a group is one, and so is a plain box of a file. An arrow's copy of a group is glued to as a whole too.
+* **The Connector tool, the drag of an end and AutoConnect glue to the whole of a shape with no point too**: a group, or a plain box of
+  a file. The arrows show on a plain box, and a click joins its nearest neighbour.
 * **A connector from a shape to itself goes round a corner of it.** An end glued to the whole of the shape goes to the middle of a
   side: the right side for the begin and the top for the end, or the next side where the other end already is.
 * At the place nearest the other end, both would be on one point, and the connector would have no length.
@@ -476,7 +873,7 @@ formula.
 ### Where an end on a whole shape goes
 
 An end glued to the whole of a shape is put by the engine. That covers `ToPart` 3, or a connection point whose
-cells the calculator cannot work out, and the glue of a shape with no connection point that `connector.add` makes.
+cells the calculator cannot work out, and the glue to the whole of a shape that `connector.add` makes.
 
 * It is put when a command changes its shape, the connector's other shape, or the glue of the connector's other end. It goes to the
   connection point of the shape nearest the connector's other end. A connector carried whole with its shapes
@@ -486,8 +883,8 @@ cells the calculator cannot work out, and the glue of a shape with no connection
   not at a corner of its box.
 * When both ends are glued to the whole of a shape, the pair of places, one on each, with the least distance between them is taken.
   The outline point is the one nearest the middle of the other shape's box.
-* A right-angle connector between two boxes on a slant or side by side takes [the one-bend and straight rules](#on-a-slant-or-side-by-side)
-  instead.
+* **A connector between two boxes that do not overlap goes by its routing style instead**:
+  the style names the side of each box, whatever is nearest.
 * **A file's centre-to-centre straight line** has its whole ends where a line leaves the outline,
   as files hold them. That is the line between the centres of the two shapes, or the one from a shape's centre to the other end.
 * The way the route leaves it is the connection point's, or the outward normal of the side of the box it is on. At a corner, it is the
@@ -526,31 +923,175 @@ shape: one the `.odg` reader read, or any connector of a drawing that came from 
 * Where the reference application's dynamic glue and LibreOffice differ, the `.odg` follows LibreOffice's, for LibreOffice draws the
   file.
 * Stays the rule for every other connector, DiaCraft's own included, which carry the same `User.DiaCraftRoute`.
-* It is also the rule where the two rules here do not hold: a whole end of a connector from a point or a free place, one between two
+* It is also the rule where the two rules here do not hold: a whole end of a connector from a point, one between two
   boxes that overlap, and the ends a split makes.
 * A connector of an `.odg` drawing that was saved as another file and opened again is not one of these. Nor is a connector of a
   VSDX drawing saved as an `.odg`: it has no `User.DiaCraftRoute`, and its ends go where they went before the save.
 
+### The sides by routing style
+
+**A connector glued to the whole of two boxes leaves and enters them by the sides its routing style takes, and runs
+between them as that style does.** The style is the connector's own `ShapeRouteStyle`, or the page's `RouteStyle` where that is 0. A
+number that is none of the codes is a right angle.
+
+* It holds when both ends are glued to the whole of two different shapes, whose boxes stand square to the page and do not overlap.
+* The styles with a direction go by its axis, down the page or across it. Up is as down, and left as right.
+* **An end slides across the flow**. It holds for a flowchart or an organization chart style, between a shape with
+  connection points and one with none that share a stretch of the flow. The end on the shape with none goes to the height of the point
+  that the other end is on, as long as that point lies over the shape. The line is one straight leg.
+* "Along" is along that axis. "Beside" is for boxes that are not apart along it, so they stand beside each other.
+* *a* is the page's space between shapes, `AvenueSizeX` for an upright middle leg and `AvenueSizeY` for a level one. It is 0.375 in
+  where a page states none.
+* The least leg at a corner is Connector to shape, at most a third of the space between shapes. Twice that is 0.25 in on a US page with the
+  usual spacing.
+
+| Style | Boxes apart along the flow | Boxes beside each other |
+|---|---|---|
+| Flowchart (5, 6, 12, 13) | From the middle of the side that faces the other box to the middle of the side facing back. A Z turns *a*/2 out of the begin. Apart across the flow too, or sharing less there than the limit, and apart along it by twice the least leg at a corner or less: one bend. It goes out along the flow, and into the near side of the other box | Neither shape has a connection point: one straight leg through the middle of the stretch they share. Else from middle to middle of the two facing sides, a Z turning *a*/2 out of the begin. Sharing less than [the limit](#on-a-slant-or-side-by-side), with points or without: one bend, out along the flow, and into the near side of the other box |
+| Organization chart (3, 4, 10, 11) | The same sides, a Z turning *a*/2 out of the end. Five legs where a flowchart's line has one bend | As a flowchart, with five legs in place of its one bend |
+| Tree (7, 8, 14, 15) | One slanted leg between the middles of the same sides | One slanted leg between the middles of the two facing sides |
+| Simple with a direction (17 to 20) | The same sides, a Z turning half way | A Z between the middles of the two facing sides, turning half way. Five legs where the boxes share less than the limit, or nothing |
+
+* **Five legs.** The line leaves along the flow, by the side that faces the other box that way, and enters that box by the opposite side.
+  Its middle leg runs back between the two boxes, which stand beside each other.
+  * It goes *a*/2 out of the begin, and comes in by a leg as long. The leg between the boxes stands *a*/2 off the box of the begin.
+  * Where the room between the boxes is less than twice that, both lengths are halved together until it is not.
+  * With a simple style the leg between the boxes stands half way, and nothing is halved.
+  * Boxes that share a little of the other axis have no room between them. Their line is a Z.
+* **Simple, level first (21) and upright first (22)** have no such axis.
+  * Boxes apart on both axes, and boxes that share less than the limit, are joined by one bend. 21 leaves by the left or right side, and
+    22 by the top or bottom one.
+  * Boxes that share more are joined between the middles of the two facing sides. A Z turns *a*/2 out of the end where one box is
+    above the other, and *a*/2 out of the begin where they stand side by side.
+* **Right angle (0 and 1) and network (9)** go by where the boxes stand ([On a slant or side by side](#on-a-slant-or-side-by-side)).
+* **Straight (2)** runs from the corner of each box to the nearest corner of the other. Boxes that share a stretch are joined through
+  its middle where neither shape has a connection point, and else from middle to middle of the two facing sides, on a slant.
+* **Centre to centre (16)**, which the Connectors menu's Straight writes, runs along the line between the two centres, from outline to
+  outline.
+* **A curve takes the sides of its style**, as a right-angle connector does, and is drawn along the same legs. A tree's is drawn along a Z
+  that turns half way, and not along the slanted leg.
+* Middles that line up are joined by one straight leg.
+* A shape that stands whole beside a larger one shares all it has with it, however small it is. So a line to a small mark beside a large
+  box goes straight to it.
+* Where the boxes are near each other, a Z that turns near an end turns nearer to it ([a short line](#where-a-line-turns)). Where they are
+  nearer still, no line goes between them ([Shapes very near each other](#shapes-very-near-each-other)).
+* The 0.25 in and *a* are lengths on paper, so a drawing scale changes nothing.
+* **The place on the side.** An end is on a connection point of the side ([the point of a side](#the-point-of-a-side)).
+  * A shape with no point has it on the outline it draws, where the way from the middle of its box to the middle of the side leaves it.
+    So it is on the slope of a triangle. The corner of a straight line and the way between two centres are taken to the outline alike.
+  * A shape with points, but none on that side, offers those not on the opposite one. For a connector a file holds that the VSDX
+    application routes, says.
+* **A shape in the way** is gone round, and an end may move to another side of its shape for it
+  ([Routes past other shapes](#routes-past-other-shapes)). A tree's slanted leg becomes a right-angle route there.
+* **Only what is placed anew takes the sides.** That is a connector made, one whose shape moved, one given another style (its own or
+  the page's), one reset, and those a layout routes. Opening a drawing moves no end and no line.
+* **These go by their own rules under every style**, and the style shows only in whether they are straight, as a tree's are too, curved or
+  of right angles:
+  * a connector with an end glued to a connection point. One with a free end takes the side that
+    [the rule of free ends](#where-a-line-turns) names;
+  * one of a box turned by other than a quarter turn, and one of boxes that overlap or touch at a corner;
+  * one glued twice to one shape;
+  * one of an `.odg` drawing.
+* **A line nobody routes takes the page's style, not its own.** That is a line with no `User.DiaCraftRoute` whose `ObjType`
+  does not say routable.
+  * It is a wave, a zigzag, a curve or another figure drawn along a line, a drawn line, or a line a file holds as
+    no connector.
+  * Its `ShapeRouteStyle`, such as the 16 that keeps a reroute off a figure, says nothing about where its
+    ends go. So on a right-angle page a wavy connector ends where the Connector tool's connector does.
+  * A dimension measures between the places it is glued to. One drawn with right angles goes by where the shapes stand, and any other
+    keeps the places nearest each other.
+
+### The point of a side
+
+**An end glued to a whole shape stands on the connection point of its side that makes the line shortest.** The rules
+of the sides come first, as if every point stood at the middle of a side. It holds for right-angle and curved connectors.
+
+* **The points of a side** are those that a connector leaves by that side. A point that faces a way is on the side it faces out of. A point
+  that faces no way is on the side whose line it stands on, or on the nearest one.
+  * A point that faces along the side it stands on is on that side.
+  * A point beside the box whose way runs past the box is on the nearer one of the two sides across that way.
+* A point by a corner that faces no way is on the left or the right side, and not on the top or the bottom one. By a corner is within an
+  eighth of the width and of the height from it. So the four corner points of a Rounded Rectangle count for its sides.
+* **Of the points of the two sides** the pair with the shortest way along the legs is taken, across plus up and down. With one free end
+  the point nearest it along the legs is taken.
+* **Of pairs as short** it is the one with the least way across the page, and then the one nearest the middles of the two sides, the two
+  distances added together. Of pairs as near it is the one with the lowest row at the begin, and then at the end. So two BPMN tasks at one height, with three points on each side, are joined
+  from middle to middle.
+  * A difference: where the task at the end stands 0.1 in higher than the one at the begin, the VSDX application still joins the two
+    middles, and DiaCraft takes the shorter way from the upper point of the begin's side.
+* **A shape can say that its points do not count**. Where its `ShapeFixedCode` holds the flag 32, it is taken as a shape
+  with no connection point, so an end slides along its sides. The BPMN activities of drawings that the VSDX application made hold it.
+  * The cell counts as the shape has it, from itself, its master or its styles. A 0 in the shape's own cell brings the points back.
+  * An end glued to one of the points stays on that point.
+  * Opening a drawing that holds the flag moves no line. It counts when the line is routed again. Typed in the ShapeSheet it counts at
+    once, as any change to a shape places the ends of its lines anew.
+* **A shape can say that a line takes its points alone**, by the flag 64. An end that goes to another side for a shape in the way then
+  goes to a point of that side, and to no side without one. Of the two flags 32 goes before 64.
+* **A point well inside its shape that faces no way is no place for an end**: a quarter of the box or more from every side. A shape with
+  no other point is taken as one with no points, so a line ends on its outline and not in the middle of its picture.
+  * A point inside that faces a way is a place beside points on the outline, where none of those stands in front of it.
+* **A line runs into a joint**. The points of a weld or of a pipe joint all stand in its middle and face ways. Where two of
+  them face opposite ways along the line, the end stands on them. So does an end whose place on the outline is well inside the box too.
+  * A line up or down to a joint whose points face left and right ends on the outline.
+  * Two such shapes that share a stretch are joined by one leg through its middle.
+  * Beside a shape that has points it is [as any shape with no point](#on-a-slant-or-side-by-side).
+
 ### On a slant or side by side
 
-**A right-angle connector glued to the whole of two boxes takes one bend on a slant, and one straight
-leg side by side.** Both rules hold when both ends of a right-angle connector are glued to the whole of two shapes whose boxes stand
-square to the page. A straight, curved or centre-to-centre connector takes neither.
+**A right-angle or network connector glued to the whole of two boxes takes one bend on a slant. Side
+by side, it joins the two sides that face each other, and it turns once where the boxes share too little.**
+Both rules hold when both ends are glued to the whole of two shapes whose boxes stand square to the page. A curve of these styles takes
+the same places.
 
 * **On a slant**: the boxes are apart on both axes, or apart on one and touching on the other.
-  * The begin leaves its box from the middle of the top or bottom side that faces the other box, where the boxes are more than 0.375
-    in apart up and down.
-  * Where they are 0.375 in or less apart up and down, or touch, it leaves from the left or right side that faces the other box,
-    however near they are across.
+  * The begin leaves its box from the middle of the left or right side that faces the other box where two things hold. The boxes are apart
+    across the page by a certain length or more, and up and down by less than that.
+  * That length is `BlockSize` and `AvenueSize` of the page together, less a tenth of the shorter sides of the two shapes added together. It is
+    0.475 in between two shapes of 1 by 0.75 in on a US page with the usual spacing. Across the page the cells are `BlockSizeX` and
+    `AvenueSizeX`, and up and down `BlockSizeY` and `AvenueSizeY`.
+  * Everywhere else it leaves from the top or bottom side that faces the other box.
   * The end is at the middle of the side of its box that meets the begin's leg in one bend.
-  * 0.375 in is the page's default `AvenueSize`. Whether the edge follows that cell is not read.
-  * On a shape that has connection points, the place is the point that stands at that middle: a drawn rectangle's four points, the
-    Basic Rectangle's. A shape whose points stand elsewhere keeps. On a shape that has none, it is on its box.
-* **Side by side**: the boxes share a stretch of one axis and are apart on the other.
-  * The ends are on the sides that face each other, at the middle of the shared stretch, on the box whatever connection points the
-    shape has. So the route is one straight leg.
-  * Boxes in line share a whole side, and their ends are those middles.
-  * A shape that fills its box only in places has its end moved along the leg onto the outline it draws.
+  * On a shape that has connection points, the place is [a point of that side](#the-point-of-a-side): a text box's four points, the
+    Basic Rectangle's. A shape with no point on that side keeps. On a shape that has none, it is on its box.
+* **Side by side**: the boxes share a stretch of one axis and are apart on the other, one above the other or one beside
+  the other. A shape with the flag 32 of `ShapeFixedCode` counts as one with no connection point
+  ([the point of a side](#the-point-of-a-side)).
+  * **Neither shape has a connection point**, as two boxes drawn with the Rectangle tool: one straight leg through the middle of the
+    shared stretch, between the sides that face each other. A shape that fills its box only in places has its end moved along the leg
+    onto the outline it draws.
+  * **Both have points:** from the one of the two facing sides to the other. That is one straight leg where the middles line up, and a Z
+    where they do not. Its middle leg stands where [the rule for where a line turns](#where-a-line-turns) puts it.
+  * **One has points and the other none**. The end on the shape with points is on one of them, and the other end slides
+    to its height: one straight leg, as long as the point lies over the other box.
+  * An end is on [a point of its side](#the-point-of-a-side). A shape with points but none there leaves both ends to the facing
+    points. For a connector a file holds that the VSDX application routes, it leaves them.
+* **Where a line side by side turns once**. The limit is a tenth of the shorter sides of the two shapes
+  added together. The shorter side of a shape is the shorter one of its width and its height, whichever way the line runs. So two shapes
+  of 1 by 0.75 in have to share 0.15 in for a line that does not turn. A small shape that stands whole beside a large one shares enough.
+  * **Neither has a point:** it turns below the limit, by the sides that boxes on a slant take (above). By the side that faces the other
+    box the begin leaves in the middle of the part that this one does not cover. By another side it leaves in the middle of it. The end is
+    in the middle of its side.
+  * **Both have points:** it turns below the limit too, and before that where the leg at the corner is as long as Connector to shape, at
+    most a third of the space between shapes. On a page with a theme that leg is 0.117 in or longer, on paper. The line joins these sides,
+    by where the shape at the end stands from the one at the begin:
+
+    | Right and up | Right and down | Left and up | Left and down |
+    |---|---|---|---|
+    | right to bottom | right to top | top to right | left to top |
+
+    Where the boxes share less than the limit the bend is the one of boxes on a slant (above). The other way with one bend is
+    taken where this one has no such leg and the other has, for shapes of unlike sizes. The leg is measured between the middles of
+    the two sides, wherever on them the points stand. So a point by a corner turns no line between shapes that are level. Where the boxes
+    share the limit or more, the leg has to be as long between the two points too.
+  * **Where the leg at the corner would be shorter than that,** the line steps back. It goes round the edge of the other box, half the
+    space between shapes off it, and comes in by a leg of that length.
+  * **One has points and the other none:** it turns where the point is past the edge of the other box, by the sides that two shapes with
+    points take. The end on the shape with none is in the middle of the part of its side that the other box does not cover.
+    A point may stand past the edge by less than the least leg at a corner. Then the line goes across the page first if that leg is long
+    enough, and else up or down first. Beside a small shape that stands whole beside a large one it does not turn there: the line joins
+    the two sides that face each other.
+  * Where one box lies whole within the stretch of the other, a line between shapes with no point stays straight.
+  * The table of [the routing styles](#the-sides-by-routing-style) says what a line of another style does.
 * **On the outline**. Each end of the side-by-side leg goes along it, from its box side, to the first place where
   the leg's line meets the outline the shape draws.
   * The outline is the shape's `Geometry` paths, as selection and glue to a line read them. So a leg to a diamond, a circle or a
@@ -564,17 +1105,15 @@ square to the page. A straight, curved or centre-to-centre connector takes neith
     when both ends are near.
   * Otherwise the leg takes, of the lines through the corners of the outlines inside the stretch (at most 32), the one whose deeper end
     is least deep, when both its ends are near.
-  * With none, a connector DiaCraft draws goes to the facing points, and a connector a file holds takes the rules of
-    boxes that overlap.
-  * A Process 1 in high beside a Decision raised 0.2 in meets the diamond 0.2 in inside its box. Raised 0.9 in, the stretch is the
-    Decision's bottom corner, and the connector joins the Process's right point to the Decision's left corner with a jog.
+  * With none, a connector DiaCraft draws, or a line nobody routes, goes to the facing points, and a connector a file
+    holds that the VSDX application routes takes the rules of boxes that overlap.
+  * A drawn box 1 in high beside a diamond with no point, raised 0.2 in, meets the diamond 0.2 in inside its box.
   * The end leaves along the leg, toward the other end, so the route stays one straight leg.
-* **Facing points**. Where no line of the shared stretch meets both outlines near their sides, each end of a connector
-  DiaCraft draws goes to a connection point on the side of its box that faces the other shape.
+* **Facing points**. They hold for a connector DiaCraft draws and for a line nobody routes, in two cases. A shape has points but none on the
+  side names. Or no line of the shared stretch meets both outlines near their sides. Each end then goes to a
+  connection point on the side of its box that faces the other shape, or past that side.
   * Of all such pairs, the two nearest each other are taken, the first of equals. The route then goes round the shapes from those
     points, and no end leaves by the side that faces away.
-  * Print beside the inclusive gateway of a BPMN drawing leaves Print's right side at its lowest point and meets the gateway's left
-    corner.
   * A shape with points but none on its facing side offers those not on the side that faces away. A shape with no point offers the
     place of its facing side nearest the middle of the other box.
   * A shape whose points all stand on the side that faces away leaves the ends to the rules of boxes that overlap.
@@ -582,6 +1121,31 @@ square to the page. A straight, curved or centre-to-centre connector takes neith
 * Boxes that overlap, or touch at a corner, keep.
 * A connector of an `.odg` file, and every connector of a drawing that came from one, keeps where it carries
   `User.DiaCraftRoute`, for LibreOffice places those ends whenever it opens the file.
+
+### Shapes very near each other
+
+**A right-angle line goes through the gap between two whole shapes where it has room there. Else it has one bend where one
+fits, and goes round both shapes where none does.** It holds for every style whose lines have corners, and for a curve of these styles.
+*t* and *n* are those of [where a line turns](#where-a-line-turns).
+
+* **Room on a page with a theme:** the last leg is as long as *n*, or longer. That is all of a straight leg, and what a Z has left past its
+  middle leg.
+* **Room on any other page:** *t* and *n* fit once they are halved twice, or sooner. A flowchart's and an organization chart's line halves them
+  as often as it takes, and so does any line between boxes on a slant.
+* **One bend fits** where both its legs are as long as *n*. Of two that fit it is the shorter one, and of two as long the one that goes
+  across the flow first. A right angle and a network turn as [side by side](#on-a-slant-or-side-by-side) says.
+  * Boxes on a slant take the bend that goes across the flow first where none fits.
+  * A simple style that flows across the page (18, 20) turns half way between the top and the bottom of boxes on a slant instead. It does so
+    where they are apart up and down by `BlockSizeY` and `AvenueSizeY` together or more.
+* **Round both shapes** the line leaves the one and enters the other by the same side: the top or the bottom of shapes beside each other, and
+  the right or the left side of shapes over each other.
+  * The far leg stands *t* off the shape that sticks out more. With a simple style (17 to 22) it stands *t* off the shape of the end, as
+    long as that leaves a first leg of Connector to shape, at most a third of the space between shapes.
+  * A right angle (0, 1) and an organization chart take the side where the first leg is shorter. Every other style takes the side where the
+    first and the last leg together are shorter.
+  * Where the two sides are alike it is the top, or the right side.
+* **Shapes that touch along a side** have no gap, and their line has one bend or goes round. Two that touch at a corner keep.
+* A line nobody routes, a dimension's or a figure's, keeps the sides that face each other however near the shapes are.
 
 ### The outline of a shape with no point
 
@@ -599,6 +1163,94 @@ The outline of a shape with no connection point, is the outline it draws. That i
 * The way the route leaves the place is the outward normal of the side of the box it is nearest. A connection point stands on the box
   of its shape.
 
+### Glue to the edge of a shape
+
+**An end glues to the edge of a shape at the place where it is let go.** `connector.add`, `connector.reconnect` and
+`shape.draw` take the end as `{id, x, y}`, in paper inches on the page.
+
+* The end goes to **the place of the shape's outline nearest** (`x`, `y`): the paths that its own `Geometry` sections draw, with curves
+  as they are. A section with `NoShow` or `NoSnap` 1 gives no edge.
+* A place within 1E-6 inch of a connection point of the shape is glued to that point. Elsewhere the glue adds one:
+  * `X` and `Y` are shares of the box, such as `Width*0.25` and `Height*1`. So the end keeps its place through a resize, a turn and a
+    flip. On a box of no width or height they are plain lengths.
+  * `DirX` and `DirY` are plain numbers that point **into the shape**, straight across its edge, so a route leaves the edge
+    [straight out](#the-way-an-end-leaves). An open line inside a shape has no inside, and its point faces no way.
+  * No `Type` cell is written.
+* The end is glued to the point as to any other: `PAR(PNT(...))` in both its cells, and a `Connect` row with `ToPart` 100 plus the
+  row's number. The answer names it `{id, point}`.
+* **An end given as `{x, y}` with `snap`** is glued to an edge within the strength of `strength_geometry` while `glue_geometry` is on.
+  A connection point within its strength wins. `glue_geometry` is off by default, and such an end then lands on the edge and stays
+  free.
+* **A line and a connector have an edge too: their path.** An end given as `{x, y}` with `snap` is glued to it in the same way, at the
+  nearest place, and the point is the row. At an end and at a bend of the path it is not
+  glued by `glue_geometry`. Of the edge of a shape and a path that are both in reach the nearer takes the end.
+* A program that names the shape glues whatever the setting is, as it does with a connection point.
+* **What the end of a connector does at a corner is up to `glue_vertices`.** While it is on, the end is glued to a
+  point there, as the end of a line is. While it is off, the end takes the whole of the shape, and no point is
+  made.
+  * A corner is a [vertex](#glue-to-the-edge-of-a-shape) of the shape's path, or a corner of its box while `glue_handles` is on.
+  * With `glue_vertices` off any other box under Glue to gives the whole, Guides and Connection points too. An end within 5 screen
+    pixels of a vertex is at it, and `glue_handles` pulls it to a corner of the box within the strength of `strength_points`.
+  * A corner of the box where the path has no vertex, as round an ellipse, takes no point. There `glue_handles` gives a connector
+    the whole of the shape with `glue_vertices` on too.
+  * A program that gives `{id, x, y}` at a vertex gets what `glue_vertices` of the drawing says: the point or the whole of the
+    shape. For a line it is always the point.
+  * A container takes no glue as a whole. With `glue_vertices` off its corner is a place of its edge while `glue_geometry` is on.
+  * A line and a connector have no whole, and `glue_geometry` glues nothing at an end or a bend of theirs.
+* A container takes an end on its edge, though it takes none [as a whole](#what-an-end-is-glued-to). A place on a row of a class goes to
+  the edge of the class.
+* The Protection locks bar no glue. The layers of the shape do by their `Glue` box alone, so a shape on a
+  locked layer takes the point too.
+* **In the window** the Connector tool, a dragged end of a connector or a line, and the Line, Arc, Pencil and Freeform tools glue so
+  while **Shape geometry** is ticked under Glue to.
+  * A connection point within reach wins, then a corner, then the edge within the strength of Geometry, then the whole of the
+    shape.
+  * The place is marked as a connection point is while the end is held over it. The whole shape is outlined where a corner gives
+    the whole of it.
+  * With Alt held nothing pulls a tool's end, and an end within 5 screen points of the edge is still glued to it, on a line and a
+    connector too.
+  * The members of a group are targets as for its connection points, unless Snap to member shapes is clear in the group's Behavior.
+  * **Not built:** the ends of a callout.
+* Refused in words, with nothing changed: a shape that draws no edge of its own, such as a plain group, and an end at the very point the
+  other end is at.
+
+**An end glues to a vertex of a shape.** It is the same glue, with the vertex as the place.
+
+* **A vertex** is where a piece of the drawn path ends: a corner, an end of an open path, or a place between two pieces of a line. A
+  closed curve such as an ellipse has none.
+* `glue_vertices` is off by default. While it is on, an end given as `{x, y}` with `snap` is glued to a vertex within the strength of
+  `strength_points`. A connection point there wins, and a vertex wins over the edge.
+* It holds for a line and for a connector alike: the two connector commands, the drawing tools, the Connector tool and a dragged
+  end in the window.
+* The point is a share of the box, as on an edge, and goes with its last end.
+
+**An end glues to the middle handle of a side of a shape's box.** It is the same glue, with the handle as the
+place.
+
+* The four handles are the middles of the sides of the box. Where the path of the shape does not pass there, as beside the point of a
+  triangle, the end and its point stand at the handle, off the path.
+* `glue_handles` is off by default. While it is on, an end given as `{x, y}` with `snap` is glued to such a handle within the
+  strength of `strength_points`: that of a line and that of a connector. A connection point there is taken.
+* **A corner handle takes no line.** The end lands there and stays free, unless `glue_vertices` or `glue_geometry` is on and takes it.
+  A connector takes the whole of the shape there, unless `glue_vertices` glues it to a vertex.
+* A program that gives `{id, x, y}` at such a handle, to a millionth of an inch, is glued there whatever the setting is.
+* A point where no path passes is a share of the box as well, faces across the side into the box, and goes with its last end. It is so
+  on an open path and on a group too.
+
+**The point comes and goes with the glue.** Glue at a place that has no connection point makes one there, in the
+row's own words: `AutoGen` 1, which says that a point was made automatically. A point on a line or a connector says so while
+`glue_geometry` is on.
+
+* The row is the shape's **own**, numbered after every point the shape has, its master's among them, with no gap.
+  In a section whose rows have names it takes the first free name `Row_<n>`.
+* A second end at the same place (within 1E-6 inch) takes the same point, whoever made it.
+* **When its last end leaves, the point goes in the same step**, whatever took the end off: a delete, a cut, a flip, or an end that is
+  glued elsewhere or let go. The section stays, with no row if none is left. One undo brings the end and the point back.
+* The points after it close up, and the formulas and the glue that name them follow, as after `sheet.delete_row`.
+* A point goes only if its row says `AutoGen` 1, is the shape's own, and lost its last end in that very edit. So a point that a person
+  made stays, and so does a master's.
+* It stays too while a formula of the page names it, and on a page with more formulas than one call looks through.
+
 ### Glue to a connector or a line
 
 **A connector's end glues to another connector or to a line, at a place on it.** `connector.add` and `connector.reconnect`
@@ -606,11 +1258,10 @@ take a further form of an end, `{id, x, y}`, in paper inches on the page.
 
 * The end is glued to the connector or line `id` at **the point of its drawn path nearest** (`x`, `y`).
 * A connector DiaCraft routed is read as the route it wrote, and a line jump is no part of it. Any other path is read as it is drawn,
-  and a curve is flattened, so the nearest point of a curved connector is on the curve.
+  and the nearest point of a curve is found on the curve itself, at every zoom. The mark that the window shows stands there too.
 * A place within 1E-6 inch of a connection point the shape has already, an added one or its master's, is glued to that point and adds
   none. So a second end let go at the place of an added point takes it.
-* On a shape that is not one-dimensional the form is refused in words ("a place is glued to on a connector or a line only"), and
-  nothing is made.
+* On any other shape the form is a place on [its edge](#glue-to-the-edge-of-a-shape).
 * **`{id}` with no `point` on a connector or a line that has no connection point** is glued at the point of its path nearest a place:
   the end's place for `connector.reconnect`, and the connector's other end for `connector.add`.
 * A line whose `User.GlueToLine` is true keeps the own rule.
@@ -619,16 +1270,24 @@ take a further form of an end, `{id, x, y}`, in paper inches on the page.
 * **In the window**, a connector or a line is a target for an end that is dragged or made: the Connector tool's end and a dragged end.
   * The connection point within reach wins, as for any shape.
   * Else the point of its path within reach of a line (5 points) is marked as a connection point is, and a release glues there.
-  * The connector that is dragged is never its own target, and nothing glues with Glue to Connection points off.
-* **Not built:** the Connector tool started on a connector, AutoConnect, and the Connection Point tool on a connector.
+  * The connector that is dragged is never its own target.
+  * With Glue to Connection points off, Shape geometry under Glue to glues an end there: the end of a line and
+    that of a connector, drawn or dragged. With both off nothing does.
+  * An end that is not glued goes onto an end or a corner of the path within the strength of Points while Vertices is ticked under Snap
+    to. It is free there.
+* **Not built:** the Connector tool started on a connector with Shape geometry clear, AutoConnect, and the Connection Point tool on a
+  connector.
 
 **The row.** The place adds a row to the target's **own** `Connection` section, made when it has none, never its master's.
-It is numbered one past the largest number the section holds, a row that marks an inherited point as deleted among them. A shape
-whose section the sheet deleted takes the row, and the points it was given stay deleted.
+It takes the first number after the points the shape has, the place of the first row that marks a deleted point;
+in a section whose rows have names, the number past every row. A shape whose section the sheet deleted
+takes the row, and the points it was given stay deleted.
 
 * `X` and `Y` are **plain values in the target's own frame**. A connector's frame is a line's: `Width` its length, `Angle` the
   direction from its begin to its end, and its begin the frame's origin.
-* `DirX`, `DirY`, `Type` and `AutoGen` are 0, and no other cell of the target changes.
+* `DirX`, `DirY` and `Type` are 0, and no other cell of the target changes.
+* **`AutoGen` is 1 while `glue_geometry` is on**, and the point then goes with its last end. With that box clear it is
+  0, and the point stays.
 * **Its `ObjType` is not written**: the placeable flag is for two-dimensional shapes.
 * The end is glued to the row by point glue, exactly as to any connection point. Its two cells hold
   `PAR(PNT(Sheet.T!Connections.X<n>,Sheet.T!Connections.Y<n>))`.
@@ -653,6 +1312,8 @@ measured.
   connectors glued to the target are routed.
 * The row keeps the share of the target's path length that it had on the target's path as the edit found it. When the edit swapped
   the target's ends, it takes 1 minus that share, so a Reverse Ends leaves the glued end where it is on the page.
+* At a gap of the path one share stands for both sides. The row stays on the side it was on.
+* The share is measured on the curves that the path draws, so an end on an arc stays on the arc.
 * The values are written in the target's frame as the edit leaves it.
 * A row that holds a formula is left as it is, and no marker cell is written. A draw.io file's rows hold formulas of the target's
   width and height, and so do a master's points.
@@ -665,6 +1326,23 @@ measured.
   it keeps its route and is listed, as a connector left by the limit is.
 * A connector with a fixed route follows its end square.
 * The one undo step of the edit takes the rows, the ends and the routes back.
+
+**The own point of a flow.** A Sequence Flow, a Message Flow and an Association of the BPMN stencil have a connection
+point of their own, in the middle. Their masters have it beside the line, facing one way.
+
+* **What stands on that point is on the line.** That is a connector with an end glued there, or a shape whose pin is glued there, such
+  as the envelope of a message flow. The flow then holds the point half way along its path, by a formula of the path, facing no way.
+  So an end comes in [from either side](#an-end-on-a-line), and an envelope goes where the line goes.
+* The formula is written in the flow's own `Connection` row, in the undo step of the edit that glues the end or the pin.
+* **The point is on the line before anything stands on it.** A command that picks a connection point finds it half way along the line,
+  and so do the snapping and the mark of the window. The flow's cells do not change until something is glued there.
+* A drawing may hold an end or a pin at the point its flow's master has. The next edit puts it on the line, when the edit moves the
+  flow, a shape that the flow is glued to, or what stands on the point.
+* **An export of such a drawing to BPMN** writes each association as that edit would draw it. It changes nothing in the drawing.
+* These flows keep the point they have:
+  * one whose point a person moved;
+  * one on a locked layer;
+  * one that DiaCraft does not route, such as a flow of another application's file.
 
 ### Routed again elsewhere
 
@@ -696,7 +1374,9 @@ measured.
   * a connector whose `ObjType` holds flag 1, 2 or 4 (a placement chosen already) or a formula of its own;
   * a `GlueType` that reads anything but 0 or holds a formula of its own.
 * **A VSDX file opened and saved with no edit is written as it was read.** A Save into the file does not give the cells to a connector
-  that lacks them, even where it gives that connector its whole-shape glue formulas.
+  that lacks them, even where it gives that connector its whole-shape glue formulas. The one exception is a connector
+  whose `ID` the page of the file does not hold, such as one pasted from an `.odg` drawing. That Save gives it the cells. The drawing
+  holds them from then on, and no undo step is added, as after a Save As.
 * **DiaCraft reads neither cell.** Its routing takes a connector by its route marker and its glue, so a
   file read back routes as the drawing did.
 * **Not settled:** whether the cells alone are enough, or the reference application asks for the master its own connector is an
@@ -715,6 +1395,10 @@ A shape glued to another by its own formulas is connected to it, even when the p
 - Opening a VSDX, `.diacraft` or `.odg` file adds a **derived** connection for each such glue that no `Connect` row of the page
   records for the same end, pin or angle. It does so on a shape of the page, to a Connection row the target has, its own or
   its master's.
+- Opening a [BPMN model](file.md#bpmn-models) glues the envelope of a message flow so, by its pin to the flow's own point.
+- An event is glued so to the task or the collapsed sub-process it is attached to.
+- **Group and ungroup, a paste and a duplicate keep the glue of a pin** whose target goes along. A copy made without its target
+  stands by itself, with plain numbers in its pin.
 - Every command and query reads it as it reads the file's. That covers a move of the shape glued to and its undo,
   `connector.reconnect` (which replaces it with a connection of its own), the glue `connector.add` and the others answer
   with, routing and layout.
@@ -724,6 +1408,33 @@ A shape glued to another by its own formulas is connected to it, even when the p
   an angle's glue formulas (an angle of 0 too) and a line's connection points in DiaCraft's data, so its reopen works their
   connections out again.
 
+### A connection of a file that no formula makes
+
+**A `Connect` row of a VSDX file for an end that no formula places glues nothing**, as the reference application drops it.
+Neither of the end's two cells has a formula, its own or its master's. The end stays where the file has it.
+
+- A connector that holds DiaCraft's route marker keeps the glue of its rows, with or without a formula.
+- The row stays in the file. A save without an edit writes the file's own bytes, and a save after an edit writes the row back
+  where it stood. A `.diacraft` or `.odg` save carries it too. It is no connection there either.
+- The row is dropped when a shape it names goes or gets another `ID`, and when its end is glued. So a row never names a shape
+  that it did not name in the file.
+
+### An end that could not be worked out
+
+**An edit is refused for an end that it broke, and never for an end that was broken before it** (ours).
+
+* A drawing of another program can glue a connector to a connection point that the shape does not have. DiaCraft opens it. Once the
+  end is worked out, its two cells hold an error beside the numbers that the file gave.
+* An end was broken before the edit when its cells held that error, or its glue named a point, or a shape, that the drawing did not
+  have. Each end of a connector is judged by itself.
+* A connector of DiaCraft's (`User.DiaCraftRoute`, which the `.odg` reader gives every connector) with such an end keeps its cells and
+  its route. The other connectors of the page are routed, and the edit is made. A theme, a move, a connector style, Reset Connector,
+  Re-Layout Page and Change Shape are edits of this kind. The end that is whole still follows its shape by its formulas.
+* An edit that breaks an end is refused in words, with nothing changed: "the ends of connector 3 could not be worked out". A formula
+  typed on an end cell is such an edit.
+* The glue is not mended. `connector.reconnect` of the broken end to a point of a shape mends the connector, and it is routed again.
+  So does an edit that gives the shape the point that the end names, such as a connection point that is added.
+
 ## Connector styles
 
 What a connector draws is read from `ShapeRouteStyle` and `ConLineRouteExt`, and from the page's `RouteStyle` and
@@ -731,7 +1442,7 @@ What a connector draws is read from `ShapeRouteStyle` and `ConLineRouteExt`, and
 
 * Style 2 is **straight**: the two ends joined by one leg that is level, upright or slanted.
 * Style 16 is **centre to centre**: one straight stretch from the begin to the end. A connector takes the style from its own cell,
-  its master's or the page's.
+  its master's or the page's. It is the style **Straight** writes on a connector.
   * A file's connector of that style that draws a straight line is made again when an end moved, whatever its `ConFixedCode` says,
     with line jumps where the page has them. Its rows are a `MoveTo` and a `LineTo` in numbers.
   * It draws a straight line when its first `Geometry` section, its own and no member's, is one open stroke of rows in numbers. Every
@@ -744,15 +1455,35 @@ What a connector draws is read from `ShapeRouteStyle` and `ConLineRouteExt`, and
     anywhere in that box, or runs in one straight stretch from the begin to the end. It takes the run of its ends once an end moves:
     `Height` becomes `GUARD(EndY-BeginY)`, or `Width` `GUARD(EndX-BeginX)`, and its path starts at 0.
   * A figure drawn along a line (one its members alone draw, one with a height of its own, one with formulas in its rows, or a closed
-    outline) keeps its rows.
+    outline) keeps its rows, and so does an arc.
+  * A connector whose rows are not all numbers is drawn straight again too, where it was the one straight leg between its ends and its
+    rows stop short of them after the move. A line whose formulas follow the ends keeps its formulas.
+  * A connector that was one straight leg from its begin to its end and goes with a shape it is glued to changes the numbers of its rows
+    alone. Nothing of its label is written.
+  * A connector that has the style from its page, is set to reroute as needed, on crossover or never, and has corners, keeps them. Its
+    route follows its ends square.
   * A connector DiaCraft made of that style, or one a command is about, is routed straight.
-* Any other style is right angle: flowchart, tree, network and the simple styles, as routes them.
+* Any other style is right angle: organization chart, flowchart, tree, network and the simple styles, as routes them. A
+  tree's connector with an end on a shape is one straight leg ([Where a line turns](#where-a-line-turns)).
+* Between the wholes of two shapes, every style takes [sides of its own](#the-sides-by-routing-style).
 * Appearance 2 on a style that is not straight is **curved**.
-* **`connector.style`** with `ids` writes on each `ShapeRouteStyle` and `ConLineRouteExt`: 1 and 1 (right angle), 2 and 1
-  (straight), or 1 and 2 (curved). It undoes a hand edit, `ConFixedCode` 3 becoming 0, and routes them again.
-* With no `ids` it writes the page's `RouteStyle` and `LineRouteExt` the same way. Connectors made afterwards take it, and existing
-  ones whose own cell is 0 take it at their next route. It **routes nothing again**; the window can ask for a reroute by naming
-  the connectors.
+* **`connector.style`** with `ids` writes on each `ShapeRouteStyle` and `ConLineRouteExt`: 1 and 1 (right angle), 16 and 1
+  (straight), or 1 and 2 (curved). It undoes a hand edit, `ConFixedCode` 3 becoming 0, and routes them again. A leg moved by hand
+  does not keep its place.
+* With no `ids`, the choice is the page's. It writes `RouteStyle` and `LineRouteExt`: 1 and 1 (right angle), 16 and 1 (straight),
+  or 1 and 2 (curved). No other cell of the page changes, the line jump cells among them.
+  * The connectors that take their look from the page **take the chosen one at once**, in the same step. They are routed again.
+  * A connector keeps its route where the look is the same, as for Right Angle on a page with no style. It keeps it where it has a
+    style and an appearance of its own, and on a locked layer.
+  * **A connector with corners placed by hand keeps them**, and so does one set to reroute as needed or never. A hand edit is the
+    setting on crossover. A choice for the page does not throw hand work away, as another style of the page does not. The same
+    choice with the connector selected undoes the hand edit.
+  * Connectors drawn afterwards take the page's style.
+  * The answer's `styled` counts the connectors that took the chosen look.
+  * DiaCraft writes no `ConFixedCode` on them: it reads 4, 5 and 6 as 0 and keeps them.
+  * A page that holds 2 is straight too, and the menu marks Straight Lines for it.
+* The undo step is **Right-Angle Connector**, **Straight Connector** or **Curved Connector**, with `ids` or without, and that of Reset
+  Connector is **Reroute Connector**. The other connector styles make the step "Connector style".
 * A connector that has the style already and no hand edit is left alone, and a call that changes nothing is no undo step. A shape
   that is not a connector is refused in words.
 
@@ -768,8 +1499,8 @@ right-angle route. Repeated points, and points between their neighbours, are dro
 * A route of no length is a `LineTo`.
 * The curve cuts the corners of the route inside it. It does not avoid shapes, and the route it is drawn through goes round the glued
   shapes (rule 7). What reads a route reads a curve of one straight leg as that leg.
-* **A curved connector of a draw.io file** (`curved=1`) **opens as the same cubic** of its route, so it looks the same before and
-  after something routes it again.
+* **A curved connector of a draw.io file** (`curved=1`) **opens as the cubic of draw.io's route.** After a move of a shape at an
+  end or Reset Connector, DiaCraft routes it, so the curve can change then.
 * **A curved connector set never to reroute** keeps its points as a right-angle one does. When a shape it is glued to moves, its ends
   and the legs that touch them move, and it is drawn as the cubic of those points.
 
@@ -780,7 +1511,7 @@ to}` moves one to the line `to`, in inches on the page: a height for a level leg
 
 * A leg that is not at an end takes its two corners with it, so the legs before and after stretch.
 * **A leg at an end cannot leave its connection point, so the route gets a jog.** It goes on out along the leg for the standoff of,
-  or a third of the leg where it is shorter, then across to the line, and on along it. A route of one leg moved across
+  but at most for half of the leg, or a third where the route has one leg, then across to the line, and on along it. A route of one leg moved across
   is a Z of five legs.
 * **The glued ends do not move.** Points that repeat or lie between their neighbours are dropped.
 * A place that would fold the path back on itself, a leg doubling back or two legs over each other, or make it longer than 64
@@ -796,7 +1527,7 @@ to}` moves one to the line `to`, in inches on the page: a height for a level leg
 * A straight or curved connector, a connector inside a group, and a route with a slanted leg have no legs to move, and are refused in
   words.
 * **Reset Connector** (`connector.reset {ids}`) writes `ConFixedCode` 0 locally, so a master's 3 is overridden, and routes the
-  connector by its style, whether or not it had been edited. A connector that comes out as it was is no change and no undo step.
+  connector by its style, whether or not it had been edited. An end on a whole shape goes to the side its style takes. A connector that comes out as it was is no change and no undo step.
 * `connector.reconnect` of a connector whose code is 3 writes 0 with the glue it is given, for ends moved so have a
   route of their own.
 * `draw::connector_path` gives a window the corners, the style, whether the path was edited by hand, and whether it can be
@@ -845,9 +1576,10 @@ overridden. It is one undo step with nothing else: `freely` 0, `as_needed` 1, `n
   **A route of more rows is held not to cross, and keeps its path unread.**
 * The connection points of a shape an end is glued to are read once for the edit, by the test and the routing alike. A shape past
   65,536 rows for the edit gives its ends no direction of their own, as a point that faces no way does.
-* **Not built:** the second cause of 1, a placeable shape that comes to cross a leg. Nothing in the engine knows a shape as an
-  obstacle but the two the connector stands on, and the route goes through every other shape. A connector in a group has the
-  setting, written and read like any other.
+* The second cause of 1 is a placeable shape that comes to cross a leg:
+  see [A shape that lands on a route, or leaves it](#a-shape-that-lands-on-a-route-or-leaves-it).
+* A connector in a group has the setting, written and read like any other. It takes [the first route](#routes-past-other-shapes), which goes
+  round no other shape.
 
 ## Reverse Ends
 
@@ -882,12 +1614,33 @@ shape, and **keeps the drawing**: the connector is the same line between the sam
     it has, and the
     last row's `X` is `Width*1` where it was a formula and the path ends at the width.
   * A path that its own rows draw the other way already, such as a straight line, is left as it is, formulas and all.
+* **A shape with a figure of its own goes over whole.** Such a shape has a place in a path (`X`, `Y` or `A` to `E` of a
+  `Geometry` row, its own or its master's) that a formula works out. The formula reads a `Controls`, `User`, `Prop`, `Scratch` or
+  `Char` cell. A Modern arrow, a Multi-tree connector, a dimension line and a rack server are such shapes.
+  * Its ends swap and its frame follows them, and nothing else of it is written. Its rows keep their formulas, and its handles and
+    connection points keep their places in the frame. So the figure lies the other way round, each handle still moves it, and a
+    second reversal gives the shape that was there.
+  * **Its words go with it.** The text block keeps its place in the frame, so a word in the middle stays where it is, and one beside
+    the figure stays beside the same part of it. No pin is written. `TxtAngle` takes the half turn of the frame back, so the words run
+    on the page as they did. Where a formula works `TxtAngle` out, it is left.
+  * A block that hangs by its edge is told from its other edge (`TxtLocPinX` becomes `TxtWidth-(...)`), and from its own edge again
+    by the next reversal.
+  * A connector glued to a connection point of the shape ends where that point then is, and is routed again. When the connector is
+    reversed in the same call, the shapes with a figure of their own go over after it.
+  * It is never listed in `geometry_kept`, whatever kinds of row its paths have.
+  * A section whose first row reads `Geometry1.Path` is drawn along the route and does not count. A connector that is routed, a wide
+    arrow, a line, an arc and a freeform have no figure of their own, and are walked the other way as above.
+  * What it costs: the `Geometry` rows of a master are looked at once for a call, however many of its shapes are reversed.
 * **The arrows are not touched.** `BeginArrow`, `EndArrow`, their sizes and every other format cell stay on their own cells. The
-  renderer puts a line end on the first and the last vertex of each open path, so **the arrow ends up at the other end**.
-* **The label.** A shape that has text, or holds `TxtAngle`, `TxtPinX` or `TxtPinY` of its own, keeps the text block where it is on the
-  page, and the way it lies there, so that text typed later lies upright too. `TxtPinX` and `TxtPinY` are carried through the frame,
-  and `TxtAngle` is worked out so that the block's angle on the page is the same. So a label the connector keeps upright
-  stays upright. A cell that is right is not written.
+  renderer puts a line end on the first and the last vertex of each open path, so **the arrow ends up at the other end**. The
+  pieces a line jump's gap leaves are one path.
+* **The label.** The text block stays where it is on the page, and the way it lies there, so that text typed later lies upright too. This
+  holds for a shape that shows text, its own or its master's. It also holds for a shape with `TxtAngle` of its own, or with `TxtPinX` or
+  `TxtPinY` of its own or its master's.
+  `TxtPinX` and `TxtPinY` are carried through the frame, and `TxtAngle` is worked out so that the block's angle on the page is the same.
+  So a label the connector keeps upright stays upright. A cell that is right is not written.
+  * A pin cell that no sheet holds is half of `Width` or of `Height`. A line that turns about the middle of its frame, as a
+    drawn line does, needs no such cell written, and the label goes on following the line when the line is made longer.
   * A pin that a formula drives keeps the formula, as on a reroute. The number goes to the cell a `SETATREF` names, or to the control
     a plain reference reads, so the yellow handle stays with the text. Any other formula places the text in the frame it has.
   * The place a dragged label keeps for the next reroute, a fraction `f` of the route's length from the begin and an offset to the
@@ -900,6 +1653,8 @@ shape, and **keeps the drawing**: the connector is the same line between the sam
     the bend comes back where it was.
   * A label that is a shape of its own, tied to the path by `POINTALONGPATH`, follows its formula, and so goes to the mirrored place
     on the path, the offset on the other side. That is what the reference application does.
+* **A BPMN flow that may not run the other way** is left as it is and listed in `forbidden`. `says` names the first one and gives
+  its reason.
 * The step is named **Swap Ends**, as in the reference application.
 * **Many shapes, locks, refusals.** The shapes are found in one walk of the page and reversed in one undo step. A shape named twice is
   reversed once.
@@ -915,12 +1670,13 @@ shape, and **keeps the drawing**: the connector is the same line between the sam
   * more than 4,096 rows in a section, or more than 16 sections;
   * the call's 200,000 rows spent.
 * **What it costs:** one walk of the page, one batch of cell writes for the ends, one pass over the `Connect` rows, one commit, and a
-  write of the rows of each shape whose path changes.
-* `ids` takes at most 5,000 shapes, as the other commands do, which is as many as the window reads of a page: a selection goes in
-  one call. `draw::reverse_ends` takes any number.
-* **Not built:** the `Connection` and `Controls` rows of a one-dimensional shape itself are not carried. A connection point of a
-  connector that is not at its middle moves with the frame, and a connector glued to it follows. The connectors that route round
-  shapes make a route from the begin it has when a shape moves.
+  write of the rows of each shape whose path changes. A call that also names shapes with a figure of their own does the same for them,
+  in a second batch and a second commit.
+* `ids` takes as many shapes as a page holds, as the other commands do, so a selection goes in one call. `draw::reverse_ends`
+  takes any number.
+* **Not built:** the `Connection` and `Controls` rows of a shape whose path is carried to its other frame are not carried. A connection
+  point of a connector that is not at its middle moves with the frame, and a connector glued to it follows. The connectors that route
+  round shapes make a route from the begin it has when a shape moves.
 
 **Reverse Ends in the window.** `arrange.reverseEnds` sends `connector.reverse_ends` for the
 connectors and lines among the shapes selected on the page in view. The others of a mixed selection are not sent.
@@ -941,7 +1697,9 @@ connectors and lines among the shapes selected on the page in view. The others o
   * Firefox's Reader View is Ctrl+Alt+R on Linux and Command+Option+R on a Mac. The web version's page takes the press, as it takes
     every chord of the command key.
   * **On Windows Ctrl+Alt is AltGr.** On a layout where AltGr+R types a character, such as the United States-International layout's
-    registered sign, typing that character runs Reverse Ends when a connector is selected and no text box is open.
+    registered sign, the character goes into the connector's text and Reverse Ends does not run
+    ([a press that typed a character](window.md#keys)). A press that types nothing runs Reverse Ends. A Windows machine and a browser
+    on Windows were not tried.
 
 ## The window's connector path handles
 
@@ -977,9 +1735,14 @@ connectors and lines among the shapes selected on the page in view. The others o
 
 **The connector's right-click menu.** When every shape selected is a connector, the menu is (`CONNECTOR_MENU`):
 
-* Cut, Copy, Paste (at the click), and Delete, which takes the connectors glued to the selection along, as the key does;
-* **Edit Text**: `window.editText` on the connector right-clicked, between Delete and Bring
-  to Front;
+* Cut, Copy, Paste (at the click), the three rows of Copy as, and Delete, which takes the connectors glued to the selection
+  along, as the key does;
+* **Group**, **Container**, **Hyperlink...** and **Add Comment**, as in the menu of a shape and live by the same rules. Group is live
+  for one connector alone (of [the groups](shapes.md#group-and-ungroup)). The submenu has no Open, as a connector is no
+  group. A connector with links lists them by name in place of Hyperlink..., then **Edit Hyperlinks...**;
+* **Edit Text**: `window.editText` on the connector right-clicked;
+* **Data**, with the rows of a shape's Data submenu, and **Add Simulation Rows** where a sequence flow is selected; then **Format
+  Shape**, which opens the pane;
 * Bring to Front and Send to Back, their two rows each;
 * **Right-Angle Connector**, **Straight Connector** and **Curved Connector**: each is `connector.style` of the connectors selected,
   which routes them again, one undo step;
@@ -997,13 +1760,22 @@ styles acting on the connectors selected. That menu's Edit Text opens the shape 
 A jump is rows of the connector that carries it. They are written when connectors are routed, **never at open**, and
 never drawn by the renderer.
 
-* **Who takes part:** top-level connectors, made by DiaCraft or glued at an end, with `MoveTo`, `LineTo`, `ArcTo` and `PolylineTo`
-  rows only and at most 256 legs.
+* **Who takes part:** connectors made by DiaCraft or glued at an end, with `MoveTo`, `LineTo`, `ArcTo` and `PolylineTo` rows only
+  and at most 256 legs.
+* A connector inside a group takes part too, at any depth. Its route is read on the page, through the turns and flips of its groups,
+  and its rows are written in its own frame.
 * A curved connector takes none and gets none, and a line that is not a connector takes no part.
 * **The cap counts the connectors a rebuild reaches:** those whose boxes meet a changed route, as it was or as it is, at most
   2,000 of them with 100,000 points between them. The other connectors of the page are no bar to the jumps of these.
-* **What a rebuild reads:** the routes of the page's connectors and the old routes of the ones routed, within 400,000 rows for the
-  rebuild, counted before any is merged. A route of more than 4,096 rows takes no part and is not read.
+* **What a rebuild reads:** the routes the changed connectors have and had, those of the connectors near them, and those near a
+  connector that is written with its jumps. It reads within 400,000 rows, counted before any is merged. A route of more than 4,096
+  rows takes no part and is not read.
+  * A connector is away from a route when a box its own route is within does not meet it. The box comes from the pin, the turn and the
+    row numbers its shape holds, not from its ends, so a route that goes far out counts there.
+  * A connector is read wherever it is when a row or a number of its route is its master's, or a formula with no saved value. So is
+    one with more than 256 rows.
+  * `connector.line_jumps` and a change of the drawing order read every connector. So does a change on a page whose code is 0 while a
+    connector has a code of its own. With no such connector nothing is read there.
 * **Past what jumps are made for** (the cap, the rows, the pairs of legs below, or more than 2,000 connectors routed by one
   command), none is made. A jump does not stay where no line crosses any more. The connectors the rebuild reaches lose their
   jumps, and where it cannot tell which those are, every connector of the page does. The answer of the command says so in
@@ -1018,32 +1790,66 @@ never drawn by the renderer.
 * A change of the drawing order (`shape.order`) rebuilds them at once on a page whose code goes by the order,
   4 or 5: those of each connector whose place against one it crosses changed. It is one undo step with the change of order.
   Corners stay as they are, a path set by hand among them. A connector that only moved in the list keeps its rows. On another code
-  nothing changes. Group, Ungroup, a paste and a drop are as before.
+  nothing changes.
 * Each is rebuilt from the route it has with its jumps taken out: the rows' ends, with the points on a leg dropped. A connector whose
   rows come out as they are is not written.
+* **A rebuild takes nothing but jumps out of a route.** A jump is an arc, a gap or a polyline that goes on along the leg before it and
+  stands no farther off that leg than it is long. A connector with another arc or polyline, such as a rounded corner, keeps its rows.
+* **A gap is part of its line.** `BeginArrow` and `EndArrow` stand at the begin and the end of the line, and nowhere at a gap. This
+  holds on a connector whose jumps are gaps, for each piece that goes on straight across a gap from the one before it.
 * The rows are the same when each cell is, a number being the same number however it is spelled. `-0` is `0`, so a route a file
   holds with a `-0` keeps the file's own text.
 * The text of the numbers the editing commands write has nine places and no `-0`: a zero is `0` whichever way it came. That covers
   the rows of routes, labels, glue and shape operations, and the cells of the others.
-* A paste, group or ungroup makes no jumps.
+* **Connectors that arrive or change groups have their jumps rebuilt in the same step**, though nothing is routed.
+  So do the connectors that cross them.
+  * They arrive by a paste, a duplicate, an array, a move or copy to another page, and the drop of a master that holds connectors.
+  * They change groups by a group, an ungroup, Add to Group and Remove from Group.
+  * A copy loses a jump over a line that was not copied. A master made of shapes holds the jumps the shapes had.
+  * Past what jumps are made for, only the copies lose their jumps. Every other connector keeps its rows, because no line on the
+    page moved. The answer says so in `follow_notes`.
 * **Which connector carries it:** the page's `LineJumpCode`, read as 1 where nothing sets it, as the root of every file holds it.
   * 0: none. 1: the flatter leg of the two crossing. 2: the steeper.
   * 3 and 4: the connector higher in the page's drawing order. 3, the last routed, stands in the order.
   * 5: the lower. 6 and the rest: none.
-  * Equally steep goes to the higher.
-* A connector's own `ConLineJumpCode` overrides: 1 never carries, 2 carries where the page gives the crossing to nobody, 3 never
-  carries and the connector it crosses does instead, and 4 neither carries. The page's choice wins a conflict.
-* **Size:** a chord of `LineToLineX` times `LineJumpFactorX` on a level or slanted leg, and `LineToLineY` times `LineJumpFactorY` on
-  an upright one, in drawing units. They are 0.125 and 2/3 where nothing sets them. A size of 0 makes none.
-* **Room:** at least half a chord from both ends of the leg. A second jump closer than a chord to the first is not made.
-* **Look**, `LineJumpStyle`, or `ConLineJumpStyle` when it is not 0:
-  * an arc: 0, 1, and 5 to 9;
-  * a gap: 2, a `MoveTo` to the far end of the chord;
-  * a square: 3, a `PolylineTo` with a control point half a chord off each end of the chord;
-  * two sides: 4, a `PolylineTo` with one control point half a chord off the crossing.
-* **Side:** up on a level or slanted leg, and left on an upright one, by default. `PageLineJumpDirX` or `ConLineJumpDirX` 2 puts it
-  down, and `PageLineJumpDirY` or `ConLineJumpDirY` 2 puts it to the right.
-* An arc's `A` is the half chord, **negative to the left of the way the leg runs**, carried into the connector's own frame: a mirrored
+  * Equally steep, the same slant to the level as 30 and 150 degrees are, goes to neither under 1 and 2.
+  * **The border of a group plays no part:** a connector inside a group goes by the code as one outside it does. The members of a
+    group stand in the drawing order where the group does.
+* **A flow that holds its own point half way along its path** carries no jump where the page's code
+  gives it one: the line it crosses carries it instead, and none does when both hold such a point. A jump would make the path longer
+  and move what stands on it. A `ConLineJumpCode` of 2 on the flow is stronger.
+* A connector's own `ConLineJumpCode` overrides: 1 never carries, 2 carries whatever the page says, 3 never carries and the
+  connector it crosses does instead, and 4 neither carries. Where both connectors hold 2 the page decides as if neither had a code, so
+  on a page whose code is 0 neither jumps.
+* **Size:** a chord of `LineToLineX` times `LineJumpFactorX` on a leg of 45 degrees or less to the level, and `LineToLineY` times
+  `LineJumpFactorY` on a steeper one, in drawing units. They are 0.125 and 2/3 where nothing sets them. A size of 0 makes none.
+* **Room:** at least half a chord from both ends of the leg. A crossing without that room takes no part.
+* **Crossings close together make one jump.** Crossings on a leg nearer to one another than a chord share one jump, from half a
+  chord before the first to half a chord past the last, a chain counting from one to the next. It stands half its own length
+  off the leg in every look: an arc over two crossings 0.05 inch apart with a chord of 0.1 is 0.15 long and 0.075 high. At a chord
+  or more apart, each has its own.
+* **The crossed line has to go on.** No jump is made where the connector crossed ends less than half a chord past the crossing,
+  measured along its route. Its bends do not count: a corner just past the crossing does not stop the jump.
+* **Look**, `LineJumpStyle`, or `ConLineJumpStyle` when it is not 0, at the size of the jump:
+  * an arc: 0 and 1;
+  * a gap: 2, a `MoveTo` to the far end of the jump;
+  * a square and 2 to 7 sides: 3 to 9, a `PolylineTo` whose control points are shares of the jump, along the leg from where it
+    starts and off the leg:
+
+    | `LineJumpStyle` | Points (along, off) |
+    |---|---|
+    | 3, a square | (0, 0.5) (1, 0.5) |
+    | 4, two sides | (0.5, 0.5) |
+    | 5, three | (0.25, 0.43) (0.75, 0.43) |
+    | 6, four | (0.15, 0.35) (0.5, 0.5) (0.85, 0.35) |
+    | 7, five | (0.1, 0.29) (0.35, 0.48) (0.65, 0.48) (0.9, 0.29) |
+    | 8, six | (0.07, 0.25) (0.25, 0.43) (0.5, 0.5) (0.75, 0.43) (0.93, 0.25) |
+    | 9, seven | (0.05, 0.22) (0.19, 0.39) (0.39, 0.49) (0.61, 0.49) (0.81, 0.39) (0.95, 0.22) |
+* **Side:** on a leg of 45 degrees or less, `PageLineJumpDirX` or `ConLineJumpDirX` 0 and 1 put it up, and 2 down. On a steeper leg
+  the `DirY` cells decide: 0 and 1 the side that looks up, and 2 the side that looks down. So a leg at 70 degrees bulges to the
+  upper left, and one at 110 degrees to the upper right. On a nearly upright leg, one that goes sideways by less than 0.08 of its
+  rise (about 4.5 degrees), 0 and 1 are left and 2 is right.
+* An arc's `A` is half the jump, **negative to the left of the way the leg runs**, carried into the connector's own frame: a mirrored
   connector has the other sign. A level leg running toward +x bulges up with `-0.0416...`, and toward -x with `+`. The cells are
   plain numbers, with `U` `DL` on `A`.
 * **`connector.line_jumps`** takes `show`, the Connectors menu's Show Line Jumps. Off makes the page's code 0. On gives a page whose
@@ -1082,8 +1888,10 @@ For a connector at the top level of a page, an **obstacle** is a shape of the pa
 **Gluing makes a shape placeable.** A connector glued to a two-dimensional shape that reads none of the flags 1, 2 and 4
 writes a **local `ObjType` of the flags it holds and 1**: a group's 8 becomes 9.
 
+* **A group that holds such a shape then holds 8**, and so do the groups above it, so that routes go round its members.
+
 * It is written **in the same undo step as the glue**: by `connector.add`, `connector.reconnect`, AutoConnect, Change Shape's glue
-  again, and a Re-Layout that glues the ends again. It is one batch of writes, each shape once.
+  again, and an org chart layout that glues its connectors again. It is one batch of writes, each shape once.
 * A shape that reads 1, 2 or 4, a connector or a line, a guide, a deleted shape, and a shape whose `ObjType` a `GUARD` protects are
   not written, and the glue is made all the same. A free end writes nothing.
 * No connector is routed again because of the write, for the write is no cause. Undo takes the cell back with the
@@ -1112,14 +1920,13 @@ writes a **local `ObjType` of the flags it holds and 1**: a group's 8 becomes 9.
 
 * *Placement* is `ObjType`: `auto` 0, `route_around` 1, `none` 4, **the flags outside 1, 2 and 4 kept**. For a group's 8,
   `route_around` on a shape that holds 28 writes 25, and `auto` 24.
-* `do_not_move` is flag 1 of `ShapeFixedCode`, **the other flags kept**: 2, 4, 32, 64 and 128 are not this box's. The tab's box *Do
-  not allow other shapes to move this shape away on drop*, which `ShapeFixedCode` also holds, has no key, and the cell is read and
-  kept as it is.
+* `do_not_move` is flag 1 of `ShapeFixedCode` and `no_move_on_drop`, the tab's box *Do not allow other shapes to move this shape
+  away on drop*, its flag 2, **the other flags kept**: 4, 32, 64 and 128 are not these boxes'. Both in one call write one number.
 * `allow_on_top` is `ShapePermeablePlace`, and `plow` is `ShapePlowCode`: `as_page` 0, `never` 1, `always` 2, another number reading
   as the page's. `route_through_x` and `route_through_y` are `ShapePermeableX` and `ShapePermeableY`.
 * Only what is given is written, **each cell locally and only where the shape reads something else**. `auto` on a shape whose master
   holds 1 writes a local 0, and `route_through_y: false` on a shape that reads 0 writes nothing.
-* It is one undo step, `Shape behavior`, and **no step when nothing is written**.
+* It is one undo step, `Behavior Properties`, and **no step when nothing is written**.
 * **All or nothing:** a shape that is not on the page, a connector or a line, or a guide refuses the call in words.
   `connector.reroute` and `connector.style` set how connectors are routed. A shape on a locked layer is refused first, as every edit
   is.
@@ -1137,13 +1944,12 @@ writes a **local `ObjType` of the flags it holds and 1**: a group's 8 becomes 9.
   read of a fixed number of cells for each.
 * A walk of a group's members is charged one for each shape looked at to a budget the caller gives, and stops when it is spent and
   says so. The layers are read once for a call.
-* The shapes a connector is glued to are found by one pass over the page's `Connect` rows, and the shapes a Re-Layout glues are made
+* The shapes a connector is glued to are found by one pass over the page's `Connect` rows, and the shapes an org chart layout glues are made
   placeable in **one batch**, with no search for each.
 
 ## Routes past other shapes
 
-A route an edit makes is first made as [the right-angle rule](#the-route) makes it, from its two ends, and **it stays when it is clear**: a
-connector with nothing in its way is drawn as it always was.
+A route an edit makes is first made as [the right-angle rule](#the-route) makes it, from its two ends, and **it stays when it is clear**.
 
 * **The second try.** It is made for a connector of DiaCraft's, one with the `User.DiaCraftRoute` mark, at the top level of the page,
   right-angle or curved.
@@ -1157,17 +1963,29 @@ connector with nothing in its way is drawn as it always was.
   only the stub.
 * That is 0.1875 in on a Basic page (0.375 in between shapes) and 0.25 in on a flowchart page (0.5 in). The stub out of an end is
   Connector to shape alone.
-* **A shape that stands nearer to an end than that distance is gone round too**: the stub out of that end is shortened to the free
-  length.
-* A search that finds no way is made again at half the distance, then at a quarter, then at none. So a room of 0.1268 in beside a glued
-  end is passed at 0.09375 in.
+* **A shape that stands nearer to an end than Connector to shape is gone round too**: the stub out of that end is shortened to the
+  free length, which is never less than the distance of the search.
+* A search that finds no way is made again at half the distance, then at a quarter, then at none. The smaller distance holds for the
+  whole route.
+* **The line leaves an end only where it can run the distance of the search before it comes that near to the next shape.** So a room of
+  0.1268 in beside a glued end is passed at 0.0469 in: at 0.1875 in the line has no room, and at 0.09375 in it would have 0.033 in.
+* **The line turns late**. It runs straight on and turns at the distance before the shape it goes round, passes that
+  shape, and turns back at the distance before the shape it comes to, however far off that is. Connector to shape does not move these turns.
+* Every other inner leg stands in the middle of its room: the middle leg of a Z, and the steps of a staircase. So does a leg of a route
+  that keeps no distance at all.
 * Where a shape leaves no room at all, as one that touches the glued shape across the way the end leaves, the first route stays.
 * A changed value of either cell routes nothing: a route already saved stays as it is until something moves it.
 * A route made because a shape the connector is glued to moved goes round every obstacle in its way.
 * **An end glued to the whole of a shape may leave from the middle of any side of the shape's box.** The search starts from where the
-  glue put the end and from the middle of each other side, its stub outward.
-* The cheapest route wins: its length and the page's cost of a bend for each corner. Of two as cheap, the one of fewer bends wins, and
-  of two alike the first found.
+  glue put the end and from the middle of each other side, its stub outward. On a shape whose `ShapeFixedCode` holds 64 it starts from a
+  connection point of each other side that has one.
+* **A route that keeps a larger distance wins over one that keeps a smaller one**, however long it is: the distance is halved only
+  where no side gives a way.
+* Of routes at one distance the cheapest wins: its length and the page's cost of a bend for each corner. Of two as cheap, the one of
+  fewer bends wins, and of two alike the first found.
+* **A right-angle route round a shape prefers to set out with the flow of its style**. Under a style with a
+  [direction](#the-pages-routing-settings), a first leg the opposite way costs half a paper inch more where the other end lies along the
+  flow. So a way against the flow is taken only where it is shorter than the others by more than that.
 * The end then moves there, with the connector's frame: its end cells, pin, width and angle, cached under their formulas. A first try
   that enters no obstacle keeps the place the glue gave it.
 * **A straight connector goes round nothing** but in a layout ([below](#the-lanes-of-a-layout)).
@@ -1177,6 +1995,9 @@ connector with nothing in its way is drawn as it always was.
   corner, the more the longer its legs.
 * Where the curve through the corners meets an obstacle, control points are added on the legs. They sit at 7, 4, 2, 1 or half a
   clearance from each corner, the first of those that keeps the curve clear, and the `NURBSTo` row holds them.
+* The curves of the connectors that pass between the same two shapes on [lanes](#the-lanes-of-a-layout) of their own take the
+  added points also where the curve through the corners is clear. So no curve cuts a corner that another keeps to, and they do
+  not cross.
 * **A label keeps off the shapes**. A connector's own label, which no person and no file placed, is measured
   (`TEXTWIDTH`, `TEXTHEIGHT`).
 * It stands where the route puts it when that is clear of the obstacles. Else it stands at the room a layout kept for it, at the
@@ -1189,14 +2010,24 @@ connector with nothing in its way is drawn as it always was.
   One search also has the router's own cap, and the measure of a label is charged 2,000.
 * A connector whose search ran out of work, or whose way the router refused (too many corners), takes the first route.
 * The answer lists such a connector in `groups_left`, kind `connector`: "it was routed without going round other
-  shapes: the edit's routing work ran out".
+  shapes: the edit's routing work ran out". A page past what a scene reads is said another way.
+* **The status bar says what an edit gave up.** Each command whose answer lists connectors or groups in `groups_left` shows their
+  number: "1 connector was not laid again: this page needs more work than one edit may do." (or "12 connectors were not laid
+  again: ...", or "More than 100 ..." where the list is full). A connector laid without going round other shapes has words of its own,
+  and so has a group not fitted to its members. The words of a page read in part come first, on the same line. Undo
+  and Redo say nothing.
 * **A drag on a page of thousands of shapes and connectors reads the page once**, and each move after it walks the
   page's pointers and reads what changed.
   - The session keeps a routing scene for each page it routed on: the obstacles, the connectors and the page's routing settings.
   - A top-level shape is read again when the edit wrote it or a cell it reads. A change of the page's or the document's sheet, a
     style or a master reads the page whole.
   - A scene reads at most 10,000 two-dimensional shapes and group members as obstacles, 100,000 one-dimensional shapes, 400,000
-    route rows and 400,000 `Connect` rows, in page order. A shape past the first cap is no obstacle.
+    route rows and 400,000 `Connect` rows, in page order. A shape past the first cap is no obstacle. A connector of more than 4,096
+    rows has no wire.
+  - **The answer says once what was not read.** The first edit of a session that meets the cut says it. It is at the end of `notes`
+    where the answer has it. Else it is in `groups_left` with the kind `page`, and the page's `ID` is its `page` and `id`.
+  - The words start with "the page was read in part for routing", and the window shows them in the status bar.
+  - It is said again only when the page is back within the caps and then passes one, or for another drawing. Undo and Redo say nothing.
 
 ### The lanes of a layout
 
@@ -1210,6 +2041,8 @@ connector with nothing in its way is drawn as it always was.
   one across. At most 2,000 labels are measured, and the lane keeps the label's place there.
 * A connector of the layout whose first route meets a shape takes its lane. A right-angle or curved one joins it as its ends face,
   with as few of its lines as stay clear.
+* Each of several connectors between the same two shapes takes a lane of its own, also where its first route is clear. The lanes
+  stand side by side.
 * **A straight connector stays one straight piece**, through a shape in its way too. That holds in Re-Layout Page, in GraphML and
   BPMN drawings, and with DOT's `splines=line` and `splines=false`.
 * **DOT's `splines=polyline` bends it** where it comes to its lane and where it leaves it, where one straight piece would meet a shape.
@@ -1226,7 +2059,7 @@ Allow.
 * A connector of DiaCraft's goes round the shape in the step of the edit when it:
   * reroutes freely or as needed, right-angle or curved;
   * is not glued to the shape and has neither end in its box;
-  * has a leg the box of an obstacle meets after the edit and did not meet before it.
+  * has a leg, a tree's slanted one too, that the box of an obstacle meets after the edit and did not meet before it.
 * These stay as they are: a connector at never or on crossover, one on a locked layer, any on a page with `DynamicsOff` 1, one whose leg
   the shape met already, and one the edit routed or split itself.
 * So does a connector that a shape that is no obstacle lands on. **A Basic Shapes master holds no `ObjType`**,
@@ -1248,6 +2081,7 @@ end (a `Connect` row on an end cell) and its route is not fixed. It does so whet
   size, turn or flip, and a free end moved by the same, the whole connector goes along by that vector. This is DiaCraft's own choice
   (a project rule), not a reading of the reference application.
   * It holds for a connector of every kind of file and for DiaCraft's own, whatever its `ConFixedCode` and style.
+  * Two vectors that differ by less than a millionth of an inch are one.
   * Its ends move by the vector, and so does its path: no row is written. An end glued to the whole of a shape is not placed anew.
   * A shape resized, turned or flipped, or moved by another vector than the rest, routes its connectors as below.
   * A connector glued to a connector that is routed again is routed with it. One glued to a line that went along is routed again
@@ -1259,20 +2093,26 @@ end (a `Connect` row on an end cell) and its route is not fixed. It does so whet
   end, or whose glued ends did not move, keeps its rows.
 * A shape inside a group that is moved counts as moved.
 * The rows replace those of `Geometry` section 0. The section's own cells are kept, and rows the connector inherits from its master
-  that the route does not use are marked `Del`.
+  that the route does not use are marked `Del`. A section that neither the connector nor its master holds is made open and unfilled
+  (`NoFill` 1).
 * Every other cell of the connector stays, but for its label. For a connector DiaCraft made whose path was edited by hand,
   `ConFixedCode` 3 goes back to 0.
 * The route, the label and the ends it follows are one undo step with the move.
-* A drawn line is no connector and is not routed.
-* A move and a command on the page route a connector (DiaCraft's route marker, or an `ObjType` that routes) and one other kind
-  of line. That line is a 1-D shape that draws one stroke of straight pieces, as a file's plain line does, or a centre-to-centre
-  straight line. The hop and the gap of a [line jump](#line-jumps) on a leg count as parts of the
-  stroke. A drawing of several strokes and a closed, filled outline are figures, and keep their rows.
-* A figure of a stencil that is no connector and a line with a curve follow their glued ends by their own
-  formulas, and keep their rows and cells. Re-Layout Page and Rotate Diagram still count such a line as a link for the placing. The connector commands
-  are for connectors only. `connector.style`, `connector.reset` and `connector.edit_path` refuse such a line in words,
-  as they do every other line that is no connector. A call that names a connector and another line is refused whole. In the
-  window such a line has no connector rows in its right-click menu, and Design's Connectors items are greyed.
+* **A line that is no connector is never routed.** A connector is a 1-D shape with DiaCraft's route marker or an `ObjType` that
+  routes. Every other 1-D shape is a plain line, from a file or drawn here, with glue formulas at its
+  ends or not.
+  * When a shape it is glued to moves, its cells follow and nothing else does: `BeginX` to `EndY` by their glue, and `Width`,
+    `Height`, `Angle` and the pin by their formulas. No row of its path is written.
+  * So it draws what the formulas of its own path give. A last point at `Width*1`, `Height*1` follows the end, and a corner at
+    `Width*0.5` stays at the half. Points that are plain numbers stay as they are drawn, the last one too, so the drawn line
+    can end short of the shape.
+  * A plain line with no path of its own or its master's draws the line from its begin to its end, and so it follows.
+  * A 1-D group that its members draw follows the same way, and its members follow its ends by their own formulas.
+  * Re-Layout Page and Rotate Diagram still count a plain line as a link for the placing, and write no path into it. It gets no
+    line jumps.
+* The connector commands are for connectors only. `connector.style`, `connector.reset` and `connector.edit_path`
+  refuse a plain line in words. A call that names a connector and another line is refused whole. In the window such a line has
+  no connector rows in its right-click menu, and Design's Connectors items are greyed.
 * A connector of a file whose end cells hold an error is left as it is, and does not stop its shape moving.
 * **An end that no `Connect` row holds is glued to nothing, and its error does not count.** A drawing saved after the point of an end was
   deleted holds such an end. The connector stands where its saved values put it, and is edited as any other.
@@ -1280,10 +2120,10 @@ end (a `Connect` row on an end cell) and its route is not fixed. It does so whet
   glued to. Its frame changed, and an end glued to a shape outside the group is somewhere else in it. That holds for the ends
   Places as well.
 * **A connector the command names itself is not inside a shape it changed.** Take a file's connector with one end glued to the whole
-  of a shape (`_WALKGLUE`) and the other free, sent to `shape.rotate`, `shape.flip`, `shape.move`, `shape.align` or
-  `connector.reconnect`.
+  of a shape (`_WALKGLUE`) and the other free, sent to `shape.rotate`, `shape.move`, `shape.align` or `connector.reconnect`.
 * It keeps its glued end where the file put it ([ROTATE-1D-1](shapes.md)), and `angle` is reached exactly. Only a command that changes
   the shape it is glued to, or a group it is inside, places the end.
+* A `shape.flip` of it lets go of its glue, unless the shape it is glued to is flipped with it, or is named and kept by its lock.
 
 **When a route is fixed.**
 
@@ -1318,6 +2158,8 @@ connector's frame, which would turn and stretch its legs with the line between t
 * **Both ends moved by one vector**, as when two shapes move together or the connector is dragged, nudged or aligned itself, carry
   the route along as it is, whatever the command names. Its rows are not written and `ConFixedCode` keeps its value. A connector
   whose shapes all moved so keeps its ends where they stood on them too.
+  * A connector whose two ends stand at one place has a frame with no direction of its own, and a move may turn it. Its rows are
+    then written for the frame it has, so that the loop it draws stays as it is.
 * A leg that shrinks to nothing is dropped.
 * **A route is a fold when its end moved past its corner, so that an end leg runs the other way, or when it runs over itself.** Under 1
   and 3 it is made again by the connector's style and keeps its setting, for a leg would pass through the shape. Under 2 the fold is
@@ -1360,6 +2202,11 @@ changes it does.**
 * **A cell counts only when its value is not the one it held**, numbers within a billionth. A shape that a theme links to a style, or a
   formula that works out to the number it had, has not moved. So the connector glued to it is not routed again, and keeps the label a
   person moved.
+* **A pass over the whole page leaves an end where the drawing held it** (a theme, a variant, a master or a style edited), where
+  nothing that the end stands on changed. That is so where the shape it is glued to, and each group around that shape, keep the frame
+  they held, and its connection point keeps its numbers. A file's end that is a hair beside its point therefore stays, and no route is
+  made again. Where a size that the file held is stale, or a theme makes a shape wider, the end follows its glue and the connector is
+  routed.
 * A connector is left out of the shapes. It follows the shapes it is glued to, and is a follower of one that moved. As a shape the
   command changed it would be one the command is about, which a route held by `DynamicsOff` or `ConFixedCode` does not stop.
 * **The rest is as say.** A route that is fixed follows its ends square, a connector of a file is routed
@@ -1412,23 +2259,30 @@ A 2-D shape C that lands on connector X, from A to B, splits it when the page, C
 * Both ends at C, X's end and Y's begin, are glued to the whole of C, whatever connection points C has (`_WALKGLUE` cells, `ToPart`
   3). X keeps its other cells.
 * **Before the cut, C is put on the line**, and the split moves and turns no other shape.
+* **A BPMN flow is split only where BPMN allows both parts**, X into C and Y out of it, each of X's kind. A text
+  annotation dropped on a sequence flow splits nothing, and a gateway makes two sequence flows of it.
 * The split is in the edit of the drop or the move, so the two are **one undo step**. The document is changed only when the whole
-  split works. A split that fails leaves the drop or the move done and says why in the answer's `notes`.
+  split works. A split that fails leaves the drop or the move done and says why in the answer's `notes`, which the window's status
+  bar shows.
 * The answer adds `split: {cut, added}`, the ids of X and Y.
 
 **Where the split puts C.** Before X is cut, C is moved in the same undo step as the drop or the move, and the
-two parts are made from where C then stands.
+two parts are made from where C then stands. The distances are on paper, so a drawing scale does not change them.
 
 * **Across the leg**, C's middle goes onto the leg it landed on: a level leg gives C's `PinY` the leg's y, and an upright leg gives
   its `PinX` the leg's x.
-* **Along the leg**, C stays where it was let go, unless the gap along the leg between the box of the shape X begins at (A) and C's box
-  is less than C's own extent along the leg.
-* Then the gap becomes the page's `AvenueSizeX` for a level leg, or `AvenueSizeY` for an upright one: 0.375 in on a US drawing the
-  File view makes. The shape X ends at is not looked at.
+* **A turn comes first.** When C's middle is less than 1.0625 in from a turn of the path, measured along the leg, it goes onto the
+  turn. Of two such turns the nearer one counts, at one distance the one nearer where X begins.
+* **Else an end shape**, when the gap along the leg between C's box and the box of a shape that X is glued to is less than 1.55 in.
+  C moves until that gap is the page's `AvenueSizeX` for a level leg, or `AvenueSizeY` for an upright one. Both are 0.375 in on a US
+  drawing the File view makes.
+* Only a shape at an end that the leg touches is looked at, so a middle leg of a bent path has none. With both shapes near, the
+  nearer one counts, at one distance the one X begins at.
+* **Else** C stays where it was let go along the leg.
+* A move along the leg is not made when it would carry C to the other end shape's box, past the leg's end or over an end of X.
 * C moves by `PinX` and `PinY` only: its size and angle do not change, and a shape glued to it follows its glue.
-* A move lock holds its axis (`LockMoveX`, `LockMoveY`), and a move that would carry C up to the far shape's box is not made.
-* **Only one straight level or upright leg is placed.** A path with bends or a slanted line leaves C where it was let go. A connector
-  that begins glued to no shape leaves it where it was let go along the line.
+* A move lock holds its axis (`LockMoveX`, `LockMoveY`).
+* **A curve or a slanted leg** is not placed: C stays where it was let go.
 * A shape whose cells a `GUARD` protects, or any move that fails, leaves C where it was let go, and the split goes on from there.
 * A drop and a drag of one shape take the same rule.
 
@@ -1472,12 +2326,12 @@ route is no path of lines.
 move of one shape: `shape.move` with one id, an arrow key's press included.
 
 * **A move of several shapes together splits nothing.**
-* The drop's other hooks run first, in this order: the snap, Auto Size, the guide hold, a fixture in a wall, a container and a duct
-  join. Then come an org chart report, a schedule's build, a wireframe list's fill and a valve on
+* The drop's other hooks run first, in this order: the snap, Auto Size, the guide hold, a fixture in a wall, a container, a duct
+  join and a drain part's. Then come an org chart report, a schedule's build, a wireframe list's fill and a valve on
   a pipeline.
 * The connector split comes last, so that it reads the shape where those left it and as they built it.
 * **A valve that split a pipeline and a position that became another's report split nothing more**: each made its own connector, and
-  the general split would cut it again.
+  the general split would cut it again. A drain part that joined another splits nothing either.
 
 ## The page's routing settings
 
@@ -1488,8 +2342,7 @@ of the Behavior dialog.
 **No cell here changes a route by itself** but the style. A route is still the [right-angle route](#the-route), or
 the straight and curved ones. The next route of a connector reads two spacings: Space between shapes (`AvenueSizeX` and
 `AvenueSizeY`) and Connector to shape (`LineToNodeX` and `LineToNodeY`). Connector to connector (`LineToLineX` and `LineToLineY`,
-from which the size of a line jump is worked out), Separate, Overlap and the lean cells are written and kept, and the router does
-not act on them.
+from which the size of a line jump is worked out), Separate and Overlap are written and kept, and the router does not act on them.
 
 **The styles and their directions.** A page's `RouteStyle` and a connector's `ShapeRouteStyle` hold one of 22 codes,
 or a 0 that is the default, right angle. It extends [the style rule](#connector-styles).
@@ -1508,7 +2361,10 @@ or a 0 that is the default, right angle. It extends [the style rule](#connector-
 * **What it draws is.** A directional style, the network and the simple styles draw right-angle routes. 2 is
   straight and 16 centre to centre, and a connector whose appearance is 2 is curved.
 * A directional style leans: top to bottom is down the page, left to right is right, and so on, for the codes 3 to 8, 10 to 15 and 17
-  to 20. Any other code has no lean. The router takes the lean up later.
+  to 20. Any other code has no lean. The lean counts only where a right-angle route has to go round a shape
+  ([Routes past other shapes](#routes-past-other-shapes)): between two connection points, a path that meets none is the same under
+  every direction. A curved connector leans with the right-angle route its curve runs along.
+* Between the wholes of two shapes, the style and the axis of its direction say which sides the connector takes.
 
 `page.set_routing` writes the cells the call names, **each once, in one write and one undo step**, and only
 those that read differently. A call that finds them as they are is no undo step.
@@ -1524,8 +2380,8 @@ those that read differently. A call that finds them as they are is no undo step.
   as [the switches of a split](#a-shape-dropped-on-a-connector) say.
 * The four spacing groups are each `{x, y}`, either alone, in **paper inches, written in drawing units**: a paper length times the
   page's drawing scale, `units_per_inch`. A cell of 1.1 on a page of a scale of 10 is 0.11 inch on paper.
-  * `between_shapes`: `AvenueSizeX` and `AvenueSizeY`;
-  * `shape_size`: `BlockSizeX` and `BlockSizeY`;
+  * `between_shapes`: `AvenueSizeX` and `AvenueSizeY`. Where no sheet holds them they are 0.375 in on paper, and 7.5 mm on a metric page;
+  * `shape_size`: `BlockSizeX` and `BlockSizeY`. Where no sheet holds them they are 0.25 in on paper, and 5 mm on a metric page;
   * `connector_to_connector`: `LineToLineX` and `LineToLineY`;
   * `connector_to_shape`: `LineToNodeX` and `LineToNodeY`.
 * A length must be a number of inches more than 0 and within a million drawing units.
@@ -1551,8 +2407,9 @@ between_shapes, shape_size, connector_to_connector, connector_to_shape, held}`.
     its own. That is 1/8 inch for the two connector gaps, 3/8 for the space between shapes and 1/4 for the shape size.
   * A connector gap of 0 is 0, and the other two must be more than 0, as the layout reads them.
 
-A `page.set_routing` that gives the page **another routing style** asks a route of some connectors, as a command
-about the connector does. The same style again, or a 0 made a 1, is the same right angle and asks nothing.
+**A page given another routing style asks a route of some connectors at once**, as a command about the connector
+does. It holds for `page.set_routing`, for `connector.style` without `ids`, and for the page's `RouteStyle` typed in the ShapeSheet. The
+same style again, or a 0 made a 1, is the same right angle and asks nothing.
 
 * The connectors asked are those of the page that:
   * **follow the page**: their own `ShapeRouteStyle` is 0;
@@ -1561,11 +2418,16 @@ about the connector does. The same style again, or a 0 made a 1, is the same rig
 * They are asked within the edit's limit of routes, and the others are said in `groups_left`.
 * **A connector with a style of its own, one set to 1, 2 or 3 (a 3 is also the mark of a hand edit) and one on a locked layer are
   left as they are.**
-* The route is the style's: a straight page makes the followers one leg, and any right-angle style the right-angle route.
+* The route is the style's: a straight page makes the followers one leg, and any right-angle style the right-angle route. An end on a
+  whole shape goes first to the side the style takes.
+* **The line is the one a connector drawn on such a page takes**, whatever style the page had before. Moving a shape away and back
+  leaves it as it is.
+* **A connector's own `ShapeRouteStyle` typed in the ShapeSheet does the same for that connector**, where the number says another style
+  than the one it follows. One held as above keeps its path.
 * **Nothing else asks a route.** The appearance concerns connectors drawn later, and a connector takes it at its next route. The
   spacing cells keep the gap for the next route, and paths already saved stay as they are. Separate and Overlap ask none.
-* **The Connectors menu with nothing selected asks none**: `connector.style` without `ids` sets the default for connectors drawn later,
-  for the directional styles too.
+* **The Connectors menu with nothing selected** has its own rule: the connectors that follow
+  the page take the choice at once, its appearance too.
 * The `routed` of the answer is how many connectors were asked.
 
 **`connector.style`** takes the other six words too: `org_chart`, `flowchart`, `tree`, `network`, `centre_to_centre` and `simple`,
@@ -1573,7 +2435,8 @@ with `direction`.
 
 * With `ids` it writes on each connector `ShapeRouteStyle` the style's code and `ConLineRouteExt` 1, straight legs, as `right_angle`
   and `straight` write 1. It undoes a hand edit and routes the connector again, as for the three of the menu.
-* With none it writes the page's `RouteStyle` and `LineRouteExt` 1, and routes nothing.
+* With none it writes the page's `RouteStyle` and `LineRouteExt` 1, and the connectors that follow the page take the style at once, as
+  they take the menu's.
 * The answer has `direction` for a style that has one. `right_angle`, `straight` and `curved` take no direction and refuse one in
   words.
 * **A directional style on a connector DiaCraft made is saved as `.odg` with the default connector type, and the cells that say the
@@ -1586,7 +2449,8 @@ with `direction`.
 
 * `points` are the corners of the route on the page, the begin first, **in paper inches**, `[x, y]` each. They are what the window
   draws, divided by the page's drawing scale. A connector whose rows are no path of lines, a curve, has `null`.
-* `style` is what it draws: `right_angle`, `straight`, `curved` or `centre_to_centre`.
+* `style` is what it draws: `right_angle`, `straight`, `curved` or `centre_to_centre`. A connector of style 16 that is one straight
+  leg is `straight`, and one with a path of its own `centre_to_centre`.
 * `route_style` is `{style, direction, code, own}`: the routing style it follows, and whether it is the connector's own.
 * `reroute` is its setting: `freely`, `as_needed`, `never` or `on_crossover`.
 * `hand_edited` is whether its `ConFixedCode` is 3, and `editable` whether `connector.edit_path` can move its legs.
@@ -1650,15 +2514,15 @@ the other tabs.
 * **Lengths are lengths on paper**, the unit `page.set_routing` takes. They are **shown in millimetres where the page's scale is given
   in a metric unit on paper** (a drawing in millimetres, centimetres or metres), and in inches otherwise.
 * **On a scaled page the window shows two things that differ**, and says nothing about it.
-  * A cell the page does not hold is read by the engine as 0.125 drawing inch, as the jump size takes its own. So on a page of 1 inch
-    to 10 inches, the tab shows an absent `LineToNodeX` as 0.0125 inch, the paper length that is.
+  * A `LineToNode` or `LineToLine` the page does not hold is read by the engine as 0.125 drawing inch, as the jump size takes its own. So
+    on a page of 1 inch to 10 inches, the tab shows an absent `LineToNodeX` as 0.0125 inch, the paper length that is.
   * **Defaults** fills 0.125, the root's paper value, and OK writes 1.25 drawing inches.
 
 **The preview** is two boxes with a third between them, joined by a connector that the engine's router routes, in paper inches. It
 uses the style, direction and appearance of the draft, with its Space between shapes and Connector to shape.
 
-* A right-angle, network or directional style goes round the third box at half of Space between shapes. Connector to shape is
-  the least length of an end leg.
+* A right-angle, network or directional style goes round the third box at half of Space between shapes, and turns that far before the
+  third box and before the last. Connector to shape is the least length of the first leg.
 * A straight connector and a centre-to-centre one are one leg through it. A directional style turns the picture to its flow, and a
   curved connector is drawn through the route's corners.
 * **A second line crosses the connector once, and the jump the page would make is drawn on it.** Add line jumps to chooses which of

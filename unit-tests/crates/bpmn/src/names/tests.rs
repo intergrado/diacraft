@@ -31,11 +31,21 @@ fn each_foreign_namespace_that_is_used_is_met_once() {
 }
 
 #[test]
-fn an_element_declares_at_most_sixty_four_namespaces() {
+fn an_element_declares_at_most_two_hundred_and_fifty_six_namespaces() {
     let element = |count: usize| format!("<a{}/>", (0..count).map(|at| format!(" xmlns:n{at}=\"u{at}\"")).collect::<String>());
-    assert!(survey(&element(64)).0.is_ok());
-    let error = survey(&element(65)).0.unwrap_err();
-    assert!(error.kind == ErrorKind::TooLarge && error.words.contains("64 namespaces"), "{error}");
+    assert!(survey(&element(256)).0.is_ok());
+    let error = survey(&element(257)).0.unwrap_err();
+    assert!(error.kind == ErrorKind::TooLarge && error.words.contains("256 namespaces"), "{error}");
+}
+
+/// The work for an element is a step for each of its declarations and one for each name looked up, so 256 on each of many elements cost no more than that.
+#[test]
+fn many_elements_with_the_most_declarations_cost_a_step_for_each() {
+    let one = format!("<b{}/>", (0..256).map(|at| format!(" xmlns:n{at}=\"u{at}\"")).collect::<String>());
+    let (walked, steps, _) = survey(&format!("<a>{}</a>", one.repeat(100)));
+    walked.unwrap();
+    // The declarations, and one look-up of the prefix of each element.
+    assert_eq!(steps, 100 * 256 + 101);
 }
 
 #[test]

@@ -419,7 +419,9 @@ pub(super) fn remove(doc: &mut Document, place: Place, style: &'static StyleSpec
     wear(shape, words);
     recolour(shape, design, None)?;
     realign(shape, u8::from(style.centred))?;
-    set_rows(shape, style.id, place.side)
+    set_rows(shape, style.id, place.side)?;
+    super::outline::calls::number(shape);
+    Ok(())
 }
 
 /// Writes the style and the heading's side in a container's settings.
@@ -447,7 +449,7 @@ fn unglue_gone(doc: &mut Document, page: u32, gone: &BTreeSet<u32>) -> Result<()
         doc.comments.remove_shapes(page, gone);
     }
     crate::draw::data_linking::forget_shapes(doc, page, gone);
-    Ok(())
+    crate::solutions::process::simulation::follow::forget_shapes(doc, page, gone)
 }
 
 /// The side the heading of a container takes when its style changes from `old` (`None` for an older style) to `new` (`None` too): the side it is on, unless that is the old look's own, which gives way

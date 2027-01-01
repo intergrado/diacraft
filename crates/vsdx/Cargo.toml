@@ -15,9 +15,15 @@ workspace = true
 # Counts of the work the writer does (`work`), for the tests that hold a cost to a count and not to a time. Never part of the app.
 test-support = []
 
+# Kani stubbing (`#[kani::stub]`): the proofs of the walk for a free relationship id stand in for `std::fmt::format` and the answers of a set.
+[package.metadata.kani.flags]
+unstable = ["stubbing"]
+
 [dependencies]
 base64 = { workspace = true }
 diacraft-sort = { workspace = true }
+# Which sheet a formula names, as the evaluator reads it (`diacraft_calc::Locator`), for the formulas that follow the rows of a path.
+diacraft-calc = { workspace = true }
 diacraft-color = { workspace = true }
 diacraft-container = { workspace = true }
 diacraft-doc = { workspace = true }
@@ -37,6 +43,8 @@ diacraft-doc = { workspace = true, features = ["test-support"] }
 diacraft-testkit = { workspace = true }
 diacraft-testkit-base = { workspace = true }
 proptest = { workspace = true }
+# The command arguments of the tests that name a path are JSON, so that a Windows path's backslashes are escaped by the serializer.
+serde_json = { workspace = true }
 # The counting allocator of the test binary (`integration-tests/crates/vsdx/it/main.rs`): `memory_counted` counts what a read keeps.
 stats_alloc = { workspace = true }
 # The test archives of `integration-tests/crates/vsdx/it/canon/canon.rs` are written by hand, with the layouts (extra fields, descriptors, dates, a comment) that no writer of ours makes.

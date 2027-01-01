@@ -55,7 +55,7 @@ pub(super) static L_HVAC_CONTROLS_END_SWITCH: [PathSpec; 2] = [
     },
 ];
 
-pub(super) static L_HVAC_CONTROLS_EQUIPMENT_AIR_FLOW_STATION: [PathSpec; 3] = [
+pub(super) static L_HVAC_CONTROLS_EQUIPMENT_AIR_FLOW_STATION: [PathSpec; 4] = [
     PathSpec {
         fill: true,
         segs: &[
@@ -93,6 +93,7 @@ pub(super) static L_HVAC_CONTROLS_EQUIPMENT_AIR_FLOW_STATION: [PathSpec; 3] = [
         no_show: Flag::Off,
         no_line: Flag::Off,
     },
+    PathSpec { fill: false, segs: &[Seg::Move(fw(0.6), fw(0.0)), Seg::Line(fw(0.6), fh(-0.125))], no_show: Flag::Off, no_line: Flag::Off },
 ];
 
 pub(super) static L_HVAC_CONTROLS_EQUIPMENT_BOILER: [PathSpec; 2] = [
@@ -214,7 +215,7 @@ pub(super) static L_HVAC_CONTROLS_EQUIPMENT_CONVERTER: [PathSpec; 2] = [
     },
 ];
 
-pub(super) static L_HVAC_CONTROLS_EQUIPMENT_COOLING_TOWER: [PathSpec; 2] = [
+pub(super) static L_HVAC_CONTROLS_EQUIPMENT_COOLING_TOWER: [PathSpec; 3] = [
     PathSpec {
         fill: true,
         segs: &[
@@ -233,6 +234,21 @@ pub(super) static L_HVAC_CONTROLS_EQUIPMENT_COOLING_TOWER: [PathSpec; 2] = [
             Seg::Move(fw(0.3), fh(0.9)),
             Seg::Half { to: (fw(0.7), fh(0.9)), via: (fw(0.5), fh(1.0)), rx: fw(0.2), ry: fh(0.1) },
             Seg::Half { to: (fw(0.3), fh(0.9)), via: (fw(0.5), fh(0.8)), rx: fw(0.2), ry: fh(0.1) },
+        ],
+        no_show: Flag::Off,
+        no_line: Flag::Off,
+    },
+    PathSpec {
+        fill: false,
+        segs: &[
+            Seg::Move(fw(0.25), fh(0.8)),
+            Seg::Line(fw(0.0), fh(0.8)),
+            Seg::Move(fw(0.75), fh(0.8)),
+            Seg::Line(fw(1.0), fh(0.8)),
+            Seg::Move(fw(0.1375), fh(0.2)),
+            Seg::Line(fw(0.0), fh(0.2)),
+            Seg::Move(fw(0.8625), fh(0.2)),
+            Seg::Line(fw(1.0), fh(0.2)),
         ],
         no_show: Flag::Off,
         no_line: Flag::Off,
@@ -475,7 +491,7 @@ pub(super) static L_HVAC_CONTROLS_EQUIPMENT_HTG_CLG_COIL: [PathSpec; 2] = [
     },
 ];
 
-pub(super) static L_HVAC_CONTROLS_EQUIPMENT_HUMIDIFIER: [PathSpec; 7] = [
+pub(super) static L_HVAC_CONTROLS_EQUIPMENT_HUMIDIFIER: [PathSpec; 8] = [
     PathSpec {
         fill: true,
         segs: &[
@@ -545,6 +561,12 @@ pub(super) static L_HVAC_CONTROLS_EQUIPMENT_HUMIDIFIER: [PathSpec; 7] = [
             Seg::Half { to: (fw(0.62), fh(0.85)), via: (fw(0.5), fh(0.88)), rx: fw(0.12), ry: fh(0.03) },
             Seg::Half { to: (fw(0.38), fh(0.85)), via: (fw(0.5), fh(0.82)), rx: fw(0.12), ry: fh(0.03) },
         ],
+        no_show: Flag::Off,
+        no_line: Flag::Off,
+    },
+    PathSpec {
+        fill: false,
+        segs: &[Seg::Move(fw(0.0), fw(0.0)), Seg::Line(fw(0.0), fh(-0.5)), Seg::Move(fw(1.0), fw(0.0)), Seg::Line(fw(1.0), fh(-0.25))],
         no_show: Flag::Off,
         no_line: Flag::Off,
     },
@@ -905,7 +927,7 @@ pub(super) static L_HVAC_CONTROLS_EQUIPMENT_VALVE: [PathSpec; 2] = [
     },
 ];
 
-pub(super) static L_HVAC_CONTROLS_EQUIPMENT_VANE_AXIAL_FAN: [PathSpec; 2] = [
+pub(super) static L_HVAC_CONTROLS_EQUIPMENT_VANE_AXIAL_FAN: [PathSpec; 3] = [
     PathSpec {
         fill: true,
         segs: &[
@@ -931,6 +953,7 @@ pub(super) static L_HVAC_CONTROLS_EQUIPMENT_VANE_AXIAL_FAN: [PathSpec; 2] = [
         no_show: Flag::Off,
         no_line: Flag::Off,
     },
+    PathSpec { fill: false, segs: &[Seg::Move(fw(0.0), fw(0.0)), Seg::Line(fw(0.0), fh(-0.25))], no_show: Flag::Off, no_line: Flag::Off },
 ];
 
 pub(super) static L_HVAC_CONTROLS_EQUIPMENT_VAV_BOX: [PathSpec; 2] = [
@@ -1016,21 +1039,19 @@ pub(super) static L_HVAC_CONTROLS_EQUIPMENT_VSD: [PathSpec; 2] = [
 ];
 
 pub(super) static L_HVAC_CONTROLS_EQUIPMENT_WATER_FLOW_METER: [PathSpec; 2] = [
-    PathSpec { fill: true, segs: &[Seg::Ellipse], no_show: Flag::Off, no_line: Flag::Off },
     PathSpec {
-        fill: false,
+        fill: true,
         segs: &[
-            Seg::Move(fw(0.0), fh(0.5)),
-            Seg::Line(fw(0.2), fh(0.5)),
-            Seg::Move(mix(0.5, -0.135), fh(0.275)),
-            Seg::Line(mix(0.5, -0.135), fh(0.725)),
-            Seg::Line(mix(0.5, 0.0), fh(0.5)),
-            Seg::Line(mix(0.5, 0.135), fh(0.725)),
-            Seg::Line(mix(0.5, 0.135), fh(0.275)),
+            Seg::Move(fw(0.0), fh(0.7)),
+            Seg::Line(fw(0.0), fh(1.3)),
+            Seg::Arc { to: (fw(1.0), fh(1.3)), via: (fw(0.5), fh(1.1)) },
+            Seg::Line(fw(1.0), fh(0.7)),
+            Seg::Arc { to: (fw(0.0), fh(0.7)), via: (fw(0.5), fh(0.9)) },
         ],
         no_show: Flag::Off,
         no_line: Flag::Off,
     },
+    PathSpec { fill: false, segs: &[Seg::Move(fw(0.5), fh(0.9)), Seg::Line(fw(0.5), fh(0.0))], no_show: Flag::Off, no_line: Flag::Off },
 ];
 
 pub(super) static L_HVAC_CONTROLS_I_O_POINT: [PathSpec; 2] = [
@@ -1086,7 +1107,7 @@ pub(super) static L_HVAC_CONTROLS_POWER_CONNECTION: [PathSpec; 2] = [
     },
 ];
 
-pub(super) static L_HVAC_CONTROLS_TIMER: [PathSpec; 2] = [
+pub(super) static L_HVAC_CONTROLS_TIMER: [PathSpec; 3] = [
     PathSpec { fill: true, segs: &[Seg::Ellipse], no_show: Flag::Off, no_line: Flag::Off },
     PathSpec {
         fill: false,
@@ -1094,6 +1115,7 @@ pub(super) static L_HVAC_CONTROLS_TIMER: [PathSpec; 2] = [
         no_show: Flag::Off,
         no_line: Flag::Off,
     },
+    PathSpec { fill: false, segs: &[Seg::Move(fw(0.5), fw(0.0)), Seg::Line(fw(0.5), fh(-0.75))], no_show: Flag::Off, no_line: Flag::Off },
 ];
 
 pub(super) static L_HVAC_CONTROLS_WIRE_NOTE: [PathSpec; 3] = [
@@ -1183,7 +1205,7 @@ pub(super) static L_HVAC_DUCTWORK_BEVELED_JUNCTION: [PathSpec; 3] = [
     },
 ];
 
-pub(super) static L_HVAC_DUCTWORK_BRANCH_DUCT: [PathSpec; 3] = [
+pub(super) static L_HVAC_DUCTWORK_BRANCH_DUCT: [PathSpec; 2] = [
     PathSpec {
         fill: true,
         segs: &[
@@ -1200,21 +1222,6 @@ pub(super) static L_HVAC_DUCTWORK_BRANCH_DUCT: [PathSpec; 3] = [
         fill: false,
         segs: &[Seg::Move(fw(0.0), fh(0.5)), Seg::Line(fw(1.0), fh(0.5))],
         no_show: Flag::Formula("User.DuctShape=0"),
-        no_line: Flag::Off,
-    },
-    PathSpec {
-        fill: false,
-        segs: &[
-            Seg::Move(fw(0.3), fw(0.0)),
-            Seg::Line(fw(0.25), fh(-0.8)),
-            Seg::Line(fw(0.45), fh(-0.8)),
-            Seg::Line(fw(0.5), fw(0.0)),
-            Seg::Move(fw(0.6), fh(1.0)),
-            Seg::Line(fw(0.65), fh(1.6)),
-            Seg::Line(fw(0.8), fh(1.6)),
-            Seg::Line(fw(0.85), fh(1.0)),
-        ],
-        no_show: Flag::Off,
         no_line: Flag::Off,
     },
 ];
@@ -1418,13 +1425,12 @@ pub(super) static L_HVAC_DUCTWORK_FLEXIBLE_DUCT: [PathSpec; 2] = [
 
 pub(super) static L_HVAC_DUCTWORK_FLEXIBLE_DUCT_PATTERN: [PathSpec; 2] = [
     PathSpec {
-        fill: true,
+        fill: false,
         segs: &[
-            Seg::Move(fw(0.0), fw(0.0)),
-            Seg::Line(fw(1.0), fw(0.0)),
-            Seg::Line(fw(1.0), fh(1.0)),
-            Seg::Line(fw(0.0), fh(1.0)),
-            Seg::Line(fw(0.0), fw(0.0)),
+            Seg::Move(fw(-253.500000), fh(82.415000)),
+            Seg::Line(fw(254.500000), fh(82.415000)),
+            Seg::Move(fw(-253.500000), fh(-81.415000)),
+            Seg::Line(fw(254.500000), fh(-81.415000)),
         ],
         no_show: Flag::Off,
         no_line: Flag::Off,
@@ -1432,31 +1438,13 @@ pub(super) static L_HVAC_DUCTWORK_FLEXIBLE_DUCT_PATTERN: [PathSpec; 2] = [
     PathSpec {
         fill: false,
         segs: &[
-            Seg::Move(fw(0.0), fh(0.5)),
-            Seg::Line(fw(0.041666667), fh(0.712132034)),
-            Seg::Line(fw(0.083333333), fh(0.8)),
-            Seg::Line(fw(0.125), fh(0.712132034)),
-            Seg::Line(fw(0.166666667), fh(0.5)),
-            Seg::Line(fw(0.208333333), fh(0.287867966)),
-            Seg::Line(fw(0.25), fh(0.2)),
-            Seg::Line(fw(0.291666667), fh(0.287867966)),
-            Seg::Line(fw(0.333333333), fh(0.5)),
-            Seg::Line(fw(0.375), fh(0.712132034)),
-            Seg::Line(fw(0.416666667), fh(0.8)),
-            Seg::Line(fw(0.458333333), fh(0.712132034)),
-            Seg::Line(fw(0.5), fh(0.5)),
-            Seg::Line(fw(0.541666667), fh(0.287867966)),
-            Seg::Line(fw(0.583333333), fh(0.2)),
-            Seg::Line(fw(0.625), fh(0.287867966)),
-            Seg::Line(fw(0.666666667), fh(0.5)),
-            Seg::Line(fw(0.708333333), fh(0.712132034)),
-            Seg::Line(fw(0.75), fh(0.8)),
-            Seg::Line(fw(0.791666667), fh(0.712132034)),
-            Seg::Line(fw(0.833333333), fh(0.5)),
-            Seg::Line(fw(0.875), fh(0.287867966)),
-            Seg::Line(fw(0.916666667), fh(0.2)),
-            Seg::Line(fw(0.958333333), fh(0.287867966)),
-            Seg::Line(fw(1.0), fh(0.5)),
+            Seg::Move(fw(-253.500000), fh(0.500000)),
+            Seg::Line(fw(-190.000000), fh(68.233333)),
+            Seg::Line(fw(-63.000000), fh(-67.233333)),
+            Seg::Line(fw(0.500000), fh(0.500000)),
+            Seg::Line(fw(64.000000), fh(68.233333)),
+            Seg::Line(fw(191.000000), fh(-67.233333)),
+            Seg::Line(fw(254.500000), fh(0.500000)),
         ],
         no_show: Flag::Off,
         no_line: Flag::Off,
@@ -1465,13 +1453,12 @@ pub(super) static L_HVAC_DUCTWORK_FLEXIBLE_DUCT_PATTERN: [PathSpec; 2] = [
 
 pub(super) static L_HVAC_DUCTWORK_FLEXIBLE_DUCT_PATTERN_2: [PathSpec; 2] = [
     PathSpec {
-        fill: true,
+        fill: false,
         segs: &[
-            Seg::Move(fw(0.0), fw(0.0)),
-            Seg::Line(fw(1.0), fw(0.0)),
-            Seg::Line(fw(1.0), fh(1.0)),
-            Seg::Line(fw(0.0), fh(1.0)),
-            Seg::Line(fw(0.0), fw(0.0)),
+            Seg::Move(fw(-253.500000), fh(82.415000)),
+            Seg::Line(fw(254.500000), fh(82.415000)),
+            Seg::Move(fw(-253.500000), fh(-81.415000)),
+            Seg::Line(fw(254.500000), fh(-81.415000)),
         ],
         no_show: Flag::Off,
         no_line: Flag::Off,
@@ -1479,135 +1466,68 @@ pub(super) static L_HVAC_DUCTWORK_FLEXIBLE_DUCT_PATTERN_2: [PathSpec; 2] = [
     PathSpec {
         fill: false,
         segs: &[
-            Seg::Move(fw(0.0), fh(0.5)),
-            Seg::Line(fw(0.025), fh(0.712132034)),
-            Seg::Line(fw(0.05), fh(0.8)),
-            Seg::Line(fw(0.075), fh(0.712132034)),
-            Seg::Line(fw(0.1), fh(0.5)),
-            Seg::Line(fw(0.125), fh(0.287867966)),
-            Seg::Line(fw(0.15), fh(0.2)),
-            Seg::Line(fw(0.175), fh(0.287867966)),
-            Seg::Line(fw(0.2), fh(0.5)),
-            Seg::Line(fw(0.225), fh(0.712132034)),
-            Seg::Line(fw(0.25), fh(0.8)),
-            Seg::Line(fw(0.275), fh(0.712132034)),
-            Seg::Line(fw(0.3), fh(0.5)),
-            Seg::Line(fw(0.325), fh(0.287867966)),
-            Seg::Line(fw(0.35), fh(0.2)),
-            Seg::Line(fw(0.375), fh(0.287867966)),
-            Seg::Line(fw(0.4), fh(0.5)),
-            Seg::Line(fw(0.425), fh(0.712132034)),
-            Seg::Line(fw(0.45), fh(0.8)),
-            Seg::Line(fw(0.475), fh(0.712132034)),
-            Seg::Line(fw(0.5), fh(0.5)),
-            Seg::Line(fw(0.525), fh(0.287867966)),
-            Seg::Line(fw(0.55), fh(0.2)),
-            Seg::Line(fw(0.575), fh(0.287867966)),
-            Seg::Line(fw(0.6), fh(0.5)),
-            Seg::Line(fw(0.625), fh(0.712132034)),
-            Seg::Line(fw(0.65), fh(0.8)),
-            Seg::Line(fw(0.675), fh(0.712132034)),
-            Seg::Line(fw(0.7), fh(0.5)),
-            Seg::Line(fw(0.725), fh(0.287867966)),
-            Seg::Line(fw(0.75), fh(0.2)),
-            Seg::Line(fw(0.775), fh(0.287867966)),
-            Seg::Line(fw(0.8), fh(0.5)),
-            Seg::Line(fw(0.825), fh(0.712132034)),
-            Seg::Line(fw(0.85), fh(0.8)),
-            Seg::Line(fw(0.875), fh(0.712132034)),
-            Seg::Line(fw(0.9), fh(0.5)),
-            Seg::Line(fw(0.925), fh(0.287867966)),
-            Seg::Line(fw(0.95), fh(0.2)),
-            Seg::Line(fw(0.975), fh(0.287867966)),
-            Seg::Line(fw(1.0), fh(0.5)),
+            Seg::Move(fw(-253.500000), fh(0.500000)),
+            Seg::Line(fw(-221.750000), fh(68.233333)),
+            Seg::Line(fw(-158.250000), fh(-67.233333)),
+            Seg::Line(fw(-126.500000), fh(0.500000)),
+            Seg::Line(fw(-94.750000), fh(68.233333)),
+            Seg::Line(fw(-31.250000), fh(-67.233333)),
+            Seg::Line(fw(0.500000), fh(0.500000)),
+            Seg::Line(fw(32.250000), fh(68.233333)),
+            Seg::Line(fw(95.750000), fh(-67.233333)),
+            Seg::Line(fw(127.500000), fh(0.500000)),
+            Seg::Line(fw(159.250000), fh(68.233333)),
+            Seg::Line(fw(222.750000), fh(-67.233333)),
+            Seg::Line(fw(254.500000), fh(0.500000)),
         ],
         no_show: Flag::Off,
         no_line: Flag::Off,
     },
 ];
 
-pub(super) static L_HVAC_DUCTWORK_JUNCTION: [PathSpec; 3] = [
-    PathSpec {
-        fill: true,
-        segs: &[
-            Seg::Move(fw(0.0), fw(0.0)),
-            Seg::Line(fw(1.0), fw(0.0)),
-            Seg::Line(fw(1.0), fh(1.0)),
-            Seg::Line(fw(0.0), fh(1.0)),
-            Seg::Line(fw(0.0), fw(0.0)),
-        ],
-        no_show: Flag::Off,
-        no_line: Flag::Off,
-    },
-    PathSpec {
-        fill: false,
-        segs: &[Seg::Move(fw(0.0), fh(0.5)), Seg::Line(fw(1.0), fh(0.5))],
-        no_show: Flag::Formula("User.DuctShape=0"),
-        no_line: Flag::Off,
-    },
-    PathSpec {
-        fill: false,
-        segs: &[Seg::Move(fw(0.55), fw(0.0)), Seg::Line(fw(0.92), fh(-0.55)), Seg::Line(fw(1.0), fh(-0.4)), Seg::Line(fw(0.8), fw(0.0))],
-        no_show: Flag::Off,
-        no_line: Flag::Off,
-    },
-];
+pub(super) static L_HVAC_DUCTWORK_JUNCTION: [PathSpec; 1] = [PathSpec {
+    fill: false,
+    segs: &[Seg::Move(fw(0.0), fh(0.5)), Seg::Line(fw(1.0), fh(0.5))],
+    no_show: Flag::Formula("User.DuctShape=0"),
+    no_line: Flag::Off,
+}];
 
 pub(super) static L_HVAC_DUCTWORK_MITER_BEND: [PathSpec; 4] = [
     PathSpec {
         fill: true,
         segs: &[
             Seg::Move(fw(0.0), fw(0.0)),
-            Seg::Line(fw(1.0), fw(0.0)),
-            Seg::Line(fw(1.0), fh(1.0)),
-            Seg::Line(fw(0.5), fh(1.0)),
+            Seg::Line(fw(0.5), fw(0.0)),
             Seg::Line(fw(0.5), fh(0.5)),
-            Seg::Line(fw(0.0), fh(0.5)),
-            Seg::Line(fw(0.0), fw(0.0)),
-        ],
-        no_show: Flag::Off,
-        no_line: Flag::Off,
-    },
-    PathSpec { fill: false, segs: &[Seg::Move(fw(0.5), fh(0.5)), Seg::Line(fw(1.0), fw(0.0))], no_show: Flag::Off, no_line: Flag::Off },
-    PathSpec {
-        fill: false,
-        segs: &[Seg::Move(fw(0.0), fh(0.25)), Seg::Line(fw(0.75), fh(0.25))],
-        no_show: Flag::Formula("User.DuctShape=0"),
-        no_line: Flag::Off,
-    },
-    PathSpec {
-        fill: false,
-        segs: &[
-            Seg::Move(fw(0.55), fh(0.45)),
-            Seg::Arc { to: (fw(0.95), fh(0.05)), via: (fw(0.62), fh(0.15)) },
-            Seg::Move(fw(0.62), fh(0.38)),
-            Seg::Arc { to: (fw(0.88), fh(0.12)), via: (fw(0.7), fh(0.2)) },
-        ],
-        no_show: Flag::Formula("NOT(User.ShowVanes)"),
-        no_line: Flag::Off,
-    },
-];
-
-pub(super) static L_HVAC_DUCTWORK_OFFSET_TRANSITION: [PathSpec; 2] = [
-    PathSpec {
-        fill: true,
-        segs: &[
-            Seg::Move(fw(0.0), fw(0.0)),
-            Seg::Line(fw(1.0), fw(0.0)),
-            Seg::Line(fw(1.0), fh(0.55)),
+            Seg::Line(fw(1.0), fh(0.5)),
+            Seg::Line(fw(1.0), fh(1.0)),
             Seg::Line(fw(0.0), fh(1.0)),
             Seg::Line(fw(0.0), fw(0.0)),
         ],
         no_show: Flag::Off,
         no_line: Flag::Off,
     },
+    PathSpec { fill: false, segs: &[Seg::Move(fw(0.0), fh(1.0)), Seg::Line(fw(0.5), fh(0.5))], no_show: Flag::Off, no_line: Flag::Off },
     PathSpec {
         fill: false,
-        segs: &[Seg::Move(fw(0.0), fh(0.5)), Seg::Line(fw(1.0), fh(0.28))],
+        segs: &[Seg::Move(fw(0.25), fw(0.0)), Seg::Line(fw(0.25), fh(0.75)), Seg::Line(fw(1.0), fh(0.75))],
         no_show: Flag::Formula("User.DuctShape=0"),
         no_line: Flag::Off,
     },
+    PathSpec {
+        fill: false,
+        segs: &[
+            Seg::Move(fw(0.45), fh(0.55)),
+            Seg::Arc { to: (fw(0.05), fh(0.95)), via: (fw(0.38), fh(0.85)) },
+            Seg::Move(fw(0.38), fh(0.62)),
+            Seg::Arc { to: (fw(0.12), fh(0.88)), via: (fw(0.3), fh(0.8)) },
+        ],
+        no_show: Flag::Formula("NOT(User.ShowVanes)"),
+        no_line: Flag::Off,
+    },
 ];
+
+pub(super) static L_HVAC_DUCTWORK_OFFSET_TRANSITION: [PathSpec; 0] = [];
 
 pub(super) static L_HVAC_DUCTWORK_STRAIGHT_DUCT: [PathSpec; 5] = [
     PathSpec {
@@ -1648,39 +1568,12 @@ pub(super) static L_HVAC_DUCTWORK_STRAIGHT_DUCT: [PathSpec; 5] = [
     },
 ];
 
-pub(super) static L_HVAC_DUCTWORK_TEE_JUNCTION: [PathSpec; 3] = [
-    PathSpec {
-        fill: true,
-        segs: &[
-            Seg::Move(fw(0.0), fw(0.0)),
-            Seg::Line(fw(1.0), fw(0.0)),
-            Seg::Line(fw(1.0), fh(1.0)),
-            Seg::Line(fw(0.0), fh(1.0)),
-            Seg::Line(fw(0.0), fw(0.0)),
-        ],
-        no_show: Flag::Off,
-        no_line: Flag::Off,
-    },
-    PathSpec {
-        fill: false,
-        segs: &[Seg::Move(fw(0.0), fh(0.5)), Seg::Line(fw(1.0), fh(0.5))],
-        no_show: Flag::Formula("User.DuctShape=0"),
-        no_line: Flag::Off,
-    },
-    PathSpec {
-        fill: false,
-        segs: &[
-            Seg::Move(fw(1.0), fh(0.15)),
-            Seg::Line(fw(1.5), fh(0.15)),
-            Seg::Line(fw(1.5), fh(1.25)),
-            Seg::Move(fw(1.0), fh(0.85)),
-            Seg::Line(fw(1.25), fh(0.85)),
-            Seg::Line(fw(1.25), fh(-0.125)),
-        ],
-        no_show: Flag::Off,
-        no_line: Flag::Off,
-    },
-];
+pub(super) static L_HVAC_DUCTWORK_TEE_JUNCTION: [PathSpec; 1] = [PathSpec {
+    fill: false,
+    segs: &[Seg::Move(fw(0.0), fh(0.5)), Seg::Line(fw(1.0), fh(0.5))],
+    no_show: Flag::Formula("User.DuctShape=0"),
+    no_line: Flag::Off,
+}];
 
 pub(super) static L_HVAC_DUCTWORK_TRANSITION: [PathSpec; 2] = [
     PathSpec {
@@ -1720,19 +1613,19 @@ pub(super) static L_HVAC_DUCTWORK_VARIABLE_BEND: [PathSpec; 3] = [
             Seg::Line(fw(0.741180955), fh(0.965925826)),
             Seg::Line(fw(0.869473808), fh(0.991444861)),
             Seg::Line(fw(1.0), fh(1.0)),
-            Seg::Line(fw(1.0), fh(0.6)),
-            Seg::Line(fw(0.921684285), fh(0.594866917)),
-            Seg::Line(fw(0.844708573), fh(0.579555496)),
-            Seg::Line(fw(0.770389941), fh(0.55432772)),
-            Seg::Line(fw(0.7), fh(0.519615242)),
-            Seg::Line(fw(0.634743143), fh(0.476012004)),
-            Seg::Line(fw(0.575735931), fh(0.424264069)),
-            Seg::Line(fw(0.523987996), fh(0.365256857)),
-            Seg::Line(fw(0.480384758), fh(0.3)),
-            Seg::Line(fw(0.44567228), fh(0.229610059)),
-            Seg::Line(fw(0.420444504), fh(0.155291427)),
-            Seg::Line(fw(0.405133083), fh(0.078315715)),
-            Seg::Line(fw(0.4), fw(0.0)),
+            Seg::Line(fw(1.0), fh(0.2)),
+            Seg::Line(fw(0.973894762), fh(0.198288972)),
+            Seg::Line(fw(0.948236191), fh(0.193185165)),
+            Seg::Line(fw(0.923463314), fh(0.184775907)),
+            Seg::Line(fw(0.9), fh(0.173205081)),
+            Seg::Line(fw(0.878247714), fh(0.158670668)),
+            Seg::Line(fw(0.858578644), fh(0.141421356)),
+            Seg::Line(fw(0.841329332), fh(0.121752286)),
+            Seg::Line(fw(0.826794919), fh(0.1)),
+            Seg::Line(fw(0.815224093), fh(0.076536686)),
+            Seg::Line(fw(0.806814835), fh(0.051763809)),
+            Seg::Line(fw(0.801711028), fh(0.026105238)),
+            Seg::Line(fw(0.8), fw(0.0)),
             Seg::Line(fw(0.0), fw(0.0)),
         ],
         no_show: Flag::Off,
@@ -1741,6 +1634,39 @@ pub(super) static L_HVAC_DUCTWORK_VARIABLE_BEND: [PathSpec; 3] = [
     PathSpec {
         fill: false,
         segs: &[
+            Seg::Move(fw(0.4), fw(0.0)),
+            Seg::Line(fw(0.405133083), fh(0.078315715)),
+            Seg::Line(fw(0.420444504), fh(0.155291427)),
+            Seg::Line(fw(0.44567228), fh(0.229610059)),
+            Seg::Line(fw(0.480384758), fh(0.3)),
+            Seg::Line(fw(0.523987996), fh(0.365256857)),
+            Seg::Line(fw(0.575735931), fh(0.424264069)),
+            Seg::Line(fw(0.634743143), fh(0.476012004)),
+            Seg::Line(fw(0.7), fh(0.519615242)),
+            Seg::Line(fw(0.770389941), fh(0.55432772)),
+            Seg::Line(fw(0.844708573), fh(0.579555496)),
+            Seg::Line(fw(0.921684285), fh(0.594866917)),
+            Seg::Line(fw(1.0), fh(0.6)),
+        ],
+        no_show: Flag::Formula("User.DuctShape=0"),
+        no_line: Flag::Off,
+    },
+    PathSpec {
+        fill: false,
+        segs: &[
+            Seg::Move(fw(0.6), fw(0.0)),
+            Seg::Line(fw(0.603422055), fh(0.052210477)),
+            Seg::Line(fw(0.613629669), fh(0.103527618)),
+            Seg::Line(fw(0.630448187), fh(0.153073373)),
+            Seg::Line(fw(0.653589838), fh(0.2)),
+            Seg::Line(fw(0.682658664), fh(0.243504572)),
+            Seg::Line(fw(0.717157288), fh(0.282842712)),
+            Seg::Line(fw(0.756495428), fh(0.317341336)),
+            Seg::Line(fw(0.8), fh(0.346410162)),
+            Seg::Line(fw(0.846926627), fh(0.369551813)),
+            Seg::Line(fw(0.896472382), fh(0.386370331)),
+            Seg::Line(fw(0.947789523), fh(0.396577945)),
+            Seg::Line(fw(1.0), fh(0.4)),
             Seg::Move(fw(0.2), fw(0.0)),
             Seg::Line(fw(0.206844111), fh(0.104420954)),
             Seg::Line(fw(0.227259339), fh(0.207055236)),
@@ -1755,81 +1681,12 @@ pub(super) static L_HVAC_DUCTWORK_VARIABLE_BEND: [PathSpec; 3] = [
             Seg::Line(fw(0.895579046), fh(0.793155889)),
             Seg::Line(fw(1.0), fh(0.8)),
         ],
-        no_show: Flag::Formula("User.DuctShape=0"),
-        no_line: Flag::Off,
-    },
-    PathSpec {
-        fill: false,
-        segs: &[
-            Seg::Move(fw(0.3), fw(0.0)),
-            Seg::Line(fw(0.305988597), fh(0.091368335)),
-            Seg::Line(fw(0.323851922), fh(0.181173332)),
-            Seg::Line(fw(0.353284327), fh(0.267878403)),
-            Seg::Line(fw(0.393782217), fh(0.35)),
-            Seg::Line(fw(0.444652662), fh(0.426133)),
-            Seg::Line(fw(0.505025253), fh(0.494974747)),
-            Seg::Line(fw(0.573867), fh(0.555347338)),
-            Seg::Line(fw(0.65), fh(0.606217783)),
-            Seg::Line(fw(0.732121597), fh(0.646715673)),
-            Seg::Line(fw(0.818826668), fh(0.676148078)),
-            Seg::Line(fw(0.908631665), fh(0.694011403)),
-            Seg::Line(fw(1.0), fh(0.7)),
-            Seg::Move(fw(0.1), fw(0.0)),
-            Seg::Line(fw(0.107699625), fh(0.117473573)),
-            Seg::Line(fw(0.130666756), fh(0.232937141)),
-            Seg::Line(fw(0.168508421), fh(0.344415089)),
-            Seg::Line(fw(0.220577137), fh(0.45)),
-            Seg::Line(fw(0.285981994), fh(0.547885286)),
-            Seg::Line(fw(0.363603897), fh(0.636396103)),
-            Seg::Line(fw(0.452114714), fh(0.714018006)),
-            Seg::Line(fw(0.55), fh(0.779422863)),
-            Seg::Line(fw(0.655584911), fh(0.831491579)),
-            Seg::Line(fw(0.767062859), fh(0.869333244)),
-            Seg::Line(fw(0.882526427), fh(0.892300375)),
-            Seg::Line(fw(1.0), fh(0.9)),
-        ],
         no_show: Flag::Formula("NOT(User.ShowVanes)"),
         no_line: Flag::Off,
     },
 ];
 
-pub(super) static L_HVAC_DUCTWORK_VAV_BOX: [PathSpec; 2] = [
-    PathSpec {
-        fill: true,
-        segs: &[
-            Seg::Move(fw(0.2), fw(0.0)),
-            Seg::Line(fw(1.0), fw(0.0)),
-            Seg::Line(fw(1.0), fh(1.0)),
-            Seg::Line(fw(0.2), fh(1.0)),
-            Seg::Line(fw(0.2), fw(0.0)),
-        ],
-        no_show: Flag::Off,
-        no_line: Flag::Off,
-    },
-    PathSpec {
-        fill: false,
-        segs: &[
-            Seg::Move(fw(0.0), fh(0.3)),
-            Seg::Line(fw(0.2), fh(0.3)),
-            Seg::Line(fw(0.2), fh(0.7)),
-            Seg::Line(fw(0.0), fh(0.7)),
-            Seg::Line(fw(0.0), fh(0.3)),
-            Seg::Move(mix(0.6, -0.33), fh(0.65)),
-            Seg::Line(mix(0.6, -0.24), fh(0.35)),
-            Seg::Line(mix(0.6, -0.15), fh(0.65)),
-            Seg::Move(mix(0.6, -0.09), fh(0.35)),
-            Seg::Line(mix(0.6, 0.0), fh(0.65)),
-            Seg::Line(mix(0.6, 0.09), fh(0.35)),
-            Seg::Move(mix(0.6, -0.054), fh(0.47)),
-            Seg::Line(mix(0.6, 0.054), fh(0.47)),
-            Seg::Move(mix(0.6, 0.15), fh(0.65)),
-            Seg::Line(mix(0.6, 0.24), fh(0.35)),
-            Seg::Line(mix(0.6, 0.33), fh(0.65)),
-        ],
-        no_show: Flag::Off,
-        no_line: Flag::Off,
-    },
-];
+pub(super) static L_HVAC_DUCTWORK_VAV_BOX: [PathSpec; 0] = [];
 
 pub(super) static L_HVAC_DUCTWORK_VERTICAL_DUCT: [PathSpec; 3] = [
     PathSpec {
@@ -1862,41 +1719,12 @@ pub(super) static L_HVAC_DUCTWORK_VERTICAL_DUCT: [PathSpec; 3] = [
     },
 ];
 
-pub(super) static L_HVAC_DUCTWORK_Y_JUNCTION: [PathSpec; 3] = [
-    PathSpec {
-        fill: true,
-        segs: &[
-            Seg::Move(fw(0.0), fw(0.0)),
-            Seg::Line(fw(1.0), fw(0.0)),
-            Seg::Line(fw(1.0), fh(1.0)),
-            Seg::Line(fw(0.0), fh(1.0)),
-            Seg::Line(fw(0.0), fw(0.0)),
-        ],
-        no_show: Flag::Off,
-        no_line: Flag::Off,
-    },
-    PathSpec {
-        fill: false,
-        segs: &[Seg::Move(fw(0.0), fh(0.5)), Seg::Line(fw(1.0), fh(0.5))],
-        no_show: Flag::Formula("User.DuctShape=0"),
-        no_line: Flag::Off,
-    },
-    PathSpec {
-        fill: false,
-        segs: &[
-            Seg::Move(fw(0.5), fh(1.0)),
-            Seg::Line(fw(1.3), fh(2.2)),
-            Seg::Line(fw(1.5), fh(2.0)),
-            Seg::Line(fw(0.9), fh(1.0)),
-            Seg::Move(fw(0.5), fw(0.0)),
-            Seg::Line(fw(1.3), fh(-1.2)),
-            Seg::Line(fw(1.5), fh(-1.0)),
-            Seg::Line(fw(0.9), fw(0.0)),
-        ],
-        no_show: Flag::Off,
-        no_line: Flag::Off,
-    },
-];
+pub(super) static L_HVAC_DUCTWORK_Y_JUNCTION: [PathSpec; 1] = [PathSpec {
+    fill: false,
+    segs: &[Seg::Move(fw(0.0), fh(0.5)), Seg::Line(fw(1.0), fh(0.5))],
+    no_show: Flag::Formula("User.DuctShape=0"),
+    no_line: Flag::Off,
+}];
 
 pub(super) static L_HVAC_EQUIPMENT_ACCESS_DOOR: [PathSpec; 2] = [
     PathSpec {
@@ -1988,18 +1816,18 @@ pub(super) static L_HVAC_EQUIPMENT_AXIAL_FAN: [PathSpec; 2] = [
     },
 ];
 
-pub(super) static L_HVAC_EQUIPMENT_CENTRIFUGAL_FAN: [PathSpec; 3] = [
-    PathSpec { fill: true, segs: &[Seg::Ellipse], no_show: Flag::Off, no_line: Flag::Off },
+pub(super) static L_HVAC_EQUIPMENT_CENTRIFUGAL_FAN: [PathSpec; 2] = [
     PathSpec {
-        fill: false,
+        fill: true,
         segs: &[
             Seg::Move(fw(0.5), fh(1.0)),
-            Seg::Line(fw(1.0), fh(1.0)),
-            Seg::Line(fw(1.0), fh(0.75)),
-            Seg::Move(fw(0.5), fh(0.75)),
-            Seg::Arc { to: (fw(0.75), fh(0.5)), via: (fw(0.68), fh(0.68)) },
-            Seg::Move(fw(0.5), fh(0.25)),
-            Seg::Arc { to: (fw(0.25), fh(0.5)), via: (fw(0.32), fh(0.32)) },
+            Seg::Line(fw(-0.25), fh(1.0)),
+            Seg::Line(fw(-0.25), fh(0.65)),
+            Seg::Line(fw(0.023030399), fh(0.65)),
+            Seg::Arc { to: (fw(0.0), fh(0.5)), via: (fw(0.005791137), fh(0.575878850)) },
+            Seg::Arc { to: (fw(0.5), fh(0.0)), via: (fw(0.146446609), fh(0.146446609)) },
+            Seg::Arc { to: (fw(1.0), fh(0.5)), via: (fw(0.853553391), fh(0.146446609)) },
+            Seg::Arc { to: (fw(0.5), fh(1.0)), via: (fw(0.853553391), fh(0.853553391)) },
         ],
         no_show: Flag::Off,
         no_line: Flag::Off,
@@ -2007,20 +1835,26 @@ pub(super) static L_HVAC_EQUIPMENT_CENTRIFUGAL_FAN: [PathSpec; 3] = [
     PathSpec {
         fill: false,
         segs: &[
-            Seg::Move(fw(0.38), fh(0.5)),
-            Seg::Half { to: (fw(0.62), fh(0.5)), via: (fw(0.5), fh(0.62)), rx: fw(0.12), ry: fh(0.12) },
-            Seg::Half { to: (fw(0.38), fh(0.5)), via: (fw(0.5), fh(0.38)), rx: fw(0.12), ry: fh(0.12) },
+            Seg::Move(fw(0.7), fh(0.5)),
+            Seg::Half { to: (fw(0.3), fh(0.5)), via: (fw(0.5), fh(0.7)), rx: fw(0.2), ry: fh(0.2) },
+            Seg::Half { to: (fw(0.7), fh(0.5)), via: (fw(0.5), fh(0.3)), rx: fw(0.2), ry: fh(0.2) },
         ],
         no_show: Flag::Formula("User.NoCentre"),
         no_line: Flag::Off,
     },
 ];
 
-pub(super) static L_HVAC_EQUIPMENT_CENTRIFUGAL_PUMP: [PathSpec; 2] = [
+pub(super) static L_HVAC_EQUIPMENT_CENTRIFUGAL_PUMP: [PathSpec; 3] = [
     PathSpec { fill: true, segs: &[Seg::Ellipse], no_show: Flag::Off, no_line: Flag::Off },
     PathSpec {
         fill: false,
         segs: &[Seg::Move(fw(0.5), fh(1.0)), Seg::Line(fw(1.0), fh(1.0)), Seg::Line(fw(1.0), fh(0.8))],
+        no_show: Flag::Off,
+        no_line: Flag::Off,
+    },
+    PathSpec {
+        fill: false,
+        segs: &[Seg::Move(fw(1.0), fh(1.0)), Seg::Line(fw(1.0), fh(1.25)), Seg::Move(fw(0.0), fh(0.5)), Seg::Line(fw(0.0), fh(-0.25))],
         no_show: Flag::Off,
         no_line: Flag::Off,
     },
@@ -2275,7 +2109,7 @@ pub(super) static L_HVAC_EQUIPMENT_PUMP: [PathSpec; 2] = [
     },
 ];
 
-pub(super) static L_HVAC_EQUIPMENT_RECIPROCATING_PUMP: [PathSpec; 2] = [
+pub(super) static L_HVAC_EQUIPMENT_RECIPROCATING_PUMP: [PathSpec; 3] = [
     PathSpec { fill: true, segs: &[Seg::Ellipse], no_show: Flag::Off, no_line: Flag::Off },
     PathSpec {
         fill: false,
@@ -2287,6 +2121,19 @@ pub(super) static L_HVAC_EQUIPMENT_RECIPROCATING_PUMP: [PathSpec; 2] = [
             Seg::Line(fw(0.3), fh(0.4)),
             Seg::Move(fw(0.7), fh(0.5)),
             Seg::Line(fw(0.9), fh(0.5)),
+        ],
+        no_show: Flag::Off,
+        no_line: Flag::Off,
+    },
+    PathSpec {
+        fill: false,
+        segs: &[
+            Seg::Move(fw(0.5), fh(1.0)),
+            Seg::Line(fw(0.5), fh(1.25)),
+            Seg::Move(fw(0.146), fh(0.854)),
+            Seg::Line(fw(0.0), fh(1.0)),
+            Seg::Move(fw(1.0), fh(0.5)),
+            Seg::Line(fw(1.0), fh(1.5)),
         ],
         no_show: Flag::Off,
         no_line: Flag::Off,
@@ -2310,7 +2157,7 @@ pub(super) static L_HVAC_EQUIPMENT_REFRIGERANT_RECEIVER: [PathSpec; 1] = [PathSp
     no_line: Flag::Off,
 }];
 
-pub(super) static L_HVAC_EQUIPMENT_ROTARY_PUMP: [PathSpec; 3] = [
+pub(super) static L_HVAC_EQUIPMENT_ROTARY_PUMP: [PathSpec; 4] = [
     PathSpec { fill: true, segs: &[Seg::Ellipse], no_show: Flag::Off, no_line: Flag::Off },
     PathSpec {
         fill: false,
@@ -2321,6 +2168,12 @@ pub(super) static L_HVAC_EQUIPMENT_ROTARY_PUMP: [PathSpec; 3] = [
     PathSpec {
         fill: true,
         segs: &[Seg::Move(fw(0.62), fh(0.5)), Seg::Line(fw(0.78), fh(0.5)), Seg::Line(fw(0.7), fh(0.4)), Seg::Line(fw(0.62), fh(0.5))],
+        no_show: Flag::Off,
+        no_line: Flag::Off,
+    },
+    PathSpec {
+        fill: false,
+        segs: &[Seg::Move(fw(0.5), fh(1.0)), Seg::Line(fw(1.5), fh(1.0)), Seg::Move(fw(0.0), fh(0.5)), Seg::Line(fw(-0.5), fh(0.5))],
         no_show: Flag::Off,
         no_line: Flag::Off,
     },
@@ -2567,47 +2420,29 @@ pub(super) static L_PIPES_1_DOUBLE_BRANCH: [PathSpec; 2] = [
     },
 ];
 
-pub(super) static L_PIPES_1_ELBOW_45: [PathSpec; 2] = [
-    PathSpec {
-        fill: true,
-        segs: &[
-            Seg::Move(fw(0.0), fw(0.0)),
-            Seg::Line(fw(1.0), fw(0.0)),
-            Seg::Line(fw(1.0), fh(1.0)),
-            Seg::Line(fw(0.0), fh(1.0)),
-            Seg::Line(fw(0.0), fw(0.0)),
-        ],
-        no_show: Flag::Off,
-        no_line: Flag::On,
-    },
-    PathSpec {
-        fill: false,
-        segs: &[Seg::Move(fw(0.0), fh(0.2)), Seg::Line(fw(0.55), fh(0.2)), Seg::Line(fw(1.0), fh(0.95))],
-        no_show: Flag::Off,
-        no_line: Flag::Off,
-    },
-];
+pub(super) static L_PIPES_1_ELBOW_45: [PathSpec; 1] = [PathSpec {
+    fill: false,
+    segs: &[
+        Seg::Move(fw(0.0), fh(1.0)),
+        Seg::Line(fw(0.457672882), fh(0.256281566)),
+        Seg::Arc { to: (fw(0.838422687), fh(0.0)), via: (fw(0.632362378), fh(0.066605409)) },
+        Seg::Line(fw(1.0), fh(0.0)),
+    ],
+    no_show: Flag::Off,
+    no_line: Flag::Off,
+}];
 
-pub(super) static L_PIPES_1_ELBOW_90: [PathSpec; 2] = [
-    PathSpec {
-        fill: true,
-        segs: &[
-            Seg::Move(fw(0.0), fw(0.0)),
-            Seg::Line(fw(1.0), fw(0.0)),
-            Seg::Line(fw(1.0), fh(1.0)),
-            Seg::Line(fw(0.0), fh(1.0)),
-            Seg::Line(fw(0.0), fw(0.0)),
-        ],
-        no_show: Flag::Off,
-        no_line: Flag::On,
-    },
-    PathSpec {
-        fill: false,
-        segs: &[Seg::Move(fw(0.0), fh(0.5)), Seg::Line(fw(0.5), fh(0.5)), Seg::Line(fw(0.5), fh(1.0))],
-        no_show: Flag::Off,
-        no_line: Flag::Off,
-    },
-];
+pub(super) static L_PIPES_1_ELBOW_90: [PathSpec; 1] = [PathSpec {
+    fill: false,
+    segs: &[
+        Seg::Move(fw(0.0), fh(1.0)),
+        Seg::Line(fw(0.0), fh(0.636276392)),
+        Seg::Arc { to: (fw(0.663), fh(0.0)), via: (fw(0.194188204), fh(0.186361040)) },
+        Seg::Line(fw(1.0), fh(0.0)),
+    ],
+    no_show: Flag::Off,
+    no_line: Flag::Off,
+}];
 
 pub(super) static L_PIPES_1_ELECTRICAL_DEVICE: [PathSpec; 2] = [
     PathSpec { fill: false, segs: &[Seg::Move(fw(0.0), fh(0.5)), Seg::Line(fw(1.0), fh(0.5))], no_show: Flag::Off, no_line: Flag::Off },
@@ -2626,68 +2461,59 @@ pub(super) static L_PIPES_1_ELECTRICAL_DEVICE: [PathSpec; 2] = [
 ];
 
 pub(super) static L_PIPES_1_ELECTRIC_LINE: [PathSpec; 2] = [
-    PathSpec { fill: false, segs: &[Seg::Move(fw(0.0), fh(0.5)), Seg::Line(fw(0.06), fh(0.5))], no_show: Flag::Off, no_line: Flag::Off },
+    PathSpec { fill: false, segs: &[Seg::Move(fw(0.0), fh(0.5)), Seg::Line(fw(1.0), fh(0.5))], no_show: Flag::Off, no_line: Flag::Off },
     PathSpec {
         fill: false,
         segs: &[
-            Seg::Move(fw(0.08), fh(0.5)),
-            Seg::Line(fw(0.09), fh(0.5)),
-            Seg::Move(fw(0.1), fh(0.5)),
-            Seg::Line(fw(0.16), fh(0.5)),
-            Seg::Move(fw(0.18), fh(0.5)),
-            Seg::Line(fw(0.19), fh(0.5)),
-            Seg::Move(fw(0.2), fh(0.5)),
-            Seg::Line(fw(0.26), fh(0.5)),
-            Seg::Move(fw(0.28), fh(0.5)),
-            Seg::Line(fw(0.29), fh(0.5)),
-            Seg::Move(fw(0.3), fh(0.5)),
-            Seg::Line(fw(0.36), fh(0.5)),
-            Seg::Move(fw(0.38), fh(0.5)),
-            Seg::Line(fw(0.39), fh(0.5)),
-            Seg::Move(fw(0.4), fh(0.5)),
-            Seg::Line(fw(0.46), fh(0.5)),
-            Seg::Move(fw(0.48), fh(0.5)),
-            Seg::Line(fw(0.49), fh(0.5)),
-            Seg::Move(fw(0.5), fh(0.5)),
-            Seg::Line(fw(0.56), fh(0.5)),
-            Seg::Move(fw(0.58), fh(0.5)),
-            Seg::Line(fw(0.59), fh(0.5)),
-            Seg::Move(fw(0.6), fh(0.5)),
-            Seg::Line(fw(0.66), fh(0.5)),
-            Seg::Move(fw(0.68), fh(0.5)),
-            Seg::Line(fw(0.69), fh(0.5)),
-            Seg::Move(fw(0.7), fh(0.5)),
-            Seg::Line(fw(0.76), fh(0.5)),
-            Seg::Move(fw(0.78), fh(0.5)),
-            Seg::Line(fw(0.79), fh(0.5)),
-            Seg::Move(fw(0.8), fh(0.5)),
-            Seg::Line(fw(0.86), fh(0.5)),
-            Seg::Move(fw(0.88), fh(0.5)),
-            Seg::Line(fw(0.89), fh(0.5)),
-            Seg::Move(fw(0.9), fh(0.5)),
-            Seg::Line(fw(0.96), fh(0.5)),
-            Seg::Move(fw(0.98), fh(0.5)),
-            Seg::Line(fw(0.99), fh(0.5)),
+            Seg::Move(mix(0.1, -0.3), fh(0.1)),
+            Seg::Line(mix(0.1, -0.2), fh(0.9)),
+            Seg::Move(mix(0.1, -0.05), fh(0.1)),
+            Seg::Line(mix(0.1, 0.05), fh(0.9)),
+            Seg::Move(mix(0.1, 0.2), fh(0.1)),
+            Seg::Line(mix(0.1, 0.3), fh(0.9)),
+            Seg::Move(mix(0.3, -0.3), fh(0.1)),
+            Seg::Line(mix(0.3, -0.2), fh(0.9)),
+            Seg::Move(mix(0.3, -0.05), fh(0.1)),
+            Seg::Line(mix(0.3, 0.05), fh(0.9)),
+            Seg::Move(mix(0.3, 0.2), fh(0.1)),
+            Seg::Line(mix(0.3, 0.3), fh(0.9)),
+            Seg::Move(mix(0.5, -0.3), fh(0.1)),
+            Seg::Line(mix(0.5, -0.2), fh(0.9)),
+            Seg::Move(mix(0.5, -0.05), fh(0.1)),
+            Seg::Line(mix(0.5, 0.05), fh(0.9)),
+            Seg::Move(mix(0.5, 0.2), fh(0.1)),
+            Seg::Line(mix(0.5, 0.3), fh(0.9)),
+            Seg::Move(mix(0.7, -0.3), fh(0.1)),
+            Seg::Line(mix(0.7, -0.2), fh(0.9)),
+            Seg::Move(mix(0.7, -0.05), fh(0.1)),
+            Seg::Line(mix(0.7, 0.05), fh(0.9)),
+            Seg::Move(mix(0.7, 0.2), fh(0.1)),
+            Seg::Line(mix(0.7, 0.3), fh(0.9)),
+            Seg::Move(mix(0.9, -0.3), fh(0.1)),
+            Seg::Line(mix(0.9, -0.2), fh(0.9)),
+            Seg::Move(mix(0.9, -0.05), fh(0.1)),
+            Seg::Line(mix(0.9, 0.05), fh(0.9)),
+            Seg::Move(mix(0.9, 0.2), fh(0.1)),
+            Seg::Line(mix(0.9, 0.3), fh(0.9)),
         ],
         no_show: Flag::Off,
         no_line: Flag::Off,
     },
 ];
 
-pub(super) static L_PIPES_1_EXPANSION_LOOP: [PathSpec; 2] = [
-    PathSpec { fill: false, segs: &[Seg::Move(fw(0.0), fh(0.5)), Seg::Line(fw(1.0), fh(0.5))], no_show: Flag::Off, no_line: Flag::Off },
-    PathSpec {
-        fill: false,
-        segs: &[
-            Seg::Move(mix(0.5, -0.6), fh(0.5)),
-            Seg::Line(mix(0.5, -0.6), fh(1.7)),
-            Seg::Line(mix(0.5, 0.6), fh(1.7)),
-            Seg::Line(mix(0.5, 0.6), fh(0.5)),
-        ],
-        no_show: Flag::Off,
-        no_line: Flag::Off,
-    },
-];
+pub(super) static L_PIPES_1_EXPANSION_LOOP: [PathSpec; 1] = [PathSpec {
+    fill: false,
+    segs: &[
+        Seg::Move(fw(0.0), fw(0.0)),
+        Seg::Line(mix(0.5, -0.597765), fw(0.0)),
+        Seg::Line(mix(0.5, -0.597765), fh(0.972575)),
+        Seg::Line(mix(0.5, 0.597765), fh(0.972575)),
+        Seg::Line(mix(0.5, 0.597765), fw(0.0)),
+        Seg::Line(fw(1.0), fw(0.0)),
+    ],
+    no_show: Flag::Off,
+    no_line: Flag::Off,
+}];
 
 pub(super) static L_PIPES_1_FLEXIBILITY_PROVISION: [PathSpec; 2] = [
     PathSpec { fill: false, segs: &[Seg::Move(fw(0.0), fh(0.5)), Seg::Line(fw(1.0), fh(0.5))], no_show: Flag::Off, no_line: Flag::Off },
@@ -2858,61 +2684,21 @@ pub(super) static L_PIPES_1_HYDRAULIC_LINE: [PathSpec; 2] = [
     PathSpec {
         fill: false,
         segs: &[
-            Seg::Move(mix(0.1, 0.3), fh(0.5)),
-            Seg::Line(mix(0.1, 0.242705098), fh(0.676335576)),
-            Seg::Line(mix(0.1, 0.092705098), fh(0.785316955)),
-            Seg::Line(mix(0.1, -0.092705098), fh(0.785316955)),
-            Seg::Line(mix(0.1, -0.242705098), fh(0.676335576)),
-            Seg::Line(mix(0.1, -0.3), fh(0.5)),
-            Seg::Line(mix(0.1, -0.242705098), fh(0.323664424)),
-            Seg::Line(mix(0.1, -0.092705098), fh(0.214683045)),
-            Seg::Line(mix(0.1, 0.092705098), fh(0.214683045)),
-            Seg::Line(mix(0.1, 0.242705098), fh(0.323664424)),
-            Seg::Line(mix(0.1, 0.3), fh(0.5)),
-            Seg::Move(mix(0.3, 0.3), fh(0.5)),
-            Seg::Line(mix(0.3, 0.242705098), fh(0.676335576)),
-            Seg::Line(mix(0.3, 0.092705098), fh(0.785316955)),
-            Seg::Line(mix(0.3, -0.092705098), fh(0.785316955)),
-            Seg::Line(mix(0.3, -0.242705098), fh(0.676335576)),
-            Seg::Line(mix(0.3, -0.3), fh(0.5)),
-            Seg::Line(mix(0.3, -0.242705098), fh(0.323664424)),
-            Seg::Line(mix(0.3, -0.092705098), fh(0.214683045)),
-            Seg::Line(mix(0.3, 0.092705098), fh(0.214683045)),
-            Seg::Line(mix(0.3, 0.242705098), fh(0.323664424)),
-            Seg::Line(mix(0.3, 0.3), fh(0.5)),
-            Seg::Move(mix(0.5, 0.3), fh(0.5)),
-            Seg::Line(mix(0.5, 0.242705098), fh(0.676335576)),
-            Seg::Line(mix(0.5, 0.092705098), fh(0.785316955)),
-            Seg::Line(mix(0.5, -0.092705098), fh(0.785316955)),
-            Seg::Line(mix(0.5, -0.242705098), fh(0.676335576)),
-            Seg::Line(mix(0.5, -0.3), fh(0.5)),
-            Seg::Line(mix(0.5, -0.242705098), fh(0.323664424)),
-            Seg::Line(mix(0.5, -0.092705098), fh(0.214683045)),
-            Seg::Line(mix(0.5, 0.092705098), fh(0.214683045)),
-            Seg::Line(mix(0.5, 0.242705098), fh(0.323664424)),
-            Seg::Line(mix(0.5, 0.3), fh(0.5)),
-            Seg::Move(mix(0.7, 0.3), fh(0.5)),
-            Seg::Line(mix(0.7, 0.242705098), fh(0.676335576)),
-            Seg::Line(mix(0.7, 0.092705098), fh(0.785316955)),
-            Seg::Line(mix(0.7, -0.092705098), fh(0.785316955)),
-            Seg::Line(mix(0.7, -0.242705098), fh(0.676335576)),
-            Seg::Line(mix(0.7, -0.3), fh(0.5)),
-            Seg::Line(mix(0.7, -0.242705098), fh(0.323664424)),
-            Seg::Line(mix(0.7, -0.092705098), fh(0.214683045)),
-            Seg::Line(mix(0.7, 0.092705098), fh(0.214683045)),
-            Seg::Line(mix(0.7, 0.242705098), fh(0.323664424)),
-            Seg::Line(mix(0.7, 0.3), fh(0.5)),
-            Seg::Move(mix(0.9, 0.3), fh(0.5)),
-            Seg::Line(mix(0.9, 0.242705098), fh(0.676335576)),
-            Seg::Line(mix(0.9, 0.092705098), fh(0.785316955)),
-            Seg::Line(mix(0.9, -0.092705098), fh(0.785316955)),
-            Seg::Line(mix(0.9, -0.242705098), fh(0.676335576)),
-            Seg::Line(mix(0.9, -0.3), fh(0.5)),
-            Seg::Line(mix(0.9, -0.242705098), fh(0.323664424)),
-            Seg::Line(mix(0.9, -0.092705098), fh(0.214683045)),
-            Seg::Line(mix(0.9, 0.092705098), fh(0.214683045)),
-            Seg::Line(mix(0.9, 0.242705098), fh(0.323664424)),
-            Seg::Line(mix(0.9, 0.3), fh(0.5)),
+            Seg::Move(mix(0.1, -0.24), fh(0.9)),
+            Seg::Line(mix(0.1, -0.24), fh(0.1)),
+            Seg::Line(mix(0.1, 0.24), fh(0.1)),
+            Seg::Move(mix(0.3, -0.24), fh(0.9)),
+            Seg::Line(mix(0.3, -0.24), fh(0.1)),
+            Seg::Line(mix(0.3, 0.24), fh(0.1)),
+            Seg::Move(mix(0.5, -0.24), fh(0.9)),
+            Seg::Line(mix(0.5, -0.24), fh(0.1)),
+            Seg::Line(mix(0.5, 0.24), fh(0.1)),
+            Seg::Move(mix(0.7, -0.24), fh(0.9)),
+            Seg::Line(mix(0.7, -0.24), fh(0.1)),
+            Seg::Line(mix(0.7, 0.24), fh(0.1)),
+            Seg::Move(mix(0.9, -0.24), fh(0.9)),
+            Seg::Line(mix(0.9, -0.24), fh(0.1)),
+            Seg::Line(mix(0.9, 0.24), fh(0.1)),
         ],
         no_show: Flag::Off,
         no_line: Flag::Off,
@@ -3082,19 +2868,19 @@ pub(super) static L_PIPES_1_MECHANICAL_LINKAGE: [PathSpec; 2] = [
             Seg::Line(fh(0.15), fh(0.240192379)),
             Seg::Line(fh(0.259807621), fh(0.35)),
             Seg::Line(fh(0.3), fh(0.5)),
-            Seg::Move(mix(1.0, -0.6), fh(0.5)),
-            Seg::Line(mix(1.0, -0.040192379), fh(0.65)),
+            Seg::Move(mix(1.0, 0.3), fh(0.5)),
+            Seg::Line(mix(1.0, 0.259807621), fh(0.65)),
+            Seg::Line(mix(1.0, 0.15), fh(0.759807621)),
+            Seg::Line(fw(1.0), fh(0.8)),
             Seg::Line(mix(1.0, -0.15), fh(0.759807621)),
-            Seg::Line(mix(1.0, -0.3), fh(0.8)),
-            Seg::Line(mix(1.0, -0.45), fh(0.759807621)),
-            Seg::Line(mix(1.0, -0.559807621), fh(0.65)),
-            Seg::Line(mix(1.0, -0.6), fh(0.5)),
-            Seg::Line(mix(1.0, -0.559807621), fh(0.35)),
-            Seg::Line(mix(1.0, -0.45), fh(0.240192379)),
-            Seg::Line(mix(1.0, -0.3), fh(0.2)),
+            Seg::Line(mix(1.0, -0.259807621), fh(0.65)),
+            Seg::Line(mix(1.0, -0.3), fh(0.5)),
+            Seg::Line(mix(1.0, -0.259807621), fh(0.35)),
             Seg::Line(mix(1.0, -0.15), fh(0.240192379)),
-            Seg::Line(mix(1.0, -0.040192379), fh(0.35)),
-            Seg::Line(fw(1.0), fh(0.5)),
+            Seg::Line(fw(1.0), fh(0.2)),
+            Seg::Line(mix(1.0, 0.15), fh(0.240192379)),
+            Seg::Line(mix(1.0, 0.259807621), fh(0.35)),
+            Seg::Line(mix(1.0, 0.3), fh(0.5)),
         ],
         no_show: Flag::Off,
         no_line: Flag::Off,
@@ -3209,65 +2995,44 @@ pub(super) static L_PIPES_1_ROTARY_MOTION: [PathSpec; 2] = [
     },
 ];
 
-pub(super) static L_PIPES_1_ROUTE_RADIATION: [PathSpec; 2] = [
+pub(super) static L_PIPES_1_ROUTE_RADIATION: [PathSpec; 1] = [PathSpec {
+    fill: false,
+    segs: &[
+        Seg::Move(fw(0.03), fh(0.5)),
+        Seg::Half { to: (fw(0.1), fh(0.5)), via: (fw(0.065), fh(0.9)), rx: fw(0.035), ry: fh(0.4) },
+        Seg::Half { to: (fw(0.17), fh(0.5)), via: (fw(0.135), fh(0.1)), rx: fw(0.035), ry: fh(0.4) },
+        Seg::Move(fw(0.23), fh(0.5)),
+        Seg::Half { to: (fw(0.3), fh(0.5)), via: (fw(0.265), fh(0.9)), rx: fw(0.035), ry: fh(0.4) },
+        Seg::Half { to: (fw(0.37), fh(0.5)), via: (fw(0.335), fh(0.1)), rx: fw(0.035), ry: fh(0.4) },
+        Seg::Move(fw(0.43), fh(0.5)),
+        Seg::Half { to: (fw(0.5), fh(0.5)), via: (fw(0.465), fh(0.9)), rx: fw(0.035), ry: fh(0.4) },
+        Seg::Half { to: (fw(0.57), fh(0.5)), via: (fw(0.535), fh(0.1)), rx: fw(0.035), ry: fh(0.4) },
+        Seg::Move(fw(0.63), fh(0.5)),
+        Seg::Half { to: (fw(0.7), fh(0.5)), via: (fw(0.665), fh(0.9)), rx: fw(0.035), ry: fh(0.4) },
+        Seg::Half { to: (fw(0.77), fh(0.5)), via: (fw(0.735), fh(0.1)), rx: fw(0.035), ry: fh(0.4) },
+        Seg::Move(fw(0.83), fh(0.5)),
+        Seg::Half { to: (fw(0.9), fh(0.5)), via: (fw(0.865), fh(0.9)), rx: fw(0.035), ry: fh(0.4) },
+        Seg::Half { to: (fw(0.97), fh(0.5)), via: (fw(0.935), fh(0.1)), rx: fw(0.035), ry: fh(0.4) },
+    ],
+    no_show: Flag::Off,
+    no_line: Flag::Off,
+}];
+
+pub(super) static L_PIPES_1_SIGNAL_LINE: [PathSpec; 2] = [
     PathSpec { fill: false, segs: &[Seg::Move(fw(0.0), fh(0.5)), Seg::Line(fw(1.0), fh(0.5))], no_show: Flag::Off, no_line: Flag::Off },
     PathSpec {
         fill: false,
         segs: &[
-            Seg::Move(mix(0.1, -0.4), fh(0.5)),
-            Seg::Line(mix(0.1, -0.2), fh(0.85)),
-            Seg::Line(fw(0.1), fh(0.15)),
-            Seg::Line(mix(0.1, 0.2), fh(0.85)),
-            Seg::Line(mix(0.1, 0.4), fh(0.5)),
-            Seg::Move(mix(0.3, -0.4), fh(0.5)),
-            Seg::Line(mix(0.3, -0.2), fh(0.85)),
-            Seg::Line(fw(0.3), fh(0.15)),
-            Seg::Line(mix(0.3, 0.2), fh(0.85)),
-            Seg::Line(mix(0.3, 0.4), fh(0.5)),
-            Seg::Move(mix(0.5, -0.4), fh(0.5)),
-            Seg::Line(mix(0.5, -0.2), fh(0.85)),
-            Seg::Line(fw(0.5), fh(0.15)),
-            Seg::Line(mix(0.5, 0.2), fh(0.85)),
-            Seg::Line(mix(0.5, 0.4), fh(0.5)),
-            Seg::Move(mix(0.7, -0.4), fh(0.5)),
-            Seg::Line(mix(0.7, -0.2), fh(0.85)),
-            Seg::Line(fw(0.7), fh(0.15)),
-            Seg::Line(mix(0.7, 0.2), fh(0.85)),
-            Seg::Line(mix(0.7, 0.4), fh(0.5)),
-            Seg::Move(mix(0.9, -0.4), fh(0.5)),
-            Seg::Line(mix(0.9, -0.2), fh(0.85)),
-            Seg::Line(fw(0.9), fh(0.15)),
-            Seg::Line(mix(0.9, 0.2), fh(0.85)),
-            Seg::Line(mix(0.9, 0.4), fh(0.5)),
-        ],
-        no_show: Flag::Off,
-        no_line: Flag::Off,
-    },
-];
-
-pub(super) static L_PIPES_1_SIGNAL_LINE: [PathSpec; 2] = [
-    PathSpec { fill: false, segs: &[Seg::Move(fw(0.01), fh(0.5)), Seg::Line(fw(0.07), fh(0.5))], no_show: Flag::Off, no_line: Flag::Off },
-    PathSpec {
-        fill: false,
-        segs: &[
-            Seg::Move(fw(0.11), fh(0.5)),
-            Seg::Line(fw(0.17), fh(0.5)),
-            Seg::Move(fw(0.21), fh(0.5)),
-            Seg::Line(fw(0.27), fh(0.5)),
-            Seg::Move(fw(0.31), fh(0.5)),
-            Seg::Line(fw(0.37), fh(0.5)),
-            Seg::Move(fw(0.41), fh(0.5)),
-            Seg::Line(fw(0.47), fh(0.5)),
-            Seg::Move(fw(0.51), fh(0.5)),
-            Seg::Line(fw(0.57), fh(0.5)),
-            Seg::Move(fw(0.61), fh(0.5)),
-            Seg::Line(fw(0.67), fh(0.5)),
-            Seg::Move(fw(0.71), fh(0.5)),
-            Seg::Line(fw(0.77), fh(0.5)),
-            Seg::Move(fw(0.81), fh(0.5)),
-            Seg::Line(fw(0.87), fh(0.5)),
-            Seg::Move(fw(0.91), fh(0.5)),
-            Seg::Line(fw(0.97), fh(0.5)),
+            Seg::Move(mix(0.1, -0.05), fh(0.1)),
+            Seg::Line(mix(0.1, 0.05), fh(0.9)),
+            Seg::Move(mix(0.3, -0.05), fh(0.1)),
+            Seg::Line(mix(0.3, 0.05), fh(0.9)),
+            Seg::Move(mix(0.5, -0.05), fh(0.1)),
+            Seg::Line(mix(0.5, 0.05), fh(0.9)),
+            Seg::Move(mix(0.7, -0.05), fh(0.1)),
+            Seg::Line(mix(0.7, 0.05), fh(0.9)),
+            Seg::Move(mix(0.9, -0.05), fh(0.1)),
+            Seg::Line(mix(0.9, 0.05), fh(0.9)),
         ],
         no_show: Flag::Off,
         no_line: Flag::Off,
@@ -3409,28 +3174,16 @@ pub(super) static L_PIPES_1_STIRRING_FAN: [PathSpec; 2] = [
     PathSpec {
         fill: true,
         segs: &[
-            Seg::Move(fw(0.0), fw(0.0)),
-            Seg::Line(fw(1.0), fw(0.0)),
-            Seg::Line(fw(1.0), fh(1.0)),
-            Seg::Line(fw(0.0), fh(1.0)),
-            Seg::Line(fw(0.0), fw(0.0)),
-        ],
-        no_show: Flag::Off,
-        no_line: Flag::On,
-    },
-    PathSpec {
-        fill: false,
-        segs: &[
-            Seg::Move(fw(0.2), fh(0.2)),
-            Seg::Line(fw(0.8), fh(0.8)),
-            Seg::Move(fw(0.2), fh(0.8)),
-            Seg::Line(fw(0.8), fh(0.2)),
-            Seg::Move(fw(0.5), fw(0.0)),
-            Seg::Line(fw(0.5), fh(0.5)),
+            Seg::Move(fw(0.143), fh(1.0)),
+            Seg::Line(fw(0.857), fh(0.0)),
+            Seg::Half { to: (fw(0.857), fh(1.0)), via: (fw(1.0), fh(0.5)), rx: fw(0.143), ry: fh(0.5) },
+            Seg::Line(fw(0.143), fh(0.0)),
+            Seg::Half { to: (fw(0.143), fh(1.0)), via: (fw(0.0), fh(0.5)), rx: fw(0.143), ry: fh(0.5) },
         ],
         no_show: Flag::Off,
         no_line: Flag::Off,
     },
+    PathSpec { fill: false, segs: &[Seg::Move(fw(0.5), fh(0.5)), Seg::Line(fw(0.5), fh(1.6))], no_show: Flag::Off, no_line: Flag::Off },
 ];
 
 pub(super) static L_PIPES_1_STOPPER: [PathSpec; 2] = [
@@ -3827,27 +3580,18 @@ pub(super) static L_PIPES_2_LIQUID_SEAL_OPEN_CLOSED: [PathSpec; 2] = [
     PathSpec {
         fill: true,
         segs: &[
-            Seg::Move(fw(0.0), fw(0.0)),
-            Seg::Line(fw(1.0), fw(0.0)),
-            Seg::Line(fw(1.0), fh(1.0)),
-            Seg::Line(fw(0.0), fh(1.0)),
-            Seg::Line(fw(0.0), fw(0.0)),
+            Seg::Move(fw(0.0), fh(0.0)),
+            Seg::Line(fw(0.714), fh(0.0)),
+            Seg::Line(fw(0.714), fh(0.625)),
+            Seg::Line(fw(0.0), fh(0.625)),
+            Seg::Line(fw(0.0), fh(0.0)),
         ],
         no_show: Flag::Off,
-        no_line: Flag::On,
+        no_line: Flag::Off,
     },
     PathSpec {
         fill: false,
-        segs: &[
-            Seg::Move(fw(0.0), fh(0.85)),
-            Seg::Line(fw(0.25), fh(0.85)),
-            Seg::Line(fw(0.25), fh(0.15)),
-            Seg::Line(fw(0.75), fh(0.15)),
-            Seg::Line(fw(0.75), fh(0.85)),
-            Seg::Line(fw(1.0), fh(0.85)),
-            Seg::Move(fw(0.3), fh(0.5)),
-            Seg::Line(fw(0.7), fh(0.5)),
-        ],
+        segs: &[Seg::Move(fw(0.357), fh(0.1875)), Seg::Line(fw(0.357), fh(1.0)), Seg::Move(fw(0.0), fh(0.375)), Seg::Line(fw(1.0), fh(0.375))],
         no_show: Flag::Off,
         no_line: Flag::Off,
     },
@@ -4108,35 +3852,22 @@ pub(super) static L_PIPES_2_TUNDISH: [PathSpec; 2] = [
     },
 ];
 
-pub(super) static L_PIPES_2_Y_STRAINER: [PathSpec; 2] = [
-    PathSpec {
-        fill: true,
-        segs: &[
-            Seg::Move(fw(0.0), fw(0.0)),
-            Seg::Line(fw(1.0), fw(0.0)),
-            Seg::Line(fw(1.0), fh(1.0)),
-            Seg::Line(fw(0.0), fh(1.0)),
-            Seg::Line(fw(0.0), fw(0.0)),
-        ],
-        no_show: Flag::Off,
-        no_line: Flag::On,
-    },
-    PathSpec {
-        fill: false,
-        segs: &[
-            Seg::Move(fw(0.0), fh(0.7)),
-            Seg::Line(fw(1.0), fh(0.7)),
-            Seg::Move(fw(0.35), fh(0.7)),
-            Seg::Line(fw(0.6), fh(0.1)),
-            Seg::Line(fw(0.75), fh(0.2)),
-            Seg::Line(fw(0.55), fh(0.7)),
-            Seg::Move(fw(0.55), fh(0.3)),
-            Seg::Line(fw(0.68), fh(0.4)),
-        ],
-        no_show: Flag::Off,
-        no_line: Flag::Off,
-    },
-];
+pub(super) static L_PIPES_2_Y_STRAINER: [PathSpec; 1] = [PathSpec {
+    fill: true,
+    segs: &[
+        Seg::Move(fw(0.0), fh(0.0)),
+        Seg::Line(fw(0.339912), fh(0.0)),
+        Seg::Line(fw(0.652391), fh(-1.562348)),
+        Seg::Line(fw(0.847609), fh(-0.937652)),
+        Seg::Line(fw(0.660088), fh(0.0)),
+        Seg::Line(fw(1.0), fh(0.0)),
+        Seg::Line(fw(1.0), fh(1.0)),
+        Seg::Line(fw(0.0), fh(1.0)),
+        Seg::Line(fw(0.0), fh(0.0)),
+    ],
+    no_show: Flag::Off,
+    no_line: Flag::Off,
+}];
 
 pub(super) static L_PLUMBING_BASIN: [PathSpec; 3] = [
     PathSpec {
@@ -4511,11 +4242,17 @@ pub(super) static L_PLUMBING_PIPE_COILS: [PathSpec; 2] = [
     },
 ];
 
-pub(super) static L_PLUMBING_PUMP: [PathSpec; 2] = [
+pub(super) static L_PLUMBING_PUMP: [PathSpec; 3] = [
     PathSpec { fill: true, segs: &[Seg::Ellipse], no_show: Flag::Off, no_line: Flag::Off },
     PathSpec {
         fill: true,
         segs: &[Seg::Move(fw(0.25), fh(0.25)), Seg::Line(fw(0.25), fh(0.75)), Seg::Line(fw(0.85), fh(0.5)), Seg::Line(fw(0.25), fh(0.25))],
+        no_show: Flag::Off,
+        no_line: Flag::Off,
+    },
+    PathSpec {
+        fill: false,
+        segs: &[Seg::Move(fw(0.5), fh(1.0)), Seg::Line(fw(1.5), fh(1.0)), Seg::Move(fw(0.0), fh(0.5)), Seg::Line(fw(-0.5), fh(0.5))],
         no_show: Flag::Off,
         no_line: Flag::Off,
     },
@@ -4567,7 +4304,7 @@ pub(super) static L_PLUMBING_RADIANT_PANEL_FACE: [PathSpec; 3] = [
     },
 ];
 
-pub(super) static L_PLUMBING_RADIANT_PANEL_PLAN: [PathSpec; 2] = [
+pub(super) static L_PLUMBING_RADIANT_PANEL_PLAN: [PathSpec; 3] = [
     PathSpec {
         fill: true,
         segs: &[
@@ -4584,6 +4321,21 @@ pub(super) static L_PLUMBING_RADIANT_PANEL_PLAN: [PathSpec; 2] = [
         fill: false,
         segs: &[Seg::Move(fw(0.02), fh(0.5)), Seg::Line(fw(0.98), fh(0.5))],
         no_show: Flag::Formula("User.SinglePanel"),
+        no_line: Flag::Off,
+    },
+    PathSpec {
+        fill: false,
+        segs: &[
+            Seg::Move(fw(0.0), fw(0.0)),
+            Seg::Line(fw(-0.167), fw(0.0)),
+            Seg::Move(fw(0.0), fh(1.0)),
+            Seg::Line(fw(-0.167), fh(1.0)),
+            Seg::Move(fw(1.0), fw(0.0)),
+            Seg::Line(fw(1.167), fw(0.0)),
+            Seg::Move(fw(1.0), fh(1.0)),
+            Seg::Line(fw(1.167), fh(1.0)),
+        ],
+        no_show: Flag::Off,
         no_line: Flag::Off,
     },
 ];
@@ -4632,40 +4384,21 @@ pub(super) static L_PLUMBING_RADIATOR: [PathSpec; 2] = [
     },
 ];
 
-pub(super) static L_PLUMBING_SHOWER_HEAD: [PathSpec; 2] = [
-    PathSpec { fill: true, segs: &[Seg::Ellipse], no_show: Flag::Off, no_line: Flag::Off },
-    PathSpec {
-        fill: false,
-        segs: &[
-            Seg::Move(fw(0.74), fh(0.5)),
-            Seg::Half { to: (fw(0.82), fh(0.5)), via: (fw(0.78), fh(0.54)), rx: fw(0.04), ry: fh(0.04) },
-            Seg::Half { to: (fw(0.74), fh(0.5)), via: (fw(0.78), fh(0.46)), rx: fw(0.04), ry: fh(0.04) },
-            Seg::Move(fw(0.657989899), fh(0.697989899)),
-            Seg::Half { to: (fw(0.737989899), fh(0.697989899)), via: (fw(0.697989899), fh(0.737989899)), rx: fw(0.04), ry: fh(0.04) },
-            Seg::Half { to: (fw(0.657989899), fh(0.697989899)), via: (fw(0.697989899), fh(0.657989899)), rx: fw(0.04), ry: fh(0.04) },
-            Seg::Move(fw(0.46), fh(0.78)),
-            Seg::Half { to: (fw(0.54), fh(0.78)), via: (fw(0.5), fh(0.82)), rx: fw(0.04), ry: fh(0.04) },
-            Seg::Half { to: (fw(0.46), fh(0.78)), via: (fw(0.5), fh(0.74)), rx: fw(0.04), ry: fh(0.04) },
-            Seg::Move(fw(0.262010101), fh(0.697989899)),
-            Seg::Half { to: (fw(0.342010101), fh(0.697989899)), via: (fw(0.302010101), fh(0.737989899)), rx: fw(0.04), ry: fh(0.04) },
-            Seg::Half { to: (fw(0.262010101), fh(0.697989899)), via: (fw(0.302010101), fh(0.657989899)), rx: fw(0.04), ry: fh(0.04) },
-            Seg::Move(fw(0.18), fh(0.5)),
-            Seg::Half { to: (fw(0.26), fh(0.5)), via: (fw(0.22), fh(0.54)), rx: fw(0.04), ry: fh(0.04) },
-            Seg::Half { to: (fw(0.18), fh(0.5)), via: (fw(0.22), fh(0.46)), rx: fw(0.04), ry: fh(0.04) },
-            Seg::Move(fw(0.262010101), fh(0.302010101)),
-            Seg::Half { to: (fw(0.342010101), fh(0.302010101)), via: (fw(0.302010101), fh(0.342010101)), rx: fw(0.04), ry: fh(0.04) },
-            Seg::Half { to: (fw(0.262010101), fh(0.302010101)), via: (fw(0.302010101), fh(0.262010101)), rx: fw(0.04), ry: fh(0.04) },
-            Seg::Move(fw(0.46), fh(0.22)),
-            Seg::Half { to: (fw(0.54), fh(0.22)), via: (fw(0.5), fh(0.26)), rx: fw(0.04), ry: fh(0.04) },
-            Seg::Half { to: (fw(0.46), fh(0.22)), via: (fw(0.5), fh(0.18)), rx: fw(0.04), ry: fh(0.04) },
-            Seg::Move(fw(0.657989899), fh(0.302010101)),
-            Seg::Half { to: (fw(0.737989899), fh(0.302010101)), via: (fw(0.697989899), fh(0.342010101)), rx: fw(0.04), ry: fh(0.04) },
-            Seg::Half { to: (fw(0.657989899), fh(0.302010101)), via: (fw(0.697989899), fh(0.262010101)), rx: fw(0.04), ry: fh(0.04) },
-        ],
-        no_show: Flag::Off,
-        no_line: Flag::Off,
-    },
-];
+pub(super) static L_PLUMBING_SHOWER_HEAD: [PathSpec; 1] = [PathSpec {
+    fill: false,
+    segs: &[
+        Seg::Move(fw(0.0), fh(1.0)),
+        Seg::Line(fw(1.0), fh(1.0)),
+        Seg::Move(fw(0.5), fh(1.0)),
+        Seg::Line(fw(0.5), fh(0.5)),
+        Seg::Move(fw(0.5), fh(1.0)),
+        Seg::Line(fw(0.2), fh(0.6)),
+        Seg::Move(fw(0.5), fh(1.0)),
+        Seg::Line(fw(0.8), fh(0.6)),
+    ],
+    no_show: Flag::Off,
+    no_line: Flag::Off,
+}];
 
 pub(super) static L_PLUMBING_SINK_UNIT: [PathSpec; 2] = [
     PathSpec {
@@ -5426,7 +5159,7 @@ pub(super) static L_SEC_ALARM_ACCESS_CONTROL_BIOMETRIC_ACCESS: [PathSpec; 17] = 
     },
 ];
 
-pub(super) static L_SEC_ALARM_ACCESS_CONTROL_CAMERA_WITH_CARD_READER: [PathSpec; 2] = [
+pub(super) static L_SEC_ALARM_ACCESS_CONTROL_CAMERA_WITH_CARD_READER: [PathSpec; 3] = [
     PathSpec {
         fill: true,
         segs: &[
@@ -5442,22 +5175,40 @@ pub(super) static L_SEC_ALARM_ACCESS_CONTROL_CAMERA_WITH_CARD_READER: [PathSpec;
     PathSpec {
         fill: false,
         segs: &[
+            Seg::Move(fw(0.16), fh(0.62)),
+            Seg::Line(fw(0.64), fh(0.62)),
+            Seg::Line(fw(0.64), fh(0.88)),
+            Seg::Line(fw(0.16), fh(0.88)),
+            Seg::Line(fw(0.16), fh(0.62)),
+            Seg::Move(fw(0.64), fh(0.75)),
+            Seg::Line(fw(0.84), fh(0.64)),
+            Seg::Line(fw(0.84), fh(0.86)),
+            Seg::Line(fw(0.64), fh(0.75)),
+        ],
+        no_show: Flag::Off,
+        no_line: Flag::Off,
+    },
+    PathSpec {
+        fill: false,
+        segs: &[
+            Seg::Move(fw(0.15), fh(0.4)),
+            Seg::Line(fw(0.85), fh(0.4)),
+            Seg::Line(fw(0.85), fh(0.46)),
+            Seg::Line(fw(0.15), fh(0.46)),
+            Seg::Line(fw(0.15), fh(0.4)),
             Seg::Move(fw(0.3), fh(0.4)),
-            Seg::Line(fw(0.6), fh(0.4)),
-            Seg::Line(fw(0.6), fh(0.6)),
-            Seg::Line(fw(0.3), fh(0.6)),
-            Seg::Line(fw(0.3), fh(0.4)),
-            Seg::Move(fw(0.6), fh(0.5)),
-            Seg::Line(fw(0.72), fh(0.42)),
-            Seg::Line(fw(0.72), fh(0.58)),
-            Seg::Line(fw(0.6), fh(0.5)),
+            Seg::Line(fw(0.3), fh(0.1)),
+            Seg::Line(fw(0.7), fh(0.1)),
+            Seg::Line(fw(0.7), fh(0.4)),
+            Seg::Move(fw(0.3), fh(0.2)),
+            Seg::Line(fw(0.7), fh(0.2)),
         ],
         no_show: Flag::Off,
         no_line: Flag::Off,
     },
 ];
 
-pub(super) static L_SEC_ALARM_ACCESS_CONTROL_CAMERA_WITH_INTERCOM: [PathSpec; 2] = [
+pub(super) static L_SEC_ALARM_ACCESS_CONTROL_CAMERA_WITH_INTERCOM: [PathSpec; 4] = [
     PathSpec {
         fill: true,
         segs: &[
@@ -5473,22 +5224,48 @@ pub(super) static L_SEC_ALARM_ACCESS_CONTROL_CAMERA_WITH_INTERCOM: [PathSpec; 2]
     PathSpec {
         fill: false,
         segs: &[
-            Seg::Move(fw(0.3), fh(0.4)),
-            Seg::Line(fw(0.6), fh(0.4)),
-            Seg::Line(fw(0.6), fh(0.6)),
-            Seg::Line(fw(0.3), fh(0.6)),
-            Seg::Line(fw(0.3), fh(0.4)),
-            Seg::Move(fw(0.6), fh(0.5)),
-            Seg::Line(fw(0.72), fh(0.42)),
-            Seg::Line(fw(0.72), fh(0.58)),
-            Seg::Line(fw(0.6), fh(0.5)),
+            Seg::Move(fw(0.16), fh(0.62)),
+            Seg::Line(fw(0.64), fh(0.62)),
+            Seg::Line(fw(0.64), fh(0.88)),
+            Seg::Line(fw(0.16), fh(0.88)),
+            Seg::Line(fw(0.16), fh(0.62)),
+            Seg::Move(fw(0.64), fh(0.75)),
+            Seg::Line(fw(0.84), fh(0.64)),
+            Seg::Line(fw(0.84), fh(0.86)),
+            Seg::Line(fw(0.64), fh(0.75)),
+        ],
+        no_show: Flag::Off,
+        no_line: Flag::Off,
+    },
+    PathSpec {
+        fill: false,
+        segs: &[
+            Seg::Move(fw(0.19), fh(0.25)),
+            Seg::Half { to: (fw(0.53), fh(0.25)), via: (fw(0.36), fh(0.3917)), rx: fw(0.17), ry: fh(0.1417) },
+            Seg::Half { to: (fw(0.19), fh(0.25)), via: (fw(0.36), fh(0.1083)), rx: fw(0.17), ry: fh(0.1417) },
+            Seg::Move(fw(0.3), fh(0.25)),
+            Seg::Half { to: (fw(0.42), fh(0.25)), via: (fw(0.36), fh(0.3)), rx: fw(0.06), ry: fh(0.05) },
+            Seg::Half { to: (fw(0.3), fh(0.25)), via: (fw(0.36), fh(0.2)), rx: fw(0.06), ry: fh(0.05) },
+        ],
+        no_show: Flag::Off,
+        no_line: Flag::Off,
+    },
+    PathSpec {
+        fill: false,
+        segs: &[
+            Seg::Move(fw(0.6), fh(0.25)),
+            Seg::Line(fw(0.82), fh(0.25)),
+            Seg::Move(fw(0.57), fh(0.34)),
+            Seg::Line(fw(0.75), fh(0.42)),
+            Seg::Move(fw(0.57), fh(0.16)),
+            Seg::Line(fw(0.75), fh(0.08)),
         ],
         no_show: Flag::Off,
         no_line: Flag::Off,
     },
 ];
 
-pub(super) static L_SEC_ALARM_ACCESS_CONTROL_CAMERA_WITH_KEYPAD: [PathSpec; 2] = [
+pub(super) static L_SEC_ALARM_ACCESS_CONTROL_CAMERA_WITH_KEYPAD: [PathSpec; 3] = [
     PathSpec {
         fill: true,
         segs: &[
@@ -5504,15 +5281,52 @@ pub(super) static L_SEC_ALARM_ACCESS_CONTROL_CAMERA_WITH_KEYPAD: [PathSpec; 2] =
     PathSpec {
         fill: false,
         segs: &[
-            Seg::Move(fw(0.3), fh(0.4)),
-            Seg::Line(fw(0.6), fh(0.4)),
-            Seg::Line(fw(0.6), fh(0.6)),
-            Seg::Line(fw(0.3), fh(0.6)),
-            Seg::Line(fw(0.3), fh(0.4)),
-            Seg::Move(fw(0.6), fh(0.5)),
-            Seg::Line(fw(0.72), fh(0.42)),
-            Seg::Line(fw(0.72), fh(0.58)),
-            Seg::Line(fw(0.6), fh(0.5)),
+            Seg::Move(fw(0.16), fh(0.62)),
+            Seg::Line(fw(0.64), fh(0.62)),
+            Seg::Line(fw(0.64), fh(0.88)),
+            Seg::Line(fw(0.16), fh(0.88)),
+            Seg::Line(fw(0.16), fh(0.62)),
+            Seg::Move(fw(0.64), fh(0.75)),
+            Seg::Line(fw(0.84), fh(0.64)),
+            Seg::Line(fw(0.84), fh(0.86)),
+            Seg::Line(fw(0.64), fh(0.75)),
+        ],
+        no_show: Flag::Off,
+        no_line: Flag::Off,
+    },
+    PathSpec {
+        fill: false,
+        segs: &[
+            Seg::Move(fw(0.15), fh(0.08)),
+            Seg::Line(fw(0.31), fh(0.08)),
+            Seg::Line(fw(0.31), fh(0.22)),
+            Seg::Line(fw(0.15), fh(0.22)),
+            Seg::Line(fw(0.15), fh(0.08)),
+            Seg::Move(fw(0.42), fh(0.08)),
+            Seg::Line(fw(0.58), fh(0.08)),
+            Seg::Line(fw(0.58), fh(0.22)),
+            Seg::Line(fw(0.42), fh(0.22)),
+            Seg::Line(fw(0.42), fh(0.08)),
+            Seg::Move(fw(0.69), fh(0.08)),
+            Seg::Line(fw(0.85), fh(0.08)),
+            Seg::Line(fw(0.85), fh(0.22)),
+            Seg::Line(fw(0.69), fh(0.22)),
+            Seg::Line(fw(0.69), fh(0.08)),
+            Seg::Move(fw(0.15), fh(0.32)),
+            Seg::Line(fw(0.31), fh(0.32)),
+            Seg::Line(fw(0.31), fh(0.46)),
+            Seg::Line(fw(0.15), fh(0.46)),
+            Seg::Line(fw(0.15), fh(0.32)),
+            Seg::Move(fw(0.42), fh(0.32)),
+            Seg::Line(fw(0.58), fh(0.32)),
+            Seg::Line(fw(0.58), fh(0.46)),
+            Seg::Line(fw(0.42), fh(0.46)),
+            Seg::Line(fw(0.42), fh(0.32)),
+            Seg::Move(fw(0.69), fh(0.32)),
+            Seg::Line(fw(0.85), fh(0.32)),
+            Seg::Line(fw(0.85), fh(0.46)),
+            Seg::Line(fw(0.69), fh(0.46)),
+            Seg::Line(fw(0.69), fh(0.32)),
         ],
         no_show: Flag::Off,
         no_line: Flag::Off,
@@ -5814,29 +5628,37 @@ pub(super) static L_SEC_ALARM_ACCESS_CONTROL_CARD_READER_WITH_KEYPAD: [PathSpec;
     PathSpec {
         fill: false,
         segs: &[
-            Seg::Move(fw(0.33), fh(0.3)),
-            Seg::Line(fw(0.67), fh(0.3)),
-            Seg::Line(fw(0.67), fh(0.7)),
-            Seg::Line(fw(0.33), fh(0.7)),
-            Seg::Line(fw(0.33), fh(0.3)),
-            Seg::Move(fw(0.33), fh(0.43)),
-            Seg::Line(fw(0.67), fh(0.43)),
-            Seg::Move(fw(0.33), fh(0.57)),
-            Seg::Line(fw(0.67), fh(0.57)),
-            Seg::Move(fw(0.44), fh(0.3)),
-            Seg::Line(fw(0.44), fh(0.7)),
-            Seg::Move(fw(0.56), fh(0.3)),
-            Seg::Line(fw(0.56), fh(0.7)),
+            Seg::Move(fw(0.27), fh(0.52)),
+            Seg::Line(fw(0.73), fh(0.52)),
+            Seg::Line(fw(0.73), fh(0.93)),
+            Seg::Line(fw(0.27), fh(0.93)),
+            Seg::Line(fw(0.27), fh(0.52)),
+            Seg::Move(fw(0.423), fh(0.52)),
+            Seg::Line(fw(0.423), fh(0.93)),
+            Seg::Move(fw(0.577), fh(0.52)),
+            Seg::Line(fw(0.577), fh(0.93)),
+            Seg::Move(fw(0.27), fh(0.657)),
+            Seg::Line(fw(0.73), fh(0.657)),
+            Seg::Move(fw(0.27), fh(0.793)),
+            Seg::Line(fw(0.73), fh(0.793)),
         ],
         no_show: Flag::Off,
         no_line: Flag::Off,
     },
     PathSpec {
-        fill: true,
+        fill: false,
         segs: &[
-            Seg::Move(fw(0.38), fh(0.38)),
-            Seg::Half { to: (fw(0.42), fh(0.38)), via: (fw(0.4), fh(0.4)), rx: fw(0.02), ry: fh(0.02) },
-            Seg::Half { to: (fw(0.38), fh(0.38)), via: (fw(0.4), fh(0.36)), rx: fw(0.02), ry: fh(0.02) },
+            Seg::Move(fw(0.18), fh(0.34)),
+            Seg::Line(fw(0.82), fh(0.34)),
+            Seg::Line(fw(0.82), fh(0.4)),
+            Seg::Line(fw(0.18), fh(0.4)),
+            Seg::Line(fw(0.18), fh(0.34)),
+            Seg::Move(fw(0.3), fh(0.34)),
+            Seg::Line(fw(0.3), fh(0.08)),
+            Seg::Line(fw(0.7), fh(0.08)),
+            Seg::Line(fw(0.7), fh(0.34)),
+            Seg::Move(fw(0.3), fh(0.17)),
+            Seg::Line(fw(0.7), fh(0.17)),
         ],
         no_show: Flag::Off,
         no_line: Flag::Off,
@@ -6444,7 +6266,7 @@ pub(super) static L_SEC_ALARM_ACCESS_CONTROL_EXIT_DEVICE: [PathSpec; 6] = [
     },
 ];
 
-pub(super) static L_SEC_ALARM_ACCESS_CONTROL_KEYPAD_DEVICE: [PathSpec; 13] = [
+pub(super) static L_SEC_ALARM_ACCESS_CONTROL_KEYPAD_DEVICE: [PathSpec; 12] = [
     PathSpec {
         fill: true,
         segs: &[
@@ -6460,29 +6282,66 @@ pub(super) static L_SEC_ALARM_ACCESS_CONTROL_KEYPAD_DEVICE: [PathSpec; 13] = [
     PathSpec {
         fill: false,
         segs: &[
-            Seg::Move(fw(0.33), fh(0.3)),
-            Seg::Line(fw(0.67), fh(0.3)),
-            Seg::Line(fw(0.67), fh(0.7)),
-            Seg::Line(fw(0.33), fh(0.7)),
-            Seg::Line(fw(0.33), fh(0.3)),
-            Seg::Move(fw(0.33), fh(0.43)),
-            Seg::Line(fw(0.67), fh(0.43)),
-            Seg::Move(fw(0.33), fh(0.57)),
-            Seg::Line(fw(0.67), fh(0.57)),
-            Seg::Move(fw(0.44), fh(0.3)),
-            Seg::Line(fw(0.44), fh(0.7)),
-            Seg::Move(fw(0.56), fh(0.3)),
-            Seg::Line(fw(0.56), fh(0.7)),
-        ],
-        no_show: Flag::Off,
-        no_line: Flag::Off,
-    },
-    PathSpec {
-        fill: true,
-        segs: &[
-            Seg::Move(fw(0.38), fh(0.38)),
-            Seg::Half { to: (fw(0.42), fh(0.38)), via: (fw(0.4), fh(0.4)), rx: fw(0.02), ry: fh(0.02) },
-            Seg::Half { to: (fw(0.38), fh(0.38)), via: (fw(0.4), fh(0.36)), rx: fw(0.02), ry: fh(0.02) },
+            Seg::Move(fw(0.08), fh(0.07)),
+            Seg::Line(fw(0.23), fh(0.07)),
+            Seg::Line(fw(0.23), fh(0.21)),
+            Seg::Line(fw(0.08), fh(0.21)),
+            Seg::Line(fw(0.08), fh(0.07)),
+            Seg::Move(fw(0.33), fh(0.07)),
+            Seg::Line(fw(0.48), fh(0.07)),
+            Seg::Line(fw(0.48), fh(0.21)),
+            Seg::Line(fw(0.33), fh(0.21)),
+            Seg::Line(fw(0.33), fh(0.07)),
+            Seg::Move(fw(0.58), fh(0.07)),
+            Seg::Line(fw(0.73), fh(0.07)),
+            Seg::Line(fw(0.73), fh(0.21)),
+            Seg::Line(fw(0.58), fh(0.21)),
+            Seg::Line(fw(0.58), fh(0.07)),
+            Seg::Move(fw(0.08), fh(0.31)),
+            Seg::Line(fw(0.23), fh(0.31)),
+            Seg::Line(fw(0.23), fh(0.45)),
+            Seg::Line(fw(0.08), fh(0.45)),
+            Seg::Line(fw(0.08), fh(0.31)),
+            Seg::Move(fw(0.33), fh(0.31)),
+            Seg::Line(fw(0.48), fh(0.31)),
+            Seg::Line(fw(0.48), fh(0.45)),
+            Seg::Line(fw(0.33), fh(0.45)),
+            Seg::Line(fw(0.33), fh(0.31)),
+            Seg::Move(fw(0.58), fh(0.31)),
+            Seg::Line(fw(0.73), fh(0.31)),
+            Seg::Line(fw(0.73), fh(0.45)),
+            Seg::Line(fw(0.58), fh(0.45)),
+            Seg::Line(fw(0.58), fh(0.31)),
+            Seg::Move(fw(0.08), fh(0.55)),
+            Seg::Line(fw(0.23), fh(0.55)),
+            Seg::Line(fw(0.23), fh(0.69)),
+            Seg::Line(fw(0.08), fh(0.69)),
+            Seg::Line(fw(0.08), fh(0.55)),
+            Seg::Move(fw(0.33), fh(0.55)),
+            Seg::Line(fw(0.48), fh(0.55)),
+            Seg::Line(fw(0.48), fh(0.69)),
+            Seg::Line(fw(0.33), fh(0.69)),
+            Seg::Line(fw(0.33), fh(0.55)),
+            Seg::Move(fw(0.58), fh(0.55)),
+            Seg::Line(fw(0.73), fh(0.55)),
+            Seg::Line(fw(0.73), fh(0.69)),
+            Seg::Line(fw(0.58), fh(0.69)),
+            Seg::Line(fw(0.58), fh(0.55)),
+            Seg::Move(fw(0.08), fh(0.79)),
+            Seg::Line(fw(0.23), fh(0.79)),
+            Seg::Line(fw(0.23), fh(0.93)),
+            Seg::Line(fw(0.08), fh(0.93)),
+            Seg::Line(fw(0.08), fh(0.79)),
+            Seg::Move(fw(0.33), fh(0.79)),
+            Seg::Line(fw(0.48), fh(0.79)),
+            Seg::Line(fw(0.48), fh(0.93)),
+            Seg::Line(fw(0.33), fh(0.93)),
+            Seg::Line(fw(0.33), fh(0.79)),
+            Seg::Move(fw(0.58), fh(0.79)),
+            Seg::Line(fw(0.73), fh(0.79)),
+            Seg::Line(fw(0.73), fh(0.93)),
+            Seg::Line(fw(0.58), fh(0.93)),
+            Seg::Line(fw(0.58), fh(0.79)),
         ],
         no_show: Flag::Off,
         no_line: Flag::Off,
@@ -10250,7 +10109,7 @@ pub(super) static L_SEC_VIDEO_SURVEILLANCE_VIDEO_MULTIPLEXER: [PathSpec; 2] = [
     },
 ];
 
-pub(super) static L_SENSOR_A: [PathSpec; 2] = [
+pub(super) static L_SENSOR_A: [PathSpec; 3] = [
     PathSpec {
         fill: true,
         segs: &[
@@ -10279,9 +10138,10 @@ pub(super) static L_SENSOR_A: [PathSpec; 2] = [
         no_show: Flag::Off,
         no_line: Flag::Off,
     },
+    PathSpec { fill: false, segs: &[Seg::Move(fw(0.5), fw(0.0)), Seg::Line(fw(0.5), fh(-0.75))], no_show: Flag::Off, no_line: Flag::Off },
 ];
 
-pub(super) static L_SENSOR_AQ: [PathSpec; 2] = [
+pub(super) static L_SENSOR_AQ: [PathSpec; 3] = [
     PathSpec {
         fill: true,
         segs: &[
@@ -10321,26 +10181,30 @@ pub(super) static L_SENSOR_AQ: [PathSpec; 2] = [
         no_show: Flag::Off,
         no_line: Flag::Off,
     },
+    PathSpec { fill: false, segs: &[Seg::Move(fw(0.5), fw(0.0)), Seg::Line(fw(0.5), fh(-0.75))], no_show: Flag::Off, no_line: Flag::Off },
 ];
 
-pub(super) static L_SENSOR_BLANK: [PathSpec; 1] = [PathSpec {
-    fill: true,
-    segs: &[
-        Seg::Move(fw(0.2), fw(0.0)),
-        Seg::Line(fw(0.8), fw(0.0)),
-        Seg::Half { to: (fw(1.0), fh(0.1)), via: (fw(0.941421356), fh(0.029289322)), rx: fw(0.2), ry: fh(0.1) },
-        Seg::Line(fw(1.0), fh(0.9)),
-        Seg::Half { to: (fw(0.8), fh(1.0)), via: (fw(0.941421356), fh(0.970710678)), rx: fw(0.2), ry: fh(0.1) },
-        Seg::Line(fw(0.2), fh(1.0)),
-        Seg::Half { to: (fw(0.0), fh(0.9)), via: (fw(0.058578644), fh(0.970710678)), rx: fw(0.2), ry: fh(0.1) },
-        Seg::Line(fw(0.0), fh(0.1)),
-        Seg::Half { to: (fw(0.2), fw(0.0)), via: (fw(0.058578644), fh(0.029289322)), rx: fw(0.2), ry: fh(0.1) },
-    ],
-    no_show: Flag::Off,
-    no_line: Flag::Off,
-}];
+pub(super) static L_SENSOR_BLANK: [PathSpec; 2] = [
+    PathSpec {
+        fill: true,
+        segs: &[
+            Seg::Move(fw(0.2), fw(0.0)),
+            Seg::Line(fw(0.8), fw(0.0)),
+            Seg::Half { to: (fw(1.0), fh(0.1)), via: (fw(0.941421356), fh(0.029289322)), rx: fw(0.2), ry: fh(0.1) },
+            Seg::Line(fw(1.0), fh(0.9)),
+            Seg::Half { to: (fw(0.8), fh(1.0)), via: (fw(0.941421356), fh(0.970710678)), rx: fw(0.2), ry: fh(0.1) },
+            Seg::Line(fw(0.2), fh(1.0)),
+            Seg::Half { to: (fw(0.0), fh(0.9)), via: (fw(0.058578644), fh(0.970710678)), rx: fw(0.2), ry: fh(0.1) },
+            Seg::Line(fw(0.0), fh(0.1)),
+            Seg::Half { to: (fw(0.2), fw(0.0)), via: (fw(0.058578644), fh(0.029289322)), rx: fw(0.2), ry: fh(0.1) },
+        ],
+        no_show: Flag::Off,
+        no_line: Flag::Off,
+    },
+    PathSpec { fill: false, segs: &[Seg::Move(fw(0.5), fw(0.0)), Seg::Line(fw(0.5), fh(-0.75))], no_show: Flag::Off, no_line: Flag::Off },
+];
 
-pub(super) static L_SENSOR_E: [PathSpec; 2] = [
+pub(super) static L_SENSOR_E: [PathSpec; 3] = [
     PathSpec {
         fill: true,
         segs: &[
@@ -10370,9 +10234,10 @@ pub(super) static L_SENSOR_E: [PathSpec; 2] = [
         no_show: Flag::Off,
         no_line: Flag::Off,
     },
+    PathSpec { fill: false, segs: &[Seg::Move(fw(0.5), fw(0.0)), Seg::Line(fw(0.5), fh(-0.75))], no_show: Flag::Off, no_line: Flag::Off },
 ];
 
-pub(super) static L_SENSOR_F: [PathSpec; 2] = [
+pub(super) static L_SENSOR_F: [PathSpec; 3] = [
     PathSpec {
         fill: true,
         segs: &[
@@ -10401,9 +10266,10 @@ pub(super) static L_SENSOR_F: [PathSpec; 2] = [
         no_show: Flag::Off,
         no_line: Flag::Off,
     },
+    PathSpec { fill: false, segs: &[Seg::Move(fw(0.5), fw(0.0)), Seg::Line(fw(0.5), fh(-0.75))], no_show: Flag::Off, no_line: Flag::Off },
 ];
 
-pub(super) static L_SENSOR_H: [PathSpec; 2] = [
+pub(super) static L_SENSOR_H: [PathSpec; 3] = [
     PathSpec {
         fill: true,
         segs: &[
@@ -10433,9 +10299,10 @@ pub(super) static L_SENSOR_H: [PathSpec; 2] = [
         no_show: Flag::Off,
         no_line: Flag::Off,
     },
+    PathSpec { fill: false, segs: &[Seg::Move(fw(0.5), fw(0.0)), Seg::Line(fw(0.5), fh(-0.75))], no_show: Flag::Off, no_line: Flag::Off },
 ];
 
-pub(super) static L_SENSOR_L: [PathSpec; 2] = [
+pub(super) static L_SENSOR_L: [PathSpec; 3] = [
     PathSpec {
         fill: true,
         segs: &[
@@ -10458,9 +10325,10 @@ pub(super) static L_SENSOR_L: [PathSpec; 2] = [
         no_show: Flag::Off,
         no_line: Flag::Off,
     },
+    PathSpec { fill: false, segs: &[Seg::Move(fw(0.5), fw(0.0)), Seg::Line(fw(0.5), fh(-0.75))], no_show: Flag::Off, no_line: Flag::Off },
 ];
 
-pub(super) static L_SENSOR_LT: [PathSpec; 2] = [
+pub(super) static L_SENSOR_LT: [PathSpec; 3] = [
     PathSpec {
         fill: true,
         segs: &[
@@ -10491,9 +10359,10 @@ pub(super) static L_SENSOR_LT: [PathSpec; 2] = [
         no_show: Flag::Off,
         no_line: Flag::Off,
     },
+    PathSpec { fill: false, segs: &[Seg::Move(fw(0.5), fw(0.0)), Seg::Line(fw(0.5), fh(-0.75))], no_show: Flag::Off, no_line: Flag::Off },
 ];
 
-pub(super) static L_SENSOR_P: [PathSpec; 2] = [
+pub(super) static L_SENSOR_P: [PathSpec; 3] = [
     PathSpec {
         fill: true,
         segs: &[
@@ -10524,9 +10393,10 @@ pub(super) static L_SENSOR_P: [PathSpec; 2] = [
         no_show: Flag::Off,
         no_line: Flag::Off,
     },
+    PathSpec { fill: false, segs: &[Seg::Move(fw(0.5), fw(0.0)), Seg::Line(fw(0.5), fh(-0.75))], no_show: Flag::Off, no_line: Flag::Off },
 ];
 
-pub(super) static L_SENSOR_R: [PathSpec; 2] = [
+pub(super) static L_SENSOR_R: [PathSpec; 3] = [
     PathSpec {
         fill: true,
         segs: &[
@@ -10559,9 +10429,10 @@ pub(super) static L_SENSOR_R: [PathSpec; 2] = [
         no_show: Flag::Off,
         no_line: Flag::Off,
     },
+    PathSpec { fill: false, segs: &[Seg::Move(fw(0.5), fw(0.0)), Seg::Line(fw(0.5), fh(-0.75))], no_show: Flag::Off, no_line: Flag::Off },
 ];
 
-pub(super) static L_SENSOR_SM: [PathSpec; 2] = [
+pub(super) static L_SENSOR_SM: [PathSpec; 3] = [
     PathSpec {
         fill: true,
         segs: &[
@@ -10602,9 +10473,10 @@ pub(super) static L_SENSOR_SM: [PathSpec; 2] = [
         no_show: Flag::Off,
         no_line: Flag::Off,
     },
+    PathSpec { fill: false, segs: &[Seg::Move(fw(0.5), fw(0.0)), Seg::Line(fw(0.5), fh(-0.75))], no_show: Flag::Off, no_line: Flag::Off },
 ];
 
-pub(super) static L_SENSOR_T: [PathSpec; 2] = [
+pub(super) static L_SENSOR_T: [PathSpec; 3] = [
     PathSpec {
         fill: true,
         segs: &[
@@ -10632,9 +10504,10 @@ pub(super) static L_SENSOR_T: [PathSpec; 2] = [
         no_show: Flag::Off,
         no_line: Flag::Off,
     },
+    PathSpec { fill: false, segs: &[Seg::Move(fw(0.5), fw(0.0)), Seg::Line(fw(0.5), fh(-0.75))], no_show: Flag::Off, no_line: Flag::Off },
 ];
 
-pub(super) static L_SENSOR_V: [PathSpec; 2] = [
+pub(super) static L_SENSOR_V: [PathSpec; 3] = [
     PathSpec {
         fill: true,
         segs: &[
@@ -10657,9 +10530,10 @@ pub(super) static L_SENSOR_V: [PathSpec; 2] = [
         no_show: Flag::Off,
         no_line: Flag::Off,
     },
+    PathSpec { fill: false, segs: &[Seg::Move(fw(0.5), fw(0.0)), Seg::Line(fw(0.5), fh(-0.75))], no_show: Flag::Off, no_line: Flag::Off },
 ];
 
-pub(super) static L_SENSOR_VEL: [PathSpec; 2] = [
+pub(super) static L_SENSOR_VEL: [PathSpec; 3] = [
     PathSpec {
         fill: true,
         segs: &[
@@ -10695,9 +10569,10 @@ pub(super) static L_SENSOR_VEL: [PathSpec; 2] = [
         no_show: Flag::Off,
         no_line: Flag::Off,
     },
+    PathSpec { fill: false, segs: &[Seg::Move(fw(0.5), fw(0.0)), Seg::Line(fw(0.5), fh(-0.75))], no_show: Flag::Off, no_line: Flag::Off },
 ];
 
-pub(super) static L_SENSOR_VIB: [PathSpec; 2] = [
+pub(super) static L_SENSOR_VIB: [PathSpec; 3] = [
     PathSpec {
         fill: true,
         segs: &[
@@ -10742,9 +10617,10 @@ pub(super) static L_SENSOR_VIB: [PathSpec; 2] = [
         no_show: Flag::Off,
         no_line: Flag::Off,
     },
+    PathSpec { fill: false, segs: &[Seg::Move(fw(0.5), fw(0.0)), Seg::Line(fw(0.5), fh(-0.75))], no_show: Flag::Off, no_line: Flag::Off },
 ];
 
-pub(super) static L_SENSOR_W: [PathSpec; 2] = [
+pub(super) static L_SENSOR_W: [PathSpec; 3] = [
     PathSpec {
         fill: true,
         segs: &[
@@ -10773,6 +10649,7 @@ pub(super) static L_SENSOR_W: [PathSpec; 2] = [
         no_show: Flag::Off,
         no_line: Flag::Off,
     },
+    PathSpec { fill: false, segs: &[Seg::Move(fw(0.5), fw(0.0)), Seg::Line(fw(0.5), fh(-0.75))], no_show: Flag::Off, no_line: Flag::Off },
 ];
 
 pub(super) static L_SHOP_FLOOR_MACHINES_CENTRE_LATHE: [PathSpec; 2] = [
@@ -10897,7 +10774,7 @@ pub(super) static L_SHOP_FLOOR_MACHINES_COMPRESSOR: [PathSpec; 2] = [
     },
 ];
 
-pub(super) static L_SHOP_FLOOR_MACHINES_DRILLING_MACHINE: [PathSpec; 2] = [
+pub(super) static L_SHOP_FLOOR_MACHINES_DRILLING_MACHINE: [PathSpec; 6] = [
     PathSpec {
         fill: true,
         segs: &[
@@ -10913,17 +10790,49 @@ pub(super) static L_SHOP_FLOOR_MACHINES_DRILLING_MACHINE: [PathSpec; 2] = [
     PathSpec {
         fill: false,
         segs: &[
-            Seg::Move(fw(0.25), fh(0.6)),
-            Seg::Half { to: (fw(0.75), fh(0.6)), via: (fw(0.5), fh(0.85)), rx: fw(0.25), ry: fh(0.25) },
-            Seg::Half { to: (fw(0.25), fh(0.6)), via: (fw(0.5), fh(0.35)), rx: fw(0.25), ry: fh(0.25) },
-            Seg::Move(fw(0.45), fh(0.6)),
-            Seg::Half { to: (fw(0.55), fh(0.6)), via: (fw(0.5), fh(0.65)), rx: fw(0.05), ry: fh(0.05) },
-            Seg::Half { to: (fw(0.45), fh(0.6)), via: (fw(0.5), fh(0.55)), rx: fw(0.05), ry: fh(0.05) },
-            Seg::Move(fw(0.2), fh(0.05)),
-            Seg::Line(fw(0.8), fh(0.05)),
-            Seg::Line(fw(0.8), fh(0.3)),
-            Seg::Line(fw(0.2), fh(0.3)),
-            Seg::Line(fw(0.2), fh(0.05)),
+            Seg::Move(fw(0.04), fh(0.83)),
+            Seg::Half { to: (fw(0.3), fh(0.83)), via: (fw(0.17), fh(0.96)), rx: fw(0.13), ry: fh(0.13) },
+            Seg::Half { to: (fw(0.04), fh(0.83)), via: (fw(0.17), fh(0.7)), rx: fw(0.13), ry: fh(0.13) },
+        ],
+        no_show: Flag::Off,
+        no_line: Flag::Off,
+    },
+    PathSpec {
+        fill: false,
+        segs: &[
+            Seg::Move(fw(0.25), fh(0.04)),
+            Seg::Line(fw(0.96), fh(0.04)),
+            Seg::Line(fw(0.96), fh(0.66)),
+            Seg::Line(fw(0.25), fh(0.66)),
+            Seg::Line(fw(0.25), fh(0.04)),
+        ],
+        no_show: Flag::Off,
+        no_line: Flag::Off,
+    },
+    PathSpec {
+        fill: false,
+        segs: &[Seg::Move(fw(0.2897), fh(0.7793)), Seg::Line(fw(0.5952), fh(0.44)), Seg::Move(fw(0.2079), fh(0.7057)), Seg::Line(fw(0.51), fh(0.37))],
+        no_show: Flag::Off,
+        no_line: Flag::Off,
+    },
+    PathSpec {
+        fill: false,
+        segs: &[
+            Seg::Move(fw(0.51), fh(0.22)),
+            Seg::Line(fw(0.73), fh(0.22)),
+            Seg::Line(fw(0.73), fh(0.44)),
+            Seg::Line(fw(0.51), fh(0.44)),
+            Seg::Line(fw(0.51), fh(0.22)),
+        ],
+        no_show: Flag::Off,
+        no_line: Flag::Off,
+    },
+    PathSpec {
+        fill: false,
+        segs: &[
+            Seg::Move(fw(0.57), fh(0.33)),
+            Seg::Half { to: (fw(0.67), fh(0.33)), via: (fw(0.62), fh(0.38)), rx: fw(0.05), ry: fh(0.05) },
+            Seg::Half { to: (fw(0.57), fh(0.33)), via: (fw(0.62), fh(0.28)), rx: fw(0.05), ry: fh(0.05) },
         ],
         no_show: Flag::Off,
         no_line: Flag::Off,
@@ -11059,7 +10968,7 @@ pub(super) static L_SHOP_FLOOR_MACHINES_GENERATOR: [PathSpec; 2] = [
     },
 ];
 
-pub(super) static L_SHOP_FLOOR_MACHINES_HAND_ROLLER_PRESS: [PathSpec; 2] = [
+pub(super) static L_SHOP_FLOOR_MACHINES_HAND_ROLLER_PRESS: [PathSpec; 5] = [
     PathSpec {
         fill: true,
         segs: &[
@@ -11075,19 +10984,39 @@ pub(super) static L_SHOP_FLOOR_MACHINES_HAND_ROLLER_PRESS: [PathSpec; 2] = [
     PathSpec {
         fill: false,
         segs: &[
-            Seg::Move(fw(0.05), fh(0.3)),
-            Seg::Line(fw(0.95), fh(0.3)),
-            Seg::Line(fw(0.95), fh(0.7)),
-            Seg::Line(fw(0.05), fh(0.7)),
-            Seg::Line(fw(0.05), fh(0.3)),
-            Seg::Move(fw(0.1), fh(0.5)),
-            Seg::Line(fw(0.9), fh(0.5)),
-            Seg::Move(fw(0.03), fh(0.5)),
-            Seg::Half { to: (fw(0.13), fh(0.5)), via: (fw(0.08), fh(0.55)), rx: fw(0.05), ry: fh(0.05) },
-            Seg::Half { to: (fw(0.03), fh(0.5)), via: (fw(0.08), fh(0.45)), rx: fw(0.05), ry: fh(0.05) },
-            Seg::Move(fw(0.87), fh(0.5)),
-            Seg::Half { to: (fw(0.97), fh(0.5)), via: (fw(0.92), fh(0.55)), rx: fw(0.05), ry: fh(0.05) },
-            Seg::Half { to: (fw(0.87), fh(0.5)), via: (fw(0.92), fh(0.45)), rx: fw(0.05), ry: fh(0.05) },
+            Seg::Move(fw(0.03), fh(0.64)),
+            Seg::Line(fw(0.8), fh(0.64)),
+            Seg::Line(fw(0.8), fh(0.95)),
+            Seg::Line(fw(0.03), fh(0.95)),
+            Seg::Line(fw(0.03), fh(0.64)),
+        ],
+        no_show: Flag::Off,
+        no_line: Flag::Off,
+    },
+    PathSpec {
+        fill: false,
+        segs: &[
+            Seg::Move(fw(0.03), fh(0.05)),
+            Seg::Line(fw(0.8), fh(0.05)),
+            Seg::Line(fw(0.8), fh(0.36)),
+            Seg::Line(fw(0.03), fh(0.36)),
+            Seg::Line(fw(0.03), fh(0.05)),
+        ],
+        no_show: Flag::Off,
+        no_line: Flag::Off,
+    },
+    PathSpec {
+        fill: false,
+        segs: &[Seg::Move(fw(0.8), fh(0.8)), Seg::Line(fw(0.9), fh(0.8)), Seg::Line(fw(0.9), fh(0.415))],
+        no_show: Flag::Off,
+        no_line: Flag::Off,
+    },
+    PathSpec {
+        fill: false,
+        segs: &[
+            Seg::Move(fw(0.837), fh(0.24)),
+            Seg::Half { to: (fw(0.963), fh(0.24)), via: (fw(0.9), fh(0.415)), rx: fw(0.063), ry: fh(0.175) },
+            Seg::Half { to: (fw(0.837), fh(0.24)), via: (fw(0.9), fh(0.065)), rx: fw(0.063), ry: fh(0.175) },
         ],
         no_show: Flag::Off,
         no_line: Flag::Off,
@@ -11363,7 +11292,7 @@ pub(super) static L_SHOP_FLOOR_MACHINES_SHAPING_MACHINE: [PathSpec; 2] = [
     },
 ];
 
-pub(super) static L_SHOP_FLOOR_MACHINES_SHEARING_MACHINE: [PathSpec; 2] = [
+pub(super) static L_SHOP_FLOOR_MACHINES_SHEARING_MACHINE: [PathSpec; 5] = [
     PathSpec {
         fill: true,
         segs: &[
@@ -11379,19 +11308,63 @@ pub(super) static L_SHOP_FLOOR_MACHINES_SHEARING_MACHINE: [PathSpec; 2] = [
     PathSpec {
         fill: false,
         segs: &[
-            Seg::Move(fw(0.05), fh(0.3)),
-            Seg::Line(fw(0.95), fh(0.3)),
-            Seg::Line(fw(0.95), fh(0.7)),
-            Seg::Line(fw(0.05), fh(0.7)),
-            Seg::Line(fw(0.05), fh(0.3)),
-            Seg::Move(fw(0.1), fh(0.5)),
-            Seg::Line(fw(0.9), fh(0.5)),
-            Seg::Move(fw(0.03), fh(0.5)),
-            Seg::Half { to: (fw(0.13), fh(0.5)), via: (fw(0.08), fh(0.55)), rx: fw(0.05), ry: fh(0.05) },
-            Seg::Half { to: (fw(0.03), fh(0.5)), via: (fw(0.08), fh(0.45)), rx: fw(0.05), ry: fh(0.05) },
-            Seg::Move(fw(0.87), fh(0.5)),
-            Seg::Half { to: (fw(0.97), fh(0.5)), via: (fw(0.92), fh(0.55)), rx: fw(0.05), ry: fh(0.05) },
-            Seg::Half { to: (fw(0.87), fh(0.5)), via: (fw(0.92), fh(0.45)), rx: fw(0.05), ry: fh(0.05) },
+            Seg::Move(fw(0.28), fh(0.2)),
+            Seg::Line(fw(0.72), fh(0.2)),
+            Seg::Line(fw(0.72), fh(0.7)),
+            Seg::Line(fw(0.28), fh(0.7)),
+            Seg::Line(fw(0.28), fh(0.2)),
+        ],
+        no_show: Flag::Off,
+        no_line: Flag::Off,
+    },
+    PathSpec {
+        fill: false,
+        segs: &[
+            Seg::Move(fw(0.02), fh(0.5)),
+            Seg::Line(fw(0.98), fh(0.5)),
+            Seg::Move(fw(0.02), fh(0.52)),
+            Seg::Line(fw(0.98), fh(0.52)),
+            Seg::Move(fw(0.02), fh(0.54)),
+            Seg::Line(fw(0.98), fh(0.54)),
+        ],
+        no_show: Flag::Off,
+        no_line: Flag::Off,
+    },
+    PathSpec {
+        fill: false,
+        segs: &[
+            Seg::Move(fw(0.14), fh(0.84)),
+            Seg::Line(fw(0.24), fh(0.84)),
+            Seg::Line(fw(0.24), fh(0.97)),
+            Seg::Line(fw(0.14), fh(0.97)),
+            Seg::Line(fw(0.14), fh(0.84)),
+            Seg::Move(fw(0.45), fh(0.84)),
+            Seg::Line(fw(0.55), fh(0.84)),
+            Seg::Line(fw(0.55), fh(0.97)),
+            Seg::Line(fw(0.45), fh(0.97)),
+            Seg::Line(fw(0.45), fh(0.84)),
+            Seg::Move(fw(0.76), fh(0.84)),
+            Seg::Line(fw(0.86), fh(0.84)),
+            Seg::Line(fw(0.86), fh(0.97)),
+            Seg::Line(fw(0.76), fh(0.97)),
+            Seg::Line(fw(0.76), fh(0.84)),
+        ],
+        no_show: Flag::Off,
+        no_line: Flag::Off,
+    },
+    PathSpec {
+        fill: false,
+        segs: &[
+            Seg::Move(fw(0.05), fh(0.03)),
+            Seg::Line(fw(0.17), fh(0.03)),
+            Seg::Line(fw(0.17), fh(0.2)),
+            Seg::Line(fw(0.05), fh(0.2)),
+            Seg::Line(fw(0.05), fh(0.03)),
+            Seg::Move(fw(0.83), fh(0.03)),
+            Seg::Line(fw(0.95), fh(0.03)),
+            Seg::Line(fw(0.95), fh(0.2)),
+            Seg::Line(fw(0.83), fh(0.2)),
+            Seg::Line(fw(0.83), fh(0.03)),
         ],
         no_show: Flag::Off,
         no_line: Flag::Off,
@@ -11451,7 +11424,7 @@ pub(super) static L_SHOP_FLOOR_MACHINES_SURFACE_GRINDER: [PathSpec; 2] = [
     },
 ];
 
-pub(super) static L_SHOP_FLOOR_MACHINES_TIG_WELDER: [PathSpec; 2] = [
+pub(super) static L_SHOP_FLOOR_MACHINES_TIG_WELDER: [PathSpec; 5] = [
     PathSpec {
         fill: true,
         segs: &[
@@ -11467,26 +11440,92 @@ pub(super) static L_SHOP_FLOOR_MACHINES_TIG_WELDER: [PathSpec; 2] = [
     PathSpec {
         fill: false,
         segs: &[
-            Seg::Move(fw(0.15), fh(0.4)),
-            Seg::Line(fw(0.85), fh(0.4)),
-            Seg::Line(fw(0.85), fh(0.95)),
-            Seg::Line(fw(0.15), fh(0.95)),
-            Seg::Line(fw(0.15), fh(0.4)),
-            Seg::Move(fw(0.18), fh(0.2)),
-            Seg::Half { to: (fw(0.42), fh(0.2)), via: (fw(0.3), fh(0.32)), rx: fw(0.12), ry: fh(0.12) },
-            Seg::Half { to: (fw(0.18), fh(0.2)), via: (fw(0.3), fh(0.08)), rx: fw(0.12), ry: fh(0.12) },
-            Seg::Move(fw(0.58), fh(0.2)),
-            Seg::Half { to: (fw(0.82), fh(0.2)), via: (fw(0.7), fh(0.32)), rx: fw(0.12), ry: fh(0.12) },
-            Seg::Half { to: (fw(0.58), fh(0.2)), via: (fw(0.7), fh(0.08)), rx: fw(0.12), ry: fh(0.12) },
-            Seg::Move(fw(0.5), fh(0.95)),
-            Seg::Line(fw(0.5), fh(1.0)),
+            Seg::Move(fw(0.25), fh(0.82)),
+            Seg::Half { to: (fw(0.75), fh(0.82)), via: (fw(0.5), fh(0.98)), rx: fw(0.25), ry: fh(0.16) },
+            Seg::Half { to: (fw(0.25), fh(0.82)), via: (fw(0.5), fh(0.66)), rx: fw(0.25), ry: fh(0.16) },
+        ],
+        no_show: Flag::Off,
+        no_line: Flag::Off,
+    },
+    PathSpec {
+        fill: false,
+        segs: &[
+            Seg::Move(fw(0.1), fh(0.36)),
+            Seg::Line(fw(0.9), fh(0.36)),
+            Seg::Line(fw(0.9), fh(0.66)),
+            Seg::Line(fw(0.1), fh(0.66)),
+            Seg::Line(fw(0.1), fh(0.36)),
+        ],
+        no_show: Flag::Off,
+        no_line: Flag::Off,
+    },
+    PathSpec {
+        fill: false,
+        segs: &[
+            Seg::Move(fw(0.68), fh(0.36)),
+            Seg::Arc { to: (fw(0.48), fh(0.08)), via: (fw(0.78), fh(0.16)) },
+            Seg::Arc { to: (fw(0.2), fh(0.2)), via: (fw(0.3), fh(0.09)) },
+        ],
+        no_show: Flag::Off,
+        no_line: Flag::Off,
+    },
+    PathSpec {
+        fill: false,
+        segs: &[Seg::Move(fw(0.2), fh(0.2)), Seg::Line(fw(0.36), fh(0.27)), Seg::Move(fw(0.2), fh(0.215)), Seg::Line(fw(0.36), fh(0.285))],
+        no_show: Flag::Off,
+        no_line: Flag::Off,
+    },
+];
+
+pub(super) static L_SHOP_FLOOR_MACHINES_TURRET_MILLING_MACHINE: [PathSpec; 4] = [
+    PathSpec {
+        fill: true,
+        segs: &[
+            Seg::Move(fw(0.0), fw(0.0)),
+            Seg::Line(fw(1.0), fw(0.0)),
+            Seg::Line(fw(1.0), fh(1.0)),
+            Seg::Line(fw(0.0), fh(1.0)),
+            Seg::Line(fw(0.0), fw(0.0)),
+        ],
+        no_show: Flag::Off,
+        no_line: Flag::Off,
+    },
+    PathSpec {
+        fill: false,
+        segs: &[
+            Seg::Move(fw(0.04), fh(0.06)),
+            Seg::Line(fw(0.96), fh(0.06)),
+            Seg::Line(fw(0.96), fh(0.3)),
+            Seg::Line(fw(0.04), fh(0.3)),
+            Seg::Line(fw(0.04), fh(0.06)),
+        ],
+        no_show: Flag::Off,
+        no_line: Flag::Off,
+    },
+    PathSpec {
+        fill: false,
+        segs: &[
+            Seg::Move(fw(0.353), fh(0.68)),
+            Seg::Half { to: (fw(0.647), fh(0.68)), via: (fw(0.5), fh(0.909)), rx: fw(0.147), ry: fh(0.229) },
+            Seg::Half { to: (fw(0.353), fh(0.68)), via: (fw(0.5), fh(0.451)), rx: fw(0.147), ry: fh(0.229) },
+        ],
+        no_show: Flag::Off,
+        no_line: Flag::Off,
+    },
+    PathSpec {
+        fill: false,
+        segs: &[
+            Seg::Move(fw(0.613), fh(0.5324)),
+            Seg::Line(fw(0.722), fh(0.2381)),
+            Seg::Line(fw(0.635), fh(0.1597)),
+            Seg::Line(fw(0.526), fh(0.454)),
         ],
         no_show: Flag::Off,
         no_line: Flag::Off,
     },
 ];
 
-pub(super) static L_SHOP_FLOOR_MACHINES_TURRET_MILLING_MACHINE: [PathSpec; 2] = [
+pub(super) static L_SHOP_FLOOR_MACHINES_VERT_BAND_SAW: [PathSpec; 5] = [
     PathSpec {
         fill: true,
         segs: &[
@@ -11502,28 +11541,53 @@ pub(super) static L_SHOP_FLOOR_MACHINES_TURRET_MILLING_MACHINE: [PathSpec; 2] = 
     PathSpec {
         fill: false,
         segs: &[
-            Seg::Move(fw(0.1), fh(0.6)),
-            Seg::Line(fw(0.9), fh(0.6)),
-            Seg::Line(fw(0.9), fh(0.8)),
-            Seg::Line(fw(0.1), fh(0.8)),
-            Seg::Line(fw(0.1), fh(0.6)),
-            Seg::Move(fw(0.3), fh(0.1)),
-            Seg::Line(fw(0.7), fh(0.1)),
-            Seg::Line(fw(0.7), fh(0.55)),
-            Seg::Line(fw(0.3), fh(0.55)),
-            Seg::Line(fw(0.3), fh(0.1)),
-            Seg::Move(fw(0.4), fh(0.35)),
-            Seg::Half { to: (fw(0.6), fh(0.35)), via: (fw(0.5), fh(0.45)), rx: fw(0.1), ry: fh(0.1) },
-            Seg::Half { to: (fw(0.4), fh(0.35)), via: (fw(0.5), fh(0.25)), rx: fw(0.1), ry: fh(0.1) },
-            Seg::Move(fw(0.9), fh(0.7)),
-            Seg::Line(fw(1.0), fh(0.7)),
+            Seg::Move(fw(0.2), fh(0.66)),
+            Seg::Line(fw(0.8), fh(0.66)),
+            Seg::Line(fw(0.8), fh(0.96)),
+            Seg::Line(fw(0.2), fh(0.96)),
+            Seg::Line(fw(0.2), fh(0.66)),
+        ],
+        no_show: Flag::Off,
+        no_line: Flag::Off,
+    },
+    PathSpec {
+        fill: false,
+        segs: &[
+            Seg::Move(fw(0.15), fh(0.55)),
+            Seg::Half { to: (fw(0.85), fh(0.55)), via: (fw(0.5), fh(0.66)), rx: fw(0.35), ry: fh(0.11) },
+            Seg::Half { to: (fw(0.15), fh(0.55)), via: (fw(0.5), fh(0.44)), rx: fw(0.35), ry: fh(0.11) },
+        ],
+        no_show: Flag::Off,
+        no_line: Flag::Off,
+    },
+    PathSpec {
+        fill: false,
+        segs: &[
+            Seg::Move(fw(0.03), fh(0.04)),
+            Seg::Line(fw(0.97), fh(0.04)),
+            Seg::Line(fw(0.97), fh(0.34)),
+            Seg::Line(fw(0.03), fh(0.34)),
+            Seg::Line(fw(0.03), fh(0.04)),
+        ],
+        no_show: Flag::Off,
+        no_line: Flag::Off,
+    },
+    PathSpec {
+        fill: false,
+        segs: &[
+            Seg::Move(fw(0.48), fh(0.14)),
+            Seg::Line(fw(0.48), fh(0.24)),
+            Seg::Move(fw(0.5), fh(0.14)),
+            Seg::Line(fw(0.5), fh(0.24)),
+            Seg::Move(fw(0.52), fh(0.14)),
+            Seg::Line(fw(0.52), fh(0.24)),
         ],
         no_show: Flag::Off,
         no_line: Flag::Off,
     },
 ];
 
-pub(super) static L_SHOP_FLOOR_MACHINES_VERT_BAND_SAW: [PathSpec; 2] = [
+pub(super) static L_SHOP_FLOOR_MACHINES_VERT_MILLING_MACHINE: [PathSpec; 5] = [
     PathSpec {
         fill: true,
         segs: &[
@@ -11539,36 +11603,11 @@ pub(super) static L_SHOP_FLOOR_MACHINES_VERT_BAND_SAW: [PathSpec; 2] = [
     PathSpec {
         fill: false,
         segs: &[
-            Seg::Move(fw(0.1), fh(0.6)),
-            Seg::Half { to: (fw(0.5), fh(0.6)), via: (fw(0.3), fh(0.8)), rx: fw(0.2), ry: fh(0.2) },
-            Seg::Half { to: (fw(0.1), fh(0.6)), via: (fw(0.3), fh(0.4)), rx: fw(0.2), ry: fh(0.2) },
-            Seg::Move(fw(0.5), fh(0.6)),
-            Seg::Half { to: (fw(0.9), fh(0.6)), via: (fw(0.7), fh(0.8)), rx: fw(0.2), ry: fh(0.2) },
-            Seg::Half { to: (fw(0.5), fh(0.6)), via: (fw(0.7), fh(0.4)), rx: fw(0.2), ry: fh(0.2) },
-            Seg::Move(fw(0.3), fh(0.8)),
-            Seg::Line(fw(0.7), fh(0.8)),
-            Seg::Move(fw(0.3), fh(0.4)),
-            Seg::Line(fw(0.7), fh(0.4)),
-            Seg::Move(fw(0.1), fh(0.05)),
-            Seg::Line(fw(0.9), fh(0.05)),
-            Seg::Line(fw(0.9), fh(0.3)),
-            Seg::Line(fw(0.1), fh(0.3)),
-            Seg::Line(fw(0.1), fh(0.05)),
-        ],
-        no_show: Flag::Off,
-        no_line: Flag::Off,
-    },
-];
-
-pub(super) static L_SHOP_FLOOR_MACHINES_VERT_MILLING_MACHINE: [PathSpec; 2] = [
-    PathSpec {
-        fill: true,
-        segs: &[
-            Seg::Move(fw(0.0), fw(0.0)),
-            Seg::Line(fw(1.0), fw(0.0)),
-            Seg::Line(fw(1.0), fh(1.0)),
-            Seg::Line(fw(0.0), fh(1.0)),
-            Seg::Line(fw(0.0), fw(0.0)),
+            Seg::Move(fw(0.25), fh(0.67)),
+            Seg::Line(fw(0.75), fh(0.67)),
+            Seg::Line(fw(0.75), fh(0.97)),
+            Seg::Line(fw(0.25), fh(0.97)),
+            Seg::Line(fw(0.25), fh(0.67)),
         ],
         no_show: Flag::Off,
         no_line: Flag::Off,
@@ -11576,21 +11615,31 @@ pub(super) static L_SHOP_FLOOR_MACHINES_VERT_MILLING_MACHINE: [PathSpec; 2] = [
     PathSpec {
         fill: false,
         segs: &[
-            Seg::Move(fw(0.1), fh(0.6)),
-            Seg::Line(fw(0.9), fh(0.6)),
-            Seg::Line(fw(0.9), fh(0.8)),
-            Seg::Line(fw(0.1), fh(0.8)),
-            Seg::Line(fw(0.1), fh(0.6)),
-            Seg::Move(fw(0.3), fh(0.1)),
-            Seg::Line(fw(0.7), fh(0.1)),
-            Seg::Line(fw(0.7), fh(0.55)),
-            Seg::Line(fw(0.3), fh(0.55)),
-            Seg::Line(fw(0.3), fh(0.1)),
-            Seg::Move(fw(0.4), fh(0.35)),
-            Seg::Half { to: (fw(0.6), fh(0.35)), via: (fw(0.5), fh(0.45)), rx: fw(0.1), ry: fh(0.1) },
-            Seg::Half { to: (fw(0.4), fh(0.35)), via: (fw(0.5), fh(0.25)), rx: fw(0.1), ry: fh(0.1) },
-            Seg::Move(fw(0.9), fh(0.7)),
-            Seg::Line(fw(1.0), fh(0.7)),
+            Seg::Move(fw(0.12), fh(0.07)),
+            Seg::Line(fw(0.88), fh(0.07)),
+            Seg::Line(fw(0.88), fh(0.67)),
+            Seg::Line(fw(0.12), fh(0.67)),
+            Seg::Line(fw(0.12), fh(0.07)),
+        ],
+        no_show: Flag::Off,
+        no_line: Flag::Off,
+    },
+    PathSpec {
+        fill: false,
+        segs: &[
+            Seg::Move(fw(0.26), fh(0.37)),
+            Seg::Half { to: (fw(0.74), fh(0.37)), via: (fw(0.5), fh(0.56)), rx: fw(0.24), ry: fh(0.19) },
+            Seg::Half { to: (fw(0.26), fh(0.37)), via: (fw(0.5), fh(0.18)), rx: fw(0.24), ry: fh(0.19) },
+        ],
+        no_show: Flag::Off,
+        no_line: Flag::Off,
+    },
+    PathSpec {
+        fill: false,
+        segs: &[
+            Seg::Move(fw(0.404), fh(0.37)),
+            Seg::Half { to: (fw(0.596), fh(0.37)), via: (fw(0.5), fh(0.446)), rx: fw(0.096), ry: fh(0.076) },
+            Seg::Half { to: (fw(0.404), fh(0.37)), via: (fw(0.5), fh(0.294)), rx: fw(0.096), ry: fh(0.076) },
         ],
         no_show: Flag::Off,
         no_line: Flag::Off,
@@ -11848,6 +11897,25 @@ pub(super) static L_SHOP_FLOOR_STORAGE_ELECTRIC_FORKLIFT: [PathSpec; 4] = [
             Seg::Line(fw(0.3), fh(1.0)),
             Seg::Move(fw(0.7), fh(0.72)),
             Seg::Line(fw(0.7), fh(1.0)),
+            Seg::Move(fw(0.22), fh(0.08)),
+            Seg::Line(fw(0.78), fh(0.08)),
+            Seg::Line(fw(0.78), fh(0.5)),
+            Seg::Line(fw(0.22), fh(0.5)),
+            Seg::Line(fw(0.22), fh(0.08)),
+            Seg::Move(fw(0.3), fh(0.5)),
+            Seg::Line(fw(0.42), fh(0.5)),
+            Seg::Line(fw(0.42), fh(0.56)),
+            Seg::Line(fw(0.3), fh(0.56)),
+            Seg::Line(fw(0.3), fh(0.5)),
+            Seg::Move(fw(0.58), fh(0.5)),
+            Seg::Line(fw(0.7), fh(0.5)),
+            Seg::Line(fw(0.7), fh(0.56)),
+            Seg::Line(fw(0.58), fh(0.56)),
+            Seg::Line(fw(0.58), fh(0.5)),
+            Seg::Move(fw(0.58), fh(0.44)),
+            Seg::Line(fw(0.4), fh(0.29)),
+            Seg::Line(fw(0.58), fh(0.29)),
+            Seg::Line(fw(0.42), fh(0.14)),
         ],
         no_show: Flag::Off,
         no_line: Flag::Off,
@@ -12284,6 +12352,8 @@ pub(super) static L_SHOP_FLOOR_STORAGE_RISING_CAB_FORKLIFT: [PathSpec; 4] = [
             Seg::Line(fw(0.3), fh(1.0)),
             Seg::Move(fw(0.7), fh(0.72)),
             Seg::Line(fw(0.7), fh(1.0)),
+            Seg::Move(fw(0.0), fh(0.35)),
+            Seg::Line(fw(1.0), fh(0.35)),
         ],
         no_show: Flag::Off,
         no_line: Flag::Off,
@@ -12414,6 +12484,8 @@ pub(super) static L_SHOP_FLOOR_STORAGE_STACKING_FORKLIFT: [PathSpec; 4] = [
             Seg::Line(fw(0.3), fh(1.0)),
             Seg::Move(fw(0.7), fh(0.72)),
             Seg::Line(fw(0.7), fh(1.0)),
+            Seg::Move(fw(0.5), fw(0.0)),
+            Seg::Line(fw(0.5), fh(0.65)),
         ],
         no_show: Flag::Off,
         no_line: Flag::Off,
@@ -12624,7 +12696,7 @@ pub(super) static L_SHOP_FLOOR_STORAGE_WALL_JIB_CRANE: [PathSpec; 3] = [
     },
 ];
 
-pub(super) static L_VALVES_1_3_WAY_PLUG_VALVES: [PathSpec; 2] = [
+pub(super) static L_VALVES_1_3_WAY_PLUG_VALVES: [PathSpec; 3] = [
     PathSpec {
         fill: true,
         segs: &[
@@ -12656,6 +12728,7 @@ pub(super) static L_VALVES_1_3_WAY_PLUG_VALVES: [PathSpec; 2] = [
         no_show: Flag::Off,
         no_line: Flag::Off,
     },
+    PathSpec { fill: false, segs: &[Seg::Move(fw(0.5), fh(0.5)), Seg::Line(fw(0.5), fh(-0.5))], no_show: Flag::Off, no_line: Flag::Off },
 ];
 
 pub(super) static L_VALVES_1_ANGLE_VALVES: [PathSpec; 2] = [
@@ -13035,7 +13108,7 @@ pub(super) static L_VALVES_1_IN_LINE_VALVES: [PathSpec; 2] = [
     },
 ];
 
-pub(super) static L_VALVES_1_MIXING_VALVE: [PathSpec; 2] = [
+pub(super) static L_VALVES_1_MIXING_VALVE: [PathSpec; 3] = [
     PathSpec {
         fill: true,
         segs: &[
@@ -13072,6 +13145,7 @@ pub(super) static L_VALVES_1_MIXING_VALVE: [PathSpec; 2] = [
         no_show: Flag::Off,
         no_line: Flag::Off,
     },
+    PathSpec { fill: false, segs: &[Seg::Move(fw(0.5), fh(0.5)), Seg::Line(fw(0.5), fh(-0.5))], no_show: Flag::Off, no_line: Flag::Off },
 ];
 
 pub(super) static L_VALVES_1_NEEDLE_VALVES: [PathSpec; 3] = [
@@ -13216,36 +13290,37 @@ pub(super) static L_VALVES_1_REDUCING_VALVES: [PathSpec; 2] = [
     },
 ];
 
-pub(super) static L_VALVES_1_RELIEF_ANGLE: [PathSpec; 2] = [
+pub(super) static L_VALVES_1_RELIEF_ANGLE: [PathSpec; 3] = [
+    PathSpec {
+        fill: true,
+        segs: &[Seg::Move(fw(0.0), fh(1.0)), Seg::Line(fw(0.0), fh(0.333333)), Seg::Line(fw(0.666667), fh(0.666667)), Seg::Line(fw(0.0), fh(1.0))],
+        no_show: Flag::Off,
+        no_line: Flag::Off,
+    },
     PathSpec {
         fill: true,
         segs: &[
-            Seg::Move(fw(0.0), fw(0.0)),
-            Seg::Line(fw(1.0), fw(0.0)),
-            Seg::Line(fw(1.0), fh(1.0)),
-            Seg::Line(fw(0.0), fh(1.0)),
-            Seg::Line(fw(0.0), fw(0.0)),
+            Seg::Move(fw(0.333333), fh(0.0)),
+            Seg::Line(fw(1.0), fh(0.0)),
+            Seg::Line(fw(0.666667), fh(0.666667)),
+            Seg::Line(fw(0.333333), fh(0.0)),
         ],
         no_show: Flag::Off,
-        no_line: Flag::On,
+        no_line: Flag::Off,
     },
     PathSpec {
         fill: false,
         segs: &[
-            Seg::Move(fw(0.0), fh(0.25)),
-            Seg::Line(fw(0.0), fh(0.75)),
-            Seg::Line(fw(0.5), fh(0.5)),
-            Seg::Line(fw(0.0), fh(0.25)),
-            Seg::Move(fw(0.25), fh(1.0)),
-            Seg::Line(fw(0.75), fh(1.0)),
-            Seg::Line(fw(0.5), fh(0.5)),
-            Seg::Line(fw(0.25), fh(1.0)),
-            Seg::Move(fw(0.55), fh(0.4)),
-            Seg::Line(fw(0.64), fh(0.6)),
-            Seg::Line(fw(0.73), fh(0.4)),
-            Seg::Line(fw(0.82), fh(0.6)),
-            Seg::Line(fw(0.91), fh(0.4)),
-            Seg::Line(fw(1.0), fh(0.6)),
+            Seg::Move(fw(0.666667), fh(0.666667)),
+            Seg::Line(fw(0.666667), fh(1.467)),
+            Seg::Move(fw(0.533), fh(1.067)),
+            Seg::Line(fw(0.8), fh(1.133)),
+            Seg::Move(fw(0.533), fh(1.2)),
+            Seg::Line(fw(0.8), fh(1.266)),
+            Seg::Move(fw(0.533), fh(1.333)),
+            Seg::Line(fw(0.8), fh(1.399)),
+            Seg::Move(fw(0.0), fh(0.666667)),
+            Seg::Line(fw(-0.6), fh(0.666667)),
         ],
         no_show: Flag::Off,
         no_line: Flag::Off,
@@ -14075,21 +14150,13 @@ pub(super) static L_WAREHOUSE_SHIPPING_GATE: [PathSpec; 3] = [
     },
     PathSpec {
         fill: false,
-        segs: &[
-            Seg::Move(fw(0.0), fk(-WALL * 0.5)),
-            Seg::Line(fw(0.0), fk(WALL * 0.5)),
-            Seg::Move(fw(1.0), fk(-WALL * 0.5)),
-            Seg::Line(fw(1.0), fk(WALL * 0.5)),
-            Seg::Move(fw(0.0), fw(0.0)),
-            Seg::Line(fw(0.0), fw(0.0)),
-            Seg::Line(fk(WALL), fw(0.0)),
-        ],
-        no_show: Flag::Off,
+        segs: &[Seg::Move(fw(0.016933), fk(WALL * 0.246193)), Seg::Line(fw(0.922868), fk(-WALL * 0.307107))],
+        no_show: Flag::Formula("User.OpenGate"),
         no_line: Flag::Off,
     },
     PathSpec {
         fill: false,
-        segs: &[Seg::Move(fk(WALL), fw(0.0)), Seg::Arc { to: (fw(1.0), fw(0.0)), via: (fw(0.707106781).plus(fk(WALL * 0.707106781)), fw(0.0)) }],
+        segs: &[Seg::Move(fw(0.016933), fk(WALL * 0.246193)), Seg::Line(fw(0.657532), fw(0.640599).plus(fk(WALL * 0.246193)))],
         no_show: Flag::Formula("NOT(User.OpenGate)"),
         no_line: Flag::Off,
     },
@@ -14327,7 +14394,7 @@ pub(super) static L_WAREHOUSE_SHIPPING_SECURITY_OFFICE: [PathSpec; 2] = [
     },
 ];
 
-pub(super) static L_WAREHOUSE_SHIPPING_SHIPPING_CONTAINER: [PathSpec; 3] = [
+pub(super) static L_WAREHOUSE_SHIPPING_SHIPPING_CONTAINER: [PathSpec; 2] = [
     PathSpec {
         fill: true,
         segs: &[
@@ -14336,31 +14403,6 @@ pub(super) static L_WAREHOUSE_SHIPPING_SHIPPING_CONTAINER: [PathSpec; 3] = [
             Seg::Line(fw(1.0), fh(1.0)),
             Seg::Line(fw(0.0), fh(1.0)),
             Seg::Line(fw(0.0), fw(0.0)),
-        ],
-        no_show: Flag::Off,
-        no_line: Flag::Off,
-    },
-    PathSpec {
-        fill: false,
-        segs: &[
-            Seg::Move(fw(0.0), fh(0.15625)),
-            Seg::Line(fw(1.0), fh(0.15625)),
-            Seg::Move(fw(0.0), fh(0.2625)),
-            Seg::Line(fw(1.0), fh(0.2625)),
-            Seg::Move(fw(0.0), fh(0.36875)),
-            Seg::Line(fw(1.0), fh(0.36875)),
-            Seg::Move(fw(0.0), fh(0.475)),
-            Seg::Line(fw(1.0), fh(0.475)),
-            Seg::Move(fw(0.0), fh(0.58125)),
-            Seg::Line(fw(1.0), fh(0.58125)),
-            Seg::Move(fw(0.0), fh(0.6875)),
-            Seg::Line(fw(1.0), fh(0.6875)),
-            Seg::Move(fw(0.0), fh(0.79375)),
-            Seg::Line(fw(1.0), fh(0.79375)),
-            Seg::Move(fw(0.05), fh(0.95)),
-            Seg::Line(fw(0.95), fh(0.95)),
-            Seg::Move(fw(0.5), fh(0.9)),
-            Seg::Line(fw(0.5), fh(1.0)),
         ],
         no_show: Flag::Off,
         no_line: Flag::Off,
@@ -14409,15 +14451,20 @@ pub(super) static L_WAREHOUSE_SHIPPING_SWING_DOOR_1: [PathSpec; 3] = [
             Seg::Line(fw(0.0), fk(WALL * 0.5)),
             Seg::Move(fw(1.0), fk(-WALL * 0.5)),
             Seg::Line(fw(1.0), fk(WALL * 0.5)),
-            Seg::Move(fk(WALL), fw(0.0)),
-            Seg::Arc { to: (fw(1.0), fw(0.0)), via: (fw(0.707106781).plus(fk(WALL * 0.707106781)), fw(0.0)) },
+            Seg::Move(fw(0.0), fk(WALL * 0.5)),
+            Seg::Line(fw(0.0), fw(1.0).plus(fk(WALL * 0.5))),
+            Seg::Arc { to: (fw(1.0), fk(WALL * 0.5)), via: (fw(0.707106781), fw(0.707106781).plus(fk(WALL * 0.5))) },
         ],
         no_show: Flag::Off,
         no_line: Flag::Off,
     },
     PathSpec {
         fill: false,
-        segs: &[Seg::Move(fw(0.0), fw(0.0)), Seg::Line(fk(WALL), fw(0.0))],
+        segs: &[
+            Seg::Move(fk(WALL * 0.4), fk(WALL * 0.5)),
+            Seg::Line(fk(WALL * 0.4), fw(1.0).plus(fk(WALL * 0.5))),
+            Seg::Line(fw(0.0), fw(1.0).plus(fk(WALL * 0.5))),
+        ],
         no_show: Flag::Formula("NOT(User.ShowLeaves)"),
         no_line: Flag::Off,
     },
@@ -14443,10 +14490,12 @@ pub(super) static L_WAREHOUSE_SHIPPING_SWING_DOOR_2: [PathSpec; 3] = [
             Seg::Line(fw(0.0), fk(WALL * 0.5)),
             Seg::Move(fw(1.0), fk(-WALL * 0.5)),
             Seg::Line(fw(1.0), fk(WALL * 0.5)),
-            Seg::Move(fk(WALL * 0.5), fw(0.0)),
-            Seg::Arc { to: (fw(0.5), fw(0.0)), via: (fw(0.353553391).plus(fk(WALL * 0.353553391)), fw(0.0)) },
-            Seg::Move(fw(1.0).plus(fk(WALL * 0.5)), fw(0.0)),
-            Seg::Arc { to: (fw(0.5), fw(0.0)), via: (fw(0.646446609).plus(fk(WALL * 0.353553391)), fw(0.0)) },
+            Seg::Move(fw(0.0), fk(WALL * 0.5)),
+            Seg::Line(fw(0.0), fw(0.5).plus(fk(WALL * 0.5))),
+            Seg::Arc { to: (fw(0.5), fk(WALL * 0.5)), via: (fw(0.353553391), fw(0.353553391).plus(fk(WALL * 0.5))) },
+            Seg::Move(fw(1.0), fk(WALL * 0.5)),
+            Seg::Line(fw(1.0), fw(0.5).plus(fk(WALL * 0.5))),
+            Seg::Arc { to: (fw(0.5), fk(WALL * 0.5)), via: (fw(0.646446609), fw(0.353553391).plus(fk(WALL * 0.5))) },
         ],
         no_show: Flag::Off,
         no_line: Flag::Off,
@@ -14454,10 +14503,12 @@ pub(super) static L_WAREHOUSE_SHIPPING_SWING_DOOR_2: [PathSpec; 3] = [
     PathSpec {
         fill: false,
         segs: &[
-            Seg::Move(fw(0.0), fw(0.0)),
-            Seg::Line(fk(WALL * 0.5), fw(0.0)),
-            Seg::Move(fw(1.0), fw(0.0)),
-            Seg::Line(fw(1.0).plus(fk(WALL * 0.5)), fw(0.0)),
+            Seg::Move(fk(WALL * 0.4), fk(WALL * 0.5)),
+            Seg::Line(fk(WALL * 0.4), fw(0.5).plus(fk(WALL * 0.5))),
+            Seg::Line(fw(0.0), fw(0.5).plus(fk(WALL * 0.5))),
+            Seg::Move(fw(1.0).plus(fk(WALL * -0.4)), fk(WALL * 0.5)),
+            Seg::Line(fw(1.0).plus(fk(WALL * -0.4)), fw(0.5).plus(fk(WALL * 0.5))),
+            Seg::Line(fw(1.0), fw(0.5).plus(fk(WALL * 0.5))),
         ],
         no_show: Flag::Formula("NOT(User.ShowLeaves)"),
         no_line: Flag::Off,

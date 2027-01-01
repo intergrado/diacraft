@@ -211,7 +211,7 @@ fn action_row(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, element: &str, label: 
     resp.clicked() && enabled
 }
 
-/// What a right click on a set of the drawing offers (without Add Gallery to Quick Access Toolbar): both applications, Edit..., Duplicate and Delete. A row chosen closes the menu,
+/// What a right click on a set of the drawing offers (without Add Gallery: the toolbar takes no gallery): both applications, Edit..., Duplicate and Delete. A row chosen closes the menu,
 /// and a refusal (Delete of a set in use) is said in the window's notice.
 fn custom_actions(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, set: &CustomTile, held: bool) {
     let apply = app.command_enabled("theme.color_set").is_ok();
@@ -255,8 +255,8 @@ pub(super) fn rows(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx) {
     let held = app.page_on_view().and_then(|page| app.session.document().and_then(|doc| selection_of(doc, page))).filter(Selection::is_themed);
     let custom = app.ui.design.custom_sets.clone();
     if !custom.is_empty() {
-        // i18n: The heading over the theme colours the person made.
-        heading(app, ui, cx, tc!("ribbon", "Custom"), "menu.colors.custom");
+        // i18n: The heading over the color sets the person made: several sets.
+        heading(app, ui, cx, tc!("color.sets", "Custom"), "menu.colors.custom");
         let page_custom = app.ui.design.page_custom.clone();
         for set in custom.iter() {
             let current = page_custom.as_deref() == Some(set.name.as_str());

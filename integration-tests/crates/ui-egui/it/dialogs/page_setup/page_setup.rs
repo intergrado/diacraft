@@ -8,7 +8,9 @@ use egui::{Event, Key, Modifiers, MouseWheelSource, MouseWheelUnit, PointerButto
 use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::{Value, json};
 
+use crate::dialogs::page_setup::page_setup_rest::{is_enabled, rect_of};
 use crate::edit::text::editing::{at, click_at, drag_tile_to, drag_with, edit_window, frame_of, key, shape_ids, type_text};
+use crate::panes::panes::undo;
 use crate::support::{Rest, Window, click, drag, elements_named, input, move_to, press, run_command};
 
 fn near(a: f64, b: f64) -> bool {
@@ -24,10 +26,6 @@ fn page_ids(w: &Window) -> Vec<u32> {
     w.state().session().document().unwrap().pages.iter().map(|p| p.id).collect()
 }
 
-fn undo(w: &mut Window) {
-    run_command(w, "edit.undo", json!({}));
-}
-
 /// `page.setup` of the first page (a query: it changes and journals nothing).
 fn setup(w: &mut Window) -> Value {
     w.state_mut().execute("page.setup", &json!({})).unwrap()
@@ -38,7 +36,7 @@ fn setup_of(w: &mut Window, page: u32) -> Value {
 }
 
 /// A new drawing at 100% on the Design tab.
-fn design_window() -> Window {
+pub(crate) fn design_window() -> Window {
     let mut w = edit_window([1280.0, 900.0]);
     run_command(&mut w, "window.tab", json!({"tab": "Design"}));
     w
@@ -60,10 +58,6 @@ fn right_click(w: &mut Window, pos: Pos2) {
     w.step();
 }
 
-fn rect_of(w: &Window, name: &str) -> Rect {
-    w.state().element(name).unwrap_or_else(|| panic!("{name} is not drawn")).rect
-}
-
 /// A right click in the middle of the control named `name`.
 fn right_click_on(w: &mut Window, name: &str) {
     let at = rect_of(w, name).center();
@@ -74,10 +68,6 @@ fn right_click_on(w: &mut Window, name: &str) {
 fn click_on(w: &mut Window, name: &str) {
     let at = rect_of(w, name).center();
     click(w, at);
-}
-
-fn is_enabled(w: &Window, name: &str) -> bool {
-    w.state().element(name).unwrap_or_else(|| panic!("{name} is not drawn")).enabled
 }
 
 /// Rolls the list `list` until the row `name` is inside it, where a click lands on it.
@@ -106,12 +96,12 @@ fn bring_into_list(w: &mut Window, name: &str, list: &str) {
     panic!("{name} did not come into view");
 }
 
-fn open_dialog(w: &mut Window, tab: &str) {
+pub(crate) fn open_dialog(w: &mut Window, tab: &str) {
     run_command(w, "window.pageSetup", json!({"tab": tab}));
     assert_eq!(w.state().window_state()["pageSetup"], tab);
 }
 
-fn ok(w: &mut Window) {
+pub(crate) fn ok(w: &mut Window) {
     press(w, "pagesetup.ok");
     w.rest();
 }
@@ -205,23 +195,23 @@ fn auto_size_is_a_toggle_that_shows_whether_it_is_on() {
 fn a_drop_past_the_edge_grows_the_page_and_the_view_follows_a_drawing_that_was_carried() {
     let mut w = design_window();
     run_command(&mut w, "view.zoom", json!({"percent": 60}));
+    // The page says it is held sideways, as it lies: its sheets are then 11 in wide.
+    run_command(&mut w, "sheet.set_cell", json!({"page": 1, "cell": "PrintPageOrientation", "formula": "2"}));
     press(&mut w, "ribbon.Design.AutoSizePage");
     drag_tile_to(&mut w, "Rectangle", 10.9, 4.0);
     let grown = setup(&mut w);
     assert!(near(number(&grown["width"]), 21.5), "the page took another sheet on the right: {}", grown["width"]);
     assert_eq!(w.state().page_view().map(|s| s.width), Some(21.5), "the window read it");
     let first = shape_ids(&w)[0];
-    let doc = w.state().session().document().unwrap();
-    let frame = diacraft_engine::draw::shape_frame(doc, doc.pages.get(0).unwrap().id, first).unwrap();
-    let (cx, cy) = (frame.x + frame.width / 2.0, frame.y + frame.height / 2.0);
+    let (x, y, width, height) = frame_of(&w, first);
+    let (cx, cy) = (x + width / 2.0, y + height / 2.0);
     let before = at(&w, cx, cy);
     drag_tile_to(&mut w, "Ellipse", 0.1, 4.0);
     let grown = setup(&mut w);
     assert!(near(number(&grown["width"]), 32.0), "and another on the left: {}", grown["width"]);
-    let doc = w.state().session().document().unwrap();
-    let frame = diacraft_engine::draw::shape_frame(doc, doc.pages.get(0).unwrap().id, first).unwrap();
-    assert!(near(frame.x + frame.width / 2.0, cx + 10.5), "the engine carried the first shape: {} against {cx}", frame.x + frame.width / 2.0);
-    let after = at(&w, frame.x + frame.width / 2.0, cy);
+    let (x, _, width, _) = frame_of(&w, first);
+    assert!(near(x + width / 2.0, cx + 10.5), "the engine carried the first shape: {} against {cx}", x + width / 2.0);
+    let after = at(&w, x + width / 2.0, cy);
     assert!((after - before).length() < 1.5, "and the view followed: {before:?} then {after:?}");
     assert_eq!(w.state().ui_panics(), 0);
     undo(&mut w);
@@ -607,12 +597,16 @@ fn dragging_a_tab_moves_the_page() {
     w.rest();
     assert_eq!(order(&w), ["Three", "Page-1", "Two"], "the third tab went first");
     assert_eq!(w.state().session().revision(), revision + 1, "one command");
-    // A drag that ends where it began moves nothing.
-    let revision = w.state().session().revision();
+    // A drag that ends where it began moves nothing. It is a click on the tab, which shows its page: a step of its own, Go To Page.
+    let (revision, shown) = (w.state().session().revision(), w.state_mut().current_page());
     let tab = rect_of(&w, "page-tab.2").center();
     drag(&mut w, tab, vec2(6.0, 0.0));
     w.rest();
-    assert_eq!(w.state().session().revision(), revision, "a tab let go in its own place sends nothing");
+    assert_eq!(w.state().session().revision(), revision, "a tab let go in its own place moves nothing");
+    assert_eq!(w.state_mut().current_page(), Some(2), "and shows its page");
+    undo(&mut w);
+    assert_eq!(w.state_mut().current_page(), shown, "the page on view goes back first");
+    assert_eq!(order(&w), ["Three", "Page-1", "Two"], "and the tabs stay");
     undo(&mut w);
     assert_eq!(order(&w), ["Page-1", "Two", "Three"]);
 }
@@ -844,8 +838,12 @@ fn the_page_setup_commands_refuse_hostile_input_and_a_page_taken_away_under_a_di
     right_click_on(&mut w, "page-tab.2");
     click_on(&mut w, "page-menu.Rename");
     w.rest();
+    assert!(w.state().element("page-tab.rename").is_some(), "the name is in a box over the tab");
+    // The right click showed the page, which is a step of its own: the second Undo takes the page out, with no frame between the two.
+    w.state_mut().execute("edit.undo", &json!({})).unwrap();
     w.state_mut().execute("edit.undo", &json!({})).unwrap();
     w.rest();
+    assert!(w.state().element("page-tab.2").is_none(), "the page is taken out");
     assert!(w.state().element("page-tab.rename").is_none(), "no box is left over a tab that is gone");
     assert_eq!(w.state().ui_panics(), 0);
 }
@@ -1067,15 +1065,15 @@ fn ctrl_drags_resize_the_page_from_right_and_left_but_an_ordinary_drag_does_not(
     let original_screen = at(&w, before, 3.0);
 
     drag_page_edge(&mut w, false, 1.0, false);
-    assert!(near(number(&setup(&mut w)["width"]), 8.0));
+    assert!(near(number(&setup(&mut w)["width"]), 8.5));
     drag_page_edge(&mut w, false, 1.0, true);
     let right = setup(&mut w);
-    assert!(near(number(&right["width"]), 9.0));
+    assert!(near(number(&right["width"]), 9.5));
     assert_eq!(right["auto_size"], false);
     assert!(near(pin_x(&w), before));
 
     drag_page_edge(&mut w, true, 1.0, true);
-    assert!(near(number(&setup(&mut w)["width"]), 8.0));
+    assert!(near(number(&setup(&mut w)["width"]), 8.5));
     assert!(near(pin_x(&w), before - 1.0));
     let screen = at(&w, before - 1.0, 3.0);
     assert!(screen.distance(original_screen) < 0.15, "left-edge carry keeps the shape on the same spot on screen");
@@ -1085,11 +1083,12 @@ fn ctrl_drags_resize_the_page_from_right_and_left_but_an_ordinary_drag_does_not(
 fn ctrl_drag_the_page_corner_previews_the_minimum_and_escape_keeps_the_page() {
     let mut w = edit_window([1280.0, 900.0]);
     run_command(&mut w, "page.size", json!({"page": 1, "width": 8, "height": 6}));
+    // Turned on, it makes whole sheets of the page: the whole of it is brought into view again.
     run_command(&mut w, "page.auto_size", json!({"page": 1, "on": true}));
+    run_command(&mut w, "view.fitPage", json!({}));
     let before = setup(&mut w);
     let [x, y, width, height] = w.state().shown_page_rect().unwrap();
-    let top_right = Pos2::new(x + width, y);
-    let past_opposite = Pos2::new(x - 15.0, y + height + 15.0);
+    let (top_right, past_opposite) = (Pos2::new(x + width, y), Pos2::new(x - 15.0, y + height + 15.0));
     // macOS reports Command, not Ctrl, in a pointer event.
     let mods = Modifiers { command: true, mac_cmd: true, ..Modifiers::NONE };
     let start = |w: &mut Window| {
@@ -1112,8 +1111,7 @@ fn ctrl_drag_the_page_corner_previews_the_minimum_and_escape_keeps_the_page() {
     release(&mut w);
     let resized = setup(&mut w);
     let minimum = diacraft_engine::draw::MIN_PAGE_INCHES;
-    assert!(near(number(&resized["width"]), minimum));
-    assert!(near(number(&resized["height"]), minimum));
+    assert!(near(number(&resized["width"]), minimum) && near(number(&resized["height"]), minimum), "{resized}");
     assert_eq!(resized["auto_size"], false);
 }
 

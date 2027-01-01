@@ -1,10 +1,9 @@
 //! The External Data window: the rows of the data sets the drawing holds, one
 //! tab a data set.
 //!
-//! It docks below the drawing area (`dock.rs`) or as [`Pane::ExternalData`] of the right-hand dock, and its header menu (`menu.rs`)
-//! moves it. The drawing holds its view (`data.view`): the tabs' order, the tab in front and each data set's arrangement. The window
+//! It is [`Pane::ExternalData`] of the dock below the drawing area at first, and a drag of its title or its header menu moves it to another side. The drawing holds its view (`data.view`): the tabs' order, the tab in front and each data set's arrangement. The window
 //! reads them every frame and keeps no copy, since `data.view` moves no revision and a copy kept for a revision would go stale. Any import opens
-//! it ([`DiacraftApp::external_data_follow_imports`]). Its parts: the grid (`grid.rs`), Arrange by (`sort.rs`), Show
+//! it ([`DiacraftApp::external_data_follow_imports`]). Its parts: the grid (`grid.rs`) and its keyboard (`grid_keys.rs`), Arrange by (`sort.rs`), Show
 //! Linked Row (`linked.rs`), dragging rows out (`drag.rs`), Column Settings (`column_settings.rs`) and Types and Units
 //! (`types_units.rs`).
 
@@ -12,11 +11,12 @@ mod column_settings;
 mod currency_names;
 mod data_dock;
 mod data_source;
-mod dock;
+pub(crate) mod dock;
 mod drag;
-mod grid;
+pub(crate) mod grid;
+mod grid_keys;
 mod linked;
-mod menu;
+mod refusal;
 mod row_menu;
 mod sort;
 mod source_properties;
@@ -27,13 +27,15 @@ use std::sync::Arc;
 
 use diacraft_engine::doc::Document;
 use diacraft_engine::doc::data_sets::DataSet;
+use diacraft_i18n::{n_, text};
 use egui::text::LayoutJob;
 use egui::{Color32, Context, Galley, Rect, Ui, UiBuilder, pos2, vec2};
 use serde_json::{Value, json};
 
 use crate::app::DiacraftApp;
 use crate::features::comments as comments_ui;
-use crate::panes::Pane;
+use crate::panes::{Pane, Side};
+use crate::window::inner_window::Window;
 use crate::window::theme::{self, Tokens, size};
 use crate::window::widgets;
 pub(crate) use data_dock::DataDock;
@@ -45,18 +47,12 @@ const HEADINGS_H: f32 = 22.0;
 /// The most characters of a value that are laid out: a longer one is cut with an ellipsis long before.
 const SHOWN_CHARS: usize = 512;
 
-/// The window's title.
-const TITLE: &str = "External Data";
 /// The one button the window shows for a drawing with no data set. It sends `window.quickImport`: what the reference's button opens was not read.
-const QUICK_LINK_WORDS: &str = "Quick Link Data to Shapes...";
+const QUICK_LINK_WORDS: &str = n_!("Quick Link Data to Shapes...");
 
 /// What the window keeps of the External Data window.
 #[derive(Default)]
 pub(crate) struct ExternalDataState {
-    /// The place chosen in this window; `None` while none has been, and then it is the one of the settings, or the bottom.
-    dock: Option<DataDock>,
-    /// Whether it shows while it docks below the drawing; at the right it shows while its pane is open.
-    below: bool,
     /// The drawing's generation and the id its next data set would take, as the last frame saw them: a higher id since then is a data set made.
     seen: Option<(u64, u32)>,
     /// The tab brought on view last, so that a tab off the end of the row is scrolled to once and then the row stays where the person leaves it.
@@ -69,6 +65,8 @@ pub(crate) struct ExternalDataState {
     menu: Option<row_menu::Menu>,
     /// How many menus of the grid have been opened, which names the next one.
     menus: u32,
+    /// Whether the menu that opens has its first live entry chosen: the keyboard opened it.
+    menu_first: bool,
     /// The name being typed in a tab (`data_source.rs`), while the editor is open.
     rename: Option<data_source::Rename>,
     /// Source Properties (`source_properties.rs`), while it is open.
@@ -88,51 +86,53 @@ impl ExternalDataState {
 }
 
 impl DiacraftApp {
-    /// Where the External Data window docks.
-    pub(crate) fn external_data_dock(&self) -> DataDock {
-        self.ui
-            .external_data
-            .dock
-            .unwrap_or_else(|| self.prefs().and_then(|p| DataDock::from_word(&p.get().interface.external_data_dock)).unwrap_or_default())
+    /// The side at which the External Data window docks: where it docks now or docked last, else the place of the settings.
+    pub(crate) fn external_data_dock(&self) -> Side {
+        let window = Window::Pane(Pane::ExternalData);
+        let panes = &self.ui.panes;
+        let known = panes.side_of(window).or_else(|| panes.docks.noted_home(window));
+        known.unwrap_or_else(|| self.prefs().and_then(|p| DataDock::from_word(&p.get().interface.external_data_dock)).unwrap_or_default().side())
     }
 
     /// Whether the External Data window is open.
     pub(crate) fn external_data_shown(&self) -> bool {
-        match self.external_data_dock() {
-            DataDock::Bottom => self.ui.external_data.below,
-            DataDock::Right => self.ui.panes.is_open(Pane::ExternalData),
-        }
+        self.ui.panes.is_open(Pane::ExternalData)
     }
 
-    /// Opens or closes the window where it docks.
+    /// Whether `pane` is the External Data window docked below the drawing, where its parts have names of their own.
+    pub(in crate::panes) fn is_data_window_below(&self, pane: Pane) -> bool {
+        pane == Pane::ExternalData && self.ui.panes.side_of(Window::Pane(pane)) == Some(Side::Bottom)
+    }
+
+    /// Opens the window where it docks, on top of its space, or closes it.
     pub(crate) fn set_external_data_shown(&mut self, shown: bool) {
-        match self.external_data_dock() {
-            DataDock::Bottom => self.ui.external_data.below = shown,
-            DataDock::Right => {
-                if shown {
-                    self.ui.panes.open(Pane::ExternalData);
-                } else {
-                    self.ui.panes.close(Pane::ExternalData);
-                }
-            }
+        if shown {
+            let window = Window::Pane(Pane::ExternalData);
+            self.ui.panes.docks.note_home(window, self.external_data_dock());
+            self.show_pane(Pane::ExternalData);
+        } else {
+            self.ui.panes.close(Pane::ExternalData);
         }
     }
 
     /// Docks the window at `to`, open or closed as it was, and keeps the place with the person's settings.
     pub(crate) fn set_external_data_dock(&mut self, to: DataDock) {
+        let window = Window::Pane(Pane::ExternalData);
         let shown = self.external_data_shown();
-        let moves = self.external_data_dock() != to;
-        if moves {
-            self.set_external_data_shown(false);
-            // A window moved to another dock is docked, and does not float again by itself when it is opened.
-            self.ui.panes.floats.dock(crate::window::inner_window::Window::Pane(Pane::ExternalData));
+        // A window moved to another dock is docked, and does not float again by itself when it is opened.
+        let floated = self.ui.panes.floats.dock(window);
+        if shown && (floated || self.external_data_dock() != to.side()) {
+            self.ui.panes.dock_alone(Pane::ExternalData, to.side());
         }
-        self.ui.external_data.dock = Some(to);
+        self.ui.panes.docks.note_home(window, to.side());
+        self.keep_external_data_place(to.side());
+    }
+
+    /// Keeps `side`, where a person docked the window, with their settings, which know the bottom and the right.
+    pub(crate) fn keep_external_data_place(&mut self, side: Side) {
+        let Some(place) = DataDock::of(side) else { return };
         if let Some(profile) = self.prefs_mut() {
-            profile.update(|prefs| prefs.interface.external_data_dock = to.word().to_owned());
-        }
-        if moves {
-            self.set_external_data_shown(shown);
+            profile.update(|prefs| prefs.interface.external_data_dock = place.word().to_owned());
         }
     }
 
@@ -160,9 +160,7 @@ impl DiacraftApp {
     /// Shows the window with the tab of the data set `set` in front and on view. `set` is one of the tabs'.
     fn external_data_bring(&mut self, set: u32) -> diacraft_engine::Result<()> {
         self.set_external_data_shown(true);
-        if self.external_data_dock() == DataDock::Right {
-            self.ui.panes.raise(Pane::ExternalData);
-        }
+        self.ui.panes.raise(Pane::ExternalData);
         if self.session.document().and_then(|doc| doc.data_sets.active()) != Some(set) {
             self.execute("data.view", &json!({ "active": set }))?;
         }
@@ -199,9 +197,7 @@ impl DiacraftApp {
         let Some(made) = made else { return };
         let in_front = doc.data_sets.active() == Some(made);
         self.set_external_data_shown(true);
-        if self.external_data_dock() == DataDock::Right {
-            self.ui.panes.raise(Pane::ExternalData);
-        }
+        self.ui.panes.raise(Pane::ExternalData);
         if !in_front {
             // `data.view` fails only for a data set that is not there, and this one is.
             let _ = self.execute("data.view", &json!({ "active": made }));
@@ -271,8 +267,13 @@ impl DiacraftApp {
         }
         let row = Rect::from_min_max(pos2(area.left(), (area.bottom() - tabs::TABS_H).max(area.top())), area.max);
         let list = Rect::from_min_max(area.min, pos2(area.right(), row.top()));
-        self.external_data_grid(ui, t, list, set);
-        if let Some(chosen) = self.external_data_tabs(ui, t, row, &sets, set.id()) {
+        let drawn = self.external_data_grid(ui, t, list, set);
+        let chosen = self.external_data_tabs(ui, t, row, &sets, set.id());
+        // Made after the tabs, so that the grid's stop of the Tab key comes after theirs.
+        if drawn {
+            self.external_data_focus_stop(ui, list, set);
+        }
+        if let Some(chosen) = chosen {
             // `data.view` fails only for a data set that is not there, and a tab's is.
             let _ = self.execute("data.view", &json!({ "active": chosen }));
             ui.ctx().request_repaint();
@@ -283,17 +284,20 @@ impl DiacraftApp {
     /// and it sends `window.quickImport`.
     fn external_data_empty(&mut self, ui: &mut Ui, t: &Tokens, area: Rect) {
         let live = self.command_enabled("window.quickImport").is_ok();
-        let width = widgets::text_width(ui, QUICK_LINK_WORDS, &theme::font(size::LABEL)) + 18.0;
-        let room = Rect::from_center_size(area.center(), vec2(width, 24.0));
+        let words = text(QUICK_LINK_WORDS);
+        let width = widgets::text_width(ui, words, &theme::font(size::LABEL)) + 18.0;
+        // In an area too narrow for it the button shows how its words begin.
+        let middle = pos2(area.center().x.max(area.left() + width / 2.0), area.center().y);
+        let room = Rect::from_center_size(middle, vec2(width, 24.0));
         let mut inner = ui.new_child(UiBuilder::new().max_rect(room));
         inner.set_clip_rect(area);
-        let resp = comments_ui::text_button(&mut inner, t, QUICK_LINK_WORDS, live);
+        let resp = comments_ui::text_button(&mut inner, t, words, live);
         self.note("externaldata.empty.quick_link", resp.rect, live);
         if live
             && resp.clicked()
             && let Err(e) = self.execute("window.quickImport", &json!({}))
         {
-            self.set_notice(&e.to_string());
+            self.say_failure(&e);
         }
     }
 }

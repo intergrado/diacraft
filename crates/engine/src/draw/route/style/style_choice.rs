@@ -9,11 +9,11 @@ pub enum StyleChoice {
 }
 
 impl StyleChoice {
-    /// The route style and the appearance the choice writes.
+    /// The route style and the appearance the choice writes, on a connector and on the page: Straight is centre to centre (16).
     pub(super) fn cells(self) -> (f64, f64) {
         match self {
             StyleChoice::RightAngle => (1.0, 1.0),
-            StyleChoice::Straight => (2.0, 1.0),
+            StyleChoice::Straight => (16.0, 1.0),
             StyleChoice::Curved => (1.0, 2.0),
         }
     }

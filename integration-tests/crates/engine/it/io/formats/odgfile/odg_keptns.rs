@@ -390,8 +390,8 @@ fn markup_whose_prefix_nothing_binds_is_left_out_with_a_word_for_each_place() {
         r#"<qq:extra/><text:p>Hello <qq:note>big</qq:note> and <text:a qq:href="https://example.org/q">link</text:a> world</text:p>"#,
     ));
     let (classes, said) = v.said();
-    assert!(said.contains("nothing binds"), "the save says what it left out of the text: {said}");
-    assert!(said.contains("1 attribute") && said.contains("1 element"), "and what it left out of the shape: {said}");
+    assert!(said.contains("made by another program"), "the save says what it left out of the text: {said}");
+    assert!(said.contains("had settings of another program"), "and what it left out of the shape: {said}");
     assert!(!classes.is_empty(), "the check names what did not come back: {classes:?}");
     let content = v.content();
     assert!(!content.contains("qq:"), "nothing is written with a prefix nothing binds: {content}");
@@ -401,8 +401,8 @@ fn markup_whose_prefix_nothing_binds_is_left_out_with_a_word_for_each_place() {
 #[test]
 fn the_words_for_unbound_markup_in_a_text_are_a_save_note() {
     let v = visit(&rect("", r#"<text:p>Hello <qq:note>big</qq:note> world</text:p>"#));
-    assert!(words(&v.second).contains("1 element of the text of shape"), "{}", words(&v.second));
-    assert!(words(&v.second).contains("uses a namespace prefix that nothing binds where it is written"), "{}", words(&v.second));
+    assert!(words(&v.second).contains("1 link or mark in the text of shape"), "{}", words(&v.second));
+    assert!(words(&v.second).contains("made by another program, was not saved"), "{}", words(&v.second));
 }
 
 /// The drawing with `styles` among its automatic styles, and `shapes` on its page.
@@ -452,7 +452,7 @@ fn an_attribute_of_a_style_that_cannot_be_written_is_said() {
     );
     let v = visit_styles(&styles, &rect("", r#"<text:p text:style-name="P2">Hello</text:p>"#));
     let said = words(&v.second);
-    assert!(said.contains("2 attributes of the formatting of the text styles"), "{said}");
+    assert!(said.contains("2 settings of the text styles, made by another program,"), "{said}");
     let found = v.found();
     assert!(
         named_in(&found, STYLE, "text-properties").iter().any(|p| p.attr("", "keep") == Some("3")),
@@ -492,7 +492,7 @@ fn a_geometry_element_whose_attribute_has_a_prefix_the_shape_declares_is_written
 fn a_geometry_element_that_cannot_be_written_is_said() {
     let v = visit(&custom("", r#" qq:note="kept""#));
     let said = words(&v.second);
-    assert!(said.contains("1 element that this save does not write"), "{said}");
+    assert!(said.contains("had settings of another program"), "{said}");
     assert!(!v.content().contains("qq:"), "{}", v.content());
 }
 
@@ -572,7 +572,7 @@ fn an_attribute_of_the_standards_namespaces_the_written_version_does_not_take_th
     }
     let said = words(&v.second);
     assert!(
-        said.contains("2 attributes of the formatting of the text styles"),
+        said.contains("2 settings of the text styles, made by another program,"),
         "the draw: attribute and the text-properties one are said, the carried one is not: {said}"
     );
 }

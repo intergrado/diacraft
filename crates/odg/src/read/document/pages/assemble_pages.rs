@@ -108,12 +108,18 @@ pub(super) fn place_pages(
         if !out.annotations.is_empty() {
             r.gather.pages.push((i, out.annotations));
         }
+        if out.sized_way {
+            r.gather.sized_ways.insert(doc.pages.len());
+        }
         doc.pages.push(Arc::new(page));
         index.push(out.index.with_page_id(id));
     }
     for (m, id) in masters.into_iter().zip(ids.iter().copied()) {
         // (A copy has no `ID`: it is no page.)
         if let (Some((mut page, shapes_index)), Some(id)) = (m.background, id) {
+            if m.sized_way {
+                r.gather.sized_ways.insert(doc.pages.len());
+            }
             page.id = id;
             doc.pages.push(Arc::new(page));
             index.push(shapes_index.with_page_id(id));

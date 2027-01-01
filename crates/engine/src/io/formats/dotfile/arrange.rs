@@ -7,7 +7,7 @@ use diacraft_doc::{Document, Sheet};
 use diacraft_dot::look::{Direction, FileLayout, GraphLook, Routes};
 use diacraft_layout::Direction as Flow;
 
-use super::edges::route_cells;
+use super::edges::lines;
 use crate::draw;
 use crate::graphpage::NoMemory;
 use crate::graphpage::arrange::{Arranged, Drawn, Flowing, MARGIN, lay_out, part, route, to_margins, within, work_out};
@@ -33,7 +33,7 @@ pub(super) fn arrange(doc: &mut Document, look: &GraphLook, drawn: &Drawn, room:
         work_out(doc, page)?;
         Some(if look.layout.is_some() {
             let left_unrouted = route(doc, page, &drawn.unrouted);
-            part(doc, page, drawn);
+            part(doc, page, &drawn.bundles);
             Arranged { left_unrouted, refused: None }
         } else {
             lay_out(doc, page, &flowing(look), drawn)
@@ -51,11 +51,15 @@ fn size_page(sheet: &mut Sheet, layout: &FileLayout) {
 
 /// How the graph asks to be laid out.
 fn flowing(look: &GraphLook) -> Flowing {
-    let direction = match look.direction {
+    Flowing { direction: ranks(look.direction), gaps: look.gaps, lines: lines(look.routes), straight_bends: look.routes == Routes::Polyline }
+}
+
+/// The way the ranks of a graph of `direction` follow each other.
+pub(super) fn ranks(direction: Direction) -> Flow {
+    match direction {
         Direction::TopToBottom => Flow::TopToBottom,
         Direction::LeftToRight => Flow::LeftToRight,
         Direction::BottomToTop => Flow::BottomToTop,
         Direction::RightToLeft => Flow::RightToLeft,
-    };
-    Flowing { direction, gaps: look.gaps, routes: route_cells(look.routes), straight_bends: look.routes == Routes::Polyline }
+    }
 }

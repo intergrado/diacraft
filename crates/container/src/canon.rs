@@ -28,7 +28,7 @@ pub use builder::ODF_TEXT_NAMESPACE;
 pub use cmp::MAX_ALIGNED;
 pub use content_diff::ContentDiff;
 pub use found::Found;
-pub use rules::{Definition, EmptyPart, EmptyUnder, FreeNames, IgnoredUnder, Qualified, Reference, Rules, Takes, Twin, Unordered};
+pub use rules::{Definition, EmptyPart, EmptyUnder, FreeNames, IgnoredUnder, Keyed, Qualified, Reference, Rules, Takes, Twin, Unordered};
 pub use sink::MAX_SHOWN;
 
 use std::borrow::Cow;
@@ -120,18 +120,6 @@ pub struct Name {
     pub local: &'static str,
 }
 
-/// Siblings compared as a set: the children named `child`, matched by the attributes `key`. A format's list gives each entry its source, in
-/// a comment: the format's own statement that order has no meaning, or a measured fact.
-#[derive(Debug, Clone, Copy)]
-pub struct Keyed {
-    pub child: Name,
-    pub key: &'static [Name],
-    /// How the text of a key is folded before two keys are compared: the way the format's own reader folds it, so that two siblings the
-    /// reader takes for one thing are one key, and are compared in the order written (a reader that takes the first of them reads the other
-    /// order differently).
-    pub fold: KeyFold,
-}
-
 /// How a key is folded before it is compared.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KeyFold {
@@ -219,6 +207,8 @@ struct KeyedEl<'a> {
     class: usize,
     key: Vec<Option<Val<'a>>>,
     key_bytes: usize,
+    /// Its place, as written, among the children of its parent whose order is compared ([`Keyed::ordered`]); none for a child of any other entry.
+    place: Option<u32>,
     el: Canon<'a>,
 }
 
@@ -348,7 +338,7 @@ pub fn compare_entries(
             }
         }
     }
-    Ok(ContentDiff { shown: sink.shown, count: sink.count })
+    Ok(ContentDiff { shown: sink.shown, count: sink.count, keyed_orders: sink.keyed_orders })
 }
 
 /// Whether `a` and `b` are the same number with the same unit: each reads whole as `[+-]digits[.digits][e[+-]digits]` and then nothing, `%` or

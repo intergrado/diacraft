@@ -6,4 +6,4 @@ pub mod selection;
 pub mod stencil;
 
 pub use selection::{Cell, MAX_CELLS, Point, Shape, WriteError, encode_component, number, share, style};
-pub(crate) use selection::{escape, escaped_len};
+pub(crate) use selection::{escape, escaped_len, style_of};

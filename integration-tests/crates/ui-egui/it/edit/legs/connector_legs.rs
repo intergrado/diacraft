@@ -26,9 +26,10 @@ fn rectangle_at(w: &mut Window, x: f64, y: f64) -> u32 {
 }
 
 /// A window with a rectangle at (2, 3) and one at (6, 5), joined from the first's right point to the second's left point: a Z of three legs, (2.75, 3), (4, 3), (4, 5),
-/// (5.25, 5). The connector is selected. → the window and the connector.
+/// (5.25, 5), its middle leg half way as the simple style has it. The connector is selected. → the window and the connector.
 fn z_window() -> (Window, u32) {
     let mut w = edit_window([1280.0, 900.0]);
+    w.state_mut().execute("page.set_routing", &json!({"style": "simple", "direction": "left_to_right"})).unwrap();
     let (a, b) = (rectangle_at(&mut w, 2.0, 3.0), rectangle_at(&mut w, 6.0, 5.0));
     let page = page_id(&w);
     let answer = w.state_mut().execute("connector.add", &json!({"from": {"id": a, "point": 3}, "to": {"id": b, "point": 1}, "page": page})).unwrap();
@@ -172,7 +173,7 @@ fn a_leg_at_an_end_is_dragged_with_a_jog_so_that_the_ends_stay_on_their_points()
     let (mut w, c) = z_window();
     let target = press_and_move(&mut w, 0, (3.375, 2.0));
     release(&mut w, target);
-    assert_route(&route(&w, c), &[(2.75, 3.0), (3.0, 3.0), (3.0, 2.0), (4.0, 2.0), (4.0, 5.0), (5.25, 5.0)]);
+    assert_route(&route(&w, c), &[(2.75, 3.0), (2.9375, 3.0), (2.9375, 2.0), (4.0, 2.0), (4.0, 5.0), (5.25, 5.0)]);
 }
 
 #[test]

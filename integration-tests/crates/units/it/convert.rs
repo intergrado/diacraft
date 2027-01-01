@@ -7,7 +7,7 @@ use crate::close;
 /// The last column, as the spec writes it: the internal units (inches, radians or days) in one unit. A row with a
 /// formula (`1000 / 25.4`) is written as that formula, so a typo in `ratio` is not repeated here.
 fn table() -> Vec<(Unit, f64)> {
-    let didot = 0.3759715104 / 25.4;
+    let didot = 0.375 / 25.4;
     vec![
         (Unit::Inch, 1.0),
         (Unit::InchFine, 1.0),
@@ -63,6 +63,27 @@ fn the_table_covers_every_unit_but_the_areas_and_the_compounds() {
     let others = [Unit::Acre, Unit::Hectare, Unit::FeetInches, Unit::DegreesMinutesSeconds, Unit::CiceroDidot, Unit::PicaPoints];
     for unit in Unit::ALL {
         assert!(in_table.contains(&unit) || others.contains(&unit), "{unit:?} is in neither list");
+    }
+}
+
+/// A didot is 0.375 mm and a cicero 12 didots. The inch values are those public samples print beside a cell that names the unit,
+/// and each is compared to the digits printed: half a unit of its last one.
+#[test]
+fn a_didot_is_three_eighths_of_a_millimetre() {
+    // The number and unit, its millimetres, the inches the sample prints and half a unit of their last digit.
+    let rows: &[(f64, Unit, f64, f64, f64)] = &[
+        (1.0, Unit::Didot, 0.375, 0.0147637795, 0.5e-10),
+        (1000.0, Unit::Didot, 375.0, 14.7637795, 0.5e-7),
+        (1.0, Unit::Cicero, 4.5, 0.1771653543, 0.5e-10),
+    ];
+    for &(number, unit, millimetres, printed, half_digit) in rows {
+        let q = Quantity::from_value(number, unit);
+        assert!(close(q.stored, millimetres / 25.4), "{number} {unit:?} stores {}", q.stored);
+        assert!((q.stored - printed).abs() <= half_digit, "{number} {unit:?} stores {} and the sample has {printed}", q.stored);
+        assert!(close(q.shown(), number), "{number} {unit:?} shows {}", q.shown());
+        // And from the file's side: its inches, shown in the unit, are the number typed, to the digits the inches were printed with.
+        let shown = unit.from_internal(printed);
+        assert!((shown - number).abs() <= half_digit / unit.base_per_unit(), "{printed} in shows as {shown} {unit:?}, not {number}");
     }
 }
 

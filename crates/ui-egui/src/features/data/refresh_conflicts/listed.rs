@@ -1,6 +1,7 @@
 //! One shape in conflict, as `data.conflicts` lists it.
 
 use diacraft_engine::shown;
+use diacraft_i18n::tl;
 use serde_json::Value;
 
 use super::{NAME_CHARS, count_of};
@@ -30,7 +31,7 @@ impl Listed {
             set: id_of(entry, "set")?,
             set_name: text("set_name").unwrap_or_default(),
             page,
-            page_name: text("page_name").unwrap_or_else(|| format!("Page {page}")),
+            page_name: text("page_name").unwrap_or_else(|| tl!("Page {page}").replace("{page}", &page.to_string())),
             shape,
             shape_name: text("shape_name").unwrap_or_else(|| format!("Sheet.{shape}")),
             repeated: entry.get("kind").and_then(Value::as_str) == Some("repeated_row"),

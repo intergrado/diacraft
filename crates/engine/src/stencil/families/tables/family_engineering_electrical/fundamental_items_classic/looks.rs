@@ -2,13 +2,14 @@
 //! The looks table of the `fundamental_items_classic` module of the `engineering_electrical` family.
 
 use super::super::kit::Cv;
+use super::draw;
 
 /// The builder of master `id`, `None` for a master the family does not draw yet.
 pub(in crate::stencil) fn builder(id: &str) -> Option<fn(&mut Cv)> {
     Some(match id {
         "ee-fundamental-items-classic.resistor" => super::super::fundamental_items::draw::resistor,
         "ee-fundamental-items-classic.capacitor" => super::super::fundamental_items::draw::capacitor,
-        "ee-fundamental-items-classic.inductor" => super::super::fundamental_items::draw::inductor,
+        "ee-fundamental-items-classic.inductor" => draw::inductor,
         "ee-fundamental-items-classic.half-inductor" => super::super::fundamental_items::draw::half_inductor,
         "ee-fundamental-items-classic.crystal" => super::super::fundamental_items::draw::crystal,
         "ee-fundamental-items-classic.attenuator" => super::super::fundamental_items::draw::attenuator,
@@ -22,12 +23,12 @@ pub(in crate::stencil) fn builder(id: &str) -> Option<fn(&mut Cv)> {
         "ee-fundamental-items-classic.pulse" => super::super::fundamental_items::draw::pulse,
         "ee-fundamental-items-classic.alternating-pulse" => super::super::fundamental_items::draw::alternating_pulse,
         "ee-fundamental-items-classic.saw-tooth" => super::super::fundamental_items::draw::saw_tooth,
-        "ee-fundamental-items-classic.step-function" => super::super::fundamental_items::draw::step_function,
+        "ee-fundamental-items-classic.step-function" => draw::step_function,
         "ee-fundamental-items-classic.oscillator" => super::super::fundamental_items::draw::oscillator,
         "ee-fundamental-items-classic.ground" => super::super::fundamental_items::draw::ground,
         "ee-fundamental-items-classic.chassis" => super::super::fundamental_items::draw::chassis,
         "ee-fundamental-items-classic.equipotentiality" => super::super::fundamental_items::draw::equipotentiality,
-        "ee-fundamental-items-classic.permanent-magnet" => super::super::fundamental_items::draw::permanent_magnet,
+        "ee-fundamental-items-classic.permanent-magnet" => draw::permanent_magnet,
         "ee-fundamental-items-classic.magnet-core" => super::super::fundamental_items::draw::magnet_core,
         "ee-fundamental-items-classic.ferrite-core" => super::super::fundamental_items::draw::ferrite_core,
         "ee-fundamental-items-classic.fuse" => super::super::fundamental_items::draw::fuse,

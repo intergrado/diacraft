@@ -18,8 +18,11 @@ impl Policy {
         path_boxes: false,
         locked_places: cs::TravelPlaces::Ignore,
         nudge_places: cs::TravelPlaces::Ignore,
+        press_takes_steps: false,
         turned_sides: false,
         points_to_guides: false,
         room_lines: false,
+        boxes_meet_no_points: false,
+        guides_first: false,
     };
 }

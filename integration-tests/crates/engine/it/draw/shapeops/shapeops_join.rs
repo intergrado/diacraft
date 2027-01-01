@@ -173,7 +173,7 @@ fn a_path_that_is_already_closed_passes_through_as_a_section_of_its_own_in_its_p
     assert!(in_order_or_reverse(&section_on_page(d, id, 0), &[(5.0, 5.0), (6.0, 5.0), (6.0, 6.0)]), "the chain of the first path comes first");
     assert_eq!(flag_of(d, id, 0, "NoFill"), 1.0);
     assert_points("the square", &section_on_page(d, id, 1), &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]);
-    assert_eq!(flag_of(d, id, 1, "NoFill"), 0.0, "closed: it takes the fill");
+    assert_eq!(flag_of(d, id, 1, "NoFill"), 1.0, "beside an open chain a closed one is not filled either");
 }
 
 #[test]
@@ -312,7 +312,7 @@ fn curves_join_as_the_cubics_they_are_and_keep_their_shape() {
 // ----: what Join needs --------------------------------------------------------------------------------------------------
 
 #[test]
-fn join_needs_two_shapes_with_a_path_each_and_says_so_in_words_and_changes_nothing() {
+fn join_needs_a_shape_with_a_path_each_and_says_so_in_words_and_changes_nothing() {
     let mut s = session_with(vec![
         line(1, (0.0, 0.0), (1.0, 0.0)).build(),
         line(2, (1.0, 0.0), (2.0, 0.0)).build(),
@@ -320,13 +320,11 @@ fn join_needs_two_shapes_with_a_path_each_and_says_so_in_words_and_changes_nothi
         line(4, (7.0, 7.0), (8.0, 8.0)).build(),
         line(5, (8.0, 8.0), (9.0, 9.0)).build(),
     ]);
-    let group = id_of(&run(&mut s, "shape.group", json!({"ids": [4, 5]})));
+    let _group = id_of(&run(&mut s, "shape.group", json!({"ids": [4, 5]})));
     let before = snapshot(&s);
     for (params, why) in [
-        (json!({"ids": [1]}), "two shapes at least"),
-        (json!({"ids": [1, 1]}), "two shapes at least"),
+        (json!({"ids": [3]}), "no geometry to draw"),
         (json!({"ids": [1, 3]}), "no geometry to draw"),
-        (json!({"ids": [group, 1]}), "is a group"),
         (json!({"ids": [4, 1], "page": 1}), "share one container"),
     ] {
         let error = error_of(&mut s, "shape.join", &params);
@@ -378,14 +376,14 @@ fn check_says_what_join_and_trim_would_refuse_without_running_them() {
     let d = doc(&s);
     let before = d.clone();
     assert_eq!(check_shape_ops(d, 1, Op::Join, &[1, 2]), Ok(()));
-    assert!(check_shape_ops(d, 1, Op::Join, &[1]).unwrap_err().contains("Join needs two shapes at least"));
+    assert_eq!(check_shape_ops(d, 1, Op::Join, &[1]), Ok(()), "Join takes one shape");
+    assert!(check_shape_ops(d, 1, Op::Join, &[]).unwrap_err().contains("Join needs a shape"));
     assert!(check_shape_ops(d, 1, Op::Join, &[1, 3]).unwrap_err().contains("no geometry to draw"));
     assert_eq!(check_shape_ops(d, 1, Op::Trim, &[1]), Ok(()), "Trim takes one shape");
     assert_eq!(check_shape_ops(d, 1, Op::Trim, &[1, 2]), Ok(()));
     assert!(check_shape_ops(d, 1, Op::Trim, &[3]).unwrap_err().contains("no geometry to draw"));
     assert!(check_shape_ops(d, 1, Op::Trim, &[]).unwrap_err().contains("Trim needs a shape"));
     assert_eq!((Op::Join.id(), Op::Trim.id()), ("shape.join", "shape.trim"));
-    assert_eq!((Op::Join.fewest(), Op::Trim.fewest()), (2, 1));
     assert_eq!(d, &before, "nothing is changed");
 }
 
@@ -427,7 +425,7 @@ fn a_connector_glued_to_an_original_keeps_its_end_unglued_and_undo_brings_everyt
 fn the_step_is_named_for_the_operation_and_a_refused_join_adds_none() {
     let mut s = session_with(vec![line(1, (0.0, 0.0), (1.0, 0.0)).build(), line(2, (1.0, 0.0), (2.0, 0.0)).build()]);
     let before = snapshot(&s);
-    let _ = error_of(&mut s, "shape.join", &json!({"ids": [1]}));
+    let _ = error_of(&mut s, "shape.join", &json!({"ids": [99]}));
     assert_eq!(snapshot(&s).undo_steps, before.undo_steps, "no step for a refusal");
     run(&mut s, "shape.join", json!({"ids": [1, 2]}));
     let after = snapshot(&s);

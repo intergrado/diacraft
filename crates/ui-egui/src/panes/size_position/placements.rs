@@ -2,9 +2,10 @@
 
 use std::sync::Arc;
 
+use diacraft_units::{Unit, parse_unit};
 use serde_json::Value;
 
-use super::{End, Place};
+use super::{End, Place, Units};
 use crate::answer::id_of;
 
 /// What `shape.placement` answered for a selection.
@@ -40,6 +41,9 @@ impl Placements {
                 begin: end_of(s.get("begin")),
                 end: end_of(s.get("end")),
                 length: number(s, "length"),
+                across: number(s, "across"),
+                takes_height: s.get("takes_height").and_then(Value::as_bool).unwrap_or(false),
+                units: units_of(s.get("units")),
             });
         }
         Some(Placements { shapes: read })
@@ -48,6 +52,19 @@ impl Placements {
 
 fn number(v: &Value, key: &str) -> Option<f64> {
     v.get(key).and_then(Value::as_f64).filter(|n| n.is_finite())
+}
+
+/// The units of a shape's lengths; a length that the answer names no unit of has none that is asked for.
+fn units_of(v: Option<&Value>) -> Units {
+    let unit = |key: &str| v.and_then(|v| v.get(key)).and_then(Value::as_str).and_then(parse_unit).unwrap_or(Unit::Inch);
+    Units {
+        x: unit("x"),
+        y: unit("y"),
+        width: unit("width"),
+        height: unit("height"),
+        begin: (unit("begin_x"), unit("begin_y")),
+        end: (unit("end_x"), unit("end_y")),
+    }
 }
 
 fn end_of(v: Option<&Value>) -> Option<End> {

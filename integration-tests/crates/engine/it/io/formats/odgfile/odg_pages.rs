@@ -2,6 +2,7 @@
 //! file's by `ID` and writes each change into the file, and the engine's flattening of the new shapes finds each page's entry of the index by the page's `ID`, not by its place.
 
 use diacraft_doc::Document;
+use diacraft_odg::Say;
 use serde_json::json;
 
 use crate::io::formats::odgfile::odg_file::{assert_saves_again_as_no_edit, refused, save};
@@ -137,7 +138,7 @@ fn the_last_page_cannot_be_taken_away_and_a_name_two_pages_would_share_is_refuse
     })
     .unwrap();
     let words = refused(&mut s);
-    assert!(words.contains("under one name") && words.contains("rename"), "{words}");
+    assert!(words.contains(Say::PageName.words()) && words.contains("Rename"), "{words}");
     // Renamed, the save is made.
     let ids = page_ids(s.document().unwrap());
     run(&mut s, "page.rename", json!({ "id": ids[1], "name": "page1 again" }));
@@ -205,7 +206,7 @@ fn a_page_made_a_background_page_and_after_a_save_a_foreground_page_again_is_sav
 }
 
 #[test]
-fn a_page_put_back_by_an_undo_after_a_save_took_it_away_is_refused_with_a_redo_as_the_way_out() {
+fn a_page_put_back_by_an_undo_after_a_save_took_it_away_is_saved_and_a_redo_takes_it_away_again() {
     let dir = Dir::new();
     let mut s = open_drawing(&dir, &two_pages());
     let second = s.document().unwrap().pages.get(1).unwrap().id;
@@ -213,12 +214,16 @@ fn a_page_put_back_by_an_undo_after_a_save_took_it_away_is_refused_with_a_redo_a
     save(&mut s);
     run(&mut s, "edit.undo", json!({}));
     assert_eq!(s.document().unwrap().pages.len(), 2, "the undo put the page back");
-    let words = refused(&mut s);
-    assert!(words.contains("put back by an undo") && words.contains("edit.redo"), "{words}");
-    // Redone, the drawing is the one the file holds.
-    run(&mut s, "edit.redo", json!({}));
     let saved = save(&mut s);
-    assert_eq!(saved["edited"], false, "the file already holds the drawing: {saved}");
+    assert_eq!((&saved["edited"], &saved["checked"]["classes"]), (&json!(true), &json!([])), "{saved}");
+    let back = reopened(&dir);
+    assert_eq!((page_names(&back), names_of(&back, 1)), (vec!["page1".to_owned(), "page2".to_owned()], names_of(s.document().unwrap(), 1)));
+    assert_saves_again_as_no_edit(&dir, &mut s, "a.odg");
+    // Redone, the page is taken away once more.
+    run(&mut s, "edit.redo", json!({}));
+    assert_eq!(save(&mut s)["edited"], true);
+    assert_eq!(page_names(&reopened(&dir)), ["page1"]);
+    check_session(&s).unwrap();
 }
 
 #[test]

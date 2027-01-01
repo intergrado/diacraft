@@ -3,9 +3,10 @@
 
 use std::sync::OnceLock;
 
-use diacraft_fonts::{Cover, Face, FontDb};
+use diacraft_fonts::{Cover, Face, FontDb, Outline, ShapeParams};
+use kurbo::Shape as _;
 
-use crate::REGULAR;
+use crate::{BOLD, REGULAR};
 
 fn machine() -> &'static FontDb {
     static DB: OnceLock<FontDb> = OnceLock::new();
@@ -69,5 +70,29 @@ fn what_the_search_finds_has_the_letters_and_is_the_same_whichever_faces_were_us
     }
     if found == 0 {
         eprintln!("SKIPPED the search: no face on this machine has any of the letters tried");
+    }
+}
+
+/// Some systems ship this font as a variable one that is 100 with nothing set. What it measures at a weight is not known here, so it is
+/// held against itself: a bold stroke is thicker than a regular one, and a Han letter is as wide as the em at every weight.
+#[test]
+fn a_thin_variable_font_of_the_machine_is_drawn_at_the_weight_asked_for() {
+    let family = "Noto Sans CJK JP";
+    let regular = machine().pick(family, REGULAR);
+    if !machine().has_family(family) || !regular.table_tags().iter().any(|tag| tag == "fvar") {
+        eprintln!("SKIPPED the variable font: this machine has no variable {family}");
+        return;
+    }
+    let bold = machine().resolve(family, BOLD);
+    assert_eq!((regular.weight(), bold.face.weight(), bold.synthetic_bold), (400, 700, false));
+    // The one stroke of this letter is a bar, which is as high as the font is heavy.
+    let bar = |face: &Face| match face.outline_glyph(face.glyph_for('一')) {
+        Outline::Drawn(path) => path.bounding_box().height(),
+        other => panic!("{face:?} draws the letter one as {other:?}"),
+    };
+    assert!(bar(&regular) > 40.0 && bar(&bold.face) > bar(&regular) * 1.3, "{} and {}", bar(&regular), bar(&bold.face));
+    for face in [&regular, &bold.face] {
+        assert_eq!(face.advance(face.glyph_for('一')), face.units_per_em());
+        assert_eq!(face.shape("一", &ShapeParams::default()).iter().map(|g| g.x_advance).sum::<i32>(), 1000);
     }
 }

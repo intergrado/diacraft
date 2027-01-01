@@ -31,6 +31,8 @@ pub(crate) const IN_LIST: u32 = 5;
 pub(crate) const TARGET: u32 = 6;
 /// The codes of a shape that sits on a container's left, right, top and bottom edge.
 pub(crate) const ON_EDGE: [u32; 4] = [7, 8, 9, 10];
+/// The code of a list that overlaps the list, such as the lanes and the phases of one flowchart.
+pub(crate) const OVERLAPS: u32 = 11;
 
 /// Most steps of the walk of one `Relationships` formula.
 const MAX_TIE_STEPS: usize = 4_096;
@@ -324,6 +326,13 @@ impl Ties {
                 marks.clear();
             }
         }
+        self.index = OnceCell::new();
+    }
+
+    /// Takes out every call of the codes `codes`, with what it names.
+    pub(crate) fn drop_codes(&mut self, codes: &[u32]) {
+        self.calls.retain(|(code, _)| !codes.contains(code));
+        self.emptied.clear();
         self.index = OnceCell::new();
     }
 

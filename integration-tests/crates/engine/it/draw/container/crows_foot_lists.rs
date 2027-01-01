@@ -10,8 +10,8 @@ use diacraft_engine::Session;
 
 use crate::{blank_session, check_session, run};
 
-/// The two entities and their widths in millimetres (M5, M5).
-const ENTITIES: [(&str, f64); 2] = [("crows-foot.entity", 65.0), ("crows-foot.entity-with-attributes", 75.0)];
+/// The two entities and their widths on a US page, in millimetres: the Entity's US size is 2.5 in, and the other has its metric one (M5).
+const ENTITIES: [(&str, f64); 2] = [("crows-foot.entity", 63.5), ("crows-foot.entity-with-attributes", 75.0)];
 
 /// The entity's height on a drop: 40.64 mm (M5).
 const ENTITY_IN: f64 = 1.6;

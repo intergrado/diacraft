@@ -16,6 +16,7 @@ pub mod theme;
 
 use std::sync::Arc;
 
+use diacraft_doc::whole_row::{Unsaid, whole_row_cells};
 use diacraft_doc::{Cell, CellAddr, Document, ForeignData, Master, Page, RowKey, Shape, ShapeList, ShapeType, Sheet, Style, Text, TextPart, Value};
 
 /// Methods every builder with a sheet has: the cells and the style links.
@@ -65,6 +66,13 @@ macro_rules! sheet_methods {
             self
         }
 
+        /// Every cell of the row `ix` of letters or paragraphs as a constant, each as it reads where nothing gives it: a VSDX file holds a row past the first so.
+        pub fn whole_text_row(self, section: &str, ix: u32) -> Self {
+            let unsaid = Unsaid { face: "0", language: "en-US" };
+            let cells: Vec<(&str, &str)> = whole_row_cells(section, &unsaid).collect();
+            cells.into_iter().fold(self, |own, (name, value)| own.row_cell(section, None, RowKey::Ix(ix), name, value))
+        }
+
         /// A local formula and its value in a row of a section.
         pub fn row_formula(mut self, section: &str, section_ix: Option<u32>, row: RowKey, name: &str, formula: &str, value: &str) -> Self {
             self.put(CellAddr::in_row(section, section_ix, row, name), Cell::with_formula(formula, Some(Value::from_text(value))));
@@ -111,7 +119,7 @@ macro_rules! sheet_methods {
 }
 
 /// A shape: its `ID`, ties to a master, cells and members.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct ShapeBuilder {
     shape: Shape,
     sheet: Sheet,

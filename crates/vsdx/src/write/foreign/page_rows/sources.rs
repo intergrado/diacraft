@@ -1,12 +1,13 @@
 //! The pages a shape may have come from: for each `ForeignData` that names a relationship on a page that has a part, that part, by allocation and by [`Print`]; and for the kept markup of a shape that may name one (`kept.rs`), the same by the allocation of the kept nodes and by the element and the id.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use diacraft_doc::{ForeignData, Media, Page, Placed, RawNode};
 use diacraft_opc::name::fold;
 
 use super::{Led, kept};
+use crate::carry::PicturePlace;
 use crate::write::NameWalk;
 
 /// The pages a shape may have come from: for each `ForeignData` that names a relationship on a page that has a part, that part, by allocation and by [`Print`]; and for the kept markup of a
@@ -55,6 +56,9 @@ pub(in crate::write) struct SpliceRows {
     pub(super) rels: HashMap<String, HashMap<String, diacraft_opc::Rel>>,
     /// The part each picture is written in, by the picture's allocation.
     pub(super) pictures: HashMap<usize, String>,
+    /// The places of the shapes whose picture the file holds, though no relationship of the drawing names it: their elements stand, and show the parts they showed (`new_pictures.rs`). **Another shape that
+    /// shows the same picture may be given a part in the same save** (`pictures`), which is not theirs.
+    pub(in crate::write) standing: HashSet<PicturePlace>,
     /// The walks up the numbers of the picture parts made, by extension.
     pub(super) walks: HashMap<&'static str, NameWalk>,
     /// The parts that the image rows this save took out led to (`picture_rows.rs`), for the parts that may be loose.

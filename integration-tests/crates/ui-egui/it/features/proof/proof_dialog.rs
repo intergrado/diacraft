@@ -30,7 +30,7 @@ fn dictionary(language: &str, words: &[&str]) {
 }
 
 /// A window on a new drawing with a text box for each of `texts`, the last at the right, nothing selected, and an English of [`ENGLISH`].
-fn open(texts: &[&str]) -> Window {
+pub(crate) fn open(texts: &[&str]) -> Window {
     open_with(texts, |app| app)
 }
 
@@ -131,6 +131,25 @@ fn f7_opens_the_window_at_the_first_misspelled_word_and_shift_f7_does_not() {
     }
     assert!(!enabled(&w, "delete") && !enabled(&w, "deleteAll"), "only a repeated word is deleted");
     assert!(!drawn(&w, "spelling.addTo"), "one dictionary asks no question");
+}
+
+/// The Spelling window brings the cell of a word in a tall table into view, not only the middle of its table.
+#[test]
+fn spelling_brings_the_cell_of_a_tall_table_into_view() {
+    dictionary("en-US", ENGLISH);
+    let (session, _dir) = crate::edit::text::table_cells::opened(&crate::dialogs::find::find::tall_table_drawing("teh"));
+    let mut w = crate::edit::text::editing::edit_window_on(session, [1200.0, 800.0]);
+    let doc = w.state().session().document().unwrap();
+    let page = doc.pages.get(0).unwrap().id;
+    let table = doc.pages.get(0).unwrap().shapes.iter().next().unwrap().id;
+    let cell = *diacraft_engine::draw::table_cells(doc, page, table).last().expect("the last cell of the table");
+    run_command(&mut w, "window.spelling", json!({}));
+    w.rest();
+    assert_eq!(word(&w).as_deref(), Some("teh"), "the check stops at the word of the last row");
+    let rect = crate::dialogs::find::find::screen_rect(&w, cell);
+    let canvas = w.state().element("canvas").unwrap().rect;
+    assert!(canvas.contains_rect(rect.shrink(1.0)), "the cell of the word {rect:?} is out of the drawing area {canvas:?}");
+    assert_eq!(w.state().ui_panics(), 0);
 }
 
 /// Review, Spelling opens it too.
@@ -440,7 +459,7 @@ fn the_proofing_page_sends_the_settings_that_changed() {
     let grammar = w.state().element("options.proofing.grammar").expect("drawn");
     assert!(!grammar.enabled);
     let autocorrect = w.state().element("options.proofing.autocorrect").expect("drawn");
-    assert!(!autocorrect.enabled);
+    assert!(autocorrect.enabled);
     assert!(w.state().element("options.proofing.hide_errors").unwrap().enabled);
     pick(&mut w, "options.proofing.check_as_you_type");
     assert!(!w.state().element("options.proofing.hide_errors").unwrap().enabled, "Hide spelling errors is part of checking as you type");

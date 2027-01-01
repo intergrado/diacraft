@@ -20,6 +20,7 @@ mod fault;
 
 pub use limits::{Caps, LimitError, LimitKind};
 pub use sheet::build;
+pub use sheet::cell_places::{note_as_written, without_cell_places};
 pub use sheet::delta;
 pub use sheet::delta::{CellDelta, SectionDelta, SheetDelta, cells_delta, sheet_delta};
 pub use sheet::diag;

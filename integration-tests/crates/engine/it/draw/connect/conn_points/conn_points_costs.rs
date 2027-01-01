@@ -9,11 +9,13 @@ use diacraft_engine::draw::conn_points::{
     Action, MAX_ARC_CALLS, MAX_FOLLOW_COST, MAX_FOLLOW_STEPS, MAX_POINTS_PER_SHAPE, MAX_REGLUED_ENDS, MAX_ROWS_WRITTEN, Request, change_points,
 };
 use diacraft_testkit::build::{DocBuilder, PageBuilder, ShapeBuilder};
+use diacraft_testkit::package::VsdxBuilder;
 use serde_json::json;
 
 use crate::draw::connect::conn_points::conn_points::{act, circle, params, places, refused};
 use crate::draw::connect::conn_points::conn_points_edges::{at, base, long_spline, page_of, point, rectangle, row, session_with, zigzag};
 use crate::draw::shapes::edit::{doc, drop_shape};
+use crate::stencil::store::stencil_open::{CT_STENCIL, Dir, group_master, open};
 use crate::{blank_session, check_session, run};
 
 /// What calc spends when the cell `cell` of shape `id` becomes `value`, as a commit counts it: its steps and the formula cells it worked out (a commit that is not a session's
@@ -353,4 +355,30 @@ fn timed_a_page_of_12000_shapes_each_naming_the_halved_shape() {
     timed("12,000 shapes naming Sheet.5!Connections.X1", || {
         change_points(&mut d, 1, &Request { edge: Some(2), ..request(&[5], Action::Halve) }).unwrap();
     });
+}
+
+/// The elements of shape lists that a drop reads of a master with `n` members, after a first drop that is not counted.
+fn read_by_the_drop_of_a_group(n: u32) -> u64 {
+    let dir = Dir::new();
+    let mut s = blank_session();
+    let members: String = (0..n).map(|k| format!("<Shape ID=\"{}\"/>", 10 + k)).collect();
+    let stencil = VsdxBuilder::new().document_type(CT_STENCIL).master(group_master(&members)).build();
+    open(&mut s, &dir.write("big.vssx", &stencil));
+    let params = json!({"master": "Cluster", "stencil": "file-1", "page": 1, "x": 3.0, "y": 4.0});
+    run(&mut s, "shape.drop", params.clone());
+    diacraft_doc::work::reset();
+    run(&mut s, "shape.drop", params);
+    let read = diacraft_doc::work::list_reads();
+    let page = doc(&s).pages.iter().next().unwrap();
+    assert_eq!(page.shapes.iter().map(|shape| shape.children.len()).collect::<Vec<_>>(), [n as usize; 2]);
+    assert_eq!(check_session(&s), Ok(()));
+    read
+}
+
+#[test]
+fn a_drop_of_a_group_lists_the_shapes_of_its_master_once_and_not_for_each_member() {
+    let (small, big) = (read_by_the_drop_of_a_group(300), read_by_the_drop_of_a_group(1_200));
+    eprintln!("a drop reads {small} list elements for 300 members and {big} for 1,200");
+    // Four times the members: what is read grows with them, and by sixteen where each member lists the master again.
+    assert!(big < small * 6, "{small} for 300 members and {big} for 1,200");
 }

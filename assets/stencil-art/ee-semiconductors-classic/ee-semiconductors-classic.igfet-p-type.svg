@@ -1,0 +1,4 @@
+<svg data-goes="family" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 35.43 39.37">
+  <path class="line" d="M 7.086 39.37 V 25.237 H 12.147 V 10.095 M 15.184 9.085 V 27.256 M 7.086 0 V 4.038 H 28.344 V 11.104 H 15.184 M 15.184 25.237 H 28.344 V 39.37 M 28.344 25.237 V 18.171 H 16.197" fill="none" stroke="black" stroke-width="0.8" stroke-linejoin="round" stroke-linecap="round"/>
+  <path class="solid" d="M 25.307 18.171 L 20.246 15.647 V 20.694 Z" fill="black" stroke="none"/>
+</svg>

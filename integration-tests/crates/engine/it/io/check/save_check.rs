@@ -141,7 +141,7 @@ fn vsdx_with_formulas() -> Vec<u8> {
 /// **The class "formulas lost".** A VSDX drawing saved as an `.odg` keeps the formulas of the places of the members of a group: the group's entry in DiaCraft's data and the
 /// members' own cells carry them, so the check finds none lost and names no class for them.
 #[test]
-fn a_vsdx_drawing_saved_as_an_odg_loses_no_formula_of_the_places_of_a_groups_members() {
+pub(crate) fn a_vsdx_drawing_saved_as_an_odg_loses_no_formula_of_the_places_of_a_groups_members() {
     let dir = Dir::new();
     let mut s = pinned();
     run(&mut s, "file.open", json!({ "path": dir.write("a.vsdx", &vsdx_with_formulas()) }));
@@ -159,7 +159,7 @@ fn a_vsdx_drawing_saved_as_an_odg_loses_no_formula_of_the_places_of_a_groups_mem
 
 /// The arrows of a line are line ends, and an `.odg` the VSDX drawing is saved as holds none of them.
 #[test]
-fn the_line_ends_of_a_vsdx_drawing_are_lost_in_an_odg_and_the_save_says_so() {
+pub(crate) fn the_line_ends_of_a_vsdx_drawing_are_lost_in_an_odg_and_the_save_says_so() {
     let shapes = r#"<Shape ID="1" Type="Shape"><Cell N="PinX" V="2"/><Cell N="PinY" V="2"/><Cell N="Width" V="2"/><Cell N="Height" V="1"/><Cell N="BeginArrow" V="3"/><Cell N="EndArrow" V="4"/></Shape>"#;
     let bytes = VsdxBuilder::new()
         .page(PageSpec::new(1, "Page-1").sheet(r#"<Cell N="PageWidth" V="8.5"/><Cell N="PageHeight" V="11"/>"#).shapes(shapes))
@@ -177,7 +177,7 @@ fn the_line_ends_of_a_vsdx_drawing_are_lost_in_an_odg_and_the_save_says_so() {
 /// saved as an `.odg`, is told no line ends differ and no items differ. The drawing's connectors and devices follow the `Theme` style, whose cells (a line end's size, a connector's rounding) hold
 /// `THEMEVAL()` and the placeholder `Themed`, and the `.odg` writes the value the cell draws with, as a number: the same content, written as values, and no loss.
 #[test]
-fn a_drawing_the_app_made_from_the_network_template_saved_as_an_odg_is_told_no_line_ends_and_no_style_content_differ() {
+pub(crate) fn a_drawing_the_app_made_from_the_network_template_saved_as_an_odg_is_told_no_line_ends_and_no_style_content_differ() {
     let dir = Dir::new();
     let mut s = pinned();
     run(&mut s, "file.new", json!({ "template": "basic_network" }));
@@ -198,7 +198,7 @@ fn a_drawing_the_app_made_from_the_network_template_saved_as_an_odg_is_told_no_l
 
 /// **A clean trip names nothing**: a drawing made here, a VSDX drawing through `.diacraft`, and an `.odg` through `.diacraft` and back lose nothing, and the saves say so by saying nothing.
 #[test]
-fn a_trip_that_loses_nothing_names_nothing() {
+pub(crate) fn a_trip_that_loses_nothing_names_nothing() {
     let dir = Dir::new();
     let mut s = from_diacraft(&dir);
     let saved = save_as(&mut s, &dir, "b.vsdx");
@@ -219,7 +219,7 @@ fn a_trip_that_loses_nothing_names_nothing() {
 /// **The allowances name only the group line**: the same content in the forms an `.odg` holds (a length in centimetres for one in inches, `Width` for `Width*1`, a colour in capitals, a shape that
 /// follows a style sheet holding the values it gives) is no difference, and the card says it once.
 #[test]
-fn the_forms_an_odg_holds_are_named_once_as_values_and_never_counted() {
+pub(crate) fn the_forms_an_odg_holds_are_named_once_as_values_and_never_counted() {
     let styles = concat!(
         r#"<StyleSheet ID="0" NameU="No Style" Name="No Style"><Cell N="EnableFillProps" V="1"/><Cell N="EnableLineProps" V="1"/><Cell N="EnableTextProps" V="1"/></StyleSheet>"#,
         r##"<StyleSheet ID="1" NameU="Box" Name="Box" LineStyle="0" FillStyle="0" TextStyle="0"><Cell N="EnableFillProps" V="1"/><Cell N="FillForegnd" V="#3465a4"/></StyleSheet>"##
@@ -245,7 +245,7 @@ fn the_forms_an_odg_holds_are_named_once_as_values_and_never_counted() {
 /// **A save with no file of another format to lose is not checked**: the answer is `null`, not an empty outcome, for a `.diacraft` written from a `.diacraft` drawing or a new one. (A save that
 /// splices into the drawing's own VSDX file or `.odg` is checked: `save_check_splice`, `save_check_odg_splice`.)
 #[test]
-fn a_save_that_is_not_checked_answers_null() {
+pub(crate) fn a_save_that_is_not_checked_answers_null() {
     let dir = Dir::new();
     let mut s = pinned();
     run(&mut s, "file.open", json!({ "path": dir.write("a.vsdx", &vsdx_drawing()) }));
@@ -532,7 +532,7 @@ pub(crate) fn odg_plants() -> Vec<Planted> {
 
 /// The object frames of an `.odg` are named when the `.odg` writer does not write them as objects, and its definitions (a line end, a gradient, a hatch) and its layers when they do not come back.
 #[test]
-fn an_odg_save_names_each_class_planted_in_what_it_read_back() {
+pub(crate) fn an_odg_save_names_each_class_planted_in_what_it_read_back() {
     let bytes = odg_with_every_class();
     let dir = Dir::new();
     let session = |dir: &Dir| {

@@ -9,6 +9,17 @@ const DATA: &str = r#"<bpmn:ioSpecification><bpmn:dataInput id="in1" name="Reque
 
 const STORE: &str = r#"<bpmn:dataStore id="st" name="CRM"/>"#;
 
+/// The seven rows that hold the trigger of an event.
+const TRIGGER_ROWS: [&str; 7] = [
+    "BpmnTriggerOrResult",
+    "BpmnTriggerOrResult_Start",
+    "BpmnTriggerOrResult_Start_NonInterrupting",
+    "BpmnTriggerOrResult_Intermediate",
+    "BpmnTriggerOrResult_Intermediate_NonInterrupting",
+    "BpmnTriggerOrResult_End_Throwing",
+    "BpmnTriggerOrResult_End",
+];
+
 /// `n` boxes in a row for the elements `of`, each 100 by 80.
 #[expect(clippy::cast_precision_loss, reason = "the element list is a small count, exact in f64")]
 fn boxes(of: &[&str]) -> String {
@@ -131,7 +142,37 @@ fn v9_an_event_says_where_it_is_and_what_it_is_for() {
     let [x, y, _, h] = o.nums("t", ["PinX", "PinY", "Width", "Height"]);
     assert_all_near("b1", &o.nums("b1", ["PinX", "PinY"]), &[x - 0.25, y - h / 2.0]);
     assert_all_near("b2", &o.nums("b2", ["PinX", "PinY"]), &[x + 0.25, y - h / 2.0]);
-    o.assert_noted("bpmn_boundary_unattached", 2, &["b1", "b2"]);
+    assert_eq!(o.noted("bpmn_boundary_unattached").0, 0);
+}
+
+/// The rows of all types of event hold the trigger, that of the event's own type too, which the Shape Data window shows.
+#[test]
+fn an_event_holds_its_trigger_in_the_rows_of_all_types() {
+    let start = open(&process(
+        r#"<bpmn:startEvent id="s1"><bpmn:messageEventDefinition/></bpmn:startEvent>
+        <bpmn:startEvent id="s2" isInterrupting="false"><bpmn:timerEventDefinition/></bpmn:startEvent><bpmn:startEvent id="s3"/>"#,
+    ));
+    for (of, trigger) in [("s1", "Message"), ("s2", "Timer"), ("s3", "None")] {
+        assert_eq!(start.rows(of, TRIGGER_ROWS), [trigger; 7], "{of}");
+    }
+    let o = v9("sd");
+    for (of, trigger) in
+        [("i1", "Timer"), ("i2", "Signal"), ("i3", "Link"), ("b1", "Message"), ("b2", "Error"), ("e1", "Terminate"), ("e3", "Cancel")]
+    {
+        assert_eq!(o.rows(of, TRIGGER_ROWS), [trigger; 7], "{of}");
+    }
+}
+
+/// A word that the list of the type's row lacks stands in it all the same, and nothing is told. One that the general row lacks stands in none, for the event has no mark for it.
+#[test]
+fn a_trigger_goes_into_rows_whose_lists_lack_it_too() {
+    let o = open(&process(
+        r#"<bpmn:intermediateThrowEvent id="i"><bpmn:timerEventDefinition/></bpmn:intermediateThrowEvent><bpmn:startEvent id="s"><bpmn:linkEventDefinition/></bpmn:startEvent>"#,
+    ));
+    assert_eq!(o.rows("i", ["BpmnEventType"]), ["Intermediate (Throwing)"]);
+    assert_eq!(o.rows("i", TRIGGER_ROWS), ["Timer"; 7]);
+    assert_eq!(o.rows("s", TRIGGER_ROWS), ["None"; 7]);
+    o.assert_noted("bpmn_event_definition_unsupported", 1, &["s: Link"]);
 }
 
 #[test]
@@ -206,6 +247,37 @@ fn v13_notes_and_groups_say_their_words() {
     assert_eq!((o.text("gr"), o.rows("as", ["BpmnDirection"])), ("Q1".to_owned(), strings(["Both"])));
 }
 
+/// The association of an opened note is a connector, so the note draws no leader of its own and has the height of the file. The first drag of its handle ties it and
+/// shows the leader, and Resize with Text lets the height follow the words.
+#[test]
+fn an_opened_note_draws_no_leader_until_its_handle_is_dragged() {
+    let body = r#"<bpmn:task id="t"/><bpmn:textAnnotation id="n"><bpmn:text>One
+two
+three
+four
+five
+six
+seven
+eight</bpmn:text></bpmn:textAnnotation><bpmn:association id="as" sourceRef="n" targetRef="t"/>"#;
+    let di = [shape("t", [0.0, 0.0, 100.0, 80.0]), shape("n", [150.0, 0.0, 100.0, 30.0]), edge("as", &[(150.0, 15.0), (100.0, 40.0)])].concat();
+    let mut o = placed("", body, &di);
+    let (note, task) = (o.of("n"), o.of("t"));
+    let [width, height] = o.nums("n", ["Width", "Height"]);
+    assert!((width / height - 100.0 / 30.0).abs() < 1.0e-6, "the box of the file: {width} by {height}");
+    assert_eq!((o.user("n", "HideLeader"), o.connectors()), ("1".to_owned(), 1));
+    let list = |o: &mut Opened| run(&mut o.s, "callout.list", json!({"id": note, "page": 1}));
+    assert_eq!(list(&mut o)["target"], Value::Null, "it is tied to nothing");
+    let [x, y] = ["PinX", "PinY"].map(|cell| o.num(task, cell));
+    run(&mut o.s, "shape.move_control", json!({"id": note, "page": 1, "row": "Association", "x": x, "y": y}));
+    assert_eq!(list(&mut o)["target"], json!(task));
+    assert_eq!((o.user("n", "HideLeader"), o.connectors()), ("0".to_owned(), 1), "the leader shows, and the connector stays");
+    assert_eq!(o.nums("n", ["Height"]), [height], "the height is the file's still");
+    run(&mut o.s, "shape.run_action", json!({"id": note, "page": 1, "row": "ResizeWithText"}));
+    assert!(o.nums("n", ["Height"])[0] > 1.0, "eight lines: {:?}", o.nums("n", ["Height"]));
+    run(&mut o.s, "shape.run_action", json!({"id": note, "page": 1, "row": "ResizeWithText"}));
+    assert_eq!(o.nums("n", ["Height"]), [height], "and back");
+}
+
 #[test]
 fn v14_a_flow_is_conditional_where_it_leaves_an_activity_and_default_where_its_source_says() {
     let condition = "<bpmn:conditionExpression>x &gt; 1</bpmn:conditionExpression>";
@@ -218,5 +290,7 @@ fn v14_a_flow_is_conditional_where_it_leaves_an_activity_and_default_where_its_s
     let found = ["f0", "f1", "f2", "f3", "f4"].map(|of| o.rows(of, ["BpmnConditionType"])[0].clone());
     assert_eq!(found, ["None", "None", "Default", "Expression", "Default"]);
     assert_eq!(o.text("f1"), "yes");
-    o.assert_noted("bpmn_expression_not_kept", 2, &["f1", "f3"]);
+    let kept = ["f0", "f1", "f2", "f3", "f4"].map(|of| o.user(of, "bpmn_condition"));
+    assert_eq!(kept, ["", "x > 1", "", "x > 1", ""]);
+    o.assert_noted("bpmn_expression_not_kept", 0, &[]);
 }

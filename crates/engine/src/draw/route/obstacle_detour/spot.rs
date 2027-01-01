@@ -2,7 +2,7 @@
 
 use diacraft_route::{Point, Rect};
 
-use super::{Field, P};
+use super::{Field, P, curve};
 use crate::draw::label::Own;
 
 /// How many places are tried on each side of the middle of the path.
@@ -18,9 +18,9 @@ pub(super) enum Spot {
     None,
 }
 
-/// The place of `label` on the way along `corners`, which the connector draws as `drawn`. `kept` is a place a layout kept for it, tried first after its own.
-pub(super) fn find(field: &mut Field<'_, '_>, corners: &[P], drawn: &[P], label: Own, kept: Option<P>) -> Spot {
-    let Some(own) = label.place(corners) else { return Spot::AsRouted };
+/// The place of `label` on the way along `corners`, on which the connector draws the curve on `control`, if it draws one. `kept` is a place a layout kept for it, tried first after its own.
+pub(super) fn find(field: &mut Field<'_, '_>, corners: &[P], control: Option<&[P]>, label: Own, kept: Option<P>) -> Spot {
+    let Some(own) = label.place(corners, control) else { return Spot::AsRouted };
     if is_clear(field, own, label.size) {
         return Spot::AsRouted;
     }
@@ -32,9 +32,10 @@ pub(super) fn find(field: &mut Field<'_, '_>, corners: &[P], drawn: &[P], label:
     let mut middles: Vec<P> = legs.filter_map(|leg| Some(((leg.first()?.0 + leg.get(1)?.0) / 2.0, (leg.first()?.1 + leg.get(1)?.1) / 2.0))).collect();
     let from_own = |p: &P| (p.0 - own.0).hypot(p.1 - own.1);
     middles.sort_by(|a, b| from_own(a).total_cmp(&from_own(b)));
+    let drawn = control.map_or_else(|| corners.to_vec(), curve::drawn);
     let length: f64 = drawn.windows(2).map(leg_length).sum();
     let steps = (1..=STEPS).flat_map(|step| [0.5, -0.5].map(|half| 0.5 + half * f64::from(step) / f64::from(STEPS + 1)));
-    for at in middles.into_iter().chain(steps.filter_map(|share| along(drawn, share * length))) {
+    for at in middles.into_iter().chain(steps.filter_map(|share| along(&drawn, share * length))) {
         if is_clear(field, at, label.size) {
             return Spot::At(at);
         }

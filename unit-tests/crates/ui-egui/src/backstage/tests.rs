@@ -14,6 +14,7 @@ fn each_entry_of_the_rail_names_the_command_a_press_runs() {
             ("Save As", Some("file.save_as")),
             ("Print", Some("print.start")),
             ("Export", Some("file.export")),
+            ("Close", Some("window.closeDrawing")),
             ("Recover", Some("window.recover")),
             ("Account", None),
             ("About", Some("app.about")),

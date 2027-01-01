@@ -2,6 +2,7 @@
 
 use diacraft_doc::Cell;
 
+use crate::stencil::meta::Units;
 use crate::stencil::number_text;
 
 use super::{E, Facts, Member, Path, constant_number, points_cell};
@@ -19,11 +20,15 @@ pub(in crate::stencil) enum UserValue {
 /// What a drawing function writes.
 pub(in crate::stencil) struct Pen {
     pub facts: &'static Facts,
+    /// The units of the page the master is built for, by which a length that is another on a US page is chosen. Metric until a family says them.
+    pub units: Units,
     /// Whether the shape being built is a member of a group, whose length factor is the group's.
     pub paths: Vec<Path>,
     pub members: Vec<Member>,
     pub(super) users: Vec<(&'static str, UserValue)>,
     pub(super) handles: Vec<(usize, E, E)>,
+    /// The tips of the handles, in their order, where the family has them: a handle's tip says whether it moves the words.
+    pub(super) tips: &'static [&'static str],
     pub(super) points: Vec<(usize, E, E)>,
     /// The rows whose tick follows a cell: the label and the formula.
     pub(super) ticks: Vec<(&'static str, String)>,
@@ -37,16 +42,28 @@ impl Pen {
     pub(in crate::stencil) fn new(facts: &'static Facts) -> Pen {
         Pen {
             facts,
+            units: Units::Metric,
             paths: Vec::new(),
             members: Vec::new(),
             users: Vec::new(),
             handles: Vec::new(),
+            tips: &[],
             points: Vec::new(),
             ticks: Vec::new(),
             cells: Vec::new(),
             text_size: None,
             words: None,
         }
+    }
+
+    /// The same pen for a master built for a page of `units`.
+    pub(in crate::stencil) fn on(self, units: Units) -> Pen {
+        Pen { units, ..self }
+    }
+
+    /// The same pen with the tips of its master's handles.
+    pub(in crate::stencil) fn tipped(self, tips: &'static [&'static str]) -> Pen {
+        Pen { tips, ..self }
     }
 
     /// Adds a path of the shape's own geometry.

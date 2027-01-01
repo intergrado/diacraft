@@ -1,6 +1,6 @@
 //! The text of a label as it is built: paragraphs of characters, cut at the most a label shows.
 
-use diacraft_container::entity::{WINDOW, decode_reference};
+use diacraft_container::entity::{WINDOW, decode_html4_reference};
 use diacraft_container::text::turns_text_round;
 
 use super::{Align, Paragraph};
@@ -52,7 +52,7 @@ impl Sink {
         } else if self.reference.is_empty() {
             self.put(c);
         } else if c == ';' {
-            let found = self.reference.get(1..).and_then(decode_reference);
+            let found = self.reference.get(1..).and_then(decode_html4_reference);
             match found {
                 Some(named) => {
                     self.reference.clear();

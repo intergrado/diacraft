@@ -1,0 +1,27 @@
+# DiaCraft's Help in German: the topic `stencils-wireframe-2`.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the German style note of docs/translating.md
+# and by i18n/app/locales/de/glossary.tsv. No other program's translation was read.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Wireframe stencils: W	Schablonen unter „Wireframe“: W
+summary	Shapes for wireframes of web pages and phone apps: buttons, text boxes, menus, tab bars, cards, sliders, date pickers, media players, icons and gestures.	Formen für Wireframes von Webseiten und Handy-Apps: Schaltflächen, Textfelder, Menüs, Registerleisten, Karten, Schieberegler, Datumsauswahl, Mediaplayer, Icons und Gesten.
+keywords	wireframe, wireframes, mockup, mock-up, prototype, user interface, ui, web page, website, app, mobile, phone, screen, button, check box, text box, menu, tab bar, navigation, card, slider, date picker, search bar, video player, icon, cursor, gesture	wireframe, wireframes, mockup, prototyp, benutzeroberfläche, ui, webseite, website, app, mobil, handy, smartphone, bildschirm, schaltfläche, kontrollkästchen, textfeld, menü, registerleiste, navigation, karte, schieberegler, datumsauswahl, suchleiste, videoplayer, icon, mauszeiger, geste
+description	W: Every shape in DiaCraft's Wireframe stencils, for wireframes of screens and pages: a picture of each stencil and the names of all its shapes.	W: Alle Formen der Schablonen unter „Wireframe“ in DiaCraft, für Wireframes von Bildschirmen und Seiten: ein Bild je Schablone und die Namen der Formen.
+para	Sketch a web page or a phone screen before anybody builds it. Start with the template **Wireframe - Website** or **Wireframe - Mobile App** in File, New: each opens the stencils you need, such as [Web Controls](stencil:wireframe-web-controls). [Draw wireframes of windows, web pages and phone screens](topic:wireframes) explains how to set the state of a control.	Skizzieren Sie eine Webseite oder einen Handybildschirm, bevor jemand daran baut. Beginnen Sie mit der Vorlage **Wireframe - Website** oder **Wireframe - mobile App** unter Datei, Neu: Jede öffnet die Schablonen, die Sie brauchen, zum Beispiel [Web Controls](stencil:wireframe-web-controls). Wie Sie den Zustand eines Steuerelements festlegen, steht unter [Wireframes von Fenstern und Seiten zeichnen](topic:wireframes).
+heading	Web and Media Icons	Web and Media Icons
+para	26 shapes. [Open this stencil](stencil:wireframe-web-media-icons)	26 Formen. [Diese Schablone öffnen](stencil:wireframe-web-media-icons)
+alt	Shapes of Web and Media Icons	Formen der Schablone Web and Media Icons
+heading	Web Containers	Web Containers
+para	15 shapes. [Open this stencil](stencil:wireframe-web-containers)	15 Formen. [Diese Schablone öffnen](stencil:wireframe-web-containers)
+alt	Shapes of Web Containers	Formen der Schablone Web Containers
+heading	Web Controls	Web Controls
+para	20 shapes. [Open this stencil](stencil:wireframe-web-controls)	20 Formen. [Diese Schablone öffnen](stencil:wireframe-web-controls)
+alt	Shapes of Web Controls	Formen der Schablone Web Controls
+heading	Web Media	Web Media
+para	12 shapes. [Open this stencil](stencil:wireframe-web-media)	12 Formen. [Diese Schablone öffnen](stencil:wireframe-web-media)
+alt	Shapes of Web Media	Formen der Schablone Web Media
+heading	Web Navigation	Web Navigation
+para	12 shapes. [Open this stencil](stencil:wireframe-web-navigation)	12 Formen. [Diese Schablone öffnen](stencil:wireframe-web-navigation)
+alt	Shapes of Web Navigation	Formen der Schablone Web Navigation
+heading	Web Text and Annotations	Web Text and Annotations
+para	17 shapes. [Open this stencil](stencil:wireframe-web-text-and-annotations)	17 Formen. [Diese Schablone öffnen](stencil:wireframe-web-text-and-annotations)
+alt	Shapes of Web Text and Annotations	Formen der Schablone Web Text and Annotations

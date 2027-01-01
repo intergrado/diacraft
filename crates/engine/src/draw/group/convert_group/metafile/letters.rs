@@ -123,6 +123,7 @@ impl Set {
                 underline: self.flags.underline,
                 strike: self.flags.strike,
                 colour: self.colour,
+                pos: 0,
             };
             out.push(Item::Text(Box::new(TextItem {
                 lines: vec![TextLine { runs: vec![run], below: 0.0 }],
@@ -162,6 +163,6 @@ fn letters(t: &mf::TextItem) -> (String, Option<Vec<[f64; 2]>>) {
             let (text, at) = t.text.chars().zip(at).filter(|(c, _)| kept(*c)).map(|(c, p)| (c, *p)).unzip::<_, _, String, Vec<_>>();
             (text, Some(at))
         }
-        mf::Placement::Flow { .. } => (t.text.chars().filter(|c| kept(*c)).collect(), None),
+        mf::Placement::Flow { .. } | mf::Placement::Fitted { .. } => (t.text.chars().filter(|c| kept(*c)).collect(), None),
     }
 }

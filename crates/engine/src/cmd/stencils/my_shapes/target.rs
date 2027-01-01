@@ -74,6 +74,7 @@ pub(super) fn settle(s: &Session, to: &Destination) -> Result<Settled> {
         },
         Destination::Named(name) => {
             if !files.iter().any(|f| &f.name == name) {
+                // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
                 return Err(failed(ID, format!("My Shapes has no stencil called {name}: see stencil.my_shapes, or give {{new: name}} to make one.")));
             }
             (name.clone(), true)
@@ -101,7 +102,7 @@ pub(super) fn state_of(s: &Session, name: &MyShapesName) -> (Option<String>, boo
     (Some(held.id().to_owned()), unsaved)
 }
 
-/// Adds the masters to the stencil `id`, which is open for editing: one undo step in its history, and the file is not written.
+/// Adds the masters to the stencil `id`, which is open for editing: one undo step, and the file is not written.
 pub(super) fn add_to_open(s: &mut Session, id: &str, picked: &[Picked], title: &str) -> Result<Vec<Added>> {
     s.in_document(ID, &DocId::Stencil(id.to_owned()), |s| s.edit(STEP, |doc| add_all(doc, picked, title)))
 }
@@ -130,7 +131,7 @@ pub(super) fn write_back(
     s.add_side(ID, SideSpec { kind, title: title.to_owned(), state })?;
     let temporary = DocId::Stencil(TEMPORARY.to_owned());
     let path = place::path_of(name);
-    let done = s.in_document(ID, &temporary, |s| {
+    let done = s.in_document_unmarked(ID, &temporary, |s| {
         let added = s.edit(STEP, |doc| add_all(doc, picked, title))?;
         let written = if exists { stencil_file::save_active(s, ID, false)? } else { stencil_file::save_active_as(s, ID, &path, false)? };
         Ok((added, written))

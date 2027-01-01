@@ -520,7 +520,7 @@ fn a_paste_handles_its_parts_in_the_pages_order() {
     run(&mut s, "edit.copy", json!({"ids": [a, b]}));
     let answer = run(&mut s, "edit.paste", json!({}));
     let ids: Vec<u32> = answer["ids"].as_array().unwrap().iter().map(|v| u32::try_from(v.as_u64().unwrap()).unwrap()).collect();
-    // The copies are a page step (3% of the page's width, 0.33 in here) right and down, past half a row: A' is aimed at space 3, which B
+    // The copies are a page step (3% of the page's longer side, 0.33 in here) right and down, past half a row: A' is aimed at space 3, which B
     // holds, and takes the nearest free place first, 5, so that B', aimed at 5, cannot have it.
     let (copy_a, copy_b) = (ids[0], ids[1]);
     assert!(copy_a < copy_b);

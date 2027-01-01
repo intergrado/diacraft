@@ -19,12 +19,14 @@ use diacraft_engine::Result;
 use diacraft_engine::doc::{Document, RowKey, SheetKind, ix_to_row_number, row_number_to_ix};
 use diacraft_engine::draw::sheet_rows::{rows_refusal, section_refusal};
 use diacraft_engine::sheetview::SectionInfo;
+use diacraft_i18n::{filled, reason, tl, tn};
 use serde_json::{Map, Value, json};
 
-use super::edit::{Then, refusal_words};
+use super::edit::Then;
 use super::view::{Sel, View};
 use super::{Last, bad, optional_text, place_params};
 use crate::app::DiacraftApp;
+use crate::commands::refusal::{english_reason, said_words};
 
 /// What a control of the Sections, Rows and Editing groups does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -138,9 +140,9 @@ impl DiacraftApp {
                 Ok(answer)
             }
             Err(error) => {
-                let words = refusal_words(&error);
+                let words = english_reason(&error);
                 self.ui.sheet.last = Some(Last::Refused(words.clone()));
-                self.sheet_say(words);
+                self.sheet_say(said_words(&words));
                 Err(error)
             }
         }
@@ -191,7 +193,8 @@ impl DiacraftApp {
         }
         let answer = self.sheet_run("sheet.add_row", &params)?;
         let label = answer.get("label").and_then(Value::as_str).unwrap_or("").to_owned();
-        let words = format!("Inserted row {label} of {}.{}", section.label, renumber_words(&answer));
+        let mut words = filled(tl!("Inserted row {row} of {section}."), &[("row", &label), ("section", &section.label)]);
+        words.push_str(&renumber_words(&answer));
         self.sheet_show(new_row_of(&answer), words);
         Ok(())
     }
@@ -199,6 +202,7 @@ impl DiacraftApp {
     /// `window.sheetDeleteRow`: the selected row goes.
     pub(crate) fn sheet_delete_row_command(&mut self, id: &str) -> Result<()> {
         let (place, facts) = self.sheet_ready(id, Op::DeleteRow)?;
+        // i18n: A row is a row of the ShapeSheet, the table of the cells of a shape.
         let (Some(section), Some(row)) = (facts.section, facts.row) else { return Err(bad(id, "no row is selected")) };
         let position = self
             .ui
@@ -216,9 +220,11 @@ impl DiacraftApp {
         }
         let answer = self.sheet_run("sheet.delete_row", &params)?;
         let label = answer.get("label").and_then(Value::as_str).unwrap_or("").to_owned();
-        let mut words = format!("Deleted row {label} of {}.{}", section.label, renumber_words(&answer));
+        let mut words = filled(tl!("Deleted row {row} of {section}."), &[("row", &label), ("section", &section.label)]);
+        words.push_str(&renumber_words(&answer));
         if answer.get("how").and_then(Value::as_str) == Some("marked") {
-            words.push_str(" A master or a style gives it, so the sheet now marks it deleted.");
+            words.push(' ');
+            words.push_str(tl!("A master or a style gives it, so the sheet now marks it deleted."));
         }
         let near = self.sheet_row_near(&section.name, position);
         self.sheet_show(near, words);
@@ -234,7 +240,8 @@ impl DiacraftApp {
             map.insert("section".to_owned(), json!(section.name));
         }
         self.sheet_run("sheet.delete_section", &params)?;
-        self.sheet_show(None, format!("Deleted {}.", section.label));
+        // i18n: the footer after Delete Section: {section} is the section's name, which stays English.
+        self.sheet_show(None, tl!("Deleted {section}.").replace("{section}", &section.label));
         Ok(())
     }
 
@@ -249,13 +256,16 @@ impl DiacraftApp {
         if let Some(map) = params.as_object_mut() {
             map.insert("section".to_owned(), json!(add.section()));
         }
-        let (command, verb) = if has { ("sheet.add_row", "Inserted row") } else { ("sheet.add_section", "Inserted section with row") };
+        let command = if has { "sheet.add_row" } else { "sheet.add_section" };
         let answer = self.sheet_run(command, &params)?;
         let first = answer
             .get("label")
             .or_else(|| answer.get("rows").and_then(Value::as_array).and_then(|r| r.first()))
             .map_or_else(String::new, |l| l.as_str().map_or_else(|| l.to_string(), str::to_owned));
-        let words = format!("{verb} {first} of {}.{}", add.label(), renumber_words(&answer));
+        // i18n: the footer after Shape Data, Link or Shape Action; {row} is the new row's name and {section} the section's, both English.
+        let form = if has { tl!("Inserted row {row} of {section}.") } else { tl!("Inserted section with row {row} of {section}.") };
+        let mut words = filled(form, &[("row", &first), ("section", add.label())]);
+        words.push_str(&renumber_words(&answer));
         self.sheet_show(new_row_of(&answer), words);
         Ok(())
     }
@@ -271,7 +281,13 @@ fn section_fact(view: &View, doc: &Document, kind: SheetKind, info: &SectionInfo
     let section_words = if info.can_delete {
         String::new()
     } else {
-        info.display.and_then(|d| section_refusal(d, kind)).unwrap_or_else(|| format!("{} has nothing to delete here", info.label))
+        info.display.and_then(|d| section_refusal(d, kind)).unwrap_or_else(|| {
+            let words = diacraft_engine::said!(
+                // i18n: {label} is the name of a section of the ShapeSheet, as Geometry1 or Prop.
+                "{label} has nothing to delete here"
+            );
+            filled(words, &[("label", info.label.as_str())])
+        })
     };
     // A section that holds an Ellipse or an Infinite Line row holds it alone: the one row's type says it.
     let alone = (geometry && info.rows_total == 1)
@@ -327,12 +343,25 @@ fn new_row_of(answer: &Value) -> Option<Sel> {
     Some(Sel::Row { section: section.to_owned(), row: row_key_of(row, geometry)? })
 }
 
-/// `n` and its noun, in the plural unless it is one.
-fn counted(n: u64, noun: &str) -> String {
-    format!("{n} {noun}{}", if n == 1 { "" } else { "s" })
+/// What the footer says of the `rows` rows numbered again, with the `formulas` formulas that follow them when any do.
+fn moved_words(rows: u64, formulas: u64) -> String {
+    match formulas {
+        0 => tn!(rows, "{n} row after it was numbered again.", "{n} rows after it were numbered again."),
+        1 => tn!(
+            rows,
+            "{n} row after it was numbered again, and 1 formula follows the rows that moved.",
+            "{n} rows after it were numbered again, and 1 formula follows the rows that moved."
+        ),
+        _ => tn!(
+            rows,
+            "{n} row after it was numbered again, and {formulas} formulas follow the rows that moved.",
+            "{n} rows after it were numbered again, and {formulas} formulas follow the rows that moved."
+        )
+        .replace("{formulas}", &formulas.to_string()),
+    }
 }
 
-/// What the footer says about the rows an insert or a delete numbered again, and the rows an instance took as its own first.
+/// What the footer says about the rows an insert or a delete numbered again, and the rows an instance took as its own first: whole sentences, each after a space.
 fn renumber_words(answer: &Value) -> String {
     let n = |path: &[&str]| -> u64 {
         let mut at = answer.get("renumbered");
@@ -343,19 +372,21 @@ fn renumber_words(answer: &Value) -> String {
     };
     let (rows, formulas, copied) = (n(&["rows"]), n(&["formulas"]), n(&["copied", "rows"]));
     let mut out = String::new();
-    let moved = format!(" {} after it {} numbered again", counted(rows, "row"), if rows == 1 { "was" } else { "were" });
-    if rows > 0 && formulas > 0 {
-        let follow = if formulas == 1 { "formula follows" } else { "formulas follow" };
-        out.push_str(&format!("{moved}, and {formulas} {follow} the rows that moved."));
-    } else if rows > 0 {
-        out.push_str(&format!("{moved}."));
+    if rows > 0 {
+        out.push(' ');
+        out.push_str(&moved_words(rows, formulas));
     }
     if copied > 0 {
-        out.push_str(&format!(" The sheet took its own copy of the {} it inherits first.", counted(copied, "row")));
+        out.push(' ');
+        out.push_str(&tn!(
+            copied,
+            "The sheet took its own copy of the {n} row it inherits first.",
+            "The sheet took its own copy of the {n} rows it inherits first."
+        ));
     }
     if let Some(note) = answer.get("note").and_then(Value::as_str) {
         out.push(' ');
-        out.push_str(note);
+        out.push_str(&reason(note));
     }
     out
 }

@@ -3,11 +3,15 @@
 use std::f64::consts::FRAC_PI_2;
 
 use diacraft_doc::{CellAddr, Document, Owner, Resolver, SheetRef};
-use diacraft_engine::draw::DrawioSave;
+use diacraft_engine::Session;
+use diacraft_engine::draw::{DrawioSave, text_block_place};
 use diacraft_testkit::build::ShapeBuilder;
 use diacraft_testkit::mxfile::{ROOT_CELLS, mxfile};
+use serde_json::json;
 
 use crate::io::formats::drawiofile::drawio_save_shapes::{attr, boxed, cell, flag, key_of, letter, lines, one_page, reopen, save, style_of};
+use crate::run;
+use crate::support::native_common::Dir;
 
 const HEADER: &[(f64, f64)] = &[(0.0, 0.0), (0.3, 0.0), (0.3, 1.5), (0.0, 1.5), (0.0, 0.0)];
 const WHOLE: &[(f64, f64)] = &[(0.0, 0.0), (4.0, 0.0), (4.0, 1.5), (0.0, 1.5), (0.0, 0.0)];
@@ -20,12 +24,17 @@ fn vertex(id: &str, parent: &str, value: &str, style: &str, (x, y, w, h): (f64, 
     )
 }
 
-/// The drawing of a draw.io file of one page holding `cells`.
-fn opened(cells: &str) -> Document {
+/// The draw.io file of one page holding `cells`.
+fn file_of(cells: &str) -> String {
     let page = format!(
         "<diagram id=\"p\" name=\"Page-1\"><mxGraphModel page=\"1\" pageScale=\"1\" pageWidth=\"850\" pageHeight=\"1100\"><root>{ROOT_CELLS}{cells}</root></mxGraphModel></diagram>"
     );
-    reopen(&mxfile(&[page]))
+    mxfile(&[page])
+}
+
+/// The drawing of a draw.io file of one page holding `cells`.
+fn opened(cells: &str) -> Document {
+    reopen(&file_of(cells))
 }
 
 /// The number of times the save counted `class`.
@@ -240,4 +249,313 @@ fn a_title_longer_than_its_header_stays_where_it_was_through_three_saves() {
             assert!(now.iter().zip(&at).all(|(a, b)| (a - b).abs() < 1e-3), "{keys} round {round}: the title at {now:?}, not {at:?}");
         });
     }
+}
+
+fn rounded_lane(cells: &str, what: &str, start: &str, arc: &str, horizontal: Option<&str>, fill: &str, body: Option<&str>) {
+    saved_three_times(opened(cells), |round, xml, saved, back| {
+        let (lane, _) = first_and_member(back);
+        let style = style(xml, lane);
+        assert!(style.starts_with("swimlane;"), "{what} round {round}: {style}");
+        assert!(!style.contains("shape=stencil("), "{what} round {round}: {style}");
+        assert_eq!(key(xml, lane, "rounded").as_deref(), Some("1"), "{what} round {round}: {style}");
+        assert_eq!(key(xml, lane, "absoluteArcSize").as_deref(), Some("1"), "{what} round {round}: {style}");
+        assert_eq!(key(xml, lane, "arcSize").as_deref(), Some(arc), "{what} round {round}: {style}");
+        assert_eq!(key(xml, lane, "startSize").as_deref(), Some(start), "{what} round {round}: {style}");
+        assert_eq!(key(xml, lane, "horizontal").as_deref(), horizontal, "{what} round {round}: {style}");
+        assert_eq!(key(xml, lane, "swimlaneCorners"), None, "{what} round {round}: {style}");
+        assert_eq!(key(xml, lane, "fillColor").as_deref(), Some(fill), "{what} round {round}: {style}");
+        assert_eq!(key(xml, lane, "swimlaneFillColor").as_deref(), body, "{what} round {round}: {style}");
+        assert_eq!(counted(saved, "drawio_write_text_moved"), 0, "{what} round {round}");
+    });
+}
+
+#[test]
+fn rounded_lanes_of_a_file_are_swimlanes_again_three_times_over() {
+    let v144 = "swimlane;rounded=1;arcSize=20;startSize=40;fillColor=#1ba1e2;swimlaneFillColor=#d5e8d4;strokeColor=#000000;strokeWidth=2;html=1;";
+    rounded_lane(&vertex("s", "1", "Lane", v144, (100.0, 100.0, 220.0, 200.0)), "four corners", "40", "48", None, "#1BA1E2", None);
+    let v145 = "swimlane;horizontal=0;rounded=1;startSize=40;fillColor=#dae8fc;";
+    rounded_lane(&vertex("s", "1", "Lane", v145, (100.0, 100.0, 220.0, 200.0)), "the header at the left", "40", "36", Some("0"), "#DAE8FC", None);
+    let v147 = "swimlane;rounded=1;startSize=30;arcSize=30;fillColor=#dae8fc;swimlaneFillColor=#dae8fc;";
+    rounded_lane(&vertex("s", "1", "Lane", v147, (100.0, 100.0, 200.0, 150.0)), "a filled body", "30", "54", None, "#DAE8FC", Some("#DAE8FC"));
+}
+
+#[test]
+fn a_lane_with_no_title_is_a_swimlane_again_with_its_text_and_colours() {
+    let check = |style_in: &str, horizontal: Option<&str>, fill: Option<&str>, body: Option<&str>, child: bool| {
+        let mut cells = vertex("s", "1", "Lane", style_in, (100.0, 100.0, 200.0, 120.0));
+        if child {
+            cells.push_str(&vertex("c", "s", "", "rounded=0;", (50.0, 20.0, 60.0, 30.0)));
+        }
+        saved_three_times(opened(&cells), |round, xml, saved, back| {
+            let (lane, member) = first_and_member(back);
+            let written = style(xml, lane);
+            assert!(written.starts_with("swimlane;"), "{style_in} round {round}: {written}");
+            assert!(!written.contains("shape=stencil("), "{style_in} round {round}: {written}");
+            assert_eq!(key(xml, lane, "startSize").as_deref(), Some("0"), "{style_in} round {round}: {written}");
+            assert_eq!(key(xml, lane, "horizontal").as_deref(), horizontal, "{style_in} round {round}: {written}");
+            assert_eq!(key(xml, lane, "fillColor").as_deref(), fill, "{style_in} round {round}: {written}");
+            assert_eq!(key(xml, lane, "swimlaneFillColor").as_deref(), body, "{style_in} round {round}: {written}");
+            assert_eq!(attr(cell(xml, &format!("s{lane}")), "value").as_deref(), Some("Lane"), "{style_in} round {round}");
+            assert_eq!(counted(saved, "drawio_write_text_moved"), 0, "{style_in} round {round}: {:?}", saved.written.notes);
+            assert_eq!(member.is_some(), child, "{style_in} round {round}");
+            if let Some(member) = member {
+                let held = cell(xml, &format!("s{member}"));
+                assert!(held.contains(r#"<mxGeometry x="50" y="20" width="60" height="30""#), "round {round}: {held}");
+            }
+        });
+    };
+    check("swimlane;startSize=0;html=1;fillColor=#dae8fc;", None, Some("#DAE8FC"), None, false);
+    check("swimlane;horizontal=0;startSize=0;html=1;fillColor=#dae8fc;", Some("0"), Some("#DAE8FC"), None, false);
+    check("swimlane;startSize=0;html=1;fillColor=#dae8fc;", None, Some("#DAE8FC"), None, true);
+    check("swimlane;startSize=0;html=1;fillColor=#dae8fc;swimlaneFillColor=#d5e8d4;", None, Some("none"), Some("#D5E8D4"), false);
+
+    let style_in = "swimlane;startSize=0;html=1;fillColor=#dae8fc;";
+    let cells = vertex("s", "1", "Lane", style_in, (100.0, 100.0, 200.0, 120.0));
+    let dir = Dir::new();
+    let path = dir.write("lane.drawio", file_of(&cells).as_bytes());
+    let mut session = Session::isolated();
+    run(&mut session, "file.open", json!({"path": path}));
+    let id = first_and_member(session.document().expect("a document")).0;
+    run(&mut session, "sheet.set_cells", json!({"id": id, "writes": [{"cell": "Width", "formula": "4"}, {"cell": "Height", "formula": "3"}]}));
+    let (xml, saved) = save(session.document().expect("a document"));
+    let back = reopen(&xml);
+    let (lane, _) = first_and_member(&back);
+    let written = style(&xml, lane);
+    assert!(written.starts_with("swimlane;"), "{written}");
+    assert_eq!(key(&xml, lane, "startSize").as_deref(), Some("0"), "{written}");
+    assert_eq!(key(&xml, lane, "fillColor").as_deref(), Some("#DAE8FC"), "{written}");
+    assert_eq!(counted(&saved, "drawio_write_text_moved"), 0, "{:?}", saved.written.notes);
+}
+
+fn cornered_lane(cells: &str, what: &str, start: &str, arc: &str, horizontal: Option<&str>, fill: Option<&str>, body: Option<&str>) {
+    saved_three_times(opened(cells), |round, xml, saved, back| {
+        let (lane, _) = first_and_member(back);
+        let written = style(xml, lane);
+        assert!(written.starts_with("swimlane;"), "{what} round {round}: {written}");
+        assert!(!written.contains("shape=stencil("), "{what} round {round}: {written}");
+        assert_eq!(key(xml, lane, "rounded").as_deref(), Some("1"), "{what} round {round}: {written}");
+        assert_eq!(key(xml, lane, "absoluteArcSize").as_deref(), Some("1"), "{what} round {round}: {written}");
+        assert_eq!(key(xml, lane, "arcSize").as_deref(), Some(arc), "{what} round {round}: {written}");
+        assert_eq!(key(xml, lane, "startSize").as_deref(), Some(start), "{what} round {round}: {written}");
+        assert_eq!(key(xml, lane, "horizontal").as_deref(), horizontal, "{what} round {round}: {written}");
+        assert_eq!(key(xml, lane, "swimlaneCorners").as_deref(), Some("1"), "{what} round {round}: {written}");
+        assert_eq!(key(xml, lane, "fillColor").as_deref(), fill, "{what} round {round}: {written}");
+        assert_eq!(key(xml, lane, "swimlaneFillColor").as_deref(), body, "{what} round {round}: {written}");
+        assert_eq!(counted(saved, "drawio_write_text_moved"), 0, "{what} round {round}: {:?}", saved.written.notes);
+    });
+}
+
+#[test]
+fn a_lane_with_corners_larger_than_its_header_is_a_swimlane_again_three_times_over() {
+    let short = "swimlane;rounded=1;swimlaneCorners=1;absoluteArcSize=1;arcSize=60;startSize=20;html=1;";
+    cornered_lane(
+        &vertex("s", "1", "Lane", short, (100.0, 100.0, 200.0, 150.0)),
+        "an absolute corner over its title",
+        "20",
+        "60",
+        None,
+        Some("#FFFFFF"),
+        None,
+    );
+    let filled = "swimlane;rounded=1;swimlaneCorners=1;absoluteArcSize=1;arcSize=60;startSize=20;fillColor=#dae8fc;swimlaneFillColor=#dae8fc;html=1;";
+    cornered_lane(
+        &vertex("s", "1", "Lane", filled, (100.0, 100.0, 200.0, 150.0)),
+        "an absolute corner over a filled body",
+        "20",
+        "60",
+        None,
+        Some("#DAE8FC"),
+        Some("#DAE8FC"),
+    );
+    let share = "swimlane;rounded=1;swimlaneCorners=1;startSize=24;arcSize=40;fillColor=#dae8fc;swimlaneFillColor=#dae8fc;html=1;";
+    cornered_lane(
+        &vertex("s", "1", "Lane", share, (100.0, 100.0, 200.0, 150.0)),
+        "a corner by arcSize",
+        "24",
+        "57.6",
+        None,
+        Some("#DAE8FC"),
+        Some("#DAE8FC"),
+    );
+    let left = "swimlane;horizontal=0;rounded=1;swimlaneCorners=1;startSize=24;arcSize=40;fillColor=#dae8fc;swimlaneFillColor=#dae8fc;html=1;";
+    cornered_lane(
+        &vertex("s", "1", "Lane", left, (100.0, 100.0, 200.0, 150.0)),
+        "a corner at the left",
+        "24",
+        "57.6",
+        Some("0"),
+        Some("#DAE8FC"),
+        Some("#DAE8FC"),
+    );
+    let no_title = "swimlane;rounded=1;swimlaneCorners=1;startSize=0;arcSize=40;fillColor=#dae8fc;swimlaneFillColor=#d5e8d4;html=1;";
+    cornered_lane(
+        &vertex("s", "1", "Lane", no_title, (100.0, 100.0, 200.0, 200.0)),
+        "a corner with no title",
+        "0",
+        "48",
+        None,
+        Some("none"),
+        Some("#D5E8D4"),
+    );
+    let no_title_fill = "swimlane;rounded=1;swimlaneCorners=1;startSize=0;arcSize=40;fillColor=#dae8fc;html=1;";
+    cornered_lane(
+        &vertex("s", "1", "Lane", no_title_fill, (100.0, 100.0, 200.0, 200.0)),
+        "a corner with no title and one fill",
+        "0",
+        "48",
+        None,
+        Some("#DAE8FC"),
+        None,
+    );
+
+    let cells = vertex("s", "1", "Lane", share, (100.0, 100.0, 200.0, 150.0));
+    let dir = Dir::new();
+    let path = dir.write("lane.drawio", file_of(&cells).as_bytes());
+    let mut session = Session::isolated();
+    run(&mut session, "file.open", json!({"path": path}));
+    let id = first_and_member(session.document().expect("a document")).0;
+    run(&mut session, "sheet.set_cells", json!({"id": id, "writes": [{"cell": "Width", "formula": "4"}, {"cell": "Height", "formula": "3"}]}));
+    let (xml, saved) = save(session.document().expect("a document"));
+    let back = reopen(&xml);
+    let (lane, _) = first_and_member(&back);
+    let written = style(&xml, lane);
+    assert!(written.starts_with("swimlane;"), "{written}");
+    assert_eq!(key(&xml, lane, "startSize").as_deref(), Some("24"), "{written}");
+    assert_eq!(key(&xml, lane, "arcSize").as_deref(), Some("57.6"), "{written}");
+    assert_eq!(key(&xml, lane, "swimlaneCorners").as_deref(), Some("1"), "{written}");
+    assert_eq!(key(&xml, lane, "fillColor").as_deref(), Some("#DAE8FC"), "{written}");
+    assert_eq!(key(&xml, lane, "swimlaneFillColor").as_deref(), Some("#DAE8FC"), "{written}");
+    assert_eq!(counted(&saved, "drawio_write_text_moved"), 0, "{:?}", saved.written.notes);
+}
+
+#[test]
+fn a_lane_with_no_words_comes_back_as_a_swimlane_with_its_style_and_child_three_times_over() {
+    let starts = [("", "23"), ("startSize=0;", "0"), ("startSize=30;", "30")];
+    let fills =
+        ["", "fillColor=#dae8fc;", "fillColor=none;", "fillColor=#dae8fc;swimlaneFillColor=#dae8fc;", "fillColor=#dae8fc;swimlaneFillColor=#d5e8d4;"];
+    let directions = ["", "horizontal=0;"];
+    let html = ["", "html=1;"];
+    for (start_key, start_want) in starts {
+        for fill in fills {
+            for direction in directions {
+                for html_key in html {
+                    let style_in = format!("swimlane;{start_key}{direction}{fill}{html_key}");
+                    let horizontal = (!direction.is_empty()).then_some("0");
+                    let lane_cells = |value: &str| {
+                        [
+                            vertex("s", "1", value, &style_in, (100.0, 100.0, 200.0, 120.0)),
+                            vertex("c", "s", "", "rounded=0;", (50.0, 20.0, 60.0, 30.0)),
+                        ]
+                        .concat()
+                    };
+                    let (titled_xml, _) = save(&opened(&lane_cells("T")));
+                    let (titled_lane, _) = first_and_member(&reopen(&titled_xml));
+                    let fill_want = key(&titled_xml, titled_lane, "fillColor");
+                    let body_want = key(&titled_xml, titled_lane, "swimlaneFillColor");
+                    saved_three_times(opened(&lane_cells("")), |round, xml, saved, back| {
+                        let (lane, member) = first_and_member(back);
+                        let written = style(xml, lane);
+                        assert!(written.starts_with("swimlane;"), "{style_in} round {round}: {written}");
+                        assert_eq!(key(xml, lane, "startSize").as_deref(), Some(start_want), "{style_in} round {round}: {written}");
+                        assert_eq!(key(xml, lane, "horizontal").as_deref(), horizontal, "{style_in} round {round}: {written}");
+                        assert_eq!(key(xml, lane, "fillColor"), fill_want, "{style_in} round {round}: {written}");
+                        assert_eq!(key(xml, lane, "swimlaneFillColor"), body_want, "{style_in} round {round}: {written}");
+                        assert_eq!(counted(saved, "drawio_write_text_moved"), 0, "{style_in} round {round}: {:?}", saved.written.notes);
+                        let Some(member) = member else { panic!("{style_in} round {round}: the child is gone") };
+                        let held = cell(xml, &format!("s{member}"));
+                        assert!(held.contains(r#"<mxGeometry x="50" y="20" width="60" height="30""#), "{style_in} round {round}: {held}");
+                    });
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_title_typed_into_a_lane_without_one_is_saved_as_a_swimlane_with_its_words_in_the_heading() {
+    let starts = [("", "23", 0.23), ("startSize=0;", "0", 0.0), ("startSize=30;", "30", 0.3)];
+    let directions = ["", "horizontal=0;"];
+    let near = |a: f64, b: f64| (a - b).abs() < 1e-4;
+    for (start_key, start_want, header) in starts {
+        for direction in directions {
+            let style_in = format!("swimlane;{start_key}{direction}html=1;whiteSpace=wrap;fillColor=#dae8fc;");
+            let cells = vertex("s", "1", "", &style_in, (100.0, 100.0, 200.0, 120.0));
+            let dir = Dir::new();
+            let path = dir.write("lane.drawio", file_of(&cells).as_bytes());
+            let mut session = Session::isolated();
+            run(&mut session, "file.open", json!({"path": path}));
+            let doc = session.document().expect("a document");
+            let page = doc.first_foreground_page().expect("a page").id;
+            let (id, _) = first_and_member(doc);
+            run(&mut session, "shape.set_text", json!({"page": page, "id": id, "text": "Title"}));
+            let typed = session.document().expect("a document");
+            let typed_block = text_block_place(typed, page, id).expect("the text block");
+            let reference = opened(&vertex("s", "1", "Title", &style_in, (100.0, 100.0, 200.0, 120.0)));
+            let ref_page = reference.first_foreground_page().expect("a page").id;
+            let (ref_id, _) = first_and_member(&reference);
+            let reference_block = text_block_place(&reference, ref_page, ref_id).expect("the text block");
+            assert!(near(typed_block.height, header), "{style_in}: the block is in the heading: height {} against {header}", typed_block.height);
+            for (got, want) in typed_block.corners.into_iter().zip(reference_block.corners) {
+                assert!(near(got.0, want.0) && near(got.1, want.1), "{style_in}: the words at {got:?}, not {want:?}");
+            }
+            assert!(
+                near(typed_block.pin.0, reference_block.pin.0) && near(typed_block.pin.1, reference_block.pin.1),
+                "{style_in}: pin {:?}",
+                typed_block.pin
+            );
+            let (xml, saved) = save(typed);
+            let back = reopen(&xml);
+            let (lane, _) = first_and_member(&back);
+            let written = style(&xml, lane);
+            assert!(written.starts_with("swimlane;"), "{style_in}: {written}");
+            assert_eq!(key(&xml, lane, "startSize").as_deref(), Some(start_want), "{style_in}: {written}");
+            let horizontal = (!direction.is_empty()).then_some("0");
+            assert_eq!(key(&xml, lane, "horizontal").as_deref(), horizontal, "{style_in}: {written}");
+            assert_eq!(attr(cell(&xml, &format!("s{lane}")), "value").as_deref(), Some("Title"), "{style_in}");
+            assert_eq!(counted(&saved, "drawio_write_text_moved"), 0, "{style_in}: {:?}", saved.written.notes);
+            let back_page = back.first_foreground_page().expect("a page").id;
+            let back_block = text_block_place(&back, back_page, lane).expect("the text block");
+            for (got, want) in back_block.corners.into_iter().zip(reference_block.corners) {
+                assert!(near(got.0, want.0) && near(got.1, want.1), "{style_in}: after the save the words at {got:?}, not {want:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn an_opened_file_with_a_lane_without_words_saved_with_no_change_keeps_its_bytes() {
+    let cells = [
+        vertex("s", "1", "", "swimlane;startSize=30;html=1;whiteSpace=wrap;fillColor=#dae8fc;", (100.0, 100.0, 200.0, 120.0)),
+        vertex("c", "s", "", "rounded=0;", (50.0, 20.0, 60.0, 30.0)),
+    ]
+    .concat();
+    let (first, _) = save(&opened(&cells));
+    let (lane, _) = first_and_member(&reopen(&first));
+    let written = style(&first, lane);
+    assert!(written.starts_with("swimlane;"), "{written}");
+    let (second, _) = save(&reopen(&first));
+    assert_eq!(second, first, "the bytes of the second save");
+}
+
+#[test]
+fn a_rounded_lane_made_larger_keeps_its_header_and_its_corner_in_px() {
+    let v144 = "swimlane;rounded=1;arcSize=20;startSize=40;fillColor=#1ba1e2;swimlaneFillColor=#d5e8d4;strokeColor=#000000;strokeWidth=2;html=1;";
+    let cells = vertex("s", "1", "Lane", v144, (100.0, 100.0, 220.0, 200.0));
+    let dir = Dir::new();
+    let path = dir.write("lane.drawio", file_of(&cells).as_bytes());
+    let mut session = Session::isolated();
+    run(&mut session, "file.open", json!({"path": path}));
+    let id = first_and_member(session.document().expect("a document")).0;
+    run(&mut session, "sheet.set_cells", json!({"id": id, "writes": [{"cell": "Width", "formula": "4.4"}, {"cell": "Height", "formula": "4"}]}));
+    let out = dir.path("larger.drawio");
+    run(&mut session, "file.save_as", json!({"path": out}));
+    let xml = std::fs::read_to_string(&out).expect("the saved file");
+    let back = reopen(&xml);
+    let (lane, _) = first_and_member(&back);
+    let style = style(&xml, lane);
+    assert!(style.starts_with("swimlane;"), "{style}");
+    assert_eq!(key(&xml, lane, "startSize").as_deref(), Some("40"), "{style}");
+    assert_eq!(key(&xml, lane, "arcSize").as_deref(), Some("48"), "{style}");
+    assert_eq!(key(&xml, lane, "swimlaneCorners"), None, "{style}");
+    assert!(!style.contains("shape=stencil("), "{style}");
 }

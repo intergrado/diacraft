@@ -6,6 +6,7 @@ use diacraft_units::Unit;
 
 use crate::app::DiacraftApp;
 use crate::dialogs::page_setup::custom_unit;
+use crate::panes::measure::regional;
 
 impl DiacraftApp {
     /// The label of a drag that would make the page on view `width` by `height` inches: in the unit the Custom size boxes read for that page (the page's measurement unit when
@@ -20,7 +21,7 @@ impl DiacraftApp {
 
 /// `250.00 × 140.00 mm`: the sides, in inches, shown in `unit` to two places.
 fn words(width: f64, height: f64, unit: Unit) -> String {
-    format!("{:.2} × {:.2} {}", unit.from_internal(width), unit.from_internal(height), short_name(unit))
+    regional(format!("{:.2} × {:.2} {}", unit.from_internal(width), unit.from_internal(height), short_name(unit)))
 }
 
 #[cfg(test)]

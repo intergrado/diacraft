@@ -36,9 +36,9 @@ fn levels(content: &str) -> Vec<El> {
     let root = xml::parse(content.as_bytes()).unwrap();
     let mut lists = Vec::new();
     below(root.child("body").unwrap(), "list", &mut lists);
-    assert_eq!(lists.len(), 2);
+    assert_eq!(lists.len(), 2, "{content}");
     assert_eq!(lists[0].child("list-item").unwrap().child("list"), Some(lists[1]));
-    assert_eq!(lists[1].children_named("list-item").filter(|item| item.child("p").is_some()).count(), 2);
+    assert_eq!(lists[1].children_named("list-item").filter(|item| item.child("p").is_some()).count(), 2, "{content}");
     assert_eq!(lists[1].attr("text:style-name"), None);
     let name = lists[0].attr("text:style-name").unwrap();
     let style = root.child("automatic-styles").unwrap().children_named("list-style").find(|s| s.attr("style:name") == Some(name)).unwrap();
@@ -131,9 +131,10 @@ fn an_indent_edit_uses_the_new_cell_once_and_keeps_the_neighbour() {
     assert_eq!(paras[1].paragraph["fo:margin-left"], "0.6cm");
     assert_eq!(paras[1].paragraph["fo:text-indent"], "-0.6cm");
     assert_eq!(paras[2].paragraph["fo:margin-top"], "0.3cm");
-    // A generated bullet row puts its new quarter-inch indent on the label. Its paragraph must not also supply the stale source indent.
-    assert!(!paras[2].paragraph.contains_key("fo:margin-left"));
-    assert!(!paras[2].paragraph.contains_key("fo:text-indent"));
+    // The new row puts its line on the next quarter inch, and the save makes it a list of its own, placed by widths. The level and the paragraph give the new indent between them: the
+    // paragraph supplies no stale source indent.
+    assert_eq!(paras[2].paragraph["fo:margin-left"], "0cm", "{content}");
+    assert_eq!(paras[2].paragraph["fo:text-indent"], "-0.6cm", "{content}");
     let root = xml::parse(content.as_bytes()).unwrap();
     let mut lists = Vec::new();
     below(root.child("body").unwrap(), "list", &mut lists);
@@ -141,7 +142,8 @@ fn an_indent_edit_uses_the_new_cell_once_and_keeps_the_neighbour() {
     assert!(last.child("list-item").unwrap().child("p").is_some());
     let style =
         root.child("automatic-styles").unwrap().children_named("list-style").find(|s| s.attr("style:name") == last.attr("text:style-name")).unwrap();
-    let align = style.child("list-level-style-bullet").unwrap().child("list-level-properties").unwrap().child("list-level-label-alignment").unwrap();
-    assert_eq!(align.attr("fo:margin-left"), Some("0.635cm"));
-    assert_eq!(align.attr("fo:text-indent"), Some("-0.6cm"));
+    let level = style.child("list-level-style-bullet").unwrap().child("list-level-properties").unwrap();
+    assert_eq!(level.attr("text:space-before"), Some("1.94cm"), "{content}");
+    assert_eq!(level.attr("text:min-label-width"), Some("0.6cm"), "{content}");
+    assert!(level.child("list-level-label-alignment").is_none(), "{content}");
 }

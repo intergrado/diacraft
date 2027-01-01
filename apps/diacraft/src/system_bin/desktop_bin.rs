@@ -1,5 +1,8 @@
 //! The platform's bin.
 
+#[cfg(any(target_os = "macos", test))]
+mod mac_trash;
+
 use std::collections::HashSet;
 use std::ffi::OsString;
 use std::fs::File;
@@ -54,7 +57,7 @@ const MOST_VOLUMES: usize = 64;
 
 /// What the check says of a file the bin must not be asked to take.
 #[derive(Clone, Debug, PartialEq, Eq)]
-#[cfg_attr(not(any(windows, test)), expect(dead_code, reason = "only Windows' check, and the tests, make one"))]
+#[cfg_attr(not(any(windows, target_os = "macos", test)), expect(dead_code, reason = "only the checks of Windows and macOS, and the tests, make one"))]
 pub(super) enum Verdict {
     /// The bin cannot be shown to take it: why. The person may delete it permanently, after they have said so a second time.
     NoBin(String),
@@ -112,6 +115,21 @@ impl DesktopBin {
         self
     }
 
+    /// The move with no safety copy: Linux, macOS and a link. A mover that says all is well and leaves a file at the path did not take it: the person is told that, and
+    /// never that the file is in the bin. A file another program made there again at once is told the same way.
+    fn move_with_no_copy(&self, path: &Path) -> Result<Taken, String> {
+        self.move_it(path)?;
+        if std::fs::symlink_metadata(path).is_ok() {
+            return Err(self.not_taken());
+        }
+        Ok(Taken::InBin)
+    }
+
+    /// The words of a move that left the file in its folder.
+    fn not_taken(&self) -> String {
+        format!("the {} did not take it: it is still in its folder", self.name)
+    }
+
     /// Asks the mover to take the file at `path`; an error of its, or a panic, in words.
     fn move_it(&self, path: &Path) -> Result<(), String> {
         match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| (self.mover)(path))) {
@@ -150,7 +168,7 @@ impl SystemBin for DesktopBin {
         }
         // A link is moved with no copy: what it leads to stays.
         let link = std::fs::symlink_metadata(path).is_ok_and(|found| found.file_type().is_symlink());
-        let Some(net) = self.net.as_ref().filter(|_| !link) else { return self.move_it(path).map(|()| Taken::InBin) };
+        let Some(net) = self.net.as_ref().filter(|_| !link) else { return self.move_with_no_copy(path) };
         // No copy, no move.
         let copy = net.keep(path).map_err(|why| format!("no safety copy could be made: {why}"))?;
         copied(&copy);
@@ -163,7 +181,7 @@ impl SystemBin for DesktopBin {
         // sync client), so only the copy's own bytes there show that nothing is lost; otherwise the bin's list below decides what becomes of the copy.
         if std::fs::symlink_metadata(path).is_ok() && (moved.is_err() || holds_the_bytes_of(path, &copy)) {
             net.forget(&copy);
-            return Err(moved.err().unwrap_or_else(|| format!("the {} did not take it: it is still in its folder", self.name)));
+            return Err(moved.err().unwrap_or_else(|| self.not_taken()));
         }
         let found = moved.is_ok()
             && match (&before, &folder, path.file_name()) {
@@ -243,8 +261,8 @@ fn same_start(a: &Path, b: &Path, length: u64) -> std::io::Result<bool> {
     Ok(true)
 }
 
-/// What Windows says of a file its bin must not be asked to take, or `None` when it may be asked. Only Windows has a check of its own (the module's words say why): here it
-/// asks the file system what [`no_recycle_bin`] decides from.
+/// What Windows says of a file its bin must not be asked to take, or `None` when it may be asked. Windows and macOS have a check of their own: here it asks the file
+/// system what [`no_recycle_bin`] decides from.
 #[cfg(windows)]
 fn platform_check(path: &Path) -> Option<Verdict> {
     no_recycle_bin(
@@ -281,7 +299,14 @@ fn recycle_bin_settings(letter: char, path: &Path) -> Option<String> {
     over_the_settings(letter, len, policy_off, settings)
 }
 
-#[cfg(not(windows))]
+/// What a Mac says of a file whose disk or share has no Trash, or `None` when Finder may be asked to delete it ([`mac_trash::trash_check`]).
+#[cfg(target_os = "macos")]
+fn platform_check(path: &Path) -> Option<Verdict> {
+    mac_trash::trash_check(path, mac_trash::folder_made_whole, mac_trash::system_trash, mac_trash::on_this_machine)
+}
+
+/// Linux has no check: the crate takes a file from its folder only once it is in a trash.
+#[cfg(not(any(windows, target_os = "macos")))]
 fn platform_check(_path: &Path) -> Option<Verdict> {
     None
 }

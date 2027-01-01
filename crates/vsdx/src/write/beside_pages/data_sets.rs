@@ -274,7 +274,7 @@ impl Plan<'_> {
         Ok(id)
     }
 
-    fn drop_rels_to(&mut self, source: &str, part: &str) -> R<()> {
+    pub(in crate::write) fn drop_rels_to(&mut self, source: &str, part: &str) -> R<()> {
         let wanted = fold(part);
         let rels = self.rels_mut(source)?;
         let ids: HashSet<String> =

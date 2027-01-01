@@ -7,10 +7,15 @@
 //! * **White space** collapses as LibreOffice reads it: a run of spaces alone at a paragraph's end is a space of the text, and a run that holds
 //!   a tab, a line feed or a carriage return there goes. **Lists** make bulleted paragraphs; a numbered level gives no cell and is kept.
 //!   **Fields** are `Field` rows with the shown text as the cached value; any other field reads as its shown text and is kept.
+//! * **A text with no characters** is no text, and what its paragraph says is row 0 of `Paragraph` and `Character`.
 //! * Tab stops of a paragraph's own style are kept and not modelled: the shape's tab stops are its `Tabs` row 0 (`props.rs`).
+mod bullet;
+mod highlight;
 pub(crate) mod last_break;
 mod numbering;
+pub(crate) mod page_words;
 mod row_of;
+mod rules;
 mod run;
 
 use std::rc::Rc;
@@ -18,24 +23,27 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use diacraft_container::xml::El;
-use diacraft_doc::{Cell, OdfListLevel, RawElement, Text, TextPart};
+use diacraft_doc::{Cell, OdfListLevel, RawElement, Text, TextPart, breaks_kept};
 
 use super::shapes::Cx;
 use crate::error::OdgError;
+use crate::ext::hidden_runs;
 use crate::read::styling::props::Serves;
 use crate::read::styling::styles::Resolved;
 use crate::read::values::names::{Names, Ns};
 use crate::read::{Reader, cost};
 use numbering::Numbering;
 use row_of::RowOf;
+pub(crate) use rules::TextRules;
 pub(crate) use run::MOST_SPACES;
+pub(crate) use run::empty::base_cells;
 use run::{Para, Piece, State, list, paragraph};
 
 /// The text of a shape and the rows it needs.
 #[derive(Default)]
 pub(crate) struct TextOut<'t> {
     pub text: Option<Text>,
-    /// The cells of each `Paragraph` row, by `IX`.
+    /// The cells of each `Paragraph` row, by `IX`. A text with no characters has the rows its empty paragraph says.
     pub paragraphs: Vec<Vec<(&'static str, Cell)>>,
     /// The cells of each `Character` row, by `IX`.
     pub characters: Vec<Vec<(&'static str, Cell)>>,
@@ -44,6 +52,8 @@ pub(crate) struct TextOut<'t> {
     /// Whether the text holds the frame of an object: as a child of the text box or in a paragraph. The model keeps nothing of such a frame, so the caller marks the
     /// shape.
     pub holds_object: bool,
+    /// The colour every word has behind its letters ([`highlight`]), the shape's `TextBkgnd`.
+    pub highlight: Option<String>,
     /// What each paragraph of the file named, in the file's order: its style's name, where each span begins and ends, and a stamp of its characters. The
     /// text's `OdfText` is made of it once the rows are in the shape's sheet.
     pub odf: Vec<ParaOdf>,
@@ -84,6 +94,75 @@ pub(crate) struct ParaOdf {
     pub levels: Vec<OdfListLevel>,
 }
 
+/// The reading of one text whose blocks may stand in more than one element: a table cell's, with the words of the cells under its span.
+pub(crate) struct Blocks<'v, 't> {
+    st: State<'v>,
+    others: Vec<(u32, &'t El)>,
+    /// The styles found before this text was read.
+    found: usize,
+}
+
+impl<'v, 't> Blocks<'v, 't> {
+    pub(crate) fn new(cx: &Cx<'_>, shape_layers: &'v [(Rc<Resolved>, Serves)], size: f64) -> Self {
+        let st = State {
+            shape_layers,
+            size,
+            run_size: size,
+            rules: TextRules::default(),
+            last_letters: None,
+            paragraphs: Numbering::default(),
+            characters: Numbering::default(),
+            fields: Vec::new(),
+            paras: Vec::new(),
+            base: None,
+            asian_alone: false,
+            holds_object: false,
+            levels: Vec::new(),
+            tab: None,
+            highlight: highlight::Highlight::default(),
+        };
+        Blocks { st, others: Vec::new(), found: cx.set.found_so_far() }
+    }
+
+    /// Reads one child of the element that holds the text: a paragraph or a list, else it is held among the others.
+    pub(crate) fn child(&mut self, r: &mut Reader, names: &mut Names<'t>, cx: &mut Cx<'_>, child: &'t El) -> Result<(), OdgError> {
+        let st = &mut self.st;
+        let mark = names.enter(child);
+        st.holds_object |= super::shapes::frame_holds_object(names, child);
+        let before = st.paras.len();
+        match names.element(child) {
+            (Ns::Text, "p" | "h") => {
+                r.saw_element();
+                paragraph(r, names, cx, child, st, None)?;
+            }
+            (Ns::Text, "list") => {
+                r.saw_element();
+                list(r, names, cx, child, st, None, 1)?;
+            }
+            _ => {}
+        }
+        names.leave(mark);
+        if st.paras.len() == before {
+            r.take_items(1)?;
+            self.others.push((u32::try_from(before).unwrap_or(u32::MAX), child));
+        }
+        Ok(())
+    }
+
+    /// The text and rows of the blocks read.
+    pub(crate) fn finish(mut self, r: &mut Reader, cx: &mut Cx<'_>) -> Result<TextOut<'t>, OdgError> {
+        if no_text(&self.st.paras) {
+            self.st.run_of_no_letters(r, cx)?;
+        }
+        let out = finish(r, self.st, self.others)?;
+        if out.text.is_none() {
+            // An empty text is held as the markup it is (`frame_shows::beside_text`), and what it names is held with it.
+            cx.set.let_go(self.found);
+        }
+        Ok(out)
+    }
+}
+
 /// Reads the text children of `container` (a shape, or a frame's `draw:text-box`): its `text:p`, `text:h` and `text:list`. Its other
 /// children are given back, each with the paragraphs before it. The shape's text chain is `shape_layers`, and `size` its text's size.
 pub(crate) fn read<'t>(
@@ -94,46 +173,24 @@ pub(crate) fn read<'t>(
     shape_layers: &[(Rc<Resolved>, Serves)],
     size: f64,
 ) -> Result<TextOut<'t>, OdgError> {
-    let mut others: Vec<(u32, &'t El)> = Vec::new();
-    let found = cx.set.found_so_far();
-    let mut st = State {
-        shape_layers,
-        size,
-        paragraphs: Numbering::default(),
-        characters: Numbering::default(),
-        fields: Vec::new(),
-        paras: Vec::new(),
-        base: None,
-        holds_object: false,
-        levels: Vec::new(),
-    };
+    read_by(r, names, cx, container, (shape_layers, size), TextRules::Current)
+}
+
+/// Reads the text children of `container` as [`read`] does, by `rules`.
+pub(crate) fn read_by<'t>(
+    r: &mut Reader,
+    names: &mut Names<'t>,
+    cx: &mut Cx<'_>,
+    container: &'t El,
+    (shape_layers, size): (&[(Rc<Resolved>, Serves)], f64),
+    rules: TextRules,
+) -> Result<TextOut<'t>, OdgError> {
+    let mut blocks = Blocks::new(cx, shape_layers, size);
+    blocks.st.rules = rules;
     for child in container.elements() {
-        let mark = names.enter(child);
-        st.holds_object |= super::shapes::frame_holds_object(names, child);
-        let before = st.paras.len();
-        match names.element(child) {
-            (Ns::Text, "p" | "h") => {
-                r.saw_element();
-                paragraph(r, names, cx, child, &mut st, None)?;
-            }
-            (Ns::Text, "list") => {
-                r.saw_element();
-                list(r, names, cx, child, &mut st, None, 1)?;
-            }
-            _ => {}
-        }
-        names.leave(mark);
-        if st.paras.len() == before {
-            r.take_items(1)?;
-            others.push((u32::try_from(before).unwrap_or(u32::MAX), child));
-        }
+        blocks.child(r, names, cx, child)?;
     }
-    let out = finish(r, st, others)?;
-    if out.text.is_none() {
-        // An empty text is held as the markup it is (`frame_shows::beside_text`), and what it names is held with it.
-        cx.set.let_go(found);
-    }
-    Ok(out)
+    blocks.finish(r, cx)
 }
 
 /// Whether `el` is a text child of a shape (what [`read`] reads).
@@ -143,15 +200,18 @@ pub(crate) fn is_text<'t>(names: &Names<'t>, el: &'t El) -> bool {
 
 /// The text and rows of everything read.
 fn finish<'t>(r: &mut Reader, st: State<'_>, others: Vec<(u32, &'t El)>) -> Result<TextOut<'t>, OdgError> {
-    let State { paragraphs, characters, fields, paras, holds_object, .. } = st;
+    let State { paragraphs, characters, fields, paras, holds_object, highlight, .. } = st;
     // A paragraph that holds nothing but marks is as empty as one that holds nothing: the marks are not held when the text is empty. (A drawing object a paragraph holds alone is no
     // exception: the shape keeps the empty text's paragraph whole, the object in it, as its own markup, `frame_shows::beside_text`.)
+    // **The rows of the one empty paragraph are the shape's**: words typed there are on them, as another program sets them.
     if no_text(&paras) {
-        return Ok(TextOut { holds_object, ..TextOut::default() });
+        return Ok(TextOut { holds_object, paragraphs: paragraphs.rows, characters: characters.rows, ..TextOut::default() });
     }
     // Each run of characters becomes one part, its buffer let go: the pieces are moved in and dropped as they go, so the text is held at most twice while it is put
     // together.
     let (parts, odf) = build_parts(&paragraphs, &characters, paras);
+    // Each paragraph is a line of its own, though a blank in another format or nothing but blanks ends it: no blank of the markup's text is the file's indentation, which is collapsed.
+    let parts = breaks_kept(parts, |_| false);
     // Each part its place in the list and, for a run of characters, its string ([`super::text::cost::TEXT_PART`]); the characters were charged as they were read.
     charge(r, &parts)?;
     Ok(TextOut {
@@ -160,6 +220,7 @@ fn finish<'t>(r: &mut Reader, st: State<'_>, others: Vec<(u32, &'t El)>) -> Resu
         characters: characters.rows,
         fields,
         holds_object,
+        highlight: highlight.of_every_word(),
         odf,
         others,
     })
@@ -192,6 +253,9 @@ fn build_parts(paragraphs: &Numbering, characters: &Numbering, paras: Vec<Para>)
             Piece::Chars { row, .. } | Piece::Field { row, .. } => Some(*row),
             Piece::Raw(_) => None,
         });
+        // A run of hidden words has its row's number with the mark of them ([`hidden_runs`]): the markers name the row.
+        // A line with no letter stands on the row of its end.
+        let first_row = first_row.or(para.end_row).map(hidden_runs::row_of);
         let opens_cp = first_row.filter(|row| prev_cp != Some(*row));
         let opens_pp = (prev_pp != Some(para.row)).then_some(para.row);
         if opens_cp.is_some() || opens_pp.is_some() {
@@ -212,14 +276,23 @@ fn build_parts(paragraphs: &Numbering, characters: &Numbering, paras: Vec<Para>)
                 parts.push(TextPart::OdfRaw(Box::new(node)));
                 continue;
             }
-            let row = match &piece {
+            let marked = match &piece {
                 Piece::Chars { row, .. } | Piece::Field { row, .. } => *row,
                 Piece::Raw(_) => continue,
             };
+            let row = hidden_runs::row_of(marked);
             if prev_cp != Some(row) {
                 flush(&mut chars, &mut parts);
                 parts.push(TextPart::Cp(row));
                 prev_cp = Some(row);
+            }
+            if hidden_runs::is_hidden(marked) {
+                // The words another program hid are a part of their own, which shows nothing. A field among them is its shown words.
+                flush(&mut chars, &mut parts);
+                if let Piece::Chars { text, .. } | Piece::Field { shown: text, .. } = piece {
+                    parts.push(TextPart::Hidden(std::sync::Arc::from(text)));
+                }
+                continue;
             }
             match piece {
                 Piece::Chars { text, .. } if chars.is_empty() => chars = text,

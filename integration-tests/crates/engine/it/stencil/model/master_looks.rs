@@ -14,6 +14,8 @@ const MM: f64 = 1.0 / 25.4;
 #[derive(Clone, Debug)]
 struct Section {
     hidden: bool,
+    /// Whether it draws its line; one that does not is the body of a figure, which lies under the lines.
+    lined: bool,
     rows: Vec<(String, f64, f64, f64, f64)>,
 }
 
@@ -93,7 +95,8 @@ fn geometry(s: &Session, sheet: &SheetRef) -> Vec<Section> {
     let keys = res.effective_sections(sheet, "Geometry").unwrap_or_default();
     keys.iter()
         .map(|key| {
-            let hidden = read(s, sheet, &CellAddr::in_section("Geometry", key.ix, "NoShow")).unwrap_or(0.0) != 0.0;
+            let is_set = |flag: &str| read(s, sheet, &CellAddr::in_section("Geometry", key.ix, flag)).unwrap_or(0.0) != 0.0;
+            let (hidden, lined) = (is_set("NoShow"), !is_set("NoLine"));
             let rows = res
                 .effective_rows(sheet, key)
                 .unwrap_or_default()
@@ -103,7 +106,7 @@ fn geometry(s: &Session, sheet: &SheetRef) -> Vec<Section> {
                     (row.row_type.as_deref().unwrap_or("").to_owned(), n("X"), n("Y"), n("A"), n("B"))
                 })
                 .collect();
-            Section { hidden, rows }
+            Section { hidden, lined, rows }
         })
         .collect()
 }
@@ -319,7 +322,7 @@ fn projection(s: &Session, id: u32) -> (Vec<f64>, Vec<(f64, f64)>) {
     for (sheet, _) in parts(s, id) {
         let width = cell(s, &sheet, "Width");
         let height = cell(s, &sheet, "Height");
-        for g in shown(s, &sheet) {
+        for g in shown(s, &sheet).into_iter().filter(|g| g.lined) {
             for run in runs(&g.rows) {
                 if run.len() == 3 && run[1].0 == "EllipticalArcTo" && run[2].0 == "EllipticalArcTo" {
                     centres.push((run[0].1 + run[1].1) * 0.5 / width);

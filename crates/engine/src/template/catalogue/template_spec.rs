@@ -5,8 +5,17 @@ use crate::stencil::Units;
 
 /// The words people search for that a template's name, category and description do not hold, by template ID: File > New and `template.list {query}` match them
 /// beside those fields. Each ID names a template of the catalogue.
-pub(in crate::template) const KEYWORDS: &[(&str, &str)] =
-    &[("gantt_chart", "project schedule"), ("basic_network", "lan topology"), ("organization_chart", "hierarchy reporting")];
+pub(in crate::template) const KEYWORDS: &[(&str, &str)] = &[
+    ("gantt_chart", "project schedule"),
+    ("basic_network", "lan topology"),
+    ("organization_chart", "hierarchy reporting"),
+    ("bpmn_purchase_request", "procurement buying requisition approval supplier"),
+    ("bpmn_employee_onboarding", "hire hiring joiner staff human resources orientation"),
+    ("bpmn_help_desk_ticket", "incident service issue escalation troubleshooting"),
+    ("bpmn_leave_request", "vacation holiday time absence approval"),
+    ("bpmn_customer_complaint", "return claim warranty service"),
+    ("drain_waste_vent_plan", "plumbing drain waste vent dwv sewer pipe fittings bathroom"),
+];
 
 #[derive(Clone, Copy, Debug)]
 pub struct TemplateSpec {

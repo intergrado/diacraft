@@ -1,0 +1,5 @@
+<svg data-goes="family" xmlns="http://www.w3.org/2000/svg" width="118.11" height="59.06" viewBox="0 0 118.11 59.06">
+  <path class="outline" d="M 0.591 0.591 H 117.519 V 58.469 H 0.591 Z" fill="white" stroke="black" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="line" d="M 0.591 29.53 H 117.519 M 59.055 29.53 V 58.469" fill="none" stroke="black" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="59.055" y="18.013" font-family="sans-serif" font-size="8.268" text-anchor="middle" fill="black">Summarization Structure</text>
+</svg>

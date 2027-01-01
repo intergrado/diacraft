@@ -1,0 +1,2 @@
+# Places of the file area that `cargo xtask i18n` does not judge yet: path prefixes under `crates/ui-egui/src/`.
+# The list only shrinks: a prefix with no file, or with no word left outside a lookup, is an error.

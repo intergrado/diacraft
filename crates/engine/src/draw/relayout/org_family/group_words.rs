@@ -1,19 +1,47 @@
-//! A word typed on a position's own text, taken off it and put in the place of a field of another card's own text.
+//! A word a person typed that the position's data could not take: taken off a card's own text and put in the place of a field of another card's own text, or taken from a member of
+//! one card to the member of another.
 //!
 //! The ten families show the title in the group's own text, as a field of its data; the name on a member. A title or name of more than one line is not the position's data
 //! (keep one line), so a change of family carries it as typed: off the old home, and onto the new one, in place of the field that shows the word there
 //! and beside any other field of that text (Spacious's department). From one group's text to another's the marks of the words (`Cp`, `Pp`, `Tp`) go with them, as the position keeps
-//! its own `Character`, `Paragraph` and `Tabs` rows through the change; onto a member they are left, the rows being another shape's.
+//! its own `Character`, `Paragraph` and `Tabs` rows through the change; onto a member from the card's own text they are left, the rows being another shape's. **From one member
+//! to another the rows the marks name go along** ([`carried_rows`], [`put_member`]): what the old member held of its own, as rows of the new member numbered after its own.
 
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
-use diacraft_doc::{Document, Resolver, ShapeRef, SheetRef, Text, TextPart};
+use diacraft_doc::root_text::complete_row_cells;
+use diacraft_doc::{Cell, CellAddr, CellEdit, CellName, Document, Resolver, RowKey, SectionKey, ShapeRef, SheetRef, Text, TextPart};
 
 use super::{MAX_LINE_CHARS, chars_of, fields_only};
 use crate::draw::relayout::org_group::{self, Role, data_words, field_role_at, is_line_break};
-use crate::draw::{Problem, shape_mut};
+use crate::draw::{Problem, shape_mut, write_cells};
+use crate::formatting::Rows;
 use crate::stencil::MasterSpec;
 use crate::stencil::hooks::{self, Look};
+
+/// The sections the marks of a text name rows of, by the kind of mark ([`slot`]).
+const SECTIONS: [&str; 3] = ["Character", "Paragraph", "Tabs"];
+
+/// The most `IX` of a row a mark names.
+const MAX_ROW_IX: u32 = 65_535;
+
+/// A word a person typed that the position's data could not take.
+pub(super) struct Typed {
+    pub(super) text: Text,
+    /// Whether it stood on the position's own text, in place of the field that shows it (the title of the ten families), and not on a member of its own.
+    pub(super) on_group: bool,
+    /// What the rows the marks of a member's text name held of their own, which goes with the words onto a member of another card.
+    pub(super) rows: Vec<CarriedRow>,
+}
+
+/// A row the marks of a member's text name: its kind and `IX` there, and the cells the member held of its own that differ from the card's look. No cell of its own means the
+/// card's own look, which the new member gives.
+pub(super) struct CarriedRow {
+    kind: usize,
+    ix: u32,
+    cells: BTreeMap<CellName, Cell>,
+}
 
 /// Where the new card shows a word that stood on the position's own text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -80,8 +108,11 @@ pub(super) fn typed(doc: &Document, at: &ShapeRef, role: Role, target: Target) -
     if target == Target::Group && has_words(after) {
         return None;
     }
-    let mut own: Vec<TextPart> =
-        before.iter().filter(|part| matches!(part, TextPart::Chars(_) | TextPart::Cp(_) | TextPart::Pp(_) | TextPart::Tp(_))).cloned().collect();
+    let mut own: Vec<TextPart> = before
+        .iter()
+        .filter(|part| matches!(part, TextPart::Chars(_) | TextPart::Hidden(_) | TextPart::Cp(_) | TextPart::Pp(_) | TextPart::Tp(_)))
+        .cloned()
+        .collect();
     if foreign.is_some() {
         drop_closing_break(&mut own);
     }
@@ -182,5 +213,100 @@ pub(super) fn fit_line(id: u32, words: &Text) -> Result<(), Problem> {
     if chars_of(words).chars().nth(MAX_LINE_CHARS).is_some() {
         return Err(Problem::bad(format!("a line of position {id} is longer than the {MAX_LINE_CHARS} characters a Compact card holds")));
     }
+    Ok(())
+}
+
+/// What goes with `text`, the own text of the member at `at`, to the member of another card: the text with the marks of rows the member does not read taken out, and for each row
+/// the marks name the cells the member holds of its own that differ from the first row of its master. Words before the first mark of a kind are in row 0, which goes too
+/// when the member holds that row of its own. A text of more parts than one edit reads ([`org_group::MAX_TEXT_PARTS`]) goes with no mark.
+pub(super) fn carried_rows(doc: &Document, at: &ShapeRef, text: &Text) -> (Text, Vec<CarriedRow>) {
+    let mut out = text.clone();
+    if out.parts.len() > org_group::MAX_TEXT_PARTS {
+        out.parts.retain(|part| slot(part).is_none());
+        return (out, Vec::new());
+    }
+    let res = Resolver::new(doc);
+    let sheet = SheetRef::Shape(at.clone());
+    let master = res.master_step(at).ok().flatten().map(|step| SheetRef::Shape(step.shape));
+    let mut carried = Vec::new();
+    for (kind, section) in SECTIONS.into_iter().enumerate() {
+        let key = SectionKey::new(section, None);
+        let own = doc.shape(at).and_then(|shape| shape.sheet.section(&key));
+        let first = own.and_then(|own| own.row(&RowKey::Ix(0))).is_some();
+        let opens = out.parts.iter().take_while(|part| !matches!(part, TextPart::Chars(_))).any(|part| slot(part) == Some(kind));
+        if first && !opens {
+            out.parts.insert(0, mark(kind, 0));
+        }
+        let mut seen = HashSet::new();
+        let named: Vec<u32> = out.parts.iter().filter(|part| slot(part) == Some(kind)).map(row_of).filter(|ix| seen.insert(*ix)).collect();
+        if named.is_empty() {
+            continue;
+        }
+        let reads = Rows::of_section(&res, &sheet, section);
+        let look = master.as_ref().map(|master| {
+            let mut cells = Rows::of_section(&res, master, section).copy(0);
+            complete_row_cells(section, &mut cells);
+            cells
+        });
+        for ix in named {
+            if !reads.holds(ix) {
+                out.parts.retain(|part| !(slot(part) == Some(kind) && row_of(part) == ix));
+                continue;
+            }
+            let held = own.and_then(|own| own.row(&RowKey::Ix(ix)));
+            let changed = |(name, cell): &(&CellName, &Cell)| look.as_ref().is_none_or(|look| !same(look.get(*name), cell));
+            let cells = held.map_or_else(BTreeMap::new, |row| row.cells.iter().filter(changed).map(|(n, c)| (n.clone(), c.clone())).collect());
+            carried.push(CarriedRow { kind, ix, cells });
+        }
+    }
+    (out, carried)
+}
+
+/// Whether a cell of the card's look says the same as `cell`: its value and its formula.
+fn same(look: Option<&Cell>, cell: &Cell) -> bool {
+    look.is_some_and(|look| look.value == cell.value && look.formula == cell.formula)
+}
+
+/// Puts `text` on the member at `at`, with what its marks name carried along (`rows`): a row the person changed becomes a row of the member's own, numbered after every row it
+/// reads, holding the member's first row with those cells over it; any other mark names the first row, the card's own look.
+pub(super) fn put_member(doc: &mut Document, page: u32, at: &ShapeRef, mut text: Text, rows: &[CarriedRow]) -> Result<(), Problem> {
+    let mut writes = Vec::new();
+    let mut numbers: HashMap<(usize, u32), u32> = HashMap::new();
+    {
+        let res = Resolver::new(doc);
+        let sheet = SheetRef::Shape(at.clone());
+        for (kind, section) in SECTIONS.into_iter().enumerate() {
+            if !rows.iter().any(|row| row.kind == kind) {
+                continue;
+            }
+            let here = Rows::of_section(&res, &sheet, section);
+            let mut next = here.highest().saturating_add(1);
+            for row in rows.iter().filter(|row| row.kind == kind) {
+                let ix = if row.cells.is_empty() || next > MAX_ROW_IX { 0 } else { next };
+                numbers.insert((kind, row.ix), ix);
+                if ix == 0 {
+                    continue;
+                }
+                next = next.saturating_add(1);
+                let mut cells = here.copy(0);
+                cells.extend(row.cells.clone());
+                complete_row_cells(section, &mut cells);
+                for (name, cell) in cells {
+                    let addr = CellAddr::in_row(section, None, RowKey::Ix(ix), name.as_str());
+                    writes.push((sheet.clone(), addr, CellEdit::Cell(cell)));
+                }
+            }
+        }
+    }
+    for part in &mut text.parts {
+        if let Some(kind) = slot(part)
+            && let Some(ix) = numbers.get(&(kind, row_of(part)))
+        {
+            *part = mark(kind, *ix);
+        }
+    }
+    write_cells(doc, writes)?;
+    let shape = shape_mut(doc, page, &at.path).ok_or_else(|| Problem::failed("a member of the position went away"))?;
+    shape.text = Some(Arc::new(text));
     Ok(())
 }

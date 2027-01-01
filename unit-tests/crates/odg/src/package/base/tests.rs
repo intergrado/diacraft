@@ -74,14 +74,20 @@ fn the_package_reads_as_a_drawing_with_the_page_and_copies_unchanged() {
 }
 
 /// The layout says the way the paper is held only when it is asked to: a blank page's does not (the model's blank page has no such cell), a template's does, and both ways
-/// round.
+/// round. Where it says none, the reader gives the page the way of its size.
 #[test]
 fn the_layout_states_the_orientation_only_when_asked() {
     let cell = |layout: BaseLayout| {
         let (doc, _) = read(&compose_base(&layout).unwrap(), &Limits::default()).unwrap();
         doc.pages.get(0).unwrap().sheet.cell("PrintPageOrientation").and_then(|c| c.value.as_ref()?.number())
     };
-    assert_eq!(cell(BaseLayout { stated: false, ..letter() }), None);
+    let states = |layout: BaseLayout| {
+        let bytes = compose_base(&layout).unwrap();
+        let package = Package::read(&bytes, &Limits::default()).unwrap();
+        String::from_utf8_lossy(package.part("styles.xml").unwrap()).contains("print-orientation")
+    };
+    assert!(!states(BaseLayout { stated: false, ..letter() }) && states(letter()));
+    assert_eq!(cell(BaseLayout { stated: false, ..letter() }), Some(2.0));
     assert_eq!(cell(letter()), Some(2.0));
     assert_eq!(cell(BaseLayout { width: 8.5, height: 11.0, landscape: false, ..letter() }), Some(1.0));
 }

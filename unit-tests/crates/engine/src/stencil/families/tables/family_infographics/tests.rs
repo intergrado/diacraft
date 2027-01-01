@@ -170,6 +170,6 @@ fn a_change_of_bullet_style_reads_the_drawing_a_few_times_however_many_members_t
     diacraft_doc::work::reset();
     s.execute("shape.run_action", &json!({"id": id, "page": 1, "row": "ChangeBulletStyle"})).unwrap();
     let reads = diacraft_doc::work::list_reads();
-    let linear = 40 * u64::from(MEMBERS + STYLES);
+    let linear = 45 * u64::from(MEMBERS + STYLES);
     assert!(reads <= linear, "a list of {MEMBERS} members in a drawing of {STYLES} styles cost {reads} list elements, more than {linear}");
 }

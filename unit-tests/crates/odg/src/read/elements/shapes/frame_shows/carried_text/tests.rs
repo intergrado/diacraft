@@ -79,6 +79,18 @@ fn a_carried_row_stands_for_the_markups_while_it_says_no_more() {
     assert!(says_what(&RUN_CELLS, &row(0, &[]), None) && !says_what(&RUN_CELLS, &row(0, &[("Style", number(1.0))]), None));
 }
 
+/// No attribute says that a run names no face, so a carried row that says it does not stand for a row of the markup that names one.
+#[test]
+fn a_carried_row_with_no_face_does_not_stand_for_one_that_names_a_face() {
+    let named = |cell: &str| row(1, &[(cell, Cell::constant(Value::from_text("Arial"))), ("Size", number(0.25))]);
+    for cell in ["Font", "AsianFont", "ComplexScriptFont"] {
+        let none = row(0, &[(cell, number(0.0)), ("Size", number(0.25))]);
+        assert!(!says_what(&RUN_CELLS, &none, Some(&named(cell))), "{cell}");
+        assert!(says_what(&RUN_CELLS, &none, Some(&row(1, &[("Size", number(0.25))]))), "{cell} over nothing");
+        assert!(says_what(&RUN_CELLS, &row(0, &[(cell, number(4.0))]), Some(&named(cell))), "{cell} by its place in the table");
+    }
+}
+
 fn sheet_of(name: &str, rows: Vec<Row>) -> Sheet {
     let mut section = Section::new(name, None);
     section.rows = rows.into_iter().map(Arc::new).collect();

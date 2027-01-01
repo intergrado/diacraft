@@ -1,7 +1,7 @@
 use super::*;
 
 pub(super) fn zero(at: usize, len: usize, field: Option<&'static str>, seq: usize) -> Zero {
-    Zero { bytes: (seq * 10, seq * 10 + 5), at, len, field, scope: 0, seq, between: false, shown: None, link: None }
+    Zero { bytes: (seq * 10, seq * 10 + 5), at, len, field, scope: 0, seq, between: false, shown: None, link: None, back: None }
 }
 
 #[test]
@@ -43,7 +43,7 @@ fn land_one(old: &[&str], new: &[&str], zeros: Vec<(usize, Zero)>, before: Optio
         anchors.entry(p).or_default().push(z);
     }
     let (mut landed, mut plain) = (Vec::new(), Vec::new());
-    let block = Block { old: &old_paras, new: &new_paras, new_fields: &[], before, after };
+    let block = Block { old: &old_paras, new: &new_paras, old_fields: &[], new_fields: &[], before, after };
     land(&block, &anchors, &mut 0, &mut landed, &mut plain).unwrap();
     (landed, plain)
 }
@@ -71,7 +71,7 @@ fn a_block_with_no_new_paragraph_sends_its_elements_to_the_start_of_the_next_par
     let old = [(0usize, "x")];
     let mut anchors = HashMap::new();
     anchors.insert(0usize, vec![zero(0, 0, None, 0)]);
-    let block = Block { old: &old, new: &[], new_fields: &[], before: None, after: None };
+    let block = Block { old: &old, new: &[], old_fields: &[], new_fields: &[], before: None, after: None };
     assert!(land(&block, &anchors, &mut 0, &mut Vec::new(), &mut Vec::new()).is_err());
 }
 

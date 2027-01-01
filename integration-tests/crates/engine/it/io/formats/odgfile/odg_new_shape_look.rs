@@ -227,7 +227,7 @@ fn each_look_of_a_text_is_in_the_markup_and_each_cell_comes_back() {
         assert!(paragraph_style(&file, "middle").contains("fo:text-align=\"right\""), "{name}: {}", paragraph_style(&file, "middle"));
         let item = on_a_page(&file, ">item<");
         assert!(file[..item].rfind("<text:list ").is_some_and(|list| file[list..item].contains("<text:list-item>")), "{name}: a list: {file}");
-        assert!(file.contains("text:bullet-char=\"\u{2022}\""), "{name}: {file}");
+        assert!(file.contains("text:bullet-char=\"\u{25CF}\""), "{name}: {file}");
         assert!(file.contains("<text:page-number>1</text:page-number>"), "{name}: a page number is a field: {file}");
     }
 }

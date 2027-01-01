@@ -66,3 +66,42 @@ fn a_claimed_type_makes_an_svg_of_xml_text_and_nothing_else() {
     assert_eq!(kind("image/svg+xml", &[0x89, b'P', b'N', b'G']), None);
     assert_eq!(kind("image/png", b"RIFF\0\0\0\0WEBP"), Some(Original::Webp));
 }
+
+#[test]
+fn a_tiff_is_told_by_its_bytes() {
+    for tiff in [&b"II*\0\x08\0\0\0"[..], b"MM\0*\0\0\0\x08"] {
+        assert_eq!(Original::of_bytes(tiff), Some(Original::Tiff), "{tiff:?}");
+    }
+    for none in [&b"II*"[..], b"II+\0", b"MM*\0", b"II\0*"] {
+        assert_eq!(Original::of_bytes(none), None, "{none:?}");
+    }
+    assert_eq!(Original::of_media(&media("image/tiff", b"nothing")), None, "a claimed type alone makes no TIFF");
+    assert_eq!((Original::Tiff.media_type(), Original::Tiff.extension()), ("image/tiff", "tif"));
+}
+
+/// A VSDX file shows a PNG for an SVG, a WebP and a picture that nothing here draws, and holds every other picture as it is.
+#[test]
+fn a_vsdx_file_shows_a_png_for_what_it_does_not_hold() {
+    let kind = |bytes: &[u8]| Original::for_vsdx(&media("", bytes));
+    let emf = [&[1, 0, 0, 0][..], &[0; 36], b" EMF"].concat();
+    let held = [&b"\x89PNG"[..], &[0xFF, 0xD8, 0xFF], b"GIF89a", b"BM", b"II*\0", &emf, &[0xD7, 0xCD, 0xC6, 0x9A], &[1, 0, 9, 0]];
+    for bytes in held {
+        assert_eq!(kind(bytes), None, "{bytes:?}");
+    }
+    assert_eq!((kind(b"<svg/>"), kind(b"RIFF\0\0\0\0WEBP")), (Some(Original::Svg), Some(Original::Webp)));
+    for bytes in [&b"VCLMTF\x01\0"[..], b"%PDF-1.7", b"<picture/>", b""] {
+        assert_eq!(kind(bytes), Some(Original::Undrawn), "{bytes:?}");
+        assert_eq!(Original::of_bytes(bytes), None, "the page is told of none");
+    }
+    assert_eq!((Original::Undrawn.media_type(), Original::Undrawn.extension()), ("application/octet-stream", "bin"));
+}
+
+/// An SVG that names its namespace by an entity of its own document type is told as SVG, so that it reaches the reader that says why it is refused.
+#[test]
+fn a_root_whose_namespace_is_an_entity_of_the_document_type_is_an_svg() {
+    let declared = "<!DOCTYPE svg [\n<!ENTITY ns_svg \"http://www.w3.org/2000/svg\">\n]>\n<svg xmlns=\"&ns_svg;\"/>";
+    assert!(is_svg(declared.as_bytes()));
+    assert!(!is_svg(b"<svg xmlns=\"&ns_svg;\"/>"), "no document type declares it");
+    assert!(!is_svg(b"<!DOCTYPE svg [<!ENTITY a \"b\">]><svg xmlns=\"urn:other\"/>"));
+    assert!(is_svg(b"<!DOCTYPE svg [ ] ><svg/>"));
+}

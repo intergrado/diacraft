@@ -5,10 +5,16 @@ use diacraft_i18n::{AUTO, Catalogs, Lang, catalogs};
 use super::{RegionalFormat, language_for, names_a_language};
 use crate::ribbon::spec;
 
+/// The ribbon's texts that every catalog keeps: the label of a tab that is not among them is held to the list at a release (`cargo xtask i18n release`).
+const HELD: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../integration-tests/crates/i18n/it/listed_rows_ribbon.tsv"));
+
 /// The labels of the tab row, which every catalog must hold: the File tab, every tab of any context, and the four controls at the ends of the row.
 fn main_labels() -> Vec<&'static str> {
     let tabs = spec::all_tabs().into_iter().map(|tab| tab.label);
-    std::iter::once(spec::FILE_TAB).chain(tabs).chain(["More tabs", "Expand the Ribbon", "Comments", "Share"]).collect()
+    let labels = std::iter::once(spec::FILE_TAB).chain(tabs).chain(["More tabs", "Expand the Ribbon", "Comments", "Share"]);
+    let held: Vec<&str> = labels.filter(|label| HELD.lines().any(|line| line == *label)).collect();
+    assert!(held.len() >= 14, "the tab row's labels are among the held texts: {held:?}");
+    held
 }
 
 /// Every offered language has a row for each of the main labels, so that the tab row shows no English word in it. The rows are keyed by the English text with the context

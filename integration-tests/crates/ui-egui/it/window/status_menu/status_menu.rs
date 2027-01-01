@@ -723,3 +723,41 @@ fn a_look_at_the_status_menu() {
         }
     }
 }
+
+/// Where the text `words` is painted, with the rectangle that clips it.
+fn painted_text(w: &Window, words: &str) -> Vec<(egui::Rect, egui::Rect)> {
+    fn walk(shape: &egui::Shape, clip: egui::Rect, words: &str, out: &mut Vec<(egui::Rect, egui::Rect)>) {
+        match shape {
+            egui::Shape::Text(t) if t.galley.text() == words => out.push((t.visual_bounding_rect(), clip)),
+            egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| walk(s, clip, words, out)),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    for clipped in &w.output().shapes {
+        walk(&clipped.shape, clipped.clip_rect, words, &mut out);
+    }
+    out
+}
+
+/// In a window of 640 by 480 points the whole percentage stands inside its button, which stands inside the bar and under no other part of it.
+#[test]
+fn the_zoom_percentage_is_whole_in_a_narrow_window() {
+    const NARROW: [f32; 2] = [640.0, 480.0];
+    for percent in [46, 100, 400] {
+        let mut w = drawing_window(NARROW);
+        run_command(&mut w, "view.zoom", json!({"percent": percent}));
+        let words = format!("{percent}%");
+        let button = w.state().element("status.zoom_percent").expect("the percentage is drawn").rect;
+        let canvas = w.state().element("canvas").unwrap().rect;
+        let bar = egui::Rect::from_min_max(pos2(0.0, canvas.bottom()), pos2(NARROW[0], NARROW[1]));
+        assert!(bar.contains_rect(button), "{percent}: {button:?} in the bar {bar:?}");
+        let in_bar: Vec<_> = painted_text(&w, &words).into_iter().filter(|(at, _)| bar.contains(at.center())).collect();
+        let [(text, clip)] = in_bar[..] else { panic!("{percent}: \"{words}\" is painted once in the bar, not {in_bar:?}") };
+        assert!(button.expand(0.5).contains_rect(text), "{percent}: the text {text:?} is inside its button {button:?}");
+        assert!(clip.contains_rect(text), "{percent}: the text {text:?} is not cut by {clip:?}");
+        for (name, other, _) in elements_named(&w, "status.") {
+            assert!(name == "status.zoom_percent" || !other.shrink(0.5).intersects(button), "{percent}: {name} at {other:?} covers {button:?}");
+        }
+    }
+}

@@ -7,25 +7,40 @@
 pub(in crate::stencil) fn figure(id: &str) -> &'static str {
     match id {
         // Pump: the triangle points out; motor: in; pump-motor: both (Machine 1, 2, 3; 0 is a pump).
-        "me-fluid-power-equipment.pump-motor-simple" | "me-fluid-power-equipment.pump-motor-1" | "me-fluid-power-equipment.pump-motor-2" => {
+        "me-fluid-power-equipment.pump-motor-simple" => {
             "M 0 .5 L .25 .5; M .75 .5 L 1 .5; C .5 .5 .25; {OR(User.Pneumatic=1,User.Machine=2)}S .45 .74 .55 .74 .5 .96; {OR(User.Pneumatic=0,User.Machine=2)}~G .45 .74 .55 .74 .5 .96; \
              {OR(User.Pneumatic=1,User.Machine<2)}S .45 .96 .55 .96 .5 .74; {OR(User.Pneumatic=0,User.Machine<2)}~G .45 .96 .55 .96 .5 .74; M .36 .2 L .64 .8; M .58 .72 L .64 .8 L .65 .7"
+        }
+        // The arrow across a pump or motor says its displacement varies: none for a fixed one, and a head at each end for one that varies on both sides.
+        "me-fluid-power-equipment.pump-motor-1" => {
+            "M 0 .5 L 1 .5; C .5 .5 .241; \
+             {User.Machine=2}~G .597 .325 .741 .5 .597 .675; {User.Machine>1}~G .403 .325 .259 .5 .403 .675; {User.Machine<>2}~G .725 .325 .581 .5 .725 .675; {User.Machine<2}~G .275 .325 .419 .5 .275 .675; \
+             {STRSAME(Prop.Disp,\"Fixed\")}M .36 .2 L .64 .8; {STRSAME(Prop.Disp,\"Fixed\")}M .58 .72 L .64 .8 L .65 .7"
+        }
+        "me-fluid-power-equipment.pump-motor-2" => {
+            "M 0 .5 L 1 .5; C .5 .5 .241; \
+             {User.Machine=2}~G .597 .325 .741 .5 .597 .675; {User.Machine>1}~G .403 .325 .259 .5 .403 .675; {User.Machine<>2}~G .725 .325 .581 .5 .725 .675; {User.Machine<2}~G .275 .325 .419 .5 .275 .675; \
+             {STRSAME(Prop.Disp,\"Fixed\")}M .36 .2 L .64 .8; {STRSAME(Prop.Disp,\"Fixed\")}M .58 .72 L .64 .8 L .65 .7; {NOT(STRSAME(Prop.Disp,\"Variable (double-side)\"))}M .42 .28 L .36 .2 L .35 .3"
         }
         "me-fluid-power-equipment.air-compressor" => "M .75 .5 L 1 .5; C .5 .5 .25; ~G .45 .74 .55 .74 .5 .96",
         "me-fluid-power-equipment.actuator-semi-rotary" => {
             "M 0 .75 L .3 .75; M 1 .6 L .7 .6; C .5 .55 .2; {User.Hydraulic=1}~G .45 .75 .55 .75 .5 .55; {User.Hydraulic<>1}S .45 .75 .55 .75 .5 .55; M .3 .15 A .7 .15 .5 .05"
         }
         "me-fluid-power-equipment.drive-unit" => {
-            "R 0 0 1 1; ~C .25 .5 .2; M .17 .4 L .17 .6 L .25 .5 L .33 .6 L .33 .4; ~C .75 .5 .2; M .45 .5 L .55 .5; {User.Pneumatic=1}S .71 .55 .79 .55 .75 .68; {User.Pneumatic<>1}~G .71 .55 .79 .55 .75 .68"
+            "R 0 0 1 1; ~C .25 .5 .2; M .17 .4 L .17 .6 L .25 .5 L .33 .6 L .33 .4; ~C .75 .5 .2; M .45 .5 L .55 .5; {User.Pneumatic=1}S .71 .55 .79 .55 .75 .68; {User.Pneumatic<>1}~G .71 .55 .79 .55 .75 .68; M 0 .5 L -.4 .5; M 1 .5 L 1.4 .5"
         }
         "me-fluid-power-equipment.single-acting" => {
-            "R 0 0 .75 1; M .3 0 L .3 1; M .3 .5 L 1.2 .5; {User.Spring<>1}M .05 .5 L .1 .8 L .15 .2 L .2 .8 L .25 .5; {User.Spring<>2}M .35 .5 L .42 .8 L .5 .2 L .58 .8 L .65 .5; M .05 0 L .05 -.25"
+            "R 0 0 .75 1; M .3 0 L .3 1; M .3 .5 L 1.2 .5; {User.Spring<>1}M .05 .5 L .1 .8 L .15 .2 L .2 .8 L .25 .5; {User.Spring<>2}M .35 .5 L .42 .8 L .5 .2 L .58 .8 L .65 .5; M .05 0 L .05 -.25; M .75 .15 L .95 .15 L .95 -.25"
         }
-        "me-fluid-power-equipment.double-acting" | "me-fluid-power-equipment.double-acting-magnetic" => {
-            "R 0 0 .75 1; M .3 0 L .3 1; M .3 .5 L 1.2 .5; M .05 0 L .05 -.25; M .7 0 L .7 -.25; {User.Cushion<2}~R .3 .35 .38 .65; {User.Cushion<>3}~R .22 .35 .3 .65; {User.Adjustable=0}M .2 .2 L .4 .8"
+        "me-fluid-power-equipment.double-acting" => {
+            "R 0 0 .75 1; M .3 0 L .3 1; M .3 .5 L 1.2 .5; M .05 0 L .05 -.25; M .7 0 L .7 -.25; {User.Cushion<2}~R .3 .35 .38 .65; {User.Cushion<>3}~R .22 .35 .3 .65; {User.Adjustable=0}M .2 .2 L .4 .8; M .7 -.25 L .95 -.25"
+        }
+        // The filled band of a magnetic piston, 0.05 of the width: upright strokes about a line's width apart at the size on drop.
+        "me-fluid-power-equipment.double-acting-magnetic" => {
+            "R 0 0 .75 1; M .3 0 L .3 1; M .3 .5 L 1.2 .5; M .05 0 L .05 -.25; M .7 0 L .7 -.25; {User.Cushion<2}~R .3 .35 .38 .65; {User.Cushion<>3}~R .22 .35 .3 .65; {User.Adjustable=0}M .2 .2 L .4 .8; M .275 0 L .275 1; M .28 0 L .28 1; M .285 0 L .285 1; M .29 0 L .29 1; M .295 0 L .295 1; M .305 0 L .305 1; M .31 0 L .31 1; M .315 0 L .315 1; M .32 0 L .32 1; M .325 0 L .325 1; M .7 -.25 L .95 -.25"
         }
         "me-fluid-power-equipment.double-ended" => {
-            "R .1 0 .9 1; M .5 0 L .5 1; M -.4 .5 L 1.4 .5; M .15 0 L .15 -.25; M .85 0 L .85 -.25; {User.Cushion<2}~R .5 .35 .58 .65; {User.Cushion<>3}~R .42 .35 .5 .65"
+            "R .1 0 .9 1; M .5 0 L .5 1; M -.4 .5 L 1.4 .5; M .15 0 L .15 -.25; M .85 0 L .85 -.25; {User.Cushion<2}~R .5 .35 .58 .65; {User.Cushion<>3}~R .42 .35 .5 .65; M .15 -.25 L .05 -.25; M .85 -.25 L .95 -.25"
         }
         "me-fluid-power-equipment.telescopic" => {
             "R 0 0 .7 1; M .2 0 L .2 1; R .2 .25 .95 .75; M .5 .25 L .5 .75; M .5 .5 L 1.5 .5; M .05 0 L .05 -.25"
@@ -35,7 +50,7 @@ pub(in crate::stencil) fn figure(id: &str) -> &'static str {
             "R 0 0 .5 1; R .5 .25 1 .75; M .25 0 L .25 1; M .25 .5 L .75 .5; M .75 .25 L .75 .75; M .1 0 L .1 -.25; M .9 .25 L .9 -.25"
         }
         "me-fluid-power-equipment.actuator-intensifier" => {
-            "R 0 0 .5 1; R .5 .25 1 .75; M .25 0 L .25 1; M .25 .5 L 1.25 .5; M .3 0 L .3 -.25; M .7 .25 L .7 -.25"
+            "R 0 0 .5 1; R .5 .25 1 .75; M .25 0 L .25 1; M .25 .5 L 1.25 .5; M .3 0 L .3 -.25; M .7 .25 L .7 -.25; M 0 .5 L -.25 .5"
         }
         "me-fluid-power-equipment.accumulator" => {
             "M .9 .5 L 1 .5; M .2 .1 L .8 .1 A .8 .9 .9 .5 L .2 .9 A .2 .1 .1 .5 Z; M .5 .1 L .5 .9; {User.Indication<>2}M .55 .5 L .6 .8 L .65 .2 L .7 .8 L .75 .2 L .8 .5; \
@@ -70,7 +85,11 @@ pub(in crate::stencil) fn figure(id: &str) -> &'static str {
              {User.Flow=3}M .4 .62 L .6 .62"
         }
         "me-fluid-power-equipment.silencer" => "M 0 .5 L .3 .5; R .3 .2 .7 .8; M .7 .35 L .8 .35; M .7 .5 L .8 .5; M .7 .65 L .8 .65",
-        "me-fluid-power-equipment.pressure-gauge" => "M 0 .5 L .25 .5; ~C .375 .5 .125; M .3 .3 L .45 .7; {User.Meter<>3}M .375 0 L .375 .25",
+        // Differential Gauge has its second connection below, so it has a smaller dial than the two others.
+        "me-fluid-power-equipment.pressure-gauge" => {
+            "{User.Meter=3}M .732 .5 L 1 .5; {User.Meter=3}~C .375 .5 .359; {User.Meter=3}M .521 .695 L .282 .377; {User.Meter<>3}M .563 .5 L 1 .5; \
+             {User.Meter<>3}~C .375 .5 .188; {User.Meter<>3}M .452 .602 L .327 .436; {User.Meter<>3}M .375 0 L .375 .25"
+        }
         "me-fluid-power-equipment.thermometer" => "M 0 .5 L .25 .5; ~C .375 .5 .125; M .375 .35 L .375 .65; ~C .375 .32 .02",
         "me-fluid-power-equipment.flow-indicator" => "M 0 .5 L .25 .5; ~C .375 .5 .125; M .32 .5 L .43 .5 L .4 .62",
         "me-fluid-power-equipment.flowmeter" => {

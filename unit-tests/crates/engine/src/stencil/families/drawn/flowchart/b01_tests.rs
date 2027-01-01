@@ -25,18 +25,20 @@ const BOTH: &[&str] = &["Connector", "Flowchart"];
 
 /// DiaCraft's order; the Dynamic connector, hidden, is DiaCraft's connector.
 const MASTERS: [Master; 14] = [
-    Master { us: Some((1.0, 0.75)), ..main("process", "Process", (25.0, 15.0), SIDES) },
-    Master { us: Some((1.0, 0.75)), ..main("decision", "Decision", (25.0, 15.0), &[(0.0, 0.5), (1.0, 0.5), (0.5, 1.0), (0.5, 0.0)]) },
-    main("terminator", "Start/End", (25.0, 10.0), &[(0.5, 0.0), (0.5, 1.0), (0.0, 0.5), (1.0, 0.5)]),
+    main("process", "Process", (25.0, 15.0), SIDES),
+    main("decision", "Decision", (25.0, 15.0), &[(0.0, 0.5), (1.0, 0.5), (0.5, 1.0), (0.5, 0.0)]),
+    Master { us: (1.0, 0.375), ..main("terminator", "Start/End", (25.0, 10.0), &[(0.5, 0.0), (0.5, 1.0), (0.0, 0.5), (1.0, 0.5)]) },
     main("data", "Data", (25.0, 15.0), SIDES),
     main("document", "Document", (25.0, 15.0), &[(0.0, 0.5), (1.0, 0.5), (0.5, 1.0), (0.5, 0.125)]),
     main("predefined_process", "Subprocess", (25.0, 15.0), SIDES),
     Master {
+        us: (0.375, 0.375),
         seven: false,
         layers: BOTH,
         ..main("on_page_reference", "On-Page Reference", (9.0, 9.0), &[(0.0, 0.5), (0.5, 0.0), (1.0, 0.5), (0.5, 1.0)])
     },
     Master {
+        us: (0.5, 0.5),
         seven: false,
         layers: BOTH,
         items: &["Outgoing", "Incoming", "Circle", "Arrow", "Properties"],
@@ -57,9 +59,9 @@ struct Master {
     /// The id the stencil lists it by, and the name it shows.
     id: &'static str,
     name: &'static str,
-    /// The metric size of the spec, in millimetres, and the US size where one is evidenced (inches).
+    /// The metric size of the spec, in millimetres, and the US size read from a measured drop, in inches.
     mm: (f64, f64),
-    us: Option<(f64, f64)>,
+    us: (f64, f64),
     /// M7: the connection points in order, as shares of the width and height.
     points: &'static [(f64, f64)],
     seven: bool,
@@ -162,7 +164,7 @@ pub(in crate::stencil) fn data(s: &mut Session, id: u32) -> Vec<(String, String)
 }
 
 const fn main(id: &'static str, name: &'static str, mm: (f64, f64), points: &'static [(f64, f64)]) -> Master {
-    Master { id, name, mm, us: None, points, seven: true, items: PROPERTIES, layers: FLOW }
+    Master { id, name, mm, us: (1.0, 0.75), points, seven: true, items: PROPERTIES, layers: FLOW }
 }
 
 #[test]
@@ -187,9 +189,9 @@ fn each_master_drops_at_the_specs_metric_size_and_its_evidenced_us_size() {
                 metric(&mut s);
             }
             let id = drop(&mut s, m.id);
-            let want = match (units, m.us) {
-                (Units::Us, Some(us)) => us,
-                _ => (m.mm.0 / 25.4, m.mm.1 / 25.4),
+            let want = match units {
+                Units::Us => m.us,
+                Units::Metric => (m.mm.0 / 25.4, m.mm.1 / 25.4),
             };
             let got = (number(&mut s, id, "Width"), number(&mut s, id, "Height"));
             if (got.0 - want.0).abs() > 1e-9 || (got.1 - want.1).abs() > 1e-9 {
@@ -303,9 +305,12 @@ fn the_reference_names_and_diacrafts_old_names_find_the_same_masters() {
 
 #[test]
 fn an_older_drawings_master_identities_are_the_ones_the_masters_still_have() {
-    // The series and ordinal of the base: a drawing saved before keeps matching its master. Terminator, Data, Document, Predefined Process and Database, rebuilt since, write
-    // new ordinals and keep none of these (`catalogue_tests::renewed`).
-    assert_eq!(find_master("process").unwrap().guid(), "{D1AC0002-0000-4000-8000-000000000001}");
+    // The series and ordinal of the base, as the US page of a drawing saved before holds them: its master is known as Process still. Process writes a new ordinal, for its points face into
+    // it now, and Terminator, Data, Document, Predefined Process and Database, rebuilt since, write new ones too (`catalogue_tests::renewed`).
+    let mut held = diacraft_doc::Master { id: 1, ..diacraft_doc::Master::default() };
+    held.raw.push("BaseID", "{D1AC0002-0001-4000-8000-000000000001}");
+    assert_eq!(crate::stencil::known_master(&held).map(|(stencil, master)| (stencil, master.id)), Some((FLOWCHART_ID, "process")));
+    assert_eq!(find_master("process").unwrap().guid(), "{D1AC0002-0000-4000-8000-000000000028}");
 }
 
 #[test]

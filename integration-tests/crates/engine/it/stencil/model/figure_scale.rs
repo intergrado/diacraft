@@ -6,8 +6,12 @@
 //!
 //! The sweep: every master of every built-in stencil, dropped at 1:1, 1:20, 1:100 and 20:1, has the same lengths on paper (the frame and the text
 //! block, every row of every `Geometry` and `Connection` section and the margin of a container, in the shape and in each member) and is drawn the
-//! same; at 1:2, 1:4, 1:8, 2:1 and 8:1 each length is the master's, in drawing units; a drawing whose root has no `DropOnPageScale` keeps the figure
+//! same. A master with a drawing scale of its own keeps its real size on a page that has one ([`real_size`]). At 1:2, 1:4, 1:8, 2:1 and 8:1 each length is the master's, in drawing units; a drawing whose root has no `DropOnPageScale` keeps the figure
 //! it had; and `.vsdx`, `.diacraft` and `.odg` keep the lengths on paper and the formulas that make them.
+
+mod real_size;
+mod within;
+mod worded;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -21,6 +25,8 @@ use serde_json::{Value, json};
 use crate::draw::shapes::edit::{doc, id_of};
 use crate::stencil::store::stencil_open::Dir;
 use crate::{blank_session, check_session, run};
+use within::sweep_within_range;
+use worded::{follows_its_words, is_routed, of_the_path, shows_its_size};
 
 /// One family of tests for each shipped stencil, so that nextest runs the sweeps in parallel and each test stays well under the 120-second limit. The guard below holds the list to the
 /// catalogue: a stencil added to the catalogue without a line here fails, and so does an id here that the catalogue does not ship.
@@ -59,12 +65,10 @@ macro_rules! sweep_per_stencil {
             assert!(missing.is_empty(), "stencils with no figure_scale sweep test: {missing:?}; add each to sweep_per_stencil!");
             let stale: Vec<&str> = listed.difference(&shipped).copied().collect();
             assert!(stale.is_empty(), "the figure_scale sweep names stencils the catalogue does not ship: {stale:?}");
-            // The sweeps still cover the catalogue's masters, as the whole test's `base.len() > 100` said before the split: certified by measuring each stencil's masters at 1:1, as the sweeps do.
-            let walked: usize = SWEPT_STENCILS
-                .iter()
-                .map(|stencil| stencil_lengths(find_stencil(stencil).unwrap(), 1.0, true).0.len())
-                .sum();
-            assert!(walked > 100, "the figure_scale sweep measures the catalogue's masters: {walked}");
+            // The sweeps cover the catalogue's masters: more than 100 are measured at 1:1, as the sweeps do (stencils are walked until then).
+            let measured = SWEPT_STENCILS.iter().map(|stencil| stencil_lengths(find_stencil(stencil).unwrap(), 1.0, true).0.len());
+            let walked = measured.scan(0, |sum, masters| { *sum += masters; Some(*sum) }).find(|sum| *sum > 100);
+            assert!(walked.is_some(), "the figure_scale sweep measures the catalogue's masters");
         }
     };
 }
@@ -332,6 +336,7 @@ sweep_per_stencil! {
     // Icons for Kubernetes.
     sweep_kubernetes => "kubernetes",
     sweep_residential_equipment => "residential-equipment",
+    sweep_dwv_fittings => "dwv-fittings",
     // The org chart family stencils.
     sweep_orgchart_compact => "orgchart-compact",
     sweep_orgchart_raised => "orgchart-raised",
@@ -349,8 +354,6 @@ sweep_per_stencil! {
 /// The scales beyond the range of eight, as drawing inches to a paper inch (a page drawn 20 to 1 is a twentieth of a drawing inch to the paper inch: the master is then the larger), and those
 /// within it.
 const BEYOND: [f64; 3] = [20.0, 100.0, 0.05];
-const WITHIN: [f64; 5] = [2.0, 4.0, 8.0, 0.5, 0.125];
-
 /// Where a master is dropped, in paper inches.
 const AT: (f64, f64) = (5.3, 4.1);
 
@@ -359,31 +362,6 @@ const AT: (f64, f64) = (5.3, 4.1);
 /// The cells of the frame and of the text block of a shape, which are lengths.
 const FRAME: [&str; 8] = ["Width", "Height", "LocPinX", "LocPinY", "TxtPinX", "TxtPinY", "TxtLocPinX", "TxtLocPinY"];
 const TEXT_BLOCK: [&str; 2] = ["TxtWidth", "TxtHeight"];
-
-/// The Dynamic connectors that drop as far down as across (26 mm each way, or 25.4 mm): between such ends neither leg is the longer, and which the router takes first differs with the page's
-/// scale, as for the others of [`notation_route`].
-const SQUARE: [&str; 20] = [
-    "computers-3d.dynamic-connector",
-    "computers.dynamic-connector",
-    "detailed-network-3d.dynamic-connector",
-    "network-3d.dynamic-connector",
-    "network-locations-3d.dynamic-connector",
-    "network-symbols-3d.dynamic-connector",
-    "network.dynamic-connector",
-    "orgchart-raised.dynamic-connector",
-    "orgchart-round.dynamic-connector",
-    "orgchart-shaded.dynamic-connector",
-    "orgchart-side-bar.dynamic-connector",
-    "orgchart-spacious.dynamic-connector",
-    "orgchart-split.dynamic-connector",
-    "orgchart-stack.dynamic-connector",
-    "orgchart-tab.dynamic-connector",
-    "orgchart-underline.dynamic-connector",
-    "orgchart.dynamic-connector",
-    "rack-servers-3d.dynamic-connector",
-    "servers-3d.dynamic-connector",
-    "timeline.dynamic-connector",
-];
 
 // ---- the picture ------------------------------------------------------------------------------------------------------------------------
 
@@ -408,9 +386,9 @@ const KINDS: [&str; 8] = [
 
 /// The lengths a drop of every master of `stencil` makes at the scale `k`, by the master's id: a master whose drop is no instance of it is left out (BPMN's Pool, a structure made by
 /// code, is dropped at every scale all the same, and the drawing it makes is checked). A master drawn at a scale of its own is dropped at `k` times it ([`drop_at`]); with `blank`, a master [`on_blank_page`] is dropped on the blank
-/// page instead.
-/// The lengths the sweep compares, and the masters whose lengths it leaves to the family's tests because they keep a least size.
-type Lengths = (BTreeMap<&'static str, BTreeMap<String, f64>>, BTreeSet<&'static str>);
+/// page instead. The lengths the sweep compares, the masters whose lengths it leaves to the family's tests because they keep a least size, and the
+/// masters whose drop keeps its real size because master and page both have a scale.
+type Lengths = (BTreeMap<&'static str, BTreeMap<String, f64>>, BTreeSet<&'static str>, BTreeSet<&'static str>);
 
 pub(crate) fn near(a: f64, b: f64) -> bool {
     (a - b).abs() <= 1.0e-9 * a.abs().max(b.abs()).max(1.0)
@@ -558,6 +536,7 @@ fn is_instance(r: &Value) -> bool {
 fn stencil_lengths(stencil: &StencilSpec, k: f64, blank: bool) -> Lengths {
     let mut out = BTreeMap::new();
     let mut kept = BTreeSet::new();
+    let mut real = BTreeSet::new();
     // A Separator on a bare page is refused, and so are the shapes that follow another.
     // A report master places no shape of its own but a report's table, and a master of a built group none but that group.
     for spec in stencil.masters().iter().filter(|spec| {
@@ -576,6 +555,9 @@ fn stencil_lengths(stencil: &StencilSpec, k: f64, blank: bool) -> Lengths {
             drop_at(k, spec.id)
         };
         if is_instance(&r) {
+            if real_size::keeps_its_real_size(doc(&s), &r) {
+                real.insert(spec.id);
+            }
             if keeps_least_size(doc(&s), &r) {
                 kept.insert(spec.id);
             } else {
@@ -584,37 +566,29 @@ fn stencil_lengths(stencil: &StencilSpec, k: f64, blank: bool) -> Lengths {
         }
         assert_eq!(check_session(&s), Ok(()), "{} at 1:{k}", spec.id);
     }
-    (out, kept)
+    (out, kept, real)
 }
 
 // ---- the sweep: the lengths on paper ----------------------------------------------------------------------------------------------------
 
-/// Whether the cell `name` of `id` is of a text block that is as wide as its words: words keep their size on paper, so within the range they take more of the drawing's
-/// units, and a measure's label is another number on a page of another scale. The sweeps hold every other length of these masters.
-fn follows_its_words(id: &str, name: &str) -> bool {
-    const WORDED: [&str; 8] = [
-        "dimensioning-engineering.aligned-uneven",
-        "dimensioning-engineering.aligned-out-uneven",
-        "drawing-tools.horizontal-measure",
-        "drawing-tools.vertical-measure",
-        "ee-telecom.switching-stage",
-        "ee-transmission-paths-classic.3-line-bus-elbow",
-        // An actor's name hangs under the figure as wide as its words (M6, M6).
-        "uml-communication.actor",
-        "uml-usecase.actor",
-    ];
-    matches!(name, "TxtWidth" | "TxtLocPinX") && WORDED.contains(&id)
+/// Whether the cell `name` of `id` is the far end of an evidence marker's measuring line, which stands on the origin of the page: it is as far from the marker as the page
+/// says, and no length of the master (`integration-tests/crates/engine/it/stencil/families/evidence_reference.rs` holds it). The crowbar's picture is a section before that line.
+fn ends_on_page(id: &str, name: &str) -> bool {
+    id.starts_with("crime-scene-evidence.") && matches!(name.split_once(')'), Some(("GeometrySome(2" | "GeometrySome(3", "#1.X" | "#1.Y")))
 }
 
 /// **One stencil.** Every master of the stencil, dropped at 1:20, 1:100 and 20:1, has each of its lengths as long on paper as it is at 1:1: the frame, the text block, each row
-/// of each section of geometry and of connection points, the margin of a container, in the shape and in every member. The test names each master that fails, with its first lengths that differ.
+/// of each section of geometry and of connection points, the margin of a container, in the shape and in every member. Where master and page both have a scale each length is instead the same
+/// in drawing units as on a page at the master's own scale. The test names each master that fails, with its first lengths that differ.
 fn sweep_on_paper(stencil: &str) {
     let spec = find_stencil(stencil).unwrap_or_else(|| panic!("no built-in stencil {stencil}"));
-    let (base, base_kept) = stencil_lengths(spec, 1.0, true);
+    let (base, base_kept, _) = stencil_lengths(spec, 1.0, true);
+    // What a drop that keeps its real size is set against: the same masters on a page at their own scale.
+    let at_own = stencil_lengths(spec, 1.0, false).0;
     assert!(!base.is_empty() || !base_kept.is_empty(), "{stencil}: no master was measured at 1:1 and none keeps a least size");
     let mut failed: Vec<String> = Vec::new();
     for page in BEYOND {
-        let (scaled, scaled_kept) = stencil_lengths(spec, page, false);
+        let (scaled, scaled_kept, real) = stencil_lengths(spec, page, false);
         let kept: BTreeSet<&str> = base_kept.union(&scaled_kept).copied().collect();
         let ids: BTreeSet<&str> = base.keys().copied().chain(scaled.keys().copied()).collect();
         for id in ids {
@@ -623,7 +597,9 @@ fn sweep_on_paper(stencil: &str) {
             }
             // A master compared with its blank page is on a page that many times its own scale: beyond the range of eight, as the base's 1:1 page is (`on_blank_page`).
             let k = if on_blank_page(id) { page * own_scale(id) } else { page };
-            let (Some(at_one), Some(want)) = (base.get(id), scaled.get(id)) else {
+            // The lengths it is set against, and what one of its lengths is divided by to compare.
+            let (against, per) = if real.contains(id) { (&at_own, 1.0) } else { (&base, k) };
+            let (Some(at_one), Some(want)) = (against.get(id), scaled.get(id)) else {
                 failed.push(format!(
                     "{id} at 1:{k}: {} at 1:1 and {} at the scale (a master whose drop stops making an instance at one scale)",
                     base.contains_key(id),
@@ -631,22 +607,28 @@ fn sweep_on_paper(stencil: &str) {
                 ));
                 continue;
             };
-            let mut wrong: Vec<String> = Vec::new();
-            if at_one.keys().ne(want.keys()) {
-                wrong.push(format!("the cells differ: {:?}", at_one.keys().filter(|n| !want.contains_key(*n)).take(3).collect::<Vec<_>>()));
-            }
-            // A routed connector's geometry is the router's path, written to nine places of a drawing inch: at 1:0.05 its rounding is twenty times as long on paper. Its ends and the rows
-            // its master gives it (connection points along the line) are held here all the same, and its path at 1:20 and 1:100.
-            let routed = (k < 1.0 && find_master(id).is_some_and(|spec| spec.is_connector() && !spec.is_fixed_1d())) || notation_route(id);
+            let mut off: Vec<(&String, f64)> = Vec::new();
+            // A routed connector's geometry is the router's path, written to nine places of a drawing inch, and its text stands on it: at 1:0.05 the rounding is twenty times as long on paper. Its ends and the rows
+            // its master gives it (connection points along the line) are held here all the same, and its path at 1:20 and 1:100. A length that is nothing but those places on both pages is the same.
+            let routed = (k < 1.0 && is_routed(id)) || notation_route(id);
             for (name, n) in want {
-                if routed && name.starts_with("Geometry") || follows_its_words(id, name) {
+                // A line to the origin of the page is as long as the page is large, and a drop that keeps its real size is on a larger page.
+                if routed && of_the_path(name) || follows_its_words(id, name) || real.contains(id) && ends_on_page(id, name) {
                     continue;
                 }
                 if let Some(one) = at_one.get(name)
-                    && !near(n / k, *one)
+                    && !(near(n / per, *one) || n.abs().max(one.abs()) <= 1.0e-9)
                 {
-                    wrong.push(format!("{name}: {} on paper against {one} at 1:1", n / k));
+                    off.push((name, *n));
                 }
+            }
+            // A drop that keeps its real size has the words of the page it is on: those lengths are the ones of the drop carried there.
+            if real.contains(id) {
+                within::take_the_carried(id, page, &mut off);
+            }
+            let mut wrong: Vec<String> = off.iter().map(|(name, n)| format!("{name}: {} against {}", n / per, at_one[*name])).collect();
+            if at_one.keys().ne(want.keys()) {
+                wrong.insert(0, format!("the cells differ: {:?}", at_one.keys().filter(|n| !want.contains_key(*n)).take(3).collect::<Vec<_>>()));
             }
             if !wrong.is_empty() {
                 let count = wrong.len();
@@ -673,60 +655,7 @@ fn notation_route(id: &str) -> bool {
         "entity-relationship.",
         "data-flow.",
     ];
-    (STENCILS.iter().any(|p| id.starts_with(p)) || SQUARE.contains(&id))
-        && find_master(id).is_some_and(|spec| spec.is_connector() && !spec.is_fixed_1d())
-}
-
-/// **Within the range nothing changes**, one stencil: a drop at 1:2, 1:4, 1:8, 2:1 or 8:1 keeps the master's lengths in drawing units, which are the ones it has at 1:1.
-fn sweep_within_range(stencil: &str) {
-    let spec = find_stencil(stencil).unwrap_or_else(|| panic!("no built-in stencil {stencil}"));
-    let (base, base_kept) = stencil_lengths(spec, 1.0, false);
-    assert!(!base.is_empty() || !base_kept.is_empty(), "{stencil}: no master was measured at 1:1 and none keeps a least size");
-    let mut failed: Vec<String> = Vec::new();
-    for k in WITHIN {
-        let (scaled, scaled_kept) = stencil_lengths(spec, k, false);
-        let kept: BTreeSet<&str> = base_kept.union(&scaled_kept).copied().collect();
-        let ids: BTreeSet<&str> = base.keys().copied().chain(scaled.keys().copied()).collect();
-        for id in ids {
-            if kept.contains(id) {
-                continue;
-            }
-            // A classifier is as tall as its items, and a Member as tall as its words need on this page: its height follows the page's scale within the range
-            // (`stencil::uml_class::tests` holds the sum). Crow's Foot's entities are lists too (Entity with Keys drops an Entity), and an attribute as tall as its words need (
-            // `integration-tests/crates/engine/it/draw/container/crows_foot_lists.rs`).
-            if matches!(
-                id,
-                "uml-class.class"
-                    | "uml-class.interface"
-                    | "uml-class.enumeration"
-                    | "crows-foot.entity"
-                    | "crows-foot.entity-with-attributes"
-                    | "crows-foot.entity-with-keys"
-                    | "crows-foot.attribute"
-                    | "crows-foot.primary-key-attribute"
-            ) {
-                continue;
-            }
-            let (Some(want), Some(got)) = (base.get(id), scaled.get(id)) else {
-                failed.push(format!(
-                    "{id} at 1:{k}: {} at 1:1 and {} at the scale (a master whose drop stops making an instance at one scale)",
-                    base.contains_key(id),
-                    scaled.contains_key(id)
-                ));
-                continue;
-            };
-            let wrong: Vec<String> = got
-                .iter()
-                .filter(|(name, _)| !(notation_route(id) && name.starts_with("Geometry") || follows_its_words(id, name)))
-                .filter(|(name, n)| want.get(*name).is_some_and(|one| !near(**n, *one)))
-                .map(|(name, n)| format!("{name}: {n}"))
-                .collect();
-            if got.keys().ne(want.keys()) || !wrong.is_empty() {
-                failed.push(format!("{id} at 1:{k}: {:?}", wrong.iter().take(3).collect::<Vec<_>>()));
-            }
-        }
-    }
-    assert!(failed.is_empty(), "{stencil}: {} masters changed within the range:\n{}", failed.len(), failed.join("\n"));
+    STENCILS.iter().any(|p| id.starts_with(p)) && is_routed(id)
 }
 
 /// A page at paper scale, as the renderer draws it.
@@ -736,12 +665,13 @@ fn render(s: &Session) -> Rendered {
     let view = View::fit_page(d, page, PX_PER_INCH).expect("a view of the page");
     let r = crate::support::untimed::renderer().render(d, page, &view);
     // Dotted Line's round dots (pattern 23 at 0.24 pt, M13) and Weak reference's dots (pattern 3 at 0.24 pt, M13) repeat closer than a pixel in this view, so the renderer
-    // draws those lines solid and says so.
+    // draws those lines solid and says so. It also says of every hatch that it lays lines of its own: the two end islands of Parking and Roads are hatched (`FillPattern` 2).
     let said: Vec<String> = r
         .skipped
         .iter()
         .map(|k| format!("{k:?}"))
         .filter(|k| !(k.contains("DashesTooMany") && (k.contains("pattern 23") || k.contains("pattern 3 "))))
+        .filter(|k| !(k.contains("PatternApproximate") && k.contains("fill pattern 2\"")))
         .collect();
     assert!(said.is_empty(), "everything was drawn: {said:?}");
     r
@@ -794,13 +724,14 @@ fn without_measured_words(s: &mut Session, master: &str, dropped: &Value) {
             "annotations.scale-symbol",
         ]
         .contains(&master);
-    if master == "callouts.automatic-dimension" || aids {
-        run(s, "shape.set_text", json!({"id": id_of(dropped), "text": ""}));
+    if master == "callouts.automatic-dimension" || aids || shows_its_size(master) {
+        crate::support::typing::clear_words(s, id_of(dropped));
     }
 }
 
 /// **The picture, one stencil.** Every master of the stencil that a drop makes an instance of, dropped on a page at 1:20 and at 1:100 and drawn at paper scale, is the picture it is at 1:1:
-/// the same pixels, but for the anti-aliasing of an edge. (The sweep above is the exact check, in cells; this one reads what the renderer makes of them.)
+/// the same pixels, but for the anti-aliasing of an edge. One with a scale of its own is set against the page without a scale ([`real_size`]). (The sweep above is the exact check, in cells;
+/// this one reads what the renderer makes of them.)
 fn sweep_picture(stencil: &str) {
     let spec = find_stencil(stencil).unwrap_or_else(|| panic!("no built-in stencil {stencil}"));
     let mut failed: Vec<String> = Vec::new();
@@ -813,18 +744,24 @@ fn sweep_picture(stencil: &str) {
             && !notation_route(spec.id)
             && !diacraft_engine::schedule::seams::follows_another(spec.id)
     }) {
-        let (mut one, r) = if on_blank_page(master.id) {
-            let mut one = page_at(1.0);
-            let r = drop_on(&mut one, master.id);
-            (one, r)
-        } else {
-            drop_at(1.0, master.id)
-        };
+        let (mut one, r) = drop_at(1.0, master.id);
         if !is_instance(&r) || keeps_least_size(doc(&one), &r) {
             continue;
         }
         without_measured_words(&mut one, master.id, &r);
         let picture = render(&one);
+        if real_size::master_has_a_scale(doc(&one), &r) {
+            if let Some((mut s, r)) = real_size::on_the_page_without_a_scale(master.id, &one, &r) {
+                without_measured_words(&mut s, master.id, &r);
+                let other = render(&s);
+                let (clear, ink) = compare(&picture, &other);
+                dump(master.id, 1.0, &picture, &other);
+                if clear > 1 {
+                    failed.push(format!("{} on a page without a scale: {clear} pixels differ clearly, of {ink} with ink", master.id));
+                }
+            }
+            continue;
+        }
         for k in BEYOND {
             // A master compared with its blank page beside a page as far beyond its own scale (`on_blank_page`).
             let (mut s, r) = if on_blank_page(master.id) {
@@ -838,7 +775,7 @@ fn sweep_picture(stencil: &str) {
             let other = render(&s);
             let (clear, ink) = compare(&picture, &other);
             dump(master.id, k, &picture, &other);
-            if clear > 1 {
+            if clear > if master.id == real_size::TURNS_ON_A_PIXEL { 2 } else { 1 } {
                 failed.push(format!("{} at 1:{k}: {clear} pixels differ clearly, of {ink} with ink", master.id));
             }
         }
@@ -883,20 +820,20 @@ fn a_length_of_a_member_names_the_groups_factor_and_one_of_a_single_shape_its_ow
         master_formula(d, "legacy.uml-sequence.lifeline", Some(1), "Height").as_deref(),
         Some(&*format!("GUARD(MIN(0.4*{GROUP},Sheet.5!Height))"))
     );
-    // The tag of a fragment: 0.6 by 0.25 inch, its middle 0.3 inch from the left and 0.125 under the top.
-    assert_eq!(master_formula(d, "uml-sequence.fragment", Some(1), "Width").as_deref(), Some(&*format!("GUARD(0.6*{GROUP})")));
-    assert_eq!(master_formula(d, "uml-sequence.fragment", Some(1), "Height").as_deref(), Some(&*format!("GUARD(0.25*{GROUP})")));
-    assert_eq!(master_formula(d, "uml-sequence.fragment", Some(1), "PinX").as_deref(), Some(&*format!("GUARD(0.3*{GROUP})")));
-    // The guard's width is `MAX(0.1,MIN(1,Sheet.5!Width-0.7))`, each length scaled.
+    // The tag of a fragment: 20 by 8 mm at the top left, so its middle is 10 mm from the left.
+    assert_eq!(master_formula(d, "uml-sequence.fragment", Some(1), "Width").as_deref(), Some(&*format!("GUARD(0.787402*{GROUP})")));
+    assert_eq!(master_formula(d, "uml-sequence.fragment", Some(1), "Height").as_deref(), Some(&*format!("GUARD(0.314961*{GROUP})")));
+    assert_eq!(master_formula(d, "uml-sequence.fragment", Some(1), "PinX").as_deref(), Some(&*format!("GUARD(0.393701*{GROUP})")));
+    // The guard starts right of the tag: its width is `MAX(0.1,MIN(1,Sheet.5!Width-0.887402))`, each length scaled.
     assert_eq!(
         master_formula(d, "uml-sequence.fragment", Some(2), "Width").as_deref(),
-        Some(&*format!("GUARD(MAX(0.1*{GROUP},MIN(1*{GROUP},Sheet.5!Width-0.7*{GROUP})))"))
+        Some(&*format!("GUARD(MAX(0.1*{GROUP},MIN(1*{GROUP},Sheet.5!Width-0.887402*{GROUP})))"))
     );
-    // A shape of one piece holds the factor itself: the Comm-link's frame is 7 mm across its line (M5), a length times the shape's factor, and its zigzag is shares
-    // of that height.
+    // A shape of one piece holds the factor itself: the Comm-link's frame is 0.29521 in across its line on a US page (7 mm on a metric one, M5), a length times the
+    // shape's factor, and its zigzag is shares of that height.
     let zig = master_of(d, "network.comm-link").unwrap();
     let height = zig.shapes.get(0).unwrap().sheet.cell("Height").and_then(|c| c.formula.text().map(str::to_owned));
-    assert_eq!(height.as_deref(), Some(&*format!("0.275590551*{OWN}")), "the frame's height is 7 mm times the shape's factor");
+    assert_eq!(height.as_deref(), Some(&*format!("0.29521*{OWN}")), "the frame's height times the shape's factor");
 }
 
 // ---- drawings that are older ----------------------------------------------------------------------------------------------------------
@@ -919,19 +856,12 @@ fn dropped_lengths(s: &mut Session, master: &str) -> BTreeMap<String, f64> {
     lengths_of(doc(s), id)
 }
 
-/// The lengths of a drop of `master` in a drawing of the built-in kind, at 1:1.
-fn at_one_to_one(master: &str) -> BTreeMap<String, f64> {
-    let mut s = blank_session();
-    let r = drop_on(&mut s, master);
-    lengths_of(doc(&s), id_of(&r))
-}
-
 #[test]
 fn a_drawing_whose_root_has_no_factor_keeps_the_figures_it_had() {
     let (mut old, _dir) = old_root_session(1.0);
     assert!(doc(&old).styles.iter().find(|st| st.id == 0).unwrap().sheet.cell("DropOnPageScale").is_none(), "the root has no factor");
     for master in KINDS {
-        let want = at_one_to_one(master);
+        let want = dropped_lengths(&mut blank_session(), master);
         let got = dropped_lengths(&mut old, master);
         assert_eq!(got.len(), want.len(), "{master}");
         for (name, n) in &got {

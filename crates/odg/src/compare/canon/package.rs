@@ -1,7 +1,10 @@
 //! The parts of a package joined into the one document it says.
 
-use diacraft_container::Work;
-use diacraft_container::xml::{self, Node};
+use std::borrow::Cow;
+
+use diacraft_container::limits::XmlLimits;
+use diacraft_container::xml::{self, El, Node};
+use diacraft_container::{Work, XmlError};
 
 use super::{
     AUTOMATIC, Added, COPY_COST, FONTS, NAME_CLASH_MARKER, OFFICE, REST, ROOT_ATTRIBUTE_MARKER, Scopes, add, buckets, carry, declarations,
@@ -9,13 +12,26 @@ use super::{
 };
 use crate::error::{LimitKind, OdgError};
 use crate::limits::Limits;
-use crate::package::Package;
+use crate::package::{Inflate, Package, old_body, read_package};
 
 pub(super) struct PackageParts {
     pub(super) ranked: Vec<Vec<Node>>,
     pub(super) versions: Vec<String>,
     pub(super) leftovers: Vec<String>,
     pub(super) added: Added,
+}
+
+/// The package in `bytes` as the check reads it: every file inflated, and the old name of a body taken for the name a save writes.
+pub(super) fn read(bytes: &[u8], limits: &Limits, work: &mut Work) -> Result<Package, OdgError> {
+    let mut package = read_package(bytes, limits, work, false, Inflate::All)?;
+    package.mend_old_body(limits, work);
+    Ok(package)
+}
+
+/// The tree of the flat drawing in `bytes`, the body named as a save names it.
+pub(super) fn parse_flat(bytes: &[u8], limits: &XmlLimits, work: &mut Work) -> Result<El, XmlError> {
+    let bytes = old_body::renamed(bytes, limits, work).map_or(Cow::Borrowed(bytes), Cow::Owned);
+    xml::parse_counted(&bytes, limits, work)
 }
 
 pub(super) fn package_parts(package: &Package, limits: &Limits, work: &mut Work) -> Result<PackageParts, OdgError> {

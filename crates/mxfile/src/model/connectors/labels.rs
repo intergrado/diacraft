@@ -38,6 +38,12 @@ impl<'a> Way<'a> {
         Way { points, along, start }
     }
 
+    /// The middle of the straight line from the first point to the last.
+    pub(in crate::model) fn chord_middle(&self) -> Pt {
+        let (first, last) = (self.points.first().copied().unwrap_or_default(), self.points.last().copied().unwrap_or_default());
+        Pt { x: (first.x + last.x) * 0.5, y: (first.y + last.y) * 0.5 }
+    }
+
     /// The length of the whole way.
     pub(in crate::model) fn length(&self) -> f64 {
         self.along.last().copied().unwrap_or(0.0)

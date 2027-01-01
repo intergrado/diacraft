@@ -1,50 +1,54 @@
 //! The right-angle route of a connector (ours, `docs/commands/connectors.md` "The route"; leaves
 //! the legs to the application, makes a direction a lean), from the two ends and the way the connector leaves each (a connection point's
 //! direction, snapped to an axis). **Rule 1** gives a free end a direction from the geometry (`directions`). **Rules 2 to 5** (`legs`): two ends that
-//! face each other with the end ahead take a **Z**, out, across at the middle, and in (2); two at right angles whose corner is ahead of both an **L**
+//! face each other with the end ahead take a **Z**, out, across, and in (2); two at right angles whose corner is ahead of both an **L**
 //! (3); two that leave the same way a **C**, out past both by the standoff and back in (4); anything else goes out of both ends by the standoff and
-//! bridges between them (5). A Z between points that face no way and stand on their shapes' boxes crosses [`Turn::distance`] out of the end
-//! [`zleg_end`] picks. **Rule 6: a route is never degenerate**: one that doubles back on itself or runs over its own
-//! legs is replaced by the best bridge between the two standoff points (`detour`). Legs are horizontal or vertical, never slanted, and points that
-//! repeat or lie on the line between their neighbours are dropped.
+//! bridges between them (5). Where a Z crosses is the table's of `turn.rs`, and half way for a line of an `.odg` drawing. **Rule 6: a
+//! route is never degenerate**: one that doubles back on itself or runs over its own legs is replaced by the best bridge between the two standoff
+//! points (`detour`). Legs are horizontal or vertical, never slanted, and points that repeat or lie on the line between their neighbours are dropped.
 
 pub mod routing;
 
+pub(super) mod dragged;
+pub(super) mod end_follow;
 pub(super) mod hand;
 pub(super) mod jump_settings;
 pub(super) mod jumps;
 pub(super) mod landing;
+pub(super) mod line_end;
+pub(super) mod line_route;
 pub(super) mod obstacle;
 pub(super) mod obstacle_detour;
 pub(super) mod reroute;
+pub(super) mod right_angle;
 pub(crate) mod routable;
 pub(super) mod route_clear;
 pub(crate) mod route_scene;
 pub(super) mod rows;
+pub(super) mod spacing;
+pub(super) mod step_back;
 pub(super) mod style;
+pub(super) mod turn;
 
+mod facing;
+mod free_end;
+mod free_line;
 mod lengths;
+
 pub use lengths::Lengths;
 
-use super::route_clear::Quad;
-
-/// How far a connector goes straight out of an end before it turns, where it has to turn at once otherwise (paper inches).
+/// How far a line of an `.odg` drawing goes straight out of an end before it turns, where it has to turn at once otherwise (paper inches). Lines beside each other between the
+/// same two shapes stand as far apart (`connect/beside`).
 pub(super) const STANDOFF: f64 = 0.25;
 
 /// Coordinates closer than this are the same.
 const EPS: f64 = 1.0e-9;
 
+/// Two lengths that differ by less than this share of the longer one are equally long.
+const SAME_LENGTH: f64 = 1.0e-9;
+
 /// The most points a route has.
 const MAX_POINTS: usize = 8;
-
-/// The gap between the two boxes across the middle leg, in drawing inches, above [`ZLEG_BAND_LOW`] and at most [`ZLEG_BAND_HIGH`], in
-/// which the leg stays near the end and not the begin (the table). The two bounds are a fit of the
-/// readings, which give the lower one only to within [-0.25, -0.20] and the upper only to within [0.25, 0.45].
-pub const ZLEG_BAND_LOW: f64 = -0.25;
-pub const ZLEG_BAND_HIGH: f64 = 0.25;
-
-/// A gap this near a bound of the band is on it: a pin and a width read from cells do not subtract to a bound exactly.
-const ZLEG_TOLERANCE: f64 = 1.0e-6;
 
 /// The way a connector leaves an end, along an axis.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -62,7 +66,7 @@ pub enum Axis {
     Y,
 }
 
-/// The end of a connector that the middle leg of a Z stays near.
+/// The end of a connector that the middle leg of a Z stands near.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ZlegEnd {
     Begin,
@@ -91,19 +95,26 @@ impl Dir {
         }
     }
 
-    /// The axis direction nearest to the vector `(dx, dy)`: along x when the two are equally long. `None` for a vector of no length or one
-    /// that is not a number.
+    /// The axis direction nearest to the vector `(dx, dy)`: along x when the two are equally long, or differ by less than a billionth of the longer one (a diagonal that the
+    /// rounding of a page's scale has put a few last bits off). `None` for a vector of no length or one that is not a number.
     pub(super) fn from_vector(dx: f64, dy: f64) -> Option<Dir> {
         if !(dx.is_finite() && dy.is_finite()) || (dx.abs() < EPS && dy.abs() < EPS) {
             return None;
         }
-        Some(if dx.abs() >= dy.abs() {
+        Some(if dx.abs() >= dy.abs() || dy.abs() - dx.abs() < dy.abs() * SAME_LENGTH {
             if dx > 0.0 { Dir::Right } else { Dir::Left }
         } else if dy > 0.0 {
             Dir::Up
         } else {
             Dir::Down
         })
+    }
+
+    /// `self`, a way of the page, told in the frame of a shape's parent, into which `down` carries a direction of the page (`Reader::vector_from_page`): the nearest of
+    /// that frame's four ways where a group is turned by other than a quarter turn (ours), and `self` where `down` gives no way.
+    pub(super) fn in_frame(self, down: impl FnOnce(P) -> P) -> Dir {
+        let (dx, dy) = down(self.vector());
+        Dir::from_vector(dx, dy).unwrap_or(self)
     }
 
     pub(super) fn horizontal(self) -> bool {
@@ -119,6 +130,11 @@ impl Dir {
         }
     }
 
+    /// The axis that the way runs along.
+    pub(super) fn axis(self) -> Axis {
+        if self.horizontal() { Axis::X } else { Axis::Y }
+    }
+
     pub(super) fn vector(self) -> P {
         match self {
             Dir::Right => (1.0, 0.0),
@@ -127,25 +143,6 @@ impl Dir {
             Dir::Down => (0.0, -1.0),
         }
     }
-}
-
-/// The end a Z between two connection points turns near, from the boxes of the two shapes it is glued to, seen along
-/// `across`, the axis the middle leg runs along (x for a level leg): the gap between the boxes' facing sides, positive where they stand
-/// apart and negative where they overlap, picks the end when it is above [`ZLEG_BAND_LOW`] and at most [`ZLEG_BAND_HIGH`], and the begin
-/// otherwise. A box with a corner that is no number picks the begin.
-pub fn zleg_end(begin_box: &Quad, end_box: &Quad, across: Axis) -> ZlegEnd {
-    let span = |quad: &Quad| {
-        quad.iter().try_fold((f64::INFINITY, f64::NEG_INFINITY), |(low, high), p| {
-            let v = match across {
-                Axis::X => p.0,
-                Axis::Y => p.1,
-            };
-            v.is_finite().then(|| (low.min(v), high.max(v)))
-        })
-    };
-    let (Some(a), Some(b)) = (span(begin_box), span(end_box)) else { return ZlegEnd::Begin };
-    let gap = a.0.max(b.0) - a.1.min(b.1);
-    if gap > ZLEG_BAND_LOW + ZLEG_TOLERANCE && gap <= ZLEG_BAND_HIGH + ZLEG_TOLERANCE { ZlegEnd::End } else { ZlegEnd::Begin }
 }
 
 pub(crate) fn dot(a: P, b: P) -> f64 {
@@ -170,10 +167,26 @@ pub(super) fn step(p: P, d: Dir, by: f64) -> P {
     (p.0 + v.0 * by, p.1 + v.1 * by)
 }
 
+/// The axis that a leg along `way` runs along.
+const fn run_of(way: Dir) -> Axis {
+    match way {
+        Dir::Right | Dir::Left => Axis::X,
+        Dir::Up | Dir::Down => Axis::Y,
+    }
+}
+
+/// The axis across `axis`.
+const fn across(axis: Axis) -> Axis {
+    match axis {
+        Axis::X => Axis::Y,
+        Axis::Y => Axis::X,
+    }
+}
+
 /// The route from `b` (leaving along `bdir`) to `e` (leaving along `edir`, so arriving the other way): the points in order, first `b`
-/// and last `e`, at most [`MAX_POINTS`]. A `turn` moves the middle leg of a Z out from the middle and plays no part in
+/// and last `e`, at most [`MAX_POINTS`]. The middle leg of a Z stands near `near_end`, or half way with none; it plays no part in
 /// any other shape of route. Non-finite input gives the two ends joined.
-fn route(b: P, bdir: Option<Dir>, e: P, edir: Option<Dir>, turn: Option<Turn>, lengths: &Lengths) -> Vec<P> {
+fn route(b: P, bdir: Option<Dir>, e: P, edir: Option<Dir>, near_end: Option<ZlegEnd>, lengths: &Lengths) -> Vec<P> {
     if !(b.0.is_finite() && b.1.is_finite() && e.0.is_finite() && e.1.is_finite()) {
         return vec![b, e];
     }
@@ -182,7 +195,7 @@ fn route(b: P, bdir: Option<Dir>, e: P, edir: Option<Dir>, turn: Option<Turn>, l
         return vec![b, e];
     }
     let (u, v) = directions(b, bdir, e, edir);
-    let mut points = tidy(legs(b, u, e, v, turn, lengths));
+    let mut points = tidy(legs(b, u, e, v, near_end, lengths));
     if flaws(&points) > 0 {
         let bridged = detour(b, u, e, v, lengths);
         if flaws(&bridged) < flaws(&points) {
@@ -226,12 +239,12 @@ fn sideways(along: Dir, toward: P) -> Dir {
 }
 
 /// The corners between the ends, by the rules 2 to 5.
-fn legs(b: P, u: Dir, e: P, v: Dir, turn: Option<Turn>, lengths: &Lengths) -> Vec<P> {
+fn legs(b: P, u: Dir, e: P, v: Dir, near_end: Option<ZlegEnd>, lengths: &Lengths) -> Vec<P> {
     if u == v {
         return c_shape(b, u, e, lengths);
     }
     if u == v.opposite() {
-        return if dot(sub(e, b), u.vector()) >= -EPS { z_shape(b, u, e, turn) } else { behind_facing(b, u, e, v, lengths) };
+        return if dot(sub(e, b), u.vector()) >= -EPS { z_near(b, u, e, near_end, lengths) } else { behind_facing(b, u, e, v, lengths) };
     }
     // At right angles: the corner is on the line of `b` along `u` and the line of `e` along `v`.
     let corner = if u.horizontal() { (e.0, b.1) } else { (b.0, e.1) };
@@ -242,25 +255,26 @@ fn legs(b: P, u: Dir, e: P, v: Dir, turn: Option<Turn>, lengths: &Lengths) -> Ve
     }
 }
 
-/// Out, across at the middle, in (rule 2), or across where `turn` says.
-fn z_shape(b: P, u: Dir, e: P, turn: Option<Turn>) -> Vec<P> {
-    if u.horizontal() {
-        let mx = crossing(b.0, e.0, turn);
-        vec![b, (mx, b.1), (mx, e.1), e]
-    } else {
-        let my = crossing(b.1, e.1, turn);
-        vec![b, (b.0, my), (e.0, my), e]
-    }
+/// Out, across, and in (rule 2): the leg across as far out of `near_end` as the line has room for ([`Lengths::turn`]), or half way with none.
+fn z_near(b: P, u: Dir, e: P, near_end: Option<ZlegEnd>, lengths: &Lengths) -> Vec<P> {
+    let (from, to) = if u.horizontal() { (b.0, e.0) } else { (b.1, e.1) };
+    let turn = near_end.map(|near| Turn { distance: lengths.turn(u, (to - from).abs()), near });
+    z_across(b, u, e, crossing(from, to, turn))
+}
+
+/// From `b` along the way `u` to the line `at`, across along it, and on to `e`.
+fn z_across(b: P, u: Dir, e: P, at: f64) -> Vec<P> {
+    if u.horizontal() { vec![b, (at, b.1), (at, e.1), e] } else { vec![b, (b.0, at), (e.0, at), e] }
 }
 
 /// Where the leg across a Z lies on the axis its ends leave along, which runs from `from` (the begin's) to `to` (the end's): half way,
-/// or `turn.distance` from the end `turn` names, toward the other. Half way too where half the distance between them is less than the
+/// or `turn.distance` from the end `turn` names, toward the other. Half way too where the distance between them is not more than the
 /// turn distance, or the turn distance is not above 0. Two finite ends further out than half the largest number may add up (or, of two
 /// signs, differ) by more than the largest number: where that makes the place an infinity, it is half way, each end halved first.
 fn crossing(from: f64, to: f64, turn: Option<Turn>) -> f64 {
     let gap = to - from;
     let at = match turn {
-        Some(Turn { distance, near }) if distance > 0.0 && gap.abs() / 2.0 >= distance => match near {
+        Some(Turn { distance, near }) if distance > 0.0 && gap.abs() > distance => match near {
             ZlegEnd::Begin => from + distance.copysign(gap),
             ZlegEnd::End => to - distance.copysign(gap),
         },
@@ -341,6 +355,12 @@ fn runs_over(a: (P, P), b: (P, P)) -> bool {
     false
 }
 
+/// Whether the route leaves its begin by `u` and its end by `v`, so that it comes in to its end the other way.
+pub(super) fn keeps_ways(points: &[P], u: Dir, v: Dir) -> bool {
+    let ([first, second, ..], [.., before, last]) = (points, points) else { return false };
+    dot(sub(*second, *first), u.vector()) > 0.0 && dot(sub(*last, *before), v.vector()) < 0.0
+}
+
 pub(super) fn length_of(points: &[P]) -> f64 {
     points.windows(2).map(|w| (w[0].0 - w[1].0).abs() + (w[0].1 - w[1].1).abs()).sum()
 }
@@ -350,21 +370,16 @@ pub(super) fn length_of(points: &[P]) -> f64 {
 /// [`Lengths::standoff`], or shorter where two ends are so close that the full one would run over the other's (half the gap between them in `x` or
 /// in `y`), or none. The best has the fewest flaws (a route that does not leave along an end's direction counts one, any other flaw two),
 /// then the least of length and [`Lengths::bend`] for each bend.
-#[expect(clippy::cast_precision_loss, reason = "a detour candidate has at most six points, exact in f64")]
 fn detour(b: P, u: Dir, e: P, v: Dir, lengths: &Lengths) -> Vec<P> {
-    let across = |a: f64, c: f64| [(a + c) / 2.0, a, c, a.max(c) + lengths.jog, a.min(c) - lengths.jog];
+    let lines = |a: f64, c: f64, jog: f64| [(a + c) / 2.0, a, c, a.max(c) + jog, a.min(c) - jog];
     let standoffs = |full: f64| {
         let tried = [full, (b.0 - e.0).abs() / 2.0, (b.1 - e.1).abs() / 2.0, 0.0];
         tried.into_iter().filter(|s| s.is_finite() && *s >= 0.0 && *s <= full).collect::<Vec<f64>>()
     };
-    let leaves = |points: &[P]| match (points.first(), points.get(1), points.last(), points.len().checked_sub(2).and_then(|i| points.get(i))) {
-        (Some(&a), Some(&a2), Some(&z), Some(&z1)) => dot(sub(a2, a), u.vector()) > 0.0 && dot(sub(z, z1), v.vector()) < 0.0,
-        _ => false,
-    };
     let mut best: Option<(usize, f64, Vec<P>)> = None;
     let mut consider = |points: Vec<P>| {
-        let flawed = 2 * flaws(&points) + usize::from(!leaves(&points));
-        let price = length_of(&points) + lengths.bend * points.len().saturating_sub(2) as f64;
+        let flawed = 2 * flaws(&points) + usize::from(!keeps_ways(&points, u, v));
+        let price = lengths.price(&points);
         if best.as_ref().is_none_or(|(f, c, _)| flawed < *f || (flawed == *f && price < *c)) {
             best = Some((flawed, price, points));
         }
@@ -373,10 +388,10 @@ fn detour(b: P, u: Dir, e: P, v: Dir, lengths: &Lengths) -> Vec<P> {
     for &out in &begin_standoffs {
         for &back in &end_standoffs {
             let (bs, es) = (step(b, u, out), step(e, v, back));
-            for x in across(bs.0, es.0) {
+            for x in lines(bs.0, es.0, lengths.jog.0) {
                 consider(tidy(vec![b, bs, (x, bs.1), (x, es.1), es, e]));
             }
-            for y in across(bs.1, es.1) {
+            for y in lines(bs.1, es.1, lengths.jog.1) {
                 consider(tidy(vec![b, bs, (bs.0, y), (es.0, y), es, e]));
             }
         }
@@ -385,7 +400,7 @@ fn detour(b: P, u: Dir, e: P, v: Dir, lengths: &Lengths) -> Vec<P> {
 }
 
 /// Drops repeated points and points on the line between their neighbours, and keeps at most [`MAX_POINTS`].
-pub(super) fn tidy(points: Vec<P>) -> Vec<P> {
+pub(in crate::draw) fn tidy(points: Vec<P>) -> Vec<P> {
     let mut out = tidy_all(points);
     out.truncate(MAX_POINTS);
     out

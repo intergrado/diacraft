@@ -132,8 +132,8 @@ fn a_newline_typed_before_a_held_paragraph_leaves_the_file_s_list_as_it_was() {
     assert_eq!(chars_of(&doc), "one\n\ntwo");
     assert_eq!(ext_of(&doc), before);
     assert_eq!(names(&ext_of(&doc)), named(&["P1", "P2"]));
-    // A newline at the very start, and at the end.
-    for (at, expected) in [(0, "\none\ntwo"), (7, "one\ntwo\n")] {
+    // A newline at the very start, and at the end, where the empty line it starts needs the line feed that ends a text behind it.
+    for (at, expected) in [(0, "\none\ntwo"), (7, "one\ntwo\n\n")] {
         let mut doc = doc_with_held("one\ntwo");
         assert!(set_text_range(&mut doc, 1, 1, at, at, "\n").unwrap());
         assert_eq!(chars_of(&doc), expected);

@@ -19,7 +19,7 @@ use crate::write::shapes::write_new::{push_shape, rectangle};
 const PATH: &str = "DiaCraft/document.xml";
 
 /// The outline of [`full_shape`] as the writer says it.
-const OUTLINE: &str = "draw:enhanced-path=\"M 0 21600 L 21600 21600 21600 0 0 0 0 21600 Z F N\"";
+pub(crate) const OUTLINE: &str = "draw:enhanced-path=\"M 0 21600 L 21600 21600 21600 0 0 0 0 21600 Z F N\"";
 
 /// The id the new shape of the fixtures is given.
 fn shape_id() -> u32 {
@@ -87,7 +87,7 @@ fn master(id: u32) -> Master {
 }
 
 /// The drawing saved with the full shape (and master 2, which the shape is an instance of).
-fn saved() -> Vec<u8> {
+pub(crate) fn saved() -> Vec<u8> {
     let mut o = open(&Drawing::a4().page(&crate::write::plan::write_core::custom("s1", "1cm")));
     push_shape(&mut o.doc, full_shape());
     o.doc.masters.push(Arc::new(master(2)));
@@ -115,7 +115,7 @@ fn like_libreoffice(content: String) -> String {
 }
 
 /// The package without DiaCraft's document file and its manifest row, as every LibreOffice save leaves it.
-fn without_the_document_file(bytes: &[u8]) -> Vec<u8> {
+pub(crate) fn without_the_document_file(bytes: &[u8]) -> Vec<u8> {
     rebuild(
         bytes,
         |name, b| (name != PATH).then(|| b.to_vec()),
@@ -1375,7 +1375,7 @@ fn the_fingerprints_of_a_style_are_charged_to_the_items_of_the_read_when_they_ar
         let style =
             format!("<style:style style:name=\"g\" style:family=\"graphic\"><style:graphic-properties draw:fill=\"none\" {attrs}/></style:style>");
         let shape = "<draw:custom-shape draw:style-name=\"g\" svg:x=\"1cm\" svg:y=\"1cm\" svg:width=\"2cm\" svg:height=\"1cm\"><text:p/><draw:enhanced-geometry svg:viewBox=\"0 0 21600 21600\" draw:enhanced-path=\"M 0 0 L 21600 0 21600 21600 Z N\"/></draw:custom-shape>";
-        read(&Drawing::a4().auto(&style).page(shape).bytes(), &Limits::default()).unwrap().1.work.items
+        Drawing::a4().auto(&style).page(shape).charged()
     };
     for n in [200usize, 800] {
         let (with, without) = (items(n, true), items(n, false));

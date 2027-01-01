@@ -13,21 +13,28 @@ use std::sync::Arc;
 
 use diacraft_engine::EngineError;
 use diacraft_engine::draw::data_graphic::data_fields::{self, FieldNode, ItemAt, PageField, PageFields, Source, Tick};
-use egui::{Align2, CornerRadius, Rect, RichText, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
+use diacraft_i18n::{n_, tc, text, tl, tn};
+use egui::{CornerRadius, Rect, RichText, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 use serde_json::{Map, Value, json};
 
 use crate::app::DiacraftApp;
 use crate::help::ScreenTips as _;
+use crate::window::status_bar;
 use crate::window::theme::{self, Tokens, size};
 use crate::window::widgets::{self, label_colour, paint_button_bg};
 
 /// The pane's first line.
-const HEADING: &str = "Choose column fields to apply data graphics";
+const HEADING: &str = n_!("Choose column fields to apply data graphics");
 /// What the pane says when the drawing has no data set and no shape of the page has a field: both places a field can come from.
-const NO_DATA: &str = "This page has no data. Import external data (Data > Quick Import or Custom Import) or add Shape Data to a shape, and its fields are listed here.";
+const NO_DATA: &str = n_!(
+    // i18n: Data, Quick Import and Custom Import are the names of the ribbon's tab and buttons
+    "This page has no data. Import external data (Data > Quick Import or Custom Import) or add Shape Data to a shape, and its fields are listed here."
+);
 /// Why a control that acts on the highlighted field is quiet.
+// i18n: A field is a value in a text that is worked out, such as a date or a page number.
 const NO_FIELD: &str = "choose a field in Data Graphic Fields";
 /// Why Position and Configure are quiet with nothing selected: they act on the items of the shapes selected.
+// i18n: A field is a value in a text that is worked out, such as a date or a page number.
 const NO_SHAPE: &str = "select a shape that shows the field";
 /// The height of a field's row, in points.
 const ROW_H: f32 = 24.0;
@@ -190,26 +197,32 @@ impl DiacraftApp {
     }
 
     pub(super) fn data_graphic_fields_body(&mut self, ui: &mut Ui, t: &Tokens) {
-        say(ui, t, HEADING);
+        say(ui, t, text(HEADING));
         let listed = self.data_fields_listed();
         let found = match listed.as_ref() {
             Ok(found) => found,
             Err(words) => return say(ui, t, words),
         };
         if found.nodes.is_empty() {
-            return say(ui, t, NO_DATA);
+            return say(ui, t, text(NO_DATA));
         }
         for node in &found.nodes {
             self.data_node(ui, t, node);
         }
         if found.left_out > 0 {
-            say(ui, t, &format!("{} more fields are not listed.", found.left_out));
+            let left_out = u64::try_from(found.left_out).unwrap_or(u64::MAX);
+            say(ui, t, &tn!(left_out, "{n} more field is not listed.", "{n} more fields are not listed."));
         }
     }
 
     /// A node: its heading, then its fields.
     fn data_node(&mut self, ui: &mut Ui, t: &Tokens, node: &FieldNode) {
-        let heading = ui.add(egui::Label::new(RichText::new(&node.title).font(theme::font(size::LABEL)).strong().color(t.text)).truncate());
+        // A data set's node is named after it; the node of Shape Data is named by the window's word for it.
+        let title = match node.source {
+            Source::DataSet(_) => node.title.as_str(),
+            Source::ShapeData => tc!("ribbon", "Shape Data"),
+        };
+        let heading = ui.add(egui::Label::new(RichText::new(title).font(theme::font(size::LABEL)).strong().color(t.text)).truncate());
         self.note(node_name(node.source), heading.rect, true);
         ui.add_space(2.0);
         for field in &node.fields {
@@ -232,7 +245,8 @@ impl DiacraftApp {
             Source::ShapeData => None,
         };
         let tick = ui.interact(boxed.expand(4.0), ui.scope_id().with(("data_field_tick", salt, &field.label)), Sense::click());
-        let words = format!("Show {}", field.label);
+        // i18n: what the check box of a field says: {name} is the field
+        let words = tl!("Show {name}").replace("{name}", &field.label);
         widgets::name_check(&tick, enabled, field.tick == Tick::On, &words);
         paint_field_box(ui, t, boxed, field.tick, enabled, tick.hovered(), tick.has_focus());
         self.note(format!("{}.tick.{}", row_prefix(source), field.label), boxed, enabled);
@@ -244,9 +258,12 @@ impl DiacraftApp {
         widgets::name_toggle(&press, true, highlighted, &field.label);
         paint_button_bg(ui, name, &press, true, highlighted, t, 3);
         let shown = ui.painter().with_clip_rect(name.shrink2(vec2(4.0, 0.0)).intersect(ui.clip_rect()));
-        shown.text(pos2(name.left() + 6.0, name.center().y), Align2::LEFT_CENTER, &field.label, theme::font(size::LABEL), label_colour(t, true));
+        let colour = label_colour(t, true);
+        let galley = status_bar::elided(ui, &field.label, &theme::font(size::LABEL), colour, name.width() - 10.0);
+        shown.galley(pos2(name.left() + 6.0, name.center().y - galley.size().y / 2.0), galley, colour);
         self.note(format!("{}.field.{}", row_prefix(source), field.label), name, true);
-        let tip = format!("Choose {} for the Data Graphics gallery, Position and Configure", field.label);
+        // i18n: {name} is a field; Data Graphics, Position and Configure are names of the ribbon's gallery and buttons
+        let tip = tl!("Choose {name} for the Data Graphics gallery, Position and Configure").replace("{name}", &field.label);
         if press.screen_tip(tip).clicked() {
             let _ = self.execute("window.dataField", &json!({"field": field.label}));
         }

@@ -42,9 +42,9 @@ fn scene_of(session: &Session) -> Scene {
     Scene::build(doc, doc.pages.get(0).unwrap().id, session.revision()).unwrap()
 }
 
-/// Half a second of frames: the next click is not the second of a double click.
+/// More than half a second of frames: the next click is not the second of a double click.
 fn pause(w: &mut Window) {
-    for _ in 0..30 {
+    for _ in 0..40 {
         w.step();
     }
 }

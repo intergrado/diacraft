@@ -12,6 +12,12 @@ use crate::draw::route::{P, distance};
 /// The straight pieces that stand for each span of the curve.
 const PIECES: u32 = 8;
 
+/// The pieces of each span where the length of the curve is asked for: a place on it is then right to a ten-thousandth of an inch.
+const MEASURED_PIECES: u32 = 128;
+
+/// The most control points of a curve that is measured: a route has far fewer, and the time to measure one grows with the square of them.
+const MOST_MEASURED: usize = 128;
+
 /// The control points a cubic is written with: three points double the middle one, since a cubic needs four.
 pub(crate) fn polygon(control: &[P]) -> Vec<P> {
     match *control {
@@ -22,6 +28,15 @@ pub(crate) fn polygon(control: &[P]) -> Vec<P> {
 
 /// The line the cubic on `control` draws, as straight pieces. Points that give no cubic (two, or a route of no length) are joined as they are.
 pub(crate) fn sample(control: &[P]) -> Vec<P> {
+    in_pieces(control, PIECES)
+}
+
+/// [`sample`] in pieces so short that they are as long as the curve. A curve of more control points than [`MOST_MEASURED`], which only a file holds, gives the lines between them.
+pub(crate) fn measured(control: &[P]) -> Vec<P> {
+    if control.len() > MOST_MEASURED { control.to_vec() } else { in_pieces(control, MEASURED_PIECES) }
+}
+
+fn in_pieces(control: &[P], pieces: u32) -> Vec<P> {
     let control = polygon(control);
     let knots = knots(&control);
     let points = control.iter().map(|&(x, y)| Point::new(x, y)).collect();
@@ -32,8 +47,8 @@ pub(crate) fn sample(control: &[P]) -> Vec<P> {
         if to <= from {
             continue;
         }
-        for piece in 1..=PIECES {
-            let at = curve.eval(from + (to - from) * f64::from(piece) / f64::from(PIECES));
+        for piece in 1..=pieces {
+            let at = curve.eval(from + (to - from) * f64::from(piece) / f64::from(pieces));
             out.push((at.x, at.y));
         }
     }

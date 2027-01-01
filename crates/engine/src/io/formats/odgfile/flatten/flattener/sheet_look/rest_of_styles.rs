@@ -2,10 +2,10 @@
 //! which no other rule of the copy holds. The copy has no link to the style sheet, so a cell nobody copies is the root's when the file is opened again: the second color of a pattern is black, a group
 //! is drawn with the root's fill and line, and a text typed later has no color behind it.
 
-use diacraft_doc::{CellAddr, CellName, Family, RowKey, Shape, ShapeRef, Sheet, SheetRef, Text, ValueKind, cell_info};
+use diacraft_doc::{CellAddr, CellName, Family, Lookup, RowKey, Shape, ShapeRef, Sheet, SheetRef, Text, ValueKind, cell_info};
 
 use super::super::super::{Lost, STYLE_LOOK, TEXT_FORMAT, Work};
-use super::super::text_of_styles::{Given, RowsAs};
+use super::super::text_of_styles::{Given, RowsAs, within_the_rows_written};
 use super::super::{ARROW_CELLS, Flattener};
 use crate::io::check::cells::is_default;
 
@@ -49,8 +49,10 @@ impl Flattener<'_, '_, '_> {
                         // A color is the one it shows: a number names one of the drawing's colors.
                         let shown = if kind == ValueKind::Color && family != Family::Text { self.colour(&on, name.as_str(), work)? } else { None };
                         let cell = shown.unwrap_or(cell);
-                        // What a fill or a line is with no such cell is left out, where the root would not answer in its place.
+                        // What a fill or a line is with no such cell is left out, where the root would not answer in its place. (A gradient turns with its shape
+                        // where nothing says, so the 0 that stops it says something.)
                         let says_nothing = family != Family::Text
+                            && name.as_str() != "RotateGradientWithShape"
                             && cell.formula.text().is_none()
                             && cell.value.as_ref().is_some_and(|value| is_default(kind, value.text()))
                             && !self.root_holds(name.as_str());
@@ -66,19 +68,47 @@ impl Flattener<'_, '_, '_> {
             let Some((section, _)) = names.stops.first() else { continue };
             let turned_on = if *section == "FillGradient" { "FillGradientEnabled" } else { "LineGradientEnabled" };
             if self.num(&on, turned_on, work)? != 0.0 {
-                // A row that the theme fills is no stop on a shape that selects no theme: the copy holds no black one in its place.
-                let drawn: Vec<u32> = names
-                    .stops
-                    .iter()
-                    .map(|(_, ix)| *ix)
-                    .filter(|ix| !self.look.stop_without_theme(&on, &CellAddr::in_row(section, None, RowKey::Ix(*ix), "GradientStopColor")))
-                    .collect();
+                // A row whose color comes to nothing is no stop of the shape: the theme gives it none, or it is the theme's on a shape that selects no
+                // theme. The copy holds no black one in its place.
+                within_the_rows_written(section, names.stops.len())?;
+                let (mut drawn, mut none) = (Vec::new(), Vec::new());
+                for (_, ix) in &names.stops {
+                    work.tick(1)?;
+                    let colour = CellAddr::in_row(section, None, RowKey::Ix(*ix), "GradientStopColor");
+                    let is_none = self.look.stop_without_theme(&on, &colour) || matches!(self.of_a_style(&on, &colour, work)?, Given::NoValue);
+                    if is_none { none.push(*ix) } else { drawn.push(*ix) }
+                }
                 if self.rows_of_styles(&on, (section, RowsAs::Own), drawn.into_iter(), sheet, work)? {
                     lost |= STYLE_LOOK;
                 }
+                self.hold_rows_of_the_root(&on, section, &none, sheet, work)?;
             }
         }
         Ok(lost)
+    }
+
+    /// The copy stands on the root style, so a row that is no stop of the shape and that the root gives a color would be one when the file is read: the
+    /// copy holds what the style sheet says in that row, `THEMEVAL()` as a rule, which comes to nothing here too and takes the stop of a theme that
+    /// gives one.
+    fn hold_rows_of_the_root(&self, on: &SheetRef, section: &str, rows: &[u32], sheet: &mut Sheet, work: &mut Work) -> Result<(), String> {
+        let Some(root) = self.look.res.sheet(&SheetRef::Style(0)) else { return Ok(()) };
+        for &ix in rows {
+            // The row and the three cells it may take.
+            work.tick(4)?;
+            let at = |name| CellAddr::in_row(section, None, RowKey::Ix(ix), name);
+            if !matches!(root.lookup(&at("GradientStopColor")), Lookup::Found(_)) {
+                continue;
+            }
+            for name in ["GradientStopColor", "GradientStopColorTrans", "GradientStopPosition"] {
+                let addr = at(name);
+                if matches!(sheet.lookup(&addr), Lookup::Missing)
+                    && let Some(cell) = self.look.res.resolve(on, &addr).and_then(|found| found.formula.cell)
+                {
+                    sheet.set_cell(&addr, cell.clone()).map_err(|error| error.to_string())?;
+                }
+            }
+        }
+        Ok(())
     }
 
     /// [`Flattener::rest_of_styles`] for `sheet`, the own sheet of the copy of the group `shape` at `at`: a `draw:g` has no look of its own in the markup, so the whole of it is DiaCraft's data. **The rows

@@ -11,7 +11,8 @@ use diacraft_help::fold::Casing;
 use diacraft_help::index::{IndexTopic, TopicIndex};
 use diacraft_help::rank::{Candidate, MatchKind, rank};
 use diacraft_help::tables::Tip;
-use diacraft_help::{Block, Bundle, CodeLang, List, Target, Text, Topic, embedded, host};
+use diacraft_help::write::write_markdown;
+use diacraft_help::{Bundle, Target, Topic, embedded, host};
 use serde_json::{Value, json};
 
 use crate::Session;
@@ -35,7 +36,9 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
             "Search Help",
             [],
             None,
-            "query: text, the words to look for. Each must start a word of a command's label, menu or keywords, or of a help topic. The \
+            "query: text, the words to look for. Each must start a word of a command's label, menu or keywords, or of a help topic. When no \
+             command matches so, a word of five letters or more may be one letter from the start of a word (added, left out, changed or \
+             swapped with the next, and the first letter stays), and the commands found say `near`. The \
              first 255 characters and 16 words are read; limit: whole number from 1 to 50, optional (default 10). It is the most commands \
              and the most topics answered; topics: true or false, optional (default true), whether to search the help topics too; lang: \
              text, optional, a language tag such as de. The topics are in that language where the help has it (default en, English)",
@@ -111,7 +114,8 @@ fn lang_of(p: &Value, cmd: &str) -> Result<String> {
 // ------------------------------------------------------------------------------------------------ commands
 
 /// The commands of the registry that match `query`, ranked as the title bar's search ranks them: a label that starts with the query, then a label that holds
-/// every word, then the menu path and the keywords, ties in the registry's order. A command that cannot run now is listed with the reason.
+/// every word, then the menu path and the keywords, ties in the registry's order; and only when no command matches so, those one small typo from it. A
+/// command that cannot run now is listed with the reason.
 fn commands_found(s: &Session, help: &Bundle, query: &str, limit: usize) -> Vec<Value> {
     let specs = command_specs();
     let tips: HashMap<&str, &Tip> = help.tips().rows().iter().map(|t| (t.key.as_str(), t)).collect();
@@ -142,6 +146,7 @@ fn command_entry(info: CommandInfo, kind: MatchKind) -> Value {
         MatchKind::LabelStart => "label_start",
         MatchKind::Label => "label",
         MatchKind::Other => "other",
+        MatchKind::Near => "near",
     };
     let mut entry =
         json!({ "id": info.id, "label": info.label, "menu": info.menu, "shortcut": info.shortcut, "enabled": info.enabled, "matched": matched });
@@ -172,6 +177,7 @@ fn home_order(help: &Bundle) -> Vec<(&str, Option<&str>)> {
 /// the home's order), at most `limit`. A translated topic is found by its English title and keywords too.
 fn topics_found(help: &Bundle, lang: &str, query: &str, limit: usize) -> Vec<Value> {
     let shown_topics: Vec<(&str, Topic)> = home_order(help).into_iter().filter_map(|(id, _)| help.translated(id, lang).map(|t| (id, t))).collect();
+    log_problems(help);
     let translated = shown_topics.iter().any(|(id, _)| help.catalog(lang, id).is_some());
     let items: Vec<IndexTopic<'_>> = shown_topics
         .iter()
@@ -202,7 +208,9 @@ fn topics_found(help: &Bundle, lang: &str, query: &str, limit: usize) -> Vec<Val
 /// The answer of `help.topic`: the topic `id` in `lang` as Help Markdown, English where the help has no translation.
 fn topic_answer(help: &Bundle, id: &str, lang: &str) -> Result<Value> {
     const ID: &str = "help.topic";
-    let Some(topic) = help.translated(id, lang) else {
+    let topic = help.translated(id, lang);
+    log_problems(help);
+    let Some(topic) = topic else {
         let why = if host::GENERATED_TOPICS.contains(&id) {
             format!("`{}` is a topic made by the app on screen and has no text here: help.search finds the commands", shown(id))
         } else if help.ids().is_empty() {
@@ -228,13 +236,20 @@ fn topic_answer(help: &Bundle, id: &str, lang: &str) -> Result<Value> {
     Ok(answer)
 }
 
+/// Puts what was wrong in the catalogs just read in the log.
+fn log_problems(help: &Bundle) {
+    for (file, problem) in help.take_problems() {
+        log::warn!("help: {}: {problem}", shown(&file));
+    }
+}
+
 /// The address of the topic's page on the website, for a topic that is published there (`site: yes`).
 fn page_url(topic: &Topic) -> Option<String> {
     let site = host::WEB_PREFIXES.first()?;
     topic.header.site.publish.then(|| format!("{site}/{}", topic.header.site.address(&topic.header.id)))
 }
 
-/// Where the topic's links go, each once, in the order they first appear, written as a link target is written in a topic (`topic:id#anchor`, `ctl:Id`, `cmd:id`, `key:Cmd+Z`).
+/// Where the topic's links go, each once, in the order they first appear, written as a link target is written in a topic (`topic:id#anchor`, `ctl:Id`, `cmd:id`, `stencil:id`, `key:Cmd+Z`).
 fn links_of(topic: &Topic) -> Vec<String> {
     let mut seen = HashSet::new();
     topic.links().into_iter().map(|(_, target)| target_text(target)).filter(|t| seen.insert(t.clone())).collect()
@@ -247,63 +262,9 @@ fn target_text(target: &Target) -> String {
         Target::Anchor(anchor) => format!("#{anchor}"),
         Target::Control(id) => format!("ctl:{id}"),
         Target::Command(id) => format!("cmd:{id}"),
+        Target::Stencil(id) => format!("stencil:{id}"),
         Target::Key(chord) => format!("key:{}", chord.canonical()),
         Target::Web(url) => url.clone(),
-    }
-}
-
-/// The blocks of a topic as Help Markdown again, one block after another with a blank line between. A translated text may hold a line break (a catalog's `\n`), which is a space here.
-fn write_markdown(topic: &Topic) -> String {
-    let line = |text: &str| text.replace('\n', " ");
-    let blocks: Vec<String> = topic
-        .doc
-        .blocks
-        .iter()
-        .map(|block| match block {
-            Block::Heading { level, text, anchor } => {
-                format!("{} {} {{#{anchor}}}", if *level == 3 { "###" } else { "##" }, line(&text.source))
-            }
-            Block::Para(text) => line(&text.source),
-            Block::Note(text) => format!("> {}", line(&text.source)),
-            Block::List(list) => {
-                let mut lines = Vec::new();
-                write_list(list, "", &mut lines);
-                lines.join("\n")
-            }
-            Block::Code { lang, text } => {
-                let word = match lang {
-                    CodeLang::Text => "text",
-                    CodeLang::Sh => "sh",
-                    CodeLang::Json => "json",
-                };
-                format!("```{word}\n{text}\n```")
-            }
-            Block::Table { header, rows } => {
-                let row = |cells: Vec<String>| format!("|{}|", cells.join("|"));
-                let cells = |texts: &[Text]| texts.iter().map(|t| format!(" {} ", line(&t.source).replace('|', "\\|"))).collect::<Vec<_>>();
-                let mut lines = vec![row(cells(header)), row(header.iter().map(|_| "---".to_owned()).collect())];
-                lines.extend(rows.iter().map(|r| row(cells(r))));
-                lines.join("\n")
-            }
-            Block::Picture { alt, name, .. } => {
-                let alt = line(alt).replace('\\', "\\\\").replace('[', "\\[").replace(']', "\\]");
-                format!("![{alt}](site:{name})")
-            }
-        })
-        .collect();
-    let mut out = blocks.join("\n\n");
-    out.push('\n');
-    out
-}
-
-/// The items of a list, and of the list nested in each (two levels).
-fn write_list(list: &List, indent: &str, lines: &mut Vec<String>) {
-    for (i, item) in list.items.iter().enumerate() {
-        let marker = if list.ordered { format!("{}.", i + 1) } else { "-".to_owned() };
-        lines.push(format!("{indent}{marker} {}", item.text.source.replace('\n', " ")));
-        if let Some(sub) = &item.sub {
-            write_list(sub, "  ", lines);
-        }
     }
 }
 

@@ -27,17 +27,17 @@ In your client’s Model Context Protocol (MCP) settings, add a server that comm
 
 Give the agent a destination you can find again. For example, replace the path in this request with an unused filename in an existing folder.
 
-> *A request for the agent* Create a blank drawing. Put two rectangles labelled Draft and Review side by side, connect Draft to Review, and save the drawing as `/path/to/review.diacraft`.
+> *A request for the agent* Create a blank drawing. Put two rectangles labeled Draft and Review side by side, connect Draft to Review, and save the drawing as `/path/to/review.diacraft`.
 
-![Two rectangles side by side, labelled Draft and Review, joined by a straight connector with an arrowhead at Review.](site:sheet-two-steps)
+![Two rectangles side by side, labeled Draft and Review, joined by a straight connector with an arrowhead at Review.](site:sheet-two-steps)
 
 *The drawing that request describes. It was made with the commands an agent runs through `command_run`: `file.new`, `shape.drop`, `shape.set_text` and `connector.add`. The picture is the part of the page with the shapes, from `diacraft-cli export`.*
 
-The agent can use `command_list` to find commands and their parameters, and `command_run` to run them. A headless session ends with the server, so have the agent save the file before you close the client.
+The agent can use `command_list` to find commands and their parameters, and `command_run` to run them. With `page_picture` it looks at a page it has drawn, as a PNG picture, and no file is written. A headless session ends with the server, so have the agent save the file before you close the client.
 
 To keep the agent’s files to a folder of your choice, add `"--automation-read-root"` and `"--automation-write-root"` to the arguments, each followed by the folder. The agent’s commands then open files only from the first, and save, export and print only into the second. A path outside is refused, and the server tells the client which folders it keeps to.
 
-Without them, the agent reaches any file you can, except one on a network share or a device path, which it never reaches without a folder on that share.
+Without them, the agent reaches any file you can, except one whose path names a network share or a device. A share that is mounted in a folder counts as part of that folder.
 
 ## Work in the visible window {#visible-window}
 

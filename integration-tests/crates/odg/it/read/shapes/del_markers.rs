@@ -219,7 +219,7 @@ fn v159_a_shape_whose_members_are_all_markers_is_one_element() {
 }
 
 /// A page with rectangle 3, a marker at its top level (shape 4: a rectangle 1 by 1 inch that holds `Del`, its cells and its `Geometry`) and rectangle 5.
-fn page_marker() -> Document {
+pub(crate) fn page_marker() -> Document {
     let mut doc = blank(0);
     push_shape(&mut doc, rectangle(3, "Three", (1.0, 1.0, 2.0, 2.0)));
     let mut four = rectangle(4, "Four", (4.0, 1.0, 2.54, 2.54));
@@ -276,7 +276,7 @@ fn v161_a_marker_the_reader_refuses_is_left_out_and_adds_no_shape() {
 
 /// The drawing as the build before this row saved it: an element for the marker, with `diacraft:id="4294967295"` and the deleted flag in its `vsdx` shell, and no `marker` in the entry. (The file is
 /// made by writing the drawing with the marker as a shape that holds a VSDX attribute, so that it has a shell, and putting the deleted flag into the shell.)
-fn earlier_build() -> Vec<u8> {
+pub(crate) fn earlier_build() -> Vec<u8> {
     let mut old = part_of(u32::MAX, 7, 4.0);
     old.raw = diacraft_doc::RawAttrs::from_pairs([("UniqueID", "{M}")]);
     let doc = drawing_of(instance(vec![part_of(11, 6, 1.0), old, part_of(12, 8, 7.0)]));

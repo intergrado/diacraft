@@ -6,9 +6,16 @@
 //! - the names of the suite DiaCraft follows ([`BANNED_NAMES`]), in any file;
 //! - the known-wrong domains ([`WRONG_DOMAINS`]), in any file.
 
+pub mod catalog;
 pub mod data;
 pub mod gone;
 pub mod rust_lexer;
+pub mod translated;
+pub mod tree;
+pub mod words;
+
+pub use tree::scan;
+pub use words::has_word;
 
 use std::path::Path;
 
@@ -121,14 +128,12 @@ pub const SITE_PAGES: [&str; 17] = [
     "site/vsdx-editor.html",
 ];
 
-/// The places that name the reference product on purpose, as (file, exact text): the owner's ruling of 2026-11-23 ("Labels + site/docs
-/// format lists"), which changes the rule of 2026-11-07 (no mention at all) in these places only. An occurrence of a
-/// denied name that lies inside an occurrence of a text listed for its file is no hit; any other occurrence is one. The texts are
-/// case-sensitive and whole: a label is the label, a list is the list. An entry whose file is there and does not hold its text is stale.
+/// The places that name the reference product on purpose, as (file, exact text): the owner's ruling of 2026-11-23 ("Labels + site/docs format lists"), which changes the rule of
+/// 2026-11-07 (no mention at all) in these places only. An occurrence of a denied name that lies inside an occurrence of a text listed for its file is no hit; any other occurrence is
+/// one. The texts are case-sensitive and whole: a label is the label, a list is the list. An entry whose file is there and does not hold its text is stale.
 ///
-/// `cargo xtask site` lets a page hold its entries and the [`SITE_PAGE_NAMES`] and nothing else, and the list of the lines the public tree may hold
-/// keeps the lines that hold them there (a test holds the two lists together): a page of the site whole, by a `free` entry, and any other
-/// file's line by line.
+/// `cargo xtask site` lets a page hold its entries and the [`SITE_PAGE_NAMES`] and nothing else, and the list of the lines the public tree may hold keeps the lines that hold them
+/// there (a test holds the two lists together): a page of the site whole, by a `free` entry, and any other file's line by line.
 pub const PRODUCT_USES: &[(&str, &str)] = &[
     // The file-type labels: the Save dialog's kinds, the Open dialog's filter and the list of types in the command line's help.
     (SAVE_KINDS, "Visio Drawing (.vsdx)"),
@@ -154,10 +159,10 @@ pub const PRODUCT_USES: &[(&str, &str)] = &[
     (SAVE_KINDS, "draw.io diagram (.drawio)"),
     (APP_DIALOGS, "draw.io diagram (.drawio)"),
     // The same, 2026-12-05 ("Build it in 0.2.6"): the labels of the two types of a diagram inside a picture.
-    (SAVE_KINDS, "draw.io diagram in an SVG image (.drawio.svg)"),
-    (APP_DIALOGS, "draw.io diagram in an SVG image (.drawio.svg)"),
-    (SAVE_KINDS, "draw.io diagram in a PNG image (.drawio.png)"),
-    (APP_DIALOGS, "draw.io diagram in a PNG image (.drawio.png)"),
+    (SAVE_KINDS, "draw.io SVG (.drawio.svg)"),
+    (APP_DIALOGS, "draw.io SVG (.drawio.svg)"),
+    (SAVE_KINDS, "draw.io PNG (.drawio.png)"),
+    (APP_DIALOGS, "draw.io PNG (.drawio.png)"),
     // The owner, 2026-12-03 (Save As draw.io in 0.2.6): the words that refuse a stencil, in the engine's save routes.
     (FILE_COMMANDS, "a stencil is not saved as a draw.io diagram"),
     (SAVE_DRAWIO, "a stencil is not saved as a draw.io diagram"),
@@ -190,9 +195,10 @@ pub const PRODUCT_USES: &[(&str, &str)] = &[
     // The owner, 2026-12-07 (Q-DL5 (a)): the card's line that says how many shapes of the libraries of the tool a file came from are drawn with DiaCraft's
     // own shapes, text that says truthfully where the shapes came from.
     (IMPORT_WORDS, "from draw.io's shape libraries"),
-    // The trademark line.
+    // The trademark line; the list of the window's words that stay English copies the About box's.
     ("NOTICE", TRADEMARK),
     (ABOUT, TRADEMARK),
+    ("i18n/app/lint-allow/window.txt", TRADEMARK),
     (SITE_PAGES[0], TRADEMARK),
     (SITE_PAGES[1], TRADEMARK),
     (SITE_PAGES[2], TRADEMARK),
@@ -229,25 +235,27 @@ pub const MARK_ABOVE: &[&str] = &["packaging/linux/app.diacraft.desktop"];
 /// or id anywhere). `getartcraft` holds `artcraft`; it is listed because the rule names a link to the site.
 pub const BANNED_NAMES: &[&str] = &["artcraft", "getartcraft", "ai.storyteller", "discord.gg"];
 
-/// The domains that no longer serve the project they named, lowercase, and the address to link instead. An entry is added when a
-/// link check finds a domain that no longer serves the project it named: a line that keeps it sends the reader to a site that is not
-/// the project's, so the scan refuses it wherever it is and says where to link.
+/// The domains that no longer serve the project they named, lowercase, and the address to link instead. An entry is added when a link check finds a domain that no longer serves the
+/// project it named: a line that keeps it sends the reader to a site that is not the project's, so the scan refuses it wherever it is and says where to link.
 pub const WRONG_DOMAINS: &[(&str, &str)] = &[("trunkrs.dev", "https://github.com/trunk-rs/trunk")];
 
-/// The lines that may hold a banned name, as (file, text the line contains). Each is a statement that DiaCraft is not the
-/// other project's product or may not use its marks, a deny list that checks for them, or the notice of the copyright of
-/// code that was copied (the licence keeps it). A new line that holds a name is an error, not an entry here: change the line.
-/// An entry whose file is there and whose text is not is stale, and an error too.
+/// The lines that may hold a banned name, as (file, text the line contains). Each is a statement that DiaCraft is not the other project's product or may not use its marks, a deny
+/// list that checks for them, or the notice of the copyright of code that was copied (the licence keeps it). A new line that holds a name is an error, not an entry here: change the
+/// line. An entry whose file is there and whose text is not is stale, and an error too.
 pub const NAME_EXCEPTIONS: &[(&str, &str)] = &[
     ("AGENTS.md", "independent project, not an ArtCraft product"),
     ("AGENTS.md", "No ArtCraft name, logo or link appears anywhere"),
     ("NOTICE", "ArtCraft Team and the respective app's contributors"),
+    // The notice of the WMF writer, adapted from a crate of craft-libs, whose licence keeps the copyright line.
+    ("NOTICE", "taken from its fork intergrado/craft-libs (MIT OR Apache-2.0, Copyright (c) 2026 ArtCraft Team and"),
     // The MIT texts of the craft-libs crates the lock pins, which `cargo xtask licenses` copies as shipped: a licence's copyright line is listed, not changed.
     ("THIRD-PARTY-LICENSES.txt", "ArtCraft Team and the craft-libs contributors"),
     ("THIRD-PARTY-LICENSES.txt", "ArtCraft Team and the Craft Anything contributors"),
     ("THIRD-PARTY-LICENSES.txt", "ArtCraft Team and the PhotoCraft contributors"),
     ("THIRD-PARTY-LICENSES-WEB.txt", "ArtCraft Team and the craft-libs contributors"),
     ("integration-tests/apps/diacraft-web/it/html.rs", "const OTHER_NAMES"),
+    // A test that a written document holds no such name: the names it looks for.
+    ("integration-tests/crates/docx/it/docx.rs", "for word in [\"wordcraft\", \"artcraft\","),
 ];
 
 /// The lines that may hold a known-wrong domain, as (file, text the line contains): the one line of this file where
@@ -352,13 +360,11 @@ pub fn is_help_page(path: &str) -> bool {
     path.starts_with("site/help/") && path.ends_with(".html")
 }
 
-/// The texts of [`PRODUCT_USES`] that `path` may hold. A page of the help has the trademark notice in its footer as every page of the site does
-/// ([`SITE_PAGES`] lists the others), so that a published topic needs no entry of its own.
+/// The texts of [`PRODUCT_USES`] that `path` may hold. The list of words may hold the help's; a help page the trademark of its footer, with no entry of its own.
 pub fn allowed_in(path: &str) -> Vec<&'static str> {
+    let path = if path == crate::code::i18n::LIST { CLI_HELP.to_owned() } else { translated::english_page(path).unwrap_or_else(|| path.to_owned()) };
     let mut allowed: Vec<&'static str> = PRODUCT_USES.iter().filter(|(file, _)| *file == path).map(|(_, text)| *text).collect();
-    if is_help_page(path) {
-        allowed.push(TRADEMARK);
-    }
+    allowed.extend(is_help_page(&path).then_some(TRADEMARK));
     allowed
 }
 
@@ -455,9 +461,8 @@ pub fn run(root: &Path) -> Result<(), String> {
     Err(problems.join("\n"))
 }
 
-/// The lines of `files` (paths relative to `root`) that hold one of the `banned` names in any case, split by whether one of the
-/// `exceptions` (file, text) covers them: an exception covers a line of its file that contains its text. A file that cannot be
-/// read, or is larger than 32 MiB, is an error and not a pass. Files are read as text, lossily: a name is ASCII in any encoding.
+/// The lines of `files` (paths relative to `root`) that hold one of the `banned` names in any case, split by whether one of the `exceptions` (file, text) covers them: an exception
+/// covers a line of its file that contains its text. A file that cannot be read, or is larger than 32 MiB, is an error and not a pass. Files are read as text, lossily: a name is ASCII in any encoding.
 pub fn scan_names(root: &Path, files: &[String], banned: &[&'static str], exceptions: &[(&str, &str)]) -> Result<Names, String> {
     let mut names = Names::default();
     let mut used = vec![false; exceptions.len()];
@@ -537,24 +542,6 @@ pub fn scan_wrong_domains(root: &Path, files: &[String], exceptions: &[(&str, &s
         }
     }
     Ok(domains)
-}
-
-/// Every hit in `files` (paths relative to `root`). A file of a scanned kind that cannot be read is an
-/// error, not a pass: a gate must not skip what it cannot see. Text files (packaging, docs) may be in
-/// another encoding or be binary, and are scanned lossily; Rust sources and manifests must be UTF-8.
-pub fn scan(root: &Path, files: &[String]) -> Result<Vec<Hit>, String> {
-    let mut hits = vec![];
-    for path in files {
-        let Some(kind) = kind_of(path) else { continue };
-        let bytes = std::fs::read(root.join(path)).map_err(|e| format!("{path}: cannot read: {e}"))?;
-        let text = match String::from_utf8(bytes) {
-            Ok(text) => text,
-            Err(e) if kind == Kind::Text => String::from_utf8_lossy(e.as_bytes()).into_owned(),
-            Err(_) => return Err(format!("{path}: is not valid UTF-8, which Rust sources, manifests and data files must be")),
-        };
-        hits.extend(scan_text(path, &text));
-    }
-    Ok(hits)
 }
 
 /// The hits in one file's `text`; what is scanned depends on `path` (see [`kind_of`]), and a name inside a use [`PRODUCT_USES`] allows in
@@ -694,14 +681,6 @@ fn scan_rust(src: &str, allowed: &[&str], denied: &[&'static str]) -> Vec<(usize
         }
     }
     out
-}
-
-/// Whether `term` occurs in `lower` (already in lower case) as a whole word: no letter or digit beside it, and a name that holds a dot (`draw.io`) is one word, so the extension `drawio`
-/// and a word that only ends the same way (`withdraw.io`) are not it. The site's check ([`crate`]'s `site` module) judges its files by this too.
-pub fn has_word(lower: &str, term: &str) -> bool {
-    let b = lower.as_bytes();
-    let word = |c: Option<&u8>| c.is_some_and(u8::is_ascii_alphanumeric);
-    lower.match_indices(term).any(|(i, _)| !word(i.checked_sub(1).and_then(|j| b.get(j))) && !word(b.get(i + term.len())))
 }
 
 /// The `terms` (lowercase) that occur in `text` as whole words, ignoring case.

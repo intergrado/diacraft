@@ -88,7 +88,7 @@ fn run_make_deb(path: &str, env: &[(&str, &str)], name: &str, dir: &TempDir) -> 
 /// gate has the CPU of the programs here and `dpkg-deb`, and a Fedora machine has neither).
 fn make_deb(dir: &TempDir, name: &str) -> Output {
     let cli = stand_in_cli(dir, PAGES);
-    run_make_deb("/usr/bin:/bin", &[("EXTRAS_CLI", &cli)], name, dir)
+    run_make_deb(&crate::script_path(), &[("EXTRAS_CLI", &cli)], name, dir)
 }
 
 /// Runs the script with a `dpkg-deb` that is none first on the `PATH`: it writes the list of the files of the tree it is asked to build (`--build TREE FILE`) as the package, one for each
@@ -99,7 +99,7 @@ fn make_deb_listing(dir: &TempDir, name: &str, env: &[(&str, &str)]) -> Output {
         "tools/dpkg-deb",
         "#!/bin/sh\ntree=\nfile=\nfor arg in \"$@\"; do tree=$file; file=$arg; done\n(cd \"$tree\" && find . -type f | sort) >\"$file\"\n",
     );
-    run_make_deb(&format!("{}:/usr/bin:/bin", dir.path().join("tools").display()), env, name, dir)
+    run_make_deb(&crate::script_path_with(&dir.path().join("tools")), env, name, dir)
 }
 
 /// A field of the control file of a .deb.

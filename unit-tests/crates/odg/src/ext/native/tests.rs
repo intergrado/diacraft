@@ -1,3 +1,4 @@
+use super::cells_back::cell_reads_back;
 use super::*;
 use diacraft_doc::{CellExtra, Links, Row};
 
@@ -24,9 +25,9 @@ const NATIVE: Native<'static> = Native {
     display: None,
 };
 
-/// [`tier2_with`] for a shape with no markers.
+/// [`tier2_with`] for a shape with no markers that stands for no shape of a master.
 fn tier2(shape: &Shape, n: &Native<'_>, referenced: bool) -> Tier2 {
-    tier2_with(shape, n, gradient::Above::default(), (referenced, false), (&[], None)).0
+    tier2_with(shape, n, gradient::Above::default(), (referenced, false), (&[], None), None).0
 }
 
 fn cell(formula: Option<&str>, value: &str) -> Cell {
@@ -437,7 +438,7 @@ fn runs_of_characters_that_follow_each_other_are_one_and_empty_ones_are_none() {
 }
 
 fn check(t: &Tier2, read: &Shape) -> Result<(), &'static str> {
-    reads_back(t, read, &mut 0)
+    reads_back(t, read, 0.0, &mut 0)
 }
 
 fn section_of(name: &str, rows: Vec<Row>, cells: &[(&str, Cell)]) -> Section {
@@ -648,7 +649,7 @@ fn the_sections_carried_are_found_by_key_and_hold_the_same_cells_and_rows() {
     );
     // The work done is counted.
     let mut steps = 0;
-    assert_eq!(reads_back(&carries(user(vec![named_row("a")], "1")), &with_section(Some(user(vec![named_row("a")], "1"))), &mut steps), Ok(()));
+    assert_eq!(reads_back(&carries(user(vec![named_row("a")], "1")), &with_section(Some(user(vec![named_row("a")], "1"))), 0.0, &mut steps), Ok(()));
     assert!(steps >= 4, "{steps}");
 }
 
@@ -900,5 +901,49 @@ fn a_lines_local_pin_cached_to_nine_places_is_not_carried_and_another_pin_is() {
         put(&mut shape, "LocPinX", Some("Width*0.5"), pin);
         let t = tier2(&shape, &native, false);
         assert_eq!(t.cells.contains_key("LocPinX"), carried, "LocPinX {pin}");
+    }
+}
+
+#[test]
+fn a_members_place_reads_back_within_what_its_groups_were_allowed_and_nothing_else_does() {
+    let mut carried = Tier2::default();
+    carried.cells.insert(CellName::new("PinY"), cell(None, "0.5"));
+    carried.cells.insert(CellName::new("Width"), cell(None, "2"));
+    let read = |formula: Option<&str>, pin: &str, width: &str| {
+        let mut shape = Shape::new(1);
+        put(&mut shape, "PinY", formula, pin);
+        put(&mut shape, "Width", None, width);
+        shape
+    };
+    let of = |shape: &Shape, off: f64| reads_back(&carried, shape, off, &mut 0);
+    assert_eq!(of(&read(None, "0.500000002", "2"), 1e-6), Ok(()));
+    assert_eq!(of(&read(None, "0.500000002", "2"), 0.0), Err("a cell"), "a shape of no group");
+    assert_eq!(of(&read(None, "0.50001", "2"), 1e-6), Err("a cell"), "past what the group was allowed");
+    assert_eq!(of(&read(Some("Height*0.5"), "0.500000002", "2"), 1e-6), Err("a cell"), "another formula");
+    assert_eq!(of(&read(None, "0.5", "2.000000004"), 1e-6), Err("a cell"), "a cell that is no place");
+}
+
+#[test]
+fn only_a_place_with_no_formula_passes_off_and_every_other_cell_is_compared_as_before() {
+    let check = |name: &str, (was, is): (Option<&str>, Option<&str>), off: f64| {
+        let mut carried = Tier2::default();
+        carried.cells.insert(CellName::new(name), cell(was, "0.5"));
+        let mut shape = Shape::new(1);
+        put(&mut shape, name, is, "0.500000002");
+        reads_back(&carried, &shape, off, &mut 0)
+    };
+    for name in ["PinX", "PinY", "BeginX", "BeginY", "EndX", "EndY"] {
+        assert_eq!(check(name, (None, None), 1e-6), Ok(()), "{name}");
+    }
+    for name in ["Width", "Height", "Angle", "LocPinX", "LocPinY", "TxtPinX"] {
+        assert_eq!(check(name, (None, None), 1e-6), Err("a cell"), "{name}");
+    }
+    // A place with a formula is compared by its formula, in a group as out of one.
+    let formula = Some("Height*0.5");
+    for off in [0.0, 1e-6] {
+        assert_eq!(check("PinY", (formula, formula), off), Ok(()), "{off}");
+        assert_eq!(check("PinY", (formula, Some("Height*0.25")), off), Err("a cell"), "{off}");
+        assert_eq!(check("PinY", (formula, None), off), Err("a cell"), "{off}");
+        assert_eq!(check("PinY", (None, formula), off), Err("a cell"), "{off}");
     }
 }

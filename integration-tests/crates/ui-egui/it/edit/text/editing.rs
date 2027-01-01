@@ -269,7 +269,9 @@ fn a_rubber_band_selects_the_shapes_wholly_inside() {
     drag_with(&mut w, (1.5, 7.2), (3.2, 5.5), Modifiers::NONE);
     assert!(w.state().selection().is_empty());
     key(&mut w, Key::A, Modifiers::COMMAND);
-    assert_eq!(w.state().selection(), ids.as_slice(), "Ctrl+A selects all");
+    let mut all = ids.clone();
+    all.reverse();
+    assert_eq!(w.state().selection(), all.as_slice(), "Ctrl+A selects all, front to back");
 }
 
 /// A drag moves the selection by the drag, with the shape pressed on landing on the grid; nothing is sent until the button is up, and
@@ -506,6 +508,8 @@ fn keys_in_the_text_box_do_not_reach_the_drawing() {
     let ids = three_shapes(&mut w);
     click_at(&mut w, 3.0, 6.0);
     key(&mut w, Key::F2, Modifiers::NONE);
+    // Something typed, so that Ctrl+Z is the box's own: in a box with nothing typed it takes back the drawing's last step.
+    type_text(&mut w, "x");
     key(&mut w, Key::Delete, Modifiers::NONE);
     key(&mut w, Key::Z, Modifiers::COMMAND);
     assert_eq!(shape_ids(&w), ids, "the shape is still there, and so is the drop that Ctrl+Z would have undone");

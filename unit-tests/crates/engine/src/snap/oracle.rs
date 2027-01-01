@@ -281,7 +281,9 @@ fn page_target_kinds(work: &Work<'_>, snapping: bool, gluing: bool) -> (Kinds, b
             crossings: settings.intersections && shape_snap,
         }
     };
-    let lines_up = shape_snap && (settings.alignment_box || settings.dynamic_grid);
+    let point = matches!(query.subject, Subject::Point(_));
+    let dynamic = shape_snap && settings.dynamic_grid && !point;
+    let lines_up = shape_snap && ((settings.alignment_box && !point) || dynamic);
     (kinds, lines_up)
 }
 
@@ -379,7 +381,7 @@ fn line_targets(work: &Work<'_>, items: &[&Item], axis: Axis) -> Vec<Found> {
         }
     }
     if settings.ruler
-        && let Some(marks) = page.grid.ruler(axis, k, zoom)
+        && let Some(marks) = page.grid.ruler(axis, k, zoom, 1.0)
     {
         for (_, value) in &anchors {
             if let Some(line) = marks.nearest(*value) {
@@ -404,7 +406,9 @@ fn line_targets(work: &Work<'_>, items: &[&Item], axis: Axis) -> Vec<Found> {
             ));
         }
     }
-    if settings.alignment_box || settings.dynamic_grid {
+    let point = matches!(work.query.subject, Subject::Point(_));
+    let dynamic = settings.dynamic_grid && !point;
+    if (settings.alignment_box && !point) || dynamic {
         let radius = Some(work.radius(f64::from(strength.extensions)));
         let mine = subject_extent(&work.query.subject, other(axis));
         for item in items {
@@ -416,7 +420,7 @@ fn line_targets(work: &Work<'_>, items: &[&Item], axis: Axis) -> Vec<Found> {
             }
         }
     }
-    if settings.dynamic_grid && page.size.0 > 0.0 && page.size.1 > 0.0 {
+    if dynamic && page.size.0 > 0.0 && page.size.1 > 0.0 {
         let radius = Some(work.radius(f64::from(strength.extensions)));
         let lines = match axis {
             Axis::X => [page.margins.left, page.size.0 - page.margins.right],

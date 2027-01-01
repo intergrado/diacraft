@@ -12,6 +12,8 @@ use std::sync::Arc;
 use diacraft_doc::{Cell, CellAddr, Document, MAX_PAGES, Page, RawAttrs, SheetRef, Value};
 
 use crate::draw::{Reader, units_per_inch};
+use crate::import::of_count;
+use crate::{counted, said};
 
 /// The paper of a page that says none, in inches: US Letter, held upright.
 const PAPER: [(&str, f64); 2] = [("PageWidth", 8.5), ("PageHeight", 11.0)];
@@ -81,7 +83,8 @@ pub(crate) fn fit_pages(doc: &Document) -> Option<FitPages> {
     }
     if backgrounds_alone && let Some(name) = add_page(&mut fit) {
         words.push(format!(
-            "the drawing has no page that is not a background page, and an .odg file has one at least: the file holds one page more, {name}, with nothing on it but the background page it shows"
+            said!("the drawing has no page that is not a background page, and an .odg file has one at least: the file holds one page more, {name}, with nothing on it but the background page it shows"),
+            name = name
         ));
     }
     Some(FitPages { doc: fit, words })
@@ -174,18 +177,20 @@ fn add_page(doc: &mut Document) -> Option<String> {
 
 /// The words of `count` pages given a size.
 fn size_words(count: usize) -> String {
-    let (pages, have, are) = if count == 1 { ("page", "has", "it is") } else { ("pages", "have", "they are") };
-    format!(
-        "{count} {pages} of the drawing {have} no width or no height, which a page of an .odg file has: {are} written on US Letter paper, 8.5 by 11 inches"
-    )
+    let pair = counted!(
+        "{n} page of the drawing has no width or no height, which a page of an .odg file has: it is written on US Letter paper, 8.5 by 11 inches",
+        "{n} pages of the drawing have no width or no height, which a page of an .odg file has: they are written on US Letter paper, 8.5 by 11 inches"
+    );
+    of_count(pair, u64::try_from(count).unwrap_or(u64::MAX))
 }
 
 /// The words of `count` pages whose `BackPage` is left out.
 fn background_words(count: usize) -> String {
-    let (pages, name, it) = if count == 1 { ("page", "names", "it") } else { ("pages", "name", "them") };
-    format!(
-        "{count} {pages} of the drawing {name} a background page that the drawing does not have: an .odg file has no place for such a name, so it is left out, and nothing is drawn behind {it}, as before"
-    )
+    let pair = counted!(
+        "{n} page of the drawing names a background page that the drawing does not have: an .odg file has no place for such a name, so it is left out, and nothing is drawn behind it, as before",
+        "{n} pages of the drawing name a background page that the drawing does not have: an .odg file has no place for such a name, so it is left out, and nothing is drawn behind them, as before"
+    );
+    of_count(pair, u64::try_from(count).unwrap_or(u64::MAX))
 }
 
 #[cfg(test)]

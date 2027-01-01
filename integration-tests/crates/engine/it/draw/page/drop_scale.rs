@@ -8,6 +8,7 @@
 //! **What the vectors count.** Lengths are inches as the cells hold them (drawing units), x right and y up, compared within 1E-9 relative. "Written" is a cell the
 //! instance holds itself as a value; "inherits" is a cell it does not hold (a cell that holds only `Inh` and a result a recalculation worked out is inherited).
 
+mod page_letter_case;
 use diacraft_doc::{Cell, Document, FormulaSlot, Owner, Resolver, SheetRef};
 use diacraft_engine::Session;
 use diacraft_testkit::package::{MasterSpec, PageSpec, VsdxBuilder, shape, shape_with};
@@ -27,12 +28,12 @@ const ONE_TO_100: (f64, f64) = (0.393701, 39.3701);
 // ---- the masters and the pages --------------------------------------------------------------------------------------------------
 
 /// A master page sheet at `paper` inches to `drawing` inches.
-fn at_scale(paper: f64, drawing: f64) -> String {
+pub(super) fn at_scale(paper: f64, drawing: f64) -> String {
     format!(r#"<Cell N="PageScale" V="{paper}"/><Cell N="DrawingScale" V="{drawing}"/>"#)
 }
 
 /// The master `name` (ID `id`) whose page sheet is `sheet` and whose shapes are `shapes`.
-fn master(id: u32, name: &str, sheet: &str, shapes: &str) -> MasterSpec {
+pub(super) fn master(id: u32, name: &str, sheet: &str, shapes: &str) -> MasterSpec {
     let mut m = MasterSpec::new(id, name).attrs(&ids(100 + id, 200 + id)).shapes(shapes);
     m.sheet = Some(sheet.to_owned());
     m
@@ -53,7 +54,7 @@ fn stencil_bytes(masters: Vec<MasterSpec>) -> Vec<u8> {
 }
 
 /// A blank drawing whose page is at `paper` inches to `drawing` inches, with the stencil of `masters` open as `file-1`.
-fn world(page: (f64, f64), masters: Vec<MasterSpec>) -> (Session, Dir) {
+pub(super) fn world(page: (f64, f64), masters: Vec<MasterSpec>) -> (Session, Dir) {
     let dir = Dir::new();
     let path = dir.write("shapes.vssx", &stencil_bytes(masters));
     let mut s = blank_session();
@@ -63,7 +64,7 @@ fn world(page: (f64, f64), masters: Vec<MasterSpec>) -> (Session, Dir) {
 }
 
 /// [`world`] for a drawing a file holds, whose root style holds the factor 1 as the root of every file of the corpus does, with the stencil of `masters` open as `file-1`.
-fn world_from_file(page: (f64, f64), masters: Vec<MasterSpec>) -> (Session, Dir) {
+pub(super) fn world_from_file(page: (f64, f64), masters: Vec<MasterSpec>) -> (Session, Dir) {
     let dir = Dir::new();
     let sheet = format!(r#"<Cell N="PageWidth" V="11"/><Cell N="PageHeight" V="8.5"/>{}"#, at_scale(page.0, page.1));
     let drawing = VsdxBuilder::new().styles(ROOT_WITH_FACTOR).page(PageSpec::new(1, "Page-1").sheet(&sheet)).build();
@@ -74,7 +75,7 @@ fn world_from_file(page: (f64, f64), masters: Vec<MasterSpec>) -> (Session, Dir)
 }
 
 /// Drops `key` of the stencil file with its centre at the paper point (`x`, `y`).
-fn drop_at(s: &mut Session, key: &str, (x, y): (f64, f64)) -> Value {
+pub(super) fn drop_at(s: &mut Session, key: &str, (x, y): (f64, f64)) -> Value {
     run(s, "shape.drop", json!({"master": key, "stencil": "file-1", "page": 1, "x": x, "y": y}))
 }
 
@@ -89,7 +90,7 @@ fn near(a: f64, b: f64) -> bool {
 }
 
 #[track_caller]
-fn assert_near(what: &str, got: f64, want: f64) {
+pub(super) fn assert_near(what: &str, got: f64, want: f64) {
     assert!(near(got, want), "{what}: got {got}, want {want}");
 }
 
@@ -100,7 +101,7 @@ fn written(d: &Document, id: u32, name: &str) -> Option<f64> {
 }
 
 /// Whether the instance reads `name` from its master: it holds no value or formula of its own (an `Inh` cell with a result is still inherited).
-fn inherits(d: &Document, id: u32, name: &str) -> bool {
+pub(super) fn inherits(d: &Document, id: u32, name: &str) -> bool {
     own(d, id, name).is_none_or(|c: Cell| matches!(c.formula, FormulaSlot::Inherit))
 }
 
@@ -179,12 +180,12 @@ fn a_shape_no_drop_scaled_reads_a_factor_of_1_in_a_formula() {
     assert_near("a shape dropped at r = 100 reads its own factor", value, 300.0);
 }
 
-/// The same master on a page at 1:240 is beyond it (r = 10): `DropOnPageScale` 10 as a plain value, `Width` and `Height` times 10, the text size still the master's.
+/// A master without a scale on a page at 1:10 is beyond the range (r = 10): `DropOnPageScale` 10 as a plain value, `Width` and `Height` times 10, the text size still the master's.
 #[test]
-fn v2_the_same_master_at_1_to_240_is_scaled_to_keep_its_paper_size_and_its_text_stays() {
+fn v2_a_master_without_a_scale_at_1_to_10_is_scaled_to_keep_its_paper_size_and_its_text_stays() {
     let inner = format!(r#"{LOOK}{}<Section N="Character"><Row IX="0"><Cell N="Size" V="0.1111111" U="PT"/></Row></Section>"#, box_cells(48.0, 30.0));
-    let table = master(1, "Table", &at_scale(0.5, 12.0), &shape(5, &inner));
-    let (mut s, _dir) = world((1.0, 240.0), vec![table]);
+    let table = master(1, "Table", &at_scale(1.0, 1.0), &shape(5, &inner));
+    let (mut s, _dir) = world((1.0, 10.0), vec![table]);
     let r = drop_units(&mut s, "Table", (480.0, 480.0));
     let (d, id) = (doc(&s), id_of(&r));
     let (w, h, f) = written_three(d, id);
@@ -194,8 +195,8 @@ fn v2_the_same_master_at_1_to_240_is_scaled_to_keep_its_paper_size_and_its_text_
     let factor = own(d, id, "DropOnPageScale").unwrap();
     assert!(factor.formula.text().is_none() && factor.unit.is_none(), "a plain value with no formula and no unit: {factor:?}");
     let (pw, ph) = paper_size(&r);
-    assert_near("paper width", pw, 2.0);
-    assert_near("paper height", ph, 1.25);
+    assert_near("paper width", pw, 48.0);
+    assert_near("paper height", ph, 30.0);
     assert_near("the answer's factor", r["drop_on_page_scale"].as_f64().unwrap(), 10.0);
     // The text size is the master's: the instance holds no `Character` section.
     assert!(!shape_sections(d, id).contains(&"Character".to_owned()), "{:?}", shape_sections(d, id));
@@ -237,22 +238,22 @@ fn v4_a_master_at_1_to_50_on_an_unscaled_page_is_a_fiftieth() {
     assert_near("Height", h.expect("Height is written"), 0.629_921_2);
 }
 
-/// A ratio of 8 is within the range, the tolerance catching the division that lands a hair above 8.
+/// A ratio of 8 is within the range.
 #[test]
 fn v5_a_ratio_of_exactly_eight_is_within_the_range() {
-    let m = master(1, "Eighth", &at_scale(1.0, 12.0), &shape(5, &format!("{LOOK}{}", box_cells(6.0, 3.0))));
-    let (mut s, _dir) = world((0.125, 12.0), vec![m]);
+    let m = master(1, "Eighth", &at_scale(1.0, 1.0), &shape(5, &format!("{LOOK}{}", box_cells(6.0, 3.0))));
+    let (mut s, _dir) = world((1.0, 8.0), vec![m]);
     let r = drop_units(&mut s, "Eighth", (50.0, 50.0));
     let (d, id) = (doc(&s), id_of(&r));
     assert_unscaled(d, id);
     assert_near("Width", num(d, id, "Width"), 6.0);
 }
 
-/// The same master on a page at 1:100 has r = 8.333333, beyond the range.
+/// A master without a scale on a page at 1:8.333333 has r = 8.333333, beyond the range.
 #[test]
 fn v6_a_ratio_of_eight_and_a_third_is_beyond_the_range() {
-    let m = master(1, "Eighth", &at_scale(1.0, 12.0), &shape(5, &format!("{LOOK}{}", box_cells(6.0, 3.0))));
-    let (mut s, _dir) = world(ONE_TO_100, vec![m]);
+    let m = master(1, "Eighth", &at_scale(1.0, 1.0), &shape(5, &format!("{LOOK}{}", box_cells(6.0, 3.0))));
+    let (mut s, _dir) = world((0.12, 1.0), vec![m]);
     let r = drop_units(&mut s, "Eighth", (500.0, 500.0));
     let (d, id) = (doc(&s), id_of(&r));
     let (w, _, f) = written_three(d, id);
@@ -319,7 +320,7 @@ fn group_23() -> MasterSpec {
     master(1, "Pair", &at_scale(1.0, 1.0), &shape_with(23, r#" Type="Group""#, &format!("{}<Shapes>{a}{b}</Shapes>", box_cells(2.0, 1.0))))
 }
 
-/// A group master dropped at r = 10: the group holds the factor and the new size, A follows by the formulas it inherits, B keeps its plain size.
+/// A group master dropped at r = 10: the group holds the factor and the new size, A follows by the formulas it inherits, B by the group's stretch.
 #[test]
 fn v9_a_group_master_scales_the_group_and_its_members_follow_by_their_formulas() {
     let (mut s, _dir) = world((1.0, 10.0), vec![group_23()]);
@@ -334,7 +335,7 @@ fn v9_a_group_master_scales_the_group_and_its_members_follow_by_their_formulas()
     let (a, b) = (members[0], members[1]);
     assert_near("A's Width", num(d, a, "Width"), 8.75);
     assert_near("A's DropOnPageScale", num(d, a, "DropOnPageScale"), 10.0);
-    assert_near("B's Width", num(d, b, "Width"), 0.3);
+    assert_near("B's Width", num(d, b, "Width"), 3.0);
     for m in [a, b] {
         assert!(written(d, m, "DropOnPageScale").is_none() && inherits(d, m, "DropOnPageScale"), "member {m} holds no factor of its own");
     }
@@ -441,13 +442,13 @@ fn v13_a_master_that_holds_a_factor_is_inherited_at_its_own_scale() {
     assert_near("DropOnPageScale", num(d, id, "DropOnPageScale"), 12.0);
 }
 
-/// Beyond the range such a master gets this drop's ratio, not the ratio times its own factor.
+/// Beyond the range such a master gets its own factor times this drop's ratio, as a paste does.
 #[test]
-fn v14_a_master_that_holds_a_factor_gets_the_ratio_of_this_drop() {
+fn v14_a_master_that_holds_a_factor_gets_it_times_the_ratio_of_this_drop() {
     let (mut s, _dir) = world((1.0, 1.0), vec![twelve()]);
-    let r = drop_at(&mut s, "Twelve", (5.0, 4.0));
-    let (d, id) = (doc(&s), id_of(&r));
-    assert_near("DropOnPageScale", written(d, id, "DropOnPageScale").expect("written"), 1.0 / 12.0);
+    let id = id_of(&drop_at(&mut s, "Twelve", (5.0, 4.0)));
+    assert_near("Width", written(doc(&s), id, "Width").expect("written"), 0.5);
+    assert_near("DropOnPageScale", written(doc(&s), id, "DropOnPageScale").expect("written"), 1.0);
 }
 
 // ----: where the scales come from ---------------------------------------------------------------------------------------
@@ -512,21 +513,21 @@ fn v17_a_background_page_is_the_target_with_its_own_scale() {
 
 // ----: what is not a drop -------------------------------------------------------------------------------------------------
 
-/// A paste, a duplicate or a copy to a page of another scale keeps the cells the shape has.
+/// A paste on a page of another scale follows the range of eight as a drop does, and a duplicate keeps the cells the shape has.
 #[test]
-fn v18_a_paste_and_a_duplicate_keep_their_cells() {
+fn v18_a_paste_follows_the_scale_of_the_page_and_a_duplicate_keeps_its_cells() {
     let (mut s, _dir) = world(ONE_TO_100, vec![flat(1, "Rect", 1.0, 0.5)]);
     let page2 = run(&mut s, "page.add", json!({"name": "Plain"}))["id"].as_u64().unwrap();
-    let r = drop_at(&mut s, "Rect", (5.0, 4.0));
-    let id = id_of(&r);
+    run(&mut s, "page.scale", json!({"page": page2, "preset": "none"})); // A page added takes the first page's scale: this one is one to one.
+    let id = id_of(&drop_at(&mut s, "Rect", (5.0, 4.0)));
     run(&mut s, "edit.copy", json!({"ids": [id], "page": 1}));
     let pasted = run(&mut s, "edit.paste", json!({"page": page2, "x": 3.0, "y": 3.0}));
     let new = pasted["ids"][0].as_u64().map(|n| u32::try_from(n).unwrap()).unwrap();
     let d = doc(&s);
     let at = d.find_shape(Owner::Page(u32::try_from(page2).unwrap()), new).unwrap();
     let cell = |name: &str| d.shape(&at).unwrap().sheet.cells.get(&diacraft_doc::CellName::new(name)).and_then(|c| c.value.as_ref()?.number());
-    assert_near("pasted Width", cell("Width").expect("kept"), 100.0);
-    assert_near("pasted DropOnPageScale", cell("DropOnPageScale").expect("kept"), 100.0);
+    assert_near("pasted Width", cell("Width").expect("written"), 1.0);
+    assert_near("pasted DropOnPageScale", cell("DropOnPageScale").expect("written"), 1.0);
     let dup = run(&mut s, "shape.duplicate", json!({"ids": [id], "page": 1}));
     let copy = dup["ids"][0].as_u64().map(|n| u32::try_from(n).unwrap()).unwrap();
     let d = doc(&s);
@@ -661,8 +662,7 @@ fn corner_pinned(w: f64, h: f64, angle: f64) -> MasterSpec {
     master(1, "Corner", &at_scale(1.0, 1.0), &shape(5, &inner))
 }
 
-/// The drop point is where the middle of the box goes, scaled or not: a local pin that is a plain number does not follow the size, so the pin is put where the new box has
-/// its middle at the point, whatever the shape's turn.
+/// The drop point is where the middle of the box goes, scaled or not: a local pin that is a plain number does not follow the size, so the pin is put where the new box has its middle at the point, whatever the shape's turn.
 #[test]
 fn the_scaled_box_has_its_middle_at_the_drop_point_whatever_the_pin_and_the_turn() {
     for angle in [0.0, std::f64::consts::FRAC_PI_2, 0.7] {
@@ -768,7 +768,7 @@ fn a_built_in_master_is_scaled_on_a_page_beyond_the_range_and_not_within_it() {
     assert!(r.get("drop_on_page_scale").is_none());
 }
 
-/// A built-in one-dimensional master (a connector) and a fixed one: the ends are the master's length times r apart.
+/// A built-in one-dimensional master (a connector) and a fixed one: the ends are the master's length times r apart, its US length, for the blank page is a US one.
 #[test]
 fn a_built_in_one_dimensional_master_is_scaled_about_the_drop_point() {
     for key in ["legacy.gane-sarson.data-flow", "network.comm-link"] {
@@ -778,7 +778,7 @@ fn a_built_in_one_dimensional_master_is_scaled_about_the_drop_point() {
         let r = run(&mut s, "shape.drop", json!({"master": key, "page": 1, "x": 3.0, "y": 4.0}));
         let (d, id) = (doc(&s), id_of(&r));
         let e = ends(d, id);
-        assert_near(&format!("{key}: length"), e[2] - e[0], spec.width * 10.0);
+        assert_near(&format!("{key}: length"), e[2] - e[0], spec.size_in(diacraft_engine::stencil::Units::Us).0 * 10.0);
         assert_near(&format!("{key}: centre"), (e[0] + e[2]) / 2.0, 30.0);
         assert_near(&format!("{key}: level"), e[1], e[3]);
         assert_near(&format!("{key}: DropOnPageScale"), written(d, id, "DropOnPageScale").expect("written"), 10.0);

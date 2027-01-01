@@ -30,6 +30,10 @@ const TREE: &str = "SHEETXML_POOLS_TREE";
 #[cfg(target_os = "linux")]
 const ARENA_STEP_BYTES: u64 = 96 << 20;
 
+/// The address space the allocator reserves for the arena of a thread.
+#[cfg(target_os = "linux")]
+const ARENA_BYTES: u64 = 64 << 20;
+
 // ------------------------------------------------------------------------------------------------------------------------------------- everything at once
 
 const SCENARIO: &str = "SHEETXML_POOLS_SCENARIO";
@@ -300,6 +304,7 @@ fn a_tree_costs_no_more_an_item_than_the_figure_the_open_budget_counts_with_and_
 #[test]
 #[ignore = "run by the test below in a process of its own"]
 fn base_child() {
+    println!("BASE vm_held={}", status_kib("VmSize") * 1024);
     println!("BASE vm_peak={}", status_kib("VmPeak") * 1024);
 }
 
@@ -310,11 +315,15 @@ fn a_process_holds_no_more_before_it_opens_a_drawing_than_the_figure_the_open_bu
     let out =
         Command::new(exe).args(["--exact", "model::cost::model_pools::base_child", "--ignored", "--nocapture", "--test-threads=1"]).output().unwrap();
     let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
-    let peak: u64 =
-        text.lines().find_map(|l| l.find("BASE vm_peak=").map(|at| l[at + 13..].trim().to_owned())).and_then(|v| v.parse().ok()).expect("a peak");
-    eprintln!("a process before it opens anything: {} MiB of address space", peak >> 20);
-    assert!(peak <= BASE_BYTES, "{peak} bytes of address space before any work; the budget counts with {BASE_BYTES}");
-    assert!(peak * 4 >= BASE_BYTES * 3 / 2 || peak > 0, "the figure is of the right order");
+    let said = |key: &str| -> u64 {
+        text.lines().find_map(|l| l.find(key).map(|at| l[at + key.len()..].trim().to_owned())).and_then(|v| v.parse().ok()).expect("a figure")
+    };
+    let (held, peak) = (said("BASE vm_held="), said("BASE vm_peak="));
+    eprintln!("a process before it opens anything: {} MiB of address space, {} MiB at the peak", held >> 20, peak >> 20);
+    assert!(held <= BASE_BYTES, "{held} bytes of address space before any work; the budget counts with {BASE_BYTES}");
+    // The allocator asks for twice an arena, to cut one that is aligned out of it, and gives the other half back at once: nothing is open while it has both.
+    assert!(peak - held <= ARENA_BYTES, "{peak} bytes at the peak and {held} held: more than the half of an arena was given back before any work");
+    assert!(held * 4 >= BASE_BYTES * 3 / 2 || held > 0, "the figure is of the right order");
 }
 
 fn parse(xml: &str) -> El {

@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use diacraft_doc::Document;
+use diacraft_doc::{CellAddr, Document, Owner, Resolver, RowKey, SheetRef};
 
 use super::*;
 use crate::draw::container::swimlane::{self, PartInfo, StructureInfo};
@@ -57,6 +57,27 @@ fn a_pool_made_upright_is_a_level_one_turned() {
     assert!((made.length - turned.length).abs() < 1.0e-9, "{} {}", made.length, turned.length);
     let sides = |told: &StructureInfo| told.lanes.iter().map(|lane| lane.heading).collect::<Vec<_>>();
     assert_eq!(sides(&made), sides(&turned));
+}
+
+/// The number the cell `addr` of the shape `id` holds.
+fn held(doc: &Document, id: u32, addr: &CellAddr) -> Option<f64> {
+    let at = doc.find_shape(Owner::Page(1), id)?;
+    Resolver::new(doc).resolve(&SheetRef::Shape(at), addr)?.value.cell?.value.as_ref()?.number()
+}
+
+/// Each lane's label strip is half an inch whatever the pool's own is, and the frame and the lanes hold the strip they draw, so that a layout keeps it.
+#[test]
+fn a_lanes_strip_is_half_an_inch_and_the_frame_and_the_lanes_hold_the_strip_they_draw() {
+    let (doc, told) = described(&Pool { strip: 0.4, ..pool(Dir::Down, vec![("One", 1.0), ("Two", 3.0)]) });
+    let row = CellAddr::in_row("User", None, RowKey::name("DiaCraftContainerBand"), "Value");
+    let strips = |id: u32| (held(&doc, id, &row), held(&doc, id, &CellAddr::direct("TxtHeight")));
+    let near = |found: Option<f64>, want: f64| found.is_some_and(|n| (n - want).abs() < 1.0e-6);
+    let frame = strips(told.frame.unwrap());
+    assert!(near(frame.0, 0.4) && near(frame.1, 0.4), "the frame: {frame:?}");
+    for lane in &told.lanes {
+        let found = strips(lane.id);
+        assert!(near(found.0, 0.5) && near(found.1, 0.5), "lane {}: {found:?}", lane.id);
+    }
 }
 
 #[test]

@@ -21,6 +21,23 @@ stencil_hint="run \`cargo xtask stencils\` after the build: it puts the files be
 # look at a stencil file.
 stencils_here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
+# Removes the folder DIR, trying again while a program that has just run is still held (Windows keeps a program's file for a moment): the messages of the failed tries are not shown. A folder that is left in the temporary folder of the machine is no fault of the package: it says so, with the name in `script` (the name the script's messages begin with), and answers 0, so that a trap on EXIT does not change the code of the script.
+remove_folder() { # remove_folder DIR
+    local dir=$1 name=${script:-${0##*/}} tries=0
+    while :; do
+        if rm -rf "$dir" >/dev/null 2>&1 && [ ! -e "$dir" ]; then
+            return 0
+        fi
+        tries=$((tries + 1))
+        [ "$tries" -lt 20 ] || break
+        sleep 1 || true
+    done
+    if [ -e "$dir" ]; then
+        echo "$name: could not remove $dir; it is left there" >&2 || true
+    fi
+    return 0
+}
+
 # The folder of the index: the repository's, or the one DIACRAFT_STENCIL_INDEX names.
 stencil_index_dir() {
     if [ -n "${DIACRAFT_STENCIL_INDEX:-}" ]; then
@@ -132,5 +149,5 @@ check_cli_stencils() { # check_cli_stencils CLI WORKDIR [PREFIX]
     *stencil_unavailable*) ;;
     *) die "the command line, where no stencil file is, did not answer with stencil_unavailable: $(printf '%s' "$said" | tail -c 400)" ;;
     esac
-    rm -rf "$lone"
+    remove_folder "$lone"
 }

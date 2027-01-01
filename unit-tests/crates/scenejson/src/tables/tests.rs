@@ -71,6 +71,8 @@ fn every_line_pattern_is_whole_dashed_or_dotted() {
     }
     for dash in [Dash::Solid, Dash::Dashed, Dash::Dotted] {
         assert_eq!(Dash::called(dash.name()), dash);
-        assert_eq!(Dash::of_pattern(dash.pattern()), (dash, false));
+        for width in [1., 2., 4.] {
+            assert_eq!(Dash::of_pattern(dash.pattern(width)), (dash, false), "{width}");
+        }
     }
 }

@@ -29,22 +29,31 @@ To let an agent work in the window, start DiaCraft with its control channel on: 
 
 ## What the agent can do {#tools}
 
-The server offers six tools:
+The server offers seven tools:
 
 - `command_list` lists DiaCraft's commands, with what each takes and whether it can run now.
 - `command_run` runs one command, and `command_batch` runs several as one step you can undo.
 - `doc_inspect` describes the open drawing: its title and pages.
+- `page_picture` shows the agent a page as an image, as an export draws it. It needs no window and no folder.
 - `ui_inspect` and `ui_screenshot` look at the window, and need the window.
+
+The picture goes to the agent that asked, which may hand it to the service it runs on; DiaCraft sends it nowhere else.
+
+With several drawings open in the window, the agent can work in one you are not looking at, and the drawing in front stays as it is. See [Work in a drawing you are not looking at](topic:control-channel#drawings). A session of its own has one drawing.
+
+The command `bpmn.graph` tells an agent what process a BPMN page holds. It lists the steps, the flows, the pools and lanes, and the order in which the process runs.
+
+The command `container.attach_edge` attaches an event to a side of a task or a sub-process, so that it moves with it. The command `bpmn.detach_event` takes it off.
 
 An agent can learn what DiaCraft does by searching DiaCraft's help: see [Ask for help from a program](topic:help-from-programs).
 
 ## Work in more than one document {#documents}
 
-A drawing can have other documents open beside it: a stencil you are editing, or a master window. Only one is the active document, and every command works on it. The others wait, each with its own undo steps.
+A drawing can have other documents open beside it: a stencil you are editing, or a master window. Only one is the active document, and every command works on it. The others wait. A master window has its own undo steps, and a change of a stencil is an undo step of the drawing.
 
 - `document.list` lists the open documents. Each has an id: `drawing`, `stencil:` and the stencil's id, or `master:` and a number. It says which one is active and which have unsaved changes.
 - `document.activate` makes a document the active one, as clicking its window does. Nothing is changed in either document, and there is no undo step. A stencil has no page to show, so it is never made active.
-- `document.run` runs one command in a document and puts the active document back when it ends. The step the command makes is in that document's undo steps. `document.run` of `edit.undo` takes back that document's last step.
+- `document.run` runs one command in a document and puts the active document back when it ends. The step the command makes is in that document's undo steps, and for a stencil in the drawing's. `document.run` of `edit.undo` takes back the last step of the drawing or of a master window. In a stencil it is refused: undo in the drawing.
 
 A command that fails inside `document.run` leaves every document as it was. The command may not open, close or switch documents. `document.activate`, `document.run`, `file.new`, `file.open` and the commands that open, close or save a master window or a stencil are refused in words.
 
@@ -60,7 +69,7 @@ What you copy in one document you can paste in another: the clipboard goes with 
 
 ## Keep its files to your folders {#folders}
 
-With no limits, the agent's commands can open and save any file you can, except one on a network share or a device path. The agent reaches a share only when you give a folder that lies on it; what you do yourself reaches it as usual.
+With no limits, the agent's commands can open and save any file you can, except one on a network share or a device path. The agent reaches a share only when you give a folder that lies on it or holds a place where one is mounted. What you do yourself reaches it as usual.
 
 To keep the agent's files to folders you choose, add these arguments after `--headless`, each followed by a folder:
 

@@ -84,20 +84,28 @@ fn a_refusal_of_the_encoder_is_the_saves_limit_or_the_writers_words() {
     assert!(matches!(write_refusal(CodecError::Malformed { part: "p".to_owned(), why: "w" }), WriteError::Unsupported("w")));
 }
 
-/// A decode is given the reader's room and the reader is charged what the decode spent: the items, and the bytes of the model as the items they stand for.
+/// A decode is given the reader's room, and the reader is charged the larger of its steps and of what it left: an item is a step and 64 bytes of a model. What the decode let go of is not left.
 #[test]
 fn the_codec_is_given_the_readers_room_and_the_reader_is_charged_what_it_spent() {
     let limits = Limits::default();
     let mut r = Reader::new(&limits);
     let budget = room(&r);
-    assert_eq!((budget.items, budget.bytes), (limits.max_items as u64, limits.max_items as u64 * ITEM_BYTES as u64));
-    let before = budget.clone();
-    let mut after = budget;
-    after.items -= 10;
-    after.bytes -= 64 * 3 + 1;
-    settle(&mut r, &before, &after).unwrap();
-    assert_eq!(r.items_room(), limits.max_items - 10 - 4, "ten items, and 193 bytes are four items of 64");
-    assert_eq!(r.report.work.elements, 10);
+    assert_eq!((budget.items, budget.bytes), (limits.max_items as u64, limits.max_items as u64 * ITEM_BYTES as u64 + PASSING_BYTES));
+    let mut decode = |steps: u64, bytes: u64, let_go: u64, ended: bool| {
+        let (before, left) = (room(&r), r.items_room());
+        let mut after = before.clone();
+        after.items -= steps;
+        after.bytes -= bytes;
+        after.lets_go_of(let_go);
+        settle(&mut r, &before, &after, ended).unwrap();
+        left - r.items_room()
+    };
+    assert_eq!(decode(10, 64 * 3 + 1, 0, true), 10, "ten steps, and 193 bytes are four items of 64");
+    assert_eq!(decode(10, 64 * 20 + 1, 0, true), 21);
+    assert_eq!(decode(10, 64 * 20 + 1, 64 * 5, true), 16, "five items' worth of bytes are no more");
+    assert_eq!(decode(10, 64 * 20 + 1, 64 * 5, false), 21, "a refused decode is charged all it took");
+    assert_eq!(decode(10, 64, 1_000, true), 10);
+    assert_eq!(r.report.work.elements, 50);
 }
 
 /// The deepest tree the model holds is written: shapes nested to the model's cap, which is more than the old file held (90 levels at two elements a level), and one
@@ -285,4 +293,26 @@ fn the_estimate_of_a_masters_tree_is_never_below_what_the_tree_holds() {
         estimate >= items * (TREE_ITEM_BYTES + OUT_ITEM_BYTES) + figures.text_bytes * 3,
         "{estimate} bytes estimated for a tree of {items} items"
     );
+}
+
+/// **A decode is given no more than the read may hold still**, beside the items and the trees it holds: a master larger than that is refused as it is decoded and not when it is whole.
+#[test]
+fn a_decode_has_the_room_that_the_read_may_hold_still() {
+    let cells = (0..4_000).map(|k| format!(r#"<{P}:Cell N="C{k}" V="1"/>"#)).collect::<String>();
+    let master = format!(r#"<{P}:master xmlns:{P}="{}" id="1"><{P}:sheet>{cells}</{P}:sheet></{P}:master>"#, super::super::names::URN);
+    let read = |held: usize| {
+        let limits = Limits { max_held_items: held, ..Limits::default() };
+        let mut r = Reader::new(&limits);
+        let tree = r.document_file_tree(b"<d><e/><e/><e/></d>", &diacraft_container::XmlLimits::default()).unwrap();
+        assert!(tree.is_some());
+        r.take_items(500).unwrap();
+        let mut el = diacraft_container::xml::parse(master.as_bytes()).unwrap();
+        let read = read_master(&mut r, &mut el, &Pictures(HashMap::new())).map(|master| master.is_some());
+        (read, r.report.work.elements)
+    };
+    let (whole, steps) = read(usize::MAX);
+    assert_eq!((whole, steps > 10_000), (Ok(true), true), "{steps}");
+    let (refused, steps) = read(1_000);
+    assert_eq!(refused, Err(OdgError::Limit { kind: LimitKind::Items, max: 1_000 }));
+    assert!(steps < 1_000, "{steps} steps of a master that the read has no room for");
 }

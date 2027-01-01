@@ -76,7 +76,7 @@ fn quoted(message: &str) -> String {
 /// The line and the column, both from 1, that `offset` bytes into the text of `bytes` is at. The parser counts the bytes of a byte order mark, which is no part of the text.
 fn place(bytes: &[u8], offset: usize) -> (usize, usize) {
     let offset = offset_in_text(bytes, offset);
-    match XmlText::new(bytes) {
+    match XmlText::new_with(bytes, crate::XML) {
         Ok(text) => place_in(text.as_str().as_bytes(), offset),
         // Bytes that are no text in their encoding are counted as they are.
         Err(_) => place_in(bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(bytes), offset),

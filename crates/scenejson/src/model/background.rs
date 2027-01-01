@@ -1,11 +1,12 @@
 //! Stored page appearance is a native background page, never a foreground overlay.
 use super::{
     cells::{formula, put, text},
-    price::{ROW, SECTION},
+    path_row::path_row,
+    price::SECTION,
 };
 use crate::{ImportError, paint, setting::Setting, work::Budget};
 use diacraft_color::Rgba;
-use diacraft_doc::{Document, Page, Row, Section, Shape, ShapeList, ShapeType};
+use diacraft_doc::{Document, Page, Section, Shape, ShapeList, ShapeType};
 use std::sync::Arc;
 pub(super) fn apply(doc: &mut Document, colour: &Setting, b: &mut Budget<'_>) -> Result<(), ImportError> {
     let value = super::styles::colour(colour, Rgba::WHITE, b)?;
@@ -27,7 +28,7 @@ pub(super) fn apply(doc: &mut Document, colour: &Setting, b: &mut Budget<'_>) ->
     back.sheet = Arc::clone(&foreground.sheet);
     // A numeric universal name is resolved without the mutable display-name aliases.
     foreground.name_u = Some(Arc::from("1"));
-    let prefix = "Pages[1]!";
+    let prefix = "Pages[1]!ThePage!";
     for (key, value) in [("PageWidth", w), ("PageHeight", h)] {
         formula(&mut Arc::make_mut(&mut back.sheet).cells, key, &format!("{prefix}{key}"), value, b)?;
     }
@@ -52,12 +53,7 @@ pub(super) fn apply(doc: &mut Document, colour: &Setting, b: &mut Budget<'_>) ->
     let mut g = Section::new("Geometry", Some(0));
     b.model(SECTION)?;
     for (at, (x, y)) in [(0., 0.), (1., 0.), (1., 1.), (0., 1.), (0., 0.)].into_iter().enumerate() {
-        b.model(ROW)?;
-        let mut r = Row {
-            ix: Some(u32::try_from(at).map_err(|_| ImportError::limit())?),
-            row_type: Some(Arc::from(if at == 0 { "MoveTo" } else { "LineTo" })),
-            ..Default::default()
-        };
+        let mut r = path_row(at, if at == 0 { "MoveTo" } else { "LineTo" }, b)?;
         formula(&mut r.cells, "X", &format!("Width*{x}"), w * x, b)?;
         formula(&mut r.cells, "Y", &format!("Height*{y}"), h * y, b)?;
         g.rows.push(Arc::new(r));

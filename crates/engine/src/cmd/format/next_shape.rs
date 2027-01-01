@@ -2,15 +2,15 @@
 //! shows it. The rules (to 3) are in `formatting/next.rs`.
 //!
 //! **Our rule, following Undo Bold, Undo Fill Color and Undo Font Size: each press is one undo step named after the control**: the step takes the name of the one control
-//! the keys given belong to (`bold` Bold, `fill` Fill Color, `size` Font Size, `align` with `left` Align Left, and the rest in [`label_of`]), `label` names it outright (a window's Increase Font
-//! Size), and keys of several controls make a step named Format.
+//! the keys given belong to (`bold` Bold, `fill` Fill Color, `size` Font Size, `align` with `left` Align Left, and the rest in `step_name.rs`, which `shape.format` and `text.format` share),
+//! `label` names it outright (a window's Increase Font Size), and keys of several controls make a step named Format.
 
 use serde_json::{Value, json};
 
 use crate::Session;
-use crate::cmd::format::{look_json, shape_format_of, text_format_of};
-use crate::cmd::params::{optional_whole, units_per_inch};
-use crate::cmd::{CommandSpec, has_document, optional_text};
+use crate::cmd::format::{look_json, shape_format_of, step_name, text_format_of};
+use crate::cmd::params::{optional_whole, step_label, units_per_inch};
+use crate::cmd::{CommandSpec, has_document};
 use crate::error::{Result, bad, failed};
 use crate::formatting::{ShapeFormat, format_next_shape, next_cells, next_shape_look};
 
@@ -26,7 +26,9 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
                  of the undo step (default: the name of the control the keys belong to, as Bold, Fill Color or Font \
                  Size, and Format for keys of several); font: text, optional. The name of the face; size: number, \
                  optional, the size in points, more than 0 and at most 1000; bold: boolean, optional; italic: \
-                 boolean, optional; underline: boolean, optional; strike: boolean, optional; color: text, optional. \
+                 boolean, optional; underline: boolean, optional; double_underline: boolean, optional, two lines under the \
+                 text, not true together with underline; strike: boolean, optional; double_strike: boolean, optional, two \
+                 lines through the text, not true together with strike; color: text, optional. \
                  The colour of the text as #RRGGBB, a colour of the page's theme as theme:accent2, or default. A \
                  theme colour may have a shade as theme:accent2:40; align: text, optional, left, center, right, \
                  justify or distributed; valign: text, optional, top, middle or bottom; bullet: whole number, \
@@ -37,7 +39,7 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
                  false across; fill: text, optional. The fill as a colour #RRGGBB, none, a colour of the page's theme \
                  as theme:accent2, or default; line: text, optional, the line as a colour #RRGGBB, none, a theme \
                  colour as for fill, or default; weight: number, optional. The thickness of the line in points on the \
-                 paper, more than 0 and at most 1000; pattern: whole number, optional, the line pattern from 0 (no \
+                 paper, from 0 to 1000, 0 being a hairline; pattern: whole number, optional, the line pattern from 0 (no \
                  line) to 23; begin_arrow: whole number, optional. The line end at the start of the line from 0 \
                  (none) to 45; end_arrow: whole number, optional, the line end at the end of the line from 0 (none) \
                  to 45; begin_arrow_size: whole number, optional. It goes from 0 (very small) to 6 (colossal), 2 \
@@ -48,9 +50,12 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
                  rounding: number, optional, the radius that rounds the corners in inches, from 0 to 100; \
                  fill_transparency: number, optional. It goes from 0 (opaque) to 100 (clear) percent; \
                  line_transparency: number, optional, from 0 to 100 percent; fill_pattern: whole number, optional. \
-                 The fill pattern from 1 (solid) to 24; fill_background: text, optional. The colour between the marks \
-                 of a pattern as #RRGGBB; line_cap: text, optional, round, flat or square; compound: text, optional, \
-                 single, double, thick_thin, thin_thick or triple",
+                 The fill pattern from 1 (solid) to 24; fill_background: text, optional. The second colour of a pattern as #RRGGBB, which lies between the marks of a hatch and paints the black marks of a pattern master; fill_pattern_master: text, optional, a fill pattern master as shape.format takes it; \
+                 line_pattern_master: text, optional, a line pattern master; begin_arrow_master: text, optional, a line end master for \
+                 the start of the line; end_arrow_master: text, optional, a line end master for its end; pattern_stencil: text, \
+                 optional. Where these masters are, as shape.format takes it; line_cap: text, optional, round, flat or square; compound: text, optional, \
+                 single, double, thick_thin, thin_thick or triple; unit: object, optional. The codes of the units of length \
+                 (IN, MM, PT) that weight and rounding are to show in, by their keys",
             has_document,
             next_format
         ),
@@ -64,74 +69,6 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
             next_formatting
         ),
     ]
-}
-
-/// The name of the control a key of `document.next_format` belongs to, with its value where the control is one of several that share the key.
-fn label_of_key(key: &str, value: &Value) -> Option<&'static str> {
-    let word = value.as_str().map(str::trim).unwrap_or_default().to_ascii_lowercase();
-    Some(match key {
-        "font" => "Font",
-        "size" => "Font Size",
-        "bold" => "Bold",
-        "italic" => "Italic",
-        "underline" => "Underline",
-        "strike" => "Strikethrough",
-        "color" => "Font Color",
-        "case" => "Change Case",
-        "align" => match word.as_str() {
-            "left" => "Align Left",
-            "center" => "Center",
-            "right" => "Align Right",
-            "justify" => "Justify",
-            _ => "Distributed",
-        },
-        "valign" => match word.as_str() {
-            "top" => "Align Top",
-            "bottom" => "Align Bottom",
-            _ => "Align Middle",
-        },
-        "bullet" => "Bullets",
-        "indent" => {
-            if word == "decrease" {
-                "Decrease Indent"
-            } else {
-                "Increase Indent"
-            }
-        }
-        "direction" => {
-            if word == "rtl" {
-                "Right-to-Left"
-            } else {
-                "Left-to-Right"
-            }
-        }
-        "vertical" => "Vertical Text",
-        "fill" => "Fill Color",
-        "line" => "Line Color",
-        "weight" => "Line Weight",
-        "pattern" | "dash_style" => "Dashes",
-        "begin_arrow" | "end_arrow" | "begin_arrow_size" | "end_arrow_size" | "begin_marker" | "end_marker" => "Arrows",
-        "fill_transparency" | "line_transparency" => "Transparency",
-        "fill_pattern" | "fill_background" => "Fill Pattern",
-        "line_cap" | "compound" => "Line",
-        "rounding" => "Rounding",
-        _ => return None,
-    })
-}
-
-/// The name of the undo step of `document.next_format` with `p`.
-fn label_of(p: &Value) -> &'static str {
-    let mut found: Option<&'static str> = None;
-    if let Value::Object(map) = p {
-        for (key, value) in map {
-            let Some(label) = label_of_key(key, value) else { continue };
-            match found {
-                Some(seen) if seen != label => return "Format",
-                _ => found = Some(label),
-            }
-        }
-    }
-    found.unwrap_or("Format")
 }
 
 /// The page `p` names, or the first page that is not a background.
@@ -154,23 +91,18 @@ fn cells_held(s: &Session) -> usize {
 fn next_format(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "document.next_format";
     let page = page_of(s, p, ID)?;
-    let shape = shape_format_of(s, p, page, ID)?;
+    let (shape, coming) = shape_format_of(s, p, page, ID)?;
     let text = text_format_of(p, ID)?;
     if shape == ShapeFormat::default() && text.is_empty() {
         return Err(bad(
             ID,
-            "nothing to format: give at least one of font, size, bold, italic, underline, strike, color, align, valign, bullet, indent, case, direction, vertical, fill, line, weight, pattern, begin_arrow, end_arrow, begin_arrow_size, end_arrow_size, begin_marker, end_marker, dash_style, rounding, fill_transparency, line_transparency, fill_pattern, fill_background, line_cap or compound",
+            "nothing to format: give at least one of font, size, bold, italic, underline, double_underline, strike, double_strike, color, align, valign, bullet, indent, case, direction, vertical, fill, line, weight, pattern, begin_arrow, end_arrow, begin_arrow_size, end_arrow_size, begin_marker, end_marker, dash_style, rounding, fill_transparency, line_transparency, fill_pattern, fill_background, fill_pattern_master, line_pattern_master, begin_arrow_master, end_arrow_master, line_cap or compound",
         ));
     }
-    let label = match optional_text(p, "label", ID)? {
-        Some(given) => {
-            diacraft_doc::check_text(given).map_err(|problem| bad(ID, format!("`label` {problem}")))?;
-            given.to_owned()
-        }
-        None => label_of(p).to_owned(),
-    };
+    let label = step_label(p, step_name::of_keys(p).unwrap_or(crate::step!("Format")), ID)?;
     let follow = s.apply_theme_to_new_shapes();
-    let changed = s.edit_if(&label, |doc| {
+    let changed = s.edit_if(label, |doc| {
+        let shape = coming.bring(doc, &shape, ID)?;
         let changed = format_next_shape(doc, page, &shape, &text, follow).map_err(|problem| problem.into_engine(ID))?;
         Ok((changed, changed))
     })?;

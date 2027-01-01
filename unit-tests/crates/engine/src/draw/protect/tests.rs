@@ -47,3 +47,21 @@ fn the_words_name_each_shape_and_why_it_was_passed_over() {
     assert!(words.starts_with("7 shapes were not formatted, as their locks say: Sheet.1 (is locked against formatting)"), "{words}");
     assert!(words.ends_with("Sheet.5 (is locked against formatting), and 2 more"), "{words}");
 }
+
+/// A shape named again and again is looked at once: the answer for an `ID` is worked out once and given again, and the lists keep their doubles.
+#[test]
+fn a_group_named_a_thousand_times_is_walked_once() {
+    use diacraft_testkit::build::{DocBuilder, PageBuilder, ShapeBuilder};
+    let group = (2..=201).fold(ShapeBuilder::new(1).group(), |group, id| group.child(ShapeBuilder::new(id)));
+    let locked = ShapeBuilder::new(300).cell("LockDelete", "1");
+    let doc = DocBuilder::new().page(1, PageBuilder::new().shape(group).shape(locked)).build();
+    let mut ids = vec![1; 1_000];
+    ids.extend([300, 999, 300, 999]);
+    crate::tally::draw::reset();
+    let split = split_deletable(&doc, 1, &ids, GroupDelete::Whole).unwrap();
+    assert_eq!(crate::tally::draw::callout_walks(), 1, "the group and its 200 members are walked once");
+    let mut free = vec![1; 1_000];
+    free.extend([999, 999]);
+    assert_eq!(split.free, free, "every mention of a free shape stays, an `ID` that is not on the page among them");
+    assert_eq!(split.passed.iter().map(|p| p.id).collect::<Vec<_>>(), [300], "a shape passed over is told once");
+}

@@ -1,6 +1,7 @@
 use super::*;
 
 /// Bytes that deflate to about their own size.
+#[expect(clippy::cast_possible_truncation, reason = "the noise byte is the top eight bits of the seeded state")]
 pub(super) fn noise(len: usize) -> Vec<u8> {
     let mut state = 0x9E37_79B9_7F4A_7C15u64;
     (0..len)

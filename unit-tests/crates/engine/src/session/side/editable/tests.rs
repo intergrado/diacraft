@@ -31,9 +31,8 @@ fn the_listing_follows_the_document_after_a_command_that_ran_in_it() {
     assert_eq!(names(&s), ["Box"]);
     s.execute("master.rename", &json!({"stencil": "file-1", "master": "Box", "name": "Crate"})).unwrap();
     assert_eq!(names(&s), ["Crate"], "in_document makes the listing again");
-    let id = DocId::Stencil("file-1".to_owned());
-    s.in_document("test", &id, |s| s.execute("edit.undo", &json!({}))).unwrap();
-    assert_eq!(names(&s), ["Box"], "an undo in the stencil does too");
+    s.execute("edit.undo", &json!({})).unwrap();
+    assert_eq!(names(&s), ["Box"], "and an undo of the drawing's step does too");
 }
 
 #[test]

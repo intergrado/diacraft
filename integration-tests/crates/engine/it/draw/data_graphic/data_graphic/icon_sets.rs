@@ -4,11 +4,12 @@
 
 use std::collections::HashMap;
 
-use diacraft_doc::{CellAddr, RowKey, Shape};
+use diacraft_doc::{CellAddr, Document, FormulaSlot, RowKey, SectionKey, Shape};
 use diacraft_engine::Session;
 use diacraft_engine::draw::data_graphic::definition::{self, Item, ItemType, Operator, Rule};
 use serde_json::{Value as Json, json};
 
+use super::saved_form::{named, top};
 use super::{close, doc, num, shape, txt, user_of, value};
 use crate::draw::shapes::edit::drop_shape;
 use crate::support::native_common::Dir;
@@ -520,4 +521,61 @@ fn a_set_changed_many_times_draws_as_a_drawing_made_with_it() {
     pictures.dedup();
     assert!(pictures.len() > 10, "{} different pictures of {} sets", pictures.len(), fresh.len());
     check_session(&s).unwrap();
+}
+
+// ---- a set's style master and a stencil's master of the same set -----------------------------------------------------------------
+
+/// No two masters of the drawing hold the same `Name` or `NameU`, in any letter case.
+#[track_caller]
+fn each_master_has_a_name_of_its_own(d: &Document) {
+    let mut held: HashMap<String, u32> = HashMap::new();
+    for master in d.masters.iter() {
+        for name in [&master.name, &master.name_u].into_iter().flatten().map(|n| n.to_lowercase()) {
+            let first = *held.entry(name.clone()).or_insert(master.id);
+            assert_eq!(first, master.id, "masters {first} and {} are both called {name}", master.id);
+        }
+    }
+}
+
+/// The member of shape `host` is an instance of the style master of Flags, and the definition's member names that master by `USE`.
+#[track_caller]
+fn the_flags_member_finds_its_style(s: &Session, host: u32) {
+    let shown = member(s, host);
+    let style = shown.master.and_then(|id| doc(s).master(id)).expect("an instance of a master");
+    assert_eq!(style.raw.get("MasterType"), Some("34"), "the style master");
+    assert_eq!(top(style).name_u.as_deref(), Some("Flags"));
+    let held = &top(named(doc(s), "Set")).children.iter().next().expect("the definition's member").sheet;
+    let used =
+        held.section(&SectionKey::new("User", None)).and_then(|u| u.row(&RowKey::name("visDGUseMaster"))).and_then(|r| r.cells.get("Value")).map(
+            |c| match &c.formula {
+                FormulaSlot::Local(f) => f.source.to_string(),
+                _ => String::new(),
+            },
+        );
+    assert_eq!(used, Some(format!("USE(\"{}\")", style.name_u.as_deref().unwrap())), "the definition names its style master");
+}
+
+#[test]
+fn a_dropped_flags_master_and_the_style_master_of_the_set_never_share_a_name_in_either_order() {
+    let dir = Dir::new();
+    for drop_first in [false, true] {
+        let mut s = blank_session();
+        let a = host(&mut s, "3");
+        let drop_flags = |s: &mut Session| drop_shape(s, "icon-sets.flags", 8.0, 5.0);
+        let first = drop_first.then(|| drop_flags(&mut s));
+        give(&mut s, a, "Flags");
+        let flag = first.unwrap_or_else(|| drop_flags(&mut s));
+        check_session(&s).unwrap();
+        each_master_has_a_name_of_its_own(doc(&s));
+        the_flags_member_finds_its_style(&s, a);
+        let dropped = shape(&s, flag).master.and_then(|id| doc(&s).master(id)).expect("the flag's master");
+        assert_ne!(dropped.raw.get("MasterType"), Some("34"), "the flag is the stencil's master, not the style's");
+        let path = dir.path(&format!("flags-{drop_first}.vsdx"));
+        run(&mut s, "file.save_as", json!({"path": path}));
+        let mut opened = blank_session();
+        run(&mut opened, "file.open", json!({"path": path}));
+        check_session(&opened).unwrap();
+        each_master_has_a_name_of_its_own(doc(&opened));
+        the_flags_member_finds_its_style(&opened, a);
+    }
 }

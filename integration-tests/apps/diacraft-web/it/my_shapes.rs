@@ -88,7 +88,7 @@ fn v_h7_the_lengths_are_counted_without_overflow() {
     assert_eq!((decoded_len("aGVsbG8="), decoded_len("aGVsbA=="), decoded_len("YWJj")), (5, 4, 3));
 }
 
-/// A listing names the files that are there, Favorites first, with their sizes as bytes, and leaves out every key that is not one. Catches a list that reads other apps' keys, one that
+/// A listing names the files that are there, Favorites last, with their sizes as bytes, and leaves out every key that is not one. Catches a list that reads other apps' keys, one that
 /// names a file with a name no folder would take, and a size read from the text's length.
 #[test]
 fn v_h7_the_list_has_the_files_of_my_shapes_and_no_other_key() {
@@ -106,7 +106,7 @@ fn v_h7_the_list_has_the_files_of_my_shapes_and_no_other_key() {
     }
     let listed: Vec<(String, u64)> =
         BrowserStore::new(map.clone()).list().unwrap().into_iter().map(|f| (f.name.as_str().to_owned(), f.bytes)).collect();
-    assert_eq!(listed, [("Favorites.diacraft-stencil".to_owned(), 1), ("Pipes.vssx".to_owned(), 5)]);
+    assert_eq!(listed, [("Pipes.vssx".to_owned(), 5), ("Favorites.diacraft-stencil".to_owned(), 1)]);
     assert!(BrowserStore::new(map).read(&name("Pipes.vssx"), 10).is_ok());
 }
 

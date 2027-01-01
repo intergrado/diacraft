@@ -5,33 +5,38 @@
 //! takes the area past the block), and an `IndRight` too large for the room gives way to `IndLeft`. Text aligned to
 //! the start begins at `a`, to the end finishes at `z`, and centred sits between them, by the line's width without its trailing spaces.
 //! Justified text stretches the gaps of every line but a paragraph's last. A bullet sits at `a` on the first line and pushes that line's text
-//! in by `TextPosAfterBullet`. **A right-to-left paragraph** (`Flags` 1) is the mirror image:
+//! in to where [`bullet_gap`](crate::bullet_gap) says. **A right-to-left paragraph** (`Flags` 1) is the mirror image:
 //! its near edge is the block's right, so `IndLeft` is on the right, a bullet stands at the right and tab stops count from
 //! the right edge ([`align`]). Any other `Flags` is left to right.
 
 use std::ops::Range;
 
+use diacraft_fonts::script::script_of;
+
 use crate::breaking::{EPS, LineSpan, Measure};
 use crate::bullet::BulletMark;
+use crate::bullet_gap::bullet_gap;
 use crate::formats::{Align, BlockStyle, ParaStyle};
+use crate::line_box::{LineBox, LineMeasure};
 use crate::prepare::{Kind, Paragraph};
-use crate::shape::Shaped;
-
-/// How far from the bullet's start the text starts when `TextPosAfterBullet` is 0 or less, in inches.
-pub(crate) const DEFAULT_BULLET_GAP: f64 = 0.25;
+use crate::shape::{Cluster, Shaped};
 
 /// One line, measured, before the stack decides where it sits.
 #[derive(Clone, Debug)]
 pub(crate) struct LinePlan {
     pub span: LineSpan,
-    /// The height of the box the line makes, from its largest size and `SpLine`.
-    pub height: f64,
+    /// The box the line makes, from `SpLine` and the largest size or the faces on it.
+    pub tall: LineBox,
     /// The width without trailing spaces, with a hyphen if the line ends at a soft hyphen.
     pub width: f64,
+    /// How wide what stands behind that is: the trailing spaces, and the break of the line or the end of the text as one more ([`Shaping::behind`](crate::shape::Shaping::behind)).
+    pub behind: f64,
     pub chars: Range<usize>,
     /// The left edge of the line's text, in the block's frame, and the stretch of each of its spaces: filled by [`align`].
     pub x: f64,
     pub extra_per_space: f64,
+    /// The stretch of each gap between the drawn clusters of a distributed line: filled by [`align`].
+    pub extra_per_letter: f64,
     pub overflow: bool,
     /// The left edge of the bullet (the first line of a bulleted paragraph).
     pub bullet_x: Option<f64>,
@@ -51,15 +56,27 @@ pub(crate) struct ParaPlan {
     pub width: Option<f64>,
 }
 
+/// Where a paragraph's lines start and how much room they have, as distances from its near edge (the block's left, or its right for a right-to-left
+/// paragraph).
+pub(crate) struct Room {
+    /// The measure for breaking, its places from the text area's near edge, inside the margin, which tab stops are measured by.
+    pub measure: Measure,
+    /// Where the first line and the later ones start.
+    pub a_first: f64,
+    pub a_rest: f64,
+    /// The far limit, or `None` when the block is as wide as its widest line.
+    pub z: Option<f64>,
+    /// How far the first line's text is pushed in by a bullet, 0 without one.
+    pub gap: f64,
+}
+
 /// Clamp `v` to `lo..=hi` without panicking when the range is empty (a block of negative width): `hi` wins.
 pub(crate) fn clamp_to(v: f64, lo: f64, hi: f64) -> f64 {
     v.max(lo).min(hi)
 }
 
-/// Where this paragraph's lines start and how much room they have, as distances from its near edge (the block's left, or its right for a right-to-left
-/// paragraph): the measure for breaking, where the first and later lines start and the far limit. `gap` is how far the first line's text is pushed in by a
-/// bullet. The measure's places, which tab stops are measured by, are from the text area's near edge, inside the margin.
-pub(crate) fn measure(block: &BlockStyle, width: Option<f64>, style: &ParaStyle, gap: f64) -> (Measure, f64, f64, Option<f64>) {
+/// [`Room`] of a paragraph in a block `width` wide. `bullet` is the bullet's width and the row's `TextPosAfterBullet`, when there is one.
+pub(crate) fn measure(block: &BlockStyle, width: Option<f64>, style: &ParaStyle, bullet: Option<(f64, f64)>) -> Room {
     let hi = width.unwrap_or(f64::INFINITY);
     let (near, far) = if style.rtl { (block.right, block.left) } else { (block.left, block.right) };
     // A negative margin takes the area past the block, so a place moves in from there and not from the block's edge.
@@ -68,8 +85,9 @@ pub(crate) fn measure(block: &BlockStyle, width: Option<f64>, style: &ParaStyle,
     let a_rest = clamp_to(near + style.ind_left, lo, end);
     let z = width.map(|w| clamp_to(w - far - style.ind_right, lo, end));
     let room = |a: f64, pushed: f64| z.map_or(f64::INFINITY, |z| z.max(a) - a - pushed);
-    let m = Measure { first_x: a_first + gap - near, first_avail: room(a_first, gap), rest_x: a_rest - near, rest_avail: room(a_rest, 0.0) };
-    (m, a_first, a_rest, z)
+    let gap = bullet.map_or(0.0, |(width, after)| bullet_gap(a_first - near, width, after, a_rest - near, block.default_tab));
+    let measure = Measure { first_x: a_first + gap - near, first_avail: room(a_first, gap), rest_x: a_rest - near, rest_avail: room(a_rest, 0.0) };
+    Room { measure, a_first, a_rest, z, gap }
 }
 
 /// The source characters a line holds, spaces at its end included.
@@ -91,14 +109,6 @@ fn source_range(para: &Paragraph, shaped: &Shaped, span: &LineSpan) -> Range<usi
     }
 }
 
-/// The largest size on a line: of its drawn clusters, else of any cluster on it, else the size of the run that sizes an empty one.
-fn line_size(shaped: &Shaped, span: &LineSpan, empty_size: f64) -> f64 {
-    let max_of = |range: Range<usize>| {
-        shaped.clusters.get(range).unwrap_or(&[]).iter().map(|c| c.line_size).fold(None, |m: Option<f64>, s| Some(m.map_or(s, |m| m.max(s))))
-    };
-    max_of(span.start..span.end).or_else(|| max_of(span.start..span.full_end)).unwrap_or(empty_size)
-}
-
 /// A line's width: its clusters' advances, tabs as measured, and the hyphen a soft hyphen draws if the line ends there.
 fn line_width(shaped: &Shaped, tab_adv: &[f64], span: &LineSpan) -> f64 {
     let mut w = 0.0;
@@ -113,29 +123,30 @@ fn line_width(shaped: &Shaped, tab_adv: &[f64], span: &LineSpan) -> f64 {
     w
 }
 
-/// Measure every line of a paragraph.
+/// Measure every line of a paragraph, but for what stands behind its words.
 pub(crate) fn plan_lines(
     para: &Paragraph,
     shaped: &Shaped,
     tab_adv: &[f64],
     spans: &[LineSpan],
     style: &ParaStyle,
-    empty_size: f64,
+    measure: &LineMeasure<'_>,
+    bullet: Option<f64>,
 ) -> Vec<LinePlan> {
     spans
         .iter()
-        .map(|span| {
-            let size = line_size(shaped, span, empty_size).max(0.0);
-            LinePlan {
-                span: *span,
-                height: style.line_height(size),
-                width: line_width(shaped, tab_adv, span),
-                chars: source_range(para, shaped, span),
-                x: 0.0,
-                extra_per_space: 0.0,
-                overflow: false,
-                bullet_x: None,
-            }
+        .enumerate()
+        .map(|(at, span)| LinePlan {
+            span: *span,
+            tall: measure.line_box(shaped, span, style, if at == 0 { bullet } else { None }),
+            width: line_width(shaped, tab_adv, span),
+            behind: 0.0,
+            chars: source_range(para, shaped, span),
+            x: 0.0,
+            extra_per_space: 0.0,
+            extra_per_letter: 0.0,
+            overflow: false,
+            bullet_x: None,
         })
         .collect()
 }
@@ -146,8 +157,8 @@ pub(crate) fn plan_lines(
 /// Alignment 0 is the start (the near side) in either direction and 2 the end (the far side), so a right-to-left line aligned 0 lies
 /// against the right. A right-to-left paragraph is measured, broken and placed as a left-to-right one, in a frame whose origin is its near
 /// edge with `x` running away from it, and only then turned about `edge` into the block's frame.
-#[expect(clippy::cast_precision_loss, reason = "the spaces of a line are its clusters, far below 2^53")]
-pub(crate) fn align(para: &mut ParaPlan, a_first: f64, a_rest: f64, gap: f64, z: f64, edge: f64) {
+#[expect(clippy::cast_precision_loss, reason = "the spaces and letters of a line are its clusters, far below 2^53")]
+pub(crate) fn align(para: &mut ParaPlan, a_first: f64, a_rest: f64, gap: f64, z: f64, edge: f64, font_lines: bool) {
     let n = para.lines.len();
     let has_bullet = para.bullet.is_some();
     let bullet_width = para.bullet.as_ref().map_or(0.0, |b| b.width);
@@ -161,19 +172,46 @@ pub(crate) fn align(para: &mut ParaPlan, a_first: f64, a_rest: f64, gap: f64, z:
         let a_text = if first && has_bullet { a + gap } else { a };
         let z = z.max(a_text);
         let room = z - a_text;
-        let spaces = para.shaped.clusters.get(line.span.start..line.span.end).unwrap_or(&[]).iter().filter(|c| c.space).count();
+        let slice = para.shaped.clusters.get(line.span.start..line.span.end).unwrap_or(&[]);
+        let spaces = slice.iter().filter(|c| c.space).count();
         line.overflow = line.width > room + EPS;
-        let start = match align {
-            Align::Left => a_text,
-            Align::Centre => (a_text + z) / 2.0 - line.width / 2.0,
-            Align::Right => z - line.width,
-            Align::Justify | Align::Distribute => {
-                let last = i + 1 == n;
-                if (align == Align::Distribute || !last) && spaces > 0 && room > line.width + EPS {
-                    line.extra_per_space = (room - line.width) / spaces as f64;
-                    line.width = room;
+        let single_wide = !font_lines && line.overflow && slice.len() == 1 && slice.first().is_some_and(|c| draws_own(c, &para.shaped));
+        let start = if single_wide {
+            a_text
+        } else {
+            match align {
+                Align::Left => a_text,
+                Align::Centre => (a_text + z) / 2.0 - line.width / 2.0,
+                Align::Right => z - line.width,
+                Align::Justify | Align::Distribute => {
+                    let last = i + 1 == n;
+                    let stretch = room > line.width + EPS;
+                    if align == Align::Justify {
+                        if !last && spaces > 0 && stretch {
+                            line.extra_per_space = (room - line.width) / spaces as f64;
+                            line.width = room;
+                        }
+                        a_text
+                    } else if stretch {
+                        let has_tab = slice.iter().any(|c| c.kind == Kind::Tab);
+                        let letters = drawn_clusters(&para.shaped, &line.span, slice);
+                        if letters == 1 && !has_tab {
+                            (a_text + z) / 2.0 - line.width / 2.0
+                        } else if !has_tab && letters > 1 && !joining_line(&para.shaped, line.span.start, slice) {
+                            line.extra_per_letter = (room - line.width) / (letters - 1) as f64;
+                            line.width = room;
+                            a_text
+                        } else {
+                            if spaces > 0 {
+                                line.extra_per_space = (room - line.width) / spaces as f64;
+                                line.width = room;
+                            }
+                            a_text
+                        }
+                    } else {
+                        a_text
+                    }
                 }
-                a_text
             }
         };
         // Turned about the block's width, a right-to-left line's near edge is its right one: its left edge is `edge` less where it starts and how wide it is.
@@ -182,4 +220,48 @@ pub(crate) fn align(para: &mut ParaPlan, a_first: f64, a_rest: f64, gap: f64, z:
         line.x = x;
         line.bullet_x = (first && has_bullet).then_some(bullet_x);
     }
+}
+
+/// Does the cluster draw letters or room of its own, not nothing and not letters a ligature drew with the glyph before it?
+pub(crate) fn draws_own(c: &Cluster, shaped: &Shaped) -> bool {
+    if c.kind != Kind::Text || c.size <= 0.0 {
+        return false;
+    }
+    if c.space {
+        return true;
+    }
+    let own = shaped.glyphs.get(c.glyphs.clone()).unwrap_or(&[]);
+    own.iter().map(|g| g.adv).sum::<f64>() > EPS
+}
+
+/// The number of clusters of a line that draw letters or room of their own, the drawn hyphen of a soft hyphen included.
+fn drawn_clusters(shaped: &Shaped, span: &LineSpan, slice: &[Cluster]) -> usize {
+    slice
+        .iter()
+        .enumerate()
+        .filter(|(at, c)| if c.kind == Kind::SoftHyphen { span.hyphen && span.start + *at + 1 == span.end } else { draws_own(c, shaped) })
+        .count()
+}
+
+/// Whether a line of `slice` from `start` holds a letter of a script whose letters join, so a distributed line widens only its spaces.
+fn joining_line(shaped: &Shaped, start: usize, slice: &[Cluster]) -> bool {
+    slice.iter().enumerate().any(|(at, c)| {
+        if c.kind != Kind::Text || c.size <= 0.0 {
+            return false;
+        }
+        let end = shaped.clusters.get(start + at + 1).map_or(shaped.text.len(), |next| next.byte);
+        shaped.text.get(c.byte..end).unwrap_or("").chars().any(joining_letter)
+    })
+}
+
+/// Whether `c` is a letter of a script whose letters join one another.
+fn joining_letter(c: char) -> bool {
+    if !c.is_alphabetic() {
+        return false;
+    }
+    script_of(c).is_some_and(|script| matches!(&script, b"Arab" | b"Syrc" | b"Mong"))
+        || matches!(
+            u32::from(c),
+            0x07C0..=0x07FF | 0x0800..=0x083F | 0x0840..=0x085F | 0x11660..=0x1167F | 0x1E900..=0x1E95F | 0x10D00..=0x10D3F
+        )
 }

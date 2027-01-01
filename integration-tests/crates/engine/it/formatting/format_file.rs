@@ -6,6 +6,7 @@
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use diacraft_doc::lang::reading_language;
 use diacraft_doc::{Document, Owner, RowKey, SectionKey, TextPart};
 use diacraft_engine::Session;
 use diacraft_opc::{Limits, Package};
@@ -153,6 +154,7 @@ fn words(d: &Document) -> Vec<String> {
             TextPart::Tp(i) => format!("tp{i}"),
             TextPart::Fld { ix, text } => format!("fld{ix}={text}"),
             TextPart::Raw(_) | TextPart::OdfRaw(_) | TextPart::NativeRaw(_) => "raw".to_owned(),
+            TextPart::Hidden(_) => "hidden".to_owned(),
         })
         .collect()
 }
@@ -281,8 +283,16 @@ fn a_range_of_a_label_splits_its_runs_and_keeps_the_field_through_a_save_and_a_r
     assert_eq!(opened["file"]["warning_count"], 0, "{opened}");
     let e = again.document().unwrap();
     assert_eq!(words(e), words(d));
-    for ix in 0..4 {
-        assert_eq!(row_cells(e, "Character", ix), row_cells(d, "Character", ix), "row {ix}");
+    // Each row says what it said. One past the first says the cells it lacked too, as a file has to: no other face, no transparency and the language of the drawing.
+    assert_eq!(row_cells(e, "Character", 0), row_cells(d, "Character", 0), "row 0");
+    for ix in 1..4 {
+        let (drawn, mut saved) = (row_cells(d, "Character", ix), row_cells(e, "Character", ix));
+        let language = reading_language(d);
+        for (name, value) in [("AsianFont", "0"), ("ColorTrans", "0"), ("ComplexScriptFont", "0"), ("LangID", language.as_str())] {
+            assert!(!drawn.contains_key(name), "row {ix}: {name} is not in the drawing");
+            assert_eq!(saved.remove(name), Some((None, value.to_owned())), "row {ix}: {name}");
+        }
+        assert_eq!(saved, drawn, "row {ix}");
     }
     assert_eq!(check_session(&again), Ok(()));
 }
@@ -323,21 +333,23 @@ fn the_formatting_of_a_themed_shape_is_what_the_picture_draws_and_follows_a_form
         json!({"ids": [1], "font": "Liberation Sans", "size": 11, "bold": true, "italic": true, "strike": true, "color": "#202020", "align": "left", "valign": "bottom"}),
     );
     let r = run(&mut s, "shape.formatting", json!({"ids": [1]}));
-    assert_eq!(
-        r["shapes"][0],
-        json!({
-            "id": 1, "fill": "#ff9900", "line": "#7f6000", "weight": 2.25, "pattern": 1, "begin_arrow": 0, "end_arrow": 13, "begin_arrow_size": 2, "end_arrow_size": 2, "rounding": 0.25,
-            "font": "Liberation Sans", "size": 11.0, "bold": true, "italic": true, "underline": false, "strike": true, "color": "#202020",
-            "align": "left", "valign": "bottom", "bullet": 0, "ind_left": 0.0, "case": "normal", "direction": "ltr", "vertical": false,
-            // A solid fill and a line that are drawn in the colours written, with no transparency, no gradient and no shadow.
-            "fill_pattern": 1, "fill_transparency": 0.0, "fill_background": null, "line_transparency": 0.0, "line_cap": "round", "compound": "single",
-            "gradient": null, "line_gradient": null, "shadow": null,
-            // Nor a sketch.
-            "sketch": null,
-            // No other effect is active, this theme's included.
-            "reflection": null, "glow": null, "soft_edges": null, "bevel": null, "rotation_3d": null
-        })
-    );
+    let mut looks = json!({
+        "id": 1, "fill": "#ff9900", "line": "#7f6000", "weight": 2.25, "pattern": 1, "begin_arrow": 0, "end_arrow": 13, "begin_arrow_size": 2, "end_arrow_size": 2, "rounding": 0.25,
+        // A solid fill and a line that are drawn in the colours written, with no transparency, no gradient and no shadow.
+        "fill_pattern": 1, "fill_transparency": 0.0, "fill_background": null, "line_transparency": 0.0, "line_cap": "round", "compound": "single",
+        "gradient": null, "line_gradient": null, "shadow": null,
+        // Nor a sketch.
+        "sketch": null,
+        // No other effect is active, this theme's included.
+        "reflection": null, "glow": null, "soft_edges": null, "bevel": null, "rotation_3d": null
+    });
+    let words = json!({
+        "font": "Liberation Sans", "size": 11.0, "bold": true, "italic": true, "underline": false, "double_underline": false, "strike": true,
+        "double_strike": false, "position": "normal", "color": "#202020",
+        "align": "left", "valign": "bottom", "bullet": 0, "ind_left": 0.0, "case": "normal", "direction": "ltr", "vertical": false
+    });
+    looks.as_object_mut().unwrap().extend(words.as_object().unwrap().clone());
+    assert_eq!(r["shapes"][0], looks);
     // A query: nothing changed, nothing recorded.
     let (steps, journal) = (s.history().unwrap().undo_len(), s.journal().len());
     run(&mut s, "shape.formatting", json!({"ids": [1]}));

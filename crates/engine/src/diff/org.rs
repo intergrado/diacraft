@@ -10,7 +10,7 @@ use diacraft_doc::{Document, Owner, Resolver, SheetRef};
 use diacraft_units::Unit;
 
 use super::sheets::{Mode, SheetCtx, gather};
-use super::show::{VALUE_CHARS, label, plain, sentence};
+use super::show::{VALUE_CHARS, cut, label, plain, sentence};
 use super::walk::{Node, PageCx, page_cx};
 use super::{Item, Kind, MarkStyle, OtherAt, PageRef, Walk};
 use crate::check::meter::Stop;
@@ -169,17 +169,20 @@ impl<'d> Walk<'d> {
         let (Some((oi, so)), Some((ni, sn))) = (node.old, node.new) else { return Ok(()) };
         let this: &diacraft_doc::Shape = if self.req.this_is_newer { sn } else { so };
         *cx.here.borrow_mut() = vec![u32::try_from(if self.req.this_is_newer { ni } else { oi }).unwrap_or(u32::MAX)];
-        let text = |t: Option<String>| t.map(|t| plain(&t, VALUE_CHARS));
+        let text = |t: Option<String>| t.map(|t| plain(&t, usize::MAX));
         for (kind, row, item) in [(Kind::Name, "Name", "Name"), (Kind::Title, "Title", "Title")] {
-            let (was, now) = (text(data_of(&self.old.resolver, old_chart, so.id, row)), text(data_of(&self.new.resolver, new_chart, sn.id, row)));
+            let (was, now) = (data_of(&self.old.resolver, old_chart, so.id, row), data_of(&self.new.resolver, new_chart, sn.id, row));
+            // A text that many positions take from one master is charged as long as it is each time one reads it.
+            self.step(was.iter().chain(&now).map(String::len).sum::<usize>() / 16)?;
+            let (was, now) = (text(was), text(now));
             if was != now {
-                self.org_item(cx, this, kind, item, was, now);
+                self.org_item(cx, this, kind, item, cut(was), cut(now));
             }
         }
         // The other Shape Data rows, one item each, as for any shape.
         let (Some(pa), Some(pb)) = (old_chart.position(so.id), new_chart.position(sn.id)) else { return Ok(()) };
         let sheets = (SheetRef::Shape(pa.at.clone()), SheetRef::Shape(pb.at.clone()));
-        let ctx = SheetCtx { mode: Mode::Shape, unit: Unit::Inch, layers: None };
+        let ctx = SheetCtx { mode: Mode::Shape, unit: Unit::Inch, layers: None, pairs: None };
         let changes = self.sheet_changes(&ctx, &sheets, &so.sheet, &sn.sheet)?;
         for (item, was, now) in gather(&changes, Kind::Data) {
             if item == "Prop.Name" || item == "Prop.Title" || item.starts_with("Prop.Name.") || item.starts_with("Prop.Title.") {

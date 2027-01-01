@@ -4,6 +4,13 @@
 //!
 //! What every test holds to is that **a shape draws where it did**, and that a group's frame is the box of its members again after the change.
 
+mod carried_paths;
+mod flipped_lines;
+mod group_refit_master;
+mod inside;
+mod mixed_set;
+mod turned_members;
+
 use diacraft_doc::{CellAddr, Document, Lookup, Owner, Resolver, ShapeRef, SheetRef};
 use diacraft_engine::draw::shape_corners;
 use diacraft_engine::{EngineError, Session};
@@ -243,7 +250,7 @@ fn glued_ends_stay_when_the_shapes_they_join_or_the_connector_itself_are_added()
     let (mut s, a, b, c) = three();
     let g = group(&mut s, &[a, b]);
     let far = box_at(&mut s, 3.0, 8.0);
-    let k = id_of(&run(&mut s, "connector.add", json!({"from": {"id": c}, "to": {"id": far}})));
+    let k = id_of(&crate::support::facing::join_points(&mut s, 1, c, far));
     let picture = render(&s);
     // The connector and one of its two shapes go in.
     add(&mut s, g, &[c, k]);

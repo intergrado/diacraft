@@ -1,16 +1,23 @@
 //! The phases of a row of a menu.
 
+use std::borrow::Cow;
+
 use egui::{Align2, Rect, Response, Sense, Ui, Vec2, pos2, vec2};
 use serde_json::json;
 
 use super::{Cx, Side, chosen, ctl_enabled, elided, label_font, menu_width, row_tip, submenu_height, submenu_side};
 use crate::app::DiacraftApp;
 use crate::features::format::Pressed;
+use crate::panes::measure::regional;
 use crate::ribbon::pickers;
-use crate::ribbon::spec::{Body, Ctl, Kind, Press, Sample};
+use crate::ribbon::spec::{Body, Ctl, Kind, Mark, Press, Sample};
 use crate::window::icons;
-use crate::window::widgets::{self, label_colour, menu_scroll, paint_button_bg};
+use crate::window::widgets::menu_scroll::{self, Keys};
+use crate::window::widgets::{self, label_colour, paint_button_bg, text_width};
 use crate::window::widgets::{BoxMark, paint_check_box};
+
+/// The command of the row that opens the group selected in a window of its own.
+const OPEN_GROUP: &str = "window.openGroup";
 
 /// A row after its frame and leading mark are drawn.
 pub(super) struct Row {
@@ -18,8 +25,14 @@ pub(super) struct Row {
     resp: Response,
     text_x: f32,
     enabled: bool,
-    words: &'static str,
+    words: Cow<'static, str>,
     key: Option<String>,
+}
+
+/// The rows under a menu's gallery: the pages of Link to Existing, then the control's own items.
+pub(super) fn item_rows(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, control: &Ctl) {
+    crate::features::subprocess::rows::body(app, ui, cx, control.body);
+    crate::ribbon::pattern_rows::with_items(app, ui, cx, control);
 }
 
 /// Draws the line between two groups of rows, recorded under the row's name.
@@ -41,17 +54,18 @@ pub(super) fn keep_link_probe(app: &mut DiacraftApp, ui: &Ui, item: &Ctl) {
 pub(super) fn draw_row(app: &DiacraftApp, ui: &mut Ui, cx: Cx, item: &Ctl) -> Row {
     let enabled = ctl_enabled(app, item);
     let checked = item.kind == Kind::Check && app.check_state(item);
-    // A row that stands for a style or an alignment of the text (the mini toolbar's Align Text menu) is marked as the ribbon's button is pressed.
-    let current = pickers::is_current(app, item) || (item.press != Press::None && app.ctl_pressed(item) == Pressed::On);
+    // A row that stands for a style or an alignment of the text (the mini toolbar's Align Text menu) is marked as the ribbon's button is pressed, and so is the tool in use.
+    let current =
+        pickers::is_current(app, item) || app.is_current_tool(item.command) || (item.press != Press::None && app.ctl_pressed(item) == Pressed::On);
     let key = item.command.and_then(|command| crate::commands::shortcuts::hint_for(ui.ctx(), command));
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), if enabled { Sense::click() } else { Sense::hover() });
-    let words = item.caption();
+    let words = words_now(app, item);
     if item.kind == Kind::Check {
-        widgets::name_check(&resp, enabled, checked, words);
+        widgets::name_check(&resp, enabled, checked, &words);
     } else if current {
-        widgets::name_toggle(&resp, enabled, true, words);
+        widgets::name_toggle(&resp, enabled, true, &words);
     } else {
-        widgets::name_button(&resp, enabled, words);
+        widgets::name_button(&resp, enabled, &words);
     }
     paint_button_bg(ui, rect, &resp, enabled, current, &cx.t, 3);
     let painter = ui.painter();
@@ -72,13 +86,35 @@ pub(super) fn draw_row(app: &DiacraftApp, ui: &mut Ui, cx: Cx, item: &Ctl) -> Ro
     Row { rect, resp, text_x, enabled, words, key }
 }
 
+/// The words of the row `item` now: its caption, for the row that opens the group selected in a window of its own the group's name with it, and for a row that stands
+/// for a length the length as the person's region writes it.
+fn words_now(app: &DiacraftApp, item: &Ctl) -> Cow<'static, str> {
+    if matches!(item.mark, Mark::ContainerMargin(_)) {
+        return Cow::Owned(regional(item.caption()));
+    }
+    let named = if item.command == Some(OPEN_GROUP) { app.open_group_label() } else { None };
+    named.map_or(Cow::Borrowed(item.caption()), Cow::Owned)
+}
+
+/// How wide the list of `items` has to be for the rows whose words are not their captions.
+fn named_width(app: &DiacraftApp, ui: &Ui, items: &[Ctl]) -> f32 {
+    let named = items.iter().filter(|item| item.command == Some(OPEN_GROUP));
+    named.map(|item| 30.0 + text_width(ui, &words_now(app, item), &label_font()) + 28.0).fold(0.0, f32::max)
+}
+
 /// Whether the row opens a list beside it.
 pub(super) fn row_opens_menu(item: &Ctl) -> bool {
     // A row with a palette (Background Color) opens the colours beside it, as a row with items opens them.
     !item.items.is_empty()
         || matches!(
             item.body,
-            Body::VariantColours | Body::ThemeEffects | Body::ThemeConnectors | Body::RuleSets | Body::RuleSources | Body::LinkedRows
+            Body::VariantColours
+                | Body::ThemeEffects
+                | Body::ThemeConnectors
+                | Body::RuleSets
+                | Body::RuleSources
+                | Body::LinkedRows
+                | Body::SubprocessPages
         )
         || item.palette.is_some()
 }
@@ -86,7 +122,7 @@ pub(super) fn row_opens_menu(item: &Ctl) -> bool {
 /// Paints the row's label, cut to the room left, and its chevron when it opens a list.
 pub(super) fn paint_label(ui: &Ui, cx: Cx, row: &Row, opens_menu: bool) {
     // A row in a list cut to the room beside its parent (`submenu_placement`) shows as much of its label as fits, and an ellipsis for the rest.
-    let label = elided(ui, row.words, &label_font(), row.rect.right() - row.text_x - if opens_menu { 22.0 } else { 6.0 });
+    let label = elided(ui, &row.words, &label_font(), row.rect.right() - row.text_x - if opens_menu { 22.0 } else { 6.0 });
     let painter = ui.painter();
     painter.text(pos2(row.text_x, row.rect.center().y), Align2::LEFT_CENTER, &label, label_font(), label_colour(&cx.t, row.enabled));
     if opens_menu {
@@ -138,9 +174,10 @@ pub(super) fn finish(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, item: &Ctl, row
                 (Body::VariantColours, _) => crate::ribbon::color_sets::WIDTH,
                 (Body::ThemeEffects | Body::ThemeConnectors, _) => crate::ribbon::scheme_tiles::WIDTH,
                 (Body::RuleSets | Body::RuleSources, _) => crate::ribbon::rule_rows::WIDTH,
+                (Body::SubprocessPages, _) => crate::features::subprocess::rows::WIDTH,
                 (Body::LinkedRows, _) => crate::ribbon::linked_rows::width(ui, &crate::ribbon::linked_rows::read(app)),
                 (_, Some(_)) => crate::ribbon::palette::WIDTH,
-                _ => 0.0,
+                _ => named_width(app, ui, item.items),
             });
             let (side, popup_w) = submenu_side(ui, &row.resp, wanted);
             let (scroll, margin) = (egui::style::ScrollStyle::solid().allocated_width(), egui::Frame::menu(ui.style()).total_margin().sum().x);
@@ -157,7 +194,7 @@ pub(super) fn finish(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, item: &Ctl, row
                 // As tall as its rows, up to `height`. Not cut to the room under the row the menu opened from (what the popup's last size leaves it): a
                 // list taller than that is moved up to fit the window, as any menu is.
                 let height = submenu_height(ui.ctx().content_rect().height());
-                egui::ScrollArea::vertical().max_height(height).min_scrolled_height(height).auto_shrink([true, true]).show(ui, |ui| {
+                menu_scroll::bounded(ui, "submenu", Keys::Own, height, |ui| {
                     if item.body == Body::VariantColours {
                         crate::ribbon::design::colour_rows(app, ui, cx);
                         ui.separator();
@@ -171,16 +208,13 @@ pub(super) fn finish(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, item: &Ctl, row
                         Body::RuleSets => crate::ribbon::rule_rows::sets(app, ui, cx),
                         Body::RuleSources => crate::ribbon::rule_rows::sources(app, ui, cx),
                         Body::LinkedRows => crate::ribbon::linked_rows::rows(app, ui, cx),
+                        Body::SubprocessPages => crate::features::subprocess::rows::body(app, ui, cx, item.body),
                         _ => {}
                     }
                     if let Some(palette) = item.palette {
                         crate::ribbon::palette::colour_menu(app, ui, cx, item, palette);
                     }
-                    for sub in item.items {
-                        super::menu_row(app, ui, cx, sub);
-                    }
-                    // The arrow keys bring the row the focus comes to into view.
-                    menu_scroll::follow_focus(ui);
+                    crate::ribbon::pattern_rows::with_items(app, ui, cx, item);
                 });
             });
             ui.style_mut().right_to_left = native;
@@ -188,6 +222,8 @@ pub(super) fn finish(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, item: &Ctl, row
     } else if row.resp.clicked() && row.enabled {
         app.keep_split_choice(item);
         app.run_ribbon_command(ui.ctx(), item);
-        chosen(app, ui);
+        if !DiacraftApp::quick_access_keeps_menu(item) {
+            chosen(app, ui);
+        }
     }
 }

@@ -1,6 +1,10 @@
 //! The ends of a group that is a one-dimensional shape, from its entry in DiaCraft's document file (item 5).
 
+mod frame_formulas;
+
 use diacraft_doc::{Cell, FormulaSlot, Sheet, Value};
+
+pub(super) use frame_formulas::{group_read_tolerance, put_frame_formulas};
 
 use super::number_of;
 use crate::error::OdgError;

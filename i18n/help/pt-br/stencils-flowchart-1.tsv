@@ -1,0 +1,42 @@
+# DiaCraft's Help in Brazilian Portuguese: the topic `stencils-flowchart-1`.
+# Original AI-assisted translation written for DiaCraft from the meaning of the English text, by the Brazilian Portuguese style note in
+# docs/translating.md and the glossary i18n/app/locales/pt-br/glossary.tsv. No other program's translation was consulted.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Flowchart stencils: A to S	Estênceis de fluxograma: de A a S
+summary	Shapes for flowcharts and workflows: process, decision and document boxes, swimlanes, BPMN tasks and events, arrows, IDEF0, SDL and department pictures.	Formas para fluxogramas e fluxos de trabalho: caixas de processo, decisão e documento, raias, tarefas e eventos BPMN, setas, IDEF0, SDL e figuras de departamentos.
+keywords	flowchart, flow chart, process, decision, start, end, document, data, arrow, swimlane, cross-functional, bpmn, task, event, gateway, pool, workflow, department, people, idef0, sdl, pin, map marker, chevron, process steps	fluxograma, processo, decisão, início, fim, documento, dados, seta, raia, interfuncional, bpmn, tarefa, evento, gateway, pool, fluxo de trabalho, departamento, pessoas, idef0, sdl, pino, marcador de mapa, divisa, etapas do processo
+description	A to S: Every shape in DiaCraft's Flowchart stencils, for flowcharts and related process diagrams: a picture of each stencil and the names of its shapes.	De A a S: todas as formas dos estênceis de fluxograma do DiaCraft, para fluxogramas e diagramas de processo: uma imagem de cada estêncil e os nomes das formas.
+para	Show the steps of a process and the choices between them. Start with [Basic Flowchart](stencil:flowchart) or with the template **Basic Flowchart** in File, New. The template **Cross-Functional Flowchart** gives each team a lane, and **BPMN Diagram** opens the BPMN shapes. [Cross-functional flowcharts](topic:cross-functional-flowcharts) explains the lanes.	Mostre as etapas de um processo e as escolhas entre elas. Comece com [Basic Flowchart](stencil:flowchart) ou com o modelo **Fluxograma básico** em Arquivo, Novo. O modelo **Fluxograma interfuncional** dá uma raia a cada equipe, e **Diagrama BPMN** abre as formas de BPMN. [Fluxogramas interfuncionais](topic:cross-functional-flowcharts) explica as raias.
+heading	Arrow Shapes	Arrow Shapes
+para	35 shapes. [Open this stencil](stencil:arrows)	35 formas. [Abrir este estêncil](stencil:arrows)
+alt	Shapes of Arrow Shapes	Formas do estêncil Arrow Shapes
+heading	Basic Flowchart	Basic Flowchart
+para	23 shapes. [Open this stencil](stencil:flowchart)	23 formas. [Abrir este estêncil](stencil:flowchart)
+alt	Shapes of Basic Flowchart	Formas do estêncil Basic Flowchart
+heading	BPMN Shapes	BPMN Shapes
+para	19 shapes. [Open this stencil](stencil:bpmn)	19 formas. [Abrir este estêncil](stencil:bpmn)
+alt	Shapes of BPMN Shapes	Formas do estêncil BPMN Shapes
+heading	Cross-Functional Flowchart Shapes	Cross-Functional Flowchart Shapes
+para	4 shapes. [Open this stencil](stencil:cross-functional)	4 formas. [Abrir este estêncil](stencil:cross-functional)
+alt	Shapes of Cross-Functional Flowchart Shapes	Formas do estêncil Cross-Functional Flowchart Shapes
+heading	Department	Department
+para	43 shapes. [Open this stencil](stencil:workflow-departments)	43 formas. [Abrir este estêncil](stencil:workflow-departments)
+alt	Shapes of Department	Formas do estêncil Department
+heading	Department - 3D	Department - 3D
+para	43 shapes. [Open this stencil](stencil:workflow-departments-3d)	43 formas. [Abrir este estêncil](stencil:workflow-departments-3d)
+alt	Shapes of Department - 3D	Formas do estêncil Department - 3D
+heading	IDEF0 Diagram Shapes	IDEF0 Diagram Shapes
+para	8 shapes. [Open this stencil](stencil:idef0)	8 formas. [Abrir este estêncil](stencil:idef0)
+alt	Shapes of IDEF0 Diagram Shapes	Formas do estêncil IDEF0 Diagram Shapes
+heading	Miscellaneous Flowchart Shapes	Miscellaneous Flowchart Shapes
+para	55 shapes. [Open this stencil](stencil:flowchart-misc)	55 formas. [Abrir este estêncil](stencil:flowchart-misc)
+alt	Shapes of Miscellaneous Flowchart Shapes	Formas do estêncil Miscellaneous Flowchart Shapes
+heading	Pin Marking Shapes	Pin Marking Shapes
+para	37 shapes. [Open this stencil](stencil:pin-marking)	37 formas. [Abrir este estêncil](stencil:pin-marking)
+alt	Shapes of Pin Marking Shapes	Formas do estêncil Pin Marking Shapes
+heading	Process Steps	Process Steps
+para	31 shapes. [Open this stencil](stencil:process-steps)	31 formas. [Abrir este estêncil](stencil:process-steps)
+alt	Shapes of Process Steps	Formas do estêncil Process Steps
+heading	SDL Diagram Shapes	SDL Diagram Shapes
+para	25 shapes. [Open this stencil](stencil:sdl)	25 formas. [Abrir este estêncil](stencil:sdl)
+alt	Shapes of SDL Diagram Shapes	Formas do estêncil SDL Diagram Shapes

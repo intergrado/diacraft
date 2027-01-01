@@ -43,7 +43,7 @@ const EFFECT_CELLS: [&str; 20] = [
 const V14: [&str; 17] = [
     "draw:extrusion=true",
     "draw:extrusion-depth=18pt 0",
-    "draw:extrusion-rotation-angle=10 30",
+    "draw:extrusion-rotation-angle=-10 30",
     "dr3d:projection=parallel",
     "draw:extrusion-skew=0 45",
     "draw:extrusion-color=true",
@@ -234,13 +234,13 @@ fn the_projection_the_viewpoint_and_the_skew_follow_the_rotation_type() {
         let path = save_as(&mut s, &dir, "turn.odg");
         geometry(&content(&path))
     };
-    // A 2 in wide shape seen with 60 degrees: 2 / (2 tan 30) = 1.732051 in.
+    // The eye of DiaCraft in a field of view of 60 degrees, whatever the shape's size: 6.25 / tan 30 = 10.825318 in.
     let tag = written(&|sheet| {
         put(sheet, "RotationType", 2);
         put(sheet, "Perspective", 60f64.to_radians());
     });
     assert_eq!(attr(&tag, "dr3d:projection"), Some("perspective"), "{tag}");
-    assert_eq!(attr(&tag, "draw:extrusion-viewpoint"), Some("(0in 0in 1.732051in)"), "{tag}");
+    assert_eq!(attr(&tag, "draw:extrusion-viewpoint"), Some("(0in 0in 10.825318in)"), "{tag}");
     assert_eq!(attr(&tag, "draw:extrusion-skew"), None, "{tag}");
     // A perspective type with no perspective is parallel, with no shear.
     let tag = written(&|sheet| put(sheet, "RotationType", 2));
@@ -417,7 +417,7 @@ fn a_drawing_through_a_diacraft_file_keeps_the_extrusion_or_writes_it_again() {
     let want = effects(&turned);
     let copy = save_as(&mut turned, &dir, "turned.odg");
     let copied = content(&copy);
-    assert_eq!(attr(&geometry(&copied), "draw:extrusion-rotation-angle"), Some("20 30"), "{copied}");
+    assert_eq!(attr(&geometry(&copied), "draw:extrusion-rotation-angle"), Some("-20 30"), "{copied}");
     assert!(shape_style(&copied).contains("draw:secondary-fill-color=\"#102030\""), "{copied}");
     assert_eq!(effects(&reopened(&copy)), want);
 
@@ -501,7 +501,7 @@ fn a_save_into_the_opened_file_writes_the_extrusion_again_only_when_an_effect_ch
     let content_after = content(&path);
     let tag = geometry(&content_after);
     assert_eq!(attr(&tag, "draw:extrusion-depth"), Some("30pt 0"), "{tag}");
-    assert_eq!(attr(&tag, "draw:extrusion-rotation-angle"), Some("20 30"), "{tag}");
+    assert_eq!(attr(&tag, "draw:extrusion-rotation-angle"), Some("-20 30"), "{tag}");
     assert_eq!(attr(&tag, "draw:enhanced-path"), attr(&before, "draw:enhanced-path"), "the outline is untouched");
     assert!(shape_style(&content_after).contains("draw:secondary-fill-color=\"#102030\""), "{content_after}");
     assert_eq!(effects(&reopened(&path)), want);
@@ -516,17 +516,17 @@ fn a_save_into_the_opened_file_writes_the_extrusion_again_only_when_an_effect_ch
     crate::io::formats::odgfile::odg_file::assert_clean(&saved, "a perspective");
     let tag = geometry(&content(&path));
     assert_eq!(attr(&tag, "dr3d:projection"), Some("perspective"), "{tag}");
-    assert_eq!(attr(&tag, "draw:extrusion-viewpoint"), Some("(0in 0in 1.732051in)"), "{tag}");
+    assert_eq!(attr(&tag, "draw:extrusion-viewpoint"), Some("(0in 0in 10.825318in)"), "{tag}");
     assert_eq!(attr(&tag, "draw:extrusion-skew"), None, "{tag}");
 
-    // A resize of a perspective moves the viewpoint (its distance goes with the larger side).
+    // A resize of a perspective leaves the viewpoint where it is: the eye is at one distance from a shape of any size.
     let mut open = reopened(&path);
     let id = open.document().unwrap().pages.iter().find(|p| !p.background).unwrap().shapes.iter().next().unwrap().id;
     run(&mut open, "shape.size", json!({"ids": [id], "width": 4.0}));
     let saved = run(&mut open, "file.save", json!({}));
     assert_checked(&saved);
     let tag = geometry(&content(&path));
-    assert_eq!(attr(&tag, "draw:extrusion-viewpoint"), Some("(0in 0in 3.464102in)"), "{tag}");
+    assert_eq!(attr(&tag, "draw:extrusion-viewpoint"), Some("(0in 0in 10.825318in)"), "{tag}");
 }
 
 /// A plain rectangle of a file that a flip writes again as a custom shape takes the extrusion its cells make.
@@ -627,7 +627,7 @@ fn a_save_as_of_an_opened_drawing_keeps_the_extrusion_or_writes_it_again() {
     let want = effects(&open);
     let turned = save_as(&mut open, &dir, "turned.odg");
     let content_turned = content(&turned);
-    assert_eq!(attr(&geometry(&content_turned), "draw:extrusion-rotation-angle"), Some("20 30"), "{content_turned}");
+    assert_eq!(attr(&geometry(&content_turned), "draw:extrusion-rotation-angle"), Some("-20 30"), "{content_turned}");
     assert!(shape_style(&content_turned).contains("draw:secondary-fill-color=\"#102030\""), "{content_turned}");
     assert_eq!(effects(&reopened(&turned)), want);
 

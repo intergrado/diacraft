@@ -158,15 +158,17 @@ fn a_null_class_is_left_out_and_the_number_is_the_lowest_above_every_object_in_u
 }
 
 /// An object that cannot be written natively rides in the carrier: its bytes are an entry of DiaCraft's own folder and come back byte for byte, and the shape shows its replacement
-/// picture where it has one.
+/// picture. One that DiaCraft does not draw is no object's own in the file, and is a picture of the file with the bytes it has, as any other is.
 #[test]
 fn an_object_that_is_not_carried_natively_rides_in_the_carrier_and_comes_back_byte_for_byte() {
-    // The target must be a compound file, and its relationship part must name a picture.
+    let undrawn = b"<svg xmlns=\"x\"/>".to_vec();
+    // The target must be a compound file, its relationship part must name a picture, and the picture must be one that DiaCraft draws.
     for (what, bytes, picture, with_image_rel) in [
         ("bytes that are no compound file", b"PK\x03\x04 not a compound file".to_vec(), PNG.to_vec(), true),
         ("a part with no picture of its own", compound(CLASS), PNG.to_vec(), false),
+        ("a picture that DiaCraft does not draw", compound(CLASS), undrawn.clone(), true),
     ] {
-        let saved = written(&drawing(bytes.clone(), picture, with_image_rel)).unwrap_or_else(|e| panic!("{what}: {e}"));
+        let saved = written(&drawing(bytes.clone(), picture.clone(), with_image_rel)).unwrap_or_else(|e| panic!("{what}: {e}"));
         let (back, _) = read(&saved, &Limits::default()).unwrap();
         let part = back
             .parts
@@ -174,11 +176,13 @@ fn an_object_that_is_not_carried_natively_rides_in_the_carrier_and_comes_back_by
             .find(|p| p.format == Format::Vsdx && p.name.ends_with("oleObject1.bin"))
             .unwrap_or_else(|| panic!("{what}: the object does not come back"));
         assert_eq!(&part.bytes[..], &bytes[..], "{what}");
+        let shape = back.pages.get(0).unwrap().shapes.get(0).unwrap();
+        let shown = shape.foreign.as_deref().and_then(|foreign| foreign.picture.as_deref()).unwrap_or_else(|| panic!("{what}: no picture"));
+        assert_eq!(&shown.bytes[..], &picture[..], "{what}");
     }
-    // A replacement DiaCraft cannot draw is a picture frame the writer does not write: refused in words, as a new picture in that format is.
-    let refused =
-        written(&drawing(compound(CLASS), b"<svg xmlns=\"x\"/>".to_vec(), true)).expect_err("a replacement that is no picture DiaCraft draws");
-    assert!(matches!(&refused, WriteError::Unsupported(w) if w.contains("does not draw")), "{refused}");
+    let package = Package::read(&written(&drawing(compound(CLASS), undrawn.clone(), true)).unwrap(), &Limits::default()).unwrap();
+    assert_eq!(package.part("Pictures/image1.bin"), Some(&undrawn[..]), "the entry of the picture holds it and nothing else");
+    assert!(!part(&package, "content.xml").contains("draw:object-ole"));
 }
 
 /// **The drawing as the file the model writer wrote holds what rides.** The model writer writes a carried object as an object frame and takes the VSDX embedding (and the

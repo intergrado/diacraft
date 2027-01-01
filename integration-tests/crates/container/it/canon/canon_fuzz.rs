@@ -7,7 +7,7 @@
 //! for the same count with it wherever nothing of its namespace is declared, and for the orientation itself where it is planted.
 
 #[path = "../../../../../crates/container/fuzz/src/lib.rs"]
-mod harness;
+pub(crate) mod harness;
 
 use diacraft_container::canon::{ContentDiff, Found, Rules};
 use harness::{Part, RULES, SYMMETRIC, compare_with, count_with, mutate, parts_of};

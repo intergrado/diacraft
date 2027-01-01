@@ -8,11 +8,10 @@
 
 use super::colour::offered_fill;
 use super::definition::{Assignment, ColoringMethod, Item, ItemType, Matches, default_details};
+use super::{compared_values, offered_ranges};
 use crate::draw::Problem;
 use crate::error::shown;
 
-/// The four ranges a Color by Value item of numbers starts with: bottom and top.
-const NEW_RANGES: [(&str, &str); 4] = [("75", "100"), ("50", "75"), ("25", "50"), ("0", "25")];
 /// The most rows of values a new Color by Value item of a text field has.
 pub const MAX_VALUE_ROWS: usize = 12;
 
@@ -53,7 +52,7 @@ impl Look {
     }
 
     /// The item the look gives the field labelled `label`: the style's details, and for Color by Value its starting colours (`number`: the shapes hold the field as numbers; `values`: the
-    /// values they hold in it).
+    /// values they hold in it, as a row compares them).
     pub fn item(&self, label: &str, number: bool, values: &[String]) -> Item {
         let mut item = Item::new(self.kind, &format!("{{{label}}}"));
         if self.kind == ItemType::ColorByValue {
@@ -69,28 +68,17 @@ impl Look {
     }
 }
 
-/// The values of a field in the order a new Color by Value item lists its rows: ascending, the letter case not told apart.
-fn ascending(values: &[String]) -> Vec<String> {
-    let mut out = values.to_vec();
-    out.sort_by(|a, b| a.to_lowercase().cmp(&b.to_lowercase()).then_with(|| a.cmp(b)));
-    out
-}
-
-/// The method and rows a new Color by Value item starts with: four ranges with no fill, or a row for each value in ascending order with the generator's next colour
-/// ([`offered_fill`]).
+/// The method and rows a new Color by Value item starts with: the four ranges offered for the values with no fill, or a row for each value in ascending order with the
+/// generator's next colour ([`offered_fill`]).
 fn colours(method: ColoringMethod, values: &[String]) -> (ColoringMethod, Vec<Assignment>) {
     if method == ColoringMethod::Range {
-        let rows = NEW_RANGES
-            .iter()
-            .map(|(from, to)| Assignment {
-                matches: Matches::Range { from: (*from).to_owned(), to: (*to).to_owned() },
-                fill: String::new(),
-                text_color: None,
-            })
+        let rows = offered_ranges::offered(values)
+            .into_iter()
+            .map(|(from, to)| Assignment { matches: Matches::Range { from, to }, fill: String::new(), text_color: None })
             .collect();
         return (ColoringMethod::Range, rows);
     }
-    let rows = ascending(values)
+    let rows = compared_values::ascending(values.to_vec())
         .into_iter()
         .take(MAX_VALUE_ROWS)
         .enumerate()

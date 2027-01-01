@@ -10,10 +10,11 @@
 use std::sync::Arc;
 
 use crate::parts::document::Document;
+use crate::parts::model_settings::{is_protect_box, made_by_the_model};
 use crate::sheet::raw::{Passthrough, Placed, RawAttrs, RawElement, RawNode, local_name};
 
 /// The element that holds the words.
-const SETTINGS: &str = "DocumentSettings";
+pub(crate) const SETTINGS: &str = "DocumentSettings";
 
 /// The children of `DocumentSettings` that files write for snapping, in the order they write them. `SnapAngles` holds a list
 /// (`SnapAngle` children) where the others hold a text.
@@ -125,21 +126,22 @@ impl Document {
         self.same_document_nodes(other, false)
     }
 
-    /// The document nodes except the settings the packaged drawing's document extension carries on its own.
-    pub fn same_but_snap_and_print_settings(&self, other: &Document) -> bool {
+    /// [`Document::same_but_snap_words`] but also for the boxes of Protect Document and the print header and footer: what DiaCraft's data in an OpenDocument drawing carries, and compares, on its own.
+    pub fn same_but_carried_settings(&self, other: &Document) -> bool {
         self.same_document_nodes(other, true)
     }
 
-    fn same_document_nodes(&self, other: &Document, print_settings: bool) -> bool {
+    fn same_document_nodes(&self, other: &Document, carried: bool) -> bool {
         let left_root = self.header_root_attrs();
         let right_root = other.header_root_attrs();
-        let keep = |p: &&Placed, root| !(words_only(&p.node) || print_settings && crate::print_header_footer::is_header_footer(&p.node, root));
+        let settings_alone = |node: &RawNode| is_settings(node).is_some_and(if carried { made_by_the_model } else { words_alone });
+        let keep = |p: &&Placed, root| !(settings_alone(&p.node) || carried && crate::print_header_footer::is_header_footer(&p.node, root));
         let mut a = self.passthrough.iter().filter(|p| keep(p, left_root));
         let mut b = other.passthrough.iter().filter(|p| keep(p, right_root));
         loop {
             match (a.next(), b.next()) {
                 (None, None) => return true,
-                (Some(x), Some(y)) if x.after == y.after && same_node(&x.node, &y.node) => {}
+                (Some(x), Some(y)) if x.after == y.after && same_node(&x.node, &y.node, carried) => {}
                 _ => return false,
             }
         }
@@ -154,14 +156,27 @@ impl Document {
     /// A `DocumentSettings` that is nothing once the words are out (no attribute, no other child) is left out too, so that a document whose
     /// settings were made by the model, for the words alone, has none.
     pub fn passthrough_but_snap_words(&self) -> Passthrough {
+        self.passthrough_without(false)
+    }
+
+    /// [`Document::passthrough_but_snap_words`] but also without the boxes of Protect Document and the print header and footer: what [`Document::same_but_carried_settings`] compares.
+    pub fn passthrough_but_carried_settings(&self) -> Passthrough {
+        self.passthrough_without(true)
+    }
+
+    fn passthrough_without(&self, carried: bool) -> Passthrough {
+        let root = self.header_root_attrs();
         let mut kept: Vec<Placed> = Vec::new();
         for placed in self.passthrough.iter() {
+            if carried && crate::print_header_footer::is_header_footer(&placed.node, root) {
+                continue;
+            }
             let Some(settings) = is_settings(&placed.node) else {
                 kept.push(placed.clone());
                 continue;
             };
             let mut rest = settings.clone();
-            rest.children.retain(|c| !is_word(c));
+            rest.children.retain(|c| !(is_word(c) || carried && is_protect_box(c)));
             let blank = rest.children.iter().all(is_blank);
             if rest.attrs.is_empty() && blank {
                 continue;
@@ -195,7 +210,7 @@ fn is_named(el: &RawElement, name: &str) -> bool {
     local_name(&el.name) == name && !el.attrs.get(&namespace_attribute(&el.name)).is_some_and(is_other_namespace)
 }
 
-fn is_settings(node: &RawNode) -> Option<&RawElement> {
+pub(crate) fn is_settings(node: &RawNode) -> Option<&RawElement> {
     match node {
         RawNode::Element(el) if is_named(el, SETTINGS) => Some(el),
         _ => None,
@@ -211,7 +226,7 @@ fn word(settings: &RawElement, name: &str) -> Option<Arc<str>> {
 }
 
 /// Whether a node is a blank.
-fn is_blank(node: &RawNode) -> bool {
+pub(crate) fn is_blank(node: &RawNode) -> bool {
     matches!(node, RawNode::Text(t) if t.trim().is_empty())
 }
 
@@ -305,7 +320,7 @@ fn put_word(settings: &mut RawElement, name: &str, value: Option<&Arc<str>>) {
 }
 
 /// Whether a child element is one of the words, or the list of angles.
-fn is_word(node: &RawNode) -> bool {
+pub(crate) fn is_word(node: &RawNode) -> bool {
     matches!(node, RawNode::Element(el) if [GLUE, SNAP, EXTENSIONS, DYNAMIC].iter().any(|w| is_named(el, w)) || lists_angles(el))
 }
 
@@ -319,12 +334,11 @@ fn words_only(node: &RawNode) -> bool {
     is_settings(node).is_some_and(words_alone)
 }
 
-/// Whether two unknown nodes are the same, the words of a `DocumentSettings` aside.
-fn same_node(a: &RawNode, b: &RawNode) -> bool {
+/// Whether two unknown nodes are the same, the words of a `DocumentSettings` aside, and with `carried` the boxes of Protect Document too.
+fn same_node(a: &RawNode, b: &RawNode, carried: bool) -> bool {
+    let compared = |c: &&RawNode| !(is_word(c) || carried && is_protect_box(c));
     match (is_settings(a), is_settings(b)) {
-        (Some(x), Some(y)) => {
-            x.name == y.name && x.attrs == y.attrs && x.children.iter().filter(|c| !is_word(c)).eq(y.children.iter().filter(|c| !is_word(c)))
-        }
+        (Some(x), Some(y)) => x.name == y.name && x.attrs == y.attrs && x.children.iter().filter(compared).eq(y.children.iter().filter(compared)),
         (None, None) => a == b,
         _ => false,
     }

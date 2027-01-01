@@ -1,0 +1,29 @@
+# Translations of a help topic: context, English and translation, separated by tabs.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the French note of docs/translating.md and by i18n/app/locales/fr/glossary.tsv.
+# No other program's translated help, window or documentation was read. The names of stencils and of the folders of More Shapes stay as the window shows them.
+title	Electrical Engineering stencils: R to S	Gabarits Électrotechnique : R à S
+summary	Shapes for circuits, wiring and breaker panels: resistors, switches, relays, logic gates, transistors, transformers, connectors, breakers and enclosures.	Des formes pour les circuits, le câblage et les tableaux électriques : résistances, interrupteurs, relais, portes logiques, transistors, transformateurs, connecteurs, disjoncteurs et coffrets.
+keywords	electrical, electronics, circuit, schematic, wiring diagram, resistor, capacitor, inductor, diode, transistor, switch, relay, logic gate, integrated circuit, chip, transformer, motor, fuse, ground, battery, connector, circuit breaker, breaker box, breaker panel, electrical panel, distribution board, fuse box, telecom, radio, waveguide	électricité, électronique, circuit, schéma électrique, schéma de câblage, résistance, condensateur, bobine, diode, transistor, interrupteur, relais, porte logique, circuit intégré, puce, transformateur, moteur, fusible, terre, batterie, connecteur, disjoncteur, tableau électrique, coffret, tableau de distribution, télécommunication, radio, guide d’ondes
+description	R to S: Every shape in DiaCraft's Electrical Engineering stencils, for circuits and wiring plans: a picture of each stencil and the names of its shapes.	R à S : toutes les formes des gabarits Électrotechnique de DiaCraft, pour les circuits et le câblage : une image par gabarit et le nom de ses formes.
+para	Draw a circuit, or lay out the breaker box of a home. For a circuit, start with [Fundamental Items](stencil:ee-fundamental-items) or with the template **Basic Electrical** in File, New: see [Draw electrical and electronic schematics](topic:electrical-diagrams). For a breaker box, start with [Residential Equipment](stencil:residential-equipment) or with the template **Residential Electrical Panel**: see [Plan a residential electrical panel](topic:electrical-panels).	Dessinez un circuit, ou disposez le tableau électrique d’une habitation. Pour un circuit, commencez par [Fundamental Items](stencil:ee-fundamental-items) ou par le modèle **Électricité de base** dans Fichier, Nouveau : voir [Dessiner des schémas électriques et électroniques](topic:electrical-diagrams). Pour un tableau, commencez par [Residential Equipment](stencil:residential-equipment) ou par le modèle **Tableau électrique d’habitation** : voir [Préparer un tableau électrique d’habitation](topic:electrical-panels).
+heading	Residential Electrical Clipart	Residential Electrical Clipart
+para	11 shapes. [Open this stencil](stencil:residential-electrical-clipart)	11 formes. [Ouvrir ce gabarit](stencil:residential-electrical-clipart)
+alt	Shapes of Residential Electrical Clipart	Formes du gabarit Residential Electrical Clipart
+heading	Residential Equipment	Residential Equipment
+para	11 shapes. [Open this stencil](stencil:residential-equipment)	11 formes. [Ouvrir ce gabarit](stencil:residential-equipment)
+alt	Shapes of Residential Equipment	Formes du gabarit Residential Equipment
+heading	Rotating Equipment and Mechanical Functions	Rotating Equipment and Mechanical Functions
+para	19 shapes. [Open this stencil](stencil:ee-rotating-mechanical)	19 formes. [Ouvrir ce gabarit](stencil:ee-rotating-mechanical)
+alt	Shapes of Rotating Equipment and Mechanical Functions	Formes du gabarit Rotating Equipment and Mechanical Functions
+heading	Semiconductors and Electron Tubes	Semiconductors and Electron Tubes
+para	30 shapes. [Open this stencil](stencil:ee-semiconductors)	30 formes. [Ouvrir ce gabarit](stencil:ee-semiconductors)
+alt	Shapes of Semiconductors and Electron Tubes	Formes du gabarit Semiconductors and Electron Tubes
+heading	Semiconductors and Electron Tubes (Classic)	Semiconductors and Electron Tubes (Classic)
+para	27 shapes. [Open this stencil](stencil:ee-semiconductors-classic)	27 formes. [Ouvrir ce gabarit](stencil:ee-semiconductors-classic)
+alt	Shapes of Semiconductors and Electron Tubes (Classic)	Formes du gabarit Semiconductors and Electron Tubes (Classic)
+heading	Switches and Relays	Switches and Relays
+para	50 shapes. [Open this stencil](stencil:ee-switches-relays)	50 formes. [Ouvrir ce gabarit](stencil:ee-switches-relays)
+alt	Shapes of Switches and Relays	Formes du gabarit Switches and Relays
+heading	Switches and Relays (Classic)	Switches and Relays (Classic)
+para	50 shapes. [Open this stencil](stencil:ee-switches-relays-classic)	50 formes. [Ouvrir ce gabarit](stencil:ee-switches-relays-classic)
+alt	Shapes of Switches and Relays (Classic)	Formes du gabarit Switches and Relays (Classic)

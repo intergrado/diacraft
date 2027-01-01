@@ -275,10 +275,16 @@ fn the_result_lines_are_connectors_that_drop_as_their_blocks_give_and_take_every
         let width = if across == 0.0 { 5.0 } else { across };
         assert!(near(cell(&s, id, "Width"), width / MM) && near(cell(&s, id, "Height"), height / MM), "{master}: its size");
         let block = ["TxtPinX", "TxtPinY", "TxtWidth", "TxtHeight"].map(|name| cell(&s, id, name));
-        let want = [width / MM / 2.0, height / MM / 2.0, 0.5556, 0.2445];
+        // A line of the flowchart style that lies level or upright between two free places is straight, so the words stand on the middle of its box.
+        // The block of words is as large as they are: with no word typed it is five letters of 8 points wide and one line with its margins tall.
+        let want = [width / MM / 2.0, height / MM / 2.0, 5.0 * 8.0 / 72.0, 0.244_494_445];
         assert!(block.into_iter().zip(want).all(|(have, want)| near(have, want)), "{master}: its text block {block:?}, not {want:?}");
         assert_eq!(words_of(&s, id), words, "{master}");
-        assert_eq!((cell(&s, id, "ObjType"), cell(&s, id, "ShapeRouteStyle")), (2.0, 1.0), "{master}: a routed, right-angled line");
+        assert_eq!(
+            (cell(&s, id, "ObjType"), cell(&s, id, "ShapeRouteStyle"), read(&s, id, &CellAddr::direct("ConLineRouteExt")).unwrap_or(0.0),),
+            (2.0, 5.0, 0.0),
+            "{master}: a routed, flowchart line whose appearance follows the page"
+        );
         let shape = doc(&s).shape(&doc(&s).find_shape(Owner::Page(1), id).unwrap()).unwrap().clone();
         let layers = run(&mut s, "layer.list", json!({"page": 1}));
         let named: Vec<&str> = diacraft_engine::draw::layers::shape_layers(&shape)
@@ -286,7 +292,7 @@ fn the_result_lines_are_connectors_that_drop_as_their_blocks_give_and_take_every
             .filter_map(|ix| layers["layers"].as_array().unwrap().iter().find(|l| l["id"] == ix)?["name"].as_str())
             .collect();
         assert_eq!(named, ["Connector"], "{master}");
-        for (style, cells) in [("straight", (2.0, 1.0)), ("curved", (1.0, 2.0)), ("right_angle", (1.0, 1.0))] {
+        for (style, cells) in [("straight", (16.0, 1.0)), ("curved", (1.0, 2.0)), ("right_angle", (1.0, 1.0))] {
             let answer = run(&mut s, "connector.style", json!({"style": style, "ids": [id]}));
             assert_eq!(answer["styled"], 1, "{master}: {style}");
             assert_eq!((cell(&s, id, "ShapeRouteStyle"), cell(&s, id, "ConLineRouteExt")), cells, "{master}: {style}");

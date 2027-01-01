@@ -1,0 +1,66 @@
+# DiaCraft's Help in German: the topic `process-documentation`.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the German style note of docs/translating.md
+# and by i18n/app/locales/de/glossary.tsv. No other program's translation was read.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Document a business process	Geschäftsprozess dokumentieren
+summary	Write the processes of a BPMN drawing as one web page, PDF or Word document, from the window, a script or the command line.	Schreiben Sie die Prozesse einer BPMN-Zeichnung als eine Webseite, ein PDF oder ein Word-Dokument, aus dem Fenster, mit einem Skript oder über die Befehlszeile.
+keywords	process documentation, document, bpmn, report, web page, html, pdf, word, docx, export, flow order, lane, roles, branches, command line, diacraft-cli	Prozessdokumentation, Prozess dokumentieren, Dokument, BPMN, Bericht, Webseite, HTML, PDF, Word, docx, exportieren, Ablauf, Reihenfolge, Bahn, Rollen, Verzweigungen, Befehlszeile, diacraft-cli
+para	DiaCraft writes the processes of a BPMN drawing as one document: a web page, a PDF or a Word document. Write it from the window, from the command line, or from a script or a program.	DiaCraft schreibt die Prozesse einer BPMN-Zeichnung als ein Dokument: eine Webseite, ein PDF oder ein Word-Dokument. Sie schreiben es aus dem Fenster, über die Befehlszeile oder mit einem Skript oder Programm.
+heading	Write it from the window	Aus dem Fenster schreiben
+item	Select **Process**, then **Export**, then **Process Document**. To write a Word document, select [Word](ctl:ExportToWord) instead: it opens the same card with **Word** chosen.	Wählen Sie **Prozess**, dann **Exportieren** und dann **Prozess dokumentieren**. Für ein Word-Dokument wählen Sie stattdessen [Word](ctl:ExportToWord): Damit öffnet sich derselbe Dialog, und **Word** ist schon gewählt.
+item	Type a **Title** and a **Subtitle**, or keep those shown.	Geben Sie einen **Titel** und einen **Untertitel** ein oder behalten Sie die vorgeschlagenen.
+item	Tick the pages to tell. **All process pages** ticks the pages that hold BPMN shapes, and **None** unticks every page.	Aktivieren Sie die Seiten, die das Dokument beschreiben soll. **Alle Prozessseiten** aktiviert die Seiten mit BPMN-Formen, und **Keine** deaktiviert jede Seite.
+item	Under **Tell about**, **Order**, **Diagram** and **Table of contents**, choose what the document holds.	Legen Sie unter **Beschreiben**, **Reihenfolge**, **Diagramm** und **Inhaltsverzeichnis** fest, was das Dokument enthält.
+item	Choose the **File type**. For a PDF or a Word document, choose the **Paper** too.	Wählen Sie den **Dateityp**. Für ein PDF oder ein Word-Dokument wählen Sie auch das **Papier**.
+item	Select **Save...** and give the file its name.	Wählen Sie **Speichern...** und geben Sie der Datei einen Namen.
+para	With **Remember these choices in the drawing** ticked, the next card starts with your choices. It is one step that [Ctrl+Z](key:Cmd+Z) takes back. With **Open when done** ticked, a web page or a PDF opens when it is written. In a browser, the file is downloaded.	Ist **Diese Auswahl in der Zeichnung merken** aktiviert, beginnt der Dialog beim nächsten Mal mit Ihrer Auswahl. Das ist ein Schritt, den [Ctrl+Z](key:Cmd+Z) zurücknimmt. Ist **Nach Abschluss öffnen** aktiviert, öffnet sich eine Webseite oder ein PDF, sobald sie geschrieben sind. In einem Browser wird die Datei heruntergeladen.
+para	In the list of pages, move with the arrow keys and tick with [Space](key:Space). [Enter](key:Enter) saves and [Esc](key:Escape) cancels.	In der Liste der Seiten bewegen Sie sich mit den Pfeiltasten und setzen Häkchen mit [Space](key:Space). [Enter](key:Enter) speichert, und [Esc](key:Escape) bricht ab.
+heading	Write it from the command line	Über die Befehlszeile schreiben
+item	Save the drawing.	Speichern Sie die Zeichnung.
+item	Run `diacraft-cli document order.vsdx --out order.html`.	Führen Sie `diacraft-cli document order.vsdx --out order.html` aus.
+para	The ending of the file gives the type: `.html`, `.htm`, `.pdf` or `.docx`. The command changes nothing in the drawing.	Die Endung der Datei bestimmt den Typ: `.html`, `.htm`, `.pdf` oder `.docx`. Der Befehl ändert nichts in der Zeichnung.
+para	A program or a script sends the command `process.document` with the `path` of the file to write.	Ein Programm oder ein Skript sendet den Befehl `process.document` mit dem `path` der Datei, die geschrieben werden soll.
+heading	Word	Word
+para	A Word document tells the same as the web page. Its headings are numbered, the links of the branches go to their elements, and each page's diagram is a picture on a sheet of its own. Your word processor fills in the page numbers of the table of contents when you update it.	Ein Word-Dokument enthält dasselbe wie die Webseite. Seine Überschriften sind nummeriert, die Links der Verzweigungen führen zu ihren Elementen, und das Diagramm jeder Seite ist ein Bild auf einem eigenen Blatt. Ihre Textverarbeitung trägt die Seitenzahlen in das Inhaltsverzeichnis ein, wenn Sie es aktualisieren.
+para	The desktop app and the command line write Word, with no office program. The browser version does not, and **Word** is grayed there.	Die Desktopversion und die Befehlszeile schreiben Word-Dokumente ohne ein Office-Programm. Die Browserversion schreibt keine, und **Word** ist dort ausgegraut.
+heading	What the document holds	Inhalt des Dokuments
+item	The title, the line under it, the author and a table of contents.	Der Titel, die Zeile darunter, die Verfasserangabe und ein Inhaltsverzeichnis.
+item	One chapter for each page, with its description and its diagram.	Ein Kapitel für jede Seite, mit ihrer Beschreibung und ihrem Diagramm.
+item	One section for each pool, and one for the elements in no pool.	Ein Abschnitt für jeden Pool und einer für die Elemente außerhalb jedes Pools.
+item	Each task, event and gateway, with its lane, its description, who answers for it and where each branch goes.	Jede Aufgabe, jedes Ereignis und jedes Gateway mit Bahn, Beschreibung, Zuständigkeit und dem Ziel jeder Verzweigung.
+item	The messages and notes of a page, and at the end the resources of the drawing.	Die Nachrichten und Notizen einer Seite und am Ende die Ressourcen der Zeichnung.
+para	A page without BPMN shapes shows its diagram and a table of the shapes that hold Shape Data.	Eine Seite ohne BPMN-Formen zeigt ihr Diagramm und eine Tabelle der Formen, die Formdaten enthalten.
+para	In a diagram, click a shape to go to its section. This works in the web page and in the PDF. In a PDF, click the name of a pool to go to its section.	Klicken Sie in einem Diagramm auf eine Form, um zu ihrem Abschnitt zu gelangen. Das funktioniert in der Webseite und im PDF. In einem PDF klicken Sie auf den Namen eines Pools, um zu seinem Abschnitt zu gelangen.
+heading	The order of the elements	Reihenfolge der Elemente
+para	The elements follow the flow of the process. A branch is told to its end, and what follows a join comes after all its branches. A loop is told once. What no start event reaches comes last.	Die Elemente folgen dem Ablauf des Prozesses. Eine Verzweigung wird bis zu ihrem Ende beschrieben, und was nach einer Zusammenführung kommt, steht hinter allen ihren Zweigen. Eine Schleife wird einmal beschrieben. Was von keinem Startereignis aus erreicht wird, kommt zuletzt.
+para	You can choose the order by name instead, or the order in which the shapes were added.	Sie können stattdessen die Reihenfolge nach Namen wählen oder die, in der die Formen hinzugefügt wurden.
+heading	Choose what it holds	Inhalt festlegen
+para	Give the choices as options of the command line, or as parameters of `process.document`.	Geben Sie Ihre Auswahl als Optionen der Befehlszeile an oder als Parameter von `process.document`.
+cell	Choice	Auswahl
+cell	Option	Option
+cell	Pages	Seiten
+cell	`--page N`, once for each page	`--page N`, einmal für jede Seite
+cell	Title and subtitle	Titel und Untertitel
+cell	`--title`, `--subtitle`	`--title`, `--subtitle`
+cell	Order	Reihenfolge
+cell	`--order flow`, `name` or `drawing`	`--order flow`, `name` oder `drawing`
+cell	Kinds of element	Arten von Elementen
+cell	`--kinds activities,gateways,events,data`	`--kinds activities,gateways,events,data`
+cell	Diagrams on upright sheets	Diagramme auf Blättern im Hochformat
+cell	`--portrait`	`--portrait`
+cell	Leave out notes	Notizen weglassen
+cell	`--no-notes`	`--no-notes`
+cell	Grays	Graustufen
+cell	`--black-and-white`	`--black-and-white`
+cell	No table of contents	Kein Inhaltsverzeichnis
+cell	`--no-contents`	`--no-contents`
+cell	No other Shape Data	Keine sonstigen Formdaten
+cell	`--no-shape-data`	`--no-shape-data`
+cell	Only the resources in use	Nur die verwendeten Ressourcen
+cell	`--used-resources`	`--used-resources`
+cell	Paper of a PDF or a Word document	Papier eines PDFs oder eines Word-Dokuments
+cell	`--paper a4` or `letter`	`--paper a4` oder `letter`
+heading	Keep the choices for the next time	Auswahl für das nächste Mal behalten
+para	The command `process.document_set` keeps choices in the drawing. The next run repeats them, and so does the command line. It is one step that [Ctrl+Z](key:Cmd+Z) takes back.	Der Befehl `process.document_set` bewahrt eine Auswahl in der Zeichnung auf. Der nächste Lauf wiederholt sie, ebenso die Befehlszeile. Das ist ein Schritt, den [Ctrl+Z](key:Cmd+Z) zurücknimmt.
+para	The option `--no-saved` leaves the kept choices aside for one run. The command `process.document_options` tells what the drawing keeps and what a run would use.	Die Option `--no-saved` lässt die aufbewahrte Auswahl für einen Lauf außer Acht. Der Befehl `process.document_options` sagt, was die Zeichnung aufbewahrt und was ein Lauf verwenden würde.
+para	To write the documentation of single shapes, see [Draw business process diagrams](topic:business-process-diagrams#documentation).	Wie Sie einzelne Formen dokumentieren, steht unter [Geschäftsprozessdiagramme zeichnen](topic:business-process-diagrams#documentation).

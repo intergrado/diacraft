@@ -3,6 +3,9 @@
 //! that is a child of `text:list`), a paragraph with a list's row that no neighbour has is the item of a `text:list` the save makes, with an automatic list style,
 //! and a run in a font the file does not declare gets the declaration added in the same file.
 
+mod write_bullet_marks;
+pub(crate) mod write_bullets;
+
 use std::sync::Arc;
 
 use diacraft_doc::{Cell, CellName, Row, Section, Shape, TextPart, Value};
@@ -87,15 +90,18 @@ fn a_paragraph_that_is_no_lists_goes_outside_the_list_and_is_read_back() {
     assert_eq!(read_text(&saved.bytes), "new\none\ntwo", "{after}");
 }
 
-/// A paragraph that would fall between two items of a list, where neither item has its row, is refused in words: the specification does not say how a list is
-/// split. One that has the row of the item before it is a new item of that list.
+/// A paragraph that would fall between two items of a list, where neither item has its row, cuts the list: the numbers go on after it. One that has the row of the item before it is a new item of that
+/// list.
 #[test]
-fn a_paragraph_between_two_items_is_refused_unless_it_has_the_row_of_one() {
+fn a_paragraph_between_two_items_cuts_the_list_unless_it_has_the_row_of_one() {
     let mut o = open(&drawing_of(NUMBERED));
     set_row(&mut o, "Paragraph", 1, &[("HorzAlign", 2.0)]);
     set_parts(&mut o, vec![chars("one\n"), TextPart::Pp(1), chars("new\n"), TextPart::Pp(0), chars("two")]);
-    let words = refusal(real(&o.doc, &o.bytes, &o.index));
-    assert!(words.contains("between two items"), "{words}");
+    let saved = saved_thrice(&o);
+    let after = part(&saved.bytes, "content.xml");
+    let cut = r#"<text:list text:style-name="N1"><text:list-item><text:p>one</text:p></text:list-item></text:list><text:p text:style-name="P2">new</text:p><text:list text:style-name="N1" text:continue-numbering="true"><text:list-item><text:p>two</text:p></text:list-item></text:list>"#;
+    assert!(after.contains(cut), "{after}");
+    assert_eq!(read_text(&saved.bytes), "one\nnew\ntwo", "{after}");
     // The row of the neighbour: a new item of the list, between the two, and the reader reads three paragraphs.
     let mut o = open(&drawing_of(NUMBERED));
     set_parts(&mut o, vec![chars("one\nnew\ntwo")]);
@@ -175,12 +181,12 @@ fn two_bulleted_paragraphs_and_a_plain_one_are_one_list_and_a_paragraph() {
     let after = part(&saved.bytes, "content.xml");
     assert_eq!(after.matches("<text:list ").count(), 1, "one list: {after}");
     assert!(
-        after.contains("<text:p>zero</text:p><text:list text:style-name=\"L2\"><text:list-item><text:p>b1</text:p></text:list-item><text:list-item><text:p>b2</text:p></text:list-item></text:list><text:p>plain</text:p>"),
+        after.contains("<text:p>zero</text:p><text:list text:style-name=\"L2\"><text:list-item><text:p text:style-name=\"P2\">b1</text:p></text:list-item><text:list-item><text:p text:style-name=\"P2\">b2</text:p></text:list-item></text:list><text:p>plain</text:p>"),
         "{after}"
     );
     assert!(
         after.contains(
-            "<text:list-style style:name=\"L2\"><text:list-level-style-bullet text:level=\"1\" text:bullet-char=\"\u{2022}\"></text:list-level-style-bullet></text:list-style>"
+            "<text:list-style style:name=\"L2\"><text:list-level-style-bullet text:level=\"1\" text:bullet-char=\"\u{25CF}\"><style:list-level-properties text:space-before=\"-1.27cm\" text:min-label-width=\"1.27cm\"/><style:text-properties fo:font-family=\"OpenSymbol\" style:font-charset=\"x-symbol\" fo:font-size=\"100%\" style:font-size-asian=\"100%\" style:font-size-complex=\"100%\"/></text:list-level-style-bullet></text:list-style>"
         ),
         "{}",
         styled(&after)
@@ -190,7 +196,7 @@ fn two_bulleted_paragraphs_and_a_plain_one_are_one_list_and_a_paragraph() {
 }
 
 /// The bullet's own cells are the list style's: the character (`BulletStr`), the face and the size of the bullet (the face declared in the file when it was not),
-/// the margin and the indent; the paragraph's own cells stay the paragraph style's.
+/// the margin and the indent, which the level says by its widths and the paragraph's style by its margin and first-line indent; the paragraph's own cells stay the paragraph style's.
 #[test]
 fn the_cells_of_a_bullet_are_the_list_style_and_read_back_as_they_were() {
     let mut o = open(&drawing_of("<text:p>zero</text:p>"));
@@ -204,12 +210,13 @@ fn the_cells_of_a_bullet_are_the_list_style_and_read_back_as_they_were() {
     let saved = saved_thrice(&o);
     let after = part(&saved.bytes, "content.xml");
     assert!(after.contains("text:bullet-char=\"\u{2013}\""), "{}", styled(&after));
-    assert!(after.contains("style:font-name=\"Wingdings\"") && after.contains("fo:font-size=\"0.35277777778cm\""), "{}", styled(&after));
+    assert!(after.contains("style:font-name=\"Wingdings\"") && after.contains("fo:font-size=\"83.333333333%\""), "{}", styled(&after));
     assert!(
         after.contains("<style:font-face style:name=\"Wingdings\" svg:font-family=\"'Wingdings'\"/>"),
         "the face is declared in the file: {after}"
     );
-    assert!(after.contains("fo:text-indent=\"-0.762cm\"") && after.contains("fo:margin-left=\"0.762cm\""), "{after}");
+    assert!(after.contains("text:space-before=\"0cm\" text:min-label-width=\"0.762cm\""), "{}", styled(&after));
+    assert!(after.contains("fo:text-indent=\"0cm\"") && after.contains("fo:margin-left=\"0cm\""), "{after}");
     assert!(after.contains("fo:text-align=\"right\""), "the paragraph's own cell is the paragraph style's: {after}");
     let cells = bullet_cells(&saved.bytes);
     for (name, value) in [("Bullet", "1"), ("BulletStr", "\u{2013}"), ("BulletFont", "Wingdings"), ("HorzAlign", "2")] {
@@ -225,7 +232,10 @@ fn a_plain_paragraph_given_a_list_row_is_wrapped_in_a_list() {
     let saved = saved_thrice(&o);
     let after = part(&saved.bytes, "content.xml");
     assert_eq!(after.matches("<text:list ").count(), 2, "{after}");
-    assert!(after.contains("<text:list text:style-name=\"L2\"><text:list-item><text:p>ab</text:p></text:list-item></text:list>"), "{after}");
+    assert!(
+        after.contains("<text:list text:style-name=\"L2\"><text:list-item><text:p text:style-name=\"P2\">ab</text:p></text:list-item></text:list>"),
+        "{after}"
+    );
     assert_eq!(read_text(&saved.bytes), "ab\ncd");
     assert!(bullet_cells(&saved.bytes).contains(&("Bullet".to_owned(), "1".to_owned())));
 }
@@ -386,7 +396,7 @@ fn a_family_with_a_single_quote_is_declared_and_reads_back() {
 }
 
 /// A paragraph with a row of its own that no neighbour has, put between two paragraphs that are not items of one list (two plain ones, an item and a plain one, two
-/// lists), is written between them and outside any list; only between two items of one list is it refused (the mutation of `insert_para`).
+/// lists), is written between them and outside any list, and no list is cut (the mutation of `insert_para`).
 #[test]
 fn a_paragraph_between_paragraphs_that_are_not_of_one_list_is_put_between_them() {
     let rows = |o: &mut Open| set_row(o, "Paragraph", 1, &[("HorzAlign", 2.0)]);
@@ -436,11 +446,11 @@ fn bulleted_paragraphs_in_a_row_with_rows_that_differ_are_lists_of_their_own() {
     let after = part(&saved.bytes, "content.xml");
     assert_eq!(after.matches("<text:list ").count(), 2, "{after}");
     assert!(
-        after.contains("<text:list text:style-name=\"L2\"><text:list-item><text:p>b1</text:p></text:list-item></text:list><text:list text:style-name=\"L3\"><text:list-item><text:p>b2</text:p></text:list-item></text:list>"),
+        after.contains("<text:list text:style-name=\"L2\"><text:list-item><text:p text:style-name=\"P2\">b1</text:p></text:list-item></text:list><text:list text:style-name=\"L3\"><text:list-item><text:p text:style-name=\"P3\">b2</text:p></text:list-item></text:list>"),
         "{after}"
     );
     let styles = styled(&after);
-    assert!(styles.contains("text:bullet-char=\"\u{2022}\"") && styles.contains("text:bullet-char=\"\u{25C6}\""), "{styles}");
+    assert!(styles.contains("text:bullet-char=\"\u{25CF}\"") && styles.contains("text:bullet-char=\"\u{25CB}\""), "{styles}");
     let cells = bullet_cells(&saved.bytes);
     assert!(cells.contains(&("Bullet".to_owned(), "1".to_owned())) && cells.contains(&("Bullet".to_owned(), "2".to_owned())), "{cells:?}");
 }
@@ -513,9 +523,9 @@ fn two_paragraphs_put_after_a_list_are_written_in_the_models_order() {
 }
 
 /// The mirror: two paragraphs put before a list, the first of the row of the list's items (a new item of the list, at its start), the second of a row of its
-/// own: that one would be put before the list, ahead of the first. It would fall between two items of one list, and is refused in words.
+/// own: put before the list, that one would come ahead of the first. It falls between two items of one list, which is cut there.
 #[test]
-fn two_paragraphs_put_before_a_list_that_would_swap_are_refused_in_words() {
+fn two_paragraphs_put_before_a_list_that_would_swap_cut_it_between_them() {
     let styles = format!(
         "{STYLES}<style:style style:name=\"P3\" style:family=\"paragraph\"><style:paragraph-properties fo:text-align=\"center\"/></style:style>"
     );
@@ -529,8 +539,11 @@ fn two_paragraphs_put_before_a_list_that_would_swap_are_refused_in_words() {
         &mut o,
         vec![chars("head\n"), TextPart::Pp(centred), chars("A\n"), TextPart::Pp(20), chars("B\n"), TextPart::Pp(centred), chars("one\ntwo")],
     );
-    let words = refusal(real(&o.doc, &o.bytes, &o.index));
-    assert!(words.contains("between two items"), "{words}");
+    let saved = saved_thrice(&o);
+    assert_eq!(read_text(&saved.bytes), "head\nA\nB\none\ntwo");
+    let after = part(&saved.bytes, "content.xml");
+    let cut = r#"<text:p>head</text:p><text:list text:style-name="N1"><text:list-item><text:p text:style-name="P3">A</text:p></text:list-item></text:list><text:p text:style-name="P4">B</text:p><text:list text:style-name="N1" text:continue-numbering="true"><text:list-item><text:p text:style-name="P3">one</text:p></text:list-item>"#;
+    assert!(after.contains(cut), "{after}");
     // In the other order the row of its own is first, outside the list, and the item of the list after it is the new item of the list: written in the order.
     let mut o = open(&Drawing::a4().auto(&styles).page(&shape("x", "1cm", &format!("<text:p>head</text:p>{list}"))));
     set_row(&mut o, "Paragraph", 20, &[("HorzAlign", 2.0)]);

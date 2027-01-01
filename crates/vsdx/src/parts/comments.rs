@@ -103,7 +103,7 @@ impl<'p> Reader<'p> {
         let Some(bytes) = self.bytes_of(part) else { return Ok(false) };
         let part_bytes = bytes.len() as u64;
         let kept = |what: &str| format!("the comments part is {what}, and is held as the bytes it is");
-        let Ok((root, tree)) = self.parse_held(part, bytes) else {
+        let Ok((root, tree)) = self.parse_held(part, &bytes) else {
             self.notes.warn("comments_unreadable", || kept("not read as XML or past the size of a small part"));
             return Ok(false);
         };
@@ -240,7 +240,7 @@ pub(crate) fn written(comments: &Comments) -> Vec<(&Comment, u32, Option<u32>)> 
 
 /// The relationship type of the comments part.
 #[must_use]
-pub(crate) fn comments_type() -> String {
+pub fn comments_type() -> String {
     format!("{VIS}comments")
 }
 

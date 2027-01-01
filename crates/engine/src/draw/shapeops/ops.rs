@@ -26,11 +26,15 @@ const CUT: u64 = u64::MAX;
 pub(super) fn refusal(error: PathOpsError) -> Problem {
     let why = match error {
         PathOpsError::TooComplex => {
-            "the shapes have too many path elements, or their edges cross or meet in too many places, to be worked on in bounded time (the limits of the path library)"
+            crate::said!(
+                "the shapes have too many path elements, or their edges cross or meet in too many places, to be worked on in bounded time (the limits of the path library)"
+            )
         }
-        PathOpsError::Degenerate => "the shapes are too degenerate to combine (coordinates too large for the sweep, or a shape it cannot take)",
-        PathOpsError::NonFinite => "a shape's geometry holds a number that is not finite",
-        PathOpsError::OpenPath => "a path of the shapes could not be closed",
+        PathOpsError::Degenerate => {
+            crate::said!("the shapes are too degenerate to combine (coordinates too large for the sweep, or a shape it cannot take)")
+        }
+        PathOpsError::NonFinite => crate::said!("a shape's geometry holds a number that is not finite"),
+        PathOpsError::OpenPath => crate::said!("a path of the shapes could not be closed"),
     };
     Problem::failed(why)
 }
@@ -85,10 +89,10 @@ pub(super) fn fragment(fills: &[BezPath], cuts: &[BezPath]) -> Result<Vec<BezPat
     Ok(in_order(touch::parted(faces)?))
 }
 
-/// Trim: the stretches of the paths of `runs` between the places where they cross, touch or meet themselves, in the order the library gives them: the paths in
-/// the order of `runs`, and each path's stretches in path order **from its first cut** (a closed path starts at the first place it is cut after its own start, so the
-/// stretch that holds its start comes last). A path nothing cuts is its own single stretch, and a stretch that two paths run along is kept once, in the place of the
-/// earlier path.
+/// The library's cut of the paths of `runs`: the stretches between the places where they cross, touch or meet themselves, in the order the library gives them:
+/// the paths in the order of `runs`, and each path's stretches in path order **from its first cut**. A path nothing cuts is its own single stretch, and a stretch that two
+/// paths run along is kept once, in the place of the earlier path. **These are not Trim's pieces**, which keep every path's own stretch: Trim takes the places these end
+/// at, and cuts the paths there ([`super::meeting`]).
 ///
 /// This is the library's `try_split_at_crossings`, not its `Trim`, which is the illustration app's operation (it removes what a shape in front hides of one behind), nor
 /// its Pathfinder Outline, which closes an open path as the filled operations do, so that the places an open path crosses are lost. It cuts each path where three or

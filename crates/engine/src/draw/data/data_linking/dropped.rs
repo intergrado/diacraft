@@ -4,7 +4,7 @@
 //! The shapes of a data set share one data graphic of the drawing, called after it (`Data - <data set>`), of two items: the icon set Flags on the
 //! last shown column of text, at Right and Top, a flag for each of the column's first five values in the order of the rows (red, orange, yellow,
 //! green, blue), and a Progress bar of the last shown column of numbers or money at the default position, from 0 to the column's greatest value
-//! rounded up to a whole number (to 100 when no value is above 0). A data set with neither column gives its shapes no data graphic.
+//! rounded up to one leading digit (to 100 when no value is above 0). A data set with neither column gives its shapes no data graphic.
 
 use diacraft_doc::MAX_NAME_CHARS;
 use diacraft_doc::data_sets::{Column, ColumnType, DataSet};
@@ -52,17 +52,31 @@ fn values<'a>(set: &'a DataSet, column: &Column) -> impl Iterator<Item = &'a str
     set.rows().iter().filter_map(move |row| at.and_then(|at| row.values.get(at)).and_then(|v| v.as_deref()))
 }
 
-/// A Progress bar of `column`, from 0 to its greatest value rounded up to a whole number.
+/// A Progress bar of `column`, from 0 to its greatest value rounded up to one leading digit ([`rounded_end`]).
 fn bar(set: &DataSet, column: &Column) -> Item {
     let mut item = Item::new(ItemType::DataBar, &field(column));
     let numbers = values(set, column).filter_map(|value| diacraft_calc::parse_decimal(value.trim())).filter(|n| n.is_finite());
-    let end = numbers.fold(0.0_f64, f64::max).ceil();
-    if end > 0.0
+    if let Some(end) = rounded_end(numbers.fold(0.0_f64, f64::max))
         && let Some((_, held)) = item.details.iter_mut().find(|(name, _)| name == BAR_END)
     {
         *held = end.to_string();
     }
     item
+}
+
+/// `value` rounded up to one leading digit: 3.4 gives 4, 163 gives 200, 0.034 gives 0.04, and a value of one leading digit stays. `None` for a value that is not above 0,
+/// and for one whose end no number holds.
+fn rounded_end(value: f64) -> Option<f64> {
+    if !(value.is_finite() && value > 0.0) {
+        return None;
+    }
+    // The shortest digits that read back as the value: a division by a power of ten would round 0.07 up to 0.08.
+    let written = format!("{value:e}");
+    let (digits, exponent) = written.split_once('e')?;
+    let first = digits.chars().next()?.to_digit(10)?;
+    let more = digits.chars().skip(1).any(|c| c.is_ascii_digit() && c != '0');
+    let first = first.checked_add(u32::from(more))?;
+    format!("{first}e{exponent}").parse::<f64>().ok().filter(|end| end.is_finite())
 }
 
 /// Flags on `column`, at Right and Top: a rule for each of the first values it has, the others not used.

@@ -370,3 +370,38 @@ fn a_master_window_of_a_stencil_that_is_active_keeps_the_drawing_from_being_repl
     run(&mut s, "file.new", json!({}));
     assert_eq!(active_id(&s), "drawing");
 }
+
+/// A window that shows a document beside the active one reads it: nothing is made active, nothing moves, and the same allocation says that the document has not changed.
+#[test]
+fn a_document_is_read_without_being_made_active() {
+    let mut s = with_master();
+    draw(&mut s);
+    run(&mut s, "document.activate", json!({"document": "master:1"}));
+    let revision = s.revision();
+    let drawing = std::sync::Arc::clone(s.document_in("drawing").expect("the drawing is open"));
+    assert_eq!(drawing.page(1).unwrap().shapes.len(), 1);
+    assert!(std::ptr::eq(s.drawing_document().unwrap(), &*drawing), "no copy is made");
+    assert!(std::ptr::eq(s.document().unwrap(), &**s.document_in("master:1").unwrap()));
+    for id in ["", "master:9", "stencil:file-1", "page"] {
+        assert!(s.document_in(id).is_none(), "{id:?}");
+    }
+    assert_eq!((active_id(&s), s.revision()), ("master:1".to_owned(), revision));
+    draw(&mut s);
+    assert!(std::sync::Arc::ptr_eq(&drawing, s.document_in("drawing").unwrap()), "an edit of the master leaves the drawing as it was");
+}
+
+/// The name of the master alone, as the question of its window says it: the window's title names what the master belongs to as well.
+#[test]
+fn a_master_window_knows_what_its_master_is_called() {
+    let mut s = blank_session();
+    let made = run(&mut s, "master.new", json!({"name": "Box (large)"}));
+    run(&mut s, "master.edit", json!({"master": made["id"]}));
+    assert_eq!(s.master_window_name("master:1").as_deref(), Some("Box (large)"));
+    assert_eq!(s.master_windows().next().unwrap().title, "Box (large) (Document Stencil)");
+    for id in ["drawing", "master:2", ""] {
+        assert_eq!(s.master_window_name(id), None, "{id:?}");
+    }
+    run(&mut s, "document.activate", json!({"document": "drawing"}));
+    run(&mut s, "edit.undo", json!({}));
+    assert_eq!(s.master_window_name("master:1"), None, "the drawing has the master no more");
+}

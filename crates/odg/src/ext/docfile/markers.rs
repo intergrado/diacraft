@@ -8,8 +8,8 @@ use diacraft_doc::{Page, Shape};
 
 use super::super::body::{self, Sc};
 use super::{Gate, Steps, WORDS_MEMORY, el, pictures_of};
-use crate::delmarkers::Marker;
 use crate::error::OdgError;
+use crate::members::delmarkers::Marker;
 use crate::read::Reader;
 use crate::write::WriteError;
 
@@ -51,13 +51,13 @@ pub(super) fn read_page_markers(r: &mut Reader<'_>, root: &El) -> Result<PageMar
 
 /// Puts the markers of a page's entry back among the shapes of its top level (R28 item 4): charged for the list it walks.
 pub(super) fn put_page_markers(r: &mut Reader<'_>, page: &mut Page, markers: Vec<(u32, Arc<Shape>)>) -> Result<(), OdgError> {
-    let markers: Vec<(u32, Arc<Shape>)> = markers.into_iter().filter(|(_, marker)| crate::delmarkers::fits(marker, 0)).collect();
+    let markers: Vec<(u32, Arc<Shape>)> = markers.into_iter().filter(|(_, marker)| crate::members::delmarkers::fits(marker, 0)).collect();
     if markers.is_empty() {
         return Ok(());
     }
     r.take_items(page.shapes.len())?;
     let mut shapes: Vec<Arc<Shape>> = page.shapes.iter().cloned().collect();
-    crate::delmarkers::put_back(&mut shapes, markers);
+    crate::members::delmarkers::put_back(&mut shapes, markers);
     if shapes.len() > diacraft_doc::MAX_SHAPES_PER_PAGE {
         return Err(OdgError::TooComplex { what: "shapes in a page", max: diacraft_doc::MAX_SHAPES_PER_PAGE as u64 });
     }

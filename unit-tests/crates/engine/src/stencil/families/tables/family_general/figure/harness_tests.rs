@@ -17,6 +17,7 @@ pub(in crate::stencil) struct Built {
     pub facts: &'static Facts,
     pub width: f64,
     pub height: f64,
+    pub us: bool,
 }
 
 impl Built {
@@ -242,5 +243,5 @@ pub(in crate::stencil) fn build(facts: &'static Facts, us: bool) -> (Built, Comm
     let mut doc = Document::new_blank();
     doc.add_master(build_master_in(spec, 1, units)).unwrap();
     let report = commit(&mut doc, &Budget::default(), EvalOptions::default());
-    (Built { doc, facts, width, height }, report)
+    (Built { doc, facts, width, height, us }, report)
 }

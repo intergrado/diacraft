@@ -17,6 +17,7 @@ use super::moving::carry_out;
 use super::scope::{self, Closing, Piece};
 use super::{Current, Problem, current};
 use crate::draw::checked;
+use crate::draw::guard_hold::Guarded;
 use crate::draw::page::written::write_and_settle;
 use crate::draw::route::P;
 use crate::stencil::number_text;
@@ -43,6 +44,8 @@ pub struct Spaced {
     pub locked: Vec<u32>,
     /// The containers on a locked layer that were passed over.
     pub passed: Vec<u32>,
+    /// The cells a `GUARD` kept.
+    pub guarded: Guarded,
     /// How many shapes named are inside a group, and so are left to it.
     pub inside_groups: usize,
     /// Whether the document changed.
@@ -180,12 +183,13 @@ pub fn autospace(doc: &mut Document, page: u32, ids: Option<&[u32]>, gap: (Optio
         columns,
         rows,
         passed: Vec::new(),
+        guarded: Guarded::default(),
         locked: scope.locked.clone(),
         inside_groups: scope.inside_groups,
         changed: false,
     };
-    let passed = carry_out(doc, page, &before, &paths, &[], false)?;
-    Ok(Spaced { changed: *doc != before, passed, ..out })
+    let (passed, guarded) = carry_out(doc, page, &before, &paths, &[], false)?;
+    Ok(Spaced { changed: *doc != before, passed, guarded, ..out })
 }
 
 /// The distances between columns and between rows a call asks for, in drawing units: each is the page's when it is `None`.
@@ -193,6 +197,7 @@ pub(super) fn gap_of(layout: &Current, asked: (Option<f64>, Option<f64>)) -> Res
     let gap = (asked.0.unwrap_or(layout.avenue.0), asked.1.unwrap_or(layout.avenue.1));
     for (name, v) in [("horizontal", gap.0), ("vertical", gap.1)] {
         if !(v.is_finite() && v >= 0.0) {
+            // i18n: name = horizontal | vertical
             return Err(Problem::bad(format!("the {name} space must be a number of at least 0")));
         }
         checked(name, v)?;

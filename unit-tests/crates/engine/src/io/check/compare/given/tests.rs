@@ -200,3 +200,20 @@ fn a_placeholder_of_the_theme_that_a_lost_style_gave_is_no_difference() {
     assert_eq!(told(&letters(3, "Themed"), &letters(4, "Themed"), Class::StyleContent), 0);
     assert_eq!(told(&letters(3, "Mono"), &letters(4, "Mono"), Class::StyleContent), 1);
 }
+
+/// The gradient turns with its shape where nothing says, so the 0 that stops it differs from a shape without the cell, and the 1 is the same.
+#[test]
+fn the_gradient_switch_without_a_cell_is_one_and_not_zero() {
+    let of = |value: Option<&'static str>| {
+        let mut shape = ShapeBuilder::new(1).cell("Width", "1");
+        if let Some(value) = value {
+            shape = shape.cell("RotateGradientWithShape", value);
+        }
+        DocBuilder::new().page(1, PageBuilder::new().name("Page-1").shape(shape)).build()
+    };
+    let none = of(None);
+    assert_eq!(told(&of(Some("0")), &none, Class::StyleContent), 1, "the switch at 0 is not the default");
+    assert_eq!(told(&none, &of(Some("0")), Class::StyleContent), 1, "a shape without the cell is not the switch at 0");
+    assert_eq!(told(&of(Some("1")), &none, Class::StyleContent), 0, "the switch at 1 is the default");
+    assert_eq!(told(&none, &of(Some("1")), Class::StyleContent), 0, "a shape without the cell is the switch at 1");
+}

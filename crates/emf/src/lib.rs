@@ -8,10 +8,13 @@
 //! the same copy makes the same bytes everywhere. Lines but round, undashed ones are filled outlines and see-through fills are opaque pieces,
 //! because the reference app's Ungroup drops geometric pens and some programs a clipped `EMR_ALPHABLEND`; text is text where it can be.
 //! **Caps** ([`limits`]) lie inside DiaCraft's own reader's, are checked before the bytes they bound are made, and refuse the picture whole ([`Refusal`]).
+//!
+//! [`wmf`] writes the same part as a Windows Metafile, made from the plain EMF of it.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 #![forbid(unsafe_code)]
 
 pub mod limits;
+pub mod wmf;
 
 // Bound the checked ranges.
 #[expect(clippy::cast_possible_truncation, reason = "the checked ranges and format bounds fit the fields")]
@@ -31,6 +34,8 @@ mod scene;
 // Bound the record fields.
 #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "the format bounds and checked ranges fit the record fields")]
 mod target;
+#[cfg(not(any(test, feature = "test-support")))]
+mod test_support;
 mod text;
 
 pub use emf_area::EmfArea;
@@ -40,8 +45,13 @@ pub use refusal::Refusal;
 
 pub use crate::target::EmfTarget;
 pub use diacraft_render::export::{ExportError, Exported, TextMode};
+pub use test_support::work;
 
 use export::NOTHING_DRAWN;
+
+#[cfg(any(test, feature = "test-support"))]
+#[path = "../../../unit-tests/crates/emf/test_support.rs"]
+pub mod test_support;
 
 #[cfg(kani)]
 #[path = "../../../kani-tests/crates/emf/src/lib/kani_proofs.rs"]

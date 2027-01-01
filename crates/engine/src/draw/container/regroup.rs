@@ -2,7 +2,8 @@
 //!
 //! * **A container takes what it holds along**, at every depth ([`with_held`]). The ties between two shapes of one group stay, written on both sides, and rest while the shapes are in the
 //!   group ([`part`] takes out the ties across its frame).
-//! * **A group takes the place of its shapes** in the containers that named them, and its members take the group's place when it is taken apart ([`Regroup`]).
+//! * **A group takes the place of its shapes** in the containers that named them, and its members take the group's place when it is taken apart ([`Regroup`]). In a lane each then has the ties of
+//!   its own place.
 //! * **A locked container loses no member** and neither does one on a locked layer: the command is refused before it writes anything.
 //!
 //! A page with no container costs a question to the session's index of it (`page_index.rs`).
@@ -12,7 +13,7 @@ use std::collections::{BTreeMap, HashSet};
 use diacraft_doc::{Document, ShapeRef, ShapeType};
 use diacraft_sort::SharedSort as _;
 
-use super::membership::Graph;
+use super::membership::{Graph, lane_ties};
 use super::page::{Page, Unique};
 use super::release::{Hit, write_back};
 use super::settings::Settings;
@@ -47,6 +48,8 @@ pub(in crate::draw) struct Left<'a> {
     pub(in crate::draw) leaving: Vec<u32>,
     /// Whether the group goes with them.
     pub(in crate::draw) goes: bool,
+    /// Whether the members that leave stand before a group that stays, as a group that draws behind them leaves them in front: they stand after it otherwise.
+    pub(in crate::draw) members_before: bool,
 }
 
 impl Regroup {
@@ -76,7 +79,8 @@ impl Regroup {
     }
 
     /// For the groups `groups` that members leave, each `what` ("ungrouped", "removed from the group"): the members that no other of them holds take the place of a group that goes in the
-    /// containers it was in, and stand after a group that stays. A group that goes is not taken out of a container that loses no member; members of one that stays do not join such a one.
+    /// containers it was in, and stand before or after a group that stays as `members_before` says. A group that goes is not taken out of a container that loses no member; members of one that
+    /// stays do not join such a one.
     pub(in crate::draw) fn left(doc: &Document, page: u32, groups: &[Left<'_>], what: &str) -> Result<Regroup, Problem> {
         let mut by_list: BTreeMap<Vec<u32>, Vec<&Left<'_>>> = BTreeMap::new();
         for group in groups {
@@ -101,7 +105,14 @@ impl Regroup {
                     refuse_taken(&p, &[group.id], &HashSet::from([group.id]), what)?;
                 }
                 let members = roots_among(doc, page, group)?;
-                let new: Vec<u32> = (!group.goes).then_some(group.id).into_iter().chain(members.iter().copied()).collect();
+                let mut new: Vec<u32> = Vec::with_capacity(members.len().saturating_add(usize::from(!group.goes)));
+                if !group.goes && !group.members_before {
+                    new.push(group.id);
+                }
+                new.extend(members.iter().copied());
+                if !group.goes && group.members_before {
+                    new.push(group.id);
+                }
                 for container in holders {
                     if !p.usable(container)? || p.on_locked_layer(container)? || lock_shuts_out(&p, container, group.id)? {
                         continue;
@@ -121,7 +132,8 @@ impl Regroup {
         Ok(Regroup { seats, lost: Vec::new() })
     }
 
-    /// Writes the seats, once the shapes stand in their new lists and the ties to what is gone are out. `now` gives the path of the shape a list is in from the one it was in.
+    /// Writes the seats, once the shapes stand in their new lists and the ties to what is gone are out. `now` gives the path of the shape a list is in from the one it was in. On the page, the shapes that
+    /// took a place in a lane, a list of lanes or a phase take the ties of where they lie: a group of shapes of two phases lies in one.
     pub(in crate::draw) fn seat(&self, doc: &mut Document, page: u32, now: impl Fn(&[u32]) -> Vec<u32>) -> Result<(), Problem> {
         for (was, seats) in &self.seats {
             if seats.is_empty() {
@@ -143,6 +155,9 @@ impl Regroup {
                 graph
             };
             graph.write(doc, page)?;
+            if was.is_empty() {
+                lane_ties::by_place(doc, page, &seats.iter().flat_map(|seat| seat.joining.iter().copied()).collect::<Vec<u32>>())?;
+            }
         }
         Ok(())
     }
@@ -154,12 +169,12 @@ impl Regroup {
 }
 
 /// The path of the list a shape at `at` is in: empty for the page's.
-fn list_of(at: &ShapeRef) -> Vec<u32> {
+pub(super) fn list_of(at: &ShapeRef) -> Vec<u32> {
     at.path.split_last().map(|(_, up)| up.to_vec()).unwrap_or_default()
 }
 
 /// Reads the list inside the shape at `parent` (the page's own when it is empty): `None` when it holds no container.
-fn read<'a>(doc: &'a Document, page: u32, parent: &[u32]) -> Result<Option<Page<'a>>, Problem> {
+pub(super) fn read<'a>(doc: &'a Document, page: u32, parent: &[u32]) -> Result<Option<Page<'a>>, Problem> {
     if parent.is_empty() && !crate::draw::page_index::ask(|index| index.may_hold_containers(doc, page)) {
         return Ok(None);
     }
@@ -230,7 +245,7 @@ fn refuse_taken(p: &Page<'_>, ids: &[u32], going: &HashSet<u32>, what: &str) -> 
 }
 
 /// Every container and list the shape `id` is in, at any depth: what holds it, and what holds that.
-fn above(p: &Page<'_>, id: u32) -> Result<HashSet<u32>, Problem> {
+pub(super) fn above(p: &Page<'_>, id: u32) -> Result<HashSet<u32>, Problem> {
     let mut seen: HashSet<u32> = HashSet::new();
     let mut stack = vec![id];
     while let Some(next) = stack.pop() {

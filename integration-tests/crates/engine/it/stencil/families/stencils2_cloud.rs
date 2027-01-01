@@ -3,6 +3,8 @@
 //! Each test loops over the masters of `builtin_stencil("cloud")` (`stencils2_support.rs`). **While the stencil has no masters each passes on nothing; the day it ships, each runs on every master and
 //! fails, naming the master, where a check does not hold.** Nothing here changes when the stencil is filled.
 
+use diacraft_testkit_base::parts::Part;
+
 use crate::stencil::families::stencils2_support as support;
 
 #[test]
@@ -15,12 +17,15 @@ fn every_master_of_cloud_draws_with_nothing_skipped_and_its_ink_inside_its_box()
     support::render_inside_its_box("cloud");
 }
 
-#[test]
-fn every_master_of_cloud_round_trips_through_vsdx_odg_and_diacraft_and_saves_again_as_no_edit() {
+fn every_master_of_cloud_round_trips_through_vsdx_odg_and_diacraft_and_saves_again_as_no_edit(part: Part) {
     // The masters an `.odg` shows other programs as a rectangle are the family's to report: most outlines are written as they are drawn.
-    let approximated = support::round_trips("cloud");
+    let approximated = support::round_trips_in_part("cloud", part);
     eprintln!("cloud: written as a rectangle for other programs in an .odg: {approximated:?}");
 }
+
+diacraft_testkit_base::in_parts!(
+    every_master_of_cloud_round_trips_through_vsdx_odg_and_diacraft_and_saves_again_as_no_edit: part_1, part_2, part_3, part_4
+);
 
 #[test]
 fn a_connector_master_of_cloud_is_glued_between_two_nodes_and_follows_the_second_when_it_moves() {

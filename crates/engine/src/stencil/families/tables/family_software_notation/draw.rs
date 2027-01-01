@@ -5,7 +5,13 @@
 //! control handles (the General family's builder, `family_general/figure.rs`), its protection cells, its `User` rows, how its menu rows show (a
 //! flyout item, a divider above), its text block, its rounding and its layout cells. The rules are.
 
+mod alternative;
+mod flows;
 mod forms;
+mod interface;
+mod lifeline;
+mod marks;
+mod separator;
 
 use std::sync::Arc;
 
@@ -18,15 +24,12 @@ use crate::stencil::dress::TEXT_FORMAT;
 use crate::stencil::family_general::figure::{self, E, Facts, Member, Path, Pen, f, h, mm, mm_member, w};
 use crate::stencil::meta::Units;
 use crate::stencil::{MASTER_SHAPE_ID, MasterSpec, Outline, number_text};
-use forms::{below_top, diamond, ellipse, level, pentagon, rect, rounded, tag};
+use forms::{below_strip, below_top, diamond, ellipse, level, ovals, pentagon, rect, rounded, strip_height, tabbed, tag};
 
 /// The placeholder outline of a figure: the family's finisher writes the geometry.
 pub(in crate::stencil) const FIGURE: Outline = Outline::Polygon(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]);
 
 const RECT: [(f64, f64); 4] = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
-
-/// The height of an alternative fragment's header, in millimetres of the master's paper: what its height on drop, 56.21 mm, leaves over its two 25 mm operands (M5; M4 reads 0.244 in).
-const ALTERNATIVE_HEADER_MM: f64 = 6.21;
 
 /// A node's lengths, in millimetres of the master's paper: how deep its top and side faces are, and how tall the keyword line and the name under it (M4: 0.125, 0.278 and 0.311 in).
 const NODE_DEPTH_MM: f64 = 3.175;
@@ -52,7 +55,7 @@ enum Fig {
     Rect,
     /// A rectangle whose corners the `Rounding` cell rounds.
     Rounded,
-    /// The ellipse that fills the box.
+    /// The ellipse that fills the box, or the two ovals of the offset oval process.
     Ellipse,
     /// A filled disc (an initial node).
     Disc,
@@ -66,8 +69,10 @@ enum Fig {
     Bar,
     /// A rectangle with its top right corner folded (a note).
     Note,
-    /// A body with a tab of `mm` millimetres on the left of its top edge (a package: the expanded one keeps its name in the tab).
+    /// A body with a tab of `mm` millimetres on the left of its top edge, inside the box (the collapsed package).
     Package(f64),
+    /// [`tabbed`]: the expanded packages, whose tab keeps their name.
+    Tabbed(f64),
     /// Text alone: an unpainted box.
     Text,
     /// A line across the middle of the box (a separator of a list).
@@ -78,6 +83,8 @@ enum Fig {
     Header(f64),
     /// A rectangle with a band at the top under a line, as tall as the list's `User.HdrHgt` (Crow's Foot's entities).
     ListHeader,
+    /// A rectangle with a strip of `mm` at the top under a line that holds its name, no taller than the box (a subsystem).
+    Strip(f64),
     /// A rectangle with a heading strip of `mm` at the left under a line (a horizontal lane).
     LeftStrip(f64),
     /// An unfilled frame with a pentagon tag at its top left (a diagram frame).
@@ -89,8 +96,8 @@ enum Fig {
     Alternative,
     /// An unfilled box whose top edge is a dashed line (an interaction operand).
     Operand,
-    /// A head with a dashed stem below it (a lifeline), and a stick figure when `actor` holds.
-    Lifeline { actor: bool },
+    /// A head, a box or a stick figure, with a stem below it that ends at its handle (a lifeline).
+    Lifeline,
     /// A stick figure filling the box, its name under it.
     Stick,
     /// A rectangle with the component mark at its top right and a keyword line: a group of the box and the line.
@@ -124,7 +131,7 @@ enum Fig {
     Capped,
     /// A rectangle divided by a line at a share of its height from the bottom.
     Divided(f64),
-    /// A state: a rounded rectangle whose `Rounding` cell rounds it (never below 3 mm), with a line under its name compartment (`mm` tall).
+    /// A state: a rounded rectangle whose `Rounding` cell rounds it (never below 3 mm), with a line under its name compartment (`mm` tall, no taller than the box).
     State(f64),
 }
 
@@ -165,10 +172,10 @@ impl Words {
         Words { pin, size, local: ("TxtWidth*0.5".to_owned(), "TxtHeight*0.5".to_owned()) }
     }
 
-    /// A strip across the top of the box, `band` millimetres tall (a heading, a name compartment).
+    /// A strip across the top of the box, `band` millimetres tall and no taller than the box (a heading, a name compartment).
     fn top_strip(band: f64) -> Words {
-        let band = mm(band);
-        Words::centred(("Width*0.5".to_owned(), format!("Height-({band})*0.5")), ("Width".to_owned(), band))
+        let band = strip_height(band);
+        Words::centred(("Width*0.5".to_owned(), format!("Height-{band}*0.5")), ("Width".to_owned(), band))
     }
 }
 
@@ -185,7 +192,7 @@ fn fig_of(id: &str) -> Fig {
         "uml-class.class" | "uml-class.interface" | "uml-class.enumeration" => Fig::Parts,
         "uml-database.entity" => Fig::Header(11.0785),
         "crows-foot.entity" | "crows-foot.entity-with-attributes" => Fig::ListHeader,
-        "idef1x.entity" => Fig::Header(10.0),
+        "idef1x.entity" | "uml-activity.cff-container" | "uml-activity.swimlane-vertical" => Fig::Header(10.0),
         "uml-class.member"
         | "uml-database.primary-key-attribute"
         | "uml-database.attribute"
@@ -199,11 +206,10 @@ fn fig_of(id: &str) -> Fig {
         | "uml-activity.phase-list" => Fig::Text,
         "uml-class.separator" | "uml-activity.separator-vertical" => Fig::Level,
         "uml-activity.separator" => Fig::Upright,
-        "uml-class.package" | "uml-component.package" | "uml-deployment.package" => Fig::Package(7.5),
+        "uml-class.package" | "uml-component.package" | "uml-deployment.package" => Fig::Tabbed(7.5),
         "uml-class.package-collapsed" => Fig::Package(4.0),
         "uml-class.composite" | "uml-component.composite" | "uml-deployment.composite" => Fig::FilledDiamond,
-        "uml-sequence.lifeline" => Fig::Lifeline { actor: false },
-        "uml-sequence.actor-lifeline" => Fig::Lifeline { actor: true },
+        "uml-sequence.lifeline" | "uml-sequence.actor-lifeline" => Fig::Lifeline,
         "uml-sequence.loop-fragment" => Fig::Operator("loop"),
         "uml-sequence.optional-fragment" => Fig::Operator("opt"),
         "uml-sequence.other-fragment" => Fig::Operator("title"),
@@ -217,7 +223,7 @@ fn fig_of(id: &str) -> Fig {
         | "data-flow.oval-process"
         | "data-flow.oval-process-offset"
         | "yourdon-coad.data-process" => Fig::Ellipse,
-        "uml-usecase.subject" | "uml-activity.cff-container" | "uml-activity.swimlane-vertical" => Fig::Header(10.0),
+        "uml-usecase.subject" => Fig::Strip(7.5),
         "uml-activity.swimlane" => Fig::LeftStrip(10.0),
         "uml-activity.initial-node" | "uml-state.initial-state" => Fig::Disc,
         "uml-activity.final-node" | "uml-state.final-state" => Fig::Bullseye,
@@ -235,12 +241,8 @@ fn fig_of(id: &str) -> Fig {
         "chen.entity" | "chen.weak-entity" | "chen.associative-entity" => Fig::ChenEntity,
         "chen.attribute" | "chen.key-attribute" | "chen.multivalued-attribute" | "chen.derived-attribute" => Fig::ChenAttribute,
         "chen.relationship" | "chen.identifying-relationship" => Fig::ChenRelationship,
-        "data-flow.multiple-process" | "data-flow.stop-state" | "data-flow.multi-state" | "data-flow.start-state" => Fig::DoubleEllipse,
-        "entity-relationship.entity"
-        | "entity-relationship.view"
-        | "object-relational.entity"
-        | "object-relational.view"
-        | "object-relational.type" => Fig::Header(3.5),
+        "data-flow.multiple-process" | "data-flow.stop-state" | "data-flow.multi-state" => Fig::DoubleEllipse,
+        "entity-relationship.entity" | "object-relational.entity" => Fig::Header(3.5),
         "entity-relationship.category" | "object-relational.category" => Fig::Category,
         "data-flow.data-store" | "yourdon-coad.data-store" => Fig::TwoLines,
         "gane-sarson.data-store" => Fig::OpenBox,
@@ -417,21 +419,6 @@ fn man_in_box() -> Man {
     }
 }
 
-/// The man that stands on the top edge of the box (an actor lifeline's head): 14 mm tall and 7 mm wide on the master's paper, the name below him in the box.
-fn man_above_box() -> Man {
-    let (tall, wide) = (format!("({})", mm(14.0)), format!("({})", mm(7.0)));
-    let r = format!("MIN({tall}*0.12,{wide}*0.3)");
-    let arms = format!("Height+{tall}*0.45+0.7*({tall}*0.55-2*{r})");
-    let (left, right) = (format!("Width*0.5-{wide}*0.5"), format!("Width*0.5+{wide}*0.5"));
-    Man {
-        head: ((w(0.5), f(format!("Height+{tall}-{r}"))), f(r.clone())),
-        neck: (w(0.5), f(format!("Height+{tall}-2*{r}"))),
-        hip: (w(0.5), f(format!("Height+{tall}*0.45"))),
-        arms: ((f(left.clone()), f(arms.clone())), (f(right.clone()), f(arms))),
-        feet: ((f(left), h(1.0)), (f(right), h(1.0))),
-    }
-}
-
 /// Draws a man: the head a circle, and the torso, the arms and each leg a stroke of one straight segment that begins where the one before it ends, so that no corner is left for a theme's
 /// rounding to open (a legs path with a knee at the hip is rounded away from the torso's foot).
 fn man(pen: &mut Pen, m: Man) {
@@ -447,11 +434,14 @@ fn man(pen: &mut Pen, m: Man) {
 /// Draws the figure of the two-dimensional master of `look` into the pen.
 #[expect(clippy::too_many_lines, reason = "drawing table: one arm per figure")]
 fn draw_figure(look: &Look, pen: &mut Pen) {
+    if marks::draw(look.id, pen) {
+        return;
+    }
     match fig_of(look.id) {
         Fig::Parts => {}
         Fig::Rect => pen.path(rect()),
         Fig::Rounded => pen.path(rounded("Rounding")),
-        Fig::Ellipse => pen.path(Path::full_ellipse()),
+        Fig::Ellipse => ovals(look.id, pen),
         Fig::Disc => {
             pen.path(Path::full_ellipse());
             pen.set("FillForegnd", Cell::with_formula("RGB(0,0,0)", None));
@@ -491,6 +481,7 @@ fn draw_figure(look: &Look, pen: &mut Pen) {
             pen.path(Path::polygon(vec![(E::N(0.0), E::N(0.0)), (w(1.0), E::N(0.0)), (w(1.0), tab.clone()), (E::N(0.0), tab.clone())]));
             pen.path(Path::polygon(vec![(E::N(0.0), tab.clone()), (w(0.4), tab), (w(0.4), h(1.0)), (E::N(0.0), h(1.0))]));
         }
+        Fig::Tabbed(band) => tabbed(pen, band),
         Fig::Text => pen.path(rect().open().unlined()),
         Fig::Level => pen.path(level(E::N(0.0), w(1.0), h(0.5))),
         Fig::Upright => pen.path(Path::from(w(0.5), E::N(0.0)).line(w(0.5), h(1.0)).open()),
@@ -501,6 +492,10 @@ fn draw_figure(look: &Look, pen: &mut Pen) {
         Fig::ListHeader => {
             pen.path(rect());
             pen.path(level(E::N(0.0), w(1.0), f("Height-User.HdrHgt".to_owned())));
+        }
+        Fig::Strip(band) => {
+            pen.path(rect());
+            pen.path(level(E::N(0.0), w(1.0), below_strip(band)));
         }
         Fig::LeftStrip(band) => {
             pen.path(rect());
@@ -526,16 +521,7 @@ fn draw_figure(look: &Look, pen: &mut Pen) {
             pen.path(rect().open().unlined());
             pen.path(level(E::N(0.0), w(1.0), h(1.0)));
         }
-        Fig::Lifeline { actor } => {
-            pen.path(rect().open().unlined());
-            if actor {
-                man(pen, man_above_box());
-            } else {
-                pen.path(rect());
-            }
-            // The stem hangs below the head: 3.646 in on the master's paper.
-            pen.path(Path::from(w(0.5), E::N(0.0)).line(w(0.5), f(format!("-{}", mm(3.646 * 25.4)))).open());
-        }
+        Fig::Lifeline => lifeline::draw(pen),
         Fig::Stick => {
             pen.path(rect().open().unlined());
             man(pen, man_in_box());
@@ -560,23 +546,7 @@ fn draw_figure(look: &Look, pen: &mut Pen) {
                 pen.member(member);
             }
         }
-        Fig::Interface { ball } => {
-            pen.path(rect().open().unlined());
-            let foot = mm(2.0);
-            pen.path(Path::polygon(vec![
-                (f(format!("Width*0.5-{foot}/2")), E::N(0.0)),
-                (f(format!("Width*0.5+{foot}/2")), E::N(0.0)),
-                (f(format!("Width*0.5+{foot}/2")), f(foot.clone())),
-                (f(format!("Width*0.5-{foot}/2")), f(foot.clone())),
-            ]));
-            let head = f("Height-Width");
-            pen.path(Path::from(w(0.5), f(foot)).line(w(0.5), head).open());
-            if ball {
-                pen.path(Path::ellipse((w(0.5), f("Height-Width*0.5")), w(0.5), w(0.5)).open());
-            } else {
-                pen.path(Path::from(E::N(0.0), h(1.0)).arc((w(1.0), h(1.0)), (w(0.5), f("Height-Width*0.5")), E::N(1.0)).open());
-            }
-        }
+        Fig::Interface { ball } => interface::draw(pen, ball),
         Fig::ChenEntity => {
             pen.path(rect());
             pen.path(
@@ -631,17 +601,8 @@ fn draw_figure(look: &Look, pen: &mut Pen) {
         Fig::State(band) => {
             // A state never draws a corner tighter than 3 mm.
             pen.path(rounded(&format!("MAX(Rounding,{})", mm(3.0))));
-            pen.path(level(E::N(0.0), w(1.0), below_top(band)));
+            pen.path(level(E::N(0.0), w(1.0), below_strip(band)));
         }
-    }
-}
-
-/// Draws the figure of a one-dimensional master that is not routed, in its own frame (x along it, y across it, the frame's height its thickness). The Self Message's loop has a size rule
-/// of its own: `own_frames.rs` draws it.
-fn draw_line_figure(look: &Look, pen: &mut Pen) {
-    // A bar along the line, as thick as the frame.
-    if look.id == "uml-sequence.activation" {
-        pen.path(rect());
     }
 }
 
@@ -706,20 +667,19 @@ fn words_of(look: &Look) -> Option<Words> {
             size: ("TEXTWIDTH(TheText)".to_owned(), mm(9.0)),
             local: ("TxtWidth*0.5".to_owned(), "TxtHeight".to_owned()),
         },
-        // The actor lifeline's name stays one line in the head box, past its sides when it is longer, so that it never climbs onto the man standing on the box.
-        "uml-sequence.actor-lifeline" => {
-            Words::centred(("Width*0.5".to_owned(), "Height*0.5".to_owned()), ("MAX(Width,TEXTWIDTH(TheText))".to_owned(), "Height".to_owned()))
-        }
-        "uml-usecase.subject" => Words::top_strip(10.0),
+        "uml-sequence.lifeline" | "uml-sequence.actor-lifeline" => lifeline::words(),
+        "uml-usecase.subject" => Words::top_strip(7.5),
         "uml-state.state" | "uml-state.submachine-state" => Words::top_strip(7.9),
         "uml-state.composite-state" => Words::top_strip(8.0),
+        // The body stands under the name compartment; a shape no taller than it keeps the body in the whole box.
         "uml-state.state-with-internal-behavior" => {
             let name = mm(7.9);
-            Words::centred(("Width*0.5".to_owned(), format!("(Height-({name}))*0.5")), ("Width".to_owned(), format!("Height-({name})")))
+            let body = format!("IF(Height>{name},Height-({name}),Height)");
+            Words::centred(("Width*0.5".to_owned(), format!("({body})*0.5")), ("Width".to_owned(), body))
         }
         "uml-class.package" | "uml-component.package" | "uml-deployment.package" => {
             let tab = mm(7.5);
-            Words::centred(("Width*0.2".to_owned(), format!("Height-({tab})*0.5")), ("Width*0.4".to_owned(), tab))
+            Words::centred(("Width*0.19".to_owned(), format!("Height+({tab})*0.5")), ("Width*0.38".to_owned(), tab))
         }
         "uml-deployment.node" | "uml-deployment.node-instance" => {
             let (depth, keyword, name) = (mm(NODE_DEPTH_MM), mm(NODE_KEYWORD_MM), mm(NODE_NAME_MM));
@@ -753,6 +713,7 @@ fn words_of(look: &Look) -> Option<Words> {
             size: ("Width*0.47".to_owned(), "Height*0.248".to_owned()),
             local: ("0".to_owned(), "TxtHeight".to_owned()),
         },
+        separator::ID => separator::words(),
         _ => return None,
     })
 }
@@ -764,6 +725,7 @@ fn put_block(shape: &mut Shape, look: &Look) {
     } else if let Some(block) = look.block {
         text_block(shape, block);
     }
+    separator::give_a_ground(shape, look.id);
 }
 
 /// Writes the block of `words`.
@@ -780,21 +742,14 @@ fn words_block(shape: &mut Shape, words: &Words) {
     }
 }
 
-/// What an alternative fragment holds to be a list DiaCraft lays out: `User.HdrHgt`, the header its operands stand under, and the tip of its Resize list handle (M8).
-fn finish_alternative(shape: &mut Shape) {
-    let header = Cell::with_formula(&mm(ALTERNATIVE_HEADER_MM), None).with_unit("MM");
-    put(shape, &CellAddr::in_row("User", None, RowKey::name("HdrHgt"), "Value"), header);
-    let tip = Cell::constant(Value::from_text("Resize list")).with_unit("STR");
-    put(shape, &CellAddr::in_row("Control", None, RowKey::name("Row_1"), "Prompt"), tip);
-}
-
 /// The family's finisher: draws the master and writes what the specs record that the dress does not.
 pub(super) fn finish(spec: &MasterSpec, units: Units, shape: &mut Shape) {
     let Some((facts, look)) = of(spec.id) else { return };
-    let mut pen = Pen::new(facts);
+    let mut pen = Pen::new(facts).on(units);
     let one_d = facts.one_d();
     if one_d {
-        draw_line_figure(look, &mut pen);
+        // The Self Message's loop has a size rule of its own: `own_frames.rs` draws it.
+        flows::draw(look.id, &mut pen);
     } else {
         draw_figure(look, &mut pen);
     }
@@ -819,12 +774,13 @@ pub(super) fn finish(spec: &MasterSpec, units: Units, shape: &mut Shape) {
     }
     if one_d && !routed {
         figure::frame(facts, units, shape);
+        flows::frame(facts, units, shape);
     }
     for (name, value) in facts.user {
         put(shape, &CellAddr::in_row("User", None, RowKey::name(name), "Value"), user_cell(value));
     }
     if spec.id == "uml-sequence.alternative-fragment" {
-        finish_alternative(shape);
+        alternative::finish(shape);
     }
     if let Some(name) = name_of(spec.id) {
         finish_name(shape, name);
@@ -855,7 +811,8 @@ pub(super) fn finish(spec: &MasterSpec, units: Units, shape: &mut Shape) {
     if look.glue_type != 0 && !routed {
         put(shape, &CellAddr::direct("GlueType"), Cell::constant(Value::from_text(&look.glue_type.to_string())));
     }
-    if look.structure == Structure::Line && look.line_pt > 0.0 && routed {
+    // An arrow of Data Flow holds its weight in points, as the routed connectors of its family do.
+    if look.structure == Structure::Line && look.line_pt > 0.0 && (routed || flows::holds(spec.id)) {
         put(shape, &CellAddr::direct("LineWeight"), Cell::constant(Value::from_text(&number_text(look.line_pt / 72.0))).with_unit("PT"));
     }
     if one_d {

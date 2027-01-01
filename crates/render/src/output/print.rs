@@ -7,16 +7,20 @@
 //! page as the PDF export draws it, on no paper, with non-printing shapes left off. Each choice that no specification settles is marked
 //! **ours** on the item it shapes.
 
+mod assumed;
 mod cut;
 mod header_footer;
 mod job_plan;
 mod orientation;
 mod papers;
+mod picture_sheet;
 mod print_color;
 mod print_error;
+mod published;
 mod sheet;
 mod way;
 
+pub use assumed::assumed_paper;
 pub use cut::Cut;
 pub use header_footer::PrintFields;
 pub use job_plan::{JobPlan, Run};
@@ -24,6 +28,7 @@ pub use orientation::Orientation;
 pub use papers::{DEFAULT_PAPER, PAPERS, Paper, listed_papers, paper};
 pub use print_color::PrintColor;
 pub use print_error::PrintError;
+pub use published::{published_page, published_selection, published_view};
 pub use sheet::Sheet;
 pub use way::{SHEET_TOLERANCE, Way};
 
@@ -33,13 +38,14 @@ use diacraft_doc::{Document, SheetRef};
 use kurbo::{Affine, BezPath, Rect};
 
 use crate::cells::read::{Cx, eval_ctx};
+use crate::frames::frame::choice::Choice;
 use crate::frames::limits::{MAX_VIEW_PIXELS, MAX_VIEW_SIDE};
 use crate::frames::skips::{SkipKind, Skipped, Skips};
 use crate::output::export::{ExportError, export_limits};
+use crate::painting::effects::black::{Blacked, black_pixels};
 use crate::painting::effects::gray::Grayed;
 use crate::painting::target::Target;
-use crate::{Limits, PageId, Rendered, Renderer, page_paper_size};
-use papers::LETTER;
+use crate::{LayerRule, Limits, PageId, Rendered, Renderer, page_paper_size};
 
 /// The most sheets one page takes. A page of 100 sheets is a wall; this is a drawing 32 sheets wide and 32 tall. A print past this or
 /// [`MAX_SHEETS_PER_JOB`] or [`MAX_PAGES_PER_JOB`] is refused in words, not cut short: a print with sheets missing is worse than none.
@@ -93,7 +99,8 @@ pub struct PagePlan {
     pub page: PageId,
     pub name: Arc<str>,
     pub setup: PrintSetup,
-    /// The paper the sheets are (an unknown code is Letter) and whether the code was found.
+    /// The paper the sheets are and whether the page's code was found: a page with an unknown code, or none, takes the paper of its own size, else Letter
+    /// ([`assumed_paper`]). A page that names no paper is not unknown.
     pub paper: &'static Paper,
     pub paper_known: bool,
     pub orientation: Orientation,
@@ -185,7 +192,8 @@ impl Renderer {
     /// sheet's edges. The paper is not drawn (the sheet is transparent where nothing is), so a preview lays its own white
     /// under it. Drawn within the renderer's own limits and cancel, as [`Renderer::render`] is; the walk is the print's (see the module
     /// documentation). In black and white ([`Renderer::set_print_color`]) each pixel is the grey of the colour sheet's: the luma is a weighted
-    /// mean, so that is what turning each colour before blending gives, and a shadow keeps its blur. Never panics: a view that is too large or
+    /// mean, so that is what turning each colour before blending gives, and a shadow keeps its blur. In [`PrintColor::Black`] each pixel that
+    /// is not white is black. Never panics: a view that is too large or
     /// a bug in drawing is in [`Rendered::skipped`].
     pub fn render_sheet(&mut self, doc: &Document, sheet: &Sheet, px_per_inch: f64) -> Rendered {
         if !(px_per_inch.is_finite() && px_per_inch > 0.0) {
@@ -213,23 +221,25 @@ impl Renderer {
             return Rendered { rgba_premul: blank(), width, height, skipped: skips.into_list() };
         }
         let to_px = Affine::scale(px_per_inch) * sheet.to_sheet;
-        let kept_only = std::mem::replace(&mut self.only, only_of(sheet));
-        let (kept_paper, kept_print) = (self.paper, self.print);
+        let kept_choice = std::mem::replace(&mut self.choice, choice_of(sheet));
+        let (kept_paper, kept_rule) = (self.paper, self.layer_rule);
         let drawn = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             self.paper = None;
-            self.print = true;
+            self.layer_rule = LayerRule::Print;
             let drawn = self.rasterise(doc, sheet.page, pw, ph, to_px, Some(sheet));
             self.paper = kept_paper;
-            self.print = kept_print;
+            self.layer_rule = kept_rule;
             drawn.map(|(mut pixels, skips)| {
-                if !skips.has(SkipKind::Cancelled) && self.print_color == PrintColor::Grayscale {
-                    diacraft_color::gray_pixels(&mut pixels);
+                match self.print_color {
+                    PrintColor::Grayscale if !skips.has(SkipKind::Cancelled) => diacraft_color::gray_pixels(&mut pixels),
+                    PrintColor::Black if !skips.has(SkipKind::Cancelled) => black_pixels(&mut pixels),
+                    PrintColor::Color | PrintColor::Grayscale | PrintColor::Black => {}
                 }
                 (pixels, skips)
             })
         }));
         // A print of a selection draws its own shapes; the next sheet is drawn as the caller set the renderer, after a panic too.
-        self.only = kept_only;
+        self.choice = kept_choice;
         let bug = match drawn {
             Ok(Ok((rgba_premul, skips))) => return Rendered { rgba_premul, width, height, skipped: skips.into_list() },
             Ok(Err(words)) => words,
@@ -239,7 +249,7 @@ impl Renderer {
         self.share_caches.clear();
         // The flags a panic left set are put back: the next sheet is drawn as the caller set the renderer.
         self.paper = kept_paper;
-        self.print = kept_print;
+        self.layer_rule = kept_rule;
         let mut skips = Skips::default();
         skips.note(SkipKind::Recovered, || bug);
         Rendered { rgba_premul: blank(), width, height, skipped: skips.into_list() }
@@ -260,8 +270,9 @@ fn untiled(doc: &Document, page: PageId) -> Result<PagePlan, PrintError> {
     let name = Arc::clone(&found.name);
     let (pw, ph) = page_paper_size(doc, page).ok_or_else(|| PrintError::NoPageSize { name: name.to_string() })?;
     let setup = PrintSetup::of(doc, page).ok_or(PrintError::NoSuchPage(page))?;
-    let known = paper(setup.paper_kind);
-    let paper = known.unwrap_or(&LETTER);
+    let named = names_paper(doc, page);
+    let known = paper(setup.paper_kind).filter(|_| named);
+    let paper = known.unwrap_or_else(|| assumed_paper((pw, ph), &setup));
     let orientation = setup.orientation((pw, ph));
     let (sw, sh) = match orientation {
         Orientation::Portrait => (paper.width, paper.height),
@@ -280,7 +291,7 @@ fn untiled(doc: &Document, page: PageId) -> Result<PagePlan, PrintError> {
         name,
         setup,
         paper,
-        paper_known: known.is_some(),
+        paper_known: known.is_some() || !named,
         orientation,
         sheet_size: (sw, sh),
         printable_size: (printable_w, printable_h),
@@ -291,6 +302,13 @@ fn untiled(doc: &Document, page: PageId) -> Result<PagePlan, PrintError> {
         sheets: Vec::new(),
         area: None,
     })
+}
+
+/// Whether the sheet of `page` holds a `PaperKind`: without one [`PrintSetup::paper_kind`] is the code a new page is given.
+fn names_paper(doc: &Document, page: PageId) -> bool {
+    let mut ctx = eval_ctx();
+    let cx = Cx::new(doc, &mut ctx);
+    cx.num_or(&SheetRef::Page(page), "PaperKind", f64::NAN).is_finite()
 }
 
 /// Cuts `extent` (page paper inches, y up) of the page of `plan` into the plan's tiles, at its scale, and sets its sheets: the top left corner
@@ -436,7 +454,7 @@ pub fn cut_to(path: &BezPath, rect: Rect, stroke: bool) -> Option<BezPath> {
 /// it the units to the inch times [`Sheet::to_sheet`], and its size is the sheet's. The print's walk is the export's (limits of an export,
 /// no grid and no guides), on no paper (the printer's is the paper), with non-printing shapes and unprinted layers left off, and **clipped
 /// to the sheet's paper** (and to the part in view of a print of a view), out to its edges. In black and white
-/// ([`Renderer::set_print_color`]) the target is told every colour as its grey.
+/// ([`Renderer::set_print_color`]) the target is told every colour as its grey, and in [`PrintColor::Black`] every colour but white as black.
 ///
 /// Left off: a shape with `NonPrinting` 1, a group with it whole with its members (**ours**: the cell is the group's), and a
 /// shape whose listed layers all have `Print` 0. A layer's `Visible` does not count on paper: a
@@ -456,16 +474,17 @@ pub fn draw_sheet_within<T: Target>(
     target: &mut T,
     limits: Limits,
 ) -> Result<Vec<Skipped>, ExportError> {
-    let (kept_limits, kept_paper, kept_print) = (renderer.limits(), renderer.paper(), renderer.print);
+    let (kept_limits, kept_paper, kept_rule) = (renderer.limits(), renderer.paper(), renderer.layer_rule);
     renderer.set_limits(limits);
     renderer.set_paper(None);
-    renderer.print = true;
-    let kept_only = std::mem::replace(&mut renderer.only, only_of(sheet));
+    renderer.layer_rule = LayerRule::Print;
+    let kept_choice = std::mem::replace(&mut renderer.choice, choice_of(sheet));
     let mark = target.mark();
     target.push_clip(&sheet.clip_in_page());
     let mut skipped = match renderer.print_color {
         PrintColor::Color => renderer.draw_onto(doc, sheet.page, target),
         PrintColor::Grayscale => renderer.draw_onto(doc, sheet.page, &mut Grayed::new(target)),
+        PrintColor::Black => renderer.draw_onto(doc, sheet.page, &mut Blacked::new(target)),
     };
     target.rewind(mark);
     let labels = if sheet.labels.is_some()
@@ -476,6 +495,7 @@ pub fn draw_sheet_within<T: Target>(
         let labels = match renderer.print_color {
             PrintColor::Color => renderer.paint_sheet_labels(doc, sheet, target),
             PrintColor::Grayscale => renderer.paint_sheet_labels(doc, sheet, &mut Grayed::new(target)),
+            PrintColor::Black => renderer.paint_sheet_labels(doc, sheet, &mut Blacked::new(target)),
         };
         target.rewind(mark);
         target.print_ink_bounds(sheet.clip_rect_in_page());
@@ -485,8 +505,8 @@ pub fn draw_sheet_within<T: Target>(
     };
     renderer.set_limits(kept_limits);
     renderer.set_paper(kept_paper);
-    renderer.print = kept_print;
-    renderer.only = kept_only;
+    renderer.layer_rule = kept_rule;
+    renderer.choice = kept_choice;
     if let Some(labels) = labels {
         for note in labels.into_list() {
             if let Some(prior) = skipped.iter_mut().find(|prior| prior.kind == note.kind) {
@@ -505,14 +525,9 @@ pub fn draw_sheet_within<T: Target>(
     Ok(skipped)
 }
 
-/// The shapes a sheet of a print of a selection draws, sorted and once each, for the walk to look up ([`Sheet::shapes`]).
-fn only_of(sheet: &Sheet) -> Option<Arc<[u32]>> {
-    sheet.shapes.as_ref().map(|ids| {
-        let mut sorted = ids.to_vec();
-        sorted.sort_unstable();
-        sorted.dedup();
-        Arc::from(sorted)
-    })
+/// The shapes a sheet draws: those of a print of a selection alone ([`Sheet::shapes`]), and else the whole page.
+fn choice_of(sheet: &Sheet) -> Choice {
+    sheet.shapes.as_ref().map_or(Choice::All, |ids| Choice::only(ids))
 }
 
 #[cfg(test)]

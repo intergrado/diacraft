@@ -9,7 +9,7 @@ fn v1_the_full_envelope_with_nothing_in_it_is_an_empty_page() {
     let given =
         json!({"type":"excalidraw","version":2,"source":"https://example.org","elements":[],"appState":{"viewBackgroundColor":"#ffffff"},"files":{}});
     let r = read(&serde_json::to_vec(&given).unwrap(), &Limits::default()).unwrap();
-    assert_eq!(r.doc, diacraft_doc::Document::new_blank());
+    assert_eq!(r.doc, blank_scene_drawing());
     assert!(r.report.notes.is_empty(), "{:?}", r.report.notes);
 }
 

@@ -8,20 +8,31 @@
 //! **The budget.** Every pass charges its steps before it runs ([`Unit::LabelSteps`]); see the module [`html`](super).
 
 mod builder;
+mod classify;
 mod el;
+mod elements;
+mod gap;
+mod ground;
 mod line_feeds;
-use super::{Label, Options, warn};
+mod line_height;
+mod list_look;
+mod paragraph;
+mod pasting;
+mod room;
+use super::{Label, Options, PastedLabel, warn};
 use crate::error::DrawioError;
 use crate::report::{Reading, Unit};
 use builder::Builder;
-use el::El;
+use pasting::Pasting;
 
 /// `text` cut at `max` bytes, back to a character, with the work of reading it charged and a label past the cap noted.
 fn bounded<'t>(text: &'t str, opts: &Options<'_>, reading: &mut Reading<'_>) -> Result<&'t str, DrawioError> {
     let max = reading.limits.max_label_bytes;
     let kept = if text.len() > max {
-        let case = if opts.cell.is_empty() { format!("{} bytes", text.len()) } else { format!("{}: {} bytes", opts.cell, text.len()) };
-        reading.note(warn::LABEL_TOO_LONG, &case);
+        if reading.first_cut(reading.text_of) {
+            let case = if opts.cell.is_empty() { format!("{} bytes", text.len()) } else { format!("{}: {} bytes", opts.cell, text.len()) };
+            reading.note(warn::LABEL_TOO_LONG, &case);
+        }
         let mut end = max;
         while end > 0 && !text.is_char_boundary(end) {
             end -= 1;
@@ -76,6 +87,20 @@ pub fn read_html(text: &str, opts: &Options<'_>, reading: &mut Reading<'_>) -> R
     let label = builder.into_label();
     note_math(&label, opts, reading)?;
     Ok(label)
+}
+
+/// Reads a document from outside a drawing for a paste: as [`read_html`] reads an HTML label, with the formats a label has no place for, the lists and tab
+/// stops, and no default space of a browser.
+///
+/// An error is a refusal of the read's work (`drawio_too_complex`).
+pub fn read_pasted_html(text: &str, opts: &Options<'_>, reading: &mut Reading<'_>) -> Result<PastedLabel, DrawioError> {
+    let text = bounded(text, opts, reading)?;
+    let mut builder = Builder::new(reading, opts);
+    builder.pasting = Some(Pasting::default());
+    builder.run(text)?;
+    builder.finish_label(text);
+    builder.flush()?;
+    Ok(builder.into_pasted())
 }
 
 /// Reads a plain label (the cell's style holds no `html=1`) as it stands (S-R26): its text, each line feed a line break, `<` and `&` and every other character themselves. The

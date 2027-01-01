@@ -154,12 +154,47 @@ fn the_formulas_of_a_menu_are_read_to_a_limit_in_all() {
     assert_eq!(items[39].why, Some(Reason::TooLong));
 }
 
+/// Rows `Parent` (disabled, untagged) and `Child` (a flyout child of it), the child tagged with `tag`.
+fn held_by_a_disabled_parent(tag: &str) -> diacraft_doc::Document {
+    let row = |name: &str, cell: &str| CellAddr::in_row("Actions", None, RowKey::name(name), cell);
+    let at_tag = |cell: &str| CellAddr::in_row("ActionTag", None, RowKey::name("Show"), cell);
+    let word = |text: &str| Cell::constant(diacraft_doc::Value::from_text(text)).with_unit("STR");
+    let fixed = |text: &str| Cell::constant(diacraft_doc::Value::from_text(text));
+    let shape = ShapeBuilder::new(1)
+        .cell("Width", "1")
+        .cell("Height", "1")
+        .set(row("Parent", "Menu"), word("Parent"))
+        .set(row("Parent", "Action"), Cell::with_formula("DOCMD(1058)", None))
+        .set(row("Parent", "SortKey"), fixed("1"))
+        .set(row("Parent", "Disabled"), fixed("1"))
+        .set(row("Child", "Menu"), word("Child"))
+        .set(row("Child", "Action"), Cell::with_formula("DOCMD(1058)", None))
+        .set(row("Child", "SortKey"), fixed("2"))
+        .set(row("Child", "FlyoutChild"), fixed("1"))
+        .set(row("Child", "TagName"), word(tag))
+        .set(at_tag("TagName"), word(tag))
+        .set(at_tag("X"), fixed("0"))
+        .set(at_tag("Y"), fixed("0"));
+    DocBuilder::new().page(1, PageBuilder::new().shape(shape)).build()
+}
+
+/// A row shown on a tag's menu does not stand under its disabled untagged parent, while a row with no tag still does.
+#[test]
+fn a_tagged_child_of_a_disabled_parent_is_live_on_the_tags_menu_and_untagged_it_is_held() {
+    let tagged = held_by_a_disabled_parent("T");
+    let child = item(&tagged, 1, 1, "Child").unwrap();
+    assert_eq!((child.effect, child.why), (Some(Effect::FlipHorizontal), None));
+    let untagged = held_by_a_disabled_parent("");
+    let child = item(&untagged, 1, 1, "Child").unwrap();
+    assert_eq!(child.why, Some(Reason::Disabled), "held by its parent");
+}
+
 #[test]
 fn the_ids_have_commands_only_where_one_is_ours() {
     assert_eq!(Effect::of_command_id(1312), Some(Effect::ShapeData));
     assert_eq!(Effect::of_command_id(1057), Some(Effect::FlipVertical));
     assert_eq!(Effect::of_command_id(1058), Some(Effect::FlipHorizontal));
-    for id in [0, 1, 1009, 1065, 2499, 64_999, u32::MAX] {
+    for id in [0, 1, 1029, 1497, 2499, 64_999, u32::MAX] {
         assert_eq!(Effect::of_command_id(id), None, "{id}");
     }
 }
@@ -178,8 +213,24 @@ fn sort_keys_have_a_total_order() {
             }
         }
     }
-    // Numbers by value, an empty key as 0, then text in any letter case.
-    let mut sorted = ["10", "b", "9", "", "A"].map(sort_key).to_vec();
-    sorted.sort_by(order);
-    assert_eq!(format!("{sorted:?}"), "[Number(0.0), Number(9.0), Number(10.0), Text(\"a\"), Text(\"b\")]");
+    // Text in any letter case, an empty key first, and 10 before 2.
+    assert_eq!(order(&sort_key(""), &sort_key("0")), std::cmp::Ordering::Less);
+    assert_eq!(order(&sort_key("10"), &sort_key("2")), std::cmp::Ordering::Less);
+    assert_eq!(order(&sort_key("A"), &sort_key("b")), std::cmp::Ordering::Less);
+    assert_eq!(order(&sort_key("A"), &sort_key("a")), std::cmp::Ordering::Equal);
+}
+
+/// Menu rows sort by their keys as text, ignoring letter case, an empty key first, and equal keys keep row order.
+#[test]
+fn menu_rows_sort_by_their_sort_keys_as_text() {
+    let doc = with_rows(&[
+        ("2", vec![("SortKey", "2")]),
+        ("10", vec![("SortKey", "10")]),
+        ("b", vec![("SortKey", "b")]),
+        ("A", vec![("SortKey", "A")]),
+        ("empty", Vec::new()),
+    ]);
+    assert_eq!(shown(&doc), "empty 10 2 A b");
+    let equal = with_rows(&[("first", vec![("SortKey", "K")]), ("second", vec![("SortKey", "k")])]);
+    assert_eq!(shown(&equal), "first second", "equal keys keep row order");
 }

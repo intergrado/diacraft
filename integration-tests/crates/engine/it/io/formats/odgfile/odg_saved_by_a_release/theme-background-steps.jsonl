@@ -1,0 +1,9 @@
+{"id":"file.new","params":{"template":"blank_drawing"}}
+{"id":"shape.drop","params":{"stencil":"flowchart","master":"Process","page":1,"x":5.5,"y":3}}
+{"id":"page.add","params":{"background":true}}
+{"id":"shape.drop","params":{"stencil":"flowchart","master":"Process","page":2,"x":2,"y":2}}
+{"id":"shape.draw","params":{"page":2,"tool":"rectangle","points":[[4,4],[6,5]]}}
+{"id":"page.background","params":{"background":2,"page":1}}
+{"id":"page.size","params":{"width":12,"height":10,"page":1}}
+{"id":"theme.apply","params":{"theme":"tidepool","page":2}}
+{"id":"file.save_as","params":{"path":"theme-background-saved-by-0.3.0.odg"}}

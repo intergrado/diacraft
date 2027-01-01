@@ -13,7 +13,7 @@ use std::mem::size_of;
 use std::sync::Arc;
 
 use diacraft_container::xml::{El, Node};
-use diacraft_doc::{CellExtra, CellName, Placed, Row, Section, Sheet};
+use diacraft_doc::{Cell, CellExtra, CellName, Placed, Row, Section, Sheet};
 
 use crate::model::cost::{MODEL_CELLS_INNER_BYTES, MODEL_CELLS_LEAF_BYTES, chunk, element_bytes, push_bytes, vec_bytes};
 use crate::model::vocab::el;
@@ -66,6 +66,9 @@ pub const SEEN_ENTRY_BYTES: u64 = 64;
 /// list.
 pub const ORDER_ENTRY_BYTES: u64 = 64;
 
+/// The entry a formula has in the table of the formulas a reader has met, as [`ORDER_ENTRY_BYTES`]. At most 4,096 are made.
+pub(crate) const FORMULA_ENTRY_BYTES: u64 = 64;
+
 /// A leaf of the map of cells as it is priced: **the law's figure for it** ([`MODEL_CELLS_LEAF_BYTES`], 1,344 bytes), so that its charge with the margin is that, and not glibc's chunk of
 /// it with the margin (1,314), which is under the figure the engine's count gives a leaf.
 pub const CELLS_LEAF_PRICE: u64 = priced_for(MODEL_CELLS_LEAF_BYTES);
@@ -96,6 +99,12 @@ pub const fn arc_str(len: usize) -> u64 {
 #[must_use]
 pub const fn heap(len: usize) -> u64 {
     block(len)
+}
+
+/// A formula of `len` bytes beside the nodes of its tree: the formula, its text, and the strings and names its tree holds, which are copies of parts of the text: no more than the text.
+#[must_use]
+pub(crate) const fn formula_text_bytes(len: usize) -> u64 {
+    FORMULA_BYTES.saturating_add(arc_str(len)).saturating_add(heap(len))
 }
 
 /// What a price `n` is charged: the price and an eighth of it ([`MODEL_MARGIN_EIGHTHS`]). What [`crate::SheetReader::take_bytes`] takes, so that a caller that took it
@@ -160,6 +169,22 @@ pub fn cells_map_bytes(n: usize) -> u64 {
 #[must_use]
 pub fn cell_node_bytes(have: usize) -> u64 {
     cells_map_bytes(have.saturating_add(1)).saturating_sub(cells_map_bytes(have))
+}
+
+/// What a [`crate::SheetReader`] charged for `row` as it read it, with the margin and **at the least**: the row and its name, and its cells with the room of their map and their values. For a caller that
+/// lets go of a row that it read. A formula is no part of it, since a reader that holds the formulas it has met ([`crate::SheetReader::with_known_formulas`]) charges one to the first that says it, and
+/// neither is what few rows hold: a type, a unit that was new, the text in an element and kept markup.
+#[must_use]
+pub fn row_at_least(row: &Row) -> u64 {
+    let is_a_leaf = row.cells.len() <= CELLS_LEAF_SLOTS;
+    let cell = |(name, cell): (&CellName, &Cell)| {
+        let value = cell.value.as_ref().filter(|_| cell.extra.is_none()).map(|value| value.text().len());
+        let text = value.map_or(0, arc_str);
+        if is_a_leaf { text.max(cell_floor(name.as_str().len().saturating_add(value.unwrap_or(0)))) } else { text }
+    };
+    let cells = row.cells.iter().map(cell).fold(cells_map_bytes(row.cells.len()), u64::saturating_add);
+    let name = row.name.as_deref().map_or(0, |name| arc_str(name.len()));
+    with_margin(ROW_BYTES.saturating_add(name).saturating_add(cells))
 }
 
 /// The bytes one more unknown attribute costs a list of `have` (the model's `RawAttrs`): the growth of the list, and the two names.

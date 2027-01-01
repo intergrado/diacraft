@@ -2,7 +2,8 @@
 //!
 //! **When a run is text**: its letters and glyphs are one for one in reading order and are the face's own, its colour is opaque, it is neither stretched, mirrored
 //! nor slanted, it has no made-up bold or slant, every glyph stands on one baseline and its em is at least a twip. GDI text in `GM_COMPATIBLE` mode can turn but
-//! not mirror, slant or stretch, so any other run answers `false` and the walk draws its outlines.
+//! not mirror, slant or stretch, so any other run answers `false` and the walk draws its outlines. A letter that is not one glyph of its own (a ligature, a letter
+//! built from its base and marks) parts its run ([`stretches`]): it is outlines, and the letters beside it are runs of their own.
 //! **Where the letters go**: each advance comes from the rounded places of the glyphs, not from rounded steps, so that a paster that draws another face keeps every
 //! letter where DiaCraft laid it; a control character splits the run, and each piece is its own record.
 //! **A run above 12 pt** is in units of a whole number d of twips between two `EMR_SETVIEWPORTEXTEX`, because the reference app's Ungroup reads no font
@@ -14,8 +15,11 @@ mod written;
 
 pub(crate) use written::Written;
 
+use std::ops::Range;
+
 use diacraft_color::Rgba;
-use diacraft_render::{GenericFamily, TextRun, generic_family};
+use diacraft_render::export::TextMode;
+use diacraft_render::{Drawn, GenericFamily, PlacedGlyph, TextCluster, TextRun, generic_family};
 use kurbo::{Affine, Point};
 
 use crate::limits::{MAX_TEXT_UNITS, MAX_TWIPS};
@@ -44,6 +48,16 @@ pub(crate) struct FontKey {
     italic: bool,
     pitch: u8,
     family: Vec<u16>,
+}
+
+/// Where a run that a GDI font can say stands on the page, in twips.
+struct Stand {
+    /// The block's frame to twips: a turn and an even scale.
+    to_twips: Affine,
+    /// Twips to an inch of the block's frame.
+    len: f64,
+    /// The em, rounded.
+    em: i32,
 }
 
 /// A glyph checked for text: its character, and its place along the baseline from the first glyph, in twips.
@@ -105,31 +119,61 @@ pub(crate) fn redraw(t: &mut EmfTarget, w: &Written, color: Rgba) {
     }
 }
 
+/// The stretches of `run` that are text. A letter that is not one glyph, that no face draws, that reads right to left or is of a joined script parts a run. A run no GDI
+/// font can say is one stretch, for [`write_run`] to decline, and so is one with a letter that the face draws by another glyph than its character's (the capital of
+/// a stored small letter): to part it there would leave pieces of its words.
+pub(crate) fn stretches(run: &TextRun<'_>, to_px: Affine) -> Vec<Range<usize>> {
+    if run.by_hand {
+        return Vec::new();
+    }
+    let (Some(stand), Some(first)) = (stand(run, to_px), run.glyphs.first()) else {
+        return run.whole();
+    };
+    let parts = |cluster: &TextCluster<'_>| !cluster.is_drawn() || !cluster.is_one_letter() || cluster.is_rtl() || cluster.is_joined();
+    let written = |cluster: &TextCluster<'_>| cluster.glyphs().iter().all(|g| letter(run, first, g, stand.len).is_some());
+    if letters(run, stand.len).is_some() || !run.clusters().all(|cluster| parts(&cluster) || written(&cluster)) {
+        return run.whole();
+    }
+    run.stretches(|cluster| !parts(cluster), |before, cluster| cluster.follows(before))
+}
+
+/// The letter `g` of `run` draws alone in the face's own glyph for it, placed from `first`; `None` for any other glyph, and for one off the baseline of `first`. The mark of
+/// a soft hyphen is the hyphen it draws: a reader may show nothing for U+00AD itself.
+fn letter(run: &TextRun<'_>, first: &PlacedGlyph, g: &PlacedGlyph, len: f64) -> Option<Letter> {
+    if g.chars.end.checked_sub(g.chars.start) != Some(1) {
+        return None;
+    }
+    let mut chars = run.source.slice(&g.chars)?.chars();
+    let (Some(stored), None) = (chars.next(), chars.next()) else {
+        return None;
+    };
+    let c = match g.drawn {
+        Drawn::Letter(mark) if stored == '\u{AD}' => mark,
+        _ => stored,
+    };
+    if !(g.x.is_finite() && g.y.is_finite() && g.advance.is_finite()) {
+        return None;
+    }
+    if !c.is_control() && (g.gid == 0 || run.face.glyph_for(c) != g.gid) {
+        return None;
+    }
+    if ((g.y - first.y) * len).abs() > 0.5 {
+        return None;
+    }
+    Some(Letter { c, origin: Point::new(g.x, g.y), along: (g.x - first.x) * len, advance: g.advance * len })
+}
+
 /// The run's letters, or `None` when it is not one glyph to a letter in reading order, in the face's own glyphs, on one baseline.
 fn letters(run: &TextRun<'_>, len: f64) -> Option<Vec<Letter>> {
     let first = run.glyphs.first()?;
     let mut out = Vec::with_capacity(run.glyphs.len());
     let mut previous_end = 0usize;
     for (i, g) in run.glyphs.iter().enumerate() {
-        if g.chars.end.checked_sub(g.chars.start) != Some(1) || (i > 0 && g.chars.start < previous_end) {
+        if i > 0 && g.chars.start < previous_end {
             return None;
         }
         previous_end = g.chars.end;
-        let text = run.source.slice(&g.chars)?;
-        let mut chars = text.chars();
-        let (Some(c), None) = (chars.next(), chars.next()) else {
-            return None;
-        };
-        if !(g.x.is_finite() && g.y.is_finite() && g.advance.is_finite()) {
-            return None;
-        }
-        if !c.is_control() && (g.gid == 0 || run.face.glyph_for(c) != g.gid) {
-            return None;
-        }
-        if ((g.y - first.y) * len).abs() > 0.5 {
-            return None;
-        }
-        out.push(Letter { c, origin: Point::new(g.x, g.y), along: (g.x - first.x) * len, advance: g.advance * len });
+        out.push(letter(run, first, g, len)?);
     }
     Some(out)
 }
@@ -187,36 +231,49 @@ fn pieces(letters: &[Letter], to_twips: Affine, unit: i32) -> Option<Vec<Piece>>
     Some(out)
 }
 
-/// Writes `run` as text and answers `true`, or answers `false` and writes nothing. `to_px` takes paper inches to twips.
-#[expect(clippy::cast_possible_truncation, reason = "atan2's angle in tenths of a degree is within ±1800 when finite")]
-pub(crate) fn write_run(t: &mut EmfTarget, run: &TextRun<'_>, to_px: Affine) -> bool {
-    let face = run.face;
-    let family: Vec<u16> = face.family().encode_utf16().collect();
-    if face.is_null()
-        || face.is_broken()
+/// Where `run` stands on the page, or `None` when no GDI font can say it. `to_px` takes paper inches to twips.
+fn stand(run: &TextRun<'_>, to_px: Affine) -> Option<Stand> {
+    let family = run.face.family();
+    if run.face.is_null()
+        || run.face.is_broken()
         || family.is_empty()
-        || family.len() > MAX_FAMILY_UNITS
-        || face.family().chars().any(char::is_control)
+        || family.encode_utf16().count() > MAX_FAMILY_UNITS
+        || family.chars().any(char::is_control)
         || run.color.a != 255
         || !run.x_scale.is_finite()
         || (run.x_scale - 1.0).abs() > 1.0e-6
         // A made-up bold or slant (the renderer hands it over with the run) is no GDI font's to say: its outlines draw it.
         || !(run.embolden == 0.0 && run.slant == 0.0)
     {
-        return false;
+        return None;
     }
     // The block's frame to twips: a turn and an even scale, with no mirror and no slant.
     let to_twips = to_px * run.to_paper;
     let [a, b, c, d, _, _] = to_twips.as_coeffs();
     let len = a.hypot(b);
     if !(len.is_finite() && len > 0.0) || (c - b).abs() > 1.0e-6 * len || (d + a).abs() > 1.0e-6 * len {
-        return false;
+        return None;
     }
     let em = run.size * len;
     if !(em.is_finite() && em >= 1.0) {
+        return None;
+    }
+    Some(Stand { to_twips, len, em: round_within(em, MAX_TWIPS)? })
+}
+
+/// Writes `run` as text and answers `true`, or answers `false` and writes nothing. `to_px` takes paper inches to twips.
+#[expect(clippy::cast_possible_truncation, reason = "atan2's angle in tenths of a degree is within ±1800 when finite")]
+pub(crate) fn write_run(t: &mut EmfTarget, run: &TextRun<'_>, to_px: Affine) -> bool {
+    t.flush();
+    if t.text != TextMode::AsText {
         return false;
     }
-    let Some(em) = round_within(em, MAX_TWIPS) else {
+    if !t.drawing() {
+        // Nothing can be seen (or the picture is refused), and nothing is left to draw.
+        return true;
+    }
+    let face = run.face;
+    let Some(Stand { to_twips, len, em }) = stand(run, to_px) else {
         return false;
     };
     let (unit, height) = text_units(em);
@@ -227,6 +284,7 @@ pub(crate) fn write_run(t: &mut EmfTarget, run: &TextRun<'_>, to_px: Affine) -> 
         return false;
     };
     // The baseline's angle in tenths of a degree, counterclockwise as seen, 0 to 3599.
+    let [a, b, ..] = to_twips.as_coeffs();
     let tenths = ((-b).atan2(a).to_degrees() * 10.0).round();
     let escapement = if tenths.is_finite() { (tenths as i32).rem_euclid(3600) } else { 0 };
     // Each piece's cell in device pixels, from what its record and font will hold and the face's own line.
@@ -235,6 +293,7 @@ pub(crate) fn write_run(t: &mut EmfTarget, run: &TextRun<'_>, to_px: Affine) -> 
         p.bounds = TextCell { at: p.at, length: p.length(), unit, height, escapement, ascent, descent }.bounds();
     }
     let weight = if face.weight() == 0 { 400 } else { i32::from(face.weight()) };
+    let family = face.family().encode_utf16().collect();
     let key = FontKey { height: -height, escapement, weight, italic: face.is_italic(), pitch: pitch_and_family(face.family()), family };
     let written = Written { key, pieces, unit, color: run.color };
     // In an EMF+ Dual file a run is GDI only, in a GetDC section, as the reference app writes its own text:

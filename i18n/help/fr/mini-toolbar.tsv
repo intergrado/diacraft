@@ -1,0 +1,66 @@
+# DiaCraft's Help in French: the topic `mini-toolbar`.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the French note of docs/translating.md
+# and by i18n/app/locales/fr/glossary.tsv. No other program's translation was read.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Format and arrange from the mini toolbar	Mettre en forme avec la mini barre d’outils
+summary	Right-click the drawing or the text you are typing, or select words with the mouse, to see the commands you use most.	Cliquez avec le bouton droit sur le dessin ou le texte en cours de saisie, ou sélectionnez des mots à la souris, pour voir les commandes courantes.
+keywords	mini toolbar, floating toolbar, show mini toolbar on selection, right click, context menu, drawing tools, format painter, change shape, quick styles, align text, bring to front, send to back, connector, font, font color, fill, line, selected words, double click, triple click	mini barre d’outils, barre d’outils flottante, afficher la mini barre d’outils à la sélection, clic droit, menu contextuel, outils de dessin, copier la mise en forme, changer de forme, styles rapides, aligner le texte, premier plan, arrière-plan, connecteur, police, couleur de police, remplissage, ligne, mots sélectionnés, double-clic, triple-clic
+para	The mini toolbar is a strip of the ribbon's own buttons. It opens above the menu when you right-click the drawing or the text you are typing, so the commands you use most are next to your pointer.	La mini barre d’outils est une bande qui reprend des boutons du ruban. Elle s’ouvre au-dessus du menu quand vous cliquez avec le bouton droit sur le dessin ou sur le texte en cours de saisie : les commandes les plus utilisées sont ainsi à côté du pointeur.
+heading	Open and close it	Ouvrir et fermer la barre
+item	Right-click a shape, a connector, a lane or a blank part of the page.	Cliquez avec le bouton droit sur une forme, un connecteur, un couloir ou un endroit vide de la page.
+item	Press a button of the strip. The menu closes and the strip stays, so you can press several.	Choisissez un bouton de la barre. Le menu se ferme et la barre reste : vous pouvez en utiliser plusieurs.
+item	Press [Esc](key:Escape), click outside, or choose a row of the menu to close both.	Appuyez sur [Échap](key:Escape), cliquez en dehors, ou choisissez une commande du menu pour fermer les deux.
+para	The strip also closes when you pick a tool in it or a shape in Change Shape. Format Painter, a style and a turn of the mouse wheel leave it open. It closes when the selection changes another way, or you zoom or change the page.	La barre se ferme aussi quand vous y prenez un outil, ou une forme dans Changer de forme. Copier la mise en forme, un style et un tour de molette la laissent ouverte. Elle se ferme quand la sélection change d’une autre façon, et quand vous changez de zoom ou de page.
+para	[Shift+F10](key:Shift+F10) opens the menu without the strip. Every button of the strip is also on the ribbon.	[Maj+F10](key:Shift+F10) ouvre le menu sans la barre. Tous les boutons de la barre se trouvent aussi dans le ruban.
+para	On a touch screen, hold a finger on a shape, or tap a selected one: see [Use a touch screen](topic:touch-screens#tap).	Sur un écran tactile, laissez le doigt sur une forme, ou touchez une forme sélectionnée : voir [Utiliser un écran tactile](topic:touch-screens#tap).
+heading	Select words with the mouse	Sélectionner des mots à la souris
+para	Drag over words in the text you are typing, double-click a word or triple-click. A moment after you let go, the text toolbar opens without a menu and covers none of the words. It stays while you move the pointer away.	Faites glisser sur des mots du texte en cours de saisie, double-cliquez sur un mot ou faites un triple-clic. Un instant après le relâchement, la barre d’outils du texte s’ouvre sans menu et ne couvre aucun des mots. Elle reste même si vous éloignez le pointeur.
+para	Typing, a click elsewhere or [Esc](key:Escape) closes it. Words you select with the keyboard, or with Shift and a click, do not open it. To turn this off, clear **Show Mini Toolbar on selection** in **File**, **Options**, **General**.	La saisie, un clic ailleurs ou [Échap](key:Escape) la ferme. Les mots que vous sélectionnez au clavier, ou avec Maj et un clic, ne l’ouvrent pas. Pour désactiver cela, décochez **Afficher la mini barre d’outils à la sélection** dans **Fichier**, **Options**, **Généralités**.
+heading	What the buttons do	Ce que font les boutons
+cell	Button	Bouton
+cell	What it does	Effet
+cell	[Drawing Tools](ctl:DrawingToolsMenu)	[Outils de dessin](ctl:DrawingToolsMenu)
+cell	Picks the tool you used last. The arrow lists [Draw Horizontal Text Box](ctl:TextBoxInsertHorizontal), [Vertical Text Box](ctl:TextBoxInsertVertical) and the drawing tools.	Active le dernier outil utilisé. La flèche présente [Tracer une zone de texte horizontale](ctl:TextBoxInsertHorizontal), [Zone de texte verticale](ctl:TextBoxInsertVertical) et les outils de dessin.
+cell	[Increase Font Size](ctl:FontSizeIncrease), [Decrease Font Size](ctl:FontSizeDecrease)	[Augmenter la taille de police](ctl:FontSizeIncrease), [Réduire la taille de police](ctl:FontSizeDecrease)
+cell	Make the text one size bigger or smaller.	Agrandissent ou réduisent le texte d’une taille.
+cell	[Bold](ctl:Bold), [Italic](ctl:Italic)	[Gras](ctl:Bold), [Italique](ctl:Italic)
+cell	Switch the text style.	Activent ou désactivent ce style de texte.
+cell	[Format Painter](ctl:FormatPainter)	[Copier la mise en forme](ctl:FormatPainter)
+cell	Copies the look of the shape to the next shape you click.	Copie l’apparence de la forme sur la prochaine forme où vous cliquez.
+cell	[Change Shape](ctl:ReplaceShape)	[Changer de forme](ctl:ReplaceShape)
+cell	Replaces the shapes with another master.	Remplace les formes par une autre forme mère.
+cell	Styles	Styles
+cell	Gives the shapes a Quick Style of the page's theme. Fill, Line, Font Color and Effects follow.	Donne aux formes un style rapide du thème de la page. Viennent ensuite Remplissage, Ligne, Couleur de police et Effets.
+cell	[Connector](ctl:ConnectorTool)	[Connecteur](ctl:ConnectorTool)
+cell	Turns on the Connector tool.	Active l’outil Connecteur.
+cell	Align Text	Aligner le texte
+cell	Puts the text in one of nine places of its shape.	Place le texte à l’un des neuf endroits de sa forme.
+cell	Align	Aligner
+cell	Auto Align, then the [Align](ctl:AlignGallery) choices of the ribbon.	Aligner automatiquement, puis les choix d’[Aligner](ctl:AlignGallery) du ruban.
+cell	Bring to Front, Send to Back	Mettre au premier plan, Mettre à l’arrière-plan
+cell	Change the drawing order. The arrow also lists one step forward or back.	Changent l’ordre de superposition. La flèche propose aussi d’avancer ou de reculer d’un rang.
+heading	The words of an open text	Mots d’un texte ouvert
+para	Right-click the text you are typing for its menu, with the text toolbar above. Selected words stay selected; a right-click elsewhere moves the caret.	Cliquez avec le bouton droit sur le texte en cours de saisie pour ouvrir son menu, avec la barre d’outils du texte au-dessus. Les mots sélectionnés restent sélectionnés ; un clic avec le bouton droit ailleurs déplace le curseur.
+para	The menu has [Cut](ctl:CanvasCut), [Copy](ctl:CanvasCopy), [Paste](ctl:CanvasPaste), [Font...](ctl:TextFont), [Paragraph...](ctl:TextParagraph), [Bullets](ctl:TextBullets) and [Insert Field...](ctl:TextInsertField). Text Ruler and Reconvert are gray: DiaCraft does not have them. In the web app, Paste is gray too: press [Ctrl+V](key:Ctrl+V) in the text. On a [misspelled word](topic:edit-text#spelling), the menu starts with suggestions, **Ignore All** and **Add to Dictionary**.	Le menu contient [Couper](ctl:CanvasCut), [Copier](ctl:CanvasCopy), [Coller](ctl:CanvasPaste), [Police...](ctl:TextFont), [Paragraphe...](ctl:TextParagraph), [Puces](ctl:TextBullets) et [Insérer un champ...](ctl:TextInsertField). Règle de texte et Reconvertir sont grisés : DiaCraft n’a pas ces fonctions. Dans l’application web, Coller est grisé aussi : appuyez sur [Ctrl+V](key:Ctrl+V) dans le texte. Sur un [mot mal écrit](topic:edit-text#spelling), le menu commence par des suggestions, **Tout ignorer** et **Ajouter au dictionnaire**.
+cell	What it changes	Ce qui change
+cell	[Font](ctl:Font), [Font Size](ctl:FontSize), [Increase Font Size](ctl:FontSizeIncrease), [Decrease Font Size](ctl:FontSizeDecrease)	[Police](ctl:Font), [Taille de police](ctl:FontSize), [Augmenter la taille de police](ctl:FontSizeIncrease), [Réduire la taille de police](ctl:FontSizeDecrease)
+cell	The words selected.	Les mots sélectionnés.
+cell	[Bold](ctl:Bold), [Italic](ctl:Italic), [Font Color](ctl:FontColorGallery)	[Gras](ctl:Bold), [Italique](ctl:Italic), [Couleur de police](ctl:FontColorGallery)
+cell	[Align Left](ctl:AlignLeft), [Center](ctl:AlignCenter), [Align Right](ctl:AlignRight)	[Aligner à gauche](ctl:AlignLeft), [Centrer](ctl:AlignCenter), [Aligner à droite](ctl:AlignRight)
+cell	The paragraphs of the words selected.	Les paragraphes des mots sélectionnés.
+cell	[Fill](ctl:FillColorGallery), [Line](ctl:LineColorGallery)	[Remplissage](ctl:FillColorGallery), [Ligne](ctl:LineColorGallery)
+cell	The shape whose text is open.	La forme dont le texte est ouvert.
+cell	The words you then drag over. See [Copy the look of words](topic:format-painter#words).	Les mots sur lesquels vous faites ensuite glisser. Voir [Copier l’apparence de mots](topic:format-painter#words).
+cell	Bring Forward, Send Backward	Avancer, Reculer
+cell	The order of that shape. They are gray while no other shape stands beside it.	Le rang de cette forme dans l’ordre de superposition. Les deux boutons sont grisés tant qu’aucune autre forme ne se trouve à côté d’elle.
+para	The left part of [Font Color](ctl:FontColorGallery), [Fill](ctl:FillColorGallery) and [Line](ctl:LineColorGallery) gives the color on its bar. That is red, black and blue at first, then the color you picked last from that button's arrow. The text strip keeps these colors apart from the Font Color button on the ribbon.	La partie gauche de [Couleur de police](ctl:FontColorGallery), [Remplissage](ctl:FillColorGallery) et [Ligne](ctl:LineColorGallery) applique la couleur de sa barre. C’est d’abord rouge, noir et bleu, puis la dernière couleur choisie dans le menu de la flèche de ce bouton. La barre du texte garde ces couleurs à part de celles du bouton Couleur de police du ruban.
+para	Over a new text box, not yet a shape, Bring Forward and Send Backward are gray, and Fill and Line refuse. [Esc](key:Escape) closes the menu or the strip and keeps the text open.	Au-dessus d’une nouvelle zone de texte, qui n’est pas encore une forme, Avancer et Reculer sont grisés, et Remplissage et Ligne refusent. [Échap](key:Escape) ferme le menu ou la barre et laisse le texte ouvert.
+heading	When a button is gray	Quand un bouton est grisé
+item	On a blank part of the page, or a shape of a locked layer, Change Shape, Format Painter, Bring to Front and Send to Back wait for a shape. The others, Fill and Line under Styles too, set the next shape.	Sur un endroit vide de la page, ou une forme d’un calque verrouillé, Changer de forme, Copier la mise en forme, Mettre au premier plan et Mettre à l’arrière-plan attendent une forme. Les autres, y compris Remplissage et Ligne sous Styles, règlent la prochaine forme.
+item	Bring to Front and Send to Back wait until another shape stands beside the selected ones on the page or in the group.	Mettre au premier plan et Mettre à l’arrière-plan attendent qu’une autre forme se trouve à côté des formes sélectionnées, sur la page ou dans le groupe.
+item	The rows of Align below Auto Align are gray until two shapes are selected.	Les commandes d’Aligner placées sous Aligner automatiquement sont grisées tant que deux formes ne sont pas sélectionnées.
+para	The tip of a gray button says why.	L’infobulle d’un bouton grisé dit pourquoi.
+heading	With the keyboard	Avec le clavier
+item	Press Tab in the menu to go to the strip. Tab and Shift+Tab move along it and out of it.	Appuyez sur Tab dans le menu pour aller à la barre. Tab et Maj+Tab la parcourent et en sortent.
+item	The arrow keys move between buttons. Down opens a menu.	Les touches fléchées passent d’un bouton à l’autre. Bas ouvre un menu.
+item	Press Enter or Space to press the button, and [Esc](key:Escape) to close the strip and the menu.	Appuyez sur Entrée ou sur Espace pour actionner le bouton, et sur [Échap](key:Escape) pour fermer la barre et le menu.

@@ -306,8 +306,8 @@ fn another_programs_markup_in_the_document_data_and_the_settings_is_kept_or_said
     every_mark_is_kept_or_said("settings.xml", (0, 1));
 }
 
-/// The attributes of a master page that holds shapes, which the writer makes anew for its background page: those of the standard and of another program come back, once each, and one whose prefix
-/// the master page declares itself, whose namespace the model does not hold, is said to be left out.
+/// The attributes of a master page that holds shapes, which the writer makes anew for its background page: those of the standard and of another program come back, once each, and so does one whose
+/// prefix the master page declares itself, with that declaration.
 #[test]
 fn a_master_page_with_shapes_keeps_the_attributes_no_field_reads() {
     let (parts, files) = base();
@@ -329,15 +329,16 @@ fn a_master_page_with_shapes_keeps_the_attributes_no_field_reads() {
             .map(|el| el.attrs.clone())
             .collect()
     };
-    let (said, styles) = with(&[("style:next-style-name", "Bare"), ("x:berth", "2"), ("x:crane", "3")]);
-    assert_eq!(said, said_before, "nothing is left out");
-    let found = masters(&styles);
-    let [master] = &found[..] else { panic!("one master page with shapes") };
-    for (name, value) in [("style:name", "Default"), ("style:next-style-name", "Bare"), ("x:berth", "2"), ("x:crane", "3")] {
-        let found: Vec<&str> = master.iter().filter(|(key, _)| key == name).map(|(_, value)| value.as_str()).collect();
-        assert_eq!(found, [value], "{name} of {master:?}");
+    let of_the_file = [("style:next-style-name", "Bare"), ("x:berth", "2"), ("x:crane", "3")];
+    let of_its_own_prefix = [("xmlns:y", "urn:example:own"), ("y:berth", "1")];
+    for attrs in [&of_the_file[..], &of_its_own_prefix] {
+        let (said, styles) = with(attrs);
+        assert_eq!(said, said_before, "nothing is left out of {attrs:?}");
+        let found = masters(&styles);
+        let [master] = &found[..] else { panic!("one master page with shapes") };
+        for (name, value) in [("style:name", "Default")].iter().chain(attrs) {
+            let found: Vec<&str> = master.iter().filter(|(key, _)| key == name).map(|(_, value)| value.as_str()).collect();
+            assert_eq!(found, [*value], "{name} of {master:?}");
+        }
     }
-    let (said, styles) = with(&[("xmlns:y", "urn:example:own"), ("y:berth", "1")]);
-    assert!(!masters(&styles).iter().flatten().any(|(name, _)| name.starts_with("y:")));
-    assert_ne!(said, said_before, "the attribute is said to be left out");
 }

@@ -12,7 +12,7 @@
 //! The frame is worked out again here, on the ends as they were carried, and not by the recalculation of the edit: the points need it now, and an end
 //! glued to a shape that is still on its way would be worked out in the wrong frame.
 
-use diacraft_calc::{Budget, CellAddress, EvalCtx, EvalOptions, Evaluator, OperandMode, Value as Worked};
+use diacraft_calc::{Budget, CellAddress, Changes, EvalCtx, EvalOptions, Evaluator, OperandMode, Value as Worked};
 use diacraft_doc::{
     CachedUnit, Cell, CellAddr, CellEdit, CellWrite, Document, FormulaSlot, Owner, SectionKey, Shape, ShapeRef, SheetRef, Value, WriteOrigin,
 };
@@ -20,7 +20,9 @@ use kurbo::Point;
 
 use super::{Affine, has_formula};
 use crate::draw::Problem;
+use crate::draw::arrange::{Kind, Write, apply};
 use crate::draw::carried::{OldSection, Path, SAME, carried_sections, label_pins, read_path, transfer};
+use crate::draw::connector_split::is_connector;
 use crate::draw::connectors::write_section;
 use crate::draw::label;
 use crate::draw::read::{Pose, Reader};
@@ -28,10 +30,11 @@ use crate::draw::route::P;
 use crate::stencil::number_text;
 
 /// The cells of a shape along the axes that a turn of its parent's frame can change: a recalculation works them out with what reads them.
-pub(super) const CHANGED: [&str; 11] = ["Width", "Height", "PinX", "PinY", "LocPinX", "LocPinY", "FlipX", "FlipY", "TxtPinX", "TxtPinY", "TxtAngle"];
+pub(super) const CHANGED: [&str; 12] =
+    ["Width", "Height", "PinX", "PinY", "LocPinX", "LocPinY", "Angle", "FlipX", "FlipY", "TxtPinX", "TxtPinY", "TxtAngle"];
 
 /// The cells of the frame that read the ends, and then those that read the size: worked out in this order.
-const FRAME: [&[&str]; 2] = [&["Width", "Height", "PinX", "PinY", "FlipX", "FlipY"], &["LocPinX", "LocPinY"]];
+const FRAME: [&[&str]; 2] = [&["Width", "Height", "PinX", "PinY", "Angle", "FlipX", "FlipY"], &["LocPinX", "LocPinY"]];
 
 /// The most `User` rows of a shape looked at for one that reads the ends.
 const MAX_USER_ROWS: usize = 64;
@@ -40,17 +43,31 @@ const MAX_USER_ROWS: usize = 64;
 const FRAME_STEPS: u64 = 2_000;
 
 /// A shape sized by its ends as it was before they were carried.
-pub(super) struct Along {
+pub(in crate::draw) struct Along {
     page: u32,
     at: ShapeRef,
     /// The pose the shape would have if it turned with the frame it leaves: where what it draws is to stay.
     drawn: Pose,
     size: P,
     path: Vec<OldSection>,
+    /// Whether the path is one that cannot be carried: it stays only where the frame does not turn or mirror.
+    unread: bool,
     /// The places held as two numbers: the connection points and the handles.
     points: Vec<([CellAddr; 2], P)>,
     /// The middle of the label and its `TxtAngle`, the angle only when it is a number.
     label: Option<(P, Option<f64>)>,
+}
+
+impl Along {
+    /// Whether the path is one that cannot be carried, which refuses every carry that turns or mirrors the shape's frame.
+    pub(super) fn is_unread(&self) -> bool {
+        self.unread
+    }
+}
+
+/// The refusal of a carry of the shape `id`, whose path would be drawn wrongly in its new frame.
+pub(super) fn not_carried(id: u32) -> Problem {
+    Problem::failed(format!("the path of shape {id} cannot be carried to its new frame, so nothing is changed"))
 }
 
 /// Whether the shape lies along the axes of its parent: its size, or a `User` cell, is the difference of its ends along one of them.
@@ -64,7 +81,18 @@ pub(super) fn lies_along(reader: &Reader<'_>, sheet: &SheetRef) -> bool {
     }
 }
 
-fn sized_by_ends(reader: &Reader<'_>, sheet: &SheetRef) -> bool {
+/// Whether a one-dimensional shape that is carried through a mirror keeps its flags and has its numbers mirrored: one that lies along the axes of its parent, a connector, and one
+/// whose frame does not follow its ends, such as a callout whose box stays level: its `Angle` is a formula that reads neither end.
+pub(super) fn keeps_its_flags(reader: &Reader<'_>, sheet: &SheetRef) -> bool {
+    let angle = reader.resolver().resolve(sheet, &CellAddr::direct("Angle")).and_then(|found| found.formula.cell);
+    let level = angle.is_some_and(
+        |cell| matches!(&cell.formula, FormulaSlot::Local(f) if !["BEGIN", "END"].iter().any(|end| f.source.to_ascii_uppercase().contains(end))),
+    );
+    level || lies_along(reader, sheet) || is_connector(reader, sheet)
+}
+
+/// Whether the width or the height of the shape is the difference of its ends along one axis.
+pub(in crate::draw) fn sized_by_ends(reader: &Reader<'_>, sheet: &SheetRef) -> bool {
     ["Width", "Height"].iter().any(|name| {
         let found = reader.resolver().resolve(sheet, &CellAddr::direct(name));
         found.and_then(|found| found.formula.cell).is_some_and(is_run_along_an_axis)
@@ -88,16 +116,22 @@ fn is_run_along_an_axis(cell: &Cell) -> bool {
 /// callout, whose leader follows its ends), and for one that is on no page. `budget` is how many rows of paths the call may still read; a path past it, or with a
 /// row of a kind that is not carried, is left as its rows are.
 pub(super) fn read(reader: &Reader<'_>, at: &ShapeRef, own: &Pose, by: &Affine, budget: &mut usize) -> Option<Along> {
-    let sheet = SheetRef::Shape(at.clone());
-    let Owner::Page(page) = at.owner else { return None };
-    if !sized_by_ends(reader, &sheet) {
+    if !sized_by_ends(reader, &SheetRef::Shape(at.clone())) {
         return None;
     }
+    read_drawn(reader, at, own, by, budget)
+}
+
+/// [`read`] for a one-dimensional shape whatever its size is made of: one whose frame is worked out again on its carried ends, and may come out turned.
+pub(in crate::draw) fn read_drawn(reader: &Reader<'_>, at: &ShapeRef, own: &Pose, by: &Affine, budget: &mut usize) -> Option<Along> {
+    let sheet = SheetRef::Shape(at.clone());
+    let Owner::Page(page) = at.owner else { return None };
     let shape = reader.doc().shape(at)?;
     let (pin, angle, flip_x, flip_y) = by.lift(own);
-    let path = match read_path(reader, at, budget) {
-        Path::Sections(sections) => sections.into_iter().filter(|section| section.in_numbers).collect(),
-        Path::Kept => Vec::new(),
+    // A path may be as long as all a call reads: its rows are read once and written once. A section that follows the size by formulas is left to them.
+    let (path, unread) = match read_path(reader, at, super::MAX_CARRIED_ROWS, true, budget) {
+        Path::Sections(sections) => (sections, false),
+        Path::Kept => (Vec::new(), true),
     };
     let label = shape.text.is_some().then(|| {
         let turned = (!has_formula(reader, &sheet, "TxtAngle")).then(|| reader.number(&sheet, "TxtAngle"));
@@ -109,6 +143,7 @@ pub(super) fn read(reader: &Reader<'_>, at: &ShapeRef, own: &Pose, by: &Affine, 
         drawn: Pose { pin, loc: own.loc, angle, flip_x, flip_y },
         size: (reader.number(&sheet, "Width"), reader.number(&sheet, "Height")),
         path,
+        unread,
         points: own_points(reader, &sheet, shape),
         label,
     })
@@ -153,13 +188,24 @@ pub(super) fn carry(doc: &mut Document, shapes: &[Along]) -> Result<(), Problem>
     Ok(())
 }
 
-fn carry_one(doc: &mut Document, shape: &Along) -> Result<(), Problem> {
+/// Carries what the shape holds as numbers to the frame it has now, so that it draws what it drew. → the cells and the sections written, for the recalculation.
+pub(in crate::draw) fn carry_one(doc: &mut Document, shape: &Along) -> Result<Changes, Problem> {
     let sheet = SheetRef::Shape(shape.at.clone());
+    let flag = flat_axis(&Reader::new(doc), &sheet, shape);
+    if let Some((name, value)) = flag {
+        apply(doc, vec![Write { sheet: sheet.clone(), name, kind: Kind::Flag, value }])?;
+    }
     let (sections, numbers) = {
         let reader = Reader::new(doc);
         let now = reader.pose(&sheet);
         let map = transfer(&shape.drawn, &now);
-        let sections = carried_sections(&shape.path, shape.size, map, reader.number(&sheet, "Width"), Some).unwrap_or_default();
+        // A path that is not carried stays only in a frame that lies as the old one did: anywhere else it would be drawn wrongly.
+        let refused = || not_carried(reader.doc().shape(&shape.at).map_or(0, |held| held.id));
+        if shape.unread && !leaves_in_place(map) {
+            return Err(refused());
+        }
+        let size = (reader.number(&sheet, "Width"), reader.number(&sheet, "Height"));
+        let sections = carried_sections(&shape.path, shape.size, map, size, Some).ok_or_else(refused)?;
         let mut numbers: Vec<(CellAddr, f64)> = Vec::new();
         for (cells, place) in &shape.points {
             let to = map * Point::new(place.0, place.1);
@@ -182,7 +228,9 @@ fn carry_one(doc: &mut Document, shape: &Along) -> Result<(), Problem> {
         }
         (sections, numbers)
     };
+    let mut changes = Changes::default();
     for section in sections {
+        changes.sections.push((sheet.clone(), SectionKey::new("Geometry", section.ix)));
         write_section(doc, shape.page, &shape.at.path, section.ix, section.rows, &section.inherited)?;
     }
     let writes: Vec<(SheetRef, CellWrite)> = numbers
@@ -193,10 +241,34 @@ fn carry_one(doc: &mut Document, shape: &Along) -> Result<(), Problem> {
             (sheet.clone(), CellWrite { addr, edit, origin: WriteOrigin::Drawing })
         })
         .collect();
+    // The names of the cells written, the flag of a flat box among them: they are worked out again with what reads them.
+    let flagged = flag.map(|(name, _)| (sheet.clone(), CellAddr::direct(name)));
+    changes.cells.extend(flagged.into_iter().chain(writes.iter().map(|(sheet, write)| (sheet.clone(), write.addr.clone()))));
     if !writes.is_empty() {
         doc.write_batch(writes)?;
     }
-    Ok(())
+    Ok(changes)
+}
+
+/// The flag that mirrors a box with no extent along the axis the carry mirrors, and the number it is to hold: a formula of the box's size says nothing there, so the points
+/// that are not numbers go over with the flag alone. A connector's points are numbers, and it keeps its flags.
+fn flat_axis(reader: &Reader<'_>, sheet: &SheetRef, shape: &Along) -> Option<(&'static str, f64)> {
+    let now = reader.pose(sheet);
+    let [a, b, c, d, _, _] = transfer(&shape.drawn, &now).as_coeffs();
+    let flat = |name| reader.number(sheet, name).abs() < SAME;
+    let (name, flipped) = if b.abs() < SAME && c.abs() < SAME && a < 0.0 && d > 0.0 && flat("Width") {
+        ("FlipX", now.flip_x)
+    } else if b.abs() < SAME && c.abs() < SAME && d < 0.0 && a > 0.0 && flat("Height") {
+        ("FlipY", now.flip_y)
+    } else {
+        return None;
+    };
+    (!is_connector(reader, sheet) && !has_formula(reader, sheet, name)).then_some((name, if flipped { 0.0 } else { 1.0 }))
+}
+
+/// Whether `map` moves no point of a shape's frame.
+fn leaves_in_place(map: kurbo::Affine) -> bool {
+    map.as_coeffs().iter().zip(kurbo::Affine::IDENTITY.as_coeffs()).all(|(a, b)| (a - b).abs() < SAME)
 }
 
 /// Gives those of `cells` that hold a formula the number it comes to on the values the document holds now, under the `Evaluation` origin, so the formula stays.

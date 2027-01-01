@@ -8,7 +8,7 @@ use std::process::{Command, Output};
 use xtask::release::licenses::packs::{self, EXCEPTIONS, PERMITTED, Pack};
 
 use crate::TempDir;
-use crate::ci::packaging::{PACK_MARKER, PACKS, elf, names, pack_word_list, package, programs, say, write_script};
+use crate::ci::packaging::{PACK_MARKER, PACKS, elf, installer, names, pack_word_list, package, programs, say, write_script};
 
 /// A stand-in for `curl`: the file of the address's last part, from `served/`, goes to `--output`.
 const FAKE_CURL: &str = r#"#!/bin/sh
@@ -87,7 +87,7 @@ impl Fetch {
 
     fn run(&self, mode: &str, out: &str) -> Output {
         Command::new("bash")
-            .env("PATH", format!("{}:/usr/bin:/bin", self.dir.path().join("tools").display()))
+            .env("PATH", crate::script_path_with(&self.dir.path().join("tools")))
             .env("DIACRAFT_LANGUAGE_PACKS_TABLE", self.dir.path().join("table.txt"))
             .env_remove("DIACRAFT_LANGUAGE_PACKS_CACHE")
             .arg(xtask::root().join("packaging/language-packs.sh"))
@@ -191,7 +191,7 @@ fn the_notices_of_the_desktop_list_the_packs_before_their_end() {
         assert!(text.contains(&format!("  {}: {}", pack.locale, pack.licence)), "{}", pack.locale);
     }
     assert!(!read("THIRD-PARTY-LICENSES-WEB.txt").contains(section), "the web build carries no pack");
-    let end = format!("{}\nEnd of the third-party licences.\n", "=".repeat(80));
+    let end = format!("{}\nEnd of the third-party licenses.\n", "=".repeat(80));
     let made = packs::with_packs(&format!("top\n{end}"), 6, &table).unwrap();
     assert!(made.starts_with("top\n") && made.ends_with(&end) && made.contains("6. The spelling dictionaries"), "{made}");
     let after_words = packs::with_packs(&format!("top\n6. The English word lists\n{end}"), 7, &table).unwrap();
@@ -306,7 +306,7 @@ fn a_download_carries_the_packs_beside_the_programs_and_is_refused_without_them(
     let files = listing(&dir.path().join("out").join(format!("{base}.tar.gz")));
     for (locale, licence) in PACKS {
         for file in ["pack.toml", "spelling.aff", "spelling.dic", &format!("LICENCES/{licence}.txt")] {
-            let path = format!("{base}/language-packs/{locale}/{file}");
+            let path = format!("{base}/share/diacraft/language-packs/{locale}/{file}");
             assert!(files.contains(&path), "{path} is not in {files:?}");
         }
     }
@@ -338,9 +338,9 @@ fn the_install_script_takes_the_packs_and_uninstall_removes_only_its_own() {
     std::fs::write(packs.join("old/pack.toml"), format!("{PACK_MARKER}\n")).unwrap();
     std::fs::create_dir_all(packs.join("mine")).unwrap();
     std::fs::write(packs.join("mine/notes.txt"), "keep").unwrap();
-    let script = out.join(base).join("install.sh");
+    let download = out.join(base);
     let run = |args: &[&str]| {
-        let result = Command::new(&script).args(args).env("PREFIX", &prefix).env("XDG_DATA_HOME", prefix.join("share")).output().unwrap();
+        let result = installer(&download, &prefix).args(args).output().unwrap();
         assert!(result.status.success(), "{}", say(&result));
     };
     run(&[]);
@@ -369,8 +369,8 @@ fn every_desktop_package_and_its_check_take_the_packs() {
     assert!(release.contains("bash packaging/language-packs.sh fetch language-packs"), "one job fetches them");
     assert_eq!(
         release.matches("name: diacraft-language-packs-${{ needs.plan.outputs.name }}").count(),
-        5,
-        "one upload and a download for each build"
+        4,
+        "one upload and a download for each build job"
     );
     assert_eq!(release.matches("needs: [plan, draft, stencils, packs]").count(), 3, "linux, windows and macOS wait for them");
     // The six MCP bundles and the web version carry none.

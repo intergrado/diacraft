@@ -133,7 +133,16 @@ fn a_shape_is_an_outline_and_a_size() {
     assert_eq!((all.node("p1").line.dash, all.node("p1").fill), (None, None));
     assert_eq!((all.node("p2").line.dash, all.node("p2").fill), (None, Some(rgb("#d3d3d3"))));
     assert!(all.node("mr").rounded);
-    assert_eq!(all.cases(SHAPE_APPROXIMATED), ["hexagon", "doublecircle"]);
+    assert_eq!(all.cases(SHAPE_APPROXIMATED), ["hexagon"]);
+    assert_eq!(["dc", "e1", "b1"].map(|name| all.node(name).doubled), [true, false, false]);
+}
+
+/// An ellipse and a box have a second outline, and of three they draw two.
+#[test]
+fn a_second_outline_is_of_an_ellipse_or_a_box() {
+    let all = drawn("graph { node [peripheries=2] e b [shape=box] t [peripheries=3] o [peripheries=1] d [shape=diamond] p [shape=plaintext] }");
+    assert_eq!(["e", "b", "t", "o", "d", "p"].map(|name| all.node(name).doubled), [true, true, true, false, false, false]);
+    assert_eq!(all.cases(SHAPE_APPROXIMATED), ["ellipse", "diamond", "plaintext"]);
 }
 
 #[test]

@@ -8,33 +8,34 @@ use diacraft_engine::formatting::{Rgb, Rotation3dFormat, format_rotation_3d, loo
 use diacraft_engine::{EngineError, Session};
 use serde_json::{Value, json};
 
+use crate::draw::alt_text::alt_text_files::reopened;
 use crate::draw::protect::protect::{lock, locked};
 use crate::draw::shapes::edit::{doc, drop_shape, id_of};
 use crate::formatting::shape_cells::format::{fv, local, number};
 use crate::support::odg_build::Dir;
 use crate::{bad_params_msg, blank_session, check_session, run, snapshot};
 
-fn rectangle() -> (Session, u32) {
+pub(crate) fn rectangle() -> (Session, u32) {
     let mut s = blank_session();
     let id = drop_shape(&mut s, "rectangle", 3.0, 4.0);
     (s, id)
 }
 
-fn near(a: f64, b: f64) -> bool {
+pub(crate) fn near(a: f64, b: f64) -> bool {
     (a - b).abs() < 1.0e-6
 }
 
 /// The number the shape holds itself in `cell`, if it holds the cell.
-fn held(s: &Session, id: u32, cell: &str) -> Option<f64> {
+pub(crate) fn held(s: &Session, id: u32, cell: &str) -> Option<f64> {
     local(doc(s), id, cell).map(|c| number(&c))
 }
 
-fn undo_steps(s: &Session) -> usize {
+pub(crate) fn undo_steps(s: &Session) -> usize {
     snapshot(s).undo_steps
 }
 
 /// What `shape.formatting` says of shape `id`.
-fn look(s: &mut Session, id: u32) -> Value {
+pub(crate) fn look(s: &mut Session, id: u32) -> Value {
     run(s, "shape.formatting", json!({"ids": [id]}))["shapes"][0].clone()
 }
 
@@ -46,7 +47,7 @@ fn refused(s: &mut Session, command: &str, params: Value) -> String {
     msg
 }
 
-fn put(s: &mut Session, id: u32, cell: &str, text: &str) {
+pub(crate) fn put(s: &mut Session, id: u32, cell: &str, text: &str) {
     s.edit("test: a cell", |d: &mut Document| {
         let sheet = SheetRef::Shape(d.find_shape(Owner::Page(1), id).unwrap());
         d.write_cell(&sheet, &CellAddr::direct(cell), CellEdit::Value(CellValue::from_text(text)), WriteOrigin::Drawing)
@@ -124,18 +125,38 @@ fn a_bevel_writes_each_field_to_its_own_cell_in_its_unit() {
         ("BevelContourSize", 2.0 / 72.0),
         ("BevelMaterialType", 2.0),
         ("BevelLightingType", 1.0),
-        // Degrees in the cell, not radians.
-        ("BevelLightingAngle", 45.0),
+        ("BevelLightingAngle", 45_f64.to_radians()),
     ] {
         assert!(near(held(&s, id, cell).unwrap(), want), "{cell}: {:?}", held(&s, id, cell));
     }
+    let angle = local(doc(&s), id, "BevelLightingAngle").unwrap();
+    assert_eq!(angle.unit.as_deref(), Some("DEG"));
     assert_eq!(fv(&local(doc(&s), id, "BevelDepthColor").unwrap()), (Some("RGB(128,128,128)".to_owned()), "#808080".to_owned()));
     assert_eq!(fv(&local(doc(&s), id, "BevelContourColor").unwrap()), (Some("RGB(255,0,0)".to_owned()), "#ff0000".to_owned()));
     assert_eq!(check_session(&s), Ok(()));
 }
 
 #[test]
-fn a_lighting_angle_written_over_a_cell_that_shows_degrees_drops_the_unit_that_would_read_it_as_radians() {
+fn a_bevel_lighting_angle_is_written_in_radians_with_the_degree_unit_and_saved_so() {
+    let (mut s, id) = rectangle();
+    run(&mut s, "shape.bevel", json!({"ids": [id], "top": "round", "lighting_angle": 30}));
+    let cell = local(doc(&s), id, "BevelLightingAngle").unwrap();
+    assert!(near(number(&cell), 30_f64.to_radians()), "{cell:?}");
+    assert_eq!(cell.unit.as_deref(), Some("DEG"));
+    assert_eq!(look(&mut s, id)["bevel"]["lighting_angle"], json!(30.0));
+    let dir = Dir::new();
+    let path = dir.path("lighting.vsdx");
+    run(&mut s, "file.save_as", json!({"path": path}));
+    let mut back = reopened(&path);
+    let back_id = back.document().unwrap().pages.iter().find(|p| !p.background).unwrap().shapes.iter().next().unwrap().id;
+    let cell = local(doc(&back), back_id, "BevelLightingAngle").unwrap();
+    assert!(near(number(&cell), 30_f64.to_radians()), "{cell:?}");
+    assert_eq!(cell.unit.as_deref(), Some("DEG"));
+    assert_eq!(look(&mut back, back_id)["bevel"]["lighting_angle"], json!(30.0));
+}
+
+#[test]
+fn a_lighting_angle_written_over_a_cell_with_the_degree_unit_keeps_the_unit_and_radians() {
     let (mut s, id) = rectangle();
     s.edit("test: a cell with a unit", |d: &mut Document| {
         let sheet = SheetRef::Shape(d.find_shape(Owner::Page(1), id).unwrap());
@@ -147,7 +168,57 @@ fn a_lighting_angle_written_over_a_cell_that_shows_degrees_drops_the_unit_that_w
     .unwrap();
     run(&mut s, "shape.bevel", json!({"ids": [id], "lighting_angle": 90}));
     let cell = local(doc(&s), id, "BevelLightingAngle").unwrap();
-    assert_eq!((number(&cell), cell.unit.as_deref()), (90.0, None));
+    assert!(near(number(&cell), 90_f64.to_radians()), "{cell:?}");
+    assert_eq!(cell.unit.as_deref(), Some("DEG"));
+}
+
+#[test]
+fn a_lighting_angle_changed_on_an_old_cell_takes_the_degree_unit_and_one_undo_puts_it_back() {
+    let (mut s, id) = rectangle();
+    put(&mut s, id, "BevelLightingAngle", "30");
+    let before = snapshot(&s);
+    let old = local(doc(&s), id, "BevelLightingAngle").unwrap();
+    assert_eq!((number(&old), old.unit.as_deref()), (30.0, None));
+    run(&mut s, "shape.bevel", json!({"ids": [id], "lighting_angle": 45}));
+    let cell = local(doc(&s), id, "BevelLightingAngle").unwrap();
+    assert!(near(number(&cell), 45_f64.to_radians()), "{cell:?}");
+    assert_eq!(cell.unit.as_deref(), Some("DEG"));
+    assert_eq!(undo_steps(&s), before.undo_steps + 1);
+    run(&mut s, "edit.undo", json!({}));
+    assert_eq!(snapshot(&s).document, before.document);
+    let back = local(doc(&s), id, "BevelLightingAngle").unwrap();
+    assert_eq!((number(&back), back.unit.as_deref()), (30.0, None));
+}
+
+#[test]
+fn shape_formatting_reads_a_lighting_angle_by_its_unit_and_old_degrees_for_whole_numbers() {
+    let (mut s, id) = rectangle();
+    run(&mut s, "shape.bevel", json!({"ids": [id], "top": "round"}));
+    for (value, unit, want) in [
+        ("0.5236", Some("DEG"), 30.0),
+        ("0.5236", None, 30.0),
+        ("30", None, 30.0),
+        ("6", None, 6.0),
+        ("5", None, 5.0),
+        ("5.5", None, 315.13),
+        ("6", Some("DEG"), 343.77),
+        ("400", None, 40.0),
+    ] {
+        s.edit("test: a lighting angle", |d: &mut Document| {
+            let sheet = SheetRef::Shape(d.find_shape(Owner::Page(1), id).unwrap());
+            let cell = Cell::constant(CellValue::from_text(value));
+            let cell = match unit {
+                Some(unit) => cell.with_unit(unit),
+                None => cell,
+            };
+            d.write_cell(&sheet, &CellAddr::direct("BevelLightingAngle"), CellEdit::Cell(cell), WriteOrigin::Drawing)
+                .map(|_| ())
+                .map_err(|e| EngineError::Internal { cmd: "test".into(), msg: e.to_string() })
+        })
+        .unwrap();
+        let got = look(&mut s, id)["bevel"]["lighting_angle"].as_f64().unwrap_or_else(|| panic!("{value} {unit:?}: no angle"));
+        assert!((got - want).abs() < 0.01, "{value} {unit:?}: {got} is not {want}");
+    }
 }
 
 #[test]
@@ -159,8 +230,8 @@ fn a_rotation_writes_radians_for_its_angles_and_inches_for_the_distance_from_the
     assert!(near(held(&s, id, "RotationZAngle").unwrap(), std::f64::consts::FRAC_PI_2));
     assert_eq!(held(&s, id, "KeepTextFlat"), Some(1.0));
     assert!(near(held(&s, id, "DistanceFromGround").unwrap(), 0.5), "36 pt is 0.5 in");
-    // A field of an effect that is off writes its cell and nothing else.
-    assert_eq!(held(&s, id, "RotationType"), None);
+    // An angle other than 0 gives a flat shape the parallel view.
+    assert_eq!(held(&s, id, "RotationType"), Some(1.0));
     run(&mut s, "shape.rotation_3d", json!({"ids": [id], "keep_text_flat": false}));
     assert_eq!(held(&s, id, "KeepTextFlat"), Some(0.0));
 }
@@ -200,7 +271,7 @@ fn a_value_outside_its_cells_documented_range_is_clamped_to_it() {
         ("shape.bevel", "bottom_height", json!(1585), "BevelBottomHeight", 1584.0 / 72.0),
         ("shape.bevel", "depth_size", json!(9999), "BevelDepthSize", 1584.0 / 72.0),
         ("shape.bevel", "contour_size", json!(9999), "BevelContourSize", 1584.0 / 72.0),
-        ("shape.bevel", "lighting_angle", json!(720), "BevelLightingAngle", 359.9),
+        ("shape.bevel", "lighting_angle", json!(720), "BevelLightingAngle", 359.9_f64.to_radians()),
         ("shape.rotation_3d", "x", json!(400), "RotationXAngle", 359.9_f64.to_radians()),
         ("shape.rotation_3d", "y", json!(-30), "RotationYAngle", 0.0),
         ("shape.rotation_3d", "z", json!(360), "RotationZAngle", 359.9_f64.to_radians()),
@@ -229,7 +300,7 @@ fn a_field_that_is_not_what_it_takes_is_refused_in_words() {
     let (mut s, id) = rectangle();
     for (command, params, words) in [
         ("shape.glow", json!({"size": "big"}), "`size` must be a number"),
-        ("shape.glow", json!({"colour": "red"}), "`colour` must be a colour"),
+        ("shape.glow", json!({"colour": "red"}), "`colour` must be a color"),
         ("shape.reflection", json!({"blur": true}), "`blur` must be a number"),
         ("shape.soft_edges", json!({"size": [5]}), "`size` must be a number"),
         ("shape.bevel", json!({"depth_colour": 5}), "depth_colour"),
@@ -724,10 +795,10 @@ fn formatting_shows_each_effect_only_while_it_is_active() {
         assert!(before.as_object().unwrap().contains_key(key), "{key} is a key of the look");
         assert!(before[key].is_null(), "{key}: nothing yet");
     }
-    // A field alone on an effect that is off shows nothing.
+    // A field alone on an effect that is off shows nothing. A rotation's angle turns a flat shape, so it is given with the type 0, which holds.
     run(&mut s, "shape.glow", json!({"ids": [id], "colour": "#ff0000"}));
     run(&mut s, "shape.bevel", json!({"ids": [id], "top_width": 6}));
-    run(&mut s, "shape.rotation_3d", json!({"ids": [id], "x": 30}));
+    run(&mut s, "shape.rotation_3d", json!({"ids": [id], "preset": "none", "x": 30}));
     let off = look(&mut s, id);
     assert!(off["glow"].is_null() && off["bevel"].is_null() && off["rotation_3d"].is_null(), "{off}");
 
@@ -804,7 +875,9 @@ fn the_bevel_and_rotation_fields_read_the_cells_of_an_effect_that_is_off() {
         json!({"ids": [id], "top_width": 6, "bottom_height": 3, "depth_colour": "#102030", "depth_size": 12, "contour_size": 2,
                "material": "plastic", "lighting": "sunrise", "lighting_angle": 45}),
     );
-    run(&mut s, "shape.rotation_3d", json!({"ids": [id], "x": 30, "y": 20, "z": 10, "keep_text_flat": true, "distance_from_ground": -4}));
+    // The type 0 given holds over the angles, so the rotation is off while its cells are filled.
+    let turn = json!({"ids": [id], "preset": "none", "x": 30, "y": 20, "z": 10, "keep_text_flat": true, "distance_from_ground": -4});
+    run(&mut s, "shape.rotation_3d", turn);
     let shown = look(&mut s, id);
     assert!(shown["bevel"].is_null() && shown["rotation_3d"].is_null(), "no type, so neither effect shows: {shown}");
 

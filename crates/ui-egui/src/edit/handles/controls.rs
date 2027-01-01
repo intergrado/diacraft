@@ -9,6 +9,8 @@
 //! shape**, held to the axes its row lets it move ([`constrained`]), never snapped, and **the release sends one `shape.move_control`**,
 //! whose write the engine makes, or a master's own construction (`MasterSpec::control_drag_writes`).
 
+use diacraft_engine::doc::RowKey;
+use diacraft_engine::draw::attached::attached_to;
 use diacraft_engine::draw::controls::{ControlHandle, Controls, constrained, controls_of};
 use egui::{CursorIcon, Painter, Pos2, Rect, Stroke, vec2};
 use serde_json::{Value, json};
@@ -19,6 +21,7 @@ use crate::edit::geom::{self, P};
 use crate::edit::overlay::diamond::paint_diamond;
 use crate::edit::scene::{Item, Kind};
 use crate::edit::{Cx, HANDLE_REACH, Tool, inch};
+use crate::help::tips::TipThing;
 use crate::window::theme::Tokens;
 
 /// The most handles of one shape drawn and offered: a shape of a file may have thousands of rows, and a person takes hold of one of the first few.
@@ -63,8 +66,18 @@ impl DiacraftApp {
         let key = (self.ui.generation, self.session.revision(), cx.page, id);
         if self.ui.edit.controls.as_ref().is_none_or(|h| h.key != key) {
             // A shape with no rows, or one the engine cannot read (too many rows), has no handles: nothing to take hold of, and nothing said.
-            let controls =
-                self.session.document().and_then(|doc| controls_of(doc, cx.page, id).ok()).filter(|c| c.shown && c.handles.iter().any(|h| h.visible));
+            let controls = self
+                .session
+                .document()
+                .and_then(|doc| {
+                    let mut controls = controls_of(doc, cx.page, id).ok()?;
+                    // The text handle of an event that is glued by it holds the glue, and a drag would break it.
+                    if attached_to(doc, cx.page, id).is_some_and(|at| !at.is_by_pin) {
+                        controls.handles.iter_mut().filter(|h| is_text_handle(&h.row)).for_each(|h| h.visible = false);
+                    }
+                    Some(controls)
+                })
+                .filter(|c| c.shown && c.handles.iter().any(|h| h.visible));
             self.ui.edit.controls = Some(Handles { key, controls });
         }
         let hits: Vec<(usize, Rect)> = match &self.ui.edit.controls {
@@ -108,7 +121,7 @@ impl DiacraftApp {
     }
 
     /// The tip of the control handle under the pointer, when its row has one and no drag is on: what hovering it shows.
-    pub(in crate::edit) fn control_tip(&self, cx: &Cx, p: P) -> Option<String> {
+    pub(in crate::edit) fn control_tip(&self, cx: &Cx, p: P) -> Option<(TipThing, String)> {
         if self.ui.edit.gesture.is_some() {
             return None;
         }
@@ -116,7 +129,7 @@ impl DiacraftApp {
         let index = self.control_press_at(cx, item, p)?;
         let handle = self.ui.edit.controls.as_ref()?.get(index)?;
         let tip = handle.tip.trim();
-        (!tip.is_empty()).then(|| tip.to_owned())
+        (!tip.is_empty()).then(|| (TipThing::Handle { page: cx.page, id: item.id, index }, tip.to_owned()))
     }
 
     /// The drag of a control handle's landing: where the handle comes to on the page, held to the axes its row lets it move. Never snapped.
@@ -190,6 +203,11 @@ impl DiacraftApp {
 pub(in crate::edit) fn paint_control_diamond(painter: &Painter, t: &Tokens, at: Pos2, editable: bool) {
     let (face, ink) = if editable { (t.control_handle, t.edit_line) } else { (t.handle_fill, t.select_box) };
     paint_diamond(painter, t, at, face, ink);
+}
+
+/// Whether `row` is the text handle of an event, `Controls.Row_1`.
+fn is_text_handle(row: &RowKey) -> bool {
+    matches!(row, RowKey::Name(name) if name.eq_ignore_ascii_case("Row_1"))
 }
 
 #[cfg(any(test, feature = "test-support"))]

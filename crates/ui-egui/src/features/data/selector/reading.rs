@@ -7,6 +7,8 @@ use diacraft_engine::{FilesRead, Result};
 use egui::{Label, RichText, Ui};
 use serde_json::{Map, Value, json};
 
+use diacraft_i18n::tl;
+
 use super::boxed::Boxed;
 use super::page::Page;
 use super::{ALL_ROWS, GRID_COLUMNS, GRID_ROWS, Picks, RangeBox, Selector, cut, range_text, said_of_import};
@@ -78,7 +80,7 @@ impl Selector {
             // `data.preview` always reads its file.
             Ok(None) => false,
             Err(error) => {
-                self.message = Some(data_file::words(&error));
+                self.message = Some(crate::commands::refusal::refusal_words(&error));
                 false
             }
         }
@@ -108,8 +110,9 @@ impl Selector {
             }
             Err(words) => {
                 self.message = Some(words);
-                // The key page is of the person's own choices: it opens without a suggestion.
+                // The key page is of the person's own choices: it opens without a suggestion, not with one of the columns before.
                 if matches!(then, Then::Key) {
+                    self.suggested.clear();
                     self.page = Page::Key;
                 }
                 false
@@ -208,7 +211,7 @@ impl Selector {
         let text = range.text.trim().to_owned();
         self.boxed = Some(Boxed::Range(range));
         if text.is_empty() {
-            self.message = Some("Drag over the cells, or type a range such as A1:D20.".to_owned());
+            self.message = Some(tl!("Drag over the cells, or type a range such as A1:D20.").to_owned());
             return;
         }
         let mut params = self.file_params();
@@ -224,7 +227,7 @@ impl Selector {
         }
         let read = self.import_params().and_then(|params| match app.read_for_command("data.import", &params) {
             Ok(read) => Ok((params, read)),
-            Err(error) => Err(data_file::words(&error)),
+            Err(error) => Err(crate::commands::refusal::refusal_words(&error)),
         });
         self.stop_reading();
         match read {
@@ -250,7 +253,7 @@ impl Selector {
                 true
             }
             Err(error) => {
-                self.message = Some(data_file::words(&error));
+                self.message = Some(crate::commands::refusal::refusal_words(&error));
                 false
             }
         }

@@ -78,6 +78,7 @@ fn words(doc: &Document) -> Vec<String> {
             TextPart::Tp(ix) => format!("tp{ix}"),
             TextPart::Fld { ix, text } => format!("fld{ix}={text}"),
             TextPart::Raw(_) | TextPart::OdfRaw(_) | TextPart::NativeRaw(_) => "raw".to_owned(),
+            TextPart::Hidden(_) => "hidden".to_owned(),
         })
         .collect()
 }
@@ -281,7 +282,8 @@ fn the_whole_text_form_is_still_there_for_programs_and_a_range_is_one_undo_step(
     assert_eq!(text_view(s.document().unwrap(), 1, 1).unwrap().chars, "abcd");
     run(&mut s, "shape.set_text", json!({"id": 1, "text": "plain"}));
     run(&mut s, "file.save", json!({}));
-    assert!(file.page_xml().contains("<Text>plain</Text>"), "{}", file.page_xml());
+    // The whole text is one run on the first row of letters, which is bold: the file has the mark of that row before it, and no other mark and no field.
+    assert!(file.page_xml().contains(r#"<Text><cp IX="0"/>plain</Text>"#), "{}", file.page_xml());
 }
 
 // ---- what reads the text ---------------------------------------------------------------------------------------------------------------

@@ -142,7 +142,7 @@ fn v21_an_svg_goes_in_as_one_picture_shape_with_its_bytes_and_a_stand_in() {
 }
 
 #[test]
-fn v22_the_size_is_the_svgs_on_paper_fitted_within_the_page() {
+fn v22_the_size_is_the_svgs_on_paper_however_large() {
     let dir = Dir::new();
     let mut s = landscape_session();
     let one = |root: &str, body: &str| format!("<svg xmlns=\"{NS}\" {root}>{body}</svg>");
@@ -152,7 +152,7 @@ fn v22_the_size_is_the_svgs_on_paper_fitted_within_the_page() {
         (made["width"].as_f64().unwrap(), made["height"].as_f64().unwrap(), made["drawn"].as_bool().unwrap())
     };
     let cases = [
-        ("big.svg", one(r#"width="3000" height="2000""#, rect), 8.8, 5.866667),
+        ("big.svg", one(r#"width="3000" height="2000""#, rect), 31.25, 20.833333),
         ("mm.svg", one(r#"width="50mm" height="20mm""#, rect), 1.968504, 0.787402),
         ("box.svg", one(r#"viewBox="0 0 400 200""#, rect), 4.166667, 2.083333),
         ("width.svg", one(r#"width="400" viewBox="0 0 400 100""#, rect), 4.166667, 1.041667),
@@ -316,6 +316,11 @@ fn v28_open_of_an_svg_starts_a_new_drawing_with_one_picture() {
         let saved = refused(&mut s, "file.save", json!({}));
         assert!(!saved.is_empty());
     }
+    // One whose document type declares entities, as some drawing programs write it, says why it is refused.
+    let mut s = landscape_session();
+    let old = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<!DOCTYPE svg [\n<!ENTITY ns_svg \"http://www.w3.org/2000/svg\">\n]>\n<svg xmlns=\"&ns_svg;\" width=\"9\" height=\"9\"/>";
+    let words = refused(&mut s, "file.open", json!({"path": file(&dir, "old.svg", old.as_bytes())}));
+    assert!(words.contains("declares entities") && !words.contains("ZIP"), "{words}");
     // A broken one is refused in the words of Insert, Pictures, and the drawing that was open stays.
     let mut s = landscape_session();
     let broken = file(&dir, "broken.svg", format!("<svg xmlns=\"{NS}\" width=\"10\" height=\"10\"><rect").as_bytes());
@@ -560,7 +565,7 @@ fn v34_what_has_no_editable_form_is_refused_and_other_pictures_are_listed() {
     assert!(words.contains("cannot be converted") && words.contains("filter") && words.contains("stays a picture"), "{words}");
     let png = id_of(&insert(&mut s, &file(&dir, "a.png", &real_png(96, 96))));
     let words = refused(&mut s, "shape.convert_to_group", json!({"ids": [png]}));
-    assert!(words.contains("is a PNG: Convert to Group converts only SVG, EMF and WMF pictures"), "{words}");
+    assert!(words.contains("is a PNG: Convert to Group converts only SVG, EMF, WMF and StarView pictures"), "{words}");
     let webp = id_of(&insert_webp(&mut s, &dir));
     let good = id_of(&insert(&mut s, &file(&dir, "grouped.svg", SVG_GROUPED)));
     let rect =
@@ -575,7 +580,7 @@ fn v34_what_has_no_editable_form_is_refused_and_other_pictures_are_listed() {
     assert_eq!(answer["converted"].as_array().unwrap().len(), 1, "{answer}");
     let skipped = answer["skipped"].as_array().unwrap();
     let said = |id: u32| skipped.iter().find(|k| k["id"] == json!(id)).map(|k| k["says"].as_str().unwrap().to_owned()).unwrap_or_default();
-    assert!(said(png).contains("is a PNG: Convert to Group converts only SVG, EMF and WMF pictures"), "{answer}");
+    assert!(said(png).contains("is a PNG: Convert to Group converts only SVG, EMF, WMF and StarView pictures"), "{answer}");
     assert!(said(rect).contains("is not a picture"), "{answer}");
     assert!(said(webp).contains("is a WebP"), "{answer}");
     assert_eq!(s.history().unwrap().undo_len(), steps + 1, "one undo step");

@@ -78,13 +78,14 @@ fn drawn_box(reader: &Reader<'_>, model: &Model, members: &[ShapeRef]) -> Option
 /// Why the shape at `at`, whose paths are `model`, cannot be fitted at all, in words.
 fn unfittable(doc: &Document, model: &Model, at: &ShapeRef, name: &str) -> Option<String> {
     if model.cut {
-        return Some(format!("{name} has more rows of geometry than are read"));
+        return Some(format!(crate::said!("{name} has more rows of geometry than are read"), name = name));
     }
     if let Some(why) = model.sections.iter().find_map(|section| section.unkept.clone()) {
         return Some(why);
     }
     let is_group = doc.shape(at).is_some_and(|shape| shape.kind == ShapeType::Group);
-    (model.sections.is_empty() && !is_group).then(|| format!("{name} has no path of its own and is no group, so there is no box to fit"))
+    (model.sections.is_empty() && !is_group)
+        .then(|| format!(crate::said!("{name} has no path of its own and is no group, so there is no box to fit"), name = name))
 }
 
 /// The cell of the frame that a `GUARD` keeps, if one does.
@@ -242,8 +243,13 @@ fn carried(was: &[CRow], now: &[CRow], by: Vec2) -> bool {
         })
 }
 
+/// The rows of the section at the place `si` of the model.
+pub(super) fn rows_of(model: &Model, si: usize) -> Vec<CRow> {
+    model.sections.get(si).map(|section| section.rows.iter().map(|vr| vr.row.clone()).collect()).unwrap_or_default()
+}
+
 /// Whether everything landed where it must: the frame is the box, the drawing is where it was on the page, and so are the members.
-fn landed(was: &Document, now: &Document, model: &Model, members: &[ShapeRef], frame: &Frame) -> bool {
+pub(super) fn landed(was: &Document, now: &Document, model: &Model, members: &[ShapeRef], frame: &Frame) -> bool {
     let after = read_paths(now, model.page, model.id, &model.at);
     let by = Vec2::new(-frame.min.x, -frame.min.y);
     if (after.size.0 - frame.width).abs() > NEAR || (after.size.1 - frame.height).abs() > NEAR || after.sections.len() != model.sections.len() {
@@ -256,8 +262,6 @@ fn landed(was: &Document, now: &Document, model: &Model, members: &[ShapeRef], f
     }) {
         return false;
     }
-    let rows_of =
-        |model: &Model, si: usize| model.sections.get(si).map(|s| s.rows.iter().map(|vr| vr.row.clone()).collect::<Vec<CRow>>()).unwrap_or_default();
     if !(0..model.sections.len()).all(|si| carried(&rows_of(model, si), &rows_of(&after, si), by)) {
         return false;
     }
@@ -278,25 +282,34 @@ pub(super) fn fit(doc: &mut Document, page: u32, id: u32, at: &ShapeRef, dragged
     }
     let members = members_of(doc, at);
     if members.len() > MAX_REFIT_MEMBERS {
-        return Ok(Fit::Left(format!("{name} has more than {MAX_REFIT_MEMBERS} members")));
+        return Ok(Fit::Left(format!(
+            crate::said!("{name} has more than {MAX_REFIT_MEMBERS} members"),
+            name = name,
+            MAX_REFIT_MEMBERS = MAX_REFIT_MEMBERS
+        )));
     }
-    let Some(rect) = drawn_box(&Reader::new(doc), &model, &members) else { return Ok(Fit::Left(format!("{name} draws nothing to fit"))) };
+    let Some(rect) = drawn_box(&Reader::new(doc), &model, &members) else {
+        return Ok(Fit::Left(format!(crate::said!("{name} draws nothing to fit"), name = name)));
+    };
     if ![rect.x0, rect.y0, rect.x1, rect.y1].iter().all(|v| v.is_finite() && v.abs() <= MAX_COORD) {
-        return Ok(Fit::Left(format!("what {name} draws is past any page")));
+        return Ok(Fit::Left(format!(crate::said!("what {name} draws is past any page"), name = name)));
     }
     let fits = rect.x0.abs() <= NEAR && rect.y0.abs() <= NEAR && (rect.x1 - model.size.0).abs() <= NEAR && (rect.y1 - model.size.1).abs() <= NEAR;
     if fits {
         return Ok(Fit::Fits);
     }
     if let Some(cell) = guarded(doc, at) {
-        return Ok(Fit::Left(format!("`{cell}` of {name} holds GUARD, so its frame is left as it is")));
+        return Ok(Fit::Left(format!(crate::said!("`{cell}` of {name} holds GUARD, so its frame is left as it is"), cell = cell, name = name)));
     }
     let mut trial = doc.clone();
     if let Some(why) = write(&mut trial, &model, &members, rect, dragged)? {
         return Ok(Fit::Left(why));
     }
     if !landed(doc, &trial, &model, &members, &Frame::of(rect)) {
-        return Ok(Fit::Left(format!("some of the points of {name} follow formulas, which would move them: it is left as it is")));
+        return Ok(Fit::Left(format!(
+            crate::said!("some of the points of {name} follow formulas, which would move them: it is left as it is"),
+            name = name
+        )));
     }
     *doc = trial;
     Ok(Fit::Fitted)

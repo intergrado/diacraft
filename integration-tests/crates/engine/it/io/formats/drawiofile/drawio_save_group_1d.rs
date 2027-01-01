@@ -29,7 +29,7 @@ const ARROWS: [(&str, &str); 4] = [
 ];
 
 /// A one-dimensional group `id` from (`x` - 1, `y`) to (`x` + 1, `y`), 2 by 1 in, of two members: `id` + 1 fills the left half, `id` + 2 is half as high in the right half.
-fn arrow_group(id: u32, x: f64, y: f64) -> ShapeBuilder {
+pub(crate) fn arrow_group(id: u32, x: f64, y: f64) -> ShapeBuilder {
     ShapeBuilder::new(id)
         .group()
         .cell("BeginX", &(x - 1.0).to_string())
@@ -50,7 +50,7 @@ fn arrow_group(id: u32, x: f64, y: f64) -> ShapeBuilder {
 }
 
 /// A `Connect` row: the cell `from_cell` of shape `from` glued to the shape `to`, to the whole of it (`part` 3) or to a connection point (`part` 100 and up).
-fn glue(from: u32, from_cell: &str, to: u32, part: u32) -> Connect {
+pub(crate) fn glue(from: u32, from_cell: &str, to: u32, part: u32) -> Connect {
     let (from_part, to_cell) = match from_cell {
         "BeginX" => (9, "PinX"),
         "EndX" => (12, "PinX"),
@@ -67,14 +67,14 @@ fn glue(from: u32, from_cell: &str, to: u32, part: u32) -> Connect {
     }
 }
 
-fn connected(mut doc: Document, rows: Vec<Connect>) -> Document {
+pub(crate) fn connected(mut doc: Document, rows: Vec<Connect>) -> Document {
     let page = Arc::make_mut(doc.pages.get_mut(0).expect("a page"));
     page.connects = Connects::from_vec(rows);
     doc
 }
 
 /// How many of the notes of the save of `doc` are of `class`.
-fn counted(doc: &Document, class: &str) -> u64 {
+pub(crate) fn counted(doc: &Document, class: &str) -> u64 {
     save(doc).1.written.notes.iter().find(|n| n.class == class).map_or(0, |n| n.count)
 }
 

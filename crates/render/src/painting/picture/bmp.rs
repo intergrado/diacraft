@@ -2,16 +2,25 @@
 //!
 //! `decode_bmp` gives the straight RGBA every drawn output takes, and [`no_visible_pixels`] says, from the same reading of the headers,
 //! whether every pixel's alpha is 0, without decoding a colour. It reads a core, `BITMAPINFOHEADER` or later header; 1, 4, 8, 16, 24 and
-//! 32 bits; uncompressed or by bit fields (`BI_BITFIELDS`, `BI_ALPHABITFIELDS`). Run-length, JPEG and PNG bitmaps are refused.
-//! Rows run bottom-up unless the height is negative. The masks, the alpha and where the pixels start are `colour_masks`,
-//! `alpha_mask` and `pixel_start`. **Hostile bytes:** every read is within the bytes there are, the size is checked against the picture
-//! limits before a pixel is allocated, and the rows against the file's length before one is read.
+//! 32 bits; uncompressed, by bit fields (`BI_BITFIELDS`, `BI_ALPHABITFIELDS`) or as run lengths of 8 or 4 bits (`BI_RLE8`, `BI_RLE4`,
+//! read by `rle`). JPEG and PNG bitmaps are refused. Rows run bottom-up unless the height is negative, which run
+//! lengths cannot be. The masks, the alpha and where the pixels start are `colour_masks`, `alpha_mask` and `pixel_start`. **Hostile
+//! bytes:** every read is within the bytes there are, the size is checked against the picture limits before a pixel is allocated, and the
+//! rows of an uncompressed bitmap against the file's length before one is read.
+
+mod rle;
+
+use std::borrow::Cow;
 
 use crate::frames::limits::MAX_PICTURE_BYTES;
 use crate::painting::picture::{Raw, agree, check_size};
 
 /// Uncompressed.
 const BI_RGB: u32 = 0;
+/// Run lengths of 8 bits a pixel.
+const BI_RLE8: u32 = 1;
+/// Run lengths of 4 bits a pixel.
+const BI_RLE4: u32 = 2;
 /// Three colour masks.
 const BI_BITFIELDS: u32 = 3;
 /// Four masks: red, green, blue and alpha.
@@ -33,6 +42,8 @@ struct Layout {
     width: u32,
     height: u32,
     top_down: bool,
+    /// Whether the pixels are stored as run lengths.
+    runs: bool,
     bits: u32,
     /// The red, green and blue masks of a 16-bit or 32-bit pixel.
     masks: [u32; 3],
@@ -113,7 +124,7 @@ fn header(bytes: &[u8]) -> Result<Header, String> {
 /// The red, green and blue masks of a 16-bit or 32-bit pixel: with bit fields, the three at file offset 54; under `BI_RGB`, the
 /// standard layout, whatever a later header holds there.
 fn colour_masks(bytes: &[u8], head: &Header) -> Result<[u32; 3], String> {
-    if head.compression == BI_RGB {
+    if matches!(head.compression, BI_RGB | BI_RLE8 | BI_RLE4) {
         return Ok(if head.bits == 16 { [0x7C00, 0x03E0, 0x001F] } else { [0x00FF_0000, 0x0000_FF00, 0x0000_00FF] });
     }
     let word = |at: usize| le32(bytes, at).ok_or_else(cut_short);
@@ -156,8 +167,13 @@ fn layout(bytes: &[u8], expect: Option<(u32, u32)>) -> Result<Layout, String> {
     let height = u32::try_from(head.raw_height.unsigned_abs()).map_err(|_| "a BMP too tall".to_owned())?;
     check_size(width, height)?;
     agree(width, height, expect)?;
-    if !matches!(bits, 1 | 4 | 8 | 16 | 24 | 32) || !matches!(compression, BI_RGB | BI_BITFIELDS | BI_ALPHABITFIELDS) {
+    let runs = matches!((compression, bits), (BI_RLE8, 8) | (BI_RLE4, 4));
+    let plain = matches!(compression, BI_RGB | BI_BITFIELDS | BI_ALPHABITFIELDS);
+    if !matches!(bits, 1 | 4 | 8 | 16 | 24 | 32) || !(runs || plain) {
         return Err(format!("a BMP of {bits} bits and compression {compression}"));
+    }
+    if runs && head.raw_height < 0 {
+        return Err("a top-down BMP of run lengths".to_owned());
     }
     let masks = colour_masks(bytes, &head)?;
     let alpha = alpha_mask(bytes, &head, &masks)?;
@@ -171,12 +187,13 @@ fn layout(bytes: &[u8], expect: Option<(u32, u32)>) -> Result<Layout, String> {
     let table_at = FILE_HEADER.checked_add(head.size).and_then(|at| at.checked_add(masks_len)).ok_or_else(cut_short)?;
     let start = entries.checked_mul(entry).and_then(|len| pixel_start(head.off_bits, table_at, len)).ok_or_else(cut_short)?;
     let stride = usize::try_from((u64::from(width) * u64::from(bits)).div_ceil(32) * 4).map_err(|_| "a BMP too wide".to_owned())?;
-    let all = usize::try_from(height).ok().and_then(|rows| stride.checked_mul(rows));
+    // How long run lengths are only their reading tells.
+    let all = if runs { Some(0) } else { usize::try_from(height).ok().and_then(|rows| stride.checked_mul(rows)) };
     if all.and_then(|all| start.checked_add(all)).is_none_or(|end| end > bytes.len()) {
         return Err(cut_short());
     }
     let entries = if bits <= 8 { entries } else { 0 };
-    Ok(Layout { width, height, top_down: head.raw_height < 0, bits, masks, alpha, table_at, entry, entries, start, stride })
+    Ok(Layout { width, height, top_down: head.raw_height < 0, runs, bits, masks, alpha, table_at, entry, entries, start, stride })
 }
 
 /// **Where the pixels start**: the larger of `bfOffBits` and the end of the headers, masks and
@@ -248,15 +265,28 @@ pub(crate) fn decode_bmp(bytes: &[u8], expect: Option<(u32, u32)>) -> Result<Raw
         })
         .collect();
     let (width, height) = (lay.width as usize, lay.height as usize);
+    // The rows of run lengths are made whole first; they are then read as the rows of a file are.
+    let data = if lay.runs {
+        let data = bytes.get(lay.start..).unwrap_or_default();
+        Cow::Owned(rle::rows(data, lay.bits == 4, (width, height), lay.stride)?)
+    } else {
+        Cow::Borrowed(bytes.get(lay.start..).unwrap_or_default())
+    };
     let mut rgba = vec![0u8; width * height * 4];
     for (row, out_row) in rgba.chunks_exact_mut(width * 4).enumerate() {
         let source_row = if lay.top_down { row } else { height - 1 - row };
-        let line = lay.row(bytes, source_row).ok_or_else(cut_short)?;
+        let line = data.get(source_row * lay.stride..(source_row + 1) * lay.stride).ok_or_else(cut_short)?;
         for (x, out) in out_row.as_chunks_mut::<4>().0.iter_mut().enumerate() {
             *out = pixel(&lay, &palette, line, x).ok_or_else(cut_short)?;
         }
     }
     Ok(Raw { width: lay.width, height: lay.height, rgba })
+}
+
+/// Whether the headers of `bytes` are those of a BMP that the reader takes. Run lengths are not read for it.
+#[must_use]
+pub fn bmp_is_read(bytes: &[u8]) -> bool {
+    bytes.len() <= MAX_PICTURE_BYTES && layout(bytes, None).is_ok()
 }
 
 /// **Whether a picture has no visible pixels**: a BMP whose every pixel's alpha is 0, read by the rows of `decode_bmp` without

@@ -101,7 +101,9 @@ impl DiacraftApp {
             Target::Shape(target) | Target::Point { id: target, .. } | Target::Along { id: target, .. } => {
                 serde_json::json!({"id": id, "target": target, "page": cx.page})
             }
-            Target::Free(_) => serde_json::json!({"id": id, "x": inch(gesture.now.0), "y": inch(gesture.now.1), "page": cx.page}),
+            Target::Free(_) | Target::Guides { .. } => {
+                serde_json::json!({"id": id, "x": inch(gesture.now.0), "y": inch(gesture.now.1), "page": cx.page})
+            }
         };
         let command = if params.get("target").is_some() { "callout.attach" } else { "callout.detach" };
         if self.run_edit(command, &params).is_some() {

@@ -15,7 +15,7 @@ use crate::ext::tier3::FRAME_TOLERANCE;
 use crate::paper::{of_paper, on_paper_read};
 use crate::read::Reader;
 
-pub(in crate::read::elements::shapes) use route_stamp::judge_route;
+pub(in crate::read::elements::shapes) use route_stamp::{has_a_jump, judge_route};
 
 /// The cells that say where a point of a line's rows is on the page, given its two ends.
 pub(super) const FRAME_CELLS: [&str; 9] = ["PinX", "PinY", "Width", "Height", "LocPinX", "LocPinY", "Angle", "FlipX", "FlipY"];

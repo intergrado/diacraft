@@ -14,7 +14,7 @@ impl DiacraftApp {
 
     /// The notes the open of the drawing gave, as the status bar's list says them (for a test).
     pub fn open_notes(&self) -> Vec<String> {
-        self.opening.reading.iter().map(|finding| finding.text.clone()).collect()
+        self.opening.reading_lines().into_iter().map(|finding| finding.text).collect()
     }
 
     /// Dismisses the message about a file that could not be opened.

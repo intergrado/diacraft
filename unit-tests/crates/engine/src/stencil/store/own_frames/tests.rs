@@ -4,7 +4,7 @@ use super::{Paper, drawing};
 use crate::stencil::{Units, find_master, master_shape};
 
 /// The masters [`drawing`] holds.
-const MASTERS: [&str; 33] = [
+const MASTERS: [&str; 35] = [
     "annotations.callout-curved",
     "annotations.callout-bent",
     "annotations.callout-straight",
@@ -25,6 +25,8 @@ const MASTERS: [&str; 33] = [
     "me-gdt.all-around-callout",
     "dimensioning-engineering.aligned-uneven",
     "dimensioning-engineering.aligned-out-uneven",
+    "dimensioning-architectural.aligned-uneven",
+    "dimensioning-architectural.aligned-out-uneven",
     "drawing-tools.horizontal-measure",
     "drawing-tools.vertical-measure",
     "uml-sequence.self-message",
@@ -45,7 +47,7 @@ const MASTERS: [&str; 33] = [
 fn a_rule_moves_only_the_rows_the_family_made() {
     let mut bare = Vec::new();
     for id in MASTERS {
-        let (Some(spec), Some(made)) = (find_master(id), drawing(id, Paper(1.0))) else {
+        let (Some(spec), Some(made)) = (find_master(id), drawing(id, Units::Metric, Paper(1.0))) else {
             bare.push(format!("{id}: no master or no rule"));
             continue;
         };
@@ -69,4 +71,18 @@ fn a_rule_moves_only_the_rows_the_family_made() {
         }
     }
     assert!(bare.is_empty(), "{} bare rows:\n{}", bare.len(), bare.join("\n"));
+}
+
+/// The circle at the end of a grid line holds its label, so it is as large on paper on a US page as on a metric one, whatever the two scales are.
+#[test]
+fn the_circle_of_a_grid_line_is_as_large_on_paper_on_both_pages() {
+    let spec = find_master("walls-shell-structure.grid-line").unwrap();
+    for units in [Units::Metric, Units::Us] {
+        let shape = master_shape(spec, units);
+        let Lookup::Found(cell) = shape.sheet.lookup(&CellAddr::in_row("Control", None, RowKey::name("Row_1"), "X")) else { panic!("no handle") };
+        // The handle is a fixed length on the master's paper: a formula with no value of its own, its number in drawing inches before the factor that follows a drop's scale.
+        let number = cell.formula.text().and_then(|formula| formula.split('*').next()).and_then(|number| number.parse::<f64>().ok());
+        let radius = number.unwrap_or(f64::NAN).abs() / spec.master_scale(units).denominator();
+        assert!((radius - 0.1575).abs() < 1.0e-6, "{radius} in on paper on a {} page", units.word());
+    }
 }

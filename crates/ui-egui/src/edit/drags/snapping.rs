@@ -16,19 +16,25 @@ use diacraft_engine::snap::{
     bounds_of, frame_of_shapes, own_points, pin_of, resized_by, snap_ext, snap_resize_ext, snap_resize_set, snap_turn, snaps_in_its_own_axes,
 };
 
-use diacraft_engine::draw::LegSubject;
+use diacraft_engine::draw::pen::Tool as PenTool;
+use diacraft_engine::draw::{LegSubject, line_kinds};
+use diacraft_engine::snap::hold::EndGuides;
+use diacraft_engine::view::view_settings;
 
 use super::gesture::Stretched;
 use crate::app::DiacraftApp;
 use crate::canvas::snap_reader::{Job, Kind, PageKey, Warm};
-use crate::edit::Cx;
 use crate::edit::geom::P;
+use crate::edit::{Cx, Tool};
 
-/// Where a place lands: the place, the connection point it is glued to (`Use::Connect` only), and what it snapped to.
+/// Where a place lands: the place, the connection point it is glued to or the shape whose outline, vertex or handle it is on, the guides that would hold a line's end there (`Use::Connect`
+/// only), and what it snapped to.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct PointSnap {
     pub at: P,
     pub glued: Option<(u32, u32)>,
+    pub on: Option<u32>,
+    pub guides: Option<EndGuides>,
     pub marks: Vec<Mark>,
 }
 
@@ -39,7 +45,7 @@ pub(crate) struct SnapCache {
     key: PageKey,
     /// Shared with the reader's thread, which makes its index of the shapes and its set of targets there.
     pub page: Arc<SnapPage>,
-    /// The document's Snap and Glue settings, as the commands read them (`SnapSettings::of`).
+    /// The document's Snap and Glue settings with the session's strengths, as the commands read them (`Session::snap_settings`).
     pub settings: SnapSettings,
     /// What the reader has made the page ready for (**every kind, for the shapes of the last answer only**: the engine holds the one set of targets it built last, see
     /// [`note_ready`]): a snap of one of these kinds by these shapes is a query, where any other would build
@@ -54,7 +60,7 @@ pub(crate) struct SnapCache {
 /// the box they align by now, their own connection points now and, for one turned shape, its own frame now, at the drawing's generation and revision it was read at.
 #[derive(Clone, Debug)]
 pub(crate) struct MoveSubject {
-    pub key: (u64, u64),
+    pub key: (u64, u64, bool),
     /// The shapes that move (for a copy, the shapes copied).
     pub ids: Vec<u32>,
     /// The box they align by, on the page: what `shape.move` makes of them (`bounds_of`, the box round the paths of a turned shape and the box round the
@@ -83,17 +89,17 @@ impl SnapCache {
 }
 
 impl DiacraftApp {
-    /// The document's Snap & Glue settings now, as the commands read them (`SnapSettings::of`), read once for each revision of a drawing and kept (an opened
+    /// The document's Snap & Glue settings now, as the commands read them (`Session::snap_settings`), read once for each revision of a drawing and kept (an opened
     /// file's session counts its revisions from 1 again, so the drawing's generation is part of the key). `None` with no document.
     pub(crate) fn snap_settings_now(&self) -> Option<SnapSettings> {
-        let doc = self.session.document()?;
+        self.session.document()?;
         let key = (self.ui.generation, self.session.revision());
         if let Some((held, settings)) = self.ui.edit.settings.get()
             && held == key
         {
             return Some(settings);
         }
-        let settings = SnapSettings::of(doc);
+        let settings = self.session.snap_settings()?;
         self.ui.edit.settings.set(Some((key, settings)));
         Some(settings)
     }
@@ -101,20 +107,29 @@ impl DiacraftApp {
     /// Makes the snap's reading of `page` if the one held is of another drawing, revision or page. → whether there is one. **This reads the guides and the grid
     /// only** (a pass over the page's shapes for the guides): the index of the shapes and the targets are the reader's ([`DiacraftApp::snap_ready`]).
     pub(crate) fn ensure_snap_page(&mut self, page: u32) -> bool {
-        let key = (self.ui.generation, self.session.revision(), page);
+        let key = (self.ui.generation, self.revision_on_view(), page);
         if self.ui.edit.snap_page.as_ref().is_some_and(|c| c.key == key) {
             return true;
         }
         crate::work::count(|w| w.snap_page_reads += 1);
+        // In the window of a group its members are the targets, and no guide of the page is.
+        let _inside = self.inside_the_group(page);
         // The read is the session's, kept for this revision (`Session::snap_page`): the reader's thread makes the index of the shapes and the targets on it, and the commands
         // the drag sends find it there.
-        self.ui.edit.snap_page = self.session.document().zip(self.session.snap_page(page)).map(|(doc, snap_page)| SnapCache {
+        // A window that shows another document than the active one is painted from its own, and nothing snaps there.
+        let read = if self.ui.drawing_views.shows_the_active_document() {
+            self.session.snap_page(page)
+        } else {
+            self.document_on_view().and_then(|doc| SnapPage::read(doc, page)).map(Arc::new)
+        };
+        let made = self.document_on_view().zip(read).map(|(doc, snap_page)| SnapCache {
             key,
             page: snap_page,
-            settings: SnapSettings::of(doc),
+            settings: self.session.by_snap_strength(|| SnapSettings::of(doc)),
             warm: Vec::new(),
             failed: false,
         });
+        self.ui.edit.snap_page = made;
         self.ui.edit.snap_page.is_some()
     }
 
@@ -188,9 +203,16 @@ impl DiacraftApp {
         if self.ui.scaling.is_finite() && self.ui.scaling > 0.0 { self.ui.scaling } else { 1.0 }
     }
 
-    /// The `extras` of a snap the window asks, with the display's scaling the window draws at.
+    /// Whether the window shows its guides, where the drawing says otherwise: the word `guides_shown` of the `snap` of a command. Each window has a Guides box of its own, and the drawing keeps the
+    /// first window's.
+    pub(crate) fn guides_shown_apart(&self) -> Option<bool> {
+        let kept = view_settings(self.session.document()?).guides;
+        (kept != self.ui.show_guides).then_some(self.ui.show_guides)
+    }
+
+    /// The `extras` of a snap the window asks, with the display's scaling the window draws at and its own Guides box.
     fn scaled(&self, extras: Extras) -> Extras {
-        Extras { scaling: Some(self.scaling()), ..extras }
+        Extras { scaling: Some(self.scaling()), guides_shown: Some(self.ui.show_guides), ..extras }
     }
 
     /// The grid of `page` at `zoom` screen points to a paper inch on the window's display, on each axis, as the snap has it (in the drawing's units and at its
@@ -210,16 +232,52 @@ impl DiacraftApp {
         }
     }
 
-    /// The lines of the grid of `page` at `zoom` on each axis: the finest of [`DiacraftApp::grid_looks`], the lines drawn and snapped to.
+    /// The lines of the grid of `page` at `zoom` on each axis: the finest of [`DiacraftApp::grid_looks`], the lines drawn.
     pub(crate) fn grid_marks(&mut self, page: u32, zoom: f64) -> [Option<Marks>; 2] {
         self.grid_looks(page, zoom).map(|look| look.map(|l| l.lines))
+    }
+
+    /// The nearest line of the grid on `axis` within the Grid strength of `at`, or else the nearest tick of the ruler within the Ruler strength, in paper
+    /// inches, by the drawing's settings at the window's zoom and display scaling (`nearest_grid_line`, `nearest_ruler_line`); `None` while the page is not
+    /// read or neither is in reach. A grid line in reach goes before a tick.
+    fn guide_line(&mut self, cx: &Cx, axis: Axis, at: f64) -> Option<f64> {
+        let settings = self.snap_settings_now()?;
+        if !self.ensure_snap_page(cx.page) {
+            return None;
+        }
+        let scaling = self.scaling();
+        let page = self.ui.edit.snap_page.as_ref()?.page.as_ref();
+        let zoom = cx.view.scale();
+        diacraft_engine::snap::nearest_grid_line(page, &settings, axis, at, zoom, scaling)
+            .or_else(|| diacraft_engine::snap::nearest_ruler_line(page, &settings, axis, at, zoom, scaling))
+    }
+
+    /// Where a guide on `axis` let go at `at` stands, in paper inches as sent: the nearest grid line within the Grid strength or ruler tick within the
+    /// Ruler strength ([`Self::guide_line`]), or `at` itself under Alt or with no line in reach.
+    pub(crate) fn guide_snapped(&mut self, cx: &Cx, axis: Axis, at: f64, alt: bool) -> f64 {
+        let at = sent(at);
+        if alt {
+            return at;
+        }
+        self.guide_line(cx, axis, at).map_or(at, sent)
+    }
+
+    /// Where a guide point let go at `at` stands, in paper inches as sent: each axis snapped by [`Self::guide_snapped`] by itself, and both left as they are under Alt.
+    pub(crate) fn guide_point_snapped(&mut self, cx: &Cx, at: P, alt: bool) -> P {
+        if alt {
+            return (sent(at.0), sent(at.1));
+        }
+        let (x, y) = (sent(at.0), sent(at.1));
+        let landed_x = self.guide_line(cx, Axis::X, x).map_or(x, sent);
+        let landed_y = self.guide_line(cx, Axis::Y, y).map_or(y, sent);
+        (landed_x, landed_y)
     }
 
     /// What a move of `ids` snaps (copied, for a Ctrl copy-drag), read once: the shapes, the box they align by, their own connection points and, for one turned
     /// shape, its own frame. `moving` are the shapes the command is sent with.
     pub(crate) fn move_subject(&self, page: u32, moving: Vec<u32>, copy: bool) -> MoveSubject {
         crate::work::count(|w| w.move_subjects += 1);
-        let key = (self.ui.generation, self.session.revision());
+        let key = (self.ui.generation, self.session.revision(), copy);
         let doc = self.session.document();
         let within = moving.len() <= diacraft_engine::snap::MAX_SNAPPED_SHAPES;
         // The box `shape.move` snaps (`bounds_of`), so that the preview lands where the release does: a turned shape lines up by the box round its paths.
@@ -248,28 +306,48 @@ impl DiacraftApp {
         (snapped.dx.is_finite() && snapped.dy.is_finite()).then_some(snapped)
     }
 
+    /// The kind of query a place that is landed makes: the end of a line, which other lines pull too, for the Line tool and for the end of the line on `page` that `ids`
+    /// name, and a point for all else, the end of a connector among them.
+    pub(crate) fn kind_of_place(&self, page: u32, using: Use, ids: &[u32]) -> Kind {
+        // An end with no shape yet is that of what a tool draws, and asks what glues it (`Use::Connect`) before where it goes.
+        let ends_a_line = if using == Use::Place || ids.is_empty() {
+            self.ui.edit.tool == Tool::Draw(PenTool::Line)
+        } else {
+            self.session.document().is_some_and(|doc| line_kinds(doc, page, ids).1)
+        };
+        if ends_a_line { Kind::LineEnd(using) } else { Kind::Point(using) }
+    }
+
     /// Where the place `p` on the page on view lands: put down (`Use::Place`) or the end of a connector (`Use::Connect`), which glues to a connection point (`glued`), as
     /// `connector.add` and `connector.reconnect` take it. `ids` are never targets; `hovered` are the shapes along whose extension lines it is pulled; the view is sent with it, and
     /// a place has no use for it.
     pub(crate) fn snap_place(&mut self, cx: &Cx, p: P, using: Use, ids: &[u32], hovered: Hovered) -> Option<PointSnap> {
-        let (p, zoom) = ((sent(p.0), sent(p.1)), cx.view.scale());
-        if !self.snap_ready(cx.page, ids, Kind::Point(using)) {
+        let (p, zoom, kind) = ((sent(p.0), sent(p.1)), cx.view.scale(), self.kind_of_place(cx.page, using, ids));
+        if !self.snap_ready(cx.page, ids, kind) {
             return None;
         }
         let (doc, cache) = (self.session.document()?, self.ui.edit.snap_page.as_ref()?);
         crate::work::count(|w| w.snaps += 1);
         let query = Query { subject: Subject::Point(p), using, moving: ids, zoom, own_points: &[] };
-        let extras = self.scaled(Extras { view: Some(view_of(cx)), hovered, ..Extras::default() });
+        let line_end = matches!(kind, Kind::LineEnd(_));
+        // An end with no shape yet is that of what a drawing tool draws, or of a connector.
+        let stroke_end = using == Use::Connect && ids.is_empty() && matches!(self.ui.edit.tool, Tool::Draw(_));
+        let extras = self.scaled(Extras { view: Some(view_of(cx)), hovered, line_end, stroke_end, ..Extras::default() });
         let snapped = counting_builds(|| snap_ext(doc, &cache.page, &cache.settings, &query, extras));
         let at = snapped.apply(p);
         if !(at.0.is_finite() && at.1.is_finite()) {
             return None;
         }
-        let glued = match snapped.glue {
-            Some(Glue::ConnectionPoint { shape, point }) if using == Use::Connect => Some((shape, point)),
-            _ => None,
-        };
-        Some(PointSnap { at, glued, marks: snapped.marks })
+        // The settings are the drawing's; whether the guides show is the window's own box.
+        let settings = cache.settings.in_a_window(extras.guides_shown);
+        let guides = (using == Use::Connect).then(|| EndGuides::pulled(&snapped.hits, &settings, &cache.page)).flatten();
+        let mut landed = PointSnap { at, glued: None, on: None, guides, marks: snapped.marks };
+        match snapped.glue.filter(|_| using == Use::Connect) {
+            Some(Glue::ConnectionPoint { shape, point }) => landed.glued = Some((shape, point)),
+            Some(Glue::Outline { shape } | Glue::Vertex { shape } | Glue::Handle { shape }) => landed.on = Some(shape),
+            None => {}
+        }
+        Some(landed)
     }
 
     /// Where a leg dragged by hand lands (`legs.rs`): the middle of the leg, on the line the pointer gives, is the place (`Use::Place`, the connector never a target), and it moves
@@ -311,9 +389,11 @@ impl DiacraftApp {
         crate::work::count(|w| w.snaps += 1);
         let extras = self.scaled(extras);
         let kept = Some(cache.page.as_ref());
-        Some(counting_builds(|| match stretched {
-            Stretched::Shape(id) => snap_resize_ext(doc, page, kept, id, sized, zoom, extras),
-            Stretched::Shapes(ids, _) => snap_resize_set(doc, page, kept, ids, sized, zoom, extras),
+        Some(self.session.by_snap_strength(|| {
+            counting_builds(|| match stretched {
+                Stretched::Shape(id) => snap_resize_ext(doc, page, kept, id, sized, zoom, extras),
+                Stretched::Shapes(ids, _) | Stretched::Turned(ids, ..) => snap_resize_set(doc, page, kept, ids, sized, zoom, extras),
+            })
         }))
     }
 
@@ -365,7 +445,7 @@ pub fn sent(v: f64) -> f64 {
 /// The engine holds one set of targets for a page, the one it built last, and that set leaves out the shapes that moved in the request
 /// it was built for, so what was made ready for other shapes (a drag of another shape at the same revision, which was cancelled) is no longer ready, and a window that still said
 /// it was would build that set on its own thread. The kinds of query the one landing asks for (the Text tool's two) move the same shapes, and stay, **each once**: there are as
-/// many as there are kinds of query (seven), so the list is short and needs no cap.
+/// many as there are kinds of query (nine), so the list is short and needs no cap.
 fn note_ready(warm: &mut Vec<Warm>, done: Warm) {
     warm.retain(|held| held.moving == done.moving);
     if !warm.contains(&done) {

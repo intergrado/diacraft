@@ -7,7 +7,7 @@
 use std::sync::Arc;
 
 use diacraft_doc::{Document, RawAttrs, RawElement, RawNode, RowKey, TextPart};
-use diacraft_engine::draw::find::{self, Pattern, Scope, Within};
+use diacraft_engine::draw::find::{self, Options, Pattern, Scope, Within};
 use diacraft_engine::{EngineError, Session};
 use diacraft_testkit::build::{DocBuilder, MasterBuilder, PageBuilder, ShapeBuilder};
 use serde_json::json;
@@ -56,8 +56,9 @@ fn session_of(doc: Document) -> Session {
     s
 }
 
+/// A pattern of a plain search (width and Kana matched), with the case matched when `case` says so.
 fn pattern(what: &str, case: bool) -> Pattern {
-    Pattern::parse(what, case, false).unwrap()
+    Pattern::parse(what, Options { match_case: case, match_width: true, match_kana: true, whole_words: false }).unwrap()
 }
 
 /// **Charged.** A search of 76,000 shapes visits each once and charges a few steps for it: the steps are the shapes' and their labels', and nothing grows with the pages.
@@ -77,6 +78,19 @@ fn a_search_over_76000_shapes_is_charged_a_few_steps_for_each() {
     // The plain case is cheaper to charge, and the same shapes: a step for a byte.
     let literal = find::find(&doc, &Scope::All, &pattern("nothing like this", true), Within::TEXT, None, 100, false).unwrap();
     assert!(literal.steps <= none.steps, "{} against {}", literal.steps, none.steps);
+}
+
+/// **Charged: two characters for one.** A half-width letter and its sound mark are passed as the two characters they are: a text of them, searched for a
+/// letter it does not hold, is charged for every character, and at most four steps for each.
+#[test]
+fn a_text_of_letters_with_sound_marks_is_charged_a_few_steps_for_each_character() {
+    let text = "ｶﾞ".repeat(100_000);
+    let doc = DocBuilder::new().page(1, PageBuilder::new().shape(ShapeBuilder::new(1).text(&text))).build();
+    let pattern = Pattern::parse("ん", Options::default()).unwrap();
+    let found = find::find(&doc, &Scope::All, &pattern, Within::TEXT, None, 10, false).unwrap();
+    assert!(found.found.is_empty());
+    let chars = 200_000_u64;
+    assert!((chars..=4 * chars).contains(&found.steps), "{} steps for {chars} characters", found.steps);
 }
 
 /// **Charged: rows.** Shape data costs a row's steps for each row each shape has, master's rows included, and a search that asks for it reads each once.

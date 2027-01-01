@@ -99,6 +99,11 @@ fn suffix(unit: Unit) -> String {
     unit.suffix().unwrap_or_else(|| unit.code()).to_ascii_lowercase()
 }
 
+/// A date serial as the Formulas view writes it: `DATETIME(<serial>)`, the days from 1899-12-30.
+fn date_literal(serial: f64) -> Option<String> {
+    Held::from_number(serial).map(|number| format!("DATETIME({})", number.text()))
+}
+
 /// A number in a unit as text, in either view.
 fn with_unit(shown: f64, unit: Unit, trim: bool) -> String {
     let number = if trim { trimmed4(shown) } else { fixed4(shown) };
@@ -131,7 +136,17 @@ pub(crate) fn typed(v: &str, unit: Option<&str>, kind: ValueKind) -> Typed {
         Some("STR") => return Typed::text(v),
         _ => {}
     }
-    match (reading, kind) {
+    let date = if code.as_deref() == Some("DATE") {
+        match reading {
+            Reading::Number(n) => Some(n),
+            Reading::Text => diacraft_calc::iso_to_serial(v),
+            _ => None,
+        }
+        .filter(|n| n.is_finite())
+    } else {
+        None
+    };
+    let mut typed = match (reading, kind) {
         (Reading::Empty, _) => Typed::none(),
         (Reading::Themed, _) => Typed::text("Themed"),
         (Reading::Infinite { negative }, _) => Typed {
@@ -148,7 +163,13 @@ pub(crate) fn typed(v: &str, unit: Option<&str>, kind: ValueKind) -> Typed {
             _ => Typed::text(v),
         },
         (Reading::Number(n), kind) => number(n, unit.and_then(parse_unit), kind),
+    };
+    if let Some(serial) = date
+        && let Some(literal) = date_literal(serial)
+    {
+        typed.literal = literal;
     }
+    typed
 }
 
 fn looks_like_colour(v: &str) -> bool {
@@ -175,7 +196,8 @@ fn in_unit(q: Quantity) -> Typed {
         return Typed { value: CellValue::Number(tidy(q.stored)), unit: None, shown: plain(q.stored, false), literal: plain(q.stored, true) };
     }
     let n = if q.is_multidimensional() { q.stored } else { q.shown() };
-    Typed { value: CellValue::Number(tidy(n)), unit: Some(unit.code()), shown: with_unit(n, unit, false), literal: with_unit(n, unit, true) }
+    let literal = if unit == Unit::Date { date_literal(q.stored).unwrap_or_else(|| with_unit(n, unit, true)) } else { with_unit(n, unit, true) };
+    Typed { value: CellValue::Number(tidy(n)), unit: Some(unit.code()), shown: with_unit(n, unit, false), literal }
 }
 
 /// What a formula worked out to, typed. An error is no value: the caller reads it with [`error_of`].

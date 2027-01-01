@@ -20,6 +20,7 @@ use std::io::{self, Write};
 
 use anstream::AutoStream;
 use anstyle::Style;
+use diacraft_engine::prefs::hidden_escaped;
 
 /// The widest the page is wrapped to, however wide the terminal: a line much longer than this is hard to read.
 const WIDEST: usize = 120;
@@ -94,9 +95,10 @@ pub fn paint(colour: bool, style: Style, text: &str) -> String {
     if colour { format!("{style}{text}{style:#}") } else { text.to_owned() }
 }
 
-/// A message for a person on standard error, `diacraft-cli: TEXT`: the program's name in the error colour when `colour`. The words are the same either way.
+/// A message for a person on standard error, `diacraft-cli: TEXT`: the program's name in the error colour when `colour`. The words are the same either way. What shows nothing in them
+/// (a name in a file may hold it) is written as an escape.
 pub fn message(colour: bool, text: &str) -> String {
-    format!("{} {text}\n", paint(colour, Palette::ERROR, "diacraft-cli:"))
+    format!("{} {}\n", paint(colour, Palette::ERROR, "diacraft-cli:"), hidden_escaped(text.to_owned()))
 }
 
 #[cfg(test)]

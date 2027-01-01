@@ -1,10 +1,12 @@
-//! Referenced embedded bitmap admission. No URI is fetched and no source payload survives.
+//! Referenced embedded picture admission. No URI is fetched and no source payload survives.
 use super::cells::put;
+use super::crop::{self, Crop};
+use super::picture_kind::PictureKind;
 use crate::{
     ErrorKind, ImportError,
     geom::PageTransform,
     json,
-    scene::{Element, Scene, memory},
+    scene::{Element, Scene, last_keys::LastKeys, memory},
     work::Budget,
 };
 use diacraft_container::base64::sextet;
@@ -29,7 +31,16 @@ struct Totals {
     bytes: usize,
 }
 
-pub(crate) type MediaTable = BTreeMap<String, Option<Arc<Media>>>;
+/// A picture taken from the scene's files.
+pub(crate) struct Picture {
+    media: Arc<Media>,
+    natural: Natural,
+}
+
+/// A picture's size in its own pixels, when its bytes state one.
+type Natural = Option<(u32, u32)>;
+
+pub(crate) type MediaTable = BTreeMap<String, Option<Picture>>;
 
 pub(crate) fn base64_bound(n: usize) -> Option<usize> {
     n.checked_div(4)?.checked_mul(3)
@@ -196,7 +207,8 @@ fn valid(bytes: &[u8], mime: &str, dimensions: (u32, u32), b: &mut Budget<'_>) -
     }
 }
 
-pub(crate) fn decode_referenced(bytes: &[u8], scene: &Scene, b: &mut Budget<'_>) -> Result<MediaTable, ImportError> {
+/// The pictures the elements name, each decoded. Of an id or a field written twice the last counts, and `repeated` is set.
+pub(crate) fn decode_referenced(bytes: &[u8], scene: &Scene, repeated: &mut bool, b: &mut Budget<'_>) -> Result<MediaTable, ImportError> {
     let mut referenced = BTreeSet::new();
     for e in scene.elements.iter().filter(|e| !e.deleted && e.kind == "image") {
         if let Some(id) = &e.file {
@@ -204,62 +216,112 @@ pub(crate) fn decode_referenced(bytes: &[u8], scene: &Scene, b: &mut Budget<'_>)
             referenced.insert(id.as_str());
         }
     }
-    let mut table = MediaTable::new();
-    let mut totals = Totals::default();
-    json::object(bytes, |key, span| {
-        if key != "files" {
+    let root = LastKeys::of(&["files"], bytes)?;
+    let files = match root.value(bytes, "files") {
+        None | Some(b"null") => return Ok(MediaTable::new()),
+        Some(files) => files,
+    };
+    // The last entry of each id an image names, at the place the id is first met.
+    let mut entries = Vec::new();
+    let mut places = BTreeMap::new();
+    json::object(files, |id, range| {
+        b.lookup(id.len(), referenced.len())?;
+        if !referenced.contains(id) {
             return Ok(());
         }
-        let files = bytes.get(span).ok_or_else(ImportError::malformed)?;
-        json::object(files, |id, range| {
-            b.lookup(id.len(), referenced.len())?;
-            if !referenced.contains(id) {
-                return Ok(());
+        let raw = files.get(range).ok_or_else(ImportError::malformed)?;
+        let fields = last_fields(raw, b)?;
+        *repeated |= fields.repeated;
+        if let Some(&at) = places.get(id) {
+            *repeated = true;
+            if let Some(entry) = entries.get_mut(at) {
+                *entry = (id.to_owned(), raw, fields);
             }
-            if table.contains_key(id) {
-                return Err(ImportError::malformed());
-            }
+        } else {
             b.charge(1, 1024)?;
-            table.insert(id.to_owned(), None);
-            let raw = files.get(range).ok_or_else(ImportError::malformed)?;
-            let index = table.len();
-            if let Some(media) = entry(id, raw, index, b, &mut totals)? {
-                table.insert(id.to_owned(), Some(Arc::new(media)));
-            }
-            Ok(())
-        })
-    })?;
-    Ok(table)
-}
-
-fn entry(id: &str, raw: &[u8], index: usize, b: &mut Budget<'_>, totals: &mut Totals) -> Result<Option<Media>, ImportError> {
-    let mut fields = std::collections::BTreeSet::new();
-    json::object(raw, |key, span| {
-        if matches!(key, "dataURL" | "mimeType") {
-            if !fields.insert(key.to_owned()) {
-                return Err(ImportError::malformed());
-            }
-            json::capped_string(
-                raw.get(span).ok_or_else(ImportError::malformed)?,
-                if key == "mimeType" { 256 } else { (b.limits.max_image_bytes.min(16 << 20) / 3 + 1).saturating_mul(4).saturating_add(64) },
-            )?;
+            places.insert(id.to_owned(), entries.len());
+            entries.try_reserve(1).map_err(|_| memory())?;
+            entries.push((id.to_owned(), raw, fields));
         }
         Ok(())
     })?;
+    let mut table = MediaTable::new();
+    let mut totals = Totals::default();
+    for (at, (id, raw, fields)) in entries.into_iter().enumerate() {
+        let index = at.checked_add(1).ok_or_else(ImportError::limit)?;
+        let picture = entry(&id, raw, &fields, index, b, &mut totals)?;
+        table.insert(id, picture);
+    }
+    Ok(table)
+}
+
+/// The last `dataURL` and `mimeType` of an entry of `files`, each value held to its cap as it is walked.
+fn last_fields(raw: &[u8], b: &Budget<'_>) -> Result<LastKeys, ImportError> {
+    let mut last = LastKeys::new(&["dataURL", "mimeType"]);
+    json::object(raw, |key, span| {
+        if matches!(key, "dataURL" | "mimeType") {
+            json::capped_string(
+                raw.get(span.clone()).ok_or_else(ImportError::malformed)?,
+                if key == "mimeType" { 256 } else { (b.limits.max_image_bytes.min(16 << 20) / 3 + 1).saturating_mul(4).saturating_add(64) },
+            )?;
+        }
+        last.see(key, span);
+        Ok(())
+    })?;
+    Ok(last)
+}
+
+fn entry(id: &str, raw: &[u8], fields: &LastKeys, index: usize, b: &mut Budget<'_>, totals: &mut Totals) -> Result<Option<Picture>, ImportError> {
+    let plain;
+    let raw = if fields.repeated {
+        let size = u64::try_from(raw.len()).map_err(|_| ImportError::limit())?;
+        b.charge(size, size)?;
+        plain = fields.object(raw)?;
+        plain.as_slice()
+    } else {
+        raw
+    };
     let Ok(file) = serde_json::from_slice::<File<'_>>(raw) else {
         return Ok(None);
     };
-    let (claimed, encoded) = if let Some(v) = file.url.strip_prefix("data:image/png;base64,") {
-        ("image/png", v)
-    } else if let Some(v) = file.url.strip_prefix("data:image/jpeg;base64,") {
-        ("image/jpeg", v)
-    } else {
+    let Some((claimed, encoded)) = PictureKind::of_address(&file.url) else {
         return Ok(None);
     };
     let Some(data) = b64(encoded, b)? else {
         return Ok(None);
     };
-    let Some((mime, w, h)) = dimensions(&data) else {
+    let Some((kind, natural)) = shown(claimed, &data, b, totals)? else {
+        return Ok(None);
+    };
+    if kind != claimed || file.mime != kind.content_type() {
+        b.note("image_mime_mismatch", id)?;
+    }
+    b.model(u64::try_from(data.len()).map_err(|_| ImportError::limit())?.saturating_add(2048))?;
+    let part = format!("scene/picture{index}.{}", kind.extension());
+    let media = Media { part: Arc::from(part), content_type: Arc::from(kind.content_type()), bytes: Arc::from(data) };
+    Ok(Some(Picture { media: Arc::new(media), natural }))
+}
+
+/// What a picture's kind and natural size are, held to the limits, or `None` for bytes that are no picture to show. A PNG or
+/// a JPEG is decoded, and is taken for what its bytes are; of the other kinds the type it was given must be borne out by its
+/// first bytes.
+fn shown(claimed: PictureKind, data: &[u8], b: &mut Budget<'_>, totals: &mut Totals) -> Result<Option<(PictureKind, Natural)>, ImportError> {
+    if claimed == PictureKind::Svg {
+        if !diacraft_doc::standin::is_svg(data) {
+            return Ok(None);
+        }
+        // A drawing states no number of pixels: only its bytes are held to a limit.
+        caps(0, 0, data.len(), totals, b)?;
+        return Ok(Some((claimed, None)));
+    }
+    if let Some(raster) = claimed.raster() {
+        let Some((w, h)) = raster.is(data).then(|| raster.size(data)).flatten() else {
+            return Ok(None);
+        };
+        caps(w, h, data.len(), totals, b)?;
+        return Ok(Some((claimed, Some((w, h)))));
+    }
+    let Some((mime, w, h)) = dimensions(data) else {
         return Ok(None);
     };
     if w == 0 || h == 0 {
@@ -268,19 +330,14 @@ fn entry(id: &str, raw: &[u8], index: usize, b: &mut Budget<'_>, totals: &mut To
     let count = caps(w, h, data.len(), totals, b)?;
     // Include decoder scratch before headers or pixels can allocate.
     if mime == "image/jpeg" {
-        admit_jpeg(&data, w, h, b)?;
+        admit_jpeg(data, w, h, b)?;
     } else {
         b.charge(count.saturating_mul(16), count.checked_mul(24).and_then(|n| n.checked_add(256 << 10)).ok_or_else(ImportError::limit)?)?;
     }
-    if !valid(&data, mime, (w, h), b)? {
+    if !valid(data, mime, (w, h), b)? {
         return Ok(None);
     }
-    if mime != claimed || file.mime != mime {
-        b.note("image_mime_mismatch", id)?;
-    }
-    b.model(u64::try_from(data.len()).map_err(|_| ImportError::limit())?.saturating_add(2048))?;
-    let part = format!("scene/picture{index}.{}", if mime == "image/png" { "png" } else { "jpg" });
-    Ok(Some(Media { part: Arc::from(part), content_type: Arc::from(mime), bytes: Arc::from(data) }))
+    Ok(PictureKind::of_content_type(mime).map(|kind| (kind, Some((w, h)))))
 }
 
 fn caps(w: u32, h: u32, len: usize, totals: &mut Totals, b: &Budget<'_>) -> Result<u64, ImportError> {
@@ -297,7 +354,7 @@ fn caps(w: u32, h: u32, len: usize, totals: &mut Totals, b: &Budget<'_>) -> Resu
 }
 
 pub(super) fn build(e: &Element, id: u32, place: &PageTransform, table: &MediaTable, b: &mut Budget<'_>) -> Result<Shape, ImportError> {
-    let Some(media) = e.file.as_ref().and_then(|id| table.get(id)).and_then(|m| m.as_ref()) else {
+    let Some(picture) = e.file.as_ref().and_then(|id| table.get(id)).and_then(Option::as_ref) else {
         let mut shape = super::shapes::build(e, id, place, b)?;
         b.note("image_unavailable", &e.id)?;
         shape.text =
@@ -308,12 +365,10 @@ pub(super) fn build(e: &Element, id: u32, place: &PageTransform, table: &MediaTa
     shape.kind = ShapeType::Foreign;
     shape.text = None;
     b.model(4096)?;
+    let compression = PictureKind::of_content_type(&picture.media.content_type).and_then(PictureKind::compression);
     shape.foreign = Some(Arc::new(ForeignData {
-        attrs: RawAttrs::from_pairs([
-            ("ForeignType", "Bitmap"),
-            ("CompressionType", if media.content_type.as_ref() == "image/png" { "PNG" } else { "JPEG" }),
-        ]),
-        picture: Some(Arc::clone(media)),
+        attrs: RawAttrs::from_pairs([("ForeignType", "Bitmap")].into_iter().chain(compression.map(|c| ("CompressionType", c)))),
+        picture: Some(Arc::clone(&picture.media)),
         ..Default::default()
     }));
     let sheet = Arc::make_mut(&mut shape.sheet);
@@ -326,7 +381,11 @@ pub(super) fn build(e: &Element, id: u32, place: &PageTransform, table: &MediaTa
         b.note("image_opacity_approximated", &e.id)?;
     }
     if !matches!(e.crop, crate::setting::Setting::Missing | crate::setting::Setting::Null) {
-        b.note("image_crop_approximated", &e.id)?;
+        match e.crop_rect.map_or(Crop::Unusable, |rect| Crop::of(rect, picture.natural)) {
+            Crop::Whole => {}
+            Crop::Part(shares) => crop::write(&mut sheet.cells, shares, [e.width / 96.0, e.height / 96.0], b)?,
+            Crop::Unusable => b.note("image_crop_approximated", &e.id)?,
+        }
     }
     if rounded(e) {
         b.note("image_corners_approximated", &e.id)?;

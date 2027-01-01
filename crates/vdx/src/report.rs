@@ -36,6 +36,8 @@ pub const TEXT_MARKER_INVALID: &str = "vdx_text_marker_invalid";
 pub const CONNECT_INVALID: &str = "vdx_connect_invalid";
 /// Ends a connection glues and no formula does.
 pub const GLUE_UNSET: &str = "vdx_glue_unset";
+/// Ends a list of connections names that no formula glues and that stay as the file has them.
+pub const GLUE_LOOSE: &str = "vdx_glue_loose";
 /// Values that are not of their kind.
 pub const VALUE_INVALID: &str = "vdx_value_invalid";
 /// Texts cut at the limit.
@@ -46,7 +48,7 @@ pub const PARTS_REPEATED: &str = "vdx_parts_repeated";
 pub const ROW_REPEATED: &str = "vdx_row_repeated";
 
 /// Every class, in the order the summary tells them.
-pub const CLASSES: [&str; 18] = [
+pub const CLASSES: [&str; 19] = [
     PICTURE_LEFT_OUT,
     MACROS_LEFT_OUT,
     PART_LEFT_OUT,
@@ -59,6 +61,7 @@ pub const CLASSES: [&str; 18] = [
     INSTANCE_SPARSE,
     CONNECT_INVALID,
     GLUE_UNSET,
+    GLUE_LOOSE,
     STYLE_LINK_INVALID,
     FONT_UNKNOWN,
     TEXT_MARKER_INVALID,

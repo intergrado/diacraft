@@ -9,14 +9,17 @@
 //! library's union, `path::outline`), one `EMR_POLYGON16` or `EMR_POLYPOLYGON16` with `NULL_PEN`, or past 16,000 points a path filled by `EMR_FILLPATH`.
 //! **EMF+ Dual** (section I, `dual`): each call writes its EMF+ records before its GDI records, which stay those of a file that is not Dual.
 
+pub(crate) mod dashes;
 mod line_kind;
+mod reach;
 
+use std::ops::Range;
 use std::sync::Arc;
 
 use diacraft_color::Rgba;
 use diacraft_render::export::{ExportError, TextMode};
 use diacraft_render::{Paint, Pixmap, Target, TextRun, without_points};
-use kurbo::{Affine, BezPath, Cap, PathEl, Stroke, StrokeOpts};
+use kurbo::{Affine, BezPath, PathEl, Stroke, StrokeOpts};
 
 use crate::dual::{Dual, PlusFill, Unions};
 use crate::limits::{
@@ -29,6 +32,7 @@ use crate::records::{Out, ty};
 use crate::scene::{ClipArea, Piece, Scene, Under, outline_tolerance, over_gradient};
 use crate::text::Written;
 use crate::{EmfArea, EmfOptions, NOTHING_DRAWN, Refusal};
+use dashes::{Dashing, MIN_DOT, dash, each_dash, runs, visible_dots, within_picture};
 use line_kind::LineKind;
 
 /// Stock objects (MS-EMF §2.1.31).
@@ -47,14 +51,6 @@ const WINDING: u32 = 2;
 
 /// The pen style of the one kind of pen the writer makes (MS-EMF §2.1.25): a LOGPEN's, whose caps and join are round.
 const PS_SOLID: u32 = 0;
-
-/// The shortest dash period the writer dashes a line by, in twips: a pattern shorter than this is drawn solid.
-const MIN_DASH_PERIOD: f64 = 0.01;
-
-/// The shortest mark of a dash, and dot of a solid line, under a round or square cap, in twips. A dot (nearly no length) is written this long, so
-/// that its ends round to two points (a dash of at least √2 twips does, whatever its angle) and every program draws its cap: a path of one point
-/// may draw nothing.
-const MIN_DOT: f64 = 2.0;
 
 /// The fewest points of a line's outline a dash gives: a dash counts as this many before the outline is made.
 pub(crate) const OUTLINE_POINTS_PER_DASH: u64 = 4;
@@ -100,13 +96,6 @@ struct Held {
     /// The one piece of a see-through fill, its colour already mixed: it hides no run of text.
     see_through: bool,
     plus: PlusFill,
-}
-
-/// How a line's dashes are drawn.
-pub(crate) enum Dashing {
-    Solid,
-    /// Dashed by the writer: the pattern (an even number of entries) and its offset, in twips.
-    Dashed(Vec<f64>, f64),
 }
 
 /// The writer. See the module documentation.
@@ -471,7 +460,7 @@ impl EmfTarget {
     // ---- Fills ----
 
     /// Writes the fill held back, if there is one.
-    fn flush(&mut self) {
+    pub(crate) fn flush(&mut self) {
         if let Some(h) = self.held.take() {
             self.begin_fill(&h.plus);
             self.held_fill(&h);
@@ -644,29 +633,6 @@ impl EmfTarget {
 
     // ---- Lines ----
 
-    /// How a line's dashes go: the pattern and its offset in twips, or solid. A pattern with an entry that is not a number or is
-    /// negative, whose sum is not positive, or whose offset is not a number, is solid.
-    fn dashing(&self, stroke: &Stroke) -> Dashing {
-        let pattern = &stroke.dash_pattern;
-        if pattern.is_empty() {
-            return Dashing::Solid;
-        }
-        let sum: f64 = pattern.iter().sum();
-        if pattern.iter().any(|d| !d.is_finite() || *d < 0.0) || !(sum.is_finite() && sum * self.scale >= MIN_DASH_PERIOD) {
-            return Dashing::Solid;
-        }
-        let offset = stroke.dash_offset * self.scale;
-        if !offset.is_finite() {
-            return Dashing::Solid;
-        }
-        // An odd pattern is written twice over, as SVG repeats it, so that its marks and gaps pair up.
-        let mut twips: Vec<f64> = pattern.iter().map(|d| d * self.scale).collect();
-        if twips.len() % 2 == 1 {
-            twips.extend_from_within(..);
-        }
-        Dashing::Dashed(twips, offset)
-    }
-
     /// The LOGPEN of a line `EMR_CREATEPEN` draws: its width in twips, at least 1, and its colour; `None` for a width past range.
     fn pen_of(&self, stroke: &Stroke, c: Rgba) -> Option<PenKey> {
         let width = round_within(stroke.width * self.scale, 1.0e9)?.max(1) as u32;
@@ -804,14 +770,14 @@ impl EmfTarget {
         self.out.ok()
     }
 
-    /// `path` (twips) dashed by `pattern` (made ready) from `offset`, all its dashes the open figures of one path in the order they
+    /// The figures `runs` (twips) dashed by `pattern` (made ready), all their dashes the open figures of one path in the order they
     /// lie, or `None` (the file refused) when they would pass the points left: each dash is counted as [`OUTLINE_POINTS_PER_DASH`] points of
     /// the outline before any is made.
-    fn own_dashes(&mut self, path: &BezPath, pattern: &[f64], offset: f64) -> Option<BezPath> {
+    fn own_dashes(&mut self, runs: &[(&[PathEl], f64)], pattern: &[f64]) -> Option<BezPath> {
         let left = self.out.points_left();
         let most = left / OUTLINE_POINTS_PER_DASH;
         let (mut count, mut run) = (0u64, Vec::new());
-        for figure in figures(path.elements()) {
+        for &(figure, offset) in runs {
             each_dash(figure, pattern, offset, &mut run, &mut |_| {
                 count += 1;
                 count <= most
@@ -821,28 +787,28 @@ impl EmfTarget {
                 return None;
             }
         }
-        let Some(dashed) = dash(path, pattern, offset, usize::try_from(left).unwrap_or(usize::MAX)) else {
+        let Some(dashed) = dash(runs, pattern, usize::try_from(left).unwrap_or(usize::MAX)) else {
             self.out.refuse(Refusal::Points);
             return None;
         };
         Some(dashed)
     }
 
-    fn stroke_target(&mut self, path: &BezPath, stroke: &Stroke, paint: &Paint) {
+    fn stroke_target(&mut self, path: &BezPath, stroke: &Stroke, paint: &Paint, paint_transform: Affine) {
         if !(stroke.width.is_finite() && stroke.width >= 0.0) {
             self.flush();
             return;
         }
-        let dashing = self.dashing(stroke);
-        let kind = LineKind::of(stroke, paint, &dashing);
         let visible = !matches!(paint, Paint::Solid(c) if c.a == 0);
         let same = visible && matches!(&self.held, Some(h) if h.path.elements() == path.elements());
         if !same {
             self.flush();
         }
-        if !self.drawing() || !visible {
+        if !self.drawing() || !visible || path.is_empty() {
             return;
         }
+        let dashing = self.line_dashing(path, stroke);
+        let kind = LineKind::of(stroke, paint, &dashing);
         let line = self.plus_line(path, stroke, paint, &dashing);
         if same && let Some(h) = self.held.take() {
             // The GDI records paint a fill and its round solid line together; the EMF+ records do whenever both are EMF+ items.
@@ -854,7 +820,7 @@ impl EmfTarget {
                     LineKind::Pen(c) => self.gdi_pair(h, stroke, c),
                     _ => {
                         self.held_fill(&h);
-                        self.gdi_line(path, stroke, paint, dashing, kind);
+                        self.gdi_line(path, stroke, paint, paint_transform, dashing, kind);
                     }
                 }
                 return;
@@ -863,7 +829,18 @@ impl EmfTarget {
             self.held_fill(&h);
         }
         self.begin_line(&line);
-        self.gdi_line(path, stroke, paint, dashing, kind);
+        self.gdi_line(path, stroke, paint, paint_transform, dashing, kind);
+    }
+
+    /// The dashing of the line `path`, cut to the picture or made solid when it holds more dashes than it could show. A path past
+    /// the coordinates of a file is left out before any dash of it is laid.
+    fn line_dashing(&self, path: &BezPath, stroke: &Stroke) -> Dashing {
+        let dashing = dashes::dashing(stroke, self.scale);
+        if matches!(dashing, Dashing::Solid) || path::plan(path.iter(), self.to_px).is_none() {
+            return dashing;
+        }
+        let picture = [self.width, self.height].map(|side| f64::from(side) * f64::from(TWIPS_PER_PIXEL));
+        within_picture(&in_twips(path, self.to_px), stroke, self.scale, picture, dashing)
     }
 
     /// The GDI records of a fill held for this very path and its round solid line, painted together.
@@ -888,11 +865,11 @@ impl EmfTarget {
     }
 
     /// The GDI records of a line.
-    fn gdi_line(&mut self, path: &BezPath, stroke: &Stroke, paint: &Paint, dashing: Dashing, kind: LineKind) {
+    fn gdi_line(&mut self, path: &BezPath, stroke: &Stroke, paint: &Paint, paint_transform: Affine, dashing: Dashing, kind: LineKind) {
         match kind {
             LineKind::Pen(c) => self.pen_line(path, self.to_px, stroke, c),
             LineKind::Outline(c) => self.outline_line(path, stroke, c, dashing),
-            LineKind::Area => self.outline(path, stroke, paint, dashing),
+            LineKind::Area => self.outline(path, stroke, paint, paint_transform, dashing),
         }
     }
 
@@ -943,9 +920,9 @@ impl EmfTarget {
                 }
                 path::capped_dots(twips, stroke.start_cap, MIN_DOT)
             }
-            Dashing::Dashed(pattern, offset) => {
+            Dashing::Dashed(pattern, offset, cut) => {
                 let ready = visible_dots(&pattern, stroke.start_cap);
-                self.own_dashes(&twips, &ready, offset)?
+                self.own_dashes(&runs(twips.elements(), offset, cut.as_deref()), &ready)?
             }
         };
         // Each element of what is stroked gives at least two points of the outline: more than are left refuses the picture before it is made.
@@ -1045,11 +1022,11 @@ impl EmfTarget {
 
     /// A see-through or gradient line, as the area it covers ([`Self::line_area`]), filled by the non-zero rule: its pieces mixed
     /// over what lies under it, or bands.
-    fn outline(&mut self, path: &BezPath, stroke: &Stroke, paint: &Paint, dashing: Dashing) {
+    fn outline(&mut self, path: &BezPath, stroke: &Stroke, paint: &Paint, paint_transform: Affine, dashing: Dashing) {
         let Some((area, _)) = self.line_area(path, stroke, dashing) else {
             return;
         };
-        let paint_m = self.to_px;
+        let paint_m = self.to_px * paint_transform;
         self.fill_in(&area, Affine::IDENTITY, paint, false, paint_m);
     }
 
@@ -1123,8 +1100,8 @@ impl Target for EmfTarget {
         self.fill_target(path, paint, even_odd, paint_transform);
     }
 
-    fn stroke(&mut self, path: &BezPath, stroke: &Stroke, paint: &Paint) {
-        self.stroke_target(path, stroke, paint);
+    fn stroke_with_paint_transform(&mut self, path: &BezPath, stroke: &Stroke, paint: &Paint, paint_transform: Affine) {
+        self.stroke_target(&without_points(path), stroke, paint, paint_transform);
     }
 
     fn blurred<F: FnOnce(&mut Self)>(&mut self, _sigma: f64, draw: F) {
@@ -1179,120 +1156,13 @@ impl Target for EmfTarget {
         self.text == TextMode::AsText
     }
 
+    fn text_stretches(&mut self, run: &TextRun<'_>) -> Vec<Range<usize>> {
+        if self.drawing() { crate::text::stretches(run, self.to_px) } else { run.whole() }
+    }
+
     fn text_run(&mut self, run: &TextRun<'_>) -> bool {
-        self.flush();
-        if self.text != TextMode::AsText {
-            return false;
-        }
-        if !self.drawing() {
-            // Nothing can be seen (or the picture is refused), and nothing is left to draw.
-            return true;
-        }
         crate::text::write_run(self, run, self.to_px)
     }
-}
-
-/// `path` dashed by `pattern` from `offset` (SVG's meaning: the pattern starts again at each figure), as open figures in the order they lie
-/// along each figure, or `None` past `limit` elements. kurbo holds a figure's first dash back to its end (to join it with a dash through the
-/// close): on a figure that does not join it, the dash is put back first.
-fn dash(path: &BezPath, pattern: &[f64], offset: f64, limit: usize) -> Option<BezPath> {
-    let mut out: Vec<PathEl> = Vec::new();
-    for figure in figures(path.elements()) {
-        let start = match figure.first() {
-            Some(PathEl::MoveTo(p)) => Some(*p),
-            _ => None,
-        };
-        let room = limit.saturating_sub(out.len()).saturating_add(1);
-        let mut dashed: Vec<PathEl> = kurbo::dash(figure.iter().copied(), offset, pattern).take(room).collect();
-        // What comes before the first start has nowhere to begin: it is left out.
-        let lead = dashed.iter().position(|e| matches!(e, PathEl::MoveTo(_))).unwrap_or(dashed.len());
-        dashed.drain(..lead);
-        let last = dashed.iter().rposition(|e| matches!(e, PathEl::MoveTo(_)));
-        if let (Some(k), Some(start)) = (last, start)
-            && k > 0
-            && dashed.get(k) == Some(&PathEl::MoveTo(start))
-        {
-            let n = dashed.len() - k;
-            dashed.rotate_right(n);
-        }
-        out.extend(dashed);
-        if out.len() > limit {
-            return None;
-        }
-    }
-    Some(BezPath::from_vec(out))
-}
-
-/// The figures of a path's elements: each from a start to the element before the next start (the first from the path's first element).
-pub(crate) fn figures(els: &[PathEl]) -> impl Iterator<Item = &[PathEl]> {
-    els.chunk_by(|_, b| !matches!(b, PathEl::MoveTo(_)))
-}
-
-/// Hands `each` the dashes kurbo makes of `figure` (twips) by `pattern` from `offset` (SVG's meaning: the pattern starts again at the figure's
-/// start), each a start and the segments after it, in the order kurbo gives them, until `each` answers false. What comes before the first
-/// start has nowhere to begin, and a start with no segment after it draws nothing: both are left out. `run` holds one dash at a time.
-pub(crate) fn each_dash(figure: &[PathEl], pattern: &[f64], offset: f64, run: &mut Vec<PathEl>, each: &mut impl FnMut(&[PathEl]) -> bool) {
-    run.clear();
-    let mut segment = false;
-    for el in kurbo::dash(figure.iter().copied(), offset, pattern) {
-        if let PathEl::MoveTo(_) = el {
-            if segment && !each(run) {
-                return;
-            }
-            run.clear();
-            run.push(el);
-            segment = false;
-        } else if !run.is_empty() {
-            run.push(el);
-            segment |= !matches!(el, PathEl::ClosePath);
-        }
-    }
-    if segment {
-        each(run);
-    }
-}
-
-/// Hands `each` the dashes of `figure` (twips) in the order they lie along it, until it answers false, one at a time, as
-/// [`EmfTarget`]'s own dashes are written: kurbo gives a figure's first dash last when it does not join it to a dash through the close, so the
-/// dashes are made twice, the first time to count them and keep the last, which is handed first when it starts at the figure's start.
-pub(crate) fn ordered_dashes(figure: &[PathEl], pattern: &[f64], offset: f64, run: &mut Vec<PathEl>, each: &mut impl FnMut(&[PathEl]) -> bool) {
-    let mut count = 0u64;
-    let mut last: Vec<PathEl> = Vec::new();
-    each_dash(figure, pattern, offset, run, &mut |d| {
-        count += 1;
-        last.clear();
-        last.extend_from_slice(d);
-        true
-    });
-    let start = match figure.first() {
-        Some(PathEl::MoveTo(p)) => Some(PathEl::MoveTo(*p)),
-        _ => None,
-    };
-    let held = count > 1 && start.is_some() && last.first() == start.as_ref();
-    if held && !each(&last) {
-        return;
-    }
-    let mut k = 0u64;
-    each_dash(figure, pattern, offset, run, &mut |d| {
-        k += 1;
-        if held && k == count { true } else { each(d) }
-    });
-}
-
-/// The pattern (twips, an even number of entries) a pen's dashes are laid out by: under a round or square cap a mark shorter than
-/// [`MIN_DOT`] is made that long, and the gap after it as much shorter (never below 0), so that a dot is drawn by every program. Under a flat
-/// cap such a mark draws nothing, in DiaCraft as in the file, and the pattern is kept.
-pub(crate) fn visible_dots(pattern: &[f64], cap: Cap) -> Vec<f64> {
-    let mut out = pattern.to_vec();
-    if cap != Cap::Butt {
-        for [mark, gap] in out.as_chunks_mut::<2>().0 {
-            if *mark < MIN_DOT {
-                *gap = (*gap - (MIN_DOT - *mark)).max(0.0);
-                *mark = MIN_DOT;
-            }
-        }
-    }
-    out
 }
 
 /// The plan of a clip path, with the path clamped into range (in twips) when a coordinate lies past [`crate::limits::MAX_TWIPS`]: a clip far

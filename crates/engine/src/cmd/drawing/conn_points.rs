@@ -26,7 +26,7 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
             [],
             None,
             "id: whole number, the shape (give id or ids, not both); \
-             ids: array of whole numbers, at most 5000, the shapes to describe, an ID named twice told once; \
+             ids: array of whole numbers, the shapes to describe, an ID named twice told once; \
              page: whole number, optional. The id of the page (default: the first page holding all the shapes); \
              min_gap: number, optional, paper inches. The least distance between points that a doubling keeps, from 0.01 to 2 (default 3 mm, 0.11811)",
             has_document,
@@ -37,7 +37,7 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
             "Double or Halve Connection Points",
             ["Home", "Tools"],
             None,
-            "id: whole number, the shape (give id or ids, not both); ids: array of whole numbers, at most 5000, the shapes to change in one undo \
+            "id: whole number, the shape (give id or ids, not both); ids: array of whole numbers, the shapes to change in one undo \
              step, an ID named twice counted once; action: text, double or halve. With double a point is added at the middle of every portion of \
              the edge, from one point to the next and from each end of an open edge to the point nearest it, every old point staying. With halve \
              the points of the newest doubling of the edge are taken away, never an original point; edge: whole number, optional, with one shape \
@@ -239,8 +239,8 @@ fn points(s: &mut Session, p: &Value) -> Result<Value> {
         page_for(doc, named_page, &request.ids, ID)?
     };
     let label = match request.action {
-        Action::Double => "Double connection points",
-        Action::Halve => "Halve connection points",
+        Action::Double => crate::step!("Double connection points"),
+        Action::Halve => crate::step!("Halve connection points"),
     };
     let answer = s.edit_if(label, |doc| {
         let answer = change_points(doc, page, &request).map_err(|problem| problem.into_engine(ID))?;

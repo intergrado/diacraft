@@ -9,5 +9,6 @@ pub(crate) mod perspective;
 pub(crate) mod reflection;
 pub(crate) mod shadows;
 pub(crate) mod sketch_draw;
+pub(crate) mod sketch_wander;
 pub(crate) mod solids;
 pub(crate) mod three_d;

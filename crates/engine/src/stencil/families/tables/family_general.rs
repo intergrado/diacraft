@@ -11,6 +11,7 @@
 
 pub(in crate::stencil) mod figure;
 pub(in crate::stencil) mod tables;
+pub(in crate::stencil) mod tips;
 
 use std::sync::Arc;
 
@@ -186,11 +187,11 @@ fn figure_of(id: &str) -> Option<(&'static Facts, Draw)> {
 /// Draws the figure of a master the family owns over its descriptor's placeholder, and shows the lengths of a metric variant in millimetres.
 fn finish(spec: &MasterSpec, units: Units, shape: &mut Shape) {
     let Some((facts, draw)) = figure_of(spec.id) else { return };
-    let mut pen = Pen::new(facts);
+    let mut pen = Pen::new(facts).on(units);
     draw(facts.id, &mut pen);
     figure::apply(pen, shape);
     figure::frame(facts, units, shape);
-    if units == Units::Metric && spec.has_unit_sizes() {
+    if units == Units::Metric && spec.has_family_sizes() {
         meta::show_in_millimetres(Arc::make_mut(&mut shape.sheet));
         for at in 0..shape.children.len() {
             if let Some(member) = shape.children.get_mut(at) {

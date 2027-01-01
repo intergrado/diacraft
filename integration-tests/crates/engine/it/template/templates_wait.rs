@@ -52,6 +52,7 @@ fn needs_lists_the_templates_stencils_that_are_files_and_those_of_its_seed() {
             ["garden-planning", "crops-vegetables", "crops-flowers"],
             "a bundled stencil is a file too"
         );
+        assert_eq!(template::needs("drain_waste_vent_plan", units), ["dwv-fittings", "annotations"]);
         assert_eq!(template::needs("block_diagram", units), ["blocks-raised", "blocks"]);
         assert_eq!(template::needs("basic_flowchart", units), ["cross-functional"], "Basic Flowchart Shapes is in the program, and never waits");
         assert!(template::needs("no_such_template", units).is_empty());

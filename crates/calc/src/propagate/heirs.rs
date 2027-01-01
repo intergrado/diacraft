@@ -38,7 +38,7 @@ pub(crate) enum Held {
 pub(crate) struct Heirs {
     /// Every sheet walked: each of them but the root style can take a cell of the root style.
     all: Rc<Vec<SheetRef>>,
-    /// The sheets by the styles their links name (their own, or their master shape's where they have none).
+    /// The sheets by the styles their links name: their own, and their master shape's, which come after it.
     by_link: HashMap<u32, Vec<SheetRef>>,
     /// The page shapes by the master shape they stand for.
     by_master: HashMap<ShapeRef, Rc<Vec<SheetRef>>>,
@@ -113,32 +113,37 @@ impl Heirs {
         ev.ctx.release_bytes((seen.len() as u64).saturating_mul(KEY_BYTES));
     }
 
-    /// A sheet of a page: a shape takes from the master shape it stands for, and its links are its own or that shape's.
+    /// A sheet of a page: a shape takes from the master shape it stands for, and from the styles that its own links and that shape's name.
     fn note_page_sheet(&mut self, ev: &mut Evaluator<'_, '_>, all: &mut Vec<SheetRef>, sheet: &SheetRef, data: &Sheet) {
         if !ev.steps(1) {
             return;
         }
-        let mut links = data.links;
+        let mut theirs = Links::default();
         if let SheetRef::Shape(at) = sheet
             && let Ok(Some(step)) = ev.res.master_step(at)
         {
             if let Some(master) = ev.res.sheet(&SheetRef::Shape(step.shape.clone())) {
-                links =
-                    Links { line: links.line.or(master.links.line), fill: links.fill.or(master.links.fill), text: links.text.or(master.links.text) };
+                theirs = master.links;
             }
             if ev.ctx.hold_bytes(KEY_BYTES) {
                 Rc::make_mut(self.by_master.entry(step.shape).or_default()).push(sheet.clone());
             }
         }
-        self.note(ev, all, sheet.clone(), links);
+        self.note_both(ev, all, sheet.clone(), [data.links, theirs]);
     }
 
-    /// Lists a sheet: among all, and under each style its links name, once for each.
+    /// Lists a sheet that takes from no master.
     fn note(&mut self, ev: &mut Evaluator<'_, '_>, all: &mut Vec<SheetRef>, sheet: SheetRef, links: Links) {
+        self.note_both(ev, all, sheet, [links, Links::default()]);
+    }
+
+    /// Lists a sheet: among all, and under each style that its own links and its master's name, once for each.
+    fn note_both(&mut self, ev: &mut Evaluator<'_, '_>, all: &mut Vec<SheetRef>, sheet: SheetRef, links: [Links; 2]) {
         if !ev.ctx.hold_bytes(KEY_BYTES) {
             return;
         }
-        let named = [links.line, links.fill, links.text];
+        let [own, theirs] = links;
+        let named = [own.line, own.fill, own.text, theirs.line, theirs.fill, theirs.text];
         for (at, id) in named.iter().enumerate() {
             let Some(id) = id else { continue };
             if named.iter().take(at).any(|before| *before == Some(*id)) || !ev.ctx.hold_bytes(KEY_BYTES) {

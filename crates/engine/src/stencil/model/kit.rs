@@ -3,29 +3,29 @@
 //! Everything here is plain geometry made by a function from the public notations' generic shapes (a dog-eared note, a cylinder);
 //! nothing is traced or copied. A figure is a `Vec<OwnedPath>` for [`crate::stencil::Outline::Code`]: shares of the box, fixed lengths in inches and
 //! one clamped corner radius ([`crate::stencil::Co`]), so a resize moves every vertex, and a fixed length or a corner radius follows the page's drop
-//! scale (`Co` writes it times the factor a drop beyond the range of eight wrote). Every point set is on the outline it is made for and faces away
-//! from it, which this file's unit tests and the catalogue test hold; a point set is a `const` a master names (`points:
-//! &GRID3`), and a diagonal point of [`RING8`] leaves along the horizontal axis, since the router knows the four ways out and no more.
+//! scale (`Co` writes it times the factor a drop beyond the range of eight wrote). Every point set is on the outline it is made for and faces into
+//! the shape, which this file's unit tests and the catalogue test hold; a point set is a `const` a master names (`points:
+//! &GRID3`), and a diagonal point of [`RING8`] faces along the horizontal axis, since the router knows the four ways out and no more.
 
 use crate::stencil::group_master::MemberFrame;
 use crate::stencil::{Co, Flag, OwnedPath, Point, Seg, TextBox, fh, fr, fw, mix, pt};
 
 /// The four middles of the sides of a box, top first and then anticlockwise.
-pub(in crate::stencil) const SIDES: [Point; 4] = [pt(0.5, 1.0, 0.0, 1.0), pt(0.0, 0.5, -1.0, 0.0), pt(0.5, 0.0, 0.0, -1.0), pt(1.0, 0.5, 1.0, 0.0)];
+pub(in crate::stencil) const SIDES: [Point; 4] = [pt(0.5, 1.0, 0.0, -1.0), pt(0.0, 0.5, 1.0, 0.0), pt(0.5, 0.0, 0.0, 1.0), pt(1.0, 0.5, -1.0, 0.0)];
 
 /// Three points on each side, at a quarter, a half and three quarters: twelve, taken anticlockwise round the box from the top's right end.
 pub(in crate::stencil) const GRID3: [Point; 12] = grid3();
 
-/// Eight points on the ellipse that fills the box, every 45 degrees anticlockwise from the top. A diagonal one leaves along the horizontal axis.
+/// Eight points on the ellipse that fills the box, every 45 degrees anticlockwise from the top. A diagonal one faces along the horizontal axis.
 pub(in crate::stencil) const RING8: [Point; 8] = [
-    pt(0.5, 1.0, 0.0, 1.0),
-    pt(0.146_446_609_406_726_2, 0.853_553_390_593_273_8, -1.0, 0.0),
-    pt(0.0, 0.5, -1.0, 0.0),
-    pt(0.146_446_609_406_726_2, 0.146_446_609_406_726_2, -1.0, 0.0),
-    pt(0.5, 0.0, 0.0, -1.0),
-    pt(0.853_553_390_593_273_8, 0.146_446_609_406_726_2, 1.0, 0.0),
-    pt(1.0, 0.5, 1.0, 0.0),
-    pt(0.853_553_390_593_273_8, 0.853_553_390_593_273_8, 1.0, 0.0),
+    pt(0.5, 1.0, 0.0, -1.0),
+    pt(0.146_446_609_406_726_2, 0.853_553_390_593_273_8, 1.0, 0.0),
+    pt(0.0, 0.5, 1.0, 0.0),
+    pt(0.146_446_609_406_726_2, 0.146_446_609_406_726_2, 1.0, 0.0),
+    pt(0.5, 0.0, 0.0, 1.0),
+    pt(0.853_553_390_593_273_8, 0.146_446_609_406_726_2, -1.0, 0.0),
+    pt(1.0, 0.5, -1.0, 0.0),
+    pt(0.853_553_390_593_273_8, 0.853_553_390_593_273_8, -1.0, 0.0),
 ];
 
 /// The text block of a label that sits under its figure: 1.6 times as wide as the box, and 0.35 of its height tall, from 0.4 of the height below it to 0.05 below. Its place is a formula of
@@ -49,10 +49,10 @@ const fn grid3() -> [Point; 12] {
     let mut out = [pt(0.0, 0.0, 0.0, 0.0); 12];
     let mut i = 0;
     while i < 3 {
-        out[i] = pt(shares[2 - i], 1.0, 0.0, 1.0);
-        out[3 + i] = pt(0.0, shares[2 - i], -1.0, 0.0);
-        out[6 + i] = pt(shares[i], 0.0, 0.0, -1.0);
-        out[9 + i] = pt(1.0, shares[i], 1.0, 0.0);
+        out[i] = pt(shares[2 - i], 1.0, 0.0, -1.0);
+        out[3 + i] = pt(0.0, shares[2 - i], 1.0, 0.0);
+        out[6 + i] = pt(shares[i], 0.0, 0.0, 1.0);
+        out[9 + i] = pt(1.0, shares[i], -1.0, 0.0);
         i += 1;
     }
     out

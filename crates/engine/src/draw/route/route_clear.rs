@@ -6,14 +6,26 @@
 //! the shortest clear candidate wins by length and [`Lengths::bend`] for each bend, the first of a tie. An end inside its box, or leaving it
 //! inwards, has no box to leave, and with no clear candidate the route of rules 1 to 6 stands. The two boxes are the only obstacles here.
 
-use crate::draw::route::{self, Dir, Lengths, P, Turn, directions, dot, flaws, length_of, near, step, sub, tidy};
+mod by_halves;
+
+pub(super) use by_halves::by_halves;
+
+use crate::draw::line_end::{Leg, length_along};
+use crate::draw::route::{self, Dir, Lengths, P, ZlegEnd, directions, dot, flaws, keeps_ways, near, step, sub, tidy};
 
 /// A leg that only grazes a box, or touches its edge, is not inside it.
 const INSET: f64 = 1.0e-6;
 
 /// How far a middle leg of a way round keeps from the boxes, in paper inches (the specifications' `LineToNode` of a quarter-inch page is 0.125):
-/// it lies on a line a [`Lengths::jog`] from a box's edge, and a line nearer than this is no candidate.
+/// it lies on a line a [`Lengths::jog`] from a box's edge, and a line nearer than this is no candidate. A right-angle line whose standoff is
+/// shorter keeps the standoff.
 pub(super) const CLEARANCE: f64 = 0.125;
+
+/// What a way round keeps to: the boxes it may not enter, and the legs of the lines its ends stand on, which it runs along as little as it can.
+pub(super) struct Kept<'a> {
+    pub(super) boxes: Vec<&'a Quad>,
+    pub(super) lines: &'a [Leg],
+}
 
 /// A shape's box on the page: its four corners, in order round it (either way).
 pub type Quad = [P; 4];
@@ -23,26 +35,36 @@ pub(in crate::draw) fn twice_the_area(quad: &Quad) -> f64 {
     (0..4).map(|i| quad[i].0 * quad[(i + 1) % 4].1 - quad[(i + 1) % 4].0 * quad[i].1).sum()
 }
 
-/// The points of a route that stays out of the boxes of its begin and end: [`route::route`] (with its `turn`), or the shortest way round when that enters one.
+/// The points of a route that stays out of the boxes of its begin and end: [`route::route`], the middle leg of a Z near `near_end`, or the shortest way round when that enters one.
 pub fn route_clear(
     b: P,
     bdir: Option<Dir>,
     e: P,
     edir: Option<Dir>,
     [begin_box, end_box]: [Option<&Quad>; 2],
-    turn: Option<Turn>,
+    near_end: Option<ZlegEnd>,
     lengths: &Lengths,
 ) -> Vec<P> {
-    let plain = route::route(b, bdir, e, edir, turn, lengths);
+    let plain = route::route(b, bdir, e, edir, near_end, lengths);
     if !(b.0.is_finite() && b.1.is_finite() && e.0.is_finite() && e.1.is_finite()) || near(b, e) {
         return plain;
     }
     let (u, v) = directions(b, bdir, e, edir);
-    let boxes: Vec<&Quad> = [begin_box.filter(|q| leaves(q, b, u)), end_box.filter(|q| leaves(q, e, v))].into_iter().flatten().collect();
-    if boxes.is_empty() || clear(&plain, &boxes, 0.0) {
+    kept_clear(plain, (b, u), (e, v), [begin_box, end_box], lengths)
+}
+
+/// The route `plain` between two ends, each at its place and leaving by its way, or the shortest way round the boxes of the ends when it enters one, if there is such a way.
+pub(super) fn kept_clear(plain: Vec<P>, (b, u): (P, Dir), (e, v): (P, Dir), boxes: [Option<&Quad>; 2], lengths: &Lengths) -> Vec<P> {
+    let kept = Kept { boxes: obstacles(boxes, (b, u), (e, v)), lines: &[] };
+    if kept.boxes.is_empty() || clear(&plain, &kept.boxes, 0.0) {
         return plain;
     }
-    around(b, u, e, v, &boxes, lengths).unwrap_or(plain)
+    around(b, u, e, v, &kept, lengths).unwrap_or(plain)
+}
+
+/// The boxes of the two ends, each at its place and leaving by its way, that are obstacles: not one that its end is inside of, or leaves inwards.
+pub(super) fn obstacles([begin_box, end_box]: [Option<&Quad>; 2], (b, u): (P, Dir), (e, v): (P, Dir)) -> Vec<&Quad> {
+    [begin_box.filter(|q| leaves(q, b, u)), end_box.filter(|q| leaves(q, e, v))].into_iter().flatten().collect()
 }
 
 /// Whether an end on `quad` can leave it along `out`: it is not inside the box, and a step out is not either.
@@ -58,8 +80,13 @@ pub fn crosses(points: &[P], b: P, bdir: Option<Dir>, e: P, edir: Option<Dir>, b
         return false;
     }
     let (u, v) = directions(b, bdir, e, edir);
-    let boxes: Vec<&Quad> = [begin_box.filter(|q| leaves(q, b, u)), end_box.filter(|q| leaves(q, e, v))].into_iter().flatten().collect();
+    let boxes = obstacles([begin_box, end_box], (b, u), (e, v));
     !boxes.is_empty() && !clear(points, &boxes, 0.0)
+}
+
+/// Whether `p` is inside the box, or on its border.
+pub(super) fn holds(quad: &Quad, p: P) -> bool {
+    inside(quad, p, -1.0e-9)
 }
 
 /// Whether `p` is inside the box by more than `margin` (a distance).
@@ -81,6 +108,17 @@ fn winding(quad: &Quad) -> Option<f64> {
 
 /// Whether the segment `a` to `b` goes into the box grown by `margin` on every side (a distance).
 fn enters_beyond(a: P, b: P, quad: &Quad, margin: f64) -> bool {
+    enters_grown(a, b, quad, |_| margin)
+}
+
+/// Whether the leg `a` to `b` runs along the box nearer to it than `off`, a distance for upright legs and one for level ones, or goes into it. A box ahead of the leg or behind it is not near.
+fn runs_near(a: P, b: P, quad: &Quad, off: P) -> bool {
+    let off = if (a.0 - b.0).abs() < (a.1 - b.1).abs() { (off.0, 0.0) } else { (0.0, off.1) };
+    enters_grown(a, b, quad, |side| dot((side.0.abs(), side.1.abs()), off))
+}
+
+/// Whether the segment `a` to `b` goes into the box, each side of it moved out by the distance that `margin` gives for the side's normal.
+fn enters_grown(a: P, b: P, quad: &Quad, margin: impl Fn(P) -> f64) -> bool {
     let Some(sign) = winding(quad) else { return false };
     let d = sub(b, a);
     let (mut from, mut to) = (0.0_f64, 1.0_f64);
@@ -93,7 +131,7 @@ fn enters_beyond(a: P, b: P, quad: &Quad, margin: f64) -> bool {
         }
         // The side's normal pointing in, and how far inside the side the segment starts and how fast it goes in.
         let n = (-edge.1 / length * sign, edge.0 / length * sign);
-        let start = dot(n, sub(a, p)) + margin - INSET;
+        let start = dot(n, sub(a, p)) + margin(n) - INSET;
         let rate = dot(n, d);
         if rate.abs() < 1.0e-15 {
             if start < 0.0 {
@@ -109,7 +147,7 @@ fn enters_beyond(a: P, b: P, quad: &Quad, margin: f64) -> bool {
 
 /// Whether no leg of the route enters any of the boxes grown by `margin`; the first and the last leg, which stand on the boxes of their ends, are held
 /// to the boxes themselves.
-fn clear(points: &[P], boxes: &[&Quad], margin: f64) -> bool {
+pub(super) fn clear(points: &[P], boxes: &[&Quad], margin: f64) -> bool {
     let last = points.len().saturating_sub(2);
     points.windows(2).enumerate().all(|(i, w)| {
         let margin = if i == 0 || i == last { 0.0 } else { margin };
@@ -147,15 +185,23 @@ fn lines(a: f64, c: f64, boxes: &[&Quad], span: impl Fn(&Quad) -> (f64, f64), jo
 /// The shortest clear route of the family: out of each end by a standoff, then three middle legs (across, along, across, or the reverse) on the
 /// ends' own lines, the middle between them, or a standoff past each box and past both ends. The full standoff at both ends is tried first, and a
 /// half one where that finds nothing.
-fn around(b: P, u: Dir, e: P, v: Dir, boxes: &[&Quad], lengths: &Lengths) -> Option<Vec<P>> {
+pub(super) fn around(b: P, u: Dir, e: P, v: Dir, kept: &Kept<'_>, lengths: &Lengths) -> Option<Vec<P>> {
     let (out, back) = (lengths.standoff(u), lengths.standoff(v));
     [(out, back), (out / 2.0, back), (out, back / 2.0), (out / 2.0, back / 2.0)]
         .into_iter()
-        .find_map(|stubs| shortest(b, u, e, v, boxes, stubs, lengths))
+        .find_map(|stubs| shortest((b, u), (e, v), kept, stubs, lengths, |points| clear(points, &kept.boxes, lengths.clearance)))
 }
 
-#[expect(clippy::cast_precision_loss, reason = "a candidate way has at most seven points, exact in f64")]
-fn shortest(b: P, u: Dir, e: P, v: Dir, boxes: &[&Quad], (out, back): (f64, f64), lengths: &Lengths) -> Option<Vec<P>> {
+/// The route of the family that costs least, out of the two ends, each at its place and leaving by its way, by `out` and `back`, of those that `is_free` takes.
+fn shortest(
+    (b, u): (P, Dir),
+    (e, v): (P, Dir),
+    kept: &Kept<'_>,
+    (out, back): (f64, f64),
+    lengths: &Lengths,
+    is_free: impl Fn(&[P]) -> bool,
+) -> Option<Vec<P>> {
+    let boxes = kept.boxes.as_slice();
     let (bs, es) = (step(b, u, out), step(e, v, back));
     let xs = lines(
         bs.0,
@@ -165,7 +211,7 @@ fn shortest(b: P, u: Dir, e: P, v: Dir, boxes: &[&Quad], (out, back): (f64, f64)
             let x = extent(q);
             (x.0, x.2)
         },
-        lengths.jog,
+        lengths.jog.0,
     );
     let ys = lines(
         bs.1,
@@ -175,19 +221,18 @@ fn shortest(b: P, u: Dir, e: P, v: Dir, boxes: &[&Quad], (out, back): (f64, f64)
             let x = extent(q);
             (x.1, x.3)
         },
-        lengths.jog,
+        lengths.jog.1,
     );
-    let mut best: Option<(f64, Vec<P>)> = None;
+    let mut best: Option<(f64, f64, Vec<P>)> = None;
     let mut consider = |points: Vec<P>| {
         let points = tidy(points);
-        let leaves = points.get(1).is_some_and(|second| dot(sub(*second, b), u.vector()) > 0.0);
-        let arrives = points.len().checked_sub(2).and_then(|i| points.get(i)).is_some_and(|before| dot(sub(e, *before), v.vector()) < 0.0);
-        if !leaves || !arrives || flaws(&points) > 0 || !clear(&points, boxes, lengths.clearance) {
+        if !keeps_ways(&points, u, v) || flaws(&points) > 0 || !is_free(&points) {
             return;
         }
-        let price = length_of(&points) + lengths.bend * points.len().saturating_sub(2) as f64;
-        if best.as_ref().is_none_or(|(least, _)| price < *least - 1.0e-12) {
-            best = Some((price, points));
+        let (along, price) = (length_along(&points, kept.lines), lengths.price(&points));
+        let is_better = |least: f64, cheapest: f64| along < least - 1.0e-9 || (along <= least + 1.0e-9 && price < cheapest - 1.0e-12);
+        if best.as_ref().is_none_or(|(least, cheapest, _)| is_better(*least, *cheapest)) {
+            best = Some((along, price, points));
         }
     };
     // Across, along, across: out of `bs` to a line `y`, along it to a line `x`, and across to `es`'s height.
@@ -202,9 +247,13 @@ fn shortest(b: P, u: Dir, e: P, v: Dir, boxes: &[&Quad], (out, back): (f64, f64)
             consider(vec![b, bs, (x, bs.1), (x, y), (es.0, y), es, e]);
         }
     }
-    best.map(|(_, points)| points)
+    best.map(|(.., points)| points)
 }
 
 #[cfg(test)]
 #[path = "../../../../../unit-tests/crates/engine/src/draw/route/route_clear/tests.rs"]
 mod tests;
+
+#[cfg(kani)]
+#[path = "../../../../../kani-tests/crates/engine/src/draw/route/route_clear/kani_proofs.rs"]
+mod kani_proofs;

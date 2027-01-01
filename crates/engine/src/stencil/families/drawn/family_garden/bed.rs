@@ -86,7 +86,7 @@ pub(super) fn finish(spec: &MasterSpec, units: Units, shape: &mut Shape) {
     }
     put(&mut sheet.cells, "LineColor", Cell::with_formula("RGB(139,100,60)", None));
     inner_edge(sheet, unit);
-    words(sheet, unit);
+    words(sheet, unit, data_unit);
     let mut parts = Vec::with_capacity(3);
     for (ix, shown) in (0_u32..).zip(said) {
         if ix > 0 {
@@ -114,12 +114,12 @@ fn inner_edge(sheet: &mut Sheet, unit: &'static str) {
     sheet.insert_section(after, Arc::new(section));
 }
 
-/// The two fields and the text block below the bed.
-fn words(sheet: &mut Sheet, unit: &'static str) {
+/// The two fields and the text block below the bed. A field says the unit of its data (`data_unit`), which another program shows the number in.
+fn words(sheet: &mut Sheet, unit: &'static str, data_unit: &'static str) {
     let mut fields = Section::new("Field", None);
     for (ix, data_row) in (0_u32..).zip(["BedLength", "BedWidth"]) {
         let mut field = Row { ix: Some(ix), ..Row::default() };
-        put(&mut field.cells, "Value", Cell::with_formula(&format!("Prop.{data_row}"), None));
+        put(&mut field.cells, "Value", formula(&format!("Prop.{data_row}"), data_unit));
         put(&mut field.cells, "Format", string(WORDS_FORMAT));
         put(&mut field.cells, "Type", Cell::constant(Value::from_text("2")));
         fields.append_row(Arc::new(field));

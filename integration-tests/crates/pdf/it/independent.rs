@@ -11,7 +11,8 @@ use diacraft_render::Renderer;
 use diacraft_testkit::build::ShapeBuilder;
 use diacraft_testkit_base::tool;
 
-use crate::pdf::{foreign, picture};
+use crate::built_letters::{WORDS, renderer, words};
+use crate::pdf::{foreign, picture, styled};
 use crate::support::*;
 
 /// A scratch folder of this test's own, removed at the end.
@@ -72,6 +73,23 @@ fn another_reader_finds_the_text_and_the_embedded_fonts() {
     // One embedded subset: its name starts with the six-letter subset tag, and the `emb` column says yes.
     let rows: Vec<&str> = fonts.lines().skip(2).collect();
     assert!(!rows.is_empty() && rows.iter().all(|r| r.contains(" yes ")), "{fonts}");
+}
+
+#[test]
+fn another_reader_finds_a_sentence_with_a_built_letter() {
+    if !tool::is_here("pdftotext") {
+        return;
+    }
+    let dir = Scratch::new("built");
+    let doc = one_page(vec![words(WORDS, 0), styled(3, 0.5, "Go, a\u{11D}o", "Plain Sans", 0)]);
+    let out = export_page(&mut renderer(), &doc, 1, &PdfOptions::default()).expect("exports");
+    let file = dir.0.join("page.pdf");
+    std::fs::write(&file, &out.bytes).expect("written");
+    let text = Command::new("pdftotext").arg(&file).arg("-").output().expect("pdftotext runs");
+    assert!(text.status.success(), "{}", String::from_utf8_lossy(&text.stderr));
+    let text = String::from_utf8_lossy(&text.stdout).into_owned();
+    let lines: Vec<&str> = text.lines().filter(|line| !line.trim().is_empty()).collect();
+    assert_eq!(lines, [WORDS, "Go, a\u{11D}o"], "{text:?}");
 }
 
 #[test]

@@ -17,10 +17,7 @@ use diacraft_doc::{
     ShapeRef, Sheet, SheetRef, Value, WriteOrigin,
 };
 
-use crate::draw::fields::Env;
-
-/// The functions that answer with a time.
-const CLOCK: [&str; 5] = ["NOW", "DOCCREATION", "DOCLASTEDIT", "DOCLASTSAVE", "DOCLASTPRINT"];
+use crate::draw::fields::{CLOCK_CALLS, Env};
 
 /// The steps of the evaluator that one save may spend on these cells: those of one commit.
 const STEPS: u64 = Budget::DEFAULT_STEPS;
@@ -164,5 +161,5 @@ fn in_sheet<'d>(sheet: &'d Sheet, zero_too: bool, at: impl Fn() -> SheetRef, fou
 /// Whether `cell` calls the clock and holds no value, or, with `zero_too`, a 0 with no unit.
 fn lacks(cell: &Cell, zero_too: bool) -> bool {
     let empty = cell.value.as_ref().is_none_or(|value| zero_too && cell.unit.is_none() && value.number() == Some(0.0));
-    empty && matches!(&cell.formula, FormulaSlot::Local(formula) if formula.calls_any(&CLOCK))
+    empty && matches!(&cell.formula, FormulaSlot::Local(formula) if formula.calls_any(&CLOCK_CALLS))
 }

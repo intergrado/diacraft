@@ -5,14 +5,14 @@ use proptest::prelude::*;
 
 use crate::support::{graph, near, node, row, settings};
 
-const DIRECTIONS: [Direction; 4] = [Direction::TopToBottom, Direction::LeftToRight, Direction::BottomToTop, Direction::RightToLeft];
+pub const DIRECTIONS: [Direction; 4] = [Direction::TopToBottom, Direction::LeftToRight, Direction::BottomToTop, Direction::RightToLeft];
 
-fn laid(g: &Graph, rooms: &[f64], dir: Direction, gap: f64) -> Layout {
+pub fn laid(g: &Graph, rooms: &[f64], dir: Direction, gap: f64) -> Layout {
     layout_lanes(g, rooms, &settings(Style::Flowchart(dir), gap, gap), &mut Work::new()).unwrap()
 }
 
 /// How far the level or upright piece from `a` to `b` is from the box of shape `i`: negative inside it.
-fn distance(g: &Graph, l: &Layout, i: usize, a: (f64, f64), b: (f64, f64)) -> f64 {
+pub fn distance(g: &Graph, l: &Layout, i: usize, a: (f64, f64), b: (f64, f64)) -> f64 {
     let (n, at) = (&g.nodes[i], l.places[i]);
     let dx = (a.0.min(b.0) - at.0).max(at.0 - a.0.max(b.0)) - n.width / 2.0;
     let dy = (a.1.min(b.1) - at.1).max(at.1 - a.1.max(b.1)) - n.height / 2.0;

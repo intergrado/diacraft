@@ -7,25 +7,33 @@ use serde_json::json;
 
 use super::Branch;
 use super::rename::Naming;
-use super::tree::Node;
+use super::tree::{Node, name_of};
 use crate::app::DiacraftApp;
 use crate::commands::bad;
 
 impl DiacraftApp {
-    /// `window.explorerBranch`: folds or unfolds a branch of the tree, a page, its Shapes or Layers folder, a group or a group's Shapes folder; without `open` it is toggled.
-    pub(crate) fn explorer_branch_command(&mut self, name: &str, page: Option<u32>, shape: Option<u32>, open: Option<bool>) -> Result<()> {
+    /// `window.explorerBranch`: folds or unfolds a branch of the tree, a page, its Shapes or Layers folder, a layer, a group or a group's Shapes folder; without `open` it is toggled.
+    pub(crate) fn explorer_branch_command(
+        &mut self,
+        name: &str,
+        page: Option<u32>,
+        shape: Option<u32>,
+        layer: Option<u32>,
+        open: Option<bool>,
+    ) -> Result<()> {
         const ID: &str = "window.explorerBranch";
         let page_of = || page.ok_or_else(|| bad(ID, "missing `page`"));
         let node = match name.trim().to_ascii_lowercase().as_str() {
             "page" => Node::Page(page_of()?),
             "layers" => Node::Layers(page_of()?),
+            "layer" => Node::Layer { page: page_of()?, ix: layer.ok_or_else(|| bad(ID, "missing `layer`"))? },
             "shapes" => match shape {
                 None => Node::Shapes(page_of()?),
                 Some(id) => Node::Members { page: page_of()?, id },
             },
             "group" => Node::Shape { page: page_of()?, id: shape.ok_or_else(|| bad(ID, "missing `shape`"))? },
             _ => Node::Branch(Branch::from_name(name).ok_or_else(|| {
-                let names: Vec<&str> = Branch::ALL.iter().map(|b| b.word()).chain(["page", "shapes", "layers", "group"]).collect();
+                let names: Vec<&str> = Branch::ALL.iter().map(|b| b.word()).chain(["page", "shapes", "layers", "layer", "group"]).collect();
                 bad(ID, format!("no branch `{}`; the branches are: {}", diacraft_engine::shown(name, 32), names.join(", ")))
             })?),
         };
@@ -42,19 +50,24 @@ impl DiacraftApp {
             let doc = self.session().document().ok_or_else(|| bad(ID, "no document open"))?;
             let at = doc.find_shape(Owner::Page(page), id).ok_or_else(|| bad(ID, format!("page {page} has no shape {id}")))?;
             let shape = doc.shape(&at).ok_or_else(|| bad(ID, format!("page {page} has no shape {id}")))?;
-            let name = shape.name.as_deref().or(shape.name_u.as_deref()).map_or_else(|| format!("Sheet.{id}"), |n| diacraft_engine::shown(n, 48));
+            let name = name_of(shape).map_or_else(|| format!("Sheet.{id}"), |n| diacraft_engine::shown(n, 48));
             (shape.kind == ShapeType::Guide, at.path.len() > 1, name)
         };
         if self.current_page() != Some(page) {
             self.execute("page.select", &json!({ "id": page }))?;
         }
-        self.ui.panes.explorer.cursor = Some(Node::Shape { page, id });
+        // The window of a group shows its members alone: any other shape, and a guide, is picked in the window of the page.
+        self.show_where_they_are(&[id]);
         if guide {
             return self.pick_guide(page, id);
         }
         self.ensure_scene(page);
         let (drawn, selectable) = self.ui.edit.scene().map_or((false, false), |scene| (scene.get(id).is_some(), scene.selectable(id)));
-        // A refusal is the command's error: a notice set here would go the moment the command succeeds.
+        // A refusal is the command's error: a notice set here would go the moment the command succeeds. The scene answers for every shape of the page, one it has no item for too,
+        // so this is asked first.
+        if !selectable {
+            return Err(bad(ID, format!("{name} is locked against selection, or its layer is locked or hidden.")));
+        }
         if !drawn && member {
             // A member of a group whose Selection is Group only has no item in the scene: the tree is the way to it.
             self.select_unseen(page, id);
@@ -62,9 +75,6 @@ impl DiacraftApp {
         }
         if !drawn {
             return Err(bad(ID, format!("{name} is past what the window draws, so it cannot be selected.")));
-        }
-        if !selectable {
-            return Err(bad(ID, format!("{name} is locked against selection, or its layer is locked or hidden.")));
         }
         self.select(&[id]);
         self.reveal_selection();
@@ -84,7 +94,7 @@ impl DiacraftApp {
         Ok(())
     }
 
-    /// `window.explorerRename`: opens the name box of a row (F2). A folder, a pattern and a built-in style keep their names, and are refused in words.
+    /// `window.explorerRename`: opens the name box of a row (F2). A folder and a built-in style keep their names, and are refused in words.
     pub(crate) fn explorer_rename_command(&mut self, of: &str, id: u32, page: Option<u32>) -> Result<()> {
         const ID: &str = "window.explorerRename";
         let page = page.or_else(|| self.current_page());
@@ -104,7 +114,7 @@ impl DiacraftApp {
                     return Err(bad(ID, format!("there is no page {id}")));
                 }
             }
-            Node::Shape { page, id } => {
+            Node::Shape { page, id } | Node::LayerShape { page, id, .. } => {
                 if doc.page(page).is_none() {
                     return Err(bad(ID, format!("there is no page {page}")));
                 }
@@ -116,7 +126,7 @@ impl DiacraftApp {
                 if doc.page(page).is_none() {
                     return Err(bad(ID, format!("there is no page {page}")));
                 }
-                if !read_layers(doc, page).unwrap_or_default().iter().any(|layer| layer.ix == ix) {
+                if !read_layers(doc, page).map_err(|e| e.into_engine(ID))?.iter().any(|layer| layer.ix == ix) {
                     return Err(bad(ID, format!("there is no layer {ix}")));
                 }
             }
@@ -127,16 +137,14 @@ impl DiacraftApp {
                 }
             }
             Node::Master(id) => {
-                let master = doc.master(id).ok_or_else(|| bad(ID, format!("there is no master {id}")))?;
-                if Branch::of_master(master.pattern_flags) != Branch::Masters {
-                    return Err(bad(ID, "A pattern keeps its name."));
+                if doc.master(id).is_none() {
+                    return Err(bad(ID, format!("there is no master {id}")));
                 }
             }
             Node::Branch(_) | Node::Shapes(_) | Node::Layers(_) | Node::Members { .. } => {
                 return Err(bad(ID, "that row cannot be renamed"));
             }
         }
-        self.ui.panes.explorer.cursor = Some(node);
         self.ui.panes.explorer.naming = Some(Naming::new(node));
         Ok(())
     }

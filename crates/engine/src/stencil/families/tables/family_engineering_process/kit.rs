@@ -14,11 +14,22 @@ const MAX_WORDS: usize = 400;
 
 /// The paths of the figure `text` for a box `aspect` times as wide as it is tall, the stroked ones merged.
 pub(in crate::stencil) fn paths(text: &str, aspect: f64) -> Vec<Path> {
-    merged(expanded(text, aspect).iter().take(MAX_PATHS).filter_map(|p| read(p).ok()).collect())
+    merged(pieces(text, aspect))
+}
+
+/// The paths of the figure `text` for a box `aspect` times as wide as it is tall, each in a section of its own: a master that is a line pattern bent to its line.
+pub(in crate::stencil) fn paths_apart(text: &str, aspect: f64) -> Vec<Path> {
+    pieces(text, aspect)
+}
+
+/// The paths of the figure `text`, each part read as it stands.
+fn pieces(text: &str, aspect: f64) -> Vec<Path> {
+    expanded(text, aspect).iter().take(MAX_PATHS).filter_map(|p| read(p).ok()).collect()
 }
 
 /// Our rule, a master of these families keeps few sections: the stroked paths under one condition are one `Geometry` section of several runs;
 /// a filled path, a path that draws nothing, and a circle (an `Ellipse` row is a section's whole path), keep a section of their own.
+/// A master that is a line pattern bent to its line merges no path, since a program that bends the piece joins the runs of one section with a stroke and draws zigzags.
 fn merged(paths: Vec<Path>) -> Vec<Path> {
     let mut out: Vec<Path> = Vec::new();
     for path in paths {
@@ -113,8 +124,14 @@ fn y(v: f64) -> E {
 /// One path.
 fn read(text: &str) -> Result<Path, String> {
     let (text, hidden, stroke_only, invisible) = read_flags(text.trim())?;
+    // `!`: a closed path that is filled only.
+    let (text, fill_only) = text.strip_prefix('!').map_or((text, false), |rest| (rest.trim(), true));
     let words: Vec<&str> = text.split_whitespace().take(MAX_WORDS).collect();
-    read_words(&words, hidden, stroke_only, invisible)
+    let path = read_words(&words, hidden, stroke_only, invisible)?;
+    match (fill_only, path.fill) {
+        (true, false) => Err("only a closed path is filled".to_owned()),
+        _ => Ok(Path { stroke: path.stroke && !fill_only, ..path }),
+    }
 }
 
 /// The path's leading condition and flags, and the text of its words.
@@ -145,7 +162,7 @@ fn read_flags(text: &str) -> Result<(&str, Option<String>, bool, bool), String> 
 /// rectangle, `G x y x y ..` a closed polygon, `C cx cy r` a circle whose radius is `r` of the width, `O cx cy rx ry` an ellipse (half axes in
 /// shares of the width and the height) and `E cx cy r` a circle whose radius is `r` of the height. A closed path is filled and stroked, an open
 /// one stroked only. Before the words ([`read_flags`]), `{formula}` hides the path while the formula is true (`NoShow`, which is how a menu item
-/// that writes a cell changes the figure), `~` strokes a closed path only, and `^R ..` is a box that draws nothing (a text-only figure's box).
+/// that writes a cell changes the figure), `~` strokes a closed path only, `!` fills one only, and `^R ..` is a box that draws nothing (a text-only figure's box).
 fn read_words(words: &[&str], hidden: Option<String>, stroke_only: bool, invisible: bool) -> Result<Path, String> {
     let mut at = 0;
     let mut segs: Vec<Seg> = Vec::new();

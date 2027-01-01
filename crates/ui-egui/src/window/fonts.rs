@@ -4,14 +4,25 @@
 //! typefaces come from `epaint_default_fonts` through its accessor functions, compressed in the web build, and `NOTICE` says what is in the
 //! binary and which checks keep the rest out. A character no face has is a box (egui's `Tofu`), never a panic: only `egui_kittest` sets `Panic`
 //! (`docs/testing.md`, "Characters no face draws"). Every proportional chain ends with Hack, so the characters Hack has and Ubuntu Light lacks
-//! (the arrows of a status-bar notice) are drawn by the bundled faces alone, which are the only faces the web build loads.
+//! (the arrows of a status-bar notice) are drawn by the bundled faces alone. A browser adds to them only the carried DejaVu Sans, for Arabic and
+//! Hebrew, and it then draws every other character it has that the two lack. On a Mac the carried DejaVu Sans stands at the end of every proportional chain,
+//! for the signs of the Mac's keys (`with_mac_signs`). The Japanese and Chinese faces stand behind all of them (`han_faces.rs`).
 
+mod drawing;
+mod face_wait_card;
+pub(crate) mod face_waits;
+mod han_faces;
+mod handwriting_face;
 mod script_faces;
 
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
+pub(crate) use han_faces::HanFaces;
+pub(crate) use handwriting_face::{HandwritingFace, print_needs_handwriting, words_need_handwriting};
+
 use diacraft_fonts::{Face, FontDb, FontStyle, MatchKind, Outline};
+use egui::os::OperatingSystem;
 use egui::{FontData, FontDefinitions, FontFamily};
 
 /// The monospace typeface.
@@ -74,28 +85,51 @@ pub fn strong_family() -> FontFamily {
 
 /// The always-available definitions: Ubuntu Light for text with Hack behind it, and Hack first for monospace.
 pub fn font_definitions() -> FontDefinitions {
+    bundled(epaint_default_fonts::hack_regular(), epaint_default_fonts::ubuntu_light())
+}
+
+/// The definitions of the two typefaces, each given as its file. One with no bytes, which a browser build gives for a packed copy it cannot read, is no font, and egui panics on it: it is
+/// left out, and the log says so.
+fn bundled(hack: &'static [u8], ubuntu_light: &'static [u8]) -> FontDefinitions {
     let mut definitions = FontDefinitions::empty();
-    definitions.font_data.insert(HACK.to_owned(), Arc::new(FontData::from_static(epaint_default_fonts::hack_regular())));
-    definitions.font_data.insert(UBUNTU_LIGHT.to_owned(), Arc::new(FontData::from_static(epaint_default_fonts::ubuntu_light())));
+    for (name, bytes) in [(HACK, hack), (UBUNTU_LIGHT, ubuntu_light)] {
+        if bytes.is_empty() {
+            log::warn!("the interface typeface {name} could not be read and is left out");
+        } else {
+            definitions.font_data.insert(name.to_owned(), Arc::new(FontData::from_static(bytes)));
+        }
+    }
     // Hack behind Ubuntu Light, for the characters Ubuntu Light lacks and Hack has: the arrows, the box-drawing and block characters, more of the geometric shapes. It is in the
     // binary already, so the module is no larger; a character neither has is a box (egui's `Tofu`, which eframe keeps), and no letter of the proportional text moves.
-    definitions.families.insert(FontFamily::Proportional, vec![UBUNTU_LIGHT.to_owned(), HACK.to_owned()]);
+    let proportional = chain(&definitions, [UBUNTU_LIGHT, HACK]);
+    definitions.families.insert(FontFamily::Proportional, proportional.clone());
     // Ubuntu Light after Hack, for the characters Hack lacks (a square root, say), as egui's own default does.
-    definitions.families.insert(FontFamily::Monospace, vec![HACK.to_owned(), UBUNTU_LIGHT.to_owned()]);
-    definitions.families.insert(strong_family(), vec![UBUNTU_LIGHT.to_owned(), HACK.to_owned()]);
+    let monospace = chain(&definitions, [HACK, UBUNTU_LIGHT]);
+    definitions.families.insert(FontFamily::Monospace, monospace);
+    definitions.families.insert(strong_family(), proportional);
     definitions
+}
+
+/// The bundled typefaces `names` that `definitions` holds, in that order: egui panics on a chain that names a face it was not given.
+fn chain(definitions: &FontDefinitions, names: [&str; 2]) -> Vec<String> {
+    names.into_iter().filter(|name| definitions.font_data.contains_key(*name)).map(str::to_owned).collect()
 }
 
 /// Prefer regular interface text from an already discovered database. This never scans font folders,
 /// but may lazily load catalogued files: filesystem-backed databases must be prepared on a worker.
 /// The bundled text faces remain available for missing glyphs, and the monospace chain is unchanged.
 pub fn font_definitions_with(db: &FontDb) -> FontDefinitions {
-    let mut definitions = font_definitions();
+    with_faces_of(db, font_definitions())
+}
+
+/// `definitions` with the faces of `db` the interface takes before and behind the bundled ones.
+fn with_faces_of(db: &FontDb, mut definitions: FontDefinitions) -> FontDefinitions {
     for family in UI_FAMILIES {
         let Some(regular) = interface_face(db, family, false) else { continue };
         let regular_name = format!("{family}-UI-Regular");
         insert_face(&mut definitions, &regular_name, &regular);
-        let regular_chain = vec![regular_name, UBUNTU_LIGHT.to_owned(), HACK.to_owned()];
+        let mut regular_chain = chain(&definitions, [UBUNTU_LIGHT, HACK]);
+        regular_chain.insert(0, regular_name);
         let mut strong_chain = regular_chain.clone();
         if let Some(bold) = interface_face(db, family, true) {
             let bold_name = format!("{family}-UI-Bold");
@@ -106,8 +140,24 @@ pub fn font_definitions_with(db: &FontDb) -> FontDefinitions {
         definitions.families.insert(strong_family(), strong_chain);
         break;
     }
-    // A face for Arabic and one for Hebrew, behind the others, for the text box (`script_faces.rs`).
+    // A face for Arabic and one for Hebrew, behind the others, for what a person types into a box (`script_faces.rs`).
     script_faces::add_script_faces(db, &mut definitions);
+    definitions
+}
+
+/// On a Mac the interface's chains end with the DejaVu Sans every build carries, so that the signs of its keys (⌘ ⌥ ⌃ ⇧) are drawn and
+/// [`crate::commands::shortcuts`] writes keys with them. The face stands behind every other face, so it draws nothing they have, and egui is handed the
+/// program's own bytes: nothing is copied. Elsewhere the chains are as they were.
+pub(crate) fn with_mac_signs(os: OperatingSystem, mut definitions: FontDefinitions) -> FontDefinitions {
+    if !os.is_mac() {
+        return definitions;
+    }
+    for (family, bold, name) in [(FontFamily::Proportional, false, "Mac-Signs"), (strong_family(), true, "Mac-Signs-Bold")] {
+        let mut data = FontData::from_static(diacraft_fonts::carried_dejavu_sans(bold));
+        data.tweak.hinting = Some(false);
+        definitions.font_data.insert(name.to_owned(), Arc::new(data));
+        definitions.families.entry(family).or_default().push(name.to_owned());
+    }
     definitions
 }
 
@@ -127,7 +177,7 @@ fn interface_face(db: &FontDb, family: &str, bold: bool) -> Option<Face> {
         || (!bold && !(350..=500).contains(&face.weight()))
         || face.data().len() > MAX_UI_FACE_BYTES
         || LOGOS.iter().any(|&ch| face.glyph_for(ch) != 0)
-        // The DejaVu Sans every build carries is for a drawing's words: the interface keeps to the machine's faces and the bundled two.
+        // The DejaVu Sans every build carries is for a drawing's words: it is no interface face. It stands behind them for Arabic and Hebrew alone.
         || diacraft_fonts::is_carried_dejavu_sans(&face)
     {
         return None;
@@ -181,3 +231,7 @@ fn insert_face(definitions: &mut FontDefinitions, name: &str, face: &Face) {
     data.tweak.hinting = Some(false);
     definitions.font_data.insert(name.to_owned(), Arc::new(data));
 }
+
+#[cfg(test)]
+#[path = "../../../../unit-tests/crates/ui-egui/src/window/fonts/tests.rs"]
+mod tests;

@@ -18,20 +18,21 @@ use kurbo::{BezPath, PathEl, Point};
 
 use super::Kind;
 use super::kinds::on_page;
+use super::sides::{Across, Side};
 use crate::draw::{Pose, Problem, Reader, require_shape, shape_mut, write_cells};
 use crate::stencil::{length, number_text, plain};
 
 /// The precision handed to the path library, as the shape operations hand it (`shapeops::PRECISION`).
 const PRECISION: f64 = 1.0e-5;
 
-/// The most walls one page's outlines are worked out for: past it the page's walls keep what they draw.
+/// The most walls one page's outlines are worked out for, each side of a room counted as one: past it the page's walls keep what they draw.
 pub(crate) const MAX_WALLS: usize = 4_096;
 
 /// The most stretches one wall draws: past it the wall draws its plain band, with no opening cut.
-const MAX_PIECES: usize = 2_048;
+pub(super) const MAX_PIECES: usize = 2_048;
 
 /// Two lengths this close, in inches of the drawing, are one.
-const NEAR: f64 = 1.0e-6;
+pub(super) const NEAR: f64 = 1.0e-6;
 
 /// How far past an end a joint may stretch it, in thicknesses of the band it meets.
 const MOST_STRETCH: f64 = 2.0;
@@ -39,7 +40,7 @@ const MOST_STRETCH: f64 = 2.0;
 /// How near parallel a frame must run to a wall to open it: the sine of the angle between them.
 const PARALLEL: f64 = 1.0e-4;
 
-/// One wall of the page: where it is, its band and how far each end is stretched.
+/// One wall of the page: where it is, its band and how far each end is stretched. A side of a room is one too: `id` and `at` are the room's and `pose` the side's.
 #[derive(Clone, Debug)]
 pub(super) struct Band {
     pub id: u32,
@@ -50,16 +51,30 @@ pub(super) struct Band {
     pub line_y: f64,
     /// How far the band reaches past the begin and past the end.
     pub stretch: (f64, f64),
+    /// The side of the room this band is, for a band that is no wall of its own.
+    pub side: Option<Side>,
 }
+
+/// What becomes of the `Geometry` sections a shape's master gives it while the shape draws an outline of its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Aside {
+    /// A wall's are hidden, and a wall that is plain again shows them by a flag of its own.
+    Hidden,
+    /// A room's section that fills goes on filling and strokes nothing, and the others are hidden. The flags go with the outline.
+    Unstroked,
+}
+
+/// A door, a window or an opening of the page: its `ID`, where it is and its width.
+pub(super) type Opening = (u32, Pose, f64);
 
 type P = (f64, f64);
 
 /// The stretches a wall draws, in its frame: `None` for its plain band.
-type Outline = Option<Vec<(P, P)>>;
+pub(super) type Outline = Option<Vec<(P, P)>>;
 
 impl Band {
     /// The band's ends along its frame's x, stretched.
-    fn x_range(&self) -> (f64, f64) {
+    pub(super) fn x_range(&self) -> (f64, f64) {
         (-self.stretch.0, self.length + self.stretch.1)
     }
 
@@ -67,6 +82,32 @@ impl Band {
     fn corners(&self) -> [P; 4] {
         let (x0, x1) = self.x_range();
         [(x0, 0.0), (x1, 0.0), (x1, self.thickness), (x0, self.thickness)].map(|p| self.pose.up(p))
+    }
+
+    /// Where in the band's frame a shape let go `x` along it stands: held so that an opening (`width` wide) stays on the band, and `across` it.
+    pub(super) fn place(&self, x: f64, width: Option<f64>, across: Across) -> P {
+        if let Some(side) = &self.side {
+            return side.pin("", x, width, across).1;
+        }
+        let half = width.map_or(0.0, |width| width * 0.5);
+        let along = if half > 0.0 && self.length >= 2.0 * half { x.clamp(half, self.length - half) } else { x.clamp(0.0, self.length) };
+        let y = match across {
+            Across::Between => self.thickness * 0.5,
+            Across::Against { inside: true, out } => self.thickness + out,
+            Across::Against { inside: false, out } => -out,
+        };
+        (along, y)
+    }
+
+    /// The turn on the page of the picture of a shape the band holds: along a wall's line, half a turn more for a fixture on its right, and on a side of a room as [`Side::angle`] says,
+    /// half a turn more for an opening it turns over by both its flips.
+    pub(super) fn turn(&self, across: Across) -> f64 {
+        if let Some(side) = &self.side {
+            let over = across == Across::Between && side.turns_over();
+            return side.angle("", &self.pose, across).1 + if over { std::f64::consts::PI } else { 0.0 };
+        }
+        let (x, y) = self.pose.up_vector((1.0, 0.0));
+        y.atan2(x) + if matches!(across, Across::Against { inside: false, .. }) { std::f64::consts::PI } else { 0.0 }
     }
 
     /// The band's outline on the page, stretched: a closed path of its four corners.
@@ -135,7 +176,7 @@ pub(super) fn band_of(reader: &Reader<'_>, id: u32, at: ShapeRef) -> Option<Band
     let (length, thickness, line_y) = (reader.number(&sheet, "Width"), reader.number(&sheet, "Height"), reader.number(&sheet, "LocPinY"));
     let pose = reader.pose(&sheet);
     let finite = [length, thickness, line_y, pose.pin.0, pose.pin.1, pose.angle, pose.loc.0, pose.loc.1].iter().all(|v| v.is_finite());
-    (finite && length > NEAR && thickness > NEAR).then_some(Band { id, at, pose, length, thickness, line_y, stretch: (0.0, 0.0) })
+    (finite && length > NEAR && thickness > NEAR).then_some(Band { id, at, pose, length, thickness, line_y, stretch: (0.0, 0.0), side: None })
 }
 
 /// Stretches each band's ends that lie in another band (**a joint**): an end of a wall that lies in another wall's band (to a millionth of an inch,
@@ -226,7 +267,7 @@ fn outside_gap((a, b): (P, P), (lo, hi): (f64, f64)) -> Vec<(P, P)> {
 }
 
 /// The stretch of a wall's frame that the openings of the page leave open, for each opening in it: from where its frame's x starts to where it ends along the wall.
-fn gaps(band: &Band, openings: &[(u32, Pose, f64)]) -> Vec<(f64, f64)> {
+pub(super) fn gaps(band: &Band, openings: &[Opening]) -> Vec<(f64, f64)> {
     let e = band.slack();
     let (x0, x1) = band.x_range();
     openings
@@ -243,7 +284,7 @@ fn gaps(band: &Band, openings: &[(u32, Pose, f64)]) -> Vec<(f64, f64)> {
 }
 
 /// The stretches `pieces` with every opening of `open` taken out of them; `None` as soon as they are more than [`MAX_PIECES`], with no further opening read.
-fn cut(mut pieces: Vec<(P, P)>, open: impl IntoIterator<Item = (f64, f64)>) -> Option<Vec<(P, P)>> {
+pub(super) fn cut(mut pieces: Vec<(P, P)>, open: impl IntoIterator<Item = (f64, f64)>) -> Option<Vec<(P, P)>> {
     for gap in open {
         pieces = pieces.into_iter().flat_map(|piece| outside_gap(piece, gap)).collect();
         if pieces.len() > MAX_PIECES {
@@ -318,38 +359,49 @@ fn section_of(pieces: &[(P, P)], ix: u32) -> Section {
     section
 }
 
-/// The `IX` of the `Geometry` sections the wall's master gives it.
-fn inherited(doc: &Document, at: &ShapeRef) -> BTreeSet<u32> {
+/// The `IX` of the `Geometry` sections the shape's master gives it.
+pub(super) fn inherited(doc: &Document, at: &ShapeRef) -> BTreeSet<u32> {
     let master = doc.shape(at).and_then(|s| s.master).and_then(|m| doc.master(m));
     let Some(top) = master.and_then(|m| m.shapes.get(0)) else { return BTreeSet::new() };
     top.sheet.sections.iter().filter(|s| s.name.as_str() == "Geometry" && !s.del).filter_map(|s| s.ix).collect()
 }
 
-/// The flag that hides a section, as a constant.
-fn no_show(on: bool) -> CellEdit {
+/// A flag that sets a section aside, as a constant.
+fn flag(on: bool) -> CellEdit {
     CellEdit::Cell(Cell::constant(Value::from_text(if on { "1" } else { "0" })).with_unit("BOOL"))
 }
 
-/// Gives the wall at `at` its outline: `Some` stretches, a section of its own after the master's, which are hidden (`NoShow` 1, their rows and the values the
-/// wall holds in them kept); `None`, its plain band: the section of its own goes and the master's are shown again. **The outline is the wall's one `Geometry` section whose `IX`
-/// is none of its master's**; a wall that holds none and is plain is not written, nor is one that holds what it would be given.
-fn write_outline(doc: &mut Document, page: u32, at: &ShapeRef, pieces: Option<&[(P, P)]>) -> Result<(), Problem> {
+/// Gives the shape at `at` its outline: `Some` stretches, a section of its own after the master's, which are set aside as `aside` says (their rows and the values
+/// the shape holds in them kept); `None`, its plain band: the section of its own goes and the master's are shown again. **The outline is the shape's one `Geometry` section whose `IX`
+/// is none of its master's**; a shape that holds none and is plain is not written, nor is one that holds what it would be given.
+pub(super) fn write_outline(doc: &mut Document, page: u32, at: &ShapeRef, pieces: Option<&[(P, P)]>, aside: Aside) -> Result<(), Problem> {
     let master = inherited(doc, at);
     let sheet = SheetRef::Shape(at.clone());
     let shape = doc.shape(at).ok_or_else(|| Problem::failed("the wall went away"))?;
     let geometry = || shape.sheet.sections.iter().filter(|s| s.name.as_str() == "Geometry");
     let ours: Vec<&Section> = geometry().filter(|s| s.ix.is_some_and(|ix| !master.contains(&ix))).map(|s| &**s).collect();
     let reader = Reader::new(doc);
-    let hidden = master.iter().all(|ix| reader.addr_number(&sheet, &CellAddr::in_section("Geometry", Some(*ix), "NoShow")) != 0.0);
-    let flags =
-        |on: bool| master.iter().map(|ix| (sheet.clone(), CellAddr::in_section("Geometry", Some(*ix), "NoShow"), no_show(on))).collect::<Vec<_>>();
+    let of = |ix: u32, cell: &str| CellAddr::in_section("Geometry", Some(ix), cell);
+    let fills = |ix: u32| aside == Aside::Unstroked && reader.addr_number(&sheet, &of(ix, "NoFill")) == 0.0;
+    let set_aside: Vec<CellAddr> = master.iter().map(|ix| of(*ix, if fills(*ix) { "NoLine" } else { "NoShow" })).collect();
+    let hidden = set_aside.iter().all(|addr| reader.addr_number(&sheet, addr) != 0.0);
+    let flags = |on: bool| set_aside.iter().map(|addr| (sheet.clone(), addr.clone(), flag(on))).collect::<Vec<_>>();
     let Some(pieces) = pieces else {
         if ours.is_empty() {
             return Ok(());
         }
-        write_cells(doc, flags(false))?;
+        if aside == Aside::Hidden {
+            write_cells(doc, flags(false))?;
+        }
         let shape = shape_mut(doc, page, &at.path).ok_or_else(|| Problem::failed("the wall went away"))?;
-        Arc::make_mut(&mut shape.sheet).remove_sections(|s| s.name.as_str() == "Geometry" && s.ix.is_some_and(|ix| !master.contains(&ix)));
+        let sheet = Arc::make_mut(&mut shape.sheet);
+        if aside == Aside::Unstroked {
+            for addr in &set_aside {
+                sheet.remove_cell(addr);
+            }
+            sheet.remove_sections(|s| s.name.as_str() == "Geometry" && !s.del && s.cells.is_empty() && s.rows.is_empty());
+        }
+        sheet.remove_sections(|s| s.name.as_str() == "Geometry" && s.ix.is_some_and(|ix| !master.contains(&ix)));
         return Ok(());
     };
     let above = geometry().filter_map(|s| s.ix).chain(master.iter().copied()).max().map_or(0, |ix| ix.saturating_add(1));
@@ -368,6 +420,18 @@ fn write_outline(doc: &mut Document, page: u32, at: &ShapeRef, pieces: Option<&[
     Ok(())
 }
 
+/// The doors, windows and openings on the top level of `page`.
+pub(super) fn openings(reader: &Reader<'_>, page: u32, masters: &HashMap<u32, Kind>) -> Vec<Opening> {
+    on_page(reader.doc(), page, masters)
+        .into_iter()
+        .filter(|(_, _, kind)| *kind == Kind::Opening)
+        .map(|(at, shape, _)| {
+            let sheet = SheetRef::Shape(at);
+            (shape.id, reader.pose(&sheet), reader.number(&sheet, "Width"))
+        })
+        .collect()
+}
+
 /// Draws the walls of `page` again.
 pub(super) fn redraw(doc: &mut Document, page: u32, masters: &HashMap<u32, Kind>) -> Result<(), Problem> {
     let mut bands = bands(doc, page, masters);
@@ -376,15 +440,7 @@ pub(super) fn redraw(doc: &mut Document, page: u32, masters: &HashMap<u32, Kind>
     }
     crate::tally::draw::walls_worked_out(bands.len());
     stretched(&mut bands);
-    let reader = Reader::new(doc);
-    let openings: Vec<(u32, Pose, f64)> = on_page(doc, page, masters)
-        .into_iter()
-        .filter(|(_, _, kind)| *kind == Kind::Opening)
-        .map(|(at, shape, _)| {
-            let sheet = SheetRef::Shape(at);
-            (shape.id, reader.pose(&sheet), reader.number(&sheet, "Width"))
-        })
-        .collect();
+    let openings = openings(&Reader::new(doc), page, masters);
     let paths: Vec<PathData> = bands.iter().map(|band| PathData::from_bezpath(&band.path())).collect();
     let inputs: Vec<(&PathData, FillRule)> = paths.iter().map(|p| (p, FillRule::NonZero)).collect();
     // A union the library refuses leaves the walls as they are drawn: the drawing is not wrong, only not cleaned up.
@@ -393,7 +449,7 @@ pub(super) fn redraw(doc: &mut Document, page: u32, masters: &HashMap<u32, Kind>
     let outlines: Vec<(ShapeRef, Outline)> =
         bands.iter().map(|band| (band.at.clone(), outline(band, &bands, &union, &gaps(band, &openings)))).collect();
     for (at, pieces) in outlines {
-        write_outline(doc, page, &at, pieces.as_deref())?;
+        write_outline(doc, page, &at, pieces.as_deref(), Aside::Hidden)?;
     }
     Ok(())
 }

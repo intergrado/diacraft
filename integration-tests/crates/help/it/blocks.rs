@@ -159,6 +159,48 @@ fn a_list_ends_at_a_blank_line_and_what_is_indented_after_it_is_refused() {
 }
 
 #[test]
+fn a_list_marker_with_no_text_is_refused_and_left_out_of_a_paragraph() {
+    let body = "- \na\n";
+    assert_eq!(problems(body), [(1, Code::ListItemEmpty)]);
+    let got = read(body).topic.doc.blocks;
+    assert!(matches!(got.as_slice(), [Block::Para(text)] if text.source == "a"), "{got:?}");
+}
+
+#[test]
+fn a_list_marker_with_no_text_alone_or_beside_other_blocks_is_refused() {
+    for marker in ["-", "- ", "1.", "1. "] {
+        assert_eq!(problems(&format!("{marker}\n")), [(1, Code::ListItemEmpty)], "{marker:?} alone");
+        let got = read(&format!("{marker}\n")).topic.doc.blocks;
+        assert!(got.is_empty(), "{marker:?} alone: {got:?}");
+        assert_eq!(problems(&format!("{marker}\na\n")), [(1, Code::ListItemEmpty)], "{marker:?} before a paragraph");
+        let got = read(&format!("{marker}\na\n")).topic.doc.blocks;
+        assert!(matches!(got.as_slice(), [Block::Para(text)] if text.source == "a"), "{marker:?} before a paragraph: {got:?}");
+        assert_eq!(problems(&format!("a\n\n{marker}\n")), [(3, Code::ListItemEmpty)], "{marker:?} after a paragraph");
+        assert_eq!(problems(&format!("- a\n{marker}\n")), [(2, Code::ListItemEmpty)], "{marker:?} in a list");
+        let got = read(&format!("- a\n{marker}\n")).topic.doc.blocks;
+        assert!(matches!(got.as_slice(), [Block::List(list)] if items(list) == ["a"]), "{marker:?} in a list: {got:?}");
+        assert_eq!(problems(&format!("{marker}\n- a\n")), [(1, Code::ListItemEmpty)], "{marker:?} before a list");
+    }
+}
+
+#[test]
+fn a_lone_dash_inside_a_paragraph_is_text() {
+    for (body, expected) in [("a\n-\n", "a -"), ("a\n- \n", "a -"), ("a\n-\nb\n", "a - b"), ("a\n1.\n", "a 1.")] {
+        assert!(problems(body).is_empty(), "{body:?}: {:?}", problems(body));
+        let got = read(body).topic.doc.blocks;
+        assert!(matches!(got.as_slice(), [Block::Para(text)] if text.source == expected), "{body:?}: {got:?}");
+    }
+}
+
+#[test]
+fn two_or_more_dashes_are_still_an_underline_or_a_break() {
+    assert_eq!(problems("--\n"), [(1, Code::Setext)]);
+    assert_eq!(problems("Title\n--\n"), [(2, Code::Setext)]);
+    assert_eq!(problems("---\n"), [(1, Code::ThematicBreak)]);
+    assert_eq!(problems("- - -\n"), [(1, Code::ThematicBreak)]);
+}
+
+#[test]
 fn a_note_is_one_box_of_lines_joined_with_a_space() {
     let got = blocks("> first\n> second\n>third\n");
     let Block::Note(note) = &got[0] else { panic!("{got:?}") };
@@ -252,6 +294,27 @@ fn a_picture_the_format_refuses_is_found_with_its_line() {
     assert_eq!(problems("![a](site:Bad Name)\n"), [(1, Code::PictureName)]);
     assert_eq!(problems("![a](site:)\n"), [(1, Code::PictureName)]);
     assert!(problems("text ![a](site:x) more\n").contains(&(1, Code::PictureAlone)));
+}
+
+#[test]
+fn a_picture_of_a_stencil_is_a_block_of_its_shapes() {
+    let got = blocks("![Shapes of Pipes and Valves - Valves 1](stencil:valves-1)\n");
+    let alt = "Shapes of Pipes and Valves - Valves 1".to_owned();
+    assert_eq!(got, [Block::Shapes { stencil: "valves-1".to_owned(), alt, line: 8 }]);
+    let escaped = blocks("![A \\[bracket\\] shown](stencil:basic)\n");
+    assert_eq!(escaped, [Block::Shapes { stencil: "basic".to_owned(), alt: "A [bracket] shown".to_owned(), line: 8 }]);
+    // It has no run of text of its own: a translation reaches its alt text alone.
+    assert!(got[0].texts().is_empty());
+}
+
+#[test]
+fn a_picture_of_a_stencil_with_a_bad_id_or_inside_a_sentence_is_found_with_its_line() {
+    for id in ["", "Valves", "1x", "a b", "a/b"] {
+        assert_eq!(problems(&format!("![a](stencil:{id})\n")), [(1, Code::TargetId)], "{id:?}");
+    }
+    assert_eq!(problems("![](stencil:valves-1)\n"), [(1, Code::PictureAlt)]);
+    assert!(problems("See ![a](stencil:valves-1) here.\n").contains(&(1, Code::PictureAlone)));
+    assert!(problems("![a](stencil:valves-1) and more\n").contains(&(1, Code::PictureAlone)));
 }
 
 #[test]

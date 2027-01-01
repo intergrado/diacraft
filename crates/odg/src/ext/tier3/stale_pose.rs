@@ -10,7 +10,7 @@ use crate::paper::of_paper;
 /// with the frame cells as the reader rebuilds them. A line's frame is its ends and its `Width` is not compared (see [`END_CELLS`]).
 pub(super) fn stale_pose(t: &Tier2, native: &Sheet) -> Vec<&'static str> {
     let mut out: Vec<&'static str> = Vec::new();
-    let one_d = native.cells.contains_key("BeginX");
+    let one_d = native.cells.has_end("BeginX");
     // A segment written as the outline it draws carries its whole frame over the box of a polyline, which the size cells would be compared with: it is judged as a whole ([`segment_stale`]).
     if !one_d && carries_segment(t) {
         return out;
@@ -37,7 +37,7 @@ pub(super) fn stale_pose(t: &Tier2, native: &Sheet) -> Vec<&'static str> {
 /// ([`super::derive_pins`]), and a shape is drawn by the values of its cells, so the cell takes the value too. A place that is the size's already keeps the number it holds, to the last digit. A line, a segment
 /// and a shape whose carried turn is not the markup's are left as they are, as their pins are.
 pub(super) fn refresh_places(t: &mut Tier2, native: &Sheet) {
-    if native.cells.contains_key("BeginX") || carries_segment(t) || carried_turn_disagrees(t, native) {
+    if native.cells.has_end("BeginX") || carries_segment(t) || carried_turn_disagrees(t, native) {
         return;
     }
     for (_, place, size_name) in PIN_CELLS {

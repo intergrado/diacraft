@@ -3,6 +3,8 @@
 //!
 //! Each test names the wrong result it catches.
 
+mod opened_again;
+
 use diacraft_engine::Session;
 use diacraft_engine::file_access::{self, AutomationRoots};
 use diacraft_testkit::package::Pkg;
@@ -366,10 +368,10 @@ fn copies_that_fail_leave_no_stencil_open() {
 }
 
 /// `stencil.edit {stencil: "basic"}` is refused in the words a master command gives for a stencil that comes with DiaCraft; `stencil.save_as {stencil: "basic", path}` writes a stencil of
-/// Basic Shapes' masters, which opens as a stencil file that is read only, and Basic Shapes stays open. Catches a built-in stencil that can be edited, a copy that leaves masters out and a copy
-/// that closes the original.
+/// Basic Shapes' masters, which opens for editing and takes the original's place: Basic Shapes closes, and the answer says so in `closed`. Catches a built-in stencil that can be edited, a copy
+/// that leaves masters out, a copy that is read only and an original that stays open.
 #[test]
-fn a_stencil_that_comes_with_diacraft_is_copied_and_never_edited() {
+fn a_stencil_that_comes_with_diacraft_is_copied_and_the_copy_takes_its_place() {
     let dir = Dir::new();
     let mut s = blank_session();
     let words = refusal(&mut s, "stencil.edit", json!({"stencil": "basic"}));
@@ -388,22 +390,69 @@ fn a_stencil_that_comes_with_diacraft_is_copied_and_never_edited() {
     found.sort();
     wanted_sorted.sort();
     assert_eq!(found, wanted_sorted, "the copy holds the masters of Basic Shapes");
-    assert_eq!(listed(&mut s, opened).get("editable"), None, "a stencil file that is opened is read only until it is edited");
-    assert_eq!(listed(&mut s, "basic")["name"], basic["name"], "Basic Shapes stays open");
+    let opened = opened.to_owned();
+    assert_eq!(copied["closed"], "basic", "{copied}");
+    assert_eq!(copied["stencil"]["editable"], true, "{copied}");
+    assert_eq!(listed(&mut s, &opened)["editable"], true, "the copy is open for editing");
+    let open_ids: Vec<String> =
+        run(&mut s, "stencil.list", json!({}))["stencils"].as_array().unwrap().iter().map(|st| st["id"].as_str().unwrap().to_owned()).collect();
+    assert!(!open_ids.contains(&"basic".to_owned()) && open_ids.contains(&opened), "Basic Shapes is closed: {open_ids:?}");
     let ids: Vec<String> = documents(&mut s).into_iter().map(|(id, _, _)| id).collect();
-    assert_eq!(ids, ["drawing"], "the copy leaves no document behind");
+    assert_eq!(ids, ["drawing".to_owned(), format!("stencil:{opened}")], "the copy is the one document beside the drawing");
+    assert!(documents(&mut s).iter().all(|(_, _, unsaved)| !unsaved), "a copy that is just written has no unsaved mark");
     let mut in_file = names_in_file(&path);
     in_file.sort();
     assert_eq!(in_file, wanted_sorted, "so does the file");
     // The copy took none of the titles that a new stencil is given.
     assert_eq!(run(&mut s, "stencil.new", json!({}))["name"], "Stencil1");
-    // A stencil that is open to read only is not edited by the master commands, and says how to.
-    let words = refusal(&mut s, "master.rename", json!({"stencil": opened, "master": wanted[0], "name": "Other"}));
-    assert!(words.contains("is not open for editing"), "{words}");
+    // And it is edited as any stencil open for editing is.
+    run(&mut s, "master.rename", json!({"stencil": opened, "master": wanted[0], "name": "Other"}));
+    assert!(master_names(&listed(&mut s, &opened)).contains(&"Other".to_owned()));
 }
 
-/// After `master.rename` in an editable stencil, `stencil.list` and `shape.drop {stencil, master: newname}` see it at once, and `document.run {document: "stencil:<id>", command:
-/// "edit.undo"}` gives the old name back to both. Catches a listing that is made again only by a save, a drop that finds the old name and an undo that leaves the listing as it was.
+/// The same for a stencil file that is open to read only: it closes, and the copy is edited, on the file the Save As wrote. Catches a copy that leaves the original open
+/// or that edits the file the original stands on.
+#[test]
+fn save_as_of_a_stencil_file_that_is_read_only_closes_it_and_edits_the_copy() {
+    let dir = Dir::new();
+    let path = dir.write("source.vssx", &stencil_with_a_vendor_part());
+    let mut s = blank_session();
+    let id = open(&mut s, &path)["id"].as_str().unwrap().to_owned();
+    let before = std::fs::read(&path).unwrap();
+    let new = dir.path("copy.vssx");
+    let copied = run(&mut s, "stencil.save_as", json!({"stencil": id, "path": new}));
+    assert_eq!(copied["closed"], id.as_str(), "{copied}");
+    let made = copied["stencil"]["id"].as_str().unwrap().to_owned();
+    assert_ne!(made, id);
+    assert_eq!(listed(&mut s, &made)["editable"], true);
+    let open_ids: Vec<String> =
+        run(&mut s, "stencil.list", json!({}))["stencils"].as_array().unwrap().iter().map(|st| st["id"].as_str().unwrap().to_owned()).collect();
+    assert!(!open_ids.contains(&id), "{open_ids:?}");
+    run(&mut s, "master.new", json!({"stencil": made, "name": "Added"}));
+    run(&mut s, "stencil.save", json!({"stencil": made}));
+    assert!(names_in_file(&new).contains(&"Added".to_owned()));
+    assert_eq!(std::fs::read(&path).unwrap(), before, "the original file is as it was");
+}
+
+/// A Save As that fails leaves the original open as it was, and no stencil or document beside it.
+#[test]
+fn a_copy_that_cannot_be_written_leaves_the_original_open() {
+    let dir = Dir::new();
+    let path = dir.write("source.vssx", &stencil_with_a_vendor_part());
+    let mut s = blank_session();
+    let id = open(&mut s, &path)["id"].as_str().unwrap().to_owned();
+    let target = dir.path("no such folder/copy.vssx");
+    for original in [id.as_str(), "basic"] {
+        let (stencils, held) = (run(&mut s, "stencil.list", json!({})), documents(&mut s));
+        refusal(&mut s, "stencil.save_as", json!({"stencil": original, "path": target}));
+        assert_eq!(run(&mut s, "stencil.list", json!({})), stencils, "{original}: the original stays open and nothing else");
+        assert_eq!(documents(&mut s), held, "{original}");
+    }
+}
+
+/// After `master.rename` in an editable stencil, `stencil.list` and `shape.drop {stencil, master: newname}` see it at once, and `edit.undo` in the drawing, whose step it is, gives the old
+/// name back to both. The universal name stays, so a drop by the old name finds the renamed master. Catches a listing that is made again only by a save, a drop that loses the old name and an
+/// undo that leaves the listing as it was.
 #[test]
 fn a_rename_is_listed_and_dropped_by_its_new_name_at_once_and_undo_gives_the_old_one_back() {
     let (mut s, id, _dir, _path) = editing(&stencil_with_a_vendor_part(), "shapes.vssx");
@@ -411,28 +460,30 @@ fn a_rename_is_listed_and_dropped_by_its_new_name_at_once_and_undo_gives_the_old
     assert_eq!(master_names(&listed(&mut s, &id)), ["Task", "Decision", "Link"]);
     let dropped = run(&mut s, "shape.drop", json!({"stencil": id, "master": "Task", "page": 1, "x": 4.0, "y": 4.0}));
     assert!(crate::draw::shapes::edit::id_of(&dropped) > 0, "{dropped}");
-    let words = refusal(&mut s, "shape.drop", json!({"stencil": id, "master": "Process", "page": 1, "x": 4.0, "y": 4.0}));
-    assert!(words.contains("no master `Process`"), "{words}");
-    let undone = run(&mut s, "document.run", json!({"document": format!("stencil:{id}"), "command": "edit.undo"}));
-    assert_eq!(undone["document"], format!("stencil:{id}"));
+    let by_old = run(&mut s, "shape.drop", json!({"stencil": id, "master": "Process", "page": 1, "x": 4.0, "y": 4.0}));
+    assert!(crate::draw::shapes::edit::id_of(&by_old) > 0, "{by_old}");
+    // The two drops are the steps after the rename.
+    run(&mut s, "edit.undo", json!({"steps": 3}));
     assert_eq!(master_names(&listed(&mut s, &id)), ["Process", "Decision", "Link"]);
-    run(&mut s, "shape.drop", json!({"stencil": id, "master": "Process", "page": 1, "x": 5.0, "y": 5.0}));
     let words = refusal(&mut s, "shape.drop", json!({"stencil": id, "master": "Task", "page": 1, "x": 4.0, "y": 4.0}));
     assert!(words.contains("no master `Task`"), "{words}");
     // Redone, the new name is back.
-    run(&mut s, "document.run", json!({"document": format!("stencil:{id}"), "command": "edit.redo"}));
+    run(&mut s, "edit.redo", json!({}));
     assert_eq!(master_names(&listed(&mut s, &id)), ["Task", "Decision", "Link"]);
+    run(&mut s, "edit.undo", json!({}));
+    run(&mut s, "shape.drop", json!({"stencil": id, "master": "Process", "page": 1, "x": 5.0, "y": 5.0}));
 }
 
-/// A rename in a stencil changes nothing of the drawing and is no step of its history. Catches a master command that runs in the drawing whatever stencil it names.
+/// A rename and a delete in a stencil change nothing of the drawing, and are steps of its one history. Catches a master command that runs in the drawing whatever stencil it names.
 #[test]
-fn a_master_command_in_a_stencil_leaves_the_drawing_and_its_history_alone() {
+fn a_master_command_in_a_stencil_leaves_the_drawing_alone_and_is_a_step_of_its_history() {
     let (mut s, id, _dir, _path) = editing(&stencil_with_a_vendor_part(), "shapes.vssx");
-    let before = crate::snapshot(&s);
+    let (before, version) = (crate::snapshot(&s), s.drawing_version());
     run(&mut s, "master.rename", json!({"stencil": id, "master": "Process", "name": "Task"}));
     run(&mut s, "master.delete", json!({"stencil": id, "masters": ["Link"]}));
     let after = crate::snapshot(&s);
-    assert_eq!((after.document, after.undo_steps, after.next_undo), (before.document, before.undo_steps, before.next_undo));
+    assert_eq!((after.document, after.undo_steps, after.next_undo.as_deref()), (before.document, before.undo_steps + 2, Some("Delete Master")));
+    assert!(s.drawing_version().ptr_eq(&version));
 }
 
 /// An editable stencil and its unsaved changes survive `file.new` of the drawing. Catches a new drawing that closes the stencils a person is editing and loses their work.
@@ -489,7 +540,7 @@ fn a_stencil_is_not_saved_over_a_file_that_changed_on_the_disk_unless_forced() {
     assert_eq!(names_in_file(&path), ["Task", "Decision", "Link"]);
 }
 
-/// `stencil.save_as` of a stencil that is not edited writes a copy that opens read only after the original's title (the command's words), whichever type a stencil is saved as. Catches a
+/// `stencil.save_as` of a stencil that is not edited writes a copy that opens after the original's title (the command's words), whichever type a stencil is saved as. Catches a
 /// `.diacraft-stencil` copy listed by its file's name where a `.vssx` copy is listed by the title.
 #[test]
 fn a_copy_saved_as_a_native_stencil_opens_after_the_originals_title_as_a_vsdx_copy_does() {
@@ -531,7 +582,7 @@ fn an_undo_after_save_as_leaves_the_stencil_the_name_of_its_file() {
         run(&mut s, "stencil.save_as", json!({"stencil": id, "path": dir.path(file)}));
         let title = |s: &mut Session| documents(s).into_iter().find(|(doc, _, _)| *doc == document).map(|d| d.1);
         assert_eq!(title(&mut s).as_deref(), Some("Renamed"), "{file}");
-        run(&mut s, "document.run", json!({"document": document, "command": "edit.undo"}));
+        run(&mut s, "edit.undo", json!({}));
         assert_eq!(master_names(&listed(&mut s, &id)), ["Kept"], "{file}: the undo takes the second master back");
         run(&mut s, "stencil.save", json!({"stencil": id}));
         assert_eq!(title(&mut s).as_deref(), Some("Renamed"), "{file}: the stencil saved after the undo has the name of its file");
@@ -550,7 +601,7 @@ fn a_title_set_after_save_as_is_an_edit_that_undo_takes_back() {
     run(&mut s, "stencil.save_as", json!({"stencil": id, "path": dir.path("Renamed.diacraft-stencil")}));
     run(&mut s, "document.run", json!({"document": document, "command": "document.set_properties", "params": {"title": "Mine"}}));
     for (command, title) in [("edit.undo", "Renamed"), ("edit.redo", "Mine")] {
-        run(&mut s, "document.run", json!({"document": document, "command": command}));
+        run(&mut s, command, json!({}));
         run(&mut s, "stencil.save", json!({"stencil": id}));
         let shown = documents(&mut s).into_iter().find(|(doc, _, _)| *doc == document).map(|d| d.1);
         assert_eq!(shown.as_deref(), Some(title), "after {command}");

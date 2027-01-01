@@ -99,7 +99,7 @@ fn round(doc: &Document) -> (Vec<u8>, Document, Vec<&'static str>) {
 }
 
 /// The package with DiaCraft's data taken off every element of `content.xml`: what a program that reads only the standard's markup is given.
-fn without_extension(bytes: &[u8]) -> Vec<u8> {
+pub(crate) fn without_extension(bytes: &[u8]) -> Vec<u8> {
     let package = Package::read(bytes, &Limits::default()).unwrap();
     let mut writer = ArchiveWriter::new();
     for entry in package.entries() {
@@ -353,7 +353,8 @@ fn a_bulleted_list_survives_a_model_save() {
     let (bytes, back, _) = round(&doc);
     let xml = content_of(&bytes);
     // The two paragraphs of one row are the items of one list, with an automatic list style of the bullet the row says.
-    assert!(xml.contains("<text:list text:style-name=\"L1\"><text:list-item><text:p>one</text:p></text:list-item><text:list-item><text:p>two</text:p></text:list-item></text:list><text:p>three</text:p>"), "{xml}");
+    assert!(xml.contains("<text:list text:style-name=\"L1\"><text:list-item><text:p text:style-name=\"P1\">one</text:p></text:list-item><text:list-item><text:p text:style-name=\"P1\">two</text:p></text:list-item></text:list><text:p>three</text:p>"), "{xml}");
+    assert!(xml.contains("<style:paragraph-properties fo:text-indent=\"0.5in\"/>"), "{xml}");
     assert!(xml.contains("<text:list-style style:name=\"L1\"><text:list-level-style-bullet text:level=\"1\" text:bullet-char=\"\u{25AA}\""), "{xml}");
     assert_eq!(seen(first_shape(&back)), seen(first_shape(&doc)));
     let (plain, _) = read(&without_extension(&bytes), &Limits::default()).unwrap();

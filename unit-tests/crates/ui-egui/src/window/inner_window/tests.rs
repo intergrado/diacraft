@@ -106,6 +106,21 @@ fn the_windows_that_float_are_remembered_by_their_place() {
 }
 
 #[test]
+fn a_window_shown_elsewhere_keeps_the_place_it_was_put_at() {
+    let mut floats = Floats::default();
+    let data = Window::Pane(Pane::ShapeData);
+    floats.show_at(data, place(1.0, 2.0, 250.0, 300.0));
+    assert_eq!((floats.place(data), floats.wanted(data)), (None, None), "a window that does not float is shown nowhere");
+    let (wanted, shown) = (place(1500.0, 60.0, 250.0, 300.0), place(550.0, 60.0, 250.0, 300.0));
+    floats.set(data, wanted);
+    floats.show_at(data, shown);
+    assert_eq!((floats.place(data), floats.wanted(data), floats.kept(data)), (Some(shown), Some(wanted), Some(wanted)));
+    assert!(floats.covers(pos2(600.0, 100.0)) && !floats.covers(pos2(1600.0, 100.0)), "it covers what it is shown over");
+    assert!(floats.close(data));
+    assert_eq!((floats.wanted(data), floats.take_reopen(data)), (None, Some(wanted)));
+}
+
+#[test]
 fn a_docked_window_forgets_it_floated_and_a_closed_one_floats_again_where_it_stood() {
     let mut floats = Floats::default();
     let data = Window::Pane(Pane::ShapeData);

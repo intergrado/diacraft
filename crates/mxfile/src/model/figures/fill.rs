@@ -4,6 +4,7 @@
 //!   linear gradient from the fill colour to it, in the direction `gradientDirection` names (`south`, top to bottom, by default), as the cells `FillGradientEnabled`, `FillGradientDir` 0,
 //!   `FillGradientAngle` and two rows of `FillGradient`. **A colour's own opacity** (`#rrggbbaa`, `rgba()`) is part of it: it is drawn with it, as a browser draws it, which does
 //!   not say, and the transparency the cell holds is the share of it that is left.
+//! * **Fill of marks**: with no gradient, a `fillStyle` that draws marks gives the fill pattern nearest to them over an empty ground, and a row keeps the keys.
 //! * **Line**: a colour gives `LineColor` and a `LinePattern` (1 for solid, a dash for `dashed=1`), no colour `LinePattern` 0; `strokeWidth` gives `LineWeight`;
 //!   `strokeOpacity` and `opacity` give `LineColorTrans`.
 //! * **Shadow**: `shadow=1`, or the page's, gives a black shadow at a quarter's opacity offset 2 px right and 3 px down, which the model draws offset and not blurred.
@@ -13,13 +14,16 @@ use std::sync::Arc;
 use diacraft_doc::{Cell, Row, Section, Sheet};
 
 use crate::PaperScale;
-use crate::style::{Colour, Direction, Key, Paints, SHADOW_COLOUR, SHADOW_OFFSET, SHADOW_OPACITY, Style};
+use crate::model::passes::kit;
+use crate::style::{Colour, Direction, FILL_MARKS_ROW, FillMarks, Key, Paints, SHADOW_COLOUR, SHADOW_OFFSET, SHADOW_OPACITY, Style};
 
-/// What a shape's paint came to: whether it has a fill and whether it has a line, which the outlines are marked with.
+/// What a shape's paint came to: whether it has a fill, whether it has a line, and whether its fill is one of marks, whose keys its `User` row then holds. The patterns of the cells say the
+/// first two to every reader; this says all three to the steps that follow.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::model) struct Look {
     pub(in crate::model) fill: bool,
     pub(in crate::model) line: bool,
+    pub(in crate::model) marks: bool,
 }
 
 /// What the paint of a shape depends on beside its style.
@@ -112,11 +116,11 @@ fn stops(from: Colour, to: Colour, style: &Style) -> Arc<Section> {
     Arc::new(section)
 }
 
-/// The cells of a fill, and of a gradient when there is one.
-fn fill(sheet: &mut Sheet, style: &Style, paints: &Paints, fill: Option<Colour>) {
+/// The cells of a fill, of a gradient when there is one, and else of a fill of marks. Says whether it is one of marks.
+fn fill(sheet: &mut Sheet, style: &Style, paints: &Paints, fill: Option<Colour>) -> bool {
     let Some(colour) = fill else {
         sheet.cells.put("FillPattern", Cell::number(0.0));
-        return;
+        return false;
     };
     sheet.cells.put("FillPattern", Cell::number(1.0));
     sheet.cells.put("FillForegnd", Cell::text_constant(&colour.to_hex()));
@@ -129,7 +133,13 @@ fn fill(sheet: &mut Sheet, style: &Style, paints: &Paints, fill: Option<Colour>)
         sheet.cells.put("FillGradientDir", Cell::number(0.0));
         sheet.cells.put("FillGradientAngle", Cell::angle(degrees(style.gradient_direction()).to_radians()));
         sheet.sections.push(stops(colour, to, style));
+    } else if let Some(marks) = FillMarks::of_style(style) {
+        sheet.cells.put("FillPattern", Cell::number(f64::from(marks.pattern(style.stroke_width().max(0.0)))));
+        sheet.cells.put("FillBkgndTrans", Cell::number(1.0));
+        kit::user_row(sheet, FILL_MARKS_ROW, &marks.row_text());
+        return true;
     }
+    false
 }
 
 /// The cells of a line on a page of the scale `paper`.
@@ -161,12 +171,12 @@ fn shadow(sheet: &mut Sheet, paper: PaperScale) {
 pub(in crate::model) fn write(sheet: &mut Sheet, style: &Style, paints: &Paints, opts: Opts) -> Look {
     // A waypoint is filled with the line colour.
     let fill_colour = if opts.dot { paints.stroke } else { paints.fill };
-    fill(sheet, style, paints, fill_colour);
+    let marks = fill(sheet, style, paints, fill_colour);
     line(sheet, style, paints.stroke, opts.paper);
     if style.flag(Key::Shadow) || opts.page_shadow {
         shadow(sheet, opts.paper);
     }
-    Look { fill: fill_colour.is_some(), line: paints.stroke.is_some() }
+    Look { fill: fill_colour.is_some(), line: paints.stroke.is_some(), marks }
 }
 
 #[cfg(test)]

@@ -1,4 +1,5 @@
 use super::super::*;
+use super::GRADIENT_PREFIX;
 use crate::write::styling::fx::tests::*;
 
 #[test]
@@ -50,4 +51,42 @@ fn a_gradient_from_a_corner_has_its_stops_at_twice_their_places_and_the_colour_w
     assert!(gradient(5, 0, &[(0xff0000, 0), (0x0000ff, 1000)]).ramp().last().is_some_and(|r| r.1 != 0x0000ff));
     // A linear gradient is not remapped.
     assert_eq!(gradient(0, 0, &[(0xff0000, 0), (0x0000ff, 1000)]).ramp(), vec![(0, 0xff0000), (1000, 0x0000ff)]);
+}
+
+/// The number in a name says where the definition's markup paints, as the files of 0.3.0 have it (`4` the bottom edge), and the cell says the
+/// edge it starts at (4 the top edge).
+#[test]
+fn the_number_in_a_name_of_the_two_middle_edges_is_the_other_one_of_the_cell() {
+    for (dir, named, cy) in [(4, 5, "0%"), (5, 4, "100%")] {
+        let key = gradient(dir, 0, &[(0x000000, 0), (0xffffff, 1000)]);
+        let name = key.name();
+        assert!(name.starts_with(&format!("{GRADIENT_PREFIX}{named}{SEP}0{SEP}")), "direction {dir}: {name}");
+        let element = key.element("draw", "svg", "");
+        assert!(element.contains("draw:cx=\"50%\"") && element.contains(&format!("draw:cy=\"{cy}\"")), "direction {dir}: {element}");
+        assert_eq!(GradientKey::of_name(&name).map(|k| k.dir), Some(dir), "direction {dir}");
+    }
+    let old = GradientKey::of_name("DiaCraft_20_gradient_20_4_20_0_20_000000p0_20_ffffffp1000").unwrap();
+    assert_eq!((old.dir, old.layout()), (5, Some(("radial", Some((50, 100))))));
+    // Every other layout is named by its own number.
+    for dir in [1, 2, 3, 6, 7, 8, 9, 10, 11, 12] {
+        let name = gradient(dir, 0, &[(0, 0), (1, 1000)]).name();
+        assert!(name.starts_with(&format!("{GRADIENT_PREFIX}{dir}{SEP}")), "{name}");
+    }
+}
+
+#[test]
+fn two_stops_may_stand_at_one_place_and_no_more() {
+    let edge = gradient(0, 0, &[(0xff0000, 0), (0xff0000, 250), (0x0000ff, 250), (0x0000ff, 1000)]);
+    assert_eq!(GradientKey::of_name(&edge.name()), Some(edge));
+    let three = gradient(0, 0, &[(0xff0000, 0), (0x00ff00, 500), (0x0000ff, 500), (0x000000, 500), (0xffffff, 1000)]);
+    assert_eq!(GradientKey::of_name(&three.name()), None, "three at one place are no name");
+}
+
+/// With a centre the offsets run from the outer edge in, so the two stops of an edge are written the other way round.
+#[test]
+fn the_two_stops_of_an_edge_change_places_where_the_offsets_run_from_the_outer_edge() {
+    let element = gradient(3, 0, &[(0xff0000, 0), (0xff0000, 250), (0x0000ff, 250), (0x0000ff, 1000)]).element("draw", "svg", "");
+    let stops: Vec<&str> = element.split("<loext:gradient-stop ").skip(1).collect();
+    let is = |at: usize, offset: &str, colour: &str| stops.get(at).is_some_and(|stop| stop.contains(offset) && stop.contains(colour));
+    assert!(is(1, "offset=\"0.75\"", "#0000ff") && is(2, "offset=\"0.75\"", "#ff0000"), "{element}");
 }

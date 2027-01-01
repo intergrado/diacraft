@@ -1,6 +1,7 @@
 //! The adjustments of `Image Properties` for a picture of pixels: `Transparency` is
 //! drawn, and the others are named as not drawn. A metafile takes none of them.
 
+use diacraft_color::Rgba;
 use diacraft_doc::SheetRef;
 use vello_cpu::Pixmap;
 
@@ -49,6 +50,45 @@ pub(super) fn faded_pixmap(image: &Pixmap, opacity: u8) -> Pixmap {
         *byte = scaled(*byte, opacity);
     }
     faded
+}
+
+/// `image` lit by `veil` through each pixel's own alpha: its colour takes the light and its alpha stays.
+pub(super) fn lit_pixmap(image: &Pixmap, veil: Rgba) -> Pixmap {
+    let mut lit = image.clone();
+    let v = u32::from(veil.a);
+    let veiled = |channel: u8, light: u8, a: u8| {
+        let kept = u32::from(channel) * (255 - v);
+        let added = u32::from(light) * v * u32::from(a) / 255;
+        u8::try_from((kept + added + 127) / 255).unwrap_or(u8::MAX)
+    };
+    for [r, g, b, a] in lit.data_as_u8_slice_mut().as_chunks_mut::<4>().0 {
+        let alpha = *a;
+        *r = veiled(*r, veil.r, alpha);
+        *g = veiled(*g, veil.g, alpha);
+        *b = veiled(*b, veil.b, alpha);
+    }
+    lit
+}
+
+/// `image` as the two pictures of a mask and its colours: its alpha as an opaque grey picture, and its colours made opaque.
+pub(super) fn split_pixmap(image: &Pixmap) -> (Pixmap, Pixmap) {
+    let (mut grey, mut colour) = (image.clone(), image.clone());
+    for ((from, to_grey), to_colour) in image
+        .data_as_u8_slice()
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(grey.data_as_u8_slice_mut().as_chunks_mut::<4>().0.iter_mut())
+        .zip(colour.data_as_u8_slice_mut().as_chunks_mut::<4>().0.iter_mut())
+    {
+        let [r, g, b, a] = *from;
+        *to_grey = [a, a, a, u8::MAX];
+        let straight = |c: u8| {
+            if a == 0 { 0 } else { u8::try_from((u32::from(c) * 255 + u32::from(a) / 2) / u32::from(a)).unwrap_or(u8::MAX) }
+        };
+        *to_colour = [straight(r), straight(g), straight(b), u8::MAX];
+    }
+    (grey, colour)
 }
 
 #[cfg(test)]

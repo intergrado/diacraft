@@ -9,6 +9,7 @@ fn cell(formula: &str, shown: &str, value: CellValue) -> CellView {
         col: None,
         reference: Some("Width".to_owned()),
         formula: formula.to_owned(),
+        formula_u: None,
         value,
         unit: Some("IN"),
         shown: shown.to_owned(),

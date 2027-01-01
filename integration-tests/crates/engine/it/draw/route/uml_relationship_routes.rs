@@ -322,8 +322,8 @@ fn a_connector_between_two_diamonds_leaves_the_top_corner_upward_after_it_moves_
 // ---- where a Z between two such points turns ----
 //
 // The middle leg of the route is not half way between the two points: it is half the page's space between shapes (`AvenueSizeY` for a level leg, `AvenueSizeX` for an upright
-// one) out of one of them. It is out of the begin, unless the boxes of the two shapes, seen along the middle leg, are between a quarter inch of overlap and a quarter inch apart,
-// when it is out of the end (vectors).
+// one) out of one of them. An upright one is out of the begin. A level one is too, unless the boxes of the two shapes, seen along it, are between an overlap and a gap that the page and the
+// smaller box give, when it is out of the end (vectors).
 
 /// A drawing of `template`, US units. A `basic_diagram` has `AvenueSizeX` and `AvenueSizeY` 0.375 in, and `LineToNodeX` and `LineToNodeY` 0.125 in.
 fn drawing(template: &str) -> Session {
@@ -398,10 +398,10 @@ fn the_turn_is_half_the_page_space_between_shapes_and_not_the_space_to_shapes() 
 }
 
 #[test]
-fn a_z_too_short_for_the_turn_turns_at_the_middle() {
-    // The upper diamond's bottom point is 0.3 above the begin: half of that is less than the 0.1875 the turn asks for.
+fn a_z_too_short_for_the_turn_turns_half_as_far_out() {
+    // The upper diamond's bottom point is 0.3 above the begin: the 0.1875 of the turn and the 0.125 between a line and a shape do not fit in it, and half of each does.
     let (s, _, line) = joined_pair(DIAMOND, (5.85, 4.3), serde_json::Value::Null);
-    runs(&s, line, &z((3.9, 3.5), 3.65, (5.85, 3.8)), "a short Z");
+    runs(&s, line, &z((3.9, 3.5), 3.59375, (5.85, 3.8)), "a short Z");
 }
 
 #[test]
@@ -467,30 +467,30 @@ fn an_upright_middle_leg_turns_half_the_space_between_shapes_along_x() {
         let line = id_of(&run(&mut s, "connector.add", json!({"from": {"id": left, "point": 4}, "to": {"id": right, "point": 2}})));
         (s, line)
     };
-    // The boxes overlap 0.6 across (along y): out of the begin.
+    // The boxes overlap 0.6 across (along y).
     let (s, line) = side_by_side((7.5, 3.9));
     runs(&s, line, &[(4.125, 3.0), (4.5, 3.0), (4.5, 3.9), (6.375, 3.9)], "out of the begin");
-    // They touch across: out of the end.
+    // They touch across: an upright leg stays near the begin.
     let (s, line) = side_by_side((7.5, 4.5));
-    runs(&s, line, &[(4.125, 3.0), (6.0, 3.0), (6.0, 4.5), (6.375, 4.5)], "out of the end");
+    runs(&s, line, &[(4.125, 3.0), (4.5, 3.0), (4.5, 4.5), (6.375, 4.5)], "out of the begin too");
 }
 
 #[test]
-fn a_connector_whose_points_face_a_way_keeps_the_middle() {
-    // A Basic Flowchart Process pair: the reference turns 0.25 in below the upper point, a known difference.
+fn a_connector_whose_points_face_a_way_turns_as_any_other() {
+    // A Basic Flowchart Process pair.
     let (mut s, child, line) = joined_pair(PROCESS, PARENT, serde_json::Value::Null);
-    runs(&s, line, &z((3.9, 3.375), 4.75, (5.85, 6.125)), "as joined");
+    runs(&s, line, &z((3.9, 3.375), 3.5625, (5.85, 6.125)), "as joined");
     moved(&mut s, child, -0.8, 0.0);
-    runs(&s, line, &z((3.1, 3.375), 4.75, (5.85, 6.125)), "moved");
+    runs(&s, line, &z((3.1, 3.375), 3.5625, (5.85, 6.125)), "moved");
 }
 
 #[test]
-fn a_connector_with_one_end_on_a_point_that_faces_a_way_keeps_the_middle() {
+fn a_connector_with_one_end_on_a_point_that_faces_a_way_turns_as_any_other() {
     // An ellipse's top point faces no way; a Process's bottom point faces down.
     let mut s = drawing("basic_diagram");
     let parent = dropped_sized(&mut s, PROCESS.master, PARENT, PROCESS.size);
     let child = dropped_sized(&mut s, ELLIPSE.master, CHILD, ELLIPSE.size);
     let line =
         id_of(&run(&mut s, "connector.add", json!({"from": {"id": child, "point": ELLIPSE.top}, "to": {"id": parent, "point": PROCESS.bottom}})));
-    runs(&s, line, &z((3.9, 3.75), 4.9375, (5.85, 6.125)), "one end faces a way");
+    runs(&s, line, &z((3.9, 3.75), 5.9375, (5.85, 6.125)), "one end faces a way");
 }

@@ -18,3 +18,8 @@ fn the_page_is_wrapped_to_a_width_between_40_and_120() {
     assert_eq!(clamp_width(Some(120)), Some(120));
     assert_eq!(clamp_width(Some(400)), Some(120));
 }
+
+#[test]
+fn a_message_writes_a_hidden_character_as_an_escape_and_keeps_its_lines() {
+    assert_eq!(message(false, "no page a\u{200b}b\nsecond line"), "diacraft-cli: no page a\\u200bb\nsecond line\n");
+}

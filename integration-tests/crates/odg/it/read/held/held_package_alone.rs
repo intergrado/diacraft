@@ -50,7 +50,7 @@ fn styles_of(k: usize) -> String {
 
 /// A drawing of `n` of each kind of element, and what a package holds beside them: styles nothing names, a master page with shapes, a layer set, a marker, a face, an entry nothing reads and DiaCraft's
 /// own document file with data for each group.
-fn everything(n: usize) -> Drawing {
+pub(crate) fn everything(n: usize) -> Drawing {
     let unused = concat!(
         r##"<style:style style:name="grUnused" style:family="graphic"><style:graphic-properties draw:fill="none"/></style:style>"##,
         r##"<style:style style:name="TUnused" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style>"##,

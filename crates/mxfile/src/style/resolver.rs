@@ -74,7 +74,10 @@ fn typed(key: Key, value: &str, text: Val, max: f64) -> Typed {
         Ty::Num(_) => keys::parse_number(value, max).map_or(Typed::Bad(None), |n| Typed::Set(Val::Num(n))),
         Ty::Flag(_) => Typed::Set(Val::Flag(keys::parse_flag(value))),
         Ty::Colour if value.is_empty() => Typed::Remove,
-        Ty::Colour => colour::parse(value).map_or(Typed::Bad(Some(Val::Colour(Spec::Default))), |spec| Typed::Set(Val::Colour(spec))),
+        // `swimlane` is a colour in three keys; in any other it is no colour, so that its words stay seen.
+        Ty::Colour => colour::parse(value)
+            .filter(|spec| *spec != Spec::Swimlane || matches!(key, Key::FillColor | Key::StrokeColor | Key::GradientColor))
+            .map_or(Typed::Bad(Some(Val::Colour(Spec::Default))), |spec| Typed::Set(Val::Colour(spec))),
         Ty::Text | Ty::OneOf(_) if value.is_empty() => Typed::Remove,
         Ty::Text => Typed::Set(text),
         Ty::OneOf(words) if words.contains(&value) => Typed::Set(text),

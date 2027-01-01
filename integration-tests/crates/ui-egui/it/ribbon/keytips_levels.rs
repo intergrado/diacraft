@@ -70,9 +70,9 @@ fn every_tab_opens_with_the_keys_of_its_table() {
     for (keys, tab, spot) in [
         ("N", "Insert", &["N1", "P", "NS", "C", "D", "O", "A", "Q", "H", "X", "S", "J", "T", "U"][..]),
         ("JI", "Draw", &["P", "W", "E", "L", "G", "C", "T1", "S", "A", "I", "T2", "O"][..]),
-        ("G", "Design", &["O", "SZ", "A", "SP", "H", "V", "B", "D", "SB", "R", "C", "LR"][..]),
+        ("G", "Design", &["O", "SZ", "A", "SP", "H", "V", "N", "B", "D", "SB", "R", "C", "LR"][..]),
         ("A", "Data", &["C3", "Q", "I1", "R", "D1", "Y", "C1", "S", "I2", "H", "E", "F", "C2", "D2"][..]),
-        ("P", "Process", &["N", "L", "S", "D", "I", "W", "P", "E", "T", "O", "R"][..]),
+        ("P", "Process", &["N", "L", "S", "D", "I", "W", "B", "U", "V", "G", "H", "A", "P", "E", "T", "O", "C", "R"][..]),
         ("R", "Review", &["S", "R", "E", "A", "T", "U", "C", "P", "O", "D"][..]),
         (
             "W",
@@ -93,8 +93,8 @@ fn every_tab_opens_with_the_keys_of_its_table() {
     assert_eq!(w.state().ui_panics(), 0);
 }
 
-/// Alt, L opens the Developer tab and ends KeyTips, with no box; the next letter reaches the drawing as it would with no KeyTips: with one
-/// shape selected, H starts typing into it (and opens no menu of Show ShapeSheet).
+/// Alt, L opens the Developer tab and ends KeyTips, with no box; the next letter reaches the drawing as it would with no KeyTips: H starts
+/// typing into the selection, the one shape or the first of two (and opens no menu of Show ShapeSheet).
 #[test]
 fn alt_l_opens_developer_and_ends_keytips() {
     let (mut w, ids) = with_shapes();
@@ -110,14 +110,15 @@ fn alt_l_opens_developer_and_ends_keytips() {
     assert_eq!(w.state().window_state()["editingText"], true, "H went to the drawing and started typing into the shape");
     assert!(!present(&w, "menu.ShowShapeSheetShape"), "no menu of Show ShapeSheet");
     typed(&mut w, Key::Escape, "");
-    // With two shapes selected, a letter does with no KeyTips what it does after them.
+    // With two shapes selected the letter does the same: it starts typing into the first of them.
     run_command(&mut w, "edit.select", json!({"ids": [ids[0], ids[1]]}));
     let revision = w.state().session().revision();
     open_keys(&mut w, "L");
     assert_none(&w, "no box on Developer again");
     typed(&mut w, Key::H, "h");
-    assert_eq!(w.state().session().revision(), revision);
-    assert_eq!(selection(&w).len(), 2);
+    assert_eq!((w.state().edited_text_shape(), w.state().edited_text()), (Some(ids[0]), Some("h")), "H started typing into the selection");
+    assert_eq!(w.state().session().revision(), revision, "nothing is sent while the box is open");
+    assert_eq!(selection(&w), vec![ids[0]]);
     assert_eq!(w.state().ui_panics(), 0);
 }
 
@@ -560,9 +561,7 @@ fn alt_f_a_does_what_save_as_does_and_escape_leaves_the_file_view() {
     assert_eq!(tips_state(&w), json!({"level": "File", "typed": ""}));
     assert!(greyed(&w, "D"), "Account does nothing yet");
     assert!(greyed(&w, "G"), "nor does the account in the title bar");
-    for k in ["C", "Z"] {
-        assert!(!has(&w, k), "{k} is the reference's, with no entry here");
-    }
+    assert!(!has(&w, "Z"), "Z is the reference's, with no entry here");
     assert_apart_and_inside(&w, WIDE, "the File view");
     letters(&mut w, "A");
     w.rest();
@@ -615,6 +614,10 @@ fn the_file_views_keys_open_pages_and_boxes() {
     file_key(&mut w, "H");
     assert_eq!(w.state().window_state()["backstage"], "Home");
     assert_none(&w, "the Home page has no boxes");
+    file_key(&mut w, "C");
+    assert_eq!(w.state().window_state()["backstage"], "Home", "C closes the drawing, which has nothing to save");
+    assert!(w.state().session().document().is_none());
+    run_command(&mut w, "file.new", json!({}));
     file_key(&mut w, "B");
     assert_eq!(w.state().window_state()["splash"], "about", "B opens About");
     run_command(&mut w, "app.about", json!({"close": true}));

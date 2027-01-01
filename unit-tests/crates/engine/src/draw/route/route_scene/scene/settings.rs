@@ -1,7 +1,7 @@
 //! The settings the router is given from the page (item 6): the clearances and spacings clamped, the costs in drawing units, the cells that say which
 //! wires a route keeps apart from, and the margin of one paper inch.
 
-use diacraft_route::{Overlap, Separate};
+use diacraft_route::{Dir, Overlap, Separate, Settings};
 use diacraft_testkit::build::{DocBuilder, PageBuilder};
 
 use crate::draw::route_scene::tests::plenty;
@@ -85,7 +85,7 @@ fn the_clearance_is_half_the_space_between_shapes_whatever_the_connector_to_shap
 fn the_costs_and_the_margin_are_paper_lengths_in_drawing_units() {
     let plain = settings_of(&[], &[]);
     assert_eq!((plain.bend, plain.cross, plain.near, plain.margin), (0.5, 0.25, 1.0, 1.0));
-    assert!(plain.lean.is_none(), "no lean: that is");
+    assert!(plain.lean.is_none(), "the page's settings lean no way: a connector's own do");
     let scaled = settings_of(&[("PageScale", "1"), ("DrawingScale", "10")], &[]);
     assert_eq!(
         (scaled.bend, scaled.cross, scaled.near, scaled.margin),
@@ -96,6 +96,18 @@ fn the_costs_and_the_margin_are_paper_lengths_in_drawing_units() {
     assert_eq!((small.bend, small.margin), (0.125, 0.25), "a drawing of a quarter: a paper inch is a quarter of a drawing unit");
     let broken = settings_of(&[("PageScale", "0"), ("DrawingScale", "0")], &[]);
     assert_eq!(broken.margin, 1.0, "a scale that is nothing is 1");
+}
+
+/// The settings of a connector that leans are the page's, with half a paper inch for a first leg against its flow, in drawing units.
+#[test]
+fn a_connector_that_leans_pays_half_a_paper_inch_against_its_flow() {
+    for (scale, cost) in [("1", 0.5), ("10", 5.0)] {
+        let scene = Scene::read(&doc_with(&[("PageScale", "1"), ("DrawingScale", scale)], &[]), 1, &mut plenty());
+        for way in [Dir::Right, Dir::Up, Dir::Left, Dir::Down] {
+            assert_eq!(scene.settings_leaning(Some(way)), Settings { lean: Some((way, cost)), ..scene.settings() }, "1 to {scale}");
+        }
+        assert_eq!(scene.settings_leaning(None), scene.settings(), "a style with no direction");
+    }
 }
 
 /// Separate 3 reads as 0 and Overlap 0 reads as 3, whatever the style.

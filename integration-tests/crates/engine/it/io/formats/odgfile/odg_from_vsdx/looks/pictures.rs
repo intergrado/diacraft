@@ -143,7 +143,7 @@ fn the_first_words_of_a_picture_are_written_in_its_image() {
     assert_eq!(text(&after, 1), "first words");
 }
 
-/// What another program does to the words of the image is seen: they are the shape's text while DiaCraft's data stands on the frame, and that program's markup where it does not.
+/// What another program does to the words of the image is seen: they are the shape's text, with DiaCraft's data on the frame and without it.
 #[test]
 fn another_programs_change_of_the_words_is_read() {
     let trip = Trip::of(&pictured("png", &picture("png", "", "<Text>words</Text>")));
@@ -155,7 +155,7 @@ fn another_programs_change_of_the_words_is_read() {
     let at = content.find(":words=\"image\"").expect("the mark");
     let start = content[..at].rfind(' ').unwrap();
     let unmarked = format!("{}{}", &content[..start], &content[at + ":words=\"image\"".len()..]);
-    assert_eq!(text(&trip.with_part("content.xml", unmarked), 1), "");
+    assert_eq!(text(&trip.with_part("content.xml", unmarked), 1), "words");
 }
 
 /// A drawing with a picture's words, a one-dimensional group and two shapes of one ID at once.
@@ -169,9 +169,9 @@ fn a_picture_with_words_beside_two_shapes_of_one_id_is_saved() {
     trip.saves_again();
 }
 
-/// The words another program wrote in a picture have the one place there is: a text put on that picture is refused in words, and the file stays as it was.
+/// The words another program wrote in a picture are the shape's own: a text put on that picture takes their place, in the image.
 #[test]
-fn a_text_is_not_written_over_the_words_of_another_program() {
+fn a_text_put_on_a_picture_takes_the_place_of_the_words_of_another_program() {
     let trip = Trip::of(&pictured("png", &picture("png", "", "<Text>words</Text>")));
     let content = content_of(&trip.bytes());
     let at = content.find(":words=\"image\"").expect("the mark");
@@ -180,18 +180,13 @@ fn a_text_is_not_written_over_the_words_of_another_program() {
     let dir = Dir::new();
     let mut s = pinned();
     run(&mut s, "file.open", json!({ "path": dir.write("theirs.odg", &trip.package_with("content.xml", unmarked)) }));
+    assert_eq!(text(s.document().unwrap(), 1), "words");
     let id = s.document().unwrap().pages.get(0).unwrap().shapes.get(0).unwrap().id;
     run(&mut s, "shape.set_text", json!({ "id": id, "text": "mine" }));
-    let before = dir.read("theirs.odg");
-    let words = s.execute("file.save", &json!({})).unwrap_err().to_string();
-    assert!(words.contains("words another program wrote"), "{words}");
-    assert_eq!(dir.read("theirs.odg"), before);
-    // The rest of the drawing is saved, their words with it.
-    run(&mut s, "edit.undo", json!({}));
-    run(&mut s, "shape.move", json!({ "ids": [id], "dx": 0.5, "dy": 0.0 }));
     let said: Value = run(&mut s, "file.save", json!({}));
     assert_eq!(said["checked"]["classes"], json!([]), "{said}");
-    assert!(content_of(&dir.read("theirs.odg")).contains("words</"), "their words");
+    let saved = content_of(&dir.read("theirs.odg"));
+    assert!(saved.contains("mine</") && !saved.contains("words</"), "{saved}");
 }
 
 /// An element that another program put in the image beside the words is that program's. The words are still the shape's and may change, and a file written anew from the drawing holds both.

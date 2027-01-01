@@ -40,28 +40,29 @@ fn noticed(text: &str, size: [f32; 2]) -> Window {
     w
 }
 
-/// A session on a new drawing with a swimlane list of two lanes, the second locked against deletion, and the list's `ID`.
-fn refused_session() -> (Session, u32) {
+/// A session on a new drawing with six rectangles, five of them locked against formatting: → the session and the six `ID`s.
+fn partly_refused_session() -> (Session, Vec<u32>) {
     let mut session = Session::new();
     session.execute("file.new", &json!({})).unwrap();
-    let made = session
-        .execute("swimlane.create", &json!({"page": 1, "x": 1.0, "y": 7.0, "length": 6.0, "thickness": 1.5, "lanes": 2, "phases": 2}))
-        .unwrap();
-    let id = |v: &serde_json::Value| u32::try_from(v.as_u64().unwrap()).unwrap();
-    let lanes: Vec<u32> = made["lanes"].as_array().unwrap().iter().map(id).collect();
-    let list = id(&made["lane_list"]);
-    session.execute("sheet.set_cell", &json!({"page": 1, "id": lanes[1], "cell": "LockDelete", "formula": "1"})).unwrap();
-    (session, list)
+    let ids: Vec<u32> = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]
+        .iter()
+        .map(|x| {
+            let made = session.execute("shape.drop", &json!({"master": "rectangle", "page": 1, "x": x, "y": 5.0})).unwrap();
+            u32::try_from(made["id"].as_u64().unwrap()).unwrap()
+        })
+        .collect();
+    for id in ids.iter().take(5) {
+        session.execute("sheet.set_cell", &json!({"page": 1, "id": id, "cell": "LockFormat", "formula": "1"})).unwrap();
+    }
+    (session, ids)
 }
 
-/// A window of `size` after the Delete key's delete of a swimlane list with one locked lane: the list and the lane stay, and the status bar shows the engine's words.
-fn refused_delete(size: [f32; 2]) -> Window {
-    let (session, list) = refused_session();
+/// A window of `size` after a fill of six rectangles of which five keep their format: the one is filled, and the status bar shows the engine's words.
+fn partly_refused_fill(size: [f32; 2]) -> Window {
+    let (session, ids) = partly_refused_session();
     let mut w = window(DiacraftApp::new(session, None).with_inline_pictures(bundled_drawer()), size);
     w.rest();
-    w.state_mut().execute("edit.select", &json!({"ids": [list]})).unwrap();
-    w.rest();
-    w.state_mut().execute("shape.delete", &json!({"ids": [list]})).unwrap();
+    w.state_mut().execute("shape.format", &json!({"ids": ids, "page": 1, "fill": "#ff0000"})).unwrap();
     w.rest();
     w
 }
@@ -146,9 +147,9 @@ fn the_whole_notice_is_in_its_tooltip_and_in_its_label() {
 /// is cut with an ellipsis, and the pointer on it shows every word the engine said.
 #[test]
 fn a_long_refusal_note_is_shown_whole_on_hover() {
-    let mut w = refused_delete([1280.0, 800.0]);
-    let note = w.state().notice().expect("the delete refused and said why in the status bar").to_owned();
-    assert!(note.starts_with("2 shapes were not deleted, as their locks say: "), "{note}");
+    let mut w = partly_refused_fill([1280.0, 800.0]);
+    let note = w.state().notice().expect("the fill passed shapes over and said why in the status bar").to_owned();
+    assert!(note.starts_with("5 shapes were not formatted, as their locks say: "), "{note}");
     let before = painted(&w, &note);
     assert_eq!(before.len(), 1, "the note is drawn, and no tooltip is up");
     assert!(before[0].elided, "1280 points cut the note short: {} points of {}", before[0].width, note.len());
@@ -199,7 +200,7 @@ fn a_look_at_the_tooltip_of_a_long_refusal_note() {
     use crate::stencils::stencils::{Textures, paint, save_png};
     let dir = std::path::PathBuf::from(std::env::var_os("KILO_REFUSALNOTE_SHOTS").expect("KILO_REFUSALNOTE_SHOTS names the folder to write to"));
     let textures = Textures::default();
-    let (session, list) = refused_session();
+    let (session, ids) = partly_refused_session();
     let mut w =
         egui_kittest::Harness::builder().with_size([1280.0, 800.0]).with_pixels_per_point(1.0).renderer(textures.clone()).build_eframe(|_| {
             DiacraftApp::new(session, None)
@@ -208,9 +209,7 @@ fn a_look_at_the_tooltip_of_a_long_refusal_note() {
                 .with_snap_reader(diacraft_ui_egui::snap_reader::SnapReader::inline())
         });
     w.rest();
-    w.state_mut().execute("edit.select", &json!({"ids": [list]})).unwrap();
-    w.rest();
-    w.state_mut().execute("shape.delete", &json!({"ids": [list]})).unwrap();
+    w.state_mut().execute("shape.format", &json!({"ids": ids, "page": 1, "fill": "#ff0000"})).unwrap();
     w.rest();
     hover_notice(&mut w);
     save_png(&dir.join("refusal-note-tooltip.png"), paint(&w, &textures));

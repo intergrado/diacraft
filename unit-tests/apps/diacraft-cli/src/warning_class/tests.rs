@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use diacraft_odg::SaveNote;
+use diacraft_odg::{DataKind, SaveNote};
 use diacraft_testkit::sources::module_text;
 
 use super::*;
@@ -76,9 +76,12 @@ fn every_note() -> Vec<SaveNote> {
         SaveNote::TextLinksLeftOut { page: 1, shape: 2, links: 1 },
         SaveNote::GroupFrameNotKept { page: 1, shape: 2, glued: vec![3], glued_total: 2 },
         SaveNote::LineGroups { page: 1, groups: 2, glued: 3 },
+        SaveNote::EmptyGroupsLeftOut { groups: 2 },
+        SaveNote::NotInAFlatFile(vec![DataKind::PageData, DataKind::StyleData]),
         SaveNote::ObjectWords { page: 1, shape: 2 },
         SaveNote::GlueByData { page: 1, rows: 2 },
         SaveNote::GlueLeftOut { page: 1, rows: 1 },
+        SaveNote::CommentsOnGroups { count: 2 },
         SaveNote::DocumentDataUnwritten { definitions: 1, layers: 2, styles: 3, containers: 4 },
         SaveNote::FieldAsText { page: 1, shape: 2, fields: 3 },
         SaveNote::LongText { page: 1, shape: 2 },
@@ -172,7 +175,7 @@ fn the_engine_s_own_sentences_are_classified_and_a_sentence_that_no_row_knows_is
 
 #[test]
 fn a_long_sentence_is_cut_at_the_most_words_and_never_panics() {
-    let long = format!("2 fields of shape 1 on page 0 have no element in an .odg that is read back as a field {}", "é".repeat(5_000));
+    let long = format!("2 fields of shape 1 on page 0 are plain text for other programs. DiaCraft still reads them as fields {}", "é".repeat(5_000));
     let said = told(&long);
     assert_eq!(said.class, "field_as_text");
     assert!(said.words.chars().count() <= MOST_WORDS + 3, "{}", said.words.chars().count());

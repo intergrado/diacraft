@@ -7,6 +7,7 @@
 //! the line at its paper coordinates. A compound line (`CompoundType` 1 to 4: two or three bands sharing the weight) is a
 //! stroke for each band, along the path offset to the band's side ([`bands`], [`offset_path`]).
 
+mod join;
 mod piece;
 mod widths;
 
@@ -364,6 +365,15 @@ pub(crate) fn offset_work(path: &BezPath, bands: usize) -> u64 {
     once.saturating_mul(u64::try_from(bands).unwrap_or(u64::MAX))
 }
 
+/// [`offset_work`] with the arcs of a round join and the two half discs of round ends counted too.
+pub(crate) fn offset_work_with(path: &BezPath, bands: usize, round_join: bool, round_ends: bool) -> u64 {
+    let (corners, open) = if round_join || round_ends { join::path_counts(path) } else { (0, 0) };
+    let per_band = u64::try_from(bands).unwrap_or(u64::MAX);
+    let arcs = if round_join { corners.saturating_mul(per_band).saturating_mul(WORK_PER_LINE_OFFSET) } else { 0 };
+    let caps = if round_ends { open.saturating_mul(2).saturating_mul(WORK_PER_LINE_OFFSET) } else { 0 };
+    offset_work(path, bands).saturating_add(arcs).saturating_add(caps)
+}
+
 /// The left of `direction` (a vector of any length but 0), `d` long.
 fn left_of(direction: Vec2, d: f64) -> Vec2 {
     let length = direction.hypot();
@@ -426,8 +436,8 @@ fn miter(first: &mut Piece, second: &mut Piece, corner: Point, d: f64, limit: f6
     }
 }
 
-/// The pieces of one subpath, offset: the segments of the path from `start`, each moved `d` to its left, with the corners between lines mitred. `closed` joins the last to the first.
-fn offset_pieces(segments: &[PathEl], start: Point, closed: bool, d: f64, tolerance: f64) -> Vec<Piece> {
+/// The pieces of one subpath, offset: the segments of the path from `start`, each moved `d` to its left, with the corners between lines mitred, or rounded about the corner when `round`. `closed` joins the last to the first.
+fn offset_pieces(segments: &[PathEl], start: Point, closed: bool, d: f64, tolerance: f64, round: bool) -> Vec<Piece> {
     let mut pieces: Vec<Piece> = Vec::with_capacity(segments.len());
     // Where each piece began on the path itself: the corner a join is made at.
     let mut corners: Vec<Point> = Vec::with_capacity(segments.len());
@@ -445,20 +455,44 @@ fn offset_pieces(segments: &[PathEl], start: Point, closed: bool, d: f64, tolera
         }
         at = to;
     }
+    let mut arcs: Vec<Option<Piece>> = (0..pieces.len()).map(|_| None).collect();
     for k in 1..pieces.len() {
         let (before, after) = pieces.split_at_mut(k);
         if let (Some(head), Some(tail), Some(corner)) = (before.last_mut(), after.first_mut(), corners.get(k)) {
-            miter(head, tail, *corner, d, MITRE_LIMIT);
+            if round && let Some(arc) = join::round_join(head, tail, *corner, d, tolerance) {
+                if let Some(slot) = arcs.get_mut(k) {
+                    *slot = Some(arc);
+                }
+            } else {
+                miter(head, tail, *corner, d, MITRE_LIMIT);
+            }
         }
     }
+    let mut closing = None;
     if closed && pieces.len() > 1 {
         let last = pieces.len() - 1;
         let (before, after) = pieces.split_at_mut(last);
         if let (Some(first), Some(end), Some(corner)) = (before.first_mut(), after.first_mut(), corners.first()) {
-            miter(end, first, *corner, d, MITRE_LIMIT);
+            if round && let Some(arc) = join::round_join(end, first, *corner, d, tolerance) {
+                closing = Some(arc);
+            } else {
+                miter(end, first, *corner, d, MITRE_LIMIT);
+            }
         }
     }
-    pieces
+    let mut joined = Vec::with_capacity(pieces.len() + arcs.iter().flatten().count() + usize::from(closing.is_some()));
+    for (k, piece) in pieces.into_iter().enumerate() {
+        if let Some(slot) = arcs.get_mut(k)
+            && let Some(arc) = slot.take()
+        {
+            joined.push(arc);
+        }
+        joined.push(piece);
+    }
+    if let Some(arc) = closing {
+        joined.push(arc);
+    }
+    joined
 }
 
 /// Draws `pieces` into `out` as one subpath: a move to the first, a line over a gap between two that do not meet (a bevel), and each piece. `closed` closes it.
@@ -497,6 +531,16 @@ fn is_finite_path(path: &BezPath) -> bool {
 ///
 /// The bands of a compound line are strokes of this path at the band's width.
 pub(crate) fn offset_path(path: &BezPath, d: f64, tolerance: f64) -> BezPath {
+    offset_path_with(path, d, tolerance, false)
+}
+
+/// [`offset_path`] with the outer side of each corner between two lines rounded about the corner at the radius of the offset, for a round join.
+pub(crate) fn offset_path_round(path: &BezPath, d: f64, tolerance: f64) -> BezPath {
+    offset_path_with(path, d, tolerance, true)
+}
+
+/// [`offset_path`], with the corners between lines rounded when `round`.
+fn offset_path_with(path: &BezPath, d: f64, tolerance: f64, round: bool) -> BezPath {
     let mut out = BezPath::new();
     if !d.is_finite() || !tolerance.is_finite() || tolerance <= 0.0 || !is_finite_path(path) {
         return out;
@@ -509,7 +553,7 @@ pub(crate) fn offset_path(path: &BezPath, d: f64, tolerance: f64) -> BezPath {
         match *el {
             PathEl::MoveTo(p) => {
                 let closed = closes(&segments, start, at);
-                emit(&mut out, &offset_pieces(&segments, start, closed, d, tolerance), closed);
+                emit(&mut out, &offset_pieces(&segments, start, closed, d, tolerance, round), closed);
                 segments.clear();
                 (start, at) = (p, p);
             }
@@ -521,14 +565,14 @@ pub(crate) fn offset_path(path: &BezPath, d: f64, tolerance: f64) -> BezPath {
                 if (at - start).hypot() > NO_LENGTH {
                     segments.push(PathEl::LineTo(start));
                 }
-                emit(&mut out, &offset_pieces(&segments, start, true, d, tolerance), true);
+                emit(&mut out, &offset_pieces(&segments, start, true, d, tolerance, round), true);
                 segments.clear();
                 at = start;
             }
         }
     }
     let closed = closes(&segments, start, at);
-    emit(&mut out, &offset_pieces(&segments, start, closed, d, tolerance), closed);
+    emit(&mut out, &offset_pieces(&segments, start, closed, d, tolerance, round), closed);
     out
 }
 

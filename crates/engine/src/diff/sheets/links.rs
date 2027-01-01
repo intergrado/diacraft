@@ -26,7 +26,7 @@ impl<'d> Walk<'d> {
         self.step(old_rows.len().saturating_add(new_rows.len()))?;
         let sheets = (SheetRef::Page(op.id), SheetRef::Page(np.id));
         let unit = self.page_unit(if self.req.this_is_newer { np.id } else { op.id });
-        let ctx = SheetCtx { mode: Mode::Layer, unit, layers: None };
+        let ctx = SheetCtx { mode: Mode::Layer, unit, layers: None, pairs: None };
         let partners = partners(&old_rows, &new_rows);
         for ((_, row), partner) in old_rows.iter().zip(&partners) {
             let name = layer_name(row);

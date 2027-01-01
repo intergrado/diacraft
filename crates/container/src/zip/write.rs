@@ -565,8 +565,8 @@ fn out_of_memory() -> ContainerError {
     ContainerError::OutOfMemory { what: "the archive being written".to_owned() }
 }
 
-fn corrupt(detail: &str) -> ContainerError {
-    ContainerError::ZipCorrupt { detail: detail.to_owned() }
+fn corrupt(detail: &'static str) -> ContainerError {
+    ContainerError::ZipCorrupt { detail: detail.into() }
 }
 
 /// The name rules of every entry this writer writes, for `name` as it will be written (`raw_len` bytes of it).
@@ -761,7 +761,7 @@ fn deflate_into_at(data: &[u8], sink: Sink, level: Compression) -> Result<Vec<u8
         (Stopped::TooLarge, ..) => Err(too_large()),
         (Stopped::NoMemory, ..) => Err(out_of_memory()),
         (Stopped::No, Ok(()), Ok(sink)) => Ok(sink.out),
-        _ => Err(ContainerError::ZipCorrupt { detail: "an entry could not be compressed".to_owned() }),
+        _ => Err(ContainerError::ZipCorrupt { detail: "an entry could not be compressed".into() }),
     }
 }
 

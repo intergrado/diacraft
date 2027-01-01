@@ -1,6 +1,8 @@
 //! The Insert tab's Pictures, Link, Field and Symbol. The pointer and the keyboard are given to egui as a person's would be;
 //! what is checked is the drawing the commands changed, the state of the dialogs and what the window did.
 
+mod field;
+
 use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -17,7 +19,7 @@ use crate::edit::text::editing::{click_with, edit_window, edit_window_with, key,
 use crate::support::{Rest, TempDir, Window, press, run_command, window};
 
 /// A PNG of `w` by `h` pixels in `dir`.
-fn png_file(dir: &TempDir, name: &str, w: u32, h: u32) -> PathBuf {
+pub(crate) fn png_file(dir: &TempDir, name: &str, w: u32, h: u32) -> PathBuf {
     let path = dir.file(name);
     let mut bytes = Vec::new();
     {
@@ -82,6 +84,24 @@ fn link_field_and_symbol_need_a_shape_and_pictures_need_only_a_drawing() {
     w.state_mut().execute("edit.select", &json!({"ids": [id, second]})).unwrap();
     w.rest();
     assert!(enabled(&w, "ribbon.Insert.HyperlinkInsert") && !enabled(&w, "ribbon.Insert.FieldInsert"));
+    assert_eq!(w.state().ui_panics(), 0);
+}
+
+/// A locked text greys Field and Symbol, and their commands refuse in the words that typing on the shape says.
+#[test]
+fn field_and_symbol_are_greyed_for_a_locked_text_and_say_why() {
+    let (mut w, id) = with_shape("Home");
+    assert!(enabled(&w, "ribbon.Insert.FieldInsert") && enabled(&w, "ribbon.Insert.SymbolInsertGallery"), "live before the lock");
+    w.state_mut().execute("shape.protect", &json!({"ids": [id], "locks": {"text_edit": true}})).unwrap();
+    w.rest();
+    assert!(!enabled(&w, "ribbon.Insert.FieldInsert"), "Field is greyed");
+    assert!(!enabled(&w, "ribbon.Insert.SymbolInsertGallery"), "and Symbol");
+    let why = format!("the text of shape {id} is locked (its LockTextEdit cell is on)");
+    for (command, params) in [("window.field", json!({})), ("window.symbols", json!({})), ("window.symbol", json!({"text": "x"}))] {
+        let said = w.state_mut().execute(command, &params).map(|answer| answer.to_string()).unwrap_or_else(|e| e.to_string());
+        assert!(said.contains(&why), "{command}: {said}");
+    }
+    assert_eq!(shown_text(&w, id).0, "Home");
     assert_eq!(w.state().ui_panics(), 0);
 }
 
@@ -618,80 +638,6 @@ fn the_relative_path_box_is_greyed_on_a_drawing_never_saved() {
     assert_eq!(w.state().ui_panics(), 0);
 }
 
-// ---- Field ---------------------------------------------------------------------------------------------------------------------------------------------------------------
-
-#[test]
-fn the_field_dialog_lists_the_categories_shows_a_sample_and_puts_the_field_in_the_text() {
-    let (mut w, id) = with_shape("Page ");
-    press(&mut w, "ribbon.Insert.FieldInsert");
-    w.rest();
-    assert!(state(&w)["field"].is_object());
-    for category in ["custom", "date_time", "document", "geometry", "object", "page", "shape_data", "user_cell"] {
-        assert!(w.state().element(&format!("field.category.{category}")).is_some(), "{category}");
-    }
-    press(&mut w, "field.category.page");
-    press(&mut w, "field.field.page_number");
-    assert_eq!(
-        (state(&w)["field"]["category"].as_str(), state(&w)["field"]["field"].as_str(), state(&w)["field"]["sample"].as_str()),
-        (Some("page"), Some("page_number"), Some("1"))
-    );
-    let steps = w.state().session().history().unwrap().undo_len();
-    press(&mut w, "field.ok");
-    assert!(state(&w)["field"].is_null());
-    assert_eq!(shown_text(&w, id), ("Page ".to_owned(), vec!["1".to_owned()]));
-    assert_eq!(w.state().session().history().unwrap().undo_len(), steps + 1, "one step");
-    // A custom formula shows its sample, and one that gives an error cannot be inserted.
-    run_command(&mut w, "window.field", json!({}));
-    press(&mut w, "field.category.custom");
-    press(&mut w, "field.formula");
-    type_text(&mut w, "2+3");
-    assert_eq!(state(&w)["field"]["sample"], "5");
-    type_text(&mut w, "/0");
-    assert_eq!(state(&w)["field"]["sample"], "", "the sample of 2+3/0 is an error");
-    assert!(state(&w)["field"]["sampleError"].as_str().unwrap().contains("#DIV/0!"), "{}", state(&w)["field"]);
-    assert!(!enabled(&w, "field.ok"), "OK is greyed out while the sample is an error");
-    press(&mut w, "field.cancel");
-    assert!(state(&w)["field"].is_null());
-    assert_eq!(shown_text(&w, id).1.len(), 1, "Cancel put nothing in");
-    assert_eq!(w.state().ui_panics(), 0);
-}
-
-/// Escape closes the innermost open thing first: an open Data Format list closes and the dialog stays, and a second Escape closes the dialog.
-#[test]
-fn escape_closes_the_open_format_list_before_the_field_dialog() {
-    let (mut w, _) = with_shape("Page ");
-    press(&mut w, "ribbon.Insert.FieldInsert");
-    w.rest();
-    assert!(state(&w)["field"].is_object());
-    press(&mut w, "field.format");
-    assert!(egui::Popup::is_any_open(&w.ctx), "the Data Format list is open");
-    key(&mut w, Key::Escape, Modifiers::NONE);
-    assert!(!egui::Popup::is_any_open(&w.ctx), "the list is closed");
-    assert!(state(&w)["field"].is_object(), "the dialog stays");
-    key(&mut w, Key::Escape, Modifiers::NONE);
-    assert!(state(&w)["field"].is_null(), "the second Escape closes the dialog");
-    assert_eq!(w.state().ui_panics(), 0);
-}
-
-#[test]
-fn a_field_goes_where_the_caret_of_the_open_text_box_is_and_the_box_opens_again() {
-    let (mut w, id) = with_shape("ab");
-    key(&mut w, Key::F2, Modifiers::NONE);
-    assert_eq!(state(&w)["editingText"], true);
-    // The box holds the text selected: Home puts the caret before the first letter, Right one after it.
-    key(&mut w, Key::Home, Modifiers::NONE);
-    key(&mut w, Key::ArrowRight, Modifiers::NONE);
-    run_command(&mut w, "window.field", json!({}));
-    assert_eq!(state(&w)["field"]["at"], 1, "the field goes where the caret was");
-    press(&mut w, "field.category.page");
-    press(&mut w, "field.field.page_number");
-    press(&mut w, "field.ok");
-    assert_eq!(shown_text(&w, id), ("ab".to_owned(), vec!["1".to_owned()]));
-    let at = diacraft_engine::draw::text_view(w.state().session().document().unwrap(), 1, id).unwrap().fields[0].at;
-    assert_eq!(at, 1, "between the two letters");
-    assert_eq!(state(&w)["editingText"], true, "the box is open again");
-}
-
 // ---- Symbol --------------------------------------------------------------------------------------------------------------------------------------------------------------
 
 #[test]
@@ -716,6 +662,22 @@ fn a_symbol_of_the_menu_goes_in_at_the_end_of_the_text_of_the_shape_selected() {
 }
 
 #[test]
+fn window_symbol_with_a_font_replaces_the_selection_in_that_face_in_one_step() {
+    let (mut w, id) = with_shape("a");
+    key(&mut w, Key::F2, Modifiers::NONE);
+    key(&mut w, Key::Home, Modifiers::NONE);
+    key(&mut w, Key::ArrowRight, Modifiers::SHIFT);
+    run_command(&mut w, "window.symbol", json!({"text": "\u{e9}", "font": "Two"}));
+    assert_eq!(shown_text(&w, id).0, "\u{e9}");
+    let look = w.state_mut().execute("shape.formatting", &json!({"ids": [id]})).unwrap();
+    assert_eq!(look["shapes"][0]["font"], json!("Two"), "{look}");
+    assert_eq!(w.state().session().history().and_then(|h| h.next_undo_label()), Some("Insert text"));
+    let refused = w.state_mut().execute("window.symbol", &json!({"text": "x", "font": 3})).unwrap_err().to_string();
+    assert!(refused.contains("font"), "{refused}");
+    assert_eq!(w.state().ui_panics(), 0);
+}
+
+#[test]
 fn the_symbol_dialog_picks_a_character_of_a_set_and_inserts_it() {
     let (mut w, id) = with_shape("x");
     press(&mut w, "ribbon.Insert.SymbolInsertGallery");
@@ -723,7 +685,10 @@ fn the_symbol_dialog_picks_a_character_of_a_set_and_inserts_it() {
     press(&mut w, "menu.SymbolsDialog");
     assert!(state(&w)["symbols"].is_object());
     assert!(!enabled(&w, "symbol.insert"), "nothing is chosen");
+    press(&mut w, "symbol.subset");
+    w.rest();
     press(&mut w, "symbol.set.greek");
+    w.rest();
     press(&mut w, "symbol.char.03A9");
     assert_eq!(state(&w)["symbols"]["selected"], "\u{3a9}");
     press(&mut w, "symbol.insert");
@@ -780,7 +745,10 @@ fn a_dialog_about_a_shape_writes_nothing_to_the_drawing_that_replaced_its_own() 
     }
     let (mut w, id) = with_shape("old");
     run_command(&mut w, "window.symbols", json!({}));
+    press(&mut w, "symbol.subset");
+    w.rest();
     press(&mut w, "symbol.set.greek");
+    w.rest();
     press(&mut w, "symbol.char.03A9");
     replace_the_drawing(&mut w, id);
     press_if_drawn(&mut w, "symbol.insert");
@@ -827,12 +795,12 @@ fn a_picture_by_path_needs_no_dialog_and_what_cannot_be_inserted_is_said_in_word
     let mut w = edit_window([1400.0, 900.0]);
     run_command(&mut w, "window.insertPicture", json!({"path": png_file(&dir, "a.png", 8, 8).to_str().unwrap()}));
     assert_eq!(shape_ids(&w).len(), 1);
-    // A GIF is kept and drawn as a placeholder, and the notice says so.
+    // A GIF is kept and drawn, so no notice says it is a placeholder.
     let gif = dir.file("a.gif");
     std::fs::write(&gif, [b"GIF89a".as_slice(), &[8, 0, 8, 0, 0, 0, 0, 0x3b]].concat()).unwrap();
     run_command(&mut w, "window.insertPicture", json!({"path": gif.to_str().unwrap()}));
     assert_eq!(shape_ids(&w).len(), 2);
-    assert!(w.state().notice().is_some_and(|n| n.contains("GIF") && n.contains("placeholder")), "{:?}", w.state().notice());
+    assert!(!w.state().notice().is_some_and(|n| n.contains("placeholder")), "{:?}", w.state().notice());
     // A file that is no picture is refused in the engine's words, and the drawing is as it was.
     let text = dir.file("notes.png");
     std::fs::write(&text, "words, not a picture").unwrap();
@@ -845,9 +813,9 @@ fn a_picture_by_path_needs_no_dialog_and_what_cannot_be_inserted_is_said_in_word
     assert_eq!(w.state().ui_panics(), 0);
 }
 
-/// A picture chooser can still be up when a new drawing takes the place of the one it was opened for: the picture was for the drawing that is gone, and the new one stays empty.
+/// A picture chooser is about the drawing in front, so no other comes to the front while it is up: New says so, and the picture goes into the drawing it was chosen for.
 #[test]
-fn a_picture_chosen_after_new_is_not_put_into_the_new_drawing() {
+fn a_new_waits_for_the_picture_chooser_and_the_picture_goes_into_the_drawing_it_was_chosen_for() {
     let dir = TempDir::new("picture-after-new");
     let file = png_file(&dir, "logo.png", 96, 48);
     let (answer, waiting) = std::sync::mpsc::channel::<PathBuf>();
@@ -859,10 +827,11 @@ fn a_picture_chosen_after_new_is_not_put_into_the_new_drawing() {
     assert_eq!(state(&w)["pictureDialog"], true);
     key_without_waiting(&mut w, Key::N, Modifiers::COMMAND);
     w.rest_holding();
-    assert_eq!(w.state().window_title(), "Drawing2 - DiaCraft", "New works while the chooser is up");
+    assert_eq!(w.state().window_title(), "Drawing1 - DiaCraft", "no drawing is made while the chooser is up");
+    assert_eq!(w.state().notice(), Some("Finish or close what is open first."));
     answer.send(file).unwrap();
     w.rest();
-    assert!(shape_ids(&w).is_empty(), "the picture chosen for the old drawing was put into the new one");
+    assert_eq!(shape_ids(&w).len(), 1, "the picture is in the drawing it was chosen for");
 }
 
 /// A picture chooser that fails (panics) is said, not taken for Cancel.

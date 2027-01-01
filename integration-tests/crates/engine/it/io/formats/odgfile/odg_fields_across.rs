@@ -324,7 +324,7 @@ fn an_old_drawings_empty_formats_and_unit_less_texts_are_given_what_a_new_one_ma
 /// The VSDX package carries the two field rows and the paragraph in which the author placed them.
 fn dated_vsdx(dir: &Dir) -> Session {
     let fields = r#"On <text:date text:fixed="false" text:date-value="2026-03-04">4 March 2026</text:date> at <text:time text:time-value="15:28:00">3:28 PM</text:time>"#;
-    let drawing = Drawing::new().page(&rect("dated", (2.0, 3.0, 9.0, 2.0), fields));
+    let drawing = Drawing::new().common(crate::support::odg_build::BLACK_LETTERS).page(&rect("dated", (2.0, 3.0, 9.0, 2.0), fields));
     let mut seed = open_bytes_in(dir, "seed.odg", &bytes_of(&drawing));
     let bytes = save_as(&mut seed, dir, "input.vsdx");
     let rows = field_rows(&part(&bytes, "/pages/page1.xml"));

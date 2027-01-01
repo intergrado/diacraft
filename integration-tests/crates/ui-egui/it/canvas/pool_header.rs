@@ -34,7 +34,7 @@ const RULE: f64 = 0.95;
 /// Room left round the strip, in inches, so that a line of words that stands out of the strip on either side (two lines of 12 pt are thicker than it) is read.
 const AROUND: f64 = 0.25;
 
-/// A pool, as `shape.drop` of BPMN's Pool makes it on a new drawing of the BPMN Diagram template, named [`NAME`], its one lane `height` inches high, the
+/// The pool a new drawing of the BPMN Diagram template holds, as `shape.drop` of BPMN's Pool makes one, named [`NAME`], its one lane `height` inches high, the
 /// name in `font` when one is given. The session, the frame's `ID`, and the frame's box: left, bottom, width, height and the strip's thickness, in inches.
 struct Pool {
     session: Session,
@@ -61,9 +61,8 @@ fn pool(height: f64, font: Option<&str>) -> Pool {
     let mut session = Session::isolated();
     session.execute("file.new", &json!({"template": "bpmn_diagram", "units": "metric"})).expect("a new BPMN drawing");
     session.execute("page.auto_size", &json!({"on": false})).expect("the page keeps its size");
-    let made = session.execute("shape.drop", &json!({"master": "bpmn.pool", "page": 1, "x": 4.4, "y": 6.9})).expect("a pool");
-    let frame = made["id"].as_u64().expect("the pool's id") as u32;
     let info = session.execute("swimlane.info", &json!({})).expect("the pool's structure");
+    let frame = info["structures"][0]["frame"].as_u64().expect("the pool's id") as u32;
     let lane = info["structures"][0]["lanes"][0]["id"].as_u64().expect("the pool's lane") as u32;
     session.execute("shape.set_text", &json!({"id": frame, "text": NAME})).expect("the pool named");
     session.execute("shape.set_text", &json!({"id": lane, "text": ""})).expect("the lane unnamed");

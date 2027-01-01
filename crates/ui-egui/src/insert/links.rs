@@ -1,7 +1,7 @@
 //! Insert, Links, Link: the Hyperlinks dialog, and following a link.
 //!
-//! The dialog lists the links of the shapes selected with their Address, Sub-address and Description, and works on a draft. For one shape OK
-//! sends one `hyperlink.set` with the whole list, and for several one `hyperlink.add` of the rows typed, each one undo step,
+//! The dialog lists the links of the shapes selected with their Address, Sub-address and Description, and works on a draft. With nothing selected it lists the
+//! links of the page on view itself, when it has any. For one shape, and for a page, OK sends one `hyperlink.set` with the whole list, and for several one `hyperlink.add` of the rows typed, each one undo step,
 //! "Insert Hyperlinks"; a refusal is said in the dialog, which stays open. Browse... beside the Sub-address opens the Hyperlink picker
 //! (`link_target.rs`), and beside the Address a menu whose Local File... writes the path chosen and opens nothing. A Ctrl+click on a shape with
 //! links, with nothing selected, follows the default link, else the first that is not hidden: a link of this drawing shows its page, and a web,
@@ -20,13 +20,19 @@ use std::path::PathBuf;
 
 use dialog_phases::{links_error_and_buttons, links_fields, links_heading, links_keys_after, links_keys_before, links_list};
 
+use diacraft_engine::draw::double_click::followed_link;
+use diacraft_engine::draw::links::page_has_links;
 use diacraft_engine::snap::bounds_of;
 use diacraft_engine::{Result, undo_label};
+use diacraft_i18n::{filled, reason, tl, tn};
 use egui::{Context, CornerRadius, Id, RichText, Sense, Stroke, StrokeKind, TextEdit, Ui, vec2};
 use serde_json::{Value, json};
 
 use crate::app::DiacraftApp;
 use crate::commands::bad;
+use crate::commands::refusal::refusal_words;
+use crate::edit::geom::P;
+use crate::edit::scene::MAX_GROUP_DEPTH;
 use crate::features::data::file::chooser_closed;
 use crate::files::chooser::{self, Answer};
 use crate::files::file_dialog::FileDialog;
@@ -64,7 +70,7 @@ struct Pressed {
 }
 
 impl DiacraftApp {
-    /// The dialog's state for the window state and the tests: `null` when it is closed, else the shape, the rows and the one chosen.
+    /// The dialog's state for the window state and the tests: `null` when it is closed, else the shape (`null` for a page's own links), the rows and the one chosen.
     pub(crate) fn links_state(&self) -> Value {
         let Some(d) = &self.ui.insert.links else { return Value::Null };
         json!({
@@ -96,17 +102,29 @@ impl DiacraftApp {
 
     /// The shapes selected, one or more, with the page they are on: what Link works on.
     pub(crate) fn shapes_selected(&self) -> Option<(u32, Vec<u32>)> {
-        let doc = self.session().document()?;
-        let chosen = self.ui.page.filter(|p| doc.page(*p).is_some());
-        let page = chosen.or_else(|| crate::window::page_tabs::tab_order(doc).first().map(|(id, _)| *id))?;
+        let page = self.page_in_view()?;
         let ids = self.ui.edit.selection();
         (!ids.is_empty()).then(|| (page, ids.to_vec()))
     }
 
-    /// Whether Link can run now, and if not why: one shape or more selected (several).
+    /// The page on view: the one chosen while the drawing has it, else that of the first tab.
+    fn page_in_view(&self) -> Option<u32> {
+        let doc = self.session().document()?;
+        let chosen = self.ui.page.filter(|p| doc.page(*p).is_some());
+        chosen.or_else(|| crate::window::page_tabs::tab_order(doc).first().map(|(id, _)| *id))
+    }
+
+    /// The page on view when nothing is selected and it has links of its own: what Link and the menu of an empty part of the page work on.
+    pub(crate) fn page_with_links(&self) -> Option<u32> {
+        let page = self.page_in_view().filter(|_| self.ui.edit.selection().is_empty())?;
+        page_has_links(self.session().document()?, page).then_some(page)
+    }
+
+    /// Whether Link can run now, and if not why: one shape or more selected (several), or a page with links of its own on view.
     pub(crate) fn links_enabled(&self) -> std::result::Result<(), String> {
         self.command_enabled("hyperlink.set")?;
         match self.shapes_selected() {
+            None if self.page_with_links().is_some() => Ok(()),
             None => Err("select one shape or more to give them a hyperlink".to_owned()),
             Some((_, ids)) if ids.len() > 1 => self.command_enabled("hyperlink.add"),
             Some(_) => Ok(()),
@@ -114,19 +132,21 @@ impl DiacraftApp {
     }
 
     /// Opens the dialog for the shapes selected: for one, its links are asked of the engine (`hyperlink.list`); for several, the dialog starts on one new row.
-    /// An open dialog stays as it is.
+    /// With nothing selected it opens for the links of the page on view itself, which has some. An open dialog stays as it is.
     pub(crate) fn open_links(&mut self) -> Result<()> {
         const ID: &str = "window.hyperlinks";
         if self.ui.insert.links.is_some() {
             return Ok(());
         }
-        let (page, ids) = self.shapes_selected().ok_or_else(|| bad(ID, "select one shape or more to give them a hyperlink"))?;
+        let on = self.shapes_selected().or_else(|| self.page_with_links().map(|page| (page, Vec::new())));
+        let (page, ids) = on.ok_or_else(|| bad(ID, "select one shape or more to give them a hyperlink"))?;
         // A text box that is open ends first: what was typed is kept.
         self.commit_pending_text();
         // The pages to link to, in the order they are numbered, as the tabs show them.
         let pages: Vec<String> = self.session().document().map(|doc| doc.numbered_pages().map(|p| p.name.to_string()).collect()).unwrap_or_default();
         let id = match ids.as_slice() {
-            [only] => *only,
+            [] => None,
+            [only] => Some(*only),
             _ => {
                 self.ui.insert.links = Some(LinksDialog::new(page, ids, vec![Row::made()], pages));
                 return Ok(());
@@ -161,13 +181,14 @@ impl DiacraftApp {
         self.ui.insert.links = None;
     }
 
-    /// OK: one `hyperlink.set` with the draft for one shape, one `hyperlink.add` with its rows for several, and the dialog closes; a refusal is said in the dialog, which stays.
+    /// OK: one `hyperlink.set` with the draft for one shape or for the page itself, one `hyperlink.add` with its rows for several, and the dialog closes; a refusal is said in the dialog, which stays.
     /// Several shapes and no row that goes anywhere send nothing.
     fn apply_links(&mut self) {
         let Some(dialog) = self.ui.insert.links.clone() else { return };
         let links = dialog.links();
         let sent = match dialog.ids.as_slice() {
             // The dialog's OK names its step as the reference app does, whichever way it sends it.
+            [] => self.execute("hyperlink.set", &json!({"page": dialog.page, "links": links, "label": undo_label::INSERT_HYPERLINKS})),
             [id] => self.execute("hyperlink.set", &json!({"id": id, "page": dialog.page, "links": links, "label": undo_label::INSERT_HYPERLINKS})),
             _ if links.is_empty() => Ok(Value::Null),
             ids => self.execute("hyperlink.add", &json!({"ids": ids, "page": dialog.page, "links": links})),
@@ -181,7 +202,7 @@ impl DiacraftApp {
             }
             Err(e) => {
                 if let Some(open) = self.ui.insert.links.as_mut() {
-                    open.error = Some(e.to_string());
+                    open.error = Some(refusal_words(&e));
                 }
             }
         }
@@ -189,16 +210,16 @@ impl DiacraftApp {
 
     pub(crate) fn links_dialog(&mut self, ctx: &Context, t: Tokens) {
         let Some(mut dialog) = self.ui.insert.links.take() else { return };
-        let screen = ctx.content_rect();
+        let screen = crate::dialog_room(ctx);
         let width = (screen.width() - 60.0).clamp(300.0, 560.0);
         let mut pressed = Pressed::default();
         let (own_keys, waiting) = links_keys_before(ctx, &dialog, &mut pressed);
         let local_file_live = self.can_pick_link_file();
-        let relative_live = relative_path_live(self.session().path().is_some());
+        let relative_live = relative_path_live(self.session().drawing_path().is_some());
         let mut seen: Vec<(String, egui::Rect, bool)> = Vec::new();
-        let modal = egui::Modal::new(Id::unique("hyperlinks_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
+        let modal = crate::modal(ctx, Id::unique("hyperlinks_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
             ui.set_width(width);
-            ui.label(RichText::new("Hyperlinks").font(theme::font(size::TAB + 1.0)).color(t.text));
+            crate::window::widgets::dialog_title(ui, &t, tl!("Hyperlinks"));
             ui.add_space(8.0);
             links_heading(ui, &t, &dialog, &mut seen);
             ui.add_enabled_ui(!waiting, |ui| {
@@ -224,11 +245,12 @@ impl DiacraftApp {
 
     /// Whether the picker of the file a link points at is asked for or on the screen. **A caller that waits for a chosen file waits on this.**
     pub fn link_file_dialog_open(&self) -> bool {
-        self.ui.insert.want_link_file || self.ui.insert.link_pick.is_some()
+        self.ui.insert.want_link_file || self.ui.insert.link_pick.is_some() || self.ui.subprocess.browsing.is_some()
     }
 
     /// Starts the file picker Local File... asked for and takes its answer when it has come. Runs before every frame.
     pub(crate) fn advance_link_file(&mut self, ctx: &Context) {
+        self.advance_subprocess_browse(ctx);
         if std::mem::take(&mut self.ui.insert.want_link_file) {
             self.start_link_file_picker(ctx);
         }
@@ -272,8 +294,11 @@ impl DiacraftApp {
                     dialog.error = None;
                 }
             }
-            Some(_) => dialog.error = Some(format!("The path of the file is longer than {MAX_CHARS} characters, and a link cannot hold it.")),
-            None => dialog.error = Some("The name of the file is not text, and a link cannot hold it.".to_owned()),
+            Some(_) => {
+                let form = tl!("The path of the file is longer than {most} characters, and a link cannot hold it.");
+                dialog.error = Some(filled(form, &[("most", &MAX_CHARS.to_string())]));
+            }
+            None => dialog.error = Some(tl!("The name of the file is not text, and a link cannot hold it.").to_owned()),
         }
     }
 
@@ -290,17 +315,45 @@ impl DiacraftApp {
         }
         match self.execute("hyperlink.follow", &json!({"id": id, "page": page})) {
             Ok(go) => self.go_to_link(&go),
-            Err(e) => self.set_notice(&e.to_string()),
+            Err(e) => self.say_failure(&e),
         }
         true
     }
 
-    /// Follows the link `name` of shape `id`, as the row of its name in the shape's right-click menu does: a click's follow.
-    pub(crate) fn follow_named_link(&mut self, page: u32, id: u32, name: &str) {
+    /// Follows the link `name` of shape `id`, or of the page itself, as the row of its name in the right-click menu does: a click's follow.
+    pub(crate) fn follow_named_link(&mut self, page: u32, id: Option<u32>, name: &str) {
         match self.execute("hyperlink.follow", &json!({"id": id, "page": page, "link": name})) {
             Ok(go) => self.go_to_link(&go),
-            Err(e) => self.set_notice(&e.to_string()),
+            Err(e) => self.say_failure(&e),
         }
+    }
+
+    /// A double click on an off-page reference goes where its link leads (M12): the other page, with the shape the link names selected and in view.
+    pub(crate) fn follow_off_page(&mut self, page: u32, id: u32) {
+        let Some(name) = self.session.document().and_then(|doc| followed_link(doc, page, id)) else { return };
+        self.follow_named_link(page, Some(id), &name);
+        self.reveal_selection_clear_of(None);
+    }
+
+    /// A double click at `p` on the shape `id`, whose double click opens its text: a reference with a link among the members of a group under the pointer is followed instead.
+    pub(crate) fn edit_or_follow(&mut self, page: u32, id: u32, p: P, reach: f64) {
+        match self.reference_under(page, id, p, reach) {
+            Some(member) => self.follow_off_page(page, member),
+            None => self.start_text(page, id),
+        }
+    }
+
+    /// The first member on the way down from the group `id` to the shape under `p` that is an off-page reference with a link to follow.
+    pub(crate) fn reference_under(&self, page: u32, id: u32, p: P, reach: f64) -> Option<u32> {
+        let (scene, doc) = (self.ui.edit.scene()?, self.session.document()?);
+        let mut at = id;
+        for _ in 0..MAX_GROUP_DEPTH {
+            at = scene.hit_child(at, p, reach)?.id;
+            if followed_link(doc, page, at).is_some() {
+                return Some(at);
+            }
+        }
+        None
     }
 
     /// Does what a click on a link does with what the engine said of it (`hyperlink.follow`'s answer): shows the page or the shape of this drawing, or has the next frame hand the address to the
@@ -317,7 +370,7 @@ impl DiacraftApp {
                         self.set_notice(&crate::insert::picture::note_sentence(note));
                     }
                 }
-                Err(e) => self.set_notice(&e.to_string()),
+                Err(e) => self.say_failure(&e),
             },
             ("shape", Some(page)) => match self.execute("page.select", &json!({"id": page})) {
                 Ok(_) => {
@@ -327,7 +380,7 @@ impl DiacraftApp {
                     }
                     self.show_at_links_zoom(go, page, shape);
                 }
-                Err(e) => self.set_notice(&e.to_string()),
+                Err(e) => self.say_failure(&e),
             },
             ("web" | "mail", _) => {
                 if let Some(url) = go.get("url").and_then(Value::as_str) {
@@ -338,7 +391,7 @@ impl DiacraftApp {
                     }
                 }
             }
-            _ => self.set_notice("The link goes nowhere DiaCraft follows."),
+            _ => self.set_notice(tl!("The link goes nowhere DiaCraft follows.")),
         }
     }
 
@@ -354,13 +407,13 @@ impl DiacraftApp {
         }
     }
 
-    /// The `window.followLink {id}` command, and refuses in words for a shape with none: a link of this drawing is followed as a click follows it; a web, FTP or mail address is **answered and not
+    /// The `window.followLink {id, link}` command, which with no `id` follows a link of the page on view itself, and refuses in words for a shape with none: a link of this drawing is followed as a click follows it; a web, FTP or mail address is **answered and not
     /// opened**, with `opened: false` and a `note` that says only a person's click opens one. A program started with `--automation-open-links` has it opened under the same rules (`opened: true`: it
     /// passed the last check and was handed to the system; a browser that could not be started is then said in the status bar).
-    pub(crate) fn command_follow_link(&mut self, id: u32) -> Result<Value> {
+    pub(crate) fn command_follow_link(&mut self, id: Option<u32>, link: Option<&str>) -> Result<Value> {
         const ID: &str = "window.followLink";
         let page = self.current_page().ok_or_else(|| bad(ID, "no document open"))?;
-        let mut go = self.execute("hyperlink.follow", &json!({"id": id, "page": page}))?;
+        let mut go = self.execute("hyperlink.follow", &json!({"id": id, "page": page, "link": link}))?;
         let address = go.get("url").and_then(Value::as_str).map(str::to_owned);
         let Some(url) = address else {
             self.go_to_link(&go);
@@ -387,7 +440,7 @@ impl DiacraftApp {
         }
         match refused {
             None => self.ui.insert.open_url = Some(url),
-            Some(why) if self.automation_open_links => self.set_notice(&format!("The address was not opened: {why}.")),
+            Some(why) if self.automation_open_links => self.set_notice(&filled(tl!("The address was not opened: {why}."), &[("why", &reason(&why))])),
             Some(_) => {}
         }
         Ok(go)
@@ -400,15 +453,20 @@ fn relative_path_live(saved: bool) -> bool {
 }
 
 /// The notice an add gives when it passed over shapes (`hyperlink.add`'s `skipped`): how many, on locked layers. `None` when it passed over none.
-fn skipped_words(answer: &Value) -> Option<String> {
+pub(crate) fn skipped_words(answer: &Value) -> Option<String> {
     let skipped = answer.get("skipped").and_then(Value::as_array).map_or(0, Vec::len);
     if skipped == 0 {
         return None;
     }
     let linked = answer.get("ids").and_then(Value::as_array).map_or(0, Vec::len);
-    let shapes = |n: usize| if n == 1 { format!("{n} shape") } else { format!("{n} shapes") };
-    let (on, was) = if skipped == 1 { ("a locked layer", "was") } else { ("locked layers", "were") };
-    Some(format!("Hyperlinks added to {}; {} on {on} {was} skipped.", shapes(linked), shapes(skipped)))
+    let added = tn!(linked as u64, "{n} shape", "{n} shapes");
+    // i18n: {linked} is the count of shapes that got the links, such as "2 shapes", and {n} the count that were passed over.
+    let form = tn!(
+        skipped as u64,
+        "Hyperlinks added to {linked}; {n} shape on a locked layer was skipped.",
+        "Hyperlinks added to {linked}; {n} shapes on locked layers were skipped."
+    );
+    Some(filled(&form, &[("linked", &added)]))
 }
 
 pub(crate) fn heading(ui: &mut Ui, t: &Tokens, words: &str) {
@@ -452,8 +510,8 @@ fn edit_with_browse(
                 TextEdit::singleline(text).font(theme::font(size::LABEL)).text_color(t.text).desired_width(width).char_limit(MAX_CHARS).show(ui);
             out.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, label));
             seen.push((key.to_owned(), out.response.rect, true));
-            let b = ui.add(egui::Button::new(RichText::new("Browse...").font(theme::font(size::LABEL))).min_size(vec2(BROWSE_W, 22.0)));
-            let b = b.accessible_name(format!("Browse for the {label}"));
+            let b = ui.add(egui::Button::new(RichText::new(tl!("Browse...")).font(theme::font(size::LABEL))).min_size(vec2(BROWSE_W, 22.0)));
+            let b = b.accessible_name(filled(tl!("Browse for the {box}"), &[("box", label)]));
             seen.push((format!("{key}.browse"), b.rect, true));
             b
         })
@@ -465,7 +523,8 @@ fn edit_with_browse(
 /// The menu of the Address's Browse... button (R24 (c)): Internet Address... and Local File...
 fn address_menu(t: &Tokens, button: &egui::Response, local_file_live: bool, pressed: &mut Pressed, seen: &mut Vec<(String, egui::Rect, bool)>) {
     egui::Popup::menu(button).close_behavior(egui::PopupCloseBehavior::CloseOnClick).show(|ui| {
-        for (label, key, live) in [("Internet Address...", "internet", INTERNET_ADDRESS_BUILT), ("Local File...", "local", local_file_live)] {
+        for (label, key, live) in [(tl!("Internet Address..."), "internet", INTERNET_ADDRESS_BUILT), (tl!("Local File..."), "local", local_file_live)]
+        {
             let item = ui.add_enabled(live, egui::Button::new(RichText::new(label).font(theme::font(size::LABEL)).color(t.text)));
             seen.push((format!("links.address.browse.{key}"), item.rect, live));
             if item.clicked() && key == "local" {
@@ -478,7 +537,7 @@ fn address_menu(t: &Tokens, button: &egui::Response, local_file_live: bool, pres
 /// The box **Use relative path for hyperlink** under the Address (R24 (c)). It is never ticked while it cannot be.
 fn relative_path_box(ui: &mut Ui, t: &Tokens, live: bool, seen: &mut Vec<(String, egui::Rect, bool)>) {
     let mut ticked = false;
-    let words = RichText::new("Use relative path for hyperlink").font(theme::font(size::LABEL)).color(t.text);
+    let words = RichText::new(tl!("Use relative path for hyperlink")).font(theme::font(size::LABEL)).color(t.text);
     let check = ui.add_enabled(live, egui::Checkbox::new(&mut ticked, words));
     seen.push(("links.relative_path".to_owned(), check.rect, live));
     ui.add_space(4.0);

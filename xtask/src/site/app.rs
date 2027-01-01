@@ -10,10 +10,9 @@
 use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use super::settings::Settings;
-use super::{cache, headers, parts, seo, stencil_dir, web_manifest};
+use super::{cache, headers, parts, seo, sheets, stencil_dir, web_build, web_manifest};
 
 /// The folder the pages must not have. The app was the pages' `app/` folder until it was given a site of its own: a folder of this name in `site/` would be deployed at `https://diacraft.dev/app/`.
 pub(super) const APP_DIR: &str = "app";
@@ -64,8 +63,8 @@ const START_JS: &str = "start.js";
 const MAX_INLINE_SCRIPTS: usize = 8;
 
 /// The variable that names a checkout of the language data (craft-proof's build reads it too), and the one that says a release is being made, which must have it.
-const LANGUAGE_DATA_VARIABLE: &str = "CRAFT_I18N_DIR";
-const LANGUAGE_DATA_REQUIRED_VARIABLE: &str = "CRAFT_I18N_REQUIRED";
+pub(super) const LANGUAGE_DATA_VARIABLE: &str = "CRAFT_I18N_DIR";
+pub(super) const LANGUAGE_DATA_REQUIRED_VARIABLE: &str = "CRAFT_I18N_REQUIRED";
 
 /// The most files at the app's root that [`rehash`] renames: Trunk makes three (the glue, the style, the icon).
 const MAX_RENAMED: usize = 8;
@@ -152,23 +151,18 @@ pub(super) fn run(site: &Path, settings: &Settings, app_url: Option<String>, web
     // The pages take the address of the app of this build: the setting's, or the preview's.
     let pages = Settings { app_url: app_url.unwrap_or_else(|| settings.app_url.clone()), ..settings.clone() };
     assemble_pages(root, site, &out, &pages)?;
-    let (count, caching) = super::check_pages(&out, &pages)?;
+    let (count, caching) = super::check_pages(&out, root, &pages)?;
     println!("site: {count} pages in {} link the app at {}/ and are within {} bytes each", out.display(), pages.app_url, super::PAGE_BUDGET);
     println!("{}", caching.line());
     // The stencil files: the files the committed index names, which the module carries, from the generator's folder; read before the build, which is long.
     let wanted = xtask::generators::stencils::index_files(&root.join(xtask::generators::stencils::INDEX))?;
-    let stencils = match &web.stencils {
-        Some(dir) => dir.clone(),
-        None => {
-            let dir = xtask::generators::stencils::target_folder()?.join("stencils-site");
-            xtask::generators::stencils::generate(&dir)?;
-            dir
-        }
-    };
+    let stencils = stencil_dir::source(web.stencils.as_deref())?;
+    // The pictures of the stencils' shapes go into the pages, and the pages are held to their sizes.
+    sheets::bring(&stencils, &out, root, &pages)?;
     let dist = match &web.dist {
         Some(dist) => dist.clone(),
         None => {
-            build(root)?;
+            web_build::build(root)?;
             root.join("dist").join("web")
         }
     };
@@ -240,28 +234,6 @@ fn apart(out: &Path, app_out: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Runs `trunk build --release --locked` in the web app's folder. Trunk makes the wasm, runs `wasm-bindgen` and `wasm-opt`, and writes `dist/web`.
-fn build(root: &Path) -> Result<(), String> {
-    let dir = root.join("apps").join("diacraft-web");
-    eprintln!("$ trunk build --release --locked   (in apps/diacraft-web)");
-    // The language data is for the files the site serves: the module carries none of it, so the build of the module does not see the variables that would make it.
-    let status = Command::new("trunk")
-        .current_dir(&dir)
-        .args(["build", "--release", "--locked"])
-        .env_remove(LANGUAGE_DATA_VARIABLE)
-        .env_remove(LANGUAGE_DATA_REQUIRED_VARIABLE)
-        .status()
-        .map_err(|e| {
-            if e.kind() == std::io::ErrorKind::NotFound {
-                "trunk is not installed: `cargo install --locked trunk` (docs/web-app.md, \"Build and check\"), or give a finished build with --dist DIR"
-                    .to_owned()
-            } else {
-                format!("trunk: failed to spawn: {e}")
-            }
-        })?;
-    if status.success() { Ok(()) } else { Err(format!("trunk build exited with {status}")) }
-}
-
 /// Copies `site/` into `out` and gives the copy's links to the app the address in `settings`, as `cargo xtask site --write` does for `site/` itself (`settings::apply`). With the setting's own address
 /// the copy is `site/` as it is; a preview's makes the pages link the app on this machine.
 pub(super) fn assemble_pages(root: &Path, site: &Path, out: &Path, settings: &Settings) -> Result<(), String> {
@@ -284,7 +256,7 @@ pub(super) fn assemble_pages(root: &Path, site: &Path, out: &Path, settings: &Se
             fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()))?;
         }
     }
-    super::settings::apply(out, settings, true)
+    super::settings::apply(out, settings, true).map(|_| ())
 }
 
 /// Makes the app's folder from the Trunk build in `dist`: the build copied into `app` (an empty folder), the start script moved into a file, the files Trunk hashed named again, the module in parts with
@@ -713,10 +685,12 @@ fn check_files(app: &Path, files: &[(String, u64)], names: &[&str]) -> Result<()
                 web_manifest::check(&read_text(&path)?, names, app).map_err(|e| format!("app/{name}: {e}"))?
             }
             Some("txt") if name.starts_with("assets/") || name == "robots.txt" => {}
-            // The English dictionaries and the interface catalogs the program fetches (`parts::rows`).
-            Some("aff" | "dic" | "tsv") if name.starts_with("assets/") => {}
+            // The English dictionaries, the interface catalogs and the faces the program fetches (`parts::rows`).
+            Some("aff" | "dic" | "tsv" | "otf" | "ttf") if name.starts_with("assets/") => {}
             // The packed help file the Help pane fetches (`parts::ASSETS`).
             Some("md") if name.starts_with("assets/help-") => {}
+            // The packed pictures of the templates (`previews::file`).
+            Some("bin") if name.starts_with("assets/template-previews-") => {}
             // A stencil file the page fetches (`stencil_dir::check` holds them to the index).
             Some("diacraft-stencil") if name.starts_with("stencils/") => {}
             Some("xml") if name == "sitemap.xml" => {}
@@ -898,7 +872,7 @@ pub(super) fn check_wasm_bytes(bytes: &[u8]) -> Result<(), String> {
         return Err("it is not a WebAssembly module (version 1)".into());
     }
     match wasm_shared_memory(bytes) {
-        Ok(false) => Ok(()),
+        Ok(false) => web_build::check(bytes),
         Ok(true) => Err("it declares a shared memory (threads): the page would need cross-origin isolation headers (Cross-Origin-Opener-Policy and Cross-Origin-Embedder-Policy), which the site does not send".into()),
         Err(e) => Err(format!("its memory could not be read: {e}")),
     }

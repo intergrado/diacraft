@@ -2,6 +2,13 @@
 
 use crate::{Cell, Error, MAX_CELLS, MAX_COLUMNS, MAX_FIELD_CHARS, MAX_ROWS};
 
+/// Marks a sentence that a person reads: the rows of the catalogs are made from these (`cargo xtask i18n`), as from the engine's `said!`.
+macro_rules! said {
+    ($text:literal) => {
+        $text
+    };
+}
+
 /// The most bytes a delimited cell holds: a field of [`MAX_FIELD_CHARS`] four-byte characters, with room for the quotes a writer adds.
 const MAX_DELIMITED_CELL_BYTES: usize = 4 * MAX_FIELD_CHARS + 64;
 
@@ -133,7 +140,7 @@ pub(crate) fn read(text: &str, delimiter: char) -> Result<Vec<Vec<Cell>>, Error>
     let mut start = 1usize;
     while let Some(ch) = chars.next() {
         if ch == '\0' {
-            return Err(Error::Line { line: start, problem: "NUL in delimited text" });
+            return Err(Error::Line { n: start, problem: said!("NUL in delimited text") });
         }
         if quoted {
             if ch != '"' {
@@ -163,10 +170,10 @@ pub(crate) fn read(text: &str, delimiter: char) -> Result<Vec<Vec<Cell>>, Error>
             records.field(std::mem::take(&mut field), closed);
             (open, closed) = (true, false);
         } else if closed {
-            return Err(Error::Line { line: start, problem: "unexpected text after a closing quote" });
+            return Err(Error::Line { n: start, problem: said!("unexpected text after a closing quote") });
         } else if ch == '"' {
             if !field.is_empty() {
-                return Err(Error::Line { line: start, problem: "quote inside an unquoted field" });
+                return Err(Error::Line { n: start, problem: said!("quote inside an unquoted field") });
             }
             (open, quoted) = (true, true);
         } else {
@@ -175,7 +182,7 @@ pub(crate) fn read(text: &str, delimiter: char) -> Result<Vec<Vec<Cell>>, Error>
         }
     }
     if quoted {
-        return Err(Error::Line { line: start, problem: "unterminated quoted field" });
+        return Err(Error::Line { n: start, problem: said!("unterminated quoted field") });
     }
     if open {
         records.field(field, closed);

@@ -35,9 +35,9 @@ fn window_of(dir: &TempDir, bytes: &[u8]) -> Window {
     w
 }
 
-/// Half a second of frames: the next click is not the second of a double click.
+/// More than half a second of frames: the next click is not the second of a double click.
 fn pause(w: &mut Window) {
-    for _ in 0..30 {
+    for _ in 0..40 {
         w.step();
     }
 }
@@ -63,17 +63,26 @@ fn a_group_set_to_group_only_offers_no_members_and_neither_do_the_groups_inside_
     assert_eq!(scene.items.len(), 4, "the four groups are what a click meets");
 }
 
-/// With the mouse: group only is never entered, group first is entered by a second click, members first by the first.
+/// With the mouse: group only is never entered and a second click clears the selection, group first is entered by a second click, members first by the first.
 #[test]
 fn a_click_enters_a_group_by_its_select_mode() {
     let dir = TempDir::new("select-mode-click");
     let mut w = window_of(&dir, &fixture::groups_vsdx());
-    // Group only (10, with a group set to members first inside it, over a box): a second click picks nothing more.
+    // Group only (10, with a group set to members first inside it, over a box): a second click picks nothing and clears the selection.
     click_at(&mut w, 2.0, 6.0);
     assert_eq!(w.state().selection(), [10]);
     pause(&mut w);
     click_at(&mut w, 2.0, 6.0);
-    assert_eq!(w.state().selection(), [10], "the member is unselectable, under an outer group set to 0");
+    assert!(w.state().selection().is_empty(), "the second click on a group set to 0 clears the selection");
+    // A drag after the first click moves the group instead.
+    pause(&mut w);
+    click_at(&mut w, 2.0, 6.0);
+    assert_eq!(w.state().selection(), [10]);
+    pause(&mut w);
+    let before = frame_of(&w, 10);
+    drag_with(&mut w, (2.0, 6.0), (3.0, 6.0), Modifiers::NONE);
+    let after = frame_of(&w, 10);
+    assert!((after.0 - before.0 - 1.0).abs() < 1e-6 && (after.1 - before.1).abs() < 1e-6, "the group moved: {before:?} {after:?}");
     // Group first (20, no cell): the first click takes the group, the second the member.
     pause(&mut w);
     click_at(&mut w, 5.0, 6.0);
@@ -201,7 +210,7 @@ fn the_members_of_a_turned_and_offset_group_are_at_their_places_on_the_page() {
     let small = scene.get(42).expect("the small box is a member");
     assert_eq!(small.parent, Some(40));
     assert!(small.in_turned_group && !small.turned, "it is in a turned group and is not turned itself");
-    assert!(!small.resizable() && !small.rotatable(), "the engine refuses to resize, turn or flip it");
+    assert!(small.resizable() && small.rotatable(), "it has handles of its own, tilted with the group");
     // The group is 2 by 1 with its pin in the middle at (6, 3), turned a quarter to the left: the lower left of its frame, (0, 0), lands at
     // (6.5, 2), and the box that is 0.5 square there lies from x 6 to 6.5 and y 2 to 2.5.
     let expected = [(6.5, 2.0), (6.5, 2.5), (6.0, 2.5), (6.0, 2.0)];
@@ -256,9 +265,9 @@ fn groups_nested_past_the_depth_the_scene_reads_stop_there() {
     assert!(!w.state().selection().is_empty());
 }
 
-/// A group with more members than the scene reads: it reads `MAX_MEMBERS` of them, the first ones, and no more.
+/// A group with more members than the scene reads ahead: asked for one, it reads them all, and the last is found by its `ID` and by a point of it.
 #[test]
-fn a_group_of_more_members_than_the_scene_reads_gives_the_first_of_them() {
+fn a_group_of_more_members_than_are_read_ahead_gives_every_one_when_asked() {
     let dir = TempDir::new("many");
     let n = MAX_MEMBERS + 100;
     let members: String = (0..n)
@@ -270,10 +279,12 @@ fn a_group_of_more_members_than_the_scene_reads_gives_the_first_of_them() {
     let session = session_of(&dir, &page_with(&group(1, &placed(1.0, 1.0, 5.0, 3.0), "", &members)));
     let scene = scene_of(&session);
     assert_eq!(scene.items.len(), 1);
-    assert_eq!(scene.members.len(), MAX_MEMBERS, "no more than the cap");
-    assert!(scene.get(1000).is_some() && scene.get(1000 + u32::try_from(MAX_MEMBERS).unwrap() - 1).is_some(), "the first are read");
-    assert!(scene.get(1000 + u32::try_from(MAX_MEMBERS).unwrap()).is_none(), "the rest are left to the commands");
-    assert_eq!(scene.children_of(1).count(), MAX_MEMBERS);
+    assert!(scene.members.len() <= MAX_MEMBERS, "no more than that are read with nothing asking for them");
+    let first_past = 1000 + u32::try_from(MAX_MEMBERS).unwrap();
+    assert!(scene.get(1000).is_some() && scene.get(first_past).is_some(), "member 5,001 is found by its ID");
+    assert_eq!(scene.children_of(1).count(), n);
+    // Member 5,001 is the first of row 50 of the members, so it alone holds this point of the group.
+    assert_eq!(scene.hit_child(1, (1.02, 3.52), 0.0).map(|member| member.id), Some(first_past));
 }
 
 /// A member whose `ID` a top-level shape has too is reached through the top-level one (`get`, `root_of`); the member is still in the group.

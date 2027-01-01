@@ -1,6 +1,8 @@
 use super::*;
 use egui::{Rect, pos2, vec2};
 
+use crate::canvas::view::Fit;
+
 fn near(a: (f64, f64), b: (f64, f64)) -> bool {
     (a.0 - b.0).abs() < 1.0e-6 && (a.1 - b.1).abs() < 1.0e-6
 }
@@ -11,7 +13,7 @@ fn a_drop_goes_under_the_pointer_or_to_the_middle_of_what_is_shown_held_to_the_p
     let page = (11.0, 8.5);
     // 96 points to the inch at 100%: the area's middle shows the page point (2, 3).
     let area = Rect::from_min_size(pos2(100.0, 50.0), vec2(960.0, 960.0));
-    let view = View { zoom: 1.0, center: (2.0, 3.0), fitted: false, top: 10.0 };
+    let view = View { zoom: 1.0, center: (2.0, 3.0), fit: Fit::None, top: 10.0 };
     let middle = area.center();
     assert!(near(drop_place(&view, area, page, Some(middle)), (2.0, 3.0)));
     assert!(near(drop_place(&view, area, page, Some(pos2(middle.x + 96.0, middle.y - 192.0))), (3.0, 5.0)), "right and up");

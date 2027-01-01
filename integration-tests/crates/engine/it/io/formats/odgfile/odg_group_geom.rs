@@ -220,8 +220,10 @@ fn each_group_figure_is_drawn_by_the_standard_markup_alone_and_read_back_by_diac
         let saved = run(&mut s, "file.save_as", json!({"path": dir.path("a.odg")}));
         assert_eq!(saved["warning_count"], 0, "{what}: the save says nothing: {saved}");
         let bytes = dir.read("a.odg");
-        let alone = open_bytes_in(&dir, "alone.odg", &standard_markup_alone(&bytes));
-        assert_same_picture(s.document().unwrap(), alone.document().unwrap(), &what);
+        // (With none of DiaCraft's data the lines of the words are measured by their font, as another program measures them. The figure is what is compared.)
+        let mut alone = open_bytes_in(&dir, "alone.odg", &standard_markup_alone(&bytes)).document().unwrap().clone();
+        assert_eq!(std::mem::take(&mut alone.line_measure), diacraft_doc::LineMeasure::Font, "{what}");
+        assert_same_picture(s.document().unwrap(), &alone, &what);
         let again = reopened(&dir);
         assert_reads_back_as_made(s.document().unwrap(), again.document().unwrap(), 0, &what);
         assert_same_shapes(s.document().unwrap(), again.document().unwrap(), &what);

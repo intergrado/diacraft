@@ -7,18 +7,19 @@ use diacraft_doc::{CellName, Cells, DocError, Document, FormulaSlot, Sheet};
 use diacraft_sort::SharedSort as _;
 
 use super::kit::Forms;
+use super::whole_words::WholeWords;
 use crate::PaperScale;
 use crate::error::DrawioError;
 use crate::limits::Limits;
 use crate::model::drawing::groups::Frame;
 use crate::model::{
-    Approx, connectors::edges, contents::data, contents::lookup, drawing::layers, drawing::pages, figures::images, figures::stencil, passes::cost,
-    passes::fixups, passes::shapes, passes::walk,
+    Approx, ShapeOut, connectors::edges, contents::data, contents::lookup, drawing::layers, drawing::pages, figures::images, figures::stencil,
+    passes::cost, passes::fixups, passes::kept_labels::KeptLabels, passes::shapes, passes::walk,
 };
 use crate::read::cells::{Graph, Role};
 use crate::read::decode;
 use crate::read::file::{Mxfile, PageSettings, PageSource};
-use crate::report::{Reading, page_case, warn};
+use crate::report::{Reading, Unit, page_case, warn};
 use crate::style::StyleCache;
 
 /// The cells of a connector, or of a label of one, that a later label of the page may move ([`Builder::shift_edge_shape`]).
@@ -65,6 +66,10 @@ pub(crate) struct Builder {
     /// The bytes of the text of a shape's or a page's properties that were charged when their rows were reserved ([`data`]), which the sheet that holds them is charged for again when it is
     /// made: the sheet's charge leaves them out, so that the text is paid for once.
     pub(in crate::model) paid: usize,
+    /// The row that keeps the words of a label whole, which all the shapes share.
+    whole_words: WholeWords,
+    /// Which HTML labels keep their own text for a save.
+    pub(in crate::model) kept_labels: KeptLabels,
 }
 
 /// What one page's shapes need to know of the page.
@@ -80,6 +85,8 @@ pub(in crate::model) struct PageFacts<'a> {
     pub(in crate::model) hidden_sole_layer: bool,
     /// The page's `shadow="1"`.
     pub(in crate::model) shadow: bool,
+    /// The page's `gridSize`, in px.
+    pub(in crate::model) grid: f64,
     /// The `def` values of the page, which `image=def(n)` names (S-R3).
     pub(in crate::model) defs: &'a [String],
     /// What the text of the page's shapes needs.
@@ -101,6 +108,9 @@ pub(in crate::model) struct TextFacts<'a> {
     /// The page's `id` in the drawing.
     pub(in crate::model) page_id: u32,
 }
+
+/// What the second pass makes of a page: its shapes in the order of the layers, the glue of its connectors, and the chord of its line jumps where it has any.
+type Built = (Vec<Arc<diacraft_doc::Shape>>, Vec<diacraft_doc::Connect>, Option<f64>);
 
 impl Builder {
     /// A builder for a new drawing: the drawing gets the root style of a new one, which every shape is linked to.
@@ -127,12 +137,37 @@ impl Builder {
             let_go: None,
             based: false,
             paid: 0,
+            whole_words: WholeWords::new(),
+            kept_labels: KeptLabels::default(),
         }
     }
 
     /// Makes this a read that only counts: [`Builder::let_go`] then holds each shape to the model's limits and drops what nothing later reads.
     pub(crate) fn count_only(&mut self) {
         self.let_go = Some(0);
+    }
+
+    /// Finishes the sheet of `out`, a shape that holds `members` shapes, and charges it and its place to the model. A shape that may be `moved` keeps the cells for it in a read that only
+    /// counts ([`Builder::let_go`]).
+    ///
+    /// # Errors
+    /// The page's work or the model's memory is past its budget, or the sheet is past a limit of the model.
+    pub(in crate::model) fn charge_sheet(
+        &mut self,
+        reading: &mut Reading<'_>,
+        out: &mut ShapeOut,
+        members: usize,
+        moved: bool,
+    ) -> Result<(), DrawioError> {
+        // A text a cell holds says `STR`, as every cell the engine writes does (a program that reads the unit takes a text with none for a number).
+        out.sheet.fit_string_units();
+        let shared = if out.whole_words { self.whole_words.put(&mut out.sheet) } else { 0 };
+        let (bytes, items) = cost::sheet(&out.sheet);
+        reading.charge(Unit::ModelItems, u64::try_from(items).unwrap_or(u64::MAX))?;
+        let bytes = bytes.saturating_sub(shared);
+        let paid = std::mem::take(&mut self.paid);
+        self.tally.charge(bytes.saturating_sub(paid).saturating_add(cost::shape(members)))?;
+        self.let_go(&mut out.sheet, bytes, moved)
     }
 
     /// In a read that only counts, drops from a sheet that was charged `charged` bytes all that nothing later in the read looks at, so that the read holds little more than the
@@ -210,6 +245,7 @@ impl Builder {
         let of_layers = self.layer_rows(reading, graph)?;
         let walk = self.walk(reading, graph, &of_layers.of_cells)?;
         self.pictures.start_page(walk.ids);
+        self.plan_kept_labels(reading, graph, &walk)?;
         let plan = self.plan_layers(reading, graph, &of_layers.firsts)?;
         let text = TextFacts {
             graph,
@@ -228,10 +264,17 @@ impl Builder {
             layered: plan.section.is_some(),
             hidden_sole_layer: plan.hidden_sole_layer,
             shadow: source.settings.shadow,
+            grid: source.settings.grid_size,
             defs: &source.defs,
             text,
         };
-        let (top, connects) = self.build(reading, graph, &walk, &mut facts, &source.settings)?;
+        let (top, connects, jumps) = self.build(reading, graph, &walk, &mut facts, &source.settings)?;
+        if jumps.is_some() {
+            reading.report.jump_pages.push(facts.position);
+        }
+        if file.ours {
+            self.note_lines(reading, graph, &walk, &facts)?;
+        }
         self.page_level(reading, page_id, &source.id, &source.settings)?;
         let own = data::page(self, reading, graph)?;
         let own = layers::rows::add(self, reading, graph, &of_layers.firsts, plan.section.as_deref(), own)?;
@@ -240,6 +283,7 @@ impl Builder {
         let mut sheet = pages::page_sheet(&page.sheet, &facts.layout);
         sheet.sections.extend(own);
         sheet.sections.extend(plan.section);
+        edges::write_jump_page(&mut sheet, jumps);
         sheet.fit_string_units();
         let (bytes, items) = cost::sheet(&sheet);
         reading.charge(crate::report::Unit::ModelItems, u64::try_from(items).unwrap_or(u64::MAX))?;
@@ -264,12 +308,13 @@ impl Builder {
         walk: &walk::Walk,
         facts: &mut PageFacts<'_>,
         settings: &PageSettings,
-    ) -> Result<(Vec<Arc<diacraft_doc::Shape>>, Vec<diacraft_doc::Connect>), DrawioError> {
+    ) -> Result<Built, DrawioError> {
         let mut built: Vec<Option<Arc<diacraft_doc::Shape>>> = walk::filled(graph.len(), None)?;
         let mut spliced: HashMap<usize, Vec<Arc<diacraft_doc::Shape>>> = HashMap::new();
         let mut edges = edges::Page::new(walk.bounds);
         // The connectors first: the rows they add to the connection points of a shape are there when the shape is made.
         self.make_edges(reading, graph, walk, facts, (&mut built, &mut spliced), &mut edges)?;
+        let jumps = edges.jumps.settle(reading, (graph, &self.label), &mut built, &mut self.tally)?;
         let initial = facts.layout;
         facts.layout = pages::layout(settings, &edges.bounds);
         // A label can extend the grid to the left or down. Only page-frame pins already built need moving:
@@ -294,8 +339,9 @@ impl Builder {
                     let front = walk.fronts.get(&i);
                     let words = front.and_then(|front| graph.cell(front.cell));
                     let paints = front.map_or(*paints, |front| front.paints);
-                    let input =
-                        shapes::Input { cell, words, cid: *id, style, paints, place: *place, parent, members, connectors, added, figure: None };
+                    let own = front.map_or(style, |front| &front.own);
+                    let (cid, place) = (*id, *place);
+                    let input = shapes::Input { cell, words, cid, style, own, paints, place, parent, members, connectors, added, figure: None };
                     let shape = self.make_shape(reading, input, facts)?;
                     if let Some(slot) = built.get_mut(i) {
                         *slot = Some(shape);
@@ -317,7 +363,7 @@ impl Builder {
         for layer in graph.layers() {
             top.extend(take_members(graph, *layer, &mut built, &mut spliced));
         }
-        Ok((top, edges.connects))
+        Ok((top, edges.connects, jumps))
     }
 
     /// What a page holds besides its cells, which [`images::page`] reads: its colour or picture behind. Its own data (the root cell's wrapper) is [`data::page`]'s.
@@ -406,6 +452,10 @@ fn take_members(
             Role::Connector => {
                 out.extend(built.get_mut(child.index()).and_then(Option::take));
                 out.extend(spliced.remove(&child.index()).unwrap_or_default());
+                // And the cells that stand beside it: of its children, only they were made here.
+                for held in graph.children(*child) {
+                    out.extend(built.get_mut(held.index()).and_then(Option::take));
+                }
             }
             Role::Neither => out.extend(spliced.remove(&child.index()).unwrap_or_default()),
             _ => {}

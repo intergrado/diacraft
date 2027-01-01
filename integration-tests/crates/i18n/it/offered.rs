@@ -3,15 +3,18 @@
 use diacraft_i18n::limits::OFFERED_BELOW_THE_SHARE;
 use diacraft_i18n::{Catalogs, DEFAULT_SETTING, ENGLISH, Lang};
 
-/// English first, then the seven that have words of the ribbon, by code, each by its own name.
+/// English first, then the nine that have the whole window, by code, each by its own name.
 #[test]
-fn the_list_is_english_and_the_seven_languages_with_ribbon_labels() {
+fn the_list_is_english_and_the_nine_languages_of_the_window() {
     let offered = Catalogs::embedded().offered();
     let codes: Vec<&str> = offered.iter().map(|info| info.code).collect();
-    assert_eq!(codes, ["en", "da", "de", "es", "fr", "it", "pt-br", "sv"]);
+    assert_eq!(codes, ["en", "da", "de", "es", "fr", "it", "ja", "pt-br", "sv", "zh-hans"]);
     let names: Vec<&str> = offered.iter().map(|info| info.name).collect();
-    assert_eq!(names, ["English", "Dansk", "Deutsch", "Español", "Français", "Italiano", "Português (Brasil)", "Svenska"]);
-    assert!(offered.iter().all(|info| !info.rtl && info.scripts == ["Latn"]));
+    assert_eq!(names, ["English", "Dansk", "Deutsch", "Español", "Français", "Italiano", "日本語", "Português (Brasil)", "Svenska", "简体中文"]);
+    assert!(offered.iter().all(|info| !info.rtl));
+    for info in offered.iter().filter(|info| !["ja", "zh-hans"].contains(&info.code)) {
+        assert_eq!(info.scripts, ["Latn"], "{}", info.code);
+    }
     assert_eq!(offered.first(), Some(&ENGLISH));
 }
 
@@ -28,14 +31,38 @@ fn every_built_in_catalog_reads_with_no_row_left_out() {
     assert!(problems.is_empty(), "{problems:?}");
 }
 
-/// The exception to the share a language is offered at names the seven languages of the first translation, and each of them is offered below it.
+/// Every offered language has the whole window, so none is an exception to the share a language is offered at, and none says that a part of it is English.
 #[test]
-fn the_languages_offered_below_the_share_are_the_seven_of_the_first_translation() {
-    let offered = Catalogs::embedded().offered();
-    assert_eq!(OFFERED_BELOW_THE_SHARE, ["da", "de", "es", "fr", "it", "pt-br", "sv"]);
-    let part: Vec<&str> = offered.iter().filter(|info| info.translated_in_part()).map(|info| info.code).collect();
-    assert_eq!(part, ["da", "de", "es", "fr", "it", "pt-br", "sv"]);
+fn no_language_is_offered_below_the_share() {
+    assert!(OFFERED_BELOW_THE_SHARE.is_empty(), "{OFFERED_BELOW_THE_SHARE:?}");
+    let part: Vec<&str> = Catalogs::embedded().offered().iter().filter(|info| info.translated_in_part()).map(|info| info.code).collect();
+    assert_eq!(part, Vec::<&str>::new());
     assert!(!ENGLISH.translated_in_part());
+}
+
+/// Which script a language is written in is said once, in the list: the window takes its faces by it.
+#[test]
+fn the_scripts_of_japanese_and_simplified_chinese_are_those_of_the_list() {
+    for (code, script) in [("ja", "Jpan"), ("zh-hans", "Hans"), ("de", "Latn"), ("xx", "Latn")] {
+        let catalogs = Catalogs::from_owned(code, "");
+        let lang = catalogs.lang(code).unwrap_or(Lang::EN);
+        assert_eq!(catalogs.info(lang).scripts, [script], "{code}");
+    }
+}
+
+/// A computer in Japanese or in Simplified Chinese starts in its language. One in Traditional Chinese starts in English: its letters are others.
+#[test]
+fn a_japanese_or_a_simplified_chinese_system_is_met_in_its_language() {
+    let catalogs = Catalogs::embedded();
+    let met = |tag: &str| catalogs.info(catalogs.negotiate(&[tag])).code;
+    for (tag, code) in
+        [("ja_JP.UTF-8", "ja"), ("ja_JP", "ja"), ("ja", "ja"), ("zh_CN", "zh-hans"), ("zh_CN.UTF-8", "zh-hans"), ("zh-Hans-SG", "zh-hans")]
+    {
+        assert_eq!(met(tag), code, "{tag}");
+    }
+    for tag in ["zh_TW", "zh_TW.UTF-8", "zh-HK", "zh-Hant"] {
+        assert_eq!(met(tag), "en", "{tag}");
+    }
 }
 
 /// Before a person chooses, DiaCraft follows the system's preferred languages: the one constant says so.
@@ -92,4 +119,10 @@ fn a_translated_row_is_found_by_its_context_and_a_text_with_no_row_is_english() 
     assert_eq!(catalogs.tc(german, "ribbon", "Not in the ribbon"), "Not in the ribbon");
     assert_eq!(catalogs.get(german, "ribbon", "Not in the ribbon"), None);
     assert_eq!(catalogs.tc(Lang::EN, "ribbon", "File"), "File");
+}
+
+/// Japanese and Chinese write a count one way, so a catalog of theirs gives one form for a count.
+#[test]
+fn japanese_and_simplified_chinese_have_one_form_for_a_count() {
+    assert_eq!([craft_i18n::plural_forms("ja"), craft_i18n::plural_forms("zh-hans")], [1, 1]);
 }

@@ -1,4 +1,6 @@
 use super::*;
+use crate::read::values::units::{LenUnit, length};
+use crate::write::markup::lengths::length_text;
 use diacraft_doc::Value;
 
 /// **The fingerprint of a shadow item is of what the markup says, not of its spelling**: a length at the middle of a 0.01 mm step reads the same from inches, centimetres and millimetres,
@@ -224,4 +226,78 @@ fn a_fingerprint_on_a_grid_is_the_same_within_a_step_and_another_past_it() {
     assert_ne!(of("VerticalAlign", 0.0), of("VerticalAlign", 2.0));
     // A cell that is not on a grid is judged to six places.
     assert_ne!(of("LinePattern", 1.0), of("LinePattern", 1.000_01));
+}
+
+/// **A number of any size fingerprints as the number read back from what the writer writes**: from the data, which holds the text of its value, and from a length attribute, in any unit
+/// the writer can write it in (past what it writes there is nothing to read back). So a number with many digits does not lose its place in DiaCraft's data.
+#[test]
+fn a_number_of_any_size_fingerprints_as_the_number_read_back() {
+    let names = || CELLS.iter().copied().chain(GRID_CELLS.iter().map(|(name, _)| *name));
+    let number = |n: f64| Cell::constant(Value::from_number(n).unwrap());
+    for k in -12..=300 {
+        for n in [10_f64.powi(k), 1.234_567 * 10_f64.powi(k)] {
+            let cell = number(n);
+            let mut sheet = Sheet::default();
+            sheet.cells.insert(diacraft_doc::CellName::new("LineWeight"), cell.clone());
+            let el = diacraft_sheetxml::build::sheet_only_el("Sheet", &sheet);
+            let text = el.elements().next().and_then(|cell| cell.attr("V")).unwrap();
+            let data = Cell::constant(Value::from_text(text));
+            for name in names() {
+                assert_eq!(cell_fp(name, Some(&cell)), cell_fp(name, Some(&data)), "{name} from the data's {text}");
+            }
+            for unit in [LenUnit::In, LenUnit::Cm, LenUnit::Mm, LenUnit::Pt] {
+                let Some(written) = length_text(n, unit) else { continue };
+                let attribute = number(length(&written).unwrap().inches);
+                for name in ["LineWeight", "TopMargin", "BottomMargin", "LeftMargin", "RightMargin"] {
+                    assert_eq!(cell_fp(name, Some(&cell)), cell_fp(name, Some(&attribute)), "{name} from {written}");
+                }
+            }
+        }
+    }
+}
+
+/// Words another program hid are characters of the text a file holds: a program that takes them out or changes them makes it another text.
+#[test]
+fn hidden_words_are_characters_of_the_text_and_another_formatting() {
+    use diacraft_doc::{Sheet, Text, TextPart};
+    let text = |hidden: bool| {
+        let middle: std::sync::Arc<str> = std::sync::Arc::from("SECRET");
+        let middle = if hidden { TextPart::Hidden(middle) } else { TextPart::Chars(middle) };
+        Text { parts: vec![TextPart::Chars("AB ".into()), middle, TextPart::Chars("CD".into())], ..Default::default() }
+    };
+    assert_eq!(plain_of(&text(true)), "AB SECRETCD");
+    let format = |hidden: bool| format_fp(&text(hidden), &Sheet::default(), &mut 0, &mut RowDigests::default());
+    assert_ne!(format(true), format(false), "hidden and shown words are not one formatting");
+    assert_eq!(format(false), plain_format_fp(11));
+}
+
+/// The names the writer takes for DiaCraft's two filled diamonds: each name, and each name with a point and ASCII digits after it (`Filled Diamond.1`), and
+/// nothing else.
+#[test]
+fn a_filled_diamond_name_is_its_name_or_its_numbered_copy_and_nothing_else() {
+    use crate::read::styling::props::{DIAMOND, SHORT_DIAMOND};
+    let end = |name: &str| {
+        let cell = Cell::with_formula(&format!(r#"USE("{name}")"#), Value::from_number(254.0));
+        filled_diamond("BeginArrow", &cell)
+    };
+    assert_eq!(end("Filled Diamond"), Some(DIAMOND));
+    assert_eq!(end("Filled Diamond.1"), Some(DIAMOND));
+    assert_eq!(end("Filled Diamond.12"), Some(DIAMOND));
+    assert_eq!(end("Short Filled Diamond"), Some(SHORT_DIAMOND));
+    assert_eq!(end("Short Filled Diamond.1"), Some(SHORT_DIAMOND));
+    assert_eq!(end("Short Filled Diamond.25"), Some(SHORT_DIAMOND));
+    for bad in [
+        "Filled Diamond.",
+        "Filled Diamond.a",
+        "Filled Diamond.1a",
+        "Filled Diamond.1.2",
+        "Filled Diamond. 1",
+        "Filled Diamond..1",
+        "Short Filled Diamond.",
+        "Short Filled Diamond.a",
+        "Short Filled Diamond.1a",
+        "Filled Diamond.\u{0661}",
+    ] {
+        assert_eq!(end(bad), None, "{bad}");
+    }
 }

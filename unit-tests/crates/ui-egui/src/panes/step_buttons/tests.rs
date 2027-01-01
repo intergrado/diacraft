@@ -24,3 +24,13 @@ fn the_buttons_are_live_while_there_is_room_to_step() {
     assert_eq!(room(50.0), (true, true));
     assert_eq!(room(100.0), (true, false));
 }
+
+/// Every percentage in hundredths goes one up and one down, to the last bit, but at the two ends.
+#[test]
+fn every_percentage_in_hundredths_steps_by_one() {
+    let percent = |hundredths: u32| f64::from(hundredths) / 100.0;
+    for at in 0..=10_000_u32 {
+        assert_eq!(stepped(percent(at), Step::Up), percent((at + 100).min(10_000)), "up from {}", percent(at));
+        assert_eq!(stepped(percent(at), Step::Down), percent(at.saturating_sub(100)), "down from {}", percent(at));
+    }
+}

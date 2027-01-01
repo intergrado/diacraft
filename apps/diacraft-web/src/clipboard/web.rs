@@ -5,7 +5,8 @@
 //! listener of ours notes the event first; the frame's put sets the event's marked HTML and, in the same user action, writes one item through
 //! the asynchronous Clipboard API. The `paste` event holds no custom format and eframe pastes only its text, so while the drawing has the keys
 //! a capture-phase listener takes the event's data, stops the event and raises a paste the next frame reads by `clipboard::resolve`: eframe
-//! never sees it, so one paste is never two. A Copy or a Paste from the ribbon has no event and uses the asynchronous API alone.
+//! never sees it, so one paste is never two. While a text field has the keys the event is left to eframe, and its data is kept for the frame, which
+//! reads the look of the words from it (`clipboard::resolve_words`). A Copy or a Paste from the ribbon has no event and uses the asynchronous API alone.
 //! `docs/commands/clipboard.md`, "The browser build's clipboard", gives the rest. Nothing leaves the page but what the person copies, and
 //! nothing here may panic: every browser call that can fail is matched, and its failure is words or a line in the console.
 
@@ -16,6 +17,7 @@ mod snapshot;
 mod writing;
 
 use std::cell::RefCell;
+use std::future::Future;
 use std::rc::Rc;
 
 use diacraft_clipboard::{ClipboardError, Item, WRITE_BUDGET, Written};
@@ -58,6 +60,10 @@ struct State {
     raised: Option<Snapshot>,
     /// The paste event's data the frame took, for its read; dropped at the frame's end.
     taken: Option<Snapshot>,
+    /// The data of a paste event that went to a text field, not yet taken by a frame.
+    field: Option<Snapshot>,
+    /// The field's paste the frame took, for the open text's read; dropped at the frame's end.
+    field_taken: Option<Snapshot>,
     /// The mark of the last copy this page wrote.
     own: Option<u64>,
     /// How many marks the page has made: a part of the next.
@@ -111,20 +117,18 @@ impl SystemClipboard for WebClipboard {
         if event.is_none() && !Browser.can_read() {
             return None;
         }
-        let slot: Slot<ShapesOffer> = Rc::default();
-        let filled = Rc::clone(&slot);
-        wasm_bindgen_futures::spawn_local(async move {
-            let offer = clipboard::resolve(&Browser, event.as_ref(), trust_own, own).await;
-            if let Ok(mut slot) = filled.try_borrow_mut() {
-                *slot = Some(offer);
-            }
-            wake();
-        });
-        Some(Box::new(Reading(slot)))
+        Some(reading_later(wake, async move { clipboard::resolve(&Browser, event.as_ref(), trust_own, own).await }))
+    }
+
+    fn read_text_paste(&mut self, plain: bool, wake: Wake) -> Option<Box<dyn PendingOffer>> {
+        // Only what the event held: the page asks the person for nothing to give a word its look.
+        let event = with(|s| s.field_taken.take()).flatten()?;
+        Some(reading_later(wake, async move { clipboard::resolve_words(&event, plain).await }))
     }
 
     fn take_page_paste(&mut self) -> bool {
         with(|s| {
+            s.field_taken = s.field.take();
             s.taken = s.raised.take();
             s.taken.is_some()
         })
@@ -135,8 +139,23 @@ impl SystemClipboard for WebClipboard {
         let _ = with(|s| {
             s.drawing = takes;
             s.taken = None;
+            s.field_taken = None;
         });
     }
+}
+
+/// The read `offer` will answer, on the page's own loop; `wake` is called when it has.
+fn reading_later(wake: Wake, offer: impl Future<Output = ShapesOffer> + 'static) -> Box<dyn PendingOffer> {
+    let slot: Slot<ShapesOffer> = Rc::default();
+    let filled = Rc::clone(&slot);
+    wasm_bindgen_futures::spawn_local(async move {
+        let offer = offer.await;
+        if let Ok(mut slot) = filled.try_borrow_mut() {
+            *slot = Some(offer);
+        }
+        wake();
+    });
+    Box::new(Reading(slot))
 }
 
 /// Runs `f` on the page's clipboard state. `f` never calls anything that reaches the state again.
@@ -308,12 +327,13 @@ pub fn install(ctx: &egui::Context) -> WebClipboard {
         }
         listen(&window, "paste", true, |event| {
             let Ok(event) = event.dyn_into::<ClipboardEvent>() else { return };
-            // A text field has the keys: its paste is eframe's, which gives it the text.
-            if !with(|s| s.drawing).unwrap_or(false) {
-                return;
-            }
             let Some(data) = event.clipboard_data() else { return };
             let taken = snapshot(&data);
+            // A text field has the keys: its paste is eframe's, which gives it the text. The data is kept for the look of the words.
+            if !with(|s| s.drawing).unwrap_or(false) {
+                let _ = with(|s| s.field = Some(taken));
+                return;
+            }
             event.prevent_default();
             event.stop_immediate_propagation();
             let _ = with(|s| s.raised = Some(taken));

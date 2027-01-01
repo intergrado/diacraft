@@ -68,6 +68,7 @@ fn autoalign(s: &mut Session, p: &Value) -> Result<Value> {
             "inside_groups": done.inside_groups,
         });
         crate::cmd::container::note_locked(doc, page, &done.passed, &mut out).map_err(|e| e.into_engine(ID))?;
+        crate::cmd::protect::note_guarded(&done.guarded, &mut out);
         Ok((out, done.changed))
     })
 }
@@ -77,7 +78,7 @@ fn autoalign_space(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "shape.autoalign_space";
     let ids = optional_ids(p, ID)?;
     let page = target_page(s, p, ids.as_deref(), ID)?;
-    s.edit_if("Auto Align & Space", |doc| {
+    s.edit_if(crate::step!("Auto Align and Space"), |doc| {
         let k = units_per_inch(doc, page);
         let gap = (length(p, "horizontal", ID, k)?, length(p, "vertical", ID, k)?);
         let done = relayout::autoalign_space(doc, page, ids.as_deref(), gap).map_err(|e| e.into_engine(ID))?;

@@ -184,23 +184,28 @@ fn a_library_is_refused_in_words_and_other_roots_are_not_mine() {
 }
 
 #[test]
-fn a_declared_encoding_other_than_utf8_utf16_and_us_ascii_is_refused_and_us_ascii_is_read() {
+fn a_declared_encoding_that_is_not_read_is_refused_and_us_ascii_is_read() {
     let with = |enc: &str, body: &str| format!("<?xml version=\"1.0\" encoding=\"{enc}\"?><mxfile>{body}</mxfile>");
-    for enc in ["ISO-8859-1", "windows-1252", "latin1", "Shift_JIS", "UTF-32", "utf8", "EBCDIC"] {
+    for enc in ["UTF-7", "ISO-2022-JP", "UTF-32", "utf8", "EBCDIC"] {
         let (kind, class, words) = refusal(with(enc, "<diagram/>").as_bytes());
         assert_eq!((kind, class), (ErrorKind::Refused, "drawio_encoding_unsupported"), "{enc}");
         assert!(words.contains(enc), "the encoding is named: {words}");
     }
-    // Read: UTF-8 in any case, UTF-16 on UTF-16 bytes, and US-ASCII on a file that is all ASCII.
-    for enc in ["UTF-8", "utf-8", "US-ASCII", "us-ascii"] {
+    // Read: UTF-8 in any case, UTF-16 on UTF-16 bytes, and the older encodings on a file that is all ASCII.
+    for enc in ["UTF-8", "utf-8", "US-ASCII", "us-ascii", "ISO-8859-15", "windows-1251", "latin2", "Shift_JIS"] {
         let file = read(with(enc, "<diagram name=\"A\"/>").as_bytes(), &Limits::default()).unwrap_or_else(|e| panic!("{enc}: {e}"));
         assert_eq!(&*name0(&file.doc), "A", "{enc}");
     }
     let doc = utf16(&with("UTF-16", "<diagram name=\"B\"/>"), true, true);
     assert_eq!(&*name0(&read(&doc, &Limits::default()).unwrap().doc), "B");
-    // US-ASCII declared on bytes that are not ASCII is the parser's refusal, as it always was; UTF-8 declared on UTF-16 bytes too.
-    let (kind, class, _) = refusal(with("US-ASCII", "<diagram name=\"caf\u{e9}\"/>").as_bytes());
-    assert_eq!((kind, class), (ErrorKind::Damaged, "xml_malformed"));
+    // US-ASCII declared on bytes that are not ASCII is read as Windows-1252 reads them.
+    let file = read(with("US-ASCII", "<diagram name=\"caf\u{e9}\"/>").as_bytes(), &Limits::default()).unwrap();
+    assert_eq!(&*name0(&file.doc), "caf\u{c3}\u{a9}");
+    // Another older encoding with a letter past ASCII is refused in words that name it and say what helps.
+    let (kind, class, words) = refusal(with("cp1251", "<diagram name=\"caf\u{e9}\"/>").as_bytes());
+    assert_eq!((kind, class), (ErrorKind::Refused, "drawio_encoding_unsupported"));
+    assert!(words.contains("written in windows-1251,") && words.contains("UTF-8"), "{words}");
+    // UTF-8 declared on UTF-16 bytes is the parser's refusal.
     let (_, class, _) = refusal(&utf16(&with("UTF-8", "<diagram/>"), true, true));
     assert_eq!(class, "xml_malformed");
     // A file that declares nothing is UTF-8.

@@ -4,7 +4,6 @@ pub mod branding;
 pub mod clock;
 pub mod font_list;
 pub mod fonts;
-pub mod icon_image;
 pub mod icons;
 pub mod licenses;
 pub mod notice;
@@ -26,3 +25,5 @@ pub(crate) mod sentence;
 pub(crate) mod status_bar;
 pub(crate) mod title_bar;
 pub(crate) mod widgets;
+
+pub use diacraft_render::icon_image;

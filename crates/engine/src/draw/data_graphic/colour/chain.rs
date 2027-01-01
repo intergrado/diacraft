@@ -5,9 +5,11 @@ use diacraft_formula::MAX_SOURCE_BYTES;
 use super::{MORE_ROW, open_range_formula, shown, theme_of_rgb};
 use crate::draw::data_graphic::definition::{Assignment, ColoringMethod, Item, ItemType, Matches};
 use crate::draw::data_graphic::icon_rule::{self, Side};
+use crate::draw::data_graphic::typed_value::{TypedValue, typed_value};
 use crate::draw::data_graphic::{host, icon_set, value_row};
 use crate::draw::shapedata::Field;
 use crate::formatting::{Paint, parse_paint};
+use crate::stencil::number_text;
 
 /// The most IFs one formula holds. The parser takes a nesting of [`diacraft_formula::MAX_NESTING`] brackets and argument lists, and what stands inside the innermost IF nests a few
 /// of its own.
@@ -93,30 +95,45 @@ fn item_source(item: &Item, n: usize, fields: &[Field]) -> Option<(String, icon_
     }
 }
 
-/// The test that the value `f` meets an assignment (as a formula); `None` for one that can meet nothing.
+/// The test that the value `f` meets an assignment (as a formula); `None` for one that can meet nothing. A typed date or percentage is read as [`typed_value`] says.
 fn assignment_test(f: &str, basis: &icon_set::Basis, matches: &Matches) -> Option<String> {
     let value = if basis.percent { format!("{f}*100") } else { f.to_owned() };
     match matches {
         Matches::Value(wanted) => {
             let text = format!("STRSAME({f},{})", icon_rule::words(wanted));
-            let number = wanted.trim();
-            Some(match (icon_rule::literal(number), basis.side) {
-                (Some(_), Side::Number | Side::Date) => format!("{value}={number}"),
-                (Some(_), Side::Dynamic) => format!("IF({},{value}={number},{text})", icon_rule::is_number(f)),
+            Some(match (typed_value(wanted.trim(), basis), basis.side) {
+                (Some(TypedValue::Number(number)), Side::Number | Side::Date) => format!("{value}={number}"),
+                (Some(TypedValue::Number(number)), Side::Dynamic) => format!("IF({},{value}={number},{text})", icon_rule::is_number(f)),
+                // A date never set is 0, which is no day.
+                (Some(TypedValue::Day(serial)), _) => format!("AND({value}>0,INT({value})={})", number_text(serial)),
                 _ => text,
             })
         }
         Matches::Range { from, to } => {
-            let (from, to) = (from.trim(), to.trim());
-            icon_rule::literal(from)?;
-            icon_rule::literal(to)?;
-            let ends = format!("AND({value}>={from},{value}<={to})");
+            let ends = range_test(&value, &typed_value(from.trim(), basis)?, &typed_value(to.trim(), basis)?);
             match basis.side {
                 Side::Text => None,
                 Side::Dynamic => Some(format!("AND({},{ends})", icon_rule::is_number(f))),
                 Side::Number | Side::Date => Some(ends),
             }
         }
+    }
+}
+
+/// The test that `value` is in the range of `from` to `to`, both ends included: a day at the upper end takes in all of it, and a date never set is in no range that has a day.
+fn range_test(value: &str, from: &TypedValue, to: &TypedValue) -> String {
+    let lower = match from {
+        TypedValue::Number(number) => format!("{value}>={number}"),
+        TypedValue::Day(serial) => format!("{value}>={}", number_text(*serial)),
+    };
+    let upper = match to {
+        TypedValue::Number(number) => format!("{value}<={number}"),
+        TypedValue::Day(serial) => format!("INT({value})<={}", number_text(*serial)),
+    };
+    if matches!(from, TypedValue::Day(_)) || matches!(to, TypedValue::Day(_)) {
+        format!("AND({value}>0,{lower},{upper})")
+    } else {
+        format!("AND({lower},{upper})")
     }
 }
 

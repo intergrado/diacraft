@@ -5,7 +5,7 @@ use std::cell::Cell;
 use std::time::{Duration, Instant};
 
 use diacraft_clipboard::ClipboardError;
-use diacraft_clipboard::filelist::{MAX_FILE_URLS, UrlData, gather};
+use diacraft_clipboard::filelist::{MAX_FILE_URLS, UrlData, gather, is_reference};
 
 /// A value an item gives, counting the copies made of it. `said` is the length it claims.
 struct Value<'a> {
@@ -119,4 +119,15 @@ fn the_deadline_is_looked_at_before_each_item_is_asked_and_after_it_answers() {
         assert_eq!(gather(1, [()], ask, 100, deadline, || now.get()), Err(ClipboardError::Timeout), "{answer:?}");
     }
     assert_eq!(copies.get(), 0);
+}
+
+/// A URL that names a file by reference is told from one that names it by its path, whatever stands in the path.
+#[test]
+fn a_reference_is_told_from_a_path() {
+    for url in ["file:///.file/id=6571367.2773272", "FILE:///.file/id=6571367.2773272/"] {
+        assert!(is_reference(url.as_bytes()), "{url}");
+    }
+    for url in ["file:///Users/a/l1.txt", "file:///Users/a/.file/id=1", "file:///.file", "file:///.file/id", "https://example.org/.file/id=1", ""] {
+        assert!(!is_reference(url.as_bytes()), "{url}");
+    }
 }

@@ -11,6 +11,7 @@ pub(crate) mod instances;
 pub(crate) mod lettering;
 pub(crate) mod loop_sides;
 pub(crate) mod node;
+pub(crate) mod paper;
 pub(crate) mod parted;
 pub(crate) mod path;
 pub(crate) mod refusal;

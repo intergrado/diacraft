@@ -1,6 +1,9 @@
 //! Color by Value in the saved form: the `visDGColorItem` row of a
 //! definition, read and written, and the rows of the host. The commands are called through `Session::execute`; a master as a reference file holds it is built in the test.
 
+mod compared_values;
+mod theme;
+
 use std::sync::Arc;
 
 use diacraft_doc::{Cell, CellAddr, Document, FormulaSlot, Master, RawAttrs, RowKey, SectionKey, Shape, ShapeType, Sheet, Value};
@@ -24,6 +27,11 @@ const BASES: [&str; 3] = ["Theme(RGB(191, 64, 64))", "Theme(RGB(191, 159, 64))",
 
 /// The four ranges offered for 21, 42 and 63, the highest first.
 const OFFERED: [(&str, &str); 4] = [("52.5", "70"), ("35", "52.5"), ("17.5", "35"), ("0", "17.5")];
+
+// ---- typed dates and percentages -------------------------------------------------------------------------
+
+const ROW_FILL: &str = "#00aa00";
+const OWN_FILL: &str = "#123456";
 
 // ---- reading the rows ----------------------------------------------------------------------------------------------------------
 
@@ -871,4 +879,89 @@ fn a_shape_of_hundreds_of_rows_in_several_items_keeps_the_colour_of_its_value_th
 fn colours(s: &Session, id: u32) -> (String, String) {
     let text = |addr: CellAddr| value(s, 1, id, &addr).map_or_else(String::new, |v| v.text().to_ascii_lowercase());
     (text(CellAddr::direct("FillForegnd")), text(CellAddr::in_row("Character", None, RowKey::Ix(0), "Color")))
+}
+
+/// A rectangle filled in [`OWN_FILL`] with the field F of `kind` holding `value`, coloured by the rows `assignments` of the method `coloring`.
+fn typed_host(kind: &str, value: &str, coloring: &str, assignments: Json) -> (Session, u32) {
+    let mut s = blank_session();
+    let host = drop_shape(&mut s, "rectangle", 3.0, 5.0);
+    run(&mut s, "shapedata.define", json!({"id": host, "fields": [{"label": "F", "name": "F", "type": kind, "value": value}]}));
+    run(&mut s, "shape.format", json!({"ids": [host], "fill": OWN_FILL}));
+    let item = json!({"type": "color_by_value", "field": "{F}", "coloring_method": coloring, "assignments": assignments});
+    run(&mut s, "data_graphic.define", json!({"name": "Typed", "items": [item]}));
+    run(&mut s, "data_graphic.apply", json!({"graphic": "Typed", "ids": [host]}));
+    check_session(&s).unwrap();
+    (s, host)
+}
+
+fn set_value(s: &mut Session, host: u32, value: &str) {
+    run(s, "shapedata.set", json!({"id": host, "row": "F", "value": value}));
+}
+
+/// Whether the shape has the row's fill, or its own.
+fn coloured(s: &Session, host: u32) -> bool {
+    let fill = colour_of(s, host, "FillForegnd");
+    assert!(fill == ROW_FILL || fill == OWN_FILL, "the fill is {fill:?}");
+    fill == ROW_FILL
+}
+
+fn range_of(from: &str, to: &str) -> Json {
+    json!([{"from": from, "to": to, "fill": ROW_FILL}])
+}
+
+#[test]
+fn a_range_of_two_dates_colours_the_days_between_them() {
+    let (mut s, host) = typed_host("date", "2026-12-15 13:00", "range", range_of("2026-12-01", "2026-12-15"));
+    assert!(coloured(&s, host), "the last day, at 13:00");
+    for (value, want) in [("2026-12-01", true), ("2026-12-16", false), ("2026-11-30 23:00", false), ("", false)] {
+        set_value(&mut s, host, value);
+        assert_eq!(coloured(&s, host), want, "{value:?}");
+    }
+    // A first end above the second meets nothing.
+    let (s, host) = typed_host("date", "2026-12-15", "range", range_of("2026-12-20", "2026-12-01"));
+    assert!(!coloured(&s, host));
+}
+
+#[test]
+fn a_date_typed_as_a_value_meets_its_day() {
+    let (mut s, host) = typed_host("date", "2026-12-01 16:30", "unique", json!([{"value": "2026-12-01", "fill": ROW_FILL}]));
+    assert!(coloured(&s, host));
+    set_value(&mut s, host, "2026-12-02");
+    assert!(!coloured(&s, host));
+    set_value(&mut s, host, "");
+    assert!(!coloured(&s, host), "a date never set is no day");
+}
+
+#[test]
+fn a_range_end_typed_as_a_percentage_meets_a_percent_field() {
+    let (mut s, host) = typed_host("number", "60%", "range", range_of("50%", "75%"));
+    assert!(coloured(&s, host), "60 % is between 50 % and 75 %");
+    set_value(&mut s, host, "80%");
+    assert!(!coloured(&s, host), "80 % is above");
+
+    let (s, host) = typed_host("number", "60%", "range", range_of("50", "75"));
+    assert!(coloured(&s, host), "a plain number on a percent field is percent");
+    let (s, host) = typed_host("number", "60%", "unique", json!([{"value": "60%", "fill": ROW_FILL}]));
+    assert!(coloured(&s, host), "a value typed as a percentage");
+}
+
+#[test]
+fn a_percentage_on_a_plain_number_field_is_a_hundredth_and_on_a_text_field_is_text() {
+    let (s, host) = typed_host("number", "0.5", "range", range_of("40%", "60%"));
+    assert!(coloured(&s, host));
+    let (s, host) = typed_host("number", "0.5", "unique", json!([{"value": "50%", "fill": ROW_FILL}]));
+    assert!(coloured(&s, host));
+    let (s, host) = typed_host("string", "50%", "unique", json!([{"value": "50%", "fill": ROW_FILL}]));
+    assert!(coloured(&s, host));
+    let (s, host) = typed_host("string", "0.5", "unique", json!([{"value": "50%", "fill": ROW_FILL}]));
+    assert!(!coloured(&s, host));
+}
+
+#[test]
+fn a_day_end_and_a_number_end_may_stand_in_one_range() {
+    let value = "2026-12-15 13:00";
+    let (s, host) = typed_host("date", value, "range", range_of("2026-12-01", "46400"));
+    assert!(coloured(&s, host));
+    let (s, host) = typed_host("date", value, "range", range_of("46000", "2026-12-15"));
+    assert!(coloured(&s, host));
 }

@@ -1,5 +1,9 @@
 //! A DrawingML theme part: the bytes, which are kept as they are unless a command edits them, and what the reader took from them for the colours and fonts a viewer needs.
 
+mod scheme_id;
+
+pub use scheme_id::SchemeId;
+
 use crate::theme_data::ThemeEntries;
 use diacraft_color::Rgba;
 use std::sync::Arc;
@@ -32,14 +36,6 @@ pub struct Theme {
     pub theme_scheme_id: Option<SchemeId>,
     /// The variants and style lists the theme functions read (see [`ThemeEntries`]); empty where the part has none or none could be read.
     pub entries: ThemeEntries,
-}
-
-/// A `vt:schemeID`: `schemeEnum` is the index a cell selects the component by; 65535 means the colour scheme comes from
-/// the master whose `UniqueID` is `schemeGUID`, and for every other number `schemeGUID` is ignored (it is kept as the file had it).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct SchemeId {
-    pub scheme_enum: u32,
-    pub scheme_guid: Option<Arc<str>>,
 }
 
 impl Theme {

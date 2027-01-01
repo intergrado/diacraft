@@ -9,8 +9,10 @@
 //! ([`TEXT_PLACE_CELLS`], [`level_block`]), its connection points ([`connection`], [`settle`]), its parts
 //! ([`paint_parts`]) and, for a line master, its ends ([`lay_as_line`]).
 
-mod alike;
+pub(super) mod alike;
 mod allowance;
+mod hidden;
+mod line;
 mod swap;
 
 use std::collections::hash_map::Entry;
@@ -27,10 +29,11 @@ use diacraft_mxfile::report::{NAME_CHARS, warn};
 use diacraft_mxfile::{OnConnector, Report};
 use diacraft_sheetxml::model::held_bytes_of;
 
-use crate::draw::{Reader, line_frame_cells, line_thickness};
+use crate::draw::{Reader, line_thickness};
 use crate::stencil::{self, Units};
 use alike::Alike;
 use allowance::Allowance;
+use line::lay_as_line;
 
 /// How near a row of the master must be to a row of the shape's own to take a connector's glue, in inches: 0.5 px at 100 px to the inch.
 const WITHIN: f64 = 0.005;
@@ -79,6 +82,8 @@ struct Mark {
     key: usize,
     points: Points,
     inside: bool,
+    /// Whether the file hides the shape.
+    hidden: bool,
 }
 
 /// Every mark of a drawing, and the texts the marks name once each.
@@ -215,7 +220,7 @@ fn mark_of(shape: &Shape, page: usize, path: &[u32], marks: &mut Marks) -> Optio
     let inside = user_text(&shape.sheet, MARK_TEXT).as_deref() == Some(MARK_TEXT_INSIDE);
     let target = marks.intern(&target);
     let key = marks.key_of(row.key, name);
-    Some(Mark { page, path: path.to_vec(), id: shape.id, target, key, points, inside })
+    Some(Mark { page, path: path.to_vec(), id: shape.id, target, key, points, inside, hidden: hidden::is_hidden(&shape.sheet) })
 }
 
 fn collect(doc: &Document) -> Marks {
@@ -374,7 +379,7 @@ fn paint_below(list: &mut ShapeList, given: &[(&'static str, Cell)], parts: &Kep
 /// Takes the marks off a sheet.
 fn strip_marks(sheet: &mut Sheet) {
     for section in sheet.sections.iter_mut().filter(|s| s.name.as_str() == "User" && s.ix.is_none()) {
-        Arc::make_mut(section).retain_rows(|row| !matches!(row.name.as_deref(), Some(MARK_MASTER | MARK_POINTS | MARK_TEXT)));
+        Arc::make_mut(section).retain_rows(|row| !row.name.as_deref().is_some_and(library::is_mark));
     }
 }
 
@@ -457,49 +462,11 @@ fn rewrite_connectors(list: &mut ShapeList, renumbered: &HashMap<u32, Vec<(u32, 
     }
 }
 
-/// Turns the box of the stand-in `sheet` into the frame of a line that is `thick` high. The line runs from the middle of the side the arrow's tail is on to the middle of the side its
-/// tip is on, and keeps a box: as long as the file's and as high as the master draws it. A box flipped across (`FlipX`, the file's `flipH`) is a line that runs the other way with
-/// `FlipY` turned about, which puts every point of the frame where the box had it. The file's flip does not turn the label, but a line that runs the other way does, so the label's own
-/// turn (`TxtAngle`) takes that back; a save reads the flip from it. → what a height in the frame is now of what it was, or `None` for a sheet that holds no box, whose shape stays the
-/// stand-in.
-fn lay_as_line(sheet: &mut Sheet, thick: f64) -> Option<f64> {
-    let held = |name: &str| sheet.cell(name).and_then(|cell| cell.value.as_ref()).and_then(Value::number);
-    let (x, y) = (held("PinX")?, held("PinY")?);
-    let (width, height) = (held("Width")?, held("Height")?);
-    let turn = held("Angle").unwrap_or(0.0);
-    let (flip_x, flip_y) = (held("FlipX").is_some_and(|v| v != 0.0), held("FlipY").is_some_and(|v| v != 0.0));
-    let along = if flip_x { -width / 2.0 } else { width / 2.0 };
-    let (dx, dy) = (along * turn.cos(), along * turn.sin());
-    let (begin, end) = ((x - dx, y - dy), (x + dx, y + dy));
-    let length = |v: f64| Value::from_number(v).map(|v| Cell::constant(v).with_unit("IN"));
-    let middle = Cell::with_formula("Height*0.5", Value::from_number(thick / 2.0)).with_unit("IN");
-    let mut laid = vec![("BeginX", length(begin.0)?), ("BeginY", length(begin.1)?), ("EndX", length(end.0)?), ("EndY", length(end.1)?)];
-    laid.extend(line_frame_cells(begin, end).into_iter().filter(|(name, _)| !matches!(*name, "Height" | "LocPinY")));
-    laid.extend([("Height", length(thick)?), ("LocPinY", middle)]);
-    if flip_x != flip_y {
-        laid.push(("FlipY", Cell::constant(Value::from_number(1.0)?)));
-    }
-    // The label reads as it did in the box, which no flip turns: the box's `TxtAngle` already has the sign of the box's flips, and the line that runs the other way, with its one flip
-    // put in the other cell, has the same label on the page when its turn is the box's plus the half turn of the way it runs.
-    let was = held("TxtAngle").unwrap_or(0.0);
-    let label = (was + if flip_x { std::f64::consts::PI } else { 0.0 }).rem_euclid(std::f64::consts::TAU);
-    if (label - was).abs() > 1e-9 {
-        laid.push(("TxtAngle", Cell::constant(Value::from_number(label)?).with_unit("DEG")));
-    }
-    sheet.remove_cell(&CellAddr::direct("FlipX"));
-    sheet.remove_cell(&CellAddr::direct("FlipY"));
-    for (name, cell) in laid {
-        sheet.set_cell(&CellAddr::direct(name), cell).ok()?;
-    }
-    Some(if height > 0.0 { thick / height } else { 1.0 })
-}
-
 /// Makes the instance of the master of `master` from the stand-in `old`: all but its connection rows (those are [`connection`]'s). Beside it, the rows of the stand-in's own with their
 /// places in the instance's frame. `None` for a master that is a line and a stand-in with no box to lay it in.
 fn instance(old: &Shape, mark: &Mark, master: &Prepared) -> Option<(Shape, Vec<Own>)> {
     let mut shape = old.clone();
-    shape.master = Some(master.id);
-    shape.master_shape = None;
+    crate::draw::shapes::instance_links::make_instance(&mut shape, master.id);
     shape.kind = master.kind.clone();
     // The shape's text is the cell's label, empty when the file's is: an empty text of its own, so that the master's does not show.
     if master.says && shape.text.is_none() {
@@ -507,21 +474,9 @@ fn instance(old: &Shape, mark: &Mark, master: &Prepared) -> Option<(Shape, Vec<O
     }
     let sheet = Arc::make_mut(&mut shape.sheet);
     // The master's outline shows, and a stand-in that was hidden stays hidden on it.
-    let hidden = {
-        let mut sections = sheet.sections.iter().filter(|s| s.name.as_str() == "Geometry");
-        let first = sections.next();
-        first.is_some()
-            && first
-                .into_iter()
-                .chain(sections)
-                .all(|s| s.cells.get("NoShow").and_then(|cell| cell.value.as_ref()).and_then(Value::number) == Some(1.0))
-    };
     sheet.remove_sections(|s| s.name.as_str() == "Geometry");
-    if hidden && let Some(one) = Value::from_number(1.0) {
-        for ix in &master.geometry {
-            // A sheet that has no room for the cell keeps the master's outline shown.
-            sheet.set_cell(&CellAddr::in_section("Geometry", *ix, "NoShow"), Cell::constant(one.clone())).ok();
-        }
+    if mark.hidden {
+        hidden::hide_outline(sheet, &master.geometry);
     }
     strip_marks(sheet);
     // The label is the shape's own, so typing on the shape writes it there and not into a member, where a save would no longer write the library shape.

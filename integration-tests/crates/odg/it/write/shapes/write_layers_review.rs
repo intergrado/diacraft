@@ -5,6 +5,7 @@
 //! * A save never writes a file DiaCraft then refuses to open (the styles a retext copies are charged to what the reader may read).
 //! * A group's pin place edited as a constant is carried.
 
+mod undo_brought_back;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 
@@ -174,14 +175,13 @@ fn a_rename_and_a_new_shape_in_one_save_write_the_new_name(save: &Saver) {
     assert!(!again.edited && again.bytes == saved.bytes, "a second save is no edit");
 }
 
-/// The two new-page cases: a page the save adds has no layer set of its own, so the reader gives its shapes the **document's** set (`Notes`, `Other`), and the
-/// page's own rows are the document file's. A page whose rows are `Fresh` loses a shape on its row 0 (the name `Fresh` names nothing of the document's set), and one
-/// whose rows are `Other` turned row 0 into row 1 (`Other` is the document's row 1).
+/// The two new-page cases: a page the save adds has no layer set of its own, so its shapes are named by the **document's** set (`Notes`, `Other`, and the
+/// layers the save adds, R20: `Fresh` here), and the page's own rows are the document file's. A shape on any row keeps the name of that row.
 fn a_new_shape_on_a_new_page_with_rows_of_its_own_keeps_its_row(save: &Saver) {
     for (rows, member, written) in [
-        (&["Fresh"][..], "0", "layout"),
-        (&["Other"][..], "0", "layout"),
-        (&["Other", "Fresh"][..], "1", "layout"),
+        (&["Fresh"][..], "0", "Fresh"),
+        (&["Other"][..], "0", "Other"),
+        (&["Other", "Fresh"][..], "1", "Fresh"),
         // The rows the document's set has: the name is written, and it reads back as the row it is.
         (&["Notes", "Other"][..], "1", "Other"),
         (&["Notes", "Other"][..], "0", "Notes"),
@@ -196,6 +196,7 @@ fn a_new_shape_on_a_new_page_with_rows_of_its_own_keeps_its_row(save: &Saver) {
         let saved = save(&o.doc, &o.bytes, &o.index).unwrap_or_else(|e| panic!("{rows:?}: {e}"));
         let content = part(&saved.bytes, "content.xml");
         assert_eq!(layer_attr(&content, "R").as_deref(), Some(written), "{rows:?} {member}: {content}");
+        assert!(part(&saved.bytes, "styles.xml").contains(&format!("draw:name=\"{written}\"")), "{rows:?}: the set declares {written}");
         let back = open_bytes(saved.bytes.clone());
         assert_eq!(layer_member(&back.doc, 1, "R").as_deref(), Some(member), "{rows:?}: the shape is on the row it was");
         assert_eq!(layer_names(&back.doc, 1), rows, "the page's rows");
@@ -204,8 +205,7 @@ fn a_new_shape_on_a_new_page_with_rows_of_its_own_keeps_its_row(save: &Saver) {
     }
 }
 
-/// A page of the file that has a layer set of its own: the reader resolves `draw:layer` against it and not the document's, so a new shape on its row 0 is written under
-/// that set's name.
+/// A page of the file that has a layer set of its own: the reader resolves `draw:layer` against it and not the document's, so a new shape on its row 0 is written under that set's name.
 fn a_new_shape_on_a_page_with_a_layer_set_of_its_own_is_written_by_that_set(save: &Saver) {
     let mut d = layered_drawing();
     d.pages = d.pages.replacen(

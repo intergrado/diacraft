@@ -207,6 +207,7 @@ fn a_connector_on_a_locked_layer_is_given_no_line_jump() {
         let mut s = blank_session();
         let level =
             crate::draw::shapes::edit::id_of(&run(&mut s, "connector.add", json!({"from": {"x": 2.0, "y": 4.0}, "to": {"x": 8.0, "y": 4.0}})));
+        run(&mut s, "connector.style", json!({"ids": [level], "style": "straight"}));
         run(&mut s, "layer.add", json!({"name": "Frozen"}));
         run(&mut s, "layer.assign", json!({"ids": [level], "layers": ["Frozen"]}));
         run(&mut s, "layer.set", json!({"layer": "Frozen", "lock": lock}));

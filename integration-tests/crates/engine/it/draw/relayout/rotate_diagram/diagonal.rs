@@ -1,4 +1,4 @@
-//! Rotate Diagram of a diagonal link between boxes that are not square. A 12 by 12 inch page; two boxes of 2 by 1 inches, A (1, 9) and B (9.25, 1.0625);
+//! Rotate Diagram of a diagonal link between boxes that are not square. A 12 by 12 inch page that keeps its size; two boxes of 2 by 1 inches, A (1, 9) and B (9.25, 1.0625);
 //! a connector glued from the whole of A to the whole of B; nothing selected; Rotate Right four times. The boxes keep their sizes and do not turn: what turns is the gap between their edges on each axis,
 //! 6.25 across and 6.9375 down before the first turn, and four turns put both back where they started.
 
@@ -33,7 +33,7 @@ fn two_boxes(places: [P; 2], ends: [P; 2]) -> (Session, Dir) {
         .collect();
     let (connector, rows) = file_connector(3, ((1, None), ends[0]), ((2, None), ends[1]));
     let page = PageSpec::new(1, "Page-1")
-        .sheet(r#"<Cell N="PageWidth" V="12"/><Cell N="PageHeight" V="12"/>"#)
+        .sheet(r#"<Cell N="PageWidth" V="12"/><Cell N="PageHeight" V="12"/><Cell N="DrawingResizeType" V="2"/>"#)
         .shapes(&format!("{boxes}{connector}"))
         .connects(&rows);
     let dir = Dir::new();

@@ -2,7 +2,7 @@
 //! so a round dash cap lies inside it.
 
 use crate::model::{Cap, Stroke};
-use crate::plus::{Pen, Plus};
+use crate::plus::Pen;
 use crate::xf::Xf;
 
 /// A mark no longer than the line's width is a dot, kept above 0 by this share of the width: no picture shows it.
@@ -12,7 +12,7 @@ const DOT: f64 = 1.0e-3;
 /// pen. A dashed line's ends take its dash cap: flat dashes are flat at the line's two ends too, and a round dash cap lies inside its entry.
 /// A line with no dashes keeps the pen's ends.
 pub(super) fn stroke_of(pen: &Pen, xf: &Xf, unit: f64) -> Option<Stroke> {
-    let paint = Plus::paint(&pen.brush, xf)?;
+    let paint = pen.brush.paint(xf)?;
     let width = if pen.width <= 0.0 { 1.0 } else { pen.width * unit * xf.mean_scale() };
     if !width.is_finite() {
         return None;

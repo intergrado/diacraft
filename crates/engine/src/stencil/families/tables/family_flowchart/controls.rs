@@ -45,6 +45,8 @@ pub(crate) enum Row {
     L(&'static str, &'static str),
     /// `EllipticalArcTo` through a third point, of a circle: `(x, y, via x, via y)`.
     A(&'static str, &'static str, &'static str, &'static str),
+    /// `EllipticalArcTo` through a third point, of an ellipse whose axes lie along the box: `(x, y, via x, via y, ratio of the axis along x to the one across it)`.
+    E(&'static str, &'static str, &'static str, &'static str, &'static str),
 }
 
 /// One `Geometry` section of formulas.
@@ -162,7 +164,7 @@ pub(crate) fn geometry_sections(outlines: &[Outline], handles: &[Handle], size: 
                 let (kind, cells): (&str, Vec<(&str, &str)>) = match row {
                     Row::M(x, y) => ("MoveTo", vec![("X", x), ("Y", y)]),
                     Row::L(x, y) => ("LineTo", vec![("X", x), ("Y", y)]),
-                    Row::A(x, y, a, b) => ("EllipticalArcTo", vec![("X", x), ("Y", y), ("A", a), ("B", b)]),
+                    Row::A(x, y, a, b) | Row::E(x, y, a, b, _) => ("EllipticalArcTo", vec![("X", x), ("Y", y), ("A", a), ("B", b)]),
                 };
                 let mut doc_row = DocRow {
                     ix: Some(u32::try_from(at.saturating_add(1)).unwrap_or(u32::MAX)),
@@ -176,9 +178,13 @@ pub(crate) fn geometry_sections(outlines: &[Outline], handles: &[Handle], size: 
                     put(&mut doc_row.cells, cell, held);
                 }
                 if kind == "EllipticalArcTo" {
-                    // The axis along the box's x, and a circle.
+                    // The axis along the box's x, and a circle or the ellipse the row says.
                     put(&mut doc_row.cells, "C", constant(0));
-                    put(&mut doc_row.cells, "D", constant(1));
+                    let ratio = match row {
+                        Row::E(.., ratio) => Cell::with_formula(&expand(ratio, handles, size), None),
+                        _ => constant(1),
+                    };
+                    put(&mut doc_row.cells, "D", ratio);
                 }
                 section.append_row(Arc::new(doc_row));
             }

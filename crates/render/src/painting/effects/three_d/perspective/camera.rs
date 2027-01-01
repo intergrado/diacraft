@@ -1,14 +1,15 @@
 //! The eye and the turn: what projects a point of the solid.
 
+use diacraft_doc::bevel::eye_distance;
 use kurbo::{Affine, Point};
 
 use super::{Homography, NEAR, Placement, Site, SolidLook};
 
 /// The eye and the turn: what projects a point of the solid.
 ///
-/// The eye is on the view axis through the shape's pin, in front of it, where the sphere about the pin that holds the shape's frame and
-/// its depth fills the field of view: the sphere's radius over the sine of half the field. A point `(u, v, z)` inches from the pin, `z`
-/// toward the viewer, is turned about the pin and seen at its turned `x` and `y` times `eye / (eye - z)`.
+/// The eye is on the view axis through the shape's pin, in front of it, at the distance `eye_distance` gives for the field of view: it does not
+/// depend on the shape, its depth, its lift or the page's scale. A point `(u, v, z)` inches from the pin, `z` toward the viewer, is turned about the pin and seen
+/// at its turned `x` and `y` times `eye / (eye - z)`.
 pub(super) struct Camera {
     /// The eye's distance in front of the pin, in inches.
     pub(super) eye: f64,
@@ -16,31 +17,24 @@ pub(super) struct Camera {
 }
 
 impl Camera {
-    /// The camera of a turn whose frame goes `reach` inches from the pin, in a field of view of twice `half` radians; `Err` when the solid cannot be
-    /// seen from it.
-    pub(super) fn new(look: &SolidLook, half: f64, reach: f64) -> Result<Camera, String> {
+    /// The camera of a turn of a shape whose frame has the corners `frame`, inches from the pin, in a field of view of twice `half` radians;
+    /// `Err` when the solid cannot be seen from it.
+    pub(super) fn new(look: &SolidLook, half: f64, frame: &[Point]) -> Result<Camera, String> {
         if !look.turn.iter().flatten().all(|v| v.is_finite()) {
             return Err("its turn is not one DiaCraft can build".to_owned());
         }
-        // The deepest the solid goes from the plane it lies in, which the lift does not change: the field of view is the shape's own.
-        let deepest = (look.front - look.lift).max(look.lift - look.back).max(0.0);
-        let eye = reach.hypot(deepest) / half.sin();
+        let eye = eye_distance(half);
         if !(eye.is_finite() && eye > 1.0e-9 && eye < 1.0e9) {
             return Err("its field of view is not one DiaCraft can build".to_owned());
         }
         let camera = Camera { eye, turn: look.turn };
-        // Its front and back planes, out to the farthest the frame goes from the pin, are all in view.
+        // Its front and back planes, out to the corners of the frame, are all in view.
         for z in [look.front, look.back] {
-            if camera.highest(reach, z) >= (1.0 - NEAR) * eye {
+            if frame.iter().any(|p| camera.view(p.x, p.y, z)[2] >= (1.0 - NEAR) * eye) {
                 return Err("it comes too close to the eye".to_owned());
             }
         }
         Ok(camera)
-    }
-
-    /// The highest, toward the viewer, a point of the plane at height `z` within `reach` of the pin is after the turn.
-    fn highest(&self, reach: f64, z: f64) -> f64 {
-        reach * self.turn[2][0].hypot(self.turn[2][1]) + self.turn[2][2] * z
     }
 
     /// The point `(u, v, z)` turned about the pin: in view space, x right, y up, z toward the viewer.
@@ -74,7 +68,8 @@ impl Camera {
     pub(super) fn placement(&self, look: &SolidLook, site: &Site) -> Result<Placement, String> {
         let warp = self.homography(site.pin, look.front);
         let at = site.centre;
-        let step = (site.reach * 1.0e-3).max(1.0e-6);
+        let reach = site.corners.iter().map(|c| c.to_vec2().hypot()).fold(0.0, f64::max);
+        let step = (reach * 1.0e-3).max(1.0e-6);
         // The slopes of the map at the middle, by a step either side.
         let slope = |dx: f64, dy: f64| {
             let (a, b) = (warp.apply(Point::new(at.x + dx, at.y + dy)), warp.apply(Point::new(at.x - dx, at.y - dy)));

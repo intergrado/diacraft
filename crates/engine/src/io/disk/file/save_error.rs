@@ -3,6 +3,8 @@
 use std::fmt;
 use std::path::{Path, PathBuf};
 
+use diacraft_prefs::Landed;
+
 /// Why a file was not written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SaveError {
@@ -25,6 +27,8 @@ pub enum SaveError {
     Failed,
     /// The automation roots in force do not let this path be written (`file_access`).
     Refused(crate::file_access::Refusal),
+    /// The job that would write the file was ended before the write began ([`super::WriteGate`]).
+    Stopped,
 }
 
 impl fmt::Display for SaveError {
@@ -41,6 +45,7 @@ impl fmt::Display for SaveError {
             SaveError::NoRoom => write!(f, "there is not enough memory to hold the file"),
             SaveError::Failed => write!(f, "the file could not be written"),
             SaveError::Refused(why) => write!(f, "{why}"),
+            SaveError::Stopped => write!(f, "the writing was stopped"),
         }
     }
 }
@@ -102,16 +107,26 @@ fn classify_save(e: &std::io::Error) -> SaveError {
 
 /// Writes `bytes` to `target` (the answer of [`save_target`]) so that the file is never half written: they go to a temporary file in the same
 /// folder, which is flushed and then renamed over `target`. Whatever fails, the file that was at `target` is as it was, and the temporary file is
-/// removed. An existing file keeps its permissions. No message holds the path or the system's own words, which carry it.
+/// removed. An existing file keeps its permissions. No message holds the path or the system's own words, which carry it. A job's write goes through
+/// its [`super::WriteGate`].
 pub fn write_target(target: &Path, bytes: &[u8]) -> Result<(), SaveError> {
+    land_target(target, bytes).map(|_| ())
+}
+
+/// [`write_target`], which also says whether the system confirmed that the folder of the file is on the disk ([`Landed`]). A file kept in memory is as safe as it can be.
+pub fn land_target(target: &Path, bytes: &[u8]) -> Result<Landed, SaveError> {
+    super::write_gate::guarded(|| land_now(target, bytes))
+}
+
+fn land_now(target: &Path, bytes: &[u8]) -> Result<Landed, SaveError> {
     if crate::memfs::active() {
-        return crate::memfs::write(target, bytes);
+        return crate::memfs::write(target, bytes).map(|()| Landed::Safe);
     }
     // Roots in force: the file is judged again now, after the work of making it, and written at its folder's real path and its own name, so that what is written is the file that was
     // judged. **A link that stands at the name by now is refused** (`Refusal::Swapped`), and never written through: the answer of `save_target` is never a link (the drawing's own file,
     // reached by a link, is the file the link leads to), so a link here was put there since.
     let real = crate::file_access::allow_entry(target, crate::file_access::Access::Write).map_err(SaveError::Refused)?;
-    diacraft_prefs::written(craft_atomic::atomic_write(&real, bytes)).map_err(|e| classify_save(&e))
+    diacraft_prefs::landed(crate::test_support::disk_write::write(&real, bytes)).map_err(|e| classify_save(&e))
 }
 
 /// [`save_target`] and then [`write_target`]: what a save to `path` does.

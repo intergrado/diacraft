@@ -1,15 +1,11 @@
-//! The refusal of a save for a group with no name that holds data of DiaCraft's names the group that needs a name, and offers Save As `.diacraft`.
-//! It does not tell a person to undo "the change".
+//! A title given to a group with no name is written on the group's element, so the save needs no name for the group and refuses nothing.
 //!
-//! An `.odg` finds the data of a group by the group's name, so a group with no name that is given data of its own (or a link to a master) cannot be saved into the file
-//! (`diacraft_odg`, "saving does not yet write this change: a group with no name ..."). Undoing "the change" is no way out: after a second save, or after another
-//! shape moved, the undo goes to the shape that moved, and the save is refused again. The words name the group and offer Save As `.diacraft`.
+//! The words of the refusal for a group with no name that does hold data of its own are pinned beside the code that makes them (`odgfile/save`).
 
-use diacraft_engine::{EngineError, Session};
 use serde_json::json;
 
 use crate::run;
-use crate::support::odg_build::{Dir, Drawing, id_of, open_bytes_in, rect};
+use crate::support::odg_build::{Dir, Drawing, content_of, id_of, open_bytes_in, rect};
 
 /// A page of a group with no name that holds two rectangles, and a rectangle beside it.
 fn drawing() -> Drawing {
@@ -17,67 +13,21 @@ fn drawing() -> Drawing {
     Drawing::new().page(&format!("<draw:g>{a}{b}</draw:g>{c}"))
 }
 
-/// Gives the group data of its own, as a person does in the ShapeSheet: a cell no markup of the file gives a group.
-fn give_the_group_data(s: &mut Session) {
-    s.edit("Test setup: data on a group", |doc: &mut diacraft_doc::Document| {
-        let page = std::sync::Arc::make_mut(doc.pages.get_mut(0).unwrap());
-        let group = std::sync::Arc::make_mut(page.shapes.get_mut(0).unwrap());
-        let cell = diacraft_doc::Cell::constant(diacraft_doc::Value::from_text("1"));
-        std::sync::Arc::make_mut(&mut group.sheet).cells.insert(diacraft_doc::CellName::new("Cost"), cell);
-        Ok(())
-    })
-    .unwrap();
-}
-
-/// What a save of the session says when it is refused.
-fn refused(s: &mut Session) -> String {
-    match s.execute("file.save", &json!({})) {
-        Err(EngineError::Failed { msg, .. }) => msg,
-        other => panic!("the save was not refused: {other:?}"),
-    }
-}
-
-/// The words, by what they must say: which group needs a name, what a person can do, and what they must not say.
-fn assert_words(said: &str, what: &str, kind: &str) {
-    assert!(said.starts_with("the drawing could not be saved: "), "{what}: {said}");
-    assert!(said.contains("the group with no name numbered 1 on the page \"page1\""), "{what}: the words say which group needs a name: {said}");
-    assert!(said.contains("Name it, put its data on a shape beside it"), "{what}: and that it needs a name: {said}");
-    assert!(said.contains("use Save As for a .diacraft file, which holds it"), "{what}: and offer Save As .diacraft: {said}");
-    assert!(said.contains("Nothing was written"), "{what}: {said}");
-    assert!(!said.contains("Undo") && !said.contains("edit.undo"), "{what}: the words do not tell a person to undo what they did not do: {said}");
-    assert!(said.contains(kind), "{what}: the words say what the file is: {said}");
-    assert!(
-        said.chars().count() <= 300,
-        "{what}: the window shows the first 300 characters, so the words are short: {} characters",
-        said.chars().count()
-    );
-}
-
-/// **A second save, and a save after another shape was moved, are refused in the same words, and none of them says to undo.** A group of the file with no name is given
-/// data; the save is refused. Saving again changes nothing, and nor does moving the rectangle beside the group: the cause is the group's, and the words say so. The undo of the
-/// move, which the old words asked for, leaves the save refused.
+/// **A first save, a second save, a save after another shape was moved and one after the undo of that move all pass**, and the title stays on the group's element.
 #[test]
-fn a_second_save_and_a_save_after_moving_another_shape_are_refused_by_the_group_and_say_no_undo() {
-    // (With a flat file, a `.fodg`, the refusal is the flat writer's own, `WriteError::FlatGroup`: `odg_group_data_flat`.)
-    let (name, kind, bytes) = ("a.odg", "an .odg", drawing().bytes());
+fn a_title_given_to_an_unnamed_group_is_written_and_every_save_after_it_passes() {
     let dir = Dir::new();
-    let mut s = open_bytes_in(&dir, name, &bytes);
-    give_the_group_data(&mut s);
-    let first = refused(&mut s);
-    assert_words(&first, &format!("{name}: the first save"), kind);
-    assert_eq!(dir.read(name), bytes, "{name}: nothing was written");
-    let second = refused(&mut s);
-    assert_eq!(second, first, "{name}: a second save says the same");
+    let mut s = open_bytes_in(&dir, "a.odg", &drawing().bytes());
+    let id = s.document().unwrap().pages.get(0).unwrap().shapes.get(0).unwrap().id;
+    run(&mut s, "shape.alt_text", json!({ "id": id, "title": "Pump set" }));
+    let titles = || content_of(&dir.read("a.odg")).matches("<svg:title>Pump set</svg:title>").count();
+    assert_eq!(run(&mut s, "file.save", json!({}))["edited"], true, "the first save");
+    assert_eq!(titles(), 1);
+    assert_eq!(run(&mut s, "file.save", json!({}))["edited"], false, "and again");
     let other = id_of(s.document().unwrap(), 0, "C");
-    run(&mut s, "shape.move", json!({"page": 0, "ids": [other], "dx": 0.5, "dy": 0.0}));
-    let moved = refused(&mut s);
-    assert_eq!(moved, first, "{name}: moving another shape changes nothing about the cause");
-    // Undoing the move takes back the move and not the data: the save is refused.
+    run(&mut s, "shape.move", json!({ "page": 0, "ids": [other], "dx": 0.5, "dy": 0.0 }));
+    assert_eq!(run(&mut s, "file.save", json!({}))["edited"], true, "another shape moved");
     run(&mut s, "edit.undo", json!({}));
-    assert_eq!(refused(&mut s), first, "{name}: the undo of the move does not save");
-    // The way out the words offer: Save As a `.diacraft` file, which holds the group's data.
-    let target = dir.path("out.diacraft");
-    run(&mut s, "file.save_as", json!({ "path": target }));
-    assert!(std::path::Path::new(&target).exists(), "{name}: Save As .diacraft wrote the file");
-    assert_eq!(dir.read(name), bytes, "{name}: and the file the drawing came from is as it was");
+    assert_eq!(run(&mut s, "file.save", json!({}))["edited"], true, "the move undone");
+    assert_eq!(titles(), 1);
 }

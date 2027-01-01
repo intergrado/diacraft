@@ -8,6 +8,7 @@ use diacraft_engine::draw::data_graphic::definition::{
     initial_rules,
 };
 use diacraft_engine::formatting::Rgb;
+use diacraft_i18n::tl;
 use jiff::civil::Date;
 
 use super::{Editing, Icons, PageField, Route, braced, label_in, new_row, place_of, range_rows, starting_tables, unique_rows};
@@ -75,7 +76,7 @@ impl DataGraphicItemDialog {
             // A new item starts on a field of the shape it was opened over, else on the page's first.
             None => own.or_else(|| fields.first().map(|f| f.label.clone())).map(|label| braced(&label)).unwrap_or_default(),
         };
-        let numeric = label_in(&field).is_some_and(|label| fields.iter().any(|f| f.label == label && f.numeric));
+        let numeric = label_in(&field).is_some_and(|label| fields.iter().any(|f| f.label.eq_ignore_ascii_case(label) && f.numeric));
         let kind = held.as_ref().map_or(if numeric { ItemType::DataBar } else { ItemType::Text }, |(_, item)| item.kind);
         let tag = held.as_ref().map(|(_, item)| item.tag.clone()).unwrap_or_default();
         let drafts = ItemType::ALL
@@ -117,7 +118,7 @@ impl DataGraphicItemDialog {
     }
 
     pub(super) fn title(&self) -> &'static str {
-        if self.index.is_some() { "Edit Item" } else { "New Item" }
+        if self.index.is_some() { tl!("Edit Item") } else { tl!("New Item") }
     }
 
     /// Whether the dialog changes an item of the draft Edit Data Graphic holds (and not one of the drawing's definition).
@@ -155,7 +156,7 @@ impl DataGraphicItemDialog {
 
     /// Why OK is quiet.
     pub(super) fn why(&self) -> Option<&'static str> {
-        self.field.trim().is_empty().then_some("Choose a data field.")
+        self.field.trim().is_empty().then(|| tl!("Choose a data field."))
     }
 
     /// Gives the Color by Value draft a row for each value of the field, where it has none, and on a number field the four ranges as its other table.
@@ -301,7 +302,7 @@ impl DataGraphicItemDialog {
                     *operand = before;
                 }
             }
-            Some(Editing::OperandField { .. } | Editing::Date { .. }) | None => {}
+            Some(Editing::Date { .. }) | None => {}
         }
     }
 
@@ -310,7 +311,8 @@ impl DataGraphicItemDialog {
         self.commit_editing();
         let before = self.operand(rule, which).cloned();
         match route {
-            Route::Keep => {}
+            // More Fields... changes nothing here: the Field dialog that opens gives the operand on its OK.
+            Route::Keep | Route::Field => {}
             Route::Value | Route::Expression => {
                 let kind = if route == Route::Value { OperandKind::Value } else { OperandKind::Expression };
                 let text = before.as_ref().filter(|o| o.kind == kind).map(|o| o.text.clone()).unwrap_or_default();
@@ -324,7 +326,6 @@ impl DataGraphicItemDialog {
                 let held = before.filter(|o| o.kind == OperandKind::Date).and_then(|o| Date::strptime("%Y-%m-%d", &o.text).ok());
                 self.editing = Some(Editing::Date { rule, which, month: held.unwrap_or(self.today).first_of_month() });
             }
-            Route::Field => self.editing = Some(Editing::OperandField { rule, which }),
         }
         self.error = None;
     }

@@ -66,7 +66,7 @@ pub(super) fn read(bytes: &[u8]) -> Result<Read, String> {
     let copy = crate::draw::copy_shapes(&selection.document, selection.page, &selection.ids).map_err(|problem| refused(problem.message))?;
     let fragment = copy.to_fragment().map_err(|problem| refused(problem.message))?;
     let notes = selection.notes.iter().map(|note| note.kind.words().to_owned()).collect();
-    Ok(Read::Content(Box::new(External { content: Content::Shapes(Arc::from(fragment)), notes })))
+    Ok(Read::Content(Box::new(External { content: Content::Shapes(Arc::from(fragment)), notes, formats: Vec::new() })))
 }
 
 #[cfg(kani)]

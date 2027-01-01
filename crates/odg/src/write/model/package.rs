@@ -14,7 +14,7 @@ use diacraft_container::zip::{ArchiveWriter, Method};
 use diacraft_doc::{Document, Part};
 
 use super::plan::Plan;
-use super::{containers, manifest, meta, settings};
+use super::{containers, manifest, meta, name, settings};
 use crate::limits::Limits;
 use crate::package::{MANIFEST_PATH, MIMETYPE_PATH};
 use crate::write::{WriteError, WriteOptions, WriteWork};
@@ -82,10 +82,13 @@ pub(super) fn build(doc: &Document, plan: &Plan<'_>, options: &WriteOptions, wor
     let content = containers::dress("content.xml", &base.content, doc, limits, work, &mut fills)?;
     // The layer set the drawing's layers call for, put into the part made.
     let styles = super::layer_set::declare(containers::dress("styles.xml", &base.styles, doc, limits, work, &mut fills)?, doc, limits, work)?;
-    let fill_rows =
-        fills.made.iter().map(|p| manifest::Row { path: p.name.clone(), attrs: vec![("manifest:media-type".to_owned(), p.media.clone())] });
-    let rows = manifest::rows(doc, plan.variant.media_type(), plan.parts.iter().filter_map(|p| manifest::part_row(p)).chain(fill_rows));
-    let manifest_bytes = manifest::write(doc, &rows, limits, work)?;
+    let top = manifest::root(doc);
+    let prefix = top.prefix.as_str();
+    let fill_rows = fills.made.iter().map(|p| manifest::Row { path: p.name.clone(), attrs: vec![(name(prefix, "media-type"), p.media.clone())] });
+    let part_rows = plan.parts.iter().filter_map(|p| manifest::part_row(p, prefix));
+    let folder_rows = manifest::folder_rows(doc, prefix, &plan.parts);
+    let rows = manifest::rows(doc, prefix, plan.variant.media_type(), folder_rows.into_iter().chain(part_rows).chain(fill_rows));
+    let manifest_bytes = manifest::write(top, &rows, limits, work)?;
     let mut writer = ArchiveWriter::new();
     // The media type first, stored, with no extra field.
     writer.add(MIMETYPE_PATH, plan.variant.media_type().as_bytes(), Method::Stored).map_err(WriteError::Package)?;

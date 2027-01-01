@@ -2,7 +2,7 @@
 //! (`docs/commands/themes.md`).
 //!
 //! A set gives a page colours only, but is held as a theme part ([`CatalogueTheme`]) whose five components carry one number, 1101 to 1124, with the
-//! plain formats of Fernwood and the face Liberation Sans; on a themed page `apply.rs` splices its colour scheme into a copy of the page's part
+//! plain formats of Fernwood, its font entries for the words and the face Liberation Sans; on a themed page `apply.rs` splices its colour scheme into a copy of the page's part
 //! (`composite.rs`). The two link slots take the two accents that read best on the light background ([`link_colours`]): no colour is
 //! invented.
 //!
@@ -13,7 +13,7 @@ use std::sync::OnceLock;
 
 use diacraft_color::Rgba;
 
-use super::catalogue::{CatalogueTheme, PLAIN, Recipe, build, rgb};
+use super::catalogue::{CatalogueTheme, FERNWOOD_WORDS, PLAIN, Recipe, build, rgb};
 use crate::formatting::Rgb;
 
 /// The number of the first set's theme part; the sets' numbers run from it in the order of the boards.
@@ -168,6 +168,7 @@ fn make(at: usize, strip: &Strip) -> Option<ColorSet> {
         major: "Liberation Sans",
         minor: "Liberation Sans",
         look: PLAIN,
+        words: FERNWOOD_WORDS,
     };
     Some(ColorSet { theme: build(&recipe)?, motif: strip.motif })
 }

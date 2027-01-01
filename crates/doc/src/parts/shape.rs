@@ -45,6 +45,10 @@ pub enum TextPart {
     Tp(u32),
     /// `<fld IX="...">text</fld>`: `Field` row `IX`, and the displayed form of the field.
     Fld { ix: u32, text: Arc<str> },
+    /// **Characters that another program hid** (`text:display="none"` on a run of an `.odg`, or letters of no size or in a clear colour in a draw.io label). They are no shown words: not drawn, no
+    /// room in the line, not found or counted, and an edit counts the characters round them. They stay in the drawing: the `.odg` writer writes them back hidden, a `.diacraft` file keeps them, a
+    /// `.vsdx` file has no hidden run and holds them only in DiaCraft's data, and a `.drawio` file holds those of a draw.io label, as they stood.
+    Hidden(Arc<str>),
     /// Anything else inside `Text`: a marker whose `IX` is not a number, an unknown element. **VSDX's** markup, like every `raw` and `passthrough`.
     Raw(RawNode),
     /// A node the `.odg` reader kept inside the text (a bookmark, a field it does not map): **ODF's** markup, never written into VSDX. The

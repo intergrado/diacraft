@@ -8,6 +8,8 @@ use super::unit_scale::UnitScale;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct MasterScale {
     pub master: &'static str,
+    /// The stencil this entry is for where it is not the row's own (an older twin the row also holds for); `None` for any stencil of the row.
+    pub only: Option<&'static str>,
     /// The metric scale, `None` for the stencil's.
     pub metric: Option<UnitScale>,
     /// The US scale, `None` for the stencil's.
@@ -21,7 +23,12 @@ pub(crate) struct MasterScale {
 impl MasterScale {
     /// A master that is as its stencil says: the base of a row.
     pub(crate) const fn of(master: &'static str) -> MasterScale {
-        MasterScale { master, metric: None, us: None, metric_size: None, us_size: None }
+        MasterScale { master, only: None, metric: None, us: None, metric_size: None, us_size: None }
+    }
+
+    /// An entry for one stencil of the row where the row holds for more (`also`).
+    pub(crate) const fn only(self, stencil: &'static str) -> MasterScale {
+        MasterScale { only: Some(stencil), ..self }
     }
 
     /// The master at its own metric scale.

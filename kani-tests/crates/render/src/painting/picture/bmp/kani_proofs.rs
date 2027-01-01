@@ -106,7 +106,11 @@ fn check_layout(bytes: &[u8]) {
             assert!(lay.width >= 1 && lay.height >= 1);
             assert!(u64::from(lay.width) * u64::from(lay.height) <= MAX_PICTURE_PIXELS);
             assert!(matches!(lay.bits, 1 | 4 | 8 | 16 | 24 | 32));
-            assert!(lay.row(bytes, lay.height as usize - 1).is_some());
+            if lay.runs {
+                assert!(matches!(lay.bits, 4 | 8) && !lay.top_down && lay.start <= bytes.len());
+            } else {
+                assert!(lay.row(bytes, lay.height as usize - 1).is_some());
+            }
             if lay.entries > 0 {
                 assert!(lay.bits <= 8 && lay.entries <= 256);
                 assert!(lay.entries.checked_mul(lay.entry).and_then(|len| lay.table_at.checked_add(len)).is_some_and(|end| end <= lay.start));

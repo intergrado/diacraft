@@ -116,18 +116,18 @@ fn a_connector_with_a_bend_is_drawn_along_its_legs() {
     let mut s = blank_session();
     run(&mut s, "shape.drop", json!({"master": "rectangle", "page": 1, "x": 2, "y": 2}));
     run(&mut s, "shape.drop", json!({"master": "rectangle", "page": 1, "x": 6, "y": 4}));
-    run(&mut s, "connector.add", json!({"from": {"id": 1}, "to": {"id": 2}}));
+    crate::support::facing::join_points(&mut s, 1, 1, 2);
     let r = render(&s);
-    // The Z of the route: along y 2 to x 4, up to y 4 at x 4, and along to the second box.
-    assert!(ink(&r, 3.2, 1.98, 3.8, 2.02) > 10, "first leg");
-    assert!(ink(&r, 3.98, 2.5, 4.02, 3.5) > 10, "cross leg");
-    assert!(ink(&r, 4.5, 3.98, 5.0, 4.02) > 10, "last leg");
-    assert_eq!(ink(&r, 3.2, 3.0, 3.8, 3.5), 0, "nothing off the route");
-    // Moving the second box takes the cross leg with it.
-    run(&mut s, "shape.move", json!({"ids": [2], "dx": 2, "dy": 0}));
+    // The Z of the route: along y 2 to x 2.9375, up to y 4 there, and along to the second box.
+    assert!(ink(&r, 2.78, 1.98, 2.92, 2.02) > 10, "first leg");
+    assert!(ink(&r, 2.92, 2.5, 2.96, 3.5) > 10, "cross leg");
+    assert!(ink(&r, 3.2, 3.98, 5.0, 4.02) > 10, "last leg");
+    assert_eq!(ink(&r, 3.2, 2.5, 5.0, 3.5), 0, "nothing off the route");
+    // Moving the first box takes the cross leg with it.
+    run(&mut s, "shape.move", json!({"ids": [1], "dx": 1, "dy": 0}));
     let moved = render(&s);
-    assert!(ink(&moved, 4.98, 2.5, 5.02, 3.5) > 10, "the cross leg is at x 5 now");
-    assert_eq!(ink(&moved, 3.98, 2.5, 4.02, 3.5), 0, "and not at x 4");
+    assert!(ink(&moved, 3.92, 2.5, 3.96, 3.5) > 10, "the cross leg is at x 3.9375 now");
+    assert_eq!(ink(&moved, 2.92, 2.5, 2.96, 3.5), 0, "and not at x 2.9375");
 }
 
 #[test]

@@ -6,10 +6,12 @@ use std::collections::HashSet;
 use diacraft_doc::{Document, ShapeRef};
 
 use super::scope::Scope;
+use crate::draw::guard_hold::{Guarded, hold_moves};
 use crate::draw::move_lock::MoveLock;
 use crate::draw::route::P;
 use crate::draw::settle::settle_forced;
 use crate::draw::{MAX_COORD, Problem, callouts, container, shapes};
+use crate::snap::DEFAULT_ZOOM;
 
 /// The shapes to move, each with where it is and how far it goes: only those that go. A place past `MAX_COORD` is refused in words.
 pub(super) fn moves_of(scope: &Scope, places: &[(f64, f64)]) -> Result<Vec<(u32, ShapeRef, P)>, Problem> {
@@ -30,7 +32,7 @@ pub(super) fn moves_of(scope: &Scope, places: &[(f64, f64)]) -> Result<Vec<(u32,
 }
 
 /// Moves the shapes `paths` (each with where it is and how far it goes) with what follows them, and settles the page: what the edit changed is worked out again and the connectors
-/// glued to the shapes that moved, and those `forced`, are routed again. `force_settle` settles when nothing moved (cells were written). → the containers on a locked layer passed over.
+/// glued to the shapes that moved, and those `forced`, are routed again. `force_settle` settles when nothing moved (cells were written). → the containers on a locked layer passed over, and the cells a `GUARD` kept.
 pub(super) fn carry_out(
     doc: &mut Document,
     page: u32,
@@ -38,34 +40,38 @@ pub(super) fn carry_out(
     paths: &[(u32, ShapeRef, P)],
     forced: &[u32],
     force_settle: bool,
-) -> Result<Vec<u32>, Problem> {
-    let touched = move_all(doc, page, paths, true)?;
-    let passed = arrive(doc, page, paths)?;
+) -> Result<(Vec<u32>, Guarded), Problem> {
+    let (touched, guarded) = move_all(doc, page, paths, true)?;
+    let passed = arrive(doc, before, page, paths)?;
     if !touched.is_empty() || !forced.is_empty() || force_settle {
         settle_forced(doc, before, page, &touched, &[], forced)?;
     }
-    Ok(passed)
+    Ok((passed, guarded))
 }
 
 /// The shapes moved by name (not those that went along) join or leave containers, which are fitted, before the routes are settled. A member a
-/// locked container holds cannot leave it, in the words of `shape.move`. → the containers on a locked layer passed over.
-pub(super) fn arrive(doc: &mut Document, page: u32, paths: &[(u32, ShapeRef, P)]) -> Result<Vec<u32>, Problem> {
+/// locked container holds cannot leave it, in the words of `shape.move`. `before` is the drawing before the moves. → the containers on a locked layer passed over.
+pub(super) fn arrive(doc: &mut Document, before: &Document, page: u32, paths: &[(u32, ShapeRef, P)]) -> Result<Vec<u32>, Problem> {
     let named: Vec<u32> = paths.iter().map(|(id, _, _)| *id).collect();
-    Ok(container::arrive(doc, page, &named)?.locked)
+    Ok(container::arrive_moved(doc, before, page, &named, &HashSet::new(), DEFAULT_ZOOM)?.locked)
 }
 
 /// Moves the shapes with what follows them (callouts, a container's members), writing the cells and nothing else. A layout carries a member of a container whole; with `held`, for a command of the
-/// Position menu, the member goes only along the axes its own move locks leave free. → the `ID`s of every shape that moved.
-pub(super) fn move_all(doc: &mut Document, page: u32, paths: &[(u32, ShapeRef, P)], held: bool) -> Result<Vec<u32>, Problem> {
+/// Position menu, the member goes only along the axes its own move locks leave free, and no cell that a `GUARD` keeps is written. → the `ID`s of every shape
+/// that moved, and the cells kept.
+pub(super) fn move_all(doc: &mut Document, page: u32, paths: &[(u32, ShapeRef, P)], held: bool) -> Result<(Vec<u32>, Guarded), Problem> {
     if paths.is_empty() {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), Guarded::default()));
     }
     let mut all: Vec<(u32, ShapeRef, P)> = paths.to_vec();
     let mut locks: Vec<MoveLock> = Vec::new();
+    let mut guarded = Guarded::default();
     if held {
-        let follow = callouts::followers_held(doc, page, paths, &HashSet::new())?;
-        // The shapes the command places have its own word on their locks.
+        // The shapes the command places have its own word on their locks; their guards hold as in any move.
         locks = vec![MoveLock::NONE; paths.len()];
+        guarded = hold_moves(doc, page, &mut all, &mut locks);
+        let follow = callouts::followers_held(doc, page, &all, &HashSet::new())?;
+        guarded.merge(follow.guarded);
         locks.extend(follow.locks);
         all.extend(follow.shapes);
     } else {
@@ -75,5 +81,5 @@ pub(super) fn move_all(doc: &mut Document, page: u32, paths: &[(u32, ShapeRef, P
     let ids: HashSet<u32> = all.iter().map(|(id, _, _)| *id).collect();
     let mut ids: Vec<u32> = ids.into_iter().collect();
     ids.sort_unstable();
-    Ok(ids)
+    Ok((ids, guarded))
 }

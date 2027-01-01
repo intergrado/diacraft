@@ -3,7 +3,7 @@
 #![allow(clippy::approx_constant, reason = "the specs' fractions are rounded to three or four places, as recorded")]
 
 use super::tables;
-use super::{DYNAMIC, FIGURE, RIGHT_ANGLE};
+use super::{DYNAMIC, FIGURE, FLOWCHART};
 use crate::stencil::look::{ConnectorLook, LineEnd};
 use crate::stencil::{MasterSpec, Outline, names, pt};
 
@@ -2821,7 +2821,7 @@ pub(in crate::stencil) static LDAP: [MasterSpec; 21] = [
         name: names::in_table(&tables::MASTER_NAMES, "ldap.directory-connector"),
         width: 0.387795276,
         height: 0.0,
-        outline: Outline::Connector(RIGHT_ANGLE),
+        outline: Outline::Connector(FLOWCHART),
         points: &[],
         more: &tables::LDAP_DIRECTORY_CONNECTOR_MORE,
     },

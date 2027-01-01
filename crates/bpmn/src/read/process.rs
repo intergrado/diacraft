@@ -5,6 +5,7 @@ use diacraft_container::xml::El;
 use super::{Documentation, Reader};
 use crate::error::Error;
 use crate::limits::{MAX_LANE_SET_DEPTH, MAX_SUB_PROCESS_DEPTH};
+use crate::model::{Condition, Of};
 use crate::notes::class;
 use crate::raw::{Inside, Owner, RawLane, RawProcess, Sort};
 
@@ -12,8 +13,16 @@ impl<'a> Reader<'a> {
     pub(super) fn process(&mut self, el: &'a El) -> Result<(), Error> {
         let at = self.raw.processes.len();
         let id = self.own(el, Owner::Process(at));
+        let own = self.foreign(el, id)?;
+        self.keep_page_rows(id, own.page_rows);
+        let settings = self.kept(el, Of::Process, id)?.into_iter().collect();
         let name = self.words(el, "name", id);
-        self.raw.processes.push(RawProcess { id, name, documentation: "".into(), lanes: Vec::new() });
+        let is_public = match el.attr("processType").map(str::trim) {
+            Some("Public") => Some(true),
+            Some("Private") => Some(false),
+            _ => None,
+        };
+        self.raw.processes.push(RawProcess { id, name, documentation: "".into(), lanes: Vec::new(), is_public, settings });
         let inside = Inside { process: Some(at), ..Inside::default() };
         let mut documentation = Documentation::new();
         let mut has_lanes = false;
@@ -21,18 +30,20 @@ impl<'a> Reader<'a> {
             match child.local() {
                 "laneSet" if !has_lanes => {
                     has_lanes = true;
+                    let place = reader.kept(child, Of::Lanes, id)?;
                     let first = reader.raw.lanes.len();
                     reader.lane_set(child, at, 1)?;
                     let lanes = (first..reader.raw.lanes.len()).collect();
                     if let Some(process) = reader.raw.processes.get_mut(at) {
                         process.lanes = lanes;
+                        process.settings.extend(place);
                     }
                 }
                 "laneSet" => reader.spare_lanes(child, id),
                 "ioSpecification" => reader.process_data(child, inside)?,
                 _ => {
                     if !reader.flow_element(child, inside)? {
-                        reader.other(child, &mut documentation);
+                        reader.other("process", child, &mut documentation);
                     }
                 }
             }
@@ -48,7 +59,7 @@ impl<'a> Reader<'a> {
     /// Reads an element a process or a sub-process holds. → whether `el` was one.
     fn flow_element(&mut self, el: &'a El, inside: Inside) -> Result<bool, Error> {
         if el.local() == "sequenceFlow" {
-            self.flow(el, Sort::Sequence { has_condition: false }, inside)?;
+            self.flow(el, Sort::Sequence(Condition::None), inside)?;
             return Ok(true);
         }
         Ok(self.step(el, inside)? || self.artifact(el, inside)?)
@@ -86,12 +97,15 @@ impl<'a> Reader<'a> {
             return Err(Error::too_large(format!("lanes are nested more than {MAX_LANE_SET_DEPTH} levels deep")));
         }
         self.own(el, Owner::Other);
+        if depth > 1 {
+            self.pass_over(el, "laneSet")?;
+        }
         let mut documentation = Documentation::new();
         self.parts(el, |reader, child| {
             if child.local() == "lane" {
                 return reader.lane(child, process, depth);
             }
-            reader.other(child, &mut documentation);
+            reader.other("laneSet", child, &mut documentation);
             Ok(())
         })
     }
@@ -114,6 +128,12 @@ impl<'a> Reader<'a> {
     fn lane(&mut self, el: &'a El, process: usize, depth: usize) -> Result<(), Error> {
         let is_outer = self.holds_lanes(el)?;
         let id = self.own(el, if is_outer { Owner::Dropped } else { Owner::Lane(self.raw.lanes.len()) });
+        let rows = self.foreign(el, id)?.rows;
+        // A lane of lanes has no figure, so nothing holds what stands on it.
+        let settings = if is_outer { None } else { self.kept(el, Of::Element, id)? };
+        if is_outer {
+            self.pass_over(el, "lane")?;
+        }
         let name = self.words(el, "name", id);
         if is_outer {
             self.raw.notes.add(class::LANE_NESTING_FLATTENED, if name.trim().is_empty() { id } else { &name });
@@ -130,7 +150,7 @@ impl<'a> Reader<'a> {
                 "childLaneSet" => {
                     reader.own(child, Owner::Other);
                 }
-                _ => reader.other(child, &mut documentation),
+                _ => reader.other("lane", child, &mut documentation),
             }
             Ok(())
         })?;
@@ -138,7 +158,8 @@ impl<'a> Reader<'a> {
             self.unplaced(documentation, id);
         } else {
             let documentation = self.finish(documentation.gathered, id);
-            self.raw.lanes.push(RawLane { id, name, documentation, process, members });
+            let settings = settings.into_iter().collect();
+            self.raw.lanes.push(RawLane { id, name, documentation, rows, process, members, is_left_out: false, settings });
         }
         Ok(())
     }

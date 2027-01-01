@@ -25,6 +25,8 @@ pub(super) struct StampCell {
     pub(super) stamp: OnceLock<Option<Stamp>>,
     /// The document the drawing was read as, kept until the stamp is made from it (and then let go of).
     pub(super) read: Mutex<Option<Arc<Document>>>,
+    /// The stamp of the drawing as it opened, where the open left something out that the file holds and that is no edit.
+    pub(super) as_opened: Option<Stamp>,
 }
 
 impl ContentStamp {
@@ -35,10 +37,15 @@ impl ContentStamp {
 
     /// A stamp the file says (or none, when it says none).
     pub(crate) fn known(stamp: Option<Stamp>) -> ContentStamp {
+        ContentStamp::known_beside(stamp, None)
+    }
+
+    /// A stamp the file says, of a drawing that opens with something left out that is no edit: one whose stamp is `as_opened` is as it was read too.
+    pub(crate) fn known_beside(stamp: Option<Stamp>, as_opened: Option<Stamp>) -> ContentStamp {
         match stamp {
             None => ContentStamp(None),
             Some(stamp) => {
-                let cell = StampCell { stamp: OnceLock::new(), read: Mutex::new(None) };
+                let cell = StampCell { stamp: OnceLock::new(), read: Mutex::new(None), as_opened };
                 // (A cell that was just made is empty, so this is the first set.)
                 let _ = cell.stamp.set(Some(stamp));
                 ContentStamp(Some(Arc::new(cell)))
@@ -48,7 +55,7 @@ impl ContentStamp {
 
     /// A stamp that is made when it is first asked for, from the document [`ContentStamp::keep`] is given (a stamp that is asked for before it has one is none).
     pub(crate) fn pending() -> ContentStamp {
-        ContentStamp(Some(Arc::new(StampCell { stamp: OnceLock::new(), read: Mutex::new(None) })))
+        ContentStamp(Some(Arc::new(StampCell { stamp: OnceLock::new(), read: Mutex::new(None), as_opened: None })))
     }
 
     /// Keeps `doc`, the document the drawing was read as, for a stamp that is pending: the stamp is made from it, once, when it is asked for. A clone of the `Arc` the session
@@ -66,6 +73,11 @@ impl ContentStamp {
     pub(crate) fn read_model(&self) -> Option<Arc<Document>> {
         let cell = self.0.as_ref().filter(|cell| cell.stamp.get().is_none())?;
         cell.read.lock().ok().and_then(|read| read.clone())
+    }
+
+    /// Whether `now` is the stamp of the drawing as it opened, where that is another one than the file says.
+    pub(crate) fn is_as_opened(&self, now: Stamp) -> bool {
+        self.0.as_ref().is_some_and(|cell| cell.as_opened == Some(now))
     }
 
     /// Whether the stamp is waiting to be made.

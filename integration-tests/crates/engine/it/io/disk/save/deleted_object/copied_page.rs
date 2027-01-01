@@ -46,6 +46,16 @@ const BACK: [&str; 5] = [
     "copy; delete; save; undo",
 ];
 
+/// Ways that copy the picture of page 2 with another command, with the page of the documents deleted. `add` makes page 4.
+const OTHER_COMMANDS: [&str; 6] = [
+    "delete; add; copy shape; paste",
+    "delete; add; transfer a copy",
+    "delete; add; transfer",
+    "delete; duplicate shape",
+    "delete; copy; duplicate its shape",
+    "delete; copy; delete its source",
+];
+
 /// What the page that is copied holds beside a rectangle.
 #[derive(Clone, Copy)]
 enum Other {
@@ -70,7 +80,16 @@ impl Desk {
                 "delete" => drop(self.run("page.delete", json!({ "id": 1 }))),
                 "delete original" => drop(self.run("page.delete", json!({ "id": 2 }))),
                 "delete document" => drop(self.run("shape.delete", json!({ "ids": [5], "page": 1 }))),
+                // (The copy is page 4, as an added page is.)
                 "copy" => drop(self.run("page.duplicate", json!({ "id": 2 }))),
+                "add" => drop(self.run("page.add", json!({}))),
+                "copy shape" => drop(self.run("edit.copy", json!({ "page": 2, "ids": [9] }))),
+                "paste" => drop(self.run("edit.paste", json!({ "page": 4 }))),
+                "transfer" => drop(self.run("shape.transfer_page", json!({ "page": 2, "ids": [9], "to": 4 }))),
+                "transfer a copy" => drop(self.run("shape.transfer_page", json!({ "page": 2, "ids": [9], "to": 4, "copy": true }))),
+                "duplicate shape" => drop(self.run("shape.duplicate", json!({ "page": 2, "ids": [9] }))),
+                "duplicate its shape" => drop(self.run("shape.duplicate", json!({ "page": 4, "ids": [9] }))),
+                "delete its source" => drop(self.run("page.delete", json!({ "id": 2 }))),
                 "undo" => self.undo(),
                 "redo" => drop(self.run("edit.redo", json!({}))),
                 "save" => drop(self.run("file.save", json!({}))),
@@ -228,6 +247,20 @@ fn a_deleted_document_stays_out_of_each_file_when_a_background_page_or_a_page_wi
     for ending in ["diacraft", "odg", "vsdx"] {
         assert_gone_each_way(ending, Other::PictureBehind);
         assert_gone_each_way(ending, Other::Nothing);
+    }
+}
+
+#[test]
+fn a_deleted_document_stays_out_of_each_file_when_another_command_copies_a_picture_of_its_id() {
+    for ending in ["diacraft", "odg", "vsdx"] {
+        for way in OTHER_COMMANDS {
+            let mut desk = two_pages(&format!("d.{ending}"), Other::Picture);
+            desk.go(way);
+            assert!(desk.logos() > 0, "{way}: a page of a .{ending} shows the picture");
+            for text in [FIRST, SECOND] {
+                assert_eq!(desk.holding(text), Vec::<String>::new(), "{way}: {text} is in a .{ending}");
+            }
+        }
     }
 }
 

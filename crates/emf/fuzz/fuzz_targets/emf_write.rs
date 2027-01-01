@@ -8,4 +8,11 @@
 
 use libfuzzer_sys::fuzz_target;
 
-fuzz_target!(|data: &[u8]| diacraft_emf_fuzz::check(data));
+/// The booleans a see-through fill may spend in one picture here, below the format's 2,000: each recipe is played twice, and a boolean of long
+/// dashed outlines is many times slower with coverage and debug checks. The writer's own tests hold the format's cap.
+const CUTS: u32 = 150;
+
+fuzz_target!(|data: &[u8]| {
+    diacraft_emf::work::cap_cuts(CUTS);
+    diacraft_emf_fuzz::check(data);
+});

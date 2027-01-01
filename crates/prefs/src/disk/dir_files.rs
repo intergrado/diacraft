@@ -45,6 +45,10 @@ impl FileHost for DirFiles {
         let path = self.path(file);
         let too_big = || PrefsError::Refused(format!("{} is more than {limit} bytes", shown(&file.key(), 80)));
         match fs::metadata(&path) {
+            // A link whose target is not there is a file that cannot be read, not one that is missing.
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound && fs::symlink_metadata(&path).is_ok() => {
+                return Err(PrefsError::Io(format!("{} is a link to a file that is not there", shown(&file.key(), 80))));
+            }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(e) => return Err(PrefsError::io(&file.key(), &e)),
             // A folder, a device or a pipe is not a file of ours, and a pipe would block the open.
@@ -96,7 +100,8 @@ impl FileHost for DirFiles {
     }
 }
 
-/// The files of `folder` that are files of `kind`, each with its path, from at most [`MAX_SCANNED`] entries. A folder that is not there has none.
+/// The files of `folder` that are files of `kind`, each with its path, from at most [`MAX_SCANNED`] entries. A folder that is not there has none. An entry of such a name that cannot
+/// be looked at (a link to a drive that is not there) is a file, so that reading it says why; a folder or a device of such a name is not.
 fn files_of(folder: &Path, kind: FileKind) -> std::io::Result<impl Iterator<Item = (FileName, PathBuf)> + use<>> {
     let entries = match fs::read_dir(folder) {
         Ok(entries) => Some(entries),
@@ -105,6 +110,6 @@ fn files_of(folder: &Path, kind: FileKind) -> std::io::Result<impl Iterator<Item
     };
     Ok(entries.into_iter().flatten().flatten().take(MAX_SCANNED).filter_map(move |entry| {
         let name = entry.file_name().to_str().and_then(|name| FileName::new(kind, name).ok())?;
-        fs::metadata(entry.path()).is_ok_and(|m| m.is_file()).then(|| (name, entry.path()))
+        fs::metadata(entry.path()).map_or(true, |m| m.is_file()).then(|| (name, entry.path()))
     }))
 }

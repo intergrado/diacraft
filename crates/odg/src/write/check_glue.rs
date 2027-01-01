@@ -6,7 +6,7 @@ use diacraft_doc::Document;
 
 use super::markup::scan::PartKind;
 use super::save::made_file::MadeFile;
-use super::{PartOut, WriteError, WriteWork, changes, too_much_memory};
+use super::{PartOut, Saved, WriteError, WriteWork, Written, changes, too_much_memory};
 use crate::limits::Limits;
 
 /// What the file made says of the glue of one page: the `ID` each element ordinal reads as, and the page's glue by the connector's `ID` and the end (the begin first): the shape's
@@ -30,16 +30,32 @@ fn page_glue(doc: &Document, report: &crate::ReadReport, page_at: usize, limits:
     Ok((ids, glue))
 }
 
+/// The refusal of a file whose glue is not the model's.
+fn misread() -> WriteError {
+    WriteError::SelfCheck(
+        "a connector end the save glued is not read back glued as the model has it (to the shape and the point the save named): the glue point the file numbers it by is another"
+            .to_owned(),
+    )
+}
+
+/// The file `made` that a save ends with, refused when the last writing of it left a glue that is not the model's ([`check_glue`]).
+pub(super) fn settled(made: Box<Written>, work: &WriteWork) -> Saved {
+    if work.glue_misread { Err(misread()) } else { Ok(made) }
+}
+
 /// Reads the file made again and holds each end the save glued to what the model says: the connector has a connection for the end, to the shape and the part the
-/// save named, or has none when the end was taken off its shape. **This is what makes a glue the save numbered wrongly (a point of a shape the file numbers another way) a refused save and
-/// never a connector glued to another point.** A package past the most the read back reads is left unchecked, as the other checks leave it.
+/// save named, or has none when the end was taken off its shape (or the one that its own formulas say, for they are in the file too). **This is what makes a glue the save numbered wrongly (a point of a
+/// shape the file numbers another way) a refused save and never a connector glued to another point.** A package past the most the read back reads is left unchecked, as the other checks leave it.
+///
+/// **On a page whose shapes the save moved the places of, the numbers that the shapes read under may not be the last ones**: a formula or a connection of DiaCraft's data, which names a shape by its
+/// number, may name another in this file, and the save finds that out from the file and writes it again (`splice::shapes::named`). So such a file is given to it, and [`settled`] refuses the last one.
 pub(super) fn check_glue(made: &mut MadeFile<'_>, outs: &[(PartKind, PartOut)], limits: &Limits, work: &mut WriteWork) -> Result<(), WriteError> {
     use std::collections::hash_map::Entry;
     if !outs.iter().any(|(_, out)| !out.glued.is_empty()) || made.is_past_the_most() {
         return Ok(());
     }
     let failed = |words: &str| WriteError::SelfCheck(words.to_owned());
-    let (doc, report) = made.get(limits, work)?;
+    let Some((doc, report)) = made.get(limits, work)? else { return Ok(()) };
     // The rows the elements say, each in the reader's form, as the save compared them.
     let split = crate::ext::connects::take_counted(doc, work);
     let doc = split.as_ref().map_or(doc, |(doc, _)| doc);
@@ -59,12 +75,21 @@ pub(super) fn check_glue(made: &mut MadeFile<'_>, outs: &[(PartKind, PartOut)], 
                     Some((*ids.get(&ordinal).ok_or_else(|| failed("a shape the save glued a connector to is not read again"))?, part))
                 }
             };
-            if glue.get(&(*connector, g.start)).copied() != want {
-                return Err(failed(
-                    "a connector end the save glued is not read back glued as the model has it (to the shape and the point the save named): the glue point the file numbers it by is another",
-                ));
+            let read = glue.get(&(*connector, g.start)).copied();
+            let by_formula = g.by_formula.and_then(|(ordinal, part)| Some((*ids.get(&ordinal)?, part)));
+            if read == want || (want.is_none() && read == by_formula) {
+                continue;
             }
+            if work.model_path || !work.moved_pages.contains(&g.page_at) {
+                return Err(misread());
+            }
+            work.glue_misread = true;
+            return Ok(());
         }
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "../../../../unit-tests/crates/odg/src/write/check_glue/tests.rs"]
+mod tests;

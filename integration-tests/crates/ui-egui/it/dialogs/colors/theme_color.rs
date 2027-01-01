@@ -119,7 +119,7 @@ fn the_fill_menu_has_use_default_theme_colors_variant_colors_standard_colors_rec
     hit(&mut w, "ribbon.Home.LineColorGallery");
     assert!(w.state().element("palette.line.none").is_some() && w.state().element("palette.line.theme:accent1").is_some());
     key(&mut w, Key::Escape, Modifiers::NONE);
-    hit(&mut w, "ribbon.Home.FontColorGallery");
+    hit(&mut w, "ribbon.Home.FontColorGallery.menu");
     assert!(w.state().element("palette.color.none").is_none(), "a text has a colour");
     assert!(w.state().element("palette.color.theme:dark").is_some() && w.state().element("palette.color.more").is_some());
 }
@@ -263,7 +263,7 @@ fn a_theme_swatch_of_the_font_color_menu_colours_the_text_and_follows_the_theme(
     let (mut w, ids) = themed("tidepool");
     let page = page_id(&w);
     run_command(&mut w, "shape.set_text", json!({"id": ids[2], "text": "Hello", "page": page}));
-    hit(&mut w, "ribbon.Home.FontColorGallery");
+    hit(&mut w, "ribbon.Home.FontColorGallery.menu");
     hit(&mut w, "palette.color.theme:accent4");
     let want = palette_colour(&mut w, "theme:accent4");
     assert_eq!(look(&w, ids[2]).color, want);
@@ -412,7 +412,7 @@ fn the_font_color_dialog_colours_the_characters_that_were_selected_in_the_open_t
         key(&mut w, Key::ArrowRight, Modifiers::SHIFT);
     }
     assert_eq!(w.state().edited_text_selection(), Some((0, 5)));
-    hit(&mut w, "ribbon.Home.FontColorGallery");
+    hit(&mut w, "ribbon.Home.FontColorGallery.menu");
     hit(&mut w, "palette.color.more");
     // A cell of the Standard tab, found by its place in the grid.
     let mut cells = elements_named(&w, "colors.standard.#");

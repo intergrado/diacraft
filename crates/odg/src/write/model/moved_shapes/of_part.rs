@@ -10,20 +10,20 @@ use crate::read::kept::odfdoc::kind_of;
 use crate::write::markup::scan::PartKind;
 
 /// The kept automatic styles of one part.
-pub(super) struct OfPart<'d> {
+pub(in crate::write::model) struct OfPart<'d> {
     /// The container of the styles that names find, and that of those held whole beside them.
     pub(super) containers: [&'static str; 2],
     /// The styles by kind and name, the first of each family and container: the one that a name finds.
     styles: HashMap<Key<'d>, Vec<&'d KeptStyle>>,
     /// The prefixes the part binds.
-    pub(super) bound: Bound<'d>,
+    pub(in crate::write::model) bound: Bound<'d>,
 }
 
 /// A style's kind, as the attributes that name one tell it ([`kind_of`]), and its name.
-pub(super) type Key<'d> = (&'static str, &'d str);
+pub(in crate::write::model) type Key<'d> = (&'static str, &'d str);
 
 impl<'d> OfPart<'d> {
-    pub(super) fn of(odf: &'d OdfDoc, part: PartKind) -> OfPart<'d> {
+    pub(in crate::write::model) fn of(odf: &'d OdfDoc, part: PartKind) -> OfPart<'d> {
         let containers = match part {
             PartKind::Content => ["auto", "unused"],
             PartKind::Styles => ["auto-styles", "unused-styles"],
@@ -43,7 +43,7 @@ impl<'d> OfPart<'d> {
         OfPart { containers, styles, bound }
     }
 
-    pub(super) fn get<'s>(&'s self, key: Key<'s>) -> &'s [&'d KeptStyle] {
+    pub(in crate::write::model) fn get<'s>(&'s self, key: Key<'s>) -> &'s [&'d KeptStyle] {
         self.styles.get(&key).map_or(&[], Vec::as_slice)
     }
 

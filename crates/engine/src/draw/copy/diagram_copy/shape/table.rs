@@ -5,6 +5,7 @@ use diacraft_geom::kurbo::Size;
 use diacraft_mxfile::write::number;
 
 use super::super::PX;
+use super::super::lane::{NEAR, corner_keys, outlined};
 use super::super::outline::{self, RowBudget, Section, Step};
 use super::user_text;
 use crate::draw::read::Reader;
@@ -12,11 +13,37 @@ use crate::draw::read::Reader;
 /// The most `Geometry` rows read to see whether a table is written by its name, far past what the lines of one take.
 const MOST_ROWS: usize = 4_096;
 
+/// The sections of a table written by its name.
+struct Drawn<'a> {
+    /// The title or the body, where it alone is filled: a section with no line, before a box with no fill.
+    part: Option<(&'a Section, &'a [Step])>,
+    /// The box.
+    outline: (&'a Section, &'a [Step]),
+    lines: Option<(&'a Section, &'a [Step])>,
+}
+
 /// A straight line from one point to another, in drawing units.
 type Leg = ((f64, f64), (f64, f64));
 
-/// The keys of the `table` that the sections of a shape of that name draw: the box, and no other section but one with no fill that holds straight lines. `None` for any other outline,
-/// and for a table whose lines rest on what a save does not keep, which is written as what it shows.
+impl<'a> Drawn<'a> {
+    /// `sections`, whose paths are `walked`, as a table's; `None` for more or fewer than a table has.
+    fn of(sections: &'a [Section], walked: &'a [Option<Vec<Step>>]) -> Option<Drawn<'a>> {
+        let pair = |at: usize| Some((sections.get(at)?, walked.get(at)?.as_deref()?));
+        let alone =
+            pair(0).is_some_and(|(part, _)| part.no_line) && pair(1).is_some_and(|(section, steps)| section.no_fill && outlined(steps).is_some());
+        let at = usize::from(alone);
+        let part = if alone { pair(0) } else { None };
+        let lines = match sections.len().checked_sub(at)? {
+            1 => None,
+            2 => Some(pair(at + 1)?),
+            _ => return None,
+        };
+        Some(Drawn { part, outline: pair(at)?, lines })
+    }
+}
+
+/// The keys of the `table` that the sections of a shape of that name draw: the box, before it the title or the body where it alone is filled, and after it no other section but one with no
+/// fill that holds straight lines. `None` for any other outline, and for a table whose lines rest on what a save does not keep, which is written as what it shows.
 pub(super) fn keys(
     reader: &Reader<'_>,
     sheet: &SheetRef,
@@ -26,17 +53,25 @@ pub(super) fn keys(
     if cut || user_text(reader, sheet, "drawio_shape").as_deref() != Some("table") {
         return None;
     }
-    let (body, lines) = match (sections, walked) {
-        ([body], [Some(steps)]) => ((body, steps), None),
-        ([body, lines], [Some(steps), Some(drawn)]) => ((body, steps), Some((lines, drawn))),
-        _ => return None,
+    let drawn = Drawn::of(sections, walked)?;
+    let body = match drawn.part {
+        None => outline::named(drawn.outline.0, drawn.outline.1, size, rounding)?,
+        // A title or a body filled alone: the round corners are in the rows.
+        Some(_) => {
+            let found = outlined(drawn.outline.1)?;
+            let radius = found.corners.first().copied().unwrap_or(0.0);
+            let off = [found.rect.x0, found.rect.y0, found.rect.x1 - size.width, found.rect.y1 - size.height];
+            if off.iter().any(|d| d.abs() > NEAR) || found.corners.iter().any(|corner| (corner - radius).abs() > NEAR) {
+                return None;
+            }
+            corner_keys(if radius > NEAR { radius } else { rounding })
+        }
     };
-    let body = outline::named(body.0, body.1, size, rounding)?;
     body.iter().find(|(key, _)| *key == "rounded")?;
     let kept = user_text(reader, sheet, "drawio_table").unwrap_or_default();
     let held = |word: &str| kept.split(';').any(|have| have == word);
-    let lines = match lines {
-        Some((lines, drawn)) if lines.no_fill => straight(drawn)?,
+    let lines = match drawn.lines {
+        Some((lines, steps)) if lines.no_fill => straight(steps)?,
         Some(_) => return None,
         None => Vec::new(),
     };
@@ -55,6 +90,33 @@ pub(super) fn keys(
     keys.extend(["swimlaneLine", "rowLines", "columnLines"].into_iter().filter(|key| held(&format!("{key}=0"))).map(|key| (key, "0".to_owned())));
     keys.extend(body.into_iter().filter(|(key, value)| !(*key == "rounded" && value == "0")));
     Some(keys)
+}
+
+/// Whether the title and whether the body are filled, of a cell that `style` writes as a table with a title and that `sections` draw; `None` for any other cell,
+/// whose fill is its box's.
+pub(in super::super) fn filled_parts(
+    reader: &Reader<'_>,
+    sheet: &SheetRef,
+    sections: &[Section],
+    style: &[(&'static str, String)],
+) -> Option<(bool, bool)> {
+    let says = |key: &str| style.iter().find(|(have, _)| *have == key).map(|(_, value)| value.as_str());
+    if says("shape") != Some("table") || says("startSize").is_none_or(|start| start == "0") {
+        return None;
+    }
+    let size = Size::new(reader.number(sheet, "Width"), reader.number(sheet, "Height"));
+    let walked = outline::walk_all(sections, size);
+    let drawn = Drawn::of(sections, &walked)?;
+    let filled = reader.number(sheet, "FillPattern") != 0.0;
+    let Some((part, steps)) = drawn.part else {
+        let whole = outline::paints_fill(drawn.outline.0, filled);
+        return Some((whole, whole));
+    };
+    // A title stands at the top of the box or at its left, and the body past it.
+    let rect = outlined(steps)?.rect;
+    let title = rect.y0 > NEAR || rect.x1 < size.width - NEAR;
+    let part = outline::paints_fill(part, filled);
+    Some(if title { (part, false) } else { (false, part) })
 }
 
 /// Whether the shape was read from a `table` of a .drawio file.

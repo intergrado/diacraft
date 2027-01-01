@@ -1,5 +1,5 @@
-//! The eight kinds of target of the Snap & Glue dialog, one at a time: a drag with that kind alone on lands on it, and with it off
-//! stays where the pointer is. Guides have their test in `snap_dialog.rs`.
+//! The kinds of target of the Snap & Glue dialog, one at a time: a drag with that kind alone on lands on it, and with it off
+//! stays where the pointer is. The alignment box gives a drawn corner no line across the page; guides have their test in `snap_dialog.rs`.
 
 use diacraft_doc::{CellAddr, Owner, Resolver, SheetRef};
 use diacraft_engine::snap::OPTIONS;
@@ -12,10 +12,11 @@ use crate::files::saving::ctrl;
 use crate::support::{Rest, Window, button, move_to, press, run_command};
 
 const CASES: [Case; 7] = [
-    Case { option: "ruler", target: (5.0, 6.0), off: (2.0, 2.0), holds: (true, true) },
+    // The ruler's ticks are 3 points apart, so 1 point is nearer to this one than to the next.
+    Case { option: "ruler", target: (5.0, 6.0), off: (1.0, 1.0), holds: (true, true) },
     Case { option: "grid", target: (5.0, 6.0), off: (3.0, 3.0), holds: (true, true) },
-    // The right side of the first rectangle, level with nothing.
-    Case { option: "alignment_box", target: (5.0, 6.1), off: (6.0, 0.0), holds: (true, false) },
+    // The right side of the first rectangle, level with nothing: no line of the alignment box holds a drawn corner.
+    Case { option: "alignment_box", target: (5.0, 6.1), off: (6.0, 0.0), holds: (false, false) },
     // A place of its right side.
     Case { option: "snap_geometry", target: (5.0, 3.15), off: (5.0, 0.0), holds: (true, false) },
     // Its lower right corner.
@@ -119,11 +120,12 @@ fn a_box_ticked_in_the_dialog_pulls_a_shape_that_is_moved() {
         press(w, "snapglue.ok");
         w.rest();
     };
-    // The second rectangle goes so that its left side comes to 2 points right of x = 3, a line of the grid, a mark of the ruler and the left side of the first rectangle.
+    // The second rectangle goes so that its left side comes to 1 point right of x = 3, a line of the grid, a tick of the ruler and the left side of the first rectangle.
+    // The ruler's ticks are 3 points apart, so 1 point is nearer to this one than to the next.
     let moved = |w: &mut Window| -> f64 {
         key(w, Key::Num1, ctrl());
         let from = at(w, 5.5, 4.5);
-        let to = at(w, 4.5, 6.6) + vec2(2.0, 0.0);
+        let to = at(w, 4.5, 6.6) + vec2(1.0, 0.0);
         press_and_drag(w, from, to);
         button(w, to, false);
         w.rest();

@@ -5,6 +5,12 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 #![forbid(unsafe_code)]
 
+// The bounds, from the file the crate itself uses (a build script cannot use the crate it builds).
+#[expect(dead_code, reason = "src uses the rest")]
+#[path = "src/limits.rs"]
+mod limits;
+
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 // The host's values, from the file the crate itself uses (a build script cannot use the crate it builds).
@@ -27,6 +33,7 @@ fn main() {
 
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=src/host.rs");
+    println!("cargo:rerun-if-changed=src/limits.rs");
     for tree in [&help, &catalogs] {
         if tree.exists() {
             println!("cargo:rerun-if-changed={}", tree.display());
@@ -41,13 +48,12 @@ fn main() {
         line(&mut out, &format!("    ({name:?}, include_str!({:?})),", path.display().to_string()));
     }
     line(&mut out, "];");
+    let written = PathBuf::from(std::env::var_os("OUT_DIR").unwrap_or_default());
+    line(&mut out, "/// The three tables, deflated: `embedded()` inflates each once.");
     for (constant, file) in [("TIPS", host::TIPS_FILE), ("MAP", host::MAP_FILE), ("SECTIONS", host::SECTIONS_FILE)] {
-        let path = help.join(file);
-        if path.is_file() {
-            line(&mut out, &format!("const {constant}: &str = include_str!({:?});", path.display().to_string()));
-        } else {
-            line(&mut out, &format!("const {constant}: &str = \"\";"));
-        }
+        let target = written.join(format!("{file}.deflate"));
+        pack_table(&help.join(file), &target);
+        line(&mut out, &format!("const {constant}: &[u8] = include_bytes!({:?});", target.display().to_string()));
     }
     line(&mut out, "/// The catalogs: locale, topic id and text.\nconst CATALOGS: &[(&str, &str, &str)] = &[");
     if !browser {
@@ -57,11 +63,33 @@ fn main() {
     }
     line(&mut out, "];");
 
-    let target = PathBuf::from(std::env::var_os("OUT_DIR").unwrap_or_default()).join("embedded.rs");
+    let target = written.join("embedded.rs");
     if let Err(e) = std::fs::write(&target, out) {
         // A build that cannot write its own folder cannot go on: say so, and fail the build through the missing file.
         println!("cargo:warning=cannot write {}: {e}", target.display());
     }
+}
+
+/// Writes the table of `source` deflated to `target`. A tree that is not there has an empty table; a table that cannot be read, one longer than the program inflates it to
+/// and one that cannot be written stop the build.
+fn pack_table(source: &Path, target: &Path) {
+    if let Err(why) = packed_table(source).and_then(|packed| std::fs::write(target, packed).map_err(|e| format!("writing {}: {e}", target.display())))
+    {
+        println!("cargo::error={}", why.replace(['\n', '\r'], " "));
+    }
+}
+
+/// The bytes of the table of `source`, deflated.
+fn packed_table(source: &Path) -> Result<Vec<u8>, String> {
+    let text = match source.is_file() {
+        true => std::fs::read(source).map_err(|e| format!("{}: {e}", source.display()))?,
+        false => Vec::new(),
+    };
+    if text.len() > limits::MAX_TABLE_BYTES {
+        return Err(format!("{}: {} bytes, and the program inflates at most {}", source.display(), text.len(), limits::MAX_TABLE_BYTES));
+    }
+    let mut out = flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::best());
+    out.write_all(&text).and_then(|()| out.finish()).map_err(|e| format!("{}: {e}", source.display()))
 }
 
 /// Adds a line to the text of the generated file.

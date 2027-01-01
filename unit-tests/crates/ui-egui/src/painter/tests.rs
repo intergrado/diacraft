@@ -9,7 +9,7 @@ fn a_look_is_split_between_the_two_commands_and_leaves_out_what_it_has_no_value_
     let (shape, text) = held_from(&look);
     assert_eq!(shape.get("fill"), Some(&json!("#cfe2f3")));
     assert_eq!(shape.get("line"), Some(&json!("none")), "a line that paints nothing is held, so that it is painted away");
-    assert!(!shape.contains_key("weight"), "a weight of 0 is not one `shape.format` takes: {shape:?}");
+    assert_eq!(shape.get("weight"), Some(&json!(0.0)), "a weight of 0 pt is a weight, and is painted as any other");
     assert_eq!(shape.get("end_arrow"), Some(&json!(4)));
     assert_eq!(
         (shape.get("begin_arrow_size"), shape.get("end_arrow_size")),
@@ -63,7 +63,7 @@ fn a_hatch_a_transparency_a_gradient_and_a_shadow_are_held_and_a_missing_shadow_
     assert_eq!(commands[5].1.get("preset"), Some(&json!("none")), "no 3-D rotation");
 }
 
-/// The switch the source draws with is sent as a value and its seed never, and each amount as the source takes it: one it holds as its value, one it takes from a
+/// The switch the source draws with is sent as a value, with `fresh_seed` for a seed of the painted shape's own and the source's never, and each amount as the source takes it: one it holds as its value, one it takes from a
 /// style named in `from_style`, one the theme answers in the theme link. A source that draws none paints what it holds as off.
 #[test]
 fn the_sketch_a_source_draws_is_sent_as_it_takes_each_amount_and_a_source_that_draws_none_writes_what_it_holds() {
@@ -72,20 +72,23 @@ fn the_sketch_a_source_draws_is_sent_as_it_takes_each_amount_and_a_source_that_d
     // The source follows its style and holds no cell: the amounts are the style's.
     assert_eq!(
         sketched(&json!({ "sketch": six })),
-        Some(json!({"on": true, "amount": 4.0, "line": 20.0, "fill": 20.0, "weight": 0.0,
+        Some(json!({"on": true, "fresh_seed": true, "amount": 4.0, "line": 20.0, "fill": 20.0, "weight": 0.0,
             "from_style": ["amount", "line", "fill", "weight"], "only": true}))
     );
     // An amount the source holds itself is its own value.
     let held = json!({"sketch": six, "sketch_held": {"on": true, "amount": 4.0}});
     assert_eq!(
         sketched(&held),
-        Some(json!({"on": true, "amount": 4.0, "line": 20.0, "fill": 20.0, "weight": 0.0,
+        Some(json!({"on": true, "fresh_seed": true, "amount": 4.0, "line": 20.0, "fill": 20.0, "weight": 0.0,
             "from_style": ["line", "fill", "weight"], "only": true}))
     );
     // An amount the theme answers is no value: the link says so, held or not.
     let link = json!({"cells": ["SketchAmount", "SketchLineChange", "SketchFillChange"], "quick": {"QuickStyleEffectsMatrix": 1}});
     let themed = json!({"sketch": six, "sketch_held": {"amount": 4.0}, "effects_theme": {"sketch": link}});
-    assert_eq!(sketched(&themed), Some(json!({"on": true, "weight": 0.0, "from_style": ["weight"], "theme": link, "only": true})));
+    assert_eq!(
+        sketched(&themed),
+        Some(json!({"on": true, "fresh_seed": true, "weight": 0.0, "from_style": ["weight"], "theme": link, "only": true}))
+    );
     // A switch held as off is painted too, and alone. A seed the source holds is not sent, and a source that holds a seed and nothing else sends nothing.
     assert_eq!(sketched(&json!({"sketch": null, "sketch_held": {"on": false}})), Some(json!({"on": false, "only": true})));
     assert_eq!(sketched(&json!({"sketch": null, "sketch_held": {"on": false, "seed": 21386.0}})), Some(json!({"on": false, "only": true})));
@@ -171,4 +174,36 @@ fn the_five_effects_map_to_their_commands_and_an_unknown_bevel_profile_is_left_a
     // A profile the command has no word for (8 and 12): the target's bevel is left as it is.
     let unknown = json!({"bevel": {"top": null, "top_type": 8, "bottom": "none", "bottom_type": 0}});
     assert!(!effects_from(&unknown).iter().any(|(c, _)| *c == "shape.bevel"));
+}
+
+#[test]
+fn the_two_kinds_of_line_are_carried_and_a_plain_source_takes_both_away() {
+    let look = json!({"underline": false, "double_underline": false, "strike": false, "double_strike": false});
+    let (_, text) = held_from(&look);
+    for key in ["underline", "double_underline", "strike", "double_strike"] {
+        assert_eq!(text.get(key), Some(&json!(false)), "{key}: a plain source takes the line of a target away");
+    }
+    let look = json!({"underline": false, "double_underline": true, "strike": false, "double_strike": true});
+    let (_, text) = held_from(&look);
+    assert_eq!((text.get("double_underline"), text.get("double_strike")), (Some(&json!(true)), Some(&json!(true))));
+    assert_eq!((text.get("underline"), text.get("strike")), (Some(&json!(false)), Some(&json!(false))));
+}
+
+#[test]
+fn a_pattern_master_of_the_drawing_is_held_with_the_document_stencil_and_a_design_is_not() {
+    let look = json!({
+        "fill_pattern": 254, "fill_pattern_master": "Dots",
+        "pattern": 254, "line_pattern_master": "Beads",
+        "begin_arrow": 254, "begin_marker": "diamond", "begin_arrow_master": "Diamond",
+        "end_arrow": 254, "end_arrow_master": "Knob",
+    });
+    let (shape, _) = held_from(&look);
+    assert_eq!(shape.get("pattern_stencil"), Some(&json!("document")), "the masters are the drawing's");
+    for (key, value) in [("fill_pattern_master", "Dots"), ("line_pattern_master", "Beads"), ("end_arrow_master", "Knob")] {
+        assert_eq!(shape.get(key), Some(&json!(value)), "{key}");
+    }
+    assert_eq!(shape.get("begin_marker"), Some(&json!("diamond")), "a line end of DiaCraft's own is held by its design");
+    for key in ["fill_pattern", "pattern", "begin_arrow", "end_arrow", "begin_arrow_master"] {
+        assert!(!shape.contains_key(key), "{key} is not sent beside its design or master: {shape:?}");
+    }
 }

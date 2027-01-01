@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="560" viewBox="0 0 640 560">
+<defs>
+<marker id="tri" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><path d="M0 0L10 4L0 8Z"/></marker>
+<marker id="user" markerUnits="userSpaceOnUse" markerWidth="20" markerHeight="16" refX="20" refY="8" orient="auto"><path d="M0 0L20 8L0 16Z" fill="#c00"/></marker>
+<marker id="vb" viewBox="0 0 10 10" markerWidth="6" markerHeight="6" refX="10" refY="5" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#06c"/></marker>
+<marker id="rev" viewBox="0 0 10 10" markerWidth="6" markerHeight="6" refX="10" refY="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#080"/></marker>
+<marker id="ang" viewBox="0 0 10 10" markerWidth="6" markerHeight="6" refX="5" refY="5" orient="45"><rect width="10" height="10" fill="#a0a"/></marker>
+<marker id="zero" viewBox="0 0 10 10" markerWidth="6" markerHeight="6" refX="5" refY="5"><path d="M0 0L10 5L0 10Z" fill="#a60"/></marker>
+<marker id="dot" viewBox="0 0 10 10" markerWidth="4" markerHeight="4" refX="5" refY="5"><circle cx="5" cy="5" r="5" fill="#fff" stroke="#000" stroke-width="1"/></marker>
+<marker id="vis" overflow="visible" orient="auto"><path d="M0 0L-6 -3L-6 3Z"/></marker>
+<marker id="hid" markerWidth="3" markerHeight="3" orient="auto"><path d="M0 0L-6 -3L-6 3Z"/></marker>
+<marker id="open" viewBox="0 0 12 12" markerWidth="12" markerHeight="12" refX="11" refY="6" orient="auto" markerUnits="userSpaceOnUse"><path d="M1 1L11 6L1 11" fill="none" stroke="#000"/></marker>
+</defs>
+<g stroke="#000" fill="none">
+<path d="M20 30H140" stroke-width="1" marker-end="url(#tri)"/>
+<path d="M20 60H140" stroke-width="2" marker-end="url(#tri)"/>
+<path d="M20 100H140" stroke-width="4" marker-end="url(#user)"/>
+<path d="M20 140H140" stroke-width="2" marker-end="url(#vb)" marker-start="url(#vb)"/>
+<path d="M20 180H140" stroke-width="2" marker-end="url(#rev)" marker-start="url(#rev)"/>
+<path d="M20 220H140" stroke-width="2" marker-end="url(#ang)"/>
+<path d="M20 260L140 300" stroke-width="2" marker-end="url(#zero)"/>
+<path d="M20 330L60 350L100 330L140 350" stroke-width="2" style="marker:url(#dot)"/>
+<path d="M20 390H140" stroke-width="2" marker-end="url(#vis)"/>
+<path d="M20 420H140" stroke-width="2" marker-end="url(#hid)"/>
+<path d="M20 450H140" stroke-width="3" marker-end="url(#open)"/>
+<path d="M200 30H300V90" stroke-width="2" marker-end="url(#vb)" marker-mid="url(#vb)"/>
+<path d="M200 120C260 120 300 140 300 200" stroke-width="2" marker-end="url(#vb)" marker-start="url(#rev)"/>
+<path d="M200 230A50 50 0 0 1 300 230" stroke-width="2" marker-end="url(#vb)" marker-start="url(#rev)"/>
+<path d="M200 300L300 260L250 340Z" stroke-width="2" marker-end="url(#vb)" marker-start="url(#dot)"/>
+<line x1="200" y1="380" x2="300" y2="360" stroke-width="2" marker-end="url(#vb)"/>
+<polyline points="200,400 250,420 300,400" stroke-width="2" marker-mid="url(#dot)" marker-end="url(#vb)"/>
+<polygon points="200,440 300,440 250,480" stroke-width="2" marker-end="url(#vb)"/>
+<rect x="200" y="500" width="100" height="30" marker-end="url(#vb)"/>
+<path d="M360 30H480M360 60H480" stroke-width="2" marker-end="url(#vb)" marker-start="url(#dot)"/>
+<path d="M360 100H480" stroke-width="0" marker-end="url(#vb)"/>
+<path d="M360 130H480" stroke-width="2" marker-end="url(#none)"/>
+<path d="M360 160H480" stroke-width="2" marker-end="none"/>
+<path d="M360 190H480" stroke="#080" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#vb)"/>
+<g transform="translate(360 220) scale(2)"><path d="M0 0H60" stroke-width="1" marker-end="url(#vb)"/></g>
+<g transform="translate(360 260) rotate(20)"><path d="M0 0H120" stroke-width="2" marker-end="url(#vb)"/></g>
+<g style="marker-end:url(#vb)"><path d="M360 340H480" stroke-width="2"/></g>
+<path d="M360 370H480" stroke-width="2" opacity="0.4" marker-end="url(#vb)"/>
+<path d="M360 400H360" stroke-width="2" marker-end="url(#vb)"/>
+<path d="M360 430L480 430L480 430" stroke-width="2" marker-end="url(#vb)"/>
+</g></svg>

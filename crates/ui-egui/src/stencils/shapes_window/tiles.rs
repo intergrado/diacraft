@@ -3,14 +3,15 @@
 use std::collections::HashMap;
 
 use diacraft_engine::stencil::store::LoadState;
-use egui::{Rect, Sense, Stroke, Ui, pos2, vec2};
+use diacraft_i18n::{reason, tl};
+use egui::{Rect, Sense, Ui, pos2, vec2};
 use serde_json::json;
 
 use super::scrollbar;
-use super::{GUTTER, PAD, Section, TILE_GAP, TILE_SIDE, fold_results, gallery_message, name_counts, sections, single_line, tile_grid};
+use super::{GUTTER, PAD, Section, TILE_GAP, TILE_SIDE, gallery_message, name_counts, tile_grid};
 use crate::app::DiacraftApp;
 use crate::stencils::{Kind, MasterInfo, StencilInfo};
-use crate::window::theme::{self, Tokens};
+use crate::window::theme::Tokens;
 
 #[derive(Clone, Copy)]
 struct TileGrid {
@@ -24,6 +25,8 @@ struct TileGrid {
 struct QuickMark {
     end: Option<f32>,
     tiles: Vec<(usize, Rect)>,
+    /// Each tile of a stencil open for editing, by the master's id: where a drop can go.
+    all: Vec<(String, Rect)>,
 }
 
 /// The parts of the gallery for one frame.
@@ -50,12 +53,7 @@ impl DiacraftApp {
     /// The results are not narrowed by name: they matched on words of the names and of the search words.
     pub(super) fn gallery_layout<'a>(&mut self, ui: &Ui, width: f32, stencil: &'a StencilInfo) -> GalleryLayout<'a> {
         let query = if stencil.kind == Kind::Search { String::new() } else { self.ui.stencils.filter.to_lowercase() };
-        let mut parts = sections(stencil, &query);
-        if stencil.kind == Kind::Search
-            && let Some(found) = &self.ui.stencils.search
-        {
-            fold_results(&mut parts, &found.more);
-        }
+        let parts = self.gallery_sections(stencil, &query);
         let total: usize = parts.iter().map(|p| p.masters.len()).sum();
         let names = name_counts(&stencil.masters);
         let height = ui.available_height().max(0.0);
@@ -80,19 +78,23 @@ impl DiacraftApp {
         let GalleryLayout { parts, total, names, area, scroll } = gallery;
         let mut rows_top = area.top();
         let notes: Vec<String> = match (stencil.kind, self.ui.stencils.search.as_ref()) {
-            (Kind::Search, Some(found)) => found.notes.clone(),
+            (Kind::Search, Some(found)) => found.notes.iter().map(|note| reason(note).into_owned()).collect(),
             _ => Vec::new(),
         };
         let mut zones: Option<crate::state::Zones> = None;
+        let mut places = Vec::new();
         let gallery = scroll.show(ui, |ui| {
             rows_top = ui.cursor().top();
+            self.gallery_place(ui, t, area);
             ui.add_space(PAD);
             if self.session.document().is_none() {
-                gallery_message(ui, width, "Create or open a drawing to place shapes.", t);
+                gallery_message(ui, width, tl!("Create or open a drawing to place shapes."), t);
                 ui.add_space(GUTTER);
             }
             if parts.iter().all(|p| p.masters.is_empty() && p.hint.is_none()) {
-                self.empty_gallery(ui, t, width, stencil, &notes);
+                if stencil.kind != Kind::Search || !self.rest_of_search(ui, t, width) {
+                    self.empty_gallery(ui, t, width, stencil, &notes);
+                }
                 return;
             }
             let inset = PAD.min(width.max(0.0) * 0.5);
@@ -107,7 +109,7 @@ impl DiacraftApp {
             let top = ui.cursor().top();
             let mut quick = QuickMark::default();
             for part in &parts {
-                self.gallery_part_header(ui, t, width, inset, part, &mut quick);
+                self.gallery_part_header(ui, t, width, inset, part, &mut quick.end);
                 if part.masters.is_empty() {
                     continue;
                 }
@@ -115,6 +117,9 @@ impl DiacraftApp {
                 if let Some(stencil) = part.more {
                     self.more_results_row(ui, t, width, inset, stencil);
                 }
+            }
+            if stencil.kind == Kind::Search {
+                self.rest_of_search(ui, t, width);
             }
             for note in &notes {
                 gallery_message(ui, width, note, t);
@@ -130,8 +135,10 @@ impl DiacraftApp {
                     tiles: quick.tiles,
                 });
             }
+            places = quick.all;
         });
         self.ui.stencils.zones = zones;
+        self.master_rename_box(ui, t, area);
         self.ui.touch.gallery_offset = (area.top() - rows_top).max(0.0);
         self.note("shapes.gallery", gallery.inner_rect, true);
         let shown = scrollbar::Shown { area, content: gallery.content_size.y, offset: area.top() - rows_top, step: TILE_SIDE + TILE_GAP };
@@ -142,39 +149,15 @@ impl DiacraftApp {
                 ui.ctx().request_repaint();
             }
         }
+        self.keep_for_drops(ui, t, stencil, (area.intersect(ui.clip_rect()), places), (shown.offset, shown.content - area.height()));
     }
 
-    fn gallery_part_header(&mut self, ui: &mut Ui, t: &Tokens, width: f32, inset: f32, part: &Section<'_>, quick: &mut QuickMark) {
-        if part.divider {
-            // The divider between the Quick Shapes and the rest: a thin line, with room above and below.
-            let (area, _) = ui.allocate_exact_size(vec2(width, 13.0), Sense::hover());
-            ui.painter().hline(area.left() + inset..=area.right() - inset, area.center().y, Stroke::new(1.0, t.separator));
-            self.note("shapes.quickDivider", area, true);
-            quick.end = Some(area.center().y);
-        }
-        if let Some(heading) = part.heading {
-            let (area, _) = ui.allocate_exact_size(vec2(width, 22.0), Sense::hover());
-            single_line(
-                ui,
-                Rect::from_min_max(area.min + vec2(inset, 3.0), pos2(area.right() - inset, area.bottom() - 1.0)),
-                heading,
-                theme::font_strong(11.5),
-                t.text_dim,
-            );
-            self.note(format!("shapes.group.{heading}"), area, true);
-        }
-        if let Some(hint) = part.hint {
-            let (area, _) = ui.allocate_exact_size(vec2(width, 22.0), Sense::hover());
-            single_line(
-                ui,
-                Rect::from_min_max(area.min + vec2(inset, 3.0), pos2(area.right() - inset, area.bottom() - 1.0)),
-                hint,
-                theme::font(12.0),
-                t.text_dim,
-            );
-            self.note("shapes.quickHint", area, true);
-            self.illustration(ui, crate::Asset::EmptyQuickShapes, 64.0, t);
-        }
+    /// What the drags of this frame and the next need of the gallery drawn: the gallery itself, the bar over it, and the tile drag that goes on with no tile.
+    fn keep_for_drops(&mut self, ui: &Ui, t: &Tokens, stencil: &StencilInfo, (area, tiles): (Rect, Vec<(String, Rect)>), scroll: (f32, f32)) {
+        self.note_gallery(ui.ctx(), stencil, area, tiles, scroll);
+        // The drag that goes on with no tile says where it is before the bar is painted.
+        self.follow_tile_drag(ui.ctx());
+        self.paint_drop_bar(ui, t);
     }
 
     #[expect(clippy::too_many_arguments, reason = "the run of tiles, the stencil it is in and what the frame keeps of the Quick Shapes")]
@@ -213,6 +196,9 @@ impl DiacraftApp {
                 quick.tiles.push((place, r));
                 walked = place.saturating_add(1);
             }
+            if stencil.editable {
+                quick.all.push((master.id.clone(), r));
+            }
             let unique_name = names.get(master.name.as_str()) == Some(&1);
             self.master_tile(ui, t, r, master, unique_name, part.quick, &stencil.id);
         }
@@ -225,10 +211,13 @@ impl DiacraftApp {
     /// it becomes a Quick Shape of its stencil, at the tile it was let go on (the end when on none), and let go below it, it is one no more. → whether the window took it (the pointer
     /// was in either part), so that it is not dropped on the page.
     pub(crate) fn drop_in_gallery(&mut self, ctx: &egui::Context, master: &MasterInfo) -> bool {
-        let Some(pointer) = ctx.input(|i| i.pointer.latest_pos()) else { return false };
-        // A window that floats is over the drawing: a master let go on it, outside the gallery, goes nowhere.
-        let on_floating = self.ui.panes.floats.covers(pointer);
-        let Some(zones) = self.ui.stencils.zones.clone() else { return on_floating };
+        let hand = self.hand_from_outside();
+        let Some(pointer) = hand.map(|hand| hand.own).or_else(|| ctx.input(|i| i.pointer.latest_pos())) else { return false };
+        // A window that floats is over the drawing, and so is a folded one that stands open: a master let go on it, outside the gallery, goes nowhere. So does one let go on a window outside the
+        // program's.
+        let on_floating = hand.is_some_and(|hand| hand.over_own) || self.pointer_at(ctx).is_some_and(|at| self.ui.panes.covers(at));
+        // The gallery is where the pointer pressed, inside the program's window or outside it.
+        let Some(zones) = self.ui.stencils.zones.clone().filter(|_| hand.is_none_or(|hand| hand.over_own)) else { return on_floating };
         let result = if zones.quick.contains(pointer) {
             // The place of the tile it was let go on in the whole group: the tiles drawn may be fewer than the group holds.
             let at = zones.tiles.iter().find(|(_, r)| r.contains(pointer)).map(|(place, _)| *place);
@@ -243,7 +232,7 @@ impl DiacraftApp {
             return on_floating;
         };
         if let Err(e) = result {
-            self.set_notice(&e.to_string());
+            self.say_failure(&e);
         }
         true
     }

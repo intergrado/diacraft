@@ -6,8 +6,9 @@
 //!
 //! The rules are `docs/commands/page.md`, "Snapping" and "Guides": the targets,
 //! strength and order, `InhibitSnap`,
-//! cost, glue to guides ([`hold`]) and extension lines ([`extend`]). Not done: a background page's shapes, a group's
-//! members (a group is one box) and layers' own snap settings (`docs/gaps.md` F16).
+//! cost, glue to guides ([`hold`]) and extension lines ([`extend`]). A background page's guides pull a shape on the page
+//! in front and hold nothing there. Not done: a background page's shapes, a group's members (a group is one box) and layers' own snap settings
+//! (`docs/gaps.md` F16).
 
 pub mod angles;
 pub mod dropped;
@@ -26,6 +27,7 @@ pub(crate) mod geometry;
 mod glue;
 mod grid;
 mod hit;
+mod line_paths;
 mod members;
 mod offers;
 mod page;
@@ -34,7 +36,7 @@ mod target;
 
 pub use anchor::Anchor;
 pub use angles::{Angles, MAX_ANGLES, NotAngles};
-pub use dropped::{DropMaster, DropPreview, drop_copy, drop_preview, size_on_paper};
+pub use dropped::{DropMaster, DropPreview, drop_copy, drop_preview, drop_preview_unseated, size_on_paper};
 pub use extend::Extension;
 pub use extend::hover::{Hovered, Looked, MAX_HOVERED, Over, hover};
 pub use geometry::{
@@ -42,7 +44,10 @@ pub use geometry::{
     PAGE_BUILD_POINTS, PAGE_BUILD_WORK,
 };
 pub use glue::Glue;
-pub use grid::{Axis, GridCells, GridLook, Ladder, Marks, ladder_at_least};
+pub use grid::{
+    Axis, GridCells, GridLook, Ladder, Marks, RulerSteps, counts_in_halves, nearest_grid_line, nearest_ruler_line, next_number_step, next_ruler_step,
+    ruler_number_room, ruler_steps,
+};
 pub use hit::Hit;
 pub use hold::Hold;
 pub use index::{P, Rect, ShapeIndex};
@@ -53,6 +58,7 @@ pub use subject::{BoxAt, MAX_OWN_SHAPES, MAX_SNAPPED_SHAPES, SubjectBounds, boun
 pub use subject::{resized_by, snap_resize, snap_resize_ext, snap_resize_set, snaps_in_its_own_axes};
 pub use target::Target;
 
+pub use crate::draw::floorplan::{Seat, Seats};
 use diacraft_doc::Document;
 pub(crate) use geometry::{Budget, Purpose, outline_for};
 pub(crate) use subject::{bounds_each, own_points_each};
@@ -61,8 +67,9 @@ pub(crate) use subject::{bounds_each, own_points_each};
 pub const MAX_CANDIDATES: usize = 64;
 
 /// The most library queries one call of [`snap`] makes: a box or a point is asked, then, when it snapped on one axis only, the other axis alone, and, when the
-/// moving shapes have places of their own, the outlines apart; a resize that moves both sides of an axis is asked side by side. The engine's budgets (points,
-/// pieces, pairs, outlines, connection rows) are the call's, not each query's.
+/// moving shapes have places of their own, the outlines apart; a box with a guide in reach is asked by the lines first, then by the handles or the other axis;
+/// a resize that moves both sides of an axis is asked side by side. The engine's budgets (points, pieces, pairs, outlines, connection rows) are the call's, not
+/// each query's.
 pub const MAX_LIBRARY_QUERIES: usize = 3;
 
 /// The most times a call reads the index for the shapes near a window: the library's own bound for one query (`craft_snap::MAX_GATHERS`: five windows to find
@@ -136,13 +143,13 @@ pub struct Query<'a> {
     /// The screen points to a paper inch: the zoom (it sets a variable grid's pitch, and how far a target pulls in inches). [`DEFAULT_ZOOM`] if it is
     /// not a positive number.
     pub zoom: f64,
-    /// For a box: places of the shapes that move (their connection points, at most [`MAX_OWN_POINTS`] are used) that may be pulled to the connection points,
-    /// vertices, outlines and intersections of other shapes, as the corners and middles of the box are. Empty for a point.
+    /// For a box: places of the shapes that move (their connection points, at most [`MAX_OWN_POINTS`] are used) that may be pulled to the guides and to the
+    /// handles of other shapes, as the corners and middles of the box are. Empty for a point.
     pub own_points: &'a [P],
 }
 
 /// A shape's own box on the page, turned about its middle: what its own sides, corners and proportions are made of. A call that is told the
-/// subject's frame ([`Extras::frame`]) aligns its own sides with the like sides of shapes turned the same way, and with slanted guides parallel to them.
+/// subject's frame ([`Extras::frame`]) aligns its own sides with the like sides of shapes turned the same way.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct OwnFrame {
     /// The middle of the box, in paper inches.
@@ -159,7 +166,7 @@ pub struct OwnFrame {
 pub enum SnapMark {
     /// A line the landed box lies on: upright at x = `at` (`Axis::X`) or level at y = `at` (`Axis::Y`), drawn from `from` to `to`. `targets` are the kinds of
     /// target on it and `count` how many shapes (or guides) it stands for; `shape` the first. The segment runs from the box to the nearest shape on each side of
-    /// it (the adoption's `line_span`), however many more lie beyond. **`normal`**: a line along one of a turned shape's own sides or a slanted guide is drawn
+    /// it (the adoption's `line_span`), however many more lie beyond. **`normal`**: a line along one of a turned shape's own sides is drawn
     /// from `from` to `to` all the same, and `normal` is the angle of its normal in radians within `[0, π)` (`at` is then its offset along that normal, and `axis` the page
     /// axis the normal is nearer to); `None` for a line along an axis.
     Line { axis: Axis, normal: Option<f64>, at: f64, from: P, to: P, targets: Vec<Target>, shape: Option<u32>, count: u32, hit: bool },
@@ -186,7 +193,8 @@ pub struct Snapped {
     /// What to add to the subject, in paper inches.
     pub dx: f64,
     pub dy: f64,
-    /// What it snapped to: one hit for each axis that moved, or one for a place.
+    /// What it snapped to: one hit for each axis that moved, or one for a place. A handle that gives a box its place on one axis, beside a guide on the other, is
+    /// a hit on that axis.
     pub hits: Vec<Hit>,
     /// What a connector's end landed on, for [`Use::Connect`].
     pub glue: Option<Glue>,
@@ -225,7 +233,8 @@ pub struct Snapped {
     pub flattened: usize,
     /// The containers the query looked at to find the one the subject would join (the dynamic grid inside a container), at most [`crate::draw::container::MAX_ROOMS`].
     pub rooms_looked: usize,
-    /// The pairs of a line guide and a connection point of the moving shapes the query weighed, at most [`MAX_GUIDES`] times [`MAX_OWN_POINTS`].
+    /// The pairs of a guide and a place of the box or a connection point of the moving shapes the query weighed, at most [`MAX_GUIDES`] times the nine
+    /// places and [`MAX_OWN_POINTS`].
     pub guide_pairs: usize,
     /// The queries the call made of the library: those of the page's targets and the one of a container's room, at most [`MAX_LIBRARY_QUERIES`].
     pub queries: usize,
@@ -250,11 +259,11 @@ pub struct Extras {
     /// The width over the height a resize keeps: filled by [`snap_resize_ext`] from the shape's box when `keep` is asked; a call of [`snap_ext`] that has `keep`
     /// but no ratio keeps nothing.
     pub ratio: Option<f64>,
-    /// An arrow key (`nudge: {tick}`): the box goes to the next place it can snap to along the axis, however far, and with none by `tick`.
+    /// An arrow key (`nudge: {tick}`): the box goes along the axis to where a side comes to a tick or a grid line, or to a guide, else by `tick`.
     pub nudge: Option<Nudge>,
     /// The subject's own frame, when it is one shape turned by other than whole quarter turns ([`subject::frame_of_shapes`] makes it for a move and
     /// a resize makes its own). With a box (a move, a nudge) the query's rect is the box the shape aligns by on the page (round its paths) and the frame is where its own box
-    /// is: the shape's own sides line up with the like sides of other shapes turned the same way and with slanted guides parallel to them, beside the rect's page lines. With
+    /// is: the shape's own sides line up with the like sides of other shapes turned the same way, beside the rect's page lines. With
     /// `Subject::Edges` the frame is the box the resize drags to and the flags of `Edges` are its own sides, `left` and `right` the low and high side along its x axis, `bottom`
     /// and `top` along its y axis (a handle is mapped to its side through the shape's corners by [`snap_resize_ext`]); the answer's box is [`Snapped::frame`].
     pub frame: Option<OwnFrame>,
@@ -263,6 +272,18 @@ pub struct Extras {
     pub scaling: Option<f64>,
     /// The shapes the pointer came near ([`hover`]), whose extension lines a place is pulled along while the options for them are on. None for a box.
     pub hovered: Hovered,
+    /// Whether the window that asks shows its guides (a command's `snap.guides_shown`): a hidden guide holds nothing anew. `None` goes by the drawing ([`SnapSettings::guides_shown`]).
+    pub guides_shown: Option<bool>,
+    /// Whether a shape is dropping from a stencil, as `shape.drop` and the window's drop ghost ask: on a page that holds no other shape or guide, a dropped shape takes the
+    /// page's middle on each axis in reach, with no line and no mark of that axis. A drag or a move leaves it false.
+    pub drop: bool,
+    /// Whether the place is the end of a line, drawn or dragged, which the path of another line or a connector pulls by the boxes under Snap to as the outline of a shape does.
+    /// A place of another drawing tool and a box are not pulled to a line, and the end of a connector goes onto the path by Shape geometry under Glue to alone. The corners
+    /// and the ends of the path pull every end: this one, that of a stroke (`stroke_end`) and that of a connector, each other query with [`Use::Connect`].
+    pub line_end: bool,
+    /// Whether the place, asked with [`Use::Connect`], is the end of an arc or a stroke that is being drawn: a corner or an end of a path in reach takes it before the glue to the path does, as it
+    /// takes the end of a line, and the path pulls it only where it glues it.
+    pub stroke_end: bool,
 }
 
 /// One press of an arrow key.
@@ -326,14 +347,76 @@ pub fn rotation_step(points_from_pin: f64) -> f64 {
 
 /// Snaps a turn by the rotation handle (spec): the angle comes to another shape's angle when within the pull of 6 screen points at the
 /// pointer (the angle whose tangent is 6 over the distance in points), which beats the step; else to the step of [`rotation_step`]. The match is on a full turn,
-/// and needs the Snap switch; the step does not.
+/// and needs the Snap switch; the step does not. For one member of a turned or flipped group `turn.angle`, and the angle it comes to, are its own `Angle`, in its group's frame, and they are matched
+/// with the other shapes as they stand on the page.
 pub fn snap_turn(doc: &Document, page: &SnapPage, settings: &SnapSettings, moving: &[u32], turn: Turn) -> Snapped {
-    adapter::snap_turn(doc, page, settings, moving, turn)
+    let groups = match moving {
+        [id] => crate::draw::groups_turn_of(doc, page.page, *id).filter(|groups| !groups.is_none()),
+        _ => None,
+    };
+    let Some(groups) = groups else { return adapter::snap_turn(doc, page, settings, moving, turn) };
+    let mut snapped = adapter::snap_turn(doc, page, settings, moving, Turn { angle: groups.on_page(turn.angle), ..turn });
+    snapped.turned = snapped.turned.map(|angle| crate::draw::tidy_angle(groups.in_parent(angle)));
+    snapped
 }
 
 /// [`snap`] with the `Extras` of a command.
 pub fn snap_ext(doc: &Document, page: &SnapPage, settings: &SnapSettings, query: &Query<'_>, extras: Extras) -> Snapped {
-    adapter::snap_ext(doc, page, settings, query, extras)
+    let settings = &settings.in_a_window(extras.guides_shown);
+    let mut out = adapter::snap_ext(doc, page, settings, query, extras);
+    if extras.drop {
+        drop_to_page_middle(doc, page, settings, query, &mut out);
+    }
+    if extras.lock.is_none() {
+        line_paths::pull(doc, page, settings, query, &extras, &mut out);
+    }
+    // An end that came to no place and to no level or upright guide goes to a guide at another angle in reach.
+    if let (Subject::Point(p), Use::Connect) = (query.subject, query.using) {
+        hold::pull_to_slanted(page, settings, query.zoom, p, &mut out);
+    }
+    out
+}
+
+/// A shape dropped from a stencil near the middle of a page that holds no other shape or guide takes the page's middle on each axis whose box middle is within the Extensions
+/// strength of the page's middle at the query's zoom, with no hit, hold or mark of that axis; the other axis keeps what the snap gave it. Nothing is taken unless the query
+/// is a drop with `Use::Place` and `Subject::Box`, Snap and the dynamic grid are on, the page is not a group's own window or inhibited, and the page's own list holds no shape
+/// but those in `moving`: a deleted shape is no shape, a guide is something on the page, and a background page's shapes are not in this page's list.
+fn drop_to_page_middle(doc: &Document, page: &SnapPage, settings: &SnapSettings, query: &Query<'_>, out: &mut Snapped) {
+    if !settings.snap || !settings.dynamic_grid || page.inhibit || page.within.is_some() || query.using != Use::Place {
+        return;
+    }
+    let Subject::Box(r) = query.subject else { return };
+    let Some(on_page) = doc.page(page.page) else { return };
+    if on_page.shapes.iter().any(|shape| !shape.del && !query.moving.contains(&shape.id)) {
+        return;
+    }
+    let (width, height) = page.size;
+    if !(width.is_finite() && height.is_finite() && width > 0.0 && height > 0.0) {
+        return;
+    }
+    let zoom = if takes_zoom(query.zoom) { query.zoom } else { DEFAULT_ZOOM };
+    let reach = f64::from(settings.strength.extensions) / zoom;
+    if !reach.is_finite() || reach < 0.0 {
+        return;
+    }
+    let (middle_x, middle_y) = (width / 2.0, height / 2.0);
+    let (box_x, box_y) = ((r.x0 + r.x1) / 2.0, (r.y0 + r.y1) / 2.0);
+    for (axis, middle, box_middle) in [(Axis::X, middle_x, box_x), (Axis::Y, middle_y, box_y)] {
+        if !(middle.is_finite() && box_middle.is_finite()) {
+            continue;
+        }
+        let delta = middle - box_middle;
+        if delta.abs() > reach {
+            continue;
+        }
+        match axis {
+            Axis::X => out.dx = delta,
+            Axis::Y => out.dy = delta,
+        }
+        out.hits.retain(|hit| hit.axis != Some(axis));
+        out.holds.retain(|hold| hold.axis != axis);
+        out.marks.retain(|mark| adapter::mark_axis(mark) != Some(axis));
+    }
 }
 
 /// Snaps the subject of `query` on `page` of `doc`, by `settings` (the options, and the [`Strength`] of each kind of target): the page's targets as `craft-snap` holds them

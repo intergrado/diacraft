@@ -6,11 +6,14 @@
 //! fallback rule. The readings a render may disagree with (the sign of an arc's bow, the turn and ratio of an elliptical arc, the
 //! row numbering of references) are in [`rules`], one named place each, with the spec's ids.
 //!
+//! [`corners`] rounds the corners of such a path (`Rounding`).
+//!
 //! Every coordinate is in the shape's own frame, x right and y up, in inches; the frame's transform to the page is not
 //! applied here.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 #![forbid(unsafe_code)]
 
+pub mod corners;
 pub mod cubic;
 pub mod rules;
 
@@ -20,6 +23,7 @@ mod error;
 mod fill;
 mod finite;
 mod infinite;
+mod line_end;
 mod nurbs;
 mod row;
 mod seg;
@@ -33,6 +37,7 @@ pub use error::{GeomError, Warning, WarningKind};
 pub use fill::{Paint, SectionFlags, combined_fill, even_odd_contains, is_closed};
 pub use finite::finite_or_zero;
 pub use infinite::InfiniteLine;
+pub use line_end::{LineEndCurve, LineEndOutline, LineEndSide, line_end_outline};
 pub use nurbs::{CurveProblem, NurbsCurve};
 pub use row::{GeomRow, MAX_CONSTRUCTOR_POINTS, MAX_CONSTRUCTOR_TEXT, Nurbs, NurbsPoint, Polyline};
 pub use rules::RunJoin;

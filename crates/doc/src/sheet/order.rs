@@ -15,7 +15,7 @@ use std::ops::{Deref, DerefMut};
 use std::sync::{Arc, OnceLock};
 
 use crate::catalogue::write_order::{DIRECT_ORDER, FIRST_TEN, row_order};
-use crate::sheet::cell::Cell;
+use crate::sheet::cell::{Cell, FormulaSlot};
 use crate::sheet::cells_of;
 use crate::sheet::name::CellName;
 
@@ -51,6 +51,13 @@ impl Cells {
         Cells::default()
     }
 
+    /// Whether these cells hold the end cell `name` (`BeginX`, `EndY`, ...). One that was taken away, which says `No Formula` and holds no value, is not held: the shape
+    /// is two-dimensional, whatever its master holds.
+    #[must_use]
+    pub fn has_end(&self, name: &str) -> bool {
+        self.map.get(name).is_some_and(|cell| cell.value.is_some() || cell.formula != FormulaSlot::NoFormula)
+    }
+
     /// Puts `cell` under `name`, in place of the cell of that name when there is one. The order the cells were read in stays as it is.
     pub fn put(&mut self, name: &str, cell: Cell) {
         self.map.insert(CellName::new(name), cell);
@@ -64,13 +71,23 @@ impl Cells {
 
     /// The list behind [`Cells::read_order`], as the allocation it is shared by: what a reader that shares equal lists looks up, and a count of memory counts once (`Arc::as_ptr`).
     #[must_use]
-    pub(crate) fn read_order_list(&self) -> Option<&Arc<Vec<CellName>>> {
+    pub fn read_order_list(&self) -> Option<&Arc<Vec<CellName>>> {
         self.read.as_ref()
     }
 
     /// Sets the order the cells were read in: a reader's, once the cells are in, or a list of the same place taken from the one it is made from.
     pub fn set_read_order(&mut self, order: Option<Arc<Vec<CellName>>>) {
         self.read = order;
+    }
+
+    /// Forgets the read order when the cells would be written in the order of a place DiaCraft made.
+    /// Cells put in afterwards then take their places in that order.
+    pub fn forget_read_order_if_as_new(&mut self, place: CellPlace<'_>) {
+        if self.read.is_some()
+            && self.written(place).into_iter().map(|(name, _)| name).eq(self.ordered(None, place).into_iter().map(|(name, _)| name))
+        {
+            self.read = None;
+        }
     }
 
     /// Whether two lists would be written in the same order, as far as the order they were read in says: the same list of names, or both none. **What a sharing of equal sheets,

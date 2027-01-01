@@ -2,16 +2,20 @@
 //!
 //! The first byte picks where the rest goes in an otherwise honest package ([`package`]): the document file (0, and 2 for one more child of its
 //! root), an attribute of DiaCraft's extension on a rectangle's own automatic style (1, and 3 for a fingerprint beside one valid item of each kind
-//! tier 3 judges), the carrier of VSDX data on a shape (4), the document file's `parts` item (5) or the `ID`s of its style entries (6); any other
-//! first byte reads the bytes as they are. A read gives a document or an error of a known class, and what it gives holds the model's caps; **an
+//! tier 3 judges), the carrier of VSDX data on a shape (4), the document file's `parts` item (5), the `ID`s of its style entries (6) or an item that
+//! says a shape's geometry, or the formulas of its frame, are a master's (7); any other first byte reads the bytes as they are. A read gives a document or an error of a known class, and what it gives holds the model's caps; **an
 //! unedited save of what was read is the file, byte for byte, where a copy keeps the archive whole, and the copy of it where it does not**; the
 //! baseline read the save makes reads the same model, whatever the extension held; and a model with one shape moved saves, or is refused in words,
 //! and reads again. Anything else is a crash the fuzzer reports.
 #![no_main]
 
 use diacraft_container::zip::{Archive, ArchiveWriter, Entry, Method};
+use diacraft_odg::test_support::stamps;
 use diacraft_odg::{Form, Limits, OriginalPackage, WriteOptions, copy_account, copy_unchanged, read_partial, write_with};
 use libfuzzer_sys::fuzz_target;
+
+/// The outline of the package's shapes.
+const OUTLINE: &str = "M 0 0 L 21600 0 21600 21600 0 21600 Z N";
 
 const MEDIA: &str = "application/vnd.oasis.opendocument.graphics";
 const NS: &str = concat!(
@@ -113,6 +117,39 @@ fn escape(value: &str) -> String {
 
 /// A root with masters that hold what the fuzzer puts, and an element of its own.
 const FILE_HEAD: &str = "<diacraft:document xmlns:diacraft=\"urn:app.diacraft:extension\" version=\"2\">";
+
+/// The document file with a master 2 whose one shape has formulas for its frame and two `Geometry` sections: cells with a formula, constants and `No Formula`.
+const FILE_OF_MASTER: &str = concat!(
+    "<diacraft:document xmlns:diacraft=\"urn:app.diacraft:extension\" version=\"2\"><diacraft:master id=\"2\"><diacraft:shape id=\"5\" type=\"Shape\"><diacraft:sheet>",
+    "<diacraft:Cell N=\"PinX\" V=\"1\" F=\"ThePage!PageWidth*0.5\"/><diacraft:Cell N=\"LocPinX\" V=\"0\" F=\"Width*0\"/><diacraft:Cell N=\"LocPinY\" V=\"0.4\" F=\"Height*0.5\"/>",
+    "<diacraft:Cell N=\"Width\" V=\"1.5\" F=\"GUARD(1.5)\"/><diacraft:Cell N=\"Angle\" V=\"0\" F=\"Sheet.5!FlipX*0.5\"/><diacraft:Cell N=\"FlipX\" V=\"0\" F=\"0\"/>",
+    "<diacraft:Section N=\"Geometry\" IX=\"0\"><diacraft:Cell N=\"NoShow\" V=\"0\"/><diacraft:Row T=\"MoveTo\" IX=\"1\"><diacraft:Cell N=\"X\" V=\"0.1\" F=\"Width*0.1\"/>",
+    "<diacraft:Cell N=\"Y\" V=\"0\"/></diacraft:Row><diacraft:Row T=\"LineTo\" IX=\"2\"><diacraft:Cell N=\"X\" V=\"0.9\" F=\"Width*0.9\"/><diacraft:Cell N=\"Y\" V=\"0\" F=\"No Formula\"/>",
+    "</diacraft:Row></diacraft:Section><diacraft:Section N=\"Geometry\" IX=\"1\"><diacraft:Row T=\"Ellipse\" IX=\"1\"><diacraft:Cell N=\"X\" V=\"0.5\" F=\"Width*0.5\"/></diacraft:Row>",
+    "</diacraft:Section></diacraft:sheet></diacraft:shape></diacraft:master></diacraft:document>"
+);
+
+/// The attributes of an instance of [`FILE_OF_MASTER`]'s master with an item of the fuzzer's making. The first byte says what of the item is honest: its
+/// head with the stamp of the master (bit 0) and the fingerprint of the outline (bit 1). The item says the shape's geometry, or the cells of its frame (bit 2).
+fn as_master_attrs(rest: &[u8]) -> String {
+    let (flags, value) = rest.split_first().map_or((3, rest), |(first, value)| (*first, value));
+    let value = String::from_utf8_lossy(value);
+    let stamp = read_partial(&package("", Some(FILE_OF_MASTER.as_bytes())).unwrap_or_default(), &Limits::default()).0.ok().and_then(|doc| {
+        doc.masters.get(0).and_then(|master| master.shapes.get(0)).map(|shape| (stamps::master_geometry(shape), stamps::master_frame(shape)))
+    });
+    let (stamp, of_the_frame) = stamp.unwrap_or_default();
+    if flags & 4 != 0 {
+        let item = if flags & 1 != 0 { format!("1 m.{of_the_frame} {value}") } else { value.into_owned() };
+        let fp = if flags & 2 != 0 { stamps::untyped_outline(OUTLINE, "0 0 21600 21600") } else { "0123456789abcdef".to_owned() };
+        return format!(
+            "diacraft:version=\"1\" diacraft:id=\"7\" diacraft:master=\"2\" diacraft:frame-as-master=\"{}\" diacraft:fp-master=\"{fp}\"",
+            escape(&item)
+        );
+    }
+    let item = if flags & 1 != 0 { format!("1 m.{stamp} z=1.5748031496062993,0.7874015748031497 {value}") } else { value.into_owned() };
+    let fp = if flags & 2 != 0 { stamps::untyped_outline(OUTLINE, "0 0 21600 21600") } else { "0123456789abcdef".to_owned() };
+    format!("diacraft:version=\"1\" diacraft:id=\"7\" diacraft:master=\"2\" diacraft:as-master=\"{}\" diacraft:fp-as-master=\"{fp}\"", escape(&item))
+}
 
 /// What an unedited save of `bytes` is, by the account of its copy: **the file byte for byte when the account is exact**, and
 /// otherwise the copy of it, which is the same entries under headers and a directory the rows give, is not the file, is itself exact, and holds every entry
@@ -284,6 +321,10 @@ fuzz_target!(|data: &[u8]| {
                 None => return,
             }
         }
+        Some((7, rest)) => match package(&as_master_attrs(rest), Some(FILE_OF_MASTER.as_bytes())) {
+            Some(b) => b,
+            None => return,
+        },
         // The rest is one more child of the document file's root, among masters the fuzzer cannot break.
         Some((2, rest)) => {
             let file = format!("{FILE_HEAD}{}</diacraft:document>", String::from_utf8_lossy(rest));

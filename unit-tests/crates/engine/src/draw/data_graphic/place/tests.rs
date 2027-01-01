@@ -9,7 +9,7 @@ fn formula_of(w: &Written) -> Option<&str> {
 fn the_pins_of_an_own_place_refer_only_to_the_cells_its_place_needs_and_are_read_back_from_them() {
     let (gap, wide, own) = (Gap { length: 0.0625, per_inch: 1.0 }, (2.0, 0.5), (1.0, 0.25));
     for (h, v) in Horizontal::ALL.into_iter().zip(Vertical::ALL) {
-        let (across, up) = (own_across("Sheet.4!Width", wide, h, 0.0, &gap), own_up("Sheet.4!Height", own, v, 0.0, &gap));
+        let (across, up) = (own_across("Sheet.4!Width", wide, h, &gap), own_up("Sheet.4!Height", own, v, 0.0, &gap));
         assert_eq!(refers_of(&across.0, 4, Axis::Across), across_refers(h), "{h:?}: {}", across.0);
         assert_eq!(refers_of(&up.0, 4, Axis::Up), up_refers(v), "{v:?}: {}", up.0);
         assert_eq!(read_across(formula_of(&across), across.1, 4, 2.0, 0.001), Some(h), "{h:?}: {}", across.0);
@@ -17,10 +17,10 @@ fn the_pins_of_an_own_place_refer_only_to_the_cells_its_place_needs_and_are_read
         assert!(ours_across(formula_of(&across), across.1, 4, h, 0.0) && ours_up(formula_of(&up), up.1, 4, v, 0.0), "{h:?} {v:?}");
     }
     // The values: the room stands between the shape and an item outside it, and Left Edge and Bottom Edge are numbers.
-    assert_eq!(own_across("S", wide, Horizontal::FarLeft, 0.0, &gap).1, -0.25 - 0.0625);
-    assert_eq!(own_across("S", wide, Horizontal::FarRight, 0.0, &gap).1, 2.0 + 0.25 + 0.0625);
+    assert_eq!(own_across("S", wide, Horizontal::FarLeft, &gap).1, -0.25 - 0.0625);
+    assert_eq!(own_across("S", wide, Horizontal::FarRight, &gap).1, 2.0 + 0.25 + 0.0625);
     assert_eq!(own_up("S", own, Vertical::Above, 0.0, &gap).1, 1.0 + 0.125 + 0.0625);
-    assert_eq!(own_across("S", wide, Horizontal::LeftEdge, 0.25, &gap), (String::new(), 0.25));
+    assert_eq!(own_across("S", wide, Horizontal::LeftEdge, &gap), (String::new(), 0.0));
     assert_eq!(own_up("S", own, Vertical::BottomEdge, 0.0, &gap), (String::new(), 0.0));
     // A place of a number that is not 0 is none of the edges.
     assert_eq!(read_across(None, 0.5, 4, 2.0, 0.001), None);

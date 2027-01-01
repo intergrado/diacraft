@@ -4,15 +4,18 @@
 //! **Selection stays in the window**: these are queries that answer with the `ID`s a selection would hold, change nothing, and are not undo steps. A window selects what they answer;
 //! a program passes it to the command that works on shapes. Lengths are paper inches, as the other editing commands have them.
 
+use std::collections::HashSet;
+
 use serde_json::{Map, Value, json};
 
 use crate::Session;
 use crate::cmd::params::{optional_bool, target_page};
 use crate::cmd::{CommandSpec, has_document};
-use crate::draw::{self, LayerPick, MAX_SELECT_POINTS, Picked, SelectKind, SelectRole, TypeQuery};
+use crate::draw::layers::MAX_LAYERS;
+use crate::draw::{self, LayerPick, MAX_SELECT_POINTS, Picked, SelectKind, SelectMode, SelectRole, TypeQuery};
 use crate::error::{Result, bad, shown};
 
-/// The most words one list of `types`, `roles` or `layers` holds, counted before any is read.
+/// The most words one list of `types` or `roles` holds, counted before any is read. A list of `layers` holds as many as a page has.
 const MAX_WORDS: usize = 64;
 
 pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
@@ -23,11 +26,13 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
             "Select by Type",
             ["Home", "Editing", "Select"],
             None,
-            "types: array of words, optional, any of shape, group, guide, ole, metafile, bitmap and ink: the shapes of any of these types (a connector or a container is a shape too); \
-             roles: array of words, optional, connector and container. It takes the shapes that are any of these (a list is a container too); \
+            "mode: text, optional, type, role or layer: one list alone is read, the one of the mode, and an empty one takes nothing. The lists of the other modes are refused; \
+             types: array of words, optional, any of shape, group, guide, ole, metafile, bitmap and ink: the shapes of any of these types (a connector or a container is a shape too); \
+             roles: array of words, optional, connector, container and callout. It takes the shapes that are any of these (a list is a container too); \
              layers: array of layer names or numbers, optional, the numbers being the IX of the page's layers. It takes the shapes on any of them; \
+             no_layer: true or false, optional (default false). It takes the shapes on none of the page's layers too, as a layer of the list; \
              page: whole number, optional, the id of the page (default: the first page). \
-             The three lists are put together by and, an empty one asks nothing, and at least one must be given. \
+             Without a mode the types, the roles and the layers are put together by and, an empty one asks nothing, and at least one must be given. \
              The answer is {page, ids, count, looked_at, unread?, locked?, protected?}: the ids of the page's top-level shapes in its order (back to front) that the query takes, and nothing is changed. \
              A shape on a locked layer is never taken, and locked says how many that left out, nor is a shape whose LockSelect is set while the drawing's Protect Document protects shapes, \
              and protected says how many that left out",
@@ -57,48 +62,88 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
             ["Home", "Editing", "Select"],
             None,
             "page: whole number, optional, the id of the page (default: the first page). The answer is {page, types, roles, \
-             layers, looked_at, unread?}: what the Select by Type dialog offers. Each type and role is {word, label, count}, \
-             and each layer of the page {ix, name, locked, count}, count being how many of the page's shapes it holds",
+             layers, no_layer, looked_at, unread?}: what the Select by Type dialog offers. Each type and role is {word, label, count}, \
+             and each layer of the page {ix, name, locked, count}, count being how many of the page's shapes it holds. no_layer \
+             counts the shapes on none of the layers",
             has_document,
             choices_command
         ),
     ]
 }
 
-/// The list `p` gives for `key`, which may be left out: an array of at most [`MAX_WORDS`] entries.
-fn list<'a>(p: &'a Value, key: &str, cmd: &str, what: &str) -> Result<&'a [Value]> {
+/// The list `p` gives for `key`, which may be left out: an array of at most `most` entries.
+fn list<'a>(p: &'a Value, key: &str, cmd: &str, what: &str, most: usize) -> Result<&'a [Value]> {
     match p.get(key) {
         None | Some(Value::Null) => Ok(&[]),
-        Some(Value::Array(items)) if items.len() > MAX_WORDS => {
-            Err(bad(cmd, format!("`{key}` holds at most {MAX_WORDS} {what}, and this has {}", items.len())))
+        Some(Value::Array(items)) if items.len() > most => {
+            Err(bad(cmd, format!("`{key}` holds at most {most} {what}, and this has {}", items.len())))
         }
         Some(Value::Array(items)) => Ok(items),
         Some(_) => Err(bad(cmd, format!("`{key}` must be an array of {what}"))),
     }
 }
 
+/// The mode `p` names, if any.
+fn mode_of(p: &Value, cmd: &str) -> Result<Option<SelectMode>> {
+    match p.get("mode") {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(word)) => {
+            SelectMode::from_word(word).map(Some).ok_or_else(|| bad(cmd, format!("no mode `{}`; the modes are type, role and layer", shown(word))))
+        }
+        Some(_) => Err(bad(cmd, "`mode` must be type, role or layer")),
+    }
+}
+
 /// The query `p` gives.
 fn query_of(p: &Value, cmd: &str) -> Result<TypeQuery> {
-    let mut query = TypeQuery::default();
-    for item in list(p, "types", cmd, "words")? {
+    let mut query = TypeQuery { mode: mode_of(p, cmd)?, no_layer: optional_bool(p, "no_layer", cmd)?.unwrap_or(false), ..TypeQuery::default() };
+    read_kinds(p, cmd, &mut query)?;
+    read_roles(p, cmd, &mut query)?;
+    read_layers(p, cmd, &mut query)?;
+    match query.mode {
+        Some(mode) => check_mode(p, cmd, mode, &query)?,
+        None if query.kinds.is_empty() && query.roles.is_empty() && query.layers.is_empty() && !query.no_layer => {
+            return Err(bad(
+                cmd,
+                "give types, roles or layers: the types are shape, group, guide, ole, metafile, bitmap and ink, the roles connector, container and callout, \
+                 and no_layer asks for the shapes on no layer",
+            ));
+        }
+        None => {}
+    }
+    Ok(query)
+}
+
+fn read_kinds(p: &Value, cmd: &str, query: &mut TypeQuery) -> Result<()> {
+    for item in list(p, "types", cmd, "words", MAX_WORDS)? {
         let Value::String(word) = item else { return Err(bad(cmd, "`types` must hold words")) };
         let kind = SelectKind::from_word(word).ok_or_else(|| {
             let known: Vec<&str> = SelectKind::ALL.iter().map(|k| k.word()).collect();
-            bad(cmd, format!("no shape type `{}`; the types are {} and {}", shown(word), known[..known.len() - 1].join(", "), known[known.len() - 1]))
+            let (join, last) = (known[..known.len() - 1].join(", "), known[known.len() - 1]);
+            bad(cmd, format!("no shape type `{}`; the types are {join} and {last}", shown(word)))
         })?;
         if !query.kinds.contains(&kind) {
             query.kinds.push(kind);
         }
     }
-    for item in list(p, "roles", cmd, "words")? {
+    Ok(())
+}
+
+fn read_roles(p: &Value, cmd: &str, query: &mut TypeQuery) -> Result<()> {
+    for item in list(p, "roles", cmd, "words", MAX_WORDS)? {
         let Value::String(word) = item else { return Err(bad(cmd, "`roles` must hold words")) };
-        let role =
-            SelectRole::from_word(word).ok_or_else(|| bad(cmd, format!("no role `{}`; the roles are connector and container", shown(word))))?;
+        let role = SelectRole::from_word(word)
+            .ok_or_else(|| bad(cmd, format!("no role `{}`; the roles are connector, container and callout", shown(word))))?;
         if !query.roles.contains(&role) {
             query.roles.push(role);
         }
     }
-    for item in list(p, "layers", cmd, "layer names or numbers")? {
+    Ok(())
+}
+
+fn read_layers(p: &Value, cmd: &str, query: &mut TypeQuery) -> Result<()> {
+    let mut seen = HashSet::new();
+    for item in list(p, "layers", cmd, "layer names or numbers", MAX_LAYERS)? {
         let pick = match item {
             Value::String(name) => LayerPick::Name(name.clone()),
             Value::Number(n) => LayerPick::Ix(
@@ -106,17 +151,35 @@ fn query_of(p: &Value, cmd: &str) -> Result<TypeQuery> {
             ),
             _ => return Err(bad(cmd, "`layers` must hold layer names or numbers")),
         };
-        if !query.layers.contains(&pick) {
+        if seen.insert(pick.clone()) {
             query.layers.push(pick);
         }
     }
-    if query.kinds.is_empty() && query.roles.is_empty() && query.layers.is_empty() {
-        return Err(bad(
-            cmd,
-            "give types, roles or layers: the types are shape, group, guide, ole, metafile, bitmap and ink, the roles connector and container",
-        ));
+    Ok(())
+}
+
+/// With a mode, its own list is given and the lists of the other modes are not.
+fn check_mode(p: &Value, cmd: &str, mode: SelectMode, query: &TypeQuery) -> Result<()> {
+    let given = |key: &str| p.get(key).is_some_and(|v| !v.is_null());
+    let lists = [
+        (SelectMode::Type, "types", !query.kinds.is_empty()),
+        (SelectMode::Role, "roles", !query.roles.is_empty()),
+        (SelectMode::Layer, "layers", !query.layers.is_empty()),
+        (SelectMode::Layer, "no_layer", query.no_layer),
+    ];
+    for (of, key, asks) in lists {
+        if of != mode && asks {
+            return Err(bad(cmd, format!("`{key}` is read with mode `{}`, not with mode `{}`", of.word(), mode.word())));
+        }
     }
-    Ok(query)
+    match mode {
+        SelectMode::Type if !given("types") => Err(bad(cmd, "with mode `type` give `types`: an empty array selects nothing")),
+        SelectMode::Role if !given("roles") => Err(bad(cmd, "with mode `role` give `roles`: an empty array selects nothing")),
+        SelectMode::Layer if !given("layers") && !given("no_layer") => {
+            Err(bad(cmd, "with mode `layer` give `layers` or `no_layer`: an empty array selects nothing"))
+        }
+        _ => Ok(()),
+    }
 }
 
 /// What a selection answers: the page, the ids and how many, and the counts that are not 0.
@@ -237,6 +300,7 @@ fn choices_command(s: &mut Session, p: &Value) -> Result<Value> {
     map.insert("types".to_owned(), Value::Array(types));
     map.insert("roles".to_owned(), Value::Array(roles));
     map.insert("layers".to_owned(), Value::Array(layers));
+    map.insert("no_layer".to_owned(), json!(found.no_layer));
     map.insert("looked_at".to_owned(), json!(found.looked_at));
     map.insert("read".to_owned(), json!(found.read));
     map.insert("lookups".to_owned(), json!(found.lookups));

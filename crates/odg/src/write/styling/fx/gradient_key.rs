@@ -1,12 +1,10 @@
-//! A gradient of DiaCraft's own: the layout as `FillGradientDir` says it (0 linear, 1 to 7 radial, 8 to 12 rectangular), the angle as `draw:angle` says it (in tenths of a degree, 0 to 3599: counterclockwise from a start at the top, and 0 for a layout that has none), and its stops, from the one at position 0 on, in position order.
+//! A gradient of DiaCraft's own: the layout as `FillGradientDir` says it (0 linear, 1 to 7 radial, 8 to 12 rectangular), the angle as `draw:angle` says it (in tenths of a degree, 0 to 3599: counterclockwise from a start at the top, and 0 for a layout that has none), and its stops, from the one at position 0 on, in position order. Two stops may stand at one place, which is a hard edge: the first is the colour before it and the second the one after it.
 
 use crate::write::styling::fx::LOEXT_URI;
 use crate::write::styling::fx::MOST_STOPS;
 use crate::write::styling::fx::SEP;
 use crate::write::styling::fx::Stop;
 use crate::write::styling::fx::hex6;
-use diacraft_sort::SharedSort as _;
-
 /// The prefix of DiaCraft's own gradient names.
 pub(crate) const GRADIENT_PREFIX: &str = diacraft_doc::OWN_GRADIENT_PREFIX;
 
@@ -29,8 +27,8 @@ impl GradientKey {
             1 => ("radial", Some((100, 100))),
             2 => ("radial", Some((0, 100))),
             3 => ("radial", Some((50, 50))),
-            4 => ("radial", Some((50, 100))),
-            5 => ("radial", Some((50, 0))),
+            4 => ("radial", Some((50, 0))),
+            5 => ("radial", Some((50, 100))),
             6 => ("radial", Some((100, 0))),
             7 => ("radial", Some((0, 0))),
             8 => ("rectangular", Some((100, 100))),
@@ -57,7 +55,7 @@ impl GradientKey {
 
     /// The name of the definition (`draw:name`): the prefix, the layout, the angle, and each stop as its colour, `p` and its place.
     pub(crate) fn name(&self) -> String {
-        let mut name = format!("{GRADIENT_PREFIX}{}{SEP}{}", self.dir, self.angle);
+        let mut name = format!("{GRADIENT_PREFIX}{}{SEP}{}", name_number(self.dir), self.angle);
         for s in self.used() {
             name.push_str(&format!("{SEP}{}p{}", hex6(s.rgb), s.pos));
         }
@@ -75,12 +73,12 @@ impl GradientKey {
         let mut parts = rest.split(SEP);
         let (dir, angle) = (parts.next()?, parts.next()?);
         (dir.len() <= 2 && angle.len() <= 4).then_some(())?;
-        let (dir, angle): (u8, u16) = (dir.parse().ok()?, angle.parse().ok()?);
+        let (dir, angle): (u8, u16) = (name_number(dir.parse().ok()?), angle.parse().ok()?);
         let mut stops = [Stop::default(); MOST_STOPS];
         let mut n = 0usize;
         for part in parts {
             let (colour, pos) = part.split_once('p')?;
-            (pos.len() <= 4).then_some(())?;
+            (pos.len() <= 5).then_some(())?;
             let slot = stops.get_mut(n)?;
             // The length first: a name of a file may be as long as the file, and a hex number of that many digits is read to its end.
             (colour.len() == 6).then_some(())?;
@@ -91,7 +89,8 @@ impl GradientKey {
         (n >= 2 && key.valid() && key.name() == name).then_some(key)
     }
 
-    /// Whether the key is a gradient this module writes: a layout ODF has a form for, an angle in range (and none for a layout that has no angle), places that rise from 0 to 1000.
+    /// Whether the key is a gradient this module writes: a layout ODF has a form for, an angle in range (and none for a layout that has no angle), places that rise, or twice the same, from 0 to
+    /// 1000, and for the linear layout from -1000 to 2000.
     pub(super) fn valid(&self) -> bool {
         let n = usize::from(self.n);
         self.layout().is_some()
@@ -99,8 +98,14 @@ impl GradientKey {
             && self.angle < 3600
             && (self.dir == 0 || self.angle == 0)
             && self.dir <= 13
-            && self.used().iter().all(|s| s.pos <= 1000 && s.rgb <= 0x00ff_ffff)
+            && self.used().iter().all(|s| self.places().contains(&s.pos) && s.rgb <= 0x00ff_ffff)
             && self.used().windows(2).all(|w| w[0].pos <= w[1].pos)
+            && self.used().windows(3).all(|w| w[0].pos != w[2].pos)
+    }
+
+    /// The places a stop of this layout may stand at, in thousandths.
+    fn places(&self) -> std::ops::RangeInclusive<i16> {
+        if self.dir == 0 { -1000..=2000 } else { 0..=1000 }
     }
 
     /// The colour DiaCraft's ramp has at the place `at` (thousandths of the way along): the stops' colours blended straight, the first before the first stop and the last after
@@ -129,25 +134,23 @@ impl GradientKey {
 
     /// The stops as the file's gradient has them, by the place along the file's own ramp (thousandths, rising): for a layout with no centre the stops themselves; for one with a centre
     /// each stop at [`GradientKey::lo_scale`] times its place, those past the end left out and the colour DiaCraft has where the file's ramp ends put there.
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "the scaled stop place is filtered at most 1000 and clamped to 0 to 1000"
-    )]
-    fn ramp(&self) -> Vec<(u32, u32)> {
+    #[expect(clippy::cast_possible_truncation, reason = "the scaled stop place is filtered at most 1000 and clamped to 0 to 1000")]
+    fn ramp(&self) -> Vec<(i32, u32)> {
         let used = self.used();
         let k = self.layout().and_then(|(_, centre)| centre).map_or(1.0, |_| self.lo_scale());
         if k == 1.0 {
-            return used.iter().map(|s| (u32::from(s.pos), s.rgb)).collect();
+            return used.iter().map(|s| (i32::from(s.pos), s.rgb)).collect();
         }
-        let mut ramp: Vec<(u32, u32)> = used
+        let mut ramp: Vec<(i32, u32)> = used
             .iter()
             .filter(|s| f64::from(s.pos) * k <= 1000.0)
-            .map(|s| ((f64::from(s.pos) * k).round().clamp(0.0, 1000.0) as u32, s.rgb))
+            .map(|s| ((f64::from(s.pos) * k).round().clamp(0.0, 1000.0) as i32, s.rgb))
             .collect();
         if ramp.last().is_none_or(|(at, _)| *at < 1000) {
             ramp.push((1000, self.colour_at(1000.0 / k)));
         }
+        // (Places that the factor brings together may be three at one place.)
+        two_at_a_place(&mut ramp, |stop| stop.0);
         ramp
     }
 
@@ -177,9 +180,8 @@ impl GradientKey {
             open.push_str("/>");
             return open;
         }
-        // The stops in the order of their offsets: from the start, which is the last of the ramp for a layout with a centre.
-        let mut offsets: Vec<(u32, u32)> = ramp.iter().map(|(at, rgb)| (if centre.is_none() { *at } else { 1000 - *at }, *rgb)).collect();
-        offsets.shared_sort_by_key(|(offset, _)| *offset);
+        // The stops in the order of their offsets: from the start, which is the last of the ramp for a layout with a centre, and there the two stops of an edge change places as well.
+        let offsets: Vec<(i32, u32)> = if centre.is_none() { ramp } else { ramp.iter().rev().map(|(at, rgb)| (1000 - *at, *rgb)).collect() };
         // The declaration of the extension goes on the element, whatever the root binds.
         let mut text = open.replacen(&format!("<{draw}:gradient"), &format!("<{draw}:gradient xmlns:loext=\"{LOEXT_URI}\""), 1);
         text.push('>');
@@ -195,6 +197,30 @@ impl GradientKey {
     }
 }
 
+/// Leaves of `stops`, which stand in the order of their places, no more than two at one place: of three or more the first and the last count.
+pub(super) fn two_at_a_place<T, P: PartialEq>(stops: &mut Vec<T>, place: impl Fn(&T) -> P) {
+    let mut at = 1;
+    while let (Some(before), Some(here), Some(after)) = (stops.get(at - 1), stops.get(at), stops.get(at + 1)) {
+        let here = place(here);
+        if place(before) == here && place(after) == here {
+            stops.remove(at);
+        } else {
+            at += 1;
+        }
+    }
+}
+
+/// The number a name says for the layout `dir`, and the layout that the number of a name says: the two middle edges change places, the same both
+/// ways. A name keeps the numbering in which 4 is the middle of the bottom edge and 5 the middle of the top edge, so that one name always means the
+/// same markup, whichever version of DiaCraft wrote it.
+fn name_number(dir: u8) -> u8 {
+    match dir {
+        4 => 5,
+        5 => 4,
+        other => other,
+    }
+}
+
 /// [`GradientKey::lo_scale`] of the layout `dir` (`FillGradientDir`): 2 from a corner, the root of 5/4 over the root of 1/2 from the middle of an edge, and 1 from the centre and for the layouts
 /// with no centre. The reader divides a file's places by the same number (`read/styling/gradient.rs`), so that a gradient it reads is the one this module would write.
 pub(crate) fn lo_scale_of(dir: u8) -> f64 {
@@ -205,13 +231,14 @@ pub(crate) fn lo_scale_of(dir: u8) -> f64 {
     }
 }
 
-/// A number of thousandths as the shortest decimal (`250` is `0.25`, `1000` is `1`).
-fn thousandths_text(n: u32) -> String {
-    let (int, frac) = (n / 1000, n % 1000);
+/// A number of thousandths as the shortest decimal (`250` is `0.25`, `1000` is `1`, `-171` is `-0.171`).
+fn thousandths_text(n: i32) -> String {
+    let (sign, size) = (if n < 0 { "-" } else { "" }, n.unsigned_abs());
+    let (int, frac) = (size / 1000, size % 1000);
     if frac == 0 {
-        return int.to_string();
+        return format!("{sign}{int}");
     }
-    let mut text = format!("{int}.{frac:03}");
+    let mut text = format!("{sign}{int}.{frac:03}");
     while text.ends_with('0') {
         text.pop();
     }

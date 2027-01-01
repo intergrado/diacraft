@@ -15,8 +15,8 @@ use std::sync::Arc;
 use diacraft_calc::Since;
 use diacraft_color::Rgba;
 use diacraft_doc::{
-    Cell, CellAddr, CellName, Document, FormulaSlot, Links, Master, Owner, RawAttrs, Row, Section, SectionKey, Shape, ShapeList, ShapeRef, Sheet,
-    SheetRef, Theme, Value,
+    Cell, CellAddr, CellName, Document, FormulaSlot, Links, Master, MasterKeys, Owner, RawAttrs, Row, Section, SectionKey, Shape, ShapeList,
+    ShapeRef, ShapeType, Sheet, SheetRef, Theme, Value,
 };
 use diacraft_formula::{BinaryOp, Expr, Number};
 use diacraft_vsdx::{CustomColours, custom_colour_part};
@@ -146,6 +146,11 @@ fn set_of(master: &Master) -> Option<CustomSet> {
     Some(CustomSet { master: master.id, name: name.to_owned(), guid: guid.to_owned(), colours: colours_of(master)? })
 }
 
+/// Whether a master is the hidden master of a set of colors of the drawing's own.
+pub(crate) fn is_set_master(master: &Master) -> bool {
+    set_of(master).is_some()
+}
+
 /// The custom sets of the drawing, in the order of its masters.
 pub fn custom_sets(doc: &Document) -> Vec<CustomSet> {
     doc.masters.iter().filter_map(|m| set_of(m)).collect()
@@ -170,9 +175,11 @@ pub(super) fn set_by_master(doc: &Document, id: u32) -> Option<CustomSet> {
 /// Why `name` cannot name a set.
 pub fn check_set_name(name: &str) -> Result<(), String> {
     if name.trim().is_empty() || name.chars().count() > MAX_SET_NAME_CHARS {
+        // i18n: A set is a named group of theme colors.
         return Err(format!("the name of a set of theme colors is 1 to {MAX_SET_NAME_CHARS} characters"));
     }
     if name.chars().any(never_in_a_name) {
+        // i18n: A set is a named group of theme colors.
         return Err("the name of a set of theme colors holds no control characters".to_owned());
     }
     Ok(())
@@ -191,6 +198,7 @@ pub fn name_taken(doc: &Document, name: &str, except: Option<u32>) -> bool {
 
 fn refuse_past_the_most(doc: &Document) -> Result<(), Problem> {
     if custom_sets(doc).len() >= MAX_CUSTOM_SETS {
+        // i18n: A set is a named group of theme colors.
         return Err(Problem::failed(format!("a drawing holds at most {MAX_CUSTOM_SETS} sets of custom theme colors")));
     }
     Ok(())
@@ -253,7 +261,7 @@ fn master(id: u32, name: &str, guid: &str, colours: &CustomColours) -> Result<Ma
     user.append_row(user_row("msvThemeType", "0")?);
     let mut sheet = Sheet { links: Links { line: Some(0), fill: Some(0), text: Some(0) }, ..Sheet::default() };
     sheet.insert_section(usize::MAX, Arc::new(user));
-    let mut shape = Shape { sheet: Arc::new(sheet), ..Shape::new(SHAPE_ID) };
+    let mut shape = Shape { kind: ShapeType::Shape, sheet: Arc::new(sheet), ..Shape::new(SHAPE_ID) };
     shape.fit_string_units();
     let mut raw = RawAttrs::new();
     for (key, value) in [("Hidden", "1"), ("MasterType", "2"), ("IconUpdate", "0"), ("MatchByName", "0")] {
@@ -320,6 +328,7 @@ pub(super) fn ensure_set_part(doc: &mut Document, set: &CustomSet, now: Selectio
     if doc.themes.iter().any(|t| stands_for(t, &set.guid)) {
         return Ok(false);
     }
+    // i18n: A part is one of the files that together make a drawing or stencil file.
     let base = theme_bytes(doc, now).ok_or_else(|| Problem::failed("the drawing holds no part of the page's theme, so there is no part to copy"))?;
     let bytes = part_bytes(&base, &set.name, &set.guid, &set.colours)?;
     add_theme_part(doc, &bytes)
@@ -329,24 +338,23 @@ pub(super) fn ensure_set_part(doc: &mut Document, set: &CustomSet, now: Selectio
 /// formula, else by its braced `UniqueID`.
 pub(super) fn colour_formula(doc: &Document, set: &CustomSet) -> Result<String, Problem> {
     let found = doc.masters.iter().find(|m| m.id == set.master);
-    let first = |name: &str| doc.masters.iter().find(|m| m.name_u.as_deref() == Some(name) || m.unique_id.as_deref() == Some(name)).map(|m| m.id);
-    let by_name = found.and_then(|m| m.name_u.as_deref()).filter(|name| first(name) == Some(set.master));
+    let by_name = found.and_then(|m| m.name_u.as_deref()).filter(|name| doc.master_by_use(name).is_some_and(|first| first.id == set.master));
     let call = match by_name {
         Some(name) => format!("USE(\"{}\")", name.replace('"', "\"\"")),
         None => format!("USE({})", set.guid),
     };
     let formula = format!("{call}+{OVER_USE}");
     if diacraft_formula::parse(&formula).ast.is_err() {
+        // i18n: A set is a named group of theme colors.
         return Err(Problem::failed("no formula can name the set's master"));
     }
     Ok(formula)
 }
 
-/// Whether the formula of a `ColorSchemeIndex` cell names the master called `name_u` or with the `UniqueID` `guid`.
-fn names(cell: &Cell, name_u: Option<&str>, guid: &str) -> bool {
-    let FormulaSlot::Local(f) = &cell.formula else { return false };
-    let Ok(ast) = &f.ast else { return false };
-    let mut stack: Vec<&Expr> = vec![ast];
+/// The text of the first `USE` call of the formula of a `ColorSchemeIndex` cell.
+fn used_text(cell: &Cell) -> Option<&str> {
+    let FormulaSlot::Local(f) = &cell.formula else { return None };
+    let mut stack: Vec<&Expr> = vec![f.ast.as_ref().ok()?];
     while let Some(e) = stack.pop() {
         match e {
             Expr::Unary(_, x) | Expr::Percent(x) => stack.push(x),
@@ -356,15 +364,21 @@ fn names(cell: &Cell, name_u: Option<&str>, guid: &str) -> bool {
             }
             Expr::Call(c) if c.is("USE") => {
                 return match c.args.first() {
-                    Some(Some(Expr::Str(s) | Expr::Guid(s))) => name_u == Some(&**s) || s.eq_ignore_ascii_case(guid),
-                    _ => false,
+                    Some(Some(Expr::Str(s) | Expr::Guid(s))) => Some(s),
+                    _ => None,
                 };
             }
             Expr::Call(c) => stack.extend(c.args.iter().rev().flatten()),
             _ => {}
         }
     }
-    false
+    None
+}
+
+/// Whether the `USE` text `text` names master `master`, whose `UniqueID` is `guid`. `found` is the master the drawing finds the text to be (`Document::master_by_use`): a caller
+/// looks it up once for a cell, not once for each set.
+fn names(text: &str, found: Option<u32>, master: u32, guid: &str) -> bool {
+    text.eq_ignore_ascii_case(guid) || found == Some(master)
 }
 
 /// Whether a `ColorSchemeIndex` cell holds the formula that keeps a shape on a custom set ([`colour_formula`]): `USE` of one of the
@@ -374,16 +388,20 @@ pub(super) fn keeps_a_set(doc: &Document, cell: &Cell) -> bool {
     let Ok(Expr::Binary(BinaryOp::Add, call, over)) = &f.ast else { return false };
     matches!(&**call, Expr::Call(c) if c.is("USE"))
         && **over == Expr::Number(Number::plain(f64::from(OVER_USE)))
-        && doc.masters.iter().any(|m| set_of(m).is_some_and(|set| names(cell, m.name_u.as_deref(), &set.guid)))
+        && used_text(cell).is_some_and(|text| {
+            let found = doc.master_by_use(text).map(|m| m.id);
+            doc.masters.iter().any(|m| set_of(m).is_some_and(|set| names(text, found, m.id, &set.guid)))
+        })
 }
 
 /// Every sheet of the drawing whose `ColorSchemeIndex` names the set: the pages and their shapes, the masters and theirs, and the styles.
 fn uses_of(doc: &Document, set: &CustomSet) -> Vec<Use> {
-    let name_u = doc.masters.iter().find(|m| m.id == set.master).and_then(|m| m.name_u.clone());
     let mut found = Vec::new();
+    // One list for the whole walk: the name of a sheet's `USE` is not searched for among all the masters each time.
+    let keys = MasterKeys::of(doc.masters.iter());
     let mut look = |sheet: &Sheet, at: &dyn Fn() -> SheetRef| {
         if let Some(cell) = sheet.cell(COLOUR_CELL)
-            && names(cell, name_u.as_deref(), &set.guid)
+            && used_text(cell).is_some_and(|text| names(text, keys.find(text), set.master, &set.guid))
         {
             found.push(Use { sheet: at(), cell: cell.clone() });
         }
@@ -431,7 +449,9 @@ pub fn set_of_page(doc: &Document, page: u32) -> Option<CustomSet> {
         return None;
     }
     let cell = doc.page(page)?.sheet.cell(COLOUR_CELL)?;
-    doc.masters.iter().find_map(|m| set_of(m).filter(|set| names(cell, m.name_u.as_deref(), &set.guid)))
+    let text = used_text(cell)?;
+    let found = doc.master_by_use(text).map(|m| m.id);
+    doc.masters.iter().find_map(|m| set_of(m).filter(|set| names(text, found, m.id, &set.guid)))
 }
 
 /// The pages that select a custom set whose master the drawing does not hold.
@@ -469,9 +489,11 @@ pub(crate) fn edit_set(doc: &mut Document, set: &CustomSet, edit: &SetEdit) -> R
     let uses = uses_of(doc, set);
     let pages = pages_of(doc, &uses);
 
+    // i18n: A set is a named group of theme colors.
     let at = doc.masters.iter().position(|m| m.id == set.master).ok_or_else(|| Problem::failed("the set's master is gone"))?;
     let rows = edit::rows_to_write(set, &colours);
     edit::write_changed_rows(doc, set, at, rows)?;
+    // i18n: A set is a named group of theme colors.
     let held = doc.masters.get_mut(at).ok_or_else(|| Problem::failed("the set's master is gone"))?;
     let master = Arc::make_mut(held);
     let old_name_u = master.name_u.clone();
@@ -521,6 +543,7 @@ pub(crate) fn duplicate_set(doc: &mut Document, set: &CustomSet) -> Result<Strin
     let id = next_master_id(doc)?;
     let guid = free_guid(doc, &format!("{}\u{1}{name}", set.guid));
     let mut copy: Master =
+        // i18n: A set is a named group of theme colors.
         doc.masters.iter().find(|m| m.id == set.master).map(|m| (**m).clone()).ok_or_else(|| Problem::failed("the set's master is gone"))?;
     copy.id = id;
     copy.name = Some(Arc::from(name.as_str()));
@@ -544,16 +567,21 @@ pub fn delete_set(doc: &mut Document, set: &CustomSet) -> Result<(), Problem> {
     let uses = uses_of(doc, set);
     if !uses.is_empty() {
         let pages: Vec<String> = pages_of(doc, &uses).iter().take(5).map(u32::to_string).collect();
-        let who = match pages.len() {
-            0 => "a style or a master of the drawing uses".to_owned(),
-            1 => format!("page {} uses", pages.join("")),
-            _ => format!("pages {} use", pages.join(", ")),
-        };
-        return Err(Problem::failed(format!(
-            "{who} the theme colors `{}`, so they were not deleted: give other colors to what uses them first",
-            crate::error::shown(&set.name)
-        )));
+        let name = crate::error::shown(&set.name);
+        return Err(Problem::failed(match pages.len() {
+            0 => format!(
+                "a style or a master of the drawing uses the theme colors `{name}`, so they were not deleted: give other colors to what uses them first"
+            ),
+            1 => {
+                format!("page {} uses the theme colors `{name}`, so they were not deleted: give other colors to what uses them first", pages.join(""))
+            }
+            _ => format!(
+                "pages {} use the theme colors `{name}`, so they were not deleted: give other colors to what uses them first",
+                pages.join(", ")
+            ),
+        }));
     }
+    // i18n: A set is a named group of theme colors.
     let at = doc.masters.iter().position(|m| m.id == set.master).ok_or_else(|| Problem::failed("the set's master is gone"))?;
     doc.masters.remove(at);
     for i in (0..doc.themes.len()).rev() {

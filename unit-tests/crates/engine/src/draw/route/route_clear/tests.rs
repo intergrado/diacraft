@@ -2,17 +2,25 @@ use super::*;
 
 /// The lengths of a page with no scale and no wider Connector to shape.
 fn lengths() -> Lengths {
-    Lengths::new(1.0, (0.125, 0.125))
+    Lengths::of_quarter_inches(1.0, (0.125, 0.125))
 }
 
 /// The route of rules 1 to 6 on such a page.
-fn plain_route(b: P, bdir: Option<Dir>, e: P, edir: Option<Dir>, turn: Option<Turn>) -> Vec<P> {
-    route::route(b, bdir, e, edir, turn, &lengths())
+fn plain_route(b: P, bdir: Option<Dir>, e: P, edir: Option<Dir>, near_end: Option<ZlegEnd>) -> Vec<P> {
+    route::route(b, bdir, e, edir, near_end, &lengths())
 }
 
 /// [`super::route_clear`] on such a page.
-fn route_clear(b: P, bdir: Option<Dir>, e: P, edir: Option<Dir>, begin_box: Option<&Quad>, end_box: Option<&Quad>, turn: Option<Turn>) -> Vec<P> {
-    super::route_clear(b, bdir, e, edir, [begin_box, end_box], turn, &lengths())
+fn route_clear(
+    b: P,
+    bdir: Option<Dir>,
+    e: P,
+    edir: Option<Dir>,
+    begin_box: Option<&Quad>,
+    end_box: Option<&Quad>,
+    near_end: Option<ZlegEnd>,
+) -> Vec<P> {
+    super::route_clear(b, bdir, e, edir, [begin_box, end_box], near_end, &lengths())
 }
 
 /// Whether the segment `a` to `b` goes into the box (Cyrus and Beck's clipping against its four sides, each moved in by [`INSET`]).
@@ -177,4 +185,22 @@ fn a_route_crosses_a_glued_shape_when_a_leg_goes_into_its_box() {
     assert!(!crosses(&[begin], begin, None, end, None, Some(&a), Some(&b)));
     assert!(!crosses(&[begin, end], (f64::NAN, 0.5), None, end, None, Some(&a), Some(&b)));
     assert!(!crosses(&[begin, (3.0, 0.5), (3.0, 3.0), (6.0, 3.0), (6.0, 0.5), end], begin, None, end, None, None, None));
+}
+
+#[test]
+fn a_box_holds_what_lies_in_it_and_on_its_border() {
+    let quad = rect(0.0, 0.0, 2.0, 1.0);
+    for (p, is_held) in [((1.0, 0.5), true), ((2.0, 0.5), true), ((0.0, 0.0), true), ((2.001, 0.5), false), ((1.0, -0.001), false)] {
+        assert_eq!(holds(&quad, p), is_held, "{p:?}");
+    }
+    assert!(!holds(&[(1.0, 1.0); 4], (1.0, 1.0)), "a box of no size holds nothing");
+}
+
+#[test]
+fn a_way_round_keeps_as_far_off_each_side_as_the_page_says_for_that_way() {
+    // Two right points, the second shape in the way: over it by half of `AvenueSizeY`, and out by half of `AvenueSizeX`.
+    let (a, b) = (rect(-0.75, -0.5, 1.5, 1.0), rect(3.25, -0.5, 1.5, 1.0));
+    let lengths = Lengths::of_turns(1.0, (0.5, 0.75), (0.125, 0.125));
+    let line = super::route_clear((0.75, 0.0), Some(Dir::Right), (4.75, 0.0), Some(Dir::Right), [Some(&a), Some(&b)], None, &lengths);
+    assert_eq!(line, [(0.75, 0.0), (1.0, 0.0), (1.0, 0.875), (5.0, 0.875), (5.0, 0.0), (4.75, 0.0)]);
 }

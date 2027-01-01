@@ -6,6 +6,12 @@
   <title>Draw diagrams with an AI agent over MCP · DiaCraft</title>
   <meta name="description" content="Connect an MCP client, and an AI agent can create a diagram in a session of its own or edit the drawing open on your screen, using DiaCraft’s own commands." />
   <link rel="canonical" href="https://diacraft.dev/guides/agents" />
+  <link rel="alternate" hreflang="en" href="https://diacraft.dev/guides/agents" data-generated="i18n" />
+  <link rel="alternate" hreflang="de" href="https://diacraft.dev/de/guides/agents" data-generated="i18n" />
+  <link rel="alternate" hreflang="es" href="https://diacraft.dev/es/guides/agents" data-generated="i18n" />
+  <link rel="alternate" hreflang="fr" href="https://diacraft.dev/fr/guides/agents" data-generated="i18n" />
+  <link rel="alternate" hreflang="pt-BR" href="https://diacraft.dev/pt-br/guides/agents" data-generated="i18n" />
+  <link rel="alternate" hreflang="x-default" href="https://diacraft.dev/guides/agents" data-generated="i18n" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="DiaCraft" />
   <meta property="og:title" content="Draw diagrams with an AI agent over MCP · DiaCraft" />
@@ -15,6 +21,11 @@
   <meta property="og:image:alt" content="DiaCraft diagramming software, illustrated with an octopus connecting shapes." />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
+  <meta property="og:locale" content="en_US" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="de_DE" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="es_ES" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="fr_FR" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="pt_BR" data-generated="i18n" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Draw diagrams with an AI agent over MCP · DiaCraft" />
   <meta name="twitter:description" content="Connect an MCP client, and an AI agent can create a diagram in a session of its own or edit the drawing open on your screen, using DiaCraft’s own commands." />
@@ -25,7 +36,7 @@
   <link rel="icon" href="/assets/icon-32.png" type="image/png" sizes="32x32" />
   <link rel="apple-touch-icon" href="/assets/icon-180.png" />
   <link rel="manifest" href="/site.webmanifest" />
-  <link rel="preload" href="/assets/hashed/besley-roman.f57f2cfa6c84.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+  <link rel="preload" href="/assets/hashed/besley-roman.2c0b2ec8fc3f.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
   <link rel="stylesheet" href="/styles.css" />
   <script type="application/ld+json" data-generated="">
     {
@@ -97,15 +108,15 @@
           <p>Give the agent a destination you can find again. For example, replace the path in this request with an unused filename in an existing folder.</p>
           <blockquote class="ask">
             <p class="label">A request for the agent</p>
-            <p>Create a blank drawing. Put two rectangles labelled Draft and Review side by side, connect Draft to Review, and save the drawing as <code>/path/to/review.diacraft</code>.</p>
+            <p>Create a blank drawing. Put two rectangles labeled Draft and Review side by side, connect Draft to Review, and save the drawing as <code>/path/to/review.diacraft</code>.</p>
           </blockquote>
           <figure class="sheet-fig">
-            <img class="sheet-paper" src="/assets/hashed/sheet-two-steps.ed3181e3ed31.webp" alt="Two rectangles side by side, labelled Draft and Review, joined by a straight connector with an arrowhead at Review." width="960" height="286" loading="lazy" />
+            <img class="sheet-paper" src="/assets/hashed/sheet-two-steps.ed3181e3ed31.webp" alt="Two rectangles side by side, labeled Draft and Review, joined by a straight connector with an arrowhead at Review." width="960" height="286" loading="lazy" />
             <figcaption>The drawing that request describes. It was made with the commands an agent runs through <code>command_run</code>: <code>file.new</code>, <code>shape.drop</code>, <code>shape.set_text</code> and <code>connector.add</code>. The picture is the part of the page with the shapes, from <code>diacraft-cli export</code>.</figcaption>
           </figure>
-          <p>The agent can use <code>command_list</code> to find commands and their parameters, and <code>command_run</code> to run them. A headless session ends with the server, so have the agent save the file before you close the client.</p>
+          <p>The agent can use <code>command_list</code> to find commands and their parameters, and <code>command_run</code> to run them. With <code>page_picture</code> it looks at a page it has drawn, as a PNG picture, and no file is written. A headless session ends with the server, so have the agent save the file before you close the client.</p>
           <p>To keep the agent’s files to a folder of your choice, add <code>"--automation-read-root"</code> and <code>"--automation-write-root"</code> to the arguments, each followed by the folder. The agent’s commands then open files only from the first, and save, export and print only into the second. A path outside is refused, and the server tells the client which folders it keeps to.</p>
-          <p>Without them, the agent reaches any file you can, except one on a network share or a device path, which it never reaches without a folder on that share.</p>
+          <p>Without them, the agent reaches any file you can, except one whose path names a network share or a device. A share that is mounted in a folder counts as part of that folder.</p>
         </section>
         <section id="visible-window">
           <h2>Work in the visible window</h2>
@@ -158,7 +169,7 @@
     <div class="wrap foot-inner foot-block">
       <div class="foot-brand">
         <a class="brand" href="/"><img src="/assets/icon-64.png" alt="" width="64" height="64" loading="lazy" />DiaCraft</a>
-        <p>Free diagram software for Linux, Windows, macOS and the browser. Open source, under the MIT or Apache 2.0 licence.</p>
+        <p>Free diagram software for Linux, Windows, macOS and the browser. Open source, under the MIT or Apache 2.0 license.</p>
       </div>
       <nav aria-label="Footer">
         <div><p class="label">Product</p><a href="/features.html">Features</a><a href="/feature-comparison.html">Feature comparison</a><a href="/vsdx-editor.html">Visio alternative</a><a href="/#download">Downloads</a><a href="/browser.html">In your browser</a><a href="/changelog.html">Changelog</a></div>
@@ -166,6 +177,7 @@
         <div><p class="label">Guides</p><a href="/guides/">All guides</a><a href="/guides/getting-started.html">First diagram</a><a href="/guides/file-formats.html">File formats</a><a href="/guides/native-format.html">Native format</a><a href="/guides/command-line.html">Command line</a><a href="/guides/agents.html">AI agents</a></div>
         <div><p class="label">Project</p><a data-repo="" href="https://github.com/intergrado/diacraft" referrerpolicy="strict-origin">GitHub</a><a data-repo="/issues" href="https://github.com/intergrado/diacraft/issues" referrerpolicy="strict-origin">Issues</a><a href="/privacy.html">Privacy</a></div>
       </nav>
+    <nav class="languages" aria-label="Languages" data-generated="i18n"><a href="/guides/agents.html" hreflang="en" lang="en" aria-current="page">English</a> <a href="/de/guides/agents.html" hreflang="de" lang="de">Deutsch</a> <a href="/es/guides/agents.html" hreflang="es" lang="es">Español</a> <a href="/fr/guides/agents.html" hreflang="fr" lang="fr">Français</a> <a href="/pt-br/guides/agents.html" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a></nav>
       <p class="legal">Visio is a trademark of the Microsoft group of companies. OpenDocument Format (ODF) is an OASIS Standard. LibreOffice is a registered trademark of The Document Foundation. OpenOffice and Apache OpenOffice are registered trademarks of The Apache Software Foundation. ArchiMate is a registered trademark of The Open Group. UML and BPMN are trademarks of the Object Management Group. draw.io is a registered trademark of draw.io Ltd. DiaCraft is not affiliated with or endorsed by Microsoft, OASIS, The Document Foundation, The Apache Software Foundation, The Open Group, the Object Management Group or draw.io Ltd. Excalidraw is a trademark of Excalidraw s.r.o.; DiaCraft is not affiliated with or endorsed by Excalidraw s.r.o.</p>
     </div>
   </footer>

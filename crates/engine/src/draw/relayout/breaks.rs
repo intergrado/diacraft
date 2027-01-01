@@ -13,6 +13,7 @@ use diacraft_doc::{CellAddr, CellEdit, Document, SheetRef, Value};
 use super::Problem;
 use super::moving::carry_out;
 use super::scope::{self, Piece};
+use crate::draw::guard_hold::Guarded;
 use crate::draw::page::written::write_and_settle;
 use crate::draw::route::P;
 use crate::stencil::number_text;
@@ -48,6 +49,8 @@ pub struct MovedOff {
     pub locked: Vec<u32>,
     /// The containers on a locked layer that were passed over.
     pub passed: Vec<u32>,
+    /// The cells a `GUARD` kept.
+    pub guarded: Guarded,
     /// How many shapes named are inside a group, and so are left to it.
     pub inside_groups: usize,
     /// Whether the document changed.
@@ -119,7 +122,7 @@ pub fn move_off_breaks(doc: &mut Document, page: u32, ids: Option<&[u32]>) -> Re
         }
     }
     out.moved = paths.len();
-    out.passed = carry_out(doc, page, &before, &paths, &[], false)?;
+    (out.passed, out.guarded) = carry_out(doc, page, &before, &paths, &[], false)?;
     out.changed = *doc != before;
     Ok(out)
 }

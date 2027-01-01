@@ -7,29 +7,42 @@
 //! and the box opens again with the same selection. The Tabs tab sends the slot change of its list, and a selected group is one
 //! shape whose list is its own stops. `docs/commands/format.md` gives the rules, "Tab stops" above all.
 
+mod boxes;
 mod dialog_phases;
+mod font_params;
 mod font_sections;
+mod numbers;
 mod open;
 mod spacing;
 mod tabs_panel;
+mod text_line;
 mod text_tab;
+mod typed_length;
 
 pub(crate) use text_tab::TextTab;
 
-use diacraft_engine::formatting::{BulletSize, LineSpacing, Position, Rgb, TabAlign, TabSlots, TabStop, TextSettings};
+use boxes::Boxes;
+use diacraft_engine::formatting::{BulletSize, LineSpacing, Position, Rgb, TabAlign, TabSlots, TabStop, TextLength, TextSettings, TextUnits};
 use diacraft_engine::undo_label;
+use diacraft_i18n::{context_text, n_, reason, tc, text, tl};
 use diacraft_units::Unit;
 use dialog_phases::{text_dialog_content_height, text_dialog_list_open};
 use egui::{Context, Id, Key, Modifiers, RichText, Sense, Stroke, StrokeKind, Ui, vec2};
+use font_params::font_params;
 use font_sections::{font_color_section, font_face_section, font_general_section, font_other_section, font_size_section, font_style_section};
+use numbers::{parse_paper, parse_percent};
+use open::dialog_of;
 use serde_json::{Map, Value, json};
 use spacing::Spacing;
 use tabs_panel::{default_tab_stops, tab_action, tab_stop_alignment, tab_stop_buttons, tab_stop_position, tab_stops_list, tabs_differ_note};
+use text_line::TextLine;
+use typed_length::TypedLength;
 
 use crate::app::DiacraftApp;
+use crate::commands::refusal::refusal_words;
 use crate::features::format::{MAX_LOOKED_AT, Pressed};
 use crate::help::ScreenTips as _;
-use crate::panes::measure::{length_text, number_text, parse_length};
+use crate::panes::measure::number_text;
 use crate::window::language_list::{LanguageBox, language_box};
 use crate::window::theme::{self, Tokens, size};
 use crate::window::widgets;
@@ -40,48 +53,27 @@ pub(crate) const SIZE_LIST: [u32; 14] = [6, 8, 9, 10, 11, 12, 14, 16, 18, 24, 30
 /// The Scale list of the Character tab, in percent.
 pub(crate) const SCALE_LIST: [u32; 8] = [200, 150, 100, 90, 80, 66, 50, 33];
 /// The Case choices: the word `text.format` takes and the caption.
-const CASES: [(&str, &str); 4] = [("normal", "Normal"), ("all_caps", "All Caps"), ("initial_caps", "Initial Caps"), ("small_caps", "Small Caps")];
+const CASES: [(&str, &str); 4] =
+    [("normal", n_!("Normal")), ("all_caps", n_!("All Caps")), ("initial_caps", n_!("Initial Caps")), ("small_caps", n_!("Small Caps"))];
 /// The Position choices.
-const POSITIONS: [(Position, &str); 3] = [(Position::Normal, "Normal"), (Position::Superscript, "Superscript"), (Position::Subscript, "Subscript")];
+const POSITIONS: [(Position, &str); 3] =
+    [(Position::Normal, n_!("Normal")), (Position::Superscript, n_!("Superscript")), (Position::Subscript, n_!("Subscript"))];
 
 /// The bullet styles: the number of `Bullet` and the name a screen reader says, after the Home tab's Bullets menu's captions
 /// with "bullet" added, as the boxes show only the mark.
 const BULLETS: [(u8, &str); 8] = [
-    (0, "No bullet"),
-    (1, "Round bullet"),
-    (2, "Circle bullet"),
-    (3, "Square bullet"),
-    (4, "Hollow square bullet"),
-    (5, "Diamond bullet"),
-    (6, "Arrow bullet"),
-    (7, "Check mark bullet"),
+    (0, n_!("No bullet")),
+    (1, n_!("Round bullet")),
+    (2, n_!("Circle bullet")),
+    (3, n_!("Square bullet")),
+    (4, n_!("Hollow square bullet")),
+    (5, n_!("Diamond bullet")),
+    (6, n_!("Arrow bullet")),
+    (7, n_!("Check mark bullet")),
 ];
 
 /// The most characters a box of the dialog takes.
 const BOX_CHARS: usize = 64;
-
-/// The keys the Font tab and the Paragraph tab write: an OK that changes only these keeps `text.format`'s own name, for the reference's was not read for those two tabs.
-const UNREAD_TAB_KEYS: [&str; 19] = [
-    "font",
-    "size",
-    "color",
-    "bold",
-    "italic",
-    "underline",
-    "strike",
-    "case",
-    "position",
-    "language",
-    "transparency",
-    "align",
-    "ind_left",
-    "ind_right",
-    "ind_first",
-    "space_before",
-    "space_after",
-    "line_spacing",
-    "line_height",
-];
 
 /// What the selection has, read when the dialog opens: what each control starts from. `None` is a value the shapes differ in (shown blank).
 #[derive(Clone, Debug)]
@@ -91,8 +83,8 @@ struct Start {
     colour: Option<Rgb>,
     bold: Pressed,
     italic: Pressed,
-    underline: Pressed,
-    strike: Pressed,
+    underline: Option<TextLine>,
+    strike: Option<TextLine>,
     align: Option<&'static str>,
     valign: Option<&'static str>,
     case: Option<&'static str>,
@@ -117,6 +109,8 @@ struct Start {
     bullet_chars: Option<String>,
     bullet_size: Option<BulletSize>,
     text_position: Option<f64>,
+    /// The units that the lengths of the shape read last show in, where its cells say one.
+    units: TextUnits,
 }
 
 /// What the person changed: `None` is left alone. Boxes hold the text typed, read on OK.
@@ -127,8 +121,8 @@ struct Draft {
     colour: Option<String>,
     bold: Option<bool>,
     italic: Option<bool>,
-    underline: Option<bool>,
-    strike: Option<bool>,
+    underline: Option<TextLine>,
+    strike: Option<TextLine>,
     align: Option<&'static str>,
     valign: Option<&'static str>,
     case: Option<&'static str>,
@@ -174,9 +168,9 @@ pub(crate) struct TextDialog {
     language_filter: String,
     /// Every language a person may pick: the tag and its English name, by name.
     languages: Vec<(String, String)>,
-    /// The unit the paper lengths are shown in ([`paper_unit`]): the indents, the tab stops, the default stop distance and where the text after a bullet
-    /// starts. The spacing, the margins and an exact line height are shown in points, and a scale, a transparency, a line spacing and a bullet size in
-    /// percent. A length's box takes a length typed in any unit.
+    /// The unit the paper lengths are shown in ([`paper_unit`]) where their cells say none: the indents, the default stop distance and where the text after a
+    /// bullet starts. The tab stops are always in it. The spacing, the margins and an exact line height are then shown in points, and a scale, a transparency,
+    /// a line spacing and a bullet size in percent. A length's box takes a length typed in any unit.
     unit: Unit,
     stops: TabsBox,
     error: Option<String>,
@@ -189,6 +183,13 @@ struct Field<'a, T, S> {
     shown: T,
     draft: S,
     enabled: bool,
+}
+
+impl TextDialog {
+    /// The units that the boxes of the lengths show in.
+    fn boxes(&self) -> Boxes<'_> {
+        Boxes { units: &self.start.units, paper: self.unit }
+    }
 }
 
 impl DiacraftApp {
@@ -208,17 +209,7 @@ impl DiacraftApp {
         self.refresh_format_view();
         let mut start = self.text_dialog_start();
         let unit = self.text_page_settings(&mut start)?;
-        self.ui.text_dialog = Some(TextDialog {
-            tab,
-            start,
-            draft: Draft::default(),
-            filter: String::new(),
-            language_filter: String::new(),
-            languages: crate::window::language_list::languages(),
-            unit,
-            stops: TabsBox { position: String::new(), align: TabAlign::Left, selected: None, position_changed: false },
-            error: None,
-        });
+        self.ui.text_dialog = Some(dialog_of(tab, start, unit));
         Ok(())
     }
 
@@ -246,10 +237,10 @@ impl DiacraftApp {
     /// The `format.text` parameters of what was changed. Words for a value that is not one the box takes.
     fn text_dialog_params(&self) -> Result<Map<String, Value>, String> {
         let Some(dialog) = &self.ui.text_dialog else { return Ok(Map::new()) };
-        let (d, s, unit) = (&dialog.draft, &dialog.start, dialog.unit);
+        let (d, s, boxes) = (&dialog.draft, &dialog.start, dialog.boxes());
         let mut p = Map::new();
         for part in [font_params, character_params, paragraph_params, block_params, tabs_params, bullets_params] {
-            part(d, s, unit, &mut p)?;
+            part(d, s, boxes, &mut p)?;
         }
         Ok(p)
     }
@@ -269,22 +260,20 @@ impl DiacraftApp {
             return;
         }
         let mut params = params;
-        // The OK is named as the reference app names it, where it was read to: after a change on a tab it was not read for alone, the command keeps its own name.
-        if params.keys().any(|key| !UNREAD_TAB_KEYS.contains(&key.as_str())) {
-            params.insert("label".to_owned(), json!(undo_label::CHARACTER_PROPERTIES));
-        }
-        match self.execute("format.text", &Value::Object(params)) {
+        // Every OK of the dialog, whatever tab it changed, is Character Properties.
+        params.insert("label".to_owned(), json!(undo_label::CHARACTER_PROPERTIES));
+        match self.send_text_dialog(params) {
             Ok(_) => self.close_text_dialog(),
             Err(e) => {
                 if let Some(d) = self.ui.text_dialog.as_mut() {
-                    d.error = Some(e.to_string());
+                    d.error = Some(refusal_words(&e));
                 }
             }
         }
     }
 
     pub(crate) fn text_dialog(&mut self, ctx: &Context, t: Tokens) {
-        let screen = ctx.content_rect();
+        let screen = crate::dialog_room(ctx);
         let width = (screen.width() - 60.0).clamp(280.0, 470.0);
         let content_h = text_dialog_content_height(screen);
         let typing = ctx.text_edit_focused();
@@ -295,14 +284,16 @@ impl DiacraftApp {
         let (mut ok, mut cancel) = (false, false);
         let mut seen: Vec<(String, egui::Rect, bool)> = Vec::new();
         let fonts = self.ui.format.fonts.families();
-        let modal = egui::Modal::new(Id::unique("text_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
+        let modal = crate::modal(ctx, Id::unique("text_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
             ui.set_width(width);
-            ui.label(RichText::new("Text").font(theme::font(size::TAB + 1.0)).color(t.text));
+            crate::window::widgets::dialog_title(ui, &t, tl!("Text"));
             ui.add_space(6.0);
             ui.horizontal_wrapped(|ui| {
                 for tab in TextTab::ALL {
-                    let r =
-                        ui.add(egui::Button::selectable(dialog.tab == tab, RichText::new(tab.name()).font(theme::font(size::LABEL)).color(t.text)));
+                    let r = ui.add(egui::Button::selectable(
+                        dialog.tab == tab,
+                        RichText::new(context_text("dialog.text", tab.name())).font(theme::font(size::LABEL)).color(t.text),
+                    ));
                     seen.push((format!("textdialog.tab.{}", tab.name()), r.rect, true));
                     if r.clicked() {
                         dialog.tab = tab;
@@ -330,12 +321,12 @@ impl DiacraftApp {
             seen.push(("textdialog.content".to_owned(), content.inner_rect, true));
             ui.add_space(6.0);
             if let Some(error) = &dialog.error {
-                ui.add(egui::Label::new(RichText::new(error).font(theme::font(size::LABEL)).color(t.notice_text)).wrap());
+                ui.add(egui::Label::new(RichText::new(reason(error)).font(theme::font(size::LABEL)).color(t.notice_text)).wrap());
                 ui.add_space(4.0);
             }
             ui.horizontal(|ui| {
                 crate::window::widgets::dialog_help(ui, "text", Some(dialog.tab.name()));
-                for (label, key, primary) in [("OK", "textdialog.ok", true), ("Cancel", "textdialog.cancel", false)] {
+                for (label, key, primary) in [(tl!("OK"), "textdialog.ok", true), (tl!("Cancel"), "textdialog.cancel", false)] {
                     let b = ui.add(egui::Button::new(RichText::new(label).font(theme::font(size::LABEL))).min_size(vec2(84.0, 26.0)));
                     seen.push((key.to_owned(), b.rect, true));
                     if b.clicked() {
@@ -352,7 +343,7 @@ impl DiacraftApp {
             if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
                 cancel = true;
             }
-            if !typing && crate::window::widgets::take_default_enter(ctx) {
+            if !typing && crate::window::widgets::take_default_enter(ctx, list_open) {
                 ok = true;
             }
         }
@@ -387,81 +378,15 @@ fn percent_text(n: f64) -> String {
     format!("{}%", number_text(n))
 }
 
-/// Points as a box shows them: `4 pt`.
-fn points_text(points: f64) -> String {
-    length_text(points / 72.0, Unit::Point)
-}
-
-/// A number typed as a percentage (`80`, `80%`, ` 80 % `). Words for anything else.
-fn parse_percent(text: &str, what: &str) -> Result<f64, String> {
-    let number = text.trim().trim_end_matches('%').trim();
-    number.parse::<f64>().ok().filter(|n| n.is_finite()).ok_or_else(|| format!("{what} is a number of percent, like 80%."))
-}
-
-/// A length typed in points (a number with no unit is points; any unit may be typed), in points.
-fn parse_points(text: &str, what: &str) -> Result<f64, String> {
-    parse_length(text, Unit::Point).map(|inches| inches * 72.0).map_err(|words| format!("{what}: {words}"))
-}
-
-/// A length on paper typed in `unit` (a number with no unit is in it), in inches.
-fn parse_paper(text: &str, unit: Unit, what: &str) -> Result<f64, String> {
-    parse_length(text, unit).map_err(|words| format!("{what}: {words}"))
-}
-
-/// A share or a size typed as `80%` or `14 pt`: a percentage when it ends with `%`, else a length in points.
-fn parse_share_or_points(text: &str, what: &str) -> Result<(bool, f64), String> {
-    if text.trim().ends_with('%') { parse_percent(text, what).map(|n| (true, n)) } else { parse_points(text, what).map(|n| (false, n)) }
-}
-
 fn same(a: f64, b: Option<f64>) -> bool {
     b.is_some_and(|b| (a - b).abs() < 1.0e-9)
 }
 
-/// The Font tab's parameters of what was changed.
-fn font_params(d: &Draft, s: &Start, _unit: Unit, p: &mut Map<String, Value>) -> Result<(), String> {
-    if let Some(font) = d.font.as_deref().map(str::trim).filter(|f| !f.is_empty()) {
-        p.insert("font".to_owned(), json!(font));
-    }
-    if let Some(text) = &d.size {
-        let points: f64 = text.trim().parse().map_err(|_| "A size is a number of points, from more than 0 to 1000.".to_owned())?;
-        if !(points.is_finite() && points > 0.0 && points <= diacraft_engine::formatting::MAX_SIZE_POINTS) {
-            return Err("A size is a number of points, from more than 0 to 1000.".to_owned());
-        }
-        if !same(points, s.size) {
-            p.insert("size".to_owned(), json!(points));
-        }
-    }
-    if let Some(colour) = &d.colour {
-        let rgb =
-            Rgb::parse(colour.trim()).ok_or_else(|| "A colour is written #RRGGBB: three pairs of hexadecimal digits (like #3C78D8).".to_owned())?;
-        if Some(rgb) != s.colour {
-            p.insert("color".to_owned(), json!(rgb.hex()));
-        }
-    }
-    for (key, value) in [("bold", d.bold), ("italic", d.italic), ("underline", d.underline), ("strike", d.strike)] {
-        if let Some(on) = value {
-            p.insert(key.to_owned(), json!(on));
-        }
-    }
-    for (key, value, was) in [("align", d.align, s.align), ("valign", d.valign, s.valign), ("case", d.case, s.case)] {
-        if let Some(word) = value.filter(|w| Some(*w) != was) {
-            p.insert(key.to_owned(), json!(word));
-        }
-    }
-    if let Some(position) = d.position.filter(|v| Some(*v) != s.position) {
-        p.insert("position".to_owned(), json!(position.word()));
-    }
-    if let Some(tag) = d.language.as_ref().filter(|v| Some(*v) != s.language.as_ref()) {
-        p.insert("language".to_owned(), json!(tag));
-    }
-    Ok(())
-}
-
 /// The percentages of the Font tab and the Character tab, and the spacing.
-fn character_params(d: &Draft, s: &Start, _unit: Unit, p: &mut Map<String, Value>) -> Result<(), String> {
+fn character_params(d: &Draft, s: &Start, boxes: Boxes<'_>, p: &mut Map<String, Value>) -> Result<(), String> {
     // The Font tab's and the Character tab's percentages.
     if let Some(text) = &d.transparency {
-        let n = parse_percent(text, "Transparency")?;
+        let n = parse_percent(text, n_!("Transparency"))?;
         if !(0.0..=100.0).contains(&n) {
             return Err("Transparency is from 0% to 100%.".to_owned());
         }
@@ -470,7 +395,7 @@ fn character_params(d: &Draft, s: &Start, _unit: Unit, p: &mut Map<String, Value
         }
     }
     if let Some(text) = &d.scale {
-        let n = parse_percent(text, "Scale")?;
+        let n = parse_percent(text, n_!("Scale"))?;
         if !(1.0..=600.0).contains(&n) {
             return Err("Scale is from 1% to 600%.".to_owned());
         }
@@ -480,76 +405,52 @@ fn character_params(d: &Draft, s: &Start, _unit: Unit, p: &mut Map<String, Value
     }
     let kind = d.spacing.or_else(|| s.spacing.map(Spacing::of)).unwrap_or(Spacing::Normal);
     if kind != Spacing::Normal || d.spacing.is_some() {
-        let by = match kind {
-            Spacing::Normal => 0.0,
-            _ => match &d.spacing_by {
-                Some(text) => parse_points(text, "By")?.abs(),
-                None => s.spacing.map(f64::abs).ok_or_else(|| "By: type a number, since the spacing of the shapes differs.".to_owned())?,
-            },
+        let mut by = match (kind, &d.spacing_by, s.spacing) {
+            (Spacing::Normal, ..) => TypedLength { amount: 0.0, unit: None },
+            (_, Some(text), _) => boxes.read(TextLength::Spacing, text, n_!("By"))?,
+            (_, None, Some(was)) => TypedLength { amount: was, unit: None },
+            (_, None, None) => return Err("By: type a number, since the spacing of the shapes differs.".to_owned()),
         };
-        let points = match kind {
-            Spacing::Normal => 0.0,
-            Spacing::Expanded => by,
-            Spacing::Condensed => -by,
-        };
-        if points.abs() > 1584.0 {
+        by.amount = if kind == Spacing::Condensed { -by.amount.abs() } else { by.amount.abs() };
+        if by.amount.abs() > 1584.0 {
             return Err("By is at most 1584 points.".to_owned());
         }
-        if !same(points, s.spacing) {
-            p.insert("spacing".to_owned(), json!(points));
-        }
+        by.put(p, TextLength::Spacing, s.spacing);
     }
     Ok(())
 }
 
 /// The Paragraph tab's indents and spacing.
-fn paragraph_params(d: &Draft, s: &Start, unit: Unit, p: &mut Map<String, Value>) -> Result<(), String> {
+fn paragraph_params(d: &Draft, s: &Start, boxes: Boxes<'_>, p: &mut Map<String, Value>) -> Result<(), String> {
     // The Paragraph tab.
-    for (key, text, was, what) in [
-        ("ind_left", &d.ind_left, s.ind_left, "Before text"),
-        ("ind_right", &d.ind_right, s.ind_right, "After text"),
-        ("ind_first", &d.ind_first, s.ind_first, "First line"),
+    for (length, text, was, what) in [
+        (TextLength::IndLeft, &d.ind_left, s.ind_left, n_!("Before text")),
+        (TextLength::IndRight, &d.ind_right, s.ind_right, n_!("After text")),
+        (TextLength::IndFirst, &d.ind_first, s.ind_first, n_!("First line")),
+        (TextLength::SpaceBefore, &d.space_before, s.space_before, n_!("Before")),
+        (TextLength::SpaceAfter, &d.space_after, s.space_after, n_!("After")),
     ] {
         if let Some(text) = text {
-            let inches = parse_paper(text, unit, what)?;
-            if !same(inches, was) {
-                p.insert(key.to_owned(), json!(inches));
-            }
-        }
-    }
-    for (key, text, was, what) in
-        [("space_before", &d.space_before, s.space_before, "Before"), ("space_after", &d.space_after, s.space_after, "After")]
-    {
-        if let Some(text) = text {
-            let points = parse_points(text, what)?;
-            if !same(points, was) {
-                p.insert(key.to_owned(), json!(points));
-            }
+            boxes.read(length, text, what)?.put(p, length, was);
         }
     }
     if let Some(text) = &d.line {
-        let (share, n) = parse_share_or_points(text, "Line")?;
-        let unchanged = match s.line {
-            Some(LineSpacing::Percent(was)) => share && same(n, Some(was)),
-            Some(LineSpacing::Points(was)) => !share && same(n, Some(was)),
-            None => false,
+        let (share, height) = match s.line {
+            Some(LineSpacing::Percent(was)) => (Some(was), None),
+            Some(LineSpacing::Points(was)) => (None, Some(was)),
+            None => (None, None),
         };
-        if !unchanged {
-            p.insert(if share { "line_spacing" } else { "line_height" }.to_owned(), json!(n));
-        }
+        boxes.put_share_or_length(p, text, n_!("Line"), ("line_spacing", share), (TextLength::LineHeight, height))?;
     }
     Ok(())
 }
 
 /// The Text Block tab's margins.
-fn block_params(d: &Draft, s: &Start, _unit: Unit, p: &mut Map<String, Value>) -> Result<(), String> {
+fn block_params(d: &Draft, s: &Start, boxes: Boxes<'_>, p: &mut Map<String, Value>) -> Result<(), String> {
     // The Text Block tab's margins.
-    for ((key, text), was) in ["margin_left", "margin_right", "margin_top", "margin_bottom"].into_iter().zip(&d.margins).zip(s.margins) {
+    for ((length, text), was) in TextLength::MARGINS.into_iter().zip(&d.margins).zip(s.margins) {
         if let Some(text) = text {
-            let points = parse_points(text, "A margin")?;
-            if !same(points, was) {
-                p.insert(key.to_owned(), json!(points));
-            }
+            boxes.read(length, text, n_!("A margin"))?.put(p, length, was);
         }
     }
     Ok(())
@@ -561,7 +462,7 @@ fn stops_value(stops: &[TabStop]) -> Value {
 }
 
 /// The Tabs tab's stops and default distance.
-fn tabs_params(d: &Draft, s: &Start, unit: Unit, p: &mut Map<String, Value>) -> Result<(), String> {
+fn tabs_params(d: &Draft, s: &Start, boxes: Boxes<'_>, p: &mut Map<String, Value>) -> Result<(), String> {
     // The Tabs tab. What goes is the change of the list from the one the dialog opened with, slot by slot: each shape takes the slots that changed and keeps its own
     // stops in the others, and nothing goes when the list ends as it opened.
     if let Some(list) = &d.tabs {
@@ -574,16 +475,13 @@ fn tabs_params(d: &Draft, s: &Start, unit: Unit, p: &mut Map<String, Value>) -> 
         }
     }
     if let Some(text) = &d.default_tab {
-        let inches = parse_paper(text, unit, "Default tab stops")?;
-        if !same(inches, s.default_tab) {
-            p.insert("default_tab".to_owned(), json!(inches));
-        }
+        boxes.read(TextLength::DefaultTab, text, n_!("Default tab stops"))?.put(p, TextLength::DefaultTab, s.default_tab);
     }
     Ok(())
 }
 
 /// The Bullets tab's style, characters, size and text position.
-fn bullets_params(d: &Draft, s: &Start, unit: Unit, p: &mut Map<String, Value>) -> Result<(), String> {
+fn bullets_params(d: &Draft, s: &Start, boxes: Boxes<'_>, p: &mut Map<String, Value>) -> Result<(), String> {
     // The Bullets tab.
     if let Some(bullet) = d.bullet.filter(|b| Some(*b) != s.bullet) {
         p.insert("bullet".to_owned(), json!(bullet));
@@ -592,21 +490,15 @@ fn bullets_params(d: &Draft, s: &Start, unit: Unit, p: &mut Map<String, Value>) 
         p.insert("bullet_chars".to_owned(), json!(chars));
     }
     if let Some(text) = &d.bullet_size {
-        let (share, n) = parse_share_or_points(text, "Font size")?;
-        let unchanged = match s.bullet_size {
-            Some(BulletSize::Percent(was)) => share && same(n, Some(was)),
-            Some(BulletSize::Points(was)) => !share && same(n, Some(was)),
-            None => false,
+        let (share, points) = match s.bullet_size {
+            Some(BulletSize::Percent(was)) => (Some(was), None),
+            Some(BulletSize::Points(was)) => (None, Some(was)),
+            None => (None, None),
         };
-        if !unchanged {
-            p.insert(if share { "bullet_size" } else { "bullet_points" }.to_owned(), json!(n));
-        }
+        boxes.put_share_or_length(p, text, n_!("Font size"), ("bullet_size", share), (TextLength::BulletPoints, points))?;
     }
     if let Some(text) = &d.text_position {
-        let inches = parse_paper(text, unit, "Text position")?;
-        if !same(inches, s.text_position) {
-            p.insert("text_position".to_owned(), json!(inches));
-        }
+        boxes.read(TextLength::TextPosition, text, n_!("Text position"))?.put(p, TextLength::TextPosition, s.text_position);
     }
     Ok(())
 }
@@ -637,6 +529,7 @@ fn fill_start(start: &mut Start, all: &[TextSettings]) {
     start.bullet_chars = agree(all, |s| s.bullet_chars.clone());
     start.bullet_size = agree(all, |s| s.bullet_size);
     start.text_position = agree(all, |s| s.text_position);
+    start.units = all.last().map(|s| s.units.clone()).unwrap_or_default();
 }
 
 /// The caption of a box, in a column of one width so the boxes line up.
@@ -774,41 +667,42 @@ fn language_list(ui: &mut Ui, d: &mut TextDialog, seen: &mut Vec<(String, egui::
 
 fn character_tab(ui: &mut Ui, t: &Tokens, d: &mut TextDialog, seen: &mut Vec<(String, egui::Rect, bool)>) {
     ui.horizontal(|ui| {
-        caption(ui, t, "Scale", true);
+        caption(ui, t, tl!("Scale"), true);
         let shown = d.start.scale.map(percent_text).unwrap_or_default();
-        boxed(ui, Field { label: "Scale", name: "textdialog.scale", shown, draft: &mut d.draft.scale, enabled: true }, 70.0, seen);
-        if let Some(n) = number_list(ui, "Scales", "textdialog.scale.list", &SCALE_LIST, "%", seen) {
+        boxed(ui, Field { label: tl!("Scale"), name: "textdialog.scale", shown, draft: &mut d.draft.scale, enabled: true }, 70.0, seen);
+        if let Some(n) = number_list(ui, tl!("Scales"), "textdialog.scale.list", &SCALE_LIST, "%", seen) {
             d.draft.scale = Some(format!("{n}%"));
         }
     });
     ui.add_space(6.0);
     let now = d.draft.spacing.or_else(|| d.start.spacing.map(Spacing::of));
     ui.horizontal(|ui| {
-        caption(ui, t, "Spacing", true);
-        for (kind, word, caption) in
-            [(Spacing::Normal, "normal", "Normal"), (Spacing::Expanded, "expanded", "Expanded"), (Spacing::Condensed, "condensed", "Condensed")]
-        {
-            let field = Field {
-                label: &format!("{caption} spacing"),
-                name: &format!("textdialog.spacing.{word}"),
-                shown: caption,
-                draft: now == Some(kind),
-                enabled: true,
-            };
+        caption(ui, t, tl!("Spacing"), true);
+        for (kind, word, caption, said) in [
+            (Spacing::Normal, "normal", tl!("Normal"), tl!("Normal spacing")),
+            (Spacing::Expanded, "expanded", tl!("Expanded"), tl!("Expanded spacing")),
+            (Spacing::Condensed, "condensed", tl!("Condensed"), tl!("Condensed spacing")),
+        ] {
+            let field = Field { label: said, name: &format!("textdialog.spacing.{word}"), shown: caption, draft: now == Some(kind), enabled: true };
             if radio(ui, t, field, seen) {
                 d.draft.spacing = Some(kind);
             }
         }
     });
     let by_enabled = matches!(now, Some(Spacing::Expanded | Spacing::Condensed));
-    let shown = d.start.spacing.map(|n| points_text(n.abs())).unwrap_or_default();
-    text_box(ui, t, Field { label: "Spacing by", name: "textdialog.spacing.by", shown, draft: &mut d.draft.spacing_by, enabled: by_enabled }, seen);
+    let shown = d.boxes().shown(TextLength::Spacing, d.start.spacing.map(f64::abs));
+    text_box(
+        ui,
+        t,
+        Field { label: tl!("Spacing by"), name: "textdialog.spacing.by", shown, draft: &mut d.draft.spacing_by, enabled: by_enabled },
+        seen,
+    );
     ui.add_space(6.0);
     ui.add(
         egui::Label::new(
-            RichText::new(
-                "Scale makes the characters narrower below 100% and wider above it. Spacing moves the letters apart or together by the amount in By.",
-            )
+            RichText::new(tl!(
+                "Scale makes the characters narrower below 100% and wider above it. Spacing moves the letters apart or together by the amount in By."
+            ))
             .font(theme::font(size::LABEL))
             .color(t.text_dim),
         )
@@ -817,41 +711,55 @@ fn character_tab(ui: &mut Ui, t: &Tokens, d: &mut TextDialog, seen: &mut Vec<(St
 }
 
 fn paragraph_tab(ui: &mut Ui, t: &Tokens, d: &mut TextDialog, seen: &mut Vec<(String, egui::Rect, bool)>) {
-    widgets::dim_heading(ui, t, "Alignment");
+    widgets::dim_heading(ui, t, tl!("Alignment"));
     let now = d.draft.align.or(d.start.align);
     ui.horizontal_wrapped(|ui| {
-        for (word, label) in [("left", "Left"), ("center", "Centered"), ("right", "Right"), ("justify", "Justified"), ("distributed", "Distributed")]
-        {
+        for (word, label) in [
+            ("left", tl!("Left")),
+            ("center", tl!("Centered")),
+            ("right", tl!("Right")),
+            ("justify", tl!("Justified")),
+            ("distributed", tl!("Distributed")),
+        ] {
             if radio(ui, t, Field { label, name: &format!("textdialog.align.{word}"), shown: label, draft: now == Some(word), enabled: true }, seen) {
                 d.draft.align = Some(word);
             }
         }
     });
     ui.add_space(6.0);
-    widgets::dim_heading(ui, t, "Indentation");
-    let unit = d.unit;
-    let length = |n: Option<f64>| n.map(|inches| length_text(inches, unit)).unwrap_or_default();
-    let (left, right, first) = (length(d.start.ind_left), length(d.start.ind_right), length(d.start.ind_first));
-    text_box(ui, t, Field { label: "Before text", name: "textdialog.ind_left", shown: left, draft: &mut d.draft.ind_left, enabled: true }, seen);
-    text_box(ui, t, Field { label: "After text", name: "textdialog.ind_right", shown: right, draft: &mut d.draft.ind_right, enabled: true }, seen);
-    text_box(ui, t, Field { label: "First line", name: "textdialog.ind_first", shown: first, draft: &mut d.draft.ind_first, enabled: true }, seen);
-    ui.add_space(6.0);
-    widgets::dim_heading(ui, t, "Spacing");
-    let before = d.start.space_before.map(points_text).unwrap_or_default();
-    let after = d.start.space_after.map(points_text).unwrap_or_default();
+    widgets::dim_heading(ui, t, tl!("Indentation"));
+    let boxes = d.boxes();
+    let (left, right) = (boxes.shown(TextLength::IndLeft, d.start.ind_left), boxes.shown(TextLength::IndRight, d.start.ind_right));
+    let first = boxes.shown(TextLength::IndFirst, d.start.ind_first);
+    let (before, after) = (boxes.shown(TextLength::SpaceBefore, d.start.space_before), boxes.shown(TextLength::SpaceAfter, d.start.space_after));
     let line = match d.start.line {
         Some(LineSpacing::Percent(n)) => percent_text(n),
-        Some(LineSpacing::Points(n)) => points_text(n),
+        Some(LineSpacing::Points(n)) => boxes.shown(TextLength::LineHeight, Some(n)),
         None => String::new(),
     };
-    let field = Field { label: "Space before", name: "textdialog.space_before", shown: before, draft: &mut d.draft.space_before, enabled: true };
+    text_box(ui, t, Field { label: tl!("Before text"), name: "textdialog.ind_left", shown: left, draft: &mut d.draft.ind_left, enabled: true }, seen);
+    text_box(
+        ui,
+        t,
+        Field { label: tl!("After text"), name: "textdialog.ind_right", shown: right, draft: &mut d.draft.ind_right, enabled: true },
+        seen,
+    );
+    text_box(
+        ui,
+        t,
+        Field { label: tl!("First line"), name: "textdialog.ind_first", shown: first, draft: &mut d.draft.ind_first, enabled: true },
+        seen,
+    );
+    ui.add_space(6.0);
+    widgets::dim_heading(ui, t, tl!("Spacing"));
+    let field = Field { label: tl!("Space before"), name: "textdialog.space_before", shown: before, draft: &mut d.draft.space_before, enabled: true };
     text_box(ui, t, field, seen);
-    let field = Field { label: "Space after", name: "textdialog.space_after", shown: after, draft: &mut d.draft.space_after, enabled: true };
+    let field = Field { label: tl!("Space after"), name: "textdialog.space_after", shown: after, draft: &mut d.draft.space_after, enabled: true };
     text_box(ui, t, field, seen);
-    text_box(ui, t, Field { label: "Line spacing", name: "textdialog.line", shown: line, draft: &mut d.draft.line, enabled: true }, seen);
+    text_box(ui, t, Field { label: tl!("Line spacing"), name: "textdialog.line", shown: line, draft: &mut d.draft.line, enabled: true }, seen);
     ui.add(
         egui::Label::new(
-            RichText::new("Line is a percentage of the text's size, like 120%, or an exact height, like 14 pt.")
+            RichText::new(tl!("Line is a percentage of the text's size, like 120%, or an exact height, like 14 pt."))
                 .font(theme::font(size::LABEL))
                 .color(t.text_dim),
         )
@@ -861,10 +769,10 @@ fn paragraph_tab(ui: &mut Ui, t: &Tokens, d: &mut TextDialog, seen: &mut Vec<(St
 
 /// The Text Block tab: the vertical alignment and the four margins. The text background is drawn quiet with its name, as no command sets it.
 fn block_tab(ui: &mut Ui, t: &Tokens, d: &mut TextDialog, seen: &mut Vec<(String, egui::Rect, bool)>) {
-    widgets::dim_heading(ui, t, "Vertical alignment");
+    widgets::dim_heading(ui, t, tl!("Vertical alignment"));
     let now = d.draft.valign.or(d.start.valign);
     ui.horizontal(|ui| {
-        for (word, label) in [("top", "Top"), ("middle", "Middle"), ("bottom", "Bottom")] {
+        for (word, label) in [("top", tl!("Top")), ("middle", tl!("Middle")), ("bottom", tl!("Bottom"))] {
             let field = Field { label, name: &format!("textdialog.valign.{word}"), shown: label, draft: now == Some(word), enabled: true };
             if radio(ui, t, field, seen) {
                 d.draft.valign = Some(word);
@@ -872,20 +780,19 @@ fn block_tab(ui: &mut Ui, t: &Tokens, d: &mut TextDialog, seen: &mut Vec<(String
         }
     });
     ui.add_space(8.0);
-    widgets::dim_heading(ui, t, "Margins");
-    for (n, (label, name)) in
-        [("Left margin", "left"), ("Right margin", "right"), ("Top margin", "top"), ("Bottom margin", "bottom")].into_iter().enumerate()
-    {
-        let shown = d.start.margins.get(n).copied().flatten().map(points_text).unwrap_or_default();
+    widgets::dim_heading(ui, t, tl!("Margins"));
+    let sides = [(tl!("Left margin"), "left"), (tl!("Right margin"), "right"), (tl!("Top margin"), "top"), (tl!("Bottom margin"), "bottom")];
+    for (n, ((label, name), length)) in sides.into_iter().zip(TextLength::MARGINS).enumerate() {
+        let shown = d.boxes().shown(length, d.start.margins.get(n).copied().flatten());
         if let Some(slot) = d.draft.margins.get_mut(n) {
             text_box(ui, t, Field { label, name: &format!("textdialog.margin.{name}"), shown, draft: slot, enabled: true }, seen);
         }
     }
     ui.add_space(8.0);
-    widgets::dim_heading(ui, t, "Text background: no command sets it yet");
+    widgets::dim_heading(ui, t, tl!("Text background: no command sets it yet"));
     ui.add_enabled_ui(false, |ui| {
         ui.horizontal(|ui| {
-            for (caption, name) in [("None", "none"), ("Solid color", "solid")] {
+            for (caption, name) in [(tc!("dialog.text", "None"), "none"), (tl!("Solid color"), "solid")] {
                 let r = ui.radio(false, caption);
                 seen.push((format!("textdialog.background.{name}"), r.rect, false));
             }
@@ -908,26 +815,26 @@ fn tabs_tab(ui: &mut Ui, t: &Tokens, d: &mut TextDialog, seen: &mut Vec<(String,
         tab_action(d, &stops, action, unit);
     }
     ui.add_space(8.0);
-    default_tab_stops(ui, t, d, unit, seen);
+    default_tab_stops(ui, t, d, seen);
 }
 
 fn align_caption(align: TabAlign) -> &'static str {
     match align {
-        TabAlign::Left => "Left",
-        TabAlign::Center => "Center",
-        TabAlign::Right => "Right",
-        TabAlign::Decimal => "Decimal",
+        TabAlign::Left => tl!("Left"),
+        TabAlign::Center => tl!("Center"),
+        TabAlign::Right => tl!("Right"),
+        TabAlign::Decimal => tl!("Decimal"),
     }
 }
 
 fn bullets_tab(ui: &mut Ui, t: &Tokens, d: &mut TextDialog, seen: &mut Vec<(String, egui::Rect, bool)>) {
-    widgets::dim_heading(ui, t, "Style");
+    widgets::dim_heading(ui, t, tl!("Style"));
     let now = d.draft.bullet.or(d.start.bullet);
     ui.horizontal_wrapped(|ui| {
         for (n, label) in BULLETS {
             let (rect, resp) = ui.allocate_exact_size(vec2(44.0, 36.0), Sense::click());
             let on = now == Some(n);
-            resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, on, label));
+            resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, on, text(label)));
             let painter = ui.painter();
             painter.rect(
                 rect,
@@ -938,7 +845,7 @@ fn bullets_tab(ui: &mut Ui, t: &Tokens, d: &mut TextDialog, seen: &mut Vec<(Stri
             );
             paint_mark(painter, rect.shrink(8.0), n, t);
             seen.push((format!("textdialog.bullet.{n}"), rect, true));
-            let resp = resp.screen_tip(label);
+            let resp = resp.screen_tip(text(label));
             if resp.clicked() {
                 d.draft.bullet = Some(n);
             }
@@ -948,21 +855,26 @@ fn bullets_tab(ui: &mut Ui, t: &Tokens, d: &mut TextDialog, seen: &mut Vec<(Stri
     // The boxes say nothing of a paragraph with no bullet, so they are greyed while None is chosen.
     let enabled = now.is_some_and(|n| n != 0);
     let chars = d.start.bullet_chars.clone().unwrap_or_default();
-    let field = Field { label: "Bullet characters", name: "textdialog.bullet.chars", shown: chars, draft: &mut d.draft.bullet_chars, enabled };
+    let field = Field { label: tl!("Bullet characters"), name: "textdialog.bullet.chars", shown: chars, draft: &mut d.draft.bullet_chars, enabled };
     text_box(ui, t, field, seen);
     let size = match d.start.bullet_size {
         Some(BulletSize::Percent(n)) => percent_text(n),
-        Some(BulletSize::Points(n)) => points_text(n),
+        Some(BulletSize::Points(n)) => d.boxes().shown(TextLength::BulletPoints, Some(n)),
         None => String::new(),
     };
-    text_box(ui, t, Field { label: "Bullet font size", name: "textdialog.bullet.size", shown: size, draft: &mut d.draft.bullet_size, enabled }, seen);
-    let unit = d.unit;
-    let position = d.start.text_position.map(|inches| length_text(inches, unit)).unwrap_or_default();
-    let field = Field { label: "Text position", name: "textdialog.bullet.position", shown: position, draft: &mut d.draft.text_position, enabled };
+    text_box(
+        ui,
+        t,
+        Field { label: tl!("Bullet font size"), name: "textdialog.bullet.size", shown: size, draft: &mut d.draft.bullet_size, enabled },
+        seen,
+    );
+    let position = d.boxes().shown(TextLength::TextPosition, d.start.text_position);
+    let field =
+        Field { label: tl!("Text position"), name: "textdialog.bullet.position", shown: position, draft: &mut d.draft.text_position, enabled };
     text_box(ui, t, field, seen);
     ui.add(
         egui::Label::new(
-            RichText::new("Font size is a percentage of the paragraph's first character, like 80%, or a size, like 14 pt. Bullet characters stand in for the mark.")
+            RichText::new(tl!("Font size is a percentage of the paragraph's first character, like 80%, or a size, like 14 pt. Bullet characters stand in for the mark."))
                 .font(theme::font(size::LABEL))
                 .color(t.text_dim),
         )
@@ -1002,7 +914,7 @@ fn paint_mark(painter: &egui::Painter, rect: egui::Rect, n: u8, t: &Tokens) {
             painter.line_segment([c + vec2(-r * 0.25, r * 0.8), c + vec2(r, -r * 0.9)], s);
         }
         _ => {
-            painter.text(c, egui::Align2::CENTER_CENTER, "None", theme::font(size::LABEL), t.text_dim);
+            painter.text(c, egui::Align2::CENTER_CENTER, tc!("text.bullets", "None"), theme::font(size::LABEL), t.text_dim);
         }
     }
 }

@@ -4,6 +4,7 @@
 //! change. A cell with the same formula on both sides that works out to another value is **derived** and is not listed (the cell it follows is), but for the frame cells of a shape.
 
 mod links;
+mod pairs;
 
 use std::sync::Arc;
 
@@ -18,6 +19,8 @@ use crate::check::cells::{self, Same, Tables, class_of, is_default, kind_of, own
 use crate::check::compare::pair_keyed;
 use crate::check::meter::Stop;
 pub(super) use links::layer_names;
+pub(super) use pairs::ShapePairs;
+use pairs::formula_as_new;
 
 /// The steps one lookup of what the sheets above a cell give is charged.
 const RESOLVE_STEPS: usize = 16;
@@ -72,6 +75,8 @@ pub(super) struct SheetCtx<'a> {
     pub(super) mode: Mode,
     pub(super) unit: Unit,
     pub(super) layers: Option<(&'a [String], &'a [String], &'a [usize])>,
+    /// For a master, the shapes of its two drawings paired: the number a shape has on the older side, as the newer side numbers it.
+    pub(super) pairs: Option<&'a ShapePairs>,
 }
 
 impl<'d> Walk<'d> {
@@ -143,7 +148,7 @@ impl<'d> Walk<'d> {
         if differs {
             // A cell with the same formula on both sides works out to another value because something it names changed: the cause is listed, not the cell (but for a shape's frame).
             let derived = match (old.and_then(own_formula), new.and_then(own_formula)) {
-                (Some(x), Some(y)) => same_formula(x, y) != Same::No,
+                (Some(x), Some(y)) => same_formula(&formula_as_new(x, ctx.pairs), y) != Same::No,
                 _ => false,
             };
             let frame = ctx.mode == Mode::Shape && place.at.section.is_none() && is_frame(place.name);
@@ -155,7 +160,7 @@ impl<'d> Walk<'d> {
         if self.req.formulas {
             let formulas = match (a.formula, b.formula) {
                 (None, None) => false,
-                (Some(x), Some(y)) => same_formula(x, y) == Same::No,
+                (Some(x), Some(y)) => same_formula(&formula_as_new(x, ctx.pairs), y) == Same::No,
                 _ => true,
             };
             if formulas {

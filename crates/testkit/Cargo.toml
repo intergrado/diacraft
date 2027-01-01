@@ -17,6 +17,8 @@ diacraft-doc = { workspace = true }
 diacraft-engine = { workspace = true, features = ["test-support"] }
 # The hostile-file sweeps (`door`): the drawing a reader made is written as a `.diacraft` file before it goes through the engine's open (`door/pipeline.rs`).
 diacraft-native = { workspace = true }
+# The outline of a shape on its page (`drawn_outline.rs`), by the renderer's own arithmetic of a row (layer 0).
+diacraft-geom = { workspace = true }
 diacraft-testkit-base = { workspace = true }
 diacraft-vsdx = { workspace = true }
 serde_json = { workspace = true }

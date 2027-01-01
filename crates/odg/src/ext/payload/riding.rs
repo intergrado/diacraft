@@ -112,6 +112,8 @@ fn is_one_latin_run(text: &Text) -> bool {
         match part {
             TextPart::Chars(chars) | TextPart::Fld { text: chars, .. } => letters.add(chars),
             TextPart::Cp(ix) | TextPart::Pp(ix) | TextPart::Tp(ix) if *ix != 0 => return false,
+            // Hidden words are a run of their own.
+            TextPart::Hidden(_) => return false,
             _ => {}
         }
     }

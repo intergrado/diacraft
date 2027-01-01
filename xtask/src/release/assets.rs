@@ -19,12 +19,12 @@ const ASSET_EXT: &[&str] = &[
     // file made with the reference app must never be committed at all (AGENTS.md).
     "vsd", "vsdx", "vsdm", "vss", "vssx", "vssm", "vst", "vstx", "vstm", "vdx", "vsx", "vtx", "vsl", "vdw",
     // CAD and metafile documents (the formats DiaCraft imports): someone else's drawings, so assets too.
-    "dwg", "dxf", "emf", "wmf",
+    "dwg", "dxf", "emf", "emz", "wmf", "wmz",
     // The other drawings the program opens (its own drawings, templates and stencils, OpenDocument's, draw.io's, scenes, graphs, process models,
     // flowcharts and zipped SVG), and the workbooks, dictionaries and archives that it reads or a page offers. Text that the tree keeps its own data
     // in (`json`, `csv`, `tsv`, `txt`) is not listed.
     "diacraft", "diacraft-template", "diacraft-stencil", "odg", "otg", "fodg", "drawio", "dio", "excalidraw", "svgz", "dot", "gv", "graphml", "bpmn",
-    "mmd", "mermaid", "xlsx", "xlsm", "aff", "dic", "oxt", "zip",
+    "xpdl", "mmd", "mermaid", "xlsx", "xlsm", "aff", "dic", "oxt", "zip",
 ];
 const ASSET_DIRS: &[&str] = &["assets/", "samples/"];
 

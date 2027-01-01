@@ -24,7 +24,7 @@
   <link data-trunk rel="copy-file" href="../../site/assets/icon-512.png" />
   <link rel="manifest" href="diacraft.webmanifest" />
   <link data-trunk rel="css" href="page.css" />
-  <link data-trunk rel="rust" data-bin="diacraft-web" data-cargo-profile-release="web" data-wasm-opt="z" />
+  <link data-trunk rel="rust" data-bin="diacraft-web" data-cargo-profile-release="web" data-wasm-opt="z" data-wasm-opt-params="-Oz" />
 </head>
 <body>
   <main>
@@ -38,5 +38,19 @@
       <button id="diacraft_again" type="button" hidden>Try again</button>
     </div>
   </main>
+  <!-- What loader.js shows when the program has stopped by a fault: the program's own code cannot be trusted to draw then. It makes the canvas and the rest of the landmark that holds
+       it inert, writes what the panic said (if it did) in the line below, and puts the keyboard on Reload. -->
+  <div id="diacraft_stopped" role="alertdialog" aria-modal="true" aria-labelledby="diacraft_stopped_heading" aria-describedby="diacraft_stopped_words" hidden>
+    <div id="diacraft_stopped_card">
+      <h1 id="diacraft_stopped_heading">DiaCraft stopped working</h1>
+      <p id="diacraft_stopped_words">A fault in the program stopped it. Reload the page: if DiaCraft kept a copy of your drawing, it offers it. Other changes you had not saved are lost.</p>
+      <p id="diacraft_said" hidden>What it said:</p>
+      <pre id="diacraft_said_line" hidden></pre>
+      <div id="diacraft_stopped_buttons">
+        <button id="diacraft_reload" type="button">Reload</button>
+        <a id="diacraft_report" href="https://github.com/intergrado/diacraft/issues/new" target="_blank" rel="noopener noreferrer">Report the fault</a>
+      </div>
+    </div>
+  </div>
 </body>
 </html>

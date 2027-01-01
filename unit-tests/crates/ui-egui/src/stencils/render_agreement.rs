@@ -21,6 +21,9 @@ use super::*;
 /// walked in pieces, so a point that is on one is a few thousandths from the other.
 const NEAR: f64 = 0.01;
 
+/// The same for a master of many metres, as a share of its size: the pieces of an arc of 30 m stand off it by more than [`NEAR`], and by a hundredth of a point in a tile.
+const NEAR_SHARE: f64 = 2.0e-4;
+
 /// The lowest channel of a colour that white paper hides: the paper's own white, and a theme's near-white (`#fcfbf8`).
 const PAPER: u8 = 245;
 
@@ -86,9 +89,11 @@ impl Target for Recorder {
     fn fill_with_paint_transform(&mut self, path: &BezPath, paint: &Paint, even_odd: bool, _: Affine) {
         self.fill(path, paint, even_odd);
     }
-    fn stroke(&mut self, path: &BezPath, _: &Stroke, paint: &Paint) {
-        if !matches!(paint, Paint::Solid(c) if c.a == 0) {
-            self.painted.push(path.clone());
+    fn stroke_with_paint_transform(&mut self, path: &BezPath, _: &Stroke, paint: &Paint, _: Affine) {
+        // A run of no length paints nothing, whatever the cap, and a target takes it out.
+        let path = diacraft_render::without_points(path);
+        if !matches!(paint, Paint::Solid(c) if c.a == 0) && !path.is_empty() {
+            self.painted.push(path.into_owned());
         }
     }
     fn blurred<F: FnOnce(&mut Self)>(&mut self, _: f64, draw: F) {
@@ -122,11 +127,11 @@ fn to_segment(p: P, a: P, b: P) -> f64 {
     geom::distance(p, (a.0 + t * dx, a.1 + t * dy))
 }
 
-/// Whether `p` is within [`NEAR`] of one of the `lines`, which are polylines.
-fn on_a_line(p: P, lines: &[Vec<P>]) -> bool {
+/// Whether `p` is within `near` of one of the `lines`, which are polylines.
+fn on_a_line(p: P, lines: &[Vec<P>], near: f64) -> bool {
     lines.iter().any(|line| match line.as_slice() {
-        [only] => geom::distance(p, *only) <= NEAR,
-        _ => line.windows(2).any(|pair| matches!(pair, [a, b] if to_segment(p, *a, *b) <= NEAR)),
+        [only] => geom::distance(p, *only) <= near,
+        _ => line.windows(2).any(|pair| matches!(pair, [a, b] if to_segment(p, *a, *b) <= near)),
     })
 }
 
@@ -163,13 +168,18 @@ fn flattened(path: &BezPath) -> (Vec<Vec<P>>, Vec<P>) {
 }
 
 /// What the renderer draws of the page `page`, and what it says it left out. The letters are no geometry: a frame that may lay out no text leaves them out, and says so.
+/// Of the hatching inside a shape it says that it is near the reference and not the same, which is no matter here.
 fn recorded(doc: &diacraft_engine::doc::Document, page: u32) -> (Recorder, Vec<diacraft_render::Skipped>) {
     let (w, h) = diacraft_render::page_paper_size(doc, page).unwrap();
     let mut recorder = Recorder::new((w * 100.0, h * 100.0));
     let mut renderer = Renderer::new();
     renderer.set_limits(Limits { max_text_chars: 0, ..Limits::default() });
     renderer.set_paper(None);
-    let skipped = renderer.draw_onto(doc, page, &mut recorder).into_iter().filter(|s| s.kind != SkipKind::TextCharBudget).collect();
+    let skipped = renderer
+        .draw_onto(doc, page, &mut recorder)
+        .into_iter()
+        .filter(|s| !matches!(s.kind, SkipKind::TextCharBudget | SkipKind::PatternApproximate))
+        .collect();
     (recorder, skipped)
 }
 
@@ -207,7 +217,8 @@ fn disagreement(master: &MasterInfo) -> Option<String> {
     drawn_plain(&mut session, page, id);
     let doc = session.document().unwrap();
     let scene = Scene::build_all(doc, page, session.revision()).unwrap();
-    let (_, tile) = drawn(&scene, scene.get(id).unwrap());
+    let named = scene.get(id).unwrap();
+    let (_, tile) = drawn(&scene, &placed(&scene, named, master.part));
 
     let (recorder, skipped) = recorded(doc, page);
     if !skipped.is_empty() {
@@ -226,19 +237,21 @@ fn disagreement(master: &MasterInfo) -> Option<String> {
     if figure_of(master).is_none() {
         return Some("the page draws it and its tile has no figure".to_owned());
     }
+    // A line with two ends that is a group (a block arrow) is drawn from its members, which have no marks of its own.
     // The marks at the ends of a one-dimensional master are centred on the vertices of its line, and the picture's line stops under them: a mark is the tile's own (`tile_ends.rs`), and
     // the end of the line it is drawn on is not asked to be on the picture's.
-    let ends_apart = master.directed_preview();
-    if let Some(p) = a_piece_off(&tile, &lines, ends_apart) {
+    let ends_apart = master.directed_preview() && !named.is_group;
+    let near = NEAR.max(NEAR_SHARE * span);
+    if let Some(p) = a_piece_off(&tile, &lines, ends_apart, near) {
         return Some(format!("the tile draws a line through ({:.3}, {:.3}) where the page draws none", p.0, p.1));
     }
     for path in &tile {
         let last = path.len().saturating_sub(1);
-        if let Some((_, p)) = path.iter().enumerate().find(|(at, p)| !(ends_apart && (*at == 0 || *at == last)) && !on_a_line(**p, &lines)) {
+        if let Some((_, p)) = path.iter().enumerate().find(|(at, p)| !(ends_apart && (*at == 0 || *at == last)) && !on_a_line(**p, &lines, near)) {
             return Some(format!("the tile draws a path through ({:.3}, {:.3}) where the page draws nothing", p.0, p.1));
         }
     }
-    if !ends_apart && let Some(p) = joins.iter().find(|p| !on_a_line((p.0, p.1), &tile)) {
+    if !ends_apart && let Some(p) = joins.iter().find(|p| !on_a_line((p.0, p.1), &tile, near)) {
         return Some(format!("the page draws through ({:.3}, {:.3}) where the tile draws nothing", p.0, p.1));
     }
     None
@@ -256,7 +269,6 @@ fn the_tile_of_every_master_the_engine_has_draws_what_the_page_draws_of_the_shap
             && !m.id.starts_with("xfunc.swimlane")
             && !crate::stencils::runs_report(m)
             && !diacraft_engine::schedule::seams::follows_another(&m.id)
-            && !diacraft_engine::test_support::builds_on_drop(&m.id)
     };
     let words = |m: &MasterInfo| disagreement(m).map(|why| format!("{}: {why}", m.id));
     // Each master is dropped in a session of its own, so four threads share them.
@@ -270,13 +282,20 @@ fn the_tile_of_every_master_the_engine_has_draws_what_the_page_draws_of_the_shap
     assert!(failed.is_empty(), "{} of {} masters disagree:\n{}", failed.len(), masters.len(), failed.join("\n"));
 }
 
-/// **A tile follows the curves of its master as the page draws them**: the round corners of a cloud tile, the wavy foot of a document, and the glyphs and ornaments made of curves. Their
-/// vertices alone would give cut corners and a flat foot.
+/// **A tile follows the curves of its master as the page draws them**: the round corners of a cloud tile, the wavy foot of a document, the bend of a drain, and the glyphs and ornaments made of
+/// curves. Their vertices alone would give cut corners and a flat foot.
 #[test]
 fn the_tile_of_a_master_with_curves_follows_them_as_the_page_draws_them() {
     let masters = every_builtin_master();
-    for id in ["cloud.general", "audit.lined-document", "embellishments.quill-comma", "icons-process.arrow-circle", "kubernetes.api", "pictogram.man"]
-    {
+    for id in [
+        "cloud.general",
+        "audit.lined-document",
+        "dwv-fittings.quarter-bend",
+        "embellishments.quill-comma",
+        "icons-process.arrow-circle",
+        "kubernetes.api",
+        "pictogram.man",
+    ] {
         let master = masters.iter().find(|m| m.id == id).unwrap_or_else(|| panic!("no master {id}"));
         assert_eq!(disagreement(master), None, "{id}");
     }
@@ -319,7 +338,7 @@ fn opened(id: &str) -> (Session, Vec<MasterInfo>) {
 
 /// The first point a quarter, a half or three quarters along a piece of `tile` that is on none of the `lines` of the page. The ends of a line with marks stop short under them
 /// (`tile_ends.rs`), so with `ends_apart` its first and last pieces are not asked.
-fn a_piece_off(tile: &[Vec<P>], lines: &[Vec<P>], ends_apart: bool) -> Option<P> {
+fn a_piece_off(tile: &[Vec<P>], lines: &[Vec<P>], ends_apart: bool, near: f64) -> Option<P> {
     for path in tile {
         let pieces = path.len().saturating_sub(1);
         for (at, pair) in path.windows(2).enumerate() {
@@ -328,7 +347,7 @@ fn a_piece_off(tile: &[Vec<P>], lines: &[Vec<P>], ends_apart: bool) -> Option<P>
                 continue;
             }
             let along = |t: f64| (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t);
-            if let Some(p) = [0.25, 0.5, 0.75].into_iter().map(along).find(|p| !on_a_line(*p, lines)) {
+            if let Some(p) = [0.25, 0.5, 0.75].into_iter().map(along).find(|p| !on_a_line(*p, lines, near)) {
                 return Some(p);
             }
         }
@@ -345,7 +364,7 @@ fn a_line_the_page_lacks(session: &mut Session, stencil: &str, master: &MasterIn
     let steps = 1 + drawn_plain(session, page, id);
     let doc = session.document().unwrap();
     let scene = Scene::build_all(doc, page, session.revision()).unwrap();
-    let (_, tile) = drawn(&scene, scene.get(id).unwrap());
+    let (_, tile) = drawn(&scene, &placed(&scene, scene.get(id).unwrap(), false));
     let (recorder, _) = recorded(doc, page);
     for _ in 0..steps {
         session.execute("edit.undo", &json!({})).unwrap();
@@ -354,7 +373,7 @@ fn a_line_the_page_lacks(session: &mut Session, stencil: &str, master: &MasterIn
     if tile.is_empty() {
         return (!lines.is_empty()).then(|| "the page draws it and its tile has no figure".to_owned());
     }
-    a_piece_off(&tile, &lines, master.directed_preview())
+    a_piece_off(&tile, &lines, master.directed_preview(), NEAR)
         .map(|p| format!("the tile draws a line through ({:.3}, {:.3}) where the page draws none", p.0, p.1))
 }
 

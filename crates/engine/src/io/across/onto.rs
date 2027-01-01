@@ -4,24 +4,27 @@
 //!
 //! * `drop_objects` leaves the other format's objects out, each shape showing its picture (`super::hold`). A save to VSDX gives an end glued to the
 //!   whole of a shape its glue formulas (`docs/commands/connectors.md`) and a connector the cells that make it routable,
-//!   on connectors of DiaCraft's alone; [`for_splice`] does the same for a save into a VSDX file.
+//!   on connectors of DiaCraft's alone; [`for_splice`] does the same for a save into a VSDX file (a Save into the drawing's own file only
+//!   to the connectors new to it).
+//! * It gives letters of the automatic colour the colour that is drawn (`super::automatic_letters`), which a VSDX file cannot leave to the ground they stand on.
 //! * It gives the field rows (`super::fields`), the text rows (`super::text_rows`, `docs/commands/file.md`) and the unit of a `User`
-//!   or `Field` text of a drawing whose units are DiaCraft's to state, the picture box of a picture an `.odg` held,
-//!   and no style link of an `.odg` instance that is its master's.
+//!   or `Field` text of a drawing whose units are DiaCraft's to state, and the picture box of a picture an `.odg` held.
 //! * It takes from an instance the copy an `.odg` holds of its master's embedded object ([`inherits_object`]), so that the instance takes its master's again.
 
 mod splice;
 
 pub(crate) use splice::Splice;
 
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use diacraft_doc::{Cell, CellAddr, Document, Format, Links, OdfShape, Owner, RawAttrs, Resolver, Shape, ShapeRef, ShapeType, SheetRef, Value};
+use diacraft_doc::{Cell, CellAddr, Document, Format, Owner, RawAttrs, Shape, ShapeRef, ShapeType, SheetRef, Value};
 
 use super::Options;
 use super::hold::{Left, hold, put_on_page, rewrite_places, rewrite_shapes, without_objects};
 use crate::draw::Reader;
 use crate::draw::routable;
+use crate::theme::from_odg;
 
 /// What the copy handed to a model writer is, and what was done to make it.
 #[derive(Debug, Default)]
@@ -40,12 +43,12 @@ pub(crate) struct Given {
     pub fielded: u64,
     /// The shapes whose text rows past the first were given the cells they lacked ([`super::text_rows`]).
     pub texts: u64,
-    /// The shapes read from an `.odg` that were given no style link that is their master's.
-    pub unlinked: u64,
     /// The instances of a master with an embedded object that were given the copy an `.odg` holds of it back to their master ([`inherits_object`]).
     pub inherited: u64,
     /// The sheets (a shape's, a page's, a master's, the document's) whose `User` or `Field` text was given the unit `STR` it lacked (`diacraft_vsdx::string_units`).
     pub stringed: u64,
+    /// The cells of letters of the automatic colour that were given the colour as it is drawn, or lost their mark ([`super::automatic_letters`]).
+    pub lettered: u64,
 }
 
 /// The number a shape's own cell holds.
@@ -53,13 +56,8 @@ fn number(shape: &Shape, name: &str) -> Option<f64> {
     shape.sheet.cell(name).and_then(|c| c.value.as_ref()).and_then(Value::number)
 }
 
-/// Whether a shape was read from an `.odg`: it holds the data of an element of one.
-fn from_odg(shape: &Shape) -> bool {
-    shape.ext.get().is_some_and(|data| data.odf != OdfShape::default())
-}
-
 /// A shape that shows a picture it held as an `.odg` frame and has no picture box: it gets the four cells that make the picture fill the shape
-/// (`ImgWidth` `Width*1`, `ImgHeight` `Height*1`, the offsets 0). The `.odg` reader gives a frame none, since the
+/// (`ImgWidth` `Width*1`, `ImgHeight` `Height*1`, the offsets 0), and the type of a picture when it has none. The `.odg` reader gives a frame none, since the
 /// frame is the picture, and a `Foreign` shape of a VSDX file draws its picture in the box they say: LibreOffice draws one only with them. **The picture
 /// of a master has its master's box**, which cells of its own would stop. `None` for any other shape.
 fn boxed(shape: &Shape) -> Option<Shape> {
@@ -73,6 +71,10 @@ fn boxed(shape: &Shape) -> Option<Shape> {
     }
     let (width, height) = (number(shape, "Width")?, number(shape, "Height")?);
     let mut own = Shape::clone(shape);
+    // A picture in a format that nothing here draws has no type in an `.odg`. In the file it is the bitmap that stands for it.
+    if let Some(foreign) = own.foreign.as_mut().filter(|foreign| foreign.attr("ForeignType").is_none()) {
+        Arc::make_mut(foreign).attrs.push("ForeignType", "Bitmap");
+    }
     // The copy's own nodes and its sheet's count the cells, so the four go in as the writers of the model put a cell in.
     let mut counted = own.counted_sheet();
     for (name, cell) in [
@@ -115,6 +117,12 @@ pub(crate) fn given(doc: &Document, target: Format, options: Options) -> Result<
         }
     }
     if target == Format::Vsdx {
+        // The automatic letters, before a row is given the cells it lacks: black with no mark would be a colour that somebody chose.
+        let (lettered, with) = super::automatic_letters::for_vsdx(out.doc.as_ref().unwrap_or(doc), &mut steps)?;
+        out.lettered = lettered;
+        if with.is_some() {
+            out.doc = with;
+        }
         // The objects that instances hold as copies of their masters', before anything is added to such a shape.
         let mut count = 0u64;
         let mut change = |shape: &Shape| {
@@ -146,7 +154,7 @@ pub(crate) fn given(doc: &Document, target: Format, options: Options) -> Result<
         }
         // The connectors of DiaCraft's that the application would not route again.
         let base = out.doc.as_ref().unwrap_or(doc);
-        let (routable, with) = dress_routable(base, &mut steps)?;
+        let (routable, with) = dress_routable(base, &mut steps, &mut |_, _| true)?;
         out.routable = routable;
         if with.is_some() {
             out.doc = with;
@@ -163,13 +171,6 @@ pub(crate) fn given(doc: &Document, target: Format, options: Options) -> Result<
         let base = out.doc.as_ref().unwrap_or(doc);
         let (texts, with) = super::text_rows::fit(base, &mut steps)?;
         out.texts = texts;
-        if with.is_some() {
-            out.doc = with;
-        }
-        // The links of an `.odg`'s instances that are their masters'.
-        let base = out.doc.as_ref().unwrap_or(doc);
-        let (unlinked, with) = without_masters_links(base, &mut steps)?;
-        out.unlinked = unlinked;
         if with.is_some() {
             out.doc = with;
         }
@@ -206,23 +207,39 @@ fn without_annotation_attributes(doc: &Document) -> Option<Document> {
 }
 
 /// The drawing a save into a VSDX file writes again, with what its connectors of DiaCraft's lack of what the application needs; `None` when nothing is lacked, or no page is written again. A Save As
-/// ([`Splice::SaveAs`]), and a Save after a change ([`Splice::SaveChanged`]), give each whole-shape end that holds plain places its glue formulas ([`dress_whole_glue`]). **A Save As**
-/// also gives each connector that lacks them `ObjType` and `GlueType` ([`dress_routable`]); a Save into the file gives neither.
-pub(crate) fn for_splice(doc: &Document, splice: Splice) -> Result<Option<Document>, &'static str> {
+/// ([`Splice::SaveAs`]), and a Save after a change ([`Splice::SaveChanged`]), give each whole-shape end that holds plain places its glue formulas ([`dress_whole_glue`]) and each
+/// connector that lacks them `ObjType` and `GlueType` ([`dress_routable`]); a Save into the file gives the two only to the connectors new to it, those whose `ID` the page of
+/// `baseline`, the drawing as its file holds it, does not hold (none when there is no baseline). Letters of the automatic colour that came from an `.odg` with a paste get the colour that is drawn
+/// ([`super::automatic_letters`]).
+pub(crate) fn for_splice(doc: &Document, splice: Splice, baseline: Option<&Document>) -> Result<Option<Document>, &'static str> {
     let mut steps = 0u64;
+    let lettered = if splice.glues() { super::automatic_letters::for_vsdx(doc, &mut steps)?.1 } else { None };
+    let doc = lettered.as_ref().unwrap_or(doc);
     let glued = if splice.glues() { dress_whole_glue(doc, &mut steps)?.1 } else { None };
-    if !splice.routes() {
-        return Ok(glued);
+    let base = glued.as_ref().unwrap_or(doc);
+    let routed = match (splice, baseline) {
+        (Splice::SaveAs, _) => dress_routable(base, &mut steps, &mut |_, _| true)?.1,
+        (Splice::SaveChanged, Some(file)) => dress_routable(base, &mut steps, &mut new_to(file))?.1,
+        _ => None,
+    };
+    Ok(routed.or(glued).or(lettered))
+}
+
+/// Whether the shape `id` of page `page` is new to `file`: its page there holds no shape of that `ID`. The `ID`s of a page of `file` are read once, at the first shape asked for on it.
+fn new_to(file: &Document) -> impl FnMut(u32, u32) -> bool {
+    let mut held: HashMap<u32, HashSet<u32>> = HashMap::new();
+    move |page, id| {
+        let ids =
+            held.entry(page).or_insert_with(|| file.page(page).map(|p| p.shapes.walk().map(|(shape, _)| shape.id).collect()).unwrap_or_default());
+        !ids.contains(&id)
     }
-    let routed = dress_routable(glued.as_ref().unwrap_or(doc), &mut steps)?.1;
-    Ok(routed.or(glued))
 }
 
 /// The drawing with the cells that make a connector one the VSDX application routes given to each connector of DiaCraft's that lacks them
-/// ([`crate::draw::routable::lack_of`], read through inheritance), and how many it gave them to; `None` when there are none (and then the count is
+/// ([`crate::draw::routable::lack_of`], read through inheritance) and that `wanted` takes (by page and `ID`), and how many it gave them to; `None` when there are none (and then the count is
 /// 0). The application routes again only a one-dimensional shape whose `ObjType` holds the routable flag,
 /// and a connector the `.odg` reader read has none. One walk of each page finds them, and the copy shares everything it does not change.
-fn dress_routable(doc: &Document, steps: &mut u64) -> Result<(u64, Option<Document>), &'static str> {
+fn dress_routable(doc: &Document, steps: &mut u64, wanted: &mut dyn FnMut(u32, u32) -> bool) -> Result<(u64, Option<Document>), &'static str> {
     let reader = Reader::new(doc);
     let mut out: Option<Document> = None;
     let mut count = 0u64;
@@ -232,7 +249,11 @@ fn dress_routable(doc: &Document, steps: &mut u64) -> Result<(u64, Option<Docume
             if shape.del {
                 return None;
             }
-            let own = routable::dressed(shape, routable::lack_of(&reader, &SheetRef::Shape(on_page(page.id, place)))?);
+            let lack = routable::lack_of(&reader, &SheetRef::Shape(on_page(page.id, place)))?;
+            if !wanted(page.id, shape.id) {
+                return None;
+            }
+            let own = routable::dressed(shape, lack);
             count = count.saturating_add(u64::from(own.is_some()));
             own
         };
@@ -246,51 +267,6 @@ fn dress_routable(doc: &Document, steps: &mut u64) -> Result<(u64, Option<Docume
 /// The shape of the page `page` at `place`.
 fn on_page(page: u32, place: &[u32]) -> ShapeRef {
     ShapeRef { owner: Owner::Page(page), path: place.to_vec() }
-}
-
-/// The links a shape read from an `.odg` keeps of its own, when it stands for a shape of a master (`theirs`, that shape's links) and holds a link that is that shape's: each such link taken off
-/// (no link of the master's shape counting as the root's). `None` when it keeps all it has.
-fn own_links(shape: &Shape, theirs: Links) -> Option<Links> {
-    let keep = |own: Option<u32>, theirs: Option<u32>| own.filter(|id| *id != theirs.unwrap_or(0));
-    let own = shape.sheet.links;
-    let kept = Links { line: keep(own.line, theirs.line), fill: keep(own.fill, theirs.fill), text: keep(own.text, theirs.text) };
-    (kept != own).then_some(kept)
-}
-
-/// The drawing with no style link of a shape read from an `.odg` that is the link of the master's shape it stands for, and how many
-/// shapes lost one; `None` when there are none (and then the count is 0). The `.odg` reader gives each shape the links its automatic style's parent
-/// names, so an instance whose master's shape links the `Theme` style comes back linked to it itself, and the VSDX application reads an instance's
-/// own link before its master's cells of that family: it would read the style's `THEMEVAL()` for the line ends, the pattern and
-/// the fill the master holds. Such a link says nothing in DiaCraft, where a shape with no link of its own follows its master shape's
-/// (step 3). One walk of each page finds them, each shape counted against `steps`, and the copy shares everything it does not
-/// change.
-fn without_masters_links(doc: &Document, steps: &mut u64) -> Result<(u64, Option<Document>), &'static str> {
-    let res = Resolver::new(doc);
-    let mut out: Option<Document> = None;
-    let mut count = 0u64;
-    for at in 0..doc.pages.len() {
-        let Some(page) = doc.pages.get(at) else { continue };
-        let mut change = |shape: &Shape, place: &[u32]| {
-            if shape.del || shape.sheet.links == Links::default() || !from_odg(shape) {
-                return None;
-            }
-            let step = res.master_step(&on_page(page.id, place)).ok()??;
-            let links = own_links(shape, res.shape(&step.shape)?.sheet.links)?;
-            let mut own = Shape::clone(shape);
-            let sheet = Arc::make_mut(&mut own.sheet);
-            sheet.links = links;
-            // A link the sheet keeps as text would be written in place of the model's (raw wins on a write).
-            if sheet.raw.iter().any(|(name, _)| ["LineStyle", "FillStyle", "TextStyle"].contains(&name)) {
-                sheet.raw = RawAttrs::from_pairs(sheet.raw.iter().filter(|(name, _)| !["LineStyle", "FillStyle", "TextStyle"].contains(name)));
-            }
-            count = count.saturating_add(1);
-            Some(own)
-        };
-        if let Some(shapes) = rewrite_places(&page.shapes, &mut change, steps, &mut Vec::new())? {
-            put_on_page(doc, &mut out, at, shapes);
-        }
-    }
-    Ok((count, out))
 }
 
 /// The drawing with the glue formulas given to the ends glued to the whole of a shape that hold plain places

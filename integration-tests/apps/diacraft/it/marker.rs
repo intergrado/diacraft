@@ -122,8 +122,13 @@ fn a_test_writes_a_marker_before_it_runs_and_removes_it_when_it_returns() {
     let marker = store.begin(&uhd());
     let names = dir.markers();
     assert_eq!(names, vec![format!("{MARKER_PREFIX}{}{MARKER_SUFFIX}", std::process::id())], "one file for each start, named by its process");
-    let text = std::fs::read_to_string(dir.path().join(&names[0])).unwrap();
+    let path = dir.path().join(&names[0]);
+    assert!(path.is_file(), "the marker stands while the test runs");
+    // A second handle cannot read a locked file on Windows: let the lock go, as a crashed start leaves it, then read its words.
+    drop(marker);
+    let text = std::fs::read_to_string(&path).unwrap();
     assert_eq!(text, "diacraft-graphics 1\nversion 0.2.4\ntesting vulkan Intel(R) UHD Graphics\n", "it names the adapter and the version");
+    let marker = store.begin(&uhd());
     marker.done();
     assert!(dir.files().is_empty(), "a test that returned leaves nothing: {:?}", dir.files());
     assert_eq!(dir.store("0.2.4").open(), Vec::<Key>::new());

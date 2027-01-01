@@ -8,10 +8,12 @@
 //! is always the older drawing's value and `now` the newer one's, and a shape only in the newer drawing is added.
 
 mod answer;
+mod comment_index;
 mod drawing;
 mod item;
 mod kind;
 mod mark_style;
+mod master_pairs;
 mod org;
 mod request;
 mod sheets;
@@ -49,14 +51,11 @@ pub(crate) struct Side<'d> {
     pub(crate) resolver: Resolver<'d>,
     pub(crate) faces: OnceCell<FaceTable<'d>>,
     pub(crate) colours: OnceCell<ColourTable<'d>>,
-    /// The comments of the drawing by (page, shape), made when the first shape asks.
-    pub(crate) comments: OnceCell<CommentIndex<'d>>,
+    /// The comments of the drawing by the place where a person sees each, made when the first comment is asked for.
+    pub(crate) comments: OnceCell<comment_index::CommentIndex<'d>>,
     /// The reader that tells where a shape is on its page, made when the first item that has a mark asks.
     pub(crate) reader: OnceCell<crate::draw::Reader<'d>>,
 }
-
-/// The comments of a drawing by the page and the shape they are on (`None`: on the page itself).
-pub(crate) type CommentIndex<'d> = std::collections::HashMap<(u32, Option<u32>), Vec<&'d std::sync::Arc<diacraft_doc::Comment>>>;
 
 impl<'d> Side<'d> {
     fn new(doc: &'d Document) -> Side<'d> {

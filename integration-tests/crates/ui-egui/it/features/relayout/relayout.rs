@@ -2,6 +2,7 @@
 //! Show > Page Breaks in the window. The pointer is given to egui as a person's
 //! would be; what is checked is the drawing the commands changed and what the window drew.
 
+use diacraft_units::Unit;
 use egui::accesskit::Toggled;
 use egui::{Key, Modifiers, Rect, Shape as Paint};
 use egui_kittest::kittest::{NodeT, Queryable};
@@ -14,13 +15,28 @@ fn undo_steps(w: &Window) -> usize {
     w.state().session().history().map_or(0, |h| h.undo_len())
 }
 
-/// A window on a new drawing whose page is in US units, with one rectangle on it, for the tests that take inches.
-fn us_window() -> Window {
+/// A window on a new drawing in `units`, with one rectangle on it.
+fn units_window(units: &str) -> Window {
     let mut w = edit_window([1400.0, 900.0]);
-    run_command(&mut w, "file.new", json!({"units": "us"}));
+    run_command(&mut w, "file.new", json!({"units": units}));
     w.state_mut().execute("shape.drop", &json!({"master": "rectangle", "page": 1, "x": 3.0, "y": 4.0})).unwrap();
     w.rest();
     w
+}
+
+/// A window on a new drawing whose page is in US units, with one rectangle on it, for the tests that take inches.
+fn us_window() -> Window {
+    units_window("us")
+}
+
+/// The text the box named `label` shows.
+fn box_text(w: &Window, label: &str) -> String {
+    w.get_by_label(label).value().unwrap_or_default()
+}
+
+/// Whether the frame painted `words` as a text of its own.
+fn shows_text(w: &Window, words: &str) -> bool {
+    crate::window::i18n::audit::every_text(w).iter().any(|(text, _)| text == words)
 }
 
 /// Whether the check box called `label` is ticked.
@@ -375,7 +391,7 @@ fn spacing_options_with_the_box_cleared_takes_the_two_spaces_apart() {
     assert_eq!(toggled(&w, "Use same spacing for both"), Some(Toggled::False));
     assert!(enabled(&w, "spacing.vertical"), "Vertical takes typing again");
     type_into(&mut w, "spacing.horizontal", "0.75");
-    assert_eq!(w.get_by_label("spacing.vertical").value().as_deref(), Some("0.375"), "Vertical keeps its own value");
+    assert_eq!(w.get_by_label("spacing.vertical").value().as_deref(), Some("0.375 in"), "Vertical keeps its own value");
     type_into(&mut w, "spacing.vertical", "0.625");
     let steps = undo_steps(&w);
     click_on(&mut w, "spacing.ok");
@@ -392,7 +408,7 @@ fn spacing_options_opens_the_box_clear_when_the_page_spaces_differ() {
     w.rest();
     assert_eq!(toggled(&w, "Use same spacing for both"), Some(Toggled::False), "the page's two spaces differ");
     assert!(enabled(&w, "spacing.vertical"), "Vertical keeps its own box");
-    assert_eq!(w.get_by_label("spacing.vertical").value().as_deref(), Some("0.6"));
+    assert_eq!(w.get_by_label("spacing.vertical").value().as_deref(), Some("0.6 in"));
 }
 
 #[test]
@@ -407,6 +423,379 @@ fn spacing_options_cancel_writes_nothing() {
     assert_eq!(undo_steps(&w), steps, "Cancel sends nothing");
     let layout = w.state_mut().execute("page.layout", &json!({})).unwrap();
     assert_eq!((layout["spacing"]["x"].as_f64(), layout["spacing"]["y"].as_f64()), (Some(0.375), Some(0.375)), "{layout}");
+}
+
+#[test]
+fn spacing_options_shows_and_reads_lengths_in_the_pages_ruler_unit() {
+    let cases = [
+        ("us", "5", None),
+        ("metric", "5", None),
+        ("us", "5 mm", Some(5.0 / 25.4)),
+        ("metric", "0.5 in", Some(0.5)),
+        ("us", "5 mm + 2 mm", Some(7.0 / 25.4)),
+        ("metric", "5 mm + 2 mm", Some(7.0 / 25.4)),
+    ];
+    for (units, typed, other) in cases {
+        let mut w = units_window(units);
+        run_command(&mut w, "window.spacingOptions", json!({}));
+        w.rest();
+        let start = if units == "us" { "0.375 in" } else { "7.5 mm" };
+        assert_eq!(box_text(&w, "spacing.horizontal"), start, "{units}: Horizontal opens in the page's ruler unit");
+        assert_eq!(box_text(&w, "spacing.vertical"), start, "{units}: Vertical opens in the page's ruler unit");
+        type_into(&mut w, "spacing.horizontal", typed);
+        click_on(&mut w, "spacing.ok");
+        assert_eq!(w.state().window_state()["spacingDialog"], false, "{units} {typed}: OK closes");
+        let want = other.unwrap_or_else(|| if units == "us" { 5.0 } else { 5.0 / 25.4 });
+        let layout = w.state_mut().execute("page.layout", &json!({})).unwrap();
+        let (x, y) = (layout["spacing"]["x"].as_f64().unwrap(), layout["spacing"]["y"].as_f64().unwrap());
+        assert!((x - want).abs() < 1e-9, "{units} {typed}: x {x} is not {want}");
+        assert!((y - want).abs() < 1e-9, "{units} {typed}: y {y} is not {want}");
+    }
+}
+
+#[test]
+fn configure_layout_shows_and_reads_lengths_in_the_pages_ruler_unit() {
+    let cases = [
+        ("us", "5", 5.0_f64),
+        ("metric", "5", 5.0 / 25.4),
+        ("us", "5 mm", 5.0 / 25.4),
+        ("metric", "0.5 in", 0.5),
+        ("us", "5 mm + 2 mm", 7.0 / 25.4),
+        ("metric", "5 mm + 2 mm", 7.0 / 25.4),
+    ];
+    for (units, typed, want) in cases {
+        let mut w = units_window(units);
+        run_command(&mut w, "window.relayoutOptions", json!({}));
+        w.rest();
+        let start = if units == "us" { "0.375 in" } else { "7.5 mm" };
+        assert_eq!(box_text(&w, "relayout.spacing"), start, "{units}: the spacing opens in the page's ruler unit");
+        type_into(&mut w, "relayout.spacing", typed);
+        click_on(&mut w, "relayout.ok");
+        assert_eq!(w.state().window_state()["relayoutDialog"], Json::Null, "{units} {typed}: OK closes");
+        let layout = w.state_mut().execute("page.layout", &json!({})).unwrap();
+        let (x, y) = (layout["spacing"]["x"].as_f64().unwrap(), layout["spacing"]["y"].as_f64().unwrap());
+        assert!((x - want).abs() < 1e-9, "{units} {typed}: x {x} is not {want}");
+        assert!((y - want).abs() < 1e-9, "{units} {typed}: y {y} is not {want}");
+    }
+}
+
+#[test]
+fn the_spacing_boxes_refuse_zero_and_words_in_the_measures_words() {
+    for units in ["us", "metric"] {
+        let unit = if units == "metric" { Unit::Millimetre } else { Unit::Inch };
+        for dialog in ["spacing", "relayout"] {
+            let mut w = units_window(units);
+            let (command, box_name, ok_name, cancel_name) = if dialog == "spacing" {
+                ("window.spacingOptions", "spacing.horizontal", "spacing.ok", "spacing.cancel")
+            } else {
+                ("window.relayoutOptions", "relayout.spacing", "relayout.ok", "relayout.cancel")
+            };
+            run_command(&mut w, command, json!({}));
+            w.rest();
+            for (typed, words) in [
+                ("0", "Type a distance above 0.".to_owned()),
+                ("-1", "Type a distance above 0.".to_owned()),
+                ("abc", diacraft_engine::lengths::parse_length("abc", unit).unwrap_err()),
+            ] {
+                type_into(&mut w, box_name, typed);
+                let before = w.state().session().document().unwrap().clone();
+                let (rev, steps) = (w.state().session().revision(), undo_steps(&w));
+                click_on(&mut w, ok_name);
+                assert!(w.state().element(ok_name).is_some(), "{units} {dialog} {typed}: the dialog stays open");
+                assert!(
+                    shows_text(&w, &words),
+                    "{units} {dialog} {typed}: the refusal is {words:?}, painted: {:?}",
+                    crate::window::i18n::audit::every_text(&w)
+                );
+                assert_eq!((w.state().session().revision(), undo_steps(&w)), (rev, steps), "{units} {dialog} {typed}: nothing changed");
+                assert!(w.state().session().document().unwrap().clone() == before, "{units} {dialog} {typed}: the page's cells as they were");
+            }
+            click_on(&mut w, cancel_name);
+            assert!(w.state().element(ok_name).is_none(), "{units} {dialog}: Cancel closes it");
+        }
+    }
+}
+
+#[test]
+fn spacing_options_ok_without_a_change_keeps_the_pages_cells_and_makes_no_step() {
+    for (units, ruler, start) in [("us", None, Some("0.375 in")), ("metric", None, Some("7.5 mm")), ("metric", Some("CM"), None)] {
+        let mut w = units_window(units);
+        if ruler.is_some() {
+            w.state_mut().execute("page.spacing", &json!({"horizontal": 0.33333333, "vertical": 0.33333333})).unwrap();
+            run_command(&mut w, "page.units", json!({"units": ruler}));
+            w.rest();
+        }
+        let layout = w.state_mut().execute("page.layout", &json!({})).unwrap();
+        let before = w.state().session().document().unwrap().clone();
+        let (rev, steps) = (w.state().session().revision(), undo_steps(&w));
+        run_command(&mut w, "window.spacingOptions", json!({}));
+        w.rest();
+        let shown = box_text(&w, "spacing.horizontal");
+        match start {
+            Some(start) => assert_eq!(shown, start, "{units}: opens in the page's ruler unit"),
+            None => assert!(shown.ends_with(" cm"), "{units}: opens in centimeters: {shown}"),
+        }
+        click_on(&mut w, "spacing.ok");
+        assert_eq!(w.state().window_state()["spacingDialog"], false, "{units}: OK closes");
+        assert_eq!((w.state().session().revision(), undo_steps(&w)), (rev, steps), "{units}: no step");
+        assert!(w.state().session().document().unwrap().clone() == before, "{units}: the page's cells as they were");
+        let after = w.state_mut().execute("page.layout", &json!({})).unwrap();
+        assert!((after["spacing"]["x"].as_f64().unwrap() - layout["spacing"]["x"].as_f64().unwrap()).abs() < 1e-12, "{units}: {after}");
+        assert!((after["spacing"]["y"].as_f64().unwrap() - layout["spacing"]["y"].as_f64().unwrap()).abs() < 1e-12, "{units}: {after}");
+    }
+}
+
+#[test]
+fn configure_layout_ok_without_a_change_keeps_the_pages_cells_and_makes_no_step() {
+    for (units, ruler, start) in [("us", None, Some("0.375 in")), ("metric", None, Some("7.5 mm")), ("metric", Some("CM"), None)] {
+        let mut w = units_window(units);
+        w.state_mut()
+            .execute(
+                "page.relayout",
+                &json!({
+                    "page": 1,
+                    "style": "flowchart",
+                    "direction": "top_to_bottom",
+                    "connector_style": "right_angle",
+                    "appearance": "straight",
+                    "apply_routing": true,
+                }),
+            )
+            .unwrap();
+        if ruler.is_some() {
+            w.state_mut().execute("page.spacing", &json!({"horizontal": 0.33333333, "vertical": 0.33333333})).unwrap();
+            run_command(&mut w, "page.units", json!({"units": ruler}));
+        }
+        w.rest();
+        let layout = w.state_mut().execute("page.layout", &json!({})).unwrap();
+        let before = w.state().session().document().unwrap().clone();
+        let (rev, steps) = (w.state().session().revision(), undo_steps(&w));
+        let held = centre(&w, 1);
+        run_command(&mut w, "window.relayoutOptions", json!({}));
+        w.rest();
+        let shown = box_text(&w, "relayout.spacing");
+        match start {
+            Some(start) => assert_eq!(shown, start, "{units}: opens in the page's ruler unit"),
+            None => assert!(shown.ends_with(" cm"), "{units}: opens in centimeters: {shown}"),
+        }
+        click_on(&mut w, "relayout.ok");
+        assert_eq!(w.state().window_state()["relayoutDialog"], Json::Null, "{units}: OK closes");
+        assert_eq!(centre(&w, 1), held, "{units}: nothing moves");
+        assert_eq!((w.state().session().revision(), undo_steps(&w)), (rev, steps), "{units}: no step");
+        assert!(w.state().session().document().unwrap().clone() == before, "{units}: the page's cells as they were");
+        let after = w.state_mut().execute("page.layout", &json!({})).unwrap();
+        assert!((after["spacing"]["x"].as_f64().unwrap() - layout["spacing"]["x"].as_f64().unwrap()).abs() < 1e-12, "{units}: {after}");
+    }
+}
+
+#[test]
+fn spacing_options_same_box_in_a_metric_drawing_shares_and_separates_the_two_spaces() {
+    let mut w = units_window("metric");
+    run_command(&mut w, "window.spacingOptions", json!({}));
+    w.rest();
+    assert_eq!(toggled(&w, "Use same spacing for both"), Some(Toggled::True), "a new metric page has equal spaces");
+    assert_eq!(box_text(&w, "spacing.vertical"), "7.5 mm", "Vertical shows the page's space in millimetres");
+    click_on(&mut w, "spacing.same");
+    assert_eq!(toggled(&w, "Use same spacing for both"), Some(Toggled::False));
+    assert!(enabled(&w, "spacing.vertical"));
+    type_into(&mut w, "spacing.horizontal", "10");
+    assert_eq!(box_text(&w, "spacing.vertical"), "7.5 mm", "Vertical keeps its own text");
+    type_into(&mut w, "spacing.vertical", "12.5");
+    click_on(&mut w, "spacing.ok");
+    let near = |v: &Json, want: f64| (v.as_f64().unwrap() - want).abs() < 1e-9;
+    let layout = w.state_mut().execute("page.layout", &json!({})).unwrap();
+    assert!(near(&layout["spacing"]["x"], 10.0 / 25.4), "{layout}");
+    assert!(near(&layout["spacing"]["y"], 12.5 / 25.4), "{layout}");
+    run_command(&mut w, "window.spacingOptions", json!({}));
+    w.rest();
+    assert_eq!(toggled(&w, "Use same spacing for both"), Some(Toggled::False), "the page's spaces differ");
+    assert_eq!(box_text(&w, "spacing.horizontal"), "10 mm", "Horizontal shows its space in millimetres");
+    assert_eq!(box_text(&w, "spacing.vertical"), "12.5 mm", "Vertical shows its space in millimetres");
+    click_on(&mut w, "spacing.same");
+    assert_eq!(box_text(&w, "spacing.vertical"), "10 mm", "Vertical takes Horizontal's text");
+    click_on(&mut w, "spacing.ok");
+    let layout = w.state_mut().execute("page.layout", &json!({})).unwrap();
+    assert!(near(&layout["spacing"]["x"], 10.0 / 25.4) && near(&layout["spacing"]["y"], 10.0 / 25.4), "{layout}");
+}
+
+#[test]
+fn the_spacing_boxes_read_the_comma_where_the_person_writes_it() {
+    for (dialog, command, box_name, ok_name) in [
+        ("spacing", "window.spacingOptions", "spacing.horizontal", "spacing.ok"),
+        ("relayout", "window.relayoutOptions", "relayout.spacing", "relayout.ok"),
+    ] {
+        for (typed, want) in [("0,5 in", 0.5), ("1,5 mm + 2,5 mm", 4.0 / 25.4)] {
+            let mut w = crate::support::in_region("de-DE", || units_window("metric"));
+            run_command(&mut w, command, json!({}));
+            w.rest();
+            assert_eq!(box_text(&w, box_name), "7,5 mm", "{dialog}: opens with the comma of the region");
+            type_into(&mut w, box_name, typed);
+            click_on(&mut w, ok_name);
+            let layout = w.state_mut().execute("page.layout", &json!({})).unwrap();
+            let (x, y) = (layout["spacing"]["x"].as_f64().unwrap(), layout["spacing"]["y"].as_f64().unwrap());
+            assert!((x - want).abs() < 1e-9, "{dialog} {typed}: x {x} is not {want}");
+            assert!((y - want).abs() < 1e-9, "{dialog} {typed}: y {y} is not {want}");
+        }
+    }
+}
+
+#[test]
+fn spacing_dialogs_show_another_ruler_unit_as_offset_does() {
+    for (units, unit, suffix) in [("F_I", Unit::FeetInches, " in."), ("PT", Unit::Point, " pt"), ("CM", Unit::Centimetre, " cm")] {
+        let mut w = us_window();
+        w.state_mut().execute("page.spacing", &json!({"horizontal": 0.5, "vertical": 0.5})).unwrap();
+        run_command(&mut w, "page.units", json!({"units": units}));
+        w.rest();
+        let layout = w.state_mut().execute("page.layout", &json!({})).unwrap();
+        let inches = layout["spacing"]["x"].as_f64().unwrap();
+        let want = diacraft_engine::lengths::length_text(inches, unit);
+        assert!(want.ends_with(suffix), "{units}: the length is in the unit: {want}");
+        run_command(&mut w, "window.spacingOptions", json!({}));
+        w.rest();
+        assert_eq!(box_text(&w, "spacing.horizontal"), want, "{units}: Horizontal in the page's ruler unit");
+        assert_eq!(box_text(&w, "spacing.vertical"), want, "{units}: Vertical in the page's ruler unit");
+        click_on(&mut w, "spacing.cancel");
+        run_command(&mut w, "window.relayoutOptions", json!({}));
+        w.rest();
+        assert_eq!(box_text(&w, "relayout.spacing"), want, "{units}: Configure Layout in the page's ruler unit");
+        click_on(&mut w, "relayout.cancel");
+    }
+}
+
+#[test]
+fn spacing_dialogs_show_and_read_lengths_at_the_pages_drawing_scale() {
+    for (preset, start) in [("metric_1_50", "375 mm"), ("metric_1_10", "75 mm")] {
+        for (dialog, command, box_name, ok_name, cancel_name) in [
+            ("spacing", "window.spacingOptions", "spacing.horizontal", "spacing.ok", "spacing.cancel"),
+            ("relayout", "window.relayoutOptions", "relayout.spacing", "relayout.ok", "relayout.cancel"),
+        ] {
+            let mut w = units_window("metric");
+            run_command(&mut w, "page.scale", json!({"preset": preset}));
+            w.rest();
+            run_command(&mut w, command, json!({}));
+            w.rest();
+            if dialog == "spacing" {
+                assert_eq!(box_text(&w, "spacing.horizontal"), start, "{preset}: Horizontal shows the drawing's length");
+                assert_eq!(box_text(&w, "spacing.vertical"), start, "{preset}: Vertical shows the drawing's length");
+            } else {
+                assert_eq!(box_text(&w, box_name), start, "{preset}: Configure Layout shows the drawing's length");
+            }
+            if preset == "metric_1_50" {
+                type_into(&mut w, box_name, "500");
+                click_on(&mut w, ok_name);
+                let layout = w.state_mut().execute("page.layout", &json!({})).unwrap();
+                let (x, y) = (layout["spacing"]["x"].as_f64().unwrap(), layout["spacing"]["y"].as_f64().unwrap());
+                assert!((x - 10.0 / 25.4).abs() < 1e-9, "{dialog} 1:50 500: x {x} is not 10 mm (0.3937 in) on paper");
+                assert!((y - 10.0 / 25.4).abs() < 1e-9, "{dialog} 1:50 500: y {y} is not 10 mm (0.3937 in) on paper");
+            } else {
+                click_on(&mut w, cancel_name);
+            }
+        }
+    }
+}
+
+#[test]
+fn spacing_dialogs_show_and_read_feet_and_inches_at_quarter_inch_to_the_foot() {
+    for (dialog, command, box_name, ok_name) in [
+        ("spacing", "window.spacingOptions", "spacing.horizontal", "spacing.ok"),
+        ("relayout", "window.relayoutOptions", "relayout.spacing", "relayout.ok"),
+    ] {
+        let mut w = units_window("us");
+        run_command(&mut w, "page.scale", json!({"preset": "arch_1_4"}));
+        run_command(&mut w, "page.units", json!({"units": "F_I"}));
+        w.rest();
+        run_command(&mut w, command, json!({}));
+        w.rest();
+        if dialog == "spacing" {
+            assert_eq!(box_text(&w, "spacing.horizontal"), "1 ft. 6 in.", "Horizontal shows 18 drawing inches");
+            assert_eq!(box_text(&w, "spacing.vertical"), "1 ft. 6 in.", "Vertical shows 18 drawing inches");
+        } else {
+            assert_eq!(box_text(&w, box_name), "1 ft. 6 in.", "Configure Layout shows 18 drawing inches");
+        }
+        type_into(&mut w, box_name, "3");
+        click_on(&mut w, ok_name);
+        let layout = w.state_mut().execute("page.layout", &json!({})).unwrap();
+        let (x, y) = (layout["spacing"]["x"].as_f64().unwrap(), layout["spacing"]["y"].as_f64().unwrap());
+        assert!((x - 0.75).abs() < 1e-9, "{dialog} 3 ft at 1:48: x {x} is not 0.75 in on paper");
+        assert!((y - 0.75).abs() < 1e-9, "{dialog} 3 ft at 1:48: y {y} is not 0.75 in on paper");
+    }
+}
+
+#[test]
+fn scaled_spacing_ok_without_a_change_keeps_the_pages_cells_and_makes_no_step() {
+    for (units, preset, ruler, start) in [("metric", "metric_1_50", None, "375 mm"), ("us", "arch_1_4", Some("F_I"), "1 ft. 6 in.")] {
+        for dialog in ["spacing", "relayout"] {
+            let mut w = units_window(units);
+            run_command(&mut w, "page.scale", json!({"preset": preset}));
+            if let Some(ruler) = ruler {
+                run_command(&mut w, "page.units", json!({"units": ruler}));
+            }
+            w.rest();
+            if dialog == "relayout" {
+                w.state_mut()
+                    .execute(
+                        "page.relayout",
+                        &json!({
+                            "page": 1,
+                            "style": "flowchart",
+                            "direction": "top_to_bottom",
+                            "connector_style": "right_angle",
+                            "appearance": "straight",
+                            "apply_routing": true,
+                        }),
+                    )
+                    .unwrap();
+                w.rest();
+            }
+            let layout = w.state_mut().execute("page.layout", &json!({})).unwrap();
+            let before = w.state().session().document().unwrap().clone();
+            let (rev, steps) = (w.state().session().revision(), undo_steps(&w));
+            let command = if dialog == "spacing" { "window.spacingOptions" } else { "window.relayoutOptions" };
+            let box_name = if dialog == "spacing" { "spacing.horizontal" } else { "relayout.spacing" };
+            let ok_name = if dialog == "spacing" { "spacing.ok" } else { "relayout.ok" };
+            run_command(&mut w, command, json!({}));
+            w.rest();
+            assert_eq!(box_text(&w, box_name), start, "{units} {preset} {dialog}: opens on the drawing's length");
+            if dialog == "spacing" {
+                assert_eq!(box_text(&w, "spacing.vertical"), start, "{units} {preset}: Vertical opens on the drawing's length");
+            }
+            click_on(&mut w, ok_name);
+            assert_eq!((w.state().session().revision(), undo_steps(&w)), (rev, steps), "{units} {preset} {dialog}: no step");
+            assert!(w.state().session().document().unwrap().clone() == before, "{units} {preset} {dialog}: the page's cells as they were");
+            let after = w.state_mut().execute("page.layout", &json!({})).unwrap();
+            assert!(
+                (after["spacing"]["x"].as_f64().unwrap() - layout["spacing"]["x"].as_f64().unwrap()).abs() < 1e-12,
+                "{units} {preset} {dialog}: {after}"
+            );
+            assert!(
+                (after["spacing"]["y"].as_f64().unwrap() - layout["spacing"]["y"].as_f64().unwrap()).abs() < 1e-12,
+                "{units} {preset} {dialog}: {after}"
+            );
+        }
+    }
+}
+
+/// The dialog opens on the default space of the page's units, in a new drawing and on a page added to it.
+#[test]
+fn spacing_options_starts_with_the_default_space_of_the_pages_units() {
+    let mut w = edit_window([1400.0, 900.0]);
+    for (units, space) in [("us", "0.375 in"), ("metric", "7.5 mm")] {
+        run_command(&mut w, "file.new", json!({"units": units}));
+        w.rest();
+        let added = w.state_mut().execute("page.add", &json!({})).unwrap()["id"].as_u64().unwrap();
+        w.rest();
+        for page in [1, added] {
+            run_command(&mut w, "page.select", json!({"id": page}));
+            w.rest();
+            w.state_mut().execute("shape.drop", &json!({"master": "rectangle", "page": page, "x": 3.0, "y": 4.0})).unwrap();
+            w.rest();
+            run_command(&mut w, "window.spacingOptions", json!({}));
+            w.rest();
+            assert_eq!(w.get_by_label("spacing.horizontal").value().unwrap_or_default(), space, "page {page} of a {units} drawing");
+            click_on(&mut w, "spacing.cancel");
+        }
+    }
+    assert_eq!(w.state().ui_panics(), 0);
 }
 
 #[test]

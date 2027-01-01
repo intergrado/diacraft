@@ -68,8 +68,8 @@ impl Cdp {
         Ok(Cdp { writer: stream, reader, next_id: 0 })
     }
 
-    /// Runs `method` with `params` (in the page's `session`, when one is given) and returns its `result`. Events and answers to other calls that arrive meanwhile are skipped.
-    pub(super) fn call(&mut self, session: Option<&str>, method: &str, params: Value) -> Result<Value, String> {
+    /// Asks for `method` with `params` and waits for no answer: for a call that ends the page that would give it. → the call's id.
+    pub(super) fn tell(&mut self, session: Option<&str>, method: &str, params: Value) -> Result<u64, String> {
         self.next_id += 1;
         let id = self.next_id;
         let mut request = json!({ "id": id, "method": method, "params": params });
@@ -80,6 +80,12 @@ impl Cdp {
         let mask = u32::try_from(id % u64::from(u32::MAX)).unwrap_or(1).wrapping_mul(0x9E37_79B1).to_be_bytes();
         let frame = encode_text_frame(request.to_string().as_bytes(), mask);
         self.writer.write_all(&frame).map_err(|e| format!("{method}: could not write to the browser: {e}"))?;
+        Ok(id)
+    }
+
+    /// Runs `method` with `params` (in the page's `session`, when one is given) and returns its `result`. Events and answers to other calls that arrive meanwhile are skipped.
+    pub(super) fn call(&mut self, session: Option<&str>, method: &str, params: Value) -> Result<Value, String> {
+        let id = self.tell(session, method, params)?;
         loop {
             let text = read_message(&mut self.reader).map_err(|e| format!("{method}: {e}"))?;
             let Ok(message) = serde_json::from_str::<Value>(&text) else { continue };

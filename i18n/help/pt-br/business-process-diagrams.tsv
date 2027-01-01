@@ -1,0 +1,170 @@
+# DiaCraft's Help in Brazilian Portuguese: the topic `business-process-diagrams`.
+# Original AI-assisted translation written for DiaCraft from the meaning of the English text, by the Brazilian Portuguese style note in
+# docs/translating.md and the glossary i18n/app/locales/pt-br/glossary.tsv. No other program's translation was consulted.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Draw business process diagrams	Desenhar diagramas de processos de negócio
+summary	Draw EPC, fault tree, cause and effect, audit, TQM, value stream, house of quality and work flow diagrams with the Business Process stencils.	Desenhe diagramas EPC, árvore de falhas, causa e efeito, auditoria, TQM, fluxo de valor, casa da qualidade e fluxo de trabalho com estênceis de processo de negócio.
+keywords	business process, bpmn, text annotation, note, attached event, boundary event, attach to activity, pool, lane, multi-instance, epc, fault tree, cause and effect, fishbone, ishikawa, audit, compliance, tqm, value stream, house of quality, qfd, work flow, drill-down, kanban, documentation, markdown, process properties, author, raci, responsible, accountable, resource	processo de negócio, bpmn, anotação de texto, nota, evento anexado, evento de borda, pool, raia, várias instâncias, epc, árvore de falhas, causa e efeito, espinha de peixe, ishikawa, auditoria, conformidade, tqm, fluxo de valor, casa da qualidade, qfd, fluxo de trabalho, detalhamento, kanban, documentação, markdown, propriedades do processo, autor, raci, responsável, aprovador, recurso
+para	Twelve stencils in **More Shapes**, **Business**, **Business Process** hold the shapes of business process methods. The Drill-down Diagram Shapes stand in **Business**, **Drill-down Diagram**. Each stencil is closed in a new drawing: open it from **More Shapes**, or start from a template that opens it.	Doze estênceis em **Mais formas**, **Negócios**, **Processo de negócio** têm as formas dos métodos de processos de negócio. O estêncil Drill-down Diagram Shapes fica em **Negócios**, **Diagrama de detalhamento**. Em um desenho novo, todos estão fechados: abra um em **Mais formas**, ou comece com um modelo que o abre.
+para	The **BPMN Diagram** template, under Flowchart, opens with one pool of one lane: see [Start a drawing from a template](topic:start-from-template).	O modelo **Diagrama BPMN**, em Fluxograma, abre com um pool de uma raia: veja [Começar um desenho a partir de um modelo](topic:start-from-template).
+para	To see each shape first, read [Business Process stencils](topic:stencils-business-process).	Para ver cada forma antes, leia [Estênceis de processo de negócio](topic:stencils-business-process).
+cell	Stencil	Estêncil
+cell	For	Para
+cell	Compliance Shapes	Compliance Shapes
+cell	risks, controls, assertions, inputs, outputs, reviewers and roles	riscos, controles, afirmações, entradas, saídas, revisores e papéis
+cell	EPC Diagram Shapes	EPC Diagram Shapes
+cell	event-driven process chains: events, functions and the AND, OR and XOR connectors	cadeias de processos orientadas por eventos: eventos, funções e os conectores AND, OR e XOR
+cell	Fault Tree Analysis Shapes	Fault Tree Analysis Shapes
+cell	the gates and events of a fault tree	as portas e os eventos de uma árvore de falhas
+cell	Cause and Effect Diagram Shapes	Cause and Effect Diagram Shapes
+cell	a fishbone diagram: the effect, categories and causes	um diagrama de espinha de peixe: o efeito, as categorias e as causas
+cell	Audit Diagram Shapes	Audit Diagram Shapes
+cell	audit flowcharts, with checks, references and a title block	fluxogramas de auditoria, com verificações, referências e um carimbo
+cell	IT Service Management Shapes	IT Service Management Shapes
+cell	people, desks, incidents, requests, changes and agreements of an IT service	pessoas, centrais de atendimento, incidentes, solicitações, mudanças e acordos de um serviço de TI
+cell	Process Improvement Flowchart Shapes	Process Improvement Flowchart Shapes
+cell	flowchart steps that hold process improvement data	etapas de fluxograma que contêm dados de melhoria de processos
+cell	House of Quality Shapes	House of Quality Shapes
+cell	the matrices, labels and roof of a house of quality	as matrizes, os rótulos e o telhado de uma casa da qualidade
+cell	TQM Diagram Shapes	TQM Diagram Shapes
+cell	total quality management charts, marks, lines and frames	gráficos, marcas, linhas e molduras da gestão da qualidade total
+cell	Value Stream Map Shapes	Value Stream Map Shapes
+cell	the processes, inventory, arrows, kanban and timeline of a value stream map	os processos, o estoque, as setas, o kanban e a linha do tempo de um mapa do fluxo de valor
+cell	Work Flow Diagram Shapes	Work Flow Diagram Shapes
+cell	the departments and people of a work flow diagram, each with its name below	os departamentos e as pessoas de um diagrama de fluxo de trabalho, cada um com o nome embaixo
+cell	Drill-down Diagram Shapes	Drill-down Diagram Shapes
+cell	the node of a drill-down diagram	o nó de um diagrama de detalhamento
+heading	Glue a cause to the line it feeds	Prender uma causa à linha que ela alimenta
+para	In a cause and effect diagram, each cause points at the line it feeds. A category points at the effect's spine, a primary cause at a category, and a secondary cause at a primary cause.	Em um diagrama de causa e efeito, cada causa aponta para a linha que ela alimenta. Uma categoria aponta para a espinha do efeito, uma causa primária para uma categoria e uma causa secundária para uma causa primária.
+item	Drop **Effect** where the problem goes, and type the problem on it.	Solte **Effect** no lugar do problema e digite o problema nele.
+item	Drop a **Category** above or below the spine, with its arrowhead on the spine.	Solte uma **Category** acima ou abaixo da espinha, com a ponta da seta na espinha.
+item	Drop causes the same way, each with its arrowhead on the line it feeds.	Solte as causas do mesmo modo, cada uma com a ponta da seta na linha que ela alimenta.
+para	A cause whose arrowhead is glued to its line keeps its place along that line when the line moves. To glue it, drag the arrowhead onto the line and let go when the green mark shows. A script or a program glues it with the command `connector.reconnect`. Only the effect, the categories and the primary causes take a cause's arrowhead.	Uma causa com a ponta da seta presa à linha mantém o lugar nessa linha quando a linha se move. Para prendê-la, arraste a ponta da seta até a linha e solte quando a marca verde aparecer. Um script ou um programa a prende com o comando `connector.reconnect`. Só o efeito, as categorias e as causas primárias recebem a ponta da seta de uma causa.
+heading	Grow a house of quality	Ampliar uma casa da qualidade
+para	A house of quality grows by whole cells: a cell keeps its size, and the matrix gets more rows or columns.	Uma casa da qualidade cresce por células inteiras: uma célula mantém o tamanho, e a matriz ganha mais linhas ou colunas.
+item	Drag a side handle of a matrix outward or inward. The matrix takes the number of rows or columns nearest the size you dragged to.	Arraste uma alça lateral de uma matriz para fora ou para dentro. A matriz fica com o número de linhas ou colunas mais próximo do tamanho até onde você arrastou.
+item	Right-click the matrix and choose **Add Row**, **Subtract Row**, **Add Column** or **Subtract Column**.	Clique com o botão direito na matriz e escolha **Adicionar linha**, **Remover linha**, **Adicionar coluna** ou **Remover coluna**.
+para	Each change is one step that [Ctrl+Z](key:Cmd+Z) takes back. Drop **Ratings**, **Value** or **Correlations** in a cell, then right-click it to choose its kind.	Cada alteração é uma etapa que [Ctrl+Z](key:Cmd+Z) desfaz. Solte **Ratings**, **Value** ou **Correlations** em uma célula e clique na forma com o botão direito para escolher o tipo dela.
+heading	Change a shape from its menu	Alterar uma forma pelo menu dela
+para	Many of these shapes have items of their own on the right-click menu:	Muitas dessas formas têm itens próprios no menu de contexto:
+item	**Off-page reference** has **Outgoing**, **Incoming**, **Circle** and **Arrow**, which change its outline.	**Off-page reference** tem **De saída**, **De entrada**, **Círculo** e **Seta**, que mudam o contorno dela.
+item	A tagged step or document has **Untagged**, which hides its tag.	Uma etapa ou um documento com etiqueta tem **Sem identificação**, que oculta a etiqueta.
+item	The small TQM marks have **White Fill**, which makes a filled mark hollow.	As marcas pequenas de TQM têm **Preenchimento branco**, que deixa vazada uma marca cheia.
+item	Value stream arrows have **Change Arrowhead...**, which opens the line ends.	As setas do fluxo de valor têm **Trocar ponta de seta...**, que abre as extremidades de linha.
+item	**Properties** opens the shape's data.	**Propriedades** abre os dados da forma.
+para	An item that DiaCraft does not carry out is shown grayed.	Um item que o DiaCraft não executa aparece esmaecido.
+para	A BPMN event has **Event Type** and **Trigger/Result** on the same menu. A trigger that a type does not offer comes back with a later type that offers it: see [Use the shape's menu](topic:shape-menu-and-data#menu).	Um evento BPMN tem **Tipo de evento** e **Gatilho/resultado** no mesmo menu. Um gatilho que um tipo não oferece volta quando você escolhe depois um tipo que o oferece: veja [Usar o menu da forma](topic:shape-menu-and-data#menu).
+heading	Join the steps of a process	Ligar as etapas de um processo
+para	The Connector tool and the AutoConnect arrows draw a BPMN flow between two BPMN shapes. It is a sequence flow inside a pool, a message flow between two pools, and an association to a note or to data. The status bar says when it is not a sequence flow. To change the kind, right-click the flow.	A ferramenta Conector e as setas de Conexão automática desenham um fluxo BPMN entre duas formas BPMN. Ele é um fluxo de sequência dentro de um pool, um fluxo de mensagem entre dois pools e uma associação até uma nota ou até dados. A barra de status avisa quando ele não é um fluxo de sequência. Para mudar o tipo, clique com o botão direito no fluxo.
+heading	Put an event on the edge of a task	Colocar um evento na borda de uma tarefa
+para	An event on the edge of a task or a sub-process is attached to it. It moves with the activity and is saved as attached.	Um evento na borda de uma tarefa ou de um subprocesso fica anexado a ela. Ele se move com a atividade e é salvo como anexado.
+item	Drag an event, such as **Intermediate Event**, from the Shapes window onto the outline of a task or a sub-process. The side turns green.	Arraste um evento, como **Intermediate Event**, da janela Formas até o contorno de uma tarefa ou de um subprocesso. O lado fica verde.
+item	Let go. The middle of the event sits on the side, and the status bar says what the event is attached to.	Solte. O meio do evento fica sobre o lado, e a barra de status diz a que o evento está anexado.
+item	Drag the event along the outline to move it to another place or another side.	Arraste o evento ao longo do contorno para levá-lo a outro lugar ou a outro lado.
+item	Drag it off the outline to take it off. The status bar says that it is no longer attached.	Arraste-o para fora do contorno para desanexá-lo. A barra de status diz que ele não está mais anexado.
+item	You can use the menu instead: right-click an event whose middle lies on an outline and choose **Attach to Activity**. **Detach from Activity** takes it off and leaves it where it is.	Você também pode usar o menu: clique com o botão direito em um evento cujo meio está sobre um contorno e escolha **Anexar à atividade**. **Desanexar da atividade** o solta e o deixa onde está.
+para	The side turns green only while **Glue** is on: see [Set what shapes snap and glue to](topic:snap-and-glue#general). The arrow keys take an event off in the same way as a drag.	O lado só fica verde enquanto **Prender** está ativado: veja [Definir onde as formas se encaixam e se prendem](topic:snap-and-glue#general). As teclas de seta desanexam um evento do mesmo modo que um arraste.
+heading	Flows that BPMN does not allow	Fluxos que o BPMN não permite
+para	BPMN does not allow every flow between every two shapes. DiaCraft does not draw one that breaks its rules, and leaves the drawing as it is. The status bar says what the rule is. It is the same when you move an end of a flow to another shape, reverse a flow, or choose another kind from its menu.	O BPMN não permite qualquer fluxo entre quaisquer duas formas. O DiaCraft não desenha um fluxo que quebra as regras dele e deixa o desenho como está. A barra de status diz qual é a regra. O mesmo acontece quando você leva uma extremidade de um fluxo a outra forma, inverte um fluxo ou escolhe outro tipo no menu dele.
+para	What to do instead, in three common cases:	O que fazer em três casos comuns:
+cell	You want	Você quer
+cell	Do this	Faça isto
+cell	A sequence flow from one pool to another	Um fluxo de sequência de um pool para outro
+cell	Draw a message flow: the Connector tool makes one between activities in two pools. A sequence flow stays inside one pool.	Desenhe um fluxo de mensagem: a ferramenta Conector cria um entre atividades de dois pools. Um fluxo de sequência fica dentro de um só pool.
+cell	A flow out of an end event	Um fluxo que sai de um evento de fim
+cell	For a message to another pool, set the event's result to **Message** on its right-click menu. Then draw a message flow from it.	Para uma mensagem a outro pool, defina o resultado do evento como **Mensagem** no menu de contexto dele. Depois desenhe um fluxo de mensagem a partir dele.
+cell	A line from a task to data or to a note	Uma linha de uma tarefa até dados ou até uma nota
+cell	Draw an association: the Connector tool makes one when an end is at data or at a text annotation.	Desenhe uma associação: a ferramenta Conector cria uma quando uma extremidade está em dados ou em uma anotação de texto.
+para	A shape that you drop on a flow splits it only when BPMN allows both parts. Otherwise the shape lands and the flow stays whole.	Uma forma que você solta em um fluxo só o divide quando o BPMN permite as duas partes. Caso contrário, a forma fica ali e o fluxo continua inteiro.
+para	A flow that is in a drawing you open or paste stays as it is, also when BPMN does not allow it. A flow stays too when you move one of its shapes to another pool.	Um fluxo que está em um desenho que você abre ou cola fica como está, mesmo quando o BPMN não o permite. Um fluxo também permanece quando você move uma das formas dele para outro pool.
+heading	Point a note at a shape	Apontar uma nota para uma forma
+para	A BPMN **Text Annotation** points at a shape with a dotted line of its own. You need no Association for it.	Uma **Text Annotation** do BPMN aponta para uma forma com uma linha pontilhada própria. Você não precisa de uma Association para isso.
+item	Drop **Text Annotation** near the shape, and type the note.	Solte **Text Annotation** perto da forma e digite a nota.
+item	Select the note. A yellow handle shows at the end of its dotted line.	Selecione a nota. Uma alça amarela aparece na ponta da linha pontilhada dela.
+item	Drag the handle onto the shape. The shape turns green, and the note is tied to it when you let go.	Arraste a alça até a forma. A forma fica verde, e a nota fica ligada a ela quando você solta.
+para	The note then moves with the shape, is copied with it and is deleted with it. To untie it, drag the handle to an empty place.	A nota passa a se mover com a forma, é copiada com ela e é excluída com ela. Para separá-la, arraste a alça até um lugar vazio.
+para	The right-click menu of the note has two items of its own:	O menu de contexto da nota tem dois itens próprios:
+item	**Orientation** puts the bracket on the top, the bottom, the left or the right. **Automatic** turns it to the shape the note points at.	**Orientação** coloca o colchete em cima, embaixo, à esquerda ou à direita. **Automático** o vira para a forma a que a nota aponta.
+item	**Resize with Text** makes the note as high as its words need. Choose it again to go back to the height you gave the note.	**Redimensionar com o texto** deixa a nota com a altura que o texto dela precisa. Escolha-o de novo para voltar à altura que você deu à nota.
+para	A note in an opened BPMN file keeps its Association and shows no dotted line until you drag its handle.	Uma nota de um arquivo BPMN aberto mantém a Association dela e não mostra a linha pontilhada até você arrastar a alça.
+heading	Mark a pool as multi-instance	Marcar um pool como de várias instâncias
+para	A BPMN pool can stand for several participants of one kind, such as all suppliers. Three upright bars at the bottom of its lane say so.	Um pool BPMN pode representar vários participantes de um mesmo tipo, como todos os fornecedores. Três barras verticais na parte inferior da raia indicam isso.
+item	Right-click the title of a lane of the pool.	Clique com o botão direito no título de uma raia do pool.
+item	Choose **Multi-Instance**. The item is ticked, and the bars show at the bottom middle of the lane.	Escolha **Várias instâncias**. O item fica marcado, e as barras aparecem na parte inferior da raia, no centro.
+para	Choose the item again to take the bars away. The Shape Data window has the same choice, and an imported BPMN model sets it by itself. Each lane has its own mark. A lane too small for the bars shows none and keeps the choice.	Escolha o item de novo para retirar as barras. A janela Dados da forma tem a mesma opção, e um modelo BPMN importado já vem com ela definida. Cada raia tem a própria marca. Uma raia pequena demais para as barras não mostra nenhuma e mantém a opção.
+para	**BPMN Attributes...** on the menu of the pool's frame opens the data of the pool. Right-click the pool's name to reach it.	**Atributos do BPMN...**, no menu da moldura do pool, abre os dados do pool. Clique com o botão direito no nome do pool para chegar a ele.
+heading	Describe the process	Descrever o processo
+para	A page can say what its process is: a **Description**, a **Version** and an **Author**. DiaCraft keeps them with the page, in every file type, and a copy of the page takes them along.	Uma página pode dizer qual é o processo dela: uma **Descrição**, uma **Versão** e um **Autor**. O DiaCraft guarda esses dados com a página, em todos os tipos de arquivo, e uma cópia da página os leva junto.
+para	To write them, open the card of the page:	Para escrevê-los, abra o cartão da página:
+item	On the Process tab, in the BPMN group, choose [Process Properties](ctl:ProcessProperties).	Na aba Processo, no grupo BPMN, escolha [Propriedades do processo](ctl:ProcessProperties).
+item	Or right-click the page's tab, then choose **Process Properties...**. The row is there for a BPMN page only.	Ou clique com o botão direito na aba da página e escolha **Propriedades do processo...**. A linha só aparece em uma página BPMN.
+item	Or right-click an empty part of a BPMN page, then choose **Process Properties...** at the bottom of the menu.	Ou clique com o botão direito em uma parte vazia de uma página BPMN e escolha **Propriedades do processo...** no fim do menu.
+para	The card holds the page's **Name**, **Version**, **Author** and **Description**. The description can have several lines: press [Enter](key:Enter) for a new one.	O cartão tem o **Nome**, a **Versão**, o **Autor** e a **Descrição** da página. A descrição pode ter várias linhas: pressione [Enter](key:Enter) para começar outra.
+para	Choose **OK** to keep what you changed, the name of the page too, as one step of [Undo](cmd:edit.undo). A name that another page has is refused under its box, and the card stays open. **Cancel** and [Esc](key:Escape) change nothing.	Escolha **OK** para manter o que você alterou, inclusive o nome da página, em uma etapa de [Desfazer](cmd:edit.undo). Um nome que outra página já tem é recusado embaixo da caixa dele, e o cartão continua aberto. **Cancelar** e [Esc](key:Escape) não alteram nada.
+para	With nothing selected, the [Shape Data Window](ctl:ShapeDataWindowShowHide) lists the same three values, and takes a new value there. A description of several lines shows its first line there, and you change it in the card or with **Edit Documentation...**. A program or a script sets the values with the command `bpmn.process_set`, and reads them with `bpmn.process`.	Sem nada selecionado, a [Janela Dados da forma](ctl:ShapeDataWindowShowHide) lista os mesmos três valores e aceita ali um novo valor. Uma descrição de várias linhas mostra ali a primeira linha, e você a altera no cartão ou com **Editar documentação...**. Um programa ou um script define os valores com o comando `bpmn.process_set` e os lê com `bpmn.process`.
+para	To show one of them in a shape's text:	Para mostrar um deles no texto de uma forma:
+item	Select the shape.	Selecione a forma.
+item	On the Insert tab, in the Text group, choose [Field](ctl:FieldInsert).	Na aba Inserir, no grupo Texto, escolha [Campo](ctl:FieldInsert).
+item	In **Category**, choose **Page Info**, and in **Field name** choose **Description**, **Version** or **Author**. A page with a BPMN shape on it lists all three.	Em **Categoria**, escolha **Informações da página** e, em **Nome do campo**, escolha **Description**, **Version** ou **Author**. Uma página com uma forma BPMN lista os três.
+item	Choose **OK**.	Escolha **OK**.
+para	The field follows the value. See [Insert a field](topic:insert-field#insert).	O campo acompanha o valor. Veja [Inserir um campo](topic:insert-field#insert).
+heading	Write documentation	Escrever a documentação
+para	The **Documentation** of a BPMN shape, a flow, a lane or a page can hold more than plain words. DiaCraft keeps the text you type. A web page of the drawing shows it formatted, and a program that asks for the documentation gets it formatted too, by these marks:	A **Documentação** de uma forma BPMN, de um fluxo, de uma raia ou de uma página pode ter mais que palavras simples. O DiaCraft mantém o texto que você digita. Uma página web do desenho o mostra formatado, e um programa que pede a documentação também a recebe formatada, com estas marcas:
+cell	You type	Você digita
+cell	To get	Para obter
+cell	`**word**`, `*word*`, `~~word~~`	`**word**`, `*word*`, `~~word~~`
+cell	bold, italic and struck-through words	palavras em negrito, em itálico e tachadas
+cell	`# Title`	`# Title`
+cell	a heading; `##` is a smaller one	um título; `##` faz um menor
+cell	`- item`	`- item`
+cell	an item of a list; two blanks before it make a list inside the list	um item de uma lista; dois espaços antes dele criam uma lista dentro da lista
+cell	`1. item`	`1. item`
+cell	an item of a numbered list	um item de uma lista numerada
+cell	`[words](https://address)`	`[words](https://address)`
+cell	a link	um link
+cell	`> words`	`> words`
+cell	a quote	uma citação
+cell	Words between two backticks, or four blanks before a line	Palavras entre dois acentos graves, ou quatro espaços antes de uma linha
+cell	code	código
+para	A table is a row of cells between bars, a row of dashes, then more rows. The line ends you type stay, and an empty line starts a new paragraph.	Uma tabela é uma linha de células entre barras, uma linha de hifens e depois mais linhas. As quebras de linha que você digita são mantidas, e uma linha vazia começa um novo parágrafo.
+para	A backslash before a mark shows the mark: type `2\\*3\\*4` for 2\\*3\\*4. A picture shows its description only.	Uma barra invertida antes de uma marca mostra a marca: digite `2\\*3\\*4` para 2\\*3\\*4. De uma imagem, só a descrição aparece.
+para	To write a documentation and see it formatted as you type:	Para escrever uma documentação e vê-la formatada enquanto digita:
+item	Select the shape, flow or lane and open the [Shape Data Window](ctl:ShapeDataWindowShowHide). For the documentation of a page, select nothing.	Selecione a forma, o fluxo ou a raia e abra a [Janela Dados da forma](ctl:ShapeDataWindowShowHide). Para a documentação de uma página, não selecione nada.
+item	Choose **Edit Documentation...** (**...**) at the end of the box of the documentation row.	Escolha **Editar documentação...** (**...**) no fim da caixa da linha da documentação.
+item	Type in the box. The preview beside it, or below it in a narrow window, shows the text formatted.	Digite na caixa. A prévia ao lado dela, ou abaixo dela em uma janela estreita, mostra o texto formatado.
+item	Press [Ctrl+Enter](key:Ctrl+Enter) or choose **OK** to keep it, as one step of [Undo](cmd:edit.undo). [Enter](key:Enter) starts a new line. **Cancel** and [Esc](key:Escape) change nothing.	Pressione [Ctrl+Enter](key:Ctrl+Enter) ou escolha **OK** para manter o texto, em uma etapa de [Desfazer](cmd:edit.undo). [Enter](key:Enter) começa uma nova linha. **Cancelar** e [Esc](key:Escape) não alteram nada.
+para	A text of several lines shows its first line in the Shape Data window, and you change it in this card. A link in the preview opens nothing: point to it to read its address. A very long text is shown as you typed it, with a note above the preview.	Um texto de várias linhas mostra a primeira linha na janela Dados da forma, e você o altera neste cartão. Um link na prévia não abre nada: aponte para ele para ler o endereço. Um texto muito longo aparece como você o digitou, com um aviso acima da prévia.
+para	The **Process Properties** card shows the same preview beside its description.	O cartão **Propriedades do processo** mostra a mesma prévia ao lado da descrição.
+para	To write the processes of a whole drawing as a web page or a PDF, see [Document a business process](topic:process-documentation).	Para gravar os processos de um desenho inteiro como página web ou PDF, veja [Documentar um processo de negócio](topic:process-documentation).
+heading	Say who does what	Dizer quem faz o quê
+para	A drawing can hold a list of roles and entities, such as Clerk and Finance. A BPMN task or sub-process then names who has which part in it:	Um desenho pode ter uma lista de papéis e entidades, como Atendente e Financeiro. Uma tarefa ou um subprocesso BPMN indica então quem participa dele e de que modo:
+cell	Row of Shape Data	Linha dos dados da forma
+cell	Who	Quem
+cell	Responsible	Responsible (Responsável)
+cell	does the work	faz o trabalho
+cell	Accountable	Accountable (Aprovador)
+cell	answers for it	responde pelo trabalho
+cell	Consulted	Consulted (Consultado)
+cell	is asked before it	é consultado antes do trabalho
+cell	Informed	Informed (Informado)
+cell	is told when it is done	é avisado quando o trabalho termina
+heading	Keep the list	Manter a lista
+para	Choose [Resources](ctl:Resources) on Process, BPMN. The card lists every role and entity with its kind and how many activities name it.	Escolha [Recursos](ctl:Resources) em Processo, BPMN. O cartão lista todos os papéis e entidades, com o tipo de cada um e quantas atividades o indicam.
+item	Type a name in **New name**, choose its kind and press **Add**.	Digite um nome em **Novo nome**, escolha o tipo e pressione **Adicionar**.
+item	Choose a row, then **Rename**, **Kind** or **Delete**. Each is one step that [Ctrl+Z](key:Cmd+Z) takes back.	Escolha uma linha e depois **Renomear**, **Tipo** ou **Excluir**. Cada um é uma etapa que [Ctrl+Z](key:Cmd+Z) desfaz.
+item	**Delete** of one that activities name asks first. **Remove** takes it out of those activities too.	**Excluir** pergunta antes quando há atividades que indicam o nome. **Remover** também o retira dessas atividades.
+para	A role or an entity that gets another name gets it on every activity too. The arrow keys move between the rows.	Um papel ou uma entidade que recebe outro nome o recebe também em todas as atividades. As teclas de seta passam de uma linha a outra.
+heading	Name who does what on activities	Indicar quem faz o quê nas atividades
+para	Right-click one or more tasks or sub-processes and choose **Resources...**. The card shows four lists, one for each row above.	Clique com o botão direito em uma ou mais tarefas ou subprocessos e escolha **Recursos...**. O cartão mostra quatro listas, uma para cada linha da tabela acima.
+item	Tick a name to add it to that part, and clear the tick to take it away.	Marque um nome para dar a ele essa participação e desmarque-o para retirá-la.
+item	A tick that the selected activities do not share shows as mixed. It stays as each activity had it unless you change it.	Uma marca que nem todas as atividades selecionadas têm aparece como mista. Ela fica como estava em cada atividade, a menos que você a altere.
+item	The box **New name** adds a role to the list and ticks it nowhere.	A caixa **Novo nome** adiciona um papel à lista e não o marca em lugar nenhum.
+item	**OK** keeps what you changed as one step. **Cancel** and [Esc](key:Escape) change nothing.	**OK** mantém o que você alterou em uma etapa. **Cancelar** e [Esc](key:Escape) não alteram nada.
+para	Tab goes from list to list, the arrow keys move in a list and Space ticks.	Tab passa de uma lista a outra, as teclas de seta se movem em uma lista e a barra de espaço marca.
+para	The same tick lists open from the four rows in the Shape Data window, after a first name is set. The names show parted by semicolons. The last row, **Edit list...**, opens the list.	As mesmas listas se abrem nas quatro linhas da janela Dados da forma, depois que um primeiro nome é definido. Os nomes aparecem separados por ponto e vírgula. A última linha, **Editar lista...**, abre a lista.
+para	An activity pasted from another drawing keeps its names. A name the list lacks stands apart on both cards, with **Add to list**.	Uma atividade colada de outro desenho mantém os nomes dela. Um nome que falta na lista aparece à parte nos dois cartões, com **Adicionar à lista**.
+para	When a part has two or more names, give them in DiaCraft: another program may keep only one of them.	Quando uma participação tiver dois ou mais nomes, indique-os no DiaCraft: outro programa pode manter só um deles.
+heading	Try a process out	Testar um processo
+para	DiaCraft can run the process you drew with made-up cases, and shows how long they take, where they wait and what they cost: see [Simulate a process](topic:process-simulation).	O DiaCraft pode executar o processo que você desenhou com casos fictícios e mostra quanto tempo eles levam, onde esperam e quanto custam: veja [Simular um processo](topic:process-simulation).
+heading	Drill-down diagrams	Diagramas de detalhamento
+para	The Drill-down Diagram Shapes list one shape, **Pivot Node**. A node dropped on a page is one empty node. The diagram itself makes its other parts: the breakdown, the title, the information block and the connector. A program can drop them by their ids.	O estêncil Drill-down Diagram Shapes lista uma só forma, **Pivot Node**. Um nó solto em uma página é um nó vazio. O próprio diagrama cria as outras partes: a divisão, o título, o bloco de informações e o conector. Um programa pode soltá-las pelos ids.

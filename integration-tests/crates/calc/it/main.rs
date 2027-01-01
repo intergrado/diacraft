@@ -112,7 +112,7 @@ pub fn eval_with(setup: impl FnOnce(ShapeBuilder) -> ShapeBuilder, formula: &str
 
 /// A clock fixed at an instant, in a zone `offset_hours` from UTC.
 pub fn fixed_clock(now: &str, offset_seconds: i32) -> Clock {
-    Clock { now: Some(jiff::civil::DateTime::strptime("%Y-%m-%dT%H:%M:%S", now).unwrap()), utc_offset_seconds: offset_seconds }
+    Clock { now: Some(jiff::civil::DateTime::strptime("%Y-%m-%dT%H:%M:%S", now).unwrap()), utc_offset_seconds: offset_seconds, ..Clock::default() }
 }
 
 /// Options with the operands read as saved.

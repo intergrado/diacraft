@@ -174,6 +174,11 @@ fn options(case: &Case, e: &End, (cx, cy): (f64, f64), (sx, sy): (f64, f64)) -> 
             }
             free = free.min(entry(e.at, w, &o.rect.grown(cx, cy)));
         }
+        // An end with a stub leaves only by a way with the clearance free before the next grown box.
+        let clearance = if w.is_level() { cx } else { cy };
+        if (single || on.is_some()) && free < clearance - EPS {
+            continue;
+        }
         let stub = stub.min(free);
         let straight = stub <= EPS;
         let stub = if straight { 0.0 } else { stub };

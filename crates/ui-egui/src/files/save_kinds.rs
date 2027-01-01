@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use diacraft_engine::file::ExcalidrawExport;
+use diacraft_i18n::n_;
 
 /// The extension of a draw.io diagram as the dialogs write it.
 pub(crate) const DRAWIO_EXTENSION: &str = "drawio";
@@ -20,21 +21,31 @@ pub(crate) const DRAWIO_EXTENSION: &str = "drawio";
 pub(crate) const DRAWIO_SVG: &str = "drawio.svg";
 pub(crate) const DRAWIO_PNG: &str = "drawio.png";
 
+/// The extension of a BPMN process model as the dialogs write it.
+pub(crate) const BPMN_EXTENSION: &str = "bpmn";
+
 /// The extension of an Excalidraw scene as the dialogs write it. (A scene inside a picture is an export only: [`ExcalidrawExport`].)
 pub(crate) const EXCALIDRAW_EXTENSION: &str = ExcalidrawExport::Scene.extension();
+
+/// The other names of the picture types Export offers, with the type's own: JPG, TIFF and BMP.
+const PICTURE_OTHER_NAMES: [(&str, &str); 5] = [("jpg", "jpeg"), ("jpg", "jpe"), ("jpg", "jfif"), ("tif", "tiff"), ("bmp", "dib")];
+
+/// The kind Export alone offers, a page as a Mermaid flowchart: no Save dialog lists it, since a flowchart is no drawing's file.
+pub(crate) const MERMAID_KIND: SaveKind = SaveKind { label: n_!("Mermaid flowchart (.mmd)"), extension: "mmd" };
 
 /// Every kind a Save dialog may offer, with its label. The order of the list is the order the kinds follow the drawing's own (see [`save_kinds`]). The six VSDX types are
 /// named by their file-type labels, with the product's name (`cargo xtask brands` lets these exact labels through, and the name
 /// nowhere else in this file); DiaCraft's own types and the OpenDocument ones keep their names.
-const KINDS: [SaveKind; 15] = [
-    SaveKind { label: "DiaCraft drawing (.diacraft)", extension: "diacraft" },
-    SaveKind { label: "DiaCraft stencil (.diacraft-stencil)", extension: "diacraft-stencil" },
-    SaveKind { label: "DiaCraft template (.diacraft-template)", extension: "diacraft-template" },
-    SaveKind { label: "OpenDocument drawing (.odg)", extension: "odg" },
-    SaveKind { label: "OpenDocument drawing template (.otg)", extension: "otg" },
+const KINDS: [SaveKind; 16] = [
+    SaveKind { label: n_!("DiaCraft drawing (.diacraft)"), extension: "diacraft" },
+    SaveKind { label: n_!("DiaCraft stencil (.diacraft-stencil)"), extension: "diacraft-stencil" },
+    SaveKind { label: n_!("DiaCraft template (.diacraft-template)"), extension: "diacraft-template" },
+    SaveKind { label: n_!("OpenDocument drawing (.odg)"), extension: "odg" },
+    SaveKind { label: n_!("OpenDocument drawing template (.otg)"), extension: "otg" },
     SaveKind { label: "draw.io diagram (.drawio)", extension: DRAWIO_EXTENSION },
-    SaveKind { label: "draw.io diagram in an SVG image (.drawio.svg)", extension: DRAWIO_SVG },
-    SaveKind { label: "draw.io diagram in a PNG image (.drawio.png)", extension: DRAWIO_PNG },
+    SaveKind { label: "draw.io SVG (.drawio.svg)", extension: DRAWIO_SVG },
+    SaveKind { label: "draw.io PNG (.drawio.png)", extension: DRAWIO_PNG },
+    SaveKind { label: n_!("BPMN process model (.bpmn)"), extension: BPMN_EXTENSION },
     SaveKind { label: ExcalidrawExport::Scene.label(), extension: EXCALIDRAW_EXTENSION },
     SaveKind { label: "Visio Drawing (.vsdx)", extension: "vsdx" },
     SaveKind { label: "Visio Macro-Enabled Drawing (.vsdm)", extension: "vsdm" },
@@ -48,8 +59,8 @@ const KINDS: [SaveKind; 15] = [
 const STENCIL_KINDS: [&str; 3] = ["diacraft-stencil", "vssx", "vssm"];
 
 /// What follows another drawing's own type: DiaCraft's drawing and template, the OpenDocument drawing and its template, the draw.io diagram and the diagram inside a picture, the
-/// Excalidraw scene, and the six VSDX types.
-const DRAWING_KINDS: [&str; 14] = [
+/// BPMN process model, the Excalidraw scene, and the six VSDX types.
+const DRAWING_KINDS: [&str; 15] = [
     "diacraft",
     "diacraft-template",
     "odg",
@@ -57,6 +68,7 @@ const DRAWING_KINDS: [&str; 14] = [
     DRAWIO_EXTENSION,
     DRAWIO_SVG,
     DRAWIO_PNG,
+    BPMN_EXTENSION,
     EXCALIDRAW_EXTENSION,
     "vsdx",
     "vsdm",
@@ -112,9 +124,11 @@ pub(crate) fn stem_of(name: &str) -> &str {
     extension_of(name).and_then(|e| name.get(..name.len().checked_sub(e.len() + 1)?)).unwrap_or(name)
 }
 
-/// Whether a name that ends in `typed` is of the kind whose extension is `extension`: the same in any case, or the other name of a diagram.
+/// Whether a name that ends in `typed` is of the kind whose extension is `extension`: the same in any case, or the other name of a diagram or of a picture.
 pub(crate) fn names_kind(extension: &str, typed: &str) -> bool {
-    extension.eq_ignore_ascii_case(typed) || (extension == DRAWIO_EXTENSION && is_drawio(typed))
+    extension.eq_ignore_ascii_case(typed)
+        || (extension == DRAWIO_EXTENSION && is_drawio(typed))
+        || PICTURE_OTHER_NAMES.iter().any(|(kind, other)| *kind == extension && other.eq_ignore_ascii_case(typed))
 }
 
 /// The kind whose extension is `extension` (in any case), if it is one the dialog offers.
@@ -124,11 +138,11 @@ pub fn kind_of(extension: &str) -> Option<SaveKind> {
 
 /// The macro-enabled type of a VSDX type that holds no macro project (`vsdx` is `vsdm`, `vssx` `vssm`, `vstx` `vstm`, in any case), or `None` for any other. A save of a drawing that holds a
 /// macro project to the type that cannot hold it is refused by the engine (`EngineError::MacrosNotAllowed`), and the window offers the twin as a way out (`ask.rs`): the names are those of
-/// the VSDX file types the engine's own words name (".vsdm, .vssm or .vstm"). **A draw.io diagram and an Excalidraw scene hold no project either** (the window offers the way out it
-/// offers for `.vsdx`), so their twin is the macro-enabled drawing.
+/// the VSDX file types the engine's own words name (".vsdm, .vssm or .vstm"). **A draw.io diagram, an Excalidraw scene and a BPMN process model hold no project either** (the window
+/// offers the way out it offers for `.vsdx`), so their twin is the macro-enabled drawing.
 pub(crate) fn macro_twin(extension: &str) -> Option<&'static str> {
     match extension.to_ascii_lowercase().as_str() {
-        "vsdx" | "drawio" | "dio" | DRAWIO_SVG | DRAWIO_PNG | EXCALIDRAW_EXTENSION => Some("vsdm"),
+        "vsdx" | "drawio" | "dio" | DRAWIO_SVG | DRAWIO_PNG | BPMN_EXTENSION | EXCALIDRAW_EXTENSION => Some("vsdm"),
         "vssx" => Some("vssm"),
         "vstx" => Some("vstm"),
         _ => None,

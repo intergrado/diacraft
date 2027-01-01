@@ -5,11 +5,13 @@
 //! pieces, and a window that is gone fails its own request and no other.
 
 mod atoms;
+mod changes;
 mod timing;
 
 pub use timing::Timing;
 
 use atoms::Atoms;
+use changes::Changes;
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -61,6 +63,7 @@ pub struct X11Clipboard<P: XPort> {
     turn: bool,
     /// By when the port's requests are to be answered, as it was last told.
     limit: Instant,
+    changes: Changes,
 }
 
 impl<P: XPort> X11Clipboard<P> {
@@ -72,7 +75,8 @@ impl<P: XPort> X11Clipboard<P> {
     /// A client that waits as `timing` says.
     pub fn with_timing(mut port: P, timing: Timing) -> Result<X11Clipboard<P>, ClipboardError> {
         let atoms = Atoms::new(&mut port)?;
-        Ok(X11Clipboard { port, atoms, timing, held: None, transfers: Vec::new(), turn: false, limit: Instant::now() })
+        let changes = Changes::ask(&mut port, atoms.clipboard);
+        Ok(X11Clipboard { port, atoms, timing, held: None, transfers: Vec::new(), turn: false, limit: Instant::now(), changes })
     }
 
     /// From now on the server has to answer by `deadline`.
@@ -103,6 +107,10 @@ impl<P: XPort> X11Clipboard<P> {
                 }
                 Ok(())
             }
+            Event::SelectionOwner { selection } if selection == self.atoms.clipboard => {
+                self.changes.note();
+                Ok(())
+            }
             Event::PropertyNotify { window, property, deleted: true, .. } => self.send_piece(window, property),
             Event::DestroyNotify { window } => {
                 self.transfers.retain(|t| t.requestor != window);
@@ -110,15 +118,6 @@ impl<P: XPort> X11Clipboard<P> {
             }
             _ => Ok(()),
         }
-    }
-
-    /// Handles what is already waiting, without waiting for more.
-    fn drain(&mut self) -> Result<(), ClipboardError> {
-        for _ in 0..EVENTS_PER_SERVE {
-            let Some(event) = self.port.next_event(Instant::now())? else { break };
-            self.handle(event)?;
-        }
-        Ok(())
     }
 
     /// Handles one event met while serving.
@@ -403,12 +402,6 @@ impl<P: XPort> X11Clipboard<P> {
         let text = from_system(&text).into_bytes();
         if text.len() > cap { Err(ClipboardError::TooLarge { limit: cap }) } else { Ok(Some(text)) }
     }
-
-    /// Whether we still own the clipboard, as far as the server says.
-    fn still_owner(&mut self) -> Result<bool, ClipboardError> {
-        self.drain()?;
-        Ok(self.held.is_some() && self.port.owner(self.atoms.clipboard)? == self.port.window())
-    }
 }
 
 impl<P: XPort> Backend for X11Clipboard<P> {
@@ -495,6 +488,12 @@ impl<P: XPort> Backend for X11Clipboard<P> {
     fn owns(&mut self, deadline: Instant) -> Result<bool, ClipboardError> {
         self.bound(deadline);
         self.still_owner()
+    }
+
+    /// Where the server tells of each change of the owner (XFIXES), the count of them: another program that claims the clipboard again, under the same
+    /// names, moves it too.
+    fn change_count(&mut self) -> Option<u64> {
+        self.count_of_changes()
     }
 
     fn needs_serving(&self) -> bool {

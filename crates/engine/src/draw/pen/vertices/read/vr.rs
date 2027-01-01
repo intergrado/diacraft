@@ -1,6 +1,7 @@
 //! A row of a section, in the shape's own frame.
 
 use super::Binding;
+use crate::draw::pen::calls::Calls;
 use crate::draw::pen::edit::end_of;
 use crate::draw::shapeops::CRow;
 use kurbo::Point;
@@ -23,6 +24,10 @@ pub(crate) struct Vr {
     /// The cells (`X`, `Y`) that hold the reference of a closing row to the same cell of the section's first row (`Geometry1.X1`): the vertex goes where the first one goes,
     /// by itself, so an edit keeps the reference and is not refused for it.
     pub tied: Vec<&'static str>,
+    /// `D` of an elliptical arc is a share of `Width/Height`, so a stretch takes the arc with the shape: an edit writes it again from the ratio and the box.
+    pub aspect: bool,
+    /// The `C` and `D` of an elliptical arc that hold the calls of a drawn arc: an edit writes them again from the angle, the ratio and the box.
+    pub calls: Calls,
 }
 
 impl Vr {

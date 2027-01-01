@@ -2,6 +2,10 @@
 //! and reference name), SV2 (the units), every master's M20 vectors ([`vectors`], read from the vectors' sentences alone), the older files' stencils, the
 //! European Union plate left out, the garden tiles as fill patterns only, the roads' widths, the smart roads, the parking strips and the file round trips.
 
+mod radius_figures;
+mod road_tiles;
+mod tight_strips;
+mod us_parking;
 mod vectors;
 
 use std::collections::BTreeMap;
@@ -690,7 +694,7 @@ fn a_parking_strip_lays_itself_out_from_its_stalls_and_reports_its_size_and_stal
     let count = in_row(&s, strip, "User", "StallCount", "Value");
     assert_eq!(count, 2.0, "two whole stalls in 9,453 mm");
     let text = text_of(&s, strip, "User", "Text");
-    assert!(text.contains("2 stalls"), "{text}");
+    assert_eq!(text, "Strip 9453 x 5554 mm, 2 stalls of 2500 x 5000 mm at 70 deg");
     // A wider stall angle makes the strip deeper; a longer strip holds more stalls.
     run(&mut s, "shapedata.set", json!({"id": strip, "page": 1, "values": [{"row": "SAng", "value": "90 deg"}]}));
     assert!((number(&mut s, strip, "Height") * 25.4 - 5000.0).abs() < 1e-6, "a square stall is as deep as it is long");
@@ -704,6 +708,39 @@ fn a_parking_strip_lays_itself_out_from_its_stalls_and_reports_its_size_and_stal
     // A stall is as large as its data on every page.
     let stall = drop(&mut s, "parking-roads", "parking-roads.parking-stall-1");
     assert!((number(&mut s, stall, "Width") * 25.4 - 4370.55).abs() < 0.01);
+}
+
+/// The words that put under the parking master `master`: its own sizes, which are lengths on paper times 25.4, and its stalls' sizes, all in whole millimetres.
+fn parking_words(s: &mut Session, id: u32, master: &str) -> String {
+    let stall = "2500 x 5000 mm";
+    if master.starts_with("radial") {
+        return format!("Stalls {stall} on a radius of 30000 mm");
+    }
+    if master.starts_with("parking-stall") {
+        return format!("Stall {stall} at 70 deg");
+    }
+    let (width, height) = (number(s, id, "Width") * 25.4, number(s, id, "Height") * 25.4);
+    let count = in_row(s, id, "User", "StallCount", "Value");
+    format!("Strip {width:.0} x {height:.0} mm, {count} stalls of {stall} at 70 deg")
+}
+
+#[test]
+fn the_words_under_a_parking_master_give_its_sizes_in_millimetres() {
+    let masters = ["parking-stall-1", "parking-stall-2", "parking-strip-1", "parking-strip-2", "radial-strip-1", "radial-strip-2"];
+    let mut wrong = Vec::new();
+    // The words of a US page are in feet and inches ([`us_parking`]).
+    for stencil in ["parking-roads", "parking-roads-classic"] {
+        for master in masters {
+            let mut s = drawing("metric", stencil);
+            scale(&mut s, 200.0);
+            let id = drop(&mut s, stencil, &format!("{stencil}.{master}"));
+            let (words, want) = (text_of(&s, id, "User", "Text"), parking_words(&mut s, id, master));
+            if words != want {
+                wrong.push(format!("{stencil}.{master}: {words:?}, not {want:?}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
 #[test]

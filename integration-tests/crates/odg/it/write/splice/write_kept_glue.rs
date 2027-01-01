@@ -1,5 +1,8 @@
 //! A connection that no element of the file can say, put on a drawing of a file: the save keeps it in DiaCraft's data and tells of it.
 
+mod number_left_free;
+mod shared_id;
+
 use std::sync::Arc;
 
 use diacraft_doc::{Connect, Document};

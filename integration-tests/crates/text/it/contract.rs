@@ -3,7 +3,7 @@
 
 use diacraft_fonts::FontDb;
 use diacraft_fonts::synth::SynthFont;
-use diacraft_text::{BlockFormat, CharFormat, Laid, PlacedGlyph, lay_out};
+use diacraft_text::{BlockFormat, CharFormat, Drawn, Laid, PlacedGlyph, lay_out};
 
 use crate::{cf, close, db, em_db, glyph_count, lay_text, left, run};
 
@@ -38,6 +38,37 @@ fn each_glyph_says_which_source_characters_it_is_for() {
     let laid = lay_text(&cases, "aß", &c, &left(), &top_block(), None);
     let ranges: Vec<_> = glyphs(&laid).iter().map(|g| g.chars.clone()).collect();
     assert_eq!(ranges, vec![0..1, 1..2, 1..2]);
+}
+
+#[test]
+fn each_glyph_names_the_letters_it_draws() {
+    let drawn = |font: SynthFont, text: &str, case: u8| {
+        let laid = lay_text(&db(&[font]), text, &CharFormat { case, ..tenth() }, &left(), &top_block(), None);
+        glyphs(&laid).iter().map(|g| (g.drawn.clone(), g.chars.clone())).collect::<Vec<_>>()
+    };
+    let em = || SynthFont::new("Em").ascii(1000);
+    let (letter, cluster) = (Drawn::Letter, |letters: &str| Drawn::Cluster(letters.into()));
+    // A letter the face builds is named by its first glyph.
+    let built = drawn(em().chars("\u{302}", 0), "a\u{11C}b", 0);
+    assert_eq!(built, [(letter('a'), 0..1), (cluster("\u{11C}"), 1..2), (Drawn::Rest, 1..2), (letter('b'), 2..3)]);
+    // The letters are the ones drawn, after `Case`, and the characters the stored ones: `ß` is two letters of one character.
+    assert_eq!(drawn(em(), "aß", 1), [(letter('A'), 0..1), (letter('S'), 1..2), (letter('S'), 1..2)]);
+}
+
+#[test]
+fn a_ligature_is_for_all_its_letters_and_no_others() {
+    // A ligature the face always makes: a layout turns the optional ones (`liga`) off.
+    let mut font = SynthFont::new("Em").ascii(1000);
+    (font.ligatures, font.ligature_feature) = (vec![('f', 'i', 1500)], *b"rlig");
+    let laid = lay_text(&db(&[font]), "ofi i", &tenth(), &left(), &top_block(), None);
+    let got: Vec<_> = glyphs(&laid).iter().map(|g| (g.drawn.clone(), g.chars.clone())).collect();
+    assert_eq!(got, [(Drawn::Letter('o'), 0..1), (Drawn::Cluster("fi".into()), 1..3), (Drawn::Letter(' '), 3..4), (Drawn::Letter('i'), 4..5)]);
+    // Right to left the letter that comes first in the text is the one that has the glyph, too.
+    let mut font = SynthFont::new("Em").ascii(1000).chars("\u{644}\u{627}\u{628}", 1000);
+    (font.ligatures, font.ligature_feature) = (vec![('\u{644}', '\u{627}', 700)], *b"rlig");
+    let laid = lay_text(&db(&[font]), "a \u{628}\u{644}\u{627}", &tenth(), &left(), &top_block(), None);
+    let got: Vec<_> = glyphs(&laid).iter().map(|g| (g.chars.clone(), g.rtl)).collect();
+    assert_eq!(got, [(0..1, false), (1..2, false), (3..5, true), (2..3, true)]);
 }
 
 #[test]

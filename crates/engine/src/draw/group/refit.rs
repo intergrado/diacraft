@@ -1,27 +1,33 @@
 //! A group's frame after an edit of its members (`docs/commands/shapes.md`, "A group fits its members"): a group that was the box of
-//! its members before the edit is that box again, in the step of the edit, unless `LockCalcWH` is set or the group is on a locked layer. The box is one rule: a
+//! its members before the edit is that box again, in the step of the edit, unless `LockCalcWH` is set, the group is on a locked layer or a resize gave it its
+//! size while a member kept its own ([`given`]). The box is one rule: a
 //! one-dimensional member counts by its two ends and nothing else (`group::parent_points`), here, in the gate that tells whether a group was the box,
 //! in `shape.group` and in the `.odg` writer.
 //!
 //! `Session::edit_if` calls [`refit_groups`] once on the document an edit made, with the document as it was, so undo and redo hold a group and its
 //! members in one step. The groups changed are found by comparing the two documents' lists by the pointer each shape is behind, and are refitted
-//! innermost first: members carried as carries them, their ties written again for the new size, and the connectors glued
+//! innermost first: members carried as carries them, their ties and the group's own to the group round it ([`round`]) written again for the new size, and the connectors glued
 //! to a moved frame routed again ([`crate::draw::settle::route_after_within`]). Every cap is one for the edit, summed over its groups and its pages
 //! ([`Allowance`]).
+
+pub(in crate::draw) mod gesture;
+pub(in crate::draw) mod given;
 
 mod allowance;
 mod frame;
 mod left;
 mod phases;
+mod round;
 mod text;
 
 pub use allowance::MAX_REROUTED;
-pub use left::Left;
+pub use left::{Left, NOT_AROUND_START};
 
 use allowance::Allowance;
 pub(crate) use allowance::{MAX_OWN_POINT_ROWS, MAX_REFIT_MEMBERS};
 use frame::Frame;
 use phases::shown_members;
+use round::Round;
 use text::{contains_ci, is_half_of};
 
 use std::collections::{HashMap, HashSet};
@@ -38,7 +44,7 @@ use crate::draw::layers::Locks;
 use crate::draw::lift::frame_cells;
 use crate::draw::read::Reader;
 use crate::draw::route::P;
-use crate::draw::settle::{Rerouted, Routing, route_after_within, settle_kept_within};
+use crate::draw::settle::{Rerouted, Routing, route_after_within, settle_refitted};
 use crate::draw::{Problem, write_length};
 use diacraft_units::{Quantity, Unit};
 
@@ -269,6 +275,9 @@ fn members_box(reader: &Reader<'_>, at: &ShapeRef, members: usize) -> Option<Rec
 /// worked out again.
 pub(in crate::draw) fn can_be_carried(reader: &Reader<'_>, member: &ShapeRef, group_id: u32, glued: &HashSet<(u32, bool)>, id: u32) -> bool {
     let sheet = SheetRef::Shape(member.clone());
+    if ["PinX", "PinY", "Width", "Height"].iter().any(|name| phases::master_sheet_formula(reader, &sheet, &CellAddr::direct(name))) {
+        return false;
+    }
     let is_tie = |name: &str| formula_of(reader, &sheet, name).is_none_or(|f| is_tie_text(&f, group_id));
     if reader.is_one_d(&sheet) {
         let free = |end: bool, x: &str, y: &str| {
@@ -345,7 +354,7 @@ fn own_point_weight(group: &Shape) -> usize {
 /// members were, so that they stay where they were on the page. A cell with a formula (it follows `Width` and `Height`) is left, and a cell the group inherits is
 /// left. **One constant is not carried**: the 0 across a side of a `Connection` point whose other coordinate holds a formula, its own or an
 /// inherited one. Such a point is on a side of the frame and stays on it, as the `.odg` reader gives it again. → the cells written.
-fn carry_own_points(doc: &mut Document, group: &SheetRef, by: P) -> Result<Vec<(SheetRef, CellAddr)>, Problem> {
+pub(crate) fn carry_own_points(doc: &mut Document, group: &SheetRef, by: P) -> Result<Vec<(SheetRef, CellAddr)>, Problem> {
     let SheetRef::Shape(at) = group else { return Ok(Vec::new()) };
     let mut wanted: Vec<(CellAddr, f64)> = Vec::new();
     {
@@ -410,7 +419,7 @@ fn refit_one(
     }
     let (group_id, members) = (now.id, now.children.len());
     let group = SheetRef::Shape(at.clone());
-    if phases::locked_frame(doc, &group) || phases::on_locked_layer(doc, page, now, &group, locks)? {
+    if phases::locked_frame(doc, &group) || given::is_given(page, group_id) || phases::on_locked_layer(doc, page, now, &group, locks)? {
         return Ok(Outcome::Skipped);
     }
     if let Some(left) = phases::reserve_members(was.children.len(), members, group_id, allowance) {
@@ -422,7 +431,11 @@ fn refit_one(
     if phases::reframed_on_purpose(before, &was_at, doc, &at, members, was.children.len()) {
         return Ok(Outcome::Skipped);
     }
-    let Some(fit) = phases::fit_to_members(doc, &at, now, group_id, glued) else { return Ok(Outcome::Skipped) };
+    let round = Round::of(doc, &at);
+    if round.as_ref().is_some_and(|round| round.gave_a_size(before, &was_at, doc, &at)) {
+        return Ok(Outcome::Skipped);
+    }
+    let Some(fit) = phases::fit_to_members(doc, &at, now, group_id, round.as_ref(), glued) else { return Ok(Outcome::Skipped) };
     let (local_pin, writes) = match phases::own_points_and_writes(now, group_id, allowance, &fit) {
         phases::OwnWrites::Done { local_pin, writes } => (local_pin, writes),
         phases::OwnWrites::Left(left) => return Ok(left),
@@ -437,6 +450,9 @@ fn refit_one(
     let mut trial = phases::work_on_copy(input)?;
     let held = phases::held_size(&trial.document, &group);
     phases::write_given_pins(&mut trial.document, &group, held, stale, group_id, &trial.ties)?;
+    if let Some(round) = &round {
+        round.tie_again(&mut trial.document, &writes)?;
+    }
     let own = phases::carry_group_points(&mut trial.document, &group, fit.moved, &fit.rect)?;
     let changed = phases::member_cells(&trial.document, &fit, &trial.written, own, &group);
     *doc = trial.document;
@@ -508,7 +524,7 @@ fn refit_within(before: &Document, doc: &mut Document, mut steps: u64) -> Refit 
                     }
                     Ok(Outcome::Left { group, why }) => Some(Left::group(page, group, why)),
                     // A failure is the group's own and is said, not swallowed: the edit stands.
-                    Err(problem) => Some(Left::group(page, id, format!("its refit failed: {}", problem.message))),
+                    Err(problem) => Some(Left::group(page, id, left::refit_failed(&problem.message))),
                 };
                 if let Some(said) = said {
                     report.say(|| said);
@@ -520,11 +536,11 @@ fn refit_within(before: &Document, doc: &mut Document, mut steps: u64) -> Refit 
             // What reads the cells the refits wrote is worked out in the budget the edit has left; a commit it does not cover leaves the page's groups as they
             // were, whole.
             let mut remaining = steps;
-            match settle_kept_within(doc, new.id, &Changes { cells: changed, ..Changes::default() }, &mut remaining) {
+            match settle_refitted(doc, &post_edit, new.id, &Changes { cells: changed, ..Changes::default() }, &mut remaining) {
                 Err(problem) => {
                     *doc = post_edit;
                     steps = 0;
-                    let why = format!("what reads its cells could not be worked out: {}", problem.message);
+                    let why = left::unread_words(&problem.message);
                     for group in done {
                         report.say(|| Left::group(new.id, group, why.clone()));
                     }
@@ -537,13 +553,13 @@ fn refit_within(before: &Document, doc: &mut Document, mut steps: u64) -> Refit 
                     // routing that cannot be finished leaves the refits as they are (the frames are right and the ends follow them), and says every connector it
                     // did not route.
                     let mut routed = Document::clone(doc);
-                    let routing = Routing { steps: &mut remaining, limit: allowance.rerouted, strict: true, anchors: None, follow: &[] };
+                    let routing = Routing { steps: &mut remaining, limit: allowance.rerouted, strict: true, anchors: None, follow: &[], given: None };
                     match route_after_within(&mut routed, &post_edit, new.id, &done, &[], &[], routing) {
                         Ok(Rerouted { left: not_routed, attempted, not_around, .. }) => {
                             *doc = routed;
                             allowance.rerouted = allowance.rerouted.saturating_sub(attempted);
                             for id in not_routed {
-                                report.say(|| Left::connector(new.id, id, format!("an edit routes {MAX_REROUTED} connectors again at the most")));
+                                report.say(|| Left::connector(new.id, id, left::most_routed(MAX_REROUTED)));
                             }
                             for id in not_around {
                                 report.say(|| Left::not_around(new.id, id));
@@ -552,7 +568,7 @@ fn refit_within(before: &Document, doc: &mut Document, mut steps: u64) -> Refit 
                         Err(problem) => {
                             remaining = 0;
                             allowance.rerouted = 0;
-                            let why = format!("the edit's budget did not cover it: {}", problem.message);
+                            let why = left::budget_words(&problem.message);
                             for id in glued_to(doc, new.id, &done) {
                                 report.say(|| Left::connector(new.id, id, why.clone()));
                             }

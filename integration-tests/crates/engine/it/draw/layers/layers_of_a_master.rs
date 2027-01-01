@@ -68,6 +68,32 @@ fn layer_set(s: &mut Session, params: Json) {
     run(s, "layer.set", params);
 }
 
+/// What an SVG draws: its text without the groups of shapes that a layer hides, which the file holds and does not draw.
+fn drawn(svg: &str) -> String {
+    const HIDDEN: &str = "<g display=\"none\">";
+    let (mut out, mut rest) = (String::new(), svg);
+    while let Some(at) = rest.find(HIDDEN) {
+        out.push_str(&rest[..at]);
+        rest = &rest[at..];
+        let mut depth = 0;
+        loop {
+            let opens = ["<g ", "<g>"].iter().filter_map(|tag| rest.find(tag)).min().unwrap_or(rest.len());
+            let closes = rest.find("</g>").expect("each group ends");
+            if opens < closes {
+                depth += 1;
+                rest = &rest[opens + 3..];
+                continue;
+            }
+            depth -= 1;
+            rest = &rest[closes + 4..];
+            if depth == 0 {
+                break;
+            }
+        }
+    }
+    out + rest
+}
+
 #[test]
 fn a_cell_of_the_layers_is_not_taken_from_the_master() {
     let mut s = drawing();
@@ -86,7 +112,7 @@ fn a_picture_of_a_page_holds_a_shape_with_no_list_of_its_own_whichever_layer_is_
     let svg = |s: &mut Session, name: &str| {
         let path = dir.join(name);
         run(s, "file.export", json!({"path": path.to_str().unwrap(), "page": 1}));
-        std::fs::read_to_string(path).unwrap()
+        drawn(&std::fs::read_to_string(path).unwrap())
     };
     layer_set(&mut s, json!({"layer": "Connector", "visible": false}));
     let picture = svg(&mut s, "connector.svg");

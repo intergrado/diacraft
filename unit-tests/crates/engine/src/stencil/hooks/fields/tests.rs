@@ -5,7 +5,7 @@ pub(in crate::stencil::hooks) fn table_bytes() -> usize {
     size_of_val(&STENCILS)
         + STENCILS.iter().map(|id| id.len()).sum::<usize>()
         + size_of_val(&LIVE)
-        + LIVE.iter().map(|(id, _, f)| id.len() + f.len()).sum::<usize>()
+        + LIVE.iter().map(|(id, _, _, f)| id.len() + f.len()).sum::<usize>()
 }
 
 /// A refresh of a page's fields reads the drawing's masters once and each shape of the page once: it does not look the master of each shape up in the list of masters. Catches a lookup by id for

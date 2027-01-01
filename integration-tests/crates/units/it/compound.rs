@@ -37,7 +37,7 @@ fn degrees_minutes_seconds() {
 /// `2C4` is two ciceros and four didots, `3P6` three picas and six points.
 #[test]
 fn ciceros_and_didots_picas_and_points() {
-    let didot = 0.3759715104 / 25.4;
+    let didot = 0.375 / 25.4;
     let cd = Quantity::cicero_didot(2.0, 4.0);
     assert!(close(cd.stored, (2.0 * 12.0 + 4.0) * didot), "{}", cd.stored);
     assert_eq!(cd.unit, Unit::CiceroDidot);

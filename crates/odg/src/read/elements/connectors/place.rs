@@ -80,7 +80,7 @@ impl Place {
     }
 
     /// A direction of the page (y up) in the shape's own frame: back through the turn, then the flips. What is past twelve places is left out.
-    pub(super) fn local_direction(&self, (dx, dy): (f64, f64)) -> (f64, f64) {
+    pub(crate) fn local_direction(&self, (dx, dy): (f64, f64)) -> (f64, f64) {
         let (s, c) = self.sin_cos();
         let (fx, fy) = (if self.flip.0 { -1.0 } else { 1.0 }, if self.flip.1 { -1.0 } else { 1.0 });
         let snap = |v: f64| {
@@ -88,6 +88,12 @@ impl Place {
             if r.is_finite() && r != 0.0 { r } else { 0.0 }
         };
         (snap((dx * c + dy * s) * fx), snap((-dx * s + dy * c) * fy))
+    }
+
+    /// Whether the box on the page of a shape of `size` that stands so is the box the shape took up as `was` at `was_size`, each side the same share of the shape's size: a point at a share of
+    /// the one is then at the same place of the shape's own frame as a point at that share of the other, when the turn and the flips are the same too. Each share is held to `within`.
+    pub(crate) fn same_box(&self, size: (f64, f64), (was, was_size): (&Place, (f64, f64)), within: f64) -> bool {
+        self.extent(size).is_near(&was.extent(was_size), within)
     }
 
     /// **The inverse of [`Place::local`] and of how [`placed`] reads LibreOffice's own form** (for the writer of a `draw:glue-point`): a point of the shape's own frame

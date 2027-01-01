@@ -4,6 +4,8 @@
 use std::collections::BTreeMap;
 
 use diacraft_engine::{EngineError, Session};
+use diacraft_render::{Limits, Renderer, SkipKind, View};
+use diacraft_testkit::fixtures::without_saved_values;
 use serde_json::json;
 
 use crate::{check_session, run};
@@ -185,5 +187,20 @@ fn a_sample_saves_and_reopens_with_its_shapes() {
         run(&mut again, "file.open", json!({"path": path}));
         let doc = again.document().unwrap();
         assert_eq!(doc.first_foreground_page().unwrap().shapes.iter().count(), shapes, "{id}");
+    }
+}
+
+/// The steps that a shape's formulas may take when the file saved no answer for them are many times what a drawing of ours needs, so each sample is drawn with every formula worked out.
+#[test]
+fn each_sample_with_no_saved_value_is_drawn_with_every_formula_worked_out() {
+    for (id, ..) in SAMPLES {
+        let bare = without_saved_values(new_sample(id, None).document().unwrap().clone());
+        let mut renderer = Renderer::new();
+        renderer.set_limits(Limits::unlimited_time());
+        for page in bare.pages.iter() {
+            let view = View::fit_page(&bare, page.id, 48.0).unwrap_or_else(|| panic!("{id}: page {} has a size", page.id));
+            let drawn = renderer.render(&bare, page.id, &view);
+            assert_eq!(drawn.count(SkipKind::UnsavedUnanswered), 0, "{id}, page {}: {:?}", page.id, drawn.skipped);
+        }
     }
 }

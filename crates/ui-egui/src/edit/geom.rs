@@ -4,6 +4,7 @@
 //! hostile (NaN or infinite) point is never inside anything and never near anything.
 
 mod basis;
+mod crossed;
 mod handle;
 
 pub use basis::Basis;
@@ -18,6 +19,9 @@ const ARC_PIECES: usize = 16;
 
 /// A point of the page in paper inches, y up.
 pub type P = (f64, f64);
+
+/// The ears cut off a ring, in order, and the rest of the ring where ear cutting stopped.
+type EarCut = (Vec<[usize; 3]>, Option<Vec<usize>>);
 
 /// The distance between two points.
 pub fn distance(a: P, b: P) -> f64 {
@@ -265,10 +269,25 @@ pub fn elliptical_arc(p0: P, via: P, p1: P, ratio: f64) -> Vec<P> {
     points
 }
 
+/// The union of two boxes, each as its lower left and upper right corners.
+pub(crate) fn union(a: (P, P), b: (P, P)) -> (P, P) {
+    ((a.0.0.min(b.0.0), a.0.1.min(b.0.1)), (a.1.0.max(b.1.0), a.1.1.max(b.1.1)))
+}
+
+/// Whether two boxes, each as its lower left and upper right corners, share some area.
+pub(crate) fn overlap(a: (P, P), b: (P, P)) -> bool {
+    a.0.0 < b.1.0 && b.0.0 < a.1.0 && a.0.1 < b.1.1 && b.0.1 < a.1.1
+}
+
+/// The points and triangles that fill a closed ring: cutting ears as [`triangulate`] does where that works, and cutting the whole ring into horizontal bands where the ring crosses itself.
+pub(crate) fn fill_of(poly: &[P], work: &mut usize) -> (Vec<P>, Vec<[usize; 3]>) {
+    crossed::fill_of(poly, work)
+}
+
 /// The triangles that fill a simple polygon (its vertices in order, the closing vertex not repeated or repeated), as indexes into `poly`, by
 /// cutting off ears. **A place the ring passes twice is no obstacle** (a hole joined to its outline by a bridge walked out and back, a ring that touches itself): a vertex at a corner of an
-/// ear is on it and not in it. A polygon that crosses itself, or has no area, is filled as well as it can be: what is left when no ear is found is cut as a fan. Fewer than three vertices
-/// give none.
+/// ear is on it and not in it. **With no ear left, a corner that encloses no area is taken out** ([`flat_corner`]) and the cutting goes on, so such a corner costs a triangle. A polygon
+/// that crosses itself, or has no area, is filled as well as it can be: what is left when no ear is found is cut as a fan. Fewer than three vertices give none.
 pub(crate) fn triangulate(poly: &[P]) -> Vec<[usize; 3]> {
     let mut unlimited = usize::MAX;
     triangulate_within(poly, &mut unlimited)
@@ -277,12 +296,27 @@ pub(crate) fn triangulate(poly: &[P]) -> Vec<[usize; 3]> {
 /// `triangulate`, looking at no more than about `work` corners and vertices, which are taken from it: cutting ears costs the square of the corners, and at worst their cube, and the rings of
 /// a file's polyline are thousands of corners. When the work runs out, what is left of the polygon is cut as a fan, as for a polygon with no ear.
 pub(crate) fn triangulate_within(poly: &[P], work: &mut usize) -> Vec<[usize; 3]> {
+    let Some((mut out, remainder)) = cut_ears(poly, work) else { return Vec::new() };
+    if let Some(ring) = remainder {
+        // No ear and no corner to take out (a polygon that crosses itself), or no work left: a fan from the first vertex fills the rest.
+        let first = ring.first().copied().unwrap_or(0);
+        for w in ring.windows(2).skip(1) {
+            if let [b, c] = w {
+                out.push([first, *b, *c]);
+            }
+        }
+    }
+    out
+}
+
+/// The ears cut off `poly` within `work`, in order, and either no remainder or the ring left where no ear and no corner that encloses no area could be cut: a fan fills that rest. `None` for fewer than three corners or a point that is not finite.
+fn cut_ears(poly: &[P], work: &mut usize) -> Option<EarCut> {
     let mut n = poly.len();
     if n > 1 && poly.first() == poly.last() {
         n -= 1;
     }
     if n < 3 || poly.iter().take(n).any(|p| !(p.0.is_finite() && p.1.is_finite())) {
-        return Vec::new();
+        return None;
     }
     let at = |i: usize| poly.get(i).copied().unwrap_or((0.0, 0.0));
     let area2: f64 = (0..n).map(|i| at(i).0 * at((i + 1) % n).1 - at((i + 1) % n).0 * at(i).1).sum();
@@ -302,35 +336,72 @@ pub(crate) fn triangulate_within(poly: &[P], work: &mut usize) -> Vec<[usize; 3]
                 *work = work.saturating_sub(1);
                 return false;
             }
-            // No other vertex of the ring lies inside the triangle.
+            // No other vertex of the ring lies inside the triangle, and no other side of the ring crosses one of its sides.
             let mut looked = 1_usize;
-            let free = !ring.iter().filter(|&&v| v != i && v != j && v != l).any(|&v| {
+            let clear = !ring.iter().filter(|&&v| v != i && v != j && v != l).any(|&v| {
                 looked = looked.saturating_add(1);
                 let p = at(v);
                 cross(a, b, p) >= 0.0 && cross(b, c, p) >= 0.0 && cross(c, a, p) >= 0.0 && p != a && p != b && p != c
             });
+            let free = clear && {
+                looked = looked.saturating_add(ring.len());
+                !ear_crossed(&ring, &at, (i, j, l))
+            };
             *work = work.saturating_sub(looked);
             free
         });
         let Some(k) = ear else {
-            // No ear (a polygon that crosses itself, or one with no area), or no work left: a fan from the first vertex fills the rest.
-            let first = ring.first().copied().unwrap_or(0);
-            for w in ring.windows(2).skip(1) {
-                if let [b, c] = w {
-                    out.push([first, *b, *c]);
-                }
+            if let Some(flat) = flat_corner(&ring, &at, work) {
+                ring.remove(flat);
+                continue;
             }
-            return out;
+            return Some((out, Some(ring)));
         };
         let (i, j, l) =
             (ring.get((k + m - 1) % m).copied().unwrap_or(0), ring.get(k).copied().unwrap_or(0), ring.get((k + 1) % m).copied().unwrap_or(0));
         out.push([i, j, l]);
         ring.remove(k);
     }
-    if let [a, b, c] = ring[..] {
-        out.push([a, b, c]);
+    if let [a, b, c] = ring.as_slice() {
+        out.push([*a, *b, *c]);
     }
-    out
+    Some((out, None))
+}
+
+/// Whether a side of `ring` other than the three corners of the ear `(i, j, l)` crosses one of the triangle's sides through the middle.
+fn ear_crossed(ring: &[usize], at: &impl Fn(usize) -> P, (i, j, l): (usize, usize, usize)) -> bool {
+    let (a, b, c) = (at(i), at(j), at(l));
+    let sides = [(a, b), (b, c), (c, a)];
+    let m = ring.len();
+    (0..m).any(|step| {
+        let (Some(&u), Some(&v)) = (ring.get(step), ring.get((step + 1) % m)) else { return false };
+        if u == i || u == j || u == l || v == i || v == j || v == l {
+            return false;
+        }
+        let (p, q) = (at(u), at(v));
+        sides.iter().any(|&(a, b)| proper_cross(a, b, p, q))
+    })
+}
+
+/// Whether the sides `a` to `b` and `c` to `d` cross each other through their middles.
+fn proper_cross(a: P, b: P, c: P, d: P) -> bool {
+    let turn = |p: P, q: P, r: P| (q.0 - p.0) * (r.1 - p.1) - (q.1 - p.1) * (r.0 - p.0);
+    let (o1, o2, o3, o4) = (turn(a, b, c), turn(a, b, d), turn(c, d, a), turn(c, d, b));
+    ((o1 > 0.0 && o2 < 0.0) || (o1 < 0.0 && o2 > 0.0)) && ((o3 > 0.0 && o4 < 0.0) || (o3 < 0.0 && o4 > 0.0))
+}
+
+/// The place in `ring` of a corner that encloses no area (its two neighbours and it on one line, or two of the three in one place), looking while there is `work`, one unit a corner.
+fn flat_corner(ring: &[usize], at: &impl Fn(usize) -> P, work: &mut usize) -> Option<usize> {
+    let m = ring.len();
+    (0..m).find(|&k| {
+        if *work == 0 {
+            return false;
+        }
+        *work -= 1;
+        let corner = |step: usize| at(ring.get((k + step) % m).copied().unwrap_or(0));
+        let (a, b, c) = (corner(m - 1), corner(0), corner(1));
+        ((b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0)).abs() <= 1.0e-12
+    })
 }
 
 #[cfg(test)]

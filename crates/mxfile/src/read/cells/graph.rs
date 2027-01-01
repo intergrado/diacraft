@@ -2,13 +2,13 @@
 
 use std::collections::HashMap;
 
-use super::{Cell, CellId};
+use super::{Cell, CellId, Role};
 use crate::read::geom::Pt;
 
 /// The cells of one page, repaired into a tree.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Graph {
-    /// Every cell, in document order.
+    /// Every cell of the file, in document order, then the layers the reader made for shapes directly below the root.
     pub cells: Vec<Cell>,
     /// The page's root cell, if it has one.
     pub root: Option<CellId>,
@@ -44,6 +44,11 @@ impl Graph {
         let i = id.index();
         let (Some(&from), Some(&to)) = (self.child_start.get(i), self.child_start.get(i + 1)) else { return &[] };
         self.child_list.get(from as usize..to as usize).unwrap_or(&[])
+    }
+
+    /// Whether `cell` is inside a connector and no label of it: a shape there with a geometry that is not relative stands beside the connector, at its own `x` and `y`.
+    pub(crate) fn beside_connector(&self, cell: &Cell) -> bool {
+        cell.role == Role::Shape && cell.geometry.is_some() && cell.parent.and_then(|p| self.cell(p)).is_some_and(|p| p.role == Role::Connector)
     }
 
     /// The layers, in order: the children of the root.

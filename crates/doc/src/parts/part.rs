@@ -3,12 +3,14 @@
 mod connect;
 mod connects;
 mod master;
+mod master_mark;
 mod page;
 mod theme;
 
 pub use connect::Connect;
 pub use connects::Connects;
 pub use master::Master;
+pub use master_mark::MasterMark;
 pub use page::Page;
 pub use theme::{SchemeId, Theme};
 

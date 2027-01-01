@@ -15,6 +15,11 @@ impl Bounds {
         Bounds { any: false, min: Pt::default(), max: Pt::default() }
     }
 
+    /// The smallest box that holds what was taken in; `None` when nothing was.
+    pub(in crate::model) fn rect(&self) -> Option<Rect> {
+        self.any.then_some(Rect { x: self.min.x, y: self.min.y, width: self.max.x - self.min.x, height: self.max.y - self.min.y })
+    }
+
     /// Takes in a point.
     pub(in crate::model) fn point(&mut self, p: Pt) {
         if !p.x.is_finite() || !p.y.is_finite() {

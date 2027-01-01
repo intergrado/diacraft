@@ -33,3 +33,36 @@ fn a_stencil_with_more_than_twenty_warnings_lists_twenty_with_the_extension_note
     assert!(warnings[1].as_str().unwrap().contains("two shapes"), "{opened}");
     assert_eq!(file["warning_count"], 26, "{opened}");
 }
+
+/// A stencil file that looks as it did when it was read is taken as it is held: its bytes are not read again, no master is read for it, and a master one session asks for is the one the other is
+/// given. A file that was written since is not taken.
+#[test]
+fn a_stencil_file_taken_again_unchanged_reads_no_master() {
+    let stencil = |names: &[&str]| {
+        let rows = (1..).zip(names).map(|(id, name)| MasterSpec::new(id, name).shapes(r#"<Shape ID="5"/>"#));
+        rows.fold(VsdxBuilder::new().document_type(CT_STENCIL), VsdxBuilder::master).build()
+    };
+    let bytes = stencil(&["One", "Two"]);
+    let dir = folder();
+    let place = dir.join("shapes.vssx");
+    std::fs::write(&place, &bytes).unwrap();
+    let path = place.to_str().unwrap();
+    let mut first = Session::isolated();
+    first.execute("stencil.open", &json!({ "path": path })).unwrap();
+    let held = Arc::clone(first.stencils().get("file-1").unwrap());
+    assert_eq!(held.masters_inflated(), 2, "the open read each master once, for the listing");
+
+    let mut second = Session::isolated();
+    let answer = unchanged(&mut second, path, &held).expect("the file looks as it did");
+    assert_eq!((&answer["masters_total"], &answer["file"]), (&json!(2), &json!({ "bytes": bytes.len() })), "{answer}");
+    let taken = Arc::clone(second.stencils().get("file-1").unwrap());
+    assert!(Arc::ptr_eq(&held, &taken));
+    assert_eq!(held.masters_inflated(), 2, "taking it read none");
+    let entry = &held.entries()[1];
+    assert!(Arc::ptr_eq(&held.master(entry).unwrap(), &taken.master(entry).unwrap()), "one master for both");
+    assert_eq!(held.masters_inflated(), 3);
+
+    std::fs::write(&place, stencil(&["One", "Two", "Three"])).unwrap();
+    assert!(unchanged(&mut Session::isolated(), path, &held).is_none(), "the file is another");
+    let _ = std::fs::remove_dir_all(&dir);
+}

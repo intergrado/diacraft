@@ -16,8 +16,8 @@ use crate::support::odg_build::Dir;
 /// Megabytes of text on each of the two pages, and thousands of formula nodes on the first.
 const SIZES: &str = "ENGINE_VSDX_NO_ROOM";
 
-/// Shapes on each page.
-const SHAPES: usize = 3_750;
+/// Shapes on each page: fewer than are read before the drawing's own take their place, so that the first page is held a second time as it is read back.
+const SHAPES: usize = 1_000;
 
 /// `len` letters and digits that a compression takes little from, by `seed`.
 fn text(seed: &mut u64, len: usize) -> String {
@@ -68,7 +68,8 @@ fn vsdx_no_room_child() {
     println!("no room: no abort");
 }
 
-/// The sizes `200:7500` make a drawing that holds 1,330 MiB; its save would hold 3,232 MiB, which is more than the 2,883 MiB that it may.
+/// The sizes `200:7500` make a drawing of 7.5 million formula nodes, nearly all of what it holds and all on the first page. Its save would hold that page twice, which is more than the 2,883 MiB that it
+/// may.
 #[test]
 #[cfg(target_os = "linux")]
 fn a_vsdx_whose_largest_page_has_no_room_beside_the_drawing_is_read_and_refused_in_words_at_the_save() {

@@ -13,16 +13,18 @@ type Box4 = (f64, f64, f64, f64);
 pub(in crate::stencil) fn draw(sys: &Sys, p: &mut Pen) {
     let whole = (0.0, 0.0, 1.0, 1.0);
     match sys.facts.id {
-        "enterprise-application.server" => paths(p, server(whole, false)),
-        "enterprise-application.spare" => paths(p, server(whole, true)),
+        "enterprise-application.server" => paths(p, tower(whole, false)),
+        "enterprise-application.spare" => paths(p, tower(whole, true)),
         "enterprise-application.mainframe" => paths(p, mainframe(whole)),
         "enterprise-application.workstation" => paths(p, workstation(whole)),
         "enterprise-application.laptop" => paths(p, laptop(whole)),
         "enterprise-application.user" => user(p),
         "enterprise-application.servers" => three(p, server_boxes(), |b| server(b, false)),
         "enterprise-application.mainframes" => three(p, overlapping(), mainframe),
-        "enterprise-application.workstations" => three(p, overlapping(), workstation),
-        "enterprise-application.laptops" => three(p, overlapping(), laptop),
+        // The three machines, each hiding the parts of those behind it, are the drawing of `assets/stencil-art/`, put on this one member.
+        "enterprise-application.workstations" | "enterprise-application.laptops" => {
+            p.member(member_in("Devices", vec![rect(0.0, 0.0, 1.0, 1.0).open().unlined()], whole));
+        }
         "enterprise-application.boundary" => {
             p.member(dashed(Member::new("Edge", vec![rect(0.0, 0.0, 1.0, 1.0).open()])));
         }
@@ -62,6 +64,13 @@ fn rect_in(b: Box4, x0: f64, y0: f64, x1: f64, y1: f64) -> Path {
     rect(a.0, a.1, c.0, c.1)
 }
 
+/// A face of the box `b` through `points`, closed and filled, or in outline where `open`.
+fn face_in(b: Box4, points: &[(f64, f64)], open: bool) -> Path {
+    let placed: Vec<(f64, f64)> = points.iter().map(|&(x, y)| at(b, x, y)).collect();
+    let face = poly(&placed);
+    if open { face.open() } else { face }
+}
+
 fn line_in(b: Box4, points: &[(f64, f64)]) -> Path {
     let placed: Vec<(f64, f64)> = points.iter().map(|(x, y)| at(b, *x, *y)).collect();
     line(&placed)
@@ -80,6 +89,16 @@ fn server(b: Box4, spare: bool) -> Vec<Path> {
     out
 }
 
+/// A tower server with its depth to the right and above: the cabinet of [`server`] as its front, its side and its top. A spare is drawn in outline only.
+fn tower(b: Box4, spare: bool) -> Vec<Path> {
+    let (dx, dy) = (1.0 / 3.0, 0.125);
+    let side = [(1.0, 0.0), (1.0 + dx, dy), (1.0 + dx, 1.0 + dy), (1.0, 1.0)];
+    let top = [(0.0, 1.0), (1.0, 1.0), (1.0 + dx, 1.0 + dy), (dx, 1.0 + dy)];
+    let mut out = server(b, spare);
+    out.extend([side, top].map(|face| face_in(b, &face, spare)));
+    out
+}
+
 /// A mainframe: a wide cabinet of three upright panels, each with a light.
 fn mainframe(b: Box4) -> Vec<Path> {
     let mut out =
@@ -90,23 +109,48 @@ fn mainframe(b: Box4) -> Vec<Path> {
     out
 }
 
-/// A workstation: a monitor on a stand over a flat base unit, and a keyboard.
+/// A workstation: a screen on its stand on a flat unit with a keyboard before it, the screen and the unit with their depth to the right and above.
 fn workstation(b: Box4) -> Vec<Path> {
+    let (dx, dy) = (0.125, 0.156);
+    let (high, left, right, foot) = (0.19, 0.03, 0.97, 0.28);
+    let face = |points: &[(f64, f64)]| face_in(b, points, false);
     vec![
-        rect_in(b, 0.15, 0.45, 0.85, 1.0),
-        rect_in(b, 0.22, 0.52, 0.78, 0.93),
-        rect_in(b, 0.42, 0.36, 0.58, 0.45),
-        rect_in(b, 0.08, 0.2, 0.92, 0.36),
-        poly(&[at(b, 0.05, 0.0), at(b, 0.95, 0.0), at(b, 0.88, 0.14), at(b, 0.12, 0.14)]),
+        rect_in(b, 0.0, 0.0, 1.0, high),
+        face(&[(1.0, 0.0), (1.0 + dx, dy), (1.0 + dx, high + dy), (1.0, high)]),
+        // The screen stands before the top face of the unit. A shape paints its lines over all its fills, so the face is a fill alone, and of its left edge and its back edge
+        // only what is beside the screen is drawn.
+        face(&[(0.0, high), (1.0, high), (1.0 + dx, high + dy), (dx, high + dy)]).unlined(),
+        line_in(b, &[(0.0, high), (dx * (foot - high) / dy, foot)]),
+        line_in(b, &[(right + dx * (high + dy - foot) / dy, high + dy), (1.0 + dx, high + dy)]),
+        rect_in(b, 0.42, high, 0.58, foot),
+        face(&[(right, foot), (right + dx, foot + dy), (right + dx, 1.0 + dy), (right, 1.0)]),
+        face(&[(left, 1.0), (right, 1.0), (right + dx, 1.0 + dy), (left + dx, 1.0 + dy)]),
+        rect_in(b, left, foot, right, 1.0),
+        rect_in(b, 0.124, 0.37, 0.876, 0.91),
+        face(&[(0.05, 0.04), (0.95, 0.04), (0.88, 0.15), (0.12, 0.15)]),
     ]
 }
 
-/// A laptop seen from the front: its open screen over its keyboard.
+/// A laptop seen from the front: its open screen leaning to the right over its base.
 fn laptop(b: Box4) -> Vec<Path> {
+    let outline = poly(&[
+        at(b, 0.0, 0.0),
+        at(b, 1.0, 0.0),
+        at(b, 1.33, 0.18),
+        at(b, 1.33, 0.3),
+        at(b, 1.6, 1.0),
+        at(b, 0.62, 1.0),
+        at(b, 0.35, 0.3),
+        at(b, 0.0, 0.12),
+    ]);
+    let screen = poly(&[at(b, 0.4608, 0.384), at(b, 1.284, 0.384), at(b, 1.4946, 0.93), at(b, 0.6714, 0.93)]).open();
     vec![
-        rect_in(b, 0.12, 0.32, 0.88, 1.0),
-        rect_in(b, 0.18, 0.4, 0.82, 0.93),
-        poly(&[at(b, 0.12, 0.32), at(b, 0.88, 0.32), at(b, 1.0, 0.0), at(b, 0.0, 0.0)]),
+        outline,
+        line_in(b, &[(0.0, 0.12), (1.0, 0.12)]),
+        line_in(b, &[(1.0, 0.0), (1.0, 0.12)]),
+        line_in(b, &[(1.0, 0.12), (1.33, 0.3)]),
+        line_in(b, &[(0.35, 0.3), (1.33, 0.3)]),
+        screen,
     ]
 }
 
@@ -127,10 +171,24 @@ fn three(p: &mut Pen, boxes: [Box4; 3], device: fn(Box4) -> Vec<Path>) {
     }
 }
 
-/// A user: a head over a body.
+/// A user: a head over a body with level arms and two feet.
 fn user(p: &mut Pen) {
-    p.path(oval(0.5, 0.86, 0.3, 0.11));
-    p.path(poly(&[(0.12, 0.0), (0.88, 0.0), (0.88, 0.55), (0.7, 0.72), (0.3, 0.72), (0.12, 0.55)]));
+    // Round in the box the master drops in, which is 0.364 as wide as it is high.
+    p.path(oval(0.5, 0.88, 0.33, 0.12));
+    p.path(poly(&[
+        (0.12, 0.0),
+        (0.44, 0.0),
+        (0.44, 0.3),
+        (0.56, 0.3),
+        (0.56, 0.0),
+        (0.88, 0.0),
+        (0.88, 0.6),
+        (1.0, 0.66),
+        (1.0, 0.727_273),
+        (0.0, 0.727_273),
+        (0.0, 0.66),
+        (0.12, 0.6),
+    ]));
 }
 
 /// A rectangle whose corners are rounded by `k` of the shorter side.

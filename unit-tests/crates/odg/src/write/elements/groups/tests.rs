@@ -62,8 +62,19 @@ fn a_width_or_height_gone_back_to_the_masters_formula_is_a_resize_and_no_other_f
         cell
     };
     assert!(!frame_cell_edited(&base, &delta(vec![("Width", inherited(2.0)), ("Height", inherited(3.0))], &[]), false, false));
-    for name in ["PinX", "PinY", "LocPinX", "LocPinY", "Angle", "FlipX", "FlipY"] {
+    for name in ["PinX", "PinY", "LocPinX", "LocPinY"] {
         assert!(frame_cell_edited(&base, &delta(vec![(name, inherited(0.0))], &[]), false, false), "{name}");
+    }
+    // A formula of the turn rides in the entry of a group with two ends, as an arrow made of parts has one, and is refused for any other.
+    let turned = Cell::read(Some("GUARD(ATAN2(EndY-BeginY,EndX-BeginX))"), Some("0.5"), None, None, &mut 1_000);
+    let mut arrow = frame();
+    arrow.cells.insert(CellName::new("BeginX"), number(1.0));
+    assert!(!frame_cell_edited(&arrow, &delta(vec![("Angle", turned.clone())], &[]), false, false), "an arrow");
+    assert!(frame_cell_edited(&arrow, &delta(vec![("PinX", turned.clone())], &[]), false, false), "its pin");
+    assert!(frame_cell_edited(&base, &delta(vec![("Angle", turned)], &[]), false, false), "a group with no ends");
+    // A turn or a flip that comes from the master rides in the entry, and at 0 it is the turn the file's group has.
+    for (name, turn) in [("Angle", 0.0), ("Angle", 0.5), ("FlipX", 0.0), ("FlipY", 1.0)] {
+        assert!(!frame_cell_edited(&base, &delta(vec![(name, inherited(turn)), ("Width", inherited(2.0))], &[]), false, false), "{name} {turn}");
     }
     let mut bad = inherited(2.0);
     bad.error = Some(Arc::from("#REF!"));
@@ -158,9 +169,11 @@ fn a_group_with_words_has_a_face_on_any_frame() {
         shape
     };
     for (width, height) in [(2.0, 1.0), (-2.0, 1.0), (2.0, 0.0), (-2.0, -1.0), (0.0, 0.0)] {
-        let face = face_of(&group(number(width), height), None);
+        let face = face_of(&group(number(width), height), None, false);
         assert!(face.is_some_and(|face| face.words && face.path.is_none()), "{width} by {height}");
     }
-    assert!(face_of(&group(Cell::constant(Value::from_text("wide")), 1.0), None).is_some_and(|face| face.words));
-    assert!(face_of(&group(Cell::new(), 1.0), None).is_none(), "a side with no value");
+    assert!(face_of(&group(Cell::constant(Value::from_text("wide")), 1.0), None, false).is_some_and(|face| face.words));
+    assert!(face_of(&group(Cell::new(), 1.0), None, false).is_none(), "a side with no value");
+    let worded = group(number(2.0), 1.0);
+    assert!(face_of(&worded, None, true).is_none() && words_of(&worded, None, true).is_none(), "hidden words are no reason for a face");
 }

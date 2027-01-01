@@ -50,8 +50,9 @@ fn name_driven_box(s: &mut Session) -> u32 {
     a
 }
 
+/// A connector from the right point of rectangle `a` to the left point of rectangle `b`, so that the width of `a` moves its begin.
 fn wire_to(s: &mut Session, a: u32, b: u32) -> u32 {
-    id(run(s, "connector.add", json!({"page": 1, "from": {"id": a}, "to": {"id": b}})))
+    id(run(s, "connector.add", json!({"page": 1, "from": {"id": a, "point": 1}, "to": {"id": b, "point": 3}})))
 }
 
 fn geometry(s: &Session, id: u32) -> Arc<Section> {

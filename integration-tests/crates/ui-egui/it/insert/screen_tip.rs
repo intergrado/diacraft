@@ -2,7 +2,9 @@
 //! rested on the shape. Not the gallery tile's tip, a threaded comment or a Shape Data prompt. A tip is found by what the frame paints.
 
 use diacraft_engine::draw::screen_tip::MAX_BYTES;
+use egui::accesskit::Role;
 use egui::{Key, Modifiers, Pos2};
+use egui_kittest::kittest::{By, NodeT, Queryable};
 use serde_json::{Value, json};
 
 use crate::edit::text::editing::{at, drag_tile_to, edit_window, key_without_waiting, shape_ids, type_text};
@@ -254,7 +256,7 @@ fn a_text_past_the_cap_greys_ok_and_says_why() {
     press(&mut w, "screentip.text");
     type_text(&mut w, &"é".repeat(MAX_BYTES / 2));
     assert!(!w.state().element("screentip.ok").unwrap().enabled, "past {MAX_BYTES} bytes");
-    assert!(shows(&w, &format!("A ScreenTip is at most {MAX_BYTES} bytes.")), "{:?}", painted(&w));
+    assert!(shows(&w, "A ScreenTip is at most 4,096 bytes."), "{:?}", painted(&w));
     key_without_waiting(&mut w, Key::Escape, Modifiers::NONE);
     w.rest();
     assert_eq!(tip(&mut w, id), "Pump 3");
@@ -330,4 +332,96 @@ fn a_look_at_the_screentip_dialog() {
         press(&mut w, "screentip.cancel");
         w.rest();
     }
+}
+
+/// The text shapes of the last frame, those inside other shapes too.
+fn texts(w: &Window) -> Vec<egui::epaint::TextShape> {
+    fn walk(shape: &egui::Shape, out: &mut Vec<egui::epaint::TextShape>) {
+        match shape {
+            egui::Shape::Text(t) => out.push(t.clone()),
+            egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| walk(s, out)),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    for clipped in &w.output().shapes {
+        walk(&clipped.shape, &mut out);
+    }
+    out
+}
+
+/// Where the tip that says `words` is painted, if one is up.
+fn tip_place(w: &Window, words: &str) -> Option<Pos2> {
+    texts(w).into_iter().find(|t| t.galley.text() == words).map(|t| t.pos)
+}
+
+/// Two shapes with the same words are two tips: the pointer that goes from one straight to the other takes the tip along.
+#[test]
+fn two_shapes_with_the_same_tip_bring_it_up_again_at_the_second() {
+    let mut w = edit_window(SIZE);
+    drag_tile_to(&mut w, "Rectangle", 3.0, 5.0);
+    drag_tile_to(&mut w, "Rectangle", 8.0, 5.0);
+    for id in shape_ids(&w) {
+        run_command(&mut w, "shape.set_screen_tip", json!({"page": 1, "id": id, "text": "Valve"}));
+    }
+    run_command(&mut w, "edit.select", json!({"ids": []}));
+    let (first, second) = (at(&w, 3.0, 5.0), at(&w, 8.0, 5.0));
+    assert!(second.x - first.x >= 200.0, "the shapes are far apart: {first:?} {second:?}");
+    rest_at(&mut w, first);
+    let shown = tip_place(&w, "Valve").expect("the first shape's tip is up");
+    assert!((shown.x - first.x).abs() < 40.0, "at the first: {shown:?}");
+    move_to(&mut w, second);
+    frames(&mut w, 120);
+    let shown = tip_place(&w, "Valve").expect("the second shape's tip is up");
+    assert!((shown.x - second.x).abs() < 40.0, "it came up again at the second, {second:?}, not {shown:?}");
+}
+
+/// A long tip is 12 lines, the last ending in an ellipsis; a screen reader is told the whole.
+#[test]
+fn a_tip_of_many_lines_is_twelve_high_and_a_screen_reader_is_told_all_of_it() {
+    let (mut w, id) = with_a_tip();
+    let words = (1..=60).map(|n| format!("Step {n}")).collect::<Vec<_>>().join("\n");
+    run_command(&mut w, "shape.set_screen_tip", json!({"page": 1, "id": id, "text": words}));
+    let shape = at(&w, 4.0, 5.0);
+    rest_at(&mut w, shape);
+    let tip = texts(&w).into_iter().find(|t| t.galley.text().starts_with("Step 1\n")).expect("the tip is up");
+    assert_eq!(tip.galley.rows.len(), 12, "the tip's lines");
+    let end = tip.galley.rows.last().and_then(|row| row.glyphs.last()).map(|glyph| glyph.chr);
+    assert_eq!(end, Some('…'), "the last line says there is more");
+    let told = w.query_all(By::new().role(Role::Label)).filter_map(|n| n.accesskit_node().value()).any(|value| value.contains("Step 60"));
+    assert!(told, "the accessible description keeps the whole text");
+}
+
+/// A tip can be read on a shape that cannot be picked: one on a locked layer. A shape on a hidden layer is not drawn and shows none.
+#[test]
+fn a_locked_shape_s_tip_shows_and_a_hidden_shape_s_does_not() {
+    let (mut w, id) = with_a_tip();
+    run_command(&mut w, "layer.add", json!({"name": "Fixed"}));
+    run_command(&mut w, "layer.assign", json!({"ids": [id], "layers": ["Fixed"]}));
+    run_command(&mut w, "layer.set", json!({"layer": "Fixed", "lock": true}));
+    let shape = at(&w, 4.0, 5.0);
+    rest_at(&mut w, shape);
+    assert!(shows(&w, "Pump 3"), "a locked shape's tip is read: {:?}", painted(&w));
+    run_command(&mut w, "layer.set", json!({"layer": "Fixed", "lock": false, "visible": false}));
+    rest_at(&mut w, shape);
+    assert!(!shows(&w, "Pump 3"), "a shape that is not drawn shows no tip");
+}
+
+/// Over a group the tip is the member's own, and the group's where the member has none.
+#[test]
+fn over_a_group_a_member_shows_its_own_tip_and_else_the_group_s() {
+    let mut w = edit_window(SIZE);
+    drag_tile_to(&mut w, "Rectangle", 3.0, 5.0);
+    drag_tile_to(&mut w, "Rectangle", 7.0, 5.0);
+    let ids = shape_ids(&w);
+    run_command(&mut w, "shape.set_screen_tip", json!({"page": 1, "id": ids[0], "text": "Member"}));
+    run_command(&mut w, "shape.group", json!({"ids": ids}));
+    let group = shape_ids(&w)[0];
+    run_command(&mut w, "shape.set_screen_tip", json!({"page": 1, "id": group, "text": "Group"}));
+    run_command(&mut w, "edit.select", json!({"ids": []}));
+    let (member, other) = (at(&w, 3.0, 5.0), at(&w, 7.0, 5.0));
+    rest_at(&mut w, member);
+    assert!(shows(&w, "Member") && !shows(&w, "Group"), "the member's own: {:?}", painted(&w));
+    rest_at(&mut w, other);
+    assert!(shows(&w, "Group"), "no tip of its own, the group's: {:?}", painted(&w));
 }

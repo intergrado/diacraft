@@ -40,6 +40,7 @@ fn words(doc: &Document) -> Vec<String> {
             TextPart::Tp(ix) => format!("tp{ix}"),
             TextPart::Fld { ix, text } => format!("fld{ix}={text}"),
             TextPart::Raw(_) | TextPart::OdfRaw(_) | TextPart::NativeRaw(_) => "raw".to_owned(),
+            TextPart::Hidden(_) => "hidden".to_owned(),
         })
         .collect()
 }
@@ -164,6 +165,49 @@ fn a_bullet_that_is_there_already_writes_nothing() {
     let before = plain.clone();
     assert_eq!(format(&mut plain, None, &bullet(0)), 0, "none on a paragraph that has none");
     assert_eq!(plain, before);
+}
+
+/// The document of two lines whose bullet is a character of their own in a face of its own, as a list of another program reads.
+fn doc_with_own_bullets() -> Document {
+    let mut doc = doc_with(vec![TextPart::Cp(0), chars("one\ntwo")]);
+    format(&mut doc, None, &bullet(1));
+    set_cell(&mut doc, "Paragraph", 0, "BulletStr", "\u{25CF}");
+    set_cell(&mut doc, "Paragraph", 0, "BulletFont", "Mark Sans");
+    doc
+}
+
+fn bullet_of(doc: &Document, ix: u32) -> [Option<String>; 3] {
+    ["Bullet", "BulletStr", "BulletFont"].map(|cell| value(doc, "Paragraph", ix, cell))
+}
+
+/// The mark chosen in the menu is the one that shows: the characters the bullet had, which are shown in place of the table's mark, go, and the face they were in.
+#[test]
+fn a_mark_of_the_menu_takes_the_place_of_a_bullet_of_other_characters() {
+    let some = |cells: [&str; 3]| cells.map(|cell| Some(cell.to_owned()));
+    for n in [1u8, 3] {
+        let mut doc = doc_with_own_bullets();
+        assert_eq!(format(&mut doc, None, &bullet(n)), 1, "mark {n} is another than the one that shows");
+        assert_eq!(bullet_of(&doc, 0), some([&n.to_string(), "", "0"]));
+        let before = doc.clone();
+        assert_eq!(format(&mut doc, None, &bullet(n)), 0, "mark {n} shows");
+        assert_eq!(doc, before);
+    }
+    // On one line of the two, whose row is written whole.
+    let mut doc = doc_with_own_bullets();
+    format(&mut doc, Some((4, 5)), &bullet(3));
+    assert_eq!(bullet_of(&doc, 0), some(["1", "\u{25CF}", "Mark Sans"]));
+    assert_eq!(bullet_of(&doc, 1), some(["3", "", "0"]));
+}
+
+/// A bullet taken off leaves its characters, and characters given with a mark are the ones that show.
+#[test]
+fn a_bullet_taken_off_or_given_characters_keeps_the_face_it_was_in() {
+    let mut doc = doc_with_own_bullets();
+    format(&mut doc, None, &bullet(0));
+    assert_eq!(bullet_of(&doc, 0), ["0", "\u{25CF}", "Mark Sans"].map(|cell| Some(cell.to_owned())));
+    let mut doc = doc_with_own_bullets();
+    format(&mut doc, None, &TextFormat { bullet: Some(2), bullet_chars: Some("\u{2013}".to_owned()), ..TextFormat::default() });
+    assert_eq!(bullet_of(&doc, 0), ["2", "\u{2013}", "Mark Sans"].map(|cell| Some(cell.to_owned())));
 }
 
 #[test]

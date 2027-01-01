@@ -12,6 +12,7 @@ use crate::error::Error;
 use crate::ns::Scope;
 use crate::reader::Reader;
 use crate::report::{CONNECT_INVALID, ELEMENT_UNKNOWN, GLUE_UNSET, INSTANCE_SPARSE, MASTER_MISSING};
+use crate::shape_size::Sizing;
 use crate::sheet::SheetRows;
 use crate::text::TextRows;
 use crate::values::{flag, text_of, whole};
@@ -22,6 +23,8 @@ pub(crate) struct Member {
     rows: Arc<SheetRows>,
     /// Whether it shows a picture, which a shape that stands for it then shows too.
     picture: bool,
+    /// What it says of its size, which the shapes that stand for it go by.
+    sizing: Sizing,
 }
 
 /// A master as its instances need it.
@@ -134,7 +137,7 @@ impl Reader<'_> {
         )?;
         let tie = self.tie(el, place.under);
         let owner: String = names[1].or(names[0]).map_or_else(|| format!("{id}"), |name| name.chars().take(60).collect());
-        let (sheet, rows) = self.sheet(el, sc)?;
+        let (mut sheet, rows) = self.sheet(el, sc)?;
         let rows = Arc::new(rows);
         let mut children = Vec::new();
         let mut text = None;
@@ -165,9 +168,11 @@ impl Reader<'_> {
             None => self.member(tie.stands_for).is_some_and(|member| member.picture),
         };
         let kind = if kind == ShapeType::Foreign && !shown { ShapeType::Shape } else { kind };
+        let master = self.member(tie.stands_for).map(|member| member.sizing).unwrap_or_default();
+        self.fill_size(&mut sheet, &kind, master)?;
         let mut raw = RawAttrs::new();
         self.keep_attributes(el, &["UniqueID"], &mut raw)?;
-        let member = Member { rows, picture: kind == ShapeType::Foreign };
+        let member = Member { rows, picture: kind == ShapeType::Foreign, sizing: Sizing::of(&sheet) };
         part.shapes.entry(id).or_insert_with(|| Noticed { member, name: owner, glued: glued(&sheet) });
         let [name, name_u] = names.map(|name| name.map(Arc::from));
         Ok(Shape {

@@ -10,6 +10,8 @@ pub(crate) mod effects_menu;
 pub(crate) mod fit_to_drawing;
 pub(crate) mod fold_card;
 pub(crate) mod fold_cost;
+pub(crate) mod font_colour_button;
+pub(crate) mod hand_drawn;
 pub(crate) mod home_quickwins;
 pub(crate) mod keytips;
 pub(crate) mod keytips_levels;

@@ -9,6 +9,7 @@
 //! a row so written past the first holds every cell of `diacraft_doc::root_text::row_cells`: a reader
 //! takes nothing for a row of `IX` 1 or more from the styles.
 
+mod put_face;
 mod rows;
 mod tab_plan;
 mod text_paint;
@@ -16,6 +17,8 @@ pub(super) mod work;
 
 pub use text_paint::TextPaint;
 
+pub(crate) use put_face::face_inserted;
+pub(crate) use rows::Rows;
 use std::collections::HashSet;
 use std::sync::Arc;
 use tab_plan::TabPlan;
@@ -29,7 +32,7 @@ use super::quick::plan_scheme;
 
 use super::settings::{
     BulletSize, LineSpacing, MAX_BULLET_CHARS, MAX_SCALE_PERCENT, MAX_SPACING_POINTS, MAX_TEXT_INCHES, MIN_SCALE_PERCENT, Position, TabSlots,
-    TabStop, check_in, check_shares, sorted_stops,
+    TabStop, TextUnits, check_in, check_shares, sorted_stops,
 };
 
 use super::{Edits, MAX_FACE_NAMES, Rgb, holds_words, tab_targets, text_targets};
@@ -46,16 +49,25 @@ pub(crate) const MAX_BULLET: u8 = 7;
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct TextFormat {
     /// `Character` `Font`: the face's `NameU`; a face the document's font table lacks is added with its name alone.
-    /// `AsianFont` and `ComplexScriptFont` are left alone: a letter of those scripts reads its own cell.
+    /// `text.format` writes no other face: a letter of an East Asian or complex script reads its own cell.
     pub font: Option<String>,
+    /// `Character` `AsianFont` and `ComplexScriptFont`: the faces of East Asian and complex script letters. They are no keys of
+    /// `text.format`; `text.insert` writes them for what it puts in.
+    pub asian_font: Option<String>,
+    pub complex_font: Option<String>,
     /// Points: `Size` holds the points over 72 in inches on paper.
     pub size: Option<f64>,
     /// `bold` sets bits 1 and 16 of `Style`, `italic` bits 2 and 32, and `underline` bit 4, one at a time, the other bits kept.
+    /// `underline` is the single line: true also takes the double one away, and false leaves a double line as it is.
     pub bold: Option<bool>,
     pub italic: Option<bool>,
     pub underline: Option<bool>,
-    /// `Strikethru` 1 or 0.
+    /// The double line under the text, `DblUnderline`: true also takes the single one away, and false leaves a single line as it is.
+    pub double_underline: Option<bool>,
+    /// `Strikethru` 1 or 0, the single line through the text, as `underline` is under it.
     pub strike: Option<bool>,
+    /// The double line through the text, `DoubleStrikethrough`, as `double_underline` is under it.
+    pub double_strike: Option<bool>,
     /// `Color` as `RGB(r,g,b)` with its hex; a theme colour as `THEMEGUARD(THEMEVAL("AccentColor2"))` with the colour it works out to;
     /// default as the call `THEMEVAL()`.
     pub color: Option<TextPaint>,
@@ -119,6 +131,8 @@ pub struct TextFormat {
     pub default_tab: Option<f64>,
     /// The block's margins (`LeftMargin`, `RightMargin`, `TopMargin`, `BottomMargin`), in points.
     pub margins: [Option<f64>; 4],
+    /// The units that the lengths given are to show in, as the cells hold them. One left out leaves the unit its cell has.
+    pub units: TextUnits,
 }
 
 /// What a shape is to do with tab stops.
@@ -137,11 +151,15 @@ impl TextFormat {
     fn character(&self) -> bool {
         self.case.is_some()
             || self.font.is_some()
+            || self.asian_font.is_some()
+            || self.complex_font.is_some()
             || self.size.is_some()
             || self.bold.is_some()
             || self.italic.is_some()
             || self.underline.is_some()
+            || self.double_underline.is_some()
             || self.strike.is_some()
+            || self.double_strike.is_some()
             || self.color.is_some()
             || self.position.is_some()
             || self.language.is_some()
@@ -181,15 +199,10 @@ impl TextFormat {
         !self.character() && !self.paragraph() && !self.block() && self.tabs.is_none() && self.tabs_add.is_none() && self.tabs_slots.is_none()
     }
 
-    /// The face's name as it will be written: trimmed, and one a font table can hold.
-    fn face(&self) -> Result<Option<String>, Problem> {
-        let Some(name) = self.font.as_deref() else { return Ok(None) };
-        let name = name.trim();
-        diacraft_doc::check_text(name).map_err(|problem| Problem::bad(format!("`font` {problem}")))?;
-        if name.chars().any(|c| matches!(c, '\u{fffe}' | '\u{ffff}')) {
-            return Err(Problem::bad("`font` must not contain U+FFFE or U+FFFF"));
-        }
-        Ok(Some(name.to_owned()))
+    /// The faces' names as they will be written, in the order `Font`, `AsianFont`, `ComplexScriptFont`.
+    fn faces(&self) -> Result<[Option<String>; 3], Problem> {
+        let [font, asian, complex] = [&self.font, &self.asian_font, &self.complex_font].map(|name| name.as_deref().map(face_name).transpose());
+        Ok([font?, asian?, complex?])
     }
 
     fn check(&self) -> Result<(), Problem> {
@@ -253,8 +266,18 @@ impl TextFormat {
             sorted_stops("tabs_slots.from", &slots.from)?;
             sorted_stops("tabs_slots.to", &slots.to)?;
         }
-        self.face().map(|_| ())
+        self.faces().map(|_| ())
     }
+}
+
+/// A face's name as it is written: trimmed, and one a font table can hold.
+pub(crate) fn face_name(name: &str) -> Result<String, Problem> {
+    let name = name.trim();
+    diacraft_doc::check_text(name).map_err(|problem| Problem::bad(format!("`font` {problem}")))?;
+    if name.chars().any(|c| matches!(c, '\u{fffe}' | '\u{ffff}')) {
+        return Err(Problem::bad("`font` must not contain U+FFFE or U+FFFF"));
+    }
+    Ok(name.to_owned())
 }
 
 /// Sets what `format` names in the text of the shapes `ids` of a page (the shapes inside a group, for a group, and a group's own
@@ -271,20 +294,42 @@ pub fn format_text(doc: &mut Document, page: u32, ids: &[u32], range: Option<(us
         Some(_) => vec![single(doc, page, ids)?],
         None => text_targets(doc, page, ids)?,
     };
+    format_pass(doc, page, ids, &shapes, range, format)
+}
+
+/// [`format_text`] of the characters `range` of every shape of `shapes`, which the caller has found and which all show those characters: **one pass over them all**. A call for each shape would
+/// look for it from the top of the page, and at what reads what on the whole page, once for each.
+pub(crate) fn format_range(doc: &mut Document, page: u32, shapes: &[ShapeRef], range: (usize, usize), format: &TextFormat) -> Result<usize, Problem> {
+    format.check()?;
+    if format.is_empty() || shapes.is_empty() {
+        return Ok(0);
+    }
+    format_pass(doc, page, &[], shapes, Some(range), format)
+}
+
+/// The one pass over `shapes` of [`format_text`] and [`format_range`]; `ids` are the shapes named, for a list of tab stops that goes to a group and to all inside it.
+fn format_pass(
+    doc: &mut Document,
+    page: u32,
+    ids: &[u32],
+    shapes: &[ShapeRef],
+    range: Option<(usize, usize)>,
+    format: &TextFormat,
+) -> Result<usize, Problem> {
+    crate::tally::core::text_formatted();
     // The tab stops each shape is given, and the shapes that are given them and are not formatted otherwise: a group, and the groups inside it.
-    let tabs = tab_jobs(doc, page, ids, range, &shapes, format)?;
-    // The face the cells will name, and whether the table lacks it.
-    let face = format.face()?.map(|wanted| face_in_table(doc, &wanted));
-    if let Some((_, true)) = &face
-        && doc.fonts.len() >= MAX_FACE_NAMES
-    {
+    let tabs = tab_jobs(doc, page, ids, range, shapes, format)?;
+    // The faces the cells will name, and those the table lacks, each once.
+    let faces = format.faces()?.map(|wanted| wanted.map(|wanted| face_in_table(doc, &wanted)));
+    let missing = missing_faces(&faces);
+    if !missing.is_empty() && doc.fonts.len().saturating_add(missing.len()) > MAX_FACE_NAMES {
         return Err(Problem::failed(format!("the font table holds {MAX_FACE_NAMES} faces already")));
     }
     // A theme colour or default is answered by the page's theme: the shapes follow it, and read it (`shape_cells.rs`).
     let themed = format.color.is_some_and(TextPaint::is_themed) && selection_of(doc, page).is_some_and(|s| s.is_themed());
     if themed {
         // One pass over the places already resolved, charged and capped (`follow_page_theme_refs`).
-        follow_page_theme_refs(doc, page, &shapes)?;
+        follow_page_theme_refs(doc, page, shapes)?;
     }
     let picked = match format.color {
         Some(TextPaint::Theme(pick)) => Some(pick_colour(doc, page, pick).unwrap_or(Rgb(0, 0, 0)).hex()),
@@ -296,10 +341,11 @@ pub fn format_text(doc: &mut Document, page: u32, ids: &[u32], range: Option<(us
     {
         let mut ctx = eval_ctx();
         let reader = Reader::new(doc, &mut ctx);
-        let work = Work { doc, reader: &reader, f: format, face: face.as_ref().map(|(name, _)| &**name), picked: picked.as_deref() };
+        let names = faces.each_ref().map(|face| face.as_ref().map(|(name, _)| &**name));
+        let work = Work { doc, reader: &reader, f: format, faces: names, picked: picked.as_deref() };
         let jobs = tabs.as_ref().map(|plan| plan.jobs(&reader, doc, format)).transpose()?;
         let job_of = |at: &ShapeRef| jobs.as_ref().and_then(|jobs| jobs.get(&at.path));
-        for at in &shapes {
+        for at in shapes {
             let real = work.plan_shape(at, range, &mut edits, &mut texts, true, job_of(at))?;
             formatted = formatted.saturating_add(usize::from(real));
             if real && themed {
@@ -323,7 +369,7 @@ pub fn format_text(doc: &mut Document, page: u32, ids: &[u32], range: Option<(us
         let ext = shape.text.as_ref().map(|t| t.ext.clone()).unwrap_or_default();
         shape.text = Some(Arc::new(Text { parts, ext }));
     }
-    if let Some((name, true)) = face {
+    for name in missing {
         Arc::make_mut(&mut doc.fonts).push(FaceName { name_u: name, raw: Default::default(), ext: Default::default() });
     }
     edits.apply(doc, page)?;
@@ -373,6 +419,17 @@ fn face_in_table(doc: &Document, wanted: &str) -> (Arc<str>, bool) {
         return (Arc::clone(&found.name_u), false);
     }
     (Arc::from(wanted), true)
+}
+
+/// The names of `faces` that the font table lacks, each once.
+fn missing_faces(faces: &[Option<(Arc<str>, bool)>; 3]) -> Vec<Arc<str>> {
+    let mut missing: Vec<Arc<str>> = Vec::new();
+    for (name, lacked) in faces.iter().flatten() {
+        if *lacked && !missing.contains(name) {
+            missing.push(Arc::clone(name));
+        }
+    }
+    missing
 }
 
 #[cfg(kani)]

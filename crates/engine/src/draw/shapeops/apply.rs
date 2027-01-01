@@ -1,5 +1,5 @@
 //! A command's work on the document: the originals go by the engine's own delete (Offset keeps them), the produced shapes are put
-//! at the front of the container, what reads them is calculated, and for Subtract and Fit Curve the geometry and the frame of the shapes are changed in place.
+//! at the front of the container, what reads them is calculated, and for Fit Curve the geometry and the frame of the shapes are changed in place.
 //!
 //! Nothing here keeps its own copy of the rules for glue, guides or jumps: [`delete_originals`] (the engine's `delete_paths`) settles them (a connector glued to a shape that goes
 //! keeps that end where it is, unglued, and its `Connect` row goes), which is R14. The caller (`Session::edit`) works on a copy of the document, so a refusal at
@@ -8,18 +8,17 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use diacraft_doc::{
-    Cell, CellName, Document, MAX_SECTIONS_PER_SHEET, MAX_SHAPES_PER_PAGE, Owner, Section, Shape, ShapeRef, ShapeType, Sheet, SheetRef,
-};
-use kurbo::{Affine, BezPath, Point, Rect, Shape as _, Vec2};
+use diacraft_doc::{CellName, Document, MAX_SECTIONS_PER_SHEET, MAX_SHAPES_PER_PAGE, Section, Shape, ShapeRef, Sheet, SheetRef};
+use kurbo::{Affine, Point, Rect, Vec2};
 
 use super::operand::{self, Operand, Picked};
+use super::piece::{self, Piece};
+use super::pieces::{moved, pieces};
 use super::rows::{self, Flags, Frame};
 use super::runs::{Run, runs_of};
-use super::{Args, Budget, MAX_LOOK_UNITS, MAX_PRODUCED, MAX_REACH, MAX_WORK_EXTENT, MERGE, Op, carry, fit, join, look, offset, ops, trim};
-use crate::draw::shapes::delete_paths;
+use super::{Args, Budget, MAX_LOOK_UNITS, MAX_PRODUCED, MAX_REACH, MAX_WORK_EXTENT, MERGE, Op, fit, group, look, offset, ops};
+use crate::draw::shapes::{delete_paths, subtree_ids};
 use crate::draw::{Pose, Problem, Reader, page_mut, require_page, settle, shape_mut, write_length};
-use crate::stencil::text_transform_cells;
 
 /// What a command did.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -28,23 +27,19 @@ pub struct Made {
     pub produced: Vec<u32>,
     /// The `ID`s of the shapes it deleted.
     pub deleted: Vec<u32>,
-    /// The shape that stayed and was changed: Subtract's first shape.
-    pub kept: Option<u32>,
-    /// The `ID`s of the shapes it changed in place, besides Subtract's first shape: Fit Curve's, those whose geometry the fit made smaller.
+    /// The `ID`s of the shapes it changed in place: Fit Curve's, those whose geometry the fit made smaller.
     pub changed: Vec<u32>,
     /// The `ID`s of the shapes Fit Curve **left as they were** though they hold something to fit (a section of more than two rows): the tolerance was too tight for the fit to
     /// make any of them smaller, or the library gave up on them (its work for a command is bounded, and past it the rest stays as it was). Empty for the others, and for a
     /// tolerance of 0, which asks for an exact match and changes nothing by design.
     pub not_fitted: Vec<u32>,
+    /// How many shapes of groups went with them though they drew nothing to work on.
+    pub without_path: usize,
+    /// The notes for the containers on a locked layer that a produced shape passed over.
+    pub notes: Vec<String>,
 }
 
 // ---- the new shapes -------------------------------------------------------------------------------------------------------------
-
-/// One shape to make: its sections and the box they are shares of, in the working frame.
-struct Piece {
-    sections: Vec<Section>,
-    frame: Frame,
-}
 
 /// A piece to make with the map from the frame it is in to the container's, and the operand whose formatting it takes: the first for every command but Offset, whose copies
 /// each follow their own original.
@@ -100,7 +95,8 @@ type Make<'a> = Box<dyn Fn(usize, u32, &Frame) -> Section + 'a>;
 /// not changed. It costs what reading the shapes costs, so a window asks it for a selection and not for each frame.
 pub fn check(doc: &Document, page: u32, op: Op, ids: &[u32]) -> Result<(), String> {
     require_page(doc, page).map_err(|p| p.message)?;
-    let picked = operand::validate(doc, page, op, ids).map_err(|p| p.message)?;
+    // Pictures count: a person is asked before the command runs, and a program's call without `drop_pictures` is refused by the command itself.
+    let picked = operand::validate(doc, page, op, ids, true).map_err(|p| p.message)?;
     if matches!(op, Op::Offset | Op::FitCurve) {
         // These two need no fill area, only a shown path in each shape, which the row types tell: the shapes are not built.
         return operand::check_paths(doc, op, &picked, &mut Budget::new()).map_err(|p| p.message);
@@ -119,16 +115,15 @@ pub fn run(doc: &mut Document, page: u32, op: Op, ids: &[u32], above: u32) -> Re
 pub fn run_with(doc: &mut Document, page: u32, op: Op, ids: &[u32], above: u32, args: &Args) -> Result<Made, Problem> {
     require_page(doc, page)?;
     args.check(op)?;
-    let picked = operand::validate(doc, page, op, ids)?;
+    let picked = operand::validate(doc, page, op, ids, args.drop_pictures)?;
     let operands = operand::read(doc, op, &picked, &mut Budget::new())?;
     // Fit Curve is given what the cells hold as it is; Offset works on each section near its own origin and checks its size there.
     if op == Op::FitCurve {
         check_reach(op, &operands)?;
     }
     match op {
-        Op::Subtract => subtract(doc, page, &picked, &operands),
         Op::FitCurve => fit_curve(doc, page, &operands, args),
-        Op::Union | Op::Combine | Op::Fragment | Op::Intersect | Op::Join | Op::Trim | Op::Offset => {
+        Op::Union | Op::Combine | Op::Fragment | Op::Intersect | Op::Join | Op::Trim | Op::Offset | Op::Subtract => {
             build(doc, page, op, &picked, &operands, above, args)
         }
     }
@@ -147,94 +142,6 @@ fn check_reach(op: Op, operands: &[Operand]) -> Result<(), Problem> {
         )));
     }
     Ok(())
-}
-
-fn moved(mut path: BezPath, by: Affine) -> BezPath {
-    path.apply_affine(by);
-    path
-}
-
-/// The loops of a path as one piece: a section for each loop, in the box that holds them. `Ok(None)` when nothing is left of it.
-fn piece_of(path: &BezPath) -> Result<Option<Piece>, Problem> {
-    let loops = rows::clean(path);
-    let Some(rect) = rows::bounds(&loops) else { return Ok(None) };
-    if loops.len() > MAX_SECTIONS_PER_SHEET {
-        return Err(Problem::failed(format!(
-            "the result has {} boundaries, and a shape holds at most {MAX_SECTIONS_PER_SHEET} sections",
-            loops.len()
-        )));
-    }
-    let frame = Frame::of(rect);
-    let sections = loops.iter().enumerate().map(|(i, ring)| rows::section_of(ring, &frame, u32::try_from(i).unwrap_or(u32::MAX))).collect();
-    Ok(Some(Piece { sections, frame }))
-}
-
-fn one_piece(path: &BezPath, nothing: &str) -> Result<Vec<Piece>, Problem> {
-    piece_of(path)?.map(|piece| vec![piece]).ok_or_else(|| Problem::failed(nothing))
-}
-
-/// Combine's piece: a section for each shown section of each operand, its rows carried exactly.
-fn combined(operands: &[Operand], to_work: Affine) -> Result<Vec<Piece>, Problem> {
-    let mut carried = Vec::new();
-    let mut strokes = Vec::new();
-    for operand in operands {
-        for section in operand.sections.iter().filter(|s| s.stroke.elements().len() > 1) {
-            carried.push((carry::carry(&section.rows, operand.size, to_work * operand.map), section));
-            strokes.push(moved(section.stroke.clone(), to_work));
-        }
-    }
-    let rect = ops::bounds(&strokes).ok_or_else(|| Problem::failed("the shapes have no geometry to combine"))?;
-    if carried.len() > MAX_SECTIONS_PER_SHEET {
-        return Err(Problem::failed(format!("the shapes have {} sections, and a shape holds at most {MAX_SECTIONS_PER_SHEET}", carried.len())));
-    }
-    let frame = Frame::of(rect);
-    let sections =
-        carried.iter().enumerate().map(|(i, (rows, from))| carry::section_of(rows, from, &frame, u32::try_from(i).unwrap_or(u32::MAX))).collect();
-    Ok(vec![Piece { sections, frame }])
-}
-
-/// The paths of the shown sections of every operand, in selection order and then section order, carried to the working frame: one run for each `MoveTo`.
-fn runs_of_operands(operands: &[Operand], to_work: Affine) -> Vec<Run> {
-    operands.iter().flat_map(|o| o.sections.iter()).flat_map(|section| runs_of(&moved(section.stroke.clone(), to_work))).collect()
-}
-
-/// Join's piece: a section for each chain of the paths whose ends meet, in the order the chains began, the paths already closed passing through as sections
-/// of their own.
-fn joined(operands: &[Operand], to_work: Affine) -> Result<Vec<Piece>, Problem> {
-    let runs = runs_of_operands(operands, to_work);
-    if runs.is_empty() {
-        return Err(Problem::failed("the shapes have no path to join"));
-    }
-    let mut steps = join::STEPS;
-    let chains = join::chains(&runs, &mut steps)?;
-    if chains.len() > MAX_SECTIONS_PER_SHEET {
-        return Err(Problem::failed(format!("the shapes make {} chains, and a shape holds at most {MAX_SECTIONS_PER_SHEET} sections", chains.len())));
-    }
-    let paths: Vec<BezPath> = chains.iter().map(Run::path).collect();
-    let rect = ops::bounds(&paths).ok_or_else(|| Problem::failed("the shapes have no geometry to join"))?;
-    let frame = Frame::of(rect);
-    let sections = chains
-        .iter()
-        .enumerate()
-        .map(|(i, chain)| rows::section_of_run(chain, &frame, u32::try_from(i).unwrap_or(u32::MAX), !chain.closed()))
-        .collect();
-    Ok(vec![Piece { sections, frame }])
-}
-
-/// Trim's pieces: a shape for each stretch of the paths between the places where they cross or touch, each in a box of its own.
-fn trimmed(operands: &[Operand], to_work: Affine) -> Result<Vec<Piece>, Problem> {
-    let mut runs = runs_of_operands(operands, to_work);
-    if runs.is_empty() {
-        return Err(Problem::failed("the shapes have no path to trim"));
-    }
-    let cuts = trim::cuts(&mut runs)?;
-    let mut made = Vec::with_capacity(cuts.len());
-    for cut in &cuts {
-        let frame = Frame::of(cut.run.path().bounding_box());
-        let section = rows::section_of_run(&cut.run, &frame, 0, !cut.whole);
-        made.push(Piece { sections: vec![section], frame });
-    }
-    Ok(made)
 }
 
 /// Whether the rectangle is a box: its corner and its sides are numbers (a box of paths of 1E308 apart has a side that overflows).
@@ -262,7 +169,7 @@ fn piece_of_runs(runs: &[Run]) -> Result<Option<Piece>, Problem> {
     let frame = Frame::of(rect);
     let sections =
         runs.iter().enumerate().map(|(i, run)| rows::section_of_run(run, &frame, u32::try_from(i).unwrap_or(u32::MAX), !run.closed())).collect();
-    Ok(Some(Piece { sections, frame }))
+    Ok(Some(Piece::boxed(sections, frame)))
 }
 
 /// Offset's shapes: for each shown section of each operand, the shape of its outer or left side and the shape of its inner or right side, each taking its own
@@ -297,7 +204,7 @@ fn offset_pieces(operands: &[Operand], args: &Args) -> Result<Vec<Planned>, Prob
     for (k, origin, runs) in &sections {
         let sides = offset::sides(runs, args.distance, &meter)?;
         for side in [sides.first, sides.second] {
-            if let Some(piece) = piece_of_runs(&side)? {
+            if let Some(piece) = piece_of_runs(&side)?.map(|piece| piece.line_of_copy(runs, &side)) {
                 if planned.len() >= MAX_PRODUCED {
                     return Err(too_many());
                 }
@@ -311,96 +218,17 @@ fn offset_pieces(operands: &[Operand], args: &Args) -> Result<Vec<Planned>, Prob
     Ok(planned)
 }
 
-/// The pieces the operation makes, in the working frame (the container's coordinates less `to_work`'s move).
-fn pieces(op: Op, operands: &[Operand], to_work: Affine) -> Result<Vec<Piece>, Problem> {
-    let fills = || operands.iter().map(|o| moved(o.fill(), to_work)).collect::<Vec<_>>();
-    match op {
-        Op::Union => one_piece(&ops::union(&fills())?, "the shapes have no area to unite"),
-        Op::Intersect => one_piece(&ops::intersect(&fills())?, "the shapes have no area in common"),
-        Op::Combine => combined(operands, to_work),
-        Op::Fragment => {
-            let cuts: Vec<BezPath> = operands.iter().flat_map(|o| o.cuts()).map(|c| moved(c, to_work)).collect();
-            // A shape with no fill area (an open path along one line with `NoFill` 0, which is a line there and back) is no region, only a cutting line.
-            let regions: Vec<BezPath> = operands.iter().filter(|o| o.has_fill()).map(|o| moved(o.fill(), to_work)).collect();
-            let faces = ops::fragment(&regions, &cuts)?;
-            // The cap is met as the pieces are built, and the work stops there: a result of a hundred thousand faces is not all built to be counted.
-            let mut made = Vec::with_capacity(faces.len().min(MAX_PRODUCED));
-            for face in &faces {
-                if let Some(piece) = piece_of(face)? {
-                    if made.len() >= MAX_PRODUCED {
-                        return Err(Problem::failed(format!(
-                            "Fragment would make more than {MAX_PRODUCED} shapes, and a command makes at most {MAX_PRODUCED}"
-                        )));
-                    }
-                    made.push(piece);
-                }
-            }
-            if made.is_empty() {
-                return Err(Problem::failed("the shapes have no region to make a shape of"));
-            }
-            Ok(made)
-        }
-        Op::Join => joined(operands, to_work),
-        Op::Trim => trimmed(operands, to_work),
-        Op::Subtract | Op::FitCurve => Err(Problem::failed(format!("{} changes shapes and makes none", op.name()))),
-        Op::Offset => Err(Problem::failed("Offset works on each section on its own: see `offset_pieces`")),
-    }
-}
-
-fn put(cells: &mut std::collections::BTreeMap<CellName, Cell>, name: &str, cell: Cell) {
-    cells.insert(CellName::new(name), cell);
-}
-
-/// The frame of a produced shape, as R9 says: unturned and unflipped, the pin in the middle of its box, the local pin half the size by formula, the text block the
-/// whole shape. The cells that go with it.
-fn frame_cells(centre: Point, width: f64, height: f64) -> Vec<(CellName, Cell)> {
-    let mut cells = std::collections::BTreeMap::new();
-    put(&mut cells, "PinX", rows::length(centre.x));
-    put(&mut cells, "PinY", rows::length(centre.y));
-    put(&mut cells, "Width", rows::length(width));
-    put(&mut cells, "Height", rows::length(height));
-    put(&mut cells, "LocPinX", rows::length_formula("Width*0.5", width * 0.5));
-    put(&mut cells, "LocPinY", rows::length_formula("Height*0.5", height * 0.5));
-    for flat in ["Angle", "FlipX", "FlipY", "ResizeMode"] {
-        put(&mut cells, flat, rows::plain(0.0));
-    }
-    for (name, cell) in text_transform_cells(width, height) {
-        put(&mut cells, name, cell);
-    }
-    cells.into_iter().collect()
-}
-
-/// The shape `id` for a piece: no master, no name, the frame of R9, the geometry, and the first shape's look. `shared` are the look's sections, held once for all
-/// the shapes a command makes: each holds the same `Arc`s and not a copy.
-fn shape_of(id: u32, piece: Piece, look: &look::Look, shared: &[Arc<Section>], from_work: Affine) -> Shape {
-    let Piece { sections, frame } = piece;
-    let centre = from_work * Point::new(frame.min.x + frame.width * 0.5, frame.min.y + frame.height * 0.5);
-    let mut sheet = Sheet { links: look.links, ..Sheet::default() };
-    for (name, cell) in frame_cells(centre, frame.width, frame.height).into_iter().chain(look.cells.iter().cloned()) {
-        sheet.cells.insert(name, cell);
-    }
-    // The look's own sections first, the geometry after, as a file keeps them.
-    sheet.sections.extend(shared.iter().map(Arc::clone));
-    sheet.sections.extend(sections.into_iter().map(Arc::new));
-    Shape { kind: ShapeType::Shape, sheet: Arc::new(sheet), text: look.text.clone(), ..Shape::new(id) }
-}
-
-/// The names of the direct cells a produced shape has: its frame's and the look's.
-fn names_of(frame: &[(CellName, Cell)], look: &look::Look) -> BTreeSet<CellName> {
-    frame.iter().map(|(n, _)| n.clone()).chain(look.cells.iter().map(|(n, _)| n.clone())).collect()
-}
-
 /// The look of the operand `at`, ready for the shapes made of it: the text only where the command gives it, the formulas that name what a made shape lacks frozen
 /// to their values, Offset's `FillPattern` 0, and for a command that makes one shape the ties of the operand's containers and lists (SHAPEOPS-CONTAINERS).
-fn looks_of(reader: &Reader<'_>, op: Op, at: &ShapeRef, ties: bool) -> Result<Looks, Problem> {
+fn looks_of(reader: &Reader<'_>, op: Op, at: &ShapeRef, ties: bool, lines: bool) -> Result<Looks, Problem> {
     let mut look = look::capture(reader, at, op.gives_text())?;
     if op == Op::Offset {
         // An offset's copy has no fill, written here so that a style it is linked to cannot bring one back.
         look.cells.retain(|(name, _)| name.as_str() != "FillPattern");
         look.cells.push((CellName::new("FillPattern"), rows::plain(0.0)));
     }
-    let frame = frame_cells(Point::ORIGIN, 0.0, 0.0);
-    let have = names_of(&frame, &look);
+    let mut have = piece::frame_names(lines);
+    have.extend(look.cells.iter().map(|(name, _)| name.clone()));
     look::freeze_unportable(&mut look.cells, &mut look.sections, &have);
     // The ties name other shapes by `Sheet.<id>!`, which is what they are for, so they are added after the formulas that would be frozen for it.
     if ties && let Some(carried) = look.ties.take() {
@@ -408,7 +236,7 @@ fn looks_of(reader: &Reader<'_>, op: Op, at: &ShapeRef, ties: bool) -> Result<Lo
     }
     let shared: Vec<Arc<Section>> = std::mem::take(&mut look.sections).into_iter().map(Arc::new).collect();
     let in_sections = shared.iter().fold(0_usize, |sum, section| sum.saturating_add(look::section_units(section)));
-    let per_shape = in_sections.saturating_add(look.cells.len()).saturating_add(frame.len());
+    let per_shape = in_sections.saturating_add(look.cells.len()).saturating_add(piece::frame_cell_count());
     Ok(Looks { look, shared, per_shape })
 }
 
@@ -424,15 +252,18 @@ fn build(doc: &mut Document, page: u32, op: Op, picked: &Picked, operands: &[Ope
         let from_work = to_work.inverse();
         pieces(op, operands, to_work)?.into_iter().map(|piece| Planned { piece, from_work, look_of: 0 }).collect()
     };
-    // A command that makes one shape puts it where the first shape was in containers and lists (SHAPEOPS-CONTAINERS); one that makes many puts none there, and Offset,
-    // which keeps its originals where they are, puts its copies in none.
+    // A command that makes one shape puts it where the first shape was in containers and lists (SHAPEOPS-CONTAINERS). The shapes of one that makes many, and the copies of Offset,
+    // which keeps its originals where they are, join what they are made inside.
     let one_shape = planned.len() == 1 && op != Op::Offset;
+    let lines = planned.iter().any(|p| p.piece.has_ends());
     let reader = Reader::new(doc);
     let mut looks: BTreeMap<usize, Looks> = BTreeMap::new();
     for plan in &planned {
         if let std::collections::btree_map::Entry::Vacant(place) = looks.entry(plan.look_of) {
             let operand = operands.get(plan.look_of).ok_or_else(|| Problem::failed("there are no shapes"))?;
-            place.insert(looks_of(&reader, op, &operand.at, one_shape)?);
+            // The look and the words are those of the first shape's own sheet, which a group has its own. Offset's copies take each member's look.
+            let at = picked.shapes.first().map(|(_, at)| at).filter(|_| op != Op::Offset).unwrap_or(&operand.at);
+            place.insert(looks_of(&reader, op, at, one_shape, lines)?);
         }
     }
     // What each shape made holds of the formatting it takes and of its frame is charged before any is built: the cells it is given (the original's own and the frame's)
@@ -456,7 +287,7 @@ fn build(doc: &mut Document, page: u32, op: Op, picked: &Picked, operands: &[Ope
             )),
         });
     }
-    let gone: Vec<&(u32, ShapeRef)> = picked.shapes.iter().enumerate().filter(|(k, _)| op.deletes(*k)).map(|(_, found)| found).collect();
+    let gone: Vec<&(u32, ShapeRef)> = picked.shapes.iter().filter(|_| op.deletes()).collect();
     let deleted: Vec<u32> = gone.iter().map(|(id, _)| *id).collect();
     if picked.scan.count.saturating_sub(deleted.len()).saturating_add(planned.len()) > MAX_SHAPES_PER_PAGE {
         return Err(Problem::failed(format!("a page holds at most {MAX_SHAPES_PER_PAGE} shapes")));
@@ -468,11 +299,11 @@ fn build(doc: &mut Document, page: u32, op: Op, picked: &Picked, operands: &[Ope
         let held = looks.get(&look_of).ok_or_else(|| Problem::failed("a look went missing"))?;
         next = next.checked_add(1).ok_or_else(|| Problem::failed("no shape ids are left on the page"))?;
         produced.push(next);
-        shapes.push(shape_of(next, piece, &held.look, &held.shared, from_work));
+        shapes.push(piece.into_shape(next, &held.look, &held.shared, from_work));
     }
     // The originals go by the engine's delete, which takes out every tie to them: the one shape made has taken the first one's place in containers and lists before.
-    if let ([id], [first, ..], true) = (produced.as_slice(), operands, one_shape) {
-        super::ties::retarget(doc, page, first.id, *id)?;
+    if let ([id], [(first, _), ..], true) = (produced.as_slice(), picked.shapes.as_slice(), one_shape) {
+        super::ties::retarget(doc, page, *first, *id)?;
     }
     if !gone.is_empty() {
         delete_originals(doc, page, gone.iter().copied())?;
@@ -480,13 +311,28 @@ fn build(doc: &mut Document, page: u32, op: Op, picked: &Picked, operands: &[Ope
     let before = doc.clone();
     append(doc, page, &picked.parent, shapes)?;
     settle(doc, &before, page, &produced, &[])?;
-    Ok(Made { produced, deleted, kept: None, changed: Vec::new(), not_fitted: Vec::new() })
+    // A shape operation that makes many shapes, and Offset's copies, join the containers they are made inside as a drop does; one shape takes the first
+    // shape's places instead.
+    let mut notes = Vec::new();
+    if picked.parent.is_empty() && !one_shape {
+        let (_fitted, passed) = crate::draw::container::arrive_made(doc, page, &produced, crate::snap::DEFAULT_ZOOM)?;
+        notes.extend(passed);
+    }
+    let without_path = if op == Op::Offset { 0 } else { group::without_path(picked, operands) };
+    Ok(Made { produced, deleted, changed: Vec::new(), not_fitted: Vec::new(), without_path, notes })
 }
 
 /// Deletes the shapes `found` by the engine's delete, at the places the one walk of the page found them: a search of the page for each of up to
-/// 4,096 shapes would be the product of the shapes and the page. They are not groups, so each takes nothing with it.
+/// 4,096 shapes would be the product of the shapes and the page. A group takes what is inside it, and the delete is told of each of those too, so that
+/// nothing stays glued or tied to a member that is gone.
 fn delete_originals<'a>(doc: &mut Document, page: u32, found: impl Iterator<Item = &'a (u32, ShapeRef)>) -> Result<(), Problem> {
-    let (paths, gone): (Vec<Vec<u32>>, BTreeSet<u32>) = found.map(|(id, at)| (at.path.clone(), *id)).unzip();
+    let (mut paths, mut gone) = (Vec::new(), BTreeSet::new());
+    for (_, at) in found {
+        if let Some(shape) = doc.shape(at) {
+            gone.extend(subtree_ids(shape));
+        }
+        paths.push(at.path.clone());
+    }
     delete_paths(doc, page, paths, &gone)
 }
 
@@ -501,8 +347,6 @@ fn append(doc: &mut Document, page: u32, parent: &[u32], shapes: Vec<Shape>) -> 
     }
     Ok(())
 }
-
-// ---- Subtract -------------------------------------------------------------------------------------------------------------------
 
 /// The `IX` of the `Geometry` sections of a sheet that are not deleted.
 fn geometry_ixs(sheet: &Sheet, with_deleted: bool) -> BTreeSet<u32> {
@@ -556,16 +400,14 @@ fn replace_geometry(
 }
 
 /// The frame for the geometry of the shape `shape` that replaces its sections `replaced`, and its pose: a shape that keeps sections of its own,
-/// or that has two ends, whose box runs between them, or that holds its size (`LockCalcWH`), keeps its frame, so that what is kept stays where it is; otherwise the frame is the box `rect` of the new geometry.
+/// or that has two ends, whose box runs between them, or that holds its size (`LockCalcWH`), keeps its frame, so that what is kept stays where it is; otherwise the frame is the box `rect`
+/// of the new geometry. A side of no length of a kept frame (a level line has no height) takes its places as lengths ([`Frame::kept`]).
 fn prior(reader: &Reader<'_>, shape: &Operand, replaced: &BTreeSet<u32>, rect: Rect) -> Result<Prior, Problem> {
     let sheet = SheetRef::Shape(shape.at.clone());
     let effective = reader.resolver().effective_sections(&sheet, "Geometry").map_or(0, |keys| keys.len());
     let keep_frame = effective > replaced.len() || reader.number(&sheet, "LockCalcWH") != 0.0 || reader.is_one_d(&sheet);
     let frame = if keep_frame {
-        if shape.size.0 <= 0.0 || shape.size.1 <= 0.0 {
-            return Err(Problem::failed(format!("shape {} has no width or no height to write the geometry in", shape.id)));
-        }
-        Frame { min: Point::ORIGIN, width: shape.size.0, height: shape.size.1 }
+        Frame::kept(shape.size).ok_or_else(|| Problem::failed(format!("shape {} has no width or no height to write the geometry in", shape.id)))?
     } else {
         Frame::of(rect)
     };
@@ -624,38 +466,6 @@ fn rewrite_in_place(doc: &mut Document, page: u32, changes: &[Change<'_>]) -> Re
     }
     let moved: Vec<u32> = refitted.iter().map(|change| change.id).collect();
     settle(doc, &before_pin, page, &moved, &[])
-}
-
-fn subtract(doc: &mut Document, page: u32, picked: &Picked, operands: &[Operand]) -> Result<Made, Problem> {
-    let (first, others) = operands.split_first().ok_or_else(|| Problem::failed("there are no shapes"))?;
-    // The working frame is the first shape's own: its geometry is then what it was, and the others are carried to it.
-    let to_work = first.map.inverse();
-    let first_fill = moved(first.fill(), to_work);
-    let others_fill: Vec<BezPath> = others.iter().map(|o| moved(o.fill(), to_work)).collect();
-    let loops = rows::clean(&ops::subtract(&first_fill, &others_fill)?);
-    let Some(rect) = rows::bounds(&loops) else {
-        return Err(Problem::failed(format!("nothing of shape {} is left once the others are taken away", first.id)));
-    };
-    // The sections replaced: the shown ones that have a fill area. The others (open ones along a line with `NoFill` 0, `NoFill` 1, hidden) are kept as they are.
-    let replaced: BTreeSet<u32> = first.sections.iter().filter(|s| s.takes_fill()).filter_map(|s| s.ix).collect();
-    let prior = prior(&Reader::new(doc), first, &replaced, rect)?;
-    let others_ids: Vec<u32> = picked.shapes.iter().skip(1).map(|(id, _)| *id).collect();
-    delete_originals(doc, page, picked.shapes.iter().skip(1))?;
-    // The others are gone, and the places of the shapes after them in a list have moved up: the first shape is found again.
-    let at = doc.find_shape(Owner::Page(page), first.id).ok_or_else(|| Problem::failed("the shape went away"))?;
-    let change = Change {
-        id: first.id,
-        at,
-        replaced,
-        prior,
-        count: loops.len(),
-        make: Box::new(|k, ix, frame| match loops.get(k) {
-            Some(ring) => rows::section_of(ring, frame, ix),
-            None => Section::new("Geometry", Some(ix)),
-        }),
-    };
-    rewrite_in_place(doc, page, &[change])?;
-    Ok(Made { produced: Vec::new(), deleted: others_ids, kept: Some(first.id), changed: Vec::new(), not_fitted: Vec::new() })
 }
 
 // ---- Fit Curve ------------------------------------------------------------------------------------------------------------------
@@ -733,7 +543,7 @@ fn fit_curve(doc: &mut Document, page: u32, operands: &[Operand], args: &Args) -
     };
     drop(reader);
     rewrite_in_place(doc, page, &changes)?;
-    Ok(Made { produced: Vec::new(), deleted: Vec::new(), kept: None, changed, not_fitted })
+    Ok(Made { changed, not_fitted, ..Made::default() })
 }
 
 #[cfg(test)]

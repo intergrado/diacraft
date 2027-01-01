@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 use crate::draw::shapes::edit::{doc, num, paste_step};
 use crate::io::clipboard::external_paste::cf_html;
 use crate::{blank_session, run, snapshot};
+use diacraft_engine::draw::worked::Worked;
 
 /// The model, exactly as the spec writes it.
 pub(crate) const V2: &str = r#"<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/><mxCell id="2" value="Alpha" style="rounded=0;whiteSpace=wrap;html=1;" vertex="1" parent="1"><mxGeometry x="40" y="40" width="120" height="60" as="geometry"/></mxCell></root></mxGraphModel>"#;
@@ -71,9 +72,9 @@ pub(crate) fn paste(s: &mut Session, content: &Arc<External>, params: Value) -> 
 }
 
 pub(crate) fn words_of(d: &Document, page: u32, id: u32) -> String {
-    let res = Resolver::new(d);
+    let worked = Worked::new(d);
     let at = d.find_shape(Owner::Page(page), id).unwrap();
-    shown_parts_with(&res, &at).iter().filter_map(|p| if let TextPart::Chars(t) = p { Some(t.to_string()) } else { None }).collect()
+    shown_parts_with(&worked, &at).iter().filter_map(|p| if let TextPart::Chars(t) = p { Some(t.to_string()) } else { None }).collect()
 }
 
 /// The `Address` of every `Hyperlink` row of shape `id` on page `page`.
@@ -582,4 +583,63 @@ fn a_copy_as_a_diagram_keeps_the_drawing_order_whatever_order_names_the_shapes()
     turned.reverse();
     let (first, second) = (copy_drawio(&mut s, &drawn), copy_drawio(&mut s, &turned));
     assert_eq!(second["xml"], first["xml"], "the ids {turned:?} and {drawn:?}");
+}
+
+// ------------------------------------------------------------------------------------------------------------------------------------------------ in the browser
+
+/// A note drawn with `annotation_1`, which pastes as the BPMN stencil's Text Annotation.
+fn annotation_model() -> String {
+    model(concat!(
+        r#"<mxCell id="n" value="Check the totals" style="shape=mxgraph.flowchart.annotation_1;align=left;html=1;" vertex="1" parent="1">"#,
+        r#"<mxGeometry x="100" y="100" width="50" height="100" as="geometry"/></mxCell>"#,
+    ))
+}
+
+/// The master the first pasted shape of `content` is an instance of, by name; `None` for a stand-in.
+fn pasted_master(content: &Arc<External>) -> Option<String> {
+    let mut s = blank_session();
+    let ids = paste(&mut s, content, json!({}));
+    let doc = s.document().unwrap();
+    let shape = doc.first_foreground_page().unwrap().shapes.iter().find(|shape| shape.id == ids[0]).cloned().unwrap();
+    doc.master(shape.master?).and_then(|m| m.name.as_deref().map(str::to_owned))
+}
+
+fn annotation_stencil() -> &'static str {
+    diacraft_engine::stencil::store::file_of("bpmn.text-annotation").expect("the Text Annotation is read from a stencil file")
+}
+
+/// In the browser, before the stencil's file has come, the paste of a diagram says it waits for that stencil, asks for it once and makes nothing; once it is here the same bytes paste an
+/// instance. The HTML form waits too.
+#[test]
+fn a_paste_of_a_library_shape_waits_for_the_stencil_and_then_gives_the_master() {
+    use diacraft_engine::stencil::store::{self, Provider, with_provider};
+    let stencil = annotation_stencil();
+    let text = annotation_model();
+    let html = html_escape(&text);
+    with_provider(&Provider::fetched(), || {
+        assert_eq!(read(Kind::Text, text.as_bytes()), Ok(Read::Waits(vec![stencil])));
+        assert_eq!(read(Kind::Html, html.as_bytes()), Ok(Read::Waits(vec![stencil])), "the HTML form");
+        assert_eq!(store::take_wanted().iter().map(|want| want.id).collect::<Vec<_>>(), [stencil], "asked for once");
+        store::supply(stencil, diacraft_engine::stencil::files::build(stencil).unwrap().bytes).unwrap();
+        assert_eq!(pasted_master(&shapes_of(Kind::Text, text.as_bytes())).as_deref(), Some("Text Annotation"));
+        assert_eq!(pasted_master(&shapes_of(Kind::Html, html.as_bytes())).as_deref(), Some("Text Annotation"));
+    });
+}
+
+/// A stencil whose file could not be had leaves the shape a stand-in, as an open does, and the paste waits for nothing.
+#[test]
+fn a_paste_whose_stencil_failed_keeps_the_stand_in() {
+    use diacraft_engine::stencil::store::{self, Provider, Why, with_provider};
+    let stencil = annotation_stencil();
+    with_provider(&Provider::fetched(), || {
+        assert_eq!(read(Kind::Text, annotation_model().as_bytes()), Ok(Read::Waits(vec![stencil])));
+        store::fail(stencil, Why::Network);
+        assert_eq!(pasted_master(&shapes_of(Kind::Text, annotation_model().as_bytes())), None, "a stand-in");
+    });
+}
+
+/// Where files are read inside the command (the desktop), a paste never waits.
+#[test]
+fn a_paste_never_waits_where_files_are_read_inside_the_command() {
+    assert_eq!(pasted_master(&shapes_of(Kind::Text, annotation_model().as_bytes())).as_deref(), Some("Text Annotation"));
 }

@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use diacraft_engine::doc::lang;
+use diacraft_proof::{Load, Sources};
 use diacraft_ui_egui::DiacraftApp;
 use diacraft_ui_egui::prefs_host::{LocaleSource, MemoryHost, Profile, WindowPrefs};
 use diacraft_ui_egui::render_worker::bundled_drawer;
@@ -119,7 +120,7 @@ fn a_click_on_the_status_bar_sets_the_language_of_the_characters_selected() {
     assert_eq!(w.state().edited_text_selection(), Some((4, 7)), "the same characters stay selected");
     let read = [language_of(&mut w, id, 0, 3), language_of(&mut w, id, 4, 7), language_of(&mut w, id, 8, 11)];
     assert_eq!(read, [json!("en-US"), json!("de-DE"), json!("en-US")]);
-    assert_eq!(w.state().session().history().and_then(|h| h.next_undo_label()), Some("Set Language"));
+    assert_eq!(w.state().session().history().and_then(|h| h.next_undo_label()), Some("Language"));
     let steps = undo_steps(&w);
     run_command(&mut w, "edit.undo", json!({}));
     assert_eq!(undo_steps(&w), steps - 1);
@@ -237,6 +238,26 @@ fn the_list_starts_with_the_editing_languages() {
     assert_eq!(&names[..2], ["language.item.en-US", "language.item.de-DE"]);
     assert!(rows[2].1.top() - rows[1].1.bottom() > 10.0, "a line parts them: {:?}", &rows[1..3]);
     assert!(rows.len() > 3, "the other languages follow: {names:?}");
+}
+
+#[test]
+fn the_language_windows_filter_takes_its_words_in_any_order() {
+    let mut w = edit_window(SIZE);
+    with_text(&mut w, "word");
+    run_command(&mut w, "window.language", json!({}));
+    type_text(&mut w, "canada fr");
+    assert!(w.state().element("language.item.fr-CA").is_some(), "French (Canada)");
+    assert!(w.state().element("language.item.fr-FR").is_none());
+}
+
+#[test]
+fn the_find_a_language_box_takes_its_words_in_any_order() {
+    let mut w = edit_window(SIZE);
+    run_command(&mut w, "window.languagePreferences", json!({}));
+    pick(&mut w, "options.editing.add");
+    type_text(&mut w, "canada fr");
+    assert!(w.state().element("options.editing.add.item.fr-CA").is_some(), "French (Canada)");
+    assert!(w.state().element("options.editing.add.item.fr-FR").is_none());
 }
 
 #[test]
@@ -405,6 +426,39 @@ fn a_language_without_a_dictionary_says_so_and_offers_to_add_one() {
     run_command(&mut w, "window.languagePreferences", json!({}));
     assert!(w.state().element("options.editing.dictionary").is_some(), "Add a dictionary from a file");
     w.get_by_label_contains("Proofing not installed");
+}
+
+/// The proofing state of an editing language in German is whole in the accessibility tree and in its drawn box, breaking into two lines, and no wider than the dialog.
+#[test]
+fn the_proofing_line_of_an_editing_language_is_whole_and_wraps_in_german() {
+    let tag = lang::parse("de-DE").unwrap();
+    Sources::new(Load::Now).register(&tag, b"SET UTF-8\n", b"1\nhaus\n").unwrap();
+    let (_, profile) = profile("schema_version = 1\n[language]\nediting = [\"de-DE\"]\n[interface]\nlanguage = \"de\"\n");
+    let mut w = edit_window_with([360.0, 1200.0], |app| app.with_prefs(profile));
+    run_command(&mut w, "window.languagePreferences", json!({}));
+    let words = "German (Germany) (bevorzugt) · Textprüfung bereit: integriert";
+    let dialog = w.ctx.memory(|m| m.top_modal_layer().and_then(|layer| m.area_rect(layer.id))).expect("the Options dialog is drawn");
+    let row = w.get_by_label(words);
+    assert!(row.rect().width() <= dialog.width() + 0.5, "the row box {:?} is wider than the dialog {dialog:?}", row.rect());
+    let mut found = None;
+    fn walk(shape: &egui::Shape, words: &str, found: &mut Option<(bool, usize, String, egui::Rect)>) {
+        match shape {
+            egui::Shape::Vec(inner) => inner.iter().for_each(|shape| walk(shape, words, found)),
+            egui::Shape::Text(text) if text.galley.text() == words => {
+                let shown: String = text.galley.rows.iter().flat_map(|row| row.row.glyphs.iter().map(|glyph| glyph.chr)).collect();
+                let rect = text.galley.rect.translate(text.pos.to_vec2());
+                *found = Some((text.galley.elided, text.galley.rows.len(), shown, rect));
+            }
+            _ => {}
+        }
+    }
+    for clipped in &w.output().shapes {
+        walk(&clipped.shape, words, &mut found);
+    }
+    let (elided, lines, shown, rect) = found.unwrap_or_else(|| panic!("the row's words are not drawn: {words:?}"));
+    assert!(!elided, "the row is cut at its end: {shown:?}");
+    assert!(lines > 1, "{lines}: the row does not break into lines");
+    assert!(rect.width() <= dialog.width() + 0.5, "the row's text {rect:?} is wider than the dialog {dialog:?}");
 }
 
 /// The button opens the chooser and adds what it gives: a Hunspell pair from its `.dic`, into the person's folder.

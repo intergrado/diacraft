@@ -206,5 +206,25 @@ fn a_shape_that_keeps_nothing_has_no_kept_markup() {
     let shape = doc.pages.get(0).unwrap().shapes.get(0).unwrap();
     let odf = &shape.ext.get().expect("the element it was read from").odf;
     assert!(odf.kept.raw.is_empty() && odf.kept.kept.is_empty() && odf.style_name.is_none() && odf.units.is_empty());
-    assert_eq!(odf.held.len(), 2, "the ends and the element");
+    assert_eq!(odf.held.len(), 3, "the ends, the element and that the file named no cap for the line");
+}
+
+/// The tag of a page, or of a master page, declares a prefix of its own: nothing else of the drawing says what the prefix of the attribute stands for.
+#[test]
+fn an_attribute_of_a_page_is_kept_with_the_declaration_that_its_own_tag_makes_of_the_prefix() {
+    const OWN: &str = r#"xmlns:own="urn:x-own" own:mark="7""#;
+    let mut d = drawing();
+    d.pages = d.pages.replacen("<draw:page ", &format!("<draw:page {OWN} "), 1);
+    let shape = crate::write::plan::write_core::custom("behind", "1cm");
+    d.masters += &format!(r#"<style:master-page {OWN} style:name="Back" style:page-layout-name="PM1">{shape}</style:master-page>"#);
+    d.pages += &format!(r#"<draw:page draw:name="q" draw:master-page-name="Back">{shape}</draw:page>"#);
+    let o = open(&d);
+    let holds = |attrs: &diacraft_doc::RawAttrs| (attrs.get("xmlns:own").map(str::to_owned), attrs.get("own:mark").map(str::to_owned));
+    let whole = (Some("urn:x-own".to_owned()), Some("7".to_owned()));
+    let odf = |at: usize| o.doc.pages.get(at).unwrap().ext.get().unwrap().odf.clone();
+    assert_eq!(holds(&odf(0).kept.raw), whole);
+    let back = o.doc.pages.iter().position(|page| page.background).unwrap();
+    assert_eq!(holds(&odf(back).master_page_attrs), whole);
+    // A page that declares nothing, and uses nothing, is kept as it was.
+    assert_eq!(odf(1).kept.raw.iter().map(|(name, _)| name).collect::<Vec<_>>(), ["draw:master-page-name"]);
 }

@@ -378,7 +378,8 @@ fn ledger(first: &str, second: &str) {
     assert_eq!((b.held_memory().drawing, b.held_memory().process), (0, drawing));
     b.execute("stencil.open", &json!({ "path": second })).expect("the stencil opens in the other session");
     let stencil = b.held_memory().stencils;
-    assert!(stencil > 10_000);
+    let file = std::fs::metadata(second).expect("the stencil's file").len();
+    assert!(stencil > file, "the file of a stencil and its listing are held: {stencil}, the file {file}");
     assert_eq!(memory::held(), drawing + stencil);
     assert_eq!(
         (a.held_memory().stencils, a.held_memory().elsewhere()),
@@ -464,6 +465,12 @@ fn field(line: &str, key: &str) -> u64 {
         .unwrap_or_else(|| panic!("no {key} in {line}"))
 }
 
+/// The stencil the session holds is its file at `path` and what is listed of it, and not the shapes a read of it made.
+fn assert_keeps_its_file(line: &str, path: &str) {
+    let (held, file) = (field(line, "held_stencils="), std::fs::metadata(path).expect("the stencil's file").len());
+    assert!(held >= file && held < file + (4 << 20), "the stencil holds {held} bytes, its file {file}: {line}");
+}
+
 fn kib(line: &str) -> u64 {
     line.split("VmPeak=").nth(1).and_then(|rest| rest.split("KiB").next()).and_then(|n| n.parse().ok()).expect("a VmPeak")
 }
@@ -499,13 +506,19 @@ fn a_stencil_read_beside_a_drawing_of_80000_shapes_is_refused_in_words_that_say_
     assert!(result_line(&stdout).contains("pages=20"), "{stdout}");
 }
 
+/// A stencil keeps its file and no shape of its pages, so a drawing that takes most of the budget is read beside it.
 #[test]
-fn a_drawing_read_beside_a_stencil_of_80000_shapes_is_refused_in_words_that_say_what_is_held_and_does_not_abort() {
+fn a_drawing_of_80000_shapes_is_read_beside_an_open_stencil_whose_pages_hold_as_many() {
     let dir = Dir::new();
     let (stencil, drawing) = (heavy(Some(STENCIL_TYPE)), heavy(None));
     let (first, second) = (dir.write("a.vssx", &stencil), dir.write("b.vsdx", &drawing));
     drop((stencil, drawing));
-    assert_refused_in_words("stencil_then_drawing", &first, &second);
+    let (ended_well, stdout) = run_child("stencil_then_drawing", &first, &second);
+    assert!(ended_well, "the child aborted under `ulimit -v {LIMIT_KIB}`: {stdout}");
+    let line = result_line(&stdout);
+    assert!(line.contains("second=ok") && line.contains("pages=20"), "the drawing opens beside the stencil: {line}");
+    assert_keeps_its_file(&line, &first);
+    assert!(kib(&line) < MOST_KIB, "the address space reached {} KiB of the {LIMIT_KIB}: {line}", kib(&line));
 }
 
 #[test]
@@ -531,15 +544,19 @@ fn a_stencil_read_in_a_session_of_its_own_beside_the_drawing_of_another_is_refus
 }
 
 #[test]
-fn a_stencil_read_again_in_a_session_of_its_own_beside_the_one_another_holds_is_refused_in_words_and_does_not_abort() {
-    // The same stencil file read twice, by path, by two sessions at once: beside the stencil the first session holds, a stencil of 80,000 shapes does not fit twice, and the second read is
-    // refused in words where it aborted. (The window reads a stencil file once for its tiles: it takes the model it holds, `stencil_shared.rs`; the refusal
-    // of a read that does not fit is what this checks, and it is as it was.)
+fn a_stencil_of_80000_shapes_is_read_again_in_a_session_of_its_own_beside_the_one_another_holds() {
+    // The same stencil file read twice, by path, by two sessions: the first holds the file and no shape of its pages, so the second read has the room the first had. (The window reads a
+    // stencil file once for its tiles: it takes the stencil it holds, `stencil_shared.rs`.)
     let dir = Dir::new();
     let stencil = heavy(Some(STENCIL_TYPE));
     let path = dir.write("s.vssx", &stencil);
     drop(stencil);
-    assert_refused_in_words("scratch", &path, &path);
+    let (ended_well, stdout) = run_child("scratch", &path, &path);
+    assert!(ended_well, "the child aborted under `ulimit -v {LIMIT_KIB}`: {stdout}");
+    let line = result_line(&stdout);
+    assert!(line.contains("second=ok"), "the second read opens the stencil: {line}");
+    assert_keeps_its_file(&line, &path);
+    assert!(kib(&line) < MOST_KIB, "the address space reached {} KiB of the {LIMIT_KIB}: {line}", kib(&line));
 }
 
 #[test]
@@ -759,25 +776,25 @@ fn the_memory_a_session_holds_is_the_files_bytes_and_the_model_it_read_as_and_st
     assert_eq!(s.held_memory().drawing, 0);
 }
 
+/// What a stencil holds is its file, the document part and the listing: a figure that two files of the same bytes have in common.
 #[test]
-fn the_memory_a_session_holds_for_a_stencil_is_the_model_it_read_as_until_the_stencil_is_closed() {
+fn the_memory_a_session_holds_for_a_stencil_is_its_file_and_its_listing_until_the_stencil_is_closed() {
     let bytes = small(Some(STENCIL_TYPE));
-    let (_, report) = diacraft_vsdx::read(&bytes, &diacraft_vsdx::Limits::default()).expect("a stencil");
     let dir = Dir::new();
     let path = dir.write("s.vssx", &bytes);
     let mut s = Session::isolated();
     s.execute("file.new", &json!({})).expect("a drawing to open the stencil beside");
     let opened = s.execute("stencil.open", &json!({ "path": path })).expect("the stencil opens");
-    assert_eq!(s.held_memory().stencils, report.stats.memory_bytes);
-    assert!(s.held_memory().stencils > 10_000);
+    let one = s.held_memory().stencils;
+    assert!(one > bytes.len() as u64, "the file and what is listed of it are held: {one}, the file {}", bytes.len());
     // A second stencil adds its own, and a close takes it away.
     let second = s.execute("stencil.open", &json!({ "path": dir.write("t.vssx", &bytes) })).expect("a second stencil");
-    assert_eq!(s.held_memory().stencils, 2 * report.stats.memory_bytes);
+    assert_eq!(s.held_memory().stencils, 2 * one);
     let id = second["id"].as_str().expect("an id");
     s.execute("stencil.close", &json!({ "id": id })).expect("the stencil closes");
-    assert_eq!(s.held_memory().stencils, report.stats.memory_bytes);
+    assert_eq!(s.held_memory().stencils, one);
     // The same file opened again is the stencil that is open, and adds nothing.
     s.execute("stencil.open", &json!({ "path": path })).expect("the same stencil");
-    assert_eq!(s.held_memory().stencils, report.stats.memory_bytes);
+    assert_eq!(s.held_memory().stencils, one);
     assert_eq!(opened["already_open"], json!(false));
 }

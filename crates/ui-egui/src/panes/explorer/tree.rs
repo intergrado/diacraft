@@ -1,6 +1,9 @@
 //! The rows Drawing Explorer's open folders hold, as one flat list in the order they are shown.
 //!
 //! Names are read only for an open folder, which sorts its rows by name, and a caption is built only for a row drawn.
+//! A layer's shapes are read a part at a time (`layer_reading.rs`), and listed under it by `layer_rows.rs`.
+
+mod layer_rows;
 
 use std::cmp::Ordering;
 use std::collections::HashMap;
@@ -8,9 +11,12 @@ use std::sync::Arc;
 
 use diacraft_engine::doc::{Document, MAX_SHAPE_DEPTH, Owner, Shape, ShapeList, ShapeRef, ShapeType};
 use diacraft_engine::draw::layers::{Layer, read_layers};
+use diacraft_engine::stencil::store::document_stencil::is_own_use_master;
+use diacraft_i18n::{context_text, tc};
 use diacraft_sort::SharedSort as _;
 
 use super::Branch;
+use super::layer_reading::LayerReading;
 use crate::work;
 
 /// What a row stands for.
@@ -25,6 +31,12 @@ pub(crate) enum Node {
     Layer {
         page: u32,
         ix: u32,
+    },
+    /// A shape in the list of a layer: the same shape as its row in the Shapes folder, and a row of its own.
+    LayerShape {
+        page: u32,
+        ix: u32,
+        id: u32,
     },
     Shape {
         page: u32,
@@ -64,6 +76,9 @@ struct Facts {
     masters: HashMap<Branch, Arc<Vec<usize>>>,
     styles: Option<Arc<Vec<usize>>>,
     shapes: HashMap<(u32, Vec<u32>), Arc<Vec<u32>>>,
+    /// The reading of the layers' shapes of each page whose Layers folder was opened, and the order of a layer's shapes once its page is read.
+    readings: HashMap<u32, LayerReading>,
+    layer_orders: HashMap<(u32, u32), Arc<Vec<usize>>>,
     captions: HashMap<(Node, Vec<u32>), String>,
 }
 
@@ -71,6 +86,8 @@ struct Facts {
 pub(super) struct Tree {
     /// The drawing's generation and revision it was made for: a file that is opened starts its revision at 1 again, so the revision alone is not the drawing.
     pub key: (u64, u64),
+    /// Whether it is the tree of a master's window, and not of the drawing.
+    pub of_a_master: bool,
     /// The folds and unfolds it was made after.
     version: u64,
     facts: Facts,
@@ -85,13 +102,23 @@ impl Tree {
         for page in doc.pages.iter() {
             counts[if page.background { Branch::BackgroundPages } else { Branch::ForegroundPages }.at()] += 1;
         }
-        for master in doc.masters.iter() {
+        // A hidden master is counted and listed in its folder like any other, but one a data graphic or a set of colors keeps for its own use is left out.
+        for master in doc.masters.iter().filter(|m| !is_own_use_master(m)) {
             counts[Branch::of_master(master.pattern_flags).at()] += 1;
         }
         counts[Branch::Styles.at()] = doc.styles.len();
         work::count(|w| w.explorer_scans += 1);
-        let facts = Facts { counts, layers: HashMap::new(), masters: HashMap::new(), styles: None, shapes: HashMap::new(), captions: HashMap::new() };
-        Tree { key, version: u64::MAX, facts, levels: Vec::new(), lines: Vec::new() }
+        let facts = Facts {
+            counts,
+            layers: HashMap::new(),
+            masters: HashMap::new(),
+            styles: None,
+            shapes: HashMap::new(),
+            readings: HashMap::new(),
+            layer_orders: HashMap::new(),
+            captions: HashMap::new(),
+        };
+        Tree { key, of_a_master: false, version: u64::MAX, facts, levels: Vec::new(), lines: Vec::new() }
     }
 
     /// Makes the rows again when a folder was opened or closed since they were made.
@@ -103,14 +130,15 @@ impl Tree {
         self.lines.clear();
         self.levels.clear();
         for branch in Branch::ALL {
-            // A branch with nothing in it is not listed, except the foreground pages, which a drawing always has.
             let count = self.facts.counts[branch.at()];
-            if count == 0 && branch != Branch::ForegroundPages {
+            if count == 0 && !branch.listed_when_empty(self.of_a_master) {
                 continue;
             }
+            // A folder with nothing in it has nothing to open.
+            let holds = count > 0 || branch == Branch::ForegroundPages;
             let node = Node::Branch(branch);
-            let unfolded = open(node);
-            self.push(node, 0, true, unfolded, None);
+            let unfolded = holds && open(node);
+            self.push(node, 0, holds, unfolded, None);
             if unfolded {
                 self.branch_rows(doc, branch, open);
             }
@@ -165,9 +193,7 @@ impl Tree {
         let unfolded = !layers.is_empty() && open(Node::Layers(page));
         self.push(Node::Layers(page), 2, !layers.is_empty(), unfolded, None);
         if unfolded {
-            for layer in layers.iter() {
-                self.push(Node::Layer { page, ix: layer.ix }, 3, false, false, None);
-            }
+            self.layer_rows(doc, page, &layers, open);
         }
     }
 
@@ -232,7 +258,7 @@ impl Tree {
         order
     }
 
-    /// The places in the document of the masters of the branch `kind`, sorted by name.
+    /// The places in the document of the masters of the branch `kind` that Drawing Explorer lists, sorted by name.
     fn master_order(&mut self, doc: &Document, kind: Branch) -> Arc<Vec<usize>> {
         if let Some(order) = self.facts.masters.get(&kind) {
             return Arc::clone(order);
@@ -241,7 +267,7 @@ impl Tree {
             .masters
             .iter()
             .enumerate()
-            .filter(|(_, m)| Branch::of_master(m.pattern_flags) == kind)
+            .filter(|(_, m)| Branch::of_master(m.pattern_flags) == kind && !is_own_use_master(m))
             .map(|(at, m)| (at, m.id, nonempty(m.name.as_deref(), m.name_u.as_deref())))
             .collect();
         work::count(|w| w.explorer_sorted += found.len());
@@ -294,29 +320,34 @@ impl Tree {
         places
     }
 
-    /// The name of the layer a row stands for, as the document writes it.
-    pub fn layer_name(&self, page: u32, ix: u32) -> Option<&str> {
-        self.facts.layers.get(&page)?.iter().find(|l| l.ix == ix).map(|l| l.name.as_str())
+    /// The layer a row stands for.
+    pub fn layer(&self, page: u32, ix: u32) -> Option<&Layer> {
+        self.facts.layers.get(&page)?.iter().find(|l| l.ix == ix)
     }
 
-    /// The words of a row: built once for each revision, for the rows drawn alone.
+    /// The name of the layer a row stands for, as the document writes it.
+    pub fn layer_name(&self, page: u32, ix: u32) -> Option<&str> {
+        self.layer(page, ix).map(|l| l.name.as_str())
+    }
+
+    /// The words of a row. A name is built once for each revision, for the rows drawn alone; a folder's words are the window's and follow the display language, so
+    /// they are not kept.
     pub fn caption(&mut self, doc: &Document, line: &Line) -> String {
+        match line.node {
+            Node::Branch(branch) => return format!("{} ({})", context_text("ribbon", branch.title()), self.facts.counts[branch.at()]),
+            Node::Shapes(_) | Node::Members { .. } => return tc!("ribbon", "Shapes").to_owned(),
+            Node::Layers(_) => return tc!("ribbon", "Layers").to_owned(),
+            _ => {}
+        }
         let key = (line.node, self.place_of(line));
         if let Some(words) = self.facts.captions.get(&key) {
             return words.clone();
         }
-        let words = match line.node {
-            Node::Branch(branch) => format!("{} ({})", branch.title(), self.facts.counts[branch.at()]),
-            Node::Shapes(_) | Node::Members { .. } => "Shapes".to_owned(),
-            Node::Layers(_) => "Layers".to_owned(),
-            node => full_name(self, doc, line).map_or_else(String::new, |name| {
-                let cut = if matches!(node, Node::Layer { .. }) { 64 } else { 48 };
-                diacraft_engine::shown(&name, cut)
-            }),
-        };
-        if !matches!(line.node, Node::Branch(_) | Node::Shapes(_) | Node::Members { .. } | Node::Layers(_)) {
-            work::count(|w| w.explorer_names += 1);
-        }
+        let words = full_name(self, doc, line).map_or_else(String::new, |name| {
+            let cut = if matches!(line.node, Node::Layer { .. }) { 64 } else { 48 };
+            diacraft_engine::shown(&name, cut)
+        });
+        work::count(|w| w.explorer_names += 1);
         self.facts.captions.insert(key, words.clone());
         words
     }
@@ -326,7 +357,9 @@ impl Tree {
 pub(super) fn full_name(tree: &Tree, doc: &Document, line: &Line) -> Option<String> {
     match line.node {
         Node::Page(id) => doc.page(id).map(|p| p.name.to_string()),
-        Node::Shape { id, .. } => tree.shape_of(doc, line).map(|s| name_of(s).map_or_else(|| format!("Sheet.{id}"), str::to_owned)),
+        Node::Shape { id, .. } | Node::LayerShape { id, .. } => {
+            tree.shape_of(doc, line).map(|s| name_of(s).map_or_else(|| format!("Sheet.{id}"), str::to_owned))
+        }
         Node::Layer { page, ix } => tree.layer_name(page, ix).map(str::to_owned),
         Node::Style(id) => doc
             .styles
@@ -340,12 +373,13 @@ pub(super) fn full_name(tree: &Tree, doc: &Document, line: &Line) -> Option<Stri
     }
 }
 
-/// The name, else the universal name, when it holds any text.
+/// The name, else the universal name, whichever first holds any text.
 fn nonempty<'a>(name: Option<&'a str>, name_u: Option<&'a str>) -> Option<&'a str> {
-    name.or(name_u).filter(|n| !n.is_empty())
+    name.filter(|n| !n.is_empty()).or_else(|| name_u.filter(|n| !n.is_empty()))
 }
 
-fn name_of(shape: &Shape) -> Option<&str> {
+/// The name a shape is shown by: its name, else its universal name; none for one that has neither, which goes by `Sheet.<ID>`.
+pub(super) fn name_of(shape: &Shape) -> Option<&str> {
     nonempty(shape.name.as_deref(), shape.name_u.as_deref())
 }
 

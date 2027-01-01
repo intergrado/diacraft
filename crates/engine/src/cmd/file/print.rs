@@ -119,9 +119,11 @@ fn header_footer(s: &mut Session, _: &Value) -> Result<Value> {
 fn header_footer_text(p: &Value, name: &str, max_chars: usize, cmd: &str) -> Result<Option<String>> {
     let Some(text) = optional_text(p, name, cmd)? else { return Ok(None) };
     if text.chars().take(max_chars + 1).count() > max_chars {
+        // i18n: A field is a box of the Header and Footer settings.
         return Err(bad(cmd, format!("the {name} field can hold at most {max_chars} characters")));
     }
     if text.chars().any(crate::draw::unfit_char) {
+        // i18n: A field is a box of the Header and Footer settings.
         return Err(bad(cmd, format!("the {name} field contains a character not allowed in document XML")));
     }
     Ok(Some(text.to_owned()))
@@ -138,7 +140,7 @@ fn set_header_footer(s: &mut Session, p: &Value) -> Result<Value> {
     for (name, value) in MARGIN_PARAMS.into_iter().zip(&mut edit.margins) {
         *value = optional_number(p, name, ID)?;
         if value.is_some_and(|v| !(0.0..=MAX_MARGIN).contains(&v)) {
-            return Err(bad(ID, format!("the {name} must be from 0 to {MAX_MARGIN} inches")));
+            return Err(bad(ID, format!("`{name}` must be from 0 to {MAX_MARGIN} inches")));
         }
     }
     edit.font_family = header_footer_text(p, "font_family", MAX_FACE_CHARS, ID)?;
@@ -215,11 +217,13 @@ pub fn print_snapshot(doc: &Document, origin: &PrintOrigin, p: &Value) -> Result
         return Err(failed(ID, "the print could not be saved: that is the drawing's own file, which a print never writes"));
     }
     let planned = plan_with_origin(doc, which, origin).map_err(|e| failed(ID, e.to_string()))?;
+    let pictured = crate::print::with_pictures(doc, &planned);
     // The machine's faces first, as the window lays text out, so that a print is set in the faces the person sees.
     let mut renderer = Renderer::with_shared_fonts(crate::measure::renderer_fonts());
     let title = (!doc.title.trim().is_empty()).then(|| doc.title.to_string());
     let options = PrintOptions { text, title, color, ..PrintOptions::default() };
-    let printed = pdf(&mut renderer, doc, &planned, 0..planned.sheet_count(), &options).map_err(|e| export_failed(ID, &e, || failure_words(&e)))?;
+    let printed =
+        pdf(&mut renderer, &pictured, &planned, 0..planned.sheet_count(), &options).map_err(|e| export_failed(ID, &e, || failure_words(&e)))?;
     write_target(&target, &printed.bytes).map_err(|e| failed(ID, format!("the print could not be saved: {e}")))?;
     let skipped: Vec<Value> =
         printed.skipped.iter().map(|s| json!({ "kind": format!("{:?}", s.kind), "count": s.count, "first": shown(&s.first) })).collect();

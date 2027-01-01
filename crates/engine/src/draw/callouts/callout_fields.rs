@@ -133,6 +133,9 @@ pub fn set(doc: &mut Document, page: u32, id: u32, request: &Request) -> Result<
     if rows_text == now.chosen.join(";") && separator == now.separator && labels == now.labels {
         return Ok(false);
     }
+    if let Some(why) = crate::draw::text_edit::text_lock_refusal(doc, page, id) {
+        return Err(Problem::failed(why));
+    }
     let before = doc.clone();
     let at = require_shape(doc, page, id)?;
     {
@@ -158,9 +161,11 @@ pub fn set(doc: &mut Document, page: u32, id: u32, request: &Request) -> Result<
         let formula = field_formula(now.target, &field.row, field.kind);
         let tag = ShapeRef { owner: Owner::Page(page), path: at.path.clone() };
         let format = Some(field.format.as_str())
-            .filter(|f| !f.is_empty() && matches!(field.kind, Kind::Number | Kind::Date | Kind::Currency | Kind::Duration));
+            .filter(|f| !f.is_empty() && matches!(field.kind, Kind::Number | Kind::Date | Kind::Currency | Kind::Duration))
+            // A date row with no picture of its own takes a Shape Data row's default, which the formula's value would not give.
+            .or_else(|| (field.kind == Kind::Date).then(|| fields::row_default(fields::Kind::Date)));
         let planned = fields::plan(doc, &tag, "custom", None, Some(&formula), format)?;
-        placings.push(fields::Placing { at: tag, lead, at_char: None, plan: planned });
+        placings.push(fields::Placing { at: tag, lead, at_char: None, to_char: None, plan: planned });
     }
     fields::insert_fields(doc, page, &placings, &fields::Env::none())?;
     crate::draw::settle(doc, &before, page, &[id], &[])?;

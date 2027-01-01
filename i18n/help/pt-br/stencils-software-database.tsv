@@ -1,0 +1,18 @@
+# DiaCraft's Help in Brazilian Portuguese: the topic `stencils-software-database`.
+# Original AI-assisted translation written for DiaCraft from the meaning of the English text, by the Brazilian Portuguese style note in
+# docs/translating.md and the glossary i18n/app/locales/pt-br/glossary.tsv. No other program's translation was consulted.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Software and Database stencils: C4, web	Estênceis de software e banco de dados: C4, web
+summary	Shapes for C4 architecture models and web sites: people, software systems, containers, components, web pages, page groups, forms and site map entries.	Formas para modelos de arquitetura C4 e sites: pessoas, sistemas de software, contêineres, componentes, páginas web, grupos de páginas, formulários e itens de mapa de site.
+keywords	c4, c4 model, software architecture, system context, container, component, boundary, deployment node, web site, website, web page, site map, sitemap, page group, form, pop-up, link, html, xml, home page	c4, modelo c4, arquitetura de software, contexto do sistema, contêiner, componente, limite, nó de implantação, site, página web, mapa de site, grupo de páginas, formulário, pop-up, link, html, xml, página inicial
+description	Every shape in DiaCraft's Software and Database stencils, for web and data drawings: a picture of each stencil and the names of all its shapes.	Todas as formas dos estênceis de software e banco de dados do DiaCraft, para desenhos de web e de dados: uma imagem de cada estêncil e os nomes das formas.
+para	Draw the architecture of a system with the C4 model, or plan the pages of a web site. Start with [C4 Model](stencil:c4) or with the template **C4 Model Diagram** in File, New. For a web site, use the template **Conceptual Web Site** or **Web Site Map**. [Draw programs, systems and web sites](topic:software-and-web) explains the web shapes.	Desenhe a arquitetura de um sistema com o modelo C4 ou planeje as páginas de um site. Comece com [C4 Model](stencil:c4) ou com o modelo **Diagrama do modelo C4** em Arquivo, Novo. Para um site, use o modelo **Site conceitual** ou **Mapa de site**. [Desenhar programas, sistemas e sites](topic:software-and-web) explica as formas para web.
+heading	C4 Model	C4 Model
+para	12 shapes. [Open this stencil](stencil:c4)	12 formas. [Abrir este estêncil](stencil:c4)
+alt	Shapes of C4 Model	Formas do estêncil C4 Model
+heading	Conceptual Web Site Shapes	Conceptual Web Site Shapes
+para	19 shapes. [Open this stencil](stencil:conceptual-web-site)	19 formas. [Abrir este estêncil](stencil:conceptual-web-site)
+alt	Shapes of Conceptual Web Site Shapes	Formas do estêncil Conceptual Web Site Shapes
+heading	Web Site Map Shapes	Web Site Map Shapes
+para	41 shapes. [Open this stencil](stencil:web-site-map)	41 formas. [Abrir este estêncil](stencil:web-site-map)
+alt	Shapes of Web Site Map Shapes	Formas do estêncil Web Site Map Shapes

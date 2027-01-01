@@ -292,7 +292,10 @@ fn sv2_a_us_drawing_drops_the_masters_with_a_us_size_at_it_and_the_others_at_the
         let mut s = drawing("us");
         let id = drop(&mut s, v.stencil, v.id);
         let got = (number(&mut s, id, "Width"), number(&mut s, id, "Height"));
-        let want = US_SIZES.iter().find(|(m, _)| *m == v.id).map_or_else(|| v.size_mm.map(|(w, h)| (w / 25.4, h / 25.4)).unwrap(), |(_, size)| *size);
+        // The size read on a US page (held by the drop size table) wins.
+        let metric = v.size_mm.map(|(w, h)| (w / 25.4, h / 25.4)).unwrap();
+        let family = US_SIZES.iter().find(|(m, _)| *m == v.id).map(|(_, size)| *size);
+        let want = crate::stencil::model::us_sizes::box_of(v.id, metric.1).or(family).unwrap_or(metric);
         if (got.0 - want.0).abs() > 1e-6 || (got.1 - want.1).abs() > 1e-6 {
             wrong.push(format!("{}: {got:?} in, expected {want:?}", v.id));
         }

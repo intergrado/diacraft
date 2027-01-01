@@ -44,7 +44,7 @@ impl fmt::Display for PrintError {
                 "the page {name} would take {needed} sheets of paper, and the most DiaCraft prints for one page is {MAX_SHEETS_PER_PAGE}; \
                  print it smaller or on larger paper"
             ),
-            PrintError::TooLarge(what) => write!(f, "this print is too large: {what}"),
+            PrintError::TooLarge(what) => write!(f, "this print is too large: {why}", why = what),
             PrintError::NothingToPrint => write!(f, "the drawing has no page to print"),
             PrintError::PagesOutOfRange { from, to, count } => {
                 if *from == 0 || *to == 0 {

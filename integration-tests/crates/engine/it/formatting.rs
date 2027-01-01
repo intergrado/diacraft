@@ -1,11 +1,13 @@
 //! The integration tests of `formatting`.
 
 pub(crate) mod document_sketch;
+pub(crate) mod double_lines;
 pub(crate) mod editor;
 pub(crate) mod effects;
 pub(crate) mod format_cost;
 pub(crate) mod format_file;
 pub(crate) mod format_group_hidden;
+pub(crate) mod format_group_own;
 pub(crate) mod format_para_cmd;
 pub(crate) mod format_para_files;
 pub(crate) mod format_range;
@@ -20,7 +22,6 @@ pub(crate) mod painter_links;
 pub(crate) mod shadow_theme;
 pub(crate) mod shape_cells;
 pub(crate) mod sketch;
-pub(crate) mod tabs_inner;
-pub(crate) mod tabs_slots;
+pub(crate) mod tabs;
 pub(crate) mod text;
 pub(crate) mod text_dialog;

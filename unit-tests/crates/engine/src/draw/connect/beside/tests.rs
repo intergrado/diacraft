@@ -45,9 +45,35 @@ fn a_slanted_line_gets_a_line_beside_it_on_the_same_side_both_ways() {
 }
 
 #[test]
-fn a_route_with_one_corner_has_nothing_beside_it() {
-    assert_eq!(Course::of(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0)]), None);
+fn a_route_round_one_corner_gets_a_line_of_its_own_outside_its_longer_leg() {
+    let level = [(0.0, 0.0), (4.0, 0.0), (4.0, -1.0)];
+    let there = course(&level);
+    assert_eq!(there.aside(0.5), [(0.0, 0.0), (1.0, 0.0), (1.0, 0.5), (4.0, 0.5), (4.0, -1.0)]);
+    let back: Vec<P> = level.iter().rev().copied().collect();
+    let mut other = course(&back).aside(0.5);
+    other.reverse();
+    assert_eq!(there.aside(0.5), other, "the same line the other way round");
+    assert_eq!(there.across((2.0, 0.25)), 0.25, "the label stands on the longer leg, which is level");
+    let last = course(&[(0.0, 0.0), (0.0, 1.0), (-2.0, 1.0)]);
+    assert_eq!(last.aside(0.5), [(0.0, 0.0), (0.0, 1.5), (-1.5, 1.5), (-1.5, 1.0), (-2.0, 1.0)]);
+    let tall = course(&[(0.0, 0.0), (1.0, 0.0), (1.0, 4.0)]);
+    assert_eq!(tall.aside(0.5), [(0.0, 0.0), (1.5, 0.0), (1.5, 3.0), (1.0, 3.0), (1.0, 4.0)]);
+    assert_eq!(tall.across((2.0, 0.25)), 2.0, "the label stands on the longer leg, which is upright");
+}
+
+#[test]
+fn the_routes_round_one_corner_go_farther_and_farther_out() {
+    let bend = course(&[(0.0, 0.0), (4.0, 0.0), (4.0, -1.0)]);
+    let mut lanes = Lanes::default();
+    let places = [(); 3].map(|()| lanes.next(&bend, (1.0, 0.25)));
+    assert_eq!(places[0], 0.0, "the first keeps its route");
+    assert!((places[1] - 0.45).abs() < 1e-9 && (places[2] - 0.9).abs() < 1e-9, "{places:?}");
+}
+
+#[test]
+fn a_point_and_a_route_that_turns_back_on_itself_have_nothing_beside_them() {
     assert_eq!(Course::of(&[(0.0, 0.0)]), None);
+    assert_eq!(Course::of(&[(0.0, 0.0), (2.0, 0.0), (1.0, 0.0)]), None);
 }
 
 #[test]

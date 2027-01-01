@@ -23,11 +23,21 @@ impl Meter {
         Meter { steps: Cell::new(0), max }
     }
 
+    /// Lets the comparison take `max` steps in all, where that is more than it could: it was given more to walk.
+    pub(crate) fn allow(&mut self, max: u64) {
+        self.max = self.max.max(max);
+    }
+
     /// Takes `n` steps. → whether the comparison is still within its budget: **a caller that is not may not do the work it was charging for**.
     pub(crate) fn charge(&self, n: usize) -> bool {
         let taken = self.steps.get().saturating_add(u64::try_from(n).unwrap_or(u64::MAX));
         self.steps.set(taken);
         taken <= self.max
+    }
+
+    /// The steps that are left, for a walk that counts its own down.
+    pub(crate) fn left(&self) -> u64 {
+        self.max.saturating_sub(self.steps.get())
     }
 
     /// Whether the steps taken are past the budget.

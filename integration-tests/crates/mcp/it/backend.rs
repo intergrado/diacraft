@@ -47,6 +47,8 @@ struct FakeApp {
     addr: String,
     seen: Arc<Mutex<Vec<String>>>,
     connections: Arc<AtomicUsize>,
+    /// How many connections the fake has closed.
+    closed: Arc<AtomicUsize>,
     app: Arc<Mutex<String>>,
     stop: Arc<AtomicBool>,
 }
@@ -67,11 +69,13 @@ impl FakeApp {
             addr: listener.local_addr().unwrap().to_string(),
             seen: Arc::default(),
             connections: Arc::default(),
+            closed: Arc::default(),
             app: Arc::new(Mutex::new(app.to_owned())),
             stop: Arc::default(),
         };
         let special: Arc<Special> = Arc::new(special);
-        let (seen, connections, name, stop) = (fake.seen.clone(), fake.connections.clone(), fake.app.clone(), fake.stop.clone());
+        let (seen, connections, closed, name, stop) =
+            (fake.seen.clone(), fake.connections.clone(), fake.closed.clone(), fake.app.clone(), fake.stop.clone());
         std::thread::spawn(move || {
             while !stop.load(Ordering::SeqCst) {
                 match listener.accept() {
@@ -80,8 +84,11 @@ impl FakeApp {
                         // below wait for the request, so the connection is put back to blocking.
                         stream.set_nonblocking(false).unwrap();
                         connections.fetch_add(1, Ordering::SeqCst);
-                        let (seen, name, special) = (seen.clone(), name.clone(), special.clone());
-                        std::thread::spawn(move || serve_connection(stream, &seen, &name, &*special));
+                        let (seen, closed, name, special) = (seen.clone(), closed.clone(), name.clone(), special.clone());
+                        std::thread::spawn(move || {
+                            serve_connection(stream, &seen, &name, &*special);
+                            closed.fetch_add(1, Ordering::SeqCst);
+                        });
                     }
                     Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => std::thread::sleep(Duration::from_millis(5)),
                     Err(_) => return,
@@ -98,6 +105,16 @@ impl FakeApp {
 
     fn connections(&self) -> usize {
         self.connections.load(Ordering::SeqCst)
+    }
+
+    /// Waits until the fake has closed `count` connections, and then a moment for the system to bring the end of the stream to the client.
+    fn wait_until_closed(&self, count: usize) {
+        let end = Instant::now() + Duration::from_secs(20);
+        while self.closed.load(Ordering::SeqCst) < count {
+            assert!(Instant::now() < end, "the fake app did not close {count} connection(s) in 20 s");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        std::thread::sleep(Duration::from_millis(50));
     }
 
     /// From now on the fake says it is `app`.
@@ -291,7 +308,7 @@ fn connect_accepts_diacraft_and_forwards_calls() {
     assert_eq!(ran, json!({"ran": "app.version"}));
     assert_eq!(app.seen(), ["ui.inspect", "engine.execute"]);
     // An error answer is the call's error, as the app said it.
-    assert_eq!(client.call("no.such.method", &json!({})), Err("unknown method `no.such.method`".to_owned()));
+    assert_eq!(client.call("no.such.method", &json!({})), Err("unknown method `no.such.method`".to_owned().into()));
     // And the connection is still good afterwards.
     assert!(client.call("engine.commands", &json!({})).is_ok());
     assert_eq!(app.connections(), 1, "one connection served all of it");
@@ -301,7 +318,7 @@ fn connect_accepts_diacraft_and_forwards_calls() {
 fn errors_from_the_app_are_escaped() {
     let app = FakeApp::with("diacraft", |m, _| (m == "engine.execute").then(|| Act::Error("bad\n\u{1b}[2J\u{202e} thing".into())));
     let mut client = connect(&app).unwrap();
-    let error = client.call("engine.execute", &json!({"command": "x"})).unwrap_err();
+    let error = client.call("engine.execute", &json!({"command": "x"})).unwrap_err().words;
     assert!(!error.chars().any(|c| c.is_control() || c == '\u{202e}'), "{error:?}");
 }
 
@@ -365,6 +382,133 @@ fn the_tools_reach_the_app_by_the_methods_of_the_control_protocol() {
     assert_eq!(app.seen(), ["ui.inspect", "engine.commands", "engine.execute", "engine.execute", "document.inspect", "ui.inspect", "ui.screenshot"]);
 }
 
+/// A fake app whose `page.picture` is `answer`, and the requests it was asked besides the question of who it is.
+fn picture_app(answer: impl Fn() -> Act + Send + Sync + 'static) -> (FakeApp, Arc<Mutex<Vec<Value>>>) {
+    let asked: Arc<Mutex<Vec<Value>>> = Arc::default();
+    let log = Arc::clone(&asked);
+    let app = FakeApp::with("diacraft", move |method, params| {
+        (method == "engine.execute").then(|| {
+            log.lock().unwrap().push(params.clone());
+            answer()
+        })
+    });
+    (app, asked)
+}
+
+/// The tool runs one command in the app, with the parameters as they are given, a `null` as left out, and the number of a drawing beside the command. It answers the two blocks,
+/// with the picture moved out of the text.
+#[test]
+fn page_picture_asks_the_app_once_and_passes_the_parameters_on() {
+    let answer = || Act::Result(json!({"page": {"id": 2, "name": "B"}, "width": 3, "height": 4, "bytes": 3, "skipped": [], "png": "UE5H"}));
+    let (app, asked) = picture_app(answer);
+    let mut backend = Backend::Remote(connect(&app).unwrap());
+    let replies = talk_on(
+        &mut backend,
+        &lines(&[
+            call(1, "page_picture", json!({"page": 2, "max_side": 64, "drawing": 3})),
+            call(2, "page_picture", json!({"page": null, "max_side": null, "drawing": null})),
+            call(3, "page_picture", json!({"page": "x"})),
+        ]),
+    );
+    assert_eq!(
+        *asked.lock().unwrap(),
+        [
+            json!({"command": "page.picture", "params": {"page": 2, "max_side": 64}, "drawing": 3}),
+            json!({"command": "page.picture", "params": {}}),
+            json!({"command": "page.picture", "params": {"page": "x"}}),
+        ]
+    );
+    assert_eq!(app.seen(), ["ui.inspect", "engine.execute", "engine.execute", "engine.execute"]);
+    let content = replies[0]["result"]["content"].as_array().unwrap();
+    assert_eq!(content.len(), 2, "{replies:?}");
+    assert_eq!(tool_json(&replies[0]), json!({"page": {"id": 2, "name": "B"}, "width": 3, "height": 4, "bytes": 3, "skipped": []}));
+    assert_eq!(content[1], json!({"type": "image", "data": "UE5H", "mimeType": "image/png"}));
+}
+
+/// An app that is older than the server does not know the command: its words are passed on, and nothing else is tried.
+#[test]
+fn page_picture_passes_the_apps_refusal_on() {
+    let (app, asked) = picture_app(|| Act::Error("unknown command `page.picture`".to_owned()));
+    let mut backend = Backend::Remote(connect(&app).unwrap());
+    let replies = talk_on(&mut backend, &lines(&[call(1, "page_picture", json!({}))]));
+    assert_eq!(replies[0]["result"]["isError"], true, "{replies:?}");
+    assert_eq!(replies[0]["result"]["content"].as_array().unwrap().len(), 1);
+    assert_eq!(tool_text(&replies[0]), "unknown command `page.picture`");
+    assert_eq!(asked.lock().unwrap().len(), 1);
+}
+
+/// An answer that holds no picture is an error in words, never a panic and never an empty image block.
+#[test]
+fn page_picture_refuses_an_answer_that_holds_no_picture() {
+    for result in [
+        json!({"width": 1, "height": 1}),
+        json!({"width": 1, "png": 7}),
+        json!({"png": null}),
+        json!({"png": ""}),
+        json!({"png": ["UE5H"]}),
+        json!(["UE5H"]),
+        json!("UE5H"),
+        json!(7),
+        json!(null),
+    ] {
+        let answer = result.clone();
+        let (app, _) = picture_app(move || Act::Result(answer.clone()));
+        let mut backend = Backend::Remote(connect(&app).unwrap());
+        let replies = talk_on(&mut backend, &lines(&[call(1, "page_picture", json!({}))]));
+        assert_eq!(replies[0]["result"]["isError"], true, "{result}: {replies:?}");
+        assert_eq!(replies[0]["result"]["content"].as_array().unwrap().len(), 1, "{result}: {replies:?}");
+        assert_eq!(tool_text(&replies[0]), "the app gave no picture", "{result}");
+    }
+}
+
+/// A reply past the client's limit (16 MiB) says what it says for any call.
+#[test]
+fn page_picture_says_of_an_endless_reply_what_any_call_says() {
+    let (app, _) = picture_app(|| Act::Raw(vec![b'y'; 64 * 1024]));
+    let config = ClientConfig { max_reply: 1024, ..quick() };
+    let mut backend = Backend::Remote(ControlClient::connect_with(&app.addr, config).unwrap());
+    let replies = talk_on(&mut backend, &lines(&[call(1, "page_picture", json!({}))]));
+    assert_eq!(replies[0]["result"]["isError"], true, "{replies:?}");
+    let words = tool_text(&replies[0]);
+    assert!(words.contains("longer than") && words.contains("may have completed"), "{words}");
+}
+
+/// The number of a drawing goes to the app beside the command and never among its parameters, as it is: whether it is one, the app says.
+#[test]
+fn the_tools_pass_the_number_of_a_drawing_on() {
+    let asked: Arc<Mutex<Vec<Value>>> = Arc::default();
+    let log = Arc::clone(&asked);
+    let app = FakeApp::with("diacraft", move |method, params| {
+        if method != "ui.inspect" {
+            log.lock().unwrap().push(json!([method, params]));
+        }
+        (method == "document.inspect").then(|| Act::Result(json!({"pages": []})))
+    });
+    let mut backend = Backend::Remote(connect(&app).unwrap());
+    let replies = talk_on(
+        &mut backend,
+        &lines(&[
+            call(1, "command_run", json!({"id": "page.add", "params": {"name": "X"}, "drawing": 2})),
+            call(2, "command_batch", json!({"steps": [{"id": "page.add"}], "drawing": 3})),
+            call(3, "doc_inspect", json!({"drawing": "two"})),
+            call(4, "command_run", json!({"id": "page.add", "drawing": null})),
+            call(5, "doc_inspect", json!({})),
+        ]),
+    );
+    assert!(replies.iter().all(|reply| reply["result"]["isError"] == false), "{replies:?}");
+    let batch = json!({"commands": [{"command": "page.add", "params": {}}]});
+    assert_eq!(
+        *asked.lock().unwrap(),
+        [
+            json!(["engine.execute", {"command": "page.add", "params": {"name": "X"}, "drawing": 2}]),
+            json!(["engine.execute", {"command": "command.batch", "params": batch, "drawing": 3}]),
+            json!(["document.inspect", {"drawing": "two"}]),
+            json!(["engine.execute", {"command": "page.add", "params": {}}]),
+            json!(["document.inspect", {}]),
+        ]
+    );
+}
+
 // ---------- when the other end is wrong ----------
 
 #[test]
@@ -386,14 +530,14 @@ fn a_reply_one_byte_over_the_limit_is_refused_with_either_line_ending_and_with_n
         let bytes = format!("{reply}{ending}").into_bytes();
         let app = FakeApp::with("diacraft", move |method, _| (method == "document.inspect").then(|| Act::RawThenClose(bytes.clone())));
         let mut client = ControlClient::connect_with(&app.addr, ClientConfig { max_reply: reply.len() - 1, ..quick() }).unwrap();
-        let error = client.call("document.inspect", &json!({})).unwrap_err();
+        let error = client.call("document.inspect", &json!({})).unwrap_err().words;
         assert!(error.contains("longer than"), "{ending:?}: {error}");
     }
     // Within the limit and cut off before its line ending, it is no reply: the connection closed in the middle of it.
     let bytes = reply.clone().into_bytes();
     let app = FakeApp::with("diacraft", move |method, _| (method == "document.inspect").then(|| Act::RawThenClose(bytes.clone())));
     let mut client = ControlClient::connect_with(&app.addr, ClientConfig { max_reply: reply.len(), ..quick() }).unwrap();
-    let error = client.call("document.inspect", &json!({})).unwrap_err();
+    let error = client.call("document.inspect", &json!({})).unwrap_err().words;
     assert!(error.contains("in the middle of a reply"), "{error}");
 }
 
@@ -480,7 +624,7 @@ fn a_peer_that_reads_slowly_cannot_hold_the_client_while_it_sends() {
     let mut client = ControlClient::connect_with_clock(&addr, config, clock).unwrap();
     let request = json!({"command": "page.rename", "params": {"id": 1, "name": "x".repeat(4 * 1024 * 1024 - 1024)}});
     let before = reads.load(Ordering::SeqCst);
-    let error = within(30, move || client.call("engine.execute", &request).unwrap_err());
+    let error = within(30, move || client.call("engine.execute", &request).unwrap_err().words);
     assert!(error.contains("in time") && error.contains("may have completed"), "{error}");
     // Linux takes the request in part, so the time to send it runs out and no wait for an answer begins. Other systems may take it whole.
     if cfg!(target_os = "linux") {
@@ -522,7 +666,7 @@ fn a_reconnect_is_logged_as_a_warning() {
         "a warning before there was anything to warn about: {:?}",
         crate::logged()
     );
-    std::thread::sleep(Duration::from_millis(150));
+    app.wait_until_closed(1);
     assert!(client.call("engine.execute", &json!({"command": "b"})).is_ok());
     let records: Vec<String> = crate::logged().into_iter().filter(|record| record.contains(&app.addr)).collect();
     assert_eq!(records.len(), 1, "{records:?}");
@@ -545,7 +689,7 @@ fn an_endless_reply_is_cut_off() {
     // After the handshake, in a call: the call fails, and says it may have run.
     let big = FakeApp::with("diacraft", |m, _| (m == "engine.execute").then(|| Act::Raw(vec![b'y'; 64 * 1024])));
     let mut client = ControlClient::connect_with(&big.addr, ClientConfig { max_reply: 1024, ..quick() }).unwrap();
-    let error = client.call("engine.execute", &json!({"command": "x"})).unwrap_err();
+    let error = client.call("engine.execute", &json!({"command": "x"})).unwrap_err().words;
     assert!(error.contains("longer than") && error.contains("may have completed"), "{error}");
 }
 
@@ -556,7 +700,7 @@ fn a_reply_that_never_comes_is_an_error_that_says_it_may_have_run() {
     let config = ClientConfig { probe: FAR, reply: HOUR, ..quick() };
     let (clock, _) = stepping(HOUR / 2);
     let mut client = ControlClient::connect_with_clock(&slow.addr, config, clock).unwrap();
-    let error = within(20, move || client.call("engine.execute", &json!({"command": "x"})).unwrap_err());
+    let error = within(20, move || client.call("engine.execute", &json!({"command": "x"})).unwrap_err().words);
     assert!(error.contains("no answer in time") && error.contains("may have completed"), "{error}");
 }
 
@@ -564,7 +708,7 @@ fn a_reply_that_never_comes_is_an_error_that_says_it_may_have_run() {
 fn a_reply_to_another_request_drops_the_connection() {
     let confused = FakeApp::with("diacraft", |m, _| (m == "engine.execute").then(|| Act::WrongId(json!({"ran": "wrong"}))));
     let mut client = connect(&confused).unwrap();
-    let error = client.call("engine.execute", &json!({"command": "x"})).unwrap_err();
+    let error = client.call("engine.execute", &json!({"command": "x"})).unwrap_err().words;
     assert!(error.contains("id") && error.contains("may have completed"), "{error}");
     // The stream is not trusted any more: the next call starts on a new connection, which is checked again.
     assert!(client.call("engine.commands", &json!({})).is_ok());
@@ -576,7 +720,7 @@ fn a_reply_to_another_request_drops_the_connection() {
 fn a_refusal_without_an_id_means_nothing_ran() {
     let full = FakeApp::with("diacraft", |m, _| (m == "engine.execute").then(|| Act::RefusalThenClose("too many control connections".into())));
     let mut client = connect(&full).unwrap();
-    let error = client.call("engine.execute", &json!({"command": "x"})).unwrap_err();
+    let error = client.call("engine.execute", &json!({"command": "x"})).unwrap_err().words;
     assert!(error.contains("refused") && error.contains("nothing was run") && error.contains("too many control connections"), "{error}");
 }
 
@@ -585,7 +729,7 @@ fn a_request_the_app_would_refuse_for_its_size_is_not_sent() {
     let app = FakeApp::start("diacraft");
     let mut client = connect(&app).unwrap();
     let huge = "x".repeat(5 * 1024 * 1024);
-    let error = client.call("engine.execute", &json!({"command": "page.rename", "params": {"name": huge}})).unwrap_err();
+    let error = client.call("engine.execute", &json!({"command": "page.rename", "params": {"name": huge}})).unwrap_err().words;
     assert!(error.contains("nothing was sent"), "{error}");
     assert_eq!(app.seen(), ["ui.inspect"]);
     // The connection is still good.
@@ -605,7 +749,7 @@ fn a_connection_the_app_closed_is_opened_again_and_checked_again() {
     });
     let mut client = connect(&app).unwrap();
     assert_eq!(client.call("engine.execute", &json!({"command": "a"})).unwrap(), json!({"ran": "first"}));
-    std::thread::sleep(Duration::from_millis(150));
+    app.wait_until_closed(1);
     assert_eq!(client.call("engine.execute", &json!({"command": "b"})).unwrap(), json!({"ran": "b"}));
     assert_eq!(app.connections(), 2);
     assert_eq!(app.seen(), ["ui.inspect", "engine.execute", "ui.inspect", "engine.execute"], "the new connection asked who it was talking to");
@@ -622,8 +766,8 @@ fn a_reconnect_to_another_app_sends_nothing() {
     assert!(client.call("engine.execute", &json!({"command": "a"})).is_ok());
     // The port is taken over by another app while the connection is closed.
     app.become_app("deckcraft");
-    std::thread::sleep(Duration::from_millis(150));
-    let error = client.call("engine.execute", &json!({"command": "b"})).unwrap_err();
+    app.wait_until_closed(1);
+    let error = client.call("engine.execute", &json!({"command": "b"})).unwrap_err().words;
     assert!(error.contains("deckcraft") && error.contains("nothing was sent"), "{error}");
     assert_eq!(app.seen(), ["ui.inspect", "engine.execute", "ui.inspect"], "the second command never left");
 }
@@ -637,9 +781,10 @@ fn an_app_that_is_gone_is_an_error_that_says_nothing_was_sent() {
     });
     let mut client = connect(&app).unwrap();
     assert!(client.call("engine.execute", &json!({"command": "a"})).is_ok());
+    app.wait_until_closed(1);
     // The app quits: the connection is closed and the port is not listened at any more.
     app.stop_listening();
-    let error = client.call("engine.execute", &json!({"command": "b"})).unwrap_err();
+    let error = client.call("engine.execute", &json!({"command": "b"})).unwrap_err().words;
     assert!(error.contains("not reachable") && error.contains("nothing was sent"), "{error}");
     assert_eq!(app.seen(), ["ui.inspect", "engine.execute"]);
 }

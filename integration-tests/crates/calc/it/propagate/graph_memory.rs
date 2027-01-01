@@ -4,8 +4,8 @@
 use std::sync::Arc;
 
 use diacraft_calc::{Budget, CommitReport, EvalOptions, MAX_KEPT_BYTES, ReaderIndex, changes_between, commit_changed_across, work};
-use diacraft_doc::{CellAddr, CellEdit, Connect, Connects, Document, Owner, ShapeRef, SheetRef, Value as DocValue, WriteOrigin};
-use diacraft_testkit::build::{DocBuilder, PageBuilder, ShapeBuilder};
+use diacraft_doc::{CellAddr, CellEdit, Connect, Connects, Document, Owner, RowKey, ShapeRef, SheetRef, Value as DocValue, WriteOrigin};
+use diacraft_testkit::build::{DocBuilder, MasterBuilder, PageBuilder, ShapeBuilder};
 
 /// A page of `boxes` boxes, each pair of neighbours joined by a connector whose ends are glued to a point of the box, as the engine writes a glued connector: the two cells of an end hold
 /// the same formula, which reads two cells of the box and the box's frame, and a `Connect` row glues the end.
@@ -113,4 +113,29 @@ fn a_page_near_the_cap_commits_within_the_budget() {
         "a page of 79,999 wired shapes: charged {charged} bytes; first edit {made:?} {:?}; edit with the graph kept {kept:?} {:?}",
         first.stats, second.stats
     );
+}
+
+/// A crafted page: 1,000 instances of a master with 300 formulas that read one cell of the page's sheet. What they read is held once and each instance is charged a place, so the 300,000 readers of the
+/// cell are charged when they are asked for, before the list of them is made: a budget that has no room for the list ends the commit, and the list is not made.
+#[test]
+fn a_cell_that_every_instance_reads_many_times_is_charged_before_its_readers_are_listed() {
+    let rows = (0..300).fold(ShapeBuilder::new(2), |shape, n| {
+        shape.row_formula("User", None, RowKey::name(&format!("Reads{n}")), "Value", "ThePage!PageScale*2", "2")
+    });
+    let figure = MasterBuilder::new().name("Figure").shape(ShapeBuilder::new(1).group().child(rows));
+    let page = (0..1_000).fold(PageBuilder::new().cell("PageScale", "1"), |page, k| {
+        page.shape(ShapeBuilder::new(2 * k + 1).group().master(10).child(ShapeBuilder::new(2 * k + 2).master_shape(2)))
+    });
+    let before = DocBuilder::new().master(10, figure).page(1, page).build();
+    let mut doc = before.clone();
+    doc.write_cell(&SheetRef::Page(1), &CellAddr::direct("PageScale"), CellEdit::Value(DocValue::from_text("3")), WriteOrigin::Drawing)
+        .expect("a write");
+    let changes = changes_between(&before, &doc, 1);
+    let budget = Budget { bytes: 64 << 20, ..Budget::default() };
+    let region = stats_alloc::Region::new(crate::GLOBAL);
+    let report = commit_changed_across(&mut ReaderIndex::new(), &mut doc, &budget, EvalOptions::default(), 1, &changes);
+    let allocated = region.change().bytes_allocated;
+    eprintln!("300,000 readers of one cell in a budget of 64 MiB: {allocated} bytes allocated in all, {report:?}");
+    assert!(report.memory_exhausted, "the readers do not fit the budget: {report:?}");
+    assert!(allocated <= 64 << 20, "a commit in a budget of 64 MiB allocated {allocated} bytes");
 }

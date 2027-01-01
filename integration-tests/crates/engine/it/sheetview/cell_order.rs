@@ -226,14 +226,18 @@ fn a_cell_written_to_a_page_shape_leaves_every_cell_where_it_stood() {
     let out = saved(&mut s, &dir, "out.vsdx");
 
     assert_eq!(cells(&shape_el(&out, PAGE_PART, 1)), names(&PAGE_ORDER), "the page shape: Angle still last, LineColor still fifth");
-    assert_eq!(cells(&shape_el(&out, MASTER_PART, 5)), names(&[&MASTER_ORDER[..], &REST_OF_THE_BLOCK].concat()), "the master shape");
+    // The white of the master's fill is its own, so the save writes beside it that no gradient lies over it: a new cell, after the ones held.
+    let master = [&MASTER_ORDER[..], &["FillGradientEnabled"], &REST_OF_THE_BLOCK].concat();
+    assert_eq!(cells(&shape_el(&out, MASTER_PART, 5)), names(&master), "the master shape");
 
     // The same edit saved into the file it came from, which is patched and not written anew.
     let patched_dir = Dir::new();
     let mut p = opened(&patched_dir.write("source.vsdx", &instance_drawing(&v38_page_cells())));
     run(&mut p, "sheet.set_cell", json!({"id": 1, "page": 1, "cell": "LineColor", "formula": "RGB(51,102,153)"}));
     let patched = saved(&mut p, &patched_dir, "patched.vsdx");
-    assert_eq!(cells(&shape_el(&patched, PAGE_PART, 1)), names(&PAGE_ORDER), "the patched page shape");
+    // The part of the master stays as it was, with no switch in it, so the shape on the page says the switch of its fill itself.
+    let page = [&PAGE_ORDER[..], &["FillGradientEnabled"]].concat();
+    assert_eq!(cells(&shape_el(&patched, PAGE_PART, 1)), names(&page), "the patched page shape");
 }
 
 // ------------------------------------------------------------------------------------------------------------------------ V39
@@ -258,8 +262,8 @@ fn a_new_shape_holds_the_ten_transform_cells_first() {
 
 #[test]
 fn a_new_cell_goes_among_the_ten_or_after_the_cells_the_sheet_holds() {
-    // `FillForegnd` and `Angle`, neither held before.
-    let want = names(&["PinX", "PinY", "Width", "Height", "Angle", "LineWeight", "FillForegnd"]);
+    // `FillForegnd` and `Angle`, neither held before. A colour of the shape's own is saved with `FillGradientEnabled` 0 beside it, another new cell.
+    let want = names(&["PinX", "PinY", "Width", "Height", "Angle", "LineWeight", "FillForegnd", "FillGradientEnabled"]);
     let writes = json!({"id": 1, "page": 1, "writes": [{"cell": "FillForegnd", "formula": "RGB(1,2,3)"}, {"cell": "Angle", "formula": "30 deg"}]});
 
     let dir = Dir::new();

@@ -62,9 +62,7 @@ pub(crate) fn glue(doc: &mut Document, page: u32, id: u32, which: Which, target:
         let reader = Reader::new(doc);
         let at = reader.find(page, id).ok_or_else(|| Problem::bad(format!("page {page} has no shape {id}")))?;
         let to = reader.find(page, target).ok_or_else(|| Problem::bad(format!("page {page} has no shape {target}")))?;
-        if let Some(layer) = crate::draw::layers::glue_barred(reader.worked(), page, &to) {
-            return Err(Problem::bad(crate::draw::layers::glue_words(target, &layer)));
-        }
+        crate::draw::connector_glue::unglued(&reader, page, target, &to)?;
         if at.path.len() > 1 || to.path.len() > 1 {
             return Err(Problem::bad("a line in a group takes no glue of another line's end yet; ungroup it first"));
         }

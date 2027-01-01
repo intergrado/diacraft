@@ -226,9 +226,7 @@ fn a_batch_needs_a_document() {
 fn a_batch_that_fills_the_document_fails_whole() {
     let mut s = session_with_history();
     // One page short of the limit, so that the batch's first page fits and its second does not.
-    while s.document().map(|d| d.pages.len()) < Some(diacraft_doc::MAX_PAGES - 1) {
-        run(&mut s, "page.add", json!({}));
-    }
+    crate::pages_up_to(&mut s, diacraft_doc::MAX_PAGES - 1);
     let e = failing(&mut s, &batch(vec![step("page.add", json!({"name": "Fits"})), step("page.add", json!({"name": "Too many"}))]));
     assert!(e.to_string().contains("batch step 1") && e.to_string().contains("at most 1000 pages"), "{e}");
     assert!(page_names(&s).iter().all(|n| n != "Fits"), "the page that fitted is gone too");

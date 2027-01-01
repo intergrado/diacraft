@@ -3,6 +3,7 @@
 //! (`Package::read_knowing`: the size and the checksum, the data read and kept nowhere), so three parts of 240 MiB and two of 256 MiB beside 20,000 shapes are saved.
 //!
 //! Each case runs in a child under `ulimit -v 3000000`, on a file made before the child starts: the drawing is opened, a shape moved, saved as a new file and saved again after a second move.
+//! The memory limit of a child process is a thing of Unix.
 use std::process::Command;
 
 use diacraft_engine::Session;

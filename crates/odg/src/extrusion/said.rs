@@ -10,8 +10,6 @@ pub(crate) struct Said<'a> {
     pub value: &'a dyn Fn(Name) -> Option<String>,
     /// The shape's fill colour, for sides that have none of their own.
     pub fill: Option<&'a str>,
-    /// The shape's larger side, in inches.
-    pub side: f64,
     /// The bevel heights that are in the depth, in inches.
     pub heights: f64,
 }

@@ -742,7 +742,7 @@ fn a_hidden_picture_goes_from_frame_to_frame_hidden() {
     let picture = png_picture(30, 10);
     let done = with_doc(&mut s, |d| {
         let at = at_of(d, f.group);
-        org_group::carry_picture(d, 1, &org_group::Carried { foreign: Arc::clone(&picture), hidden: true }, &at)
+        org_group::carry_picture(d, 1, &org_group::Carried { foreign: Arc::clone(&picture), hidden: true, rel_source: None }, &at)
     });
     assert_eq!(done, org_group::Carry::Placed);
     let d = doc(&s);
@@ -781,7 +781,7 @@ fn a_frame_of_no_size_holds_the_picture_and_draws_none_of_it() {
     });
     let done = with_doc(&mut s, |d| {
         let at = at_of(d, f.group);
-        org_group::carry_picture(d, 1, &org_group::Carried { foreign: png_picture(20, 20), hidden: false }, &at)
+        org_group::carry_picture(d, 1, &org_group::Carried { foreign: png_picture(20, 20), hidden: false, rel_source: None }, &at)
     });
     assert_eq!(done, org_group::Carry::Held);
     let d = doc(&s);
@@ -797,7 +797,7 @@ fn a_position_with_no_frame_keeps_no_picture() {
     let before = doc(&s).clone();
     let done = with_doc(&mut s, |d| {
         let at = at_of(d, c.group);
-        org_group::carry_picture(d, 1, &org_group::Carried { foreign: png_picture(20, 20), hidden: false }, &at)
+        org_group::carry_picture(d, 1, &org_group::Carried { foreign: png_picture(20, 20), hidden: false, rel_source: None }, &at)
     });
     assert_eq!(done, org_group::Carry::Dropped);
     assert!(*doc(&s) == before, "nothing written");
@@ -808,7 +808,7 @@ fn a_picture_carried_to_a_single_form_position_takes_the_square_at_its_left() {
     for (mut s, single) in single_forms() {
         let done = with_doc(&mut s, |d| {
             let at = at_of(d, single);
-            org_group::carry_picture(d, 1, &org_group::Carried { foreign: png_picture(40, 60), hidden: true }, &at)
+            org_group::carry_picture(d, 1, &org_group::Carried { foreign: png_picture(40, 60), hidden: true, rel_source: None }, &at)
         });
         assert_eq!(done, org_group::Carry::Placed);
         check_session(&s).unwrap();
@@ -2068,7 +2068,7 @@ fn a_hidden_picture_carried_to_belts_frame_is_placed_and_stays_hidden() {
     let mut b = belt_position();
     let done = with_doc(&mut b.s, |d| {
         let at = at_of(d, b.group);
-        org_group::carry_picture(d, 1, &org_group::Carried { foreign: png_picture(40, 30), hidden: true }, &at)
+        org_group::carry_picture(d, 1, &org_group::Carried { foreign: png_picture(40, 30), hidden: true, rel_source: None }, &at)
     });
     assert_eq!(done, org_group::Carry::Placed, "the member's shown size, not the hidden 0 x 0");
     let d = doc(&b.s);

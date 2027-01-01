@@ -1,8 +1,12 @@
 //! The drawing in the form a file holds it: its pages in the order a file reads them, and a root style sheet at the head of its list.
 //!
+//! A shape on a paragraph style sheet holds in its rows what the sheet gives ([`said_text_sheets`]): a file says that look on its paragraphs and nowhere else.
+//!
 //! **A file read again always has a root**, the style sheet of the `ID` 0 at the first place (`read::styling::sheets`), and the writer numbers the style sheets of the drawing against it. A
 //! drawing need not have one: a `.diacraft` file may hold no style sheet at all, or a list with no `ID` 0. The writer is given a copy with a root that states what the program assumes where
 //! nothing says (`diacraft_doc::root_text`), so the file reads as the drawing looks, here and in another program. The save after it makes the same copy, so the root is no edit.
+
+mod said_text_sheets;
 
 use std::sync::Arc;
 
@@ -14,10 +18,12 @@ use super::structure::file_order;
 /// The name of the root style sheet a drawing without one is written with: the one a new drawing's root has.
 const ROOT_NAME: &str = "No Style";
 
-/// The drawing as a file holds it, or `None` when it is in that form already: the pages in the order of [`file_order`], and the root style sheet first ([`rooted`]).
+/// The drawing as a file holds it, or `None` when it is in that form already: the pages in the order of [`file_order`], the root style sheet first ([`rooted`]), and the look of a paragraph style
+/// sheet said by the shapes on it ([`said_text_sheets::said`]).
 pub(in crate::write) fn file_form(doc: &Document) -> Option<Document> {
     let ordered = file_order(doc);
-    rooted(ordered.as_ref().unwrap_or(doc)).or(ordered)
+    let formed = rooted(ordered.as_ref().unwrap_or(doc)).or(ordered);
+    said_text_sheets::said(formed.as_ref().unwrap_or(doc)).or(formed)
 }
 
 /// The drawing with the style sheet of the `ID` 0 at the first place, moved there or made ([`assumed_root`]), or `None` when it is there. A look at the `ID` of each style sheet, and a copy of the

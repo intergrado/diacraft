@@ -19,6 +19,7 @@ mod fuzz;
 mod limits;
 mod memory;
 mod names;
+mod on_demand;
 mod package;
 mod par_read;
 mod rels;

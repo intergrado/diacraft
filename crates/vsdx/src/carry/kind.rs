@@ -4,8 +4,8 @@
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Kind {
     Document,
-    /// The parts and custom properties of the other formats: bytes and fields that sit beside nothing the file says, so the item has no stamp (an item with no
-    /// stamp is not judged).
+    /// The parts and custom properties of the other formats, and by what the lines of the drawing are measured: bytes and fields that sit beside nothing the file says, so the item has no
+    /// stamp (an item with no stamp is not judged).
     Parts,
     Page,
     Master,

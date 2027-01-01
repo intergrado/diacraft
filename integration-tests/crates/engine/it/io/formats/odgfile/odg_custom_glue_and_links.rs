@@ -379,7 +379,11 @@ fn a_link_that_moved_is_no_loss_and_one_that_the_file_lacks_is_named() {
     assert_eq!(links(&dir.read("a.odg"), false), vec![part("this"), part("page")]);
     run(&mut s, "shape.set_text", json!({ "id": id, "text": " ", "start": 12, "end": 13 }));
     quiet_save(&mut s, "joined");
-    assert_eq!(links(&dir.read("a.odg"), false), vec![part("this"), part("page")]);
+    assert_eq!(
+        links(&dir.read("a.odg"), false),
+        vec![part("this page")],
+        "the parts of one link are one again, with the space that was typed for the line break"
+    );
     let without_links = |doc: &mut Document| {
         let shape = doc.pages.get_mut(0).and_then(|page| Arc::make_mut(page).shapes.get_mut(0)).unwrap();
         let text = Arc::make_mut(shape).text.as_mut().unwrap();
@@ -391,7 +395,7 @@ fn a_link_that_moved_is_no_loss_and_one_that_the_file_lacks_is_named() {
         run(&mut s, "shape.move", json!({ "ids": [id], "dx": dx, "dy": 0.0 }));
         let saved = diacraft_engine::check::seams::with_tamper(without_links, || run(&mut s, "file.save", json!({})));
         assert_eq!(saved["checked"]["classes"][0]["class"], json!("hyperlinks"), "{what}: {saved}");
-        assert_eq!(saved["checked"]["classes"][0]["count"], json!(2), "{what}: {saved}");
+        assert_eq!(saved["checked"]["classes"][0]["count"], json!(1), "{what}: {saved}");
     }
 }
 

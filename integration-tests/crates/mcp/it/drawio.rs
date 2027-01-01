@@ -84,12 +84,13 @@ fn make_private_folder(dir: &Path) -> std::io::Result<()> {
     std::fs::create_dir(dir)
 }
 
-/// A page of two shapes and a right-angle connector between them, with a label cell tied to it.
+/// A page of two shapes and a right-angle connector between them, with a label cell tied to it. The connector's jetty is no number: the reader cannot draw its route, so the open
+/// routes it and counts it.
 fn flow() -> Vec<u8> {
     let cells = concat!(
         r#"<mxCell id="a" value="" style="" vertex="1" parent="1"><mxGeometry x="100" y="300" width="100" height="50" as="geometry"/></mxCell>"#,
         r#"<mxCell id="b" value="" style="shape=mxgraph.aws4.resourceIcon;" vertex="1" parent="1"><mxGeometry x="500" y="600" width="100" height="50" as="geometry"/></mxCell>"#,
-        r#"<mxCell id="e" value="own" style="edgeStyle=orthogonalEdgeStyle;" edge="1" parent="1" source="a" target="b"><mxGeometry relative="1" as="geometry"/></mxCell>"#,
+        r#"<mxCell id="e" value="own" style="edgeStyle=orthogonalEdgeStyle;jettySize=x;" edge="1" parent="1" source="a" target="b"><mxGeometry relative="1" as="geometry"/></mxCell>"#,
         r#"<mxCell id="l" value="tied" style="text;" vertex="1" connectable="0" parent="e"><mxGeometry x="0.2" y="4" relative="1" as="geometry"><mxPoint as="offset"/></mxGeometry></mxCell>"#
     );
     mxfile(&[plain_page("Flow", cells)]).into_bytes()
@@ -125,7 +126,7 @@ fn a_library_a_wrong_encoding_and_a_bomb_are_refused_in_words_and_the_open_drawi
     );
     let cases: [(&str, Vec<u8>, &str); 3] = [
         ("shapes.xml", b"<mxlibrary>[]</mxlibrary>".to_vec(), "drawio_library_not_drawing"),
-        ("latin.drawio", b"<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><mxfile/>".to_vec(), "drawio_encoding_unsupported"),
+        ("latin.drawio", b"<?xml version=\"1.0\" encoding=\"UTF-7\"?><mxfile/>".to_vec(), "drawio_encoding_unsupported"),
         ("bomb.drawio", ratio.into_bytes(), "drawio_ratio_exceeded"),
     ];
     for (name, bytes, class) in cases {
@@ -175,4 +176,23 @@ fn scenejson_open_is_the_engine_open() {
     assert_eq!(opened["file"]["new_from_import"], true);
     assert_eq!(std::fs::read(path).unwrap(), bytes);
     assert!(server.run("file.save", json!({})).unwrap_err().contains("file.save_as"));
+}
+
+#[test]
+fn scenejson_pictures_reopen_through_the_same_command() {
+    use diacraft_testkit::scenejson::{encoded, rect};
+
+    let folder = Folder::new();
+    let input = folder.write("scene.json", &encoded(&[rect("a", 0., 0., 96., 48.)]));
+    let mut server = Server::new();
+    for form in ["png", "svg"] {
+        server.run("file.open", json!({"path":input})).unwrap();
+        let path = folder.path().join(format!("drawing.excalidraw.{form}"));
+        server.run("file.export", json!({"path":path})).unwrap();
+        let opened = server.run("file.open", json!({"path":path})).unwrap();
+        assert_eq!(opened["file"]["variant"], "excalidraw");
+        assert_eq!(opened["file"]["form"], form);
+        assert_eq!(opened["file"]["new_from_import"], true);
+        assert!(server.run("file.save", json!({})).unwrap_err().contains("file.save_as"));
+    }
 }

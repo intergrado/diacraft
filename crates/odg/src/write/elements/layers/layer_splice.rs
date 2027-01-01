@@ -6,7 +6,6 @@ use diacraft_container::Work;
 use diacraft_container::xml_scan::{TagKind, scan_tags};
 
 use super::SetEdit;
-use crate::read::document::layers::PRODUCER_LAYERS;
 use crate::read::values::names::Ns;
 use crate::write::markup::scan::{LayerTag, ScanPage};
 use crate::write::splice::attrs::TagEdit;
@@ -73,10 +72,7 @@ impl crate::write::elements::frame::Editor<'_, '_> {
             let tag = TagEdit::untracked(bytes, shape.open, shape.scope, self.work)?;
             let Some(at) = tag.find(&mut self.scopes, Ns::Draw, "layer", self.work) else { continue };
             let held = tag.read_text(at);
-            if held == step.now || PRODUCER_LAYERS.contains(&held.as_str()) {
-                continue;
-            }
-            if step.read_first.as_deref() == Some(held.as_str()) || writes.gone.contains(&held) {
+            if step.writes_over(&held, &writes.gone) {
                 self.work.hold(tag.written_len(at, &step.now), NAMES_HELD)?;
                 self.set_layer(shape, &step.now)?;
             }

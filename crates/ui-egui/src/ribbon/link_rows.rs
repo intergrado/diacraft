@@ -1,4 +1,4 @@
-//! The links of the shape right-clicked, listed by name in its menu (item 6; vector V19).
+//! The links of the shape right-clicked, or of the page whose empty part was, listed by name in its menu (item 6; vector V19).
 //! A shape with links shows them in place of **Hyperlink...**, in the
 //! engine's order (`hyperlink.list`'s `menu`: not the invisible ones, lowest `SortKey` first, then row order), each by its `menu_label` (its
 //! Description, or where it goes when it has none), and **Edit Hyperlinks...** after them. Choosing one follows that link as a Ctrl+click follows the
@@ -24,8 +24,21 @@ pub(crate) struct LinkRow {
     label: String,
 }
 
-/// The links of shape `id` of `page` the menu lists, in its order, or `None` for a shape with no link (which keeps **Hyperlink...**).
-pub(crate) fn read(app: &mut DiacraftApp, page: u32, id: u32) -> Option<Vec<LinkRow>> {
+/// The links a menu lists, with the page and the shape they are of: no shape for the page's own.
+type MenuLinks = (u32, Option<u32>, Vec<LinkRow>);
+
+/// The links the right-click menu lists, with the page and the shape they are of: those of the shape `own` under the click when it is right-clicked alone, and with no shape under it
+/// those of the page itself, when nothing is selected. `None` when there is no link.
+pub(crate) fn of_menu(app: &mut DiacraftApp, own: Option<(u32, u32)>) -> Option<MenuLinks> {
+    let (page, id) = match own {
+        Some((page, id)) => app.selection().iter().all(|s| *s == id).then_some((page, Some(id)))?,
+        None => (app.page_with_links()?, None),
+    };
+    read(app, page, id).map(|links| (page, id, links))
+}
+
+/// The links of shape `id` of `page`, or of the page itself, that the menu lists, in its order, or `None` when there is no link (the menu keeps **Hyperlink...**).
+fn read(app: &mut DiacraftApp, page: u32, id: Option<u32>) -> Option<Vec<LinkRow>> {
     let answer = app.session.execute("hyperlink.list", &json!({"id": id, "page": page})).ok()?;
     let links = answer.get("links").and_then(Value::as_array).filter(|l| !l.is_empty())?;
     let mut listed: Vec<(u64, LinkRow)> = links
@@ -43,13 +56,13 @@ pub(crate) fn read(app: &mut DiacraftApp, page: u32, id: u32) -> Option<Vec<Link
 }
 
 /// How wide the menu is made by the links: the widest label with room before it, as a shape's own actions are.
-pub(crate) fn width(ui: &Ui, rows: &[LinkRow]) -> f32 {
+pub(crate) fn width(ui: &Ui, links: Option<&MenuLinks>) -> f32 {
     let font = theme::font(size::LABEL);
-    rows.iter().map(|row| 30.0 + text_width(ui, &row.label, &font) + 34.0).fold(0.0_f32, f32::max)
+    links.into_iter().flat_map(|(_, _, rows)| rows).map(|row| 30.0 + text_width(ui, &row.label, &font) + 34.0).fold(0.0_f32, f32::max)
 }
 
-/// Draws the links of shape `id`.
-pub(crate) fn rows(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, page: u32, id: u32, links: &[LinkRow]) {
+/// Draws the links of shape `id`, or of the page itself.
+pub(crate) fn rows(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, page: u32, id: Option<u32>, links: &[LinkRow]) {
     for link in links {
         let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::click());
         widgets::name_button(&resp, true, &link.label);

@@ -14,12 +14,16 @@ mod ancestry;
 pub(super) mod align_box;
 pub(super) mod arrange;
 pub(super) mod array;
+pub(crate) mod cell_units;
 pub(super) mod distribute;
 pub(super) mod line_ends;
+pub(crate) mod new_units;
+pub(super) mod pin;
 pub(super) mod placement;
 pub(super) mod scale;
 pub(super) mod scan;
 pub(super) mod select;
+pub(super) mod two_ends;
 
 use std::collections::HashSet;
 
@@ -27,6 +31,7 @@ use diacraft_doc::{Document, MAX_SHAPE_DEPTH, MAX_SHAPES_PER_PAGE, ShapeList, Sh
 
 use crate::draw::place::ancestry::Ancestry;
 
+use super::guard_hold::{Guarded, KeptMove};
 use super::move_lock::{self, Held, MoveLock};
 use super::read::{Pose, Reader};
 use super::route::P;
@@ -69,18 +74,23 @@ struct Want<'a> {
     y: Option<f64>,
     /// The ends glued, by line and end (`glue_of`).
     glued_ends: &'a HashSet<(u32, u8)>,
+    /// The phases named without their flowchart, which keep their place.
+    phases: HashSet<u32>,
+    page: u32,
 }
 
 /// What a call of [`place_shapes`] did.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Placed {
     /// The shapes that moved.
-    pub moved: usize,
+    pub moved: Vec<u32>,
     /// The shapes left with no place to move from or to: a pin that, carried through its groups, is not a finite number, or a write that
     /// would put a cell past the page's reach ([`MAX_COORD`]).
     pub unplaced: usize,
     /// The shapes whose `LockMoveX` or `LockMoveY` held them on an axis the place asked for.
     pub locked: Vec<Held>,
+    /// The cells a `GUARD` kept from the place asked for, of the shapes named and of those that follow.
+    pub guarded: Guarded,
 }
 
 impl Iso {
@@ -185,9 +195,14 @@ fn groups_holding(doc: &Document, page: u32, groups: &HashSet<u32>, connected: &
     holding
 }
 
+/// Whether the shape `id` at `at` is a phase that keeps its place.
+fn is_kept_phase(want: &Want<'_>, id: u32, at: &ShapeRef) -> bool {
+    at.path.len() == 1 && want.phases.contains(&id)
+}
+
 /// What it takes to put the pin of the shape `id` at `at` at the place asked for. `frame` is its parent's in the page's, and `carried` how far the groups
 /// above it that are placed too have already taken it along the page.
-fn plan_shape(reader: &Reader<'_>, id: u32, at: &ShapeRef, (frame, carried): (Iso, P), want: &Want<'_>) -> Plan {
+fn plan_shape(reader: &Reader<'_>, id: u32, at: &ShapeRef, (frame, carried): (Iso, P), want: &Want<'_>, guarded: &mut Guarded) -> Plan {
     let sheet = SheetRef::Shape(at.clone());
     let pin = reader.pose(&sheet).pin;
     let on_page = frame.point(pin);
@@ -205,8 +220,13 @@ fn plan_shape(reader: &Reader<'_>, id: u32, at: &ShapeRef, (frame, carried): (Is
     // A move by less than `SAME` on an axis is no move there (the arithmetic of a turned group), and is not held by a lock either.
     let (dx, dy) = (if dx.abs() > SAME { dx } else { 0.0 }, if dy.abs() > SAME { dy } else { 0.0 });
     // The axes the shape's move locks hold are not moved: the pin goes on the page only as far as the rest of the move takes it.
-    let ((dx, dy), held) = MoveLock::of(reader, &sheet).hold((dx, dy));
-    let by_page = if held.any() { frame.vector_out((dx, dy)) } else { by_page };
+    let lock = if is_kept_phase(want, id, at) { MoveLock::BOTH } else { MoveLock::of(reader, &sheet) };
+    let ((dx, dy), held) = lock.hold((dx, dy));
+    // The axes its guards keep are held too, with no words, and a kept cell of a line is not written.
+    let kept = KeptMove::of(reader.doc(), want.page, reader, id, &sheet);
+    kept.note(id, (dx, dy), guarded);
+    let ((dx, dy), kept_held) = kept.with(MoveLock::NONE).hold((dx, dy));
+    let by_page = if held.any() || kept_held.any() { frame.vector_out((dx, dy)) } else { by_page };
     let (move_x, move_y) = (dx != 0.0, dy != 0.0);
     let one_d = reader.is_one_d(&sheet);
     let mut writes: Vec<(&'static str, f64)> = Vec::new();
@@ -216,10 +236,10 @@ fn plan_shape(reader: &Reader<'_>, id: u32, at: &ShapeRef, (frame, carried): (Is
             if want.glued_ends.contains(&(id, which)) {
                 continue;
             }
-            if move_x {
+            if move_x && !kept.keeps_cell(x_cell) {
                 writes.push((x_cell, reader.number(&sheet, x_cell) + dx));
             }
-            if move_y {
+            if move_y && !kept.keeps_cell(y_cell) {
                 writes.push((y_cell, reader.number(&sheet, y_cell) + dy));
             }
         }
@@ -242,9 +262,9 @@ fn plan_shape(reader: &Reader<'_>, id: u32, at: &ShapeRef, (frame, carried): (Is
     Plan::Goes { writes, one_d, shift: if one_d { NO_SHIFT } else { by_page }, held }
 }
 
-/// Puts the pin of each shape named at `x` and/or `y` on the page, in the page's drawing units. → how many shapes moved: a shape that
-/// is there already, or has nothing of its own to move, is not counted and not written, and when none moves the document is not touched; and how many
-/// were left because their pin is not a number.
+/// Puts the pin of each shape named at `x` and/or `y` on the page, in the page's drawing units. → the shapes that moved and how many
+/// were left because their pin is not a number: a shape that is there already, or has nothing of its own to move, is not counted and not written, and
+/// when none moves the document is not touched.
 ///
 /// A line with one end glued moves its free end by the distance its pin was to go, so its pin goes half as far: a line from 0 to 2 with its begin
 /// glued, placed at x = 10, runs from 0 to 11 and its pin is at 5.5.
@@ -262,7 +282,7 @@ pub fn place_shapes(doc: &mut Document, page: u32, ids: &[u32], x: Option<f64>, 
     let (glued_ends, connected) = glue_of(doc, page);
     let groups: HashSet<u32> = found.iter().filter(|(_, at)| doc.shape(at).is_some_and(|s| !s.children.is_empty())).map(|(id, _)| *id).collect();
     let holding = groups_holding(doc, page, &groups, &connected);
-    let want = Want { x, y, glued_ends: &glued_ends };
+    let want = Want { x, y, glued_ends: &glued_ends, phases: move_lock::phases_held(doc, page, ids), page };
     let mut plan: Vec<(SheetRef, &'static str, f64)> = Vec::new();
     let mut touched: Vec<u32> = Vec::new();
     // How far each shape that went goes on the page: the callouts tied to it follow. The shapes named that have no place there
@@ -277,13 +297,13 @@ pub fn place_shapes(doc: &mut Document, page: u32, ids: &[u32], x: Option<f64>, 
         let mut last_touched: Option<&ShapeRef> = None;
         for (id, at) in &found {
             let frame = above.parent_frame(&reader, at);
-            let (writes, one_d, shift) = match plan_shape(&reader, *id, at, frame, &want) {
+            let (writes, one_d, shift) = match plan_shape(&reader, *id, at, frame, &want, &mut placed.guarded) {
                 Plan::Stays => {
                     left.insert(*id);
                     continue;
                 }
                 Plan::Held(axes) => {
-                    placed.locked.push(move_lock::held_one(doc, at, *id, axes, true));
+                    placed.locked.push(Held { phase: is_kept_phase(&want, *id, at), ..move_lock::held_one(doc, at, *id, axes, true) });
                     left.insert(*id);
                     continue;
                 }
@@ -301,7 +321,7 @@ pub fn place_shapes(doc: &mut Document, page: u32, ids: &[u32], x: Option<f64>, 
             };
             let sheet = SheetRef::Shape(at.clone());
             plan.extend(writes.into_iter().map(|(name, value)| (sheet.clone(), name, value)));
-            placed.moved = placed.moved.saturating_add(1);
+            placed.moved.push(*id);
             if !one_d {
                 shifts.push((*id, at.clone(), shift));
             } else {
@@ -330,6 +350,7 @@ pub fn place_shapes(doc: &mut Document, page: u32, ids: &[u32], x: Option<f64>, 
     settle(doc, &before, page, &touched, &[])?;
     // The callouts tied to the shapes placed go the same way, in the same edit, and so do a container's members, as far as their own locks let them.
     let follow = super::callouts::followers_held(doc, page, &shifts, &left)?;
+    placed.guarded.merge(follow.guarded);
     if !follow.shapes.is_empty() {
         super::shapes::move_planned(doc, page, &follow.shapes, 0, &follow.locks)?;
     }

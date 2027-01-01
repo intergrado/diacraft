@@ -3,10 +3,13 @@
 //! shape of a page (`cmd/shape/locked.rs`: a `sheet.*` call names a shape by its `id`). The sheet is named as every `sheet.*` command names it
 //! and a row of a numbered section as a reference spells it (a Geometry row's `IX`, any other's one more).
 
+use diacraft_doc::Document;
 use serde_json::{Value, json};
 
+use super::stencils::masters::changing;
 use super::{CommandSpec, has_document, optional_text, required_text};
 use crate::Session;
+use crate::draw::Problem;
 use crate::draw::sheet_rows::{self as rows, AddRow, At, RowDone, RowRef, SectionDone};
 use crate::error::{Result, bad};
 use crate::sheetview::{Target, row_key_json};
@@ -26,10 +29,10 @@ pub(super) fn specs() -> Vec<CommandSpec> {
              uses, row the row's number (a Geometry row's IX, any other indexed row's IX plus one) or its name, and label how a reference spells it (Prop.Row_2, 3). Its cells are the cells the added \
              row holds as sheet.read gives them. Every cell the catalogue lists for the section is at its default, a Geometry row's X and Y are those of the row before it, and its other cells that \
              its type uses are at 0. Its renumbered {rows, sections, formulas, connects, work} is what an insert in the middle numbered again. An indexed row keeps its number as its key. A number \
-             nobody holds is taken and nothing moves, and a number a row holds is taken by that row and the run of rows after it, which move one up. Every formula of the page that names one of them \
+             nobody holds is taken and nothing moves, and a number a row holds is taken by that row and the run of rows after it, which move one up. The connection points of a shape of a page are numbered with no gap: the new point takes the place asked for, and at the end the first number free. Every formula of the page that names one of them \
              is written again with its changed number, as are the Connect rows of a connection point that moved. The evaluator's own reading of a reference finds them, the bytes of the number are all \
              that change, and a text that holds the name of the section in a string is not a reference. A master's own rows and a style's own rows are numbered by the instances and the shapes that \
-             read them, so an insert in the middle of those is refused and the row goes at the end. An instance (or a shape that reads a style) that inherits the section takes its own copy of the \
+             read them, so an insert in the middle of those is refused and the row goes at the end. The connection points of a master's shape are the one exception: they go where asked, and the instances follow. An instance (or a shape that reads a style) that inherits the section takes its own copy of the \
              rows first, and the insert then goes in, in the same undo step. A later edit of the master's rows does not reach it. A Geometry section that holds an Ellipse or an Infinite Line row \
              holds that row alone, and such a row is added only to an empty section. An unnamed row of a named section is Row_1, Row_2 and on, the first not taken in any letter case. A refusal is in \
              words and changes nothing; page: whole number, the page, whose sheet is read when it is alone; master: whole number, the master, whose page sheet is changed when it is alone. With id it \
@@ -53,7 +56,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
              and every formula of the page that names one of them is written again with its changed number. A formula that named the row itself reads #REF! \
              (REF()), as the Connect rows of a connection point are (the one glued to a point that went is dropped). A row a master or a style gives is \
              dropped by a deleted row (Del) of the sheet's, with its key and no cell, and the numbers of the other rows stay. A master's own rows keep their \
-             numbers too. The first row of a Geometry section cannot go while the rows after it do not begin a path. Answers {sheet, section, label, row, how, \
+             numbers too. The connection points of a shape, of a page or of a master, are the one exception: they stay numbered with no gap, so the points after the deleted one move up, as rows of the shape's own where a master or a style gave them, and the deleted rows are the last. The shapes that take their points from a master follow it, with their formulas and lines. A line glued to a point that goes stays on the whole shape, and the deletion of a master's point that a formula of such a shape names is refused. A named row of Connection Points, Controls or Actions of a master or a style is read by its place, so only the last one is deleted there. The first row of a Geometry section cannot go while the rows after it do not begin a path. Answers {sheet, section, label, row, how, \
              renumbered}: how is removed or marked, and renumbered as sheet.add_row gives it. A refusal is in words and changes nothing; page: whole number, \
              the page, whose sheet is changed when it is alone; master: whole number, the master, whose page sheet is changed when it is alone. With id it is \
              the master's shape; style: whole number, the style, whose sheet is changed; document: true. The document's sheet is changed; section: text, the \
@@ -173,6 +176,17 @@ fn section_json(done: &SectionDone) -> Value {
     out
 }
 
+/// Makes `change` in the sheet `target` names. A master whose sheet it is, or the sheet of a shape of it, gets a new `UniqueID` with it.
+fn made<T>(
+    doc: &mut Document,
+    target: &Target,
+    cmd: &str,
+    change: impl FnOnce(&mut Document) -> std::result::Result<T, Problem>,
+) -> Result<(T, bool)> {
+    let masters: Vec<u32> = target.master().into_iter().collect();
+    changing(doc, &masters, cmd, |doc| change(doc).map(|done| (done, true)).map_err(|problem| problem.into_engine(cmd)))
+}
+
 /// `sheet.add_row`.
 fn add_row(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "sheet.add_row";
@@ -191,10 +205,7 @@ fn add_row(s: &mut Session, p: &Value) -> Result<Value> {
         name: optional_text(p, "name", ID)?.map(str::to_owned),
         row_type: optional_text(p, "type", ID)?.map(str::to_owned),
     };
-    let done = s.edit_if("Insert row", |doc| {
-        let done = rows::add_row(doc, &target, &request).map_err(|problem| problem.into_engine(ID))?;
-        Ok((done, true))
-    })?;
+    let done = s.edit_if("Insert row", |doc| made(doc, &target, ID, |doc| rows::add_row(doc, &target, &request)))?;
     Ok(row_json(&done))
 }
 
@@ -204,10 +215,7 @@ fn delete_row(s: &mut Session, p: &Value) -> Result<Value> {
     let target = Target::from_params(p).map_err(|words| bad(ID, words))?;
     let section = required_text(p, "section", ID)?;
     let row = row_ref(p, "row", ID)?.ok_or_else(|| bad(ID, "missing `row`"))?;
-    let done = s.edit_if("Delete row", |doc| {
-        let done = rows::delete_row(doc, &target, section, &row).map_err(|problem| problem.into_engine(ID))?;
-        Ok((done, true))
-    })?;
+    let done = s.edit_if("Delete row", |doc| made(doc, &target, ID, |doc| rows::delete_row(doc, &target, section, &row)))?;
     Ok(row_json(&done))
 }
 
@@ -217,10 +225,7 @@ fn add_section(s: &mut Session, p: &Value) -> Result<Value> {
     let target = Target::from_params(p).map_err(|words| bad(ID, words))?;
     let section = required_text(p, "section", ID)?;
     let variant = optional_text(p, "variant", ID)?;
-    let done = s.edit_if("Insert section", |doc| {
-        let done = rows::add_section(doc, &target, section, variant).map_err(|problem| problem.into_engine(ID))?;
-        Ok((done, true))
-    })?;
+    let done = s.edit_if("Insert section", |doc| made(doc, &target, ID, |doc| rows::add_section(doc, &target, section, variant)))?;
     Ok(section_json(&done))
 }
 
@@ -229,10 +234,7 @@ fn delete_section(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "sheet.delete_section";
     let target = Target::from_params(p).map_err(|words| bad(ID, words))?;
     let section = required_text(p, "section", ID)?;
-    let done = s.edit_if("Delete section", |doc| {
-        let done = rows::delete_section(doc, &target, section).map_err(|problem| problem.into_engine(ID))?;
-        Ok((done, true))
-    })?;
+    let done = s.edit_if("Delete section", |doc| made(doc, &target, ID, |doc| rows::delete_section(doc, &target, section)))?;
     Ok(section_json(&done))
 }
 

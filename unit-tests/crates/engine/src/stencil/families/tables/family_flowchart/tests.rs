@@ -32,6 +32,9 @@ const GAPS: [(&str, &str); 9] = [
 /// The stencils that list nothing but the specification's masters.
 const NEW: [&str; 5] = ["flowchart-misc", "idef0", "sdl", "pin-marking", "process-steps"];
 
+/// The flows of BPMN. Their point is read on the line that is drawn, half way along it, and not where the row of their master has it, which is what the specification's vector says.
+const ON_THE_LINE: [&str; 3] = ["bpmn.sequence-flow", "bpmn.message-flow", "bpmn.association"];
+
 /// What the vectors of one master expect.
 pub(super) struct Vector {
     pub id: &'static str,
@@ -88,22 +91,54 @@ fn held(s: &mut Session, id: u32, cell: &CellAddr) -> Option<f64> {
     found.value.cell.and_then(|c| c.value.as_ref()).and_then(diacraft_doc::Value::number)
 }
 
-/// Connection points as shares of the width and height from the lower left corner of the box, to a thousandth. A shape of no height has no share of it: a point on its line is given as no
-/// number, and one off the line as 999.
+/// The space between shapes, up and down, that page 1 holds, in inches.
+fn space_between_shapes(s: &Session) -> f64 {
+    let res = Resolver::new(s.document().unwrap());
+    let found = res.resolve(&SheetRef::Page(1), &CellAddr::direct("AvenueSizeY")).unwrap();
+    found.value.cell.and_then(|c| c.value.as_ref()).and_then(diacraft_doc::Value::number).unwrap()
+}
+
+/// Connection points as shares of the width and height from the lower left corner of the box, to a thousandth, a turn and a mirroring of the shape taken back, so that they are read as the
+/// specification gives them. A shape of no height has no share of it: a point on its line is given as no number, and one off the line as 999.
 fn shares(s: &mut Session, id: u32) -> Vec<(f64, f64)> {
     let (w, h) = (number(s, id, "Width"), number(s, id, "Height"));
-    let (x0, y0) = (number(s, id, "PinX") - number(s, id, "LocPinX"), number(s, id, "PinY") - number(s, id, "LocPinY"));
+    let (pin_x, pin_y) = (number(s, id, "PinX"), number(s, id, "PinY"));
+    let (loc_x, loc_y) = (number(s, id, "LocPinX"), number(s, id, "LocPinY"));
+    let [turn, flip_x, flip_y] = ["Angle", "FlipX", "FlipY"].map(|name| held(s, id, &CellAddr::direct(name)).unwrap_or(0.0));
+    let (sin, cos) = turn.sin_cos();
+    let way = |flip: f64| if flip == 0.0 { 1.0 } else { -1.0 };
     let round = |v: f64| (v * 1000.0).round() / 1000.0;
     let up = |y: f64| {
         if h.abs() > 1e-9 {
-            round((y - y0) / h)
-        } else if (y - y0).abs() < 1e-6 {
+            round(y / h)
+        } else if y.abs() < 1e-6 {
             f64::NAN
         } else {
             999.0
         }
     };
-    crate::draw::connection_points(s.document().unwrap(), 1, id).iter().map(|p| (round((p.x - x0) / w), up(p.y))).collect()
+    let points = crate::draw::connection_points(s.document().unwrap(), 1, id);
+    points
+        .iter()
+        .map(|p| {
+            let (dx, dy) = (p.x - pin_x, p.y - pin_y);
+            let (x, y) = (loc_x + way(flip_x) * (dx * cos + dy * sin), loc_y + way(flip_y) * (dy * cos - dx * sin));
+            (round(x / w), up(y))
+        })
+        .collect()
+}
+
+/// The place that the row of a shape's first connection point says, as shares of the width and height, to a thousandth: each cell worked out on the shape.
+fn row_share(s: &mut Session, id: u32) -> Vec<(f64, f64)> {
+    let (w, h) = (number(s, id, "Width"), number(s, id, "Height"));
+    let doc = s.document().unwrap();
+    let sheet = SheetRef::Shape(doc.find_shape(Owner::Page(1), id).unwrap());
+    let share = |name: &str, of: f64| {
+        let addr = CellAddr::in_row("Connection", None, RowKey::Ix(0), name);
+        let place = crate::draw::evaluate_cell(doc, &sheet, addr).unwrap_or(f64::NAN);
+        (place / of * 1000.0).round() / 1000.0
+    };
+    vec![(share("X", w), share("Y", h))]
 }
 
 /// The name of the menu row whose item shows `label`.
@@ -166,7 +201,18 @@ fn differences(v: &Vector) -> Vec<String> {
         }
     }
     if let Some((count, at)) = v.points {
-        let got = shares(&mut s, id);
+        let mut got = shares(&mut s, id);
+        if ON_THE_LINE.contains(&v.id) {
+            // The vector is of the row, which the drop leaves as the master has it; what is read is on the line.
+            // The line is level and longer than the longest that goes straight, so it steps down by half the space between shapes that the page holds. The point stands on the line, half
+            // way along it: that step below the middle of the box.
+            let want = (0.5, 0.5 - space_between_shapes(&s) / 2.0 / number(&mut s, id, "Height"));
+            let is_on_the_line = |got: &(f64, f64)| (got.0 - want.0).abs() <= 0.0015 && (got.1 - want.1).abs() <= 0.0015;
+            if got.len() != 1 || !got.iter().all(is_on_the_line) {
+                say("connection point on the line", json!(got), json!([want]));
+            }
+            got = row_share(&mut s, id);
+        }
         // On a line of no height the specification's share is of its axis: the bottom edge or the middle, which are one.
         let near = |a: &(f64, f64), b: &(f64, f64)| {
             (a.0 - b.0).abs() <= 0.0015 && if b.1.is_nan() { a.1 == 0.0 || a.1 == 0.5 } else { (a.1 - b.1).abs() <= 0.0015 }

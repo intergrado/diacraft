@@ -1,8 +1,9 @@
 //! Paste as Hyperlink: Home › Clipboard › Paste › Paste as Hyperlink.
 //!
-//! DiaCraft shapes on the system clipboard that name the file they were copied from give a text shape that shows the file's
-//! name and links to its path; with none, plain text that is one web, FTP, mail or file address gives a text shape that links to it. Either is
-//! `edit.paste_hyperlink`, one undo step, and anything else is refused in words with nothing pasted. The item is quiet with no drawing, with a
+//! DiaCraft shapes on the system clipboard that name the file they were copied from give a link to that file; with none, a list of
+//! files copied in the file manager gives a link to the first of them, and with none plain text that is one web, FTP, mail or file address gives a
+//! link to it. The link goes on each shape selected, or on the page on view when none is, and no shape is made. It is `edit.paste_hyperlink`, one undo
+//! step, and anything else is refused in words with nothing pasted. No file is opened or looked at. The item is quiet with no drawing, with a
 //! text box open, for a program's call and with no host that lists the clipboard's formats, and an open Paste menu waits for that list.
 //! The list and the read are the host's, on its own thread, polled each frame (`advance_paste_hyperlink`), so the window never blocks.
 //! `docs/commands/clipboard.md`, "Paste as Hyperlink", gives the rules.
@@ -11,38 +12,42 @@ use diacraft_engine::EngineError;
 use diacraft_engine::draw::links::address_in;
 use diacraft_engine::external::Content;
 use diacraft_engine::native_fragment;
-use serde_json::json;
+use diacraft_i18n::{filled, n_, reason, tl};
+use serde_json::{Value, json};
 
-use crate::answer::ids_of;
 use crate::app::DiacraftApp;
-use crate::host::system_clipboard::{Ask, Listed, OneRead, PasteFormat, PendingAnswer, ShapesOffer};
+use crate::commands::refusal::refusal_words;
+use crate::host::system_clipboard::{Listed, OneRead, PasteFormat, PendingAnswer, ShapesOffer};
 
 const COMMAND: &str = "window.pasteAsHyperlink";
 
-/// What is said when the clipboard holds neither DiaCraft shapes nor an address.
-pub const NOTHING: &str = "Nothing was pasted: the clipboard holds no address and no DiaCraft shapes to link to";
+/// What is said when the clipboard holds no DiaCraft shapes, no file and no address.
+pub const NOTHING: &str = n_!("Nothing was pasted: the clipboard holds no file, no address and no DiaCraft shapes to link to");
 
 /// What is said when the clipboard's text is not one address.
-pub(crate) const NOT_AN_ADDRESS: &str = "Nothing was pasted: the clipboard's text is not one web, FTP, mail or file address";
+pub(crate) const NOT_AN_ADDRESS: &str = n_!("Nothing was pasted: the clipboard's text is not one web, FTP, mail or file address");
 
 /// What is said when the shapes on the clipboard name no file (DiaCraft's own words).
-pub(crate) const NO_FILE: &str =
-    "Nothing was pasted: the shapes on the clipboard name no drawing file to link to (they were copied from a drawing never saved, or in a browser)";
+pub(crate) const NO_FILE: &str = n_!(
+    "Nothing was pasted: the shapes on the clipboard name no drawing file to link to (they were copied from a drawing never saved, or in a browser)"
+);
 
 /// What is said when the clipboard changed while it was read.
-pub const CHANGED: &str = "Nothing was pasted: the system clipboard changed while it was read";
+pub const CHANGED: &str = n_!("Nothing was pasted: the system clipboard changed while it was read");
 
 /// A Paste as Hyperlink on its way: the list of the clipboard's formats, then the read of the one that gives the link.
 pub(crate) struct LinkReading {
     phase: Phase,
-    ask: Ask,
+    /// The page on view when it was asked, and the shapes that were selected on it.
+    on: On,
     /// The window's generation of the drawing when it was asked: another drawing drops it.
     generation: u64,
 }
 
 enum Phase {
     Listing(Box<dyn PendingAnswer<Result<Listed, String>>>),
-    Reading(Box<dyn PendingAnswer<OneRead>>),
+    /// The read of one format, by the format it reads.
+    Reading(PasteFormat, Box<dyn PendingAnswer<OneRead>>),
 }
 
 /// The list of the clipboard's formats the open menu asked for, which says whether its Paste is quiet.
@@ -55,19 +60,24 @@ pub(crate) struct LinkProbe {
     kept: u64,
 }
 
+/// A page, and the shapes of it that get the link: none for the page itself.
+type On = (u32, Vec<u32>);
+
 impl DiacraftApp {
     /// Whether Paste as Hyperlink can run now, and if not why: a drawing, no text box, a person's call, a system clipboard whose formats can be listed, and,
-    /// while the Paste menu lists them, a clipboard that holds DiaCraft shapes or text.
+    /// while the Paste menu lists them, a clipboard that holds DiaCraft shapes, a list of files or text.
     pub(crate) fn paste_hyperlink_enabled(&self) -> Result<(), String> {
         if self.session().document().is_none() {
             return Err("no document open".to_owned());
         }
         if self.ui.edit.editing_text() {
+            // i18n: A key is a key of the keyboard.
             return Err("a text box is open: its text is pasted by its own key".to_owned());
         }
         if self.automated() {
             return Err(
-                "a program's call does not read the system clipboard: edit.paste_hyperlink makes a link to the address it is given".to_owned()
+                // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
+                "a program's call does not read the system clipboard: edit.paste_hyperlink makes a link to the address it is given".to_owned(),
             );
         }
         if !self.system_clipboard.as_ref().is_some_and(|host| host.lists_formats()) {
@@ -75,7 +85,9 @@ impl DiacraftApp {
         }
         match self.board.link_probe.as_ref().filter(|probe| probe.generation == self.ui.generation).map(|probe| &probe.listed) {
             Some(None) => Err("reading what the clipboard holds".to_owned()),
-            Some(Some(Ok(listed))) if !linkable(listed) => Err("the clipboard holds no address and no DiaCraft shapes to link to".to_owned()),
+            Some(Some(Ok(listed))) if first_source(&listed.formats).is_none() => {
+                Err("the clipboard holds no file, no address and no DiaCraft shapes to link to".to_owned())
+            }
             // Not listed (the menu is closed), listed with something to read, or a list that failed: the command reads and says what it found.
             None | Some(Some(Ok(_) | Err(_))) => Ok(()),
         }
@@ -130,17 +142,18 @@ impl DiacraftApp {
             && self.system_clipboard.as_ref().is_some_and(|host| host.lists_formats())
     }
 
-    /// Starts Paste as Hyperlink: the clipboard's formats are listed, then the one that gives the link is read (`advance_paste_hyperlink`). It goes where
-    /// `at` says (paper inches), else where pasted text goes.
-    pub(crate) fn paste_as_hyperlink(&mut self, at: Option<(f64, f64)>) -> diacraft_engine::Result<()> {
+    /// Starts Paste as Hyperlink: the clipboard's formats are listed, then the one that gives the link is read (`advance_paste_hyperlink`). The link goes on the
+    /// shapes selected now, else on the page on view.
+    pub(crate) fn paste_as_hyperlink(&mut self) -> diacraft_engine::Result<()> {
         if self.board.link.is_some() {
             return Err(failed("a Paste as Hyperlink is still reading the system clipboard"));
         }
         let page = self.current_page().ok_or_else(|| failed("no document open"))?;
+        let on = self.shapes_selected().unwrap_or((page, Vec::new()));
         let wake = self.clipboard_wake();
         let pending =
             self.system_clipboard.as_mut().and_then(|host| host.list_formats(wake)).ok_or_else(|| failed("the system clipboard cannot be listed"))?;
-        self.board.link = Some(LinkReading { phase: Phase::Listing(pending), ask: Ask { page, at }, generation: self.ui.generation });
+        self.board.link = Some(LinkReading { phase: Phase::Listing(pending), on, generation: self.ui.generation });
         Ok(())
     }
 
@@ -167,28 +180,30 @@ impl DiacraftApp {
             log::debug!("a Paste as Hyperlink was dropped: another drawing");
             return;
         }
-        let LinkReading { phase, ask, .. } = reading;
+        let LinkReading { phase, on, .. } = reading;
         match phase {
             Phase::Listing(mut pending) => match pending.poll() {
-                None => self.board.link = Some(LinkReading { phase: Phase::Listing(pending), ask, generation }),
-                Some(Err(why)) => self.set_notice(&format!("Nothing was pasted: the system clipboard could not be read: {why}")),
+                None => self.board.link = Some(LinkReading { phase: Phase::Listing(pending), on, generation }),
+                Some(Err(why)) => {
+                    self.set_notice(&filled(tl!("Nothing was pasted: the system clipboard could not be read: {why}"), &[("why", &reason(&why))]));
+                }
                 Some(Ok(listed)) => {
-                    let Some(format) = format_to_read(&listed) else {
-                        self.set_notice(NOTHING);
+                    let Some(format) = first_source(&listed.formats) else {
+                        self.set_notice(diacraft_i18n::text(NOTHING));
                         return;
                     };
                     let wake = self.clipboard_wake();
                     match self.system_clipboard.as_mut().and_then(|host| host.read_format(format, Some(listed.snapshot), wake)) {
-                        Some(pending) => self.board.link = Some(LinkReading { phase: Phase::Reading(pending), ask, generation }),
-                        None => self.set_notice("Nothing was pasted: the system clipboard cannot be read"),
+                        Some(pending) => self.board.link = Some(LinkReading { phase: Phase::Reading(format, pending), on, generation }),
+                        None => self.set_notice(tl!("Nothing was pasted: the system clipboard cannot be read")),
                     }
                 }
             },
-            Phase::Reading(mut pending) => match pending.poll() {
-                None => self.board.link = Some(LinkReading { phase: Phase::Reading(pending), ask, generation }),
-                Some(OneRead::Changed) => self.set_notice(CHANGED),
+            Phase::Reading(format, mut pending) => match pending.poll() {
+                None => self.board.link = Some(LinkReading { phase: Phase::Reading(format, pending), on, generation }),
+                Some(OneRead::Changed) => self.set_notice(diacraft_i18n::text(CHANGED)),
                 Some(OneRead::Read(offer)) => {
-                    let made = link_of(&offer).and_then(|(address, text)| self.paste_link(&address, &text, ask).map_err(|e| e.to_string()));
+                    let made = link_of(format, &offer).and_then(|address| self.paste_link(&address, &on).map_err(|e| refusal_words(&e)));
                     if let Err(words) = made {
                         self.set_notice(&words);
                     }
@@ -197,15 +212,13 @@ impl DiacraftApp {
         }
     }
 
-    /// `edit.paste_hyperlink` of `address` showing `text` where `ask` says; the shape made is selected.
-    fn paste_link(&mut self, address: &str, text: &str, ask: Ask) -> diacraft_engine::Result<()> {
-        let mut params = ask.params();
-        if let Some(map) = params.as_object_mut() {
-            map.insert("address".to_owned(), json!(address));
-            map.insert("description".to_owned(), json!(text));
+    /// `edit.paste_hyperlink` of `address` on the shapes of `on`, which stay selected, or on the page itself. A page shows no mark of its links, so the status bar says where they are.
+    fn paste_link(&mut self, address: &str, (page, ids): &On) -> diacraft_engine::Result<()> {
+        let ids = if ids.is_empty() { Value::Null } else { json!(ids) };
+        let answer = self.execute("edit.paste_hyperlink", &json!({"address": address, "page": page, "ids": ids}))?;
+        if answer.get("on").and_then(Value::as_str) == Some("page") {
+            self.set_notice(tl!("The link was added to the page. Right-click an empty part of the page to see its links."));
         }
-        let answer = self.execute("edit.paste_hyperlink", &params)?;
-        self.select(&ids_of(&answer, "ids"));
         Ok(())
     }
 }
@@ -214,40 +227,33 @@ fn failed(msg: impl Into<String>) -> EngineError {
     EngineError::Failed { cmd: COMMAND.to_owned(), msg: msg.into() }
 }
 
-/// Whether `listed` holds a format that may give a link: DiaCraft's shapes, or plain text.
-fn linkable(listed: &Listed) -> bool {
-    listed.formats.iter().any(|f| matches!(f, PasteFormat::Shapes | PasteFormat::Text))
+/// The format Paste as Hyperlink reads of those the clipboard holds, if one may give a link: DiaCraft's shapes when they are there, as a plain Paste takes them first, else the first of a list of files, else the plain text. The files come
+/// before the text because a file manager puts their names beside them as text.
+fn first_source(held: &[PasteFormat]) -> Option<PasteFormat> {
+    let sources = [(PasteFormat::Shapes, PasteFormat::Shapes), (PasteFormat::Files, PasteFormat::FirstFile), (PasteFormat::Text, PasteFormat::Text)];
+    sources.into_iter().find(|(source, _)| held.contains(source)).map(|(_, read)| read)
 }
 
-/// The format Paste as Hyperlink reads: DiaCraft's shapes when they are there, as a plain Paste takes them first, else the plain text.
-fn format_to_read(listed: &Listed) -> Option<PasteFormat> {
-    [PasteFormat::Shapes, PasteFormat::Text].into_iter().find(|f| listed.formats.contains(f))
-}
-
-/// The name of the file `path` names, without its folder: what follows the last `/` or `\`. The path as it is when it ends in one.
-pub(crate) fn file_name(path: &str) -> &str {
-    path.rsplit(['/', '\\']).next().filter(|name| !name.is_empty()).unwrap_or(path)
-}
-
-/// The address and the text of the link what one read found gives, or why it gives none, as a sentence.
-fn link_of(offer: &ShapesOffer) -> Result<(String, String), String> {
+/// The address of the link that the read of `format` gives, or why it gives none, as a sentence.
+fn link_of(format: PasteFormat, offer: &ShapesOffer) -> Result<String, String> {
     match offer {
         ShapesOffer::Shapes(bytes) => match native_fragment::source_of(bytes) {
-            Ok(Some(path)) => {
-                let name = file_name(&path).to_owned();
-                Ok((path, name))
-            }
-            Ok(None) => Err(NO_FILE.to_owned()),
-            Err(why) => Err(format!("Nothing was pasted: {why}")),
+            Ok(Some(path)) => Ok(path),
+            Ok(None) => Err(diacraft_i18n::text(NO_FILE).to_owned()),
+            Err(why) => Err(filled(tl!("Nothing was pasted: {why}"), &[("why", &reason(&why.to_string()))])),
         },
         ShapesOffer::External(content) => match &content.content {
-            Content::Text(text) => address_in(text).map(|address| (address.to_owned(), address.to_owned())).ok_or_else(|| NOT_AN_ADDRESS.to_owned()),
-            Content::Picture(_) | Content::Shapes(_) | Content::Files(_) => Err(NOTHING.to_owned()),
+            // The path of a file is an address as it is, with its blanks and signs.
+            Content::Text(path) if format == PasteFormat::FirstFile => Ok(path.to_string()),
+            Content::Text(text) => address_in(text).map(str::to_owned).ok_or_else(|| diacraft_i18n::text(NOT_AN_ADDRESS).to_owned()),
+            Content::Picture(_) | Content::Shapes(_) | Content::Files(_) => Err(diacraft_i18n::text(NOTHING).to_owned()),
         },
-        ShapesOffer::Refused(why) => Err(format!("Nothing was pasted: {why}")),
-        ShapesOffer::Unreadable(why) => Err(format!("Nothing was pasted: the system clipboard could not be read: {why}")),
-        ShapesOffer::Unavailable => Err("Nothing was pasted: the system clipboard cannot be reached".to_owned()),
-        ShapesOffer::Own | ShapesOffer::Other | ShapesOffer::Empty => Err(NOTHING.to_owned()),
+        ShapesOffer::Refused(why) => Err(filled(tl!("Nothing was pasted: {why}"), &[("why", &reason(why))])),
+        ShapesOffer::Unreadable(why) => {
+            Err(filled(tl!("Nothing was pasted: the system clipboard could not be read: {why}"), &[("why", &reason(why))]))
+        }
+        ShapesOffer::Unavailable => Err(tl!("Nothing was pasted: the system clipboard cannot be reached").to_owned()),
+        ShapesOffer::Own | ShapesOffer::Other | ShapesOffer::Empty | ShapesOffer::Waits { .. } => Err(diacraft_i18n::text(NOTHING).to_owned()),
     }
 }
 

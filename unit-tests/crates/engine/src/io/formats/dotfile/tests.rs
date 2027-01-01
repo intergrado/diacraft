@@ -139,3 +139,10 @@ fn a_refusal_beside_another_read_says_what_that_read_holds() {
     assert!(refused.contains(&format!("holds {} of the", running.bytes())), "{refused}");
     drop(running);
 }
+
+#[test]
+fn a_file_that_is_no_graph_is_refused_and_a_broken_one_is_damaged() {
+    let kind = |text: &str| read(text.as_bytes(), "a.dot", 1 << 30).unwrap_err().refusal(&HeldMemory::default());
+    assert_eq!(kind("pie chart"), Some(crate::error::ImportRefusal::Refused));
+    assert_eq!(kind("digraph { a -> "), Some(crate::error::ImportRefusal::Damaged));
+}

@@ -2,7 +2,7 @@
 
 use super::Link;
 use super::Position;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// The positions of a page and the links between them, with the lookups a call asks of them **made once, when the chart is read** (each position by its `ID`, the links by manager and by
 /// report): a lookup for each position or each link would be a pass over all of them for each.
@@ -61,8 +61,30 @@ impl Chart {
         (self.managers_of(id).next().map(|l| l.manager), self.of_manager.get(&id).map_or(0, Vec::len))
     }
 
+    /// Whether `to` is among the reports of `from`, directly or through others: a walk down the links, each position once.
+    pub(super) fn reaches(&self, from: u32, to: u32) -> bool {
+        let mut seen: HashSet<u32> = HashSet::from([from]);
+        let mut stack = vec![from];
+        while let Some(v) = stack.pop() {
+            for l in self.reports_of(v) {
+                if l.report == to {
+                    return true;
+                }
+                if seen.insert(l.report) {
+                    stack.push(l.report);
+                }
+            }
+        }
+        false
+    }
+
     /// The first `limit` positions nothing reports to.
     pub(crate) fn roots(&self, limit: usize) -> Vec<u32> {
         self.positions.iter().map(|p| p.id).filter(|id| !self.of_report.contains_key(id)).take(limit).collect()
     }
+}
+
+/// Why a position dropped on a manager was not linked to one.
+pub(super) fn unlinked_words(problem: &str) -> String {
+    format!(crate::said!("the position was left where it was dropped and not linked to a manager: {problem}"), problem = problem)
 }

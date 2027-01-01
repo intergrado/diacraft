@@ -22,14 +22,14 @@ use crate::{blank_session, run};
 const PAGE: &str = r#"<Cell N="PageWidth" V="8"/><Cell N="PageHeight" V="6"/>"#;
 
 /// The colours of the pictures: the page is drawn with them wherever a master's picture shows.
-const RED: [u8; 3] = [200, 30, 30];
-const BLUE: [u8; 3] = [30, 60, 200];
+pub(crate) const RED: [u8; 3] = [200, 30, 30];
+pub(crate) const BLUE: [u8; 3] = [30, 60, 200];
 
 /// A part of the source stencil's picture, built from pieces.
 const KEPT: &str = concat!("/vis", "io/media/kept.png");
 
 /// A PNG of 2 by 2 opaque pixels of one colour.
-fn coloured([r, g, b]: [u8; 3]) -> Vec<u8> {
+pub(crate) fn coloured([r, g, b]: [u8; 3]) -> Vec<u8> {
     let mut out = Vec::new();
     let mut encoder = png::Encoder::new(&mut out, 2, 2);
     encoder.set_color(png::ColorType::Rgba);
@@ -39,7 +39,7 @@ fn coloured([r, g, b]: [u8; 3]) -> Vec<u8> {
 }
 
 /// Whether the drawn page has a pixel near `colour`.
-fn shows(page: &[u8], colour: [u8; 3]) -> bool {
+pub(crate) fn shows(page: &[u8], colour: [u8; 3]) -> bool {
     let mut reader = png::Decoder::new(std::io::Cursor::new(page)).read_info().unwrap();
     let mut pixels = vec![0; reader.output_buffer_size().unwrap()];
     let info = reader.next_frame(&mut pixels).unwrap();
@@ -72,7 +72,7 @@ fn new_drawing_with_a_picture_master(dir: &Dir) -> Session {
 }
 
 /// The pictures on the shapes of the masters, in the order of the masters and their shapes, as `(content type, bytes)`.
-fn master_pictures(d: &Document) -> Vec<(String, Vec<u8>)> {
+pub(crate) fn master_pictures(d: &Document) -> Vec<(String, Vec<u8>)> {
     let mut out = Vec::new();
     for master in d.masters.iter() {
         let mut stack: Vec<&Arc<Shape>> = master.shapes.iter().collect::<Vec<_>>().into_iter().rev().collect();
@@ -87,7 +87,7 @@ fn master_pictures(d: &Document) -> Vec<(String, Vec<u8>)> {
 }
 
 /// The page drawn as a PNG, with nothing left out.
-fn drawn(s: &mut Session, dir: &Dir, name: &str) -> Vec<u8> {
+pub(crate) fn drawn(s: &mut Session, dir: &Dir, name: &str) -> Vec<u8> {
     let made = run(s, "file.export", json!({ "path": dir.path(name) }));
     assert_eq!(made["skipped"], json!([]), "{name}: everything is drawn: {made}");
     dir.read(name)
@@ -107,7 +107,7 @@ fn parts(bytes: &[u8]) -> BTreeMap<String, Vec<u8>> {
 }
 
 /// The bytes each `Rel` of each master part leads to (`None`: it leads nowhere), with the master parts that name one.
-fn master_rels(bytes: &[u8]) -> Vec<Option<Vec<u8>>> {
+pub(crate) fn master_rels(bytes: &[u8]) -> Vec<Option<Vec<u8>>> {
     let package = diacraft_opc::Package::read(bytes, &diacraft_opc::Limits::default()).unwrap();
     let mut out = Vec::new();
     for name in package.parts().filter(|n| n.contains("/masters/master") && n.ends_with(".xml") && !n.ends_with("masters.xml")) {

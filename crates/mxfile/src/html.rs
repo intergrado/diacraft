@@ -9,13 +9,17 @@
 //! [`PARA_STEPS`] or [`RUN_STEPS`] for each paragraph or run it builds. A refused charge is `drawio_too_complex` and ends the open. Nothing recurses.
 
 mod css;
+mod keep;
 mod label;
 mod lexer;
 mod options;
+mod pasted;
 mod rgb;
 
-pub use label::{read_html, read_plain};
+pub use keep::{Keep, addresses_of, keep_of, placeholder_in_tag};
+pub use label::{read_html, read_pasted_html, read_plain};
 pub use options::Options;
+pub use pasted::{ListMark, ParaExtra, PastedLabel, RunExtra, Tab, TabKind};
 pub use rgb::Rgb;
 
 pub(crate) use css::{first_family, link_of};
@@ -63,6 +67,8 @@ pub enum Align {
     Center,
     /// `right` (and `end`).
     Right,
+    /// `justify`.
+    Justify,
 }
 
 /// Raised or lowered text: `sub` and `sup`.
@@ -94,9 +100,10 @@ pub struct RunFmt {
     pub script: Script,
     /// The first family `font face` or `font-family` names, quotes removed.
     pub family: Option<Arc<str>>,
-    /// `font size` (1 to 7, as HTML sizes them) or `font-size` in px, pt or em of the label's size, in px; always finite and above 0.
+    /// `font size` (1 to 7, as a browser sizes them), or a `font-size` length, percentage or keyword, in px; always finite, and 0 for letters the label gives no size, which draw
+    /// nothing.
     pub size_px: Option<f64>,
-    /// `font color` or `color`.
+    /// `font color` or `color`, with the opacity of a `color` of a `style`.
     pub color: Option<Rgb>,
 }
 
@@ -109,6 +116,21 @@ pub struct Run {
     pub fmt: RunFmt,
 }
 
+/// Where the blocks of a label place a paragraph (S-R62), in px, as `SpBefore`, `SpAfter`, `IndLeft`, `IndRight`, `IndFirst` and `SpLine` hold it. All zero and
+/// `None` is what a paragraph nothing is said of has.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct ParaSpace {
+    /// The space above the paragraph, and the space below the last one.
+    pub before: f64,
+    pub after: f64,
+    /// The indents at the sides, and of the first line.
+    pub left: f64,
+    pub right: f64,
+    pub first: f64,
+    /// `SpLine`: negative, the line height as a share of the size. `None` is 1.2.
+    pub line: Option<f64>,
+}
+
 /// A paragraph: runs of text, and the alignment its block says. A paragraph with no run is an empty line (`<div><br></div>`).
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Para {
@@ -119,6 +141,8 @@ pub struct Para {
     /// The direction of the paragraph (S-R40): the cell's `textDirection`, which [`Label::set_direction`] gives each paragraph of a label read. Left to right until it is set, as a
     /// label read says nothing of it itself.
     pub direction: crate::style::TextDirection,
+    /// Its spaces, indents and line height.
+    pub space: ParaSpace,
 }
 
 /// The first link of a label, when it is one DiaCraft keeps (S-R25): the scheme is `http:`, `https:`, `mailto:` or a page link.
@@ -130,13 +154,15 @@ pub enum Link {
     Page(String),
 }
 
-/// A label read: its paragraphs and its first link.
+/// A label read: its paragraphs, its first link and the ground of its words.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Label {
     /// The paragraphs, in order. A label with no text has none.
     pub paras: Vec<Para>,
     /// The first `a` of the label that has an `href`, when its address is kept; the others are not read (gives it to the shape when the wrapper has no link).
     pub link: Option<Link>,
+    /// The one background color every character that shows stands on, when there is one.
+    pub ground: Option<Rgb>,
 }
 
 impl Label {
@@ -175,8 +201,14 @@ impl Label {
         if empty > 0 || last.runs.is_empty() {
             empty = empty.saturating_add(1);
         }
-        let line = Para { align: last.align, runs: Vec::new(), direction: last.direction };
+        // The space below the label is below its last line.
+        let after = std::mem::take(&mut last.space.after);
+        let space = ParaSpace { before: 0.0, ..last.space };
+        let line = Para { align: last.align, runs: Vec::new(), direction: last.direction, space };
         self.paras.extend(std::iter::repeat_n(line, empty));
+        if let Some(end) = self.paras.last_mut() {
+            end.space.after = after;
+        }
     }
 
     /// Gives each paragraph of the label the direction of the cell's `textDirection` (S-R40): the model's `Paragraph` rows are `Flags` 1 for right to left (`Para::direction.flags()`).
@@ -194,6 +226,11 @@ impl Label {
             _ => false,
         }
     }
+}
+
+/// Whether letters of the format `fmt` draw nothing: a size of 0, or a color with no opacity.
+pub(crate) fn draws_nothing(fmt: &RunFmt) -> bool {
+    fmt.size_px == Some(0.0) || fmt.color.is_some_and(|color| color.a == 0)
 }
 
 /// Looks through the tags of `text` once. What a `script`, a `style`, a `template` and a `noscript` hold is not looked at. Nothing is fetched.

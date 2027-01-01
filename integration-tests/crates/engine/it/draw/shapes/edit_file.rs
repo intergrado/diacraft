@@ -45,7 +45,7 @@ fn page_shapes() -> String {
 <Cell N="PinX" V="3.75" F="(BeginX+EndX)/2"/><Cell N="PinY" V="2" F="(BeginY+EndY)/2"/>
 <Cell N="Width" V="1.5" F="SQRT((EndX-BeginX)^2+(EndY-BeginY)^2)"/><Cell N="Height" V="0"/>
 <Cell N="LocPinX" V="0.75" F="Width*0.5"/><Cell N="LocPinY" V="0" F="Height*0.5"/>
-<Cell N="Angle" V="0" F="ATAN2(EndY-BeginY,EndX-BeginX)"/>
+<Cell N="Angle" V="0" F="ATAN2(EndY-BeginY,EndX-BeginX)"/><Cell N="ObjType" V="2"/>
 <Section N="Geometry" IX="0"><Row T="MoveTo" IX="1"><Cell N="X" V="0"/><Cell N="Y" V="0"/></Row><Row T="LineTo" IX="2"><Cell N="X" V="1.5"/><Cell N="Y" V="0"/></Row></Section>"#,
     );
     format!("{a}{b}{c}")
@@ -99,10 +99,10 @@ fn moving_an_instance_of_a_file_moves_the_connector_the_file_glued_to_it_and_rou
     assert!((num(d, 12, "Width") - (2.5f64 * 2.5 + 1.0).sqrt()).abs() < 1e-9);
     assert!((num(d, 12, "Angle") - 1.0f64.atan2(2.5)).abs() < 1e-9);
     // The file's connector has a glued end that moved, so it is routed again: out of shape 10's right side at (3, 2), across
-    // at the middle, and into shape 11's left side at (5.5, 3), in place of the file's two rows.
+    // near that side, and into shape 11's left side at (5.5, 3), in place of the file's two rows.
     assert_eq!(rows_of_connector(d), 4);
     let points = crate::draw::shapes::edit::route(d, 12);
-    let want = [(3.0, 2.0), (4.25, 2.0), (4.25, 3.0), (5.5, 3.0)];
+    let want = [(3.0, 2.0), (3.1875, 2.0), (3.1875, 3.0), (5.5, 3.0)];
     assert!(points.len() == 4 && points.iter().zip(want).all(|(p, w)| (p.0 - w.0).abs() < 1e-9 && (p.1 - w.1).abs() < 1e-9), "{points:?}");
     assert_eq!(num(d, 12, "BeginX"), 3.0);
     assert_eq!(check_session(&s), Ok(()));

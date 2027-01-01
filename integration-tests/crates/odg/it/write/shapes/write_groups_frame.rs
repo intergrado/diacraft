@@ -12,7 +12,7 @@ use diacraft_odg::{Limits, SaveNote, read};
 use crate::ext::carry::repack;
 use crate::support::drawing::{Drawing, cm};
 use crate::write::plan::write_core::{custom, open, open_bytes, part, real};
-use crate::write::shapes::write_groups::{group, member, num};
+use crate::write::shapes::write_groups::{cell, group, member, num};
 use crate::write::shapes::write_new::push_shape;
 
 /// A group named `name` whose frame is `frame` (centimetres on the page, y up) holding A (4 by 2 centimetres, its pin at (2, 1) in the group) and B (3 by 3, at (6.5, 4.5)): the members take
@@ -152,6 +152,65 @@ fn a_frame_whose_members_another_program_moved_apart_is_left_out_and_one_moved_w
     let moved = frames(&doc, &[1], 2);
     assert!((moved[0] - (model[0] + cm(2.0))).abs() < 1e-9, "the pin moved with the members: {} against {}", moved[0], model[0]);
     assert_same(&moved[1..], &model[1..], "the rest of the frame and the members in it");
+}
+
+/// A member whose place or side another program moves by a hundredth of a millimetre is still within the frame's read tolerance; three hundredths of a millimetre on a side are past it, and the box stands
+/// with one warning.
+#[test]
+fn a_group_whose_members_another_program_moved_by_a_grid_step_keeps_its_frame() {
+    let mut o = open(&Drawing::a4().page(&custom("s1", "1cm")));
+    let first = o.index.next_id(0).unwrap();
+    push_shape(&mut o.doc, roomy(first, Some("Roomy"), (10.0, 12.0, 20.0, 19.0)));
+    let saved = real(&o.doc, &o.bytes, &o.index).unwrap_or_else(|e| panic!("not saved: {e}"));
+    let content = part(&saved.bytes, "content.xml");
+    let frame_cells = ["PinX", "PinY", "Width", "Height", "LocPinX", "LocPinY"];
+    let group_frame = |doc: &Document| frame_cells.iter().map(|name| num(doc, &[1], name)).collect::<Vec<_>>();
+    let model = group_frame(&o.doc);
+    for (what, old, new) in [
+        ("x", r#"svg:x="15cm""#, r#"svg:x="15.001cm""#),
+        ("y", r#"svg:y="11.7cm""#, r#"svg:y="11.701cm""#),
+        ("width", r#"svg:width="3cm""#, r#"svg:width="3.001cm""#),
+        ("height", r#"svg:height="3cm""#, r#"svg:height="3.001cm""#),
+    ] {
+        assert_eq!(content.matches(old).count(), 1, "{what}: {content}");
+        let edited = repack(&saved.bytes, "content.xml", |text| text.replacen(old, new, 1));
+        let (doc, report) = read(&edited, &Limits::default()).unwrap();
+        assert_eq!(report.warned("diacraft_group_frame_stale"), 0, "{what}: {:?}", report.warnings);
+        assert_same(&group_frame(&doc), &model, what);
+    }
+    let apart = repack(&saved.bytes, "content.xml", |text| text.replacen(r#"svg:width="3cm""#, r#"svg:width="3.003cm""#, 1));
+    let (doc, report) = read(&apart, &Limits::default()).unwrap();
+    assert_eq!(report.warned("diacraft_group_frame_stale"), 1, "{:?}", report.warnings);
+    let (w, h) = (num(&doc, &[1], "Width"), num(&doc, &[1], "Height"));
+    assert!((w - cm(8.003)).abs() < 1e-9 && (h - cm(6.0)).abs() < 1e-9, "the box: {w} by {h}");
+    assert!((num(&doc, &[1], "PinX") - cm(14.0015)).abs() < 1e-9, "the box's middle: {}", num(&doc, &[1], "PinX"));
+}
+
+/// A group inside a group whose entry holds a formula of its place against the outer group keeps the formula when a side of its member is a hundredth of a millimetre longer.
+#[test]
+fn a_member_group_whose_frame_formula_names_the_outer_group_keeps_it_when_its_members_move_a_grid_step() {
+    let mut o = open(&Drawing::a4().page(&custom("s1", "1cm")));
+    let first = o.index.next_id(0).unwrap();
+    let outer_id = first + 3;
+    let formula = format!("Sheet.{outer_id}!Width*0.25");
+    let mut inner = group(first + 1, (0.0, 0.0, 4.0, 2.0), vec![member(first, "A", (4.0, 2.0), (2.0, 1.0))]);
+    inner.name = Some(Arc::from("Inner"));
+    inner.name_u = Some(Arc::from("Inner"));
+    Arc::make_mut(&mut inner.sheet).cells.insert(CellName::new("PinX"), cell(Some(formula.as_str()), cm(2.0)));
+    let mut outer = group(outer_id, (10.0, 12.0, 18.0, 14.0), vec![inner, member(first + 2, "B", (2.0, 2.0), (5.0, 1.0))]);
+    outer.name = Some(Arc::from("Outer"));
+    outer.name_u = Some(Arc::from("Outer"));
+    push_shape(&mut o.doc, outer);
+    let saved = real(&o.doc, &o.bytes, &o.index).unwrap_or_else(|e| panic!("not saved: {e}"));
+    let content = part(&saved.bytes, "content.xml");
+    // The height is part of the text looked for: the page's own shape `s1` is 4 cm wide too.
+    let (side, longer) = (r#"svg:width="4cm" svg:height="2cm""#, r#"svg:width="4.001cm" svg:height="2cm""#);
+    assert_eq!(content.matches(side).count(), 1, "{content}");
+    let edited = repack(&saved.bytes, "content.xml", |text| text.replacen(side, longer, 1));
+    let (doc, report) = read(&edited, &Limits::default()).unwrap();
+    let inner = doc.pages.get(0).unwrap().shapes.get(1).unwrap().children.get(0).unwrap();
+    assert_eq!(inner.sheet.cell("PinX").and_then(|c| c.formula.text()), Some(formula.as_str()), "{:?}", inner.sheet.cell("PinX"));
+    assert_eq!(report.warned("diacraft_group_frame_stale"), 0, "{:?}", report.warnings);
 }
 
 /// Nested: an inner group with a margin inside an outer group whose frame is larger than its leaves too: both named, both kept, no note, and the file reads back with both frames and the leaves

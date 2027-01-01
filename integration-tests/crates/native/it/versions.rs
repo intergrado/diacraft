@@ -63,7 +63,7 @@ fn vector_6(required: bool, role: &str) -> Vec<u8> {
         &mut items,
         "manifest.xml",
         manifest(
-            "1.3",
+            "1.4",
             "drawing",
             &[
                 ("document.xml", "document", ""),
@@ -309,6 +309,26 @@ fn a_file_states_the_first_version_that_has_everything_it_says() {
 }
 
 #[test]
+fn a_text_that_says_where_its_links_stand_is_of_the_version_that_added_it() {
+    let with = |links: Option<diacraft_doc::OdfLinks>| {
+        let mut shape = diacraft_doc::Shape::new(1);
+        let mut text = diacraft_doc::Text { parts: vec![diacraft_doc::TextPart::Chars(Arc::from("see here"))], ..diacraft_doc::Text::default() };
+        text.ext.make_mut().odf.paragraphs = vec![diacraft_doc::OdfParagraph::default()];
+        text.ext.make_mut().odf.links = links.map(Arc::new);
+        shape.text = Some(Arc::new(text));
+        let mut page = page_showing(1, &[]);
+        page.push_shape(Arc::new(shape));
+        drawing_of(vec![page])
+    };
+    let place = diacraft_doc::OdfLinkPlace { paragraph: 0, run: 0, at: 0, from: 4, to: 8 };
+    let listed = with(Some(diacraft_doc::OdfLinks { characters: diacraft_doc::Stamp(5), lost: 1, places: vec![place] }));
+    assert_eq!((format_of(&with(None)), format_of(&listed)), ((1, 1), (1, 2)));
+    let bytes = write_doc(&listed);
+    assert_eq!(manifest_format(&bytes), "1.2");
+    assert_eq!(first_difference(&open_ok(&bytes).0, &listed), None);
+}
+
+#[test]
 fn a_shape_of_a_master_or_a_member_of_a_group_that_names_the_part_counts_too() {
     let named = |doc: &diacraft_doc::Document| diacraft_doc::Shape::clone(doc.pages.get(0).unwrap().shapes.get(0).unwrap());
     let shape = named(&with_an_object_of(Some("/pages/page2.xml")));
@@ -335,4 +355,19 @@ fn the_part_a_shape_names_is_read_in_a_file_that_states_an_earlier_version() {
     let (back, opened) = open_ok(&package(&items));
     assert_eq!(opened.format, (1, 1));
     assert_eq!(back.pages.get(0).unwrap().shapes.get(0).unwrap().rel_source(), Some("/pages/page2.xml"));
+}
+
+#[test]
+fn a_drawing_that_measures_its_lines_by_the_font_is_of_the_version_that_added_it() {
+    let by_size = with_an_object_of(Some("/pages/page2.xml"));
+    let by_font = diacraft_doc::Document { line_measure: diacraft_doc::LineMeasure::Font, ..by_size.clone() };
+    assert_eq!((format_of(&by_size), format_of(&by_font)), ((1, 2), (1, 4)));
+    let bytes = write_doc(&by_font);
+    assert_eq!(manifest_format(&bytes), "1.4");
+    let (back, opened) = open_ok(&bytes);
+    assert_eq!((opened.format, opened.notes.len()), (NEWEST_FORMAT, 0));
+    assert_eq!(first_difference(&back, &by_font), None);
+    assert_eq!(back.line_measure, diacraft_doc::LineMeasure::Font);
+    // The other drawing's file is the one it was: nothing in it says by what its lines are measured.
+    assert!(!String::from_utf8(entry(&write_doc(&by_size), "document.xml")).unwrap().contains("line-height"));
 }

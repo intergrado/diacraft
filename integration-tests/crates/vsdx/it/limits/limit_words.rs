@@ -21,7 +21,7 @@ fn every_cap_has_its_class_word_and_its_words_and_the_message_holds_the_number()
         (LimitKind::NameBytes, "name_too_long", "bytes in a cell, section or row name"),
         (LimitKind::Items, "too_many_items", "XML items kept in the document"),
         (LimitKind::XmlBytes, "too_much_xml", "bytes of XML in the parts of the document"),
-        (LimitKind::Colors, "too_many_colors", "entries in the colour table"),
+        (LimitKind::Colors, "too_many_colors", "entries in the color table"),
     ];
     for (kind, class, what) in all {
         assert_eq!((kind.class(), kind.what()), (class, what));

@@ -1,17 +1,24 @@
 //! Cutting a paragraph into lines.
 //!
 //! Greedy, a line at a time, in logical order: a line takes clusters until the next would run past the measure, then breaks at the
-//! last place the Unicode line breaking rules (UAX #14) allow, and inside the word if there is none. Spaces at the end of a line stay
-//! on it and don't count, neither in the line's width nor in whether a break fits: a line that fits without them keeps its
-//! last word. A forced break (U+2028) ends a line and starts the next with no first-line indent. The measure may be zero or
-//! negative: each line then takes one cluster and the loop still ends.
+//! last place the runs' languages allow, and inside the word if there is none, or behind the word where words stay whole
+//! ([`Places`]). Spaces at the end of a line stay on it and don't count, neither in the line's width nor
+//! in whether a break fits: a line that fits without them keeps its last word. A forced break (U+2028) ends a line and starts the next
+//! with no first-line indent. The measure may be zero or negative: each line then takes one cluster, or one word, and the
+//! loop still ends.
 //!
 //! Every cluster is looked at once, or twice where a line is cut short of where the scan reached, so the work is linear in the
 //! paragraph. Tab widths depend on where the pen is, so they are worked out here and kept for placing.
 
+mod places;
+
+pub use places::ends_lines_beside_ideograph;
+
+pub(crate) use places::Places;
+
 use crate::formats::TabAlign;
 use crate::prepare::Kind;
-use crate::shape::Shaped;
+use crate::shape::{Cluster, Shaped};
 
 /// Rounding slack when comparing a width with the measure, in inches.
 pub(crate) const EPS: f64 = 1e-9;
@@ -50,37 +57,24 @@ pub(crate) struct Tabs<'a> {
     pub default: f64,
 }
 
-/// Where lines may break: `allowed[i]` means a line may start at cluster `i`. Unicode line breaking, except that nothing may break
-/// straight after a tab (break only at spaces), and a no-break space, a soft hyphen and a zero-width space take their
-/// Unicode behaviour.
-pub(crate) fn break_opportunities(shaped: &Shaped) -> Vec<bool> {
-    let n = shaped.clusters.len();
-    let mut allowed = vec![false; n + 1];
-    for (byte, _) in unicode_linebreak::linebreaks(&shaped.text) {
-        let i = shaped.clusters.partition_point(|c| c.byte < byte);
-        if shaped.clusters.get(i).is_some_and(|c| c.byte == byte)
-            && let Some(a) = allowed.get_mut(i)
-        {
-            *a = true;
-        }
+impl LineSpan {
+    /// Whether the line is the last of its paragraph of `clusters` clusters, which ends in a line feed or with the text.
+    pub fn is_last(&self, clusters: usize) -> bool {
+        !self.forced && self.next >= clusters
     }
-    for i in 1..n {
-        if shaped.clusters.get(i - 1).is_some_and(|c| c.kind == Kind::Tab)
-            && let Some(a) = allowed.get_mut(i)
-        {
-            *a = false;
-        }
-    }
-    allowed
 }
 
-/// The stop a tab at pen `pen` goes to: the first custom stop past it, else the next default step, and how text sits on it.
-/// `None` when there is no stop at all, which is a default step of 0 and no custom stop.
-fn next_stop(pen: f64, tabs: &Tabs<'_>) -> Option<(f64, TabAlign)> {
-    let custom = tabs.stops.iter().find(|s| s.0 > pen + EPS).copied();
-    let default = (tabs.default.is_finite() && tabs.default > EPS).then(|| (((pen + EPS) / tabs.default).floor() + 1.0) * tabs.default);
+/// The stop a tab at pen `pen` goes to in a line whose right edge is at `edge`: the first custom stop past the pen, else the next default step, and
+/// how text sits on it. A custom stop past the edge is not used. `None` when there is no stop at all, which is a default step of 0 and no custom stop.
+fn next_stop(pen: f64, edge: f64, tabs: &Tabs<'_>) -> Option<(f64, TabAlign)> {
+    let custom = tabs.stops.iter().find(|s| s.0 > pen + EPS).copied().filter(|s| s.0 <= edge + EPS);
     // A custom stop ahead of the pen is the stop, however near a default step is; the steps apply past the last custom stop.
-    custom.or(default.map(|d| (d, TabAlign::Left)))
+    custom.or(next_step(pen, tabs.default).map(|d| (d, TabAlign::Left)))
+}
+
+/// The first whole multiple of `step` past `pen`, or `None` for a step of 0 or less, which makes none.
+pub(crate) fn next_step(pen: f64, step: f64) -> Option<f64> {
+    (step.is_finite() && step > EPS).then(|| (((pen + EPS) / step).floor() + 1.0) * step)
 }
 
 /// The width of the text after the tab at `i`, up to the next tab or forced break, and its width before its first full stop.
@@ -100,28 +94,75 @@ fn segment_after(shaped: &Shaped, i: usize) -> (f64, f64) {
     (width, dot.unwrap_or(width))
 }
 
-/// How far a tab at cluster `i` moves the pen from `pen`: to its stop, with the text after it aligned as the stop says, and never
-/// backwards. With no stop to go to it is one space.
-fn tab_advance(shaped: &Shaped, i: usize, pen: f64, tabs: &Tabs<'_>) -> f64 {
+/// How far a tab at cluster `i` moves the pen from `pen` in a line whose right edge is at `edge`: to its stop, with the text after it aligned as the stop says,
+/// and never backwards. Text that a centred or decimal stop would push past the edge is moved left until it ends there. With no stop to go to it is one space.
+///
+/// The second value says that the text behind a centred, right or decimal stop is wider than all the room from the pen to the edge.
+pub(crate) fn tab_advance(shaped: &Shaped, i: usize, pen: f64, edge: f64, tabs: &Tabs<'_>) -> (f64, bool) {
     let space = shaped.clusters.get(i).map_or(0.0, |c| c.adv);
-    let Some((pos, align)) = next_stop(pen, tabs) else { return space };
+    let Some((pos, align)) = next_stop(pen, edge, tabs) else { return (space, false) };
     let (width, dot) = segment_after(shaped, i);
     let start = match align {
         TabAlign::Left => pos,
-        TabAlign::Centre => pos - width / 2.0,
+        TabAlign::Centre => (pos - width / 2.0).min(edge - width),
         TabAlign::Right => pos - width,
-        TabAlign::Decimal => pos - dot,
+        TabAlign::Decimal => (pos - dot).min(edge - width),
     };
-    (start - pen).max(0.0)
+    let crowded = align != TabAlign::Left && width > edge - pen + EPS;
+    ((start - pen).max(0.0), crowded)
 }
 
-/// Fit one line starting at cluster `start`.
-fn fit_line(shaped: &Shaped, allowed: &[bool], start: usize, x0: f64, avail: f64, tabs: &Tabs<'_>, tab_adv: &mut [f64]) -> LineSpan {
+/// Whether a cluster neither draws nor takes room, such as U+00AD inside a line, U+200B and a direction mark.
+pub(crate) fn is_nothing(c: &Cluster) -> bool {
+    c.blank && c.adv == 0.0
+}
+
+/// The soft hyphen before cluster `i`, when there is one: a line that is cut there draws its mark where it has the room.
+fn soft_hyphen_before(shaped: &Shaped, i: usize) -> Option<&Cluster> {
+    i.checked_sub(1).and_then(|before| shaped.clusters.get(before)).filter(|c| c.kind == Kind::SoftHyphen)
+}
+
+/// How wide a line is that is cut before cluster `i`, where the clusters on it reach `x`, and `trimmed` without the spaces at its end: a break after a soft hyphen draws a
+/// hyphen, which has to fit as well.
+pub(crate) fn cut_width(shaped: &Shaped, i: usize, x: f64, trimmed: f64) -> f64 {
+    soft_hyphen_before(shaped, i).map_or(trimmed, |c| x + c.hyphen)
+}
+
+/// Where the line of the clusters `start..full_end` ends without the spaces at its end, which are not counted, whatever shows nothing beside them.
+fn without_spaces(clusters: &[Cluster], start: usize, full_end: usize) -> usize {
+    let mut end = full_end;
+    for i in (start..full_end).rev() {
+        match clusters.get(i) {
+            Some(c) if c.space => end = i,
+            Some(c) if is_nothing(c) => {}
+            _ => break,
+        }
+    }
+    end
+}
+
+/// Fit one line starting at cluster `start`, whose room begins at `x0` and is `avail` wide. `font_lines` is a text that keeps another program's layout.
+fn fit_line(
+    shaped: &Shaped,
+    places: &Places,
+    start: usize,
+    (x0, avail): (f64, f64),
+    tabs: &Tabs<'_>,
+    tab_adv: &mut [f64],
+    font_lines: bool,
+) -> LineSpan {
     let n = shaped.clusters.len();
     let mut x = 0.0;
     // `x` without the spaces it ends with: how wide the line would be if it broke here, since those spaces stay on it uncounted.
     let mut trimmed = 0.0;
-    let mut last_break: Option<usize> = None;
+    // The last place between two words the line may end at, and the last one inside a word.
+    let (mut between, mut inside): (Option<usize>, Option<usize>) = (None, None);
+    // Whether the line holds more than clusters that are nothing. Before that a cut would leave a line for them alone.
+    let mut filled = false;
+    // How many clusters the line holds that are something. A space behind a letter that is wider than the room by itself takes a line of its own.
+    let mut held = 0usize;
+    // Whether the line holds a tab that already stands past its room: whatever follows it, a space too, goes to the next line.
+    let mut past = false;
     let mut i = start;
     let (full_end, next, forced, overflowed) = loop {
         let Some(c) = shaped.clusters.get(i) else { break (n, n, false, false) };
@@ -129,37 +170,54 @@ fn fit_line(shaped: &Shaped, allowed: &[bool], start: usize, x0: f64, avail: f64
         if c.kind == Kind::SoftBreak {
             break (i, i + 1, true, false);
         }
-        if i > start && allowed.get(i).copied().unwrap_or(false) {
-            // A break after a soft hyphen draws a hyphen, which has to fit as well.
-            let hyphen = shaped.clusters.get(i - 1).filter(|p| p.kind == Kind::SoftHyphen).map_or(0.0, |p| p.hyphen);
-            if trimmed + hyphen <= avail + EPS {
-                last_break = Some(i);
+        if filled && (places.between(i) || places.inside(i)) {
+            if cut_width(shaped, i, x, trimmed) <= avail + EPS {
+                if places.between(i) {
+                    between = Some(i);
+                } else {
+                    inside = Some(i);
+                }
+            } else if places.whole_words() && between.or(inside).is_none() {
+                // A line that is one whole word, wider than its room, ends at the first place behind it.
+                break (i, i, false, true);
             }
         }
         let w = if c.kind == Kind::Tab {
-            let a = tab_advance(shaped, i, x0 + x, tabs);
+            let (a, crowded) = tab_advance(shaped, i, x0 + x, x0 + avail, tabs);
             if let Some(slot) = tab_adv.get_mut(i) {
                 *slot = a;
+            }
+            // A stop that moves its text left has no room for all of it beside the words: the line ends before the tab.
+            if crowded && between == Some(i) {
+                break (i, i, false, true);
             }
             a
         } else {
             c.adv
         };
-        if !c.space && i > start && x + w > avail + EPS {
-            let at = last_break.filter(|b| *b > start).unwrap_or(i);
-            break (at, at, false, true);
+        if !(font_lines || places.whole_words() || past) && c.space && held == 1 && trimmed > avail + EPS {
+            break (i, i, false, true);
+        }
+        if (!c.space || past) && !is_nothing(c) && filled && x + w > avail + EPS {
+            // A whole word that has the line to itself goes on past the room.
+            if let Some(at) = between.or(inside).or((!places.whole_words()).then_some(i)) {
+                break (at, at, false, true);
+            }
         }
         x += w;
-        if !c.space {
-            trimmed = x;
+        if !is_nothing(c) {
+            past = c.kind == Kind::Tab && x > avail + EPS;
+            filled = true;
+            held += 1;
+            if !c.space {
+                trimmed = x;
+            }
         }
         i += 1;
     };
-    let mut end = full_end;
-    while end > start && shaped.clusters.get(end - 1).is_some_and(|c| c.space) {
-        end -= 1;
-    }
-    let hyphen = overflowed && end > start && shaped.clusters.get(end - 1).is_some_and(|c| c.kind == Kind::SoftHyphen);
+    // A cut inside a word may land after a soft hyphen that had no room for its mark.
+    let hyphen = overflowed && between.or(inside) == Some(full_end) && soft_hyphen_before(shaped, full_end).is_some();
+    let end = if hyphen { full_end } else { without_spaces(&shaped.clusters, start, full_end) };
     LineSpan { start, end, full_end, next: next.max(start + 1).min(n.max(start + 1)), forced, hyphen }
 }
 
@@ -167,11 +225,12 @@ fn fit_line(shaped: &Shaped, allowed: &[bool], start: usize, x0: f64, avail: f64
 /// every tab.
 pub(crate) fn break_lines(
     shaped: &Shaped,
-    allowed: &[bool],
+    places: &Places,
     measure: &Measure,
     tabs: &Tabs<'_>,
     tab_adv: &mut [f64],
     max_lines: usize,
+    font_lines: bool,
 ) -> Vec<LineSpan> {
     let n = shaped.clusters.len();
     if n == 0 {
@@ -180,8 +239,8 @@ pub(crate) fn break_lines(
     let mut spans = Vec::new();
     let mut start = 0;
     while start < n && spans.len() < max_lines {
-        let (x0, avail) = if start == 0 { (measure.first_x, measure.first_avail) } else { (measure.rest_x, measure.rest_avail) };
-        let span = fit_line(shaped, allowed, start, x0, avail, tabs, tab_adv);
+        let room = if start == 0 { (measure.first_x, measure.first_avail) } else { (measure.rest_x, measure.rest_avail) };
+        let span = fit_line(shaped, places, start, room, tabs, tab_adv, font_lines);
         start = span.next;
         spans.push(span);
         // A forced break at the very end opens an empty last line: a break moves the text to a new line.

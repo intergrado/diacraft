@@ -1,21 +1,27 @@
 //! Where things stand on a page: a file's own layout is kept, and a graph without one is laid out by Re-Layout Page's flowchart style down the page, or, when it has groups,
 //! a level at a time ([`super::nest`]). The page is fitted round what is on it.
 
+use std::sync::Arc;
+
 use diacraft_doc::Document;
 use diacraft_graphml::notes::class;
 use diacraft_graphml::{Graph, Notes};
 use diacraft_layout::Direction;
+use diacraft_render::page_paper_size;
 
 use super::plane::{Plane, centre};
 use crate::draw::relayout::{DEFAULT_SPACING_INCHES, STRAIGHT_BENDS_AT_LANES};
 use crate::graphpage::NoMemory;
-use crate::graphpage::arrange::{Arranged, Drawn, Flowing, MARGIN, fit, lay_out, part, route, to_margins, within, work_out};
+use crate::graphpage::arrange::{Arranged, Drawn, Flowing, MARGIN, RankLines, fit, lay_out, part, route, to_margins, within, work_out};
+use crate::graphpage::cells::put;
+use crate::graphpage::paper::paper_of;
+use crate::stencil::plain;
 
 /// How Re-Layout Page lays a graph out that says nothing of it: down the page, with the spaces a page has and right-angle connectors.
 pub(super) const FLOWING: Flowing = Flowing {
     direction: Direction::TopToBottom,
     gaps: (DEFAULT_SPACING_INCHES, DEFAULT_SPACING_INCHES),
-    routes: (1.0, 1.0),
+    lines: RankLines::RightAngle,
     straight_bends: STRAIGHT_BENDS_AT_LANES,
 };
 
@@ -93,8 +99,12 @@ pub(super) fn arrange(doc: &mut Document, pages: &[(u32, Layout, Drawn)], room: 
                 Layout::Made => lay_out(doc, *page, &FLOWING, drawn),
                 Layout::File(_) | Layout::Nested => {
                     let left_unrouted = route(doc, *page, &drawn.unrouted);
-                    part(doc, *page, drawn);
-                    Arranged { left_unrouted, refused: fit(doc, *page, drawn, margin).err() }
+                    part(doc, *page, &drawn.bundles);
+                    let refused = fit(doc, *page, drawn, margin).err();
+                    if refused.is_none() && matches!(layout, Layout::File(_)) {
+                        set_paper(doc, *page);
+                    }
+                    Arranged { left_unrouted, refused }
                 }
             };
             all.left_unrouted = all.left_unrouted.saturating_add(one.left_unrouted);
@@ -102,4 +112,17 @@ pub(super) fn arrange(doc: &mut Document, pages: &[(u32, Layout, Drawn)], room: 
         }
         Some(all)
     })
+}
+
+/// Gives the page `page` the paper of the size its cells give and the way it is held.
+fn set_paper(doc: &mut Document, page: u32) {
+    let Some((width, height)) = page_paper_size(doc, page) else { return };
+    let (kind, way) = paper_of(width, height);
+    if let Some(page) = crate::draw::page_mut(doc, page) {
+        let sheet = Arc::make_mut(&mut page.sheet);
+        if let Some(kind) = kind {
+            put(sheet, "PaperKind", plain(f64::from(kind)));
+        }
+        put(sheet, "PrintPageOrientation", plain(way.print_code()));
+    }
 }

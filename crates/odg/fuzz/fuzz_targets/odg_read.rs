@@ -3,9 +3,9 @@
 //! The first byte picks what the rest is, so that the fuzzer explores the reader and not only the archive: 0 to 3 the page body of an honest package
 //! ([`package`]) or flat drawing ([`flat`]), of a drawing or of a template; 4 to 7 the data of `meta.xml`, `settings.xml`, the manifest or the font
 //! faces ([`package_data`]); 8 comments ([`annotated`]); 9 a gradient ([`package_gradient`]); 10 master pages ([`mastered`]); 11 shapes
-//! ([`package_shapes`]); 12 language attributes ([`package_languages`]); any other byte reads the bytes as they are. A read gives a document or an
-//! error, a document holds the model's caps and the index's promises, and **a read on threads is the read on one**; anything else is a crash the
-//! fuzzer reports.
+//! ([`package_shapes`]); 12 language attributes ([`package_languages`]); 13 tables ([`package_tables`]); any other byte reads the bytes as they
+//! are. A read gives a document or an error, a document holds the model's caps and the index's promises, and **a read on threads is the read on
+//! one**; anything else is a crash the fuzzer reports. `odg_read.dict` beside this folder names the words of a table for `-dict`.
 #![no_main]
 
 use diacraft_container::zip::{ArchiveWriter, Method};
@@ -134,6 +134,50 @@ fn package_shapes(rest: &[u8]) -> Option<Vec<u8>> {
     w.add("mimetype", MEDIA.as_bytes(), Method::Stored).ok()?;
     w.add("content.xml", content.as_bytes(), Method::Deflated).ok()?;
     w.add("styles.xml", STYLES.as_bytes(), Method::Deflated).ok()?;
+    w.add("META-INF/manifest.xml", MANIFEST.as_bytes(), Method::Deflated).ok()?;
+    w.finish().ok()
+}
+
+/// Small tables as seeds: spans and covered cells, repeats and header rows, a template with its parts, styles of rows and columns, and a table inside a cell.
+const SEED_TABLES: &str = concat!(
+    r#"<draw:frame svg:x="1cm" svg:y="1cm" svg:width="7cm" svg:height="3cm"><table:table table:template-name="T" table:use-first-row-styles="true" table:use-banding-rows-styles="true">"#,
+    r#"<table:table-column table:style-name="co1" table:number-columns-repeated="2"/><table:table-column table:default-cell-style-name="ce1"/>"#,
+    r#"<table:table-header-rows><table:table-row table:style-name="ro1"><table:table-cell table:number-columns-spanned="2" table:number-rows-spanned="2"><text:p>a</text:p></table:table-cell>"#,
+    r#"<table:covered-table-cell><text:p>z</text:p></table:covered-table-cell><table:table-cell table:style-name="ce1"><text:p>b <text:span>c</text:span></text:p></table:table-cell></table:table-row></table:table-header-rows>"#,
+    r#"<table:table-row table:number-rows-repeated="2"><table:table-cell table:number-columns-repeated="2"/><table:table-cell table:number-columns-spanned="9"/></table:table-row>"#,
+    r#"<table:table-row table:default-cell-style-name="ce1"><table:table-cell><text:p>d</text:p><table:table><table:table-column/><table:table-row><table:table-cell/></table:table-row></table:table></table:table-cell></table:table-row>"#,
+    r#"</table:table></draw:frame>"#
+);
+
+/// The styles the seed tables name.
+const TABLE_STYLES: &str = concat!(
+    r#"<style:style style:name="co1" style:family="table-column"><style:table-column-properties style:column-width="2cm" style:rel-column-width="3*"/></style:style>"#,
+    r#"<style:style style:name="ro1" style:family="table-row"><style:table-row-properties style:row-height="1cm" style:min-row-height="2cm"/></style:style>"#,
+    r#"<style:style style:name="ce1" style:family="table-cell"><style:graphic-properties draw:fill="solid" draw:fill-color="&#35;ff0000" draw:opacity="40%" fo:padding="0.1cm" draw:textarea-vertical-align="middle"/>"#,
+    r#"<style:paragraph-properties fo:border="1pt solid &#35;000000" fo:border-bottom="3pt double &#35;00aa00" style:border-line-width="0.02cm 0.03cm 0.04cm"/><style:text-properties fo:font-size="16pt"/></style:style>"#,
+    r#"<table:table-template table:name="T"><table:first-row table:style-name="ce1"/><table:odd-rows table:style-name="ce1"/><table:body table:style-name="ce1"/></table:table-template>"#
+);
+
+/// An honest package whose one page holds the seed tables and then the markup `rest` gives, frames of tables among it. `None` for text that is not UTF-8 or that the archive's writer
+/// refuses.
+fn package_tables(rest: &[u8]) -> Option<Vec<u8>> {
+    let text = std::str::from_utf8(rest).ok()?;
+    let styles = STYLES
+        .replacen("<office:document-styles", r#"<office:document-styles xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0""#, 1)
+        .replacen("</office:styles>", &format!("{TABLE_STYLES}</office:styles>"), 1);
+    let content = format!(
+        concat!(
+            r#"<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" "#,
+            r#"xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" "#,
+            r#"xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" office:version="1.3">"#,
+            r#"<office:body><office:drawing><draw:page draw:name="p">{}{}</draw:page></office:drawing></office:body></office:document-content>"#
+        ),
+        SEED_TABLES, text
+    );
+    let mut w = ArchiveWriter::new();
+    w.add("mimetype", MEDIA.as_bytes(), Method::Stored).ok()?;
+    w.add("content.xml", content.as_bytes(), Method::Deflated).ok()?;
+    w.add("styles.xml", styles.as_bytes(), Method::Deflated).ok()?;
     w.add("META-INF/manifest.xml", MANIFEST.as_bytes(), Method::Deflated).ok()?;
     w.finish().ok()
 }
@@ -353,6 +397,10 @@ fuzz_target!(|data: &[u8]| {
     // The kind a wrapped package is, which a read that succeeds says.
     let (bytes, kind) = match data.split_first() {
         Some((8, rest)) => match annotated(rest) {
+            Some(bytes) => (bytes, Some(Variant::Drawing)),
+            None => return,
+        },
+        Some((13, rest)) => match package_tables(rest) {
             Some(bytes) => (bytes, Some(Variant::Drawing)),
             None => return,
         },

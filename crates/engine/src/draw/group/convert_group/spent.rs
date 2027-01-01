@@ -19,7 +19,10 @@ impl Spent {
     pub(super) fn check(&self) -> Result<(), Problem> {
         let limits = Limits::CEILING;
         let most = |what: &str, got: u64, max: usize| {
-            Problem::failed(format!("the pictures make {got} {what} between them, and Convert to Group makes at most {max} in one step"))
+            Problem::failed(format!(
+                // i18n: what = shapes | path segments
+                "the pictures make {got} {what} between them, and Convert to Group makes at most {max} in one step"
+            ))
         };
         if self.shapes > limits.max_shapes as u64 {
             return Err(most("shapes", self.shapes, limits.max_shapes));

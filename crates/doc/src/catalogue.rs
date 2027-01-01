@@ -89,6 +89,24 @@ pub fn cell_info(section: Option<&str>, name: &str) -> CellInfo {
     }
 }
 
+/// Whether a `Geometry` row of type `row_type` gives its `X` and `Y` as shares of the shape's width and height and not as lengths.
+pub fn is_relative(row_type: &str) -> bool {
+    matches!(row_type, "RelMoveTo" | "RelLineTo" | "RelCubBezTo" | "RelQuadBezTo" | "RelEllipticalArcTo")
+}
+
+/// The kind of value of the cell `name` in a `Geometry` row of type `row_type` (`None` when no sheet gives the row one). A cell that is a **share of the shape's size** is a plain
+/// number, whatever the same cell is on an absolute row: `X` and `Y` on a relative row ([`is_relative`]), `A` and `B` on the relative curves (`RelCubBezTo`, `RelQuadBezTo`,
+/// `RelEllipticalArcTo`) and `C` and `D` on `RelCubBezTo`. The elliptical arc's `C` and `D` are an
+/// angle and a ratio on both kinds of row and are no shares. Every other cell has the kind the catalogue gives it by name.
+pub fn geometry_kind(row_type: Option<&str>, name: &str) -> ValueKind {
+    let share = match (row_type, name) {
+        (Some(row_type), "X" | "Y") => is_relative(row_type),
+        (Some("RelCubBezTo" | "RelQuadBezTo" | "RelEllipticalArcTo"), "A" | "B") | (Some("RelCubBezTo"), "C" | "D") => true,
+        _ => false,
+    };
+    if share { ValueKind::Scalar } else { cell_info(Some("Geometry"), name).kind }
+}
+
 fn row_entry(section: &str, name: &str) -> Option<&'static RowEntry> {
     table::ROWS.binary_search_by(|e| (e.section, e.name).cmp(&(section, name))).ok().and_then(|i| table::ROWS.get(i))
 }

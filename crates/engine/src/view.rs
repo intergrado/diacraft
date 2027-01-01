@@ -4,8 +4,8 @@
 //! ([`WindowFlags`]), so every save writes them: a VSDX file's windows part (`vsdx`'s `sync_windows`), a `.diacraft` file's model, an `.odg` file's
 //! DiaCraft document file (`odg`'s `ext::docfile`; no item of `settings.xml` is read for them). `window.settings.set` writes
 //! them (`cmd/app/window.rs`), and the window shows what [`view_settings`] reads. Turning one makes the drawing unsaved and is no undo step
-//! (`crate::Session::edit_view`); undo and redo leave them, the AutoConnect box, the Snap & Glue options and the Page Breaks box alone
-//! (`carry_settings`, `HeldSettings`).
+//! (`crate::Session::edit_view`); undo and redo leave them, the AutoConnect box, the Snap & Glue options, the Page Breaks box and whether the
+//! Document Stencil shows alone (`carry_settings`, `HeldSettings`).
 
 use std::sync::Arc;
 
@@ -37,6 +37,12 @@ pub(crate) const AUTOCONNECT_NOT_KEPT: &str =
 pub(crate) const PAGE_BREAKS_NOT_KEPT: &str =
     "this drawing holds extension data of a version this build does not change (it is kept as it is), so the Page Breaks box cannot be kept in it";
 
+/// The child of the extension data that says whether the Document Stencil shows with the drawing, and its attribute: `on` is `1`.
+const DOCUMENT_STENCIL_CHILD: &str = "document_stencil";
+
+/// The words of a drawing whose extension data is of a version this build does not change: whether the Document Stencil shows has no place in it.
+pub(crate) const DOCUMENT_STENCIL_NOT_KEPT: &str = "this drawing holds extension data of a version this build does not change (it is kept as it is), so the Document Stencil box cannot be kept in it";
+
 /// What the four View settings show.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ViewSettings {
@@ -62,7 +68,9 @@ pub(crate) struct HeldSettings {
     autoconnect: Option<RawAttrs>,
     /// The attributes of the `page_breaks` child of DiaCraft's data: `on="1"` for a box turned on.
     page_breaks: Option<RawAttrs>,
-    /// The attributes of the `snap` child of DiaCraft's data: the Snap and Glue switches and the snap strengths that are not the defaults.
+    /// The attributes of the `document_stencil` child of DiaCraft's data: `on="1"` for a Document Stencil that shows.
+    document_stencil: Option<RawAttrs>,
+    /// The attributes of the `snap` child of DiaCraft's data: the Snap and Glue switches.
     snap_part: Option<RawAttrs>,
     /// The attributes of the `quick_shapes` child of DiaCraft's data: the Quick Shapes the drawing set (`stencil/catalogue/quick.rs`).
     quick: Option<RawAttrs>,
@@ -83,6 +91,7 @@ impl HeldSettings {
             windows: windows_part(doc).cloned(),
             autoconnect: doc.diacraft_child(AUTOCONNECT_CHILD).map(|child| child.attrs.clone()),
             page_breaks: doc.diacraft_child(PAGE_BREAKS_CHILD).map(|child| child.attrs.clone()),
+            document_stencil: doc.diacraft_child(DOCUMENT_STENCIL_CHILD).map(|child| child.attrs.clone()),
             snap_part: doc.diacraft_child(crate::snap::settings::PART_CHILD).map(|child| child.attrs.clone()),
             quick: crate::stencil::quick::held_attrs(doc),
             show_tags: doc.comments.show_tags,
@@ -183,7 +192,7 @@ fn put_child(doc: &mut Document, name: &str, attrs: Option<&RawAttrs>) {
 }
 
 /// `target` (a document the history goes back to or on to) holding the settings `held` (what the drawing holds now): **undo and redo leave the settings that are no undo step alone**.
-/// The windows part is [`carry_windows_part`]'s. The AutoConnect box, the Snap & Glue switches and strengths, and the words of `DocumentSettings` are compared by what they say (the
+/// The windows part is [`carry_windows_part`]'s. The AutoConnect box, the Snap & Glue switches, and the words of `DocumentSettings` are compared by what they say (the
 /// attributes of the child and the text of the words, not the prefix of a name), and `target` itself is the document when it holds them as `held` does already, so that an undo back to
 /// the saved drawing is that drawing and is clean when the settings are the saved ones. Another document, sharing all but them, when it does not: it is another allocation than the
 /// saved one, so the drawing is unsaved, its settings not being the ones the file holds.
@@ -193,6 +202,7 @@ pub(crate) fn carry_settings(target: Arc<Document>, held: &HeldSettings) -> Arc<
     let child = |doc: &Document, name: &str| doc.diacraft_child(name).map(|child| child.attrs.clone());
     let same = child(&target, AUTOCONNECT_CHILD) == held.autoconnect
         && child(&target, PAGE_BREAKS_CHILD) == held.page_breaks
+        && child(&target, DOCUMENT_STENCIL_CHILD) == held.document_stencil
         && child(&target, crate::snap::settings::PART_CHILD) == held.snap_part
         && child(&target, crate::stencil::quick::CHILD) == held.quick
         && target.snap_words() == held.words
@@ -207,6 +217,7 @@ pub(crate) fn carry_settings(target: Arc<Document>, held: &HeldSettings) -> Arc<
     }
     put_child(&mut doc, AUTOCONNECT_CHILD, held.autoconnect.as_ref());
     put_child(&mut doc, PAGE_BREAKS_CHILD, held.page_breaks.as_ref());
+    put_child(&mut doc, DOCUMENT_STENCIL_CHILD, held.document_stencil.as_ref());
     put_child(&mut doc, crate::snap::settings::PART_CHILD, held.snap_part.as_ref());
     put_child(&mut doc, crate::stencil::quick::CHILD, held.quick.as_ref());
     doc.comments.show_tags = held.show_tags;
@@ -314,14 +325,14 @@ pub fn page_breaks_held(doc: &Document) -> Option<bool> {
     doc.window_flags().and_then(|flags| flags.page_breaks).or_else(|| doc.page_breaks_in_data())
 }
 
-/// Whether the Page Breaks box of `doc` goes into its drawing window: **the drawing came from a VSDX file** (its model holds the package's own rows, not a
-/// windows part alone), whose window is the box's place in that format, or **its drawing window holds a value for the box already** (a part a VSDX
+/// Whether the Page Breaks box of `doc` goes into its drawing window: **the drawing came from a VSDX file** (its model holds the package's own rows, not only a
+/// windows part and the objects that a paste brought), whose window is the box's place in that format, or **its drawing window holds a value for the box already** (a part a VSDX
 /// file gave a drawing saved since as another format, or one a new drawing's VSDX save wrote), which is read first and so is the one to change. Not for a drawing whose
 /// file's windows part is held as bytes, which has no place for it. Every other drawing (a new one, an `.odg`, a flat `.fodg`, a `.diacraft` of no VSDX file) keeps the
 /// box in DiaCraft's own data: a flat drawing keeps that data and not a windows part.
 fn page_breaks_in_window(doc: &Document) -> bool {
     let Some(held) = doc.vsdx.as_deref() else { return false };
-    !windows_held_as_bytes(doc) && (!held.holds_windows_alone() || doc.window_flags().is_some_and(|flags| flags.page_breaks.is_some()))
+    !windows_held_as_bytes(doc) && (!held.is_of_no_package() || doc.window_flags().is_some_and(|flags| flags.page_breaks.is_some()))
 }
 
 /// Whether `doc` shows its page breaks (ours): **off for a drawing that holds nothing**. The specification states no default for the desktop application
@@ -352,6 +363,22 @@ pub(crate) fn set_page_breaks(doc: &mut Document, on: bool) -> Result<bool, &'st
     }
     let kept = if on { doc.set_diacraft_child(PAGE_BREAKS_CHILD, Some(&[("on", "1")])) } else { doc.set_diacraft_child(PAGE_BREAKS_CHILD, None) };
     if kept { Ok(true) } else { Err(PAGE_BREAKS_NOT_KEPT) }
+}
+
+/// Whether the Document Stencil shows with `doc`: **off for a drawing that says nothing**, in every format.
+pub fn document_stencil_on(doc: &Document) -> bool {
+    doc.diacraft_child(DOCUMENT_STENCIL_CHILD).and_then(|child| child.attrs.get("on")).is_some_and(|on| matches!(on.trim(), "1" | "true"))
+}
+
+/// Sets whether the Document Stencil shows with `doc`: on is written into DiaCraft's own extension data, which every format carries, and off takes
+/// the data out again. -> whether `doc` changed; `Err` (in words) for a drawing whose extension data is of a version this build does not change.
+pub(crate) fn set_document_stencil(doc: &mut Document, on: bool) -> Result<bool, &'static str> {
+    if document_stencil_on(doc) == on {
+        return Ok(false);
+    }
+    let kept =
+        if on { doc.set_diacraft_child(DOCUMENT_STENCIL_CHILD, Some(&[("on", "1")])) } else { doc.set_diacraft_child(DOCUMENT_STENCIL_CHILD, None) };
+    if kept { Ok(true) } else { Err(DOCUMENT_STENCIL_NOT_KEPT) }
 }
 
 #[cfg(test)]

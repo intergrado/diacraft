@@ -2,7 +2,7 @@
 
 use std::ffi::OsString;
 
-use diacraft_desktop::args::{Action, Options, USAGE, parse, splash_enabled_with};
+use diacraft_desktop::args::{Action, Options, parse, splash_enabled_with, usage};
 use diacraft_desktop::test_support::DEFAULT_CONTROL_PORT;
 
 // ---- the automation roots (gaps A2 and A5) ------------------------------------------------------------------------------------------------------
@@ -179,7 +179,7 @@ fn the_usage_text_names_every_option_and_the_variables() {
         "WGPU_BACKEND",
         "7997",
     ] {
-        assert!(USAGE.contains(needle), "{needle} missing from the usage text");
+        assert!(usage::plain().contains(needle), "{needle} missing from the usage text");
     }
 }
 
@@ -272,7 +272,7 @@ fn a_file_named_like_a_root_flag_after_two_dashes_is_a_file() {
 #[test]
 fn the_help_says_what_the_roots_are_and_how_to_give_them() {
     for word in ["--automation-read-root", "--automation-write-root", "DIACRAFT_AUTOMATION_READ_ROOT", "DIACRAFT_AUTOMATION_WRITE_ROOT", "folder"] {
-        assert!(USAGE.contains(word), "the help does not say {word}");
+        assert!(usage::plain().contains(word), "the help does not say {word}");
     }
 }
 
@@ -317,11 +317,45 @@ fn reset_graphics_is_an_option_of_the_start_and_opens_the_window_as_usual() {
 #[test]
 fn the_usage_text_documents_reset_graphics_and_the_probe_fault_diagnostic() {
     for needle in ["--reset-graphics", "DIACRAFT_GPU_PROBE_FAIL", ":abort", ":hang", "DirectX 12 before Vulkan"] {
-        assert!(USAGE.contains(needle), "{needle} missing from the usage text");
+        assert!(usage::plain().contains(needle), "{needle} missing from the usage text");
     }
     let seconds = diacraft_desktop::graphics::PROBE_GIVE_UP.as_secs();
-    assert!(USAGE.contains(&format!("gives up after {seconds} s")), "the usage text names the time the start waits for a test ({seconds} s)");
+    assert!(
+        usage::plain().contains(&format!("gives up after {seconds} s")),
+        "the usage text names the time the start waits for a test ({seconds} s)"
+    );
     assert_eq!(seconds, 12);
+}
+
+// ---- --new-window ----
+
+fn asks_for_a_window(args: &[&str]) -> Result<(bool, Option<String>), String> {
+    match run(args, None)? {
+        Action::Run(Options { new_window, path, .. }) => Ok((new_window, path)),
+        other => panic!("expected to run, got {other:?}"),
+    }
+}
+
+#[test]
+fn new_window_is_an_option_of_the_start_with_or_without_a_file() {
+    let plan = || Some("plan.vsdx".to_owned());
+    assert_eq!(asks_for_a_window(&["plan.vsdx"]), Ok((false, plan())), "a file goes to the window that runs unless it is asked otherwise");
+    assert_eq!(asks_for_a_window(&["--new-window"]), Ok((true, None)));
+    assert_eq!(asks_for_a_window(&["--new-window", "plan.vsdx"]), Ok((true, plan())));
+    assert_eq!(asks_for_a_window(&["plan.vsdx", "--new-window"]), Ok((true, plan())));
+    assert_eq!(asks_for_a_window(&["--new-window", "--new-window", "plan.vsdx"]), Ok((true, plan())), "said twice is said once");
+    // After the two dashes it is a file's name, and only the whole word is the option.
+    assert_eq!(asks_for_a_window(&["--", "--new-window"]), Ok((false, Some("--new-window".to_owned()))));
+    assert!(asks_for_a_window(&["--new-windows"]).unwrap_err().contains("unknown argument"));
+    assert!(asks_for_a_window(&["--new-window=yes"]).unwrap_err().contains("unknown argument"));
+}
+
+#[test]
+fn the_usage_text_says_where_a_file_opens() {
+    for needle in ["--new-window", "FILE opens there in a tab of its own", "A start with\n                     --control, --lang or --reset-graphics"]
+    {
+        assert!(usage::plain().contains(needle), "{needle} missing from the usage text");
+    }
 }
 
 // ---- --automation-open-links ----
@@ -358,7 +392,7 @@ fn the_leave_to_open_links_without_a_control_channel_is_an_error_in_words() {
 #[test]
 fn the_help_says_what_the_leave_to_open_links_does() {
     for word in ["--automation-open-links", "window.followLink", "web or mail address", "Needs --control"] {
-        assert!(USAGE.contains(word), "the help does not say {word}");
+        assert!(usage::plain().contains(word), "the help does not say {word}");
     }
 }
 
@@ -378,12 +412,15 @@ fn lang_takes_auto_or_an_offered_code_in_either_spelling_and_any_case() {
     }
     assert_eq!(language(&["--lang", "auto"], None), Ok(Some("auto".to_owned())));
     assert_eq!(language(&["--lang=en"], None), Ok(Some("en".to_owned())));
+    for args in [["--lang", "en-DE"].as_slice(), &["--lang=en-de"]] {
+        assert_eq!(language(args, None), Ok(Some("en-de".to_owned())), "a region for the numbers may come after the language: {args:?}");
+    }
     assert_eq!(language(&[], None), Ok(None));
 }
 
 #[test]
 fn a_code_that_is_not_offered_and_a_missing_or_repeated_one_are_errors_in_words() {
-    for args in [["--lang", "xx"].as_slice(), &["--lang="], &["--lang", "de-DE"]] {
+    for args in [["--lang", "xx"].as_slice(), &["--lang="], &["--lang", "xx-DE"], &["--lang", "de-DEU"]] {
         let error = language(args, None).unwrap_err();
         assert!(error.contains("--lang") && error.contains("auto") && error.contains("de"), "{args:?}: {error}");
     }
@@ -406,7 +443,7 @@ fn the_variable_is_used_without_the_flag_and_the_flag_wins() {
 fn lang_after_the_two_dashes_is_a_file() {
     assert_eq!(file(&["--", "--lang=de"]), Some("--lang=de".to_owned()));
     for needle in ["--lang <code>", "DIACRAFT_LANG", "DIACRAFT_I18N_DIR"] {
-        assert!(USAGE.contains(needle), "{needle} missing from the usage text");
+        assert!(usage::plain().contains(needle), "{needle} missing from the usage text");
     }
 }
 

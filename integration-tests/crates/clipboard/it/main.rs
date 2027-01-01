@@ -19,4 +19,5 @@ mod webmap;
 #[cfg(windows)]
 mod windows;
 mod x11;
+mod x11_changes;
 mod xserver;

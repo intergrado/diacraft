@@ -1,4 +1,4 @@
-//! Kani proof harness for the admission of a connector label's saved anchor (`Anchor::from_components`, `model/connectors/edges.rs`): the four `User` cells are
+//! Kani proof harness for the admission of a connector label's saved anchor (`Anchor::from_components`, `model/connectors/edges/anchor.rs`): the four `User` cells are
 //! taken together or not at all. Run with `cargo xtask kani` (`docs/proofs.md`, "Run them").
 
 use crate::report::Anchor;

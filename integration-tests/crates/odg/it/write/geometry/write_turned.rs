@@ -11,7 +11,7 @@ use diacraft_doc::{Cell, CellName, Shape, Value};
 use diacraft_odg::WriteError;
 
 use crate::support::drawing::{Drawing, cm};
-use crate::write::plan::write_core::{Open, custom, open, part, real};
+use crate::write::plan::write_core::{Open, custom, open, part, real, turn_and_rest};
 use crate::write::shapes::write_new::{push_shape, rectangle};
 use crate::write::shapes::write_units::in_centimetres;
 
@@ -101,7 +101,9 @@ fn a_new_shape_turned_30_degrees_is_written_as_rotate_then_translate_and_reads_b
     });
     let content = part(&case.saved.bytes, "content.xml");
     let shape = element(&content);
-    assert!(shape.contains(r#"svg:width="4cm" svg:height="2cm" draw:transform="rotate (0.5235987755982988) translate (5cm 10cm)""#), "{shape}");
+    let (turn, rest) = turn_and_rest(&shape);
+    assert!((turn - 0.5235987755982988).abs() < 1e-15, "{shape}");
+    assert!(rest.contains(r#"svg:width="4cm" svg:height="2cm" draw:transform="rotate (<turn>) translate (5cm 10cm)""#), "{shape}");
     assert!(!shape.contains("svg:x=") && !shape.contains("svg:y="), "a turned shape has no svg:x or svg:y: {shape}");
     assert!(!content.contains(" diacraft:"), "no tier 2: the turn is what the reader gives back: {content}");
     let (read, report) = read_shape(&case);

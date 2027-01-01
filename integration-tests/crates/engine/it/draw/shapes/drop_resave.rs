@@ -764,14 +764,15 @@ fn a_template_drawing_of_odg_frames_saved_as_a_vsdx_type_is_saved_again_as_it_wa
 
 /// The ways to make a drawing that has no working file and holds no picture of an `.odg`: a new drawing of two rectangles with text, a drawing made from an `.otg` template of two rectangles, one
 /// made from a `.vstx` template, and **a new drawing with a picture inserted from a file** (the picture the drawing holds by its bytes is the one the file names by a row of its
-/// own, `patch::shows_the_same`, and the drawing is still not made another model; a second Save into a VSDX file would otherwise be refused "a change to the picture of a shape").
+/// own, `picture_change::shows_the_same`, and the drawing is still not made another model; a second Save into a VSDX file would otherwise be refused "a change to the picture of a shape").
 fn drawings_with_no_file_and_no_odg_picture(dir: &Dir) -> Vec<(&'static str, Start<'_>)> {
     let vstx = VsdxBuilder::new()
         .document_type(diacraft_vsdx::Variant::from_extension("vstx").unwrap().content_type())
         .page(PageSpec::new(1, "Page-1").sheet(r#"<Cell N="PageWidth" V="8.5"/><Cell N="PageHeight" V="11"/>"#).shapes(&shape(1, &rect_cells(2.0))))
         .build();
     let rects = format!("{}{}", rect("R", (2.0, 8.0, 4.0, 2.0), ""), rect("S", (8.0, 8.0, 4.0, 2.0), ""));
-    let otg = Drawing::new().page(&rects).bytes_of_type(crate::support::odg_build::TEMPLATE);
+    // It names the colour of its letters: where a file names none they are automatic, which no VSDX file holds.
+    let otg = Drawing::new().common(crate::support::odg_build::BLACK_LETTERS).page(&rects).bytes_of_type(crate::support::odg_build::TEMPLATE);
     vec![
         ("a new drawing", Box::new(new_drawing)),
         ("a drawing made from an .otg of two rectangles", Box::new(move || opened(dir, "rects.otg", &otg))),

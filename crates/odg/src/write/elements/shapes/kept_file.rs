@@ -3,6 +3,10 @@
 use std::borrow::Cow;
 use std::collections::HashMap;
 
+use diacraft_doc::RawElement;
+
+use crate::ext::words_image;
+use crate::read::kept::odfdoc::OTHER;
 use crate::write::markup::emit::Pfx;
 use crate::write::markup::kept::Need;
 use crate::write::markup::scan::ScanPage;
@@ -10,9 +14,10 @@ use crate::write::model::shapes_as_read::AsRead;
 use crate::write::splice::shapes::glue::ModelPoints;
 use crate::write::{markup::kept, markup::scan, model, splice};
 
+use super::connection_points::model_points::Listing;
 use super::{
-    AltRows, Editor, KeptMarkup, Kind, NewShape, WriteError, goes_before_text, local_of, place_in_custom, refuse, rows_are_own, usual_name,
-    with_paired_ids, written_attributes,
+    AltRows, Editor, KeptMarkup, KeptText, Kind, LineGlue, NewShape, WriteError, goes_before_text, local_of, place_in_custom, refuse, rows_are_own,
+    usual_name, with_paired_ids, written_attributes,
 };
 
 /// What the kept markup of one new shape carries from phase to phase.
@@ -29,7 +34,6 @@ struct KeptFile<'a, 'e, 'w> {
     out: KeptMarkup,
     held_first: Option<usize>,
     has_geometry: bool,
-    read_mirrors: (bool, bool),
     after_content: bool,
     written_from_rows: bool,
     lists_rows: Option<bool>,
@@ -60,14 +64,15 @@ impl<'a, 'e, 'w> KeptFile<'a, 'e, 'w> {
         if !locals.contains_key("dr3d") && matches!(self.ed.need(self.page, "dr3d", self.pfx, (true, None)), Need::Unknown) {
             locals.insert("dr3d", scan::DR3D_URI);
         }
+        // The model path never copies a shape, so the ids that a shape of the file held are written as the file had them, whether a connector names it or not. In a file
+        // that is saved into, the shape is a new one: it has the id that a connector names it by ([`Editor::new_target_id`]) or none, for another may have taken its own.
+        let own_ids = self.ed.work.model_path && self.n.object.is_none();
         let (held, no_id) = with_paired_ids(&kept.raw, self.ed.legacy)?;
-        self.out.left_attrs = self.out.left_attrs.saturating_add(no_id);
+        self.out.left_attrs = self.out.left_attrs.saturating_add(if own_ids { no_id } else { 0 });
         for (name, value) in held {
             // A shape read from a file keeps its own `draw:text-style-name`; a new shape names the paragraph style the writer makes it.
             let own_text_style = self.as_read && name == "draw:text-style-name";
-            // The ids a shape of the file held are written as the file had them: the model path never copies a shape, and the id of a shape no connector names is no
-            // less its own than one that is named.
-            let own_id = matches!(name, "xml:id" | "draw:id");
+            let own_id = own_ids && matches!(name, "xml:id" | "draw:id");
             if (written.contains(&name) && !own_text_style && !own_id) || name == "draw:z-index" || name.starts_with("xmlns") {
                 continue;
             }
@@ -76,6 +81,9 @@ impl<'a, 'e, 'w> KeptFile<'a, 'e, 'w> {
             if !kept::is_qname(name) || splice::has_bad_char(value) {
                 return refuse(splice::WORDS_XML_CHAR);
             }
+            // (The style of the text is found when the element is written, with the rows of its words: `Editor::text_style_element`.)
+            let led = if name.ends_with(":style-name") { self.ed.name_that_leads(OTHER, value)? } else { None };
+            let value = led.as_deref().unwrap_or(value);
             if self.ed.carry_attribute(self.kind, (name, value), &locals, (self.page, self.pfx), (&mut self.out, &mut size))? {
                 continue;
             }
@@ -176,15 +184,8 @@ impl<'a, 'e, 'w> KeptFile<'a, 'e, 'w> {
         Ok(true)
     }
 
-    fn name_uri(&self, el: &diacraft_doc::RawElement) -> Option<String> {
-        let prefix = el.name.split_once(':').map_or("", |(p, _)| p);
-        if let Some(uri) = kept::own_binding(&el.attrs, prefix) {
-            return Some(uri.to_owned());
-        }
-        match self.ed.need(self.page, prefix, self.pfx, (false, None)) {
-            Need::Bound(uri) | Need::Declare(uri) => Some(uri),
-            Need::Unknown => None,
-        }
+    fn name_uri(&self, el: &RawElement) -> Option<String> {
+        self.ed.name_uri(el, self.page, self.pfx)
     }
 
     /// A custom shape's geometry element is the one in ODF's drawing namespace, by the namespace its prefix stands for where it is written. The outline of a shape the file's element
@@ -193,13 +194,17 @@ impl<'a, 'e, 'w> KeptFile<'a, 'e, 'w> {
     fn geometry(&mut self) -> Result<(), WriteError> {
         let kind = self.kind;
         let (page, pfx) = (self.page, self.pfx);
-        let is_geometry = |ed: &Editor<'_, '_>, e: &diacraft_doc::RawElement| {
+        let is_geometry = |ed: &Editor<'_, '_>, e: &RawElement| {
             kind == Kind::Custom && local_of(&e.name) == "enhanced-geometry" && ed.name_uri(e, page, pfx).as_deref() == Some(scan::DRAW_URI)
         };
         let held_geometry =
             if kind == Kind::Custom { crate::write::styling::held::enhanced_geometry(&self.n.shape, |e| is_geometry(self.ed, e)) } else { None };
         self.has_geometry = held_geometry.is_some();
-        self.read_mirrors = held_geometry.map_or((false, false), splice::shapes::mirrors::mirrors_of);
+        self.out.read_mirrors = match held_geometry {
+            Some(el) => splice::shapes::mirrors::mirrors_of(el),
+            None if kind == Kind::Picture => self.ed.held_style_mirrors(self.read)?,
+            None => (false, false),
+        };
         if let Some(el) = held_geometry
             && model::bounded_element(el, super::MOST_KEPT_PER_SHAPE)
         {
@@ -234,9 +239,11 @@ impl<'a, 'e, 'w> KeptFile<'a, 'e, 'w> {
         Ok(())
     }
 
-    /// **The glue points of the rows the session changed**: the elements the file had stand for rows that are as they were read, and the rows it added have none.
+    /// **The glue points of the rows the session changed, or of a shape that stands otherwise than its file had it**: the elements the file had stand for rows that are as they were read, and the
+    /// rows it added have none.
     fn model_points(&mut self) -> Result<(), WriteError> {
-        self.points = self.ed.model_points(self.n, self.kind, self.read, self.held_first, self.read_mirrors, self.pfx)?;
+        let listing = Listing { held_first: self.held_first, from_rows: self.written_from_rows, mirrors: self.out.read_mirrors };
+        self.points = self.ed.model_points(self.n, self.kind, self.read, listing, self.pfx)?;
         Ok(())
     }
 
@@ -244,23 +251,34 @@ impl<'a, 'e, 'w> KeptFile<'a, 'e, 'w> {
     /// whose words were the element's till then) has that one written, and keeps no `text:p` and no `text:list` of the element it was read from.
     ///
     /// **A custom shape written from its rows that lists them as its own glue points keeps no `draw:glue-point` element of its file**: a rectangle or an ellipse that was
-    /// flipped is written as a custom shape, whose geometry lists every row; an element beside the list is a point more, with an id the list already holds. A drawn line or a picture that writes its
-    /// rows as glue points of its own keeps none either (`drawn_line_glue`, `picture_glue::of`). The children are the elements, but the geometry element (written in another form: the one held, or one made
+    /// flipped is written as a custom shape, whose geometry lists every row; an element beside the list is a point more, with an id the list already holds. A line, an outline of a line or a picture that
+    /// writes its rows as glue points of its own keeps none either (`LineGlue`, `picture_glue::of`). The children are the elements, but the geometry element (written in another form: the one held, or one made
     /// from the rows), each with the namespaces it needs.
     fn children(&mut self) -> Result<(), WriteError> {
         let nodes = std::mem::take(&mut self.nodes);
         let (kind, frame) = (self.kind, self.frame);
         let models_text = self.n.shape.text.as_ref().is_some_and(|text| !text.parts.is_empty());
+        let mut steps = 0;
         for (node, stood_after) in nodes {
             let diacraft_doc::RawNode::Element(el) = node else { continue };
+            let changed = words_image::takes_words(el, self.n.shape.text.as_deref());
+            let first = words_image::words_first(el).filter(|_| changed);
+            let el = &*words_image::for_file(el, changed);
             if models_text && matches!(&*usual_name(&el.name, self.name_uri(el).as_deref()), "text:p" | "text:list") {
                 continue;
             }
             let own = frame && self.ed.is_the_frames_picture(self.n, el, self.page, self.pfx)?;
             let linked = self.ed.link_out_of_the_package(el, self.page, self.pfx)?;
             let el = linked.as_ref().unwrap_or(el);
-            match self.ed.kept_element_declaring(el, self.page, self.pfx)? {
+            let Some(anew) = self.ed.table_anew(self.n, el, self.page)? else { continue };
+            let el = &*anew.element;
+            // (Whether a glue point is written is asked by the id that its file gave it.)
+            let is_a_point = |uri: Option<&str>| usual_name(&el.name, uri) == "draw:glue-point";
+            let points = self.points.as_ref().filter(|_| is_a_point(self.name_uri(el).as_deref()));
+            let renumbered = points.and_then(|points| points.renumbered(el));
+            match self.ed.kept_element_declaring(renumbered.as_ref().unwrap_or(el), self.page, self.pfx)? {
                 Some((text, uri, declared)) => {
+                    let text = anew.filled(text);
                     if own && uri.as_deref() == Some(scan::DRAW_URI) {
                         self.out.image = true;
                     }
@@ -270,14 +288,18 @@ impl<'a, 'e, 'w> KeptFile<'a, 'e, 'w> {
                     let stale = is_point
                         && (*self.lists_rows.get_or_insert_with(|| {
                             (self.written_from_rows && rows_are_own(&self.n.shape.sheet, None))
-                                || (kind == Kind::Line && super::drawn_line_glue(self.n).is_some())
-                                || (kind == Kind::Picture && super::picture_glue::of(self.n, self.ed.work.model_path).is_some())
+                                || LineGlue::of(self.n, kind, &mut steps).is_some_and(|glue| glue.is_own())
+                                || (kind == Kind::Picture && super::connection_points::picture_glue::of(self.n, self.ed.work.model_path).is_some())
                         }) || self.points.as_ref().is_some_and(|p| !p.keeps(&el.attrs)));
                     if stale {
                         continue;
                     }
                     if goes_before_text(uri.as_deref(), local_of(&el.name)) {
                         if self.after_content {
+                            // A frame's glue points stand before its title and its description.
+                            if uri.as_deref() == Some(scan::SVG_URI) {
+                                self.put_points_after();
+                            }
                             self.out.after.push_str(&text);
                         } else {
                             self.out.push_before(uri.as_deref(), local_of(&el.name), &text);
@@ -291,8 +313,14 @@ impl<'a, 'e, 'w> KeptFile<'a, 'e, 'w> {
                     if place_in_custom(kind, &mut self.out, (el, stood_after), (&text, uri.as_deref(), &declared)) {
                         continue;
                     }
-                    self.ed.note_replacement(&mut self.out, frame && kind == Kind::Picture && stood_after > 0, self.n, el, self.page, self.pfx)?;
+                    if frame && kind == Kind::Picture {
+                        self.ed.note_replacement(&mut self.out, stood_after > 0, self.n, el, self.page, self.pfx)?;
+                    }
                     // A picture frame writes its own picture between the children that stood before the one it showed and those that stood after it.
+                    if frame && kind == Kind::Picture && local_of(&el.name) == "image" {
+                        self.out.push_image(stood_after > 0, &text, changed, first);
+                        continue;
+                    }
                     if frame && kind == Kind::Picture && stood_after > 0 {
                         self.out.behind.push_str(&text);
                         continue;
@@ -302,10 +330,28 @@ impl<'a, 'e, 'w> KeptFile<'a, 'e, 'w> {
                 None => self.out.left_elements = self.out.left_elements.saturating_add(1),
             }
         }
-        if let Some(points) = &self.points {
+        self.ed.work.charge_steps(usize::try_from(steps).unwrap_or(usize::MAX))?;
+        if self.after_content {
+            self.put_points_after();
+        } else if let Some(points) = &self.points {
             self.out.before.push_str(&points.made);
         }
         Ok(())
+    }
+
+    /// Puts the glue points the shape writes anew after the content of its frame, once.
+    fn put_points_after(&mut self) {
+        if let Some(points) = &mut self.points {
+            self.out.after.push_str(&std::mem::take(&mut points.made));
+        }
+    }
+}
+
+impl Editor<'_, '_> {
+    /// [`Editor::kept_element`], with the declarations put on the element. The styles that it names are found or written ([`Editor::with_names_that_lead`]).
+    pub(super) fn kept_element_declaring(&mut self, el: &RawElement, page: &ScanPage, pfx: &Pfx) -> Result<Option<KeptText>, WriteError> {
+        let led = self.with_names_that_lead(el, OTHER)?;
+        self.element_declaring(led.as_ref().unwrap_or(el), page, pfx)
     }
 }
 
@@ -330,8 +376,15 @@ pub(super) fn kept_markup_of_file(
 ) -> Result<KeptMarkup, WriteError> {
     let as_read = read.is_some();
     let mut out = KeptMarkup::default();
-    // A save into the file writes none of what a new shape kept of its file but for an object, which is written as its own element again.
-    if !ed.work.model_path && !(kind == Kind::Object || (kind == Kind::Plain && read.is_some())) {
+    out.beside.no_words = n.shape.text.as_ref().is_none_or(|text| text.parts.is_empty());
+    // A save into the file writes little of what a new shape kept of its file: the other pictures of a frame, the connection points of a group and of a line, and an object, which is
+    // written as its own element again, one that an undo brought back among them.
+    if !ed.work.model_path && n.object.is_none() && !AsRead::is_written_with(kind, as_read) {
+        if kind == Kind::Picture {
+            super::picture_text::other_images::put(ed, n, (page, pfx), &mut out)?;
+        }
+        super::connection_points::file_points::put(ed, (n, kind), (page, pfx), &mut out)?;
+        ed.keep_named_side(n, pfx, &mut out)?;
         return Ok(out);
     }
     if matches!(kind, Kind::Picture | Kind::Object) {
@@ -356,7 +409,6 @@ pub(super) fn kept_markup_of_file(
         out,
         held_first: None,
         has_geometry: false,
-        read_mirrors: (false, false),
         after_content: false,
         written_from_rows: false,
         lists_rows: None,

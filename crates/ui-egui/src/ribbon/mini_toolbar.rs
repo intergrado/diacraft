@@ -11,6 +11,7 @@ mod keys;
 mod order;
 pub(crate) mod place;
 mod seen;
+mod selection;
 mod strip;
 mod text;
 
@@ -23,6 +24,7 @@ use crate::ribbon::controls::{Cx, MINI_TAB, ctl_enabled, draw_strip_control};
 use crate::ribbon::mini_strip::{self, Place};
 use crate::ribbon::pickers;
 use crate::ribbon::spec::{Ctl, Kind};
+use crate::ribbon::split_colour::Picks;
 use crate::window::i18n::ribbon_label;
 use crate::window::theme::Tokens;
 
@@ -43,7 +45,9 @@ pub(crate) struct MiniToolbar {
     /// Tab left the strip for the menu: the next frame is given an arrow key down, with which the menu takes the focus.
     to_menu: bool,
     /// The colours the left parts of the text strip's colour buttons give.
-    picks: text::Picks,
+    pub(crate) picks: Picks,
+    /// What the pointer selected in the open text, while the strip waits for it to rest (`selection.rs`).
+    words: selection::Words,
 }
 
 /// The strip while it is open.
@@ -64,6 +68,12 @@ struct Open {
     drawn: Option<Drawn>,
     /// A finger's tap opened it: it has no menu under it and ends in the down arrow that opens one (`finger.rs`).
     finger: bool,
+    /// Words selected by a drag opened it: it has no menu and takes no key from the box (`selection.rs`).
+    quiet: bool,
+    /// The Format Painter painted words under it: Escape ends the box and it together, and the selection the paint left is what it stands over (`painter.rs`).
+    painted: bool,
+    /// The paint has just changed what the strip stands over, which it takes as its own.
+    adopt: bool,
 }
 
 /// A control of the strip as drawn.
@@ -111,9 +121,21 @@ impl DiacraftApp {
         }
     }
 
-    /// Whether a control of the strip has the keyboard: the box of an open text leaves it there.
+    /// Whether the strip is one that ends with the open text: the Format Painter has painted words under it.
+    pub(crate) fn mini_ends_with_the_box(&self, ctx: &Context) -> bool {
+        self.mini_open(ctx) && self.ui.mini.open.as_ref().is_some_and(|open| open.painted)
+    }
+
+    /// The Format Painter painted words of the open text: the strip stays with what the paint left, and ends with the text.
+    pub(crate) fn mini_painted(&mut self) {
+        if let Some(open) = self.ui.mini.open.as_mut() {
+            (open.painted, open.adopt) = (true, true);
+        }
+    }
+
+    /// Whether a control of the strip has the keyboard: the box of an open text leaves it there. A strip that came by itself never holds it: the box takes it back.
     pub(crate) fn mini_has_focus(&self, ctx: &Context) -> bool {
-        let drawn = self.ui.mini.open.as_ref().and_then(|open| open.drawn.as_ref()).filter(|_| self.mini_open(ctx));
+        let drawn = self.ui.mini.open.as_ref().and_then(|open| open.drawn.as_ref()).filter(|_| self.mini_open(ctx) && !self.mini_is_quiet());
         drawn.is_some_and(|drawn| ctx.memory(|memory| memory.focused()).is_some_and(|id| drawn.position(id).is_some()))
     }
 
@@ -148,8 +170,9 @@ impl DiacraftApp {
         if !self.mini_open(ctx) || self.keytips_showing() {
             return;
         }
-        // Tab is the strip's while the menu is up (from the menu it goes into the strip) and while the focus is in the strip; the arrow keys only with the focus in it.
-        let Some(open) = self.ui.mini.open.as_ref() else { return };
+        // Tab is the strip's while the menu is up (from the menu it goes into the strip) and while the focus is in the strip; the arrow keys only with the focus in it. A strip that came by
+        // itself takes none.
+        let Some(open) = self.ui.mini.open.as_ref().filter(|open| !open.quiet) else { return };
         let inside = self.mini_has_focus(ctx);
         let tab = open.menu_up || inside;
         let mut kept = Vec::with_capacity(events.len());
@@ -172,6 +195,7 @@ impl DiacraftApp {
 
     /// The strip for one frame, after the drawing area showed the right-click menu: opens it with a right click, keeps or closes it, and draws it.
     pub(crate) fn mini_toolbar(&mut self, ctx: &Context, now: &MenuNow) {
+        self.mini_watch_words(ctx, now);
         if now.opened {
             self.mini_open_fresh(ctx, now);
             return;
@@ -200,20 +224,32 @@ impl DiacraftApp {
         }
     }
 
-    /// A right click on the drawing: the strip opens with the menu, over what is selected now, or over the words of the open text that was clicked. No strip opens over another menu while
-    /// a text is open, over a new text box (which is no shape yet), in a presentation, or with a dialog up.
+    /// A right click on the drawing: the strip opens with the menu, over what is selected now, or over the words of the open text that was clicked, a new text box's too. No strip
+    /// opens over another menu while a text is open, in a presentation, or with a dialog up.
     fn mini_open_fresh(&mut self, ctx: &Context, now: &MenuNow) {
         self.ui.mini.open = None;
         self.ui.mini.shut = false;
         self.ui.mini.keys.clear();
-        let words = self.text_menu_shown() && self.open_text_selection().is_some();
+        self.ui.mini.words = selection::Words::default();
+        let words = self.text_menu_shown() && self.open_box_id().is_some();
         // A second right click on the words draws no menu in its own frame: egui has just closed the one that was up, and the new one opens in the next.
         if (now.rect.is_none() && !words) || (self.ui.edit.editing_text() && !words) || self.presenting() || self.is_modal_open() {
             return;
         }
         let seen = self.mini_sees(&now.cx);
-        self.ui.mini.open =
-            Some(Open { age: 0, last_pass: ctx.cumulative_pass_nr(), menu_up: true, seen, at: None, moved: None, drawn: None, finger: false });
+        self.ui.mini.open = Some(Open {
+            age: 0,
+            last_pass: ctx.cumulative_pass_nr(),
+            menu_up: true,
+            seen,
+            at: None,
+            moved: None,
+            drawn: None,
+            finger: false,
+            quiet: false,
+            painted: false,
+            adopt: false,
+        });
         ctx.request_repaint();
     }
 
@@ -222,8 +258,7 @@ impl DiacraftApp {
         // A strip whose area was not drawn for a pass is closed; so is one over a page or a window that is no longer the one in front, one under a dialog, one of shapes over a text box
         // that opened, and one of words whose box closed.
         let elsewhere = now.cx.page != open.seen.page || self.ui.drawing_views.active() != open.seen.window;
-        let words = self.open_text_selection().map(|open| open.id);
-        let other_box = words != open.seen.text.map(|(id, _)| id) || (words.is_none() && self.ui.edit.editing_text());
+        let other_box = self.open_box_id() != open.seen.text.map(|(id, _)| id);
         if ctx.cumulative_pass_nr().saturating_sub(open.last_pass) > 1 || elsewhere || self.is_modal_open() || other_box {
             return false;
         }
@@ -233,10 +268,17 @@ impl DiacraftApp {
         if escape && !egui::Popup::is_any_open(ctx) {
             return false;
         }
+        // A strip that came by itself goes when a person types.
+        if open.quiet && self.mini_typed(ctx) {
+            return false;
+        }
         // A press that lands on no popup (the drawing, the ribbon, a pane, the open text) closes the strip; one on the menu, on the strip, on a menu opened from it or on a tip does not.
         let text_box = LayerId::new(Order::Foreground, text_area_id());
         let on_popup = |at| ctx.layer_id_at(at).is_some_and(|layer| layer != text_box && matches!(layer.order, Order::Foreground | Order::Tooltip));
-        if pressed && !pointer.is_some_and(on_popup) {
+        // A press on the text the painter works in is the painter's, and leaves the strip.
+        let painting = self.painter_words_on();
+        let on_painted = |at| painting && ctx.layer_id_at(at) == Some(text_box);
+        if pressed && !pointer.is_some_and(|at| on_popup(at) || on_painted(at)) {
             return false;
         }
         if focused == Some(false) {
@@ -253,11 +295,16 @@ impl DiacraftApp {
         } else if menu_open {
             open.menu_up = true;
         }
-        // What changes while the menu is up is the menu's (a wheel turned over it): the strip compares with what it was when the menu went.
+        // What changes while the menu is up is the menu's (a wheel turned over it): the strip compares with what it was when the menu went. So is what the painter
+        // selects and paints in the text.
         let seen = self.mini_sees(&now.cx);
-        if open.menu_up {
+        if open.menu_up || painting || std::mem::take(&mut open.adopt) {
             open.seen = seen;
             return true;
+        }
+        // A turn of the wheel scrolls the page under the strip and leaves it. A strip that came by itself goes: its words have moved.
+        if !open.quiet && wheel_turned(ctx) {
+            open.seen.centre = seen.centre;
         }
         seen == open.seen
     }
@@ -265,7 +312,7 @@ impl DiacraftApp {
     /// What the strip stands over in this frame: the window in front, its page, the selection and the zoom and middle of the view.
     fn mini_sees(&self, cx: &DrawCx) -> Seen {
         let window = self.ui.drawing_views.active();
-        let text = self.open_text_selection().map(|open| (open.id, self.box_selection()));
+        let text = self.open_box_id().map(|id| (id, self.box_selection()));
         Seen { window, page: cx.page, selection: self.ui.edit.selection().to_vec(), zoom: cx.view.zoom, centre: cx.view.center, text }
     }
 
@@ -275,7 +322,7 @@ impl DiacraftApp {
         let size = strip_size(ctx, open.seen.table());
         let window = ctx.content_rect();
         let placed = match open.moved {
-            Some((top, _)) => place::kept(window, menu.left(), top, size),
+            Some((top, _)) => place::kept(window, (menu.left(), menu.right()), top, size),
             None => place::place(window, menu, size),
         };
         open.moved = placed.menu_top.filter(|_| placed.side == place::Side::Moved).map(|top| (top, menu.left()));
@@ -397,10 +444,15 @@ impl DiacraftApp {
     }
 }
 
-/// Whether running the command `id` ends what the strip is for: a drawing tool, Connector or Format Painter picked (the person is now drawing or painting), a style given, or a master chosen
-/// in Change Shape.
+/// Whether this frame holds a turn of the wheel, or the smooth end of one.
+fn wheel_turned(ctx: &Context) -> bool {
+    ctx.input(|i| i.smooth_scroll_delta != Vec2::ZERO || i.events.iter().any(|event| matches!(event, Event::MouseWheel { .. })))
+}
+
+/// Whether running the command `id` ends what the strip is for: a tool picked, the text boxes and the Connector among them (the person is now drawing), or a master chosen in Change Shape.
+/// Format Painter and a style leave the strip.
 fn ends_the_strip(id: &str) -> bool {
-    id.starts_with("tool.") || matches!(id, "format.painter" | "format.quickStyle" | "format.removeTheme" | "arrange.changeShape")
+    id.starts_with("tool.") || id == "arrange.changeShape"
 }
 
 /// The id of the strip's area.

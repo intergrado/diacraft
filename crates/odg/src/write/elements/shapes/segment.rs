@@ -6,10 +6,13 @@
 //! the reader gives it back as a 2-D shape of its box, and DiaCraft's data carries the segment's frame (its ends, the pose they work out) and its geometry over that shape
 //! ([`native::Frame::Segment`]), with the fingerprint of the outline written, so that a polyline another program edits is told and the markup then stands (`ext::tier3`).
 
-use super::{Editor, Element, NewShape, NewWrote, Parents, TierCtx, WriteError, native, standard_connection};
+use super::connection_points::standard_rows::standard_comes_back_in;
+use super::{Editor, Element, LineGlue, NewShape, NewWrote, Parents, TierCtx, WordsIn, WriteError, native};
 use crate::ext::fingerprint::{Fp, Outline, OutlineKind, outline_fp};
+use crate::ext::names::is_drawn;
 use crate::ext::native::Display;
 use crate::ext::payload;
+use crate::read::styling::words::Holder;
 use crate::read::values::names::Ns;
 use crate::write::changes::compare::PageDiff;
 use crate::write::markup::emit::Pfx;
@@ -26,6 +29,8 @@ pub(super) struct PolyText<'a, 't> {
     pub(super) z: Option<i64>,
     pub(super) tc: &'a TierCtx<'t>,
     pub(super) placed: &'a Placed,
+    /// How its connection points are named.
+    pub(super) glue: Option<&'a LineGlue>,
 }
 
 /// What writing one segment carries from phase to phase.
@@ -38,6 +43,7 @@ struct Poly<'a, 'e, 'w, 't> {
     z: Option<i64>,
     tc: &'a TierCtx<'t>,
     placed: &'a Placed,
+    points: Option<&'a LineGlue>,
     parents: Parents,
     kept_body: String,
     kept_before: String,
@@ -48,6 +54,8 @@ struct Poly<'a, 'e, 'w, 't> {
     plain: String,
     text_native: bool,
     ops: Vec<Op>,
+    /// The top that is written only beside the data of a shape that DiaCraft drew ([`Editor::say_block`]).
+    top: Option<Op>,
     style_names: Vec<&'static str>,
     display: Option<Display>,
     layer_text: Option<String>,
@@ -55,6 +63,7 @@ struct Poly<'a, 'e, 'w, 't> {
     outline: Option<Fp>,
     tier2: payload::Tier2,
     dia: Vec<(String, String)>,
+    glue: String,
     graphic: Option<String>,
     paragraph: Option<String>,
 }
@@ -62,7 +71,7 @@ struct Poly<'a, 'e, 'w, 't> {
 impl Editor<'_, '_> {
     /// A new segment written as its outline: the element `placed` says, in the page's coordinates. See the module documentation.
     pub(super) fn poly_text(&mut self, args: PolyText<'_, '_>) -> Result<Element, WriteError> {
-        let PolyText { n, diff, pfx, id, z, tc, placed } = args;
+        let PolyText { n, diff, pfx, id, z, tc, placed, glue: points } = args;
         let sheet = &*n.shape.sheet;
         crate::write::splice::names_are_writable(&n.shape)?;
         let parents = self.parents_of(sheet)?;
@@ -79,6 +88,7 @@ impl Editor<'_, '_> {
             z,
             tc,
             placed,
+            points,
             parents,
             kept_body,
             kept_before,
@@ -89,6 +99,7 @@ impl Editor<'_, '_> {
             plain: String::new(),
             text_native: false,
             ops: Vec::new(),
+            top: None,
             style_names: Vec::new(),
             display: None,
             layer_text: None,
@@ -96,6 +107,7 @@ impl Editor<'_, '_> {
             outline: None,
             tier2: payload::Tier2::default(),
             dia: Vec::new(),
+            glue: String::new(),
             graphic: None,
             paragraph: None,
         };
@@ -103,6 +115,7 @@ impl Editor<'_, '_> {
         poly_style(&mut poly)?;
         poly_outline(&mut poly);
         poly_native(&mut poly)?;
+        poly.glue = poly.ed.line_points(poly.points, &mut poly.dia, poly.pfx)?;
         poly_styles(&mut poly)?;
         poly_tag(&mut poly)
     }
@@ -120,8 +133,12 @@ fn poly_text_body(poly: &mut Poly<'_, '_, '_, '_>) -> Result<(), WriteError> {
 
 fn poly_style(poly: &mut Poly<'_, '_, '_, '_>) -> Result<(), WriteError> {
     let sheet = &*poly.n.shape.sheet;
-    let (ops, style_names, display) = poly.ed.shown_style(poly.n, sheet, poly.asread.is_some());
-    let layer = poly.diff.layers.of_shape(sheet);
+    let (mut ops, mut style_names, mut display) = poly.ed.shown_style(poly.n, sheet, poly.asread.is_some())?;
+    poly.ed.turn_words(poly.asread.as_ref().and_then(|read| read.style.as_deref()), sheet, (&mut ops, &mut style_names))?;
+    // (A read finds a polyline or a path here, whose words have a place along its height.)
+    let words = WordsIn { has_height: true, ..WordsIn::line(Holder::Plain, poly.asread.as_ref(), &poly.plain) };
+    poly.top = poly.ed.say_block(poly.n, words, &mut ops, &mut display)?;
+    let layer = poly.diff.layers.of_new(poly.n);
     let (layer_text, layer_row) = match &poly.asread {
         Some(r) => poly.ed.read_layer(r.layer_as_read(), sheet, &poly.diff.layers)?,
         None => (Some(layer.name.clone()), layer.row),
@@ -145,16 +162,17 @@ fn poly_outline(poly: &mut Poly<'_, '_, '_, '_>) {
 fn poly_native(poly: &mut Poly<'_, '_, '_, '_>) -> Result<(), WriteError> {
     let sheet = &*poly.n.shape.sheet;
     let format = poly.ed.format_written(poly.diff, poly.n, &poly.plain, poly.text_native);
+    let [_, _, (_, width), (_, height)] = poly.placed.frame();
     let native = native::Native {
         alt: Some((poly.alt.0.as_str(), poly.alt.1.as_str())),
         frame: native::Frame::Segment,
         style: &poly.style_names,
         display: poly.display.as_ref(),
         geometry: false,
-        outline_sections: 1,
+        outline_sections: poly.placed.runs,
         picture: false,
         // (The reader gives a polyline the four standard connection rows, as it gives every shape: a segment that holds none has them said gone.)
-        connection: !sheet.sections.iter().any(|s| s.name.as_str() == "Connection") || standard_connection(sheet),
+        connection: !sheet.sections.iter().any(|s| s.name.as_str() == "Connection") || standard_comes_back_in(sheet, (width, height)),
         connector: false,
         route: None,
         glued: [None; 2],
@@ -168,15 +186,20 @@ fn poly_native(poly: &mut Poly<'_, '_, '_, '_>) -> Result<(), WriteError> {
         outline: poly.outline.take(),
         object: false,
     };
-    // (It is glued at no end: the caller wrote a glued segment as a connector.)
+    // (It is glued at no end, for the caller wrote a glued segment as a connector, but for an outline along a route, whose glue `extension_of` puts in the data.)
     let (tier2, dia) = poly.ed.extension_of(poly.n, &native, poly.tc)?;
     poly.tier2 = tier2;
     poly.dia = dia;
+    if is_drawn(&poly.dia) {
+        poly.ops.extend(poly.top.take());
+    }
     Ok(())
 }
 
 fn poly_styles(poly: &mut Poly<'_, '_, '_, '_>) -> Result<(), WriteError> {
-    let ops = std::mem::take(&mut poly.ops);
+    let mut ops = std::mem::take(&mut poly.ops);
+    let held = poly.asread.as_ref().and_then(|read| read.style.as_deref());
+    poly.ed.settle_margins((&poly.n.shape, &poly.n.at, held), (true, &poly.dia), &mut ops)?;
     (poly.graphic, poly.paragraph) = poly.ed.line_styles((poly.asread.as_ref(), &poly.n.shape), ops, &poly.dia, &poly.parents)?;
     Ok(())
 }
@@ -208,9 +231,10 @@ fn poly_tag(poly: &mut Poly<'_, '_, '_, '_>) -> Result<Element, WriteError> {
     poly.ed.kept_tag(&mut tag, poly.pfx)?;
     Ok((
         format!(
-            "{tag}>{before}{paragraphs}{body}</{}:{element}>",
+            "{tag}>{before}{glue}{paragraphs}{body}</{}:{element}>",
             poly.pfx.draw,
             before = poly.kept_before,
+            glue = poly.glue,
             paragraphs = poly.paragraphs,
             body = poly.kept_body
         ),

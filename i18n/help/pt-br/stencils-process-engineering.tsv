@@ -1,0 +1,33 @@
+# DiaCraft's Help in Brazilian Portuguese: the topic `stencils-process-engineering`.
+# Original AI-assisted translation written for DiaCraft from the meaning of the English text, by the Brazilian Portuguese style note in
+# docs/translating.md and the glossary i18n/app/locales/pt-br/glossary.tsv. No other program's translation was consulted.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Process Engineering stencils	Estênceis de engenharia de processos
+summary	Shapes for piping and instrumentation diagrams (P&ID): valves, pipe fittings, pipelines, pumps, tanks, vessels, heat exchangers and instruments for a plant.	Formas para diagramas de tubulação e instrumentação (P&ID): válvulas, conexões, tubulações, bombas, tanques, vasos, trocadores de calor e instrumentos de uma fábrica.
+keywords	process engineering, p&id, pid, pfd, piping, instrumentation, process flow, plant, pipeline, pipe, valve, gate valve, ball valve, check valve, fitting, flange, reducer, pump, compressor, fan, tank, vessel, column, boiler, heat exchanger, condenser, instrument, gauge, flowmeter, conveyor, mixer	engenharia de processos, p&id, pid, pfd, tubulação, instrumentação, fluxo de processo, fábrica, tubo, válvula, válvula de gaveta, válvula de esfera, válvula de retenção, conexão, flange, redução, bomba, compressor, ventilador, tanque, vaso, coluna, caldeira, trocador de calor, condensador, instrumento, manômetro, medidor de vazão, transportador, misturador
+description	Every shape in DiaCraft's Process Engineering stencils, for piping and instrument diagrams: a picture of each stencil and the names of its shapes.	Todas as formas dos estênceis de engenharia de processos do DiaCraft, para tubulação e instrumentação: uma imagem de cada estêncil e os nomes das formas.
+para	Draw a plant: its equipment, its pipelines, and the valves and instruments on them. Start with [Valves and Fittings](stencil:pe-valves-fittings), or with the template **Piping and Instrumentation Diagram** in File, New, which opens this whole group. [Draw mechanical parts, fluid power and process diagrams](topic:mechanical-and-process-drawings#process) explains tags and how a valve splits a pipeline.	Desenhe uma fábrica: os equipamentos, as tubulações e as válvulas e os instrumentos ligados a elas. Comece com [Valves and Fittings](stencil:pe-valves-fittings) ou com o modelo **Diagrama de tubulação e instrumentação** em Arquivo, Novo, que abre este grupo inteiro. [Desenhar peças mecânicas e processos industriais](topic:mechanical-and-process-drawings#process) explica as identificações e como uma válvula divide uma tubulação.
+heading	Equipment - General	Equipment - General
+para	40 shapes. [Open this stencil](stencil:pe-equipment-general)	40 formas. [Abrir este estêncil](stencil:pe-equipment-general)
+alt	Shapes of Equipment - General	Formas do estêncil Equipment - General
+heading	Equipment - Heat Exchangers	Equipment - Heat Exchangers
+para	28 shapes. [Open this stencil](stencil:pe-heat-exchangers)	28 formas. [Abrir este estêncil](stencil:pe-heat-exchangers)
+alt	Shapes of Equipment - Heat Exchangers	Formas do estêncil Equipment - Heat Exchangers
+heading	Equipment - Pumps	Equipment - Pumps
+para	26 shapes. [Open this stencil](stencil:pe-pumps)	26 formas. [Abrir este estêncil](stencil:pe-pumps)
+alt	Shapes of Equipment - Pumps	Formas do estêncil Equipment - Pumps
+heading	Equipment - Vessels	Equipment - Vessels
+para	23 shapes. [Open this stencil](stencil:pe-vessels)	23 formas. [Abrir este estêncil](stencil:pe-vessels)
+alt	Shapes of Equipment - Vessels	Formas do estêncil Equipment - Vessels
+heading	Instruments	Instruments
+para	69 shapes. [Open this stencil](stencil:pe-instruments)	69 formas. [Abrir este estêncil](stencil:pe-instruments)
+alt	Shapes of Instruments	Formas do estêncil Instruments
+heading	Pipelines	Pipelines
+para	6 shapes. [Open this stencil](stencil:pe-pipelines)	6 formas. [Abrir este estêncil](stencil:pe-pipelines)
+alt	Shapes of Pipelines	Formas do estêncil Pipelines
+heading	Process Annotations	Process Annotations
+para	22 shapes. [Open this stencil](stencil:pe-annotations)	22 formas. [Abrir este estêncil](stencil:pe-annotations)
+alt	Shapes of Process Annotations	Formas do estêncil Process Annotations
+heading	Valves and Fittings	Valves and Fittings
+para	50 shapes. [Open this stencil](stencil:pe-valves-fittings)	50 formas. [Abrir este estêncil](stencil:pe-valves-fittings)
+alt	Shapes of Valves and Fittings	Formas do estêncil Valves and Fittings

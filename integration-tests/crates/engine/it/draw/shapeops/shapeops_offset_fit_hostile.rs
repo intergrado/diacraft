@@ -546,7 +546,7 @@ fn a_circle_of_a_hundred_thousand_points_is_arcs_with_the_circles_flag_in_counte
 
 /// The looking for arcs is charged a step for each point looked at, and the command is refused in words past 40 million. A command reads at most 200,000 rows of all its operands,
 /// so a polygon of 300,000 points is refused by the reading first, in words. It is under the 320,000 rows that a section holds at the most, so an edit puts it in the drawing, and
-/// its page is one that a VSDX file may have (6,000,000 items).
+/// its page is one that a VSDX file may have (6,000,000 items a shape).
 #[test]
 fn a_polyline_of_more_rows_than_a_command_reads_is_refused_in_words_by_the_reading() {
     let mut s = foreign_session("fit-polyline");
@@ -558,8 +558,8 @@ fn a_polyline_of_more_rows_than_a_command_reads_is_refused_in_words_by_the_readi
     check_session(&s).unwrap();
 }
 
-/// The guard of an edit counts more of a row than a VSDX file has of it, and by its count this page is past the 6,000,000 items a page may have. A file has 4,950,000 of them, so the
-/// edit is made and the drawing is saved. The rows are of two lines, for no section has more than 320,000.
+/// A file has 4,950,000 items of this page, and the guard of an edit counts more of a row than a file has of it: the edit is made and the drawing is saved. The rows are of two lines, for no
+/// section has more than 320,000.
 #[test]
 fn a_page_of_450_000_rows_is_put_in_the_drawing_of_a_vsdx_file_and_saved() {
     let mut s = foreign_session("long-lines");

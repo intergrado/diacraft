@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use diacraft_doc::{Cell, CellAddr, Resolved, Shape, ShapeRef, ShapeType, SheetRef, Source, Value};
 
-use super::super::cells::{Same, class_of, drawn_default, is_default, is_drawn_default, is_theme_placeholder, kind_of, own_formula, same_formula};
+use super::super::cells::{Same, class_of, is_the_default, is_theme_placeholder, kind_of, own_formula, same_formula};
 use super::super::class::Class;
 use super::super::meter::Stop;
 use super::place::Place;
@@ -37,7 +37,7 @@ const SHADOW: [&str; 5] = ["ShdwForegnd", "ShdwForegndTrans", "ShapeShdwType", "
 /// The cells that place the words of a shape in it.
 const WORDS: [&str; 5] = ["VerticalAlign", "TopMargin", "BottomMargin", "LeftMargin", "RightMargin"];
 
-impl Compare<'_> {
+impl Compare<'_, '_> {
     /// **A formula that its master gives a cell of a shape** and that the shape holds none of itself, against the one the cell has in the file (**only for an `.odg`**, whose writer states what a shape
     /// takes from its master for the programs that read no master): a file that holds the value alone draws the same shape, which no longer follows its theme, its data, its size or its group. The formula
     /// of the file is the shape's own or its master's, the master's shapes by the numbers of the page's. A formula that is a number or a colour of fixed numbers says no more than the value, and that of the point an end is glued to is the glue's.
@@ -92,7 +92,10 @@ impl Compare<'_> {
     /// classes (bits) of what differs.
     pub(super) fn given_by_other_sheets(&mut self, before: &Shape, after: &Shape, at: &(ShapeRef, ShapeRef)) -> Result<u32, Stop> {
         let (links, others) = (&before.sheet.links, &after.sheet.links);
-        let same_links = same_link(links.line, others.line) && same_link(links.fill, others.fill) && same_link(links.text, others.text);
+        // A link of an instance goes before its master, one to the root too: none is another than one there.
+        let is_an_instance = before.master.is_some() || before.master_shape.is_some();
+        let same = |link: Option<u32>, other: Option<u32>| if is_an_instance { link == other } else { same_link(link, other) };
+        let same_links = same(links.line, others.line) && same(links.fill, others.fill) && same(links.text, others.text);
         let same_sheets = same_links && before.master == after.master && before.master_shape == after.master_shape;
         if !self.reads_odg() || before.kind == ShapeType::Guide || same_sheets {
             return Ok(0);
@@ -142,10 +145,7 @@ impl Compare<'_> {
             let found = effective(self.resolver_after(), &sheets.1, &addr).value;
             let kind = kind_of(None, name, &Cell::default());
             // What a cell that nothing gives is drawn with, and the placeholder of a cell of the theme, which is no value to differ from.
-            let nothing = |text: &str| {
-                let drawn = if drawn_default(None, name).is_some() { is_drawn_default(None, name, text) } else { is_default(kind, text) };
-                drawn || is_theme_placeholder(kind, text)
-            };
+            let nothing = |text: &str| is_the_default(None, name, kind, text) || is_theme_placeholder(kind, text);
             let same = match (wanted, found) {
                 (Some(wanted), Some(found)) => self.same(kind, wanted, found)? != Same::No,
                 (Some(one), None) | (None, Some(one)) => nothing(one),

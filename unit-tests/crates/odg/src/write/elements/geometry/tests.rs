@@ -788,3 +788,27 @@ fn an_unreadable_polyline_is_refused_in_words() {
     let sheet = sheet(polyline_section(0, ("0", "0"), BOTTOM_RIGHT, Some("POLYLINE(1,1,1,1)")).rows.to_vec());
     assert_eq!(new_outline(&sheet).unwrap_err(), WORDS_FORM);
 }
+
+#[test]
+fn an_outline_of_lines_and_an_arc_is_written_with_its_round_corners() {
+    // A box 1.5 by 1 inches whose right side bows out by `bow`, with a `Rounding` of 0.1 inch.
+    let path = |bow: &str| {
+        let mut section = eighths(0, &[], &[("MoveTo", 0, 0), ("LineTo", 6, 0), ("ArcTo", 6, 8), ("LineTo", 0, 8), ("LineTo", 0, 0)]);
+        let arc = Arc::make_mut(section.rows.get_mut(2).unwrap());
+        arc.cells.insert(CellName::new("A"), Cell::read(None, Some(bow), Some("IN"), None, &mut 1_000));
+        let mut sheet = framed(vec![section]);
+        sheet.cells.insert(CellName::new("Rounding"), Cell::read(None, Some("0.1"), Some("IN"), None, &mut 1_000));
+        let outline = new_outline(&sheet).unwrap();
+        assert!(!outline.reader_form, "the rows are not what the path says");
+        outline.path
+    };
+    // Half a circle runs on from both long sides: the corners at the left are round, and the half circle is as it was.
+    assert_eq!(
+        path("0.5"),
+        "M 1080 21600 L 16200 21600 A 10800 0 21600 21600 16200 21600 16200 0 L 1080 0 A 0 0 2160 4320 1080 0 0 2160 L 0 19440 A 0 17280 2160 21600 0 19440 1080 21600 Z N"
+    );
+    // A flatter arc, of 0.625 inch round (1.125, 0.5), meets the long sides in corners: each is a cubic that leaves the side 1.465 inches along it, and the arc is a shorter part of its ellipse.
+    let flat = path("0.25");
+    assert!(flat.starts_with("M 1080 21600 L 15822"), "{flat}");
+    assert!(flat.contains(" A 5400 -2700 18900 24300 ") && flat.matches(" C ").count() == 2 && flat.matches(" A ").count() == 3, "{flat}");
+}

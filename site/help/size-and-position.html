@@ -4,20 +4,31 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Place and size shapes by number · DiaCraft</title>
-  <meta name="description" content="Use DiaCraft's Size &amp; Position pane to read and type the exact place, width, height and angle of the shapes you select, or the ends and length of a line." />
+  <meta name="description" content="Use DiaCraft's Size &amp; Position pane to read and type the exact place, size and angle of shapes, the ends and length of a line, and the height of a wall." />
   <link rel="canonical" href="https://diacraft.dev/help/size-and-position" />
+  <link rel="alternate" hreflang="en" href="https://diacraft.dev/help/size-and-position" data-generated="i18n" />
+  <link rel="alternate" hreflang="de" href="https://diacraft.dev/de/help/size-and-position" data-generated="i18n" />
+  <link rel="alternate" hreflang="es" href="https://diacraft.dev/es/help/size-and-position" data-generated="i18n" />
+  <link rel="alternate" hreflang="fr" href="https://diacraft.dev/fr/help/size-and-position" data-generated="i18n" />
+  <link rel="alternate" hreflang="pt-BR" href="https://diacraft.dev/pt-br/help/size-and-position" data-generated="i18n" />
+  <link rel="alternate" hreflang="x-default" href="https://diacraft.dev/help/size-and-position" data-generated="i18n" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="DiaCraft" />
   <meta property="og:title" content="Place and size shapes by number · DiaCraft" />
-  <meta property="og:description" content="Use DiaCraft's Size &amp; Position pane to read and type the exact place, width, height and angle of the shapes you select, or the ends and length of a line." />
+  <meta property="og:description" content="Use DiaCraft's Size &amp; Position pane to read and type the exact place, size and angle of shapes, the ends and length of a line, and the height of a wall." />
   <meta property="og:url" content="https://diacraft.dev/help/size-and-position" />
   <meta property="og:image" content="https://diacraft.dev/assets/social.jpg" />
   <meta property="og:image:alt" content="DiaCraft diagramming software, illustrated with an octopus connecting shapes." />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
+  <meta property="og:locale" content="en_US" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="de_DE" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="es_ES" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="fr_FR" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="pt_BR" data-generated="i18n" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Place and size shapes by number · DiaCraft" />
-  <meta name="twitter:description" content="Use DiaCraft's Size &amp; Position pane to read and type the exact place, width, height and angle of the shapes you select, or the ends and length of a line." />
+  <meta name="twitter:description" content="Use DiaCraft's Size &amp; Position pane to read and type the exact place, size and angle of shapes, the ends and length of a line, and the height of a wall." />
   <meta name="twitter:image" content="https://diacraft.dev/assets/social.jpg" />
   <meta name="twitter:image:alt" content="DiaCraft diagramming software, illustrated with an octopus connecting shapes." />
   <meta name="theme-color" media="(prefers-color-scheme: light)" content="#efe9dc" />
@@ -25,13 +36,13 @@
   <link rel="icon" href="/assets/icon-32.png" type="image/png" sizes="32x32" />
   <link rel="apple-touch-icon" href="/assets/icon-180.png" />
   <link rel="manifest" href="/site.webmanifest" />
-  <link rel="preload" href="/assets/hashed/besley-roman.f57f2cfa6c84.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+  <link rel="preload" href="/assets/hashed/besley-roman.2c0b2ec8fc3f.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
   <link rel="stylesheet" href="/styles.css" />
   <script type="application/ld+json" data-generated="">
     {
       "@context": "https://schema.org",
       "@type": "TechArticle",
-      "description": "Use DiaCraft's Size \u0026 Position pane to read and type the exact place, width, height and angle of the shapes you select, or the ends and length of a line.",
+      "description": "Use DiaCraft's Size \u0026 Position pane to read and type the exact place, size and angle of shapes, the ends and length of a line, and the height of a wall.",
       "headline": "Place and size shapes by number",
       "image": "https://diacraft.dev/assets/social.jpg",
       "inLanguage": "en",
@@ -73,7 +84,7 @@
       <article class="prose">
         <section id="open">
           <h2>Open the pane</h2>
-          <p>On the View tab, in the Show group, choose <strong>Task Panes</strong>, then Size &amp; Position. The pane's title names the shape selected, such as <strong>Size &amp; Position - Rectangle</strong>. With nothing selected, it says to select a shape. See <a href="/help/task-panes.html">Open and arrange the task panes</a>.</p>
+          <p>On the View tab, in the Show group, choose <strong>Task Panes</strong>, then Size &amp; Position. The pane's title names the shape selected, such as <strong>Size &amp; Position - Rectangle</strong>. See <a href="/help/task-panes.html">Open and arrange the task panes</a>.</p>
         </section>
         <section id="shape">
           <h2>A shape</h2>
@@ -86,45 +97,59 @@
                 <tr><th scope="row">X, Y</th><td>Where the shape's pin is on the page, from the ruler's zero</td></tr>
                 <tr><th scope="row">Width, Height</th><td>The shape's size along its own sides</td></tr>
                 <tr><th scope="row">Angle</th><td>How far the shape is turned</td></tr>
-                <tr><th scope="row">Pin Pos</th><td>Nine buttons: which point of the shape is its pin, a corner, the middle of a side or the centre</td></tr>
+                <tr><th scope="row">Pin Pos</th><td>Nine buttons: which point of the shape is its pin, a corner, the middle of a side or the center</td></tr>
               </tbody>
             </table>
           </div>
-          <p>The pin is the point a shape turns about and is placed by. Moving it with <strong>Pin Pos</strong> does not move the shape. You can also drag the pin on the shape: see <a href="/help/rotate-and-flip-shapes.html#pin">Rotate and flip shapes</a>.</p>
+          <p>The pin is the point a shape turns about and is placed by. <strong>Pin Pos</strong> keeps X and Y as they are and moves the shape, so that the point you choose lands where the pin was. Text, connection points and glued ends go with the shape. A shape locked against moving stays.</p>
+          <p>To move the pin and keep the shape still, drag the pin on the shape: see <a href="/help/rotate-and-flip-shapes.html#pin">Rotate and flip shapes</a>.</p>
         </section>
         <section id="line">
-          <h2>A line</h2>
-          <p>A line or a connector has <strong>Begin X</strong>, <strong>Begin Y</strong>, <strong>End X</strong> and <strong>End Y</strong>, the places of its two ends, then <strong>Length</strong> and <strong>Angle</strong>. An end glued to a shape follows that shape, so its boxes are greyed: move the shape, or take the glue off first. With both ends glued, Length and Angle are greyed too.</p>
+          <h2>A shape with two ends</h2>
+          <p>A line, arc, connector, block arrow, wall or pipe has <strong>Begin X</strong>, <strong>Begin Y</strong>, <strong>End X</strong>, <strong>End Y</strong>, <strong>Length</strong> and <strong>Angle</strong>. A glued end grays its boxes, and two glued ends gray Length and Angle.</p>
+          <p><strong>Height</strong> is how thick a block arrow, wall or pipe is, or how far an arc bows out, and the ends stay put. A straight line and a plain connector have none, so the box is gray. A held height goes back, with the reason in the status bar. A wide arrow's Height is its width.</p>
+        </section>
+        <section id="side-handles">
+          <h2>Handles at the sides</h2>
+          <p>A handle in the middle of each long side makes the shape grow to both sides, each drag one step <strong>Size Object</strong>. Very short shapes have none. A drawn arc has one handle on its bow instead: it bows the arc more, less or the other way.</p>
+        </section>
+        <section id="guide">
+          <h2>A guide</h2>
+          <p>With one <a href="/help/show-and-hide.html#guides">guide</a> selected, the pane shows <strong>X</strong>, <strong>Y</strong>, <strong>Angle</strong> and <strong>Orientation</strong>, and no size. X and Y are the guide's pin.</p>
+          <p>A typed Y moves a level guide and a typed X an upright one, and shapes glued to the guide go with it. The other box changes the pin and moves nothing you see. A guide at any other angle moves by both.</p>
+          <p>A guide between the outer two of a distribution is locked, so a typed place does not move it.</p>
+          <p><strong>Angle</strong> turns the guide about its pin, and shapes glued to it stay glued. <strong>Orientation</strong> shows <strong>Horizontal</strong> at 0 degrees, <strong>Vertical</strong> at 90 and <strong>Rotated</strong> at every other angle.</p>
         </section>
         <section id="guide-point">
           <h2>A guide point</h2>
-          <p>With a <a href="/help/show-and-hide.html#guide-points">guide point</a> selected, the pane shows its name and where it is. A guide point has no size and no angle, and its boxes are greyed: drag it on the drawing to move it.</p>
+          <p>With one <a href="/help/show-and-hide.html#guide-points">guide point</a> selected, the pane shows where it is, and typing X or Y moves it. It has no size and no angle. With several guides selected, the boxes are grayed.</p>
         </section>
         <section id="type">
           <h2>Type a value</h2>
           <p>Click a box, type, then press Enter (↩ on a Mac) or move to another box. Esc (⎋ on a Mac) puts the old value back.</p>
           <ul>
-            <li>Lengths are in the page's measurement units, at its drawing scale: the units the rulers show. You can type another unit, such as <code>25 mm</code> or <code>2 in</code>, and arithmetic, such as <code>3 in + 1 cm</code>.</li>
+            <li>A number alone is in the unit the box shows, at the page's drawing scale. Type another unit, such as <code>25 mm</code>, and the box keeps it. Arithmetic works, such as <code>3 in + 1 cm</code>.</li>
             <li>An angle is in degrees.</li>
-            <li>A comma is refused: write decimals with a point.</li>
-            <li>A value too large for the page is refused in words, and nothing changes.</li>
+            <li>A formula begins with an equals sign: <code>=MAX(1 in, 2 cm)</code>.</li>
+            <li>Write decimals with your region's mark, a comma or a point. A point is read everywhere, a mark of thousands nowhere.</li>
+            <li>A value too large for the page is refused.</li>
           </ul>
           <p>Each value you type is one step that Undo (Ctrl+Z, or ⌘Z on a Mac) takes back.</p>
         </section>
         <section id="several">
           <h2>Several shapes</h2>
-          <p>With several shapes selected, a box shows a value only when every shape has it, and is empty where they differ. What you type goes to every shape:</p>
+          <p>With several shapes selected, the boxes show the values of the one with the thicker frame, which is the one you chose first. What you type goes to every shape:</p>
           <ul>
             <li>X or Y puts each shape's pin at that place;</li>
             <li>Width or Height gives each shape that size, keeping its pin;</li>
             <li>Angle turns each to that angle.</li>
           </ul>
+          <p>With only shapes with two ends selected, the boxes show the last chosen one's values. A typed value goes to each, a Length about each begin.</p>
           <p>A value goes to the shapes the box showed when you clicked it, even if the selection changes before you press Enter.</p>
         </section>
         <section id="greyed">
-          <h2>Greyed boxes</h2>
-          <p>A box that cannot be used is greyed, and its tip says why. That is so for Width and Height when a line is among the shapes, and for the boxes of a shape that cannot move or turn by itself. It is so for Pin Pos for a line, which has no pin of its own.</p>
-          <p>With more than 5,000 shapes selected, the boxes are greyed and say so.</p>
+          <h2>Grayed boxes</h2>
+          <p>A box that cannot be used is grayed, and its tip says why. That is so for Width and Height when a line is among other shapes, and for the boxes of a shape that cannot move or turn by itself. It is so for Pin Pos for a line, which has no pin of its own.</p>
           <p>A shape locked by Protection keeps what the lock holds: see Lock and protect shapes.</p>
         </section>
       </article>
@@ -134,11 +159,13 @@
           <ol>
             <li><a href="#open"><span>Open the pane</span></a></li>
             <li><a href="#shape"><span>A shape</span></a></li>
-            <li><a href="#line"><span>A line</span></a></li>
+            <li><a href="#line"><span>A shape with two ends</span></a></li>
+            <li><a href="#side-handles"><span>Handles at the sides</span></a></li>
+            <li><a href="#guide"><span>A guide</span></a></li>
             <li><a href="#guide-point"><span>A guide point</span></a></li>
             <li><a href="#type"><span>Type a value</span></a></li>
             <li><a href="#several"><span>Several shapes</span></a></li>
-            <li><a href="#greyed"><span>Greyed boxes</span></a></li>
+            <li><a href="#greyed"><span>Grayed boxes</span></a></li>
           </ol>
         </nav>
       </aside>
@@ -159,7 +186,7 @@
     <div class="wrap foot-inner foot-block">
       <div class="foot-brand">
         <a class="brand" href="/"><img src="/assets/icon-64.png" alt="" width="64" height="64" loading="lazy" />DiaCraft</a>
-        <p>Free diagram software for Linux, Windows, macOS and the browser. Open source, under the MIT or Apache 2.0 licence.</p>
+        <p>Free diagram software for Linux, Windows, macOS and the browser. Open source, under the MIT or Apache 2.0 license.</p>
       </div>
       <nav aria-label="Footer">
         <div><p class="label">Product</p><a href="/features.html">Features</a><a href="/feature-comparison.html">Feature comparison</a><a href="/vsdx-editor.html">Visio alternative</a><a href="/#download">Downloads</a><a href="/browser.html">In your browser</a><a href="/changelog.html">Changelog</a></div>
@@ -167,6 +194,7 @@
         <div><p class="label">Guides</p><a href="/guides/">All guides</a><a href="/guides/getting-started.html">First diagram</a><a href="/guides/file-formats.html">File formats</a><a href="/guides/native-format.html">Native format</a><a href="/guides/command-line.html">Command line</a><a href="/guides/agents.html">AI agents</a></div>
         <div><p class="label">Project</p><a data-repo="" href="https://github.com/intergrado/diacraft" referrerpolicy="strict-origin">GitHub</a><a data-repo="/issues" href="https://github.com/intergrado/diacraft/issues" referrerpolicy="strict-origin">Issues</a><a href="/privacy.html">Privacy</a></div>
       </nav>
+    <nav class="languages" aria-label="Languages" data-generated="i18n"><a href="/help/size-and-position.html" hreflang="en" lang="en" aria-current="page">English</a> <a href="/de/help/size-and-position.html" hreflang="de" lang="de">Deutsch</a> <a href="/es/help/size-and-position.html" hreflang="es" lang="es">Español</a> <a href="/fr/help/size-and-position.html" hreflang="fr" lang="fr">Français</a> <a href="/pt-br/help/size-and-position.html" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a></nav>
       <p class="legal">Visio is a trademark of the Microsoft group of companies. OpenDocument Format (ODF) is an OASIS Standard. LibreOffice is a registered trademark of The Document Foundation. OpenOffice and Apache OpenOffice are registered trademarks of The Apache Software Foundation. ArchiMate is a registered trademark of The Open Group. UML and BPMN are trademarks of the Object Management Group. draw.io is a registered trademark of draw.io Ltd. DiaCraft is not affiliated with or endorsed by Microsoft, OASIS, The Document Foundation, The Apache Software Foundation, The Open Group, the Object Management Group or draw.io Ltd. Excalidraw is a trademark of Excalidraw s.r.o.; DiaCraft is not affiliated with or endorsed by Excalidraw s.r.o.</p>
     </div>
   </footer>

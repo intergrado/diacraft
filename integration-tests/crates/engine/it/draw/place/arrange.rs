@@ -5,6 +5,8 @@
 //! The file shapes are built in code from the specifications' XML: a box 2 by 1 whose local pin is not at its middle (`LocPinX` is `Width*0.25`),
 //! with a connection point on each side, the way a file holds one. Where a stencil shape is used its pin is at its middle.
 
+mod order;
+
 use diacraft_doc::{CellAddr, Document, Lookup, Owner};
 use diacraft_engine::draw::{connection_points, shape_corners};
 use diacraft_engine::{EngineError, Session};
@@ -280,19 +282,19 @@ fn an_absolute_angle_turns_each_shape_about_its_own_pin() {
 #[test]
 fn a_connector_turns_its_free_ends_about_its_pin_and_a_glued_end_stays() {
     let mut s = blank_session();
-    let free = id_of(&run(&mut s, "connector.add", json!({"from": {"x": 2.0, "y": 3.0}, "to": {"x": 6.0, "y": 3.0}})));
+    let free = id_of(&run(&mut s, "connector.add", json!({"from": {"x": 3.75, "y": 3.0}, "to": {"x": 4.25, "y": 3.0}})));
     run(&mut s, "shape.rotate", json!({"ids": [free], "by": 90}));
     let d = doc(&s);
     let ends = |d: &Document| (num(d, free, "BeginX"), num(d, free, "BeginY"), num(d, free, "EndX"), num(d, free, "EndY"));
     let e = ends(d);
-    assert!(near(e.0, 4.0) && near(e.1, 1.0) && near(e.2, 4.0) && near(e.3, 5.0), "{e:?}");
+    assert!(near(e.0, 4.0) && near(e.1, 2.75) && near(e.2, 4.0) && near(e.3, 3.25), "{e:?}");
     assert!(near(num(d, free, "Angle"), degrees(90.0)), "the angle follows the ends by its formula");
-    assert!(near(num(d, free, "Width"), 4.0));
+    assert!(near(num(d, free, "Width"), 0.5));
     assert!(route(d, free).iter().all(|p| near(p.0, 4.0)), "{:?}", route(d, free));
     // An absolute angle sets the way the line points, from the begin to the end.
     run(&mut s, "shape.rotate", json!({"ids": [free], "angle": 0}));
     let e = ends(doc(&s));
-    assert!(near(e.0, 2.0) && near(e.1, 3.0) && near(e.2, 6.0) && near(e.3, 3.0), "{e:?}");
+    assert!(near(e.0, 3.75) && near(e.1, 3.0) && near(e.2, 4.25) && near(e.3, 3.0), "{e:?}");
     // Glued at the begin, free at the end: the begin stays at its shape, the end swings about the glued end (ROTATE-1D-1).
     let a = drop_shape(&mut s, "legacy.rectangle", 2.0, 8.0);
     let half = id_of(&run(&mut s, "connector.add", json!({"from": {"id": a, "point": 3}, "to": {"x": 6.0, "y": 8.0}})));
@@ -403,15 +405,12 @@ fn a_connector_in_a_set_turned_by_an_angle_still_turns_about_the_joint_box() {
 
 #[test]
 fn a_connector_with_both_ends_glued_has_nothing_to_turn_and_is_no_undo_step() {
+    // A flip is another matter: it lets go of the glue and mirrors the ends (`draw/place/flip_glued.rs`).
     let mut s = blank_session();
     let a = drop_shape(&mut s, "legacy.rectangle", 2.0, 2.0);
     let b = drop_shape(&mut s, "legacy.rectangle", 6.0, 4.0);
     let c = id_of(&run(&mut s, "connector.add", json!({"from": {"id": a}, "to": {"id": b}})));
-    for (command, params) in [
-        ("shape.rotate", json!({"ids": [c], "by": 90})),
-        ("shape.rotate", json!({"ids": [c], "angle": 12})),
-        ("shape.flip", json!({"ids": [c], "axis": "horizontal"})),
-    ] {
+    for (command, params) in [("shape.rotate", json!({"ids": [c], "by": 90})), ("shape.rotate", json!({"ids": [c], "angle": 12}))] {
         let before = snapshot(&s);
         let r = run(&mut s, command, params.clone());
         assert!(r.as_object().unwrap().values().any(|v| v == &json!(0)), "{command} {params}: {r}");
@@ -791,7 +790,7 @@ fn a_stencil_shape_that_is_turned_is_resized_and_its_connector_goes_with_it() {
 }
 
 #[test]
-fn a_member_of_a_turned_group_is_still_not_resized_turned_or_flipped() {
+fn a_member_of_a_turned_group_is_resized_flipped_and_turned() {
     let member = shape(
         11,
         r#"<Cell N="PinX" V="1"/><Cell N="PinY" V="1"/><Cell N="Width" V="1"/><Cell N="Height" V="1"/><Cell N="LocPinX" V="0.5"/><Cell N="LocPinY" V="0.5"/>"#,
@@ -804,160 +803,19 @@ fn a_member_of_a_turned_group_is_still_not_resized_turned_or_flipped() {
         ),
     );
     let (mut s, _dir) = open_page(&group, "");
-    let before = snapshot(&s);
-    for (command, params) in [
-        ("shape.resize", json!({"id": 11, "x": 4.5, "y": 4.5, "width": 2.0, "height": 1.0})),
-        ("shape.rotate", json!({"ids": [11], "by": 10})),
-        ("shape.flip", json!({"ids": [11], "axis": "vertical"})),
-    ] {
-        let e = error_of(&mut s, command, &params);
-        assert!(matches!(e, EngineError::Failed { .. }), "{command}: {e:?}");
-        assert_eq!(snapshot(&s), before, "{command}");
-    }
+    // The corner named is a point of the page. The member's sides go from it along the axes of its group, which is turned half a radian.
+    run(&mut s, "shape.resize", json!({"id": 11, "x": 4.5, "y": 4.5, "width": 2.0, "height": 1.0}));
+    let (sin, cos) = 0.5_f64.sin_cos();
+    let at = |along: f64, across: f64| (4.5 + along * cos - across * sin, 4.5 + along * sin + across * cos);
+    assert_corners("resized", doc(&s), 11, [at(0.0, 0.0), at(2.0, 0.0), at(2.0, 1.0), at(0.0, 1.0)]);
+    // A flip goes along the axes of the group, so the box stays where it is and its lower and upper sides change places.
+    run(&mut s, "shape.flip", json!({"ids": [11], "axis": "vertical"}));
+    assert_corners("flipped", doc(&s), 11, [at(0.0, 1.0), at(2.0, 1.0), at(2.0, 0.0), at(0.0, 0.0)]);
+    run(&mut s, "shape.rotate", json!({"ids": [11], "by": 10}));
+    assert!(near(num(doc(&s), 11, "Angle"), degrees(10.0)));
     // The group itself turns, and takes its members with it.
     run(&mut s, "shape.rotate", json!({"ids": [10], "by": 10}));
     assert!(near(num(doc(&s), 10, "Angle"), 0.5 + degrees(10.0)));
-}
-
-// ---- drawing order ----------------------------------------------------------------------------------------------------------------
-
-/// Five stencil shapes, 1 to 5, bottom first.
-fn five() -> Session {
-    let mut s = blank_session();
-    for (i, master) in ["legacy.rectangle", "legacy.circle", "legacy.hexagon", "legacy.triangle", "legacy.ellipse"].into_iter().enumerate() {
-        drop_shape(&mut s, master, 1.5 + 2.0 * f64::from(u32::try_from(i).unwrap()), 2.0);
-    }
-    assert_eq!(order(doc(&s)), [1, 2, 3, 4, 5]);
-    s
-}
-fn put(s: &mut Session, ids: &[u32], to: &str) -> Json {
-    run(s, "shape.order", json!({"ids": ids, "to": to}))
-}
-
-#[test]
-fn bring_to_front_and_send_to_back_move_to_the_ends_of_the_page_part() {
-    let mut s = five();
-    assert_eq!(put(&mut s, &[2], "front"), json!({"page": 1, "moved": 1}), "the shapes named that changed place");
-    assert_eq!(order(doc(&s)), [1, 3, 4, 5, 2]);
-    put(&mut s, &[4], "back");
-    assert_eq!(order(doc(&s)), [4, 1, 3, 5, 2]);
-    // Several keep the order they have among themselves, whatever order they are named in.
-    put(&mut s, &[5, 1], "front");
-    assert_eq!(order(doc(&s)), [4, 3, 2, 1, 5]);
-    put(&mut s, &[2, 3], "back");
-    assert_eq!(order(doc(&s)), [3, 2, 4, 1, 5]);
-    // Already there: nothing moves, no undo step.
-    let before = snapshot(&s);
-    assert_eq!(put(&mut s, &[5], "front"), json!({"page": 1, "moved": 0}));
-    assert_eq!(put(&mut s, &[3, 2], "back"), json!({"page": 1, "moved": 0}));
-    assert_unchanged(&s, &before, "");
-}
-
-#[test]
-fn bring_forward_and_send_backward_move_one_place_and_a_block_at_the_end_stays() {
-    let mut s = five();
-    put(&mut s, &[2], "forward");
-    assert_eq!(order(doc(&s)), [1, 3, 2, 4, 5]);
-    put(&mut s, &[2], "backward");
-    assert_eq!(order(doc(&s)), [1, 2, 3, 4, 5]);
-    // Two together move past one shape each.
-    put(&mut s, &[2, 3], "forward");
-    assert_eq!(order(doc(&s)), [1, 4, 2, 3, 5]);
-    put(&mut s, &[2, 3], "backward");
-    assert_eq!(order(doc(&s)), [1, 2, 3, 4, 5]);
-    // Apart: each past its neighbour. At the end: stays.
-    put(&mut s, &[1, 3, 5], "forward");
-    assert_eq!(order(doc(&s)), [2, 1, 4, 3, 5]);
-    let before = snapshot(&s);
-    assert_eq!(put(&mut s, &[3, 5], "forward"), json!({"page": 1, "moved": 0}));
-    assert_eq!(put(&mut s, &[2], "backward"), json!({"page": 1, "moved": 0}));
-    assert_unchanged(&s, &before, "no undo step for an order that does not change");
-}
-
-#[test]
-fn an_order_is_one_undo_step_and_a_save_keeps_it() {
-    let mut s = five();
-    run(&mut s, "connector.add", json!({"from": {"id": 1}, "to": {"id": 5}}));
-    let before = doc(&s).clone();
-    let steps = s.history().unwrap().undo_len();
-    put(&mut s, &[1, 2], "front");
-    assert_eq!(s.history().unwrap().undo_len(), steps + 1);
-    assert_eq!(order(doc(&s)), [3, 4, 5, 6, 1, 2]);
-    let after = doc(&s).clone();
-    run(&mut s, "edit.undo", json!({}));
-    assert_eq!(doc(&s), &before);
-    run(&mut s, "edit.redo", json!({}));
-    assert_eq!(doc(&s), &after);
-    // The writer keeps the order of the page part, and a drawing read from a file keeps it too.
-    let dir = Dir::new();
-    let path = dir.path("order.vsdx");
-    run(&mut s, "file.save_as", json!({"path": path}));
-    let mut t = Session::isolated();
-    run(&mut t, "file.open", json!({"path": path}));
-    assert_eq!(order(doc(&t)), [3, 4, 5, 6, 1, 2]);
-    // Reorder the file as read and save it over: the order is the new one.
-    put(&mut t, &[6], "back");
-    run(&mut t, "file.save", json!({}));
-    let mut u = Session::isolated();
-    run(&mut u, "file.open", json!({"path": path}));
-    assert_eq!(order(doc(&u)), [6, 3, 4, 5, 1, 2]);
-    // The shapes themselves are where they were.
-    assert_corners("read back", doc(&u), 3, corners(doc(&s), 3));
-}
-
-/// Shapes 1, 2 and 3 with these `DisplayLevel`s, in that order.
-#[expect(clippy::cast_precision_loss, reason = "the three shapes of a band are exact in f64")]
-fn banded(levels: [&str; 3]) -> (Session, Dir) {
-    let shapes: String = levels
-        .iter()
-        .enumerate()
-        .map(|(i, level)| file_box(u32::try_from(i).unwrap() + 1, 2.0 + i as f64, 3.0, &format!(r#"<Cell N="DisplayLevel" V="{level}"/>"#)))
-        .collect();
-    open_page(&shapes, "")
-}
-#[test]
-fn a_shape_is_moved_within_its_band_and_never_past_a_higher_one() {
-    // Bands 0, 0 and 25000; Bring to Front on the first puts it just before the third.
-    let (mut s, _dir) = banded(["0", "0", "25000"]);
-    put(&mut s, &[1], "front");
-    assert_eq!(order(doc(&s)), [2, 1, 3]);
-    assert_eq!(put(&mut s, &[3], "front"), json!({"page": 1, "moved": 0}));
-    assert_eq!(put(&mut s, &[3], "back"), json!({"page": 1, "moved": 0}), "the third is at the back of its own band");
-    assert_eq!(put(&mut s, &[1], "forward"), json!({"page": 1, "moved": 0}), "one place forward is past the band");
-    put(&mut s, &[1], "back");
-    assert_eq!(order(doc(&s)), [1, 2, 3]);
-    // Nothing is written for the band: the order commands never carry a shape out of it (does not arise).
-    assert_eq!(local(doc(&s), 3, "DisplayLevel").unwrap().1.as_deref(), Some("25000"));
-    assert!(local(doc(&s), 1, "DisplayLevel").unwrap().1.as_deref() == Some("0"));
-    // A shape in the reserved band -32768 has none to keep: it goes to the very front.
-    let (mut t, _dir2) = banded(["0", "-32768", "25000"]);
-    put(&mut t, &[2], "front");
-    assert_eq!(order(doc(&t)), [1, 3, 2]);
-    put(&mut t, &[2], "back");
-    assert_eq!(order(doc(&t)), [2, 1, 3]);
-}
-
-#[test]
-fn the_members_of_a_group_are_ordered_among_themselves() {
-    let member = |id: u32| shape(id, &format!(r#"<Cell N="PinX" V="{id}"/><Cell N="PinY" V="1"/><Cell N="Width" V="1"/><Cell N="Height" V="1"/>"#));
-    let group = shape_with(
-        10,
-        r#" Type="Group""#,
-        &format!(
-            r#"<Cell N="PinX" V="5"/><Cell N="PinY" V="5"/><Cell N="Width" V="4"/><Cell N="Height" V="2"/><Shapes>{}{}{}</Shapes>"#,
-            member(11),
-            member(12),
-            member(13)
-        ),
-    );
-    let (mut s, _dir) = open_page(&format!("{}{group}", file_box(1, 1.0, 1.0, "")), "");
-    let ids = |d: &Document| shape_of(d, 10).children.iter().map(|m| m.id).collect::<Vec<_>>();
-    // The page part and the group's own list are separate: 11 to the front of its group, 1 to the front of the page.
-    assert_eq!(put(&mut s, &[11, 1], "front"), json!({"page": 1, "moved": 2}));
-    assert_eq!(ids(doc(&s)), [12, 13, 11]);
-    assert_eq!(order(doc(&s)), [10, 1]);
-    put(&mut s, &[13], "back");
-    assert_eq!(ids(doc(&s)), [13, 12, 11]);
 }
 
 // ---- align ------------------------------------------------------------------------------------------------------------------------
@@ -1011,7 +869,7 @@ fn align_moves_the_other_shapes_to_the_first_one_named() {
 #[test]
 fn a_turned_shape_aligns_by_its_box_on_the_page_and_a_glued_connector_follows() {
     let mut s = mixed();
-    let c = id_of(&run(&mut s, "connector.add", json!({"from": {"id": 1}, "to": {"id": 2}})));
+    let c = id_of(&crate::support::facing::join_points(&mut s, 1, 1, 2));
     run(&mut s, "shape.rotate", json!({"ids": [2], "angle": 30}));
     run(&mut s, "shape.align", json!({"ids": [1, 2], "how": "left"}));
     let (a, b) = (box_of(&s, 1), box_of(&s, 2));
@@ -1068,30 +926,30 @@ fn commands_with_bad_parameters_are_refused_and_change_nothing() {
         assert!(matches!(e, EngineError::BadParams { .. }), "{command} {params}: {e:?}");
         assert_eq!(snapshot(&s), before, "{command} {params}");
     }
-    let too_many: Vec<u32> = (0..5_001).collect();
+    let too_many: Vec<u32> = (0..1_000_001).collect();
     let e = error_of(&mut s, "shape.rotate", &json!({"ids": too_many, "by": 10}));
-    assert!(bad_params_msg(&e).contains("5000"), "{e}");
+    assert!(bad_params_msg(&e).contains("1000000"), "{e}");
     assert_eq!(snapshot(&s), before);
 }
 
 #[test]
-fn a_guarded_pose_cell_stops_the_command_and_the_drawing_is_as_it_was() {
+fn a_guarded_pose_cell_is_held_and_the_rest_of_the_command_happens() {
     let guarded = file_box(10, 4.0, 3.0, r#"<Cell N="Angle" V="0" F="GUARD(0)"/><Cell N="FlipX" V="0" F="GUARD(0)"/>"#);
     let (mut s, _dir) = open_page(&format!("{guarded}{}", file_box(11, 8.0, 3.0, "")), "");
     let before = snapshot(&s);
-    for (command, params) in [
-        ("shape.rotate", json!({"ids": [10], "by": 90})),
-        ("shape.rotate", json!({"ids": [11, 10], "by": 90})),
-        ("shape.flip", json!({"ids": [10], "axis": "horizontal"})),
-        ("shape.flip", json!({"ids": [11, 10], "axis": "horizontal"})),
-    ] {
-        let e = error_of(&mut s, command, &params);
-        assert!(matches!(e, EngineError::Failed { .. }), "{command}: {e:?}");
-        assert!(e.to_string().contains("GUARD"), "{e}");
-        assert_eq!(snapshot(&s), before, "{command}");
+    for ids in [vec![10], vec![11, 10]] {
+        let acts = [("shape.rotate", json!({"ids": ids, "by": 90}), "Angle"), ("shape.flip", json!({"ids": ids, "axis": "horizontal"}), "FlipX")];
+        for (command, params, cell) in acts {
+            let r = run(&mut s, command, params);
+            assert_eq!(r["guarded"], json!([{"id": 10, "cells": [cell]}]), "{command}: {r}");
+            assert!(r.get("says").is_none() && r.get("locked").is_none(), "{command}: {r}");
+        }
+        if ids.len() == 1 {
+            assert_unchanged(&s, &before, "the guarded shape alone");
+        }
     }
-    // The guarded shape does not stop one that is not.
-    run(&mut s, "shape.rotate", json!({"ids": [11], "by": 90}));
+    assert!(num(doc(&s), 10, "Angle").abs() < TOL && num(doc(&s), 10, "FlipX") == 0.0, "the guarded cells stay");
+    assert!(num(doc(&s), 11, "Angle").abs() > 1.0 && num(doc(&s), 11, "FlipX") == 1.0, "the free one turns and flips");
 }
 
 #[test]
@@ -1126,7 +984,7 @@ fn every_arrange_command_is_one_undo_step_that_undo_and_redo_give_back() {
 fn a_drawing_with_turned_and_flipped_shapes_and_their_connectors_saves_and_reads_back() {
     let mut s = mixed();
     run(&mut s, "connector.add", json!({"from": {"id": 1, "point": 3}, "to": {"id": 2, "point": 1}}));
-    run(&mut s, "connector.add", json!({"from": {"id": 2}, "to": {"id": 3}}));
+    crate::support::facing::join_points(&mut s, 1, 2, 3);
     run(&mut s, "shape.rotate", json!({"ids": [2], "by": 30}));
     run(&mut s, "shape.flip", json!({"ids": [3], "axis": "horizontal"}));
     run(&mut s, "shape.rotate", json!({"ids": [1, 4], "by": 90}));
@@ -1314,6 +1172,27 @@ fn what_each_arrange_command_costs_on_a_page_of_500_shapes_and_300_connectors() 
         assert!(worst.1 < whole, "{what} took {} steps, the whole page {whole}", worst.1);
     }
     assert_eq!(check_session(&s), Ok(()));
+}
+
+#[test]
+fn an_arc_and_a_box_turn_together_about_the_middle_of_what_both_cover() {
+    let mut s = blank_session();
+    let points: Vec<P> = (0..=40)
+        .map(|i| {
+            let angle = std::f64::consts::PI * (1.0 - f64::from(i) / 40.0);
+            (2.0 + angle.cos(), 1.0 + angle.sin())
+        })
+        .collect();
+    let arc = id_of(&run(&mut s, "shape.draw", json!({"page": 1, "tool": "pencil", "points": points})));
+    let rect = drop_shape(&mut s, "legacy.rectangle", 6.0, 0.5);
+    let middle = |d: &Document| {
+        let (a, b) = (bounds(&corners(d, arc)), bounds(&corners(d, rect)));
+        ((a.0.min(b.0) + a.2.max(b.2)) / 2.0, (a.1.min(b.1) + a.3.max(b.3)) / 2.0)
+    };
+    let before = middle(doc(&s));
+    run(&mut s, "shape.rotate", json!({"ids": [arc, rect], "by": 90}));
+    let after = middle(doc(&s));
+    assert!(near_p(before, after), "the middle of what both cover went from {before:?} to {after:?}");
 }
 
 #[test]

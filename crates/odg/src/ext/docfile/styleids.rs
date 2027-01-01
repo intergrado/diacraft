@@ -20,10 +20,32 @@ use crate::error::OdgError;
 use crate::ext::body::Sc;
 use crate::read::Reader;
 
+/// The places of the style sheets after the root by the name the file holds them under, those of one name in the order of the file. A file can state a name more than once, and each statement is a
+/// style sheet of its own.
+pub(super) type StylesByName = HashMap<String, Vec<usize>>;
+
+/// The index of the style sheets of `doc` by name.
+pub(super) fn by_name(doc: &Document) -> StylesByName {
+    let mut index = StylesByName::new();
+    for (at, style) in doc.styles.iter().enumerate().skip(1) {
+        if let Some(name) = style.name_u.as_deref() {
+            index.entry(name.to_owned()).or_default().push(at);
+        }
+    }
+    index
+}
+
+/// The place of the style sheet that `entry` names by `name`, and by `nth` (from 1) where the file has the name more than once: the first without it.
+pub(super) fn place_named(index: &StylesByName, entry: &El) -> Option<usize> {
+    let nth = entry.attr("nth").map_or(Some(1), canonical_u32)?;
+    let places = index.get(entry.attr("name")?)?;
+    places.get(usize::try_from(nth.checked_sub(1)?).ok()?).copied()
+}
+
 /// Gives each style sheet of `doc` the `ID` the document file `root` says (see the module documentation) and puts the links the markup gave through the same map. `remap` is false for the
 /// document the writer reads a file it is about to write over (it holds the `ID`s already: nothing is mapped, and the same is charged). Gives the index of the styles by the name the file
 /// holds them under when it was made (the entry loop uses it, and does not make it again), and `None` when no entry says an `ID`.
-pub(super) fn restore(r: &mut Reader<'_>, doc: &mut Document, root: &El, remap: bool) -> Result<Option<HashMap<String, usize>>, OdgError> {
+pub(super) fn restore(r: &mut Reader<'_>, doc: &mut Document, root: &El, remap: bool) -> Result<Option<StylesByName>, OdgError> {
     let sc = Sc::empty().enter(root);
     let entries: Vec<&El> = root
         .children
@@ -39,18 +61,13 @@ pub(super) fn restore(r: &mut Reader<'_>, doc: &mut Document, root: &El, remap: 
     r.take_items(entries.len())?;
     // The styles by the name the file holds them under, as the entry loop indexes them: made once, charged by the styles.
     r.take_items(doc.styles.len())?;
-    let mut by_name: HashMap<String, usize> = HashMap::new();
-    for (at, s) in doc.styles.iter().enumerate().skip(1) {
-        if let Some(name) = s.name_u.as_deref() {
-            by_name.entry(name.to_owned()).or_insert(at);
-        }
-    }
+    let by_name = by_name(doc);
     // The claims, first come first served: the root holds 0.
     let mut claimed: HashSet<u32> = HashSet::from([0]);
     let mut wanted: HashMap<usize, u32> = HashMap::new();
     let mut ignored = 0u64;
     for entry in entries {
-        let Some(at) = entry.attr("name").and_then(|name| by_name.get(name)).copied().filter(|_| entry.attr("root").is_none()) else { continue };
+        let Some(at) = place_named(&by_name, entry).filter(|_| entry.attr("root").is_none()) else { continue };
         let Some(id) = entry.attr("id").and_then(canonical_u32) else {
             ignored = ignored.saturating_add(1);
             continue;
@@ -138,9 +155,14 @@ fn number(count: usize, wanted: &HashMap<usize, u32>, claimed: &HashSet<u32>) ->
 }
 
 /// `links` with each number a place of the file put through `ids` (the `ID` of the style at that place): a number that is no place is left as it is.
-fn map_links(links: Links, ids: &[u32]) -> Links {
+pub(crate) fn map_links(links: Links, ids: &[u32]) -> Links {
     let map = |link: Option<u32>| link.map(|place| usize::try_from(place).ok().and_then(|p| ids.get(p).copied()).unwrap_or(place));
     Links { line: map(links.line), fill: map(links.fill), text: map(links.text) }
+}
+
+/// Puts the links of `shapes`, a part of the shapes of a page that names each style sheet by its place, through `ids`.
+pub(crate) fn put_on(r: &mut Reader<'_>, shapes: &mut ShapeList, ids: &[u32]) -> Result<(), OdgError> {
+    remap_shapes(r, shapes, ids, 1)
 }
 
 /// Puts the links of the shapes of `list`, and of their members, through `ids`: one visit for each shape, charged, down to the depth a model keeps. A shape is unshared only when its links

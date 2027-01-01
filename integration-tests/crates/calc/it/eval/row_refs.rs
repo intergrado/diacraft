@@ -170,6 +170,33 @@ fn a_reference_by_a_name_that_runs_on_into_sheet_and_a_number_is_left() {
     }
 }
 
+/// A reference is read as the formula parser reads it: any blank may stand on either side of a `!` and beside a sign, and an `ID` may have zeros before it.
+#[test]
+fn a_reference_with_any_blank_or_with_zeros_before_its_id_is_renumbered() {
+    for blank in [" ", "\t", "\n", "\u{a0}", "\u{2003}", "\u{3000}", " \u{a0}\t"] {
+        let text = |row: u32| format!("1+{blank}Sheet.5{blank}!{blank}Connections.X{row}{blank}*{blank}Connections.DirX[{blank}{row}{blank}]");
+        let refs = found(&text(1));
+        assert_eq!(
+            refs.iter().map(|r| (r.sheet, r.row.clone())).collect::<Vec<_>>(),
+            [(Some(5), RowName::Number(1)), (None, RowName::Number(1))],
+            "{blank:?}"
+        );
+        assert_eq!(
+            renumbered(&text(1), RowTarget::of_sheet(5), &up),
+            Some(text(2).replace(&format!("[{blank}2"), &format!("[{blank}1"))),
+            "{blank:?}"
+        );
+        // The shape of another page, whatever stands between its page and it.
+        assert_eq!(renumbered(&format!("Pages[P]{blank}!{blank}Sheet.5!Connections.X1"), RowTarget::own(5), &up), None, "{blank:?}");
+        let mut budget = 1_000;
+        find(&text(1), CONNECTIONS, &mut budget).unwrap();
+        assert_eq!(1_000 - budget, text(1).len(), "{blank:?}: one step for each byte");
+    }
+    assert_eq!(renumbered("Sheet.00000000005!Connections.X1", RowTarget::of_sheet(5), &up).unwrap(), "Sheet.00000000005!Connections.X2");
+    assert_eq!(renumbered("Sheet.00000000006!Connections.X1", RowTarget::of_sheet(5), &up), None);
+    assert_eq!(found("Sheet.4294967301!Connections.X1"), Vec::new(), "a number past the largest names no shape, and not shape 5 by a wrap");
+}
+
 #[test]
 fn only_the_rows_of_the_shape_asked_for_are_renumbered() {
     let text = "Connections.X1+Sheet.5!Connections.X1+Sheet.6!Connections.X1";

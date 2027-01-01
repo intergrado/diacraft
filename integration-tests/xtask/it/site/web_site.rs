@@ -102,8 +102,8 @@ fn the_page_asks_trunk_for_the_size_profile_the_workspace_defines() {
     assert_eq!(profile["lto"].as_str(), Some("fat"));
     let page = read("apps/diacraft-web/index.html");
     assert!(
-        page.contains("data-cargo-profile-release=\"web\"") && page.contains("data-wasm-opt=\"z\""),
-        "index.html does not ask for the web profile and wasm-opt -Oz"
+        page.contains("data-cargo-profile-release=\"web\"") && page.contains("data-wasm-opt=\"z\" data-wasm-opt-params=\"-Oz\""),
+        "index.html does not ask for the web profile and wasm-opt -Oz, twice"
     );
     // The desktop programs' own release profile is not the web's.
     assert_eq!(manifest["profile"]["release"]["lto"].as_str(), Some("thin"));
@@ -125,6 +125,61 @@ fn anchors(html: &str) -> Vec<(String, String)> {
 fn href(tag: &str) -> &str {
     let start = tag.find("href=\"").map_or(tag.len(), |i| i + 6);
     tag.get(start..).and_then(|rest| rest.split('"').next()).unwrap_or("")
+}
+
+/// Every `.html` file under `folder`, recursively, in the order of its path.
+fn pages_under(folder: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let mut pages = Vec::new();
+    let mut folders = vec![folder.to_owned()];
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(&folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                folders.push(path);
+            } else if path.extension().is_some_and(|extension| extension == "html") {
+                pages.push(path);
+            }
+        }
+    }
+    pages.sort();
+    pages
+}
+
+/// On every page of a published language the link to the web app says that language, as the app chooses the language from its address; no English page asks for one.
+#[test]
+fn every_page_of_a_language_links_the_app_in_that_language_and_no_english_page_does() {
+    let settings: serde_json::Value = serde_json::from_str(&read("site/site.json")).unwrap();
+    let app = settings["app_url"].as_str().unwrap().trim_end_matches('/');
+    let root = xtask::root().join("site");
+    let codes = ["de", "es", "fr", "pt-br"];
+    for code in codes {
+        let mut links = 0usize;
+        for path in pages_under(&root.join(code)) {
+            let rel = path.strip_prefix(&root).unwrap().to_string_lossy().replace('\\', "/");
+            let html = std::fs::read_to_string(&path).unwrap();
+            for (tag, _) in anchors(&html) {
+                if !tag.starts_with("data-app=\"\" ") {
+                    continue;
+                }
+                assert_eq!(href(&tag), format!("{app}/?lang={code}"), "site/{rel}: a link to the app on a page of {code} says the language: {tag}");
+                links += 1;
+            }
+        }
+        assert!(links > 0, "the pages of {code} link the app");
+    }
+    for path in pages_under(&root) {
+        let rel = path.strip_prefix(&root).unwrap().to_string_lossy().replace('\\', "/");
+        if codes.contains(&rel.split('/').next().unwrap_or("")) {
+            continue;
+        }
+        let html = std::fs::read_to_string(&path).unwrap();
+        for (tag, _) in anchors(&html) {
+            if tag.starts_with("data-app=\"\" ") {
+                assert!(!href(&tag).contains("?lang="), "site/{rel}: an English page asks the app for a language: {tag}");
+                assert_eq!(href(&tag), format!("{app}/"), "site/{rel}: an English page's link to the app stays as it is: {tag}");
+            }
+        }
+    }
 }
 
 fn each_page_links_the_app() -> String {

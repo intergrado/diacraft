@@ -2,7 +2,7 @@
 //! descriptors, facts and figures are the family's (`family_software_notation`) but for the Relationship, which keeps its own here, and DiaCraft's extras beside them: the Note, One to
 //! One, One to Many, Many to Many and the Note Link. Entity with Keys is folded into Entity: its master stays, hidden, for the drawings that hold it.
 //!
-//! * **A relationship** is a right-angled connector whose **begin and end are formulas of two Shape Data fields**, `BeginCardinality` and `EndCardinality`: each a fixed list of the four words, and the
+//! * **A relationship** is a connector whose **begin and end are formulas of two Shape Data fields**, `BeginCardinality` and `EndCardinality`: each a fixed list of the four words, and the
 //!   number a word gives is [`Cardinality::number`] (exactly one 25, zero or one 30, one or many 28, zero or many 29; a text that is none of the words draws no mark). A new relationship starts
 //!   with zero or many at the begin and exactly one at the end; the three shortcuts differ only in the words they start with. `Identifying` (a Boolean, true to start) makes the line
 //!   solid, and false makes it dashed (a convention of data modelling tools, ours here). Its menu's Set Begin Symbol and Set End Symbol write the same words.
@@ -38,16 +38,16 @@ macro_rules! end_formula {
 }
 
 /// Makes the statics of a relationship inside a module of its own: `module::LOOK` is its look (the two ends as formulas, with the numbers [`Cardinality::number`] gives the words it starts with, a
-/// right-angled route) and `module::MORE` its extras (the Shape Data and the pattern).
+/// route `Route::$route`) and `module::MORE` its extras (the Shape Data and the pattern).
 macro_rules! relationship {
-    ($module:ident, $begin:ident, $end:ident) => {
+    ($module:ident, $begin:ident, $end:ident, $route:ident) => {
         mod $module {
             use super::{
                 BEGIN_FORMULA, Cardinality, ConnectorLook, Dress, END_FORMULA, FieldDef, Flag, LineEnd, More, PATTERN_FORMULA, Route, fields,
             };
 
             pub(in crate::stencil) const LOOK: ConnectorLook = ConnectorLook {
-                route: Route::RightAngle,
+                route: Route::$route,
                 ..ConnectorLook::plain(
                     LineEnd::Formula { formula: BEGIN_FORMULA, value: Cardinality::$begin.number() },
                     LineEnd::Formula { formula: END_FORMULA, value: Cardinality::$end.number() },
@@ -60,10 +60,10 @@ macro_rules! relationship {
     };
 }
 
-relationship!(relationship, ZeroOrMany, ExactlyOne);
-relationship!(one_to_one, ExactlyOne, ExactlyOne);
-relationship!(one_to_many, ExactlyOne, ZeroOrMany);
-relationship!(many_to_many, ZeroOrMany, ZeroOrMany);
+relationship!(relationship, ZeroOrMany, ExactlyOne, Page);
+relationship!(one_to_one, ExactlyOne, ExactlyOne, RightAngle);
+relationship!(one_to_many, ExactlyOne, ZeroOrMany, RightAngle);
+relationship!(many_to_many, ZeroOrMany, ZeroOrMany, RightAngle);
 
 /// The series of the stencil's masters in their GUIDs (`D1AC0014-...`).
 const SERIES: u16 = 20;

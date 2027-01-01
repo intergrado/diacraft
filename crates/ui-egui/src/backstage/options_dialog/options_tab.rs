@@ -1,19 +1,21 @@
 //! The tabs of the dialog: the sections that have something behind them.
 
+use diacraft_i18n::n_;
+
 /// The section the dialog opens on.
-const WORKING: &str = "Customize Ribbon";
+const WORKING: &str = n_!("Customize Ribbon");
 
 /// The tabs of the dialog: the sections that have something behind them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum OptionsTab {
     General,
     Proofing,
-    /// AutoRecover's row; the browser writes no recovery copies and has no such page.
-    #[cfg(not(target_arch = "wasm32"))]
+    /// AutoRecover's row, and on the desktop the box of the last version.
     Save,
     Language,
     CustomizeRibbon,
     Advanced,
+    QuickAccess,
 }
 
 impl OptionsTab {
@@ -21,22 +23,22 @@ impl OptionsTab {
     pub const ALL: &'static [OptionsTab] = &[
         OptionsTab::General,
         OptionsTab::Proofing,
-        #[cfg(not(target_arch = "wasm32"))]
         OptionsTab::Save,
         OptionsTab::Language,
         OptionsTab::Advanced,
         OptionsTab::CustomizeRibbon,
+        OptionsTab::QuickAccess,
     ];
 
     pub const fn name(self) -> &'static str {
         match self {
-            OptionsTab::General => "General",
-            OptionsTab::Proofing => "Proofing",
-            #[cfg(not(target_arch = "wasm32"))]
-            OptionsTab::Save => "Save",
-            OptionsTab::Language => "Language",
+            OptionsTab::General => n_!("General"),
+            OptionsTab::Proofing => n_!("Proofing"),
+            OptionsTab::Save => n_!("Save"),
+            OptionsTab::Language => n_!("Language"),
             OptionsTab::CustomizeRibbon => WORKING,
-            OptionsTab::Advanced => "Advanced",
+            OptionsTab::Advanced => n_!("Advanced"),
+            OptionsTab::QuickAccess => n_!("Quick Access Toolbar"),
         }
     }
 

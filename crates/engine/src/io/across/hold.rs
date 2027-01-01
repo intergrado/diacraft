@@ -9,15 +9,16 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
+use diacraft_doc::package::OBJECT_ELEMENTS;
 use diacraft_doc::{
-    Document, Format, MAX_SHAPE_DEPTH, Master, Page, Part, Passthrough, Placed, RawAttrs, RawNode, Shape, ShapeList, SharedVec, VsdxHeld,
-    is_macro_part, is_object_part,
+    Document, Format, MAX_SHAPE_DEPTH, Master, Page, Part, Passthrough, Placed, RawAttrs, RawElement, RawNode, Shape, ShapeList, ShapeType,
+    SharedVec, TableMark, is_macro_part, is_object_part, local_name,
 };
 
 use super::{MAX_STEPS, TOO_BIG};
 
-/// The elements of a frame that make it an object an `.odg` keeps, by local name.
-const ODF_OBJECT_ELEMENTS: [&str; 6] = ["object", "object-ole", "applet", "plugin", "floating-frame", "table"];
+/// How far down the markup of a table is looked through for an object. An element deeper than this goes with the objects.
+const MAX_MARKUP_DEPTH: usize = 256;
 
 /// What a drawing holds of the two things a person may leave out: its macro parts, its object parts and the shapes that show an object (of either
 /// format).
@@ -40,12 +41,50 @@ pub(crate) struct Left {
     pub parts: usize,
 }
 
-/// Whether a node is an element that makes a frame an object (by local name, as the prefix is the file's).
+/// Whether a node is an element that makes a frame an object.
 fn is_object_node(node: &RawNode) -> bool {
-    matches!(node, RawNode::Element(el) if {
-        let local = el.name.rsplit_once(':').map_or(&*el.name, |(_, local)| local);
-        ODF_OBJECT_ELEMENTS.contains(&local)
+    matches!(node, RawNode::Element(el) if OBJECT_ELEMENTS.contains(&local_name(&el.name)))
+}
+
+/// Whether a node is the `table:table` of a table.
+fn is_table_node(node: &RawNode) -> bool {
+    matches!(node, RawNode::Element(el) if local_name(&el.name) == "table")
+}
+
+/// Whether the shape is a table that stands as the group of its cells.
+fn is_drawn_table(shape: &Shape) -> bool {
+    shape.kind == ShapeType::Group && shape.ext.get().is_some_and(|data| TableMark::of(&data.odf).is_some())
+}
+
+/// Whether a node inside a table's markup is an object: a table inside a cell is no object of its own.
+fn is_object_in_a_table(node: &RawNode) -> bool {
+    is_object_node(node) && !is_table_node(node)
+}
+
+/// Whether the markup under a table's element holds an object, or an element too deep to be looked through.
+fn holds_an_object(node: &RawNode, depth: usize) -> bool {
+    let RawNode::Element(element) = node else { return false };
+    element.children.iter().any(|child| {
+        let too_deep = depth >= MAX_MARKUP_DEPTH && matches!(child, RawNode::Element(_));
+        is_object_in_a_table(child) || too_deep || holds_an_object(child, depth.saturating_add(1))
     })
+}
+
+/// The markup under a table's element without the objects it holds, and without what is too deep to be looked through.
+fn without_the_objects_inside(node: &RawNode, depth: usize) -> RawNode {
+    let RawNode::Element(element) = node else { return node.clone() };
+    let kept =
+        element.children.iter().filter(|child| !is_object_in_a_table(child) && (depth < MAX_MARKUP_DEPTH || !matches!(child, RawNode::Element(_))));
+    let children = kept.map(|child| without_the_objects_inside(child, depth.saturating_add(1))).collect();
+    RawNode::Element(RawElement { name: Arc::clone(&element.name), attrs: element.attrs.clone(), children })
+}
+
+/// What a shape keeps of `placed` when the objects are left out; `None` for an object element. `table` says that the shape is a drawn table, whose own element stays.
+fn left_of(placed: &Placed, table: bool) -> Option<Placed> {
+    if table && is_table_node(&placed.node) {
+        return Some(Placed { after: placed.after, node: without_the_objects_inside(&placed.node, 0) });
+    }
+    (!is_object_node(&placed.node)).then(|| placed.clone())
 }
 
 /// Whether the shape shows a VSDX object: a `Foreign` shape of `ForeignType` `Object` (an OLE object) or `Ink` (whose target is an OLE part).
@@ -53,9 +92,13 @@ pub(crate) fn is_vsdx_object(shape: &Shape) -> bool {
     shape.foreign.as_ref().is_some_and(|f| matches!(f.attr("ForeignType"), Some("Object" | "Ink")))
 }
 
-/// Whether the shape is a frame of an `.odg` that holds an object: one of its kept nodes (the `.odg` reader's, in the `odf` side of the slot) is an object element.
+/// Whether the shape is a frame of an `.odg` that holds an object: one of its kept nodes (the `.odg` reader's, in the `odf` side of the slot) is an object element. The `table:table` of a table that stands as
+/// the group of its cells is none: a person who leaves the embedded objects out means the table no less than before. An object that a cell of it holds is one, and so is an object that stands beside it in
+/// the frame: a file may put the mark of a table on any group.
 pub(crate) fn is_odf_object(shape: &Shape) -> bool {
-    shape.ext.get().is_some_and(|data| data.odf.kept.kept.iter().any(|placed| is_object_node(&placed.node)))
+    let table = is_drawn_table(shape);
+    let is_one = |node: &RawNode| if table && is_table_node(node) { holds_an_object(node, 0) } else { is_object_node(node) };
+    shape.ext.get().is_some_and(|data| data.odf.kept.kept.iter().any(|placed| is_one(&placed.node)))
 }
 
 /// Each shape of the drawing once, in order, children after their parent: the pages' and, when `masters`, the masters'. The walk does not recurse and the steps it takes are counted: past
@@ -215,11 +258,9 @@ fn strip_one(shape: &Shape, target: Format) -> Option<Shape> {
     match target {
         Format::Vsdx if is_odf_object(shape) => {
             let mut own = Shape::clone(shape);
-            let nodes: Vec<Placed> = shape
-                .ext
-                .get()
-                .map(|data| data.odf.kept.kept.iter().filter(|placed| !is_object_node(&placed.node)).cloned().collect())
-                .unwrap_or_default();
+            let table = is_drawn_table(shape);
+            let nodes: Vec<Placed> =
+                shape.ext.get().map(|data| data.odf.kept.kept.iter().filter_map(|placed| left_of(placed, table)).collect()).unwrap_or_default();
             own.ext.make_mut().odf.kept.kept = Passthrough::from_nodes(nodes);
             own.ext.tidy();
             Some(own)
@@ -281,7 +322,7 @@ pub(crate) fn without_objects(doc: &Document, target: Format) -> Result<Option<(
                 .cloned()
                 .collect();
             if rows.len() != held.rels.len() {
-                out.vsdx = Some(Arc::new(VsdxHeld { rels: rows, ..VsdxHeld::clone(held) }));
+                out.vsdx = held.left_with(rows, held.content_types.clone());
             }
         }
     }

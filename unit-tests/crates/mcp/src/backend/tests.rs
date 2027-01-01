@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use super::headless_call;
 
 fn refusal(method: &str, params: Value) -> String {
-    headless_call(&mut Session::new(), method, &params).unwrap_err()
+    headless_call(&mut Session::new(), method, &params).unwrap_err().words
 }
 
 #[test]

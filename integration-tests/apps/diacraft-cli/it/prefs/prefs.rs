@@ -38,6 +38,10 @@ fn a_run_opens_the_settings_and_writes_them_where_the_variable_says() {
 }
 
 #[test]
+#[cfg_attr(
+    any(target_os = "macos", windows),
+    ignore = "a new profile takes the languages of the system's own settings there, not those of the language variables"
+)]
 fn the_editing_language_of_a_new_profile_is_the_systems() {
     let dir = TempDir::new("prefs-lang");
     let folder = dir.path("settings");
@@ -52,6 +56,10 @@ fn the_editing_language_of_a_new_profile_is_the_systems() {
 /// A first run under `LANG=C` (or `POSIX`, or with no language variable) is a system that names no language, and the profile stores none: `en-US` saved by it would stay for
 /// good, and a later run under a real locale would never decide. The later run takes its language, and one that has been decided is kept by a run under `C`.
 #[test]
+#[cfg_attr(
+    any(target_os = "macos", windows),
+    ignore = "a new profile takes the languages of the system's own settings there, not those of the language variables"
+)]
 fn a_first_run_under_c_or_posix_stores_no_language_and_a_later_run_decides() {
     let dir = TempDir::new("prefs-lang-c");
     let systems: [(&str, [(&str, &str); 4]); 3] = [
@@ -243,6 +251,8 @@ fn a_rooted_mcp_session_keeps_settings_changes_in_memory_only() {
         run_command(6, "theme.apply_to_new_shapes", json!({})),
         run_command(7, "proofing.options", json!({"ignore_uppercase": false})),
         run_command(8, "proofing.options", json!({})),
+        run_command(9, "autocorrect.options", json!({"dashes": false})),
+        run_command(10, "autocorrect.options", json!({})),
     ]
     .concat();
     let mut child = Command::new(BIN)
@@ -271,6 +281,9 @@ fn a_rooted_mcp_session_keeps_settings_changes_in_memory_only() {
     assert_eq!(answer(5)["on"], true, "{}", replies[5]);
     assert_eq!(answer(6)["changed"], json!(["ignore_uppercase"]), "{}", replies[6]);
     assert_eq!(answer(7)["ignore_uppercase"], false, "{}", replies[7]);
+    // An AutoCorrect change says in its answer that this session writes nothing.
+    assert_eq!((answer(8)["changed"].clone(), answer(8)["saved"].clone()), (json!(["dashes"]), json!(false)), "{}", replies[8]);
+    assert_eq!(answer(9)["dashes"], false, "{}", replies[9]);
     assert_eq!(files_in(&settings), before, "the config folder holds no new or changed file");
     let said = stderr(&out);
     assert_eq!(said.lines().filter(|line| line.contains("settings") && line.contains("not saved")).count(), 1, "{said}");

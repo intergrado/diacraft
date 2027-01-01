@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use diacraft_doc::{Owner, SectionKey, SheetRef, alt_text};
+use diacraft_doc::{CellAddr, Owner, RowKey, SectionKey, SheetRef, alt_text};
 
 use crate::draw::shapes::edit::geometry;
 use crate::support::opened::{Opened, assert_near, assert_white_space, near};
@@ -19,7 +19,7 @@ const FORMS: [(&str, &str, Option<&str>); 13] = [
     ("a1", "a1(r)", Some("rounded_rectangle")),
     ("a2", "a2([s])", Some("terminator")),
     ("a3", "a3[[p]]", Some("predefined_process")),
-    ("a4", "a4[(d)]", Some("database")),
+    ("a4", "a4[(d)]", Some("can")),
     ("a5", "a5((c))", Some("circle")),
     ("a6", "a6>o]", None),
     ("a7", "a7{d}", Some("decision")),
@@ -159,7 +159,7 @@ fn v7_metadata_names_the_shape_and_the_label() {
     let o = open(
         "flowchart LR\nA@{ shape: db, label: \"Orders\" }\nB@{ shape: card }\nC@{ shape: docs, label: 'Two\n   lines' }\nD@{ shape: f-circ }\nE@{ shape: sm-circ, label: \" \" }",
     );
-    assert_eq!((master(&o, "A").as_str(), text(&o, "A").as_str()), (called("database"), "Orders"));
+    assert_eq!((master(&o, "A").as_str(), text(&o, "A").as_str()), (called("can"), "Orders"));
     assert_eq!((master(&o, "B").as_str(), text(&o, "B").as_str()), (called("process"), "B"));
     assert_eq!((master(&o, "C").as_str(), lines(&o, o.node("C"))), (called("multiple_documents"), vec!["Two".to_owned(), "lines".to_owned()]));
     assert_eq!(o.cases("mermaid_shape_approximated"), ["card", "f-circ", "sm-circ"]);
@@ -168,12 +168,20 @@ fn v7_metadata_names_the_shape_and_the_label() {
     assert_eq!(o.text_cell(dot, "FillForegnd"), o.text_cell(dot, "LineColor"));
 }
 
+/// The name of a shape the drawing only stands in for, or draws with geometry of its own, is in a `User` row, and no other shape has one.
+#[test]
+fn a_shape_that_is_no_master_keeps_its_name_in_a_row_and_a_decision_has_none() {
+    let o = open("flowchart LR\nA@{ shape: bolt, label: \"x\" } --> B{y}\nC>z] --> B");
+    let row = |name: &str| o.cell(o.node(name), &CellAddr::in_row("User", None, RowKey::name("mermaid_shape"), "Value"));
+    assert_eq!((row("A").as_str(), row("B").as_str(), row("C").as_str()), ("bolt", "", "odd"));
+}
+
 /// As the drawing has them.
 #[test]
 fn v9_a_label_has_its_lines() {
     let o = open("flowchart LR\nA[one<br>two<BR/>three<br />four]\nB[<b>x</b>]\nn[\"`Line1\nLine 2`\"]");
-    assert_eq!((lines(&o, o.node("A")).len(), text(&o, "B").as_str(), lines(&o, o.node("n")).len()), (4, "<b>x</b>", 2));
-    assert_eq!((o.count("mermaid_label_markup_as_text"), o.cases("mermaid_label_markup_as_text")), (1, vec!["B".to_owned()]));
+    assert_eq!((lines(&o, o.node("A")).len(), text(&o, "B").as_str(), lines(&o, o.node("n")).len()), (4, "x", 2));
+    assert_eq!((o.count("mermaid_label_format_dropped"), o.cases("mermaid_label_format_dropped")), (1, vec!["B".to_owned()]));
 }
 
 #[test]
@@ -325,7 +333,7 @@ fn the_page_is_fitted_and_links_have_ways_of_their_own() {
     );
     assert!(o.num(links[2], "Width") > 0.1 || o.num(links[2], "Height").abs() > 0.1, "a loop has a way");
     for link in links {
-        assert_eq!((o.num(link, "ShapeRouteStyle"), o.num(link, "ConLineRouteExt")), (1.0, 2.0));
+        assert_eq!((o.num(link, "ShapeRouteStyle"), o.num(link, "ConLineRouteExt")), (5.0, 2.0));
     }
     let alone = open("graph\nA");
     assert_white_space("one node", &[alone.bounds(alone.node("A"))], [alone.page("PageWidth"), alone.page("PageHeight")]);

@@ -40,7 +40,8 @@ fn shape(id: u32, pin_x: &str) -> ShapeBuilder {
 
 /// A page of `n` shapes whose `PinX` is a formula and no saved value: shape `id` is at x = `id % 200` by the formula `id%200+0`.
 fn page_of(n: u32) -> Document {
-    let mut page = PageBuilder::new().cell("PageWidth", "400").cell("PageHeight", "400");
+    // (A page with Auto Size off: a page that says nothing has it on, and a move then looks at every shape for the sheets it holds.)
+    let mut page = PageBuilder::new().cell("PageWidth", "400").cell("PageHeight", "400").cell("DrawingResizeType", "2");
     for id in 1..=n {
         page = page.shape(shape(id, &format!("{}+0", id % 200)));
     }

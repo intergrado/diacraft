@@ -11,6 +11,7 @@ mod more;
 
 use std::sync::Arc;
 
+use diacraft_calc::iso_to_serial;
 use diacraft_doc::{Cell, CellName, Row, Section, Sheet, Text, TextPart, Value};
 
 use crate::stencil::build::put_row_cell;
@@ -118,7 +119,7 @@ pub(crate) enum Role {
     Container { heading: Side, margin_in: f64 },
     /// A part of a structure (a Swimlane, a Separator, BPMN's Pool and Lane).
     Part(PartKind),
-    /// A shape no connector joins: a title, a key. It has no connection points.
+    /// A shape no connector joins: a title, a key. It has no connection points, or as a pipe fitting only those by which the parts of its own stencil join.
     Pointless,
 }
 
@@ -184,7 +185,7 @@ fn text_cell(text: &str) -> Cell {
     Cell::constant(Value::from_text(text))
 }
 
-/// A cell that holds a string (the label, the prompt, the format, a user cell's text): `STR`.
+/// A cell that holds a string (a value, a user cell's text, a field's format): `STR`.
 fn string_cell(text: &str) -> Cell {
     text_cell(text).with_unit("STR")
 }
@@ -197,7 +198,8 @@ fn named_row(name: &str, cells: Vec<(&str, Cell)>) -> Arc<Row> {
     Arc::new(row)
 }
 
-/// The `Property` row of a field: the cells `shapedata.define` makes for a new row, the value typed as types it.
+/// The `Property` row of a field: the cells `shapedata.define` makes for a new row, the value typed as types it. The label, the prompt, the format and the sort key say
+/// no unit (`diacraft_doc::takes_no_string_unit`).
 fn property_row(index: usize, field: &FieldDef) -> Arc<Row> {
     let (code, format, value) = match field.kind {
         FieldKind::String => ("0", "", string_cell(field.value)),
@@ -206,25 +208,40 @@ fn property_row(index: usize, field: &FieldDef) -> Arc<Row> {
             let on = matches!(field.value.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on");
             ("3", "", text_cell(if on { "1" } else { "0" }).with_unit("BOOL"))
         }
-        FieldKind::Number => ("2", "", text_cell(field.value)),
+        FieldKind::Number => match page_length(field.value) {
+            Some((inches, unit)) => {
+                let value = Value::from_number(inches).unwrap_or_else(|| Value::from_text("0"));
+                ("2", "", Cell::constant(value).with_unit(unit))
+            }
+            None => ("2", "", text_cell(field.value)),
+        },
         FieldKind::VariableList(items) => ("4", items, string_cell(field.value)),
-        FieldKind::Date => ("5", "", text_cell(if field.value.is_empty() { "0" } else { field.value })),
+        FieldKind::Date => ("5", "", date_cell(field.value)),
         FieldKind::Currency => ("7", "", text_cell(field.value)),
     };
     named_row(
         field.row,
         vec![
             ("Value", value),
-            ("Label", string_cell(field.label)),
-            ("Prompt", string_cell(field.prompt)),
+            ("Label", text_cell(field.label)),
+            ("Prompt", text_cell(field.prompt)),
             ("Type", text_cell(code)),
-            ("Format", string_cell(format)),
-            ("SortKey", string_cell(&format!("{:04}", index + 1))),
+            ("Format", text_cell(format)),
+            ("SortKey", text_cell(&format!("{:04}", index + 1))),
             ("Invisible", text_cell("0")),
             ("Verify", text_cell("0")),
             ("Calendar", text_cell("0")),
         ],
     )
+}
+
+/// A date row's value: a date and time written `YYYY-MM-DDThh:mm:ss` holds the unit `DATE`, a date never set is a plain 0, and any other text stays a text.
+fn date_cell(value: &str) -> Cell {
+    match value {
+        "" => text_cell("0"),
+        dated if iso_to_serial(dated).is_some() => text_cell(dated).with_unit("DATE"),
+        other => text_cell(other),
+    }
 }
 
 /// A value of a page's Shape Data row written as a length with its unit (`1.5875 mm`): the number in inches and the unit it shows; `None` for any other text.
@@ -429,3 +446,7 @@ pub(crate) fn dropped_text(dress: &Dress) -> Option<Text> {
         TextSpec::None => None,
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../../unit-tests/crates/engine/src/stencil/model/dress/tests.rs"]
+mod tests;

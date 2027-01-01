@@ -6,17 +6,15 @@
 //! again at its share of the path, before the connectors glued to it are routed, in rounds.
 
 mod drawn_path;
+mod point_rows;
 
 pub(crate) use drawn_path::DrawnPath;
+pub(in crate::draw) use point_rows::{point_at, point_or};
 
 use std::collections::{BTreeSet, HashMap, HashSet};
-use std::sync::Arc;
 
 use diacraft_calc::Changes;
-use diacraft_doc::{
-    Cell, CellAddr, CellEdit, CellName, Document, FormulaSlot, Owner, Row, RowKey, Rows, Section, SectionKey, ShapeRef, SheetRef, Source, Value,
-    section_class,
-};
+use diacraft_doc::{Cell, CellAddr, CellEdit, CellName, Document, FormulaSlot, Owner, RowKey, ShapeRef, SheetRef};
 
 use crate::draw::connectors::TO_PART_BASE;
 use crate::draw::read::Reader;
@@ -25,7 +23,7 @@ use crate::draw::route::{P, distance};
 use crate::draw::rows::length;
 use crate::draw::scan::{Located, find_named, scan_every};
 use crate::draw::settle::{route_after, settle_kept};
-use crate::draw::{Problem, page_index, require_shape, shape_mut, write_cells};
+use crate::draw::{Problem, page_index, write_cells};
 
 /// The most rows a connector's or a line's `Connection` section holds, added ones and its master's together: the draw.io reader's own limit.
 pub(crate) const MAX_ROWS: usize = 4_096;
@@ -34,7 +32,7 @@ pub(crate) const MAX_ROWS: usize = 4_096;
 pub(in crate::draw) const MAX_ROUNDS: usize = 64;
 
 /// How far a place may be from a connection point and be at it, in inches.
-const SAME_POINT: f64 = 1.0e-6;
+pub(crate) const SAME_POINT: f64 = 1.0e-6;
 
 /// How far a row may be from where it should be and be left where it is, in inches.
 const SAME_PLACE: f64 = 1.0e-9;
@@ -116,7 +114,7 @@ impl Follow {
         Some(Follow { on, from, changed: one_d, done: HashSet::new(), affected, routed_ends: HashMap::new() })
     }
 
-    /// Notes the ends the connectors of `ids` that follow the edit have now: they were just routed.
+    /// Notes the ends the connectors of `ids` that follow the edit have now, which are the ends their routes were just made for: nothing that reads those routes is worked out yet.
     pub(in crate::draw) fn note_routed(&mut self, doc: &Document, page: u32, ids: &[u32]) {
         for id in ids.iter().filter(|id| self.affected.contains(*id)) {
             if let Some(ends) = ends_of(doc, page, *id) {
@@ -190,7 +188,7 @@ impl Follow {
 }
 
 /// The lines a one-dimensional shape at `at` is held on by the formulas line glue writes: the one its begin is held on and the one its end is.
-fn held_lines(reader: &Reader<'_>, at: &ShapeRef) -> [Option<u32>; 2] {
+pub(crate) fn held_lines(reader: &Reader<'_>, at: &ShapeRef) -> [Option<u32>; 2] {
     let sheet = SheetRef::Shape(at.clone());
     let formula = |name: &str| {
         reader
@@ -269,12 +267,23 @@ fn loop_refused(reader: &Reader<'_>, page: u32, id: u32, connector: Option<u32>)
     Ok(())
 }
 
-/// What bars every new end of connector `except` from shape `id` (at `at`), before a place on it is looked for: its layers allow no glue, or it
-/// is a connector or a line that would hang on itself ([`loop_refused`]).
-pub(in crate::draw) fn barred(reader: &Reader<'_>, page: u32, id: u32, at: &ShapeRef, except: Option<u32>) -> Result<(), Problem> {
+/// Refuses, in words, any new glue to shape `id` (at `at`), to its whole and to a point: its layers allow none, or it is a Raised Bed, which no connector joins.
+/// Glue a drawing holds already is kept: this is asked only when an end is glued anew.
+pub(in crate::draw) fn unglued(reader: &Reader<'_>, page: u32, id: u32, at: &ShapeRef) -> Result<(), Problem> {
     if let Some(layer) = crate::draw::layers::glue_barred(reader.worked(), page, at) {
         return Err(Problem::bad(crate::draw::layers::glue_words(id, &layer)));
     }
+    match crate::draw::unglued_at(reader, at) {
+        // i18n: part = a Raised Bed
+        Some(part) => Err(Problem::bad(format!("shape {id} is {part}, which no connector joins"))),
+        None => Ok(()),
+    }
+}
+
+/// What bars every new end of connector `except` from shape `id` (at `at`), before a place on it is looked for: it takes no glue at all ([`unglued`]), or it is a connector or a line
+/// that would hang on itself ([`loop_refused`]).
+pub(in crate::draw) fn barred(reader: &Reader<'_>, page: u32, id: u32, at: &ShapeRef, except: Option<u32>) -> Result<(), Problem> {
+    unglued(reader, page, id, at)?;
     if takes_places(reader, at) { loop_refused(reader, page, id, except) } else { Ok(()) }
 }
 
@@ -296,10 +305,20 @@ pub(in crate::draw) fn spot(
     let k = crate::draw::units_per_inch(reader.doc(), page);
     let path = DrawnPath::of(reader, at, k)
         .ok_or_else(|| Problem::failed(format!("the path of shape {id} cannot be read, so no place on it is glued to")))?;
-    let middle = path.at(path.length() / 2.0);
+    let middle = path.at(path.length() / 2.0, None::<usize>);
     let wanted =
         toward.filter(|p| p.0.is_finite() && p.1.is_finite()).or(middle).ok_or_else(|| Problem::failed(format!("shape {id} has no path")))?;
-    let (place, _) = path.nearest(wanted).ok_or_else(|| Problem::failed(format!("shape {id} has no path")))?;
+    let exact = match toward.filter(|p| p.0.is_finite() && p.1.is_finite()) {
+        Some(p) if !path.is_route() => {
+            let mut outlines = super::slant_glue::Outlines::default();
+            outlines.edge_of(reader, at).nearest(p)
+        }
+        _ => None,
+    };
+    let place = match exact {
+        Some(place) => place,
+        None => path.nearest(wanted).ok_or_else(|| Problem::failed(format!("shape {id} has no path")))?.0,
+    };
     let points = reader.connection_points(at);
     if let Some(held) = points.iter().find(|p| distance((p.x, p.y), place) <= SAME_POINT * k) {
         return Ok(Spot { at: (held.x, held.y), index: Some(held.index), local: (0.0, 0.0) });
@@ -312,87 +331,6 @@ pub(in crate::draw) fn spot(
         return Err(Problem::failed(format!("shape {id} has no frame to put a point in")));
     }
     Ok(Spot { at: place, index: None, local })
-}
-
-fn zero_cell() -> Cell {
-    Cell::constant(Value::from_text("0"))
-}
-
-/// The number the next row of the `Connection` section of the shape at `at` takes: past every row the section holds, its own and those a master or a style gives, a
-/// row that marks an inherited point as deleted among them (a row written over such a number is not read). And, when the sheet deleted the section it is given, the rows
-/// that keep the given ones deleted while the section holds a row of the sheet's own again.
-fn next_row(reader: &Reader<'_>, at: &ShapeRef) -> (u32, Vec<Arc<Row>>) {
-    let sheet = SheetRef::Shape(at.clone());
-    let key = SectionKey::new("Connection", None);
-    let layers = reader.resolver().lookup_layers(&sheet, section_class("Connection")).unwrap_or_default();
-    let sections = layers.iter().filter_map(|(source, layer)| Some((matches!(source, Source::Local), layer.section(&key)?)));
-    let (mut deleted, mut last, mut given) = (false, None, Vec::new());
-    for (local, section) in sections {
-        deleted |= local && section.del;
-        for row in section.rows.iter() {
-            last = last.max(row.ix);
-            if !local {
-                given.push(Arc::new(Row { del: true, ix: row.ix, name: row.name.clone(), ..Row::default() }));
-            }
-        }
-    }
-    let points = reader.connection_points(at).iter().map(|p| p.index).max();
-    let next = last.max(points).map_or(0, |last| last.saturating_add(1));
-    (next, if deleted { given } else { Vec::new() })
-}
-
-/// The row an end is glued to, added to shape `id`'s own `Connection` section at `local` (the form: plain values, `DirX`, `DirY`, `Type` and `AutoGen` 0). `gone` are
-/// the rows that stand deleted in a section the sheet takes back ([`next_row`]).
-fn append_row(doc: &mut Document, page: u32, path: &[u32], ix: u32, local: P, gone: Vec<Arc<Row>>) -> Result<(), Problem> {
-    let mut row = Row { ix: Some(ix), ..Row::default() };
-    for (name, cell) in [
-        ("X", length(local.0)),
-        ("Y", length(local.1)),
-        ("DirX", zero_cell()),
-        ("DirY", zero_cell()),
-        ("Type", zero_cell()),
-        ("AutoGen", zero_cell()),
-    ] {
-        row.put_cell(&CellName::new(name), cell).map_err(|e| Problem::failed(format!("the connection point cannot be put on the connector: {e}")))?;
-    }
-    let shape = shape_mut(doc, page, path).ok_or_else(|| Problem::failed("the connector went away"))?;
-    let mut counted = shape.counted_sheet();
-    let held = counted.sheet.sections.iter().position(|s| s.name.as_str() == "Connection" && s.ix.is_none());
-    let mut section = match held.and_then(|i| counted.sheet.sections.get(i)) {
-        Some(section) if !section.del => Section::clone(section),
-        _ => Section::new("Connection", None),
-    };
-    let mut rows: Vec<Arc<Row>> = section.rows.iter().cloned().chain(gone).collect();
-    rows.push(Arc::new(row));
-    section.replace_rows(Rows::from(rows));
-    let section = Arc::new(section);
-    match held.and_then(|i| counted.sheet.sections.get_mut(i)) {
-        Some(slot) => *slot = section,
-        None => {
-            counted.push_section(section);
-        }
-    }
-    Ok(())
-}
-
-/// The connection point of shape `shape` that an end at `at` (on the page) is glued to: the one the shape has there already (within 1E-6 inch), else a row appended at `local`, with
-/// the next number. For an end whose row was not there when its spot was worked out (a second end of one connector, let go at the place of the first).
-pub(in crate::draw) fn point_at(doc: &mut Document, page: u32, shape: u32, at: P, local: P) -> Result<u32, Problem> {
-    let path = require_shape(doc, page, shape)?;
-    let k = crate::draw::units_per_inch(doc, page);
-    let (next, gone) = {
-        let reader = Reader::new(doc);
-        let points = reader.connection_points(&path);
-        if let Some(held) = points.iter().find(|p| distance((p.x, p.y), at) <= SAME_POINT * k) {
-            return Ok(held.index);
-        }
-        if points.len() >= MAX_ROWS {
-            return Err(Problem::bad(format!("shape {shape} holds {MAX_ROWS} connection points already: no more is added to it")));
-        }
-        next_row(&reader, &path)
-    };
-    append_row(doc, page, &path.path, next, local, gone)?;
-    Ok(next)
 }
 
 /// The begin and the end of the connector `id` on `page`, as its cells hold them: `None` for a shape that is not there.
@@ -479,9 +417,10 @@ fn place_rows(doc: &mut Document, before: &Document, page: u32, targets: &BTreeS
                 let (Some(was_row), Some(now_row)) = (was_points.iter().find(|p| p.index == ix), now_points.iter().find(|p| p.index == ix)) else {
                     continue;
                 };
-                let Some(share) = old_path.share((was_row.x, was_row.y)) else { continue };
+                let Some((share, piece)) = old_path.share((was_row.x, was_row.y)) else { continue };
                 let share = if swapped { 1.0 - share } else { share };
-                let Some(place) = new_path.at(share * new_path.length()) else { continue };
+                let piece = if swapped { old_path.piece_count().saturating_sub(1).saturating_sub(piece) } else { piece };
+                let Some(place) = new_path.at(share * new_path.length(), piece) else { continue };
                 if distance(place, (now_row.x, now_row.y)) <= SAME_PLACE * k {
                     continue;
                 }

@@ -27,11 +27,12 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
         ["Home", "Arrange"],
         None,
         "ids: array of whole numbers, three or more shapes. The first and the last along the way stay and the others move between them. When the move locks hold all that is left to move, it fails in \
-         the words that say why. A group counts as one shape, and a shape named with its group is left to it. A guide, and a connector or a line glued at both ends, are not counted and not moved; how: \
+         the words that say why. A shape that goes into or out of a container joins or leaves it, in the same undo step, and a container on a locked layer is passed over and named in the answer's notes. \
+         A group counts as one shape, and a shape named with its group is left to it. A guide, and a connector or a line glued at both ends, are not counted and not moved; how: \
          text, what is made even. Across the page it is space_across (the gaps between the shapes), left, center or right (the edges or the middles), and down it space_down, top, middle or bottom; \
          guides: true or false, optional. With true a guide is made for each shape and the shape glued to it, so that moving the first or the last guide spaces the others again. The answer's guides \
-         are the guides in the order of the shapes, held the shapes glued to them and loose those that could not be. Those are a turned or flipped shape, a line, a member of a group or a shape a move \
-         lock kept off its guide, and they stay where they are; label: text, optional. The name of the one undo step (default Distribute Shapes, and the window's Distribute Horizontally and Distribute \
+         are the guides in the order of the shapes, held the shapes glued to them and loose those that could not be. Those are a line, a member of a group, a turned shape whose outline is off \
+         the guide or a shape a move lock kept off its guide, and they stay where they are; label: text, optional. The name of the one undo step (default Distribute Shapes, and the window's Distribute Horizontally and Distribute \
          Vertically give Distribute Horizontal Spacing and Distribute Vertical Spacing); page: whole number, optional. The id of the page (default: the first page holding all the shapes)",
         has_document,
         distribute
@@ -58,28 +59,41 @@ fn ask(s: &Session, p: &Value, cmd: &str) -> Result<Asked> {
     Ok(Asked { page: page_for(doc, named, &ids, cmd)?, ids, along, way, guides, label })
 }
 
-/// Spaces shapes evenly → `{page, moved, locked?, says?}`: how many moved, and the shapes their move locks held; with `guides` also `guides`, `held` and `loose`. When
+/// Spaces shapes evenly → `{page, moved, locked?, says?, notes?}`: how many moved, and the shapes their move locks held; with `guides` also `guides`, `held` and `loose`. A shape
+/// that went into or out of a container joins or leaves it, in the same undo step, as a move does, and a container on a locked layer is passed over and named in the answer's notes. When
 /// the locks held all that was left to move it fails. Shapes already in place make no undo step, but for the guides of a call that makes them.
 fn distribute(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "shape.distribute";
     let Asked { ids, along, way, guides, label, page } = ask(s, p, ID)?;
     let above = if guides { s.id_floor(page) } else { 0 };
     let out = s.edit_if(&label, |doc| {
+        let before = doc.clone();
         if !guides {
             let done = draw::distribute_shapes(doc, page, &ids, along, way).map_err(|problem| problem.into_engine(ID))?;
-            if done.moved > 0 {
-                draw::fit_page(doc, page, &ids).map_err(|problem| problem.into_engine(ID))?;
+            let passed =
+                crate::cmd::shape::placement::arrive_placed(doc, &before, page, &ids, &done.moved).map_err(|problem| problem.into_engine(ID))?;
+            if !done.moved.is_empty() {
+                // A member moved goes on following its group.
+                draw::tie_again(doc, &before, page).map_err(|problem| problem.into_engine(ID))?;
             }
-            crate::cmd::protect::held_whole(ID, done.moved > 0, &done.locked)?;
-            let mut out = json!({ "page": page, "moved": done.moved });
+            let changed = !done.moved.is_empty();
+            crate::cmd::protect::held_whole(ID, changed, &done.locked)?;
+            let mut out = json!({ "page": page, "moved": done.moved.len() });
+            crate::cmd::shape::placement::note_placed(doc, &before, page, &ids, &passed, &mut out).map_err(|problem| problem.into_engine(ID))?;
             crate::cmd::shape::note_move_locks(&done.locked, &mut out);
-            return Ok((out, done.moved > 0));
+            crate::cmd::protect::note_guarded(&done.guarded, &mut out);
+            return Ok((out, changed));
         }
         let done = draw::distribute_with_guides(doc, page, &ids, along, way, above).map_err(|problem| problem.into_engine(ID))?;
-        draw::fit_page(doc, page, &ids).map_err(|problem| problem.into_engine(ID))?;
-        crate::cmd::protect::held_whole(ID, done.moved.moved > 0, &done.moved.locked)?;
-        let mut out = json!({ "page": page, "moved": done.moved.moved, "guides": done.guides, "held": done.held, "loose": done.loose });
+        let passed =
+            crate::cmd::shape::placement::arrive_placed(doc, &before, page, &ids, &done.moved.moved).map_err(|problem| problem.into_engine(ID))?;
+        draw::tie_again(doc, &before, page).map_err(|problem| problem.into_engine(ID))?;
+        let changed = !done.moved.moved.is_empty();
+        crate::cmd::protect::held_whole(ID, changed, &done.moved.locked)?;
+        let mut out = json!({ "page": page, "moved": done.moved.moved.len(), "guides": done.guides, "held": done.held, "loose": done.loose });
+        crate::cmd::shape::placement::note_placed(doc, &before, page, &ids, &passed, &mut out).map_err(|problem| problem.into_engine(ID))?;
         crate::cmd::shape::note_move_locks(&done.moved.locked, &mut out);
+        crate::cmd::protect::note_guarded(&done.moved.guarded, &mut out);
         Ok((out, true))
     })?;
     // No later shape takes the `ID` of a guide made here (`Session::id_floor`).

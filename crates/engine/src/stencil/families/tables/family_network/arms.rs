@@ -18,6 +18,7 @@ pub(super) fn draw(local: &str, facts: &Facts, arms: usize, p: &mut Pen) {
     let round = local != "ethernet";
     match local {
         "ethernet" => p.path(rect(body, 0.0, 0.2, 1.0, 0.8)),
+        "cloud" if three_d => kit::glyph(p, glyphs::cloud_3d(), glyphs::CLOUD_3D, WHOLE, (glyphs::CLOUD_3D.w, glyphs::CLOUD_3D.h)),
         "cloud" => kit::glyph(p, glyphs::cloud(), glyphs::CLOUD, WHOLE, facts.metric_inches()),
         _ => p.path(oval(body, 0.5, 0.5, 0.45, 0.45).open()),
     }

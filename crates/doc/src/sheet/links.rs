@@ -21,4 +21,14 @@ impl Links {
             Family::Text => self.text,
         }
     }
+
+    /// These links with `link` for one family.
+    #[must_use]
+    pub fn with(self, family: Family, link: Option<u32>) -> Links {
+        match family {
+            Family::Line => Links { line: link, ..self },
+            Family::Fill => Links { fill: link, ..self },
+            Family::Text => Links { text: link, ..self },
+        }
+    }
 }

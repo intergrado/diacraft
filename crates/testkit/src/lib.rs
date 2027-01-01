@@ -1,5 +1,5 @@
 //! DiaCraft test helpers: hostile values for fuzzing the command registry, a builder for documents, a builder for packages
-//! (`.vsdx` files made in code), a builder for theme parts, an encoder for draw.io files (`mxfile`), the hostile-file sweeps of every format (`door`), ready-made documents and sessions, and the Rust sources of a module (`sources`).
+//! (`.vsdx` files made in code), a builder for theme parts, an encoder for draw.io files (`mxfile`), the hostile-file sweeps of every format (`door`), ready-made documents and sessions, a file that is opened, edited and saved in memory (`edited_file`), where a shape is drawn on its page (`drawn_outline`), and the Rust sources of a module (`sources`).
 //!
 //! This crate may only be used as a dev-dependency (`cargo xtask layers` enforces it). It is test
 //! support: a fixture that cannot be built fails the test that asked for it, as an assertion does.
@@ -14,6 +14,8 @@
 
 pub mod build;
 pub mod door;
+pub mod drawn_outline;
+pub mod edited_file;
 pub mod fixtures;
 pub mod sources;
 pub mod strategies;

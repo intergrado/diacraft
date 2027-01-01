@@ -1,7 +1,10 @@
 //! What the members of a group take up, in the frame their cells are in (the group's own).
 
+use diacraft_doc::Shape;
+
 use crate::read::Affine;
-use crate::write::elements::groups::Box4;
+use crate::write::elements::groups::{Box4, extent};
+use crate::write::elements::own;
 
 /// What the members of a group take up, in the frame their cells are in (the group's own).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -15,6 +18,11 @@ pub(crate) enum Span {
 }
 
 impl Span {
+    /// What `shape`, which holds no shapes, takes up in its parent's frame. A group with nothing in it takes up nothing: no element says where it is.
+    pub(crate) fn of_leaf(shape: &Shape) -> Span {
+        if own::is_empty_group(shape) { Span::Empty } else { extent(shape).map_or(Span::Unreadable, Span::Box) }
+    }
+
     /// The span of both.
     pub(crate) fn join(self, other: Span) -> Span {
         match (self, other) {

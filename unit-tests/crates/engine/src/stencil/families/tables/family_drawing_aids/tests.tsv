@@ -10,15 +10,15 @@ stencils	icon-sets	Icon Sets	14
 stencils	symbols	Symbols	34			
 stencils	title-blocks	Title Blocks	29			
 architectural				dimensioning-architectural.horizontal-baseline	Horizontal baseline	
-architectural				dimensioning-engineering.vertical-baseline	Vertical baseline	
-architectural				dimensioning-engineering.horizontal-outside	Horizontal outside	
-architectural				dimensioning-engineering.horizontal	Horizontal	
-architectural				dimensioning-engineering.vertical-outside	Vertical outside	
-architectural				dimensioning-engineering.vertical	Vertical	
-architectural				dimensioning-engineering.aligned-out-even	Aligned out even	
-architectural				dimensioning-engineering.aligned-out-uneven	Aligned out uneven	
-architectural				dimensioning-engineering.aligned-even	Aligned even	
-architectural				dimensioning-engineering.aligned-uneven	Aligned uneven	
+architectural				dimensioning-architectural.vertical-baseline	Vertical baseline	
+architectural				dimensioning-architectural.horizontal-outside	Horizontal outside	
+architectural				dimensioning-architectural.horizontal	Horizontal	
+architectural				dimensioning-architectural.vertical-outside	Vertical outside	
+architectural				dimensioning-architectural.vertical	Vertical	
+architectural				dimensioning-architectural.aligned-out-even	Aligned out even	
+architectural				dimensioning-architectural.aligned-out-uneven	Aligned out uneven	
+architectural				dimensioning-architectural.aligned-even	Aligned even	
+architectural				dimensioning-architectural.aligned-uneven	Aligned uneven	
 architectural				dimensioning-engineering.arc-radius	Arc radius	
 architectural				dimensioning-engineering.radius-outside	Radius outside	
 architectural				dimensioning-engineering.radius	Radius	

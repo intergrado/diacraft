@@ -5,7 +5,7 @@ summary: Save or export any drawing as a .drawio file or inside an SVG or PNG pi
 keywords: drawio, dio, save, save as, export, diagram, convert, file, compressed, summary, svg, png, picture, image
 site: no
 ---
-DiaCraft writes a whole drawing as a `.drawio` file. That is every page, with its layers, shapes and groups, fill and line, connectors and their glue, text, data, links, pictures and page colours.
+DiaCraft writes a whole drawing as a `.drawio` file. That is every page, with its layers, shapes and groups, fill and line, connectors and their glue, text, data, links, pictures and page colors.
 
 ## Save As {#save-as}
 
@@ -56,12 +56,14 @@ After each save or export of a diagram, inside a picture or not, a card over the
 - Text that is not in the middle of its shape, such as the text of a Basic Ellipse, keeps its place: the file holds it as margins.
 - Text that stands above, below, left or right of its shape is saved as the label position the file type has. An example is the note of the second flowchart annotation. It stays there when you open the file again.
 - A text turned against its shape is placed in the shape, and the card says so.
+- A cloud, block arrow, folder, callout, UML frame or lifeline of a diagram you opened is saved as that shape again, with its measures. After you edit its outline, the outline you see is saved.
 - Some shapes open from a shape library of the diagram and DiaCraft draws them with its own shape. Such a shape is saved with the data the file gave it and the data you filled in.
+- A library shape also keeps the settings its file gave it that DiaCraft does not draw, such as the shaft of an arrow. If you edit its outline or replace the shape, they are lost, and the card says so.
 - The fields DiaCraft's shape brings with it are not written, so a diagram that you open and save gains no data.
 - A connector end glued to another connector or to a line is written as glue to it. One that floats at the middle of a connector floats there again.
 - A connector text that is turned is written as a label of its own on the connector, at the angle you see. A field in such a label opens again as plain text.
 - The other labels that an opened diagram had on a connector are written as labels of that connector, so they still move with it.
-- A fill or a line you gave such a label stays as a coloured box with a border round its words. A label you moved away on its own is saved as a shape of its own.
+- A fill or a line you gave such a label stays as a colored box with a border round its words. A label you moved away on its own is saved as a shape of its own.
 - A connector with a route too long to write is saved straight or shortened, and the card says so.
 
 ## Open the file again {#again}

@@ -6,14 +6,21 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
+use jiff::{SignedDuration, Timestamp};
+
 use super::checkpoint::Checkpoint;
+use super::closed_mark;
 use super::{
-    ACTIVE, DRAWING, LOCK, LOCK_WAIT, MAX_DRAWING_BYTES, MAX_INFO_BYTES, PENDING_ACTIVE, PENDING_DRAWING, PENDING_INFO, PREFIX, RETIRED, Record,
-    Snapshot, active, discard_locked, name_is_slot, records, remove_file, root_file, root_lock_within,
+    ACTIVE, DRAWING, LOCK, LOCK_WAIT, MAX_DRAWING_BYTES, MAX_INFO_BYTES, NoRoom, PENDING_ACTIVE, PENDING_DRAWING, PENDING_INFO, PREFIX, RETIRED,
+    Record, Snapshot, active, discard_locked, name_is_slot, records, remove_file, root_file, root_lock_within,
 };
+use crate::work;
 
 const MAX_SLOTS: usize = 32;
 const MAX_TOTAL_BYTES: u64 = 160 * 1024 * 1024;
+/// The most kept versions of drawings closed without saving, and for how long each is kept.
+pub(super) const MOST_KEPT: usize = 10;
+pub(in crate::files::recovery) const KEPT_FOR: SignedDuration = SignedDuration::from_hours(7 * 24);
 
 pub(in crate::files::recovery) struct Slot {
     root: PathBuf,
@@ -25,7 +32,6 @@ pub(in crate::files::recovery) struct Slot {
 
 impl Slot {
     pub fn create(root: &Path) -> io::Result<Self> {
-        static NEXT: AtomicU64 = AtomicU64::new(0);
         private_dir(root, true)?;
         let guard = root_file(root)?;
         match guard.try_lock() {
@@ -33,6 +39,19 @@ impl Slot {
             Err(TryLockError::WouldBlock) => return Err(io::Error::from(io::ErrorKind::WouldBlock)),
             Err(TryLockError::Error(error)) => return Err(error),
         }
+        Self::create_locked(root)
+    }
+
+    /// [`Slot::create`] that waits for the store's lock for `bound` at most, on a thread that may wait.
+    pub fn create_within(root: &Path, bound: Duration) -> io::Result<Self> {
+        private_dir(root, true)?;
+        let _guard = root_lock_within(root, bound)?;
+        Self::create_locked(root)
+    }
+
+    /// The new slot, with the store's lock held.
+    fn create_locked(root: &Path) -> io::Result<Self> {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
         let timestamp = jiff::Timestamp::now().as_millisecond();
         let process = std::process::id();
         for _ in 0..MAX_SLOTS {
@@ -99,40 +118,39 @@ impl Slot {
         &self.path
     }
 
-    /// Marks a copy as obsolete before an intentional close can exit the process. A slot whose folder is gone (removed by hand, or by another window's
-    /// clean-up) has nothing left to offer, so it counts as retired: an error here is kept and tried again on every frame.
+    /// The longest a write of this slot waits for the store's lock.
+    pub fn wait_at_most(&mut self, bound: Duration) {
+        self.wait = bound;
+    }
+
+    /// Marks a copy as obsolete, so that no start offers it, and waits until the marker is on the disk. A slot whose folder is gone (removed by hand, or by another window's
+    /// clean-up) has nothing left to offer, so it counts as retired: an error here is kept and tried again.
     pub(crate) fn retire(path: &Path) -> io::Result<()> {
-        let folder = match fs::symlink_metadata(path) {
-            Err(error) if error.kind() == io::ErrorKind::NotFound && name_is_slot(path) => return Ok(()),
-            other => other?,
-        };
-        if !name_is_slot(path) || !folder.is_dir() {
-            return Err(io::Error::other("an invalid recovery slot"));
-        }
-        OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(path.join(RETIRED))
-            .and_then(|file| file.sync_all())
-            .or_else(|error| if error.kind() == io::ErrorKind::AlreadyExists { Ok(()) } else { Err(error) })?;
+        let Some(marker) = Self::mark(path)? else { return Ok(()) };
+        marker.sync_all()?;
         // The marker's entry in the slot's folder is what a power loss would take away, and with it the retirement: it counts only once the folder is synced,
         // also when a retry finds the marker already there.
         sync_folder(path)
     }
 
-    pub(crate) fn purge(self) -> io::Result<()> {
-        let root = self.root.clone();
-        let record = Record { info: None, drawing: self.path.join(DRAWING), bytes: 0, live: false };
-        drop(self);
-        discard(&root, &record)
+    /// Writes the marker of [`Slot::retire`] without waiting for the disk: the end of the program leaves it there, and a power loss may not. `None` when the folder is gone.
+    pub(crate) fn mark(path: &Path) -> io::Result<Option<File>> {
+        let folder = match fs::symlink_metadata(path) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound && name_is_slot(path) => return Ok(None),
+            other => other?,
+        };
+        if !name_is_slot(path) || !folder.is_dir() {
+            return Err(io::Error::other("an invalid recovery slot"));
+        }
+        OpenOptions::new().write(true).create(true).truncate(false).open(path.join(RETIRED)).map(Some)
     }
 
-    /// `Slot::purge`, waiting for the store's lock for `bound` at most. The store's lock is taken before the slot's own is let go, so that no scan of another
+    /// Takes the copy and its folder away, waiting for the store's lock for `bound` at most. The store's lock is taken before the slot's own is let go, so that no scan of another
     /// window can take the folder away in between.
     pub(crate) fn purge_within(self, bound: Duration) -> io::Result<()> {
         let _guard = root_lock_within(&self.root, bound)?;
         let root = self.root.clone();
-        let record = Record { info: None, drawing: self.path.join(DRAWING), bytes: 0, live: false };
+        let record = Record { info: None, drawing: self.path.join(DRAWING), bytes: 0, live: false, closed: None };
         drop(self);
         discard_locked(&root, &record)
     }
@@ -162,7 +180,8 @@ fn private_dir(path: &Path, recursive: bool) -> io::Result<()> {
 }
 
 /// Makes the entries of a folder durable, where a folder can be opened to be synced (Unix); nothing to do elsewhere.
-fn sync_folder(path: &Path) -> io::Result<()> {
+pub(super) fn sync_folder(path: &Path) -> io::Result<()> {
+    work::count(|w| w.folders_synced += 1);
     #[cfg(unix)]
     {
         File::open(path)?.sync_all()
@@ -195,24 +214,56 @@ pub(in crate::files::recovery) fn discard_within(root: &Path, record: &Record, b
 fn prune(root: &Path, writing: &Path, bytes: u64) -> io::Result<()> {
     let mut copies = records(root, Some(writing), true, |path| fs::symlink_metadata(path))?;
     let mut total = copies.iter().fold(bytes, |total, record| total.saturating_add(record.bytes));
-    // The copies of running windows stay whatever is done: when the new one would not fit beside them, no stale copy is taken away for it.
+    // The copies of open drawings stay whatever is done: when the new one would not fit beside them, no stale copy is taken away for it.
     let (running, running_bytes) = copies
         .iter()
         .filter(|record| record.live)
         .fold((0_usize, bytes), |(count, sum), record| (count.saturating_add(1), sum.saturating_add(record.bytes)));
     if running >= MAX_SLOTS || running_bytes > MAX_TOTAL_BYTES {
-        return Err(io::Error::other("other windows are using the recovery storage limit"));
+        return Err(NoRoom.into());
     }
+    let writing_kept = closed_mark::read(writing).is_some();
     while copies.len() >= MAX_SLOTS || total > MAX_TOTAL_BYTES {
-        let Some(index) = copies.iter().rposition(|record| !record.live) else {
-            return Err(io::Error::other("other windows are using the recovery storage limit"));
+        let Some(index) = first_to_go(&copies, writing_kept) else {
+            return Err(NoRoom.into());
         };
         let old = copies.remove(index);
         // Another process may have opened a slot since collecting the list. Never remove a live copy.
         if discard_locked(root, &old).is_ok() {
             total = total.saturating_sub(old.bytes);
         } else {
-            return Err(io::Error::other("other windows are using the recovery storage limit"));
+            return Err(NoRoom.into());
+        }
+    }
+    Ok(())
+}
+
+/// The copy to take away first to make room: a kept version, the oldest first, and then a copy of a crash, the oldest first. A kept version that is written takes the room of kept versions only.
+fn first_to_go(copies: &[Record], writing_kept: bool) -> Option<usize> {
+    let kept = copies
+        .iter()
+        .enumerate()
+        .filter(|(_, record)| !record.live && record.closed.is_some())
+        .min_by(|(_, a), (_, b)| (a.closed, &a.drawing).cmp(&(b.closed, &b.drawing)))
+        .map(|(index, _)| index);
+    kept.or_else(|| copies.iter().rposition(|record| !record.live && record.closed.is_none()).filter(|_| !writing_kept))
+}
+
+/// Takes away the kept versions that are older than [`KEPT_FOR`] at `now`, and those past the [`MOST_KEPT`] newest. `added`, the folder of the one just written, counts first and
+/// stays. A mark from the future, as after a clock that went back, is not old.
+pub(in crate::files::recovery) fn sweep_kept(root: &Path, now: Timestamp, added: Option<&Path>) -> io::Result<()> {
+    if matches!(fs::symlink_metadata(root), Err(error) if error.kind() == io::ErrorKind::NotFound) {
+        return Ok(());
+    }
+    let _guard = root_lock_within(root, LOCK_WAIT)?;
+    let mut kept = records(root, None, false, |path| fs::symlink_metadata(path))?;
+    kept.retain(|record| record.closed.is_some());
+    kept.sort_by_key(|record| added != record.drawing.parent());
+    for (place, record) in kept.iter().enumerate() {
+        let old = record.closed.is_some_and(|closed| closed.duration_until(now) > KEPT_FOR);
+        let is_added = added.is_some() && record.drawing.parent() == added;
+        if !is_added && (old || place >= MOST_KEPT) {
+            discard_locked(root, record)?;
         }
     }
     Ok(())

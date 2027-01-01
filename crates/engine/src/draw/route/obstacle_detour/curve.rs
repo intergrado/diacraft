@@ -2,6 +2,8 @@
 //!
 //! A curved connector is a cubic along the corners of its way (`draw/route/rows/cubic.rs`), which cuts a corner, the more the longer its legs, and a long leg takes it into the
 //! shape it goes round. Control points added on the legs, at the same distance from each corner, keep the curve on the legs up to there.
+//!
+//! The curves of the lines that run side by side between the same two shapes are all held alike, so that no one of them cuts a corner that another keeps to, and crosses it.
 
 use super::Field;
 use crate::draw::route::P;
@@ -13,9 +15,10 @@ const HOLDS: [f64; 5] = [7.0, 4.0, 2.0, 1.0, 0.5];
 /// The clearance a hold is measured by when the page has none, in drawing units.
 const LEAST: f64 = 0.01;
 
-/// The control points of a curve along `corners` that meets no obstacle, or `None` when the corners alone give one.
-pub(super) fn control(field: &mut Field<'_, '_>, corners: &[P]) -> Option<Vec<P>> {
-    if corners.len() < 3 || !field.meets(&drawn_along(corners)) {
+/// The control points of a curve along `corners` that meets no obstacle, or `None` when the corners alone give one. A line that runs beside those of other connectors between
+/// the same two shapes (`is_beside`) is held even where its corners alone give a curve that meets none.
+pub(super) fn control(field: &mut Field<'_, '_>, corners: &[P], is_beside: bool) -> Option<Vec<P>> {
+    if corners.len() < 3 || (!is_beside && !field.meets(&drawn_along(corners))) {
         return None;
     }
     let clearance = field.clearance().max(LEAST);

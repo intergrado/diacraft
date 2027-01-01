@@ -3,7 +3,11 @@
 use diacraft_testkit::package::{DIR, Pkg, VsdxBuilder};
 use diacraft_testkit::scenejson_media::png;
 
+use serde_json::json;
+
 use super::{Trip, drawing, page, root_style, shape};
+use crate::run;
+use crate::support::odg_build::content_of;
 
 const IMAGE: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image";
 
@@ -154,5 +158,57 @@ fn a_picture_that_holds_a_shape_is_refused_in_words() {
     let inner = shape(2, r#"Type="Shape""#, &format!("{}{}", frame(1.0, 0.5), outline(0, "")));
     let data = r#"<ForeignData ForeignType="Bitmap" CompressionType="PNG"><Rel r:id="rId1"/></ForeignData>"#;
     let words = Trip::try_of(&pictured(r#"Type="Foreign""#, &format!("{data}<Shapes>{inner}</Shapes>"))).err().expect("refused");
-    assert!(words.contains("a new picture that is a group"), "{words}");
+    assert!(words.contains(diacraft_odg::Say::Group.words()), "{words}");
+}
+
+/// **A shape whose outline no path of an `.odg` says, a section of it not filled**: the first save writes a rectangle for other programs and keeps the rows in DiaCraft's data. A line weight that a point of the
+/// outline stands by, which another variant of the theme changes too, moves the point: the rows change in the data, the rectangle stays, and the file read again has them.
+#[test]
+fn an_outline_that_no_path_says_is_saved_again_when_a_weight_moves_a_point_of_it() {
+    let rows = concat!(
+        r#"<Row T="MoveTo" IX="1"><Cell N="X" V="0"/><Cell N="Y" V="0"/></Row>"#,
+        r#"<Row T="LineTo" IX="2"><Cell N="X" V="1.99" F="Width-LineWeight"/><Cell N="Y" V="0"/></Row>"#,
+        r#"<Row T="LineTo" IX="3"><Cell N="X" V="1"/><Cell N="Y" V="1"/></Row><Row T="LineTo" IX="4"><Cell N="X" V="0"/><Cell N="Y" V="0"/></Row>"#
+    );
+    let open = format!(r#"<Section N="Geometry" IX="0"><Cell N="NoFill" V="1"/>{rows}</Section>"#);
+    let bare = r#"<Section N="Geometry" IX="1"><Cell N="NoShow" V="1"/></Section>"#;
+    let weight = r#"<Cell N="LineWeight" V="0.01"/>"#;
+    let own = shape(1, r#"Type="Shape""#, &format!("{}{weight}{open}{bare}", frame(3.0, 5.0)));
+    let trip = Trip::of(&drawing(&own));
+    assert!(trip.said["warnings"].to_string().contains("written as a rectangle"), "{}", trip.said["warnings"]);
+    trip.same();
+    let path = |bytes: &[u8]| content_of(bytes).split("draw:enhanced-path=\"").nth(1).unwrap().split('"').next().unwrap().to_owned();
+    let point = |doc: &diacraft_doc::Document| {
+        let shape = doc.pages.get(0).unwrap().shapes.get(0).unwrap();
+        shape
+            .sheet
+            .sections
+            .iter()
+            .find(|s| s.name.as_str() == "Geometry")
+            .unwrap()
+            .rows
+            .get(1)
+            .unwrap()
+            .cells
+            .get("X")
+            .unwrap()
+            .value
+            .as_ref()
+            .unwrap()
+            .number()
+            .unwrap()
+    };
+    let after = trip.holds_after("sheet.set_cell", json!({ "id": 1, "cell": "LineWeight", "formula": "0.05 in" }));
+    assert!((point(&after) - 1.95).abs() < 1e-9, "the point follows the weight: {}", point(&after));
+    // The session that made the file saves it again too, and the rectangle of the file stays.
+    let mut session = trip.first();
+    run(&mut session, "file.save_as", json!({ "path": trip.beside("c.odg") }));
+    let before = path(&std::fs::read(trip.beside("c.odg")).unwrap());
+    run(&mut session, "sheet.set_cell", json!({ "id": 1, "cell": "LineWeight", "formula": "0.05 in" }));
+    let said = run(&mut session, "file.save", json!({}));
+    assert_eq!(said["checked"]["classes"], json!([]), "{said}");
+    let made = std::fs::read(trip.beside("c.odg")).unwrap();
+    assert_eq!(path(&made), before);
+    run(&mut session, "file.save", json!({}));
+    assert!(std::fs::read(trip.beside("c.odg")).unwrap() == made, "a save with no edit writes the same bytes");
 }

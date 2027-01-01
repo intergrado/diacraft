@@ -1,6 +1,8 @@
 //! The dimensions that measure themselves (S-R7) and the Room measure of the US Floor Plan.
 
-use diacraft_doc::{CellAddr, Owner, RowKey, TextPart};
+mod page_default;
+
+use diacraft_doc::{Owner, TextPart};
 use serde_json::json;
 
 use super::super::tests::{AT, cell, drawing, drop_at, run};
@@ -58,16 +60,16 @@ fn a_dimensions_label_follows_its_units_and_precision_and_the_pages_units() {
     let id = drop_at(&mut s, "dimensioning-engineering.aligned-even", AT);
     assert_eq!(shown(&s, id), "25.00");
     set_data(&mut s, id, "UnitsDisplay", "Show Units");
-    assert_eq!(shown(&s, id), "25.00mm", "the page's millimetres, with their mark");
+    assert_eq!(shown(&s, id), "25.00mm.", "the page's millimetres, with their mark");
     set_data(&mut s, id, "Precision", "0.0");
     set_data(&mut s, id, "Units", "Centimeters");
-    assert_eq!(shown(&s, id), "2.5cm");
+    assert_eq!(shown(&s, id), "2.5cm.");
     set_data(&mut s, id, "Units", "Feet-Inch (1'-0\")");
-    assert_eq!(shown(&s, id), "0'-1\"", "a whole inch, rounded");
+    assert_eq!(shown(&s, id), "1\"", "0.984 in to the nearest sixteenth, and no feet under a foot");
     // Back to the page's units, and the page's drawing unit changes: the label follows.
     set_data(&mut s, id, "Units", "Use Drawing Page's Units");
     run(&mut s, "page.scale", json!({"paper": 1.0, "paper_unit": "mm", "drawing": 1.0, "drawing_unit": "cm"}));
-    assert_eq!(shown(&s, id), "2.5cm", "the page's centimetres");
+    assert_eq!(shown(&s, id), "2.5cm.", "the page's centimetres");
 }
 
 #[test]
@@ -89,11 +91,11 @@ fn a_grouped_dimensions_label_follows_the_pages_units() {
     let id = drop_at(&mut s, "dimensioning-engineering.horizontal", AT);
     set_data(&mut s, id, "UnitsDisplay", "Show Units");
     set_data(&mut s, id, "Precision", "0.0");
-    assert_eq!(shown(&s, id), "25.0mm");
+    assert_eq!(shown(&s, id), "25.0mm.");
     let other = drop_at(&mut s, "rectangle", (1.0, 1.0));
     run(&mut s, "shape.group", json!({"ids": [id, other], "page": 1}));
     run(&mut s, "page.scale", json!({"paper": 1.0, "paper_unit": "mm", "drawing": 1.0, "drawing_unit": "cm"}));
-    assert_eq!(shown(&s, id), "2.5cm", "a dimension inside a group follows the page's new units");
+    assert_eq!(shown(&s, id), "2.5cm.", "a dimension inside a group follows the page's new units");
 }
 
 #[test]
@@ -137,7 +139,7 @@ fn room_pair() -> (Session, u32, u32) {
 #[test]
 fn sc_r13_room_measure_shows_millimetres_for_architectural_and_feet_and_inches_for_engineering() {
     let (s, arch, eng) = room_pair();
-    assert_eq!(shown(&s, arch), "Room :\n2400.00mm X 2400.00mm");
+    assert_eq!(shown(&s, arch), "Room :\n2400.00mm. X 2400.00mm.");
     assert_eq!(shown(&s, eng), "Room :\n8'-0\" X 8'-0\"");
     // Both on the layer Dimensions: one layer, holding both.
     let mut s = s;
@@ -154,7 +156,7 @@ fn sc_v11_after_a_resize_both_labels_follow_and_precision_and_units_keeps_them()
         run(&mut s, "shape.size", json!({"ids": [id], "page": 1, "width": 3.0, "height": 2.25}));
         assert!((cell(&s, id, "Width") - 144.0).abs() < 1e-6 && (cell(&s, id, "Height") - 108.0).abs() < 1e-6);
     }
-    assert_eq!(shown(&s, arch), "Room :\n3657.60mm X 2743.20mm");
+    assert_eq!(shown(&s, arch), "Room :\n3657.60mm. X 2743.20mm.");
     assert_eq!(shown(&s, eng), "Room :\n12'-0\" X 9'-0\"");
     for id in [arch, eng] {
         let data = run(&mut s, "shapedata.list", json!({"id": id, "page": 1}));
@@ -164,25 +166,26 @@ fn sc_v11_after_a_resize_both_labels_follow_and_precision_and_units_keeps_them()
             set_data(&mut s, id, row, value);
         }
     }
-    assert_eq!(shown(&s, arch), "Room :\n3657.60mm X 2743.20mm");
+    assert_eq!(shown(&s, arch), "Room :\n3657.60mm. X 2743.20mm.");
     assert_eq!(shown(&s, eng), "Room :\n12'-0\" X 9'-0\"");
 }
 
-/// Set As Page Default then Revert To Page Default changes only the architectural label, which keeps its new text on Revert.
+fn action(s: &mut Session, id: u32, label: &str) {
+    let items = run(s, "shape.actions", json!({"id": id, "page": 1}));
+    let row = items["items"].as_array().unwrap().iter().find(|i| i["label"] == label).unwrap()["row"].clone();
+    let steps = undo_len(s);
+    let answer = run(s, "shape.run_action", json!({"id": id, "page": 1, "row": row}));
+    let taken = undo_len(s) - steps;
+    assert!(taken <= 1 && (answer["changed"] != true || taken == 1), "{label}: {answer}, {taken} steps");
+}
+
+/// With one default for both stencils: Set As Page Default gives the architectural label the page's unit, which Revert keeps, and the engineering one keeps its text through both.
 #[test]
-fn sc_v12_set_as_page_default_changes_only_the_architectural_label_which_revert_keeps() {
+fn sc_v12_set_as_page_default_gives_the_architectural_room_the_pages_unit_which_revert_keeps() {
     let (mut s, arch, eng) = room_pair();
     for id in [arch, eng] {
         run(&mut s, "shape.size", json!({"ids": [id], "page": 1, "width": 3.0, "height": 2.25}));
     }
-    let action = |s: &mut Session, id: u32, label: &str| {
-        let items = run(s, "shape.actions", json!({"id": id, "page": 1}));
-        let row = items["items"].as_array().unwrap().iter().find(|i| i["label"] == label).unwrap()["row"].clone();
-        let steps = undo_len(s);
-        let answer = run(s, "shape.run_action", json!({"id": id, "page": 1, "row": row}));
-        let taken = undo_len(s) - steps;
-        assert!(taken <= 1 && (answer["changed"] != true || taken == 1), "{label}: {answer}, {taken} steps");
-    };
     action(&mut s, arch, "Set As Page Default");
     assert_eq!(shown(&s, arch), "Room :\n12ft 0.00in X 9ft 0.00in", "the page's feet with decimal inches");
     assert_eq!(shown(&s, eng), "Room :\n12'-0\" X 9'-0\"", "the engineering label does not change");
@@ -191,14 +194,9 @@ fn sc_v12_set_as_page_default_changes_only_the_architectural_label_which_revert_
     action(&mut s, eng, "Set As Page Default");
     action(&mut s, eng, "Revert To Page Default");
     assert_eq!(shown(&s, eng), "Room :\n12'-0\" X 9'-0\"", "the engineering label keeps its text through both");
-    assert_eq!(shown(&s, arch), "Room :\n12ft 0.00in X 9ft 0.00in", "and the architectural one is not touched by them");
+    assert_eq!(shown(&s, arch), "Room :\n12'-0\" X 9'-0\"", "and the architectural one follows the one default of the page");
     let data = run(&mut s, "shapedata.list", json!({"id": eng, "page": 1}));
     assert_eq!(data["fields"][1]["value"], "Feet-Inch (1'-0\")", "the engineering Units stays");
-    let page = s.document().unwrap().page(1).unwrap().sheet.clone();
-    let user = page.section(&diacraft_doc::SectionKey::new("User", None)).expect("the page's User rows");
-    assert!(user.row(&RowKey::name("DimArchUnits")).is_some(), "the page holds the architectural default");
-    assert!(user.row(&RowKey::name("DimEngUnits")).is_some(), "and the engineering one, apart");
-    let _ = CellAddr::direct("Width");
 }
 
 /// Revert To Page Default keeps an explicit Units, so a dimension set to feet and inches on a page whose default is millimetres keeps its text; a
@@ -206,11 +204,6 @@ fn sc_v12_set_as_page_default_changes_only_the_architectural_label_which_revert_
 #[test]
 fn revert_to_page_default_keeps_an_explicit_units_and_its_text() {
     let mut s = drawing("metric");
-    let action = |s: &mut Session, id: u32, label: &str| {
-        let items = run(s, "shape.actions", json!({"id": id, "page": 1}));
-        let row = items["items"].as_array().unwrap().iter().find(|i| i["label"] == label).unwrap()["row"].clone();
-        run(s, "shape.run_action", json!({"id": id, "page": 1, "row": row}));
-    };
     let units = |s: &mut Session, id: u32| -> (String, String) {
         let data = run(s, "shapedata.list", json!({"id": id, "page": 1}));
         let value = |row: &str| {

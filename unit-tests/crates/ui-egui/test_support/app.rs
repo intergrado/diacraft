@@ -27,6 +27,8 @@ impl DiacraftApp {
         // A theme preview is drawn the same way, in the bundled faces.
         self.ui.theme_preview.pictures = Pictures::inline(bundled_drawer());
         self.ui.theme_preview.make_inline();
+        // Pan & Zoom's picture is drawn the same way.
+        self.ui.panes.pan_zoom.set_pictures(Pictures::inline(bundled_drawer()));
         // The sheets of the Print view are drawn the same way, and a print is laid out in the bundled faces alone.
         self.ui.print.preview = Preview::inline_bundled();
         self.ui.print.fonts = PrintFonts::Shared(SharedFonts::ready(Arc::new(FontDb::bundled())));
@@ -36,8 +38,17 @@ impl DiacraftApp {
     /// Gives the window `clock` to read the time from, in place of the machine's: a test's clock stands still until the test advances it, so that the window's
     /// timed work (a picture drawn again at rest, a drawing that failed asked for again, an edit's outline kept while the picture catches up, the seconds a
     /// file takes) happens when the test lets time pass and not when the machine happens to be slow (`clock.rs`).
+    ///
+    /// Nothing glides in such a window, whose clock may never move on, until the test asks for it ([`DiacraftApp::with_glides`]).
     pub fn with_clock(mut self, clock: Clock) -> DiacraftApp {
         self.clock = clock;
+        self.ui.glide.asleep = true;
+        self
+    }
+
+    /// Lets shapes and views glide in a window that was given a clock, as they do in the application. The test moves the clock on.
+    pub fn with_glides(mut self) -> DiacraftApp {
+        self.ui.glide.asleep = false;
         self
     }
 
@@ -48,6 +59,18 @@ impl DiacraftApp {
         self
     }
 
+    /// Writes and reads the numbers of the window as the region of `tag` does: a test says the region it wants, whatever the machine's is. The numbers in the
+    /// counts of the messages are the catalogs' (`Catalogs::write_numbers_as`).
+    #[must_use]
+    pub fn with_number_region(self, tag: &str) -> DiacraftApp {
+        self.with_region(&diacraft_i18n::Region::from_tag(tag))
+    }
+
+    /// Whether the window was told a region for its numbers.
+    pub fn number_region_is_set(&self) -> bool {
+        self.ui.language.numbers.is_some()
+    }
+
     /// The roots the control channel is kept to, if any.
     pub fn automation_roots(&self) -> Option<&Arc<AutomationRoots>> {
         self.automation_roots.as_ref()
@@ -56,6 +79,12 @@ impl DiacraftApp {
     /// How long a `ui.screenshot` waits for a frame to be presented before it is an error.
     pub fn with_screenshot_timeout(mut self, timeout: Duration) -> DiacraftApp {
         self.screenshot_timeout = timeout;
+        self
+    }
+
+    /// Draws Pan & Zoom's picture with `make`'s drawer, on the calling thread when `inline`, else on a thread of its own.
+    pub fn with_pan_zoom_drawer(mut self, make: MakeDrawer, inline: bool) -> DiacraftApp {
+        self.ui.panes.pan_zoom.set_pictures(if inline { Pictures::inline(make) } else { Pictures::threaded(make) });
         self
     }
 
@@ -115,6 +144,11 @@ impl DiacraftApp {
         self.ui.format.fonts.scanning()
     }
 
+    /// Whether the Symbol dialog's face is being read and has not answered yet.
+    pub fn symbol_reading(&self) -> bool {
+        self.ui.insert.symbol.as_ref().is_some_and(crate::insert::symbol::SymbolDialog::reading)
+    }
+
     /// How many frames have been drawn.
     pub fn frames(&self) -> u64 {
         self.frames
@@ -126,8 +160,8 @@ impl DiacraftApp {
         self.ui_panics
     }
 
-    /// How many input events from the control channel wait to be handed to egui.
+    /// How many input events wait to be handed to egui: the control channel's, and keys that wait behind the one that ends a text box.
     pub fn pending_input(&self) -> usize {
-        self.synthetic.len()
+        self.synthetic.len() + self.ui.input_split.typed.held.len()
     }
 }

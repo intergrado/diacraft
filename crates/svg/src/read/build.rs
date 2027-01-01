@@ -4,7 +4,7 @@
 
 mod cells;
 mod geometry;
-mod paint;
+pub(crate) mod paint;
 mod pose;
 mod text;
 

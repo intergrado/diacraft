@@ -138,13 +138,13 @@ fn a_rename_of_the_master_leaves_the_name_an_instance_with_no_name_is_read_by() 
 }
 
 #[test]
-fn a_rename_of_a_master_that_no_formula_reads_a_shape_by_the_stem_of_writes_both_names_as_before() {
+fn a_rename_of_a_master_that_no_formula_reads_a_shape_by_the_stem_of_keeps_the_universal_name_too() {
     let dir = Dir::new();
     let mut s = nameless(&dir, "Reader!Width");
     run(&mut s, "master.rename", json!({"master": 1, "name": "Wheel"}));
     let d = doc(&s);
     let master = d.masters.iter().find(|m| m.id == 1).unwrap();
-    assert_eq!((master.name.as_deref(), master.name_u.as_deref()), (Some("Wheel"), Some("Wheel")));
+    assert_eq!((master.name.as_deref(), master.name_u.as_deref()), (Some("Wheel"), Some("Disc")));
 }
 
 /// A drawing of a shape named `name`, `ID` 7, 3 wide, and a shape named "Reader", `ID` 8, whose `Angle` reads it by that name (`<name>!Width`), with the value 3.

@@ -8,6 +8,7 @@
 use std::time::Duration;
 
 use diacraft_engine::draw::Place;
+use diacraft_i18n::{filled, tl};
 use egui::{Color32, Painter, Pos2, Stroke, vec2};
 use serde_json::json;
 
@@ -15,7 +16,7 @@ use crate::app::DiacraftApp;
 use crate::edit::drags::gesture::{Gesture, Landing, Mode, NO_CHANGE, rotation_handle};
 use crate::edit::drags::snapping::Mark;
 use crate::edit::geom::{self, Basis, P};
-use crate::edit::overlay::select_look::{MIN_JOINT, glyph_of, joint_box};
+use crate::edit::overlay::select_look::{MIN_JOINT, glyph_of};
 use crate::edit::{Cx, HANDLE_REACH, Tool, inch};
 use crate::window::theme::{Tokens, select};
 
@@ -72,6 +73,8 @@ struct Of {
 pub(in crate::edit) struct Read {
     revision: u64,
     pub joint: (P, P),
+    /// The joint box in its own axes where it is turned; `joint` is then the square box round the shapes.
+    pub turned: Option<Basis>,
     turns: bool,
 }
 
@@ -184,7 +187,6 @@ impl DiacraftApp {
         edit.tool == Tool::Pointer
             && edit.painter.is_none()
             && edit.text.is_none()
-            && edit.guides.is_empty()
             && edit.selection_page == Some(cx.page)
             && !edit.selection.is_empty()
             && edit.scene.as_ref().is_some_and(|scene| scene.page == cx.page)
@@ -203,11 +205,13 @@ impl DiacraftApp {
         }
         crate::work::count(|w| w.pin_reads += 1);
         let read = self.ui.edit.scene.as_ref().and_then(|scene| {
-            let items = self.selected_items(scene);
-            let joint = joint_box(&items)?;
-            let wide = (joint.1.0 - joint.0.0) > MIN_JOINT && (joint.1.1 - joint.0.1) > MIN_JOINT;
-            let turns = wide && items.iter().any(|item| !item.rotate_locked) && !items.iter().any(|item| item.in_turned_group);
-            Some(Read { revision, joint, turns })
+            let frame = self.selection_frame(scene)?;
+            let joint = frame.joint;
+            let set = self.turned_set(scene, &frame);
+            let (width, height) = set.as_ref().map_or((joint.1.0 - joint.0.0, joint.1.1 - joint.0.1), |set| (set.basis.w, set.basis.h));
+            let unlocked = set.as_ref().map_or(frame.unlocked && !frame.in_turned_group, |set| set.unlocked);
+            let turns = width > MIN_JOINT && height > MIN_JOINT && unlocked;
+            Some(Read { revision, joint, turned: set.map(|set| set.basis), turns })
         });
         self.ui.edit.pin.read = read;
     }
@@ -225,6 +229,9 @@ impl DiacraftApp {
             _ => {
                 let read = edit.pin.read.filter(|read| read.turns)?;
                 let margin = cx.reach(select::BOX_MARGIN);
+                if let Some(basis) = read.turned {
+                    return Some(turned_spot(basis, margin, edit.pin.set_at, cx));
+                }
                 let (lo, hi) = ((read.joint.0.0 - margin, read.joint.0.1 - margin), (read.joint.1.0 + margin, read.joint.1.1 + margin));
                 let middle = ((read.joint.0.0 + read.joint.1.0) / 2.0, (read.joint.0.1 + read.joint.1.1) / 2.0);
                 Some(Spot { at: edit.pin.set_at.unwrap_or(middle), glyph: glyph_of(lo, hi, cx), corners: [lo, (hi.0, lo.1), hi, (lo.0, hi.1)] })
@@ -298,7 +305,10 @@ impl DiacraftApp {
         let from = self.pin_spot(cx)?.at;
         match self.ui.edit.selection.as_slice() {
             [id] => Some(Mode::Pin { id: *id, basis: self.single()?.basis()?, from }),
-            _ => Some(Mode::PinSet { joint: self.ui.edit.pin.read?.joint, from }),
+            _ => {
+                let read = self.ui.edit.pin.read?;
+                Some(Mode::PinSet { joint: read.joint, turned: read.turned, from })
+            }
         }
     }
 
@@ -307,7 +317,7 @@ impl DiacraftApp {
     pub(in crate::edit) fn land_pin(&mut self, cx: &Cx, g: &Gesture, out: &mut Landing) {
         let (basis, joint, from) = match &g.mode {
             Mode::Pin { basis, from, .. } => (Some(*basis), None, *from),
-            Mode::PinSet { joint, from } => (None, Some(*joint), *from),
+            Mode::PinSet { joint, turned, from } => (*turned, Some(*joint), *from),
             _ => return,
         };
         let (dx, dy) = (g.now.0 - g.origin.0, g.now.1 - g.origin.1);
@@ -335,7 +345,7 @@ impl DiacraftApp {
     }
 
     /// The pin of one shape was let go: `shape.pin` with the place in the shape's own frame (its name when it is on one of the nine, so that the pin keeps its place on the box when
-    /// the shape is sized, as Pin Pos does). A pin let go where it was sends nothing, and makes no undo step.
+    /// the shape is sized, as Pin Pos does) and the shape kept where it is. A pin let go where it was sends nothing, and makes no undo step.
     pub(in crate::edit) fn finish_pin(&mut self, cx: &Cx, gesture: &Gesture, (id, from): (u32, P)) {
         let Some(landed) = gesture.landing.pin.as_ref().filter(|_| gesture.landing.worked_out()) else { return };
         let Some(local) = landed.local else { return };
@@ -346,13 +356,15 @@ impl DiacraftApp {
             Some(place) => json!(place.name()),
             None => json!({"x": inch(local.0), "y": inch(local.1)}),
         };
-        self.run_edit("shape.pin", &json!({"ids": [id], "at": at, "page": cx.page}));
+        // The shape stays where it is: a named place alone would move it.
+        self.run_edit("shape.pin", &json!({"ids": [id], "at": at, "shape_stays": true, "page": cx.page}));
     }
 
     /// The pin of several shapes was let go: it is the centre of their next turns, and no cell and no undo step holds it.
-    pub(in crate::edit) fn finish_pin_set(&mut self, gesture: &Gesture, joint: (P, P)) {
+    pub(in crate::edit) fn finish_pin_set(&mut self, gesture: &Gesture, joint: (P, P), turned: Option<Basis>) {
         let Some(landed) = gesture.landing.pin.as_ref().filter(|_| gesture.landing.worked_out()) else { return };
-        let middle = ((joint.0.0 + joint.1.0) / 2.0, (joint.0.1 + joint.1.1) / 2.0);
+        let square = ((joint.0.0 + joint.1.0) / 2.0, (joint.0.1 + joint.1.1) / 2.0);
+        let middle = turned.map_or(square, |basis| basis.to_page((basis.w / 2.0, basis.h / 2.0)));
         self.ui.edit.pin.set_at = (geom::distance(landed.at, middle) >= NO_CHANGE).then_some(landed.at);
     }
 
@@ -376,7 +388,9 @@ impl DiacraftApp {
     pub(in crate::edit) fn pin_words(&self) -> Option<String> {
         let gesture = self.ui.edit.gesture.as_ref().filter(|g| g.active && matches!(g.mode, Mode::Pin { .. } | Mode::PinSet { .. }))?;
         let landed = gesture.landing.pin.as_ref()?;
-        Some(format!("Pin X: {}   Y: {}", self.size_words(landed.at.0), self.size_words(landed.at.1)))
+        let (x, y) = (self.size_words(landed.at.0), self.size_words(landed.at.1));
+        // i18n: The status bar while a pin is dragged. {x}, {y}: where it would land, each with its unit.
+        Some(filled(tl!("Pin X: {x}   Y: {y}"), &[("x", &x), ("y", &y)]))
     }
 }
 
@@ -408,6 +422,13 @@ fn nearest_place(places: &[(Place, P)], want: P, scale: f64, strength: u16) -> O
 fn place_of(local: P, width: f64, height: f64) -> Option<Place> {
     let near = |a: f64, b: f64| (a - b).abs() < PLACE_TOLERANCE;
     Place::ALL.into_iter().zip(FRACTIONS).find(|(_, (fx, fy))| near(local.0, fx * width) && near(local.1, fy * height)).map(|(place, _)| place)
+}
+
+/// The pin's spot for a turned box: at `set_at` or its middle, the glyph beyond its upper side.
+fn turned_spot(basis: Basis, margin: f64, set_at: Option<P>, cx: &Cx) -> Spot {
+    let (lo, hi) = ((-margin, -margin), (basis.w + margin, basis.h + margin));
+    let middle = basis.to_page((basis.w / 2.0, basis.h / 2.0));
+    Spot { at: set_at.unwrap_or(middle), glyph: basis.to_page(glyph_of(lo, hi, cx)), corners: basis.corners_of(lo, hi) }
 }
 
 /// Whether `p` is inside the four corners of a box, going round it, or on its edge.

@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 
 use diacraft_doc::{Document, ShapeRef};
 
-use super::{Closing, Piece, Problem, Scope, glue_ends, join_graphics, read_autospace, tops_and_wires};
+use super::{Caps, Closing, Piece, Problem, Scope, glue_ends, join_graphics, read_autospace, tops_and_wires};
 use crate::draw::scan;
 
 /// A connector that joins two shapes: the shape it begins on, then the shape it ends on.
@@ -52,7 +52,7 @@ pub(in crate::draw::relayout) fn read_alignment(doc: &Document, page: u32, ids: 
 /// the page for the shapes inside groups that an end is glued to.
 fn joints_of(doc: &Document, page: u32, scope: &Scope) -> Result<Vec<Joint>, Problem> {
     let ends = glue_ends(doc, page);
-    let (page_tops, wires) = tops_and_wires(doc, page, &ends)?;
+    let (page_tops, wires) = tops_and_wires(doc, page, &ends, Caps::ALIGNING)?;
     let top_ids: Vec<u32> = page_tops.iter().map(|(id, _)| *id).collect();
     let tops: HashMap<u32, ShapeRef> = page_tops.into_iter().collect();
     let inside: HashSet<u32> =

@@ -1,7 +1,7 @@
 //! The shapes of a page, indexed by area, for the snaps that reach other shapes (`docs/commands/page.md`).
 //!
 //! A drag asks what is near the pointer at every move, and a page may hold 100,000 shapes (`MAX_SHAPES_PER_PAGE` is a million), so the page is read
-//! **once** into a [`ShapeIndex`]: the box of each of its first [`MAX_INDEXED`] top-level shapes, in paper inches, put into the buckets of a uniform
+//! **once** into a [`ShapeIndex`]: the box of each of its top-level shapes, at most [`MAX_INDEXED`], in paper inches, put into the buckets of a uniform
 //! grid it covers. A query is the buckets its window touches and the shapes in them: its cost is the shapes near the window, and not the shapes of
 //! the page, and a hostile page costs a capped number of visits ([`MAX_VISITS`], [`MAX_BUCKETS_PER_SHAPE`], [`COORD_LIMIT`]). A shape deleted from
 //! its master, a guide, a one-dimensional shape (a connector), one whose box is not a finite number and the members of a group (a group is one box,
@@ -14,17 +14,17 @@ pub use rect::Rect;
 
 use std::collections::HashMap;
 
-use diacraft_doc::{CellAddr, Document, Owner, ShapeRef, ShapeType, SheetRef};
+use diacraft_doc::{CellAddr, Document, ShapeRef, ShapeType, SheetRef};
 
 use super::geometry::{OutlineWork, PathBox};
 use crate::draw::Reader;
 use crate::draw::connector_split::is_connector;
+use crate::draw::inside::{self, Inside};
 
-/// The most top-level shapes of a page that are read into the index, in page order: 10,000 (the window makes the page's index ready off its own
-/// thread). Reading a shape's frame is a handful of cells resolved through its master and styles, 8 to 12 microseconds: 10,000 shapes cost about 100
-/// milliseconds, which the window pays on a thread of its own (`ui-egui` `snap_reader.rs`) and a command on the thread that runs it. A page with more
-/// has [`ShapeIndex::truncated`] set, and the shapes after these are not snap targets.
-pub const MAX_INDEXED: usize = 10_000;
+/// The most top-level shapes of a page that are read into the index, in page order: as many as a page holds, so that every shape is a target. Reading a shape's frame is a handful of cells
+/// resolved through its master and styles, 8 to 12 microseconds: 100,000 shapes cost about a second, which the window pays on a thread of its own (`ui-egui` `snap_reader.rs`) and a command on
+/// the thread that runs it.
+pub const MAX_INDEXED: usize = diacraft_doc::MAX_SHAPES_PER_PAGE;
 
 /// The most buckets one shape may cover before it is a big shape, one of a list every query looks at first. **None is left out**: the list has no
 /// size of its own, and each of its entries is a visit counted against the same [`MAX_VISITS`] as a bucket entry is, so a page of thousands of huge
@@ -132,13 +132,14 @@ impl ShapeIndex {
     /// units to a paper inch.
     /// The size of a bucket follows the shapes: twice the median of their longer sides, between a quarter of an inch and eight, so that a bucket holds a
     /// few shapes on a crowded page and a few inches of an empty one.
+    /// Inside a group the shapes are the group's members (`draw/group/inside.rs`).
     pub(crate) fn build(doc: &Document, page: u32, k: f64, limit: usize) -> ShapeIndex {
         let mut index = ShapeIndex::empty();
-        let Some(page_ref) = doc.page(page) else { return index };
-        index.total = page_ref.shapes.len();
+        let Some((base, shapes)) = inside::list(doc, page, Inside::group_on(page)) else { return index };
+        index.total = shapes.len();
         let reader = Reader::new(doc);
         let mut found: Vec<Item> = Vec::new();
-        for (i, shape) in page_ref.shapes.iter().enumerate() {
+        for (i, shape) in shapes.iter().enumerate() {
             if i >= limit {
                 index.truncated = true;
                 break;
@@ -147,8 +148,7 @@ impl ShapeIndex {
             if shape.del || shape.kind == ShapeType::Guide {
                 continue;
             }
-            let Ok(position) = u32::try_from(i) else { break };
-            let at = ShapeRef { owner: Owner::Page(page), path: vec![position] };
+            let Some(at) = inside::place(page, &base, i) else { break };
             if reader.is_one_d(&SheetRef::Shape(at.clone())) {
                 continue;
             }
@@ -157,7 +157,7 @@ impl ShapeIndex {
             }
         }
         // The members of the groups that read `IsSnapTarget` 1 are targets too, within the same cap.
-        let members = super::members::read(&reader, page, &page_ref.shapes, (index.read, k, limit), &mut found);
+        let members = super::members::read(&reader, (page, &base), shapes, (index.read, k, limit), &mut found);
         index.parents = members.parents;
         index.members = members.count;
         index.truncated |= members.cut;
@@ -188,19 +188,18 @@ impl ShapeIndex {
     /// corners for one whose paths the page's budget cannot pay for. They are no targets of their own: the pointer is looked for near them (`extend/hover.rs`).
     pub(crate) fn of_lines(doc: &Document, page: u32, k: f64, limit: usize) -> ShapeIndex {
         let mut index = ShapeIndex::empty();
-        let Some(page_ref) = doc.page(page) else { return index };
-        index.total = page_ref.shapes.len();
+        let Some((base, shapes)) = inside::list(doc, page, Inside::group_on(page)) else { return index };
+        index.total = shapes.len();
         let reader = Reader::new(doc);
         let mut budget = super::geometry::Budget::page();
         let mut found: Vec<Item> = Vec::new();
-        for (i, shape) in page_ref.shapes.iter().enumerate() {
+        for (i, shape) in shapes.iter().enumerate() {
             if i >= limit {
                 index.truncated = true;
                 break;
             }
             index.read += 1;
-            let Ok(position) = u32::try_from(i) else { break };
-            let at = ShapeRef { owner: Owner::Page(page), path: vec![position] };
+            let Some(at) = inside::place(page, &base, i) else { break };
             let sheet = SheetRef::Shape(at.clone());
             if shape.del || shape.kind == ShapeType::Guide || !reader.is_one_d(&sheet) || is_connector(&reader, &sheet) {
                 continue;
@@ -224,6 +223,13 @@ impl ShapeIndex {
         }
         index.box_cost = budget.spent();
         index.filled(found)
+    }
+
+    /// An index that holds `found` and nothing else, `parents` being the groups the members among them are in ([`ShapeIndex::skipped`]).
+    pub(super) fn holding(found: Vec<Item>, parents: HashMap<u32, u32>) -> ShapeIndex {
+        let mut index = ShapeIndex::empty().filled(found);
+        index.parents = parents;
+        index
     }
 
     fn empty() -> ShapeIndex {
@@ -433,7 +439,7 @@ fn ring(cx: i64, cy: i64, r: i64) -> impl Iterator<Item = (i64, i64)> {
 }
 
 /// Whether the shape draws a line ([`Item::line`]).
-fn draws_line(reader: &Reader<'_>, at: &ShapeRef) -> bool {
+pub(super) fn draws_line(reader: &Reader<'_>, at: &ShapeRef) -> bool {
     let sheet = SheetRef::Shape(at.clone());
     !(reader.is_set(&sheet, &CellAddr::direct("LinePattern")) && reader.number(&sheet, "LinePattern") == 0.0)
 }

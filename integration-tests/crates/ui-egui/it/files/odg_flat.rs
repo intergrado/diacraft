@@ -16,7 +16,7 @@ use crate::files::saving::{ctrl, ctrl_shift};
 use crate::support::{Rest, TempDir, Window, press, run_command};
 
 /// A flat drawing of one rectangle, `A`: one `office:document` with the media type on its root and the children in the order the standard gives.
-fn small_fodg() -> Vec<u8> {
+pub(crate) fn small_fodg() -> Vec<u8> {
     const NS: &str = concat!(
         r#"xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" "#,
         r#"xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" "#,
@@ -41,7 +41,7 @@ fn save_picker(path: PathBuf, asked: &Arc<Mutex<Vec<String>>>) -> SavePicker {
 }
 
 /// A window that has opened `file` with the Open dialog, and saves with a Save dialog that answers `answer` and remembers the names it was asked to start with.
-fn window_opening(file: &Path, answer: PathBuf, asked: &Arc<Mutex<Vec<String>>>) -> Window {
+pub(crate) fn window_opening(file: &Path, answer: PathBuf, asked: &Arc<Mutex<Vec<String>>>) -> Window {
     let (open, save) = (open_picker(file.to_path_buf()), save_picker(answer, asked));
     let mut w = edit_window_with([1280.0, 900.0], |app| app.with_file_picker(open).with_save_picker(save));
     key_without_waiting(&mut w, Key::F12, ctrl());
@@ -125,7 +125,7 @@ fn odg_package_a_change_the_flat_writer_refuses_is_the_banner_with_the_way_out_o
     w.rest();
     let said = w.state().open_error().map(str::to_owned).unwrap_or_default();
     assert!(said.starts_with("plan.fodg was not saved."), "{said}");
-    assert!(said.contains("masters") && said.contains("saved only as a flat file"), "{said}");
+    assert!(said.contains("a flat file (.fodg) has no place for") && said.contains("saved only as a flat file"), "{said}");
     assert!(said.contains("the file on the disk was not changed"), "{said}");
     assert!(w.state().is_dirty(), "the drawing still has the change");
     assert_eq!(std::fs::read(&file).unwrap(), original, "the file is as it was");

@@ -1,5 +1,7 @@
 //! Who wrote a comment: authors are told apart by name and initials.
 
+use diacraft_i18n::tl;
+
 use super::Row;
 
 /// The most characters of an author's name a row of the Filter by list shows: a file may hold any.
@@ -21,7 +23,7 @@ impl Author {
     pub(super) fn words(&self) -> String {
         let mut words: String = self.name.chars().take(NAME_SHOWN).map(|c| if c.is_control() { ' ' } else { c }).collect();
         if words.trim().is_empty() {
-            return "(no name)".to_owned();
+            return tl!("(no name)").to_owned();
         }
         if self.name.chars().nth(NAME_SHOWN).is_some() {
             words.push_str("...");

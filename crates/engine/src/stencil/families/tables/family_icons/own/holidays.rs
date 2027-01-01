@@ -152,6 +152,19 @@ pub(in crate::stencil::families::tables::family_icons) fn corn(p: &mut Pen) {
     p.m(12.0, 22.0).c(15.0, 20.0, 20.0, 17.0, 21.0, 10.0).c(18.0, 13.0, 16.0, 15.0, 14.5, 17.0);
 }
 
+/// A decorated skull for the Day of the Dead: a flower dot on the brow, round eyes, the nose, and a long stroke across the whole face over the jaw
+/// whose teeth it closes.
+pub(in crate::stencil::families::tables::family_icons) fn dia_de_muertos(p: &mut Pen) {
+    p.m(4.0, 11.0).arc(12.0, 11.0, 8.0, 8.0, 180.0, 360.0).l(20.0, 14.0).l(17.0, 16.5).l(17.0, 21.0).l(7.0, 21.0).l(7.0, 16.5).l(4.0, 14.0).close();
+    p.line(2.0, 16.5, 22.0, 16.5);
+    p.line(10.0, 16.5, 10.0, 21.0);
+    p.line(14.0, 16.5, 14.0, 21.0);
+    p.circle(8.3, 11.3, 2.4);
+    p.circle(15.7, 11.3, 2.4);
+    p.circle(12.0, 6.0, 1.6);
+    p.polygon(&[(12.0, 12.8), (13.1, 14.7), (10.9, 14.7)]);
+}
+
 /// A folding hand fan, open: its outline from the pivot, the ribs, the pivot and a tassel.
 pub(in crate::stencil::families::tables::family_icons) fn fan(p: &mut Pen) {
     let pivot = (12.0, 19.0);
@@ -250,22 +263,6 @@ pub(in crate::stencil::families::tables::family_icons) fn japanese_doll(p: &mut 
     p.poly(&[(8.5, 12.5), (3.0, 18.0), (7.0, 18.5)]);
     p.poly(&[(15.5, 12.5), (21.0, 18.0), (17.0, 18.5)]);
     p.rounded(10.5, 14.0, 13.5, 16.5, 0.8);
-}
-
-/// A jester's hat, for carnival and April Fools' Day: the band and three floppy points, each with a bell.
-pub(in crate::stencil::families::tables::family_icons) fn joker_hat(p: &mut Pen) {
-    p.rounded(4.0, 15.0, 20.0, 18.5, 1.0);
-    p.m(4.0, 15.0)
-        .c(4.0, 11.0, 3.0, 9.0, 2.0, 8.0)
-        .c(5.0, 8.5, 8.0, 10.0, 9.0, 12.0)
-        .c(10.0, 9.0, 11.0, 7.0, 12.0, 5.0)
-        .c(13.0, 7.0, 14.0, 9.0, 15.0, 12.0)
-        .c(16.0, 10.0, 19.0, 8.5, 22.0, 8.0)
-        .c(21.0, 9.0, 20.0, 11.0, 20.0, 15.0)
-        .close();
-    for (x, y) in [(1.9, 6.8), (12.0, 3.8), (22.1, 6.8)] {
-        p.circle(x, y, 1.2);
-    }
 }
 
 /// A woven ketupat, for Eid: the diamond with the weave across it both ways, and the two leaf ends at its top.
@@ -383,23 +380,6 @@ pub(in crate::stencil::families::tables::family_icons) fn tanabata_tree(p: &mut 
     p.rounded(15.5, 12.0, 17.5, 17.0, 0.3);
     p.line(15.0, 6.5, 15.0, 7.5);
     p.rounded(14.0, 7.5, 16.0, 9.5, 0.3);
-}
-
-/// A turkey, for Thanksgiving: the fanned tail of feathers, the round body, the neck and head with the beak and wattle, and two legs.
-pub(in crate::stencil::families::tables::family_icons) fn turkey(p: &mut Pen) {
-    let c = (13.0, 13.0);
-    p.arc(c.0, c.1, 10.0, 10.0, 200.0, 340.0);
-    for deg in [210.0, 240.0, 270.0, 300.0, 330.0] {
-        let ((x0, y0), (x1, y1)) = (polar(c.0, c.1, 5.5, deg), polar(c.0, c.1, 10.0, deg));
-        p.line(x0, y0, x1, y1);
-    }
-    p.circle(13.0, 15.0, 5.0);
-    p.m(8.0, 8.5).c(8.5, 10.5, 9.0, 11.5, 10.0, 12.0);
-    p.circle(6.5, 7.0, 1.8);
-    p.poly(&[(4.8, 6.6), (3.4, 7.4), (4.9, 8.0)]);
-    p.m(5.2, 8.5).c(4.7, 10.0, 5.6, 11.0, 6.0, 9.5);
-    p.poly(&[(11.0, 20.0), (10.5, 22.5), (9.5, 23.0)]);
-    p.poly(&[(15.0, 20.0), (15.5, 22.5), (16.5, 23.0)]);
 }
 
 /// A wind chime: the hook, the roof, four tubes on their strings, and the clapper and sail on the middle string.

@@ -67,42 +67,20 @@ fn read_back(s: &Session) -> Vec<f64> {
     out
 }
 
-/// What a line converted from a copy takes: the pattern of the program's own nearest to the marks, as before whatever the pen's caps are.
+/// What a line converted from a copy takes: the pattern of the program's own nearest to its marks and gaps in line widths, by its cap, as
+/// the SVG reader chooses it. The copy's pen holds the pattern's own list: as it is under round caps, and with each mark a width longer
+/// and each gap a width shorter under flat ones, which the choice takes back. No two of the program's lists of as many entries are the
+/// same marks and gaps, wherever each begins, so every pattern converts to itself.
 #[test]
 fn a_copied_dashed_line_converts_to_the_pattern_nearest_to_its_marks() {
-    // The pattern drawn, and the one the converted line takes: 1 solid, 2 dashed, 3 dotted, 4 a dash and a dot.
-    let patterns: [(u8, u8); 22] = [
-        (2, 2),
-        (3, 3),
-        (4, 4),
-        (5, 4),
-        (6, 4),
-        (7, 2),
-        (8, 2),
-        (9, 2),
-        (10, 3),
-        (11, 4),
-        (12, 4),
-        (13, 4),
-        (14, 2),
-        (15, 2),
-        (16, 2),
-        (17, 3),
-        (18, 4),
-        (19, 4),
-        (20, 4),
-        (21, 2),
-        (22, 2),
-        (23, 2),
-    ];
     let mut wrong = Vec::new();
     for cap in ["round", "flat"] {
-        for (pattern, nearest) in patterns {
+        for pattern in 2..=23u8 {
             let emf = picture(&copied(pattern, cap)).emf(&budget()).unwrap();
             let (_, members, answer) = members_of(&emf);
             let taken = number(&members[0], "LinePattern");
-            if (taken - f64::from(nearest)).abs() > 1.0e-9 {
-                wrong.push(format!("pattern {pattern}, {cap} caps: {taken} and not {nearest} ({answer})"));
+            if (taken - f64::from(pattern)).abs() > 1.0e-9 {
+                wrong.push(format!("pattern {pattern}, {cap} caps: {taken} ({answer})"));
             }
         }
     }

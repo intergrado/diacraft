@@ -14,6 +14,10 @@ pub(super) struct ParaAt {
     pub(super) item: Option<ItemAt>,
     /// The outermost `text:list` the paragraph is in, as the bytes it takes: where a paragraph that is not the list's goes beside it.
     pub(super) list: Option<(usize, usize)>,
+    /// The scope of the shape's own element, where a paragraph put outside every list asks its prefixes.
+    pub(super) shape_scope: u32,
+    /// The scope of the element round this paragraph, its outermost list or the shape's own element, where a paragraph put beside it asks its prefixes.
+    pub(super) around_scope: u32,
     /// Where the first soft page break that stands right before the paragraph, between it and the paragraph before it, begins (R10 item 1: the break is an anchor at
     /// the start of this paragraph, which stays with it while the plan keeps it): a paragraph put in before this one goes before the break.
     pub(super) brk: Option<usize>,

@@ -6,6 +6,9 @@
 //! [`command_specs`] puts them together.
 
 #[macro_use]
+mod params;
+
+#[macro_use]
 mod cmd_macro {
     /// Declares a [`CommandSpec`](crate::cmd::CommandSpec): `cmd!("id", "Label", ["Menu", "Submenu"], Some("Cmd+K"), "params doc", enabled, run)`.
     /// `cmd!(query …)` is for a command that is not journaled: it reads, or changes only the person's settings (`comment.author`, `theme.apply_to_new_shapes`), and never the drawing.
@@ -17,7 +20,7 @@ mod cmd_macro {
                 label: $label,
                 menu: &[$($menu),*],
                 shortcut: $shortcut,
-                params: $params,
+                params: row_params!($params),
                 enabled: $enabled,
                 run: $run,
                 journal: true,
@@ -29,7 +32,7 @@ mod cmd_macro {
                 label: $label,
                 menu: &[$($menu),*],
                 shortcut: $shortcut,
-                params: $params,
+                params: row_params!($params),
                 enabled: $enabled,
                 run: $run,
                 journal: false,
@@ -54,7 +57,6 @@ mod format;
 mod insert;
 mod page;
 mod page_decor;
-mod params;
 mod routing;
 mod shape;
 mod sheet;
@@ -65,11 +67,15 @@ mod text;
 mod theme;
 
 pub use batch::MAX_BATCH_STEPS;
-pub use clipboard::{COPY_DRAWIO_LABEL, COPY_EXCALIDRAW_LABEL, COPY_PAGE_EXCALIDRAW_LABEL};
+pub use clipboard::{COPY_DRAWIO_LABEL, COPY_EXCALIDRAW_LABEL, COPY_MERMAID_LABEL, COPY_PAGE_EXCALIDRAW_LABEL, COPY_PAGE_MERMAID_LABEL};
 pub use data::file_work::FileWork;
 pub use data::files_read::FilesRead;
+pub use file::save_job::{MadeSave, SaveJob};
+pub use format::{LETTER_KEYS, parse_text_format};
+pub use params::{ParamsBytes, may_be_left_out, short_len};
 pub use print::print_snapshot;
-pub use stencils::Arrived;
+pub use shape::group::in_group::runs_inside;
+pub use stencils::{Arrived, shipped_stencil_words};
 
 use std::borrow::Cow;
 
@@ -87,6 +93,7 @@ use containers::callout;
 use containers::container;
 use containers::list;
 use containers::swimlane;
+use data::autolink_after_refresh;
 use data::data_graphic;
 use data::data_graphic_definitions;
 use data::data_graphic_fields;
@@ -97,24 +104,33 @@ use data::data_refresh;
 pub(crate) use data::files_read::ReadHalf;
 use data::shapedata;
 use data::shapedata_sets;
+use diagrams::bpmn;
 use diagrams::garden;
 use diagrams::orgchart;
 use diagrams::panel;
 use diagrams::process;
+pub(crate) use diagrams::process::import_sets;
+use diagrams::process_document;
 use diagrams::relayout;
 use diagrams::schedule;
+use diagrams::simulation;
+use diagrams::subprocess;
 use drawing::conn_points;
 use drawing::control;
 use drawing::draw_tools;
 use drawing::edit_points;
 use drawing::hand_drawn;
+use drawing::handwriting;
 use drawing::path;
+use drawing::protect_document;
 use drawing::shapeops;
+use drawing::styles;
 use file::documents;
 use file::print;
 use file::report;
 use file::sample;
 pub(crate) use file::save_as_allows;
+pub(crate) use file::save_job::{BeginSave, DRAWING_GONE};
 use format::effects;
 use format::next_shape;
 use format::shape_effects;
@@ -130,22 +146,30 @@ use shape::behavior;
 use shape::change_shape;
 use shape::distribute;
 use shape::group;
+use shape::group::in_group;
 use shape::group::members;
 use shape::group_drop;
 pub(crate) use shape::locked;
+use shape::off_page;
 use shape::placement;
 pub(crate) use shape::properties;
 use shape::protect;
 use shape::protection;
 use shape::rename;
 use shape::select;
+use stencils::document_stencil;
 use stencils::master_add;
+use stencils::master_delete;
+use stencils::master_icon;
 use stencils::master_window;
 use stencils::masters;
+pub(crate) use stencils::masters::apart as free_master_name;
 use stencils::my_shapes;
+use stencils::patterns;
 pub(crate) use stencils::reopen_file as reopen_stencil_file;
 use stencils::stencil_copy;
 use stencils::stencil_edit;
+use text::autocorrect;
 use text::dictionary;
 use text::find;
 use text::language;
@@ -164,7 +188,8 @@ pub struct CommandSpec {
     pub shortcut: Option<&'static str>,
     /// What the command takes, in prose for people and agents: `none`, or entries `name: description`
     /// separated by `;`. A description may use any character except `;`. [`param_keys`] reads the names,
-    /// and a command is run only with params that use those.
+    /// and a command is run only with params that use those. The browser version holds the short form
+    /// ([`ParamsBytes`]): the names, without the prose.
     pub params: &'static str,
     pub enabled: Enabled,
     pub run: Run,
@@ -256,6 +281,8 @@ pub fn command_specs() -> &'static [CommandSpec] {
         let mut specs = Vec::new();
         specs.extend(app::specs());
         specs.extend(file::specs());
+        specs.extend(file::unshown_objects::specs());
+        specs.extend(file::remove_settings::specs());
         specs.extend(documents::specs());
         specs.extend(properties::specs());
         specs.extend(edit::specs());
@@ -278,9 +305,13 @@ pub fn command_specs() -> &'static [CommandSpec] {
         specs.extend(stencil_copy::specs());
         specs.extend(my_shapes::specs());
         specs.extend(stencil_edit::specs());
+        specs.extend(document_stencil::specs());
         specs.extend(masters::specs());
+        specs.extend(master_delete::specs());
         specs.extend(master_add::specs());
         specs.extend(master_window::specs());
+        specs.extend(patterns::specs());
+        specs.extend(master_icon::specs());
         specs.extend(connector::specs());
         specs.extend(conn_points::specs());
         specs.extend(autoconnect::specs());
@@ -290,18 +321,23 @@ pub fn command_specs() -> &'static [CommandSpec] {
         specs.extend(placement::specs());
         specs.extend(behavior::specs());
         specs.extend(protection::specs());
+        specs.extend(protect_document::specs());
+        specs.extend(styles::specs());
         specs.extend(format::specs());
         specs.extend(language::specs());
         specs.extend(spelling::specs());
         specs.extend(dictionary::specs());
         specs.extend(proofing::specs());
+        specs.extend(autocorrect::specs());
         specs.extend(next_shape::specs());
         specs.extend(effects::specs());
         specs.extend(hand_drawn::specs());
+        specs.extend(handwriting::specs());
         specs.extend(shape_effects::specs());
         specs.extend(clipboard::specs());
         specs.extend(group::specs());
         specs.extend(members::specs());
+        specs.extend(in_group::specs());
         specs.extend(change_shape::specs());
         specs.extend(layer::specs());
         specs.extend(list::specs());
@@ -317,12 +353,18 @@ pub fn command_specs() -> &'static [CommandSpec] {
         specs.extend(data_link::specs());
         specs.extend(data_linking::specs());
         specs.extend(data_refresh::specs());
+        specs.extend(autolink_after_refresh::specs());
         specs.extend(rename::specs());
         specs.extend(report::specs());
         specs.extend(compare::specs());
         specs.extend(actions::specs());
+        specs.extend(off_page::specs());
         specs.extend(alt_text::specs());
         specs.extend(process::specs());
+        specs.extend(process_document::specs());
+        specs.extend(subprocess::specs());
+        specs.extend(bpmn::specs());
+        specs.extend(simulation::specs());
         specs.extend(sheet::specs());
         specs.extend(sheet_rows::specs());
         specs.extend(callout::specs());
@@ -404,7 +446,7 @@ fn unknown_key_message(key: &str, keys: &[&str]) -> String {
 }
 
 /// The edits (insert, delete, replace, swap of neighbours) that turn `a` into `b`, ignoring case.
-fn distance(a: &str, b: &str) -> usize {
+pub(crate) fn distance(a: &str, b: &str) -> usize {
     let (a, b): (Vec<char>, Vec<char>) = (a.chars().map(|c| c.to_ascii_lowercase()).collect(), b.chars().map(|c| c.to_ascii_lowercase()).collect());
     let (mut before, mut prev): (Vec<usize>, Vec<usize>) = (Vec::new(), (0..=b.len()).collect());
     for (i, ca) in a.iter().enumerate() {
@@ -513,6 +555,19 @@ pub(crate) fn from_doc(cmd: &str, error: diacraft_doc::DocError) -> EngineError 
         | DocError::Deleted(_)
         | DocError::EvaluationEdit => failed(cmd, error.to_string()),
     }
+}
+
+/// How the save that is the command `id` is begun; `None` for a command that is no save of three calls ([`Session::begin_save`]).
+pub(crate) fn save_begun_by(id: &str) -> Option<BeginSave> {
+    let begin: BeginSave = match id {
+        "file.save" => file::begin_save,
+        "file.save_as" => file::begin_save_as,
+        "file.check_compatibility" => file::begin_check,
+        "stencil.save" => stencil_edit::begin_save,
+        "stencil.save_as" => stencil_edit::begin_save_as,
+        _ => return None,
+    };
+    Some(begin)
 }
 
 /// Whether `path` is the place of a file of My Shapes, which the session's store keeps, and not a path of the disk.

@@ -1,6 +1,7 @@
 //! Hostile pages, counted: each cap of the compressed page and of the frame gets an input built in code that sits at it and one byte past it, and the work the
 //! read did is counted in the units each loop walks ([`ReadWork`]), because a fuzzer finds crashes and misses hangs. Nothing here asserts
 //! a time: the `#[ignore]`d twins at the end run the same inputs beside a yardstick, by hand, on a quiet machine (`cargo test -p diacraft-mxfile -- --ignored`).
+//! The memory limit of a child process is a thing of Unix.
 
 use std::time::{Duration, Instant};
 
@@ -20,6 +21,7 @@ const MIB: usize = 1 << 20;
 // ------------------------------------------------------------------------------------------------------------------------------------ JSON read within its caps, not after them
 
 /// The scenario the child below runs, which its parent puts in its environment.
+#[cfg(unix)]
 const JSON_SCENARIO: &str = "MXFILE_JSON_SCENARIO";
 
 /// Members of an object that are as small as JSON lets one be: 5,000,000 of them are 30,000,000 bytes, which an attribute of 32 MiB holds.
@@ -29,6 +31,7 @@ const TINY_MEMBERS: usize = 5_000_000;
 /// applied a cap (a member of 6 bytes is about 150 held) needed 986 MB for the `vars` of five million members and 646 MB for the `backgroundImage` of four million, and one that
 /// keeps what it needs as the members go by needs 164 MB and 154 MB (the text of 30 MB three times over, and the few names kept). The limit sits between, at twice what the
 /// parser needs, so that a platform whose process starts larger is no reason to loosen it.
+#[cfg(unix)]
 const JSON_CHILD_LIMIT_KIB: u64 = 350_000;
 
 /// A pseudo-random stream of bytes: the same on every run.
@@ -598,12 +601,14 @@ fn cells_a_deep_chain_of_wrappers_and_of_xml_is_refused_or_read_without_recursin
 }
 
 /// The peak of the address space and of the resident memory of this process, from the system when it says (Linux), for the reader of the test's output.
+#[cfg(unix)]
 fn peaks() -> String {
     std::fs::read_to_string("/proc/self/status")
         .map(|s| s.lines().filter(|l| l.starts_with("VmPeak") || l.starts_with("VmHWM")).collect::<Vec<_>>().join(" "))
         .unwrap_or_default()
 }
 
+#[cfg(unix)]
 #[test]
 #[ignore = "run by the tests below under `ulimit -v`; alone it needs the scenario in the environment"]
 fn cells_json_child() {
@@ -639,6 +644,7 @@ fn cells_json_child() {
 }
 
 /// Runs the child's `scenario` under `ulimit -v limit_kib`: whether it ended well, and what it printed.
+#[cfg(unix)]
 fn run_json_child(scenario: &str, limit_kib: u64) -> (bool, String) {
     let exe = std::env::current_exe().expect("the path of this test binary");
     let script = format!("ulimit -v {limit_kib} && exec \"$0\" --exact read::hostile::cells_json_child --ignored --nocapture --test-threads=1");
@@ -651,11 +657,13 @@ fn run_json_child(scenario: &str, limit_kib: u64) -> (bool, String) {
 }
 
 /// What the child printed after `RESULT <what> `. (The first line it prints follows the name of the test on the same line.)
+#[cfg(unix)]
 fn result_of(stdout: &str, what: &str) -> String {
     let prefix = format!("RESULT {what} ");
     stdout.lines().find_map(|l| l.split_once(prefix.as_str()).map(|(_, rest)| rest)).unwrap_or("none").to_owned()
 }
 
+#[cfg(unix)]
 #[test]
 #[cfg_attr(
     target_os = "macos",
@@ -673,6 +681,7 @@ fn cells_vars_of_five_million_members_are_capped_as_they_are_read_and_not_held_w
     );
 }
 
+#[cfg(unix)]
 #[test]
 #[cfg_attr(
     target_os = "macos",

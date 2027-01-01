@@ -3,6 +3,8 @@
 //! The pointer is given to egui as a person's would be, and what is checked is the document the commands changed and what the window drew. The files are real ones in a scratch folder.
 //! All values are invented.
 
+mod autolink;
+mod boxes;
 mod change_source;
 
 use std::sync::Arc;
@@ -145,6 +147,14 @@ fn undo_steps(w: &Window) -> usize {
     w.state().session().history().map_or(0, |h| h.undo_len())
 }
 
+/// The Value of the document sheet's Autolink After Refresh row, when the drawing has it.
+fn document_autolink(w: &Window) -> Option<String> {
+    let doc = w.state().session().document()?;
+    let section = doc.sheet.section(&SectionKey::new("User", None)).filter(|section| !section.del)?;
+    let row = section.row(&RowKey::name("msvDontApplyLinkAfterRefresh")).filter(|row| !row.del)?;
+    row.cells.get("Value")?.value.as_ref().map(|v| v.text().to_owned())
+}
+
 /// A cell of the row `row` of shape `id`'s `Property` section.
 fn cell(w: &Window, id: u32, row: &str, name: &str) -> Option<String> {
     let doc = w.state().session().document()?;
@@ -238,15 +248,43 @@ fn refresh_all_and_refresh_data_need_a_data_set_and_autolink_only_a_drawing() {
 }
 
 #[test]
-fn autolink_after_refresh_is_a_check_item_the_window_keeps() {
+fn autolink_after_refresh_is_one_undo_step_and_the_drawings_own() {
     let mut c = trusted_costs();
-    assert_eq!(refresh(&c.w)["autolink"], json!(false));
+    assert_eq!(refresh(&c.w)["autolink"], json!(true), "the item starts ticked");
+    assert_eq!(document_autolink(&c.w), None, "a new drawing has no row");
     let steps = undo_steps(&c.w);
     c.cmd("window.autolinkAfterRefresh", json!({}));
-    assert_eq!(refresh(&c.w)["autolink"], json!(true));
+    assert_eq!(refresh(&c.w)["autolink"], json!(false), "one call clears it");
+    assert_eq!(undo_steps(&c.w), steps + 1, "clearing is one step of Undo");
+    assert_eq!(next_undo(&c.w).as_deref(), Some("Autolink After Refresh"));
+    assert_eq!(document_autolink(&c.w).as_deref(), Some("1"), "clearing writes 1 in the drawing");
+    c.cmd("window.autolinkAfterRefresh", json!({"on": false}));
+    assert_eq!(undo_steps(&c.w), steps + 1, "setting what is set is no step");
+    c.cmd("window.autolinkAfterRefresh", json!({"on": true}));
+    assert_eq!(refresh(&c.w)["autolink"], json!(true), "ticking it sets it again");
+    assert_eq!(undo_steps(&c.w), steps + 2, "ticking is one step of Undo");
+    assert_eq!(document_autolink(&c.w).as_deref(), Some("0"), "ticking writes 0 where the row is");
+    c.cmd("edit.undo", json!({}));
+    assert_eq!(refresh(&c.w)["autolink"], json!(false), "Undo takes it back");
+    c.cmd("edit.redo", json!({}));
+    assert_eq!(refresh(&c.w)["autolink"], json!(true), "Redo brings it again");
+}
+
+#[test]
+fn autolink_after_refresh_is_kept_with_each_drawing() {
+    let mut c = trusted_costs();
     c.cmd("window.autolinkAfterRefresh", json!({"on": false}));
     assert_eq!(refresh(&c.w)["autolink"], json!(false));
-    assert_eq!(undo_steps(&c.w), steps, "the item is no step of Undo");
+    let first = c.dir.file("first.diacraft");
+    c.cmd("file.save_as", json!({"path": first.to_str().unwrap()}));
+    let other = c.dir.file("other.diacraft");
+    let mut s = Session::new();
+    s.execute("file.new", &json!({})).unwrap();
+    s.execute("file.save_as", &json!({"path": other.to_str().unwrap()})).unwrap();
+    c.cmd("file.open", json!({"path": other.to_str().unwrap()}));
+    assert_eq!(refresh(&c.w)["autolink"], json!(true), "a new drawing is ticked");
+    c.cmd("file.open", json!({"path": first.to_str().unwrap()}));
+    assert_eq!(refresh(&c.w)["autolink"], json!(false), "the first drawing keeps it cleared");
 }
 
 // ------------------------------------------------------------------------------------------------ R64: the Refresh Data box
@@ -782,17 +820,6 @@ fn ignore_all_conflicts_unlinks_the_shape_and_keeps_its_value() {
     assert_eq!(c.rows()["total"], json!(3), "both rows stay");
 }
 
-// ------------------------------------------------------------------------------------------------ R74: Autolink After Refresh
-
-#[test]
-fn autolink_after_refresh_opens_the_wizard_once_when_the_data_set_has_no_rules() {
-    let mut c = trusted_costs();
-    c.file(CHANGED);
-    c.cmd("window.autolinkAfterRefresh", json!({"on": true}));
-    c.refresh_all();
-    assert_eq!(c.w.state().window_state()["linkData"]["wizard"]["set"], json!(c.set), "the wizard opens for the data set with no rules");
-}
-
 // ------------------------------------------------------------------------------------------------ R68: in the browser
 
 #[test]
@@ -822,9 +849,14 @@ fn in_the_browser_refresh_asks_the_browser_for_the_file_and_the_clock_and_open_a
 
 /// Refresh Data, open on a drawing with a data set.
 pub fn refresh_data_open() -> Window {
+    refresh_data_with_its_file().0
+}
+
+/// Refresh Data, open on a drawing with a data set, and the folder of the file it was read from: the file is there as long as the folder is kept.
+pub fn refresh_data_with_its_file() -> (Window, TempDir) {
     let mut c = trusted_costs();
     c.cmd("window.refreshData", json!({}));
-    c.w
+    (c.w, c.dir)
 }
 
 /// Configure Refresh, open on a drawing with a data set.

@@ -10,11 +10,12 @@ use diacraft_mxfile::limits::MAX_FILE_BYTES as MAX_DIAGRAM_BYTES;
 
 use crate::draw::pictures::svg::{self, HEAD_BYTES, MAX_SVG_PICTURE_BYTES};
 
-const NAMED: [Named; 5] = [
+const NAMED: [Named; 6] = [
     Named { ours: crate::dotfile::is_named, most: diacraft_dot::MAX_FILE_BYTES as u64 },
     Named { ours: crate::graphmlfile::is_named, most: diacraft_graphml::MAX_FILE_BYTES as u64 },
     Named { ours: crate::legacyxmlfile::is_named, most: MAX_LEGACY_BYTES },
     Named { ours: crate::bpmnfile::is_named, most: diacraft_bpmn::MAX_FILE_BYTES as u64 },
+    Named { ours: crate::bpmnfile::xpdl::is_named, most: diacraft_bpmn::MAX_FILE_BYTES as u64 },
     Named { ours: crate::mermaidfile::is_named, most: diacraft_mermaid::MAX_FILE_BYTES as u64 },
 ];
 
@@ -61,10 +62,11 @@ pub(crate) fn is_package(bytes: &[u8]) -> bool {
 
 /// Whether the start tag of the SVG `head` begins is whole and names no diagram. Until it does, the file may hold one.
 fn has_no_diagram(head: &[u8]) -> bool {
-    use diacraft_container::xml::{PullLimits, XmlText};
+    use diacraft_container::xml::{ParseOptions, PullLimits, XmlText};
     let limits = PullLimits { xml: Default::default(), max_document_nodes: 1_024 };
-    let Ok(text) = XmlText::new(head) else { return false };
-    text.pull(&limits, Default::default()).is_ok_and(|(_, root)| root.attr("content").is_none())
+    let options = ParseOptions { allow_legacy_encodings: true, ..ParseOptions::default() };
+    let Ok(text) = XmlText::new_with(head, options) else { return false };
+    text.pull(&limits, options).is_ok_and(|(_, root)| root.attr("content").is_none())
 }
 
 #[cfg(test)]

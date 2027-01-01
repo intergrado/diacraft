@@ -3,6 +3,8 @@
 //! The file is one part of the package, `DiaCraft/document.xml`, listed in the manifest. Every case saves a model with document-level data, reads the bytes
 //! back and compares what came back with what went in.
 
+mod line_measure;
+
 use std::sync::Arc;
 
 use diacraft_doc::{

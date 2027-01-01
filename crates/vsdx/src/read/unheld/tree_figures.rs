@@ -2,7 +2,7 @@
 
 use diacraft_opc::xml::{El, Node};
 
-use super::tree_bytes;
+use super::{string_bytes, tree_bytes};
 
 /// The figures of one XML tree that [`XmlMetrics`](crate::read::unheld::xml_metrics::XmlMetrics) keeps the largest of: a pure function of the tree, so that they can be taken on another thread than the read's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,5 +34,16 @@ impl TreeFigures {
             }
         }
         TreeFigures { items, depth: deepest, attr_bytes: longest, bytes: tree_bytes(root) }
+    }
+
+    /// The figures of a node by itself: those of its tree when it is an element, and otherwise one item, at no depth of its own, that holds its strings.
+    pub(crate) fn of_node(node: &Node) -> TreeFigures {
+        match node {
+            Node::El(el) => TreeFigures::of(el),
+            other => {
+                let bytes = (std::mem::size_of::<Node>() as u64).saturating_add(string_bytes(other));
+                TreeFigures { items: 1, depth: 0, attr_bytes: 0, bytes }
+            }
+        }
     }
 }

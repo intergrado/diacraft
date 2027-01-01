@@ -2,10 +2,11 @@
 
 use crate::write::paragraphs::runs::ListSpec;
 use crate::write::paragraphs::runs::Part;
+use crate::write::paragraphs::tab_stops::Stop;
 use crate::write::styling::stylemap::Op;
 
 /// What a row of the model comes to as a style: the attributes of its properties element, the faces it names, and whether it is a list's.
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Props {
     /// Every cell the row holds, as a text that tells two rows with one set of cells from two with another (`name=value|unit;`, the names in order).
     pub key: String,
@@ -20,17 +21,19 @@ pub(crate) struct Props {
     /// The same attributes and faces, in the groups of cells they come from, in the order of `ops` and `faces`: what a row that changed in some of its cells
     /// writes again, and what it leaves as the file has it (a value no cell maps is kept, and so is each value whose own cells are unchanged).
     pub parts: Vec<Part>,
+    /// The tab stops of a paragraph's style, an element of its paragraph properties ([`crate::write::paragraphs::tab_stops`]); none for a run's.
+    pub stops: Vec<Stop>,
 }
 
 impl Props {
     /// Whether the row writes any attribute or names any face: a row with nothing to write is no style at all.
     pub(crate) fn writes(&self) -> bool {
-        !self.ops.is_empty() || !self.faces.is_empty()
+        !self.ops.is_empty() || !self.faces.is_empty() || !self.stops.is_empty()
     }
 
     /// What a row with no cell comes to: nothing to write (a paragraph or a run of the file whose style says nothing a cell reads).
     pub(crate) fn nothing() -> Props {
-        Props { key: String::new(), ops: Vec::new(), faces: Vec::new(), bullet: false, list: None, parts: Vec::new() }
+        Props { key: String::new(), ops: Vec::new(), faces: Vec::new(), bullet: false, list: None, parts: Vec::new(), stops: Vec::new() }
     }
 }
 

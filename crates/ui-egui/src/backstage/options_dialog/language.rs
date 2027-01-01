@@ -2,7 +2,7 @@
 //!
 //! The first group lists **Use the system's language** (with the name of the language it picks on this machine) and then every offered language by its own name; OK sends
 //! `window.displayLanguage` when the choice changed, and the window shows it from the next frame. Under the list, for the language chosen in it and in that language, stand
-//! the line that says an AI translated it (with the link to how a correction is sent) and, for a language that holds only the ribbon and this page, a line that says so.
+//! the line that says an AI translated it (with the link to how a correction is sent) and, for a language that is offered before the whole window is translated, a line that says so.
 //! The second group is **Editing languages** (`proof/editing_languages.rs`; `language.editing`). The third is **Regional format**, for the dates of print headers and footers
 //! (`window.regionalFormat`).
 
@@ -17,14 +17,13 @@ use crate::window::proof::{EditingDraft, editing_languages_group};
 use crate::window::theme::{self, Tokens, size};
 
 /// Where the line under the list leads: how a correction of a translation is sent.
-pub(super) const GUIDE_URL: &str = "https://github.com/intergrado/diacraft/blob/main/docs/translating.md";
+pub(crate) const GUIDE_URL: &str = "https://github.com/intergrado/diacraft/blob/main/docs/translating.md";
 
 /// The line under a language an AI translated, in the language itself once it has a row.
-const AI_LINE: &str = n_!("Translated with AI; corrections welcome");
+pub(crate) const AI_LINE: &str = n_!("Translated with AI; corrections welcome");
 
-/// The line under a language whose translation covers a part of the window: it names the parts that are translated.
-const PART_LINE: &str =
-    n_!("The ribbon, the mini toolbar, the drawing's right-click menu, this page and some dialogs are translated so far. The rest is in English.");
+/// The line under a language whose translation covers a part of the window.
+const PART_LINE: &str = n_!("A part of the window is translated. The rest is in English.");
 
 /// What the page shows and will send.
 pub(super) struct LanguageDraft {

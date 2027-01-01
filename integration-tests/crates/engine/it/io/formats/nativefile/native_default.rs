@@ -3,7 +3,9 @@
 //!
 //! The eight tests of the plan's step 1 are here, by their names: `.odg` to `.diacraft` is lifted.
 
-use diacraft_doc::Document;
+use std::sync::Arc;
+
+use diacraft_doc::{CellAddr, Document, Links, ShapeList, Sheet, SheetRef};
 use diacraft_engine::{EngineError, Session};
 use diacraft_sheetxml::model::{Budget, content_stamp, open_limits};
 use serde_json::{Value, json};
@@ -11,6 +13,7 @@ use serde_json::{Value, json};
 use crate::draw::shapes::edit::drop_shape;
 use crate::support::native_common::{Dir, PINNED, made, opened, status, vsdx_drawing};
 use crate::support::odg_build::Drawing;
+use crate::theme::colours::theme_words_read::as_written_before;
 use crate::{check_session, run};
 
 /// The built-in templates a new drawing may start from, and the blank drawing (`None`).
@@ -28,6 +31,14 @@ fn new_drawing(template: Option<&str>) -> Session {
         Some(id) => run(&mut s, "file.new", json!({ "template": id })),
     };
     s
+}
+
+/// `doc` without what its page says of Auto Size, which the earlier template files, and the models pinned here, do not say.
+fn without_the_resize_cell(mut doc: Document) -> Document {
+    if let Some(mut sheet) = doc.counted_mut(&SheetRef::Page(1)) {
+        sheet.remove_cell(&CellAddr::direct("DrawingResizeType"));
+    }
+    doc
 }
 
 /// The fingerprint of the model a drawing holds, **with the property times cleared** (a clock is no part of the model a new drawing starts with): the content stamp, which is the hash of the
@@ -76,7 +87,8 @@ fn entry_text(bytes: &[u8], name: &str) -> String {
 
 /// Build the Basic Diagram and Basic Flowchart packages from their original page and
 /// stencil definitions. Opening those files must still reproduce the released model fingerprints
-/// even though the built-in catalogue now starts different drawings.
+/// even though the built-in catalogue now starts different drawings. A file holds its theme's part as the build that made it wrote it, so Fernwood's is that of the build
+/// that made these ([`as_written_before`]).
 fn legacy_start(template: Option<&str>) -> Session {
     use diacraft_engine::{draw, theme};
     let Some(template) = template else { return diacraft_testkit::fixtures::landscape_session() };
@@ -86,6 +98,8 @@ fn legacy_start(template: Option<&str>) -> Session {
     let stencils = if template == "basic_flowchart" {
         draw::set_orientation(&mut doc, 1, draw::paper::Orientation::Portrait).unwrap();
         theme::apply(&mut doc, &[1], theme::Choice::Theme(theme::find("fernwood").unwrap(), 0), theme::Base::Root).unwrap();
+        let part = doc.themes.get_mut(0).unwrap();
+        *part = as_written_before(part);
         ["flowchart", "basic"]
     } else {
         draw::set_orientation(&mut doc, 1, draw::paper::Orientation::Landscape).unwrap();
@@ -107,6 +121,32 @@ fn legacy_start(template: Option<&str>) -> Session {
     session
 }
 
+/// `doc` with the *Theme* style under 1 and no style beside it, as the pins have it: it is made under 6, with three more for other programs.
+fn with_the_theme_style_first(doc: Document) -> Document {
+    fn relink(sheet: &mut Arc<Sheet>) {
+        let old = |link: Option<u32>| link.map(|link| if link == 6 { 1 } else { link });
+        let links = Links { line: old(sheet.links.line), fill: old(sheet.links.fill), text: old(sheet.links.text) };
+        if links != sheet.links {
+            Arc::make_mut(sheet).links = links;
+        }
+    }
+    fn relink_shapes(shapes: &mut ShapeList) {
+        for at in 0..shapes.len() {
+            let shape = Arc::make_mut(shapes.get_mut(at).unwrap());
+            relink(&mut shape.sheet);
+            relink_shapes(&mut shape.children);
+        }
+    }
+    let mut doc = doc.compared_with(&Document::empty()).unwrap_or(doc);
+    if let Some(at) = doc.styles.iter().position(|style| style.name_u.as_deref() == Some("Theme")) {
+        assert_eq!(doc.styles.get(at).unwrap().id, 6);
+        Arc::make_mut(doc.styles.get_mut(at).unwrap()).id = 1;
+        (0..doc.pages.len()).for_each(|at| relink_shapes(&mut Arc::make_mut(doc.pages.get_mut(at).unwrap()).shapes));
+        (0..doc.masters.len()).for_each(|at| relink_shapes(&mut Arc::make_mut(doc.masters.get_mut(at).unwrap()).shapes));
+    }
+    doc
+}
+
 /// **The root style of a new drawing holds `DropOnPageScale` 1**, as the root of every file of the corpus
 /// does. That is one cell in the root style and nothing else. **`pins` are the fingerprints of the model a new drawing starts with;
 /// `before` are the pins without that cell, which the model has once it is taken out of its root** (`without_root_factor`): so the test says that the one cell is all that differs, and
@@ -126,25 +166,28 @@ fn legacy_start(template: Option<&str>) -> Session {
 ///
 /// **The Basic Flowchart's four pins hold both changes**, neither alone; the other eight are the same.
 ///
+/// **The font table of a template's drawing lists `Calibri`**, the face the root of the template's file names, where it listed the unused
+/// `Arial`: the four pins of each of the two templates moved, and those of the blank drawing did not.
+///
 /// **A new drawing's page holds quarter inch print margins**: `pins` has that model for the blank drawing, and `fractional`, `before` and `without_text` are of the model with the margins at 0
 /// (`without_page_margins`). The template files, which hold 0, keep their pins.
 #[test]
 fn earlier_template_files_still_start_their_exact_original_models() {
     let pins: [(Option<&str>, &str); 3] =
-        [(None, "3db42d1d41aeafca"), (Some("basic_diagram"), "35ed259ac307c896"), (Some("basic_flowchart"), "b10a334dae8c0137")];
+        [(None, "3db42d1d41aeafca"), (Some("basic_diagram"), "7b170c8574cfc539"), (Some("basic_flowchart"), "0bc0600f901be94a")];
     let fractional: [(Option<&str>, &str); 3] =
-        [(None, "f071ddd2747cb588"), (Some("basic_diagram"), "35ed259ac307c896"), (Some("basic_flowchart"), "b10a334dae8c0137")];
+        [(None, "f071ddd2747cb588"), (Some("basic_diagram"), "7b170c8574cfc539"), (Some("basic_flowchart"), "0bc0600f901be94a")];
     let without_text: [(Option<&str>, &str); 3] =
-        [(None, "57d3da0b4c2cbf31"), (Some("basic_diagram"), "dae6fe1d68a7dd39"), (Some("basic_flowchart"), "9212823fb652b14a")];
+        [(None, "57d3da0b4c2cbf31"), (Some("basic_diagram"), "7f3b235cc53318f6"), (Some("basic_flowchart"), "0481866afe021a97")];
     let before: [(Option<&str>, &str); 3] =
-        [(None, "d60ea187d92bb3b5"), (Some("basic_diagram"), "86c97b0377bff463"), (Some("basic_flowchart"), "2c7a19144f2e0590")];
+        [(None, "d60ea187d92bb3b5"), (Some("basic_diagram"), "9dbd5a4b8db7ec0a"), (Some("basic_flowchart"), "efb21e2215978fab")];
     let mut seen: Vec<(Option<&str>, String)> = Vec::new();
     let mut earlier: Vec<(Option<&str>, String)> = Vec::new();
     let mut dropscale: Vec<(Option<&str>, String)> = Vec::new();
     let mut usfrac: Vec<(Option<&str>, String)> = Vec::new();
     for (template, _) in pins {
         let s = legacy_start(template);
-        let doc = s.document().unwrap();
+        let doc = &with_the_theme_style_first(without_the_resize_cell(s.document().unwrap().clone()));
         let ids: Vec<u32> = doc.pages.iter().map(|p| p.id).collect();
         assert_eq!(ids, [1], "{template:?}: page 1 is still page 1");
         assert_eq!(doc.pages.get(0).map(|p| p.name.to_string()).as_deref(), Some("Page-1"), "{template:?}");

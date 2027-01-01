@@ -144,7 +144,7 @@ fn m2_the_outlines_of_ten_drawn_shapes_are_built_once_a_call_with_places_of_the_
 pub fn session_of(doc: Document) -> Session {
     let mut s = blank_session();
     s.edit("build", |d| {
-        *d = doc;
+        *d = super::snap_library_settings::keeping_size(doc);
         Ok(())
     })
     .unwrap();

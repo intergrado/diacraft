@@ -7,11 +7,13 @@
 //! [`MAX_TASKS`] tasks and [`MAX_SCALE_CELLS`] cells in a timescale row, and a request past either is refused in words and nothing is written. A
 //! command reads the model, changes it and builds the chart again from it, so a saved and reopened chart takes every command as a new one does. Every
 //! part is on the layer Gantt and ties itself to its frame (`User.GanttChart`, the frame's `ID`), and the frame takes the size of the chart. A part's
-//! place is a number, so a part does not follow a moved frame.
+//! place is a number, which the edit that moves the frame writes again (`follow`).
 
 mod action;
+mod duration;
 mod edit;
 mod layout;
+mod looks;
 mod options;
 mod unit;
 
@@ -19,6 +21,8 @@ pub(crate) use action::Action;
 pub(crate) use edit::apply;
 
 pub(crate) use options::Options;
+
+use options::{working_days, working_text};
 
 pub(crate) use unit::Unit;
 
@@ -91,6 +95,10 @@ pub(crate) struct Task {
     pub milestone: bool,
     pub level: u32,
     pub done: f64,
+    /// Both its finish and its duration were changed since the last build, and the finish was taken.
+    both_changed: bool,
+    /// The task number the chart held it at before this command changed it: `None` for a new task. Its parts take the looks of that number's.
+    was: Option<u32>,
 }
 
 /// A chart: its options, its tasks in order and its links (task places, from 0).
@@ -111,6 +119,8 @@ pub(crate) struct Made {
     pub primary_cells: usize,
     pub secondary_cells: usize,
     pub non_working: usize,
+    /// What the build says of the tasks: words for the answer.
+    pub notes: Vec<String>,
 }
 
 /// Where a bar's ends are on the page: a link runs from one's right end to the next one's left end.
@@ -158,7 +168,7 @@ impl Builder<'_> {
         self.above = id;
         self.made.push(id);
         let f = self.frame;
-        // The places are numbers: an `.odg` holds no formula of one shape that reads another, so a part does not follow a moved frame (gap F132).
+        // The places are numbers: an `.odg` holds no formula of one shape that reads another. The edit that moves the frame writes them again.
         self.writes.direct(id, "PinX", parts::length(at.0));
         self.writes.direct(id, "PinY", parts::length(at.1));
         self.writes.direct(id, "Width", parts::length(w));
@@ -227,7 +237,7 @@ impl Builder<'_> {
         for (k, task) in chart.tasks.iter().enumerate() {
             let y = Layout::row_y(k);
             let finish = if task.milestone { task.start } else { task.finish };
-            let words = [task.name.clone(), dates::date_words(task.start), dates::date_words(finish), duration_words(task, chart.options.duration)];
+            let words = [task.name.clone(), dates::date_words(task.start), dates::date_words(finish), duration::words(task, chart.options.duration)];
             let mut x = COLUMNS.first().map_or(0.0, |(_, w)| *w);
             for ((field, w), text) in COLUMNS.iter().skip(1).zip(words) {
                 let id = self.part("gantt.text-entry", (x + w / 2.0, y), (*w, ROW))?;
@@ -268,7 +278,7 @@ impl Builder<'_> {
             w.put(id, prop("Name"), parts::string(&task.name));
             w.put(id, prop("StartDate"), parts::date(dates::serial(task.start)));
             w.put(id, prop("EndDate"), parts::date(dates::serial(if task.milestone { task.start } else { task.finish })));
-            w.put(id, prop("Duration"), parts::string(&duration_words(task, chart.options.duration)));
+            w.put(id, prop("Duration"), parts::string(&duration::words(task, chart.options.duration)));
             w.put(id, prop("PercentComplete"), parts::number(task.done));
             w.put(id, prop("OutlineLevel"), parts::number(f64::from(task.level)));
             w.put(id, prop("TaskID"), parts::number((k + 1) as f64));
@@ -383,29 +393,6 @@ fn read_options(at: &PageRead<'_>, frame: u32, today: Date) -> Options {
     }
 }
 
-/// The working days of `User.WorkingDays` (`0;1;1;1;1;1;0`, Sunday first): Monday to Sunday.
-fn working_days(text: &str) -> Option<[bool; 7]> {
-    let flags: Vec<bool> = text.split(';').map(str::trim).filter(|t| !t.is_empty()).map(|t| t != "0").collect();
-    let sunday_first: [bool; 7] = flags.get(..7)?.try_into().ok()?;
-    let mut out = [false; 7];
-    for (k, on) in sunday_first.iter().enumerate() {
-        if let Some(slot) = out.get_mut((k + 6) % 7) {
-            *slot = *on;
-        }
-    }
-    Some(out)
-}
-
-/// `User.WorkingDays`'s text of the working days Monday to Sunday.
-fn working_text(working: &[bool; 7]) -> String {
-    let mut out = Vec::with_capacity(7);
-    for k in 0..7 {
-        let on = working.get((k + 6) % 7).copied().unwrap_or(false);
-        out.push(if on { "1" } else { "0" });
-    }
-    out.join(";")
-}
-
 /// The parts of the chart `frame`, by master: `(ID, master id)`.
 fn chart_parts(at: &PageRead<'_>, frame: u32) -> Vec<(u32, &'static str)> {
     at.tied("GanttChart", frame).into_iter().filter_map(|id| at.master_id(id).map(|m| (id, m))).collect()
@@ -420,25 +407,29 @@ fn read(at: &PageRead<'_>, frame: u32, today: Date) -> Result<Chart, Problem> {
     if bars_found.len() > MAX_TASKS {
         return Err(Problem::bad(format!("a Gantt chart holds at most {MAX_TASKS} tasks, and {} were asked", bars_found.len())));
     }
+    let written = duration::written(at, &found);
     let mut bars: Vec<(f64, Task)> = bars_found
         .into_iter()
         .map(|(id, m)| {
             let start = date_cell(at, id, &prop("StartDate")).unwrap_or(options.start);
             let finish = date_cell(at, id, &prop("EndDate")).filter(|f| *f >= start).unwrap_or(start);
             let level = at.number_of(id, &prop("OutlineLevel")).unwrap_or(1.0).clamp(1.0, 64.0);
-            let task = Task {
+            let mut task = Task {
                 name: at.text_of(id, &prop("Name")).map(|(t, _)| t).unwrap_or_default(),
                 start,
                 finish,
                 // A task of no duration is a milestone (S-R8): a bar whose `Prop.Duration` a person set to 0 becomes one when the chart is built again.
-                milestone: m == "gantt.milestone" || no_duration(at, id),
+                milestone: m == "gantt.milestone" || duration::is_none(at, id),
                 #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "held to 1 to 64 just above")]
                 level: level as u32,
                 done: at.number_of(id, &prop("PercentComplete")).unwrap_or(0.0).clamp(0.0, 100.0),
+                both_changed: false,
+                was: looks::task_number(at, id, &prop("TaskID")),
             };
-            (at.number_of(id, &prop("TaskID")).unwrap_or(f64::MAX), task)
+            duration::typed(at, id, &mut task, &written, &options)?;
+            Ok((at.number_of(id, &prop("TaskID")).unwrap_or(f64::MAX), task))
         })
-        .collect();
+        .collect::<Result<_, Problem>>()?;
     bars.shared_sort_by(|a, b| a.0.total_cmp(&b.0));
     let count = bars.len();
     // A copy of a link line is the same link: each pair is taken once, so copies add no work to a command.
@@ -463,17 +454,9 @@ fn read(at: &PageRead<'_>, frame: u32, today: Date) -> Result<Chart, Problem> {
     Ok(Chart { options, tasks: bars.into_iter().map(|(_, t)| t).collect(), links })
 }
 
-/// Whether the bar `id`'s `Prop.Duration` says no time at all (`0`, `0d`, `0 w`).
-fn no_duration(at: &PageRead<'_>, id: u32) -> bool {
-    at.text_of(id, &prop("Duration")).is_some_and(|(text, _)| {
-        let figure: String = text.trim().chars().take_while(|c| c.is_ascii_digit() || *c == '.').collect();
-        figure.parse::<f64>().is_ok_and(|n| n == 0.0)
-    })
-}
-
 /// The default task `k` (from 0) of a chart starting on `start`: one day.
 fn default_task(k: usize, start: Date) -> Task {
-    Task { name: format!("Task {}", k + 1), start, finish: start, milestone: false, level: 1, done: 0.0 }
+    Task { name: format!("Task {}", k + 1), start, finish: start, milestone: false, level: 1, done: 0.0, both_changed: false, was: None }
 }
 
 /// A new chart of `tasks` default tasks with the options `options`.
@@ -486,16 +469,6 @@ fn new_chart(options: Options, tasks: usize) -> Result<Chart, Problem> {
 }
 
 // ---- building ----------------------------------------------------------------------------------------------------------------------------
-
-/// The duration of a task in the chart's unit: `3d`, `1w`, `0d` for a milestone.
-#[expect(clippy::cast_precision_loss, reason = "a date span is within jiff's years, exact in f64")]
-fn duration_words(task: &Task, unit: Unit) -> String {
-    let days = if task.milestone { 0 } else { days_between(task.start, task.finish) + 1 };
-    match unit {
-        Unit::Weeks => format!("{}w", crate::stencil::number_text((days as f64 / 7.0 * 100.0).round() / 100.0)),
-        _ => format!("{days}d"),
-    }
-}
 
 /// The words of a primary or secondary scale cell beginning on `date`.
 fn scale_words(unit: Unit, date: Date) -> String {
@@ -544,7 +517,7 @@ pub(crate) fn build(doc: &mut Document, page: u32, frame: u32, chart: &Chart, ab
     let primary = cells(chart.options.primary, chart.options.start, chart.options.end)?;
     let secondary = cells(chart.options.secondary, chart.options.start, chart.options.end)?;
     let old: Vec<u32> = parts::tied(doc, page, "GanttChart", frame);
-    let floor = parts::highest(doc, page, above);
+    let (floor, looks) = (parts::highest(doc, page, above), looks::take(doc, page, &old));
     parts::delete_unlocked(doc, page, &[frame], &old)?;
     let layout = Layout::of(chart);
     let (left, top) = frame_corner(doc, page, frame)?;
@@ -563,6 +536,7 @@ pub(crate) fn build(doc: &mut Document, page: u32, frame: u32, chart: &Chart, ab
     b.scale(&primary, chart.options.primary, &layout, true)?;
     b.scale(&secondary, chart.options.secondary, &layout, false)?;
     let made = b.finish()?;
+    looks::give(doc, page, frame, &chart.tasks, &looks)?;
     Ok(Made {
         frame,
         tasks: chart.tasks.len(),
@@ -571,6 +545,13 @@ pub(crate) fn build(doc: &mut Document, page: u32, frame: u32, chart: &Chart, ab
         primary_cells: primary.len(),
         secondary_cells: secondary.len(),
         non_working: bands.len(),
+        notes: chart
+            .tasks
+            .iter()
+            .zip(1_u32..)
+            .filter(|(task, _)| task.both_changed)
+            .map(|(_, n)| format!(crate::said!("task {n}: both its finish and its duration were changed, the finish was taken"), n = n))
+            .collect(),
     })
 }
 

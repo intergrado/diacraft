@@ -37,7 +37,7 @@ pub(in crate::model) fn page(
     let colour = settings.background.as_deref().and_then(|text| page_colour(b, reading, text));
     if link.is_some() || colour.is_some() {
         b.tally.charge(cost::text_bytes(link.as_ref().map_or(0, String::len)).saturating_add(std::mem::size_of::<Back>()))?;
-        b.pictures.backs.push(Back { page, link, colour, scale: (settings.page_scale, !settings.scaled) });
+        b.pictures.backs.push(Back { page, link, colour, scale: if settings.scaled { settings.page_scale } else { 1.0 } });
     }
     Ok(())
 }

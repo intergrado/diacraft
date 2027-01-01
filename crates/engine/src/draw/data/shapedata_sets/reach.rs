@@ -6,11 +6,11 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use diacraft_doc::{Document, ShapeDataSet, ShapeRef};
+use diacraft_doc::{CellAddr, CellEdit, CellWrite, Document, RowKey, SectionKey, ShapeDataSet, ShapeRef, SheetRef, Value, WriteOrigin, WriteOutcome};
 
 use super::rows::{Given, Held, Places, name_new, places};
 use super::{Known, MAX_NOTES, ROWS_ROW, given_by, has_value, kept, on_shape, spec_of, value_of, write_marker, write_user};
-use crate::draw::shapedata::{Field, FieldSpec, MAX_FIELDS, apply_at, read_at};
+use crate::draw::shapedata::{Field, FieldSpec, Kind, MAX_FIELDS, apply_at, read_at, settle_written, shape_at_mut};
 use crate::draw::{Problem, row_names};
 
 /// What a change did to the fields of a set.
@@ -19,6 +19,14 @@ struct Change {
     pairs: Vec<(Given, Given)>,
     /// The fields the set has and did not have.
     gained: Vec<Given>,
+}
+
+/// A cell that the change took from a field and that [`rewritten`] cannot say, since `None` in a [`FieldSpec`] leaves a cell as it is.
+struct Taken<'a> {
+    row: &'a str,
+    cell: &'static str,
+    /// What the cell holds then: the 0 of a date that names no calendar, `None` for no cell.
+    left: Option<&'static str>,
 }
 
 impl Change {
@@ -80,6 +88,54 @@ fn rewritten(was: &Given, is: &Given, field: &Field, notes: &mut Vec<String>) ->
     }
 }
 
+/// The languages and calendars the change took from the fields `homes` of a shape (those of `change.pairs`, in their order): each is then as on a shape the set is applied to anew.
+fn taken_cells<'a>(change: &Change, homes: &[Option<&'a Field>]) -> Vec<Taken<'a>> {
+    let mut taken = Vec::new();
+    for ((was, is), home) in change.pairs.iter().zip(homes) {
+        let Some(field) = *home else { continue };
+        let (before, now) = (spec_of(was), spec_of(is));
+        if before.lang_id.is_some() && now.lang_id.is_none() {
+            taken.push(Taken { row: &field.row, cell: "LangID", left: None });
+        }
+        if before.calendar.is_some() && now.calendar.is_none() {
+            let date = now.kind.unwrap_or(field.kind) == Kind::Date;
+            taken.push(Taken { row: &field.row, cell: "Calendar", left: date.then_some("0") });
+        }
+    }
+    taken
+}
+
+/// Takes the cells `taken` from the shape: a cell of its own is removed or holds what the cell of a field without it holds, and one it takes from its master stays. A cell that a `GUARD`
+/// holds refuses the change, as a write of it does.
+fn take_cells(doc: &mut Document, at: &ShapeRef, taken: &[Taken<'_>]) -> Result<(), Problem> {
+    let (sheet, section) = (SheetRef::Shape(at.clone()), SectionKey::new("Property", None));
+    let guarded = || Problem::failed("a cell of the field is protected by GUARD and cannot be changed here");
+    let before = doc.clone();
+    let mut touched = Vec::new();
+    for &Taken { row, cell, left } in taken {
+        let addr = CellAddr::in_row("Property", None, RowKey::name(row), cell);
+        if let Some(value) = left {
+            let write = CellWrite { addr: addr.clone(), edit: CellEdit::Value(Value::from_text(value)), origin: WriteOrigin::Drawing };
+            if doc.write_batch(vec![(sheet.clone(), write)]).map_err(Problem::from)?.contains(&WriteOutcome::KeptGuarded) {
+                return Err(guarded());
+            }
+        } else {
+            let own = doc.shape(at).and_then(|s| s.sheet.section(&section)).and_then(|s| s.row(&RowKey::name(row))).and_then(|r| r.cells.get(cell));
+            let Some(own) = own else { continue };
+            if own.is_guarded() {
+                return Err(guarded());
+            }
+            let shape = shape_at_mut(doc, at).ok_or_else(|| Problem::failed("the shape went away"))?;
+            shape.counted_sheet().remove_cell(&addr);
+        }
+        touched.push((sheet.clone(), addr));
+    }
+    if touched.is_empty() {
+        return Ok(());
+    }
+    settle_written(doc, &before, at, touched)
+}
+
 /// The list of fields that makes the change on a shape whose fields are `current`: each field as it is but those the change reaches.
 fn specs_for(
     change: &Change,
@@ -139,6 +195,7 @@ fn bring(doc: &mut Document, shape: &ShapeRef, set: &str, change: &Change, known
     for note in apply_at(doc, shape, &specs, true, true)?.notes {
         say(notes, note);
     }
+    take_cells(doc, shape, &taken_cells(change, &homes))?;
     // The rows the set's fields are in now: the fields it had that the shape still holds, and those it gained. A field it lost is no longer recorded, so it is the shape's own.
     let mut rows: BTreeMap<String, String> = BTreeMap::new();
     for ((_, is), home) in change.pairs.iter().zip(&homes) {

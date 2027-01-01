@@ -264,7 +264,7 @@ fn moving_turning_and_deleting_a_group_carry_its_members() {
 #[test]
 fn glue_to_a_member_survives_grouping_and_the_connector_follows_the_group() {
     let mut s = three();
-    let c = id_of(&run(&mut s, "connector.add", json!({"from": {"id": 1}, "to": {"id": 3}})));
+    let c = id_of(&crate::support::facing::join_points(&mut s, 1, 1, 3));
     let before = render(&s);
     let (b0, e0) = (end_on_page(doc(&s), c, "Begin"), end_on_page(doc(&s), c, "End"));
     let g = group(&mut s, &[1, 2]);
@@ -288,7 +288,7 @@ fn glue_to_a_member_survives_grouping_and_the_connector_follows_the_group() {
 #[test]
 fn a_connector_grouped_with_its_shapes_keeps_its_ends_and_follows_the_group() {
     let mut s = three();
-    let c = id_of(&run(&mut s, "connector.add", json!({"from": {"id": 1}, "to": {"id": 3}})));
+    let c = id_of(&crate::support::facing::join_points(&mut s, 1, 1, 3));
     let before = render(&s);
     let (b0, e0) = (end_on_page(doc(&s), c, "Begin"), end_on_page(doc(&s), c, "End"));
     let g = group(&mut s, &[1, 3, c]);
@@ -647,7 +647,7 @@ pub(crate) fn route_on_page(d: &Document, id: u32) -> Vec<P> {
 fn a_connector_inside_a_group_that_is_turned_or_flipped_stays_on_the_shapes_outside_it_that_it_is_glued_to() {
     for (by, axis) in [(90.0, None), (-30.0, None), (0.0, Some("vertical")), (0.0, Some("horizontal")), (45.0, Some("horizontal"))] {
         let mut s = three();
-        let c = id_of(&run(&mut s, "connector.add", json!({"from": {"id": 1}, "to": {"id": 3}})));
+        let c = id_of(&crate::support::facing::join_points(&mut s, 1, 1, 3));
         // The connector is in the group and its two shapes are not.
         let g = group(&mut s, &[2, c]);
         if by != 0.0 {
@@ -696,7 +696,7 @@ fn ungrouping_gives_the_members_back_to_the_page_where_they_draw_and_in_the_plac
     // The pins are the page's again.
     assert!(near(num(d, 1, "PinX"), 2.0) && near(num(d, 1, "PinY"), 2.0) && near(num(d, 2, "PinX"), 6.0));
     assert_same_picture(&s, &before, "ungroup");
-    assert_eq!(s.history().unwrap().next_undo_label(), Some("Ungroup shapes"));
+    assert_eq!(s.history().unwrap().next_undo_label(), Some("Ungroup"));
     // Group and ungroup again: the round trip leaves the cells as they were.
     let g2 = group(&mut s, &[1, 2]);
     run(&mut s, "shape.ungroup", json!({"ids": [g2]}));
@@ -731,7 +731,7 @@ fn ungrouping_a_turned_and_flipped_group_carries_the_turn_and_the_flips_to_the_m
 }
 
 #[test]
-fn a_connector_in_a_turned_group_comes_out_where_it_was_drawn_and_one_in_a_flipped_group_is_refused() {
+fn a_connector_in_a_turned_group_comes_out_where_it_was_drawn_and_so_does_one_in_a_flipped_group() {
     for by in [35.0, 90.0, -120.0] {
         let mut s = three();
         let c = id_of(&run(&mut s, "connector.add", json!({"from": {"id": 1}, "to": {"id": 2}})));
@@ -751,40 +751,32 @@ fn a_connector_in_a_turned_group_comes_out_where_it_was_drawn_and_one_in_a_flipp
         assert_same_picture(&s, &before, &format!("a connector out of a group turned {by}"));
         assert_eq!(check_session(&s), Ok(()));
     }
-    // Flipped: no connector is carried out of it yet, and nothing changes.
+    // Flipped: the connector comes out where it was drawn too.
     let mut s = three();
     let c = id_of(&run(&mut s, "connector.add", json!({"from": {"id": 1}, "to": {"id": 2}})));
     let g = group(&mut s, &[1, 2, c]);
     run(&mut s, "shape.flip", json!({"ids": [g], "axis": "horizontal"}));
-    let before = snapshot(&s);
-    let e = error_of(&mut s, "shape.ungroup", &json!({"ids": [g]}));
-    assert!(matches!(e, EngineError::Failed { .. }) && e.to_string().contains("flipped group"), "{e}");
-    assert_unchanged(&s, &before, "a refused ungroup");
+    let (route, before) = (route_on_page(doc(&s), c), render(&s));
+    run(&mut s, "shape.ungroup", json!({"ids": [g]}));
+    assert!(route_on_page(doc(&s), c).iter().zip(&route).all(|(a, b)| near_p(*a, *b)), "flipped: the route");
+    assert_same_picture(&s, &before, "a connector out of a flipped group");
 }
 
 #[test]
-fn a_member_of_a_turned_group_cannot_be_turned_or_flipped_yet_and_can_once_it_is_out() {
+fn a_member_of_a_turned_group_is_turned_and_flipped_and_so_is_one_of_a_group_inside_it() {
     let mut s = three();
     let g = group(&mut s, &[1, 2]);
     run(&mut s, "shape.rotate", json!({"ids": [g], "by": 90}));
-    let before = snapshot(&s);
-    for (cmd, params) in [("shape.rotate", json!({"ids": [1], "by": 10})), ("shape.flip", json!({"ids": [1], "axis": "vertical"}))] {
-        let e = error_of(&mut s, cmd, &params);
-        assert!(e.to_string().contains("turned or flipped group"), "{e}");
-    }
-    assert_unchanged(&s, &before, "refused");
-    // A new group inside the turned group does not lift the rule: its members are members of the turned group still.
+    let turned = pose(doc(&s), &at(doc(&s), g));
+    run(&mut s, "shape.rotate", json!({"ids": [1], "by": 10}));
+    run(&mut s, "shape.flip", json!({"ids": [1], "axis": "vertical"}));
+    // A new group inside the turned group is a member of it too.
     let inner = group(&mut s, &[1, 2]);
     assert_eq!(members(doc(&s), g), [inner]);
-    let e = error_of(&mut s, "shape.rotate", &json!({"ids": [1], "by": 10}));
-    assert!(e.to_string().contains("turned or flipped group"), "{e}");
-    // Taking the groups apart brings the shapes to the page with the turn in their own cells, and then they turn.
-    run(&mut s, "shape.ungroup", json!({"ids": [inner]}));
-    let e = error_of(&mut s, "shape.flip", &json!({"ids": [2], "axis": "horizontal"}));
-    assert!(e.to_string().contains("turned or flipped group"), "{e}");
-    run(&mut s, "shape.ungroup", json!({"ids": [g]}));
     run(&mut s, "shape.rotate", json!({"ids": [1], "by": 10}));
     run(&mut s, "shape.flip", json!({"ids": [2], "axis": "horizontal"}));
+    let now = pose(doc(&s), &at(doc(&s), g));
+    assert_eq!((now.angle, now.flip_x, now.flip_y), (turned.angle, turned.flip_x, turned.flip_y), "the group keeps its turn and flips");
     assert_eq!(check_session(&s), Ok(()));
 }
 
@@ -874,7 +866,7 @@ fn drawing_with_a_group() -> Vec<u8> {
     );
     let connector = shape(
         20,
-        r#"<Cell N="BeginX" V="1"/><Cell N="BeginY" V="8"/><Cell N="EndX" V="5"/><Cell N="EndY" V="6"/><Cell N="PinX" V="3" F="(BeginX+EndX)/2"/><Cell N="PinY" V="7" F="(BeginY+EndY)/2"/><Cell N="Width" V="4.4721359" F="SQRT((EndX-BeginX)^2+(EndY-BeginY)^2)"/><Cell N="Height" V="0"/><Cell N="LocPinX" V="2.2360679" F="Width*0.5"/><Cell N="LocPinY" V="0" F="Height*0.5"/><Cell N="Angle" V="-0.4636476" F="ATAN2(EndY-BeginY,EndX-BeginX)"/>"#,
+        r#"<Cell N="BeginX" V="1"/><Cell N="BeginY" V="8"/><Cell N="EndX" V="5" F="Sheet.10!PinX"/><Cell N="EndY" V="6" F="Sheet.10!PinY+1"/><Cell N="PinX" V="3" F="(BeginX+EndX)/2"/><Cell N="PinY" V="7" F="(BeginY+EndY)/2"/><Cell N="Width" V="4.4721359" F="SQRT((EndX-BeginX)^2+(EndY-BeginY)^2)"/><Cell N="Height" V="0"/><Cell N="LocPinX" V="2.2360679" F="Width*0.5"/><Cell N="LocPinY" V="0" F="Height*0.5"/><Cell N="Angle" V="-0.4636476" F="ATAN2(EndY-BeginY,EndX-BeginX)"/>"#,
     );
     let other = member(13, 9.0);
     let connects = r#"<Connect FromSheet="20" FromCell="EndX" FromPart="12" ToSheet="10" ToCell="PinX" ToPart="3"/>"#;
@@ -1078,7 +1070,7 @@ fn a_member_whose_formula_names_the_group_that_is_taken_apart_keeps_the_value_an
 }
 
 /// A master (7) of a group (4) holding a group (5) holding a box (6), and an instance (10) of it: 11 stands for 5 and 12 for 6.
-fn drawing_with_a_master_group_of_groups() -> Vec<u8> {
+pub(crate) fn drawing_with_a_master_group_of_groups() -> Vec<u8> {
     use diacraft_testkit::package::{MasterSpec, PageSpec, VsdxBuilder, shape, shape_with};
     let leaf = shape(
         6,
@@ -1114,9 +1106,9 @@ fn a_group_inside_an_instance_of_a_master_is_not_taken_apart_either() {
     let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": path}));
     let before = snapshot(&s);
-    for (id, words) in [(10, "instance of a master"), (11, "made from a master")] {
+    for (id, words) in [(10, "Ungroup breaks its link to the master"), (11, "made from a master")] {
         let e = error_of(&mut s, "shape.ungroup", &json!({"ids": [id]}));
-        assert!(matches!(e, EngineError::Failed { .. }) && e.to_string().contains(words), "{id}: {e}");
+        assert!(matches!(e, EngineError::BadParams { .. }) && e.to_string().contains(words), "{id}: {e}");
         assert_unchanged(&s, &before, "a refused ungroup");
     }
     // Named with others that are not groups of a master, it is still refused, and nothing of the others is done.
@@ -1359,22 +1351,15 @@ fn convert_to_group_of_a_stencil_shape_breaks_its_link_to_the_master_when_the_ca
 fn convert_to_group_refuses_in_words_the_cases_that_are_not_read() {
     let (mut s, r, above) = drawn();
     let master = drop_shape(&mut s, "rectangle", 6.0, 6.0);
-    let connector = id_of(&run(&mut s, "connector.add", json!({"from": {"x": 1.0, "y": 7.0}, "to": {"x": 3.0, "y": 7.0}})));
     let a = id_of(&run(&mut s, "shape.draw", json!({"page": 1, "tool": "rectangle", "points": [[6.0, 1.0], [7.0, 2.0]]})));
     let b = id_of(&run(&mut s, "shape.draw", json!({"page": 1, "tool": "rectangle", "points": [[8.0, 1.0], [9.0, 2.0]]})));
     let g = group(&mut s, &[a, b]);
-    for (ids, case) in [
-        (json!([connector]), "is a connector"),
-        (json!([connector, master]), "is a connector"),
-        (json!([a]), "is in a group"),
-        (json!([g]), "is a group already"),
-    ] {
-        let before = snapshot(&s);
-        let e = error_of(&mut s, "shape.convert_to_group", &json!({"ids": ids}));
-        let says = bad_params_msg(&e);
-        assert!(says.contains("Convert to Group takes plain shapes drawn on the page; ") && says.contains(case), "{ids}: {e}");
-        assert_unchanged(&s, &before, "a refused conversion");
-    }
+    let (ids, case) = (json!([g]), "is a group already");
+    let before = snapshot(&s);
+    let e = error_of(&mut s, "shape.convert_to_group", &json!({"ids": ids}));
+    let says = bad_params_msg(&e);
+    assert!(says.contains("Convert to Group takes plain shapes drawn on the page; ") && says.contains(case), "{ids}: {e}");
+    assert_unchanged(&s, &before, "a refused conversion");
     // Beside a plain shape, one that is not converted is listed with why; a shape named twice is one shape.
     let answer = run(&mut s, "shape.convert_to_group", json!({"ids": [r, r, master]}));
     assert_eq!(answer["converted"], json!([{"picture": r, "group": r, "shapes": 0}]), "{answer}");
@@ -1385,23 +1370,18 @@ fn convert_to_group_refuses_in_words_the_cases_that_are_not_read() {
     assert_eq!(shape_of(doc(&s), above).kind, diacraft_doc::ShapeType::Shape, "a shape not named is left");
 }
 
-/// A group with no members has nothing to ungroup, which is said; beside a group with members that one is taken apart. It is grouped with other shapes as any shape is.
+/// A group with no members is ungrouped to its plain shape, beside a group with members too. It is grouped with other shapes as any shape is.
 #[test]
-fn a_group_with_no_members_is_not_ungrouped_but_is_grouped_with_others() {
+fn a_group_with_no_members_is_ungrouped_and_is_grouped_with_others() {
     let (mut s, r, above) = drawn();
     convert(&mut s, r);
-    let before = snapshot(&s);
-    for ids in [json!([r]), json!([r, above])] {
-        let e = error_of(&mut s, "shape.ungroup", &json!({"ids": ids}));
-        assert!(bad_params_msg(&e).contains("a group with no members: there is nothing to ungroup"), "{ids}: {e}");
-    }
-    assert_unchanged(&s, &before, "nothing to ungroup");
     let a = drop_shape(&mut s, "rectangle", 8.0, 2.0);
     let b = drop_shape(&mut s, "rectangle", 8.0, 5.0);
     let g = group(&mut s, &[a, b]);
     let taken = run(&mut s, "shape.ungroup", json!({"ids": [r, g]}));
-    assert_eq!(taken["ungrouped"], 1);
-    assert_eq!(shape_of(doc(&s), r).kind, diacraft_doc::ShapeType::Group, "the group with no members is left");
+    assert_eq!(taken["ungrouped"], 2);
+    assert_eq!(shape_of(doc(&s), r).kind, diacraft_doc::ShapeType::Shape, "the empty group is a plain shape again");
+    convert(&mut s, r);
     let picture = render(&s);
     let outer = group(&mut s, &[r, above]);
     assert_eq!(members(doc(&s), outer), [r, above]);

@@ -11,7 +11,7 @@ use diacraft_engine::doc::{CellAddr, CellEdit, SheetRef, Value, WriteOrigin};
 use diacraft_ui_egui::DiacraftApp;
 use diacraft_ui_egui::render_worker::bundled_drawer;
 use diacraft_ui_egui::ribbon::spec::{Kind, Mark, all_tabs};
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::{Value as Json, json};
 
 use crate::stencils::stencils::{Textures, paint, save_png};
@@ -523,6 +523,41 @@ fn the_pane_fits_a_narrow_window_and_a_long_field_name() {
         look(&mut w, &textures, &format!("pane-long-{}", size[0] as u32));
         assert_eq!(w.state().ui_panics(), 0);
     }
+}
+
+/// The text laid out for `words` in the last frame, and where its first letter's line begins.
+fn painted_text(w: &Window, words: &str) -> Option<(egui::Pos2, Arc<egui::Galley>)> {
+    fn find(shape: &egui::Shape, words: &str) -> Option<(egui::Pos2, Arc<egui::Galley>)> {
+        match shape {
+            egui::Shape::Text(t) if t.galley.job.text == words => Some((t.pos, t.galley.clone())),
+            egui::Shape::Vec(inner) => inner.iter().find_map(|s| find(s, words)),
+            _ => None,
+        }
+    }
+    w.output().shapes.iter().find_map(|clipped| find(&clipped.shape, words))
+}
+
+/// A name too long for its row ends in an ellipsis inside the row, in a pane at its narrowest, and the tip has the whole name.
+#[test]
+fn a_long_field_name_ends_in_an_ellipsis_inside_its_row_in_a_narrow_pane() {
+    let long = "abcdefghij".repeat(8);
+    let (mut w, textures) = data_window([440.0, 700.0]);
+    with_fields(&mut w, 3.0, &[(&long, "string", "x")]);
+    select(&mut w, &[]);
+    run_command(&mut w, "window.pane", json!({"pane": "data_graphic_fields", "shown": true}));
+    let pane = w.state().element("pane.data_graphic_fields").expect("the pane is drawn").rect;
+    assert!(pane.width() <= 201.0, "the pane is at its narrowest: {pane:?}");
+    let row = w.state().element(&name_of(&long)).expect("the row is drawn").rect;
+    let (pos, galley) = painted_text(&w, &long).expect("the name is painted");
+    look(&mut w, &textures, "pane-long-name-200");
+    assert!(galley.elided, "the name is cut with an ellipsis, not by the edge of its row");
+    let last = galley.rows.last().and_then(|r| r.glyphs.last()).map(|g| g.chr);
+    assert_eq!(last, Some('\u{2026}'));
+    assert!(row.expand(0.5).contains_rect(galley.rect.translate(pos.to_vec2())), "{:?} at {pos:?} in {row:?}", galley.rect);
+    let described =
+        w.query_all_by_label(&long).find_map(|node| node.accesskit_node().description().filter(|d| d.contains(&long)).map(|d| d.to_string()));
+    assert!(described.is_some(), "the tip of the row has the whole name");
+    assert_eq!(w.state().ui_panics(), 0);
 }
 
 /// With a linked row: a drawing with one data set shows its node with the set's columns, a tick applies as a Shape Data field's does, one step each, and unticking

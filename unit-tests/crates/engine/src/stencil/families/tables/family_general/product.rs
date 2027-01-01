@@ -201,7 +201,9 @@ fn the_catalogue_lists_each_master_with_the_name_the_order_and_the_sizes_its_spe
             let (w, h) = f.metric_inches();
             // A one-dimensional descriptor has a length and no height: its frame says the figure's own.
             let h = if f.one_d() { 0.0 } else { h };
-            let (uw, uh) = if f.one_d() { (f.us_inches().0, 0.0) } else { f.us_inches() };
+            // The size read on a US page wins over the spec's, and gives the thickness of a figure along a line.
+            let read = crate::stencil::model::us_sizes::box_of(f.id, h);
+            let (uw, uh) = read.unwrap_or(if f.one_d() { (f.us_inches().0, 0.0) } else { f.us_inches() });
             let metric = if m.has_unit_sizes() { m.size_in(Units::Metric) } else { (m.width, m.height) };
             let near = |a: (f64, f64), b: (f64, f64)| (a.0 - b.0).abs() < 1e-6 && (a.1 - b.1).abs() < 1e-6;
             if !near(metric, (w, h)) {
@@ -210,8 +212,9 @@ fn the_catalogue_lists_each_master_with_the_name_the_order_and_the_sizes_its_spe
             if !near(m.size_in(Units::Us), (uw, uh)) {
                 bad.push(format!("{}: US {:?}, the spec ({uw}, {uh})", f.id, m.size_in(Units::Us)));
             }
-            if m.has_unit_sizes() != f.us_in.is_some() {
-                bad.push(format!("{}: US size known {}, variants {}", f.id, f.us_in.is_some(), m.has_unit_sizes()));
+            let known = f.us_in.is_some() || read.is_some();
+            if m.has_unit_sizes() != known {
+                bad.push(format!("{}: US size known {known}, variants {}", f.id, m.has_unit_sizes()));
             }
             let words = catalogue::current().keywords(m.id);
             if words != f.search {
@@ -653,7 +656,7 @@ fn a_faces_eyes_and_a_cylinders_lid_are_drawn_over_the_figure_under_them() {
 #[test]
 fn the_vanishing_point_keeps_its_identity_and_its_size_of_nothing_and_drops_and_previews_as_numbers() {
     let spec = find_master("blocks-perspective.vanishing-point").unwrap();
-    assert_eq!(spec.guid(), "{D1AC0142-0000-4000-8000-000000000013}");
+    assert_eq!(spec.guid(), "{D1AC0142-0000-4000-8000-000000000016}");
     assert_eq!((spec.size_in(Units::Us), spec.size_in(Units::Metric)), ((0.0, 0.0), (0.0, 0.0)));
     for units in [Units::Us, Units::Metric] {
         let mut s = session();
@@ -678,7 +681,8 @@ fn the_vanishing_point_keeps_its_identity_and_its_size_of_nothing_and_drops_and_
 }
 
 /// The six one-dimensional figures with a height or a slope hold frames of their own (GEN-1D-1): each drops with its ends its length apart along its line, centred on the drop, on a US page
-/// and a metric one, the width that length and the height the figure's; the root drops with No Fill, a perspective arrow's faces keep their fills, and an end moved turns and stretches it.
+/// and a metric one, the width that length and the height the figure's; the root drops with No Fill, a perspective arrow's faces keep their fills, and an end moved turns and stretches it. **1-D double is
+/// one closed block arrow with no member**, so its root is the body and drops filled, as the body member of 1-D single does.
 #[test]
 fn the_one_dimensional_figures_with_frames_of_their_own_drop_between_their_ends_with_no_fill_on_the_root() {
     let mut bad = Vec::new();
@@ -692,7 +696,9 @@ fn the_one_dimensional_figures_with_frames_of_their_own_drop_between_their_ends_
             }
             let shape = id_of(&drop_in(&mut s, stencil, f.name, 4.0, 4.0));
             let said = format!("{id} {units:?}");
-            let (long, high) = if units == Units::Us && f.us_in.is_some() { f.us_inches() } else { f.metric_inches() };
+            let metric_size = f.metric_inches();
+            let read = crate::stencil::model::us_sizes::box_of(id, metric_size.1).filter(|_| units == Units::Us);
+            let (long, high) = read.unwrap_or(if units == Units::Us && f.us_in.is_some() { f.us_inches() } else { metric_size });
             // Multi-Line has no height, and its metric facts give the length of the line along its slope.
             let (vx, vy) = f.vector_mm.unwrap();
             let [bx, by, ex, ey, width, height, angle] =
@@ -704,8 +710,9 @@ fn the_one_dimensional_figures_with_frames_of_their_own_drop_between_their_ends_
             if !near(width, long) || !near(height, if f.flat() { 0.0 } else { high }) || !near(angle.to_radians().sin(), vy / vx.hypot(vy)) {
                 bad.push(format!("{said}: {width} by {height} at {angle}"));
             }
-            if inches(&mut s, shape, "FillPattern") != 0.0 {
-                bad.push(format!("{said}: the root is filled"));
+            let body = id == "blocks.1d-double";
+            if (inches(&mut s, shape, "FillPattern") != 0.0) != body {
+                bad.push(format!("{said}: the root is {}", if body { "not filled" } else { "filled" }));
             }
             let members: Vec<u32> = s.document().unwrap().shape(&top(s.document().unwrap(), shape)).unwrap().children.iter().map(|m| m.id).collect();
             if id.starts_with("blocks-perspective.") && !members.iter().any(|m| inches(&mut s, *m, "FillPattern") == 1.0) {

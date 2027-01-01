@@ -46,7 +46,7 @@ fn the_words_over_the_list_name_the_file_of_the_build() {
     assert_eq!(licenses::INTRO.contains("comes in the download"), !cfg!(target_arch = "wasm32"));
     assert!(licenses::INTRO.contains("THIRD-PARTY-LICENSES"), "{}", licenses::INTRO);
     // The text it shows begins with the title of the file it names.
-    assert!(TEXT.starts_with("DiaCraft: third-party licences"));
+    assert!(TEXT.starts_with("DiaCraft: third-party licenses"));
 }
 
 /// The web build shows its own list, the file of the repository that holds the crates of `diacraft-web`: not the desktop programs' (it has no
@@ -55,7 +55,7 @@ fn the_words_over_the_list_name_the_file_of_the_build() {
 #[test]
 fn the_web_builds_list_is_the_web_file_of_the_repository_and_not_the_desktops() {
     let web = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../THIRD-PARTY-LICENSES-WEB.txt")).unwrap();
-    assert!(web.starts_with("DiaCraft: third-party licences (the web build)\n"), "{}", &web[..60]);
+    assert!(web.starts_with("DiaCraft: third-party licenses (the web build)\n"), "{}", &web[..60]);
     assert!(web.contains("diacraft-web") && web.contains("wasm-bindgen"), "the web build's crates are named");
     assert!(!web.contains("libmimalloc-sys 0") && !web.contains("diacraft-cli"), "no program of the downloads, no C allocator");
     assert_ne!(web, TEXT);
@@ -76,11 +76,11 @@ fn the_command_opens_the_window_with_the_list_and_a_close_button() {
     for name in ["licenses.title", "licenses.list", "licenses.close"] {
         assert!(w.state().element(name).is_some(), "{name} is in ui.elements");
     }
-    w.get_by_label("Third-party licences");
+    w.get_by_label("Third-party licenses");
     w.get_by_label("Close");
     // The first rows of the file are in view, and not the end of it.
-    w.get_by_label("DiaCraft: third-party licences");
-    assert!(w.query_by_label("End of the third-party licences.").is_none(), "only the rows in view are laid out");
+    w.get_by_label("DiaCraft: third-party licenses");
+    assert!(w.query_by_label("End of the third-party licenses.").is_none(), "only the rows in view are laid out");
     assert!(w.state().is_modal_open(), "nothing under it takes the keys or the pointer");
     assert_eq!(w.state().ui_panics(), 0);
 }
@@ -165,12 +165,12 @@ fn the_keys_scroll_the_list() {
     assert!(offset(&w) > page, "a line down");
     key(&mut w, Key::End, Modifiers::NONE);
     w.rest();
-    w.get_by_label("End of the third-party licences.");
-    assert!(w.query_by_label("DiaCraft: third-party licences").is_none(), "the first row is out of view at the end");
+    w.get_by_label("End of the third-party licenses.");
+    assert!(w.query_by_label("DiaCraft: third-party licenses").is_none(), "the first row is out of view at the end");
     key(&mut w, Key::Home, Modifiers::NONE);
     w.rest();
     assert_eq!(offset(&w), 0.0);
-    w.get_by_label("DiaCraft: third-party licences");
+    w.get_by_label("DiaCraft: third-party licenses");
 }
 
 /// It fits every window size: the card stays inside the window, with the list and the Close button on it.
@@ -194,7 +194,7 @@ fn the_window_fits_every_window_size() {
 fn it_is_a_window_command_that_takes_close_and_nothing_else() {
     let w = licenses_window([900.0, 600.0]);
     let command = diacraft_ui_egui::commands::find_ui_command("app.licenses").expect("the window has an app.licenses");
-    assert_eq!(command.label, "Third-Party Licences");
+    assert_eq!(command.label, "Third-Party Licenses");
     assert!(command.params.contains("close: true") && command.params.contains("THIRD-PARTY-LICENSES.txt"), "{}", command.params);
     assert!(diacraft_ui_egui::commands::known("app.licenses"));
     assert_eq!(w.state().command_enabled("app.licenses"), Ok(()));
@@ -220,7 +220,7 @@ fn the_about_panel_has_a_third_party_licences_link_inside_the_text_zone() {
         run_command(&mut w, "app.about", json!({}));
         w.rest();
         assert_eq!(w.state().splash_kind(), Some(SplashKind::About));
-        w.get_by_label("Third-party licences");
+        w.get_by_label("Third-party licenses");
         let (panel, zone) = (rect_of(&w, "splash.panel"), rect_of(&w, "splash.zone"));
         let link = rect_of(&w, "splash.link.licenses");
         assert!(zone.expand(0.6).contains_rect(link), "{size:?} at {ppp}: the link {link:?} is not inside the zone {zone:?}");
@@ -268,5 +268,5 @@ fn the_command_run_with_the_panel_up_replaces_the_panel() {
 fn the_link_says_what_it_shows() {
     assert!(LICENSES_HINT.contains(if cfg!(target_arch = "wasm32") { "THIRD-PARTY-LICENSES-WEB.txt" } else { "THIRD-PARTY-LICENSES.txt" }));
     let w = about_window([1280.0, 800.0]);
-    w.get_by_role_and_label(egui::accesskit::Role::Link, "Third-party licences");
+    w.get_by_role_and_label(egui::accesskit::Role::Link, "Third-party licenses");
 }

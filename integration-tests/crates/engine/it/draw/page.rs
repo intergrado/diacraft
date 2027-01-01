@@ -1,5 +1,6 @@
 //! The integration tests of `draw::page`.
 
+pub(crate) mod auto_size_routes;
 pub(crate) mod drop_scale;
 pub(crate) mod drop_scale_answer;
 pub(crate) mod drop_scale_root;
@@ -19,5 +20,8 @@ pub(crate) mod page_setup_cost;
 pub(crate) mod page_unique;
 pub(crate) mod ruler_grid;
 pub(crate) mod scale_follow;
+pub(crate) mod scale_type;
+pub(crate) mod stray_ids;
+pub(crate) mod subprocess;
 pub(crate) mod swimlane_template;
 pub(crate) mod unpaged_readers;

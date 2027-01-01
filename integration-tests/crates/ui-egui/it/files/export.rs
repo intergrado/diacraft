@@ -2,15 +2,25 @@
 //! (faked here), then the engine's `file.export` writes the page on view as a PNG, an SVG or a PDF, off the window's thread. The drawing is
 //! never changed, and a refusal is told in words.
 
+pub(crate) mod bpmn;
+pub(crate) mod open_exported;
+pub(crate) mod publish_pdf;
+pub(crate) mod replace_model;
+
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use diacraft_ui_egui::ExportPicker;
+use diacraft_ui_egui::{ExportPicker, FileHost};
 use egui::Key;
-use serde_json::json;
+use egui_kittest::kittest::Queryable;
+use serde_json::{Value, json};
 
 use crate::edit::text::editing::{drag_tile_to, edit_window_with, key, key_without_waiting};
+use crate::files::drawio_save_ui::{Asked, extensions, last, note, save, window_with as save_window};
+use crate::files::picture_export::accept_options;
 use crate::files::saving::ctrl;
+use crate::files::web_page_export::start_export;
+use crate::host::file_host::{Memory, Page};
 use crate::support::{Rest, TempDir, Window, click, press, run_command};
 
 /// A Save dialog that answers `path` and remembers the names it was asked to start with.
@@ -23,7 +33,7 @@ fn picker(path: Option<PathBuf>, asked: &Arc<Mutex<Vec<String>>>) -> ExportPicke
 }
 
 /// A window on a new drawing with a rectangle on it, whose Export dialog answers `path`.
-fn exporting_window(path: Option<PathBuf>, asked: &Arc<Mutex<Vec<String>>>) -> Window {
+pub(crate) fn exporting_window(path: Option<PathBuf>, asked: &Arc<Mutex<Vec<String>>>) -> Window {
     let picker = picker(path, asked);
     let mut w = edit_window_with([1280.0, 900.0], |app| app.with_export_picker(picker));
     drag_tile_to(&mut w, "Rectangle", 4.0, 4.0);
@@ -37,7 +47,7 @@ fn exporting_window_with(picker: ExportPicker) -> Window {
     w
 }
 
-fn open_file_view(w: &mut Window) {
+pub(crate) fn open_file_view(w: &mut Window) {
     run_command(w, "window.backstage", json!({"page": "Home"}));
 }
 
@@ -58,6 +68,14 @@ fn export_in_the_file_view_writes_each_kind_and_leaves_the_drawing_alone() {
         press(&mut w, "backstage.Export");
         w.rest();
         assert_eq!(asked.lock().unwrap().as_slice(), ["Drawing1.png"], "it started with the drawing's name as a PNG");
+        if name.ends_with("png") || name.ends_with("PNG") {
+            accept_options(&mut w);
+        }
+        // A PDF asks Publish as PDF first.
+        if name.ends_with("pdf") {
+            press(&mut w, "publish.ok");
+            w.rest();
+        }
         let file = std::fs::read(&target).unwrap_or_else(|e| panic!("{name} was not written: {e}"));
         assert!(file.starts_with(magic), "{name} is the kind its extension says");
         assert!(w.state().notice().is_some_and(|n| n == format!("Exported {name}.")), "{:?}", w.state().notice());
@@ -150,30 +168,33 @@ fn a_name_with_no_extension_gets_png_and_a_name_the_engine_would_refuse_is_told_
     let mut w = exporting_window(Some(dir.file("plain")), &asked);
     open_file_view(&mut w);
     press(&mut w, "backstage.Export");
-    w.rest();
+    accept_options(&mut w);
     assert!(std::fs::read(dir.file("plain.png")).unwrap().starts_with(b"\x89PNG"), "plain became plain.png");
     assert!(!dir.file("plain").exists());
     assert_eq!(w.state().notice(), Some("Exported plain.png."));
 
-    let mut w = exporting_window(Some(dir.file("photo.jpg")), &asked);
+    let mut w = exporting_window(Some(dir.file("photo.webp")), &asked);
     open_file_view(&mut w);
     press(&mut w, "backstage.Export");
     w.rest();
     let words = w.state().open_error().expect("a refusal is shown over the drawing").to_owned();
     assert!(
         words.starts_with(
-            "photo.jpg was not exported: Export writes a PNG, SVG or PDF picture of a page, a .html web page or a .pptx presentation of the drawing"
+            "photo.webp was not exported: Export writes a PNG, JPG, GIF, TIFF, BMP, SVG, EMF, WMF or PDF picture of a page, a .html web page or a .pptx presentation of the drawing"
         ),
         "{words}"
     );
-    assert!(words.contains(".png, .svg, .pdf, .html, .pptx, .drawio or .excalidraw"), "{words}");
-    assert!(!dir.file("photo.jpg").exists());
+    assert!(
+        words.contains(".png, .jpg, .gif, .tif, .bmp, .svg, .svgz, .emf, .emz, .wmf, .wmz, .pdf, .html, .pptx, .drawio, .bpmn, .excalidraw or .mmd"),
+        "{words}"
+    );
+    assert!(!dir.file("photo.webp").exists());
     assert!(!words.contains("file.export") && !words.contains("::") && !words.contains(dir.path().to_str().unwrap()), "{words}");
 
     let mut w = exporting_window(Some(dir.file("no such folder").join("x.png")), &asked);
     open_file_view(&mut w);
     press(&mut w, "backstage.Export");
-    w.rest();
+    accept_options(&mut w);
     let words = w.state().open_error().expect("a failure is shown over the drawing").to_owned();
     assert!(words.starts_with("x.png was not exported. ") && words.ends_with("The drawing is as it was."), "{words}");
     assert!(!words.contains("file.export") && !words.contains(dir.path().to_str().unwrap()), "no command id and no folder: {words}");
@@ -199,10 +220,9 @@ fn an_export_chooser_that_fails_is_said_and_does_not_look_like_cancel() {
     assert_eq!(w.state().ui_panics(), 0);
 }
 
-/// An Export dialog can still be up when a new drawing takes the place of the one it was opened for: the name was chosen for the drawing that is gone, and the new one is not written
-/// to it.
+/// An Export dialog is about the drawing in front, so no other comes to the front while it is up: New says so, and what is exported then is the drawing the name was chosen for.
 #[test]
-fn an_export_dialog_answered_after_new_does_not_export_the_new_drawing() {
+fn a_new_waits_for_the_export_dialog_and_its_name_is_for_the_drawing_it_was_chosen_for() {
     let dir = TempDir::new("export-after-new");
     let target = dir.file("old.svg");
     let (answer, waiting) = std::sync::mpsc::channel::<PathBuf>();
@@ -215,10 +235,11 @@ fn an_export_dialog_answered_after_new_does_not_export_the_new_drawing() {
     assert!(w.state().export_dialog_open());
     key_without_waiting(&mut w, Key::N, ctrl());
     w.rest_holding();
-    assert_eq!(w.state().window_title(), "Drawing2 - DiaCraft", "New works while the dialog is up");
+    assert_eq!(w.state().window_title(), "Drawing1 - DiaCraft", "no drawing is made while the dialog is up");
+    assert_eq!(w.state().notice(), Some("Finish or close what is open first."));
     answer.send(target.clone()).unwrap();
     w.rest();
-    assert!(!target.exists(), "the new drawing was exported under the name chosen for the old one");
+    assert!(target.exists(), "the drawing on view is exported");
 }
 
 /// The page on view is the page written, and Export is dim where there is no dialog or no drawing.
@@ -245,4 +266,108 @@ fn the_page_on_view_is_the_page_written_and_the_entry_is_dim_without_a_dialog() 
     // Nothing in the engine's command changed: it is the registered one.
     assert!(diacraft_engine::find_command("file.export").is_some());
     key(&mut bare, Key::Escape, egui::Modifiers::NONE);
+}
+
+/// A window on a new drawing with a rectangle on it, whose files go through `page`, as a browser's do.
+fn hosted_window(page: &Arc<Page>) -> Window {
+    let host: Arc<dyn FileHost> = Arc::clone(page) as Arc<dyn FileHost>;
+    let mut w = edit_window_with([1280.0, 900.0], |app| app.with_file_host(host));
+    drag_tile_to(&mut w, "Rectangle", 4.0, 4.0);
+    w
+}
+
+/// Drops a shape of `master` on the page `page` at (`x`, 3) that says `text`.
+fn shape_on(w: &mut Window, page: u32, master: &str, x: f64, text: &str) {
+    let dropped = w.state_mut().execute("shape.drop", &json!({"master": master, "page": page, "x": x, "y": 3.0})).unwrap();
+    if !text.is_empty() {
+        run_command(w, "shape.set_text", json!({"page": page, "id": dropped["id"], "text": text}));
+    }
+}
+
+/// The Export dialog lists the flowchart under its label after the scenes, and Save As does not list it.
+#[test]
+fn the_export_dialog_lists_the_mermaid_flowchart_after_the_scenes_and_save_as_does_not() {
+    let _memory = Memory::on();
+    let page = Page::new();
+    let mut w = hosted_window(&page);
+    start_export(&mut w);
+    let top = |w: &Window, kind: &str| w.state().element(&format!("name_card.kind.{kind}")).unwrap_or_else(|| panic!("{kind}")).rect.top();
+    for scene in ["excalidraw", "excalidraw.png", "excalidraw.svg"] {
+        assert!(top(&w, "mmd") > top(&w, scene), "after {scene}");
+    }
+    assert!(w.query_by_label("Mermaid flowchart (.mmd)").is_some());
+    press(&mut w, "name_card.cancel");
+
+    let asked = Asked::default();
+    let mut w = save_window(Vec::new(), vec![None], &asked);
+    save(&mut w);
+    let kinds = extensions(&last(&asked));
+    assert!(!kinds.contains(&"mmd") && !kinds.contains(&"mermaid"), "a flowchart is no file of a drawing: {kinds:?}");
+}
+
+/// Export on the second page writes that page as a flowchart, the card says what was left out, and the drawing is as it was. A name that ends in `.mermaid` is taken too.
+#[test]
+fn export_writes_the_page_on_view_as_a_mermaid_flowchart_and_the_card_says_what_was_left_out() {
+    for name in ["flow.mmd", "flow.mermaid"] {
+        let dir = TempDir::new("export-mermaid");
+        let target = dir.file(name);
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let mut w = exporting_window(Some(target.clone()), &asked);
+        let first = w.state().session().document().unwrap().pages.get(0).unwrap().id;
+        shape_on(&mut w, first, "process", 6.0, "First");
+        run_command(&mut w, "page.add", json!({"name": "Detail"}));
+        let second = w.state().session().document().unwrap().pages.iter().find(|p| &*p.name == "Detail").unwrap().id;
+        shape_on(&mut w, second, "process", 3.0, "Second");
+        shape_on(&mut w, second, "star_7", 6.0, "");
+        run_command(&mut w, "page.select", json!({"id": second}));
+        let before = (w.state().session().revision(), w.state().session().history().map(|h| (h.undo_len(), h.redo_len())));
+        start_export(&mut w);
+        let text = std::fs::read_to_string(&target).unwrap_or_else(|e| panic!("{name} was not written: {e}"));
+        assert!(text.starts_with("flowchart ") && text.contains("[\"Second\"]") && !text.contains("First"), "{text}");
+        assert_eq!(w.state().notice(), Some(format!("Exported {name}.").as_str()));
+        assert_eq!(note(&w), ["1 shape with no text and no connector was left out."]);
+        let after = (w.state().session().revision(), w.state().session().history().map(|h| (h.undo_len(), h.redo_len())));
+        assert_eq!(after, before, "an export is no edit");
+        assert!(w.state().session().path().is_none() && w.state().open_error().is_none(), "a copy");
+    }
+}
+
+/// A stencil is not exported as a flowchart: the dialog does not offer it, and a name that asks for it is told so in words.
+#[test]
+fn a_stencil_is_not_exported_as_a_mermaid_flowchart_through_the_window() {
+    let dir = TempDir::new("export-mermaid-stencil");
+    let output = dir.file("stencil.mmd");
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let mut w = exporting_window(Some(output.clone()), &asked);
+    run_command(&mut w, "file.save_as", json!({"path": dir.file("source.diacraft-stencil")}));
+    assert!(w.state().session().is_stencil());
+    start_export(&mut w);
+    assert!(!output.exists());
+    let said = w.state().open_error().unwrap_or_default().to_owned();
+    assert!(said.contains("a stencil is not exported as a Mermaid flowchart"), "{said}");
+
+    let page = Page::new();
+    let mut w = hosted_window(&page);
+    run_command(&mut w, "file.save_as", json!({"path": dir.file("card.diacraft-stencil")}));
+    start_export(&mut w);
+    assert!(w.state().element("name_card.kind.png").is_some(), "the card is up");
+    assert!(w.state().element("name_card.kind.mmd").is_none(), "a stencil has no flowchart to offer");
+}
+
+/// In the browser the flowchart is a download.
+#[test]
+fn the_browser_downloads_the_mermaid_flowchart() {
+    let _memory = Memory::on();
+    let page = Page::new();
+    let mut w = hosted_window(&page);
+    let shape = w.state().session().document().unwrap().pages.get(0).unwrap().shapes.iter().next().map(|s| s.id).unwrap();
+    run_command(&mut w, "shape.set_text", json!({"id": shape, "text": "Pay"}));
+    start_export(&mut w);
+    press(&mut w, "name_card.kind.mmd");
+    press(&mut w, "name_card.save");
+    w.rest();
+    assert_eq!(page.delivered_names(), ["Drawing1.mmd"]);
+    let bytes: Value = json!(String::from_utf8(page.delivered()[0].1.clone()).unwrap());
+    assert!(bytes.as_str().is_some_and(|t| t.starts_with("flowchart ") && t.contains("[\"Pay\"]")), "{bytes}");
+    assert_eq!(w.state().notice(), Some("Exported Drawing1.mmd. Your browser has downloaded the file."));
 }

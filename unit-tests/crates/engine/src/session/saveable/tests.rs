@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use diacraft_doc::{Cell, CellName, Document, ForeignData, Media, Page, Section, Shape, ShapeList, ShapeType, Sheet, Value};
-use diacraft_sheetxml::model::{OPEN_POOL_BYTES, SaveCaps, save_growth, save_room_within};
+use diacraft_sheetxml::model::{OPEN_POOL_BYTES, SaveCaps, save_figures, save_growth, save_room_within};
 use serde_json::json;
 
 use super::{CHARGE_PER_HELD, Room};
@@ -12,7 +12,7 @@ use crate::error::Result;
 use crate::test_support::save_check;
 
 /// A small generator of numbers, for a run that is the same each time.
-struct Numbers(u64);
+pub(super) struct Numbers(pub(super) u64);
 
 /// What a run of edits near the end of the room did.
 #[derive(Debug, Default)]
@@ -25,7 +25,7 @@ struct Run {
 }
 
 impl Numbers {
-    fn below(&mut self, n: usize) -> usize {
+    pub(super) fn below(&mut self, n: usize) -> usize {
         self.0 ^= self.0 << 13;
         self.0 ^= self.0 >> 7;
         self.0 ^= self.0 << 17;
@@ -85,7 +85,7 @@ fn small(step: u64, pool: u64) -> Room {
 }
 
 /// The least pool of an open that the save's check of `doc` passes in.
-fn least_pool(doc: &Document) -> u64 {
+pub(super) fn least_pool(doc: &Document) -> u64 {
     let (mut low, mut high) = (0u64, 256 << 20);
     while low < high {
         let mid = (low + high) / 2;
@@ -192,6 +192,64 @@ fn the_first_edit_after_an_open_does_not_check_the_drawing_the_open_took() {
     s.execute("shape.drop", &rectangle).unwrap();
     assert_eq!(s.save_checks, 0, "checks of the whole drawing after an open and one more shape on it");
     crate::memfs::use_on_this_thread(false);
+}
+
+/// A drawing of a hundred shapes, saved, whose largest part is within an eighth of the cap the guard is given for it: `cap` of the figure of that part.
+fn saved_near_a_cap(cap: impl FnOnce(u64) -> u64) -> Session {
+    let mut s = opened(unshared(100));
+    s.pin_clock(Some(1_720_000_000));
+    s.execute("file.save_as", &json!({"path": "/web/near.diacraft"})).expect("a drawing the save writes");
+    let part = save_figures(s.document().expect("a document")).part_bytes;
+    let caps = SaveCaps { part_bytes: cap(part), ..SaveCaps::open() };
+    s.save_room = Room { caps, ..small(8 << 20, 64 << 20) };
+    s
+}
+
+/// A figure that is near its cap is one the save took, so it may still grow: the first edit after the save, and the first after an undo back to it, ask for no check.
+#[test]
+fn an_edit_of_a_saved_drawing_near_a_cap_is_not_checked_after_the_save_nor_after_an_undo_back_to_it() {
+    crate::memfs::use_on_this_thread(true);
+    let mut s = saved_near_a_cap(|part| part + part / 16);
+    write(&mut s, 0, "a value longer than the one that was there").expect("an edit under the cap");
+    assert_eq!(s.save_checks, 0, "checks of the whole drawing for the first edit after the save");
+    s.execute("edit.undo", &json!({})).expect("the edit is undone");
+    write(&mut s, 1, "another value longer than the one that was there").expect("an edit under the cap");
+    assert_eq!(s.save_checks, 0, "checks of the whole drawing for the first edit after the undo");
+    crate::memfs::use_on_this_thread(false);
+}
+
+/// The free proof ends at the cap: an edit that takes the figure to the cap is let through with no check and its drawing is one the save writes; one that takes it past what the save takes is
+/// checked, and refused.
+#[test]
+fn the_free_proof_of_a_saved_drawing_lets_a_figure_grow_to_its_cap_and_no_further() {
+    crate::memfs::use_on_this_thread(true);
+    let long = "v".repeat(2_000);
+    // The figure after the edit is the one before it and the growth of the edit, which a first session measures.
+    let mut measured = saved_near_a_cap(|part| part * 2);
+    let before = Arc::clone(&measured.state.as_ref().expect("a drawing").doc);
+    write(&mut measured, 0, &long).expect("an edit far under the cap");
+    let after = Arc::clone(&measured.state.as_ref().expect("a drawing").doc);
+    let at_the_edit = save_figures(&before).part_bytes + save_growth(&before, &after).bytes;
+    let mut s = saved_near_a_cap(|_| at_the_edit);
+    write(&mut s, 0, &long).expect("a figure at its cap");
+    assert_eq!(s.save_checks, 0, "checks for a figure that reaches its cap");
+    save_room_within(s.document().expect("a document"), &s.save_room.caps).expect("the save takes the drawing the guard let through");
+    // A cap under what the save makes of the edited drawing: the figure is past it, so the save is asked, and refuses.
+    let mut s = saved_near_a_cap(|_| least_part_cap(&after) - 1);
+    let why = write(&mut s, 0, &long).expect_err("a drawing past its cap");
+    assert!(why.to_string().contains("too large to save as a DiaCraft file"), "{why}");
+    assert!(s.save_checks > 0, "the save is asked");
+    crate::memfs::use_on_this_thread(false);
+}
+
+/// The least cap of the bytes of a part that the save's check of `doc` passes in.
+fn least_part_cap(doc: &Document) -> u64 {
+    let (mut low, mut high) = (0u64, 16 << 20);
+    while low < high {
+        let mid = (low + high) / 2;
+        if save_room_within(doc, &SaveCaps { part_bytes: mid, ..SaveCaps::open() }).is_ok() { high = mid } else { low = mid + 1 }
+    }
+    low
 }
 
 /// One step of the run: an edit that grows, shrinks or writes the drawing, an undo, a save or an open of what was saved.

@@ -1,4 +1,7 @@
+use diacraft_doc::SectionKey;
+
 use super::super::*;
+use crate::ext::as_master::{AsMaster, SectionWay};
 use crate::ext::payload::tests::glue;
 use crate::limits::Limits;
 
@@ -86,4 +89,47 @@ fn the_line_break_that_ends_the_text_is_written_and_read_back() {
         let pairs = vec![(names::TEXT_END.to_owned(), other.to_owned())];
         assert!(!decode_free(&Limits::default(), 1_000, &pairs).unwrap().0.text_end, "{other:?}");
     }
+}
+
+/// Where the words of a picture are and whose the words of a group are is one attribute, each with a value of its own; another value of it says nothing.
+#[test]
+fn whose_the_words_are_is_written_and_read_back() {
+    let of = |image_words, master_words| Tier2 { image_words, master_words, ..Tier2::default() };
+    for (t, value) in [(of(true, false), "image"), (of(false, true), "master")] {
+        let attrs = encode(&t).unwrap().unwrap();
+        assert!(attrs.contains(&(names::WORDS.to_owned(), value.to_owned())), "{attrs:?}");
+        assert_eq!(decode_free(&Limits::default(), 1_000, &attrs).unwrap().0, t);
+    }
+    for other in ["", "Master", "own", "1"] {
+        let pairs = vec![(names::WORDS.to_owned(), other.to_owned())];
+        assert_eq!(decode_free(&Limits::default(), 1_000, &pairs).unwrap().0, Tier2::default(), "{other:?}");
+    }
+}
+
+/// The item that names the master's sections is written and read, and a save that writes the data anew carries the sections themselves: the model's in place of the item's, beside what else is carried.
+#[test]
+fn the_masters_geometry_rides_as_an_item_and_is_carried_as_sections_by_a_save() {
+    let item = AsMaster {
+        stamp: crate::ext::fingerprint::Fp(7),
+        size: (1.0, 0.5),
+        sections: vec![SectionWay::Copy(Some(0), vec![]), SectionWay::Inherits(Some(1)), SectionWay::Copy(Some(2), vec![])],
+    };
+    let mut t =
+        Tier2 { as_master: Some(item), sections: vec![section("Geometry", Some(2), "old"), section("User", None, "kept")], ..Tier2::default() };
+    let attrs = encode(&t).unwrap().unwrap();
+    assert!(attrs.contains(&("as-master".to_owned(), "1 m.0000000000000007 z=1,0.5 c.0 i.1 c.2".to_owned())), "{attrs:?}");
+    assert_eq!(decode_free(&Limits::default(), 1_000, &attrs).unwrap().0.as_master, t.as_master);
+    assert!(!t.holds_nothing_but_id());
+    let sections = vec![section("Geometry", Some(0), "zero"), section("Geometry", Some(2), "two")];
+    let sheet = Sheet { sections, ..Sheet::default() };
+    t.carry_geometry(&sheet, 5);
+    assert_eq!(t.as_master, None);
+    assert_eq!(t.sections, [section("Geometry", Some(2), "two"), section("User", None, "kept"), section("Geometry", Some(0), "zero")]);
+    // The section the shape left to its master, and those that a path of five subpaths gives beside the three.
+    let gone = |ix| Gone::Section(SectionKey::new("Geometry", Some(ix)));
+    assert_eq!(t.gone, [gone(1), gone(3), gone(4)]);
+    // Data with no item is left as it is.
+    let was = t.clone();
+    t.carry_geometry(&Sheet::default(), 5);
+    assert_eq!(t, was);
 }

@@ -117,7 +117,7 @@ fn runs(spans: &[Span], offsets: &Offsets, sources: &Sources, unchecked: &mut Ve
         let mut run = other(from, to);
         if let Effective::Language(tag) = &span.language {
             match sources.ready(tag) {
-                Ok(()) => (run.language, run.tag) = (ProofLang::from_tag(Some(tag.as_str())), Some(tag.clone())),
+                Ok(()) => (run.language, run.tag) = (sources.language(tag), Some(tag.clone())),
                 Err(why) => {
                     if unchecked.len() < MAX_UNCHECKED && named.insert(tag.clone()) {
                         unchecked.push(Unchecked { language: tag.clone(), why });
@@ -195,7 +195,7 @@ pub fn suggest(word: &str, language: &Tag, max: usize, sources: &Sources) -> Vec
     if max == 0 || word.chars().count() > MAX_WORD_CHARS || sources.ready(language).is_err() {
         return Vec::new();
     }
-    let mut found = craft_proof::suggest_in(word, max, ProofLang::from_tag(Some(language.as_str())));
+    let mut found = craft_proof::suggest_in(word, max, sources.language(language));
     found.truncate(max);
     found
 }

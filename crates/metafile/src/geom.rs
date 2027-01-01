@@ -132,6 +132,22 @@ pub(crate) fn poly(pts: &[P], close: bool) -> Vec<Op> {
     subpaths(pts, &[pts.len()], close)
 }
 
+/// The box of the points of the ops, `[left, top, right, bottom]`; `None` when there are none.
+pub(crate) fn bounds(ops: &[Op]) -> Option<[f64; 4]> {
+    let mut found: Option<[f64; 4]> = None;
+    let mut grow = |[x, y]: P| {
+        found = Some(found.map_or([x, y, x, y], |[l, t, r, b]| [l.min(x), t.min(y), r.max(x), b.max(y)]));
+    };
+    for op in ops {
+        match *op {
+            Op::M(p) | Op::L(p) => grow(p),
+            Op::C(a, b, c) => [a, b, c].into_iter().for_each(&mut grow),
+            Op::Z => {}
+        }
+    }
+    found
+}
+
 /// The ops moved by `xf`.
 pub(crate) fn transformed(ops: &[Op], xf: &Xf) -> Vec<Op> {
     ops.iter()

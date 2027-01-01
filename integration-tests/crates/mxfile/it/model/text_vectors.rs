@@ -167,8 +167,7 @@ fn data_of(sheet: &Sheet) -> Vec<(String, String, String)> {
     named_rows(sheet, "Property").into_iter().map(|(name, cells)| (name, txt(&cells, "Label"), txt(&cells, "Value"))).collect()
 }
 
-/// A full evaluation of the drawing against the values it holds: the formula cells whose value is not what the evaluator gives, and the functions it does not have. `TxtWidth`
-/// and `TxtLocPinX` follow `TEXTWIDTH(TheText)`, which the reader does not measure and the engine's finish works out, and are left out of the comparison.
+/// A full evaluation of the drawing against its values: the formula cells that differ, but for a block that goes by its words, which the engine's finish measures, and the functions it lacks.
 pub(crate) fn oracle(doc: &diacraft_doc::Document) -> (Vec<String>, Vec<String>) {
     oracle_with_budget(doc, &diacraft_calc::Budget::default())
 }
@@ -183,14 +182,15 @@ fn oracle_with_budget(doc: &diacraft_doc::Document, budget: &diacraft_calc::Budg
         report.budget_exhausted,
         report.memory_exhausted,
     );
+    let high: Vec<&str> = report.differed.iter().filter(|d| d.functions == ["TEXTHEIGHT"]).map(|d| d.sheet.as_str()).collect();
     let differed = report
         .differed
         .iter()
         .filter(|d| !matches!(d.cell.as_str(), "TxtWidth" | "TxtLocPinX"))
+        .filter(|d| !matches!(d.cell.as_str(), "TxtHeight" | "TxtLocPinY") || !high.contains(&d.sheet.as_str()))
         .map(|d| format!("{} {} saved {:?} actual {:?}", d.sheet, d.cell, d.saved, d.actual))
         .collect();
-    let unsupported = report.unsupported.keys().cloned().collect();
-    (differed, unsupported)
+    (differed, report.unsupported.keys().cloned().collect())
 }
 
 #[test]
@@ -224,7 +224,7 @@ fn v14_the_look_of_a_label_is_row_0_of_character_and_of_paragraph_and_the_margin
     close(num(&paragraph[&0], "HorzAlign"), 0.0, "left");
     let s = S(&shape);
     close(s.n("VerticalAlign"), 0.0, "top");
-    for (cell, want) in [("LeftMargin", 0.06), ("RightMargin", 0.02), ("TopMargin", 0.02), ("BottomMargin", 0.02)] {
+    for (cell, want) in [("LeftMargin", 0.06), ("RightMargin", 0.02), ("TopMargin", 0.07), ("BottomMargin", 0.02)] {
         close(s.n(cell), want, cell);
         assert_eq!(s.u(cell).as_deref(), Some("IN"), "{cell}");
     }
@@ -252,7 +252,7 @@ fn m_text_r2_the_four_font_styles_the_colour_and_the_opacity_of_the_text() {
     close(num(r0, "Style"), 55.0, "bold 1, italic 2 and underline 4");
     close(num(r0, "Strikethru"), 1.0, "bit 8 is the strike, a cell of its own");
     assert_eq!(txt(r0, "Color"), "#336699");
-    close(num(r0, "ColorTrans"), 0.75, "textOpacity 50 and opacity 50 leave a quarter");
+    close(num(r0, "ColorTrans"), 0.5, "textOpacity alone thins the letters: opacity thins the fill and the line");
     let plain = read_cells(&labelled("2", "fontStyle=0", "x", 0.0, 0.0, 10.0, 10.0));
     let r0 = &rows(&only(&plain), "Character")[&0];
     assert!(!r0.contains_key("Strikethru") && !r0.contains_key("ColorTrans"), "a cell that is its default is no cell: {r0:?}");
@@ -1097,9 +1097,9 @@ fn m_data_r4_a_page_link_before_or_after_the_shape_is_a_reference_that_follows_a
     };
     let expected = [
         ("Earlier", "Pages[Earlier]!ThePage!PAGENAME()"),
-        ("It's", "Pages['It''s']!ThePage!PAGENAME()"),
+        ("It's", "Pages[It's]!ThePage!PAGENAME()"),
         ("Later", "Pages[Later]!ThePage!PAGENAME()"),
-        ("2024", "Pages['2024']!ThePage!PAGENAME()"),
+        ("2024", "Pages[2024]!ThePage!PAGENAME()"),
     ];
     for (shape, (name, source)) in shapes_on(&read.doc, middle).iter().zip(expected) {
         let link = &links_of(shape)[0].1;
@@ -1118,9 +1118,9 @@ fn m_data_r4_a_page_link_before_or_after_the_shape_is_a_reference_that_follows_a
         read.doc.pages.iter().find(|p| &*p.name == sub).map(|p| p.id)
     };
     assert_eq!(target(&shapes[0]), Some(earlier), "the link to the page before the shape follows its rename");
-    assert_eq!(target(&shapes[1]), Some(quoted), "a quoted name with a quote in it follows its rename");
+    assert_eq!(target(&shapes[1]), Some(quoted), "a name with a quote in it follows its rename");
     assert_eq!(target(&shapes[2]), Some(later), "the link to the page after the shape follows its rename");
-    assert_eq!(target(&shapes[3]), Some(digits), "a quoted name of digits follows its rename");
+    assert_eq!(target(&shapes[3]), Some(digits), "a name of digits follows its rename");
 }
 
 #[test]

@@ -1,6 +1,6 @@
-//! How a print's colours come out: as the drawing has them, or as greys (the Print view's **Black and white**).
+//! How a print's colours come out: as the drawing has them, as greys (the Print view's **Black and white**), or as black.
 
-/// How a print's colours come out: as the drawing has them, or as greys (the Print view's **Black and white**). [`Renderer::set_print_color`](crate::Renderer::set_print_color)
+/// How a print's colours come out: as the drawing has them, as greys (the Print view's **Black and white**), or as black. [`Renderer::set_print_color`](crate::Renderer::set_print_color)
 /// sets it for the sheets a renderer draws ([`Renderer::render_sheet`](crate::Renderer::render_sheet) and [`draw_sheet`](crate::output::print::draw_sheet)).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum PrintColor {
@@ -11,14 +11,17 @@ pub enum PrintColor {
     /// lines, gradients, shadows, text, pictures and the colours of a theme alike (**ours**: a plain grayscale, not pure black
     /// on white).
     Grayscale,
+    /// Every colour that is not white as black, alpha kept (**ours**): for a file that is published in black. `file.print` does not offer it.
+    Black,
 }
 
 impl PrintColor {
-    /// The word `file.print` and `print.set` take and give for it: `color` or `grayscale`.
+    /// Its word: `file.print` and `print.set` take and give `color` and `grayscale`.
     pub const fn word(self) -> &'static str {
         match self {
             PrintColor::Color => "color",
             PrintColor::Grayscale => "grayscale",
+            PrintColor::Black => "all_black",
         }
     }
 }

@@ -1,0 +1,92 @@
+typed	wanted	raised	off	language
+tree	Tree			en-US
+this is it. ok	This is it. Ok			en-US
+a; b	A; B			en-US
+TWo	Two			en-US
+THe	The			en-US
+monday	Monday			en-US
+on monday	On Monday			en-US
+hello. world	Hello. World			en-US
+hELLO	Hello			en-US
+what? yes! no	What? Yes! No			en-US
+one\ntwo	One\nTwo			en-US
+x2	X2			en-US
+IDs	IDs			en-US
+iOS 9	iOS 9			en-US
+at 2 GHz	At 2 GHz			en-US
+see e.g. this	See e.g. this			en-US
+iPhone	iPhone			en-US
+J. smith	J. smith			en-US
+wait... no	Wait… no			en-US
+www.example	www.example			en-US
+me@home	me@home			en-US
+teh	The			en-US
+x teh	X the			en-US
+TEH	THE			en-US
+alot	A lot			en-US
+so am i	So am I			en-US
+dont	Don’t			en-US
+dont	Don't		smart_quotes	en-US
+(c) (r) (tm)	© ® ™			en-US
+(i) i.e. f(c)	(i) i.e. f(c)			en-US
+https://teh.example	https://teh.example			en-US
+teh	Teh		replace_text	en-US
+on teh	On the			en-GB
+x teh	X teh			it-IT
+a -> b <- c => d	A -> b <- c => d			en-US
+10"	10"			en-US
+“10"	“10”			en-US
+"quoted"	“quoted”			en-US
+it's	It’s			en-US
+6"	6"			en-US
+"6"	“6”			en-US
+6'2"	6'2"			en-US
+"step 1"	“step 1”			en-US
+"a 6' pipe"	“a 6' pipe”			en-US
+("x")	(“x”)			en-US
+"'no' he said"	“‘no’ he said”			en-US
+rock 'n' roll	Rock ‘n’ roll			en-US
+"x"	„x“			de-DE
+"x"	« x »			fr-FR
+"x"	«x»			it-IT
+"x"	”x”			sv-SE
+l'eau	L’eau			fr-FR
+Geht's	Geht’s			de-DE
+'Geht's'	‚Geht’s‘			de-DE
+'99	’99			en-US
+'99	’99			de-DE
+'995	‘995			en-US
+'1'000	‘1'000			fr-FR
+'1'000	‘1’000			en-US
+1'000	1'000			de-DE
+1/2	½			en-US
+1/2	1/2			en-GB
+1/2	1/2			de-DE
+1/4 3/4	¼ ¾			en-US
+11/2 1/2/26	11/2 1/2/26			en-US
+1st	1st	st		en-US
+2nd, 11th 23rd	2nd, 11th 23rd	nd th rd		en-US
+1th 11st	1th 11st			en-US
+1st	1st			de-DE
+a -- b	A – b			en-US
+a--b	A--b			en-US
+a -- 1st	A – 1st	st		en-US
+:) :-) :( :-( :| :-|	☺ ☺ ☹ ☹ 😐 😐			en-US
+--> ==> <=> <-- <==	→ ⇒ ⇔ ← ⇐			en-US
+a-->b	A→b			en-US
+1/2	1/2		fractions	en-US
+-->	-->		arrows_and_faces	en-US
+"x"	"x"		smart_quotes	en-US
+'99	'99		smart_quotes	en-US
+1st	1st		ordinals	en-US
+a -- b	A -- b		dashes	en-US
+izmir	İzmir			tr-TR
+tITLE	Tıtle			tr-TR
+ijsland	IJsland			nl-NL
+λΌΓΟΣ	Λόγος			el-GR
+"שלום" -->	"שלום" -->			he-IL
+"日本" 1/2 -->	“日本” 1/2 -->			en-US
+日本 "本"	日本 "本"			en-US
+hello	hello			ja-JP
+日本 (c)	日本 ©			en-US
+teh "x" -->	teh "x" -->			x-none

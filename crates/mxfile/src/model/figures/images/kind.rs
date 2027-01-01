@@ -2,6 +2,7 @@
 
 use super::svg_root;
 use crate::read::sniff::PNG_SIGNATURE;
+use diacraft_doc::raster_kind::RasterKind;
 
 /// The kinds of picture a data address may be (S-R37).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -54,9 +55,9 @@ impl Kind {
         match self {
             Kind::Png => b.starts_with(&PNG_SIGNATURE),
             Kind::Jpeg => b.starts_with(&[0xFF, 0xD8]),
-            Kind::Gif => b.starts_with(b"GIF87a") || b.starts_with(b"GIF89a"),
-            Kind::Bmp => b.starts_with(b"BM"),
-            Kind::Webp => b.starts_with(b"RIFF") && b.get(8..12) == Some(b"WEBP"),
+            Kind::Gif => RasterKind::Gif.is(b),
+            Kind::Bmp => RasterKind::Bmp.is(b),
+            Kind::Webp => RasterKind::Webp.is(b),
             Kind::Svg => svg_root(b).is_some(),
         }
     }

@@ -221,8 +221,8 @@ fn as_outlines_writes_every_letter_as_paths_and_no_text() {
 
 #[test]
 fn letters_the_face_has_no_glyph_for_are_outlines_and_counted() {
-    // Han, which no bundled face has (the DejaVu Sans every build carries has Arabic, which this test used before).
-    let (out, seen) = export(&one_page(vec![label("\u{4E2D}\u{6587}", 0.3)]), &plain());
+    // Hangul, which no bundled face has (the DejaVu Sans every build carries has Arabic, and the desktop's carried faces have Han).
+    let (out, seen) = export(&one_page(vec![label("\u{D55C}\u{AE00}", 0.3)]), &plain());
     assert!(seen.glyphs.is_empty());
     assert_eq!(out.count(SkipKind::TextAsOutlines), 1, "{:?}", out.skipped);
 }
@@ -264,7 +264,7 @@ fn renderer_with_families() -> Renderer {
 }
 
 /// A label 0.3 inch high in green, in `font` with `Char.Style` `style` (1 bold, 2 italic, 3 both), its block paper x 0.5 to 3.5 and y `y` to `y + 1`.
-fn styled(id: u32, y: f64, text: &str, font: &str, style: u32) -> ShapeBuilder {
+pub(crate) fn styled(id: u32, y: f64, text: &str, font: &str, style: u32) -> ShapeBuilder {
     rect(id, 0.5, y, 3.0, 1.0)
         .cell("FillPattern", "0")
         .cell("LinePattern", "0")
@@ -351,7 +351,7 @@ fn a_family_with_a_bold_face_of_its_own_writes_that_face_with_no_stroke() {
     assert!(seen.glyph_strokes.is_empty(), "{:?}", seen.glyph_strokes);
 }
 
-fn quadrants_png() -> Vec<u8> {
+pub(crate) fn quadrants_png() -> Vec<u8> {
     let mut out = Vec::new();
     {
         let mut encoder = png::Encoder::new(&mut out, 8, 8);
@@ -542,4 +542,71 @@ fn a_picture_shown_many_times_on_a_page_is_counted_once_against_the_bytes_of_the
     let doc = one_page(shown.collect());
     let out = export_page(&mut Renderer::new(), &doc, 1, &PdfOptions { max_bytes: 3 * size, ..plain() });
     assert!(out.is_ok(), "a file that holds the picture once is refused: {:?}", out.err());
+}
+
+/// A 10-point round line's cells on a shape with no fill.
+fn point_of(sb: ShapeBuilder) -> ShapeBuilder {
+    sb.cell("FillPattern", "0").cell("LineWeight", &(10.0_f64 / 72.0).to_string()).cell("LineColor", "#008000")
+}
+
+fn line_of_rows(rows: Vec<(&'static str, Vec<(&'static str, f64)>)>) -> ShapeBuilder {
+    point_of(geometry_of(shape_at(1, 0.0, 0.0, 4.0, 4.0), rows))
+}
+
+fn a_point() -> ShapeBuilder {
+    line_of_rows(vec![("MoveTo", vec![("X", 1.0), ("Y", 1.0)]), ("LineTo", vec![("X", 1.0), ("Y", 1.0)])])
+}
+
+/// Two lines of no length at two places. The PDF library writes no path whose box has no size, so one such line alone does not reach it.
+fn two_points() -> ShapeBuilder {
+    line_of_rows(vec![
+        ("MoveTo", vec![("X", 1.0), ("Y", 1.0)]),
+        ("LineTo", vec![("X", 1.0), ("Y", 1.0)]),
+        ("MoveTo", vec![("X", 2.0), ("Y", 2.0)]),
+        ("LineTo", vec![("X", 2.0), ("Y", 2.0)]),
+    ])
+}
+
+/// A line from (0.5, 2) to (3.5, 2), then these rows.
+fn line_and(pieces: Vec<(&'static str, Vec<(&'static str, f64)>)>) -> ShapeBuilder {
+    let mut rows = vec![("MoveTo", vec![("X", 0.5), ("Y", 2.0)]), ("LineTo", vec![("X", 3.5), ("Y", 2.0)])];
+    rows.extend(pieces);
+    line_of_rows(rows)
+}
+
+/// A `LineTo` onto its own start, two such in a row, and a curve whose points are all one.
+fn pieces_of_no_length() -> Vec<(&'static str, Vec<(&'static str, f64)>)> {
+    vec![
+        ("MoveTo", vec![("X", 1.0), ("Y", 3.5)]),
+        ("LineTo", vec![("X", 1.0), ("Y", 3.5)]),
+        ("MoveTo", vec![("X", 2.0), ("Y", 3.5)]),
+        ("LineTo", vec![("X", 2.0), ("Y", 3.5)]),
+        ("LineTo", vec![("X", 2.0), ("Y", 3.5)]),
+        ("MoveTo", vec![("X", 3.5), ("Y", 3.5)]),
+        ("RelCubBezTo", vec![("X", 0.875), ("Y", 0.875), ("A", 0.875), ("B", 0.875), ("C", 0.875), ("D", 0.875)]),
+    ]
+}
+
+#[test]
+fn a_line_of_no_length_leaves_no_dot() {
+    for shape in [a_point(), two_points()] {
+        let (_, seen) = export(&one_page(vec![shape]), &plain());
+        assert!(seen.paths.iter().all(|p| !p.stroked), "a round cap on a line of no length is a dot the window does not paint: {:?}", seen.paths);
+    }
+}
+
+#[test]
+fn a_line_of_no_length_with_an_arrow_head_leaves_nothing_as_the_window_draws_nothing() {
+    let (_, empty) = export(&one_page(vec![]), &plain());
+    for shape in [a_point(), two_points()] {
+        let (_, seen) = export(&one_page(vec![shape.cell("EndArrow", "5")]), &plain());
+        assert_eq!(seen.paths.len(), empty.paths.len(), "only the paper is painted: {:?}", seen.paths);
+    }
+}
+
+#[test]
+fn pieces_of_no_length_beside_a_line_change_no_byte() {
+    let (with, _) = export(&one_page(vec![line_and(pieces_of_no_length())]), &plain());
+    let (without, _) = export(&one_page(vec![line_and(vec![])]), &plain());
+    assert_eq!(String::from_utf8_lossy(&with.bytes), String::from_utf8_lossy(&without.bytes));
 }

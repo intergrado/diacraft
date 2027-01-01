@@ -74,20 +74,44 @@ fn the_cursor_gives_the_script_type_of_each_stretch_in_one_walk() {
     // a b, three Japanese letters, c d, an Arabic letter: eight characters.
     let text = "ab\u{65E5}\u{672C}\u{8A9E}cd\u{0639}";
     let mut cursor = SlotCursor::new(text);
-    assert_eq!(cursor.slot(0, 2), FontSlot::Latin);
-    assert_eq!(cursor.slot(2, 5), FontSlot::Asian);
-    assert_eq!(cursor.slot(5, 8), FontSlot::Latin, "two Latin letters and one Arabic one");
-    assert_eq!(cursor.slot(7, 8), FontSlot::Complex);
+    assert_eq!(cursor.letters(0, 2).slot(), FontSlot::Latin);
+    assert_eq!(cursor.letters(2, 5).slot(), FontSlot::Asian);
+    assert_eq!(cursor.letters(5, 8).slot(), FontSlot::Latin, "two Latin letters and one Arabic one");
+    assert_eq!(cursor.letters(7, 8).slot(), FontSlot::Complex);
     // In order, each character is walked about once: skipped to a stretch's start and counted in the stretch.
     assert!(cursor.walked() <= 3 * text.chars().count(), "{}", cursor.walked());
     // A stretch asked for out of order is the same answer, from a walk from the start.
-    assert_eq!(cursor.slot(2, 5), FontSlot::Asian);
-    assert_eq!(cursor.slot(0, 8), FontSlot::Latin);
+    assert_eq!(cursor.letters(2, 5).slot(), FontSlot::Asian);
+    assert_eq!(cursor.letters(0, 8).slot(), FontSlot::Latin);
     // A stretch past the end holds no letter, and a wide one is cut at the text's end.
-    assert_eq!(cursor.slot(8, 100), FontSlot::Latin);
-    assert_eq!(cursor.slot(100, 200), FontSlot::Latin);
-    assert_eq!(cursor.slot(4, 3), FontSlot::Latin, "an empty stretch");
-    assert_eq!(SlotCursor::new("").slot(0, 5), FontSlot::Latin);
+    assert_eq!(cursor.letters(8, 100).slot(), FontSlot::Latin);
+    assert_eq!(cursor.letters(100, 200).slot(), FontSlot::Latin);
+    assert_eq!(cursor.letters(4, 3).slot(), FontSlot::Latin, "an empty stretch");
+    assert_eq!(SlotCursor::new("").letters(0, 5).slot(), FontSlot::Latin);
+}
+
+/// The letters of a field are no part of the letters of a stretch: at the start, at the end, and where a field runs from one stretch into the next.
+#[test]
+fn the_cursor_leaves_the_letters_of_fields_out() {
+    // A field of three Latin letters, two Hebrew ones, and a field of three Latin letters.
+    let text = "abc\u{5D0}\u{5D1}def";
+    let ends = [(0, 3), (7, 10)];
+    let mut cursor = SlotCursor::new(text).leaving_out(&ends);
+    assert_eq!(cursor.letters(0, 8).slot(), FontSlot::Complex);
+    assert_eq!(cursor.letters(0, 3).slot(), FontSlot::Latin, "no letter but a field's, so none");
+    assert_eq!(cursor.letters(3, 8).slot(), FontSlot::Complex);
+    // Two Hebrew letters, a field of four Latin ones across two stretches, two Hebrew letters.
+    let text = "\u{5D0}\u{5D1}abcd\u{5D2}\u{5D3}";
+    let across = [(4, 8)];
+    let mut cursor = SlotCursor::new(text).leaving_out(&across);
+    assert_eq!(cursor.letters(0, 4).slot(), FontSlot::Complex);
+    assert_eq!(cursor.letters(4, 8).slot(), FontSlot::Complex);
+    assert_eq!(cursor.letters(0, 8).slot(), FontSlot::Complex, "asked again from the start");
+    // Places that are not in the text, or out of order, take nothing out and read nothing outside it.
+    let wild = [(100, 200), (3, 1), (0, usize::MAX)];
+    let mut cursor = SlotCursor::new("ab").leaving_out(&wild);
+    let _ = cursor.letters(0, 2).slot();
+    let _ = cursor.letters(1, usize::MAX).slot();
 }
 
 #[test]

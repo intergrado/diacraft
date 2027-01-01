@@ -178,7 +178,7 @@ fn commands_lists_the_registry_with_what_can_run_now() {
     let list = call(&mut window, &tx, "engine.commands", json!({})).unwrap();
     assert_eq!(find(&list, "document.inspect")["enabled"], true);
     // The engine's commands and then the window's own.
-    assert_eq!(list.as_array().unwrap().len(), diacraft_engine::command_specs().len() + diacraft_ui_egui::commands::UI_COMMANDS.len());
+    assert_eq!(list.as_array().unwrap().len(), diacraft_engine::command_specs().len() + diacraft_ui_egui::commands::ui_commands().count());
     assert_eq!(find(&list, "view.zoomIn")["enabled"], true);
 }
 
@@ -191,6 +191,84 @@ fn document_inspect_reads_the_document() {
     let doc = call(&mut window, &tx, "document.inspect", json!({})).unwrap();
     assert_eq!(doc["title"], "Untitled");
     assert_eq!(doc["pages"].as_array().unwrap().len(), 1);
+}
+
+/// A second drawing behind the one in front changes no answer to a request that names none: a script written for one drawing runs as it did.
+#[test]
+fn every_request_is_answered_as_before_with_a_second_drawing_open() {
+    let execute = |command: &str, params: Value| ("engine.execute", json!({"command": command, "params": params}));
+    let requests = [
+        execute("page.add", json!({"name": "Early"})),
+        execute("file.new", json!({})),
+        ("document.inspect", json!({})),
+        ("document.inspect", Value::Null),
+        execute("page.add", json!({"name": "Second"})),
+        execute("shape.drop", json!({"master": "Rectangle", "page": 1, "x": 2, "y": 2})),
+        execute("edit.select", json!({"ids": [1]})),
+        execute("clipboard.copy", json!({})),
+        execute("edit.paste", json!({"page": 1})),
+        execute("edit.undo", json!({})),
+        execute("page.add", json!({"nmae": "x"})),
+        execute("no.such.command", json!({})),
+        execute("file.new", json!({"template": "no-such-template"})),
+        execute("view.zoom", json!({"percent": 61})),
+        ("ui.resize", json!({"width": 700})),
+        ("ui.key", json!({"key": "NoSuchKey"})),
+        ("document.inspect", json!({"x": 1})),
+        ("engine.commands", json!({})),
+        ("ui.inspect", json!({})),
+    ];
+    let answers = |second: bool| {
+        let (mut window, tx) = controlled();
+        if second {
+            // It has a name, so that it is not counted among the unnamed drawings: `Drawing1` is the next one here too.
+            let mut named = diacraft_testkit::fixtures::blank_session();
+            named.execute("document.set_properties", &json!({"title": "Another"})).unwrap();
+            window.state_mut().open_behind(named).unwrap();
+        }
+        requests.iter().map(|(method, params)| said(method, call(&mut window, &tx, method, params.clone()))).collect::<Vec<_>>()
+    };
+    let (alone, beside) = (answers(false), answers(true));
+    for ((request, alone), beside) in requests.iter().zip(alone).zip(beside) {
+        assert_eq!(beside, alone, "{request:?}");
+    }
+}
+
+/// The answer `reply` to `method` without what tells of the second drawing: the state lists it, the commands that go to the next window can run, and the row of tabs, which shows with two views
+/// or more, takes its height from the drawing area ([`without_the_row_of_tabs`]).
+fn said(method: &str, reply: Result<Value, String>) -> Result<Value, String> {
+    let reply = reply?;
+    Ok(match method {
+        "ui.inspect" => {
+            let whole = ["app", "version", "revision", "status", "title", "document", "notice", "openError", "panics", "quitRequested"];
+            let ui = ["page", "zoomPercent", "selection", "tool", "tab", "panes", "editingText"];
+            json!([whole.map(|key| reply[key].clone()), ui.map(|key| reply["ui"][key].clone())])
+        }
+        "engine.commands" => {
+            let steps = [json!("window.nextView"), json!("window.previousView")];
+            reply.as_array().unwrap().iter().filter(|command| !steps.contains(&command["id"])).cloned().collect()
+        }
+        _ if reply["drawings"].is_object() => without_the_row_of_tabs(reply),
+        _ => reply,
+    })
+}
+
+/// The window's state `state`, as a command of the window answers it, without the drawings behind the one in front and without what follows from the height of the drawing area: where the page
+/// stands in it, and the zoom at which a new drawing's page fits it.
+fn without_the_row_of_tabs(mut state: Value) -> Value {
+    let front = state["drawings"]["active"].clone();
+    state["drawings"]["list"].as_array_mut().unwrap().retain(|drawing| drawing["drawing"] == front);
+    for key in ["pageRect", "pointsPerInch", "zoomPercent"] {
+        state[key].take();
+    }
+    for view in state["views"]["list"].as_array_mut().unwrap() {
+        view["rect"].take();
+        view["zoomPercent"].take();
+    }
+    for item in state["statusBar"].as_array_mut().unwrap().iter_mut().filter(|item| item["item"] == "zoom") {
+        item["value"].take();
+    }
+    state
 }
 
 /// Every method takes a fixed set of keys. One it does not know is an error, not a default: a client

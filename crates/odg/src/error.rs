@@ -108,6 +108,60 @@ impl OdgError {
         }
     }
 
+    /// The words of the kind of trouble that a person can read, with no name of the file; the exact cause stands behind them in brackets
+    /// (`Display`). `None` for a refusal whose own words say it: a password, or a size.
+    pub fn plain_words(&self) -> Option<&'static str> {
+        match self {
+            OdgError::NoDrawingContent { missing: Missing::ContentPart } => Some("the file is damaged: a part of it is missing"),
+            OdgError::NoDrawingContent { .. } => Some("this file holds no drawing"),
+            OdgError::EncryptedPackage | OdgError::Container(ContainerError::EncryptedPackage { .. }) => None,
+            _ => match self.kind() {
+                ErrorKind::NotAPackage => Some("this file is not an OpenDocument drawing"),
+                ErrorKind::Damaged => Some("the file is damaged"),
+                ErrorKind::TooBig => None,
+            },
+        }
+    }
+
+    /// Whether the exact cause may quote the file (a name, a type, a parser's message), which a message that must hold nothing of the file cuts short.
+    pub fn quotes_the_file(&self) -> bool {
+        !matches!(self, OdgError::NoDrawingContent { .. } | OdgError::MissingManifest | OdgError::Container(ContainerError::NotZip))
+    }
+
+    /// The exact cause, for whoever runs a command on a broken file: it names the parts and the elements.
+    fn exact_cause(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            OdgError::Container(e) => write!(f, "{e}"),
+            OdgError::MissingManifest => write!(f, "this is not an OpenDocument package: it has no META-INF/manifest.xml"),
+            OdgError::ManifestMalformed { detail } => write!(f, "the package's manifest cannot be read: {}", shown_escaped(detail).escape_debug()),
+            OdgError::NotADrawing { media_type } => {
+                write!(f, "this is not a drawing: the package says it is \"{}\"", shown_escaped(media_type).escape_debug())
+            }
+            OdgError::NoDrawingContent { missing: Missing::ContentPart } => write!(f, "the package holds no drawing: it has no content.xml"),
+            OdgError::NoDrawingContent { missing: Missing::DrawingBody } => {
+                write!(f, "the package holds no drawing: the body of its content.xml holds no office:drawing")
+            }
+            OdgError::NoDrawingContent { missing: Missing::FlatBody } => {
+                write!(f, "the document holds no drawing: it has no office:body, or its body holds no office:drawing")
+            }
+            OdgError::UnexpectedFlatRoot { root } => {
+                write!(f, "this XML file is not an OpenDocument drawing: its root is \"{}\", not office:document", shown_escaped(root).escape_debug())
+            }
+            OdgError::EncryptedPackage => {
+                write!(f, "the drawing is password-protected, and DiaCraft cannot open protected drawings yet")
+            }
+            OdgError::Xml { part, error } => write!(f, "\"{}\": {error}", shown_escaped(part).escape_debug()),
+            OdgError::Limit { kind, max } => write!(f, "the package holds more than {max} {}", kind.what()),
+            OdgError::CompareCopies { max } => write!(
+                f,
+                "comparing these drawings would have to copy more than {max} bytes (a picture named by many frames, a long address given to many elements, or picture data) to put one in the form of the other"
+            ),
+            OdgError::UnexpectedRoot { part } => write!(f, "\"{part}\" does not hold what an OpenDocument package's {part} holds"),
+            OdgError::TooComplex { what, max } => write!(f, "the drawing holds more than {max} {what}"),
+            OdgError::Model(e) => write!(f, "the drawing is past a limit of the document: {e}"),
+        }
+    }
+
     /// Which of three things a person is told ([`ErrorKind`]).
     pub fn kind(&self) -> ErrorKind {
         match self {
@@ -149,36 +203,10 @@ impl From<ContainerError> for OdgError {
 
 impl fmt::Display for OdgError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            OdgError::Container(e) => write!(f, "{e}"),
-            OdgError::MissingManifest => write!(f, "this is not an OpenDocument package: it has no META-INF/manifest.xml"),
-            OdgError::ManifestMalformed { detail } => write!(f, "the package's manifest cannot be read: {}", shown_escaped(detail).escape_debug()),
-            OdgError::NotADrawing { media_type } => {
-                write!(f, "this is not a drawing: the package says it is \"{}\"", shown_escaped(media_type).escape_debug())
-            }
-            OdgError::NoDrawingContent { missing: Missing::ContentPart } => write!(f, "the package holds no drawing: it has no content.xml"),
-            OdgError::NoDrawingContent { missing: Missing::DrawingBody } => {
-                write!(f, "the package holds no drawing: the body of its content.xml holds no office:drawing")
-            }
-            OdgError::NoDrawingContent { missing: Missing::FlatBody } => {
-                write!(f, "the document holds no drawing: it has no office:body, or its body holds no office:drawing")
-            }
-            OdgError::UnexpectedFlatRoot { root } => {
-                write!(f, "this XML file is not an OpenDocument drawing: its root is \"{}\", not office:document", shown_escaped(root).escape_debug())
-            }
-            OdgError::EncryptedPackage => {
-                write!(f, "the drawing is password-protected, and DiaCraft cannot open protected drawings yet")
-            }
-            OdgError::Xml { part, error } => write!(f, "\"{}\": {error}", shown_escaped(part).escape_debug()),
-            OdgError::Limit { kind, max } => write!(f, "the package holds more than {max} {}", kind.what()),
-            OdgError::CompareCopies { max } => write!(
-                f,
-                "comparing these drawings would have to copy more than {max} bytes (a picture named by many frames, a long address given to many elements, or picture data) to put one in the form of the other"
-            ),
-            OdgError::UnexpectedRoot { part } => write!(f, "\"{part}\" does not hold what an OpenDocument package's {part} holds"),
-            OdgError::TooComplex { what, max } => write!(f, "the drawing holds more than {max} {what}"),
-            OdgError::Model(e) => write!(f, "the drawing is past a limit of the document: {e}"),
-        }
+        let Some(plain) = self.plain_words() else { return self.exact_cause(f) };
+        write!(f, "{plain} (")?;
+        self.exact_cause(f)?;
+        f.write_str(")")
     }
 }
 
@@ -208,3 +236,7 @@ fn xml_kind(error: &XmlError) -> ErrorKind {
         XmlError::TooDeep { .. } | XmlError::TooManyNodes { .. } | XmlError::AttributeTooLarge { .. } => ErrorKind::TooBig,
     }
 }
+
+#[cfg(test)]
+#[path = "../../../unit-tests/crates/odg/src/error/tests.rs"]
+mod tests;

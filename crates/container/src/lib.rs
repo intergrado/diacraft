@@ -10,12 +10,6 @@
 //! the table of errors, which holds for ODF too.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 #![forbid(unsafe_code)]
-#![allow(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    clippy::cast_precision_loss,
-    reason = "header lengths are checked against the ZIP u16 cap by `fits`, and sizes are checked against MAX_PART_BYTES and MAX_PACKAGE_BYTES before the cast"
-)]
 
 pub mod base64;
 pub mod canon;
@@ -42,6 +36,7 @@ pub use xml::XmlError;
 pub use xml::scan as xml_scan;
 pub use zip::inflate;
 
+use std::borrow::Cow;
 use std::fmt;
 
 /// Why an archive could not be read or written. Every error has a [`class`](ContainerError::class): the snake-case word of the error
@@ -56,7 +51,8 @@ pub enum ContainerError {
     NotZip,
     /// The central directory cannot be read, entries overlap or lie about where they are, an entry fails to inflate, or its size or
     /// checksum is not what the archive says. Class `zip_corrupt`.
-    ZipCorrupt { detail: String },
+    /// The `detail` is borrowed when it is a sentence written in the code, and owned when it was put together and may hold a name or a number of the file.
+    ZipCorrupt { detail: Cow<'static, str> },
     /// A name with `..`, a leading slash, a backslash or a drive letter. Class `path_traversal`.
     PathTraversal { name: String },
     /// A name that is not a legal name for another reason: empty, longer than the limit, or a Unicode path that disagrees with the name
@@ -109,6 +105,8 @@ impl fmt::Display for ContainerError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             ContainerError::NotZip => write!(f, "not a ZIP archive"),
+            // A sentence of the code holds nothing to escape; one that was put together may.
+            ContainerError::ZipCorrupt { detail: Cow::Borrowed(detail) } => write!(f, "the ZIP archive is damaged: {detail}"),
             ContainerError::ZipCorrupt { detail } => write!(f, "the ZIP archive is damaged: {}", detail.escape_debug()),
             ContainerError::PathTraversal { name } => write!(f, "item name \"{}\" would leave the package", name.escape_debug()),
             ContainerError::InvalidPartName { name, reason } => write!(f, "item name \"{}\" is not a legal name: {reason}", name.escape_debug()),

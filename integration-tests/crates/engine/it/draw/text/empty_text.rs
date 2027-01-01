@@ -11,6 +11,7 @@
 
 use diacraft_doc::{CellAddr, Document, Owner, Resolver, SheetRef, TextPart};
 use diacraft_engine::Session;
+use diacraft_engine::draw::set_text as write_text;
 use diacraft_engine::stencil::all_masters;
 use diacraft_render::{Rendered, View};
 use serde_json::json;
@@ -76,6 +77,13 @@ fn num(d: &Document, id: u32, cell: &str) -> f64 {
     let at = d.find_shape(Owner::Page(first_page(d)), id).unwrap_or_else(|| panic!("no shape {id}"));
     let found = Resolver::new(d).resolve(&SheetRef::Shape(at), &CellAddr::direct(cell)).unwrap_or_else(|| panic!("shape {id} has no {cell}"));
     found.value.cell.and_then(|c| c.value.as_ref()).and_then(|v| v.number()).unwrap_or_else(|| panic!("shape {id}: {cell} holds no number"))
+}
+
+/// Whether nothing of the words of the shape `id` is drawn: its `HideText`.
+fn is_hidden(d: &Document, id: u32) -> bool {
+    let at = d.find_shape(Owner::Page(first_page(d)), id).unwrap_or_else(|| panic!("no shape {id}"));
+    let found = Resolver::new(d).resolve(&SheetRef::Shape(at), &CellAddr::direct("HideText"));
+    found.and_then(|cell| cell.value.cell.and_then(|c| c.value.as_ref().and_then(diacraft_doc::Value::number))).is_some_and(|v| v != 0.0)
 }
 
 /// The characters a shape shows: its own `Text`, and when it has none its master shape's. Fields show their results.
@@ -255,11 +263,20 @@ fn every_shape_of_every_master_that_shows_a_placeholder_shows_nothing_once_its_t
             Err(_) => continue,
         };
         for id in tree(doc(&s), top) {
-            if shown(doc(&s), id).is_empty() {
+            // A group's own words that are hidden are not shown: the words of a compact org chart's position stand on its member.
+            if shown(doc(&s), id).is_empty() || is_hidden(doc(&s), id) {
                 continue;
             }
             cleared += 1;
-            if let Err(e) = s.execute("shape.set_text", &json!({"id": id, "text": ""})) {
+            let written = match s.execute("shape.set_text", &json!({"id": id, "text": ""})) {
+                // A locked text takes no `shape.set_text`: it is cleared by the writer that builders and imports use.
+                Err(refused) if refused.to_string().contains("is locked") => {
+                    let page = first_page(doc(&s));
+                    s.edit("test: clear a locked text", |d| write_text(d, page, id, "").map_err(|problem| problem.into_engine("test"))).map(|_| ())
+                }
+                other => other.map(|_| ()),
+            };
+            if let Err(e) = written {
                 failed.push(format!("{} shape {id}: {e}", spec.id));
                 continue;
             }

@@ -11,7 +11,9 @@ use serde_json::json;
 use crate::edit::text::editing::{click_at, drag_tile_to, drag_with, edit_window_with, frame_of, key, shape_ids, three_shapes};
 use crate::edit::text::text_edit::{labelled_window, page_xml};
 use crate::files::fixture;
+use crate::files::picture_export::accept_options;
 use crate::files::saving::{ctrl, ctrl_shift};
+use crate::files::stencil_close::{ask_to_close, closes, press_to_the_end};
 use crate::support::{Rest, TempDir, Window, click, commands, press, run_command};
 
 const PRECIOUS: &[u8] = b"a file that is already here and must not be replaced without asking";
@@ -95,18 +97,18 @@ fn export_asks_before_it_replaces_a_file_whose_name_it_gave_a_type_to() {
     press(&mut w, "backstage.Export");
     w.rest();
     press(&mut w, "replace.replace");
-    w.rest();
+    accept_options(&mut w);
     assert!(std::fs::read(&existing).unwrap().starts_with(b"\x89PNG"), "Replace writes the picture");
     // With its type, or with nothing there: no question.
     let (mut w, _) = labelled_window(&dir, |app| app.with_export_picker(export_picker(existing.clone())));
     run_command(&mut w, "window.backstage", json!({"page": "Home"}));
     press(&mut w, "backstage.Export");
     w.rest();
-    assert!(!w.state().replace_prompt_open());
+    assert!(!w.state().replace_prompt_open() && w.state().picture_card_open());
     let (mut w, _) = labelled_window(&dir, |app| app.with_export_picker(export_picker(dir.file("new"))));
     run_command(&mut w, "window.backstage", json!({"page": "Home"}));
     press(&mut w, "backstage.Export");
-    w.rest();
+    accept_options(&mut w);
     assert!(!w.state().replace_prompt_open() && dir.file("new.png").exists());
 }
 
@@ -204,17 +206,17 @@ fn a_close_that_saves_waits_for_the_answer_about_a_changed_file() {
     assert!(page_xml(&path).contains(fixture::LABEL_TEXT));
 }
 
-/// A cancelled question ends what was waiting on the save: a New that was to follow does not happen.
+/// A cancelled question ends what was waiting on the save: a close that was to follow does not happen.
 #[test]
-fn cancelling_the_question_cancels_the_new_that_waited_for_the_save() {
+fn cancelling_the_question_cancels_the_close_that_waited_for_the_save() {
     let dir = TempDir::new("changed-new");
     let (mut w, path) = labelled_window(&dir, |app| app);
     run_command(&mut w, "shape.move", json!({"ids": [1], "dx": 1.0, "dy": 0.0}));
     std::fs::write(&path, CHANGED).unwrap();
-    key(&mut w, Key::N, ctrl());
+    ask_to_close(&mut w);
     press(&mut w, "prompt.save");
     w.rest();
-    press(&mut w, "changed.cancel");
+    assert!(!closes(&press_to_the_end(&mut w, "changed.cancel")));
     assert!(!w.state().changed_prompt_open() && !w.state().prompt_open());
     assert_eq!(w.state().window_title(), "*labelled.vsdx - DiaCraft", "still the drawing, still unsaved");
     assert_eq!(std::fs::read(&path).unwrap(), CHANGED);
@@ -317,7 +319,8 @@ fn keys_under_the_file_view_do_not_reach_the_drawing() {
     // The commands on files are still the File view's keys: New works from it.
     run_command(&mut w, "window.backstage", json!({"page": "Home"}));
     key(&mut w, Key::N, ctrl());
-    assert!(w.state().prompt_open(), "Ctrl+N asks from the File view as it does from the drawing");
+    assert_eq!(w.state().window_title(), "Drawing2 - DiaCraft", "Ctrl+N makes a drawing from the File view as it does from the drawing");
+    assert!(w.state().window_state()["backstage"].is_null());
 }
 
 /// With the question about unsaved changes on the screen, a drag on the drawing, a click on a shape, Delete, the toolbar, a tile of the Shapes
@@ -326,7 +329,7 @@ fn keys_under_the_file_view_do_not_reach_the_drawing() {
 fn a_question_takes_the_keys_and_the_pointer_from_everything_under_it() {
     let mut w = edit_window_with([1280.0, 900.0], |app| app);
     let ids = three_shapes(&mut w);
-    key(&mut w, Key::N, ctrl());
+    ask_to_close(&mut w);
     assert!(w.state().prompt_open());
     w.rest();
     let revision = w.state().session().revision();
@@ -404,7 +407,7 @@ fn the_cards_fit_a_narrow_window_and_a_wide_one() {
     assert!(w.state().changed_prompt_open());
     check(&mut w, &["changed.overwrite", "changed.save_as", "changed.cancel"]);
     press(&mut w, "changed.cancel");
-    key(&mut w, Key::N, ctrl());
+    ask_to_close(&mut w);
     assert!(w.state().prompt_open());
     w.rest();
     check(&mut w, &["prompt.save", "prompt.dont_save", "prompt.cancel"]);

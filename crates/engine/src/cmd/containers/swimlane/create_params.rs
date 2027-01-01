@@ -6,10 +6,11 @@ use crate::Session;
 use crate::cmd::optional_text;
 use crate::cmd::params::{optional_number, units_per_inch};
 use crate::draw;
-use crate::draw::container::Dir;
-use crate::draw::container::swimlane::{DEFAULT_THICKNESS_INCHES, MAX_NEW};
+use crate::draw::container::swimlane::{DEFAULT_THICKNESS_INCHES, MAX_NEW, frame_heading};
 use crate::draw::container::swimlane_style::FlowchartStyle;
+use crate::draw::container::{Dir, phase_band_inches};
 use crate::error::{Result, bad};
+use crate::stencil::Units;
 use crate::stencil::swimlane::{LANE_LABEL, PHASE_LABEL};
 
 /// What `swimlane.create` is asked for, checked.
@@ -56,12 +57,17 @@ pub(super) fn params_of<'a>(s: &Session, p: &'a Value, cmd: &str) -> Result<Crea
     if thicknesses.len() > lanes {
         return Err(bad(cmd, format!("`thicknesses` holds {} thicknesses, more than the {lanes} lanes", thicknesses.len())));
     }
-    let (setup, k) = {
+    let (setup, k, units) = {
         let doc = s.document_or(cmd)?;
-        (draw::read_setup(doc, page).map_err(|e| e.into_engine(cmd))?, units_per_inch(doc, page))
+        (draw::read_setup(doc, page).map_err(|e| e.into_engine(cmd))?, units_per_inch(doc, page), Units::of_page(doc, page))
     };
+    let phase_band = optional_number(p, "phase_band", cmd)?;
+    // The frame stands above the first lane: its heading and, over lanes that lie across the page, the band of the phases' titles. The default starts the lanes as far below the
+    // page's top as that takes, so that the frame lies on the page.
+    let band = if dir == Dir::Down && phases > 0 { phase_band.unwrap_or_else(|| phase_band_inches(units)) } else { 0.0 };
+    let over_lanes = frame_heading(1.0, units) + band;
     let x = optional_number(p, "x", cmd)?.unwrap_or(0.5);
-    let y = optional_number(p, "y", cmd)?.unwrap_or(setup.height - 0.5);
+    let y = optional_number(p, "y", cmd)?.unwrap_or(setup.height - over_lanes.max(0.5));
     let room = match dir {
         Dir::Down => setup.width,
         Dir::Across => setup.height,
@@ -69,7 +75,6 @@ pub(super) fn params_of<'a>(s: &Session, p: &'a Value, cmd: &str) -> Result<Crea
     let length = optional_number(p, "length", cmd)?.unwrap_or((room - 1.0).max(4.0));
     let thickness = optional_number(p, "thickness", cmd)?.unwrap_or(DEFAULT_THICKNESS_INCHES);
     let margin = optional_number(p, "margin", cmd)?;
-    let phase_band = optional_number(p, "phase_band", cmd)?;
     let lane_label = optional_text(p, "label", cmd)?.unwrap_or(LANE_LABEL);
     let phase_label = optional_text(p, "phase_label", cmd)?.unwrap_or(PHASE_LABEL);
     let style = super::optional_style(p, cmd)?;

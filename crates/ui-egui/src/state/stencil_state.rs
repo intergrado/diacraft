@@ -7,7 +7,10 @@ use std::sync::mpsc::Receiver;
 
 use crate::files::file_open::FilePicker;
 use crate::stencils::cache::{Figures, Icons};
-use crate::stencils::{AvailableStencil, Scratch, StencilInfo};
+use crate::stencils::pattern_use::offers::OwnPatterns;
+use crate::stencils::stencil_reads::{ReadRunner, StencilReads};
+use crate::stencils::tile_reads::TileReads;
+use crate::stencils::{AvailableStencil, LineArts, Scratch, StencilInfo};
 
 /// What the Shapes window remembers.
 #[derive(Default)]
@@ -38,6 +41,10 @@ pub struct StencilState {
     pub figures: Figures,
     /// The pictures of masters' icons, by the same key (`None`: the icon is not one the window reads), held the same way.
     pub icons: Icons,
+    /// The drawing's own patterns, for the lists that offer them.
+    pub(crate) own_patterns: OwnPatterns,
+    /// The lines that the tiles of the built-in line patterns show.
+    pub(crate) line_arts: LineArts,
     /// The files the window opened stencils from, by the stencil's id: what is opened again in a drawing that is read from a file (the session is a new one then). A figure is not drawn
     /// from the file again: the session that draws it takes the model the window's session holds.
     /// With the scope each was opened in (`diacraft_engine::file_access`): a stencil a request opened is read again under that request's roots, and one the person opened under none.
@@ -61,6 +68,9 @@ pub struct StencilState {
     pub pick: Option<Receiver<Option<PathBuf>>>,
     /// A command asked for the chooser: the next frame shows it.
     pub want_dialog: bool,
+    /// The `stencil.open` that runs now is one a heading of the search results asked for: the stencil it opens is **not put on view**, since another stencil on view would end
+    /// the search. Set only while that command runs, also when it runs again after it waited for its file.
+    pub keep_view: bool,
     /// The results of the last search for shapes (`shapes.search`), kept as the stencil `search` until the box is cleared or another search is made.
     pub search: Option<crate::stencils::Found>,
     /// Whether a search takes any of the words (OR) and not all of them (AND, the default).
@@ -80,6 +90,25 @@ pub struct StencilState {
     pub strip_list: Option<StripList>,
     /// The pane's own look and keyboard (`shapes_window.rs`).
     pub pane: crate::stencils::shapes_window::PaneState,
+    /// The box a master's name is typed in, the question before a master in use is deleted and the dialog New Master / Master Properties,
+    /// while they are open.
+    pub(crate) renaming: Option<crate::stencils::shapes_window::RenameBox>,
+    pub(crate) delete_question: Option<crate::stencils::shapes_window::DeleteQuestion>,
+    pub(crate) master_dialog: Option<crate::stencils::shapes_window::MasterDialog>,
+    /// The empty part of the gallery takes the keyboard in the next frame: its last master has gone.
+    pub(crate) focus_gallery: bool,
+    /// The list and the card of My Shapes' submenus (`shapes_window/menus/my_shapes.rs`).
+    pub(crate) my_shapes: crate::stencils::shapes_window::MyShapesState,
+    /// The drag under way over the Shapes window: what it would drop, and where.
+    pub(crate) drops: crate::stencils::shapes_window::stencil_drop::DropState,
+    /// What the status bar last said of the master the Connector tool draws (`edit/drags/join_master.rs`).
+    pub(crate) followed: Option<crate::edit::drags::join_master::Followed>,
+    /// The stencil files a person chose that are read beside the window's thread (`stencils/stencil_reads.rs`).
+    pub(crate) reads: StencilReads,
+    /// The bundled stencils read beside the window's thread for the tiles in view (`stencils/tile_reads.rs`).
+    pub(crate) tile_reads: TileReads,
+    /// What runs a read beside the window's thread where a test gives it (else a thread of its own).
+    pub(crate) runner: Option<ReadRunner>,
 }
 
 /// What the minimised strip's menu remembers of its list of open stencils while it is open. The list keeps the height it had when the menu opened, as far as its rows reach, so that the
@@ -106,12 +135,36 @@ pub struct Zones {
 }
 
 impl StencilState {
+    /// Gives the Shapes window of the drawing that comes to the front, `to`, what is the person's: the chooser of a stencil file, how a search takes its words, the order of the
+    /// titles and the sizes of the pane. The stencils open, the files being read, the one shown, the words of the filter and the search are each drawing's.
+    pub(crate) fn hand_over(&mut self, to: &mut StencilState) {
+        to.picker = self.picker.take();
+        to.pick = self.pick.take();
+        to.runner.clone_from(&self.runner);
+        to.want_dialog = std::mem::take(&mut self.want_dialog);
+        to.search_any = self.search_any;
+        to.order = std::mem::take(&mut self.order);
+        to.pane.titles_height = self.pane.titles_height;
+        to.pane.titles_shown = self.pane.titles_shown;
+        to.pane.tips_off = self.pane.tips_off;
+        if self.fixed {
+            // A list that was given to the window is every drawing's.
+            (to.fixed, to.list, to.available) = (true, self.list.clone(), Arc::clone(&self.available));
+        }
+    }
+
     /// Forgets the list that was read, so that the next frame reads it again: a new drawing has the stencils its template opened.
     pub(crate) fn forget_list(&mut self) {
         if !self.fixed {
             self.list = None;
             self.listed_for.clear();
         }
+    }
+
+    /// Notes what the list was read for. The pictures of icons are forgotten with it, since a master of a stencil that was made again may have another icon.
+    pub(crate) fn listed(&mut self, opened: Vec<String>) {
+        self.listed_for = opened;
+        self.icons.clear();
     }
 
     /// Forgets what was read of the stencils opened, so that the next frame reads it again.

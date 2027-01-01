@@ -35,12 +35,20 @@ diacraft-formula = { workspace = true }
 diacraft-geom = { workspace = true }
 # The metafile reader (standalone): which of a frame's pictures is drawn whole.
 diacraft-metafile = { workspace = true }
+# The SVG reader (layer 3, before this crate: `INTRA_LAYER_ORDER`): which of a frame's pictures is drawn, judged as Insert, Pictures judges an SVG.
+diacraft-svg = { workspace = true }
 # The ShapeSheet XML codec (layer 2): DiaCraft's cells in a drawing are carried by the code that carries them in the other format.
 diacraft-sheetxml = { workspace = true }
+# Where the words after a bullet start (layer 2, `diacraft_text::bullet_gap`): the widths of a list say the distance the layout gives.
+diacraft-text = { workspace = true }
 # The value a date or a time field's element states (`read/values/units.rs`): all date conversion goes through jiff (AGENTS.md).
 jiff = { workspace = true }
 # The preset shapes (`read/preset/`, ported from DeckCraft) are built as kurbo paths.
 kurbo = { workspace = true }
+
+[build-dependencies]
+# `build.rs` deflates the table of the refusals' sentences, and a save that is refused inflates it once, with the container's inflate (`write/save/person.rs`).
+flate2 = { version = "1.1.11", default-features = false, features = ["rust_backend"] }
 
 [dev-dependencies]
 # This crate's own tests use the test-support helpers, so they turn it on, whichever package is tested.
@@ -56,6 +64,8 @@ crc32fast = "1.5.6"
 # The doors and the models of the tests (`integration-tests/crates/odg/it/read/door.rs`). The testkit depends on the engine, which depends on this crate; Cargo allows
 # that cycle for a dev-dependency, and the tests that use it are integration tests (`integration-tests/crates/odg/it`), which link this crate once.
 diacraft-testkit = { workspace = true }
+# The arguments of the program's commands that the tests of an edited line run (`integration-tests/crates/odg/it/support/line_edits.rs`).
+serde_json = { workspace = true }
 # The counting allocator of the test binary (`integration-tests/crates/odg/it/main.rs`): `memory_counted` counts what a read keeps.
 stats_alloc = { workspace = true }
 

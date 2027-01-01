@@ -2,7 +2,7 @@
 //! formulas of its size and place, in its entry of DiaCraft's document file, and every member keeps its own and its master's on its style (the bullets on a group's own frame formulas and on a member's). Each case saves, reopens and then **edits** the drawing, and
 //! compares it with a twin that was never saved after the same edits.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use diacraft_doc::{CellAddr, Document, Member, Owner, Resolver, ShapeRef, SheetRef};
 use diacraft_engine::Session;
@@ -236,7 +236,7 @@ fn an_org_chart_position_read_from_an_odg_follows_its_size_as_the_drawing_never_
     assert_eq!(formula_of(&before, "Height").as_deref(), Some("Sheet.G!Height*0.03"));
     // The rule stands under the name and, while the card shows no picture, under the centred words.
     assert_eq!(formula_of(&before, "PinX").as_deref(), Some("IF(Sheet.G!User.DiaCraftOrgPictureHidden=1,Sheet.G!Width*0.5,Sheet.G!Width*0.71)"));
-    assert_eq!(formula_of(&before, "PinY").as_deref(), Some("Sheet.G!Height*0.342619048"));
+    assert_eq!(formula_of(&before, "PinY").as_deref(), Some("Sheet.G!Height*0.342619048-Sheet.G!User.DiaCraftOrgNameGrowth"));
     assert_as_twin(&s, id, &t, read, "read");
     resize_to_width(&mut s, id, 3.25);
     resize_to_width(&mut t, read, 3.25);
@@ -282,7 +282,7 @@ fn the_member_groups_entry_holds_its_formulas_and_a_save_with_no_edit_writes_the
         ("Width", "Sheet.1!Width*0.5"),
         ("Height", "Sheet.1!Height*0.03"),
         ("PinX", "IF(Sheet.1!User.DiaCraftOrgPictureHidden=1,Sheet.1!Width*0.5,Sheet.1!Width*0.71)"),
-        ("PinY", "Sheet.1!Height*0.342619048"),
+        ("PinY", "Sheet.1!Height*0.342619048-Sheet.1!User.DiaCraftOrgNameGrowth"),
     ] {
         let at = entry.find(&format!("N=\"{cell}\"")).unwrap_or_else(|| panic!("no {cell} in {entry}"));
         let element = &entry[at..at + entry[at..].find('>').unwrap()];
@@ -610,4 +610,170 @@ fn a_formula_of_the_place_of_a_shape_of_the_file_put_into_a_new_group_is_judged_
     let after = frames(doc(&u), first_page(doc(&u)), read);
     assert_eq!(after.iter().filter(|(k, f)| k.ends_with(".PinX") && k.starts_with("G.") && f.formula.is_some()).count(), 0, "{after:#?}");
     assert!(opened["file"]["warnings"].to_string().contains("position changed"), "{opened}");
+}
+
+/// An org chart position whose markup another program rounded to a hundredth of a millimetre keeps its height and its members' size formulas, and still widens its members as the drawing never saved does.
+#[test]
+fn an_org_chart_group_saved_on_a_hundredth_mm_grid_keeps_its_height_and_its_members_formulas() {
+    let dir = Dir::new();
+    let (mut s, id) = position();
+    set_size(&mut s, id, "Width", 2.34567);
+    set_size(&mut s, id, "Height", 1.76543);
+    let path = dir.path("position.odg");
+    run(&mut s, "file.save_as", json!({ "path": path }));
+    let bytes = dir.read("position.odg");
+    let content = content_of(&bytes);
+    let rounded = rounded_to_a_hundredth_mm(&content);
+    assert_ne!(rounded, content, "the markup has lengths off the grid");
+    let edited = crate::draw::connect::conn_points::conn_points_files::with_content(&bytes, &rounded);
+    let edited_path = dir.write("rounded.odg", &edited);
+    let mut t = Session::isolated();
+    run(&mut t, "file.open", json!({ "path": edited_path }));
+    let read = first_shape(&t, 0);
+    let before = frames(doc(&s), first_page(doc(&s)), id);
+    let opened = frames(doc(&t), first_page(doc(&t)), read);
+    let height = opened.get("G.Height").and_then(|f| f.value).unwrap_or(f64::NAN);
+    assert!(near(height, 1.76543), "the group is 1.76543 in high: {height} in {opened:#?}");
+    let sides = |all: &BTreeMap<String, Frame>| {
+        all.iter()
+            .filter(|(key, frame)| key.matches('.').count() >= 2 && (key.ends_with(".Width") || key.ends_with(".Height")) && frame.formula.is_some())
+            .map(|(key, frame)| (key.clone(), frame.formula.clone()))
+            .collect::<BTreeMap<_, _>>()
+    };
+    let want = sides(&before);
+    assert!(!want.is_empty(), "the members have size formulas: {before:#?}");
+    assert_eq!(sides(&opened), want, "the members keep their size formulas: {opened:#?}");
+    resize_to_width(&mut s, id, 3.0);
+    resize_to_width(&mut t, read, 3.0);
+    assert_as_near_twin(&s, id, &t, read, "made 3 in wide");
+}
+
+/// The same position widened by the cell a person types, after another program wrote its lengths on a hundredth of a millimeter.
+#[test]
+fn an_org_chart_group_saved_on_a_grid_follows_a_width_typed_in_its_cell() {
+    let dir = Dir::new();
+    let (mut s, id) = position();
+    set_size(&mut s, id, "Width", 2.34567);
+    set_size(&mut s, id, "Height", 1.76543);
+    let (mut t, read) = saved_on_a_grid(&mut s, &dir);
+    set_size(&mut s, id, "Width", 3.0);
+    set_size(&mut t, read, "Width", 3.0);
+    assert_as_near_twin(&s, id, &t, read, "the cell Width made 3 in");
+}
+
+/// A group turned off the quarter turns, and one turned by a quarter turn, keep their turn, their size and their members' formulas after another program wrote lengths on a hundredth of a millimeter and
+/// turns on a hundredth of a degree; and a new width of the group then moves and sizes the members as in the drawing never saved.
+#[test]
+fn a_turned_group_saved_on_a_grid_by_another_program_keeps_its_turn_and_its_size() {
+    for degrees in [90.0_f64, 23.4567] {
+        let dir = Dir::new();
+        let mut s = diacraft_testkit::fixtures::blank_session();
+        let page = first_page(doc(&s));
+        let made: Vec<u32> = [[[1.01234, 1.02345], [3.03456, 2.04567]], [[3.54321, 1.31234], [4.65432, 2.98765]]]
+            .into_iter()
+            .map(|points| id_of(&run(&mut s, "shape.draw", json!({ "page": page, "tool": "rectangle", "points": points }))))
+            .collect();
+        let group = id_of(&run(&mut s, "shape.group", json!({ "page": page, "ids": made })));
+        run(&mut s, "shape.rotate", json!({ "ids": [group], "angle": degrees }));
+        let (mut t, read) = saved_on_a_grid(&mut s, &dir);
+        let before = frames(doc(&s), first_page(doc(&s)), group);
+        let opened = frames(doc(&t), first_page(doc(&t)), read);
+        for name in ["G.Angle", "G.Width", "G.Height"] {
+            let value = |all: &BTreeMap<String, Frame>| all.get(name).and_then(|f| f.value).unwrap_or(0.0);
+            assert!(near(value(&before), value(&opened)), "{degrees}: {name} {} against {}", value(&before), value(&opened));
+        }
+        set_size(&mut s, group, "Width", 5.0);
+        set_size(&mut t, read, "Width", 5.0);
+        assert_as_near_twin(&s, group, &t, read, &format!("turned {degrees}, made 5 in wide"));
+    }
+}
+
+/// `s` saved as `.odg` in `dir`, its lengths then written on a hundredth of a millimeter and its turns on a hundredth of a degree, and read again: the session and the number of its first shape.
+#[track_caller]
+fn saved_on_a_grid(s: &mut Session, dir: &Dir) -> (Session, u32) {
+    run(s, "file.save_as", json!({ "path": dir.path("drawn.odg") }));
+    let bytes = dir.read("drawn.odg");
+    let content = content_of(&bytes);
+    let rounded = turns_and_places_rounded(&rounded_to_a_hundredth_mm(&content));
+    assert_ne!(rounded, content, "the markup has numbers off the grid");
+    let edited = crate::draw::connect::conn_points::conn_points_files::with_content(&bytes, &rounded);
+    let mut t = Session::isolated();
+    run(&mut t, "file.open", json!({ "path": dir.write("rounded.odg", &edited) }));
+    let read = first_shape(&t, 0);
+    (t, read)
+}
+
+/// The shape `read_id` has the frames of `never_id` as near as a file on those grids gives them, 0.001 inch for a length and 2E-4 radian for a turn (a turn or a flip that is not listed is 0), and every
+/// formula it had.
+#[track_caller]
+fn assert_as_near_twin(never: &Session, never_id: u32, read: &Session, read_id: u32, what: &str) {
+    let a = frames(doc(never), first_page(doc(never)), never_id);
+    let b = frames(doc(read), first_page(doc(read)), read_id);
+    let value = |all: &BTreeMap<String, Frame>, key: &str| all.get(key).and_then(|f| f.value).unwrap_or(0.0);
+    let keys: BTreeSet<&String> = a.keys().chain(b.keys()).collect();
+    let bad: Vec<String> = keys
+        .into_iter()
+        .filter(|key| (value(&a, key) - value(&b, key)).abs() > if key.ends_with(".Angle") { 2e-4 } else { 1e-3 })
+        .map(|key| format!("{key}: {} against {}", value(&a, key), value(&b, key)))
+        .collect();
+    assert_eq!(bad, Vec::<String>::new(), "{what}: the values differ from the drawing never saved");
+    assert_eq!(formulas_lost(&a, &b), Vec::<String>::new(), "{what}: formulas lost");
+}
+
+/// Each `rotate (…) translate (…)` of `content` with the turn on a hundredth of a degree and the two lengths on a hundredth of a millimeter.
+fn turns_and_places_rounded(content: &str) -> String {
+    let mut out = String::with_capacity(content.len());
+    let mut rest = content;
+    while let Some(at) = rest.find("rotate (") {
+        let start = at + "rotate (".len();
+        let Some((turn, tail)) = rest[start..].split_once(") translate (") else { break };
+        let Some((places, after)) = tail.split_once(')') else { break };
+        let radians: f64 = turn.trim().parse().expect("a turn");
+        let rounded = ((radians.to_degrees() * 100.0).round() / 100.0).to_radians();
+        let places: Vec<String> = places.split_whitespace().map(length_on_a_hundredth_mm_grid).collect();
+        out.push_str(&rest[..start]);
+        out.push_str(&format!("{rounded}) translate ({})", places.join(" ")));
+        rest = after;
+    }
+    out.push_str(rest);
+    out
+}
+
+/// A length written as a number and a unit, rounded to a hundredth of a millimetre and written in millimetres.
+fn length_on_a_hundredth_mm_grid(value: &str) -> String {
+    let trimmed = value.trim();
+    let Some((number, unit)) = ["mm", "cm", "in", "pt", "pc"].iter().find_map(|unit| trimmed.strip_suffix(*unit).map(|number| (number, *unit)))
+    else {
+        return value.to_owned();
+    };
+    let Ok(n) = number.trim().parse::<f64>() else { return value.to_owned() };
+    let mm = match unit {
+        "mm" => n,
+        "cm" => n * 10.0,
+        "in" => n * 25.4,
+        "pt" => n * 25.4 / 72.0,
+        _ => n * 25.4 / 6.0,
+    };
+    let rounded = (mm * 100.0).round() / 100.0;
+    let rounded = if rounded == 0.0 { 0.0 } else { rounded };
+    format!("{rounded:.2}mm")
+}
+
+/// `content` with every `svg:x`, `svg:y`, `svg:width` and `svg:height` length rounded to a hundredth of a millimetre.
+fn rounded_to_a_hundredth_mm(content: &str) -> String {
+    let keys = [r#"svg:x=""#, r#"svg:y=""#, r#"svg:width=""#, r#"svg:height=""#];
+    let mut out = String::with_capacity(content.len());
+    let mut rest = content;
+    loop {
+        let next = keys.iter().filter_map(|key| rest.find(key).map(|at| (at, *key))).min_by_key(|(at, _)| *at);
+        let Some((at, key)) = next else { break };
+        let start = at + key.len();
+        let Some(len) = rest[start..].find('"') else { break };
+        out.push_str(&rest[..start]);
+        out.push_str(&length_on_a_hundredth_mm_grid(&rest[start..start + len]));
+        out.push('"');
+        rest = &rest[start + len + 1..];
+    }
+    out.push_str(rest);
+    out
 }

@@ -6,6 +6,12 @@
   <title>Save in another format · DiaCraft</title>
   <meta name="description" content="Save a DiaCraft drawing as another type: .diacraft, VSDX, OpenDocument or .drawio. Learn what each keeps and how to read the card after the save." />
   <link rel="canonical" href="https://diacraft.dev/help/save-across-formats" />
+  <link rel="alternate" hreflang="en" href="https://diacraft.dev/help/save-across-formats" data-generated="i18n" />
+  <link rel="alternate" hreflang="de" href="https://diacraft.dev/de/help/save-across-formats" data-generated="i18n" />
+  <link rel="alternate" hreflang="es" href="https://diacraft.dev/es/help/save-across-formats" data-generated="i18n" />
+  <link rel="alternate" hreflang="fr" href="https://diacraft.dev/fr/help/save-across-formats" data-generated="i18n" />
+  <link rel="alternate" hreflang="pt-BR" href="https://diacraft.dev/pt-br/help/save-across-formats" data-generated="i18n" />
+  <link rel="alternate" hreflang="x-default" href="https://diacraft.dev/help/save-across-formats" data-generated="i18n" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="DiaCraft" />
   <meta property="og:title" content="Save in another format · DiaCraft" />
@@ -15,6 +21,11 @@
   <meta property="og:image:alt" content="DiaCraft diagramming software, illustrated with an octopus connecting shapes." />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
+  <meta property="og:locale" content="en_US" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="de_DE" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="es_ES" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="fr_FR" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="pt_BR" data-generated="i18n" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Save in another format · DiaCraft" />
   <meta name="twitter:description" content="Save a DiaCraft drawing as another type: .diacraft, VSDX, OpenDocument or .drawio. Learn what each keeps and how to read the card after the save." />
@@ -25,7 +36,7 @@
   <link rel="icon" href="/assets/icon-32.png" type="image/png" sizes="32x32" />
   <link rel="apple-touch-icon" href="/assets/icon-180.png" />
   <link rel="manifest" href="/site.webmanifest" />
-  <link rel="preload" href="/assets/hashed/besley-roman.f57f2cfa6c84.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+  <link rel="preload" href="/assets/hashed/besley-roman.2c0b2ec8fc3f.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
   <link rel="stylesheet" href="/styles.css" />
   <script type="application/ld+json" data-generated="">
     {
@@ -79,7 +90,7 @@
                 <tr><th scope="col">The drawing</th><th scope="col">Save As offers</th></tr>
               </thead>
               <tbody>
-                <tr><th scope="row">Any drawing or template</th><td><code>.diacraft</code>, <code>.diacraft-template</code>, <code>.odg</code>, <code>.otg</code>, <code>.drawio</code>, <code>.drawio.svg</code>, <code>.drawio.png</code>, <code>.vsdx</code>, <code>.vsdm</code>, <code>.vssx</code>, <code>.vssm</code>, <code>.vstx</code> and <code>.vstm</code>, its own type first</td></tr>
+                <tr><th scope="row">Any drawing or template</th><td><code>.diacraft</code>, <code>.diacraft-template</code>, <code>.odg</code>, <code>.otg</code>, <code>.drawio</code>, <code>.drawio.svg</code>, <code>.drawio.png</code>, <code>.bpmn</code>, <code>.excalidraw</code>, <code>.vsdx</code>, <code>.vsdm</code>, <code>.vssx</code>, <code>.vssm</code>, <code>.vstx</code> and <code>.vstm</code>, its own type first</td></tr>
                 <tr><th scope="row">A stencil</th><td><code>.diacraft-stencil</code>, <code>.vssx</code> and <code>.vssm</code>, its own type first</td></tr>
               </tbody>
             </table>
@@ -93,6 +104,7 @@
             <li><strong><code>.diacraft</code></strong> keeps everything, also what a VSDX file or an OpenDocument drawing held that DiaCraft has no place for of its own. See <a href="/help/diacraft-files.html">DiaCraft's own files</a>.</li>
             <li><strong>A VSDX type or an OpenDocument type</strong> keeps the pages, shapes, connectors, text and data in the type's own way. What the type has no place for is kept inside the file in DiaCraft's own way, so DiaCraft reads it back. Another program that saves the file may leave that part out.</li>
             <li><strong>A <code>.drawio</code> type</strong> keeps how the drawing looks, page by page, but not its formulas or its master shapes. See Save a drawing as a .drawio diagram.</li>
+            <li><strong>A BPMN process model</strong> (<code>.bpmn</code>) keeps the BPMN shapes and flows of the drawing, with their places, names, colors and shape data. Shapes that are not BPMN shapes are left out. See Save a drawing as a BPMN process model.</li>
             <li><strong>The Excalidraw scene type</strong> (<code>.excalidraw</code>) keeps how one page looks, but not its formulas, its master shapes or its shape data. See Save a page as an Excalidraw scene.</li>
           </ul>
         </section>
@@ -102,12 +114,14 @@
           <ul>
             <li>the kinds of data the type has no place for, such as line ends, gradients, style names or window settings, which DiaCraft keeps inside the file and reads back;</li>
             <li>that the file carries a macro project or embedded objects that other programs may not show;</li>
+            <li>how many embedded objects and tables of an OpenDocument drawing are only pictures in a VSDX file;</li>
+            <li>how many pictures are empty frames there, because the type does not hold their format;</li>
             <li>how many digital signatures in the file no longer match it.</li>
           </ul>
           <p>An embedded document you deleted is not carried along.</p>
           <p>DiaCraft also reads the new file back and compares it with the drawing. When a part differs, the card says which kinds of things differ and how many.</p>
           <p>Where the type has no place for a formula, the value it worked out is written instead. The card lists those under <em>Written as values the file format holds</em>. If DiaCraft could not read the file back, the card says that the file was written but not checked, and why.</p>
-          <p>The card does not stop the save: the file is written before the card shows. Read it, and close it with its button. The next save replaces it, and New or Open takes it away.</p>
+          <p>The card does not stop the save: the file is written before the card shows. Read it, and close it with its button. The next save replaces it.</p>
         </section>
         <section id="working-copy">
           <h2>Keep a working copy</h2>
@@ -148,7 +162,7 @@
     <div class="wrap foot-inner foot-block">
       <div class="foot-brand">
         <a class="brand" href="/"><img src="/assets/icon-64.png" alt="" width="64" height="64" loading="lazy" />DiaCraft</a>
-        <p>Free diagram software for Linux, Windows, macOS and the browser. Open source, under the MIT or Apache 2.0 licence.</p>
+        <p>Free diagram software for Linux, Windows, macOS and the browser. Open source, under the MIT or Apache 2.0 license.</p>
       </div>
       <nav aria-label="Footer">
         <div><p class="label">Product</p><a href="/features.html">Features</a><a href="/feature-comparison.html">Feature comparison</a><a href="/vsdx-editor.html">Visio alternative</a><a href="/#download">Downloads</a><a href="/browser.html">In your browser</a><a href="/changelog.html">Changelog</a></div>
@@ -156,6 +170,7 @@
         <div><p class="label">Guides</p><a href="/guides/">All guides</a><a href="/guides/getting-started.html">First diagram</a><a href="/guides/file-formats.html">File formats</a><a href="/guides/native-format.html">Native format</a><a href="/guides/command-line.html">Command line</a><a href="/guides/agents.html">AI agents</a></div>
         <div><p class="label">Project</p><a data-repo="" href="https://github.com/intergrado/diacraft" referrerpolicy="strict-origin">GitHub</a><a data-repo="/issues" href="https://github.com/intergrado/diacraft/issues" referrerpolicy="strict-origin">Issues</a><a href="/privacy.html">Privacy</a></div>
       </nav>
+    <nav class="languages" aria-label="Languages" data-generated="i18n"><a href="/help/save-across-formats.html" hreflang="en" lang="en" aria-current="page">English</a> <a href="/de/help/save-across-formats.html" hreflang="de" lang="de">Deutsch</a> <a href="/es/help/save-across-formats.html" hreflang="es" lang="es">Español</a> <a href="/fr/help/save-across-formats.html" hreflang="fr" lang="fr">Français</a> <a href="/pt-br/help/save-across-formats.html" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a></nav>
       <p class="legal">Visio is a trademark of the Microsoft group of companies. OpenDocument Format (ODF) is an OASIS Standard. LibreOffice is a registered trademark of The Document Foundation. OpenOffice and Apache OpenOffice are registered trademarks of The Apache Software Foundation. ArchiMate is a registered trademark of The Open Group. UML and BPMN are trademarks of the Object Management Group. draw.io is a registered trademark of draw.io Ltd. DiaCraft is not affiliated with or endorsed by Microsoft, OASIS, The Document Foundation, The Apache Software Foundation, The Open Group, the Object Management Group or draw.io Ltd. Excalidraw is a trademark of Excalidraw s.r.o.; DiaCraft is not affiliated with or endorsed by Excalidraw s.r.o.</p>
     </div>
   </footer>

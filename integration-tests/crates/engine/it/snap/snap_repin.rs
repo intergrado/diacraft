@@ -8,25 +8,20 @@ use serde_json::{Value, json};
 use super::snap_library_settings::{box_in, close, page_of_shapes, rect, session_of};
 use crate::run;
 
-/// One press of the arrow key to the right (`dx` 1) on shape 1, `tick` inches when nothing is ahead.
+/// One press of the arrow key to the right (`dx` 1) on shape 1, `tick` inches when nothing is ahead. The tick is long, so that it passes the other shapes of these tests.
 fn press_right(s: &mut diacraft_engine::Session) -> serde_json::Value {
-    run(s, "shape.move", json!({"ids": [1], "dx": 1.0, "dy": 0.0, "snap": {"zoom": 96.0, "nudge": {"tick": 0.125}}}))
+    run(s, "shape.move", json!({"ids": [1], "dx": 1.0, "dy": 0.0, "snap": {"zoom": 96.0, "nudge": {"tick": 4.0}}}))
 }
 
 #[test]
-fn a_key_press_whose_nearest_edge_is_behind_the_shape_goes_to_the_next_edge_ahead_and_not_the_tick() {
-    // Shape 1 is (2, 4) to (3, 5). Shape 2 (0, 8) to (2, 9) has its right edge on shape 1's left edge and its middle behind it, so for each side of shape 1 the nearest line of its kind
-    // is behind it or on it. Shape 3 (4.5, 8) to (6.5, 9) is ahead. The press must find shape 3's left edge, 2.5 inches on (the left side lines up with the left side of another
-    // shape), and not go on to the page's right margin, 16.75 inches on, or move the one tick it moves when nothing is ahead. The engine's policy sees every shape of the page,
-    // with no alignment reach, so this test cannot see a fault of a query that has a reach: only the adapter's policy tests ask one
-    // (`snap::adapter::policy_tests::a_key_press_whose_nearest_line_of_a_kind_is_behind_the_box...` holds that one).
+fn a_key_press_passes_the_edges_of_other_shapes_and_the_margin_and_goes_the_tick() {
+    // Shape 1 is (2, 4) to (3, 5). Shape 2 (0, 8) to (2, 9) has its right edge on shape 1's left edge, and shape 3 (4.5, 8) to (6.5, 9) has its left edge 1.5 inches ahead of
+    // shape 1's right. Neither they nor the page's right margin, 16.75 inches on, stop an arrow key: with the grid and the ruler off the press is its tick.
     let mut s = session_of(page_of_shapes(vec![rect(1, 2.0, 4.0, 3.0, 5.0), rect(2, 0.0, 8.0, 2.0, 9.0), rect(3, 4.5, 8.0, 6.5, 9.0)]));
     let r = press_right(&mut s);
     let b = box_in(&s, 1);
-    assert!(close(b.x0, 4.5, 1e-9) && close(b.x1, 5.5, 1e-9) && close(b.y0, 4.0, 1e-9), "{b:?} {r}");
-    let hits = r["snap"]["hits"].as_array().unwrap();
-    assert_eq!(hits.len(), 1, "{r}");
-    assert_eq!((hits[0]["target"].clone(), hits[0]["shape"].clone()), (json!("alignment"), json!(3)), "{r}");
+    assert!(close(b.x0, 6.0, 1e-9) && close(b.x1, 7.0, 1e-9) && close(b.y0, 4.0, 1e-9), "{b:?} {r}");
+    assert_eq!(r["snap"]["hits"], json!([]), "{r}");
 }
 
 /// Shape 1, 2 by 1 inch from (1, 1) to (3, 2), with an upright guide at each of `guides`; its right side handle dragged to x = 1.03, the left side fixed (no key, no `keep`).
@@ -64,14 +59,14 @@ fn a_guide_that_would_leave_the_box_no_width_is_passed_over_for_the_next_guide_i
 // ---------------------------------------------------------------------------------------------------------------- a resize's fallback past a collapsing line
 
 /// Shape 1, the box (10, 1) to (11.2, 2) on the 20 by 20 inch page of these tests, with the grid on and the ruler on or off, at a zoom of 3 screen points to the inch: the variable grid then has
-/// a line every 8 inches (at least 16 points apart) and the ruler a tick every 4 (at least 8 points apart). Its right side handle is dragged to x = 11.21, the left side
+/// a line every 8 inches (at least 16 points apart) and the ruler a tick every inch (3 pixels). Its right side handle is dragged to x = 11.21, the left side
 /// fixed (no key, a side drag, no `keep`). -> the box it lands in, and the result. **The grid and the ruler pull from their strengths,** 5 and 4 pixels, which at this zoom are 1.67 and 1.33 inches, so the grid line at 8
 /// (3.21 inches off) is out of reach and nothing is asked of the fallback: the library's limit on the fallback is for a kind that reaches. The tests hold for the reason that no line of the grid is both in reach and past a collapsing one (a
 /// second line is a full pitch, 16 points at least, past the first). The control below has strengths that reach.
 fn drag_the_right_side_to_11_21(ruler: bool) -> (diacraft_engine::snap::Rect, Value) {
     let mut s = session_of(page_of_shapes(vec![rect(1, 10.0, 1.0, 11.2, 2.0)]));
     // A ruler in decimal inches steps by 1, 2 and 5, so its ticks would fall on the grid's lines at this zoom. The page is in fractional inches, whose ruler
-    // halves (a tick every 4 inches), with a fixed grid every 5 inches, the lines the variable grid draws on the page in decimal inches.
+    // halves (a tick every inch), with a fixed grid every 5 inches, the lines the variable grid draws on the page in decimal inches.
     run(&mut s, "page.units", json!({"units": "IN_F"}));
     let cell = |name: &str, formula: &str| json!({"page": 1, "cell": name, "formula": formula});
     run(
@@ -88,13 +83,13 @@ fn drag_the_right_side_to_11_21(ruler: bool) -> (diacraft_engine::snap::Rect, Va
 fn a_grid_line_that_would_flip_the_box_is_followed_by_the_nearer_ruler_line_and_not_by_the_next_grid_line() {
     // Spec V26. The grid line at x = 8 is the nearest of its kind, 3.21 inches from the pointer, and would put the right side
     // left of the fixed left side (10): no candidate. A grid line ranks before a ruler line, and the fallback may lie no farther than the first line did, 3.21, so the next grid line, x = 16, 4.79 away,
-    // is not offered, and the ruler line at x = 12, 0.79 away, is taken.
+    // is not offered, and the ruler line at x = 11, 0.21 away, is taken.
     let (b, r) = drag_the_right_side_to_11_21(true);
-    assert!(close(b.x0, 10.0, 1e-9) && close(b.x1, 12.0, 1e-9), "{b:?} {r}");
+    assert!(close(b.x0, 10.0, 1e-9) && close(b.x1, 11.0, 1e-9), "{b:?} {r}");
     let hits = r["snap"]["hits"].as_array().unwrap();
     assert_eq!(hits.len(), 1, "{r}");
     assert_eq!((hits[0]["target"].clone(), hits[0]["axis"].clone()), (json!("ruler"), json!("x")), "{r}");
-    assert!(close(hits[0]["line"].as_f64().unwrap(), 12.0, 1e-9), "{r}");
+    assert!(close(hits[0]["line"].as_f64().unwrap(), 11.0, 1e-9), "{r}");
 }
 
 #[test]
@@ -119,4 +114,30 @@ fn a_grid_line_that_leaves_the_box_a_size_is_still_met_from_far_away_and_outrank
     let hits = r["snap"]["hits"].as_array().unwrap();
     assert_eq!(hits.len(), 1, "{r}");
     assert_eq!((hits[0]["target"].clone(), hits[0]["axis"].clone()), (json!("grid"), json!("x")), "{r}");
+}
+
+#[test]
+fn a_corner_dragged_outward_to_a_grid_line_inside_the_old_corner_makes_a_shape_of_fixed_proportions_smaller() {
+    // The valve of four positions is 1.5 by 0.375 inch on a US page and keeps its proportions. Its left side is at 1.05 and its right side at 2.55, and the page has a grid line at 2.5. The top right
+    // corner dragged 0.07 inch outward goes to that line, 0.12 inch off, so the shape is 1.45 inch wide, and as high as its proportions say.
+    let drag = |grid: bool| {
+        let mut s = crate::blank_session();
+        let id = crate::draw::shapes::edit::drop_shape(&mut s, "me-fluid-power-valve-assembly.4-position-2-3-4-port", 1.8, 5.1);
+        let cell = |name: &str, formula: &str| json!({"page": 1, "cell": name, "formula": formula});
+        let writes = [cell("XGridDensity", "0"), cell("YGridDensity", "0"), cell("XGridSpacing", "0.5 in"), cell("YGridSpacing", "50 in")];
+        run(&mut s, "sheet.set_cells", json!({ "writes": writes }));
+        run(&mut s, "snap.set", json!({"grid": grid, "ruler": false, "strength_grid": 30}));
+        let old = box_in(&s, id);
+        assert!(close(old.x0, 1.05, 1e-4) && close(old.x1, 2.55, 1e-4), "{old:?}");
+        let width = 2.62 - old.x0;
+        let snap = json!({"zoom": 96.0, "keep": "proportions"});
+        run(&mut s, "shape.resize", json!({"id": id, "x": old.x0, "y": old.y0, "width": width, "height": width * 0.25, "snap": snap}));
+        let new = box_in(&s, id);
+        assert!(close(new.x0, old.x0, 1e-9) && close(new.y0, old.y0, 1e-9), "the corner across from the pointer stays: {new:?}");
+        (new.x1, new.x1 - new.x0, new.y1 - new.y0)
+    };
+    let (right, width, height) = drag(true);
+    assert!(close(right, 2.5, 1e-9) && close(width, 1.45, 1e-4) && close(height, 0.3625, 1e-4), "{right} {width} {height}");
+    let (right, width, height) = drag(false);
+    assert!(close(right, 2.62, 1e-9) && close(width, 1.57, 1e-4) && close(height, 0.3925, 1e-4), "{right} {width} {height}");
 }

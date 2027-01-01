@@ -5,7 +5,7 @@
 //! tests assert. The peak memory is printed (`--nocapture`) and is in the report of the task. A cost claim holds only
 //! for the fixture measured, so these fixtures have masters, styles, many pages and inherited cells, and not one of them
 //! is the single shape of the others. The heaviest cases (a gigabyte of XML, the most items and the most cells in four parts) are `memory_price.rs`'s, each read in
-//! a child under `ulimit -v 3000000`.
+//! a child under `ulimit -v 3000000`. The memory limit of a child process is a thing of Unix.
 
 use diacraft_testkit::package::{
     CT_MASTER, CT_MASTERS, CT_PAGE, CT_PAGES, MasterSpec, NS_2012, NS_R, OD, PageSpec, Pkg, VIS, VsdxBuilder, cell, nested_shapes, shape, shape_with,
@@ -21,9 +21,11 @@ static HEAVY: std::sync::Mutex<()> = std::sync::Mutex::new(());
 /// What the read of a part adds for each XML item it holds, as a measured bound in bytes: the tree `opc` builds (about 150 bytes an item) and
 /// the model made from it (a kept element is 100 to 150 more), both alive while a part is read. The bound is two and a half times the figure
 /// measured, since the allocator and the test profile move it; the figures are in the report of the task.
+#[cfg(unix)]
 const BYTES_PER_ITEM: u64 = 600;
 
 /// The name of the environment variable that tells the test binary, run as a child, which scenario to measure.
+#[cfg(unix)]
 const SCENARIO: &str = "DIACRAFT_VSDX_TIMING_SCENARIO";
 
 type Read = Result<(diacraft_doc::Document, diacraft_vsdx::ReadReport), VsdxError>;
@@ -88,7 +90,7 @@ pub(crate) fn pages_sharing_one_part(n: usize, shapes: usize) -> Vec<u8> {
 #[test]
 fn a_thousand_pages_that_name_one_part_parse_it_once_and_share_it_but_pay_for_it_a_thousand_times() {
     // 1,000 rows, one part of 1,200 shapes: one parse and one list, and a document of 1,200,000 shapes by the count a walker meets (9.6 million items, under the
-    // 12 million of the items budget: with 1,500 shapes the file is refused as `too_many_items`, which the next test holds).
+    // 48 million of the items budget).
     let bytes = pages_sharing_one_part(1_000, 1_200);
     let (doc, report) = timed("1,000 pages, one part of 1,200 shapes", &bytes, &Limits::default()).unwrap();
     assert_eq!((doc.pages.len(), report.stats.shapes), (1_000, 1_200_000), "the shapes are charged for each use");
@@ -100,8 +102,9 @@ fn a_thousand_pages_that_name_one_part_parse_it_once_and_share_it_but_pay_for_it
 
 #[test]
 fn a_thousand_pages_that_name_a_part_of_fifteen_hundred_shapes_are_refused_by_the_items_budget_which_each_use_is_charged_to() {
-    // 8 items a shape, 1,500 shapes, 1,000 uses: 12,004,022 items against the budget of 12 million, though the model holds one list of 1,500 shapes.
-    let e = timed("1,000 pages, one part of 1,500 shapes", &pages_sharing_one_part(1_000, 1_500), &Limits::default()).err().unwrap();
+    // 8 items a shape, 1,500 shapes, 1,000 uses: 12,004,022 items against a budget of 12 million, though the model holds one list of 1,500 shapes.
+    let limits = Limits { max_items: 12_000_000, ..Limits::default() };
+    let e = timed("1,000 pages, one part of 1,500 shapes", &pages_sharing_one_part(1_000, 1_500), &limits).err().unwrap();
     assert_eq!(e.class(), "too_many_items");
 }
 
@@ -110,7 +113,7 @@ fn a_thousand_pages_that_name_a_part_of_fifty_thousand_shapes_are_refused_when_t
     // 50 million shapes of walking for a file of 150 KB: the shapes budget (2,000,000) is spent at the forty-first page, and the file is refused
     // there, long before the thousandth.
     let e = timed("1,000 pages, one part of 50,000 shapes", &pages_sharing_one_part(1_000, 50_000), &Limits::default()).err().unwrap();
-    // The items budget (12 million, about ten to a shape here) runs out well before the shapes one does.
+    // The items budget (48 million, eight to a shape here) is not spent by then.
     assert!(matches!(e.class(), "too_many_items" | "too_many_shapes"), "{}", e.class());
 }
 
@@ -414,13 +417,15 @@ fn the_deepest_a_default_read_allows_reads_on_a_small_stack() {
     // A shape at level d is at XML depth 2d + 1, so 90 levels of shapes and 15 of an unknown element are depth 198 of the 200 allowed, and an
     // unknown element 190 deep in a shape of the first level is depth 193. The reader's recursion is a frame a level, and the copy of an unknown
     // element is one too: a thread with a small stack must hold both, 256 KiB being an eighth of a test thread's and a quarter of the 1 MiB of a
-    // browser's main thread. A frame of the test profile is larger than a release one, so this holds there with room.
+    // browser's main thread. A frame of the test profile is larger than a release one, so this holds there with room. On Windows a frame of the
+    // unoptimized test build is larger, so the thread gets 1 MiB there.
     let unknown = format!("{}{}", "<z>".repeat(15), "</z>".repeat(15));
     let deep_shapes = VsdxBuilder::new().page(PageSpec::new(1, "P").shapes(&nested_shapes(90, &shape(9999, &unknown)))).build();
     let deep_unknown = format!("{}{}", "<z>".repeat(190), "</z>".repeat(190));
     let deep_element = VsdxBuilder::new().page(PageSpec::new(1, "P").shapes(&shape(1, &deep_unknown))).build();
+    let stack_size = if cfg!(windows) { 1024 * 1024 } else { 256 * 1024 };
     let handle = std::thread::Builder::new()
-        .stack_size(256 * 1024)
+        .stack_size(stack_size)
         .spawn(move || {
             let (doc, report) = read(&deep_shapes, &Limits::default()).unwrap();
             let levels = report.stats.max_shape_depth;
@@ -521,6 +526,7 @@ fn eighty_pages_with_a_relationships_part_each_are_charged_to_the_xml_budget() {
 }
 
 /// Runs `scenario` in a child of this test binary, so that its peak is not the peak of the other tests beside it, and gives what it printed.
+#[cfg(unix)]
 fn run_child(scenario: &str) -> String {
     let exe = std::env::current_exe().expect("the path of this test binary");
     // Under `ulimit -v 3000000`, as every case that claims a memory bound is: a read that runs out of memory aborts, and the child does not end well.
@@ -535,6 +541,7 @@ fn run_child(scenario: &str) -> String {
     stdout
 }
 
+#[cfg(unix)]
 fn number_after(stdout: &str, key: &str) -> u64 {
     // The first line a test prints is on the line of its own name (`test timing::child ... ADDED 1`).
     stdout
@@ -545,6 +552,7 @@ fn number_after(stdout: &str, key: &str) -> u64 {
 }
 
 /// The scenarios the parent measures. `ignored`, so that a plain run of the suite does not run it as a test of its own.
+#[cfg(unix)]
 #[test]
 #[ignore = "run as a child of the tests that measure a peak"]
 fn child() {
@@ -574,6 +582,7 @@ fn child() {
     println!("CELLS {}", report.stats.cells);
 }
 
+#[cfg(unix)]
 #[test]
 #[cfg_attr(
     target_os = "macos",
@@ -590,6 +599,7 @@ fn a_million_unknown_elements_in_a_shape_cost_a_bounded_number_of_bytes_each() {
     assert!(per_item < BYTES_PER_ITEM, "{per_item} bytes for each item");
 }
 
+#[cfg(unix)]
 #[test]
 #[cfg_attr(
     target_os = "macos",
@@ -608,6 +618,7 @@ fn a_million_cells_with_no_value_cost_a_bounded_number_of_bytes_each() {
 /// What a row that holds nothing costs, for the figure in `limits.rs`: a million of them in `User` sections, in a process of its own under
 /// `ulimit -v 3000000`. The figure is the peak the read added, with the tree `opc` builds alive beside the model: 562 bytes a row (281 an item) on
 /// 2026-11-19, release (560 and 280 in the test profile), where an empty cell is 296 an item.
+#[cfg(unix)]
 #[test]
 #[cfg_attr(
     target_os = "macos",

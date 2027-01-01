@@ -37,8 +37,8 @@ pub(in crate::stencil::families::tables::family_icons) fn maze(p: &mut Pen) {
     p.line(22.0, 14.0, 18.0, 14.0);
 }
 
-/// A slot machine's cabinet, sign, window of three reels, lever and tray, which both slot machines share.
-fn slot_cabinet(p: &mut Pen) {
+/// A slot machine showing a win: its cabinet, sign, lever and tray, and a window of three reels with the same mark, a bar, on each.
+pub(in crate::stencil::families::tables::family_icons) fn slot_machine(p: &mut Pen) {
     p.rounded(3.0, 4.0, 19.0, 22.0, 2.0);
     p.rounded(6.0, 1.5, 16.0, 4.0, 1.0);
     p.rounded(5.0, 7.0, 17.0, 13.0, 1.0);
@@ -47,23 +47,9 @@ fn slot_cabinet(p: &mut Pen) {
     p.poly(&[(19.0, 14.0), (21.0, 14.0), (21.0, 6.0)]);
     p.circle(21.0, 4.5, 1.5);
     p.line(6.0, 18.0, 16.0, 18.0);
-}
-
-/// A slot machine showing a win: the cabinet with the same mark, a bar, on all three reels.
-pub(in crate::stencil::families::tables::family_icons) fn slot_machine(p: &mut Pen) {
-    slot_cabinet(p);
     for x in [6.0, 10.0, 14.0] {
         p.line(x, 10.0, x + 2.0, 10.0);
     }
-}
-
-/// A slot machine showing a loss: the cabinet with three marks that differ, a bar, a ring and a peak, and nothing in its tray.
-pub(in crate::stencil::families::tables::family_icons) fn slot_machine_lose(p: &mut Pen) {
-    slot_cabinet(p);
-    p.line(6.0, 10.0, 8.0, 10.0);
-    p.circle(11.0, 10.0, 1.3);
-    p.poly(&[(14.0, 11.0), (15.0, 9.0), (16.0, 11.0)]);
-    p.m(9.0, 16.0).q(11.0, 14.8, 13.0, 16.0);
 }
 
 /// A spinning top: its body with a band, the handle and its knob, and lines of its spin at either side.

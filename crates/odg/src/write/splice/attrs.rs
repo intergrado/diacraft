@@ -8,11 +8,16 @@
 
 use diacraft_container::xml_scan::{AttrSpan, TagParts, tag_attributes};
 
-use super::super::markup::scan::{DRAW_URI, SVG_URI, Scopes};
+use super::super::markup::scan::{DRAW_URI, LOEXT_PREFIX, SVG_URI, Scopes};
 use super::super::{WriteError, WriteWork};
 use super::{Splicer, escape_value, escaped_len};
-use crate::read::values::names::Ns;
+use crate::ext::names::is_default_mark;
+use crate::read::values::names::{DRAWOOO_URI, LOEXT_URI, Ns};
 use crate::write::elements::own::owns;
+
+/// The one attribute of LibreOffice's extension that the writer sets, adds and takes out on a tag of the file: `loext:opacity` of the letters. An attribute of
+/// [`Ns::Other`] is one of that extension and of no other foreign namespace.
+pub(crate) const OPACITY: &str = "opacity";
 
 /// The attributes of a start tag.
 pub(crate) struct TagEdit<'a> {
@@ -60,7 +65,13 @@ impl<'a> TagEdit<'a> {
                 return false;
             }
             match name.split_once(':') {
-                Some((prefix, l)) => l == local && scopes.ns_of_prefix(self.scope, prefix, work) == ns,
+                Some((prefix, l)) => {
+                    // Of the foreign namespaces only LibreOffice's extension is one the writer looks for, told apart from the rest.
+                    l == local && {
+                        let (found, apart) = scopes.ns_of_prefix_exact(self.scope, prefix, work);
+                        found == ns && (ns != Ns::Other || apart)
+                    }
+                }
                 None => ns == Ns::None && name == local,
             }
         })?;
@@ -97,20 +108,7 @@ impl<'a> TagEdit<'a> {
     /// the text of the bytes and not the name the reader gives the shape: an id written with a tab was `&#9;`, which the reader keeps, and
     /// the shape's own `id<TAB>9` was `id 9` to it. The work is the value's length, which the tag's scan counted.
     pub(crate) fn read_text(&self, at: usize) -> String {
-        let raw = self.spans.get(at).and_then(|a| self.bytes.get(a.value.0..a.value.1)).unwrap_or_default();
-        let mut spaced: Vec<u8> = Vec::with_capacity(raw.len());
-        let mut bytes = raw.iter().copied().peekable();
-        while let Some(b) = bytes.next() {
-            match b {
-                b'\r' if bytes.peek() == Some(&b'\n') => {
-                    bytes.next();
-                    spaced.push(b' ');
-                }
-                b'\t' | b'\n' | b'\r' => spaced.push(b' '),
-                _ => spaced.push(b),
-            }
-        }
-        crate::package::unescape(&spaced)
+        as_read(self.spans.get(at).and_then(|a| self.bytes.get(a.value.0..a.value.1)).unwrap_or_default())
     }
 
     /// Replaces the value of the attribute at `at`, in its own quotes. The attribute is the file's own, and keeps the name and the binding it has:
@@ -172,15 +170,23 @@ impl<'a> TagEdit<'a> {
         // By the namespace the attribute was found in, and, for one that was not looked for, by the conventional prefix it is written under.
         let found = self.found.borrow().iter().find(|(i, _)| *i == at).map(|(_, ns)| *ns);
         let prefix = match found {
+            Some(Ns::Other) => Some(LOEXT_PREFIX),
             Some(ns) => conventional(ns).map(|(p, _)| p),
             None => name.split_once(':').map(|(p, _)| p).filter(|p| ["svg", "draw", "fo", "style", "text", "dr3d"].contains(p)),
         };
         let owned = match found {
             // DiaCraft's own attributes: the writer owns the names `ext::names::owned` lists, and keeps every other (the last row of "Styles").
-            Some(Ns::Diacraft) => crate::ext::names::owned(local),
+            Some(Ns::Diacraft) => crate::ext::names::owned(local) || is_default_mark(local),
             _ => prefix.is_some_and(|p| owns(&format!("{p}:{local}")).is_some()),
         };
         if owned { Ok(()) } else { Err(WriteError::Mismatch("an attribute the ownership table does not own")) }
+    }
+
+    /// Replaces the value of the `xml:id` at `at`, in its own quotes: the id of a shape that is given one of its own (the ownership table has no row of `xml:id`, which no cell says).
+    pub(crate) fn set_xml_id(&self, splicer: &mut Splicer<'_>, at: usize, text: &str) -> Result<(), WriteError> {
+        let id = self.spans.get(at).filter(|a| self.name(a) == "xml:id").ok_or(WriteError::Mismatch("an attribute that is not the tag's id"))?;
+        splicer.replace(id.value.0, id.value.1, escape_value(text, id.quote));
+        Ok(())
     }
 
     /// Adds `xml:id` valued `text` after the tag's last attribute (the prefix `xml` is bound without a declaration), unless the tag has one.
@@ -191,6 +197,15 @@ impl<'a> TagEdit<'a> {
             return Err(WriteError::Mismatch("an attribute the tag already has is not added again"));
         }
         splicer.insert(self.parts.attrs_end, format!(" xml:id=\"{}\"", escape_value(text, b'"')));
+        Ok(())
+    }
+
+    /// Adds the attribute `local`, valued `text`, which the tag has not, before the one at `at`, in that one's namespace and under its prefix. It is not noted as written on a shape element: the tag is
+    /// that of a style.
+    pub(crate) fn add_before(&self, splicer: &mut Splicer<'_>, at: usize, local: &str, text: &str) -> Result<(), WriteError> {
+        let next = self.spans.get(at).ok_or(WriteError::Mismatch("an attribute that is not on the tag"))?;
+        let (prefix, _) = self.name(next).split_once(':').ok_or(WriteError::Mismatch("an attribute of no namespace"))?;
+        splicer.insert(next.lead, format!(" {prefix}:{local}=\"{}\"", escape_value(text, b'"')));
         Ok(())
     }
 
@@ -205,7 +220,10 @@ impl<'a> TagEdit<'a> {
         local: &str,
         text: &str,
     ) -> Result<(), WriteError> {
-        let (conventional_prefix, uri) = conventional(ns).ok_or(WriteError::Mismatch("a namespace the writer does not write attributes of"))?;
+        let loext = ns == Ns::Other && local == OPACITY;
+        let (conventional_prefix, uri) = conventional(ns)
+            .or_else(|| loext.then_some((LOEXT_PREFIX, LOEXT_URI)))
+            .ok_or(WriteError::Mismatch("a namespace the writer does not write attributes of"))?;
         let table_owns = if ns == Ns::Diacraft { crate::ext::names::owned(local) } else { owns(&format!("{conventional_prefix}:{local}")).is_some() };
         if !table_owns {
             return Err(WriteError::Mismatch("an attribute the ownership table does not own"));
@@ -216,6 +234,8 @@ impl<'a> TagEdit<'a> {
         }
         let prefix = match self.declared.iter().find(|(u, _)| *u == uri) {
             Some((_, p)) => p.clone(),
+            // The part's root declares the extension, not the tag.
+            None if loext => scopes.loext_for(self.scope, work),
             None => match scopes.prefix_for(self.scope, uri, work) {
                 Some(p) => p,
                 None => {
@@ -244,6 +264,23 @@ impl<'a> TagEdit<'a> {
     }
 }
 
+/// The value of an attribute whose bytes between its quotes are `raw`, as [`TagEdit::read_text`] gives it.
+pub(crate) fn as_read(raw: &[u8]) -> String {
+    let mut spaced: Vec<u8> = Vec::with_capacity(raw.len());
+    let mut bytes = raw.iter().copied().peekable();
+    while let Some(b) = bytes.next() {
+        match b {
+            b'\r' if bytes.peek() == Some(&b'\n') => {
+                bytes.next();
+                spaced.push(b' ');
+            }
+            b'\t' | b'\n' | b'\r' => spaced.push(b' '),
+            _ => spaced.push(b),
+        }
+    }
+    crate::package::unescape(&spaced)
+}
+
 /// The namespace of an attribute the writer owns, from its local name: the SVG namespace's when the table owns `svg:` of it, else the drawing's.
 fn owned_ns(local: &str) -> Ns {
     if owns(&format!("svg:{local}")).is_some() {
@@ -268,6 +305,7 @@ fn conventional(ns: Ns) -> Option<(&'static str, &'static str)> {
         Ns::Style => Some(("style", super::super::markup::scan::STYLE_URI)),
         Ns::Text => Some(("text", super::super::markup::scan::TEXT_URI)),
         Ns::Dr3d => Some(("dr3d", super::super::markup::scan::DR3D_URI)),
+        Ns::Drawooo => Some(("drawooo", DRAWOOO_URI)),
         Ns::Diacraft => Some((crate::ext::names::PREFIX, super::super::markup::scan::DIACRAFT_URI)),
         _ => None,
     }

@@ -471,3 +471,53 @@ fn a_stencil_file_that_cannot_be_taken_is_refused_in_the_words_of_stencil_open()
     assert_eq!(diacraft_engine::stencil::models_parsed(), parsed, "and nothing was parsed");
     assert_eq!(full.stencils().iter().map(|s| s.id().to_owned()).collect::<Vec<_>>(), ids, "nothing was added");
 }
+
+// The window reads a stencil in a session made beside its own and takes it (`Session::for_a_stencil_beside`), and keeps a bundled one that was read so for the tiles of a search.
+
+/// **A stencil read beside a session comes back under an id no other stencil of the session has**: the id the read gives it is kept from the session, which has stencils of its own
+/// before the read and takes more while it runs. So the model is taken as it is, and the file is parsed once.
+#[test]
+fn a_stencil_read_beside_a_session_is_taken_under_an_id_no_other_stencil_has() {
+    if !alone("a_stencil_read_beside_a_session_is_taken_under_an_id_no_other_stencil_has") {
+        return;
+    }
+    let dir = Dir::new();
+    let [first, chosen, meanwhile] = ["First.vssx", "Chosen.vssx", "Meanwhile.vssx"].map(|name| dir.write(name, &stencil_bytes()));
+    let mut window = Session::new();
+    open(&mut window, &first);
+    let parsed = diacraft_engine::stencil::models_parsed();
+    let mut beside = window.for_a_stencil_beside();
+    open(&mut beside, &chosen);
+    open(&mut window, &meanwhile);
+    let read = beside.stencils().iter().next().expect("the stencil was read beside").clone();
+    drop(beside);
+
+    let answer = window.reopen_stencil_file(&chosen, &read).expect("the stencil is taken");
+    assert_eq!(diacraft_engine::stencil::models_parsed() - parsed, 2, "the chosen file was parsed beside and not again");
+    let id = answer["id"].as_str().expect("an id").to_owned();
+    assert!(std::sync::Arc::ptr_eq(&read, window.stencils().get(&id).expect("it is open")), "the model that was read");
+    let mut ids: Vec<&str> = window.stencils().iter().map(|s| s.id()).collect();
+    ids.sort_unstable();
+    ids.dedup();
+    assert_eq!(ids.len(), 3, "three stencils, three ids: {ids:?}");
+}
+
+/// **A bundled stencil another session read is kept without being opened**: one model, no list names it, and a command that needs a master of it reads no file.
+#[test]
+fn a_bundled_stencil_read_elsewhere_is_kept_without_being_opened() {
+    if !alone("a_bundled_stencil_read_elsewhere_is_kept_without_being_opened") {
+        return;
+    }
+    let reader = with_open(LIGHT);
+    let mut window = Session::isolated();
+    let parsed = diacraft_engine::stencil::models_parsed();
+    assert!(window.keep_bundled_from(&reader, LIGHT));
+    let kept = window.stencils().get(LIGHT).expect("the window has it");
+    assert!(Arc::ptr_eq(kept, reader.stencils().get(LIGHT).expect("the reader has it")), "the same model");
+    assert!(window.stencils().bundled_open(LIGHT).is_none() && !window.stencils().open_builtins().contains(&LIGHT), "it is not open");
+    assert!(window.stencils().iter().all(|stencil| stencil.id() != LIGHT), "and no list names it");
+    assert!(window.load_bundled(LIGHT).expect("it is held"));
+    assert!(window.keep_bundled_from(&reader, LIGHT), "kept once is kept");
+    assert_eq!(diacraft_engine::stencil::models_parsed(), parsed, "nothing was read again");
+    assert!(!window.keep_bundled_from(&Session::isolated(), "no-such"), "a session that does not hold it gives nothing");
+}

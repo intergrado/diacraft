@@ -470,35 +470,74 @@ fn a_row_a_write_makes_goes_in_the_order_of_the_ix_of_the_rows() {
 /// A section whose rows are out of order is not searched without end: a new row goes at the end when more than the scan's rows come after its place.
 #[test]
 fn a_row_goes_at_the_end_of_a_section_that_is_far_out_of_order() {
-    let rows = |count: u32| {
-        let mut shape = ShapeBuilder::new(10);
-        for ix in (100..100 + count).rev() {
-            shape = shape.row_cell("Geometry", Some(0), RowKey::Ix(ix), "X", "0");
-        }
-        shape
-    };
     let at = shape(&[0]);
+    // The rows as a file of another program lists them, in falling order: appended, for a write of the model puts each row in its place.
+    let falling = |count: u32| {
+        let mut section = diacraft_doc::Section::new("Geometry", Some(0));
+        for ix in (100..100 + count).rev() {
+            section.append_row(Arc::new(diacraft_doc::Row { ix: Some(ix), ..Default::default() }));
+        }
+        let mut doc = doc_with(ShapeBuilder::new(10));
+        doc.counted_mut(&at).unwrap().push_section(Arc::new(section));
+        doc
+    };
     // 70 rows in falling order: the new row 5 is more than 64 places from where it belongs, and goes last.
-    let mut far = doc_with(rows(70));
+    let mut far = falling(70);
     far.write_cell(&at, &y_of(5), CellEdit::Value(Value::from_text("1")), WriteOrigin::Automation).unwrap();
     assert_eq!(held_rows(&far, &at, &geometry()).last().map(|r| r.0), Some(Some(5)));
     // 10 rows in falling order: it goes first, ahead of the ten that are above it.
-    let mut near = doc_with(rows(10));
+    let mut near = falling(10);
     near.write_cell(&at, &y_of(5), CellEdit::Value(Value::from_text("1")), WriteOrigin::Automation).unwrap();
     assert_eq!(held_rows(&near, &at, &geometry()).first().map(|r| r.0), Some(Some(5)));
 }
 
-/// Only the rows of a `Geometry` section are placed by their `IX`: the order of its rows is the order of its path. A row made in another section goes after the others, as it always did.
+/// The rows of every section rise by their `IX`, not only the path's: a write of row 0 after row 1 puts it first.
 #[test]
-fn a_row_made_in_a_section_other_than_geometry_goes_after_the_others() {
+fn a_row_made_in_a_section_other_than_geometry_goes_in_the_order_of_the_ix_too() {
     let mut doc = box_doc(ShapeBuilder::new(10).master(1));
     let at = shape(&[0]);
-    for ix in [1, 0] {
-        doc.write_cell(&at, &CellAddr::in_row("Scratch", None, RowKey::Ix(ix), "X"), CellEdit::Value(Value::from_text("1")), WriteOrigin::Automation)
-            .unwrap();
+    for name in ["Scratch", "Character", "Paragraph", "FillGradient", "LineGradient", "Field", "Tabs", "Layer", "Reviewer", "Connection"] {
+        for ix in [2, 0, 1] {
+            let cell = CellAddr::in_row(name, None, RowKey::Ix(ix), "X");
+            doc.write_cell(&at, &cell, CellEdit::Value(Value::from_text("1")), WriteOrigin::Automation).unwrap();
+        }
+        let ixs: Vec<Option<u32>> = held_rows(&doc, &at, &diacraft_doc::SectionKey::new(name, None)).into_iter().map(|(ix, _)| ix).collect();
+        assert_eq!(ixs, [Some(0), Some(1), Some(2)], "{name}");
     }
-    let ixs: Vec<Option<u32>> = held_rows(&doc, &at, &diacraft_doc::SectionKey::new("Scratch", None)).into_iter().map(|(ix, _)| ix).collect();
-    assert_eq!(ixs, [Some(1), Some(0)]);
+}
+
+/// A path far longer than the scan of a new row's place, every other row written first: the rows rise through the section all the same, and the looks for their places are in proportion to the rows
+/// written and not to the rows the section holds at each write.
+#[test]
+fn a_path_of_thousands_of_rows_written_every_other_row_first_stands_in_order_at_a_bounded_cost() {
+    const ROWS: u32 = 4_000;
+    let mut doc = box_doc(ShapeBuilder::new(10).master(1));
+    let at = shape(&[0]);
+    let writes = (2..=ROWS).step_by(2).chain((1..=ROWS).step_by(2));
+    let writes = writes.map(|ix| (at.clone(), diacraft_doc::CellWrite { addr: y_of(ix), edit: cached("1"), origin: WriteOrigin::Evaluation }));
+    diacraft_doc::work::reset();
+    doc.write_batch(writes.collect()).unwrap();
+    let looks = diacraft_doc::work::row_looks();
+    let ixs: Vec<Option<u32>> = held_rows(&doc, &at, &geometry()).into_iter().map(|(ix, _)| ix).collect();
+    assert_eq!(ixs, (1..=ROWS).map(Some).collect::<Vec<_>>());
+    // A row above all the others takes one look; one that belongs further down takes the 64 of the scan and the halving of the rows before them, 12 more. A look at every row above it would be
+    // some two million for these.
+    assert!(looks <= u64::from(ROWS) * 40, "{looks} looks for {ROWS} rows");
+    assert!(looks >= u64::from(ROWS / 2), "{looks} looks are counted");
+}
+
+/// A `Geometry` section a write makes goes among the others by its number: a drop writes a cell of the third path before the others are there.
+#[test]
+fn a_geometry_section_a_write_makes_goes_in_the_order_of_the_numbers() {
+    let mut doc = box_doc(ShapeBuilder::new(10).master(1));
+    let at = shape(&[0]);
+    for ix in [2, 0, 3, 1] {
+        let y = CellAddr::in_row("Geometry", Some(ix), RowKey::Ix(1), "Y");
+        doc.write_cell(&at, &y, CellEdit::Value(Value::from_text("1")), WriteOrigin::Automation).unwrap();
+    }
+    let sheet = Resolver::new(&doc).sheet(&at).unwrap();
+    let numbers: Vec<Option<u32>> = sheet.sections.iter().filter(|s| s.name.as_str() == "Geometry").map(|s| s.ix).collect();
+    assert_eq!(numbers, [Some(0), Some(1), Some(2), Some(3)]);
 }
 
 // ---- a cell that holds its value as the text of its element ---------------------------------------------
@@ -592,4 +631,25 @@ fn a_cached_result_sets_keeps_or_takes_away_the_unit_as_it_is_told() {
     }
     let unit = |u: &str| Some(u.to_owned());
     assert_eq!(held, [unit("IN"), unit("MM"), unit("MM"), None]);
+}
+
+/// Item 1: any write to the cell ends an automatic colour, black included. A result that is saved beside an inherited formula is no write of it.
+#[test]
+fn a_write_ends_the_mark_of_an_automatic_colour_and_keeps_the_other_attributes() {
+    let marked = || {
+        let mut cell = Cell::automatic_colour();
+        cell.raw.push("Kept", "yes");
+        doc_with(ShapeBuilder::new(10).set(CellAddr::direct("Color"), cell))
+    };
+    let at = shape(&[0]);
+    for (what, edit) in
+        [("black", CellEdit::Value(Value::from_text("0"))), ("a formula", formula("RGB(1,2,3)")), ("no formula", CellEdit::ClearFormula)]
+    {
+        let mut doc = marked();
+        assert!(local(&doc, &at, "Color").unwrap().is_automatic_colour(), "{what}");
+        assert_eq!(write(&mut doc, &at, "Color", edit, WriteOrigin::Automation), WriteOutcome::Written, "{what}");
+        let cell = local(&doc, &at, "Color").unwrap();
+        assert!(!cell.is_automatic_colour(), "{what}");
+        assert_eq!(cell.raw.iter().collect::<Vec<_>>(), [("Kept", "yes")], "{what}");
+    }
 }

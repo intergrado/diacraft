@@ -81,7 +81,8 @@ fn a_width_is_taken_in_its_range_and_a_name_must_be_the_columns_own() {
     for good in ["16", "2000", "2,000", " 52 ", "100"] {
         assert!(!with_width(good), "{good}");
     }
-    for bad in ["5", "15", "2001", "", "-20", "52.5", "wide"] {
+    // A comma that is no mark of thousands is not dropped: 12,5 is not 125.
+    for bad in ["5", "15", "2001", "", "-20", "52.5", "wide", "12,5", "1,00", "5,2,0"] {
         assert!(with_width(bad), "{bad}");
     }
     let with_name = |text: &str| {

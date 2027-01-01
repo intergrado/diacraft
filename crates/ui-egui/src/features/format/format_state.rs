@@ -28,6 +28,12 @@ pub(crate) struct FormatState {
 type RangeKey = (u64, u64, u32, u32, usize, usize, bool);
 
 impl FormatState {
+    /// Gives the state of the drawing that comes to the front, `to`, what is the window's: the faces of the machine and the list of the Font box.
+    pub(crate) fn hand_over(&mut self, to: &mut FormatState) {
+        to.shared = self.shared.take();
+        std::mem::swap(&mut to.fonts, &mut self.fonts);
+    }
+
     /// A drawing replaced the open one: what was read of the old one is not read again.
     pub(crate) fn forget_looks(&mut self) {
         self.view = None;

@@ -1,6 +1,23 @@
 //! What a format tells the check (the lists of section 4.3): each is a list of names, and an empty list turns the rule off.
 
-use super::{Keyed, Name, Placed, QKind};
+use super::{KeyFold, Name, Placed, QKind};
+
+/// Siblings compared as a set: the children named `child`, matched by the attributes `key`. A format's list gives each entry its source, in
+/// a comment: the format's own statement that order has no meaning, or a measured fact.
+#[derive(Debug, Clone, Copy)]
+pub struct Keyed {
+    pub child: Name,
+    pub key: &'static [Name],
+    /// How the text of a key is folded before two keys are compared: the way the format's own reader folds it, so that two siblings the
+    /// reader takes for one thing are one key, and are compared in the order written (a reader that takes the first of them reads the other
+    /// order differently).
+    pub fold: KeyFold,
+    /// Whether **the order of the children is content** although each is found by its key (a VSDX `Cell`). The children that both sides have are still
+    /// compared by their key, and then the order they are written in: another order is one [`Found::Order`](crate::canon::Found::Order) of their parent,
+    /// however many moved, and is counted in [`ContentDiff::keyed_orders`](crate::canon::ContentDiff::keyed_orders). A child on one side only is no other
+    /// order. The children of every entry that says so are one order together. Of two children of one key the first is matched with the first.
+    pub ordered: bool,
+}
 
 /// An attribute that says again what another attribute of its element says ([`Rules::twinned`]): `attr`, whose `with` is the twin.
 #[derive(Debug, Clone, Copy)]
@@ -21,7 +38,7 @@ pub struct Qualified {
 /// What a format tells the check (the lists of section 4.3): each is a list of names, and an empty list turns the rule off.
 #[derive(Debug, Clone, Copy)]
 pub struct Rules {
-    /// Siblings whose order has no meaning.
+    /// Siblings that are found by a key and not by their place ([`Keyed`]).
     pub keyed: &'static [Keyed],
     /// Attributes the format types as a number or a length, which may be respelled (`1.50` for `1.5`). Only an attribute a writer is shown
     /// to respell goes here: one that holds text must not, or `007` and `7` pass as the same.

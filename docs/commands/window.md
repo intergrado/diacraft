@@ -6,42 +6,45 @@
 | `app.about` | About DiaCraft | File |  | close: true to close the panel at once, and without it the panel opens. It is the octopus cover over the whole popup, with the version, the git release, the year and the licence with a link to each of its two pages. It has a link to the third-party licences, which runs `app.licenses`. It has no timer, and goes on a click outside the links or on Escape, as the splash at the start does |
 | `app.closeWindow` | Close Window | File |  | none |
 | `app.feedback` | Feedback | Help |  | open: true or false, optional (default true). It makes the address for filing an issue on DiaCraft's public repository, with the version, the system and the language filled in and a heading for the person's words. It opens it in the browser and answers url and opened. DiaCraft sends nothing: the person reads and edits the page. With false it answers the address and opens nothing. A program's call opens nothing unless DiaCraft was started with --automation-open-links |
-| `app.licenses` | Third-Party Licences | File |  | close: true to close the window at once, and without it the window opens. It shows THIRD-PARTY-LICENSES.txt, the libraries DiaCraft is built from and the licences they are under, in a list. The list scrolls with the wheel, the bar, Page Up, Page Down, Home, End and the arrow keys. The window needs no drawing and goes on Escape or its Close button |
+| `app.licenses` | Third-Party Licenses | File |  | close: true to close the window at once, and without it the window opens. It shows THIRD-PARTY-LICENSES.txt, the libraries DiaCraft is built from and the licences they are under, in a list. The list scrolls with the wheel, the bar, Page Up, Page Down, Home, End and the arrow keys. The window needs no drawing and goes on Escape or its Close button |
 | `app.ownWindow` | Open in Its Own Window | File |  | none |
 | `arrange.add_to_group` | Add to Group | Home > Arrange > Group |  | none |
 | `arrange.align` | Align Selected Shapes | Home > Arrange |  | how: text, left, center, right, top, middle or bottom: the shapes selected after the first move to the first |
-| `arrange.array_shapes` | Array Shapes | Home > Arrange > Position |  | close: true to close the Array Shapes dialog without sending anything, and without it the dialog opens on the shapes selected (OK runs `shape.array`) |
+| `arrange.array_shapes` | Array Shapes | Home > Arrange > Position |  | close: true to close the Array Shapes dialog without sending anything, and without it the dialog opens on the shapes selected, offering the size of their box, or with none selected Rows 3 in and Columns 2 in (OK runs `shape.array`, and is refused in words with nothing selected) |
 | `arrange.avoidPageBreaks` | Avoid Page Breaks | Home > Arrange > Position |  | on: true or false, and without it the page's box is toggled (`page.avoid_page_breaks`) |
 | `arrange.changeShape` | Change Shape | Home > Editing |  | master: text, the id or the name of the master the selected shapes are changed to (`shape.change`); stencil: text, optional, the id of the stencil it is in (the built-in stencils are searched when it is left out) |
-| `arrange.convert_to_group` | Convert to Group | Home > Arrange > Group |  | break_master: true or false, optional (default false), true converts a shape made from a master and breaks its link to it, and without it a person is asked first while a program is refused in words |
+| `arrange.convert_to_group` | Convert to Group | Home > Arrange > Group |  | break_master: true or false, optional (default false), true converts a whole shape made from a master and breaks its link to it, and without it a person is asked first while a program is refused in words, and a part of such a shape keeps its link with no question |
 | `arrange.distribute` | Distribute Shapes | Home > Arrange > Position |  | how: text, what is made even for three or more shapes selected. Across the page: space_across (the gaps between them), left, center or right. Down it: space_down, top, middle or bottom. The undo step is Distribute Horizontal Spacing for space_across, Distribute Vertical Spacing for space_down and Distribute Shapes for the others; guides: true or false, optional. True glues each shape to a guide of its own, so moving the first or last guide spaces the others again (`shape.distribute` with `guides`) |
 | `arrange.flip` | Flip Selected Shapes | Home > Arrange > Position |  | axis: text, horizontal (left to right) or vertical (top to bottom) |
-| `arrange.group` | Group | Home > Arrange > Group |  | none |
+| `arrange.group` | Group | Home > Arrange > Group |  | break_master: true or false, optional (default false), taken and not needed, as one part of a shape made from a master leaves it with no question and the shape keeps its master |
 | `arrange.moveOffPageBreaks` | Move off Page Breaks | Home > Arrange > Position |  | none |
-| `arrange.move_shapes` | Move Shapes | Home > Arrange > Position |  | close: true to close the Move Shapes dialog without sending anything, and without it the dialog opens on the shapes selected (Apply and OK run `shape.move_by`) |
+| `arrange.move_shapes` | Move Shapes | Home > Arrange > Position |  | close: true to close the Move Shapes dialog without sending anything, and without it the dialog opens on the shapes selected, offering the width and height of their box, or with none selected 2 in across and 3 in up (Apply and OK run `shape.move_by`, and are refused in words with nothing selected) |
 | `arrange.order` | Change the Drawing Order of Selected Shapes | Home > Arrange |  | to: text, front, back, forward or backward |
-| `arrange.remove_from_group` | Remove from Group | Home > Arrange > Group |  | none |
+| `arrange.remove_from_group` | Remove from Group | Home > Arrange > Group |  | break_master: true or false, optional (default false), true takes a part out of a shape made from a master too and breaks the link of the whole shape to it, and without it a person is asked first while a program is refused in words |
 | `arrange.reverseEnds` | Reverse Ends of Selected Connectors | Home > Tools |  | none |
 | `arrange.rotate` | Rotate Selected Shapes | Home > Arrange > Position |  | by: number, degrees counterclockwise: 90 is Rotate Left and -90 is Rotate Right |
 | `arrange.rotate_diagram` | Rotate Diagram | Home > Arrange > Position |  | how: text, rotate_right, rotate_left, flip_horizontal or flip_vertical: `shape.rotate_diagram` of the shapes selected, or of every joined set of the page when none is |
-| `arrange.ungroup` | Ungroup | Home > Arrange > Group |  | none |
+| `arrange.ungroup` | Ungroup | Home > Arrange > Group |  | break_master: true or false, optional (default false), true takes apart a shape or a picture made from a master and breaks its link to it, and without it a person is asked first while a program is refused in words |
 | `clipboard.copy` | Copy | Home > Clipboard |  | none |
 | `clipboard.copyDrawio` | Copy as draw.io Diagram | Home > Clipboard |  | none |
 | `clipboard.copyExcalidraw` | Copy as Excalidraw | Home > Clipboard |  | none |
+| `clipboard.copyMermaid` | Copy as Mermaid | Home > Clipboard |  | none |
 | `clipboard.copyPageExcalidraw` | Copy Page as Excalidraw | Home > Clipboard |  | none |
+| `clipboard.copyPageMermaid` | Copy Page as Mermaid | Home > Clipboard |  | none |
 | `clipboard.cut` | Cut | Home > Clipboard |  | none |
-| `clipboard.duplicate` | Duplicate | Home > Clipboard |  | dx: number, optional, inches to the right of the originals, 0.25 by default; dy: number, optional, inches up from the originals, -0.25 by default |
-| `clipboard.paste` | Paste | Home > Clipboard |  | x: number, optional, the paper inch of the page where the middle of the copies goes; y: number, optional, the same up the page. Give both or neither: with neither the copies land a step of 3% of the page width right and down, or, after a click of the person on empty paper with nothing selected, at the click |
+| `clipboard.duplicate` | Duplicate | Home > Clipboard |  | dx: number, optional, inches to the right of the originals, 3% of the page's longer side by default; dy: number, optional, inches up from the originals, 3% of the page's longer side down by default |
+| `clipboard.paste` | Paste | Home > Clipboard |  | x: number, optional, the paper inch of the page where the middle of the copies goes; y: number, optional, the same up the page. Give both or neither: with neither the copies land a step of 3% of the page's longer side right and down, or, after a click of the person on empty paper with nothing selected, at the click |
 | `draw.closeShape` | Close Shape | Draw > Create |  | none |
+| `edit.repeat` | Repeat | Edit | `F4` | none |
 | `edit.select` | Select Shapes | Home > Editing |  | ids: array of whole numbers, the shapes of the page shown to select (an empty array clears the selection) |
 | `edit.selectAll` | Select All | Home > Editing | `Cmd+A` | none |
-| `edit.selectByType` | Select by Type | Home > Editing > Select |  | types: array of words, optional, any of shape, group, guide, ole, metafile, bitmap and ink. The shapes of any of these types are selected; roles: array of words, optional, connector and container; layers: array of layer names or numbers, optional (the numbers being the IX of the page's layers). The shapes of the page on view that the engine's `select.by_type` takes for them are selected, with no dialog, and at least one list must be given |
+| `edit.selectByType` | Select by Type | Home > Editing > Select |  | mode: text, optional, type, role or layer, as the dialog's modes. One list alone is read, and an empty one selects nothing; types: array of words, optional, any of shape, group, guide, ole, metafile, bitmap and ink. The shapes of any of these types are selected; roles: array of words, optional, connector, container and callout; layers: array of layer names or numbers, optional (the numbers being the IX of the page's layers); no_layer: true or false, optional. It takes the shapes on no layer. The shapes of the page on view that the engine's `select.by_type` takes for them are selected, with no dialog. Without a mode, the lists are put together by and, and at least one must be given |
 | `edit.selectRegion` | Select in a Region | Home > Editing > Select |  | polygon: array of [x, y] pairs, inches from the page's left and bottom edges. The region's last point joins the first; rect: array of four numbers [x0, y0, x1, y1] in inches, instead of polygon; partial: true or false, optional (default: the window's option, `window.selectPartially`). True also selects the shapes the region touches, not only those wholly inside it; add: true to keep what is selected and add the shapes after it. The shapes of the page on view that the engine's `select.by_region` takes are selected, as a net or a loop with the pointer does |
 | `format.allowThemes` | Allow Themes | Home > Shape Styles |  | allow: true or false, optional: shape.allow_themes of the shapes selected on the page on view. False clears Allow Themes (the shapes keep the theme they show and a later theme leaves them), and true ticks it again. Left out, the check item's press: the other way from how the box reads |
 | `format.backgroundColor` | Background Color | Design > Backgrounds |  | background_color: text, the colour of the ground of the background design the page on view shows. It is #RRGGBB, a colour of the theme of the page the design is drawn on as theme:accent1 (with a shade as theme:accent1:40), or default for the design's own ink. Design, Backgrounds, Background Color sends it as page.design_background_color for the page on view |
 | `format.bevel` | Bevel | Home > Shape Styles |  | top: text, optional, none or a bevel's name: shape.bevel of the shapes selected, whose keys these are and which says what each takes; top_width: number, optional, in points; top_height: number, optional, in points; bottom: text, optional. As top, for the bottom bevel; bottom_width: number, optional, in points; bottom_height: number, optional, in points; depth_colour: text, optional. The colour of the sides as #RRGGBB; depth_size: number, optional, in points; contour_colour: text, optional, the colour of the outline as #RRGGBB; contour_size: number, optional, in points; material: text, optional. A material's name; lighting: text, optional, a lighting's name; lighting_angle: number, optional, in degrees; reset: boolean, optional, true to set 3-D Format back first |
 | `format.glow` | Glow | Home > Shape Styles |  | preset: text, optional, none to take the glow away: shape.glow of the shapes selected, whose other keys these are; colour: text, optional. The colour of the glow as #RRGGBB; glow_colour: text, optional, the same (what the palette of the Format Shape pane sends); size: number, optional. In points on the paper, from 0 (none) to 150; transparency: number, optional, from 0 to 100 percent |
-| `format.gradient` | Gradient Fill | Home > Shape Styles |  | target: text, optional, fill (the default) or line: which gradient is set; on: boolean, optional, false to turn the gradient off, and anything else given turns it on; kind: text, optional. It is linear, radial, rectangular or path, with origin; origin: text, optional. Where a radial or rectangular gradient starts: center, top_left, top_right, bottom_left or bottom_right, and for a radial one also top or bottom; direction: whole number, optional, from 0 to 13. The layout and its origin as FillGradientDir holds them; angle: number, optional. Degrees clockwise from the right as seen on the page, for a linear gradient; rotate_with_shape: boolean, optional. Whether a fill's gradient turns with the shape; stops: array, optional, from 2 to 10 objects {position: from 0 to 1, color: #RRGGBB, transparency: from 0 to 100 percent}. They replace the stops the shape has; stop: whole number, optional. The stop edited by stop_color, stop_position, stop_transparency or remove_stop (the one the Format Shape pane has selected when it is left out); stop_color: text, optional. The colour of that stop as #RRGGBB; line_stop_color: text, optional, the same for the line's gradient; stop_position: number, optional. Its place from 0 to 1; stop_transparency: number, optional. Its transparency from 0 to 100 percent; add_stop: boolean, optional, true to add a stop in the widest gap, in the colour between its neighbours; remove_stop: boolean, optional, true to take that stop away |
+| `format.gradient` | Gradient Fill | Home > Shape Styles |  | target: text, optional, fill (the default) or line: which gradient is set; on: boolean, optional, false to turn the gradient off, and anything else given turns it on; kind: text, optional. It is linear, radial, rectangular or path, with origin; origin: text, optional. Where a radial or rectangular gradient starts: center, top_left, top_right, bottom_left or bottom_right, and for a radial one also top or bottom; direction: whole number, optional, from 0 to 13. The layout and its origin as FillGradientDir holds them; angle: number, optional. Degrees clockwise from the right as seen on the page, for a linear gradient; rotate_with_shape: boolean, optional. Whether a fill's gradient turns with the shape; stops: array, optional, from 2 to 10 objects {position: from 0 to 1, color: #RRGGBB, transparency: from 0 to 100 percent}. They replace the stops the shape has; stop: whole number, optional. The stop edited by stop_color, stop_position, stop_transparency or remove_stop (the one the Format Shape pane has selected when it is left out); stop_color: text, optional. The colour of that stop as #RRGGBB; line_stop_color: text, optional, the same for the line's gradient; stop_position: number, optional. Its place from 0 to 1; stop_transparency: number, optional. Its transparency from 0 to 100 percent; add_stop: boolean, optional, true to add a stop in the widest gap, in the colour between its neighbours; remove_stop: boolean, optional, true to take that stop away; label: text, optional. The name of the undo step (default Gradient, and the Format Shape pane gives its section's) |
 | `format.options` | Format Options | Home > Shape Styles |  | tab: text, optional, Fill & Line (the default), Effects or Alt Text (Size & Properties opens it too). The Format Shape pane opens on it for the shapes selected (Fill Options, Line Options, More Lines and More Arrows are this); section: text, optional, a section to open and bring into view, the others staying as they are. It is Fill or Line of the Fill & Line tab (the tab is Fill & Line when none is named, and Fill Options and Line Options are this). Or it is Shadow, Reflection, Glow, Soft Edges, 3-D Format or 3-D Rotation of the Effects tab (the tab is Effects when none is named, and the options items of the six sub-menus of the Effects menu are this) |
 | `format.painter` | Format Painter | Home > Clipboard | `Cmd+Shift+P` | on: true to pick up the formatting of the shape selected. With two shapes selected or more, the first is the one copied and the others are painted at once. False puts the painter down, and without it the painter is toggled; keep: true to keep the painter on after it paints, until Escape (a double click on the button); to: array of whole numbers, optional. The shapes of the page shown to paint with what the painter holds, as a click on each would (the painter must be on) |
 | `format.paper` | Add Paper | Design > Hand-Drawn |  | on: true or false, optional. True puts the Sketch Paper design behind the page on view as page.design_background does, and false takes it off. Without it the page turns the other way from how it is: the row that reads Add Paper or Remove Paper sends no parameter |
@@ -51,24 +54,24 @@
 | `format.rotateText` | Rotate Text | Home > Paragraph |  | by: number, degrees on the page, counterclockwise: the text block of every shape selected is turned by this much about its pin (90 is the Rotate Text button) |
 | `format.rotation3d` | 3-D Rotation | Home > Shape Styles |  | preset: text, optional, none to take the 3-D rotation away: shape.rotation_3d of the shapes selected, whose other keys these are; x: number, optional, the turn about the vertical axis in degrees; y: number, optional. The turn about the horizontal axis in degrees; z: number, optional, the turn about the view axis in degrees; perspective: number, optional, the field of view in degrees from 0 to 120; keep_text_flat: boolean, optional. True to leave the text out of the turn; distance_from_ground: number, optional, in points; reset: boolean, optional, true to set 3-D Rotation back first |
 | `format.shadow` | Shadow | Home > Shape Styles |  | on: boolean, optional, false to take the shadow away, and anything else given turns it on; preset: text, optional, none, bottom_right, bottom, bottom_left, right, center, left, top_right, top or top_left; color: text, optional. The colour of the shadow as #RRGGBB; shadow_color: text, optional, the same (what the palette of the Format Shape pane sends); transparency: number, optional, from 0 to 100 percent; size: number, optional. In percent of the shape, from 0 to 200; blur: number, optional, in points on the paper, from 0 to 100; angle: number, optional, degrees clockwise from the right as seen on the page; distance: number, optional. In points on the paper, from 0 to 1000 |
-| `format.shape` | Format Selected Shapes | Home > Shape Styles |  | fill: text, optional, the fill as a colour #RRGGBB or none. With nothing selected, every key sets what the next shapes drawn take, as document.next_format does, one undo step; line: text, optional, the line as a colour #RRGGBB or none; weight: number, optional. The thickness of the line in points on the paper; pattern: whole number, optional, the line pattern from 0 (no line) to 23; begin_arrow: whole number, optional. The line end at the start of the line from 0 to 45; end_arrow: whole number, optional, the line end at the end of the line from 0 to 45; begin_arrow_size: whole number, optional. How big the line end at the start is, from 0 (very small) to 6 (colossal), 2 being medium; end_arrow_size: whole number, optional. How big the line end at the end is, from 0 (very small) to 6 (colossal), 2 being medium; begin_marker: text, optional. One of DiaCraft's line ends at the start of the line by its id (shape.line_styles lists them), not with begin_arrow; end_marker: text, optional. One of DiaCraft's line ends at the end of the line by its id, not with end_arrow; dash_style: text, optional, one of DiaCraft's dash styles by its id, not with pattern; rounding: number, optional. The radius that rounds the corners in inches; fill_transparency: number, optional, how see-through the fill is, from 0 to 100 percent; line_transparency: number, optional. How see-through the line is, from 0 to 100 percent; fill_pattern: whole number, optional, the fill pattern from 1 (solid) to 24 (hatches and stipples); fill_background: text, optional. The colour between the marks of a pattern as #RRGGBB; fill_pattern_master: text, optional, the id of a fill pattern master of a built-in stencil, which the Pattern fill list offers while its stencil is open; line_pattern_master: text, optional. The id of a line pattern master of a built-in stencil, which the Dash type list offers while its stencil is open; line_cap: text, optional, round, flat or square; compound: text, optional, single, double, thick_thin, thin_thick or triple |
+| `format.shape` | Format Selected Shapes | Home > Shape Styles |  | fill: text, optional, the fill as a colour #RRGGBB or none. With nothing selected, every key sets what the next shapes drawn take, as document.next_format does, one undo step; line: text, optional, the line as a colour #RRGGBB or none; weight: number, optional. The thickness of the line in points on the paper; pattern: whole number, optional, the line pattern from 0 (no line) to 23; begin_arrow: whole number, optional. The line end at the start of the line from 0 to 45; end_arrow: whole number, optional, the line end at the end of the line from 0 to 45; begin_arrow_size: whole number, optional. How big the line end at the start is, from 0 (very small) to 6 (colossal), 2 being medium; end_arrow_size: whole number, optional. How big the line end at the end is, from 0 (very small) to 6 (colossal), 2 being medium; begin_marker: text, optional. One of DiaCraft's line ends at the start of the line by its id (shape.line_styles lists them), not with begin_arrow; end_marker: text, optional. One of DiaCraft's line ends at the end of the line by its id, not with end_arrow; dash_style: text, optional, one of DiaCraft's dash styles by its id, not with pattern; rounding: number, optional. The radius that rounds the corners in inches; fill_transparency: number, optional, how see-through the fill is, from 0 to 100 percent; line_transparency: number, optional. How see-through the line is, from 0 to 100 percent; fill_pattern: whole number, optional, the fill pattern from 1 (solid) to 24 (hatches and stipples); fill_background: text, optional. The colour between the marks of a pattern as #RRGGBB; fill_pattern_master: text, optional, the id of a fill pattern master of a built-in stencil, which the Pattern fill list offers while its stencil is open; line_pattern_master: text, optional. The id of a line pattern master of a built-in stencil, which the Dash type list offers while its stencil is open; begin_arrow_master: text, optional. The id of a line end master for the start of the line, with pattern_stencil; end_arrow_master: text, optional, the same for the end of the line; pattern_stencil: text, optional. Where these four masters are, document for the drawing's own patterns or the id of an open stencil file, and left out they are built-in masters; line_cap: text, optional, round, flat or square; compound: text, optional, single, double, thick_thin, thin_thick or triple; unit: object, optional. The codes of the units of length (IN, MM, PT) that weight and rounding are to show in, by their keys; label: text, optional. The name of the undo step (default: the name of the control the keys belong to, and the Format Shape pane gives its section's) |
 | `format.size` | Increase or Decrease Font Size | Home > Font |  | step: text, up or down: the next size of the list above or below the size of the shape selected first, or with nothing selected of the next shape drawn, for the next shapes |
 | `format.softEdges` | Soft Edges | Home > Shape Styles |  | preset: text, optional, none to take the soft edges away: shape.soft_edges of the shapes selected, whose other keys these are; size: number, optional, in points on the paper, from 0 (none) to 100 |
-| `format.text` | Format Selected Text | Home > Font |  | font: text, optional, the name of the face. With nothing selected, every key sets what the next shapes drawn take, as document.next_format does, one undo step; size: number, optional, the size in points; bold: boolean, optional; italic: boolean, optional; underline: boolean, optional; strike: boolean, optional; color: text, optional. The colour of the text as #RRGGBB; align: text, optional, left, center, right, justify or distributed; valign: text, optional, top, middle or bottom; bullet: whole number, optional. 0 for no bullet and 1 to 7 for the marks of the table; indent: text, optional, increase or decrease. A quarter inch to the next multiple; case: text, optional, normal, all_caps, initial_caps or small_caps; direction: text, optional, ltr or rtl. The reading direction of the paragraphs; vertical: boolean, optional, true to run the text down the block and false across; position: text, optional, normal, superscript or subscript; language: text, optional. A language tag such as en-US, or x-none for no language; no_proofing: boolean, optional. True for Do not check spelling and false to clear it (of the shapes, not of the characters, so a selection is needed); transparency: number, optional, from 0 to 100 percent; scale: number, optional. The width of the characters from 1 to 600 percent; spacing: number, optional, the space between letters in points, from -1584 (condensed) to 1584 (expanded); ind_left: number, optional. The indent before the text in inches on the paper; ind_right: number, optional, the indent after the text in inches on the paper; ind_first: number, optional. The indent of the first line in inches on the paper, negative to hang; space_before: number, optional, the space before a paragraph in points; space_after: number, optional. The space after a paragraph in points; line_spacing: number, optional, the space between lines as a percentage of the size, not with line_height; line_height: number, optional. An exact space between lines in points; bullet_chars: text, optional, the characters of a custom bullet; bullet_size: number, optional. The size of the bullet as a percentage, not with bullet_points; bullet_points: number, optional, the size of the bullet in points; text_position: number, optional. Where the text after a bullet starts in inches on the paper; tabs: array, optional, the tab stops of the whole text as objects of position (inches) and alignment (left, center, right or decimal); tabs_add: array, optional. Not with tabs, stops each shape gains beside its own, as objects as tabs takes them; tabs_slots: object, optional, not with tabs or tabs_add, the dialog's change of its stop list. It holds from, the stops it opened with, and to, the stops at OK, each as tabs takes it. Each shape takes to's stop in each slot that changed and keeps its own in the others; default_tab: number, optional, the distance between the default tab stops in inches on the paper; margin_left: number, optional. The left margin of the text block in points; margin_right: number, optional, the right margin in points; margin_top: number, optional, the top margin in points; margin_bottom: number, optional, the bottom margin in points; label: text, optional. The name of the undo step (the Text dialog's OK sends Character Properties) |
-| `format.toggle` | Bold, Italic, Underline, Strikethrough, Bullets, Vertical Text, Caps | Home > Font |  | what: text, bold, italic, underline, strike, bullets, vertical, all_caps or small_caps. It is turned off when every shape selected has it and on otherwise (bullets is the first bullet or none, and the two caps are their case or normal). With nothing selected, it is turned off when the next shape drawn has it and on otherwise, for the next shapes |
-| `operations.combine` | Combine the Selected Shapes | Developer > Shape Design > Operations |  | none |
+| `format.text` | Format Selected Text | Home > Font |  | font: text, optional, the name of the face. With nothing selected, every key sets what the next shapes drawn take, as document.next_format does, one undo step; size: number, optional, the size in points; bold: boolean, optional; italic: boolean, optional; underline: boolean, optional; double_underline: boolean, optional, two lines under the text, not true together with underline; strike: boolean, optional; double_strike: boolean, optional, two lines through the text, not true together with strike; color: text, optional. The colour of the text as #RRGGBB; align: text, optional, left, center, right, justify or distributed; valign: text, optional, top, middle or bottom; bullet: whole number, optional. 0 for no bullet and 1 to 7 for the marks of the table; indent: text, optional, increase or decrease. A quarter inch to the next multiple; case: text, optional, normal, all_caps, initial_caps or small_caps; direction: text, optional, ltr or rtl. The reading direction of the paragraphs; vertical: boolean, optional, true to run the text down the block and false across; position: text, optional, normal, superscript or subscript; language: text, optional. A language tag such as en-US, or x-none for no language; no_proofing: boolean, optional. True for Do not check spelling and false to clear it (of the shapes, not of the characters, so a selection is needed); transparency: number, optional, from 0 to 100 percent; scale: number, optional. The width of the characters from 1 to 600 percent; spacing: number, optional, the space between letters in points, from -1584 (condensed) to 1584 (expanded); ind_left: number, optional. The indent before the text in inches on the paper; ind_right: number, optional, the indent after the text in inches on the paper; ind_first: number, optional. The indent of the first line in inches on the paper, negative to hang; space_before: number, optional, the space before a paragraph in points; space_after: number, optional. The space after a paragraph in points; line_spacing: number, optional, the space between lines as a percentage of the size, not with line_height; line_height: number, optional. An exact space between lines in points; bullet_chars: text, optional, the characters of a custom bullet; bullet_size: number, optional. The size of the bullet as a percentage, not with bullet_points; bullet_points: number, optional, the size of the bullet in points; text_position: number, optional. Where the text after a bullet starts in inches on the paper; tabs: array, optional, the tab stops of the whole text as objects of position (inches) and alignment (left, center, right or decimal); tabs_add: array, optional. Not with tabs, stops each shape gains beside its own, as objects as tabs takes them; tabs_slots: object, optional, not with tabs or tabs_add, the dialog's change of its stop list. It holds from, the stops it opened with, and to, the stops at OK, each as tabs takes it. Each shape takes to's stop in each slot that changed and keeps its own in the others; default_tab: number, optional, the distance between the default tab stops in inches on the paper; margin_left: number, optional. The left margin of the text block in points; margin_right: number, optional, the right margin in points; margin_top: number, optional, the top margin in points; margin_bottom: number, optional, the bottom margin in points; unit: object, optional. The codes of the units of length (IN, MM, PT) that lengths given here are to show in, by their keys, such as margin_left; label: text, optional. The name of the undo step (the Text dialog's OK sends Character Properties) |
+| `format.toggle` | Bold, Italic, Underline, Strikethrough, Bullets, Vertical Text, Caps | Home > Font |  | what: text, bold, italic, underline, double_underline, strike, double_strike, subscript, superscript, bullets, vertical, all_caps or small_caps. It is turned off when every shape selected has it and on otherwise (bullets is the first bullet or none, and the two caps and the two positions are their case or position, or normal). With nothing selected, it is turned off when the next shape drawn has it and on otherwise, for the next shapes |
+| `operations.combine` | Combine the Selected Shapes | Developer > Shape Design > Operations |  | drop_pictures: true or false, optional (default false). With true the pictures of the shapes selected go with them, and without it a person is asked first while a program is refused in words |
 | `operations.fitCurve` | Fit Curve the Selected Shapes | Draw > Shape Operations > Operations |  | tolerance: number of 0 or more, in the cells' own units like the engine's (`shape.fit_curve`); flags: whole number, optional, 0 or a sum of 1 (periodic splines), 2 (circular arcs) and 4 (break at abrupt changes). Each shape selected stays the same shape, and its paths are made of fewer segments within the tolerance |
 | `operations.fitCurveDialog` | Fit Curve | Draw > Shape Operations > Operations |  | close: true to close the Fit Curve dialog without changing anything, and without it the dialog opens on a tolerance of a hundredth of an inch (a quarter of a millimetre on a metric page) with no box ticked. OK runs `operations.fitCurve` with the tolerance typed in the page's measurement unit and the flags the boxes say. Cancel changes nothing |
-| `operations.fragment` | Fragment the Selected Shapes | Developer > Shape Design > Operations |  | none |
-| `operations.intersect` | Intersect the Selected Shapes | Developer > Shape Design > Operations |  | none |
-| `operations.join` | Join the Selected Shapes | Developer > Shape Design > Operations |  | none |
+| `operations.fragment` | Fragment the Selected Shapes | Developer > Shape Design > Operations |  | drop_pictures: true or false, optional (default false). With true the pictures of the shapes selected go with them, and without it a person is asked first while a program is refused in words |
+| `operations.intersect` | Intersect the Selected Shapes | Developer > Shape Design > Operations |  | drop_pictures: true or false, optional (default false). With true the pictures of the shapes selected go with them, and without it a person is asked first while a program is refused in words |
+| `operations.join` | Join the Selected Shapes | Developer > Shape Design > Operations |  | drop_pictures: true or false, optional (default false). With true the pictures of the shapes selected go with them, and without it a person is asked first while a program is refused in words |
 | `operations.offset` | Offset the Selected Shapes | Developer > Shape Design > Operations |  | distance: number above 0, at least 0.0001, in the cells' own units like the engine's (`shape.offset`). For each path of each shape selected, it makes two shapes, one on each side, and the originals stay |
-| `operations.offsetDialog` | Offset | Developer > Shape Design > Operations |  | close: true to close the Offset dialog without changing anything, and without it the dialog opens on the distance of 0.25 inch (6 mm on a metric page). OK runs `operations.offset` with the distance typed in the page's measurement unit, and Cancel changes nothing |
-| `operations.subtract` | Subtract the Selected Shapes | Developer > Shape Design > Operations |  | none |
-| `operations.trim` | Trim the Selected Shapes | Developer > Shape Design > Operations |  | none |
-| `operations.union` | Union the Selected Shapes | Developer > Shape Design > Operations |  | none |
+| `operations.offsetDialog` | Offset | Developer > Shape Design > Operations |  | close: true to close the Offset dialog without changing anything, and without it the dialog opens with the last distance used (0 until one was), selected. OK runs `operations.offset` with the distance typed in the page's measurement unit, and Cancel changes nothing |
+| `operations.subtract` | Subtract the Selected Shapes | Developer > Shape Design > Operations |  | drop_pictures: true or false, optional (default false). With true the pictures of the shapes selected go with them, and without it a person is asked first while a program is refused in words |
+| `operations.trim` | Trim the Selected Shapes | Developer > Shape Design > Operations |  | drop_pictures: true or false, optional (default false). With true the pictures of the shapes selected go with them, and without it a person is asked first while a program is refused in words |
+| `operations.union` | Union the Selected Shapes | Developer > Shape Design > Operations |  | drop_pictures: true or false, optional (default false). With true the pictures of the shapes selected go with them, and without it a person is asked first while a program is refused in words |
 | `operations.updateAlignmentBox` | Update Alignment Box | Developer > Shape Design > Operations |  | none |
-| `page.select` | Go to Page | Page |  | id: whole number, the id of the page to show |
+| `page.select` | Go to Page | Page |  | id: whole number, the id of the page to show (give id or to, not both). A person's change of page is an undo step, Go To Page, and a program's is not; to: text, next_page or previous_page: the tab after or before the one on view, with no wrap, whose step is Next Page or Previous Page |
 | `print.set` | Print Settings | File > Print |  | printer: text, the name of a printer in the window state's print.printers. Or `pdf` to save what would be printed as a file; copies: whole number, 1 to 999; collate: true or false; two_sided: text, default, off, long or short; color: text, color or grayscale; pages: text, what to print. It is all (Print All Pages), current (Print Current Page), view (Current View, the part of the page on view the drawing area shows), selection or custom. Selection is Print Selection, the shapes selected on the page on view, refused with nothing selected. Custom is Custom Print, the pages from `from` to `to`; from: whole number, Custom Print's first page, counted from 1 among the pages that print. Giving it chooses Custom Print; to: whole number, Custom Print's last page, at most the number of pages that print. Giving it chooses Custom Print; sheet: whole number, the sheet to show in the preview, from 1; zoom: number of percent from 25 to 400, or the text `fit` |
 | `print.start` | Print | File > Print |  | path: text, the file to write when the destination is a PDF a program names it, and the window opens no dialog for it. Leave it out when the destination is a printer |
 | `shapes.closeStencil` | Close Stencil | Home > Shapes > More Shapes |  | id: text, the id of an open stencil (see `stencil.list`), a built-in one or one opened from a file: it leaves the title list, and More Shapes opens a built-in one again |
@@ -78,7 +81,7 @@
 | `shapes.moveStencil` | Move Stencil | Home > Shapes > More Shapes |  | id: text, the id of a stencil in the title list (not Quick Shapes or the search results); to: whole number, optional. The place it takes among the stencils, from 0; by: whole number, optional, how many places it moves, negative for up. Give to or by, one of them |
 | `shapes.openStencil` | Open Stencil | Home > Shapes > More Shapes |  | path: text, optional, the stencil file (.diacraft-stencil, .vssx or .vssm) to open (the stencil is then the one the Shapes window shows). Without it a person's click shows the file dialog, and a program's call is refused in words |
 | `shapes.retryStencil` | Try Again | Home > Shapes > More Shapes |  | id: text, the id of a built-in stencil whose file could not be loaded in the browser (the Shapes window shows why, under its title): the file is asked for once more, and the gallery shows Loading until it comes. Refused in words for a stencil that has not failed |
-| `shapes.search` | Search for Shapes | Home > Shapes > More Shapes |  | text: text, optional, the words to look for in the names and search words of the masters of every stencil (at most 128 characters, whole words, any case). The results show as the stencil `search`: one heading for each stencil with a match, the open stencils first and each run in the order of the names. Each shows its first four results in the order of theirs (`shapes.moreResults` shows them all). Blank text clears the search and shows the stencil shown before it. Without `text`, the words of the last search are searched again; mode: text, optional, `all` (the default, a master must have every word) or `any` (one word is enough) |
+| `shapes.search` | Search for Shapes | Home > Shapes > More Shapes |  | text: text, optional, the words to look for in the names and search words of the masters of every stencil (at most 128 characters, whole words, any case, and when no shape matches so, a word of five letters or more may be one letter from a whole word, the first letter staying). The results show as the stencil `search`: one heading for each stencil with a match, the open stencils first and each run in the order of the names. Each shows its first four results in the order of theirs (`shapes.moreResults` shows them all). Blank text clears the search and shows the stencil shown before it. Without `text`, the words of the last search are searched again; mode: text, optional, `all` (the default, a master must have every word) or `any` (one word is enough) |
 | `tool.arc` | Arc Tool | Home > Tools > Drawing Tools | `Cmd+7` | none |
 | `tool.area_select` | Area Select | Home > Editing > Select |  | none |
 | `tool.connector` | Connector Tool | Home > Tools | `Cmd+3` | none |
@@ -93,40 +96,45 @@
 | `tool.text_block` | Text Block Tool | Home > Tools | `Cmd+Shift+4` | none |
 | `tool.vertical_text` | Vertical Text Box Tool | Insert > Text |  | none |
 | `view.autoConnect` | AutoConnect | View > Visual Aids |  | on: true or false, and without it the box is toggled (View, Visual Aids, AutoConnect: the drawing's own setting, one `autoconnect.set` which a save keeps, and on means the pointer resting on a shape shows its four arrows). Refused while the program-wide setting is off |
-| `view.connectionPoints` | Connection Points | View > Visual Aids |  | on: true or false, and without it the connection points are toggled. On, the connection points of the shapes in view are marked whatever the tool. Off, they are marked only while the Connector tool is on or a connector's end is dragged |
+| `view.connectionPoints` | Connection Points | View > Visual Aids |  | on: true or false, and without it the connection points are toggled. It is the box of the window in front. On, the connection points of the shapes in view are marked whatever the tool. Off, they are marked only while the Connector tool is on or a connector's end is dragged |
 | `view.fitPage` | Fit Page to Window | View |  | none |
 | `view.fitWidth` | Page Width | View |  | none |
-| `view.grid` | Grid | View > Show |  | on: true or false, and without it the grid is toggled |
-| `view.guides` | Guides | View > Show |  | on: true or false, and without it the guides are toggled |
-| `view.pageBreaks` | Page Breaks | View > Show |  | on: true or false, and without it the box is toggled (View, Show, Page Breaks). It is the drawing's own setting: one `page_breaks.set`, which a save keeps and which is no undo step. On draws the lines where the page passes the printer paper |
+| `view.grid` | Grid | View > Show |  | on: true or false, and without it the grid is toggled. It is the box of the window in front |
+| `view.guides` | Guides | View > Show |  | on: true or false, and without it the guides are toggled. It is the box of the window in front |
+| `view.pageBreaks` | Page Breaks | View > Show |  | on: true or false, and without it the box is toggled (View, Show, Page Breaks). It is the box of the window in front. From the first window it is one `page_breaks.set`, which a save keeps and which is no undo step. On draws the lines where the page passes the printer paper |
 | `view.pan` | Pan | View |  | dx: number, points to move the page to the right; dy: number, points to move it down |
-| `view.rulers` | Ruler | View > Show |  | on: true or false, and without it the rulers are toggled |
+| `view.rulers` | Ruler | View > Show |  | on: true or false, and without it the rulers are toggled. It is the box of the window in front |
 | `view.zoom` | Zoom | View |  | percent: number, the zoom in percent from 1 to the page's top, at least 1000. A number past either end stops there; x: number, a screen x to zoom about (optional); y: number, a screen y to zoom about (optional, with x) |
 | `view.zoomIn` | Zoom In | View | `Cmd+=` | none |
 | `view.zoomOut` | Zoom Out | View | `Cmd+-` | none |
 | `window.addShapeDataSet` | Add Shape Data Set | Data > Show/Hide |  | close: true to close the Add Shape Data Set dialog without sending anything, and without it the dialog opens (OK sends one `shapedata.set_add`, and Cancel nothing). The Add... button of the Shape Data Sets window opens it |
+| `window.alignShapes` | Align Shapes | Home > Arrange > Align | `F8` | close: true to close the Align Shapes dialog without sending anything, and without it the dialog opens. Both directions begin with None and the box Create guide and glue shapes to it is clear (OK runs `shape.align_shapes`, and with None twice closes with no step) |
 | `window.altText` | Edit Alt Text | Home > Shape Styles |  | of: text, optional, shape (the default) or page. A shape opens the Format Shape pane at its Alt Text section, with the Title box ready for typing. A page opens Page Setup on its Alt Text tab. The shape's right-click menu and the Accessibility pane's Add Alt Text fix run it; id: whole number, optional, the shape when of is shape, shown and selected on its page. The default is the shapes selected, and with none the command is refused; page: whole number, optional, the page's id (default: the page on view for a page, the page holding the shape for a shape) |
+| `window.arrangeAll` | Arrange All | View > Window | `Shift+F7` | tiling: side_by_side or stacked, optional (default side_by_side). Every window of every open drawing stands beside the others in the drawing area, in columns or in rows, and in a grid from four windows on. `tiles` of the window's state says which window stands where. Windows that have no room stay in their tabs, those longest behind first |
 | `window.askShapeData` | Ask for Shape Data | Data > Show/Hide |  | id: whole number, the shape (not needed with close); page: whole number, optional, the page's id (default: the page on view); close: true to close the card, sending nothing. It opens the card a drop asks: the shape's fields that have Ask on drop, each with an editor of its type. OK sends one `shapedata.set` of the values changed, and Cancel nothing. A shape with no field that asks opens nothing. The Shapes window runs it after each drop |
-| `window.assignLayer` | Assign to Layer | Home > Editing > Layers |  | close: true to close the Assign to Layer dialog without sending anything, and without it the dialog opens for the shapes selected. Each layer is ticked, clear or mixed by how many of them are on it. OK sends one `command.batch` of `layer.add` and `layer.assign` for what was changed, and Cancel nothing |
+| `window.assignLayer` | Assign to Layer | Home > Editing > Layers |  | close: true to close the Assign to Layer dialog without sending anything, and without it the dialog opens for the shapes selected. Each layer is ticked, clear or mixed by how many of them are on it. OK makes the new layers (`layer.apply`) and sends the assignments (`layer.assign`) as one undo step, and Cancel nothing |
 | `window.autoAlign` | Auto Align | Home > Arrange > Align |  | none |
 | `window.autoAlignAndSpace` | Auto Align & Space | Home > Arrange > Position |  | none |
+| `window.autoCorrectOptions` | AutoCorrect Options | File > Options > Proofing |  | tab: text, optional, autocorrect or autoformat, the tab in front (default autocorrect, and an open window keeps its tab); close: true to close the window without sending anything, and without it the window opens (File, Options, Proofing, AutoCorrect Options...). Its OK sends autocorrect.options, autocorrect.set_entry, autocorrect.remove_entry and autocorrect.exceptions |
 | `window.autoSpace` | Auto Space | Home > Arrange > Position |  | none |
-| `window.autolinkAfterRefresh` | Autolink After Refresh | Data > External Data |  | on: true or false, optional, whether Autolink After Refresh is ticked, and without it the box is turned the other way. While it is ticked, the refreshes the window makes ask `data.refresh` to link the rows they add to shapes of the page on view. They link by the rules of the data set's last Link Data run, and the Automatic Link wizard opens when it has none |
+| `window.autolinkAfterRefresh` | Autolink After Refresh | Data > External Data |  | on: true or false, optional, whether Autolink After Refresh is ticked, and without it the box is turned the other way. While it is ticked, the refreshes the window makes ask `data.refresh` to link the rows they add to shapes of the page on view. They link by the rules of the data set's last Link Data run. With none kept, the new rows come in unlinked |
 | `window.backstage` | File View | File |  | page: text, `Home`, `New`, `Open` (not in the browser version), `Info` or `Print` to open the File view on it, or `close` to leave it |
-| `window.behavior` | Behavior | Developer > Shape Design |  | close: true to close the dialog without writing, and without it the Behavior dialog opens on the shapes selected, on its Behavior tab. It has Interaction style (greyed), Selection highlighting, Resize behavior, Connector splitting, Miscellaneous and Group behavior. Each box is ticked, clear or mixed as the shapes' cells say (`shape.behavior`), and greyed when it fits none of the shapes. OK sends the boxes that changed to the shapes they fit in one `shape.set_behavior`, or one `command.batch` of them, named Shape behavior. Cancel and Escape write nothing. The Double-Click tab is greyed |
+| `window.behavior` | Behavior | Developer > Shape Design |  | close: true to close the dialog without writing, and without it the Behavior dialog opens on the shapes selected, on its Behavior tab. It has Interaction style (greyed), Selection highlighting, Resize behavior, Connector splitting, Miscellaneous and Group behavior. Each box is ticked, clear or mixed as the shapes' cells say (`shape.behavior`), and greyed when it fits none of the shapes. OK sends the boxes that changed to the shapes they fit in one `shape.set_behavior`, or one `command.batch` of them, named Behavior Properties. Cancel and Escape write nothing. The Double-Click tab is greyed |
 | `window.callout` | Callout | Insert > Diagram Parts |  | style: text, optional, the id of a tile of callout.styles (default: the first). It adds a callout of that style for each shape selected on the page on view, tied to it. With no shape selected, it adds one tied to nothing at the middle of the drawing area (`callout.insert`). The callouts made become the selection |
 | `window.calloutFields` | Configure Callout | Insert > Diagram Parts |  | id: whole number, optional, a data callout of the page on view (default: the one shape selected). It opens the Configure Callout dialog, which lists the Shape Data of the shape the callout is tied to with a box each. OK sends one `callout.fields`, Cancel and Escape change nothing. When the callout is tied to no shape, it says why there is nothing to ask; close: true to close the dialog |
+| `window.cascade` | Cascade | View > Window | `Alt+F7` | none |
 | `window.checkDiagram` | Check Diagram | Process > Diagram Validation |  | none |
+| `window.closeDrawing` | Close | File |  | drawing: whole number, optional, the number of a drawing that `drawings` of the window's state lists, and without it the drawing in front. It closes with all its windows, and after the last drawing the File view shows Home; discard: true or false, optional (default false). Changes that are not saved are refused in words and nothing is asked, and with true they are let go |
 | `window.closeView` | Close Window | View > Window |  | view: whole number, optional, the id of the window to close, and without it the window in front. Only the window closes and the drawing stays open, and the drawing's only window cannot be closed |
 | `window.collapseSearch` | Collapse the Search Box by Default | File > Options > General |  | on: true or false, and without it the setting is turned on or off: the title bar's search box shrinks to a magnifier. One of the person's settings, off at first |
-| `window.colorsDialog` | More Colors | Home > Shape Styles > Fill |  | target: text, the colour to choose, as the palette's key names it: fill, line, color (the text), stop_color, line_stop_color, fill_background, shadow_color, glow_colour, depth_colour, contour_colour or background_color (the ground of the page's background design). It may be theme_accent1 to theme_accent6, theme_dark, theme_light or theme_background, a colour of the open `New Theme Colors` dialog. It may be data_graphic_fill or data_graphic_text, the fill or text colour of the Color assignments row last used in the open Edit Item dialog. And without it the dialog is not opened; close: true to close the Colors dialog without changing anything. OK sends one `format.shape`, `format.text`, `format.gradient`, `format.shadow`, `format.glow`, `format.bevel` or `format.backgroundColor` with the colour as #rrggbb, a fixed colour that goes first in Recent Colors. For a colour of `New Theme Colors` or of Edit Item, OK only gives the colour to that dialog. Cancel and Escape change nothing |
+| `window.colorsDialog` | More Colors | Home > Shape Styles > Fill |  | target: text, the colour to choose, as the palette's key names it: fill, line, color (the text), stop_color, line_stop_color, fill_background, shadow_color, glow_colour, depth_colour, contour_colour or background_color (the ground of the page's background design). It may be theme_accent1 to theme_accent6, theme_dark, theme_light or theme_background, a colour of the open `New Theme Colors` dialog. It may be data_graphic_fill or data_graphic_text, the fill or text colour of the Color assignments row last used in the open Edit Item dialog, or icon_left or icon_right, the color of a button of the open Edit Icon dialog. And without it the dialog is not opened; close: true to close the Colors dialog without changing anything. OK sends one `format.shape`, `format.text`, `format.gradient`, `format.shadow`, `format.glow`, `format.bevel` or `format.backgroundColor` with the colour as #rrggbb, a fixed colour that goes first in Recent Colors. For a colour of `New Theme Colors`, of Edit Item or of Edit Icon, OK only gives the colour to that dialog. Cancel and Escape change nothing |
 | `window.columnSettings` | Column Settings... | Data > External Data |  | set: whole number, optional, the id of the data set (default: the tab in front). Opens the Column Settings dialog of that data set, its first column highlighted; close: true to close the dialog without sending anything |
 | `window.compareDrawings` | Compare Drawings | Review > Compare |  | other: text, optional, the path of the other drawing. It is compared with the drawing on view at once, as OK of the dialog does, on a copy of the drawing and off the window's thread. The Compare pane opens, and without it the dialog opens; this_is: text, optional, newer (the default) or older, which of the two the drawing on view is (the dialog's Compare type); scope: text, optional, drawing (the default) or org. Org is Compare Organization Data: the dialog is titled so, and only the positions of an organization chart are compared; again: true to compare again with what the last comparison asked. It is Compare Again; results: text, optional, a path that ends in .csv. It compares again and writes the items there (Save Results, whose button asks the chooser for the path); choose: whole number, optional, the number from 0 of a line of the Compare pane to show. Its page is brought up and its shape selected; close: true to close the dialog and the pane, which changes nothing |
 | `window.configureRefresh` | Configure Refresh | Data > External Data |  | set: whole number, optional, the id of a data set as data.sets lists it (default: the tab in front, else the first data set); close: true to close the box without sending anything, and without it Configure Refresh opens. OK sends one `data.configure_refresh`. Change Data Source... first warns that replacing the source might break existing shape links, then opens the Data Selector on its file page |
 | `window.connectionMinGap` | Minimum Distance Between Doubled Connection Points | File > Options > Advanced |  | inches: number, paper inches from 0.01 to 2 (0.254 mm to 50.8 mm), the least distance between the points a doubling makes. An edge whose added points would be closer is not doubled. It is the program-wide setting, 3 mm at first, saved with the person's settings and no edit of the drawing. It is sent as `min_gap` with every doubling and read for every enabled state (File, Options, Advanced) |
 | `window.connectionPointsDo` | Double or Halve Connection Points | Home > Tools |  | action: text, double or halve (the engine's `shape.connection_points`). Double adds a point in the middle of each portion of the edge and moves no existing point. Halve takes away the points of the last doubling and never an original point; target: text, optional, pointer, all or menu. Pointer, the default, is the edge under the pointer, else every edge of the shapes selected, as Ctrl+Alt+K and Ctrl+Alt+Shift+K do. All is every edge of the shapes selected, as the ribbon's rows do. Menu is the edge at the right click that opened the menu, else every edge, as the right-click rows do. It is refused in words when it would change nothing (the rows are greyed then), and the status bar says what changed |
 | `window.containerAdd` | Add Container | Insert > Diagram Parts > Container |  | style: text, optional, one of the ids container.styles lists (default strip). The container goes round the shapes selected and holds them. With none selected, an empty one is dropped in the middle of the view. The container it makes is selected |
-| `window.containerDo` | Container | Container Format |  | op: text, what to do to the containers selected (add_member: to the shapes selected): style, heading, margin, fit, auto_resize, lock, disband, select_contents or add_member; value: text, optional, what the operation takes. A style id (style), top or right or bottom or left or rotate (heading), none or narrow or medium or wide or inches (margin), none or expand or fit (auto_resize) |
+| `window.containerDo` | Container | Container Format |  | op: text, what to do to the containers selected (add_member and remove_member: to the shapes selected): style, heading, margin, fit, auto_resize, lock, disband, select_contents, add_member or remove_member; value: text, optional, what the operation takes. A style id (style), top or right or bottom or left or rotate (heading), none or narrow or medium or wide or inches (margin), none or expand or fit (auto_resize) |
 | `window.contextHelp` | Help on This | Help |  | place: text, optional, a place of the help map to open the help of (ribbon:Control, group:Group, tab:Tab, dialog:id, dialog:id/tab, pane:word, backstage:Page, window:area or cmd:command). Without it, the place F1 would take: the dialog on view, else the control, else the pane or area with the keyboard or the pointer, else the help home. It opens the Help pane, a dialog staying open, and answers what the pane shows with the place it took as `context` |
 | `window.copyPagePicture` | Copy Page as Picture | Page |  | page: whole number, optional, the id of the page to copy (the page on view when left out, a background page and a page with no shapes too). The whole page on its paper, with its backgrounds behind it, goes on the system clipboard as pictures alone, whatever is selected, and the shapes do not go. The drawing does not change and the call is no undo step |
 | `window.customDictionaries` | Custom Dictionaries | File > Options > Proofing |  | close: true to close the Custom Dictionaries window, and without it the window opens (File, Options, Proofing, Custom Dictionaries), refused while Suggest from main dictionary only is on. Its buttons send dictionary.new, dictionary.attach, dictionary.add_word, dictionary.remove_word, dictionary.clear, dictionary.set_default, dictionary.set_language and dictionary.detach |
@@ -137,69 +145,94 @@
 | `window.dataGraphicPosition` | Position | Data > Data Graphics |  | horizontal: text, optional, far_left, left_edge, left, center, right, right_edge or far_right; vertical: text, optional, above, top_edge, top, middle, bottom, bottom_edge or below. Moves the data graphic items of the field highlighted in Data Graphic Fields, on the shapes selected, to the place or the pair of places given (the presets of the Position menu give both). Greyed with no shape selected, where `data_graphic.position` without `ids` still moves every shape of the page that shows the field |
 | `window.dataGraphicSelect` | Select Shapes that use this Graphic | Data > Data Graphics |  | name: text, the data graphic of the drawing. It selects the shapes of the page on view that have it, and is refused where none has |
 | `window.dataSelector` | Custom Import | Data > External Data |  | close: true to close the Data Selector, which changes nothing, and without it the Data Selector opens on its first page. Its pages choose a file, its worksheet or range or its delimiter, the columns, rows and key, and Finish sends one `data.import` |
-| `window.defineShapeData` | Define Shape Data | Data > Show/Hide |  | set: text, optional, the name of a shape data set, to open the dialog on the set's fields and not a shape's. OK then sends one `shapedata.set_define`, and the Define... button of the Shape Data Sets window runs it so; close: true to close the Define Shape Data dialog without sending anything, and without it the dialog opens. It opens on the fields of the one shape selected, hidden ones too. OK sends one `shapedata.define` with the whole list, and Cancel nothing. The shape's right-click menu (Data, Define Shape Data) and the Shape Data window's own menu open it |
+| `window.defineShapeData` | Define Shape Data | Data > Show/Hide |  | set: text, optional, the name of a shape data set, to open the dialog on the set's fields and not a shape's. OK then sends one `shapedata.set_define`, and the Define... button of the Shape Data Sets window runs it so; close: true to close the Define Shape Data dialog without sending anything, and without it the dialog opens. It opens on the fields of the shape selected, hidden ones too, or of several selected on the one whose rows the Shape Data window lists, else the first. OK sends one `shapedata.define` with the whole list, and Cancel nothing. The shape's right-click menu (Data, Define Shape Data) and the Shape Data window's own menu open it |
+| `window.defineStyles` | Define Styles | Developer > Show/Hide |  | style: whole number, optional, the id of the style shown, by default the line style of the first shape selected, else No Style; close: true to close the dialog without writing |
 | `window.deleteDataGraphic` | Delete Data Graphic | Data > Data Graphics |  | name: text, the data graphic of the drawing, not needed with close; close: true to close the question without deleting anything. Asks Yes or No whether to delete a data graphic that shapes use, as Delete in the gallery's tile menu does. Yes sends one `data_graphic.delete` and No nothing. A data graphic no shape uses is deleted at once |
+| `window.deletePattern` | Delete Pattern | View > Show > Task Panes |  | pattern: whole number, the id of a pattern of the drawing (pattern.list). One that no shape has is deleted at once (pattern.delete), and for one that shapes have a card asks first. Its OK deletes the pattern and leaves the shapes as they are, drawn with a solid fill or line or no line end, and Cancel changes nothing; cut: true to cut the pattern in the same way (master.cut); close: true to close the card without deleting anything |
 | `window.deleteShapeDataSet` | Delete Shape Data Set | Data > Show/Hide |  | name: text, the set to ask about, not needed with close; close: true to close the question without deleting anything. Asks Yes or No whether to delete the set, as the Delete button of the Shape Data Sets window does (Yes sends one `shapedata.set_delete`, No nothing) |
-| `window.developer` | Show the Developer Tab | Window |  | on: true or false, and without it the tab is toggled |
+| `window.developer` | Show the Developer Tab | Window |  | on: true or false, and without it the tab is toggled. One of the person's settings, off at first and kept with them, and in no drawing. It is not Run in developer mode, which `window.developerMode` sets |
 | `window.developerMode` | Run in Developer Mode | File > Options > Advanced |  | on: true or false, and without it the setting turns the other way. One of the person's settings, off at first and kept with them, and in no drawing. It is not the Developer tab, which `window.developer` shows |
 | `window.displayLanguage` | Display Language | File > Options > Language |  | code: text, auto (the system's preferred languages) or the code of an offered language (en, de, fr and the others Options lists), in any case. The window shows it from the next frame, with no restart, and keeps it with the person's settings, auto at first. Another code is refused in words, and no dialog opens (File, Options, Language) |
 | `window.distributeShapes` | More Distribute Options | Home > Arrange > Position |  | close: true to close the Distribute Shapes dialog without sending anything, and without it the dialog opens. It opens with Horizontal Space pressed, and one of its eight buttons is pressed at a time (OK runs `shape.distribute`, with `guides` when its box is ticked) |
-| `window.dropFiles` | Drop Files | File |  | paths: array of text, the files dropped, at most 8 taken, each read under the automation roots as file.open reads it; x: number, optional, the window point of the drop from the left in logical pixels, with y. By the browser's rule, a picture's middle goes under that point, held to the page; y: number, optional, from the top. With no point, as the desktop's drop: the middle of the part of the page the window shows. A drawing among them opens (with no dialog) and a picture (PNG, JPEG, GIF, BMP, TIFF, EMF, WMF, SVG or SVGZ) is placed on the page in view with an undo step of its own. It answers {placed: [{path, page, id}], opened: [path], refused: [{path, says}]} |
+| `window.documentStencil` | Show Document Stencil | Developer > Show/Hide |  | shown: true or false, and without it the Document Stencil, the drawing's own masters, is shown or hidden in the Shapes window |
+| `window.documentation` | Documentation | Process > BPMN |  | id: whole number, optional, the shape, a BPMN element, a flow or a lane, whose documentation the card holds (without it the description of the page); page: whole number, optional, the id of the page (default: the page on view). Opens a card with the text in a box of several lines and the text read as Markdown beside it, or below it in a narrow window. OK and Ctrl+Enter write a changed text as one step Shape Data (`shapedata.set`, for a page `bpmn.process_set`), and nothing when nothing changed. Enter starts a new line in the box. Escape and Cancel change nothing. A shape with no documentation refuses the call and no card opens. A program reads the text with `bpmn.documentation` and sets it with those commands; close: true closes the card without writing anything |
+| `window.drawingAids` | Drawing Aids | View > Visual Aids |  | on: true or false, and without it the setting is toggled (Snap & Glue, Drawing aids: the person's setting, on at first and kept with your settings, and no part of the drawing. While Snap is on, a line or arc drawn within 12 pixels of one of eight directions from its start is pulled onto it, and a rectangle or ellipse onto a diagonal) |
+| `window.dropFiles` | Drop Files | File |  | paths: array of text, the files dropped, at most 8 taken, each read under the automation roots as file.open reads it; x: number, optional, the window point of the drop from the left in logical pixels, with y. By the browser's rule, a picture's middle goes under that point, held to the page; y: number, optional, from the top. With no point, as the desktop's drop: the middle of the part of the page the window shows. A drawing among them opens (with no dialog) and a picture (PNG, JPEG, GIF, BMP, TIFF, EMF, WMF, EMZ, WMZ, SVG or SVGZ) is placed on the page in view with an undo step of its own. It answers {placed: [{path, page, id}], opened: [path], refused: [{path, says}]} |
 | `window.editDataGraphic` | Edit Data Graphic | Data > Advanced Data Linking |  | name: text, optional, the data graphic of the drawing to open on, as Edit... in the gallery's tile menu does. Only selected shapes then means the selected shapes that have it; close: true to close the Edit Data Graphic dialog without changing anything, and without it the dialog opens. It opens on the data graphic of the first shape selected that has one, and is refused when no shape selected has one. OK and Apply send one `data_graphic.edit` with the whole list of items, the default position and the two display options. With Only selected shapes chosen, that is for the shapes selected when it opened. Cancel and Escape send nothing |
 | `window.editText` | Edit Text | Home > Tools |  | id: whole number, optional, a shape of the page on view, which is selected (default: the one shape selected). It opens the shape's text for editing in the drawing, as F2 and a double click do: all its characters selected, the edit ended by Escape, Ctrl+Enter or a click away. One `shape.set_text` is sent when the text changed, and a group whose IsTextEditTarget is FALSE opens the member on top of it. It is refused in words with nothing or several shapes selected and no id, for a guide, and for locked text (LockTextEdit) |
-| `window.enableAutoConnect` | Enable AutoConnect | File > Options > Advanced |  | on: true or false, and without it the setting is toggled (File, Options, Advanced, Enable AutoConnect: the program-wide setting, on at first and not saved, and off means no drawing shows arrows and the View box is greyed out) |
-| `window.explorerBranch` | Fold or Unfold a Branch of Drawing Explorer | View > Show > Task Panes |  | branch: text, foreground_pages, background_pages, styles, masters, fill_patterns, line_patterns or line_ends (or its title). Or page, shapes (a page's or a group's Shapes folder), layers (a page's Layers folder) or group; page: whole number, optional, the id of the page, needed for page, shapes, layers and group; shape: whole number, optional. The id of the group, needed for group, and for shapes it names the group's folder and not the page's; open: true to unfold it, false to fold it, and without it the branch is toggled |
-| `window.explorerPick` | Select a Shape of Drawing Explorer | View > Show > Task Panes |  | id: whole number, the shape; page: whole number, optional, the id of its page (default: the page on view). The page is shown and the shape selected alone and brought into view. A member of a group is selected inside it, and a shape that cannot be selected is told in words |
-| `window.explorerRename` | Rename in Drawing Explorer | View > Show > Task Panes |  | of: text, page, shape, layer, style or master; id: whole number, its id (a layer's number); page: whole number, optional, the page of a shape or a layer (default: the page on view). Opens the name box of the row, which F2 does. A folder, a pattern and a built-in style keep their names |
+| `window.enableAutoConnect` | Enable AutoConnect | File > Options > Advanced |  | on: true or false, and without it the setting is toggled (File, Options, Advanced, Enable AutoConnect: the program-wide setting, on at first and kept with your settings, and off means no drawing shows arrows and the View box is greyed out) |
+| `window.enterEndsText` | Pressing ENTER commits shape text | File > Options > Advanced |  | on: true or false, and without it the setting is turned on or off (File, Options, Advanced, Pressing ENTER commits shape text). One of the person's settings, off at first and kept with them. On, Enter ends the text being typed on the page as Ctrl+Enter does (Command+Enter on a Mac), and Shift+Enter starts a new line. Off, Enter starts a new line |
+| `window.explorerBranch` | Fold or Unfold a Branch of Drawing Explorer | View > Show > Task Panes |  | branch: text, foreground_pages, background_pages, styles, masters, fill_patterns, line_patterns or line_ends (or its title). Or page, shapes (a page's or a group's Shapes folder), layers (a page's Layers folder), layer (a layer of it) or group; page: whole number, optional, the id of the page, needed for page, shapes, layers, layer and group; layer: whole number, optional, the number of the layer, needed for layer; shape: whole number, optional. The id of the group, needed for group, and for shapes it names the group's folder and not the page's; open: true to unfold it, false to fold it, and without it the branch is toggled |
+| `window.explorerPick` | Select a Shape of Drawing Explorer | View > Show > Task Panes |  | id: whole number, the shape; page: whole number, optional, the id of its page (default: the page on view). The page is shown and the shape selected alone and brought into view. A member of a group is selected inside it. A shape that cannot be selected is told in words: its layer is locked or hidden, or its LockSelect is on while Protect Document protects shapes |
+| `window.explorerRename` | Rename in Drawing Explorer | View > Show > Task Panes |  | of: text, page, shape, layer, style or master; id: whole number, its id (a layer's number); page: whole number, optional, the page of a shape or a layer (default: the page on view). Opens the name box of the row, which F2 does on the row that has the keyboard, and Rename in a row's menu. A folder, a pattern and a built-in style keep their names |
 | `window.externalData` | External Data Window | Data > Show/Hide |  | shown: true to show the External Data window, false to close it, and without it and without dock the window is toggled; dock: text, optional, bottom (below the drawing, the default) or right (a pane of the right dock). It moves the window there, open or closed as it is, and a window that opens docks where it was put last |
 | `window.externalDataArrange` | Arrange External Data | Data > External Data |  | column: text, optional, the identity of a column of the data set as data.sets lists it, to arrange the rows by it, and left out or null for Original Order, the data set's own order. Choosing the column the rows are arranged by turns them the other way, and arranging is not a step of Undo; set: whole number, optional, the id of the data set (default: the tab in front) |
 | `window.externalDataSelect` | Select External Data Rows | Data > External Data |  | rows: array of whole numbers, optional, the ids of rows of the data set as data.rows lists them, to select alone, and a missing row is refused. Unless the focus row is among them, the first one is the focus row. Give rows or all and not both. Selecting is no undo step; all: true, optional, selects every row of the data set; set: whole number, optional, the id of the data set (default: the tab in front) |
 | `window.field` | Field | Insert > Text |  | close: true to close the Field dialog without sending anything, and without it the dialog opens. It opens for the open text box, the field going where the caret is, or for the one shape selected, the field going at the end of its text. OK sends one `text.insert_field` |
-| `window.find` | Find | Home > Editing > Find | `Cmd+F` | mode: text, find or replace, default find (or the mode the open dialog has): the dialog to open, a floating window that does not shade the drawing area. An open one changes to it and keeps what was typed; what: text, optional, for Find what; with: text, optional, for Replace with; scope: text, optional, selection, page or all; in: array of text, shape_data, shape_name or user_cell, optional. It is what the Find dialog looks in, and the Replace dialog replaces shape text; match_case: true or false, optional; whole_words: true or false, optional; action: text, optional, next, replace or replace_all. It does what the button of that name does. Find Next runs `edit.find` from the match the dialog is at, then shows its page and selects its shape. Replace runs `edit.replace` of that match and goes on. Replace All runs `edit.replace` for every match as one undo step. The answer's `find` says what it did; close: true to close the dialog |
-| `window.followLink` | Follow Hyperlink | Insert > Links |  | id: whole number, the shape whose link is followed. `hyperlink.follow` says where it goes, and a link of this drawing shows its page (and selects its shape). A web, FTP or mail address is answered with opened false and a note and is not opened, because only a person's click opens one. A program started with --automation-open-links has it opened under the same rules and is answered opened true |
-| `window.freeformSmoothing` | Freeform Smoothing | File > Options > Advanced |  | smoothing: number, 0 to 10, how much a stroke of the Freeform tool is smoothed before its curve is fitted. It is the window's own setting, 5 at first and not saved, and only read when it is left out; percent: number, 0 to 100, the former name and scale of the same setting, still taken as an alias. Give either `smoothing` or `percent`, not both |
+| `window.find` | Find | Home > Editing > Find | `Cmd+F` | mode: text, find or replace, default find (or the mode the open dialog has): the dialog to open, a floating window that does not shade the drawing area. An open one changes to it and keeps what was typed; what: text, optional, for Find what; with: text, optional, for Replace with; scope: text, optional, selection, page or all; in: array of text, shape_data, shape_name or user_cell, optional. It is what the Find dialog looks in, and the Replace dialog replaces shape text; match_case: true or false, optional; match_width: true or false, optional; match_kana: true or false, optional; whole_words: true or false, optional; action: text, optional, next, replace or replace_all. It does what the button of that name does. Find Next runs `edit.find` from the match the dialog is at, then shows its page and selects its shape. Replace runs `edit.replace` of that match and goes on. Replace All runs `edit.replace` for every match as one undo step. The answer's `find` says what it did; close: true to close the dialog |
+| `window.followLink` | Follow Hyperlink | Insert > Links |  | id: whole number, optional, the shape whose link is followed (default: the page on view itself, for a link of its own); link: text, optional, the name of one of its links (default: as `hyperlink.follow` picks one). `hyperlink.follow` says where it goes, and a link of this drawing shows its page (and selects its shape). A web, FTP or mail address is answered with opened false and a note and is not opened, because only a person's click opens one. A program started with --automation-open-links has it opened under the same rules and is answered opened true |
+| `window.freeformPrecision` | Freeform Precision | File > Options > Advanced |  | precision: number, 0 to 10, how near the curve of the Freeform tool stays to the way of the pointer: 0 (Tight) is the nearest and 10 (Loose) the farthest. It is the window's setting, 5 at first and kept with your settings, and only read when it is left out |
+| `window.freeformSmoothing` | Freeform Smoothing | File > Options > Advanced |  | smoothing: number, 0 to 10, how much a stroke of the Freeform tool is smoothed before its curve is fitted. It is the window's setting, 5 at first and kept with your settings, and only read when it is left out; percent: number, 0 to 100, the former name and scale of the same setting, still taken as an alias. Give either `smoothing` or `percent`, not both |
 | `window.fullScreen` | Full Screen | View > Views |  | on: true or false, optional: true goes to full screen with the keyboard locked (a click is what lets the browser do it), false leaves it, and without it the window turns the other way from how it is |
 | `window.headerFooter` | Edit Header & Footer | File > Print |  | close: true to close the Edit Header & Footer dialog without sending anything, and without it the dialog opens on the drawing's print header and footer (OK sends one `file.set_print_header_footer` with what was changed, and Cancel nothing) |
 | `window.help` | Help | Help | `F1` | topic: text, optional, the id of the topic to open. An unknown id opens the help home with a line saying so, and without it, with nothing else, the help home opens; anchor: text, optional, a heading of the topic; search: text, optional. Words to search the topics for; back: true to go back one place of the pane's history; forward: true to go forward one; close: true to close the Help pane. It opens the Help pane at the right of the drawing area, and answers what the pane shows |
-| `window.hyperlinks` | Link | Insert > Links | `Cmd+K` | close: true to close the Hyperlinks dialog, sending nothing, and without it the dialog opens for the shapes selected. For one shape it opens on its hyperlinks, and OK sends one `hyperlink.set` with the list. For several it opens on one empty row, and OK sends one `hyperlink.add`. That adds the rows to every shape and keeps the links each has, passing over a shape on a locked layer with a notice. Cancel sends nothing. A program gives links to shapes with `hyperlink.add` and no dialog |
+| `window.hyperlinks` | Link | Insert > Links | `Cmd+K` | close: true to close the Hyperlinks dialog, sending nothing, and without it the dialog opens for the shapes selected. For one shape it opens on its hyperlinks, and OK sends one `hyperlink.set` with the list. With nothing selected it opens on the links of the page on view itself, when it has any, and works the same. For several it opens on one empty row, and OK sends one `hyperlink.add`. That adds the rows to every shape and keeps the links each has, passing over a shape on a locked layer with a notice. Cancel sends nothing. A program gives links to shapes with `hyperlink.add` and no dialog |
+| `window.iconEditor` | Edit Icon | Home > Shapes |  | stencil: text, optional, the id of the stencil of the master, as master.icon takes it; master: text or number, the master's id or name; close: true to close the dialog without keeping the picture, and without it the Edit Icon dialog opens on the master's icon, or on what its shapes give where it has none. It refuses a master of a stencil that is not open for editing, one that is gone and one whose window is in front, in the engine's words. It has a Pencil and a Bucket, a color for each mouse button, From Shape, its own Undo and Redo, OK and Cancel. OK sends one `master.icon`, and nothing when the picture is as it was |
 | `window.ignoreIssue` | Ignore This Issue | Process > Diagram Validation |  | rule: true or false, whether the issue selected in the Issues pane or its rule is meant; on: true to ignore, false to stop ignoring. It is refused in words when no issue is selected or the issue is in the state the choice leads to |
+| `window.importRules` | Import Rules From a Drawing | Process > Diagram Validation |  | none |
 | `window.insertPage` | Insert Page | Page |  | none |
-| `window.insertPicture` | Pictures | Insert > Illustrations |  | path: text, optional, the picture file (PNG, JPEG, GIF, BMP, TIFF, EMF, WMF, SVG or SVGZ). `insert.picture` puts it on the page on view, with no dialog, and it becomes the selection. Without it a person's click shows the desktop's file chooser, and the file chosen is inserted the same way. A program's call without it is refused in words |
+| `window.insertPicture` | Pictures | Insert > Illustrations |  | path: text, optional, the picture file (PNG, JPEG, GIF, BMP, TIFF, EMF, WMF, EMZ, WMZ, SVG or SVGZ). `insert.picture` puts it on the page on view, with no dialog, its middle in the middle of what the window shows and held to the page, and it becomes the selection. Without it a person's click shows the desktop's file chooser, and the file chosen is inserted the same way. A program's call without it is refused in words |
+| `window.keepLastVersion` | Keep the Last Version of a Drawing Closed Without Saving | File > Options > Save |  | on: true or false, whether the desktop program keeps the last version of a drawing that is closed without saving, for 7 days under File, Recover. Turning it off deletes none of the versions kept, which the Options dialog asks about. The person's setting, on at first, saved with the settings (File, Options, Save) |
 | `window.keyTips` | KeyTips | Window |  | show: true or false, optional. True shows the first level of the ribbon's KeyTips as the key that shows them does (over the File view, that view's boxes). False hides the boxes of whatever level shows, with the menu or folded group's card they are in. Without it they turn the other way. On a Mac desktop that holds only once window.macKeyTips chose a key, and not with a dialog or Presentation Mode over the window |
 | `window.language` | Set Proofing Language | Review > Language |  | close: true to close the Language window without changing anything, and without it the window opens (Review, Language, and a click on the status bar's language). It opens on the characters selected in the open text box, else on the shapes selected, else on the drawing. Its OK sends `format.text` with the language and Do not check spelling that were changed, or `document.language` for the drawing, one undo step. A program sends those commands itself |
 | `window.languagePreferences` | Language Preferences | Review > Language |  | none |
-| `window.layerProperties` | Layer Properties | Home > Editing > Layers |  | close: true to close the Layer Properties dialog without sending anything, and without it the dialog opens on the layers of the page on view. OK and Apply send one `command.batch` of `layer.delete`, `layer.set` and `layer.add` for what was changed, and Cancel nothing |
+| `window.layerProperties` | Layer Properties | Home > Editing > Layers |  | close: true to close the Layer Properties dialog without sending anything, and without it the dialog opens on the layers of the page on view. OK and Apply send one `layer.apply` of the layers removed, changed and made, and Cancel nothing |
 | `window.linkData` | Link Data | Data > Advanced Data Linking |  | set: whole number, optional, the id of a data set as data.sets lists it (default: the tab in front, else the first set); close: true to close the wizard, sending nothing, and without it the Automatic Link wizard opens. Its first page asks which shapes, all of the page's or the ones selected. Its second asks which Data Column equals which Shape Field and whether to Replace existing links. Finish sends one `data.autolink` |
-| `window.linkRow` | Link to Selected Shapes | Data > External Data |  | set: whole number, a data set's id as data.sets lists it (not needed with close); row: whole number, a row's id as data.rows lists it (not needed with close); shapes: array of 1 to 5000 whole numbers, optional. The shapes to link to the row (default: the shapes selected); page: whole number, optional, the id of the shapes' page (default: the page on view); replace: true or false, optional, as data.link takes it. Left out, a shape that holds another row of the set is asked about where the set's link replace rule is prompt, and otherwise nothing is asked. In the question, Replace links the shapes and Cancel changes nothing; close: true to close the question without linking |
+| `window.linkRow` | Link to Selected Shapes | Data > External Data |  | set: whole number, a data set's id as data.sets lists it (not needed with close); row: whole number, a row's id as data.rows lists it (not needed with close); shapes: array of one or more whole numbers, optional. The shapes to link to the row (default: the shapes selected); page: whole number, optional, the id of the shapes' page (default: the page on view); replace: true or false, optional, as data.link takes it. Left out, a shape that holds another row of the set is asked about where the set's link replace rule is prompt, and otherwise nothing is asked. In the question, Replace links the shapes and Cancel changes nothing; close: true to close the question without linking |
 | `window.macKeyTips` | Show KeyTips With | File > Options > Advanced |  | key: off, option or shift_option. What shows the ribbon's KeyTips on a Mac: nothing (the default), a tap of Option, or a tap of Shift with Option. One of the person's settings, in the desktop version on a Mac only |
 | `window.masterHelp` | Help on a Master | Help |  | master: text, what shape.drop takes as the master; stencil: text, optional, the id of its stencil as shape.drop takes it. It opens the Help pane on the topic of stencils and masters, the Help of a master's menu in the Shapes window. For a master that names a help file of its own the pane says that DiaCraft does not open it, and the answer gives the name as `masterHelp` |
+| `window.masterProperties` | Master Properties | Home > Shapes |  | stencil: text, the id of the stencil of the master as master.properties takes it, document for the drawing's own masters; master: the id or the name of a master, optional, and without it the dialog is New Master; close: true closes the dialog |
+| `window.maxUndos` | Maximum number of undos | File > Options > Advanced |  | count: whole number from 0 to 1000, the most undo steps each drawing keeps. It is 1000 at first, and 0 keeps no step: Undo is gray and the drawing still changes. It is one of the person's settings, kept with them, and takes effect at once on every open drawing and on each drawing opened later, it is no step of any drawing, and the memory limit stays as it is |
+| `window.maximizeView` | Maximize Window | View > Window | `Cmd+F10` | view: whole number, optional, the id of a window that `views` or `drawings` of the window's state lists, and without it the window in front. It comes to the front and fills the drawing area, and the windows no longer stand together |
+| `window.miniToolbarOnSelection` | Show Mini Toolbar on selection | File > Options > General |  | on: true or false, and without it the setting is turned on or off (File, Options, General, Show Mini Toolbar on selection). One of the person's settings, on at first and kept with them. On, words selected in open text by a drag, a double click or a triple click show the mini toolbar 0.2 s later, with no menu. Off, a right click alone shows it |
+| `window.moveDrawing` | Move Tab | View > Window |  | drawing: whole number, the number of a drawing that `drawings` of the window's state lists; to: whole number, the place from 1 that it takes in the row of tabs. A place past the end is the end. The drawing moves with all its windows, the drawing in front stays in front, and nothing of a drawing changes |
 | `window.newComment` | New Comment | Review > Comments |  | id: whole number, optional, the shape the comment is for (default: the shape selected when one is, else the page); page: whole number, optional, the id of the page (default: the page on view). Opens the Comments pane with a box for the comment, and the comment is made by `comment.add` when it is posted |
 | `window.newDataGraphic` | Create New Data Graphic | Data > Advanced Data Linking |  | close: true to close the `New Data Graphic` dialog, changing nothing, and without it the dialog opens with no item, Far Right and Middle as the default position and both display options clear. `New Item` opens Edit Item to add an item to its list. OK and Apply send one `command.batch` named `New Data Graphic`, making the data graphic. With shapes selected, they ask whether to give it to them in the same undo step. Cancel and Escape send nothing |
 | `window.newScreenOnLaunch` | Show New Screen on Launch | File > Options > Advanced |  | on: true or false, and without it the setting is turned on or off. One of the person's settings, off at first, and it takes effect at the next start (File, Options, Advanced) |
 | `window.newView` | New Window | View > Window |  | none |
 | `window.nextView` | Next Window | View > Window | `Cmd+F6` | none |
+| `window.openDrawing` | Open in a New Tab | File |  | path: text, a file that opens as file.open opens it; template: text, the id of a built-in template or the path of a template file; sample: text, the id of a sample diagram. One of the three, and the drawing opens in a tab of its own in front of the others, which stay as they are. A start drawing that nobody touched gives way to it, and a file that is open already goes to its tab |
+| `window.openExported` | Open a Picture After Exporting It | File > Options > Save |  | on: true or false, whether the desktop program opens an exported picture (PNG, JPG, GIF, TIFF, BMP, SVG, EMF or WMF) with the system's program for its type, after a person exports it. A program's export opens nothing. The person's setting, on at first, saved with the settings (File, Options, Save) |
+| `window.openGroup` | Open Group | Home > Arrange > Group |  | id: whole number, optional, the id of a group, and without it the group selected; page: whole number, optional, the id of its page (default: the page on view). A window that shows the members of the group alone comes to the front, opened first where there is none. The answer is {view}, its id among `views` of the window's state |
 | `window.openView` | Open | File | `Cmd+O` | none |
-| `window.options` | Options | File |  | tab: text, General, Proofing, Save (desktop), Language, Customize Ribbon or Advanced (General when left out). The Options dialog opens on it with what the window holds. The General page shows the choice of ScreenTip style and the box Collapse the Search box by default. The Proofing page shows the spelling boxes, and the Save page the AutoRecover row: a check box and a box of minutes. The Language page shows the display language, the editing languages and the regional format, and the Customize Ribbon page the Developer tab's box. The Advanced page shows the boxes Select shapes partially within area, Minimum distance between doubled connection points, Show Shapes window ScreenTips, Show other ScreenTips and Show shortcut keys in ScreenTips. It also shows the box Show this number of Recent Documents, the box `Show New screen on launch`, on a Mac desktop the choice Show KeyTips with, and the box Run in developer mode. OK sends `proofing.options`, `window.recoveryInterval` (desktop), `window.displayLanguage`, `language.editing`, `window.regionalFormat`, `window.screentipStyle`, `window.collapseSearch`, `window.developer`, `window.selectPartially`, `window.connectionMinGap`, `window.macKeyTips` (on a Mac desktop), `window.recentNumber`, `window.shapesTips`, `window.otherTips`, `window.tipKeys`, `window.newScreenOnLaunch` and `window.developerMode` for what was changed; close: true to close the dialog without changing anything |
+| `window.options` | Options | File |  | tab: text, General, Proofing, Save, Language, Customize Ribbon, Quick Access Toolbar or Advanced (General when left out). The Options dialog opens on it with what the window holds. The General page shows the choice of ScreenTip style, the box Collapse the Search box by default, the Color theme list and the boxes Name and Initials. The Proofing page shows the spelling boxes, and the Save page the AutoRecover row, a check box and a box of minutes, and in the desktop program the box Open a picture after exporting it. The Language page shows the display language, the editing languages and the regional format, and the Customize Ribbon page the Developer tab's box. The Advanced page shows the boxes Select shapes partially within area, Pressing ENTER commits shape text, Minimum distance between doubled connection points, the box Enable AutoConnect, the Freeform precision slider, the Freeform smoothing slider, the box Zoom with the mouse wheel and the box Maximum number of undos, Show Shapes window ScreenTips, Show other ScreenTips, Show shortcut keys in ScreenTips, Show Action Tags on shapes and Enable transitions. It also shows the box Show this number of Recent Documents, the box `Show New screen on launch`, on a Mac desktop the choice Show KeyTips with, and the box Run in developer mode. The Quick Access Toolbar page shows the commands to choose from and the toolbar, with Add, Remove, Move Up, Move Down, Reset and the box for the place below the ribbon. OK sends `proofing.options`, `window.recoveryInterval`, `window.openExported`, `window.displayLanguage`, `language.editing`, `window.regionalFormat`, `window.screentipStyle`, `window.collapseSearch`, `window.theme`, `window.developer`, `window.selectPartially`, `window.enterEndsText`, `window.miniToolbarOnSelection`, `window.connectionMinGap`, `window.enableAutoConnect`, `window.freeformPrecision`, `window.zoomWithWheel`, `window.freeformSmoothing`, `window.macKeyTips` (on a Mac desktop), `window.recentNumber`, `window.maxUndos`, `window.shapesTips`, `window.otherTips`, `window.tipKeys`, `window.newScreenOnLaunch`, `window.developerMode`, `window.showActionTags`, `window.transitions`, `window.quickAccess` and `comment.author` for what was changed; close: true to close the dialog without changing anything |
 | `window.orgChartAutoLayout` | Apply Automatic Layouts to Shape Styles | Org Chart > Shapes > Change Style |  | on: true or false, and without it the mark is turned. Checked, a family chosen in Change Style is laid out again as a second undo step, Layout, after Apply Style, and cleared, every position keeps its centre. The mark is the window's own (provisional), checked when the window opens |
-| `window.orgChartDo` | Org Chart | Org Chart |  | op: text, what the Org Chart tab does: layout, relayout, style, family, arrange, picture, picture_delete or picture_hide; value: text, optional, what the operation takes. One of the six layouts of orgchart.layout (layout), default or an id of orgchart.styles (style), an id of orgchart.change_family (family), or horizontal, vertical_right, vertical_left or inherit (arrange, to the position selected); path: text, optional, the picture file. It is for picture, to the position selected. Without it a person's click shows the file chooser, as Insert, Pictures does, and a program's call is refused in words. The page is the one on view |
+| `window.orgChartDo` | Org Chart | Org Chart |  | op: text, what the Org Chart tab does: layout, relayout, style, family, arrange, picture, picture_delete, picture_hide, export or pictures; value: text, optional, what the operation takes. One of the six layouts of orgchart.layout (layout), default or an id of orgchart.styles (style), an id of orgchart.change_family (family), or horizontal, vertical_right, vertical_left or inherit (arrange, to the position selected); path: text, optional, the picture file (picture, to the position selected), the workbook or CSV file to write (export, a name with no type gets .xlsx) or the folder of pictures (pictures). Without it a person's click shows the file chooser, and a program's call is refused in words. Export in a browser with no dialog to name a file downloads it. Export writes every page, and the other operations act on the page on view |
 | `window.otherTips` | Show Other ScreenTips | File > Options > Advanced |  | shown: true or false, and without it the setting is turned on or off. The tips that neither the ScreenTip style nor Show Shapes window ScreenTips governs: those of the status bar, the panes, the page tabs, the dialogs and the hover texts a drawing carries. One of the person's settings, on at first |
 | `window.pageSetup` | Page Setup | Design > Page Setup |  | tab: text, Print Setup, Page Size, Drawing Scale, Page Properties, Layout and Routing or Alt Text. The Page Setup dialog opens on it for the page on view, and changes nothing until its OK; page: whole number, optional. The id of the page to set up instead of the page on view, or with `new` the page whose setup the added page takes; new: text, optional, background or foreground. The dialog is for a page of that type that is still to be made, named Background-N for a background page or Page-N for a foreground page, for the first N no page has. The name stays when the Type is switched. Its OK adds the page with what the dialog holds, in one undo step, where Cancel adds nothing; close: true to close the dialog without sending anything |
-| `window.pane` | Task Pane | View > Show > Task Panes |  | pane: text, size_position, format_shape, pan_zoom, drawing_explorer, shape_data, shape_data_sets, comments, accessibility, issues, help, compare, data_graphic_fields, external_data or refresh_conflicts (or the pane's title, Size & Position and so on). It is the pane at the right of the drawing area. external_data is the External Data window, which is shown where it docks, as window.externalData shows it; shown: true to open it, false to close it, and without it the pane is toggled |
-| `window.paneDock` | Dock a Pane | View > Show > Task Panes |  | pane: text, the pane to put in a space (it is opened if it is not open); with: text, optional, another pane that is open. The pane shares its space, with tabs along the bottom, and without it the pane takes a space of its own at the bottom of the stack |
-| `window.paneFloat` | Float Window | View > Task Panes |  | pane: text, shapes (the Shapes window) or a pane as window.pane names it, size_position and so on or its title. The Help pane stays docked; floating: true to float it over the drawing, opening it if it is closed. False docks it, and without it a window that is docked floats and one that floats docks; x: number, optional. The distance in points from the left of the program window to the left of the floating window; y: number, optional. The distance in points from the top of the program window to its top; width: number, optional, its width in points; height: number, optional, its height in points. What is left out is where and as large as the window floated last, or as it is docked. The window is kept whole inside the program window and never smaller than its least size |
-| `window.paneMove` | Move a Pane's Space | View > Show > Task Panes |  | pane: text, an open pane; up: true to move its space one place up the stack, false to move it one place down |
+| `window.pane` | Task Pane | View > Show > Task Panes |  | pane: text, size_position, format_shape, pan_zoom, drawing_explorer, shape_data, shape_data_sets, comments, accessibility, issues, help, compare, data_graphic_fields, external_data, refresh_conflicts, simulation or master_explorer (or the pane's title, Size & Position and so on). It is a pane beside the drawing area. master_explorer is open only while a master's window is in front. external_data is the External Data window, which is shown where it docks, as window.externalData shows it. A pane that is folded by AutoHide opens over the drawing; shown: true to open it, false to close it, and without it the pane is toggled |
+| `window.paneAutoFit` | AutoFit | View > Show > Task Panes |  | pane: text, size_position or shape_data, the panes that have it; on: true or false, and without it the other way than it is. While the pane floats it is as high as its rows, and follows them when they change. Its width stays. Docked it changes nothing. It is on at first for Size & Position and off for Shape Data, and a person who sizes the height of the pane by an edge turns it off |
+| `window.paneAutoHide` | AutoHide | View > Show > Task Panes |  | pane: text, a pane that is docked, or shapes for the Shapes window; on: true or false, and without it the other way than it is. A pane that hides by itself folds to a strip with its title at the edge of the drawing, with the panes that share its space. It opens over the drawing while the pointer is on it. Refused in words for a pane that floats or is closed |
+| `window.paneDock` | Dock a Pane | View > Show > Task Panes |  | pane: text, the pane to put in a space (it is opened if it is not open), or shapes for the Shapes window; side: text, optional, left, right, top or bottom of the drawing. The pane takes a space of its own at the end of the dock there; with: text, optional, another pane that is docked. The pane shares its space, with tabs along the bottom, and the Shapes window shares none. Without side and with it goes where it docked last, at first to the right, and the Shapes window to the left. Give one of the two at most |
+| `window.paneFloat` | Float Window | View > Task Panes |  | pane: text, shapes (the Shapes window) or a pane as window.pane names it, size_position and so on or its title. The Help pane stays docked; floating: true to float it over the drawing, opening it if it is closed. False docks it, and without it a window that is docked floats and one that floats docks; outside: true to give a pane a window of its own outside the program window, on another screen too, false to bring it back, optional. The Shapes window stays inside, and in a browser every pane does; x: number, optional. The distance in points from the left of the program window to the left of the floating window; y: number, optional. The distance in points from the top of the program window to its top; width: number, optional, its width in points; height: number, optional, its height in points. What is left out is where and as large as the window floated last, or as it is docked. The window is kept whole inside the program window, unless it stands outside, and never smaller than its least size |
+| `window.paneMove` | Move a Pane's Space | View > Show > Task Panes |  | pane: text, an open pane; up: true to move its space one place up its dock, false to move it one place down. In a dock above or below the drawing the spaces stand side by side, and up is to the left |
 | `window.paneTab` | Show a Pane's Tab | View > Show > Task Panes |  | pane: text, an open pane that shares a space with others: its tab comes to the top of the space |
-| `window.pasteAsHyperlink` | Paste as Hyperlink | Home > Clipboard > Paste |  | x: number, optional, the paper inch of the page where the middle of the shape it makes goes; y: number, optional, the same up the page. Give both or neither: with neither it goes where a pasted text goes. It reads the system clipboard. DiaCraft shapes copied from a saved drawing become a text shape showing the drawing's file name, with one hyperlink to that file. Plain text that is one web, FTP, mail or file address becomes a text shape showing it, with one hyperlink to it. It is one undo step (edit.paste_hyperlink), and the shape made is selected. Anything else is refused in words |
+| `window.pasteAsHyperlink` | Paste as Hyperlink | Home > Clipboard > Paste |  | none |
 | `window.pasteSpecial` | Paste Special | Home > Clipboard > Paste | `Cmd+Alt+V` | format: text, optional, one of shapes, svg, emf, wmf, png, bitmap, bmp, tiff, jpeg, gif, html, rtf, excalidraw, text or files. That format alone is read from the system clipboard and pasted as one undo step with no dialog (with the dialog open it is the dialog's OK); x: number, optional. The paper inch of the page where the paste goes; y: number, optional, the same up the page (give both or neither); close: true to close the dialog and paste nothing. Without format and close it opens the Paste Special dialog, which lists the formats the system clipboard holds that DiaCraft reads |
+| `window.patternProperties` | New Pattern | View > Show > Task Panes |  | kind: text, optional, fill (the default), line or line_end. New Pattern opens with this type chosen; pattern: whole number, optional, the id of a pattern of the drawing (pattern.list). Pattern Properties opens for it. OK sends one pattern.new, or one pattern.properties with what changed, and Cancel nothing; close: true to close the dialog without sending anything |
 | `window.presentation` | Presentation Mode | View > Views | `F5` | on: true or false, optional. With true, the drawing's pages show one at a time in full screen with nothing but the page, starting on the page on view. When a background page is on view, it starts on the first page that is not a background. With false it ends and gives back the window as it was, and without it the mode turns the other way from how it is |
 | `window.previousView` | Previous Window | View > Window | `Cmd+Shift+F6` | none |
+| `window.processDocument` | Process Document | Process > Export |  | close: true closes the card without writing anything. Opens a card with the title and subtitle, the pages, what to tell about each, the order, the diagram options, the table of contents and the file type (the paper for a PDF or a Word document), filled from `process.document_options`. Save keeps the choices in the drawing as one step when the tick is on and they differ from the kept ones (`process.document_set`), asks for the file's name and writes the file with `process.document`. A program writes the file with that command and needs no card; type: text, optional. html, pdf or docx, the type of file the card opens with. The browser version writes no docx |
+| `window.processProperties` | Process Properties | Process > BPMN |  | page: whole number, optional, the id of the page (default: the page on view). Opens a card with the page's name, version, author and description, in that order; close: true closes the card without writing anything. OK writes what the card changed as one step Process Properties (`page.rename` and `bpmn.process_set`), and nothing when nothing changed. A name that another page has is refused under its box and the card stays open. Escape and Cancel change nothing. A program sets the values with those two commands and needs no card |
 | `window.proofingOptions` | Proofing Options | File > Options > Proofing |  | none |
+| `window.protectDocument` | Protect Document | Developer > Show/Hide |  | close: true to close the dialog without writing, and without it the Protect Document dialog opens on the drawing's boxes: Styles, Shapes, Preview, Backgrounds and Master shapes. OK sends one document.protect with the boxes that changed |
 | `window.protection` | Protection | Developer > Shape Design |  | close: true to close the dialog without writing, and without it the Protection dialog opens on the shapes selected. Under Protect, it has the boxes Width, Height, Aspect ratio, X position, Y position, Rotation, Begin point, End point, Text and Format. Then come From selection, From deletion, From group formatting, From replacement, From theme colors, From theme effects, From theme fonts, From theme connectors and From theme index. Each is ticked, clear or mixed as the shapes' locks say (`shape.protection`), with All and None. OK sends one `shape.protect` with the boxes that changed, Cancel and Escape write nothing |
+| `window.quickAccess` | Customize Quick Access Toolbar | Window |  | add: text, the id of a control or command to put at the end; remove: text, the id of a button to take off; move: an object with `id` and `to`, the place from 0 the button moves to; set: a list of ids that replaces the whole list; below: true or false, whether the toolbar stands below the ribbon; hidden: true or false, whether it is hidden; reset: true, Save, Undo and Redo again. One of add, remove, move, set and reset in a call. It is one of the person's settings, and nothing of the drawing |
 | `window.quickImport` | Quick Import | Data > External Data |  | close: true to close Quick Import, which changes nothing, and without it the box that takes a file opens. Done imports it with `data.import` and brings up the External Data window. When the build has `data.autolink`, Done links with it the rows to the shapes of the page on view whose text is a value of the data. It shows how far it got |
 | `window.recent` | Recent Drawings | File > Open |  | action: text, list, open or remove. `list` answers the recent drawings, most recent first, as drawings (each with path, name, at and favorite) and count. Through the control channel with --automation-read-root, it answers only those inside the read roots. `open` opens the drawing at path as file.open does, with no question about unsaved changes and nothing put on the list. Only what a person opens in the window is listed. `remove` takes path off the list of recent drawings and the favourites, and leaves the file where it is; path: text, the drawing's path as the list keeps it, for open and remove |
 | `window.recentNumber` | Show This Number of Recent Documents | File > Options > Advanced |  | count: whole number from 0 to 50, how many recent drawings the File views show. Home shows the first ten at most, the Open view this many, and 0 none. The list keeps every entry, and the favourites show whatever the number. It is the program-wide setting, 50 at first, saved with the person's settings (File, Options, Advanced) |
 | `window.recover` | Recover Drawings | File |  | none |
-| `window.recoveryInterval` | AutoRecover Interval | File > Options > Save |  | minutes: whole number from 0 to 120, how many minutes pass between the desktop program's recovery copies of a drawing with unsaved changes, and 0 writes none. The Save page's box takes 1 to 120 and its check box maps to 0. The person's setting, 10 at first, saved with the settings (File, Options, Save) |
+| `window.recoveryInterval` | AutoRecover Interval | File > Options > Save |  | minutes: whole number from 0 to 120, how many minutes pass between the recovery copies of a drawing with unsaved changes, and 0 writes none. The Save page's box takes 1 to 120 and its check box maps to 0. The person's setting, 10 at first in the desktop program and 2 in the browser, saved with the settings (File, Options, Save) |
 | `window.refreshAll` | Refresh All | Data > External Data |  | none |
 | `window.refreshData` | Refresh Data | Data > External Data |  | set: whole number, optional, the id of a data set as data.sets lists it, which is selected in the list; close: true to close the box, which changes nothing, and without it the Refresh Data box opens. It lists each data set with when it was last refreshed and how its last refresh went. It has Refresh, Refresh All, Stop, Configure..., Show this dialog box on file open, Close and Help |
 | `window.regionalFormat` | Regional Format | File > Options > Language |  | format: system or language. How the dates of print headers and footers are written: system by the system's regional settings, language by those of the language of the window. One of the person's settings, system at first (File, Options, Language) |
@@ -208,17 +241,20 @@
 | `window.renameDataGraphic` | Rename Data Graphic | Data > Data Graphics |  | name: text, the data graphic of the drawing, not needed with close; close: true to close the dialog without renaming anything. Opens the Rename Data Graphic dialog, as Rename... in the gallery's tile menu does: its Name box holds the name, OK sends one `data_graphic.rename` and Cancel nothing |
 | `window.renameDataSet` | Rename Data Source | Data > External Data |  | set: whole number, optional, the id of the data set (default: the tab in front). Shows the External Data window and opens an editor in the data set's tab, holding its name. Enter sends one data.set with rename, Escape keeps the old name, and an empty name and the name of another data set are refused; close: true to close the editor without sending anything |
 | `window.reorderPages` | Reorder Pages | Page | `Cmd+Alt+P` | close: true to close the Reorder Pages dialog, and without it the dialog opens |
+| `window.resources` | Resources | Process > BPMN |  | ids: array of whole numbers, optional, the activities, at most 4,096. Without ids, opens the card of the drawing's list of roles and entities, where Add, Rename, Kind and Delete are each one undo step. With ids, opens the card of those activities, where OK writes the names ticked and unticked as one step Shape Data (`bpmn.raci_set`), and nothing when nothing changed. A shape that is no activity refuses the call and no card opens. A program sets the list with `bpmn.resource_add` and the roles with `bpmn.raci_set` and needs no card; page: whole number, optional, the id of the page of the activities (default: the page on view); close: true closes the card without writing anything |
+| `window.restoreView` | Restore Window | View > Window | `Cmd+F5` | none |
 | `window.ribbon` | Collapse the Ribbon | Window | `Cmd+F1` | collapsed: true or false, and without it the ribbon is toggled |
 | `window.rulerGrid` | Ruler & Grid | View > Show |  | close: true to close the Ruler & Grid dialog without sending anything, and without it the dialog opens on the page on view with what its cells say, per axis. OK sends one `page.ruler_grid` with the fields that were changed, and none when nothing was. A value out of range is refused in words with the dialog left open. Cancel and Escape send nothing |
 | `window.sampleDetail` | Sample Detail | File > New |  | sample: text, optional, the id of a sample in sample.list: the File view opens on `New`, Sample Diagrams, with the information pane of that sample (Open makes the drawing and Close goes back); close: true to close the information pane |
+| `window.scenarioSettings` | Scenario Settings | Process > Simulation |  | scenario: text, optional, the id of the scenario (default the one the Simulation pane shows, else the first that holds no results of a run). Opens a card with the name, description, author, version, start, duration, warm-up, time unit, currency, seed and replications of the scenario. OK writes what the card changed as one step (`simulation.scenario_set`), and nothing when nothing changed. A box that breaks a rule is refused under it and the card stays open. Escape and Cancel change nothing. A program sets the values with `simulation.scenario_set` and needs no card; close: true to close the card without writing anything |
 | `window.screenTip` | ScreenTip | Insert > Text |  | close: true closes the ScreenTip dialog without changing a shape. Otherwise opens it for the one shape selected. OK sends shape.set_screen_tip. A program can set that cell without a dialog. |
 | `window.screentipStyle` | ScreenTip Style | File > Options > General |  | style: descriptions, names or none. What the tips of the ribbon, the Quick Access Toolbar, menus and the File view show: the feature descriptions and Learn more (the default), the names and why a control is off, or no tip. One of the person's settings |
 | `window.search` | Search | Help | `Alt+Q` | query: text, optional, the words to put in the title bar's Search box, at most 255 characters. A longer text is cut, and without it the box keeps what it holds; run: whole number, optional, the row of the list to run, counted from 0, as Enter on it would. A row that asks a person for a file is not run; close: true to close the list and empty the box, and without it the list is opened. The answer lists the rows as the box shows them, each with its kind (command, menu, help or drawing), label, place, id, enabled, reason and key |
-| `window.selectByType` | Select by Type | Home > Editing > Select |  | close: true to close the dialog without selecting, and without it the Select by Type dialog opens. It lists the seven types, the two roles and the layers of the page on view, each ticked or not. OK is quiet until something is ticked, then sends one `edit.selectByType` with what is ticked. Cancel and Escape select nothing |
+| `window.selectByType` | Select by Type | Home > Editing > Select |  | close: true to close the dialog without selecting, and without it the Select by Type dialog opens. It has three modes, one at a time, Shape type, Shape role and Layer, and opens on Shape type, the lists of the other two gray. It lists the seven types, the three roles, and `{No Layer}` with the layers of the page on view. All and None tick and clear the list in use. OK sends one `edit.selectByType` with the mode and what is ticked of its list, and a list with nothing ticked selects nothing. Cancel and Escape select nothing |
 | `window.selectMatchingRow` | Select Matching Row | Data > External Data |  | set: whole number, optional, the id of a data set; shape: whole number, optional, the shape in conflict; page: whole number, optional, the id of the shape's page. Left out, the shape selected in the Refresh Conflicts pane, else the first shape whose row cannot be told from another; close: true to close the box, and without it the box opens. It lists the rows the shape could be linked to, and OK sends one `data.resolve` with action row |
-| `window.selectPartially` | Select shapes partially within area | File > Options > Advanced |  | on: true or false, and without it the setting is toggled (File, Options, Advanced, Select shapes partially within area). It is the program-wide setting, off at first and not saved. On means that a net, Area Select and Lasso Select also select the shapes they touch |
+| `window.selectPartially` | Select shapes partially within area | File > Options > Advanced |  | on: true or false, and without it the setting is toggled (File, Options, Advanced, Select shapes partially within area). It is the person's setting, off at first and kept with them. On means that a net, Area Select and Lasso Select also select the shapes they touch |
 | `window.shapeFilter` | Filter this stencil | Window > Shapes |  | query: text, case-insensitive substring of current stencil master names (scan at most 4096 input Unicode characters, CR/LF become spaces, other controls are removed, then cap at 128 Unicode characters) |
-| `window.shapeReports` | Shape Reports | Review > Reports |  | close: pass true to close the Reports dialog, which changes nothing. Otherwise it opens on the first report or keeps the one chosen. Its Run opens the Run Report step for the report chosen. There OK with Table on the page calls `report.run` with place true on the page on view, OK with CSV file calls `report.export`, and Close changes nothing; report: text, optional. The id or the name of a report of `report.list` to choose in the dialog; run: pass true to open the Run Report step, without which the list of reports is shown |
+| `window.shapeReports` | Shape Reports | Review > Reports |  | close: pass true to close the Reports dialog, which changes nothing. Otherwise it opens on the first report or keeps the one chosen. Its Run opens the Run Report step for the report chosen. There OK with Table on the page calls `report.run` with place true on the page on view, OK with CSV file asks before it replaces a file and then starts a job that runs `report.export`, and Close changes nothing; report: text, optional. The id or the name of a report of `report.list` to choose in the dialog; run: pass true to open the Run Report step, without which the list of reports is shown |
 | `window.shapes` | Shapes Window | View > Task Panes |  | shown: true or false, and without it the Shapes window is toggled |
 | `window.shapesTips` | Show Shapes Window ScreenTips | View > Task Panes |  | shown: true or false, and without it the tooltips of the Shapes window's tiles are turned on or off |
 | `window.shapesheet` | Show ShapeSheet | Developer > Shape Design |  | of: text, shape or page or document or style or master, and without it the sheet of the first shape selected, or of the page on view when none is; id: whole number. The shape (of shape), or the shape of the master (of master); page: whole number. The page of the shape, or the page itself (of page), default the page on view; style: whole number, the style (of style); master: whole number, the master (of master). Its page sheet opens unless id names a shape of it. It opens the sheet in a tab of the sheet area, or brings forward the tab that shows that sheet already, and gives the sheet the focus |
@@ -236,14 +272,19 @@
 | `window.sheetSelect` | Select a Cell of the ShapeSheet | ShapeSheet Design > View |  | cell: text, the reference of a cell as `sheet.read` gives it in `ref` (Width, Geometry1.X2, Prop.Cost.Value). With section, it is the name of a cell of it; section: text, the name of a section of the sheet on top; row: whole number or text. It is a row of the section as `sheet.read` gives it (a number, or a name), and with no cell the whole row is selected. The selection is brought on view |
 | `window.sheetTab` | Show a ShapeSheet Tab | Developer > Shape Design |  | tab: whole number from 0, or text, the title of the tab: the tab comes on top |
 | `window.sheetView` | Formulas and Values | ShapeSheet Design > View |  | formulas: true or false, whether a cell box shows its formula; values: true or false, whether it shows its value (both are on at first, and at least one stays on) |
+| `window.showActionTags` | Show Action Tags on Shapes | File > Options > Advanced |  | on: true or false, and without it the setting is turned on or off. Whether the buttons of action tags show beside the shapes. Off, no button shows, and the rows of the tags stand in the shape's own right-click menu. One of the person's settings, on at first |
 | `window.showComment` | Show Comment | Review > Comments |  | comment: whole number, the comment to show: its page is shown, its shape selected, its card opened in the Comments pane |
 | `window.showFinding` | Show Accessibility Finding | Review > Accessibility |  | rule: text, the id of the finding's rule as review.check_accessibility gives it (alt_text_missing_on_shape and the others). The finding's page is shown, its shape selected and the Accessibility pane opened; page: whole number, the id of the finding's page; shape: whole number, optional, the id of the finding's shape. A finding of a page has none; row: optional, the row of a hyperlink finding as the check gives it |
 | `window.showIgnoredIssues` | Show Ignored Issues | Process > Diagram Validation |  | on: true or false, optional, whether the ignored issues are listed, and without it the other way than it is (process.show_ignored) |
 | `window.showIssue` | Show Issue | Process > Diagram Validation |  | issue: whole number, the id of the issue as process.issues lists it. The issue's page is shown, its shape selected (an issue of a page selects none) and the Issues pane opened with the issue marked |
 | `window.showLinkedRow` | Show Linked Row | Data > External Data |  | id: whole number, optional, a shape linked to a row of a data set (default: the one shape selected); page: whole number, optional, the id of the shape's page (default: the page on view); set: whole number, optional. The id of the data set whose row to go to (default: the first one in tab order that the shape is linked to). It shows the External Data window with the row's data set tab in front, and selects that row alone and scrolls it into view |
 | `window.showLinkedShapes` | Linked Shapes | Data > External Data |  | set: whole number, optional, the id of the data set (default: the tab in front); row: whole number, optional, the id of a row of it (default: the focus row of the tab); shape: whole number, optional. A shape the row is linked to, shown on its page, which comes to the front, and selected alone. Left out, every shape the row is linked to on the page on view is selected, which is More... of the row menu's Linked Shapes; page: whole number, optional. The id of the shape's page (default: the page that holds the link, and with no shape the page on view) |
-| `window.showView` | Switch Windows | View > Window |  | view: whole number, the id of a window that `views` of the window's state lists, which comes to the front on its page with its zoom and its selection |
-| `window.snapGlue` | Snap & Glue | View > Visual Aids |  | tab: text, General or Advanced: the Snap & Glue dialog opens on it with the document's settings (OK sends one `snap.set` with what was changed, the options and the six snap strengths); close: true to close the dialog without sending anything |
+| `window.showView` | Switch Windows | View > Window |  | view: whole number, the id of a window that `views` or `drawings` of the window's state lists, which comes to the front on its page with its zoom and its selection, and brings its drawing with it |
+| `window.simulation` | Simulation View | Process > Simulation |  | on: true or false, optional, and without it the view is turned the other way. The view checks and runs the process on the page on view, with its pane at the side. With true and the view on already, it takes the page on view now. While it is on, the drawing cannot be changed: each command that would is refused with "Close the simulation view to change the drawing." The commands simulation.\*, the list of resources, Undo, Redo, saving, printing, exporting, opening and closing run as ever. Another drawing, a page that is gone and Presentation Mode end the view, and the view ends a run that goes on. Opening it changes nothing in the drawing |
+| `window.simulationPace` | Simulation Pace | Process > Simulation |  | watch: true or false, optional. True watches the run slowly so that a person can follow it, and false runs it as fast as it can; speed: whole number, optional, the seconds of the run in each second of watching: 1, 5, 15, 60, 300, 900, 3600, 14400, 86400, 604800, 2592000 or 31536000, and any other is refused; dots: true or false, optional, whether tokens are seen to move along the flows while the run is watched. What is not given stays. The answer holds the three values as they then are. It changes nothing in the drawing. The view must be on |
+| `window.simulationResults` | Simulation Results | Process > Simulation |  | shown: true or false, optional, and without it the results are turned the other way, or shown when a table or a sort is asked for. They show what the last run came to, below the drawing. The view must be on; table: text, optional, the table to put in front: processes, elements, resources or run. There is a table of resources at level 3. Without it the table stays; sort: text or null, optional, the name of a column of the table in front, such as Waiting, average. With null the rows are in the order of the process again. Without it the sort stays; descending: true or false, optional, and without it the sort runs up. It goes with sort, or turns the sort that the table has |
+| `window.simulationRun` | Run Simulation | Process > Simulation |  | action: text, start, pause or stop. Start makes a run of the page with the scenario and the level that the pane shows, or lets a run that is held go on. It is refused with the first finding that stops a run. Pause holds the run, and Stop ends it where it is. The results of a run that has ended stand until the next run or the end of the view. The run goes on between two frames of the window, and the simulation part of window.state tells how far it is. simulation.run gives a program the same results in one call. The view must be on |
+| `window.snapGlue` | Snap & Glue | View > Visual Aids |  | tab: text, General or Advanced: the Snap & Glue dialog opens on it with the document's settings and the person's snap strengths (OK sends one `snap.set` with what was changed, the options and the six snap strengths); close: true to close the dialog without sending anything |
 | `window.sourceProperties` | Source Properties... | Data > External Data |  | set: whole number, optional, the id of the data set (default: the tab in front). It opens Source Properties, which says what kind of source the data set was read from, where it is, when it was last read, how many rows it holds and how many are linked. It also sets the data set's display name and its rule for linking a row to a shape that holds another of its rows (OK sends one undo step); close: true to close the dialog, sending nothing |
 | `window.spacingOptions` | Spacing Options | Home > Arrange > Position |  | close: true to close the Spacing Options dialog without sending anything, and without it the dialog opens with the page's two spaces (OK runs `page.spacing`) |
 | `window.spelling` | Spelling | Review > Proofing |  | none |
@@ -252,16 +293,19 @@
 | `window.stencil` | Show a Stencil | View > Task Panes |  | stencil: text, the id or the name of a stencil in `stencil.list`: the Shapes window shows its masters |
 | `window.stepComment` | Step Through Comments | Review > Comments |  | forward: true for the next comment, false for the previous one, from the comment that is open (`comment.next` and `comment.previous` say how they are ordered) |
 | `window.swimlaneDo` | Swimlanes | Cross-Functional Flowchart |  | op: text, what to do to the lane, the phase or the structure selected, or to the page's first structure with none selected. It is insert (a swimlane before or after the lane selected, or at the end), separator (splits the phase selected, or the last), orientation or direction. Direction runs the structure from the left or the right (`swimlane.direction`, one undo step "Change Direction"). It may be rotate_label, earlier or later (the lane selected moves one place), or style, the Style gallery's look on the structure (`swimlane.style`, one undo step "Apply Style"); value: text, optional. It is before or after (insert), horizontal or vertical (orientation), left_to_right or right_to_left (direction) or one of the Style gallery's ids, such as no-fill-1 or side-fill-2 (style). The lane or phase it adds is selected |
-| `window.symbol` | Symbol | Insert > Text |  | text: text, the characters to put in, with no dialog, where the caret of the open text box is (over the characters selected in it) or at the end of the text of the one shape selected |
-| `window.symbols` | More Symbols | Insert > Text |  | close: true to close the Symbol dialog without inserting, and without it the dialog opens for the text box that is open or the one shape selected (Insert sends `text.insert`, or `shape.set_text` over the characters selected in the box) |
+| `window.symbol` | Symbol | Insert > Text |  | text: text, the characters to put in, with no dialog, where the caret of the open text box is (over the characters selected in it) or at the end of the text of the one shape selected; font: text, optional, the face of the characters put in, as text.insert takes it |
+| `window.symbols` | More Symbols | Insert > Text |  | tab: symbols or special, the tab to show (without it font, subset and code show Symbols); font: the family of the face to show, one of the Font list; subset: a set (Common, Currency, Arrows, Math, Greek, Shapes) or a Unicode block by its name; code: a character code, hexadecimal with or without U+; insert: true to insert the character chosen on the tab on view, as Insert does; close: true to close the Symbol dialog without inserting. Without close the dialog opens, if it is not open, for the text box that is open or the one shape selected, and the rest is done in it in this order (Insert sends `text.insert`, in place of the characters selected in the box) |
 | `window.tab` | Open a Ribbon Tab | Window |  | tab: text, the label of the tab (Home, Insert, ...) |
 | `window.templateDetail` | Template Detail | File > New |  | template: text, optional, the id of a template in template.list. The File view opens on `New` with the detail of that template in place of the gallery, the page a press on its tile shows. Create makes the drawing and Close goes back; close: true to go back to the gallery |
 | `window.textDialog` | Text | Home > Font |  | tab: text, Font, Character, Paragraph, Text Block, Tabs or Bullets. The Text dialog opens on it for the shapes selected, or for the characters selected in the open text box. OK sends one `text.format` with what was changed, and Cancel nothing; close: true to close the dialog without sending anything |
-| `window.theme` | Theme | Window |  | theme: text, light or dark |
+| `window.theme` | Theme | Window |  | theme: text, system, light or dark (system follows the desktop and is light where the platform reports no colours), kept with your settings |
 | `window.themeColors` | Create New Theme Colors | Design > Variants > Colors |  | edit: text, optional, the name of a set of the drawing's custom theme colors to change in the Edit Theme Colors dialog. Without it the `New Theme Colors` dialog opens with a proposed name and the colours of the page on view, which must have a theme; close: true to close the dialog, changing nothing. Apply and OK make the set with `theme.colors_new` or change it with `theme.colors_edit`, and give it to the page on view if it has a theme. Cancel and Escape send nothing |
 | `window.tipKeys` | Show Shortcut Keys in ScreenTips | File > Options > Advanced |  | shown: true or false, and without it the setting is turned on or off: whether the title of a tip says its key in brackets. One of the person's settings, on at first |
+| `window.transitions` | Enable Transitions | File > Options > Advanced |  | on: true or false, and without it the setting is turned on or off. On, shapes glide to their new places when a person runs a layout, Align or Distribute, and the view glides when it is moved in the Pan & Zoom pane. The drawing changes at once either way, and a program's commands never glide. One of the person's settings, on at first. The system's wish for less motion wins over it |
+| `window.undoList` | Undo Several Steps | Window |  | open: true or false, optional (default true). True opens the list of steps beside Undo, with the text being edited sent first, and false shuts it; mark: whole number, optional, the rows to mark from the first, 0 for none. A mark past the last row is refused, with nothing changed |
 | `window.unlinkFromRow` | Unlink from Row | Data > External Data |  | none |
 | `window.zoomDialog` | Zoom | View > Zoom |  | close: pass true to close the Zoom dialog without changing the zoom. Otherwise it opens at the current zoom. (OK runs `view.zoom` for a listed percentage or a typed one, `view.fitWidth` for Page width and `view.fitPage` for Whole page, and Cancel changes nothing) |
+| `window.zoomWithWheel` | Zoom with the mouse wheel | File > Options > Advanced |  | on: true or false, and without it the setting is turned on or off (File, Options, Advanced, Zoom with the mouse wheel). One of the person's settings, off at first and kept with them. On, the mouse wheel alone or with Shift zooms about the pointer, Ctrl with the wheel scrolls up and down, and Ctrl and Shift with the wheel scrolls across. A touchpad's two-finger scroll is not the wheel where the system tells them apart, and counts as the wheel where it does not |
 <!-- end generated -->
 
 
@@ -273,12 +317,13 @@ its parameters name and nothing else.
 
 - **They answer with the window state** ([below](#the-window-state)), which `ui.inspect` also carries under `ui`.
 - **A parameter of the wrong type is refused** in words that name it, and nothing changes. One that is `null` counts as left out.
-- **None of them is an edit.** They do not move `revision` or the undo history. The `view.*` commands and `page.select` need a
+- **None of them is an edit.** They do not move `revision`, and they do not change the drawing. A person's change of the page on view is an undo step, Go To Page. The `view.*` commands and `page.select` need a
   drawing, and `file.new` resets the view.
-- **The four boxes `view.grid`, `view.rulers`, `view.guides` and `view.connectionPoints` are the drawing's settings.** With a
-  drawing open, the box is written into it by the engine's `window.settings.set`. That makes the drawing unsaved and is no
-  undo step: Ctrl+Z leaves the box as it was turned, and no revision moves. A save keeps it. A batch or a
-  `window.settings.set` sent through the channel is shown as the box turned.
+- **The five boxes `view.grid`, `view.rulers`, `view.guides`, `view.pageBreaks` and `view.connectionPoints` are each window's**.
+  A box turned changes the window in front. From the drawing's first window it is written into the
+  drawing by `window.settings.set` or `page_breaks.set`. That makes the drawing unsaved and is no undo step: Ctrl+Z leaves the box
+  as it was turned, and no revision moves. A save keeps it. A batch or a `window.settings.set` sent through the channel is shown by
+  the first window.
 - **A command that acts on the selection runs on the page the selection was made on.** That covers `operations.*`,
   `format.*`, `format.rotateText`, `arrange.*`, `clipboard.copy`, `clipboard.cut` and `clipboard.duplicate`. Such a command is
   refused with `the shapes selected are on another page than the one shown` when another page is on view. A client can send
@@ -291,7 +336,9 @@ its parameters name and nothing else.
 
 **The keys of the window.** Each key is a window command with a parameter. These come from the specifications:
 
-* **Ctrl+B, Ctrl+I, Ctrl+U** (bold, italic and underline).
+* **Ctrl+B, Ctrl+I, Ctrl+U** (bold, italic and underline) and **Ctrl+Shift+D** (double underline).
+* **Ctrl+= and Ctrl+Shift+=** (subscript and superscript), **only while a shape's text is edited**: each turns its position on, or
+  Normal when all of the characters have it. Everywhere else the two zoom in.
 * **Ctrl+Shift+> and Ctrl+Shift+<** (font size). They are the keys of the full stop and the comma with Shift, as `>` and `<` are on a
   US keyboard: assumed.
 * **Ctrl+Shift+L, C, R, J** (left, centre, right, justify) and **Ctrl+Shift+T, M, V** (top, middle, bottom).
@@ -300,6 +347,7 @@ its parameters name and nothing else.
 * **Ctrl+Shift+F, Ctrl+Shift+B** (bring to front, send to back).
 * **Ctrl+Shift+G and Ctrl+Shift+U** (group and ungroup). **Ctrl+G** groups too, except on a Mac, where Command+G is the system's
   key to find the next match.
+* **F4**, and **Ctrl+Y** with nothing to redo, do the last action again ([Repeat](#repeat)).
 
 **DiaCraft's own keys** among those wired:
 
@@ -307,11 +355,15 @@ its parameters name and nothing else.
 * **Ctrl+C, Ctrl+X and Ctrl+V** are the platform's keys: the specification names the commands, and not the keys.
 * **Ctrl+D** (duplicate) is named for the web only, so its desktop key is DiaCraft's own.
 
+Closing a window is DiaCraft's own as well: **Ctrl+F4** and **Ctrl+W** (Command+W on a Mac) close the view in front
+([Windows of a drawing](#windows-of-a-drawing)).
+
 The engine has a key of its own for each of these six commands. **The window runs its own commands in their place**, as they take the
 selection and the page on view.
 
-* On a desktop, the window's libraries turn Ctrl+C, Ctrl+X and Ctrl+V into copy, cut and paste events and send no key. So the window
-  takes those events itself when no text field has the keyboard.
+* On a desktop, the window takes Ctrl+C, Ctrl+X and Ctrl+V itself: it asks its toolkit to give them as keys. For a copy or a cut it
+  then asks the toolkit for that event, and a paste on the drawing it runs at once. A browser sends the events. The window takes
+  them when no text field has the keyboard.
 * With a text box open, the formatting keys work on the characters selected. The others, Ctrl+Z, and copy, cut and paste are the
   box's: the clipboard keys then copy and paste the box's text.
 * **Ctrl+D** ends the edit and duplicates the shape.
@@ -324,6 +376,9 @@ key: Ctrl on Windows and Linux, Command on a Mac.
 * Ctrl+Shift+U in an open box is not Underline, unless a key of the table lists that very combination.
 * **The one allowance is an extra Shift on a key that is a character and no letter**: `=`, `-`, `,`, `.` or a digit. A layout that
   types `=` with Shift (the Portuguese one) sends Ctrl+= as Ctrl+Shift with the key `=`, and that is still Zoom In.
+* **In a shape's open text the two keys of a text are matched by the key's place on the keyboard too.** `+`, or `=` with Shift on the
+  key of `=`, is Superscript. `=` with Shift on another key (the German and Portuguese layouts) is Subscript.
+* The keypad's plus is Zoom In in a text too.
 * A letter, a function key, Delete and the arrow keys take no extra Shift, and **no key takes an extra Alt**.
 
 **A press that typed a character is the text's.** Many layouts type characters with AltGr: € and @ on the German and many others, ł on
@@ -339,7 +394,9 @@ machine.
   window keeps that text, and a press with Super as well, a release, no text and control characters still type nothing.
 * **On Linux, AltGr is a third modifier, neither Ctrl nor Alt.** So the character arrives with no modifier, and Ctrl+Alt is a chord
   with no text.
-* **In a browser on Windows, AltGr is Ctrl and Alt held together.**
+* **In a browser on Windows, AltGr is Ctrl and Alt held together.** The web version reads the character's text for such a press too.
+  It gives none for a plain letter or digit, a space, a full stop, a comma or a letter outside the Latin script. A browser names a
+  Ctrl+Alt chord that types nothing by that key, so the chord stays a command: Ctrl+Alt+R is still Reverse Ends.
 
 The window does not depend on which. When a frame carries typed text, the key presses in it with Alt and Ctrl or Command held are
 taken out of the frame's events before anything reads them. So **no Ctrl+key command runs for such a press, and every text box of the
@@ -354,8 +411,58 @@ window receives the character alone**.
   held types no text. Option+Command+K is no Command+K.
 
 The window's chords that are not in the table are matched exactly too: Ctrl+Enter, which ends a shape's text and posts a comment, and
-Ctrl+Home, Ctrl+End, Ctrl+Page Up and Ctrl+Page Down in the ShapeSheet. The keys with no modifier (Escape, Enter, the arrows, Tab, F2)
+Ctrl+Home, Ctrl+End, Ctrl+Page Up and Ctrl+Page Down in the ShapeSheet. With the drawing holding the keyboard, Ctrl+Page Down
+and Ctrl+Page Up turn to the next and the previous page tab, with no wrap (`page.select {to}`), and the step is Next Page or
+Previous Page. The keys with no modifier (Escape, Enter, the arrows, Tab, F2)
 type no character, so no layout puts them under AltGr.
+
+### Keys while a pane has the keyboard
+
+**While the ShapeSheet, the Help pane or the grid of the External Data window has the keyboard, a shortcut runs only if it leaves the
+drawing alone.** A person who is reading rows or a topic is not looking at the drawing, so Ctrl+A, Ctrl+D, Ctrl+G, Ctrl+B, Delete and
+the rest wait.
+
+* **What runs:** the commands on files, the views and the zoom, the window's own commands, the drawing tools, and undo and redo.
+  One list serves all three.
+* **What waits** besides the engine's commands: `window.insertPage` (Shift+F11) and `window.connectionPointsDo` (Ctrl+Alt+K and
+  Ctrl+Alt+Shift+K). They are commands of the window that change the drawing as the key is pressed. DiaCraft's own.
+* A press that waits is left to what has the keyboard: in the Help pane, Ctrl+A selects the topic's text.
+
+### Tab from shape to shape
+
+While the drawing has the keyboard, Tab and Shift+Tab move a focus from shape to shape on the page. The focused shape
+has a dotted outline two points outside its box, turned with the box, in a colour the handles do not use. The focus is the window's: it
+is no undo step, moves no revision and is saved in no file.
+
+* **The keys.** Tab goes to the next shape and Shift+Tab to the one before, round the ends. Enter selects the focused shape alone, and
+  Shift+Enter adds it to the selection. The focus stays. Enter is taken only while a shape has the focus.
+* **The order** is the drawing order, from the back to the front, of the shapes a click could select. A shape on a locked or hidden layer,
+  and a shape that Protection keeps from being selected, has no turn. Connectors, containers and callouts have one. A group is one stop,
+  and its members have none.
+* **The start.** With no focus, Tab goes on after the shape selected last, or begins at the first shape. Shift+Tab goes to the one before
+  the shape selected last, or to the last shape.
+* **The view** moves as little as brings the focused shape wholly into the drawing area. The zoom stays.
+* **The focus ends** on Escape, which clears the selection with the same press, on a press of the pointer, on another page or drawing,
+  and when the shape goes away or stops being one that can be selected.
+* **Elsewhere Tab and Enter do what they did.** The window does not take them for the walk:
+  * while a text box, a field or the ShapeSheet has the keyboard;
+  * while a menu, a card, the mini toolbar or KeyTips is open;
+  * during a drag, and with a tool other than the Pointer Tool;
+  * while the vertex marks show;
+  * on a page with no shape to go to.
+* **The way out of the drawing is F6, Alt or F10.** F6 goes to the Shapes window and the panes, dock by dock from the left, and opens one
+  that is folded to its strip. Alt or F10 shows the ribbon's
+  KeyTips, whatever is selected or has the focus.
+
+### How a key is written
+
+**The window writes a key in one way.** Tips, menus, the File view, the Customize list and the help links use the same words. A
+punctuation key is written as its sign: Ctrl+=, Ctrl+-, Ctrl+[. A named key is written as the help writes it: Esc, Page Up, Page
+Down, Up.
+
+**On a Mac the window writes the signs of the Mac's menus**, such as ⇧⌘Z, in the order Control, Option, Shift, Command. The
+interface's faces lack those signs. So on a Mac the DejaVu Sans that DiaCraft carries stands behind them, and no other face changes.
+A named key has its sign where the faces have that one too. None has a sign for Escape, so it is written Esc.
 
 ### Keys on a Mac
 
@@ -376,10 +483,23 @@ These are DiaCraft's own:
 | Align Text Bottom | **Option+Command+B** | Shift+Command+V pastes as, and is Paste Special's |
 | Format Painter | **Option+Command+C** | The Mac's own key to copy a style. Shift+Command+P is Page Setup |
 | Group | **Option+Command+G** | Shift+Command+G finds the previous match. A sibling Craft app gives its Group the same key |
-| Paste Special | **Shift+Command+V** | The Mac's "paste as", which is what Paste Special does. Control+Command+V is reserved on the Mac |
+| Paste Special | **Shift+Command+V** | The Mac's "paste as", which is what Paste Special does. In an open text it pastes the plain words. Control+Command+V is reserved on the Mac |
 | Fit to Window | **Command+0** | Shift+Command+W closes a file and its windows in Apple's table of standard keys |
 
 Every other key is the other systems' with Command for Ctrl. No specification gives the reference application's keys on a Mac.
+
+**Two keys of the system's own menus.** The menu bar has no Window menu and no View menu, so DiaCraft reads two of their keys itself,
+in the desktop version on a Mac alone:
+
+* **Command+M** puts the main window into the Dock, as its yellow button does.
+* **Control+Command+F** puts the main window into full screen and out of it again, as its green button does.
+
+They work from every window of DiaCraft, with a text or a dialog open too, and end neither. They are no commands and no step of undo,
+and a key that is held repeats nothing. In Presentation Mode, which has a full screen of its own, both do nothing.
+
+**Keys in a file panel on a Mac.** While a panel of the system is up, to open, save or export a file, the menu bar holds an
+**Edit** menu with the system's own items: Undo, Redo, Cut, Copy, Paste and Select All. So Command+Z, Command+X, Command+C,
+Command+V and Command+A work in the panel's name box and search box. The menu goes when the panel closes.
 
 **Every Mac key is one the common Mac layouts can press.** This was measured from the layouts' own tables on a Mac, every key with each
 modifier, and checked by a test.
@@ -391,6 +511,7 @@ modifier, and checked by a test.
 * A letter of that table wins, and a character the window has no key for falls back to the key's US position.
 * So a key with Command and no Shift is a letter, a digit, `-`, `,` or `.`. A key with Shift is a letter, and Option may be added to
   either.
+* Shift+Command+= (Superscript in a text) is the exception: the window matches it by the key's place on the keyboard too.
 
 ### Zoom keys
 
@@ -404,12 +525,96 @@ The window's keys for zoom are **Alt+F6** (`view.zoomIn`), **Alt+Shift+F6** (`vi
   Portuguese, Icelandic, German and Nordic layouts type with Shift+0 arrives as `0` (Fit to Window). There `+` is a key of its own.
 * The US and British layouts give `=` for Shift+Command+= as well. Each measured layout reaches one of the two keys, the Swiss ones
   only by the key at the US position of `=`.
-* Elsewhere Ctrl+Plus still scales the whole window and does not zoom the drawing: the shortcut list gives Ctrl+Plus to the web app
-  only.
+* **Ctrl+Plus and Ctrl+Minus zoom the drawing on every system, and no zoom key scales the window's interface.** With a dialog or
+  the File view open, Ctrl+Plus, Ctrl+Minus, Ctrl+= and Ctrl+0 do nothing.
+* With a shape's text open, Ctrl+Minus and Ctrl+0 do nothing, Ctrl+= and Ctrl+Plus of the main row lower and raise the characters
+  ([above](#keys)), and the keypad's plus zooms in.
 * **With Ctrl and Shift held (Command and Shift on a Mac), the pointer over the drawing is a magnifier.**
   - A click zooms in to the next preset and a right click zooms out to the preset below, about the point clicked.
   - A drag zooms to the rectangle dragged, and a drag with the right button moves the page. Escape cancels a drag.
-  - It selects nothing and opens no menu. Ctrl with the wheel zooms about the pointer too.
+  - It selects nothing and opens no menu. The wheel does then what [its table](#the-wheel) says.
+
+### The wheel
+
+What the mouse wheel does over the drawing goes by the keys held and by the box Zoom with the mouse wheel of
+File, Options, Advanced (`window.zoomWithWheel`). The box is off at first.
+
+| Keys held | With the box off | With the box on |
+|---|---|---|
+| None | Scrolls up and down | Zooms |
+| Shift | Scrolls across | Zooms |
+| Ctrl (Command on a Mac) | Zooms | Scrolls up and down |
+| Ctrl and Shift | Zooms | Scrolls across. A notch up moves the paper to the right |
+
+* A notch that zooms goes to the next preset, and the point under the pointer stays where it is. Each notch counts, also when several
+  come in one frame.
+* **A touchpad's two-finger scroll** does with the box on what it does with it off, where the system tells it from a wheel. Where the
+  system does not, it counts as the wheel. A pinch zooms either way.
+
+### Zoom buttons and fits
+
+The minus and plus buttons of the status bar count the zoom in points of the screen to the inch, 96 of them at 100 %,
+at every display scaling. They keep the middle of the drawing area where it is.
+
+* A press goes 12 points. It goes 16 from 128 points on, 24 from 160, 32 from 256 and 48 from 384, by the zoom that the press begins
+  at.
+* The result is the nearest multiple of 4 where the step is 12, and else of 8. A half goes up. So plus goes from 100 % to 112.5,
+  125, 137.5, 158.3 and 175 %.
+* A step that would pass 100 % stops there. The ends are 10 % and 400 %. The same rule holds below 13 %, and a press never goes
+  the wrong way. From past 400 %, minus goes to 400 % and plus stays. From below 10 %, plus goes by the rule and minus stays.
+* **A zoom is shown as a whole percentage, a half going up**, in the status bar and its menu, the Zoom dialog and Pan & Zoom. 112.5 %
+  reads 113 %.
+
+Fit to Window (`view.fitPage`) and Page Width (`view.fitWidth`) take the largest whole number of points to the inch
+that leaves a quarter of an inch of the page free on each side. Fit to Window also leaves 54 points free above and below the page
+together.
+
+* The room is the drawing area without its rulers and scroll bars. Below 10 points to the inch a fit goes in steps of 0.4.
+* In an area of 1,600 by 900 points, a Letter page is at 79.2 % with Fit to Window (76 points to the inch) and at 184.4 % with Page
+  Width (177 points).
+
+Both fits last. The zoom is worked out again whenever the drawing area changes its size, in each window side by side
+and in the window of a group too.
+
+| | Fit to Window | Page Width |
+|---|---|---|
+| The page stands | In the middle | In the middle across, its top 27 points below the top of the area |
+| A zoom, or a move across | Ends the fit | Ends the fit |
+| A move up or down | Ends the fit | Keeps the fit |
+
+* Any move counts: by the wheel, a drag with the middle button, a finger, a scroll bar, a key, a drag at an edge, Pan & Zoom, Find,
+  a link or `view.pan`. Home and End keep the place across at Page Width, and so the fit.
+* After a move up or down, Page Width keeps the part of the page that stands at the top while the area changes its size.
+
+### Scrolling
+
+The view scrolls by two bars, by keys, and during a drag. None of it writes a cell or makes an undo step, and
+a move by any of them ends Fit to Window. Page Width ends by a move across alone.
+
+* **The bars.** The right one stands in a column of its own, right of the drawing area, which is narrower by it. The lower one stands
+  at the right of the page tab row, after a divider. Each window side by side has its own pair, and a tile too narrow for
+  both has its page tabs alone.
+* **The range.** It is one page width past the page at the left and the right, and three quarters of a page height above and below.
+  The room is never less than half a view, and a view that lies farther stays and stays reachable.
+* **Steps.** An arrow moves the view by 64 points of the screen at any zoom, and a press beside the thumb by one view. A held press
+  goes on after 0.4 seconds.
+* **Keys, with nothing selected and the keyboard in the drawing.** The arrows scroll by 64 points, with Shift as without. Page Up and
+  Page Down go three quarters of the view's height. Home shows the page's upper left and End its lower left.
+* **Keys with something selected.** Page Up, Page Down, Home and End scroll as above. What is selected stays where it is, with no
+  undo step. The arrows move the shapes and guides, and Shift with an arrow moves them by one point.
+* **Scroll Lock.** While it is on, the arrows scroll whatever is selected, and shapes, guides and a vertex stay where they are:
+  - The arrows scroll by 64 points, with Shift as without. Ctrl with an arrow does what it does without the lock.
+  - Page Up, Page Down, Home and End are as without the lock.
+  - An open text, a field, a list, a menu and a dialog keep their keys, and Alt with an arrow stays AutoConnect's.
+  - The system is asked when an arrow, Page Up or Page Down is pressed in the drawing, and at no other time. A system that cannot
+    tell, or takes longer than 0.1 seconds, counts as off.
+  - Windows and the browsers tell the state of the key. On Linux the keyboard's lamp named Scroll Lock tells it: the X server's word
+    under X11, and the kernel's (`/sys/class/leds`) under Wayland. So it works where the desktop keeps a Scroll Lock at all, and many
+    keyboard layouts have none. A Mac has no such key.
+* **A drag at an edge.** While the pointer is held within 16 points inside an edge of the drawing area, the view scrolls toward it at
+  160 points a second, after 0.3 seconds. A drag that began there scrolls only after it has left the zone. Escape puts the view back.
+
+Presentation Mode, the print preview and the File view have no bars.
 
 ## KeyTips
 
@@ -453,7 +658,8 @@ modifier, shows the first level. The same again hides the boxes.
   `E` Help.
 * The contextual tabs: `JC` Container Format while a container is selected, `JS` ShapeSheet Design while the ShapeSheet window has the
   focus, `O` Org Chart while the drawing holds an org chart, `S` Cross-Functional Flowchart while the page has swimlanes.
-* `1` Save, `2` Undo (greyed: the undo list is not built), `3` Redo, and `Q` Search.
+* `1` Save, `2` Undo ([its list of steps](#the-list-beside-undo), the first row marked; greyed while there is nothing to undo),
+  `3` Redo, and `Q` Search.
 * At the right end, `ZP` the account, `ZR` the arrow that folds the ribbon away, and `ZS` Share. All three are greyed and do nothing.
   `ZR` has no box while the ribbon is collapsed, and `ZS` none where the tab row is too narrow for Share.
 * On Windows and Linux, Alt held with `H`, `F` or `Q` acts as Alt and then the key.
@@ -461,13 +667,13 @@ modifier, shows the first level. The same again hides the boxes.
 
 **A tab.** Every tab has letters on its controls and its dialog launchers, but **Developer**.
 
-* `L` opens Developer and ends KeyTips with no box, so the next letters reach the drawing: with one shape selected they start typing
-  into it. Its controls keep their letters as data.
+* `L` opens Developer and ends KeyTips with no box, so the next letters reach the drawing: with shapes selected they start typing
+  into the first of them. Its controls keep their letters as data.
 * A group folded into one button has its own key on that button (`Z` and a letter, `Z1` to `Z5` on Org Chart). It opens the group's
   card, which shows the keys of its controls. A group shown in full has no `Z` box.
 
-**The File view.** `H` Home, `N` `New`, `O` Open, `I` Info, `S` Save, `A` Save As, `P` Print, `E` Export, `D` Account (greyed), `B`
-About, `T` Options, and `G` on the account in the title bar (greyed).
+**The File view.** `H` Home, `N` `New`, `O` Open, `I` Info, `S` Save, `A` Save As, `P` Print, `E` Export, `C` Close, `D` Account
+(greyed), `B` About, `T` Options, and `G` on the account in the title bar (greyed).
 
 * A key does what a click on the entry does. `N`, `O` and `P` then show the page's own boxes in place of the rail's (below).
 * Esc leaves the File view.
@@ -489,7 +695,8 @@ boxes. A control's key does what a click on it does, and ends KeyTips.
 
 * A menu, a split button and a gallery open their menu, with a box on each row that has a letter (below). The arrow keys with Enter
   or Space still reach and run every item. Esc closes the whole menu, and goes back to the level it was opened from.
-* Font and Font Size open their list with the keyboard in its box.
+* Font and Font Size open their list with the keyboard in its box. In the Font list, Page Up and Page Down go by the rows that the
+  list shows at once, and Home and End to its ends.
 * A greyed box's key does nothing, and so does a key no box shows.
 * The first character of a two-character key leaves the boxes that start with it.
 
@@ -518,6 +725,50 @@ the lower edge.
 * No box covers another, and one that would leave the window moves inward.
 * The colours are the theme's `keytip_fill` and `keytip_text`. A greyed box has its characters in the disabled label colour.
 
+## Screen readers
+
+The window gives assistive technology a tree of named nodes, and makes it only while a screen reader or another tool asks for it. Beside
+the names of the controls, the tree says what is selected and which pane opened. The forms are DiaCraft's own.
+
+### The drawing and its selection
+
+The drawing area is a node of role Canvas named "Drawing, {page name}". Its value is the words of the selection. The accessibility
+interface of Linux has no place for such a value, so there the node's description holds the words too.
+
+| Selected | Words |
+|---|---|
+| A shape | What it is called, then what it is: "Pump, Rectangle". It is called by the text it shows, else by its name, else `Sheet.<ID>`. It is an instance of its master, by the master's name |
+| A shape whose name only repeats what it is | The name alone: "Rectangle.12" |
+| A shape that no master names | "Sheet.7, shape". The other kinds are a line, a group, a picture and a guide |
+| A connector with both ends glued | "Dynamic connector from Pump to Tank" |
+| Several shapes, guides, or both | "3 shapes selected, first Pump", "2 guides selected", "1 shape and 2 guides selected, first Pump" |
+| Nothing | "Nothing selected" |
+
+* A text or a name is cut at 80 characters, and its line breaks are read as blanks.
+* **The shape that has the focus** of [Tab from shape to shape](#tab-from-shape-to-shape) is a node of role ListItem over its box. It is
+  named by the shape's text, else by its name, else `Sheet.<ID>`, and it says whether the shape is selected.
+* **A live region says the words when they change.** It is a node of role Status, polite, with the author id `canvas.selection`, at the
+  drawing area's upper left corner.
+* **Tab from shape to shape is said too.** Two more such nodes, `canvas.shape_focus` and `canvas.shape_focus.next`, take turns. Each
+  step puts the words that a click on the shape gives into the empty one and empties the other, so two shapes with the same words
+  are both said. Escape, a press of the pointer, another page and the deletion of the shape empty both.
+* The same shape selected again after Esc is said again, because the words went to "Nothing selected" in between.
+* A drag, a move, a format and a letter being typed change none of the words.
+* The words are read once for each drawing, revision, page, selection, shape in focus and language, and never for a frame.
+
+### The panes for a screen reader
+
+* **The title of each pane is a heading of level 2**, named by the words its title line shows: "Size & Position - Rectangle".
+* **A second live region**, `window.panes`, says "Size & Position pane open" and "Size & Position pane closed". A pane that is open in the
+  window's first frame is not said.
+* **A third live region**, `simulation.status`, says the start and the end of a run while the simulation view is on, with
+  its pane closed too. It says no count in between.
+* **A pane that a key opens takes the keyboard to its title**: with KeyTips, with a shortcut such as F3, or with Enter on a button. Tab goes
+  on through the pane. Esc gives the keyboard back to the drawing and leaves the selection as it is.
+* The title takes no keyboard from a box that has it: a shape's text being typed, the box a key opened the pane for (`New Comment`), or
+  a dialog.
+* A pane opened with the mouse, by a program or by a screen reader's own press leaves the keyboard where it is.
+
 ## Menus, questions and cards
 
 **Shift+F10 and the Menu key open the drawing's right-click menu** while the keyboard is the drawing's: no text box,
@@ -536,6 +787,8 @@ with no type. Save Results of the Compare pane adds `.csv` to a name that does n
 
 * When the file with the type added is there (a file, a folder or a link), the window asks before it writes: Replace or Cancel.
 * A name that already had its type was checked by the dialog, and is not asked about again.
+* A CSV report's name typed in the Run Report step was checked by no dialog: a file that is there is asked about on the same card,
+  "Replace <name>?", over the step ([Shape reports](file.md#shape-reports)).
 
 The window's three questions, and the progress card of a file being read, are modals over a shade.
 
@@ -548,6 +801,10 @@ The window's three questions, and the progress card of a file being read, are mo
 row that Tab has reached takes Enter as its own press, and the default button does not run as well. A text box keeps its own
 use of Enter.
 
+**Enter on a question.** Enter presses the first button of a question that can be pressed, while nothing has the keyboard. The
+Enter that opened the question does not answer it, and neither does a key that is held. Where the first button destroys what
+Undo does not bring back, as Replace does with a file, Enter does nothing.
+
 ## The Design tab
 
 The window sends these commands from the Design tab. The page controls, the page tabs and the Page Setup dialog are on
@@ -555,7 +812,7 @@ The window sends these commands from the Design tab. The page controls, the page
 
 | Control | Sends |
 |---|---|
-| Design, Layout, Connectors (Right Angle, Straight Lines, Curved Lines) | `connector.style {style, page}`, and `ids` when connectors are among the shapes selected: only the connectors, a shape that is no connector left out. With none, the page's default. The row of the page's default is marked while no connector is selected |
+| Design, Layout, Connectors (Right Angle, Straight Lines, Curved Lines) | `connector.style {style, page}`, and `ids` when connectors are among the shapes selected: only the connectors, a shape that is no connector left out. With none, the page's style, which the connectors with no style of their own take at once. The row of the page's style is marked while no connector is selected. A page that holds 2 or 16 marks Straight Lines |
 | Design, Layout, Connectors, Show Line Jumps | `connector.line_jumps {show, page}` with the state the page is not in. The box is ticked while the page's `LineJumpCode` is above 0, read from the page on view each time the box is drawn, so it agrees with Page Setup's Add line jumps to. Ticking it gives back the drawing's own code: its root style's when 1 to 5, else 1 |
 | Design, Themes (a tile, or a row of the gallery) | `theme.apply {theme, page}` for the page on view. A right click on a tile, **Apply to All Pages**, sends `theme.apply {theme, scope: all}`. The tiles are `theme.list`'s `themes`, read once for each revision, page and selection |
 | Design, Themes, No Theme | `theme.apply {theme: none, page}`, marked while `theme.list`'s `page.theme` is `none` |
@@ -607,44 +864,206 @@ is less room beside the row. The layout is DiaCraft's own.
 * A press sends the command for the page on view and closes the menus. A press on the page's own tile changes nothing, and makes no
   undo step.
 
+## The docks
+
+A task pane and the Shapes window dock at the left, the right, the top and the bottom of the drawing area. A dock is a row of spaces:
+one above another at the left and the right, and side by side above and below the drawing. The rules marked "ours" are DiaCraft's
+choice where the reference app was not read.
+
+**Docking by the title.** A pane is dragged by its title. It docks where the pointer is 2 to 24 points inside an edge of
+the drawing area, the rulers counted, and floats everywhere else.
+
+* **It stands in its place before it is let go**, at its whole size, with an accent outline. The page moves aside at once.
+* The edge meant is that of the drawing without the pane that is held. So the pane stays docked while the pointer rests there.
+* Over the dock it came from, a pane stays as it was. Let go on another pane it floats over it: only the menu and the commands make
+  tabs (ours).
+* **Escape** during the drag puts back the pane, its tabs, its share of the dock and the place it floated at (ours).
+* A ShapeSheet that fills the drawing's place has the same edges.
+* Help docks in the same way and never floats: let go away from an edge it stands where it was.
+
+**The first places** stay what they were (ours): the Shapes window at the left, the External Data window below the drawing, and every
+other pane at the right. A pane that is opened, docked with Dock Window or docked by `window.paneDock` without a side goes where it
+docked last. Only a dock at which a person lets the pane go counts, not one that it passed during the drag.
+
+**The order about the drawing** is always the same (ours). The docks at the left and the right have the whole height between the
+ribbon and the status bar, and those above and below the drawing run between them. From the edge of the window to the drawing stand the
+Shapes window, the dock, and the strip of the folded panes. A ShapeSheet, the results of a simulation, the page tabs, the rulers and
+drawings side by side take the room that is left.
+
+**Sizes.**
+
+* A dock at the left or the right opens 280 points wide. It is from 200 points to 45% of the window, and at most 460 points.
+* A dock above or below the drawing opens 224 points high, from 114 points to half the room there: the sizes of the External Data
+  window.
+* The edge at the drawing is dragged. A window too small for the size a person gave draws the dock thinner, and gives the size back
+  with the room.
+* The spaces of a dock share its length, equally at first. A line between two spaces is dragged by the pointer or by touch, or moved
+  with the arrow keys while it has the keyboard, 16 points a press. A space keeps at least 80 points of height, or 200 points of width
+  above and below the drawing, where the dock has room for that. A double-click makes all spaces equal again. A pane that joins another
+  space takes its size.
+
+**A small window** (ours). Docks that face each other fold to strips when the drawing would keep less than 150 by 130 points between
+them, the left or upper one first. They stand again when there is room. The Shapes window at the left with a dock at the right, and a
+dock below the drawing alone, never fold so.
+
+**The title.** At the right of the drawing it stands over the pane. At the left, above and below the drawing it runs up the left edge of
+the pane, with Close and the menu at the top of that strip, as the External Data window has it. Help and the Shapes window keep their
+header at every side.
+
+**The menu of a title.** The button with three dots opens it, and so does a right click on the title. Its rows are Float
+Window (Dock Window while the pane floats), AutoHide, AutoFit, the rows that belong to the pane, the four sides with a mark at the
+present one, the rows of tabs and spaces, and Close. Shape Data has Link Data to Shapes..., Define Shape Data... and Shape Data Sets....
+
+**`window.paneDock {pane, side?, with?}`** docks a pane, or `shapes`, at `side` in a space at the end of that dock, or as a tab of the
+pane `with`. It refuses both together, and tabs for the Shapes window.
+
+**The Shapes window above or below the drawing** has the search box, More Shapes and the stencil titles at the left and the shapes beside
+them. Minimized there, its strip lies level with one row of shapes. It opens 200 points high, from 120 points to half the room there.
+
+## Panes that hide by themselves
+
+**AutoHide.** A docked pane with AutoHide folds to a strip 34 points thick along its side, with its title. The strip lies
+next to the drawing. The open pane lies over the drawing and moves nothing (ours).
+
+* **The pointer** on the strip opens the pane after 0.3 s. The pane folds 0.7 s after the pointer has left it and its strip. **A click**
+  on the strip opens it at once.
+* **A tap** on the strip, Enter on it, F6 and whatever shows the pane (`window.pane` with `shown` true, a shortcut, a menu) open it too.
+  It then stays until the pointer has been in it and left, the keyboard has left it, or something beside it is pressed (ours).
+* **It does not fold** while it has the keyboard, a list, a menu or a dialog is open, a button of the mouse is down, or a comment in it is
+  typed and not posted (ours).
+* Folded panes of one side share the strip equally, and one is open at a time. The tabs of a space fold together.
+* Its edge over the drawing is dragged to size it.
+* `window.paneAutoHide {pane, on?}` and the row **AutoHide** turn it on and off. A floating pane has the row grayed, and the command
+  refuses it. A pane that is dragged to another side hides no more.
+* The Shapes window hides in the same way, by its heading's menu or `pane: "shapes"`. Minimizing it turns AutoHide off.
+
+**AutoFit.** It is for Size & Position, where it is on at first, and Shape Data, where it is off. While the pane floats it
+is as high as its rows and follows them. Its width stays, and docked it changes nothing. Dragging an edge that changes the height turns
+it off, and so does `window.paneFloat` with `height` (ours). `window.paneAutoFit {pane, on?}` and the row **AutoFit** turn it on and
+off.
+
+## What is kept of the panes
+
+The arrangement belongs to the program and to no drawing. Every drawing shows the same panes in the same places, and a drawing that is
+opened changes nothing of them.
+
+* **At the next start** it is there again: the open panes at each side with their sizes, tabs and shares, AutoHide, AutoFit, the floating
+  panes at their places, inside the program's window and outside it, and the Shapes window. A closed pane opens where it stood last.
+  A desktop that puts a window outside a dot or two beside the place it was told does not move that place.
+* **A start in a smaller window** shows a floating pane moved in and a dock thinner. Both are as they were when the window is made larger.
+* **Results are not opened again**: Accessibility Assistant, Issues, Compare, Refresh Conflicts and Simulation start closed.
+* **It is in the person's settings**: `[interface.docks.panes.<pane>]` for each pane and `shapes`, `[interface.docks.sizes]` and
+  `[interface.docks.shapes_sizes]` for the sizes. A pane that was outside has `outside` in its entry, with its place on the desktop. A
+  first start has none of them.
+* **What does not read is left out**, with a note, and the rest holds: a pane or a side the program does not know, a number that is no
+  size, a value of the wrong type.
+* **It is written when it changes**, not while a button of the mouse is down. Of two windows of the program each writes what was changed in
+  it, so the next start has what was changed last. A window without settings keeps the arrangement for as long as it runs.
+
+## The Master Explorer
+
+`window.pane {pane: "master_explorer"}` or the Developer tab's **Master Explorer** shows the shapes of the
+master in front as a tree, read with `master.parts` when the revision or the active document changes. With the drawing in front
+the box is greyed, the command is refused in words and an open pane closes. It comes back with the next master window in the
+same run of the program until a person or a command closes it.
+
+A click selects the shape on the master's page, a member inside its group, and Enter opens its text. A selection on the page
+marks its row and opens the groups above it. Arrows, Home and End move between rows, Left and Right close and open a group,
+and a shape's row has Show ShapeSheet. Past 5,000 parts a last row says that the rest are not listed. `ui.elements` calls the
+rows `masterexplorer.root`, `masterexplorer.part.<id>`, `masterexplorer.toggle.<id>` and `masterexplorer.more`.
+
 ## Floating windows
 
 The Shapes window and every task pane but Help can float over the drawing in one frame. The specifications say only that a pane
 floats and docks from its window menu, that F6, Alt+Space and Float Window float it, and that dragging the Shapes heading floats that
 window. The rules below are DiaCraft's own.
 
-**How a window floats.** A title dragged out of its dock and let go over the drawing area floats the window, with its corner
-where the pointer held it.
+**How a window floats.** A title dragged out of its dock floats the window under the pointer while it is held, wherever it does
+not dock.
 
 * **Float Window** in a pane's menu or a stencil title's menu does the same, and so does
-  `window.paneFloat {pane, floating?, x?, y?, width?, height?}`.
+  `window.paneFloat {pane, floating?, outside?, x?, y?, width?, height?}`.
 * `pane` is `shapes` or a pane's word. `floating` true floats (a closed pane opens floating), false docks (a closed pane opens
   docked), and left out changes over.
 * A window takes the place and size it floated at last. Else it takes a step down from the drawing area's corner, at the size it had
-  docked: 28 points for each window already floating, wrapping after six.
+  docked at the left or the right: 28 points for each window already floating, wrapping after six.
 * `x`, `y`, `width` and `height` set what they name.
 
 **Moving and sizing.** A floating window's title moves it. Its edges and corners (4 and 10 points wide) size it, to at least
 200 by 120 points for a pane and 120 by 200 for the Shapes window.
 
-* A double-click on the title, **Dock Window** in the menu, or `floating: false` docks it.
-* A pane then takes a space of its own at the bottom of the stack, and the Shapes window goes back to the left.
+* A double-click on the title, **Dock Window** in the menu, or `floating: false` docks it where it docked last.
+* A pane then takes a space at the end of that dock.
+* Its title held just inside an edge of the drawing area docks it there.
 
-**Never lost.** A window that floats is kept whole inside the program's window in every frame. It is moved in, and made
-smaller down to the window's own size, when the window gets smaller. Dock Window and the command dock it wherever it stands.
+**Never lost.** A window that floats inside the program's window is shown whole there in every frame. It is moved in, and made
+smaller down to the window's own size, when the window gets smaller. It goes back where it was put when the window is larger again.
+Dock Window and the command dock it wherever it stands.
 
 **What the frame does to the page.** A floating window takes the pointer where its own parts do not. A press, a drag or a
 let-go over it does not reach the drawing under it, and a master let go on it goes nowhere. It stands under menus and dialogs.
 
-**What is kept.** The place and size of each window that floated are kept while the program runs. A pane closed while it
-floats floats again there when it opens. A run starts docked, and nothing is written to the settings or to the drawing.
+**What is kept.** The place and size of each window that floated, inside and outside, are
+[kept with the settings](#what-is-kept-of-the-panes). A pane closed while it floats floats again there when it opens. Nothing is written to
+the drawing.
 
-**Help and External Data.** The Help pane stays docked, and the command refuses it in words. The External Data window floats
-as a pane of the right dock: **Float Window** in its menu below the drawing moves it to the right dock and floats it, and **Dock at
-Bottom** moves it back.
+**Help and External Data.** The Help pane stays docked, and the command refuses it in words. The External Data window floats and
+docks as every pane does, and goes back below the drawing when it docked there last.
+
+**Outside the program's window.** A floating pane can stand in a window of the system, beside the program's window or on
+another screen. It is the same pane with the same header, commands and element names.
+
+* The title of a floating or a docked pane let go beyond the edge of the program's window takes it out, to where it was let go.
+* **Move Out of the Window**, in the menu of a floating pane, and `outside: true` do the same. With no place named, the pane takes the
+  one it had outside last. Else it takes room beside the program's window, then another screen, then the place it floats at.
+* `x` and `y` count from the corner of the program's window, so a place at its left or above it is negative.
+* The pane is at least 260 by 320 points outside, so that its menus and lists fit in its window, with AutoFit too. A command opens it at
+  most 2,400 points wide and high.
+* The Shapes window goes out the same way, by its heading and by the menu that Alt+Space opens on it. A master dragged from there lands
+  on the page, and so do the rows of an External Data window outside.
+
+**Back inside.** The system moves a window outside by its title and sizes it by its edges. Let go with the pointer over the
+program's window, it floats there again and does not dock. **Move Back Into the Window** and `outside: false` put it where it floated last. A double-click
+on the title, Dock Window and `floating: false` dock it.
+
+What each system allows:
+
+| System | Out | Its place | Back by a drag |
+|---|---|---|---|
+| Windows, macOS, Linux with X11 | yes | where it was let go | yes |
+| Linux with Wayland, a browser | no: the row is not in the menu, and `outside: true` is refused in words | | |
+
+A pane is drawn together with the program's window. Under Wayland the desktop asks for no frame of a window that is wholly covered, so a
+pane outside would stand still as long as the program's window is covered. One that stood outside under another system floats inside
+there, and its place outside is kept. Started with `env -u WAYLAND_DISPLAY diacraft`, the program is one of X11 on such a desktop too, and
+panes go outside.
+
+**With the program's window.** A window outside belongs to the program's window: it stays above it, goes down with it, and has
+no entry of its own in the taskbar. It keeps its place when the program's window is moved. On macOS it is also hidden while another
+program is in front.
+
+* It closes with the program. The desktop's own Close, such as Alt+F4, closes the pane alone, and folds the Shapes window to its strip.
+  A close of the whole program, such as Command+Q on a Mac, leaves each pane where it stands, also when the person cancels it.
+* It goes while the program's window is minimized, in Presentation Mode and while the File view is open, and comes back where it stood.
+* While a dialog or a file chooser is open, a pane that lies over the program's window goes too, so that it hides no dialog. A pane
+  beside the program's window stays, dimmed, and a press on it shows the dialog.
+* What was typed in a box of a pane outside is sent when a dialog opens, as in a docked pane.
+* When a screen goes and no other shows the pane's title, the pane floats inside again. The same is asked when it opens.
+* When the system opens no window for it, it stays inside, and the status bar says so.
+
+**Its keyboard.** With a pane outside in front, the shortcuts are the program's: keys with Ctrl or Alt, such as Ctrl+Z and
+Ctrl+S, and the function keys. A plain key, such as Delete, an arrow or a letter, leaves the drawing alone.
+
+* A text box keeps its keys, and beside it only the shortcuts that work beside any box run.
+* While a dialog of the program is open, every key is the dialog's.
+* F6 goes through the panes outside too and brings each window to the front.
+* A value typed in a pane outside is sent before a press in the program's window acts.
+* Alt shows the KeyTips only with the program's window in front.
 
 The window state's `paneFloating` is a list of `{pane, x, y, width, height}` for the panes that float, and `shapesFloating` says
-whether the Shapes window does. `panes` holds only the docked panes.
+whether the Shapes window does. A pane outside has `outside: true` there, and `x` and `y` are null where the system tells no places.
+`shapesOutside` is `{x, y, width, height}` for a Shapes window outside, and null for one inside.
+`panes` holds only the docked panes.
 
 ## Windows of a drawing
 
@@ -653,15 +1072,19 @@ them: none is an undo step, moves the revision, or marks the drawing unsaved.
 
 They work when:
 
-* `window.newView`: a drawing is open, and has fewer than 8 views;
+* `window.newView`: a drawing is open, has fewer than 8 views, and no master of it is in front;
 * `window.showView`: a drawing is open;
-* `window.nextView`, `window.previousView` and `window.closeView`: the drawing has 2 views or more.
+* `window.nextView` and `window.previousView`: the open drawings have 2 views or more between them;
+* `window.closeView`: the drawing in front has 2 views or more, and the view shows no master;
+* `window.openGroup`: one group is selected, or the call names one, and the drawing has fewer than 8 views;
+* `window.closeDrawing`: a drawing is open;
+* `window.openDrawing` and `window.moveDrawing`: always.
 
 **What a view keeps.** The page on view, the zoom and middle of each page, the selected shapes, the open text box and a drag under way
-belong to the view.
+belong to the view. So do the View tab's boxes (Ruler, Grid, Page Breaks, Guides, Connection Points): see
+[the windows' own boxes](app.md).
 
-* The shapes, the undo and redo steps, the unsaved mark and the View tab's boxes (Ruler, Grid, Page Breaks, Guides, Connection Points)
-  belong to the drawing, so every view follows them.
+* The shapes, the undo and redo steps and the unsaved mark belong to the drawing, so every view follows them.
 * The tool, the Format Painter, the panes and the dialogs belong to the window, and stay on when another view comes to the front.
 
 **Making a view the one in front** sends the text box that is open (one undo step, as a change of page sends it), and calls off a drag
@@ -670,52 +1093,379 @@ under way.
 * It shows the view's own page, or the first page when its page was deleted meanwhile.
 * It drops from its selection what the drawing does not hold.
 
-**`New Window`** opens on the page on view, with the zoom and middle every page has in the view in front and nothing selected, and
-takes the front. It takes the lowest number from 1 that no view of the drawing has, and an id that no view of the run has had.
+**Several drawings.** The window holds a set of open drawings, with one in front. `New` and Open add to it
+([Opening a drawing](#opening-a-drawing)). `window.showView`, `window.nextView` and `window.previousView` reach the views of every drawing. `window.newView` and
+`window.closeView` work in the drawing in front, and `window.closeDrawing` closes any of them ([Closing a drawing](#closing-a-drawing)).
 
-**Names.** With one view the drawing has its name. With several, each view is the name, a colon and its number (`plan.vsdx:2`).
+* A view of another drawing brings its drawing to the front first. That sends what is typed in a text box, in a field of a pane or in a
+  name box to the drawing it was typed for, and calls off a drag under way.
+* It is refused, with "Finish or close what is open first.", while a dialog, a question, a file chooser, a save that is under way or
+  Presentation Mode is up. The Find window and the About panel do not hold it back.
+* The page, the zoom, the selection, the undo steps, the open stencils, the ShapeSheet windows, the Find window and what the panes show
+  belong to the drawing.
+* The tool, the Format Painter, the open panes and where they dock, the last copy and the person's settings stay on. A copy that
+  cannot leave its drawing is refused in words, once.
 
+**`New Window`** opens on the page on view, with the zoom and middle every page has in the view in front, the same five boxes
+and nothing selected, and takes the front. It takes the number after the last one, and an id that no view of the run has had, in any
+drawing.
+
+**Names.** A view is named by its drawing. With several views of the drawing, a colon and the view's number follow (`plan.vsdx:2`). The windows of its
+pages are numbered from 1 in the order in which they opened, and a close leaves no gap: with `:1` closed, `:2` and `:3` are `:1` and `:2`.
+
+* Two open drawings whose files have one name show the folders that tell them apart: `plan.vsdx (north)`.
 * The program window's title names the view in front, and the star of unsaved changes goes before the name.
-* A name too long for its tab is cut before the number.
+* The view of a master is named after the master ([The window of a master](#the-window-of-a-master)).
+* A name too long for its tab is cut before the folder and the number.
 
-**The row of tabs** above the drawing area shows with two views or more: one tab for each view, in the order they were opened, with a
-cross that closes it. The elements are `view-tab.<id>` and `view-tab.<id>.close`. The page tabs below the drawing area belong to the
-view in front.
+**The row of tabs** above the drawing area shows with two views or more, counted over every open drawing: one tab for each view.
 
-**Keys.** Ctrl+F6 and Ctrl+Tab show the next view, and with Shift the one before. They go round the order of opening, and work while a
-shape's text is edited.
+* The drawings stand in the order they were opened, and the views of one drawing together, in the order they were opened. The views of
+  its masters follow them.
+* A tab shows the star of its own drawing's unsaved changes, its name, and a cross that closes the view. Its tip is the full path of
+  the drawing's file, or its name when it has none.
+* A tab is at least 96 and at most 180 points wide. When they do not fit at 96 points, the row scrolls, and it brings the tab of the
+  view in front into view when that view changes.
+* A screen reader meets a selected or unselected tab named by the whole name, and a button named `Close plan.vsdx`.
+* A press on the row never reaches the drawing. A shape or a master dragged onto it is not dropped there: the shape stays where it
+  was.
+* The elements are `view-tab.<id>` and `view-tab.<id>.close`. The page tabs below the drawing area belong to the view in front.
 
-* A Mac binds Command+F6 and Shift+Command+F6, and neither Control+Tab nor Control+F6, which it keeps.
-* A browser's tab keeps Ctrl+Tab.
+The cross closes the view of its tab, of whichever drawing. While its drawing has other views, nothing else comes to the front. The
+last view of a drawing closes the drawing, after its question ([Closing a drawing](#closing-a-drawing)).
+
+**Keys.** Ctrl+F6 and Ctrl+Tab show the next view, and with Shift the one before. They go round the tabs of the row. Ctrl+F4 and
+Ctrl+W close the view in front, as its cross does. All of them work while a shape's text is edited, and send that text first. None
+works under a dialog.
+
+* A Mac binds Command+F6 and Shift+Command+F6, and neither Control+Tab nor Control+F6, which it keeps. Command+W closes the view in
+  front, and Control+F4 and Control+W do not.
+* A browser's tab keeps Ctrl+Tab and Ctrl+W. In a window of its own, and in full screen with the keyboard locked, the page gets them.
+* In the browser version Ctrl+W (Command+W on a Mac) closes the view in front, as its cross does, and with one tab it closes the browser
+  window (`app.closeWindow`). The tip of the cross of the tab in front shows the key, or says that the browser keeps it.
+* While the browser takes a saved file, no view switches and none closes. `New Window`, Show Window, Next, Previous and Close Window are
+  refused, and the words name the drawing that is being saved. A person's tab, cross or key is refused in the same words.
 * KeyTips number the first nine rows of the Switch Windows menu 1 to 9.
 
-**Another drawing** (`file.new`, `file.open`, a recovered drawing) closes every view but the one in front. That view shows the first
-page of the drawing, fitted, with the number 1.
+**Switch Windows** in the ribbon and in the status bar lists every view of every drawing, in the order of the row, the one in front
+ticked. A list taller than the window scrolls.
 
-**A page that grows** on its left or bottom carries the middle of every view that has a view of that page, so nothing jumps in any of
-them. The measure is read from the drawing, without touching a view's scene or selection.
+**Another drawing in its place** (a program's `file.new` or `file.open`) closes every view of the drawing but the one in front. That view shows the
+first page of the drawing that came, fitted, with the number 1.
+
+**A page that grows or loses a sheet** on its left or bottom carries the middle of every view that has a view of that page, so nothing
+jumps in any of them. The engine says how far, and no view's scene or selection is touched.
 
 **The pictures.** Each view has its own picture and worker.
 
-* A view that is not shown gives up its worker and keeps its last image, which it paints again when it is shown.
-* The images of the views that are not shown together hold at most 24 million pixels, and the view hidden longest loses its image
-  first.
+* A view that is not shown gives up its worker and keeps its last image, which it paints again when it is shown. A view with a
+  [tile](#windows-side-by-side) is shown.
+* The images of the views that are not shown, of every drawing, together hold at most 24 million pixels, and the view hidden longest
+  loses its image first.
 
-**Limits.** At most 8 views of a drawing. A refused command changes nothing, and says why in words: `window.newView` with 8 open,
+**Limits.** At most 8 views of a drawing, and at most 8 of its masters beside them. A refused command changes nothing, and says why in words: `window.newView` with 8 open,
 `window.closeView` on the only view, `window.showView` of an id that is not there. A program that names no view works in the view in
 front at the moment the message is answered.
 
-The window state's `views` is `{arrangement: "tabs", active, list: [{view, title, number, document, page, zoomPercent, shown, rect}]}`.
-The keys `page`, `zoomPercent`, `pageRect` and `selection` are the view in front's. Arrange All and Cascade have no command: the views
-show one at a time.
+The window state's `views` is
+`{arrangement: "tabs", active, list: [{view, drawing, title, number, document, group, page, zoomPercent, shown, rect, grid,
+rulers, guides, connectionPoints, pageBreaks}]}`, the views of the drawing in front. Beside it, `drawings` is `{active, list:
+[{drawing, title, unsaved, views}]}`, every open drawing with the ids of its views.
+The keys `page`, `zoomPercent`, `pageRect`, `selection`, `grid`, `rulers`, `guides`, `connectionPoints` and `pageBreaks` are
+the view in front's. `arrangement` is `tabs` while the view in front fills
+the drawing area, and else the word of the way the views stand together ([Windows side by side](#windows-side-by-side)).
+
+### The window of a group
+
+`window.openGroup` shows the members of one group alone, in a view of its own among the views of the drawing.
+
+* A person opens it in three ways: **Open** and the group's name, in the Group submenu of its right-click menu; a double click on a
+  group whose `EventDblClick` calls `OPENGROUPWIN()`; an item of the shape's own menu that calls it.
+* It is named after the group: `plan.vsdx:Pumps <GROUP>`. A group with no name of its own takes its master's, and else `Group.` and
+  its `ID`.
+* It has no number. The view of the page has one only when the drawing has two views of its pages.
+* It counts among the 8 views of the drawing. A group has one window, which comes to the front when it is opened again. A group inside
+  a group has a window of its own.
+
+The window shows the members where they stand on the page, on white paper with the grid.
+
+* The group's own figure and words are not shown. Nor is anything else of the page: its edge, breaks, background, guides, comments
+  and tabs.
+* Ruler, Grid and Connection Points are its own boxes. View, Show's Guides and Page Breaks are gray.
+* It is fitted to the members when it opens, at `view.fitPage` and at `view.fitWidth`. The box round them takes the place of the page.
+* The fit holds while the window changes its size, and ends as that of a page does. An edit
+  changes neither the zoom nor the place.
+* The rulers and the Size & Position window say what they say for a member on the page.
+* The scroll bars, the keys that scroll and a drag at an edge go over the box that the window is fitted to, as they go over the page.
+* The lower bar stands alone in its row, for the window has no page tabs.
+* The action tags of the members show. Those of the group itself and of other shapes do not.
+
+The window closes with no question when its group is gone, or is no group any more. The view that was in front last
+comes to the front.
+
+* An undo that brings the group back does not open the window again.
+* The last view of the page can be closed while the window of a group stands. `window.newView` brings one back.
+* A group that goes while its window is the drawing's only view leaves a view of the page.
+* No file holds anything of the window.
+
+The commands of a person work so there:
+
+| Commands | In the window of a group |
+|---|---|
+| Those that change the shapes selected | As for members on the page |
+| Those that make a shape, a paste, a drop and Repeat | They make a member |
+| Select All, Select by Type, a net, Tab | They take members alone, and no guide |
+| Fit to Window, Page Width and the zoom | The box round the members takes the place of the page |
+| Undo and Redo | The drawing has one history. The members changed are selected |
+| Insert Page, a page's settings, a link of the page itself, going to another page | A view of the page comes to the front, and the command goes on there |
+| Re-Layout Page, Borders & Titles, a legend, lanes, org charts and schedules | Refused in words |
+| View, Show: Guides and Page Breaks | Gray, and refused in words |
+| Save, print, export, Presentation Mode, the theme | They work on the drawing |
+
+The words of the refusal are:
+
+```text
+This window shows a group. Do this in the drawing's window.
+```
+
+The window of a group with `LockGroup` opens. Only what the lock forbids is refused: putting a shape in, and taking one
+out.
+
+A program's engine command works on the page and the shapes it names, whichever view is in front. A program runs a
+command inside a group with [`shape.in_group`](shapes.md#a-command-inside-a-group). The keys, the pointer and the commands of the
+window work in the group.
+
+In the window's state, the view's `document` is `group`, and its `group` is `{id, page, name}`.
+
+### The window of a master
+
+A master that is edited has a view of its own among the views of its drawing. `master.edit` opens it
+([stencils.md](stencils.md#a-master-in-the-window)), and `master.close` closes it.
+
+The view is called by the master and what the master belongs to, `Box (Document Stencil)`, and never has a number.
+
+* Its star is for changes that are not in the master. The drawing's views have the star of the drawing.
+* A master has one view. `window.newView` and `window.openGroup` are refused with it in front: "A master has only one window: choose
+  the drawing's window first."
+* Its row of page tabs shows the master's one page. It has no All menu, no button that adds a page and no menu.
+* Its right-click menus have neither Copy Page as Excalidraw, Copy Page as Mermaid and Process Properties nor Add Comment. A master holds
+  no comments, so `window.newComment` is refused and its button is gray.
+* It opens fitted, with Ruler on and Grid off. Its five boxes are its own, and no file keeps them.
+* The page, the zoom, the selection and the ShapeSheet windows stay with each view. A shape of a master and one of the drawing's page can
+  have one `ID`.
+
+**The view in front shows the active document.** The two follow each other:
+
+* A view of another document that comes to the front, by its tab, a key or `window.showView`, makes its document the active one.
+* A document that `document.activate` or `master.edit` makes active brings its view to the front.
+* A view whose document is closed closes.
+
+What is typed is sent to its document first. No switch is an undo step, and none changes a document. A dialog, a question or a file
+chooser that is up holds a view of another document back, as it holds another drawing back: "Finish or close what is open first." While the drawing is being saved, a
+view of another of its documents stays behind, and the status bar says why.
+
+**Closing asks about changes.** The cross, Ctrl+F4, Ctrl+W and Close Window close the view, at once when it has no changes.
+With changes, a card asks "Update Box and the shapes that use it?"
+
+| Button | What it does | Element |
+|---|---|---|
+| Yes | `master.close {update: true}`, then the view is closed | `prompt.save` |
+| No | `master.close {update: false}` | `prompt.dont_save` |
+| Cancel, Escape | Nothing: the view stays with its changes and its undo steps | `prompt.cancel` |
+
+* The same card comes up when the drawing or the program closes, for a master in front or behind. The masters are asked about first,
+  then the drawing, then the stencils. Cancel at any of them keeps everything open.
+* Close Others on the tab of a master leaves a view of its drawing open, for the master stands on it.
+* The card goes when a program closes the master meanwhile.
+* A program closes the view with `master.close`. `window.closeView` is refused: "Close it with master.close, and say whether to update the
+  master."
+
+**Save with a master in front** saves the drawing, in place or with Save As. When the master's view has changes, a card says first: "This
+save leaves out the changes to Box, whose window is still open. Close that window and save again to keep them." It has OK alone
+(`save_leaves_out.ok`). The drawing's view is in front while it is saved, with every question of the save, and the master's comes back
+after it. A program's `file.save` is refused with a master in front.
+
+### Windows side by side
+
+`window.arrangeAll` and `window.cascade` put every view of every open drawing in the drawing area at once, each in a tile.
+`window.maximizeView` gives one view the whole area again, and `window.restoreView` puts them back. The places are filled from the view longest behind to the view in front, which
+takes the last one and so stands at the lower right.
+
+| Way | Command | Keys | The places |
+|---|---|---|---|
+| Side by side | `window.arrangeAll` | Shift+F7 | Two or three views stand beside one another in equal shares. Four stand two by two and five two above three. There are as many rows as the whole part of the square root of the number of views, and the last rows hold one more each where it does not come out even. |
+| One above the other | `window.arrangeAll {tiling: "stacked"}` | Ctrl+Shift+F7 | The same with rows and columns changed over. |
+| Overlapped | `window.cascade` | Alt+F7, Ctrl+Alt+F7 | All have one size, and each stands 25 points to the right of the one before it and below it, so every strip shows. The view in front has the last place. Once a finger has touched the window, the step is the height of a strip. |
+
+**A tile** has a frame, a strip with the name of its view as the tab has it, below them the rulers and the page, and its page tabs
+at the foot.
+
+* The view in front works in its tile as it works alone: its page, its zoom, its handles and every drag. A page at Fit to Window or
+  Page Width follows its tile.
+* Every other tile is painted: its page, zoom, scroll, guides and connection points, and the box of what is selected in it. No
+  connection point is lit there. The handles of the selection show, the turning handle too. The wheel, Ctrl with the
+  wheel, a pinch and a drag with the middle button move and zoom it under the pointer, and it does not come to the front.
+* An edit in one view shows in the other views of the drawing when it is made. A drag shows in them when the button is let go.
+* The strip of the view in front has the accent color and its tile has a thick frame. The others differ from it in lightness and in the
+  thickness of the frame, so nobody has to tell them by the color.
+* A view of a master has a tile as any view. While a master and its drawing stand side by side, each tile is painted from its own
+  document. The one behind shows its page, grid, rulers, guides and page breaks, and neither the box of what is selected in it nor
+  connection points or comments.
+* The Shapes window, the panes and the status bar are the view in front's.
+* A tile behind whose page would have less than 150 points of height goes without its page tabs until it has the room. The view in front
+  always has them.
+
+**A press on another tile** brings its view to the front and acts there in the same press, as it does in the view in front. A click on a shape selects it, one on
+the paper clears the selection, a drag moves the shape, and a right click opens the menu. A finger does the same. A press on the strip
+only brings the view to the front. A press on a page tab shows that page, a drag of one moves its page, and the All menu and the button
+that adds a page work too. What is typed is sent to
+its drawing first, as for a tab.
+
+**Back to one.** A double click on a strip, the button at its end and Ctrl+F10 (Command+F10 on a Mac) make that view fill the drawing
+area, and the views show as tabs. Ctrl+F5 (Shift+Command+F10 on a Mac, where Command+F5 is the system's) puts every view back at the
+place it had. It does nothing where no view was made large. The two commands give all the places anew. Here and everywhere in the
+window, two clicks at one place are a double click up to half a second apart.
+
+**Views that come and go.**
+
+* A view or a drawing that is opened comes in front in a tile.
+* A view that closes leaves the others where they are. Its place stays free until the next view is opened, which takes it, or until the
+  views are put together again. When one view is left, it fills the drawing area.
+* A view opened over a cascade has all of them laid out anew, with it as the last.
+* A view keeps its place when another comes to the front. In a cascade the view in front is painted over the others at its place.
+* A tile is at least 170 points wide and 200 high, and there are at most 20. The views that have no room stay in their tabs, those longest behind first, and the
+  status bar says how many: "2 windows have no room beside the others and stay in their tabs." A view brought to the front by its tab
+  takes the tile of the one longest behind.
+* A cascade has as many steps as leave each view that size. The next view begins again at the first place, in front of those before it.
+* Where the rows are too low for the area there are fewer, and each holds as many views as are 170 points wide. In a narrow area
+  there are more. So as many views as can have a tile.
+* With room for one tile only, the view in front fills the area until the window is larger.
+
+**What is dragged.**
+
+* A master let go over another tile lands in that drawing where the pointer is, in one step, and the drawing comes to the front. The
+  frame of the tile shows where it would land. A master of a stencil file opens its stencil in that drawing first.
+* Shapes dragged over another tile do not land there. The pointer says so, and let go there they stay where they were.
+
+**What shows no tiles.** Presentation Mode, the File view and the Print view show one drawing, and the tiles are back afterwards.
+
+**Pictures.** Each tile has a picture and a worker, and the views of one drawing share the copy of the drawing that their pictures are made from. The
+pictures behind have at most 24 million pixels together: a tile that would need more than its share is drawn at a lower density. In the browser
+version one tile behind asks for a picture in a frame, because the browser draws it on the window's thread.
+
+**Keys.** The keys work while a shape's text is edited, and send that text first. On a Mac Command stands for Ctrl. Some Linux desktops
+keep Alt+F7 and Ctrl+Alt+F7 for themselves: the ribbon and its KeyTips (Alt, W, E) reach the command there.
+
+How the views stand is the window's own: no file holds it, and the program starts with tabs.
+
+The window state's `tiles` is `{arrangement, list: [{view, drawing, rect}], inTabs}`.
+
+* `arrangement` is `tabs`, `side_by_side`, `stacked` or `cascade`.
+* `list` holds the views that have a tile, from the back to the front, each with its whole tile: left, top, width and height in points.
+* `inTabs` holds the views that have no room.
+* In `views`, `shown` is true for each view that has a tile, and `rect` is its drawing area.
+
+The elements are `tile.<id>`, `tile.<id>.strip`, `tile.<id>.maximize`, and for a view behind `tile.<id>.page-tab.<page>`. The page tabs of
+the view in front are `page-tab.<page>`, as ever.
+
+### The row of tabs by hand
+
+- **Drag.** A tab dragged along the row moves its drawing with all its windows. A line marks where it would land. Escape, or
+  letting go off the row, leaves the order. At an end of a full row the row scrolls while the pointer rests there. A press that
+  moves less than a drag stays a press.
+- **All tabs.** A button stands at the right end while the row scrolls. It lists every window in the order of the row, the one in
+  front ticked, as Switch Windows does.
+- **Middle button.** A press and release on one tab closes it, as its cross does. The press pastes nothing.
+- **Menu.** A right click, a long press by touch and Shift+F10 or the Menu key on a focused tab open it. Close closes the tab.
+  Close Others closes every other tab. It asks about each unsaved drawing in the order of the row, and Cancel stops there.
+  `New Window` opens a view of the tab's drawing. Copy Path copies its file's path, and is greyed with no file.
+- **Keys.** A tab can take the keyboard's focus, also with the Tab key. Left and Right go along the row, to the All tabs button
+  at its end. Enter shows the tab, and Delete closes it.
+- **Touch.** A drag by a finger scrolls the row. A long press opens the menu, and a move from there carries the tab. Once a
+  finger has touched the window, the tabs and their crosses are 44 points high, and a cross is 44 points wide.
+
+## Opening a drawing
+
+A person's `New` or Open puts the drawing in a tab of its own, at the end of the row and in front. The drawings that are open stay as
+they are, with their changes, their undo steps, their master windows and their stencils. **Nothing is asked**, because nothing is lost.
+
+This holds for every way to a drawing: `New`, a template, a template's setup, a sample, the Open dialog, a recent drawing and Open a
+copy. It holds too for a file dropped on the window, a file pasted, and a file the desktop hands over.
+
+* **The drawing of the start gives way.** While nobody has touched it, the drawing that comes takes its tab, so no empty tab is left. A
+  change, or a stencil opened or closed, keeps it. So does `New`: a drawing that a person made stays.
+* **A file that is open already is not read again.** Its tab comes to the front, with "plan.vsdx is open already." in the status bar,
+  and its row goes to the top of the recent drawings.
+  Two paths that lead to one file count as one. Open a copy and a drawing made from a template file always get a tab.
+* **At most 20 drawings.** The next `New` or Open says "20 drawings are open. Close one to open another." A file that is open already
+  needs no room.
+* **A file that does not open leaves no tab**, and neither does Cancel. When there is not enough memory beside several drawings, the
+  message ends with "Closing a drawing makes room."
+* **Several files at once** open one after the other, in their order.
+* While a dialog, a question, a file chooser, a save under way or Presentation Mode is up, `New` and Open say "Finish or close what is
+  open first." and do nothing.
+
+**Stencils.** A drawing that is opened from a file has the stencil files open that were open in the drawing on view. A stencil open for
+editing stays with its drawing: the drawing that is opened takes its file to read, as it is on the disk. A drawing that is made opens
+the stencils of its template.
+
+**A program** has two ways:
+
+* `file.new` and `file.open` put the drawing in the place of the one in front, with no question. That drawing goes with its changes, and
+  its last version is kept ([Closing a drawing](#closing-a-drawing)).
+* `window.openDrawing` opens a tab, as a person does. It takes one of `path`, `template` and `sample`.
+  - A file is answered when it is read. The answer is that of `file.open` or `file.new`, with the number of the drawing as `drawing`.
+  - For a file that is open already the answer is `{drawing, already_open: true}`.
+  - A drawing that cannot open is refused in words, and no tab is left.
+
+## Closing a drawing
+
+File > Close closes the drawing in front with all its views, and so does Close Window on its last view. The drawing's session, its
+pictures and its recovery copy go with it. The drawing that was in front before comes back.
+
+**The question.** A drawing with changes that are not saved is asked about first: "Do you want to save changes to plan.vsdx?", with "The
+drawing is closing." below it, and the buttons Save, Don't Save and Cancel. In the desktop program, while the box that keeps the last
+version is ticked, the card goes on "Without saving, DiaCraft keeps this version for 7 days under File, Recover.", and else "Changes that
+are not saved will be lost." The questions come one after another:
+
+1. each master window with changes, in front or behind, by its own name. Save puts them into the master;
+2. the drawing;
+3. each stencil open for editing with changes, in the order they were opened.
+
+**A close of the program** asks about every open drawing in this way, with "DiaCraft is closing." below the question.
+
+* The drawing in front is asked about first, then the others in the order they were opened. Each comes to the front as it is asked about,
+  and the File view gives way to it.
+* Nothing is closed before the last answer. An answer to one drawing says nothing about another.
+* **Cancel** keeps every drawing open with its changes, also one that was answered for already, and the next close asks from the start. So
+  does a save that fails or whose dialog is called off.
+* While a dialog is open and a drawing behind has changes, nothing is asked: the status bar says "Finish or close what is open first."
+* What is typed in a text box, a field of a pane or a name box is sent to the drawing first, so it counts.
+
+**After the last drawing** the program stays open with no drawing, on the File view's Home page. The window's `drawings` then lists one place
+with no document in it, titled `DiaCraft`, which `New` and Open fill. What needs a drawing is greyed.
+
+**The last version.** The desktop program keeps a drawing with unsaved changes that is let go, as it was, with its last change.
+That covers Don't Save, a program's `discard`, and a program's `file.new` or `file.open` that takes its place. It is let go only when
+really closed, so Cancel at a later question keeps everything and nothing is filed. A drawing with no changes, a stencil and a browser keep nothing.
+At the end of the program each version is marked in the store first and then written, within five seconds in all. The window is hidden
+meanwhile, and a version that is not written in time stands as the last copy the interval made. A version too large for the store is said in
+the status bar and not kept. The card Recover drawings lists the versions under Closed without saving ([`window.recover`](#recent-drawings-recovery-and-the-start)).
+
+**A program** sends `window.closeDrawing`, which asks nothing.
+
+* Over changes it is refused in words that name what would be lost: "plan.vsdx has changes that are not saved: save it first, or send
+  `discard`: true to let them go." Text in an open box counts.
+* A number that names no open drawing is refused, and so is every close while a dialog or a question is up.
 
 ## Presentation Mode
 
 `window.presentation {on?}` is the window's command for Presentation Mode. **F5**, View, Views, **Presentation Mode** and the status
 bar's **Presentation Mode** button run it. Without `on` it turns the other way, so F5 also leaves.
 
-It is the window's and not the engine's: it changes what the window shows, never the drawing. **It writes no cell, makes no undo
-step, and does not mark the drawing unsaved.**
+It is the window's and not the engine's: it changes what the window shows, never the drawing. **It writes no cell and does not mark
+the drawing unsaved.** It makes no undo step while it runs, and one, Go To Page, when a person ends it on another page than it began
+on.
 
 The last column says where each rule comes from: seen in the reference application, its documentation, a community report, or
 DiaCraft's own choice. A choice marked provisional holds until the reference application's behaviour is seen, and a difference then
@@ -733,8 +1483,8 @@ comes as a fix.
 | When it can start | With a drawing, not from the File view or with a dialog open. F5 in a shape's text sends what was typed, then starts the mode | seen (the first); the rest DiaCraft's own |
 | Screen readers | The mode's surface is named "Presentation Mode, {page name}, page {n} of {m}" | DiaCraft's own |
 
-**Go To** is one flat list, a submenu of Go To. Its parts were seen in the reference application; each kind numbered from 1 is
-DiaCraft's own.
+**Go To** is one flat list, a submenu of Go To. Its parts were seen in the reference application, and so were its numbers, which run
+on through the background pages.
 
 * It holds the label **Foreground**, a divider, the label **Background**, the foreground pages, and then the background pages. Each
   page is numbered and named, the page shown ticked, at most 400 of each kind. Then comes **Page...**.
@@ -798,6 +1548,7 @@ Pan & Zoom Window, Switch Windows, View Shortcuts, Zoom Slider, Zoom
 
 * For a 1-D shape, a connector or a line, it reads **Length**, the distance between the shape's two ends, and Angle, with no Width and
   no Height. With Length cleared, Width and Height do not take its place.
+* While an end of the line is dragged, Length and Angle are of the end that stays and the place the drag puts the other.
 * A length is in the page's units with up to three decimals, its trailing zeros dropped, then a space and the unit. Inches are `in`,
   with no period (`Length: 2.236 in`).
 * The angle has up to two decimals, then `deg` (`Angle: 26.57 deg`).
@@ -806,8 +1557,10 @@ Pan & Zoom Window, Switch Windows, View Shortcuts, Zoom Slider, Zoom
 Windows**, **Presentation Mode**, Zoom Out, the zoom slider, Zoom In and the percentage.
 
 * A narrow window gives up the view buttons first, then the slider, and keeps Zoom to Fit.
-* Switch Windows opens a menu of the windows of the drawing: one row for each, in the order they were opened, the one in front marked,
-  and a last row, Close Window (greyed with one window). Choosing a window brings it to the front.
+* Zoom Out and Zoom In step by points to the inch.
+* Switch Windows opens a menu of the windows of every drawing: one row for each, in the order of the row of tabs, the one in front
+  marked. A last row, Close Window (greyed with no drawing open), closes the drawing with its last window. Choosing a window
+  brings it to the front. A list taller than the window scrolls.
 * The Pan & Zoom Window button runs `window.pane` with `pan_zoom`, which opens and closes the pane. It is drawn pressed while the pane
   is open.
 
@@ -858,8 +1611,14 @@ what it shows.
   it. `search` is cut at 255 characters.
 * The pane closes the File view, as it is not drawn there.
 * It changes nothing in the drawing and opens no dialog, so a program may call it.
-* The answer is `{open, topic, anchor, title, search, results, notFound, loading, back, forward, history, keys}`. Its `loading` is true in
-  the browser version until the help file has come, and `results` are the ids a search found, once the pane has drawn it.
+* The pane shows a topic in the window's language where Help is translated into it, and in English elsewhere. A line above a
+  topic that is English says so when the window is in another language, and a line under a translated topic says that an AI
+  translated it. The search finds a translated topic by its own words and by the English title and keywords. A change of the
+  window's language keeps the topic and its place.
+* The answer is `{open, topic, anchor, title, language, search, results, notFound, loading, back, forward, history, keys}`. Its
+  `title` is the one the pane shows, and `language` is the code of the language the topic is shown in (`en` for English).
+  Its `loading` is true in the browser version until the help file has come, and `results` are the ids a search found, once
+  the pane has drawn it.
 * The same object is `help` in the window state, null while the pane is closed. `window.pane {pane: help}` opens, closes or toggles
   the pane as it does the others.
 
@@ -870,10 +1629,13 @@ open text box too, and ends none of them.
 none has.
 
 * `place` is one of `ribbon:Control`, `group:Group`, `tab:Tab`, `dialog:id`, `dialog:id/tab`, `pane:word`, `backstage:Page`,
-  `window:area` or `cmd:command`. A tab falls back to its dialog, and a control to its group.
+  `window:area` or `cmd:command`. A tab falls back to its dialog, and a control to its group. A row of a right-click menu or of the
+  mini toolbar that is on no tab falls back to its command, then to its menu's `group` (`MenuShape`, `MenuEmptyPage`, `MenuConnector`,
+  `MenuLane`, `MenuPhase`, `MenuText`, `MenuRibbon`, `MiniToolbarShape`, `MiniToolbarText`).
 * Without `place`, it takes the first of these that is there:
   * the dialog on view, with the page or tab on view. A window such as Find counts only with the pointer or the keyboard on it;
-  * the control the keyboard, then the pointer, is on: a ribbon control, a menu row, a tab or a Quick Access Toolbar button;
+  * the control the keyboard, then the pointer, is on: a ribbon control, a menu row, a control of the mini toolbar, a tab or a Quick
+    Access Toolbar button;
   * the pane, window area or File view page that has the keyboard or the pointer;
   * the home.
 * With a row of the title bar's search highlighted, the search takes F1 first, and opens that row's topic.
@@ -890,11 +1652,14 @@ corner.
 * `<id>` is the dialog's id in the help map.
 * While a dialog is up, the Help pane is drawn above the dialog's shade at its place in the dock, and at the right edge over the File
   view and Presentation Mode. The wheel scrolls it, and its links work.
+* With the pane on view, a dialog stands in the middle of the part of the window beside the pane, when that part is at least 420
+  points wide. Else it stands in the middle of the window, and the pane covers part of it. The splash at the start stays in the
+  middle of the window.
 * A click in it gives it the keyboard until a click in the dialog. Escape and Enter are then the pane's, not the dialog's.
 * The dialog keeps what was typed in it, and closing it leaves the pane open.
 
 **Keys.** In the pane, while it has the keyboard: Alt+Left to the home, Up and Down a line, Page Up and Page Down a page. Escape gives
-the keyboard back, and the drawing's keys stand aside.
+the keyboard back, and the drawing's keys stand aside ([Keys while a pane has the keyboard](#keys-while-a-pane-has-the-keyboard)).
 
 **The top of the home** says `DiaCraft <version> (<git release>)`. Then it links to the public repository and to **Report a problem or
 suggest a feature**, which runs `app.feedback`. Both go through the window's one way to open an address, so only a person's click
@@ -920,6 +1685,7 @@ DiaCraft was updated to <version>. What's new
 ```
 
 * A click on it opens the topic `What's New`.
+* It has no time of its own. It stays until that click, another notice or the next command that changes something.
 * Settings that exist and record no version count as an update from an older DiaCraft. So the first start says it once and records its
   version. A recorded value that is no version counts as none.
 * A first start, where no settings existed, records the version and says nothing. An older build says nothing, and leaves the higher
@@ -937,6 +1703,132 @@ in neutral words, and a note that still holds one is refused.
 * `keyboard-shortcuts` lists every key of the window's table for the system it runs on;
 * `all-commands` lists the commands of the ribbon by tab and group, with their keys and descriptions. Then it lists the commands no
   control reaches that need no value typed.
+
+## The Quick Access Toolbar
+
+The toolbar is at the left of the title bar, or in a row of its own below the ribbon (Place, below). It holds the buttons of the person's list, in order: Save, Undo and Redo at first.
+`window.quickAccess` changes the list, for the menus and for programs. It edits no drawing and makes no undo step.
+
+* **What can stand on it.** A control of the ribbon that runs a command itself (a button, a check box, a dialog launcher, the own
+  part of a split button), and a command that no control reaches, as the title bar's search lists them. A menu, a gallery, a palette
+  and a box with a list cannot. An entry is kept by the control's or the command's id, once, and there are at most 64.
+* **A button** shows its control's picture, or for a command with none the first letter of its name in a frame. It has the control's
+  tip, greys when the control greys, and is pressed when the control is. A press does what the control does on the same selection.
+  A press while a text is open leaves it open with its characters selected. Save, Undo and Redo send the text first, as before.
+* **No room.** The toolbar leaves the drawing's name 120 points and the search its magnifier. Buttons that do not fit stand, in
+  order, in a menu under the last button, **More Controls**.
+* **A right click on a control** of the ribbon opens the ribbon's menu for it. **Add to Quick Access Toolbar** puts it at the end.
+  The row is greyed, with the reason in its tip, for a control that cannot stand, one that is there already, a full toolbar and a
+  right click that meets no control.
+* **A right click on the toolbar**, or beside it, opens its menu: **Remove from Quick Access Toolbar** (quiet beside the buttons),
+  **Customize Quick Access Toolbar...** (the page of Options, below), **Show Quick Access Toolbar Below the Ribbon** (**Above** while
+  it is below), **Customize the Ribbon...** and **Hide Quick Access Toolbar**.
+* **Kept** with the person's settings (`[interface.quick_access]`: `buttons`, `below`, `hidden`), so every window follows at once.
+  When the settings are read, an unknown id, a second of a kind and whatever is past the 64th are left out, and a note says so.
+* **State.** `window.state` has `quickAccess: {buttons: [{id, label, enabled}], below, hidden}`.
+* **Keys.** The buttons are numbered from the left (KeyTips): `1` to `9`, then `01` to `09`, then `0A` to `0Z`. A later button has
+  none. A button in More Controls keeps its number, and the key runs it. Undo's key opens its list. A hidden toolbar has no keys.
+
+### Place
+
+* **Above the ribbon** (the default) the toolbar is on the title bar. With `below` it is a row of its own, 32 points high, under the
+  ribbon's body, or under the tab row while the ribbon is folded. The drawing area and the panes give up that height, and the title
+  bar has no toolbar. The window's rows from the top are: the title bar, the ribbon, this row, the ShapeSheet's formula bar, and the
+  drawing area with what stands beside and below it. The File view and Presentation Mode show no row.
+* **Room** below the ribbon is the window's width. Buttons past it stand in More Controls.
+* The tab that a KeyTip shows over the page while the ribbon is folded opens under the tab row and lies over this row.
+* `hidden` takes the toolbar and its arrow away, from the title bar or the row, and its KeyTips. The commands and their keys work as
+  before. `window.undoList` is refused while the toolbar is hidden or holds no Undo, because its list hangs on Undo's button.
+* **The rows that move and hide it** say where it goes. The ribbon's menu and the toolbar's read **Show Quick Access Toolbar Below the
+  Ribbon** or **Above the Ribbon**. The arrow's menu reads **Show Below the Ribbon** or **Show Above the Ribbon**. The place row is
+  quiet while the toolbar is hidden. The hide row reads **Show Quick Access Toolbar** while it is hidden.
+
+### The arrow
+
+The arrow after the toolbar, **Customize Quick Access Toolbar**, opens a menu under that heading:
+
+* **`New`, Open, Save, Print, Undo, Redo, Spelling and Find** (`file.new`, `window.openView`, `file.save`, `file.print`, `edit.undo`,
+  `edit.redo`, `Spelling`, `FindDialog`), each with a tick while it is on the toolbar. A press adds it at the end or takes it away, and
+  the menu stays open. A command that cannot be added to a full toolbar is quiet.
+* **More Commands...** (the page of Options, below), the place row and **Hide Quick Access Toolbar**.
+* The arrow stays when every button is gone. Tab reaches it, Space opens its menu, and the arrow keys move in it.
+
+### The page of Options
+
+File, Options, Quick Access Toolbar (`window.options {tab: "Quick Access Toolbar"}`) chooses the buttons and their order.
+
+* **At the left**, the commands to choose from. **Choose commands from** offers **Popular Commands**, **All Commands** and each tab
+  of the ribbon by its name, the contextual tabs too. A tab's list is what stands on that tab and can be a button. Names are in the
+  window's language and sorted by them. A box narrows the list to the names that hold every word typed, in that language or in
+  English. A row has the picture and the name, and its tip says the tab, group and menu, then what the command does.
+* **At the right**, the toolbar's buttons in order.
+* **Add** puts the command after the button chosen, else at the end. It is quiet, with the reason in its tip, for a command that is
+  there already and on a toolbar of 64. **Remove** takes the button chosen off. **Move Up** and **Move Down** move it, and are quiet
+  at the ends. **Reset** gives Save, Undo and Redo, shown and above the ribbon.
+* **Show Quick Access Toolbar below the Ribbon** is a check box under the lists.
+* **By keys**, a list has the arrows, Home, End, Page Up, Page Down, a letter (the next name that starts with it) and Enter, which
+  adds or removes as a double click does.
+* **OK** sends one `window.quickAccess {set, below, hidden}` when something was changed, and nothing else. Cancel and Escape send
+  nothing.
+* The dialog is up to 720 points wide on this page, and in a narrow window the lists stand over each other.
+
+## Repeat
+
+**F4**, **Ctrl+Y** (Command+Y on a Mac) and the button beside Undo do the last action again: the last thing a person did in the
+drawing, as its command with its values. `edit.repeat` is the command behind them. It takes no parameters and answers `{label}`, the
+name of the step it made.
+
+* **When.** With nothing to redo. While there is something to redo, Ctrl+Y and the button redo, and F4 does nothing. An open text, a
+  dialog, the ShapeSheet window and a box that is typed in keep these keys as they have them.
+* **The button** reads **Redo** and a step's name while there is a step to redo. Else it reads **Repeat** and the step's name, and
+  **Can't Repeat**, greyed, when the last action cannot be done again. A screen reader hears the same words. KeyTip `3` presses it.
+* **The record** belongs to one step of the history and counts only while that step is the last one that changed the drawing. A change
+  of the page on view changes nothing. A step a program made after it means Can't Repeat. After an Undo and a Redo the step is the last
+  one again, and counts again. Each drawing has its own.
+* **Only what a person did** is kept: never a request of the control channel or MCP. A command that was refused, and a drag that ended
+  where it began, keep nothing.
+* **A shape drawn** with a tool, a text box and a connector with both ends free come again at the same place and in the same size.
+  They come on the page on view, on top and selected, and so does a picture inserted. A shape glued to another, and a path gone on from,
+  are not repeated.
+* **A copy by a drag with Ctrl** goes on by the same way from the copy selected: 1 in, then F4 three times makes four in a row.
+  **Duplicate** and **Paste** make one copy more, a step further, and a repeated Paste is a step named Paste.
+* **Words typed** into a shape, once its text is closed, go into each shape selected, in place of its own. A symbol put into a shape's
+  text goes to the end of the text of each shape selected. A text that holds a field is not kept.
+* **Changes of the selection** go again on the shapes selected. These are every format of shape and text, Quick Styles, effects and
+  Paste Format. So are the orders, Align, Distribute, Change Shape, behavior, protection, layers, shape data, data graphics, containers,
+  connector style and hyperlinks. So does a size, a place, an end, a length or an angle typed in Size & Position.
+* **A format with nothing selected** is set for the shapes drawn next (`document.next_format`), alone or as a batch of formats. A format
+  that this command does not take, as a gradient or a shadow, asks for a shape as before.
+* **Never repeated:** a move by a drag or an arrow key, Rotate Left and Right, the flips, the turning handle, a size or side handle,
+  and a shape dropped from a stencil, one or several. Neither is Delete, Cut, Undo, a change of pages, a layout or an import.
+* **Values and refusals.** A value that names a shape is replaced by the shapes selected at the repeat. A repeat goes the way of the first time,
+  with the same locks, layers, refusals and words. With nothing selected where shapes are needed, the status bar says so, nothing
+  changes and the action can be repeated afterwards.
+* **Each repeat** is a step of its own with the name of the action, and one Undo takes it back. A repeat that a program asks for makes a
+  step that nothing repeats.
+* While a simulation runs or a save has the drawing, `edit.repeat` is refused as other edits are.
+
+## The list beside Undo
+
+The arrow beside Undo on the Quick Access Toolbar opens a list of the steps to take back, the newest first. Twelve rows show at
+most, fewer in a low window, and a longer list scrolls. One press takes back every marked step, from the first, in one `edit.undo`
+(with `steps`, and with no parameter for one row).
+
+* The pointer marks the row under it and every row above it, once it moves. Up, Down, Page Up, Page Down, Home and End move the last
+  marked row, and the list scrolls to it. The foot says `Undo`, `Undo 1 Action` or `Undo 3 Actions`.
+* A click on a row, or Enter with a row marked, takes the marked steps back and closes the list.
+* Escape, a press elsewhere, a second press of the arrow, or any other change of the drawing closes the list and changes nothing. A
+  dialog, the File view, Presentation Mode and KeyTips close it too.
+* A press opens the list with no row marked, and KeyTip `2` with the first. The text being edited is sent first, so its step is the
+  first row. Keys typed while the list is open reach nothing else.
+* An Undo of several steps opens no text editor again. One step does, as Undo does.
+* The elements are `qat.Undo.list` (the arrow), `qat.undo.step.<n>` (the rows drawn, from 1) and `qat.undo.count` (the foot). A
+  screen reader finds the arrow as the button "Undo several steps", the list as a list box whose rows say their name and whether
+  they are marked, and hears the foot when the mark moves.
+- **`window.undoList {open?, mark?}`** opens the list (the default) or closes it, and marks `mark` rows from the first. It is
+  refused with nothing to undo, with a dialog, the File view or Presentation Mode over the window, and for a mark past the last row.
+  The window state's `undoList` is `null` while the list is closed, else `{marked, rows}`: how many rows are marked and how many it
+  holds. `edit.history` names them.
 
 ## The title bar's search
 
@@ -957,11 +1849,19 @@ in neutral words, and a note that still holds one is refused.
 its menu rows and launchers. Then every command no control reaches that has a menu path and needs nothing typed, the File view's
 `New`, Open, Save, Save As and Print first.
 
-* Queries, commands that need a value and commands for programs are not listed.
+* Queries, commands that need a value and commands for programs are not listed. Commands that change nothing when nothing is typed
+  are not listed either (the window's own dialogs and boxes do that work). Nor are those that answer a copy's text to a program
+  (`edit.copy_drawio` and the like). `master.new` and `stencil.new` are left out too: the window does not show what they make.
+* A greyed row runs nothing: a click or Enter on it puts its reason in the status bar, and the list stays.
+* A row whose command finds nothing to change says so in the status bar ("Bring to Front found nothing to change."), and
+  `Apply Theme to New Shapes` and `Reveal Tags` say whether they are on or off after it.
 * Before anything is typed, it lists the five commands last run from search, latest first. They are kept as `recent_search` in the
   person's settings, ids only. Then come up to five recent drawings.
 * With words, it lists at most five commands. Each word must be the start of a word of the label, the tab or group, or a keyword of
   the tips table, and a label that starts with the words comes first.
+* **When nothing matches**, a word of five letters or more may have one small typo: one letter added, left out or changed, or two
+  neighbours swapped, the first letter unchanged. It may turn the word into the start of another, so `pirnt` lists Print and `conect`
+  Connector. A word with a digit, or with a Chinese or Japanese character, gets no such rule. Enter runs the first command as ever.
 * Then comes **Search help for "words"**, then the recent drawings whose names hold every word.
 * A gallery, a palette, a box, or a menu the window fills, opens its tab and drops there.
 
@@ -1000,19 +1900,81 @@ turn over when given no value.
   and which parts of the window are translated so far.
 * **Editing languages** adds, removes and prefers the languages a person writes in (`language.editing`).
 * **Regional format** says whether the dates of print headers and footers follow the system or the display language
-  (`window.regionalFormat {format}`).
+  (`window.regionalFormat {format}`). It does not change the decimal mark.
 
 Every ribbon label is looked up by its English text in the context `ribbon`, so a row in a catalog translates it. The names that
 programs, KeyTips and help read stay the English ones.
 
-**The Developer tab is off in a window**, and is turned on in **File, Options, Customize Ribbon**. The dialog sends
+### The decimal mark
+
+Every number that a person reads or types in the window has the decimal mark of the person's **region**, not of the
+display language. A person in Germany who sets the window to English reads `2,5 in`.
+
+* **The region** is read once at the start. It is Windows' regional format with its own decimal symbol, macOS's current locale, or
+  Linux's `LC_ALL`, `LC_NUMERIC` or `LANG`. The browser gives the mark of its own number format.
+* `--lang` and `DIACRAFT_LANG` take a region after the language: `en-DE` is an English window with German numbers. `--lang en`
+  leaves the numbers to the system. A mark other than a comma or a point counts as a point.
+* **Shown.** The boxes of panes and dialogs have the mark, and so do the status bar, the rulers, the labels of a drag, Page Setup, the
+  Print view, the results of a simulation, the tips and the sentences of a refusal.
+* **Read.** Where the mark is the comma, a box reads the comma and the point alike: `2,5` and `2.5` are the same. Where it is the
+  point, a comma is refused.
+* **A mark of thousands is not read.** `1.234,5` and `1,234.5` are refused everywhere. Two places read one that stands where the
+  region puts it: the Simulation pane, and an amount of money in Shape Data.
+* **A comma between two lengths** is refused everywhere, as in `5', 6"`. `1 ft 2,5 in` is read.
+* The boxes for the size and the resolution of an exported picture read a comma in every region.
+
+These keep the point:
+
+* files, exported results, and shapes or results that are copied;
+* the commands of programs and their answers. `window.state` gives what a box holds with the point;
+* the ShapeSheet window, Edit Formula and the Field dialog, where a comma parts the arguments of a formula;
+* lists: the isometric angles of Snap & Glue, where a comma parts the entries.
+
+The text of a shape has the mark of the drawing's language.
+
+A text that begins with an equals sign is a formula, in every box that takes a number with a unit, an angle or a
+plain number. It is worked out once, as `sheet.evaluate` does, and the number is taken as if it had been typed: `=MAX(1 in, 2 cm)` is
+`1 in`. The box shows the number, and the formula is not kept.
+
+* It takes numbers and functions. A name of a cell is refused in every box: `=Height*2`.
+* **Where the mark is the comma,** the semicolon parts the arguments and a comma between two digits is the decimal mark: `=MAX(1;2)`
+  is 2, and `=MAX(1,2)` is 1.2. Any other comma parts them too, as in `=MAX(1, 2)`, so a formula copied from the ShapeSheet works.
+* A formula with a fault, one that comes to an error and one that comes to no number are refused in words.
+* The boxes of Shape Data and of the Simulation pane take no formula.
+
+A value of Shape Data goes by the region too: in the Shape Data window, in Define Shape Data of a shape and of a
+set, and in the question that a drop asks. **What a box shows it takes back as the same value.**
+
+* **A number and a duration** are shown and typed as in every box: `4,5`, `1,5 h`. In a region with the comma the box shows no mark
+  of thousands, whatever the field's format is.
+* **An amount of money** has the region's mark of thousands too: `$1.234,50` in Germany for the `$1,234.50` of the United States.
+  The mark is taken only where one can stand: one to three digits that are not all 0, then groups of exactly three, all before the
+  decimal mark. Any other text is refused, and is never read as another amount.
+* **The sign** of a currency may stand before the amount or behind it (`12,50 €`). It does not choose the currency. A code does:
+  `12,50 EUR`.
+* Where the region parts thousands by a blank, as France does, a common blank and a no-break one are taken.
+* The cell, the file, a text field on a shape and the answers of programs are the same in every region. A program gives a value with
+  the point.
+
+| Typed as an amount | A region with the point | A region with the comma |
+|---|---|---|
+| `12.50` | 12.50 | 12.50 |
+| `12,50` | refused | 12.50 |
+| `1,234` | 1234 | 1.234 |
+| `1.234` | 1.234 | 1234 where the point parts thousands, else 1.234 |
+| `1,234.50` | 1234.50 | refused |
+| `1.234,50` | refused | 1234.50 where the point parts thousands |
+
+**The Developer tab is off at first**, and is turned on in **File, Options, Customize Ribbon**. The dialog sends
 `window.developer {on?}`, and `window.options {tab?, close?}` opens and closes it.
 
-* **A right click on the ribbon's tab row or body opens its own menu**: **Add to Quick Access Toolbar** (quiet: the toolbar cannot be
-  changed), **Customize the Ribbon...** (this dialog, on Customize Ribbon), **Collapse the Ribbon** (`window.ribbon {collapsed: true}`)
-  and **Hide Quick Access Toolbar** (quiet).
-* The dialog lists ten sections, of which General, Proofing, Save (desktop), Language, Advanced and Customize Ribbon work. The
-  others are quiet, and each one's tooltip is its name with the words below:
+* **A right click on the ribbon's tab row, body or a control opens its own menu**: **Add to Quick Access Toolbar** (the
+  control right-clicked), **Customize Quick Access Toolbar...** (this dialog, on Quick Access Toolbar), **Customize the Ribbon...**
+  (this dialog, on Customize Ribbon), **Collapse the Ribbon** (`window.ribbon {collapsed: true}`), **Hide Quick Access Toolbar**
+  (**Show** while it is hidden) and **Show Quick Access Toolbar Below the Ribbon** (**Above** while it is below, quiet while it is
+  hidden). See The Quick Access Toolbar.
+* The dialog lists ten sections, of which General, Proofing, Save, Language, Advanced, Customize Ribbon and Quick Access
+  Toolbar work. The others are quiet, and each one's tooltip is its name with the words below:
 
   ```text
   (not available yet)
@@ -1021,8 +1983,8 @@ programs, KeyTips and help read stay the English ones.
 * **OK sends one `window.developer` if the box was changed.** Cancel and Escape send nothing, and the File view closes behind the
   dialog.
 * Where the window is too narrow for the list of sections beside the page, the page shows alone.
-* The setting is the window's, and is not saved. The dialog's note says it is for this window only, and the next window starts with
-  the tab off.
+* The choice is one of the person's settings, `[interface] developer_tab`, and no part of a drawing. The next window starts with the
+  tab as it was left. The window state's `developerTab` says it. A program that sends `window.developer` changes the setting too.
 * The dialog's layout, its captions and the quiet tabs are DiaCraft's own. The specification says only that the Main Tabs list
   orders the tabs as the row does.
 
@@ -1036,21 +1998,21 @@ they change what the window shows or does, and never the document.
 |---|---|---|
 | `app.ownWindow` | File view, Home, "In a window of its own" (a button: **Open in its own window**) | Asks the browser to open the app in a window of its own, by the browser's install prompt. The loader keeps the prompt, as the browser sends it before the program has started. It runs only where the browser gave a prompt that has not been used. Otherwise it is disabled, and its reason is the steps in words, or "DiaCraft is in a window of its own already" |
 | `window.fullScreen` | View tab, Views, **Full Screen** (a box, checked while the page is in full screen) | Goes to full screen with the keyboard locked, which needs the click the press is, or leaves it. Without `on` it turns the other way from how the page is. Leaving, by the command or by Esc held, lets the keyboard go |
-| `app.closeWindow` | **Ctrl+W** (Command+W on a Mac), the browser version only | Asks about unsaved changes as closing the window does, then asks the page to close the window. It works from the File view and from a text box, as the other keys on files do |
+| `app.closeWindow` | **Ctrl+W** (Command+W on a Mac) with one tab, the browser version only | Asks about unsaved changes as closing the window does, about each drawing in turn, then asks the page to close the window. It works from the File view and from a text box, as the other keys on files do. With several tabs the key closes the view in front |
 
 * The steps `app.ownWindow` gives are: Safari, File, then Add to Dock; Firefox, no windows of their own for web apps on Linux or macOS;
   any other browser, the install button of the address bar or the browser's menu.
 * `window.fullScreen` says in the status bar "Full screen. Hold Esc to leave it." Where the browser gave full screen and no keyboard
   lock, it adds "... this browser kept its keys ...".
-* `app.closeWindow` asks about each master window behind the document in front, the drawing, and then each stencil open for editing
-  ("DiaCraft is closing.").
+* `app.closeWindow` asks about every open drawing: each of its master windows, the drawing, and then each stencil open for editing
+  ("DiaCraft is closing.", [Closing a drawing](#closing-a-drawing)).
 * A window the browser opened for an installed app closes. A tab that was not opened by a script may not, and the status bar says the
   browser keeps it.
 * The browser's own question about leaving the page (below) is taken away first. So the person answers DiaCraft's question once, and
   the browser does not ask a second time when the window closes.
 
-The names, the places and Ctrl+W as the key are DiaCraft's own: no specification gives any of these. The reference application's
-Close closes a drawing and leaves the app open, which this does not, and its Exit closes the app.
+The names, the places and Ctrl+W as the key are DiaCraft's own: no specification gives any of these. File > Close closes a drawing and
+leaves the app open, as the reference application's Close does.
 [Presentation Mode](#presentation-mode) is another command: neither starts the other, or changes the other's box or state.
 
 **The keys the page takes.** In the browser version the page stops the browser from acting on some keys before it does. They are
@@ -1071,7 +2033,7 @@ nothing else held**. Those are the browser's copy, cut and paste events, which t
   and Alt held and names the character (`ł`, `€`, `@`), so it gives no shortcut.
 
 **Asking before the page is left.** A tab that is closed or reloaded loses the changes of a drawing, a stencil or a master window that
-are not saved. So the page asks the browser to ask first while any of these holds:
+are not saved. So the page asks the browser to ask first while any of these holds for a drawing that is open, in front or behind:
 
 * the drawing has unsaved changes. An edit and its undo leave it clean. A save the browser has not confirmed, or that failed, and a
     label being typed that the drawing does not have count too;
@@ -1110,9 +2072,11 @@ its key in the window state, and what the window does besides.
 - **`view.zoomIn`, `view.zoomOut`**: the smallest preset at least 1.25 times the zoom, or the largest at most 0.8 times it,
   about the middle of the drawing area, stopping at the page's top and at 1 %. Alt+F6 and Alt+Shift+F6 are their keys
   besides Ctrl+= and Ctrl+-. `view.fitPage` is Ctrl+Shift+W, and Command+0 on a Mac.
-- **`view.fitPage`, `view.fitWidth`**: the whole page in the drawing area; the page as wide as the area.
+- **`view.fitPage`, `view.fitWidth`**: the whole page in the drawing area; the page as wide as the area, from its top. Both follow
+  the size of the area until a zoom or a move ends them.
 - **`view.grid`, `view.rulers`, `view.guides`**: hidden guides are not drawn and cannot be selected or dragged. They still
-  pull a drag that snaps to guides: the drawing's Snap & Glue settings say so, not the box. An opened file starts each box
+  pull a drag that snaps to guides: the drawing's Snap & Glue settings say so, not the box. They hold nothing anew.
+  An opened file starts each box
   from its drawing window. A drawing with no windows part, or whose windows part holds no drawing window, shows the grid,
   the rulers and the guides on.
 - **`view.connectionPoints`**: an opened file sets it from its drawing window's `ShowConnectionPoints`, off where it has none.
@@ -1120,15 +2084,16 @@ its key in the window state, and what the window does besides.
   section has more than 256 rows shows no points, and a frame marks at most 4,096.
 - **`view.autoConnect`**: no undo step; the drawing is unsaved, and Ctrl+Z leaves the box as it was turned. The control is
   greyed out while the program-wide setting is off.
-- **`window.enableAutoConnect`**: File, Options, Advanced has no page for it.
+- **`window.enableAutoConnect`**: the box Enable AutoConnect of File, Options, Advanced. It is kept as `[interface]
+  enable_autoconnect` and read by the next window. A window with no settings keeps it until it closes.
 
 ### Dialogs of the View and Review tabs
 
 - **`window.snapGlue`**: the Snap & Glue dialog, the Visual Aids launcher (Alt+F9), with every box from `snap.settings`.
-  OK (`snapglue.ok`) sends one `snap.set` with the options changed, none when nothing was. It is no undo step and marks the
-  drawing unsaved. Cancel and Escape send nothing.
-  - The boxes are `snapglue.option.<option>`, each named by its option in `snap.settings`. `snapglue.note` is the line under
-    Glue to, and `snapglue.error` the sentence a refused OK leaves in the dialog.
+  OK (`snapglue.ok`) sends one `snap.set` with the options changed, none when nothing was, and `window.drawingAids` when
+  Drawing aids changed. The `snap.set` is no undo step and marks the drawing unsaved. Cancel and Escape send nothing.
+  - The boxes are `snapglue.option.<option>`, each named by its option in `snap.settings`. `snapglue.error` is the sentence a
+    refused OK leaves in the dialog.
   - The Advanced tab's snap strength rows are `snapglue.strength.<ruler | grid | guides | points | geometry |
     extensions>.slider` and `.box`, and `snapglue.strength.note` is the line under them. A slider has an accessible name such
     as `Grid snap strength`, and `ui.key` and `ui.text` into a box work as in any text field. A box that is no whole number
@@ -1154,9 +2119,10 @@ its key in the window state, and what the window does besides.
     `runreport.message`. Escape leaves the step, and Enter is OK while nothing has the keyboard.
   - OK with Table on the page sends `report.run {report, page, place: true}` for the page on view. The table lands at the
     page's centre as one undo step and is selected, the dialog closes, and the status bar says what was placed.
-  - OK with a CSV file sends `report.export {report, path, scope, page?, separator}`. The dialog closes, and the status bar
-    says `Exported <file name>: <n> rows.`. A typed file that is there is replaced by a second OK.
-  - A report that matches nothing leaves the step open with its message, and changes nothing.
+  - OK with a CSV file sends `report.export {report, path, scope, page?, separator}`. The dialog closes, and the file
+    is written beside the window's thread. A typed file that is there is asked about first, on the card of Export and Save.
+    [Shape reports](file.md#shape-reports) has the words of the status bar.
+  - A report that matches nothing leaves the step open with its message, or opens it again with it, and changes nothing.
   - The window state's `shapeReports` is the id of the report chosen, null when the dialog is closed.
     `shapeReportsMessage` is the message under the list. `shapeReportsRun` is the step while it is open, `{format, path,
     separator, pages, message}`, else null.
@@ -1221,7 +2187,7 @@ its key in the window state, and what the window does besides.
   - For a text colour with a text box open, OK sends `text.format` of the characters selected in it. A refusal is said in
     `colors.error`. The hex box is refused in words when it holds no colour. Escape is Cancel.
   - The window state's `colorsDialog` is `{target, tab, model, new, current, hex, error}` or null. `recentColours` is the
-    Recent Colors, latest first.
+    Recent Colors, latest first, at most 10. The settings keep them as `[interface] recent_colors`.
 - **`window.themeColors`**: Design, Variants, Colors, `Create New Theme Colors`.
   - Without `edit`, a page with no theme refuses it: "the page has no theme: apply one first". With `edit`, it opens on any
     page. `close` closes any Colors dialog over it too.
@@ -1277,21 +2243,27 @@ its key in the window state, and what the window does besides.
     Next from after the replaced text, or Find Next alone when the dialog is at none. The action `replace_all` is one `edit.replace`,
     one undo step.
   - The window state's `find` is `null` when the dialog is closed, else `{mode, what, with, scope, in, matchCase,
-    wholeWords, current, line, problem, history}`. Its `current` is the match Find Next is at, and `line` the Found in line or what a
+    matchWidth, matchKana, wholeWords, current, line, problem, history}`. Its `current` is the match Find Next is at, and `line` the Found in line or what a
     button did. Its `problem` says whether the line is a refusal, and `history` holds the earlier searches.
   - The elements are `find.window`, `find.what`, `find.with` (Replace), `find.what.earlier` and `find.with.earlier` (the
     lists of earlier entries, whose rows are `find.what.history.<n>`), `find.special`, and `find.special.^t`, `.^l`, `.^-`
     and `.^?`.
   - Then come `find.scope.selection`, `find.scope.page` and `find.scope.all`; `find.in.text`, `find.in.data`,
-    `find.in.name` and `find.in.user` (Find); `find.match_case`, `find.whole_words` and `find.found_in`; `find.next`,
+    `find.in.name` and `find.in.user` (Find); `find.match_case`, `find.match_width`, `find.whole_words`, `find.match_kana` and
+    `find.found_in`; `find.next`,
     `find.replace` and `find.replace_all` (Replace); and `find.close`.
   - Enter in Find what is Find Next, and Escape closes the dialog.
 - **`window.ribbon`**: folds the ribbon to the tab row. **`window.shapes`** folds the Shapes window to a strip.
 - **`window.tab`**: `File` opens the File view.
-- **`window.theme`**: `light` or `dark`.
+- **`window.theme`**: `system`, `light` or `dark`, the list Color theme of File, Options, General. It is kept as `[interface]
+  theme`. With `system`, the window follows the desktop's colors, and is light where the platform reports none (the Linux
+  desktop reports none). A change of the desktop's colors is followed while the program runs. The page of the drawing
+  does not change. The window state's `theme` is what is shown, `light` or `dark`, and `theme_choice` is the choice.
 
 ### Shapes window
 
+- **Making, editing and saving stencils** in this window is in
+  [stencils.md](stencils.md#stencils-made-edited-and-saved-in-the-window).
 - **`window.stencil`**: a stencil that is not open is opened first with `stencil.open {id}`. The More Shapes menu does both,
   and a title row of the list shows an open stencil. **While a search is on, showing another stencil ends the search**:
   `shapeSearch` is `null` and `shapeFilter` empty after it. The results are the only view while they last.
@@ -1305,6 +2277,11 @@ its key in the window state, and what the window does besides.
   - Blank text brings the title list back. A search of other words, or a change of mode, starts every heading at four.
   - A refusal is the engine's, in words, and the results stay.
   - The answer's `shapeSearch` is `null` or `{text, mode, matches, listed, complete}`.
+  - The heading of a stencil that is not open has Open Stencil (`shapes.group.<name>.open`) and a right-click menu with the
+    same (`shapes.headingMenu.open`), which Shift+F10 and the Menu key open from the button. It sends `stencil.open {id}` and
+    puts nothing on view, so the search stays. A program's `stencil.open` still shows the stencil, which ends the search.
+    In the browser the press waits for a stencil that is a file of its own, and a press after a fetch that failed asks for the
+    file again.
 - **`shapes.moreResults`**: `stencil` is the group's `id` in `stencil.search`'s answer. A press of the element
   `shapes.moreResults.<stencil id>` does the same.
 
@@ -1333,12 +2310,12 @@ its key in the window state, and what the window does besides.
   or input the channel hands the window. The window state has `recentCount`, never a path.
 - **`window.templateDetail`**: the elements are `backstage.detail`, `backstage.detail.picture`,
   `backstage.detail.units.metric`, `backstage.detail.units.us`, `backstage.detail.create` and `backstage.detail.close`. A
-  template with `variant_choices` has a tile each, `backstage.detail.variant.<id>`. Create asks about unsaved changes, then
-  runs `file.new {template, units}`, with `variant` when a tile other than the first is marked. An id that is no template is
-  refused in words, with the ids there are.
+  template with `variant_choices` has a tile each, `backstage.detail.variant.<id>`. Create makes the drawing of
+  `file.new {template, units}` in a tab of its own ([Opening a drawing](#opening-a-drawing)), with `variant` when a tile other than
+  the first is marked. An id that is no template is refused in words, with the ids there are.
 - **`window.sampleDetail`**: the elements are `backstage.tile.sample.<id>` (the tiles, not drawn where a narrow window gives
-  the pane their place), `backstage.sample.detail`, `backstage.sample.open` and `backstage.sample.close`. Open asks about
-  unsaved changes, then runs `file.new {sample}`.
+  the pane their place), `backstage.sample.detail`, `backstage.sample.open` and `backstage.sample.close`. Open makes the
+  drawing of `file.new {sample}` in a tab of its own.
 
 ### Print
 
@@ -1348,6 +2325,10 @@ its key in the window state, and what the window does besides.
 - **`print.start`**: the next frame begins the print. The window state's `print.busy` and `print.last` say how it goes and
   how it ended. The words name the drawing that was sent, though another may be in the window by then. A job that stops
   after some sheets reached the printer (a cancel, a refusal) says how many jobs and sheets went.
+- **Cancel of a print** stops a save as PDF as it stops a printer's job: no file is written, and the words say that the drawing was
+  not printed.
+- **Copies of pages on more than one paper.** Each run of sheets of one paper is a job of its own. Collated, the runs are sent once for
+  each copy, so each copy comes out whole. `print.last` counts all the jobs, and the sheets of one copy.
 - **`window.headerFooter`**: Edit Header & Footer of the Print view, on the drawing's print header and footer
   ([file commands](file.md)). OK sends only the settings changed. It is refused with no drawing open.
   - In `ui.elements`, `print.headerFooter` is the link. In the dialog, `print.headerFooter.<key>` is each of the six texts
@@ -1368,7 +2349,8 @@ its key in the window state, and what the window does besides.
   - Each box is the element `keytip.<KEY>`, not enabled when it is greyed. Keys sent with `ui.key` reach the KeyTips as a
     person's do: a tap of Alt is `ui.key {key: "AltLeft", alt: true}`.
 - **`window.developerMode`**: kept as `[interface] developer_mode`. It opens no dialog and is no edit. The window state's
-  `developerMode` says the setting.
+  `developerMode` says the setting. With it on, the right-click menus of a shape and of the page start with Show ShapeSheet,
+  as they do with the Developer tab on ([the sheet page](sheet.md)). The two settings stay apart.
 - **`window.macKeyTips`**: kept as `[interface] mac_keytips`. It shows no box and is no edit. It is refused but in the
   desktop version on a Mac: the browser version has its own keys. The window state's `macKeyTips` says the setting.
 - **`window.connectionPointsDo`**: double and halve are a DiaCraft extra ([draw commands](draw.md)).
@@ -1390,42 +2372,59 @@ its key in the window state, and what the window does besides.
 - **`window.options`**: the Options dialog, File, Options. `Save` is on the desktop alone. The File view closes behind it.
   The window state's `options` is the tab the dialog is open on, or null.
   - It opens with every box as the window has it. The Language page has the display language, the editing languages (the
-    preferred one first) and the regional format. The General page has the ScreenTip style, and the Save page its check box
-    and box of minutes. The General and Advanced pages have their boxes, and the Advanced page, on a Mac desktop, the choice
-    Show KeyTips with. The Proofing page's boxes are what `proofing.options` answers.
-  - In `ui.elements` the sections are `options.section.<name>`. General, Proofing, Save on the desktop, Language, Advanced
-    and Customize Ribbon are enabled.
+    preferred one first) and the regional format. The General page has the ScreenTip style and the Color theme, and the Save
+    page its check box and box of minutes. The General and Advanced pages have their boxes, and the Advanced page, on a Mac
+    desktop, the choice Show KeyTips with. The Proofing page's boxes are what `proofing.options` answers.
+  - In `ui.elements` the sections are `options.section.<name>`. General, Proofing, Save on the desktop, Language, Advanced,
+    Customize Ribbon and Quick Access Toolbar are enabled.
   - **Language page**: `options.language.auto` and `options.language.<code>` (the display language);
     `options.language.ai` (the link under a translated language) and `options.language.partial` (the sentence under it).
     Editing languages are `options.editing.row.<tag>` (the first is the preferred one), `options.editing.add` (the list of
     languages to add, with `options.editing.add.filter` and `options.editing.add.item.<tag>` while it is open),
     `options.editing.remove`, `options.editing.prefer` and `options.editing.note`. Regional format is
     `options.regional.system`, `.language` and `options.regional.note`.
-  - **General page**: `options.screentip.descriptions`, `.names` and `.none` (the ScreenTip style), and
-    `options.collapseSearch`.
+  - **General page**: `options.screentip.descriptions`, `.names` and `.none` (the ScreenTip style), `options.collapseSearch`,
+    `options.miniOnSelection` and `options.theme.system`, `.light` and `.dark` (the Color theme). `options.userName` and `options.userInitials` are the
+    boxes Name and Initials, `options.note.userName` the line under them and `options.userName.error` the words that refused
+    what they hold.
   - **Proofing page**: `options.proofing.<key>` are its seven boxes, by the keys of `proofing.options`: `ignore_uppercase`,
     `ignore_numbers`, `ignore_internet`, `flag_repeated`, `main_dictionary_only`, `check_as_you_type` and `hide_errors`.
     `hide_errors` is greyed while `check_as_you_type` is clear. `options.proofing.dictionaries` opens the Custom Dictionaries
-    window, and is greyed while `main_dictionary_only` is ticked. `options.proofing.autocorrect` and
-    `options.proofing.grammar` are greyed.
-  - **Advanced page**: `options.otherTips`, `options.tipKeys`, `options.partial`, `options.shapesTips`,
-    `options.newScreen` and `options.developerMode` (the boxes). On a Mac desktop it has `options.macKeyTips.off`,
-    `.option` and `.shift_option` (Show KeyTips with). `options.min_gap` is the text box of the distance, a length with a
-    unit (millimetres when it has none), and `options.error` the words that refused it. The box of the number of recent
+    window, and is greyed while `main_dictionary_only` is ticked. `options.proofing.autocorrect` opens the window of
+    `window.autoCorrectOptions`, and `options.proofing.grammar` is greyed.
+  - **Advanced page**: `options.otherTips`, `options.tipKeys`, `options.transitions`, `options.partial`, `options.enterEndsText`,
+    `options.enableAutoConnect`, `options.zoomWithWheel`, `options.shapesTips`, `options.newScreen` and `options.developerMode` (the boxes). The sliders
+    `options.freeformPrecision` and `options.freeformSmoothing` have their numbers at `.value`. On a Mac desktop it has `options.macKeyTips.off`,
+    `.option` and `.shift_option` (Show KeyTips with). `options.min_gap` is the text box of the distance, a length in
+    millimetres or with a unit, and `options.error` the words that refused it. The box of the number of recent
     drawings is `options.recentCount`. Its buttons `options.recentCount.less` and `.more` take one off and add one, and are
     greyed where the number would leave 0 to 50 or the box holds no whole number. Its refusal words are
     `options.recentCount.error`.
+  - **The notes of the Advanced page**: the short note under a row is `options.note.<row>`: `partial`,
+    `enterEndsText`, `min_gap`, `enableAutoConnect`, `freeformPrecision`, `freeformSmoothing`, `shapesTips`, `otherTips`, `transitions`, `recentCount`, `newScreen`, `macKeyTips` (on a Mac
+    desktop) and `developerMode`. The boxes of the shortcut
+    keys and of the mouse wheel have none. The line at the foot of the page is `options.note.foot`.
   - **Customize Ribbon**: the Main Tabs `options.tab.<tab>`; only `options.tab.Developer` is enabled.
   - **Save page**: `options.recovery` (the check box), `options.recoveryMinutes` (the box of minutes, greyed while the check
-    box is clear) and `options.recoveryMinutes.error` (the words that refused it).
+    box is clear), `options.recoveryMinutes.error` (the words that refused it) and `options.keepLastVersion` (the box of the last
+    version, on the desktop alone). `options.openExported` is the box for exported pictures, on the desktop alone.
   - `options.ok` and `options.cancel` are the buttons. OK sends one command for each choice that was changed:
-    `window.displayLanguage`, `language.editing`, `window.regionalFormat`, `window.recoveryInterval` (0 with the check box
-    clear), `window.screentipStyle`, `window.collapseSearch`, `window.otherTips`, `window.tipKeys`, `window.developer`,
-    `window.selectPartially`, `window.connectionMinGap`, `window.recentNumber`, `window.shapesTips`,
-    `window.newScreenOnLaunch`, `window.developerMode` and `window.macKeyTips` (on a Mac desktop). The Proofing boxes that
-    changed go in one `proofing.options`.
+    - Language: `window.displayLanguage`, `language.editing` and `window.regionalFormat`;
+    - General: `window.screentipStyle`, `window.collapseSearch`, `window.miniToolbarOnSelection`, `window.theme` and, for the boxes
+      Name and Initials, `comment.author`;
+    - Proofing: one `proofing.options` with the boxes that changed;
+    - Save: `window.recoveryInterval` (0 with the check box clear), `window.keepLastVersion` and `window.openExported`;
+    - Advanced, for editing: `window.selectPartially`, `window.enterEndsText`, `window.connectionMinGap`,
+      `window.enableAutoConnect`, `window.zoomWithWheel`, `window.freeformPrecision` and `window.freeformSmoothing`;
+    - Advanced, for the window: `window.otherTips`, `window.tipKeys`, `window.shapesTips`, `window.recentNumber`,
+      `window.newScreenOnLaunch`, `window.developerMode`, `window.transitions` and, on a Mac desktop, `window.macKeyTips`;
+    - Customize Ribbon: `window.developer`.
+  - **Name and Initials**: kept as `[interface] user_name` and `user_initials`, empty at first. They are the person's own,
+    so no drawing holds them. A start of the window and OK send them to the session by `comment.author` ([review
+    commands](review.md)). With no name, comments are by `Author` with the initials `A`. Empty initials are made from the
+    name, and the empty box shows them. A `comment.author` of a program changes the session alone.
   - When a box refuses what it holds, OK keeps the dialog open on that box's page with the words under the box, and sends
-    nothing. The distance takes a length from 0.254 mm to 50.8 mm. The number of recent drawings takes digits alone: over 50,
+    nothing. The name and initials take what `comment.author` takes. The distance takes a length from 0.254 mm to 50.8 mm. The number of recent drawings takes digits alone: over 50,
     it keeps the leading digits up to 50 (120 gives 12). The minutes take a whole number from 1 to 120 while the check box is
     ticked.
 
@@ -1513,7 +2512,8 @@ set, but `window.autolinkAfterRefresh`, which is live whenever a drawing is open
   `configure.key.order`, `configure.overwrite`, `configure.error`, `configure.ok` and `configure.cancel`. While OK waits
   for a file, `configure.reading` says so and all but `configure.cancel` are greyed. The warning's are `change_source.ok` and
   `change_source.cancel`.
-- **`window.autolinkAfterRefresh`**: no undo step.
+- **`window.autolinkAfterRefresh`**: one undo step, `Autolink After Refresh`, and none when nothing changes. The drawing keeps
+  the choice (`data.autolink_after_refresh`).
 - **`window.selectMatchingRow`**: the elements are `selectrow.row.<n>`, `selectrow.ok` (greyed until a row is chosen),
   `selectrow.cancel` and `selectrow.error`.
 - **`window.linkRow`**: the card that asks has `link_replace.replace` (the Yes button) and `link_replace.cancel` (No), and
@@ -1533,7 +2533,11 @@ set, but `window.autolinkAfterRefresh`, which is live whenever a drawing is open
 
 - **`window.containerAdd`**: Insert, Diagram Parts, Container. The container selected brings the Container Format tab. It
   needs a drawing.
-- **`window.containerDo`**: the Container Format tab, and the right-click row Container, Add to Underlying Container.
+- **`window.containerDo`**: the Container Format tab, and the right-click rows Container, Add to Underlying Container and Remove
+  from Container.
+  - The two rows are greyed, with the reason in their tip, when the command would change nothing (`container.info`'s
+    `add_member_blocked` and `remove_member_blocked`).
+  - The row Container opens whenever a shape is selected, a lane or a phase too, so that both rows and their reasons can be read.
   - The Container Format tab's margin menu sends one of nine lengths in inches: 0 to 40 mm in a metric drawing, or 0 to 1 in
     in a US one.
   - `lock` toggles. It is refused, and the control greyed, while a cross-functional flowchart's frame is among the containers
@@ -1543,12 +2547,13 @@ set, but `window.autolinkAfterRefresh`, which is live whenever a drawing is open
     `add_member` on all the shapes. A list that holds `User.msvSDContainerNoRibbon` TRUE and a UML classifier are left out.
     A cross-functional flowchart's frame, lane or phase, a pool, and any other container that holds the
     row are not, though their selection brings no Container Format tab (`format_tab`).
-  - It is refused in words with nothing selected, or with no such container among them.
+  - It is refused in words with nothing selected, or with no such container among them. A control of any operation but
+    `add_member` and `remove_member` is greyed then.
   - In `ui.elements` the tiles of the galleries are `menu.container.<style id>`, and the rows of the menus
     `menu.<control id>`.
 - **`window.orgChartDo`**: the Org Chart tab. It adds the page on view and the position selected, and sends
   `orgchart.layout`, `orgchart.relayout`, `orgchart.change_style`, `orgchart.arrange`, `orgchart.picture_set`,
-  `orgchart.picture_delete` or `orgchart.picture_hide`. It is enabled where the drawing has a position.
+  `orgchart.picture_delete`, `orgchart.picture_hide`, `orgchart.export` or `orgchart.pictures_from_folder`. It is enabled where the drawing has a position.
   - The position selected is a group position, or any member of it, which stands for its position (`orgchart.info`'s
     `position_id`). A group and its member selected together are one position. With none selected, it is refused with
     `select a position of the org chart first`.
@@ -1558,6 +2563,16 @@ set, but `window.autolinkAfterRefresh`, which is live whenever a drawing is open
     keeping its centre. The family's stencil then opens in the Shapes window, and a layout the chart refused is said in the
     status bar.
   - `picture`: on a frame of no size the picture is kept and not shown, and the status bar says so. `picture_hide` toggles.
+  - `export`: the file holds the people of every page, as `orgchart.export` writes them. With `path` it is written at once.
+    Without, the window asks for a name (`fileDialog` is `orgPeople`) and offers a workbook before a CSV file: the drawing's
+    name with `.xlsx`, else `people.xlsx`, beside the drawing. A name with no type gets `.xlsx`, and a file that the added type
+    would replace is asked about first. The status bar says how many people the file has, and why an import would not take it
+    whole. A drawing with no position opens no dialog and says so. The browser version downloads the file.
+  - `pictures`: the pictures of a folder go on the positions of the page on view whose names the files bear, in one undo step.
+    No position has to be selected. With `path` it is done at once. Without, the window asks for a folder (`fileDialog` is
+    `pictureFolder`) and reads it beside its own thread. The status bar says how many people got a picture, names at most three
+    of those who did not, and counts the files that could not be read. Greyed in the browser version, which cannot open a
+    folder, in a window with no folder dialog, and while a folder is being read.
 - **`window.orgChartAutoLayout`**: Org Chart, Change Style, **Apply Automatic Layouts to Shape Styles**
   (`menu.LayoutApplyToShapeStyle`, the gallery's last row). The mark is the window's own setting, kept for the window's
   life; where the reference app keeps it was not read. `window.orgChartDo {op: "family"}` sends it as
@@ -1585,17 +2600,130 @@ set, but `window.autolinkAfterRefresh`, which is live whenever a drawing is open
 - **`window.spacingOptions`**: its elements are `spacing.horizontal`, `spacing.vertical`, `spacing.same` (the box **Use same
   spacing for both**), `spacing.ok`, `spacing.cancel` and `spacing.error`. While the box is ticked, OK sends the horizontal
   value as the vertical one too. The window state's `spacingDialog` is true while it is open.
+- **`window.processDocument`**: Process, Export, **Process Document**. It can run when `process.document` can, so it needs a
+  drawing. The card is filled from `process.document_options`.
+  - The card holds, from top to bottom:
+    - **Title** and **Subtitle**;
+    - **Pages**;
+    - **Tell about**: Activities, Gateways, Events, Data, Notes, Shape Data, Resources nobody is named for;
+    - **Order**: As the process flows, By name, As drawn;
+    - **Diagram**: Landscape page, Black and white;
+    - **Table of contents**;
+    - **File type**, the types the engine writes: Web page, PDF and, outside a browser, Word. The Save dialog offers the type chosen
+      and no other;
+    - **Paper**, for a PDF or a Word document: A4, Letter;
+    - **Remember these choices in the drawing**, ticked at first;
+    - **Open when done**, ticked at first, where the app can open the file. It shows a web page or a PDF, not a Word document,
+      also one that was named so in the Save dialog.
+  - The type of file and Open when done stay for the session.
+  - **Pages** lists every foreground page in the drawing's order, with a tick, its name and its number of elements. The pages that
+    hold BPMN shapes start ticked, and every page when none does. **All process pages** ticks those again and **None** ticks
+    none. The card says how many pages are chosen. With none, **Save...** is dim and its tooltip says why.
+  - **Save...** first keeps the choices with `process.document_set` when the tick is on. Only a choice that differs from its
+    default is kept, so it follows the drawing, and a Save that changes nothing makes no undo step. Then the file's name is asked
+    as Export asks it, starting with the drawing's name and the type's ending. `process.document` writes the file on a thread
+    with every choice of the card, its own words as `words` and `saved` false.
+  - A name with no ending gets the type's ending, and a file of that name is asked about. A name with another ending than
+    `.html`, `.htm`, `.pdf` or `.docx` is refused, and so is the drawing's own file. In a browser the file is downloaded.
+  - The parameter `type` opens the card with that type of file chosen. The Ribbon's tile **Word** (Process, Export) runs the
+    command with `docx`. In a browser the tile is dim and its tooltip says why, and the command refuses `docx` with the same
+    words.
+  - The window says `Writing {name}...` and then `Wrote {name}: {elements} on {pages}.`, with the number of kinds of thing that
+    a stand-in drew. A failure is a banner in the engine's words, and no file is left. Only a person's click opens the file.
+  - Escape and **Cancel** change nothing, and another drawing on view closes the card. In the list of pages the arrow keys, Home
+    and End move and Space ticks. Enter saves from a row of the list, and anywhere else while no box has the keyboard.
+  - Its elements are `processDocument.title`, `.subtitle`, `.page.{id}`, `.page.list`, `.allProcessPages`, `.none`, `.chosen`,
+    `.kind.activities`, `.kind.gateways`, `.kind.events`, `.kind.data`, `.notes`, `.shapeData`, `.unusedResources`,
+    `.order.flow`, `.order.name`, `.order.drawing`, `.landscape`, `.blackAndWhite`, `.contents`, `.type.html`, `.type.pdf`, `.type.docx`,
+    `.paper.a4`, `.paper.letter`, `.remember`, `.openWhenDone`, `.save`, `.cancel` and `.error`, and
+    `dialog.help.process_document`. The window state's `processDocument` is null while the card is closed, else `{title,
+    subtitle, pages: [{id, name, elements, ticked}], chosen, kinds, notes, shapeData, unusedResources, order, landscape,
+    blackAndWhite, contents, type, paper, remember, openWhenDone, error, why}`.
+- **`window.processProperties`**: Process, BPMN, **Process Properties**. A BPMN page also has the row **Process Properties...**
+  on the menu of its page tab, after Page Setup..., and last on the menu of an empty place of the page. A BPMN page is one
+  that `bpmn.process` answers with `bpmn` true. The tile and the command work on any page of a drawing that is open.
+  - The card holds the page's **Name**, **Version**, **Author** and **Description**, in that order. The description is a box of
+    several lines, of 32,768 characters at the most. Beside it, or below it in a narrow window, stands the preview of the
+    description, as `window.documentation` shows it.
+  - Its elements are `processprops.name`, `processprops.version`, `processprops.author`, `processprops.description`,
+    `processprops.preview`, `processprops.plain` while the text is too long to format, `processprops.link.{n}` for a link,
+    `processprops.ok`, `processprops.cancel`, `processprops.nameError` while the name is refused, and
+    `dialog.help.process_properties`. The window state's `processProperties` is null while the card is closed, else
+    `{page, name, version, author, description, nameError, error}`, the four values as the boxes hold them.
+  - OK writes what differs from the page as **one** undo step, **Process Properties**: `page.rename` for the name and
+    `bpmn.process_set` for the rest. With nothing changed there is no step. Enter in a box of one line is OK, and Enter in the
+    description starts another line.
+  - A name that another page has, without regard to case, or one that a page cannot have, is said under the name box. The card
+    stays open and nothing is written. Escape and Cancel change nothing.
+- **`window.documentation`**: **Edit Documentation...** at the end of the box of a documentation row in the Shape Data
+  window. The documentation is `Prop.BpmnDocumentation` of a BPMN element, a flow or a page, and `Prop.BpmnPoolDocumentation`
+  of a lane. The command is also in Process, BPMN. With `id` it opens the card of that shape, and without it the card of the
+  page's description. A shape with no documentation refuses the call and no card opens.
+  - The card holds the text in a box of several lines, of 32,768 characters at the most that can be typed. A longer value
+    from a file is shown whole and can be made shorter, and OK refuses to write one that is still longer.
+  - The preview stands beside the box, or below it in a narrow window. It shows the text read as Markdown and follows the
+    typing: headings, bold, italic and struck-through words, code, quotes, lists, tables, rules and links. A link opens
+    nothing: its address is its tooltip. A text past a limit of the reader is shown as typed, with a sentence that says so.
+    A line under the box says that a backslash before `*` or `#` shows the character itself.
+  - The preview takes the keyboard after the box and before the buttons. Arrow keys and Page Up and Page Down scroll it. A
+    screen reader reads it as one text, names a link with its address, and finds each heading as a heading, one that holds a link
+    too.
+  - **OK** and Ctrl+Enter write a changed text as **one** undo step, **Shape Data**: `shapedata.set` for a shape and
+    `bpmn.process_set` for a page. With nothing changed there is no step. Enter starts another line. Escape and Cancel change
+    nothing. A shape that is deleted while the card is open is said under the box, and the text stays to be copied.
+  - Its elements are `documentation.box`, `documentation.preview`, `documentation.plain`, `documentation.link.{n}`,
+    `documentation.ok`, `documentation.cancel` and `dialog.help.documentation`. The window state's `documentation` is null
+    while the card is closed, else `{page, id, text, plain, error}`.
+- **`window.resources`**: Process, BPMN, **Resources**, and **Resources...** on the menu of a shape when every selected shape
+  is an activity. Without `ids` it opens the card of the drawing's list of roles and entities. With `ids` it opens the card
+  of those activities.
+  - The card of the list shows **Name**, **Kind** and **Used by** for each role and entity. **Add**, **Rename**, **Kind**
+    and **Delete** act on the chosen row, and each is one undo step at once. **Close** closes the card. Delete of a role
+    that activities name asks first, with their number, and **Remove** sends `bpmn.resource_delete` with `clear`.
+  - Names that activities hold and the list lacks stand apart, under "Named by activities, not in the list", each with
+    **Add to list**. A refusal is shown under the box it is about, in the engine's words, and the text stays.
+  - Its elements are `resources.list`, `resources.row.{number}`, `resources.renameBox`, `resources.renameError`,
+    `resources.rename`, `resources.setKind`, `resources.delete`, `resources.question`, `resources.remove`,
+    `resources.cancel`, `resources.name`, `resources.newKind`, `resources.add`, `resources.addError`,
+    `resources.unlisted.{n}.add`, `resources.close` and `dialog.help.resources`. The two kinds in an open drop-down are
+    `.role` and `.entity` after `resources.setKind` and `resources.newKind`.
+  - The card of activities names the activity in its title, or says how many there are. It has four lists, **Responsible**,
+    **Accountable**, **Consulted** and **Informed**, side by side, or below each other in a narrow window. A box that only
+    some of the activities have ticked shows as mixed, and is written only when it is changed.
+  - The box below the lists adds a name to the drawing's list and ticks it nowhere. The name is added at once, as one
+    undo step of its own, and **Cancel** does not remove it.
+  - **OK** sends one `bpmn.raci_set` with `add` and `remove`, the names ticked and unticked, never a mixed box that was not
+    touched. With nothing changed there is no step. When one list has both a name ticked and a name unticked, one
+    `bpmn.raci_set` does not take both for it, so the card sends two calls in one `command.batch`, and it stays one step.
+  - Its elements are `raci.{list}.{number}` and `raci.{list}.list`, where `{list}` is `responsible`, `accountable`,
+    `consulted` or `informed`, and `raci.unlisted.{n}.add`, `raci.name`, `raci.add`, `raci.addError`, `raci.ok`,
+    `raci.cancel` and `dialog.help.activity_resources`.
+  - In a list the arrow keys, Home and End move, Space ticks, and Tab goes to the next list. A mixed box says "mixed" to a
+    screen reader. Enter is OK when the focus is not in the name box, and Escape is Cancel.
+  - The window state's `resources` is null while both cards are closed. The card of the list answers `{card: "list", rows,
+    unlisted, chosen, name, addError, renameError, unlistedError, question}`, and the card of activities `{card:
+    "activities", ids, title, ticks, unlisted, name, addError, unlistedError, error}`.
+  - The four rows of the Shape Data window that name these roles open the same tick list as a drop-down, and show the names
+    parted by "; ". What is ticked is written when the list closes, and Escape drops it. The last row, **Edit list...**,
+    opens the card of the drawing's list. With the element name of the Shape Data row as `{row}`, the boxes of the open
+    list are `{row}.item.{number}` and the last row is `{row}.editList`.
 
 ### Arrange
 
 - **`arrange.array_shapes`**: its elements are `array.row_spacing`, `array.rows`, `array.column_spacing`, `array.columns`,
   `array.centers`, `array.edges`, `array.rotation`, `array.apply`, `array.ok`, `array.cancel` and `array.error`. Apply and
-  OK select the copies. It is greyed with nothing selected. The window state's `arrayDialog` is null while it is closed,
-  else `{page, rows, row_spacing, columns, column_spacing, between, match_rotation, applied, error}`.
+  OK select the copies. It opens with nothing selected too, and then refuses both in `array.error`. The window state's
+  `arrayDialog` is null while it is closed, else
+  `{page, rows, row_spacing, columns, column_spacing, between, match_rotation, applied, error}`.
 - **`arrange.move_shapes`**: its elements are `move.mode.xy`, `move.mode.polar`, `move.x`, `move.y`, `move.distance`,
   `move.angle`, `move.duplicate`, `move.apply`, `move.ok`, `move.cancel` and `move.error`. The shapes moved stay selected,
-  and the copy of a Duplicate does not. It is greyed with nothing selected. The window state's `moveDialog` is null while
-  it is closed, else `{mode, x, y, distance, angle, duplicate, applied, error}`.
+  and the copy of a Duplicate does not. It opens with nothing selected too, and then refuses Apply and OK in `move.error`.
+  The window state's `moveDialog` is null while it is closed, else
+  `{mode, x, y, distance, angle, duplicate, applied, error}`.
+- **`window.alignShapes`**: Align Shapes, F8 (greyed with fewer than two shapes selected, in the words of `arrange.align`). Its buttons are
+  `alignshapes.vertical.<top | middle | bottom | none>` and `alignshapes.horizontal.<left | center | right | none>`, one of each row pressed. Then come `alignshapes.guide` (the box
+  **Create guide and glue shapes to it**), `alignshapes.ok`, `alignshapes.cancel` and `alignshapes.error`. OK sends `shape.align_shapes`, and with None twice closes with no step. The
+  window state's `alignShapesDialog` is null while it is closed, else `{vertical, horizontal, guide}`.
 - **`window.distributeShapes`**: More Distribute Options. Its buttons are `distribute.vertical.<space_down | top | middle |
   bottom>` and `distribute.horizontal.<space_across | left | center | right>`, one of the eight pressed at a time. Then come
   `distribute.guides` (the box **Create guides and glue shapes to them**), `distribute.ok`, `distribute.cancel` and
@@ -1618,8 +2746,10 @@ set, but `window.autolinkAfterRefresh`, which is live whenever a drawing is open
   program's call opens no file dialog: give a `path` ``): a program opens no dialog. The person's Pictures button, and a
   `ui.click` on it, show the desktop's file chooser on a thread of its own. The window state's `pictureDialog` is true while
   the chooser is up. **It is refused in words while another file dialog is open**: one is open at a time (`fileDialog`).
-- **`window.dropFiles`**: does what a drop of those files does, in their order. Each drawing or picture is
-  one undo step.
+  The middle of the picture goes to the middle of what the drawing area shows, held to the page, as `shapes.insertSelected` puts a
+  shape. A picture of a position of an organization chart is not placed: it takes the box of its position.
+- **`window.dropFiles`**: does what a drop of those files does, in their order. Each picture is one undo step, and
+  each drawing opens in a tab of its own ([Opening a drawing](#opening-a-drawing)).
 - **`window.callout`**: Insert, Diagram Parts, Callout. Its elements are the Callout control `ribbon.Insert.CalloutGallery`,
   its tiles `menu.callout.<style id>` (fourteen, in rows of four), and, while one callout is the one shape selected, its
   yellow handle `callout.tip`. A drag of the handle onto a shape sends `callout.attach`, and onto bare page
@@ -1631,9 +2761,23 @@ set, but `window.autolinkAfterRefresh`, which is live whenever a drawing is open
   - Each op sends the engine's `swimlane.insert`, `swimlane.insert_phase`, `swimlane.orientation`, `swimlane.direction`,
     `swimlane.rotate_label`, `swimlane.move` or `swimlane.style`.
   - It is refused in words on a page with no swimlanes. A lane dragged by its header is reordered by the engine when it is
-    let go (`shape.move`).
-- **`window.hyperlinks`**: Insert, Links, Link (Cmd+K), and the shape's right-click menu, Hyperlink, with one shape or more
-  selected.
+    let go (`shape.move`). Until then a bar, 2 points wide in the theme's accent, shows the place it will take between the
+    lanes; no bar means that it stays. None shows while Ctrl is held, which copies.
+  - On the drawing area, the line behind each phase is taken by its part in the band beside the lanes, the end of the last
+    phase too. A press selects the phase before the line, and a drag resizes it by its far edge (`shape.resize`), with the
+    snap, Escape, ghost and step name of any handle. A click leaves the phase selected.
+    - The cursor is the two-headed arrow across the line, and a finger takes hold of the line as of a handle.
+    - Inside a lane the lane is taken, and a shape over the band keeps its own press. No line lies where the first phase
+      begins, and with Shift or Ctrl a press does what it does on any shape.
+  - A Separator tile held over a flowchart is drawn as the line it would make, across the phase under it, as deep as the
+    band and the lanes. Nearer than 0.4 inch to a line, where the drop is refused, no line shows.
+  - The ghost of a Swimlane, a Separator, a Pool and a Lane over a pool stands where the pointer is, not where the snap
+    would put it, as their drop is not snapped.
+  - A Swimlane tile over a page with lanes, and BPMN's Lane over a pool, show the bar of where the lane will go in, at the
+    pointer's own place. Over an AutoConnect arrow none shows.
+- **`window.hyperlinks`**: Insert, Links, Link (Cmd+K), and the right-click menu, Hyperlink, with one shape or more
+  selected. With nothing selected it works on the links of the page on view, when the page has any.
+  The window state's `hyperlinks` then has `id` null and `ids` empty.
   - With several shapes selected, the window state's `hyperlinks` gives `ids` and `adding`. A shape passed over on a locked
     layer is counted in the notice.
   - The elements are `links.heading`, `links.row.<n>`, `links.new`, `links.delete`, `links.default`, `links.address`, and
@@ -1654,6 +2798,8 @@ set, but `window.autolinkAfterRefresh`, which is live whenever a drawing is open
     `zoom=<n>`, with `n` from 10 to 400.
   - A shape's name that the page does not hold shows the page, and `note` and the status bar say so.
   - A web, FTP or mail address follows [the protocol's rules](../control-protocol.md#opening-web-and-mail-addresses).
+  - With no `id` it is a link of the page on view itself, and `id` of the answer is null.
+  - With `link`, that row is followed. The marker of a sub-process page sends the row of the page it leads to.
 
 ### Views and windows
 
@@ -1674,13 +2820,31 @@ set, but `window.autolinkAfterRefresh`, which is live whenever a drawing is open
   middle every page has in the view in front and nothing selected, and brings it to the front. It is refused with 8 views
   open ("8 windows of this drawing are open, and that is the most: close one first."). No undo step. The window state's
   `views` lists the views.
+- **`window.openGroup`**: Open in the Group submenu of a group's right-click menu. It answers with the `view` of the group's window.
+  It is refused for a shape that is no group, and with 8 views open. No undo step ([The window of a group](#the-window-of-a-group)).
 - **`window.showView`**: View, Window, Switch Windows. The text box that is open is sent first, as one step. A view that is
-  not there is refused ("No window 5 is open: the window's state lists them under views.").
+  not there is refused ("No window 5 is open: the window's state lists them under views."). A view of another drawing brings
+  its drawing to the front first ([Windows of a drawing](#windows-of-a-drawing)).
 - **`window.nextView`, `window.previousView`**: Ctrl+F6 and Ctrl+Tab (Command+F6 on a Mac), with Shift the other way. They
-  show the view after or before the one in front in the order they were opened, going round. They are refused with one
-  view.
-- **`window.closeView`**: nothing is asked. The drawing's only view cannot be closed ("This is the drawing's only window,
-  and it stays open.").
+  show the view after or before the one in front in the order of the row of tabs, going round, over the views of every open
+  drawing. They are refused with one view in all.
+- **`window.closeView`**: nothing is asked. A program cannot close the drawing's only view ("This is the drawing's only window,
+  and it stays open. window.closeDrawing closes the drawing with it."). A person's Close Window, cross or key (Ctrl+F4 and Ctrl+W,
+  Command+W on a Mac) closes the drawing then.
+- **`window.arrangeAll`**, **`window.cascade`**: View, Window, Arrange All and Cascade. Every view of every open drawing gets a tile,
+  and an answer says at once where each will stand ([Windows side by side](#windows-side-by-side)). Run again, each gives all the
+  places anew. With one view in all they change nothing. `window.arrangeAll` refuses another `tiling` in words. No undo step.
+- **`window.maximizeView`**: Ctrl+F10. The view, or the one in front, fills the drawing area. It is refused while the view in front
+  fills it already.
+- **`window.restoreView`**: Ctrl+F5. The views stand again as they did before one was made large. One that was closed meanwhile leaves its
+  place free, and one that was opened takes a place. It is refused where no view was made large.
+- **`window.openDrawing`**: opens a file, a template or a sample in a tab of its own, and answers with the number of the drawing
+  ([Opening a drawing](#opening-a-drawing)). It is a program's way to what a person's `New` and Open do.
+- **`window.closeDrawing`**: File, Close (`backstage.Close`). A person is asked about changes that are not saved. A program is
+  refused in words over them, or sends `discard` ([Closing a drawing](#closing-a-drawing)).
+- **`window.moveDrawing`**: a drawing takes another place in the row of tabs, with all its windows. A drag of a tab runs it. It
+  is no undo step, and nothing of a drawing changes. A missing number, a place under 1 and a drawing that is not open are refused
+  in words ([The row of tabs by hand](#the-row-of-tabs-by-hand)).
 
 ### Text
 
@@ -1701,8 +2865,32 @@ set, but `window.autolinkAfterRefresh`, which is live whenever a drawing is open
     error}` or null. Its `for` is `text` or `dataGraphicItem`, and `names` the field names listed. Its `id` is the shape, or null
     where More Fields was opened with no shape selected. The category `shape_data` then has no field, `names` is empty, and OK is greyed
     until another category is chosen.
-- **`window.symbols`, `window.symbol`**: Insert, Text, Symbol. The Symbol dialog's elements are `symbol.set.<name>`,
-  `symbol.char.<hex code>`, `symbol.insert` and `symbol.close`. `window.symbol` sends one `text.insert` or `shape.set_text`.
+  - A text that is locked while the dialog is open refuses OK in the lock's words, which the dialog shows as `error`. `close`
+    still closes the dialog. It opens for no locked text. The Symbol dialog does the
+    same.
+- **`window.symbols`, `window.symbol`**: Insert, Text, Symbol. The Symbol dialog has two tabs, **Symbols**, every character of
+  a font, and **Special Characters**, eighteen dashes, spaces and signs by name and code.
+  - A double-click or Insert puts a character in at the caret of an open text box, over any selection, or at the end of the
+    selected shape's text.
+  - Its elements are `symbol.tab.symbols`, `symbol.tab.special`, `symbol.font`, `symbol.font.filter`,
+    `symbol.font.item.<family>`, `symbol.subset`, `symbol.set.<name>`, `symbol.block.<name>` (spaces as `_`),
+    `symbol.char.<hex code>`, `symbol.code`, `symbol.code.note`, `symbol.recent.<n>` (0 is the newest), `symbol.loading`,
+    `symbol.special.<hex code>`, `symbol.insert` and `symbol.close`. The rows of a list are drawn while the list is open, and only
+    those in view.
+  - The window state's `symbols` is `{id, page, tab, font, subset, set, blocks, selected, recent, code, note, loading, error}` or
+    null. `tab` is `symbols` or `special`, and `selected` is the character chosen on it. `recent` is the list of symbols used
+    last, newest first. `set` is the set's name when a set is shown, else null. `blocks` names the Unicode blocks the font has a
+    character in, and is empty while `loading` is true. `note` says why a code went nowhere, and `error` why an Insert was refused.
+  - `tab` must be `symbols` or `special`, `font` must be in the Font list and `subset` must be a set, or a block the font has a
+    character in; otherwise the command is refused. On the tab Symbols `insert` is refused while the font is still being read, so
+    wait for `loading` to be false. A double-click on a recently used symbol and Enter on it are refused so too. A code typed
+    meanwhile is taken once the font is read.
+  - **Recently used symbols.** Every character put in by the Symbol menu, by the dialog, by `window.symbol` with one character,
+    or from Special Characters is kept, newest first, each once, at most sixteen. A refused insert and a text of several
+    characters add none. The list is one of the person's settings (`recent_symbols` of `[interface]`); a window with no
+    settings keeps it while it is open.
+  - `window.symbol` sends one `text.insert`, and `font` names the face of the characters (
+    [Symbols](clipboard.md#symbols)).
 
 ### About, licences and feedback
 
@@ -1718,12 +2906,12 @@ set, but `window.autolinkAfterRefresh`, which is live whenever a drawing is open
   - About alone has `splash.trademark`: the trademark line; the notes on OpenDocument Format, LibreOffice and OpenOffice, on
     ArchiMate, UML and BPMN; that draw.io is a registered trademark of draw.io Ltd; and whose mark Excalidraw is.
   - A press on a licence link asks the window to open its page in another tab, and leaves the popup up. The link under them,
-    Third-party licences, runs `app.licenses`, and the popup gives way to the window.
+    Third-party licenses, runs `app.licenses`, and the popup gives way to the window.
 - **`app.ownWindow`, `window.fullScreen`, `app.closeWindow`**: the browser version's own commands: a window of its own,
   full screen with the keyboard locked, and Ctrl+W. They are in the registry of every build. `engine.commands` lists them
   here with `enabled: false` and the reason (`only the browser version ...`), so `engine.execute` refuses them. The desktop
   window has its own full screen and close button, and the browser version has no control channel.
-- **`app.licenses`**: the Third-party licences window, File view, About. It is a modal card.
+- **`app.licenses`**: the Third-party licenses window, File view, About. It is a modal card.
   - In the web build the file is `THIRD-PARTY-LICENSES-WEB.txt`, the crates of the web build. The desktop window carries
     its file built in. The web window fetches its file when the card first opens: until it has come the card says it is
     loading, and if it could not be had the card says why and works without it.
@@ -1763,40 +2951,81 @@ set, but `window.autolinkAfterRefresh`, which is live whenever a drawing is open
     goes on from, null when it goes on from none. Its `closing` says whether the release would close the path. Its `glued` is the
     `{begin, end}` a release would glue, each `{id, point}` or null.
 - **`tool.area_select`, `tool.lasso_select`**: Home, Editing, Select, Area Select and Lasso Select; the Draw tab has Lasso
-  Select too. Each is a mode for the next drag. It is used up by one drag (the Pointer Tool is back), put down by Esc, and
-  left on by a click that is no drag. A drag with Area Select is a net, even from a press on a shape; a drag with Lasso
-  Select is a loop. Each ends in one `select.by_region`, and sends nothing that changes the drawing. The window state's
-  `tool` is `area_select` or `lasso_select` while one is on.
+  Select too. Each is a mode that stays on until another tool is chosen, and Esc clears the selection and leaves it on. The
+  window state's `tool` is `area_select` or `lasso_select` while one is on.
+  - A drag from bare page, or from a shape that is not selected, is a net with Area Select and a loop with Lasso Select. It
+    ends in one `select.by_region`, and sends nothing that changes the drawing.
+  - A drag from a selected shape moves what is selected, as with the Pointer Tool
+    ([Selecting in the window](shapes.md#selecting-in-the-window)).
 - **`window.selectByType`**: the elements are `select_type.type.<word>`, `select_type.role.<word>`,
   `select_type.layer.<ix>`, `select_type.ok` and `select_type.cancel`. The window state's `selectByType` is what is
   ticked, `null` when it is closed. Of many layers, only the rows in view and next to it have elements.
+- **`window.iconEditor`**: the dialog of a master's icon, which **Edit Icon Image...** on a master's menu opens. It is not on the ribbon.
+  - The elements are `icon_editor.picture`, `icon_editor.preview`, `icon_editor.pencil`, `icon_editor.bucket`,
+    `icon_editor.left` and `icon_editor.right` (each opens the palette, whose elements are `palette.icon_editor.left.<pick>`, with
+    `icon_editor.left.transparent` and `.right.transparent` last), `icon_editor.from_shape`, `icon_editor.undo`,
+    `icon_editor.redo`, `icon_editor.ok` and `icon_editor.cancel`.
+  - The window state's `iconEditor` is `{stencil, master, tool, left, right, mark, pixels, can_undo, can_redo, said}` or null.
+    `pixels` are 32 rows of 32 colors, as `master.icon` takes them.
+  - By keyboard: the arrows move the marked point, Space uses the tool with the left color and Shift+Space with the right one.
+    Ctrl+Z and Ctrl+Y take back and redo a step of the editor. Escape is Cancel, and Enter is OK.
+  - A master that goes away closes the dialog, and the status bar says so. One whose icon changes leaves the picture, and OK
+    writes it.
 - **`edit.selectByType`**: the answer is the window state, and `selection` is the selection it made. The engine's words
   refuse a call that gives none of the three lists.
 - **`window.behavior`**: Developer, Shape Design, Behavior.
-  - The elements are `behavior.tab.behavior` and `behavior.tab.double_click` (greyed), `behavior.line` and `behavior.shape`
-    (greyed), `behavior.box.<key>` for the boxes that tick, `behavior.choice.<key>.<word>` for the three lists, and
-    `behavior.ok` and `behavior.cancel`.
-  - The window state's `behavior` is `{ids, page, tab, boxes, choices, live, error}`, and `null` when it is closed. A box is
-    `true`, `false` or `"mixed"`; a list holds its word, or `null` when the shapes differ. `live` says which boxes fit some
-    shape.
-  - OK sends one `shape.set_behavior`, or one `command.batch` named Shape behavior when the boxes fit different shapes.
+  - The elements are `behavior.tab.<tab>`, `behavior.line` and `behavior.shape`, `behavior.box.<key>` for the
+    boxes that tick, `behavior.choice.<key>.<word>` for the round choices, `behavior.text.help_text`,
+    `behavior.list.goto_page` and its entries `behavior.list.goto_page.<name>`, `behavior.ok` and `behavior.cancel`. The tabs are `behavior`,
+    `double_click`, `connector` (connectors only) and `placement`. The Connector tab's lists are `behavior.list.<key>` with
+    entries `behavior.list.<key>.<word>`.
+  - The window state's `behavior` is `{ids, page, tab, boxes, choices, text, live, error}`, and `null` when it is closed.
+    A box is `true`, `false` or `"mixed"`; a list holds its word, or `null` when the shapes differ. `text` holds the help
+    words and the page. `live` says which controls fit some shape.
+  - OK sends one `shape.set_behavior`, or one `command.batch` named Behavior Properties when the boxes fit different shapes.
 - **`window.protection`**: Developer, Shape Design, Protection. The elements are `protection.box.<word>` for its 19 boxes,
   the words of `shape.protect`'s locks, then `protection.all`, `protection.none`, `protection.ok` and `protection.cancel`.
   The window state's `protection` is `{ids, page, locks, error}`, each lock `true`, `false` or `"mixed"`, and `null` when
   it is closed.
-- **`window.selectPartially`**: File, Options, Advanced. The window state's `selectPartially` is its value.
+- **`window.selectPartially`**: File, Options, Advanced. It is kept as `[interface] select_partial`, off at first, also when a
+  program sends it. A window that is open keeps the value it has read, and one that starts later reads what was set. The window
+  state's `selectPartially` is its value.
+- **`window.enterEndsText`**: File, Options, Advanced, Pressing ENTER commits shape text. It is kept as `[interface]
+  enter_ends_text`, off at first. The window state's `enterEndsText` is its value. It holds for every text typed on the
+  page: a shape's, a connector's, an added text box's and a group member's. It does not hold for a box of a pane, a dialog, a
+  ShapeSheet cell or a comment. An input method that is composing a word keeps the Enter that ends it.
+- **`window.zoomWithWheel`**: File, Options, Advanced, Zoom with the mouse wheel. It is kept as `[interface] zoom_with_wheel`, off at
+  first. The window state's `zoomWithWheel` is its value. A window with no settings keeps it until it closes. What the wheel does
+  with it on and off is.
+- **`window.miniToolbarOnSelection`**: File, Options, General, Show Mini Toolbar on selection. It is kept as `[interface]
+  mini_toolbar_on_selection`, on at first. The window state's `miniToolbarOnSelection` is its value. On, words selected in open
+  text by a drag, a double click or a triple click show the text mini toolbar 0.2 seconds after the button comes up,
+  wherever the pointer goes meanwhile. It has no menu, covers none of the words and takes no key from the text. A
+  second press, a key or typing ends the wait. A selection made with the keyboard, or with Shift and a click, shows none.
 - **`draw.closeShape`**: Draw, Create, Close Shape. It sends `shape.close` of every shape selected, on the page shown, as one
   `command.batch` and one undo step. It is greyed out with nothing selected. A shape whose path is closed already, or is no
   open path, refuses it in the engine's words.
-- **`window.freeformSmoothing`**: File, Options, Advanced has no page for it. Giving both `smoothing` and `percent` is
+- **`window.drawingAids`**: the box Drawing aids of the Snap & Glue dialog. It is the person's setting, kept as
+  `[interface] drawing_aids`, on at first and read by the next window. A window with no settings keeps it until it closes.
+  The window state's `drawingAids` tells it, and `snap.settings` in the window adds `drawing_aids`. While a drag with a
+  drawing tool is on, `drawing.aid` is the direction in degrees that holds the end, or `null`. A point or an outline that the
+  snap holds the end to wins over the direction, and a guide gives one coordinate (`docs/commands/draw.md`).
+- **`window.maxUndos {count}`**: the box Maximum number of undos of File, Options, Advanced, from 0 to 1,000, 1,000 at first. It holds for
+  every open drawing at once and for those opened later. The limit on memory stays as it is.
+- **`window.freeformPrecision`**: the slider Freeform precision of File, Options, Advanced, from 0 (Tight) to 10 (Loose). It says how
+  far the curve of the Freeform tool may lie from the way of the pointer. It is
+  kept as `[interface] freeform_precision`, 5 at first, and read by the next window. A value outside the range is refused in words.
+  Without `precision` the command only reads: the window state's `freeformPrecision` is the value as a whole number.
+- **`window.freeformSmoothing`**: the slider Freeform smoothing of File, Options, Advanced, from 0 (Tight) to 10 (Loose).
+  It is kept as `[interface] freeform_smoothing` and read by the next window. Giving both `smoothing` and `percent` is
   refused in words. Without either, the command only reads: the window state's `freeformSmoothing` is the value on the 0 to
   10 scale.
 - **`format.rotateText`**: several shapes are one `command.batch`, one undo step.
 
 ### Page setup
 
-- **`window.insertPage`**: Shift+F11. It adds a foreground page at the end of the drawing, like the page on view in its setup
-  (`page.add {like}`), and shows it (`page.select`). The selection plays no part, and the page's own `page.add` is the one
+- **`window.insertPage`**: Shift+F11. It adds a foreground page after the last foreground page, like the page on view in its
+  setup (`page.add {like}`), and shows it (`page.select`). The selection plays no part, and the page's own `page.add` is the one
   undo step, `New Page`. With a background page on view, the added page is not a background and has no background page. It
   is greyed out with no drawing open.
 - **`window.pageSetup`**: Shift+F5, and the Design tab's Page Setup launcher.
@@ -1816,11 +3045,21 @@ set, but `window.autolinkAfterRefresh`, which is live whenever a drawing is open
     `help.title`, `help.version`, `help.repository` and `help.report` (the top of the home), and `help.heading.<anchor>`.
     Then come `help.link.<n>`, `help.topic.<id>` (the home's list), `help.result.<n>`, `help.result.home`, `help.copy.<n>`,
     `help.caption`, `help.note`, `help.cutshort`, `help.notfound`, `help.cannot`, `help.noresult`, `help.loading`,
-    `help.failed` and `help.retry`. While a link has outlined a control, `help.outline` is there too.
+    `help.failed` and `help.retry`. While a link has outlined a control, `help.outline` is there too. `help.english` is the
+    line above a topic that is English in a window of another language, and `help.ai` the line under a translated topic.
 - **`window.contextHelp`**: answers as `window.help` does, with `context`, the place taken. It opens no dialog, closes none
   and changes nothing in the drawing. A dialog on view draws its help button as `dialog.help.<id>`.
 - **`window.masterHelp`**: the Help of a master's menu in the Shapes window (`shapes.tileMenu.help`). The answer holds
   `help.masterFile` and `masterHelp` for a master that names a help file of its own, which DiaCraft does not open.
+- **`window.masterProperties`**: the dialog `New Master` / **Master Properties** of the Shapes window. The rows `New Master...` and **Edit Master ›
+  Master Properties...** of a master's menu open it too. It is one dialog with two titles (and -10).
+  - From the top it holds Name, Prompt, a list of the four icon sizes, one of three places for the name under the icon, and Keywords. It has **Match master by name on drop** too.
+  - **Show live preview in Shapes Window** is ticked and greyed, with the tip "DiaCraft always shows the shape itself, so this stays on." A 0 that a file holds shows as Normal or Center and is not written.
+  - OK runs `master.new` with what was filled in, or `master.properties` with what differs, and runs nothing when nothing changed. A refusal of the engine is shown in the dialog,
+    which stays. Escape and Cancel write nothing. A master that goes away closes it with no word.
+  - It is refused, in the engine's words, for a stencil whose masters cannot be changed. The window state `masterProperties` holds what it shows, or `null`. Its elements are
+    `master.name`, `master.prompt`, `master.keywords`, `master.iconSize` and `master.iconSize.<1-4>`, `master.align.<1-3>`, `master.matchByName`, `master.livePreview`,
+    `master.ok` and `master.cancel`.
 - **`window.search`**: the title bar's Search box: Alt+Q, and Option+Command+F on a Mac.
   - A recent drawing's row opens it in the next frame. It opens nothing while a master window of the drawing is open: the
     window's notice gives the engine's words.
@@ -1831,7 +3070,12 @@ set, but `window.autolinkAfterRefresh`, which is live whenever a drawing is open
 
 ### Panes
 
-- **`window.pane`**: a pane opens in a space of its own at the bottom of the stack.
+- **`window.pane`**: a pane opens at the end of the dock it docked in last, at first the one at the right.
+  - **The docks**: `panes` is the dock at the right, and `panes.left`, `panes.top` and `panes.bottom` are the others. Their borders are
+    `panes.border.<n>` and `panes.<side>.border.<n>`. A strip is `panes.strip.<side>`, its part for a pane `panes.strip.<pane>`, the open
+    pane `panes.unfolded`, and one that is held at a side `panes.held`.
+  - **The menu of a title** has the rows `pane.menu.float` or `pane.menu.dock`, `.autohide`, `.autofit`, `.link`, `.define`, `.sets`,
+    `.left`, `.right`, `.top`, `.bottom`, `.share.<pane>`, `.own`, `.up`, `.down` and `.close`.
   - **Refresh Conflicts**: its rows are `pane.refresh_conflicts.row.<set>.<page>.<shape>` and
     `pane.refresh_conflicts.page.<page>`. Its buttons are `pane.refresh_conflicts.delete`, `.delete_all`, `.keep`,
     `.keep_all`, `.autolink`, `.match` and `.ignore`. `.delete_all` and `.keep_all` act on the listed rows only.
@@ -1840,8 +3084,16 @@ set, but `window.autolinkAfterRefresh`, which is live whenever a drawing is open
   - **Issues**: its rows are `issues.row.<issue>`, its fix button `issues.fix`, its check button `issues.check`, its status
     line `issues.status`, and its right-click menu's rows `issues.menu.<choice>`.
   - **Shape Data**: its fields are `pane.data.<row>`, a drop-down's items `pane.data.<row>.item.<n>`, and on a variable list
-    `pane.data.<row>.new`. Its button is `pane.shape_data.define`. The right-click menu's rows are
+    `pane.data.<row>.new`. With several shapes selected, the mark of a row they hold differently is `pane.data.<row>.differs`
+    ([several shapes](data.md#several-shapes-at-once)). Its button is `pane.shape_data.define`. The right-click menu's rows are
     `pane.shape_data.menu.define` and `pane.shape_data.menu.sets`, which opens the Shape Data Sets pane.
+    - **With nothing selected** it lists the Shape Data of the page on view (`shapedata.list {page}`), with the editors,
+      prompts and refusals of a shape's, and writes with `shapedata.set {page, row, value}`. The title is "Shape Data -
+      ThePage", and a page with no rows says "The page has no shape data." Define Shape Data is greyed there.
+    - The documentation row of a BPMN element, a flow or a page (`Prop.BpmnDocumentation`) and of a lane
+      (`Prop.BpmnPoolDocumentation`) has the button `pane.data.<row>.edit`, **Edit Documentation...**, which sends
+      `window.documentation`. A documentation of several lines shows its first line and "…" in its box, which takes no keys.
+      Once that box is clicked, what is typed goes nowhere, not to the shape on the page, until something else is clicked or Escape is pressed.
   - **Shape Data Sets**: `pane.sets.row.<n>` is a set's name, which a click chooses, and `pane.sets.tick.<n>` its check box.
     The others are `pane.sets.add`, `pane.sets.delete`, `pane.sets.rename`, `pane.sets.define`, `pane.sets.rename_box`
     (while a name is typed), `pane.sets.to_drawing`, `pane.sets.to_stencil` (always greyed), `pane.sets.remove_existing`,
@@ -1858,9 +3110,10 @@ The rules of the window are on [the data page](data.md). A program changes colum
     dialog is open (see `window.columnSettings`). Its `menu`, `rename` and `sourceProperties` are null unless the row menu, the
     Rename box or Source Properties is open. Its `drag` is null unless rows are being dragged out of the grid, else `{set, rows,
     cancelled, over, shape}`, with `over` `none`, `page` or `shape`.
-  - Its elements are `externaldata`, `externaldata.title`, `externaldata.menu` (its rows `externaldata.menu.bottom`,
-    `.right` and `.close`), `externaldata.tab.<set id>`, `externaldata.heading.<column>`, `externaldata.line.<row id>` and
-    `externaldata.link.<row id>`. It also has `externaldata.close` (Close, on the strip of the window below the drawing) and
+  - Its elements are `externaldata`, `externaldata.title`, `externaldata.menu` (its rows `externaldata.menu.left`,
+    `.right`, `.top`, `.bottom` and `.close`), `externaldata.tab.<set id>`, `externaldata.heading.<column>`, `externaldata.line.<row id>` and
+    `externaldata.link.<row id>`. `externaldata.current` is the current row while the grid has the keyboard
+    ([its keys](data.md#the-external-data-window)). It also has `externaldata.close` (Close, on the strip of the window below the drawing) and
     `externaldata.empty.quick_link` (the only button of a window with no data set).
 - **`window.externalDataArrange`**: Arrange by. The same column again turns the order: ascending, then descending, then
   ascending once more. A left click on a column heading sends it for that column. It sends `data.view`, so it is no undo
@@ -1871,11 +3124,12 @@ The rules of the window are on [the data page](data.md). A program changes colum
 - **`window.columnSettings`**: it is refused for a drawing with no data set. While it is open, the window state's
   `externalData.columnSettings` is `{set, columns: [{identity, name, visible, width, type}], chosen, renaming, error,
   typesAndUnits}`: the draft in the dialog's order, `width` being the text of its box. Its `typesAndUnits` is null or `{type,
-  units, durationUnits, currency, calendar, language, hyperlink, live}`: what each box of Types and Units says, and which
-  are live. Its elements are `columns.*` and `types.*`.
+  units, durationUnits, currency, calendar, language, hyperlink, live}`: what each box of Types and Units says, in English,
+  and which are live. Its elements are `columns.*` and `types.*`.
 - **`window.externalDataSelect`**: Select All of the row menu. No undo step. A call with neither or both of `rows` and `all`
   is refused.
-- **`window.showLinkedShapes`**: Linked Shapes of the row menu. No undo step.
+- **`window.showLinkedShapes`**: Linked Shapes of the row menu. A shape on another page is shown on its page, and that change of
+  page is an undo step, Go To Page. On the page on view it makes none.
 - **`window.renameDataSet`**: Data Source, Rename of the row menu. The editor is no dialog. The name is refused over the tab.
   The window state's `externalData.rename` is `{set, name, error}` while it is open, and its elements are
   `externaldata.rename.name` and `.error`. It is refused for a data set with no tab.
@@ -1883,13 +3137,77 @@ The rules of the window are on [the data page](data.md). A program changes colum
   is `{set, name, type, location, refreshed, totalRows, linkedRows, replace, error}` while it is open, and its elements are
   `externaldata.source.*`.
 
+### Pan & Zoom
+
+Pan & Zoom has no command of its own. It sends `view.pan`, `view.zoom` and `view.fitPage`. A click, and a box drawn there, let
+the view glide to its place ([Shapes that glide](#shapes-that-glide)).
+
+- Its elements are `pane.pan_zoom.thumb`, `.paper`, `.view` (the rectangle), `.drawn` (a box being drawn), `.slider` and
+  `.note`. The note stands under outlines that leave something of the drawing out.
+- A drag inside the box sends `view.pan`, and a click on the picture that is not on a side or a corner does too.
+- A drag of a corner sends `view.zoom`, about the box's middle. A drag of a side sends `view.zoom` with the point of the drawing
+  area in the middle of the opposite side. The box keeps the shape of the drawing area.
+- A drag beside the box, or anywhere where no side of it shows (it lies off the picture, or around all of it), draws a box from
+  the press. The box is painted while it is drawn (`pane.pan_zoom.drawn`), and the view shows what it covers when the button
+  comes up: `view.zoom`, then `view.pan`.
+- A side and a corner are taken within 8 points. A box smaller than that keeps its middle for moving, and the middle half of each
+  side for sizing.
+- The pointer shows the two-way arrow at a side and at a corner, the hand inside the box, and a cross beside the box and where no
+  box shows.
+- The slider has a position for each stop of the page. The lowest is the whole page and sends `view.fitPage`. Above it stand the nine
+  next larger steps of 10, 25, 50, 75, 100, 150, 200 and 400 percent, and from there on every 200 percent. So there are always ten
+  positions. Each sends `view.zoom`, and one above the window's highest zoom shows that zoom. The top is position 0. A zoom that is none of these
+  stands at the nearest position and is not changed.
+- A press on the slider takes the keyboard. Up and Right move toward the top, Down and Left toward the bottom, Home goes to the top, End to the bottom and
+  Esc gives the keyboard back. A screen reader hears "Pan & Zoom slider", the position as its number and the zoom as its value.
+- The picture is asked for 300 ms after the page, its revision or the size of the picture last changed. None is asked for while
+  a drag or typing is on, or while the pane is closed or behind another. It is never over 600 pixels on a side.
+- A picture that is refused, or takes over 2 s (30 ms where it is drawn on the window's own thread), leaves the outlines. The
+  next change then asks again after twice the wait, up to 10 s.
+
 ### Drawing Explorer
 
-- **`window.explorerPick`**: no undo step. A member of a group is selected inside its group, also when the group is set to
-  Group only.
-- **`window.explorerRename`**: a pattern and a built-in style are refused, and so is a page, shape or layer that the drawing does
-  not hold. A program renames with `page.rename`, `shape.rename`, `layer.set`, `style.rename` or `master.rename`, which open
-  nothing.
+- **`window.explorerPick`**: a shape on another page is shown on its page, and that change of page is an undo step, Go To Page.
+  On the page on view it makes none. A member of a group is selected inside its group, also when the group is set to
+  Group only. A member that may not be selected is refused like any other shape: its own layer is locked or hidden, or its
+  `LockSelect` is on while the drawing protects shapes.
+- **`window.explorerRename`**: a built-in style is refused, and so is a page, shape or layer that the drawing does
+  not hold. F2 opens the box of the row that has the keyboard, whether a click or Tab took it there. A shape's row takes a name too,
+  in the Shapes folder and under a layer. In the box, Enter, Tab or a click elsewhere writes the name and Esc leaves it. A refused name stays in the box, all of
+  it selected, and the status bar says why; a click or Tab then closes the box without sending that name again. A row whose name
+  cannot be read opens no box and says so. A program renames with `page.rename`, `shape.rename`, `layer.set`, `style.rename` or
+  `master.rename`, which open nothing.
+- **A layer's row** opens on the shapes that are on it, by name, members of groups too. A page's shapes are read for this in parts
+  of 1,000, one part a frame, so a large layer does not hold the window up.
+- **Row menus.** A right click, or Shift+F10 or the Menu key, opens the row's menu. A right click on a shape's row also selects the
+  shape, as a click does.
+  - The drawing: `window.backstage` with page `Info`, `window.protectDocument` and `window.shapesheet`.
+  - A pages folder: `window.pageSetup` with `new` for Insert Page..., and `window.reorderPages`.
+  - A page: `window.pageSetup` for that page, `window.rulerGrid`, `page.delete` and `window.shapesheet`.
+  - A shape: `window.pane`, `window.assignLayer`, `shape.delete`, `window.shapesheet` and `window.explorerRename`.
+  - A Layers folder: `window.layerProperties`. A layer: `layer.set`, `layer.delete` (the shapes stay) and `window.explorerRename`.
+  - The Styles folder: `window.defineStyles`. A style: `window.defineStyles` for it, `style.delete` (gray for a built-in one) and
+    `window.shapesheet`.
+  - The Masters folder: `window.masterProperties` for `New Master...` and `window.documentStencil`. A master: `master.edit`,
+    `window.shapesheet`, `window.explorerRename` and `master.delete`. Master shapes in Protect Document grays the rows that change one.
+  - **Fill Patterns**, **Line Patterns** or **Line Ends**: `window.patternProperties` with the folder's `kind`. These three folders and
+    Masters are listed with nothing in them, so that the first pattern or master can be made, but not while a master's window is in
+    front. Such a folder has no arrow.
+  - A pattern: `window.deletePattern` with `cut`, `stencil.copy`, `master.paste`, `window.deletePattern`, `pattern.duplicate`,
+    `window.patternProperties`, `master.edit`, `window.shapesheet` and `window.explorerRename`.
+  - Cut and Copy of a pattern are gray while nothing is drawn in it. Paste is live when the newest copy of the window holds patterns
+    alone. A copy can come from another drawing of the window.
+
+  Ruler & Grid and Layer Properties open on the page on view, so the menu shows that page first (`page.select`).
+- **`window.patternProperties`**: the dialog `New Pattern`, or **Pattern Properties** with `pattern`. It has the name, the type, the ways
+  that type covers as pictures, and the box for the drawing scale. The words of the way chosen stand under the pictures. OK sends one `pattern.new`, or one `pattern.properties` with what changed.
+  - A refusal stays in the dialog in the engine's words. After `New Pattern` the folder of its type is open.
+  - Its elements are `pattern.name`, `pattern.kind.<kind>`, `pattern.mode.<mode>`, `pattern.scaled`, `pattern.ok` and
+    `pattern.cancel`.
+  - The window state's `patternProperties` is `{pattern, name, kind, mode, scaled, error}` or null.
+- **`window.deletePattern`**: deletes a pattern that no shape has at once. For one that shapes have the card `card_delete_pattern`
+  asks first, with the buttons `deletepattern.ok` and `deletepattern.cancel`. OK sends `pattern.delete`, or `master.cut` with `cut`,
+  and the shapes keep their cells.
 
 ### The ShapeSheet window
 
@@ -1947,12 +3265,15 @@ The data graphics' rules are on [the data page](data.md).
     Data Graphic of what it made.
   - `New Item` and Edit Item open Edit Item over it (`dataGraphicItem` in the window state has `draft: true`). Its OK gives the
     item to the dialog's list and sends nothing.
-  - The elements are `dgedit.new_item`, `dgedit.edit_item`, `dgedit.delete`, `dgedit.up` and `dgedit.down`, per row
-    `dgedit.row.<n>` and `dgedit.row.<n>.field` (with `.<k>` entries), `dgedit.horizontal` and `dgedit.vertical` (with
-    `.<word>` entries), `dgedit.border`, `dgedit.hide_text`, `dgedit.scope.all` and `dgedit.scope.selected`,
-    `dgedit.apply`, `dgedit.ok`, `dgedit.cancel`, and `dgedit.why` or `dgedit.error`.
+  - The elements of the list are `dgedit.new_item`, `dgedit.edit_item`, `dgedit.delete`, `dgedit.up` and `dgedit.down`, and per row
+    `dgedit.row.<n>` and `dgedit.row.<n>.field` (with `.<k>` entries).
+  - The other elements are `dgedit.horizontal` and `dgedit.vertical` (with `.<word>` entries), `dgedit.border`, `dgedit.hide_text`,
+    `dgedit.scope.all` and `dgedit.scope.selected`, `dgedit.apply`, `dgedit.ok`, `dgedit.cancel`, and `dgedit.why` or `dgedit.error`.
   - The window state's `dataGraphicEdit` is `{title, name, items, selectedRow, defaultPosition, showBorder, hidesText, scope,
     scopeEnabled, changed, asking, shapes, why, error}` or null. Its `name` is null while the `New Data Graphic` dialog has made none.
+  - The window state's `dataGraphicSamples` is null until the Data Graphics gallery has been open, then `{<name>: [<text>, ...]}`
+    for the data graphics that have an item on a ShapeSheet formula. The text, which the tile's picture draws, is what the formula
+    gives on the first shape of the page that has a data graphic, or `Text` when there is none.
 
 ### Diagram validation
 
@@ -1963,13 +3284,166 @@ The data graphics' rules are on [the data page](data.md).
 - **`window.ignoreIssue`**: it sends `process.ignore_issue`, `process.stop_ignoring_issue`, `process.ignore_rule` or
   `process.stop_ignoring_rule`.
 
+### Simulation
+
+The simulation view checks and runs the process on a page, with the commands of [Simulation](diagrams.md#simulation). It stands
+beside the drawing and changes nothing in it. A person sets in it what a program sets in
+[an example from an empty process to its costs](diagrams.md#an-example-from-an-empty-process-to-its-costs).
+
+- **`window.simulation`**: Process, Simulation, **Simulation View**. The view is of the page on view, opens the pane
+  **Simulation**, and stays with its page when another is shown. With `on: true` it takes the page on view. Closing the
+  pane leaves the view on.
+  - **The drawing cannot be changed while the view is on.** Each command that would change it is refused with "Close the
+    simulation view to change the drawing." These run: the commands `simulation.*`, `bpmn.resource_add`, `bpmn.resource_set`
+    and `bpmn.resource_delete`, Undo and Redo, saving, printing, exporting, copying, opening and closing, the dictionaries and
+    the proofing options, and `window.settings.set`.
+  - On the page the pointer selects, pans and zooms. A press that would move, stretch, turn, join or draw does nothing and says
+    the same words, and no text editor opens. A refresh of linked data by the clock waits. A dialog that was open can be closed.
+  - Another drawing in front, a drawing opened in the place of this one, a page that is gone and Presentation Mode end the
+    view. Escape does not. A run that was under way ends with it, and the status bar says "The simulation was stopped."
+- **`window.simulationRun`**: Process, Simulation, **Run**, which is **Pause** while a run goes on, and **Stop**. The pane has
+  the three buttons too.
+  - A run is made of the page, the scenario and the level that the pane shows, and holds nothing of the drawing. An edit after
+    it, as an Undo is one, does not change it: the pane then says `The drawing has changed since this run.`
+  - Before each frame the window works at the run for 8 milliseconds at most, in the browser version too. A browser gives a page
+    in the background no frames, so the run waits there until the page is shown.
+  - At its end the status bar and a screen reader say it: "Simulation finished: 1,000 tokens came in and 998 completed in
+    12.4 days." A run that came to its duration or to a limit, or that was stopped, says that first.
+- **`window.simulationResults {shown?, table?, sort?, descending?}`**: Process, Simulation, **Results**. It shows or hides the
+  results of the run below the drawing, and the end of a run shows them.
+  - `table` is `processes`, `elements`, `resources` or `run`, without regard to case, and puts that table in front. It is
+    refused while there are no results, and `resources` is refused below level 3.
+  - `sort` names a column of the table in front as `simulation.run` calls it, such as `Waiting, average`. `null` gives the
+    order of the process again. `descending` sorts downwards. Without `sort` it turns the sort that the table has, and is
+    refused when the table has none.
+  - A call that asks for a table or a sort shows the results. A refused call changes nothing.
+  - The panel spans the drawing area below the drawing, over the External Data window when both are open. The drawing keeps a
+    third of the height at least. The person drags its top edge.
+  - Each table has the columns, headings and typed cells of `simulation.export`. A time is shown in units such as
+    "1 h 30 min", with the exact number in its tip. Only the rows in view are laid out, and the first column stays while the
+    others scroll sideways.
+  - A heading sorts up, then down, then gives the order of the process again. Numbers sort as numbers, empty cells stand last
+    in both directions and equal rows keep their order. The row of the sums of the resources stays last.
+  - A click or Enter on a row of an element shows its page and selects its shape. A shape that is selected on the page marks its
+    row. An element of a sub-process page that two shapes use has two rows, whose names say through which. A shape deleted
+    after the run is said so in its row and in the status bar.
+  - **Copy**, the menu of a row and Ctrl+C with the table in focus put the rows chosen, or all of them, on the clipboard as
+    tab-separated text with their headings. A text that a spreadsheet would run as a formula is guarded.
+  - **Export...** asks for a file of the kind `.xlsx`, `.csv` or `.tsv` and runs `simulation.export`, with `events` for a run
+    that was stopped. A workbook holds every table, a CSV or TSV file the table shown. When the drawing was changed after the
+    run, it asks first, as the file would hold other numbers. The browser hands the file over.
+  - Its elements are `simulation.results` and `simulation.results.<name>`, where the name is `close`, `export`, `copy`,
+    `summary`, `notes`, `grid`, `tab.<table>`, `heading.<column>`, `row.<n>`, `runAgain`, `ask.export` or `ask.cancel`.
+- **`window.simulationPace {watch?, speed?, dots?}`** sets the pace, which the pane's controls send: **Fast**, which is the
+  first, or **Watch**. The window keeps it while it runs. It sets what is given, leaves the rest and answers `{watch, speed,
+  dots}`. It is refused while the view is off, and it changes nothing in the drawing.
+  - `speed` is the seconds of the run that pass in one second of watching. It is one of the slider's twelve: `1`, `5`, `15`,
+    `60`, `300`, `900`, `3600`, `14400`, `86400`, `604800`, `2592000` or `31536000`. The first speed is `60`. Any other value
+    is refused and sets nothing.
+  - Watching, a slider says how much of the run's time passes in a second, from a second to a year. A stretch with no event is
+    watched for half a second at most. A change of pace changes no result: the run does the same events in the same order.
+  - Watching, each token that goes along a flow is seen as a dot on the line as it is drawn, for 0.4 seconds, 300 at most at
+    once. The tick **Show moving tokens** turns the dots off and leaves the counts. A flow that draws no line has no dot.
+- **The counts on the page** stand under each element of the run: the tokens done there, and on an activity those inside and, at
+  level 3, those that wait. Each count has a sign of its own shape. A start event counts what came in and an end event what
+  arrived. They are read a few times a second, stay after the run, and go with the next run or with the view. A count from
+  10,000 is shortened, as "12.4k", and the whole number is in its tip. A page that is shown so small that they would cover the
+  shapes, below 30 points to an inch, has none. Each is the element `simulation.counter.<shape>`. They are in no print and in no
+  export.
+- **`window.scenarioSettings`**: the card of a scenario's settings, which the pane's menu opens with **Settings...**. It needs a
+  drawing, and no view. It holds the name, description, author, version, start date and time, duration, warm-up, time unit,
+  currency, seed and replications.
+  - **OK** sends one `simulation.scenario_set` with only what changed, as one undo step, and nothing when nothing changed. A box
+    that breaks a rule is refused under it, and the card stays open.
+  - An empty duration is none, and a run then ends when nothing is left to do. A warm-up as long as the duration is refused. Another
+    time unit keeps the meaning of the times that are held, and the cost per time unit is worked out again. A currency is written in
+    capital letters. **`New seed`** takes a number from the random numbers of the system. A run runs once, so the replications are kept
+    for a later comparison.
+  - A scenario that holds the results of a run has no card, and neither has a drawing without a scenario.
+- **The pane** shows the scenario, the three levels, the buttons, the state of the run, the findings of `simulation.check` and,
+  while no shape is selected, the resources.
+  - The scenario is chosen in a list of the scenarios, by name. Its menu has **`New`**, which makes one with no values,
+    **Copy**, which makes one with the values of the chosen one, **Settings...** and **Delete**. `New` and Copy choose what they
+    made. Delete asks first only when the scenario holds values of its own, and Undo brings it back. A scenario that holds the
+    results of a run stands in the list as "Results of" and the name of its scenario, and cannot be chosen. Data of a simulation
+    that cannot be read shows the reason, and nothing can be edited.
+  - The table of resources has a line for each resource of the drawing: its name and kind, then **Quantity**, **Fixed cost** and
+    **Cost per** time unit, with the currency and the unit of the scenario in the headings. A value that nobody has set stands
+    dim, and a screen reader says "not set". A cell takes the arrow keys, Enter or a click opens its box, Enter or leaving the box
+    writes it with one `simulation.set`, and Escape leaves the value. An empty box takes the value of the scenario out. Below
+    level 3 the table is folded under "Resources, which level 3 uses". Without resources it says so and has the button
+    **Resources...**, which opens `window.resources`.
+  - The check is read once for each revision, page, scenario and level. What stops a run comes first, then what is missing, then
+    what is only told. The pane lists the first 300 findings. A click or Enter on one shows its page and selects its shape.
+  - The level is written to the scenario by `simulation.scenario_set`, as one undo step. A drawing without a scenario keeps none:
+    the window holds the level until **`New Scenario`** makes one with it.
+  - Its elements are `simulation.newScenario`, `simulation.level.<1 to 3>`, `simulation.start`, `simulation.pause`,
+    `simulation.stop`, `simulation.status`, `simulation.pace.fast`, `simulation.pace.watch`, while watching
+    `simulation.pace.slider` and `simulation.pace.dots`, `simulation.finding.<n>`, `simulation.thisPage` while another page is
+    shown, and `simulation.view` while the view is off. The choice of scenario has `simulation.scenario`, `simulation.scenario.pick.<id>`,
+    `simulation.scenario.results.<n>`, `simulation.scenario.menu`, `.new`, `.copy`, `.settings` and `.delete`. The table has
+    `simulation.resources.fold`, `.open`, `.heading.<0 to 2>` and `simulation.resource.<number>.<quantity, cost or unit_cost>`.
+  - The card's elements are `scenarioset.name`, `.description`, `.author`, `.version`, `.startDate`, `.startTime`, `.startPick`,
+    `.duration`, `.durationUnit`, `.warmUp`, `.warmUpUnit`, `.timeUnit`, `.currency`, `.seed`, `.newSeed`, `.replications`, `.ok`,
+    `.cancel`, and the refusal under a box as `.<box>Error`. The question before a delete has `scenario_delete.ok` and `.cancel`.
+- The window state's `scenarioSettings` is null, else what the card holds: `{scenario, name, description, author, version,
+  startDate, startTime, duration, warmUp, timeUnit, currency, seed, replications, kept, error, errorAt}`. `duration` and
+  `warmUp` are `{number, unit}` as the boxes have them.
+- **The values of the shapes selected** stand at the foot of the pane, under the heading Values, in the order of the
+  [table of values](diagrams.md#which-element-takes-which-value). With nothing selected the part is not there. A value of a
+  level above the chosen one is in the fold **Not used at this level**.
+  - Each value has its editor, its unit and a line that says where it comes from, such as "from this scenario", "from the
+    shape", or what holds without one, such as "not set: 0". **Clear** takes the value of the chosen scenario out, and what
+    stands behind it is shown again. Each change is one `simulation.set` and one undo step. A refusal stands under the editor
+    in the words of the command, and the text stays. Escape gives the old text back.
+  - A time has the list of its kinds (Constant and the distributions), a box for each number of the kind, its unit and the
+    time on average. Another kind writes nothing until each number is there. **User distribution** opens a card with a table of
+    values and shares, at most 1,000 rows, which a paste of two columns fills.
+  - A share is typed in percent. A gateway lists its outgoing flows with their shares and says what the others share. A click
+    on a flow's name lights it on the page. A parallel gateway takes no shares.
+  - With several shapes selected the pane shows the values that all of them take. A value that differs reads "Different
+    values", and a number typed goes to all of them in one step.
+  - Numbers are shown and read with the decimal mark of the person's region.
+  - Its elements are `simulation.value.<name>`, where `<name>` is `arrivals`, `probability`, `cost`, `time`, `interval` or
+    `needs`. A time has `simulation.value.<name>.<number>`, `.kind`, `.unit` and `.points`. A flow of a gateway is
+    `simulation.value.flow.<shape>`, with `.light`. A need is `simulation.value.needs.<place>`, with `.remove`, and there are
+    `.how`, `.add` and `.editList`. Clear is the value's element with `.clear`. The fold is `simulation.values.above`, and the
+    card's elements begin with `simulation.points.`.
+- **Data, Add Simulation Rows** is in the right-click menu of an activity or a sequence flow. It sends `simulation.rows_add`
+  for the shapes selected, and the status bar says how many it passed over.
+- **The signs on the page** say the same as the findings, at most 300 of them. Each stands at the upper right corner of its
+  shape, or half way along a flow, and is the element `simulation.mark.<shape>`. The pointer on one shows its words. They are
+  in no print and in no export.
+- The window state's `simulation` is `{on, page, scenario, level, stops, missing, warns, running, paused, events, created,
+  completed, ended, old, results, table, sort, descending, counters, watching, speed, dots}`.
+  - `scenario` is the id of the scenario checked and `level` its level, 1 to 3. `stops`, `missing` and `warns` count the findings.
+    While the view is off the first two are null and the counts 0.
+  - `events`, `created` and `completed` count the run's events, its tokens and those that completed. `ended` is null while there
+    is no run or it has not ended, else a word of `simulation.run`: `done`, `duration`, `stopped`, `limit_tokens`,
+    `limit_events` or `limit_time`.
+  - `old` is whether the drawing was changed after the run was made, and `results` whether the results are shown. `table` is
+    the table in front, or null while there are no results. `sort` is the column it is sorted by, or null, and `descending`
+    whether it runs down.
+  - `counters` lists `{id, completed, inside, waiting}` for the elements of the run on the page on view, 200 at most: the shape's
+    id and the counts as last read. `watching` is whether **Watch** is chosen, `speed` the seconds of
+    the run in each second of watching and `dots` whether **Show moving tokens** is ticked.
+
 ### Text and shape formatting
 
 These commands format the shapes selected on the page on view. Their rules are on [the format page](format.md) and [the
 text page](text.md). A program reaches the `shape.*` and `text.*` commands with `ids`.
 
 - **`window.textDialog`**: the Text dialog (F11, the launchers of the Font and Paragraph groups). OK is `textdialog.ok`. It
-  sends nothing when nothing changed. The boxes start from `shape.formatting` and `text.settings`.
+  sends nothing when nothing changed. The boxes start from `shape.formatting` and `text.settings`. The box of a length shows the unit
+  of its cell and gives the cell the unit that is typed.
+  - Underline and Strikethrough are lists under Position (`textdialog.underline`, `textdialog.strike`, items
+    `.item.none`, `.item.single` and `.item.double`). A list is blank where the shapes or the characters differ. A changed list
+    sends `underline` or `double_underline` (`strike` or `double_strike`), and (none) sends both as false.
+- **Font Color** (Home, Font) is a split button. Its own part (`ribbon.Home.FontColorGallery.main`) sends `format.text {color}`
+  with the colour on its bar, and its arrow (`.menu`) opens the palette.
+  - The bar shows the colour picked last from that palette in this window, More Colors... included once OK is
+    pressed, and red until then. It does not show the selection's colour: the palette marks that one.
+  - The text strip's colour buttons keep their own colours.
 - **`edit.select`**: an id the page does not have is ignored.
 - **`format.shape`**: it sends `shape.format`, and with nothing selected `document.next_format`.
 - **`format.gradient`**: it sends `shape.gradient`. An edit of one stop sends the whole list.
@@ -2020,7 +3494,8 @@ text page](text.md). A program reaches the `shape.*` and `text.*` commands with 
   - The Alt Text tab is `pane.format.tab.alt_text`. Its boxes are `pane.alttext.title` and `pane.alttext.description`, and its
     buttons `pane.alttext.clear`, `pane.alttext.title.inherit` and `.description.inherit`. The last two are Use master's
     title and description, drawn only when they act.
-- **`format.painter`**: the window state's `formatPainter` is `{keep, from}` while it is on, else null.
+- **`format.painter`**: the window state's `formatPainter` is `{keep, from, paints}` while it is on, else null. With a text box open it
+  leaves the box open and paints words (`paints` is `words`).
 - **`format.text`**: it sends `text.format`. For the characters selected in the open text box, the box stays open.
 - **`format.toggle`**, **`format.size`**: with nothing selected, the step of `format.size` is named Increase Font Size or
   Decrease Font Size.
@@ -2039,7 +3514,8 @@ The clipboard's rules are on [the clipboard page](clipboard.md). Among them are 
 
 - **`clipboard.copy`**, **`clipboard.cut`**: with characters selected in an open text box, they copy or cut those characters
   and leave the box open, in the window's next frame. With a caret the call ends the edit first. Otherwise they send
-  `edit.copy` and `edit.cut` of the shapes selected, or with nothing selected copy the page shown.
+  `edit.copy` and `edit.cut` of the shapes selected, or with nothing selected copy the page shown, whose
+  picture for other programs is the box of its shapes and not the whole page.
   - A cut is one undo step and leaves nothing selected. It takes the shapes off at once, and its paste is of the session's
     own copy, which `file.new` and `file.open` empty.
   - A person's copy of shapes puts the shapes and their pictures on the system clipboard, and no plain text.
@@ -2058,8 +3534,15 @@ The clipboard's rules are on [the clipboard page](clipboard.md). Among them are 
   refused with nothing selected.
 - **`clipboard.copyPageExcalidraw`**: the same of the page shown, whatever is selected (`edit.copy_page_excalidraw`). It is
   refused when the page shows no shape, its own or a background page's.
+- **`clipboard.copyMermaid`**: it sends `edit.copy_mermaid` of the shapes selected, and its `text` goes to the system
+  clipboard as text alone. The notice holds the sentences of what the copy could not keep. It is refused with nothing
+  selected.
+- **`clipboard.copyPageMermaid`**: the same of the page shown, whatever is selected (`edit.copy_page_mermaid`). It is
+  refused when the page itself holds no shape.
 - **`clipboard.paste`**: it sends `edit.paste`, and the shapes pasted are selected. A person's paste sends the selection as
   `selected`. A paste at a click on empty paper is a person's alone; a request does not take it.
+  - A person's first paste after a Cut, on another page, or of another drawing's shapes goes to the middle of the view where no
+    part of the copies would be in it. A request does not.
   - A person's paste in a window with a system clipboard also pastes what another program copied (`edit.paste_external`).
     Over the control channel it pastes the session's copy and reads nothing of the system clipboard. It is refused while
     that copy is empty.
@@ -2072,12 +3555,12 @@ The clipboard's rules are on [the clipboard page](clipboard.md). Among them are 
   - The window state's `pasteSpecial` is the dialog, `{phase, formats, names, selected, result, said}`, null when closed.
 - **`window.pasteAsHyperlink`**: Home, Paste, Paste as Hyperlink (`menu.PasteAsHyperlink`). It opens no dialog. What it
   cannot paste is said in the status bar.
-  - It sends `edit.paste_hyperlink {address, description?, page?, x?, y?}`. Shapes copied from a saved drawing give the
-    drawing's path.
+  - It sends `edit.paste_hyperlink {address, page, ids?}`, with the shapes selected as `ids`. With none selected the link is the
+    page's own, and the status bar says so. Shapes copied from a saved drawing give the drawing's path.
   - It is refused with no drawing, with a text box open, with no system clipboard whose formats can be listed (the web app),
     and **over the control channel**. A program calls `edit.paste_hyperlink` with the address.
-  - While the Paste menu is open, the item is greyed until the clipboard's formats are listed, and when they hold neither
-    DiaCraft shapes nor text.
+  - While the Paste menu is open, the item is greyed until the clipboard's formats are listed, and when they hold no DiaCraft
+    shapes, no list of files and no text.
 - **`clipboard.duplicate`**: it sends `shape.duplicate`. The clipboard is untouched and the copies are selected. With a
   shape's text box open it ends the edit first, and what was typed is a step of its own. An `edit.undo` of the duplicate
   opens that text box again.
@@ -2092,7 +3575,8 @@ The clipboard's rules are on [the clipboard page](clipboard.md). Among them are 
   drawing is not changed. A person's copy goes to the system clipboard too; one over the control channel does not. Without
   `master` it is refused when none is selected or more than 256 are.
 - **`window.paneFloat`**: the rules are under [Floating windows](#floating-windows).
-  - The elements of a floating pane are those of a docked one, with its menu's rows `pane.menu.float` and `pane.menu.dock`.
+  - The elements of a floating pane are those of a docked one, with its menu's rows `pane.menu.float`, `pane.menu.dock` and
+    `pane.menu.outside`.
 - **`window.shapesTips`**: one of the person's settings.
 
 ### Language and proofing
@@ -2102,7 +3586,7 @@ The clipboard's rules are on [the clipboard page](clipboard.md). Among them are 
   - Its elements are `language.filter` (the box that narrows the list), `language.list`, a row `language.item.<tag>` for
     each language shown, `language.noProofing` (Do not check spelling, not for the drawing), `language.ok` and
     `language.cancel`. The list shows the person's editing languages first, a line, then every language by name.
-  - The `format.text` of OK is labelled Set Language. Nothing changed sends nothing, and Escape is Cancel.
+  - The `format.text` of OK is labelled Language. Nothing changed sends nothing, and Escape is Cancel.
   - The window state's `languageDialog` is `drawing`, `text`, `shapes` or null.
 - **`window.spelling`**: F7. What is typed in an open text is sent first. The check starts at the first shape selected,
   else the first shape of the page on view.
@@ -2114,6 +3598,14 @@ The clipboard's rules are on [the clipboard page](clipboard.md). Among them are 
 - **`window.spellingAct`**: each button sends one command: `spelling.change`, `change_all`, `delete`, `delete_all`,
   `ignore`, `ignore_all` or `dictionary.add_word`.
 - **`window.proofingOptions`**: OK sends one `proofing.options` with the boxes that changed.
+- **`window.autoCorrectOptions`**: AutoCorrect Options, on its AutoCorrect or AutoFormat As You Type tab. An open window goes to the `tab` given.
+  - Its elements are `autocorrect.tab.autocorrect` and `.autoformat`, a box `autocorrect.box.<switch>` for each switch of `autocorrect.options`,
+    `autocorrect.language`, `.replace`, `.with`, `.add`, `.delete`, `.row.<n>` (the pairs on view), `.exceptions`, `.ok` and `.cancel`. The window over it has
+    `autocorrect.exceptions.tab.first-letter` and `.initial-caps`, `.word`, `.add`, `.delete`, `.row.<n>`, `.ok` and `.cancel`.
+  - OK sends one `autocorrect.options` with the boxes that changed, one `autocorrect.remove_entry` or `autocorrect.set_entry` for each pair that changed, language by
+    language, and one `autocorrect.exceptions` for each word added or taken out. Cancel and Escape send nothing. Escape closes the window in front only.
+  - The window state's `autoCorrectDialog` is `{tab, language, exceptions}` or null: `tab` is `autocorrect` or `autoformat`, `language` the primary subtag of the
+    list shown, and `exceptions` `first-letter`, `initial-caps` or null.
 - **`window.displayLanguage`**: `auto` shows English when the system prefers no offered language. The offered languages are
   `en`, `da`, `de`, `es`, `fr`, `it` and `sv`. The setting is `[interface] language`. The window state has
   `displayLanguage` and `displayLanguageNow`, the code in effect.
@@ -2127,18 +3619,44 @@ The clipboard's rules are on [the clipboard page](clipboard.md). Among them are 
 
 - **`window.recentNumber`**: the setting is `[interface] recent_count`. Anything else than 0 to 50 is refused
   in words.
-- **`window.recoveryInterval`**: desktop only. The setting is `[interface] recovery_minutes`, and a window with no settings
-  keeps it for its run. Anything else than 0 to 120 is refused in words. The window state's `recovery.interval` says it.
-- **`window.recover`**: File, Recover Drawings, desktop only. The Recover drawings card lists the recovery copies that no
-  running window owns, newest first. Each has its name, its file (or Never saved) and when it was written, told as the recent
-  list tells a time.
-  - With none it is refused in words (`no recovery copies are listed`). A copy that Open put on view leaves the list.
+- **`window.recoveryInterval`**: the setting is `[interface] recovery_minutes`, and `browser_recovery_minutes` in the browser. A
+  window with no settings keeps it for its run. Anything else than 0 to 120 is refused in words. The window state's
+  `recovery.interval` says it.
+  - When the browser writes a copy, and what it says when it cannot, is in [Recovery in the
+    browser](file.md#recovery-in-the-browser).
+  - 0 takes the copies of the open drawings away at once. The Options dialog, on OK with the box cleared, then asks
+    `recovery.ask.remove` or `recovery.ask.keep` for the copies the list has.
+- **`window.keepLastVersion`** `{on}`: desktop only. The setting is `[interface] keep_last_version`, and a window with no
+  settings keeps it for its run. `on` must be true or false. Turning it off removes nothing: the Options dialog, on OK with the box
+  cleared, asks Remove or Keep while versions are kept.
+- **`window.openExported`** `{on}`: desktop only. The setting is `[interface] open_exported_picture`, on at first, and a window with no settings keeps it for its run. `on`
+  must be true or false. While it is on, a picture that a person exports (PNG, JPG, GIF, TIFF, BMP, SVG, EMF or WMF) is opened with the system's program for its type, after it
+  is written. A PDF, a web page, a diagram, a presentation and a program's export open nothing. When no program shows the file, the notice says so and the file stays.
+- **`window.recover`**: File, Recover Drawings. The Recover drawings card lists the recovery copies that no running window or page
+  owns, newest first. Each has its name, its file (or Never saved) and when it was written, told as the recent list tells a time.
+  The copy of a stencil has Stencil in the place of the file, and the file as its tip.
+  - The copies of a crash come first. The versions of drawings closed without saving follow under Closed without saving, each with
+    when it was closed and the day until which it is kept, and Discard All, which asks (`recovery.discardAll`, `recovery.ask.discard`
+    and `recovery.ask.cancel`). The card opens by itself at start only for the copies of a crash. A kept version goes after seven
+    days, past the ten newest, or when the store needs its room, the oldest first and before any copy of a crash. A copy of a kind this
+    build does not know is listed, and Open says why it cannot.
+  - The box of the Options dialog, cleared, asks `recovery.ask.remove` or `recovery.ask.keep`.
+  - With none it is refused in words (`no recovery copies are listed`). Open shows a drawing's copy in a separate tab, and
+    lists a stencil's with the stencils of the drawing in front, open for editing. The copy leaves the list. The card stays
+    open while others are left. See [Desktop recovery](file.md#desktop-recovery).
+  - In the browser a file has no folder in the list, and there are no kept versions and no copies of stencils. A drawing opened
+    from a copy goes on in that copy: its next one takes the place. A saved drawing keeps its copy until the browser has taken
+    the file.
   - The card's elements are `recovery.open.<n>` and `recovery.discard.<n>`, one pair for each copy, `recovery.later` and its
-    help button `dialog.help.recovery`. Open is greyed while the drawing on view has unsaved changes or the card waits for
-    its worker. A program opens a copy only inside a [read root](../control-protocol.md#keeping-files-to-folders), and
+    help button `dialog.help.recovery`. Open and Discard are greyed while the card waits for its worker. A program opens a
+    copy only inside a [read root](../control-protocol.md#keeping-files-to-folders), and
     discards one only inside a write root, where roots are given.
-  - The window state's `recovery` is `{interval, copies, card}`: the minutes, how many copies the list holds and whether the
-    card is open.
+  - The window state's `recovery` is `{interval, copies, kept, rows, card}`. It holds the minutes, the number of copies in the list
+    and how many of them are kept versions. `card` says whether the card is open.
+    - `rows` has a `{kind, closed}` for each copy, in the order of the list. `kind` is `drawing`, `stencil`, or `unknown` for a
+      copy that a newer version made, and null for a copy whose details cannot be read. `closed` is when the drawing was closed
+      without saving, and null for a copy of a crash.
+    - No row names a drawing, a stencil or a file, so that a program held to read roots learns none outside them.
 - **`window.newScreenOnLaunch`**: whether the next start shows the File view on Home with the blank drawing behind it. The
   setting is `[interface] new_screen_on_launch`. It shows no File view and is no edit. The window state's
   `newScreenOnLaunch` says the setting.
@@ -2156,7 +3674,7 @@ The clipboard's rules are on [the clipboard page](clipboard.md). Among them are 
   - A stencil opened by `engine.execute stencil.open` is listed and shown too.
 - **`shapes.retryStencil`**: Try Again under a built-in stencil whose file the browser could not fetch. It is refused in
   words (`bad_params`) for a stencil that has not failed. A window that reads its stencil files itself never has a stencil
-  that failed.
+  that failed. Try Again under a search that lacks the other stencils sends the id `stencil-masters`, the list of shapes.
 - **`arrange.changeShape`**: Home, Editing, Change Shape. It is greyed with nothing selected and while the document's
   `DocLockReplace` is on.
   - Each changed shape takes another id (`shape.change` answers `renumbered`), and the selection takes those
@@ -2164,23 +3682,26 @@ The clipboard's rules are on [the clipboard page](clipboard.md). Among them are 
   - While the menu is open, the gallery's tiles are `ribbon.Home.changeShape.<master>`.
 - **`arrange.group`**, **`arrange.ungroup`**: `shape.group` of the shapes selected, and the group is selected. It groups one
   shape alone too, unless it is a group. One member of a group alone moves into a group of its own.
-  `shape.ungroup` selects the members.
+  `shape.ungroup` selects the members. A person who chooses Ungroup for a grouped shape made from a master
+  is asked first, with the elements of `arrange.convert_to_group`. Group on one part of such a shape asks
+  nothing, and the shape keeps its master.
 - **`arrange.add_to_group`**: `shape.add_to_group` into the group selected with the shapes, which stays selected. With
   several groups the first group selected takes the others too, a loose shape selected before it included. It is greyed
   unless a group is selected with at least one other shape of the same list.
 - **`arrange.remove_from_group`**: the members are selected afterwards, and the status bar says what a lock kept. A group
-  that loses its last member is deleted in the same step. It is greyed unless a member of a group is selected.
-- **`arrange.convert_to_group`**: `shape.convert_to_group` of the SVG, EMF and WMF pictures among the shapes selected, or,
+  that loses its last member is deleted in the same step. It is greyed unless a member of a group is selected. A part of a shape made
+  from a master asks first, as `arrange.ungroup` does.
+- **`arrange.convert_to_group`**: `shape.convert_to_group` of the SVG, EMF, WMF and StarView pictures among the shapes selected, or,
   with none, of the plain shapes. The groups made are selected. The status bar says what was left as it is, what was drawn
   differently, and a refusal. It is greyed with nothing selected and for a group alone.
-  - When a person chooses it for a shape made from a master, the window asks first (`breakmaster.ok`,
-    `breakmaster.cancel`).
+  - When a person chooses it for a whole shape made from a master, the window asks first (`breakmaster.ok`,
+    `breakmaster.cancel`). For parts of a shape it asks nothing, and each keeps its link.
 - **`operations.offset`**, **`operations.fitCurve`**: they act on the shapes selected in the order the window keeps the
   selection in. The number is in the cells' own units, as the engine's are; the window's dialogs turn the page's measurement
   unit into them.
   - A refusal is the engine's words (`Offset needs a distance above 0 ...`, `Fit Curve's flags are 0 or a sum of 1 ...`).
-    They are enabled as the Offset and Fit Curve rows of the Operations menus are. Each is one undo step, and nothing is
-    selected after it.
+    They are enabled as the Offset and Fit Curve rows of the Operations menus are. Each is one undo step. The last copy
+    is selected after an Offset, and nothing after a Fit Curve.
 - **`operations.offsetDialog`**, **`operations.fitCurveDialog`**: the Offset dialog has a Distance box in the page's unit.
   The Fit Curve dialog has a Tolerance box and the boxes Periodic splines, Circular arcs and Break at abrupt changes.
   - OK reads the length in the page's unit and carries it through the drawing scale. A refusal stays in the dialog in words.
@@ -2191,9 +3712,34 @@ The clipboard's rules are on [the clipboard page](clipboard.md). Among them are 
   shapes selected, in the order the window keeps the selection in. The first selected is the first shape, and a rubber band
   selects back to front.
   - They are enabled when the engine allows the operation for the selection. A refusal is the engine's words (`nothing is
-    selected`, `Union needs two shapes at least ...`, `shape 1 cannot be deleted (LockDelete) ...`).
-  - Each is one undo step, and nothing is selected after it. They are the Developer tab's Operations menu, which the Draw
-    tab's Shape Operations group repeats.
+    selected`, `shape 1 cannot be deleted (LockDelete) ...`).
+  - Each is one undo step, and the last shape it made is selected after it, alone. They are the Developer tab's Operations menu,
+    which the Draw tab's Shape Operations group repeats.
+
+### Shapes that glide
+
+- **`window.transitions`**: the box Enable transitions of File, Options, Advanced, kept as `[interface] transitions`, on at
+  first. On, shapes go from the places they had to the places they come to, in 200 milliseconds, quick at first and slow at
+  the end.
+- **What glides.** Auto Align, Auto Space, Auto Align & Space, Align, Align Shapes, Distribute, Re-Layout Page, Move off Page
+  Breaks and the layouts of the Org Chart tab, from the ribbon, a dialog or Repeat. A drag, an arrow key, a typed place, a drop,
+  a paste, an Undo and a Redo jump.
+- A shape that the same step makes, such as a guide, stands at its place from the start.
+- **The drawing changes at once,** in one undo step. A glide is painted by the window alone. A press, a key, the wheel, a finger
+  or another command in the middle of one ends it and finds the shapes at the places they come to.
+- **A program's command never glides,** so a picture of the window after it shows the drawing as it is.
+- A shape that also turns or changes its size fades from the look it had to the look it has, and so does a connector laid anew.
+  The marks of the selection show again at the end.
+- **The view** glides in the same time to a place pressed in the Pan & Zoom pane, to a box drawn there, and to a position of its
+  slider reached by a press or a key. Any other drag there follows the hand.
+- **It jumps** when more than 100 shapes in view move or change, connectors laid anew among them, or the page has more than
+  2,000. It also jumps when the pictures of the shapes are not ready within 50 milliseconds. Of windows side by side, only the
+  one in front glides.
+- **Late pictures are waited for once.** After that, as many shapes or more jump at once, until a glide of fewer shapes comes in
+  time or the window starts anew.
+- **The system's wish for less motion wins** over the setting. Nothing glides either while the system has not answered.
+- The window state's `transitions` is `{on, lessMovement, gliding}`: the setting, that wish (null while it is not known) and
+  whether anything is on its way.
 
 ## The window state
 
@@ -2210,7 +3756,7 @@ above describes are named with it. This part says what the others hold.
   points to a paper inch. With them a client aims a drag at a place of the page.
 - **`pageRect`, `pointsPerInch` and `zoomPercent` are worked out from the view as it is when the answer is made, not read from
   the last frame.** A `view.pan` or `view.zoom` is in its own answer and in any `ui.inspect` after it, with no frame between.
-- `dirty` is whether the drawing has changes not saved.
+- `dirty` is whether the document of the view in front has changes not saved: the drawing, or a master.
 
 ### Tools, the selection and drags
 
@@ -2219,11 +3765,17 @@ above describes are named with it. This part says what the others hold.
 - `drawingTool` is the drawing tool the Drawing Tools split button's own part shows and runs: the one used last in the window,
   `rectangle` in a window that has used none.
 - `selection` lists the shapes selected, and `editingText` is true while a text box is open.
+- `shape_focus` is the `ID` of the shape on the page that has the focus of [Tab from shape to shape](#tab-from-shape-to-shape), or
+  null. `shape_walk` is true from Tab or Shift+Tab until Enter, Escape, a press of the pointer, another page or an added shape.
+- `scrollLock` is whether [Scroll Lock](#scrolling) was on at the last press of an arrow key, Page Up or Page Down in the drawing.
+  It is null before such a press, and where the system cannot tell.
 - `textBlock` is null unless the Text Block tool is on and one shape is selected. Then it is `{corners, pin, direction}` of
   the shape's text block on the page in inches: the four corners in the order of the block's own frame, the pin it turns
   about, and the way the text runs in degrees.
-- `drag` is null, or where the drag in progress would land: `{delta, sized, turned, corners, guideAt, guidePoint, snap,
+- `drag` is null, or where the drag in progress would land: `{delta, copy, sized, turned, corners, guideAt, guidePoint, snap,
   marks}`.
+  - `copy` is true while a drag of shapes would copy them, because Ctrl (Command on a Mac) is held at the time. It is false for a
+    move and for every other drag.
   - `guidePoint` is the `{x, y}` a guide point is dragged to. `snap` says whether the release sends `snap`. `turned` is the
     angle in degrees a turn by the rotation handle comes to.
   - `corners` is the Text tool's drag as `[[x, y], [x, y]]` in inches: the corner the press landed at, and the pointer's. The
@@ -2231,21 +3783,36 @@ above describes are named with it. This part says what the others hold.
   - `marks` lists what the preview draws, each `{mark: "line" | "gap" | "place" | "size" | "angle", ...}` with its segment
     (`from`, `to`) and its `label` where it has one.
 - `lastSnap` is the `snap` of the answer of the last command a drag sent, with `held`, or null.
+- `snapTip` is null, or the words of the tip at the pointer while a drag on the drawing holds a point near something it can
+  snap or glue to, such as `Glue to Connection Point` ([Snapping in the window](page.md#snapping-in-the-window)). The tip of a
+  dragged master is drawn but is not listed here.
+- `ruler_marks` is null unless the rulers show and shapes are being moved or resized, or a master from the Shapes window is over the drawing area. Then it is `{x, y}`, where the dotted lines
+  on the top and the left ruler stand, in inches on paper. They mark the box round what is dragged, turned with each shape: `x` is its left edge, middle and right edge, and `y` its bottom, middle and top.
+  A shape that a move lock holds counts where it really goes, and a snap counts where the shape lands. A turn, a guide, a connector's end and text show none, and so does a master that takes the page or a Separator.
 - `extensionMarks` are the dotted extension lines shown while a drawing tool is on and no button is down. Each is `{mark:
   "extension", option, points, shape, hit}`, as `drag.marks` has them during a drag.
 - `pageResize` is null unless a Ctrl drag of a page edge is on. Then it is the words of the label the drag shows: the two
   sides of the page it would make, in the unit of Page Setup's Custom size boxes.
 - `container` is `{selected, heldBy}`. `selected` holds the ids of the containers among the shapes selected, which bring the
-  Container Format tab. `heldBy` holds, for each shape selected that is no container, the containers that hold it, which
-  light.
+  Container Format tab. `heldBy` holds, for each shape selected that is no container and has one, `{id, containers}` with the one
+  container named for it (`container.info`'s `container`). That one lights in the edit colour, and never the list of lanes or the
+  phase.
 
 ### Panes and windows
 
-- `panes` lists the panes open: the panes of each space from the top of the stack down.
+- `panes` lists the panes docked at the right: the panes of each space from the top down.
+- `paneShares` lists each of those spaces' part of the dock's height, 0 for one that is folded ([the docks](#the-docks)).
+- `paneDocks` holds the same for each side: `{left, right, top, bottom}`, each `{panes, shares}`.
+- `paneAutoHide` lists what hides by itself, `shapes` among them, and `paneAutoFit` the panes whose AutoFit is on.
+- `paneUnfolded` is the folded pane that stands open over the drawing, or null.
+- `paneDrag` is null unless a title is held. Then it is `{pane, side}`, with the side at which the pane stands docked, or null while it
+  floats.
+- `shapesDock` is the side at which the Shapes window docks.
 - `explorerOpen` lists the branches of Drawing Explorer that are unfolded.
 - The Shapes window's keys are `shapesSelection`, the selected master ids in the order chosen, and `shapesFocus`, the part
-  with the keyboard (`collapse`, `expand`, `search`, `more`, `title:<id>`, `tile:<id>`) or null. The key `stencilOrder` holds the
-  stencil ids in the title list's order, and `shapesTips` whether tiles have tips.
+  with the keyboard (`collapse`, `expand`, `search`, `more`, `title:<id>`, `tile:<id>`, `moreResults:<stencil id>`,
+  `openStencil:<stencil id>`, `expandShapes:<stencil id>`) or null. The key `stencilOrder` holds the stencil ids in the title
+  list's order, and `shapesTips` whether tiles have tips.
 - `altText` is null unless the Alt Text tab of Format Shape is on the screen. Then it is `{shapes, blocked, title,
   description, canClear}`.
   - `blocked` is the words that stop both boxes: no shape selected, more than 256, or a locked layer.
@@ -2309,7 +3876,7 @@ above describes are named with it. This part says what the others hold.
     `all` or `selected`, and each pair as `data.autolink` takes it.
   - `question` is `{set, row, page, shapes}`.
 - `fileDialog` is the file dialog that is open (`open`, `save`, `export`, `picture`, `stencil`, `print`, `linkFile`,
-  `compareDrawing`, `compareResults`, `dataFile`, `employeeTable`, `reportFile` or `dictionary`), or null. One is open at
+  `compareDrawing`, `compareResults`, `dataFile`, `employeeTable`, `orgPeople`, `pictureFolder`, `reportFile`, `dictionary` or `rulesDrawing`), or null. One is open at
   a time. While one is, the buttons and keys of the others do nothing, and a command that asks for another is refused in
   words.
   - A chooser answers only the drawing it was opened for. When another drawing has replaced that one, nothing is saved,
@@ -2319,7 +3886,7 @@ above describes are named with it. This part says what the others hold.
 - `print` is the Print view's state: `{destination, copies, collate, two_sided, color, pages, sheet, sheets, zoom,
   plan_error, printers, service, busy, last, preview: {requested, received, drawn, lost}}`.
 - `splash` is `start` while the popup at the start is up, `about` for the one `app.about` shows, else null.
-- `licenses` is `{rows, offset, text}` while the Third-party licences window is open, else null.
+- `licenses` is `{rows, offset, text}` while the Third-party licenses window is open, else null.
   - `rows` is the number of rows of its list, and `offset` is where the list is scrolled to in points.
   - `text` is `ready`, `waiting` (on its way) or `failed`. `rows` is 0 unless it is `ready`. With `failed` comes `error`, the
     reason in words.

@@ -697,14 +697,14 @@ fn a_group_inside_a_group_master_is_drawn_to_its_members() {
 /// A group set to select the group only (`SelectMode` 0) has no members for a pointer, and its tile still draws them: it shows the group as it is.
 #[test]
 fn a_group_set_to_group_only_is_drawn_to_its_members_too() {
-    let members = shape(6, &member_cells(0.2, 0.6, 0.8, 0.8));
+    let members = shape(6, &member_cells(0.2, 0.6, 1.2, 0.8));
     let group = group_xml(5, 3.0, 2.0, r#"<Cell N="SelectMode" V="0"/>"#, &members);
     let (w, _dir) = window_on_file(vec![MasterSpec::new(1, "Only").shapes(&group)]);
     assert_eq!(w.state().tile_art(Some("file-1"), "1"), Some("outline"));
     let (pixels, tile) = card(&w, "Only");
     let at = |x: f64, y: f64| on_tile(tile, (1.0, 2.0 / 3.0), (x / 3.0, y / 3.0));
-    assert!(pixels.inked(at(0.2, 1.0)) && pixels.inked(at(1.0, 1.0)), "the member's sides");
-    assert!(pixels.bare(at(3.0, 2.0)) && pixels.bare(at(1.5, 1.0)), "and not the group's box");
+    assert!(pixels.inked(at(0.2, 1.0)) && pixels.inked(at(1.4, 1.0)), "the member's sides");
+    assert!(pixels.bare(at(3.0, 2.0)) && pixels.bare(at(2.0, 1.0)), "and not the group's box");
 }
 
 // ---- a look at the marks -----------------------------------------------------------------------------------------------------------------

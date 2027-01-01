@@ -18,12 +18,12 @@ impl std::fmt::Display for ViewError {
             }
             ViewError::NoSection { name, hidden: false, shown } => {
                 let list: Vec<&str> = shown.iter().take(16).map(String::as_str).collect();
-                write!(
-                    f,
-                    "this sheet shows no section {name}: it shows {}{}",
-                    list.join(", "),
-                    if shown.len() > list.len() { ", and more" } else { "" }
-                )
+                let sections = list.join(", ");
+                if shown.len() > list.len() {
+                    write!(f, "this sheet shows no section {name}: it shows {sections}, and more")
+                } else {
+                    write!(f, "this sheet shows no section {name}: it shows {sections}")
+                }
             }
         }
     }

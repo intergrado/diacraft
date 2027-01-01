@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use diacraft_doc::{Owner, Resolver, ShapeType, TextPart};
+use diacraft_doc::{Owner, ShapeType, TextPart};
 use diacraft_engine::draw::shown_parts_with;
 use diacraft_engine::external::{self, External, Kind, Read};
 use diacraft_engine::{ClipboardOffer, EngineError, Received, Session};
@@ -11,7 +11,9 @@ use serde_json::{Value, json};
 
 use crate::draw::shapes::edit::{doc, num, paste_step};
 use crate::io::clipboard::external_paste::{Scratch, jpeg_header, png_bytes};
-use crate::{blank_session, run, snapshot};
+use crate::io::clipboard::pasted_text_size::drawn_lines;
+use crate::{blank_session, run, share_the_bundled_faces, snapshot};
+use diacraft_engine::draw::worked::Worked;
 
 /// A rectangle at the top left, and a group of a rectangle and a label at the bottom right, on a drawing of 2 in by 1 in.
 const DRAWING: &str = "<svg xmlns='http://www.w3.org/2000/svg' width='192' height='96'>\
@@ -52,9 +54,9 @@ fn assert_cells(s: &Session, id: u32, want: [(&str, f64); 4]) {
 
 fn words(s: &Session, id: u32) -> String {
     let d = doc(s);
-    let res = Resolver::new(d);
+    let worked = Worked::new(d);
     let at = d.find_shape(Owner::Page(1), id).unwrap();
-    shown_parts_with(&res, &at).iter().filter_map(|p| if let TextPart::Chars(t) = p { Some(t.to_string()) } else { None }).collect()
+    shown_parts_with(&worked, &at).iter().filter_map(|p| if let TextPart::Chars(t) = p { Some(t.to_string()) } else { None }).collect()
 }
 
 #[test]
@@ -116,6 +118,7 @@ fn content_pasted_at_a_place_is_stepped_on_from_it() {
 
 #[test]
 fn text_becomes_a_text_box_that_holds_its_lines() {
+    share_the_bundled_faces();
     let mut s = blank_session();
     let before = snapshot(&s);
     let long = "A line of some length that is longer than one inch of letters";
@@ -123,8 +126,9 @@ fn text_becomes_a_text_box_that_holds_its_lines() {
     let id = paste(&mut s, json!({"x": 4.0, "y": 5.0}))[0];
     assert_eq!(words(&s, id), format!("{long}\nÜnïcødé ✓"));
     let (width, height) = (num(doc(&s), id, "Width"), num(doc(&s), id, "Height"));
-    assert!(width > 3.0 && width <= 8.0, "wide enough for the line: {width}");
-    assert!(height >= 0.5 - 1e-9, "tall enough for both lines: {height}");
+    let longest = drawn_lines(&s, id).into_iter().map(|line| line.1).fold(0.0, f64::max);
+    assert!((width - (longest + 8.0 / 72.0)).abs() < 1e-3, "width {width} is the longest line {longest} and the margins");
+    assert!((height - (2.0 * 0.2 + 8.0 / 72.0)).abs() < 1e-3, "height {height} is that of two lines");
     assert_cells(&s, id, [("PinX", 4.0), ("PinY", 5.0), ("FillPattern", 0.0), ("LinePattern", 0.0)]);
     run(&mut s, "edit.undo", json!({}));
     assert_eq!(snapshot(&s).document, before.document, "one undo step");
@@ -132,7 +136,12 @@ fn text_becomes_a_text_box_that_holds_its_lines() {
     receive(&mut s, &read_of(Kind::Text, "x".repeat(2_000).as_bytes()));
     let id = paste(&mut s, json!({}))[0];
     let (width, height) = (num(doc(&s), id, "Width"), num(doc(&s), id, "Height"));
-    assert!(width <= 8.0 && height > 1.0 && height <= 0.8 * page_cell(&s, "PageHeight") + 1e-9, "{width} {height}");
+    let page_width = page_cell(&s, "PageWidth");
+    let want_width = (0.8 * page_width).clamp(1.0, 8.0);
+    let want_height = drawn_lines(&s, id).len() as f64 * 0.2 + 8.0 / 72.0;
+    assert!((width - want_width).abs() < 1e-6, "the greatest width: {width}, want {want_width}");
+    assert!((height - want_height).abs() < 1e-3, "height {height} is that of its lines, {want_height}");
+    assert!(height > 1.0 && height <= 0.8 * page_cell(&s, "PageHeight") + 1e-9, "{width} {height}");
 }
 
 #[test]
@@ -150,7 +159,7 @@ fn the_pictures_of_a_list_of_files_come_a_step_apart_in_one_undo_step() {
     let answer = run(&mut s, "edit.paste_external", json!({"x": 2.0, "y": 6.0}));
     let made = ids(&answer);
     assert_eq!(made.len(), 3);
-    // For another program's content: each picture of a list goes a step right and down of the one before, 3% of the page's width.
+    // For another program's content: each picture of a list goes a step right and down of the one before, 3% of the page's longer side.
     let step = paste_step(doc(&s), 1);
     for (n, id) in made.iter().enumerate() {
         let on = step * n as f64;
@@ -254,12 +263,12 @@ fn an_svg_goes_on_the_page_as_editable_shapes_at_its_size_on_paper_whatever_the_
         let shape = d.page(1).unwrap().shapes.iter().find(|sh| sh.id == group).unwrap();
         assert_eq!((shape.kind.clone(), shape.children.len()), (ShapeType::Group, 2), "scale {k}");
         let members: Vec<u32> = shape.children.iter().map(|m| m.id).collect();
-        let res = Resolver::new(d);
+        let worked = Worked::new(d);
         let label = members
             .iter()
             .find(|id| {
                 let at = d.find_shape(Owner::Page(1), **id).unwrap();
-                shown_parts_with(&res, &at).iter().any(|p| matches!(p, TextPart::Chars(t) if t.contains("Label")))
+                shown_parts_with(&worked, &at).iter().any(|p| matches!(p, TextPart::Chars(t) if t.contains("Label")))
             })
             .copied()
             .expect("the label is a text of a member");

@@ -37,6 +37,31 @@ fn a_built_in_templates_data_is_left_out_and_a_drawing_with_none_has_nothing_to_
     }
 }
 
+/// **The boxes of Protect Document and the print header and footer are the drawing's own**: with them on, the drawing still holds a built-in template's data and nothing more of a package's, and the copy
+/// keeps each element as it is beside the Snap & Glue words. A box taken off again stays in the settings, as 0.
+#[test]
+fn a_templates_data_is_left_out_of_a_protected_drawing_with_a_header_which_keeps_both() {
+    for spec in template::templates() {
+        let mut s = crate::Session::new();
+        s.execute("file.new", &serde_json::json!({ "template": spec.id })).unwrap();
+        for (command, params) in [
+            ("document.protect", serde_json::json!({ "styles": true, "shapes": true, "masters": true })),
+            ("document.protect", serde_json::json!({ "masters": false })),
+            ("file.set_print_header_footer", serde_json::json!({ "header_left": "Plan", "footer_right": "2" })),
+        ] {
+            s.execute(command, &params).unwrap();
+        }
+        let doc = s.document().unwrap();
+        let bare = without_skeleton(doc).unwrap_or_else(|| panic!("{}: the skeleton's data is left out", spec.id));
+        assert_eq!(bare.protect_box_elements().len(), 3, "{}", spec.id);
+        assert_eq!(bare.protect_box_elements(), doc.protect_box_elements(), "{}", spec.id);
+        assert_eq!(bare.print_header_footer(), doc.print_header_footer(), "{}", spec.id);
+        assert_eq!(bare.snap_words(), doc.snap_words(), "{}", spec.id);
+        assert!(bare.passthrough_but_carried_settings().is_empty() && bare.settings_are_made_by_the_model(), "{}: nothing else", spec.id);
+        assert!(bare.parts.is_empty(), "{}", spec.id);
+    }
+}
+
 /// Anything of VSDX that is not exactly a built-in template's stays, whichever part of it: an extra row, an extra part, an extra element of the document's, or a row that is not the skeleton's.
 #[test]
 fn data_that_is_not_exactly_a_templates_is_not_left_out() {

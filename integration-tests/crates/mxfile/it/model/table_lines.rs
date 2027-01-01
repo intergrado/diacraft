@@ -75,7 +75,7 @@ fn sorted(mut pieces: Vec<Piece>) -> Vec<Piece> {
 /// The pieces that the second section of a table of `w` by `h` px draws.
 fn lines(shape: &Shape, (w, h): (f64, f64)) -> Vec<Piece> {
     let geo = S(shape).geo();
-    let Some(section) = geo.get(1) else { return Vec::new() };
+    let Some(section) = geo.last().filter(|_| geo.len() > 1) else { return Vec::new() };
     let (kinds, points) = (section.kinds(), section.draw());
     sorted(
         (1..points.len())
@@ -101,12 +101,13 @@ fn v104_the_lines_of_a_table_are_those_that_its_keys_leave() {
         let (_, shape) = read(&v104(keys, 30, [60, 60, 60], false));
         assert_eq!(lines(&shape, (180.0, 150.0)), want(expected), "{keys:?}");
         let geo = S(&shape).geo();
-        assert_eq!(geo.len(), 2, "{keys:?}: the box, and the lines");
-        assert!(!geo[0].flag("NoLine"), "{keys:?}: the box keeps the table's border");
-        assert!(geo[1].flag("NoFill") && !geo[1].flag("NoLine"), "{keys:?}: the lines take the border's colour and width");
+        assert_eq!(geo.len(), 3, "{keys:?}: the title's fill, the box, and the lines");
+        assert!(geo[0].flag("NoLine") && !geo[0].flag("NoFill"), "{keys:?}: the title is filled and has no line");
+        assert!(geo[1].flag("NoFill") && !geo[1].flag("NoLine"), "{keys:?}: the box keeps the table's border");
+        assert!(geo[2].flag("NoFill") && !geo[2].flag("NoLine"), "{keys:?}: the lines take the border's colour and width");
     }
     let (_, unlined) = read(&v104("strokeColor=none;", 30, [60, 60, 60], false));
-    assert_eq!(S(&unlined).geo().len(), 1, "a table with no line has none inside");
+    assert_eq!(S(&unlined).geo().len(), 2, "a table with no line has none inside");
 }
 
 #[test]
@@ -173,6 +174,6 @@ fn a_table_of_cells_that_each_claim_every_row_and_column_is_read_with_no_more_li
         }
     }
     let (_, shape) = read(&cells);
-    let rows = S(&shape).geo().get(1).map_or(0, |section| section.kinds().len());
+    let rows = S(&shape).geo().last().map_or(0, |section| section.kinds().len());
     assert!(rows <= 4 * 600 + 2, "{rows} rows for 600 cells");
 }

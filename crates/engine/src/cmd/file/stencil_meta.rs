@@ -12,10 +12,8 @@ use std::sync::Arc;
 use diacraft_container::xml::xml_char;
 use diacraft_doc::{Document, Master, Owner, RawAttrs, Resolver, SheetRef, alt_text};
 
-use crate::Session;
 use crate::draw::alt_text::MAX_TEXT_CHARS;
-use crate::file::OpenFile;
-use crate::stencil::quick;
+use crate::stencil::{Lasting, quick};
 
 /// The title a new drawing is given (`Document::new_blank`): a name no person chose.
 const NEW_DRAWING_TITLE: &str = "Untitled";
@@ -67,12 +65,12 @@ impl<'a> Texts<'a> {
     }
 
     /// The master of this document, the drawing's file, that is `master` of the drawing (`alone`: whether the drawing holds one master of its `ID`; `place`: how many masters like it come
-    /// before it). With one master of the `ID` on both sides it is that one, with the same `UniqueID` and `BaseID`. Among masters that share an `ID` it is the one of the same [`Mark`] at the
-    /// same place: never another master's row.
+    /// before it). With one master of the `ID` on both sides it is that one, where it is the same master, also when a person changed it ([`Lasting`]). Among masters that share an `ID` it
+    /// is the one of the same [`Mark`] at the same place: never another master's row.
     fn same_master(&self, master: &Master, alone: bool, place: usize) -> Option<&'a Master> {
         if alone && self.alone(master.id) {
             let found = self.doc.masters.get(self.ids.get(&master.id)?.0)?;
-            return (found.unique_id == master.unique_id && found.raw.get("BaseID") == master.raw.get("BaseID")).then_some(&**found);
+            return Lasting::is_still(master, found).then_some(&**found);
         }
         let at = *self.marked.get(&mark(master))?.get(place)?;
         self.doc.masters.get(at).map(|found| &**found)
@@ -146,14 +144,6 @@ pub(super) fn for_session(mut doc: Document, drawing: Option<&Document>) -> Docu
         doc.set_diacraft_child(quick::CHILD, Some(&attrs));
     }
     doc
-}
-
-/// Adopt the stencil reading with the live drawing's metadata. Keep the unmodified reading as the baseline for the next save.
-pub(super) fn adopt(s: &mut Session, reading: Document, file: OpenFile, drawing: Option<&Document>) {
-    if drawing.is_none() {
-        return s.adopt_saved(reading, file);
-    }
-    s.adopt_saved_with(for_session(reading.clone(), drawing), file, reading);
 }
 
 /// The title the file is given, when it is not the drawing's: for a drawing whose title is no name, none in a new file, and its own file's title in a save into it.

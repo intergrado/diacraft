@@ -457,18 +457,19 @@ fn a_group_and_its_members_lose_the_theme_and_a_theme_brings_them_back() {
     assert_eq!(check_session(&s), Ok(()));
 }
 
-/// A group with a member on a locked layer is refused as a shape on a locked layer is, and the member keeps its cells.
+/// A group with a member on a locked layer is refused as a shape on a locked layer is, and neither the member nor the rest of the group changes a cell.
 #[test]
 fn a_group_with_a_member_on_a_locked_layer_keeps_its_theme() {
     let (mut s, p1, _) = themed_pair();
     let third = drop_shape(&mut s, "rectangle", 3.0, 2.0);
-    let group = run(&mut s, "shape.group", json!({"ids": [p1, third], "page": 1}))["id"].clone();
+    let group = u32::try_from(run(&mut s, "shape.group", json!({"ids": [p1, third], "page": 1}))["id"].as_u64().unwrap()).unwrap();
     run(&mut s, "layer.add", json!({"name": "Held"}));
     run(&mut s, "layer.assign", json!({"ids": [p1], "layers": ["Held"]}));
     run(&mut s, "layer.set", json!({"layer": "Held", "lock": true}));
-    let before = own_cells(&s, p1);
-    let answer = s.execute("shape.remove_theme", &json!({"ids": [group], "page": 1}));
-    assert_eq!(own_cells(&s, p1), before, "the member is on a locked layer: {answer:?}");
+    let before = [p1, third, group].map(|id| own_cells(&s, id));
+    let words = s.execute("shape.remove_theme", &json!({"ids": [group], "page": 1})).unwrap_err().to_string();
+    assert!(words.contains("\"Held\""), "{words}");
+    assert_eq!([p1, third, group].map(|id| own_cells(&s, id)), before, "the member is on a locked layer: {words}");
 }
 
 // ---- parameters and what can ask -------------------------------------------------------------------------------------------------------------
@@ -517,7 +518,7 @@ fn whether_a_theme_can_be_removed_is_answered_without_a_search_for_each_shape_na
     ids.extend((0..200_u32).map(|n| drop_shape(&mut s, "rectangle", 1.0 + f64::from(n % 10) * 0.5, 2.0)));
     diacraft_doc::work::reset();
     assert!(theme::can_remove_theme(doc(&s), 1, &ids));
-    assert!(theme::themes_allowed(doc(&s), 1, &ids));
+    assert!(theme::themes_allowed(doc(&s), 1, ids[0]));
     let visits = diacraft_doc::work::finds_visited();
     assert!(visits <= u64::try_from(ids.len()).unwrap(), "{visits} shapes gone past in searches by number for {} shapes named", ids.len());
 }

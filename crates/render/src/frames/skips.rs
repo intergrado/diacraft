@@ -52,12 +52,13 @@ pub enum SkipKind {
     MissingGlyphs,
     /// A block of text has more glyphs than one block draws: the rest are not drawn.
     GlyphsCut,
-    /// Letters an export could not write as text (a face that cannot be embedded, letters that are not one glyph each) and wrote as outlines:
-    /// they look the same and cannot be selected or searched. A made-up bold or slant is written as text.
+    /// Letters an export could not write as text (a face that cannot be embedded, a letter no face draws, a joined script in an SVG) and wrote as
+    /// outlines: they look the same and cannot be selected or searched. The count is of pieces: the words beside such letters are text. So are a
+    /// made-up bold or slant, a ligature and a letter the face builds from its base and marks.
     TextAsOutlines,
     /// An `Ink` shape: its fallback picture is drawn, or nothing when it has none.
     InkNoPicture,
-    /// An EMF or WMF picture whose header no reader takes: a placeholder is drawn.
+    /// A metafile whose header no reader takes: a placeholder is drawn.
     MetafilePlaceholder,
     /// A metafile drawn, but not in full. The specification names one detail for each picture, the first of these that applies, and
     /// the sample says the others. The EMF records drew an EMF+ file whose EMF+ half could not be played.
@@ -98,16 +99,17 @@ pub enum SkipKind {
     PatternOutsideTable,
     /// A line weight wider than the renderer strokes: drawn at the widest.
     StrokeClamped,
-    /// A line end drawn by DiaCraft's own rule where no source gives its box or size: a number no source measures, in the box gives it,
-    /// or a size class outside 0 to 6, drawn as class 2.
+    /// A line end of a size class outside 0 to 6, drawn as class 2.
     LineEndApproximate,
     /// An open path with a line end asked for and **no direction anywhere** (every segment of no length), where there is nothing to turn the
     /// mark by: the path is drawn without it. The count is of paths.
     LineEndNoDirection,
-    /// A line end that is a master (`BeginArrow` 254) that cannot be drawn as one, so number 4 is drawn in its place: the `USE` names no master, the master is no line end (its
+    /// A line end that is a master (`BeginArrow` 254) that cannot be drawn as one, so number 4 is drawn in its place: the cell holds no `USE`, the master is no line end (its
     /// `PatternFlags` lack 2), it has no geometry, it is past the caps of `limits::MAX_END_SECTIONS`, `MAX_END_ROWS`, `MAX_END_SHAPES` or `MAX_END_DEPTH`, the line has more pieces than copies of it are drawn (`MAX_PATTERN_COPIES`, `MAX_PATTERN_PIECES`), or its box has no height. A master
     /// that is drawn as the line end it is is not counted.
     CustomLineEnd,
+    /// A line end that is a master by a `USE` that finds none in the drawing, as after its pattern was deleted: the line is drawn with no end there.
+    LineEndMissing,
     /// A compound line (double or triple) whose bands carry a dash pattern or a line end: no source says how they behave, so each band takes the stroke's dashes and the end is drawn
     /// once at the line's full size. A compound line with neither is drawn as its bands and is nothing to say.
     CompoundApproximate,
@@ -153,6 +155,8 @@ pub enum SkipKind {
     /// A shape whose drawing met a bug: that shape (and, for a group, its members) is missing, and the rest of the page is drawn. The first
     /// sample says which shape and what the bug said.
     ShapeFailed,
+    /// Shapes a layer hides that a file which writes them, not drawn, did not take: it would have passed its bytes with them ([`Target::wants_hidden`](crate::Target::wants_hidden)).
+    HiddenDropped,
 }
 
 /// One kind of thing left out or drawn by a stand-in: how many, and the first of them in words.

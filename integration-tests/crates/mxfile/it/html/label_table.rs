@@ -92,8 +92,16 @@ fn s_r25_text_and_the_six_named_references_and_numeric_references_are_characters
 
 #[test]
 fn s_r25_another_named_reference_is_kept_as_its_literal_text() {
-    let got = html("&copy; &hellip; &eacute; &unknown; &amp");
-    assert_eq!(lines(&got), ["&copy; &hellip; &eacute; &unknown; &amp"]);
+    let got = html("&unknown; &Copy; &amp &eacute");
+    assert_eq!(lines(&got), ["&unknown; &Copy; &amp &eacute"]);
+}
+
+#[test]
+fn s_r25_every_named_reference_of_the_html_standard_is_a_character() {
+    let got = html("&copy; &hellip; &eacute; &check; &NotEqualTilde; &amp;eacute;");
+    assert_eq!(lines(&got), ["\u{a9} \u{2026} \u{e9} \u{2713} \u{2242}\u{338} &eacute;"], "a name is decoded once");
+    let got = html("<font face=\"Caf&eacute;\">x</font>");
+    assert_eq!(runs(&got), [("x".to_owned(), RunFmt { family: Some("Caf\u{e9}".into()), ..fmt() })], "an attribute too");
 }
 
 #[test]
@@ -171,11 +179,23 @@ fn design_a_br_at_the_end_of_a_block_makes_no_line_of_its_own() {
 }
 
 #[test]
+fn s_r25_an_empty_line_before_the_end_of_a_block_stays() {
+    // The lines draw.io shows: a paragraph is one, and each break in it is one more. The block is at the start of the label, then at its end.
+    for (block, shown) in [("<div>a<br></div>", 1), ("<div>a<br><br></div>", 2), ("<div>a<br><br><br></div>", 3), ("<div><br></div>", 1)] {
+        for value in [format!("{block}b"), format!("b{block}")] {
+            let count: usize = lines(&html(&value)).iter().map(|line| 1 + line.matches(BR).count()).sum();
+            assert_eq!(count, shown + 1, "{value}");
+        }
+    }
+}
+
+#[test]
 fn s_r25_h1_to_h6_are_also_bold() {
-    for n in 1..=6 {
+    // Each level has its own share of the size round it, here of the 12 px of the label.
+    for (n, share) in (1..=6).zip([2.0, 1.5, 1.17, 1.0, 0.83, 0.67]) {
         let got = html(&format!("<h{n}>Title</h{n}>text"));
         assert_eq!(got.label.paras.len(), 2, "h{n}");
-        assert_eq!(got.label.paras[0].runs, [Run { text: "Title".to_owned(), fmt: bold() }], "h{n}");
+        assert_eq!(got.label.paras[0].runs, [Run { text: "Title".to_owned(), fmt: RunFmt { size_px: Some(12.0 * share), ..bold() } }], "h{n}");
         assert_eq!(got.label.paras[1].runs, [Run { text: "text".to_owned(), fmt: fmt() }], "h{n}");
     }
     // Any heading's end tag closes the heading that is open.
@@ -226,14 +246,14 @@ fn s_r25_formats_add_up_as_the_elements_nest() {
 
 #[test]
 fn s_r25_font_size_1_to_7_is_the_html_size_and_0_and_8_are_the_nearest() {
-    let px = [(0, 12.0), (1, 12.0), (2, 14.2), (3, 16.0), (4, 19.2), (5, 24.0), (6, 32.0), (7, 48.0), (8, 48.0), (99, 48.0)];
+    let px = [(0, 10.0), (1, 10.0), (2, 13.0), (3, 16.0), (4, 18.0), (5, 24.0), (6, 32.0), (7, 48.0), (8, 48.0), (99, 48.0)];
     for (n, want) in px {
         let got = html(&format!("<font size=\"{n}\">t</font>"));
         assert_eq!(runs(&got), [("t".to_owned(), sized(want))], "size {n}");
     }
     // The relative forms count from 3; a size that is no number says nothing.
     assert_eq!(runs(&html("<font size=\"+2\">t</font>")), [("t".to_owned(), sized(24.0))]);
-    assert_eq!(runs(&html("<font size=\"-1\">t</font>")), [("t".to_owned(), sized(14.2))]);
+    assert_eq!(runs(&html("<font size=\"-1\">t</font>")), [("t".to_owned(), sized(13.0))]);
     assert_eq!(runs(&html("<font size=\"big\">t</font>")), [("t".to_owned(), fmt())]);
     assert_eq!(runs(&html("<font size=5>t</font>")), [("t".to_owned(), sized(24.0))], "no quotes");
 }
@@ -275,12 +295,14 @@ fn s_r25_a_style_attribute_keeps_seven_properties_and_ignores_the_others() {
 #[test]
 fn s_r25_a_style_on_any_kept_element_is_read_and_on_one_that_is_not_kept_it_is_not() {
     let red = coloured(255, 0, 0);
-    for tag in ["span", "b", "i", "u", "s", "sub", "sup", "font", "a", "strong", "em", "div", "p", "li", "td", "blockquote"] {
+    for tag in
+        ["span", "b", "i", "u", "s", "sub", "sup", "font", "a", "strong", "em", "div", "p", "li", "td", "blockquote", "center", "code", "small"]
+    {
         let got = html(&format!("<{tag} style=\"color: red\">t</{tag}>"));
         let merged = got.label.paras.iter().flat_map(|p| p.runs.iter()).all(|r| r.fmt.color == red.color);
         assert!(merged && !got.label.paras.is_empty(), "{tag}: {:?}", got.label.paras);
     }
-    for tag in ["center", "code", "small", "label", "unknown"] {
+    for tag in ["label", "abbr", "unknown"] {
         let got = html(&format!("<{tag} style=\"color: red\">t</{tag}>"));
         assert_eq!(runs(&got), [("t".to_owned(), fmt())], "{tag}: its tags are not followed, so its style is not read");
     }
@@ -293,8 +315,8 @@ fn s_r25_a_style_font_size_is_px_pt_or_em_of_the_labels_size() {
     assert_eq!(size("font-size: 20px"), Some(20.0));
     assert_eq!(size("font-size: 9pt"), Some(12.0));
     assert_eq!(size("font-size: 1.5em"), Some(24.0), "an em is the size the cell has, 16 px here");
-    assert_eq!(size("font-size: 50%"), None, "a percentage is not one of the three");
-    assert_eq!(size("font-size: large"), None);
+    assert_eq!(size("font-size: 50%"), Some(8.0), "a percentage is of the size around");
+    assert_eq!(size("font-size: large"), Some(18.0));
     assert_eq!(size("font-size: -3px"), None);
     // No size is no size: the label's own size is the cell's, said by the text block and not by a run.
     assert_eq!(size("color: red"), None);
@@ -498,7 +520,7 @@ fn s_r25_a_script_that_is_never_closed_takes_the_rest_of_the_label() {
 
 #[test]
 fn s_r25_an_element_that_is_not_named_keeps_only_its_text() {
-    assert_eq!(lines(&html("<center>a</center><code>b</code><small>c</small><foo:bar x=\"1\">d</foo:bar>e")), ["abcde"]);
+    assert_eq!(lines(&html("<label>a</label><acronym>b</acronym><abbr>c</abbr><foo:bar x=\"1\">d</foo:bar>e")), ["abcde"]);
     assert_eq!(runs(&html("<marquee><b>a</b></marquee>")), [("a".to_owned(), bold())]);
 }
 

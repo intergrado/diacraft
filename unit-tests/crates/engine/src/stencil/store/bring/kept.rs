@@ -8,7 +8,7 @@ use diacraft_doc::{
     Section, Shape, ShapeList, Sheet, Style, Text, TextPart,
 };
 
-use super::super::{Refusal, bring_master, bring_with};
+use super::super::{NotBrought, Refusal, bring_master, bring_with};
 use super::{A, B, BOTH, alike_styles, cell, compares, master};
 
 const PLACES: [&str; 10] = ["shape", "text of a shape", "sheet of a shape", "sheet", "foreign data", "cell", "section", "row", "master", "style"];
@@ -119,10 +119,10 @@ fn a_relationship_in_a_texts_kept_element_a_connect_row_or_the_strict_namespace_
         shape.text = Some(Arc::new(text));
     }
     let mut doc = Document::new_blank();
-    assert_eq!(bring_master(&mut doc, &from, 0, BOTH), Err(Refusal::Pictures(1)), "text");
+    assert_eq!(bring_master(&mut doc, &from, 0, BOTH), Err(Refusal::Holds(NotBrought::Other, 1)), "text");
     // The Strict form of the namespace is the same namespace.
     let from = master_keeping(rel(crate::stencil::refs::NS_REL_STRICT));
-    assert_eq!(bring_master(&mut doc, &from, 0, BOTH), Err(Refusal::Pictures(1)), "strict");
+    assert_eq!(bring_master(&mut doc, &from, 0, BOTH), Err(Refusal::Holds(NotBrought::Other, 1)), "strict");
     // A `Connect` row of the master keeps an attribute the model has no field for.
     let mut from = master_keeping(element("Unrelated", Vec::new(), Vec::new()));
     {
@@ -132,11 +132,11 @@ fn a_relationship_in_a_texts_kept_element_a_connect_row_or_the_strict_namespace_
         c.raw.push("q:id", "rId1");
         m.connects = Connects::from_vec(vec![c]);
     }
-    assert_eq!(bring_master(&mut doc, &from, 0, BOTH), Err(Refusal::Pictures(1)), "connect");
+    assert_eq!(bring_master(&mut doc, &from, 0, BOTH), Err(Refusal::Holds(NotBrought::Other, 1)), "connect");
     assert_eq!(doc, Document::new_blank());
     // Unbound `r` is a relationship whatever its local name, and one bound here to something else is not.
     let from = master_keeping(element("Thing", vec![("r:whatever".to_owned(), "1".to_owned())], Vec::new()));
-    assert_eq!(bring_master(&mut doc, &from, 0, BOTH), Err(Refusal::Pictures(1)), "unbound r");
+    assert_eq!(bring_master(&mut doc, &from, 0, BOTH), Err(Refusal::Holds(NotBrought::Other, 1)), "unbound r");
     let from =
         master_keeping(element("Thing", vec![("xmlns:r".to_owned(), "urn:other".to_owned()), ("r:id".to_owned(), "1".to_owned())], Vec::new()));
     assert!(bring_master(&mut doc, &from, 0, BOTH).is_ok());
@@ -251,7 +251,7 @@ fn a_declaration_is_taken_back_when_its_element_is_left_whether_it_has_children_
             from.add_master(m).unwrap();
             assert_eq!(
                 bring_master(&mut doc, &from, 0, BOTH),
-                Err(Refusal::Pictures(1)),
+                Err(Refusal::Holds(NotBrought::Other, 1)),
                 "{what}, top-level siblings, declaring first: {declaring_first}"
             );
             // Siblings below one element.
@@ -262,7 +262,7 @@ fn a_declaration_is_taken_back_when_its_element_is_left_whether_it_has_children_
             let from = master_keeping(element("Parent", Vec::new(), children));
             assert_eq!(
                 bring_master(&mut doc, &from, 0, BOTH),
-                Err(Refusal::Pictures(1)),
+                Err(Refusal::Holds(NotBrought::Other, 1)),
                 "{what}, nested siblings, declaring first: {declaring_first}"
             );
         }
@@ -356,7 +356,7 @@ fn the_declarations_of_the_element_the_text_is_kept_in_are_in_scope_for_it() {
         for uri in [crate::stencil::refs::NS_REL, crate::stencil::refs::NS_REL_STRICT] {
             let mut doc = Document::new_blank();
             let refused = bring_master(&mut doc, &keeping_in(case, custom(), "q", uri), 0, BOTH);
-            assert_eq!(refused, Err(Refusal::Pictures(1)), "{case} binds q to {uri}");
+            assert_eq!(refused, Err(Refusal::Holds(NotBrought::Other, 1)), "{case} binds q to {uri}");
         }
     }
 }
@@ -371,7 +371,7 @@ fn an_outer_declaration_never_lifts_the_closed_relationship_default() {
         let refused = |what: &str, prefix: &str, node: RawNode| {
             let mut doc = Document::new_blank();
             let got = bring_master(&mut doc, &keeping_in(case, node, prefix, "urn:other"), 0, BOTH);
-            assert_eq!(got, Err(Refusal::Pictures(1)), "{case}: {prefix} rebound to urn:other by the owner, {what}");
+            assert_eq!(got, Err(Refusal::Holds(NotBrought::Other, 1)), "{case}: {prefix} rebound to urn:other by the owner, {what}");
         };
         refused("`r:id`", "r", element_with("x", "r:id"));
         refused("`r:whatever`, a name the namespace does not define", "r", element_with("x", "r:whatever"));
@@ -401,7 +401,7 @@ fn a_node_is_charged_before_it_is_stacked_so_a_wide_element_is_refused_with_next
     let from = master_keeping(element("Wide", Vec::new(), children));
     let mut doc = Document::new_blank();
     crate::tally::stencil::reset();
-    assert_eq!(bring_with(&mut doc, &from, 0, BOTH, 1_000), Err(Refusal::TooBig));
+    assert_eq!(bring_with(&mut doc, &from, 0, BOTH, 1_000), Err(Refusal::TooBig(1_000)));
     let below = crate::tally::stencil::steps_pushed_count();
     println!("{n} children, a budget of 1,000: {below} steps stacked");
     assert!(below <= 1_000, "{below} steps were stacked before the meter said no");
@@ -415,7 +415,7 @@ fn a_node_is_charged_before_it_is_stacked_so_a_wide_element_is_refused_with_next
     m.shapes = ShapeList::from_vec(vec![Arc::new(shape)]);
     from.add_master(m).unwrap();
     crate::tally::stencil::reset();
-    assert_eq!(bring_with(&mut doc, &from, 0, BOTH, 1_000), Err(Refusal::TooBig));
+    assert_eq!(bring_with(&mut doc, &from, 0, BOTH, 1_000), Err(Refusal::TooBig(1_000)));
     let top = crate::tally::stencil::steps_pushed_count();
     println!("{n} top-level nodes, a budget of 1,000: {top} steps stacked");
     assert!(top <= 1_000, "{top} steps were stacked before the meter said no");
@@ -461,7 +461,7 @@ fn a_comparison_of_styles_is_charged_for_the_bytes_it_compares_as_well_as_the_no
     ];
     for (what, edit, budget) in cases {
         let (mut doc, from) = same_big_style(&*edit);
-        assert_eq!(bring_with(&mut doc, &from, 0, BOTH, budget).map(|_| ()), Err(Refusal::TooBig), "{what}: a budget of {budget}");
+        assert_eq!(bring_with(&mut doc, &from, 0, BOTH, budget).map(|_| ()), Err(Refusal::TooBig(budget)), "{what}: a budget of {budget}");
         let (mut doc, from) = same_big_style(&*edit);
         crate::tally::stencil::reset();
         let brought = bring_with(&mut doc, &from, 0, BOTH, 10_000_000).unwrap();
@@ -538,10 +538,10 @@ fn a_prefix_bound_on_an_element_above_a_kept_node_in_the_same_sheet_is_judged_by
     for (declarer, user) in cases {
         let mut doc = Document::new_blank();
         let refused = bring_master(&mut doc, &nested(declarer, user, crate::stencil::refs::NS_REL, custom()), 0, BOTH);
-        assert_eq!(refused, Err(Refusal::Pictures(1)), "`q` bound on the {declarer}, used by the kept text of the {user}");
+        assert_eq!(refused, Err(Refusal::Holds(NotBrought::Other, 1)), "`q` bound on the {declarer}, used by the kept text of the {user}");
         let mut doc = Document::new_blank();
         let kept_out = bring_master(&mut doc, &nested(declarer, user, "urn:other", named()), 0, BOTH);
-        assert_eq!(kept_out, Err(Refusal::Pictures(1)), "`q` rebound on the {declarer} does not lift `q:id` of the {user}");
+        assert_eq!(kept_out, Err(Refusal::Holds(NotBrought::Other, 1)), "`q` rebound on the {declarer} does not lift `q:id` of the {user}");
         let mut doc = Document::new_blank();
         let copied = bring_master(&mut doc, &nested(declarer, user, "urn:other", custom()), 0, BOTH);
         assert!(copied.is_ok(), "`q` bound to another namespace on the {declarer} makes `q:custom` of the {user} no relationship: {copied:?}");
@@ -563,7 +563,7 @@ fn a_cells_own_kept_attribute_is_judged_with_the_declarations_above_it() {
     let mut from = Document::new_blank();
     from.add_master(m).unwrap();
     let mut doc = Document::new_blank();
-    assert_eq!(bring_master(&mut doc, &from, 0, BOTH), Err(Refusal::Pictures(1)));
+    assert_eq!(bring_master(&mut doc, &from, 0, BOTH), Err(Refusal::Holds(NotBrought::Other, 1)));
 }
 
 /// A master with two siblings at one level of a sheet (`cell`, `row` or `section`): sibling `first` declares `q` as the relationships namespace and the
@@ -702,8 +702,9 @@ fn a_master_whose_slot_keeps_more_than_the_meter_holds_is_refused_in_words_and_t
         let mut doc = Document::new_blank();
         let before = doc.clone();
         let refused = bring_with(&mut doc, &from, 0, BOTH, base + 100);
-        assert_eq!(refused, Err(Refusal::TooBig), "{key}");
-        assert!(Refusal::TooBig.to_string().contains("too large to copy"), "{}", Refusal::TooBig);
+        assert_eq!(refused, Err(Refusal::TooBig(base + 100)), "{key}");
+        let words = Refusal::TooBig(base + 100).to_string();
+        assert!(words.contains("too large to copy"), "{words}");
         assert_eq!(doc, before, "{key}: nothing is changed");
     }
 }

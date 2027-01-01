@@ -84,7 +84,7 @@ fn with_nothing_chosen_the_window_follows_the_systems_preferred_languages() {
     german.get_by_label("Zeichnen");
     assert_eq!(state(&german, "displayLanguageNow"), "de");
     assert_eq!(state(&german, "displayLanguage"), "auto");
-    let unknown = started(app().with_system_languages(system(&["ja-JP"])), WIDE);
+    let unknown = started(app().with_system_languages(system(&["ko-KR", "zh-TW"])), WIDE);
     unknown.get_by_label("Home");
     assert_eq!(state(&unknown, "displayLanguageNow"), "en");
 }
@@ -228,10 +228,10 @@ fn the_language_page_lists_the_system_and_every_language_by_its_own_name() {
     let mut w = started(app().with_system_languages(system(&["de-DE"])), WIDE);
     open_language_page(&mut w);
     w.get_by_label("Sprache des Systems verwenden (derzeit: Deutsch)");
-    for name in ["English", "Dansk", "Deutsch", "Español", "Français", "Italiano", "Português (Brasil)", "Svenska"] {
+    for name in ["English", "Dansk", "Deutsch", "Español", "Français", "Italiano", "日本語", "Português (Brasil)", "Svenska", "简体中文"] {
         w.get_by_label(name);
     }
-    for code in ["auto", "en", "da", "de", "es", "fr", "it", "pt-br", "sv"] {
+    for code in ["auto", "en", "da", "de", "es", "fr", "it", "ja", "pt-br", "sv", "zh-hans"] {
         assert!(w.state().element(&format!("options.language.{code}")).is_some(), "{code}");
     }
     assert!(w.state().element("options.section.Language").is_some_and(|e| e.enabled), "Language is no quiet section");
@@ -240,7 +240,7 @@ fn the_language_page_lists_the_system_and_every_language_by_its_own_name() {
     none.get_by_label("Use the system's language (now: English)");
 }
 
-/// The lines under the list are the chosen language's: the AI line with its link, and the sentence that says which parts of the window are translated so far. English has
+/// The line under the list is the chosen language's: the AI line with its link. No offered language is translated in part, so none has the sentence that says so. English has
 /// neither.
 #[test]
 fn a_translated_language_says_an_ai_translated_it_and_links_to_the_guide() {
@@ -249,7 +249,7 @@ fn a_translated_language_says_an_ai_translated_it_and_links_to_the_guide() {
     assert!(w.state().element("options.language.ai").is_none() && w.state().element("options.language.partial").is_none(), "English has no line");
     press(&mut w, "options.language.de");
     w.get_by_label("Mit KI übersetzt; Korrekturen willkommen");
-    assert!(painted(&w).iter().any(|text| text == "Bisher sind die Befehlsleiste, die Minileiste, das Kontextmenü der Zeichnung, diese Seite und einige Dialoge übersetzt. Der Rest ist auf Englisch."));
+    assert!(w.state().element("options.language.partial").is_none(), "the whole window is translated");
     let link = w.state().element("options.language.ai").expect("the line").rect;
     click(&mut w, link.center());
     // The command is in the output of the frame that took the release, which is the last one now.
@@ -270,7 +270,7 @@ fn a_translated_language_says_an_ai_translated_it_and_links_to_the_guide() {
 }
 
 /// A system in Brazilian Portuguese starts the window in it, and so does a system in any other Portuguese while European Portuguese is not offered. The ribbon is in
-/// Portuguese, and the lines under the list of languages are Portuguese too.
+/// Portuguese, and the line under the list of languages is Portuguese too.
 #[test]
 fn a_portuguese_system_starts_the_window_in_brazilian_portuguese() {
     for tags in [&["pt_BR.UTF-8"][..], &["pt-PT", "en"], &["pt"]] {
@@ -290,14 +290,25 @@ fn a_portuguese_system_starts_the_window_in_brazilian_portuguese() {
     open_language_page(&mut w);
     w.get_by_label("Usar o idioma do sistema (agora: Português (Brasil))");
     w.get_by_label("Traduzido com IA; correções são bem-vindas");
-    let words = painted(&w);
-    for line in [
-        "Idioma de exibição",
-        "Por enquanto, estão traduzidos a barra de comandos, a minibarra de ferramentas, o menu de contexto do desenho, esta página e algumas caixas de diálogo. O restante está em inglês.",
-    ] {
-        assert!(words.iter().any(|text| text == line), "{line}");
+    assert!(painted(&w).iter().any(|text| text == "Idioma de exibição"));
+    assert!(w.state().element("options.language.ai").is_some() && w.state().element("options.language.partial").is_none());
+}
+
+/// A system in Japanese or in Simplified Chinese starts the window in it. One in Traditional Chinese starts it in English.
+#[test]
+fn a_japanese_or_a_chinese_system_starts_the_window_in_its_language() {
+    let cases: [(&str, &str, &[&str]); 3] = [
+        ("ja_JP.UTF-8", "ja", &["ファイル", "ホーム", "挿入"]),
+        ("zh_CN.UTF-8", "zh-hans", &["文件", "开始", "插入"]),
+        ("zh_TW.UTF-8", "en", &["File", "Home", "Insert"]),
+    ];
+    for (tag, code, labels) in cases {
+        let w = started(app().with_system_languages(system(&[tag])), WIDE);
+        assert_eq!(state(&w, "displayLanguageNow"), code, "{tag}");
+        for label in labels {
+            w.get_by_label(label);
+        }
     }
-    assert!(w.state().element("options.language.ai").is_some() && w.state().element("options.language.partial").is_some());
 }
 
 /// Nothing changes until OK; OK applies the row at once, Cancel drops it.

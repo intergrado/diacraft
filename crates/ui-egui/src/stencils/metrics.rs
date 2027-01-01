@@ -13,6 +13,10 @@ const AT_125: Metrics = Metrics { left: 3.2, width: 262.4, search: (252.0, 25.6)
 
 /// The narrowest the pane is made: one column of tiles.
 pub(crate) const MIN_WIDTH: f32 = 120.0;
+/// The lowest the pane is made above or below the drawing: its heading, the search box and More Shapes.
+pub(crate) const LEAST_HEIGHT: f32 = 120.0;
+/// The height it starts with there: two rows of masters.
+const STARTING_HEIGHT: f32 = 200.0;
 /// The widest the pane is made, at least the 554 points the reference's pane was seen to reach.
 pub(crate) const MAX_WIDTH: f32 = 560.0;
 
@@ -54,6 +58,13 @@ impl Metrics {
     }
 }
 
+/// The heights of the pane above or below the drawing, in a middle band `band` points tall: the one it opens at, the least and the most, half the band.
+pub(crate) fn heights(band: f32) -> (f32, f32, f32) {
+    let band = if band.is_finite() { band.max(0.0) } else { 0.0 };
+    let most = (band * 0.5).max(LEAST_HEIGHT);
+    (STARTING_HEIGHT.min(most), LEAST_HEIGHT, most)
+}
+
 /// The measures for a window of `ppp` pixels to a point.
 pub fn at(ppp: f32) -> Metrics {
     if (ppp - SCALE_125).abs() < 0.01 { AT_125 } else { AT_100 }
@@ -62,3 +73,7 @@ pub fn at(ppp: f32) -> Metrics {
 #[cfg(test)]
 #[path = "../../../../unit-tests/crates/ui-egui/src/stencils/metrics/tests.rs"]
 mod tests;
+
+#[cfg(kani)]
+#[path = "../../../../kani-tests/crates/ui-egui/src/stencils/metrics/kani_proofs.rs"]
+mod kani_proofs;

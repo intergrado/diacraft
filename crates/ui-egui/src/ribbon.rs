@@ -12,27 +12,28 @@
 pub mod fit;
 pub mod spec;
 
-mod arrow_pairs;
 pub(crate) mod callouts;
 pub(crate) mod change_shape;
 mod color_set_art;
 mod color_sets;
+pub(crate) mod context_menus;
 pub(crate) mod controls;
 pub(crate) mod design;
 pub(crate) mod gallery_preview;
 pub(crate) mod keytips;
-pub(crate) mod line_ends;
-pub(crate) mod line_styles;
+pub(crate) mod lines;
 mod link_rows;
 mod linked_rows;
 pub(crate) mod mini_strip;
 pub(crate) mod mini_toolbar;
 pub(crate) mod palette;
+mod pattern_rows;
 pub(crate) mod pickers;
 pub(crate) mod quick_styles;
 pub(crate) mod rule_rows;
 pub(crate) mod scheme_tiles;
-mod shape_actions;
+pub(crate) mod shape_actions;
+pub(crate) mod split_colour;
 mod window_rows;
 
 pub(crate) use controls::BODY_H;
@@ -87,6 +88,7 @@ impl DiacraftApp {
     pub(crate) fn other_lines_selected(&self) -> bool {
         let selected = self.ui.edit.selection();
         !selected.is_empty()
+            && !self.is_large_selection()
             && self.session.document().zip(self.page_on_view()).is_some_and(|(doc, page)| line_kinds(doc, page, selected) == (false, true))
     }
 
@@ -100,7 +102,16 @@ impl DiacraftApp {
         }
     }
 
-    /// The panel with the tab row and, unless folded, the ribbon body.
+    /// Whether a press at `at` leaves an open text box open: on the ribbon's body, on the Quick Access Toolbar, or on the row of tabs, where a press only changes what the ribbon shows.
+    /// File leads to the File view, and Comments and Share lead away too: a press on one of them ends the edit.
+    pub(crate) fn ribbon_keeps_text(&self, ctx: &egui::Context, at: Pos2) -> bool {
+        let on = |name: &str| self.drawn_element(name).is_some_and(|r| r.contains(at));
+        let on_tab_row = ctx.data(|d| d.get_temp::<Rect>(tab_row_id())).is_some_and(|r| r.contains(at));
+        let leads_away = on(&format!("tab.{}", spec::FILE_TAB)) || on("tab_end.Comments") || on("tab_end.Share");
+        self.ui.ribbon_body.is_some_and(|r| r.contains(at)) || self.ui.quick_access.covers(at) || (on_tab_row && !leads_away)
+    }
+
+    /// The panel with the tab row and, unless folded, the ribbon body; under it the row of the Quick Access Toolbar, where it stands there.
     pub(crate) fn ribbon_panel(&mut self, ui: &mut Ui) {
         let t = Tokens::get(ui.ctx());
         let collapsed = self.ui.ribbon_collapsed;
@@ -109,9 +120,11 @@ impl DiacraftApp {
         self.refresh_format_view();
         self.refresh_page_view();
         self.refresh_design_view();
+        self.refresh_sketch_view();
         self.refresh_container_view();
         self.refresh_swimlane_view();
         self.refresh_org_view();
+        self.refresh_subprocess_view();
         // A contextual tab goes when its object is not selected, and the ribbon goes back to the first tab.
         if self.ui.tab == "Container Format" && !self.container_selected() {
             self.ui.tab = crate::state::FIRST_TAB.to_owned();
@@ -133,7 +146,7 @@ impl DiacraftApp {
         }
         let height = TAB_ROW_H + 1.0 + if collapsed { 0.0 } else { BODY_H + 1.0 };
         let frame = Frame::new().fill(t.top_bar_fill);
-        egui::Panel::top("ribbon").exact_size(height).show_separator_line(false).frame(frame).show(ui, |ui| {
+        let panel = egui::Panel::top("ribbon").exact_size(height).show_separator_line(false).frame(frame).show(ui, |ui| {
             let rect = ui.max_rect();
             let row = Rect::from_min_size(rect.min, vec2(rect.width(), TAB_ROW_H));
             self.tab_row(ui, &t, row);
@@ -147,13 +160,14 @@ impl DiacraftApp {
                 self.ribbon_body(ui, &t, body, true);
             }
         });
+        self.quick_access_row(ui, t);
+        // A right click on a control, on the tab row or beside them opens the ribbon's menu, and one on the toolbar the toolbar's:
+        // asked once both are drawn, as the toolbar may stand in its row.
+        self.quick_access_menus(ui, panel.response.rect);
     }
 
     fn tab_row(&mut self, ui: &mut Ui, t: &Tokens, row: Rect) {
-        // A right click on the row, or on a tab, opens the ribbon's menu. The tabs are drawn over this
-        // response and take the click on themselves, so each has the menu too.
-        let row_menu = ui.interact(row, ui.scope_id().with("ribbon_menu_row"), Sense::click());
-        self.ribbon_context_menu(&row_menu);
+        ui.data_mut(|d| d.insert_temp(tab_row_id(), row));
         let font = theme::font_strong(size::TAB);
         let tabs: Vec<_> = spec::tab_row(self.tab_context()).into_iter().map(|(_, name)| TabLabel { name, text: spec::tab_caption(name) }).collect();
         let comments = tc!("ribbon", "Comments");
@@ -202,7 +216,6 @@ impl DiacraftApp {
         let is_file = name == spec::FILE_TAB;
         let active = !is_file && self.ui.tab == name && self.ui.backstage.is_none();
         let resp = ui.interact(r, ui.scope_id().with(("tab", name)), Sense::click());
-        self.ribbon_context_menu(&resp);
         widgets::name_button(&resp, true, text);
         self.note(format!("tab.{name}"), r, true);
         self.paint_tab(ui, t, r, TabLook { name: text, is_file, active }, &resp);
@@ -215,7 +228,7 @@ impl DiacraftApp {
                 self.ui.ribbon_collapsed = false;
             }
         }
-        if resp.double_clicked() && !is_file {
+        if widgets::is_double_click(&resp) && !is_file {
             self.ui.ribbon_collapsed = !self.ui.ribbon_collapsed;
         }
     }
@@ -223,7 +236,6 @@ impl DiacraftApp {
     /// The button that opens a menu of the tabs the row has no room for.
     fn tab_overflow(&mut self, ui: &mut Ui, t: &Tokens, r: Rect, hidden: &[TabLabel], more_tabs: &str) {
         let resp = ui.interact(r, ui.scope_id().with("tab_overflow"), Sense::click());
-        self.ribbon_context_menu(&resp);
         widgets::name_button(&resp, true, more_tabs);
         paint_button_bg(ui, r, &resp, true, false, t, 4);
         for dx in [-5.0, 0.0, 5.0] {
@@ -296,7 +308,6 @@ impl DiacraftApp {
         if self.ui.ribbon_collapsed {
             let r = Rect::from_min_size(pos2(right - 24.0, row.top() + 5.0), vec2(24.0, 22.0));
             let resp = ui.interact(r, ui.scope_id().with("ribbon_expand"), Sense::click());
-            self.ribbon_context_menu(&resp);
             let expand = tc!("ribbon", "Expand the Ribbon");
             widgets::name_button(&resp, true, expand);
             paint_button_bg(ui, r, &resp, true, false, t, 3);
@@ -330,22 +341,6 @@ impl DiacraftApp {
         self.ui.ribbon_collapsed = collapsed;
     }
 
-    /// The menu a right click on the ribbon opens: the four rows of `spec::RIBBON_MENU`, drawn as any
-    /// menu's are, so a row without a command is greyed and the two that run commands say so when one is refused.
-    fn ribbon_context_menu(&mut self, resp: &egui::Response) {
-        egui::Popup::context_menu(resp).close_behavior(egui::PopupCloseBehavior::CloseOnClick).show(|ui| self.ribbon_menu_rows(ui));
-    }
-
-    fn ribbon_menu_rows(&mut self, ui: &mut Ui) {
-        let cx = controls::Cx { t: Tokens::get(ui.ctx()), tab: "ribbon" };
-        let width = controls::menu_width(ui, spec::RIBBON_MENU, false);
-        widgets::menu_scroll::tall_menu(ui, &cx.t, width, |ui| {
-            for item in spec::RIBBON_MENU {
-                controls::menu_row(self, ui, cx, item);
-            }
-        });
-    }
-
     /// The body of the tab a KeyTip asked for while the ribbon is collapsed, over the page under the tab row. It takes no room
     /// from the window, and it has no control to collapse a ribbon that is collapsed already.
     fn ribbon_overlay(&mut self, ctx: &egui::Context, t: &Tokens, at: Pos2, width: f32) {
@@ -361,9 +356,6 @@ impl DiacraftApp {
     /// The body of the open tab in `body`, with the control that collapses the ribbon if `collapsible`.
     fn ribbon_body(&mut self, ui: &mut Ui, t: &Tokens, body: Rect, collapsible: bool) {
         self.ui.ribbon_body = Some(body);
-        // A right click on the body opens the ribbon's menu; a control of the body takes its own.
-        let body_menu = ui.interact(body, ui.scope_id().with("ribbon_menu_body"), Sense::click());
-        self.ribbon_context_menu(&body_menu);
         ui.painter().rect_filled(body, 0.0, t.ribbon_fill);
         ui.painter().hline(body.x_range(), body.top(), Stroke::new(1.0, t.ribbon_border));
         ui.painter().hline(body.x_range(), body.bottom() - 1.0, Stroke::new(1.0, t.ribbon_border));
@@ -371,7 +363,6 @@ impl DiacraftApp {
         if collapsible {
             let collapse = Rect::from_min_size(pos2(body.right() - 20.0, body.bottom() - 22.0), vec2(16.0, 16.0));
             let resp = ui.interact(collapse, ui.scope_id().with("ribbon_collapse"), Sense::click());
-            self.ribbon_context_menu(&resp);
             let collapse_words = tc!("ribbon", "Collapse the Ribbon");
             widgets::name_button(&resp, true, collapse_words);
             paint_button_bg(ui, collapse, &resp, true, false, t, 3);
@@ -411,4 +402,9 @@ impl DiacraftApp {
                 }
             });
     }
+}
+
+/// Where egui's memory holds the place of the row of tabs.
+fn tab_row_id() -> egui::Id {
+    egui::Id::unique("ribbon_tab_row")
 }

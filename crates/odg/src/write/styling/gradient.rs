@@ -4,19 +4,19 @@
 
 use diacraft_doc::{Cell, Sheet, Value};
 
-use super::fx::{Fill, GradientKey, fill_of, fill_shown};
+use super::fx::{Fill, GradientKey, Stands, fill_of, fill_shown};
 use super::stylemap::{GRAPHIC, Op, Val};
 use crate::ext::native::Display;
 use crate::read::values::names::Ns;
-use crate::shown_looks::ShownGradient;
+use crate::write::styling::shown_looks::ShownGradient;
 
 /// The switch of a gradient, which the reader gives a shape whose style names one.
 pub(crate) const SWITCH: &str = "FillGradientEnabled";
 
-/// The gradient `shown` as a display form for the shape of `sheet`, `None` for a shape that shows none and for one whose own cells say theirs.
-pub(crate) fn followed(sheet: &Sheet, shown: Option<&ShownGradient>) -> Option<Fill> {
+/// The gradient `shown` as a display form for the shape of `sheet` as it `stands`, `None` for a shape that shows none and for one whose own cells say theirs.
+pub(crate) fn followed(sheet: &Sheet, shown: Option<&ShownGradient>, stands: Stands) -> Option<Fill> {
     let shown = shown?;
-    if fill_of(sheet).is_some_and(|fill| fill.is_gradient()) { None } else { fill_shown(sheet, shown) }
+    if fill_of(sheet).is_some_and(|fill| fill.is_gradient()) { None } else { fill_shown(sheet, shown, stands) }
 }
 
 /// Whether the cells of `own` switch a gradient on.

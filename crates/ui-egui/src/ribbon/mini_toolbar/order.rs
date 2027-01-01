@@ -7,14 +7,18 @@ use diacraft_engine::doc::{Document, Owner, ShapeList};
 use crate::app::DiacraftApp;
 
 impl DiacraftApp {
-    /// Whether the strip's Bring to Front and Send to Back can change anything, and if not why. The command is the ribbon's, and so is its verdict on a drawing and a selection; the
-    /// strip adds that another shape stands in the same page or group as one selected.
+    /// Whether the strip's Bring to Front and Send to Back can change anything, and if not why. The command is the ribbon's, and its verdict holds the room rule for the strip too.
     pub(crate) fn mini_order_verdict(&self) -> Result<(), String> {
-        self.command_enabled("arrange.order")?;
+        self.command_enabled("arrange.order")
+    }
+
+    /// Whether another shape stands in the same page or group as one selected, to be put before or behind, and if not why. The walk is made once for a drawing, its revision, the
+    /// page and the selection, and kept: the ribbon asks in every frame.
+    pub(crate) fn room_to_order(&self) -> Result<(), String> {
         let (Some(page), Some(doc)) = (self.ui.edit.selection_page(), self.session().document()) else {
             return Err("nothing is selected".to_owned());
         };
-        if has_room_to_move(doc, page, self.ui.edit.selection()) {
+        if self.kept_verdict(|answers| &mut answers.room_to_order, || has_room_to_move(doc, page, self.ui.edit.selection())) {
             Ok(())
         } else {
             Err("no other shape stands beside the shapes selected on this page or in this group".to_owned())

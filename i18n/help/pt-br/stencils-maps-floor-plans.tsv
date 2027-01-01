@@ -1,0 +1,27 @@
+# DiaCraft's Help in Brazilian Portuguese: the topic `stencils-maps-floor-plans`.
+# Original AI-assisted translation written for DiaCraft from the meaning of the English text, by the Brazilian Portuguese style note in
+# docs/translating.md and the glossary i18n/app/locales/pt-br/glossary.tsv. No other program's translation was consulted.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Maps and Floor Plans stencils: gardens	Estênceis de mapas e plantas: hortas e jardins
+summary	Shapes for planning a garden: a raised bed, a planting key, and pictures of vegetables, herbs, peppers, mushrooms, fruit, flowers and field crops to place.	Formas para planejar uma horta: um canteiro elevado, uma legenda de plantio e imagens de verduras, ervas, pimentas, cogumelos, frutas, flores e culturas de campo para colocar nele.
+keywords	garden, garden planner, raised bed, vegetable garden, kitchen garden, planting plan, planting key, vegetables, tomato, carrot, lettuce, herbs, basil, pepper, chili, mushroom, fruit, apple, berry, flowers, sunflower, crops, corn, wheat, farm	horta, jardim, planejador de horta, canteiro elevado, plano de plantio, legenda de plantio, verduras, legumes, tomate, cenoura, alface, ervas, manjericão, pimenta, pimentão, cogumelo, frutas, maçã, frutas vermelhas, flores, girassol, culturas, milho, trigo, fazenda
+description	Every shape in DiaCraft's Maps and Floor Plans stencils, such as planting and crime scene plans: a picture of each stencil and its shapes' names.	Todas as formas dos estênceis de mapas e plantas do DiaCraft, como plantas de horta e de cena de crime: uma imagem de cada estêncil e os nomes das formas.
+para	Plan a garden bed and the crops in it. Start with [Garden Planning](stencil:garden-planning) or with the template **Raised Bed Garden** in File, New, which opens the vegetables and the flowers too. [Raised bed gardens](topic:raised-bed-gardens) explains spacing and the planting key. Fences, paths and trees are under [Building Plan](topic:stencils-all#building-plan).	Planeje um canteiro e o que cresce nele. Comece com [Garden Planning](stencil:garden-planning) ou com o modelo **Horta em canteiros elevados** em Arquivo, Novo, que abre também as verduras e as flores. [Hortas em canteiros elevados](topic:raised-bed-gardens) explica o espaçamento e a legenda de plantio. Cercas, caminhos e árvores estão em [Building Plan](topic:stencils-all#building-plan).
+heading	Field and Fibre Crops	Field and Fibre Crops
+para	16 shapes. [Open this stencil](stencil:crops-field-fibre)	16 formas. [Abrir este estêncil](stencil:crops-field-fibre)
+alt	Shapes of Field and Fibre Crops	Formas do estêncil Field and Fibre Crops
+heading	Flowers	Flowers
+para	13 shapes. [Open this stencil](stencil:crops-flowers)	13 formas. [Abrir este estêncil](stencil:crops-flowers)
+alt	Shapes of Flowers	Formas do estêncil Flowers
+heading	Fruit	Fruit
+para	26 shapes. [Open this stencil](stencil:crops-fruit)	26 formas. [Abrir este estêncil](stencil:crops-fruit)
+alt	Shapes of Fruit	Formas do estêncil Fruit
+heading	Garden Planning	Garden Planning
+para	2 shapes. [Open this stencil](stencil:garden-planning)	2 formas. [Abrir este estêncil](stencil:garden-planning)
+alt	Shapes of Garden Planning	Formas do estêncil Garden Planning
+heading	Kitchen Garden	Kitchen Garden
+para	92 shapes. [Open this stencil](stencil:crops-kitchen-garden)	92 formas. [Abrir este estêncil](stencil:crops-kitchen-garden)
+alt	Shapes of Kitchen Garden	Formas do estêncil Kitchen Garden
+heading	Vegetables	Vegetables
+para	103 shapes. [Open this stencil](stencil:crops-vegetables)	103 formas. [Abrir este estêncil](stencil:crops-vegetables)
+alt	Shapes of Vegetables	Formas do estêncil Vegetables

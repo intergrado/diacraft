@@ -10,6 +10,7 @@
 //! colour `QuickStyleShadowColor` picks, as the shadow of the same entry does.
 
 use diacraft_doc::{EffectEntry, ThemeColour};
+use diacraft_units::{Quantity, Unit};
 
 use crate::eval::Evaluator;
 use crate::eval::values::value::Value;
@@ -99,8 +100,10 @@ impl<'d> Evaluator<'d, '_> {
                 Some(rig) => number_of(&LIGHTS, &rig.rig).map(whole),
                 None => Some(whole(0)),
             },
-            // Degrees, with no unit: what the cell's `V` holds.
-            Effect::BevelLightingAngle => light.and_then(|rig| rig.rotation).map(|turn| Value::num((turn.rev % TURN) as f64 / DIR_PER_DEGREE)),
+            // An angle, in radians as the rotation angles are held.
+            Effect::BevelLightingAngle => light
+                .and_then(|rig| rig.rotation)
+                .map(|turn| Value::Number(Quantity::new(((turn.rev % TURN) as f64 / DIR_PER_DEGREE).to_radians(), Unit::AngleDefault))),
             Effect::SketchAmount | Effect::SketchEnabled | Effect::SketchFillChange | Effect::SketchLineChange | Effect::SketchLineWeight => {
                 return Err(unsupported());
             }

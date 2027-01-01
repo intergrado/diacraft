@@ -1,5 +1,7 @@
+use diacraft_calc::{EvalCtx, EvalOptions};
 use diacraft_doc::Document;
 
+use super::reading::READ_UNSAVED_STEPS;
 use super::*;
 
 #[test]
@@ -34,15 +36,15 @@ fn the_steps_of_a_read_run_out_and_the_cells_past_them_show_as_they_did_before()
     let (doc, sheet) = doc_with_unsaved(6);
     let res = Resolver::new(&doc);
     let one = {
-        let mut eval = read_eval_ctx();
-        let ctx = Ctx::new(&res, &sheet, &mut eval);
+        let mut reading = Reading::new(&doc);
+        let ctx = Ctx::new(&res, &sheet, &mut reading);
         assert_eq!(shown(&ctx, 0), "5");
         drop(ctx);
-        READ_UNSAVED_STEPS - eval.steps_left()
+        READ_UNSAVED_STEPS - reading.eval.steps_left()
     };
     assert!(one > 0);
-    let mut eval = EvalCtx::new(EvalOptions::default(), Budget::with_steps(one * 2 + one / 2));
-    let ctx = Ctx::new(&res, &sheet, &mut eval);
+    let mut reading = Reading { eval: EvalCtx::new(EvalOptions::default(), Budget::with_steps(one * 2 + one / 2)), ..Reading::new(&doc) };
+    let ctx = Ctx::new(&res, &sheet, &mut reading);
     let shown: Vec<String> = (0..6).map(|i| shown(&ctx, i)).collect();
     assert_eq!(shown[..2], ["5", "5"], "{shown:?}");
     assert!(shown[2..].iter().all(|s| s == "0"), "past the steps, the default: {shown:?}");
@@ -76,8 +78,8 @@ fn the_names_of_where_a_cell_comes_from_are_found_without_a_scan_of_the_styles_a
     std::sync::Arc::make_mut(doc.pages.get_mut(0).unwrap()).shapes = diacraft_doc::ShapeList::from_vec(vec![std::sync::Arc::new(shape)]);
     let sheet = SheetRef::Shape(diacraft_doc::ShapeRef::top(diacraft_doc::Owner::Page(1), 0));
     let res = Resolver::new(&doc);
-    let mut eval = read_eval_ctx();
-    let ctx = Ctx::new(&res, &sheet, &mut eval);
+    let mut reading = Reading::new(&doc);
+    let ctx = Ctx::new(&res, &sheet, &mut reading);
     diacraft_doc::work::reset();
     for _ in 0..READS {
         for name in ["LineWeight", "PinX"] {

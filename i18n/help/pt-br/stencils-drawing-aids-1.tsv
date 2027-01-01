@@ -1,0 +1,30 @@
+# DiaCraft's Help in Brazilian Portuguese: the topic `stencils-drawing-aids-1`.
+# Original AI-assisted translation written for DiaCraft from the meaning of the English text, by the Brazilian Portuguese style note in
+# docs/translating.md and the glossary i18n/app/locales/pt-br/glossary.tsv. No other program's translation was consulted.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Drawing Aids stencils: A to C	Estênceis de auxílios de desenho: de A a C
+summary	Shapes that finish a drawing: title blocks, dimensions, callouts, north arrows, section marks, banners, connectors, signs, and line and fill patterns.	Formas que completam um desenho: carimbos, cotas, chamadas, setas de norte, marcas de corte, faixas, conectores, placas e padrões de linha e de preenchimento.
+keywords	drawing aids, title block, sheet frame, border, revision block, parts list, dimension, measure, callout, note, annotation, north arrow, section mark, revision cloud, banner, connector, bracket, sign, symbol, icon set, traffic light, pattern, hatch, brick, tangent	recursos de desenho, carimbo, moldura da folha, borda, quadro de revisões, lista de peças, cota, medida, chamada, nota, anotação, seta de norte, marca de corte, nuvem de revisão, faixa, conector, colchete, placa, símbolo, conjunto de ícones, semáforo, padrão, hachura, tijolo, tangente
+description	A to C: Every shape in DiaCraft's Drawing Aids stencils, such as title blocks, legends and ornaments: a picture of each stencil and the names of its shapes.	De A a C: todas as formas dos estênceis de auxílios de desenho do DiaCraft, como legendas, carimbos e ornamentos: imagem de cada estêncil e nomes das formas.
+para	Label, measure and frame a drawing of any kind. Start with [Annotations](stencil:annotations) for notes, section marks and north arrows, and with [Title Blocks](stencil:title-blocks) for the sheet. The template **Floor Plan** in File, New opens the annotations and the dimensions. [Annotate, dimension and frame a drawing](topic:drawing-aids) explains how a dimension measures itself.	Rotule, meça e emoldure um desenho de qualquer tipo. Comece com [Annotations](stencil:annotations) para notas, marcas de corte e setas de norte, e com [Title Blocks](stencil:title-blocks) para a folha. O modelo **Planta baixa** em Arquivo, Novo abre as anotações e as cotas. [Anotar, cotar e emoldurar um desenho](topic:drawing-aids) explica como uma cota mede a si mesma.
+heading	Annotations	Annotations
+para	39 shapes. [Open this stencil](stencil:annotations)	39 formas. [Abrir este estêncil](stencil:annotations)
+alt	Shapes of Annotations	Formas do estêncil Annotations
+heading	Banners	Banners
+para	26 shapes. [Open this stencil](stencil:banners)	26 formas. [Abrir este estêncil](stencil:banners)
+alt	Shapes of Banners	Formas do estêncil Banners
+heading	Callouts	Callouts
+para	38 shapes. [Open this stencil](stencil:callouts)	38 formas. [Abrir este estêncil](stencil:callouts)
+alt	Shapes of Callouts	Formas do estêncil Callouts
+heading	Connectors	Connectors
+para	69 shapes. [Open this stencil](stencil:connectors)	69 formas. [Abrir este estêncil](stencil:connectors)
+alt	Shapes of Connectors	Formas do estêncil Connectors
+heading	Custom Line Patterns	Custom Line Patterns
+para	25 shapes. [Open this stencil](stencil:line-patterns)	25 formas. [Abrir este estêncil](stencil:line-patterns)
+alt	Shapes of Custom Line Patterns	Formas do estêncil Custom Line Patterns
+heading	Custom Patterns - Scaled	Custom Patterns - Scaled
+para	10 shapes. [Open this stencil](stencil:fill-patterns-scaled)	10 formas. [Abrir este estêncil](stencil:fill-patterns-scaled)
+alt	Shapes of Custom Patterns - Scaled	Formas do estêncil Custom Patterns - Scaled
+heading	Custom Patterns - Unscaled	Custom Patterns - Unscaled
+para	46 shapes. [Open this stencil](stencil:fill-patterns-unscaled)	46 formas. [Abrir este estêncil](stencil:fill-patterns-unscaled)
+alt	Shapes of Custom Patterns - Unscaled	Formas do estêncil Custom Patterns - Unscaled

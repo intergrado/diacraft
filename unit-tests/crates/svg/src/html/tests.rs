@@ -1,4 +1,5 @@
 use diacraft_render::export::export_limits;
+use diacraft_report::limits::MAX_ADDRESS_BYTES;
 
 use super::*;
 use crate::html::html_options::MAX_EXPORT_TIME;
@@ -31,6 +32,16 @@ fn an_address_is_taken_only_of_the_schemes_a_click_follows_and_the_anchors_of_th
 }
 
 #[test]
+fn an_address_is_taken_as_the_gate_of_the_report_writer_takes_it() {
+    let longest = format!("https://{}", "a".repeat(MAX_ADDRESS_BYTES - "https://".len()));
+    assert!(allowed_href(&longest));
+    assert!(!allowed_href(&format!("{longest}a")), "longer than a link holds");
+    for no in ["https://a\u{fffe}", "https://a\u{ffff}", " https://a", "https://a\n", "\u{1}https://a"] {
+        assert!(!allowed_href(no), "{no:?}");
+    }
+}
+
+#[test]
 fn a_language_is_a_tag_of_letters_digits_and_hyphens() {
     assert_eq!(lang_attr(Some("pt-BR")), Some("pt-BR"));
     assert_eq!(lang_attr(Some(" en ")), Some("en"));
@@ -39,6 +50,18 @@ fn a_language_is_a_tag_of_letters_digits_and_hyphens() {
         assert_eq!(lang_attr(Some(bad)), None, "{bad:?}");
     }
     assert_eq!(lang_attr(None), None);
+}
+
+#[test]
+fn a_marker_keeps_one_cut_name_for_each_page_it_leads_to() {
+    let mut links = HtmlLinks::new();
+    let long = "é".repeat(MAX_MARKER_NAME_CHARS + 40);
+    let around = Rect::new(0.0, 0.0, 1.0, 1.0);
+    assert!(links.add_marker(1, 1, 2, &long, around) && links.add_marker(1, 2, 2, "Other", around), "two shapes lead to one page");
+    assert!(!links.add_marker(1, 1, 3, "Three", around), "a shape has one marker");
+    assert_eq!(links.name_of(2).chars().count(), MAX_MARKER_NAME_CHARS + 1);
+    assert!(links.name_of(2).ends_with('…'));
+    assert_eq!((links.markers_of(1).len(), links.name_of(3)), (2, ""));
 }
 
 #[test]

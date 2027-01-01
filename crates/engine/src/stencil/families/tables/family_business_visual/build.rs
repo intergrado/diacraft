@@ -90,7 +90,7 @@ pub(super) fn finish(spec: &MasterSpec, facts: &'static Facts, extra: &'static E
     let mut colour = None;
     let mut line = None;
     if !routed {
-        let mut fig = Figure { pen: Pen::new(facts), text_member: None, text_colour: None, line: None };
+        let mut fig = Figure { pen: Pen::new(facts).on(units), text_member: None, text_colour: None, line: None };
         draw(facts, extra, &mut fig);
         if fig.pen.members.is_empty() {
             if let Some(words) = words_of(extra.words) {

@@ -11,6 +11,8 @@ A drawing has one page or more, and each page has a tab in the row under the dra
 
 Click a page's tab to show its page. The tab of the page on view stands out from the others.
 
+[Ctrl+Page Down](key:Cmd+PageDown) turns to the next tab and [Ctrl+Page Up](key:Cmd+PageUp) to the one before, and neither wraps round. Undo takes such a turn back, as a step called Next Page or Previous Page; a click on a tab is a step called Go To Page.
+
 When there are more tabs than the row can show, choose **All** after the last tab: it lists every page, and a click on one shows it.
 
 Background pages have their tabs after the others, set apart by a line, and their tip says they are background pages. A background page is drawn behind the pages that name it: see [Page backgrounds, borders and titles](topic:page-backgrounds-and-borders).
@@ -27,7 +29,7 @@ Right-click a tab for its menu:
 
 - **Insert** opens Page Setup on Page Properties for a new page set up like this one, with its background page. **OK** adds it right after this tab's page and shows it. **Cancel** adds nothing. [Undo](cmd:edit.undo) takes the page away, as one step called Insert Page.
 - From the tab of a background page, **Insert** puts the new page after the last page that is not a background.
-- **Delete** deletes the page and its shapes. A drawing keeps one page that is not a background, so Delete is greyed on the last one. When you delete a background page, the status bar says how many pages had it as their background.
+- **Delete** deletes the page and its shapes. A drawing keeps one page that is not a background, so Delete is grayed on the last one. When you delete a background page, the status bar says how many pages had it as their background.
 - **Rename** opens a box over the tab. Type the name and press [Enter](key:Enter), or click elsewhere; [Esc](key:Escape) keeps the old name. A name has at most 31 characters, and is not the name of another page or *Page* followed by a number.
 - **Duplicate** adds a copy of the page, with its shapes, right after it, and shows it. Undo takes it away, as one step called Duplicate Page.
 - The copy is called by the next name a new page would have, such as Page-5 when Page-1 to Page-4 are taken. A copy of a background page is called Background-3 or the like and comes after the other background pages.
@@ -35,7 +37,7 @@ Right-click a tab for its menu:
 - **Page Setup...** opens Page Setup on Page Size for this page: see [Set a page's size and printer paper](topic:page-setup).
 - **Reorder Pages...** opens the dialog below.
 
-A row that cannot be used now is greyed, and its tip says why. Each change of a page is one step that [Undo](cmd:edit.undo) takes back.
+A row that cannot be used now is grayed, and its tip says why. Each change of a page is one step that [Undo](cmd:edit.undo) takes back.
 
 ## Put the pages in order {#reorder}
 
@@ -53,9 +55,11 @@ With **Update page names** ticked, the pages that still have a name DiaCraft gav
 
 Drag selected shapes onto another page's tab to move them to that page. While you rest on the tab, the drawing area shows that page. Let go there to move the shapes.
 
-To make an ordinary move instead, go back over the drawing before you let go. Hold Ctrl as you start the drag to copy the shapes and keep the originals.
+To make an ordinary move instead, go back over the drawing before you let go. To copy the shapes and keep the originals, hold Ctrl (Command on a Mac) when you let go.
 
-The shapes keep their places on paper. When the new page has another drawing scale, the shapes keep their sizes and the distances between them in drawing units, so they look bigger or smaller on paper.
+The shapes keep their place on paper as a whole, and they follow the new page's drawing scale as a [paste](topic:copy-and-paste#scale) does.
+
+When both pages have a drawing scale, the shapes keep their sizes and distances in the drawing. When one page has no scale, they do so if the other's scale is from 8 : 1 to 1 : 8. Otherwise they keep their size and arrangement on paper.
 
 A page with [Auto Size](ctl:AutoSizePage) on grows to take the shapes in. A container goes with its members, and a shape goes with its callouts and data graphics.
 
@@ -65,7 +69,7 @@ Nothing changes when DiaCraft refuses a move or a copy:
 
 - A move is refused when a lock keeps one of the shapes.
 - Both are refused when the new page has a locked layer with the name of one of the shapes' layers.
-- Both are refused when a shape holds an embedded object.
+- A move is refused when a shape holds data of another program that DiaCraft does not know. A copy leaves that shape out, and the status bar says so.
 
 ## From a program {#programs}
 

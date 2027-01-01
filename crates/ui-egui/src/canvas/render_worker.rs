@@ -7,10 +7,14 @@
 //! had (the web) or a test wants the order of events fixed, the same drawer runs inline ([`RenderWorker::inline`]), and the answer
 //! waits for the next [`RenderWorker::poll`]. The shape follows VectorCraft's render worker (`docs/provenance.md`).
 
+mod apart;
 mod done;
 mod renderer_drawer;
 
+pub use apart::{Apart, Drawn, Earlier};
 pub use done::Done;
+
+pub(crate) use apart::ApartImages;
 
 use renderer_drawer::RendererDrawer;
 
@@ -50,15 +54,27 @@ pub struct Job {
 pub trait Drawer: Send {
     fn draw(&mut self, job: &Job) -> Rendered;
 
+    /// Draws the page of `job` in parts. `None` from a drawer that cannot, which is the default.
+    fn draw_apart(&mut self, _job: &Job, _apart: &Apart) -> Option<Drawn> {
+        None
+    }
+
     /// Drops what the drawer keeps between jobs (laid-out text, decoded pictures): another document is open. The default keeps nothing.
     fn clear_caches(&mut self) {}
+
+    /// The pages of the jobs from now on are drawn by the members of the group `group` alone, or whole for `None`. The default draws every page whole.
+    fn set_group(&mut self, _group: Option<u32>) {}
 }
 
 /// What the window tells the thread.
 enum Msg {
     Draw(Box<Job>),
+    /// The page of the job in parts. **It is drawn though a newer picture waits**, which is asked for after it and stands on it.
+    DrawApart(Box<Job>, Box<Apart>),
     /// Everything asked for before this is of a document that is gone: drop what is kept for it.
     ClearCaches,
+    /// The jobs after this show the members of this group alone, or the whole page.
+    ShowGroup(Option<u32>),
 }
 
 enum Mode {
@@ -103,16 +119,27 @@ impl RenderWorker {
                 while let Ok(first) = job_rx.recv() {
                     // Only the newest request matters: the ones it replaces are not worth drawing. A clearing of the caches makes every job
                     // asked for before it one of a document that is gone, so those are dropped.
-                    let mut job = None;
+                    let (mut job, mut apart) = (None, None);
                     let mut next = Some(first);
                     while let Some(msg) = next.take().or_else(|| job_rx.try_recv().ok()) {
                         match msg {
                             Msg::Draw(newer) => job = Some(newer),
+                            Msg::DrawApart(job, parts) => apart = Some((job, parts)),
                             Msg::ClearCaches => {
                                 drawer.clear_caches();
-                                job = None;
+                                (job, apart) = (None, None);
+                            }
+                            Msg::ShowGroup(group) => {
+                                drawer.set_group(group);
+                                (job, apart) = (None, None);
                             }
                         }
+                    }
+                    if let Some((job, parts)) = apart {
+                        if done_tx.send(draw_apart_guarded(drawer.as_mut(), &job, &parts)).is_err() {
+                            break;
+                        }
+                        ctx.request_repaint();
                     }
                     let Some(job) = job else { continue };
                     let answer = draw_guarded(drawer.as_mut(), &job);
@@ -139,11 +166,7 @@ impl RenderWorker {
 
     /// Asks for a picture. A job in progress that this one makes pointless is stopped between shapes; one that waits is replaced.
     pub fn submit(&mut self, mut job: Job) {
-        self.submitted = self.submitted.max(job.serial);
-        if job.supersedes {
-            self.newest.fetch_max(job.serial, Ordering::Relaxed);
-        }
-        job.cancel = Some(Cancel::new(Arc::clone(&self.newest), job.serial));
+        self.take_on(&mut job);
         match &mut self.mode {
             Mode::Thread { jobs, .. } => {
                 // The thread is gone only if the process is ending; there is then nobody to draw for.
@@ -156,6 +179,31 @@ impl RenderWorker {
         }
     }
 
+    /// Asks for the page of `job` in parts. The answer has [`Done::apart`], and no picture in [`Done::image`]. A job that makes no other pointless is not stopped by a newer one either: a drag
+    /// asks for its shapes once, and the page behind them may be asked for meanwhile.
+    pub(crate) fn submit_apart(&mut self, mut job: Job, apart: Apart) {
+        self.take_on(&mut job);
+        if !job.supersedes {
+            job.cancel = None;
+        }
+        match &mut self.mode {
+            Mode::Thread { jobs, .. } => {
+                // As in `submit`: a thread that is gone has nobody to draw for.
+                let _ = jobs.send(Msg::DrawApart(Box::new(job), Box::new(apart)));
+            }
+            Mode::Inline { drawer, done } => done.push_back(draw_apart_guarded(drawer.as_mut(), &job, &apart)),
+        }
+    }
+
+    /// Notes `job` as the newest asked for, stops the one in progress if this one makes it pointless, and gives it the stop a newer one makes.
+    fn take_on(&mut self, job: &mut Job) {
+        self.submitted = self.submitted.max(job.serial);
+        if job.supersedes {
+            self.newest.fetch_max(job.serial, Ordering::Relaxed);
+        }
+        job.cancel = Some(Cancel::new(Arc::clone(&self.newest), job.serial));
+    }
+
     /// Another document replaced the old one: the job in progress is stopped, the jobs waiting are dropped, and what the drawer keeps for
     /// the old document (laid-out text, decoded pictures and the parts of the file they hold on to) is dropped as soon as it is idle.
     pub fn clear_caches(&mut self) {
@@ -166,6 +214,17 @@ impl RenderWorker {
                 let _ = jobs.send(Msg::ClearCaches);
             }
             Mode::Inline { drawer, .. } => drawer.clear_caches(),
+        }
+    }
+
+    /// The pictures asked for from now on show the members of the group `group` alone, or the whole page. A job that waits is dropped.
+    pub(crate) fn show_group(&mut self, group: Option<u32>) {
+        match &mut self.mode {
+            Mode::Thread { jobs, .. } => {
+                // The thread is gone only if the process is ending.
+                let _ = jobs.send(Msg::ShowGroup(group));
+            }
+            Mode::Inline { drawer, .. } => drawer.set_group(group),
         }
     }
 
@@ -208,8 +267,25 @@ fn draw_guarded(drawer: &mut dyn Drawer, job: &Job) -> Done {
     match result {
         Ok(mut rendered) => {
             let (image, lit) = make_image(&mut rendered);
-            Done { serial: job.serial, took, result: Ok(rendered), image, lit }
+            Done { serial: job.serial, took, result: Ok(rendered), image, lit, apart: None }
         }
+        Err(msg) => Done::bare(job.serial, took, Err(msg)),
+    }
+}
+
+/// What is left of `time` whenever it is asked, counted from now by the machine's clock: the limit of several pictures together. `None` for no limit.
+fn countdown(time: Option<Duration>) -> impl Fn() -> Option<Duration> {
+    let began = Instant::now();
+    move || time.map(|time| time.saturating_sub(began.elapsed()))
+}
+
+/// Draws the page of `job` in parts: the images, or an answer with none where they are not whole or drawing them panicked.
+fn draw_apart_guarded(drawer: &mut dyn Drawer, job: &Job, apart: &Apart) -> Done {
+    let start = Instant::now();
+    let drawn = guard::catch_panic(|| drawer.draw_apart(job, apart));
+    let took = start.elapsed();
+    match drawn {
+        Ok(drawn) => Done { apart: drawn.and_then(ApartImages::of).map(Box::new), ..Done::bare(job.serial, took, Err(String::new())) },
         Err(msg) => Done::bare(job.serial, took, Err(msg)),
     }
 }

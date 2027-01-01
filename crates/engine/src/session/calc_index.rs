@@ -25,6 +25,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use diacraft_calc::{Budget, Changes, CommitReport, EvalOptions, ReaderIndex, changes_between_with, commit_changed_across};
 use diacraft_doc::{CellAddr, Document, SheetRef};
 
+use crate::draw::settle::keeping_ends;
+
 thread_local! {
     /// The index of the session that is editing on this thread, while it is.
     static CURRENT: RefCell<Option<Arc<Mutex<ReaderIndex>>>> = const { RefCell::new(None) };
@@ -87,13 +89,16 @@ pub(crate) fn commit_changed(doc: &mut Document, budget: &Budget, options: EvalO
     let every = EVERY_PAGE.get() && changes.whole_page && !changes.other_pages_worked;
     let said = every.then(|| Changes { other_pages_worked: true, ..changes.clone() });
     let changes = said.as_ref().unwrap_or(changes);
-    let left = CALL_STEPS.with(Cell::get);
-    let budget = left.map_or(*budget, |left| Budget { steps: budget.steps.min(left), ..*budget });
-    let report = commit_with_index(doc, &budget, options, page, changes);
-    if let Some(left) = left {
-        CALL_STEPS.with(|cell| cell.set(Some(left.saturating_sub(report.stats.steps))));
-    }
-    report
+    // A pass over the whole page runs again where it put a glued end elsewhere that keeps its place: each run takes its steps off the call's.
+    keeping_ends(doc, page, changes, |doc| {
+        let left = CALL_STEPS.with(Cell::get);
+        let budget = left.map_or(*budget, |left| Budget { steps: budget.steps.min(left), ..*budget });
+        let report = commit_with_index(doc, &budget, options.clone(), page, changes);
+        if let Some(left) = left {
+            CALL_STEPS.with(|cell| cell.set(Some(left.saturating_sub(report.stats.steps))));
+        }
+        report
+    })
 }
 
 fn commit_with_index(doc: &mut Document, budget: &Budget, options: EvalOptions, page: u32, changes: &Changes) -> CommitReport {

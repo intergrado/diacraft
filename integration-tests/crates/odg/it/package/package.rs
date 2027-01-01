@@ -466,8 +466,11 @@ fn errors_and_warnings_say_what_they_are_and_repeat_the_file_only_escaped_and_sh
     let hostile = format!("application/x\u{1b}[31m{}", "y".repeat(200));
     let shown = OdgError::NotADrawing { media_type: hostile }.to_string();
     assert!(!shown.contains('\u{1b}') && shown.contains("\\u{1b}"), "{shown}");
-    assert!(shown.contains("…") && shown.len() < 140, "{shown}");
-    assert!(shown.starts_with("this is not a drawing"), "{shown}");
+    // The exact cause, with the words of the file, stands in brackets behind the plain ones.
+    let cause = shown.strip_prefix("this file is not an OpenDocument drawing (").and_then(|rest| rest.strip_suffix(')'));
+    let cause = cause.unwrap_or_else(|| panic!("{shown}"));
+    assert!(cause.contains("…") && cause.len() < 140, "{shown}");
+    assert!(cause.starts_with("this is not a drawing"), "{shown}");
     let detail = OdgError::ManifestMalformed { detail: "the root is <x\nmanifest>".to_owned() }.to_string();
     assert!(detail.contains("the root is <x\\nmanifest>"), "{detail}");
     // A cap says what it counts and its number.

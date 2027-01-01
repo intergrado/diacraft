@@ -4,9 +4,9 @@ use std::collections::BTreeMap;
 #[cfg(feature = "stencil-tables")]
 use std::sync::Arc;
 
-use diacraft_doc::{Cell, CellName, Row};
 #[cfg(feature = "stencil-tables")]
-use diacraft_doc::{CellAddr, Shape, Sheet};
+use diacraft_doc::Shape;
+use diacraft_doc::{Cell, CellAddr, CellName, Row, Sheet};
 
 /// Puts a cell into a map of cells under `name`.
 pub(in crate::stencil) fn put(cells: &mut BTreeMap<CellName, Cell>, name: &str, cell: Cell) {
@@ -20,7 +20,6 @@ pub(in crate::stencil) fn put_row_cell(row: &mut Row, name: &str, cell: Cell) {
 }
 
 /// Writes the cell of a sheet at `addr`.
-#[cfg(feature = "stencil-tables")]
 pub(in crate::stencil) fn put_cell(sheet: &mut Sheet, addr: &CellAddr, cell: Cell) {
     let written = sheet.set_cell(addr, cell);
     debug_assert!(written.is_ok(), "{written:?}");

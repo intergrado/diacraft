@@ -2,8 +2,8 @@
 
 use std::collections::HashSet;
 
-use crate::read::values::cells::{FORMULA_NODE_BYTES, MOST_FORMS, round9};
-use crate::read::{ITEM_BYTES, cost};
+use crate::read::ITEM_BYTES;
+use crate::read::values::cells::{MOST_FORMS, bytes_of_a_formula, round9};
 
 /// The bytes of the longest text a read makes of a coordinate (`-Height*` and a number of seventeen digits with its point), and a few over.
 const LONGEST: usize = 28;
@@ -44,9 +44,13 @@ impl ShareTexts {
 
 /// The items of a text whose parse has `nodes` nodes.
 const fn items_of_a_text(nodes: usize) -> usize {
-    (cost::text(2 * LONGEST) + nodes * FORMULA_NODE_BYTES).div_ceil(ITEM_BYTES)
+    bytes_of_a_formula(LONGEST, nodes, true).div_ceil(ITEM_BYTES)
 }
 
 #[cfg(test)]
 #[path = "../../../../../../unit-tests/crates/odg/src/write/save/budget/share_texts/tests.rs"]
 mod tests;
+
+#[cfg(kani)]
+#[path = "../../../../../../kani-tests/crates/odg/src/write/save/budget/share_texts/kani_proofs.rs"]
+mod kani_proofs;

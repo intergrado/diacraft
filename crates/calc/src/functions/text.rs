@@ -1,6 +1,6 @@
 //! Strings, formats and text measure: `LEN`, `LEFT`, `RIGHT`, `MID`, `FIND`, `REPLACE`, `SUBSTITUTE`, `TRIM`, `REPT`,
-//! `UPPER`, `LOWER`, `CHAR`, `UNICHAR`, `INDEX`, `LOOKUP`, `STRSAME`, `STRSAMEEX`, `FORMAT`, `FORMATEX`, `FIELDPICTURE`, `DECIMALSEP`,
-//! `LISTSEP`, `REWIDEN` and `SHAPETEXT`; `TEXTWIDTH` and `TEXTHEIGHT` check their argument and measure the text with `measure.rs`.
+//! `UPPER`, `LOWER`, `CHAR`, `UNICHAR`, `STRSAME`, `STRSAMEEX`, `FORMAT`, `FORMATEX`, `FIELDPICTURE`, `DECIMALSEP`,
+//! `LISTSEP`, `REWIDEN` and `SHAPETEXT`; `INDEX` and `LOOKUP` are in `lists.rs`, and `TEXTWIDTH` and `TEXTHEIGHT` check their argument and measure the text with `measure.rs`.
 //!
 //! **What a character is (project rule):** a UTF-16 code unit. A cut between the halves of a pair gives U+FFFD, and a string cannot
 //! hold a lone half, so `UNICHAR` of one is U+FFFD too. Every search is linear in the text, every result is capped at
@@ -13,7 +13,7 @@ use diacraft_formula::Expr;
 use diacraft_units::{Quantity, Unit};
 
 use crate::eval::calls::convert::{bad_argument, signed_int, signed_long, slot, unsigned_int};
-use crate::eval::calls::registry::{FnDef, Slots, eager, eager_seeing, lazy};
+use crate::eval::calls::registry::{FnDef, Slots, Spelling, eager, eager_seeing, lazy};
 use crate::eval::values::value::{CellError, Value};
 use crate::eval::{Env, Evaluator, Site};
 use crate::functions::picture::{self, Cast, Dst, Locale, PictureFailure, Subject};
@@ -23,14 +23,12 @@ pub(crate) static DEFS: &[FnDef] = &[
     eager("CHAR", 1, 1, char_fn),
     eager("DECIMALSEP", 0, 0, decimalsep),
     eager("FIELDPICTURE", 1, 1, fieldpicture),
-    eager("FIND", 2, 4, find),
+    eager("FIND", 2, 4, find).spelled(Spelling::Shown),
     eager("FORMAT", 2, 2, format_fn),
     eager("FORMATEX", 2, 6, formatex),
-    eager_seeing("INDEX", 2, 4, index),
     eager("LEFT", 1, 2, left),
     eager("LEN", 1, 1, len),
     eager("LISTSEP", 0, 0, listsep),
-    eager("LOOKUP", 2, 3, lookup),
     eager("LOWER", 1, 1, lower),
     eager("MID", 3, 3, mid),
     eager("REPLACE", 4, 4, replace),
@@ -38,8 +36,8 @@ pub(crate) static DEFS: &[FnDef] = &[
     eager("REWIDEN", 3, 3, rewiden),
     eager("RIGHT", 1, 2, right),
     lazy("SHAPETEXT", 1, 2, shapetext),
-    eager_seeing("STRSAME", 2, 3, strsame),
-    eager("STRSAMEEX", 4, 4, strsameex),
+    eager_seeing("STRSAME", 2, 3, strsame).spelled(Spelling::Shown),
+    eager("STRSAMEEX", 4, 4, strsameex).spelled(Spelling::Shown),
     eager("SUBSTITUTE", 3, 5, substitute),
     lazy("TEXTHEIGHT", 1, 2, textheight),
     lazy("TEXTWIDTH", 1, 2, textwidth),
@@ -61,7 +59,7 @@ impl Evaluator<'_, '_> {
     }
 }
 
-fn text_value(s: String) -> Value {
+pub(super) fn text_value(s: String) -> Value {
     Value::Text(Arc::from(s))
 }
 
@@ -75,14 +73,14 @@ fn from_units(u: &[u16]) -> String {
 
 /// An argument by `vString`, or the value the function must return instead. Its length is charged at once: every function
 /// below reads, cuts, searches or builds from its arguments, so a step stands for 64 bytes of them and no more.
-fn arg_str(ev: &mut Evaluator<'_, '_>, slots: Slots<'_>, i: usize) -> Result<Arc<str>, Value> {
+pub(super) fn arg_str(ev: &mut Evaluator<'_, '_>, slots: Slots<'_>, i: usize) -> Result<Arc<str>, Value> {
     let t = ev.arg_text(slots, i)?;
     charge(ev, t.len())?;
     Ok(t)
 }
 
 /// A string argument already worked out, by `vString`, charged the same way.
-fn read_str(ev: &mut Evaluator<'_, '_>, v: &Value) -> Result<Arc<str>, Value> {
+pub(super) fn read_str(ev: &mut Evaluator<'_, '_>, v: &Value) -> Result<Arc<str>, Value> {
     let t = ev.read_text(v)?;
     charge(ev, t.len())?;
     Ok(t)
@@ -117,7 +115,7 @@ pub(crate) fn locale(ev: &Evaluator<'_, '_>, lcid: Option<u32>) -> Locale {
 }
 
 /// Charges the work of `len` bytes, at [`crate::rules::UNITS_PER_STEP`] a step.
-fn charge(ev: &mut Evaluator<'_, '_>, len: usize) -> Result<(), Value> {
+pub(super) fn charge(ev: &mut Evaluator<'_, '_>, len: usize) -> Result<(), Value> {
     if ev.work(len) { Ok(()) } else { Err(Value::Error(LOOP_ERROR)) }
 }
 
@@ -461,95 +459,6 @@ fn substitute(ev: &mut Evaluator<'_, '_>, site: &Site<'_>, slots: Slots<'_>) -> 
 }
 
 // ------------------------------------------------------------------------------------------------------------------------------
-// Lists.
-
-fn delimiter(ev: &mut Evaluator<'_, '_>, slots: Slots<'_>, i: usize) -> Result<Arc<str>, Value> {
-    match slots.get(i).and_then(Option::as_ref) {
-        None => Ok(Arc::from(";")),
-        Some(v) => read_str(ev, v),
-    }
-}
-
-// Cuts a non-negative position.
-#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "the position is non-negative and cut")]
-fn index(ev: &mut Evaluator<'_, '_>, site: &Site<'_>, slots: Slots<'_>) -> Value {
-    // `errorvalue` may be an error that is the result: so this function sees the failures, and gives back those of the arguments it reads.
-    for i in 0..3 {
-        if let Some(Some(v)) = slots.get(i)
-            && v.is_failure()
-        {
-            return v.clone();
-        }
-    }
-    let position = match slots.first().and_then(Option::as_ref) {
-        Some(v) => match ev.read_double(v, site.env).and_then(signed_int) {
-            Ok(n) => n,
-            Err(e) => return e,
-        },
-        None => return bad_argument(),
-    };
-    let list = match arg_str(ev, slots, 1) {
-        Ok(t) => t,
-        Err(e) => return e,
-    };
-    let delim = match delimiter(ev, slots, 2) {
-        Ok(d) => d,
-        Err(e) => return e,
-    };
-    if let Err(e) = charge(ev, list.len()) {
-        return e;
-    }
-    let item = if position < 0 {
-        None
-    } else if delim.is_empty() {
-        (position == 0).then(|| list.to_string())
-    } else {
-        list.split(&*delim).nth(position as usize).map(str::to_owned)
-    };
-    match item {
-        Some(s) => text_value(s),
-        None => match slots.get(3).and_then(Option::as_ref) {
-            Some(Value::Error(e)) => Value::Error(*e),
-            Some(v @ Value::Unsupported(_)) => v.clone(),
-            Some(v) => match read_str(ev, v) {
-                Ok(t) => Value::Text(t),
-                Err(e) => e,
-            },
-            None => text_value(String::new()),
-        },
-    }
-}
-#[expect(clippy::cast_precision_loss, reason = "a list holds far fewer than 2^53 items")]
-fn lookup(ev: &mut Evaluator<'_, '_>, _: &Site<'_>, slots: Slots<'_>) -> Value {
-    let key = match arg_str(ev, slots, 0) {
-        Ok(t) => t,
-        Err(e) => return e,
-    };
-    let list = match arg_str(ev, slots, 1) {
-        Ok(t) => t,
-        Err(e) => return e,
-    };
-    let delim = match delimiter(ev, slots, 2) {
-        Ok(d) => d,
-        Err(e) => return e,
-    };
-    if let Err(e) = charge(ev, list.len()) {
-        return e;
-    }
-    // A key holding the delimiter finds nothing. Case is ignored, and so are the spaces around a key or an item.
-    if !delim.is_empty() && key.contains(&*delim) {
-        return Value::num(-1.0);
-    }
-    let wanted = picture::to_lower(key.trim());
-    let found = if delim.is_empty() {
-        (picture::to_lower(list.trim()) == wanted).then_some(0)
-    } else {
-        list.split(&*delim).position(|item| picture::to_lower(item.trim()) == wanted)
-    };
-    Value::num(found.map_or(-1.0, |i| i as f64))
-}
-
-// ------------------------------------------------------------------------------------------------------------------------------
 // Equality.
 
 fn strsame(ev: &mut Evaluator<'_, '_>, site: &Site<'_>, slots: Slots<'_>) -> Value {
@@ -757,9 +666,8 @@ fn fieldpicture(ev: &mut Evaluator<'_, '_>, site: &Site<'_>, slots: Slots<'_>) -
     }
 }
 /// The characters of the text a shape shows (`SHAPETEXT`, `EVALTEXT`): its own, or its master's when it has none, with each
-/// part charged a step and the size capped. One case is not worked, and the call is `Unsupported` so that the saved value stands:
-/// a text that holds a field, whose expansion is the field row's own value through its picture (no corner case,
-/// and not done here), unless the caller leaves fields out (`SHAPETEXT` flag 2).
+/// part charged a step and the size capped. A field is not expanded here: a rule's evaluation reads the shown form the model
+/// holds for it, and any other is `Unsupported`, so that the saved value stands, unless the caller leaves fields out (`SHAPETEXT` flag 2).
 pub(crate) fn own_text(ev: &mut Evaluator<'_, '_>, at: &ShapeRef, skip_fields: bool, name: &str) -> Result<String, Value> {
     let Some(shape) = ev.res.shape(at) else { return Ok(String::new()) };
     let inherited = match shape.text {
@@ -778,6 +686,7 @@ pub(crate) fn own_text(ev: &mut Evaluator<'_, '_>, at: &ShapeRef, skip_fields: b
         match part {
             TextPart::Chars(c) => raw.push_str(c),
             TextPart::Fld { .. } if skip_fields => {}
+            TextPart::Fld { text, .. } if ev.options().validation => raw.push_str(text),
             TextPart::Fld { .. } => return Err(Value::unsupported(name)),
             _ => {}
         }

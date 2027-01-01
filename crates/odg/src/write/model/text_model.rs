@@ -3,7 +3,7 @@
 //! carries none of it.
 //!
 //! Paragraphs are `text:p` or `text:h`, runs `text:span` of an automatic text style, white space as R24 has it (`Spaces`). Held names, values, lists
-//! and elements are written as they were while the stamps of the characters ([`characters_stamp`]) and of their row hold, and from the cells (a new
+//! and elements are written as they were while the stamps of the characters ([`characters_stamp`](super::runs_model::characters_stamp)) and of their row hold, and from the cells (a new
 //! name) when not. `PAGENUMBER()`, `PAGECOUNT()`, `FILENAME()` and `NOW()` are their `text:` fields; any other field is its shown text
 //! ([`crate::write::SaveNote::FieldAsText`]). What the file cannot say (a carriage return, a tab stop marker, a cell no attribute holds, a formula, a row no held
 //! stamp confirms) makes [`Rich::native`] false, and the text is carried. Each paragraph, run, list level and field is charged before it is made; a
@@ -12,20 +12,27 @@
 mod held_style;
 mod inside;
 mod kept_style_at;
+mod kept_tags;
+mod link_runs;
 mod list_element;
 mod list_style;
 mod lists;
+mod lists_round;
 mod named_style;
 mod new_look;
 mod paragraph;
 mod paragraph_content;
 mod remainder;
 mod rich_text;
+pub(super) mod same_paragraphs;
+mod standing;
 mod style_rest;
 
 pub use new_look::fields_without_element;
-pub(in crate::write) use new_look::holds_text_markup;
+pub use standing::{StandingParagraph, standing_text};
 
+pub(in crate::write) use new_look::holds_text_markup;
+pub(crate) use same_paragraphs::same_paragraphs;
 use std::borrow::Cow;
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
@@ -40,23 +47,23 @@ use super::super::elements::frame::Editor;
 use super::super::markup::emit::Pfx;
 use super::super::markup::lengths::length_text;
 use super::super::markup::scan::{Fam, ScanPage, Scopes, TEXT_URI};
+use super::super::paragraphs::list_markup::{Marks, list_style_markup};
 use super::super::paragraphs::runs::Props;
 use super::super::paragraphs::text::take;
 use super::super::styling::stylemap::{Op, Val};
 use super::super::styling::styles::{InPart, Written};
 use super::super::{WriteError, WriteWork};
 use super::kept_styles::KeptStyles;
-use super::runs_model::{ModelPara, ModelRows, characters_stamp};
+use super::runs_model::{ModelPara, ModelRows, faces_by_place};
 use crate::read::values::names::Ns;
-use crate::read::values::units::date_time;
+use crate::read::values::units::{SERIAL_ZERO_DAY, date_time};
 use kept_style_at::KeptStyleAt;
+use link_runs::LinkRuns;
 use list_element::ListElement;
 use lists::Want;
 use paragraph_content::{Cover, ZeroWidth};
+use standing::stands_for_row;
 use style_rest::Remainder;
-
-/// How many held paragraphs after the last matched one a paragraph of the model is looked for among: a paragraph typed or taken out between two the file had moves the match by one.
-const LOOKAHEAD: usize = 4;
 
 /// The words of a refusal of a list nested deeper than the files DiaCraft reads.
 const WORDS_LIST_DEPTH: &str = "a list nested deeper than the files DiaCraft reads allow (each level of a list is two levels of the part's markup)";
@@ -66,15 +73,6 @@ const WORDS_LIST_LEVELS: &str = "a paragraph in more lists than a drawing holds 
 
 /// The levels of markup a list level takes (the list and its item).
 const MARKUP_PER_LEVEL: usize = 2;
-
-/// The most entries the font table of a document holds (`diacraft_doc::MAX_STYLES` is the nearest cap the model checks; a table past it is read as far as it goes).
-const MOST_FACES: usize = 1 << 17;
-
-/// The most runs a held paragraph may have to be matched with a paragraph of the model (a paragraph past it is written from the cells, and its elements are said).
-const MOST_HELD_RUNS: usize = 1 << 20;
-
-/// The start of a date that is a time of day alone: the day the serial 0 is.
-const SERIAL_ZERO_DAY: &str = "1899-12-30T";
 
 /// What the model path wrote of one shape's text.
 #[derive(Debug)]
@@ -119,6 +117,8 @@ struct FieldAt {
 /// What a model paragraph has of the held paragraph it is the file's, when it is.
 struct Held<'h> {
     para: &'h OdfParagraph,
+    /// Its letters are as they were read. The runs of the file cover those letters, and none that were changed.
+    as_read: bool,
     /// The stamp of the row of the model's paragraph is the one the file's was: the held names, lists and values rest on the row.
     row_holds: bool,
     /// Its place among the paragraphs of the file's text.
@@ -167,8 +167,11 @@ struct Ctx<'a, 'p> {
     text_prefix: &'a str,
     /// How many lists the paragraph is in, as they are written.
     list_depth: usize,
-    /// Whether the shape's text is at the left where nothing states another alignment.
-    left: bool,
+    /// The number of the paragraph in the text of the shape, and the links of that text.
+    at: usize,
+    links: &'a LinkRuns,
+    /// What a paragraph of the shape's text shows where nothing states another alignment or line spacing.
+    shown: held_style::TextDefaults,
 }
 
 /// The element a field of the model is written as, and whether the file says the whole row.
@@ -182,6 +185,13 @@ struct FieldKind {
 
 /// The runs of a paragraph the file held, by the characters each covers.
 type RunsByRange<'a> = HashMap<(usize, usize), &'a OdfRun>;
+
+impl<'h> Held<'h> {
+    /// The runs of the file that cover its letters.
+    fn runs(&self) -> &'h [OdfRun] {
+        if self.as_read { &self.para.runs } else { &[] }
+    }
+}
 
 impl Editor<'_, '_> {
     /// The text of `shape` written from the model, or `None` for a shape with no text (an empty one, as the file holds none: the plain path writes its one empty paragraph). `page_at` is the page's
@@ -227,11 +237,7 @@ impl Editor<'_, '_> {
                 tables.palette.insert(index, colour);
             }
         }
-        for face in doc.fonts.iter().take(MOST_FACES) {
-            if let Some(id) = face.raw.get("ID").and_then(|t| t.parse::<i64>().ok()) {
-                tables.fonts.entry(id).or_insert_with(|| face.name_u.to_string());
-            }
-        }
+        tables.fonts = faces_by_place(doc);
         self.texts.tables = Some(tables);
         Ok(())
     }
@@ -275,11 +281,15 @@ impl<'w> Editor<'_, 'w> {
     ) -> Result<Written1, WriteError> {
         let pfx = cx.pfx;
         let (open, close) = self.paragraph_tags(cx, char_rows)?;
-        let held_runs: &[OdfRun] = cx.held.map_or(&[], |h| h.para.runs.as_slice());
-        let mut parts = self.held_run_parts(cx, held_runs)?;
-        self.held_elements(cx, pfx, held_runs, &mut parts)?;
+        let own: &[OdfRun] = cx.held.map_or(&[], Held::runs);
+        let held_runs = cx.links.of_paragraph(cx.at, own, self.work)?;
+        let mut parts = self.held_run_parts(cx, &held_runs)?;
+        self.held_elements(cx, pfx, &held_runs, &mut parts)?;
+        if matches!(held_runs, Cow::Owned(_)) {
+            parts.links = LinkRuns::ranges(&held_runs);
+        }
         self.span_parts(cx, char_rows, &mut parts)?;
-        self.script_spans(cx, pfx, char_rows, facts, &mut parts)?;
+        self.script_spans(cx, pfx, char_rows, field_rows, facts, &mut parts)?;
         self.file_spans(cx, pfx, char_rows, &mut parts)?;
         self.fields_and_marks(cx, pfx, field_rows, facts, &mut parts)?;
         self.work.charge_steps(parts.covers.len())?;
@@ -355,7 +365,7 @@ impl<'w> Editor<'_, 'w> {
             Some(tags) => Ok(tags),
             None => {
                 self.work.charge_attribute(self.limits)?;
-                Ok(Tags { open: format!("<{}:span{}>", pfx.text, pfx.attr(Ns::Text, "style-name", name)), close: format!("</{}:span>", pfx.text) })
+                self.named_span_tags(name, pfx)
             }
         }
     }
@@ -436,11 +446,15 @@ impl<'w> Editor<'_, 'w> {
         // The file's own paragraph, with its row as it was: the name it had (none is a name too), and the values it held.
         if let Some(h) = cx.held.filter(|h| h.row_holds) {
             return match h.para.style.name.as_deref() {
-                None => Ok(None),
+                // (A paragraph that named no style takes one for its tab stops.)
+                None => match cx.pp.filter(|props| !props.stops.is_empty()) {
+                    Some(props) => self.style_for(Fam::Paragraph, props),
+                    None => Ok(None),
+                },
                 Some(name) if self.commons.contains(name) => Ok(Some(name.to_owned())),
                 // A paragraph whose row holds no cell still has a style that says what no cell reads.
                 Some(name) => {
-                    let held = self.stated_by(name, &h.para.style.held, cx.left)?;
+                    let held = self.stated_by(name, &h.para.style.held, cx.shown)?;
                     match cx.pp {
                         Some(props) => self.held_style(Fam::Paragraph, name, props, cx.pp_row, &held),
                         None => self.held_style(Fam::Paragraph, name, &Props::nothing(), None, &held),
@@ -498,7 +512,10 @@ impl<'w> Editor<'_, 'w> {
         let mut ops = self.style_ops_without(props, &whole)?;
         held_style::drop_unstated_underline(&mut ops, row);
         let faces = self.style_faces(&values)?;
-        let base = self.style_base(paragraph, &ops, &values)?;
+        let mut base = self.style_base(paragraph, &ops, &values)?;
+        for stop in &props.stops {
+            base.push_str(&format!(";tab={},{}", stop.place, stop.alignment));
+        }
         if let Some((made_base, made_faces)) = self.texts.held_made.get(&key) {
             // A paragraph with no text of its own on that row has nothing the faces would draw, so it takes the style as it was made, whatever faces the style was made with.
             if *made_base == base && (*made_faces == faces || self.texts.own_faces.is_empty()) {
@@ -508,19 +525,19 @@ impl<'w> Editor<'_, 'w> {
             // text's, and the paragraph names the style with no span for that text (the row it holds is the one the style's text properties were read with), so a style of its own that lost them would
             // draw the text in the default style's face and size. A run's style is the file's too: the row is the file's (the run is confirmed), so what a style of its cells alone would lose, the sizes and
             // weights of the Asian and complex scripts the file's style stated, is no less the run's.
-            return self.held_variant(family, name, &format!("{base}#{faces}"), &ops, &values);
+            return self.held_variant((family, name), &format!("{base}#{faces}"), &ops, &values, &props.stops);
         }
         let content = format!("{base}#{faces}");
         if self.texts.held_none.get(&key).is_some_and(|said| *said == content) {
             return Ok(None);
         }
         let remainder = self.held_style_remainder(family, name, &ops, &values)?;
-        if remainder.as_ref().is_some_and(Remainder::is_empty) {
+        if remainder.as_ref().is_some_and(Remainder::is_empty) && props.stops.is_empty() {
             self.texts.held_none.try_reserve(1).map_err(|_| WriteError::Limit { what: "memory for the styles of a part", max: 0 })?;
             self.texts.held_none.insert(key, content);
             return Ok(None);
         }
-        let made = self.named_style(family, (name, name), &ops, &values, remainder)?;
+        let made = self.named_style(family, (name, name), &ops, &values, remainder, &props.stops)?;
         let Some(made) = made else {
             // Nothing the writer can spell was left to say: no style, as for the style that says nothing above.
             self.texts.held_none.try_reserve(1).map_err(|_| WriteError::Limit { what: "memory for the styles of a part", max: 0 })?;
@@ -530,7 +547,7 @@ impl<'w> Editor<'_, 'w> {
         // The part holds the file's style of the name, as it was, for the kept markup that names it: one that says otherwise is a style of its own.
         let in_part = self.in_part(family, name, &made.text)?;
         if in_part == InPart::Other {
-            return self.held_variant(family, name, &content, &ops, &values);
+            return self.held_variant((family, name), &content, &ops, &values, &props.stops);
         }
         if in_part == InPart::No {
             self.put_named_style(made)?;
@@ -730,36 +747,6 @@ impl<'w> Editor<'_, 'w> {
         Ok(parts.join(";"))
     }
 
-    /// The style of `family` the file called `name`, asked for again with a `content` other than the one it was made with: **a style of its own that says what the file's said**, the text properties among
-    /// it, under a name the save gives it, and made once for each content. The remainder is the file's style's, which `name` finds.
-    ///
-    /// **A content that says nothing is no style**, as it is when it is the first the name is asked for with ([`Editor::held_style`]): a paragraph whose cells and held values write
-    /// nothing, because the graphic style of its shape gives every property the file's style stated, and whose style holds nothing no cell reads either, is written with no style, and not with an
-    /// automatic style whose properties element has no attribute. A style that holds something no cell reads is still made, with just that. The content is looked at before a name is taken for it,
-    /// and a style that [`Editor::make_named_style`] finds nothing to write for after all (what its values state is under a prefix the writer does not spell) is no style either.
-    fn held_variant(&mut self, family: Fam, name: &str, content: &str, ops: &[Op], values: &[&HeldStyleValue]) -> Result<Option<String>, WriteError> {
-        let key = (family, name.to_owned(), content.to_owned());
-        if let Some(made) = self.texts.held_variants.get(&key) {
-            return Ok(made.clone());
-        }
-        let mut kept: Option<Remainder> = None;
-        let mut nothing = false;
-        if ops.is_empty() && values.iter().all(|v| v.attrs.is_empty()) {
-            let found = self.text_remainder(family, name, &[], &[])?;
-            nothing = found.is_empty();
-            kept = Some(found);
-        }
-        let made = if nothing {
-            None
-        } else {
-            let fresh = self.book.as_mut().ok_or(WriteError::Mismatch("a text style without the styles of the part"))?.names.next(family);
-            self.make_named_style(family, (&fresh, name), ops, values, kept)?.then_some(fresh)
-        };
-        self.texts.held_variants.try_reserve(1).map_err(|_| WriteError::Limit { what: "memory for the styles of a part", max: 0 })?;
-        self.texts.held_variants.insert(key, made.clone());
-        Ok(made)
-    }
-
     /// The text of the elements of one paragraph: its characters, with each element opened where its stretch starts and closed where it ends, and each field and mark where it stands. **One sweep
     /// over the cut points** (the starts and ends of the covers, the fields and the marks), **with the open elements a stack** whose top ends first: the covers nest, since the ones that cross or
     /// are nested too deep are left out before ([`drop_crossing`]), so each cut is a look at the top and the sweep is linear in the covers.
@@ -778,78 +765,15 @@ impl<'w> Editor<'_, 'w> {
         Ok(out)
     }
 
-    /// Writes `text` on `out`, **charging its bytes first**.
-    fn push_charged(&mut self, out: &mut String, text: &str) -> Result<(), WriteError> {
-        self.work.charge_copy(text.len(), self.limits)?;
+    /// Writes `text` on `out`, **refused first when the part has no room for it**: what is written is counted whole ([`Editor::write_paragraphs`]).
+    fn push_fitting(&mut self, out: &mut String, text: &str) -> Result<(), WriteError> {
+        self.markup_fits(out.len().saturating_add(text.len()))?;
         out.push_str(text);
         Ok(())
     }
 
-    /// The start and end tags of the kept element `shell` (its attributes as held, with `style` added as the attribute `(name, value)`), written where the shape is: `None` when the namespace of a
-    /// prefix it uses is not known here.
-    fn shell_tags(&mut self, shell: &RawElement, style: Option<(String, String)>, page: &ScanPage, pfx: &Pfx) -> Result<Option<Tags>, WriteError> {
-        let mut element = RawElement { name: Arc::clone(&shell.name), attrs: shell.attrs.clone(), children: Vec::new() };
-        if let Some((name, value)) = style {
-            element.attrs.push(&name, &value);
-        }
-        let Some((text, _)) = self.kept_element(&element, page, pfx)? else {
-            // A prefix the page binds nothing for: the element is not written as it was, and the save says so.
-            self.texts.unbound = self.texts.unbound.saturating_add(1);
-            return Ok(None);
-        };
-        let Some(open) = text.strip_suffix("/>") else { return Ok(None) };
-        self.work.charge_attribute(self.limits)?;
-        Ok(Some(Tags { open: format!("{open}>"), close: format!("</{}>", shell.name) }))
-    }
-
-    /// The tags of a field's element: those of the file's own element (`shell`), else a bare one of the field's kind (`local`). A date the row states (`dated`) is the value the
-    /// element states: the file's element as it is when it says that date already, else with that value, and a bare element states it, a time's element for a time of day alone.
-    fn field_tags(&mut self, shell: Option<&RawElement>, local: &str, dated: Option<&str>, page: &ScanPage, pfx: &Pfx) -> Result<Tags, WriteError> {
-        if let Some(shell) = shell {
-            let shell = match dated {
-                Some(date) => {
-                    self.work.charge_steps(shell.attrs.len())?;
-                    let room = (shell.attrs.len() as u64).saturating_mul(64);
-                    self.work.hold(room, "namespace bindings of a held field")?;
-                    let stated = stating(shell, date, &pfx.text, &self.scopes);
-                    self.work.release(room);
-                    stated
-                }
-                None => Cow::Borrowed(shell),
-            };
-            if let Some(tags) = self.shell_tags(&shell, None, page, pfx)? {
-                return Ok(tags);
-            }
-        }
-        let (local, value) = match dated {
-            Some(date) => {
-                self.work.charge_attribute(self.limits)?;
-                let clock = date.strip_prefix(SERIAL_ZERO_DAY);
-                if local == "time" || clock.is_some() {
-                    ("time", pfx.attr(Ns::Text, "time-value", clock.unwrap_or(date)))
-                } else {
-                    ("date", pfx.attr(Ns::Text, "date-value", date))
-                }
-            }
-            None => (local, String::new()),
-        };
-        Ok(Tags { open: format!("<{}:{local}{value}>", pfx.text), close: format!("</{}:{local}>", pfx.text) })
-    }
-
-    /// The lists round the next paragraph, as the file had them while its row holds, else from the row's own bullet.
-    fn levels_for(
-        &mut self,
-        held: Option<&Held<'_>>,
-        pp: Option<&Arc<Props>>,
-        page: &ScanPage,
-        pfx: &Pfx,
-        made_list: &mut Option<String>,
-        limit: usize,
-    ) -> Result<Vec<Want>, WriteError> {
-        if let Some(h) = held.filter(|h| h.row_holds) {
-            *made_list = None;
-            return self.held_levels(&h.para.levels, page, pfx, limit);
-        }
+    /// The list round the next paragraph that is in none of the file's, from its row's own bullet.
+    fn levels_for(&mut self, pp: Option<&Arc<Props>>, pfx: &Pfx, made_list: &mut Option<String>) -> Result<Vec<Want>, WriteError> {
         let Some(props) = pp.filter(|p| p.bullet) else {
             *made_list = None;
             return Ok(Vec::new());
@@ -878,19 +802,12 @@ impl<'w> Editor<'_, 'w> {
         let spec = props.list.as_ref().ok_or(WriteError::Mismatch("a list made from a row that has no bullet"))?;
         let bullet: String = spec.bullet.chars().take(1).collect();
         let (font, pfx) = self.list_font(spec)?;
-        let mut attributes = 3u64;
-        let level = self.list_indents(spec, &pfx, &mut attributes)?;
-        let text_props = self.list_props(spec, font.as_deref(), &pfx, &mut attributes)?;
-        let (t, st) = (&pfx.text, &pfx.style);
-        let element = |name: &str| {
-            format!(
-                "<{t}:list-style{} {st}:name=\"{}\"><{t}:list-level-style-bullet {t}:level=\"1\" {t}:bullet-char=\"{}\">{level}{text_props}</{t}:list-level-style-bullet></{t}:list-style>",
-                pfx.declare,
-                super::super::splice::escape_value(name, b'"'),
-                super::super::splice::escape_value(&bullet, b'"')
-            )
+        let unit = self.unit;
+        let element = |name: &str, attributes: &mut u64| {
+            list_style_markup(spec, &Marks { name, bullet: &bullet, face: font.as_deref() }, &pfx, unit, attributes)
         };
-        let (signature, found) = self.list_signature(&element("x"), &props.key)?;
+        let mut attributes = 3u64;
+        let (signature, found) = self.list_signature(&element("x", &mut attributes)?, &props.key)?;
         if let Some(found) = found {
             return Ok(found);
         }
@@ -900,7 +817,8 @@ impl<'w> Editor<'_, 'w> {
         self.work.charge_copy(bullet.len(), self.limits)?;
         let book = self.book.as_mut().ok_or(WriteError::Mismatch("a list style without the styles of the part"))?;
         let name = book.names.next(Fam::List);
-        self.put_style(element(&name))?;
+        let markup = element(&name, &mut 0)?;
+        self.put_style(markup)?;
         let book = self.book.as_mut().ok_or(WriteError::Mismatch("a list style without the styles of the part"))?;
         book.written.push(Written { name: name.clone(), family: Fam::List, attrs: Vec::new(), prop: 0 });
         self.texts.lists.try_reserve(1).map_err(|_| WriteError::Limit { what: "memory for the styles of a part", max: 0 })?;
@@ -953,7 +871,7 @@ fn overlapping(stretches: &[(usize, usize, u32)], from: usize, to: usize) -> std
 }
 
 /// The element kinds of a field the reader maps to a `Field` row, by the formula the row holds: the local name of its element.
-fn field_element(formula: &str) -> Option<&'static str> {
+pub(in crate::write) fn field_element(formula: &str) -> Option<&'static str> {
     let f: String = formula.chars().filter(|c| !c.is_whitespace()).collect::<String>().to_ascii_uppercase();
     Some(match f.as_str() {
         "PAGENUMBER()" => "page-number",
@@ -1062,7 +980,7 @@ pub(in crate::write) fn inherited_run_size(
     ix: u32,
 ) -> Option<diacraft_doc::Cell> {
     use diacraft_doc::{Cell, CellAddr, RowKey, Source};
-    let size = CellAddr::in_row("Character", None, RowKey::Ix(ix), "Size");
+    let size = CellAddr::in_row("Character", None, RowKey::Ix(crate::ext::hidden_runs::row_of(ix)), "Size");
     let found = resolver.resolve(sheet, &size)?;
     if !matches!(found.value.source, Source::Style { id: 0, .. } | Source::Master(_)) {
         return None;
@@ -1073,12 +991,7 @@ pub(in crate::write) fn inherited_run_size(
     Some(Cell::constant(value.clone()))
 }
 
-/// The held paragraph each model paragraph is, by the stamp of its characters: **in order**, each looked for among the next [`LOOKAHEAD`] held paragraphs after the one matched last.
-///
-/// **The work is held to what the two texts are.** A candidate is skipped, with no hashing, when one of its runs ends past the model paragraph's last character (the stamp holds the
-/// count: it cannot match); one that is hashed costs `1 + characters / 64 + its runs` steps, **charged before it is hashed**; the steps of all the candidates of the shape are held to
-/// eight times the paragraphs, the held runs and the characters / 64 of the shape, which a paragraph of the file that matches nothing (looked at again for each paragraph of the model
-/// that follows) would pass: past it no more paragraphs are matched, and what is left is written from the cells. `left` counts the runs of the held paragraphs too large to match.
+/// The held paragraph each model paragraph is: the one with its letters ([`same_paragraphs`]), or the one in whose place it stands (`same_paragraphs::with_changed`); and whether its row is as it was read.
 fn match_held<'h>(
     paras: &[ModelPara<'_>],
     held: Option<&'h OdfText>,
@@ -1086,79 +999,16 @@ fn match_held<'h>(
     work: &mut WriteWork,
     left: &mut usize,
 ) -> Result<Vec<Option<Held<'h>>>, WriteError> {
-    let mut out: Vec<Option<Held<'h>>> = Vec::new();
-    out.try_reserve_exact(paras.len())
-        .map_err(|_| WriteError::Limit { what: "memory for the paragraphs of a shape's text", max: paras.len() as u64 })?;
-    let Some(held) = held.filter(|h| !h.paragraphs.is_empty()) else {
-        out.resize_with(paras.len(), || None);
-        return Ok(out);
+    let held: &[OdfParagraph] = held.map_or(&[], |held| held.paragraphs.as_slice());
+    let same = same_paragraphs(paras, held, work, left)?;
+    work.charge_steps(paras.len())?;
+    let paired = same_paragraphs::with_changed(&same, held);
+    let of_the_file = |((para, at), same): ((&ModelPara<'_>, Option<usize>), Option<usize>)| {
+        let at = at?;
+        let h = held.get(at)?;
+        Some(Held { para: h, as_read: same.is_some(), row_holds: h.style.stamp == Some(rows.stamp(para.pp)), at })
     };
-    work.charge_steps(held.paragraphs.len())?;
-    let total_runs = held.paragraphs.iter().fold(0usize, |sum, h| sum.saturating_add(h.runs.len()));
-    let characters = paras.iter().fold(0usize, |sum, p| sum.saturating_add(p.chars.len() / 64));
-    let mut budget = paras.len().saturating_add(total_runs).saturating_add(characters).saturating_mul(8).saturating_add(1024);
-    // The last character any run of a held paragraph ends at, made once for each (a step for each run).
-    let mut ends: HashMap<usize, u32> = HashMap::new();
-    let mut too_big: HashSet<usize> = HashSet::new();
-    let mut next = 0usize;
-    let mut exhausted = false;
-    for para in paras {
-        let mut found: Option<usize> = None;
-        for at in next..held.paragraphs.len().min(next.saturating_add(LOOKAHEAD)) {
-            if exhausted {
-                break;
-            }
-            let Some(h) = held.paragraphs.get(at) else { break };
-            let runs = h.runs.len();
-            if runs > MOST_HELD_RUNS {
-                if too_big.insert(at) {
-                    *left = left.saturating_add(runs);
-                }
-                continue;
-            }
-            let last = match ends.get(&at) {
-                Some(last) => *last,
-                None => {
-                    work.charge_steps(runs)?;
-                    let last = h.runs.iter().map(|r| r.to.max(r.from)).max().unwrap_or(0);
-                    ends.insert(at, last);
-                    last
-                }
-            };
-            if last as usize > para.count {
-                continue;
-            }
-            let cost = 1usize.saturating_add(para.chars.len() / 64).saturating_add(runs);
-            if cost > budget {
-                exhausted = true;
-                break;
-            }
-            budget -= cost;
-            work.charge_steps(cost)?;
-            let spans = h.runs.iter().map(|r| (r.from, r.to));
-            if h.characters == Some(characters_stamp(para, spans)) {
-                found = Some(at);
-                break;
-            }
-        }
-        match found.and_then(|at| held.paragraphs.get(at).map(|h| (at, h))) {
-            Some((at, h)) => {
-                next = at + 1;
-                let current = rows.stamp(para.pp);
-                out.push(Some(Held { para: h, row_holds: h.style.stamp == Some(current), at }));
-            }
-            None => out.push(None),
-        }
-    }
-    Ok(out)
-}
-
-/// Whether a span of the file stands for a stretch of the model whose row has the stamp `row_stamp`: the span was read with that row (its stamp is the row's), **or it was read with
-/// none because its own text is the text of an element inside it, over the same characters** (`<text:span><text:a>here</text:a></text:span>`: a span that has no characters of its own has no
-/// row of its own, and its stamp is the empty row's; the characters of the element read through the span's style, which is the model's row for them). `holds_element` says an element of the file
-/// lies over the same characters.
-fn stands_for_row(run: &OdfRun, row_stamp: diacraft_doc::Stamp, holds_element: bool) -> bool {
-    run.style.stamp == Some(row_stamp) || (holds_element && run.style.stamp == Some(diacraft_doc::stamp_text_row(&Row::default())))
+    Ok(paras.iter().zip(paired).zip(same).map(of_the_file).collect())
 }
 
 /// The kind of a field of the model, by the formula of its row's `Value`: the element the reader reads it from, when the row's formula is one of the four it maps. **What else the row holds, or shows,

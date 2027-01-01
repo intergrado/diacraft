@@ -4,13 +4,18 @@ use diacraft_doc::{CellAddr, Document, Lookup, Owner, RowKey};
 use diacraft_testkit::build::{DocBuilder, PageBuilder, ShapeBuilder};
 
 use super::counts::{LINK_READS, NAME_READS};
-use crate::draw::find::{Pattern, Scope, Within, replace};
+use crate::draw::find::{Options, Pattern, Scope, Within, replace};
 
 /// The shapes of the first page that are renamed.
 const SHAPES: u32 = 200;
 
 /// The sheets of [`drawing`]: two page sheets, the renamed shapes and one shape of the second page.
 const SHEETS: usize = SHAPES as usize + 3;
+
+/// The boxes of a plain search: case, width and Kana matched.
+fn exact() -> Options {
+    Options { match_case: true, match_width: true, match_kana: true, whole_words: false }
+}
 
 /// Page 1: [`SHAPES`] shapes `Item <n>`, each with a link to the next one by its name, every tenth with a cell that reads its name. Page 2: one shape.
 fn drawing() -> Document {
@@ -49,7 +54,7 @@ fn unit(doc: &Document, id: u32, row: &str) -> Option<String> {
 fn a_replace_all_of_many_shape_names_reads_the_drawing_once_for_the_links_and_once_for_the_names_read() {
     let mut doc = drawing();
     let within = Within { name: true, text: false, data: false, user: false };
-    let pattern = Pattern::parse("Item", true, false).unwrap();
+    let pattern = Pattern::parse("Item", exact()).unwrap();
     LINK_READS.set(0);
     NAME_READS.set(0);
     let done = replace(&mut doc, &Scope::All, &pattern, "Part", within, None).unwrap();
@@ -74,7 +79,7 @@ fn a_name_read_whose_saved_value_is_already_the_result_of_the_new_names_is_not_w
         .row_formula("User", None, RowKey::name("old"), "Value", "NAME()", "Box 2");
     let mut doc = DocBuilder::new().page(1, PageBuilder::new().shape(ShapeBuilder::new(1).named("Box", "Box")).shape(shape)).build();
     let within = Within { name: true, text: false, data: false, user: false };
-    let done = replace(&mut doc, &Scope::All, &Pattern::parse("Box", true, false).unwrap(), "Crate", within, None).unwrap();
+    let done = replace(&mut doc, &Scope::All, &Pattern::parse("Box", exact()).unwrap(), "Crate", within, None).unwrap();
     assert_eq!(done.replaced, 2);
     assert_eq!(
         (value(&doc, 2, "User", "new", "Value").as_str(), unit(&doc, 2, "new")),

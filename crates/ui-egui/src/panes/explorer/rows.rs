@@ -1,8 +1,9 @@
-//! One row of Drawing Explorer as it is painted: its indent, the arrow that opens it, a small icon and its words.
+//! One row of a tree of Drawing Explorer and the Master Explorer as it is painted: its indent, the arrow that opens it, a small icon and its words.
 
+use diacraft_i18n::tl;
 use egui::{Align2, CornerRadius, Id, Pos2, Rect, Response, Sense, Shape, Stroke, Ui, pos2, vec2};
 
-use super::tree::{Line, Node};
+use super::tree::Node;
 use crate::window::theme::{self, Tokens, size};
 use crate::window::widgets::{self, paint_button_bg};
 
@@ -23,11 +24,23 @@ pub(super) enum Glyph {
     Page,
     Shape,
     Group,
+    Picture,
     Connector,
     Guide,
     Layer,
     Style,
     Master,
+}
+
+/// Where a row stands in its tree.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Place {
+    pub depth: usize,
+    /// Whether it opens: it has something under it.
+    pub folder: bool,
+    pub open: bool,
+    /// Whether its words are bold, as a branch's are.
+    pub strong: bool,
 }
 
 /// What a row looks like.
@@ -55,21 +68,21 @@ pub(super) fn element_of(node: Node) -> String {
         Node::Layers(page) => format!("explorer.layers.{page}"),
         Node::Layer { page, ix } => format!("explorer.layer.{page}.{ix}"),
         Node::Shape { page, id } => format!("explorer.shape.{page}.{id}"),
+        Node::LayerShape { page, ix, id } => format!("explorer.layershape.{page}.{ix}.{id}"),
         Node::Members { page, id } => format!("explorer.members.{page}.{id}"),
         Node::Style(id) => format!("explorer.style.{id}"),
         Node::Master(id) => format!("explorer.master.{id}"),
     }
 }
 
-/// Lays out and paints one row.
-pub(super) fn draw(ui: &mut Ui, t: &Tokens, line: &Line, look: &Look<'_>) -> Row {
+/// Lays out and paints one row, whose `Id` is `id`.
+pub(super) fn draw(ui: &mut Ui, t: &Tokens, id: Id, place: Place, look: &Look<'_>) -> Row {
     let width = ui.available_width();
     let (rect, _) = ui.allocate_exact_size(vec2(width, ROW_H), Sense::hover());
-    let id = Id::unique(("explorer.row", line.node));
     let row = ui.interact(rect, id, Sense::click());
-    let left = rect.left() + 4.0 + INDENT * line.depth.min(MOST_INDENTED) as f32;
+    let left = rect.left() + 4.0 + INDENT * place.depth.min(MOST_INDENTED) as f32;
     let arrow_rect = Rect::from_min_size(pos2(left, rect.top()), vec2(ARROW_W, ROW_H));
-    let arrow = line.folder.then(|| ui.interact(arrow_rect, id.with("arrow"), Sense::click()));
+    let arrow = place.folder.then(|| ui.interact(arrow_rect, id.with("arrow"), Sense::click()));
     let words = Rect::from_min_max(pos2(arrow_rect.right() + if look.glyph == Glyph::None { 0.0 } else { ICON_W }, rect.top()), rect.max);
     row.widget_info(|| egui::WidgetInfo::selected(egui::Role::ListItem, true, look.marked, look.words));
     if look.marked {
@@ -81,11 +94,11 @@ pub(super) fn draw(ui: &mut Ui, t: &Tokens, line: &Line, look: &Look<'_>) -> Row
         ui.painter().rect_stroke(rect.shrink(0.5), CornerRadius::same(3), Stroke::new(1.0, t.accent), egui::StrokeKind::Inside);
     }
     if let Some(arrow) = &arrow {
-        widgets::name_toggle(arrow, true, line.open, &format!("Open or close {}", look.words));
-        paint_arrow(ui, arrow_rect.center(), line.open, t.text);
+        widgets::name_toggle(arrow, true, place.open, &tl!("Open or close {name}").replace("{name}", look.words));
+        paint_arrow(ui, arrow_rect.center(), place.open, t.text);
     }
     paint_glyph(ui, pos2(arrow_rect.right() + ICON_W / 2.0, rect.center().y), look.glyph, t);
-    let font = if matches!(line.node, Node::Branch(_)) { theme::font_strong(size::LABEL) } else { theme::font(size::LABEL) };
+    let font = if place.strong { theme::font_strong(size::LABEL) } else { theme::font(size::LABEL) };
     ui.painter().with_clip_rect(words).text(pos2(words.left() + 2.0, rect.center().y), Align2::LEFT_CENTER, look.words, font, t.text);
     Row { row, arrow, words }
 }
@@ -125,6 +138,13 @@ fn paint_glyph(ui: &Ui, c: Pos2, glyph: Glyph, t: &Tokens) {
             painter.line_segment([c + vec2(-5.0, 4.0), c + vec2(5.0, -4.0)], pen);
             painter.circle_filled(c + vec2(-5.0, 4.0), 1.8, t.text_dim);
             painter.circle_filled(c + vec2(5.0, -4.0), 1.8, t.text_dim);
+        }
+        Glyph::Picture => {
+            let frame = square(c, 11.0);
+            outline(frame, pen);
+            painter.line_segment([c + vec2(-4.0, 3.0), c + vec2(-1.0, -1.0)], pen);
+            painter.line_segment([c + vec2(-1.0, -1.0), c + vec2(4.0, 3.0)], pen);
+            painter.circle_filled(c + vec2(2.0, -2.5), 1.2, t.text_dim);
         }
         Glyph::Guide => {
             for x in [-6.0_f32, -1.0, 4.0] {

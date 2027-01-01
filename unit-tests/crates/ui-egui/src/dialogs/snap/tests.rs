@@ -2,13 +2,13 @@ use super::*;
 use crate::test_support::dialogs::boxed_options;
 
 #[test]
-fn the_dialog_has_a_box_for_every_option_but_the_dynamic_grid_and_none_twice() {
+fn the_dialog_has_a_box_for_every_option_and_none_twice() {
     let mut boxed = boxed_options();
     let n = boxed.len();
     boxed.sort_unstable();
     boxed.dedup();
     assert_eq!(boxed.len(), n, "an option has two boxes");
-    let mut all: Vec<&str> = OPTIONS.iter().map(|o| o.name).filter(|n| *n != "dynamic_grid").collect();
+    let mut all: Vec<&str> = OPTIONS.iter().map(|o| o.name).collect();
     all.sort_unstable();
     assert_eq!(boxed, all);
 }

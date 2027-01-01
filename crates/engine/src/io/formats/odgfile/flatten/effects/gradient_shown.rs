@@ -2,17 +2,47 @@
 
 use std::mem::size_of;
 
-use diacraft_doc::{CellAddr, SheetRef};
-use diacraft_odg::ShownGradient;
+use diacraft_doc::{CellAddr, Document, ShapeRef, SheetRef};
+use diacraft_odg::{OutlineBoxes, ShownGradient};
 
 use super::super::Work;
+use crate::draw::Reader;
 use crate::formatting::{GradientTarget, LookReader, look_gradient};
+use crate::snap::geometry::{Budget, fill_boxes};
 
 /// The cells and rows a gradient is read from: ten stops of three cells, and its layout.
 const STEPS: u64 = 40;
 
-/// The gradient the fill of the shape at `at` is, `None` for any other fill.
-pub(super) fn gradient_shown(look: &LookReader<'_, '_>, at: &SheetRef, work: &mut Work) -> Result<Option<ShownGradient>, String> {
+/// What a walk reads the outlines of shapes with: one [`Budget`] of a page's size for all of them, so that no drawing makes the walk build more paths than that. A shape past it is told of no
+/// outline, and the writer keeps its stops where they are.
+pub(super) struct Outlines<'a> {
+    sheets: Reader<'a>,
+    budget: Budget,
+}
+
+impl<'a> Outlines<'a> {
+    pub(super) fn new(doc: &'a Document) -> Outlines<'a> {
+        Outlines { sheets: Reader::new(doc), budget: Budget::page() }
+    }
+
+    /// The boxes of the filled outline of `shape`, where its turn asks for them (`Stands::lay` of the writer).
+    fn boxes(&mut self, shape: &ShapeRef) -> Option<OutlineBoxes> {
+        fill_boxes(&self.sheets, shape, &mut self.budget).map(|boxes| OutlineBoxes {
+            own: (boxes.own.width, boxes.own.height),
+            upright: (boxes.upright.width, boxes.upright.height),
+            shift: (boxes.shift.x, boxes.shift.y),
+        })
+    }
+}
+
+/// The gradient the fill of the shape `shape` is, `None` for any other fill. `outlines` reads the shape's outline, for a linear gradient.
+pub(super) fn gradient_shown(
+    look: &LookReader<'_, '_>,
+    outlines: &mut Outlines<'_>,
+    shape: &ShapeRef,
+    work: &mut Work,
+) -> Result<Option<ShownGradient>, String> {
+    let at = &SheetRef::Shape(shape.clone());
     work.tick(2)?;
     let number = |name: &str| look.num(at, &CellAddr::direct(name), 0.0);
     let pattern = number("FillPattern").round();
@@ -20,7 +50,16 @@ pub(super) fn gradient_shown(look: &LookReader<'_, '_>, at: &SheetRef, work: &mu
         return Ok(None);
     }
     work.tick(STEPS)?;
-    Ok(look_gradient(look, at, GradientTarget::Fill).map(|gradient| ShownGradient {
+    let Some(gradient) = look_gradient(look, at, GradientTarget::Fill) else { return Ok(None) };
+    let outline = if gradient.dir == 0 { outlines.boxes(shape) } else { None };
+    Ok(Some(ShownGradient {
+        outline,
+        see_through: gradient
+            .stops
+            .first()
+            .map(|stop| stop.transparency)
+            .filter(|first| gradient.stops.iter().all(|stop| (stop.transparency - first).abs() < 1e-9))
+            .map(|percent| percent / 100.0),
         dir: gradient.dir,
         angle: gradient.angle.to_radians(),
         stops: gradient

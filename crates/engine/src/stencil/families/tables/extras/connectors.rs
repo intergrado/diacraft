@@ -7,6 +7,10 @@
 //! **Choices of ours**, where the spec says nothing: which end a figure starts at, what a handle moves in detail (M8 says "drag effect not seen"), the text positions a connector's menu steps
 //! through, and the shape of the heads, dots, zigzags and bands.
 
+mod single_arrowhead;
+
+use single_arrowhead::SINGLE_ARROWHEAD;
+
 use super::plan::{
     Align, Block, Effect, Frame, HAIR, Handle, High, Item, Look, PLAIN, Path, Plan, Seg, Setting, Straight, area, handle, hidden_row, item, label,
     line, separator, solid,
@@ -727,26 +731,6 @@ const JUMPER: Plan = Plan {
     locks: HV,
     block: label(("Width*0.5", "{3}")),
     ..flat((20.0, 0.0))
-};
-
-/// An open head at the begin (a chevron), and one at the end, each hidden by the direction chosen.
-const SINGLE_ARROWHEAD: Plan = Plan {
-    paths: &[
-        TRUNK,
-        line(&[Seg::M("User.Size*1.6", "User.Size"), Seg::L("0", "0"), Seg::L("User.Size*1.6", "-User.Size")]).hidden_while("User.Dir=2"),
-        line(&[Seg::M("Width-User.Size*1.6", "User.Size"), Seg::L("Width", "0"), Seg::L("Width-User.Size*1.6", "-User.Size")])
-            .hidden_while("User.Dir=1"),
-    ],
-    handles: &[handle("Size", "Width*0.5-{2}", "0", (3, 1), "Set the arrowhead's size")],
-    settings: DIR_BOTH,
-    user: &[("Size", "MAX({0.5},ABS(Width*0.5-Controls.Size))")],
-    items: HEADS,
-    points: &[("{2}", "0")],
-    locks: HV,
-    block: Block { size: ("{30}", "0"), ..label(("Width*0.5", "0")) },
-    look: Look { fill: None, ..HAIR },
-    glue: 3,
-    ..flat((30.0, 0.0))
 };
 
 const DOUBLE_ARROWHEAD: Plan = Plan {

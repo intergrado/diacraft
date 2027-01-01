@@ -12,13 +12,14 @@ use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 
 use diacraft_container::Work;
-use diacraft_container::xml_scan::{Tag, TagKind, scan_tags, tag_attributes};
+use diacraft_container::xml_scan::{AttrSpan, Tag, TagKind, scan_tags, tag_attributes};
+use diacraft_doc::Document;
 
 use crate::limits::Limits;
 use crate::ns::{DC as DC_URI, META as META_URI, OFFICE as OFFICE_URI};
 use crate::write::splice::count::{self, Counted};
 use crate::write::splice::{Splicer, escape_value};
-use crate::write::{WriteError, WriteWork};
+use crate::write::{WriteError, WriteWork, model};
 
 /// The generator DiaCraft writes: the application and its version, in the form of a user-agent string.
 pub(crate) const GENERATOR: &str = concat!("DiaCraft/", env!("CARGO_PKG_VERSION"));
@@ -28,6 +29,9 @@ pub(crate) const THUMBNAIL: &str = "Thumbnails/thumbnail.png";
 
 /// The PNG signature: the first eight bytes of every PNG.
 const PNG_SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+
+/// The words of the refusal of a title or a property that a flat drawing's `office:meta` cannot be given.
+pub(crate) const WORDS_FLAT_META: &str = "a change of the title or the properties of a flat drawing whose office:meta has an attribute (a declaration of a namespace is one): DiaCraft reads no field of such an element, and would lose them";
 
 /// An element of `meta.xml` that the scan notes: where its tags are.
 #[derive(Clone, Debug)]
@@ -53,8 +57,11 @@ struct Found {
     root_meta_prefix: Option<String>,
     /// The prefix the root binds to Dublin Core.
     root_dc_prefix: Option<String>,
-    /// The first child of the root in DiaCraft's namespace, and how many there are.
+    /// The first child of the root in DiaCraft's namespace that is not called `document`, and the first that is.
     extension: Option<Element>,
+    document: Option<Element>,
+    /// A later child is called `document` too.
+    document_repeats: bool,
     meta: Option<Element>,
     generator: Option<Element>,
     date: Option<Element>,
@@ -71,7 +78,7 @@ struct Walker<'a> {
     /// prefixes each open element declared.
     bound: HashMap<Counted<String>, Vec<String>>,
     made: Vec<Vec<String>>,
-    spans: Vec<diacraft_container::xml_scan::AttrSpan>,
+    spans: Vec<AttrSpan>,
     /// Looks in the prefixes in force: one for each prefix looked up, bound, unbound or collected (counted in [`WriteWork::meta_probes`]).
     probes: Cell<u64>,
 }
@@ -86,6 +93,26 @@ struct Stamp<'a> {
     text: String,
 }
 
+/// What a save writes in the `office:meta` of a flat drawing.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct FlatMeta<'a> {
+    /// DiaCraft's generator: an edited save writes it, an unedited one does not.
+    pub generator: bool,
+    /// The time of the save, written as `dc:date` (`WriteOptions::modified`).
+    pub modified: Option<&'a str>,
+    /// The drawing whose title and properties the save writes, when they are not the file's: the element is then written from the model, whole, with DiaCraft's generator.
+    pub fields: Option<&'a Document>,
+}
+
+/// Where a child of the root of a flat drawing is.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Place {
+    /// Where its unit starts: the white space before it, when that is all there is before it.
+    pub lead: usize,
+    pub start: usize,
+    pub end: usize,
+}
+
 /// Where the root of a flat drawing and its children of interest are, for the edits of a save that are not a shape's or a style's:
 /// the root's start tag and end tag, the prefixes bound on it, and DiaCraft's extension.
 pub(crate) struct FlatPlan<'a> {
@@ -94,10 +121,15 @@ pub(crate) struct FlatPlan<'a> {
     /// Where the root's start tag ends and where its end tag starts.
     pub root_open_end: usize,
     pub root_close_start: usize,
-    /// The prefixes bound on the root's own tag, with their URIs where a caller asks (`bound_to`).
+    /// The prefixes bound on the root's own tag.
     pub root_bound: HashSet<String>,
-    /// DiaCraft's extension: the first child in its namespace, as where its unit starts (the white space before it), where its element starts and where it ends.
-    pub extension: Option<(usize, usize, usize)>,
+    /// The declarations the edits put on the root for the title and the properties, each as the attribute's name and the namespace.
+    pub declared: Vec<(String, String)>,
+    /// DiaCraft's data and what a package keeps in DiaCraft's document file: the first child in DiaCraft's namespace of either name, where the document has it.
+    pub extension: Option<Place>,
+    pub document: Option<Place>,
+    /// Whether another child has the second name.
+    pub document_repeats: bool,
 }
 
 impl Walker<'_> {
@@ -180,8 +212,11 @@ impl Walker<'_> {
                 .map(|(p, _)| p.0.clone())
                 .min();
         }
-        if tag.depth == 1 && self.found.extension.is_none() && self.is(tag.name, diacraft_doc::DIACRAFT_URN, "") {
-            self.found.extension = Some(element());
+        if tag.depth == 1 && self.is(tag.name, diacraft_doc::DIACRAFT_URN, "") {
+            let is_document = self.is(tag.name, diacraft_doc::DIACRAFT_URN, crate::ext::flat_document::NAME);
+            let slot = if is_document { &mut self.found.document } else { &mut self.found.extension };
+            self.found.document_repeats |= is_document && slot.is_some();
+            slot.get_or_insert_with(element);
         }
         if tag.depth == 1 && self.found.meta.is_none() && self.is(tag.name, OFFICE_URI, "meta") {
             self.found.meta = Some(element());
@@ -235,6 +270,7 @@ impl Walker<'_> {
         } else if tag.depth == 1 {
             note(&mut self.found.meta);
             note(&mut self.found.extension);
+            note(&mut self.found.document);
         } else if tag.depth == 2 {
             // One element of this depth is open at a time, so the one that ends is the open one of these.
             note(&mut self.found.generator);
@@ -367,20 +403,18 @@ pub(crate) fn with_date(bytes: &[u8], modified: &str, limits: &Limits, work: &mu
     Ok(Some(splicer.apply(work, limits)?))
 }
 
-/// Plans the flat drawing `bytes`: with the generator written (`generator`) and `dc:date` the time of the save `modified` when given, either alone or both, `office:meta` made as the root's
-/// first child when there is none (holding only what is written, with a namespace declared on it when the root does not declare it); and the places of the root and of the
+/// Plans the flat drawing `bytes`: with what `wants` asks for written, the generator and `dc:date` alone or both, or the title and the properties with them ([`put_fields`]), `office:meta` made as
+/// the root's first child when there is none (holding only what is written, with a namespace declared on it when the root does not declare it); and the places of the root and of the
 /// extension. `None` when the document does not scan.
-pub(crate) fn plan_flat<'a>(
-    bytes: &'a [u8],
-    generator: bool,
-    modified: Option<&str>,
-    limits: &Limits,
-    work: &mut WriteWork,
-) -> Result<Option<FlatPlan<'a>>, WriteError> {
+pub(crate) fn plan_flat<'a>(bytes: &'a [u8], wants: FlatMeta<'_>, limits: &Limits, work: &mut WriteWork) -> Result<Option<FlatPlan<'a>>, WriteError> {
     let (found, scanned) = look(bytes, limits, work)?;
     let Some(root) = found.root.clone().filter(|_| scanned) else { return Ok(None) };
     let mut splicer = Splicer::new(bytes);
-    if generator || modified.is_some() {
+    let mut declared = Vec::new();
+    let FlatMeta { generator, modified, fields } = wants;
+    if let Some(doc) = fields {
+        declared = put_fields(bytes, (&root, found.meta.as_ref()), (doc, modified), &mut splicer, limits, work)?;
+    } else if generator || modified.is_some() {
         match &found.meta {
             Some(meta) => put_stamps(bytes, &found, meta, generator, modified, &mut splicer, work),
             None => {
@@ -416,8 +450,58 @@ pub(crate) fn plan_flat<'a>(
         }
     }
     let root_bound = found.root_bound.iter().map(|c| c.0.clone()).collect();
-    let extension = found.extension.as_ref().map(|e| (e.lead, e.start, e.end));
-    Ok(Some(FlatPlan { splicer, root_open_end: root.open_end, root_close_start: root.close_start, root_bound, extension }))
+    let place = |e: &Element| Place { lead: e.lead, start: e.start, end: e.end };
+    let (extension, document) = (found.extension.as_ref().map(place), found.document.as_ref().map(place));
+    Ok(Some(FlatPlan {
+        splicer,
+        root_open_end: root.open_end,
+        root_close_start: root.close_start,
+        root_bound,
+        declared,
+        extension,
+        document,
+        document_repeats: found.document_repeats,
+    }))
+}
+
+/// Writes the title and the properties of `doc`, with the time of the save, as the `office:meta` of a flat drawing: in the place of the one it has (`meta`), or as the root's first child.
+/// Everything outside the element keeps its bytes, but that the root is given a declaration of each namespace the names need and it does not bind. Gives those declarations. An element with an
+/// attribute is refused: the reader reads none of its fields, so the model does not hold them.
+fn put_fields(
+    bytes: &[u8],
+    (root, meta): (&Element, Option<&Element>),
+    (doc, modified): (&Document, Option<&str>),
+    splicer: &mut Splicer<'_>,
+    limits: &Limits,
+    work: &mut WriteWork,
+) -> Result<Vec<(String, String)>, WriteError> {
+    // The start tags looked at for their attributes: the root's and the element's.
+    let looked_at = meta.map_or(0, |meta| meta.open_end.saturating_sub(meta.start)).saturating_add(root.open_end.saturating_sub(root.start));
+    work.charge_attribute_bytes(looked_at)?;
+    let holder = match meta {
+        Some(meta) if attributes(bytes, meta).is_empty() => meta.name.clone(),
+        Some(_) => return Err(WriteError::Unsupported(WORDS_FLAT_META)),
+        None => root.name.split_once(':').map_or("meta".to_owned(), |(prefix, _)| format!("{prefix}:meta")),
+    };
+    let bound = attributes(bytes, root).into_iter().filter(|(name, _)| name.starts_with("xmlns:")).collect();
+    let made = model::meta::flat_element(doc, &holder, modified, bound, limits, work)?;
+    for (name, uri) in &made.declared {
+        work.charge_attribute(limits)?;
+        splicer.insert(root.open_end.saturating_sub(1), format!(" {name}=\"{}\"", escape_value(uri, b'"')));
+    }
+    match meta {
+        Some(meta) => splicer.replace(meta.start, meta.end, made.text),
+        None => splicer.insert(root.open_end, made.text),
+    }
+    Ok(made.declared)
+}
+
+/// The attributes of a start tag, each as its name and its value.
+fn attributes(bytes: &[u8], element: &Element) -> Vec<(String, String)> {
+    let mut spans: Vec<AttrSpan> = Vec::new();
+    let _readable = tag_attributes(bytes, element.start, element.open_end, &mut spans);
+    let text = |(from, to): (usize, usize)| bytes.get(from..to).unwrap_or_default();
+    spans.iter().map(|a| (String::from_utf8_lossy(text(a.name)).into_owned(), crate::package::unescape(text(a.value)))).collect()
 }
 
 /// A `meta.xml` made for a package that has none, with the `office:version` of the drawing, and none when the drawing declares none (a save never raises the

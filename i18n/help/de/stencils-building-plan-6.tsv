@@ -1,0 +1,18 @@
+# DiaCraft's Help in German: the topic `stencils-building-plan-6`.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the German style note of docs/translating.md
+# and by i18n/app/locales/de/glossary.tsv. No other program's translation was read.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Building Plan stencils: W	Schablonen unter „Gebäudeplan“: W
+summary	Shapes for floor plans and building services: walls, doors, furniture, plumbing, pipes, valves, drain and vent fittings, ductwork, wiring, parking and plants.	Formen für Grundrisse und Gebäudetechnik: Wände, Türen, Möbel, Sanitärobjekte, Rohre, Ventile, Formstücke für Abwasser und Entlüftung, Luftkanäle, Leitungen, Parkplätze und Pflanzen.
+keywords	floor plan, building plan, house plan, office layout, walls, doors, windows, rooms, stairs, furniture, sofa, desk, kitchen, cabinets, bathroom, sinks, toilets, plumber, plumbing fittings, plumbing schematics, pipes, valves, taps, hvac ducts, light switches, outlets, irrigation, parking lot, site plan, security cameras, crime scene	grundriss, bauplan, gebäudeplan, hausplan, wohnungsgrundriss, büroplanung, wände, türen, fenster, räume, treppen, möbel, sofa, schreibtisch, küche, schränke, badezimmer, waschbecken, toilette, sanitär, rohre, ventile, lüftung, lichtschalter, steckdosen, bewässerung, parkplatz, geländeplan, überwachungskamera, tatort
+description	W: Every shape in DiaCraft's Building Plan stencils, for floor plans and building layouts: a picture of each stencil and the names of its shapes.	W: Alle Formen der Schablonen unter „Gebäudeplan“ in DiaCraft, für Grundrisse und Gebäudepläne: ein Bild je Schablone und die Namen ihrer Formen in Worten.
+para	Draw a building to scale, with its furniture, wiring, ducts and pipes. Start with [Walls, Shell and Structure](stencil:walls-shell-structure) or the template **Home Plan** in File, New. For plumbing, **Plumbing and Piping Plan** opens the pipes and valves, and **Drain, Waste and Vent Plan** the drain fittings. [Draw a floor plan, a site plan or a map](topic:floor-plans) explains walls and doors.	Zeichnen Sie ein Gebäude maßstäblich, mit Möbeln, Leitungen, Luftkanälen und Rohren. Beginnen Sie mit [Walls, Shell and Structure](stencil:walls-shell-structure) oder mit der Vorlage **Hausplan** unter Datei, Neu. Für Sanitärpläne öffnet **Sanitär- und Rohrleitungsplan** die Rohre und Ventile und **Plan für Abwasser und Entlüftung** die Formstücke für Abwasser. Mehr über Wände und Türen steht unter [Grundriss, Geländeplan oder Karte zeichnen](topic:floor-plans).
+heading	Walls, Doors and Windows	Walls, Doors and Windows
+para	15 shapes. [Open this stencil](stencil:walls-doors-windows)	15 Formen. [Diese Schablone öffnen](stencil:walls-doors-windows)
+alt	Shapes of Walls, Doors and Windows	Formen der Schablone Walls, Doors and Windows
+heading	Walls, Shell and Structure	Walls, Shell and Structure
+para	41 shapes. [Open this stencil](stencil:walls-shell-structure)	41 Formen. [Diese Schablone öffnen](stencil:walls-shell-structure)
+alt	Shapes of Walls, Shell and Structure	Formen der Schablone Walls, Shell and Structure
+heading	Warehouse - Shipping and Receiving	Warehouse - Shipping and Receiving
+para	19 shapes. [Open this stencil](stencil:warehouse-shipping)	19 Formen. [Diese Schablone öffnen](stencil:warehouse-shipping)
+alt	Shapes of Warehouse - Shipping and Receiving	Formen der Schablone Warehouse - Shipping and Receiving

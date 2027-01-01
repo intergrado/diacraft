@@ -4,11 +4,16 @@
 //! `User.DiaCraftRoute`, is given them in a save across to a VSDX type and by a Save As of a drawing from a VSDX file (`across/onto.rs`), never by a
 //! routing. A shape with no route marker, a fixed one-dimensional figure (`shapes.rs`), and an `ObjType` that holds 1, 2 or 4 or a formula are left
 //! as they are; `GlueType` is written only where it reads 0 and holds no formula. DiaCraft's own routing reads neither cell.
+//!
+//! `GlueType` 8 keeps a dragged end off the whole shape and keeps a drop from splitting a connector. A class row stands for its class
+//! (`connect/row_glue.rs`), or takes the end itself when free on the page.
 
-use diacraft_doc::{Cell, CellAddr, FormulaSlot, Shape, SheetRef, Value};
+use diacraft_doc::{Cell, CellAddr, Document, FormulaSlot, Shape, ShapeRef, SheetRef, Value};
 
+use crate::draw::container::sheet_categories;
 use crate::draw::obstacle::{ROUTABLE, flags_of, obj_kind};
 use crate::draw::read::Reader;
+use crate::draw::require_shape_indexed;
 
 /// The cell that says what layout and routing take a shape for.
 pub(crate) const OBJ_TYPE: &str = "ObjType";
@@ -19,11 +24,47 @@ pub(crate) const GLUE_TYPE: &str = "GlueType";
 /// `GlueType` 2: dynamic glue, shape to shape, is allowed.
 const DYNAMIC_GLUE: u8 = 2;
 
+/// `GlueType` 4: the shape is not glued dynamically, shape to shape, to another.
+const NO_DYNAMIC_GLUE: u8 = 4;
+
+/// The `GlueType` flag that keeps dragged ends off the whole shape. A container, a lane and an expanded sub-process hold it.
+const NO_WHOLE_GLUE: u8 = 8;
+
+/// The categories of the rows of a classifier's list.
+const CLASSIFIER_ROWS: [&str; 2] = ["Member", "Separator"];
+
 /// What a connector of DiaCraft's lacks of the two cells: the `ObjType` it is to hold (the flags it reads and 2), and whether it is to hold `GlueType` 2.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Lack {
     pub obj_type: u8,
     pub glue_type: bool,
+}
+
+/// Whether a `GlueType` of `value` keeps the ends of its connector off the whole of a shape: it holds 4.
+pub(crate) fn is_static_only(value: f64) -> bool {
+    flags_of(value) & NO_DYNAMIC_GLUE != 0
+}
+
+/// Whether a `GlueType` of `value` holds 8.
+pub(crate) fn is_points_only(value: f64) -> bool {
+    flags_of(value) & NO_WHOLE_GLUE != 0
+}
+
+/// Whether the sheet is a row of a class, on its class or free on the page: an attribute, an operation or the line between them. An end glued to the whole of one was seen to hold and
+/// to follow it, whatever its `GlueType` says (M7).
+pub(crate) fn is_classifier_row(reader: &Reader<'_>, sheet: &SheetRef) -> bool {
+    sheet_categories(reader, sheet).iter().any(|word| CLASSIFIER_ROWS.iter().any(|row| word.eq_ignore_ascii_case(row)))
+}
+
+/// Whether the shape at `at` takes glue at its connection points only: by its `GlueType` ([`is_points_only`]), and it is no row of a class.
+pub(crate) fn points_only_at(reader: &Reader<'_>, at: &ShapeRef) -> bool {
+    let sheet = SheetRef::Shape(at.clone());
+    is_points_only(reader.number(&sheet, GLUE_TYPE)) && !is_classifier_row(reader, &sheet)
+}
+
+/// Whether an end is glued to shape `id` of `page` at its connection points only ([`points_only_at`]). A shape that is not there is none.
+pub fn takes_points_only(doc: &Document, page: u32, id: u32) -> bool {
+    require_shape_indexed(doc, page, id).is_ok_and(|at| points_only_at(&Reader::new(doc), &at))
 }
 
 /// The two cells of a connector DiaCraft makes: `ObjType` 2, routable, and `GlueType` 2, dynamic glue allowed.

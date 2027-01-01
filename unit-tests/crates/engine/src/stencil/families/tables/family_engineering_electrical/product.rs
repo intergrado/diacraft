@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use crate::Session;
 use crate::stencil::family_engineering_electrical::fixtures::all;
 use crate::stencil::family_engineering_electrical::look::{Class, Ee, Words};
-use crate::stencil::family_general::figure::leaving;
+use crate::stencil::family_general::figure::direction;
 
 fn run(s: &mut Session, command: &str, params: Value) -> Value {
     s.execute(command, &params).unwrap_or_else(|e| panic!("{command} {params}: {e}"))
@@ -85,7 +85,7 @@ fn a_sample_of_each_look_class_in_each_stencil_drops_with_its_size_points_label_
             let row = RowKey::Ix(u32::try_from(k).unwrap());
             let dx = number(&doc, p, id, None, &CellAddr::in_row("Connection", None, row.clone(), "DirX")).unwrap_or(0.0);
             let dy = number(&doc, p, id, None, &CellAddr::in_row("Connection", None, row, "DirY")).unwrap_or(0.0);
-            let (wx, wy) = leaving(mark.arrival);
+            let (wx, wy) = direction(mark.arrival);
             assert!((dx - wx).abs() < 1e-6 && (dy - wy).abs() < 1e-6, "{}: point {} faces ({dx}, {dy}), want ({wx}, {wy})", f.id, k + 1);
         }
         let fields = run(&mut s, "shapedata.list", json!({ "id": id, "hidden": true }));

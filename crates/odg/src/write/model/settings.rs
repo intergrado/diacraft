@@ -25,7 +25,7 @@ pub(super) fn write(doc: &Document, limits: &Limits, work: &mut WriteWork) -> Re
     }
     let mut root = diacraft_sheetxml::passthrough::to_tree(tree);
     // The part says the version the package says (`set_version`).
-    let declared = ensure_declarations(&mut root.attrs, &[("office", OFFICE_URI)])?;
+    let declared = ensure_declarations(&mut root.attrs, &[("office", OFFICE_URI)]);
     set_version(&mut root.attrs, &declared, OFFICE_URI, VERSION);
     let bytes = diacraft_container::xml::to_bytes(&root, b"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n", b"\n", true)
         .map_err(|_| WriteError::Unsupported(WORDS_NAMES))?;

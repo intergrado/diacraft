@@ -3,13 +3,35 @@
 
 use diacraft_doc::{FormulaSlot, Section, Sheet};
 
+use crate::read::elements::geometry::Corner;
 use crate::write::elements::geometry::{flags_of, geometry_sections, number, share_point};
 
 /// Whether a read of the outline written for the element called `element` (`polygon`, `polyline` or `path`) makes the sections of `sheet` again. It does not
 /// where a section has a flag its form does not say, an open one as a polygon, or a row of another type, or one whose cell holds a formula or anything else
-/// that a number does not say. What it does not give back rides in DiaCraft's data.
+/// that a number does not say, or where the outline keeps a margin in its frame. What it does not give back rides in DiaCraft's data.
 pub(crate) fn plain_form(sheet: &Sheet, element: &str) -> bool {
-    geometry_sections(sheet).iter().all(|section| plain_section(section, element))
+    let sections = geometry_sections(sheet);
+    sections.iter().all(|section| plain_section(section, element)) && reaches_the_corner(&sections)
+}
+
+/// Whether the outline of `sections` reaches the left side and the upper edge of its frame. A reader puts the box of a path's or a polygon's points at the shape's corner, so an outline with a
+/// margin there, as a point moved in the ShapeSheet leaves one, is not what the points of the file give back.
+fn reaches_the_corner(sections: &[&Section]) -> bool {
+    let mut corner = Corner::NOTHING;
+    let mut pen = (0.0, 0.0);
+    for row in sections.iter().flat_map(|section| &section.rows).filter(|row| !row.del) {
+        // The upper edge is y = 1 in shares of the frame, turned over so that it is the least y of the corner.
+        let point = |x: &str, y: &str| number(row, x).zip(number(row, y)).map(|(x, y)| (x, 1.0 - y));
+        let Some(end) = point("X", "Y") else { continue };
+        match (row.row_type.as_deref(), point("A", "B"), point("C", "D")) {
+            (Some("RelCubBezTo"), Some(first), Some(second)) => corner.cubic([pen, first, second, end]),
+            (Some("RelQuadBezTo"), Some(control), _) => corner.quadratic([pen, control, end]),
+            _ => {}
+        }
+        corner.point(end);
+        pen = end;
+    }
+    corner.is_at_origin(1e-6)
 }
 
 /// Whether a `draw:circle` still draws the outline of `sheet`. A circle is read with the smaller of its two sides, as the square of that side at the middle of

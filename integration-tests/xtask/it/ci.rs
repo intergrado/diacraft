@@ -14,6 +14,7 @@ pub(crate) mod packaging_rpm;
 pub(crate) mod packaging_smoke;
 pub(crate) mod packaging_stencils;
 pub(crate) mod packaging_web;
+pub(crate) mod release_macos;
 pub(crate) mod repo_files;
 pub(crate) mod test_step;
 pub(crate) mod workspace;

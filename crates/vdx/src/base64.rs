@@ -23,6 +23,7 @@ pub(crate) struct Decoder {
 
 impl Decoder {
     /// Takes one character: up to one byte comes out.
+    #[expect(clippy::cast_possible_truncation, reason = "each byte is the low eight bits of the sextet group after the shift")]
     pub(crate) fn take(&mut self, byte: u8) -> Result<Option<u8>, Refused> {
         if matches!(byte, b' ' | b'\t' | b'\r' | b'\n') {
             return Ok(None);

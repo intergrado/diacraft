@@ -1,7 +1,8 @@
 //! The scripts that make the downloads (`packaging/`): what a download is named after, and what they refuse. The programs here are not programs: each is the
 //! first bytes of a Linux or a Windows one, which is all the script reads to say what CPU they are for.
 
-use std::os::unix::fs::PermissionsExt;
+use std::collections::BTreeSet;
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
@@ -14,6 +15,9 @@ pub(crate) const PACKS: [(&str, &str); 2] = [("fr", "MPL-2.0"), ("es-ar", "MPL-2
 
 /// The line a `pack.toml` of DiaCraft starts with (`packaging/packs.sh`, `install.sh`).
 pub(crate) const PACK_MARKER: &str = "# A separate work under its own licence, shipped beside DiaCraft and not linked into it.";
+
+const LINUX_ARCHIVE_BASE: &str = "diacraft-dev-test-linux-x86_64";
+const LICENCES: [&str; 5] = ["LICENSE-MIT", "LICENSE-APACHE", "NOTICE", "ATTRIBUTION.md", "THIRD-PARTY-LICENSES.txt"];
 
 /// The names, as a window program holds them, of the libraries every build of it loads: `make-deb.sh` and `make-rpm.sh` refuse a program whose scan finds none.
 pub(crate) const WINDOW_LIBRARIES: &[u8] = b"libxkbcommon.so.0\0libwayland-client.so.0\0";
@@ -69,7 +73,8 @@ pub(crate) fn program(machine: u8) -> Vec<u8> {
         "aarch64" => 0xb7,
         _ => 0,
     };
-    if machine == own {
+    // A FreeBSD binary names system libraries a Linux package does not carry. Use the test ELF header on that host.
+    if machine == own && !cfg!(target_os = "freebsd") {
         for path in ["/bin/true", "/usr/bin/true"] {
             if let Ok(bytes) = std::fs::read(path)
                 && bytes.starts_with(b"\x7fELF")
@@ -147,7 +152,7 @@ pub(crate) fn package(platform: &str, out: &Path, bin: &Path) -> Output {
 /// The same for the name `name`.
 pub(crate) fn package_named(platform: &str, name: &str, out: &Path, bin: &Path) -> Output {
     Command::new("bash")
-        .env("PATH", "/usr/bin:/bin")
+        .env("PATH", crate::script_path())
         .env("DIACRAFT_STENCIL_INDEX", index_of(bin))
         .env("DIACRAFT_LANGUAGE_PACKS_TABLE", index_of(bin).join("language-packs.txt"))
         .args([xtask::root().join("packaging/package.sh").to_str().unwrap(), platform, name])
@@ -227,6 +232,132 @@ fn a_linux_download_is_named_for_the_cpu_of_its_programs_and_says_what_it_needs(
         let listing = String::from_utf8(listing.stdout).unwrap();
         let marker = format!("diacraft-dev-test-linux-{in_names}/portable");
         assert!(!listing.lines().any(|entry| entry == marker), "{arch}: the tar.gz holds a portable marker: {listing}");
+    }
+}
+
+#[test]
+fn a_linux_download_contains_the_install_tree_without_links() {
+    let dir = TempDir::new("package-linux-tree");
+    programs(&dir, &elf(0x3e), &elf(0x3e), "");
+    let out = dir.path().join("out");
+    let made = package("linux", &out, &dir.path().join("bin"));
+    assert!(made.status.success(), "{}", say(&made));
+    let archive = out.join(format!("{LINUX_ARCHIVE_BASE}.tar.gz"));
+    let listing = Command::new("tar").arg("-tzf").arg(&archive).output().unwrap();
+    assert!(listing.status.success(), "{}", say(&listing));
+    let listing = String::from_utf8(listing.stdout).unwrap();
+    let expected: BTreeSet<String> = linux_install_files()
+        .into_iter()
+        .chain(["install.sh", "README.txt", "LICENSE-MIT", "LICENSE-APACHE"].map(str::to_owned))
+        .flat_map(|file| {
+            let path = Path::new(LINUX_ARCHIVE_BASE).join(file);
+            let mut entries = vec![path.display().to_string()];
+            entries.extend(path.ancestors().skip(1).filter(|dir| !dir.as_os_str().is_empty()).map(|dir| format!("{}/", dir.display())));
+            entries
+        })
+        .collect();
+    assert_eq!(listing.lines().collect::<Vec<_>>(), expected.iter().map(String::as_str).collect::<Vec<_>>());
+
+    let details = Command::new("tar").arg("-tvzf").arg(&archive).output().unwrap();
+    assert!(details.status.success(), "{}", say(&details));
+    let details = String::from_utf8(details.stdout).unwrap();
+    assert_eq!(details.lines().count(), expected.len());
+    for line in details.lines() {
+        assert!(line.starts_with(['d', '-']), "only directories and regular files are packaged: {line}");
+        if line.ends_with("/bin/diacraft") || line.ends_with("/bin/diacraft-cli") {
+            assert!(line.starts_with("-rwxr-xr-x "), "{line}");
+        }
+    }
+}
+
+fn linux_install_files() -> Vec<String> {
+    let mut files = [
+        "bin/diacraft",
+        "bin/diacraft-cli",
+        "share/applications/app.diacraft.desktop",
+        "share/icons/hicolor/256x256/apps/app.diacraft.png",
+        "share/mime/packages/app.diacraft.xml",
+    ]
+    .map(str::to_owned)
+    .to_vec();
+    files.extend(LICENCES.map(|file| format!("share/doc/diacraft/{file}")));
+    for size in [48, 128] {
+        for ext in ["diacraft", "vsdx", "vssx", "vstx", "odg"] {
+            files.push(format!("share/icons/hicolor/{size}x{size}/mimetypes/app.diacraft-{ext}.png"));
+        }
+    }
+    for (name, _) in stencil_files() {
+        files.push(format!("share/diacraft/stencils/{name}"));
+    }
+    for (locale, licence) in PACKS {
+        for file in ["pack.toml", "spelling.aff", "spelling.dic", &format!("LICENCES/{licence}.txt")] {
+            files.push(format!("share/diacraft/language-packs/{locale}/{file}"));
+        }
+    }
+    files
+}
+
+#[test]
+fn copying_bin_and_share_from_a_linux_download_keeps_the_programs_and_their_resources() {
+    let dir = TempDir::new("package-launcher");
+    let download = unpacked_linux(&dir, &elf(0x3e), &elf(0x3e));
+    let installed = dir.path().join("launcher");
+    std::fs::create_dir(&installed).unwrap();
+    let out = Command::new("cp").arg("-R").arg(download.join("bin")).arg(download.join("share")).arg(&installed).output().unwrap();
+    assert!(out.status.success(), "{}", say(&out));
+    assert_eq!(names(&installed), ["bin", "share"]);
+    for file in linux_install_files() {
+        assert!(installed.join(&file).is_file(), "{file} is missing from the copy");
+    }
+    for (name, bytes) in stencil_files() {
+        assert_eq!(std::fs::read(installed.join("bin/../share/diacraft/stencils").join(name)).unwrap(), bytes);
+    }
+    for (locale, _) in PACKS {
+        let dictionary = format!("bin/../share/diacraft/language-packs/{locale}/spelling.dic");
+        assert_eq!(std::fs::read(installed.join(dictionary)).unwrap(), pack_word_list(locale).1);
+    }
+}
+
+#[test]
+fn the_smoke_check_reads_licences_stencils_and_packs_in_the_linux_downloads_share() {
+    let dir = TempDir::new("package-smoke-share");
+    for file in LICENCES {
+        dir.write_bytes(&format!("download/share/doc/diacraft/{file}"), &std::fs::read(xtask::root().join(file)).unwrap());
+    }
+    stencils(&dir);
+    language_packs(&dir);
+    let download = dir.path().join("download");
+    let data = download.join("share/diacraft");
+    std::fs::create_dir(&data).unwrap();
+    for folder in ["stencils", "language-packs"] {
+        std::fs::rename(dir.path().join("bin").join(folder), data.join(folder)).unwrap();
+    }
+    write_script(&dir, "download/bin/diacraft", "#!/bin/sh\necho stand-in\n");
+    write_script(&dir, "download/bin/diacraft-cli", "#!/bin/sh\necho stand-in\n");
+    let smoke = || {
+        Command::new("bash")
+            .current_dir(dir.path())
+            .env("PATH", crate::script_path())
+            .env("SMOKE_PACKAGE_DIR", "download")
+            .env("DIACRAFT_STENCIL_INDEX", dir.path().join("index"))
+            .env("DIACRAFT_LANGUAGE_PACKS_TABLE", dir.path().join("index/language-packs.txt"))
+            .arg(xtask::root().join("packaging/smoke.sh"))
+            .arg("download/bin")
+            .output()
+            .unwrap()
+    };
+    let said = say(&smoke());
+    for checked in ["download/share/doc/diacraft: ok", "download/share/diacraft/stencils: ok", "download/share/diacraft/language-packs: ok"] {
+        assert!(said.contains(checked), "{said}");
+    }
+    assert!(said.contains("unexpected output of diacraft-cli --version"), "{said}");
+    for (folder, missing) in [("stencils", "has no stencil files"), ("language-packs", "has no language packs")] {
+        let held = dir.path().join(folder);
+        std::fs::rename(data.join(folder), &held).unwrap();
+        let out = smoke();
+        assert!(!out.status.success() && say(&out).contains(missing), "{}", say(&out));
+        assert!(!say(&out).contains("--version"), "{}", say(&out));
+        std::fs::rename(&held, data.join(folder)).unwrap();
     }
 }
 
@@ -321,6 +452,28 @@ fn programs_of_two_kinds_are_not_one_download() {
 }
 
 #[test]
+fn the_bytes_of_a_program_are_read_with_the_systems_own_od_whatever_comes_first_in_path() {
+    let dir = TempDir::new("package-od");
+    write_script(&dir, "odd/od", "#!/bin/sh\necho \"unknown option: $1\" >&2\nexit 1\n");
+    let file = dir.path().join("program");
+    std::fs::write(&file, elf(0x3e)).unwrap();
+    let path = crate::script_path_with(&dir.path().join("odd"));
+    let out = Command::new("bash")
+        .env("PATH", path)
+        .args([
+            "-c",
+            "script=test; source \"$1\"; hex_bytes \"$2\" 0 4",
+            "bash",
+            xtask::root().join("packaging/common.sh").to_str().unwrap(),
+            file.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", say(&out));
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "7f454c46", "{}", say(&out));
+}
+
+#[test]
 fn a_file_that_is_not_a_program_of_the_platform_is_refused_by_name() {
     let dir = TempDir::new("package-not-programs");
     // A Windows program in a Linux download, a Linux program in a Windows one, a 32-bit ELF, an ELF of another machine, a PE of another machine, and a text file.
@@ -410,9 +563,9 @@ fn tar_install_and_uninstall_own_only_the_packaged_document_resources() {
     assert!(unpack.status.success(), "{}", say(&unpack));
     let prefix = dir.path().join("local prefix");
     let share = prefix.join("share");
-    let script = out.join(base).join("install.sh");
+    let download = out.join(base);
     let install = |args: &[&str]| {
-        let result = Command::new(&script).args(args).env("PREFIX", &prefix).env("XDG_DATA_HOME", &share).output().unwrap();
+        let result = installer(&download, &prefix).args(args).output().unwrap();
         assert!(result.status.success(), "{}", say(&result));
     };
     install(&[]);
@@ -472,10 +625,11 @@ fn an_install_over_a_program_that_is_running_puts_the_whole_download_in_place() 
     assert!(unpack.status.success(), "{}", say(&unpack));
     // The older download's program, running: a copy of the shell that waits for a line.
     let prefix = dir.path().join("prefix");
-    dir.write_bytes("prefix/bin/diacraft", &std::fs::read("/bin/bash").unwrap());
+    let shell = if cfg!(target_os = "freebsd") { "/usr/local/bin/bash" } else { "/bin/bash" };
+    dir.write_bytes("prefix/bin/diacraft", &std::fs::read(shell).unwrap());
     std::fs::set_permissions(prefix.join("bin/diacraft"), std::fs::Permissions::from_mode(0o755)).unwrap();
     let mut running = Command::new(prefix.join("bin/diacraft")).args(["-c", "read -r line"]).stdin(std::process::Stdio::piped()).spawn().unwrap();
-    let install = Command::new(out.join(base).join("install.sh")).env("PREFIX", &prefix).env("XDG_DATA_HOME", prefix.join("share")).output().unwrap();
+    let install = installer(&out.join(base), &prefix).output().unwrap();
     drop(running.stdin.take());
     running.wait().unwrap();
     assert!(install.status.success(), "{}", say(&install));
@@ -493,10 +647,40 @@ fn unpacked_linux(dir: &TempDir, app: &[u8], cli: &[u8]) -> PathBuf {
     let out = dir.path().join("out");
     let made = package("linux", &out, &dir.path().join("bin"));
     assert!(made.status.success(), "{}", say(&made));
-    let base = "diacraft-dev-test-linux-x86_64";
-    let unpack = Command::new("tar").arg("-xzf").arg(out.join(format!("{base}.tar.gz"))).arg("-C").arg(&out).output().unwrap();
+    let unpack = Command::new("tar").arg("-xzf").arg(out.join(format!("{LINUX_ARCHIVE_BASE}.tar.gz"))).arg("-C").arg(&out).output().unwrap();
     assert!(unpack.status.success(), "{}", say(&unpack));
-    out.join(base)
+    out.join(LINUX_ARCHIVE_BASE)
+}
+
+/// The installer of the unpacked Linux download `download`, which puts the files under `prefix`. It gets the system's own tools alone, on FreeBSD too: it needs no GNU tool.
+pub fn installer(download: &Path, prefix: &Path) -> Command {
+    let mut command = Command::new(download.join("install.sh"));
+    command.env("PATH", "/usr/bin:/bin").env("PREFIX", prefix).env("XDG_DATA_HOME", prefix.join("share"));
+    command
+}
+
+#[test]
+fn the_installer_refuses_the_unpacked_folder_as_its_prefix_without_changing_it() {
+    let dir = TempDir::new("package-install-source");
+    let download = unpacked_linux(&dir, &elf(0x3e), &elf(0x3e));
+    let alias = dir.path().join("same folder");
+    symlink(&download, &alias).unwrap();
+    let share_alias = dir.path().join("link to share");
+    symlink(download.join("share"), &share_alias).unwrap();
+    let snapshot = || {
+        let out = Command::new("tar").args(["-cf", "-", "-C"]).arg(&download).arg(".").output().unwrap();
+        assert!(out.status.success(), "{}", say(&out));
+        out.stdout
+    };
+    let before = snapshot();
+    for prefix in [&download, &alias, &share_alias.join("..")] {
+        for args in [&[][..], &["--uninstall"][..]] {
+            let out = installer(&download, prefix).args(args).output().unwrap();
+            assert!(snapshot() == before, "the unpacked folder changed");
+            assert!(!out.status.success(), "{}", say(&out));
+            assert_eq!(say(&out), "install.sh: PREFIX points to the unpacked folder. Choose a different folder.\n");
+        }
+    }
 }
 
 /// No room for a program, or no right to write its folder: the two programs that were there stay as they were, with the files they read, and no file half written is left.
@@ -516,6 +700,7 @@ fn an_install_that_cannot_write_the_programs_leaves_the_old_programs_and_their_s
         let out = Command::new("sh")
             .args(["-c", shell])
             .arg(download.join("install.sh"))
+            .env("PATH", crate::script_path())
             .env("PREFIX", &prefix)
             .env("XDG_DATA_HOME", prefix.join("share"))
             .output()
@@ -540,8 +725,7 @@ fn a_second_install_over_the_first_leaves_one_of_each_file_and_an_uninstall_take
     let download = unpacked_linux(&dir, &elf(0x3e), &elf(0x3e));
     let prefix = dir.path().join("prefix");
     let run = |args: &[&str]| {
-        let out =
-            Command::new(download.join("install.sh")).args(args).env("PREFIX", &prefix).env("XDG_DATA_HOME", prefix.join("share")).output().unwrap();
+        let out = installer(&download, &prefix).args(args).output().unwrap();
         assert!(out.status.success(), "{}", say(&out));
     };
     run(&[]);
@@ -558,6 +742,119 @@ fn a_second_install_over_the_first_leaves_one_of_each_file_and_an_uninstall_take
     run(&["--uninstall"]);
     assert_eq!(names(&prefix.join("bin")), Vec::<String>::new());
     assert!(!prefix.join("share/diacraft").exists());
+}
+
+#[test]
+fn an_install_over_an_existing_install_and_uninstall_leave_only_foreign_files() {
+    let dir = TempDir::new("package-install-over-existing");
+    let download = unpacked_linux(&dir, &elf(0x3e), &elf(0x3e));
+    let prefix = dir.path().join("prefix");
+    let installed_files = linux_install_files();
+    for file in &installed_files {
+        dir.write(&format!("prefix/{file}"), "installed file");
+    }
+    let stale = ["share/diacraft/stencils/arrows.0000000000000000.diacraft-stencil", "share/diacraft/language-packs/retired/pack.toml"];
+    dir.write(&format!("prefix/{}", stale[0]), "a stencil file");
+    dir.write(&format!("prefix/{}", stale[1]), &format!("{PACK_MARKER}\n"));
+    let foreign = [
+        "share/diacraft/language-packs/personal/notes.txt",
+        "share/diacraft/stencils/notes.txt",
+        "share/icons/hicolor/48x48/mimetypes/unrelated.png",
+        "share/mime/packages/unrelated.xml",
+    ];
+    for file in foreign {
+        dir.write(&format!("prefix/{file}"), "keep this file");
+    }
+    // The desktop tools write caches for every application. Keep their output out of the file list.
+    for tool in ["update-mime-database", "update-desktop-database", "gtk-update-icon-cache"] {
+        write_script(&dir, &format!("tools/{tool}"), "#!/bin/sh\nexit 0\n");
+    }
+    let run = |args: &[&str]| {
+        let out = installer(&download, &prefix).env("PATH", crate::script_path_with(&dir.path().join("tools"))).args(args).output().unwrap();
+        assert!(out.status.success(), "{}", say(&out));
+    };
+    run(&[]);
+    for file in stale {
+        assert!(!prefix.join(file).exists(), "{file} is still installed");
+    }
+    for file in installed_files {
+        let source = download.join(&file);
+        assert!(source.is_file(), "{file} is missing from the unpacked install tree");
+        let installed = std::fs::read(prefix.join(&file)).unwrap();
+        if file.ends_with(".desktop") {
+            let entry = String::from_utf8(installed).unwrap();
+            assert!(entry.lines().any(|line| line == format!("Exec=\"{}/bin/diacraft\" -- %f", prefix.display())), "{entry}");
+        } else {
+            assert_eq!(installed, std::fs::read(source).unwrap(), "{file}");
+        }
+    }
+    run(&["--uninstall"]);
+    assert_eq!(files_below(&prefix), foreign.map(PathBuf::from));
+    for file in foreign {
+        assert_eq!(std::fs::read(prefix.join(file)).unwrap(), b"keep this file", "{file}");
+    }
+}
+
+/// BSD's `install` (FreeBSD, macOS) takes a folder after `-D`, so GNU's `-D`, which makes the folders of the file, is not there. The script runs here with an `install`
+/// that refuses `-D`, under a umask that keeps others out: the folders it makes for the documents are the 755 that GNU's `install -D` gives them.
+#[test]
+fn an_install_needs_no_option_that_only_gnus_install_has_and_gives_the_folders_of_its_documents_no_write_right_for_the_group() {
+    let dir = TempDir::new("package-install-bsd");
+    let download = unpacked_linux(&dir, &elf(0x3e), &elf(0x3e));
+    write_script(
+        &dir,
+        "bsd/install",
+        "#!/bin/sh\nfor a in \"$@\"; do\n    case \"$a\" in -D*) echo \"install: $a takes a folder here\" >&2; exit 64 ;; esac\ndone\nexec /usr/bin/install \"$@\"\n",
+    );
+    let prefix = dir.path().join("prefix");
+    let run = |args: &str| {
+        let out = Command::new("sh")
+            .args(["-c", &format!("umask 077 && exec \"$0\" {args}")])
+            .arg(download.join("install.sh"))
+            .env("PATH", crate::script_path_with(&dir.path().join("bsd")))
+            .env("PREFIX", &prefix)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{}", say(&out));
+    };
+    run("");
+    let download_share = download.join("share");
+    let mut documents = vec![PathBuf::from("mime/packages/app.diacraft.xml")];
+    for size in [48, 128] {
+        let parent = PathBuf::from(format!("icons/hicolor/{size}x{size}/mimetypes"));
+        documents.extend(files_below(&download_share.join(&parent)).iter().map(|file| parent.join(file)));
+    }
+    assert_eq!(documents.len(), 11, "the MIME types and two icons of five file types: {documents:?}");
+    let mode = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
+    for document in &documents {
+        let installed = prefix.join("share").join(document);
+        assert_eq!(std::fs::read(&installed).unwrap(), std::fs::read(download_share.join(document)).unwrap(), "{}", document.display());
+        assert_eq!(mode(&installed), 0o644, "{}", document.display());
+        for folder in installed.ancestors().skip(1).take_while(|folder| folder.starts_with(&prefix)) {
+            assert_eq!(mode(folder), 0o755, "{}", folder.display());
+        }
+    }
+    run("--uninstall");
+    for document in &documents {
+        assert!(!prefix.join("share").join(document).exists(), "{}", document.display());
+    }
+}
+
+/// The files below the folder `root`, each by its path from there.
+fn files_below(root: &Path) -> Vec<PathBuf> {
+    let mut files = Vec::new();
+    let mut folders = vec![root.to_path_buf()];
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(folder).unwrap().map(Result::unwrap) {
+            if entry.file_type().unwrap().is_dir() {
+                folders.push(entry.path());
+            } else {
+                files.push(entry.path().strip_prefix(root).unwrap().to_path_buf());
+            }
+        }
+    }
+    files.sort();
+    files
 }
 
 /// The tests of the disk image's layout program need the two packages that only `make-image.sh` installs, so that script runs them, in the macOS job of the release,

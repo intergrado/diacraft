@@ -1,4 +1,5 @@
-//! A template's picture as a file: the two sizes of it in one palette PNG, and the comparison of two such files that the check makes.
+//! A template's picture as a file: the two sizes of it in one palette PNG, and the comparison of two such files that the check makes. The pictures of
+//! the stencils' shapes ([`crate::sheets`]) are palette PNGs of the same making, with transparency.
 //!
 //! **The file.** The picture at twice the tile's size ([`TWICE`]) is on top, and the one at the tile's size ([`ONCE`]) under it at the left; the rest is the
 //! paper. Both share one palette of at most [`MAX_COLOURS`] colours, which is what keeps the files small: a diagram is a few flat colours and the soft edges
@@ -34,8 +35,8 @@ pub const SAME_SHARE_PER_MILLE: usize = 5;
 
 /// The palette of `pixels`: every colour when there are at most `most`, else `most` colours a median cut finds. Sorted, so that the same colours give the
 /// same palette.
-pub fn palette(pixels: &[[u8; 3]], most: usize) -> Vec<[u8; 3]> {
-    let mut used: BTreeMap<[u8; 3], u32> = BTreeMap::new();
+pub fn palette<const N: usize>(pixels: &[[u8; N]], most: usize) -> Vec<[u8; N]> {
+    let mut used: BTreeMap<[u8; N], u32> = BTreeMap::new();
     for p in pixels {
         let n = used.entry(*p).or_insert(0);
         *n = n.saturating_add(1);
@@ -45,7 +46,7 @@ pub fn palette(pixels: &[[u8; 3]], most: usize) -> Vec<[u8; 3]> {
         return used.into_keys().collect();
     }
     let mut bins = vec![Bin(used.into_iter().collect())];
-    let mut whole: Vec<Bin> = Vec::new();
+    let mut whole: Vec<Bin<N>> = Vec::new();
     // Cut the box with the most pixels (of those that can be cut) until there are enough.
     while bins.len() + whole.len() < most {
         let Some(at) = (0..bins.len()).max_by_key(|&i| (bins[i].count(), std::cmp::Reverse(i))) else { break };
@@ -58,15 +59,15 @@ pub fn palette(pixels: &[[u8; 3]], most: usize) -> Vec<[u8; 3]> {
             Err(one) => whole.push(one),
         }
     }
-    let mut colours: Vec<[u8; 3]> = bins.iter().chain(&whole).map(Bin::most_used).collect();
+    let mut colours: Vec<[u8; N]> = bins.iter().chain(&whole).map(Bin::most_used).collect();
     colours.sort_unstable();
     colours.dedup();
     colours
 }
 
 /// The palette entry nearest `colour` (the first of equals).
-fn nearest(palette: &[[u8; 3]], colour: [u8; 3]) -> u8 {
-    let distance = |p: &[u8; 3]| -> u32 { (0..3).map(|k| u32::from(p[k].abs_diff(colour[k])).pow(2)).sum() };
+fn nearest<const N: usize>(palette: &[[u8; N]], colour: [u8; N]) -> u8 {
+    let distance = |p: &[u8; N]| -> u32 { (0..N).map(|k| u32::from(p[k].abs_diff(colour[k])).pow(2)).sum() };
     let best = palette.iter().enumerate().fold((0_usize, u32::MAX), |best, (i, p)| {
         let d = distance(p);
         if d < best.1 { (i, d) } else { best }
@@ -80,18 +81,47 @@ pub fn encode(picture: &Rgb) -> Result<Vec<u8>, String> {
         return Err("the pixels do not fill the picture".to_owned());
     }
     let colours = palette(&picture.pixels, MAX_COLOURS);
-    let mut lookup: BTreeMap<[u8; 3], u8> = BTreeMap::new();
-    let indices: Vec<u8> = picture.pixels.iter().map(|p| *lookup.entry(*p).or_insert_with(|| nearest(&colours, *p))).collect();
+    let indices = indexed(&picture.pixels, &colours);
+    indexed_png(picture.width, picture.height, colours.iter().flatten().copied().collect(), None, &indices)
+}
+
+/// A palette PNG with transparency of the pixels `rgba` (straight alpha, four bytes a pixel, row after row), with at most `most` colours. Every pixel
+/// that is not seen is the same one, whatever colour it holds.
+pub fn encode_transparent(width: u32, height: u32, rgba: &[u8], most: usize) -> Result<Vec<u8>, String> {
+    let (pixels, rest) = rgba.as_chunks::<4>();
+    let filled = usize::try_from(width).ok().zip(usize::try_from(height).ok()).and_then(|(w, h)| w.checked_mul(h));
+    if !rest.is_empty() || width == 0 || height == 0 || filled != Some(pixels.len()) {
+        return Err("the pixels do not fill the picture".to_owned());
+    }
+    let pixels: Vec<[u8; 4]> = pixels.iter().map(|p| if p[3] == 0 { [0; 4] } else { *p }).collect();
+    let colours = palette(&pixels, most);
+    let indices = indexed(&pixels, &colours);
+    let shades = colours.iter().flat_map(|c| [c[0], c[1], c[2]]).collect();
+    let alphas = colours.iter().map(|c| c[3]).collect();
+    indexed_png(width, height, shades, Some(alphas), &indices)
+}
+
+/// The palette entry of each pixel.
+fn indexed<const N: usize>(pixels: &[[u8; N]], colours: &[[u8; N]]) -> Vec<u8> {
+    let mut lookup: BTreeMap<[u8; N], u8> = BTreeMap::new();
+    pixels.iter().map(|p| *lookup.entry(*p).or_insert_with(|| nearest(colours, *p))).collect()
+}
+
+/// The PNG of `indices` into the palette of red, green and blue `shades`, each entry with its alpha where `alphas` is given.
+fn indexed_png(width: u32, height: u32, shades: Vec<u8>, alphas: Option<Vec<u8>>, indices: &[u8]) -> Result<Vec<u8>, String> {
     let fail = |e: png::EncodingError| e.to_string();
     let mut bytes = Vec::new();
-    let mut encoder = png::Encoder::new(&mut bytes, picture.width, picture.height);
+    let mut encoder = png::Encoder::new(&mut bytes, width, height);
     encoder.set_color(png::ColorType::Indexed);
     encoder.set_depth(png::BitDepth::Eight);
-    encoder.set_palette(colours.iter().flatten().copied().collect::<Vec<u8>>());
+    encoder.set_palette(shades);
+    if let Some(alphas) = alphas {
+        encoder.set_trns(alphas);
+    }
     encoder.set_deflate_compression(png::DeflateCompression::Level(9));
     encoder.set_filter(png::Filter::NoFilter);
     let mut writer = encoder.write_header().map_err(fail)?;
-    writer.write_image_data(&indices).map_err(fail)?;
+    writer.write_image_data(indices).map_err(fail)?;
     writer.finish().map_err(fail)?;
     Ok(bytes)
 }

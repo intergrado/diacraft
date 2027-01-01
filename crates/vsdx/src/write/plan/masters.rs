@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 
+use diacraft_doc::formula_glue::CONNECTS_KEY;
 use diacraft_doc::package::around_shapes;
 use diacraft_doc::{Master, ShapeList};
 use diacraft_opc::name::fold;
@@ -24,7 +25,7 @@ pub(super) type PreparedMaster = (String, bool, Option<ShapeList>);
 
 impl Plan<'_> {
     /// Plans the changed masters' parts: each gets a part of its own when shared (`part_of_its_own`) and the rows its shapes need (`restore_object_rows`,
-    /// `restore_picture_rows`).
+    /// `restore_picture_rows`, `dress_new_pictures`).
     pub(super) fn dress_masters(&mut self, masters: &Matched<'_, Master>, shared: &mut SharedMasters) -> R<Vec<Option<PreparedMaster>>> {
         let mut prepared = Vec::with_capacity(masters.now.len());
         for (j, new) in masters.now.iter().enumerate() {
@@ -46,19 +47,24 @@ impl Plan<'_> {
             }
             let part = self.part_of_its_own(i, old, part, shared)?;
             let objects = self.restore_object_rows(&part, new.part_name.as_deref(), &around_shapes(&new.ext), (&old.shapes, &new.shapes))?;
-            let (made, shapes) = self.restore_picture_rows(&part, &old.shapes, &new.shapes)?;
-            prepared.push(Some((part, made || objects, shapes)));
+            let (made, restored) = self.restore_picture_rows(&part, &old.shapes, &new.shapes)?;
+            // A picture new to the part, or put in the place of another, gets its row and its part, as on a page.
+            let dressed = self.dress_new_pictures(&part, (true, new.id), &old.shapes, restored.as_ref().unwrap_or(&new.shapes))?;
+            let rels_made = made || objects || dressed.is_some();
+            prepared.push(Some((part, rels_made, dressed.or(restored))));
         }
         Ok(prepared)
     }
 
-    /// Patches the parts of the masters that stay and notes those taken out: whether the masters index differs.
-    pub(super) fn master_jobs(&mut self, masters: &Matched<'_, Master>) -> R<bool> {
+    /// Patches the parts of the masters that stay and notes those taken out: whether the masters index differs, and the relationship that each row of it which names another one from now on is given,
+    /// by the row's place.
+    pub(super) fn master_jobs(&mut self, masters: &Matched<'_, Master>) -> R<(bool, HashMap<usize, String>)> {
         let mut shared = self.shared_masters(masters);
         let prepared = self.dress_masters(masters, &mut shared)?;
+        self.relate_index_to_split_masters(&shared)?;
         let (index_changed, gone) = masters.patch(self, master_row_same, |plan, i, j, old, new| plan.master_step(i, j, old, new, &prepared))?;
         self.removed_masters.extend(gone);
-        Ok(index_changed)
+        Ok((index_changed || !shared.moved.is_empty(), shared.moved))
     }
 
     /// What the walk asks of the master at `i` of the baseline: its part patched when its shapes or connects changed, and the index rewritten when it has no part and needs none.
@@ -78,6 +84,7 @@ impl Plan<'_> {
                     root: "MasterContents",
                     shapes: (&old.shapes, restored.as_ref().unwrap_or(&new.shapes)),
                     connects: (&old.connects, &new.connects),
+                    kept: (build::rest_of(&old.ext, CONNECTS_KEY), build::rest_of(&new.ext, CONNECTS_KEY)),
                     rels_made: *rels_made,
                     // The file's part numbers a shape under 4 and the drawing does not.
                     anew: starts_too_low(&old.shapes) && !starts_too_low(&new.shapes),
@@ -88,8 +95,8 @@ impl Plan<'_> {
         }
     }
 
-    /// The masters index: rows added, taken out and changed, and the parts of the masters added.
-    pub(super) fn masters_index_edit(&mut self, masters: &Matched<'_, Master>) -> R<()> {
+    /// The masters index: rows added, taken out and changed, with the relationships of `moved` (`master_jobs`), and the parts of the masters added.
+    pub(super) fn masters_index_edit(&mut self, masters: &Matched<'_, Master>, moved: &HashMap<usize, String>) -> R<()> {
         let index = match self.masters_index.clone() {
             Some(index) => index,
             None if masters.now.is_empty() => return Ok(()),
@@ -121,6 +128,7 @@ impl Plan<'_> {
         self.remove_items(&index, &gone, &staying)?;
         let (mut tree, _room) = build::open_tree(&index, self.bytes_of(&index), "Masters", "the masters part is not in the file")?;
         let sc = Scope::empty().enter(&tree.root);
+        patch::set_master_rels(&mut tree.root, &sc, moved)?;
         let pending = self.number_new_masters(&index, &mut tree, &sc, masters)?;
         let out = tree.bytes(&index)?;
         self.set_part(&index, out, None);
@@ -166,8 +174,8 @@ impl Plan<'_> {
             let Some(m) = doc.master(id) else { continue };
             let made = carried.get(&id);
             let shapes = made.and_then(|c| c.shapes.as_ref()).unwrap_or(&m.shapes);
-            let content = new_content("MasterContents", shapes, &m.connects, &m.ext)?;
-            self.set_part(&part, content.bytes(&part)?, Some(CT_MASTER));
+            let content = new_content(&part, "MasterContents", shapes, &m.connects, &m.ext)?;
+            self.set_part(&part, content, Some(CT_MASTER));
             if let Some(made) = made {
                 self.write_carried(&part, made)?;
             }

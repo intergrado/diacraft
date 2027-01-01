@@ -6,6 +6,7 @@ use crate::io::check::save_check_misses::named;
 use crate::run;
 use crate::support::native_common::{opened, pinned};
 use crate::support::odg_build::Dir;
+use crate::support::typing;
 
 /// Masters of the organization chart, which hold fields and named groups, of the UML classes, which hold hidden texts and named groups, and of the web media wireframes, which hold all three.
 const MASTERS: [(&str, &str); 12] = [
@@ -44,10 +45,15 @@ fn masters_with_fields_hidden_texts_and_named_groups_are_saved_edited_with_no_di
         assert_eq!(named(&saved), Vec::<String>::new(), "{name}: {}", saved["checked"]);
 
         let mut s = opened(&path);
+        let page = s.document().unwrap().pages.get(0).unwrap().id;
+        let mut typed = 0;
         for id in &ids {
-            run(&mut s, "shape.set_text", json!({ "id": id, "text": "line one\nline two" }));
+            // A master that locks its text takes none: it is moved alone.
+            let shape = u32::try_from(id.as_u64().unwrap()).unwrap();
+            typed += usize::from(typing::type_unless_locked(&mut s, page, shape, "line one\nline two"));
             run(&mut s, "shape.move", json!({ "ids": [id], "dx": 0.25, "dy": 0.25 }));
         }
+        assert!(typed > 0, "{name}: no master takes words");
         run(&mut s, "page.add", json!({}));
         let saved = run(&mut s, "file.save", json!({}));
         assert_eq!(saved["checked"]["done"], true, "{name}, edited: {}", saved["checked"]);

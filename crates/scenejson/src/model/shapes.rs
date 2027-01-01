@@ -1,6 +1,7 @@
 //! Native box-relative outlines; no source geometry is retained beside cells.
 use super::{
     cells::{formula, put},
+    path_row::path_row,
     price::{ROW, SECTION, SHAPE, TEXT},
 };
 use crate::{
@@ -111,12 +112,7 @@ fn frame_cells(e: &Element, shape: &mut Shape, sheet: &mut Sheet, budget: &mut B
 }
 fn polygon(section: &mut Section, points: &[(f64, f64)], w: f64, h: f64, budget: &mut Budget<'_>) -> Result<(), ImportError> {
     for (at, &(x, y)) in points.iter().enumerate() {
-        budget.model(ROW)?;
-        let mut row = Row {
-            ix: Some(u32::try_from(at).map_err(|_| ImportError::limit())?),
-            row_type: Some(Arc::from(if at == 0 { "MoveTo" } else { "LineTo" })),
-            ..Default::default()
-        };
+        let mut row = path_row(at, if at == 0 { "MoveTo" } else { "LineTo" }, budget)?;
         formula(&mut row.cells, "X", &format!("Width*{x}"), w * x, budget)?;
         formula(&mut row.cells, "Y", &format!("Height*{y}"), h * y, budget)?;
         section.rows.push(Arc::new(row));
@@ -141,8 +137,7 @@ fn wedge(section: &mut Section, w: f64, h: f64, [start, sweep]: [f64; 2], budget
     }
     rows.push(("LineTo", centre, None));
     for (at, (kind, [x, y], through)) in rows.into_iter().enumerate() {
-        budget.model(ROW)?;
-        let mut row = Row { ix: Some(u32::try_from(at).map_err(|_| ImportError::limit())?), row_type: Some(Arc::from(kind)), ..Default::default() };
+        let mut row = path_row(at, kind, budget)?;
         formula(&mut row.cells, "X", &format!("Width*{x:.17}"), w * x, budget)?;
         formula(&mut row.cells, "Y", &format!("Height*{y:.17}"), h * y, budget)?;
         if let Some([a, b]) = through {
@@ -163,8 +158,7 @@ fn parameter(angle: f64, w: f64, h: f64) -> f64 {
     angle + (t - angle + PI).rem_euclid(TAU) - PI
 }
 pub(super) fn ellipse(section: &mut Section, w: f64, h: f64, budget: &mut Budget<'_>) -> Result<(), ImportError> {
-    budget.model(ROW)?;
-    let mut row = Row { ix: Some(0), row_type: Some(Arc::from("Ellipse")), ..Default::default() };
+    let mut row = path_row(0, "Ellipse", budget)?;
     for (name, source, n) in [
         ("X", "Width*0.5", w * 0.5),
         ("Y", "Height*0.5", h * 0.5),

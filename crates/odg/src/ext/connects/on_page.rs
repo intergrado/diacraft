@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use diacraft_doc::{Connect, Page, Shape, ShapeType};
+use diacraft_doc::{Connect, Page, Shape, ShapeType, connector_block};
 use diacraft_sheetxml::passthrough::canonical_u32;
 
 use super::{Role, end_of, is_row};
@@ -43,14 +43,19 @@ impl<'a> OnPage<'a> {
     /// What the shape `id` is to a row of glue; `None` for one the page does not hold.
     pub(crate) fn role(&self, id: u32) -> Option<Role> {
         let (shape, _) = self.by_id.get(&id)?;
-        let one_d = shape.sheet.cell("BeginX").is_some();
+        let one_d = shape.sheet.cells.has_end("BeginX");
         // A guide of a VSDX file may hold ends too.
         Some(match (shape.kind == ShapeType::Guide, one_d) {
             (true, _) => Role::Guide,
-            (false, true) if !shape.children.is_empty() => Role::LineGroup,
+            (false, true) if own::is_drawn_group(shape) => Role::LineGroup,
             (false, true) if !is_new_picture(shape) => Role::Line,
             _ => Role::Other,
         })
+    }
+
+    /// Whether the shape `id` is drawn as an outline along its route (a wide arrow, a pair of lines).
+    pub(super) fn draws_an_outline(&self, id: u32) -> bool {
+        self.by_id.get(&id).is_some_and(|(shape, _)| connector_block::has_outline(&shape.sheet))
     }
 
     /// The row of the connection point that the formula of the end `begin` of the shape `row` is from glues it to, when it is the formula of an end glued to a point of the shape the row is to.
@@ -67,7 +72,7 @@ impl<'a> OnPage<'a> {
     pub(crate) fn place(&self, row: &Connect) -> Option<(i64, i64)> {
         let (shape, outer) = self.by_id.get(&row.from_sheet)?;
         let outer = outer.as_ref()?;
-        let at = if shape.sheet.cell("BeginX").is_some() {
+        let at = if shape.sheet.cells.has_end("BeginX") {
             let [begin, end] = own::ends(&shape.sheet, outer)?;
             match end_of(row) {
                 Some(true) => begin,

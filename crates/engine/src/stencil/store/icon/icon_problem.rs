@@ -17,10 +17,10 @@ impl IconProblem {
     /// The words an answer gives for it: `too large` or `not base64`.
     pub fn words(self) -> &'static str {
         match self {
-            IconProblem::TooLarge => "too large",
-            IconProblem::NotBase64 => "not base64",
-            IconProblem::Skipped => "not read, since the stencil holds more icon text than is read",
-            IconProblem::MasterNotRead => "not read, since the master could not be read from the stencil's file",
+            IconProblem::TooLarge => crate::said!("too large"),
+            IconProblem::NotBase64 => crate::said!("not base64"),
+            IconProblem::Skipped => crate::said!("not read, since the stencil holds more icon text than is read"),
+            IconProblem::MasterNotRead => crate::said!("not read, since the master could not be read from the stencil's file"),
         }
     }
 }

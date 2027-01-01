@@ -33,22 +33,25 @@ pub(crate) struct Raw {
     pub rows: usize,
 }
 
+/// The directory of a package's archive, judged and with nothing inflated: what a whole read and a read on demand both begin with.
+pub(crate) struct Directory<'a> {
+    pub archive: Archive<'a>,
+    pub warnings: Vec<Warning>,
+}
+
 /// What a caller has of the bytes some parts should hold, by part name (canonical, with its slash): see [`crate::Package::read_knowing`].
 pub(crate) type Known<'k> = &'k dyn Fn(&str) -> Option<Arc<[u8]>>;
 
 /// Part names with their bytes.
 pub(crate) type NamedParts = Vec<(String, Bytes)>;
 
-/// Reads `bytes` as the ZIP archive of a package within `limits`. **A part `known` gives bytes for is not inflated when its entry holds them** ([`Archive::holds`]: the row states their
-/// size and checksum, and the entry's data, read and kept nowhere, comes to both): the part is those bytes, shared with the caller. Any other part, and one whose entry holds other
-/// bytes, is inflated as always.
-pub(crate) fn read_archive(bytes: &[u8], limits: &Limits, known: Option<Known<'_>>, threads: usize) -> Result<Raw, OpcError> {
+/// Reads the directory of `bytes`, the ZIP archive of a package, within `limits`. What it cost is added to `work`.
+pub(crate) fn read_directory<'a>(bytes: &'a [u8], limits: &Limits, work: &mut Work) -> Result<Directory<'a>, OpcError> {
     if bytes.starts_with(&OLE_SIGNATURE) {
         return Err(OpcError::OleWithPackageExtension);
     }
     let mut judge = Opc::new(limits);
-    let mut work = Work::default();
-    let mut archive = Archive::read_with(bytes, &limits.container(), &mut judge, &mut work)?;
+    let archive = Archive::read_with(bytes, &limits.container(), &mut judge, work)?;
     // The judge keeps one entry it does not count, the content types stream, and refuses a second as the row it is, with both names as
     // written. Were a second ever kept, it is refused here all the same, before anything is inflated: one stream is never read in place
     // of another.
@@ -66,6 +69,15 @@ pub(crate) fn read_archive(bytes: &[u8], limits: &Limits, known: Option<Known<'_
     }
     // The table of names goes before a byte is inflated.
     warnings.extend(judge.into_warnings());
+    Ok(Directory { archive, warnings })
+}
+
+/// Reads `bytes` as the ZIP archive of a package within `limits`. **A part `known` gives bytes for is not inflated when its entry holds them** ([`Archive::holds`]: the row states their
+/// size and checksum, and the entry's data, read and kept nowhere, comes to both): the part is those bytes, shared with the caller. Any other part, and one whose entry holds other
+/// bytes, is inflated as always.
+pub(crate) fn read_archive(bytes: &[u8], limits: &Limits, known: Option<Known<'_>>, threads: usize) -> Result<Raw, OpcError> {
+    let mut work = Work::default();
+    let Directory { mut archive, warnings } = read_directory(bytes, limits, &mut work)?;
     let rows = archive.rows();
     let mut data: Vec<Bytes> = Vec::with_capacity(archive.entries().len());
     if known.is_none() && threads > 1 {

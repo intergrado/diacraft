@@ -14,7 +14,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use diacraft_doc::{CellAddr, Document, Owner, Resolver, Sheet, SheetRef};
 use diacraft_engine::Session;
-use diacraft_engine::draw::{Pose, connection_points};
+use diacraft_engine::draw::{End, Pose, Which, connection_points, facing_end};
 use diacraft_opc::{Limits, Package};
 use diacraft_testkit::package::{MasterSpec, PageSpec, VsdxBuilder, shape, shape_with};
 use serde_json::json;
@@ -155,7 +155,7 @@ fn connector(id: u32, b: P, e: P, glue_b: Glue, glue_e: Glue, label: Option<(&st
 <Cell N="PinX" V="{px}" F="(BeginX+EndX)/2"/><Cell N="PinY" V="{py}" F="(BeginY+EndY)/2"/>
 <Cell N="Width" V="{width}" F="SQRT((EndX-BeginX)^2+(EndY-BeginY)^2)"/><Cell N="Height" V="0"/>
 <Cell N="LocPinX" V="{h}" F="Width*0.5"/><Cell N="LocPinY" V="0" F="Height*0.5"/><Cell N="Angle" V="{angle}" F="ATAN2(EndY-BeginY,EndX-BeginX)"/>
-<Cell N="EndArrow" V="4"/>{LINE}{code}{triggers}{text}
+<Cell N="EndArrow" V="4"/><Cell N="ObjType" V="2"/>{LINE}{code}{triggers}{text}
 <Section N="Geometry" IX="0"><Cell N="NoFill" V="1"/><Row T="MoveTo" IX="1"><Cell N="X" V="0"/><Cell N="Y" V="0"/></Row>
 <Row T="LineTo" IX="2">{last_x}<Cell N="Y" V="0"/></Row></Section>"#,
             bx = b.0,
@@ -789,7 +789,7 @@ fn text_of(d: &Document, id: u32, cell: &str) -> Option<String> {
 }
 
 #[test]
-fn the_label_of_a_file_connector_that_is_rerouted_is_upright_on_the_middle_leg_with_a_background() {
+fn the_label_of_a_file_connector_that_is_rerouted_is_upright_halfway_along_its_line_with_a_background() {
     // Connector 20 is glued to points and 21 to the whole of two shapes; each has text.
     for (moved, connector, label) in [(10, 20, "to B"), (11, 20, "to B"), (12, 21, "whole"), (13, 21, "whole")] {
         for (dx, dy) in FOUR_WAYS {
@@ -799,8 +799,8 @@ fn the_label_of_a_file_connector_that_is_rerouted_is_upright_on_the_middle_leg_w
             let d = doc(&s);
             let what = format!("shape {moved} moved by ({dx}, {dy}), connector {connector}");
             let (centre, turn) = label_on_page(d, connector);
-            let want = middle_leg_centre(&route(d, connector));
-            assert!(near_point(centre, want), "{what}: the label is centred at {centre:?}, the middle leg's middle is {want:?}");
+            let want = crate::draw::controls::edit_handle_text::along(&route(d, connector), 0.5, 0.0);
+            assert!(near_point(centre, want), "{what}: the label is centred at {centre:?}, halfway along the line is {want:?}");
             assert!(is_upright(turn), "{what}: the label nets a turn of {turn}");
             assert_eq!(text_of(d, connector, "TextBkgnd").as_deref(), Some("#FFFFFF"), "{what}");
             // The text itself is the file's.
@@ -863,7 +863,7 @@ fn comb_master() -> String {
 }
 
 #[test]
-fn a_later_connector_between_the_same_shapes_takes_a_free_point_on_the_same_side_when_there_is_one() {
+fn a_later_connector_between_the_facing_points_of_the_same_shapes_takes_a_free_point_on_the_same_side_when_there_is_one() {
     let bytes = VsdxBuilder::new()
         .master(MasterSpec::new(9, "Comb").shapes(&comb_master()))
         .page(PageSpec::new(1, "Page-1").shapes(&format!(
@@ -878,22 +878,22 @@ fn a_later_connector_between_the_same_shapes_takes_a_free_point_on_the_same_side
     let mut s = Session::isolated();
     run(&mut s, "file.open", json!({"path": path}));
     // The first connector takes the nearest pair: the upper point on each side, the first of the pairs as near as each other.
-    let first = run(&mut s, "connector.add", json!({"from": {"id": 30}, "to": {"id": 31}}));
+    let first = crate::support::facing::join_points(&mut s, 1, 30, 31);
     assert_eq!((first["begin"].clone(), first["end"].clone()), (json!({"id": 30, "point": 0}), json!({"id": 31, "point": 2})));
     // The second would take them again and run on top of the first: it takes the free point on the same side of each shape.
-    let second = run(&mut s, "connector.add", json!({"from": {"id": 30}, "to": {"id": 31}}));
+    let second = crate::support::facing::join_points(&mut s, 1, 30, 31);
     assert_eq!((second["begin"].clone(), second["end"].clone()), (json!({"id": 30, "point": 1}), json!({"id": 31, "point": 3})));
     let (a, b) = (route(doc(&s), id_of(&first)), route(doc(&s), id_of(&second)));
     assert!(!near(a[0].1, b[0].1), "the two connectors leave at different heights: {a:?} {b:?}");
     // A third finds every point on that side taken, and shares the nearest, as before.
-    let third = run(&mut s, "connector.add", json!({"from": {"id": 30}, "to": {"id": 31}}));
+    let third = crate::support::facing::join_points(&mut s, 1, 30, 31);
     assert_eq!((third["begin"].clone(), third["end"].clone()), (json!({"id": 30, "point": 0}), json!({"id": 31, "point": 2})));
-    // Reconnecting an end to its shape without naming a point does not count the connector's own place as taken: the second connector's other end
-    // is put at (7, 2.4), nearest to the upper point of the first shape, which the first connector holds; its own lower point is free for it.
+    // The point an end faces does not count the connector's own place as taken: the second connector's other end is put at (7, 2.4), nearest to the upper
+    // point of the first shape, which the first connector holds; its own lower point is free for it.
     let id = id_of(&second);
     run(&mut s, "connector.reconnect", json!({"id": id, "end": "end", "target": {"x": 7.0, "y": 2.4}}));
-    let again = run(&mut s, "connector.reconnect", json!({"id": id, "end": "begin", "target": {"id": 30}}));
-    assert_eq!(again["begin"], json!({"id": 30, "point": 1}), "its own point is free for it");
+    let again = facing_end(doc(&s), 1, id, Which::Begin, 30).unwrap();
+    assert_eq!(again, End::Shape { id: 30, point: Some(1) }, "its own point is free for it");
     // A point that is named is the point, taken or not.
     let named = run(&mut s, "connector.add", json!({"from": {"id": 30, "point": 0}, "to": {"id": 31, "point": 3}}));
     assert_eq!((named["begin"].clone(), named["end"].clone()), (json!({"id": 30, "point": 0}), json!({"id": 31, "point": 3})));
@@ -948,8 +948,8 @@ fn a_file_connector_of_the_centre_to_centre_style_is_made_again_as_one_straight_
     run(&mut s, "shape.move", json!({"ids": [11], "dx": 0.0, "dy": 2.0}));
     let d = doc(&s);
     assert!([20, 23].iter().all(|c| route(d, *c).len() == 2 && near_point(route(d, *c)[1], end_of(d, *c).1)), "{:?}", route(d, 20));
-    // 23 is glued to the whole of D at (8, 7): the line from B's point, now at (9, 4), enters D by its bottom, a sixth of the way from D's centre.
-    assert!(near_point(end_of(d, 23).1, (8.0 + 1.0 / 6.0, 6.5)), "{:?}", end_of(d, 23));
+    assert!(!dump(d).contains_key("20.TextBkgnd"), "a line that only goes with its ends has nothing of its label written");
+    assert!(near_point(end_of(d, 23).1, (8.0 + 1.0 / 6.0, 6.5)), "from B's point at (9, 4) by the bottom of D at (8, 7): {:?}", end_of(d, 23));
     assert_scope(&before, &dump(d), 11, &[]);
 }
 
@@ -1061,7 +1061,7 @@ fn moving_a_group_routes_again_the_connector_glued_to_one_of_its_members() {
 /// A box with no connection point (10) at (2, 2), and a file's connector (24) glued at its begin to the whole of it (`_WALKGLUE`, `ToPart` 3) and free at
 /// its end (6, 5). The begin is saved at (3, 2.3), on the box's right side but not where the engine's rule (the point of the outline nearest the other
 /// end, (3, 2.5)) would put it: an end the engine places again is seen to move.
-fn half_glued_drawing() -> Vec<u8> {
+pub(crate) fn half_glued_drawing() -> Vec<u8> {
     let target = shape_with(10, r#" Master="8""#, &format!(r#"<Cell N="PinX" V="2"/><Cell N="PinY" V="2"/>{LINE}"#));
     let (b, e) = ((3.0_f64, 2.3_f64), (6.0_f64, 5.0_f64));
     let (width, angle) = ((e.0 - b.0).hypot(e.1 - b.1), (e.1 - b.1).atan2(e.0 - b.0));
@@ -1095,13 +1095,12 @@ fn half_glued_drawing() -> Vec<u8> {
 #[test]
 fn a_connector_with_one_end_glued_to_the_whole_of_a_shape_keeps_that_end_when_the_command_is_about_the_connector() {
     // The glued end is where the file saved it, and no command that changes the connector itself puts it by the rule: only a command that
-    // changes the shape it is glued to does, or one that changes a group the connector is in. ROTATE-1D-1's exact angle holds.
+    // changes the shape it is glued to does, or one that changes a group the connector is in. ROTATE-1D-1's exact angle holds. A flip lets go
+    // of the glue instead (`flip_glued`).
     let commands = [
         ("shape.rotate", json!({"ids": [24], "angle": 90})),
         ("shape.rotate", json!({"ids": [24], "angle": 33})),
         ("shape.rotate", json!({"ids": [24], "by": 45})),
-        ("shape.flip", json!({"ids": [24], "axis": "horizontal"})),
-        ("shape.flip", json!({"ids": [24], "axis": "vertical"})),
         ("shape.move", json!({"ids": [24], "dx": 1.0, "dy": -0.5})),
         ("shape.align", json!({"ids": [10, 24], "how": "bottom"})),
         ("connector.reconnect", json!({"id": 24, "end": "end", "target": {"x": 8.0, "y": 6.0}})),

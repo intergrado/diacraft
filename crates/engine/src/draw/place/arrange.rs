@@ -3,24 +3,39 @@
 //!
 //! * A turn writes `Angle` (the order of the steps), from just over -180 up to 180 degrees as
 //!   files hold it. A flip, which leaves open, mirrors the page picture and never the text.
-//! * A one-dimensional shape moves its ends that are not glued (after MOVE-1D), and a plain line also toggles its `FlipY`,
-//!   a drawn line among them (**FLIP-1D-1**); any other drawn shape has a box.
+//! * A turn of a one-dimensional shape moves its ends that are not glued (after MOVE-1D). A flip mirrors both ends and lets go of the glue, unless each shape it is glued to is flipped with it or
+//!   is a named one that its lock keeps in place, and a flip of one that is no connector and no dimension also toggles its `FlipY` (
+//!   **FLIP-1D-1**); any other drawn shape has a box.
 //! * The drawing order is document order in each `DisplayLevel` band.
 //!   An edge to align is the box on the page's, moved as [`crate::draw::move_shapes`] moves (MOVE-1D).
+//! * A member of a turned or flipped group is turned as it is seen on the page and flipped along the axes of its group, in its own cells and with no
+//!   cell of its group written ([`frame`]).
 
+mod both;
+mod flip_y;
+mod frame;
 mod order;
 mod rect;
+mod rows;
+mod unglue;
+mod with_guides;
 
+pub use self::frame::{GroupTurn, groups_turn_of};
+
+pub(crate) use self::both::{Ways, align_both};
+pub(crate) use self::frame::own_axis_on_page;
 pub(in crate::draw) use self::order::order_alone;
 pub(crate) use self::order::order_shapes;
+pub(crate) use self::with_guides::move_with_guides;
 
 use std::collections::BTreeSet;
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 use std::sync::Arc;
 
-use diacraft_doc::{Cell, CellAddr, CellEdit, Document, Owner, Shape, ShapeList, ShapeRef, SheetRef, Value, WriteOrigin, WriteOutcome};
+use diacraft_doc::{CellAddr, CellEdit, Document, Owner, Shape, ShapeList, ShapeRef, SheetRef, Value, WriteOrigin, WriteOutcome};
 use diacraft_units::{Quantity, Unit};
 
+use crate::draw::guard_hold::{Guarded, hold_writes, keeps};
 use crate::draw::pen::oned::{follow_ends, is_drawn_line_at};
 use crate::draw::read::Reader;
 use crate::draw::route::P;
@@ -116,15 +131,19 @@ pub struct Turned {
     pub count: usize,
     /// The shapes a lock left alone, each by the name of its lock, in the order they were named.
     pub locked: Vec<crate::draw::protect::Passed>,
+    /// The cells a `GUARD` kept from the turn: the rest of the turn was made.
+    pub guarded: Guarded,
 }
 
 // ---- flip --------------------------------------------------------------------------------------------------------------------------
 
-/// What [`flip_shapes`] did: how many shapes were flipped, and the shapes a lock left alone.
+/// What [`flip_shapes`] did: how many shapes were flipped, the shapes a lock left alone, and the names of the lines that lost their glue.
 #[derive(Debug, Default)]
 pub(crate) struct Flipped {
     pub count: usize,
     pub locked: Vec<crate::draw::protect::Passed>,
+    pub freed: Vec<String>,
+    pub guarded: Guarded,
 }
 
 // ---- align -------------------------------------------------------------------------------------------------------------------------
@@ -175,15 +194,6 @@ fn inside_one_of(at: &ShapeRef, paths: &BTreeSet<Vec<u32>>) -> bool {
     (1..at.path.len()).any(|k| at.path.get(..k).is_some_and(|prefix| paths.contains(prefix)))
 }
 
-/// A turn or a flip is about the page, and a member of a turned or flipped group has its cells in the group's frame: refused for now, as
-/// The group frame rule refuses its resize.
-pub(in crate::draw) fn refuse_turned_groups(reader: &Reader<'_>, targets: &[Target], verb: &str) -> Result<(), Problem> {
-    if targets.iter().any(|t| reader.groups_turn(&t.at)) {
-        return Err(Problem::failed(format!("a member of a turned or flipped group cannot be {verb} yet")));
-    }
-    Ok(())
-}
-
 /// Where a shape is on the page, as the points that make its box: its four corners, or for a one-dimensional shape its two ends.
 pub(in crate::draw) fn page_points(reader: &Reader<'_>, t: &Target) -> Vec<P> {
     if t.one_d {
@@ -194,15 +204,10 @@ pub(in crate::draw) fn page_points(reader: &Reader<'_>, t: &Target) -> Vec<P> {
     }
 }
 
-/// The joint box of the targets on the page.
-pub(in crate::draw) fn joint_box(reader: &Reader<'_>, targets: &[Target]) -> Result<Rect, Problem> {
-    Rect::of(targets.iter().flat_map(|t| page_points(reader, t)))
-}
-
 /// An angle as a cell holds it: from just over -pi up to pi (the range the files hold), the noise of the arithmetic taken off, and a
 /// quarter turn exact, with a whole turn no turn and a zero without a sign.
 #[expect(clippy::cast_possible_truncation, reason = "the wrapped angle is from 0 to 2π, so its quarters are 0 to 4 (0 for a non-number)")]
-pub(in crate::draw) fn tidy_angle(a: f64) -> f64 {
+pub(crate) fn tidy_angle(a: f64) -> f64 {
     let wrapped = a.rem_euclid(TAU);
     let quarters = (wrapped / FRAC_PI_2).round();
     if (wrapped - quarters * FRAC_PI_2).abs() < SAME_ANGLE {
@@ -235,13 +240,8 @@ fn passes_the_number_on(formula: &str) -> bool {
     head.starts_with("BOUND(") || head.starts_with("SETATREF(")
 }
 
-/// Writes `Angle` as a drag does, with all the digits a file holds; a formula that passes the number on gets it by [`write_quantity`], and a
-/// guarded cell is an error.
-fn write_angle(doc: &mut Document, sheet: &SheetRef, radians: f64) -> Result<(), Problem> {
-    write_angle_cell(doc, sheet, "Angle", radians)
-}
-
-/// [`write_angle`] for any cell that holds an angle (`TxtAngle`).
+/// Writes a cell that holds an angle (`Angle`, `TxtAngle`) as a drag does, with all the digits a file holds; a formula that passes the number on gets it by
+/// [`write_quantity`], and a guarded cell is an error.
 pub(in crate::draw) fn write_angle_cell(doc: &mut Document, sheet: &SheetRef, name: &str, radians: f64) -> Result<(), Problem> {
     let addr = CellAddr::direct(name);
     let passes_on = {
@@ -267,7 +267,7 @@ pub(in crate::draw) fn apply(doc: &mut Document, writes: Vec<Write>) -> Result<(
     for w in crate::draw::floorplan::carried_writes(doc, writes)? {
         match w.kind {
             Kind::Length => write_length(doc, &w.sheet, w.name, checked(w.name, w.value)?)?,
-            Kind::Angle => write_angle(doc, &w.sheet, w.value)?,
+            Kind::Angle => write_angle_cell(doc, &w.sheet, w.name, w.value)?,
             Kind::Flag => write_quantity(doc, &w.sheet, w.name, &Quantity::new(w.value, Unit::Unitless))?,
         }
     }
@@ -314,6 +314,8 @@ pub(in crate::draw) fn plan_line(doc: &Document, page: u32, reader: &Reader<'_>,
                 writes.push(Write { sheet: t.sheet.clone(), name, kind: Kind::Length, value: now });
             }
         }
+        // The frame follows the ends as they will be: a cell of an end that a `GUARD` keeps stays, and the caller drops its write.
+        *place = (if keeps(reader, &t.sheet, x_cell) { old.0 } else { place.0 }, if keeps(reader, &t.sheet, y_cell) { old.1 } else { place.1 });
     }
     follow_ends(reader, &t.sheet, ends, writes);
 }
@@ -356,20 +358,23 @@ pub fn turn_shapes(doc: &mut Document, page: u32, ids: &[u32], turn: Turn, about
         Turn::To(a) => Turn::To(a.rem_euclid(TAU)),
         Turn::By(d) => Turn::By(d.rem_euclid(TAU)),
     };
+    let mut guarded = Guarded::default();
     let (writes, count, touched, locked) = {
         let reader = Reader::new(doc);
-        let targets = outermost(targets(doc, &reader, page, ids)?);
-        refuse_turned_groups(&reader, &targets, "rotated")?;
-        let locked = crate::draw::protect::turn_passed(doc, &reader, targets.iter().map(|t| (t.id, &t.at, t.one_d)));
+        let mut targets = outermost(targets(doc, &reader, page, ids)?);
+        let mut locked = crate::draw::protect::turn_passed(doc, &reader, targets.iter().map(|t| (t.id, &t.at, t.one_d)));
         if !targets.is_empty() && locked.len() == targets.len() {
             return Err(crate::draw::protect::turn_refusal(&locked));
         }
         // Where the set turns about: the point asked for, else the middle of the joint box of everything named (a locked shape's box counts, as it is drawn).
         let about_set = match turn {
             Turn::By(_) if about.is_some() => about,
-            Turn::By(_) if targets.len() > 1 => Some(joint_box(&reader, &targets)?.middle()),
+            Turn::By(_) if targets.len() > 1 => Some(Rect::of(targets.iter().flat_map(|t| flip_points(&reader, t)))?.middle()),
             _ => None,
         };
+        // The rows of a list named go as their list goes: they are no targets of their own, and their locks against turning are not read (the list's are).
+        let carried = rows::carried(doc, &reader, page, &mut targets, &["PinX", "PinY", "Angle"], &mut guarded)?;
+        let mut along: Vec<&Target> = Vec::new();
         let mut writes = Vec::new();
         let mut count = 0_usize;
         for t in targets.iter().filter(|t| !locked.iter().any(|l| l.id == t.id)) {
@@ -379,16 +384,27 @@ pub fn turn_shapes(doc: &mut Document, page: u32, ids: &[u32], turn: Turn, about
             } else {
                 plan_shape_turn(&reader, t, turn, about_set, &mut writes);
             }
+            hold_writes(&reader, &mut writes, planned, &mut guarded);
             count = count.saturating_add(usize::from(writes.len() > planned));
+            if let Some(rows) = carried.get(&t.id) {
+                let of_rows = writes.len();
+                rows::plan_turn(doc, page, &reader, (t, turn, about_set), rows, &mut writes);
+                hold_writes(&reader, &mut writes, of_rows, &mut guarded);
+                along.extend(rows);
+            }
         }
-        (writes, count, targets.iter().filter(|t| !locked.iter().any(|l| l.id == t.id)).map(|t| t.id).collect::<Vec<u32>>(), locked)
+        // A row named with its list goes with it: its own lock is no reason to report it.
+        locked.retain(|l| along.iter().all(|row| row.id != l.id));
+        rows::refuse_locked(doc, page, along.iter().copied(), "turned")?;
+        let moved = targets.iter().filter(|t| !locked.iter().any(|l| l.id == t.id)).chain(along);
+        (writes, count, moved.map(|t| t.id).collect::<Vec<u32>>(), locked)
     };
     if writes.is_empty() {
-        return Ok(Turned { count: 0, locked });
+        return Ok(Turned { count: 0, locked, guarded });
     }
     apply(doc, writes)?;
     settle(doc, &before, page, &touched, &[])?;
-    Ok(Turned { count, locked })
+    Ok(Turned { count, locked, guarded })
 }
 
 /// The writes that turn a two-dimensional shape: its angle, and for a set turned by an angle its pin about the middle of the joint box.
@@ -396,7 +412,7 @@ fn plan_shape_turn(reader: &Reader<'_>, t: &Target, turn: Turn, about_set: Optio
     let pose = reader.pose(&t.sheet);
     let wanted = match turn {
         Turn::To(a) => a,
-        Turn::By(d) => pose.angle + d,
+        Turn::By(d) => pose.angle + GroupTurn::of(reader, &t.at).sense() * d,
     };
     plan_angle(writes, t, pose.angle, wanted);
     if let (Turn::By(d), Some(c)) = (turn, about_set) {
@@ -418,51 +434,98 @@ fn plan_line_turn(doc: &Document, page: u32, reader: &Reader<'_>, t: &Target, tu
     };
     let (by, about) = match turn {
         Turn::By(d) => (d, about_set.or(held).unwrap_or(pin)),
-        Turn::To(a) => (a - (end.1 - begin.1).atan2(end.0 - begin.0), held.unwrap_or(pin)),
+        // The angle is of the line's parent, and the turn that reaches it is seen on the page.
+        Turn::To(a) => (GroupTurn::of(reader, &t.at).sense() * (a - (end.1 - begin.1).atan2(end.0 - begin.0)), held.unwrap_or(pin)),
     };
     plan_line(doc, page, reader, t, &|p| turn_about(about, by, p), writes);
 }
 
-/// Flips shapes (**ROTATE-1D-1**, **FLIP-1D-1**). → how many were flipped: a connector with both ends glued is not counted, and when none is the
-/// document is not touched. **A shape a lock keeps is left alone** (`LockRotate`: a flip counts as a turn under the lock; and a line's `LockWidth`, `LockBegin` and `LockEnd`),
-/// as `shape.rotate` leaves it: its box still counts in the joint box the others flip about,
-/// and when every shape named is locked the flip is refused in words.
+/// Flips shapes (**FLIP-1D-1**). → how many were flipped, and when none is the document is not touched. **A line that is glued to a shape the flip does
+/// not take is mirrored with both ends and lets go of its glue**, and one glued to shapes that are flipped with it stays glued and follows them. A named shape that its lock keeps where
+/// it is counts as one of them: the line stays on it, and only its ends that are not glued are mirrored. **A shape a lock keeps is left alone**
+/// (`LockRotate`: a flip counts as a turn under the lock; and a line's `LockWidth`, `LockBegin`, `LockEnd`, and `LockMoveX` or `LockMoveY` for the way the
+/// flip moves its ends), as `shape.rotate` leaves it: its box still counts in the joint box the others flip about, and when every shape named is locked the flip is refused
+/// in words.
 pub(crate) fn flip_shapes(doc: &mut Document, page: u32, ids: &[u32], axis: FlipAxis) -> Result<Flipped, Problem> {
     let before = doc.clone();
-    let (writes, count, touched, locked) = {
-        let reader = Reader::new(doc);
-        let targets = outermost(targets(doc, &reader, page, ids)?);
-        refuse_turned_groups(&reader, &targets, "flipped")?;
-        let locked = crate::draw::protect::turn_passed(doc, &reader, targets.iter().map(|t| (t.id, &t.at, t.one_d)));
-        if !targets.is_empty() && locked.len() == targets.len() {
-            return Err(crate::draw::protect::refusal(&locked, "flipped"));
-        }
-        let rect = Rect::of(targets.iter().flat_map(|t| flip_points(&reader, t)))?;
-        let c = match axis {
-            FlipAxis::Horizontal => (rect.x0 + rect.x1) / 2.0,
-            FlipAxis::Vertical => (rect.y0 + rect.y1) / 2.0,
-        };
-        let mut writes = Vec::new();
-        let mut count = 0_usize;
-        for t in targets.iter().filter(|t| !locked.iter().any(|l| l.id == t.id)) {
-            let planned = writes.len();
-            if t.one_d {
-                plan_line(doc, page, &reader, t, &|p| mirror(axis, c, p), &mut writes);
-                plan_plain_line_flip(doc, page, &reader, t, &mut writes);
-            } else {
-                plan_shape_flip(&reader, t, axis, c, &mut writes);
-            }
-            count = count.saturating_add(usize::from(writes.len() > planned));
-        }
-        let touched = targets.iter().filter(|t| !locked.iter().any(|l| l.id == t.id)).map(|t| t.id).collect::<Vec<u32>>();
-        (writes, count, touched, locked)
-    };
-    if writes.is_empty() {
-        return Ok(Flipped { count: 0, locked });
+    let (targets, middle, mut locked) = flipped_targets(doc, page, ids, axis)?;
+    // A named shape that its lock keeps where it is is not flipped, but a line on it stays on it.
+    let (kept, mut taken): (Vec<Target>, Vec<Target>) = targets.into_iter().partition(|t| locked.iter().any(|l| l.id == t.id));
+    let staying = rows::stay_with_locked(doc, &Reader::new(doc), page, &kept, &mut taken)?;
+    locked.retain(|l| !staying.contains(&l.id));
+    let mut guarded = Guarded::default();
+    let carried = rows::carried(doc, &Reader::new(doc), page, &mut taken, &["PinX", "PinY", "Angle", "FlipX", "FlipY"], &mut guarded)?;
+    let along: Vec<Target> = carried.into_values().flatten().collect();
+    // A row named with its list goes with it: its own lock is no reason to report it.
+    locked.retain(|l| along.iter().all(|row| row.id != l.id));
+    rows::refuse_locked(doc, page, &along, "flipped")?;
+    // The lines that let go of their glue do so first, so that both their ends are then free to be mirrored.
+    let freed = unglue::loose(doc, page, &taken, along.iter().chain(&kept), &mut guarded);
+    let names = freed.iter().map(|t| crate::draw::protect::name_of(doc, &t.at, t.id)).collect::<Vec<String>>();
+    let freed_ids = freed.iter().map(|t| t.id).collect::<BTreeSet<u32>>();
+    unglue::release(doc, page, &freed)?;
+    let (mut writes, mut restored, count) = plan_flip(doc, page, &taken, &freed_ids, axis, middle, &mut guarded);
+    let (more, more_restored, _) = plan_flip(doc, page, &along, &freed_ids, axis, middle, &mut guarded);
+    writes.extend(more);
+    restored.extend(more_restored);
+    if writes.is_empty() && restored.is_empty() && freed_ids.is_empty() {
+        return Ok(Flipped { count: 0, locked, freed: Vec::new(), guarded });
     }
     apply(doc, writes)?;
+    flip_y::restore(doc, page, &restored)?;
+    let touched = taken.iter().chain(&along).map(|t| t.id).collect::<Vec<u32>>();
     settle(doc, &before, page, &touched, &[])?;
-    Ok(Flipped { count, locked })
+    Ok(Flipped { count, locked, freed: names, guarded })
+}
+
+/// The shapes a flip names (each named shape and not its members, those a lock keeps included), the point of the page it mirrors about ([`frame::flip_middle`]), and the shapes a lock leaves alone.
+fn flipped_targets(doc: &Document, page: u32, ids: &[u32], axis: FlipAxis) -> Result<(Vec<Target>, P, Vec<crate::draw::protect::Passed>), Problem> {
+    let reader = Reader::new(doc);
+    let targets = outermost(targets(doc, &reader, page, ids)?);
+    let holds = match axis {
+        FlipAxis::Horizontal => crate::draw::protect::Lock::MoveX,
+        FlipAxis::Vertical => crate::draw::protect::Lock::MoveY,
+    };
+    let locked = crate::draw::protect::flip_passed(doc, &reader, targets.iter().map(|t| (t.id, &t.at, t.one_d)), holds);
+    if !targets.is_empty() && locked.len() == targets.len() {
+        return Err(crate::draw::protect::refusal(&locked, "flipped"));
+    }
+    let middle = frame::flip_middle(&reader, &targets)?;
+    Ok((targets, middle, locked))
+}
+
+/// The writes that flip `taken` about the point `middle` of the page, the shapes whose own `FlipY` goes, and how many shapes are changed (a line that let go of its glue among them, `freed`). Each
+/// shape is mirrored in the frame of its parent, the page's for a shape of the page and its group's for a member, across the line of that frame through `middle`.
+fn plan_flip(
+    doc: &Document,
+    page: u32,
+    taken: &[Target],
+    freed: &BTreeSet<u32>,
+    axis: FlipAxis,
+    middle: P,
+    guarded: &mut Guarded,
+) -> (Vec<Write>, Vec<ShapeRef>, usize) {
+    let reader = Reader::new(doc);
+    let (mut writes, mut restored) = (Vec::new(), Vec::new());
+    let mut count = 0_usize;
+    for t in taken {
+        let planned = (writes.len(), restored.len());
+        let own = reader.point_from_page(&t.at, middle);
+        let line = match axis {
+            FlipAxis::Horizontal => own.0,
+            FlipAxis::Vertical => own.1,
+        };
+        if t.one_d {
+            let carry = |p| reader.parent_to_page(&t.at, mirror(axis, line, reader.point_from_page(&t.at, p)));
+            plan_line(doc, page, &reader, t, &carry, &mut writes);
+            flip_y::plan(doc, page, &reader, t, &mut writes, &mut restored);
+        } else {
+            plan_shape_flip(&reader, t, axis, line, &mut writes);
+        }
+        hold_writes(&reader, &mut writes, planned.0, guarded);
+        count = count.saturating_add(usize::from((writes.len(), restored.len()) != planned || freed.contains(&t.id)));
+    }
+    (writes, restored, count)
 }
 
 /// The points of a target that the box a flip mirrors about is taken from: its [`page_points`], but **a plain line counts by its frame** (**FLIP-1D-1**),
@@ -471,30 +534,16 @@ fn flip_points(reader: &Reader<'_>, t: &Target) -> Vec<P> {
     if t.one_d && is_drawn_line_at(reader, &t.at) { reader.corners(&t.at).to_vec() } else { page_points(reader, t) }
 }
 
-/// The writes that flip a two-dimensional shape: its pin mirrored, its flip toggled, its angle negated.
-fn plan_shape_flip(reader: &Reader<'_>, t: &Target, axis: FlipAxis, c: f64, writes: &mut Vec<Write>) {
+/// The writes that flip a two-dimensional shape about the line at `line` in the frame of its parent: its pin mirrored, its flip toggled, its angle negated.
+fn plan_shape_flip(reader: &Reader<'_>, t: &Target, axis: FlipAxis, line: f64, writes: &mut Vec<Write>) {
     let pose = reader.pose(&t.sheet);
-    let mirrored = mirror(axis, c, reader.parent_to_page(&t.at, pose.pin));
-    plan_pin(writes, t, pose.pin, reader.point_from_page(&t.at, mirrored));
     let (name, flipped) = match axis {
         FlipAxis::Horizontal => ("FlipX", pose.flip_x),
         FlipAxis::Vertical => ("FlipY", pose.flip_y),
     };
+    plan_pin(writes, t, pose.pin, frame::flipped_pin(reader, t, name, &|p| mirror(axis, line, p)));
     writes.push(Write { sheet: t.sheet.clone(), name, kind: Kind::Flag, value: if flipped { 0.0 } else { 1.0 } });
     plan_angle(writes, t, pose.angle, -pose.angle);
-}
-
-/// The write that toggles the `FlipY` of a plain line that is flipped (**FLIP-1D-1**); none for any other shape, for a line both of whose ends are glued, and for a `FlipY` under `GUARD`.
-fn plan_plain_line_flip(doc: &Document, page: u32, reader: &Reader<'_>, t: &Target, writes: &mut Vec<Write>) {
-    if glued_ends(doc, page, t.id) == (true, true) || !is_drawn_line_at(reader, &t.at) {
-        return;
-    }
-    let found = reader.resolver().resolve(&t.sheet, &CellAddr::direct("FlipY"));
-    if found.is_some_and(|f| f.formula.cell.is_some_and(Cell::is_guarded)) {
-        return;
-    }
-    let flipped = reader.pose(&t.sheet).flip_y;
-    writes.push(Write { sheet: t.sheet.clone(), name: "FlipY", kind: Kind::Flag, value: if flipped { 0.0 } else { 1.0 } });
 }
 
 // ---- the list a shape stands in ------------------------------------------------------------------------------------------------------
@@ -519,7 +568,7 @@ pub(in crate::draw) fn put_siblings(doc: &mut Document, page: u32, parent: &[u32
     Ok(())
 }
 
-/// Aligns shapes to the first one named. → how many moved: the first never does, a shape already there does not, and a connector
+/// Aligns shapes to the first one named. → the shapes that moved: the first never does, a shape already there does not, and a connector
 /// with both ends glued has nothing to move; when none moves the document is not touched. A shape goes no further than its move locks let it, and those the locks held are
 /// listed.
 pub(crate) fn align_shapes(doc: &mut Document, page: u32, ids: &[u32], how: Align) -> Result<ShapesMoved, Problem> {

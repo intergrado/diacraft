@@ -7,9 +7,11 @@
 //!   names a row the page lacks drops that part, and a shape left with nothing is on no layer.
 //! * A layer's colour is laid over a shape on **exactly one** layer, and over no other.
 
+mod layer_rule;
 mod layer_table;
 mod verdict;
 
+pub use layer_rule::LayerRule;
 pub(crate) use layer_table::LayerTable;
 pub(crate) use verdict::Verdict;
 

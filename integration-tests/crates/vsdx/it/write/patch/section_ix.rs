@@ -10,9 +10,10 @@ use std::sync::Arc;
 
 use diacraft_doc::{CellAddr, CellEdit, Document, Owner, RowKey, SheetRef, Value, WriteOrigin};
 use diacraft_testkit::package::{MasterSpec, PageSpec, VsdxBuilder, cell, shape, shape_with};
-use diacraft_vsdx::{OriginalBytes, WriteOptions, write_with};
+use diacraft_vsdx::{OriginalBytes, WriteOptions};
 
 use crate::read_ok;
+use crate::support::spliced;
 use crate::write::model::model_writer::{model_write, text_of};
 
 const PAGE: &str = "/visio/pages/page1.xml"; // brand-ok: a part name the format defines
@@ -56,7 +57,7 @@ fn set_x(doc: &mut Document, shape_id: u32, ix: u32, x: &str) {
 
 fn save_into(doc: &Document, original: &[u8], baseline: &Document) -> Vec<u8> {
     let original = OriginalBytes { bytes: original, baseline: Some(baseline) };
-    write_with(doc, Some(&original), &WriteOptions { now: Some(1_700_000_000), ..WriteOptions::default() }).unwrap_or_else(|e| panic!("{e}")).bytes
+    spliced::save_into(doc, &original, &WriteOptions { now: Some(1_700_000_000), ..WriteOptions::default() }).unwrap_or_else(|e| panic!("{e}")).bytes
 }
 
 /// The text of each `<Section N="Connection" ...>` start tag of a page part.

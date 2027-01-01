@@ -112,6 +112,36 @@ fn the_marker_of_doubled_points_is_no_data_of_a_persons_and_does_not_hide_a_row_
 }
 
 #[test]
+fn the_rows_the_reader_makes_itself_are_no_data_of_a_persons() {
+    let mut s = session_with(1);
+    for row in ["ODFObject", "ODFMod0", "ODFMod12", "ODFEq3"] {
+        give(&mut s, 0, "User", row, "1");
+    }
+    let found = find(s.document().unwrap());
+    assert_eq!((found.cross_shape_formulas, found.shape_data), (0, 0), "{found:?}");
+    assert!(!found.any());
+}
+
+#[test]
+fn a_row_that_only_looks_like_a_readers_row_is_still_data() {
+    for row in ["ODFMod", "ODFModel", "ODFEq1a", "ODFObjects"] {
+        let mut s = session_with(1);
+        give(&mut s, 0, "User", row, "1");
+        let found = find(s.document().unwrap());
+        assert_eq!(found.shape_data, 1, "{row}: {found:?}");
+    }
+}
+
+#[test]
+fn a_readers_row_does_not_hide_a_row_a_person_made() {
+    let mut s = session_with(1);
+    give(&mut s, 0, "User", "ODFMod0", "1");
+    give(&mut s, 0, "User", "Price", "Width");
+    let found = find(s.document().unwrap());
+    assert_eq!((found.cross_shape_formulas, found.shape_data), (0, 1), "{found:?}");
+}
+
+#[test]
 fn a_formula_that_names_the_shape_itself_is_no_cross_shape_formula() {
     let mut s = session_with(1);
     let id = s.document().unwrap().pages.get(0).unwrap().shapes.get(0).unwrap().id;

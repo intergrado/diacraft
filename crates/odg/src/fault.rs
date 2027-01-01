@@ -12,6 +12,11 @@ pub(crate) fn refuse_next_formats() -> bool {
     false
 }
 
+/// Whether the words of a drawing written from the model alone are left to a second pass, whatever the first could stamp.
+pub(crate) fn words_have_a_pass() -> bool {
+    false
+}
+
 /// Whether the next edit admission is refused.
 pub(crate) fn refuse_next_edit() -> bool {
     false
@@ -24,6 +29,11 @@ pub(crate) fn repeated() -> bool {
 
 /// Whether the declaration of a prefix of the writer's own is written twice.
 pub(crate) fn declared_twice() -> bool {
+    false
+}
+
+/// Whether the shapes that share an id keep it where the order of a page puts another holder first.
+pub(crate) fn leaves_shared_ids() -> bool {
     false
 }
 

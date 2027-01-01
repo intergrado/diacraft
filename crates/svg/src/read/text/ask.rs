@@ -13,8 +13,9 @@ pub(super) struct Ask {
 }
 
 impl Ask {
-    pub(super) fn moves(&self) -> bool {
-        self.x.is_some() || self.y.is_some() || [self.dx, self.dy].into_iter().flatten().any(|d| d != 0.0)
+    /// Whether the run goes to a place of its own along the line: an `x` or a `y`, or a move to the side of half a letter's size or more.
+    pub(super) fn jumps(&self, em: f64) -> bool {
+        self.x.is_some() || self.y.is_some() || self.dx.is_some_and(|d| d != 0.0 && d.abs() >= em / 2.0)
     }
 
     /// `inner`'s positions over these.

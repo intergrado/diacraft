@@ -152,6 +152,10 @@ impl<'a> Sig<'_, 'a> {
         self.num(keyed.len())?;
         for k in keyed {
             self.num(k.class)?;
+            // The class says whether the order is compared, and so whether the place is here.
+            if let Some(place) = k.place {
+                self.put(&place.to_le_bytes())?;
+            }
             self.num(k.key.len())?;
             for v in &k.key {
                 match v {

@@ -20,8 +20,8 @@ use crate::draw::route::P;
 /// The keys of a group's cell that stay on its own cell, which holds its connection points and protection.
 const OWN_KEYS: [&str; 8] = ["points", "locked", "movable", "resizable", "rotatable", "deletable", "editable", "aspect"];
 
-/// The keys of its place that both cells have: its turn and its flips.
-const BOTH_KEYS: [&str; 4] = ["direction", "rotation", "flipH", "flipV"];
+/// The keys of its place that both cells have: its turn and its flips. A `direction` turns the outline in its box, and goes with it.
+const BOTH_KEYS: [&str; 3] = ["rotation", "flipH", "flipV"];
 
 /// One cell to write, in writing order.
 pub(super) enum Entry {
@@ -44,7 +44,7 @@ impl Fronts {
 
     /// Whether the group of `node` draws its outline or its words over one of the members written with it. Past the budget of boxes compared, it is taken to.
     pub(super) fn needed(&mut self, mapper: &Mapper<'_, '_>, node: &Node, shape: &Shape) -> bool {
-        if shape.kind != ShapeType::Group || !draws_in_front(mapper, node) {
+        if shape.kind != ShapeType::Group || own_drawing(mapper, node) != OwnDrawing::InFront {
             return false;
         }
         let members = stacking::members_written(mapper, node, shape);
@@ -85,10 +85,18 @@ impl Fronts {
     }
 }
 
-/// Whether the shape of `node` draws its own outline and words after its members: `DisplayMode` 2, its own or inherited, which is what a shape with none has.
-fn draws_in_front(mapper: &Mapper<'_, '_>, node: &Node) -> bool {
+/// Where the shape of `node` draws its own outline and words against its members: its `DisplayMode`, its own or inherited, and in front for a shape with none.
+fn own_drawing(mapper: &Mapper<'_, '_>, node: &Node) -> OwnDrawing {
     let (sheet, addr) = (node.sheet(), CellAddr::direct("DisplayMode"));
-    !mapper.reader.is_set(&sheet, &addr) || OwnDrawing::of(mapper.reader.addr_number(&sheet, &addr)) == OwnDrawing::InFront
+    if !mapper.reader.is_set(&sheet, &addr) {
+        return OwnDrawing::InFront;
+    }
+    OwnDrawing::of(mapper.reader.addr_number(&sheet, &addr))
+}
+
+/// Whether the group of `node` hides its own figure and words, and has members written with it, which stay (`DisplayMode` 0).
+pub(super) fn hides_own_figure(mapper: &Mapper<'_, '_>, node: &Node, shape: &Shape) -> bool {
+    shape.kind == ShapeType::Group && own_drawing(mapper, node) == OwnDrawing::Hidden && !stacking::members_written(mapper, node, shape).is_empty()
 }
 
 /// Takes the outline and the words of the group's cell `own` onto a front cell, which is given: the group's cell stays a `group;` that holds its place, turn, flips, data,
@@ -103,6 +111,7 @@ pub(super) fn split(own: &mut Cell) -> Cell {
         parent: own.id.clone(),
         label: std::mem::take(&mut own.label),
         style: Vec::new(),
+        settings: std::mem::take(&mut own.settings),
         link: None,
         shape: Kind::Front { width, height },
     };
@@ -124,6 +133,13 @@ pub(super) fn split(own: &mut Cell) -> Cell {
 /// The cells of `entries`, each shape's place measured from its parent's corner. Only the glue rows of connectors that are written are kept.
 pub(super) fn cells(mapper: &mut Mapper<'_, '_>, entries: Vec<Entry>) -> Result<Vec<FileCell>, Problem> {
     mapper.glue.retain(|from, _| mapper.ids.contains_key(from));
+    mapper.stems.fronted = entries
+        .iter()
+        .filter_map(|entry| match entry {
+            Entry::Shape { id, fronted: true, .. } => Some(id.clone()),
+            _ => None,
+        })
+        .collect();
     let mut origins: HashMap<String, P> = HashMap::new();
     let mut cells = tied::Cells::default();
     // The front cells of the groups whose members are being written.

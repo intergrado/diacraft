@@ -4,12 +4,14 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 use diacraft_data::Table;
+use diacraft_proof::sources::Pair;
 use serde_json::Value;
 
 use super::data_link::{ImportRead, PreviewRead};
 use super::data_refresh::{RefreshRead, SourceRead};
 use crate::error::{Result, internal};
 use crate::file::FileStamp;
+use crate::import::photo_folder::Photos;
 use crate::org_import::{ChartRead, EmployeeSource};
 
 /// What a [`FileWork`](super::file_work::FileWork) read: the parsed files, or why they could not be read.
@@ -28,6 +30,8 @@ pub(crate) enum ReadHalf {
     Chart(Result<Option<ChartRead>>),
     Employees(Result<EmployeeSource>),
     EmployeeTable(Result<Table>),
+    Dictionary(Result<Vec<Pair>>),
+    Photos(Result<Photos>),
 }
 
 impl FilesRead {

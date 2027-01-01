@@ -93,8 +93,11 @@ fn deny_toml_allows_only_the_intergrado_git_sources() {
             "https://github.com/intergrado/atspi"
         ]
     );
-    // Every crate is held to the list: no crate has a licence of its own.
-    assert_eq!(text.matches("[[licenses.exceptions]]").count(), 0, "no crate has a licence of its own");
+    // Every crate is held to the list but one: the JPG encoder carries the Independent JPEG Group's licence, for it alone.
+    assert_eq!(text.matches("[[licenses.exceptions]]").count(), 1, "one crate has a licence of its own");
+    let exception: Vec<&str> =
+        text.lines().skip_while(|line| *line != "[[licenses.exceptions]]").skip(1).take_while(|line| !line.is_empty()).collect();
+    assert_eq!(exception, ["allow = [\"IJG\"]", "crate = \"jpeg-encoder\""], "the JPG encoder, for IJG alone");
     assert!(text.contains("unknown-registry = \"deny\"") && text.contains("unknown-git = \"deny\""));
 }
 

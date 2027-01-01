@@ -200,7 +200,7 @@ fn a_resize_to_the_box_the_shapes_have_is_no_resize_and_no_undo_step() {
 fn connectors_glued_to_the_shapes_are_routed_again_and_a_free_end_is_carried() {
     let mut s = blank_session();
     let (a, b, c) = (drop_shape(&mut s, "rectangle", 2.0, 2.0), drop_shape(&mut s, "rectangle", 6.0, 2.0), drop_shape(&mut s, "rectangle", 6.0, 5.0));
-    let glued = id_of(&run(&mut s, "connector.add", json!({"from": {"id": a}, "to": {"id": b}})));
+    let glued = id_of(&crate::support::facing::join_points(&mut s, 1, a, b));
     let free = id_of(&run(&mut s, "connector.add", json!({"from": {"x": 1.0, "y": 7.0}, "to": {"x": 3.0, "y": 7.0}})));
     let before = doc(&s).clone();
     // The shapes a and c are resized and the connector between a and b is not named: it follows a.
@@ -476,14 +476,15 @@ fn a_set_resize_with_snap_keeps_the_proportions_of_the_joint_box_and_names_what_
 }
 
 #[test]
-fn a_member_of_a_turned_group_is_not_resized_as_part_of_a_set_either() {
+fn a_member_of_a_turned_group_is_resized_as_part_of_a_set_too() {
     let mut s = four();
     let g = group(&mut s, &[1, 2]);
     run(&mut s, "shape.rotate", json!({"ids": [g], "angle": 30}));
-    let before = snapshot(&s);
-    let e = error_of(&mut s, "shape.resize", &json!({"ids": [1, 3], "x": 0.0, "y": 0.0, "width": 9.0, "height": 9.0}));
-    assert!(message(&e).contains("a member of a turned or flipped group cannot be resized"), "{e}");
-    assert_eq!(snapshot(&s).document, before.document);
+    let before = doc(&s).clone();
+    let (x0, y0, x1, y1) = joint(&before, &[1, 3]);
+    let answer = run(&mut s, "shape.resize", json!({"ids": [1, 3], "x": x0, "y": y0, "width": 2.0 * (x1 - x0), "height": 2.0 * (y1 - y0)}));
+    assert_eq!(answer["resized"], 2, "{answer}");
+    assert_eq!(check_session(&s), Ok(()));
 }
 
 #[test]

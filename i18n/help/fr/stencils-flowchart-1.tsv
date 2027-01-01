@@ -1,0 +1,41 @@
+# Translations of a help topic: context, English and translation, separated by tabs.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the French note of docs/translating.md and by i18n/app/locales/fr/glossary.tsv.
+# No other program's translated help, window or documentation was read. The names of stencils and of the folders of More Shapes stay as the window shows them.
+title	Flowchart stencils: A to S	Gabarits Logigramme : A à S
+summary	Shapes for flowcharts and workflows: process, decision and document boxes, swimlanes, BPMN tasks and events, arrows, IDEF0, SDL and department pictures.	Des formes pour les logigrammes et les flux de travail : processus, décisions, documents, couloirs, tâches et événements BPMN, flèches, IDEF0, SDL et images des services.
+keywords	flowchart, flow chart, process, decision, start, end, document, data, arrow, swimlane, cross-functional, bpmn, task, event, gateway, pool, workflow, department, people, idef0, sdl, pin, map marker, chevron, process steps	logigramme, diagramme de flux, algorigramme, processus, décision, début, fin, document, données, flèche, couloir, interfonctionnel, bpmn, tâche, événement, passerelle, pool, flux de travail, service, personnes, idef0, sdl, épingle, repère de carte, chevron, étapes de processus
+description	A to S: Every shape in DiaCraft's Flowchart stencils, for flowcharts and related process diagrams: a picture of each stencil and the names of its shapes.	A à S : toutes les formes des gabarits Logigramme de DiaCraft, pour les logigrammes et diagrammes de processus : une image par gabarit et le nom de ses formes.
+para	Show the steps of a process and the choices between them. Start with [Basic Flowchart](stencil:flowchart) or with the template **Basic Flowchart** in File, New. The template **Cross-Functional Flowchart** gives each team a lane, and **BPMN Diagram** opens the BPMN shapes. [Cross-functional flowcharts](topic:cross-functional-flowcharts) explains the lanes.	Montrez les étapes d’un processus et les choix entre elles. Commencez par [Basic Flowchart](stencil:flowchart) ou par le modèle **Logigramme simple** dans Fichier, Nouveau. Le modèle **Logigramme interfonctionnel** donne un couloir à chaque équipe, et **Diagramme BPMN** ouvre les formes BPMN. La rubrique [Logigrammes interfonctionnels](topic:cross-functional-flowcharts) explique les couloirs.
+heading	Arrow Shapes	Arrow Shapes
+para	35 shapes. [Open this stencil](stencil:arrows)	35 formes. [Ouvrir ce gabarit](stencil:arrows)
+alt	Shapes of Arrow Shapes	Formes du gabarit Arrow Shapes
+heading	Basic Flowchart	Basic Flowchart
+para	23 shapes. [Open this stencil](stencil:flowchart)	23 formes. [Ouvrir ce gabarit](stencil:flowchart)
+alt	Shapes of Basic Flowchart	Formes du gabarit Basic Flowchart
+heading	BPMN Shapes	BPMN Shapes
+para	19 shapes. [Open this stencil](stencil:bpmn)	19 formes. [Ouvrir ce gabarit](stencil:bpmn)
+alt	Shapes of BPMN Shapes	Formes du gabarit BPMN Shapes
+heading	Cross-Functional Flowchart Shapes	Cross-Functional Flowchart Shapes
+para	4 shapes. [Open this stencil](stencil:cross-functional)	4 formes. [Ouvrir ce gabarit](stencil:cross-functional)
+alt	Shapes of Cross-Functional Flowchart Shapes	Formes du gabarit Cross-Functional Flowchart Shapes
+heading	Department	Department
+para	43 shapes. [Open this stencil](stencil:workflow-departments)	43 formes. [Ouvrir ce gabarit](stencil:workflow-departments)
+alt	Shapes of Department	Formes du gabarit Department
+heading	Department - 3D	Department - 3D
+para	43 shapes. [Open this stencil](stencil:workflow-departments-3d)	43 formes. [Ouvrir ce gabarit](stencil:workflow-departments-3d)
+alt	Shapes of Department - 3D	Formes du gabarit Department - 3D
+heading	IDEF0 Diagram Shapes	IDEF0 Diagram Shapes
+para	8 shapes. [Open this stencil](stencil:idef0)	8 formes. [Ouvrir ce gabarit](stencil:idef0)
+alt	Shapes of IDEF0 Diagram Shapes	Formes du gabarit IDEF0 Diagram Shapes
+heading	Miscellaneous Flowchart Shapes	Miscellaneous Flowchart Shapes
+para	55 shapes. [Open this stencil](stencil:flowchart-misc)	55 formes. [Ouvrir ce gabarit](stencil:flowchart-misc)
+alt	Shapes of Miscellaneous Flowchart Shapes	Formes du gabarit Miscellaneous Flowchart Shapes
+heading	Pin Marking Shapes	Pin Marking Shapes
+para	37 shapes. [Open this stencil](stencil:pin-marking)	37 formes. [Ouvrir ce gabarit](stencil:pin-marking)
+alt	Shapes of Pin Marking Shapes	Formes du gabarit Pin Marking Shapes
+heading	Process Steps	Process Steps
+para	31 shapes. [Open this stencil](stencil:process-steps)	31 formes. [Ouvrir ce gabarit](stencil:process-steps)
+alt	Shapes of Process Steps	Formes du gabarit Process Steps
+heading	SDL Diagram Shapes	SDL Diagram Shapes
+para	25 shapes. [Open this stencil](stencil:sdl)	25 formes. [Ouvrir ce gabarit](stencil:sdl)
+alt	Shapes of SDL Diagram Shapes	Formes du gabarit SDL Diagram Shapes

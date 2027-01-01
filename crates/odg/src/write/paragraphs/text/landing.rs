@@ -25,6 +25,8 @@ pub(super) fn land_blocks(
             _ => None,
         }
     };
+    // Where the drawing says where the links of the text stand, and the file has each where the text at the last save does, no rule is asked.
+    let followed = edit.links.as_ref().filter(|links| links.know(anchors));
     let mut landed: Vec<Landed> = Vec::new();
     let mut plain: Vec<&'static str> = Vec::new();
     let (mut k, mut before, mut lost) = (0usize, None, 0usize);
@@ -47,13 +49,16 @@ pub(super) fn land_blocks(
         if holds {
             let mut old_side: Vec<(usize, &str)> = Vec::new();
             let mut new_side: Vec<(usize, &str)> = Vec::new();
+            let mut old_fields: Vec<&[zero::FieldAt]> = Vec::new();
             let mut new_fields: Vec<&[zero::FieldAt]> = Vec::new();
             // A block of steps that is not in the plan is a fault, and not a block with no paragraph in it: the elements of its paragraphs would be lost.
             let block_steps = steps.get(k..end).ok_or(WriteError::Mismatch("a block of the plan that is not in the plan"))?;
             for step in block_steps {
                 if let Step::Edit { old, .. } | Step::Remove { old } = *step {
                     old_side.try_reserve(1).map_err(|_| WriteError::Limit { what: zero::MEMORY_WORDS, max: old as u64 })?;
+                    old_fields.try_reserve(1).map_err(|_| WriteError::Limit { what: zero::MEMORY_WORDS, max: old as u64 })?;
                     old_side.push((old, edit.old.get(old).map_or("", |v| v.chars.as_str())));
+                    old_fields.push(edit.old.get(old).map_or(&[], |v| v.fields.as_slice()));
                 }
                 if let Step::Edit { new, .. } | Step::Insert { new } = *step {
                     new_side.try_reserve(1).map_err(|_| WriteError::Limit { what: zero::MEMORY_WORDS, max: new as u64 })?;
@@ -63,15 +68,29 @@ pub(super) fn land_blocks(
                 }
             }
             let after = boundary(end);
-            let block = zero::Block { old: &old_side, new: &new_side, new_fields: &new_fields, before, after };
+            let block = zero::Block { old: &old_side, new: &new_side, old_fields: &old_fields, new_fields: &new_fields, before, after };
             let mut compared = 0u64;
             let held = zero::links::held_bytes(&block, anchors);
             work.hold(held, zero::MEMORY_WORDS)?;
-            lost = lost.saturating_add(zero::land(&block, anchors, &mut compared, &mut landed, &mut plain).map_err(WriteError::Unsupported)?);
+            let left_out = match followed {
+                Some(_) => zero::land_but_links(&block, anchors, &mut compared, &mut landed, &mut plain).map(|()| 0),
+                None => zero::land(&block, anchors, &mut compared, &mut landed, &mut plain),
+            };
+            lost = lost.saturating_add(left_out.map_err(WriteError::Unsupported)?);
             work.release(held);
             work.zero_steps = work.zero_steps.saturating_add(compared);
         }
         k = end;
+    }
+    if let Some(links) = followed {
+        let written = steps.iter().enumerate().filter(|(k, _)| boundary(*k).is_none()).map(|(_, step)| *step);
+        let mut looked_at = 0u64;
+        let without_tags = links.land(written, anchors, &mut looked_at, &mut landed).map_err(WriteError::Unsupported)?;
+        work.zero_steps = work.zero_steps.saturating_add(looked_at);
+        lost = links.lost.saturating_add(without_tags);
+        work.hold((links.back.len() as u64).saturating_mul(2).saturating_mul(zero::ELEMENT_BYTES), zero::MEMORY_WORDS)?;
+    } else if let Some(links) = &edit.links {
+        lost = lost.saturating_add(links.back.len());
     }
     Ok((landed, plain, lost))
 }

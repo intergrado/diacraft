@@ -1,7 +1,7 @@
 //! UML Sequence (`uml-sequence`, GUID series 11): the twelve masters of the reference stencil, whose
 //! descriptors, facts and figures are the family's (`family_software_notation`), and DiaCraft's extras beside them, drawn here: Destruction,
 //! Combined Fragment, Interaction Use, Operand Separator, Note, Create Message and Note Link (UML 2.5.1, clause 17; nothing is traced). A destruction
-//! is an X of two strokes over a label. A combined fragment is a container group of its frame (no fill), its tag (a 0.6 by 0.25 inch pentagon at the
+//! is an X of two strokes over a label. A combined fragment is a container group of its frame (no fill), its tag (a 20 by 8 mm pentagon at the
 //! top left, whose field shows the Shape Data row `Operator`) and its guard `[condition]`, the last member; an interaction use is
 //! the same frame, white, with a `ref` tag. An operand separator is a dashed line with `[else]` above it; the create message is dashed with an open
 //! head and the note link dashed with no end, both straight.
@@ -51,10 +51,10 @@ const GUARD_LEFT: TextBox = TextBox { x: 0.0, y: 0.5, w: 0.5, h: 1.2 };
 // ---- the points ---------------------------------------------------------------------------------------------------------------------
 
 /// A destruction's four: the ends of its arms, the corners of its box, each leaving along the horizontal axis (the router knows the four ways out and no more).
-static CROSS_POINTS: [Point; 4] = [pt(0.0, 1.0, -1.0, 0.0), pt(1.0, 1.0, 1.0, 0.0), pt(1.0, 0.0, 1.0, 0.0), pt(0.0, 0.0, -1.0, 0.0)];
+static CROSS_POINTS: [Point; 4] = [pt(0.0, 1.0, 1.0, 0.0), pt(1.0, 1.0, -1.0, 0.0), pt(1.0, 0.0, -1.0, 0.0), pt(0.0, 0.0, 1.0, 0.0)];
 
 /// An operand separator's four: the two ends of its line and the middle of it, once up and once down.
-static RULE_POINTS: [Point; 4] = [pt(0.0, 0.5, -1.0, 0.0), pt(1.0, 0.5, 1.0, 0.0), pt(0.5, 0.5, 0.0, 1.0), pt(0.5, 0.5, 0.0, -1.0)];
+static RULE_POINTS: [Point; 4] = [pt(0.0, 0.5, 1.0, 0.0), pt(1.0, 0.5, -1.0, 0.0), pt(0.5, 0.5, 0.0, 1.0), pt(0.5, 0.5, 0.0, -1.0)];
 
 // ---- the dresses --------------------------------------------------------------------------------------------------------------------
 
@@ -89,12 +89,12 @@ static INTERACTION_DRESS: Dress = Dress { fill_pattern: Some(0), line_pattern: S
 /// A frame with no fill: what lies under it shows.
 static OPEN_FRAME: Dress = Dress { fill_pattern: Some(0), ..Dress::NONE };
 
-/// An operator's tag shows the group's `Operator` as a field, in bold.
+/// An operator's tag shows the group's `Operator` as a field, in the 12 pt of the presets' tags.
 static TAG_FIELDS: [FieldText; 1] = [FieldText { formula: "Sheet.5!Prop.Operator", shown: "alt", char_row: 0, line_after: false }];
-static TAG_DRESS: Dress = Dress { text: TextSpec::Fields(&TAG_FIELDS), chars: &[CharRow { size_pt: 8.0, style: 1, color: None }], ..Dress::NONE };
+static TAG_DRESS: Dress = Dress { text: TextSpec::Fields(&TAG_FIELDS), chars: &[CharRow { size_pt: 12.0, style: 0, color: None }], ..Dress::NONE };
 
-/// The tag of an interaction use says `ref`, in bold.
-static REF_DRESS: Dress = Dress { text: TextSpec::Plain("ref"), chars: &[CharRow { size_pt: 8.0, style: 1, color: None }], ..Dress::NONE };
+/// The tag of an interaction use says `ref`, in the 12 pt of the presets' tags.
+static REF_DRESS: Dress = Dress { text: TextSpec::Plain("ref"), chars: &[CharRow { size_pt: 12.0, style: 0, color: None }], ..Dress::NONE };
 
 /// A destruction's X is a little heavier than a line.
 static CROSS_DRESS: Dress = Dress { obj_type: Some(1), line_weight_pt: Some(1.5), ..Dress::NONE };
@@ -113,7 +113,7 @@ static CREATE_MORE: More = More { dress: Some(&CREATE_DRESS), hidden: false, bri
 const WHOLE: MemberFrame =
     MemberFrame::Formulas { pin_x: "Sheet.5!Width*0.5", pin_y: "Sheet.5!Height*0.5", width: "Sheet.5!Width", height: "Sheet.5!Height" };
 
-/// A combined fragment: the frame (no fill), the tag at its top left and the guard in a strip right of the tag, the guard last because typing goes to it.
+/// A combined fragment: the frame (no fill), the tag at its top left (20 by 8 mm) and the guard in a strip right of the tag, the guard last because typing goes to it.
 static FRAGMENT_MEMBERS: [MemberSpec; 3] = [
     MemberSpec {
         name: "Frame",
@@ -125,10 +125,10 @@ static FRAGMENT_MEMBERS: [MemberSpec; 3] = [
     MemberSpec {
         name: "Tag",
         frame: MemberFrame::Formulas {
-            pin_x: scaled!("0.3"),
-            pin_y: concat!("Sheet.5!Height-", scaled!("0.125")),
-            width: scaled!("0.6"),
-            height: scaled!("0.25"),
+            pin_x: scaled!("0.393701"),
+            pin_y: concat!("Sheet.5!Height-", scaled!("0.15748")),
+            width: scaled!("0.787402"),
+            height: scaled!("0.314961"),
         },
         outline: Outline::Code { build: tag, text: TextBox::FULL },
         points: &[],
@@ -137,9 +137,9 @@ static FRAGMENT_MEMBERS: [MemberSpec; 3] = [
     MemberSpec {
         name: "Guard",
         frame: MemberFrame::Formulas {
-            pin_x: concat!(scaled!("0.65"), "+Width*0.5"),
+            pin_x: concat!(scaled!("0.837402"), "+Width*0.5"),
             pin_y: concat!("Sheet.5!Height-", scaled!("0.125")),
-            width: concat!("MAX(", scaled!("0.1"), ",MIN(", scaled!("1"), ",Sheet.5!Width-", scaled!("0.7"), "))"),
+            width: concat!("MAX(", scaled!("0.1"), ",MIN(", scaled!("1"), ",Sheet.5!Width-", scaled!("0.887402"), "))"),
             height: scaled!("0.25"),
         },
         outline: Outline::Paths { paths: &RECT_PATH, text: TextBox::FULL },
@@ -148,16 +148,16 @@ static FRAGMENT_MEMBERS: [MemberSpec; 3] = [
     },
 ];
 
-/// An interaction use: the frame (filled), the `ref` tag at its top left (0.4 by 0.25 inch) and the name over the whole box, the name last because typing goes to it.
+/// An interaction use: the frame (filled), the `ref` tag at its top left (20 by 8 mm) and the name over the whole box, the name last because typing goes to it.
 static INTERACTION_MEMBERS: [MemberSpec; 3] = [
     MemberSpec { name: "Frame", frame: WHOLE, outline: Outline::Paths { paths: &RECT_PATH, text: TextBox::FULL }, points: &[], dress: None },
     MemberSpec {
         name: "Tag",
         frame: MemberFrame::Formulas {
-            pin_x: scaled!("0.2"),
-            pin_y: concat!("Sheet.5!Height-", scaled!("0.125")),
-            width: scaled!("0.4"),
-            height: scaled!("0.25"),
+            pin_x: scaled!("0.393701"),
+            pin_y: concat!("Sheet.5!Height-", scaled!("0.15748")),
+            width: scaled!("0.787402"),
+            height: scaled!("0.314961"),
         },
         outline: Outline::Code { build: tag, text: TextBox::FULL },
         points: &[],
@@ -262,12 +262,12 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 19] = [
     },
 ];
 
-/// The pentagon of an operator tag: a rectangle whose lower right corner is cut, by 0.12 of its width and 0.3 of its height (shares of the box, since an `.odg` writes an outline that is shares of its
+/// The pentagon of an operator tag, the one the presets' tags have: a rectangle whose lower right corner is cut, by 0.15 of its width and 0.375 of its height (shares of the box, since an `.odg` writes an outline that is shares of its
 /// box as the outline it draws, and writes one with fixed lengths in it as a rectangle). A tag is the same size whatever the frame (its members' frame is fixed), so the cut is too.
 fn tag() -> Vec<OwnedPath> {
     vec![OwnedPath {
         fill: true,
-        segs: vec![Seg::Move(Z, Z), Seg::Line(fw(0.88), Z), Seg::Line(W, fh(0.3)), Seg::Line(W, H), Seg::Line(Z, H), Seg::Line(Z, Z)],
+        segs: vec![Seg::Move(Z, Z), Seg::Line(fw(0.85), Z), Seg::Line(W, fh(0.375)), Seg::Line(W, H), Seg::Line(Z, H), Seg::Line(Z, Z)],
         no_show: Flag::Off,
         no_line: Flag::Off,
     }]

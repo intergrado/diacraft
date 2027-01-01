@@ -1,25 +1,32 @@
 //! The phases of a shape's comparison.
 
+mod kept_markup;
+mod layer_named;
+pub(super) mod leads;
+pub(super) mod members;
+pub(super) mod numbers;
+mod table_picture;
+mod table_words;
 mod text_marks;
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
-use diacraft_doc::{Owner, Shape, ShapeRef, Text, TextPart};
+use diacraft_doc::{Held, HeldGroup, Owner, RawAttrs, RawNode, Shape, ShapeRef, Text, TextPart};
+use diacraft_odg::write::{counts_in_the_frame, held_of_copy};
 
 use super::super::class::Class;
 use super::super::kept;
-use super::super::meter::Stop;
-use super::{Compare, RESOLVE_STEPS, kept_class, missing_kept, object_elements, without_object_elements};
+use super::super::meter::{Meter, Stop};
+use super::glue::without_points_that_moved_up;
+use super::{Compare, RESOLVE_STEPS};
+use kept_markup::{kept_class, missing_kept, object_elements, without_object_elements};
+use layer_named::{is_a_layer, is_on_a_layer, without_the_layer};
 
-impl Compare<'_> {
-    /// (A file that is spliced into numbers its shapes by their place: the number is no content there.)
-    pub(super) fn count_shape_number(&mut self, before: &Shape, after: &Shape) {
-        if before.id != after.id && self.splice.is_none() {
-            let found = after.id;
-            self.count(Class::ShapeNumbers, 1, || format!("the shape is the file's shape {found}"));
-        }
-    }
+/// How far the legs of a connector's route stand from where another program puts them: a word of the route, which the reader leaves among the attributes of the element too.
+const SKEW: &str = "draw:line-skew";
 
+impl Compare<'_, '_> {
     /// Whether the cells of the frame and the outline, and those of the text block, came back: what the model writer's markup spells of them is then not asked for again.
     pub(super) fn shape_text_foreign(
         &mut self,
@@ -29,22 +36,20 @@ impl Compare<'_> {
         counted: (u64, u64),
     ) -> Result<(u32, bool, bool), Stop> {
         let came_back = |class: Class, was: u64| self.tally.count(class) == was && sheet_flags & class.bit() == 0;
-        let outline_back = self.odg_model && came_back(Class::Geometry, counted.0);
+        let outline_back = self.model_file && came_back(Class::Geometry, counted.0);
         let text_block_back = outline_back && came_back(Class::TextFormatting, counted.1);
         let mut flags = 0;
-        self.links_of_a_written_shape(at.0.owner, before, after)?;
+        self.links_of_a_text(before, after)?;
         if let Some(wanted) = before.text.as_ref() {
             // A text box the model writer wrote as a custom shape has what it held on the file's shape.
-            let moved = self.odg_model.then(|| kept::box_on_the_shape(before, after, &self.meter)).flatten();
-            flags |= self.text(wanted, after.text.as_deref(), moved.as_ref())?;
+            let moved = self.model_file.then(|| kept::box_on_the_shape(before, after, &self.meter)).flatten();
+            flags |= self.text(before, (after.text.as_deref(), &after.sheet), moved.as_ref())?;
             flags |= self.marks_of_no_row(before, after, &at.1)?;
             if after.text.is_none() && !shows_words(wanted) && self.has_words_of_its_master(&at.1)? {
                 flags |= self.flag(Class::Text, || "the shape shows none of its master's words, and shows them in the file".to_owned());
             }
         }
-        if let Some(wanted) = before.foreign.as_ref() {
-            self.foreign(wanted, after.foreign.as_deref());
-        }
+        self.shown_by_shape(before, after)?;
         Ok((flags, outline_back, text_block_back))
     }
 
@@ -85,7 +90,7 @@ impl Compare<'_> {
     fn asked_markup<'h>(
         &self,
         held: &'h [diacraft_doc::Held],
-        before: &Shape,
+        (before, at): (&Shape, &ShapeRef),
         outline_back: bool,
         anew: (bool, bool),
     ) -> std::borrow::Cow<'h, [diacraft_doc::Held]> {
@@ -94,16 +99,67 @@ impl Compare<'_> {
             let wanted = |h: &&diacraft_doc::Held| !kept::spells_the_cells(h) && !diacraft_odg::write::is_stale_path(h, &before.sheet);
             asked = std::borrow::Cow::Owned(asked.iter().filter(wanted).cloned().collect());
         }
-        asked = kept::without_bare_paragraph(asked, before, &self.meter);
+        asked = kept::without_followed_shadow(kept::without_bare_paragraph(asked, before, &self.meter), before, &self.meter);
+        let is_on_a_layer = is_on_a_layer(&before.sheet);
+        let line_before = self.meter.charge(held.len()).then(|| diacraft_odg::write::LineBefore::of(held, self.resolver_before(), at));
         let old = |h: &diacraft_doc::Held| {
             diacraft_odg::write::is_stale_extrusion(h, &before.sheet)
                 || anew.0 && diacraft_odg::write::is_extrusion_record(h)
                 || anew.1 && kept::is_of_a_look(h)
+                || diacraft_odg::write::is_width_of_another_size(h, self.resolver_before(), at)
+                || line_before.is_some_and(|line| line.says(h))
+                || is_on_a_layer && is_a_layer(h)
         };
         if self.meter.charge(asked.len()) && asked.iter().any(old) {
             asked = std::borrow::Cow::Owned(asked.iter().filter(|h| !old(h)).cloned().collect());
         }
         asked
+    }
+
+    /// The values `asked` of the shape `before`, those of a line end or a fill that `have` has not as they are in a copy of the shape: one with no style sheet above it says the whole itself
+    /// ([`held_of_copy`]), and what it says beside the shape's own is no loss. Nor is a dashed stroke whose style names no dash, which a copy leaves
+    /// to its cells.
+    fn asked_of_a_copy<'h>(&self, mut asked: Cow<'h, [Held]>, have: &[Held], before: &Shape) -> Cow<'h, [Held]> {
+        let is_in_part = |held: &Held| matches!(held.group, HeldGroup::LineEnds | HeldGroup::Fill);
+        let have: Vec<&Held> = have.iter().filter(|held| is_in_part(held) || held.group == HeldGroup::Line).collect();
+        // (Each value is compared with each, here and below: the steps are charged first.)
+        let is_there = |value: &Held| {
+            self.meter.charge(have.len()) && have.iter().any(|h| h.group == value.group && kept::same_attrs(&value.attrs, &h.attrs, &self.meter))
+        };
+        let is_named = asked.iter().any(|value| value.attrs.get("draw:stroke-dash").is_some());
+        let is_left = |value: &Held| !is_named && value.attrs.get("draw:stroke").is_some() && !is_there(value);
+        if asked.iter().any(is_left) {
+            asked.to_mut().retain(|value| !is_left(value));
+        }
+        let in_part = |value: &Held| is_in_part(value) && !is_there(value);
+        if !asked.iter().any(in_part) {
+            return asked;
+        }
+        let mut steps = 0;
+        let style_of = |id: u32| self.resolver_before().style(id).map(|style| &**style);
+        let whole = held_of_copy(before, &before.sheet, style_of, &mut steps);
+        let Some(whole) = whole.filter(|_| self.meter.charge(usize::try_from(steps).unwrap_or(usize::MAX))) else { return asked };
+        let mut asked = asked.into_owned();
+        for value in asked.iter_mut().filter(|value| in_part(value)) {
+            if !self.meter.charge(whole.len()) {
+                break;
+            }
+            let said = whole.iter().find(|held| held.group == value.group && kept::attrs_kept(&value.attrs, &held.attrs, &self.meter));
+            if let Some(said) = said {
+                value.clone_from(said);
+            }
+        }
+        Cow::Owned(asked)
+    }
+
+    /// The element of an embedded object (`draw:object`, `draw:object-ole`) is the object's: a VSDX file holds it as an embedding, which the shape reads back as the object, and an object that is
+    /// in neither form in the file is an object that did not come back (an `.odg`'s frame shows the replacement picture, and holds the object's element).
+    fn object_kept(&mut self, after: &Shape, wanted: &diacraft_doc::Kept, kept: &diacraft_doc::Kept) {
+        let object_in_file = after.foreign.as_ref().is_some_and(|f| f.attr("ForeignType") == Some("Object"));
+        let held_objects = object_elements(wanted);
+        if held_objects > 0 && !object_in_file && object_elements(kept) < held_objects {
+            self.count(Class::Objects, 1, || "the element of the shape's object is not in the file".to_owned());
+        }
     }
 
     /// A shape that shows a bevel or a turn it does not hold has its extrusion written from what it shows.
@@ -124,17 +180,18 @@ impl Compare<'_> {
         let shows_other = shown_now.is_some() || shown_was.is_some();
         let (look_anew, rounded_anew) = self.look_anew(at.0.owner, before.id);
         // An extrusion the writer of the model makes again though no cell changed (an inherited bevel the shape takes no more).
-        let remade = self.odg_model && diacraft_odg::write::remakes_extrusion(before, shown_now.as_deref(), shown_was.as_deref());
+        let remade = self.model_file && diacraft_odg::write::remakes_extrusion(before, shown_now.as_deref(), shown_was.as_deref());
         if let Some(wanted) = before.ext.get() {
             let found = after.ext.get();
             let have: &[diacraft_doc::Held] = found.map_or(&[], |f| f.odf.held.as_slice());
-            // A shape a save into the file rewrote holds the markup the file had before ([`Splice`]): it is not asked for.
-            let rewritten = self.rewritten_here;
+            // A shape a save into the file rewrote holds the markup the file had before ([`Splice`]), and a table with changed words is written anew: it is not asked for.
+            let rewritten = self.rewritten_here || self.table_written(&at.0, before.id);
             let lost = if rewritten {
                 0
             } else {
-                let asked = self.asked_markup(&wanted.odf.held, before, outline_back, (shows_other || remade, look_anew));
+                let asked = self.asked_markup(&wanted.odf.held, (before, &at.0), outline_back, (shows_other || remade, look_anew));
                 let have = kept::without_bare_paragraph(std::borrow::Cow::Borrowed(have), before, &self.meter);
+                let asked = self.asked_of_a_copy(asked, &have, before);
                 kept::held_lost_with_outline(&asked, &have, &self.meter, || {
                     let Some(found) = found else { return false };
                     let children = &found.odf.kept.kept;
@@ -142,26 +199,25 @@ impl Compare<'_> {
                         || diacraft_odg::write::matches_flipped_outline(&before.sheet, children)
                 })
             };
-            flags |= self.flags(lost, "a held value of the shape did not come back");
             let empty = diacraft_doc::Kept::default();
             let kept = found.map_or(&empty, |f| &f.odf.kept);
-            // The element of an embedded object (`draw:object`, `draw:object-ole`) is the object's: a VSDX file holds it as an embedding, which the shape reads back as the object, and an object that is
-            // in neither form in the file is an object that did not come back (an `.odg`'s frame shows the replacement picture, and holds the object's element).
-            let object_in_file = after.foreign.as_ref().is_some_and(|f| f.attr("ForeignType") == Some("Object"));
+            flags |= self.flags(lost, "a held value of the shape did not come back") | self.table_words(&at.0, before.id, kept);
+            self.object_kept(after, &wanted.odf.kept, kept);
             let mut wanted_kept = kept::without_empty_paragraphs(without_object_elements(&wanted.odf.kept), before, &self.meter);
-            let held_objects = object_elements(&wanted.odf.kept);
-            if held_objects > 0 && !object_in_file && object_elements(kept) < held_objects {
-                self.count(Class::Objects, 1, || "the element of the shape's object is not in the file".to_owned());
-            }
-            // **The model writer writes a turned or flipped shape's glue points again, and a flipped custom shape's geometry with its mirrors**: the rows and the cells that
-            // say them were compared.
             let (mut found_kept, mut kept) = (None, kept);
-            if self.pose_here && self.odg_model {
-                wanted_kept = kept::without_row_glue_points(&wanted_kept, &before.sheet, &self.meter);
+            wanted_kept = self.without_what_is_written_again(wanted_kept, before, outline_back);
+            // The outline that DiaCraft's data carried is drawn from the cells whatever changed, and so is one whose view box counts in the frame, and that of a shape whose master's shape changed. Its
+            // path and its glue points may be other numbers, and the cells are compared: the rest of the element is asked for.
+            if outline_back && (!wanted.odf.held.iter().any(diacraft_odg::write::is_outline_record) || is_framed(&wanted_kept, &self.meter))
+                || self.master_changed(&at.0, before.id)
+            {
+                wanted_kept = kept::without_path_attributes(&wanted_kept, &self.meter);
+                kept = found_kept.insert(kept::without_path_attributes(kept, &self.meter));
             }
             if text_block_back {
                 wanted_kept = kept::without_flip_attributes(&wanted_kept, &self.meter);
-                kept = found_kept.insert(kept::without_flip_attributes(kept, &self.meter));
+                let found = kept::without_flip_attributes(kept, &self.meter);
+                kept = found_kept.insert(found);
             }
             if shows_other || remade {
                 wanted_kept = kept::without_extrusion_attributes(&wanted_kept, &self.meter);
@@ -169,8 +225,8 @@ impl Compare<'_> {
                 kept = found_kept.insert(found);
             }
             if rounded_anew && outline_back {
-                wanted_kept = kept::without_geometry_element(&wanted_kept, &self.meter);
-                let found = kept::without_geometry_element(kept, &self.meter);
+                wanted_kept = kept::without_geometry(&wanted_kept, &self.meter);
+                let found = kept::without_geometry(kept, &self.meter);
                 kept = found_kept.insert(found);
             }
             if let Some(stated) = kept::with_handles_stated(&wanted_kept, &self.meter) {
@@ -184,7 +240,10 @@ impl Compare<'_> {
                 kept = found_kept.insert(now);
             }
             // Words typed into an empty text box: the model writer puts what the box held on the box of the words.
-            wanted_kept = if self.odg_model { kept::without_filled_box(wanted_kept, before, after, &self.meter) } else { wanted_kept };
+            wanted_kept = if self.model_file { kept::without_filled_box(wanted_kept, before, after, &self.meter) } else { wanted_kept };
+            if let Some(said) = table_picture::said_alike(&wanted_kept, kept, (self.before, self.after), &self.meter) {
+                kept = found_kept.insert(said);
+            }
             if !rewritten && !self.markup_kept((&wanted_kept, wanted.odf.in_styles), (kept, found.is_some_and(|f| f.odf.in_styles))) {
                 let class = kept_class(&wanted_kept, kept);
                 let trace = self.trace_on;
@@ -197,6 +256,56 @@ impl Compare<'_> {
         }
         flags
     }
+
+    /// Whether the shape `id` at `at` stands for a shape of a master that the drawing holds otherwise than when the file was last read or saved, or did before an earlier save into it: the save writes
+    /// the outline of such a shape again from the cells, which are compared, and the drawing holds the element from before (**only for a splice**).
+    pub(super) fn master_changed(&mut self, at: &ShapeRef, id: u32) -> bool {
+        let here = (at.owner, id);
+        let Some(splice) = self.splice.as_ref() else { return false };
+        if splice.now.outlines.contains(&here) {
+            return true;
+        }
+        if !self.meter.charge(RESOLVE_STEPS) {
+            return false;
+        }
+        let res = self.resolver_before();
+        let Some(step) = res.master_step(at).ok().flatten() else { return false };
+        let Some(of_the_master) = res.shape(&step.shape) else { return false };
+        // (Past its steps the walk of the shapes held before gives none at all: a shape that it does not know is none that changed, as in [`Compare::rewritten`].)
+        let changed = splice.known.contains_key(&(step.shape.owner, of_the_master.id))
+            && splice.unedited.as_ref().is_some_and(|held| !held.contains(&Arc::as_ptr(of_the_master).addr()));
+        if changed && let Some(splice) = self.splice.as_mut() {
+            splice.now.outlines.insert(here);
+        }
+        changed
+    }
+
+    /// `kept`, what the shape `before` kept of its element, without what the writer writes again from the cells, which say it and were compared: **the glue points of a turned or flipped shape** and of a line, whose ends say its pose, by the
+    /// model writer, those of **a shape new to the file** by a splice, **the geometry element of a custom shape whose outline the person changed**, or that has another shape's (Change Shape), and **the skew of a connector that was routed again**, where the outline came back (`outline_back`). The element that the drawing holds is an
+    /// earlier file's, or that of the shape it was copied from.
+    fn without_what_is_written_again(&self, kept: diacraft_doc::Kept, before: &Shape, outline_back: bool) -> diacraft_doc::Kept {
+        let mut kept = kept;
+        if self.new_here || self.model_file && (self.pose_here || before.sheet.cells.has_end("BeginX")) {
+            kept = kept::without_row_glue_points(&kept, &before.sheet, &self.meter);
+        } else if self.model_file {
+            kept = without_points_that_moved_up(kept, &before.sheet, &self.meter);
+        }
+        if is_on_a_layer(&before.sheet) && self.meter.charge(kept.raw.len()) {
+            kept = without_the_layer(kept);
+        }
+        let held = before.ext.get().map_or(&[][..], |data| data.odf.held.as_slice());
+        // (A shape that a splice writes in a new element may have another outline than the element it holds: its sections were compared, whatever came of them. The writer writes that element again
+        // only where the reader recorded that it is the outline, and draws one from the cells of a shape whose outline DiaCraft's data carried.)
+        let drawn_anew = self.new_here && !held.iter().any(diacraft_odg::write::is_outline_record);
+        if drawn_anew || (outline_back || self.new_here) && held.iter().any(|held| diacraft_odg::write::is_stale_outline(held, &before.sheet)) {
+            kept = kept::without_geometry(&kept, &self.meter);
+        }
+        let rerouted = || held.iter().any(|held| diacraft_odg::write::is_stale_path(held, &before.sheet));
+        if outline_back && kept.raw.get(SKEW).is_some() && self.meter.charge(kept.raw.len().saturating_add(held.len())) && rerouted() {
+            kept.raw = RawAttrs::from_pairs(kept.raw.iter().filter(|(name, _)| *name != SKEW));
+        }
+        kept
+    }
 }
 
 /// Whether a text shows anything: a character or a field.
@@ -206,4 +315,10 @@ pub(super) fn shows_words(text: &Text) -> bool {
         TextPart::Fld { .. } => true,
         _ => false,
     })
+}
+
+/// Whether the kept markup of a shape holds a `draw:enhanced-geometry` element whose view box has no width or no height and counts in the frame.
+fn is_framed(kept: &diacraft_doc::Kept, meter: &Meter) -> bool {
+    let framed = |node: &RawNode| matches!(node, RawNode::Element(el) if el.name.as_ref() == "draw:enhanced-geometry" && counts_in_the_frame(el));
+    meter.charge(kept.kept.len()) && kept.kept.iter().any(|placed| framed(&placed.node))
 }

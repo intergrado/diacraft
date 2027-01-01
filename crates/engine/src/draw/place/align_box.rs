@@ -1,14 +1,16 @@
 //! Update Alignment Box: a shape's frame made the box of what it draws, with nothing drawn moved on the page.
 //!
 //! [`update`] fits the shapes a command names and says why it left the others; [`follow_handle`] is the same fit when a control handle of a shape whose
-//! `UpdateAlignBox` is 1 is let go. [`fit`] is the fit itself.
+//! `UpdateAlignBox` is 1 is let go. [`fit`] is the fit itself, and [`figure`] the one of a shape that Ungroup leaves of a group.
 
+mod figure;
 mod fit;
 
 use std::collections::HashMap;
 
 use diacraft_doc::{Document, ShapeRef, ShapeType, SheetRef};
 
+pub(crate) use self::figure::fit_figures;
 pub(crate) use self::fit::Dragged;
 use self::fit::Fit;
 use crate::draw::Problem;
@@ -65,9 +67,9 @@ fn left_as_it_is(doc: &Document, locks: &mut Locks, page: u32, id: u32, at: &Sha
         return skip(format!("{name}: its box is kept by LockCalcWH{CLEAR_LOCK}"));
     }
     match shape.kind {
-        ShapeType::Guide => skip(format!("{name} is a guide, which has no box of its own")),
-        ShapeType::Foreign => skip(format!("{name} is a picture or an embedded object, whose box is its own")),
-        _ if reader.is_one_d(&sheet) => skip(format!("{name} is a 1-D shape, whose box runs between its ends")),
+        ShapeType::Guide => skip(format!(crate::said!("{name} is a guide, which has no box of its own"), name = name)),
+        ShapeType::Foreign => skip(format!(crate::said!("{name} is a picture or an embedded object, whose box is its own"), name = name)),
+        _ if reader.is_one_d(&sheet) => skip(format!(crate::said!("{name} is a 1-D shape, whose box runs between its ends"), name = name)),
         _ => Ok(None),
     }
 }

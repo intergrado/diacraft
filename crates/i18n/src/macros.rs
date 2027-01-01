@@ -26,14 +26,6 @@ macro_rules! tn {
     };
 }
 
-/// A command's label by its id in the current language: `tid!(id, label)`.
-#[macro_export]
-macro_rules! tid {
-    ($id:expr, $label:expr) => {
-        $crate::label($id, $label)
-    };
-}
-
 /// Marks a text kept in a table and translated where it is drawn, and is that text: `n_!("Rotate Lane Label")`.
 #[macro_export]
 macro_rules! n_ {

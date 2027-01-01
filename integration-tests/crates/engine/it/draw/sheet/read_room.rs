@@ -27,6 +27,10 @@ const SCENARIO: &str = "READ_ROOM_SCENARIO";
 
 const MB900: u64 = 900 << 20;
 
+/// One file of 900 MB and a half, in kibibytes: how much the address space may grow while one file at a time is loaded. It is counted from the start of the child, as the test program itself
+/// is mapped with several hundred megabytes and grows with every test, and the half is room for the C library, which reserves 64 MiB for each thread that finds its heaps in use.
+const FILE_AND_A_HALF_KIB: u64 = MB900 / 1024 * 3 / 2;
+
 /// A junk file of 64 MiB, more than the C library ever keeps in its heap (a block that large is mapped on its own and given back to the system when it is freed), so that what is resident
 /// says whether it is still held.
 const JUNK: u64 = 64 << 20;
@@ -99,11 +103,12 @@ fn how<T>(result: &Result<T, EngineError>) -> String {
 fn child() {
     let scenario = std::env::var(SCENARIO).expect("run by a parent test, with the scenario in the environment");
     let dir = Dir::new();
-    println!("\nSTART VmSize={}KiB", status_kib("VmSize"));
+    let start = status_kib("VmSize");
+    println!("\nSTART VmSize={start}KiB");
     match scenario.as_str() {
         "refused_unread" => refused_unread(&dir),
-        "two_at_once" => two_at_once(&dir),
-        "paused_at_the_room" => paused_at_the_room(&dir),
+        "two_at_once" => two_at_once(&dir, start),
+        "paused_at_the_room" => paused_at_the_room(&dir, start),
         other => panic!("no scenario {other}"),
     }
 }
@@ -154,7 +159,7 @@ fn refused_unread(dir: &Dir) {
 
 // Two sessions on two threads open a file of 900 MB each at the same moment: the second waits for the first to give back the room it holds, so one file is loaded at a time. Each ends as
 // a refusal in words (the files are junk), the child never aborts, and its peak is one file's.
-fn two_at_once(dir: &Dir) {
+fn two_at_once(dir: &Dir, start: u64) {
     let a = write_junk(dir, "a.vsdx", b"PK\x03\x04junk", MB900);
     let b = write_junk(dir, "b.diacraft", &diacraft_head(), MB900);
     let barrier = std::sync::Arc::new(std::sync::Barrier::new(2));
@@ -178,8 +183,8 @@ fn two_at_once(dir: &Dir) {
         );
     }
     // The address space is what the limit is on, and a file's buffer is reserved whole before it is filled (the resident peak of two threads that overlap only in part is less than that).
-    let reserved = status_kib("VmPeak");
-    assert!(reserved < 1_500_000, "two files of 900 MB were held at once: the address space peaked at {reserved} KiB");
+    let reserved = status_kib("VmPeak").saturating_sub(start);
+    assert!(reserved < FILE_AND_A_HALF_KIB, "two files of 900 MB were held at once: the address space grew by {reserved} KiB");
     assert!(reserved > 800_000, "and one was loaded: {reserved} KiB");
 }
 
@@ -189,7 +194,7 @@ fn two_at_once(dir: &Dir) {
 // A read that waits for the room starts to load its file the moment it is given back, so the bytes of the file must be gone by then on every way out,
 // or a thread that a loaded machine takes off its core between the two holds two files at once. A `.diacraft` file, a flat OpenDocument drawing and a
 // template path refused after they were loaded give the room back last (the file is kept whole, a `Loaded` that drops its bytes before its room).
-fn paused_at_the_room(dir: &Dir) {
+fn paused_at_the_room(dir: &Dir, start: u64) {
     let a = write_junk(dir, "a.diacraft", &diacraft_head(), MB900);
     let b = write_junk(dir, "b.vsdx", b"PK\x03\x04junk", MB900);
     let given_back = Arc::new(AtomicU64::new(0));
@@ -230,8 +235,12 @@ fn paused_at_the_room(dir: &Dir) {
     );
     assert_eq!(given_back.load(Ordering::SeqCst), 2, "each read took the room and gave it back");
     assert!(first.contains("too big") && second.contains("damaged"), "each was loaded and refused as what it is: {first} / {second}");
-    assert!(peak < 1_500_000, "the first file was still in memory when its room went to the second: the address space peaked at {peak} KiB");
-    assert!(peak > 800_000, "and one was loaded: {peak} KiB");
+    let grown = peak.saturating_sub(start);
+    assert!(
+        grown < FILE_AND_A_HALF_KIB,
+        "the first file was still in memory when its room went to the second: the address space grew by {grown} KiB"
+    );
+    assert!(grown > 800_000, "and one was loaded: {grown} KiB");
 }
 
 /// Runs the child's `scenario` under `ulimit -v limit_kib`: whether it ended well, and what it printed.

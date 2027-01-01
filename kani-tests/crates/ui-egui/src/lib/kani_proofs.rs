@@ -11,10 +11,12 @@
 
 use std::time::Duration;
 
+use diacraft_render::LineEndArt;
+
 use crate::new_page::parse_hex;
 use crate::notice::{LIFETIME, ends_at};
 use crate::ribbon::controls::submenu_height;
-use crate::ribbon::line_ends::art;
+use crate::ribbon::lines::line_ends::art;
 use crate::snap_dialog::slider_width;
 
 /// The characters a tile's colour is drawn from: the hash, digits and letters at both ends of what is hexadecimal (`0`, `9`, `a`, `f`, `A`, `F`), the letter past it (`g`), a blank, and
@@ -106,18 +108,33 @@ fn a_tiles_colour_of_six_or_eight_bytes_is_none() {
     }
 }
 
+/// The stand-in for `diacraft_render::line_end_art`, with what `diacraft-render` proves of it: a mark exactly for 1 to 45, whose shaft stops **anywhere** from the tip to six units
+/// back. It has no pieces: a picture has one for each of the mark's, and the copies of the lists in them are out of reach (no answer in 1,500 s). The unit tests hold the pieces of
+/// all 45 pictures to the page's.
+#[expect(dead_code, reason = "the stand-in for the page's marks: only `kani::stub` names it")]
+fn a_mark_without_its_pieces(number: i64) -> Option<LineEndArt> {
+    if !(1..=45).contains(&number) {
+        return None;
+    }
+    let stop: f64 = kani::any();
+    kani::assume((0.0..=6.0).contains(&stop));
+    Some(LineEndArt { pieces: Vec::new(), stop })
+}
+
 /// `line_ends::art`, for **every** line end number: a picture exactly for the 45 line ends 1 to 45, none for 0 (no mark) and past 45, and the shaft of a mark stops between
-/// its tip and six units back from it.
+/// its tip and six units back from it. The bound is one, since no loop has a piece to go over.
 #[kani::proof]
-#[kani::unwind(8)]
+#[kani::unwind(1)]
+#[kani::stub(diacraft_render::line_end_art, a_mark_without_its_pieces)]
 fn a_line_end_has_a_picture_exactly_from_one_to_forty_five() {
     let number: u8 = kani::any();
     match art(number) {
         Some(picture) => {
             assert!((1..=45).contains(&number));
             let stop = picture.stop();
-            assert!(stop.is_finite() && (0.0..=6.0).contains(&stop));
-            // Forgotten and not dropped: the drop of the pieces of 45 pictures, each a list of lists, is what ran the solver out of memory.
+            assert!((0.0..=6.0).contains(&stop));
+            kani::cover!(stop == 6.0, "the farthest stop");
+            // Forgotten and not dropped: the drop of a list of lists doubles the time.
             std::mem::forget(picture);
         }
         None => {
@@ -254,8 +271,8 @@ fn the_splash_is_drawn_from_the_cover_exactly_above_one_pixel_to_the_point_at_it
     kani::cover!(cover & (size.x == ART.0), "the panel at its full size on a dense screen");
 }
 
-/// `save_kinds::macro_twin` (the macro-enabled type the Save As dialog offers beside a VSDX type) for **every** extension of four bytes that is text: `vsdm`, `vssm`
-/// and `vstm` exactly for `vsdx`, `vssx` and `vstx` in any ASCII case, nothing for every other text, and a twin has no twin.
+/// `save_kinds::macro_twin` (the macro-enabled type the Save As dialog offers beside a type that holds no project) for **every** extension of four bytes that is text: `vsdm`, `vssm`
+/// and `vstm` exactly for `vsdx` or `bpmn`, `vssx` and `vstx` in any ASCII case, nothing for every other text, and a twin has no twin.
 #[kani::proof]
 #[kani::unwind(6)]
 fn a_vsdx_type_has_its_macro_enabled_twin_in_any_case_and_a_twin_has_none() {
@@ -264,7 +281,7 @@ fn a_vsdx_type_has_its_macro_enabled_twin_in_any_case_and_a_twin_has_none() {
     let Ok(text) = std::str::from_utf8(&raw) else { return };
     let got = macro_twin(text);
     let named = |word: &[u8; 4]| raw.iter().zip(word).all(|(b, w)| b.to_ascii_lowercase() == *w);
-    let want = if named(b"vsdx") {
+    let want = if named(b"vsdx") || named(b"bpmn") {
         Some("vsdm")
     } else if named(b"vssx") {
         Some("vssm")
@@ -276,6 +293,7 @@ fn a_vsdx_type_has_its_macro_enabled_twin_in_any_case_and_a_twin_has_none() {
     assert!(got == want);
     assert!(got.is_none_or(|twin| macro_twin(twin).is_none()));
     kani::cover!(got == Some("vstm"), "a template's twin");
+    kani::cover!((got == Some("vsdm")) & named(b"bpmn"), "the twin of a process file");
 }
 
 // ---- A gradient stop's opacity and a percent's hundredths ----

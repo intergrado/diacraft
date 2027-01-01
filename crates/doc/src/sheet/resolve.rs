@@ -1,31 +1,40 @@
 //! Resolution: where a cell's formula and value come from when the sheet does not hold them.
 //!
-//! Nothing is evaluated here, and nothing is copied. [`Resolver::resolve`] walks the steps R32 gives, for the class the catalogue gives the cell,
-//! and answers with the cell it found and where: the formula that is to run, the stored value that stands until it has, the sheet it runs on
-//! (always the inheritor) and how `Sheet.N` in it is to be read. Its doc gives the steps.
+//! Nothing is evaluated here, and nothing is copied. [`Resolver::resolve`] walks the steps R32 gives, for the class the catalogue gives the cell, and answers with the cell it found and where: the
+//! formula that is to run, the stored value that stands until it has, the sheet it runs on (always the inheritor) and how `Sheet.N` in it is to be read. Its doc gives the steps.
 //!
 //! **What a read costs.** A [`Resolver`] builds what it needs the first time it needs it and keeps it, so a read is a walk of at most
 //! [`MAX_STYLE_STEPS`] styles, and the work done once per document, master, instance, sheet or style shows in [`Resolver::stats`] and does not grow
 //! with the number of reads. A write of a cell changes none of the maps by `ID` or of shapes, so [`Document::write_batch`] hands them from the
 //! resolver that judged one write to the one that judges the next ([`Carried`]); what depends on the cells is built again.
 
+mod default_spec;
 mod inherited;
 mod located;
+mod master_cells;
+mod own_row;
 mod path_entry;
+mod plan;
 mod resolved;
 mod shape_paths;
 mod style_chain;
+mod taken_away;
 mod walk;
+mod walked;
 mod warnings;
 
+pub use default_spec::DefaultSpec;
 pub use located::Located;
+pub use master_cells::{MAX_MASTER_CELLS, MasterCells, TooManyCells};
 pub use path_entry::PathEntry;
-pub use resolved::{INSTANCE_ANSWERED_CALLS, Resolved};
+pub use resolved::{CALLS_OF_ANY_SHAPE, INSTANCE_ANSWERED_CALLS, Resolved};
 pub use warnings::Warnings;
 
+use plan::{Step, StylePlan};
 use shape_paths::ShapePaths;
 use style_chain::StyleChain;
 use walk::Walk;
+use walked::Walked;
 
 use std::cell::{Cell as StdCell, OnceCell, RefCell};
 use std::collections::hash_map::Entry;
@@ -40,7 +49,6 @@ use crate::parts::shape::{MAX_SHAPE_DEPTH, Shape, ShapeList};
 use crate::sheet::name::{CellName, SectionName};
 use crate::sheet::shared_vec::SharedVec;
 use crate::sheet::sheet_ref::{Owner, ShapeRef, SheetRef, Visit, chain_in, find_shape_in, shape_in, walk};
-use crate::sheet::value::ValueKind;
 use crate::sheet::{CellAddr, Lookup, Row, RowKey, Section, SectionKey, Sheet};
 
 /// Most styles a walk along a style link visits. Real files reach the root in 5 steps at most.
@@ -64,15 +72,6 @@ pub enum Source {
     Style { id: u32, family: Option<Family> },
     /// Nowhere: the default.
     Default,
-}
-
-/// What a cell found nowhere is, and the formula a few cells read instead.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct DefaultSpec {
-    pub kind: ValueKind,
-    /// The printed formula some cells read in place of the default: the six `Text Transform` cells that print one and the
-    /// two picture size cells. `calc` evaluates it on the sheet asked.
-    pub formula: Option<&'static str>,
 }
 
 /// How a formula found on a master names the inheritor's own shapes.
@@ -157,22 +156,6 @@ enum MasterLink {
     Dangling(Warnings),
 }
 
-/// Where a cell is looked for, in order, after the sheet's own: what R32 says for the class of the cell and the kind of sheet.
-struct Plan<'a> {
-    /// The master step and the sheet of the master shape.
-    master: Option<(MasterStep, &'a Sheet)>,
-    /// The style chain.
-    styles: Option<StylePlan>,
-    /// The root style.
-    root: bool,
-}
-
-struct StylePlan {
-    family: Family,
-    start: Option<u32>,
-    check_flags: bool,
-}
-
 /// What a [`Resolver`] has built that stays true while the cells of the document are written: the maps by `ID` of pages, masters and
 /// styles, the maps of a master's and an instance's shapes, and a master's one live shape. A write of a cell adds and removes none of
 /// those, so the resolver that judges the next write of a batch starts from them ([`Resolver::resume`]) and does not build them again. What
@@ -222,6 +205,8 @@ pub struct Resolver<'a> {
     section_index: RefCell<HashMap<usize, Rc<SectionIndex>>>,
     /// Per style and family, whether the style takes part.
     flags: RefCell<HashMap<(u32, Family), FlagMemo>>,
+    /// How far cells have been looked for, counted.
+    walked: Walked,
 }
 
 /// A map of the positions of a list by `ID`, shared between resolvers.
@@ -255,7 +240,7 @@ impl<'a> Resolver<'a> {
     /// A resolver for `doc` that starts from what an earlier one built for a document with the same pages, masters, styles and shapes
     /// (the same document after cells were written).
     pub(crate) fn resume(doc: &'a Document, carried: Carried) -> Resolver<'a> {
-        Resolver { doc, carried, section_index: RefCell::new(HashMap::new()), flags: RefCell::new(HashMap::new()) }
+        Resolver { doc, carried, section_index: RefCell::new(HashMap::new()), flags: RefCell::new(HashMap::new()), walked: Walked::default() }
     }
 
     /// What this resolver built that a write of a cell does not undo, to hand to the next one.
@@ -634,98 +619,11 @@ impl<'a> Resolver<'a> {
         }
     }
 
-    fn style_chain(&self, start: Option<u32>, family: Family, check_flags: bool) -> StyleChain<'_, 'a> {
-        StyleChain { resolver: self, next: start, seen: Vec::new(), family, check_flags, warnings: Warnings::default() }
-    }
-
-    // ---- the steps -----------------------------------------------------------------------------------------------------
-
-    /// What is looked for after the sheet's own, for a cell of this class on this kind of sheet: the one place the order of
-    /// inheritance is written, for a cell and for a whole section.
-    fn plan(&self, sheet: &SheetRef, local: &'a Sheet, class: CellClass, warnings: &mut Warnings) -> Plan<'a> {
-        match sheet {
-            SheetRef::Shape(at) => {
-                // A class with no master step (`page-sheet`, `local-only`) takes none.
-                let master = (!matches!(class, CellClass::PageSheet | CellClass::LocalOnly))
-                    .then(|| match self.master_link(at) {
-                        MasterLink::Found(step) => self.shape(&step.shape).map(|s| (step, &*s.sheet)),
-                        MasterLink::Dangling(w) => {
-                            warnings.add(w);
-                            None
-                        }
-                        MasterLink::None => None,
-                    })
-                    .flatten();
-                let styles = class.family().map(|family| StylePlan {
-                    family,
-                    // This sheet's own link, or if it has none the master shape's.
-                    start: local.links.get(family).or_else(|| master.as_ref().and_then(|(_, s)| s.links.get(family))),
-                    check_flags: true,
-                });
-                let root = matches!(class, CellClass::StyleAny | CellClass::Unlisted | CellClass::PageSheet);
-                Plan { master, styles, root }
-            }
-            SheetRef::Style(id) => {
-                let styles = match class {
-                    CellClass::FillFamily | CellClass::LineFamily | CellClass::TextFamily => {
-                        class.family().map(|family| StylePlan { family, start: local.links.get(family), check_flags: true })
-                    }
-                    CellClass::StyleFlag(family) => Some(StylePlan { family, start: local.links.get(family), check_flags: false }),
-                    _ => None,
-                };
-                let root = *id != 0 && matches!(class, CellClass::StyleAny | CellClass::Unlisted | CellClass::PageSheet);
-                Plan { master: None, styles, root }
-            }
-            // A page sheet, a master's page sheet and the document sheet: no master, and the links are not walked (
-            // `page-sheet`, of the page batch; E6 leaves the document sheet open and it is read the same way).
-            SheetRef::Page(_) | SheetRef::Master(_) | SheetRef::Document => Plan { master: None, styles: None, root: true },
-        }
-    }
-
-    /// The sheets a cell of this class is looked for on, in order, nearest first: the sheet itself, its master shape, the style chain and
-    /// the root. What `effective_rows` and `effective_sections` merge.
-    fn layers(&self, sheet: &SheetRef, class: CellClass) -> Option<Vec<(Source, &'a Sheet)>> {
-        let local = self.sheet(sheet)?;
-        let mut warnings = Warnings::default();
-        let plan = self.plan(sheet, local, class, &mut warnings);
-        let mut layers = vec![(Source::Local, local)];
-        if let Some((step, master_sheet)) = plan.master {
-            layers.push((Source::Master(step.shape), master_sheet));
-        }
-        if let Some(styles) = plan.styles {
-            for style in self.style_chain(styles.start, styles.family, styles.check_flags) {
-                layers.push((Source::Style { id: style.id, family: Some(styles.family) }, &*style.sheet));
-            }
-        }
-        if plan.root
-            && let Some(root) = self.style(0)
-        {
-            layers.push((Source::Style { id: 0, family: None }, &*root.sheet));
-        }
-        Some(layers)
+    fn style_chain(&self, along: StylePlan) -> StyleChain<'_, 'a> {
+        StyleChain { resolver: self, along, next: along.start, seen: Vec::new(), warnings: Warnings::default() }
     }
 
     // ---- resolving -----------------------------------------------------------------------------------------------------
-
-    /// Where the cell at `addr` of the sheet `sheet` gets its formula and value. `None` when the sheet does not exist,
-    /// or when the section or row the address is in is deleted at any step (`Del`): nothing in it is inherited either, and a master shape's own
-    /// row reads the same as its instance's.
-    ///
-    /// The steps for a shape, in order, stopping at the first cell that ends the search (an expression, `No Formula`, or a value and no `F`; `Inh`
-    /// does not):
-    ///
-    /// 1. the shape's own sheet;
-    /// 2. the master shape it inherits from: its master, for an instance of a master with one top-level shape, and the shape named by `MasterShape`
-    ///    in the master of its nearest ancestor holding `Master`, for a member (one level: a master shape's own `Master` is not followed);
-    /// 3. the style: for a cell with a family, the style the sheet's own link of that family names, else the master shape's, and then from style to
-    ///    style along that family's link (at most [`MAX_STYLE_STEPS`]); for a cell with no family that a style may hold, the root style;
-    /// 4. the default, by the kind of value, or the printed formula of the few cells that read one.
-    ///
-    /// A page sheet, a master's page sheet and the document sheet have no master, and walk their own sheet, then the root style. A style walks
-    /// itself, then its own links.
-    pub fn resolve(&self, sheet: &SheetRef, addr: &CellAddr) -> Option<Resolved<'a>> {
-        self.resolve_from(sheet, addr, false)
-    }
 
     /// [`Resolver::resolve`] as a reader that draws takes it: a shape that finds no stored value for the cell on its way (a shape with no style link of the cell's family
     /// finds nothing for it) reads the root style's value. "No Style" is the style every object has (ASSUMED, no spec settles it: real shapes always link up to it).
@@ -757,22 +655,22 @@ impl<'a> Resolver<'a> {
         crate::work::cell_looked_up(sheet, addr);
         let local = self.sheet(sheet)?;
         let info = cell_info(addr.section.as_ref().map(|k| k.name.as_str()), addr.cell.as_str());
-        let mut walk = Walk {
-            default: DefaultSpec { kind: info.kind, formula: info.default_formula },
-            warnings: Warnings::default(),
-            first_value: None,
-            stopper: None,
-            rebind: None,
-            listed: info.listed,
-            met_a_cell: false,
-        };
+        let mut walk = Walk::new(DefaultSpec::of(self, sheet, local, addr, &info), info.listed);
         match self.lookup(local, addr) {
             Lookup::Deleted => return None,
             Lookup::Found(cell) if !skip_local && walk.visit(Source::Local, cell) => return Some(walk.finish(sheet.clone())),
             _ => {}
         }
         let plan = self.plan(sheet, local, info.class, &mut walk.warnings);
+        if let Some(own) = plan.own {
+            match self.look_along(own, addr, &mut walk) {
+                Step::Deleted => return walk.ended_by_a_deletion(sheet),
+                Step::Found => return Some(walk.finish(sheet.clone())),
+                Step::On => {}
+            }
+        }
         if let Some((step, master_sheet)) = plan.master {
+            self.walked.one_more();
             match self.lookup(master_sheet, addr) {
                 Lookup::Deleted => return walk.ended_by_a_deletion(sheet),
                 Lookup::Found(cell) => {
@@ -785,23 +683,16 @@ impl<'a> Resolver<'a> {
             }
         }
         if let Some(styles) = plan.styles {
-            let mut chain = self.style_chain(styles.start, styles.family, styles.check_flags);
-            for style in &mut chain {
-                match self.lookup(&style.sheet, addr) {
-                    Lookup::Deleted => return walk.ended_by_a_deletion(sheet),
-                    Lookup::Found(cell) => {
-                        if walk.visit(Source::Style { id: style.id, family: Some(styles.family) }, cell) {
-                            return Some(walk.finish(sheet.clone()));
-                        }
-                    }
-                    Lookup::Missing => {}
-                }
+            match self.look_along(styles, addr, &mut walk) {
+                Step::Deleted => return walk.ended_by_a_deletion(sheet),
+                Step::Found => return Some(walk.finish(sheet.clone())),
+                Step::On => {}
             }
-            walk.warnings.add(chain.warnings);
         }
         if plan.root
             && let Some(root) = self.style(0)
         {
+            self.walked.one_more();
             match self.lookup(&root.sheet, addr) {
                 Lookup::Deleted => return walk.ended_by_a_deletion(sheet),
                 Lookup::Found(cell) => {

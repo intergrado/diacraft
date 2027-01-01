@@ -85,7 +85,7 @@ fn the_text_of_a_link_ends_at_the_next_part_of_the_same_stroke() {
 
 #[test]
 fn a_text_with_no_end_on_its_line_is_none() {
-    for text in ["yes", "yes -- B", "yes\n--> B", "say \"no\" --> B", "yes ==> B"] {
+    for text in ["yes", "yes -- B", "yes\n-- B", "say \"no\" --> B", "yes ==> B"] {
         assert_eq!(find_closing(text, Stroke::Normal), None, "{text}");
     }
     let dots = "x".to_owned() + &".".repeat(200_000);

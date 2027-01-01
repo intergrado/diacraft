@@ -1,0 +1,37 @@
+# DiaCraft's Help in Spanish: the topic `windows-side-by-side`.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the Spanish style note of docs/translating.md
+# and by i18n/app/locales/es/glossary.tsv. No other program's translation was read.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Put the windows side by side	Poner las ventanas una junto a otra
+summary	See the windows of all open drawings at once, side by side, one above the other or one over the other, and give one the whole area again.	Vea a la vez las ventanas de todos los dibujos abiertos, una junto a otra, una encima de otra o superpuestas, y devuelva a una toda el área.
+keywords	arrange all, cascade, side by side, tile, tiles, overlap, stack, compare drawings, two drawings, windows, maximize window, restore window, shift+f7, alt+f7, ctrl+f10, ctrl+f5, f7	organizar todo, cascada, una junto a otra, en paralelo, mosaico, superponer, comparar dibujos, dos dibujos, ventanas, maximizar ventana, restaurar ventana, mayús+f7, alt+f7, ctrl+f10, ctrl+f5, f7
+para	[Arrange All](ctl:WindowsArrangeAll) shows the windows of all open drawings at once, each in a part of the drawing area. [Cascade](ctl:WindowsCascade) lays them one over the other, with every name in view. Both are in the View tab, and need two windows or more.	[Organizar todo](ctl:WindowsArrangeAll) muestra a la vez las ventanas de todos los dibujos abiertos, cada una en una parte del área de dibujo. [Cascada](ctl:WindowsCascade) las superpone de modo que se vea cada nombre. Los dos están en la pestaña Vista y necesitan dos ventanas o más.
+heading	Choose how the windows stand	Elegir cómo se colocan las ventanas
+cell	To put the windows	Para colocar las ventanas
+cell	Windows and Linux	Windows y Linux
+cell	A Mac	Un Mac
+cell	Side by side	Una junto a otra
+cell	[Shift+F7](key:Shift+F7)	[Shift+F7](key:Shift+F7)
+cell	One above the other	Una encima de otra
+cell	[Ctrl+Shift+F7](key:Cmd+Shift+F7)	[Ctrl+Shift+F7](key:Cmd+Shift+F7)
+cell	[Shift+Command+F7](key:Cmd+Shift+F7)	[Shift+Command+F7](key:Cmd+Shift+F7)
+cell	One over the other	Superpuestas
+cell	[Alt+F7](key:Alt+F7) or [Ctrl+Alt+F7](key:Cmd+Alt+F7)	[Alt+F7](key:Alt+F7) o [Ctrl+Alt+F7](key:Cmd+Alt+F7)
+cell	[Option+F7](key:Alt+F7) or [Option+Command+F7](key:Cmd+Alt+F7)	[Option+F7](key:Alt+F7) u [Option+Command+F7](key:Cmd+Alt+F7)
+cell	Back to one window	Volver a una sola ventana
+cell	[Ctrl+F10](key:Cmd+F10)	[Ctrl+F10](key:Cmd+F10)
+cell	[Command+F10](key:Cmd+F10)	[Command+F10](key:Cmd+F10)
+cell	Side by side again, as they stood	De nuevo una junto a otra, como estaban
+cell	[Ctrl+F5](key:Cmd+F5)	[Ctrl+F5](key:Cmd+F5)
+cell	[Shift+Command+F10](key:Cmd+Shift+F10)	[Shift+Command+F10](key:Cmd+Shift+F10)
+para	Four windows or more stand in rows. Some Linux desktops keep Alt+F7 and Ctrl+Alt+F7 for themselves. Choose **Cascade** in the ribbon there, or press Alt, W, E.	Cuatro ventanas o más se colocan en filas. Algunos escritorios de Linux se reservan Alt+F7 y Ctrl+Alt+F7. En ese caso, elija **Cascada** en la cinta o presione Alt, W, E.
+para	Windows that do not fit stay in their tabs, and the status bar says how many. DiaCraft always starts with one window in view.	Las ventanas que no caben se quedan en sus pestañas, y la barra de estado indica cuántas son. DiaCraft siempre empieza con una sola ventana a la vista.
+heading	Work in one of them	Trabajar en una de ellas
+para	Each window has a strip with its name, rulers and page tabs. The window in front has a colored strip and a thick frame, and the ribbon and the panes belong to it. A low window behind shows its page tabs when it comes to the front.	Cada ventana tiene una franja con su nombre, reglas y pestañas de página. La ventana del frente tiene la franja de color y un marco grueso, y la cinta y los paneles son suyos. Una ventana baja que está detrás muestra sus pestañas de página cuando pasa al frente.
+para	Click in another window to work there. The same click selects the shape under it, and a drag moves the shape. A change in one window shows at once in the other windows of the drawing.	Haga clic en otra ventana para trabajar en ella. El mismo clic selecciona la forma que hay debajo, y al arrastrar se mueve la forma. Un cambio en una ventana se ve enseguida en las demás ventanas del dibujo.
+item	Drag a master from the Shapes window into any of the windows. The shape lands in that drawing.	Arrastre un patrón de la ventana Formas a cualquiera de las ventanas. La forma queda en ese dibujo.
+item	To move shapes to another drawing, [cut and paste](topic:copy-and-paste) them. You cannot drag them from one window to another.	Para llevar formas a otro dibujo, [córtelas y péguelas](topic:copy-and-paste). No se pueden arrastrar de una ventana a otra.
+heading	Give one window the whole area	Dar a una ventana toda el área
+para	Double-click the strip of the window, or choose the button at the end of the strip. The other windows go back to their tabs. [Restore Window](cmd:window.restoreView) puts all of them back where they stood.	Haga doble clic en la franja de la ventana, o elija el botón del final de la franja. Las demás ventanas vuelven a sus pestañas. [Restaurar ventana](cmd:window.restoreView) las pone a todas donde estaban.
+para	A window you close leaves its place free until you open another or choose **Arrange All** again. The last window left takes the whole area.	El lugar de una ventana que cierra queda libre hasta que abra otra o elija de nuevo **Organizar todo**. La última ventana que queda ocupa toda el área.
+para	See also [Open a drawing in several windows](topic:windows-of-a-drawing).	Vea también [Abrir un dibujo en varias ventanas](topic:windows-of-a-drawing).

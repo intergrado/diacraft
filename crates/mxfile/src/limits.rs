@@ -83,6 +83,12 @@ pub const MAX_UNKNOWN_NAMES: usize = 8;
 /// An HTML label read: 1 MiB (S-R25). Past it the label is cut, with `drawio_label_too_long`.
 pub const MAX_LABEL_BYTES: usize = 1 << 20;
 
+/// An HTML label that keeps its own text for a save: 64 KiB (M-KEEP). Past it the label is not kept, with `drawio_label_not_kept`.
+pub const MAX_KEPT_LABEL_BYTES: usize = 64 * 1024;
+
+/// The labels that one drawing keeps: 16 MiB together, in the order of the cells (M-KEEP).
+pub const MAX_KEPT_LABELS_BYTES: usize = 16 << 20;
+
 /// The levels of elements of an HTML label that are followed: 64 (S-R25). Deeper markup is read as text.
 pub const MAX_LABEL_DEPTH: usize = 64;
 

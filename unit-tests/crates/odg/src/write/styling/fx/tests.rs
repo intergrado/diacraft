@@ -2,7 +2,7 @@ use super::*;
 use crate::write::styling::fx::gradient_key::GRADIENT_PREFIX;
 use crate::write::styling::fx::hatch_key::HATCH_PREFIX;
 
-pub(super) fn gradient(dir: u8, angle: u16, stops: &[(u32, u16)]) -> GradientKey {
+pub(super) fn gradient(dir: u8, angle: u16, stops: &[(u32, i16)]) -> GradientKey {
     let mut list = [Stop::default(); MOST_STOPS];
     for (slot, (rgb, pos)) in list.iter_mut().zip(stops) {
         *slot = Stop { rgb: *rgb, pos: *pos };
@@ -18,7 +18,8 @@ fn a_name_is_made_from_the_key_and_the_key_from_the_name() {
         gradient(0, 900, &[(0xff0000, 0), (0x00ff00, 250), (0x0000ff, 1000)]),
         gradient(3, 0, &[(0x102030, 0), (0xffffff, 1000)]),
         gradient(12, 0, &[(0x000000, 0), (0x000001, 333), (0x0a0b0c, 334), (0xffffff, 1000)]),
-        gradient(0, 3599, &[(0xabcdef, 0); MOST_STOPS]),
+        // (The most stops, two at each place: no more may stand at one.)
+        gradient(0, 3599, &std::array::from_fn::<_, MOST_STOPS, _>(|at| (0xabcdef, i16::try_from(at / 2 * 100).unwrap_or(0)))),
     ];
     for key in keys {
         let name = key.name();
@@ -35,7 +36,7 @@ fn a_name_is_made_from_the_key_and_the_key_from_the_name() {
         "DiaCraft_20_gradient_20_14_20_0_20_ff0000p0_20_0000ffp1000",
         "DiaCraft_20_gradient_20_3_20_900_20_ff0000p0_20_0000ffp1000",
         "DiaCraft_20_gradient_20_0_20_3600_20_ff0000p0_20_0000ffp1000",
-        "DiaCraft_20_gradient_20_0_20_900_20_ff0000p0_20_0000ffp1001",
+        "DiaCraft_20_gradient_20_0_20_900_20_ff0000p0_20_0000ffp2001",
         "DiaCraft_20_gradient_20_0_20_900_20_ff000p0_20_0000ffp1000",
         "DiaCraft_20_gradient_20_",
         "gradient",
@@ -46,6 +47,31 @@ fn a_name_is_made_from_the_key_and_the_key_from_the_name() {
     // More stops than a gradient has.
     let long = format!("{GRADIENT_PREFIX}0{SEP}0{}", (0..11).map(|i| format!("{SEP}000000p{}", i * 10)).collect::<String>());
     assert_eq!(GradientKey::of_name(&long), None);
+}
+
+/// Between the quarter turns a linear gradient of a shape that is no rectangle has places below 0 and above 1, down to -1 and up to 2; a layout with a centre has none.
+#[test]
+fn a_linear_gradient_has_places_beyond_its_ends_and_a_layout_with_a_centre_none() {
+    let key = gradient(0, 716, &[(0xff0000, -171), (0x0000ff, 1171)]);
+    let name = key.name();
+    assert_eq!(name, "DiaCraft_20_gradient_20_0_20_716_20_ff0000p-171_20_0000ffp1171");
+    assert_eq!(GradientKey::of_name(&name), Some(key));
+    let element = key.element("draw", "svg", "");
+    assert!(element.contains("svg:offset=\"-0.171\"") && element.contains("svg:offset=\"1.171\""), "{element}");
+    let widest = gradient(0, 0, &[(0, -1000), (1, 2000)]);
+    assert_eq!(GradientKey::of_name(&widest.name()), Some(widest));
+    assert!(widest.element("draw", "svg", "").contains("svg:offset=\"-1\""), "a whole number below 0");
+    for bad in [
+        "DiaCraft_20_gradient_20_0_20_0_20_ff0000p-0_20_0000ffp1000",
+        "DiaCraft_20_gradient_20_0_20_0_20_ff0000p+5_20_0000ffp1000",
+        "DiaCraft_20_gradient_20_0_20_0_20_ff0000p-05_20_0000ffp1000",
+        "DiaCraft_20_gradient_20_0_20_0_20_ff0000p-1001_20_0000ffp1000",
+        "DiaCraft_20_gradient_20_0_20_0_20_ff0000p0_20_0000ffp2001",
+        "DiaCraft_20_gradient_20_3_20_0_20_ff0000p-1_20_0000ffp1000",
+        "DiaCraft_20_gradient_20_3_20_0_20_ff0000p0_20_0000ffp1001",
+    ] {
+        assert_eq!(GradientKey::of_name(bad), None, "{bad:?}");
+    }
 }
 
 /// A name of a file may be as long as the file: a part that is no colour, no number or no place is refused by its length, before any digit of it is read.
@@ -123,4 +149,28 @@ fn a_stipple_is_the_flat_mixture_of_its_two_colours() {
     for pattern in 2..=24u8 {
         assert!(hatch_form(pattern).is_some() != stipple_share(pattern).is_some(), "{pattern}");
     }
+}
+
+/// Another program's hatch, named again: a reader gives the pattern that stands in for it, the colour of its lines and, for a solid one, the ground of `draw:fill-color`, both colours in capitals. A colour
+/// held in lower case, as a save makes the colour of a copy, is carried against that, or the next read takes DiaCraft's data for stale.
+#[test]
+fn another_programs_hatch_is_read_again_with_the_pattern_and_both_colours() {
+    let mut sheet = Sheet::default();
+    for (name, value) in [("FillForegnd", "#3465a4"), ("FillBkgnd", "#FFFF00")] {
+        sheet.cells.insert(diacraft_doc::CellName::new(name), Cell::constant(Value::from_text(value)));
+    }
+    let pattern = Cell::constant(Value::from_number(2.0).unwrap());
+    sheet.cells.insert(diacraft_doc::CellName::new("FillPattern"), pattern.clone());
+    let op = |local: &'static str, value: &str| Op {
+        prop: crate::write::styling::stylemap::GRAPHIC,
+        ns: Ns::Draw,
+        local,
+        val: Val::Text(value.to_owned()),
+    };
+    let ops = [op("fill", "hatch"), op("fill-hatch-name", "Lines"), op("fill-hatch-solid", "true"), op("fill-color", "#ffff00")];
+    let colour = |value| Some(Cell::constant(Value::from_text(value)));
+    let lines_and_pattern = [("FillForegnd", colour("#3465A4")), ("FillPattern", Some(pattern))];
+    assert_eq!(display_of(&sheet, &ops, true).native, [&lines_and_pattern[..], &[("FillBkgnd", colour("#FFFF00"))]].concat());
+    // A hatch with no ground is drawn over nothing: nothing is said of the ground's colour.
+    assert_eq!(display_of(&sheet, &ops[..2], true).native, lines_and_pattern);
 }

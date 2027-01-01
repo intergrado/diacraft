@@ -19,7 +19,7 @@ use crate::sheet::cell::Cell;
 use crate::sheet::name::CellName;
 use crate::sheet::order::{CellPlace, Cells};
 use crate::sheet::raw::Passthrough;
-use crate::sheet::sheet_ref::{Owner, SheetRef};
+use crate::sheet::sheet_ref::{Owner, ShapeRef, SheetRef};
 use crate::sheet::{CellAddr, Row, RowKey, Rows, Section, SectionKey, Sheet};
 
 macro_rules! shape_list_writers {
@@ -128,21 +128,22 @@ impl Counted<'_> {
         self.owner.as_deref().is_some_and(|owner| !owner.is_empty())
     }
 
-    /// The owner's nodes after the sheet made a section (it is the one at the end): the sections were `before` and the cells `offset`.
-    fn section_made(&mut self, offset: usize, before: usize) {
+    /// The owner's nodes after a write that may have made a section, the one at `at`: the sections were `before` and the cells `offset`.
+    fn section_made(&mut self, offset: usize, before: usize, at: Option<usize>) {
         if self.sheet.sections.len() > before
+            && let Some(at) = at
             && let Some(owner) = self.owner.as_deref_mut()
         {
-            owner.children_inserted(offset, before, &[before], false);
+            owner.children_inserted(offset, before, &[at], false);
         }
     }
 
-    /// The section with this key, to change, made after the others when the sheet has none (what stood after the last section stands after it still). The sheet's own nodes, and the
-    /// owner's, are moved with it.
+    /// The section with this key, to change, made when the sheet has none: a `Geometry` section in the order of its number, any other after the others ([`Sheet::section_mut`]). The sheet's own nodes,
+    /// and the owner's, are moved with it.
     pub fn section_mut(&mut self, key: &SectionKey) -> Result<&mut Section, DocError> {
         let (offset, before) = (self.sheet.cells.len(), self.sheet.sections.len());
         let slot = self.sheet.section_slot(key);
-        self.section_made(offset, before);
+        self.section_made(offset, before, slot.as_ref().ok().copied());
         let at = slot?;
         self.sheet.sections.get_mut(at).map(Arc::make_mut).ok_or(DocError::NoSuchSheet)
     }
@@ -151,7 +152,7 @@ impl Counted<'_> {
     pub fn row_mut(&mut self, key: &SectionKey, row: &RowKey) -> Result<&mut Row, DocError> {
         let (offset, before) = (self.sheet.cells.len(), self.sheet.sections.len());
         let slot = self.sheet.row_slot(key, row);
-        self.section_made(offset, before);
+        self.section_made(offset, before, slot.as_ref().ok().map(|slot| slot.section));
         self.sheet.row_at_mut(&slot?)
     }
 
@@ -171,7 +172,8 @@ impl Counted<'_> {
         {
             owner.children_inserted(0, cells, &[at], true);
         }
-        self.section_made(offset, sections);
+        let made = addr.section.as_ref().and_then(|key| self.sheet.sections.iter().position(|s| key.matches(s)));
+        self.section_made(offset, sections, made);
         done
     }
 
@@ -204,12 +206,7 @@ impl Counted<'_> {
 
     /// Puts a `Geometry` section with `IX` `ix` before the first `Geometry` section of a higher `IX` (or at the end where there is none), and moves the nodes. → where it went.
     pub fn insert_geometry_section(&mut self, ix: u32, section: Arc<Section>) -> usize {
-        let at = self
-            .sheet
-            .sections
-            .iter()
-            .position(|s| s.name.as_str() == "Geometry" && s.ix.is_some_and(|other| other > ix))
-            .unwrap_or(self.sheet.sections.len());
+        let at = self.sheet.geometry_place(ix);
         self.insert_section(at, section)
     }
 
@@ -249,25 +246,28 @@ impl Document {
                 let master = Arc::make_mut(self.masters.get_mut(found)?);
                 Some(Counted { sheet: Arc::make_mut(&mut master.sheet), owner: None })
             }
-            SheetRef::Shape(at) => {
-                let list = match at.owner {
-                    Owner::Page(id) => {
-                        let found = self.pages.iter().position(|p| p.id == id)?;
-                        &mut Arc::make_mut(self.pages.get_mut(found)?).shapes
-                    }
-                    Owner::Master(id) => {
-                        let found = self.masters.iter().position(|m| m.id == id)?;
-                        &mut Arc::make_mut(self.masters.get_mut(found)?).shapes
-                    }
-                };
-                let (first, rest) = at.path.split_first()?;
-                let mut shape = Arc::make_mut(list.get_mut(usize::try_from(*first).ok()?)?);
-                for step in rest {
-                    shape = Arc::make_mut(shape.children.get_mut(usize::try_from(*step).ok()?)?);
-                }
-                Some(shape.counted_sheet())
-            }
+            SheetRef::Shape(at) => Some(self.shape_to_change(at)?.counted_sheet()),
         }
+    }
+
+    /// The shape at `at`, to change. Every `Arc` on the way is made unique, for a shape that is there and for one that is not.
+    pub(crate) fn shape_to_change(&mut self, at: &ShapeRef) -> Option<&mut Shape> {
+        let list = match at.owner {
+            Owner::Page(id) => {
+                let found = self.pages.iter().position(|p| p.id == id)?;
+                &mut Arc::make_mut(self.pages.get_mut(found)?).shapes
+            }
+            Owner::Master(id) => {
+                let found = self.masters.iter().position(|m| m.id == id)?;
+                &mut Arc::make_mut(self.masters.get_mut(found)?).shapes
+            }
+        };
+        let (first, rest) = at.path.split_first()?;
+        let mut shape = Arc::make_mut(list.get_mut(usize::try_from(*first).ok()?)?);
+        for step in rest {
+            shape = Arc::make_mut(shape.children.get_mut(usize::try_from(*step).ok()?)?);
+        }
+        Some(shape)
     }
 }
 

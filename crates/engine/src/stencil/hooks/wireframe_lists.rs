@@ -3,9 +3,11 @@
 //! control items), side by side or one under the next from its first corner, each a member of the list in that order, all in the drop's one undo step. A program's drop fills it too: the items
 //! are the master's, not a dialog's.
 
-use diacraft_doc::Document;
+use diacraft_doc::{CellAddr, Document, RowKey};
 
+use crate::draw::sheet::{Write, apply};
 use crate::draw::{Follow, Problem, drop_shape_from, shape_frame};
+use crate::sheetview::Target;
 use crate::stencil::builtin_stencil;
 
 /// The lists a drop fills: the list master, the item master, how many, whether the items lie side by side, and the room before the first item (inches, the List box's header).
@@ -25,6 +27,24 @@ const LISTS: [(&str, &str, usize, bool, f64); 6] = [
 )]
 pub(super) fn fills_on_drop(id: &str) -> bool {
     LISTS.iter().any(|(list, ..)| *list == id)
+}
+
+/// Indents the second and third items of a dropped Tree control by a level (its items are indented by level), as its own rows are drawn.
+fn indent(doc: &mut Document, page: u32, master: &str, items: &[u32]) -> Result<(), Problem> {
+    if master != "ui-controls.tree-control" {
+        return Ok(());
+    }
+    let writes: Vec<Write> = items
+        .iter()
+        .skip(1)
+        .map(|item| Write {
+            target: Target::Shape { id: *item, page: Some(page), master: None },
+            addr: CellAddr::in_row("User", None, RowKey::name("Level"), "Value"),
+            text: "1".to_owned(),
+            force: false,
+        })
+        .collect();
+    apply(doc, &writes, true).map(|_| ())
 }
 
 /// After the drop of the master `master` as the shape `id` of `page`: the items of a list that a drop fills, in words for the drop's answer; `None` for any other master. `above` is the
@@ -52,5 +72,15 @@ pub(super) fn on_drop(doc: &mut Document, page: u32, id: u32, master: &str, abov
         made.push(info.id);
     }
     crate::draw::container::fill_list(doc, page, id, &made)?;
-    Ok(Some(format!("filled the list with {count} {}", if *count == 1 { "item" } else { "items" })))
+    indent(doc, page, master, &made)?;
+    Ok(Some(filled_words(*count)))
 }
+
+/// What a drop says of the `count` items it put in the list.
+fn filled_words(count: usize) -> String {
+    crate::counted!(count, "filled the list with {n} item", "filled the list with {n} items")
+}
+
+#[cfg(test)]
+#[path = "../../../../../unit-tests/crates/engine/src/stencil/hooks/wireframe_lists/tests.rs"]
+mod tests;

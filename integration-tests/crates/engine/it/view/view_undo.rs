@@ -77,12 +77,11 @@ fn cases() -> Vec<Case> {
         c("Dynamic Grid (DynamicGridEnabled)", "snap.set", json!({"dynamic_grid": false}), json!({"dynamic_grid": true})),
         c("Glue to handles (a flag of GlueSettings)", "snap.set", json!({"glue_handles": true}), json!({"glue_handles": false})),
         c("a snap extension (a flag of SnapExtensions)", "snap.set", json!({"ext_tangents": true}), json!({"ext_tangents": false})),
-        c("a snap strength (DiaCraft's data)", "snap.set", json!({"strength_grid": 20}), json!({"strength_grid": 5})),
         c(
             "several at once",
             "snap.set",
-            json!({"snap": false, "dynamic_grid": false, "alignment_box": true, "strength_guides": 3}),
-            json!({"snap": true, "dynamic_grid": true, "alignment_box": false, "strength_guides": 10}),
+            json!({"snap": false, "dynamic_grid": false, "alignment_box": true}),
+            json!({"snap": true, "dynamic_grid": true, "alignment_box": false}),
         ),
     ]
 }
@@ -123,6 +122,24 @@ fn a_toggle_makes_no_undo_step_and_marks_the_drawing_unsaved() {
         assert_ne!(held(&mut s), before, "{}: undo past the start leaves the setting", case.name);
         assert!(s.is_dirty(), "{}", case.name);
     }
+}
+
+/// A snap strength is the session's and no setting of the drawing: it makes no undo step and marks nothing unsaved, and the revision moves once, since the
+/// snap's reads are of the strengths too.
+#[test]
+fn a_strength_turned_is_no_step_and_no_change_of_the_drawing() {
+    let mut s = new_drawing();
+    let revision = s.revision();
+    s.snap_page(1).unwrap();
+    let before = s.document().cloned();
+    run(&mut s, "snap.set", json!({"strength_grid": 20}));
+    assert_eq!(s.revision(), revision + 1);
+    assert!(s.kept_snap_page(1).is_none(), "the read kept for the old strength is not found");
+    assert_eq!(s.document().cloned(), before, "no byte of the drawing");
+    assert!(!s.is_dirty() && !status_dirty(&mut s));
+    assert_eq!(undo_steps(&s), 0);
+    run(&mut s, "snap.set", json!({"strength_grid": 20}));
+    assert_eq!(s.revision(), revision + 1, "as it is already");
 }
 
 /// A value the drawing shows already is no edit at all, for each command: no document change, no step, not unsaved.

@@ -492,6 +492,15 @@ fn contact_mark(c: &mut Cv, at_hinge: bool, mark: impl FnOnce(&mut Cv, &F, P, f6
 }
 
 pub(in crate::stencil) fn circuit_breaker(c: &mut Cv) {
+    let (w, h) = (c.w, c.h);
+    c.line(&[(w * 0.5, h), (w * 0.5, h * 0.68)]);
+    c.line(&[(w * 0.5, h * 0.3), (w * 0.22, h * 0.66)]);
+    c.line(&[(w * 0.5, h * 0.3), (w * 0.5, 0.0)]);
+    c.line(&[(w * 0.4, h * 0.58), (w * 0.6, h * 0.78)]);
+    c.line(&[(w * 0.4, h * 0.78), (w * 0.6, h * 0.58)]);
+}
+
+pub(in crate::stencil) fn circuit_breaker_contact(c: &mut Cv) {
     contact_mark(c, false, |c, _, at, g| {
         let k = g * 0.2;
         c.line(&[(at.0 - k, at.1 - k), (at.0 + k, at.1 + k)]);

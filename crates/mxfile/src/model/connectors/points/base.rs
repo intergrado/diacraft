@@ -2,7 +2,7 @@
 
 use diacraft_doc::MAX_ROWS_PER_SECTION;
 
-use super::Cp;
+use super::{Cp, Posed};
 use crate::read::geom::Pt;
 use crate::style::keys::parse_decimal;
 use crate::style::{Key, Style};
@@ -37,10 +37,10 @@ impl Base {
         }
     }
 
-    /// The rows of a group flipped as `flip` says: it has no flip cell, so the points of its list are mirrored here. The standard four stand as they are.
-    pub(in crate::model) fn mirrored(self, flip: (bool, bool)) -> Base {
+    /// The rows in the shape's own frame, whose points stand as `posed` says. The standard four stay as they are: a turn and a flip take the middles of the sides to one another.
+    pub(in crate::model) fn placed(self, posed: Posed) -> Base {
         match self {
-            Base::List(list) => Base::List(list.into_iter().map(|c| c.mirrored(flip)).collect()),
+            Base::List(list) => Base::List(list.into_iter().map(|c| posed.place(c)).collect()),
             other => other,
         }
     }
@@ -74,7 +74,8 @@ impl Base {
 }
 
 /// The points of a `points` value, as many as `most` (the rest are not read): `None` when the text is not a bracketed list, `Some` of the points otherwise, an empty list for `[]`. A point
-/// is a bracketed list of two to five numbers, the third of which is read and ignored; an entry that is not that is skipped. One pass over the bytes.
+/// is a bracketed list of two to five numbers: its shares, whether its perimeter is on (any number but 0, and when it is left out; S-R31) and its offset. An entry that is not that is
+/// skipped. One pass over the bytes.
 pub(in crate::model) fn parse_points(text: &str, most: usize) -> Option<Vec<Cp>> {
     let inner = text.trim().strip_prefix('[')?.strip_suffix(']')?;
     let mut out = Vec::new();
@@ -93,13 +94,13 @@ pub(in crate::model) fn parse_points(text: &str, most: usize) -> Option<Vec<Cp>>
 
 /// One entry: `x,y` and up to three more numbers.
 fn entry(text: &str) -> Option<Cp> {
-    let mut numbers = [0.0f64; 5];
+    let mut numbers = [0.0, 0.0, 1.0, 0.0, 0.0];
     let mut n = 0usize;
     for part in text.split(',') {
         let slot = numbers.get_mut(n)?;
         *slot = parse_decimal(part)?;
         n += 1;
     }
-    let [x, y, _, dx, dy] = numbers;
-    (n >= 2).then_some(Cp { x, y, dx, dy }).filter(|c| [c.x, c.y, c.dx, c.dy].iter().all(|v| v.abs() <= 1.0e6))
+    let [x, y, perimeter, dx, dy] = numbers;
+    (n >= 2).then_some(Cp { x, y, dx, dy, perimeter: perimeter != 0.0 }).filter(|c| [c.x, c.y, c.dx, c.dy].iter().all(|v| v.abs() <= 1.0e6))
 }

@@ -1,9 +1,10 @@
-//! The Print view of a drawing whose header or footer tells the date or the time, as the clock moves.
+//! The Print view of a drawing whose header or footer tells the date or the time, as the clock moves. A time field moves the preview each minute, so the moments here are minutes apart.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use diacraft_engine::Session;
-use egui::{Context, TextureId};
+use egui::{Context, TextureId, ViewportId};
 use egui_kittest::Harness;
 use serde_json::{Value, json};
 
@@ -31,7 +32,7 @@ impl Slow {
         slow
     }
 
-    /// One with its first sheet on view, asked for and arrived in second 0: the sheet's picture too.
+    /// One with its first sheet on view, asked for and arrived in minute 0: the sheet's picture too.
     fn at_rest(header: &str) -> (Slow, Option<TextureId>) {
         let mut slow = Slow::new(header);
         slow.frame(0, 24.0);
@@ -51,9 +52,9 @@ impl Slow {
         self.app.ui.print.preview.poll(&self.ctx);
     }
 
-    /// What a frame in `second` does after its poll, with the sheet at `ppi` pixels to the inch: the picture on view, if there is one.
-    fn frame(&mut self, second: i64, ppi: f64) -> Option<TextureId> {
-        self.app.session.pin_clock(Some(second));
+    /// What a frame in `minute` does after its poll, with the sheet at `ppi` pixels to the inch: the picture on view, if there is one.
+    fn frame(&mut self, minute: i64, ppi: f64) -> Option<TextureId> {
+        self.app.session.pin_clock(Some(minute * 60));
         let plan = self.app.print_plan().unwrap();
         let (_, sheet) = plan.sheet(0).unwrap();
         let (generation, revision) = (self.app.ui.pictures.generation(), self.app.session.revision());
@@ -88,20 +89,20 @@ fn preview(w: &Harness<'static, DiacraftApp>) -> Value {
     w.state().window_state()["print"]["preview"].clone()
 }
 
-/// A sheet that takes longer than a second to draw: the clock has moved on by a second in every frame, so each finds the picture it asked for a second old. The
-/// sheet stays on view, a second behind, and each second is asked for once.
+/// A sheet that takes longer than a minute to draw: the clock has moved on by a minute in every frame, so each finds the picture it asked for a minute old. The
+/// sheet stays on view, a minute behind, and each minute is asked for once.
 #[test]
 fn a_sheet_that_tells_the_time_stays_on_view_while_the_clock_moves() {
     let mut w = print_view("Printed &t");
     let before = preview(&w);
     assert_eq!(before["drawn"], true, "{before}");
     let asked = before["requested"].as_u64().unwrap();
-    for second in 1..=5 {
-        w.state_mut().session.pin_clock(Some(MOMENT + second));
+    for minute in 1..=5 {
+        w.state_mut().session.pin_clock(Some(MOMENT + minute * 60));
         w.step();
         let now = preview(&w);
-        assert_eq!(now["drawn"], true, "{second} seconds on: {now}");
-        assert_eq!(now["requested"].as_u64(), Some(asked + second.unsigned_abs()), "the new time is asked for: {now}");
+        assert_eq!(now["drawn"], true, "{minute} minutes on: {now}");
+        assert_eq!(now["requested"].as_u64(), Some(asked + minute.unsigned_abs()), "the new time is asked for: {now}");
     }
     // The clock stands still: the last one asked for arrives and nothing more is asked.
     w.run_steps(3);
@@ -121,8 +122,8 @@ fn clock_ticks_keep_the_completed_sheet_visible_and_do_not_restart_a_pending_ren
     let generation = app.ui.pictures.generation();
     let revision = app.session.revision();
     let doc = app.session.document().unwrap().clone();
-    let request = |app: &mut DiacraftApp, second| {
-        app.session.pin_clock(Some(second));
+    let request = |app: &mut DiacraftApp, minute: i64| {
+        app.session.pin_clock(Some(minute * 60));
         let plan = app.print_plan().unwrap();
         let (_, sheet) = plan.sheet(0).unwrap();
         let p = &mut app.ui.print;
@@ -131,7 +132,7 @@ fn clock_ticks_keep_the_completed_sheet_visible_and_do_not_restart_a_pending_ren
     };
 
     assert_eq!(request(&mut app, 0), None);
-    // The Print view polls before planning. The first picture arrives in a later second.
+    // The Print view polls before planning. The first picture arrives in a later minute.
     app.ui.print.preview.poll(&ctx);
     let first = request(&mut app, 1).expect("show the first sheet while its time refreshes");
     assert_eq!(app.ui.print.preview.requested, 2);
@@ -214,7 +215,7 @@ fn the_print_view_keeps_its_sheet_when_an_edit_and_the_clock_come_together() {
     let before = preview(&w);
     assert_eq!(before["drawn"], true, "{before}");
     w.state_mut().execute("file.set_print_header_footer", &json!({"header_left": "Floor 2, printed &t"})).unwrap();
-    w.state_mut().session.pin_clock(Some(MOMENT + 1));
+    w.state_mut().session.pin_clock(Some(MOMENT + 60));
     w.step();
     let now = preview(&w);
     assert_eq!(now["drawn"], true, "{now}");
@@ -226,9 +227,17 @@ fn the_print_view_keeps_its_sheet_when_an_edit_and_the_clock_come_together() {
 #[test]
 fn the_plan_is_made_again_when_its_fields_tell_another_moment() {
     const DAY: i64 = 86_400;
-    for (header, later, again) in
-        [("&t", 1, true), ("&T", 60, true), ("&d", 1, false), ("&D", DAY, true), ("&d", DAY, true), ("&p of &P", DAY, false), ("&&t", DAY, false)]
-    {
+    for (header, later, again) in [
+        ("&t", 1, false),
+        ("&t", 60, true),
+        ("&T", 59, false),
+        ("&T", 60, true),
+        ("&d", 60, false),
+        ("&D", DAY, true),
+        ("&d", DAY, true),
+        ("&p of &P", DAY, false),
+        ("&&t", DAY, false),
+    ] {
         let mut w = print_view(header);
         let before = w.state_mut().print_plan().unwrap();
         assert!(Arc::ptr_eq(&before, &w.state_mut().print_plan().unwrap()), "{header}: kept while the clock stands still");
@@ -237,4 +246,34 @@ fn the_plan_is_made_again_when_its_fields_tell_another_moment() {
         assert_eq!(!Arc::ptr_eq(&before, &after), again, "{header}, {later} seconds on");
         assert_eq!(before != after, again, "{header}, {later} seconds on: what the sheets print");
     }
+}
+
+/// Seventy seconds of the clock over a time field make two sheets and not seventy: the one at rest and the one of the next minute.
+#[test]
+fn seventy_seconds_over_a_time_field_ask_for_one_more_sheet() {
+    let mut w = print_view("Printed &t");
+    let asked = preview(&w)["requested"].as_u64().unwrap();
+    for second in 1..=70 {
+        w.state_mut().session.pin_clock(Some(MOMENT + second));
+        w.step();
+    }
+    w.run_steps(3);
+    let last = preview(&w);
+    assert_eq!((last["requested"].as_u64(), last["received"].as_u64()), (Some(asked + 1), Some(asked + 1)), "{last}");
+    assert_eq!(w.state().ui_panics(), 0);
+}
+
+/// With a time field the view asks to be drawn again at the next minute, so that the preview's time moves while nothing else does, and not sooner.
+#[test]
+fn the_print_view_asks_for_a_frame_at_the_next_minute() {
+    let delay = |header: &str| {
+        let mut w = print_view(header);
+        w.state_mut().session.pin_clock(Some(MOMENT + 45));
+        w.run_steps(3);
+        w.output().viewport_output.get(&ViewportId::ROOT).map(|v| v.repaint_delay).unwrap()
+    };
+    let time = delay("Printed &T");
+    assert!(time > Duration::from_secs(1) && time <= Duration::from_secs(15), "{time:?}");
+    let date = delay("Printed &d");
+    assert!(date > Duration::from_secs(1) && date <= Duration::from_secs(3600), "{date:?}");
 }

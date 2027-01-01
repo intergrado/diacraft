@@ -8,7 +8,7 @@ fn session_with_drawing() -> Session {
 
 fn master(owner: DocId, number: u32) -> SideSpec {
     SideSpec {
-        kind: SideKind::Master { owner, master: number },
+        kind: SideKind::Master { owner, master: number, mark: Default::default() },
         title: format!("Master {number}"),
         state: State::fresh(Arc::new(Document::new_blank())),
     }

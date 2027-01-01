@@ -22,7 +22,7 @@ jobs:
   gate:
     runs-on: ubuntu-26.04
     # The whole job took 130 minutes for 0.2.8 with a warm cache, and the suite runs with no fail-fast.
-    timeout-minutes: 210
+    timeout-minutes: 300
     # What the shared gate sets. The CARGO_* and RUST* variables are part of the dependency cache's
     # key, so they are set here, before the cache step.
     env:
@@ -36,6 +36,8 @@ jobs:
       RUST_VERSION: 1.100.1
       # The CI profile is in `.config/nextest.toml`.
       NEXTEST_PROFILE: ci
+      # This runner has 16 GB: the biggest crates and test programs are compiled one at a time, each with no other compiler beside it (docs/development.md, "CI").
+      DIACRAFT_SMALL_MACHINE: 1
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -122,6 +124,22 @@ jobs:
           save-if: ${{ github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch }}
           cache-on-failure: false
 
+      # What the runner has, in the log. Where it has no swap, a file of 4 GB: the biggest compiler takes most of the memory, and one that grows
+      # past it then slows down and is not ended. The build is measured to fit with no swap (docs/development.md, "CI").
+      - name: Memory of the runner
+        run: |
+          set -euo pipefail
+          free -m
+          swapon --show
+          if [ -z "$(swapon --show --noheadings)" ]; then
+            sudo fallocate -l 4G /gate-swapfile
+            sudo chmod 600 /gate-swapfile
+            sudo mkswap /gate-swapfile
+            sudo swapon /gate-swapfile
+            free -m
+            swapon --show
+          fi
+
       - name: Gate
         run: cargo xtask ci
 
@@ -141,7 +159,7 @@ jobs:
   windows:
     name: Windows build and smoke test
     runs-on: windows-latest
-    timeout-minutes: 75
+    timeout-minutes: 120
     defaults:
       run:
         shell: bash
@@ -215,6 +233,8 @@ jobs:
 
       # The installer the release would make, installed, run and removed (packaging/windows/check-msi.sh): a change to it is found when it is made.
       - name: Make the installer and try it
+        # It takes under two minutes; an installer that hangs is ended by the script, with its log.
+        timeout-minutes: 15
         run: |
           set -euo pipefail
           bash packaging/windows/make-msi.sh ci dist target/x86_64-pc-windows-msvc/release
@@ -223,7 +243,8 @@ jobs:
   macos:
     name: macOS build and smoke test
     runs-on: macos-latest
-    timeout-minutes: 75
+    # A slow runner took 48 minutes to build and 24 to write the stencil files, about twice the time of a quick one.
+    timeout-minutes: 120
     defaults:
       run:
         shell: bash
@@ -246,7 +267,7 @@ jobs:
           rustup default "$RUST_VERSION"
           rustc --version
 
-      # No --target: the machine's own architecture (the release builds both and joins them).
+      # No --target: the machine's own architecture (the release builds each architecture in a job of its own).
       - name: Build the app and the command line
         run: cargo build --release --locked -p diacraft -p diacraft-cli
 

@@ -6,7 +6,8 @@
 //! such item is stamped with the shadow the markup says ([`crate::ext::fingerprint::shadow_fp`]), so that a shadow another program edits wins.
 //!
 //! **A save into a file** writes an edit of a shape's shadow the same way ([`edit`]), and makes DiaCraft's data of the six cells anew against the shadow the style says afterwards ([`restate`],
-//! [`stamp`]). A shape whose shadow cells did not change is left as the file has it.
+//! [`stamp`]). A shape that shows another shadow though its own cells are as they were ([`shows_another`]: its page, its master or its style sheet changed) is written too ([`edit_followed`]).
+//! Every other shape is left as the file has it.
 
 use std::borrow::Cow;
 use std::cell::OnceCell;
@@ -28,6 +29,9 @@ use crate::read::values::units;
 /// Where the shapes of one page are, by `ID`: made by one walk of the page the first time a shape is asked for.
 #[derive(Default)]
 pub(crate) struct Places(OnceCell<HashMap<u32, Vec<u32>>>);
+
+/// Whether another program reads the cell of a style sheet for itself: by the `ID` of the style sheet, the name of the cell and its value ([`shown_unless`]).
+pub(crate) type SaidByStyle<'f> = dyn Fn(u32, &str, &Value) -> bool + 'f;
 
 impl Places {
     /// The first shape of `page` with the `ID` `id`.
@@ -69,12 +73,18 @@ fn whole(value: Option<f64>) -> i64 {
 ///
 /// `res` is the caller's: it keeps the maps of the masters and the style sheets, so that a page of many shapes builds them once.
 pub(crate) fn shown<'s>(res: &Resolver<'_>, at: &ShapeRef, own: &'s Sheet) -> Cow<'s, Sheet> {
-    let doc = res.document();
     let shape = res.shape(at);
     if shape.is_some_and(|shape| super::held::shadow_held(shape, own)) {
         return Cow::Borrowed(own);
     }
     let of_a_file = shape.and_then(|shape| shape.ext.get()).is_some_and(|data| data.odf != OdfShape::default());
+    shown_unless(res, at, own, &|style, _, _| style != 0 || of_a_file)
+}
+
+/// [`shown`], where `said` tells what another program reads for itself from a style sheet and no held shadow is asked for: for an edit of a shape of the file, whose style sheets the file says or
+/// leaves empty (a style sheet of DiaCraft's is an empty common style, its cells in the document file alone).
+pub(crate) fn shown_unless<'s>(res: &Resolver<'_>, at: &ShapeRef, own: &'s Sheet, said: &SaidByStyle<'_>) -> Cow<'s, Sheet> {
+    let doc = res.document();
     let sheet_ref = SheetRef::Shape(at.clone());
     // What the shape reads with no cell of its own: its master's cell, or a style sheet's.
     let found = |name: &str| res.resolve_or_root(&sheet_ref, &CellAddr::direct(name)).map(|r| r.value);
@@ -82,9 +92,10 @@ pub(crate) fn shown<'s>(res: &Resolver<'_>, at: &ShapeRef, own: &'s Sheet) -> Co
     // The same, but for what another program reads for itself.
     let unsaid = |name: &str| -> Option<Value> {
         let found = found(name)?;
+        let value = found.cell?.value.as_ref()?;
         match found.source {
-            Source::Style { id, .. } if id != 0 || of_a_file => None,
-            _ => found.cell?.value.clone(),
+            Source::Style { id, .. } if said(id, name, value) => None,
+            _ => Some(value.clone()),
         }
     };
     let value = |name: &str| -> Option<Value> {
@@ -234,9 +245,59 @@ pub(crate) fn differs(old: &Sheet, new: &Sheet) -> bool {
     SHADOW_CELLS.iter().any(|name| old.cells.get(*name) != new.cells.get(*name))
 }
 
-/// What an edit of a shape of the file writes of its shadow, `shown` being what [`shown`] gives for the model's sheet: the style cells say what the shape shows now, an inner shadow hidden.
-/// A cell neither the shape nor what it inherits holds any more is taken out of the style; a value no attribute can say leaves the attribute as it is.
-pub(crate) fn edit(old: &Sheet, shown: &Sheet, style: &mut StyleEdit) {
+/// Whether two values are one: the same number, or the same text in any letter case.
+pub(crate) fn same_value(a: &Value, b: &Value) -> bool {
+    match (a.number(), b.number()) {
+        (Some(a), Some(b)) => (a - b).abs() <= 1e-9,
+        (None, None) => a.text().eq_ignore_ascii_case(b.text()),
+        _ => false,
+    }
+}
+
+/// Whether two sheets hold one value in the cell `name`. A sheet without the cell, and one whose cell has no value, hold none.
+pub(crate) fn same_in(name: &str, a: &Sheet, b: &Sheet) -> bool {
+    let value = |sheet: &Sheet| sheet.cells.get(name).and_then(|cell| cell.value.clone());
+    match (value(a), value(b)) {
+        (Some(a), Some(b)) => same_value(&a, &b),
+        (a, b) => a.is_none() && b.is_none(),
+    }
+}
+
+/// Whether a shape shows another shadow in `now` than in `was`, as far as the attributes of a style say one. Both are what [`shown_unless`] gives where no style sheet says anything for itself.
+///
+/// **A theme's shadow is none that this can tell** (its cells hold a marker and no value): a file says nothing of it, so it counts as none in `was`, and no edit says it in `now`.
+pub(crate) fn shows_another(was: &Sheet, now: &Sheet) -> bool {
+    let pattern = |sheet: &Sheet| sheet.cells.get("ShdwPattern").and_then(|cell| cell.value.as_ref()).map(Value::number);
+    let on = |sheet: &Sheet| pattern(sheet).flatten().is_some_and(|n| n != 0.0);
+    if pattern(now) == Some(None) {
+        return false;
+    }
+    if !on(was) || !on(now) {
+        return on(was) != on(now);
+    }
+    // The type says no more than whether the shadow is an inner one, which the file hides.
+    super::fx::inner_shadow(was) != super::fx::inner_shadow(now)
+        || ["ShdwForegnd", "ShdwForegndTrans", "ShapeShdwOffsetX", "ShapeShdwOffsetY"].iter().any(|name| !same_in(name, was, now))
+}
+
+/// [`edit`] for a shape that shows another shadow than the file says ([`shows_another`]), `old` being its sheet in the file and `now` the one it shows, whatever says it. A shape that shows none
+/// is written hidden. For any other shadow an attribute that nothing gives any more is taken out: the file may have it from what the shape followed before.
+pub(crate) fn edit_followed(old: &Sheet, now: &Sheet, shown: Cow<'_, Sheet>, style: &mut StyleEdit) {
+    if super::fx::shadow_on(now) {
+        edit(None, &shown, style);
+        return;
+    }
+    let mut none = shown.into_owned();
+    if let Some(off) = Value::from_number(0.0) {
+        put(&mut none, "ShdwPattern", off);
+    }
+    edit(Some(old), &none, style);
+}
+
+/// What an edit of a shape of the file writes of its shadow, `shown` being what [`shown_unless`] gives for the model's sheet: the style cells say what the shape shows now, an inner shadow hidden.
+/// A cell neither the shape nor what it inherits holds any more is taken out of the style where the shape's sheet in the file, `old`, holds it, and with no `old` whatever held it; a value no
+/// attribute can say leaves the attribute as it is.
+pub(crate) fn edit(old: Option<&Sheet>, shown: &Sheet, style: &mut StyleEdit) {
     let inner = super::fx::inner_shadow(shown) && super::fx::shadow_on(shown);
     style.changes.retain(|(c, _)| !SHADOW_CELLS.contains(c));
     for name in SHADOW_CELLS {
@@ -249,7 +310,7 @@ pub(crate) fn edit(old: &Sheet, shown: &Sheet, style: &mut StyleEdit) {
                     style.changes.push((cell, Some(value)));
                 }
             }
-            None if old.cells.contains_key(name) => style.changes.push((cell, None)),
+            None if old.is_none_or(|old| old.cells.contains_key(name)) => style.changes.push((cell, None)),
             None => {}
         }
     }
@@ -280,13 +341,13 @@ pub(crate) fn needs_data(model: &Sheet, markup: &Sheet) -> bool {
 }
 
 /// Makes DiaCraft's items for the six cells anew, for a style that says `markup` ([`markup_cells`]) after an edit: each carries the model's cell, says the model has none, or is not needed
-/// because the markup says what the model holds.
-pub(crate) fn restate(t: &mut Tier2, model: &Sheet, markup: &Sheet) {
+/// because the markup says what the model holds. A reader makes no cell of those of `left_out`, which the data carries whatever the markup says.
+pub(crate) fn restate(t: &mut Tier2, model: &Sheet, markup: &Sheet, left_out: &[&str]) {
     t.cells.retain(|name, _| !SHADOW_CELLS.contains(&name.as_str()));
     t.gone.retain(|g| !matches!(g, Gone::Cell(n) if SHADOW_CELLS.contains(&n.as_str())));
     for name in SHADOW_CELLS {
         match (model.cells.get(name), markup.cells.get(name)) {
-            (Some(have), Some(read)) if reads_as(have, read) => {}
+            (Some(have), Some(read)) if reads_as(have, read) && !left_out.contains(&name) => {}
             (Some(have), _) => {
                 t.cells.insert(CellName::new(name), have.clone());
             }
@@ -307,3 +368,7 @@ pub(crate) fn stamp(t: &mut Tier2, markup: &Sheet) {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../../unit-tests/crates/odg/src/write/styling/shadow/tests.rs"]
+mod tests;

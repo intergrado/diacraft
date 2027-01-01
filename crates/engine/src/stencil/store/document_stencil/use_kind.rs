@@ -15,8 +15,6 @@ pub(crate) struct Use {
     pub document: usize,
     /// The shapes that carry a data graphic it defines.
     pub graphics: usize,
-    /// Whether a `USE` finds it by its universal name, which a new `NameU` would lose.
-    pub by_universal_name: bool,
     /// Whether a `USE` finds it by its `Name` alone, which a new `Name` would lose.
     pub by_name: bool,
 }

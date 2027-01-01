@@ -12,8 +12,11 @@ mod child;
 mod claim;
 mod form;
 mod head;
+mod other_kind;
 
 pub use form::Form;
+
+pub use other_kind::OtherKind;
 
 use crate::ns::OFFICE;
 use crate::package::unescape;

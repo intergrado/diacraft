@@ -7,6 +7,7 @@
 //! wears in `dresses.rs`, the new masters' descriptors in `masters.rs` and what the catalogue knows of each master in `tables.rs`, all four written
 //! from the specs. The rules are ([`ALIASES`]).
 
+mod captions;
 pub(in crate::stencil) mod draw;
 pub(in crate::stencil) mod dresses;
 pub(in crate::stencil) mod facts;
@@ -227,11 +228,16 @@ const fn name_of(id: &str) -> &'static str {
 /// Draws a master of the family over its descriptor's placeholder.
 fn finish(spec: &MasterSpec, units: Units, shape: &mut Shape) {
     draw::finish(spec, units, shape);
+    captions::finish(spec.id, shape);
 }
 
 #[cfg(test)]
 #[path = "../../../../../../unit-tests/crates/engine/src/stencil/families/tables/family_software_notation/fragnode_tests.rs"]
 mod fragnode_tests;
+
+#[cfg(test)]
+#[path = "../../../../../../unit-tests/crates/engine/src/stencil/families/tables/family_software_notation/interface_angle_tests.rs"]
+mod interface_angle_tests;
 
 #[cfg(test)]
 #[path = "../../../../../../unit-tests/crates/engine/src/stencil/families/tables/family_software_notation/keywords_tests.rs"]

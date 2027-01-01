@@ -46,7 +46,9 @@ fn script_boxes_and_lines_come_from_the_tables() {
     assert_eq!((sub.size, sub.offset), (0.6, 0.14));
     assert_eq!((sup.size, sup.offset), (0.65, 0.477));
     let underline = face.underline().expect("underline");
-    assert_eq!((underline.top, underline.thickness), (-0.12, 0.06));
+    assert_eq!((underline.top, underline.thickness, underline.middle), (-0.12, 0.06, true));
+    let finished = face.underline_line("Tables").expect("finished underline");
+    assert_eq!((finished.top, finished.thickness, finished.middle), (-0.09, 0.06, true));
     let strike = face.strikeout().expect("strikeout");
     assert_eq!((strike.top, strike.thickness), (0.25, 0.04));
 }

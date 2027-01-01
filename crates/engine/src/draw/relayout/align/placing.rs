@@ -24,6 +24,7 @@ use super::stack;
 use super::stack::Along;
 use super::walk;
 use super::walk::Step;
+use crate::draw::guard_hold::{Guarded, KeptMove};
 use crate::draw::move_lock::MoveLock;
 use crate::draw::read::Reader;
 use crate::draw::route::P;
@@ -42,6 +43,8 @@ pub struct Aligned {
     pub locked: Vec<u32>,
     /// The containers on a locked layer that were passed over.
     pub passed: Vec<u32>,
+    /// The cells a `GUARD` kept.
+    pub guarded: Guarded,
     /// How many shapes named are inside a group, and so are left to it.
     pub inside_groups: usize,
     /// Whether the document changed.
@@ -93,8 +96,15 @@ impl<'a> Placing<'a> {
         let reader = Reader::new(doc);
         let free = read.scope.nodes.len();
         // A shape on a locked layer stays; the others stay along an axis their move lock holds.
-        let stop =
-            |(i, p): (usize, &&Piece)| if i < free { MoveLock::of(&reader, &SheetRef::Shape(p.at.clone())) } else { MoveLock { x: true, y: true } };
+        // A GUARD holds its axis here as a move lock does.
+        let stop = |(i, p): (usize, &&Piece)| {
+            if i < free {
+                let sheet = SheetRef::Shape(p.at.clone());
+                KeptMove::of(doc, page, &reader, p.id, &sheet).with(MoveLock::of(&reader, &sheet))
+            } else {
+                MoveLock { x: true, y: true }
+            }
+        };
         let stops: Vec<MoveLock> = pieces.iter().enumerate().map(stop).collect();
         let mut boxes: Vec<_> = pieces.iter().map(|p| p.bounds()).collect();
         if !links.is_empty() {
@@ -263,8 +273,9 @@ pub fn autoalign(doc: &mut Document, page: u32, ids: Option<&[u32]>) -> Result<A
     let layout = current(doc, page)?;
     let places = Placing::new(doc, page, &read, &layout, layout.avenue, false)?.places();
     let paths = moves_of(&read.scope, &places)?;
-    let passed = carry_out(doc, page, &before, &paths, &[], false)?;
+    let (passed, guarded) = carry_out(doc, page, &before, &paths, &[], false)?;
     Ok(Aligned {
+        guarded,
         shapes: read.scope.nodes.len(),
         moved: paths.len(),
         passed,
@@ -283,8 +294,9 @@ pub fn autoalign_space(doc: &mut Document, page: u32, ids: Option<&[u32]>, gap: 
     let gap = spacing::gap_of(&layout, gap)?;
     let places = Placing::new(doc, page, &read, &layout, gap, true)?.places();
     let paths = moves_of(&read.scope, &places)?;
-    let passed = carry_out(doc, page, &before, &paths, &[], false)?;
+    let (passed, guarded) = carry_out(doc, page, &before, &paths, &[], false)?;
     Ok(Spaced {
+        guarded,
         shapes: read.scope.nodes.len(),
         moved: paths.len(),
         gap,

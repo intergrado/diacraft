@@ -4,26 +4,30 @@
 //! * Our rule: a drop of a calendar, a Gantt Chart frame or a timeline builds it with its defaults in the drop's own undo step, and a program's drop opens no dialog; a
 //!   milestone, an interval, a marker, an appointment or a multi-day event takes its dates from where it lands; a form that follows another refuses a page with nothing to follow, and the drop
 //!   changes nothing.
-//! * **Dates** (ours, AGENTS.md): every date goes through `jiff`, and the default dates are the session's clock's day in UTC: nothing reads the machine's time zone or language.
+//! * **Dates** (ours, AGENTS.md): every date goes through `jiff`, and the default dates are the day of the session's clock in its time zone, the computer's. Nothing reads the machine's language.
 
 pub(crate) mod calendar;
 pub(crate) mod dates;
+pub(crate) mod follow;
 pub(crate) mod gantt;
 pub(crate) mod parts;
 pub(crate) mod timeline;
-
-pub use dates::add_days;
 
 use diacraft_doc::Document;
 use jiff::civil::Date;
 use serde_json::{Value, json};
 
 use crate::draw::Problem;
+use crate::local_time::Now;
+
+/// The `User` rows that name the shape another belongs to by its `ID`: the timeline a mark stands on, and the frame of the Gantt chart a part is of. The page's index notes the chunks that hold
+/// one (`draw/page/page_index.rs`).
+pub(crate) const OWNER_ROWS: [&str; 2] = ["Timeline", "GanttChart"];
 
 /// What the window's drop dialog of the shape `id` of `page` starts from (ours): the command that builds it (`calendar.configure`, `gantt.chart` or
 /// `timeline.configure`), the shape's kind, and the params that command takes, holding what the shape holds now (for a part of a Gantt chart, its chart's frame). `None` for a shape no
-/// schedule command works on. `now` is the session's clock (seconds since 1970), for the defaults of a shape that holds no dates yet.
-pub fn settings(doc: &Document, page: u32, id: u32, now: Option<i64>) -> Option<Value> {
+/// schedule command works on. `now` is the session's moment, for the defaults of a shape that holds no dates yet.
+pub fn settings(doc: &Document, page: u32, id: u32, now: Option<&Now>) -> Option<Value> {
     let today = dates::today(now).unwrap_or(Date::constant(2000, 1, 1));
     let master = parts::master_id(doc, page, id)?;
     if let Some(kind) = calendar::Kind::of(master) {

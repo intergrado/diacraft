@@ -120,7 +120,7 @@ fn a_drag_from_the_begin_let_go_over_the_end_closes_the_path_and_it_takes_the_fi
 }
 
 #[test]
-fn the_first_vertex_of_a_path_of_more_than_one_segment_is_still_dragged_with_the_pencil() {
+fn a_path_of_more_than_one_segment_goes_on_from_its_first_vertex_with_the_pencil() {
     let mut w = edit_window([1280.0, 900.0]);
     let id = {
         let answer = w.state_mut().execute("shape.draw", &json!({"page": 1, "tool": "line", "points": [[4, 3], [6, 3]]})).unwrap();
@@ -131,8 +131,8 @@ fn the_first_vertex_of_a_path_of_more_than_one_segment_is_still_dragged_with_the
     run_command(&mut w, "tool.pencil", json!({}));
     drag_with(&mut w, (4.0, 3.0), (3.0, 2.0), Modifiers::NONE);
     assert_eq!(shape_ids(&w), vec![id], "no new shape");
-    assert_eq!(next_undo(&w).as_deref(), Some("Move Vertex"));
-    assert_path(&path(&mut w, id), &[(3.0, 2.0), (6.0, 3.0), (6.0, 4.0)]);
+    assert_eq!(next_undo(&w).as_deref(), Some("Add Segment"));
+    assert_path(&path(&mut w, id), &[(3.0, 2.0), (4.0, 3.0), (6.0, 3.0), (6.0, 4.0)]);
 }
 
 #[test]

@@ -118,6 +118,55 @@ fn a_picture_the_frame_uses_is_not_let_go_to_make_room_that_would_not_be_enough(
     assert_eq!(Arc::strong_count(&big), 1);
 }
 
+/// A pixmap of `side` by `side` clear pixels.
+fn square(side: u16) -> Arc<Pixmap> {
+    Arc::new(Pixmap::new(side, side))
+}
+
+fn key_of(part: &Arc<Media>) -> (usize, u8) {
+    (Arc::as_ptr(part) as usize, u8::MAX)
+}
+
+#[test]
+fn a_halved_picture_is_kept_with_its_picture_weighed_and_let_go_with_it() {
+    let mut cache = Pictures::with_limits(64, 2_000);
+    let first = media(png());
+    let raster = first.bytes.len() as u64 + 8 * 8 * 4;
+    let Decoded::Raster(pixels) = cache.get(&first, &mut DecodeRoom::unlimited()) else { panic!("a raster") };
+    cache.keep_halving(key_of(&first), &pixels, (2, 2), &square(4));
+    assert_eq!(cache.held, raster + 4 * 4 * 4);
+    cache.keep_halving(key_of(&first), &pixels, (3, 3), &square(3));
+    let found = |cache: &mut Pictures, to| cache.halving_on_the_way(key_of(&first), &pixels, to).map(|(at, pixmap)| (at, pixmap.width()));
+    assert_eq!(found(&mut cache, (4, 4)), Some(((2, 2), 4)), "an odd step is on the way to no other");
+    assert_eq!(found(&mut cache, (3, 3)), Some(((3, 3), 3)));
+    assert_eq!(found(&mut cache, (0, 1)), None, "further down than asked");
+    assert_eq!(cache.decoded, 1, "a halved picture is no decode");
+    // What the next frame does not use is let go with its halved pictures to make room.
+    cache.begin_frame();
+    let next = media(noise(1_800));
+    cache.get(&next, &mut DecodeRoom::unlimited());
+    assert_eq!((cache.len(), cache.held), (1, 1_800));
+}
+
+#[test]
+fn a_halved_picture_past_the_bounds_is_not_kept() {
+    let mut cache = Pictures::with_limits(64, 600);
+    let part = media(png());
+    let Decoded::Raster(pixels) = cache.get(&part, &mut DecodeRoom::unlimited()) else { panic!("a raster") };
+    let before = cache.held;
+    cache.keep_halving(key_of(&part), &pixels, (1, 1), &square(32));
+    assert_eq!(cache.held, before);
+    assert!(cache.halving_on_the_way(key_of(&part), &pixels, (1, 1)).is_none());
+}
+
+#[test]
+fn a_halved_picture_of_a_part_that_is_not_kept_is_not_kept() {
+    let mut cache = Pictures::with_limits(64, 600);
+    let part = media(png());
+    cache.keep_halving(key_of(&part), &square(8), (1, 1), &square(4));
+    assert_eq!((cache.len(), cache.held), (0, 0));
+}
+
 #[test]
 fn clearing_lets_go_of_every_part() {
     let mut cache = Pictures::default();

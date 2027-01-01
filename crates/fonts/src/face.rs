@@ -6,24 +6,32 @@
 //! goes through `skrifa` and `harfrust`, which bounds-check what they read, and a face whose tables won't parse is never made:
 //! [`Face::new`] returns `None`.
 
+mod characters;
+mod compose;
 mod font_bytes;
 mod outline;
 mod path_pen;
 mod shape_params;
+mod symbol;
+mod underline;
+mod weight_axis;
 
+pub use compose::{may_come_apart, parts_of};
 pub use outline::Outline;
 pub use shape_params::ShapeParams;
+pub use underline::Stroke;
 
+pub(crate) use compose::may_build;
 pub(crate) use font_bytes::FontBytes;
 use path_pen::PathPen;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
+use underline::stroke;
+pub(crate) use weight_axis::{BOLD_CLASS, WeightAxis};
 
 use harfrust::{Buffer, Direction, Feature, Language, Script, ShapeOptions, ShaperFont, Tag};
 use kurbo::BezPath;
-use skrifa::font::Kind;
-use skrifa::font::attribute::Style;
-use skrifa::font::name::NameId;
+use skrifa::font::{Kind, attribute::Style, name::NameId};
 use skrifa::raw::tables::name::{Encoding, Name, NameRecord, NameString, language_id_to_bcp47};
 use skrifa::raw::types::F48Dot16;
 use skrifa::raw::{FontData, TableProvider};
@@ -59,15 +67,6 @@ pub struct ScriptBox {
     pub offset: f64,
 }
 
-/// A line the face recommends: the underline from the `post` table, the strikeout from `OS/2`.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Stroke {
-    /// The distance from the baseline to the top of the line, as a share of the em. Below the baseline it is negative.
-    pub top: f64,
-    /// The line's thickness, as a share of the em.
-    pub thickness: f64,
-}
-
 /// One glyph the shaper produced, in font units.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ShapedGlyph {
@@ -83,9 +82,10 @@ struct FaceInner {
     id: u64,
     family: String,
     style: String,
-    bold: bool,
     italic: bool,
     weight: u16,
+    /// Where the font's weight axis is set to, if it has one ([`Face::at_weight`]).
+    setting: Option<f32>,
     bytes: FontBytes,
     index: u32,
     upem: u16,
@@ -128,19 +128,15 @@ impl Face {
     /// A face from `bytes`, the `index`th of a collection (0 for a plain font). `None` if the tables don't parse, or the font can't be a
     /// face: see [`face_upem`] (no `head` table, an em out of range, no glyphs, not an `sfnt` font).
     pub(crate) fn new(bytes: FontBytes, index: u32) -> Option<Face> {
-        contained(|| Face::parse(bytes, index)).flatten()
+        contained(|| Face::from_font(bytes.clone(), index, Font::new(bytes.blob(), index)?, None)).flatten()
     }
 
-    fn parse(bytes: FontBytes, index: u32) -> Option<Face> {
-        let font = Font::new(bytes.blob(), index)?;
-        Face::from_font(bytes, index, font)
-    }
-
-    /// A face of `font`, which was read from `bytes`.
-    fn from_font(bytes: FontBytes, index: u32, font: Font) -> Option<Face> {
+    /// A face of `font`, which was read from `bytes`, with its weight axis at `setting`.
+    fn from_font(bytes: FontBytes, index: u32, font: Font, setting: Option<f32>) -> Option<Face> {
+        let font = setting.map_or_else(|| font.clone(), |setting| weight_axis::set_to(&font, setting));
         let upem = face_upem(&font)?;
         let (family, style) = face_names(&font).unwrap_or_else(|| ("Unnamed".to_owned(), "Regular".to_owned()));
-        let (weight, italic) = declared_style(&font, &style);
+        let (declared, italic) = declared_style(&font, &style);
         let u = f64::from(upem);
         let (subscript, superscript) = script_boxes(&font, u);
         let styles = font.style_metrics();
@@ -150,9 +146,9 @@ impl Face {
             id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
             family,
             style,
-            bold: weight >= 600,
             italic,
-            weight,
+            weight: setting.map_or(declared, weight_axis::class_of),
+            setting,
             index,
             upem,
             subscript,
@@ -179,9 +175,9 @@ impl Face {
             id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
             family: "(no font)".to_owned(),
             style: "Regular".to_owned(),
-            bold: false,
             italic: false,
             weight: 400,
+            setting: None,
             bytes: FontBytes::Static(&[]),
             index: 0,
             upem: 1000,
@@ -214,13 +210,13 @@ impl Face {
     }
     /// Is the face itself bold (a weight of 600 or more)?
     pub fn is_bold(&self) -> bool {
-        self.0.bold
+        self.0.weight >= BOLD_CLASS
     }
     /// Is the face itself italic or oblique?
     pub fn is_italic(&self) -> bool {
         self.0.italic
     }
-    /// The `OS/2` weight class, 1 to 1000; 400 is regular.
+    /// The weight class, 1 to 1000; 400 is regular. It is that of the `OS/2` table, or where the font's weight axis is set to.
     pub fn weight(&self) -> u16 {
         self.0.weight
     }
@@ -279,7 +275,7 @@ impl Face {
         .flatten()
     }
 
-    /// The font file's bytes, for a renderer that draws glyphs itself, with [`Face::index`].
+    /// The font file's bytes, for a renderer that draws glyphs itself, with [`Face::index`] and [`Face::axis_setting`].
     pub fn data(&self) -> &[u8] {
         self.0.bytes.get()
     }
@@ -304,15 +300,6 @@ impl Face {
     pub fn script_box(&self, raised: bool) -> Option<ScriptBox> {
         if raised { self.0.superscript } else { self.0.subscript }
     }
-    /// The underline the face recommends, from its `post` table.
-    pub fn underline(&self) -> Option<Stroke> {
-        self.0.underline
-    }
-    /// The strikeout the face recommends, from its `OS/2` table.
-    pub fn strikeout(&self) -> Option<Stroke> {
-        self.0.strikeout
-    }
-
     /// Has a call into this face's tables ever panicked? Such a face answers as one with nothing in it from then on, and a layout says
     /// so (`Note::FaceFailed`).
     pub fn is_broken(&self) -> bool {
@@ -400,18 +387,6 @@ impl Face {
         })
     }
 
-    /// Does the face draw `c`: does its cmap map it to a glyph the renderer can draw? In a face that holds pictures of glyphs
-    /// ([`Face::has_pictures`]), only a glyph whose outline puts ink on the page is drawn ([`Outline::has_ink`]): not a blank outline, and not
-    /// one of points that enclose no area, which a Mac's colour emoji face keeps beside each picture. A face with no
-    /// pictures draws what it maps, and a blank glyph there is a blank: U+2800, the blank Braille pattern, is no space to Unicode and draws
-    /// nothing in every face.
-    pub fn draws(&self, c: char) -> bool {
-        if !self.covers(c) {
-            return false;
-        }
-        !self.has_pictures() || self.outline_glyph(self.glyph_for(c)).has_ink()
-    }
-
     /// The glyph the cmap gives `c`; 0, the `.notdef` glyph, if there is none.
     pub fn glyph_for(&self, c: char) -> u32 {
         self.guard(|| self.font().and_then(|f| f.charmap().map_unicode(c)).map_or(0, |g| g.to_u32())).unwrap_or(0)
@@ -473,10 +448,17 @@ impl Face {
     }
 
     fn shape_with_shaper(&self, text: &str, params: &ShapeParams<'_>) -> Option<Vec<ShapedGlyph>> {
+        let glyphs = self.run_shaper(text.char_indices().map(|(at, c)| (c, at)), params)?;
+        // A letter the shaper could not join from the face's parts is taken apart first.
+        Some(self.shape_apart(text, params, &glyphs).unwrap_or(glyphs))
+    }
+
+    /// Shape `chars`, each with the byte offset of the cluster it belongs to.
+    fn run_shaper(&self, chars: impl Iterator<Item = (char, usize)>, params: &ShapeParams<'_>) -> Option<Vec<ShapedGlyph>> {
         let font = ShaperFont::new(self.font()?);
         let mut buffer = Buffer::new();
-        for (i, c) in text.char_indices() {
-            buffer.push(u32::from(c), u32::try_from(i).ok()?);
+        for (c, at) in chars {
+            buffer.push(u32::from(c), u32::try_from(at).ok()?);
         }
         buffer.guess_segment_properties();
         if let Some(s) = params.script.and_then(|t| Script::from_iso15924_tag(Tag::new(&t))) {
@@ -653,12 +635,6 @@ fn script_boxes(font: &Font, upem: f64) -> (Option<ScriptBox>, Option<ScriptBox>
         Some(ScriptBox { size: share(m.y_size, upem), offset: share(m.y_offset, upem) })
     };
     (make(style.subscript), make(style.superscript))
-}
-
-fn stroke(d: Option<skrifa::font::metrics::Decoration>, upem: f64) -> Option<Stroke> {
-    let d = d?;
-    let (top, thickness) = (share(d.position, upem), share(d.thickness, upem));
-    (top.is_finite() && thickness.is_finite() && thickness > 0.0 && thickness < 0.5 && top.abs() < 2.0).then_some(Stroke { top, thickness })
 }
 
 /// The weight and slant a face declares: the `OS/2` class, else its style name.

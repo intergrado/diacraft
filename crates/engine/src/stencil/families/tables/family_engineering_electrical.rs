@@ -7,8 +7,15 @@
 //! (a name a classic stencil shares is found in
 //! it first, `find_master_in`), (no look names a standard or claims to conform to one).
 
+pub(in crate::stencil) mod classic;
+pub(in crate::stencil) mod coil;
+pub(in crate::stencil) mod drawn;
+pub(in crate::stencil) mod ground;
 pub(in crate::stencil) mod kit;
+pub(in crate::stencil) mod labels;
+pub(in crate::stencil) mod light;
 pub(in crate::stencil) mod look;
+pub(in crate::stencil) mod mercury;
 pub(in crate::stencil) mod parts;
 pub(in crate::stencil) mod tables;
 
@@ -322,6 +329,8 @@ fn figure_of(id: &str) -> Option<(&'static Ee, look::Builders)> {
 fn finish(spec: &MasterSpec, units: Units, shape: &mut Shape) {
     if let Some((ee, builders)) = figure_of(spec.id) {
         look::finish(ee, builders, units, shape);
+        ground::menu(ee, shape);
+        labels::clear(ee, shape);
     }
 }
 

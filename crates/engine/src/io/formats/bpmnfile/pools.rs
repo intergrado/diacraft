@@ -4,12 +4,14 @@ use std::borrow::Cow;
 use std::sync::Arc;
 
 use diacraft_bpmn::Notes;
-use diacraft_bpmn::model::{Frame, Label, Page};
+use diacraft_bpmn::model::{Frame, Label, Page, Pool as ModelPool};
 use diacraft_bpmn::notes::class;
-use diacraft_doc::{Document, Shape};
+use diacraft_doc::{Document, Owner, Shape, ShapeRef};
 
 use super::grid::{Frames, PoolFrame};
 use super::rows::{self, Datum, Rows};
+use super::user_rows;
+use crate::draw::container::lane_mark::redraw;
 use crate::draw::container::swimlane::Created;
 use crate::draw::container::swimlane_pool::{self, Pool};
 use crate::draw::container::{Dir, tie_members};
@@ -18,6 +20,9 @@ use crate::graphpage::{Meter, NoMemory};
 
 /// What the model holds for a frame, a list or a lane beside its texts.
 const PART_BYTES: usize = 131_072;
+
+/// What it holds more for a lane with the multi-instance mark in its outline.
+const MARK_BYTES: usize = 65_536;
 
 /// How often the model holds each text of a pool or a lane: as the heading, and as Shape Data.
 const TEXT_COPIES: usize = 4;
@@ -30,7 +35,7 @@ fn text(text: &Arc<str>) -> Datum<'_> {
     Datum::Text(Cow::Borrowed(text))
 }
 
-/// The rows every element has.
+/// The rows every element has. What the file's extension says besides goes on afterwards (`own`).
 pub(super) fn common(label: &Label) -> Rows<'_> {
     vec![("BpmnId", text(&label.id)), ("BpmnName", text(&label.name)), ("BpmnDocumentation", text(&label.documentation))]
 }
@@ -39,8 +44,10 @@ pub(super) fn common(label: &Label) -> Rows<'_> {
 pub(super) fn charge(page: &Page, meter: &mut Meter) -> Result<(), NoMemory> {
     page.pools.iter().try_for_each(|pool| {
         let lanes = pool.lanes.iter().map(|lane| bytes(&lane.label).saturating_add(bytes(&pool.label)));
-        let parts = pool.lanes.len().saturating_add(2).saturating_mul(PART_BYTES);
-        meter.charge(lanes.fold(parts.saturating_add(bytes(&pool.label)), usize::saturating_add))
+        let named = pool.process_name.len().saturating_mul(TEXT_COPIES);
+        let marks = if pool.many { pool.lanes.len().saturating_mul(MARK_BYTES) } else { 0 };
+        let parts = pool.lanes.len().saturating_add(2).saturating_mul(PART_BYTES).saturating_add(marks);
+        meter.charge(lanes.fold(parts.saturating_add(bytes(&pool.label)).saturating_add(named), usize::saturating_add))
     })
 }
 
@@ -63,7 +70,8 @@ pub(super) fn make(doc: &mut Document, id: u32, page: &Page, frames: &Frames) ->
         let (mut shapes, created) = swimlane_pool::shapes(&wanted, first).ok_or(NoMemory)?;
         // The frame, the list, which shows nothing of the file, and the lanes.
         if let Some(frame) = shapes.first_mut() {
-            write(frame, &common(&pool.label));
+            write(frame, &frame_rows(pool));
+            user_rows::of_pool(Arc::make_mut(&mut frame.sheet), pool);
         }
         for (shape, lane) in shapes.iter_mut().skip(2).zip(&pool.lanes) {
             let mut rows = common(&lane.label);
@@ -77,10 +85,35 @@ pub(super) fn make(doc: &mut Document, id: u32, page: &Page, frames: &Frames) ->
             write(shape, &rows);
         }
         let held = page_mut(doc, id).ok_or(NoMemory)?;
+        let first_lane = held.shapes.len().saturating_add(2);
         shapes.into_iter().for_each(|shape| held.push_shape(Arc::new(shape)));
+        if pool.many {
+            mark_lanes(doc, id, first_lane, pool.lanes.len());
+        }
         made.push(created);
     }
     Ok(made)
+}
+
+/// The rows of the frame of `pool`: those of its participant, the name and the type of its process, and how many lanes it has.
+fn frame_rows(pool: &ModelPool) -> Rows<'_> {
+    let mut rows = common(&pool.label);
+    if !pool.process_name.is_empty() {
+        rows.push(("BpmnProcessRef_Name", text(&pool.process_name)));
+    }
+    if let Some(is_public) = pool.is_public {
+        // BPMN 2.0 calls a public process what the row of the frame calls abstract.
+        rows.push(("BpmnProcessRef_ProcessType", Datum::Text(Cow::Borrowed(if is_public { "Abstract" } else { "Private" }))));
+    }
+    rows.push(("BPMNLanes", Datum::Count(pool.lanes.len())));
+    rows
+}
+
+/// Draws the multi-instance mark on the lanes of a pool whose participant stands for two or more: `count` shapes of the page `id` from the place `first` on.
+fn mark_lanes(doc: &mut Document, id: u32, first: usize, count: usize) {
+    for at in (first..first.saturating_add(count)).filter_map(|at| u32::try_from(at).ok()) {
+        redraw(doc, &ShapeRef { owner: Owner::Page(id), path: vec![at] });
+    }
 }
 
 fn write(shape: &mut Shape, rows: &Rows<'_>) {
@@ -98,7 +131,8 @@ fn lane_at(pools: &[PoolFrame], at: (f64, f64)) -> Option<(usize, usize)> {
     pools.iter().enumerate().rev().filter(|(_, pool)| holds(&pool.frame, at)).find_map(|(place, pool)| Some((place, of_pool(pool)?)))
 }
 
-/// Makes each shape whose middle is in a lane a member of it, as a drop into the lane does. Nothing is moved or fitted: the sizes are the file's.
+/// Makes each shape whose middle is in a lane a member of it and of the pool's list of lanes, as a drop into the lane does (a pool of a file has no phase). One that an
+/// expanded sub-process holds is in no lane by itself, for the sub-process is (`scopes`). Nothing is moved or fitted: the sizes are the file's.
 pub(super) fn join(doc: &mut Document, id: u32, page: &Page, frames: &Frames, pools: &[Created], nodes: &[u32], notes: &mut Notes) {
     if pools.is_empty() {
         return;
@@ -106,10 +140,14 @@ pub(super) fn join(doc: &mut Document, id: u32, page: &Page, frames: &Frames, po
     let ties: Vec<(u32, u32)> = nodes
         .iter()
         .zip(&frames.nodes)
-        .filter_map(|(node, frame)| {
+        .zip(&page.nodes)
+        .filter(|(_, node)| node.inside.is_none())
+        .filter_map(|((node, frame), _)| {
             let (pool, lane) = lane_at(&frames.pools, frame.centre)?;
-            Some((*pools.get(pool)?.lanes.get(lane)?, *node))
+            let made = pools.get(pool)?;
+            Some([(*made.lanes.get(lane)?, *node), (made.lane_list, *node)])
         })
+        .flatten()
         .collect();
     if tie_members(doc, id, &ties).is_err() {
         let names = page.pools.iter().map(|pool| pool.label.name.as_ref()).next().unwrap_or_default();

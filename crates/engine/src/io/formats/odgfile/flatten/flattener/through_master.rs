@@ -11,7 +11,7 @@ impl Flattener<'_, '_, '_> {
     /// The text and the picture the shape shows, its own or its master's ([`Flattener::through_master`]).
     pub(super) fn master_shown(&self, at: &ShapeRef, shape: &Shape, master: &Shape) -> Shown {
         // The master's text with the shape's own field values in its fields: the copy holds what the shape shows.
-        let text = shape.text.clone().or_else(|| master.text.as_ref().map(|m| diacraft_calc::inherited_text(&self.look.res, at, m)));
+        let text = shape.text.clone().or_else(|| master.text.as_ref().map(|m| self.draw.worked().inherited_text(at, m)));
         // The `Id` of the master's `Rel` names a row of the master's part, which on a page is another row's or no row's: the copy names none, and a writer gives it a row of its page.
         let foreign = if shape.foreign.is_none() && shape.kind == diacraft_doc::ShapeType::Foreign {
             master.foreign.as_deref().map(|held| Arc::new(ForeignData { rel_id: None, ..held.clone() }))
@@ -49,7 +49,9 @@ impl Flattener<'_, '_, '_> {
         // The rows the text names: a row of the master that no marker of the text reaches shows nothing, and the link to the master has it for the shape that is read again. Row 0 of the character and
         // paragraph rows is the one a text with no marker of its own is formatted by.
         work.tick(text.map_or(0, |text| text.parts.len()) as u64)?;
-        let rows = named_rows(text);
+        let mut rows = named_rows(text);
+        // (The stops of row 0 are those of a text with no marker of its own.)
+        rows.tabs.insert(0);
         for (name, wanted) in [("Character", &rows.characters), ("Paragraph", &rows.paragraphs), ("Tabs", &rows.tabs), ("Field", &rows.fields)] {
             self.merge_text_section(name, wanted, master, rebind, sheet, work)?;
         }

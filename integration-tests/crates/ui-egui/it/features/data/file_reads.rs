@@ -6,8 +6,9 @@ mod org_chart;
 mod quick_import;
 mod refresh;
 mod selector;
+mod work_notices;
 
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::Duration;
 
 use diacraft_engine::{FileWork, FilesRead, Session};
@@ -21,6 +22,9 @@ use crate::support::{Rest, TempDir, Window, fast_window, run_command};
 const COSTS: &str = "ID,Name,Cost\n1,Ann,12\n2,Bo,20\n3,Cy,7\n";
 /// The same with a fourth row.
 const MORE: &str = "ID,Name,Cost\n1,Ann,12\n2,Bo,20\n3,Cy,7\n4,Di,5\n";
+
+/// A read that a [`Held`] reader counts as running: dropped when the read is over, however it ends.
+struct Running<'a>(&'a Mutex<Gate>);
 
 /// A reader of data files that a test holds back.
 #[derive(Clone, Default)]
@@ -61,9 +65,10 @@ impl Held {
                 break;
             }
         }
-        now.running -= 1;
         let breaks = now.breaks;
         drop(now);
+        // The read is running until it has ended, also by a panic.
+        let _running = Running(gate);
         assert!(!breaks, "the reader broke");
         FileWork::run(work)
     }
@@ -111,6 +116,13 @@ impl Held {
         until(w, "a read begins", |_| self.begun().len() >= reads);
         frames(w);
         assert_eq!(self.begun().len(), reads, "{:?}", self.begun());
+    }
+}
+
+impl Drop for Running<'_> {
+    fn drop(&mut self) {
+        // A lock that a panic has poisoned still holds the count.
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).running -= 1;
     }
 }
 

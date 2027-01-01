@@ -157,8 +157,34 @@ fn ceiling_and_floor_of_a_large_number_take_the_multiple_on_their_own_side() {
     assert_eq!(stored_of("FLOOR(549755813888.6, 1)"), 549_755_813_888.0);
     assert_eq!(stored_of("CEILING(1000000000000.25, 1)"), 1_000_000_000_001.0);
     assert_eq!(stored_of("FLOOR(1000000000000.75, 1)"), 1_000_000_000_000.0);
-    assert_eq!(stored_of("CEILING(562949953421312.25, 1)"), 562_949_953_421_312.0);
+    assert_eq!(stored_of("CEILING(562949953421312.25, 1)"), 562_949_953_421_313.0);
     check_table(&[("CEILING", "CEILING(0.3, 0.1)", E::N(0.3)), ("FLOOR", "FLOOR(0.3, 0.1)", E::N(0.3))]);
+}
+
+/// From 2^49 up four units of `f64::EPSILON` relative to a number are half a unit or more, so the fuzz stays under a quarter: a number half a unit off a whole
+/// number is not taken for it. The quotients a rounding error left a hair off a whole number still count as that number.
+#[test]
+fn a_half_above_2_to_the_49_is_not_taken_for_a_whole_number() {
+    for (formula, want) in [
+        ("TRUNC(562949953421312.5, 0)", 562_949_953_421_312.0),
+        ("TRUNC(-562949953421312.5, 0)", -562_949_953_421_312.0),
+        ("ROUND(562949953421312.5, 0)", 562_949_953_421_313.0),
+        ("ROUND(-562949953421312.5, 0)", -562_949_953_421_313.0),
+        ("CEILING(562949953421312.5, 1)", 562_949_953_421_313.0),
+        ("CEILING(-562949953421312.5)", -562_949_953_421_313.0),
+        ("FLOOR(562949953421312.5, 1)", 562_949_953_421_312.0),
+        ("FLOOR(-562949953421312.5)", -562_949_953_421_312.0),
+        ("CEILING(0.3/0.1)", 3.0),
+        ("FLOOR(0.3/0.1)", 3.0),
+        ("ROUND(0.3/0.1, 0)", 3.0),
+        ("TRUNC(0.3/0.1, 0)", 3.0),
+        ("CEILING(0.29*100)", 29.0),
+        ("FLOOR(0.29*100)", 29.0),
+        ("ROUND(0.29*100, 0)", 29.0),
+        ("TRUNC(0.29*100, 0)", 29.0),
+    ] {
+        assert_eq!(stored_of(formula), want, "{formula}");
+    }
 }
 
 #[test]

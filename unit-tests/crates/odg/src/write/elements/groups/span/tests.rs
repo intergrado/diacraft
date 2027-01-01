@@ -51,6 +51,7 @@ fn a_group(local_pin: f64) -> NewShape {
         outer: Affine::IDENTITY,
         outer_turn: crate::write::elements::own::PageTurn::NONE,
         at: diacraft_doc::ShapeRef::top(diacraft_doc::Owner::Page(0), 0),
+        object: None,
     }
 }
 

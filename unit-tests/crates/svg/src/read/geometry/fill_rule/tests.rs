@@ -6,7 +6,7 @@ use proptest::prelude::*;
 const SAMPLES: &[&str] = &[
     "M0 0 L10 0 10 10 Z",
     "M0 0 A5 5 0 0 1 10 0",
-    "M0 0 A1e9 1e-4 45 1 1 1e8 1",
+    "M0 0 A100 1 45 1 1 10 1",
     "m1 1 c1 1 2 2 3 3 s1 1 2 2 q1 1 2 2 t3 3",
     "M0 0 H10 V10 H0 Z M2 2 H8 V8 H2 Z",
     "M0 0 a0 0 0 0 0 0 0",
@@ -200,7 +200,7 @@ fn winding_differs_at_grid(lines: &[Line], columns: &[f64], rows: &[f64]) -> boo
 }
 
 fn parsed(d: &str) -> BezPath {
-    path_data(d, 0.01, &mut Segments::new(10_000)).expect("a path")
+    path_data(d, 0.01, &mut Segments::new(10_000)).unwrap_or_else(|e| panic!("`{d}` is not read as a path: {e:?}"))
 }
 
 #[test]
@@ -221,9 +221,16 @@ fn nonzero_and_even_odd_differ_for_a_star_and_a_doubled_square_and_agree_for_a_r
 #[test]
 fn the_crossing_rows_agree_with_winding_numbers_on_the_test_samples() {
     for d in SAMPLES {
-        let Ok(path) = path_data(d, 0.01, &mut Segments::new(10_000)) else { continue };
+        let path = parsed(d);
         assert_eq!(rules_differ(&path), by_winding_numbers(&path), "{d}");
     }
+}
+
+/// The radii of an arc grow until it reaches its end. One that grows past what is drawn is refused in words, and is no sample of a path.
+#[test]
+fn an_arc_that_grows_past_what_is_drawn_is_no_path() {
+    let refused = path_data("M0 0 A1e9 1e-4 45 1 1 1e8 1", 0.01, &mut Segments::new(10_000)).expect_err("refused");
+    assert!(format!("{refused:?}").contains("an arc too large to draw"), "{refused:?}");
 }
 
 #[test]

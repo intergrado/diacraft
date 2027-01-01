@@ -3,15 +3,18 @@
 //! Each option the format documents is **the file's own**: a flag of `SnapSettings`, `GlueSettings` or `SnapExtensions`, or the boolean
 //! `DynamicGridEnabled` (the flags are [`OPTIONS`]'s), and the isometric angles are its `SnapAngles` ([`Angles`]). A
 //! change sets or clears its own flag and keeps every other bit as read; a word that is text is left alone and the change is refused; the
-//! windows part's copies are never read or written. The Snap and Glue switches and the six strengths ([`Strength`])
-//! are DiaCraft's own data, in its part (`PART_CHILD`). A default is the
+//! windows part's copies are never read or written. The Snap and Glue switches are DiaCraft's own data, in its part (`PART_CHILD`).
+//! The six strengths ([`Strength`]) are not the drawing's: they are the
+//! person's, held by the session, and no file keeps them. A default is the
 //! documented one where a page gives one, else the flag most sample files set, a count flag by flag and not any one file's values:
 //! [`blank_drawing`]'s words are `SnapSettings` 65847, `GlueSettings` 9, `SnapExtensions` 34 and `DynamicGridEnabled` 1.
 
+mod in_force;
 mod strength;
 
 pub use strength::Strength;
 
+pub(crate) use in_force::InForce;
 use std::sync::Arc;
 
 use diacraft_doc::{Document, SnapWords};
@@ -20,14 +23,17 @@ use super::angles::Angles;
 
 macro_rules! options {
     ($($field:ident = $name:literal, $home:expr, $flag:literal, $default:literal, $doc:literal;)*) => {
-        /// The options of Snap & Glue the document holds, each a boolean, the six snap strengths in screen pixels ([`Strength`]) and the isometric angles ([`Angles`]).
+        /// The options of Snap & Glue the document holds, each a boolean, and the isometric angles ([`Angles`]), with the six snap strengths in screen pixels
+        /// that the snap pulls by ([`Strength`], the person's).
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
         pub struct SnapSettings {
             $(#[doc = $doc] pub $field: bool,)*
-            /// How far each kind of target pulls, in screen pixels. DiaCraft's part.
+            /// How far each kind of target pulls, in screen pixels. The person's, not the document's.
             pub strength: Strength,
             /// The isometric angles (`SnapAngles`), which `ext_isometric` draws its lines at.
             pub angles: Angles,
+            /// Whether the drawing shows its guides (`ShowGuides`): a hidden one pulls and holds nothing anew. The box of the drawing's first window; another window says its own ([`SnapSettings::in_a_window`]).
+            pub guides_shown: bool,
         }
 
         /// Every option, in the order of the struct.
@@ -38,19 +44,19 @@ macro_rules! options {
 
         impl Default for SnapSettings {
             fn default() -> Self {
-                SnapSettings { $($field: $default,)* strength: Strength::default(), angles: Angles::default() }
+                SnapSettings { $($field: $default,)* strength: Strength::default(), angles: Angles::default(), guides_shown: true }
             }
         }
 
         impl SnapSettings {
             /// Every option off (the strengths are the defaults).
             pub fn none() -> SnapSettings {
-                SnapSettings { $($field: false,)* strength: Strength::default(), angles: Angles::default() }
+                SnapSettings { $($field: false,)* strength: Strength::default(), angles: Angles::default(), guides_shown: true }
             }
 
             /// Every option on (the strengths are the defaults).
             pub fn all() -> SnapSettings {
-                SnapSettings { $($field: true,)* strength: Strength::default(), angles: Angles::default() }
+                SnapSettings { $($field: true,)* strength: Strength::default(), angles: Angles::default(), guides_shown: true }
             }
         }
     };
@@ -63,12 +69,12 @@ options! {
     grid = "grid", Home::Word(Word::Snap), 2, true, "Snap to the grid: flag 2 of `SnapSettings`.";
     guides = "guides", Home::Word(Word::Snap), 4, true, "Snap to guides: flag 4 of `SnapSettings`.";
     snap_handles = "snap_handles", Home::Word(Word::Snap), 8, false, "Snap a shape to the handles of other shapes: flag 8 of `SnapSettings`.";
-    snap_vertices = "snap_vertices", Home::Word(Word::Snap), 16, true, "Snap a shape to the vertices of other shapes: flag 16 of `SnapSettings`.";
-    snap_connection_points = "snap_connection_points", Home::Word(Word::Snap), 32, true, "Snap a shape to the connection points of other shapes: flag 32 of `SnapSettings`.";
-    snap_geometry = "snap_geometry", Home::Word(Word::Snap), 256, true, "Snap a shape to the outlines of other shapes, as drawn: flag 256 of `SnapSettings`.";
+    snap_vertices = "snap_vertices", Home::Word(Word::Snap), 16, true, "Snap a line's end or a drawing tool's point to the vertices of other shapes: flag 16 of `SnapSettings`.";
+    snap_connection_points = "snap_connection_points", Home::Word(Word::Snap), 32, true, "Snap a line's end or a drawing tool's point to the connection points of other shapes: flag 32 of `SnapSettings`.";
+    snap_geometry = "snap_geometry", Home::Word(Word::Snap), 256, true, "Snap a shape to the outlines of other shapes, as drawn, and the end of a line to other lines: flag 256 of `SnapSettings`.";
     alignment_box = "alignment_box", Home::Word(Word::Snap), 512, false, "Snap to the alignment boxes of other shapes (their edges and middles): flag 512 of `SnapSettings`.";
     snap_extensions = "snap_extensions", Home::Word(Word::Snap), 1024, false, "Snap to shape extensions: flag 1024 of `SnapSettings`. The options `ext_*` say which (`extend.rs`).";
-    intersections = "intersections", Home::Word(Word::Snap), 65536, true, "Snap to the intersections of shape geometry: flag 65536 of `SnapSettings`.";
+    intersections = "intersections", Home::Word(Word::Snap), 65536, true, "Snap a line's end or a drawing tool's point to the intersections of shape geometry: flag 65536 of `SnapSettings`.";
     glue_guides = "glue_guides", Home::Word(Word::Glue), 1, true, "Glue to guides: flag 1 of `GlueSettings`.";
     glue_handles = "glue_handles", Home::Word(Word::Glue), 2, false, "Glue a connector's end to shape handles: flag 2 of `GlueSettings`.";
     glue_vertices = "glue_vertices", Home::Word(Word::Glue), 4, false, "Glue a connector's end to shape vertices: flag 4 of `GlueSettings`.";
@@ -93,13 +99,12 @@ options! {
 /// The most characters of a word that are read: a longer one is not a number a flag mask is.
 const MAX_WORD_CHARS: usize = 32;
 
-/// The child of DiaCraft's data that holds the switches, and the snap strengths (`Document::diacraft`). **The switches**
+/// The child of DiaCraft's data that holds the switches (`Document::diacraft`). **The switches**
 /// are ours until a page says otherwise: R55 reads the flag 32768 of both words as "snapping off" and "glue off", but no page says the dialog's own
 /// Snap and Glue boxes (`Document.SnapEnabled` and `GlueEnabled`) are stored as that flag, which is kept as read and neither read as the switch nor
-/// set or cleared. **The strengths**: `DocumentSettings` has no element for them (lists the children) and the
-/// Learn pages put the values on the application's settings object, so no file format says where a drawing keeps them; they are the
-/// document's settings, saved with the drawing as DiaCraft's own data, in a VSDX file's DiaCraft solution part and in the model's own data of a
-/// `.diacraft` or `.odg` file, where the switches go. A file that has none reads the defaults.
+/// set or cleared. In a VSDX file it is in DiaCraft's solution part, and in a `.diacraft` or `.odg` file in the model's own data. A file that has none reads the
+/// defaults. **No snap strength is read from it or written to it**: they are the person's, and an attribute that names one is an unknown attribute
+/// of the child, kept as it stands until the child is written again.
 pub(crate) const PART_CHILD: &str = "snap";
 
 /// The most screen pixels a kind of target may pull from: the number box of the Advanced tab's range is 0 to 999.
@@ -115,7 +120,7 @@ pub const STRENGTHS: [StrengthDef; 6] = [
     StrengthDef { name: "strength_extensions", label: "Extensions", default: 13 },
 ];
 
-/// One snap strength: its name (the key of `snap.set` and `snap.settings`, and the attribute of DiaCraft's part), the dialog's label, and its default.
+/// One snap strength: its name (the key of `snap.set` and `snap.settings`), the dialog's label, and its default.
 #[derive(Clone, Copy, Debug)]
 pub struct StrengthDef {
     pub name: &'static str,
@@ -229,6 +234,16 @@ impl Word {
 }
 
 impl SnapSettings {
+    /// The settings for a window that says whether its own guides show; `None` leaves what the drawing says.
+    pub fn in_a_window(self, guides_shown: Option<bool>) -> SnapSettings {
+        SnapSettings { guides_shown: guides_shown.unwrap_or(self.guides_shown), ..self }
+    }
+
+    /// Whether a guide holds what comes to it: the Glue switch and glue to guides are on, and the guides show.
+    pub fn guides_hold(&self) -> bool {
+        self.glue && self.glue_guides && self.guides_shown
+    }
+
     /// The index of the option called `name`.
     pub fn index_of(name: &str) -> Option<usize> {
         OPTIONS.iter().position(|o| o.name == name)
@@ -246,21 +261,20 @@ impl SnapSettings {
         }
     }
 
-    /// The settings a document holds: the defaults, then what DiaCraft's part holds (the switches and the strengths), then the options of every word the document
-    /// holds as a number (or boolean).
+    /// The settings a snap of the document works by: the defaults, then what DiaCraft's part holds (the switches), then the options of every word the document
+    /// holds as a number (or boolean), with the strengths of the session whose command is running (the defaults outside one: [`Session::snap_settings`](crate::Session::snap_settings)).
     pub fn of(doc: &Document) -> SnapSettings {
-        let mut settings = SnapSettings::default();
+        let mut settings = SnapSettings { strength: InForce::current(), ..SnapSettings::default() };
         if let Some(child) = doc.diacraft_child(PART_CHILD) {
             for (name, value) in child.attrs.iter() {
                 let switch = SnapSettings::index_of(name).filter(|i| OPTIONS.get(*i).is_some_and(|o| o.home == Home::Part));
                 if let (Some(index), Some(on)) = (switch, part_value(value)) {
                     settings.put(index, on);
-                } else if let (Some(index), Some(pixels)) = (Strength::index_of(name), strength_pixels(value)) {
-                    settings.strength.put(index, pixels);
                 }
             }
         }
         settings.read_words(&doc.snap_words());
+        settings.guides_shown = crate::view::view_settings(doc).guides;
         settings
     }
 
@@ -318,10 +332,9 @@ impl SnapSettings {
         words
     }
 
-    /// The attributes DiaCraft's part should hold for these settings: the two switches (1 or 0) when either is off, and the strengths that are not
-    /// the defaults (`strength_ruler` to `strength_extensions`). None when there is nothing to hold. Any other attribute of the child is not
-    /// read (an option of a word among them: nothing is owed to an older DiaCraft before 1.0.0), nor is a strength that is not a whole number from 0
-    /// to 999 (the default stands), and the next change of any option writes the child again without them.
+    /// The attributes DiaCraft's part should hold for these settings: the two switches (1 or 0) when either is off. None when there is nothing to hold. Any
+    /// other attribute of the child is not read (an option of a word and a snap strength among them: nothing is owed to an older DiaCraft before 1.0.0), and
+    /// the next change of any option writes the child again without them.
     fn part_attrs(&self) -> Vec<(&'static str, String)> {
         let value = |on: bool| (if on { "1" } else { "0" }).to_owned();
         let mut attrs = Vec::new();
@@ -329,22 +342,15 @@ impl SnapSettings {
             attrs.push(("snap", value(self.snap)));
             attrs.push(("glue", value(self.glue)));
         }
-        // The snap strengths that are not the defaults, in the order of the Advanced tab.
-        for (i, def) in STRENGTHS.iter().enumerate() {
-            let pixels = self.strength.get(i);
-            if pixels != def.default {
-                attrs.push((def.name, pixels.to_string()));
-            }
-        }
         attrs
     }
 
     /// Makes the document hold these settings. **Each word whose options changed is changed in its flags and its flags alone**; a word no option of which changed
     /// is not touched, even when it is not there. The switches go into DiaCraft's part (or out of it when both are on), and the part's child is written again
-    /// with those two attributes (and the strengths that are not the defaults) only when it differs from them. → `false`, and nothing written, for a word that
+    /// with those two attributes only when it differs from them. The strengths are no part of a document and are not looked at. → `false`, and nothing written, for a word that
     /// is text and not a number (or a boolean) when one of its options changes, for new angles where the file's list holds something else than angles, and for a document with data of another version in its part when a switch changes.
     pub fn apply(&self, doc: &mut Document) -> bool {
-        let was = SnapSettings::of(doc);
+        let was = SnapSettings { strength: self.strength, ..SnapSettings::of(doc) };
         if was == *self {
             return true;
         }

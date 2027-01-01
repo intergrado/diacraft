@@ -9,9 +9,14 @@
 //! or labels out for want of time is asked for again, at once (`MAX_REASKS`) and then after longer and longer waits (`LATE_REASKS`). The
 //! grid and the rulers are not in the image: neither is page content.
 
+mod apart;
 mod coverage;
+mod limits;
+mod lost;
+mod of_group;
 mod page_image;
 mod pending;
+mod shared_copy;
 mod source;
 mod want;
 
@@ -19,6 +24,7 @@ pub use coverage::Coverage;
 pub use page_image::PageImage;
 pub use want::{MAX_SIDE_PX, Want};
 
+use limits::limits_for;
 use pending::Pending;
 use std::collections::VecDeque;
 use std::sync::Arc;
@@ -26,11 +32,12 @@ use std::time::Duration;
 
 use diacraft_engine::Session;
 use diacraft_engine::doc::Document;
-use diacraft_render::{Limits, Rendered, SkipKind, Skipped, View};
+use diacraft_render::{Rendered, SkipKind, Skipped, View};
 use egui::{Context, Rect, TextureOptions, vec2};
 use kurbo::Affine;
 
 use crate::canvas::render_worker::{Done, Job, MakeDrawer, RenderWorker, bundled_drawer};
+pub(crate) use apart::{ApartPictures, Coming, PartImage, Purpose, lay};
 pub(crate) use source::PictureSource;
 
 /// How far past the drawing area the image reaches on each side, as a share of the area: a small pan stays inside it.
@@ -67,10 +74,6 @@ const FAILURE_BACKOFF: Duration = Duration::from_secs(1);
 /// The most requests whose answers are still awaited. An answer for a request no longer in the list is dropped.
 const MAX_PENDING: usize = 8;
 
-/// What the page says when the drawing of it failed and no picture came: the renderer met a bug and the frame is lost.
-pub(crate) const LOST_FRAME: &str = "This page could not be drawn. DiaCraft met an internal problem while drawing it. \
-    Your drawing is not changed. Please report this bug.";
-
 /// The image to ask for and the part of the page it covers.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Plan {
@@ -89,12 +92,16 @@ pub struct Pictures {
     /// Where the worker's drawer comes from, and whether it runs on a thread: a thread started when the first page with something on it is shown, or the window's own.
     source: Arc<PictureSource>,
     worker: Option<RenderWorker>,
+    /// The group whose members the pictures show alone, in a window of that group.
+    group: Option<u32>,
     generation: u64,
     serial: u64,
     /// The document as the worker was last given it, with the revision and the generation it is of.
     doc: Option<(u64, u64, Arc<Document>)>,
     image: Option<PageImage>,
     pending: VecDeque<Pending>,
+    /// The pages in parts, asked for or on the screen (`picture/apart.rs`).
+    apart: apart::Slots,
     /// Where the page was on the last frame: scale, then the top left of the page.
     last_view: Option<(f64, f32, f32)>,
     /// When the view last moved and when a drawing last failed, by the window's clock ([`crate::clock::Clock`]) and not the machine's.
@@ -149,11 +156,13 @@ impl Pictures {
         Pictures {
             source,
             worker: None,
+            group: None,
             generation: 1,
             serial: 0,
             doc: None,
             image: None,
             pending: VecDeque::new(),
+            apart: apart::Slots::default(),
             last_view: None,
             moved_at: None,
             failed_at: None,
@@ -174,6 +183,7 @@ impl Pictures {
         self.generation = self.generation.wrapping_add(1);
         self.doc = None;
         self.image = None;
+        self.apart = apart::Slots::default();
         self.pending.clear();
         self.skipped = None;
         self.lost = None;
@@ -222,7 +232,7 @@ impl Pictures {
 
     /// Whether a request is in flight.
     pub fn busy(&self) -> bool {
-        !self.pending.is_empty()
+        !self.pending.is_empty() || self.apart.awaits()
     }
 
     /// Takes the answers that have arrived, and asks for a picture if `want` needs one. → the message of a drawing that failed.
@@ -295,25 +305,28 @@ impl Pictures {
         failure
     }
 
+    /// Takes in the answers that have arrived and asks for nothing: for a view that asks when it chooses. → the message of a drawing that failed.
+    pub(crate) fn collect(&mut self, ctx: &Context, now: Duration) -> Option<String> {
+        self.now = now;
+        self.receive(ctx)
+    }
+
+    /// Takes `want` as the view that stands still, so that the next [`Pictures::update_doc`] asks for it in full at once, not as a moving picture.
+    pub(crate) fn hold_still(&mut self, want: &Want) {
+        self.last_view = Some((want.scale, want.page_rect.min.x, want.page_rect.min.y));
+        self.moved_at = None;
+    }
+
     /// Whether a picture is drawn on the window's own thread where that freezes the window: the web, whose worker is inline.
-    fn drawn_on_the_ui_thread(&self) -> bool {
+    pub(crate) fn drawn_on_the_ui_thread(&self) -> bool {
         inline_limits_apply(self.worker.as_ref().is_some_and(RenderWorker::is_inline))
     }
 
     /// Sends the request for `plan`, the `attempt`th asking for it.
     fn request(&mut self, ctx: &Context, doc: &Document, (page, revision): (u32, u64), plan: &Plan, ask: Ask) -> Option<String> {
         let Ask { rough, attempt, supersedes } = ask;
-        let shared = match &self.doc {
-            Some((generation, rev, shared)) if *generation == self.generation && *rev == revision => Arc::clone(shared),
-            _ => {
-                let shared = Arc::new(doc.clone());
-                self.doc = Some((self.generation, revision, Arc::clone(&shared)));
-                shared
-            }
-        };
-        if self.worker.is_none() {
-            self.worker = self.start(ctx);
-        }
+        let shared = self.copy_of(doc, revision);
+        self.start_if_none(ctx);
         let worker = self.worker.as_mut()?;
         // The worker says where a picture is drawn: a thread that could not be had (the web) leaves a worker that draws inline, whatever mode
         // was asked for (the report said the inline limit applied there; it never did).
@@ -339,12 +352,15 @@ impl Pictures {
         None
     }
 
-    fn start(&mut self, ctx: &Context) -> Option<RenderWorker> {
-        let make = self.source.make();
-        if self.source.is_inline() {
-            Some(RenderWorker::inline(make))
-        } else {
-            RenderWorker::spawn(ctx.clone(), make).or_else(|| Some(RenderWorker::inline(bundled_drawer())))
+    fn start_if_none(&mut self, ctx: &Context) {
+        if self.worker.is_none() {
+            let make = self.source.make();
+            let threaded = if self.source.is_inline() { Err(make) } else { RenderWorker::spawn(ctx.clone(), make).ok_or_else(bundled_drawer) };
+            let mut worker = threaded.unwrap_or_else(RenderWorker::inline);
+            if self.group.is_some() {
+                worker.show_group(self.group);
+            }
+            self.worker = Some(worker);
         }
     }
 
@@ -355,6 +371,7 @@ impl Pictures {
             // A picture still being drawn is stopped, and the thread ends when its channel is let go.
             worker.clear_caches();
         }
+        self.apart = apart::Slots::default();
         self.pending.clear();
         self.doc = None;
     }
@@ -379,6 +396,7 @@ impl Pictures {
         let done = self.worker.as_mut().map(RenderWorker::poll).unwrap_or_default();
         let mut failure = None;
         for answer in done {
+            let Some(answer) = self.take_apart_in(ctx, answer) else { continue };
             if let Some(msg) = self.accept(ctx, answer) {
                 failure = failure.or(Some(msg));
             }
@@ -412,7 +430,7 @@ impl Pictures {
                 self.failed_at = Some(self.now);
                 self.frames_lost += 1;
                 self.unreported += 1;
-                self.lost = Some((pending.page, pending.generation, LOST_FRAME.to_owned()));
+                self.lost = Some((pending.page, pending.generation, lost::frame_lost()));
                 return Some(msg);
             }
         };
@@ -478,14 +496,9 @@ impl Pictures {
         self.shapes_lost = self.shapes_lost.saturating_add(shapes_u64);
         self.unreported = self.unreported.saturating_add(u64::from(recovered > 0)).saturating_add(shapes_u64);
         if recovered > 0 {
-            self.lost = Some((page, generation, LOST_FRAME.to_owned()));
+            self.lost = Some((page, generation, lost::frame_lost()));
         } else if shapes > 0 && lit == 0 {
-            let which = if shapes == 1 { "the shape on it" } else { "any of its shapes" };
-            let words = format!(
-                "This page could not be drawn: DiaCraft could not draw {which}, because of an internal problem. \
-                 Your drawing is not changed. Please report this bug."
-            );
-            self.lost = Some((page, generation, words));
+            self.lost = Some((page, generation, lost::shapes_lost(shapes)));
         } else if self.lost.as_ref().is_some_and(|(p, g, _)| *p == page && *g == generation) {
             // A picture that drew is the answer to an earlier failure of the same page.
             self.lost = None;
@@ -506,6 +519,11 @@ fn finite_rect(r: Rect) -> bool {
 /// The image that serves `want`: the drawing area and a margin, as pixels at the screen's density. `None` when there is nothing to
 /// draw into (no area, no scale, no pixel density).
 pub fn plan(want: &Want) -> Option<Plan> {
+    plan_with(want, MARGIN)
+}
+
+/// [`plan`] with a margin of `margin` of the drawing area on each side.
+fn plan_with(want: &Want, margin: f32) -> Option<Plan> {
     let (scale, ppp) = (want.scale, f64::from(want.ppp));
     if !(scale.is_finite() && scale > 0.0 && ppp.is_finite() && ppp > 0.0) || !finite_rect(want.page_rect) || !finite_rect(want.area) {
         return None;
@@ -521,7 +539,7 @@ pub fn plan(want: &Want) -> Option<Plan> {
     }
     let needed = Rect::from_center_size(centre, vec2(w, h));
     // With the margin, unless that is too large an image.
-    let wide = needed.expand2(vec2(w * MARGIN, h * MARGIN));
+    let wide = needed.expand2(vec2(w * margin, h * margin));
     let big = wide.width() > max_pts || wide.height() > max_pts || wide.width() * wide.height() * want.ppp * want.ppp > MAX_PIXELS;
     let region = if big { needed } else { wide };
     // The image starts on a device pixel, so it lies on the screen's pixels at rest.
@@ -570,24 +588,6 @@ fn next_asking(attempt: u8, progress: bool, for_time: bool) -> Option<(u8, Durat
     let last = attempt.max(MAX_REASKS);
     let wait = LATE_REASKS.get(usize::from(last.saturating_sub(MAX_REASKS))).filter(|_| for_time)?;
     Some((last.saturating_add(1), *wait))
-}
-
-/// The limits a picture is drawn within. The picture at rest has the renderer's defaults; one asked for again (`attempt` above 0) has twice
-/// the time for each asking before it, up to [`MAX_REASKS`] of them, for the frame and for its text; one drawn on the window's own thread
-/// has [`INLINE_FRAME_TIME`] and is not given more.
-fn limits_for(rough: bool, on_the_ui_thread: bool, attempt: u8) -> Limits {
-    let mut limits = Limits::default();
-    if rough {
-        limits.frame_time = Some(MOVING_FRAME_TIME);
-        limits.text_time = Some(MOVING_TEXT_TIME);
-    } else if on_the_ui_thread {
-        limits.frame_time = Some(INLINE_FRAME_TIME);
-    } else if attempt > 0 {
-        let times = 1u32.checked_shl(u32::from(attempt.min(MAX_REASKS))).unwrap_or(u32::MAX);
-        limits.frame_time = limits.frame_time.map(|t| t.saturating_mul(times));
-        limits.text_time = limits.text_time.map(|t| t.saturating_mul(times));
-    }
-    limits
 }
 
 /// Whether page `id` or a background page behind it has a shape.

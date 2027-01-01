@@ -28,7 +28,7 @@ pub struct Taken {
     pub info: Info,
     /// The bytes the drawing is to hold.
     pub bytes: Arc<[u8]>,
-    /// Whether the file was an SVGZ, whose inflated bytes are held.
+    /// Whether the file was a gzip stream (an SVGZ, an EMZ or a WMZ), whose inflated bytes are held.
     pub compressed: bool,
     /// Whether the picture is drawn and not shown as a placeholder (what the stand-in's draw says besides).
     pub drawn: bool,
@@ -80,20 +80,22 @@ pub(super) fn take(bytes: Vec<u8>, compressed: bool) -> Result<Taken, Problem> {
     }
     let refused = |why: ReadError| match why {
         ReadError::NotSvg => not_a_picture(),
-        ReadError::Xml { .. } => Problem::bad(format!("the file is not a picture DiaCraft holds: {why}")),
+        ReadError::Xml { .. } | ReadError::Entities | ReadError::Encoding { .. } => {
+            Problem::bad(format!("the file is not a picture DiaCraft holds: {why}"))
+        }
         ReadError::Empty => no_size(),
         why => Problem::bad(why.to_string()),
     };
     let (size, drawn, note) = match read_svg(&bytes, &Limits::default()) {
         Ok(selection) => (selection.size, true, None),
-        Err(why @ (ReadError::NotSvg | ReadError::Xml { .. })) => return Err(refused(why)),
+        Err(why @ (ReadError::NotSvg | ReadError::Xml { .. } | ReadError::Entities | ReadError::Encoding { .. })) => return Err(refused(why)),
         // The reader draws no such picture: it is held with the size its root states, unless that is none (a root of a size of 0 or one past use refuses it).
         Err(why) => {
             let size = stated_size(&bytes, &Limits::default()).map_err(refused)?;
             (size, false, Some(held_words(&why)))
         }
     };
-    let info = Info { format: Format::Svg, width: size.0, height: size.1 };
+    let info = Info { format: Format::Svg, width: size.0, height: size.1, at_96: size };
     Ok(Taken { info, bytes: Arc::from(bytes), compressed, drawn, note })
 }
 
@@ -109,7 +111,7 @@ fn held_words(why: &ReadError) -> String {
         ReadError::Malformed { element, what } => format!("the SVG has a value DiaCraft cannot read (a {element} element has {what}): {kept}"),
         ReadError::Empty => "the SVG draws nothing: it is kept as it is and shows as an empty picture".to_owned(),
         // These refuse the picture, and never reach here.
-        ReadError::NotSvg | ReadError::Xml { .. } => format!("the SVG cannot be read: {kept}"),
+        ReadError::NotSvg | ReadError::Xml { .. } | ReadError::Entities | ReadError::Encoding { .. } => format!("the SVG cannot be read: {kept}"),
     }
 }
 

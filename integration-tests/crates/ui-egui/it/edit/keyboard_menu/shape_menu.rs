@@ -7,6 +7,7 @@ use diacraft_testkit::build::{DocBuilder, PageBuilder, ShapeBuilder};
 use diacraft_ui_egui::DiacraftApp;
 use diacraft_ui_egui::render_worker::bundled_drawer;
 use egui::{Key, Modifiers, Pos2, Rect};
+use egui_kittest::kittest::Queryable;
 use serde_json::json;
 
 use crate::edit::text::editing::{at, edit_window_on, key};
@@ -23,7 +24,7 @@ const DOOR: [Row<'static>; 12] = [
     ("Mark", "_&Square Visibility", "SETF(GETREF(Actions.Mark.Checked),NOT(Actions.Mark.Checked))", &["Checked"]),
     ("Half", "Half of It", "SETF(GETREF(User.n),5)+SETF(GETREF(User.gone),1)", &[]),
     ("Addon", "Run the Tool", "SETF(GETREF(User.n),5)+RUNADDON(\"Quorlet\")", &[]),
-    ("Page", "Open a Page", "HYPERLINK(\"https://example.com\")", &[]),
+    ("Page", "Open a Page", "OPENFILE(\"notes.txt\")", &[]),
     ("Data", "Set and &Show", "SETF(GETREF(User.n),7)+DOCMD(1312)", &["BeginGroup"]),
     ("Reset", "%_&Reset", "SETF(GETREF(User.n),3)", &[]),
 ];
@@ -111,6 +112,22 @@ fn undo_steps(w: &Window) -> usize {
 
 fn closed(w: &Window) -> bool {
     elements_named(w, "menu.").is_empty()
+}
+
+/// An item whose words are those of a built-in shape is in the window's language, with no letter that chooses it. One of a person's own shows as the drawing has it.
+#[test]
+fn an_item_of_a_built_in_shape_is_in_the_windows_language_and_a_persons_own_is_not() {
+    let rows: [Row<'_>; 3] = [
+        ("Known", "&Hide Text", "SETF(GETREF(User.n),5)", &[]),
+        ("Dots", "%&Properties...", "DOCMD(1312)", &[]),
+        ("Own", "Quorlet the Door", "SETF(GETREF(User.n),5)", &[]),
+    ];
+    let mut w = edit_window_on(session_of(&rows), [1280.0, 900.0]);
+    run_command(&mut w, "window.displayLanguage", json!({"code": "de"}));
+    open_menu(&mut w);
+    for words in ["Text ausblenden", "Eigenschaften...", "Quorlet the Door"] {
+        assert!(w.query_by_label(words).is_some(), "the menu has no item `{words}`");
+    }
 }
 
 /// A submenu opens beside its row and not over the menu, its items run and the whole menu closes.
@@ -261,4 +278,65 @@ fn a_look_at_a_shapes_own_menu() {
         shot(&w, "submenu");
         assert_eq!(w.state().ui_panics(), 0);
     }
+}
+
+/// A row that calls a command of the program by its number opens what that number names, with the shape still selected and nothing changed.
+#[test]
+fn an_item_of_docmd_opens_the_dialog_the_pane_or_the_tool_of_its_number() {
+    let rows: [Row<'_>; 7] = [
+        ("Line", "Line", "DOCMD(1065)", &[]),
+        ("Words", "Words", "DOCMD(1067)", &[]),
+        ("Setup", "Setup", "DOCMD(1076)", &[]),
+        ("Links", "Links", "DOCMD(1585)", &[]),
+        ("Insert", "Insert", "DOCMD(1032)", &[]),
+        ("About", "About", "DOCMD(1009)", &[]),
+        ("Pen", "Pen", "DOCMD(1227)", &[]),
+    ];
+    for (row, ..) in rows {
+        // Page Setup opens on a page that has a size.
+        let mut session = session_of(&rows);
+        for (cell, size) in [("PageWidth", "11 in"), ("PageHeight", "8.5 in")] {
+            session.execute("sheet.set_cell", &json!({"page": 1, "cell": cell, "formula": size})).unwrap();
+        }
+        let mut w = edit_window_on(session, [1280.0, 900.0]);
+        open_menu(&mut w);
+        let steps = undo_steps(&w);
+        press_item(&mut w, row);
+        let state = w.state().window_state();
+        match row {
+            "Line" => assert!(w.state().element("pane.format.line.weight").is_some(), "{row}: {state}"),
+            "Words" => assert_eq!(state["textDialog"], "Font", "{row}"),
+            "Setup" => assert_eq!(state["pageSetup"], "Page Size", "{row}"),
+            "Links" => assert_eq!(state["hyperlinks"]["id"], 1, "{row}"),
+            "Insert" => assert!(!state["field"].is_null(), "{row}"),
+            "About" => assert_eq!(state["backstage"], "Info", "{row}"),
+            _ => assert_eq!(state["tool"], "text", "{row}"),
+        }
+        assert_eq!((state["selection"].clone(), undo_steps(&w)), (json!([1]), steps), "{row}");
+    }
+}
+
+/// The rows of a page's sheet stand above the menu of an empty place, and choosing one runs it on the page.
+#[test]
+fn the_rows_of_a_pages_own_stand_on_the_menu_of_an_empty_place() {
+    let mut w = edit_window_on(session_of(&[]), [1280.0, 900.0]);
+    let run = |w: &mut Window, command: &str, params: serde_json::Value| {
+        w.state_mut().execute(command, &params).unwrap_or_else(|e| panic!("{command}: {e}"));
+    };
+    let _ = w.state_mut().execute("sheet.add_section", &json!({"page": 1, "section": "User"}));
+    run(&mut w, "sheet.add_row", json!({"page": 1, "section": "User", "name": "count"}));
+    run(&mut w, "sheet.set_cell", json!({"page": 1, "cell": "User.count", "formula": "1"}));
+    run(&mut w, "sheet.add_section", json!({"page": 1, "section": "Actions"}));
+    run(&mut w, "sheet.add_row", json!({"page": 1, "section": "Actions", "name": "Count"}));
+    run(&mut w, "sheet.set_cell", json!({"page": 1, "cell": "Actions.Count.Menu", "formula": "\"Count\""}));
+    run(&mut w, "sheet.set_cell", json!({"page": 1, "cell": "Actions.Count.Action", "formula": "SETF(\"User.count\",User.count+1)"}));
+    w.rest();
+    let empty = at(&w, 1.0, 1.0);
+    right_click(&mut w, empty);
+    let paste = w.state().element("menu.CanvasPaste").expect("the page's usual rows").rect;
+    assert!(place(&w, "Count").top() < paste.top(), "above the rows of the page's menu");
+    press_item(&mut w, "Count");
+    let count = w.state_mut().execute("sheet.cell", &json!({"page": 1, "cell": "User.count"})).unwrap();
+    assert_eq!(count["value"], json!(2.0), "{count}");
+    assert!(closed(&w), "the menu closed");
 }

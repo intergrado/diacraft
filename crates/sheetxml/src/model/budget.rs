@@ -32,6 +32,8 @@ pub struct Budget {
     lend: bool,
     /// The bytes [`Budget::charge_blob`] has taken: what a blob cost, which `blob_bytes` alone does not say once the model may take the room of that pool.
     blobs_taken: u64,
+    /// Of the bytes taken, those of what is let go of when the decode ends ([`Budget::let_go`]).
+    let_go: u64,
     /// The items of a tree that the tree pool holds without the model's help: [`OPEN_TREE_ITEMS`], or what the limits a caller gave say ([`Budget::for_open`]). A child of a part
     /// read as a stream that has more is held beside the model by what it has beyond this ([`Budget::reserve_child`]).
     tree_items: u64,
@@ -52,6 +54,7 @@ impl Budget {
             most_held: 0,
             lend: false,
             blobs_taken: 0,
+            let_go: 0,
             tree_items: OPEN_TREE_ITEMS,
             child_items: OPEN_ELEMENT_ITEMS,
         }
@@ -178,6 +181,26 @@ impl Budget {
         self.bytes -= own;
         self.blob_bytes -= n - own;
         Ok(())
+    }
+
+    /// Takes `n` bytes for what the decode holds beside the model while it runs and lets go of when it ends: the scope of an element that declares a namespace, the units read so far with their
+    /// streams, the table of the orders of cells. They bound what a decode holds at any time as the others do; a caller that makes many small decodes one after another asks how much of what they
+    /// took is held still ([`Budget::let_go`]).
+    pub(crate) fn charge_passing(&mut self, n: u64) -> Result<(), CodecError> {
+        self.charge_bytes(n)?;
+        self.lets_go_of(n);
+        Ok(())
+    }
+
+    /// Notes that `n` of the bytes this budget has taken are of something its caller has let go of. The bytes stay taken.
+    pub fn lets_go_of(&mut self, n: u64) {
+        self.let_go = self.let_go.saturating_add(n);
+    }
+
+    /// Of the bytes this budget has taken, those of what is no more: what a decode that has ended held beside the model (`Budget::charge_passing`) and what its caller let go of
+    /// ([`Budget::lets_go_of`]).
+    pub fn let_go(&self) -> u64 {
+        self.let_go
     }
 
     /// Holds back the room of a tree of `items` that the caller holds beside the model for as long as the decode runs (the document part's tree): what it has beyond

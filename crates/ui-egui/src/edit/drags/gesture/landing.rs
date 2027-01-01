@@ -1,11 +1,13 @@
 //! Where a drag lands if the button comes up now, as the engine's snap gives it (`snapping.rs`): what the preview paints and what the release sends.
 
+use diacraft_engine::draw::attached::AttachPlace;
 use diacraft_engine::draw::container::ListPlace;
 use diacraft_engine::snap::{Axis, BoxAt};
 
 use super::super::snapping::Mark;
 use super::{LandKey, Target, Turning};
 use crate::edit::connectors::legs::LegLanding;
+use crate::edit::drawing::draw::aids::Pull;
 use crate::edit::geom::P;
 use crate::edit::handles::pin::Landed;
 
@@ -45,6 +47,9 @@ pub(in crate::edit) struct Landing {
     pub corners: Option<(P, P)>,
     /// A drawing tool: whether a tangent of a curve holds the end of the line drawn (`extend.rs`).
     pub on_tangent: bool,
+    /// A drawing tool or a dragged line end: the direction from the other end that the Drawing aids hold it on (`draw/aids.rs`); `corners` or
+    /// `end` has the end as pulled.
+    pub pull: Option<Pull>,
     /// A drag of a vertex or of the middle of a segment (`points.rs`): where it lands, snapped as a place is for a vertex.
     pub vertex: Option<P>,
     /// A drag of an eccentricity handle: the axis angle (degrees) and the ratio it gives.
@@ -55,7 +60,13 @@ pub(in crate::edit) struct Landing {
     pub guide_point: Option<P>,
     /// What the snap pulled the drag to, drawn from where the box or the place lands.
     pub marks: Vec<Mark>,
-    /// A move: where the Members and Separators moved would join a classifier list, one for each list (`list_place.rs`): the insertion bars.
+    /// Where the marks of the point held start: a drawing tool keeps the marks of where its press landed before those of the end it drags (`snap_tip.rs` names the end's).
+    pub held_from: usize,
+    /// Whether the release would hold the shapes moved to a guide, as the engine's snap says it.
+    pub guide_held: bool,
+    /// A move of one event: the outline of an activity it would attach to (`gesture/attach.rs`), which the preview lights and the release attaches.
+    pub attach: Option<AttachPlace>,
+    /// A move: where the Members and Separators moved would join a classifier list, one for each list, and where the lanes moved will land (`list_place.rs`): the insertion bars.
     pub places: Vec<ListPlace>,
     /// Whether the release sends `snap`: not under Alt, and not while the page is not ready for the engine's snap (the first frames of a drag), where the preview shows the
     /// drag as it is and the release is what it showed.

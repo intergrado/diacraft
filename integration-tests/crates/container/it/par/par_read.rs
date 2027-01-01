@@ -1,5 +1,6 @@
 //! **The entries of an archive inflated on threads are the entries inflated one after another** (`Archive::inflate_many`): the same bytes, the same counts of work and, for an
 //! archive with a fault, the same error, which is the first entry in the order that fails, at any number of threads.
+//! The memory limit of a child process is a thing of Unix.
 
 use diacraft_container::zip::Archive;
 use diacraft_container::{ContainerError, Limits, Work};
@@ -7,6 +8,7 @@ use diacraft_testkit_base::rng::nibble_bytes;
 
 use crate::support::zipbuild::{Item, build};
 
+#[cfg(unix)]
 const THREADS: &str = "PAR_READ_THREADS";
 
 /// Entries of every size the planner tells apart: small ones, ones past the size a thread is worth, stored and deflated, empty ones and a folder.
@@ -157,12 +159,15 @@ fn an_entry_that_was_inflated_before_is_read_one_at_a_time_and_an_index_past_the
 }
 
 /// A line of `/proc/self/status`, in kibibytes.
+#[cfg(unix)]
 fn status_kib(key: &str) -> u64 {
     diacraft_testkit_base::cost::status_kib(key).unwrap_or(0)
 }
 
 /// The child of the test below: twelve entries that each **say they are 2 MiB and hold 200 MiB** (the headers pass every limit, and the bytes are far past what they say), inflated on
 /// the threads `PAR_READ_THREADS` gives, under `ulimit -v 3000000`. Prints the error and the address space the process reached.
+/// Windows does not have `ulimit -v`, so this test is left out there.
+#[cfg(unix)]
 #[test]
 #[ignore = "run by the test below in a process of its own, under an address-space limit"]
 fn hostile_child() {
@@ -189,6 +194,7 @@ fn hostile_child() {
     println!("HOSTILE threads={threads} error={error} vm_peak_mib={}", status_kib("VmPeak") >> 10);
 }
 
+#[cfg(unix)]
 fn hostile(threads: usize) -> (String, u64) {
     let exe = std::env::current_exe().expect("the path of this test binary");
     let script = "ulimit -v 3000000 && exec \"$0\" --exact par::par_read::hostile_child --ignored --nocapture --test-threads=1";
@@ -202,6 +208,8 @@ fn hostile(threads: usize) -> (String, u64) {
     (head.split_once(" error=").unwrap().1.to_owned(), peak.trim().parse().unwrap())
 }
 
+/// Runs its child under `ulimit -v`, which Windows does not have.
+#[cfg(unix)]
 #[test]
 #[cfg_attr(
     target_os = "macos",

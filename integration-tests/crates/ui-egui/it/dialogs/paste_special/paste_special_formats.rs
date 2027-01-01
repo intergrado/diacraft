@@ -3,7 +3,7 @@
 
 use std::time::{Duration, Instant};
 
-use diacraft_engine::doc::{Document, Owner, Resolver, Shape, ShapeType, TextPart};
+use diacraft_engine::doc::{Document, Owner, Shape, ShapeType, TextPart};
 use diacraft_engine::draw::shown_parts_with;
 use diacraft_engine::{ClipboardOffer, Received, Session};
 use diacraft_ui_egui::system_clipboard::{OneRead, PasteFormat, Platform, ShapesOffer, list_formats_on, list_paste_formats_on, read_format_on};
@@ -14,6 +14,7 @@ use crate::edit::clipboard::clipboard_shapes::{Shared, blank, copy_all, drawing,
 use crate::host::clipboard_external::png;
 use crate::host::clipboard_external_read::Clip;
 use crate::support::{Window, click, run_command};
+use diacraft_engine::draw::worked::Worked;
 
 const CTRL_ALT: Modifiers = Modifiers { alt: true, ctrl: false, shift: false, mac_cmd: false, command: true };
 /// A GIF 2 pixels by 1: its header, a colour table, one frame and the trailer.
@@ -45,7 +46,7 @@ fn page_shapes(doc: &Document) -> Vec<Shape> {
 
 fn words_of(doc: &Document, shape: &Shape) -> String {
     let at = doc.find_shape(Owner::Page(1), shape.id).unwrap();
-    let parts = shown_parts_with(&Resolver::new(doc), &at).into_owned();
+    let parts = shown_parts_with(&Worked::new(doc), &at).into_owned();
     parts.iter().filter_map(|p| if let TextPart::Chars(t) = p { Some(t.to_string()) } else { None }).collect::<String>().trim_end().to_owned()
 }
 
@@ -170,6 +171,10 @@ fn every_format_of_the_list_pastes_what_its_result_line_says_in_one_undo_step() 
     ];
     for (name, format, mime, bytes, makes) in &cases {
         let desk = Shared::default();
+        // A Mac has no name for these three, so their clipboard is a Linux one on every system.
+        if matches!(format, PasteFormat::Emf | PasteFormat::Wmf | PasteFormat::Gif) {
+            desk.lock().unwrap().platform = Some(Platform::Unix);
+        }
         let mut w = window(blank(), 1, &desk, false);
         desk.lock().unwrap().other_program_puts(&[(mime, bytes)]);
         let before = document(&w);
@@ -236,8 +241,8 @@ fn the_formats_under_the_names_of_windows_are_read_and_pasted() {
     }
 }
 
-/// The names a paste reads a GIF by are `image/gif`, on Linux and as Windows registers it; a plain Paste takes the PNG beside one, since a GIF shows as a
-/// placeholder.
+/// The names a paste reads a GIF by are `image/gif`, on Linux and as Windows registers it; a plain Paste takes the PNG beside one, since a GIF holds at
+/// most 256 colours.
 #[test]
 fn a_gif_is_taken_only_when_no_picture_that_is_drawn_is_beside_it() {
     let picture = png(96, 48);
@@ -246,7 +251,9 @@ fn a_gif_is_taken_only_when_no_picture_that_is_drawn_is_beside_it() {
         let listed = list_formats_on(&mut clip, platform, Instant::now() + Duration::from_secs(5)).unwrap();
         assert_eq!(listed.formats, [PasteFormat::Gif], "{platform:?}");
     }
+    // A Mac has no name for a GIF, so the window's part is on a Linux clipboard.
     let desk = Shared::default();
+    desk.lock().unwrap().platform = Some(Platform::Unix);
     let mut w = window(blank(), 1, &desk, false);
     desk.lock().unwrap().other_program_puts(&[("image/gif", GIF), ("image/png", &picture), (TEXT, b"Alpha")]);
     open_the_dialog(&mut w);
@@ -257,15 +264,16 @@ fn a_gif_is_taken_only_when_no_picture_that_is_drawn_is_beside_it() {
     check("PNG beside GIF", &document(&w), &Makes::Picture(picture));
 }
 
-/// A GIF alone is pasted by a plain Paste, and the status bar says that it shows as a placeholder.
+/// A GIF alone is pasted by a plain Paste, and it is drawn, so the status bar says nothing of a placeholder.
 #[test]
-fn a_gif_alone_is_pasted_and_said_to_show_as_a_placeholder() {
+fn a_gif_alone_is_pasted_and_drawn() {
     let desk = Shared::default();
+    desk.lock().unwrap().platform = Some(Platform::Unix);
     let mut w = window(blank(), 1, &desk, false);
     desk.lock().unwrap().other_program_puts(&[("image/gif", GIF)]);
     plain_paste(&mut w);
     check("GIF alone", &document(&w), &Makes::Picture(GIF.to_vec()));
-    assert!(w.state().notice().is_some_and(|n| n.contains("placeholder")), "{:?}", w.state().notice());
+    assert!(!w.state().notice().is_some_and(|n| n.contains("placeholder")), "{:?}", w.state().notice());
 }
 
 /// The clipboard form of a scene of a rectangle holding the words "Alpha" and an ellipse beside it.

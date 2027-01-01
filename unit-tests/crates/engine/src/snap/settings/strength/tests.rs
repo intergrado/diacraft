@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use diacraft_doc::Document;
 
-use super::super::SnapSettings;
 use super::super::tests::{doc_with, words};
+use super::super::{InForce, SnapSettings};
 use super::*;
 
 #[test]
@@ -25,45 +25,30 @@ fn the_switches_are_the_parts_and_nothing_else_is() {
 }
 
 #[test]
-fn the_strengths_are_kept_in_the_part_for_the_values_that_are_not_the_defaults_only() {
+fn no_strength_is_written_to_the_part() {
     let mut doc = doc_with(&SnapSettings::default().words());
     let before = doc.snap_words();
-    assert!(SnapSettings { strength: Strength { grid: 9, extensions: 0, ..Strength::default() }, ..SnapSettings::default() }.apply(&mut doc));
+    let strong = Strength { grid: 9, extensions: 0, ..Strength::default() };
+    assert!(SnapSettings { strength: strong, ..SnapSettings::default() }.apply(&mut doc));
     assert_eq!(doc.snap_words(), before, "no word holds a strength");
-    let child = doc.diacraft_child("snap").unwrap();
-    let held: Vec<(&str, &str)> = child.attrs.iter().collect();
-    assert_eq!(held, [("strength_grid", "9"), ("strength_extensions", "0")], "in the order of the tab, the defaults left out");
-    let read = SnapSettings::of(&doc);
-    assert_eq!((read.strength.grid, read.strength.extensions, read.strength.ruler), (9, 0, 4));
-    // A switch beside them: the switches first, and the strengths stay.
-    assert!(SnapSettings { snap: false, ..read }.apply(&mut doc));
+    assert!(doc.diacraft_child("snap").is_none() && doc.diacraft.is_none(), "and no part: a strength is no part of a drawing");
+    assert!(SnapSettings { snap: false, strength: strong, ..SnapSettings::default() }.apply(&mut doc));
     let held: Vec<(&str, &str)> = doc.diacraft_child("snap").unwrap().attrs.iter().collect();
-    assert_eq!(held, [("snap", "0"), ("glue", "1"), ("strength_grid", "9"), ("strength_extensions", "0")]);
-    // A strength beside a switch: the switch stays.
-    let read = SnapSettings::of(&doc);
-    assert!(SnapSettings { strength: Strength { guides: 11, ..read.strength }, ..read }.apply(&mut doc));
-    let now = SnapSettings::of(&doc);
-    assert!(!now.snap && now.glue && now.strength.guides == 11 && now.strength.grid == 9);
-    // The defaults again take the attributes out, and the child, and the part.
-    assert!(SnapSettings::default().apply(&mut doc));
-    assert!(doc.diacraft_child("snap").is_none() && doc.diacraft.is_none(), "a drawing with the defaults has no part");
+    assert_eq!(held, [("snap", "0"), ("glue", "1")]);
 }
 
 #[test]
-fn an_attribute_that_is_not_a_strength_in_range_is_not_read_and_is_dropped_by_the_next_change() {
+fn a_strength_attribute_of_a_file_is_not_read_and_is_dropped_by_the_next_change_of_a_switch() {
     let mut doc = Document::new_blank();
-    let odd =
-        [("strength_grid", "1000"), ("strength_ruler", "-1"), ("strength_guides", "ten"), ("strength_points", " 7"), ("strength_extensions", "21")];
-    assert!(doc.set_diacraft_child("snap", Some(&odd)));
-    let read = SnapSettings::of(&doc);
-    assert_eq!(read.strength, Strength { extensions: 21, ..Strength::default() });
-    assert!(SnapSettings { strength: Strength { points: 3, ..read.strength }, ..read }.apply(&mut doc));
+    assert!(doc.set_diacraft_child("snap", Some(&[("strength_grid", "40"), ("strength_extensions", "21")])));
+    assert_eq!(SnapSettings::of(&doc).strength, Strength::default());
+    assert!(SnapSettings { glue: false, ..SnapSettings::of(&doc) }.apply(&mut doc));
     let held: Vec<(&str, &str)> = doc.diacraft_child("snap").unwrap().attrs.iter().collect();
-    assert_eq!(held, [("strength_points", "3"), ("strength_extensions", "21")], "what was not read is not kept");
+    assert_eq!(held, [("snap", "1"), ("glue", "0")], "what was not read is not kept");
 }
 
 #[test]
-fn data_of_another_version_holds_no_strength_and_refuses_one() {
+fn data_of_another_version_refuses_a_switch_and_a_strength_alone_writes_nothing() {
     let mut doc = Document::new_blank();
     doc.diacraft = Some(Arc::new(diacraft_doc::RawElement {
         name: Arc::from("dc:Data"),
@@ -76,6 +61,34 @@ fn data_of_another_version_holds_no_strength_and_refuses_one() {
     }));
     let kept = doc.diacraft.clone();
     assert_eq!(SnapSettings::of(&doc).strength, Strength::default());
-    assert!(!SnapSettings { strength: Strength { grid: 8, ..Strength::default() }, ..SnapSettings::default() }.apply(&mut doc), "refused");
+    assert!(SnapSettings { strength: Strength { grid: 8, ..Strength::default() }, ..SnapSettings::default() }.apply(&mut doc), "nothing to write");
+    assert!(!SnapSettings { snap: false, ..SnapSettings::default() }.apply(&mut doc), "refused");
     assert_eq!(doc.diacraft, kept);
+}
+
+/// The settings of a document are read by the strengths that are in force, the session's while its command runs, and by the defaults outside one.
+#[test]
+fn the_strengths_in_force_are_those_the_settings_are_read_by() {
+    let doc = Document::new_blank();
+    let strong = Strength { guides: 40, ..Strength::default() };
+    {
+        let _outer = InForce::enter(strong);
+        assert_eq!(SnapSettings::of(&doc).strength, strong);
+        {
+            let _inner = InForce::enter(Strength::default());
+            assert_eq!(SnapSettings::of(&doc).strength, Strength::default());
+            InForce::change(Strength { grid: 0, ..Strength::default() });
+            assert_eq!(SnapSettings::of(&doc).strength.grid, 0);
+        }
+        assert_eq!(SnapSettings::of(&doc).strength, strong, "the one before is put back");
+    }
+    assert_eq!(SnapSettings::of(&doc).strength, Strength::default());
+}
+
+#[test]
+fn a_persons_setting_and_the_engines_strengths_are_the_same_values() {
+    assert_eq!(Strength::from(diacraft_prefs::SnapPrefs::default()), Strength::default());
+    let odd = Strength { ruler: 1, grid: 2, guides: 3, points: 4, geometry: 5, extensions: 999 };
+    assert_eq!(Strength::from(diacraft_prefs::SnapPrefs::from(odd)), odd);
+    assert_eq!(diacraft_prefs::MAX_SNAP_STRENGTH, STRENGTH_MAX);
 }

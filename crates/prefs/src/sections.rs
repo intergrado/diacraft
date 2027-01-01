@@ -1,4 +1,5 @@
-//! The sections of `config.toml` the engine owns: proofing, AutoCorrect, the editing languages and the theme setting, each with its defaults and caps.
+//! The sections of `config.toml` the engine owns: proofing, AutoCorrect, the editing languages, the theme setting and the snap strengths, each with its defaults
+//! and caps.
 //!
 //! **A key is added by adding a field.** Every struct has `#[serde(default)]`, so a file without the key reads as the default, and a file with keys this build does not know keeps them
 //! (craft-settings merges key by key). The store (`profile.rs`) holds no list of keys. A value that does not fit a section's types resets that section alone and says so.
@@ -11,6 +12,7 @@ mod dictionary_entry;
 mod engine_prefs;
 mod language_prefs;
 mod proofing_prefs;
+mod snap_prefs;
 mod themes_prefs;
 
 pub use auto_correct_prefs::{AutoCorrectExceptions, AutoCorrectPrefs, MAX_EXCEPTION_CHARS, MAX_EXCEPTIONS};
@@ -18,6 +20,7 @@ pub use dictionary_entry::DictionaryEntry;
 pub use engine_prefs::EnginePrefs;
 pub use language_prefs::{DEFAULT_LANGUAGE, LanguagePrefs, MAX_EDITING_LANGUAGES};
 pub use proofing_prefs::{MAX_DICTIONARIES, MAX_DICTIONARY_NAME_CHARS, ProofingPrefs};
+pub use snap_prefs::{MAX_SNAP_STRENGTH, SnapPrefs};
 pub use themes_prefs::ThemesPrefs;
 
 use craft_settings::Settings;

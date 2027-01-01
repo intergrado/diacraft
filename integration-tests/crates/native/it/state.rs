@@ -65,6 +65,27 @@ fn a_hostile_ledger_only_raises_marks() {
     assert_eq!(marks(&bytes), [(1, 31)]);
 }
 
+/// A shape with an ID above 2,147,483,647 is a stray: it raises no mark, neither when the file is written nor when it is read, so the mark of the page's other IDs is
+/// not lost under it. One at the limit raises the mark as any other.
+#[test]
+fn a_stray_raises_no_mark() {
+    const LIMIT: u32 = 2_147_483_647;
+    assert_eq!(marks(&vector_with_shape(LIMIT, state_with(None, &[("1", "7")]))), [(1, LIMIT)]);
+    for stray in [LIMIT + 1, u32::MAX] {
+        assert_eq!(marks(&vector_with_shape(stray, state_with(None, &[("1", "7")]))), [(1, 7)]);
+        assert!(marks(&vector_with_shape(stray, state_with(None, &[]))).is_empty(), "a page of a stray alone has no mark");
+        let mut page = Page::new(1, "P");
+        page.shapes = ShapeList::from_vec(vec![Arc::new(Shape::new(2)), Arc::new(Shape::new(stray))]);
+        let doc = drawing_of(vec![page]);
+        for (kept, mark) in [(8, 8), (0, 2)] {
+            let state = State { ledger: Ledger([(1, kept)].into()), content_stamp: None };
+            let bytes = write(&doc, &state, None, &WriteOptions::default()).unwrap().bytes;
+            assert!(String::from_utf8(entry(&bytes, "state.xml")).unwrap().contains(&format!("<diacraft:ledger page=\"1\" mark=\"{mark}\"/>")));
+            assert_eq!(marks(&bytes), [(1, mark)]);
+        }
+    }
+}
+
 #[test]
 fn a_writer_writes_one_row_for_each_page_with_a_mark_and_none_for_a_page_the_drawing_lacks() {
     let doc = drawing_of(vec![Page::new(1, "One"), Page::new(2, "Two"), Page::new(3, "Three")]);

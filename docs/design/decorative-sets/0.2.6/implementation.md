@@ -40,7 +40,7 @@ drawing differs from its board.
 
 - **Code:** `crates/engine/src/stencil/families/drawn/orgchart/families.rs`, one constant per family. The families are cells on DiaCraft's own
   position shapes.
-- **Use:** the Org Chart tab's Change Style gallery and the command `orgchart.change_style`.
+- **Use:** the Org Chart tab's Card Styles gallery and the command `orgchart.change_style`.
 - **Units:** the recipe's nominal card of 84 by 34 units, and 34 by 42.5 for Reed Post's tall card. One unit of a card is the
   smaller of its width over the nominal width and its height over the nominal height.
 - **No reference.** No specification of the reference app's org chart styles exists, so whether these choices match it is

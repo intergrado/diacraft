@@ -9,6 +9,7 @@ use diacraft_testkit_base::tool;
 
 use super::*;
 
+#[cfg(unix)]
 use super::fixtures::read_opened;
 
 /// The smallest flat drawing the reader takes: the root says it is a drawing, and the body holds a drawing with one page.

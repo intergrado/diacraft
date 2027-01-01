@@ -54,24 +54,34 @@ fn interleaved_group_is_flattened_without_reorder() {
     assert_eq!(r.report.notes["scenejson_group_flattened"].count, 1);
 }
 #[test]
-fn cycles_refuse_in_words() {
-    let e = match read(&encoded(&[grouped("a", 0., &["g", "h"]), grouped("b", 96., &["h", "g"])]), &Limits::default()) {
-        Err(e) => e,
-        Ok(_) => panic!("a group cycle was accepted"),
-    };
-    assert!(e.words.contains("cycle"), "{e}");
+fn a_ring_of_groups_is_flattened_and_counted() {
+    for chains in [[vec!["g", "h"], vec!["h", "g"]], [vec!["g", "g"], vec![]]] {
+        let r = read(&encoded(&[grouped("a", 0., &chains[0]), grouped("b", 96., &chains[1])]), &Limits::default()).unwrap();
+        assert_eq!(
+            r.doc.pages.get(0).unwrap().shapes.iter().map(|s| (s.id, s.kind.clone())).collect::<Vec<_>>(),
+            [(1, ShapeType::Shape), (2, ShapeType::Shape)],
+            "{chains:?}"
+        );
+        assert!(r.report.notes["scenejson_group_flattened"].count >= 1, "{chains:?}");
+    }
 }
 #[test]
-fn deleted_members_do_not_hide_a_group_cycle() {
+fn a_ring_longer_than_the_depth_limit_is_flattened_and_not_refused() {
+    let ring: Vec<_> =
+        (0..200).map(|i| grouped(&format!("e{i}"), f64::from(i) * 100., &[&format!("g{i}"), &format!("g{}", (i + 1) % 200)])).collect();
+    let r = read(&encoded(&ring), &Limits::default()).unwrap();
+    assert_eq!(r.doc.pages.get(0).unwrap().shapes.len(), 200);
+    assert_eq!(r.report.notes["scenejson_group_flattened"].count, 200);
+}
+#[test]
+fn the_groups_of_deleted_elements_are_not_looked_at() {
     let mut a = grouped("a", 0., &["g", "h"]);
     let mut b = grouped("b", 96., &["h", "g"]);
     a["isDeleted"] = json!(true);
     b["isDeleted"] = json!(true);
-    let error = match read(&encoded(&[a, b]), &Limits::default()) {
-        Err(e) => e,
-        Ok(_) => panic!("a deleted cycle was accepted"),
-    };
-    assert!(error.words.contains("cycle"), "{error}");
+    let r = read(&encoded(&[a, b, rect("c", 300., 0., 96., 48.)]), &Limits::default()).unwrap();
+    assert_eq!(r.doc.pages.get(0).unwrap().shapes.len(), 1);
+    assert!(!r.report.notes.contains_key("scenejson_group_flattened"), "{:?}", r.report.notes);
 }
 #[test]
 fn conflicting_parent_is_flattened_and_deleted_gaps_do_not_break_contiguity() {

@@ -14,8 +14,10 @@ use crate::propagate::heirs::Heirs;
 use crate::propagate::pages::{CrossMap, Target};
 use crate::row_numbers::numbered_form;
 use crate::rules::KEY_BYTES;
+use crate::theme::fixed_fill::colour_behind;
+use crate::theme::readable::{goes_by_the_ground, ground_cells};
 
-use super::{KeyCell, Reader, calls_any, path_reads, place_of, written_whole};
+use super::{KeyCell, Reader, any_of, calls_any, path_reads, place_of, written_whole};
 
 /// What a commit finds out as it goes and lets go of at its end.
 #[derive(Default)]
@@ -93,6 +95,23 @@ fn build_intra(ev: &mut Evaluator<'_, '_>, sheet: &SheetRef, local_only: bool, f
         };
         if !ev.steps(1) {
             break;
+        }
+        // The colour of words on a theme of DiaCraft's goes by what they stand on, which the formula does not name.
+        if goes_by_the_ground(ev.doc, &addr, &formula) {
+            let (cells, section) = ground_cells(&ev.res, sheet);
+            for place in cells.iter().map(place_of).chain([any_of(&section)]) {
+                if !ev.ctx.hold_bytes(KEY_BYTES) {
+                    return map;
+                }
+                map.entry(place).or_default().push(addr.clone());
+            }
+        }
+        // Whether a theme of DiaCraft's paints a gradient goes by the colour of the fill.
+        if let Some(colour) = colour_behind(ev.doc, &addr, &formula) {
+            if !ev.ctx.hold_bytes(KEY_BYTES) {
+                return map;
+            }
+            map.entry(place_of(&colour)).or_default().push(addr.clone());
         }
         let Some(facts) = ev.facts_of(&formula) else { continue };
         let reads_path = calls_any(&facts.functions, &PATH_FUNCTIONS);

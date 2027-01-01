@@ -18,6 +18,9 @@ const MOST_SECTIONS: usize = 8;
 /// The depth of the shared 3-D block, as a share of the box.
 const DEPTH: f64 = 0.16;
 
+/// How many paths [`block`] draws: its top, its right side and its front.
+pub(super) const FACES: usize = 3;
+
 /// A part of the master's box, as shares of its width and height: left, bottom, right, top.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Fr {

@@ -8,14 +8,21 @@ use std::process::{Command, Output};
 use diacraft_testkit_base::tool;
 
 use crate::TempDir;
-use crate::ci::packaging::{PACKS, STAND_IN_RUN, elf, language_packs, names, package, programs, say, stencil_files, stencils, write_script};
+use crate::ci::packaging::{
+    PACKS, STAND_IN_RUN, elf, installer, language_packs, names, package, programs, say, stencil_files, stencils, write_script,
+};
 
 /// Runs the shell `script` after `packaging/stencils.sh` is read, with `die` as the scripts that read it have it, on a plain `PATH`, with the test's index (`dir/index`) when
 /// `index` is given and the repository's own when it is not.
 fn bash(dir: &TempDir, index: bool, script: &str) -> Output {
+    bash_with_path(dir, index, &crate::script_path(), script)
+}
+
+/// Runs `bash` the same way, with `path` as its `PATH`.
+fn bash_with_path(dir: &TempDir, index: bool, path: &str, script: &str) -> Output {
     let mut command = Command::new("bash");
     // A person's own setting of the folder is in the environment, and the stand-in programs refuse to be run with it: the checks leave it out.
-    command.env("PATH", "/usr/bin:/bin").env("DIACRAFT_STENCILS_DIR", dir.path()).env_remove("DIACRAFT_STENCIL_INDEX").current_dir(dir.path());
+    command.env("PATH", path).env("DIACRAFT_STENCILS_DIR", dir.path()).env_remove("DIACRAFT_STENCIL_INDEX").current_dir(dir.path());
     if index {
         command
             .env("DIACRAFT_STENCIL_INDEX", dir.path().join("index"))
@@ -24,7 +31,7 @@ fn bash(dir: &TempDir, index: bool, script: &str) -> Output {
     command
         .arg("-c")
         .arg(format!(
-            "set -euo pipefail\ndie() {{ echo \"test: $*\" >&2; exit 1; }}\nsource {}\n{script}",
+            "set -euo pipefail\nscript=test\ndie() {{ echo \"test: $*\" >&2; exit 1; }}\nsource {}\n{script}",
             xtask::root().join("packaging/stencils.sh").display()
         ))
         .output()
@@ -77,7 +84,7 @@ fn the_index_of_the_repository_names_every_stencil_file_by_its_name_size_and_dig
 fn the_index_is_found_from_any_folder_when_the_file_was_read_by_a_relative_path() {
     let dir = TempDir::new("stencils-relative");
     let out = Command::new("bash")
-        .env("PATH", "/usr/bin:/bin")
+        .env("PATH", crate::script_path())
         .env_remove("DIACRAFT_STENCIL_INDEX")
         .current_dir(xtask::root())
         .arg("-c")
@@ -234,6 +241,71 @@ fn the_check_of_a_program_with_no_stencil_file_passes_on_a_mac_that_has_diacraft
 }
 
 #[test]
+fn a_program_that_is_still_held_does_not_fail_the_check() {
+    let dir = TempDir::new("stencils-held");
+    let cli = stand_in_program(&dir, "package/diacraft-cli", false);
+    stencils(&dir);
+    std::fs::rename(dir.path().join("bin/stencils"), dir.path().join("package/stencils")).unwrap();
+    let work = dir.path().join("work");
+    let counter = dir.path().join("tools/rm-count");
+    dir.write("tools/rm-count", "0\n");
+    write_script(
+        &dir,
+        "tools/rm",
+        &format!(
+            "#!/bin/sh\nIFS= read -r n < \"{}\"\nn=$((n + 1))\necho \"$n\" > \"{}\"\nif [ \"$n\" -le 2 ]; then\n    echo \"rm: cannot remove '$2': Device or resource busy\" >&2\n    exit 1\nfi\nexec /bin/rm \"$@\"\n",
+            counter.display(),
+            counter.display()
+        ),
+    );
+    let path = crate::script_path_with(&dir.path().join("tools"));
+    let out = bash_with_path(&dir, true, &path, &format!("check_cli_stencils {} {}", cli.display(), work.display()));
+    assert!(out.status.success(), "{}", say(&out));
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(!err.contains("Device or resource busy"), "the failed tries say nothing: {err}");
+    assert_eq!(std::fs::read_to_string(&counter).unwrap().trim(), "3", "the real rm was called after two held tries");
+    assert!(!work.join("lone-cli").exists(), "the copy of the program is taken away");
+}
+
+#[test]
+fn a_folder_that_stays_held_is_named_and_fails_nothing() {
+    let dir = TempDir::new("stencils-left");
+    let folder = dir.path().join("held");
+    std::fs::create_dir_all(&folder).unwrap();
+    write_script(&dir, "tools/rm", "#!/bin/sh\necho \"rm: cannot remove '$2': Device or resource busy\" >&2\nexit 1\n");
+    write_script(&dir, "tools/sleep", "#!/bin/sh\nexit 0\n");
+    let path = crate::script_path_with(&dir.path().join("tools"));
+    let out = bash_with_path(&dir, true, &path, &format!("remove_folder \"{}\"", folder.display()));
+    assert!(out.status.success(), "{}", say(&out));
+    assert_eq!(String::from_utf8_lossy(&out.stderr), format!("test: could not remove {}; it is left there\n", folder.display()), "{}", say(&out));
+    assert!(out.stdout.is_empty(), "{}", say(&out));
+    assert!(folder.is_dir(), "the folder is left there");
+}
+
+#[test]
+fn a_script_that_ends_red_for_its_own_reason_keeps_its_code_and_words_when_the_folder_stays() {
+    let dir = TempDir::new("stencils-trapped");
+    let work = dir.path().join("work");
+    std::fs::create_dir_all(&work).unwrap();
+    write_script(&dir, "tools/rm", "#!/bin/sh\necho \"rm: cannot remove '$2': Device or resource busy\" >&2\nexit 1\n");
+    write_script(&dir, "tools/sleep", "#!/bin/sh\nexit 0\n");
+    let path = crate::script_path_with(&dir.path().join("tools"));
+    let script = format!(
+        "work=\"{}\"\ntrap 'code=$?; cd / || true; remove_folder \"$work\"; exit \"$code\"' EXIT\necho \"test: its own reason\" >&2\nexit 7",
+        work.display()
+    );
+    let out = bash_with_path(&dir, true, &path, &script);
+    assert_eq!(out.status.code(), Some(7), "{}", say(&out));
+    assert_eq!(
+        String::from_utf8_lossy(&out.stderr),
+        format!("test: its own reason\ntest: could not remove {}; it is left there\n", work.display()),
+        "{}",
+        say(&out)
+    );
+    assert!(work.is_dir(), "the folder is left there");
+}
+
+#[test]
 fn every_script_that_looks_at_a_package_holds_its_stencil_files_to_the_index() {
     // What a script does is run by the jobs that have the system (`rpm`, Windows, a Mac); here each is held to read the shared check, which the tests above run.
     for (script, wants, reads) in [
@@ -273,14 +345,14 @@ fn a_linux_download_holds_the_stencil_files_beside_the_programs_and_the_installe
     let archive = out_dir.join(format!("{base}.tar.gz"));
     let entries = tar_names(&archive);
     for (name, _) in stencil_files() {
-        assert!(entries.iter().any(|e| e == &format!("{base}/stencils/{name}")), "{name} is not in the archive: {entries:?}");
+        assert!(entries.iter().any(|e| e == &format!("{base}/share/diacraft/stencils/{name}")), "{name} is not in the archive: {entries:?}");
     }
     assert!(Command::new("tar").arg("-xzf").arg(&archive).arg("-C").arg(&out_dir).output().unwrap().status.success());
-    // Run in place, from the folder, the program finds `stencils` beside it; installed under a prefix it finds `../share/diacraft/stencils` (the second and third folders).
+    // The program reads `../share/diacraft/stencils` in the archive and under an install prefix.
     let prefix = dir.path().join("prefix");
-    let script = out_dir.join(base).join("install.sh");
+    let download = out_dir.join(base);
     let install = |args: &[&str]| {
-        let result = Command::new(&script).args(args).env("PREFIX", &prefix).env("XDG_DATA_HOME", prefix.join("share")).output().unwrap();
+        let result = installer(&download, &prefix).args(args).output().unwrap();
         assert!(result.status.success(), "{}", say(&result));
         result
     };
@@ -317,9 +389,9 @@ fn the_installer_stops_for_a_download_with_no_stencil_files() {
     assert!(package("linux", &out_dir, &dir.path().join("bin")).status.success());
     let base = "diacraft-dev-test-linux-x86_64";
     assert!(Command::new("tar").arg("-xzf").arg(out_dir.join(format!("{base}.tar.gz"))).arg("-C").arg(&out_dir).output().unwrap().status.success());
-    std::fs::remove_dir_all(out_dir.join(base).join("stencils")).unwrap();
+    std::fs::remove_dir_all(out_dir.join(base).join("share/diacraft/stencils")).unwrap();
     let prefix = dir.path().join("prefix");
-    let result = Command::new(out_dir.join(base).join("install.sh")).env("PREFIX", &prefix).output().unwrap();
+    let result = installer(&out_dir.join(base), &prefix).output().unwrap();
     assert!(!result.status.success() && say(&result).contains("stencils is missing: run this script from the unpacked folder"), "{}", say(&result));
     assert!(!prefix.join("bin").exists(), "nothing is installed by a download that is not whole");
 }
@@ -412,7 +484,7 @@ fn a_macos_download_holds_the_stencil_files_in_the_apps_resources_before_the_app
     language_packs(&dir);
     let run = |dir: &TempDir| {
         Command::new("bash")
-            .env("PATH", format!("{}:/usr/bin:/bin", dir.path().join("tools").display()))
+            .env("PATH", crate::script_path_with(&dir.path().join("tools")))
             .env("TMPDIR", dir.path())
             .env("DIACRAFT_STENCIL_INDEX", dir.path().join("index"))
             .env("DIACRAFT_LANGUAGE_PACKS_TABLE", dir.path().join("index").join("language-packs.txt"))

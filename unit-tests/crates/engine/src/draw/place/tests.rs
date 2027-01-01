@@ -60,7 +60,7 @@ fn nothing_given_a_number_that_is_not_one_or_one_too_big_is_refused_and_nothing_
     }
     // The same bound as `shape.move`'s: a million units of the page.
     assert!(place_shapes(&mut doc, 1, &[1], Some(1.0e6 + 1.0), None).is_err());
-    assert_eq!(place_shapes(&mut doc, 1, &[1], Some(1.0e6), None).unwrap().moved, 1);
+    assert_eq!(place_shapes(&mut doc, 1, &[1], Some(1.0e6), None).unwrap().moved.len(), 1);
     // A shape not on the page, or a page that is not there, is refused, with the shapes that are.
     let before = doc.clone();
     let err = place_shapes(&mut doc, 1, &[1, 99], Some(2.0), None).unwrap_err();
@@ -72,9 +72,9 @@ fn nothing_given_a_number_that_is_not_one_or_one_too_big_is_refused_and_nothing_
 #[test]
 fn a_shape_that_is_there_already_is_not_counted_and_not_written() {
     let mut doc = doc_of(vec![plain(1, 4.0, 1.0), plain(2, 3.0, 2.0)]);
-    assert_eq!(place_shapes(&mut doc, 1, &[1, 2], Some(4.0), None).unwrap().moved, 1, "shape 1 is at x = 4 already");
+    assert_eq!(place_shapes(&mut doc, 1, &[1, 2], Some(4.0), None).unwrap().moved.len(), 1, "shape 1 is at x = 4 already");
     let again = doc.clone();
-    assert_eq!(place_shapes(&mut doc, 1, &[1, 2], Some(4.0), None).unwrap().moved, 0);
+    assert_eq!(place_shapes(&mut doc, 1, &[1, 2], Some(4.0), None).unwrap().moved.len(), 0);
     assert_eq!(doc, again, "nothing is written when nothing moves");
     assert_eq!(pin_of(&doc, 2), (4.0, 2.0), "and y is where it was");
 }
@@ -86,7 +86,7 @@ fn the_place_of_4096_shapes_on_a_page_of_20000_is_one_walk_with_no_search_and_on
     let mut doc = doc_of((1..=n).map(|id| plain(id, f64::from(id % 7), f64::from(id % 11))).collect());
     let ids: Vec<u32> = (1..=4_096).collect();
     counters_reset();
-    let moved = place_shapes(&mut doc, 1, &ids, Some(50.0), None).unwrap().moved;
+    let moved = place_shapes(&mut doc, 1, &ids, Some(50.0), None).unwrap().moved.len();
     assert_eq!(moved, ids.len());
     assert_eq!(crate::tally::draw::nodes_walked(), n as usize, "one visit to each shape of the page");
     assert_eq!(crate::tally::draw::finds(), 0, "no search from the top of the page for a shape");
@@ -110,7 +110,7 @@ fn four_thousand_shapes_in_the_deepest_of_a_chain_of_150_groups_read_each_group_
     let mut doc = doc_of(inner);
     let ids: Vec<u32> = (0..leaves).map(|i| 1_000 + i).collect();
     counters_reset();
-    let moved = place_shapes(&mut doc, 1, &ids, Some(200.0), Some(100.0)).unwrap().moved;
+    let moved = place_shapes(&mut doc, 1, &ids, Some(200.0), Some(100.0)).unwrap().moved.len();
     assert_eq!(moved, ids.len());
     assert_eq!(crate::tally::draw::poses_read(), ids.len() + depth as usize, "each leaf once and each group once");
     assert_eq!(crate::tally::draw::finds(), 0);
@@ -135,7 +135,7 @@ fn the_ends_glued_are_found_with_one_pass_over_the_connect_rows_whatever_the_num
     page_mut(&mut doc, 1).unwrap().connects = Connects::from_vec(rows);
     let ids: Vec<u32> = (1..=lines).collect();
     counters_reset();
-    let moved = place_shapes(&mut doc, 1, &ids, None, Some(3.0)).unwrap().moved;
+    let moved = place_shapes(&mut doc, 1, &ids, None, Some(3.0)).unwrap().moved.len();
     assert_eq!(moved, ids.len());
     assert_eq!(crate::tally::draw::connect_rows_read(), n, "one pass over the {n} rows");
     assert_eq!((number(&doc, 7, "BeginY"), number(&doc, 7, "EndY")), (3.0, 3.0), "both ends of a free line moved");
@@ -147,7 +147,7 @@ fn a_glued_end_stays_and_a_line_with_both_ends_glued_is_not_counted() {
     let mut doc = doc_of(vec![line(1), line(2), plain(9, 5.0, 5.0)]);
     let glue = |from: u32, cell: &str| Connect { from_sheet: from, from_cell: Some(Arc::from(cell)), to_sheet: 9, ..Connect::default() };
     page_mut(&mut doc, 1).unwrap().connects = Connects::from_vec(vec![glue(1, "BeginX"), glue(2, "BeginX"), glue(2, "EndX")]);
-    let moved = place_shapes(&mut doc, 1, &[1, 2], Some(10.0), None).unwrap().moved;
+    let moved = place_shapes(&mut doc, 1, &[1, 2], Some(10.0), None).unwrap().moved.len();
     assert_eq!(moved, 1, "line 2 has both ends glued and nothing of its own to move");
     assert_eq!(
         (number(&doc, 1, "BeginX"), number(&doc, 1, "EndX")),
@@ -165,7 +165,7 @@ fn only_shapes_a_connector_can_follow_are_handed_to_the_routing() {
         Connects::from_vec(vec![Connect { from_sheet: 90_000, from_cell: Some(Arc::from("BeginX")), to_sheet: 4_097, ..Connect::default() }]);
     counters_reset();
     let ids: Vec<u32> = (1..=4_097).collect();
-    assert_eq!(place_shapes(&mut doc, 1, &ids, Some(5.0), None).unwrap().moved, 4_097);
+    assert_eq!(place_shapes(&mut doc, 1, &ids, Some(5.0), None).unwrap().moved.len(), 4_097);
     // The routing looks up the shape glued to (and, for a connector that is there, the connector): a handful, and not one for each shape named.
     assert!(crate::tally::draw::finds() <= 8, "searches from the top of the page: {}", crate::tally::draw::finds());
 }
@@ -205,7 +205,7 @@ fn a_member_named_with_its_group_and_every_group_above_it_ends_at_the_place_and_
     for ids in [[1, 2, 3, 4], [4, 3, 2, 1], [2, 4, 1, 3]] {
         let mut doc = build();
         let placed = place_shapes(&mut doc, 1, &ids, Some(10.0), Some(8.0)).unwrap();
-        assert_eq!(placed, Placed { moved: 4, unplaced: 0, ..Placed::default() }, "{ids:?}");
+        assert_eq!((placed.moved.len(), placed.unplaced, placed.locked.len()), (4, 0, 0), "{ids:?}");
         for id in ids {
             assert!(near(pin_of(&doc, id), (10.0, 8.0)), "{ids:?}: shape {id} is at {:?}", pin_of(&doc, id));
         }
@@ -213,7 +213,7 @@ fn a_member_named_with_its_group_and_every_group_above_it_ends_at_the_place_and_
     // x alone, for the member and its group: both at that x on the page, each keeping the y it had.
     let mut doc = build();
     let before: Vec<P> = (1..=4).map(|id| pin_of(&doc, id)).collect();
-    assert_eq!(place_shapes(&mut doc, 1, &[1, 2, 3, 4], Some(10.0), None).unwrap().moved, 4);
+    assert_eq!(place_shapes(&mut doc, 1, &[1, 2, 3, 4], Some(10.0), None).unwrap().moved.len(), 4);
     for (id, was) in (1..=4).zip(&before) {
         assert!(near(pin_of(&doc, id), (10.0, was.1)), "shape {id} from {was:?} is at {:?}", pin_of(&doc, id));
     }
@@ -256,7 +256,7 @@ fn a_shape_with_no_place_to_move_from_or_to_is_left_and_counted_and_the_others_a
     let placed = place_shapes(&mut doc, 1, &[1, 12, 20], Some(3.0), None).unwrap();
     assert_eq!(
         placed,
-        Placed { moved: 1, unplaced: 2, ..Placed::default() },
+        Placed { moved: vec![1], unplaced: 2, ..Placed::default() },
         "the shape that can be placed is, and the call is not refused for the others"
     );
     assert_eq!(number(&doc, 1, "PinX"), 3.0);
@@ -264,7 +264,7 @@ fn a_shape_with_no_place_to_move_from_or_to_is_left_and_counted_and_the_others_a
     assert_eq!(number(&doc, 20, "BeginX"), 1.0e12, "and so is the line");
     // Nothing but such shapes: the answer says so, and the document is not touched.
     let before = doc.clone();
-    assert_eq!(place_shapes(&mut doc, 1, &[12, 20], Some(3.0), None).unwrap(), Placed { moved: 0, unplaced: 2, ..Placed::default() });
+    assert_eq!(place_shapes(&mut doc, 1, &[12, 20], Some(3.0), None).unwrap(), Placed { moved: Vec::new(), unplaced: 2, ..Placed::default() });
     assert_eq!(doc, before);
 }
 
@@ -301,13 +301,13 @@ fn a_chain_of_190_nested_groups_that_are_all_named_over_20000_shapes_is_one_walk
     // No connector on the page: no walk to find the groups that hold one, and no subtree walked.
     let mut doc = build(false);
     reset();
-    assert_eq!(place_shapes(&mut doc, 1, &ids, Some(7.0), None).unwrap().moved, depth as usize);
+    assert_eq!(place_shapes(&mut doc, 1, &ids, Some(7.0), None).unwrap().moved.len(), depth as usize);
     assert_eq!((crate::tally::draw::nodes_walked(), subtree_nodes()), (total, 0));
     // A connector glued to the deepest shape: one more walk of the page, and one subtree (the outermost group's, which is the others') for the routing.
     let mut doc = build(true);
     reset();
     diacraft_doc::work::reset();
-    assert_eq!(place_shapes(&mut doc, 1, &ids, Some(7.0), None).unwrap().moved, depth as usize);
+    assert_eq!(place_shapes(&mut doc, 1, &ids, Some(7.0), None).unwrap().moved.len(), depth as usize);
     // The settling walks the page twice more: once for the shape handed to it (the outermost group), and once for the connector glued to the leaf and
     // the leaf (the connector is not on the page, so that walk goes to the end).
     assert_eq!(

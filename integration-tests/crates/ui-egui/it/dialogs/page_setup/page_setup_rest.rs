@@ -170,6 +170,19 @@ fn print_sheets(w: &mut Window) -> Value {
 
 // ---- the Page Size tab ----------------------------------------------------------------------------------------------------------
 
+/// The family box's accessible value is the family's words in the window's language.
+#[test]
+fn the_page_size_family_box_reads_its_family_in_the_windows_language() {
+    let mut w = drawing_in("us");
+    run_command(&mut w, "page.auto_size", json!({"on": false}));
+    run_command(&mut w, "window.displayLanguage", json!({"code": "de"}));
+    w.rest();
+    open_tab(&mut w, "Page Size");
+    choose_family(&mut w, "metric_iso");
+    w.rest();
+    assert_eq!(shown(&w, "Familie der Seitengröße"), "Metrisch (ISO)");
+}
+
 /// The tab's choices in the order, one under the other, the family box and the size list under Pre-defined size; the family box lists the
 /// families of the table in its order, and the list holds only the family's entries, the DiaCraft-only ones with them. Choosing a
 /// family fills the list and picks the family's smallest listed size; choosing a size sets the draft, and OK sends it.

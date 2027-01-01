@@ -11,6 +11,7 @@
 use diacraft_engine::doc::{CellAddr, Owner, Resolver, SheetRef};
 use diacraft_engine::draw::worked::Worked;
 use diacraft_engine::measure::SharedFonts;
+use diacraft_i18n::nc_;
 use egui::{CornerRadius, CursorIcon, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, vec2};
 use kurbo::{Affine, Point, Rect as PaperRect};
 use serde_json::json;
@@ -20,7 +21,7 @@ use crate::edit::drags::gesture::{Gesture, Mode, OnClick, ROTATION_ARM, handle_a
 use crate::edit::geom::{self, Basis, Handle, P};
 use crate::edit::overlay::paint::{DASH, GAP, HANDLE, ROTATION_RADIUS, clipped_dashes};
 use crate::edit::scene::Kind;
-use crate::edit::{After, Cx, HANDLE_REACH, HIT_REACH, Tool, inch};
+use crate::edit::{After, Cx, EditState, HANDLE_REACH, HIT_REACH, Tool, inch};
 use crate::window::theme::Tokens;
 
 /// Where the text block of the shape selected is, on the page in inches, as the drawing had it at one revision.
@@ -71,6 +72,14 @@ impl BlockView {
     }
 }
 
+impl EditState {
+    /// The faces the drawing is set in have changed: what was read and drawn with the old ones is read again.
+    pub(crate) fn change_faces(&mut self) {
+        self.block = None;
+        self.text_canvas.change_faces();
+    }
+}
+
 impl DiacraftApp {
     /// Reads where the text block of the one shape selected is, if the drawing, the page or the shape is not the one it was read for. Runs in every
     /// frame the Text Block tool is on.
@@ -101,7 +110,8 @@ impl DiacraftApp {
 
     fn read_block(&mut self, page: u32, id: u32, revision: u64) -> Option<BlockView> {
         let doc = self.session.document()?;
-        let place = diacraft_engine::draw::text_block_place(doc, page, id)?;
+        // On a group whose words stand on a member, the block shown and taken hold of is the member's: the words that are seen.
+        let place = diacraft_engine::draw::text_block_place(doc, page, diacraft_engine::draw::typing_target(doc, page, id))?;
         let per_inch = diacraft_engine::draw::units_per_inch(doc, page);
         if !(per_inch.is_finite() && per_inch > 0.0) {
             return None;
@@ -282,12 +292,13 @@ impl DiacraftApp {
     /// More than one shape is one batch, so one undo step.
     pub(crate) fn rotate_text(&mut self, by: f64) -> diacraft_engine::Result<()> {
         let (page, ids) = self.selection_target("format.rotateText")?;
-        let step = |id: &u32| json!({"id": id, "by": by, "page": page});
+        // The step is named after the control, Rotate Text, for one shape and for several.
+        let step = |id: &u32| json!({"id": id, "by": by, "page": page, "label": nc_!("command", "Rotate Text")});
         match ids.as_slice() {
             [only] => self.execute("text.block_rotate", &step(only)).map(|_| ()),
             many => {
                 let commands: Vec<serde_json::Value> = many.iter().map(|id| json!({"command": "text.block_rotate", "params": step(id)})).collect();
-                self.execute("command.batch", &json!({"commands": commands, "label": "Rotate text"})).map(|_| ())
+                self.execute("command.batch", &json!({"commands": commands, "label": nc_!("command", "Rotate Text")})).map(|_| ())
             }
         }
     }

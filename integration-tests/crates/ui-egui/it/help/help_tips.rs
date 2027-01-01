@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use diacraft_help::tables::{MapTarget, Place};
 use diacraft_ui_egui::DiacraftApp;
-use diacraft_ui_egui::commands::UI_COMMANDS;
+use diacraft_ui_egui::commands::ui_commands;
 use diacraft_ui_egui::prefs_host::{LocaleSource, MemoryHost, Profile, WindowPrefs};
 use diacraft_ui_egui::render_worker::bundled_drawer;
 use diacraft_ui_egui::ribbon::spec;
@@ -554,7 +554,7 @@ fn wanted() -> Vec<(String, Vec<String>)> {
         }
     }
     let engine = diacraft_engine::command_specs().iter().filter(|c| c.journal && runnable(c.menu, c.params)).map(|c| c.id);
-    let window = UI_COMMANDS.iter().filter(|c| runnable(c.menu, c.params)).map(|c| c.id);
+    let window = ui_commands().filter(|c| runnable(c.menu, c.params)).map(|c| c.id);
     for id in engine.chain(window) {
         if reached.insert(id) {
             out.push((id.to_owned(), vec![id.to_owned()]));

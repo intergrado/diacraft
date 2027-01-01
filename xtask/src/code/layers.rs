@@ -39,6 +39,9 @@ pub const TABLE: &[(&str, Class)] = &[
     ("data", Class::Standalone),
     // The one sort of the lists that are not hot: any crate may use it, and it uses none, so the web module holds one copy of the standard sort for them.
     ("sort", Class::Standalone),
+    // The layout and paint of the help page of the two programs: a table of its pieces and the code that writes it, with no DiaCraft type, so that the window's program and the
+    // command line share one page.
+    ("usage", Class::Standalone),
     // The person's settings: `config.toml` through craft-settings and the files beside it, bounded and named. Below the engine so that its hostile-input parts have a fuzz
     // target of their own, and the engine, the window and the command line reach it through one crate.
     ("prefs", Class::Standalone),
@@ -50,6 +53,13 @@ pub const TABLE: &[(&str, Class)] = &[
     // The desktop's system clipboard: one item in several formats, with each system's client behind a safe API, no DiaCraft type, so that it can move to craft-libs. The window takes
     // the item through a trait of its own and the desktop app hands it the client.
     ("clipboard", Class::Standalone),
+    // The neutral document of headings, text, lists, tables and pictures that process documentation is written through, and its web page. No DiaCraft type, so the writers of
+    // layer 3 and the engine use it.
+    ("report", Class::Standalone),
+    // The pictures of a raster export: the choices of the output options dialogs, the sizes, the stage, the colours and the writers, with no DiaCraft type, so that any crate may use it.
+    ("picture", Class::Standalone),
+    // The simulation of a BPMN process: plain values in and out and no DiaCraft type, so that the window, the command line and the browser get the same numbers from one crate.
+    ("sim", Class::Standalone),
     // L1: the document model and the font database
     ("doc", Class::Layer(1)),
     ("fonts", Class::Layer(1)),
@@ -81,11 +91,17 @@ pub const TABLE: &[(&str, Class)] = &[
     ("dot", Class::Layer(3)),
     ("graphml", Class::Layer(3)),
     ("bpmn", Class::Layer(3)),
+    // The data of a process simulation (BPSim 2.0), which a drawing and a BPMN file hold alike. It reads and edits the model's tree of unknown elements (`doc`, layer 1) in the types of the
+    // standalone `sim`, and knows no page, no shape and no command, so that its hostile input has a fuzz target of its own.
+    ("bpsim", Class::Layer(3)),
     ("mermaid", Class::Layer(3)),
+    ("sql", Class::Layer(3)),
     ("vdx", Class::Layer(3)),
     ("svg", Class::Layer(3)),
     ("pdf", Class::Layer(3)),
     ("pptx", Class::Layer(3)),
+    // The Word document of a process report: the standalone `report` and the shared Word writer, and no drawing.
+    ("docx", Class::Layer(3)),
     ("emf", Class::Layer(3)),
     // L5: sessions, undo, the command registry, guard, recovery, file I/O, macros
     ("engine", Class::Layer(5)),
@@ -118,6 +134,9 @@ pub const TABLE: &[(&str, Class)] = &[
 /// `render` before `svg` and before `pdf`: the walk of a page is written once, in `render`, and an export writer implements its `Target`
 /// trait. The two writers do not use each other.
 ///
+/// `svg` before `odg`: a frame of an `.odg` may hold one picture in several formats, and its reader asks the SVG reader whether an SVG among them is drawn, as Insert, Pictures does, so that
+/// there is one judge of it. The SVG crate does not use `odg`.
+///
 /// `render` before `emf`: the EMF writer of a copy's picture is one more `Target` of the same walk, as the SVG and PDF writers are, and
 /// uses neither of them.
 ///
@@ -127,8 +146,15 @@ pub const TABLE: &[(&str, Class)] = &[
 /// `container` before `opc`: the bounded ZIP reader and writer and the bounded XML tree are shared by the VSDX package and the OpenDocument
 /// package, so they live in one standalone crate that `opc` reads and writes its archives through. The container
 /// crate knows nothing of OPC. The tabular input crate reads workbook parts and relationships through OPC.
-pub const INTRA_LAYER_ORDER: &[&[&str]] =
-    &[&["units", "formula"], &["render", "svg"], &["render", "pdf"], &["render", "emf"], &["text", "calc"], &["container", "opc", "data"]];
+pub const INTRA_LAYER_ORDER: &[&[&str]] = &[
+    &["units", "formula"],
+    &["render", "svg"],
+    &["render", "pdf"],
+    &["render", "emf"],
+    &["svg", "odg"],
+    &["text", "calc"],
+    &["container", "opc", "data"],
+];
 
 /// External crates that constitute a UI toolkit / windowing dependency. `craft-window` is in because
 /// the workspace turns on its `egui` feature, which pulls egui into whoever depends on it.

@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use super::links::came_back::without_unwritable;
 use super::{Retexted, TextEdit};
 use crate::write::elements::frame::Editor;
 use crate::write::elements::picture_words::WORDS_OBJECT_FRAME;
@@ -22,7 +23,7 @@ impl Editor<'_, '_> {
     }
 
     /// **The paragraphs of the model for a shape that holds none**, as new markup that stands where the shape's text does ([`Editor::put_first_text`]), and what a retext of the shape gives. The
-    /// paragraphs of a list's rows are items of lists made here.
+    /// paragraphs of a list's rows are items of lists made here. A link stands round its words: the file has none, so each that the text has came back with an undo.
     pub(crate) fn first_paragraphs(&mut self, shape: &ScanShape, edit: &TextEdit) -> Result<(String, Retexted), WriteError> {
         if edit.old.iter().any(|old| !old.chars.is_empty()) {
             return Err(WriteError::Mismatch("a shape with no paragraph that the model had a text of"));
@@ -32,9 +33,17 @@ impl Editor<'_, '_> {
         let mut out = String::new();
         let mut styles: crate::write::StyleNames = Vec::new();
         let mut list: Option<(Arc<Props>, Vec<String>)> = None;
+        let mut links_left = edit.links.as_ref().map_or(0, |links| links.lost);
         for (ix, new) in edit.new.iter().enumerate() {
             let style = self.paragraph_style(&new.pp)?;
-            let body = self.content_of((&new.chars, &new.runs), t, "", &[], (&HashMap::new(), None))?;
+            let shown = (new.chars.as_str(), new.runs.as_slice());
+            let mut tags = edit.links.as_ref().map_or(Ok(Vec::new()), |links| links.back.tags_in(ix))?;
+            links_left = links_left.saturating_add(without_unwritable(self, &mut tags)?);
+            let body = if tags.is_empty() {
+                self.content_of(shown, t, "", &[], (&HashMap::new(), None))?
+            } else {
+                self.content_with_zeros(shown, &mut tags, (t, ""), (&[], None), shape.scope)?.0
+            };
             self.work.charge_copy(new.chars.len(), self.limits)?;
             self.work.charge_attribute(self.limits)?;
             let attr = style.as_deref().map(|n| format!(" {t}:style-name=\"{}\"", splice::escape_value(n, b'"'))).unwrap_or_default();
@@ -50,15 +59,19 @@ impl Editor<'_, '_> {
             let declare = if row.is_some() { "" } else { pfx.declare.as_str() };
             let paragraph = if body.is_empty() { format!("<{t}:p{declare}{attr}/>") } else { format!("<{t}:p{declare}{attr}>{body}</{t}:p>") };
             match row {
-                Some(p) => list.get_or_insert_with(|| (Arc::clone(p), Vec::new())).1.push(format!("<{t}:list-item>{paragraph}</{t}:list-item>")),
-                None => out.push_str(&paragraph),
+                Some(p) => {
+                    let item = format!("<{t}:list-item>{paragraph}</{t}:list-item>");
+                    self.count_markup(item.len())?;
+                    list.get_or_insert_with(|| (Arc::clone(p), Vec::new())).1.push(item);
+                }
+                None => self.push_markup(&mut out, &paragraph)?,
             }
         }
         if let Some((props, items)) = list {
             out.push_str(&self.list_of(&props, &items, &pfx)?);
         }
         self.texts.restructured = true;
-        Ok((out, Retexted { styles, expect: Vec::new() }))
+        Ok((out, Retexted { styles, expect: Vec::new(), links_left }))
     }
 
     /// A list of the items `items`, in the list style of the row `props`.
@@ -66,7 +79,11 @@ impl Editor<'_, '_> {
         let name = self.list_style(props)?;
         self.work.charge_attribute(self.limits)?;
         let t = &pfx.text;
-        Ok(format!("<{t}:list{} {t}:style-name=\"{}\">{}</{t}:list>", pfx.declare, splice::escape_value(&name, b'"'), items.concat()))
+        let items = items.concat();
+        let list = format!("<{t}:list{} {t}:style-name=\"{}\">{items}</{t}:list>", pfx.declare, splice::escape_value(&name, b'"'));
+        // (Its items are counted.)
+        self.count_markup(list.len().saturating_sub(items.len()))?;
+        Ok(list)
     }
 
     /// Puts the first text of the shape, `text`, where the element's content model has it ([ODF 1.4 Part 3 §10.3, §10.4.3, §10.6]): after the title, the description and the

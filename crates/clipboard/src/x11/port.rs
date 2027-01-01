@@ -28,6 +28,8 @@ pub enum Event {
     PropertyNotify { window: Window, property: Atom, time: Time, deleted: bool },
     /// A window we watch is gone.
     DestroyNotify { window: Window },
+    /// The owner of a selection we asked to be told of changed: another program's, ours, the same one claiming it again, or nobody.
+    SelectionOwner { selection: Atom },
     /// The waker was called.
     Woken,
 }
@@ -78,6 +80,12 @@ pub trait XPort: Send {
     fn convert(&mut self, selection: Atom, target: Atom, property: Atom, time: Time) -> Result<(), ClipboardError>;
     /// Tells the requestor the answer is in `property` (0: refused).
     fn notify(&mut self, request: &Request, property: Atom) -> Result<(), ClipboardError>;
+    /// Asks to be told of each change of the owner of `selection` ([`Event::SelectionOwner`]), as the XFIXES extension does. `false` where the server
+    /// cannot.
+    fn watch_selection(&mut self, selection: Atom) -> Result<bool, ClipboardError> {
+        let _ = selection;
+        Ok(false)
+    }
     /// Starts or stops receiving the property and destroy events of another client's window.
     fn watch(&mut self, window: Window, on: bool) -> Result<(), ClipboardError>;
     /// The next event, waiting until `until` at most; `None` when the time is up.

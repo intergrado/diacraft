@@ -10,20 +10,28 @@
 #![forbid(unsafe_code)]
 
 mod ast;
+mod common_form;
 mod currency;
 mod error;
 mod literal_marks;
+mod name_start;
+mod page_cells;
 mod page_refs;
 mod parser;
+mod plain_blanks;
 mod print;
 mod sheet_refs;
 
 pub use ast::{BinaryOp, Call, CellRef, Expr, ImplicitMeasure, Index, Number, PERCENT_FUNCTION, Qualifier, Segment, UnaryOp, push_qualifier_args};
+pub use common_form::{common_form, may_need_common_form};
 pub use currency::{CURRENCIES, Currency, currency_by_code, currency_by_id};
 pub use error::{ParseError, ParseErrorKind};
 pub use literal_marks::ends_degrees_literal;
-pub use page_refs::{PageIndexSpan, page_index_spans, page_index_text};
-pub use sheet_refs::{may_name_a_sheet, sheet_id};
+pub use name_start::{follows_underscored_operator, starts_name};
+pub use page_cells::{mentions_pages, page_cells_in_full};
+pub use page_refs::{PageIndexSpan, bare_page_names, page_index, page_index_spans, page_index_text, with_page_names};
+pub use plain_blanks::plain_blanks;
+pub use sheet_refs::{digits_value, may_name_a_sheet, rename_sheets, sheet_id, sheet_refs};
 
 use std::ops::Range;
 use std::sync::Arc;

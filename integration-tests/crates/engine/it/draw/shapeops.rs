@@ -2,15 +2,27 @@
 
 pub(crate) mod shapeops;
 pub(crate) mod shapeops_cases;
+mod shapeops_containers;
 pub(crate) mod shapeops_fit;
+pub(crate) mod shapeops_fit_flat;
+pub(crate) mod shapeops_group;
 pub(crate) mod shapeops_hostile;
 pub(crate) mod shapeops_join;
 pub(crate) mod shapeops_join_trim_hostile;
 pub(crate) mod shapeops_offset;
 pub(crate) mod shapeops_offset_fit_cases;
 pub(crate) mod shapeops_offset_fit_hostile;
+pub(crate) mod shapeops_offset_lines;
+#[cfg(unix)]
 pub(crate) mod shapeops_offset_memory;
+pub(crate) mod shapeops_one;
+pub(crate) mod shapeops_open_line;
+pub(crate) mod shapeops_picture;
+pub(crate) mod shapeops_subtract;
 pub(crate) mod shapeops_touch;
 pub(crate) mod shapeops_trim;
+pub(crate) mod shapeops_trim_lines;
+#[cfg(unix)]
 pub(crate) mod shapeops_trim_memory;
+pub(crate) mod shapeops_union_lines;
 pub(crate) mod update_alignment_box;

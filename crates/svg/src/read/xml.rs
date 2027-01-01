@@ -1,7 +1,7 @@
 //! The XML of an SVG: the tree of the container's bounded XML reader (which refuses a document type with declarations, expands no entity of the
 //! file's own and fetches nothing), and which of its names are the SVG language's.
 
-use diacraft_container::xml::{El, Node, ParseOptions, parse_with_options};
+use diacraft_container::xml::{El, Node, ParseOptions, XmlError, parse_with_options, unread_encoding};
 use diacraft_container::{Work, XmlLimits};
 
 use super::error::ReadError;
@@ -13,6 +13,9 @@ const SVG_NS: &str = "http://www.w3.org/2000/svg";
 const XLINK_NS: &str = "http://www.w3.org/1999/xlink";
 /// The most namespace declarations in force round one element: a look-up walks them.
 const MOST_DECLARATIONS: usize = 256;
+
+/// What the XML of an SVG may be: it may carry an old document type, or one that declares nothing, and declare `US-ASCII` or an encoding of one byte a letter.
+pub(super) const OPTIONS: ParseOptions = ParseOptions { allow_external_doctype: true, allow_empty_doctype: true, allow_legacy_encodings: true };
 
 /// Each declaration's prefix, address and the one in force before it; the default namespace has an empty prefix. The declarations in force are
 /// the chain from `head`, so that those around another element can be put in force again.
@@ -122,6 +125,14 @@ impl<'t> Scope<'t> {
         ours.then(|| el.local())
     }
 
+    /// [`Self::svg_name`] of `el` with what it declares itself in force, which is left again.
+    pub(super) fn svg_name_declaring(&mut self, el: &'t El) -> Result<Option<&'t str>, ReadError> {
+        let mark = self.declare(el)?;
+        let name = self.svg_name(el);
+        self.leave(mark);
+        Ok(name)
+    }
+
     /// The `href` of `el`: its own, or XLink's.
     pub(super) fn href(&self, el: &'t El) -> Option<&'t str> {
         if let Some(value) = el.attr("href") {
@@ -150,14 +161,25 @@ pub(super) fn read_cost(el: &El) -> u64 {
     total as u64
 }
 
+/// Why the XML reader refused `bytes`. A refusal of entities in a file that declares some says so.
+fn refusal(bytes: &[u8], why: &XmlError) -> ReadError {
+    let declares = bytes.windows(8).any(|window| window == b"<!ENTITY");
+    match why {
+        XmlError::EntityRefused { .. } if declares => ReadError::Entities,
+        other => ReadError::Xml { class: other.class() },
+    }
+}
+
 /// Parses the bytes into the tree whose root is the drawing's `svg` element.
 pub(super) fn parse(bytes: &[u8], limits: &Limits) -> Result<El, ReadError> {
     if !looks_like_xml(bytes) {
         return Err(ReadError::NotSvg);
     }
     let xml = XmlLimits { max_depth: limits.max_xml_depth, max_nodes: limits.max_xml_items, max_attr_bytes: limits.max_input_bytes };
-    let options = ParseOptions { allow_external_doctype: true, allow_us_ascii: true };
-    let root = parse_with_options(bytes, &xml, options, &mut Work::default()).map_err(|e| ReadError::Xml { class: e.class() })?;
+    if let Some(name) = unread_encoding(bytes, OPTIONS) {
+        return Err(ReadError::Encoding { name });
+    }
+    let root = parse_with_options(bytes, &xml, OPTIONS, &mut Work::default()).map_err(|e| refusal(bytes, &e))?;
     let mut scope = Scope::default();
     scope.declare(&root)?;
     if scope.svg_name(&root) == Some("svg") { Ok(root) } else { Err(ReadError::NotSvg) }

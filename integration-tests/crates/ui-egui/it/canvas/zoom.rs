@@ -5,6 +5,9 @@
 //! paper inch at 100%; and a picture of the page no larger than the drawing area at the highest zooms. Each runs at 100% and at 125% display
 //! scaling, egui's `pixels_per_point` 1.0 and 1.25, whose observed numbers differ and are kept apart.
 
+mod view_fit;
+mod wheel_zoom;
+
 use egui::os::OperatingSystem;
 use egui::{Event, Key, Modifiers, MouseWheelSource, MouseWheelUnit, PointerButton, Pos2, TouchPhase, Vec2, vec2};
 use egui_kittest::kittest::Queryable;
@@ -655,31 +658,25 @@ fn the_status_bars_slider_has_two_halves_meeting_at_100_percent() {
     }
 }
 
-/// The status bar's plus and minus step through the sequences the run recorded at each scaling, about the middle of the drawing area.
+/// The status bar's plus and minus step by whole points to the inch: five presses in, then five out from each of four starts, at both scalings.
 #[test]
-fn the_status_bars_buttons_follow_the_observed_sequences() {
-    /// A display scale, the zoom it starts from, plus or minus, and the zooms the run recorded.
-    type Case = (f32, f64, bool, &'static [f64]);
-    let cases: [Case; 7] = [
-        (1.25, 100.0, true, &[113.0, 125.0, 138.0, 158.0, 175.0, 200.0, 225.0, 250.0, 275.0, 308.0, 350.0, 400.0]),
-        (1.25, 100.0, false, &[88.0, 77.0, 65.0, 52.0, 40.0, 28.0, 17.0, 10.0]),
-        (1.25, 117.0, true, &[129.0, 146.0, 167.0, 192.0, 217.0, 242.0, 267.0, 300.0, 333.0, 367.0, 400.0]),
-        (1.25, 117.0, false, &[104.0, 100.0, 88.0, 77.0, 65.0, 52.0, 40.0, 28.0, 17.0, 10.0]),
-        (1.0, 100.0, false, &[85.0, 71.0, 58.0, 47.0, 35.0, 24.0, 13.0, 10.0]),
-        (1.0, 117.0, true, &[130.0, 146.0, 161.0, 182.0, 208.0, 229.0, 260.0, 292.0, 323.0, 365.0, 400.0]),
-        (1.0, 117.0, false, &[100.0, 85.0, 71.0, 58.0, 47.0, 35.0, 24.0, 13.0, 10.0]),
+fn the_status_bars_buttons_step_by_points_to_the_inch() {
+    let cases: [(f64, [f64; 10]); 4] = [
+        (60.0, [71.0, 83.0, 96.0, 100.0, 113.0, 100.0, 88.0, 75.0, 63.0, 50.0]),
+        (90.0, [100.0, 113.0, 125.0, 138.0, 158.0, 142.0, 125.0, 113.0, 100.0, 88.0]),
+        (140.0, [158.0, 175.0, 200.0, 225.0, 250.0, 225.0, 200.0, 175.0, 150.0, 133.0]),
+        (300.0, [333.0, 367.0, 400.0, 400.0, 400.0, 350.0, 317.0, 283.0, 250.0, 225.0]),
     ];
     for ppp in SCALINGS {
         let mut w = at_scaling(drawing_window([1280.0, 720.0]), ppp);
-        let middle = area(&w).center();
-        for (_, from, up, expect) in cases.iter().filter(|c| c.0 == ppp) {
-            set_zoom(&mut w, *from);
-            let button = if *up { "status.zoom_in" } else { "status.zoom_out" };
-            let seen = walk(&mut w, middle, |w| {
-                press(w, button);
+        for (from, want) in cases {
+            set_zoom(&mut w, from);
+            for (at, percent) in want.into_iter().enumerate() {
+                let button = if at < 5 { "status.zoom_in" } else { "status.zoom_out" };
+                press(&mut w, button);
                 w.rest();
-            });
-            assert_eq!(seen, *expect, "{button} from {from}% at {ppp}");
+                assert_eq!(pct(&w).round(), percent, "from {from}% step {at} at {ppp}: {}%", pct(&w));
+            }
         }
     }
 }
@@ -763,7 +760,7 @@ fn the_zoom_dialog_accepts_its_own_initial_percentage_at_maximum_zoom() {
 // ---------------------------------------------------------------------------------------------------------- Fit
 
 /// Fit Page centres the whole page in the drawing area at both scalings and follows a resize; a page 200 inches square fits below 10%, and a small
-/// page past 400%. Fit leaves DiaCraft's 28 points round the page: the reference's margin and rounding are unknown.
+/// page past 400%. Fit leaves a quarter of an inch of the page on each side and 54 points down, and takes whole points to the inch (steps of 0.4 below 10).
 #[test]
 fn fit_centres_the_page_at_both_scalings_from_the_200_inch_page_to_a_small_one() {
     for ppp in SCALINGS {
@@ -772,14 +769,14 @@ fn fit_centres_the_page_at_both_scalings_from_the_200_inch_page_to_a_small_one()
             run_command(&mut w, "page.size", json!({"width": side, "height": side}));
             run_command(&mut w, "view.fitPage", json!({}));
             let room = area(&w);
-            let expect = (f64::from(room.width().min(room.height())) - 56.0) / (side * 96.0) * 100.0;
+            let expect = fitted_percent(room, side, false, ppp);
             assert!((pct(&w) - expect).abs() < 0.02, "{} against {expect} for {side} in at {ppp}", pct(&w));
             assert!(pct(&w) < below && pct(&w) > above, "{} for {side} in at {ppp}", pct(&w));
             let page = w.state().canvas_report().page.unwrap();
             assert!(room.contains_rect(page) && (page.center() - room.center()).length() < 1.0, "centred in the area at {ppp}");
             run_command(&mut w, "view.fitWidth", json!({}));
-            let width = (f64::from(room.width()) - 56.0) / (side * 96.0) * 100.0;
-            assert!((pct(&w) - width.min(top_zoom_percent(side, ppp))).abs() < 0.02, "Page width {} against {width} for {side} in at {ppp}", pct(&w));
+            let width = fitted_percent(room, side, true, ppp);
+            assert!((pct(&w) - width).abs() < 0.02, "Page width {} against {width} for {side} in at {ppp}", pct(&w));
         }
         // The fitted page follows the window as it grows.
         run_command(&mut w, "view.fitPage", json!({}));
@@ -788,6 +785,16 @@ fn fit_centres_the_page_at_both_scalings_from_the_200_inch_page_to_a_small_one()
         w.rest();
         assert!(pct(&w) > fitted, "{fitted} -> {} at {ppp}", pct(&w));
     }
+}
+
+/// The zoom of a fit of a square page of `side` inches in `room`, in percent: whole points to the inch, or steps of 0.4 below 10, held to the top.
+fn fitted_percent(room: egui::Rect, side: f64, width: bool, ppp: f32) -> f64 {
+    let across = f64::from(room.width()) / (side + 0.5);
+    let down = if width { f64::INFINITY } else { (f64::from(room.height()) - 54.0) / side };
+    let most = across.min(down);
+    let points = if most >= 10.0 { most.floor() } else { (most / 0.4).floor() * 0.4 };
+    let zoom = (points / 96.0).clamp(0.01, 5000.0);
+    (zoom * 100.0).min(top_zoom_percent(side, ppp))
 }
 
 /// The top for a square page of `side` inches, in percent.

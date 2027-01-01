@@ -22,7 +22,8 @@ use crate::write::markup::kept::free_prefixes;
 use crate::write::markup::scan::{Fam, PartKind};
 use crate::write::styling::styles::Names;
 use crate::write::{WriteError, WriteWork};
-use of_part::{Key, OfPart, kind_in};
+pub(super) use of_part::OfPart;
+use of_part::{Key, kind_in};
 
 /// The styles of a drawing as each part holds them, and what the walks through its shapes need.
 struct Drawing<'d> {
@@ -337,16 +338,16 @@ fn part_of(background: bool) -> PartKind {
     if background { PartKind::Styles } else { PartKind::Content }
 }
 
-fn other(part: PartKind) -> PartKind {
+pub(super) fn other(part: PartKind) -> PartKind {
     part_of(part == PartKind::Content)
 }
 
 /// The part that `shape` was read from: `None` for one that holds nothing a file said, which names no style.
-fn read_from(shape: &Shape) -> Option<PartKind> {
+pub(super) fn read_from(shape: &Shape) -> Option<PartKind> {
     shape.holds_odf().then(|| part_of(shape.ext.get().is_some_and(|data| data.odf.in_styles)))
 }
 
-fn family_of(kind: &str) -> Fam {
+pub(super) fn family_of(kind: &str) -> Fam {
     match kind {
         "graphic" => Fam::Graphic,
         "paragraph" => Fam::Paragraph,
@@ -358,7 +359,7 @@ fn family_of(kind: &str) -> Fam {
 }
 
 /// The style `el` with the declarations `declared`, and called `name` when it takes another name.
-fn with_head(el: &RawElement, declared: &[(String, &str)], name: Option<&str>) -> RawElement {
+pub(super) fn with_head(el: &RawElement, declared: &[(String, &str)], name: Option<&str>) -> RawElement {
     let is_name = |key: &str| key.split_once(':').is_some_and(|(prefix, local)| prefix != "xmlns" && local == "name");
     let own = el.attrs.iter().map(|(key, value)| (key, name.filter(|_| is_name(key)).unwrap_or(value)));
     let attrs = RawAttrs::from_pairs(declared.iter().map(|(key, uri)| (key.as_str(), *uri)).chain(own));

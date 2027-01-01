@@ -4,6 +4,7 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
+use crate::absolute;
 use diacraft_prefs::my_shapes::{MAX_NAME_BYTES, NAME_WORDS};
 use diacraft_prefs::{
     DesktopStore, KeptIn, Location, MemoryStore, MyShapesError, MyShapesName, MyShapesOptions, MyShapesRule, MyShapesStore, Probe, my_shapes_dir,
@@ -45,36 +46,43 @@ fn name(text: &str) -> MyShapesName {
 
 #[test]
 fn v_h1_no_prefs_gives_no_folder() {
-    let env = vec![("DIACRAFT_NO_PREFS", OsString::from("1")), ("HOME", OsString::from("/home/p"))];
-    let place = my_shapes_dir(&Location::Auto, &probe(env, None), Some(Path::new("/home/p/Documents")));
+    let home = absolute("/home/p");
+    let documents = PathBuf::from(absolute("/home/p/Documents"));
+    let env = vec![("DIACRAFT_NO_PREFS", OsString::from("1")), ("HOME", OsString::from(home.as_str()))];
+    let place = my_shapes_dir(&Location::Auto, &probe(env, None), Some(documents.as_path()));
     assert_eq!((place.dir, place.rule), (None, MyShapesRule::NoPrefs));
 }
 
 #[test]
 fn v_h1_an_empty_config_dir_gives_no_folder() {
+    let documents = PathBuf::from(absolute("/home/p/Documents"));
     let env = vec![("DIACRAFT_CONFIG_DIR", OsString::new())];
-    let place = my_shapes_dir(&Location::Auto, &probe(env, None), Some(Path::new("/home/p/Documents")));
+    let place = my_shapes_dir(&Location::Auto, &probe(env, None), Some(documents.as_path()));
     assert_eq!((place.dir, place.rule), (None, MyShapesRule::Isolated));
 }
 
 #[test]
 fn v_h1_a_profile_in_memory_gives_no_folder() {
-    let place = my_shapes_dir(&Location::Memory, &probe(Vec::new(), None), Some(Path::new("/home/p/Documents")));
+    let documents = PathBuf::from(absolute("/home/p/Documents"));
+    let place = my_shapes_dir(&Location::Memory, &probe(Vec::new(), None), Some(documents.as_path()));
     assert_eq!((place.dir, place.rule), (None, MyShapesRule::Isolated));
 }
 
 #[test]
 fn v_h1_a_config_dir_gives_my_shapes_inside_it() {
-    let env = vec![("DIACRAFT_CONFIG_DIR", OsString::from("/x"))];
-    let place = my_shapes_dir(&Location::Auto, &probe(env, None), Some(Path::new("/home/p/Documents")));
-    assert_eq!((place.dir, place.rule), (Some(PathBuf::from("/x/My Shapes")), MyShapesRule::BesideConfig));
+    let config = absolute("/x");
+    let documents = PathBuf::from(absolute("/home/p/Documents"));
+    let env = vec![("DIACRAFT_CONFIG_DIR", OsString::from(config.as_str()))];
+    let place = my_shapes_dir(&Location::Auto, &probe(env, None), Some(documents.as_path()));
+    assert_eq!((place.dir, place.rule), (Some(PathBuf::from(config.as_str()).join("My Shapes")), MyShapesRule::BesideConfig));
 }
 
 #[test]
 fn v_h1_portable_mode_gives_my_shapes_beside_the_portable_settings() {
     let program = Scratch::new("portable");
     std::fs::write(program.path().join("portable"), b"").unwrap();
-    let place = my_shapes_dir(&Location::Auto, &probe(Vec::new(), Some(program.path().to_owned())), Some(Path::new("/home/p/Documents")));
+    let documents = PathBuf::from(absolute("/home/p/Documents"));
+    let place = my_shapes_dir(&Location::Auto, &probe(Vec::new(), Some(program.path().to_owned())), Some(documents.as_path()));
     assert_eq!(place.rule, MyShapesRule::BesideConfig);
     let dir = place.dir.unwrap();
     assert!(dir.starts_with(program.path()) && dir.ends_with("My Shapes"), "{dir:?}");
@@ -82,15 +90,18 @@ fn v_h1_portable_mode_gives_my_shapes_beside_the_portable_settings() {
 
 #[test]
 fn v_h1_a_documents_folder_gives_diacraft_my_shapes_in_it() {
-    let env = vec![("HOME", OsString::from("/home/p"))];
-    let place = my_shapes_dir(&Location::Auto, &probe(env, None), Some(Path::new("/home/p/Documents")));
-    assert_eq!((place.dir, place.rule), (Some(PathBuf::from("/home/p/Documents/DiaCraft/My Shapes")), MyShapesRule::Documents));
+    let home = absolute("/home/p");
+    let documents = PathBuf::from(absolute("/home/p/Documents"));
+    let env = vec![("HOME", OsString::from(home.as_str()))];
+    let place = my_shapes_dir(&Location::Auto, &probe(env, None), Some(documents.as_path()));
+    assert_eq!((place.dir, place.rule), (Some(PathBuf::from(absolute("/home/p/Documents/DiaCraft/My Shapes"))), MyShapesRule::Documents));
 }
 
 #[test]
 fn v_h1_no_documents_folder_gives_none_with_words_and_a_relative_one_is_none_too() {
+    let home = absolute("/home/p");
     for documents in [None, Some(Path::new("Documents")), Some(Path::new(""))] {
-        let place = my_shapes_dir(&Location::Auto, &probe(vec![("HOME", OsString::from("/home/p"))], None), documents);
+        let place = my_shapes_dir(&Location::Auto, &probe(vec![("HOME", OsString::from(home.as_str()))], None), documents);
         assert_eq!((place.dir, &place.rule), (None, &MyShapesRule::NoDocumentsFolder), "{documents:?}");
         assert!(place.rule.to_string().contains("Documents folder could not be found"), "{}", place.rule);
     }
@@ -185,25 +196,25 @@ fn put(store: &dyn MyShapesStore, text: &str, bytes: &[u8]) {
 }
 
 #[test]
-fn v_h3_a_memory_store_lists_favorites_first_then_by_name_and_reads_what_was_written() {
+fn v_h3_a_memory_store_lists_by_name_then_favorites_and_reads_what_was_written() {
     let store = MemoryStore::new();
     put(&store, "Pipes.vssx", b"pipes");
     put(&store, "Favorites.diacraft-stencil", b"fav");
     put(&store, "arrows.vssm", b"arrows");
     put(&store, "Zeta.vssx", b"z");
     let listed: Vec<String> = store.list().unwrap().into_iter().map(|f| f.name.as_str().to_owned()).collect();
-    assert_eq!(listed, ["Favorites.diacraft-stencil", "arrows.vssm", "Pipes.vssx", "Zeta.vssx"]);
+    assert_eq!(listed, ["arrows.vssm", "Pipes.vssx", "Zeta.vssx", "Favorites.diacraft-stencil"]);
     let sizes: Vec<u64> = store.list().unwrap().into_iter().map(|f| f.bytes).collect();
-    assert_eq!(sizes, [3, 6, 5, 1]);
+    assert_eq!(sizes, [6, 5, 1, 3]);
     assert_eq!(store.read(&name("Pipes.vssx"), 100).unwrap().as_deref(), Some(&b"pipes"[..]));
     assert_eq!(store.read(&name("Nothing.vssx"), 100).unwrap(), None);
     assert_eq!(store.read(&name("Pipes.vssx"), 4), Err(MyShapesError::TooLarge { limit: 4 }));
-    // A write replaces the file, and Favorites of another type goes first too.
+    // A write replaces the file, and Favorites of another type goes last too.
     put(&store, "Pipes.vssx", b"new pipes");
     assert_eq!(store.read(&name("Pipes.vssx"), 100).unwrap().as_deref(), Some(&b"new pipes"[..]));
     put(&store, "favorites.vssx", b"f2");
-    let first = store.list().unwrap().into_iter().take(2).map(|f| f.name.as_str().to_owned()).collect::<Vec<_>>();
-    assert_eq!(first, ["Favorites.diacraft-stencil", "favorites.vssx"]);
+    let last = store.list().unwrap().into_iter().skip(3).map(|f| f.name.as_str().to_owned()).collect::<Vec<_>>();
+    assert_eq!(last, ["Favorites.diacraft-stencil", "favorites.vssx"]);
     assert_eq!(store.kept_in(), KeptIn::Memory);
 }
 
@@ -239,7 +250,7 @@ fn v_h3_the_desktop_store_makes_its_folder_on_the_first_write_and_lists_only_ste
     std::fs::write(dir.join(".hidden.vssx"), b"x").unwrap();
     std::fs::create_dir(dir.join("Folder.vssx")).unwrap();
     let listed: Vec<String> = store.list().unwrap().into_iter().map(|f| f.name.as_str().to_owned()).collect();
-    assert_eq!(listed, ["Favorites.diacraft-stencil", "Pipes.vssx"]);
+    assert_eq!(listed, ["Pipes.vssx", "Favorites.diacraft-stencil"]);
     assert_eq!(store.read(&name("Pipes.vssx"), 100).unwrap().as_deref(), Some(&b"pipes"[..]));
     assert_eq!(store.read(&name("Pipes.vssx"), 4), Err(MyShapesError::TooLarge { limit: 4 }));
     assert!(matches!(store.read(&name("Folder.vssx"), 100), Err(MyShapesError::Failed(_))), "a folder is no file");

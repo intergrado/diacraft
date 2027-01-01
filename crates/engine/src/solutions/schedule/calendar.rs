@@ -7,20 +7,26 @@
 //!   changes; the members a build made before are replaced.
 //! * Our rule: a range holds at most [`MAX_DAYS`] days; a longer one is refused in words and nothing is written.
 //! * Our rule: an appointment or a multi-day event dropped on a day of a calendar takes that day for its date (`Prop.Date`, or `Prop.StartDate` and `Prop.EndDate`), and a
-//!   multi-day event as wide as the days it spans there; one dropped anywhere else takes today's date.
+//!   multi-day event as wide as that day; one dropped anywhere else takes today's date. A new first or last day makes an event as wide as its days, in the week row of the first one.
+//!   The words are fields of the Shape Data.
 
 mod kind;
+mod looks;
+mod span;
+mod words;
 
 pub(crate) use kind::Kind;
 
 use std::sync::Arc;
 
-use diacraft_doc::{Document, Owner, Shape, ShapeRef};
+use diacraft_doc::{Document, Shape};
 use jiff::civil::Date;
 
 use super::dates::{self, LANGUAGES};
 use super::parts::{self, Cellbox, Writes, prop, user};
 use crate::draw::{self, Problem};
+use span::day_under;
+pub(crate) use span::fit_event;
 
 /// The most days a calendar's range holds: a year and a week.
 const MAX_DAYS: i64 = 371;
@@ -193,16 +199,13 @@ fn calendar(doc: &mut Document, page: u32, id: u32, kind: Kind, ask: &Request, t
             u32::MAX
         }
     };
-    let (members, days) = match kind {
-        Kind::Year => year_members(&set, size, &mut take),
-        Kind::Day => day_members(&set, size, &mut take),
-        Kind::Week | Kind::MultipleWeek => range_members(&set, size, kind == Kind::Week, &mut take),
-        _ => month_members(&set, size, kind == Kind::Thumbnail, (0.0, 0.0), &mut take),
-    };
+    let (members, days) = members_of(kind, &set, size, &mut take);
     if spent {
         return Err(Problem::failed("no shape ids are left on the page"));
     }
+    let held = looks::take(doc, page, id, kind, today)?;
     parts::replace_members(doc, page, id, members)?;
+    looks::give(doc, page, id, &held)?;
     write_settings(doc, page, id, kind, &set)?;
     let name = match kind {
         Kind::Month => "month",
@@ -213,6 +216,16 @@ fn calendar(doc: &mut Document, page: u32, id: u32, kind: Kind, ask: &Request, t
         _ => "year",
     };
     Ok(Built { kind: name, days, first: dates::iso(set.start), last: dates::iso(set.end) })
+}
+
+/// The members of a calendar of `kind` set as `set`, in a box `size`, and how many days they hold.
+fn members_of(kind: Kind, set: &Settings, size: (f64, f64), take: &mut impl FnMut() -> u32) -> (Vec<Arc<Shape>>, usize) {
+    match kind {
+        Kind::Year => year_members(set, size, take),
+        Kind::Day => day_members(set, size, take),
+        Kind::Week | Kind::MultipleWeek => range_members(set, size, kind == Kind::Week, take),
+        _ => month_members(set, size, kind == Kind::Thumbnail, (0.0, 0.0), take),
+    }
 }
 
 /// The cells and rows the calendar keeps of what it was built from.
@@ -361,7 +374,8 @@ fn range_members(set: &Settings, size: (f64, f64), week: bool, take: &mut impl F
 /// The members of a day: the day's area and the heading band with its date last.
 fn day_members(set: &Settings, size: (f64, f64), take: &mut impl FnMut() -> u32) -> (Vec<Arc<Shape>>, usize) {
     let (w, h) = size;
-    let head = h * 0.125;
+    // Deep enough for the date on two lines.
+    let head = h * 0.235;
     let day = set.start;
     let body = Cellbox {
         user: vec![("CalPart", 3.0), ("CalDay", dates::serial(day))],
@@ -400,36 +414,6 @@ fn year_members(set: &Settings, size: (f64, f64), take: &mut impl FnMut() -> u32
     }
     out.push(member(&title_box(set.start.year().to_string(), size, title_h, 21.0), take));
     (out, days)
-}
-
-/// The day of a calendar under the page point `at` (drawing units): the calendar's `ID`, the day's serial and the day cell's width; `None` where no day is.
-fn day_under(doc: &Document, page: u32, at: (f64, f64), not: u32) -> Option<(u32, f64, f64)> {
-    let p = doc.page(page)?;
-    let reader = draw::Reader::new(doc);
-    let mut walked = 0usize;
-    for (i, shape) in p.shapes.iter().enumerate() {
-        if shape.id == not || shape.children.is_empty() {
-            continue;
-        }
-        let parent = ShapeRef::top(Owner::Page(page), u32::try_from(i).ok()?);
-        for (k, member) in shape.children.iter().enumerate() {
-            walked += 1;
-            if walked > 4_096 {
-                return None;
-            }
-            let serial = member.sheet.section(&diacraft_doc::SectionKey::new("User", None)).and_then(|sec| {
-                sec.row(&diacraft_doc::RowKey::name("CalDay"))?.cells.get(&diacraft_doc::CellName::new("Value"))?.value.as_ref()?.number()
-            });
-            let Some(serial) = serial else { continue };
-            let corners = reader.corners(&parent.child(u32::try_from(k).ok()?));
-            let (x0, x1) = corners.iter().fold((f64::MAX, f64::MIN), |(a, b), c| (a.min(c.0), b.max(c.0)));
-            let (y0, y1) = corners.iter().fold((f64::MAX, f64::MIN), |(a, b), c| (a.min(c.1), b.max(c.1)));
-            if (x0..=x1).contains(&at.0) && (y0..=y1).contains(&at.1) {
-                return Some((shape.id, serial, x1 - x0));
-            }
-        }
-    }
-    None
 }
 
 /// The params of `calendar.configure` that hold what the calendar or event `id` holds now.
@@ -496,20 +480,14 @@ fn settings_of(doc: &Document, page: u32, id: u32, kind: Kind, today: Date) -> R
     settings_asked(doc, page, id, kind, &Request::default(), today)
 }
 
-/// The time of day `minutes` as `8:00 AM`.
-fn clock(minutes: u32) -> String {
-    let (h, m) = (minutes / 60 % 24, minutes % 60);
-    let (twelve, half) = (if h % 12 == 0 { 12 } else { h % 12 }, if h < 12 { "AM" } else { "PM" });
-    format!("{twelve}:{m:02} {half}")
-}
-
 /// An appointment's or a multi-day event's data, and its words.
 fn event(doc: &mut Document, page: u32, id: u32, kind: Kind, ask: &Request, today: Date) -> Result<Built, Problem> {
     let held = |row: &str| parts::number_of(doc, page, id, &prop(row)).filter(|n| *n > 1.0).and_then(dates::date_of);
     let text = |row: &str| prop_text(doc, page, id, row).unwrap_or_default();
     let subject = ask.subject.clone().unwrap_or_else(|| text("Subject"));
     let mut w = Writes::default();
-    let (first, last, words) = if kind == Kind::Appointment {
+    // `built` is the plain words of what the shape holds now, which tells them from words typed over them.
+    let (first, last, built) = if kind == Kind::Appointment {
         let day = ask.date.or_else(|| held("Date")).unwrap_or(today);
         let held_time = |row: &str, default: u32| {
             parts::number_of(doc, page, id, &prop(row)).filter(|n| *n > 0.0).map_or(default, |n| {
@@ -518,8 +496,8 @@ fn event(doc: &mut Document, page: u32, id: u32, kind: Kind, ask: &Request, toda
                 minutes
             })
         };
-        let (from, to) =
-            (ask.start_time.unwrap_or_else(|| held_time("StartTime", 8 * 60)), ask.end_time.unwrap_or_else(|| held_time("EndTime", 9 * 60)));
+        let (was_from, was_to) = (held_time("StartTime", 8 * 60), held_time("EndTime", 9 * 60));
+        let (from, to) = (ask.start_time.unwrap_or(was_from), ask.end_time.unwrap_or(was_to));
         if from > 1439 || to > 1439 {
             return Err(Problem::bad("a time of day is 00:00 to 23:59"));
         }
@@ -527,7 +505,7 @@ fn event(doc: &mut Document, page: u32, id: u32, kind: Kind, ask: &Request, toda
         w.put(id, prop("Date"), parts::date(serial));
         w.put(id, prop("StartTime"), parts::date(serial + f64::from(from) / 1440.0));
         w.put(id, prop("EndTime"), parts::date(serial + f64::from(to) / 1440.0));
-        (day, day, format!("{}–{} {subject}", clock(from), clock(to)))
+        (day, day, words::of_appointment(was_from, was_to, &text("Subject")))
     } else {
         let start = ask.start.or_else(|| held("StartDate")).unwrap_or(today);
         let end = ask.end.or_else(|| held("EndDate")).unwrap_or(start);
@@ -536,7 +514,7 @@ fn event(doc: &mut Document, page: u32, id: u32, kind: Kind, ask: &Request, toda
         }
         w.put(id, prop("StartDate"), parts::date(dates::serial(start)));
         w.put(id, prop("EndDate"), parts::date(dates::serial(end)));
-        (start, end, subject.clone())
+        (start, end, text("Subject"))
     };
     w.put(id, prop("Subject"), parts::string(&subject));
     if let Some(location) = &ask.location {
@@ -545,7 +523,7 @@ fn event(doc: &mut Document, page: u32, id: u32, kind: Kind, ask: &Request, toda
     w.commit(doc, page)?;
     // The words stand on the event's last member, which typing reaches.
     let words_on = last_member(doc, page, id).unwrap_or(id);
-    draw::set_text(doc, page, words_on, &words)?;
+    words::follow(doc, page, id, words_on, kind == Kind::Appointment, &built)?;
     let span = first.until(last).map_or(0, |s| s.get_days());
     Ok(Built {
         kind: if kind == Kind::Appointment { "appointment" } else { "multi_day_event" },

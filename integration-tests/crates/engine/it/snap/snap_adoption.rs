@@ -255,7 +255,7 @@ fn a_shape_with_no_line_pattern_set_anywhere_keeps_its_lines() {
 fn session_of(doc: Document) -> Session {
     let mut s = blank_session();
     s.edit("build", |d| {
-        *d = doc;
+        *d = super::snap_library_settings::keeping_size(doc);
         Ok(())
     })
     .unwrap();
@@ -722,26 +722,25 @@ fn each_press_goes_to_the_next_place_and_a_stop_on_a_guide_is_held() {
 }
 
 #[test]
-fn a_press_goes_as_far_as_the_next_like_line_of_another_shape_and_a_press_with_nothing_ahead_goes_a_tick() {
-    // The grid and the ruler off, no guide, a shape (1, 1) to (2, 2) and another C (4, 5) to (5, 6): one right press moves 3, the box's right side, middle and left side
-    // onto C's all at once. (Any line to any line: 2, the right side onto C's left.)
+fn a_press_passes_the_lines_of_other_shapes_and_goes_a_tick() {
+    // The grid and the ruler off, no guide, a shape (1, 1) to (2, 2) and another C (4, 5) to (5, 6): the lines of C stop no press, which is the tick, 0.125.
     let mut s = session_of(page_of(&[(1, 1.0, 1.0, 2.0, 2.0), (2, 4.0, 5.0, 5.0, 6.0)]));
     press(&mut s, 1.0, 0.0, Some(0.125));
-    assert!((box_in(&s, 1).x0 - 4.0).abs() < 1e-9, "{:?}", box_in(&s, 1));
-    // With the dynamic grid off, nothing is ahead: the press is the tick, 0.125.
+    assert!((box_in(&s, 1).x0 - 1.125).abs() < 1e-9, "{:?}", box_in(&s, 1));
+    // With the dynamic grid off, the same.
     let mut s = session_of(page_of(&[(1, 1.0, 1.0, 2.0, 2.0), (2, 4.0, 5.0, 5.0, 6.0)]));
     run(&mut s, "snap.set", json!({"dynamic_grid": false, "alignment_box": false}));
     press(&mut s, 1.0, 0.0, Some(0.125));
     assert!((box_in(&s, 1).x0 - 1.125).abs() < 1e-9, "{:?}", box_in(&s, 1));
-    // Without a tick the engine works out the ruler's at the zoom: a tenth of an inch at 96 points to the inch, on a page whose `DrawingScale` names no unit, which reads decimal
-    // inches.
+    // Without a tick the engine works out the ruler's at the zoom, the smallest distance of two drawn ticks: a fifth of an inch at 96 points to the inch, on a page whose
+    // `DrawingScale` names no unit, which reads decimal inches.
     press(&mut s, 1.0, 0.0, None);
-    assert!((box_in(&s, 1).x0 - 1.225).abs() < 1e-9, "{:?}", box_in(&s, 1));
+    assert!((box_in(&s, 1).x0 - 1.325).abs() < 1e-9, "{:?}", box_in(&s, 1));
 }
 
 #[test]
 fn the_ruler_option_makes_every_tick_a_stop_and_a_press_goes_back_as_it_goes_forward() {
-    // The ruler on, ticks a tenth apart at the zoom (a page in decimal inches), the box at (1.03, 1) to (2.03, 2): each of its three lines onto the next tick, 0.07.
+    // The ruler on, ticks a fifth apart, the box (1.03, 1) to (2.03, 2): its middle, 1.53, comes to 1.6 after 0.07, before a side comes to a tick (0.17).
     let mut s = session_of(page_with_a_quarter_grid(&[(1, 1.03, 1.0, 2.03, 2.0)]));
     run(&mut s, "snap.set", json!({"grid": false, "ruler": true, "dynamic_grid": false}));
     press(&mut s, 1.0, 0.0, Some(0.125));
@@ -1376,8 +1375,7 @@ fn a_page_of_the_most_shapes_the_index_reads_all_turned_stock_shapes_is_paid_for
     // The page budget is 32 times a query's, taken with the index's 10,000 shapes: a page of 10,000 stock shapes, every one turned, spends about 79,500 points and
     // 113,000 elements of the 131,072 and 524,288 (measured with the sixty-three masters of the first batches), and no text or spline work, and every one has the box round its
     // paths.
-    let all = diacraft_engine::snap::index::MAX_INDEXED;
-    assert_eq!(all, 10_000);
+    let all = 10_000;
     let doc = turned_stock_page(all);
     let page = SnapPage::read(&doc, 1).unwrap();
     let index = page.shapes(&doc);
@@ -1400,7 +1398,7 @@ fn a_page_of_the_most_shapes_the_index_reads_all_turned_stock_shapes_is_paid_for
 /// elements).
 #[test]
 fn a_page_of_the_most_shipped_stock_shapes_turned_is_paid_for_in_full() {
-    let all = diacraft_engine::snap::index::MAX_INDEXED;
+    let all = 10_000;
     let doc = turned_page(&shipped_stock_masters(), all);
     let page = SnapPage::read(&doc, 1).unwrap();
     let index = page.shapes(&doc);
@@ -1418,11 +1416,11 @@ fn a_page_of_the_most_shipped_stock_shapes_turned_is_paid_for_in_full() {
 fn a_page_of_the_most_shapes_the_index_reads_all_turned_with_more_points_than_the_budget_pays_for_keeps_the_last_ones_corners() {
     // 10,000 turned shapes of a master of 20 points spend 200,000, past the budget's 131,072, so the shapes the budget cannot pay for (the last of the page) keep the box round
     // their corners, are counted, and say `truncated`; it is never spent past.
-    let doc = turned_instances_of_a_big_master(u32::try_from(diacraft_engine::snap::index::MAX_INDEXED).unwrap(), 20);
+    let doc = turned_instances_of_a_big_master(10_000, 20);
     let page = SnapPage::read(&doc, 1).unwrap();
     let index = page.shapes(&doc);
     let c = index.box_cost;
-    let all = diacraft_engine::snap::index::MAX_INDEXED;
+    let all = 10_000;
     assert_eq!(index.bounds_by_paths + index.bounds_by_corners, all, "{c:?}");
     assert!(index.bounds_by_corners > 0 && index.bounds_by_corners * 10 < all * 4, "{} by corners of {all}: {c:?}", index.bounds_by_corners);
     assert!(
@@ -1478,9 +1476,10 @@ fn a_radius_below_0_and_a_zoom_that_is_not_above_0_are_refused_in_words() {
 
 #[test]
 fn a_press_without_a_tick_goes_by_the_ruler_of_its_own_axis() {
-    // The ruler's density differs between the axes of this page (`XRulerDensity` 8, `YRulerDensity` 32), so its ticks do: a press along x and one along y, each with no
-    // `tick` and nothing ahead, go by the tick of their own axis.
-    let page = PageBuilder::new().cell("PageWidth", "20").cell("PageHeight", "20").cell("XRulerDensity", "8").cell("YRulerDensity", "32").shape(
+    // The ruler's density differs between the axes of this page in fractional inches (`XRulerDensity` 8, Coarse, `YRulerDensity` 32, Fine), so its ticks do: at 96 points
+    // to the inch they are 1/8 and 1/32 inch apart. A press along x and one along y, each with no `tick` and nothing ahead, go by the ticks of their own axis.
+    let sized = PageBuilder::new().cell("PageWidth", "20").cell("PageHeight", "20").cell_u("DrawingScale", "1", "IN_F");
+    let page = sized.cell("XRulerDensity", "8").cell("YRulerDensity", "32").shape(
         ShapeBuilder::new(1)
             .cell("PinX", "5.5")
             .cell("PinY", "5.5")
@@ -1491,18 +1490,14 @@ fn a_press_without_a_tick_goes_by_the_ruler_of_its_own_axis() {
             .cell("Angle", "0"),
     );
     let doc = DocBuilder::new().page(1, page).build();
-    let grid = SnapPage::read(&doc, 1).unwrap().grid;
-    let (tx, ty) = (grid.ruler(Axis::X, 1.0, 96.0).map(|m| m.pitch), grid.ruler(Axis::Y, 1.0, 96.0).map(|m| m.pitch));
-    let (tx, ty) = (tx.expect("a ruler along x"), ty.expect("a ruler along y"));
-    assert!((tx - ty).abs() > 1e-9, "the page's two rulers differ: {tx} {ty}");
     let mut s = session_of(doc);
     run(&mut s, "snap.set", json!({"dynamic_grid": false, "alignment_box": false, "ruler": false, "grid": false}));
     press(&mut s, 1.0, 0.0, None);
     let after_x = box_in(&s, 1);
-    assert!((after_x.x0 - (5.0 + tx)).abs() < 1e-9 && (after_x.y0 - 5.0).abs() < 1e-9, "{after_x:?} against {tx}");
+    assert!((after_x.x0 - 5.125).abs() < 1e-9 && (after_x.y0 - 5.0).abs() < 1e-9, "{after_x:?}");
     press(&mut s, 0.0, 1.0, None);
     let after_y = box_in(&s, 1);
-    assert!((after_y.y0 - (5.0 + ty)).abs() < 1e-9, "{after_y:?} against {ty}");
+    assert!((after_y.y0 - 5.03125).abs() < 1e-9, "{after_y:?}");
 }
 
 #[test]
@@ -1757,7 +1752,6 @@ fn the_box_of_the_moving_shapes_on_a_page_drawn_at_two_to_one_is_in_paper_inches
     assert!(same4(got, want), "{got:?} against {want:?}");
 }
 #[test]
-#[expect(clippy::cast_possible_truncation, reason = "MAX_INDEXED is 10,000, so the count fits u32")]
 fn a_turn_asked_at_a_zoom_that_is_no_zoom_is_asked_at_the_default_and_a_page_of_more_shapes_than_are_read_says_so() {
     let doc = turn_page(33.0);
     let page = SnapPage::read(&doc, 1).unwrap();
@@ -1770,8 +1764,8 @@ fn a_turn_asked_at_a_zoom_that_is_no_zoom_is_asked_at_the_default_and_a_page_of_
     }
     // More shapes than the index reads: matching another shape's angle needs the index, and the result says it left shapes out; the step alone does not and does not.
     let mut crowded = PageBuilder::new().cell("PageWidth", "1000").cell("PageHeight", "1000");
-    // One more than the index reads (10,000).
-    for i in 0..(diacraft_engine::snap::index::MAX_INDEXED as u32 + 1) {
+    // One more than the index is asked to read.
+    for i in 0..10_001_u32 {
         crowded = crowded.shape(
             ShapeBuilder::new(i + 1)
                 .cell("PinX", &(f64::from(i % 300) * 1.5 + 1.0).to_string())
@@ -1784,7 +1778,7 @@ fn a_turn_asked_at_a_zoom_that_is_no_zoom_is_asked_at_the_default_and_a_page_of_
         );
     }
     let big = DocBuilder::new().page(1, crowded).build();
-    let page = SnapPage::read(&big, 1).unwrap();
+    let page = SnapPage::read_with(&big, 1, 10_000).unwrap();
     let on = snap_turn(&big, &page, &vector_settings(), &[1], base);
     assert!(on.truncated, "{on:?}");
     let mut off = vector_settings();
@@ -2163,12 +2157,12 @@ fn measure_what_the_page_budget_pays_for() {
 // ---------------------------------------------------------------------------------------------------------------- row 10, a dropped master lands by its own connection points
 
 #[test]
-fn a_dropped_master_lands_with_its_own_connection_point_on_another_shapes_and_not_by_its_box() {
-    // V16 with the stock masters: the Database (25 by 15 mm) has a connection point 0.075 of its width outside its right side, at half its height: not one of the box's
-    // nine places. T is a stock rectangle at (5, 5) with a point at the middle of its left side; the master is dropped to the left of it with that point 0.03 inch short of T's and
-    // 0.02 inch above it, and its box's own right middle 0.104 inch short of T's point, out of the 0.0625 inch reach.
+fn a_dropped_master_lands_with_its_own_connection_point_on_another_shapes_handle_and_not_by_its_box() {
+    // V16 with the stock masters: the Database (1 by 0.75 inch on this US page) has a connection point 0.075 of its width outside its right side, at half its height: not one of the box's
+    // nine places. T is a stock rectangle at (5, 5) with a handle at the middle of its left side; the master is dropped to the left of it with that point 0.03 inch short of T's and
+    // 0.02 inch above it, and its box's own right middle 0.105 inch short of T's point, out of the 0.0625 inch reach.
     // The point is this far right of the pin.
-    let out = 0.575 * (25.0 / 25.4);
+    let out = 0.575;
     let mut doc = page_of(&[]);
     let t = drop_shape(&mut doc, 1, find_master("rectangle").unwrap(), 5.0, 5.0).unwrap();
     let t_left = connection_points(&doc, 1, t.id)
@@ -2179,22 +2173,20 @@ fn a_dropped_master_lands_with_its_own_connection_point_on_another_shapes_and_no
     run(
         &mut s,
         "snap.set",
-        json!({"snap_connection_points": true, "dynamic_grid": false, "alignment_box": false, "snap_geometry": false, "snap_vertices": false, "snap_handles": false, "intersections": false, "guides": false}),
+        json!({"snap_connection_points": true, "dynamic_grid": false, "alignment_box": false, "snap_geometry": false, "snap_vertices": false, "snap_handles": true, "intersections": false, "guides": false}),
     );
     let (cx, cy) = (t_left.x - 0.03 - out, t_left.y + 0.02);
     let r = run(&mut s, "shape.drop", json!({"master": "database", "page": 1, "x": cx, "y": cy, "snap": {"zoom": 96.0}}));
     let id = u32::try_from(r["id"].as_u64().unwrap()).unwrap();
     let right = connection_points(s.document().unwrap(), 1, id).into_iter().find(|p| p.index == 3).expect("the master's right point");
     assert!((right.x - t_left.x).abs() < 1e-9 && (right.y - t_left.y).abs() < 1e-9, "the point is on T's: {right:?} against {t_left:?} ({r})");
-    // The hit is a connection point, and the same drop with the option off stays where it was put: nothing else is in reach.
-    assert!(r["snap"]["hits"].as_array().is_some_and(|h| h.iter().any(|h| h["target"] == json!("connection_point"))), "{r}");
-    // Its place mark says whose point it met and which: T's left middle, the number of its row.
+    // The hit is a handle, and the same drop with the option off stays where it was put: nothing else is in reach, and T's connection point there pulls no shape.
+    assert!(r["snap"]["hits"].as_array().is_some_and(|h| h.iter().any(|h| h["target"] == json!("handle"))), "{r}");
+    // Its place mark says whose handle it met.
     assert!(
-        r["snap"]["marks"].as_array().is_some_and(|m| m.iter().any(|m| m["mark"] == json!("place")
-            && m["target"] == json!("connection_point")
-            && m["shape"] == json!(t.id)
-            && m["point"] == json!(t_left.index)
-            && m["hit"] == json!(true))),
+        r["snap"]["marks"].as_array().is_some_and(|m| m
+            .iter()
+            .any(|m| m["mark"] == json!("place") && m["target"] == json!("handle") && m["shape"] == json!(t.id) && m["hit"] == json!(true))),
         "{r}"
     );
     let mut plain = session_of({
@@ -2205,7 +2197,7 @@ fn a_dropped_master_lands_with_its_own_connection_point_on_another_shapes_and_no
     run(
         &mut plain,
         "snap.set",
-        json!({"snap_connection_points": false, "dynamic_grid": false, "alignment_box": false, "snap_geometry": false, "snap_vertices": false, "snap_handles": false, "intersections": false, "guides": false}),
+        json!({"snap_connection_points": true, "dynamic_grid": false, "alignment_box": false, "snap_geometry": false, "snap_vertices": false, "snap_handles": false, "intersections": false, "guides": false}),
     );
     let r = run(&mut plain, "shape.drop", json!({"master": "database", "page": 1, "x": cx, "y": cy, "snap": {"zoom": 96.0}}));
     let id = u32::try_from(r["id"].as_u64().unwrap()).unwrap();

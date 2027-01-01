@@ -14,8 +14,12 @@ pub enum Cut {
 impl Cut {
     pub fn words(self) -> String {
         match self {
-            Cut::Findings => format!("the list stops at {MAX_FINDINGS} findings; put these right and check again"),
-            Cut::Shapes => format!("the check looked at the first {MAX_SHAPES_WALKED} shapes only"),
+            Cut::Findings => {
+                format!(crate::said!("the list stops at {MAX_FINDINGS} findings; put these right and check again"), MAX_FINDINGS = MAX_FINDINGS)
+            }
+            Cut::Shapes => {
+                format!(crate::said!("the check looked at the first {MAX_SHAPES_WALKED} shapes only"), MAX_SHAPES_WALKED = MAX_SHAPES_WALKED)
+            }
         }
     }
 }

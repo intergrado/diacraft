@@ -8,6 +8,8 @@
 //! what is left out is reported, never dropped in silence.
 
 pub(crate) mod bevel;
+pub(crate) mod black;
+pub(crate) mod convex;
 pub(crate) mod gray;
 mod silhouette;
 pub(crate) mod sketch;
@@ -22,7 +24,7 @@ pub(crate) use wanted::Wanted;
 use craft_geom::{FillRule, PathData};
 use craft_pathops::{BoolOp, Limits, try_boolean, with_limits};
 use diacraft_color::Rgba;
-use kurbo::{Affine, BezPath, Point, Rect, Shape as _};
+use kurbo::{Affine, BezPath, Point, Rect, Shape as _, Size};
 
 use crate::cells::geometry::ShapeGeometry;
 use crate::cells::style::{EffectsLook, FillLook, GlowLook, LineLook, Looks, ReflectionLook, SHADOW_BLUR_DEVIATIONS, ShadowLook};
@@ -34,8 +36,9 @@ use crate::frames::limits::{
 use crate::frames::par::record::{blur_layer_on, making_pixels};
 use crate::frames::skips::SkipKind;
 use crate::lettering::text::TextBlock;
-use crate::painting::effects::sketch::{Channel, MAX_POINTS, Sketcher};
+use crate::painting::effects::sketch::{Section, Sketcher};
 use crate::painting::effects::three_d::{FrontArt, Solid};
+use crate::painting::line::ends::Tips;
 use crate::painting::target::{Gradient, GradientKind, GradientStop, Layer, Paint, Refused, TILE_PX, Target};
 
 /// How far, in sizes of the effect, the blur of a glow or of soft edges reaches: three deviations of a quarter of the size.
@@ -69,6 +72,8 @@ pub(crate) struct Mirrored<'a, 'p> {
     pub silhouette: &'a Silhouette,
     pub soft: Option<f64>,
     pub text: Option<&'a TextBlock>,
+    /// The light on the fill and the picture of a deep shape seen face on.
+    pub light: Option<bevel::Light>,
     /// The solid of a 3-D turn, which is then what is copied in place of the flat shape.
     pub solid: Option<(&'a Solid, &'a FrontArt<'a, 'p>)>,
 }
@@ -79,6 +84,8 @@ pub(crate) struct Sketch {
     pub fill: Option<BezPath>,
     /// The wobbled stroke path, where a line is painted.
     pub stroke: Option<BezPath>,
+    /// Where the line ends of the wobbled stroke path may sit.
+    pub tips: Tips,
     /// `SketchLineWeight` on paper: what the line widens by.
     pub widen: f64,
 }
@@ -101,45 +108,48 @@ impl<T: Target> Frame<'_, '_, '_, T> {
         }
     }
 
-    /// The sketch of the shape `sc`, whose sketch is on, for the outlines it paints: `fill` and `stroke`, each `None` when it is not painted.
-    /// The points are counted and charged as work before any is made. `None` draws the shape plain, with a row that says
-    /// why: more points than a shape takes, or no work left in the frame.
+    /// The sketch of the shape `sc`, whose sketch is on, for what it paints of its line and fill looks over the outlines `fill_path` and
+    /// `stroke_path`, taken from the sections of `geom`. The points are counted and charged as work before any is made. `None` draws the shape plain, with a row
+    /// that says why: more points than a shape takes, or no work left in the frame.
     pub(crate) fn sketch_of(
         &mut self,
         sc: &ShapeCtx<'_>,
-        page_scale: f64,
-        (fill, stroke): (Option<&BezPath>, Option<&BezPath>),
+        (page_scale, geom): (f64, &ShapeGeometry),
+        ((look, line), (fill_path, stroke_path)): ((&FillLook, Option<&LineLook>), (&BezPath, &BezPath)),
         who: &dyn Fn() -> String,
     ) -> Option<Sketch> {
         let cx = self.cx;
+        let fills = !matches!(look, FillLook::None) && !fill_path.is_empty();
+        let strokes = line.is_some_and(|l| l.color.a != 0 || l.gradient.is_some()) && !stroke_path.is_empty();
         let cells = Looks::sketch(cx, &sc.sheet);
-        // The seed the shape reads is mixed with the shape's ID, whoever holds the cell. A member a group's instance does not list is
-        // the master's shape, and its cells and its ID are the master's.
-        let id = cx.res.shape(&sc.at).map_or(0, |shape| shape.id);
-        let sketcher = Sketcher { cells, seed: sketch::seed_for(cells.seed, id), paper_per_unit: page_scale };
+        // A member a group's instance does not list is the master's shape, and its ID is the master's.
+        let headed = ["BeginArrow", "EndArrow"].iter().any(|cell| cx.num(&sc.sheet, cell).abs() >= 0.5);
+        let sketcher = Sketcher { cells, id: cx.res.shape(&sc.at).map_or(0, |shape| shape.id), headed };
         let plain = |why: &str| cx.note(SkipKind::Sketch, || format!("{}: a hand-drawn sketch drawn plain ({why})", who()));
-        let count = |path: Option<&BezPath>, channel: Channel, allowed: usize| path.map_or(Ok(0), |p| sketcher.count_points(p, channel, allowed));
-        // The cap is on the two paths together.
-        let counted = count(stroke, Channel::Stroke, MAX_POINTS)
-            .and_then(|line| count(fill, Channel::Fill, MAX_POINTS.saturating_sub(line)).map(|filled| (line, filled)));
-        let Ok((for_stroke, for_fill)) = counted else {
+        // Every section takes its turn in the shape's numbers, one that neither strokes nor fills too; a hidden one takes none.
+        let sections: Vec<Section<'_>> = geom
+            .sections
+            .iter()
+            .filter(|s| !s.flags.no_show)
+            .map(|s| {
+                let paint = s.flags.paint(false);
+                Section { rows: &s.source, stroke: strokes && paint.stroke, fill: fills && paint.fill }
+            })
+            .collect();
+        let size = Size::new(cx.num(&sc.sheet, "Width"), cx.num(&sc.sheet, "Height"));
+        let rounding = cx.num(&sc.sheet, "Rounding").max(0.0);
+        let Ok(plan) = sketcher.plan(&sections, size, rounding) else {
             plain("points-cap");
             return None;
         };
-        let points = for_stroke.saturating_add(for_fill);
-        if points > 0 && !self.charge((points as u64).saturating_mul(WORK_PER_SKETCH_POINT), who) {
+        if plan.points > 0 && !self.charge((plan.points as u64).saturating_mul(WORK_PER_SKETCH_POINT), who) {
             plain("budget");
             return None;
         }
-        let make = |path: Option<&BezPath>, channel: Channel, allowed: usize| {
-            path.map(|p| sketcher.sketch(p, channel, allowed).map(|made| made.path)).transpose()
-        };
-        // Each path takes no more than it was counted at, so neither is refused here.
-        let (Ok(stroke), Ok(fill)) = (make(stroke, Channel::Stroke, for_stroke), make(fill, Channel::Fill, for_fill)) else {
-            plain("points-cap");
-            return None;
-        };
-        Some(Sketch { fill, stroke, widen: cells.line_weight * page_scale })
+        let made = sketcher.draw(&plan);
+        let fill = fills.then_some(made.fill);
+        let stroke = strokes.then_some(made.stroke);
+        Some(Sketch { fill, stroke, tips: made.tips, widen: cells.line_weight * page_scale })
     }
 
     /// Whether the effects `wanted` are to be worked from an outline of `pieces` pieces of path: the target draws such layers, the outline
@@ -233,7 +243,7 @@ impl<T: Target> Frame<'_, '_, '_, T> {
         let cx = self.cx;
         // A solid's box is the box of what it covers.
         let on_page = match shape.solid {
-            Some((solid, _)) => solid.outline.bounding_box(),
+            Some((solid, _)) => solid.cast().bounding_box(),
             None => box_on_page(cx.num(&shape.sc.sheet, "Width"), cx.num(&shape.sc.sheet, "Height"), shape.sc.to_paper),
         };
         // The line the fade starts at, and how far below it the fade ends. A box of no height has no reflection.
@@ -322,8 +332,7 @@ impl<T: Target> Frame<'_, '_, '_, T> {
         }
         let soft = shape.soft.filter(|_| !shape.silhouette.is_empty());
         let faded = soft.map(|size| self.open_soft_edges(size, shape.silhouette, who));
-        self.draw_fill(shape.fill, (shape.fill_local, None), shape.sc.to_paper, who);
-        self.draw_picture(shape.sc, shape.geom, who);
+        self.draw_flat_face((shape.sc, shape.geom), (shape.fill, (shape.fill_local, None)), shape.light, who);
         if let Some((line, ready)) = shape.line {
             self.paint_line(line, ready, shape.place, shape.fill, who);
         }
@@ -427,6 +436,20 @@ impl<T: Target> Frame<'_, '_, '_, T> {
         if self.room_for_layer((cost, making), 0, 1, kind, what, who) { Taken::Yes } else { Taken::LeftOut }
     }
 
+    /// Whether the target draws `layer`, which blurs nothing and fades what is drawn in it as one, and the frame has room for it, counted against its budgets when it has. It says nothing when
+    /// it has not: the caller draws in another way.
+    pub(crate) fn takes_faded(&mut self, layer: &Layer, who: &dyn Fn() -> String) -> bool {
+        let cx = self.cx;
+        if !(self.canvas.can_mask() && self.canvas.can_blur()) {
+            return false;
+        }
+        let Some(pixels) = self.canvas.layer_pixels(layer).filter(|pixels| pixels.div_ceil(DRAWN_PIXELS_PER_WORK) < self.work_left()) else {
+            return false;
+        };
+        let _quiet = cx.quietly();
+        self.room_for_layer((pixels, making_pixels(pixels, &[])), 0, 1, SkipKind::Rotation3d, "a faded picture", who)
+    }
+
     /// The pixels the rasteriser holds while it makes the masked layer of `pixels` pixels (`making_pixels`, as `Recording::masked_layers` counts
     /// a band's): its mask and, for a blur of `layer.reach` over `blurred` (in paper inches), the blur's layer on the layer's own surface and one
     /// scratch as large. 0 for a target that holds no pixels for a layer.
@@ -504,8 +527,9 @@ pub(crate) fn reach_margin(glow: Option<&GlowLook>, reflection: Option<&Reflecti
 }
 
 /// What `craft_pathops` may spend on one outline of ours.
-fn outline_limits() -> Limits {
-    Limits::default().with_elements(MAX_SILHOUETTE_ELEMENTS).with_crossings(MAX_SILHOUETTE_CROSSINGS).with_sweep_work(MAX_SILHOUETTE_SWEEP_WORK)
+pub(crate) fn outline_limits() -> Limits {
+    let limits = Limits::default().with_elements(MAX_SILHOUETTE_ELEMENTS);
+    limits.with_crossings(MAX_SILHOUETTE_CROSSINGS).with_sweep_work(MAX_SILHOUETTE_SWEEP_WORK)
 }
 
 /// The visible part of a picture whose frame (or clipping path) is `clip`, filled by the odd-crossings rule, and whose image covers `image`, both in

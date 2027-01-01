@@ -198,12 +198,15 @@ fn picture_page(ty: &str, content_type: &str) -> VsdxBuilder {
 }
 
 #[test]
-fn only_the_six_formats_a_viewer_draws_are_pictures() {
-    for ct in ["image/bmp", "image/x-emf", "image/gif", "image/jpeg", "image/png", "image/tiff", "IMAGE/PNG", "image/x-ms-bmp"] {
-        let (doc, _) = read_ok(&picture_page(&format!("{OD}image"), ct).build());
+fn only_the_six_formats_a_viewer_draws_and_an_svg_or_a_webp_are_pictures() {
+    let six = ["image/bmp", "image/x-emf", "image/gif", "image/jpeg", "image/png", "image/tiff", "IMAGE/PNG", "image/x-ms-bmp"];
+    // DiaCraft draws a PNG for a part of the other two.
+    for ct in six.into_iter().chain(["image/svg+xml", "image/webp"]) {
+        let (doc, report) = read_ok(&picture_page(&format!("{OD}image"), ct).build());
         assert!(first_shape(&doc).foreign.as_ref().unwrap().picture.is_some(), "{ct}");
+        assert_eq!(report.warning_count("picture_unresolved"), 0, "{ct}");
     }
-    for ct in ["image/x-wmf", "application/octet-stream", "image/svg+xml", "application/vnd.ms-visio.drawing.main+xml", "text/plain"] {
+    for ct in ["image/x-wmf", "application/octet-stream", "application/vnd.ms-visio.drawing.main+xml", "text/plain"] {
         let (doc, report) = read_ok(&picture_page(&format!("{OD}image"), ct).build());
         assert!(first_shape(&doc).foreign.as_ref().unwrap().picture.is_none(), "{ct}");
         assert_eq!(report.warning_count("picture_unresolved"), 1, "{ct}");

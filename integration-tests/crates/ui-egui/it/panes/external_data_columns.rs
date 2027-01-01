@@ -491,6 +491,35 @@ fn escape_closes_types_and_units_first_and_what_it_held_is_dropped() {
     assert_eq!(dialog(&w)["columns"][0]["type"], "string", "Column Settings stays, without the choice");
 }
 
+/// Where the words drawn inside `area` begin: the left edge of the leftmost text there.
+fn words_begin(w: &Window, area: Rect) -> f32 {
+    fn walk(shape: &egui::Shape, area: Rect, found: &mut Vec<f32>) {
+        match shape {
+            egui::Shape::Text(t) if area.contains(t.galley.rect.translate(t.pos.to_vec2()).center()) => {
+                found.push(t.pos.x + t.galley.rect.min.x);
+            }
+            egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| walk(s, area, found)),
+            _ => {}
+        }
+    }
+    let mut found = Vec::new();
+    w.output().shapes.iter().for_each(|clipped| walk(&clipped.shape, area, &mut found));
+    found.into_iter().reduce(f32::min).unwrap_or_else(|| panic!("no words are drawn in {area:?}"))
+}
+
+/// The Language box is a list box like the ones above it: as high, and its word begins where theirs does.
+#[test]
+fn the_language_box_looks_like_the_box_above_it() {
+    let mut w = shown_on(drawing(vec![parts()]));
+    open_columns(&mut w);
+    press_on(&mut w, "columns.type");
+    choose_type(&mut w, "date");
+    let (calendar, language) = (rect_of(&w, "types.calendar"), rect_of(&w, "types.language"));
+    assert!((language.height() - calendar.height()).abs() < 0.5, "as high: {language:?} beside {calendar:?}");
+    assert!((language.width() - calendar.width()).abs() < 0.5, "as wide: {language:?} beside {calendar:?}");
+    assert!((words_begin(&w, language) - words_begin(&w, calendar)).abs() < 0.5, "the words begin at the same place");
+}
+
 // ---- the drag of a heading's edge --------------------------------------------------------------------------------------------------------
 
 #[test]

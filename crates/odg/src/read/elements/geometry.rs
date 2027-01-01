@@ -1,11 +1,14 @@
 //! The geometry of the plain shapes: view boxes, `draw:points`, SVG path
 //! data, the kinds of `draw:circle` and `draw:ellipse`, and `draw:regular-polygon`, as the rows of `Geometry` sections, each coordinate a share
 //! of the frame with y flipped (a view-box point (*px*, *py*) of the box (*L*, *T*, *VW*, *VH*) is the share ((*px* - *L*) / *VW*,
-//! 1 - (*py* - *T*) / *VH*)).
+//! 1 - (*py* - *T*) / *VH*)). **A `draw:path`, `draw:polyline` or `draw:polygon` is then moved** so that the box of what it draws or moves
+//! to stands at the frame's corner ([`Corner`]): of its view box the size counts, and not the origin.
 //!
 //! **Bounded**: every command and every coordinate pair is charged to the page's budget ([`Budget`]) before it is
 //! stored, and a single `draw:points` is held to [`crate::Limits::max_points`] pairs. Past either, `xml_too_complex`.
 mod budget;
+mod corner;
+mod shear;
 mod tokens;
 mod view_box;
 
@@ -14,6 +17,9 @@ use std::f64::consts::PI;
 use crate::error::OdgError;
 use crate::read::values::units;
 pub(crate) use budget::Budget;
+pub(crate) use corner::Corner;
+use corner::Sweep;
+pub(crate) use shear::Shear;
 pub(crate) use tokens::Tokens;
 pub(crate) use view_box::ViewBox;
 
@@ -96,6 +102,8 @@ struct PathState<'a> {
     /// The second control point of the last cubic, or the control of the last quadratic, for `S` and `T`.
     last_cubic: Option<(f64, f64)>,
     last_quad: Option<(f64, f64)>,
+    /// The corner of what the path has drawn and moved to.
+    corner: Corner,
 }
 
 impl ArcAxes {
@@ -110,13 +118,18 @@ impl ArcAxes {
 
 /// `svg:viewBox`: four numbers separated by white space or commas. `Err(Empty)` for one of width or height 0 or less.
 pub(crate) fn view_box(text: &str) -> Option<Result<ViewBox, BoxFault>> {
-    let numbers: Vec<f64> =
-        text.split(|c: char| c.is_ascii_whitespace() || c == ',').filter(|s| !s.is_empty()).map(units::number_any).collect::<Option<_>>()?;
-    let [left, top, width, height] = numbers.as_slice() else { return None };
-    if *width <= 0.0 || *height <= 0.0 {
+    let [left, top, width, height] = box_numbers(text)?;
+    if width <= 0.0 || height <= 0.0 {
         return Some(Err(BoxFault::Empty));
     }
-    Some(Ok(ViewBox { left: *left, top: *top, width: *width, height: *height }))
+    Some(Ok(ViewBox { left, top, width, height }))
+}
+
+/// The four numbers of `svg:viewBox`, whatever they are.
+pub(crate) fn box_numbers(text: &str) -> Option<[f64; 4]> {
+    let mut numbers = text.split(|c: char| c.is_ascii_whitespace() || c == ',').filter(|s| !s.is_empty()).map(units::number_any);
+    let four = [numbers.next()??, numbers.next()??, numbers.next()??, numbers.next()??];
+    numbers.next().is_none().then_some(four)
 }
 
 /// The rectangle: one section of `RelMoveTo` (0, 0) and `RelLineTo` (1, 0), (1, 1), (0, 1), (0, 0).
@@ -142,7 +155,8 @@ pub(crate) fn points(text: &str, max: usize, budget: &mut Budget) -> Result<Opti
     Ok(Some(out))
 }
 
-/// The section of a polyline (open, so `NoFill` 1) or polygon (closed by a `RelLineTo` to its first point) through `points`.
+/// The section of a polyline (open, so `NoFill` 1) or polygon (closed by a `RelLineTo` to its first point) through `points`, the box of
+/// the points at the corner of the frame.
 pub(crate) fn poly(points: &[(f64, f64)], vb: &ViewBox, closed: bool) -> Vec<Section> {
     let mut rows = Vec::with_capacity(points.len() + 1);
     for (i, (x, y)) in points.iter().enumerate() {
@@ -156,16 +170,34 @@ pub(crate) fn poly(points: &[(f64, f64)], vb: &ViewBox, closed: bool) -> Vec<Sec
     if rows.is_empty() {
         return Vec::new();
     }
-    vec![Section { rows, no_fill: !closed }]
+    let mut corner = Corner::NOTHING;
+    points.iter().for_each(|point| corner.point(*point));
+    let mut sections = vec![Section { rows, no_fill: !closed }];
+    corner.to_the_corner_of_the_shape(&mut sections, vb);
+    sections
 }
 
 /// SVG path data (`svg:d`) as sections, one per subpath: `M` and `m` start a section; `L`, `H`, `V` give `RelLineTo`; `C` and `S`
 /// `RelCubBezTo` (`S` reflecting the previous control point); `Q` and `T` `RelQuadBezTo`; `Z` closes back to the subpath's start, with no
 /// row when the pen is there already; `A` gives `RelEllipticalArcTo` pieces. A subpath not closed by `Z` is open and so not filled.
-/// `Err(Malformed)` for data that breaks the syntax; a budget passed is the read's error.
+/// `Err(Malformed)` for data that breaks the syntax; a budget passed is the read's error. The shares are those of the view box as it lies:
+/// for a `draw:path`, whose box stands at its shape's corner, [`path_of_a_shape`].
 pub(crate) fn path(text: &str, vb: &ViewBox, size: (f64, f64), budget: &mut Budget) -> Result<Result<Vec<Section>, Malformed>, OdgError> {
+    Ok(path_and_corner(text, vb, size, budget)?.map(|(sections, _)| sections))
+}
+
+/// [`path`] of a `draw:path`: the box of what it draws or moves to stands at the frame's corner.
+pub(crate) fn path_of_a_shape(text: &str, vb: &ViewBox, size: (f64, f64), budget: &mut Budget) -> Result<Result<Vec<Section>, Malformed>, OdgError> {
+    Ok(path_and_corner(text, vb, size, budget)?.map(|(mut sections, corner)| {
+        corner.to_the_corner_of_the_shape(&mut sections, vb);
+        sections
+    }))
+}
+
+/// The sections of [`path`], and the corner of what the path draws and moves to.
+fn path_and_corner(text: &str, vb: &ViewBox, size: (f64, f64), budget: &mut Budget) -> Result<Result<(Vec<Section>, Corner), Malformed>, OdgError> {
     let mut t = Tokens::new(text);
-    let mut state = PathState { vb, size, out: Vec::new(), sub: None, pen: (0.0, 0.0), last_cubic: None, last_quad: None };
+    let mut state = PathState { vb, size, out: Vec::new(), sub: None, pen: (0.0, 0.0), last_cubic: None, last_quad: None, corner: Corner::NOTHING };
     let mut command: Option<u8> = None;
     loop {
         if t.done() {
@@ -200,7 +232,7 @@ pub(crate) fn path(text: &str, vb: &ViewBox, size: (f64, f64), budget: &mut Budg
         }
     }
     finish(state.sub, &mut state.out);
-    Ok(Ok(state.out))
+    Ok(Ok((state.out, state.corner)))
 }
 
 /// Finishes the subpath being built: a subpath of more than its move is a section, open and so not filled unless it was closed.
@@ -226,6 +258,9 @@ fn pair(t: &mut Tokens<'_>) -> Result<(f64, f64), Malformed> {
 fn ensure_sub<'a>(state: &'a mut PathState<'_>) -> &'a mut Building {
     let vb = state.vb;
     let pen = state.pen;
+    if state.sub.is_none() {
+        state.corner.point(pen);
+    }
     state.sub.get_or_insert_with(|| {
         let s = vb.share(pen.0, pen.1);
         Building { rows: vec![Row::RelMoveTo(s.0, s.1)], start: pen, closed: false }
@@ -236,6 +271,8 @@ fn ensure_sub<'a>(state: &'a mut PathState<'_>) -> &'a mut Building {
 fn move_to(t: &mut Tokens<'_>, state: &mut PathState<'_>, relative: bool) -> Result<(), Malformed> {
     let p = rel(pair(t)?, state.pen, relative);
     finish(state.sub.take(), &mut state.out);
+    // A move with nothing behind it draws no section, and its point counts.
+    state.corner.point(p);
     let s = state.vb.share(p.0, p.1);
     state.sub = Some(Building { rows: vec![Row::RelMoveTo(s.0, s.1)], start: p, closed: false });
     state.pen = p;
@@ -280,6 +317,7 @@ fn line_to(t: &mut Tokens<'_>, state: &mut PathState<'_>, other: u8, relative: b
     };
     let s = state.vb.share(p.0, p.1);
     ensure_sub(state).rows.push(Row::RelLineTo(s.0, s.1));
+    state.corner.point(p);
     state.pen = p;
     state.last_cubic = None;
     state.last_quad = None;
@@ -300,6 +338,7 @@ fn curves(t: &mut Tokens<'_>, state: &mut PathState<'_>, other: u8, relative: bo
             let p = rel(pair(t)?, state.pen, relative);
             let (s1, s2, s) = (state.vb.share(c1.0, c1.1), state.vb.share(c2.0, c2.1), state.vb.share(p.0, p.1));
             ensure_sub(state).rows.push(Row::RelCubBezTo { x: s.0, y: s.1, a: s1.0, b: s1.1, c: s2.0, d: s2.1 });
+            state.corner.cubic([state.pen, c1, c2, p]);
             state.pen = p;
             state.last_cubic = Some(c2);
             state.last_quad = None;
@@ -313,6 +352,7 @@ fn curves(t: &mut Tokens<'_>, state: &mut PathState<'_>, other: u8, relative: bo
             let p = rel(pair(t)?, state.pen, relative);
             let (sq, s) = (state.vb.share(q.0, q.1), state.vb.share(p.0, p.1));
             ensure_sub(state).rows.push(Row::RelQuadBezTo { x: s.0, y: s.1, a: sq.0, b: sq.1 });
+            state.corner.quadratic([state.pen, q, p]);
             state.pen = p;
             state.last_quad = Some(q);
             state.last_cubic = None;
@@ -331,7 +371,11 @@ fn arc(t: &mut Tokens<'_>, state: &mut PathState<'_>, relative: bool) -> Result<
     let pen = state.pen;
     let vb = state.vb;
     let size = state.size;
-    arc_rows(&mut ensure_sub(state).rows, pen, (rx, ry, phi), (large, sweep), p, vb, size);
+    let drawn = arc_rows(&mut ensure_sub(state).rows, pen, (rx, ry, phi), (large, sweep), p, vb, size);
+    state.corner.point(p);
+    if let Some(drawn) = drawn {
+        state.corner.arc(&drawn);
+    }
     state.pen = p;
     state.last_cubic = None;
     state.last_quad = None;
@@ -347,15 +391,23 @@ fn arc(t: &mut Tokens<'_>, state: &mut PathState<'_>, relative: bool) -> Result<
     clippy::cast_precision_loss,
     reason = "the sweep is normalized to at most one turn, so pieces is 1 or 2 and i is at most it"
 )]
-fn arc_rows(rows: &mut Vec<Row>, from: (f64, f64), radii: (f64, f64, f64), flags: (bool, bool), to: (f64, f64), vb: &ViewBox, size: (f64, f64)) {
+fn arc_rows(
+    rows: &mut Vec<Row>,
+    from: (f64, f64),
+    radii: (f64, f64, f64),
+    flags: (bool, bool),
+    to: (f64, f64),
+    vb: &ViewBox,
+    size: (f64, f64),
+) -> Option<Sweep> {
     let (mut rx, mut ry, phi_deg) = (radii.0.abs(), radii.1.abs(), radii.2);
     if from == to {
-        return;
+        return None;
     }
     if rx == 0.0 || ry == 0.0 {
         let s = vb.share(to.0, to.1);
         rows.push(Row::RelLineTo(s.0, s.1));
-        return;
+        return None;
     }
     let phi = phi_deg.to_radians();
     let (sin_phi, cos_phi) = phi.sin_cos();
@@ -406,6 +458,7 @@ fn arc_rows(rows: &mut Vec<Row>, from: (f64, f64), radii: (f64, f64, f64), flags
         let (se, sm) = (vb.share(end.0, end.1), vb.share(mid.0, mid.1));
         rows.push(Row::RelEllipticalArcTo { x: se.0, y: se.1, a: sm.0, b: sm.1, axes });
     }
+    Some(Sweep { centre: (cx, cy), radii: (rx, ry), turn: phi, from: theta1, over: sweep })
 }
 
 /// The axis angle and ratio, in the frame at its size (inches, y up), of a view-box ellipse of half-axes `rx`, `ry` turned `phi`: the
@@ -414,7 +467,11 @@ fn frame_axes(rx: f64, ry: f64, phi: f64, vb: &ViewBox, size: (f64, f64)) -> (f6
     let (sx, sy) = (size.0 / vb.width, -size.1 / vb.height);
     let (s, c) = phi.sin_cos();
     // M = diag(sx, sy) * R(phi) * diag(rx, ry).
-    let (a, b, cc, d) = (sx * c * rx, -sx * s * ry, sy * s * rx, sy * c * ry);
+    axes_of(sx * c * rx, -sx * s * ry, sy * s * rx, sy * c * ry)
+}
+
+/// The angle of the long axis and the ratio of the two of the ellipse that the map with rows (`a`, `b`) and (`cc`, `d`) makes of the unit circle (its singular vectors).
+fn axes_of(a: f64, b: f64, cc: f64, d: f64) -> (f64, f64) {
     let (e, f, g, h) = ((a + d) / 2.0, (a - d) / 2.0, (cc + b) / 2.0, (cc - b) / 2.0);
     let (q, r) = (e.hypot(h), f.hypot(g));
     let (major, minor) = (q + r, (q - r).abs());
@@ -433,8 +490,9 @@ fn kind_point(t: f64, square: (f64, f64, f64, f64)) -> (f64, f64) {
 
 /// The kinds of `draw:ellipse` and `draw:circle` other than `full`: `section` a slice from the centre, `cut` a
 /// segment closed by its chord, `arc` the open arc (`NoFill` 1). `square` is the box of the curve in shares of the frame (the whole frame for
-/// an ellipse, the circle's centred square for a circle), and `axes` what the arc's `C` and `D` say. The arc runs from `start` to `end`
-/// degrees counterclockwise; equal angles are no slice, and `None` says the shape is read as a full one.
+/// an ellipse, the circle's centred square for a circle), and `axes` what the arc's `C` and `D` say. The arc goes from `start` to `end`
+/// degrees counterclockwise; equal angles are no slice, and `None` says the shape is read as a full one. LibreOffice draws an open arc from
+/// `end` back to `start`, so its rows run that way and `draw:marker-start` stands at its end angle.
 pub(crate) fn kind(kind: &str, start: f64, end: f64, square: (f64, f64, f64, f64), axes: ArcAxes) -> Option<Vec<Section>> {
     let mut sweep = (end - start).rem_euclid(360.0);
     if sweep == 0.0 {
@@ -454,7 +512,10 @@ pub(crate) fn kind(kind: &str, start: f64, end: f64, square: (f64, f64, f64, f64
             no_fill: false,
         },
         "cut" => Section { rows: vec![Row::RelMoveTo(from.0, from.1), arc, Row::RelLineTo(from.0, from.1)], no_fill: false },
-        "arc" => Section { rows: vec![Row::RelMoveTo(from.0, from.1), arc], no_fill: true },
+        "arc" => Section {
+            rows: vec![Row::RelMoveTo(to.0, to.1), Row::RelEllipticalArcTo { x: from.0, y: from.1, a: mid.0, b: mid.1, axes }],
+            no_fill: true,
+        },
         _ => return None,
     };
     Some(vec![section])

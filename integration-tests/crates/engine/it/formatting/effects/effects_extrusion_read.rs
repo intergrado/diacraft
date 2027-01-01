@@ -25,6 +25,13 @@ fn held(s: &Session, name: &str) -> Option<f64> {
     shape.sheet.cell(name)?.value.as_ref()?.number()
 }
 
+/// The unit the first shape of the drawing holds on the cell `name`.
+fn held_unit(s: &Session, name: &str) -> Option<String> {
+    let d = s.document().unwrap();
+    let shape = d.pages.iter().find(|p| !p.background).unwrap().shapes.iter().next().unwrap();
+    shape.sheet.cell(name)?.unit.as_deref().map(str::to_owned)
+}
+
 /// The text the first shape of the drawing holds in the cell `name`, in lower case.
 fn held_text(s: &Session, name: &str) -> Option<String> {
     let d = s.document().unwrap();
@@ -55,6 +62,69 @@ fn edited_by_hand(path: &str, dir: &Dir, name: &str, from: &str, to: &str) -> St
     let was = content(path);
     assert!(was.contains(from), "{from} is not in {was}");
     dir.write(name, &with_content(&std::fs::read(path).unwrap(), &was.replacen(from, to, 1)))
+}
+
+/// A drawing whose viewpoint and angles say other than a save of its cells would, with DiaCraft's data stamped over what it says: the data stands, as the fingerprints are over what the file says
+/// and not over what a save would write now. The viewpoint is at another distance than the perspective makes, and the angle about ODF's x-axis has the sign of `RotationYAngle`.
+#[test]
+fn attributes_that_a_save_would_write_otherwise_leave_the_data_as_it_is() {
+    let dir = Dir::new();
+    // A shape seen at 60 degrees and turned 0.2, and one turned the other way about the horizontal axis and seen at the angle whose eye stands 1.732051 in off.
+    let near = 2.0 * (6.25_f64 / 1.732_051).atan();
+    let saved = |up: f64, perspective: f64, name: &str| {
+        let mut s = blank_rectangle();
+        edit_first(&mut s, |sheet| {
+            put(sheet, "BevelDepthSize", 10.0 / 72.0);
+            put(sheet, "RotationType", 2);
+            put(sheet, "RotationXAngle", 0.5);
+            put(sheet, "RotationYAngle", up);
+            put(sheet, "Perspective", perspective);
+        });
+        save_as(&mut s, &dir, name)
+    };
+    let (file, other) = (saved(0.2, 60_f64.to_radians(), "ours.odg"), saved(-0.2, near, "other.odg"));
+    let mut was = content(&file);
+    let theirs = content(&other);
+    let value = |text: &str, key: &str| {
+        let from = text.find(&format!("{key}=\"")).unwrap_or_else(|| panic!("no {key} in {text}")) + key.len() + 2;
+        text[from..from + text[from..].find('"').unwrap()].to_owned()
+    };
+    let attributes = ["draw:extrusion-viewpoint", "draw:extrusion-rotation-angle"];
+    let stamps = ["fp-c-RotationType", "fp-c-RotationXAngle", "fp-c-RotationYAngle", "fp-c-Perspective"];
+    for key in attributes.into_iter().chain(stamps) {
+        was = was.replacen(&format!("{key}=\"{}\"", value(&was, key)), &format!("{key}=\"{}\"", value(&theirs, key)), 1);
+    }
+    let held = dir.write("held.odg", &with_content(&std::fs::read(&file).unwrap(), &was));
+    let says = geometry(&content(&held));
+    assert_eq!(attr(&says, "draw:extrusion-viewpoint"), Some("(0in 0in 1.732051in)"), "{says}");
+    assert_eq!(attr(&says, "draw:extrusion-rotation-angle"), Some("11.4592 28.6479"), "{says}");
+    assert_eq!(stale(&held), 0, "nothing of the data is out of date");
+    let open = reopened(&held);
+    assert_near(&open, "Perspective", 60_f64.to_radians());
+    assert_near(&open, "RotationYAngle", 0.2);
+}
+
+/// A perspective says that its eye is over the middle of the shape, where ODF's default origin would put it over a corner, and so does one that comes to an element of an opened file. A parallel
+/// view says nothing of it.
+#[test]
+fn a_perspective_says_the_origin_that_its_eye_is_over() {
+    let dir = Dir::new();
+    let origin = |path: &str| attr(&geometry(&content(path)), "draw:extrusion-origin").map(str::to_owned);
+    let mut s = blank_rectangle();
+    edit_first(&mut s, |sheet| {
+        put(sheet, "BevelDepthSize", 10.0 / 72.0);
+        put(sheet, "RotationType", 1);
+    });
+    let path = save_as(&mut s, &dir, "turned.odg");
+    assert_eq!(origin(&path), None);
+    let mut open = reopened(&path);
+    edit_first(&mut open, |sheet| {
+        put(sheet, "RotationType", 2);
+        put(sheet, "Perspective", 1.0);
+    });
+    run(&mut open, "file.save", json!({}));
+    assert_eq!(origin(&path).as_deref(), Some("0 0"), "a perspective that comes to the element");
+    assert_eq!(origin(&save_as(&mut open, &dir, "new.odg")).as_deref(), Some("0 0"), "and one written whole");
 }
 
 /// A custom shape of another program, 4 cm by 3 cm, with `extrusion` as the attributes of its geometry.
@@ -106,15 +176,19 @@ fn another_programs_extrusion_attributes_each_give_their_cell() {
     let dir = Dir::new();
     let open = |extrusion: &str| open_bytes_in(&dir, "lo.odg", &Drawing::new().page(&theirs(extrusion)).bytes());
 
-    // A perspective: 4 cm the larger side, the viewpoint 10 cm away, so 2 atan(4 / 20).
+    // A perspective: the viewpoint 10 cm away, so the field of view in which DiaCraft's eye stands there, 2 atan(6.25 in / 10 cm).
     let s = open(
         r#"draw:extrusion="true" dr3d:projection="perspective" draw:extrusion-viewpoint="(1cm -1cm 10cm)" draw:extrusion-rotation-angle="10 30" draw:extrusion-depth="1in 0.5""#,
     );
     assert_near(&s, "RotationType", 2.0);
-    assert_near(&s, "Perspective", 2.0 * (0.2f64).atan());
-    assert_near(&s, "RotationYAngle", 10f64.to_radians());
+    assert_near(&s, "Perspective", 2.0 * (6.25 * 2.54 / 10.0f64).atan());
+    // ODF turns the other way about its x-axis, so its first angle is `RotationYAngle` turned round.
+    assert_near(&s, "RotationYAngle", 350f64.to_radians());
     assert_near(&s, "RotationXAngle", 30f64.to_radians());
     assert_near(&s, "BevelDepthSize", 1.0);
+
+    // With no viewpoint, ODF's 25 cm: a field of view of about 65 degrees, whatever the shape's size.
+    assert_near(&open(r#"draw:extrusion="true" dr3d:projection="perspective""#), "Perspective", 2.0 * (6.25 * 2.54 / 25.0f64).atan());
 
     // A parallel view: no skew is a plain turn, a skew is the corner nearest its angle.
     assert_near(&open(r#"draw:extrusion="true" draw:extrusion-skew="0 45""#), "RotationType", 1.0);
@@ -137,7 +211,8 @@ fn another_programs_extrusion_attributes_each_give_their_cell() {
     let s = open(r#"draw:extrusion="true" draw:extrusion-first-light-level="0%" draw:extrusion-second-light-level="0%""#);
     assert_near(&s, "BevelLightingType", 12.0);
     let s = open(r#"draw:extrusion="true" draw:extrusion-first-light-direction="(0 -1 1)""#);
-    assert_near(&s, "BevelLightingAngle", 45.0);
+    assert_near(&s, "BevelLightingAngle", 45_f64.to_radians());
+    assert_eq!(held_unit(&s, "BevelLightingAngle").as_deref(), Some("DEG"));
 
     // An extrusion that is off, and one that is not there, give no cell.
     assert_holds_none(&open(r#"draw:extrusion="false" draw:extrusion-depth="1cm 0""#));
@@ -168,10 +243,10 @@ fn a_turn_changed_in_another_program_is_read_whole_and_the_rest_stays() {
     assert_eq!(stale(&path), 0);
     assert_eq!(effects(&reopened(&path)), want);
 
-    let turned = edited_by_hand(&path, &dir, "turned.odg", r#"draw:extrusion-rotation-angle="10 30""#, r#"draw:extrusion-rotation-angle="20 30""#);
+    let turned = edited_by_hand(&path, &dir, "turned.odg", r#"draw:extrusion-rotation-angle="-10 30""#, r#"draw:extrusion-rotation-angle="20 30""#);
     assert_eq!(stale(&turned), 1, "one stale item");
     let open = reopened(&turned);
-    assert_near(&open, "RotationYAngle", 20f64.to_radians());
+    assert_near(&open, "RotationYAngle", 340f64.to_radians());
     assert_near(&open, "RotationXAngle", 30f64.to_radians());
     assert_near(&open, "RotationType", 1.0);
     assert_near(&open, "BevelTopType", 1.0);
@@ -312,7 +387,7 @@ fn a_part_of_a_themes_extrusion_changed_in_another_program_goes_into_the_shape_a
     let mut open = reopened(&turned);
     assert_eq!(held_names(&open), ["RotationType", "RotationXAngle", "RotationYAngle", "Perspective"]);
     assert_near(&open, "RotationType", 1.0);
-    assert_near(&open, "RotationYAngle", 20f64.to_radians());
+    assert_near(&open, "RotationYAngle", 340f64.to_radians());
     assert_near(&open, "RotationXAngle", 30f64.to_radians());
     assert_near(&open, "Perspective", 0.0);
     assert_ne!(bevel_shown(&mut open), serde_json::Value::Null, "the bevel is still the theme's");
@@ -387,4 +462,37 @@ fn a_style_taken_away_before_the_last_diacraft_save_leaves_no_extrusion_behind()
     let mut back = reopened(&copy);
     assert_holds_none(&back);
     assert_eq!(bevel_shown(&mut back), serde_json::Value::Null);
+}
+
+/// A lighting angle through an `.odg` and back is the same in radians with `DEG`; an older file's degrees with no unit draw the same picture and save unchanged.
+#[test]
+fn a_lighting_angle_through_an_odg_and_back_reads_old_degrees_and_writes_radians_with_deg() {
+    let dir = Dir::new();
+    let picture = |s: &Session| {
+        let d = s.document().unwrap();
+        let page = d.pages.iter().find(|p| !p.background).unwrap().id;
+        let view = diacraft_render::View::fit_page(d, page, 100.0).unwrap();
+        crate::support::untimed::renderer().render(d, page, &view).rgba_premul
+    };
+    let mut old = v14();
+    edit_first(&mut old, |sheet| put(sheet, "BevelLightingAngle", 30));
+    let old_path = save_as(&mut old, &dir, "old-light.odg");
+    let old_bytes = std::fs::read(&old_path).unwrap();
+    let mut opened = reopened(&old_path);
+    assert_near(&opened, "BevelLightingAngle", 30.0);
+    let mut new = v14();
+    let id = new.document().unwrap().pages.iter().find(|p| !p.background).unwrap().shapes.iter().next().unwrap().id;
+    run(&mut new, "shape.bevel", json!({"ids": [id], "lighting_angle": 30}));
+    assert_eq!(picture(&opened), picture(&new), "the old degrees are the same turn");
+    run(&mut opened, "file.save", json!({}));
+    assert_eq!(std::fs::read(&old_path).unwrap(), old_bytes, "a save with no edit writes the file's own bytes");
+
+    let mut s = v14();
+    let id = s.document().unwrap().pages.iter().find(|p| !p.background).unwrap().shapes.iter().next().unwrap().id;
+    run(&mut s, "shape.bevel", json!({"ids": [id], "lighting_angle": 30}));
+    let path = save_as(&mut s, &dir, "new-light.odg");
+    let mut back = reopened(&path);
+    assert_near(&back, "BevelLightingAngle", 30_f64.to_radians());
+    assert_eq!(held_unit(&back, "BevelLightingAngle").as_deref(), Some("DEG"));
+    assert_eq!(bevel_shown(&mut back)["lighting_angle"], json!(30.0));
 }

@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 use diacraft_doc::{CellAddr, Owner, Resolver, RowKey, SheetRef};
+use diacraft_testkit_base::parts::Part;
 use serde_json::{Value, json};
 use vectors::{VECTORS, Vector};
 
@@ -81,6 +82,13 @@ fn dropped(answer: &Value) -> u32 {
     u32::try_from(answer["id"].as_u64().unwrap()).unwrap()
 }
 
+/// Whether the document master of a dropped shape is called `name`, or by a free name of it where another master holds it.
+fn called(s: &Session, id: u32, name: &str) -> bool {
+    let doc = s.document().unwrap();
+    let master = doc.find_shape(Owner::Page(1), id).and_then(|at| doc.shape(&at)).and_then(|shape| shape.master);
+    master.is_some_and(|master| crate::test_support::free_names::called(doc, master, name))
+}
+
 /// The name of the document master a dropped shape is an instance of.
 fn master_of(s: &Session, id: u32) -> Option<String> {
     let doc = s.document()?;
@@ -106,8 +114,7 @@ fn the_sixteen_stencils_are_closed_in_a_new_drawing_and_stand_in_their_engineeri
     }
 }
 
-#[test]
-fn sv1_each_stencil_lists_its_specs_masters_in_order_and_each_drops_by_its_name() {
+fn sv1_each_stencil_lists_its_specs_masters_in_order_and_each_drops_by_its_name(part: Part) {
     let mut want: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for v in &VECTORS {
         let ids = want.entry(v.stencil).or_default();
@@ -118,7 +125,7 @@ fn sv1_each_stencil_lists_its_specs_masters_in_order_and_each_drops_by_its_name(
     assert_eq!(want.values().map(Vec::len).sum::<usize>(), 526, "the spec's masters");
     let mut s = drawing("metric");
     let mut wrong = Vec::new();
-    for (stencil, ids) in &want {
+    for (stencil, ids) in part.of(&want) {
         let listed = listing(&mut s, stencil);
         if listed != *ids {
             wrong.push(format!("{stencil}: listed {listed:?}, the spec's order {ids:?}"));
@@ -129,7 +136,7 @@ fn sv1_each_stencil_lists_its_specs_masters_in_order_and_each_drops_by_its_name(
                 continue;
             }
             match s.execute("shape.drop", &json!({"master": master.name, "stencil": stencil, "page": 1, "x": 3.0, "y": 3.0})) {
-                Ok(answer) if master_of(&s, dropped(&answer)).as_deref() == Some(master.name) => {}
+                Ok(answer) if called(&s, dropped(&answer), master.name) => {}
                 Ok(answer) => wrong.push(format!("{stencil}: the name {:?} dropped {:?}", master.name, master_of(&s, dropped(&answer)))),
                 Err(why) => wrong.push(format!("{stencil}: {:?} not dropped: {why}", master.name)),
             }
@@ -137,6 +144,7 @@ fn sv1_each_stencil_lists_its_specs_masters_in_order_and_each_drops_by_its_name(
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
+diacraft_testkit_base::in_parts!(sv1_each_stencil_lists_its_specs_masters_in_order_and_each_drops_by_its_name: part_1, part_2, part_3);
 
 #[test]
 fn sv2_a_us_drawing_drops_the_recorded_us_sizes_and_the_metric_size_elsewhere() {
@@ -152,7 +160,10 @@ fn sv2_a_us_drawing_drops_the_recorded_us_sizes_and_the_metric_size_elsewhere() 
         let answer = run(&mut s, "shape.drop", json!({"master": id, "page": 1, "x": 4.0, "y": 4.0}));
         let shape = dropped(&answer);
         let (w, h) = (number(&mut s, shape, "Width"), number(&mut s, shape, "Height"));
-        let want = US_SIZES.iter().find(|(m, _, _)| *m == id).map_or_else(|| eng.facts.metric_inches(), |(_, w, h)| (*w, *h));
+        // The size read on a US page (held by the drop size table) wins.
+        let metric = eng.facts.metric_inches();
+        let family = US_SIZES.iter().find(|(m, _, _)| *m == id).map(|(_, w, h)| (*w, *h));
+        let want = crate::stencil::model::us_sizes::box_of(id, metric.1).or(family).unwrap_or(metric);
         if (w - want.0).abs() > 1e-4 || (h - want.1).abs() > 1e-4 {
             wrong.push(format!("{id}: {w} x {h} in, expected {} x {}", want.0, want.1));
         }
@@ -281,6 +292,31 @@ fn every_figure_reads_whole() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// How far the point `at` of the page is from the nearest line that the shape `id` draws.
+fn off_the_drawing(s: &Session, id: u32, at: (f64, f64)) -> f64 {
+    let doc = s.document().unwrap();
+    let shape = doc.find_shape(Owner::Page(1), id).unwrap();
+    let reader = crate::draw::Reader::new(doc);
+    let drawn = crate::snap::outline_for(&reader, &shape, 1.0, &mut crate::snap::Budget::new(), crate::snap::Purpose::Box);
+    let point = kurbo::Point::new(at.0, at.1);
+    let to_segment = |segment: kurbo::PathSeg| kurbo::ParamCurveNearest::nearest(&segment, point, 1.0e-9).distance_sq.sqrt();
+    drawn.paths.iter().flat_map(|path| path.segments()).map(to_segment).fold(f64::INFINITY, f64::min)
+}
+
+#[test]
+fn a_line_at_the_suction_or_the_outlet_of_a_centrifugal_pump_meets_what_the_pump_draws() {
+    let mut s = drawing("metric");
+    let pump =
+        dropped(&run(&mut s, "shape.drop", json!({"master": "pe-pumps.centrifugal-pump", "stencil": "pe-pumps", "page": 1, "x": 4.0, "y": 4.0})));
+    let points = crate::draw::connection_points(s.document().unwrap(), 1, pump);
+    let shares = shares(&mut s, pump);
+    for (what, share) in [("the suction", (-0.25, 0.5)), ("the outlet", (1.0, 1.0))] {
+        let at = shares.iter().position(|found| *found == share).unwrap_or_else(|| panic!("no point at {what}: {shares:?}"));
+        let off = off_the_drawing(&s, pump, (points[at].x, points[at].y));
+        assert!(off < 1.0e-6, "{what} is {off} in from the drawing");
+    }
 }
 
 /// Every declared menu row of every master runs through `shape.run_action` as one undo step, or changes nothing and records none.
@@ -479,6 +515,7 @@ fn a_straight_pipeline_with_a_square_line_jump_is_still_split() {
     let mut s = drawing("metric");
     run(&mut s, "connector.line_jumps", json!({"code": 1, "style": 3}));
     let pipe = dropped(&run(&mut s, "shape.drop", json!({"master": "pe-pipelines.major-pipeline", "page": 1, "x": 4.0, "y": 4.0})));
+    run(&mut s, "connector.style", json!({"style": "straight", "ids": [pipe]}));
     run(&mut s, "connector.reconnect", json!({"id": pipe, "page": 1, "end": "begin", "target": {"x": 1.0, "y": 4.0}}));
     run(&mut s, "connector.reconnect", json!({"id": pipe, "page": 1, "end": "end", "target": {"x": 7.0, "y": 4.0}}));
     run(&mut s, "connector.add", json!({"from": {"x": 3.0, "y": 2.0}, "to": {"x": 3.0, "y": 6.0}}));

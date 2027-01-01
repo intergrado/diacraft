@@ -81,7 +81,7 @@ fn v30_a_text_past_the_limit_is_cut_and_counted() {
     let documentation = format!(r#"name="Check"><bpmn:documentation>{}</bpmn:documentation></bpmn:task>"#, "x".repeat(100_000));
     let o = open(&defs(&V1.replace(r#"name="Check"/>"#, &documentation)));
     let held = o.rows("t", ["BpmnDocumentation"]);
-    assert!(held[0].len() == 16_384 && held[0].bytes().all(|b| b == b'x'), "{}", held[0].len());
+    assert!(held[0].len() == 32_768 && held[0].bytes().all(|b| b == b'x'), "{}", held[0].len());
     o.assert_noted("bpmn_text_cut", 1, &["t"]);
 }
 
@@ -89,8 +89,20 @@ fn v30_a_text_past_the_limit_is_cut_and_counted() {
 fn v31_a_file_that_is_no_model_is_refused_in_words() {
     let said = refused(r#"<definitions xmlns="urn:other"><process id="p"/></definitions>"#);
     assert!(said.contains("t.bpmn is not a BPMN 2.0 model: its root is not a BPMN definitions element."), "{said}");
-    let said = refused(&format!(r#"<?xml version="1.0" encoding="ISO-8859-1"?>{}"#, defs(V1)));
+    let said = refused(&format!(r#"<?xml version="1.0" encoding="UTF-7"?>{}"#, defs(V1)));
     assert!(said.contains("t.bpmn is not a BPMN file DiaCraft can read: "), "{said}");
+}
+
+/// A model that declares `ISO-8859-1` has the shapes of the same model that declares nothing.
+#[test]
+fn v32_a_model_that_declares_iso_8859_1_opens_as_v1_does() {
+    let declared = open(&format!(r#"<?xml version="1.0" encoding="ISO-8859-1"?>{}"#, defs(V1)));
+    let plain = open(&defs(V1));
+    assert_eq!((declared.page_shapes(0).len(), declared.connectors()), (plain.page_shapes(0).len(), plain.connectors()));
+    assert_eq!(["s", "t", "e"].map(|of| declared.text(of)), ["s", "t", "e"].map(|of| plain.text(of)));
+    for of in ["s", "t", "e"] {
+        assert_eq!(declared.nums(of, ["PinX", "PinY", "Width", "Height"]), plain.nums(of, ["PinX", "PinY", "Width", "Height"]), "{of}");
+    }
 }
 
 #[test]

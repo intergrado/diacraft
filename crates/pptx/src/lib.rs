@@ -8,12 +8,6 @@
 //! * `properties`: the three parts of document properties.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 #![forbid(unsafe_code)]
-#![allow(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    clippy::cast_precision_loss,
-    reason = "slide lengths are clamped and property whole numbers are checked"
-)]
 
 mod deck;
 mod error;

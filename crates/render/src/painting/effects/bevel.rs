@@ -29,6 +29,9 @@ pub(crate) const MAX_LENGTH: f64 = 1584.0 / 72.0;
 /// The pen a wireframe's edges are stroked with, in paper inches: 0.75 points.
 pub(crate) const WIRE_PEN: f64 = 0.75 / 72.0;
 
+/// The step a `BevelProfile` holds its shares to.
+const SHARE: f64 = 1.0 / 32_768.0;
+
 /// One bevel of a solid, read from its cells.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Edge {
@@ -71,6 +74,57 @@ pub(crate) fn crate_profile(kind: i64) -> Option<BevelProfile> {
     let points = table::profile(kind)?;
     let turned: Vec<(f64, f64)> = points.iter().rev().map(|&(a, u)| ((1.0 - a).clamp(0.0, 1.0), (1.0 - u).clamp(0.0, 1.0))).collect();
     BevelProfile::new(&turned)
+}
+
+/// `bevel` where a line `off` points wide outside the outline it slopes in from was left off that outline: its width counts from the outer edge of the line, so the first `off` points of its
+/// cross-section lie outside the outline and are cut away. What is left is `off` narrower, and stands on its foot at the cut: it is lower by what was cut, so the slopes stay what they were. A
+/// line as wide as the bevel or wider, and a cut at a flat top, leave no band: a bevel of no width and no height.
+pub(crate) fn under_line(bevel: Bevel, off: f64) -> Bevel {
+    let BevelShape::Custom(profile) = bevel.shape else { return bevel };
+    if off.is_nan() || off <= 0.0 {
+        return bevel;
+    }
+    let left = 1.0 - off / bevel.width;
+    match cut(&profile, left) {
+        Some((profile, rise)) => Bevel { shape: BevelShape::Custom(profile), width: bevel.width * left, height: bevel.height * rise, ..bevel },
+        None => Bevel { width: 0.0, height: 0.0, ..bevel },
+    }
+}
+
+/// The part of `profile` from the face's edge to the share `end` of its width, stretched to fill a profile of its own, and the share of the height it still needs: the depth of the foot at
+/// `end`. Nothing goes below the foot, so a groove that would is level at it. `None` where the foot is at the face.
+fn cut(profile: &BevelProfile, end: f64) -> Option<(BevelProfile, f64)> {
+    if end.is_nan() || end <= 0.0 {
+        return None;
+    }
+    let points: Vec<(f64, f64)> = profile.points().collect();
+    // A profile holds its shares to so much, so a point this near the cut is the cut itself.
+    let mut kept: Vec<(f64, f64)> = points.iter().copied().take_while(|p| p.0 < end - SHARE).collect();
+    // The points on either side of the cut: the last kept and the first beyond it.
+    let (before, after) = (*kept.last()?, *points.get(kept.len())?);
+    let foot = before.1 + (after.1 - before.1) * (end - before.0) / (after.0 - before.0);
+    if foot <= 0.0 {
+        return None;
+    }
+    kept.push((end, foot));
+    Some((BevelProfile::new(&stretched(&kept, foot))?, foot))
+}
+
+/// The points of a profile cut at its last one, whose depth is `foot`, made to fill a profile of their own. A piece that goes below the foot begins to be level where it crosses it.
+fn stretched(kept: &[(f64, f64)], foot: f64) -> Vec<(f64, f64)> {
+    let end = kept.last().map_or(1.0, |last| last.0);
+    let mut level: Vec<(f64, f64)> = Vec::new();
+    let mut last: Option<(f64, f64)> = None;
+    for &(x, y) in kept {
+        if let Some((px, py)) = last
+            && (py - foot) * (y - foot) < 0.0
+        {
+            level.push((px + (x - px) * (foot - py) / (y - py), foot));
+        }
+        level.push((x, y.min(foot)));
+        last = Some((x, y));
+    }
+    level.into_iter().map(|(x, y)| (x / end, y / foot)).collect()
 }
 
 /// The number a lighting or a material cell holds: its whole number nearest, 0 for what is no number.

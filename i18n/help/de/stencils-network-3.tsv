@@ -1,0 +1,39 @@
+# DiaCraft's Help in German: the topic `stencils-network-3`.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the German style note of docs/translating.md
+# and by i18n/app/locales/de/glossary.tsv. No other program's translation was read.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Network stencils: F to N	Schablonen unter „Netzwerk“: F bis N
+summary	Shapes for network, rack and cloud diagrams: routers, switches, firewalls, servers, computers, rack equipment, LDAP entries, cloud services and Kubernetes.	Formen für Netzwerk-, Gestellschrank- und Cloud-Diagramme: Router, Switches, Firewalls, Server, Computer, Geräte im Gestellschrank, LDAP-Einträge, Cloud-Dienste, Kubernetes.
+keywords	network, network diagram, router, switch, hub, firewall, wireless, server, server rack, rack, rack unit, cabinet, patch panel, ups, computer, laptop, monitor, printer, phone, internet, ldap, directory, data center, cloud, cloud architecture, virtual machine, storage, container, kubernetes, k8s	netzwerk, netzwerkdiagramm, netzwerkplan, router, switch, hub, firewall, wlan, server, serverschrank, rack, höheneinheit, gestellschrank, patchfeld, usv, computer, laptop, monitor, drucker, telefon, internet, ldap, verzeichnis, rechenzentrum, cloud, cloud-architektur, virtuelle maschine, speicher, container, kubernetes, k8s
+description	F to N: Every shape in DiaCraft's Network stencils, for network, rack and cloud diagrams: a picture of each stencil and the names of all its shapes.	F bis N: Alle Formen der Schablonen unter „Netzwerk“ in DiaCraft, für Netzwerk-, Gestellschrank- und Cloud-Diagramme: je ein Bild und die Namen der Formen.
+para	Draw a network, a server rack or a system in the cloud. Start with [Network and Peripherals](stencil:network) or with the template **Basic Network Diagram** in File, New. The template **Rack Diagram** opens the rack equipment, and **Cloud Architecture Diagram** the cloud stencils. [Draw a network, a rack or a directory](topic:network) explains how to join devices and fill a rack.	Zeichnen Sie ein Netzwerk, einen Serverschrank oder ein System in der Cloud. Beginnen Sie mit [Network and Peripherals](stencil:network) oder mit der Vorlage **Einfaches Netzwerkdiagramm** unter Datei, Neu. Die Vorlage **Gestellschrankdiagramm** öffnet die Geräte für Gestellschränke und **Cloud-Architekturdiagramm** die Cloud-Schablonen. Wie Sie Geräte verbinden und einen Gestellschrank füllen, steht unter [Netzwerk, Gestellschrank, Verzeichnis zeichnen](topic:network).
+heading	Free-standing Rack Equipment	Free-standing Rack Equipment
+para	9 shapes. [Open this stencil](stencil:free-standing-equipment)	9 Formen. [Diese Schablone öffnen](stencil:free-standing-equipment)
+alt	Shapes of Free-standing Rack Equipment	Formen der Schablone Free-standing Rack Equipment
+heading	Icons for Kubernetes	Icons for Kubernetes
+para	40 shapes. [Open this stencil](stencil:kubernetes)	40 Formen. [Diese Schablone öffnen](stencil:kubernetes)
+alt	Shapes of Icons for Kubernetes	Formen der Schablone Icons for Kubernetes
+heading	LDAP Objects	LDAP Objects
+para	21 shapes. [Open this stencil](stencil:ldap)	21 Formen. [Diese Schablone öffnen](stencil:ldap)
+alt	Shapes of LDAP Objects	Formen der Schablone LDAP Objects
+heading	Network and Peripherals	Network and Peripherals
+para	36 shapes. [Open this stencil](stencil:network)	36 Formen. [Diese Schablone öffnen](stencil:network)
+alt	Shapes of Network and Peripherals	Formen der Schablone Network and Peripherals
+heading	Network and Peripherals - 3D	Network and Peripherals - 3D
+para	29 shapes. [Open this stencil](stencil:network-3d)	29 Formen. [Diese Schablone öffnen](stencil:network-3d)
+alt	Shapes of Network and Peripherals - 3D	Formen der Schablone Network and Peripherals - 3D
+heading	Network Locations	Network Locations
+para	8 shapes. [Open this stencil](stencil:network-locations)	8 Formen. [Diese Schablone öffnen](stencil:network-locations)
+alt	Shapes of Network Locations	Formen der Schablone Network Locations
+heading	Network Locations - 3D	Network Locations - 3D
+para	8 shapes. [Open this stencil](stencil:network-locations-3d)	8 Formen. [Diese Schablone öffnen](stencil:network-locations-3d)
+alt	Shapes of Network Locations - 3D	Formen der Schablone Network Locations - 3D
+heading	Network Room Elements	Network Room Elements
+para	4 shapes. [Open this stencil](stencil:network-room)	4 Formen. [Diese Schablone öffnen](stencil:network-room)
+alt	Shapes of Network Room Elements	Formen der Schablone Network Room Elements
+heading	Network Symbols	Network Symbols
+para	24 shapes. [Open this stencil](stencil:network-symbols)	24 Formen. [Diese Schablone öffnen](stencil:network-symbols)
+alt	Shapes of Network Symbols	Formen der Schablone Network Symbols
+heading	Network Symbols - 3D	Network Symbols - 3D
+para	24 shapes. [Open this stencil](stencil:network-symbols-3d)	24 Formen. [Diese Schablone öffnen](stencil:network-symbols-3d)
+alt	Shapes of Network Symbols - 3D	Formen der Schablone Network Symbols - 3D

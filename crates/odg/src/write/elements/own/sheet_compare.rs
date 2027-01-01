@@ -6,7 +6,7 @@ use super::{
     Followed, PIN_PLACES, POSE_CELLS, ROUTE_SECTION, SPECIAL_SECTIONS, Tier2Delta, WORDS_LINKS, carry, cell_moved, inherited_style_moved,
     pin_place_edited, section_delta_into, section_moved, section_same_to_save, text_rows_ride, user_same_but_values,
 };
-use crate::write::paragraphs::runs;
+use crate::ext::native::gradient;
 use crate::write::styling::stylemap::{CellVal, MARGINS, StyleEdit, ops_for, static_cell};
 use crate::write::{splice, styling};
 
@@ -90,15 +90,13 @@ pub(super) fn title_and_description(
     }
 }
 
-/// What a save writes of the title and the description of the shape `new`. **A shape with a master carries the row too**: a text that says what its master's says is the shape's own by its data
-/// alone (`read::kept::master_alt`). A group's own rows are DiaCraft's document file's, and the elements of its members are theirs: no element of a group is written from its rows.
+/// What a save writes of the title and the description of the shape `new`, a group's element among them. **A shape with a master carries the row too**: a text that says what its master's says is the
+/// shape's own by its data alone (`read::kept::master_alt`). A group's own rows are DiaCraft's document file's, so none is carried beside its element.
 pub(super) fn alt_edit(old: &diacraft_doc::Shape, new: &diacraft_doc::Shape, delta: &mut Option<Tier2Delta>) -> Option<splice::shapes::alt::AltEdit> {
-    if !new.children.is_empty() {
-        return None;
-    }
     let edit = splice::shapes::alt::edit_of(&old.sheet, &new.sheet)?;
     let user = new.sheet.section(&diacraft_doc::SectionKey::new(diacraft_doc::alt_text::SECTION, None));
-    if let Some(user) = user.filter(|_| new.master.is_some() || new.master_shape.is_some()) {
+    let linked = !super::is_drawn_group(new) && (new.master.is_some() || new.master_shape.is_some());
+    if let Some(user) = user.filter(|_| linked) {
         let sections = &mut delta.get_or_insert_with(Tier2Delta::default).sections;
         if !sections.iter().any(|s| s.name == user.name && s.ix == user.ix) {
             sections.push(Arc::clone(user));
@@ -122,33 +120,6 @@ pub(super) fn text_rows(
     if text_rows_ride(new, steps) && !same_all(followed, &ta, &tb, steps) {
         delta.text = true;
         section_delta_into(&ta, &tb, followed, delta, steps);
-    }
-}
-
-/// What of the text of `new` rides in DiaCraft's data beside the rows that hold a formula ([`text_rows`]): a text that holds what no markup says, and the rows of one that shows no character, in which the look of the words
-/// typed there later is. **A marker that names another row of the same look** (`marker_moved`) is no edit of a paragraph, and it is one of a text that rides with its rows.
-pub(super) fn riding_words(
-    (old, new): (&diacraft_doc::Shape, &diacraft_doc::Shape),
-    marker_moved: bool,
-    palette: &dyn Fn(i64) -> Option<String>,
-    delta: &mut Option<Tier2Delta>,
-    steps: &mut u64,
-) {
-    let rides = runs::rides_anew(old, new, palette, steps);
-    if rides || marker_moved && text_rows_ride(&new.sheet, steps) {
-        delta.get_or_insert_default().text_rides(rides);
-    }
-    if !runs::shows_no_character(new.text.as_ref()) || text_rows_ride(&new.sheet, steps) {
-        return;
-    }
-    let rows = |shape: &diacraft_doc::Shape| -> Vec<Arc<diacraft_doc::Section>> {
-        shape.sheet.sections.iter().filter(|section| matches!(section.name.as_str(), "Character" | "Paragraph")).cloned().collect()
-    };
-    let (was, now, followed) = (rows(old), rows(new), Followed::of_shape(&new.sheet, steps));
-    if !same_all(followed, &was, &now, steps) {
-        let delta = delta.get_or_insert_default();
-        delta.text = true;
-        section_delta_into(&was, &now, followed, delta, steps);
     }
 }
 
@@ -219,7 +190,7 @@ fn style_cell_change(
     if let (Some(a), Some(b)) = (was, now)
         && super::cell_same(a, b)
         && !inherited_style_moved(name.as_str(), a, b)
-        && !cell_moved(followed, false, a, b)
+        && !cell_moved(followed.by_cell(name.as_str()), false, a, b)
     {
         return;
     }
@@ -242,6 +213,7 @@ fn style_cell_change(
         return;
     }
     // A style cell that holds a formula, or is held as an inherited one, is written with its value, so that another program draws it, and carried, so that the file read again holds the formula.
+    // (So is a line weight or a margin whose formula shows another value.) [`formulas_written`] names it, so that its stamp is of the value written here.
     if let Some(c) = now
         && let Some(value) = CellVal::cached(c)
     {
@@ -257,7 +229,7 @@ fn style_cell_change(
 }
 
 /// The margins of a changed box, and the inherited padding values the reader rebuilds.
-pub(super) fn margins(new: &diacraft_doc::Sheet, edit: &mut StyleEdit, delta: &mut Tier2Delta) {
+pub(crate) fn margins(new: &diacraft_doc::Sheet, edit: &mut StyleEdit, delta: &mut Tier2Delta) {
     if edit.changes.iter().any(|(c, _)| MARGINS.iter().any(|(m, _)| m == c)) {
         for (cell, _) in MARGINS {
             let Some(c) = static_cell(cell) else { continue };
@@ -266,8 +238,8 @@ pub(super) fn margins(new: &diacraft_doc::Sheet, edit: &mut StyleEdit, delta: &m
                 Ok(v) => edit.margins.push((c, v)),
                 Err(_) => {
                     carry(delta, &diacraft_doc::CellName::new(cell), margin);
-                    // Rebuilding the four paddings also rewrites unchanged inherited siblings. Draw their cached lengths and carry the inherited cells.
-                    if let Some(value) = margin.filter(|m| m.formula == diacraft_doc::FormulaSlot::Inherit).and_then(CellVal::cached)
+                    // Rebuilding the four paddings also rewrites unchanged siblings, inherited or of a formula. Draw their cached lengths and carry the cells.
+                    if let Some(value) = margin.and_then(CellVal::cached)
                         && value.number.is_some()
                     {
                         edit.margins.push((c, Some(value)));
@@ -300,20 +272,68 @@ pub(super) fn carry_unwritten(new: &diacraft_doc::Sheet, edit: &mut StyleEdit, d
             carry(delta, &diacraft_doc::CellName::new(name), new.cells.get(name));
         }
     }
+    switch_rides(new, delta);
 }
 
-/// The inherited style cells that are written as attributes.
-pub(super) fn inherited_written(new: &diacraft_doc::Sheet, edit: &StyleEdit) -> Vec<diacraft_doc::CellName> {
-    // The inherited style cells that are written as attributes: the ones no attribute could say were taken out of the edit above, and are carried alone. A cell
-    // whose fingerprint is on a grid is written only where it is a number: a margin that is none has no padding of its own.
-    let number = |c: &diacraft_doc::Cell| c.value.as_ref().and_then(diacraft_doc::Value::number).is_some();
-    edit.changes
-        .iter()
-        .map(|change| diacraft_doc::CellName::new(change.0))
-        .filter(|name| {
-            let grid = crate::ext::fingerprint::is_grid_cell(name.as_str());
-            crate::ext::fingerprint::is_fingerprinted_cell(name.as_str())
-                && new.cells.get(name).is_some_and(|c| c.formula == diacraft_doc::FormulaSlot::Inherit && (!grid || number(c)))
-        })
-        .collect()
+/// The switch that says whether a gradient turns with its shape rides beside every gradient that DiaCraft's data is to speak of: a reader takes the
+/// switch of 0, which it gives the markup of another program's gradient, out of a sheet whose data speaks of the gradient.
+fn switch_rides(new: &diacraft_doc::Sheet, delta: &mut Tier2Delta) {
+    let gone = delta.removed_cells.iter().map(String::as_str).chain(delta.removed_sections.iter().map(|key| key.name.as_str()));
+    if gradient::is_spoken_of(&delta.cells, &delta.sections, gone)
+        && let Some(switch) = new.cells.get(gradient::ROTATES)
+    {
+        carry(delta, &diacraft_doc::CellName::new(gradient::ROTATES), Some(switch));
+    }
+}
+
+/// The style cells with a formula, their own or an inherited one, that are written as attributes with the value the formula was last worked out to.
+pub(super) fn formulas_written(new: &diacraft_doc::Sheet, edit: &StyleEdit) -> Vec<diacraft_doc::CellName> {
+    // The ones no attribute could say were taken out of the edit above, and are carried alone. A cell whose fingerprint is on a grid is written only where it is a number: a margin that is none has no padding of its own.
+    let is_read_back = |name: &str, cell: &diacraft_doc::Cell, written: &CellVal| {
+        let is_number = written.number.is_some();
+        // A custom end is written as another number, and a color that is a number is one of the palette, which is written as the color it is.
+        let is_a_color = matches!(name, "FillForegnd" | "FillBkgnd" | "LineColor");
+        cell.value.as_ref().is_some_and(|value| value.text() == written.text)
+            && !written.automatic
+            && if crate::ext::fingerprint::is_grid_cell(name) { is_number } else { !(is_number && is_a_color) }
+    };
+    let of_a_formula = |(name, written): &(&'static str, Option<CellVal>)| {
+        let (cell, written) = (new.cells.get(*name)?, written.as_ref()?);
+        let is_one = crate::ext::fingerprint::is_fingerprinted_cell(name) && cell.formula != diacraft_doc::FormulaSlot::Absent;
+        (is_one && is_read_back(name, cell, written)).then(|| diacraft_doc::CellName::new(name))
+    };
+    edit.changes.iter().filter_map(of_a_formula).collect()
+}
+
+/// [`alt_edit`], and **the change of a picture's `Transparency`, which its style says** (`draw:image-opacity`): the cell leaves DiaCraft's data where the attribute alone gives it back.
+pub(super) fn alt_and_picture_edits(
+    old: &diacraft_doc::Shape,
+    new: &diacraft_doc::Shape,
+    style: &mut Option<StyleEdit>,
+    delta: &mut Option<Tier2Delta>,
+) -> Option<splice::shapes::alt::AltEdit> {
+    transparency_into_style(new, style, delta);
+    alt_edit(old, new, delta)
+}
+
+/// Moves the change of a picture's `Transparency` from the data to the style, where the style can say it.
+fn transparency_into_style(new: &diacraft_doc::Shape, style: &mut Option<StyleEdit>, delta: &mut Option<Tier2Delta>) {
+    const NAME: &str = "Transparency";
+    let is_picture = new.foreign.as_ref().is_some_and(|foreign| foreign.picture.is_some());
+    let Some(carried) = delta.as_mut().filter(|_| is_picture) else { return };
+    let cell = diacraft_doc::CellName::new(NAME);
+    if !(carried.cells.contains_key(&cell) || carried.removed_cells.iter().any(|name| name == NAME)) {
+        return;
+    }
+    let (said, is_alone) = styling::stylemap::said_of(&new.sheet);
+    if styling::stylemap::of_transparency(said.as_ref()).is_err() {
+        return;
+    }
+    style.get_or_insert_with(Default::default).changes.push((NAME, said));
+    if is_alone {
+        super::forget_cells(carried, &[NAME]);
+        if carried.is_empty() {
+            *delta = None;
+        }
+    }
 }

@@ -144,7 +144,7 @@ fn flipglue_new_connectors_glued_to_a_new_flipped_triangle_save_and_end_where_li
         {
             let what = format!("a {master} flipped {flips:?} and turned {angle} degrees");
             let dir = Dir::new();
-            let mut s = open_drawing(&dir, &Drawing::new().page(""));
+            let mut s = open_drawing(&dir, &Drawing::jumping().page(""));
             let t = dropped(&mut s, master, flips, angle);
             let mut connectors = Vec::new();
             for k in 0..4u32 {

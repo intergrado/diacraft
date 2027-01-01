@@ -385,6 +385,8 @@ impl DataSet {
 
     /// Puts `rows` in place of every row of the set: what a refresh does with the rows a file holds now. A row keeps the id given, which no other row of `rows` has, and the
     /// next row id stays above every id the set has held. The links to rows that are not among them are taken away, and given back. Nothing changes when this fails.
+    ///
+    /// A row equal to the one of its id the set holds stays that row, so that the drawing before and the drawing after (Undo keeps both) hold it once.
     pub fn replace_rows(&mut self, rows: Vec<Row>) -> Result<Vec<Link>, DataSetError> {
         if rows.len() > MAX_DATA_ROWS {
             return Err(DataSetError::TooManyRows);
@@ -405,7 +407,15 @@ impl DataSet {
         if !gone.is_empty() {
             Arc::make_mut(&mut self.links).retain(|_, row| ids.contains(row));
         }
-        self.rows = rows.into_iter().map(Arc::new).collect();
+        let before: HashMap<u32, &Arc<Row>> = self.rows.iter().map(|row| (row.id, row)).collect();
+        let now: Vec<Arc<Row>> = rows
+            .into_iter()
+            .map(|row| match before.get(&row.id) {
+                Some(&was) if **was == row => Arc::clone(was),
+                _ => Arc::new(row),
+            })
+            .collect();
+        self.rows = now.into_iter().collect();
         self.next_row_id = self.next_row_id.max(above);
         Ok(gone)
     }

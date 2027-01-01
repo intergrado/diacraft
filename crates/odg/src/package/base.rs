@@ -23,7 +23,7 @@ pub(crate) const PAGE_NAME: &str = "Page-1";
 
 /// The master page the page names, and the layout the master page names.
 pub(crate) const MASTER_PAGE: &str = "Default";
-const LAYOUT: &str = "PM1";
+pub(crate) const LAYOUT: &str = "PM1";
 
 /// The five layers every drawing's layer set names (names only).
 pub(crate) const LAYERS: [&str; 5] = ["layout", "background", "backgroundobjects", "controls", "measurelines"];

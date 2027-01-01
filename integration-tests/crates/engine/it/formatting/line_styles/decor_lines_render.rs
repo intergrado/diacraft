@@ -67,9 +67,13 @@ fn draw(s: &Session) -> Picture {
     Picture { frame: renderer.render(doc, page.id, &view), height }
 }
 
+/// A connector between two free places: a level or an upright one is one straight leg, and any other has a bend.
 fn connector(s: &mut Session, from: (f64, f64), to: (f64, f64)) -> u32 {
     let made = run(s, "connector.add", json!({"from": {"x": from.0, "y": from.1}, "to": {"x": to.0, "y": to.1}}));
     let id = u32::try_from(made["id"].as_u64().unwrap()).unwrap();
+    if from.0 == to.0 || from.1 == to.1 {
+        run(s, "connector.style", json!({"ids": [id], "style": "straight"}));
+    }
     // No numbered end: each test names its own.
     run(s, "shape.format", json!({"ids": [id], "begin_arrow": 0, "end_arrow": 0, "line": "#000000"}));
     id
@@ -292,7 +296,7 @@ fn path_of(s: &Session, id: u32) -> Vec<(f64, f64)> {
 #[test]
 fn a_bent_connector_carries_the_phase_of_a_dash_through_its_corners() {
     let mut s = blank_session();
-    let id = connector(&mut s, (1.0, 7.0), (6.0, 2.0));
+    let id = connector(&mut s, (1.0, 7.0), (6.0, 2.25));
     // A weight that makes the marks long enough to look at, and a style of uneven intervals.
     format(&mut s, id, json!({"weight": 6, "dash_style": "mica-triplet", "rounding": 0}));
     let points = path_of(&s, id);
@@ -584,7 +588,7 @@ fn a_users_own_master_of_the_same_name_is_neither_used_nor_replaced() {
     run(&mut s, "file.open", json!({ "path": source }));
     format(&mut s, 1, json!({"end_marker": "reed-spear"}));
     let names: Vec<String> = s.document().unwrap().masters.iter().map(|m| m.name_u.clone().unwrap().to_string()).collect();
-    assert_eq!(names, ["Reed Spear", "Reed Spear (DiaCraft)"]);
+    assert_eq!(names, ["Reed Spear", "Reed Spear.1"]);
     assert_eq!(formatting(&mut s, 1)["end_marker"], "reed-spear");
     let picture = draw(&s);
     check(&picture, at_finish(-20.0, 3.5), TEAL, "the design's master is the one used");

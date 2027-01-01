@@ -1,47 +1,65 @@
 //! The children of the root of a document, read one at a time ([`XmlText::pull`](crate::xml::XmlText::pull)).
 
-use super::{El, Parser, XmlError};
+use super::{El, Node, Step, Walk, XmlError, malformed};
 
-/// The children of the root of a document, read one at a time ([`XmlText::pull`](crate::xml::XmlText::pull)).
+/// The children of the root of a document, read one at a time ([`XmlText::pull`](crate::xml::XmlText::pull)): a [`Walk`] that opens the root alone.
 pub struct Pull<'t> {
-    pub(super) parser: Parser<'t>,
+    walk: Walk<'t>,
+    /// The items of the child given last.
+    last_child_items: usize,
 }
 
-impl Pull<'_> {
+impl<'t> Pull<'t> {
+    /// Opens the root of what `walk` reads, of which nothing has been read yet: the stream of its children, and its start tag.
+    pub(super) fn begin(mut walk: Walk<'t>) -> Result<(Pull<'t>, El), XmlError> {
+        match walk.next(|_, _| true)? {
+            Some(Step::Enter(head)) => Ok((Pull { walk, last_child_items: 0 }, head)),
+            // Never: the first step of a walk is its root, which is opened here.
+            _ => Err(malformed(0, "no root element")),
+        }
+    }
+
     /// The next child element of the root, with everything in it, or `None` when the root ends. A text, a comment or an instruction directly under the root is read
     /// and let go: only elements are given.
     pub fn next_child(&mut self) -> Result<Option<El>, XmlError> {
-        self.parser.next_child()
+        while let Some(step) = self.walk.next(|_, _| false)? {
+            if let Step::Whole(Node::El(child)) = step {
+                self.last_child_items = self.walk.last_items();
+                return Ok(Some(child));
+            }
+        }
+        Ok(None)
     }
 
     /// Reads what is left of the document, the children not yet given included, and refuses what a tree would: a root that is never closed, a second root, text after
     /// the root.
     pub fn finish(&mut self) -> Result<(), XmlError> {
-        self.parser.finish()
+        while self.next_child()?.is_some() {}
+        self.walk.finish()
     }
 
     /// Sets the most items **the next child** may have, in place of the limit the stream was begun with: a reader that holds a tree beside a budget that changes as it reads
     /// (a child whose tree is more than what the memory is sized for takes the room of what the model has not spent) gives each child the room it has then. It applies from
     /// the child that is read next, and a child that is read refuses past it as a tree of that limit would.
     pub fn set_child_items(&mut self, max_nodes: usize) {
-        self.parser.limits.max_nodes = max_nodes;
+        self.walk.set_child_items(max_nodes);
     }
 
     /// The items of the child [`Pull::next_child`] gave last, as its tree counts them (each element, attribute, text, comment and instruction under and including it): what
     /// the tree that was given holds. Zero before a child is given.
     pub fn last_child_items(&self) -> usize {
-        self.parser.last_child_nodes
+        self.last_child_items
     }
 
     /// The events read so far, in the units of [`Work::xml_events`](crate::work::Work::xml_events).
     pub fn events(&self) -> u64 {
-        self.parser.events
+        self.walk.events()
     }
 
     /// How far into the decoded text the stream has read, in bytes of it (UTF-8, whatever the document was written in): after the root's start tag when the stream is
     /// begun, at the end of the child [`Pull::next_child`] gave last, and at the end of the document once [`Pull::finish`] has read it. A reader that caps the text of each
     /// child of the root measures a child by the difference of the position before it and after.
     pub fn position(&self) -> usize {
-        usize::try_from(self.parser.reader.buffer_position()).unwrap_or(usize::MAX)
+        self.walk.position()
     }
 }

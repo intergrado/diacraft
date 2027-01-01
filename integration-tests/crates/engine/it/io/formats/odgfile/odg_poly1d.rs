@@ -88,6 +88,7 @@ sweep_per_stencil! {
     sweep_data_flow => "data-flow",
     sweep_detailed_network_3d => "detailed-network-3d",
     sweep_drill_down => "drill-down",
+    sweep_dwv_fittings => "dwv-fittings",
     sweep_ee_ic_components => "ee-ic-components",
     sweep_ee_maps_charts => "ee-maps-charts",
     sweep_ee_qualifying_symbols_classic => "ee-qualifying-symbols-classic",
@@ -168,7 +169,6 @@ sweep_per_stencil! {
     sweep_workflow_departments_3d => "workflow-departments-3d",
     sweep_workflow_objects_3d => "workflow-objects-3d",
     sweep_workflow_steps_3d => "workflow-steps-3d",
-    // The Drawing Aids stencils with one-dimensional masters.
     sweep_annotations => "annotations",
     sweep_dimensioning_engineering => "dimensioning-engineering",
     sweep_drawing_tools => "drawing-tools",
@@ -721,8 +721,7 @@ fn glued_figure(stencil: &str, master: &str) -> (Session, u32, [u32; 3]) {
     let a = id(run(&mut s, "shape.drop", json!({ "master": "legacy.rectangle", "page": page, "x": 2.0, "y": 4.0 })));
     let b = id(run(&mut s, "shape.drop", json!({ "master": "legacy.rectangle", "page": page, "x": 6.0, "y": 5.0 })));
     let link = id(run(&mut s, "shape.drop", json!({ "master": master, "stencil": stencil, "page": page, "x": 4.0, "y": 8.0 })));
-    run(&mut s, "connector.reconnect", json!({ "page": page, "id": link, "end": "begin", "target": { "id": a } }));
-    run(&mut s, "connector.reconnect", json!({ "page": page, "id": link, "end": "end", "target": { "id": b } }));
+    crate::support::facing::glue_points(&mut s, page, link, (a, b));
     (s, page, [a, b, link])
 }
 

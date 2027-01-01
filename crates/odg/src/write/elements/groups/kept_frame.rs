@@ -6,8 +6,9 @@ use crate::write::elements::groups::ATTR_MEMBERS_BOX;
 use crate::write::elements::groups::ATTR_TURN;
 use crate::write::elements::groups::Box4;
 use crate::write::elements::groups::four_numbers;
+use crate::write::elements::groups::off_axes;
 use crate::write::elements::groups::parse_turn;
-use crate::write::elements::groups::tolerance;
+use crate::write::elements::groups::read_tolerance;
 
 /// **A group's frame that is not the box of its members, kept in DiaCraft's document file**. A `draw:g` has no frame, and the reader makes a group's frame the
 /// box of its members, so a group whose frame is something else (its own geometry drawn wider than its members, as a face's disc round its two eyes; a margin; a pin set away
@@ -34,8 +35,8 @@ impl KeptFrame {
     /// reads back as it.
     pub(crate) fn attrs(&self) -> Vec<(String, String)> {
         // **Each number to a trillionth of an inch**: the box is worked out again from the members a file gives back, whose places carry the last bits of their sums, so
-        // `0.14` came back as `0.1400000000000003` and a save of what was read wrote the entry again, an edit of nothing. The reader holds the stamp to a billionth ([`SAME_FRAME_NUMBER`]).
-        // The turn is not rounded: its text is the shortest that reads back as the number.
+        // `0.14` came back as `0.1400000000000003` and a save of what was read wrote the entry again, an edit of nothing. The reader holds the stamp to the read's tolerance
+        // ([`read_tolerance`]): 0.0008 inch on paper, a billionth of the larger length, and more for a turn off the quarter turns. The turn is not rounded: its text is the shortest that reads back as the number.
         let (x0, y0, x1, y1) = self.members;
         let ((w, h), (lx, ly)) = (self.size, self.pin);
         let [x0, y0, x1, y1, w, h, lx, ly] = [x0, y0, x1, y1, w, h, lx, ly].map(trillionth);
@@ -61,11 +62,14 @@ impl KeptFrame {
         (x1 >= x0 && y1 >= y0).then_some(KeptFrame { members: (x0, y0, x1, y1), size: (w, h), pin: (lx, ly), turn, own_turn })
     }
 
-    /// Whether the box of the members the reader rebuilt, `(w, h)`, is the size of the one the frame was written beside, at [`tolerance`]: the stamp the frame is kept by.
+    /// Whether the box of the members the reader rebuilt, `(w, h)`, is the size of the one the frame was written beside, at [`read_tolerance`] (no more than 0.0008 inch apart on paper,
+    /// or a billionth of the larger length, and more for a turn off the quarter turns): the stamp the frame is kept by.
     pub(crate) fn fits(&self, (w, h): (f64, f64)) -> bool {
         let (x0, y0, x1, y1) = self.members;
         let (mw, mh) = (x1 - x0, y1 - y0);
-        let tol = tolerance(w.abs().max(h.abs()).max(mw.abs()).max(mh.abs()));
+        let scale = w.abs().max(h.abs()).max(mw.abs()).max(mh.abs());
+        let off_the_axes = self.turn.is_some_and(|turn| off_axes(turn.angle));
+        let tol = read_tolerance(scale, off_the_axes);
         (w - mw).abs() <= tol && (h - mh).abs() <= tol
     }
 }

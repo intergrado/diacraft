@@ -311,6 +311,8 @@ fn a_length_that_is_not_more_than_nothing_is_refused_in_words() {
 /// Six connectors from one shape to six: [follower, own style, as needed, never, on crossover, on a locked layer], each a Z of four points.
 fn six() -> (Session, Vec<u32>) {
     let mut s = blank_session();
+    // No line jumps: a straight line crosses the others where they turn.
+    run(&mut s, "connector.line_jumps", json!({"code": 0}));
     let from = drop_shape(&mut s, "legacy.rectangle", 2.0, 4.0);
     let mut wires = Vec::new();
     for i in 0..6 {
@@ -366,19 +368,25 @@ fn a_new_page_style_routes_the_followers_set_to_freely_and_no_other() {
 }
 
 #[test]
-fn the_connectors_menu_with_nothing_selected_routes_nothing() {
-    // Today's rule, kept: `connector.style` with no `ids` sets the default for new connectors, and the connectors there are stay as they are.
+fn the_connectors_menu_with_nothing_selected_routes_the_followers_and_no_other() {
+    // The menu's choice is the page's, and the connectors that take their look from the page take it at once. The others keep their routes.
     let (mut s, wires) = six();
-    let before = geometry(doc(&s), wires[0]);
+    let before: Vec<_> = wires.iter().map(|wire| geometry(doc(&s), *wire)).collect();
     let r = run(&mut s, "connector.style", json!({"style": "straight"}));
-    assert_eq!(r, json!({"page": 1, "style": "straight", "styled": 0, "default_changed": true}));
-    assert_eq!(page_cell(doc(&s), "RouteStyle"), Some(2.0));
-    assert_eq!(geometry(doc(&s), wires[0]), before, "no connector was routed");
-    // The same for a directional style: the page takes it, and no connector is routed.
-    let r = run(&mut s, "connector.style", json!({"style": "tree", "direction": "right_to_left"}));
-    assert_eq!(r, json!({"page": 1, "style": "tree", "direction": "right_to_left", "styled": 0, "default_changed": true}));
-    assert_eq!((page_cell(doc(&s), "RouteStyle"), page_cell(doc(&s), "LineRouteExt")), (Some(15.0), Some(1.0)));
-    assert_eq!(geometry(doc(&s), wires[0]), before);
+    assert_eq!(r, json!({"page": 1, "style": "straight", "styled": 1, "default_changed": true}));
+    assert_eq!(page_cell(doc(&s), "RouteStyle"), Some(16.0));
+    assert_eq!(legs(&s, &wires), [2, 4, 4, 4, 4, 4], "the follower alone is straight");
+    for (wire, was) in wires.iter().zip(&before).skip(1) {
+        assert_eq!(&geometry(doc(&s), *wire), was, "connector {wire} keeps its route");
+    }
+    // A style that the menu does not have goes the same way.
+    let r = run(&mut s, "connector.style", json!({"style": "flowchart", "direction": "right_to_left"}));
+    assert_eq!(r, json!({"page": 1, "style": "flowchart", "direction": "right_to_left", "styled": 1, "default_changed": true}));
+    assert_eq!((page_cell(doc(&s), "RouteStyle"), page_cell(doc(&s), "LineRouteExt")), (Some(13.0), Some(1.0)));
+    assert_eq!(legs(&s, &wires), [4, 4, 4, 4, 4, 4], "the follower alone turns again");
+    for (wire, was) in wires.iter().zip(&before).skip(1) {
+        assert_eq!(&geometry(doc(&s), *wire), was, "connector {wire} keeps its route");
+    }
 }
 
 #[test]
@@ -495,7 +503,9 @@ fn connector_path_gives_the_corners_in_paper_inches() {
         let points: Vec<(f64, f64)> = said["points"].as_array().unwrap().iter().map(|p| (num(&p[0]), num(&p[1]))).collect();
         // (A rectangle is 1.5 inches across in the drawing, so 0.375 on a page of a scale of 4: its right and left points are 0.1875 from its pin.)
         let (out, back) = if scaled { (0.1875, 0.1875) } else { (0.75, 0.75) };
-        let want = [(3.0 + out, 4.0), (6.0, 4.0), (6.0, 6.0), (9.0 - back, 6.0)];
+        // The page holds no space between shapes, so a line turns half of 0.375 inch of paper out of its begin.
+        let turn = 3.0 + out + 0.1875;
+        let want = [(3.0 + out, 4.0), (turn, 4.0), (turn, 6.0), (9.0 - back, 6.0)];
         assert!(points.len() == 4 && points.iter().zip(want).all(|(g, w)| near(g.0, w.0) && near(g.1, w.1)), "scaled {scaled}: {points:?}");
         assert_eq!(
             (said["style"].as_str(), said["reroute"].as_str(), said["hand_edited"].as_bool(), said["editable"].as_bool()),

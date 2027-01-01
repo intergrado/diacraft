@@ -12,7 +12,7 @@ use diacraft_render::limits::{
 use diacraft_render::{Clock, Limits, Parallel, Rendered, Renderer, SkipKind, View};
 use diacraft_testkit::build::ShapeBuilder;
 
-use crate::painting::picture::pictures::foreign;
+use crate::painting::picture::pictures::{foreign, png_of};
 use crate::support::meta_build::*;
 use crate::support::*;
 
@@ -58,6 +58,12 @@ fn labels_and_objects() -> Vec<ShapeBuilder> {
         (0..20u32).map(|k| labelled(k + 1, 0.1 + f64::from(k % 10) * 0.38, 0.2 + f64::from(k / 10) * 0.5, &format!("Step {k}"))).collect();
     shapes.extend((0..5u32).map(|k| object(21 + k, 0.1 + f64::from(k) * 0.75, 2.0, &format!("Object kind {k}"))));
     shapes
+}
+
+/// The work of halving a picture of `side` by `side` pixels `across` times across and `down` times down: each halving reads every pixel it starts from.
+fn halving_work(side: u64, across: u32, down: u32) -> u64 {
+    let read: u64 = (0..across.max(down)).map(|level| side.div_ceil(1 << level.min(across)) * side.div_ceil(1 << level.min(down))).sum();
+    read.div_ceil(PIXELS_PER_WORK)
 }
 
 /// A PNG of `side` by `side` grey pixels, compressed: a picture far larger decoded than stored.
@@ -251,27 +257,35 @@ fn sketched_box(id: u32, x: f64, y: f64) -> ShapeBuilder {
 
 #[test]
 fn dashes_hatches_metafile_items_and_decodes_are_charged_and_cut_by_the_work_budget() {
-    // Each kind alone in a shape: what the shape costs past its entering is that kind's work, and a budget a unit short of it draws nothing of it.
+    // Each kind alone in a shape: what the shape costs past its entering is that kind's work, and a budget a unit short of it draws nothing of it. A picture
+    // shown at a quarter of its size is halved first, and a budget that cannot pay for that paints it from all its pixels.
     let tight = |max_work: u64| Limits { max_work, ..Limits::preview() };
     let dashed =
         geometry_of(shape_at(1, 0.2, 2.0, 3.5, 0.0), vec![("MoveTo", vec![("X", 0.0), ("Y", 0.0)]), ("LineTo", vec![("X", 3.5), ("Y", 0.0)])])
             .cell("LinePattern", "2")
             .cell("LineWeight", "0.02");
     let hatched = rect(1, 0.2, 0.2, 3.5, 3.5).cell("FillPattern", "23").cell("FillForegnd", "#0000FF").cell("LinePattern", "0");
-    let picture = geometry_of(shape_at(1, 0.5, 0.5, 2.0, 2.0), rect_rows(2.0, 2.0)).cell("LinePattern", "0").foreign(foreign(
-        "Bitmap",
-        "image/png",
-        grey_png(400),
-    ));
+    // Lines of one pixel every eight, 800 pixels on 200 of the frame: the sampler reads none of them unless the picture is halved, twice each way.
+    let lines = png_of(800, 800, |x, _| if x % 8 == 0 { [0, 0, 0, 255] } else { [255, 255, 255, 255] });
+    let picture =
+        geometry_of(shape_at(1, 0.5, 0.5, 2.0, 2.0), rect_rows(2.0, 2.0)).cell("LinePattern", "0").foreign(foreign("Bitmap", "image/png", lines));
     let blank = one_page(Vec::new());
-    for (what, shape, least) in [("dashes", dashed, 20), ("a hatch", hatched, 100), ("a picture", picture, 400 * 400 / PIXELS_PER_WORK)] {
+    let cases =
+        [("dashes", dashed, 20, 0), ("a hatch", hatched, 100, 0), ("a picture", picture, 800 * 800 / PIXELS_PER_WORK, halving_work(800, 2, 2))];
+    for (what, shape, least, halving) in cases {
         let doc = one_page(vec![shape]);
-        let (_, work, _) = drawn(Limits::preview(), Clock::system(), &doc);
+        let (whole, work, _) = drawn(Limits::preview(), Clock::system(), &doc);
         let own = work - DRAWN;
-        assert!(own >= least, "{what}: {own} units");
-        let (pic, cut, _) = drawn(tight(work - 1), Clock::system(), &doc);
+        assert!(own >= least + halving, "{what}: {own} units");
+        if halving > 0 {
+            // A unit short of it all, the picture is not halved: it is painted from all its pixels, and nothing is left out.
+            let (plain, spent, _) = drawn(tight(work - 1), Clock::system(), &doc);
+            assert_eq!((plain.r.count(SkipKind::WorkLimit), spent), (0, work - halving), "{what}: {:?}", plain.r.skipped);
+            assert_ne!(plain.r.rgba_premul, whole.r.rgba_premul, "{what}: its lines show only when it is halved");
+        }
+        let (pic, cut, _) = drawn(tight(work - halving - 1), Clock::system(), &doc);
         assert_eq!(pic.r.count(SkipKind::WorkLimit), 1, "{what}: {:?}", pic.r.skipped);
-        assert!(cut < work, "{what}");
+        assert!(cut < work - halving, "{what}");
         let (empty, _, _) = drawn(Limits::preview(), Clock::system(), &blank);
         assert_eq!(pic.r.rgba_premul, empty.r.rgba_premul, "{what}: nothing of it is drawn");
     }
@@ -280,7 +294,8 @@ fn dashes_hatches_metafile_items_and_decodes_are_charged_and_cut_by_the_work_bud
     let copy = foreign("Bitmap", "image/png", grey_png(1_000));
     let doc = one_page(pictures(20, &copy, false, 0.5));
     let decode = 1_000 * 1_000 / PIXELS_PER_WORK;
-    let (pic, work, renderer) = drawn(tight(4 * decode + 20 * (DRAWN + 200)), Clock::system(), &doc);
+    // Each is 1,000 pixels on 50 of the frame, so each decoded one is halved four times too.
+    let (pic, work, renderer) = drawn(tight(4 * (decode + halving_work(1_000, 4, 4)) + 20 * (DRAWN + 200)), Clock::system(), &doc);
     assert_eq!(renderer.images_decoded(), 4, "{work}: {:?}", pic.r.skipped);
     assert!(pic.r.count(SkipKind::WorkLimit) >= 1, "{:?}", pic.r.skipped);
     // A metafile of fifty thousand items, shown by forty shapes: the items are counted, a frame's cap of them holds, and a budget cuts them where it runs out.
@@ -302,7 +317,8 @@ fn dashes_hatches_metafile_items_and_decodes_are_charged_and_cut_by_the_work_bud
     let (_, work, renderer) = drawn(Limits::preview(), Clock::system(), &doc);
     assert_eq!(renderer.images_decoded(), 1);
     assert!(work >= 1_000 * 1_000 / PIXELS_PER_WORK, "{work}");
-    let (pic, _, renderer) = drawn(tight(work - 1_000_000 / PIXELS_PER_WORK), Clock::system(), &doc);
+    // The bitmap is 1,000 pixels on 200 by 100 of the frame: halved twice across and three times down, after it is decoded.
+    let (pic, _, renderer) = drawn(tight(work - halving_work(1_000, 2, 3) - 1_000_000 / PIXELS_PER_WORK), Clock::system(), &doc);
     assert_eq!(renderer.images_decoded(), 0, "{:?}", pic.r.skipped);
     assert!(pic.r.count(SkipKind::WorkLimit) >= 1, "{:?}", pic.r.skipped);
 }

@@ -3,6 +3,8 @@
 use diacraft_i18n::test_support::OFFERED_AT_PERCENT;
 use diacraft_i18n::{Catalogs, Lang};
 
+use crate::listed_rows::held_ribbon_texts;
+
 /// The list of the words to translate, as `cargo xtask i18n extract` writes it.
 const LIST: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../i18n/app/source.tsv"));
 
@@ -24,11 +26,13 @@ fn is_a_size(text: &str) -> bool {
         || text.strip_suffix('%').is_some_and(number)
 }
 
-/// The share of the ribbon's words a language is offered at has a row in Italian, so that the ribbon in Italian is whole but for a label added after the translation.
+/// The share of the ribbon's words a language is offered at has a row in Italian, so that the ribbon in Italian is whole but for a label added after the translation. The
+/// words are those every catalog keeps: any other word is held to the list at a release (`cargo xtask i18n release`).
 #[test]
 fn the_ribbons_words_have_italian_rows() {
     let (catalogs, italian) = italian();
-    let words = ribbon_words();
+    let held = held_ribbon_texts();
+    let words: Vec<&str> = ribbon_words().into_iter().filter(|word| held.contains(word)).collect();
     assert!(words.len() >= 700, "the list holds the ribbon's words: {}", words.len());
     let missing: Vec<&str> = words.iter().copied().filter(|word| catalogs.get(italian, "ribbon", word).is_none()).collect();
     let share = (words.len() - missing.len()) * 100 / words.len();
@@ -53,19 +57,13 @@ fn the_italian_rows_keep_sizes_dots_and_full_stops() {
     }
 }
 
-/// The page that offers the languages says, in Italian, which parts of the window are translated, and names the language the system picks.
+/// The page that offers the languages says, in Italian, that a part of the window is translated, and names the language the system picks.
 #[test]
 fn the_language_page_has_its_italian_words() {
     let (catalogs, italian) = italian();
     assert_eq!(
-        catalogs.get(
-            italian,
-            "ribbon",
-            "The ribbon, the mini toolbar, the drawing's right-click menu, this page and some dialogs are translated so far. The rest is in English."
-        ),
-        Some(
-            "Finora sono tradotti la barra dei comandi, la mini barra degli strumenti, il menu contestuale del disegno, questa pagina e alcune finestre di dialogo. Il resto è in inglese."
-        )
+        catalogs.get(italian, "ribbon", "A part of the window is translated. The rest is in English."),
+        Some("Una parte della finestra è tradotta. Il resto è in inglese.")
     );
     assert_eq!(catalogs.get(italian, "ribbon", "Use the system's language (now: {name})"), Some("Usa la lingua del sistema (ora: {name})"));
     assert_eq!(catalogs.get(italian, "ribbon", "Translated with AI; corrections welcome"), Some("Tradotto con l'IA; le correzioni sono benvenute"));

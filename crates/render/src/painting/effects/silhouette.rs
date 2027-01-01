@@ -7,7 +7,7 @@ use kurbo::{Affine, BezPath, Cap, Join, Rect, Stroke, StrokeOpts};
 use crate::cells::style::LineLook;
 use crate::painting::line::dash;
 use crate::painting::line::ends::Ends;
-use crate::painting::line::points::without_points;
+use crate::painting::line::points::for_stroker;
 use crate::painting::target::{Paint, Target};
 
 use super::outline_limits;
@@ -33,12 +33,13 @@ impl Silhouette {
         }
     }
 
-    /// The region `pen` covers along `path`, to within `tolerance`.
+    /// The region `pen` covers along `path`, its dashes apart, to within `tolerance`.
     pub(crate) fn add_stroke(&mut self, path: &BezPath, pen: &Stroke, tolerance: f64) {
         if path.is_empty() || !(pen.width > 0.0 && pen.width.is_finite()) {
             return;
         }
-        self.add_fill(kurbo::stroke(without_points(path).iter(), pen, &StrokeOpts::default(), tolerance), false);
+        let (path, pen) = for_stroker(path, pen);
+        self.add_fill(kurbo::stroke(path.iter(), &pen, &StrokeOpts::default(), tolerance), false);
     }
 
     /// The line of a shape: its shaft as a solid stroke whatever its dashes, and the marks of its ends. The inside of a hollow mark
@@ -60,7 +61,13 @@ impl Silhouette {
         self.add_stroke(&ends.strokes, &mark, tolerance);
         for part in &ends.parts {
             self.add_fill(part.fill.clone(), true);
-            let width = if part.width > 0.0 { part.width } else { widths.drawn };
+            let width = if part.thinnest {
+                dash::Widths::of(0.0, 0.0).drawn
+            } else if part.width > 0.0 {
+                part.width
+            } else {
+                widths.drawn
+            };
             let (cap, join) = dash::cap_and_join(part.cap);
             self.add_stroke(&part.stroke, &Stroke::new(width).with_caps(cap).with_join(join).with_miter_limit(dash::MITRE_LIMIT), tolerance);
         }
@@ -72,7 +79,12 @@ impl Silhouette {
 
     /// The silhouette taken through `by`, from paper inches to paper inches.
     pub(crate) fn moved(&self, by: Affine) -> Silhouette {
-        Silhouette { regions: self.regions.iter().map(|(path, even_odd)| (by * path.clone(), *even_odd)).collect() }
+        self.mapped(|path| by * path.clone())
+    }
+
+    /// The silhouette with each region put where `by` takes it, from paper inches to paper inches.
+    pub(crate) fn mapped(&self, by: impl Fn(&BezPath) -> BezPath) -> Silhouette {
+        Silhouette { regions: self.regions.iter().map(|(path, even_odd)| (by(path), *even_odd)).collect() }
     }
 
     pub(crate) fn elements(&self) -> usize {

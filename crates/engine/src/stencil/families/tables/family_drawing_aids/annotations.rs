@@ -115,8 +115,8 @@ fn framed_callout(short: &str, fig: &mut Figure) {
     };
     fig.pen.path(Path::ellipse((w(0.0), h(0.0)), f(r), f(r)).open());
     if short == "reference-callout-1" {
-        let ((x0, y0), (x1, y1)) = (on_run(&format!("-{r}")), on_run(r));
-        fig.pen.path(Path::from(x0, y0).line(x1, y1).open());
+        // The divider runs level across the bubble, whatever way the leader runs, so that one value stands over it and one under it.
+        fig.pen.path(Path::from(f(format!("-{r}")), h(0.0)).line(f(r), h(0.0)).open());
     }
     let (x, y) = on_run(r);
     fig.pen.path(Path::from(x, y).line(w(1.0), h(1.0)).open());

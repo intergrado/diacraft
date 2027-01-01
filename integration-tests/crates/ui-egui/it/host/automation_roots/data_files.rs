@@ -9,7 +9,9 @@ use diacraft_engine::FileWork;
 use diacraft_ui_egui::ControlRequest;
 use serde_json::{Value, json};
 
-use super::{World, call, drawing_with_data, execute, open_as_the_person, pump};
+#[cfg(unix)]
+use super::execute;
+use super::{World, call, drawing_with_data, open_as_the_person, pump};
 use crate::edit::text::editing::type_text;
 use crate::features::data::file_reads::{Held, until};
 use crate::support::{Rest, Window, controlled_with, press, run_command};

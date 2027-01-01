@@ -25,6 +25,8 @@ pub(crate) struct Spaces<'a> {
     /// How many characters were written, and where the spaces at the paragraph's end start.
     at: usize,
     trailing_from: usize,
+    /// Writing stops once what it writes on holds more bytes than these.
+    most: usize,
 }
 
 impl<'a> Spaces<'a> {
@@ -37,13 +39,18 @@ impl<'a> Spaces<'a> {
                 spaces += 1;
             }
         }
-        Spaces { prefix, declare, last: Last::Start, at: 0, trailing_from: total - spaces }
+        Spaces { prefix, declare, last: Last::Start, at: 0, trailing_from: total - spaces, most: usize::MAX }
+    }
+
+    /// The writer, which stops once what it writes on holds more than `most` bytes: the caller then refuses what was written, of which this is a part.
+    pub(crate) fn within(self, most: usize) -> Spaces<'a> {
+        Spaces { most, ..self }
     }
 
     fn spaces(&self, n: usize, out: &mut String) {
         let (p, declare) = (self.prefix, self.declare);
         let mut left = n;
-        while left > 0 {
+        while left > 0 && out.len() <= self.most {
             let now = left.min(usize::try_from(MOST_SPACES).unwrap_or(65_536));
             left -= now;
             if now == 1 {
@@ -63,7 +70,9 @@ impl<'a> Spaces<'a> {
             plain.clear();
         };
         let mut it = piece.chars().peekable();
-        while let Some(c) = it.next() {
+        while let Some(c) = it.next()
+            && out.len() <= self.most
+        {
             match c {
                 ' ' => {
                     let mut n = 1usize;

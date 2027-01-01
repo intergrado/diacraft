@@ -11,7 +11,7 @@
 use std::collections::{BTreeMap, HashSet};
 
 use diacraft_container::xml::{El, Node, to_bytes};
-use diacraft_doc::{Document, Shape, digits};
+use diacraft_doc::{COUNTED_ID_LIMIT, Document, Shape, digits};
 use diacraft_sheetxml::model::{Stamp, URN};
 
 use crate::error::NativeError;
@@ -42,7 +42,8 @@ fn number(text: &str) -> Option<u32> {
 }
 
 /// The highest shape `id` on each page of `doc`, nested shapes included: a page with no shape is not in the map. A deleted-member marker is no shape,
-/// so its `id`, the highest there is in a file, is no mark: a mark of it would leave no `id` for a new shape.
+/// so its `id`, the highest there is in a file, is no mark: a mark of it would leave no `id` for a new shape. Nor is one above [`COUNTED_ID_LIMIT`]: a mark
+/// of it would hide the mark of the page's other shapes.
 ///
 /// A walk with a stack of its own, so that a group nested to the model's 200 levels costs no recursion; it visits each shape once.
 pub(crate) fn highest_ids(doc: &Document) -> BTreeMap<u32, u32> {
@@ -51,7 +52,7 @@ pub(crate) fn highest_ids(doc: &Document) -> BTreeMap<u32, u32> {
         let mut highest: Option<u32> = None;
         let mut stack: Vec<&Shape> = page.shapes.iter().map(|s| &**s).collect();
         while let Some(shape) = stack.pop() {
-            if !shape.del {
+            if !shape.del && shape.id <= COUNTED_ID_LIMIT {
                 highest = Some(highest.map_or(shape.id, |h| h.max(shape.id)));
             }
             stack.extend(shape.children.iter().map(|s| &**s));

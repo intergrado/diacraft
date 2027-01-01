@@ -18,7 +18,8 @@ use crate::sheetview::sheet_cross_pages::session_of;
 use crate::support::native_common::Dir;
 use crate::{blank_session, check_session, run, snapshot};
 
-const RING: &str = "{00000000-0000-0000-0000-000000000001}";
+/// The `ID` of the master Ring in the drawing of [`using_ring`]: a rename gives the master another `UniqueID`, and its `ID` stays.
+const RING: u32 = 2;
 
 /// The message of a refusal in words, with the session left exactly as it was.
 fn refused(s: &mut Session, command: &str, params: Value) -> String {
@@ -139,6 +140,7 @@ fn jumping_drawing() -> (Session, u32, u32) {
     let mut s = link_drawing();
     let file_made = id_of(&run(&mut s, "connector.add", json!({"from": {"id": 12}, "to": {"x": 5.0, "y": 9.0}})));
     let across = id_of(&run(&mut s, "connector.add", json!({"from": {"x": 0.5, "y": 6.5}, "to": {"x": 9.5, "y": 6.5}})));
+    run(&mut s, "connector.style", json!({"ids": [across], "style": "straight"}));
     edit_shape(&mut s, file_made, |shape| {
         Arc::make_mut(&mut shape.sheet).sections.retain(|section| section.name.as_str() != "User");
     });
@@ -184,6 +186,7 @@ fn using_ring(ring_name_u: Option<&str>) -> Session {
         Ok(())
     })
     .expect("the masters are named");
+    assert_eq!(doc(&s).masters.get(1).map(|m| m.id), Some(RING), "Ring is the second master");
     assert_eq!(shape, 1, "the shape that holds the USE is the first shape of the page");
     edit_shape(&mut s, shape, |target| {
         Arc::make_mut(&mut target.sheet)
@@ -193,15 +196,14 @@ fn using_ring(ring_name_u: Option<&str>) -> Session {
     s
 }
 
-/// The `UniqueID` of the master a `USE` of `name` finds in the drawing of `s`.
-fn found(s: &Session, name: &str) -> Option<String> {
-    let names = diacraft_vsdx::MasterNames::of(doc(s).masters.iter());
-    names.find(name).and_then(|master| master.unique_id.as_deref().map(str::to_owned))
+/// The `ID` of the master a `USE` of `name` finds in the drawing of `s`.
+fn found(s: &Session, name: &str) -> Option<u32> {
+    diacraft_vsdx::MasterNames::of(doc(s).masters.iter()).find(name).map(|master| master.id)
 }
 
-/// The names of the master `UniqueID` `id`: `(Name, NameU)`.
-fn names_of(s: &Session, id: &str) -> (Option<String>, Option<String>) {
-    let master = doc(s).masters.iter().find(|m| m.unique_id.as_deref() == Some(id)).expect("the master");
+/// The names of the master `id`: `(Name, NameU)`.
+fn names_of(s: &Session, id: u32) -> (Option<String>, Option<String>) {
+    let master = doc(s).master(id).expect("the master");
     (master.name.as_deref().map(str::to_owned), master.name_u.as_deref().map(str::to_owned))
 }
 
@@ -210,10 +212,10 @@ fn names_of(s: &Session, id: &str) -> (Option<String>, Option<String>) {
 #[test]
 fn a_master_a_use_finds_by_its_name_alone_keeps_its_old_name_as_its_universal_name_when_it_has_none() {
     let mut s = using_ring(None);
-    assert_eq!(found(&s, "Ring").as_deref(), Some(RING));
+    assert_eq!(found(&s, "Ring"), Some(RING));
     run(&mut s, "master.rename", json!({"master": "Ring", "name": "Hoop"}));
     assert_eq!(names_of(&s, RING), (Some("Hoop".to_owned()), Some("Ring".to_owned())));
-    assert_eq!(found(&s, "Ring").as_deref(), Some(RING), "the USE finds the master it found");
+    assert_eq!(found(&s, "Ring"), Some(RING), "the USE finds the master it found");
     assert_eq!(check_session(&s), Ok(()));
 
     let dir = Dir::new();
@@ -221,12 +223,12 @@ fn a_master_a_use_finds_by_its_name_alone_keeps_its_old_name_as_its_universal_na
     run(&mut s, "file.save_as", json!({"path": path}));
     let mut again = Session::isolated();
     run(&mut again, "file.open", json!({"path": path}));
-    assert_eq!(found(&again, "Ring").as_deref(), Some(RING), "and still does after a save and a reopening");
+    assert_eq!(found(&again, "Ring"), Some(RING), "and still does after a save and a reopening");
     assert_eq!(names_of(&again, RING), (Some("Hoop".to_owned()), Some("Ring".to_owned())));
 
     run(&mut s, "edit.undo", json!({}));
     assert_eq!(names_of(&s, RING), (Some("Ring".to_owned()), None), "one undo takes both names back");
-    assert_eq!(found(&s, "Ring").as_deref(), Some(RING));
+    assert_eq!(found(&s, "Ring"), Some(RING));
 }
 
 /// The same through `master.properties`, whose name goes through the rule of Rename Master. Catches a name written there that loses the `USE`.
@@ -235,16 +237,17 @@ fn master_properties_keeps_the_old_name_a_use_finds_a_master_by() {
     let mut s = using_ring(None);
     run(&mut s, "master.properties", json!({"master": "Ring", "name": "Hoop"}));
     assert_eq!(names_of(&s, RING), (Some("Hoop".to_owned()), Some("Ring".to_owned())));
-    assert_eq!(found(&s, "Ring").as_deref(), Some(RING));
+    assert_eq!(found(&s, "Ring"), Some(RING));
 }
 
-/// A master no `USE` names has no `NameU` given by a rename. Catches a rename that adds a `NameU` to every master.
+/// A master with no `NameU` gets its old `Name` as one, whatever names it: other drawings and formulas find it by that name. Catches a rename that leaves none where no
+/// `USE` names the master.
 #[test]
-fn a_master_no_use_names_gets_no_universal_name_from_a_rename() {
+fn a_master_no_use_names_gets_its_old_name_as_its_universal_name_too() {
     let mut s = using_ring(None);
     run(&mut s, "shape.delete", json!({"ids": [1]}));
     run(&mut s, "master.rename", json!({"master": "Ring", "name": "Hoop"}));
-    assert_eq!(names_of(&s, RING), (Some("Hoop".to_owned()), None));
+    assert_eq!(names_of(&s, RING), (Some("Hoop".to_owned()), Some("Ring".to_owned())));
 }
 
 /// A master with another `NameU` that a `USE` finds by its `Name` is refused, in words that name the `NameU`, and nothing changes: the rename would lose the `USE`, and the `NameU` is the name
@@ -252,7 +255,7 @@ fn a_master_no_use_names_gets_no_universal_name_from_a_rename() {
 #[test]
 fn a_master_with_another_universal_name_that_a_use_finds_by_its_name_is_not_renamed() {
     let mut s = using_ring(Some("RingU"));
-    assert_eq!(found(&s, "Ring").as_deref(), Some(RING));
+    assert_eq!(found(&s, "Ring"), Some(RING));
     let said = refused(&mut s, "master.rename", json!({"master": "Ring", "name": "Hoop"}));
     assert!(said.starts_with("Ring is found by name by a USE in a cell of this drawing, and it has another universal name"), "{said}");
     assert!(said.contains("RingU"), "{said}");
@@ -267,7 +270,7 @@ fn a_master_with_another_universal_name_that_a_use_finds_by_its_name_is_not_rena
     });
     run(&mut s, "master.rename", json!({"master": "Ring", "name": "Hoop"}));
     assert_eq!(names_of(&s, RING), (Some("Hoop".to_owned()), Some("RingU".to_owned())));
-    assert_eq!(found(&s, "RingU").as_deref(), Some(RING));
+    assert_eq!(found(&s, "RingU"), Some(RING));
 }
 
 /// The old `Name` would be the `NameU` of a master that has none, and another master holds that name: the rename is refused in words and nothing changes. Catches a `NameU` that two masters
@@ -284,7 +287,7 @@ fn a_name_another_master_holds_is_not_given_as_a_universal_name() {
         Ok(())
     })
     .expect("the other master is named");
-    assert_eq!(found(&s, "Ring").as_deref(), Some(RING), "the USE finds the first master of that name");
+    assert_eq!(found(&s, "Ring"), Some(RING), "the USE finds the first master of that name");
     let said = refused(&mut s, "master.rename", json!({"master": "Ring", "name": "Hoop"}));
     assert!(said.contains("another master holds that name too"), "{said}");
 }
@@ -320,5 +323,5 @@ fn a_use_in_the_documents_own_sheet_keeps_the_universal_name_through_a_rename() 
     .expect("the cell is written");
     run(&mut s, "master.rename", json!({"master": "Ring", "name": "Hoop"}));
     assert_eq!(names_of(&s, RING), (Some("Hoop".to_owned()), Some("Ring".to_owned())));
-    assert_eq!(found(&s, "Ring").as_deref(), Some(RING));
+    assert_eq!(found(&s, "Ring"), Some(RING));
 }

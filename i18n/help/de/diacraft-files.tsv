@@ -1,0 +1,42 @@
+# DiaCraft's Help in German: the topic `diacraft-files`.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the German style note of docs/translating.md
+# and by i18n/app/locales/de/glossary.tsv. No other program's translation was read.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	DiaCraft's own files	Eigene Dateien von DiaCraft
+summary	The .diacraft drawing, the .diacraft-template and the .diacraft-stencil: what they keep, when to use them, and how to keep a working copy.	Was .diacraft-Zeichnungen, .diacraft-template- und .diacraft-stencil-Dateien enthalten, wann Sie sie verwenden und wie Sie eine Arbeitskopie führen.
+keywords	diacraft, .diacraft, own format, native, file, working copy, keep, template, diacraft-template, stencil, diacraft-stencil, zip, package, format, open, documented, newer version	diacraft, .diacraft, eigenes format, natives format, datei, arbeitskopie, behalten, vorlage, diacraft-template, schablone, diacraft-stencil, zip, paket, format, offen, dokumentiert, neuere version
+description	DiaCraft's own .diacraft files keep everything a drawing holds, even data from VSDX and OpenDocument files. Learn their three kinds and working copies.	Die eigenen .diacraft-Dateien behalten alles, was eine Zeichnung enthält, auch Daten aus VSDX- und OpenDocument-Dateien. Mit drei Arten und Arbeitskopien.
+para	DiaCraft has a file type of its own, `.diacraft`. A new drawing is saved as one unless you choose another type. It keeps everything DiaCraft knows about a drawing, so it is the type to work in.	DiaCraft hat einen eigenen Dateityp, `.diacraft`. Eine neue Zeichnung wird in diesem Typ gespeichert, wenn Sie keinen anderen wählen. Er behält alles, was DiaCraft über eine Zeichnung weiß, und ist deshalb der richtige Typ zum Arbeiten.
+heading	The three kinds	Drei Arten
+cell	Ending	Endung
+cell	Holds	Enthält
+cell	Opens as	Öffnet sich als
+cell	`.diacraft`	`.diacraft`
+cell	A drawing: its pages, shapes, connectors, text, data, styles and themes	Eine Zeichnung: ihre Seiten, Formen, Verbinder, Texte, Daten, Stile und Designs
+cell	The drawing, which Save writes back to the same file	Die Zeichnung, die „Speichern“ in dieselbe Datei zurückschreibt
+cell	`.diacraft-template`	`.diacraft-template`
+cell	A drawing to start others from	Eine Zeichnung, aus der andere entstehen
+cell	A new drawing made from it, with no file yet	Eine neue, daraus erstellte Zeichnung, noch ohne Datei
+cell	`.diacraft-stencil`	`.diacraft-stencil`
+cell	Shapes for the Shapes window	Formen für das Fenster „Formen“
+cell	The stencil file itself. Open it from the Shapes window to use its shapes	Die Schablonendatei selbst. Öffnen Sie sie im Fenster „Formen“, um ihre Formen zu verwenden
+para	Save As offers `.diacraft` and `.diacraft-template` for a drawing, and `.diacraft-stencil` for a stencil. DiaCraft tells the kind of a file by what is in it, not by its name.	„Speichern unter“ bietet für eine Zeichnung `.diacraft` und `.diacraft-template` an und für eine Schablone `.diacraft-stencil`. DiaCraft erkennt die Art einer Datei an ihrem Inhalt, nicht an ihrem Namen.
+heading	What a .diacraft file keeps	Inhalt einer .diacraft-Datei
+item	Every page, with its shapes, connectors, groups, layers, text, shape data, links, comments and pictures.	Jede Seite mit ihren Formen, Verbindern, Gruppen, Ebenen, Texten, Formdaten, Links, Kommentaren und Bildern.
+item	Every formula of every shape, with the value it last worked out, so the shapes behave the same when you open the file again.	Jede Formel jeder Form mit dem zuletzt berechneten Wert, sodass sich die Formen nach dem Öffnen genauso verhalten.
+item	The masters the drawing's shapes come from, its styles, themes and color sets.	Die Master, von denen die Formen der Zeichnung stammen, und die Stile, Designs und Farbsätze der Zeichnung.
+item	Whether the drawing shows its rulers, grid, guides and connection points.	Ob die Zeichnung ihre Lineale, ihr Raster, ihre Hilfslinien und ihre Verbindungspunkte zeigt.
+item	What a VSDX file or an OpenDocument drawing held that DiaCraft has no place for of its own. It is kept beside the shapes it belongs to, so a drawing that came from one of those types can be saved back to it later with the same content.	Was eine VSDX-Datei oder eine OpenDocument-Zeichnung enthielt und wofür DiaCraft keinen eigenen Platz hat. Es bleibt bei den Formen, zu denen es gehört. So lässt sich eine Zeichnung, die aus einem dieser Typen stammt, später mit demselben Inhalt dorthin zurückspeichern.
+para	It does not keep your undo history, the selection or the zoom: those belong to the window while you work.	Nicht enthalten sind der Verlauf zum Rückgängigmachen, die Auswahl und der Zoom: Sie gehören zum Fenster, solange Sie arbeiten.
+heading	Keep a working copy	Arbeitskopie führen
+para	To work on a drawing that came in another type, keep a `.diacraft` copy and save to the other type when you share it:	Wenn eine Zeichnung in einem anderen Typ zu Ihnen kommt, führen Sie eine Kopie als `.diacraft` und speichern Sie erst zum Weitergeben in den anderen Typ:
+item	Open the drawing, for example a `.vsdx` or an `.odg` file.	Öffnen Sie die Zeichnung, zum Beispiel eine `.vsdx`- oder eine `.odg`-Datei.
+item	Choose [Save As](cmd:file.save_as), choose the type **DiaCraft drawing (.diacraft)** and give a name.	Wählen Sie [Speichern unter](cmd:file.save_as), dann den Typ **DiaCraft-Zeichnung (.diacraft)**, und geben Sie einen Namen ein.
+item	Work on the copy. The title bar shows its name, and Save writes to it.	Arbeiten Sie an der Kopie. Die Titelleiste zeigt ihren Namen, und „Speichern“ schreibt in sie.
+item	To share, choose Save As again and choose the type the other person needs.	Zum Weitergeben wählen Sie noch einmal „Speichern unter“ und dann den Typ, den die andere Person braucht.
+para	A `.diacraft` file holds no copy of the file it came from, only the drawing. [Save in another format](topic:save-across-formats) says what each type keeps.	Eine `.diacraft`-Datei enthält nur die Zeichnung, keine Kopie der Datei, aus der sie stammt. Was jeder Typ behält, steht unter [In einem anderen Format speichern](topic:save-across-formats).
+heading	A file made by a newer DiaCraft	Dateien aus einem neueren DiaCraft
+para	A file written by a newer DiaCraft may hold things an older one cannot read. Then DiaCraft says the file was made by a newer DiaCraft, and does not open it. The file is not damaged: install the newer version to open it.	Eine Datei, die ein neueres DiaCraft geschrieben hat, kann Dinge enthalten, die ein älteres nicht lesen kann. DiaCraft sagt dann, dass die Datei aus einem neueren DiaCraft stammt, und öffnet sie nicht. Die Datei ist nicht beschädigt: Installieren Sie die neuere Version, um sie zu öffnen.
+heading	The format is open	Das Format ist offen
+para	A `.diacraft` file is a ZIP package of XML parts and pictures, with a small picture of the first page for file managers. Its layout is described in full on DiaCraft's public repository, so other programs can read and write it: [The .diacraft file format](https://github.com/intergrado/diacraft/blob/HEAD/docs/diacraft-format.md).	Eine `.diacraft`-Datei ist ein ZIP-Paket aus XML-Teilen und Bildern, mit einem kleinen Bild der ersten Seite für Dateimanager. Ihr Aufbau ist im öffentlichen Repository von DiaCraft vollständig beschrieben, sodass andere Programme sie lesen und schreiben können: [Das Dateiformat .diacraft](https://github.com/intergrado/diacraft/blob/HEAD/docs/diacraft-format.md).
+para	From the command line, `diacraft-cli convert` turns a drawing of another type into a `.diacraft` file and back without the window. See [Run DiaCraft from the command line](topic:use-diacraft-cli#convert).	Auf der Befehlszeile macht `diacraft-cli convert` ohne Fenster aus einer Zeichnung eines anderen Typs eine `.diacraft`-Datei und umgekehrt. Siehe [DiaCraft auf der Befehlszeile verwenden](topic:use-diacraft-cli#convert).

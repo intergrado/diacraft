@@ -15,7 +15,7 @@ use crate::Session;
 const PAGE: usize = 30_000;
 
 /// The most ids a command takes (`cmd/params.rs`).
-const MAX_IDS: usize = crate::draw::MAX_SHAPES_NAMED;
+const MAX_IDS: usize = 5_000;
 
 /// The most cells `sheet.set_cells` writes in one call.
 const MAX_WRITES: usize = 4_096;
@@ -23,6 +23,9 @@ const MAX_WRITES: usize = 4_096;
 /// The walks of the page a command may make, whatever the number of shapes it names: the page its shapes are on, the shapes themselves, and what follows them (the
 /// callouts and members of a move, the containers of a delete). The commands below make two to five; a walk for each shape named would be thousands.
 const WALKS: usize = 6;
+
+/// The most shapes a change once took.
+const ONCE_CHANGED: usize = 512;
 
 /// What the seed of a page is: the shape each of its copies is.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -132,7 +135,7 @@ fn the_arrange_commands_find_the_shapes_they_name_in_one_walk_of_the_page() {
 
 #[test]
 fn a_move_and_a_move_of_each_shape_by_its_own_distance_find_the_shapes_in_one_walk_of_the_page() {
-    // `draw/shapes.rs::move_shapes_leaving` (`shape.move`) and `move_each` (Align, the fit of a container, a move by the engine).
+    // `draw/shapes.rs::move_shapes_held` (`shape.move`) and `move_each` (Align, the fit of a container, a move by the engine).
     let (mut s, all) = page_of(Seed::Rectangle, false);
     let chosen = spread(&all, MAX_IDS);
     let (answer, finds, walked) = counted(&mut s, "shape.move", json!({"ids": chosen, "dx": 0.5, "dy": 0.25}));
@@ -238,9 +241,9 @@ fn a_snapped_move_resize_and_place_find_the_box_of_their_shapes_in_one_walk_of_t
 
 #[test]
 fn a_change_of_shape_finds_the_shapes_it_names_in_one_walk_and_each_new_instance_where_it_was_put() {
-    // `draw/change.rs::change_shapes` (the shapes named) and `drop_instance` (the instance of the new master each is given), on the most it changes.
+    // `draw/change.rs::change_shapes` (the shapes named) and `drop_instance` (the instance of the new master each is given), on as many shapes as a change once took.
     let (mut s, all) = page_of(Seed::Rectangle, false);
-    let few = spread(&all, super::MAX_CHANGED_SHAPES);
+    let few = spread(&all, ONCE_CHANGED);
     let (answer, finds, walked) = counted(&mut s, "shape.change", json!({"ids": few, "master": "ellipse"}));
     assert_eq!(answer["changed"].as_array().map(Vec::len), Some(few.len()), "{answer}");
     assert_one_walk_each("shape.change", finds, walked, WALKS);
@@ -266,7 +269,7 @@ fn a_change_of_shape_rewrites_what_names_the_changed_shapes_in_one_walk_of_the_p
         Ok(())
     })
     .unwrap();
-    let few = spread(&all, super::MAX_CHANGED_SHAPES);
+    let few = spread(&all, ONCE_CHANGED);
     let before = all.iter().position(|id| *id == few[1]).unwrap() - 1;
     reset();
     let answer = run(&mut s, "shape.change", json!({"ids": few, "master": "ellipse"}));

@@ -32,14 +32,14 @@ fn read(style: &str, value: &str) -> String {
     text(&only(&read_cells(&labelled("2", style, value, 0.0, 0.0, 80.0, 80.0))))
 }
 
-/// The lines DiaCraft draws of a text: paragraphs by line feed, the last one adding none, and the breaks inside them that more text follows.
+/// The lines DiaCraft draws of a text: paragraphs by line feed, the last one adding none, and each break inside one a line more, also a break that ends it.
 fn drawn(text: &str) -> usize {
-    text.strip_suffix('\n').unwrap_or(text).split('\n').map(|para| 1 + para.strip_suffix(BR).unwrap_or(para).matches(BR).count()).sum()
+    text.strip_suffix('\n').unwrap_or(text).split('\n').map(|para| 1 + para.matches(BR).count()).sum()
 }
 
 /// The line, from 1, that holds the words.
 fn line_of_words(text: &str) -> usize {
-    let lines = text.strip_suffix('\n').unwrap_or(text).split('\n').flat_map(|para| para.strip_suffix(BR).unwrap_or(para).split(BR));
+    let lines = text.strip_suffix('\n').unwrap_or(text).split('\n').flat_map(|para| para.split(BR));
     lines.enumerate().find(|(_, line)| line.contains("word")).map_or(0, |(at, _)| at + 1)
 }
 
@@ -57,4 +57,21 @@ fn a_text_that_ends_in_an_empty_line_ends_in_one_line_feed_more() {
         assert_eq!(read(keys, "word&#xa;"), "word\n\n", "{keys}");
     }
     assert_eq!(read("html=1;", "word&#xa; "), "word", "white space after the line feed ends the value");
+}
+
+#[test]
+fn an_empty_line_before_the_end_of_a_block_is_drawn() {
+    // The block, escaped as the attribute holds it, and the lines draw.io shows of it; a word stands before it, then after it.
+    let blocks = [
+        ("&lt;div&gt;a&lt;br&gt;&lt;/div&gt;", 1),
+        ("&lt;div&gt;a&lt;br&gt;&lt;br&gt;&lt;/div&gt;", 2),
+        ("&lt;div&gt;a&lt;br&gt;&lt;br&gt;&lt;br&gt;&lt;/div&gt;", 3),
+        ("&lt;div&gt;&lt;br&gt;&lt;/div&gt;", 1),
+    ];
+    for (block, shown) in blocks {
+        for value in [format!("{block}word"), format!("word{block}")] {
+            let got = read("html=1;", &value);
+            assert_eq!(drawn(&got), shown + 1, "{value}: {got:?}");
+        }
+    }
 }

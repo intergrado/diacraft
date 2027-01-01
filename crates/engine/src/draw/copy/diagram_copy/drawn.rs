@@ -6,9 +6,10 @@ use diacraft_geom::kurbo::{Affine, Point, Rect, Shape as _, Size};
 use diacraft_mxfile::write::number;
 use diacraft_mxfile::write_stencil::{Figure, Paint, Part, Segment};
 
+use super::edge;
 use super::holes;
 use super::outline::{self, Section, Step};
-use super::shape::{Mapper, Node, is_table, keeps_library_name};
+use super::shape::{Mapper, Node, Place, is_table, keeps_library_name};
 use super::text::Label;
 use crate::draw::pictures::shown_foreign;
 use crate::draw::read::Pose;
@@ -38,6 +39,21 @@ impl Mapper<'_, '_> {
     /// Adds to the spacing of `label`, which holds the shape's margins, how far inside the box `rect` of its cell (page px) each side of its block of text lies, negative where it
     /// lies outside. For a block that is level on the page.
     pub(super) fn lay_out_in(&self, node: &Node, sheet: &SheetRef, rect: Rect, label: &mut Label) {
+        let block = self.block_px(node, sheet);
+        // A block of no height is a line of the box, at which its words are centred. One of no width has no room for a wrapped line.
+        if !(block.is_finite() && block.width() > 0.0) {
+            return;
+        }
+        let inside = [block.x0 - rect.x0, rect.x1 - block.x1, block.y0 - rect.y0, rect.y1 - block.y1];
+        for (name, inset) in SPACING.into_iter().zip(inside) {
+            if let Some((_, value)) = label.style.iter_mut().find(|(key, _)| *key == name) {
+                *value = number(value.parse::<f64>().unwrap_or(0.0) + inset);
+            }
+        }
+    }
+
+    /// The box on the page, px, of the block of text of the shape at `sheet`.
+    fn block_px(&self, node: &Node, sheet: &SheetRef) -> Rect {
         // The block's frame takes the flips of the shape and its groups together, as the picture's text does.
         let (flip_x, flip_y) = node.frame_flips(self.reader);
         let frame = Pose { pin: (0.0, 0.0), loc: (0.0, 0.0), angle: 0.0, flip_x, flip_y };
@@ -46,15 +62,17 @@ impl Mapper<'_, '_> {
             Point::new(q.0, q.1)
         });
         let [first, ..] = corners;
-        let block = corners.into_iter().fold(Rect::from_points(first, first), |all, p| all.union_pt(p));
-        if !(block.is_finite() && block.width() > 0.0 && block.height() > 0.0) {
-            return;
-        }
-        let inside = [block.x0 - rect.x0, rect.x1 - block.x1, block.y0 - rect.y0, rect.y1 - block.y1];
-        for (name, inset) in SPACING.into_iter().zip(inside) {
-            if let Some((_, value)) = label.style.iter_mut().find(|(key, _)| *key == name) {
-                *value = number(value.parse::<f64>().unwrap_or(0.0) + inset);
-            }
+        corners.into_iter().fold(Rect::from_points(first, first), |all, p| all.union_pt(p))
+    }
+
+    /// Lays the words of a two-dimensional shape that is written as the box `rect` of its path where its block stands on the page. `label` holds the margins alone. The words
+    /// of a block of no width stay in the box and are counted.
+    pub(super) fn words_in_path_box(&mut self, place: &Place<'_, '_>, rect: Rect, label: &mut Label) {
+        if self.block_px(place.node, &place.sheet).width() > 0.0 {
+            edge::vertex_label(self, place, rect, label);
+        } else if !label.value.is_empty() {
+            label.style.retain(|(key, _)| *key != "horizontal");
+            self.count("drawio_write_text_moved", place.shape);
         }
     }
 

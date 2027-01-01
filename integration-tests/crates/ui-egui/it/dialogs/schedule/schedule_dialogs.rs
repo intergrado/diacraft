@@ -149,6 +149,44 @@ fn a_timelines_drop_opens_the_timeline_dialog_and_a_refused_ok_stays_open_in_wor
     assert!(dialog(&w).is_null());
 }
 
+/// The words that the first mark of the timeline shows as its date.
+fn first_date(w: &Window, timeline: u32) -> String {
+    let doc = w.state().session().document().unwrap();
+    let marks = doc.pages.get(0).unwrap().shapes.iter().filter(|shape| shape.id != timeline);
+    let first = marks.min_by_key(|shape| shape.id).unwrap();
+    let words = first.children.iter().next_back().unwrap().text.as_ref().unwrap();
+    words.parts.iter().filter_map(|part| if let diacraft_doc::TextPart::Chars(chars) = part { Some(&**chars) } else { None }).collect()
+}
+
+#[test]
+fn change_date_time_formats_opens_the_timeline_dialog_whose_ok_shows_the_dates_in_the_form_chosen() {
+    let mut w = window_showing("timeline");
+    let timeline = drop_tile(&mut w, "Block timeline", 5.5, 4.5);
+    assert_eq!(dialog(&w)["params"]["date_format"], "d MMM yyyy", "the form of a drop");
+    press(&mut w, "schedule.cancel");
+    let p = page(&w);
+    run_command(&mut w, "timeline.configure", json!({"id": timeline, "page": p, "start": "2027-01-04", "finish": "2027-07-01"}));
+    assert_eq!(first_date(&w, timeline), "4 Jan 2027");
+    let steps = undo_steps(&w);
+    run_command(&mut w, "edit.select", json!({"ids": [timeline]}));
+    // Day 42 of the 178 days of the timeline, between the ticks of 1 February and 1 March.
+    let [begin, end] = ["BeginX", "EndX"].map(|cell| {
+        let answer = w.state_mut().execute("sheet.cell", &json!({"id": timeline, "page": p, "cell": cell})).unwrap();
+        answer["value"].as_f64().unwrap()
+    });
+    let on_bar = at(&w, begin + (end - begin) * 42.0 / 178.0, 4.5);
+    right_click(&mut w, on_bar);
+    press(&mut w, "menu.ShapeAction.ChangeDateTimeFormats");
+    assert_eq!(dialog(&w)["kind"], "timeline", "the menu opens the dialog");
+    press(&mut w, "schedule.date_format");
+    press(&mut w, "schedule.date_format.item.5");
+    assert_eq!(dialog(&w)["params"]["date_format"], "yyyy-MM-dd");
+    press(&mut w, "schedule.ok");
+    assert!(dialog(&w).is_null(), "{}", dialog(&w));
+    assert_eq!(first_date(&w, timeline), "2027-01-04");
+    assert_eq!(undo_steps(&w), steps + 1, "one step");
+}
+
 #[test]
 fn a_programs_drop_opens_no_dialog() {
     let mut w = window_showing("calendar");

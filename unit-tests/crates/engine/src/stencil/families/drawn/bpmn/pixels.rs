@@ -60,8 +60,12 @@ pub(super) fn difference(a: &Rendered, b: &Rendered) -> Option<Box4> {
             bottom = bottom.max(row);
         }
     }
-    (right >= left && bottom >= top)
-        .then(|| (left as f64 / PPI - HALF, HALF - (bottom as f64 + 1.0) / PPI, (right as f64 + 1.0) / PPI - HALF, HALF - top as f64 / PPI))
+    (right >= left && bottom >= top).then_some((
+        left as f64 / PPI - HALF,
+        HALF - (bottom as f64 + 1.0) / PPI,
+        (right as f64 + 1.0) / PPI - HALF,
+        HALF - top as f64 / PPI,
+    ))
 }
 
 /// Whether `inner` is within `outer` grown by `slack` inches.

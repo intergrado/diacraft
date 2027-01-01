@@ -566,28 +566,28 @@ fn intersect_with_no_common_area_is_refused_and_changes_nothing() {
 // ---- Subtract ------------------------------------------------------------------------------------------------------
 
 #[test]
-fn subtract_changes_the_first_shape_in_place_and_deletes_the_others() {
+fn subtract_makes_one_shape_of_the_first_less_the_others_and_deletes_them_all() {
     let mut s = session_with(vec![
         rect(1, (0.0, 0.0, 4.0, 4.0)).text("A").build(),
         rect(2, (1.0, 1.0, 2.0, 2.0)).build(),
         rect(3, (3.0, 3.0, 5.0, 5.0)).build(),
     ]);
     let result = run(&mut s, "shape.subtract", json!({"ids": [1, 2, 3]}));
-    assert_eq!(ids(&result, "deleted"), [2, 3]);
-    assert_eq!(result["kept"], json!(1));
+    assert_eq!(ids(&result, "deleted"), [1, 2, 3]);
+    let new = made(&result);
     let d = doc(&s);
-    assert_eq!(top(d), [1], "A keeps its id and its place; B and C are deleted");
-    assert!(d.shape(&at(d, 1)).unwrap().text.is_some(), "A keeps its text");
-    assert_eq!(section_count(d, 1), 2, "the outline and the hole");
-    let mut points = local_points(d, 1);
+    assert_eq!(top(d), [new]);
+    assert!(d.shape(&at(d, new)).unwrap().text.is_some(), "the first shape's text");
+    assert_eq!(section_count(d, new), 2, "the outline and the hole");
+    let mut points = local_points(d, new);
     points.sort_by_key(|p| p.len());
     assert_points("the hole", &points[0], &[(1.0, 1.0), (2.0, 1.0), (2.0, 2.0), (1.0, 2.0)]);
     assert_points("the outline", &points[1], &[(0.0, 0.0), (4.0, 0.0), (4.0, 3.0), (3.0, 3.0), (3.0, 4.0), (0.0, 4.0)]);
-    assert_near("area", area(d, 1), 14.0);
+    assert_near("area", area(d, new), 14.0);
     for (cell, want) in [("Width", 4.0), ("Height", 4.0), ("PinX", 2.0), ("PinY", 2.0)] {
-        assert_near(cell, num(d, 1, cell), want);
+        assert_near(cell, num(d, new, cell), want);
     }
-    assert!(!filled(d, 1, (1.5, 1.5)) && !filled(d, 1, (3.5, 3.5)) && filled(d, 1, (0.5, 0.5)));
+    assert!(!filled(d, new, (1.5, 1.5)) && !filled(d, new, (3.5, 3.5)) && filled(d, new, (0.5, 0.5)));
 }
 
 #[test]
@@ -601,7 +601,7 @@ fn subtract_goes_by_the_first_shape_named_so_a_shape_wholly_inside_another_leave
 }
 
 #[test]
-fn subtract_refits_the_box_of_the_first_shape_unless_its_size_is_locked() {
+fn subtract_gives_the_box_of_what_is_left_whatever_the_first_shape_locks() {
     let make = |lock: bool| {
         let mut a = rect(1, (0.0, 0.0, 4.0, 2.0)).cell("LocPinX", Cell::with_formula("Width*0.5", Some(Value::from_text("2"))).with_unit("IN"));
         if lock {
@@ -609,96 +609,57 @@ fn subtract_refits_the_box_of_the_first_shape_unless_its_size_is_locked() {
         }
         session_with(vec![a.build(), rect(2, (2.0, -1.0, 5.0, 3.0)).build()])
     };
-    let mut s = make(false);
-    run(&mut s, "shape.subtract", json!({"ids": [1, 2]}));
-    let d = doc(&s);
-    for (cell, want) in [("Width", 2.0), ("Height", 2.0), ("PinX", 1.0), ("PinY", 1.0), ("LocPinX", 1.0)] {
-        assert_near(cell, num(d, 1, cell), want);
+    for lock in [false, true] {
+        let mut s = make(lock);
+        let new = made(&run(&mut s, "shape.subtract", json!({"ids": [1, 2]})));
+        let d = doc(&s);
+        for (cell, want) in [("Width", 2.0), ("Height", 2.0), ("PinX", 1.0), ("PinY", 1.0), ("LocPinX", 1.0)] {
+            assert_near(cell, num(d, new, cell), want);
+        }
+        assert_points("the geometry", &local_points(d, new)[0], &[(0.0, 0.0), (2.0, 0.0), (2.0, 2.0), (0.0, 2.0)]);
+        assert!(filled(d, new, (1.0, 1.0)) && !filled(d, new, (3.0, 1.0)));
     }
-    assert_points("the geometry", &local_points(d, 1)[0], &[(0.0, 0.0), (2.0, 0.0), (2.0, 2.0), (0.0, 2.0)]);
-    assert_near("nothing moved on the page", area(d, 1), 4.0);
-    assert!(filled(d, 1, (1.0, 1.0)) && !filled(d, 1, (3.0, 1.0)));
-    // With LockCalcWH the frame stays and the geometry is written in it.
-    let mut s = make(true);
-    run(&mut s, "shape.subtract", json!({"ids": [1, 2]}));
-    let d = doc(&s);
-    for (cell, want) in [("Width", 4.0), ("Height", 2.0), ("PinX", 2.0), ("PinY", 1.0)] {
-        assert_near(cell, num(d, 1, cell), want);
-    }
-    assert_points("the geometry in the old frame", &local_points(d, 1)[0], &[(0.0, 0.0), (2.0, 0.0), (2.0, 2.0), (0.0, 2.0)]);
 }
 
 #[test]
-fn subtract_keeps_the_sections_that_do_not_take_the_fill_and_the_frame_they_are_written_in() {
-    // A (0, 0)-(4, 2) has a line along its middle with NoFill 1, and a hidden outline (NoShow 1); B takes its right half away.
-    let a = rect(1, (0.0, 0.0, 4.0, 2.0))
+fn subtract_carries_no_section_that_takes_no_fill_as_union_carries_none() {
+    // A (0, 0)-(4, 2) has a line along its middle with NoFill 1, and a hidden outline; B takes its right half away.
+    let mut a = rect(1, (0.0, 0.0, 4.0, 2.0))
         .section(&[(0.0, 1.0), (4.0, 1.0)], false, true)
         .section(&[(0.0, 0.0), (4.0, 0.0), (4.0, 2.0)], true, false)
         .build();
-    let mut a = a;
-    // The third section is the hidden one.
     let sheet = Arc::make_mut(&mut a.sheet);
     let hidden = Arc::make_mut(sheet.sections.get_mut(2).unwrap());
     hidden.cells.insert(CellName::new("NoShow"), constant(1.0));
     let mut s = session_with(vec![a, rect(2, (2.0, -1.0, 5.0, 3.0)).build()]);
-    let result = run(&mut s, "shape.subtract", json!({"ids": [1, 2]}));
-    assert_eq!(result["kept"], json!(1));
+    let new = made(&run(&mut s, "shape.subtract", json!({"ids": [1, 2]})));
     let d = doc(&s);
-    // The line and the hidden outline are as they were, in the same frame, and the fill is the left half, in a new section.
-    assert_eq!(flag_of(d, 1, 1, "NoFill"), 1.0);
-    assert_eq!(row_types(d, 1, 1), ["MoveTo", "LineTo"]);
-    assert_eq!(flag_of(d, 1, 2, "NoShow"), 1.0);
-    assert_eq!(section_count(d, 1), 3, "the replaced section's place is taken by the new one");
-    for (cell, want) in [("Width", 4.0), ("Height", 2.0), ("PinX", 2.0), ("PinY", 1.0)] {
-        assert_near(cell, num(d, 1, cell), want);
-    }
-    assert_near("the fill", area(d, 1), 4.0);
-    assert!(filled(d, 1, (1.0, 0.5)) && !filled(d, 1, (3.0, 1.5)));
-    assert_points("the line is where it was", &local_points(d, 1).iter().find(|p| p.len() == 2).unwrap().clone(), &[(0.0, 1.0), (4.0, 1.0)]);
-}
-
-/// An open section with `NoFill` 0 has a fill ring (a line there and back) that covers no area, so it is a section "with no fill area" and is kept as R27 says of the open
-/// ones, and a first shape that keeps a section keeps its frame: the box (0, 0)-(4, 4) with the line (0.5, 0.5)-(0.5, 3.5) in it, less a rectangle that takes the right
-/// of it away, is the left half with the line still there, in the frame of 4 by 4.
-#[test]
-fn subtract_keeps_an_open_section_that_takes_the_fill_but_covers_no_area_and_so_keeps_the_frame() {
-    let a = rect(1, (0.0, 0.0, 4.0, 4.0)).section(&[(0.5, 0.5), (0.5, 3.5)], false, false).build();
-    let mut s = session_with(vec![a, rect(2, (2.0, -1.0, 5.0, 5.0)).build()]);
-    let result = run(&mut s, "shape.subtract", json!({"ids": [1, 2]}));
-    assert_eq!(result["kept"], json!(1));
-    let d = doc(&s);
-    assert_eq!(section_count(d, 1), 2, "the line is kept and the box is replaced by the left half");
-    let points = local_points(d, 1);
-    assert_points("the line is where it was", points.iter().find(|p| p.len() == 2).expect("the line"), &[(0.5, 0.5), (0.5, 3.5)]);
-    assert_points("the left half", points.iter().find(|p| p.len() == 4).expect("the half"), &[(0.0, 0.0), (2.0, 0.0), (2.0, 4.0), (0.0, 4.0)]);
-    for (cell, want) in [("Width", 4.0), ("Height", 4.0), ("PinX", 2.0), ("PinY", 2.0)] {
-        assert_near(cell, num(d, 1, cell), want);
-    }
-    assert_near("the fill", area(d, 1), 8.0);
-    assert!(filled(d, 1, (1.0, 2.0)) && !filled(d, 1, (3.0, 2.0)));
+    assert_eq!(section_count(d, new), 1, "the left half alone");
+    assert_eq!(flag_of(d, new, 0, "NoFill"), 0.0);
+    assert_near("the fill", area(d, new), 4.0);
 }
 
 #[test]
-fn a_first_shape_in_front_of_the_others_keeps_its_place_and_its_id_when_they_go_from_behind_it() {
+fn a_first_shape_in_front_of_the_others_gives_its_shape_at_the_front() {
     let mut s =
         session_with(vec![rect(2, (1.0, 1.0, 2.0, 2.0)).build(), rect(3, (6.0, 6.0, 7.0, 7.0)).build(), rect(1, (0.0, 0.0, 4.0, 4.0)).build()]);
-    run(&mut s, "shape.subtract", json!({"ids": [1, 2]}));
+    let new = made(&run(&mut s, "shape.subtract", json!({"ids": [1, 2]})));
     let d = doc(&s);
-    assert_eq!(top(d), [3, 1], "the first shape is the front one, and keeps its place there");
-    assert_near("area", area(d, 1), 15.0);
+    assert_eq!(top(d), [3, new], "the new shape is in front");
+    assert_near("area", area(d, new), 15.0);
 }
 
 #[test]
-fn subtract_inside_a_group_changes_the_member_in_the_groups_frame() {
+fn subtract_inside_a_group_makes_a_member_of_that_group() {
     let mut s =
         session_with(vec![rect(1, (0.0, 0.0, 4.0, 4.0)).build(), rect(2, (2.0, -1.0, 5.0, 3.0)).build(), rect(3, (8.0, 8.0, 9.0, 9.0)).build()]);
     let result = run(&mut s, "shape.group", json!({"ids": [1, 2, 3]}));
     let group = u32::try_from(result["id"].as_u64().unwrap()).unwrap();
-    run(&mut s, "shape.subtract", json!({"ids": [1, 2]}));
+    let new = made(&run(&mut s, "shape.subtract", json!({"ids": [1, 2]})));
     let d = doc(&s);
     let members: Vec<u32> = d.shape(&at(d, group)).unwrap().children.iter().map(|m| m.id).collect();
-    assert_eq!(members, [1, 3], "B is gone and A stays where it was in the group");
-    // A is now the left half and the top, an L: its area is 4 * 4 less the 2 by 3 B covered inside it.
-    assert_near("area", area(d, 1), 16.0 - 2.0 * 3.0);
+    assert_eq!(members, [3, new], "A and B are gone and the new shape is the group's");
+    // What is left is the left half and the top, an L: its area is 4 * 4 less the 2 by 3 B covered inside it.
+    assert_near("area", area(d, new), 16.0 - 2.0 * 3.0);
     assert_eq!(d.shape(&at(d, group)).unwrap().kind, ShapeType::Group);
 }

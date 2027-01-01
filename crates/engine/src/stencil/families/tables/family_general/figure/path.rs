@@ -47,6 +47,21 @@ impl Path {
         self
     }
 
+    /// The ticks of a tape along the x-axis, one at each tenth of the width, `long` high at the ends and in the middle and `short` between, on the line at the height `tape`:
+    /// the pen goes up each tick, back down it and then along the tape, so that every stroke off the tape is upright.
+    pub(in crate::stencil) fn tenth_ticks(long: &E, short: &E, tape: &E) -> Path {
+        let mut path = Path::from(w(0.0), tape.clone());
+        for k in 0..=10_u8 {
+            let x = w(f64::from(k) / 10.0);
+            if k > 0 {
+                path = path.line(x.clone(), tape.clone());
+            }
+            let top = if k % 5 == 0 { long } else { short };
+            path = path.line(x.clone(), top.clone()).line(x, tape.clone());
+        }
+        path
+    }
+
     /// Strokes only: no fill (`NoFill` 1).
     pub(in crate::stencil) fn open(mut self) -> Path {
         self.fill = false;

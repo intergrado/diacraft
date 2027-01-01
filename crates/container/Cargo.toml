@@ -26,6 +26,10 @@ crc32fast = "1.5.6"
 # XML pull parser. It expands nothing and fetches nothing; every limit and every refusal is this crate's own.
 quick-xml = "0.42.0"
 
+# The address-space limit of the process on FreeBSD (`getrlimit`, Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT), which has no `/proc/self/limits`.
+[target.'cfg(target_os = "freebsd")'.dependencies]
+rustix = { workspace = true, features = ["process"] }
+
 [dev-dependencies]
 # This crate's own tests cut the hash of the content check, so they turn its `test-support` feature on, whichever package is tested.
 diacraft-container = { workspace = true, features = ["test-support"] }

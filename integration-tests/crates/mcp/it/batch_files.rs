@@ -161,7 +161,7 @@ fn each_command_that_the_tool_names_as_refused_is_refused_in_a_batch() {
             "@stencil" => Some(stencil.clone()),
             "@window" => Some(window.clone()),
             "@stencil_document" => Some(format!("stencil:{stencil}")),
-            _ => text.strip_prefix("@path:").map(&path),
+            _ => text.strip_prefix("@path:").map(path),
         }
     };
     let steps: Vec<(String, Value)> = diacraft_testkit_base::tsv::rows(STEPS)

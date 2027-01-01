@@ -5,105 +5,102 @@ use std::borrow::Cow;
 use diacraft_container::entity;
 use diacraft_container::text::turns_text_round;
 
-use super::El;
+use super::classify::{Class, Dropping, Mode, classify};
+use super::el::{EL_COUNT, El};
+use super::gap::Gap;
+use super::ground::Ground;
+use super::list_look::ListLook;
+use super::paragraph::Measure;
+use super::pasting::Pasting;
+use super::room::{Room, Space};
 use crate::error::DrawioError;
-use crate::html::css::{self, Ctx};
 use crate::html::lexer::{Lexer, Tag, Tok};
-use crate::html::{Align, LINE_BREAK, Label, Link, Options, PARA_STEPS, Para, RUN_STEPS, Run, RunFmt, warn};
+use crate::html::{
+    Align, LINE_BREAK, Label, Link, Options, PARA_STEPS, Para, PastedLabel, RUN_STEPS, Rgb, Run, RunExtra, RunFmt, draws_nothing, warn,
+};
 use crate::read::decode::keep_char;
 use crate::report::{Reading, Unit};
 
-/// The number of kinds of [`El`]: the size of the count of what is open.
-const EL_COUNT: usize = 26;
-
-/// How an element that is dropped is skipped.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Mode {
-    /// It has no content: its tag is all there is.
-    Void,
-    /// Its content is text, to the end tag of its name: `script`, `style`, `iframe`, `textarea`.
-    Raw,
-    /// Its content is markup, to the end tag that closes it, elements of its own name inside it counted.
-    Nested,
-}
-
-/// An element that is dropped with what is inside it.
-#[derive(Debug, Clone, Copy)]
-struct Dropping {
-    name: &'static str,
-    mode: Mode,
-    /// Whether it is counted in `drawio_label_content_dropped`.
-    counted: bool,
-}
-
-/// What a tag's name says.
-enum Class {
-    Kept(El),
-    Br,
-    Hr,
-    Drop(Dropping),
-    Other,
-}
-
-/// An element that is open: its kind, the format and alignment it gives what is inside it, and whether white space is kept there.
-struct Frame {
-    el: El,
-    fmt: RunFmt,
-    align: Option<Align>,
-    pre: bool,
+/// An element that is open: its kind, the format and alignment it gives what is inside it, whether white space is kept there, the room its paragraphs have, the space it takes
+/// above and below them, and the ground of its words.
+pub(super) struct Frame {
+    pub(super) el: El,
+    pub(super) fmt: RunFmt,
+    pub(super) align: Option<Align>,
+    pub(super) pre: bool,
+    pub(super) room: Room,
+    pub(super) space: Space,
+    /// The background color behind its words: its own, or the one of the element round it.
+    pub(super) ground: Option<Rgb>,
+    /// For a paste: the format of its runs that a label has no place for, and whether it reads right to left.
+    pub(super) extra: RunExtra,
+    pub(super) rtl: bool,
 }
 
 /// A list that is open: whether it counts its items, and the number the next one gets.
-struct ListState {
-    ordered: bool,
-    next: u32,
+pub(super) struct ListState {
+    pub(super) ordered: bool,
+    pub(super) next: u32,
+    /// For a paste: the list's sign and DiaCraft's own mark.
+    pub(super) look: ListLook,
 }
 
 /// The label being built.
 pub(super) struct Builder<'r, 'l, 'o> {
     reading: &'r mut Reading<'l>,
     pub(super) opts: &'o Options<'o>,
-    /// The cell's font size, for `em`.
-    base_px: f64,
+    /// The cell's font size, which the sizes in the label count from.
+    pub(super) base_px: f64,
     /// The largest size a run is given.
-    max_px: f64,
+    pub(super) max_px: f64,
     /// The most elements kept open.
-    depth_cap: usize,
+    pub(super) depth_cap: usize,
     pub(super) paras: Vec<Para>,
     /// The paragraph being built.
-    cur: Para,
+    pub(super) cur: Para,
     /// Whether it holds anything yet (a paragraph with only a line break is an empty line, and is one).
-    started: bool,
+    pub(super) started: bool,
+    /// What it is measured by.
+    pub(super) measure: Measure,
+    /// The space since the last words.
+    pub(super) gap: Gap,
+    /// What the characters that show stand on.
+    ground: Ground,
     /// White space is not kept here: at the start of a paragraph or a line or a cell.
-    at_start: bool,
+    pub(super) at_start: bool,
     /// The last character of the paragraph is a space that collapsing made, which an end of a line takes back.
-    trailing_space: bool,
+    pub(super) trailing_space: bool,
     /// The last run of the paragraph is the one the open elements' format writes into.
-    run_ready: bool,
-    stack: Vec<Frame>,
+    pub(super) run_ready: bool,
+    pub(super) stack: Vec<Frame>,
     /// How many elements of each kind are open, so that an end tag for one that is not is no walk of the stack.
-    open: [u32; EL_COUNT],
-    lists: Vec<ListState>,
-    cells_in_row: bool,
+    pub(super) open: [u32; EL_COUNT],
+    pub(super) lists: Vec<ListState>,
+    pub(super) cells_in_row: bool,
     /// The next character is the first of a `pre`, whose line feed is not text.
-    skip_lf: bool,
+    pub(super) skip_lf: bool,
     /// The last character in a `pre` was a carriage return, so that a line feed after it is the same break.
-    last_cr: bool,
+    pub(super) last_cr: bool,
     /// A break at the very end is a line: a plain label's line feeds are all breaks (S-R26), where an HTML block's last `br` makes no line.
     pub(super) keeps_end_break: bool,
     /// The format of text with no element open.
-    root: RunFmt,
-    link: Option<Link>,
-    link_seen: bool,
+    pub(super) root: RunFmt,
+    /// The room of text with no element open.
+    pub(super) root_room: Room,
+    pub(super) link: Option<Link>,
+    pub(super) link_seen: bool,
     /// The steps owed for the paragraphs and runs built since the last token: charged when the token is done ([`Builder::flush`]).
     pub(super) owed: u64,
+    /// What is gathered for a paste, `None` for the label of a drawing.
+    pub(super) pasting: Option<Pasting>,
 }
 
 impl<'r, 'l, 'o> Builder<'r, 'l, 'o> {
     pub(super) fn new(reading: &'r mut Reading<'l>, opts: &'o Options<'o>) -> Builder<'r, 'l, 'o> {
         let sane = |v: f64, fallback: f64| if v.is_finite() && v > 0.0 { v } else { fallback };
+        let base_px = sane(opts.font_px, 12.0);
         Builder {
-            base_px: sane(opts.font_px, 12.0),
+            base_px,
             max_px: sane(reading.limits.max_coord_px, 10_000_000.0),
             depth_cap: reading.limits.max_label_depth,
             reading,
@@ -111,6 +108,9 @@ impl<'r, 'l, 'o> Builder<'r, 'l, 'o> {
             paras: Vec::new(),
             cur: Para::default(),
             started: false,
+            measure: Measure { room: Room::root(base_px), before: 0.0, mark: None, largest: 0.0, tallest: 0.0, factor: 0.0 },
+            gap: Gap::default(),
+            ground: Ground::default(),
             at_start: true,
             trailing_space: false,
             run_ready: false,
@@ -122,9 +122,11 @@ impl<'r, 'l, 'o> Builder<'r, 'l, 'o> {
             last_cr: false,
             keeps_end_break: false,
             root: RunFmt::default(),
+            root_room: Room::root(base_px),
             link: None,
             link_seen: false,
             owed: 0,
+            pasting: None,
         }
     }
 
@@ -140,7 +142,14 @@ impl<'r, 'l, 'o> Builder<'r, 'l, 'o> {
     }
 
     pub(super) fn into_label(self) -> Label {
-        Label { paras: self.paras, link: self.link }
+        Label { paras: self.paras, link: self.link, ground: self.ground.color() }
+    }
+
+    /// The label with what was gathered for its paste.
+    pub(super) fn into_pasted(mut self) -> PastedLabel {
+        let pasting = self.pasting.take().unwrap_or_default();
+        let (runs, paras, tabs, dropped) = (pasting.runs, pasting.paras, pasting.tabs, pasting.dropped);
+        PastedLabel { label: self.into_label(), runs, paras, tabs, dropped }
     }
 
     // ---------------------------------------------------------------------------------------------------------------------------------------- the walk
@@ -164,17 +173,17 @@ impl<'r, 'l, 'o> Builder<'r, 'l, 'o> {
     /// A piece of text: its references decoded, then each character as the paragraph takes it.
     pub(super) fn text(&mut self, raw: &str) -> Result<(), DrawioError> {
         self.reading.charge(Unit::LabelSteps, entity::cost(raw))?;
-        for c in entity::unescape(raw).chars() {
+        for c in entity::unescape_html(raw).chars() {
             self.html_char(c);
         }
         Ok(())
     }
 
     /// The value of the attribute `name` of `tag`, its references decoded, its steps charged.
-    fn attribute<'t>(&mut self, tag: &Tag<'t>, name: &str) -> Result<Option<Cow<'t, str>>, DrawioError> {
+    pub(super) fn attribute<'t>(&mut self, tag: &Tag<'t>, name: &str) -> Result<Option<Cow<'t, str>>, DrawioError> {
         let Some(raw) = tag.attr(name) else { return Ok(None) };
         self.reading.charge(Unit::LabelSteps, entity::cost(raw))?;
-        Ok(Some(entity::unescape(raw)))
+        Ok(Some(entity::unescape_html(raw)))
     }
 
     /// A start tag, which the lexer holds.
@@ -186,8 +195,13 @@ impl<'r, 'l, 'o> Builder<'r, 'l, 'o> {
                 }
             }
             Class::Br => self.line_break(),
-            Class::Hr => self.finish_paragraph(),
+            Class::Hr => self.rule(lexer.tag())?,
             Class::Drop(dropping) => self.drop_element(dropping, lexer)?,
+            Class::Other if self.pasting.is_some() && lexer.tag().name.eq_ignore_ascii_case("body") => {
+                if self.push_frame(El::Block, lexer.tag())? && lexer.tag().self_close {
+                    self.close(El::Block);
+                }
+            }
             Class::Other => {}
         }
         Ok(())
@@ -203,6 +217,14 @@ impl<'r, 'l, 'o> Builder<'r, 'l, 'o> {
     /// Notes an element that is dropped, and skips what it holds.
     fn drop_element(&mut self, dropping: Dropping, lexer: &mut Lexer<'_>) -> Result<(), DrawioError> {
         if dropping.counted {
+            if let Some(pasting) = self.pasting.as_mut() {
+                pasting.dropped = true;
+                if dropping.is_picture() {
+                    // The next character begins a run, which says that the picture stood before it.
+                    pasting.picture = true;
+                    self.run_ready = false;
+                }
+            }
             let case = self.case(&format!("<{}>", dropping.name));
             self.reading.note(warn::LABEL_CONTENT_DROPPED, &case);
         }
@@ -235,186 +257,12 @@ impl<'r, 'l, 'o> Builder<'r, 'l, 'o> {
         if self.opts.cell.is_empty() { what.to_owned() } else { format!("{}: {what}", self.opts.cell) }
     }
 
-    // ----------------------------------------------------------------------------------------------------------------------------------------- elements
-
-    /// Whether opening `el` ends the element at the top of the stack, which HTML lets a page leave open: a `p` is ended by a block, a `li` by another `li`, a cell by another
-    /// cell, and a cell and a row by a row. Only the top of the stack is looked at, so that this costs nothing and a nested list or table is not touched.
-    fn implied_end(&self, el: El) -> bool {
-        match (el, self.stack.last().map(|f| f.el)) {
-            (El::Li, Some(El::Li)) | (El::Cell, Some(El::Cell)) | (El::Tr, Some(El::Cell | El::Tr)) => true,
-            (el, Some(El::P)) => el.is_block(),
-            _ => false,
-        }
-    }
-
-    /// Opens an element: the frame it is, the break a block makes, and what its kind does at its start. `false` when it was not opened, as past the depth cap.
-    fn push_frame(&mut self, el: El, tag: &Tag<'_>) -> Result<bool, DrawioError> {
-        while self.implied_end(el) {
-            self.pop_frame();
-        }
-        if self.stack.len() >= self.depth_cap {
-            return Ok(false);
-        }
-        if el.is_block() {
-            self.finish_paragraph();
-        }
-        let frame = self.make_frame(el, tag)?;
-        if let Some(n) = self.open.get_mut(el as usize) {
-            *n = n.saturating_add(1);
-        }
-        self.stack.push(frame);
-        self.run_ready = false;
-        self.on_open(el);
-        Ok(true)
-    }
-
-    /// The format and alignment the element gives: what is outside it, then what its kind gives, then its own attributes.
-    fn make_frame(&mut self, el: El, tag: &Tag<'_>) -> Result<Frame, DrawioError> {
-        let (mut fmt, mut align, pre) = match self.stack.last() {
-            Some(top) => (top.fmt.clone(), top.align, top.pre),
-            None => (RunFmt::default(), None, false),
-        };
-        el.give(&mut fmt);
-        match el {
-            El::Font => self.font_attributes(tag, &mut fmt)?,
-            El::A => self.note_link(tag)?,
-            _ => {}
-        }
-        if let Some(style) = self.attribute(tag, "style")? {
-            self.charge(style.len())?;
-            let ctx = Ctx { base_px: self.base_px, max_px: self.max_px, block: el.is_block() };
-            css::apply(&style, &ctx, &mut fmt, &mut align);
-        }
-        Ok(Frame { el, fmt, align, pre: pre || el == El::Pre })
-    }
-
-    /// `face`, `size` and `color` of a `font`.
-    fn font_attributes(&mut self, tag: &Tag<'_>, fmt: &mut RunFmt) -> Result<(), DrawioError> {
-        if let Some(face) = self.attribute(tag, "face")?
-            && let Some(family) = css::first_family(&face)
-        {
-            fmt.family = Some(family);
-        }
-        if let Some(size) = self.attribute(tag, "size")?
-            && let Some(n) = css::legacy_font_size(&size)
-        {
-            fmt.size_px = Some(css::html_font_px(n));
-        }
-        if let Some(color) = self.attribute(tag, "color")?
-            && let Some(rgb) = css::colour(&color)
-        {
-            fmt.color = Some(rgb);
-        }
-        Ok(())
-    }
-
-    /// The first `a` with an `href` is the label's link, when its address is one that is kept.
-    fn note_link(&mut self, tag: &Tag<'_>) -> Result<(), DrawioError> {
-        if self.link_seen {
-            return Ok(());
-        }
-        if let Some(href) = self.attribute(tag, "href")? {
-            self.link_seen = true;
-            self.charge(href.len())?;
-            self.link = css::link_of(&href);
-        }
-        Ok(())
-    }
-
-    /// What an element does when it opens, once its frame is on the stack.
-    fn on_open(&mut self, el: El) {
-        match el {
-            El::Ul | El::Ol => self.lists.push(ListState { ordered: el == El::Ol, next: 1 }),
-            El::Li => self.list_item(),
-            El::Table | El::Tr => self.cells_in_row = false,
-            El::Cell => self.cell_start(),
-            El::Pre => {
-                self.skip_lf = true;
-                self.last_cr = false;
-            }
-            _ => {}
-        }
-    }
-
-    /// The bullet or the number a list item starts with.
-    fn list_item(&mut self) {
-        match self.lists.last_mut() {
-            Some(list) if list.ordered => {
-                let n = list.next;
-                list.next = n.saturating_add(1);
-                self.emit_number(n);
-                self.emit('.');
-            }
-            _ => self.emit('\u{2022}'),
-        }
-        self.emit(' ');
-        self.at_start = true;
-        self.trailing_space = false;
-    }
-
-    /// The decimal digits of `n`, written into the paragraph with no string made for them.
-    fn emit_number(&mut self, mut n: u32) {
-        let mut digits = [b'0'; 10];
-        let mut at = digits.len();
-        while at > 0 {
-            at -= 1;
-            if let Some(slot) = digits.get_mut(at) {
-                *slot = b'0'.saturating_add(u8::try_from(n % 10).unwrap_or(0));
-            }
-            n /= 10;
-            if n == 0 {
-                break;
-            }
-        }
-        for digit in digits.get(at..).unwrap_or(&[]) {
-            self.emit(char::from(*digit));
-        }
-    }
-
-    /// A cell after another in its row is set off by a tab.
-    fn cell_start(&mut self) {
-        if self.cells_in_row {
-            self.trim_trailing_space();
-            self.emit('\t');
-        }
-        self.cells_in_row = true;
-        self.at_start = true;
-        self.trailing_space = false;
-    }
-
-    /// Closes the element of kind `el` nearest the top of the stack, and the ones above it. Each frame is popped once, which a push paid for.
-    fn close(&mut self, el: El) {
-        if self.open.get(el as usize).is_none_or(|n| *n == 0) {
-            return;
-        }
-        while let Some(top) = self.stack.last() {
-            let found = top.el == el;
-            self.pop_frame();
-            if found {
-                break;
-            }
-        }
-    }
-
-    fn pop_frame(&mut self) {
-        let Some(frame) = self.stack.pop() else { return };
-        if let Some(n) = self.open.get_mut(frame.el as usize) {
-            *n = n.saturating_sub(1);
-        }
-        match frame.el {
-            El::Ul | El::Ol => {
-                self.lists.pop();
-            }
-            El::Cell => self.trim_trailing_space(),
-            _ => {}
-        }
-        if frame.el.is_block() {
-            self.finish_paragraph();
-        }
-        self.run_ready = false;
-    }
-
     // ---------------------------------------------------------------------------------------------------------------------------------------- paragraphs
+
+    /// The room of the block the text is in.
+    pub(super) fn room(&self) -> Room {
+        self.stack.last().map_or(self.root_room, |f| f.room)
+    }
 
     /// The alignment of the block the text is in.
     fn top_align(&self) -> Option<Align> {
@@ -422,31 +270,51 @@ impl<'r, 'l, 'o> Builder<'r, 'l, 'o> {
     }
 
     /// Writes `c` into the paragraph, in the format of the elements that are open.
-    fn emit(&mut self, c: char) {
+    pub(super) fn emit(&mut self, c: char) {
         if !self.started {
             self.cur.align = self.top_align();
+            let room = self.room();
+            self.measure = Measure { room, before: self.gap.take(), mark: None, largest: 0.0, tallest: 0.0, factor: 0.0 };
             self.started = true;
+            let rtl = self.stack.last().is_some_and(|f| f.rtl);
+            if let Some(pasting) = self.pasting.as_mut() {
+                pasting.para.rtl = rtl;
+            }
         }
         if !self.run_ready {
             self.open_run();
         }
+        if let Some(pasting) = self.pasting.as_mut() {
+            pasting.sign_only = false;
+        }
         if let Some(run) = self.cur.runs.last_mut() {
             run.text.push(c);
+            if !c.is_whitespace() && !draws_nothing(&run.fmt) {
+                self.ground.see(self.stack.last().and_then(|f| f.ground));
+            }
         }
     }
 
     /// Makes the last run of the paragraph the one for the format now in force: it is the last run when its format is equal, else a new one.
     fn open_run(&mut self) {
         let fmt = self.stack.last().map_or(&self.root, |f| &f.fmt);
-        if self.cur.runs.last().is_none_or(|last| last.fmt != *fmt) {
+        let after_picture = self.pasting.as_mut().is_some_and(|pasting| std::mem::take(&mut pasting.picture));
+        let extra = RunExtra { after_picture, ..self.stack.last().map_or_else(RunExtra::default, |f| f.extra) };
+        // A picture begins a run of its own, also after one that began at another picture.
+        let kept = !after_picture && self.pasting.as_ref().is_none_or(|pasting| pasting.current.last() == Some(&extra));
+        if self.cur.runs.last().is_none_or(|last| last.fmt != *fmt || !kept) {
             self.cur.runs.push(Run { text: String::new(), fmt: fmt.clone() });
+            if let Some(pasting) = self.pasting.as_mut() {
+                pasting.current.push(extra);
+            }
             self.owed = self.owed.saturating_add(RUN_STEPS);
         }
         self.run_ready = true;
+        self.measure_run();
     }
 
     /// Takes back the space that collapsing wrote at the end of the paragraph, if that is the last thing in it.
-    fn trim_trailing_space(&mut self) {
+    pub(super) fn trim_trailing_space(&mut self) {
         if !self.trailing_space {
             return;
         }
@@ -457,8 +325,16 @@ impl<'r, 'l, 'o> Builder<'r, 'l, 'o> {
         {
             run.text.pop();
             if run.text.is_empty() {
-                self.cur.runs.pop();
+                self.drop_last_run();
             }
+        }
+    }
+
+    /// Takes the last run of the paragraph away, with what was gathered of it for a paste.
+    fn drop_last_run(&mut self) {
+        self.cur.runs.pop();
+        if let Some(pasting) = self.pasting.as_mut() {
+            pasting.current.truncate(self.cur.runs.len());
         }
     }
 
@@ -482,10 +358,14 @@ impl<'r, 'l, 'o> Builder<'r, 'l, 'o> {
         {
             run.text.pop();
             if run.text.is_empty() {
-                self.cur.runs.pop();
+                self.drop_last_run();
             }
         }
+        self.cur.space = self.space_of_paragraph();
         let para = std::mem::take(&mut self.cur);
+        if let Some(pasting) = self.pasting.as_mut() {
+            pasting.end_paragraph(para.runs.len());
+        }
         self.paras.push(para);
         self.owed = self.owed.saturating_add(PARA_STEPS);
         self.started = false;
@@ -554,69 +434,6 @@ impl<'r, 'l, 'o> Builder<'r, 'l, 'o> {
                 _ => {}
             }
         }
-    }
-}
-
-const fn dropped(name: &'static str, mode: Mode, counted: bool) -> Class {
-    Class::Drop(Dropping { name, mode, counted })
-}
-
-/// What `name` (as written, in any case) is.
-fn classify(name: &str) -> Class {
-    let mut buf = [0u8; 10];
-    let Some(dst) = buf.get_mut(..name.len()) else { return Class::Other };
-    for (d, s) in dst.iter_mut().zip(name.bytes()) {
-        *d = s.to_ascii_lowercase();
-    }
-    let Ok(lower) = std::str::from_utf8(dst) else { return Class::Other };
-    match lower {
-        "b" => Class::Kept(El::B),
-        "strong" => Class::Kept(El::Strong),
-        "i" => Class::Kept(El::I),
-        "em" => Class::Kept(El::Em),
-        "u" => Class::Kept(El::U),
-        "ins" => Class::Kept(El::Ins),
-        "s" => Class::Kept(El::S),
-        "strike" => Class::Kept(El::Strike),
-        "del" => Class::Kept(El::Del),
-        "sub" => Class::Kept(El::Sub),
-        "sup" => Class::Kept(El::Sup),
-        "font" => Class::Kept(El::Font),
-        "span" => Class::Kept(El::Span),
-        "a" => Class::Kept(El::A),
-        "div" => Class::Kept(El::Div),
-        "p" => Class::Kept(El::P),
-        "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => Class::Kept(El::Heading),
-        "blockquote" => Class::Kept(El::Blockquote),
-        "pre" => Class::Kept(El::Pre),
-        "ul" => Class::Kept(El::Ul),
-        "ol" => Class::Kept(El::Ol),
-        "li" => Class::Kept(El::Li),
-        "table" => Class::Kept(El::Table),
-        "thead" | "tbody" | "tfoot" => Class::Kept(El::Section),
-        "tr" => Class::Kept(El::Tr),
-        "td" | "th" => Class::Kept(El::Cell),
-        "br" => Class::Br,
-        "hr" => Class::Hr,
-        "script" => dropped("script", Mode::Raw, false),
-        "style" => dropped("style", Mode::Raw, false),
-        "template" => dropped("template", Mode::Nested, false),
-        "noscript" => dropped("noscript", Mode::Nested, false),
-        "img" => dropped("img", Mode::Void, true),
-        "input" => dropped("input", Mode::Void, true),
-        "embed" => dropped("embed", Mode::Void, true),
-        "svg" => dropped("svg", Mode::Nested, true),
-        "math" => dropped("math", Mode::Nested, true),
-        "iframe" => dropped("iframe", Mode::Raw, true),
-        "object" => dropped("object", Mode::Nested, true),
-        "video" => dropped("video", Mode::Nested, true),
-        "audio" => dropped("audio", Mode::Nested, true),
-        "canvas" => dropped("canvas", Mode::Nested, true),
-        "form" => dropped("form", Mode::Nested, true),
-        "button" => dropped("button", Mode::Nested, true),
-        "select" => dropped("select", Mode::Nested, true),
-        "textarea" => dropped("textarea", Mode::Raw, true),
-        _ => Class::Other,
     }
 }
 

@@ -2,7 +2,7 @@
 
 use diacraft_units::Unit;
 
-use crate::panes::measure::{number_text, parse_angle, parse_length};
+use crate::panes::measure::{number_text, parse_angle, parse_length, read_number};
 
 /// What a field's number is.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -27,14 +27,7 @@ impl Measure {
     /// The number a person typed, in the field's unit. Any finite number: the engine holds it to the range of the cell.
     pub(in crate::panes) fn typed(self, text: &str, label: &str) -> Result<f64, String> {
         match self {
-            Measure::Percent => text
-                .trim()
-                .trim_end_matches('%')
-                .trim()
-                .parse::<f64>()
-                .ok()
-                .filter(|n| n.is_finite())
-                .ok_or_else(|| format!("{label} is a number of percent.")),
+            Measure::Percent => read_number(text.trim().trim_end_matches('%')).ok_or_else(|| format!("{label} is a number of percent.")),
             Measure::Points => {
                 let points = (Unit::Point.from_internal(parse_length(text, Unit::Point)?) * 1000.0).round() / 1000.0;
                 if points.is_finite() { Ok(points) } else { Err(format!("{label} is a number of points.")) }

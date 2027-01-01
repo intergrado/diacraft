@@ -2,9 +2,10 @@
 //!
 //! The specification says the order: search the host and bundled faces for the name, then take the stand-in for that name, then the
 //! application's default. It leaves the choice of the stand-ins open, and this module makes it, naming no Microsoft face's metrics from memory.
-//! Each metric-compatible pair is one the open face's own makers state (the Liberation fonts for Arial, Times New Roman and
-//! Courier New, Carlito for Calibri, and Caladea for Cambria, which measurements bore
-//! out), and everything else falls to a generic class. A stand-in is not promised to lay out as the original
+//! A pair of the same widths is one that the open face's own makers state (the Liberation fonts for Arial, Times New Roman and Courier New,
+//! Carlito for Calibri, and Caladea for Cambria, which measurements bore out) or that fontconfig's list of
+//! metric aliases holds (`30-metric-aliases.conf`). Some names with no such pair take the open face whose widths come nearest, and everything
+//! else falls to a generic class. [`same_widths`] says which stand-ins keep the widths. A stand-in is not promised to lay out as the original
 //! did: that is the whole difference a missing font makes.
 //!
 //! Names are compared lower case with the spaces squeezed, which [`key`] does.
@@ -61,21 +62,84 @@ pub(crate) fn is_no_font(key: &str) -> bool {
     key.is_empty() || key == "0"
 }
 
-/// The open faces that stand in for a name, best first, as keys. Empty if the name has no twin. Arimo, Tinos and Cousine are
-/// the Liberation faces' designs under their other names. `calibri light` takes Carlito as the nearest face, with no claim that
-/// the widths match.
+/// The faces that stand in for a name, best first, as keys: the open twins of a face, the face that an open one is made to match, or the open
+/// face whose widths come nearest. Empty if the name has none. Arimo, Tinos and Cousine are the Liberation faces' designs under their other
+/// names. The other names of Arial, Times New Roman and Courier New, among them those of the faces made to their widths and their PostScript
+/// names, take the open twins and last the face itself, which draws on a machine with none of the twins. Helvetica is among Arial's, and
+/// `helvetica neue`, a later design, takes the same. `calibri light` takes Carlito as the nearest face. The two hand faces of an Excalidraw
+/// scene take the handwriting face, and its two code faces, Cascadia and Comic Shanns, a face whose
+/// letters share one width. A name is not its own stand-in.
 pub fn stand_ins(key: &str) -> &'static [&'static str] {
     match key {
         "arial" => &["liberation sans", "arimo"],
+        "albany"
+        | "albany amt"
+        | "nimbus sans"
+        | "nimbus sans l"
+        | "freesans"
+        | "tex gyre heros"
+        | "arialmt"
+        | "arial-boldmt"
+        | "arial unicode ms"
+        | "helvetica"
+        | "helvetica neue"
+        | "segoe ui"
+        | "segoe ui semibold"
+        | "tahoma"
+        | "trebuchet ms"
+        | "microsoft sans serif" => &["liberation sans", "arimo", "arial"], // brand-ok: the face name that files write
         "times new roman" => &["liberation serif", "tinos"],
+        "thorndale" | "thorndale amt" | "times" | "nimbus roman" | "nimbus roman no9 l" | "freeserif" | "tex gyre termes" | "timesnewromanpsmt" => {
+            &["liberation serif", "tinos", "times new roman"]
+        }
         "courier new" => &["liberation mono", "cousine"],
+        "cumberland" | "cumberland amt" | "courier" | "nimbus mono" | "nimbus mono l" | "nimbus mono ps" | "freemono" | "tex gyre cursor"
+        | "couriernewpsmt" => &["liberation mono", "cousine", "courier new"],
         "liberation sans" => &["arial", "arimo"],
         "liberation serif" => &["times new roman", "tinos"],
         "liberation mono" => &["courier new", "cousine"],
         "calibri" | "calibri light" => &["carlito"],
         "cambria" => &["caladea"],
+        "carlito" => &["calibri"],
+        "caladea" => &["cambria"],
+        "verdana" | "bitstream vera sans" => &["dejavu sans"],
+        "bitstream vera serif" => &["dejavu serif"],
+        "bitstream vera sans mono" => &["dejavu sans mono"],
+        "century gothic" | "itc avant garde gothic" => &["urw gothic", "tex gyre adventor", "liberation sans", "arimo", "arial"],
+        "palatino linotype" | "palatino" | "book antiqua" => &["p052", "tex gyre pagella", "caladea", "cambria"],
+        "georgia" => &["gelasio", "p052", "caladea", "cambria"],
+        "bookman old style" => &["urw bookman", "tex gyre bonum"],
+        "century schoolbook" | "new century schoolbook" => &["c059", "tex gyre schola"],
+        "arial narrow" | "helvetica narrow" => &["liberation sans narrow", "nimbus sans narrow"],
+        "virgil" | "excalifont" => &["caveat"],
+        "cascadia" | "comic shanns" => &["liberation mono", "cousine"],
         _ => &[],
     }
+}
+
+/// Whether `face`, a stand-in of the name `name` (both keys), has the widths of the face named, so that a text is as wide in the one as in the
+/// other. A face that is only the nearest one has not: the stand-ins of `calibri light`, `helvetica neue` and a scene's own faces, of the
+/// names that take the Arial faces or DejaVu Sans because their widths come near, and the faces that stand after those made to a name's widths.
+pub fn same_widths(name: &str, face: &str) -> bool {
+    let only_near = match name {
+        "calibri light"
+        | "helvetica neue"
+        | "virgil"
+        | "excalifont"
+        | "cascadia"
+        | "comic shanns"
+        | "segoe ui"
+        | "segoe ui semibold"
+        | "tahoma"
+        | "trebuchet ms"
+        | "verdana"
+        | "microsoft sans serif" => true, // brand-ok: the face name that files write
+        "century gothic" | "itc avant garde gothic" => matches!(face, "liberation sans" | "arimo" | "arial"),
+        "palatino linotype" | "palatino" | "book antiqua" => matches!(face, "caladea" | "cambria"),
+        "georgia" => face != "gelasio",
+        _ => false,
+    };
+    !only_near && stand_ins(name).contains(&face)
 }
 
 /// Does `key` hold `phrase` as a word, not inside a longer one? A letter either side makes it part of a longer word; a digit or a
@@ -113,6 +177,8 @@ pub(crate) fn class_of_name(key: &str) -> Option<GenericClass> {
         "code",
         "cousine",
         "inconsolata",
+        "cascadia",
+        "comic shanns",
     ];
     const SERIF: &[&str] = &[
         "times",
@@ -123,6 +189,7 @@ pub(crate) fn class_of_name(key: &str) -> Option<GenericClass> {
         "bookman",
         "century schoolbook",
         "cambria",
+        "caladea",
         "constantia",
         "minion",
         "baskerville",

@@ -11,7 +11,7 @@ use diacraft_engine::Session;
 use serde_json::{Value as Json, json};
 
 use crate::draw::container::container::{add_container, boxed, info, members, ties};
-use crate::draw::container::swimlane_cells::{master, model, of_master, opened, sample, shape_at, tied, typed};
+use crate::draw::container::lanes::swimlane_cells::{master, model, of_master, opened, sample, shape_at, tied, typed};
 use crate::draw::protect::protect::{
     BOTH, Chart, a_chart, a_chart_with_no_phases, box_at, drop_in, lock_delete, locked_container_words, on_page, one, put_ties, refused, set,
 };
@@ -172,23 +172,24 @@ fn a_class_the_references_cell_locks_loses_no_item() {
     let mut s = blank_session();
     let class = u32::try_from(run(&mut s, "shape.drop", json!({"master": "uml-class.class", "page": 1, "x": 4.0, "y": 6.0}))["id"].as_u64().unwrap())
         .unwrap();
-    let item = crate::draw::container::swimlane::codes(doc(&s), class)[&2][0];
+    let item = crate::draw::container::lanes::swimlane::codes(doc(&s), class)[&2][0];
     run(&mut s, "sheet.add_row", json!({"id": class, "page": 1, "section": "User", "name": "msvSDContainerLocked"}));
     set(&mut s, class, "User.msvSDContainerLocked", "TRUE");
     let words = refused(&mut s, "shape.delete", json!({"ids": [item], "page": 1}));
     assert!(words.contains(&locked_container_words(item, class, "deleted")), "{words}");
 }
 
-/// Every cross-functional flowchart DiaCraft makes holds TRUE in both cells of its frame, saved too; its lists, lanes and phases and a BPMN pool's
-/// frame do not.
+/// Every cross-functional flowchart DiaCraft makes holds TRUE in both cells of its frame, saved too; its list of phases too; its list of lanes, its
+/// lanes and phases and a BPMN pool's frame do not.
 #[test]
 fn a_flowcharts_frame_holds_true_in_both_cells() {
     let (mut s, c) = a_chart(2);
     assert_eq!((locked(&mut s, c.d), both(&s, c.d)), (true, ON), "swimlane.create");
     assert_eq!(info(&mut s, &[c.d])[0]["lock_fixed"], true);
-    for id in [c.l, c.lanes[0], c.s, c.phases[0]] {
+    for id in [c.l, c.lanes[0], c.phases[0]] {
         assert_eq!((locked(&mut s, id), cell_of(&s, id, THEIRS)), (false, Some(0.0)), "{id}");
     }
+    assert_eq!((locked(&mut s, c.s), both(&s, c.s)), (true, ON), "the list of phases, as other programs hold it");
     let dir = Dir::new();
     let path = dir.path("chart.vsdx");
     run(&mut s, "file.save_as", json!({ "path": path }));
@@ -197,7 +198,7 @@ fn a_flowcharts_frame_holds_true_in_both_cells() {
 
     let mut s = blank_session();
     run(&mut s, "shape.drop", json!({"master": "xfunc.swimlane", "page": 1, "x": 4.0, "y": 6.0}));
-    let frame = one(&crate::draw::container::swimlane::structure(&mut s), "frame");
+    let frame = one(&crate::draw::container::lanes::swimlane::structure(&mut s), "frame");
     assert_eq!(both(&s, frame), ON, "a Swimlane dropped on a blank page");
 
     let mut s = blank_session();
@@ -350,7 +351,7 @@ fn the_frames_lock_holds_none_of_the_flowcharts_own_shapes_in_a_move_a_disband_o
     assert!(locked(&mut s, frame), "the fixture");
     let (x0, y0, x1, y1) = boxed(doc(&s), lanes[0]);
     run(&mut s, "shape.drop", json!({"master": "xfunc.separator", "page": 1, "x": (x0 + x1) / 2.0, "y": (y0 + y1) / 2.0}));
-    let phases = one(&crate::draw::container::swimlane::structure(&mut s), "phase_list");
+    let phases = one(&crate::draw::container::lanes::swimlane::structure(&mut s), "phase_list");
     assert!(members(&mut s, frame).contains(&phases), "the frame holds its new list of phases");
 }
 
@@ -366,7 +367,7 @@ fn the_frames_lock_still_holds_a_shape_that_is_no_part_of_the_flowchart() {
     assert!(!members(&mut s, c.d).contains(&over), "dropped over the title strip of a locked frame");
 
     let r = box_at(&mut s, 9.0, 2.0);
-    let mut of_d = crate::draw::container::swimlane::codes(doc(&s), c.d);
+    let mut of_d = crate::draw::container::lanes::swimlane::codes(doc(&s), c.d);
     of_d.entry(1).or_default().push(r);
     put_ties(&mut s, c.d, &of_d);
     put_ties(&mut s, r, &BTreeMap::from([(4, vec![c.d])]));

@@ -167,6 +167,7 @@ fn walk(ring: &Loop, from: usize, to: usize, forward: bool, avoid: [usize; 2]) -
 
 fn cannot_cut(why: &str) -> Problem {
     Problem::failed(format!(
+        // i18n: why = crosses itself or doubles back on itself | goes nowhere | bends so hard that its two sides meet | is shorter than the distance is wide | is capped by anything but straight edges | has caps that do not meet its sides | has sides that run into each other
         "Offset cannot make the two sides of a path that {why}: the outline of its stroke has no caps to cut it at (the path crosses itself, or bends so hard that its sides meet)"
     ))
 }
@@ -180,8 +181,10 @@ fn open_sides(run: &Run, d: f64, meter: &Meter) -> Result<(Run, Run), Problem> {
     crate::tally::draw::sweep_called();
     let ring = with_limits(limits, || try_outline_stroke(&spine, 2.0 * d, Cap::Butt, Join::Miter, MITRE_LIMIT)).map_err(ops::refusal)?;
     let mut rings = rings_of(&ring.to_bezpath());
-    let (Some(ring), true) = (rings.pop(), rings.is_empty()) else { return Err(cannot_cut("crosses itself or doubles back on itself")) };
-    let (first, last) = end_directions(&path).ok_or_else(|| cannot_cut("goes nowhere"))?;
+    let (Some(ring), true) = (rings.pop(), rings.is_empty()) else {
+        return Err(cannot_cut(crate::said!("crosses itself or doubles back on itself")));
+    };
+    let (first, last) = end_directions(&path).ok_or_else(|| cannot_cut(crate::said!("goes nowhere")))?;
     let left = |v: Vec2| Vec2::new(-v.y, v.x);
     let (start, end) = (run.start, run.end());
     let tol = (d * 1.0e-3).max(1.0e-3);
@@ -189,7 +192,7 @@ fn open_sides(run: &Run, d: f64, meter: &Meter) -> Result<(Run, Run), Problem> {
     let (Some(a0), Some(b0), Some(a1), Some(b1)) =
         (corner(start + left(first) * d), corner(start - left(first) * d), corner(end + left(last) * d), corner(end - left(last) * d))
     else {
-        return Err(cannot_cut("bends so hard that its two sides meet"));
+        return Err(cannot_cut(crate::said!("bends so hard that its two sides meet")));
     };
     cut_at_caps(&ring, [a0, b0, a1, b1])
 }
@@ -200,28 +203,28 @@ fn open_sides(run: &Run, d: f64, meter: &Meter) -> Result<(Run, Run), Problem> {
 fn cut_at_caps(ring: &Loop, [a0, b0, a1, b1]: [usize; 4]) -> Result<(Run, Run), Problem> {
     let n = ring.nodes.len();
     if [a0, b0, a1, b1].iter().enumerate().any(|(i, k)| [a0, b0, a1, b1].iter().skip(i + 1).any(|other| other == k)) {
-        return Err(cannot_cut("is shorter than the distance is wide"));
+        return Err(cannot_cut(crate::said!("is shorter than the distance is wide")));
     }
     // Whether the edge that leaves node `from` is a straight one.
     let straight = |from: usize| ring.nodes.get(from).is_some_and(|node| node.out == Edge::Line);
     let (left_run, right_run) = if b0 == (a0 + 1) % n {
         // A0 to B0 is the start cap: the left side is back from A0, the right forward from B0.
         if !(straight(a0) && b1 == (a1 + n - 1) % n && straight(b1)) {
-            return Err(cannot_cut("is capped by anything but straight edges"));
+            return Err(cannot_cut(crate::said!("is capped by anything but straight edges")));
         }
         (walk(ring, a0, a1, false, [b0, b1]), walk(ring, b0, b1, true, [a0, a1]))
     } else if a0 == (b0 + 1) % n {
         if !(straight(b0) && a1 == (b1 + n - 1) % n && straight(a1)) {
-            return Err(cannot_cut("is capped by anything but straight edges"));
+            return Err(cannot_cut(crate::said!("is capped by anything but straight edges")));
         }
         (walk(ring, a0, a1, true, [b0, b1]), walk(ring, b0, b1, false, [a0, a1]))
     } else {
-        return Err(cannot_cut("has caps that do not meet its sides"));
+        return Err(cannot_cut(crate::said!("has caps that do not meet its sides")));
     };
     match (left_run, right_run) {
         // The four nodes are four, so each walk is a step at least.
         (Some(l), Some(r)) => Ok((l, r)),
-        _ => Err(cannot_cut("has sides that run into each other")),
+        _ => Err(cannot_cut(crate::said!("has sides that run into each other"))),
     }
 }
 

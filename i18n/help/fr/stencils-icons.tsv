@@ -1,0 +1,29 @@
+# Translations of a help topic: context, English and translation, separated by tabs.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the French note of docs/translating.md and by i18n/app/locales/fr/glossary.tsv.
+# No other program's translated help, window or documentation was read. The names of stencils and of the folders of More Shapes stay as the window shows them.
+title	Icon stencils	Gabarits d’icônes
+summary	Ready-made icons for any drawing: holidays, landscapes, body parts, bugs, puzzles and games, process signs and accessibility symbols that you can recolor.	Des icônes prêtes pour tout dessin : fêtes, paysages, parties du corps, insectes, casse-tête et jeux, signes de processus et symboles d’accessibilité, à recolorer si vous voulez.
+keywords	icon, icons, clip art, clipart, pictogram, picture, holiday, party, halloween, landscape, mountain, body, heart, bug, insect, game, puzzle, chess, dice, process, idea, accessibility, wheelchair	icône, icônes, clipart, pictogramme, image, fête, halloween, paysage, montagne, corps, cœur, insecte, jeu, casse-tête, échecs, dés, processus, idée, accessibilité, fauteuil roulant
+description	Every icon in DiaCraft's Icon stencils, ready to put into any drawing: a picture of each stencil and the names of all of its shapes in words.	Toutes les icônes des gabarits d’icônes de DiaCraft, prêtes à placer dans un dessin : une image par gabarit et le nom de toutes ses formes en toutes lettres.
+para	Put a small picture into a diagram, a poster or a page of notes. Start with [Process](stencil:icons-process) for signs of work and change. These stencils fit any drawing and belong to no template: open one beside the stencils you use. [Add icons to a drawing](topic:icons) explains how to change an icon and where to find more of them.	Placez une petite image dans un diagramme, une affiche ou une page de notes. Commencez par [Process](stencil:icons-process) pour les signes du travail et du changement. Ces gabarits conviennent à tout dessin et n’appartiennent à aucun modèle : ouvrez-en un à côté des gabarits que vous utilisez. La rubrique [Ajouter des icônes à un dessin](topic:icons) explique comment modifier une icône et où en trouver d’autres.
+heading	Accessibility	Accessibility
+para	11 shapes. [Open this stencil](stencil:icons-accessibility)	11 formes. [Ouvrir ce gabarit](stencil:icons-accessibility)
+alt	Shapes of Accessibility	Formes du gabarit Accessibility
+heading	Body Parts	Body Parts
+para	18 shapes. [Open this stencil](stencil:icons-body-parts)	18 formes. [Ouvrir ce gabarit](stencil:icons-body-parts)
+alt	Shapes of Body Parts	Formes du gabarit Body Parts
+heading	Bugs	Bugs
+para	14 shapes. [Open this stencil](stencil:icons-bugs)	14 formes. [Ouvrir ce gabarit](stencil:icons-bugs)
+alt	Shapes of Bugs	Formes du gabarit Bugs
+heading	Holidays	Holidays
+para	54 shapes. [Open this stencil](stencil:icons-holidays)	54 formes. [Ouvrir ce gabarit](stencil:icons-holidays)
+alt	Shapes of Holidays	Formes du gabarit Holidays
+heading	Landscape	Landscape
+para	24 shapes. [Open this stencil](stencil:icons-landscape)	24 formes. [Ouvrir ce gabarit](stencil:icons-landscape)
+alt	Shapes of Landscape	Formes du gabarit Landscape
+heading	Process	Process
+para	19 shapes. [Open this stencil](stencil:icons-process)	19 formes. [Ouvrir ce gabarit](stencil:icons-process)
+alt	Shapes of Process	Formes du gabarit Process
+heading	Puzzles and Games	Puzzles and Games
+para	20 shapes. [Open this stencil](stencil:icons-games)	20 formes. [Ouvrir ce gabarit](stencil:icons-games)
+alt	Shapes of Puzzles and Games	Formes du gabarit Puzzles and Games

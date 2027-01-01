@@ -27,11 +27,12 @@ fn every_control() -> Vec<(&'static str, Ctl)> {
             group.walk(&mut |ctl| found.push((tab.label, *ctl)));
         }
     }
-    let menus: [(&str, &[Ctl]); 7] = [
+    let menus: [(&str, &[Ctl]); 8] = [
         ("the shape's menu", CANVAS_MENU),
         ("the page's menu", EMPTY_CANVAS_MENU),
         ("the text's menu", TEXT_MENU),
         ("the ribbon's menu", RIBBON_MENU),
+        ("the toolbar's menu", QUICK_ACCESS_MENU),
         ("a lane's menu", LANE_MENU),
         ("a phase's menu", PHASE_MENU),
         ("a connector's menu", CONNECTOR_MENU),
@@ -45,19 +46,22 @@ fn every_control() -> Vec<(&'static str, Ctl)> {
     found
 }
 
-/// The three copies for other programs read as the engine's commands do: the captions written here for the list are the engine's labels.
+/// The copies for other programs read as the engine's commands do: the captions written here for the list are the engine's labels.
 #[test]
 fn the_copies_for_other_programs_have_the_engines_labels() {
     assert_eq!(COPY_DRAWIO, diacraft_engine::cmd::COPY_DRAWIO_LABEL);
     assert_eq!(COPY_EXCALIDRAW, diacraft_engine::cmd::COPY_EXCALIDRAW_LABEL);
     assert_eq!(COPY_PAGE_EXCALIDRAW, diacraft_engine::cmd::COPY_PAGE_EXCALIDRAW_LABEL);
+    assert_eq!(COPY_MERMAID, diacraft_engine::cmd::COPY_MERMAID_LABEL);
+    assert_eq!(COPY_PAGE_MERMAID, diacraft_engine::cmd::COPY_PAGE_MERMAID_LABEL);
     let rows = listed();
-    for caption in [COPY_DRAWIO, COPY_EXCALIDRAW, COPY_PAGE_EXCALIDRAW] {
+    for caption in [COPY_DRAWIO, COPY_EXCALIDRAW, COPY_PAGE_EXCALIDRAW, COPY_MERMAID, COPY_PAGE_MERMAID] {
         assert!(rows.contains(&(RIBBON, caption)), "{caption} is a row of the list");
     }
     let held = |menu: &[Ctl], caption: &str| menu.iter().any(|row| row.label == caption);
     assert!(held(CANVAS_MENU, COPY_DRAWIO) && held(CANVAS_MENU, COPY_EXCALIDRAW) && held(CONNECTOR_MENU, COPY_DRAWIO));
     assert!(held(EMPTY_CANVAS_MENU, COPY_PAGE_EXCALIDRAW));
+    assert!(held(CANVAS_MENU, COPY_MERMAID) && held(CONNECTOR_MENU, COPY_MERMAID) && held(EMPTY_CANVAS_MENU, COPY_PAGE_MERMAID));
 }
 
 /// A caption is looked up in its context, so the list has the row there: a context written at a control with no row of that name would show the other meaning's word.

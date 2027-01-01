@@ -19,6 +19,11 @@ pub(super) struct Walk<'a> {
 }
 
 impl<'a> Walk<'a> {
+    /// A walk that has met nothing, for a cell that is `default` when it is found nowhere.
+    pub(super) fn new(default: DefaultSpec, listed: bool) -> Walk<'a> {
+        Walk { default, warnings: Warnings::default(), first_value: None, stopper: None, rebind: None, listed, met_a_cell: false }
+    }
+
     /// Notes a cell on the way; true when it ends the search.
     pub(super) fn visit(&mut self, source: Source, cell: &'a Cell) -> bool {
         self.met_a_cell = true;

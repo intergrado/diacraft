@@ -24,14 +24,14 @@ use crate::files::fixture::{self, placed, rectangle};
 use crate::support::{Rest, TempDir, Window, click, controlled_with, fast_window, move_to, run_command, send};
 
 const WIDE: [f32; 2] = [1280.0, 900.0];
-const CTRL: Modifiers = Modifiers::COMMAND;
+pub(crate) const CTRL: Modifiers = Modifiers::COMMAND;
 
 /// The page's size in the fixtures (inches): shapes sit in the middle of it, where a window shows them at 100%.
 const RED: &str = "#FF0000";
 const BLUE: &str = "#0000FF";
 
 /// The shapes of the A-only, B-only and overlapping parts of [`two_squares`].
-const A_ONLY: (f64, f64) = (3.4, 3.4);
+pub(crate) const A_ONLY: (f64, f64) = (3.4, 3.4);
 const B_ONLY: (f64, f64) = (5.6, 5.6);
 
 /// A rectangle `w` by `h` with its lower left at `(x, y)`, filled with `fill`; `extra` is more cells (a lock).
@@ -40,7 +40,7 @@ fn painted(id: u32, (x, y, w, h): (f64, f64, f64, f64), fill: &str, extra: &str)
 }
 
 /// A straight line from `(x0, y0)` to `(x1, y1)`: one open section with `NoFill` 1, in the box that has the two ends for corners.
-fn stroke(id: u32, (x0, y0): (f64, f64), (x1, y1): (f64, f64)) -> String {
+pub(crate) fn stroke(id: u32, (x0, y0): (f64, f64), (x1, y1): (f64, f64)) -> String {
     let (left, bottom) = (x0.min(x1), y0.min(y1));
     let (w, h) = ((x1 - x0).abs(), (y1 - y0).abs());
     let row =
@@ -77,12 +77,12 @@ pub(crate) fn developer_window(dir: &TempDir, shapes: &str, size: [f32; 2]) -> W
     w
 }
 
-fn wide(dir: &TempDir, shapes: &str) -> Window {
+pub(crate) fn wide(dir: &TempDir, shapes: &str) -> Window {
     developer_window(dir, shapes, WIDE)
 }
 
 /// A click on the control called `name` in the last frame's list, then the window comes to rest.
-fn hit(w: &mut Window, name: &str) {
+pub(crate) fn hit(w: &mut Window, name: &str) {
     let at = w.state().element(name).unwrap_or_else(|| panic!("{name} is not drawn")).rect.center();
     click(w, at);
     w.rest();
@@ -93,7 +93,7 @@ fn menu_row(op: &str) -> String {
 }
 
 /// Opens the Operations menu and runs `op` from it.
-fn run_from_menu(w: &mut Window, op: &str) {
+pub(crate) fn run_from_menu(w: &mut Window, op: &str) {
     hit(w, "ribbon.Developer.OperationsMenu");
     hit(w, &menu_row(op));
 }
@@ -166,7 +166,7 @@ fn journal_ids(w: &Window, command: &str) -> Vec<u64> {
 // ---- the five run from the menu ---------------------------------------------------------------------------------------------------------------
 
 /// Each of the five runs from the menu on A and B and makes what its vector says (on the squares moved two inches along each axis); it is
-/// one undo step, the originals go, and nothing is selected after.
+/// one undo step, the originals go, and the last shape it made is selected.
 #[test]
 fn each_of_the_five_runs_from_the_menu_and_makes_what_its_vector_says() {
     for (op, command) in [
@@ -183,10 +183,10 @@ fn each_of_the_five_runs_from_the_menu_and_makes_what_its_vector_says() {
         run_from_menu(&mut w, op);
         assert!(w.state().notice().is_none(), "{op}: {:?}", w.state().notice());
         assert_eq!(undo_steps(&w), (steps.0 + 1, 0), "{op} is one undo step");
-        assert!(w.state().selection().is_empty(), "{op}: nothing stays selected");
         assert_eq!(journal_ids(&w, command), [1, 2], "{op} sends the shapes in the order they were selected");
         let now = first_page_shapes(&w);
         let ids = shape_ids(&w);
+        assert_eq!(w.state().selection(), &ids[ids.len() - 1..], "{op}: the last shape made is selected, and no other");
         match op {
             // One shape with the outline of both, one section, a box of 3 by 3 from (3, 3).
             "Union" => {
@@ -214,11 +214,12 @@ fn each_of_the_five_runs_from_the_menu_and_makes_what_its_vector_says() {
                 assert_eq!(now.len(), 1, "{now:?}");
                 assert!(near(frame_of(&w, ids[0]), (4.0, 4.0, 1.0, 1.0)), "{:?}", frame_of(&w, ids[0]));
             }
-            // A stays, with the same box and a new outline (an L: more rows than a rectangle's five), and B goes.
+            // One new shape with the box of what is left of A, an L (more rows than a rectangle's five), and both go.
             _ => {
-                assert_eq!(ids, [1], "A keeps its id and B is gone");
-                assert!(near(frame_of(&w, 1), (3.0, 3.0, 2.0, 2.0)), "{:?}", frame_of(&w, 1));
-                assert!(rows_of(&w, 1) > 5, "{} rows", rows_of(&w, 1));
+                assert_eq!(now.len(), 1, "{now:?}");
+                assert!(ids[0] > 2, "a new shape: {ids:?}");
+                assert!(near(frame_of(&w, ids[0]), (3.0, 3.0, 2.0, 2.0)), "{:?}", frame_of(&w, ids[0]));
+                assert!(rows_of(&w, ids[0]) > 5, "{} rows", rows_of(&w, ids[0]));
                 assert_eq!(now[0].1, 1);
             }
         }
@@ -293,8 +294,12 @@ fn a_click_selection_goes_in_click_order_and_a_rubber_band_back_to_front() {
 
 // ---- greying ----------------------------------------------------------------------------------------------------------------------------------
 
-/// With nothing selected every entry is quiet and the Operations button is too; with one shape Fragment and Trim can run; with two all seven can. The two that are
-/// not built (Update Alignment Box) stays drawn and quiet whatever is selected. Offset takes one shape, as Fragment and Trim do. The words of a quiet one are the engine's.
+/// The two squares with A, the first, locked against deletion.
+fn a_locked() -> String {
+    [painted(1, (3.0, 3.0, 2.0, 2.0), RED, &cell("LockDelete", "1")), painted(2, (4.0, 4.0, 2.0, 2.0), BLUE, "")].concat()
+}
+
+/// With nothing selected every entry is quiet and the Operations button is too; with one shape all of them can run, and with two. The words of a quiet one are the engine's.
 #[test]
 fn an_entry_is_enabled_only_when_the_engine_says_its_operation_can_run() {
     let dir = TempDir::new("ops-greying");
@@ -304,27 +309,23 @@ fn an_entry_is_enabled_only_when_the_engine_says_its_operation_can_run() {
         assert_eq!(w.state().command_enabled(&format!("operations.{op}")), Err("nothing is selected".to_owned()), "{op}");
     }
 
-    // One shape: the others need two; Fragment, Trim and Offset take one.
+    // One shape: every entry can run on it.
     click_at(&mut w, A_ONLY.0, A_ONLY.1);
-    assert!(w.state().element("ribbon.Developer.OperationsMenu").unwrap().enabled, "Fragment can run");
+    assert!(w.state().element("ribbon.Developer.OperationsMenu").unwrap().enabled, "Union can run");
     assert_eq!(
         menu_enabled(&mut w),
         [
-            ("Union", false),
-            ("Combine", false),
+            ("Union", true),
+            ("Combine", true),
             ("Fragment", true),
-            ("Intersect", false),
-            ("Subtract", false),
-            ("Join", false),
+            ("Intersect", true),
+            ("Subtract", true),
+            ("Join", true),
             ("Trim", true),
             ("Offset", true),
             ("UpdateAlignmentBox", true)
         ]
     );
-    let words = w.state().command_enabled("operations.join").unwrap_err();
-    assert!(words.contains("Join needs two shapes at least"), "{words}");
-    let words = w.state().command_enabled("operations.union").unwrap_err();
-    assert!(words.contains("Union needs two shapes at least"), "{words}");
 
     // Two: all nine.
     click_with(&mut w, B_ONLY, Modifiers::SHIFT);
@@ -349,24 +350,23 @@ fn an_entry_is_enabled_only_when_the_engine_says_its_operation_can_run() {
     assert!(!w.state().element("ribbon.Developer.OperationsMenu").unwrap().enabled);
 }
 
-/// A shape that cannot be deleted refuses the commands that would delete it, and Subtract only when it is not the first shape: the quiet entries say
-/// `LockDelete`.
+/// A shape that cannot be deleted refuses the commands that would delete it, whichever is selected first: the quiet entries say `LockDelete`.
 #[test]
-fn a_locked_shape_greys_what_would_delete_it_and_subtract_by_which_is_first() {
+fn a_locked_shape_greys_what_would_delete_it() {
     let dir = TempDir::new("ops-locked");
     let shapes = [painted(1, (3.0, 3.0, 2.0, 2.0), RED, &cell("LockDelete", "1")), painted(2, (4.0, 4.0, 2.0, 2.0), BLUE, "")].concat();
     let mut w = wide(&dir, &shapes);
     select_a_then_b(&mut w);
     assert_eq!(
         menu_enabled(&mut w)[..7],
-        [("Union", false), ("Combine", false), ("Fragment", false), ("Intersect", false), ("Subtract", true), ("Join", false), ("Trim", false)],
-        "A, the locked shape, is first: Subtract does not delete it"
+        [("Union", false), ("Combine", false), ("Fragment", false), ("Intersect", false), ("Subtract", false), ("Join", false), ("Trim", false)],
+        "A, the locked shape, would be deleted by each"
     );
-    for op in ["union", "combine", "fragment", "intersect", "join", "trim"] {
+    for op in ["union", "combine", "fragment", "intersect", "subtract", "join", "trim"] {
         let words = w.state().command_enabled(&format!("operations.{op}")).unwrap_err();
         assert!(words.contains("LockDelete"), "{op}: {words}");
     }
-    // The other way round A would be deleted by Subtract too.
+    // The other way round the same.
     key(&mut w, Key::Escape, Modifiers::NONE);
     click_at(&mut w, B_ONLY.0, B_ONLY.1);
     click_with(&mut w, A_ONLY, Modifiers::SHIFT);
@@ -393,27 +393,11 @@ fn with_no_drawing_open_no_operation_can_run() {
     assert_eq!(w.state().ui_panics(), 0);
 }
 
-/// A group in the selection is refused, in the engine's words, by the entries that need areas. Update Alignment Box takes a group, so the button stays live.
-#[test]
-fn a_selection_with_a_group_greys_the_entries_that_need_areas() {
-    let dir = TempDir::new("ops-group");
-    let group = fixture::group(10, &placed(7.0, 3.0, 2.0, 2.0), "", &fixture::boxed(11, 0.0, 0.0, 2.0, 2.0));
-    let mut w = wide(&dir, &[two_squares(), group].concat());
-    run_command(&mut w, "edit.select", json!({"ids": [1, 10]}));
-    assert_eq!(w.state().selection(), [1, 10]);
-    assert!(w.state().element("ribbon.Developer.OperationsMenu").unwrap().enabled, "Update Alignment Box can run: the button is live");
-    assert_eq!(w.state().command_enabled("operations.updateAlignmentBox"), Ok(()));
-    for op in ["union", "combine", "fragment", "intersect", "subtract", "offset", "offsetDialog", "fitCurve", "fitCurveDialog"] {
-        let words = w.state().command_enabled(&format!("operations.{op}")).unwrap_err();
-        assert!(words.contains("is a group"), "{op}: {words}");
-    }
-}
-
 // ---- Join and Trim ----------------------------------------------------------------------------------------------------------------------------
 
 /// Join and Trim run from the Operations menu of the Developer tab and from the Draw tab's, on the shapes selected in the order given, each as one undo
-/// step, with the originals gone, nothing selected after, and what their vectors say: Join of three lines is one shape of one open section of four points; Trim of a
-/// rectangle and a line across it is five shapes with the rectangle's formatting.
+/// step, with the originals gone, the last shape made selected, and what their vectors say: Join of three lines is one shape of one open section of four points; Trim of a
+/// rectangle and a line across it is six shapes (the rectangle is cut at its start too) with the rectangle's formatting.
 #[test]
 fn join_and_trim_run_from_both_menus_on_the_shapes_selected_and_make_what_their_vectors_say() {
     for from_draw in [false, true] {
@@ -425,7 +409,7 @@ fn join_and_trim_run_from_both_menus_on_the_shapes_selected_and_make_what_their_
                 vec![1, 2, 3],
                 1,
             ),
-            ("Trim", "shape.trim", [painted(1, (3.0, 3.0, 2.0, 2.0), RED, ""), stroke(2, (4.0, 2.0), (4.0, 6.0))].concat(), vec![1, 2], 5),
+            ("Trim", "shape.trim", [painted(1, (3.0, 3.0, 2.0, 2.0), RED, ""), stroke(2, (4.0, 2.0), (4.0, 6.0))].concat(), vec![1, 2], 6),
         ] {
             let dir = TempDir::new("ops-join-trim");
             let mut w = if from_draw { draw_window(&dir, &shapes, WIDE) } else { wide(&dir, &shapes) };
@@ -439,7 +423,6 @@ fn join_and_trim_run_from_both_menus_on_the_shapes_selected_and_make_what_their_
             }
             assert!(w.state().notice().is_none(), "{op}: {:?}", w.state().notice());
             assert_eq!(undo_steps(&w), (steps.0 + 1, 0), "{op} is one undo step");
-            assert!(w.state().selection().is_empty(), "{op}: nothing stays selected");
             assert_eq!(
                 journal_ids(&w, command),
                 ids.iter().map(|id| u64::from(*id)).collect::<Vec<_>>(),
@@ -447,6 +430,7 @@ fn join_and_trim_run_from_both_menus_on_the_shapes_selected_and_make_what_their_
             );
             let now = shape_ids(&w);
             assert_eq!(now.len(), made, "{op}: {now:?}");
+            assert_eq!(w.state().selection(), &now[now.len() - 1..], "{op}: the last shape made is selected, and no other");
             let highest = ids.iter().max().copied().unwrap_or(0);
             assert!(now.iter().all(|id| *id > highest), "{op}: the originals are gone and new shapes are made: {now:?}");
             if op == "Join" {
@@ -501,10 +485,10 @@ fn update_alignment_box_runs_from_either_operations_menu_and_keeps_the_selection
         assert_eq!(frame_of(&w, 1), (3.0, 3.0, 3.0, 2.0), "{tab}: the box is the path's");
         assert_eq!(undo_steps(&w), (steps.0 + 1, 0), "{tab}: one step");
         assert_eq!(w.state().selection(), [1], "{tab}: the shape stays selected");
-        // Again: the box fits, and there is no step and nothing to say.
+        // Again: the box fits, nothing to say, and the command makes its step all the same.
         hit(&mut w, button);
         hit(&mut w, &menu_row("UpdateAlignmentBox"));
-        assert_eq!(undo_steps(&w), (steps.0 + 1, 0), "{tab}");
+        assert_eq!(undo_steps(&w), (steps.0 + 2, 0), "{tab}");
         assert!(w.state().notice().is_none(), "{tab}: {:?}", w.state().notice());
         assert_eq!(w.state().ui_panics(), 0);
     }
@@ -542,20 +526,18 @@ fn update_alignment_box_needs_a_shape_selected() {
 #[test]
 fn a_quiet_entry_says_why_in_its_tooltip_and_one_that_works_says_nothing() {
     let dir = TempDir::new("ops-why");
-    let mut w = wide(&dir, &two_squares());
+    let mut w = wide(&dir, &a_locked());
     click_at(&mut w, A_ONLY.0, A_ONLY.1);
     hit(&mut w, "ribbon.Developer.OperationsMenu");
     let union = hovered_words(&mut w, &menu_row("Union"));
-    assert!(union.len() == 1 && union[0].contains("Union needs two shapes at least"), "{union:?}");
-    assert_eq!(hovered_words(&mut w, &menu_row("Fragment")), Vec::<String>::new(), "Fragment can run: no tooltip");
+    assert!(union.len() == 1 && union[0].contains("LockDelete"), "{union:?}");
+    assert_eq!(hovered_words(&mut w, &menu_row("Offset")), Vec::<String>::new(), "Offset can run: no tooltip");
 }
 
 /// The words of the tooltips shown while the pointer rests on the control `name` (a frame is 1/60 s here, and a tooltip waits for the pointer): the ones this file's tests
 /// look for, the quiet entries' and the operations'.
 fn hovered_words(w: &mut Window, name: &str) -> Vec<String> {
-    hovered_words_where(w, name, |v| {
-        v == "Not available yet" || v.contains("not available yet") || v.contains("needs two") || v.contains("LockDelete")
-    })
+    hovered_words_where(w, name, |v| v == "Not available yet" || v.contains("not available yet") || v.contains("LockDelete"))
 }
 
 /// The words of the tooltips shown while the pointer rests on the control `name`, those that `keep` says to keep, sorted, each once.
@@ -594,7 +576,7 @@ fn a_refused_run_shows_the_engines_words_and_changes_nothing() {
     assert_eq!(menu_enabled(&mut w)[3], ("Intersect", true), "the check cannot know the shapes miss each other");
     run_from_menu(&mut w, "Intersect");
     let notice = w.state().notice().expect("the refusal is said").to_owned();
-    assert!(notice.contains("no area in common") && notice.contains("shape.intersect"), "{notice}");
+    assert!(notice.contains("no area in common") && !notice.contains("shape.intersect"), "{notice}");
     assert_eq!(w.state().session().document().unwrap(), &before, "the drawing is as it was");
     assert_eq!((w.state().session().revision(), undo_steps(&w)), (revision, steps), "no step was added");
     assert_eq!(w.state().selection(), [1, 2], "and the shapes are still selected");
@@ -605,13 +587,13 @@ fn a_refused_run_shows_the_engines_words_and_changes_nothing() {
 #[test]
 fn a_command_run_while_its_entry_is_quiet_is_refused_in_the_engines_words() {
     let dir = TempDir::new("ops-quiet-run");
-    let mut w = wide(&dir, &two_squares());
+    let mut w = wide(&dir, &a_locked());
     let nothing = w.state_mut().execute("operations.union", &json!({})).unwrap_err().to_string();
     assert!(nothing.contains("nothing is selected"), "{nothing}");
     click_at(&mut w, A_ONLY.0, A_ONLY.1);
     let before = w.state().session().revision();
     let one = w.state_mut().execute("operations.union", &json!({})).unwrap_err().to_string();
-    assert!(one.contains("Union needs two shapes at least"), "{one}");
+    assert!(one.contains("LockDelete"), "{one}");
     assert_eq!(w.state().session().revision(), before);
     let params = w.state_mut().execute("operations.union", &json!({"ids": [1, 2]})).unwrap_err().to_string();
     assert!(params.contains("unknown parameter"), "the window's command takes no ids: {params}");
@@ -685,27 +667,27 @@ fn the_engine_is_asked_when_the_selection_or_the_drawing_changes_and_never_for_a
     assert_eq!(work::work().shape_op_checks, moved, "and kept again");
 }
 
-/// The answers are those of the selection they were asked for: A, then A and B, then A again gives A's answers each time (Union needs two shapes; with two it
-/// can run), and each change of selection asks once and no more.
+/// The answers are those of the selection they were asked for: A, then A and B, then A again gives A's answers each time (A alone can be united; with B, which
+/// cannot be deleted, it cannot), and each change of selection asks once and no more.
 #[test]
 fn going_back_to_a_selection_gives_that_selections_answers() {
     let dir = TempDir::new("ops-back");
-    let mut w = wide(&dir, &two_squares());
+    let mut w = wide(&dir, &[painted(1, (3.0, 3.0, 2.0, 2.0), RED, ""), painted(2, (4.0, 4.0, 2.0, 2.0), BLUE, &cell("LockDelete", "1"))].concat());
     let frames = |w: &mut Window, n: usize| (0..n).for_each(|_| w.step());
     let union = |w: &Window| w.state().command_enabled("operations.union");
     let fragment = |w: &Window| w.state().command_enabled("operations.fragment");
     for round in 0..2 {
         work::reset();
         run_command(&mut w, "edit.select", json!({"ids": [1]}));
-        let words = union(&w).unwrap_err();
-        assert!(words.contains("Union needs two shapes at least"), "round {round}, A alone: {words}");
-        assert_eq!(fragment(&w), Ok(()), "round {round}: Fragment takes one");
+        assert_eq!(union(&w), Ok(()), "round {round}, A alone");
+        assert_eq!(fragment(&w), Ok(()), "round {round}, A alone");
         let asked = work::work().shape_op_checks;
         assert!((1..=4).contains(&asked), "round {round}: A is asked about once: {asked}");
         frames(&mut w, 30);
         assert_eq!(work::work().shape_op_checks, asked, "round {round}: A's answers are kept");
         run_command(&mut w, "edit.select", json!({"ids": [1, 2]}));
-        assert_eq!(union(&w), Ok(()), "round {round}: A and B");
+        let words = union(&w).unwrap_err();
+        assert!(words.contains("LockDelete"), "round {round}, A and B: {words}");
         let both = work::work().shape_op_checks;
         assert!(both > asked, "round {round}: A and B is a new question");
         frames(&mut w, 30);
@@ -713,7 +695,7 @@ fn going_back_to_a_selection_gives_that_selections_answers() {
     }
     // Back to A: its answer, and not A and B's.
     run_command(&mut w, "edit.select", json!({"ids": [1]}));
-    assert!(union(&w).is_err(), "A alone cannot be united");
+    assert_eq!(union(&w), Ok(()), "A alone can be united");
     assert_eq!(fragment(&w), Ok(()));
 }
 
@@ -783,13 +765,13 @@ fn the_developer_tab_is_turned_on_in_file_options_customize_ribbon() {
     assert_eq!(w.state().options_dialog_tab(), Some("Customize Ribbon"));
     assert!(w.state().window_state()["backstage"].is_null());
     assert_eq!(w.state().window_state()["options"], "Customize Ribbon");
-    // Only General, Proofing, Save, Language, Advanced and Customize Ribbon work in the list, and only the Developer box in the page.
-    for section in ["Accessibility", "Quick Access Toolbar", "Add-ins", "Trust Center"] {
+    // Only General, Proofing, Save, Language, Advanced, Customize Ribbon and Quick Access Toolbar work, and on Customize Ribbon only Developer's box.
+    for section in ["Accessibility", "Add-ins", "Trust Center"] {
         assert!(!w.state().element(&format!("options.section.{section}")).unwrap().enabled, "{section}");
     }
-    assert!(w.state().element("options.section.Customize Ribbon").unwrap().enabled);
-    assert!(w.state().element("options.section.Language").unwrap().enabled);
-    assert!(w.state().element("options.section.Proofing").unwrap().enabled);
+    for section in ["Customize Ribbon", "Quick Access Toolbar", "Language", "Proofing"] {
+        assert!(w.state().element(&format!("options.section.{section}")).unwrap().enabled, "{section}");
+    }
     // A quiet section says so in the ribbon's one wording for a control that is not built.
     assert_eq!(hovered_words(&mut w, "options.section.Accessibility"), ["Accessibility (not available yet)"]);
     for tab in ["Home", "Insert", "Draw", "Design", "Data", "Process", "Review", "View", "Help"] {
@@ -880,9 +862,9 @@ fn enter_applies_the_developer_box() {
     assert_eq!(w.state().session().revision(), steps);
 }
 
-/// The dialog's note says the choice is for this window only: it is not saved, and the next window starts with the tab off.
+/// The dialog's note says the choice is kept with the person's settings, not only for this window.
 #[test]
-fn the_options_dialog_says_the_developer_choice_is_for_this_window_only() {
+fn the_options_dialog_says_the_developer_choice_is_kept() {
     use egui_kittest::kittest::{NodeT, Queryable};
     let dir = TempDir::new("ops-options-note");
     let mut w = fast_window(DiacraftApp::new(open_in(&dir, "ops.vsdx", &two_squares()), None).with_inline_pictures(bundled_drawer()), WIDE);
@@ -894,8 +876,8 @@ fn the_options_dialog_says_the_developer_choice_is_for_this_window_only() {
         .filter(|v| v.contains("Tick Developer"))
         .collect();
     assert_eq!(words.len(), 1, "{words:?}");
-    assert!(words[0].contains("for this window only") && words[0].contains("not saved"), "{}", words[0]);
-    assert!(!words[0].contains("off until you do"), "{}", words[0]);
+    assert!(words[0].contains("kept with your settings") && words[0].contains("as you left it"), "{}", words[0]);
+    assert!(!words[0].contains("for this window only") && !words[0].contains("not saved"), "{}", words[0]);
 }
 
 // ---- narrow and wide --------------------------------------------------------------------------------------------------------------------------
@@ -1036,8 +1018,8 @@ fn the_draw_tab_has_an_operations_menu_with_the_items_of_the_developer_tabs() {
     assert_eq!(group.top_level().len(), 1, "the Operations menu is the group's one control");
 }
 
-/// The Draw tab's button and its nine rows in common with the Developer tab's are enabled exactly when the Developer tab's are, for every selection: nothing, one shape, two, a locked shape first
-/// (Subtract and Offset), a locked shape second (Offset alone) and a group.
+/// The Draw tab's button and its nine rows in common with the Developer tab's are enabled exactly when the Developer tab's are, for every selection: nothing, one shape (every row),
+/// two, a locked shape first or second (Offset and Update Alignment Box, which delete nothing) and a group (every row).
 #[test]
 fn the_draw_tabs_operations_menu_is_enabled_as_the_developer_tabs_is() {
     let locked = [painted(1, (3.0, 3.0, 2.0, 2.0), RED, &cell("LockDelete", "1")), painted(2, (4.0, 4.0, 2.0, 2.0), BLUE, "")].concat();
@@ -1072,7 +1054,7 @@ fn the_draw_tabs_operations_menu_is_enabled_as_the_developer_tabs_is() {
     // What those states are, so that two empty answers do not agree by chance.
     assert_eq!(
         seen,
-        [("nothing", false, 0), ("A", true, 4), ("A, B", true, 9), ("a locked A, B", true, 3), ("B, a locked A", true, 2), ("A, a group", true, 1)]
+        [("nothing", false, 0), ("A", true, 9), ("A, B", true, 9), ("a locked A, B", true, 2), ("B, a locked A", true, 2), ("A, a group", true, 9)]
     );
 }
 
@@ -1096,10 +1078,10 @@ fn each_of_the_five_runs_from_the_draw_tab() {
         hit(&mut w, &menu_row(op));
         assert!(w.state().notice().is_none(), "{op}: {:?}", w.state().notice());
         assert_eq!(undo_steps(&w), (steps.0 + 1, 0), "{op} is one undo step");
-        assert!(w.state().selection().is_empty(), "{op}: nothing stays selected");
         assert_eq!(journal_ids(&w, command), [1, 2], "{op} sends the shapes in the order they were selected");
         let ids = shape_ids(&w);
         assert_eq!(ids.len(), made, "{op}");
+        assert_eq!(w.state().selection(), &ids[ids.len() - 1..], "{op}: the last shape made is selected, and no other");
         if op == "Union" {
             assert!(near(frame_of(&w, ids[0]), (3.0, 3.0, 3.0, 3.0)), "{:?}", frame_of(&w, ids[0]));
             assert_eq!(fill_of(&w, ids[0]), Some(Rgb(255, 0, 0)), "the first shape's formatting");
@@ -1181,121 +1163,17 @@ fn polygon_circle(id: u32, (cx, cy): (f64, f64)) -> String {
     shape(id, &[placed(cx - 1.0, cy - 1.0, 2.0, 2.0), geometry].concat())
 }
 
-fn dialog_state(w: &Window, key: &str) -> serde_json::Value {
+pub(crate) fn dialog_state(w: &Window, key: &str) -> serde_json::Value {
     w.state().window_state()[key].clone()
 }
 
 /// Types `text` into the box called `name` of a dialog, replacing what it holds.
-fn type_into(w: &mut Window, name: &str, text: &str) {
+pub(crate) fn type_into(w: &mut Window, name: &str, text: &str) {
     let at = w.state().element(name).unwrap_or_else(|| panic!("{name} is not drawn")).rect.center();
     click(w, at);
     w.rest();
     key(w, Key::A, CTRL);
     type_text(w, text);
-}
-
-/// Offset's row opens its dialog with the distance of R40 (0.25 inch) in the box, nothing is sent until OK, and OK makes the two copies of the shape selected, keeps the
-/// original, leaves nothing selected and is one undo step; Cancel and Escape change nothing.
-#[test]
-fn offset_opens_its_dialog_with_a_quarter_of_an_inch_and_ok_makes_the_two_copies_in_one_undo_step() {
-    let dir = TempDir::new("ops-offset");
-    let mut w = wide(&dir, &two_squares());
-    click_at(&mut w, A_ONLY.0, A_ONLY.1);
-    let (revision, steps) = (w.state().session().revision(), undo_steps(&w));
-    assert!(dialog_state(&w, "offsetDialog").is_null());
-    run_from_menu(&mut w, "Offset");
-    assert_eq!(dialog_state(&w, "offsetDialog"), "0.25 in", "0.25 inch");
-    for name in ["offset.distance", "offset.ok", "offset.cancel"] {
-        assert!(w.state().element(name).is_some_and(|e| e.enabled), "{name}");
-    }
-    assert_eq!((w.state().session().revision(), undo_steps(&w)), (revision, steps), "nothing is sent before OK");
-    // Cancel and Escape change nothing.
-    hit(&mut w, "offset.cancel");
-    assert!(dialog_state(&w, "offsetDialog").is_null());
-    run_from_menu(&mut w, "Offset");
-    key(&mut w, Key::Escape, Modifiers::NONE);
-    assert!(dialog_state(&w, "offsetDialog").is_null(), "Escape is Cancel");
-    assert_eq!((w.state().session().revision(), undo_steps(&w), shape_ids(&w)), (revision, steps, vec![1, 2]));
-    assert_eq!(w.state().selection(), [1], "and the shape is still selected");
-    // OK: the original stays and its two copies are in front of the drawing.
-    run_from_menu(&mut w, "Offset");
-    hit(&mut w, "offset.ok");
-    assert!(dialog_state(&w, "offsetDialog").is_null(), "OK closes it");
-    assert_eq!(shape_ids(&w).len(), 4, "the two squares and the two copies of A: {:?}", shape_ids(&w));
-    assert_eq!(&shape_ids(&w)[..2], [1, 2], "the originals stay in their places");
-    assert_eq!(undo_steps(&w), (steps.0 + 1, 0), "one undo step");
-    assert!(w.state().selection().is_empty(), "nothing is selected after it");
-    let d = w.state().session().document().unwrap();
-    let copies: Vec<(u32, f64)> = shape_ids(&w)[2..].iter().map(|id| (*id, num_of(d, *id, "Width"))).collect();
-    assert!(
-        (copies[0].1 - 2.5).abs() < 1e-6 && (copies[1].1 - 1.5).abs() < 1e-6,
-        "A is 2 across, grown and shrunk by a quarter on each side: {copies:?}"
-    );
-    // Ctrl+Z brings the drawing back.
-    key(&mut w, Key::Z, CTRL);
-    assert_eq!(shape_ids(&w), [1, 2]);
-    assert_eq!(w.state().ui_panics(), 0);
-}
-
-/// The number of the cell `name` of shape `id` of the first page.
-fn num_of(d: &diacraft_doc::Document, id: u32, name: &str) -> f64 {
-    let at = d.find_shape(diacraft_doc::Owner::Page(1), id).expect("the shape");
-    d.shape(&at).and_then(|s| s.sheet.cell(name)).and_then(|c| c.value.as_ref()).and_then(|v| v.number()).unwrap_or(f64::NAN)
-}
-
-/// A typed distance is read in the page's unit, a refusal is the engine's or the measure's words in the dialog, which stays open and changes nothing, and typing again
-/// clears them.
-#[test]
-fn offsets_box_takes_a_length_and_refuses_the_rest_in_words_and_the_dialog_stays_open() {
-    let dir = TempDir::new("ops-offset-words");
-    let mut w = wide(&dir, &two_squares());
-    click_at(&mut w, A_ONLY.0, A_ONLY.1);
-    run_from_menu(&mut w, "Offset");
-    let (revision, steps) = (w.state().session().revision(), undo_steps(&w));
-    for (typed, why) in [
-        ("0", "distance above 0"),
-        ("-1", "distance above 0"),
-        ("0.00001", "at least 0.0001"),
-        ("abc", "length"),
-        ("", "length"),
-        ("1,5", "comma"),
-        ("1e999", "length"),
-    ] {
-        type_into(&mut w, "offset.distance", typed);
-        hit(&mut w, "offset.ok");
-        assert!(!dialog_state(&w, "offsetDialog").is_null(), "{typed:?}: the dialog stays open");
-        let words = w.state().element("offset.error").unwrap_or_else(|| panic!("{typed:?}: the refusal is said")).clone();
-        assert!(words.enabled);
-        assert_eq!((w.state().session().revision(), undo_steps(&w)), (revision, steps), "{typed:?}: nothing changed");
-        let _ = why;
-    }
-    // A length with a unit is read as it says: a foot is twelve inches, 0.5 in grows the square by half an inch.
-    type_into(&mut w, "offset.distance", "0.5 in");
-    hit(&mut w, "offset.ok");
-    assert!(dialog_state(&w, "offsetDialog").is_null());
-    let d = w.state().session().document().unwrap();
-    let copies: Vec<f64> = shape_ids(&w)[2..].iter().map(|id| num_of(d, *id, "Width")).collect();
-    assert!((copies[0] - 3.0).abs() < 1e-6 && (copies[1] - 1.0).abs() < 1e-6, "{copies:?}");
-}
-
-/// On a metric page the dialog starts with 6 mm, and a number with no unit is in millimetres.
-#[test]
-fn on_a_metric_page_the_distance_starts_at_six_millimetres_and_a_bare_number_is_in_millimetres() {
-    let dir = TempDir::new("ops-offset-metric");
-    let mut w = wide(&dir, &two_squares());
-    run_command(&mut w, "page.scale", json!({"preset": "metric_1_100"}));
-    run_command(&mut w, "edit.select", json!({"ids": [1]}));
-    run_from_menu(&mut w, "Offset");
-    assert_eq!(dialog_state(&w, "offsetDialog"), "6 mm", "6 mm on a metric page");
-    // A number with no unit is in the page's unit, millimetres: 12 grows the square by 12 mm a side on the drawing, which at 1 to 100 is 0.12 mm of paper (a hundredth).
-    type_into(&mut w, "offset.distance", "12");
-    hit(&mut w, "offset.ok");
-    assert!(dialog_state(&w, "offsetDialog").is_null());
-    let d = w.state().session().document().unwrap();
-    let copies: Vec<f64> = shape_ids(&w)[2..].iter().map(|id| num_of(d, *id, "Width")).collect();
-    // 12 mm of drawing is 12/25.4 inches at the drawing's scale, over 100 on paper: 0.0047 inch each side of a square two inches across.
-    let side = 12.0 / 25.4 / 100.0;
-    assert!((copies[0] - (2.0 + 2.0 * side)).abs() < 1e-6, "{copies:?} {side}");
 }
 
 /// Fit Curve is in the Draw tab's Operations menu (and not in the Developer tab's), opens a dialog with a tolerance and three boxes, and OK fits the shape selected in place

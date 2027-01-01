@@ -468,7 +468,7 @@ pub(super) fn too_large(len: usize) -> bool {
 }
 
 /// The element a frame keeps for its object: the first `draw:object-ole` among the shape's kept nodes. Every node looked at is a step.
-pub(super) fn object_element(shape: &Shape) -> Option<&RawElement> {
+pub(in crate::write) fn object_element(shape: &Shape) -> Option<&RawElement> {
     let slot = shape.ext.get()?;
     for placed in slot.odf.kept.kept.iter() {
         crate::work::object_frames(1);
@@ -546,7 +546,7 @@ fn cell_text<'s>(shape: &'s Shape, name: &str) -> Option<&'s str> {
 }
 
 /// The attributes of an object shape's `ForeignData`: `ForeignType` `Object`, then the attributes that rode with the frame in their order, or the defaults.
-fn object_attrs(shape: &Shape, foreign: &ForeignData) -> RawAttrs {
+pub(in crate::write) fn object_attrs(shape: &Shape, foreign: &ForeignData) -> RawAttrs {
     // A VSDX object that crossed an `.odg` says `Object` already: its attributes stand, in the order the file gave them.
     if foreign.attr("ForeignType") == Some("Object") {
         return foreign.attrs.clone();

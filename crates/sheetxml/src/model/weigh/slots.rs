@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use diacraft_doc::{Ext, Kept, OdfPage, OdfRow, OdfShape, OdfText, OdfTextStyle, Passthrough, RawAttrs, RawElement};
+use diacraft_doc::{Ext, Kept, Master, OdfPage, OdfRow, OdfShape, OdfText, OdfTextStyle, Page, Passthrough, RawAttrs, RawElement};
 
 use super::Weigh;
 use crate::model::gauge::Gauge;
@@ -14,6 +14,8 @@ use crate::model::gauge::Gauge;
 const SLOT_BYTES: u64 = 512;
 /// What the words of a held value's group and stamp are as written, at the most: eight letters and sixteen digits.
 const WORDS_XML: u64 = 24;
+/// The attributes of the place of a link in a text.
+const PLACE_ATTRS: u64 = 5;
 
 /// A held value's attributes and kept nodes, and the same of the value in its place before.
 type Held<'a> = (&'a RawAttrs, &'a Passthrough);
@@ -24,6 +26,33 @@ impl Weigh {
         if let Some(g) = self.gauge.as_deref_mut() {
             f(g);
         }
+    }
+
+    /// What the part of a page says beside its sheet, its shapes and its connects: its root, and all that the page keeps. **A save makes what an object keeps one child of the root**, its
+    /// attributes and its nodes with its slot, and counts the root as a child of its own, which has the attributes that a newer build wrote there. The two together are no less than either.
+    pub(super) fn page_beside_its_sheet(&mut self, page: &Page, was: Option<&Page>) {
+        self.said(|g| {
+            g.element(10);
+            for said in [Some(&page.name), page.name_u.as_ref()].into_iter().flatten() {
+                g.unpriced(said);
+            }
+        });
+        self.raw(&page.raw, was.map(|p| &p.raw));
+        self.passthrough(&page.passthrough, was.map(|p| &p.passthrough));
+        self.slot(&page.ext, was.map(|p| &p.ext), Weigh::odf_page);
+    }
+
+    /// [`Weigh::page_beside_its_sheet`] of a master.
+    pub(super) fn master_beside_its_sheet(&mut self, master: &Master, was: Option<&Master>) {
+        self.said(|g| {
+            g.element(10);
+            for said in [&master.name, &master.name_u, &master.unique_id, &master.icon].into_iter().flatten() {
+                g.unpriced(said);
+            }
+        });
+        self.raw(&master.raw, was.map(|m| &m.raw));
+        self.passthrough(&master.passthrough, was.map(|m| &m.passthrough));
+        self.kept_slot(&master.ext, was.map(|m| &m.ext));
     }
 
     /// The slot of a shape.
@@ -39,11 +68,6 @@ impl Weigh {
     /// The slot of a text.
     pub(super) fn text_slot(&mut self, slot: &Ext<OdfText>) {
         self.slot(slot, None, |w, odf, _| w.odf_text(odf));
-    }
-
-    /// The slot of a page.
-    pub(super) fn page_slot(&mut self, slot: &Ext<OdfPage>, was: Option<&Ext<OdfPage>>) {
-        self.slot(slot, was, Weigh::odf_page);
     }
 
     /// The slot of an object whose ODF side is a kept pair as well: a cell's extra, a section, a sheet, a connect, a master and a foreign object.
@@ -164,7 +188,7 @@ impl Weigh {
         self.bag(&odf.units, was.map(|o| &o.units));
     }
 
-    /// A text's slot: its kept markup, and for each paragraph its style, its elements, its list levels and its runs.
+    /// A text's slot: its kept markup, for each paragraph its style, its elements, its list levels and its runs, and where its links stand.
     fn odf_text(&mut self, odf: &OdfText) {
         self.said(|g| g.element(0));
         self.kept_pair(&odf.kept, None);
@@ -185,6 +209,13 @@ impl Weigh {
                 self.text_style(&run.style);
                 self.element_in(run.element.as_ref());
             }
+        }
+        if let Some(links) = &odf.links {
+            self.said(|g| {
+                g.element(2);
+                g.xml = g.xml.saturating_add(WORDS_XML);
+                g.elements(u64::try_from(links.places.len()).unwrap_or(u64::MAX), PLACE_ATTRS);
+            });
         }
     }
 

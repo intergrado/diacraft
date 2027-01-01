@@ -25,7 +25,7 @@ use diacraft_doc::data_sets::{Conflict, ConflictKind, DataSet, Key, MAX_DATA_SET
 use serde_json::{Map, Value, json};
 
 use crate::cmd::data_link::{data_set, has_data_set, headings_in, no_set, refused, set_answer, time_text};
-use crate::cmd::data_linking::refuse_locked;
+use crate::cmd::data_linking::{graphic_room, refuse_locked};
 use crate::cmd::params::{optional_bool, optional_whole};
 use crate::cmd::{CommandSpec, ReadHalf, optional_text, required_text, required_u32};
 use crate::data_refresh::{self, RowsByKey};
@@ -41,10 +41,10 @@ use trust::Trust;
 // The names of the undo steps, in the build's own words for now.
 const REFRESH_STEP: &str = "Refresh Data";
 /// What Undo offers after Change Data Source, and so after any change `data.configure_refresh` makes.
-const CONFIGURE_STEP: &str = "Configure Data Refresh";
+const CONFIGURE_STEP: &str = crate::step!("Configure Data Refresh");
 const RESOLVE_STEP: &str = "Resolve Conflict";
 /// What Undo offers after Keep Shape: the conflict is deleted. The other actions keep the project's own words for now.
-const KEEP_STEP: &str = "Delete Conflict";
+const KEEP_STEP: &str = crate::step!("Delete Conflict");
 
 /// The longest interval of an automatic refresh, in minutes: a day, where the dialog's spinner ends.
 const MAX_INTERVAL: u32 = 1_440;
@@ -282,10 +282,10 @@ fn refresh(s: &mut Session, p: &Value) -> Result<Value> {
     let (read, page) = sets_read(s, p, ID)?;
     let now = s.now();
     let time = now.and_then(time_text);
-    let above = page.map_or(0, |page| s.id_floor(page));
+    let room = graphic_room(s, page);
     let named: Vec<(u32, String)> = read.iter().map(|one| (one.set.id(), one.set.name().to_owned())).collect();
     let applying = s.edit_if(REFRESH_STEP, |doc| {
-        let mut applying = Applying { page, above, results: Vec::new(), done: Vec::new() };
+        let mut applying = Applying { page, room, results: Vec::new(), done: Vec::new() };
         let mut changed = false;
         for SetRead { set, outcome } in read {
             match outcome {
@@ -296,7 +296,7 @@ fn refresh(s: &mut Session, p: &Value) -> Result<Value> {
         Ok((applying, changed))
     })?;
     if let Some(page) = page {
-        s.note_id(page, applying.above);
+        s.note_id(page, applying.room.above);
     }
     if let Some(now) = now {
         let drawing = s.document_serial();

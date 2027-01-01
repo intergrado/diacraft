@@ -24,9 +24,9 @@ impl<'s, 'a> Other<'s, 'a> {
 
     /// The right edge of what must lie wholly left of a shape for its entity-relation end to take the left side: the upright box of the other shape, or the other end's own
     /// place when that end is fixed or free.
-    pub(super) fn right_edge(&self) -> Option<f64> {
+    pub(in crate::model::connectors::ends) fn right_edge(&self) -> Option<f64> {
         match &self.spec.tgt {
-            Some(tgt) if self.spec.fixed.is_none() => Some(tgt.xf.upright_box().right()),
+            Some(tgt) if self.spec.fixed.is_none() && !tgt.is_centre() => Some(tgt.xf.upright_box().right()),
             _ => self.anchor.map(|at| at.x),
         }
     }

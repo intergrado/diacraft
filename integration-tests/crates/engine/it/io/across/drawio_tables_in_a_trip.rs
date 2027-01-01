@@ -1,7 +1,7 @@
 //! A draw.io table keeps its lines and its title after a `.drawio` save, and is a table again when its cells say where the lines are (
 //! and M-OUT-GEO).
 
-use diacraft_doc::{Document, Shape};
+use diacraft_doc::{Document, Section, Shape};
 use diacraft_engine::Session;
 use diacraft_testkit::mxfile::{ROOT_CELLS, mxfile};
 use serde_json::json;
@@ -68,11 +68,21 @@ fn number(shape: &Shape, name: &str) -> f64 {
     cell_value(shape, name).unwrap_or_else(|| panic!("no number in {name}"))
 }
 
-/// The pieces of every `Geometry` section of the table past its box, as shares of the box.
+/// Whether a section is one closed path (the box, or a title's fill), which is no line of the table's.
+fn closed(section: &Section) -> bool {
+    let point = |row: &diacraft_doc::Row| {
+        let value = |name: &str| row.cells.get(name).and_then(|c| c.value.as_ref()).and_then(diacraft_doc::Value::number);
+        value("X").zip(value("Y"))
+    };
+    let moves = section.rows.iter().filter(|row| row.row_type.as_deref() == Some("MoveTo")).count();
+    moves == 1 && section.rows.first().and_then(|row| point(row)) == section.rows.last().and_then(|row| point(row))
+}
+
+/// The pieces of every `Geometry` section of the table that is a line, as shares of the box.
 fn lines(table: &Shape) -> Vec<Piece> {
     let (w, h) = (number(table, "Width"), number(table, "Height"));
     let mut pieces = Vec::new();
-    for section in table.sheet.sections.iter().filter(|s| s.name.as_str() == "Geometry").skip(1) {
+    for section in table.sheet.sections.iter().filter(|s| s.name.as_str() == "Geometry" && !closed(s)) {
         let mut at = None;
         for row in &section.rows {
             let value = |name: &str| row.cells.get(name).and_then(|c| c.value.as_ref()).and_then(diacraft_doc::Value::number);

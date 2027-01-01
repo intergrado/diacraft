@@ -7,8 +7,16 @@
 //! group (the sketch's switch). Nothing of the shape's data or its place is copied, and a paint is
 //! one undo step: its commands run together as one `command.batch`.
 
+mod shape_held;
+mod words;
+
+pub(crate) use words::{Gesture, Words};
+
+use shape_held::ShapeHeld;
+
 use diacraft_engine::Result;
 use diacraft_engine::json_object;
+use diacraft_i18n::nc_;
 use serde_json::{Map, Value, json};
 
 use crate::app::DiacraftApp;
@@ -33,8 +41,10 @@ const SHAPE_KEYS: [&str; 13] = [
     "compound",
 ];
 
-/// What `shape.formatting` answers for a shape and `text.format` takes: the face, the size, the four styles, the colour, the alignment of the lines and of the block.
-const TEXT_KEYS: [&str; 9] = ["font", "size", "bold", "italic", "underline", "strike", "color", "align", "valign"];
+/// What `shape.formatting` answers for a shape and `text.format` takes: the face, the size, the styles and both kinds of line, the colour, the alignment of the lines and
+/// of the block. A look with no double line says so beside the single one, so that a doubly lined target takes the source's line.
+const TEXT_KEYS: [&str; 11] =
+    ["font", "size", "bold", "italic", "underline", "double_underline", "strike", "double_strike", "color", "align", "valign"];
 
 /// The most groups a press climbs through to the one that holds the shape pressed: a drawing's own nesting is far less, and a loop of parents (a bad file) ends.
 const MAX_DEPTH: usize = 64;
@@ -49,16 +59,18 @@ const PAINTER_ID: &str = "format.painter";
 /// What the painter holds: the look it picked up, and whether it stays on after a paint.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Painter {
-    /// The parameters of `shape.format` and of `text.format` that make a shape look as the source did (neither holds `ids` or `page`).
-    shape: Map<String, Value>,
-    text: Map<String, Value>,
-    /// The commands after those two that make a shape's gradients, shadow, reflection, glow, soft edges, bevel, 3-D rotation and sketch as the source's are, with their
-    /// parameters (`ids` and `page` not among them).
-    extra: Vec<(&'static str, Map<String, Value>)>,
-    /// The shape the look was taken from, and its page.
+    /// The parameters of `shape.format` and of `text.format` that make a shape look as the source did (neither holds `ids` or `page`), the commands after those two that
+    /// make its gradients, shadow, reflection, glow, soft edges, bevel, 3-D rotation and sketch as the source's are, and whether it is a pool or a lane whose body is open:
+    /// the pools and lanes painted stay open too. Empty where the source is no shape a paint can copy (a table cell, a new box not yet made).
+    held: ShapeHeld,
+    /// The shape the look was taken from, and its page: 0 for a new box, which is no shape yet.
     from: (u32, u32),
+    /// The drawing the look was taken from (`UiState::generation`): a pattern master of that drawing is not named in another drawing.
+    drawing: u64,
     /// A double click: the painter stays on after a paint, until Escape or another tool.
     keep: bool,
+    /// Picked up over an open text: the look of its characters, for the words the person selects in it.
+    pub(crate) words: Option<Words>,
 }
 
 impl Painter {
@@ -79,16 +91,36 @@ impl DiacraftApp {
         self.ui.edit.painter.is_some()
     }
 
-    /// Whether the painter stays on after a paint (a double click), `None` while it is off: for `window_state`.
+    /// Whether the painter stays on after a paint (a double click) and whether it paints `words` of the open text or a `shape`, `None` while it is off: for `window_state`.
     pub(crate) fn format_painter_state(&self) -> Option<Value> {
-        self.ui.edit.painter.as_ref().map(|p| json!({"keep": p.keeps(), "from": p.source()}))
+        let paints = if self.painter_words_on() { "words" } else { "shape" };
+        self.ui.edit.painter.as_ref().map(|p| json!({"keep": p.keeps(), "from": p.source(), "paints": paints}))
+    }
+
+    /// Whether a text is open that the painter works in: one that is typed into, and not one shown for reading.
+    pub(crate) fn painter_fits_the_box(&self) -> bool {
+        self.ui.edit.editing_text() && !self.reviewing()
+    }
+
+    /// Whether the painter holds the look of characters and a text is open for it to paint.
+    pub(crate) fn painter_words_on(&self) -> bool {
+        self.painter_fits_the_box() && self.ui.edit.painter.as_ref().is_some_and(|painter| painter.words.is_some())
+    }
+
+    /// Escape, over the open text with the painter on and no menu open, puts the painter down and leaves the text. → whether it did.
+    pub(crate) fn painter_takes_escape(&mut self, ctx: &egui::Context) -> bool {
+        if !self.painter_words_on() || self.ui.menu_was_open || !ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
+            return false;
+        }
+        self.ui.edit.painter = None;
+        true
     }
 
     /// Whether the command `format.painter` can run now: it needs a shape to copy, and it can always be put down.
     pub(crate) fn format_painter_enabled(&self) -> std::result::Result<(), String> {
         if self.session().document().is_none() {
             Err("no document open".to_owned())
-        } else if self.ui.edit.painter.is_none() && self.ui.edit.selection().is_empty() {
+        } else if self.ui.edit.painter.is_none() && self.ui.edit.selection().is_empty() && !self.painter_fits_the_box() {
             Err("nothing is selected".to_owned())
         } else {
             Ok(())
@@ -109,8 +141,12 @@ impl DiacraftApp {
         self.pick_up(keep)
     }
 
-    /// Picks the look of the first shape selected up. With more shapes selected the others are painted at once.
+    /// Picks the look of the first shape selected up. With more shapes selected the others are painted at once. Over an open text it picks up the look of its
+    /// characters and of its shape, and the text stays open.
     fn pick_up(&mut self, keep: bool) -> Result<()> {
+        if self.painter_fits_the_box() {
+            return self.pick_up_in_text(keep);
+        }
         let (page, ids) = self.selection_target("format.painter")?;
         let Some(&source) = ids.first() else { return Err(bad(PAINTER_ID, "nothing is selected")) };
         // The painter is a mode: a tool that was on is put down.
@@ -122,14 +158,8 @@ impl DiacraftApp {
                 "the Format Painter cannot copy from a shape that is in a group: select the group, or a shape that is not in one",
             ));
         }
-        let answer = self.execute("shape.formatting", &json!({"ids": [source], "page": page}))?;
-        let look = answer
-            .get("shapes")
-            .and_then(Value::as_array)
-            .and_then(|shapes| shapes.first())
-            .ok_or_else(|| bad(PAINTER_ID, "the shape has no formatting to copy"))?;
-        let (shape, text) = held_from(look);
-        let painter = Painter { shape, text, extra: extras_from(look), from: (source, page), keep };
+        let held = self.shape_held(page, source)?;
+        let painter = Painter { held, from: (source, page), drawing: self.ui.generation, keep, words: None };
         let others: Vec<u32> = ids.iter().copied().filter(|id| *id != source).collect();
         if others.is_empty() {
             self.ui.edit.painter = Some(painter);
@@ -139,6 +169,44 @@ impl DiacraftApp {
         self.paint(&painter, page, &others)?;
         self.ui.edit.painter = keep.then_some(painter);
         Ok(())
+    }
+
+    /// What the shape `source` of `page` looks like.
+    fn shape_held(&mut self, page: u32, source: u32) -> Result<ShapeHeld> {
+        let answer = self.execute("shape.formatting", &json!({"ids": [source], "page": page}))?;
+        let look = answer
+            .get("shapes")
+            .and_then(Value::as_array)
+            .and_then(|shapes| shapes.first())
+            .ok_or_else(|| bad(PAINTER_ID, "the shape has no formatting to copy"))?;
+        let (shape, text) = held_from(look);
+        let open_body = look.get("open_body").and_then(Value::as_bool).unwrap_or(false);
+        Ok(ShapeHeld { shape, text, extra: extras_from(look), open_body })
+    }
+
+    /// The painter over an open text: the look of the characters selected (of the first of them), or of the run before a caret, and of the shape that holds the text,
+    /// which a press on another shape paints. The box stays as it is.
+    fn pick_up_in_text(&mut self, keep: bool) -> Result<()> {
+        let format = self.painter_words_look().ok_or_else(|| bad(PAINTER_ID, "the text has not been drawn yet"))?;
+        let Some((page, id)) = self.painter_box() else { return Err(bad(PAINTER_ID, "the text has not been drawn yet")) };
+        // A new box is no shape yet, and a table keeps the fills and lines of its cells: neither gives a shape's look.
+        let held = if id == 0 || self.table_cell_open() { ShapeHeld::default() } else { self.shape_held(page, id)? };
+        self.set_tool(crate::edit::Tool::Pointer);
+        self.ui.edit.painter = Some(Painter { held, from: (id, page), drawing: self.ui.generation, keep, words: Some(Words::new(format)) });
+        Ok(())
+    }
+
+    /// The new box was made as the shape `made` of `page` (none with no characters): the painter takes its look for a press on another shape, and is put down where
+    /// there is no look to give.
+    pub(crate) fn painter_box_made(&mut self, page: u32, made: Option<u32>) {
+        if !self.ui.edit.painter.as_ref().is_some_and(|painter| painter.words.is_some() && painter.from.0 == 0) {
+            return;
+        }
+        let held = made.and_then(|id| self.shape_held(page, id).ok().map(|held| (id, held)));
+        match (held, self.ui.edit.painter.as_mut()) {
+            (Some((id, held)), Some(painter)) => (painter.held, painter.from) = (held, (id, page)),
+            _ => self.ui.edit.painter = None,
+        }
     }
 
     /// Paints `ids` of the page on view with what the painter holds, and puts it down unless it stays on.
@@ -158,8 +226,17 @@ impl DiacraftApp {
     /// with nothing in one of them leaves it out.
     fn paint(&mut self, painter: &Painter, page: u32, ids: &[u32]) -> Result<()> {
         let mut steps: Vec<Value> = Vec::with_capacity(11);
-        let own = [("shape.format", &painter.shape), ("text.format", &painter.text)];
-        let extra = painter.extra.iter().map(|(command, held)| (*command, held));
+        let held = &painter.held;
+        // A pattern master of the drawing is named only in the drawing it came from, and not in the window of a master: in another drawing the rest of the look is painted and the
+        // pattern is left as the target has it.
+        let mut shape = held.shape.clone();
+        if painter.drawing != self.ui.generation || self.session().master_windows().any(|window| window.in_front) {
+            for key in ["fill_pattern_master", "line_pattern_master", "begin_arrow_master", "end_arrow_master", "pattern_stencil"] {
+                shape.remove(key);
+            }
+        }
+        let own = [("shape.format", &shape), ("text.format", &held.text)];
+        let extra = held.extra.iter().map(|(command, held)| (*command, held));
         for (command, held) in own.into_iter().chain(extra) {
             if held.is_empty() {
                 continue;
@@ -172,12 +249,42 @@ impl DiacraftApp {
         if steps.is_empty() {
             return Err(bad(PAINTER_ID, "the shape has no formatting to copy"));
         }
-        self.execute("command.batch", &json!({"commands": steps, "label": "Paste Format"})).map(|_| ())
+        // Last, for a colour, a pattern or a gradient above fills the body of a pool.
+        if held.open_body {
+            let parts = self.parts_with_a_body(page, ids)?;
+            if !parts.is_empty() {
+                steps.push(json!({"command": "shape.format", "params": {"ids": parts, "page": page, "fill": "default"}}));
+            }
+        }
+        self.execute("command.batch", &json!({"commands": steps, "label": nc_!("command", "Paste Format")})).map(|_| ())
+    }
+
+    /// The pools and lanes among `ids` that take a format: those whose look says whether the body is open, and that no `LockFormat` keeps.
+    fn parts_with_a_body(&mut self, page: u32, ids: &[u32]) -> Result<Vec<u32>> {
+        let answer = self.execute("shape.formatting", &json!({"ids": ids, "page": page}))?;
+        let looks = answer.get("shapes").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
+        let parts = looks.iter().filter(|look| look.get("open_body").is_some());
+        let parts: Vec<u64> = parts.filter_map(|look| look.get("id").and_then(Value::as_u64)).collect();
+        let mut free = Vec::with_capacity(parts.len());
+        for id in parts.into_iter().filter_map(|id| u32::try_from(id).ok()) {
+            let lock = self.execute("sheet.cell", &json!({"id": id, "page": page, "cell": "LockFormat"}))?;
+            let value = lock.get("value");
+            let locked = value.and_then(Value::as_bool).unwrap_or(false) || value.and_then(Value::as_f64).is_some_and(|n| n != 0.0);
+            if !locked {
+                free.push(id);
+            }
+        }
+        Ok(free)
     }
 
     /// A press on the drawing area while the painter is on: the shape under the pointer (the group it is in, as a group is painted whole) is painted; a press on the
     /// bare page changes nothing. **The press is the painter's either way**, so no drag, no rubber band and no selection start under it.
     pub(crate) fn paint_press(&mut self, cx: &Cx, p: crate::edit::geom::P) {
+        // A new box that ends with nothing to give leaves nothing to paint with.
+        if self.ui.edit.painter.as_ref().is_some_and(|painter| painter.held.is_empty()) {
+            self.ui.edit.painter = None;
+            return;
+        }
         let Some(scene) = self.ui.edit.scene() else { return };
         let Some(mut target) = scene.hit(p, cx.reach(HIT_REACH)).map(|item| item.id) else { return };
         for _ in 0..MAX_DEPTH {
@@ -186,8 +293,12 @@ impl DiacraftApp {
                 None => break,
             }
         }
+        // The shape that held the text, on its own page, is painted with its own look, which changes nothing.
+        if self.ui.edit.painter.as_ref().is_some_and(|painter| painter.words.is_some() && painter.from == (target, cx.page)) {
+            return;
+        }
         if let Err(e) = self.paint_ids(&[target], false) {
-            self.set_notice(&e.to_string());
+            self.say_failure(&e);
         }
     }
 }
@@ -199,7 +310,8 @@ fn held_from(look: &Value) -> (Map<String, Value>, Map<String, Value>) {
         json_object(keys.iter().filter_map(|k| look.get(*k).filter(|v| !v.is_null()).map(|v| ((*k).to_owned(), v.clone()))))
     };
     let mut shape = pick(&SHAPE_KEYS);
-    // A hatch or stipple, or a solid fill, is a pattern `shape.format` takes (with the colour between its marks); a gradient the old way and a master are not.
+    // A hatch or stipple, or a solid fill, is a pattern `shape.format` takes by its number (with the colour between its marks); a master is named below, and a gradient the old way is held
+    // as a gradient.
     if look.get("fill_pattern").and_then(Value::as_u64).is_some_and(|n| (1..=24).contains(&n)) {
         for key in ["fill_pattern", "fill_background"] {
             if let Some(v) = look.get(key).filter(|v| !v.is_null()) {
@@ -208,7 +320,7 @@ fn held_from(look: &Value) -> (Map<String, Value>, Map<String, Value>) {
         }
     }
     // DiaCraft's own styles are named by their ids, and the numbers they stand on are not sent beside them (`shape.format` refuses the two together). A custom end that is not one of them
-    // names a master the painter cannot send, and is left as the target has it.
+    // names a master, which is sent below.
     for (number, named) in [("pattern", "dash_style"), ("begin_arrow", "begin_marker"), ("end_arrow", "end_marker")] {
         if let Some(id) = look.get(named).filter(|v| v.is_string()) {
             shape.remove(number);
@@ -217,8 +329,28 @@ fn held_from(look: &Value) -> (Map<String, Value>, Map<String, Value>) {
             shape.remove(number);
         }
     }
-    // A line that has no weight (a shape with no line) holds none: `shape.format` takes a weight above 0.
-    if shape.get("weight").and_then(Value::as_f64).is_some_and(|w| w <= 0.0) {
+    // A pattern master of the drawing that the source has as its fill, its line pattern or a line end is named by its master with the masters of the drawing. A shape with no master of
+    // one kind sends the plain number or colour, which takes the pattern of the target away.
+    let mut master = false;
+    for (key, number, named) in [
+        ("fill_pattern_master", "fill_pattern", None),
+        ("line_pattern_master", "pattern", Some("dash_style")),
+        ("begin_arrow_master", "begin_arrow", Some("begin_marker")),
+        ("end_arrow_master", "end_arrow", Some("end_marker")),
+    ] {
+        if named.is_some_and(|named| look.get(named).is_some_and(|v| v.is_string())) {
+            continue;
+        }
+        let Some(name) = look.get(key).and_then(Value::as_str) else { continue };
+        shape.remove(number);
+        shape.insert(key.to_owned(), json!(name));
+        master = true;
+    }
+    if master {
+        shape.insert("pattern_stencil".to_owned(), json!("document"));
+    }
+    // `shape.format` takes no weight below 0; 0 is a width of its own, a hairline, and is painted as any other.
+    if shape.get("weight").and_then(Value::as_f64).is_some_and(|w| w < 0.0) {
         shape.remove("weight");
     }
     (shape, pick(&TEXT_KEYS))
@@ -290,11 +422,11 @@ fn extras_from(look: &Value) -> Vec<(&'static str, Map<String, Value>)> {
     out
 }
 
-/// What `shape.sketch` is sent to give a shape the source's sketch, with `only`, which keeps defaults and a new seed out. **A source that draws one**: the switch it
+/// What `shape.sketch` is sent to give a shape the source's sketch, with `only`, which keeps defaults out. **A source that draws one**: the switch it
 /// draws with is the shape painted's own constant, so it stays sketched when the drawing's switch or theme gives no sketch any more; each of the four amounts is sent as the source
 /// takes it: the theme's call where the theme answers it (`theme`), else the value drawn, and one the source takes from a style is named in `from_style`, so that a shape that reads
-/// the same from its own styles goes on reading them. **The seed is never sent**: `shape.sketch` with `only` and the switch on leaves the shape painted the seed it
-/// holds, or gives it its first. **A source that draws none** sends the cells it holds (a switch held as off, its amounts) and no other, and one that holds none sends nothing.
+/// the same from its own styles goes on reading them. **The source's seed is never sent**: `fresh_seed` draws the shape painted one of its own at each paint. **A source
+/// that draws none** sends the cells it holds (a switch held as off, its amounts) and no seed, and one that holds none sends nothing.
 fn sketch_from(look: &Value) -> Option<Map<String, Value>> {
     let non_empty = |key: &str| look.get(key).and_then(Value::as_object).filter(|cells| !cells.is_empty());
     let mut params = match non_empty("sketch") {
@@ -302,6 +434,7 @@ fn sketch_from(look: &Value) -> Option<Map<String, Value>> {
             let link = effect_theme(look, "sketch");
             let held = look.get("sketch_held");
             let mut params = json_object(["on"].into_iter().filter_map(|key| drawn.get(key).map(|v| (key.to_owned(), v.clone()))));
+            params.insert("fresh_seed".to_owned(), json!(true));
             let mut from_style = Vec::new();
             for (key, cell) in SKETCH_AMOUNTS {
                 if link.is_some_and(|link| names_cell(link, cell)) {
@@ -404,8 +537,8 @@ fn effects_from(look: &Value) -> Vec<(&'static str, Map<String, Value>)> {
     let mut rotation = Map::new();
     match look.get("rotation_3d").and_then(Value::as_object) {
         Some(t) => {
-            // `shape.rotation_3d` has no field for the type: a perspective above 0 gives the target type 2, and a source of another type cannot be made the same on a shape
-            // whose type is 0. The angles and the other settings are copied as they are.
+            // `shape.rotation_3d` has no field for the type: a perspective above 0 gives the target type 2, an angle gives a flat target type 1, and an oblique source cannot
+            // be made the same. The angles and the other settings are copied as they are.
             for key in ["x", "y", "z", "perspective", "keep_text_flat", "distance_from_ground"] {
                 if let Some(v) = t.get(key).filter(|v| !v.is_null()) {
                     rotation.insert(key.to_owned(), v.clone());

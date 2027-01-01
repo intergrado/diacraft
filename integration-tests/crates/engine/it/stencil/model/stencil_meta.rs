@@ -507,11 +507,11 @@ fn a_new_drop_overwrites_no_authored_override_of_the_master_or_a_shape() {
     run(&mut s, "shape.resize", json!({"id": first, "x": 1.0, "y": 3.0, "width": 2.0, "height": 1.5}));
     run(&mut s, "sheet.set_cell", json!({"id": first, "cell": "Prop.Owner.Value", "formula": "\"Grace\""}));
     let (second, _) = drop_decision(&mut s, 1, 6.0, 4.0);
-    assert_eq!(s.document().unwrap().masters.len(), 1, "the drawing's master is used again");
+    assert_eq!(s.document().unwrap().masters.len(), 2, "the stencil's master comes beside the one a person changed");
     assert_size(&mut s, 1, first, (2.0, 1.5));
     assert_size(&mut s, 1, second, US);
-    for id in [first, second] {
-        assert_eq!(field(&fields(&mut s, 1, id), "Cost")["label"], "Price");
+    for (id, label) in [(first, "Price"), (second, "Cost")] {
+        assert_eq!(field(&fields(&mut s, 1, id), "Cost")["label"], label);
         assert_sides(&mut s, 1, id);
     }
     assert_eq!(field(&fields(&mut s, 1, first), "Owner")["value"], "Grace");
@@ -610,16 +610,19 @@ fn a_stencil_file_of_both_decision_masters_takes_the_description_else_the_name_a
     make_metric(&mut s, 2);
     drop_decision(&mut s, 1, 4.0, 4.0);
     drop_decision(&mut s, 2, 4.0, 4.0);
-    let masters: Vec<(u32, String)> = s.document().unwrap().masters.iter().map(|m| (m.id, m.unique_id.as_deref().unwrap().to_owned())).collect();
     let described = "A branch & <choice>";
-    run(&mut s, "master.alt_text", json!({"id": masters[0].0, "description": described}));
+    let first = s.document().unwrap().masters.get(0).unwrap().id;
+    run(&mut s, "master.alt_text", json!({"id": first, "description": described}));
+    // Read after the change, which gives the master another `UniqueID`.
+    let unique = s.document().unwrap().master(first).unwrap().unique_id.as_deref().unwrap().to_owned();
     let path = dir.path("decisions.vssx");
     run(&mut s, "file.save_as", json!({ "path": path }));
     let rows = master_rows(&path);
     assert_eq!(rows.len(), 2);
-    for (unique, prompt) in &rows {
-        let want = if *unique == masters[0].1 { described } else { "Decision" };
-        assert_eq!(prompt.as_deref(), Some(want), "{unique}");
+    for (row, prompt) in &rows {
+        // The second master, the metric one, took the free name, and a prompt that is not authored is its own name.
+        let want = if *row == unique { described } else { "Decision.1" };
+        assert_eq!(prompt.as_deref(), Some(want), "{row}");
     }
     let mut other = blank_session();
     let opened = run(&mut other, "stencil.open", json!({ "path": path }));
@@ -650,7 +653,9 @@ fn a_vsdx_file_keeps_the_masters_authored_alt_text_and_writes_no_prompt_of_the_c
     assert!(described.is_some(), "the authored description is read back");
     for m in masters.iter() {
         // No prompt is known, so the catalogue adds none: a writer that gives a master a prompt of its own takes the authored alt text, else the master's name.
-        assert!(matches!(m.raw.get("Prompt"), None | Some("A branch of the process" | "Decision")), "{:?}", m.raw.get("Prompt"));
-        assert_eq!(m.name.as_deref(), Some("Decision"));
+        assert!(matches!(m.raw.get("Prompt"), None | Some("A branch of the process" | "Decision" | "Decision.1")), "{:?}", m.raw.get("Prompt"));
     }
+    // The US master holds the name, and the metric one the free one.
+    let names: Vec<Option<&str>> = masters.iter().map(|m| m.name.as_deref()).collect();
+    assert_eq!(names, [Some("Decision"), Some("Decision.1")]);
 }

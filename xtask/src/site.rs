@@ -4,17 +4,26 @@
 mod app;
 mod cache;
 mod cdp;
+mod changelog_day;
 mod compare;
 mod downloads;
 mod dpr;
+mod glyphs;
 mod headers;
 mod html;
+mod languages;
 mod links;
 mod live;
 mod parts;
+mod previews;
+mod release_day;
 mod seo;
 mod settings;
+mod sheets;
+mod spelling;
 mod stencil_dir;
+mod stencil_rows;
+mod web_build;
 mod web_manifest;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -31,8 +40,7 @@ const FONT_KINDS: [&str; 5] = ["woff2", "woff", "ttf", "otf", "eot"];
 /// The folder of the files named by their hash.
 const HASHED_DIR: &str = "assets/hashed/";
 
-const USAGE: &str =
-    "usage: cargo xtask site [--write|--release|--web [--dist DIR] [--out DIR] [--app-out DIR] [--app-url URL] [--stencils DIR] [--module FILE]]";
+const USAGE: &str = "usage: cargo xtask site [--write|--day YYYY-MM-DD|--release|--web [--dist DIR] [--out DIR] [--app-out DIR] [--app-url URL] [--stencils DIR] [--module FILE]]";
 
 /// The most of the root `Cargo.toml` that is read, in bytes: the workspace's own is some 14 thousand, and a manifest of two megabytes is not one.
 const MAX_MANIFEST: u64 = app::MAX_TEXT;
@@ -57,6 +65,8 @@ struct File {
 enum Mode {
     Check,
     Write,
+    /// Set the day of the release, then write the pages.
+    Day(String),
     Release,
     /// Build the web app, put it in the site and check the result.
     Web(app::Web),
@@ -71,6 +81,7 @@ fn parse(args: &[&str]) -> Result<Mode, String> {
     match args {
         [] => Ok(Mode::Check),
         ["--write"] => Ok(Mode::Write),
+        ["--day", day] => Ok(Mode::Day((*day).to_owned())),
         ["--release"] => Ok(Mode::Release),
         ["--web", rest @ ..] => {
             let mut web = app::Web::default();
@@ -100,7 +111,31 @@ fn parse(args: &[&str]) -> Result<Mode, String> {
 pub(super) fn finisher(root: &Path) -> Result<Box<xtask::pages::help::site::Finish<'static>>, String> {
     let mut settings = settings::load(&root.join("site"), &workspace_version(root)?)?;
     settings.licences = workspace_licences(root)?;
-    Ok(Box::new(move |source: &str, name: &str| settings::finish_page(source, &settings, name)))
+    let languages = std::sync::Arc::new(languages::Languages::load(root)?);
+    let english = if languages.is_empty() { BTreeMap::new() } else { english_pages(root, &languages)? };
+    settings.languages = Some(languages.clone());
+    Ok(Box::new(move |source: &str, name: &str| {
+        let source = languages.translate_help_page(&settings, &english, source, name)?;
+        settings::finish_page(&source, &settings, name)
+    }))
+}
+
+/// The names of the English pages of the website, those that the help makes now included, so that a first `--write` knows them: what the links of a page of a
+/// language are read against.
+fn english_pages(root: &Path, languages: &languages::Languages) -> Result<BTreeMap<String, String>, String> {
+    let held = inventory(&root.join("site"))?;
+    let made = xtask::pages::help::translated::published_pages(root)?;
+    Ok(held
+        .into_iter()
+        .chain(made)
+        .filter(|name| name.ends_with(".html") && languages.of(name).is_none())
+        .map(|name| (name, String::new()))
+        .collect())
+}
+
+/// The pieces of the website of the repository at `root` that a catalog may translate, for `cargo xtask i18n`.
+pub(super) fn page_pieces(root: &Path) -> Result<Vec<xtask::code::i18n::pages::SitePage>, String> {
+    languages::read(root)
 }
 
 /// `cargo xtask web-dpr [DIR]`: the web app in a headless Chrome at device scale factors of 1, 1.5, 2 and 3, and a phone-sized page at 3 (`dpr.rs`).
@@ -165,8 +200,14 @@ fn run_with(dir: &Path, args: &[&str], env_app_url: Option<&str>) -> Result<(), 
     let files = inventory(dir)?;
     // The pages are made for the release of the workspace's version: each download link is a file of that release.
     let root = dir.parent().ok_or_else(|| format!("{}: the site folder has no parent", dir.display()))?;
+    if let Mode::Day(day) = &mode {
+        for name in release_day::set(root, dir, day)? {
+            println!("site: {name}: the release is dated {day}");
+        }
+    }
     let mut settings = settings::load(dir, &workspace_version(root)?)?;
     settings.licences = workspace_licences(root)?;
+    settings.languages = Some(std::sync::Arc::new(languages::Languages::load(root)?));
     // The feature comparison page is made from the data in the docs: read where the folder has the page, and said in a line, for the DiaCraft column is computed.
     if dir.join(compare::PAGE).is_file() {
         let comparison = compare::load(root)?;
@@ -175,8 +216,9 @@ fn run_with(dir: &Path, args: &[&str], env_app_url: Option<&str>) -> Result<(), 
     }
     if mode == Mode::Release {
         settings::release(&settings)?;
+        changelog_day::check(dir, &settings.version)?;
     }
-    let write = mode == Mode::Write;
+    let write = matches!(mode, Mode::Write | Mode::Day(_));
     let files = if write {
         for name in files.iter().filter(|n| n.ends_with(".html")) {
             let path = dir.join(name);
@@ -187,15 +229,19 @@ fn run_with(dir: &Path, args: &[&str], env_app_url: Option<&str>) -> Result<(), 
             html::utf8(&bytes).and_then(html::before_write).map_err(|e| format!("{name}: {e}"))?;
         }
         // The dates of the sitemap are the last commits' own: `--write` is the one command that reads the history.
-        settings::apply_with(dir, &settings, true, &settings::DateSource::Git(root))?;
+        say(&settings::apply_with(dir, &settings, true, &settings::DateSource::Git(root))?);
         // Generation may have created robots.txt and sitemap.xml.
         inventory(dir)?
     } else {
         files
     };
-    let (count, caching) = inspect(dir, &Origins::new(&settings.domain, &settings.app_url), files)?;
+    let (count, caching) = inspect(dir, root, &Origins::new(&settings.domain, &settings.app_url), files)?;
     if !write {
-        settings::apply(dir, &settings, false)?;
+        let report = settings::apply(dir, &settings, false)?;
+        say(&report);
+        if mode == Mode::Release {
+            report.release()?;
+        }
     }
     // Every download link is a file that the release workflow uploads and lists, and `site.json` names no other.
     let pages: Vec<String> = inventory(dir)?.into_iter().filter(|name| name.ends_with(".html")).collect();
@@ -211,9 +257,17 @@ fn run_with(dir: &Path, args: &[&str], env_app_url: Option<&str>) -> Result<(), 
     Ok(())
 }
 
+/// Prints what there is to say of the pages of the languages.
+fn say(report: &languages::Report) {
+    for line in report.lines() {
+        println!("site: {line}");
+    }
+}
+
 /// The check of a folder of the pages that `--web` made (`dir`, a copy of `site/`), for the settings it was made with: the same check as of `site/`, and the generated values current.
-fn check_pages(dir: &Path, settings: &settings::Settings) -> Result<(usize, cache::Summary), String> {
-    let found = inspect(dir, &Origins::new(&settings.domain, &settings.app_url), inventory(dir)?)?;
+/// `root` is the repository's, whose stencil index names the pictures a page may name that the folder lacks.
+fn check_pages(dir: &Path, root: &Path, settings: &settings::Settings) -> Result<(usize, cache::Summary), String> {
+    let found = inspect(dir, root, &Origins::new(&settings.domain, &settings.app_url), inventory(dir)?)?;
     settings::apply(dir, settings, false)?;
     Ok(found)
 }
@@ -321,7 +375,7 @@ fn inspect_file(dir: &Path, name: &str, origins: &Origins, hashed: bool) -> Resu
     Ok(file)
 }
 
-fn inspect(dir: &Path, origins: &Origins, names: Vec<String>) -> Result<(usize, cache::Summary), String> {
+fn inspect(dir: &Path, root: &Path, origins: &Origins, names: Vec<String>) -> Result<(usize, cache::Summary), String> {
     let mut files = BTreeMap::new();
     let all = names.clone();
     let hashed = names.iter().any(|name| name.starts_with(HASHED_DIR));
@@ -335,6 +389,9 @@ fn inspect(dir: &Path, origins: &Origins, names: Vec<String>) -> Result<(usize, 
             return Err(format!("missing {required}"));
         }
     }
+    sheets::hold(&mut files, root, origins)?;
+    spelling::check(dir, root, files.keys())?;
+    glyphs::check(dir, files.keys())?;
     // Fonts are the site's own files, and the policy says so in its own directive: `default-src` would allow them, and a reader of `_headers` would not see it.
     if fonts && !files.get("_headers").is_some_and(|headers| headers.font_src) {
         return Err("the site has fonts, but the policy of /* in _headers has no font-src 'self'".into());

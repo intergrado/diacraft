@@ -8,35 +8,47 @@
 
 mod drawn_dialog;
 mod need;
+mod places;
 
 pub use need::Need;
 
 pub(crate) use drawn_dialog::DrawnDialog;
+pub(crate) use places::place_text;
 
+use self::places::{control_of, menu_row_places, quick_access_places, topic_of, with_what_covers};
 use std::collections::{BTreeMap, BTreeSet};
 
 use diacraft_engine::{EngineError, Result, command_specs, shown};
-use diacraft_help::tables::{MapTarget, Place};
+use diacraft_help::tables::Place;
 use egui::{Context, Id, Pos2, Rect};
 use serde_json::{Map, Value};
 
 use super::{HOME, Place as HelpPlace, generated, links};
 use crate::app::DiacraftApp;
-use crate::commands::UI_COMMANDS;
-use crate::commands::optional_text;
+use crate::commands::{optional_text, ui_commands};
 use crate::panes::Pane;
+use crate::ribbon::context_menus::{CONTEXT_MENUS, ContextMenu};
+use crate::ribbon::controls::MINI_TAB;
 use crate::ribbon::spec;
 use crate::state::BackstagePage;
+use crate::window::inner_window::Window;
 
 /// Every dialog of the window. Each draws a help button with its id (`widgets::dialog_help`), and the help map has a row for each and for each tab
 /// (`integration-tests/crates/ui-egui/it/help/help_map.rs` holds the list to the real dialogs).
 pub const DIALOGS: &[Dialog] = &[
     plain("add_shape_data_set"),
+    // F8, and the search box: the dialog Align Shapes, its two directions and the box that makes a guide.
+    plain("align_shapes"),
     // Home, Arrange, Position, Array Shapes..., and View, Macros, Add-Ons, Extras.
     plain("array_shapes"),
     plain("ask_shape_data"),
     plain("assign_layer"),
+    // AutoCorrect Options of Options, Proofing, and the Exceptions window over it.
+    tabbed("auto_correct", &["autocorrect", "autoformat-as-you-type"]),
+    tabbed("auto_correct_exceptions", &["first-letter", "initial-caps"]),
     plain("behavior"),
+    // The Export Process Model card of Export.
+    plain("bpmn_export"),
     plain("callout_fields"),
     // New Data Graphic's question, asked by OK with shapes selected.
     plain("card_apply_new_graphic"),
@@ -44,12 +56,24 @@ pub const DIALOGS: &[Dialog] = &[
     plain("card_bin_copy"),
     plain("card_bin_permanent"),
     plain("card_break_master"),
+    plain("card_remove_pictures"),
     plain("card_changed"),
     plain("card_clear_recent"),
+    // The question a second close asks while the window waits for a file being written.
+    plain("card_close_wait"),
+    // The questions before recovery copies are taken away: before a box of the Save page is cleared, and before Discard All (the desktop's alone).
+    plain("card_kept_discard"),
+    plain("card_kept_remove"),
     plain("card_data_set_name"),
     plain("card_delete_data_graphic"),
     plain("rename_data_graphic"),
+    // Add to New Stencil... of a master's Add to My Shapes.
+    plain("my_shapes_new"),
     plain("card_delete_data_set"),
+    // Delete Pattern of Drawing Explorer, for a pattern in use.
+    plain("card_delete_pattern"),
+    // The question before a scenario of a simulation that holds values is deleted.
+    plain("card_delete_scenario"),
     // The message Delete and Apply of shape data sets show when a shape has LockCustProp on.
     plain("card_shape_data_protected"),
     plain("card_loading_stencils"),
@@ -60,11 +84,18 @@ pub const DIALOGS: &[Dialog] = &[
     plain("card_replace"),
     // The question before a link takes another's place.
     plain("card_replace_link"),
+    // The question before a BPMN file that holds more is replaced.
+    plain("card_replace_model"),
     // The cards of refreshing: the question before a file is read, the warning before Change Data Source, and the box of a data set that could not be read.
     plain("card_refresh_trust"),
     plain("card_change_source"),
     plain("card_refresh_error"),
+    // The card while the drawing in front is being saved.
+    plain("card_saving"),
+    // What a save with the changed window of a master in front leaves out, and the question as such a window closes.
+    plain("card_save_leaves_out"),
     plain("card_unsaved"),
+    plain("card_update_master"),
     tabbed("colors", &["standard", "custom"]),
     // Column Settings of the External Data window, and Types and Units, which its Data Type... opens.
     plain("column_settings"),
@@ -86,15 +117,23 @@ pub const DIALOGS: &[Dialog] = &[
     plain("define_shape_data"),
     // Home, Arrange, Position, More Distribute Options: the buttons that space three shapes or more, and the box that makes guides.
     plain("distribute"),
+    // Edit Documentation...: the card of the documentation of a BPMN shape, a flow, a lane or a page.
+    plain("documentation"),
     plain("field"),
     plain("find"),
     plain("fit_curve"),
     // Sub-address's Browse... of the Hyperlinks dialog: a page, a shape and a zoom.
     plain("hyperlink_target"),
     plain("hyperlinks"),
+    // Edit Icon, the editor of a master's icon.
+    plain("icon_editor"),
     // The Language window of Review, Language and of the status bar's language.
     plain("language"),
     plain("layer_properties"),
+    // The Shapes window: New Master and Master Properties are one dialog with two titles, and the question before a master that shapes use is deleted.
+    plain("new_master"),
+    plain("master_properties"),
+    plain("card_delete_master"),
     plain("licenses_window"),
     // The Automatic Link wizard of Link Data.
     plain("link_data"),
@@ -102,19 +141,39 @@ pub const DIALOGS: &[Dialog] = &[
     plain("move_shapes"),
     // New... of Layer Properties and of Assign to Layer.
     plain("new_layer"),
+    plain("off_page_reference"),
     plain("offset"),
-    tabbed("options", &["general", "proofing", "save", "language", "advanced", "customize-ribbon"]),
+    tabbed("options", &["general", "proofing", "save", "language", "advanced", "customize-ribbon", "quick-access-toolbar"]),
     plain("org_arrange"),
     plain("page"),
     tabbed("page_setup", &["print-setup", "page-size", "drawing-scale", "page-properties", "layout-and-routing", "alt-text"]),
     plain("paste_special"),
+    // New Pattern... and Properties... of Drawing Explorer's folders and rows of patterns.
+    plain("pattern"),
+    // The output options card of Export, for a picture made of pixels.
+    plain("picture_options"),
     // Edit Header & Footer of the Print view.
     plain("print_header_footer"),
+    // Process, Export, Process Document: the card of the report's pages and choices.
+    plain("process_document"),
+    plain("process_properties"),
+    // Process, BPMN, Resources: the card of the drawing's list, and the card of who does what on activities.
+    plain("resources"),
+    plain("activity_resources"),
+    // Simulation pane, a time of the kind User distribution: the card of its values and shares.
+    plain("user_distribution"),
     plain("protection"),
+    // Drawing Explorer: Protect Document on the drawing's row, and Define Styles with the Rename Style and Style Shape dialogs over it.
+    plain("protect_document"),
+    plain("define_styles"),
+    plain("rename_style"),
+    plain("style_shape"),
+    // Publish as PDF and its Options.
+    plain("publish_options"),
+    plain("publish_pdf"),
     // Quick Import's box, progress and failure.
     plain("quick_import"),
-    // Recover drawings: the recovery copies a start found, which File, Recover Drawings lists again (the desktop's alone).
-    #[cfg(not(target_arch = "wasm32"))]
+    // Recover drawings: the recovery copies a start found, which File, Recover Drawings lists again.
     plain("recovery"),
     // The Refresh Data box that Refresh All's menu opens.
     plain("refresh_data"),
@@ -125,6 +184,8 @@ pub const DIALOGS: &[Dialog] = &[
     tabbed("reports", &["run"]),
     plain("routing_spacing"),
     plain("ruler_grid"),
+    // The settings of a scenario of a simulation.
+    plain("scenario_settings"),
     plain("schedule"),
     // Insert, Text, ScreenTip: the box that edits one shape's tip.
     plain("screen_tip"),
@@ -140,7 +201,7 @@ pub const DIALOGS: &[Dialog] = &[
     // The Spelling window (F7, Review, Spelling).
     plain("spelling"),
     plain("splash"),
-    plain("symbol"),
+    tabbed("symbol", &["symbols", "special-characters"]),
     plain("template_setup"),
     tabbed("text", &["font", "character", "paragraph", "text-block", "tabs", "bullets"]),
     plain("theme_colours"),
@@ -188,7 +249,7 @@ impl DiacraftApp {
         let pressed = ctx.input_mut(|i| crate::commands::shortcuts::consume_exact(i, egui::Modifiers::NONE, egui::Key::F1));
         if pressed {
             if let Err(e) = self.execute("window.contextHelp", &serde_json::json!({})) {
-                self.set_notice(&e.to_string());
+                self.say_failure(&e);
             }
             ctx.request_repaint();
         }
@@ -230,6 +291,13 @@ impl DiacraftApp {
         {
             return dialog.places();
         }
+        // F1 pressed in a window that stands outside the program's window: where the pointer is says nothing of this one.
+        if let Some(window) = self.ui.panes.outside.keys_window() {
+            return vec![match window {
+                Window::Shapes => Place::Window("shapes".to_owned()),
+                Window::Pane(pane) => Place::Pane(pane.word().to_owned()),
+            }];
+        }
         // The control with the keyboard, then the one under the pointer.
         let mut places: Vec<Place> = [focused, pointer].into_iter().flatten().flat_map(|p| self.control_at(p)).collect();
         // The pane, area or page that has the keyboard, then the one under the pointer.
@@ -250,15 +318,18 @@ impl DiacraftApp {
         places
     }
 
+    /// The name of the smallest element starting with `prefix` that the last frame drew at `at`.
+    pub(crate) fn element_under(&self, prefix: &str, at: Pos2) -> Option<&str> {
+        self.elements()
+            .iter()
+            .filter(|e| e.window.is_none() && e.name.starts_with(prefix) && e.rect.contains(at))
+            .min_by(|a, b| a.rect.area().total_cmp(&b.rect.area()))
+            .map(|e| e.name.as_str())
+    }
+
     /// The places of the control drawn at `at` in the last frame: a row of a menu, a control of the ribbon, a tab, or a button of the Quick Access Toolbar.
     fn control_at(&self, at: Pos2) -> Vec<Place> {
-        let under = |prefix: &str| {
-            self.elements()
-                .iter()
-                .filter(|e| e.name.starts_with(prefix) && e.rect.contains(at))
-                .min_by(|a, b| a.rect.area().total_cmp(&b.rect.area()))
-                .map(|e| e.name.as_str())
-        };
+        let under = |prefix: &str| self.element_under(prefix, at);
         if let Some(name) = under("menu.") {
             return name.strip_prefix("menu.").map_or_else(Vec::new, menu_row_places);
         }
@@ -269,27 +340,21 @@ impl DiacraftApp {
             if matches!(id, "group" | "caption" | "fold" | "changeShape" | "expand" | "collapse") {
                 return Vec::new();
             }
-            return control_of(Some(tab), id);
+            // The mini toolbar beside the drawing's right-click menu is one of the menus, and no tab.
+            return if tab == MINI_TAB { menu_row_places(id) } else { control_of(tab, id) };
         }
         if let Some(name) = under("tab.") {
             let label = name.strip_prefix("tab.").map(|n| n.strip_prefix("overflow.").unwrap_or(n));
             let tab = label.and_then(|label| spec::all_tabs().into_iter().find(|t| t.label == label));
             return tab.map_or_else(Vec::new, |t| vec![Place::Tab(t.id.to_owned())]);
         }
-        let command = under("qat.")
-            .and_then(|name| name.strip_prefix("qat."))
-            .and_then(|label| crate::window::title_bar::QAT.iter().find(|(l, _, _)| *l == label).and_then(|(_, _, command)| *command));
-        command.map_or_else(Vec::new, |command| {
-            let mut places = control_running(command);
-            places.push(Place::Command(command.to_owned()));
-            places
-        })
+        under("qat.").and_then(|name| name.strip_prefix("qat.")).map_or_else(Vec::new, quick_access_places)
     }
 
     /// The pane or window area drawn at `at` in the last frame.
     fn area_at(&self, at: Pos2) -> Option<Place> {
         let elements = self.elements();
-        let holds = |name: &str| elements.iter().any(|e| e.name == name && e.rect.contains(at));
+        let holds = |name: &str| elements.iter().any(|e| e.window.is_none() && e.name == name && e.rect.contains(at));
         let starting = |prefix: &'static str| elements.iter().filter(move |e| e.name.starts_with(prefix)).map(|e| e.rect);
         let window = |area: &str| Some(Place::Window(area.to_owned()));
         if let Some(pane) = Pane::ALL.into_iter().find(|p| holds(&format!("pane.{}", p.word()))) {
@@ -302,8 +367,9 @@ impl DiacraftApp {
         if holds("titlebar.search") {
             return window("search");
         }
-        // The title bar and the status bar run the width of the window: whatever is at their height is theirs.
-        if starting("titlebar.").chain(starting("qat.")).any(|r| at.y <= r.bottom()) {
+        // The title bar and the status bar run the width of the window: whatever is at their height is theirs. The Quick Access Toolbar's row below the ribbon is
+        // part of the title bar's help, and is told by its own rectangle.
+        if starting("titlebar.").any(|r| at.y <= r.bottom()) || holds("quick_access_row") {
             return window("title_bar");
         }
         if starting("status.").any(|r| at.y >= r.top() - 3.0) {
@@ -314,6 +380,10 @@ impl DiacraftApp {
         }
         if starting("sheet.").any(|r| r.contains(at)) {
             return window("sheet");
+        }
+        // Where windows stand side by side: the page tabs and the drawing of the one under the pointer, or its strip.
+        if let Some(part) = self.tile_part_at(at) {
+            return window(part);
         }
         if starting("page-tab").any(|r| at.y >= r.top() && at.y <= r.bottom()) {
             return window("page_tabs");
@@ -372,85 +442,6 @@ pub(crate) fn record(ctx: &Context, drawn: DrawnDialog) {
     ctx.data_mut(|d| d.get_temp_mut_or_default::<Vec<DrawnDialog>>(drawn_id()).push(drawn));
 }
 
-/// A place as the help map writes it.
-pub(crate) fn place_text(place: &Place) -> String {
-    match place {
-        Place::Ribbon(name) => format!("ribbon:{name}"),
-        Place::Group(name) => format!("group:{name}"),
-        Place::Tab(name) => format!("tab:{name}"),
-        Place::Dialog { id, tab: Some(tab) } => format!("dialog:{id}/{tab}"),
-        Place::Dialog { id, tab: None } => format!("dialog:{id}"),
-        Place::Pane(name) => format!("pane:{name}"),
-        Place::Backstage(name) => format!("backstage:{name}"),
-        Place::Window(name) => format!("window:{name}"),
-        Place::Command(name) => format!("cmd:{name}"),
-    }
-}
-
-/// The topic and anchor the help map gives `place`.
-fn topic_of(place: &Place) -> Option<(String, Option<String>)> {
-    match diacraft_help::embedded().map().get(place) {
-        Some(MapTarget::Topic { id, anchor }) => Some((id.clone(), anchor.clone())),
-        _ => None,
-    }
-}
-
-/// The places a place given to `window.contextHelp` is tried as: itself, then what covers it (a tab's dialog, a control's group).
-fn with_what_covers(place: Place) -> Vec<Place> {
-    let cover = match &place {
-        Place::Dialog { id, tab: Some(_) } => Some(Place::Dialog { id: id.clone(), tab: None }),
-        Place::Ribbon(id) => links::control(id).map(|found| Place::Group(found.group.id.to_owned())),
-        _ => None,
-    };
-    std::iter::once(place).chain(cover).collect()
-}
-
-/// The places of the ribbon control `ctl` of the group `group`, or none for a control that does nothing yet (it needs no row).
-fn control_places(group: &spec::Group, ctl: &spec::Ctl) -> Vec<Place> {
-    if ctl.command.is_none() && ctl.items.is_empty() {
-        return Vec::new();
-    }
-    vec![Place::Ribbon(ctl.id.to_owned()), Place::Group(group.id.to_owned())]
-}
-
-/// The control named `id` of the tab labelled `tab`, or the first of any tab when `tab` is `None`.
-fn control_of(tab: Option<&str>, id: &str) -> Vec<Place> {
-    for found_tab in spec::all_tabs() {
-        if tab.is_some_and(|label| found_tab.label != label) {
-            continue;
-        }
-        for group in found_tab.groups {
-            if let Some((_, ctl)) = links::controls_of(group).into_iter().find(|(_, c)| c.id == id) {
-                return control_places(group, ctl);
-            }
-        }
-    }
-    Vec::new()
-}
-
-/// The places of the row `id` of an open menu: the control of the ribbon it is, else, for a row of a right-click menu, which is on no tab, its own row of the help map where
-/// it has one. A row with neither has no place of its own, and F1 goes on to what the menu lies over.
-fn menu_row_places(id: &str) -> Vec<Place> {
-    let places = control_of(None, id);
-    if !places.is_empty() {
-        return places;
-    }
-    let own = Place::Ribbon(id.to_owned());
-    if topic_of(&own).is_some() { vec![own] } else { Vec::new() }
-}
-
-/// The first ribbon control that runs `command`, as places.
-fn control_running(command: &str) -> Vec<Place> {
-    for tab in spec::all_tabs() {
-        for group in tab.groups {
-            if let Some((_, ctl)) = links::controls_of(group).into_iter().find(|(_, c)| c.command == Some(command)) {
-                return control_places(group, ctl);
-            }
-        }
-    }
-    Vec::new()
-}
-
 fn dialog_places() -> impl Iterator<Item = Place> {
     DIALOGS.iter().flat_map(|dialog| {
         let whole = Place::Dialog { id: dialog.id.to_owned(), tab: None };
@@ -485,9 +476,10 @@ pub fn places_to_cover() -> Vec<Need> {
         }
     }
     let controls = controls.into_values().map(|any_of| Need { any_of });
+    let rows = menu_needs().into_iter();
     let rest = dialog_places().chain(other_places()).map(|place| Need::one(&place));
     let commands = generated::unreached().into_iter().map(|(id, _, _)| Need::one(&Place::Command(id.to_owned())));
-    controls.chain(rest).chain(commands).collect()
+    controls.chain(rows).chain(rest).chain(commands).collect()
 }
 
 /// Every place of the window that is there to be mapped: a row for any other is a row for a place that is gone.
@@ -503,18 +495,30 @@ pub fn places_there() -> BTreeSet<String> {
     // The Margins menu of the Container Format tab draws its rows from these lists, by the page's units, and not from its control.
     let margins = spec::CONTAINER_MARGIN_ITEMS_METRIC.iter().chain(spec::CONTAINER_MARGIN_ITEMS_US);
     places.extend(margins.map(|ctl| Place::Ribbon(ctl.id.to_owned())));
-    // The menu of a click on no shape draws its rows from its own table and not from a tab: its Grid submenu has rows in the map.
-    for ctl in spec::EMPTY_CANVAS_MENU {
-        ctl.walk(&mut |ctl| places.push(Place::Ribbon(ctl.id.to_owned())));
-    }
-    // The menu of an open text, and the mini toolbar's two strips, which draw their controls from tables of their own: the ones that have ids of their own have rows in the map.
-    for ctl in spec::TEXT_MENU {
-        ctl.walk(&mut |ctl| places.push(Place::Ribbon(ctl.id.to_owned())));
-    }
-    for place in crate::ribbon::mini_strip::shape_strip().iter().chain(crate::ribbon::mini_strip::text_strip()) {
-        place.ctl.walk(&mut |ctl| places.push(Place::Ribbon(ctl.id.to_owned())));
+    // The menus a right click opens, the mini toolbar's strips too, draw their rows from tables of their own and not from a tab: each menu and each row is a place.
+    for menu in CONTEXT_MENUS {
+        places.push(Place::Group(menu.id.to_owned()));
+        places.extend(menu.controls().into_iter().map(|ctl| Place::Ribbon(ctl.id.to_owned())));
     }
     places.extend(dialog_places().chain(other_places()));
-    places.extend(command_specs().iter().map(|c| c.id).chain(UI_COMMANDS.iter().map(|c| c.id)).map(|id| Place::Command(id.to_owned())));
+    places.extend(command_specs().iter().map(|c| c.id).chain(ui_commands().map(|c| c.id)).map(|id| Place::Command(id.to_owned())));
     places.iter().map(place_text).collect()
 }
+
+/// The rows of the right-click menus that run a command and are on no tab: each needs a topic, its own or its command's.
+fn menu_needs() -> Vec<Need> {
+    let mut seen = BTreeSet::new();
+    CONTEXT_MENUS
+        .iter()
+        .flat_map(ContextMenu::controls)
+        .filter(|ctl| ctl.kind != spec::Kind::Heading && !matches!(links::control(ctl.id), Some(links::Found::Tab(_))) && seen.insert(ctl.id))
+        .filter_map(|ctl| {
+            let command = Place::Command(ctl.command?.to_owned());
+            Some(Need { any_of: vec![place_text(&Place::Ribbon(ctl.id.to_owned())), place_text(&command)] })
+        })
+        .collect()
+}
+
+#[cfg(test)]
+#[path = "../../../../unit-tests/crates/ui-egui/src/help/context/tests.rs"]
+mod tests;

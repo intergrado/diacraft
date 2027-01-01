@@ -1,8 +1,12 @@
 use std::sync::Arc;
 
-use diacraft_doc::{Cell, Document, Master, Page, Shape, ShapeList, Style, Value};
+use diacraft_color::Rgba;
+use diacraft_doc::{Cell, Document, Master, Page, RawAttrs, Shape, ShapeList, Style, Value};
+use diacraft_vsdx::CustomColours;
 
 use super::*;
+use crate::draw::data_graphic::definition::{self, Definition, Item, ItemType};
+use crate::theme;
 
 pub(super) fn master(id: u32, name: &str) -> Master {
     Master { id, name: Some(Arc::from(name)), name_u: Some(Arc::from(name)), ..Master::default() }
@@ -59,7 +63,7 @@ fn a_shape_that_names_a_master_in_two_cells_uses_it_once() {
     let mut shape = naming(1, "LinePattern", "Dash");
     Arc::make_mut(&mut shape.sheet).cells.insert("EndArrow".into(), Cell::with_formula("USE(\"Dash\")", Value::from_number(254.0)));
     let doc = drawing(vec![master(1, "Dash")], vec![shape]);
-    assert_eq!(Uses::scan(&doc).of(1), Some(Use { shapes: 1, styles: 0, by_universal_name: true, ..Use::default() }));
+    assert_eq!(Uses::scan(&doc).of(1), Some(Use { shapes: 1, styles: 0, ..Use::default() }));
 }
 
 #[test]
@@ -70,7 +74,7 @@ fn a_cell_names_a_master_by_its_unique_id_and_a_plain_formula_names_none() {
     Arc::make_mut(&mut plain.sheet).cells.insert("FillPattern".into(), Cell::with_formula("Width*2", Value::from_number(1.0)));
     let doc = drawing(vec![dash, master(2, "Other")], vec![naming(1, "FillPattern", "Dash"), plain, naming(3, "EndArrow", "Missing")]);
     let uses = Uses::scan(&doc);
-    assert_eq!(uses.of(1), Some(Use { shapes: 1, styles: 0, by_universal_name: true, ..Use::default() }));
+    assert_eq!(uses.of(1), Some(Use { shapes: 1, styles: 0, ..Use::default() }));
     assert_eq!(uses.of(2), None);
 }
 
@@ -81,7 +85,63 @@ fn a_style_and_a_shape_of_a_master_are_users_too() {
     Arc::make_mut(&mut style.sheet).cells.insert("LinePattern".into(), Cell::with_formula("USE(\"Dash\")", Value::from_number(254.0)));
     doc.add_style(style).unwrap();
     Arc::make_mut(doc.masters.get_mut(1).unwrap()).shapes = ShapeList::from_vec(vec![Arc::new(naming(5, "EndArrow", "Dash"))]);
-    assert_eq!(Uses::scan(&doc).of(1), Some(Use { shapes: 1, styles: 1, by_universal_name: true, ..Use::default() }));
+    assert_eq!(Uses::scan(&doc).of(1), Some(Use { shapes: 1, styles: 1, ..Use::default() }));
+}
+
+/// The nine colours of a set for the tests: dark, light, accents 1 to 6, background.
+fn own_colours() -> CustomColours {
+    let rgb = |r, g, b| Rgba::rgb(r, g, b);
+    CustomColours {
+        dark: rgb(0, 0, 17),
+        light: rgb(255, 255, 238),
+        accents: [rgb(17, 34, 51), rgb(34, 51, 68), rgb(51, 68, 85), rgb(68, 85, 102), rgb(85, 102, 119), rgb(102, 119, 136)],
+        background: rgb(240, 240, 240),
+    }
+}
+
+#[test]
+fn the_style_master_of_a_data_graphics_item_is_kept_for_its_own_use() {
+    let mut doc = Document::new_blank();
+    let mut plan = Definition::new("Plan");
+    plan.items = vec![Item::new(ItemType::Text, "{Status}")];
+    assert!(!definition::put(&mut doc, plan).unwrap(), "it is new and replaces none");
+    let styles: Vec<&Master> = doc.masters.iter().map(Arc::as_ref).filter(|m| m.raw.get("MasterType") == Some("34")).collect();
+    assert!(!styles.is_empty(), "the item made a style master");
+    assert!(styles.iter().all(|m| m.hidden() && is_own_use_master(m)), "the style master is hidden and kept for DiaCraft's own use");
+}
+
+#[test]
+fn the_definition_of_a_data_graphic_is_kept_for_its_own_use() {
+    let mut doc = Document::new_blank();
+    assert!(!definition::put(&mut doc, Definition::new("Plan")).unwrap(), "it is new and replaces none");
+    let found = doc.masters.iter().map(Arc::as_ref).find(|m| definition::is_definition(m)).expect("the definition master");
+    assert!(found.hidden(), "the definition is hidden");
+    assert!(is_own_use_master(found), "the definition is kept for DiaCraft's own use");
+}
+
+#[test]
+fn a_set_of_colors_is_kept_for_its_own_use() {
+    let mut doc = Document::new_blank();
+    let id = theme::add_set(&mut doc, "Harbour", &own_colours()).unwrap();
+    let set = doc.masters.iter().map(Arc::as_ref).find(|m| m.id == id).expect("the set's master");
+    assert!(set.hidden(), "the set's master is hidden");
+    assert!(is_own_use_master(set), "a set of colors is kept for DiaCraft's own use");
+}
+
+#[test]
+fn an_ordinary_hidden_master_is_listed_even_with_master_type_2() {
+    let mut m = master(1, "Box");
+    m.raw = RawAttrs::from_pairs([("Hidden", "1"), ("MasterType", "2")]);
+    assert!(m.hidden());
+    assert!(!is_own_use_master(&m), "MasterType 2 alone says nothing: an ordinary hidden master is no own-use master");
+}
+
+#[test]
+fn a_hidden_pattern_is_listed() {
+    let mut m = master(1, "Weave");
+    m.raw = RawAttrs::from_pairs([("Hidden", "1"), ("PatternFlags", "4100")]);
+    assert!(m.hidden());
+    assert!(!is_own_use_master(&m), "a hidden pattern goes in its own folder, not with the own-use masters");
 }
 
 #[test]
@@ -199,15 +259,4 @@ fn every_line_that_comes_with_diacraft_drops_from_the_document_stencil_as_its_fi
     }
     assert!(lines > 600, "{lines} lines were dropped");
     assert!(wrong.is_empty(), "{} of {lines} lines are out of place:\n{}", wrong.len(), wrong.join("\n"));
-}
-
-/// A call reads an instance with no name of its own as a reference to a cell does, so a rename of its master must leave the `NameU` it is read by.
-#[test]
-fn a_call_that_reads_an_instance_by_its_master_keeps_the_stem_of_that_master() {
-    let mut reader = Shape::new(2);
-    let call = Cell::with_formula("LEN(Door.1!SHAPETEXT(TheText))", Value::from_number(3.0));
-    Arc::make_mut(&mut reader.sheet).cells.insert("Width".into(), call);
-    let doc = drawing(vec![master(1, "Door"), master(2, "Gate")], vec![instance(1, 1), reader]);
-    let uses = Uses::scan(&doc);
-    assert_eq!([1, 2].map(|id| doc.master(id).map(|m| uses.is_read_by_stem(m))), [Some(true), Some(false)]);
 }

@@ -31,7 +31,7 @@ pub(super) struct State<'a> {
     pub(super) masters: usize,
     /// The style sheets an entry put an earlier ODF version's forms back on: a second entry for one is let be.
     pub(super) older_done: HashSet<usize>,
-    pub(super) style_at: Option<HashMap<String, usize>>,
+    pub(super) style_at: Option<super::styleids::StylesByName>,
     pub(super) keep: bool,
     pub(super) pictures: Arc<body::Pictures>,
 }
@@ -43,7 +43,7 @@ pub(super) fn restore_style_ids(
     doc: &mut Document,
     root: Option<&El>,
     keep: bool,
-) -> Result<Option<HashMap<String, usize>>, OdgError> {
+) -> Result<Option<super::styleids::StylesByName>, OdgError> {
     match root {
         Some(root) => super::styleids::restore(r, doc, root, keep),
         None => Ok(None),
@@ -54,7 +54,17 @@ pub(super) fn restore_style_ids(
 pub(super) fn native_snapshot(r: &Reader<'_>, doc: &Document) -> Native {
     Native {
         sheet: Arc::clone(&doc.sheet),
-        pages: doc.pages.iter().map(|p| NativePage { id: p.id, name_u: p.name_u.clone(), sheet: Arc::clone(&p.sheet) }).collect(),
+        pages: doc
+            .pages
+            .iter()
+            .enumerate()
+            .map(|(at, p)| NativePage {
+                id: p.id,
+                name_u: p.name_u.clone(),
+                sheet: Arc::clone(&p.sheet),
+                layout_way: !r.gather.sized_ways.contains(&at) && super::page_code::names_way(&p.sheet),
+            })
+            .collect(),
         styles: doc.styles.iter().map(|s| NativeStyle { name: s.name.clone(), name_u: s.name_u.clone(), sheet: Arc::clone(&s.sheet) }).collect(),
         new_page_layers: None,
         masters: r.master_pages.iter().map(|(name, &at)| (at, (name.clone(), None))).collect(),
@@ -158,7 +168,7 @@ fn docsheet_arm(r: &mut Reader<'_>, doc: &mut Document, child: &El, csc: &Sc) ->
 fn page_arm(r: &mut Reader<'_>, state: &mut State<'_>, child: &El, csc: &Sc, place: usize) -> Result<(), OdgError> {
     let markers = state.page_markers.remove(&place).unwrap_or_default();
     let ids = (&mut state.native, &mut state.backs, &mut state.page_ids);
-    match page_entry(r, &mut *state.doc, child, csc, &mut state.page_at, ids, markers)? {
+    match page_entry(r, &mut *state.doc, child, csc, &mut state.page_at, ids, (place, markers))? {
         Some(at) => connects::read(r, child, csc, at, &mut state.connects),
         None => Ok(()),
     }
@@ -170,20 +180,11 @@ fn page_arm(r: &mut Reader<'_>, state: &mut State<'_>, child: &El, csc: &Sc, pla
 fn style_arm(r: &mut Reader<'_>, state: &mut State<'_>, child: &El, csc: &Sc) -> Result<(), OdgError> {
     if state.style_at.is_none() {
         r.take_items(state.doc.styles.len())?;
-        let mut by_name: HashMap<String, usize> = HashMap::new();
-        for (at, s) in state.doc.styles.iter().enumerate().skip(1) {
-            if let Some(name) = s.name_u.as_deref() {
-                by_name.entry(name.to_owned()).or_insert(at);
-            }
-        }
-        state.style_at = Some(by_name);
+        state.style_at = Some(super::styleids::by_name(state.doc));
     }
     // The root is keyed by its place (`root="1"`, the model writer carries its sheet), any other style by the name the file holds it by.
-    let at = if child.attr("root").is_some() {
-        Some(0)
-    } else {
-        child.attr("name").and_then(|name| state.style_at.as_ref().and_then(|index| index.get(name))).copied()
-    };
+    let at =
+        if child.attr("root").is_some() { Some(0) } else { state.style_at.as_ref().and_then(|index| super::styleids::place_named(index, child)) };
     let (cells, sections, gone) = delta_of(r, child, csc)?;
     match at.and_then(|at| state.doc.styles.get_mut(at)).map(Arc::make_mut) {
         Some(style) => {
@@ -221,7 +222,7 @@ fn colors_arm(r: &mut Reader<'_>, doc: &mut Document, child: &El) -> Result<(), 
     for c in child.elements() {
         if let (Some(ix), Some(rgb)) = (c.attr("ix").and_then(diacraft_sheetxml::passthrough::canonical_u32), c.attr("rgb")) {
             if colors.len() >= diacraft_doc::MAX_COLOR_ENTRIES {
-                return Err(OdgError::TooComplex { what: "colours", max: diacraft_doc::MAX_COLOR_ENTRIES as u64 });
+                return Err(OdgError::TooComplex { what: "colors", max: diacraft_doc::MAX_COLOR_ENTRIES as u64 });
             }
             r.take_items(2)?;
             r.take_bytes(rgb.len())?;
@@ -253,5 +254,5 @@ pub(super) fn apply_back_pages(
 
 /// The items of the pages' and the styles' VSDX data: judged against the pages and styles the entries above made. The document's and its parts' are read after its properties are.
 pub(super) fn read_early_items(r: &mut Reader<'_>, doc: &mut Document, root: &El) -> Result<(), OdgError> {
-    items::read_early(r, doc, root)
+    items::read_early(r, doc, root, &Sc::empty())
 }

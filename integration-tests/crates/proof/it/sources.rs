@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use diacraft_proof::{Load, MAX_DOC_LANGUAGES, Source, Sources, State, Why, packs_beside};
 
-use crate::support::{AFF, ENGLISH, GERMAN, dic, held, sources, tag};
+use crate::support::{AFF, ENGLISH, GERMAN, dic, held, sources, tag, write_pack, write_pair};
 
 /// A folder under the target's temporary folder, empty, one per test.
 fn folder(name: &str) -> PathBuf {
@@ -15,18 +15,6 @@ fn folder(name: &str) -> PathBuf {
     let _ = fs::remove_dir_all(&path);
     fs::create_dir_all(&path).expect("a folder");
     path
-}
-
-fn write_pair(folder: &Path, name: &str, words: &[&str]) {
-    fs::write(folder.join(format!("{name}.aff")), AFF).expect("aff");
-    fs::write(folder.join(format!("{name}.dic")), dic(words)).expect("dic");
-}
-
-fn write_pack(packs: &Path, locale: &str, words: &[&str]) {
-    let pack = packs.join(locale);
-    fs::create_dir_all(&pack).expect("a pack folder");
-    fs::write(pack.join("pack.toml"), format!("locale = \"{locale}\"\nname = \"Test\"\nlicence = \"MIT\"\n")).expect("toml");
-    write_pair(&pack, "spelling", words);
 }
 
 #[test]

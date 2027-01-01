@@ -160,16 +160,9 @@ pub(super) static FILE_OF_CARDS: [PathSpec; 2] = [
     poly![(0.0, 0.7), (0.12, 0.857), (0.923, 0.857), (0.923, 0.0), (0.0, 0.0)],
 ];
 
-/// A strip whose top and bottom edges are gentle waves that run the same way.
-pub(super) static TRANSMITTAL_TAPE: [PathSpec; 1] = [solid(&[
-    to(0.0, 0.9),
-    bow((0.5, 0.9), (0.25, 0.8)),
-    bow((1.0, 0.9), (0.75, 1.0)),
-    on(1.0, 0.1),
-    bow((0.5, 0.1), (0.75, 0.2)),
-    bow((0.0, 0.1), (0.25, 0.0)),
-    on(0.0, 0.9),
-])];
+/// A sheet whose lower right corner is drawn down in an arc that ends level at the bottom's middle.
+pub(super) static TRANSMITTAL_TAPE: [PathSpec; 1] =
+    [solid(&[to(0.0, 0.0), on(0.0, 1.0), on(1.0, 1.0), on(1.0, -0.15), bow((0.5, 0.0), (0.757129, -0.037951)), on(0.0, 0.0)])];
 
 pub(super) static MICROFORM: [PathSpec; 1] = [strip!(0.075)];
 
@@ -244,17 +237,10 @@ pub(super) static XOR: [PathSpec; 2] = [
     open(&[to(0.0, 1.0), curve((0.0, 0.0), (0.07, 0.5), 0.07, 0.5)]),
 ];
 
-/// The XOR symbol turned so that its point is up, its inputs at `0.24` and `0.75` of the width along the bottom (the observed points).
+/// An arch with a straight foot, its top a half circle over the whole width, and two lines from its top to the lower corners.
 pub(super) static VERTICAL_XOR: [PathSpec; 2] = [
-    solid(&[
-        to(0.0, 0.1),
-        on(0.0, 0.52),
-        bow((0.5, 1.0), (0.15, 0.82)),
-        bow((1.0, 0.52), (0.85, 0.82)),
-        on(1.0, 0.1),
-        curve((0.0, 0.1), (0.5, 0.18), 0.5, 0.08),
-    ]),
-    open(&[to(0.0, 0.0), curve((1.0, 0.0), (0.5, 0.07), 0.5, 0.07)]),
+    solid(&[to(0.0, 0.0), on(0.0, 0.617647), bow((1.0, 0.617647), (0.5, 1.0)), on(1.0, 0.0), on(0.0, 0.0)]),
+    open(&[to(0.5, 1.0), on(0.0, 0.0), to(0.5, 1.0), on(1.0, 0.0)]),
 ];
 
 /// The AND symbol turned so that its point is up, with a small P inside and its inputs along the bottom (the observed points).

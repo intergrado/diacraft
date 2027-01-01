@@ -16,7 +16,7 @@ pub enum Align {
 pub enum Style {
     /// Layers of shapes along the flow, a connector pointing from one layer to a later one: the shapes ordered in their layers so that connectors cross as little
     /// as the pass finds, and set across so that connectors run straight where they can (`layered.rs`). A connector that passes a layer takes no room in
-    /// it, and has a lane round its shapes (`lanes.rs`).
+    /// it, and has a lane round its shapes (`lanes.rs`), one for each connector of those between the same two shapes.
     Flowchart(Direction),
     /// A tree (the connectors from the shapes that nothing points to, each shape taken once): a parent over its children, which share the width their own subtrees need
     /// (`tree.rs`).

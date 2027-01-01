@@ -9,6 +9,7 @@ mod words;
 pub use held::{TextLink, link_of, text_links};
 pub use place::{LinkPlace, PlacedLink, place_links};
 
+pub(crate) use held::links_by_stamps;
 use std::collections::HashMap;
 
 use diacraft_sort::SharedSort as _;
@@ -59,18 +60,12 @@ pub(super) fn land_links(
     let mut ends: Vec<(&Zero, &Zero)> = Vec::new();
     let mut places: Vec<LinkPlace> = Vec::new();
     for (paragraph, (index, _)) in block.old.iter().enumerate() {
-        let mut open: Option<&Zero> = None;
-        for z in anchors.get(index).into_iter().flatten() {
-            let Some(end) = z.link else { continue };
-            *steps = steps.saturating_add(1);
-            if !end.closes {
-                open = Some(z);
-            } else if let Some(open) = open.take() {
-                ends.try_reserve(1).map_err(|_| MEMORY_WORDS)?;
-                places.try_reserve(1).map_err(|_| MEMORY_WORDS)?;
-                ends.push((open, z));
-                places.push(LinkPlace { paragraph, from: open.at, to: z.at });
-            }
+        for (open, close) in pairs(anchors.get(index).map_or(&[][..], Vec::as_slice)) {
+            *steps = steps.saturating_add(2);
+            ends.try_reserve(1).map_err(|_| MEMORY_WORDS)?;
+            places.try_reserve(1).map_err(|_| MEMORY_WORDS)?;
+            ends.push((open, close));
+            places.push(LinkPlace { paragraph, from: open.at, to: close.at });
         }
     }
     if ends.is_empty() {
@@ -79,7 +74,7 @@ pub(super) fn land_links(
     let old: Vec<&str> = block.old.iter().map(|(_, text)| *text).collect();
     let new: Vec<&str> = block.new.iter().map(|(_, text)| *text).collect();
     let mut lost = 0usize;
-    for ((open, close), placed) in ends.into_iter().zip(place_links(&old, &new, &places, steps)?) {
+    for (ends, placed) in ends.into_iter().zip(place_links(&old, &new, &places, steps)?) {
         let parts = match placed {
             PlacedLink::At(parts) => parts,
             PlacedLink::Gone => continue,
@@ -90,14 +85,33 @@ pub(super) fn land_links(
         };
         for (part, at) in parts.into_iter().enumerate() {
             let Some((paragraph, _)) = block.new.get(at.paragraph) else { continue };
-            landed.try_reserve(2).map_err(|_| MEMORY_WORDS)?;
-            for (end, at) in [(open, at.from), (close, at.to)] {
-                let link = end.link.map(|link| LinkEnd { again: part > 0, ..link });
-                landed.push(Landed { target: Target::New(*paragraph), zero: Zero { at, link, ..end.clone() } });
-            }
+            land_ends(ends, part > 0, LinkPlace { paragraph: *paragraph, ..at }, landed)?;
         }
     }
     Ok(lost)
+}
+
+/// The start and the end of each link among `zeros`, the elements of one paragraph in the order they stand in.
+pub(crate) fn pairs(zeros: &[Zero]) -> impl Iterator<Item = (&Zero, &Zero)> {
+    let mut open: Option<&Zero> = None;
+    zeros.iter().filter_map(move |z| {
+        if z.link?.closes {
+            return open.take().map(|open| (open, z));
+        }
+        open = Some(z);
+        None
+    })
+}
+
+/// Adds the two ends of a link to `landed`, round the characters of the new text that `at` names (its paragraph by its number in the model). `again`: the link was divided, and another part of it stands
+/// before this one.
+pub(crate) fn land_ends((open, close): (&Zero, &Zero), again: bool, at: LinkPlace, landed: &mut Vec<Landed>) -> Result<(), &'static str> {
+    landed.try_reserve(2).map_err(|_| MEMORY_WORDS)?;
+    for (end, place) in [(open, at.from), (close, at.to)] {
+        let link = end.link.map(|link| LinkEnd { again, ..link });
+        landed.push(Landed { target: Target::New(at.paragraph), zero: Zero { at: place, link, ..end.clone() } });
+    }
+    Ok(())
 }
 
 /// Takes out of `zeros`, in the order they are written ([`super::arrange`]), each link that has no character: one whose two ends the characters of a kept field have pushed together. Gives how many.

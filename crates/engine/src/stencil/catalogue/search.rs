@@ -8,6 +8,10 @@
 //! the ([`name_key`]). Each master is charged for its text before it is read, within [`MAX_SEARCHED_MASTERS`] and
 //! [`MAX_SEARCHED_BYTES`]; a word of a master is compared with at most [`MAX_QUERY_WORDS`] words of the query, and a master stops being read once it
 //! is decided. A match is held as a reference until the answer is in order, and its entry is made only if it is listed.
+//!
+//! A search that no master matches as typed answers with the masters that match when a word of the query may be one edit from a word of theirs
+//! ([`diacraft_help::near`]). They are held apart, one reading of a master decides both, and the first match of the words as typed
+//! drops them.
 
 mod budget;
 mod collector;
@@ -30,12 +34,13 @@ use serde_json::{Value, json};
 
 use crate::stencil::bundled_rows::{self, Bundled};
 use crate::stencil::opened::{MasterEntry, OpenedStencil, OpenedStencils};
+use crate::stencil::store::rows;
 use crate::stencil::{MasterSpec, StencilSpec, catalogue, master_json_in, stencils_not_in, subject_words};
 
 pub(in crate::stencil) use collector::cut;
 
-use budget::Budget;
 use collector::Collector;
+use outcome::NAMED_LEFT_OUT;
 use source::Source;
 
 /// The longest query, in characters.
@@ -79,10 +84,26 @@ enum By {
     SubjectWords,
 }
 
+/// How a master matched.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Match {
+    /// The words as they are typed.
+    Exact(By),
+    /// Only with one small typo in a word.
+    Near(By),
+}
+
 /// A match as it waits for the answer to be put in order.
 struct Held<'a> {
     master: Entry<'a>,
     by: By,
+}
+
+/// The matches of one stencil: those of the words as typed, and, while no master has matched so, the near ones.
+#[derive(Default)]
+struct Matched<'a> {
+    exact: Vec<Held<'a>>,
+    near: Vec<Held<'a>>,
 }
 
 /// A master that matched, of one of the two kinds of stencil, kept until the answer is in order. Its entry is made only if it is listed.
@@ -146,8 +167,10 @@ fn total_masters(sources: &[Source<'_>]) -> usize {
     sources
         .iter()
         .map(|s| match s {
+            // Where the rows of its masters are not here yet (the browser), a stencil says how many there are.
+            Source::Builtin(spec, _) if spec.is_awaited() => spec.shown_masters(),
             Source::Builtin(spec, _) => spec.listed().len(),
-            Source::Closed(row) => row.listed().len(),
+            Source::Closed(row) => row.listed().len().max(row.masters),
             Source::File(stencil) => stencil.master_count(),
         })
         .fold(0_usize, usize::saturating_add)
@@ -157,75 +180,93 @@ fn total_masters(sources: &[Source<'_>]) -> usize {
 pub(crate) fn search(opened: &OpenedStencils, query: &Query) -> Outcome {
     let sources = sources(opened);
     let total = total_masters(&sources);
-    let mut c = Collector { matches: 0, searched: 0, tokens: 0, bytes: 0, keywords_cut: 0, budget: Budget::new() };
-    // Each stencil that holds a match, with its matches, in the order the stencils are read.
+    let mut c = Collector::new(query);
+    // Each stencil that holds a match, with its matches, in the order the stencils are read. The near ones are held apart, and only while nothing has matched as typed.
     let mut found: Vec<(&Source<'_>, Vec<Held<'_>>)> = Vec::new();
+    let mut near_found: Vec<(&Source<'_>, Vec<Held<'_>>)> = Vec::new();
     for source in &sources {
-        let mut held = Vec::new();
+        let mut matched = Matched::default();
         match source {
-            Source::Builtin(spec, _) => search_builtin(&mut c, &mut held, spec, query),
-            Source::Closed(row) => search_closed(&mut c, &mut held, row, query),
-            Source::File(stencil) => search_file(&mut c, &mut held, stencil, query),
+            Source::Builtin(spec, _) => search_builtin(&mut c, &mut matched, spec, query),
+            Source::Closed(row) => search_closed(&mut c, &mut matched, row, query),
+            Source::File(stencil) => search_file(&mut c, &mut matched, stencil, query),
         }
-        if !held.is_empty() {
-            found.push((source, held));
+        if c.exact() {
+            near_found = Vec::new();
+        }
+        if !matched.exact.is_empty() {
+            found.push((source, matched.exact));
+        }
+        if !matched.near.is_empty() {
+            near_found.push((source, matched.near));
         }
         if c.budget.stop.is_some() {
             break;
         }
     }
-    let (groups, listed) = listed_groups(found);
+    // The answer is made of the near matches only when nothing matched as typed.
+    let near = !c.exact() && !near_found.is_empty();
+    let (found, matches) = if near { (near_found, c.near_matches) } else { (found, c.matches) };
+    let stencils_matched = found.len();
+    let (groups, listed, left_out) = listed_groups(found);
     Outcome {
         groups,
-        matches: c.matches,
+        matches,
+        near,
         listed,
+        stencils_matched,
+        left_out,
         searched: c.searched,
         total,
         stopped: c.budget.stop,
+        lacks_rows: !rows::are_here(),
         tokens: c.tokens,
         bytes: c.bytes,
         keywords_cut: c.keywords_cut,
     }
 }
 
-/// The groups of the answer, in order, each with its masters in order, as far as the [`MAX_LISTED`] places go, and how many are listed. A group that gets no place is not listed.
+/// The groups of the answer, in order, each with its masters in order, as far as the [`MAX_LISTED`] places go, and how many are listed. A group that gets no place is not listed, and the
+/// names of the first of them ([`NAMED_LEFT_OUT`]) are answered for the note.
 ///
 /// The places go first to the masters that matched by their own words ([`By::OwnWords`]) and then, as far as places are left, to the ones that needed their stencil's subject
 /// words, each kind in the order of the answer: a word that many stencils are about does not push out the shapes named by it. What is listed stands in the answer's order,
 /// whichever kind it is.
-fn listed_groups(mut found: Vec<(&Source<'_>, Vec<Held<'_>>)>) -> (Vec<Group>, usize) {
+fn listed_groups(mut found: Vec<(&Source<'_>, Vec<Held<'_>>)>) -> (Vec<Group>, usize, Vec<String>) {
     found.shared_sort_by_cached_key(|(source, _)| source.order_key());
     let own = found.iter().flat_map(|(_, held)| held).filter(|m| m.by == By::OwnWords).count();
     let mut own_places = own.min(MAX_LISTED);
     let mut subject_places = MAX_LISTED - own_places;
     let mut groups = Vec::new();
     let mut listed = 0;
+    let mut left_out = Vec::new();
     for (source, mut held) in found {
-        if own_places == 0 && subject_places == 0 {
-            break;
-        }
-        held.shared_sort_by_cached_key(|m| name_key(m.master.name()));
         let mut masters: Vec<Value> = Vec::new();
-        for m in &held {
-            let places = match m.by {
-                By::OwnWords => &mut own_places,
-                By::SubjectWords => &mut subject_places,
-            };
-            if *places > 0 {
-                *places -= 1;
-                masters.push(m.master.listed());
+        if own_places > 0 || subject_places > 0 {
+            held.shared_sort_by_cached_key(|m| name_key(m.master.name()));
+            for m in &held {
+                let places = match m.by {
+                    By::OwnWords => &mut own_places,
+                    By::SubjectWords => &mut subject_places,
+                };
+                if *places > 0 {
+                    *places -= 1;
+                    masters.push(m.master.listed());
+                }
             }
         }
         if !masters.is_empty() {
             listed += masters.len();
             groups.push(source.group(masters));
+        } else if left_out.len() < NAMED_LEFT_OUT {
+            left_out.push(source.group(masters).name);
         }
     }
-    (groups, listed)
+    (groups, listed, left_out)
 }
 
 /// The masters of a built-in stencil that match.
-fn search_builtin<'a>(c: &mut Collector, held: &mut Vec<Held<'a>>, spec: &'static StencilSpec, query: &Query) {
+fn search_builtin<'a>(c: &mut Collector<'_>, held: &mut Matched<'a>, spec: &'static StencilSpec, query: &Query) {
     let catalogue = catalogue::current();
     let subject = subject_words::of(spec.id);
     // A hidden master (a custom line end) is not looked at: the window leaves it out, as it leaves out a stencil file's.
@@ -247,7 +288,7 @@ fn search_builtin<'a>(c: &mut Collector, held: &mut Vec<Held<'a>>, spec: &'stati
 }
 
 /// The masters of a stencil file that match.
-fn search_file<'a>(c: &mut Collector, held: &mut Vec<Held<'a>>, stencil: &'a OpenedStencil, query: &Query) {
+fn search_file<'a>(c: &mut Collector<'_>, held: &mut Matched<'a>, stencil: &'a OpenedStencil, query: &Query) {
     // A bundled stencil is one DiaCraft ships: its masters have its subject words. A file a person opened has none.
     let subject = stencil.bundled().map_or("", |row| subject_words::of(row.id));
     for entry in stencil.entries() {
@@ -258,7 +299,7 @@ fn search_file<'a>(c: &mut Collector, held: &mut Vec<Held<'a>>, stencil: &'a Ope
 }
 
 /// The masters of a bundled stencil that is closed that match, read from the stencil index: they are the file's, and have its stencil's subject words as when it is open.
-fn search_closed<'a>(c: &mut Collector, held: &mut Vec<Held<'a>>, row: &'a Bundled, query: &Query) {
+fn search_closed<'a>(c: &mut Collector<'_>, held: &mut Matched<'a>, row: &'a Bundled, query: &Query) {
     let subject = subject_words::of(row.id);
     for master in row.listed() {
         if !read_entry(c, held, &master.entry, || master.words.clone(), query, subject) {
@@ -270,8 +311,8 @@ fn search_closed<'a>(c: &mut Collector, held: &mut Vec<Held<'a>>, row: &'a Bundl
 /// Reads one master of a stencil file, with the search words `keywords` gives (asked for only of a master that is read), and holds it if it matches → whether the budget lets the
 /// search go on.
 fn read_entry<'a, 'k>(
-    c: &mut Collector,
-    held: &mut Vec<Held<'a>>,
+    c: &mut Collector<'_>,
+    held: &mut Matched<'a>,
     entry: &'a MasterEntry,
     keywords: impl FnOnce() -> Vec<&'k str>,
     query: &Query,
@@ -306,14 +347,23 @@ pub(crate) fn answer(text: &str, query: &Query, outcome: &Outcome) -> Value {
         "matches": outcome.matches,
         "listed": outcome.listed,
         "truncated": outcome.matches > outcome.listed,
+        "stencils_left_out": outcome.stencils_left_out(),
         "searched": outcome.searched,
         "total": outcome.total,
-        "complete": outcome.stopped.is_none(),
+        "complete": outcome.stopped.is_none() && !outcome.lacks_rows,
         "results": results,
     });
-    let notes = outcome.notes();
-    if let (false, Some(map)) = (notes.is_empty(), v.as_object_mut()) {
-        map.insert("notes".to_owned(), json!(notes));
+    if let Some(map) = v.as_object_mut() {
+        if outcome.near {
+            map.insert("near".to_owned(), json!(true));
+        }
+        if outcome.lacks_rows {
+            map.insert("not_loaded".to_owned(), json!(true));
+        }
+        let notes = outcome.notes();
+        if !notes.is_empty() {
+            map.insert("notes".to_owned(), json!(notes));
+        }
     }
     v
 }

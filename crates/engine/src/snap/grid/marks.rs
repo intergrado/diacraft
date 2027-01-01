@@ -32,7 +32,22 @@ impl Marks {
         let line = self.origin + n * self.pitch;
         line.is_finite().then_some(line)
     }
+
+    /// The first line more than `apart` past `from`, above it when `forward`, else below; `None` where the lines are no farther apart than that, or far past any page.
+    pub(crate) fn next_line(&self, from: f64, forward: bool, apart: f64) -> Option<f64> {
+        let at = (from - self.origin) / self.pitch;
+        if !(at.is_finite() && at.abs() <= 1.0e12 && self.pitch > apart) {
+            return None;
+        }
+        let (first, sign) = if forward { (at.floor(), 1.0) } else { (at.ceil(), -1.0) };
+        // The line at or behind `from`, and the two after it: a side within `apart` of a line is on it.
+        (0..3).map(|i| self.origin + (first + sign * f64::from(i)) * self.pitch).find(|line| (line - from) * sign > apart)
+    }
 }
+
+#[cfg(test)]
+#[path = "../../../../../unit-tests/crates/engine/src/snap/grid/marks/tests.rs"]
+mod tests;
 
 #[cfg(kani)]
 #[path = "../../../../../kani-tests/crates/engine/src/snap/grid/marks/kani_proofs.rs"]

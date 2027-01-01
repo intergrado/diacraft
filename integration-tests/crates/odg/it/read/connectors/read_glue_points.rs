@@ -311,16 +311,17 @@ fn gluef2_a_turned_polygons_rows_are_formulas_of_its_size() {
 }
 
 /// The ways out of glue points (`draw:escape-direction`) on turned, mirrored and flipped shapes are the page's own directions, and a polygon's standard points leave the
-/// box of its outline outwards on the page. The reader kept them in the shape's frame, so they turned with it.
+/// box of its outline outwards on the page. The reader kept them in the shape's frame, so they turned with it. The cells hold the opposite, into the shape.
 /// **A way out** (`draw:escape-direction` `left`, `right`, `up`, `down`) is the page's own direction, on custom shapes, rectangles and polygons
 /// turned 0, 30, 90 and 135 degrees, mirrored, and flipped by their transform; a polygon's standard points leave its box outwards on the page.
 #[test]
 fn gluef2_a_glue_points_way_out_is_the_pages_own_direction_on_a_turned_or_flipped_shape() {
     let ways = [(5, "left", (-1.0, 0.0)), (6, "right", (1.0, 0.0)), (7, "up", (0.0, 1.0)), (8, "down", (0.0, -1.0))];
+    // Each stands on the side of the middle its way out goes to.
     let points: String = ways
         .iter()
-        .map(|(id, word, _)| {
-            format!(r#"<draw:glue-point draw:id="{id}" svg:x="{:.1}cm" svg:y="0cm" draw:escape-direction="{word}"/>"#, (f64::from(*id) - 6.5) * 0.4)
+        .map(|(id, word, (x, y))| {
+            format!(r#"<draw:glue-point draw:id="{id}" svg:x="{x:.1}cm" svg:y="{:.1}cm" draw:escape-direction="{word}"/>"#, 0.0 - y)
         })
         .collect();
     let kinds: [(&str, Element); 3] = [
@@ -356,14 +357,14 @@ fn gluef2_a_glue_points_way_out_is_the_pages_own_direction_on_a_turned_or_flippe
             let what = format!("a {kind} beside {}at {deg} degrees{}", prefix.0, if mirror { ", mirrored" } else { "" });
             for (id, word, want) in ways {
                 let got = model_direction(s, (row_number(s, id, "DirX"), row_number(s, id, "DirY")));
-                near(got, want, 1e-9, &format!("{what}, point {id} ({word})"));
+                near((-got.0, -got.1), want, 1e-9, &format!("{what}, point {id} ({word})"));
                 checked += 1;
             }
             if kind == "polygon" {
                 // The standard rows (top, left, bottom, right: ODF 0, 3, 2, 1) leave the box outwards on the page: up, left, down, right.
                 for (row, want) in [(0, (0.0, 1.0)), (1, (-1.0, 0.0)), (2, (0.0, -1.0)), (3, (1.0, 0.0))] {
                     let got = model_direction(s, (row_number(s, row, "DirX"), row_number(s, row, "DirY")));
-                    near(got, want, 1e-9, &format!("{what}, standard row {row}"));
+                    near((-got.0, -got.1), want, 1e-9, &format!("{what}, standard row {row}"));
                     checked += 1;
                 }
             }

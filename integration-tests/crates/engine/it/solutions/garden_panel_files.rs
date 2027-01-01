@@ -8,10 +8,13 @@
 mod odg_anew_comments;
 mod odg_anew_glue;
 mod odg_group_anew;
+mod odg_key_edits;
+mod odg_size;
 #[path = "../../../pdf/it/readback.rs"]
 #[expect(dead_code, clippy::duplicate_mod, reason = "the shared PDF reader's parts each file reads; the module is included twice on purpose")]
 #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "the shared PDF reader keeps the casts of the PDF tests")]
 mod readback;
+
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::time::Instant;
@@ -24,6 +27,7 @@ use diacraft_render::View;
 use serde_json::{Value, json};
 
 use crate::run;
+use crate::support::facing::glue_points;
 use crate::support::native_common::{Dir, opened, pinned};
 
 /// The bundled stencils, by their ids. `PLANTS` is the crop stencil that holds the crops the garden tests name; the sweeps take every crop stencil of the bundled table.
@@ -46,7 +50,7 @@ const PIXEL_SLACK: i32 = 2;
 
 /// The words of the note a save as `.odg` gives for a shape whose text holds a field the file has no element for: a bed's two lengths, a breaker's circuit name. The file
 /// holds the characters as plain text and DiaCraft's data holds the field, so DiaCraft reads it back as the field it is.
-const FIELD_AS_TEXT: &str = "no element in an .odg that is read back as a field";
+const FIELD_AS_TEXT: &str = "plain text for other programs. DiaCraft still reads";
 
 // ------------------------------------------------------------------------------------------------------------------ the panel
 
@@ -564,13 +568,13 @@ fn assert_no_faults(faults: &[String]) {
 }
 
 // ------------------------------------------------------------------------------------------------------------------ the stencil files
-/// Drops every master of the bundled stencil `name`, at most [`PER_PAGE`] to a drawing, and saves each drawing as `ext`, reads it again and compares.
+/// Drops every master of the bundled stencil `name`, at most [`PER_PAGE`] to a drawing, and saves as `ext`, reads again and compares each drawing that `takes` names.
 #[expect(clippy::cast_precision_loss, reason = "a page holds at most PER_PAGE masters, exact in f64")]
-fn sweep(name: &str, masters_in_file: usize, ext: &str) {
+fn sweep(name: &str, masters_in_file: usize, ext: &str, takes: impl Fn(usize) -> bool) {
     let mut faults = Vec::new();
     let all = open_bundled(&mut pinned(), name);
     assert_eq!(all.len(), masters_in_file, "{name}: every master of the stencil is listed");
-    for (page, chunk) in all.chunks(PER_PAGE).enumerate() {
+    for (page, chunk) in all.chunks(PER_PAGE).enumerate().filter(|(page, _)| takes(*page)) {
         let what = format!("{name} page {page} as {ext} ({} masters)", chunk.len());
         let mut s = pinned();
         open_bundled(&mut s, name);
@@ -588,48 +592,52 @@ fn sweep(name: &str, masters_in_file: usize, ext: &str) {
     assert_no_faults(&faults);
 }
 
-/// The sweep over every crop stencil of the bundled table: 250 crops in all.
-fn sweep_crops(ext: &str) {
+/// The sweep over every crop stencil of the bundled table, 250 crops in all. `takes` names drawings by their place among those of all the stencils.
+fn sweep_crops(ext: &str, takes: impl Fn(usize) -> bool) {
     let rows: Vec<(&str, usize)> =
         diacraft_engine::stencil::bundled_rows::rows().iter().filter(|row| row.id.starts_with("crops-")).map(|row| (row.id, row.masters)).collect();
     assert_eq!(rows.iter().map(|row| row.1).sum::<usize>(), 250, "the crops of the table: {rows:?}");
+    let mut first = 0;
     for (id, masters) in rows {
-        sweep(id, masters, ext);
+        sweep(id, masters, ext, |page| takes(first + page));
+        first += masters.div_ceil(PER_PAGE);
     }
 }
 
 /// **Every bundled master drops, saves and reopens**: the 250 crops of the five crop stencils and the 11 clipart masters, at most 32 to a page.
 mod every_bundled_master_drops_saves_and_reopens {
+    use diacraft_testkit_base::parts::Part;
+
     use super::{CLIPART, sweep, sweep_crops};
 
     #[test]
     fn the_plants_as_diacraft() {
-        sweep_crops("diacraft");
+        sweep_crops("diacraft", |_| true);
     }
 
     #[test]
     fn the_plants_as_vsdx() {
-        sweep_crops("vsdx");
+        sweep_crops("vsdx", |_| true);
     }
 
-    #[test]
-    fn the_plants_as_odg() {
-        sweep_crops("odg");
+    fn the_plants_as_odg(part: Part) {
+        sweep_crops("odg", |page| part.takes(page));
     }
+    diacraft_testkit_base::in_parts!(the_plants_as_odg: part_1, part_2, part_3);
 
     #[test]
     fn the_clipart_as_diacraft() {
-        sweep(CLIPART, 11, "diacraft");
+        sweep(CLIPART, 11, "diacraft", |_| true);
     }
 
     #[test]
     fn the_clipart_as_vsdx() {
-        sweep(CLIPART, 11, "vsdx");
+        sweep(CLIPART, 11, "vsdx", |_| true);
     }
 
     #[test]
     fn the_clipart_as_odg() {
-        sweep(CLIPART, 11, "odg");
+        sweep(CLIPART, 11, "odg", |_| true);
     }
 }
 
@@ -663,7 +671,6 @@ fn panel() -> Panel {
     let load = drop_named(&mut s, 0, EQUIPMENT, &master("load"), (5.3, 1.2));
     let first = page_id(&s, 0);
     run(&mut s, "connector.add", json!({ "from": { "id": kitchen }, "to": { "id": load }, "page": first }));
-
     run(&mut s, "page.add", json!({ "name": "Schematic" }));
     for (symbol, circuit, load_name, y) in
         [("single-pole-symbol", "Studio equipment", "Studio lamps", 6.5), ("double-pole-symbol", "Water heater", "Tank", 4.0)]
@@ -737,7 +744,6 @@ fn a_panel_saves_and_opens_with_spaces_names_and_connections() {
             assert_eq!(shown(&again, 0, part(&again, 0, word, circuit)), expected, "{what}: the breaker's own text");
         }
         resave_is_no_edit(&mut faults, &mut again, &what);
-
         // The rules work on what was read: a breaker put on a taken space goes to the nearest free one, the notice names both, and the directory follows.
         let studio = part(&again, 0, "breaker-1", "Studio equipment");
         let from = pin(&again, 0, studio);
@@ -762,7 +768,6 @@ fn a_panel_saves_and_opens_with_spaces_names_and_connections() {
             "Studio gear",
             "{what}: the breaker's own words follow its name after the reopen"
         );
-
         // And the edit saves into the file it came from and comes back.
         let saved = run(&mut again, "file.save", json!({}));
         // A save into the file says nothing of a field whose words are plain text in it already.
@@ -792,12 +797,16 @@ fn glued(s: &Session, at: usize) -> usize {
     s.document().unwrap().pages.get(at).unwrap().connects.len()
 }
 
-/// A connector glued to a breaker, to a symbol and to a load keeps its ends through a save and a reopen, and is still glued: a moved load takes its end along.
+/// A connector glued to a breaker, to a symbol and to a load keeps its ends through a save and a reopen, and is still glued: a moved load takes its end along. The line of the breaker names
+/// the points it stands at: the end of an `.odg` connector on the whole of a shape may go to another side of it when the load moves.
 #[test]
 fn connector_ends_survive_a_save_and_reopen() {
     let mut faults = Vec::new();
     for ext in FORMATS {
         let Panel { mut s, .. } = panel();
+        let (first, kitchen, load) = (page_id(&s, 0), part(&s, 0, "breaker-1", "Kitchen outlets"), part(&s, 0, "load", ""));
+        let line = s.document().unwrap().pages.get(0).unwrap().connects.get(0).unwrap().from_sheet;
+        glue_points(&mut s, first, line, (kitchen, load));
         let what = format!("connectors as {ext}");
         assert_eq!((glued(&s, 0), glued(&s, 1)), (2, 4), "{what}: each connector is glued at both ends");
         let before = [ends(&s, 0), ends(&s, 1)];
@@ -890,7 +899,6 @@ fn the_panel_pdf_has_the_directory() {
     .collect();
     let expected: Vec<String> = DIRECTORY_AS_BUILT.split('\n').map(closed_up).collect();
     assert_eq!(lines, expected, "the directory as the PDF holds it");
-
     let schematic = export(&mut s, 1, &dir, "schematic.pdf");
     let all: String = pdf_lines(&schematic, |_, _| true).into_iter().map(|(line, ..)| closed_up(&line)).collect::<Vec<_>>().join("|");
     for words in ["Space1\u{b7}Studioequipment", "Spaces5and7\u{b7}Waterheater", "Studiolamps", "Tank"] {
@@ -1052,7 +1060,6 @@ fn a_garden_saves_and_opens_with_bed_spacing_names_and_dates() {
         assert_eq!(shown(&again, 0, bed), bed_words, "{what}: the bed's words");
         assert_eq!((number_of(&again, 0, bed, "Width"), number_of(&again, 0, bed, "Height")), (96.0, 48.0), "{what}: the bed");
         resave_is_no_edit(&mut faults, &mut again, &what);
-
         // The rules work on what was read: a new sowing date moves the window under every plant of the variety and in the key, and the other variety keeps its own.
         let lettuce = first_of(&again, LETTUCE);
         set_data(&mut again, 0, lettuce, &[("Sown", "2027-05-04")]);
@@ -1216,37 +1223,6 @@ fn drop_crop(s: &mut Session, name: &str, to: (f64, f64)) -> u32 {
     id
 }
 
-/// Whatever a person does to the plants of a garden saved as `.odg`, before or after a reopen, Save saves it and the file read again holds the key of the new
-/// state, outline for outline.
-#[test]
-fn an_edit_of_the_plants_of_an_odg_garden_saves_the_key_of_the_new_state() {
-    let mut faults = Vec::new();
-    for reopen in [true, false] {
-        for (what, edit) in KEY_EDITS {
-            let what = format!("{what}, {}", if reopen { "after a reopen" } else { "in the session that saved it" });
-            let Garden { mut s, .. } = garden();
-            let Garden { s: mut fresh, key: fresh_key, .. } = garden();
-            let dir = Dir::new();
-            let path = dir.path("garden.odg");
-            run(&mut s, "file.save_as", json!({ "path": path }));
-            let mut again = if reopen { opened(&path) } else { s };
-            edit(&mut again);
-            edit(&mut fresh);
-            match again.execute("file.save", &json!({})) {
-                Ok(_) => {
-                    let last = opened(&path);
-                    let key_read = one(&last, "planting-key");
-                    assert_eq!(key_words(&last, key_read), key_words(&fresh, fresh_key), "{what}: the words of the key");
-                    assert_eq!(key_members(&last, key_read).len(), key_members(&fresh, fresh_key).len(), "{what}: the members of the key");
-                    compare(&mut faults, again.document().unwrap(), last.document().unwrap(), &what);
-                }
-                Err(e) => faults.push(format!("{what}: {e}")),
-            }
-        }
-    }
-    assert_no_faults(&faults);
-}
-
 /// A key that would say and show what it holds is left as it is, after a reopen too: an edit that moves a plant writes nothing in it.
 #[test]
 fn a_moved_plant_leaves_the_key_of_a_reopened_drawing_as_it_was() {
@@ -1399,36 +1375,24 @@ fn outline_notes(said: &Value) -> (u64, u64) {
     (over, all - u64::from(summary.is_some()))
 }
 
-/// **On a real crop drawing:** 119 plants of Curly Endive are saved as `.odg` with every outline a path. With 150 the later plants, fewer than half, are rectangles for other programs: one note
-/// says how many and each has its own, and DiaCraft reads every plant back as it was.
+/// **On a real crop drawing:** 119 and 150 plants of Curly Endive are saved as `.odg` with every outline a path for other programs, and no note: each outline is its master's, so a read of the file
+/// takes none of its points. DiaCraft reads every plant back as it was.
 #[test]
 #[ignore = "about a minute and 1.1 GB"]
-fn a_crop_drawing_past_the_outline_room_says_which_outlines_are_rectangles() {
+fn a_crop_drawing_is_saved_with_every_outline_a_path() {
     let mut faults = Vec::new();
-    for (plants, past) in [(119_u32, 0..=0), (150, 1..=4_500)] {
+    for plants in [119_u32, 150] {
         let mut s = curly_endive(plants);
         let dir = Dir::new();
         let path = dir.path("endive.odg");
         let said = save_as(&mut s, &path, &format!("{plants} Curly Endive as odg"));
         let (over, each) = outline_notes(&said);
         eprintln!("OUTLINES {plants} plants: {over} rectangles, {each} notes beside the summary");
-        assert_eq!(over, each, "{plants}: one note for each rectangle: {:.600}", said.to_string());
-        assert!(past.contains(&over), "{plants}: {over} rectangles");
+        assert_eq!((over, each), (0, 0), "{plants}: {:.600}", said.to_string());
         let again = opened(&path);
         compare(&mut faults, s.document().unwrap(), again.document().unwrap(), &format!("{plants} Curly Endive"));
     }
     assert_no_faults(&faults);
-}
-
-/// The time and memory of the save of 250 plants of Curly Endive as `.odg` (`--run-ignored all --success-output immediate`). 275 are refused: no read takes their file, with rectangles too.
-#[test]
-#[ignore = "a measurement: about two minutes and 1.7 GB"]
-fn measure_the_save_of_250_curly_endive() {
-    let mut s = curly_endive(250);
-    let dir = Dir::new();
-    let said = save_as(&mut s, &dir.path("endive.odg"), "250 Curly Endive as odg");
-    let (over, each) = outline_notes(&said);
-    eprintln!("OUTLINES 250 plants: {over} rectangles, {each} notes beside the summary");
 }
 
 /// The warnings of a `file.open` answer, which are the file's.

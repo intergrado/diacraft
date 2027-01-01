@@ -1,4 +1,4 @@
-//! Any bytes as a flowchart's text, and texts made of the words of the syntax.
+//! Any bytes as the text of a flowchart, a sequence diagram and a class diagram, and texts made of the words of each syntax.
 #![no_main]
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 #![forbid(unsafe_code)]

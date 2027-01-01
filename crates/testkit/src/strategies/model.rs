@@ -8,16 +8,18 @@
 //! What it never makes is a state no reader or command makes and the derived `PartialEq` would still count as different from the model it stands
 //! for: an empty [`RawAttrs`] or [`Passthrough`] that is not the null one, and a shape type that is `Other` of a word the model has a variant for.
 
+mod odf_text;
+
 use std::sync::Arc;
 
 use crate::build::package::{MasterSpec, PageSpec, Pkg, VsdxBuilder};
 use diacraft_doc::{
     Cell, CellExtra, ColorEntry, Connect, Connects, ContentTypeRow, CustomProp, DefFamily, Definition, DocProps, Document, Ext, FaceName,
-    ForeignData, Format, FormulaSlot, Held, HeldGroup, HeldStyleValue, Kept, KeptStyle, Links, MAX_SHAPE_DEPTH, Master, Media, OdfDoc, OdfListLevel,
-    OdfPage, OdfParagraph, OdfRow, OdfRun, OdfShape, OdfStyle, OdfText, OdfTextStyle, Page, Part, PartRole, Passthrough, Placed, RawAttrs,
-    RawElement, RawNode, Rel, Row, Rows, Section, SectionName, Shape, ShapeList, ShapeType, Sheet, Stamp, Style, Text, TextGroup, TextPart, Theme,
-    Value, VsdxHeld, VsdxRest,
+    ForeignData, Format, FormulaSlot, Held, HeldGroup, HeldStyleValue, Kept, KeptStyle, Links, MAX_SHAPE_DEPTH, Master, Media, OdfDoc, OdfPage,
+    OdfRow, OdfShape, OdfStyle, OdfText, OdfTextStyle, Page, Part, PartRole, Passthrough, Placed, RawAttrs, RawElement, RawNode, Rel, Row, Rows,
+    Section, SectionName, Shape, ShapeList, ShapeType, Sheet, Stamp, Style, Text, TextGroup, TextPart, Theme, Value, VsdxHeld, VsdxRest,
 };
+use odf_text::odf_text;
 use proptest::prelude::*;
 
 const FAMILIES: [DefFamily; 6] =
@@ -67,8 +69,8 @@ const RICH_SHAPES: &str = r##"
 /// The name of the picture's part in the package of [`rich_vsdx_document`].
 const PICTURE_PART: &str = "/visio/media/image1.png"; // brand-ok: a part name the format defines
 
-/// The built-in masters in one drawing of the catalogue's are at most these: one drawing of the whole catalogue passes the reader's cap on XML items held at once
-/// (2,000,000), a hostile-input limit that is not raised for it (docs/gaps.md, the writer that does not warn before a save over that cap).
+/// The built-in masters in one drawing of the catalogue's are at most these, so that each drawing keeps far under the XML items that a file may hold
+/// (`docs/commands/file.md`, "How much a file holds").
 const MASTERS_A_DOCUMENT: usize = 200;
 
 /// How big a model the strategy makes.
@@ -462,8 +464,7 @@ fn leaf_shape(pool: Vec<Arc<[u8]>>) -> BoxedStrategy<Shape> {
 
 /// A shape that may hold members, to a few levels.
 fn any_shape(pool: Vec<Arc<[u8]>>) -> BoxedStrategy<Shape> {
-    let leaf = leaf_shape(pool.clone());
-    leaf.prop_recursive(2, 10, 3, move |inner| super::group::group_of(leaf_shape(pool.clone()), inner)).boxed()
+    leaf_shape(pool.clone()).prop_recursive(2, 10, 3, move |inner| super::group::group_of(leaf_shape(pool.clone()), inner)).boxed()
 }
 
 /// A chain of `depth` shapes, each the only member of the one before it, the innermost holding `innermost`.
@@ -567,6 +568,7 @@ fn master(pool: Vec<Arc<[u8]>>, most_shapes: usize) -> BoxedStrategy<Master> {
             passthrough,
             ext,
             part_name,
+            mark: Default::default(),
         })
         .boxed()
 }
@@ -621,7 +623,7 @@ pub fn any_document(size: ModelSize) -> BoxedStrategy<Document> {
         ModelSize::Medium => (0..6, 0..6, 0..6, 8),
     };
     let pool = byte_pool();
-    let head = (any_u32(), any_arc_text(), prop_oneof![1 => Just(DocProps::default()), 2 => props()]);
+    let head = (any_u32(), any_arc_text(), prop_oneof![1 => Just(DocProps::default()), 2 => props()], any::<bool>());
     let lists = (
         prop::collection::vec(page(pool.clone(), most_shapes).prop_map(Arc::new), pages),
         prop::collection::vec(master(pool.clone(), most_shapes).prop_map(Arc::new), masters),
@@ -647,14 +649,14 @@ pub fn any_document(size: ModelSize) -> BoxedStrategy<Document> {
     (head, lists, tables, package)
         .prop_map(
             |(
-                (version, title, props),
+                (version, title, props, by_font),
                 (pages, masters, styles, themes),
                 (colors, fonts, sheet, passthrough, diacraft),
                 (ext, parts, vsdx, picks),
             )| {
                 let mut doc = Document::empty();
-                doc.version = version;
-                doc.title = title;
+                (doc.version, doc.title) = (version, title);
+                doc.line_measure = if by_font { diacraft_doc::LineMeasure::Font } else { diacraft_doc::LineMeasure::Size };
                 doc.props = Arc::new(props);
                 doc.pages = pages.into_iter().collect();
                 doc.masters = masters.into_iter().collect();
@@ -830,6 +832,7 @@ fn group_word(g: HeldGroup) -> &'static str {
         HeldGroup::Glue => "glue",
         HeldGroup::Geometry => "geometry",
         HeldGroup::Link => "link",
+        HeldGroup::Table => "table",
     }
 }
 
@@ -852,14 +855,13 @@ fn format_word(f: Format) -> &'static str {
     }
 }
 
-/// Up to three held values, of any groups and any two of one group (each has a stamp of its own, or none).
+/// Up to three held values, of any groups and any two of one group (each has a stamp of its own, or none; a hyperlink has none).
 fn held_values() -> BoxedStrategy<Vec<Held>> {
     prop::collection::vec(one_held(), 0..4).boxed()
 }
 
 fn one_held() -> BoxedStrategy<Held> {
     (prop::sample::select(HeldGroup::ALL.to_vec()), prop_oneof![1 => Just(None), 3 => stamp().prop_map(Some)], raw_attrs(), passthrough())
-        // A hyperlink has no stamp.
         .prop_map(|(group, stamp, attrs, kept)| Held { group, stamp: stamp.filter(|_| group != HeldGroup::Link), attrs, kept })
         .boxed()
 }
@@ -930,14 +932,6 @@ fn odf_text_style() -> BoxedStrategy<OdfTextStyle> {
         3 => (opt_text(), opt_stamp(), prop::collection::vec(held_style_value(), 0..3)).prop_map(|(name, stamp, held)| OdfTextStyle { name, stamp, held }),
     ]
     .boxed()
-}
-
-fn odf_text() -> BoxedStrategy<OdfText> {
-    let run = (any_u32(), any_u32(), odf_text_style(), opt_element()).prop_map(|(from, to, style, element)| OdfRun { from, to, style, element });
-    let level = (opt_element(), opt_element()).prop_map(|(list, item)| OdfListLevel { list, item });
-    let paragraph = (odf_text_style(), opt_stamp(), prop::collection::vec(run, 0..3), opt_element(), prop::collection::vec(level, 0..3))
-        .prop_map(|(style, characters, runs, element, levels)| OdfParagraph { style, characters, runs, element, levels });
-    (kept(), prop::collection::vec(paragraph, 0..3)).prop_map(|(kept, paragraphs)| OdfText { kept, paragraphs }).boxed()
 }
 
 /// The records of a text's ODF data that can keep unknown content, as the kinds and keys the codec names them by, in the order it reads them: the held

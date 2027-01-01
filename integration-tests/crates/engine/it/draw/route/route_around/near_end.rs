@@ -75,8 +75,9 @@ fn place_v11_a_placeable_shape_moved_near_a_glued_end_is_gone_round_in_four_bend
         let c = move_up(&mut s, 4.1268, "route_around");
         let way = route(doc(&s), k);
         assert_round_below(&way, box_of(doc(&s), c), clearance);
-        // The first upright leg stands between A's side and C's, the second between C's and B's.
-        assert!(way[1].0 > 3.25 && way[1].0 < 3.3768 && way[4].0 > 4.8768 && way[4].0 < 5.25, "clearance {clearance}: {way:?}");
+        // The corners of the vector, a quarter of the full distance from C and from B, whatever the connector to shape distance is.
+        let corners = [(3.3299, 6.5), (3.3299, 6.3299), (5.2031, 6.3299), (5.2031, 6.5)];
+        assert!(way[1..5].iter().zip(corners).all(|(p, q)| (p.0 - q.0).abs() < 1e-4 && (p.1 - q.1).abs() < 1e-4), "clearance {clearance}: {way:?}");
         assert_eq!(snapshot(&s).next_undo.as_deref(), Some("Move Object"), "clearance {clearance}");
         assert_eq!(check_session(&s), Ok(()));
     }

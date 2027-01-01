@@ -1,188 +1,135 @@
-//! The vectors of a sketch for the generator, the cap half, the
-//! clamps of the seeds, and the edge cases.
+//! The generator of a sketch: the sides of a shape's sections, what it counts, what is painted of each and
+//! where the line ends go.
 
-use kurbo::{BezPath, CubicBez, ParamCurve, ParamCurveArclen, ParamCurveDeriv, PathEl, Point, Vec2};
+use diacraft_geom::GeomRow;
+use kurbo::{BezPath, PathEl, Point, Size};
 
-use super::{Cells, Channel, MAX_POINTS, Sketched, Sketcher, TooManyPoints, seed_for, share};
+use super::*;
 
-fn cells(amount: u8, line_change: f64, fill_change: f64) -> Cells {
-    Cells { amount, line_change, fill_change, line_weight: 0.0, seed: 7 }
+fn cells(amount: u8, line_change: f64, fill_change: f64, seed: u16) -> Cells {
+    Cells { amount, line_change, fill_change, line_weight: 0.0, seed }
 }
 
-/// A sketcher for a page with no scale, with the seed.
-pub(super) fn sketcher(amount: u8, line_change: f64, fill_change: f64) -> Sketcher {
-    Sketcher { cells: cells(amount, line_change, fill_change), seed: 7, paper_per_unit: 1.0 }
+fn sketcher() -> Sketcher {
+    Sketcher { cells: cells(5, 0.3, 0.3, 7), id: 1, headed: false }
 }
 
-pub(super) fn draw(sketcher: &Sketcher, path: &BezPath, channel: Channel) -> Sketched {
-    sketcher.sketch(path, channel, MAX_POINTS).expect("within the cap")
+fn path_rows(points: &[(f64, f64)]) -> Vec<GeomRow> {
+    let mut rows = vec![GeomRow::MoveTo { x: points[0].0, y: points[0].1 }];
+    rows.extend(points[1..].iter().map(|&(x, y)| GeomRow::LineTo { x, y }));
+    rows
 }
 
-pub(super) fn polyline(points: &[(f64, f64)], closed: bool) -> BezPath {
-    let mut path = BezPath::new();
-    for (i, &(x, y)) in points.iter().enumerate() {
-        if i == 0 {
-            path.move_to((x, y));
-        } else {
-            path.line_to((x, y));
-        }
-    }
-    if closed {
-        path.close_path();
-    }
-    path
+fn a_box() -> Vec<GeomRow> {
+    path_rows(&[(0.0, 0.0), (3.0, 0.0), (3.0, 2.0), (0.0, 2.0), (0.0, 0.0)])
 }
 
-pub(super) fn line(to: (f64, f64)) -> BezPath {
-    polyline(&[(0.0, 0.0), to], false)
+fn both(rows: &[GeomRow]) -> Section<'_> {
+    Section { rows, stroke: true, fill: true }
 }
 
-/// Where each element that draws ends.
-pub(super) fn ends(path: &BezPath) -> Vec<Point> {
-    path.elements()
-        .iter()
-        .filter_map(|el| match *el {
-            PathEl::LineTo(p) | PathEl::QuadTo(_, p) | PathEl::CurveTo(_, _, p) => Some(p),
-            PathEl::MoveTo(_) | PathEl::ClosePath => None,
-        })
-        .collect()
+fn draw(sketcher: &Sketcher, sections: &[Section<'_>]) -> Sketched {
+    let plan = sketcher.plan(sections, Size::new(4.0, 4.0), 0.0).expect("within the cap");
+    sketcher.draw(&plan)
 }
 
-/// The cubics of a path, each with the point it starts at.
-pub(super) fn cubics(path: &BezPath) -> Vec<CubicBez> {
-    let (mut start, mut last, mut out) = (Point::ZERO, Point::ZERO, Vec::new());
-    for el in path.elements() {
-        match *el {
-            PathEl::MoveTo(p) => {
-                start = p;
-                last = p;
-            }
-            PathEl::LineTo(p) => last = p,
-            PathEl::QuadTo(_, p) => last = p,
-            PathEl::CurveTo(c1, c2, p) => {
-                out.push(CubicBez::new(last, c1, c2, p));
-                last = p;
-            }
-            PathEl::ClosePath => last = start,
-        }
-    }
-    out
-}
-
-pub(super) fn near(a: Point, b: Point, tolerance: f64) -> bool {
-    a.distance(b) <= tolerance
+fn moves(path: &BezPath) -> usize {
+    path.elements().iter().filter(|el| matches!(el, PathEl::MoveTo(_))).count()
 }
 
 #[test]
-fn v3_the_shares_of_a_seed() {
-    let first_five = |seed: u32, channel: Channel| (1..=5).map(|i| share(seed, channel, 0, i)).collect::<Vec<_>>();
-    let close = |got: &[f64], want: [f64; 5]| got.iter().zip(want).all(|(g, w)| (g - w).abs() <= 1.0e-6);
-    let stroke = first_five(7, Channel::Stroke);
-    assert!(close(&stroke, [-0.794963, 0.305140, 0.978095, 0.777238, 0.945502]), "{stroke:?}");
-    let fill = first_five(7, Channel::Fill);
-    assert!(close(&fill, [0.904705, 0.479099, 0.538292, -0.433008, -0.750045]), "{fill:?}");
-    assert!((share(8, Channel::Stroke, 0, 1) - 0.240177).abs() <= 1.0e-6);
+fn the_points_of_the_painted_parts_are_counted() {
+    let rows = a_box();
+    // Four sides of seven points, for the line and for the fill.
+    let both_painted = sketcher().plan(&[both(&rows)], Size::new(4.0, 4.0), 0.0).expect("within the cap");
+    assert_eq!(both_painted.points, 56);
+    let line_only = [Section { rows: &rows, stroke: true, fill: false }];
+    assert_eq!(sketcher().plan(&line_only, Size::new(4.0, 4.0), 0.0).map(|p| p.points), Ok(28));
+    let hidden = [Section { rows: &rows, stroke: false, fill: false }];
+    assert_eq!(sketcher().plan(&hidden, Size::new(4.0, 4.0), 0.0).map(|p| p.points), Ok(0));
 }
 
 #[test]
-fn a_change_of_nought_leaves_that_path_as_it_is() {
-    let path = polyline(&[(0.0, 0.0), (2.0, 0.0), (2.0, 1.0)], true);
-    let sketcher = sketcher(5, 0.14, 0.0);
-    let fill = draw(&sketcher, &path, Channel::Fill);
-    assert_eq!((fill.path, fill.points), (path.clone(), 0));
-    assert_eq!(sketcher.count_points(&path, Channel::Fill, MAX_POINTS), Ok(0));
-    assert!(draw(&sketcher, &path, Channel::Stroke).points > 0);
+fn a_shape_that_needs_more_points_than_the_cap_is_refused() {
+    let zigzag = |segments: u32| path_rows(&(0..=segments).map(|i| (f64::from(i), f64::from(i % 2))).collect::<Vec<_>>());
+    let most = Sketcher { cells: cells(5, 0.2, 0.2, 7), id: 1, headed: false };
+    // Seven points a side: 400 sides are 2,800 points and 401 are 2,807. With the fill beside the line it is 200 sides and 201.
+    let line_only = |rows: &[GeomRow]| most.plan(&[Section { rows, stroke: true, fill: false }], Size::new(4.0, 4.0), 0.0).map(|p| p.points);
+    assert_eq!(line_only(&zigzag(400)), Ok(2_800));
+    assert_eq!(line_only(&zigzag(401)), Err(TooManyPoints));
+    let filled = |rows: &[GeomRow]| most.plan(&[both(rows)], Size::new(4.0, 4.0), 0.0).map(|p| p.points);
+    assert_eq!(filled(&zigzag(200)), Ok(2_800));
+    assert_eq!(filled(&zigzag(201)), Err(TooManyPoints));
 }
 
 #[test]
-fn v8_a_polyline_of_three_thousand_short_pieces_is_refused() {
-    let pieces: Vec<(f64, f64)> = (0..=3_000).map(|i| (f64::from(i) * 0.1, 0.0)).collect();
-    let path = polyline(&pieces, false);
-    let sketcher = sketcher(5, 0.2, 0.2);
-    assert_eq!(sketcher.sketch(&path, Channel::Stroke, MAX_POINTS), Err(TooManyPoints));
-    assert_eq!(sketcher.count_points(&path, Channel::Stroke, MAX_POINTS), Err(TooManyPoints));
+fn equal_cells_and_an_equal_id_draw_the_same_each_time() {
+    let rows = a_box();
+    assert_eq!(draw(&sketcher(), &[both(&rows)]), draw(&sketcher(), &[both(&rows)]));
+    let other = Sketcher { id: 2, ..sketcher() };
+    assert_ne!(draw(&sketcher(), &[both(&rows)]), draw(&other, &[both(&rows)]));
 }
 
 #[test]
-fn the_cap_is_two_thousand_points_and_what_is_left_of_it_counts() {
-    let zigzag = |segments: u32| polyline(&(0..=segments).map(|i| (f64::from(i), f64::from(i % 2))).collect::<Vec<_>>(), false);
-    let s = sketcher(25, 0.2, 0.2);
-    assert_eq!(draw(&s, &zigzag(80), Channel::Stroke).points, MAX_POINTS);
-    assert_eq!(s.sketch(&zigzag(81), Channel::Stroke, MAX_POINTS), Err(TooManyPoints));
-    assert_eq!(s.count_points(&zigzag(80), Channel::Stroke, MAX_POINTS), Ok(MAX_POINTS));
-    // The fill outline gets what the stroke left.
-    assert_eq!(s.sketch(&zigzag(2), Channel::Fill, 50).map(|o| o.points), Ok(50));
-    assert_eq!(s.sketch(&zigzag(2), Channel::Fill, 49), Err(TooManyPoints));
-    assert_eq!(s.count_points(&zigzag(2), Channel::Fill, 49), Err(TooManyPoints));
+fn the_ends_of_an_open_line_move_and_take_its_line_ends() {
+    let rows = path_rows(&[(0.0, 0.0), (2.0, 0.0), (2.0, 2.0)]);
+    let made = draw(&sketcher(), &[Section { rows: &rows, stroke: true, fill: false }]);
+    let Some(PathEl::MoveTo(first)) = made.stroke.elements().first() else { panic!("a move first: {:?}", made.stroke) };
+    assert!(first.distance(Point::ORIGIN) > 0.0 && first.distance(Point::ORIGIN) <= 0.3 / 6.0 + 1.0e-12, "{first:?}");
+    let last = made.stroke.elements().iter().rev().find_map(|el| if let PathEl::CurveTo(_, _, p) = el { Some(*p) } else { None }).expect("a curve");
+    let ends = Tips::new(vec![*first], vec![last]);
+    assert_eq!(made.tips, ends);
 }
 
 #[test]
-fn v10_a_fill_change_that_is_no_number_leaves_the_fill_unmoved_and_the_stroke_sketched() {
-    let s = Sketcher { cells: Cells::clamped(5.0, 0.2, f64::NAN, 0.0, 7.0), seed: 7, paper_per_unit: 1.0 };
-    let path = line((6.0, 0.0));
-    assert_eq!(draw(&s, &path, Channel::Fill).path, path);
-    assert_ne!(draw(&s, &path, Channel::Stroke).path, path);
+fn a_closed_outline_takes_no_line_ends() {
+    let rows = a_box();
+    assert_eq!(draw(&sketcher(), &[both(&rows)]).tips, Tips::default());
 }
 
 #[test]
-fn segments_are_numbered_in_path_order_across_subpaths_short_ones_too() {
-    let mut path = line((0.01, 0.0));
-    path.move_to((0.0, 10.0));
-    path.line_to((6.0, 10.0));
-    let out = draw(&sketcher(5, 0.3, 0.3), &path, Channel::Stroke);
-    assert_eq!(out.points, 5);
-    // The long line is segment 1: its first point takes segment 1's share, not segment 0's.
-    let moved = ends(&out.path)[1];
-    assert!(near(moved, Point::new(1.0, 10.0 + 0.3 * share(7, Channel::Stroke, 1, 1)), 1.0e-9), "{moved:?}");
-    assert!((share(7, Channel::Stroke, 1, 1) - 0.728775).abs() <= 1.0e-6);
+fn a_section_that_paints_nothing_uses_up_its_numbers_all_the_same() {
+    let (first, second) = (a_box(), path_rows(&[(0.0, 3.0), (3.0, 3.0), (3.0, 4.0)]));
+    let line = |rows| Section { rows, stroke: true, fill: false };
+    let with = draw(&sketcher(), &[line(&first), line(&second)]);
+    let without = draw(&sketcher(), &[Section { rows: &first, stroke: false, fill: false }, line(&second)]);
+    // The second path's strokes are the last of the whole line either way.
+    assert!(with.stroke.elements().ends_with(without.stroke.elements()), "{:?} and {:?}", with.stroke, without.stroke);
+    assert_eq!(moves(&without.fill), 0);
 }
 
 #[test]
-fn v12_the_seed_of_a_shape_that_holds_none_takes_its_id() {
-    assert_eq!(seed_for(0, 1), 2_433_363_436);
-    assert_eq!(seed_for(0, 2), 2_539_140_574);
-    assert_eq!(seed_for(7, 1), 440_314_428, "a seed the shape holds is mixed with its ID, as one a style holds is");
-    assert_ne!(seed_for(7, 1), seed_for(7, 2), "equal seeds, other IDs, other wobbles");
-    let close = |seed: u32, want: [f64; 3]| (1..=3).zip(want).all(|(i, w)| (share(seed, Channel::Stroke, 0, i) - w).abs() <= 1.0e-6);
-    assert!(close(seed_for(0, 1), [0.447953, 0.187432, 0.534207]));
-    assert!(close(seed_for(0, 2), [0.465819, -0.876210, 0.997838]));
-}
-
-/// A quarter of the circle of radius 6 about the origin, counterclockwise from (6, 0), as one cubic.
-fn quarter_circle() -> (CubicBez, BezPath) {
-    let k = 6.0 * 0.552_284_749_830_793_4;
-    let cubic = CubicBez::new((6.0, 0.0), (6.0, k), (k, 6.0), (0.0, 6.0));
-    let mut path = BezPath::new();
-    path.move_to(cubic.p0);
-    path.curve_to(cubic.p1, cubic.p2, cubic.p3);
-    (cubic, path)
+fn a_section_of_two_paths_fills_one_ring_and_strokes_each_path() {
+    let mut rows = a_box();
+    rows.extend(path_rows(&[(1.0, 0.5), (2.0, 0.5), (2.0, 1.5), (1.0, 0.5)]));
+    let made = draw(&sketcher(), &[both(&rows)]);
+    assert_eq!(moves(&made.fill), 1, "one ring: {:?}", made.fill);
+    assert_eq!(made.fill.elements().last(), Some(&PathEl::ClosePath));
+    let other = a_box();
+    let two_sections = draw(&sketcher(), &[both(&a_box()), both(&other)]);
+    assert_eq!(moves(&two_sections.fill), 2, "a ring a section");
 }
 
 #[test]
-fn the_points_of_a_curve_sit_at_even_arc_lengths_and_move_along_its_left_normal() {
-    let (cubic, path) = quarter_circle();
-    let out = draw(&sketcher(5, 0.3, 0.3), &path, Channel::Stroke);
-    assert_eq!(out.points, 5);
-    let length = cubic.arclen(1.0e-9);
-    let spacing = length / 6.0;
-    for (i, moved) in (1_u32..).zip(ends(&out.path).iter().take(5)) {
-        let t = cubic.inv_arclen(spacing * f64::from(i), 1.0e-9);
-        let tangent = cubic.deriv().eval(t).to_vec2().normalize();
-        let left = Vec2::new(-tangent.y, tangent.x);
-        let want = cubic.eval(t) + left * (share(7, Channel::Stroke, 0, u64::from(i)) * 0.3 * spacing);
-        assert!(near(*moved, want, 1.0e-6), "point {i}: {moved:?}, expected {want:?}");
-    }
-    // The curve leaves its ends the way the true one does.
-    let pieces = cubics(&out.path);
-    assert!(near(pieces[0].p1, Point::new(6.0, spacing / 3.0), 1.0e-6), "{:?}", pieces[0].p1);
-    assert!(near(pieces[5].p2, Point::new(spacing / 3.0, 6.0), 1.0e-6), "{:?}", pieces[5].p2);
-    assert_eq!(pieces[5].p3, Point::new(0.0, 6.0));
+fn a_change_of_nought_still_draws_each_path_as_strokes() {
+    let rows = a_box();
+    let still = Sketcher { cells: cells(5, 0.0, 0.0, 7), id: 1, headed: false };
+    let made = draw(&still, &[both(&rows)]);
+    assert!(made.stroke.elements().iter().any(|el| matches!(el, PathEl::CurveTo(..))), "{:?}", made.stroke);
 }
 
-/// A path of very many short pieces is counted without measuring past the cap: the count stops at the first segment over it.
 #[test]
-fn a_long_path_is_refused_as_soon_as_the_cap_is_passed() {
-    let pieces: Vec<(f64, f64)> = (0..200_000).map(|i| (f64::from(i), 0.0)).collect();
-    let s = sketcher(1, 0.2, 0.2);
-    assert_eq!(s.count_points(&polyline(&pieces, false), Channel::Stroke, MAX_POINTS), Err(TooManyPoints));
+fn no_section_draws_nothing() {
+    let made = draw(&sketcher(), &[]);
+    assert!(made.stroke.is_empty() && made.fill.is_empty());
+}
+
+#[test]
+fn line_ends_change_the_numbers_of_open_paths_only() {
+    let open = path_rows(&[(0.0, 0.0), (2.0, 0.0), (2.0, 2.0)]);
+    let headed = Sketcher { headed: true, ..sketcher() };
+    let line = |rows| Section { rows, stroke: true, fill: false };
+    assert_ne!(draw(&sketcher(), &[line(&open)]).stroke, draw(&headed, &[line(&open)]).stroke);
+    let closed = a_box();
+    assert_eq!(draw(&sketcher(), &[line(&closed)]).stroke, draw(&headed, &[line(&closed)]).stroke);
 }

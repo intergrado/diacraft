@@ -4,7 +4,7 @@
 use diacraft_doc::{Cell, CellAddr, RowKey, Shape, Sheet, Value};
 
 use crate::stencil::family_general::figure::mm;
-use crate::stencil::meta::{Units, exact_length};
+use crate::stencil::meta::Units;
 use crate::stencil::{MasterSpec, ShapeChange, number_text};
 
 /// The stencil whose listing writes them.
@@ -36,10 +36,6 @@ pub(in crate::stencil) const FILLED: [&str; 6] = [
     "connectors.dot-and-arrow",
     "connectors.double-arrowhead",
 ];
-
-/// The US length Blocks records for the Double tree square, in inches, and its metric one in millimetres.
-pub(in crate::stencil) const TREE_US_IN: f64 = 0.75;
-pub(in crate::stencil) const TREE_METRIC_MM: f64 = 20.0;
 
 /// Writes a cell of a shape being given Blocks' cells. The names are the builder's own, so the model refuses none; a write it does refuse (a
 /// row a drawing deleted) is reported and leaves the sheet as it was, never taking the drop down.
@@ -74,23 +70,8 @@ fn handle_from_the_left(sheet: &mut Sheet, least: f64) {
     put(sheet, &in_row("User", RowKey::name("Size"), "Value"), formula(&format!("MAX({},ABS(Controls.Size))", mm(least))));
 }
 
-/// The ends of a Double tree square dropped on a US page, 0.75 in apart about the middle the drop gave them.
-fn tree_length(shape: &mut Shape) {
-    let held = |name: &str| shape.sheet.cell(name).and_then(|c| c.value.as_ref()).and_then(Value::number);
-    let (Some(bx), Some(by), Some(ex), Some(ey)) = (held("BeginX"), held("BeginY"), held("EndX"), held("EndY")) else { return };
-    let ratio = TREE_US_IN * 25.4 / TREE_METRIC_MM;
-    let (mx, my) = ((bx + ex) / 2.0, (by + ey) / 2.0);
-    let sheet = std::sync::Arc::make_mut(&mut shape.sheet);
-    for (name, at, middle) in [("BeginX", bx, mx), ("BeginY", by, my), ("EndX", ex, mx), ("EndY", ey, my)] {
-        put(sheet, &CellAddr::direct(name), exact_length(middle + (at - middle) * ratio));
-    }
-}
-
 /// The cells a drop from Blocks writes on the instance of a shared connector.
-pub(in crate::stencil) fn blocks_copy(spec: &MasterSpec, units: Units, shape: &mut Shape) {
-    if spec.id == "connectors.double-tree-square" && units == Units::Us {
-        tree_length(shape);
-    }
+pub(in crate::stencil) fn blocks_copy(spec: &MasterSpec, _: Units, shape: &mut Shape) {
     let sheet = std::sync::Arc::make_mut(&mut shape.sheet);
     put(sheet, &CellAddr::direct("LineWeight"), constant(0.75 / 72.0).with_unit("PT"));
     let filled = FILLED.contains(&spec.id);

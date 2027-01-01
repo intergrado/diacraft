@@ -5,37 +5,39 @@ This is an early release: expect rough edges, and keep copies of drawings that m
 Project page, documentation and bug reports: @REPO_URL@
 
 What is in this folder
-  diacraft                      the drawing application
-  diacraft-cli                  the command line: convert and export drawings, run commands, serve MCP
+  bin/diacraft                  the drawing application
+  bin/diacraft-cli              the command line: convert and export drawings, run commands, serve MCP
   install.sh                    installs both for your user (see below)
-  app.diacraft.desktop the launcher entry that install.sh puts in your application menu
-  documents/          document types and their file-manager icons, installed under share/
-  stencils/                     the stencils (sets of shapes) that are not built into the program, one file each: the program reads a
-                                file the first time you use a shape of it. Keep the folder beside diacraft (a program that is
-                                moved alone cannot draw those shapes)
-  language-packs/               the spelling dictionaries, one folder a language, each with its licence texts in LICENCES/.
-                                Each is a separate work under its own licence, shipped beside the program and not linked
-                                into it. Keep the folder beside diacraft
-  app.diacraft.png     the icon
   LICENSE-MIT, LICENSE-APACHE   the two licences DiaCraft is offered under; you may choose either
-  NOTICE, ATTRIBUTION.md        credits, and where the pictures and fonts come from
-  THIRD-PARTY-LICENSES.txt      the licence and notice texts of the libraries DiaCraft is built from (File, About,
+  share/                        what the programs read, laid out as under ~/.local/share or /usr/share. Keep share beside
+                                bin: a program that is moved alone cannot draw the shapes of most stencils
+    diacraft/stencils/          the stencils (sets of shapes) that are not built into the program, one file each: the
+                                program reads a file the first time you use a shape of it
+    diacraft/language-packs/    the spelling dictionaries, one folder a language, each with its licence texts in LICENCES/.
+                                Each is a separate work under its own licence, shipped beside the program and not linked
+                                into it
+    applications/, icons/       the launcher entry (app.diacraft.desktop) and the icon (app.diacraft.png) that install.sh
+                                puts in your application menu, and the icons of the document types
+    mime/                       the document types
+    doc/diacraft/               the two licences again, and with them:
+      NOTICE, ATTRIBUTION.md    credits, and where the pictures and fonts come from
+      THIRD-PARTY-LICENSES.txt  the licence and notice texts of the libraries DiaCraft is built from (File, About,
                                 Third-party licences shows the same text in the window)
 
 Run it without installing
-  ./diacraft              opens the window
-  ./diacraft some.vsdx    opens a drawing
-  ./diacraft-cli --help   lists what the command line does
-  An empty file named portable next to diacraft keeps the settings and the logs in a config folder beside it;
+  bin/diacraft              opens the window
+  bin/diacraft some.vsdx    opens a drawing, in the window that is open if there is one (--new-window opens another)
+  bin/diacraft-cli --help   lists what the command line does
+  An empty file named portable in bin, next to diacraft, keeps the settings and the logs in bin/config;
   without it they go in ~/.config/diacraft. install.sh copies the programs only, so an installed DiaCraft keeps
   using ~/.config/diacraft.
 
 Shell completions
   diacraft-cli writes the completion script of your shell (bash, zsh, fish, powershell or elvish) to standard output:
-    ./diacraft-cli completions bash > ~/.local/share/bash-completion/completions/diacraft-cli
-    ./diacraft-cli completions zsh > ~/.zfunc/_diacraft-cli        (put ~/.zfunc on your fpath, before compinit, in ~/.zshrc)
-    ./diacraft-cli completions fish > ~/.config/fish/completions/diacraft-cli.fish
-  Add --program diacraft for the completions of the window program. Manual pages: ./diacraft-cli man | man -l -
+    bin/diacraft-cli completions bash > ~/.local/share/bash-completion/completions/diacraft-cli
+    bin/diacraft-cli completions zsh > ~/.zfunc/_diacraft-cli        (put ~/.zfunc on your fpath, before compinit, in ~/.zshrc)
+    bin/diacraft-cli completions fish > ~/.config/fish/completions/diacraft-cli.fish
+  Add --program diacraft for the completions of the window program. Manual pages: bin/diacraft-cli man | man -l -
   The .deb and the .rpm on the release page install both for every user; the AppImage writes them too (./file.AppImage --cli completions bash).
 
 Other forms of this download, on the same release page: a .deb for Debian and Ubuntu (sudo apt install ./the-file.deb), an .rpm for Fedora (sudo dnf install ./the-file.rpm) and an AppImage (make it executable and run it).
@@ -53,7 +55,7 @@ What it needs
   program loads the window system's libraries (libxkbcommon, libwayland-client or libX11) when it starts, so
   nothing is linked that a desktop does not already have; diacraft-cli needs no more than the C library.
 
-If the window does not open, run ./diacraft in a terminal to see why. DiaCraft tries the graphics your computer has in turn (its usual choice, the software
+If the window does not open, run bin/diacraft in a terminal to see why. DiaCraft tries the graphics your computer has in turn (its usual choice, the software
 renderer, OpenGL alone), and when none works it says why and where the log is: in the terminal, or, when it was started from a launcher, in a message box (zenity shows it).
 To pick the graphics by hand, start it with WGPU_BACKEND=vulkan or WGPU_BACKEND=gl (the only kind it then tries). Attach the log file to a bug report:
   ~/.config/diacraft/logs/diacraft.log

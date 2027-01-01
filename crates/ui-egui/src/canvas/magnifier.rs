@@ -34,13 +34,13 @@ impl Gesture {
     fn before_pan(&self, view: &View) -> Option<View> {
         let (before, after) = self.pan?;
         // A display change can lower the zoom ceiling without superseding the pan.
-        (view.center == after.center && view.fitted == after.fitted && view.zoom == after.zoom.min(view.top)).then_some(before)
+        (view.center == after.center && view.fit == after.fit && view.zoom == after.zoom.min(view.top)).then_some(before)
     }
 
     fn restore_pan(&self, view: &mut View) {
         if let Some(before) = self.before_pan(view) {
             view.center = before.center;
-            view.fitted = before.fitted;
+            view.fit = before.fit;
         }
     }
 }

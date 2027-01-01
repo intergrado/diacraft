@@ -33,16 +33,26 @@ pub(super) fn read_properties<'t>(r: &mut Reader, names: &mut Names<'t>, el: &'t
                 build.graphic_el.get_or_insert(child);
                 build.style.props[0] =
                     super::props_of(r, names, child, super::GRAPHIC, Some(&mut build.style.dia), collecting.then_some(&mut build.collect));
-                build.style.mirror = build.style.mirror.or_else(|| names.attrs(child).peek(Ns::Style, "mirror").map(super::mirrors_said));
+                let picture = &mut build.style.picture;
+                picture.mirror = picture.mirror.or_else(|| names.attrs(child).peek(Ns::Style, "mirror").map(super::mirrors_said));
+                picture.clip = picture.clip.take().or_else(|| names.attrs(child).peek(Ns::Fo, "clip").map(Box::from));
                 build.style.secondary =
                     build.style.secondary.take().or_else(|| names.attrs(child).peek(Ns::Draw, "secondary-fill-color").map(Box::from));
+                build.style.image_opacity =
+                    build.style.image_opacity.take().or_else(|| names.attrs(child).peek(Ns::Draw, "image-opacity").map(Box::from));
+                names.attrs(child).iter().for_each(|a| build.style.words.take_graphic(a.ns, a.local, a.value));
                 if collecting {
                     build.collect.children.extend(child.elements().map(|inner| (child, inner)));
                 }
             }
             (Ns::Style, "paragraph-properties") => {
                 build.paragraph_el.get_or_insert(child);
+                // Only the default paragraph style's word on where tab places are counted from is read (§20.440).
+                if build.style.default && build.style.family == Family::Paragraph {
+                    r.tabs_from_margin |= names.attrs(child).peek(Ns::Text, "relative-tab-stop-position") == Some("false");
+                }
                 build.style.props[1] = super::props_of(r, names, child, super::PARAGRAPH, None, collecting.then_some(&mut build.collect));
+                names.attrs(child).iter().for_each(|a| build.style.words.take_paragraph(a.ns, a.local, a.value));
                 for inner in child.elements() {
                     r.saw_element();
                     let inner_mark = names.enter(inner);
@@ -119,6 +129,8 @@ pub(super) fn charge_style<'t>(r: &mut Reader, build: &mut StyleBuild<'t>) -> Re
         + build.style.props.iter().flatten().map(|(_, v)| v.text.len()).sum::<usize>()
         + build.style.dia.tier2.iter().map(|(k, v)| k.len() + v.len()).sum::<usize>()
         + build.style.secondary.as_ref().map_or(0, |s| s.len())
+        + build.style.image_opacity.as_ref().map_or(0, |s| s.len())
+        + build.style.picture.clip.as_ref().map_or(0, |s| s.len())
         + build.style.spelled.iter().map(|s| s.name.len() + s.value.len()).sum::<usize>();
     r.take_items(cost)?;
     r.take_bytes(bytes)?;
@@ -158,6 +170,23 @@ pub(super) fn templates_and_rest<'t>(
         }
     } else {
         set.doc.keep_style(r, names, build.container, el)?;
+        keep_old_lines(r, names, set, build)?;
+    }
+    Ok(())
+}
+
+/// In a file of an older program, the words of a custom shape that no style tells to break stay on one line: its default graphic style, which says nothing of them, says so,
+/// for the reader, for the model and for a copy written from it.
+fn keep_old_lines(r: &mut Reader, names: &Names<'_>, set: &mut StyleSet, build: &mut StyleBuild<'_>) -> Result<(), OdgError> {
+    let style = &mut build.style;
+    if !(style.default && style.family == Family::Graphic && style.words.breaks.is_none() && r.report.of_older_program) {
+        return Ok(());
+    }
+    let bound = names.uri_of_prefix("fo");
+    // (A file that binds `fo` to another namespace could not say it.)
+    if bound.is_none_or(|uri| uri == crate::ns::FO) {
+        set.doc.state_no_wrap(r, bound.is_none())?;
+        style.words.breaks = Some(false);
     }
     Ok(())
 }

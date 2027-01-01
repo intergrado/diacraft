@@ -3,10 +3,37 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use diacraft_doc::{Cell, CellName, Cells, Links, MAX_SECTIONS_PER_SHEET, Origin, Passthrough, Section, Sheet, Value};
+use diacraft_doc::{
+    Cell, CellAddr, CellName, Cells, Document, Links, MAX_SECTIONS_PER_SHEET, Origin, Owner, Passthrough, Section, ShapeRef, Sheet, SheetRef, Value,
+};
 
-use super::{EPS, Locks, Old, is_format, is_local, marker_free, note_step, number_of, put_cell, replaced, size_by_master};
-use crate::draw::Problem;
+use super::{EPS, Locks, Old, constant_of, is_format, is_local, marker_free, note_step, number_of, put_cell, replaced, size_by_master};
+use crate::draw::read::Reader;
+use crate::draw::{Problem, shape_mut};
+
+/// **A size that the new master gives in a unit of its own says that unit** on the instance dropped to change to, at `at`: [`size_by_master`] takes the
+/// instance's cell where it has one, and would write the number as inches. So the `Width` of a metric master reads in millimetres after the change,
+/// as on a shape dropped new. A size that the master keeps as a formula under a lock (`keeps`) is left to it.
+pub(super) fn say_size_units(doc: &mut Document, at: &ShapeRef, keeps: (bool, bool)) -> Result<(), Problem> {
+    let sheet = SheetRef::Shape(at.clone());
+    let sizes: Vec<(&str, Cell)> = {
+        let reader = Reader::new(doc);
+        let own = |name: &str| doc.shape(at).is_some_and(|shape| shape.sheet.cell(name).is_some());
+        [("Width", keeps.0), ("Height", keeps.1)]
+            .into_iter()
+            .filter(|(name, kept)| !kept && !own(name))
+            .filter_map(|(name, _)| Some((name, constant_of(reader.resolver(), &sheet, name)?)))
+            .filter(|(_, cell)| cell.unit.as_deref().is_some_and(|unit| unit != "IN"))
+            .collect()
+    };
+    let Owner::Page(page) = at.owner else { return Ok(()) };
+    let Some(shape) = shape_mut(doc, page, &at.path) else { return Ok(()) };
+    let own = Arc::make_mut(&mut shape.sheet);
+    for (name, cell) in sizes {
+        own.set_cell(&CellAddr::direct(name), cell)?;
+    }
+    Ok(())
+}
 
 /// A shape sized by its masters ((a)) takes its size from [`size_by_master`], and its local pin from the new master.
 pub(super) fn copy_old_cells(

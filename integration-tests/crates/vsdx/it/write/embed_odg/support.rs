@@ -146,7 +146,7 @@ pub fn from_odg(start: &[u8]) -> Document {
 
 /// The parameters of a command that names a file.
 pub(super) fn at(path: &std::path::Path) -> String {
-    format!(r#"{{"path":"{}"}}"#, path.display())
+    serde_json::json!({ "path": path.to_string_lossy() }).to_string()
 }
 
 /// Saves the `.vsdx` file `start` through each name of `via` in turn, each opened again in a session of its own, then as `end`. → the bytes of `end`, after an unedited Save that

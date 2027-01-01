@@ -1,7 +1,7 @@
 //! What each language's catalog lacks of the list of translated words, and what it holds that the list has not.
 //!
-//! `cargo xtask i18n report` prints it for every offered language. It informs and never fails: a test of `diacraft-i18n` is what keeps
-//! the catalogs whole. A row is named by its context and its English text, as the list and a catalog write them.
+//! `cargo xtask i18n report` prints it for every offered language. It informs and never fails: `cargo xtask i18n release` is what fails on
+//! it, before a release. A row is named by its context and its English text, as the list and a catalog write them.
 
 use std::collections::BTreeSet;
 use std::path::Path;

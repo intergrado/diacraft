@@ -1,0 +1,7 @@
+<svg data-goes="family" xmlns="http://www.w3.org/2000/svg" width="30" height="59.06" viewBox="0 0 30 59.06">
+  <path class="line" d="M 15 28.9 V 59.06" fill="none" stroke="black" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="outline" d="M 0.6 14.95 A 14.4 14.4 0 1 1 29.4 14.95 A 14.4 14.4 0 1 1 0.6 14.95 Z" fill="white" stroke="black" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="line" d="M .6 14.95 H 29.4" fill="none" stroke="black" stroke-width="0.9" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="15" y="12.1" text-anchor="middle" font-family="DejaVu Sans" font-size="11.4" fill="black">1</text>
+  <text x="15" y="25.9" text-anchor="middle" font-family="DejaVu Sans" font-size="11.4" fill="black">A1</text>
+</svg>

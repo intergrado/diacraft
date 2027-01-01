@@ -1,8 +1,10 @@
 //! A field of the draft: a row of the shape as it was (`row`), or one made in the dialog.
 
+use diacraft_i18n::tl;
 use serde_json::{Value, json};
 
 use super::Live;
+use crate::window::i18n::numbers::{data_shown, data_typed, refused_amount};
 
 /// A field of the draft: a row of the shape as it was (`row`), or one made in the dialog.
 #[derive(Clone, Debug, PartialEq)]
@@ -79,7 +81,7 @@ impl Draft {
         } else if text("type") == "boolean" {
             text("shown")
         } else {
-            text("value")
+            data_shown(&text("type"), &text("value"))
         };
         let flag = |key: &str| field.get(key).and_then(Value::as_bool).unwrap_or(false);
         Draft {
@@ -111,16 +113,17 @@ impl Draft {
 
     /// What the list says of the field.
     pub(super) fn caption(&self) -> String {
-        let mut text = if self.label.trim().is_empty() { "(new field)".to_owned() } else { self.label.trim().to_owned() };
+        let mut text = if self.label.trim().is_empty() { tl!("(new field)").to_owned() } else { self.label.trim().to_owned() };
         if self.invisible {
-            text.push_str("  (hidden)");
+            text.push_str("  ");
+            text.push_str(tl!("(hidden)"));
         }
         text
     }
 
     /// The field as `shapedata.define` takes it: a box of a field the shape has is sent only when it was changed, a box that is greyed for the field's type (`live`) not at all, and the engine
-    /// checks what is sent.
-    pub(super) fn json(&self, live: Live) -> Value {
+    /// checks what is sent. An amount that is none of the person's region is refused in words.
+    pub(super) fn json(&self, live: Live) -> Result<Value, String> {
         let new = self.row.is_none();
         let mut map = serde_json::Map::new();
         match &self.row {
@@ -128,14 +131,15 @@ impl Draft {
                 map.insert("row".to_owned(), json!(row));
                 // A value that was not typed over is left as it is.
                 if self.value != self.was_value {
-                    map.insert("value".to_owned(), json!(self.value));
+                    map.insert("value".to_owned(), json!(self.typed_value(row)?));
                 }
             }
             None => {
                 if !self.name.trim().is_empty() {
                     map.insert("name".to_owned(), json!(self.name.trim()));
                 }
-                map.insert("value".to_owned(), json!(self.value));
+                let called = if self.name.trim().is_empty() { self.label.trim() } else { self.name.trim() };
+                map.insert("value".to_owned(), json!(self.typed_value(called)?));
             }
         }
         if (new && !self.label.trim().is_empty()) || (!new && self.label != self.was_label) {
@@ -166,6 +170,11 @@ impl Draft {
         {
             map.insert("calendar".to_owned(), json!(n));
         }
-        Value::Object(map)
+        Ok(Value::Object(map))
+    }
+
+    /// The value as the engine reads it, or the words that refuse it for the field `called`.
+    fn typed_value(&self, called: &str) -> Result<String, String> {
+        data_typed(&self.kind, &self.value).ok_or_else(|| refused_amount(called, &self.value))
     }
 }

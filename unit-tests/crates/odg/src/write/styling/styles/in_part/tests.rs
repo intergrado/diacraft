@@ -36,3 +36,28 @@ fn styles_that_differ_in_an_attribute_an_element_or_the_order_of_elements_say_so
     assert!(!alike(&tabs("1cm", "2cm"), &tabs("2cm", "1cm")), "the order of the tab stops");
     assert!(!alike("<a><b x=\"1\">red</b></a>", "<a><b x=\"1\">blue</b></a>"), "a text");
 }
+
+#[test]
+fn a_paragraph_style_is_told_by_its_parent_and_the_side_of_its_words() {
+    let of = |attributes: &str, properties: &str| {
+        let text =
+            format!(r#"<style:style style:name="P1" style:family="paragraph"{attributes}><style:paragraph-properties {properties}/></style:style>"#);
+        let style = xml::parse(text.as_bytes()).unwrap_or_else(|e| panic!("{text}: {e}"));
+        let (parent, side) = of_words(&style);
+        (parent.map(str::to_owned), side.to_owned())
+    };
+    let level = |side: &str| (None, side.to_owned());
+    assert_eq!(of("", ""), level("start"));
+    assert_eq!(of("", r#"fo:text-align="left" fo:margin-left="1cm""#), level("start"), "the older word for the same side, beside something else");
+    assert_eq!(of("", r#"fo:text-align="right""#), level("end"));
+    assert_eq!(of("", r#"fo:text-align="center""#), level("center"));
+    assert_eq!(of(r#" style:parent-style-name="Words""#, r#"fo:text-align="justify""#), (Some("Words".to_owned()), "justify".to_owned()));
+}
+
+#[test]
+fn a_declaration_on_a_style_says_nothing() {
+    let declared = RED.replace("<style:style", r#"<style:style xmlns:loext="urn:example:extension""#);
+    let mut read = xml::parse(declared.as_bytes()).unwrap();
+    leave_declarations(&mut read);
+    assert_eq!(read, xml::parse(RED.as_bytes()).unwrap());
+}

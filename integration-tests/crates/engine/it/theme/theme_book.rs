@@ -7,6 +7,7 @@ use diacraft_calc::{Budget, CellAddress, EvalCtx, EvalOptions, Evaluator, Value}
 use diacraft_container::zip::Archive;
 use diacraft_doc::{CellAddr, Document, Owner, SheetRef};
 use diacraft_engine::Session;
+use diacraft_render::View;
 use diacraft_testkit::package::{PageSpec, VsdxBuilder, cell, cell_f, shape_with};
 use diacraft_testkit::theme::{ThemeXml, scheme_clr, srgb_clr};
 use serde_json::json;
@@ -32,24 +33,26 @@ const THEMED: [&str; 12] = [
     "FillForegnd",
 ];
 
+/// A path gradient fill entry of the theme, tint 50% of the shape's colour at its start and shade 50% at its end.
+fn path_fill(path: &str, rect: &str) -> String {
+    let ph = |mods: &[(&str, i32)]| scheme_clr("phClr", mods);
+    format!(
+        "<a:gradFill rotWithShape=\"1\"><a:gsLst><a:gs pos=\"0\">{}</a:gs><a:gs pos=\"100000\">{}</a:gs></a:gsLst><a:path path=\"{path}\"><a:fillToRect {rect}/></a:path></a:gradFill>",
+        ph(&[("tint", 50000)]),
+        ph(&[("shade", 50000)])
+    )
+}
+
 /// The composed theme with the shadow as effect entry 1, the `rect` focus at (1, 1) as fill entry 1 and the `circle`
 /// focus at (0.5, −0.8) as fill entry 2.
 fn theme_xml() -> ThemeXml {
-    let ph = |mods: &[(&str, i32)]| scheme_clr("phClr", mods);
-    let path = |path: &str, rect: &str| {
-        format!(
-            "<a:gradFill rotWithShape=\"1\"><a:gsLst><a:gs pos=\"0\">{}</a:gs><a:gs pos=\"100000\">{}</a:gs></a:gsLst><a:path path=\"{path}\"><a:fillToRect {rect}/></a:path></a:gradFill>",
-            ph(&[("tint", 50000)]),
-            ph(&[("shade", 50000)])
-        )
-    };
     let mut x = ThemeXml::default();
     x.effects[0] = format!(
         "<a:effectStyle><a:effectLst><a:outerShdw blurRad=\"38100\" dist=\"0\" dir=\"0\" kx=\"1200000\" sy=\"50000\" algn=\"bl\" rotWithShape=\"0\">{}</a:outerShdw></a:effectLst></a:effectStyle>",
         srgb_clr("000000", &[("alpha", 30000)])
     );
-    x.fills[0] = path("rect", "l=\"100000\" t=\"100000\"");
-    x.fills[1] = path("circle", "l=\"50000\" t=\"-80000\" r=\"50000\" b=\"180000\"");
+    x.fills[0] = path_fill("rect", "l=\"100000\" t=\"100000\"");
+    x.fills[1] = path_fill("circle", "l=\"50000\" t=\"-80000\" r=\"50000\" b=\"180000\"");
     x
 }
 
@@ -93,9 +96,14 @@ fn themed_box(id: u32, x: f64, fill: u32) -> String {
 }
 
 fn vsdx() -> Vec<u8> {
+    vsdx_of(&theme_xml())
+}
+
+/// The drawing of [`vsdx`] on the theme `theme`: box 1 takes its fill entry 1 and box 2 its fill entry 2.
+fn vsdx_of(theme: &ThemeXml) -> Vec<u8> {
     let sheet = [cell("PageWidth", "8"), cell("PageHeight", "4"), cell("PageScale", "1"), cell("DrawingScale", "1")].concat();
     VsdxBuilder::new()
-        .theme(theme_xml().xml().as_bytes())
+        .theme(theme.xml().as_bytes())
         .page(PageSpec::new(1, "Themed").sheet(&sheet).shapes(&(themed_box(1, 1.0, 1) + &themed_box(2, 4.0, 2))))
         .build()
 }
@@ -129,7 +137,7 @@ fn answers_the_vectors(what: &str, s: &Session) {
     near(answer(doc, 1, "ShdwForegndTrans"), 0.7, 1e-9, "ShdwForegndTrans");
     near(answer(doc, 1, "FillGradientEnabled"), 1.0, 0.0, "FillGradientEnabled");
     near(answer(doc, 1, "FillGradientDir"), 8.0, 0.0, "FillGradientDir of the rect focus at (1, 1)");
-    near(answer(doc, 2, "FillGradientDir"), 5.0, 0.0, "FillGradientDir of the circle focus at (0.5, -0.8)");
+    near(answer(doc, 2, "FillGradientDir"), 4.0, 0.0, "FillGradientDir of the circle focus at (0.5, -0.8)");
 }
 
 #[test]
@@ -173,4 +181,31 @@ fn an_odg_save_carries_the_theme_and_its_themed_cells_and_the_drawing_read_back_
     let content = String::from_utf8(entry(&dir.read("out.odg"), "content.xml")).unwrap();
     assert_eq!(content.matches("draw:fill=\"gradient\"").count(), 2, "the markup's fill of the two boxes");
     answers_the_vectors("the .odg save, reopened", &opened(&dir.path("out.odg")));
+}
+
+/// The sum of the three colour channels at (`x`, `y`) inches of page 1 (8 by 4 inches), y up.
+#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a place inside the page is a small whole number of pixels")]
+fn lightness(s: &Session, x: f64, y: f64) -> u32 {
+    let doc = s.document().unwrap();
+    let view = View::fit_page(doc, 1, 100.0).unwrap();
+    let pic = crate::support::untimed::renderer().render(doc, 1, &view);
+    let at = (((4.0 - y) * 100.0) as usize * pic.width as usize + (x * 100.0) as usize) * 4;
+    pic.rgba_premul[at..at + 3].iter().map(|c| u32::from(*c)).sum()
+}
+
+#[test]
+fn a_theme_focus_at_the_top_edge_gives_4_and_at_the_bottom_edge_5_and_the_shape_starts_at_that_edge() {
+    // Box 1 takes the focus at (0.5, 1.3), below its bottom edge, box 2 the one at (0.5, -0.8), above its top edge. The
+    // first stop is the light one, so the edge it starts at is the lighter.
+    let mut theme = theme_xml();
+    theme.fills[0] = path_fill("circle", "l=\"50000\" t=\"130000\" r=\"50000\" b=\"-30000\"");
+    let dir = Dir::new();
+    let s = opened(&dir.write("in.vsdx", &vsdx_of(&theme)));
+    let doc = s.document().unwrap();
+    assert_eq!((answer(doc, 1, "FillGradientDir"), answer(doc, 2, "FillGradientDir")), (5.0, 4.0));
+    let (bottom_box, top_box) = ((2.0, 1.05, 1.95), (5.0, 1.95, 1.05));
+    for (what, (x, start, end)) in [("the focus below", bottom_box), ("the focus above", top_box)] {
+        let (near, far) = (lightness(&s, x, start), lightness(&s, x, end));
+        assert!(near > far + 100, "{what}: lighter at its edge ({near}) than at the other ({far})");
+    }
 }

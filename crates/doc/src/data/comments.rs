@@ -9,6 +9,8 @@
 //! door: [`Comments::from_parts`] for a file, and [`Comments::add`], [`Comments::edit`] and [`Comments::author_for`] for the commands. A walk is one
 //! pass (a set checks a file's ids).
 
+mod written;
+
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
@@ -123,6 +125,11 @@ pub struct Comments {
     /// so its writer records these, and any threads that the part alone would not be read as. Not content: two documents that differ in it only are equal.
     pub threads_recorded: bool,
     authors: SharedVec<Arc<CommentAuthor>>,
+    /// The numbers of the authors that the file these were read from listed with no comment, which a written file keeps ([`Comments::as_written`]). Not content: two documents that
+    /// differ in it only are equal.
+    listed_without_comment: Arc<BTreeSet<u32>>,
+    /// A comment was taken out of this list: with none left, a written file has no comments part ([`Comments::all_deleted`]). Not content, as above.
+    deleted_here: bool,
     pub(crate) items: SharedVec<Arc<Comment>>,
     /// The bytes of the text of every comment, kept as comments come and go so that a cap is one comparison.
     text_bytes: u64,
@@ -225,11 +232,15 @@ impl Comments {
             return Err(CommentError::TotalTextTooLong);
         }
         straighten(&mut comments, &ids);
+        let with_comment: HashSet<u32> = comments.iter().map(|c| c.author).collect();
+        let listed_without_comment = Arc::new(authors.iter().map(|a| a.id).filter(|id| !with_comment.contains(id)).collect());
         Ok(Comments {
             show_tags,
             raw,
             part: None,
             threads_recorded: false,
+            listed_without_comment,
+            deleted_here: false,
             authors: SharedVec::from_vec(authors.into_iter().map(Arc::new).collect()),
             items: SharedVec::from_vec(comments.into_iter().map(Arc::new).collect()),
             text_bytes,
@@ -474,6 +485,7 @@ impl Comments {
             self.items = SharedVec::from_vec(rebuilt);
         }
         self.text_bytes = self.text_bytes.saturating_sub(freed);
+        self.deleted_here = true;
         // A reply that stays while its thread's first comment goes is a thread's first, where it sits.
         let left: Vec<usize> = self.items.iter().enumerate().filter_map(|(at, c)| c.parent.filter(|p| firsts.contains(p)).map(|_| at)).collect();
         for at in left {

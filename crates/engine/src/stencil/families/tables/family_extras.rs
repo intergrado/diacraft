@@ -45,6 +45,7 @@ use crate::stencil::dress::{Dress, FieldDef, More};
 use crate::stencil::family::{Alias, Family};
 use crate::stencil::look::{ConnectorLook, LineEnd};
 use crate::stencil::meta::{ActionRow, Catalog, Points, Size, Sizes, Units, mm};
+use crate::stencil::model::us_sizes;
 use crate::stencil::{Co, MasterSpec, Outline, Point, StencilSpec, names, tree};
 
 const MM: f64 = 25.4;
@@ -192,6 +193,11 @@ pub(crate) fn drop_vector(spec: &MasterSpec, units: Units) -> Option<(f64, f64)>
     let row = row_of(spec)?;
     if matches!(row.plan.frame, plan::Frame::Box { .. }) {
         return None;
+    }
+    if units == Units::Us
+        && let Some(run) = us_sizes::of(row.id).and_then(|measured| measured.run)
+    {
+        return Some(run);
     }
     // The Dynamic connector is the one link with an observed US vector: 1 by -1 inch.
     if units == Units::Us && row.id == "connectors.dynamic-connector" {

@@ -11,6 +11,7 @@ use super::attributes::Attributes;
 use super::change::Change;
 use super::edits::Edits;
 use super::scopes::{Scopes, text};
+use crate::read::sides_of_the_frame;
 use crate::read::values::names::Ns;
 use crate::{Limits, OdgError};
 
@@ -24,6 +25,8 @@ struct Sweep<'p> {
     page: Option<usize>,
     /// The depth of an element of a page whose content is none of the drawing's: the notes of a presentation, a document in the document.
     apart: Option<usize>,
+    /// The geometry of a custom shape the walk is in that has a view box of no size, with its depth: which of its sides are the frame's.
+    of_the_frame: Option<(usize, (bool, bool))>,
     /// The name of the page layout the walk is in, with its depth.
     layout: Option<(usize, &'p str)>,
     /// The changes of the sizes of the page layouts, each with the layout's name.
@@ -49,6 +52,9 @@ impl<'p> Sweep<'p> {
         if self.layout.is_some_and(|(depth, _)| tag.depth <= depth) {
             self.layout = None;
         }
+        if self.of_the_frame.is_some_and(|(depth, _)| tag.depth <= depth) {
+            self.of_the_frame = None;
+        }
         if self.apart.is_some() || !self.attrs.enter(self.part, tag)? {
             return Ok(());
         }
@@ -65,7 +71,12 @@ impl<'p> Sweep<'p> {
             (Ns::Draw, "page") => self.page = Some(tag.depth),
             (_, "notes") => self.apart = Some(tag.depth),
             (Ns::Office, local) if tag.depth > 0 && local.starts_with("document") => self.apart = Some(tag.depth),
-            _ if self.page.is_some() => self.shape(element),
+            _ if self.page.is_some() => {
+                if element == (Ns::Draw, "enhanced-geometry") {
+                    self.of_the_frame = self.sides_of_the_frame().map(|sides| (tag.depth, sides));
+                }
+                self.shape(element);
+            }
             _ => {}
         }
         Ok(())
@@ -83,6 +94,13 @@ impl<'p> Sweep<'p> {
         }
     }
 
+    /// The sides of the view box of the geometry looked at that are the frame's, where it has any.
+    fn sides_of_the_frame(&self) -> Option<(bool, bool)> {
+        let of = |wanted| self.scopes.value(self.part, &self.attrs.of_tag, wanted);
+        let sides = sides_of_the_frame(of((Ns::Svg, "viewBox"))?, of((Ns::Draw, "type")), of((Ns::Drawooo, "sub-view-size")));
+        (sides.0 || sides.1).then_some(sides)
+    }
+
     /// The lengths of an element of a page.
     fn shape(&mut self, element: (Ns, &str)) {
         // The place of a glue point is a share of its shape, but for one that is told from an edge.
@@ -92,9 +110,12 @@ impl<'p> Sweep<'p> {
         }
         for attr in &self.attrs.of_tag {
             let name = self.scopes.attribute(text(self.part, attr.name));
-            if let Some(value) = length_of(element, name)
-                && let Some(made) = value(self.change, text(self.part, attr.value))
-            {
+            let value = text(self.part, attr.value);
+            let made = match (name, self.of_the_frame) {
+                ((Ns::Draw, "formula"), Some((_, sides))) => self.change.formula_beside(value, sides),
+                _ => length_of(element, name).and_then(|how| how(self.change, value)),
+            };
+            if let Some(made) = made {
                 self.edits.put(attr.value, made);
             }
         }
@@ -135,6 +156,7 @@ pub(super) fn rescaled(name: &str, part: &[u8], change: Change, limits: &Limits,
         edits: Edits::of(part, limits),
         page: None,
         apart: None,
+        of_the_frame: None,
         layout: None,
         layouts: Vec::new(),
         of_masters: Vec::new(),

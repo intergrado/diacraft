@@ -31,7 +31,7 @@ web-time = { workspace = true }
 [target.'cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android", target_os = "emscripten"))))'.dependencies]
 rustix = { workspace = true, features = ["event"] }
 wl-clipboard-rs = { workspace = true }
-x11rb = { workspace = true }
+x11rb = { workspace = true, features = ["xfixes"] }
 
 [target.'cfg(windows)'.dependencies]
 clipboard-win = { workspace = true }
@@ -39,7 +39,8 @@ clipboard-win = { workspace = true }
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = { workspace = true }
 objc2-app-kit = { workspace = true }
-objc2-foundation = { workspace = true }
+# NSURL: a file that the file manager names by reference is read by its path.
+objc2-foundation = { workspace = true, features = ["NSURL"] }
 
 [dev-dependencies]
 # This crate's own tests use what `test-support` holds, so they turn it on, whichever package is tested.

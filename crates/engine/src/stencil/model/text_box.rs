@@ -69,7 +69,7 @@ pub(in crate::stencil) fn rectangle(width: f64, height: f64) -> Section {
 }
 
 /// The `Connection` section of a box: the four middles of the sides.
-pub(in crate::stencil) fn sides(id: &'static str, name: &'static str, width: f64, height: f64) -> Section {
+pub(crate) fn sides(id: &'static str, name: &'static str, width: f64, height: f64) -> Section {
     crate::stencil::connections(&MasterSpec {
         identity: (0, 0),
         id,

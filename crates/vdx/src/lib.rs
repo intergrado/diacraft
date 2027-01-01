@@ -9,12 +9,6 @@
 
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 #![forbid(unsafe_code)]
-#![allow(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    clippy::cast_precision_loss,
-    reason = "base64 sextets and accumulated bits are bounded, and sizes are checked against MAX_FILE_BYTES and the reader limits before the cast"
-)]
 
 pub mod report;
 
@@ -23,10 +17,12 @@ mod carried;
 mod error;
 mod limits;
 mod ns;
+mod page_size;
 mod picture;
 mod properties;
 mod reader;
 mod sections;
+mod shape_size;
 mod shapes;
 mod sheet;
 mod styles;
@@ -40,7 +36,7 @@ pub use report::{Noted, Report};
 
 use std::borrow::Cow;
 
-use diacraft_container::xml::{ParseOptions, ParseSize, PullLimits, XmlError, XmlLimits, XmlText, parse_measured, parse_size};
+use diacraft_container::xml::{ParseOptions, ParseSize, PullLimits, XmlError, XmlLimits, XmlText, parse_measured_with, parse_size};
 use diacraft_doc::Document;
 use limits::TREE_ITEM_BYTES;
 use reader::Reader;
@@ -110,7 +106,8 @@ pub fn read(bytes: &[u8], limits: &Limits) -> Result<Imported, Error> {
     let bytes = marked(bytes);
     let affordable = usize::try_from(room / TREE_ITEM_BYTES).unwrap_or(usize::MAX);
     let xml = XmlLimits { max_depth: limits.xml_depth, max_nodes: limits.xml_items.min(affordable), max_attr_bytes: limits.attribute_bytes };
-    let (root, items) = match parse_measured(&bytes, &xml, &mut Default::default()) {
+    let encodings = ParseOptions { allow_legacy_encodings: true, ..ParseOptions::default() };
+    let (root, items) = match parse_measured_with(&bytes, &xml, encodings, &mut Default::default()) {
         Ok(parsed) => parsed,
         Err(XmlError::TooManyNodes { .. }) if affordable < limits.xml_items => return Err(Error::NoRoom),
         Err(error) => return Err(Error::of_xml(error, &bytes)),
@@ -121,7 +118,8 @@ pub fn read(bytes: &[u8], limits: &Limits) -> Result<Imported, Error> {
     let mut reader = Reader::new(limits, room);
     // The tree is paid for whole, and its parts give their share back as they are read.
     reader.sheets.take_exact((items as u64).saturating_mul(TREE_ITEM_BYTES))?;
-    let document = reader.document(root)?;
+    let mut document = reader.document(root)?;
+    diacraft_doc::handle_glue::drop_loose(&mut document);
     Ok(Imported { document, report: reader.notes })
 }
 

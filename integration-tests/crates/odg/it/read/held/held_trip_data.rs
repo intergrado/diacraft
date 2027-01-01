@@ -67,13 +67,14 @@ fn a_common_graphic_style_holds_what_its_cells_approximate_each_with_the_stamp_o
     let (style, odf) = sheet_style(&doc, "Cs");
     let sheet = &*style.sheet;
     let held = |group: HeldGroup| odf.held.iter().filter(move |h| h.group == group).collect::<Vec<_>>();
-    // The fill: a hatch, with its name and parameters, stamped by the fill cells and the gradient's rows and by the fill colour a hatch rests on.
+    // The fill: a hatch, with its name and parameters, stamped by the fill cells and the gradient's rows and by the two colors a hatch rests on: its lines' (`FillForegnd`) and the ground's
+    // under them (`FillBkgnd`), a new color of either being a new fill.
     let fill = held(HeldGroup::Fill);
     assert_eq!(fill.len(), 2, "the hatch, and the opacity's name");
     let hatch = fill.iter().find(|h| attr(&h.attrs, "draw:fill") == Some("hatch")).expect("the hatch");
     assert_eq!((attr(&hatch.attrs, "draw:fill-hatch-name"), attr(&hatch.attrs, "draw:fill-hatch-solid")), (Some("H"), Some("true")));
     let by_fill = stamp_all(&[
-        stamp_cells(sheet, &["FillPattern", "FillGradientEnabled", "FillGradientDir", "FillForegnd"]),
+        stamp_cells(sheet, &["FillPattern", "FillGradientEnabled", "FillGradientDir", "FillForegnd", "FillBkgnd"]),
         stamp_sections(sheet, &["FillGradient"]),
     ]);
     assert_eq!(hatch.stamp, Some(by_fill));
@@ -100,15 +101,18 @@ fn a_common_graphic_style_holds_what_its_cells_approximate_each_with_the_stamp_o
     for wanted in ["draw:textarea-vertical-align", "fo:padding", "style:writing-mode"] {
         assert!(names.contains(&wanted), "{wanted} in {names:?}");
     }
-    // What a cell says exactly is held by no value: the stroke width, the fill colour and the shadow's opacity are in the cells.
+    // The fill color is the ground of the hatch. `FillBkgnd` says it for a solid hatch only, so the hatch holds it, and no other value does.
     let every: Vec<&str> = odf.held.iter().flat_map(|h| h.attrs.iter().map(|(k, _)| k)).collect();
-    assert!(!every.contains(&"svg:stroke-width") && !every.contains(&"draw:fill-color"), "{every:?}");
+    assert_eq!(attr(&hatch.attrs, "draw:fill-color"), Some("#ff0000"));
+    assert_eq!(every.iter().filter(|name| **name == "draw:fill-color").count(), 1, "{every:?}");
+    // What a cell says exactly is held by no value: the stroke width and the shadow's opacity are in the cells.
+    assert!(!every.contains(&"svg:stroke-width"), "{every:?}");
     // **The stamp is good while the cells are as read, and no longer when one is changed.**
     let mut edited = sheet.clone();
     edited.cells.insert(CellName::new("FillPattern"), diacraft_doc::Cell::constant(diacraft_doc::Value::from_number(7.0).unwrap()));
     assert_ne!(
         Some(stamp_all(&[
-            stamp_cells(&edited, &["FillPattern", "FillGradientEnabled", "FillGradientDir", "FillForegnd"]),
+            stamp_cells(&edited, &["FillPattern", "FillGradientEnabled", "FillGradientDir", "FillForegnd", "FillBkgnd"]),
             stamp_sections(&edited, &["FillGradient"]),
         ])),
         hatch.stamp

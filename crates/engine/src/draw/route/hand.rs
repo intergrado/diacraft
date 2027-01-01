@@ -12,15 +12,17 @@ use diacraft_geom::GeomRow;
 
 use crate::draw::connector_split::is_connector;
 use crate::draw::connectors::{Routed, inherited_rows, write_route};
+use crate::draw::glue::lay_anew;
 use crate::draw::read::{Pose, Reader};
-use crate::draw::reroute::MAX_CROSSING_ROWS;
+use crate::draw::reroute::{MAX_CROSSING_ROWS, same_way};
+use crate::draw::route::spacing::Spacing;
 use crate::draw::route::{self, P};
 use crate::draw::rows;
 use crate::draw::rows::cubic;
 use crate::draw::scan;
-use crate::draw::settle::{self, settle_forced};
-use crate::draw::style::{PathStyle, path_style};
-use crate::draw::{Problem, checked, connector_glue, jumps, label, write_cells};
+use crate::draw::settle;
+use crate::draw::style::{PathStyle, RouteStyle, path_style};
+use crate::draw::{Problem, checked, connector_glue, jumps, label, note_routed_connectors, write_cells};
 use crate::snap::Axis;
 use crate::snap::geometry::{MAX_CONSTRUCTOR_BYTES, constructor_text};
 use crate::stencil::number_text;
@@ -372,7 +374,7 @@ pub(crate) fn follow_ends(old: &[P], begin: P, end: P) -> Option<Followed> {
         return None;
     }
     let (by_begin, by_end) = ((begin.0 - first.0, begin.1 - first.1), (end.0 - last.0, end.1 - last.1));
-    if (by_begin.0 - by_end.0).abs() < EPS && (by_begin.1 - by_end.1).abs() < EPS {
+    if same_way(by_begin, by_end) {
         let carried = old.iter().map(|p| (p.0 + by_begin.0, p.1 + by_begin.1)).collect();
         return Some(Followed { points: with_ends(carried, begin, end), carried: true, folded: false });
     }
@@ -397,6 +399,11 @@ pub(crate) fn follow_ends(old: &[P], begin: P, end: P) -> Option<Followed> {
     let tidy = with_ends(route::tidy_all(points), begin, end);
     let folded = folded || (n <= MAX_HAND_POINTS && route::flaws(&tidy) > route::flaws(old));
     Some(Followed { folded, points: tidy, carried: false })
+}
+
+/// The route `points` followed square to the ends `begin` and `end`, as a route that is fixed is ([`follow_ends`]): what a window shows of a route until it has the one for these ends.
+pub fn followed_route(points: &[P], begin: P, end: P) -> Option<Vec<P>> {
+    follow_ends(points, begin, end).map(|followed| followed.points)
 }
 
 /// `points` starting exactly on `begin` and ending exactly on `end` (points dropped as repeats may differ from the ends by rounding).
@@ -444,10 +451,32 @@ pub fn connector_path(doc: &Document, page: u32, id: u32) -> Option<ConnectorPat
     }
     let local = base_route(&reader, &sheet, &reader.pose(&sheet))?;
     let points: Vec<P> = local.iter().map(|p| reader.parent_to_page(&at, *p)).collect();
-    let style = path_style(&reader, page, &sheet);
+    // Straight makes a connector centre to centre, which draws one straight leg.
+    let style = match path_style(&reader, page, &sheet) {
+        PathStyle::CentreToCentre if points.len() == 2 => PathStyle::Straight,
+        style => style,
+    };
     let editable = at.path.len() == 1 && style == PathStyle::RightAngle && square(&local) && !reader.groups_turn(&at);
-    let standoff = route::Lengths::of(doc, page).standoff;
+    let standoff = standoff_of(&reader, page, &at, style);
     Some(ConnectorPath { points, standoff, style, hand_edited: (reader.number(&sheet, "ConFixedCode") - HAND_EDITED).abs() < 0.5, editable })
+}
+
+/// How far a jog of connector `at` of page `page`, drawn by `style`, goes out along a level leg and along an upright one before it turns: the standoff of its route.
+fn standoff_of(reader: &Reader<'_>, page: u32, at: &ShapeRef, style: PathStyle) -> P {
+    let spacing = Spacing::of(reader, page);
+    let turning = spacing.turning(reader, at, style, RouteStyle::RightAngle);
+    spacing.lengths(turning.as_ref()).standoff
+}
+
+/// The corners of the route DiaCraft wrote for connector `id`, on the page in drawing units and without its line jumps: the path a place on the connector is glued to. `None` for a
+/// connector whose rows another program wrote, and as for [`connector_path`].
+pub fn written_route(doc: &Document, page: u32, id: u32) -> Option<Vec<P>> {
+    let reader = Reader::new(doc);
+    let sheet = SheetRef::Shape(reader.find(page, id)?);
+    if !reader.is_routed(&sheet) {
+        return None;
+    }
+    connector_path(doc, page, id).map(|path| path.points)
 }
 
 /// Moves leg `leg` of connector `id` to the line `to` (a height for a level leg, a place along x for an upright one, in drawing units on the page),
@@ -482,7 +511,7 @@ pub fn edit_leg(doc: &mut Document, page: u32, id: u32, leg: usize, to: f64) -> 
     if (line - to).abs() < EPS {
         return Ok(false);
     }
-    let moved = move_leg(&points, leg, to, route::Lengths::of(doc, page).standoff).ok_or_else(|| {
+    let moved = move_leg(&points, leg, to, standoff_of(&reader, page, &at, PathStyle::RightAngle)).ok_or_else(|| {
         Problem::bad(format!("leg {leg} of connector {id} cannot go to {}: the path would fold back on itself or be too long", number_text(to)))
     })?;
     let local: Vec<P> = moved.iter().map(|p| pose.down(*p)).collect();
@@ -503,6 +532,7 @@ pub fn edit_leg(doc: &mut Document, page: u32, id: u32, leg: usize, to: f64) -> 
         written.push((sheet.clone(), CellAddr::direct("ConFixedCode")));
     }
     written.extend(label::place(doc, page, id, &Routed { points: moved, pose, ours }, ours, &before)?);
+    note_routed_connectors(page, [id]);
     jumps::refresh(doc, &before, page, &[id], false)?;
     // An end glued to a place on the line stays on the line.
     connector_glue::follow_paths(doc, &before, page, &std::iter::once(id).collect())?;
@@ -512,8 +542,8 @@ pub fn edit_leg(doc: &mut Document, page: u32, id: u32, leg: usize, to: f64) -> 
     Ok(*doc != before)
 }
 
-/// Reset Connector: connectors `ids` go back to the route their style gives, now, and to `ConFixedCode` 0. → how many
-/// connectors changed. A shape that is not a connector is an error and nothing changes.
+/// Reset Connector: connectors `ids` go back to the route their style gives, now, from the sides it takes of the shapes they are glued to the whole of,
+/// and to `ConFixedCode` 0. → how many connectors changed. A shape that is not a connector is an error and nothing changes.
 pub(crate) fn reset_connectors(doc: &mut Document, page: u32, ids: &[u32]) -> Result<usize, Problem> {
     let before = doc.clone();
     let (_, found) = scan::named(doc, page, ids)?;
@@ -532,7 +562,7 @@ pub(crate) fn reset_connectors(doc: &mut Document, page: u32, ids: &[u32]) -> Re
     }
     write_cells(doc, writes)?;
     let all: Vec<u32> = found.iter().map(|(id, _)| *id).collect();
-    settle_forced(doc, &before, page, &[], &all, &all)?;
+    lay_anew(doc, &before, page, &all)?;
     // Each connector as it was (where the walk before the edit found it, in `before`, which the document was then) and as it is now (found in one walk of the page): a search
     // of both drawings for each walks the page from its top twice for each.
     let now = scan::Named::of(doc, page, all.iter().copied())?;

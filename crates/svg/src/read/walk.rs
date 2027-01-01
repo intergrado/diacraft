@@ -2,6 +2,9 @@
 //! put on the list of refusals; the walk goes on, so that the refusal names all of them, and then gives nothing.
 
 mod context;
+mod markers;
+mod shape;
+mod switch;
 
 use std::collections::HashMap;
 
@@ -11,16 +14,17 @@ use kurbo::{Affine, Point, Rect, Shape as _, Vec2};
 use super::Stretch;
 use super::css;
 use super::error::{Feature, Note, NoteKind, ReadError};
-use super::geometry::{self, Frame, Segments};
+use super::geometry::{Frame, Segments};
 use super::limits::{Limits, Work};
 use super::paint::{Servers, Target};
-use super::scene::{Alt, Axes, GroupItem, Item, Line, Paint, ShapeItem};
+use super::scene::{Alt, Axes, GroupItem, Item, Line, Paint};
 use super::style::{Cap, Join, Own, Props, Style};
 use super::tidy;
 use super::values::{Measure, affine, length, transform};
 use super::viewport::{self, Viewport};
 use super::xml::Scope;
 pub(super) use context::Context;
+use markers::Marking;
 
 /// The most levels of elements, `use` copies among them.
 const MAX_LEVELS: usize = 96;
@@ -66,6 +70,7 @@ pub(super) struct Walker<'t> {
     declared_around: HashMap<&'t str, Option<usize>>,
     /// The ids of the elements whose copies are being drawn.
     expanding: Vec<&'t str>,
+    marking: Marking<'t>,
     levels: usize,
 }
 
@@ -88,6 +93,7 @@ impl<'t> Walker<'t> {
             scope: Scope::default(),
             declared_around: HashMap::new(),
             expanding: Vec::new(),
+            marking: Marking::default(),
             levels: 0,
             limits,
         };
@@ -323,27 +329,6 @@ impl<'t> Walker<'t> {
         self.grouped(placed, items, out)
     }
 
-    /// The first child that this reader can say it supports (it supports no extension, and reads English).
-    fn switch(&mut self, placed: &Placed<'t>, out: &mut Vec<Item>) -> Result<(), ReadError> {
-        let mut chosen = None;
-        for child in placed.el.elements() {
-            self.walked.take(super::xml::read_cost(child))?;
-            let mark = self.scope.declare(child)?;
-            let ours = self.scope.svg_name(child).is_some();
-            self.scope.leave(mark);
-            let able = child.attr("requiredExtensions").is_none_or(|v| v.trim().is_empty())
-                && child.attr("systemLanguage").is_none_or(|v| v.split(',').any(|l| l.trim() == "en" || l.trim().starts_with("en-")));
-            if ours && able {
-                chosen = Some(child);
-                break;
-            }
-        }
-        match chosen {
-            Some(child) => self.element(child, &placed.context, out),
-            None => Ok(()),
-        }
-    }
-
     /// An `svg` inside the drawing: a viewport of its own.
     fn inner_svg(&mut self, placed: &Placed<'t>, out: &mut Vec<Item>) -> Result<(), ReadError> {
         let frame = placed.context.frame;
@@ -414,13 +399,11 @@ impl<'t> Walker<'t> {
         self.expanding.push(id);
         let context = Context { map, ..placed.context.clone() };
         let mut items = Vec::new();
-        // The target's names are read by what is declared round it, not round the `use`.
+        // The target's names are read by what is declared round it, not round the `use`. What it declares itself is taken in once, by `element` or by `copy_viewport`.
         let around = self.scope.enter(self.declared_around.get(id).copied().flatten());
-        let own = self.scope.declare(target)?;
-        let viewport_of_its_own = matches!(self.scope.svg_name(target), Some("symbol" | "svg"));
+        let viewport_of_its_own = matches!(self.scope.svg_name_declaring(target)?, Some("symbol" | "svg"));
         let read =
             if viewport_of_its_own { self.copy_viewport(placed, target, context, &mut items) } else { self.element(target, &context, &mut items) };
-        self.scope.leave(own);
         self.scope.leave(around);
         self.expanding.pop();
         read?;
@@ -464,6 +447,7 @@ impl<'t> Walker<'t> {
                 None => side(target, "use", name, m)?.unwrap_or(whole),
             })
         };
+        self.scope.declare(target)?;
         let width = size("width", frame.x(), frame.width)?;
         let height = size("height", frame.y(), frame.height)?;
         let (left, top) = match self.scope.svg_name(target) {
@@ -490,7 +474,7 @@ impl<'t> Walker<'t> {
             return Ok(());
         }
         let inside = Placed { el: symbol, context: Context { style, ..placed.context.clone() }, own };
-        let reference = viewport::reference(symbol, (area.width, area.height), placed.context.frame.font_size)?;
+        let reference = viewport::reference(symbol, (area.width, area.height), placed.context.frame.font_size, "use")?;
         self.viewport(&inside, symbol, area, reference, out)
     }
 
@@ -520,51 +504,6 @@ impl<'t> Walker<'t> {
         }
     }
 
-    fn shape(&mut self, placed: &Placed<'t>, name: &'t str, out: &mut Vec<Item>) -> Result<(), ReadError> {
-        for child in placed.el.elements() {
-            if child.local().starts_with("animate") || child.local() == "set" {
-                self.note(NoteKind::AnimationIgnored);
-            }
-        }
-        let map = placed.context.map;
-        let [ua, ub, uc, ud, ..] = self.unstretched(map).as_coeffs();
-        let reach = ((ua * ua + ub * ub + uc * uc + ud * ud).sqrt() * self.stretch.fine).max(1.0e-9);
-        let outline = geometry::outline(placed.el, name, placed.context.frame, ARC_TOLERANCE_PX / reach, &mut self.segments)?;
-        let Some(outline) = outline else { return Ok(()) };
-        let style = &placed.context.style;
-        if !style.visible {
-            return Ok(());
-        }
-        let paint = self.paint(placed, name, &outline.path)?;
-        if paint.fill.is_none() && paint.line.is_none() {
-            return Ok(());
-        }
-        if paint.line.is_some() && style.markers.iter().any(|m| *m) && matches!(name, "path" | "line" | "polyline" | "polygon") {
-            self.refuse(Feature::Marker);
-        }
-        if paint.fill.is_some()
-            && !style.even_odd
-            && matches!(name, "path" | "polygon" | "polyline")
-            && geometry::rules_differ(&outline.path) != Some(false)
-        {
-            self.note(NoteKind::FillRule);
-        }
-        let path = map * outline.path;
-        let covered = path.control_box();
-        Self::within_reach(&[Point::new(covered.x0, covered.y0), Point::new(covered.x1, covered.y1)], "path")?;
-        let [a, b, c, d, ..] = map.as_coeffs();
-        let linear = Affine::new([a, b, c, d, 0.0, 0.0]);
-        let ellipse = outline.ellipse.map(|(centre, rx, ry)| {
-            let u = (linear * Point::new(rx, 0.0)).to_vec2();
-            let v = (linear * Point::new(0.0, ry)).to_vec2();
-            (map * centre, u, v)
-        });
-        self.made()?;
-        let alt = self.alt(placed.el);
-        out.push(Item::Shape(Box::new(ShapeItem { path, ellipse, axes: Self::axes(map), paint, alt })));
-        Ok(())
-    }
-
     /// The fill and the line of a shape element whose outline in its user units is `path`.
     fn paint(&mut self, placed: &Placed<'t>, name: &str, path: &kurbo::BezPath) -> Result<Paint, ReadError> {
         let style = &placed.context.style;
@@ -590,12 +529,12 @@ impl<'t> Walker<'t> {
             let ink = self.servers().ink(&style.stroke, &target)?;
             ink.map(|ink| {
                 self.line_notes(placed, path.elements().len(), fill.is_some());
-                let pattern = self.dash_pattern(style);
                 let cap = match style.cap {
                     Cap::Round => 0,
                     Cap::Butt => 1,
                     Cap::Square => 2,
                 };
+                let pattern = self.dash_pattern(style, cap);
                 let corners = (style.join == Join::Miter).then(|| {
                     let half = style.stroke_width / 2.0;
                     // A line that does not scale is as wide on the page as its width says, round the outline where the page has it.
@@ -649,13 +588,13 @@ impl<'t> Walker<'t> {
         }
     }
 
-    /// The nearest of the shape's dash patterns to the element's dashes.
-    fn dash_pattern(&mut self, style: &Style) -> u8 {
+    /// The nearest of the shape's dash patterns to the element's dashes, under the shape's cap.
+    fn dash_pattern(&mut self, style: &Style, cap: u8) -> u8 {
         if style.dashes.is_empty() {
             return 1;
         }
         self.note(NoteKind::Dashes);
-        Line::nearest_pattern(&style.dashes, style.stroke_width)
+        Line::nearest_pattern(&style.dashes, style.stroke_width, cap)
     }
 
     /// Refuses a clip that cuts what the element draws; one that holds all of it changes nothing. `map` takes the units the clip is in to viewport

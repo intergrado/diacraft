@@ -70,12 +70,12 @@ fn odg_reader_defaults_rectangle_rows_from_one_and_the_four_connection_rows() {
         assert_eq!(formula(row_cell(s, "Geometry", Some(0), ix, "X")), None, "Rel rows hold values");
     }
     assert!(row_type(s, 0, 0).is_none(), "Geometry rows are numbered from 1");
-    // Top, left, bottom, right.
+    // Top, left, bottom, right, each facing into the shape.
     let conn = [
-        (Some("Width*0.5"), Some("Height"), 0.0, 1.0),
-        (None, Some("Height*0.5"), -1.0, 0.0),
-        (Some("Width*0.5"), None, 0.0, -1.0),
-        (Some("Width"), Some("Height*0.5"), 1.0, 0.0),
+        (Some("Width*0.5"), Some("Height"), 0.0, -1.0),
+        (None, Some("Height*0.5"), 1.0, 0.0),
+        (Some("Width*0.5"), None, 0.0, 1.0),
+        (Some("Width"), Some("Height*0.5"), -1.0, 0.0),
     ];
     for (ix, (x, y, dx, dy)) in conn.iter().enumerate() {
         let ix = u32::try_from(ix).unwrap();

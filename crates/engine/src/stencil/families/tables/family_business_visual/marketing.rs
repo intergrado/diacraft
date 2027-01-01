@@ -3,10 +3,10 @@
 //!
 //! * **Spokes** (M10): the circle-spoke diagram draws as many outer circles as its `Number of Circles` row says, evenly round the centre, each joined to it by a spoke.
 //! * **Levels** (M10): the triangle and the 3-D pyramid draw as many bands as their `Number of Levels` row says.
-//! * Each arrow of Circular arrows holds its words on itself: its text block is pinned at the middle of the arrow's band at the count the group holds,
-//!   upright, as wide as the arrow from its start to the tip of its head. No block is wider than its arrow, and no two overlap.
+//! * Each arrow of Circular arrows holds its words on itself: its text block is pinned on the arrow at the middle angle of its band at the count the group
+//!   holds, turned to run along it and never past a quarter turn, and no wider than the ring's band allows. No block is wider than its arrow, and no two overlap.
 
-use diacraft_doc::{Cell, Value};
+use diacraft_doc::Cell;
 
 use super::build::{Figure, points};
 use super::charting::listed_colour;
@@ -14,7 +14,7 @@ use super::kit::{
     self, GROUP, arrow_band, band, block, cell_of, filled, framed, oval, part, poly, polyline, rect, rounded, tidy, tint, unpainted, words,
 };
 use super::spec::Extra;
-use crate::stencil::family_general::figure::{Facts, Member, Path, UserValue, f, h, w};
+use crate::stencil::family_general::figure::{E, Facts, Member, Path, UserValue, f, h, w};
 use crate::stencil::maths::SameMaths;
 
 /// Circular arrows' ring: the inner and outer shares of the half box of each arrow's band, where it starts and ends in 60ths of its step on from its place, and the degrees its head
@@ -24,14 +24,23 @@ const ARROW_OUTER: f64 = 0.9;
 const ARROW_START: f64 = 4.0;
 const ARROW_END: f64 = 52.0;
 const ARROW_HEAD: f64 = 10.0;
-/// The height of an arrow's text block, a share of the group's height.
-const ARROW_WORDS_HEIGHT: f64 = 0.2;
+/// An arrow's text block: its height, a share of the group's height; the share of the box from the middle of the ring at which it is pinned, a little inside the middle of the band so that a
+/// straight word rides the curve; and half the widest it can be with its four corners on the band, a share of the box.
+const ARROW_WORDS_HEIGHT: f64 = 0.04;
+const ARROW_WORDS_OUT: f64 = 0.33;
+const ARROW_WORDS_HALF_WIDEST: f64 = 0.2828;
 
 const CELLS: [&str; 4] = ["Cell 1", "Cell 2", "Cell 3", "Cell 4"];
+
+const STEPS: [&str; 3] = ["Step 1", "Step 2", "Step 3"];
+
+const ARROW_NECK: f64 = 193.0 / 225.0;
+
 const LEVELS: [&str; 15] = [
     "Level 1", "Level 2", "Level 3", "Level 4", "Level 5", "Level 6", "Level 7", "Level 8", "Level 9", "Level 10", "Level 11", "Level 12",
     "Level 13", "Level 14", "Level 15",
 ];
+
 const CIRCLES: [&str; 15] = [
     "Circle 1",
     "Circle 2",
@@ -49,6 +58,9 @@ const CIRCLES: [&str; 15] = [
     "Circle 14",
     "Circle 15",
 ];
+
+/// How deep the blocks' top and side faces reach back, as a share of the box.
+const BLOCK_DEPTH: f64 = 0.12;
 
 /// A cell of a matrix in a tint of the accent `n`, with its words.
 fn cell(name: &'static str, frame: (f64, f64, f64, f64), n: usize, text: &'static str) -> Member {
@@ -71,24 +83,26 @@ fn words_on_arrow(member: Member, k: usize) -> Member {
     // The middle of the band, clockwise from the top: the place of arrow `k` and half the way from its band's start to its end, in steps.
     let place = format!("({}+{})", k.saturating_sub(1), tidy((ARROW_START + ARROW_END) / 120.0));
     let angle = format!("PI()/2-2*PI()/{count}*{place}");
-    // The distance of the band's middle from the middle of the ring, a share of the width or the height.
-    let out = tidy((ARROW_INNER + ARROW_OUTER) / 4.0);
+    let (sin, cos) = (format!("SIN({angle})"), format!("COS({angle})"));
     // Half the angle the arrow spans from its start to its tip: half its band of the step and half its head.
     let half = format!("PI()*{}/{count}+PI()*{}", tidy((ARROW_END - ARROW_START) / 60.0), tidy(ARROW_HEAD / 360.0));
+    // Half the block's width, as a share of the box: half the arrow's chord on the middle of its band, and no more than the band holds.
+    let middle = tidy((ARROW_INNER + ARROW_OUTER) / 4.0);
+    let wide = format!("MIN({middle}*SIN({half}),{ARROW_WORDS_HALF_WIDEST})");
+    // The tangent of the ring's ellipse at the angle runs as (-Width*SIN, Height*COS), turned here to point to the right, so that no word stands on its head; its length scales the width.
+    let long = format!("SQRT((Width*{sin})^2+(Height*{cos})^2)");
     let block = [
-        ("TxtPinX", format!("Width*(0.5+{out}*COS({angle}))")),
-        ("TxtPinY", format!("Height*(0.5+{out}*SIN({angle}))")),
-        ("TxtWidth", format!("Width*{}*SIN({half})", tidy(2.0 * out))),
-        ("TxtHeight", format!("Height*{ARROW_WORDS_HEIGHT}")),
-        ("TxtLocPinX", "TxtWidth*0.5".to_owned()),
-        ("TxtLocPinY", "TxtHeight*0.5".to_owned()),
+        ("TxtPinX", format!("Width*(0.5+{ARROW_WORDS_OUT}*{cos})"), "IN"),
+        ("TxtPinY", format!("Height*(0.5+{ARROW_WORDS_OUT}*{sin})"), "IN"),
+        ("TxtWidth", format!("2*{long}*{wide}"), "IN"),
+        ("TxtHeight", format!("Height*{ARROW_WORDS_HEIGHT}"), "IN"),
+        ("TxtLocPinX", "TxtWidth*0.5".to_owned(), "IN"),
+        ("TxtLocPinY", "TxtHeight*0.5".to_owned(), "IN"),
+        ("TxtAngle", format!("ATAN2(-Height*{cos}*SIGN({sin}),Width*ABS({sin}))"), "DEG"),
     ];
-    block
-        .into_iter()
-        .fold(member, |member, (name, formula)| member.cell(name, Cell::with_formula(&formula, None).with_unit("IN")))
-        .cell("LeftMargin", points(0.0))
-        .cell("RightMargin", points(0.0))
-        .cell("TxtAngle", Cell::constant(Value::from_text("0")))
+    let member =
+        block.into_iter().fold(member, |member, (name, formula, unit)| member.cell(name, Cell::with_formula(&formula, None).with_unit(unit)));
+    ["LeftMargin", "RightMargin", "TopMargin", "BottomMargin"].into_iter().fold(member, |member, name| member.cell(name, points(0.0)))
 }
 
 fn count_row(fig: &mut Figure, row: &str, from: usize, to: usize) {
@@ -102,27 +116,18 @@ pub(super) fn draw(facts: &'static Facts, _extra: &'static Extra, fig: &mut Figu
     match id {
         "marketing.matrix" => {
             for (k, name) in CELLS.into_iter().enumerate() {
-                fig.pen.member(cell(name, cell_of((0.25, 0.25, 1.0, 1.0), 2, 2, k / 2, k % 2, 0.0), k + 1, "text"));
+                fig.pen.member(cell(name, cell_of((0.0, 0.0, 1.0, 1.0), 2, 2, k / 2, k % 2, 0.0), k + 1, "text"));
             }
-            for (name, frame) in [
-                ("Bottom 1", (0.25, 0.0, 0.625, 0.25)),
-                ("Bottom 2", (0.625, 0.0, 1.0, 0.25)),
-                ("Left 1", (0.0, 0.625, 0.25, 1.0)),
-                ("Left 2", (0.0, 0.25, 0.25, 0.625)),
+            for (name, frame, upright) in [
+                ("Top 1", (0.0, 1.12, 0.5, 1.4), false),
+                ("Top 2", (0.5, 1.12, 1.0, 1.4), false),
+                ("Left 1", (-0.25, 0.5, -0.075, 1.0), true),
+                ("Left 2", (-0.25, 0.0, -0.075, 0.5), true),
             ] {
-                fig.pen.member(label(name, frame, "text"));
+                fig.pen.member(boxed_label(name, frame, "text", 9.0, upright));
             }
         }
-        "marketing.3-d-matrix" | "marketing.3-d-matrix-with-labels" => {
-            for (k, name) in CELLS.into_iter().enumerate() {
-                let [top, side, front] = block(name, 0.12, &kit::accent(k + 1), cell_of((0.2, 0.2, 1.0, 1.0), 2, 2, k / 2, k % 2, 0.02));
-                fig.pen.member(top);
-                fig.pen.member(side);
-                fig.pen.member(words(front, "text", 10.0));
-            }
-            fig.pen.member(label("Bottom", (0.2, 0.0, 1.0, 0.18), "text"));
-            fig.pen.member(label("Left", (0.0, 0.2, 0.18, 1.0), "text"));
-        }
+        "marketing.3-d-matrix" | "marketing.3-d-matrix-with-labels" => three_d_matrix(fig, id.ends_with("with-labels")),
         "marketing.swot" => {
             for (k, name) in ["Strengths", "Weaknesses", "Opportunities", "Threats"].into_iter().enumerate() {
                 let frame = cell_of((0.0, 0.0, 1.0, 1.0), 2, 2, k / 2, k % 2, 0.03);
@@ -163,29 +168,43 @@ pub(super) fn draw(facts: &'static Facts, _extra: &'static Extra, fig: &mut Figu
         "marketing.market-share" => fig.pen.path(oval(0.0, 0.0, 1.0, 1.0)),
         "marketing.position-map" => {
             fig.pen.member(part("Axes", (0.0, 0.0, 1.0, 1.0), vec![polyline(&[(0.5, 0.06), (0.5, 0.94)]), polyline(&[(0.06, 0.5), (0.94, 0.5)])]));
+            // Where the drawing writes them: past the ends of the upright axis, and under the ends of the level one.
             for (name, frame, text) in [
-                ("High 1", (0.35, 0.94, 0.65, 1.0), "High"),
-                ("Low 1", (0.35, 0.0, 0.65, 0.06), "Low"),
-                ("Low 2", (0.0, 0.42, 0.14, 0.48), "Low"),
-                ("High 2", (0.86, 0.42, 1.0, 0.48), "High"),
+                ("High 1", (0.35, 0.927, 0.65, 0.987), "High"),
+                ("Low 1", (0.35, 0.013, 0.65, 0.073), "Low"),
+                ("Low 2", (0.021, 0.44, 0.161, 0.5), "Low"),
+                ("High 2", (0.829, 0.44, 0.969, 0.5), "High"),
             ] {
                 fig.pen.member(label(name, frame, text));
             }
         }
         "marketing.step-chart" => {
-            for (k, name) in ["Step 1", "Step 2", "Step 3"].into_iter().enumerate() {
-                #[expect(clippy::cast_precision_loss, reason = "three steps")]
-                let (x0, top) = (k as f64 / 3.0, (k as f64 + 1.0) / 3.0);
-                fig.pen.member(words(
-                    filled(part(LEVELS[k], (tidy(x0), 0.0, tidy(x0 + 1.0 / 3.0), tidy(top)), vec![rect(0.0, 0.0, 1.0, 1.0)]), &tint(k + 1, 40)),
-                    name,
-                    10.0,
-                ));
+            let columns = [(0.0, 0.25), (0.375, 0.625), (0.75, 1.0)];
+            for (from, to) in [(0.25, 0.375), (0.625, 0.75)] {
+                let (wide, middle) = (0.75 * (to - from), (from + to) / 2.0);
+                for (y0, y1) in arrow_heights() {
+                    fig.pen.member(part("Arrow", (tidy(middle - wide / 2.0), y0, tidy(middle + wide / 2.0), y1), vec![arrow_path()]));
+                }
+            }
+            for (k, (x0, x1)) in columns.into_iter().enumerate() {
+                fig.pen.member(filled(part("Block", (x0, 0.0, x1, 0.642857), vec![rect(0.0, 0.0, 1.0, 1.0)]), &tint(k + 1, 40)));
+            }
+            for (k, name) in STEPS.into_iter().enumerate() {
+                let (x0, x1) = columns[k];
+                let label = boxed_label(name, (x0, 0.714286, x1, 1.0), name, 10.0, false);
+                if k == 2 {
+                    fig.text_member(label);
+                } else {
+                    fig.pen.member(label);
+                }
             }
         }
         "marketing.add-on-step" => {
-            fig.pen.member(filled(part("Step", (0.0, 0.0, 1.0, 0.72), vec![rect(0.0, 0.0, 1.0, 1.0)]), &tint(4, 40)));
-            fig.text_member(words(part("Label", (0.0, 0.72, 1.0, 1.0), vec![unpainted()]), "Step x", 10.0));
+            for (y0, y1) in arrow_heights() {
+                fig.pen.member(part("Arrow", (1.0 / 24.0, y0, 7.0 / 24.0, y1), vec![arrow_path()]));
+            }
+            fig.pen.member(filled(part("Step", (1.0 / 3.0, 0.0, 1.0, 0.642857), vec![rect(0.0, 0.0, 1.0, 1.0)]), &tint(4, 40)));
+            fig.text_member(boxed_label("Label", (1.0 / 3.0, 0.714286, 1.0, 1.0), "Step x", 10.0, false));
         }
         "marketing.circular-arrows" => {
             count_row(fig, "subtype", 2, 15);
@@ -253,7 +272,13 @@ pub(super) fn draw(facts: &'static Facts, _extra: &'static Extra, fig: &mut Figu
         }
         "marketing.3-d-box" | "marketing.divided-3-d-box" | "marketing.patterned-block" | "marketing.colored-block" => {
             let colour = if id.ends_with("box") { kit::accent(1) } else { listed_colour(&format!("{GROUP}!Prop.Color")) };
-            let [top, side, front] = block("Front", 0.12, &colour, (0.0, 0.0, 1.0, 1.0));
+            let [top, mut side, mut front] = block("Front", BLOCK_DEPTH, &colour, (0.0, 0.0, 1.0, 1.0));
+            // The divided box's divider goes across the front face and on over the side, on the faces, which would hide it from behind.
+            if id == "marketing.divided-3-d-box" {
+                let (across, depth) = (0.5 * (1.0 - BLOCK_DEPTH), BLOCK_DEPTH);
+                front.paths.push(polyline(&[(0.0, 0.5), (1.0, 0.5)]));
+                side.paths.push(polyline(&[(0.0, across), (1.0, across + depth)]));
+            }
             fig.pen.member(top);
             fig.pen.member(side);
             // The patterned block's front is hatched by lines of its own, which every program draws (a fill pattern is not drawn alike everywhere).
@@ -268,9 +293,6 @@ pub(super) fn draw(facts: &'static Facts, _extra: &'static Extra, fig: &mut Figu
             } else {
                 front
             };
-            if id == "marketing.divided-3-d-box" {
-                fig.pen.member(part("Divider", (0.0, 0.0, 0.88, 0.88), vec![polyline(&[(0.0, 0.5), (1.0, 0.5)])]));
-            }
             let text = if id.ends_with("block") { "TEXT" } else { "Text" };
             fig.text_member(words(front, text, 10.0));
         }
@@ -377,4 +399,81 @@ fn curve_chart(fig: &mut Figure, id: &str) {
         _ => "Title",
     };
     fig.text_member(label("Title", (0.0, 0.88, 1.0, 1.0), title));
+}
+
+/// A plain rectangle like the cells, with its words, turned up for a label down the left side.
+fn boxed_label(name: &'static str, frame: (f64, f64, f64, f64), text: &'static str, points: f64, upright: bool) -> Member {
+    let member = words(part(name, frame, vec![rect(0.0, 0.0, 1.0, 1.0)]), text, points);
+    if upright { kit::upright(member) } else { member }
+}
+
+/// The heights of the two arrows of the charts, the lower and the upper.
+fn arrow_heights() -> [(f64, f64); 2] {
+    [(2.0 / 7.0, 3.0 / 7.0), (11.0 / 14.0, 13.0 / 14.0)]
+}
+
+/// The right-pointing arrow of the chart, in shares of its own box: half as thick in its shaft as at its head, the head 1 mm long.
+fn arrow_path() -> Path {
+    poly(&[(0.0, 0.25), (ARROW_NECK, 0.25), (ARROW_NECK, 0.0), (1.0, 0.5), (ARROW_NECK, 1.0), (ARROW_NECK, 0.75), (0.0, 0.75)])
+}
+
+/// The whole box of the group, as a member's frame.
+fn whole_box() -> [String; 4] {
+    [format!("{GROUP}!Width*0.5"), format!("{GROUP}!Height*0.5"), format!("{GROUP}!Width"), format!("{GROUP}!Height")]
+}
+
+/// A share of the side `of`, as a formula of the member.
+fn side_share(share: f64, of: &str) -> String {
+    let share = tidy(share);
+    if (share - 1.0).abs() < 1e-9 {
+        of.to_owned()
+    } else if share.abs() < 1e-9 {
+        "0".to_owned()
+    } else if share < 0.0 {
+        format!("-{of}*{}", tidy(-share))
+    } else {
+        format!("{of}*{share}")
+    }
+}
+
+/// The right and lower sides of a corner block whose front is `frame`, both 0.061 of the width deep.
+fn corner_side(x0: f64, y0: f64, x1: f64, y1: f64) -> Path {
+    let depth = "Width*0.061";
+    let x = |share: f64| side_share(share, "Width");
+    let y = |share: f64| side_share(share, "Height");
+    let plus = |side: &str| if side == "0" { depth.to_owned() } else { format!("{side}+{depth}") };
+    let minus = |side: &str| if side == "0" { format!("-{depth}") } else { format!("{side}-{depth}") };
+    let (x0, x1, y0, y1) = (x(x0), x(x1), y(y0), y(y1));
+    let at = |px: String, py: String| (E::F(px), E::F(py));
+    Path::polygon(vec![
+        at(x1.clone(), y0.clone()),
+        at(x1.clone(), y1.clone()),
+        at(plus(&x1), minus(&y1)),
+        at(plus(&x1), minus(&y0)),
+        at(plus(&x0), minus(&y0)),
+        at(x0, y0),
+    ])
+}
+
+/// The four corner blocks of the 3-D matrix, and its four label blocks when `labels` is true.
+fn three_d_matrix(fig: &mut Figure, labels: bool) {
+    let fronts = [(0.0, 0.571429, 0.45, 1.0), (0.55, 0.571429, 1.0, 1.0), (0.0, 0.0, 0.45, 0.428571), (0.55, 0.0, 1.0, 0.428571)];
+    for (k, (name, frame)) in CELLS.into_iter().zip(fronts).enumerate() {
+        let colour = kit::accent(k + 1);
+        let side = framed("Side", whole_box(), vec![corner_side(frame.0, frame.1, frame.2, frame.3)]);
+        fig.pen.member(filled(side, &format!("SHADE({colour},30)")));
+        fig.pen.member(words(filled(part(name, frame, vec![rect(0.0, 0.0, 1.0, 1.0)]), &colour), "text", 10.0));
+    }
+    if labels {
+        for (name, frame, upright) in [
+            ("Top 1", (0.0, 1.142857, 0.45, 1.428571), false),
+            ("Top 2", (0.55, 1.142857, 1.0, 1.428571), false),
+            ("Left 1", (-0.3, 0.571429, -0.1, 1.0), true),
+            ("Left 2", (-0.3, 0.0, -0.1, 0.428571), true),
+        ] {
+            let side = framed("Side", whole_box(), vec![corner_side(frame.0, frame.1, frame.2, frame.3)]);
+            fig.pen.member(filled(side, &format!("SHADE({GROUP}!FillForegnd,30)")));
+            fig.pen.member(boxed_label(name, frame, "text", 9.0, upright));
+        }
+    }
 }

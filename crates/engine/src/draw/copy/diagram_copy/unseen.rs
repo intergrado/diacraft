@@ -33,7 +33,7 @@ pub(super) fn words_unseen(reader: &Reader<'_>, node: &Node) -> bool {
     // The `Character` rows that the shown characters use.
     let mut rows = BTreeSet::new();
     let mut row = 0;
-    for part in shown_parts_with(reader.resolver(), node.at()).iter() {
+    for part in shown_parts_with(reader.worked(), node.at()).iter() {
         match part {
             TextPart::Cp(ix) => row = *ix,
             TextPart::Chars(chars) if chars.is_empty() => {}

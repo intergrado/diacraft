@@ -49,8 +49,9 @@ fn mermaid_import_opens_as_a_new_editable_drawing_and_refusal_keeps_it() {
     assert_eq!(s.document().unwrap().page(1).unwrap().shapes.len(), 3);
     assert_eq!(std::fs::read(&path).unwrap(), source);
     let before = s.document().unwrap().clone();
-    std::fs::write(&path, b"sequenceDiagram\nA->>B: Ping").unwrap();
-    assert!(s.execute("file.open", &json!({"path": path})).unwrap_err().to_string().contains("only Mermaid flowcharts"));
+    std::fs::write(&path, b"erDiagram\nA ||--o{ B : has").unwrap();
+    let said = s.execute("file.open", &json!({"path": path})).unwrap_err().to_string();
+    assert!(said.contains("DiaCraft opens Mermaid flowcharts, sequence diagrams and class diagrams."), "{said}");
     assert_eq!(s.document(), Some(&before));
 }
 
@@ -91,8 +92,11 @@ fn an_opened_flowchart_is_a_new_clean_drawing_called_after_its_file() {
 fn a_file_that_is_not_read_is_refused_in_words_that_say_why() {
     let nested = format!("flowchart LR\n{}x\n{}", "subgraph s\n".repeat(70), "end\n".repeat(70));
     for (bytes, words) in [
-        (b"sequenceDiagram\nA->>B: Hi".to_vec(), "seq.mmd is a Mermaid sequenceDiagram diagram. DiaCraft opens only Mermaid flowcharts."),
-        (b"# Notes".to_vec(), "seq.mmd is not a Mermaid flowchart: it does not start with flowchart or graph."),
+        (
+            b"erDiagram\nA ||--o{ B : has".to_vec(),
+            "seq.mmd is a Mermaid erDiagram diagram. DiaCraft opens Mermaid flowcharts, sequence diagrams and class diagrams.",
+        ),
+        (b"# Notes".to_vec(), "seq.mmd is not a Mermaid diagram: it does not start with the name of one, such as flowchart."),
         (b"graph\n\xff".to_vec(), "seq.mmd is not a Mermaid flowchart: it is not UTF-8 text."),
         (
             b"flowchart LR\nstart --> end".to_vec(),
@@ -126,7 +130,7 @@ fn a_text_with_no_header_pastes_as_the_text_it_is() {
     for text in [
         "graph of sales: up 5%",
         "Flowchart LR\nA-->B",
-        "sequenceDiagram\nA->>B: Hi",
+        "erDiagram\nA ||--o{ B : has",
         "```mermaid\nflowchart LR\nA-->B\n```",
         "---\ntitle: T\n---\nSome notes",
         "graph",

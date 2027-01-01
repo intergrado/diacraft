@@ -234,6 +234,38 @@ fn a_shift_move_is_the_engines_lock_so_the_free_axis_snaps_and_is_held_to_a_guid
     assert_eq!(said["dy"], json!(0.0), "{said}");
 }
 
+/// With the View tab's Grid box clear and Grid ticked under Snap to, a dragged shape still goes to the lines the grid would show at this zoom.
+#[test]
+fn a_hidden_grid_still_pulls_a_dragged_shape_to_the_lines_it_would_show() {
+    let mut w = edit_window([1280.0, 900.0]);
+    crate::canvas::grid_look::quarter_inch_grid(&mut w);
+    run_command(
+        &mut w,
+        "snap.set",
+        json!({
+            "snap": true, "grid": true, "ruler": false, "guides": false,
+            "snap_handles": false, "snap_vertices": false, "snap_connection_points": false,
+            "snap_geometry": false, "alignment_box": false, "snap_extensions": false,
+            "intersections": false, "dynamic_grid": false,
+            "glue_guides": false, "glue_handles": false, "glue_vertices": false,
+            "glue_connection_points": false, "glue_geometry": false
+        }),
+    );
+    let rectangle = rectangle_at(&mut w, 7.0, 4.03);
+    run_command(&mut w, "view.grid", json!({"on": false}));
+    assert_eq!(w.state().window_state()["grid"], json!(false), "the View tab's Grid box is clear");
+    let (from, to) = (at(&w, 7.0, 4.03), at(&w, 6.0, 4.03));
+    press_and_drag(&mut w, from, to);
+    let preview = w.state().drag_preview().unwrap();
+    assert!(preview.snap, "the hidden grid still pulls: {preview:?}");
+    let delta = preview.delta.unwrap();
+    release(&mut w, to);
+    let after = bounds(&w, rectangle);
+    assert!(near(delta.0, -1.0, 1e-5) && near(delta.1, -0.03, 1e-5), "the drag goes to the line the grid would show: {delta:?}");
+    assert!(near(after.0, 5.25, 1e-6) && near(after.1, 3.5, 1e-6), "landed where the grid lines are at this zoom: {after:?}");
+    assert_eq!(w.state().ui_panics(), 0);
+}
+
 /// Shift's axis is picked from the whole drag at every move: x when the pointer has gone farther along x since the press, y when along y, a tie to x; the axis may
 /// change during one drag, and the release takes the axis of the last move.
 #[test]
@@ -359,6 +391,38 @@ fn a_connectors_free_end_snaps_where_its_preview_showed_and_alt_leaves_it() {
     assert!(near(landed.0, 8.0, 1e-3) && near(landed.1, 2.75, 1e-3), "connector.reconnect snapped it as the preview did: {landed:?}");
 }
 
+/// A shape dragged past a corner of another to a guide goes to the guide, its ghost and the shape let go at one place, and is held there; the corner, 2 points off, gives it its height.
+/// With Selection handles off the height is where the pointer left it, whatever connection points and vertices are near.
+#[test]
+fn a_drag_past_a_corner_to_a_guide_lands_on_the_guide_where_its_ghost_showed() {
+    for handles in [true, false] {
+        let mut w = edit_window([1280.0, 900.0]);
+        run_command(
+            &mut w,
+            "snap.set",
+            json!({"grid": false, "ruler": false, "dynamic_grid": false, "snap_geometry": false, "snap_handles": handles}),
+        );
+        // The rectangle that stays is 1.5 by 1: its lower left corner is at (6.25, 5.5). The guide is 8 points left of that corner.
+        rectangle_at(&mut w, 7.0, 6.0);
+        let line = 6.25 - 8.0 / 96.0;
+        let guide = add_guide(&mut w, "vertical", line);
+        let dragged = rectangle_at(&mut w, 3.0, 2.5);
+        // Its upper right corner, at (3.75, 3), is taken to 2 points left of the corner and 2 points below it.
+        let (from, to) = (at(&w, 3.0, 2.5), at(&w, 3.0, 2.5) + (at(&w, 6.25, 5.5) - at(&w, 3.75, 3.0)) + vec2(-2.0, 2.0));
+        press_and_drag(&mut w, from, to);
+        let delta = w.state().drag_preview().unwrap().delta.unwrap();
+        release(&mut w, to);
+        let after = bounds(&w, dragged);
+        let top = if handles { 5.5 } else { 5.5 - 2.0 / 96.0 };
+        assert!(near(after.2, line, 1e-6) && near(after.3, top, 1e-3), "handles {handles}: the right side on the guide, the top at {top}: {after:?}");
+        assert!(
+            near(after.0 - 2.25, delta.0, 1e-9) && near(after.1 - 2.0, delta.1, 1e-9),
+            "handles {handles}: the release is the ghost: {delta:?} {after:?}"
+        );
+        assert_eq!(held_to(&w, guide), [dragged], "handles {handles}");
+    }
+}
+
 /// A Ctrl copy-drag lines up with its originals: they stay where they are and are targets of the copy's snap, so a copy let go just past the
 /// original's edge abuts it (the grid alone would put it elsewhere).
 #[test]
@@ -399,7 +463,7 @@ fn a_ruler_drag_shows_hidden_guides_and_escape_drops_a_guide_selected() {
     assert_eq!(w.state().selected_guide_id(), None, "Escape drops the guide's selection");
 }
 
-/// What a guide's drag carries are the shapes held to it (`Connect` rows from an alignment cell, parts 1 to 6), not a line whose end names it.
+/// What a guide's drag carries are the shapes whose alignment cells follow it, not one that only a `Connect` row from a line's end ties to it.
 #[test]
 fn a_guides_drag_carries_the_shapes_held_to_it_and_no_other_row() {
     let dir = TempDir::new("guide-rows");
@@ -487,20 +551,21 @@ fn a_zoom_in_the_middle_of_a_drag_lands_it_again() {
 }
 
 /// A move pulls the shapes' own connection points with their box (`own_points`, as `shape.move` does): a point 0.3 along a box's bottom edge, let go a
-/// few points from another box's point, joins it, and the preview showed it there (without its own points it would show the box's middle pulled to the
-/// other's corner instead).
+/// few points from a guide point, lands on it, and the preview showed it there (without its own points it would show the box pulled to the other box instead).
 #[test]
 fn a_moves_own_connection_points_are_pulled_as_the_command_pulls_them() {
     let dir = TempDir::new("own-points");
     let mut w = file_window(&dir, &fixture::off_middle_points_vsdx());
-    // Box 1's point is at (2.3, 2.0); box 2's at (5.7, 6.0). By the pointer, box 1 goes 3.42 right and 4.02 up: its point to (5.72, 6.02), under 3
-    // points from box 2's, and its bottom middle to (5.92, 6.02), 8 points from box 2's corner.
+    // Box 1's point is at (2.3, 2.0) and the guide point where box 2's is, at (5.7, 6.0). By the pointer, box 1 goes 3.42 right and 4.02 up: its point to (5.72, 6.02), under 3
+    // points from the guide point, and its bottom middle to (5.92, 6.02), 8 points from box 2's corner.
+    let page = page_id(&w);
+    run_command(&mut w, "guide.add", json!({"page": page, "x": 5.7, "y": 6.0}));
     let (from, to) = (at(&w, 2.5, 2.5), at(&w, 5.92, 6.52));
     press_and_drag(&mut w, from, to);
     let delta = w.state().drag_preview().unwrap().delta.unwrap();
     release(&mut w, to);
     let after = bounds(&w, 1);
-    assert!(near(after.0, 5.4, 1e-9) && near(after.1, 6.0, 1e-9), "box 1's point is on box 2's: {after:?}");
+    assert!(near(after.0, 5.4, 1e-9) && near(after.1, 6.0, 1e-9), "box 1's point is on the guide point: {after:?}");
     assert!(near(after.0 - 2.0, delta.0, 1e-9) && near(after.1 - 2.0, delta.1, 1e-9), "the preview showed it there: {delta:?}");
 }
 

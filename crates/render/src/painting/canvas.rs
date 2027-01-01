@@ -8,7 +8,7 @@ mod surface;
 
 use std::sync::Arc;
 
-use diacraft_color::Rgba;
+use diacraft_color::{Rgba, luma};
 use kurbo::{Affine, BezPath, Rect, Stroke};
 use vello_cpu::filter_effects::{EdgeMode, Filter, FilterPrimitive};
 use vello_cpu::peniko::{self, ColorStop, Extend, Fill};
@@ -166,13 +166,15 @@ impl Target for Canvas {
         self.surface.ctx.reset_paint_transform();
     }
 
-    fn stroke(&mut self, path: &BezPath, stroke: &Stroke, paint: &Paint) {
+    fn stroke_with_paint_transform(&mut self, path: &BezPath, stroke: &Stroke, paint: &Paint, paint_transform: Affine) {
         let ctx = &mut self.surface.ctx;
         ctx.set_transform(self.surface.to_px);
         ctx.set_paint(to_vello(paint));
+        ctx.set_paint_transform(paint_transform);
         let (path, stroke) = points::for_stroker(path, stroke);
         ctx.set_stroke(stroke.into_owned());
         ctx.stroke_path(&path);
+        ctx.reset_paint_transform();
     }
 
     fn blurred<F: FnOnce(&mut Canvas)>(&mut self, sigma: f64, draw: F) {
@@ -273,6 +275,14 @@ impl Target for Canvas {
         }
     }
 
+    fn paints_pixels(&self) -> bool {
+        true
+    }
+
+    fn shares_images(&self) -> bool {
+        true
+    }
+
     /// The image is stretched, not tiled, and what is drawn is cut by the clip in force.
     fn image(&mut self, image: &Arc<Pixmap>, place: Affine) {
         let source = vello_cpu::ImageSource::Pixmap(Arc::clone(image));
@@ -315,10 +325,10 @@ fn cut_by_mask(content: &mut Pixmap, mask: &Pixmap, outside: bool, opacity: f64)
     // Between 0 and 255, so the cast keeps it.
     let opacity = (opacity.clamp(0.0, 1.0) * 255.0).round() as u32;
     let of_255 = |a: u32, b: u32| (a * b + 127) / 255;
-    for ([r, g, b, a], [_, _, _, covered]) in
+    for ([r, g, b, a], [mr, mg, mb, covered]) in
         content.data_as_u8_slice_mut().as_chunks_mut::<4>().0.iter_mut().zip(mask.data_as_u8_slice().as_chunks::<4>().0)
     {
-        let cover = u32::from(*covered);
+        let cover = u32::from(if outside { *covered } else { luma(*mr, *mg, *mb) });
         let keep = of_255(if outside { 255 - cover } else { cover }, opacity);
         for channel in [r, g, b, a] {
             // A share of a byte is a byte.

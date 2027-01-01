@@ -353,7 +353,7 @@ fn a_turns_angle_mark_is_at_the_pin_of_the_shape_and_not_the_middle_of_its_box()
     let near = |a: (f64, f64), b: (f64, f64)| (a.0 - b.0).abs() < 1e-9 && (a.1 - b.1).abs() < 1e-9;
     assert!(near(diacraft_engine::snap::pin_of(s.document().unwrap(), 1, 1).unwrap(), (1.0, 1.0)));
     assert_eq!(diacraft_engine::snap::pin_of(s.document().unwrap(), 1, 999), None, "a shape that is not there has no pin");
-    run(&mut s, "shape.pin", json!({"ids": [1], "at": "top-left", "page": 1}));
+    run(&mut s, "shape.pin", json!({"ids": [1], "at": "top-left", "page": 1, "shape_stays": true}));
     assert!(near(diacraft_engine::snap::pin_of(s.document().unwrap(), 1, 1).unwrap(), (0.5, 1.5)), "the pin is the top left now");
     let pivot = |marks: &Value| {
         let m = marks.as_array().unwrap().iter().find(|m| m["mark"] == "angle").expect("an angle mark").clone();

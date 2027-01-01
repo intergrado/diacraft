@@ -10,12 +10,14 @@
 //! no writer stores one ([`Connects::written`]): a `.diacraft` save keeps the formulas, and the next open derives it again.
 
 mod glued;
+mod silent;
 mod target_rows;
 
 pub use glued::{FROM_BEGIN, FROM_END};
+pub use silent::{CONNECTS_KEY, ListAt, drop_naming, drop_stale, silent_rows};
 
 use glued::Glued;
-use target_rows::TargetRows;
+use target_rows::{MAX_TARGET_ROWS, TargetRows};
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -24,10 +26,11 @@ use diacraft_formula::{BinaryOp, Call, CellRef, Expr, Qualifier};
 
 use crate::parts::document::Document;
 use crate::parts::part::{Connect, Connects, Page};
-use crate::parts::shape::Shape;
-use crate::sheet::cell::FormulaSlot;
+use crate::parts::shape::{Shape, ShapeList};
+use crate::sheet::cell::{Cell, FormulaSlot};
 use crate::sheet::resolve::Resolver;
-use crate::sheet::sheet_ref::{Owner, ShapeRef};
+use crate::sheet::sheet_ref::{Owner, ShapeRef, SheetRef};
+use crate::sheet::{RowKey, SectionKey};
 
 /// `ToPart` of a target's first Connection row: the row with `IX` `n` is 100 + `n`.
 pub(crate) const TO_CONNECTION_BASE: u32 = 100;
@@ -40,6 +43,13 @@ const MAX_OFFSET_TERMS: usize = 8;
 struct Target {
     shape: u32,
     row: u32,
+}
+
+impl Target {
+    /// The `ToPart` of the row.
+    fn part(self) -> u32 {
+        TO_CONNECTION_BASE.saturating_add(self.row.saturating_sub(1))
+    }
 }
 
 /// Adds the derived records of every page of `doc` and says how many it added: [`derived_by_page`], then [`put_derived`].
@@ -76,8 +86,10 @@ pub fn derived_by_page(doc: &Document) -> Vec<(usize, Vec<Connect>)> {
 }
 
 /// Makes the derived records of each page listed what `found` says: the page's own records stay, in their order, and the derived ones follow them, the ones it held before
-/// dropped (so working a page out twice adds nothing). Says how many records it put in.
+/// dropped (so working a page out twice adds nothing). Says how many records it put in. **A record that no formula bears out goes the other way**: one from the text handle of an event whose
+/// handle stands elsewhere is taken out ([`crate::handle_glue::drop_loose`]), so every reader that works the glue out drops it too.
 pub fn put_derived(doc: &mut Document, found: Vec<(usize, Vec<Connect>)>) -> usize {
+    crate::handle_glue::drop_loose(doc);
     let mut added = 0usize;
     for (at, records) in found {
         let Some(page) = doc.pages.get_mut(at) else { continue };
@@ -121,6 +133,48 @@ pub fn derive_page_within(res: &Resolver<'_>, page: &Page, most: usize) -> Vec<C
     out
 }
 
+/// The shapes at the top of `page` whose pin stands on a connection point of another shape of it (forms (b) and (c)), whether a record says so or not. A pin that cannot be worked out, for its
+/// shape or its row is not there, is no such pin.
+pub fn pins_on_points(res: &Resolver<'_>, page: &Page) -> HashSet<u32> {
+    let refs = shape_refs(page);
+    let mut rows = TargetRows { res, refs: &refs, known: HashMap::new() };
+    let shapes = page.shapes.iter().filter(|shape| !shape.del);
+    let on_point = |shape: &&Arc<Shape>| {
+        let pin = glues_of(shape).into_iter().find(|(glued, _)| *glued == Glued::Pin);
+        pin.is_some_and(|(_, target)| target.shape != shape.id && rows.has(target))
+    };
+    shapes.filter(on_point).map(|shape| shape.id).collect()
+}
+
+/// The connection point that the pin of `shape` stands on by its own formulas (forms (b) and (c)): the `ID` of the shape that has the point, and the number of the point's row, from 1. Neither is
+/// looked for.
+pub fn pin_point(shape: &Shape) -> Option<(u32, u32)> {
+    glues_of(shape).into_iter().find(|(glued, _)| *glued == Glued::Pin).map(|(_, target)| (target.shape, target.row))
+}
+
+/// What the own formulas of each of `ends` (a shape of `page`, and whether the end is the one that it begins at) glue it to, as an open of the page works it out (form (a)): the `ID` of the shape and
+/// the `ToPart` of its point. `None` for an end whose formulas are no glue, or name a shape or a row that is not there.
+///
+/// One walk of the page for all of them, and none when no formula is a glue. Whether a record of the page glues the end is not asked.
+pub fn ends_on_points(res: &Resolver<'_>, page: &Page, ends: &[(&Shape, bool)]) -> Vec<Option<(u32, u32)>> {
+    let named = |(shape, begin): &(&Shape, bool)| {
+        let end = if *begin { Glued::Begin } else { Glued::End };
+        glues_of(shape).into_iter().find(|(glued, _)| *glued == end).map(|(_, target)| target).filter(|target| target.shape != shape.id)
+    };
+    let targets: Vec<Option<Target>> = ends.iter().map(named).collect();
+    if targets.iter().all(Option::is_none) {
+        return vec![None; ends.len()];
+    }
+    let refs = shape_refs(page);
+    let mut rows = TargetRows { res, refs: &refs, known: HashMap::new() };
+    targets.into_iter().map(|target| target.filter(|target| rows.has(*target)).map(|target| (target.shape, target.part()))).collect()
+}
+
+/// The derived record of the shape `from`, whose pin's formulas put it on the connection point `row` (from 1) of the shape `to`: what an open of the page works out for it.
+pub fn pin_record(from: u32, to: u32, row: u32) -> Connect {
+    record(from, Glued::Pin, Target { shape: to, row })
+}
+
 /// The record of one glue.
 fn record(from: u32, glued: Glued, target: Target) -> Connect {
     Connect {
@@ -129,18 +183,22 @@ fn record(from: u32, glued: Glued, target: Target) -> Connect {
         from_part: Some(glued.part_code()),
         to_sheet: target.shape,
         to_cell: Some(Arc::from(format!("Connections.X{}", target.row))),
-        to_part: Some(TO_CONNECTION_BASE.saturating_add(target.row.saturating_sub(1))),
+        to_part: Some(target.part()),
         derived: true,
         ..Connect::default()
     }
 }
 
 /// Where each shape of a page is, by `ID` (the first, where a hostile file repeats one), walked with no recursion.
-fn shape_refs(page: &Page) -> HashMap<u32, ShapeRef> {
-    let owner = Owner::Page(page.id);
+pub(crate) fn shape_refs(page: &Page) -> HashMap<u32, ShapeRef> {
+    refs_in(Owner::Page(page.id), &page.shapes)
+}
+
+/// [`shape_refs`] for the shapes `shapes` of the page or master `owner`.
+fn refs_in(owner: Owner, shapes: &ShapeList) -> HashMap<u32, ShapeRef> {
     let mut refs = HashMap::new();
     let mut stack: Vec<(ShapeRef, &Arc<Shape>)> = Vec::new();
-    for (at, shape) in page.shapes.iter().enumerate().rev() {
+    for (at, shape) in shapes.iter().enumerate().rev() {
         stack.push((ShapeRef::top(owner, u32::try_from(at).unwrap_or(u32::MAX)), shape));
     }
     while let Some((at, shape)) = stack.pop() {
@@ -182,6 +240,32 @@ fn glues_of(shape: &Shape) -> Vec<(Glued, Target)> {
         }
     }
     out
+}
+
+/// The shape and the `Connection` row, counted from 1, that the formula of `cell` names as the glue of an end (form (a)), whether or not the shape has the row and whether or not the end's other cell names it too.
+pub fn end_point(cell: &Cell) -> Option<(u32, u32)> {
+    let FormulaSlot::Local(formula) = &cell.formula else { return None };
+    let target = end_glue(formula.ast.as_ref().ok()?)?;
+    Some((target.shape, target.row))
+}
+
+/// Whether `shape` is a shape of `page` and has no `Connection` row `row`, counted from 1, by its own sheet, its master's or a style's: false for a shape the page does not hold and for one with more rows than a glue is read with ([`MAX_TARGET_ROWS`]).
+pub fn page_lacks_point(res: &Resolver<'_>, page: &Page, shape: u32, row: u32) -> bool {
+    let refs = shape_refs(page);
+    let Some(at) = refs.get(&shape) else { return false };
+    let sheet = SheetRef::Shape(at.clone());
+    let section = SectionKey::new("Connection", None);
+    if res.rows_held(&sheet, &section).is_none_or(|held| held > MAX_TARGET_ROWS) {
+        return false;
+    }
+    let Some(rows) = res.effective_row_keys(&sheet, &section) else { return false };
+    rows.iter().enumerate().all(|(position, found)| {
+        let number = match &found.key {
+            RowKey::Ix(ix) => ix.saturating_add(1),
+            RowKey::Name(_) => u32::try_from(position).unwrap_or(u32::MAX).saturating_add(1),
+        };
+        number != row
+    })
 }
 
 /// Form (a): `PAR(PNT(Sheet.T!Connections.Xk, Sheet.T!Connections.Yk))`.

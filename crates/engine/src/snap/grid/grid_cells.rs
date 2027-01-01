@@ -3,14 +3,8 @@
 use diacraft_doc::{CellAddr, SheetRef};
 use diacraft_units::{Unit, parse_unit};
 
-use super::{Axis, COARSE_AT_125, GridLook, Ladder, Marks, SLACK, Thresholds, finest_of, major_of};
+use super::{Axis, COARSE_AT_125, GridLook, Ladder, Marks, SLACK, Thresholds, finest_of, major_of, ruler_steps};
 use crate::draw::Reader;
-
-/// The smallest pitch of a ruler counted in halves, in its unit (1/8), which doubles until the ticks are far enough apart.
-const BASE_PITCH: f64 = 0.125;
-
-/// The most doublings of the base pitch: a bound for the search, which a finite zoom ends far sooner.
-const MAX_DOUBLINGS: u32 = 40;
 
 /// A major is one drawing unit while a unit is at least this many points on the screen (0.3 of a logical inch, our reading of the
 /// measured 28.8)...
@@ -107,10 +101,17 @@ impl GridCells {
         }
     }
 
-    /// The grid's lines on one axis at this zoom, in paper inches: the finest of [`GridCells::look`], the lines drawn and snapped to. `None` for a fixed grid
-    /// with no spacing.
+    /// The grid's lines on one axis at this zoom, in paper inches: the finest of [`GridCells::look`], the lines drawn, which a press of an arrow key stops at.
+    /// `None` for a fixed grid with no spacing.
     pub fn grid(&self, axis: Axis, k: f64, zoom: f64, scaling: f64) -> Option<Marks> {
         self.look(axis, k, zoom, scaling).map(|l| l.lines)
+    }
+
+    /// The lines a dragged shape is pulled to on one axis at this zoom, in paper inches: on a fixed grid every whole multiple of the spacing, also between the lines
+    /// [`GridCells::look`] draws when it thins them; on a variable grid the finest lines it draws. `None` for a fixed grid with no spacing, and for
+    /// numbers that make no line.
+    pub fn drag_grid(&self, axis: Axis, k: f64, zoom: f64, scaling: f64) -> Option<Marks> {
+        self.look_with(axis, k, zoom, scaling, false).map(|l| l.lines)
     }
 
     /// The grid of one axis as it is drawn at this zoom on a display of `scaling` device pixels to a point: its finest lines in paper
@@ -119,6 +120,10 @@ impl GridCells {
     /// `k` is the drawing inches to a paper inch, `zoom` the screen points (logical px) to a paper inch and `scaling` the device pixels to a point (1 at
     /// 100% display scaling, 1.25 at 125%; one that is no number above 0 reads as 1).
     pub fn look(&self, axis: Axis, k: f64, zoom: f64, scaling: f64) -> Option<GridLook> {
+        self.look_with(axis, k, zoom, scaling, true)
+    }
+
+    fn look_with(&self, axis: Axis, k: f64, zoom: f64, scaling: f64, thinned: bool) -> Option<GridLook> {
         let (density, spacing, origin) = (Self::pick(self.density, axis), Self::pick(self.spacing, axis), Self::pick(self.origin, axis));
         let spacing = if spacing.is_finite() && spacing > 0.0 { spacing } else { 0.0 };
         let scaling = if scaling.is_finite() && scaling > 0.0 { scaling } else { 1.0 };
@@ -138,7 +143,8 @@ impl GridCells {
             if !(every.is_finite() && every <= MAX_THINNING) {
                 return None;
             }
-            let lines = Marks::new(spacing * every, origin, k)?;
+            let pitch = if thinned { spacing * every } else { spacing };
+            let lines = Marks::new(pitch, origin, k)?;
             return Some(GridLook { lines, per_major: 1, fixed: true, ladder: Ladder::Decimal });
         }
         // The ladder is the page's drawing unit's, measured on the screen through the drawing scale.
@@ -154,36 +160,18 @@ impl GridCells {
         Some(GridLook { lines, per_major, fixed: false, ladder })
     }
 
-    /// The ruler's subdivisions on one axis at this zoom, in paper inches.
-    #[expect(clippy::cast_possible_truncation, reason = "a ruler density is a whole number cell")]
-    pub fn ruler(&self, axis: Axis, k: f64, zoom: f64) -> Option<Marks> {
+    /// The ticks the ruler of one axis draws at this zoom on a display of `scaling` pixels to a point, in paper inches: where a drag and a press of an arrow key can
+    /// stop. Their pitch is the smallest distance of two of them.
+    pub fn ruler(&self, axis: Axis, k: f64, zoom: f64, scaling: f64) -> Option<Marks> {
         let (density, origin) = (Self::pick(self.ruler_density, axis), Self::pick(self.ruler_origin, axis));
-        let min_points = match density.round() as i64 {
-            32 => 8.0,
-            16 => 16.0,
-            8 => 32.0,
-            _ => 16.0,
-        };
-        // The ruler's unit, in drawing inches (inches on a page in feet and inches, an inch a day for the units of time); the pitch is counted in it.
-        let per_unit = crate::lengths::inches_per_unit(crate::lengths::ruler_unit(self.ruler_unit));
-        let points_per_unit = points_apart(per_unit, k, zoom);
-        if !(points_per_unit.is_finite() && points_per_unit > 0.0) {
-            return None;
-        }
-        let least = min_points * (1.0 - SLACK) / points_per_unit;
-        let pitch_units = if counts_in_halves(self.ruler_unit) {
-            let mut pitch = BASE_PITCH;
-            for _ in 0..MAX_DOUBLINGS {
-                if pitch >= least {
-                    break;
-                }
-                pitch *= 2.0;
-            }
-            pitch
-        } else {
-            ladder_at_least(least)
-        };
-        Marks::new(pitch_units * per_unit, origin, k)
+        let per_unit = self.inches_per_ruler_unit();
+        let steps = ruler_steps(self.ruler_unit, density, points_apart(per_unit, k, zoom), scaling)?;
+        Marks::new(steps.tick * per_unit, origin, k)
+    }
+
+    /// The ruler's unit, in drawing inches (inches on a page in feet and inches, an inch a day for the units of time); the steps are counted in it.
+    fn inches_per_ruler_unit(&self) -> f64 {
+        crate::lengths::inches_per_unit(crate::lengths::ruler_unit(self.ruler_unit))
     }
 }
 
@@ -205,15 +193,6 @@ fn points_apart(drawing_inches: f64, k: f64, zoom: f64) -> f64 {
     drawing_inches / k * zoom
 }
 
-/// The smallest of 1, 2 and 5 times a power of ten that is at least `x`; 1 for an `x` that is not above 0.
-pub fn ladder_at_least(x: f64) -> f64 {
-    if !(x.is_finite() && x > 0.0) {
-        return 1.0;
-    }
-    let base = 10f64.powf(x.log10().floor().clamp(-9.0, 15.0));
-    [1.0, 2.0, 5.0, 10.0].iter().map(|m| m * base).find(|c| *c >= x * (1.0 - SLACK)).unwrap_or(10.0 * base)
-}
-
 /// The thresholds of a density at a display scaling, in points. Fine is the measured thresholds of the scaling; Normal twice
 /// them; Coarse the measured 38.4 at 125% and four times Fine's at 100%. Any other density reads as Normal.
 #[expect(clippy::cast_possible_truncation, reason = "a grid density is a whole number cell")]
@@ -227,13 +206,6 @@ fn thresholds(density: f64, scaling: f64) -> Thresholds {
         2 => times(COARSE_FACTOR_AT_100),
         _ => times(NORMAL_FACTOR),
     }
-}
-
-/// Whether a ruler counts in halves (eighths and their doublings), against tens: the fractional inch and mile (`IN_F`,
-/// `MI_F`), and feet and inches, whose ruler writes inches; every other unit, the decimal inch and mile among them, steps by 1, 2 and 5 times a power of ten, as the reference's
-/// ruler on a decimal-inch page read.
-fn counts_in_halves(unit: Unit) -> bool {
-    matches!(unit, Unit::InchFine | Unit::MileFine | Unit::FeetInches)
 }
 
 #[cfg(test)]

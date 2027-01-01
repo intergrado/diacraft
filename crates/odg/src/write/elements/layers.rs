@@ -11,6 +11,7 @@
 //! **A shape of the file keeps the layer it named, but a layer that was renamed or removed reaches the file** (the owner's ruling
 //! (a)): its element in the set is renamed or taken out ([`SetEdit`]), and the `draw:layer` of the shapes that named it follows ([`LayerWrites`]). The
 //! markup a save reads is then the markup it leaves.
+mod element_layers;
 mod fate;
 mod kept_names;
 mod layer_edits;
@@ -18,6 +19,7 @@ mod layer_move;
 mod layer_splice;
 mod layer_writes;
 mod new_layer;
+mod own_set;
 mod page_rows;
 mod rows;
 mod set_edit;
@@ -27,16 +29,18 @@ use std::sync::Arc;
 
 use diacraft_doc::{Document, RawAttrs, Section, SectionKey, Sheet};
 
-use crate::read::document::layers::PRODUCER_LAYERS;
+use crate::read::document::layers::{PRODUCER_LAYERS, member_row};
 use crate::read::values::names::Ns;
 use crate::write::{WriteError, WriteWork};
 use crate::write::{markup, splice, splice::has_bad_char};
+pub(crate) use element_layers::held_layer;
 pub(crate) use fate::Fate;
 pub(crate) use kept_names::kept_layer_names;
 pub(crate) use layer_edits::LayerEdits;
 pub(crate) use layer_move::LayerMove;
 pub(crate) use layer_writes::LayerWrites;
 pub(crate) use new_layer::NewLayer;
+pub(crate) use own_set::{OwnSet, has_own_set};
 pub(crate) use page_rows::{NamedRow, PageRows, named, named_rows};
 use rows::Rows;
 pub(crate) use set_edit::SetEdit;
@@ -64,6 +68,10 @@ pub(crate) struct Layer {
 pub(crate) struct PageLayers {
     markup: Rows,
     model: Rows,
+    /// Whether DiaCraft's data holds the page's rows (not for a flat drawing): a read then numbers a name by them ([`member_row`]).
+    carried: bool,
+    /// The layers that no row stands for, of the shapes of the file that are written anew, by the `ID` of the shape ([`PageLayers::keep_of`]).
+    of_elements: HashMap<u32, String>,
     /// What the save writes for the layers of the page that were renamed or removed.
     pub writes: LayerWrites,
 }
@@ -92,31 +100,34 @@ impl PageLayers {
                 next = next.saturating_add(1);
             }
         }
-        Ok(PageLayers { markup, model: Rows::of(model_rows, work)?, writes: LayerWrites::default() })
+        Ok(PageLayers { markup, model: Rows::of(model_rows, work)?, carried: !work.flat, ..PageLayers::default() })
     }
 
-    /// The row of the page's `Layer` section that the reader gives the layer `name` as the file wrote it: the markup's first row of that name (none for a layer of LibreOffice's, which no row
-    /// stands for). **A shape of the file keeps the layer it named**, and the cell it is read back with is this row.
+    /// The row of the page's `Layer` section that the reader gives a shape whose `draw:layer` is `name`: the number the markup's set gives the name, and then the row of the
+    /// page that has the name ([`member_row`]). None for a layer of LibreOffice's, which no row stands for, and for a name the set does not declare.
     pub(crate) fn row_named(&self, name: &str) -> Option<u32> {
-        self.markup.first.get(name).copied()
+        let listed = self.markup.first.get(name).copied()?;
+        if !self.carried {
+            return Some(listed);
+        }
+        Some(member_row(name, listed, self.model.by_ix.get(&listed).map(String::as_str), self.model.first.get(name).copied()))
     }
 
     /// The layer the new shape whose own sheet is `sheet` is written on. The first number of its `LayerMember` ("a shape's first layer in
-    /// `LayerMember` becomes its `draw:layer`"; the layers are separated by `;`) names a row of **the model's** page, and the name is written **only
-    /// when that row of the markup's set has the same name**. The row the reader then gives back is the first of that name in the markup's set
-    /// ([`Layer::row`]), so the cell is not carried as tier 2 when it is the model's, and is when it is not (another membership, a name that is the
-    /// first of an earlier row). A shape with no `LayerMember`, one whose first number is no row of the model's page, one whose row's name the
-    /// markup's row does not have (nor any row, for a page whose markup has no layer set), and one whose name cannot be written as an attribute are
-    /// written on `layout` and carry the cell, as a shape on no layer is.
+    /// `LayerMember` becomes its `draw:layer`"; the layers are separated by `;`) names a row of **the model's** page, and the name is written **when the
+    /// markup's set declares it**. The row the reader then gives back is the page's row of that name ([`Layer::row`]), so the cell is not carried as
+    /// tier 2 when it is the model's, and is when it is not (another membership, a name that another row has). A shape with no `LayerMember`, one
+    /// whose first number is no row of the model's page, one whose row's name the markup's set does not declare (nor any row, for a page whose markup
+    /// has no layer set), and one whose name cannot be written as an attribute are written on `layout` and carry the cell, as a shape on no layer is.
     pub(crate) fn of_shape(&self, sheet: &Sheet) -> Layer {
         let layout = Layer { name: DEFAULT_LAYER.to_owned(), row: None };
         let Some(ix) = first_member(sheet) else { return layout };
         let Some(name) = self.model.by_ix.get(&ix).filter(|n| !n.is_empty() && !has_bad_char(n) && !n.contains('\r')) else { return layout };
-        // The reader resolves the name against the markup's set: a row of it that has another name (or none) is not the layer the model means.
-        if self.markup.by_ix.get(&ix) != Some(name) {
+        // The reader resolves the name against the markup's set: the set must declare it.
+        if !self.markup.first.contains_key(name) && !self.markup.by_ix.values().any(|row| row.as_str() == name.as_str()) {
             return layout;
         }
-        Layer { name: name.clone(), row: self.markup.first.get(name).copied() }
+        Layer { name: name.clone(), row: self.row_named(name) }
     }
 }
 
@@ -130,18 +141,18 @@ impl super::frame::Editor<'_, '_> {
         sheet: &Sheet,
         page: &PageLayers,
     ) -> Result<(Option<String>, Option<u32>), WriteError> {
-        if self.work.model_path {
-            if let Some(name) = read.filter(|name| !PRODUCER_LAYERS.contains(name))
-                && (as_read || page.writes.gone.contains(name))
-            {
-                let first = first_member(sheet).and_then(|ix| page.model.by_ix.get(&ix)).filter(|first| page.markup.first.contains_key(*first));
-                if let Some(first) = first {
-                    return Ok((Some(first.clone()), page.row_named(first)));
-                }
-                if page.writes.gone.contains(name) {
-                    return Ok((Some(DEFAULT_LAYER.to_owned()), None));
-                }
+        if let Some(name) = read.filter(|name| !PRODUCER_LAYERS.contains(name))
+            && (as_read || page.writes.gone.contains(name))
+        {
+            let first = first_member(sheet).and_then(|ix| page.model.by_ix.get(&ix)).filter(|first| page.markup.first.contains_key(*first));
+            if let Some(first) = first {
+                return Ok((Some(first.clone()), page.row_named(first)));
             }
+            if page.writes.gone.contains(name) {
+                return Ok((Some(DEFAULT_LAYER.to_owned()), None));
+            }
+        }
+        if self.work.model_path {
             let now = page.of_shape(sheet);
             if now.row.is_some() && read != Some(now.name.as_str()) {
                 if self.declared_layers.is_none() {

@@ -3,14 +3,17 @@
 //! A cell is any element child of the page's `root`: a plain `mxCell`, or a wrapper whose attributes are its user object and whose first `mxCell`
 //! child carries the rest. Each cell names its parent, and the list is made a tree the way draw.io's own decoder repairs it: a cell with no parent, a
 //! parent not in the page, a cycle or a chain too deep is moved to the end of the first layer and counted, and a repeated id is kept under a new id of the reader's.
+//! Shapes and connectors directly below the root hang from layers the reader makes (`made_layers`).
 //!
 //! **One linear walk**: the parents are followed once, by an explicit stack, each cell unvisited, on the path or done, never by a walk of each cell's parents
 //! with a step cap, which is quadratic on a chain of a million. Each pass charges the cells it visits ([`Unit::Cells`]) before it runs, and nothing recurses.
 //! **A cell's place is the sum of its own and its ancestors'**, held within the cap at each step.
 
+mod boxes;
 mod cell_id;
 mod forest;
 mod graph;
+mod made_layers;
 mod page_reading;
 
 pub use cell_id::CellId;
@@ -154,6 +157,8 @@ pub struct Cell {
     /// The cell's box on the page: a shape with an absolute geometry, a port, and a cell with no vertex or edge flag that has a geometry, as mxGraph gives it a state. `None` for
     /// the rest: a connector, a label (its place needs the connector's path), a layer, the root, a cell with no geometry.
     pub rect: Option<Rect>,
+    /// A layer the reader made for shapes that stand directly below the root ([`made_layers`]): it is no element of the file.
+    pub made: bool,
 }
 
 // ------------------------------------------------------------------------------------------------------------------------------------------------------------ reading a page
@@ -193,11 +198,6 @@ struct Parent {
 }
 
 impl Cell {
-    /// Where the origin of this cell's children lies on the page: its own top-left corner when it has a box, else the origin its own geometry is measured from.
-    pub fn origin(&self) -> Pt {
-        self.rect.map_or(self.frame, |r| r.origin())
-    }
-
     /// A cell as the file states it, before the walk: nothing is repaired and nothing is placed.
     fn blank() -> Cell {
         Cell {
@@ -219,6 +219,7 @@ impl Cell {
             geometry: None,
             frame: Pt::default(),
             rect: None,
+            made: false,
         }
     }
 }
@@ -508,7 +509,7 @@ fn role_of(cell: &Cell, parent: Role, relative: bool) -> Role {
 /// Counts what happened to each cell, in document order, so that the cases of a warning are in the order of the file.
 fn count_repairs(cells: &[Cell], forest: &Forest, pr: &mut PageReading<'_, '_>) {
     for (i, c) in cells.iter().enumerate() {
-        if c.role == Role::Dropped {
+        if c.role == Role::Dropped || (c.role == Role::Root && c.is_drawn()) {
             pr.note(warn::CELL_DROPPED, &c.id);
         }
         match forest.how.get(i).copied().unwrap_or(NORMAL) {
@@ -530,7 +531,7 @@ fn parent_of_place(cells: &[Cell], i: usize, forest: &Forest) -> Parent {
         return layer_like;
     }
     let Some(p) = forest.parent_of(i).and_then(|p| cells.get(p)) else { return layer_like };
-    Parent { role: p.role, origin: p.origin(), size: p.rect.map_or((0.0, 0.0), |r| (r.width, r.height)) }
+    Parent { role: p.role, origin: p.origin(), size: p.unfolded().or(p.rect).map_or((0.0, 0.0), |r| (r.width, r.height)) }
 }
 
 /// Gives every cell the walk reached its role, parent, depth, frame and box, parents first.
@@ -565,40 +566,6 @@ fn place(cells: &mut [Cell], forest: &Forest, root: usize, layer: Option<usize>,
     }
 }
 
-/// The lists of children after the moves, as one array and the start of each list: a cell's own children in document order, then the cells that were moved to it, in document
-/// order. Two passes over the cells.
-fn child_lists(cells: &[Cell], forest: &Forest, root: usize, layer: Option<usize>) -> (Vec<u32>, Vec<CellId>) {
-    let n = cells.len();
-    let mut start = vec![0u32; n + 1];
-    let kids = |i: usize| i != root && forest.reached(i);
-    for i in (0..n).filter(|i| kids(*i)) {
-        if let Some(p) = forest.final_parent(i, layer)
-            && let Some(s) = start.get_mut(p + 1)
-        {
-            *s += 1;
-        }
-    }
-    for i in 0..n {
-        let before = start.get(i).copied().unwrap_or(0);
-        if let Some(s) = start.get_mut(i + 1) {
-            *s += before;
-        }
-    }
-    let mut fill: Vec<u32> = start.clone();
-    let mut list = vec![CellId(0); start.get(n).copied().unwrap_or(0) as usize];
-    for pass_moved in [false, true] {
-        for i in (0..n).filter(|i| kids(*i) && forest.moved(*i) == pass_moved) {
-            let (Some(p), Some(id)) = (forest.final_parent(i, layer), CellId::at(i)) else { continue };
-            let Some(at) = fill.get_mut(p) else { continue };
-            if let Some(slot) = list.get_mut(*at as usize) {
-                *slot = id;
-            }
-            *at += 1;
-        }
-    }
-    (start, list)
-}
-
 /// Makes the list of cells a [`Graph`]: the ids, the parents and ends, the cycles, the root and the orphans, the levels, the lists and the places.
 fn link(mut cells: Vec<Cell>, refs: &[Refs], pr: &mut PageReading<'_, '_>) -> Result<Graph, DrawioError> {
     let n = cells.len();
@@ -625,6 +592,7 @@ fn link(mut cells: Vec<Cell>, refs: &[Refs], pr: &mut PageReading<'_, '_>) -> Re
         }
     }
     forest.link_children();
+    let made = made_layers::make(&mut cells, &mut forest, root, &mut ids);
     let layer = forest.first.get(root).copied().filter(|f| *f != NONE).map(|f| f as usize);
     // Pass 3: the levels, from the root down.
     pr.reading.charge(Unit::Cells, n as u64)?;
@@ -632,13 +600,13 @@ fn link(mut cells: Vec<Cell>, refs: &[Refs], pr: &mut PageReading<'_, '_>) -> Re
     let cap = at(limits.max_cell_depth.max(1));
     forest.walk(root, taken, cap);
     // Pass 4: the lists and the places.
-    pr.reading.charge(Unit::Cells, (n as u64).saturating_mul(2))?;
+    pr.reading.charge(Unit::Cells, (n.saturating_add(made) as u64).saturating_mul(2))?;
     for c in &mut cells {
         c.source = reached_end(c.source, &forest);
         c.target = reached_end(c.target, &forest);
     }
     place(&mut cells, &forest, root, layer, pr);
-    let (child_start, child_list) = child_lists(&cells, &forest, root, layer);
+    let (child_start, child_list) = forest.child_lists(root, layer);
     count_repairs(&cells, &forest, pr);
     Ok(Graph { cells, root: CellId::at(root), child_start, child_list, ids })
 }

@@ -83,19 +83,41 @@ fn items(s: &mut Session, id: u32) -> Vec<Value> {
     run(s, "shape.actions", json!({"id": id}))["items"].as_array().unwrap().clone()
 }
 
-/// One step, named Shape Action, in which `Height` takes the old width; one Undo gives the cells back as they were.
+/// One step, named Shape Action, in which each write is made when its call is reached, so `Height` takes the new width; one Undo gives the cells back as they were.
 #[test]
-fn an_item_sets_its_cells_in_one_step_after_its_formula_is_worked_out() {
-    let mut s = one(&[("Grow", "SETF(GETREF(Width),Width*2)+SETF(GETREF(Height),Width)")]);
+fn an_item_sets_its_cells_in_one_step_each_as_its_call_is_reached() {
+    let mut s = one(&[("Grow", "SETF(\"Width\",Width*2)+SETF(\"Height\",Width)")]);
     let before = snapshot(&s);
     let answer = choose(&mut s, 1, "Grow");
     assert_eq!((&answer["effect"], &answer["changed"], &answer["notes"]), (&json!("set_cells"), &json!(true), &json!([])), "{answer}");
-    assert_eq!((number(&mut s, 1, "Width"), number(&mut s, 1, "Height")), (4.0, 2.0));
+    assert_eq!((number(&mut s, 1, "Width"), number(&mut s, 1, "Height")), (4.0, 4.0));
     let after = snapshot(&s);
     assert_eq!((after.undo_steps, after.next_undo.as_deref()), (before.undo_steps + 1, Some("Shape Action")));
     run(&mut s, "edit.undo", json!({}));
     assert_eq!(snapshot(&s).document, before.document, "the formulas are as they were");
     assert_eq!(check_session(&s), Ok(()));
+}
+
+/// A later call, its value and its condition, reads what an earlier call wrote, also through a formula that depends on the written cell.
+#[test]
+fn a_later_call_reads_what_an_earlier_one_wrote() {
+    let shape = shape_with(
+        1,
+        &[
+            ("Depend", "SETF(GETREF(User.n),7)+SETF(GETREF(Height),User.Twice)"),
+            ("Branch", "SETF(GETREF(User.n),9)+IF(User.n=9,SETF(GETREF(Width),3 in),SETF(GETREF(Width),5 in))"),
+            ("Again", "SETF(GETREF(User.n),User.n+1)+SETF(GETREF(User.n),User.n+1)"),
+        ],
+    )
+    .row_formula("User", None, RowKey::name("Twice"), "Value", "User.n*2", "6");
+    let mut s = open(DocBuilder::new().page(1, page().shape(shape)).build());
+    choose(&mut s, 1, "Depend");
+    assert_eq!((number(&mut s, 1, "User.n"), number(&mut s, 1, "Height")), (7.0, 14.0));
+    choose(&mut s, 1, "Branch");
+    assert_eq!(number(&mut s, 1, "Width"), 3.0);
+    let before = snapshot(&s).undo_steps;
+    choose(&mut s, 1, "Again");
+    assert_eq!((number(&mut s, 1, "User.n"), snapshot(&s).undo_steps), (11.0, before + 1));
 }
 
 /// `IF` works out only the branch it takes.
@@ -134,7 +156,7 @@ fn the_items_that_run_outside_code_are_greyed_whole() {
         ("A", "SETF(GETREF(User.n),1)"),
         ("B", "SETF(GETREF(User.n),1)+RUNADDON(\"Quorlet\")"),
         ("C", "IF(FALSE,CALLTHIS(\"Tavrin\"),SETF(GETREF(User.n),1))"),
-        ("D", "HYPERLINK(\"https://example.com\")"),
+        ("D", "HELP(\"https://example.com\")"),
         ("E", "1"),
         ("F", "SETF(GETREF(User.n),1)+DOCMD(1312)"),
     ]);
@@ -142,7 +164,7 @@ fn the_items_that_run_outside_code_are_greyed_whole() {
     let live: Vec<&Value> = listed.iter().map(|i| &i["enabled"]).collect();
     assert_eq!(live, [true, false, false, false, false, true]);
     assert_eq!((&listed[0]["effect"], &listed[1]["effect"], &listed[5]["effect"]), (&json!("set_cells"), &Value::Null, &json!("set_cells")));
-    for (row, kind) in [("B", "add-on"), ("C", "macro"), ("D", "HYPERLINK"), ("E", "does not run")] {
+    for (row, kind) in [("B", "add-on"), ("C", "macro"), ("D", "HELP"), ("E", "does not run")] {
         let words = refused(&mut s, 1, row);
         assert!(words.contains(kind), "{row}: {words}");
         assert!(!["Quorlet", "Tavrin", "example.com"].iter().any(|text| words.contains(text)), "{row}: {words}");

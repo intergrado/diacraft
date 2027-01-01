@@ -6,14 +6,15 @@
 //! How a text, a name and a cell are written, and what is left, are in `docs/commands/text.md`, "Find and Replace". **A
 //! shape on a locked layer is passed over**: a replace across a page, the drawing or a selected group names no shape it edits, so the registry's rule
 //! does not see the shapes it reaches. Each shape is judged by its own `LayerMember`, and its matches are left with
-//! [`Why::Locked`].
+//! [`Why::Locked`]. **A locked text keeps its matches too** (`LockTextEdit`), left with [`Why::TextLocked`]: the lock is of the text alone, so the shape's name, Shape Data and
+//! User cells are replaced.
 
 mod phases;
 
-use std::collections::BTreeMap;
+use std::borrow::Cow;
 use std::sync::Arc;
 
-use diacraft_doc::{Document, Ext, OdfText, Owner, RawNode, ShapeRef, TextPart};
+use diacraft_doc::{Document, Ext, OdfText, RawNode, ShapeRef, TextPart, breaks_kept_after};
 
 use super::pattern::{Pattern, Refused, Work};
 use super::source::{CellHow, How, Kind, Source, Why, Within, master_text_of, stays_text};
@@ -21,7 +22,7 @@ use super::walk::{Scope, Visit};
 use super::{Cursor, Spot};
 use crate::draw::text_edit::shows_something;
 use crate::draw::worked::Worked;
-use crate::draw::{MAX_TEXT_CHARS, Problem, Renaming, checked_name, held_by_a_peer, reads_as_another, same_name};
+use crate::draw::{MAX_TEXT_CHARS, Problem, Renames, Renaming, checked_name, reads_as_another};
 
 /// The most skipped matches a result lists: the count is exact.
 const MAX_SKIPPED_LISTED: usize = 100;
@@ -61,6 +62,8 @@ pub struct Replaced {
     pub skipped_total: usize,
     /// How many of them were left because their shape is on a locked layer ([`Why::Locked`]): counted in `skipped_total` too.
     pub locked: usize,
+    /// How many of them were left because they are in a locked text ([`Why::TextLocked`]): counted in `skipped_total` too, and not in [`Replaced::locked`].
+    pub text_locked: usize,
     /// For one match replaced: where to go on from, after the new text.
     pub next: Option<Cursor>,
     /// The steps the plan took.
@@ -110,10 +113,10 @@ struct Walker<'a> {
     byte: usize,
 }
 
-/// A replacement plan's walk state: the bytes left in its budget and the names given at each level (part, parent path), in a `BTreeMap` as Kani cannot make a `HashMap`'s keys.
+/// A replacement plan's walk state: the bytes left in its budget, and the renames of the shape names it plans, which know the names taken and given at each level.
 struct Planning {
     remaining: u64,
-    given: BTreeMap<(Owner, Vec<u32>), Vec<String>>,
+    renames: Renames,
 }
 
 /// The matches a place's plan leaves: `(start, end, why)`.
@@ -219,7 +222,7 @@ fn rewritten<'a>(
     with: &str,
     work: &mut Work,
 ) -> Result<Block, Refused> {
-    let parts = rewrite_parts(&src.parts, applied, with);
+    let parts = breaks_kept_after(rewrite_parts(&src.parts, applied, with), || Cow::Borrowed(&src.parts));
     if src.inherited {
         return Ok(Block { parts, ext: Ext::default(), over_master: true });
     }
@@ -351,12 +354,10 @@ fn plan_place(
             let Ok(name) = checked_name(&new) else {
                 return all_left(Why::NotAllowed, matches);
             };
-            let level = (at.owner, at.path.get(..at.path.len().saturating_sub(1)).unwrap_or_default().to_vec());
-            let taken = planning.given.get(&level).is_some_and(|names| names.iter().any(|held| same_name(Some(held), name)));
-            if reads_as_another(name, id).is_some() || held_by_a_peer(doc, at, name) || taken {
+            if reads_as_another(name, id).is_some() || planning.renames.is_taken(doc, at, name) {
                 return all_left(Why::NotAllowed, matches);
             }
-            planning.given.entry(level).or_default().push(name.to_owned());
+            planning.renames.give(doc, at, name);
             Ok((matches, Vec::new(), Some(name.to_owned())))
         }
         How::Cell { how: CellHow::Computed, .. } => all_left(Why::Computed, matches),

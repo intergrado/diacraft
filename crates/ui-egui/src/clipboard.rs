@@ -8,20 +8,28 @@
 //! `DiacraftApp::note_empty_click` and `DiacraftApp::forget_stale_click`. The open text box of a shape copies its selected characters
 //! itself (`edit/typing/text_copy.rs`), and the desktop app's host is `system_clipboard/window.rs`.
 
+pub(crate) mod asked;
+mod break_master;
+
+pub use break_master::BreakMaster;
+
 use std::collections::HashSet;
 
 use diacraft_engine::doc::{Document, Owner, Resolver, ShapeType, TextPart};
+use diacraft_engine::draw::from_master::{self, TakeApart};
+use diacraft_engine::draw::worked::Worked;
 use diacraft_engine::draw::{self, find_named, layers, shown_parts_with};
 use diacraft_engine::{EngineError, Result};
+use diacraft_i18n::reason;
 use serde_json::{Value, json};
 
 use crate::answer::{id_of, ids_of};
 use crate::app::DiacraftApp;
-use crate::dialogs::ask::Card;
+use crate::edit::drags::together::Act;
 use crate::edit::{ClickPlace, Cx};
 use crate::features::format::OnView;
 use crate::host::system_clipboard::{Ask, Cut, PageCopy, SystemCopy};
-use crate::window::theme::Tokens;
+use break_master::Breaker;
 
 /// The most shapes whose labels go to the system clipboard, and the most characters: a selection of thousands is not a text.
 const MAX_LABEL_SHAPES: usize = 2_000;
@@ -30,13 +38,6 @@ const MAX_LABEL_CHARS: usize = 100_000;
 /// The most characters and parts of text one copy reads. Shapes share the text of their master, so what they show is not bounded by what the file holds: 2,000
 /// instances of a master whose text is long and blank would read it through 2,000 times.
 const MAX_LABEL_READ: usize = 10 * MAX_LABEL_CHARS;
-
-/// What Convert to Group asks the person about: the shapes selected when it was chosen, and the drawing's revision then.
-#[derive(Clone, Debug)]
-pub struct BreakMaster {
-    ids: Vec<u32>,
-    revision: u64,
-}
 
 /// The lines of the labels, one to a shape, as far as the bounds on what goes to the system clipboard and on what is read allow.
 struct Labels {
@@ -128,10 +129,12 @@ impl DiacraftApp {
         if self.ui.edit.editing_text() {
             return Err(EngineError::BadParams { cmd: "clipboard.copy".to_owned(), msg: "no text is selected in the open text box".to_owned() });
         }
-        if let (OnView::Nothing, Some(page)) = (self.selection_on_view(), self.current_page()) {
+        if let (OnView::Nothing, Some(page)) = (self.selection_on_view(), self.current_page())
+            && self.guides_for(Act::Copy).is_empty()
+        {
             return self.copy_the_page(page);
         }
-        let (page, ids) = self.selection_target("clipboard.copy")?;
+        let (page, ids) = self.acted_on(Act::Copy, "clipboard.copy")?;
         let labels = self.session.document().map(|doc| labels_of(doc, page, &ids)).unwrap_or_default();
         self.execute("edit.copy", &json!({"ids": ids, "page": page}))?;
         self.queue_system_copy(labels);
@@ -165,11 +168,24 @@ impl DiacraftApp {
         self.copy_diagram_text("edit.copy_page_excalidraw", &json!({"page": page}))
     }
 
+    /// `clipboard.copyMermaid`: `edit.copy_mermaid` of the selection, as [`DiacraftApp::clipboard_copy_excalidraw`] copies it: with nothing selected it is refused.
+    pub(crate) fn clipboard_copy_mermaid(&mut self) -> Result<()> {
+        let (page, ids) = self.selection_target("clipboard.copyMermaid")?;
+        self.copy_diagram_text("edit.copy_mermaid", &json!({"ids": ids, "page": page}))
+    }
+
+    /// `clipboard.copyPageMermaid`: `edit.copy_page_mermaid` of the page on view.
+    pub(crate) fn clipboard_copy_page_mermaid(&mut self) -> Result<()> {
+        let refused = || EngineError::BadParams { cmd: "clipboard.copyPageMermaid".to_owned(), msg: "no document open".to_owned() };
+        let page = self.current_page().ok_or_else(refused)?;
+        self.copy_diagram_text("edit.copy_page_mermaid", &json!({"page": page}))
+    }
+
     /// Runs a command that answers a copy for another editor, puts the text on the system clipboard, and says what was not kept.
     fn copy_diagram_text(&mut self, command: &str, params: &Value) -> Result<()> {
         let answer = self.execute(command, params)?;
         let text = answer.get("text").and_then(Value::as_str).unwrap_or_default().to_owned();
-        let notes: Vec<&str> = answer.get("notes").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).collect();
+        let notes: Vec<_> = answer.get("notes").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(reason).collect();
         self.ui.copy_note = (!notes.is_empty()).then(|| notes.join("; "));
         if !text.is_empty() {
             self.ui.system_copy =
@@ -197,8 +213,15 @@ impl DiacraftApp {
         self.session.clipboard_handed_over();
         let serial = self.session.copy_serial();
         self.ui.system_copy =
-            Some(SystemCopy { labels: String::new(), label: None, shapes: false, serial, cut: None, page: Some(PageCopy { picture, name }) });
+            Some(SystemCopy { labels: String::new(), label: None, shapes: false, serial, cut: None, page: Some(PageCopy { page, picture, name }) });
         Ok(())
+    }
+
+    /// The pictures of the session's copy, with its bitmaps at the pixels to the inch of the screen the window stands on: 96 times its pixels to a point.
+    /// `None` with nothing copied.
+    pub(crate) fn picture_of_the_copy(&self, ctx: &egui::Context) -> Option<draw::ClipboardPicture> {
+        let ppi = draw::PICTURE_PPI * f64::from(ctx.pixels_per_point());
+        self.session.clipboard_picture().map(|picture| picture.at_density(ppi))
     }
 
     /// `edit.copy` of the whole page `page`, and the text of the labels it shows.
@@ -219,7 +242,7 @@ impl DiacraftApp {
         if self.ui.edit.editing_text() {
             return Err(EngineError::BadParams { cmd: "clipboard.cut".to_owned(), msg: "no text is selected in the open text box".to_owned() });
         }
-        let (page, ids) = self.selection_target("clipboard.cut")?;
+        let (page, ids) = self.acted_on(Act::Cut, "clipboard.cut")?;
         let labels = self.session.document().map(|doc| labels_of(doc, page, &ids)).unwrap_or_default();
         if !self.pastes_from_the_system() {
             let answer = self.execute("edit.cut", &json!({"ids": ids, "page": page}))?;
@@ -285,18 +308,23 @@ impl DiacraftApp {
                 });
             }
         };
-        let ask = Ask { page, at };
+        let ask = Ask { page, at, step: None };
         if self.pastes_from_the_system() && self.paste_through_the_system(ask) {
             return Ok(());
         }
         self.paste_the_sessions_copy(ask)
     }
 
-    /// `clipboard.duplicate`: `shape.duplicate` of the selection by `dx` and `dy` (3 % of the page's width right and down by default); the copies are selected.
+    /// `clipboard.duplicate`: `shape.duplicate` of the selection by `dx` and `dy` (3 % of the page's longer side right and down by default); the copies are selected.
     pub(crate) fn clipboard_duplicate(&mut self, dx: Option<f64>, dy: Option<f64>) -> Result<()> {
-        let (page, ids) = self.selection_target("clipboard.duplicate")?;
+        let (page, ids) = self.acted_on(Act::Copy, "clipboard.duplicate")?;
         let mut params = json!({"ids": ids, "page": page});
+        // The band below a classifier list is a length of the screen.
+        let zoom = self.cx_of(page).map(|cx| cx.view.scale());
         if let Some(map) = params.as_object_mut() {
+            if let Some(zoom) = zoom {
+                map.insert("zoom".to_owned(), json!(zoom));
+            }
             if let Some(dx) = dx {
                 map.insert("dx".to_owned(), json!(dx));
             }
@@ -307,25 +335,49 @@ impl DiacraftApp {
         let answer = self.execute("shape.duplicate", &params)?;
         let made = ids_of(&answer, "ids");
         self.select(&made);
+        self.select_found_guides(&made);
         self.keep_preview(page, &made);
+        self.after_user_copy(page, &made);
         Ok(())
     }
 
-    /// `arrange.group`: `shape.group` of the selection; the group is selected.
-    pub(crate) fn arrange_group(&mut self) -> Result<()> {
+    /// `arrange.group`: `shape.group` of the selection; the group is selected. One part of a shape of a stencil is taken out of it with no question, and the shape keeps its master.
+    pub(crate) fn arrange_group(&mut self, break_master: bool) -> Result<()> {
         let (page, ids) = self.selection_target("arrange.group")?;
-        let answer = self.execute("shape.group", &json!({"ids": ids, "page": page}))?;
+        let answer = match self.execute("shape.group", &json!({"ids": ids, "page": page, "break_master": break_master})) {
+            Ok(answer) => answer,
+            Err(e) => {
+                self.say_failure(&e);
+                return Err(e);
+            }
+        };
         if let Some(id) = id_of(&answer, "id") {
             self.select(&[id]);
         }
         Ok(())
     }
 
-    /// `arrange.ungroup`: `shape.ungroup` of the selection; the members are selected.
-    pub(crate) fn arrange_ungroup(&mut self) -> Result<()> {
+    /// `arrange.ungroup`: `shape.ungroup` of the selection; the members and the shapes of the pictures are selected, and what was left as it is or drawn differently is said in the status bar.
+    /// A person is asked first where a shape or a picture would break from its master ([`Self::break_master_card`]); a program says so with `break_master`, and is refused in words without it.
+    pub(crate) fn arrange_ungroup(&mut self, break_master: bool) -> Result<()> {
         let (page, ids) = self.selection_target("arrange.ungroup")?;
-        let answer = self.execute("shape.ungroup", &json!({"ids": ids, "page": page}))?;
+        if !break_master
+            && self.person_acts()
+            && self.session.document().is_some_and(|doc| draw::convert_group::ungroup_breaks_a_master(doc, page, &ids))
+        {
+            self.ask_to_break(Breaker::Ungroup);
+            return Ok(());
+        }
+        let Some(break_master) = self.asks_first(Breaker::Ungroup, TakeApart::Ungroup, (page, &ids), break_master) else { return Ok(()) };
+        let answer = match self.execute("shape.ungroup", &json!({"ids": ids, "page": page, "break_master": break_master})) {
+            Ok(answer) => answer,
+            Err(e) => {
+                self.say_failure(&e);
+                return Err(e);
+            }
+        };
         self.select(&ids_of(&answer, "ids"));
+        self.ui.change_note = said_of(&answer);
         Ok(())
     }
 
@@ -341,73 +393,51 @@ impl DiacraftApp {
         Ok(())
     }
 
-    /// `arrange.remove_from_group`: `shape.remove_from_group` of the members selected; the shapes taken out are selected, and what a lock kept is said in the status bar.
-    pub(crate) fn arrange_remove_from_group(&mut self) -> Result<()> {
+    /// `arrange.remove_from_group`: `shape.remove_from_group` of the members selected; the shapes taken out are selected, and what a lock kept is said in the status bar. A person is asked first where
+    /// a part of a shape of a stencil would be taken out of it.
+    pub(crate) fn arrange_remove_from_group(&mut self, break_master: bool) -> Result<()> {
         let (page, _) = self.selection_target("arrange.remove_from_group")?;
         let ids = self.selected_members();
-        let answer = match self.execute("shape.remove_from_group", &json!({"ids": ids, "page": page})) {
+        let what = (Breaker::RemoveFromGroup, TakeApart::RemoveFromGroup);
+        let Some(break_master) = self.asks_first(what.0, what.1, (page, &ids), break_master) else { return Ok(()) };
+        let answer = match self.execute("shape.remove_from_group", &json!({"ids": ids, "page": page, "break_master": break_master})) {
             Ok(answer) => answer,
             Err(e) => {
-                self.set_notice(&e.to_string());
+                self.say_failure(&e);
                 return Err(e);
             }
         };
-        self.select(&ids_of(&answer, "ids"));
-        self.ui.change_note = answer.get("says").and_then(Value::as_str).map(str::to_owned);
+        let taken_out = ids_of(&answer, "ids");
+        self.select(&self.of_those_in_the_group(&taken_out));
+        self.ui.change_note = answer.get("says").and_then(Value::as_str).map(|says| reason(says).into_owned());
         Ok(())
     }
 
     /// `arrange.convert_to_group`: `shape.convert_to_group` of the selection; the new groups are selected, and what was left as it is or drawn differently is said in the status bar, as a refusal is.
-    /// **A person is asked first where the conversion would break a shape from its master** ([`Self::break_master_card`]); a program says so with `break_master`, and is refused in words
-    /// without it.
+    /// **A person is asked first where the conversion would break a whole shape from its master** ([`Self::break_master_card`]); a program says so with `break_master`, and is refused
+    /// in words without it. For parts of a shape of a stencil nothing is asked, and they keep their link.
     pub(crate) fn arrange_convert_to_group(&mut self, break_master: bool) -> Result<()> {
         let (page, ids) = self.selection_target("arrange.convert_to_group")?;
-        if !break_master && self.person_acts() && self.session.document().is_some_and(|doc| draw::convert_group::breaks_a_master(doc, page, &ids)) {
-            self.ui.break_master = Some(BreakMaster { ids, revision: self.session.revision() });
+        let person = !break_master && self.person_acts();
+        let asks = |doc: &Document| draw::convert_group::breaks_a_master(doc, page, &from_master::not_parts(doc, page, &ids));
+        if person && self.session.document().is_some_and(asks) {
+            self.ask_to_break(Breaker::ConvertToGroup);
             return Ok(());
         }
+        // What a person's press breaks with no question is a picture of a part: the link goes, as if the answer had been yes.
+        let break_master = break_master || person;
         let answer = match self.execute("shape.convert_to_group", &json!({"ids": ids, "page": page, "break_master": break_master})) {
             Ok(answer) => answer,
             Err(e) => {
-                self.set_notice(&e.to_string());
+                self.say_failure(&e);
                 return Err(e);
             }
         };
-        let rows = |key: &str| answer.get(key).and_then(Value::as_array).cloned().unwrap_or_default();
-        let groups: Vec<u32> = rows("converted").iter().filter_map(|row| row.get("group")?.as_u64()).filter_map(|n| u32::try_from(n).ok()).collect();
+        let rows = answer.get("converted").and_then(Value::as_array).cloned().unwrap_or_default();
+        let groups: Vec<u32> = rows.iter().filter_map(|row| row.get("group")?.as_u64()).filter_map(|n| u32::try_from(n).ok()).collect();
         self.select(&groups);
-        let said: Vec<String> = rows("notes")
-            .iter()
-            .filter_map(Value::as_str)
-            .chain(rows("skipped").iter().filter_map(|row| row.get("says")?.as_str()))
-            .map(str::to_owned)
-            .collect();
-        self.ui.change_note = (!said.is_empty()).then(|| said.join("; "));
+        self.ui.change_note = said_of(&answer);
         Ok(())
-    }
-
-    /// The question before Convert to Group breaks a shape from its master. **The words are DiaCraft's.** OK converts, Cancel and Escape change nothing; a drawing or a selection a program changed while
-    /// the question was open is not converted.
-    pub(crate) fn break_master_card(&mut self, ctx: &egui::Context, t: Tokens) {
-        let Some(asking) = self.ui.break_master.clone() else { return };
-        let card = Card {
-            id: "card_break_master",
-            heading: "Break the link to the master?",
-            detail: "Converting to a group breaks the link between a shape and its master. The shape looks the same afterwards.",
-            buttons: &[("OK", "breakmaster.ok", true), ("Cancel", "breakmaster.cancel", true)],
-            cancel: 1,
-        };
-        let Some(answer) = self.show_card(ctx, t, &card) else { return };
-        self.ui.break_master = None;
-        if answer == 0 {
-            if asking.revision == self.session.revision() && self.ui.edit.selection() == asking.ids.as_slice() {
-                // A refusal is said in the status bar by the command itself.
-                let _ = self.execute("arrange.convert_to_group", &json!({"break_master": true}));
-            } else {
-                self.set_notice("The drawing changed while the question was open: choose Convert to Group again.");
-            }
-        }
-        ctx.request_repaint();
     }
 
     /// The copy the last copy or cut asked to put on the system clipboard, if it is still waiting: taken by the frame, which sends it to the host's clipboard
@@ -417,11 +447,25 @@ impl DiacraftApp {
     }
 }
 
+/// What a conversion's answer says of the shapes left as they are and of what the new shapes do not show, in the words of the status bar.
+fn said_of(answer: &Value) -> Option<String> {
+    let rows = |key: &str| answer.get(key).and_then(Value::as_array).cloned().unwrap_or_default();
+    let said: Vec<String> = rows("notes")
+        .iter()
+        .filter_map(Value::as_str)
+        .chain(rows("skipped").iter().filter_map(|row| row.get("says")?.as_str()))
+        .map(|says| reason(says).into_owned())
+        .collect();
+    (!said.is_empty()).then(|| said.join("; "))
+}
+
 /// The text of the labels that the shapes `ids` of `page` show and, after each, of the shapes inside it: one non-empty label to a line. A shape shows its own
 /// text, and when it holds none its master's ([`shown_parts_with`]); a shape on hidden layers shows none.
 pub fn labels_of(doc: &Document, page: u32, ids: &[u32]) -> String {
-    // One reader for the whole copy: it maps the pages, the masters and the shapes of each master once, however many shapes inherit their text.
+    // One reader for the whole copy: it maps the pages, the masters and the shapes of each master once, however many shapes inherit their text. The members are walked with a resolver of
+    // their own, which the reader of the texts does not give away.
     let res = Resolver::new(doc);
+    let worked = Worked::new(doc);
     // A shape on layers that are all hidden shows no label. A page whose table is past what is read has no standing, and every shape shows.
     let standing = layers::page_standing(doc, page).unwrap_or_default();
     let mut labels = Labels::new();
@@ -449,7 +493,7 @@ pub fn labels_of(doc: &Document, page: u32, ids: &[u32]) -> String {
                 break 'copy;
             }
             if !standing.get(&shape.id).is_some_and(|s| s.hidden) {
-                labels.add(&shown_parts_with(&res, &at));
+                labels.add(&shown_parts_with(&worked, &at));
             }
             levels.push(shape.children.iter().enumerate());
             next = loop {

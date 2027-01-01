@@ -45,6 +45,8 @@ pub struct NodeLook {
     pub fill: Option<Rgba>,
     /// Whether the corners of a box are round.
     pub rounded: bool,
+    /// Whether a second outline stands inside the first.
+    pub doubled: bool,
     /// Whether the node is there and nothing of it shows.
     pub hidden: bool,
     pub label: Label,
@@ -66,6 +68,8 @@ struct Kind {
     record: bool,
     rounded: bool,
     point: bool,
+    /// The name is none DiaCraft draws: the outline stands in for it.
+    stand_in: bool,
 }
 
 impl NodeLook {
@@ -79,7 +83,10 @@ impl NodeLook {
         let colour = paint(attributes, "color", notes);
         let mut line = line(attributes, colour, &style, notes);
         let outlines = measure(attributes, "peripheries", (0.0, f64::MAX), notes);
-        if outlines.is_some_and(|count| count >= 2.0) {
+        // An ellipse, a circle and a box can have two outlines: any more is counted, and so are two where one is all that is drawn.
+        let asked = outlines.unwrap_or(if name == "doublecircle" { 2.0 } else { 1.0 });
+        let doubled = asked >= 2.0 && !(kind.bare || kind.stand_in || kind.outline == Outline::Diamond);
+        if asked >= 3.0 || (asked >= 2.0 && !doubled) {
             notes.add(class::SHAPE_APPROXIMATED, name);
         }
         if kind.bare || outlines.is_some_and(|count| count < 1.0) {
@@ -105,6 +112,7 @@ impl NodeLook {
             line,
             fill: fill.flatten(),
             rounded: rounded(kind.outline, style.rounded || kind.rounded, notes),
+            doubled,
             hidden: style.hidden,
             label: if kind.point { Label::default() } else { node_label(graph, node, kind.record, notes) },
             letters: letters(attributes, notes),
@@ -137,11 +145,11 @@ impl NodeLook {
 
 /// The outline of the shape called `name`. One DiaCraft draws a stand-in for is counted.
 fn kind(name: &str, notes: &mut Notes) -> Kind {
-    let plain = Kind { outline: Outline::Box, bare: false, regular: false, record: false, rounded: false, point: false };
+    let plain = Kind { outline: Outline::Box, bare: false, regular: false, record: false, rounded: false, point: false, stand_in: false };
     let round = Kind { outline: Outline::Ellipse, ..plain };
     match name {
         "ellipse" | "oval" => round,
-        "circle" => Kind { regular: true, ..round },
+        "circle" | "doublecircle" => Kind { regular: true, ..round },
         "point" => Kind { regular: true, point: true, ..round },
         "box" | "rect" | "rectangle" => plain,
         "square" => Kind { regular: true, ..plain },
@@ -160,7 +168,7 @@ fn kind(name: &str, notes: &mut Notes) -> Kind {
         }
         _ => {
             notes.add(class::SHAPE_APPROXIMATED, name);
-            if name == "doublecircle" { Kind { regular: true, ..round } } else { plain }
+            Kind { stand_in: true, ..plain }
         }
     }
 }

@@ -2,6 +2,8 @@
 //! A vector's straight pixels are compared whole, except that a pixel of alpha 0 is compared by its alpha alone (its colour may be any);
 //! the premultiplied pixels are what the renderer holds (`to_pixmap`).
 
+mod run_lengths;
+
 use super::*;
 use crate::painting::picture::{Decoded, to_pixmap};
 

@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use diacraft_doc::{CellAddr, Document, Owner, Resolver, SheetRef};
-use diacraft_engine::{EngineError, Session};
+use diacraft_engine::Session;
 use diacraft_testkit::package::{PageSpec, VsdxBuilder, shape_with};
 use serde_json::json;
 
@@ -93,7 +93,7 @@ fn a_member_of_a_group_moves_by_a_distance_of_the_page_carried_into_the_groups_f
 }
 
 #[test]
-fn a_member_of_a_group_is_resized_to_a_box_of_the_page_and_a_turned_group_refuses() {
+fn a_member_of_a_group_is_resized_to_a_box_of_the_page_in_a_turned_group_too() {
     let (mut s, _file) = opened(&group_drawing("0"));
     // The group's frame has its origin at (3, 4) on the page. A box 2 by 1 with its lower-left corner at (4.5, 4.5) on the page is at (1.5, 0.5)
     // in the frame, and the pin, at the middle of the new size, at (2.5, 1).
@@ -101,11 +101,16 @@ fn a_member_of_a_group_is_resized_to_a_box_of_the_page_and_a_turned_group_refuse
     let d = s.document().unwrap();
     assert!(near(member_cell(d, "Width"), 2.0) && near(member_cell(d, "Height"), 1.0));
     assert!(near(member_cell(d, "PinX"), 2.5) && near(member_cell(d, "PinY"), 1.0), "{} {}", member_cell(d, "PinX"), member_cell(d, "PinY"));
+    // A group turned half a radian: the corner named is a step of (-0.5, -0.5) on the page from the group's pin at (5, 5), which is at (2, 1) in
+    // the group's frame. Turned back by the group's angle, the step ends at the corner in that frame, and the pin is half the new size past it.
     let (mut t, _file) = opened(&group_drawing("0.5"));
-    let before = snapshot(&t);
-    let error = t.execute("shape.resize", &json!({"id": 11, "x": 4.5, "y": 4.5, "width": 2.0, "height": 1.0})).unwrap_err();
-    assert!(matches!(error, EngineError::Failed { .. }), "{error:?}");
-    assert_eq!(snapshot(&t), before);
+    run(&mut t, "shape.resize", json!({"id": 11, "x": 4.5, "y": 4.5, "width": 2.0, "height": 1.0}));
+    let d = t.document().unwrap();
+    assert!(near(member_cell(d, "Width"), 2.0) && near(member_cell(d, "Height"), 1.0));
+    let (sin, cos) = 0.5_f64.sin_cos();
+    let pin = (2.0 - 0.5 * cos - 0.5 * sin + 1.0, 1.0 + 0.5 * sin - 0.5 * cos + 0.5);
+    assert!(near(member_cell(d, "PinX"), pin.0) && near(member_cell(d, "PinY"), pin.1), "{} {}", member_cell(d, "PinX"), member_cell(d, "PinY"));
+    assert_eq!(check_session(&t), Ok(()));
 }
 
 #[test]

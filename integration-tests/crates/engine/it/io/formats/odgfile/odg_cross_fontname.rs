@@ -9,6 +9,7 @@
 use serde_json::json;
 
 use crate::run;
+use crate::support::DOCUMENT_PART;
 use crate::support::native_common::{Dir, opened, pinned};
 use crate::support::odg_build::{DRAWING, Drawing, GR1, GR2, package, part_of};
 
@@ -54,9 +55,6 @@ const RECT_SPAN: &str = concat!(
 
 /// The three attributes that name a face.
 const NAMES: [&str; 3] = ["style:font-name", "style:font-name-asian", "style:font-name-complex"];
-
-/// The document part of a VSDX package.
-const DOCUMENT_PART: &str = "visio/document.xml";
 
 /// The drawing of the vector: the common styles `common` and the automatic styles `auto` after the two graphic ones, `shapes` on its page.
 fn drawing(common: &str, auto: &str, shapes: &str) -> Drawing {

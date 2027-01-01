@@ -2,12 +2,14 @@
 //!
 //! A key that is in [`Key`] is **retained** in a resolved style, typed: a number (S-R5), a flag, a colour (S-R17), a text, or a text that must be one of a few words. Any other key
 //! name changes nothing and is counted by name (S-R6). The list is the keys of the mapping spec's M-STYLE-TABLE, with the few keys the model task needs to see (`glass`, `sketch`,
-//! `comic` and `rough`, which it counts as dropped effects, and the three keys that name a stencil's icon, M-KEEP); each is read by the rules of its [`Ty`].
+//! `comic` and `rough`, which it counts as dropped effects, and the three keys that name a stencil's icon, M-KEEP); each is read by the rules of its [`Ty`]. A measure of a few
+//! shapes that draw.io draws itself is read on those alone ([`Key::shapes`]).
 //!
 //! **The built-in values of S-R9** are part of the type: a number or a flag that no style sets reads as its [`Ty`] says, so that no consumer decides a default of its own.
 
 /// The longest text read as a number, in bytes: the read's one cap. A decimal number past it is far past any range of a style, and is a bad value.
 pub use crate::limits::MAX_NUMBER_BYTES;
+
 use std::fmt;
 
 use crate::read::decode::trim_js;
@@ -61,16 +63,38 @@ keys! {
     Rough = "rough" => Ty::Flag(false),
     /// `absoluteArcSize`: `arcSize` is a length, not a share (S-R19).
     AbsoluteArcSize = "absoluteArcSize" => Ty::Flag(false),
+    /// `lineShape`: a stroke of the pen, a stencil filled with its line color (S-R33). A stencil alone reads it.
+    LineShape = "lineShape" => Ty::Flag(false),
+    /// `transparentBounds`: a container takes the box of its children, whatever size its own geometry holds (S-R33).
+    TransparentBounds = "transparentBounds" => Ty::Flag(false),
     /// `container`: the shape holds other shapes (S-R33).
     Container = "container" => Ty::Flag(false),
     /// `curved`: a connector's route is a smooth curve (S-R28).
     Curved = "curved" => Ty::Flag(false),
+    /// `noJump`: no connector jumps over this one (S-R70).
+    NoJump = "noJump" => Ty::Flag(false),
+    /// `orthogonal`: whether a connector's floating ends lie on the level or upright line from the bend next to them, in place of the line to the middle (S-R63).
+    Orthogonal = "orthogonal" => Ty::Flag(false),
+    /// `boundedLbl`: the label of a `cube` is laid out on its front, that of a `folder` in its body, that of a cylinder under its lid and that of a `document` above its wave (S-R42).
+    BoundedLbl = "boundedLbl" => Ty::Flag(false),
+    /// `double`: an `ext` has a second box inside it.
+    Double = "double" => Ty::Flag(false),
+    /// `labelInHeader`: with `boundedLbl`, the label of a `folder` is laid out in its tab (S-R42).
+    LabelInHeader = "labelInHeader" => Ty::Flag(false),
+    /// `lifelineMirror`: whether a `umlLifeline` has its head at its foot too (S-R41).
+    LifelineMirror = "lifelineMirror" => Ty::Flag(false),
+    /// `lifelineDashed`: the stem of a `umlLifeline` is dashed (S-R41). Lost: the stem has the line of its head; the model task counts it.
+    LifelineDashed = "lifelineDashed" => Ty::Flag(true),
     /// `fixedSize`: `size` is in px, not a share (S-R11).
     FixedSize = "fixedSize" => Ty::Flag(false),
     /// `flipH`: the drawing is mirrored left to right (S-R20).
     FlipH = "flipH" => Ty::Flag(false),
     /// `flipV`: the drawing is mirrored top to bottom (S-R20).
     FlipV = "flipV" => Ty::Flag(false),
+    /// `stencilFlipH`: a stencil's own left-to-right flip, beside `flipH` (S-R30).
+    StencilFlipH = "stencilFlipH" => Ty::Flag(false),
+    /// `stencilFlipV`: a stencil's own top-to-bottom flip, beside `flipV` (S-R30).
+    StencilFlipV = "stencilFlipV" => Ty::Flag(false),
     /// `locked`: the cell may not be changed (S-R21, S-R34; M-PROTECT).
     Locked = "locked" => Ty::Flag(false),
     /// `noLabel`: the label is hidden (S-R22).
@@ -86,6 +110,10 @@ keys! {
     EntryPerimeter = "entryPerimeter" => Ty::Flag(true),
     /// `exitPerimeter`: the exit point is moved out to the perimeter (S-R30).
     ExitPerimeter = "exitPerimeter" => Ty::Flag(true),
+    /// `anchorPointDirection`: `direction` turns the shape's fixed points with its drawing (S-R30).
+    AnchorPointDirection = "anchorPointDirection" => Ty::Flag(true),
+    /// `legacyAnchorPoints`: a flip leaves a fixed point whose perimeter is on where it is; off, it mirrors that one too (S-R30).
+    LegacyAnchorPoints = "legacyAnchorPoints" => Ty::Flag(true),
     /// `imageAspect`: a picture keeps its ratio (S-R35).
     ImageAspect = "imageAspect" => Ty::Flag(true),
     /// `horizontal`: the label runs along the shape; off turns it a quarter (S-R20).
@@ -106,6 +134,8 @@ keys! {
     Editable = "editable" => Ty::Flag(true),
     /// `swimlaneLine`: the header has a line.
     SwimlaneLine = "swimlaneLine" => Ty::Flag(true),
+    /// `swimlaneCorners`: a swimlane's corners may pass its header. Off unless set.
+    SwimlaneCorners = "swimlaneCorners" => Ty::Flag(false),
     /// `rowLines`: a `table` draws the lines between its rows.
     RowLines = "rowLines" => Ty::Flag(true),
     /// `columnLines`: a `table` draws the lines between its columns.
@@ -121,6 +151,16 @@ keys! {
     // ---- Words with no list.
     /// `aspect`: `fixed` keeps the shape's ratio when it is resized (S-R21), the model's `LockAspect`. Any other word says nothing.
     Aspect = "aspect" => Ty::Text,
+    /// `fillStyle`: the marks a fill is drawn with, such as `hatch` (S-R69). Any other word is a solid fill.
+    FillStyle = "fillStyle" => Ty::Text,
+    /// `hachureGap`: the way from line to line of those marks in px, or `auto` (S-R69).
+    HachureGap = "hachureGap" => Ty::Text,
+    /// `hachureAngle`: the angle of their lines in degrees clockwise from level (S-R69).
+    HachureAngle = "hachureAngle" => Ty::Text,
+    /// `fillWeight`: the thickness of the marks in px, or `auto` (S-R69).
+    FillWeight = "fillWeight" => Ty::Text,
+    /// `line`: which way the line of a `lineEllipse` runs, upright for `vertical` and level for every other value. That shape alone reads it.
+    Line = "line" => Ty::Text,
     // ---- Numbers.
     /// `fontSize` in px (S-R22). The built-in value is 11 (the vector V2 of the style spec; S-R7 gives the stylesheet's 12 and 11).
     FontSize = "fontSize" => Ty::Num(Some(11.0)),
@@ -128,6 +168,8 @@ keys! {
     FontStyle = "fontStyle" => Ty::Num(Some(0.0)),
     /// `strokeWidth` in px (S-R9).
     StrokeWidth = "strokeWidth" => Ty::Num(Some(1.0)),
+    /// `jumpSize`: the size of a line jump in px (S-R70), which its chord is by the line's width.
+    JumpSize = "jumpSize" => Ty::Num(Some(6.0)),
     /// `opacity`, 0 to 100 (S-R9).
     Opacity = "opacity" => Ty::Num(Some(100.0)),
     /// `fillOpacity`, 0 to 100 (S-R9).
@@ -136,6 +178,8 @@ keys! {
     StrokeOpacity = "strokeOpacity" => Ty::Num(Some(100.0)),
     /// `textOpacity`, 0 to 100 (S-R9).
     TextOpacity = "textOpacity" => Ty::Num(Some(100.0)),
+    /// `groupPadding`: how far the box of a container that takes its children's lies outside them, one to four lengths in px as CSS padding takes them (S-R33).
+    GroupPadding = "groupPadding" => Ty::Text,
     /// `spacing` in px, added to each side (S-R9).
     Spacing = "spacing" => Ty::Num(Some(2.0)),
     /// `spacingTop` in px (S-R9).
@@ -148,6 +192,20 @@ keys! {
     SpacingRight = "spacingRight" => Ty::Num(Some(0.0)),
     /// `rotation` in degrees clockwise (S-R9, S-R20).
     Rotation = "rotation" => Ty::Num(Some(0.0)),
+    /// `segment`: how long the stubs of an entity-relation connector are, and what the other edge styles that read it take for their own measure, in px (S-R65).
+    Segment = "segment" => Ty::Num(None),
+    /// `jettySize`: how far a route runs straight out of an end before it turns, in px, or `auto` for a measure by the end's arrow (S-R64).
+    JettySize = "jettySize" => Ty::Text,
+    /// `sourceJettySize`: the same at the source alone (S-R64).
+    SourceJettySize = "sourceJettySize" => Ty::Text,
+    /// `targetJettySize`: the same at the target alone (S-R64).
+    TargetJettySize = "targetJettySize" => Ty::Text,
+    /// `perimeterSpacing`: the px by which the box that an end meets is larger on every side, of a shape and of a connector (S-R63).
+    PerimeterSpacing = "perimeterSpacing" => Ty::Num(Some(0.0)),
+    /// `sourcePerimeterSpacing`: the same at the source alone (S-R63).
+    SourcePerimeterSpacing = "sourcePerimeterSpacing" => Ty::Num(Some(0.0)),
+    /// `targetPerimeterSpacing`: the same at the target alone (S-R63).
+    TargetPerimeterSpacing = "targetPerimeterSpacing" => Ty::Num(Some(0.0)),
     /// `imageWidth` in px (S-R35).
     ImageWidth = "imageWidth" => Ty::Num(Some(42.0)),
     /// `imageHeight` in px (S-R35).
@@ -158,6 +216,44 @@ keys! {
     Size = "size" => Ty::Num(None),
     /// `margin`: the inset of a `doubleEllipse`'s inner ellipse. No built-in value here: the outline gives it.
     Margin = "margin" => Ty::Num(None),
+    /// `arrowWidth`: the shaft of a `singleArrow` or a `doubleArrow`, a share of its height (S-R41). No built-in value here: the outline gives it.
+    ArrowWidth = "arrowWidth" => Ty::Num(None),
+    /// `arrowSize`: the head of a `singleArrow` or each head of a `doubleArrow`, a share of its width (S-R41). No built-in value here: the outline gives it.
+    ArrowSize = "arrowSize" => Ty::Num(None),
+    /// `jettyWidth`: how wide the jetties of a `module` or a `component` are, in px (S-R41). No built-in value here: the outline gives it.
+    JettyWidth = "jettyWidth" => Ty::Num(None),
+    /// `jettyHeight`: how high the jetties of a `module` or a `component` are, in px (S-R41). No built-in value here: the outline gives it.
+    JettyHeight = "jettyHeight" => Ty::Num(None),
+    /// `dx`: how wide the upright bar of a `corner`, a `tee` or an `internalStorage` is, in px. No built-in value here: the outline gives it.
+    Dx = "dx" => Ty::Num(None),
+    /// `dy`: how high the level bar of those is, in px. No built-in value here: the outline gives it.
+    Dy = "dy" => Ty::Num(None),
+    /// `inset`: the room between the ball and the socket of an interface, in px. No built-in value here: the outline gives it.
+    Inset = "inset" => Ty::Num(None),
+    /// `isoAngle`: how steeply the faces of an `isoCube2` run, in degrees. No built-in value here: the outline gives it.
+    IsoAngle = "isoAngle" => Ty::Num(None),
+    /// `wallThickness`: how thick the walls of a floor plan's shapes are, in px. No built-in value here: the outline gives it.
+    WallThickness = "wallThickness" => Ty::Num(None),
+    /// `tabWidth`: how wide a `folder`'s tab is, in px (S-R41). No built-in value here: the outline gives it.
+    TabWidth = "tabWidth" => Ty::Num(None),
+    /// `tabHeight`: how high a `folder`'s tab is, in px (S-R41). No built-in value here: the outline gives it.
+    TabHeight = "tabHeight" => Ty::Num(None),
+    /// `width`: how wide a `umlFrame`'s tab is (S-R41), the body of a `flexArrow`, or how far apart the lines of a `link` are (S-R44), in px. No built-in value here: the outline gives it.
+    Width = "width" => Ty::Num(None),
+    /// `height`: how high a `umlFrame`'s tab is, in px (S-R41). No built-in value here: the outline gives it.
+    Height = "height" => Ty::Num(None),
+    /// `startWidth`: how much wider than the body the head at the start of a `flexArrow` is, in px (S-R44). No built-in value here: the outline gives it.
+    StartWidth = "startWidth" => Ty::Num(None),
+    /// `endWidth`: the same of the head at its end.
+    EndWidth = "endWidth" => Ty::Num(None),
+    /// `base`: how wide the tail of a `callout` is at its root, in px (S-R41). No built-in value here: the outline gives it.
+    Base = "base" => Ty::Num(None),
+    /// `position`: where the root of a `callout`'s tail begins, a share of its width (S-R41). No built-in value here: the outline gives it.
+    Position = "position" => Ty::Num(None),
+    /// `position2`: where the tip of a `callout`'s tail is, a share of its width (S-R41). No built-in value here: the outline gives it.
+    Position2 = "position2" => Ty::Num(None),
+    /// `rSize`: the radius of the round corners of a form mock-up's rounded rectangle, in px. No built-in value here: the outline gives it.
+    RSize = "rSize" => Ty::Num(None),
     /// `startSize`: a connector's start mark (S-R29, 6 px) or a swimlane's header (S-R9, 40 px). No built-in value: it depends on the cell.
     StartSize = "startSize" => Ty::Num(None),
     /// `endSize`: a connector's end mark in px (S-R29, 6 by default).
@@ -193,6 +289,8 @@ keys! {
     LabelBorderColor = "labelBorderColor" => Ty::Colour,
     /// `swimlaneFillColor`: the body of a swimlane.
     SwimlaneFillColor = "swimlaneFillColor" => Ty::Colour,
+    /// `lifelineColor`: the colour of the stem of a `umlLifeline` (S-R41). Lost, as `lifelineDashed` is.
+    LifelineColor = "lifelineColor" => Ty::Colour,
     // ---- Words.
     /// `align`: the label's place across its box (S-R22).
     Align = "align" => Ty::OneOf(HORIZONTAL),
@@ -214,6 +312,16 @@ keys! {
     Elbow = "elbow" => Ty::OneOf(ELBOW),
     /// `shape`: the drawing's name, or `stencil(...)` (S-R10, S-R14).
     Shape = "shape" => Ty::Text,
+    /// `participant`: the shape draw.io draws as the head of a `umlLifeline`, a box when the style names none (S-R41).
+    Participant = "participant" => Ty::Text,
+    /// `tabPosition`: `left` puts a `folder`'s tab at the left; any other word at the right (S-R41).
+    TabPosition = "tabPosition" => Ty::Text,
+    /// `folderSymbol`: `triangle` draws one in a `folder`'s body; any other word draws nothing (S-R41).
+    FolderSymbol = "folderSymbol" => Ty::Text,
+    /// `umlStateSymbol`: `collapseState` draws the sign of a state that holds others; any other word draws nothing.
+    UmlStateSymbol = "umlStateSymbol" => Ty::Text,
+    /// `umlStateConnection`: `connPointRefEntry` or `connPointRefExit` puts a connection point left of a `umlState`.
+    UmlStateConnection = "umlStateConnection" => Ty::Text,
     /// `edgeStyle`: how a connector's route is made (S-R28).
     EdgeStyle = "edgeStyle" => Ty::Text,
     /// `perimeter`: how connectors meet the outline (S-R7).
@@ -269,6 +377,18 @@ const VERTICAL: &[&str] = &["top", "middle", "bottom"];
 const COMPASS: &[&str] = &["east", "south", "west", "north"];
 /// `horizontal` and `vertical`: `elbow`.
 const ELBOW: &[&str] = &["horizontal", "vertical"];
+/// The shapes of a floor plan that read `wallThickness`.
+const FLOOR_SHAPES: [&str; 9] = [
+    "mxgraph.floorplan.wall",
+    "mxgraph.floorplan.window",
+    "mxgraph.floorplan.room",
+    "mxgraph.floorplan.wallCorner",
+    "mxgraph.floorplan.wallU",
+    "mxgraph.floorplan.doorLeft",
+    "mxgraph.floorplan.doorRight",
+    "mxgraph.floorplan.doorDouble",
+    "mxgraph.floorplan.stairs",
+];
 
 // ------------------------------------------------------------------------------------------------------------------------------------------------------------ numbers
 
@@ -292,12 +412,59 @@ pub enum Ty {
 impl Key {
     /// How many keys there are: the size of the table a style is resolved in.
     pub const COUNT: usize = Key::ALL.len();
+
+    /// The names of the shapes that read the key, for a measure of a few shapes that draw.io draws itself; `None` for a key that every cell reads. On any other shape such a key is
+    /// one the importer does not read (M-STYLE-TABLE).
+    pub fn shapes(self) -> Option<&'static [&'static str]> {
+        Some(match self {
+            Key::BoundedLbl => &["cube", "folder", "note2", "manualInput", "tape", "umlState", "cylinder3", "cylinder", "document"],
+            Key::Line => &["lineEllipse"],
+            Key::LabelInHeader | Key::TabWidth | Key::TabHeight | Key::TabPosition | Key::FolderSymbol => &["folder"],
+            Key::ArrowWidth | Key::ArrowSize => &["singleArrow", "doubleArrow"],
+            Key::JettyWidth | Key::JettyHeight => &["module", "component"],
+            Key::Dx | Key::Dy => &["internalStorage", "corner", "tee"],
+            Key::Inset => &["requires", "providedRequiredInterface"],
+            Key::IsoAngle => &["isoCube2"],
+            Key::Double => &["ext"],
+            Key::UmlStateSymbol | Key::UmlStateConnection => &["umlState"],
+            Key::WallThickness => &FLOOR_SHAPES,
+            Key::Width => &["umlFrame", "flexArrow", "link"],
+            Key::Height => &["umlFrame"],
+            Key::StartWidth | Key::EndWidth => &["flexArrow"],
+            Key::Position | Key::Position2 | Key::Base => &["callout"],
+            Key::RSize => &["mxgraph.mockup.forms.rrect"],
+            Key::Participant | Key::LifelineMirror | Key::LifelineDashed | Key::LifelineColor => &["umlLifeline"],
+            Key::SwimlaneCorners => &["swimlane"],
+            // A stencil reads it, and a stencil has no one name: `read_by` knows one.
+            Key::LineShape => &[],
+            _ => return None,
+        })
+    }
+
+    /// Whether the key says how a fill of marks is drawn (S-R69): read without `sketch=1`, and the three beside `fillStyle` only where it draws marks.
+    pub(crate) fn of_fill_marks(self) -> bool {
+        matches!(self, Key::FillStyle | Key::HachureGap | Key::HachureAngle | Key::FillWeight)
+    }
+
+    /// Whether the shape named `shape` reads this key, one that only some shapes read.
+    pub(crate) fn read_by(self, shape: &str) -> bool {
+        match self {
+            Key::LineShape => is_stencil(shape),
+            _ => self.shapes().is_some_and(|shapes| shapes.contains(&shape)),
+        }
+    }
 }
 
 impl fmt::Display for Key {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(self.name())
     }
+}
+
+/// Whether draw.io draws the shape named `shape` from a stencil: the text of one, a reference to one, or a shape of its flowchart library. Which shapes of its other
+/// libraries come from a stencil file, a name does not say.
+fn is_stencil(shape: &str) -> bool {
+    shape.starts_with("stencil(") || shape.starts_with("def(") || shape.starts_with("mxgraph.flowchart.")
 }
 
 /// `text` as the decimal number JavaScript's `Number` reads from it, if it is a finite one (S-R5): optional white space round it, an optional sign, digits with an optional fraction

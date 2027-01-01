@@ -10,7 +10,7 @@ use super::kit::{
     self, Bx, Kit, Span, Style, WHOLE, chevron, cross, disc, down, fill, fill_when, hide, line, noline, oval, part, poly, rect, rounded, tick, up,
 };
 use super::look::Wf;
-use crate::stencil::family_general::figure::Path;
+use crate::stencil::family_general::figure::{Path, f, mm, w};
 
 /// The height of a title bar, in millimetres (the observed 0.372 in).
 const TITLE_MM: f64 = 9.45;
@@ -54,13 +54,15 @@ pub(in crate::stencil) fn draw(wf: &Wf, k: &mut Kit) {
         "bottom-tab-item" => tab(k, true),
         "scroll-bar" => scroll_bar(k),
         "resize-grabber" => {
-            let grip = (1..=3).map(|n| {
-                let a = 0.25 * f64::from(n);
-                line(&[(1.0 - a, 0.05), (0.95, a - 0.0)])
-            });
-            let mut paths: Vec<Path> = vec![rect(0.0, 0.0, 1.0, 1.0).hidden_when("STRSAME(Sheet.5!Prop.Type,\"Status bar\")")];
-            paths.extend(grip);
-            k.add(fill(part("Grip", WHOLE, paths), kit::SHADE));
+            // A light square with no line; the Scroll bar type frames it, as the Status bar type, the one on drop, does not.
+            k.path(rect(0.0, 0.0, 1.0, 1.0).unlined());
+            k.path(rect(0.0, 0.0, 1.0, 1.0).open().hidden_when("STRSAME(Prop.Type,\"Status bar\")"));
+            k.fill(kit::SHADE);
+            let dots = [(0.57, 0.13), (0.73, 0.13), (0.89, 0.13), (0.73, 0.29), (0.89, 0.29), (0.89, 0.45)];
+            let shadow: Vec<Path> = dots.iter().map(|&(x, y)| oval(x + 0.01, y - 0.01, 0.04, 0.04)).collect();
+            let marks: Vec<Path> = dots.iter().map(|&(x, y)| oval(x, y, 0.04, 0.04)).collect();
+            k.add(noline(fill(part("Shadows", WHOLE, shadow), "RGB(205,208,215)")));
+            k.add(noline(fill(part("Dots", WHOLE, marks), kit::DARK)));
         }
         "notification-bubble" => {
             k.path(poly(&[(0.0, 0.18), (0.08, 0.18), (0.12, 0.0), (0.2, 0.18), (1.0, 0.18), (1.0, 1.0), (0.0, 1.0)]));
@@ -132,10 +134,7 @@ pub(in crate::stencil) fn draw(wf: &Wf, k: &mut Kit) {
         "spinner" => arrow_button(k, &[(Span::S(0.5, 1.0), false), (Span::S(0.0, 0.5), true)]),
         "checkbox" => checkbox(k),
         "radio-button" => radio(k),
-        "tree-control" => {
-            k.path(rect(0.0, 0.0, 1.0, 1.0));
-            k.path(line(&[(0.0, 0.0), (0.0, 1.0), (1.0, 1.0)]));
-        }
+        "tree-control" => tree_control(k),
         "tree-control-item" => tree_item(k),
         "slider" => slider(k),
         "progress-bar" => progress(k),
@@ -241,8 +240,10 @@ fn scroll_bar(k: &mut Kit) {
     k.add(fill_when(thumb, "IF(Sheet.5!User.State=2,RGB(214,216,222),IF(Sheet.5!User.State=1,RGB(90,96,110),RGB(150,154,164)))"));
 }
 
-/// A menu bar item: a highlight when hovered or selected, an icon and a drop arrow its rows show, and its name.
+/// A menu bar item: a light box, a highlight when hovered or selected, an icon and a drop arrow its rows show, and its name.
 fn menu_bar_item(k: &mut Kit) {
+    k.path(rect(0.0, 0.0, 1.0, 1.0).unlined());
+    k.fill(kit::SHADE);
     k.add(hide(fill(part("Highlight", WHOLE, vec![rect(0.0, 0.0, 1.0, 1.0)]), "RGB(214,218,226)"), "OR(Sheet.5!User.State=0,Sheet.5!User.State=3)"));
     k.add(hide(dashed_box(part("Icon", (Span::Start(1.0, 4.0), Span::At(0.5, 4.0)), vec![rect(0.0, 0.0, 1.0, 1.0)])), "NOT(Sheet.5!User.ShowIcon)"));
     k.add(hide(fill(part("Arrow", (Span::End(0.5, 3.0), Span::At(0.5, 3.0)), vec![down(Bx::ALL)]), kit::INK), "NOT(Sheet.5!User.ShowDropDown)"));
@@ -252,10 +253,12 @@ fn dashed_box(member: crate::stencil::family_general::figure::Member) -> crate::
     kit::dashed(member)
 }
 
-/// A menu item: a highlight when selected, an icon box, a tick or a dot for the Checked and Radio types, a submenu arrow for Cascading, and its label.
+/// A menu item: a light box with a divider after the icon's place, a highlight when selected, a tick or a dot for the Checked and Radio types, a submenu arrow for Cascading, and its label.
 fn menu_item(k: &mut Kit) {
+    k.path(rect(0.0, 0.0, 1.0, 1.0).unlined());
+    k.fill(kit::SHADE);
+    k.add(part("Divider", WHOLE, vec![line(&[(0.133, 0.0), (0.133, 1.0)])]));
     k.add(hide(noline(fill(part("Highlight", WHOLE, vec![rect(0.0, 0.0, 1.0, 1.0)]), "RGB(214,218,226)")), "Sheet.5!User.State<>1"));
-    k.add(kit::dashed(part("Icon", (Span::Start(1.0, 4.0), Span::At(0.5, 4.0)), vec![rect(0.0, 0.0, 1.0, 1.0).open()])));
     k.add(hide(part("Check", (Span::Start(1.0, 4.0), Span::At(0.5, 4.0)), vec![tick(Bx::ALL)]), "Sheet.5!User.Kind<>2"));
     k.add(hide(fill(part("Radio", (Span::Start(2.0, 2.0), Span::At(0.5, 2.0)), vec![disc()]), kit::INK), "Sheet.5!User.Kind<>1"));
     k.add(hide(part("Arrow", (Span::End(1.0, 3.0), Span::At(0.5, 3.0)), vec![chevron(Bx::ALL)]), "Sheet.5!User.Kind<>3"));
@@ -281,8 +284,9 @@ fn list_box(k: &mut Kit) {
     k.text("Column", (Span::In(1.0, 1.0), Span::End(0.0, 7.34)), "Column 1", 9.0, Style::LEFT);
 }
 
-/// A list box item: a row highlighted when selected, room for the placeholders its row asks for, and its text.
+/// A list box item: a white row with a grey line, highlighted when selected, room for the placeholders its row asks for, and its text.
 fn list_box_item(k: &mut Kit) {
+    k.path(rect(0.0, 0.0, 1.0, 1.0));
     k.add(hide(noline(fill(part("Highlight", WHOLE, vec![rect(0.0, 0.0, 1.0, 1.0)]), "RGB(214,218,226)")), "Sheet.5!User.State<>1"));
     for n in 0..2u8 {
         let at = (Span::Start(1.0 + 5.0 * f64::from(n), 4.0), Span::At(0.5, 4.0));
@@ -320,6 +324,22 @@ fn radio(k: &mut Kit) {
         "IF(Sheet.5!User.State=2,RGB(232,234,238),IF(Sheet.5!User.State=1,RGB(226,232,242),RGB(255,255,255)))",
     ));
     k.add(hide(noline(fill(part("Dot", (Span::S(0.3, 0.7), Span::S(0.3, 0.7)), vec![disc()]), kit::INK)), "NOT(Sheet.5!User.Selected)"));
+}
+
+/// The tree control: a box like a text box's, holding three rows of a small square and a line, the second and third indented by a level. The rows stand where the
+/// items a drop fills it with stand: the squares under their expand marks, the lines under their words.
+fn tree_control(k: &mut Kit) {
+    k.path(rect(0.0, 0.0, 1.0, 1.0));
+    k.path(line(&[(0.0, 0.0), (0.0, 1.0), (1.0, 1.0)]));
+    // An item is 6 mm tall, its mark a 4 mm square at its left, a level 3.81 mm (0.15 in) farther right.
+    for (row, level) in [(0.0, 0.0), (1.0, 1.0), (2.0, 1.0)] {
+        let (left, middle) = (level * 3.81, 3.0 + 6.0 * row);
+        let at = |x: f64, below: f64| (f(mm(x)), f(format!("Height-{}", mm(below))));
+        let square = [at(left, middle + 2.0), at(left + 4.0, middle + 2.0), at(left + 4.0, middle - 2.0), at(left, middle - 2.0)];
+        k.path(Path::polygon(square.to_vec()).open());
+        let (x, y) = at(left + 5.0, middle + 2.6);
+        k.path(Path::from(x, y.clone()).line(w(0.9), y).open());
+    }
 }
 
 /// A tree control item: indented by its level, a plus or minus box, the placeholders its row asks for, and its text.

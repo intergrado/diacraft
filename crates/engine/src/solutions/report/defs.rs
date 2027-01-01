@@ -9,6 +9,8 @@
 //! start with Displayed Text ([`Source::TextOrTag`]) and go by it ([`Rows::EachShapeByText`]); the rest keep the
 //! page's.
 
+use diacraft_i18n::nc_;
+
 static DOOR_FILTER: [Match; 1] = [class_is("ShapeType", &["Door"])];
 
 static DOOR_COLUMNS: [Column; 7] = [
@@ -25,8 +27,8 @@ static DOOR_COLUMNS: [Column; 7] = [
 /// own.
 pub static DOOR_SCHEDULE: Report = Report {
     id: "door-schedule",
-    name: "Door schedule",
-    description: "The doors of the page, one row each: height, width, how far open, fire rating, number and base elevation.",
+    name: nc_!("dialog.reports", "Door schedule"),
+    description: nc_!("dialog.reports", "The doors of the page, one row each: height, width, how far open, fire rating, number and base elevation."),
     filter: &DOOR_FILTER,
     columns: &DOOR_COLUMNS,
     rows: Rows::EachShape,
@@ -48,8 +50,11 @@ static WINDOW_COLUMNS: [Column; 7] = [
 /// The windows of the page: `Prop.ShapeType` `Window`; the window rows and the windows' own.
 pub static WINDOW_SCHEDULE: Report = Report {
     id: "window-schedule",
-    name: "Window schedule",
-    description: "The windows of the page, one row each: height, width, header height, place in the wall, fire rating and number.",
+    name: nc_!("dialog.reports", "Window schedule"),
+    description: nc_!(
+        "dialog.reports",
+        "The windows of the page, one row each: height, width, header height, place in the wall, fire rating and number."
+    ),
     filter: &WINDOW_FILTER,
     columns: &WINDOW_COLUMNS,
     rows: Rows::EachShape,
@@ -76,8 +81,11 @@ static SPACE_COLUMNS: [Column; 12] = [
 /// The spaces of the page: `Prop.ShapeType` `Space`; the space rows and the spaces' own.
 pub static SPACE_REPORT: Report = Report {
     id: "space-report",
-    name: "Space report",
-    description: "The spaces of the page, one row each: name, space ID, department, use, phone, occupancy, capacity, height, zones, area and base elevation.",
+    name: nc_!("dialog.reports", "Space report"),
+    description: nc_!(
+        "dialog.reports",
+        "The spaces of the page, one row each: name, space ID, department, use, phone, occupancy, capacity, height, zones, area and base elevation."
+    ),
     filter: &SPACE_FILTER,
     columns: &SPACE_COLUMNS,
     rows: Rows::EachShape,
@@ -104,8 +112,11 @@ static ASSET_COLUMNS: [Column; 10] = [
 /// resource labels' M10.
 pub static ASSET_REPORT: Report = Report {
     id: "asset-report",
-    name: "Asset report",
-    description: "The assets of the page (furniture, equipment, computers and printers), one row each: name, department, asset and serial numbers, maker, product and purchase date.",
+    name: nc_!("dialog.reports", "Asset report"),
+    description: nc_!(
+        "dialog.reports",
+        "The assets of the page (furniture, equipment, computers and printers), one row each: name, department, asset and serial numbers, maker, product and purchase date."
+    ),
     filter: &ASSET_FILTER,
     columns: &ASSET_COLUMNS,
     rows: Rows::EachShape,
@@ -124,8 +135,8 @@ static MOVE_COLUMNS: [Column; 5] = [
 /// What the reference's Move report shows is not known.
 pub static MOVE_REPORT: Report = Report {
     id: "move-report",
-    name: "Move report",
-    description: "The assets of the page with the space each belongs to, for planning a move.",
+    name: nc_!("dialog.reports", "Move report"),
+    description: nc_!("dialog.reports", "The assets of the page with the space each belongs to, for planning a move."),
     filter: &ASSET_FILTER,
     columns: &MOVE_COLUMNS,
     rows: Rows::EachShape,
@@ -145,8 +156,11 @@ static EQUIPMENT_COLUMNS: [Column; 5] = [
 /// The process equipment of the page: `User.ShapeClass` `Equipment`.
 pub static EQUIPMENT_LIST: Report = Report {
     id: "equipment-list",
-    name: "Equipment list",
-    description: "The process equipment of the page (vessels, pumps, heat exchangers and the like), one row each: displayed text, description, maker, material and model.",
+    name: nc_!("dialog.reports", "Equipment list"),
+    description: nc_!(
+        "dialog.reports",
+        "The process equipment of the page (vessels, pumps, heat exchangers and the like), one row each: displayed text, description, maker, material and model."
+    ),
     filter: &EQUIPMENT_FILTER,
     columns: &EQUIPMENT_COLUMNS,
     rows: Rows::EachShapeByText,
@@ -168,8 +182,11 @@ static PIPELINE_COLUMNS: [Column; 7] = [
 /// The pipelines of the page: `User.ShapeClass` `Pipelines`.
 pub static PIPELINE_LIST: Report = Report {
     id: "pipeline-list",
-    name: "Pipeline list",
-    description: "The pipelines of the page, one row each: displayed text, description, line size, schedule, design pressure and temperature, and quantity.",
+    name: nc_!("dialog.reports", "Pipeline list"),
+    description: nc_!(
+        "dialog.reports",
+        "The pipelines of the page, one row each: displayed text, description, line size, schedule, design pressure and temperature, and quantity."
+    ),
     filter: &PIPELINE_FILTER,
     columns: &PIPELINE_COLUMNS,
     rows: Rows::EachShapeByText,
@@ -190,8 +207,11 @@ static VALVE_COLUMNS: [Column; 6] = [
 /// The valves of the page: `User.ShapeClass` `Valve`.
 pub static VALVE_LIST: Report = Report {
     id: "valve-list",
-    name: "Valve list",
-    description: "The valves of the page, one row each: displayed text, description, line size, valve class, maker and model.",
+    name: nc_!("dialog.reports", "Valve list"),
+    description: nc_!(
+        "dialog.reports",
+        "The valves of the page, one row each: displayed text, description, line size, valve class, maker and model."
+    ),
     filter: &VALVE_FILTER,
     columns: &VALVE_COLUMNS,
     rows: Rows::EachShapeByText,
@@ -213,8 +233,11 @@ static INSTRUMENT_COLUMNS: [Column; 6] = [
 /// first hold nothing until a person adds rows of those names.
 pub static INSTRUMENT_LIST: Report = Report {
     id: "instrument-list",
-    name: "Instrument list",
-    description: "The instruments of the page, one row each: displayed text, description, connection size, service, maker and model.",
+    name: nc_!("dialog.reports", "Instrument list"),
+    description: nc_!(
+        "dialog.reports",
+        "The instruments of the page, one row each: displayed text, description, connection size, service, maker and model."
+    ),
     filter: &INSTRUMENT_FILTER,
     columns: &INSTRUMENT_COLUMNS,
     rows: Rows::EachShapeByText,
@@ -229,8 +252,11 @@ static INVENTORY_COLUMNS: [Column; 2] = [
 /// The shapes of the page that come from a master, and DiaCraft's own connectors, counted by the name of the master.
 pub static INVENTORY: Report = Report {
     id: "inventory",
-    name: "Inventory",
-    description: "Counts the shapes of the page that come from a master: one row for each master's name, with how many there are. Connectors count too.",
+    name: nc_!("dialog.reports", "Inventory"),
+    description: nc_!(
+        "dialog.reports",
+        "Counts the shapes of the page that come from a master: one row for each master's name, with how many there are. Connectors count too."
+    ),
     filter: &[],
     columns: &INVENTORY_COLUMNS,
     rows: Rows::ByMaster,

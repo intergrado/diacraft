@@ -1,7 +1,9 @@
 //! The links of a paragraph's text (`text:a`): what an edit in place leaves alone, and what the tags of a link written again are.
 //!
-//! A link stays on its words. Where it stands in the new text is the rule of [`zero::links::place_links`]; here are the tags of the file. The start tag is copied byte for byte, and so it is put only
+//! A link stays on its words. Where it stands in the new text the drawing says (`super::followed_links`), or else the rule of [`zero::links::place_links`]; here are the tags of the file. The start tag is copied byte for byte, and so it is put only
 //! where the prefixes of its attributes are bound as they were ([`Bound`]).
+
+pub(super) mod came_back;
 
 use std::collections::{HashMap, HashSet};
 
@@ -128,7 +130,7 @@ pub(super) fn stays_in_place(tokens: &[Token], token: usize, span: &Span, (old, 
 }
 
 /// The characters from which and before which the link round the text at `token` stands, when one does. Each text of the paragraph reads one character for each it holds.
-fn link_round(tokens: &[Token], token: usize) -> Option<(usize, usize)> {
+pub(super) fn link_round(tokens: &[Token], token: usize) -> Option<(usize, usize)> {
     let (mut at, mut open) = (0usize, None);
     for (place, t) in tokens.iter().enumerate() {
         match t {
@@ -147,12 +149,13 @@ fn link_round(tokens: &[Token], token: usize) -> Option<(usize, usize)> {
 }
 
 /// Makes the links among the elements `incoming` of each paragraph ones that can be written there: in order and none round no character, and none where a prefix of its start tag is bound otherwise, which is
-/// refused in words. Gives how many links go because no character is left to them.
-pub(super) fn settle(incoming: &mut HashMap<Target, Vec<Zero>>, steps: &[Step]) -> Result<usize, WriteError> {
+/// refused in words. Gives how many links go because no character is left to them, or because what the drawing has kept of one cannot be written.
+pub(super) fn settle(ed: &mut Editor<'_, '_>, incoming: &mut HashMap<Target, Vec<Zero>>, steps: &[Step]) -> Result<usize, WriteError> {
     let mut gone = 0usize;
     // The paragraph of the file that each paragraph written whole was: made once, when a link asks.
     let mut was: Option<HashMap<usize, usize>> = None;
     for (target, zeros) in incoming.iter_mut().filter(|(_, zeros)| zeros.iter().any(|z| z.link.is_some())) {
+        gone = gone.saturating_add(came_back::without_unwritable(ed, zeros)?);
         zero::arrange(zeros, usize::MAX);
         gone = gone.saturating_add(without_empty(zeros));
         for bound in zeros.iter().filter_map(|z| z.link).map(|end| end.bound) {
@@ -184,8 +187,11 @@ pub(super) fn note_lost(ed: &mut Editor<'_, '_>, lost: usize, who: (usize, u32))
 }
 
 /// Counts the styles that the start tag `z` of a link names as named still (its paragraph is written again, and they went with it), and gives the tag as it is written where that is not as the file has
-/// it: without its `xml:id` where a link was divided and this is not its first part.
+/// it: without its `xml:id` where a link was divided and this is not its first part, and made anew where the file has it no more.
 pub(super) fn tag_as_written(ed: &mut Editor<'_, '_>, z: &Zero) -> Result<Option<String>, WriteError> {
+    if let (Some(element), Some(end)) = (&z.back, z.link) {
+        return came_back::tag(ed, element, end).map(Some);
+    }
     let Some(end) = z.link.filter(|end| !end.closes) else { return Ok(None) };
     if let Some(book) = ed.book.as_mut() {
         book.unit_kept(z.bytes.0, z.bytes.1, ed.work);

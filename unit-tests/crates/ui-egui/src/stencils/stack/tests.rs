@@ -14,6 +14,8 @@ fn stencil(id: &str, kind: Kind) -> StencilInfo {
         kind,
         quick: 0,
         customized: false,
+        editable: false,
+        unsaved: false,
     }
 }
 

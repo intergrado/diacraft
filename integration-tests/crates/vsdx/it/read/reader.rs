@@ -1,5 +1,6 @@
 //! The integration tests of `read::reader`.
 
+pub(crate) mod deep_groups;
 pub(crate) mod door;
 pub(crate) mod drops;
 pub(crate) mod edges;

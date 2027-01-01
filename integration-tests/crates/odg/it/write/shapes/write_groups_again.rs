@@ -11,11 +11,11 @@
 
 use std::sync::Arc;
 
-use diacraft_doc::{Document, FormulaSlot, Value};
+use diacraft_doc::{Cell, CellName, Document, FormulaSlot, Value};
 use diacraft_odg::{OriginalPackage, WriteOptions, WriteWork, write_counted};
 
 use crate::support::drawing::Drawing;
-use crate::write::plan::write_core::{Open, num_of, open, real, set_num, shape_mut};
+use crate::write::plan::write_core::{Open, num_of, open, part, real, set_num, shape_mut};
 
 /// The automatic style the group and its members name (a solid red fill: the model holds it as cells of the group).
 const GR1: &str =
@@ -94,6 +94,26 @@ fn a_moved_group_with_a_name_or_one_in_a_group_saves_and_saves_again_with_no_edi
         nudge(&mut o.doc, id);
     }
     saved_twice(&o);
+}
+
+/// A named group with no style of its own is given a fill, which its markup says from then on: the file read again gives the group the pattern of the fill beside the color, more than the model that was
+/// saved has, and the document file that it would be written with has the bytes it has. That is no edit. The control: another color after it is one, and both files hold their color.
+#[test]
+fn a_named_group_given_a_fill_saves_and_saves_again_with_no_edit() {
+    let rect = |y: u32| format!(r#"<draw:rect svg:x="1cm" svg:y="{y}cm" svg:width="2cm" svg:height="2cm"/>"#);
+    let mut o = open(&Drawing::a4().page(&format!(r#"<draw:g draw:name="Named">{}{}</draw:g>"#, rect(5), rect(9))));
+    let id = *groups(&o.doc).first().expect("the group");
+    let fill = |doc: &mut Document, color: &str| {
+        let sheet = Arc::make_mut(&mut shape_mut(doc, 0, id).sheet);
+        sheet.cells.insert(CellName::new("FillForegnd"), Cell::constant(Value::from_text(color)));
+    };
+    fill(&mut o.doc, "#091B3F");
+    let first = saved_twice(&o);
+    assert!(part(&first.bytes, "DiaCraft/document.xml").contains(r##"N="FillForegnd" V="#091B3F""##), "the color is the group's");
+    fill(&mut o.doc, "#3F1B09");
+    let second = real(&o.doc, &first.bytes, &first.index).unwrap_or_else(|e| panic!("another color: {e}"));
+    assert!(second.edited, "another color is an edit");
+    assert!(part(&second.bytes, "DiaCraft/document.xml").contains(r##"N="FillForegnd" V="#3F1B09""##), "and it is written");
 }
 
 /// A group with its own style alone, one with a glue point alone and one with neither (which holds no data and was never refused): each is moved and saved twice.

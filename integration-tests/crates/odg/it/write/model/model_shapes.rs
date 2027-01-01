@@ -89,7 +89,7 @@ fn curved_to(end: (f64, f64)) -> Document {
         &[
             ("X", &end_x, Some("IN")),
             ("Y", "0", Some("IN")),
-            ("A", "1", None),
+            ("A", "0", None),
             ("B", "1", None),
             ("C", "0", None),
             ("D", "1", None),
@@ -238,7 +238,7 @@ fn points_of(shape: &Shape) -> Vec<Point> {
 }
 
 /// **The writer's half**: a new line's own `Connection` rows (by formula and by number, with a way out and a type) and a rectangle's `Angle` formula that comes to 0
-/// ride in DiaCraft's data on the shapes' styles and come back as they were; the `draw:line` is still a line, with no glue point of its own for other programs.
+/// ride in DiaCraft's data on the shapes' styles and come back as they were; the `draw:line` is still a line, with a glue point for other programs at each row.
 #[test]
 fn a_new_line_s_connection_rows_and_an_angle_formula_of_0_come_back_as_they_were() {
     let mut doc = blank(0);
@@ -270,7 +270,13 @@ fn a_new_line_s_connection_rows_and_an_angle_formula_of_0_come_back_as_they_were
     push_shape(&mut doc, turned);
     let (back, bytes, _) = round(&doc);
     let xml = content(&bytes);
-    assert!(xml.contains("<draw:line ") && !xml.contains("draw:glue-point "), "a line with no glue point of its own: {xml}");
+    assert_eq!(xml.matches("<draw:line ").count(), 1, "{xml}");
+    // The line is 4 cm long: a quarter along it, 1 inch along it, and its end, as shares of its length from its middle (10 cm is the whole).
+    for (id, x, way) in [(4, "-2.5cm", "up"), (5, "1.35cm", "left"), (6, "5cm", "auto")] {
+        let point = format!(r#"<draw:glue-point draw:id="{id}" svg:x="{x}" svg:y="0cm" draw:escape-direction="{way}"/>"#);
+        assert!(xml.contains(&point), "no {point}: {xml}");
+    }
+    assert_eq!(xml.matches("<draw:glue-point ").count(), 3, "one for each row: {xml}");
     let page = back.pages.get(0).unwrap();
     let shape = |id: u32| page.shapes.iter().find(|s| s.id == id).unwrap_or_else(|| panic!("no shape {id}"));
     assert_eq!(points_of(shape(5)), points, "every row of the line comes back");

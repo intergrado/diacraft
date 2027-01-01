@@ -4,8 +4,8 @@
 //! given, and one of the words `shape.drop` finds a master by: a change of it is a change of those too. Names are plain words for the figures; vendor, product, brand and coined names
 //! stay as they are.
 
-#[cfg(feature = "stencil-tables")]
 use crate::stencil::family::FAMILIES;
+use diacraft_i18n::nc_;
 
 /// `(stencil id, display name)` of every stencil of the first batches, shipped or not, in catalogue order.
 pub const STENCIL_NAMES: [(&str, &str); 21] = [
@@ -34,35 +34,35 @@ pub const STENCIL_NAMES: [(&str, &str); 21] = [
 
 /// `(folder id, display name)` of every folder of More Shapes ([`crate::stencil::tree`]), the categories first by id.
 pub const FOLDER_NAMES: [(&str, &str); 25] = [
-    ("business", "Business"),
-    ("drawing-aids", "Drawing Aids"),
-    ("engineering", "Engineering"),
-    ("flowchart", "Flowchart"),
-    ("general", "General"),
-    ("icons", "Icons"),
-    ("infographics", "Infographics"),
-    ("maps-floor-plans", "Maps and Floor Plans"),
-    ("network", "Network"),
-    ("schedule", "Schedule"),
-    ("software-database", "Software and Database"),
-    ("brainstorming", "Brainstorming"),
-    ("business-process", "Business Process"),
-    ("charts-graphs", "Charts and Graphs"),
-    ("drill-down-diagram", "Drill-down Diagram"),
-    ("org-chart", "Organization Chart"),
-    ("electrical-engineering", "Electrical Engineering"),
-    ("mechanical-engineering", "Mechanical Engineering"),
-    ("process-engineering", "Process Engineering"),
-    ("building-plan", "Building Plan"),
-    ("map", "Map"),
-    ("database", "Database"),
-    ("software", "Software"),
-    ("web-diagram", "Web Diagram"),
-    ("wireframe", "Wireframe"),
+    ("business", nc_!("template", "Business")),
+    ("drawing-aids", nc_!("template", "Drawing Aids")),
+    ("engineering", nc_!("template", "Engineering")),
+    ("flowchart", nc_!("template", "Flowchart")),
+    ("general", nc_!("template", "General")),
+    ("icons", nc_!("template", "Icons")),
+    ("infographics", nc_!("template", "Infographics")),
+    ("maps-floor-plans", nc_!("template", "Maps and Floor Plans")),
+    ("network", nc_!("template", "Network")),
+    ("schedule", nc_!("template", "Schedule")),
+    ("software-database", nc_!("template", "Software and Database")),
+    ("brainstorming", nc_!("template", "Brainstorming")),
+    ("business-process", nc_!("template", "Business Process")),
+    ("charts-graphs", nc_!("template", "Charts and Graphs")),
+    ("drill-down-diagram", nc_!("template", "Drill-down Diagram")),
+    ("org-chart", nc_!("template", "Organization Chart")),
+    ("electrical-engineering", nc_!("template", "Electrical Engineering")),
+    ("mechanical-engineering", nc_!("template", "Mechanical Engineering")),
+    ("process-engineering", nc_!("template", "Process Engineering")),
+    ("building-plan", nc_!("template", "Building Plan")),
+    ("map", nc_!("template", "Map")),
+    ("database", nc_!("template", "Database")),
+    ("software", nc_!("template", "Software")),
+    ("web-diagram", nc_!("template", "Web Diagram")),
+    ("wireframe", nc_!("template", "Wireframe")),
 ];
 
 /// `(master id, display name)` of every built-in master of the first batches, the hidden line ends included, in catalogue order.
-pub const MASTER_NAMES: [(&str, &str); 232] = [
+pub const MASTER_NAMES: [(&str, &str); 233] = [
     ("rectangle", "Rectangle"),
     ("square", "Square"),
     ("ellipse", "Ellipse"),
@@ -265,6 +265,7 @@ pub const MASTER_NAMES: [(&str, &str); 232] = [
     ("embellishments.harbor-spool", "Harbor Spool"),
     ("embellishments.frost-panes", "Frost Panes"),
     ("line-end.filled-diamond", "Filled Diamond"),
+    ("line-end.short-filled-diamond", "Short Filled Diamond"),
     // DiaCraft's decorative line ends (`line_styles`), by the ids `shape.format` takes; their masters are built from the designs and are in no stencil.
     ("reed-spear", "Reed Spear"),
     ("silt-delta", "Silt Delta"),
@@ -338,7 +339,7 @@ pub(crate) const fn in_table(mut table: &[(&str, &'static str)], id: &str) -> &'
 }
 
 /// Whether two ids are the same bytes (`==` of texts is not a constant function).
-const fn same(mut a: &[u8], mut b: &[u8]) -> bool {
+pub(in crate::stencil) const fn same(mut a: &[u8], mut b: &[u8]) -> bool {
     while let ([x, rest_a @ ..], [y, rest_b @ ..]) = (a, b) {
         if *x != *y {
             return false;

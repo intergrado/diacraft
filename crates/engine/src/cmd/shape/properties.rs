@@ -16,6 +16,8 @@ const EDIT: &str = "document.set_properties";
 const MAX_PROPERTY_CHARS: usize = 8_192;
 const MAX_NAME_CHARS: usize = 255;
 const MAX_CUSTOM: usize = 256;
+/// The most operations of one call: the window's dialog may take every property away and put as many others in their place.
+const MAX_CUSTOM_OPERATIONS: usize = 2 * MAX_CUSTOM;
 
 pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
     vec![
@@ -25,7 +27,7 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
             "Set Document Properties",
             ["File"],
             None,
-            "title: optional text; subject: optional text; author: optional text; manager: optional text; company: optional text; category: optional text; keywords: optional text; comments: optional text; custom: optional array of up to 256 operations, add {name,type,value}, change {index,name,type,value}, or remove {index,remove:true}. The index is zero-based in the original document.properties response. Types are text, number, date or yes_no",
+            "title: optional text; subject: optional text; author: optional text; manager: optional text; company: optional text; category: optional text; keywords: optional text; comments: optional text; custom: optional array of up to 512 operations, add {name,type,value}, change {index,name,type,value}, or remove {index,remove:true}. The index is zero-based in the original document.properties response. Types are text, number, date or yes_no",
             has_document,
             edit
         ),
@@ -157,8 +159,8 @@ pub(crate) fn kind_of(ty: &str) -> Option<&'static str> {
 }
 
 fn change_custom(props: &mut DocProps, entries: &[Value]) -> Result<()> {
-    if entries.len() > MAX_CUSTOM {
-        return Err(bad(EDIT, "at most 256 custom operations can be applied at once"));
+    if entries.len() > MAX_CUSTOM_OPERATIONS {
+        return Err(bad(EDIT, "at most 512 custom operations can be applied at once"));
     }
     // The index of an operation is a property's place among those the answer listed; the sets below hold places in the drawing's list.
     let listed: Vec<usize> = persons(&props.custom).map(|(at, _)| at).collect();

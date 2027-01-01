@@ -244,3 +244,31 @@ fn a_missing_custom_set_leaves_the_themes_own_colours_and_not_a_colour_sets_copy
     expect("TV", got, col("214365"));
     assert!(fallbacks > 0);
 }
+
+#[test]
+fn a_set_named_in_other_letters_gives_its_colours() {
+    answers("USE(\"MEADOW\")+65281", 0xB0, "capitals");
+    answers("USE(\"harbour\")", 0xA0, "small letters, bare");
+    answers(&format!("USE({})+65281", MEADOW.to_lowercase()), 0xB0, "guid in small letters");
+}
+
+#[test]
+fn the_listing_of_the_masters_in_any_letter_case_is_charged_once() {
+    const SPARE: u32 = 2_000;
+    let mut doc = drawing("USE(\"MEADOW\")+65281", "THEMEVAL(\"AccentColor3\")");
+    for n in 0..SPARE {
+        let name = format!("Spare {n}");
+        doc.masters.push(Arc::new(diacraft_doc::Master { id: 100 + n, name_u: Some(name.into()), ..diacraft_doc::Master::default() }));
+    }
+    let mut ctx = EvalCtx::new(EvalOptions::default(), Budget::default());
+    let mut ev = Evaluator::new(&doc, &mut ctx);
+    expect("colour", ev.evaluate(&shape_probe()), col(&colour_of(0xB0, 4)));
+    let first = ev.stats().steps;
+    // The list by the names letter for letter, and the one by the names in any letter case.
+    assert!(first >= 2 * u64::from(SPARE), "two listings: {first} steps");
+    for _ in 0..20 {
+        expect("again", ev.evaluate(&shape_probe()), col(&colour_of(0xB0, 4)));
+    }
+    let each = (ev.stats().steps - first) / 20;
+    assert!(each < u64::from(SPARE) / 4, "{each} steps for a lookup after the first: a list was made again");
+}

@@ -5,8 +5,9 @@ use std::sync::Arc;
 use diacraft_doc::{CellName, Row, Section, Shape};
 use diacraft_odg::{WriteError, Written};
 
-use super::{PAGE_HEIGHT_CM, cell, connector, push_shape, text_of};
-use crate::write::plan::write_core::{Open, open_bytes, part, real};
+use super::{PAGE_HEIGHT_CM, cell, connector, push_shape, row, text_of};
+use crate::support::drawing::Drawing;
+use crate::write::plan::write_core::{Open, custom, open, open_bytes, part, real};
 
 pub(super) fn attempt(base: &Open, id: u32, mutate: &dyn Fn(&mut Shape)) -> Result<Written, WriteError> {
     let mut doc = base.doc.clone();
@@ -133,5 +134,41 @@ pub(super) fn zero_links_and_lines_and_curves_of_a_new_connector_are_written_as_
         .unwrap();
         let connector = text_of(&part(&saved.bytes, "content.xml"), "connector");
         assert!(connector.contains(&format!(" draw:type=\"{written}\"")), "{connector}");
+    }
+}
+
+/// A connector a router routes that is straight by the code 16, as the Connectors menu makes one, is a straight connector and no figure, glued or not and with or without a line jump: it is
+/// written as a `draw:connector` of the type `line`, with the straight way for its path, and reads back as it was.
+#[test]
+fn a_routed_connector_of_code_16_is_written_as_a_line() {
+    let base = open(&Drawing::a4().page(&custom("s1", "1cm")));
+    let id = base.index.next_id(0).unwrap();
+    for jumps in [false, true] {
+        let mutate = |s: &mut Shape| {
+            let sheet = Arc::make_mut(&mut s.sheet);
+            sheet.cells.insert(CellName::new("ShapeRouteStyle"), cell(None, 16.0, None));
+            if jumps {
+                let section = sheet.sections.iter_mut().find(|x| x.name.as_str() == "Geometry").unwrap();
+                let rows = &mut Arc::make_mut(section).rows;
+                let end = rows.pop().unwrap();
+                rows.push(row("LineTo", 2, &[("X", None, 0.5), ("Y", None, 0.0)]));
+                rows.push(row("ArcTo", 3, &[("X", None, 0.7), ("Y", None, 0.0), ("A", None, -0.1)]));
+                let mut last = (*end).clone();
+                last.ix = Some(4);
+                rows.push(Arc::new(last));
+            }
+        };
+        let saved = attempt(&base, id, &mutate).unwrap_or_else(|e| panic!("jumps {jumps}: {e}"));
+        let content = part(&saved.bytes, "content.xml");
+        let connector = text_of(&content, "connector");
+        assert!(connector.contains(" draw:type=\"line\""), "jumps {jumps}: {connector}");
+        let path = connector.split(" svg:d=\"").nth(1).and_then(|rest| rest.split('"').next()).expect("the path");
+        assert!(!path.contains(['c', 'C', 'a', 'A']), "jumps {jumps}: the straight way has no curve: {path}");
+        let back = open_bytes(saved.bytes);
+        let read = back.doc.pages.get(0).unwrap().shapes.get(1).unwrap().clone();
+        let number = |name: &str| read.sheet.cell(name).and_then(|c| c.value.as_ref()?.number());
+        assert_eq!((number("ShapeRouteStyle"), number("ConLineRouteExt")), (Some(16.0), Some(1.0)), "jumps {jumps}");
+        let rows = read.sheet.sections.iter().find(|x| x.name.as_str() == "Geometry").unwrap().rows.len();
+        assert_eq!(rows, if jumps { 4 } else { 2 }, "jumps {jumps}: the rows of the drawing");
     }
 }

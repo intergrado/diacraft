@@ -32,6 +32,13 @@ impl OpenedStencils {
         true
     }
 
+    /// Gives the id this list would give next to `beside`, the list of a session that reads a stencil file for it: **this list never gives it**, so that the stencil that comes back
+    /// ([`OpenedStencils::take_file`]) meets no other under its id.
+    pub(crate) fn give_next_id_to(&mut self, beside: &mut OpenedStencils) {
+        beside.next = self.next;
+        self.next = self.next.saturating_add(1);
+    }
+
     /// Counts on from `other`, whose place this list takes: no id of a stencil file and no title of a new stencil that `other` has given is given here again.
     pub(crate) fn count_on_from(&mut self, other: &OpenedStencils) {
         self.next = self.next.max(other.next);

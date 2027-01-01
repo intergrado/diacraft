@@ -1,0 +1,26 @@
+# Translations of a help topic: context, English and translation, separated by tabs.
+# Original AI-assisted translation written for DiaCraft from the meaning of the English page, by the Spanish style note of docs/translating.md and the glossary
+# of the window's Spanish catalog. No other program's translation was consulted.
+title	Drawing Aids stencils: D to T	Catálogos de Ayudas de dibujo: de la D a la T
+summary	Shapes that finish a drawing: title blocks, dimensions, callouts, north arrows, section marks, banners, connectors, signs, and line and fill patterns.	Formas que completan un dibujo: cuadros de rotulación, cotas, llamadas, flechas de norte, marcas de sección, banderas, conectores, señales, y tramas de línea y de relleno.
+keywords	drawing aids, title block, sheet frame, border, revision block, parts list, dimension, measure, callout, note, annotation, north arrow, section mark, revision cloud, banner, connector, bracket, sign, symbol, icon set, traffic light, pattern, hatch, brick, tangent	ayudas de dibujo, cuadro de rotulación, cajetín, marco, borde, cuadro de revisiones, lista de piezas, cota, acotar, medir, llamada, nota, anotación, flecha de norte, marca de sección, nube de revisión, bandera, conector, corchete, señal, símbolo, conjunto de iconos, semáforo, trama, rayado, ladrillo, tangente
+description	D to T: Every shape in DiaCraft's Drawing Aids stencils, such as title blocks, legends and ornaments: a picture of each stencil and the names of its shapes.	De la D a la T: todas las formas de los catálogos de Ayudas de dibujo de DiaCraft, como cuadros de rotulación, leyendas y adornos: sus imágenes y sus nombres.
+para	Label, measure and frame a drawing of any kind. Start with [Annotations](stencil:annotations) for notes, section marks and north arrows, and with [Title Blocks](stencil:title-blocks) for the sheet. The template **Floor Plan** in File, New opens the annotations and the dimensions. [Annotate, dimension and frame a drawing](topic:drawing-aids) explains how a dimension measures itself.	Rotule, mida y enmarque un dibujo de cualquier tipo. Empiece con [Annotations](stencil:annotations) para notas, marcas de sección y flechas de norte, y con [Title Blocks](stencil:title-blocks) para la hoja. La plantilla **Plano de planta** en Archivo, Nuevo abre las anotaciones y las cotas. [Anotar, acotar y enmarcar un dibujo](topic:drawing-aids) explica cómo se mide sola una cota.
+heading	Dimensioning - Architectural	Dimensioning - Architectural
+para	26 shapes. [Open this stencil](stencil:dimensioning-architectural)	26 formas. [Abrir este catálogo](stencil:dimensioning-architectural)
+alt	Shapes of Dimensioning - Architectural	Formas de Dimensioning - Architectural
+heading	Dimensioning - Engineering	Dimensioning - Engineering
+para	26 shapes. [Open this stencil](stencil:dimensioning-engineering)	26 formas. [Abrir este catálogo](stencil:dimensioning-engineering)
+alt	Shapes of Dimensioning - Engineering	Formas de Dimensioning - Engineering
+heading	Drawing Tool Shapes	Drawing Tool Shapes
+para	31 shapes. [Open this stencil](stencil:drawing-tools)	31 formas. [Abrir este catálogo](stencil:drawing-tools)
+alt	Shapes of Drawing Tool Shapes	Formas de Drawing Tool Shapes
+heading	Icon Sets	Icon Sets
+para	14 shapes. [Open this stencil](stencil:icon-sets)	14 formas. [Abrir este catálogo](stencil:icon-sets)
+alt	Shapes of Icon Sets	Formas de Icon Sets
+heading	Symbols	Symbols
+para	34 shapes. [Open this stencil](stencil:symbols)	34 formas. [Abrir este catálogo](stencil:symbols)
+alt	Shapes of Symbols	Formas de Symbols
+heading	Title Blocks	Title Blocks
+para	29 shapes. [Open this stencil](stencil:title-blocks)	29 formas. [Abrir este catálogo](stencil:title-blocks)
+alt	Shapes of Title Blocks	Formas de Title Blocks

@@ -1,7 +1,7 @@
-//! `cargo fuzz run model_open`: any bytes as a file called as a BPMN model is (`fuzz/src/model.rs` says how they are read).
+//! `cargo fuzz run model_open`: any bytes as a file called as a BPMN model or an XPDL package is (`fuzz/src/model.rs` says how they are read).
 //!
 //! The properties: nothing panics; the look at a file's first bytes is short and never gives it less than its reader takes; a file is refused in words or is a drawing the model accepts, with
-//! its connectors glued to its own shapes. No file is read.
+//! its connectors glued to its own shapes; and that drawing is written in memory as a BPMN file that opens, or refused in words. No file is read or written.
 //!
 //! The recipe of a run by hand is in `docs/testing.md` ("How a target is run by hand"); no corpus is committed.
 #![no_main]

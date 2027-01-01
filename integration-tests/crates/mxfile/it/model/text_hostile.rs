@@ -7,6 +7,7 @@
 use std::time::Instant;
 
 use diacraft_mxfile::{DrawioError, Limits, Read, ReadWork, read_counted};
+#[cfg(target_os = "linux")]
 use diacraft_testkit_base::cost;
 
 use crate::model::mapping_vectors::shapes_model::model;
@@ -336,9 +337,20 @@ fn text_a_label_of_thirty_thousand_paragraphs_has_the_paragraph_rows_of_its_alig
     let (result, _) = counted(&page(&labelled("t", "html=1", &label, 0.0, 0.0, 10.0, 10.0)), &Limits::default());
     let read = result.unwrap();
     let shape = shapes(&read).remove(0);
-    assert_eq!(section_rows(&shape, "Paragraph"), 3, "left, right and the cell's own centre");
+    // A `p` has a space above it, and the last of the label one below it too.
+    assert_eq!(section_rows(&shape, "Paragraph"), 5, "the cell's own, then left, right and centre with that space, and the last paragraph");
     let pp = shape.text.as_ref().unwrap().parts.iter().filter(|p| matches!(p, diacraft_doc::TextPart::Pp(_))).count();
     assert_eq!(pp, 30_000, "a marker for each paragraph, since each differs from the one before");
+}
+
+#[test]
+fn text_a_label_whose_empty_paragraphs_each_have_an_indent_of_their_own_is_refused_past_the_memory_of_the_model() {
+    let lines: String = (1..=4_000).map(|i| format!("&lt;div style=&quot;margin-left:{i}px&quot;&gt;&lt;br&gt;&lt;/div&gt;")).collect();
+    let cells = page(&labelled("t", "html=1", &format!("x{lines}"), 0.0, 0.0, 10.0, 10.0));
+    let (result, _) = counted(&cells, &Limits::default());
+    assert!(section_rows(&shapes(&result.unwrap())[0], "Paragraph") > 3_000, "a row for each indent");
+    let (result, _) = counted(&cells, &Limits { max_model_bytes: 1 << 20, ..Limits::default() });
+    assert_eq!(result.unwrap_err().class, "out_of_memory");
 }
 
 #[test]

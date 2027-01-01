@@ -17,9 +17,12 @@ pub struct AutoCorrectPrefs {
     pub day_names: bool,
     pub caps_lock: bool,
     pub replace_text: bool,
-    pub use_suggestions: bool,
     pub smart_quotes: bool,
     pub fractions: bool,
+    /// Raised letters for the ordinals of English (`1st`).
+    pub ordinals: bool,
+    /// An en dash for two hyphens between spaces.
+    pub dashes: bool,
     pub arrows_and_faces: bool,
     pub exceptions: AutoCorrectExceptions,
 }
@@ -68,9 +71,10 @@ impl Default for AutoCorrectPrefs {
             day_names: true,
             caps_lock: true,
             replace_text: true,
-            use_suggestions: true,
             smart_quotes: true,
             fractions: true,
+            ordinals: true,
+            dashes: true,
             arrows_and_faces: true,
             exceptions: AutoCorrectExceptions::default(),
         }

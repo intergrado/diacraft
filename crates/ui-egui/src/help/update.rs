@@ -1,11 +1,14 @@
 //! The notice after an update: the first start of a version newer than the one the person's settings last
-//! recorded says so once in the status bar, with a link to the topic What's New. Nothing opens by itself.
+//! recorded says so once in the status bar, with a link to the topic What's New. Nothing opens by itself. The words stay until the person follows the link, another
+//! notice comes or something is done (`window/notice.rs`).
 //!
 //! The version recorded is `interface.last_seen_version` of the settings. **Settings that exist and record no version are an update from an older
 //! DiaCraft**: the older one recorded none. So is a recorded value that is no version, which the settings drop. A first start, where no settings
 //! existed, records its version and says nothing; in a browser's storage that record is the run's own and is written with the first setting the
 //! person changes, so that opening writes nothing and the next visit is no update. A build older than the recorded version says nothing and leaves
 //! the newer version recorded, so that going back and forth does not say it again.
+
+use diacraft_i18n::tl;
 
 use crate::app::DiacraftApp;
 
@@ -40,7 +43,8 @@ impl DiacraftApp {
             if self.notice.is_some() {
                 return self;
             }
-            self.set_notice(&format!("DiaCraft was updated to {current}. What's new"));
+            let said = tl!("DiaCraft was updated to {current}. {news}").replace("{current}", current);
+            self.set_update_notice(&said.replace("{news}", tl!("What's new")));
             self.ui.help.update_words = self.notice().map(str::to_owned);
         }
         if let Some(profile) = self.prefs.as_mut() {

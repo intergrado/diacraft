@@ -10,8 +10,12 @@
 //! joins the words of an alias (`New|Wheelchair`). Hostile or broken input (a merge conflict, an edit by hand) is refused in words with its line: an
 //! unknown, missing or repeated record or field, a number that is not finite, a line or a file past its limit.
 
+#[path = "format/flags.rs"]
+mod flags;
 #[path = "format/line.rs"]
 pub(super) mod line;
+
+use flags::master_word;
 
 /// The name of the file that gives the order of the stencils.
 pub const ORDER_FILE: &str = "_catalogue.tsv";
@@ -183,8 +187,9 @@ pub struct Master {
     pub ordinal: u16,
     /// Its own size.
     pub size: Size,
-    /// The US and the metric size, where it has two.
+    /// The US and the metric size, where it has two, and whether the metric one keeps the identity of a master with one.
     pub variants: Option<(Size, Size)>,
+    pub metric_kept: bool,
     /// The size a drop makes, in drawing units, where the master's drawing scale changes it.
     pub built_us: Option<Size>,
     pub built_metric: Option<Size>,
@@ -464,28 +469,6 @@ fn push_alias(master: &mut Master, key: &str, text: &str) -> bool {
     true
 }
 
-fn master_word(m: &mut Master, word: &str) -> Result<(), String> {
-    let flag = match word {
-        "hidden" => &mut m.hidden,
-        "scaled" => &mut m.scaled,
-        "connector" => &mut m.connector,
-        "fixed-1d" => &mut m.fixed_1d,
-        "part" => &mut m.part,
-        "container" => &mut m.container,
-        "structure" => &mut m.structure,
-        "strip" => &mut m.strip,
-        "group" => &mut m.group,
-        "drops-us" => &mut m.drops_group_us,
-        "drops-metric" => &mut m.drops_group_metric,
-        "filled" => &mut m.filled,
-        _ => return Err(format!("unknown field `{word}`")),
-    };
-    if std::mem::replace(flag, true) {
-        return Err(format!("`{word}` is given twice"));
-    }
-    Ok(())
-}
-
 fn master_pair(m: &mut Master, held: &mut Held, key: &str, text: &str) -> Result<(), String> {
     match key {
         "id" => once(&mut held.id, parse_identity(text, key)?, key),
@@ -531,11 +514,10 @@ fn parse_master<'a>(mut fields: impl Iterator<Item = &'a str>) -> Result<Master,
     }
     (m.series, m.ordinal) = held.id.ok_or("a master has no `id`")?;
     m.size = held.size.ok_or("a master has no `size`")?;
-    m.variants = match (held.us, held.metric) {
-        (Some(us), Some(metric)) => Some((us, metric)),
-        (None, None) => None,
-        _ => return Err("a master has one of `us` and `metric` and not the other".to_owned()),
-    };
+    m.variants = held.us.zip(held.metric);
+    if held.us.is_some() != held.metric.is_some() || (m.metric_kept && m.variants.is_none()) {
+        return Err("a master has one of `us` and `metric` and not the other, or `metric-kept` with none".to_owned());
+    }
     m.words = held.words.unwrap_or_default();
     m.points = held.points.unwrap_or_default();
     Ok(m)
@@ -784,7 +766,7 @@ pub fn parse(text: &str) -> Result<Stencil, String> {
     let mut s = Stencil::default();
     let mut started = false;
     for (at, line) in records(text)? {
-        parse_record(&mut s, &mut started, line).map_err(|why| format!("line {at}: {why}"))?;
+        parse_record(&mut s, &mut started, line).map_err(|why| line::numbered(at, &why))?;
     }
     if !started {
         return Err("the file holds no stencil".to_owned());

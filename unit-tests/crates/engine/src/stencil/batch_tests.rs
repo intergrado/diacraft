@@ -112,21 +112,22 @@ fn catalogue_identity_and_process_lookup_remain_compatible() {
         }
     }
     // Pentagon (ordinal 56 of series 1), the 6-Point Star, Heart and Cross (24 to 26 of series 4) were drawn anew (S-R8, S-R10); Heart writes that
-    // identity alone, and the three Basic Shapes holds write the ordinals item 1 gave them (`meta/renewed.rs`), each alone.
+    // identity, and the three Basic Shapes holds write the ordinals `meta/renewed.rs` gives them (item 1, and points that face into the shape). Each has a US size of the one table,
+    // and with it an identity for a US page beside the one it had.
     for (id, now) in [
-        ("pentagon", "{D1AC0001-0000-4000-8000-000000000048}"),
+        ("pentagon", "{D1AC0001-0000-4000-8000-000000000077}"),
         ("decorative.star-6", "{D1AC0004-0000-4000-8000-000000000021}"),
         ("decorative.heart", "{D1AC0004-0000-4000-8000-000000000019}"),
-        ("decorative.cross", "{D1AC0004-0000-4000-8000-000000000022}"),
+        ("decorative.cross", "{D1AC0004-0000-4000-8000-000000000027}"),
     ] {
         let master = find_master(id).unwrap();
         assert_eq!(master.guid(), now, "{id}");
-        assert_eq!(master.identities(), [now], "{id}");
+        assert_eq!(master.identities(), [now.replacen("-0000-", "-0001-", 1), now.to_owned()], "{id}");
     }
-    // Up Ribbon, the generic Ribbon rebuilt, has an identity of its own (ordinal 23) and not the Ribbon's (ordinal 8).
+    // Up Ribbon, the generic Ribbon rebuilt, has an identity of its own (ordinal 35) and not the Ribbon's (ordinal 8).
     let up_ribbon = find_master("decorative.ribbon").unwrap();
-    assert_eq!(up_ribbon.guid(), "{D1AC0004-0000-4000-8000-000000000017}");
-    assert_eq!(up_ribbon.identities(), [up_ribbon.guid()]);
+    assert_eq!(up_ribbon.guid(), "{D1AC0004-0000-4000-8000-000000000023}");
+    assert_eq!(up_ribbon.identities(), ["{D1AC0004-0001-4000-8000-000000000023}".to_owned(), up_ribbon.guid()]);
     assert_eq!(find_master("Process").unwrap().id, "process");
     assert_eq!(find_master("gane-sarson.process").unwrap().identity, (6, 2));
     assert_eq!(find_master_in(&stencils()[4], "Process").unwrap().id, "gane-sarson.process");

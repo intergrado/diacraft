@@ -6,13 +6,17 @@
 //! `NameU`, and says so in the save's warnings. The three writers (a drawing never saved, the model writer and a save into a file) all ask [`keep_page_names`] for the drawing they write,
 //! and it says which names stand. Formulas and links that named a renamed page follow it (`follow.rs`).
 
+mod filed_pages;
+
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use diacraft_doc::{Document, Page, is_page_and_digits, page_name_key};
+use diacraft_doc::{Document, is_page_and_digits, page_name_key};
 
 use crate::pages::follow::follow_renames;
 use crate::pages::hrefs::follow_hrefs;
+
+use filed_pages::FiledPages;
 
 /// The most pages the warning of a save lists by place and name: the count says the rest.
 const SHOWN: usize = 5;
@@ -80,7 +84,7 @@ impl KeptNames {
 
 /// The drawing `doc` with the page names the program that opens a VSDX file keeps, or `None` when every page of it has such names already (the common case, which allocates nothing).
 ///
-/// `baseline` is the drawing a file was read as, for a save into that file: a page of `doc` whose `Name` and `NameU` are those of the baseline's page with the same `ID` is the file's own and
+/// `baseline` is the drawing a file was read as, for a save into that file: a page of `doc` whose `Name` and `NameU` are those of the baseline's page with the same `ID` ([`FiledPages`]) is the file's own and
 /// stands as it is, whatever its names are. With `None` (a drawing never saved, a model written from the model alone) every page is looked at.
 ///
 /// * **Names are compared without regard to case** ([`diacraft_doc::page_name_key`]): no specification says how the program compares them, so a repeat in another case is a repeat.
@@ -90,18 +94,11 @@ impl KeptNames {
 ///   baseline) is not looked at (the reader keeps whatever names a file has, and a save with no edit writes what it read). A page that is new or renamed is.
 /// * **`NameU` is held to the same rules.** A page whose `Name` stands but whose `NameU` does not (a page a person renamed keeps its universal name) gets a new `NameU` only.
 pub fn keep_page_names(doc: &Document, baseline: Option<&Document>) -> Option<KeptNames> {
-    // The file's own page of each `ID` (the first, as every lookup finds it).
-    let mut of_file: HashMap<u32, &Page> = HashMap::new();
-    if let Some(base) = baseline {
-        for page in base.pages.iter() {
-            of_file.entry(page.id).or_insert(page);
-        }
-    }
-    let stands_as_filed = |page: &Page| of_file.get(&page.id).is_some_and(|filed| filed.name == page.name && filed.name_u == page.name_u);
+    let filed = FiledPages::of(doc, baseline);
     // The keys of the names that stand, in `Name` and in `NameU`.
     let mut names: HashSet<String> = HashSet::new();
     let mut universal: HashSet<String> = HashSet::new();
-    for page in doc.pages.iter().filter(|page| stands_as_filed(page)) {
+    for (_, page) in doc.pages.iter().enumerate().filter(|(at, page)| filed.holds(*at, page)) {
         names.insert(page_name_key(&page.name));
         if let Some(u) = &page.name_u {
             universal.insert(page_name_key(u));
@@ -111,7 +108,7 @@ pub fn keep_page_names(doc: &Document, baseline: Option<&Document>) -> Option<Ke
     // not stand is renamed whole, and its `NameU` does not stand for another page's either way; one whose `Name` stands and `NameU` does not gets a `NameU` only.
     let mut to_name: Vec<(usize, bool)> = Vec::new();
     for (at, page) in doc.pages.iter().enumerate() {
-        if stands_as_filed(page) {
+        if filed.holds(at, page) {
             continue;
         }
         if is_page_and_digits(&page.name) || !names.insert(page_name_key(&page.name)) {
@@ -153,9 +150,7 @@ pub fn keep_page_names(doc: &Document, baseline: Option<&Document>) -> Option<Ke
         page.name_u = Some(Arc::from(fresh.as_str()));
         new_names.insert(at, Arc::from(fresh.as_str()));
         // The file already holds the page under these names (a session whose drawing keeps the names the file was given): nothing was written, and nothing is said.
-        let as_filed =
-            doc.pages.get(at).and_then(|own| of_file.get(&own.id)).is_some_and(|filed| filed.name == page.name && filed.name_u == page.name_u);
-        if !as_filed {
+        if !filed.holds(at, page) {
             renamed.push(Renamed { place: at + 1, name: name_goes.then(|| fresh.clone()), name_u: fresh });
         }
     }

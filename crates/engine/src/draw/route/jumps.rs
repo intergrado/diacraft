@@ -3,23 +3,38 @@
 //! A jump is rows of the connector that carries it, written when connectors are routed ([`refresh`], [`rewrite`]), never at open and never by the
 //! renderer. The docs page says who takes part, which connector carries a jump, and its size, room, look and side; a rebuild reaches at most
 //! [`MAX_PARTICIPANTS`] connectors. A connector whose rows come out the same, numbers compared as numbers (`-0` is `0`), is not written,
-//! and one on a locked layer takes no jump and loses none. An arc's `A` is the half chord, negative to the left of the leg's
+//! and one on a locked layer takes no jump and loses none. An arc's `A` is half the jump, negative to the left of the leg's
 //! way, in the connector's own frame.
 
+mod carried;
+mod crossed;
+mod drawn;
+mod jumped;
+mod look;
+mod near;
 mod order;
 mod pass;
+mod slant;
+mod walk;
+pub(crate) use carried::{refresh_arrived, refresh_regrouped};
+pub(in crate::draw) use drawn::tallest_jump;
+pub(crate) use jumped::{Crossed, crossed_jumps, draws_only_jumps};
 pub(crate) use order::refresh_order;
 use pass::Pass;
+use walk::Walk;
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
-use diacraft_doc::{Cell, CellAddr, Document, Owner, Row, Section, ShapeRef, SheetRef, Value};
+use diacraft_doc::{Cell, CellAddr, Document, Row, Section, ShapeRef, SheetRef, Value};
 
 use crate::draw::Problem;
+use crate::draw::connector_split::is_connector;
+use crate::draw::flow_point::holds_its_point;
 use crate::draw::hand::{MAX_ROWS, route_of_rows};
+use crate::draw::lift::Affine;
 use crate::draw::read::{Pose, Reader};
-use crate::draw::reroute::{glued_connectors, is_wire};
+use crate::draw::reroute::glued_connectors;
 use crate::draw::route::P;
 use crate::draw::route_clear::extent;
 use crate::draw::routing::DEFAULT_LINE_TO_LINE;
@@ -39,9 +54,9 @@ const MAX_LEGS: usize = 256;
 const MAX_TOTAL_POINTS: usize = 100_000;
 
 /// The most pairs of legs one rebuild tests for a crossing; past it the jumps are taken off (so that the work is bounded whatever the file holds).
-const MAX_WORK: u64 = 4_000_000;
+pub(crate) const MAX_WORK: u64 = 4_000_000;
 
-/// The most rows of routes one rebuild reads: the routes of the connectors that take part and the old routes of those routed, counted over each
+/// The most rows of routes one rebuild reads: the routes of the connectors near what changed and the old routes of those routed, counted over each
 /// connector and its master before any row is merged. Four rows for each of the `MAX_TOTAL_POINTS` points a pass takes, room for the jumps on the legs; past it
 /// the jumps are taken off.
 pub const MAX_JUMP_ROWS: usize = 4 * MAX_TOTAL_POINTS;
@@ -59,12 +74,20 @@ pub(crate) struct Settings {
     pub dir: (u32, u32),
 }
 
+/// Where a connector that may take part is: its `ID`, its reference and its place in the page's drawing order.
+struct Place {
+    id: u32,
+    at: ShapeRef,
+    stack: usize,
+}
+
 /// One connector that takes part.
 struct Part {
     id: u32,
     at: ShapeRef,
-    /// Its place in the page's drawing order: higher is nearer the top.
+    /// Its place in the page's drawing order, the members of the groups counted: higher is nearer the top.
     stack: usize,
+    /// The pose that takes its own frame to the page, through the groups it is in.
     pose: Pose,
     points: Vec<P>,
     bbox: (f64, f64, f64, f64),
@@ -72,17 +95,14 @@ struct Part {
     style: u32,
     dir: (u32, u32),
     follow_width: bool,
+    /// Whether a point half way along its path holds something: a jump would move that point.
+    holds_a_point: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Side {
     First,
     Second,
-}
-
-/// A jump on a leg: how far along it the crossing is (a length), the leg's look and side.
-struct Hop {
-    along: f64,
 }
 
 /// A connector's route to write: where it is, its rows, and the rows its master gives it.
@@ -154,7 +174,7 @@ fn route_read(reader: &Reader<'_>, sheet: &SheetRef, pose: &Pose, rows_left: &mu
     Some(route_of_rows(reader, sheet, &rows, pose).map(|points| (points, follows_width(&rows))))
 }
 
-/// The connectors of page `page` that take part and that `pick` takes, in drawing order, found in one walk of its top-level shapes, their routes read within
+/// The connectors of page `page` that take part and that `pick` takes, those inside groups too, in drawing order, found in one walk of its shapes, their routes read within
 /// `rows_left`. `None` when their routes hold more rows than are left.
 fn participants(
     doc: &Document,
@@ -163,44 +183,53 @@ fn participants(
     rows_left: &mut usize,
     pick: &mut dyn FnMut(u32, &ShapeRef) -> bool,
 ) -> Option<Vec<Part>> {
-    let p = doc.page(page)?;
+    let mut walk = Walk::of_page(doc, page)?;
     let glued = glued_connectors(doc, page);
     let mut parts = Vec::new();
-    for (stack, shape) in p.shapes.iter().enumerate() {
-        // A connector is glued at an end or made by DiaCraft (a `User` row): the cheap test before any cell is looked up.
-        if !glued.contains(&shape.id) && !shape.sheet.sections.iter().any(|s| s.name.as_str() == "User") {
+    while let Some(shape) = walk.advance() {
+        // A connector is glued at an end or made by DiaCraft: the cheap test before any cell is looked up.
+        let is_glued = glued.contains(&shape.id);
+        if !is_glued && !walk.may_be_routed(shape) {
             continue;
         }
-        let at = ShapeRef { owner: Owner::Page(page), path: vec![u32::try_from(stack).ok()?] };
-        let sheet = SheetRef::Shape(at.clone());
-        let ours = reader.is_routed(&sheet);
-        // A line that is no connector takes no part: a figure and a drawn line keep their rows.
-        if !pick(shape.id, &at) || !reader.is_one_d(&sheet) || !(ours || (glued.contains(&shape.id) && is_wire(reader, page, &at))) {
-            continue;
+        let place = Place { id: shape.id, at: walk.at(), stack: walk.place() };
+        if pick(place.id, &place.at) {
+            parts.extend(part_of(reader, page, place, is_glued, || walk.pose(reader), rows_left)?);
         }
-        if matches!(path_style(reader, page, &sheet), PathStyle::Curved) {
-            continue;
-        }
-        let pose = reader.pose(&sheet);
-        let Some((points, follow_width)) = route_read(reader, &sheet, &pose, rows_left)? else { continue };
-        if points.len() > MAX_LEGS + 1 {
-            continue;
-        }
-        let con = |name: &str| whole(reader.number(&sheet, name));
-        parts.push(Part {
-            id: shape.id,
-            at,
-            stack,
-            bbox: extent(&points),
-            pose,
-            points,
-            code: con("ConLineJumpCode"),
-            style: con("ConLineJumpStyle"),
-            dir: (con("ConLineJumpDirX"), con("ConLineJumpDirY")),
-            follow_width,
-        });
     }
     Some(parts)
+}
+
+/// The connector at `place` of page `page` as it takes part, its route read within `rows_left` and carried to the page by the pose that `pose` gives. `glued` says whether an end of it is glued. `None` when the route holds more rows
+/// than are left, `Some(None)` for a shape that takes no part.
+fn part_of(reader: &Reader<'_>, page: u32, place: Place, glued: bool, pose: impl FnOnce() -> Pose, rows_left: &mut usize) -> Option<Option<Part>> {
+    let sheet = SheetRef::Shape(place.at.clone());
+    // A line that is no connector takes no part: a figure and a drawn line keep their rows.
+    if !reader.is_one_d(&sheet) || !(reader.is_routed(&sheet) || (glued && is_connector(reader, &sheet))) {
+        return Some(None);
+    }
+    if matches!(path_style(reader, page, &sheet), PathStyle::Curved) {
+        return Some(None);
+    }
+    let pose = pose();
+    let Some((points, follow_width)) = route_read(reader, &sheet, &pose, rows_left)? else { return Some(None) };
+    if points.len() > MAX_LEGS + 1 {
+        return Some(None);
+    }
+    let con = |name: &str| whole(reader.number(&sheet, name));
+    Some(Some(Part {
+        id: place.id,
+        at: place.at,
+        stack: place.stack,
+        bbox: extent(&points),
+        pose,
+        points,
+        code: con("ConLineJumpCode"),
+        style: con("ConLineJumpStyle"),
+        dir: (con("ConLineJumpDirX"), con("ConLineJumpDirY")),
+        follow_width,
+        holds_a_point: holds_its_point(reader, &sheet),
+    }))
 }
 
 /// Where two legs cross, if they cross at a point inside both: the point and how far along each (0 to 1).
@@ -224,18 +253,10 @@ fn steepness(leg: (P, P)) -> f64 {
 }
 
 /// The connector of the pair that the page's `LineJumpCode` gives the jump to: `a` and `b` are the two legs, `upper` says which of the two
-/// connectors is higher in the drawing order.
+/// connectors is higher in the drawing order. Codes 1 and 2 give it to neither of two legs that are equally steep.
 fn page_choice(code: u32, a: (P, P), b: (P, P), upper: Side) -> Option<Side> {
     let (sa, sb) = (steepness(a), steepness(b));
-    let lesser = |less: bool| {
-        if (sa - sb).abs() < 1.0e-9 {
-            Some(upper)
-        } else if (sa < sb) == less {
-            Some(Side::First)
-        } else {
-            Some(Side::Second)
-        }
-    };
+    let lesser = |less: bool| ((sa - sb).abs() >= crossed::NEAR).then_some(if (sa < sb) == less { Side::First } else { Side::Second });
     match code {
         1 => lesser(true),
         2 => lesser(false),
@@ -245,16 +266,34 @@ fn page_choice(code: u32, a: (P, P), b: (P, P), upper: Side) -> Option<Side> {
     }
 }
 
-/// Applies the connectors' own codes to the page's choice (with the page's choice winning a conflict).
+/// The page's choice between `first` and `second` when it goes by what stands on them too: a flow whose point half way along its path holds something is crossed by the other line, which
+/// carries the jump, for a jump of its own would make its path longer and move the point. A code of 2, which a person gave the flow, is stronger.
+fn clear_of_points(choice: Option<Side>, first: &Part, second: &Part) -> Option<Side> {
+    let is_free = |part: &Part| !part.holds_a_point || part.code == 2;
+    let (chosen, other, instead) = match choice? {
+        Side::First => (first, second, Side::Second),
+        Side::Second => (second, first, Side::First),
+    };
+    if is_free(chosen) { choice } else { is_free(other).then_some(instead) }
+}
+
+/// Applies the connectors' own codes to the page's choice. 4 on either stops both. A connector whose code is 2, always, jumps whatever the page says, and
+/// where both are 2 the page decides as if neither had a code. 1 never jumps, and 3 never does and makes the other one jump.
 fn carrier(choice: Option<Side>, first: u32, second: u32) -> Option<Side> {
     let code = |side: Side| if side == Side::First { first } else { second };
     let other = |side: Side| if side == Side::First { Side::Second } else { Side::First };
-    let may = |side: Side| first != 4 && second != 4 && !matches!(code(side), 1 | 3);
-    let pushed = |side: Side| code(side) == 2 || code(other(side)) == 3;
-    match choice {
-        Some(side) if may(side) => Some(side),
-        Some(side) => Some(other(side)).filter(|o| may(*o) && pushed(*o)),
-        None => [Side::First, Side::Second].into_iter().find(|s| may(*s) && pushed(*s)),
+    let may = |side: Side| !matches!(code(side), 1 | 3);
+    let pushed = |side: Side| code(other(side)) == 3;
+    match (first, second) {
+        (4, _) | (_, 4) => None,
+        (2, 2) => choice,
+        (2, _) => Some(Side::First),
+        (_, 2) => Some(Side::Second),
+        _ => match choice {
+            Some(side) if may(side) => Some(side),
+            Some(side) => Some(other(side)).filter(|o| may(*o) && pushed(*o)),
+            None => [Side::First, Side::Second].into_iter().find(|s| may(*s) && pushed(*s)),
+        },
     }
 }
 
@@ -262,7 +301,7 @@ fn carrier(choice: Option<Side>, first: u32, second: u32) -> Option<Side> {
 fn unit(leg: (P, P)) -> Option<(P, f64)> {
     let (dx, dy) = (leg.1.0 - leg.0.0, leg.1.1 - leg.0.1);
     let length = dx.hypot(dy);
-    (length > END && length.is_finite()).then(|| ((dx / length, dy / length), length))
+    (length > END && length.is_finite()).then_some(((dx / length, dy / length), length))
 }
 
 /// The jumps of every leg of `me`, as a path in the page's frame: its legs with the hops it carries. `None` when the budget of `work`
@@ -285,59 +324,17 @@ fn path_of(me: &Part, others: &[&Part], page: &Settings, work: &mut u64) -> Opti
             segs.push(Seg::Line(to));
             continue;
         };
-        let upright = (to.0 - from.0).abs() < END;
-        let (spacing, factor) = if upright { (page.spacing.1, page.factor.1) } else { (page.spacing.0, page.factor.0) };
+        let (spacing, factor) = if slant::is_steep(t) { (page.spacing.1, page.factor.1) } else { (page.spacing.0, page.factor.0) };
         let chord = spacing * factor;
         let half = chord / 2.0;
-        let mut hops: Vec<Hop> = Vec::new();
-        if chord.is_finite() && chord > END {
-            for other in &near {
-                if !spend(work, other.points.len()) {
-                    return None;
-                }
-                let upper = if me.stack > other.stack { Side::First } else { Side::Second };
-                for o in other.points.windows(2) {
-                    let Some((_, ta, _)) = crossing(leg, (o[0], o[1])) else { continue };
-                    let choice = page_choice(page.code, leg, (o[0], o[1]), upper);
-                    if carrier(choice, me.code, other.code) == Some(Side::First) {
-                        hops.push(Hop { along: ta * length });
-                    }
-                }
-            }
-        }
-        hops.sort_by(|a, b| a.along.total_cmp(&b.along));
-        let mut last_end = f64::NEG_INFINITY;
-        for hop in &hops {
-            if hop.along < half || length - hop.along < half || hop.along - half < last_end + END {
-                continue;
-            }
-            last_end = hop.along + half;
-            let (start, centre, end) = (
-                (from.0 + t.0 * (hop.along - half), from.1 + t.1 * (hop.along - half)),
-                (from.0 + t.0 * hop.along, from.1 + t.1 * hop.along),
-                (from.0 + t.0 * (hop.along + half), from.1 + t.1 * (hop.along + half)),
-            );
-            // The side the jump bulges to, on the page: up (or down) on a level or slanted leg, left (or right) on an upright one.
-            let side: P = if upright {
-                if dir.1 == 2 { (1.0, 0.0) } else { (-1.0, 0.0) }
-            } else {
-                let normal = (-t.1, t.0);
-                let up = if normal.1 >= 0.0 { normal } else { (-normal.0, -normal.1) };
-                if dir.0 == 2 { (-up.0, -up.1) } else { up }
-            };
+        let places = if chord.is_finite() && chord > END { crossed::places(me, leg, length, &near, page, half, work)? } else { Vec::new() };
+        for hop in crossed::hops(&places, chord) {
+            let at = |along: f64| (from.0 + t.0 * along, from.1 + t.1 * along);
+            let (start, end) = (at(hop.from), at(hop.from + hop.long));
+            // The side the jump bulges to, on the page.
+            let side = slant::side_of(t, dir);
             segs.push(Seg::Line(start));
-            let left = (-t.1, t.0);
-            let page_bow = if side.0 * left.0 + side.1 * left.1 > 0.0 { -half } else { half };
-            let bow = if mirrored { -page_bow } else { page_bow };
-            segs.push(match style {
-                2 => Seg::Move(end),
-                3 => Seg::Poly {
-                    to: end,
-                    via: vec![(start.0 + side.0 * half, start.1 + side.1 * half), (end.0 + side.0 * half, end.1 + side.1 * half)],
-                },
-                4 => Seg::Poly { to: end, via: vec![(centre.0 + side.0 * half, centre.1 + side.1 * half)] },
-                _ => Seg::Arc { to: end, bow },
-            });
+            segs.push(look::segment(style, start, end, t, side, mirrored));
         }
         segs.push(Seg::Line(to));
     }
@@ -434,18 +431,20 @@ fn same_rows(a: &[Arc<Row>], b: &[Arc<Row>]) -> bool {
     a.len() == b.len() && a.iter().zip(b).all(|(x, y)| Arc::ptr_eq(x, y) || same_row(x, y))
 }
 
-/// The route of connector `id` in `doc` before a command, found with the others in one walk, read within `rows_left`: `None` when they hold more rows than are left.
+/// The routes on the page of the connectors `ids` as they were before a command, those inside groups too, found in one walk, read within `rows_left`: `None` when they hold more rows than are left.
 fn old_routes(before: &Document, page: u32, ids: &[u32], rows_left: &mut usize) -> Option<Vec<Vec<P>>> {
     let wanted: HashSet<u32> = ids.iter().copied().collect();
     let Ok(found) = scan::scan(before, page, &wanted) else { return Some(Vec::new()) };
     let reader = Reader::new(before);
     let mut routes = Vec::new();
-    for at in found.found.values().filter(|at| at.path.len() == 1) {
+    for at in found.found.values() {
         let sheet = SheetRef::Shape(at.clone());
         if !reader.is_one_d(&sheet) {
             continue;
         }
-        if let Some((points, _)) = route_read(&reader, &sheet, &reader.pose(&sheet), rows_left)? {
+        let own = reader.pose(&sheet);
+        let pose = if at.path.len() == 1 { own } else { Affine::of_pose(&own).then(&Affine::to_page(&reader, at)).pose() };
+        if let Some((points, _)) = route_read(&reader, &sheet, &pose, rows_left)? {
             routes.push(points);
         }
     }
@@ -466,6 +465,18 @@ fn crosses(points: &[P], route: &[P], work: &mut u64) -> Option<bool> {
 pub(crate) fn refresh(doc: &mut Document, before: &Document, page: u32, rerouted: &[u32], all: bool) -> Result<(), Problem> {
     let rewritten = rewrite(doc, before, page, rerouted, all)?;
     order::work_out(doc, page, &rewritten);
+    Ok(())
+}
+
+/// The jumps of every connector of page `page` of a drawing just read, over the routes it has: no route changed, and a connector that is never routed again has none otherwise. The crossing
+/// pairs tested come off `work` and the steps of the evaluator off `steps`, which the caller shares among the pages.
+pub(crate) fn refresh_every(doc: &mut Document, page: u32, work: &mut u64, steps: &mut u64) -> Result<(), Problem> {
+    let writes = {
+        let reader = Reader::new(doc);
+        Pass { doc, reader: &reader, page, settings: Settings::of_page(&reader, page) }.every(work)?
+    };
+    let rewritten = order::write(doc, page, writes)?;
+    order::work_out_within(doc, page, &rewritten, steps);
     Ok(())
 }
 

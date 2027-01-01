@@ -107,3 +107,31 @@ fn a_drawn_curve_keeps_the_size_of_an_end_that_shows_no_arrow_in_an_odg() {
     assert_eq!(end(&mut back, 1), before);
     assert_new_file_clean(&saved, "the save");
 }
+
+/// The size a member of a group holds for an end it has no arrow at is kept too, where its outline has rows that are shares of its size beside rows that are lengths: the outline from its far corner to a
+/// place an inch from the near one is open.
+#[test]
+fn a_member_whose_outline_mixes_shares_and_lengths_keeps_the_size_of_an_end_that_shows_no_arrow_in_an_odg() {
+    let outline = concat!(
+        r#"<Section N="Geometry" IX="0"><Cell N="NoFill" V="1"/><Row T="RelMoveTo" IX="1"><Cell N="X" V="1"/><Cell N="Y" V="1"/></Row>"#,
+        r#"<Row T="LineTo" IX="2"><Cell N="X" V="1"/><Cell N="Y" V="1"/></Row></Section>"#
+    );
+    let member = |id: u32, x: u32, own: &str| {
+        format!(
+            r#"<Shape ID="{id}" Type="Shape"><Cell N="PinX" V="{x}"/><Cell N="PinY" V="1.5"/><Cell N="Width" V="2"/><Cell N="Height" V="3"/><Cell N="LocPinX" V="1"/><Cell N="LocPinY" V="1.5"/><Cell N="LinePattern" V="1"/>{own}{outline}</Shape>"#
+        )
+    };
+    let group = format!(
+        r#"<Shape ID="1" Type="Group" NameU="g" Name="g"><Cell N="PinX" V="4"/><Cell N="PinY" V="5"/><Cell N="Width" V="5"/><Cell N="Height" V="3"/><Cell N="LocPinX" V="2.5"/><Cell N="LocPinY" V="1.5"/><Shapes>{}{}</Shapes></Shape>"#,
+        member(2, 1, r#"<Cell N="EndArrow" V="0"/><Cell N="EndArrowSize" V="4"/>"#),
+        member(3, 4, "")
+    );
+    let dir = Dir::new();
+    dir.write("a.vsdx", &VsdxBuilder::new().page(PageSpec::new(1, "One").sheet(PAGE).shapes(&group)).build());
+    let mut s = opened(&dir.path("a.vsdx"));
+    let before = end(&mut s, 2);
+    assert_eq!(before, (json!(0), json!(4)), "no arrow shows, and the size is the member's own");
+    let (saved, mut back) = trip(&mut s, &dir, "a.odg");
+    assert_eq!(end(&mut back, 2), before);
+    assert_new_file_clean(&saved, "the save");
+}

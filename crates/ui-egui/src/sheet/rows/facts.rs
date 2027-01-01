@@ -1,6 +1,7 @@
 //! What the selection is, for the controls: the section it is in, the row it is or is a cell of, and whether it is a cell.
 
 use diacraft_engine::doc::RowKey;
+use diacraft_i18n::filled;
 
 use super::{Add, Op, SectionFact};
 
@@ -18,6 +19,7 @@ impl Facts {
         if section.rows {
             Ok(section)
         } else {
+            // i18n: A row is a row of the ShapeSheet, the table of the cells of a shape.
             Err(format!("{} is a group of cells, not a section of rows: select a row of a section of rows", section.label))
         }
     }
@@ -39,16 +41,22 @@ impl Facts {
                     return Err(section.rows_words.clone());
                 }
                 match &section.alone {
-                    Some(kind) => Err(format!(
-                        "{} holds an {kind} row, and a Geometry section that holds an Ellipse or an Infinite Line row holds that row alone: insert another Geometry section instead",
-                        section.label
+                    Some(kind) => Err(filled(
+                        diacraft_engine::said!(
+                            // i18n: kind = Ellipse | InfiniteLine
+                            // i18n: A row is a row of the ShapeSheet, the table of the cells of a shape.
+                            "{label} holds an {kind} row, and a Geometry section that holds an Ellipse or an Infinite Line row holds that row alone: insert another Geometry section instead"
+                        ),
+                        &[("label", section.label.as_str()), ("kind", kind.as_str())],
                     )),
                     None => Ok(()),
                 }
             }
             Op::DeleteRow => {
+                // i18n: A row is a row of the ShapeSheet, the table of the cells of a shape.
                 let section = self.table("select a row first: a press on its number selects it")?;
                 if self.row.is_none() {
+                    // i18n: A row is a row of the ShapeSheet, the table of the cells of a shape.
                     return Err("select a row first: a press on its number selects it".to_owned());
                 }
                 if section.can_add_rows { Ok(()) } else { Err(section.rows_words.clone()) }
@@ -59,6 +67,7 @@ impl Facts {
             }
             Op::Add(Add::Action) => match &self.section {
                 Some(section) if section.name == Add::Action.section() => Ok(()),
+                // i18n: A row is a row of the ShapeSheet, the table of the cells of a shape.
                 _ => Err("select a cell or a row of the Actions section first: Shape Action adds a row to it".to_owned()),
             },
             Op::Add(_) => Ok(()),

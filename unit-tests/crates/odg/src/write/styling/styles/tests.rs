@@ -1,7 +1,7 @@
 use super::*;
 use crate::write::markup::scan::Scopes;
 use crate::write::{LenUnit, elements};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// The definition of a style `source` that is the whole of the part, its name between the quotes at `name_value`.
 fn definition(source: &str) -> StyleDef {
@@ -60,6 +60,42 @@ fn written_dia(tag: &str, attrs: &[(&str, &str)]) -> String {
         Ok(out) => String::from_utf8(out).unwrap_or_default(),
         Err(e) => panic!("the edits did not apply: {e}"),
     }
+}
+
+/// What `ops` make of the tag `tag` of a text's properties, where `d` stands for DiaCraft's namespace.
+fn edited(tag: &str, ops: &[(Ns, &'static str, Option<&str>)]) -> String {
+    let (mut scopes, scope) = Scopes::with_scope(&[("fo", Ns::Fo), ("style", Ns::Style), ("d", Ns::Diacraft)], None, None);
+    let (mut work, limits) = (WriteWork::default(), Limits::default());
+    let bytes = tag.as_bytes();
+    let mut edit = TagEdit::untracked(bytes, (0, bytes.len()), scope, &mut work).unwrap_or_else(|e| panic!("the tag did not read: {e}"));
+    let mut splicer = Splicer::new(bytes);
+    let val = |value: Option<&str>| value.map_or(Val::Remove, |text| Val::Text(text.to_owned()));
+    let ops: Vec<Op> = ops.iter().map(|&(ns, local, value)| Op { prop: 2, ns, local, val: val(value) }).collect();
+    let mut ctx = Ctx { scopes: &mut scopes, work: &mut work, limits: &limits, unit: LenUnit::Cm };
+    ctx.write_ops(&mut edit, &mut splicer, &ops, &mut Vec::new()).unwrap_or_else(|e| panic!("write_ops: {e}"));
+    let out = splicer.apply(&mut work, &limits).unwrap_or_else(|e| panic!("the edits did not apply: {e}"));
+    String::from_utf8(out).unwrap_or_default()
+}
+
+/// A size or a face that a row states is written over the one that was marked as no row's, and the mark goes: each with its own mark, one that is the same as the marked among them, and one that is
+/// taken out. An edit of anything else leaves the marks.
+#[test]
+fn a_size_or_a_face_that_is_written_loses_the_mark_that_no_row_states_it() {
+    let tag =
+        r#"<p fo:font-size="12pt" style:font-size-asian="12pt" d:default-size="true" style:font-name="Sans" d:default-font="true" d:other="1"/>"#;
+    let size = |points: Option<&'static str>| [(Ns::Fo, "font-size", points), (Ns::Style, "font-size-asian", points)];
+    let face = (Ns::Style, "font-name", Some("Serif"));
+    let (sans, serif) = (r#"style:font-name="Sans" d:default-font="true""#, r#"style:font-name="Serif""#);
+    let twenty = r#"fo:font-size="20pt" style:font-size-asian="20pt""#;
+    let twelve = r#"fo:font-size="12pt" style:font-size-asian="12pt""#;
+    assert_eq!(edited(tag, &size(Some("20pt"))), format!(r#"<p {twenty} {sans} d:other="1"/>"#));
+    assert_eq!(edited(tag, &size(Some("12pt"))), format!(r#"<p {twelve} {sans} d:other="1"/>"#), "the size that was marked, stated by a row");
+    assert_eq!(edited(tag, &size(None)), format!(r#"<p {sans} d:other="1"/>"#));
+    assert_eq!(edited(tag, &[face]), format!(r#"<p {twelve} d:default-size="true" {serif} d:other="1"/>"#));
+    let both = [&size(Some("20pt"))[..], &[face]].concat();
+    assert_eq!(edited(tag, &both), format!(r#"<p {twenty} {serif} d:other="1"/>"#));
+    let coloured = |colour: &str| tag.replace("/>", &format!(r#" fo:color="{colour}"/>"#));
+    assert_eq!(edited(&coloured("black"), &[(Ns::Fo, "color", Some("red"))]), coloured("red"));
 }
 
 /// The version of the extension is `1` while any attribute of it is on the tag, and goes with the last: the version alone and the names the writer owns are
@@ -201,14 +237,17 @@ fn a_style_is_an_orphan_once_when_something_named_it_and_nothing_does() {
         live: vec![0, 1, 0],
         refs: Vec::new(),
         removed: vec![false; 3],
+        missing: HashSet::new(),
         names: Names::default(),
         written: Vec::new(),
         held_styles: HashMap::new(),
         held_paragraphs: Default::default(),
+        plain_text_styles: HashMap::new(),
         remainders: None,
         remainder_bound: None,
         remainder_cache: HashMap::new(),
         text_remainders: None,
+        coloured: None,
         held_inputs: HashMap::new(),
         said_elements: HashMap::new(),
         tier2: HashMap::new(),

@@ -2,11 +2,12 @@
 //! `shape.glow`, `shape.soft_edges`, `shape.bevel` and `shape.rotation_3d` write. The readings the controls show are in `fx_read.rs`.
 //!
 //! `docs/commands/format.md`, "Reflection, glow, soft edges, bevel and 3-D rotation", states the rules. **A field writes its own cell as a constant
-//! in the cell's unit**, clamped to the cell's documented range (`BevelLightingAngle` in degrees with no unit), and a
-//! field of an effect that is off writes its cell and nothing else. A theme link (`theme_link.rs`) makes the cells it names the call `THEMEVAL()`.
-//! **A preset is a set of fields** ([`ReflectionFormat`] and the others), and no tile ships with values we made up, so the only word the
-//! commands take is `none`. **`Perspective` and `RotationType` go together** ([`perspective_takes_type`]).
-//! **A group is written itself**, unlike the fill, the line and the shadow, which a group gets through its members.
+//! in the cell's unit**, clamped to the cell's documented range (`BevelLightingAngle` in radians with the unit `DEG`), and a
+//! field of an effect that is off writes its cell and nothing else, but for a rotation's angle. A theme link (`theme_link.rs`) makes the cells it names
+//! the call `THEMEVAL()`. **A preset is a set of fields** ([`ReflectionFormat`] and the others), and no tile ships with values we made up, so
+//! the only word the commands take is `none`. **`Perspective` and `RotationType` go together** ([`perspective_takes_type`]),
+//! and **an angle given to a flat shape turns it** ([`turns`]). **A group is written
+//! itself**, unlike the fill, the line and the shadow, which a group gets through its members.
 
 mod bevel_format;
 mod glow_format;
@@ -327,8 +328,8 @@ pub(crate) fn format_bevel(doc: &mut Document, page: u32, ids: &[u32], f: &Bevel
         w.set("BevelContourSize", f.contour_size.map(size));
         w.set("BevelMaterialType", f.material.map(whole));
         w.set("BevelLightingType", f.lighting.map(whole));
-        // Degrees, and no unit: a `DEG` left on the cell would read the number as radians.
-        w.set("BevelLightingAngle", f.lighting_angle.map(|n| New::unitless(rounded(held(n, 0.0, ANGLE_MAX_DEGREES), 4))));
+        // Radians with the unit `DEG`, as the rotation angles beside it are written.
+        w.set("BevelLightingAngle", f.lighting_angle.map(|n| New::angle(radians_within_turn(held(n, 0.0, ANGLE_MAX_DEGREES)))));
     })
 }
 
@@ -338,21 +339,35 @@ fn perspective_takes_type(kind: i64) -> bool {
     kind != 2
 }
 
-/// Sets the 3-D rotation cells of the shapes `ids` of a page, with the coupling of `Perspective` and `RotationType`.
+/// Whether an angle given for X, Y or Z turns a shape: one whose cell is not 0 (a negative angle is held to 0), and not a whole turn, which is no
+/// turn though its cell is held to [`ANGLE_MAX_DEGREES`].
+fn turns(degrees: Option<f64>) -> bool {
+    degrees.is_some_and(|d| d.rem_euclid(360.0) != 0.0 && radians_within_turn(held(d, 0.0, ANGLE_MAX_DEGREES)) != 0.0)
+}
+
+/// Sets the 3-D rotation cells of the shapes `ids` of a page, with the couplings of `RotationType` with `Perspective` and with the angles.
 #[expect(clippy::cast_possible_truncation, reason = "a rotation type cell is rounded to a whole number")]
 pub fn format_rotation_3d(doc: &mut Document, page: u32, ids: &[u32], f: &Rotation3dFormat) -> Result<usize, Problem> {
     write_effects(doc, page, ids, None, |w, reader| {
         let angle = |n: f64| radians(n, ANGLE_MAX_DEGREES);
         let mut kind = f.rotation_type;
         let mut perspective = f.perspective;
+        let read = |cell: &str| reader.num(&w.sheet, &CellAddr::direct(cell), 0.0);
         match (kind, perspective) {
             // A type that is not 2 holds no perspective, whatever else is given.
             (Some(t), _) if t != 2 => perspective = Some(0.0),
             // A perspective on a shape of another type makes it a perspective one.
             (None, Some(p)) if p > 0.0 => {
-                let now = reader.num(&w.sheet, &CellAddr::direct("RotationType"), 0.0).round() as i64;
+                let now = read("RotationType").round() as i64;
                 if perspective_takes_type(now) {
                     kind = Some(2);
+                }
+            }
+            // An angle on a shape with no rotation gives it the parallel view, which holds no perspective either.
+            (None, _) if [f.x, f.y, f.z].into_iter().any(turns) && read("RotationType").round() == 0.0 => {
+                kind = Some(1);
+                if read("Perspective") != 0.0 {
+                    perspective = Some(0.0);
                 }
             }
             _ => {}

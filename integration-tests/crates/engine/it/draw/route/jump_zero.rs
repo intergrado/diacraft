@@ -72,6 +72,8 @@ fn minus_zero_in(text: &str) -> Option<String> {
 
 fn page(readers: bool) -> Page {
     let mut s = blank_session();
+    // A line of this style turns half way between its shapes, so that the free line crosses the first leg, which no move of B changes.
+    run(&mut s, "page.set_routing", json!({"style": "simple", "direction": "left_to_right"}));
     let a = drop_shape(&mut s, "legacy.rectangle", 3.0, 4.0);
     let b = drop_shape(&mut s, "legacy.rectangle", 9.0, 6.0);
     let c = id_of(&run(&mut s, "connector.add", json!({"from": {"id": a, "point": 3}, "to": {"id": b, "point": 1}})));

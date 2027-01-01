@@ -16,10 +16,11 @@ pub(crate) use obstacle_facts::ObstacleFacts;
 
 use std::collections::HashSet;
 
-use diacraft_doc::{CellAddr, CellEdit, CellWrite, Document, Owner, ShapeRef, ShapeType, SheetRef, Value, WriteOrigin, WriteOutcome};
+use diacraft_doc::{CellAddr, CellEdit, CellWrite, Document, Owner, Page, ShapeRef, ShapeType, SheetRef, Value, WriteOrigin, WriteOutcome};
 
 use diacraft_route::{Step, Work};
 
+use crate::draw::member_flag;
 use crate::draw::read::Reader;
 use crate::draw::route::P;
 use crate::draw::{MAX_COORD, Problem};
@@ -100,17 +101,17 @@ impl NotObstacle {
     /// The reason, for the person and for the program that asks.
     pub(crate) fn words(self) -> &'static str {
         match self {
-            NotObstacle::Deleted => "it is deleted from its master",
-            NotObstacle::OneD => "it is a connector or a line, which a route does not go round",
-            NotObstacle::Guide => "it is a guide, an aid and no shape",
-            NotObstacle::NoBox => "its box is empty or lies beyond the page's reach",
-            NotObstacle::Neither => "its placement behavior is Do not lay out and route around",
+            NotObstacle::Deleted => crate::said!("it is deleted from its master"),
+            NotObstacle::OneD => crate::said!("it is a connector or a line, which a route does not go round"),
+            NotObstacle::Guide => crate::said!("it is a guide, an aid and no shape"),
+            NotObstacle::NoBox => crate::said!("its box is empty or lies beyond the page's reach"),
+            NotObstacle::Neither => crate::said!("its placement behavior is Do not lay out and route around"),
             NotObstacle::GroupMembers => {
-                "it is a group whose members are placed and not the group (ObjType 8 without 1): its members are the obstacles"
+                crate::said!("it is a group whose members are placed and not the group (ObjType 8 without 1): its members are the obstacles")
             }
-            NotObstacle::Routable => "it is marked routable and not placeable (ObjType 2)",
-            NotObstacle::NotPlaced => "its placement behavior is Let the application decide and no connector is glued to it",
-            NotObstacle::Hidden => "every layer it is on is hidden",
+            NotObstacle::Routable => crate::said!("it is marked routable and not placeable (ObjType 2)"),
+            NotObstacle::NotPlaced => crate::said!("its placement behavior is Let the application decide and no connector is glued to it"),
+            NotObstacle::Hidden => crate::said!("every layer it is on is hidden"),
         }
     }
 }
@@ -246,14 +247,18 @@ fn member_at(reader: &Reader<'_>, group: &ShapeRef, member: usize) -> Option<Sha
 /// The shapes of page `page` that a connector has an end glued to: one pass over the page's `Connect` rows (the row of an end cell, from any shape: a connector is a shape with a
 /// glued end), the shape glued to itself left out.
 pub(crate) fn glued_to(doc: &Document, page: u32) -> HashSet<u32> {
-    doc.page(page)
-        .map(|p| p.connects.iter().filter(|c| c.to_sheet != c.from_sheet && c.is_an_end()).map(|c| c.to_sheet).collect())
-        .unwrap_or_default()
+    doc.page(page).map(glued_on).unwrap_or_default()
+}
+
+/// [`glued_to`] of a page in hand.
+pub(crate) fn glued_on(page: &Page) -> HashSet<u32> {
+    page.connects.iter().filter(|c| c.to_sheet != c.from_sheet && c.is_an_end()).map(|c| c.to_sheet).collect()
 }
 
 /// Makes shape `target` of page `page` placeable because a connector is glued to it: a two-dimensional shape that reads none of the flags 1, 2 and 4
 /// gets a local `ObjType` of the flags it holds (a group's 8 among them) and 1. A shape that holds one of them, a connector or line, a guide and a deleted shape are not written, and nor is
-/// one whose `ObjType` a `GUARD` protects. → whether a cell was written. The edit is the caller's: one undo step with the glue.
+/// one whose `ObjType` a `GUARD` protects. A group that holds a shape so written gets 8, and so do the groups above it ([`member_flag`]). → whether a cell was written. The edit is the caller's:
+/// one undo step with the glue.
 pub(crate) fn make_placeable(doc: &mut Document, page: u32, target: u32) -> Result<bool, Problem> {
     let Some(at) = doc.find_shape(Owner::Page(page), target) else { return Ok(false) };
     Ok(make_all_placeable(doc, &[at])? > 0)
@@ -262,6 +267,7 @@ pub(crate) fn make_placeable(doc: &mut Document, page: u32, target: u32) -> Resu
 /// [`make_placeable`] for the shapes at `targets` (found already, each once): one read of the document and one batch of writes. → how many cells were written.
 pub(crate) fn make_all_placeable(doc: &mut Document, targets: &[ShapeRef]) -> Result<usize, Problem> {
     let mut writes: Vec<(SheetRef, CellWrite)> = Vec::new();
+    let mut marked: Vec<ShapeRef> = Vec::new();
     {
         let reader = Reader::new(doc);
         for at in targets {
@@ -274,6 +280,7 @@ pub(crate) fn make_all_placeable(doc: &mut Document, targets: &[ShapeRef]) -> Re
             if obj_kind(flags).undecided {
                 let edit = CellEdit::Value(Value::from_text(&(flags | PLACEABLE).to_string()));
                 writes.push((sheet, CellWrite { addr: CellAddr::direct("ObjType"), edit, origin: WriteOrigin::Drawing }));
+                marked.push(at.clone());
             }
         }
     }
@@ -282,7 +289,10 @@ pub(crate) fn make_all_placeable(doc: &mut Document, targets: &[ShapeRef]) -> Re
     }
     // A cell a `GUARD` protects is kept (`KeptGuarded`): the glue is made all the same.
     let outcomes = doc.write_batch(writes)?;
-    Ok(outcomes.iter().filter(|outcome| **outcome == WriteOutcome::Written).count())
+    let written: Vec<ShapeRef> =
+        marked.into_iter().zip(&outcomes).filter(|(_, outcome)| **outcome == WriteOutcome::Written).map(|(at, _)| at).collect();
+    member_flag::mark_groups_of(doc, &written)?;
+    Ok(written.len())
 }
 
 #[cfg(test)]

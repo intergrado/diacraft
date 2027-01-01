@@ -1,6 +1,6 @@
 # Build with: trunk build --release   (from apps/diacraft-web), or `cargo xtask site --web`, which builds this and puts the result in the folder of the app's own site (the app at its root).
 # The files go to dist/web at the repository root, which git ignores. `index.html` asks for the `web` profile of the workspace (built for size: opt-level z,
-# fat LTO) and for `wasm-opt -Oz`; docs/website.md, "The web app", has the sizes and the 25 MiB Cloudflare Pages limit they are held to.
+# fat LTO) and for `wasm-opt -Oz -Oz`, the same passes twice; docs/website.md, "The web app", has the sizes and the 25 MiB Cloudflare Pages limit they are held to.
 [build]
 target = "index.html"
 dist = "../../dist/web"

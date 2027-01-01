@@ -12,7 +12,7 @@ use super::super::class::Class;
 use super::super::meter::Stop;
 use super::Compare;
 
-impl Compare<'_> {
+impl Compare<'_, '_> {
     /// Notes the shape of the file paired with a shape of a page, for a drawing that holds data sets: a link names a shape by its page and `ID`.
     pub(super) fn note_linked(&mut self, owner: Owner, before: u32, after: u32) {
         if let Owner::Page(page) = owner

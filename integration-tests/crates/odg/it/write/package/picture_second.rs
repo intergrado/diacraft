@@ -1,5 +1,5 @@
-//! Words typed on a picture whose frame holds more than one. The save puts a picture's words in the frame's first
-//! `draw:image`. Where DiaCraft shows a later one, it would not read them again there, so the save is refused in words and writes nothing.
+//! Words typed on a picture whose frame holds more than one. The save puts a picture's words in the
+//! `draw:image` DiaCraft reads them from: the picture shown when it holds words, else the first picture that does, else the one shown.
 
 use diacraft_doc::TextPart;
 
@@ -30,9 +30,11 @@ fn words_typed_on_a_picture_that_is_the_first_of_its_frame_are_read_again() {
 }
 
 #[test]
-fn words_typed_on_a_picture_that_is_not_the_first_of_its_frame_are_refused_in_words() {
+fn words_typed_on_a_picture_that_is_not_the_first_of_its_frame_are_written_there_and_read_again() {
     for (how, o) in typed_on(&[lettered(), png()]) {
-        let error = save(&o.doc, &o.bytes, &o.index).map(|_| ()).expect_err(how);
-        assert!(error.to_string().contains("as another text than the model's"), "{how}: {error}");
+        let written = save(&o.doc, &o.bytes, &o.index).unwrap_or_else(|e| panic!("{how}: not saved: {e}"));
+        let back = open_bytes(written.bytes);
+        let text = back.doc.pages.get(0).unwrap().shapes.get(0).unwrap().text.clone().expect(how);
+        assert!(matches!(text.parts.first(), Some(TextPart::Chars(chars)) if &**chars == "typed words"), "{how}: {:?}", text.parts);
     }
 }

@@ -9,6 +9,8 @@ pub(in crate::draw::behavior::actions) enum Runs {
     Command(Effect),
     /// The formula sets cells, and may call `DOCMD(n)` beside that.
     Cells,
+    /// The formula follows a link or goes to a page and sets no cell.
+    Follow,
 }
 
 impl Runs {
@@ -16,6 +18,7 @@ impl Runs {
         match self {
             Runs::Command(effect) => effect,
             Runs::Cells => Effect::SetCells,
+            Runs::Follow => Effect::Follow,
         }
     }
 }

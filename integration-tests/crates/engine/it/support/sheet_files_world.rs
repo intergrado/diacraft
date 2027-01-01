@@ -12,7 +12,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use diacraft_doc::{Cells, Document, Passthrough, Placed, Row, Section, Shape, ShapeList, Sheet};
+use diacraft_doc::{CellAddr, Cells, Document, Owner, Passthrough, Placed, Row, Section, Shape, ShapeList, ShapeRef, Sheet, SheetRef};
 use diacraft_opc::xml::{El, parse};
 use diacraft_opc::{Limits, Package};
 use diacraft_testkit::package::{MasterSpec, NS_2012, NS_R, Namespace, PageSpec, Pkg, VsdxBuilder};
@@ -231,8 +231,10 @@ const INSTANCE_40: &str = r#"
   </Section>
 </Shape>"#;
 
+/// The sheet of page 1. Its Auto Size is off, so that an edit of a shape changes nothing of the page.
 const PAGE_1_SHEET: &str = r#"
   <Cell N="PageWidth" V="11"/><Cell N="PageHeight" V="8.5"/><Cell N="PageScale" V="1" U="IN"/><Cell N="DrawingScale" V="1" U="IN"/>
+  <Cell N="DrawingResizeType" V="2"/>
   <Section N="User"><Row N="Rate"><Cell N="Value" V="4"/></Row></Section>"#;
 
 const MASTER_SHEET: &str =
@@ -272,6 +274,59 @@ fn macro_project() -> Pkg {
 /// macros.
 pub fn package(extension: &str) -> Vec<u8> {
     package_in(extension, Namespace::Main2012)
+}
+
+/// `held`, a drawing that was saved into a `.vsdx` file, with the one cell that such a save may give a shape and the drawing does not take over: `NoFill` 1 in a `Geometry` section that is an
+/// open path with nothing to fill, where `back`, what the file reads as, has it. Every other difference of the two stays for the comparison to find. → the drawing, and each cell that was
+/// given, by the `ID` of its shape and its name as `sheet.read` says it (`Geometry2.NoFill`).
+pub fn with_the_known_no_fill(held: &Document, back: &Document) -> (Document, Vec<(u32, String)>) {
+    let mut out = held.clone();
+    let mut given = Vec::new();
+    for page in held.pages.iter() {
+        let Some(filed) = back.page(page.id) else { continue };
+        // (A shape is named by its place among the others, and held beside the shape of its `ID` that was read.)
+        let mut shapes: Vec<(Vec<u32>, &Shape)> = page.shapes.iter().zip(0u32..).map(|(shape, place)| (vec![place], &**shape)).collect();
+        while let Some((path, shape)) = shapes.pop() {
+            shapes.extend(shape.children.iter().zip(0u32..).map(|(member, place)| ([path.as_slice(), &[place]].concat(), &**member)));
+            let Some(read) = filed.shapes.walk().map(|(read, _)| read).find(|read| read.id == shape.id) else { continue };
+            let at = SheetRef::Shape(ShapeRef { owner: Owner::Page(page.id), path });
+            for section in read.sheet.sections.iter().filter(|section| section.name.as_str() == "Geometry") {
+                let Some(cell) = section.cells.get("NoFill").filter(|cell| cell.value.as_ref().is_some_and(|value| value.number() == Some(1.0)))
+                else {
+                    continue;
+                };
+                if diacraft_vsdx::test_support::for_other_programs::is_open_with_nothing_to_fill(held, &at, section.ix)
+                    && let Some(mut counted) = out.counted_mut(&at)
+                {
+                    let old = counted.set_cell(&CellAddr::in_section("Geometry", section.ix, "NoFill"), cell.clone()).expect("the cell fits");
+                    if old.is_none() {
+                        given.push((shape.id, format!("Geometry{}.NoFill", section.ix.unwrap_or(0) + 1)));
+                    }
+                }
+            }
+        }
+    }
+    (out, given)
+}
+
+/// `want`, what `sheet.read` said of the sheet `target` before the save, with each cell of `given` that is of that shape as a file holds it: the line of a `NoFill` that was 0 by default says 1
+/// of its own, with no formula but that number. Every other line, and every other cell, stays for the comparison to find.
+pub fn with_the_known_no_fill_lines(want: &Value, target: &str, given: &[(u32, String)]) -> Value {
+    let (target, mut out): (Value, _) = (serde_json::from_str(target).unwrap(), want.clone());
+    if target.get("master").is_some() {
+        return out;
+    }
+    let of_the_shape =
+        |name: &Value| given.iter().any(|(id, cell)| target["id"].as_u64() == Some(u64::from(*id)) && name.as_str() == Some(cell.as_str()));
+    for line in out["lines"].as_array_mut().into_iter().flatten() {
+        for cell in line["cells"].as_array_mut().into_iter().flatten() {
+            if of_the_shape(&cell["ref"]) && cell["origin"] == json!("default") && cell["value"].as_f64() == Some(0.0) {
+                (cell["origin"], cell["value"]) = (json!("local"), json!(1.0));
+                (cell["formula"], cell["shown"]) = (json!("1"), json!("1"));
+            }
+        }
+    }
+    out
 }
 
 /// [`package`] with every part of the format in the namespace `ns` (the one every sample uses, the one the standard states, or none at all).

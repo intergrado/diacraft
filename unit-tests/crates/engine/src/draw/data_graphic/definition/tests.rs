@@ -53,9 +53,9 @@ fn saved_members_are_the_border_and_then_the_items_that_draw_in_the_reverse_of_t
     assert_eq!(
         saved_members(&d, "data graphic"),
         Some(vec![
-            Member { item: None, style_master: None },
-            Member { item: Some(2), style_master: bar },
-            Member { item: Some(1), style_master: text },
+            Member { item: None, style_master: None, offset: None },
+            Member { item: Some(2), style_master: bar, offset: None },
+            Member { item: Some(1), style_master: text, offset: None },
         ])
     );
     assert_eq!(saved_members(&d, "No such"), None);

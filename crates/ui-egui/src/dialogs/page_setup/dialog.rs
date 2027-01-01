@@ -3,6 +3,7 @@
 use diacraft_engine::draw::paper::{Orientation, SCALES, paper};
 use diacraft_engine::draw::{PageSetup, length_unit};
 use diacraft_engine::undo_label;
+use diacraft_i18n::nc_;
 use diacraft_render::print::PrintSetup;
 use diacraft_units::Unit;
 use serde_json::{Value, json};
@@ -12,6 +13,7 @@ use super::draft::Draft;
 use super::scale_option::ScaleOption;
 use super::size_option::SizeOption;
 use super::{Fresh, NO_SCALE, alt_text, custom_unit, draft_units, in_unit, number_text, routing, unit_spelling};
+use crate::panes::measure::read_number;
 
 /// The Page Setup dialog while it is open.
 pub struct Dialog {
@@ -131,7 +133,7 @@ impl Dialog {
     /// The name of the undo step OK makes.
     pub(super) fn step_label(&self) -> &'static str {
         match &self.fresh {
-            None => "Page setup",
+            None => nc_!("command", "Page Setup"),
             Some(fresh) if fresh.tab_insert => undo_label::INSERT_PAGE,
             Some(_) if self.draft.background => "Add background page",
             Some(_) => undo_label::NEW_PAGE,
@@ -253,8 +255,15 @@ impl Dialog {
         Ok(())
     }
 
+    /// Whether the Print Setup tab says that Letter is assumed: the page names no paper, none is chosen, and the page has no other paper's size.
+    pub(super) fn letter_is_assumed(&self) -> bool {
+        let held = &self.base.paper;
+        let letter = (held.width.min(held.height) - 8.5).abs() < 1.0e-9 && (held.width.max(held.height) - 11.0).abs() < 1.0e-9;
+        held.assumed && self.draft.paper.is_none() && letter
+    }
+
     /// One sheet of the paper the draft holds, the way the draft holds it, in inches: Same as printer paper size gives the page this size. The paper
-    /// chosen on the Print Setup tab, or the page's own (Letter when it names none the table knows).
+    /// chosen on the Print Setup tab, or the page's own (the one assumed when it names none the table knows).
     pub(super) fn paper_sheet(&self) -> (f64, f64) {
         let kind = self.draft.paper.or(self.base.paper.kind);
         let (short, long) = kind
@@ -266,7 +275,7 @@ impl Dialog {
 
 /// A typed number, if it is one: finite and above 0.
 fn typed_length(text: &str) -> Option<f64> {
-    text.trim().parse::<f64>().ok().filter(|n| n.is_finite() && *n > 0.0)
+    read_number(text).filter(|n| *n > 0.0)
 }
 
 /// What the Custom size boxes' unit is called in a refusal: `millimeters`, `inches`.

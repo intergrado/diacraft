@@ -16,6 +16,7 @@ use serde_json::json;
 
 use crate::draw::connect::connectors::connect_walkglue::{cell_tag, odg_drawing, page_part, page_xml, written};
 use crate::draw::connect::connectors::connect_whole::{id_of, opened, reopened};
+use crate::draw::copy::clip_shapes::{fragment_of, paste_from};
 use crate::draw::shapes::edit::{doc, drop_shape};
 use crate::draw::shapes::edit_foreign::Dir;
 use crate::support::odg_build::{Dir as OdgDir, id_of as odg_id_of, open_drawing};
@@ -560,4 +561,48 @@ fn a_reopened_file_routes_the_same_in_diacraft() {
     for (p, q) in a.iter().zip(&b) {
         assert!((p.0 - q.0).abs() < 1.0e-9 && (p.1 - q.1).abs() < 1.0e-9, "{a:?} against {b:?}");
     }
+}
+
+/// Pastes into `s` the two boxes and the connector of an `.odg` drawing, copied from a session of its own, whose connector holds neither cell. → the pasted connector.
+fn paste_of_an_odg_connector(s: &mut Session) -> u32 {
+    let odg = OdgDir::new();
+    let mut source = open_drawing(&odg, &odg_drawing());
+    let ids: Vec<u32> = ["A", "B", "C"].iter().map(|name| odg_id_of(doc(&source), 0, name)).collect();
+    run(&mut source, "edit.copy", json!({ "ids": ids }));
+    let pasted = paste_from(s, &fragment_of(&source));
+    let ids = pasted["ids"].as_array().expect("the ids");
+    let found = ids.iter().filter_map(|v| u32::try_from(v.as_u64()?).ok()).find(|id| own(doc(s), *id, "BeginX").is_some());
+    found.expect("the pasted connector")
+}
+
+/// A Save into the file gives the cells to a connector that is new to the file, and to no connector the file holds.
+#[test]
+fn a_save_into_the_file_gives_the_cells_to_a_pasted_odg_connector_and_not_to_the_files_own() {
+    let dir = Dir::new();
+    let (mut s, bytes) = opened_earlier(&dir);
+    let c = paste_of_an_odg_connector(&mut s);
+    assert_eq!(own(doc(&s), c, "ObjType"), None, "the paste itself gives nothing");
+    run(&mut s, "file.save", json!({}));
+    let xml = page_xml(&dir.path("in.vsdx"));
+    assert_routable(&xml, c);
+    // The file's own connector 3, which lacks them, is as it was, byte for byte.
+    assert_eq!(shape_xml(&xml, 3), shape_xml(&page_part(&bytes), 3));
+    assert_no_routable_cells(&xml, 3);
+    // The drawing holds them from then on, as after a Save As, so a further Save keeps them.
+    assert_eq!(own(doc(&s), c, "ObjType"), Some((false, Some(2.0))));
+    assert_eq!(own(doc(&s), c, "GlueType"), Some((false, Some(2.0))));
+    drop_shape(&mut s, "rectangle", 5.0, 9.0);
+    run(&mut s, "file.save", json!({}));
+    assert_routable(&page_xml(&dir.path("in.vsdx")), c);
+    assert_eq!(check_session(&s), Ok(()));
+}
+
+#[test]
+fn an_undone_paste_and_a_save_leave_the_page_as_it_was_read() {
+    let dir = Dir::new();
+    let (mut s, bytes) = opened_earlier(&dir);
+    paste_of_an_odg_connector(&mut s);
+    run(&mut s, "edit.undo", json!({}));
+    run(&mut s, "file.save", json!({}));
+    assert_eq!(page_xml(&dir.path("in.vsdx")), page_part(&bytes));
 }

@@ -18,7 +18,7 @@ fn seeds() -> Vec<Vec<u8>> {
         v
     };
     // Six bytes a cell: a style, a parent, two numbers, flags and a label.
-    let every_shape: Vec<u8> = (0..36u8).flat_map(|s| [s, 0, s, 3, 2, 1]).collect();
+    let every_shape: Vec<u8> = (0..46u8).flat_map(|s| [s, 0, s, 3, 2, 1]).collect();
     let nested: Vec<u8> = (0..60u8).flat_map(|i| [i % 36, 4, i, 3, 2, 0]).collect();
     let hostile: Vec<u8> = (0..120u8).flat_map(|i| [i, i.wrapping_mul(7), i.wrapping_mul(13), 255 - i, i.wrapping_mul(31), i]).collect();
     let mut one = vec![1];
@@ -67,7 +67,7 @@ fn the_seeds_hold_the_law() {
 /// layers made and the effects dropped.
 #[test]
 fn the_recipe_reaches_the_mapping_and_not_only_the_file() {
-    let every_shape: Vec<u8> = (0..36u8).flat_map(|s| [s, 0, s, 3, 2, 1]).collect();
+    let every_shape: Vec<u8> = (0..46u8).flat_map(|s| [s, 0, s, 3, 2, 1]).collect();
     let read = diacraft_mxfile::read(law::recipe_page(&every_shape).as_bytes(), &diacraft_mxfile::Limits::default()).unwrap();
     let shapes: usize = read.doc.pages.get(0).map_or(0, |p| p.shapes.len());
     assert!(shapes >= 20, "{shapes} shapes");
@@ -86,13 +86,43 @@ fn the_recipe_reaches_the_mapping_and_not_only_the_file() {
     assert!(deepest >= 3, "groups nest: {deepest}");
 }
 
+/// The shapes draw.io draws itself hold the law with every value of the pool for their keys, turned and mirrored, alone and in groups.
+#[test]
+fn the_shapes_that_draw_io_draws_itself_hold_the_law_with_every_value_and_turn() {
+    for parent in [0u8, 4] {
+        for pick in 0..=255u8 {
+            let cells: Vec<u8> = (36..46u8).flat_map(|s| [s, parent, pick, 3, 2, 1]).collect();
+            law::check(&[vec![1], cells].concat());
+        }
+    }
+}
+
+/// The recipe reaches each of them: ten shapes with an outline and a name of draw.io's own.
+#[test]
+fn the_recipe_reaches_the_shapes_that_draw_io_draws_itself() {
+    let cells: Vec<u8> = (36..46u8).flat_map(|s| [s, 0, 1, 1, 2, 1]).collect();
+    let read = diacraft_mxfile::read(law::recipe_page(&cells).as_bytes(), &diacraft_mxfile::Limits::default()).unwrap();
+    let mut names: Vec<String> = Vec::new();
+    for shape in read.doc.pages.get(0).unwrap().shapes.iter() {
+        let rows = shape.sheet.sections.iter().filter(|s| s.name.as_str() == "User").flat_map(|s| &s.rows);
+        names.extend(
+            rows.filter(|r| r.name.as_deref() == Some("drawio_shape")).filter_map(|r| Some(r.cells.get("Value")?.value.as_ref()?.text().to_owned())),
+        );
+    }
+    names.sort();
+    assert_eq!(names, ["callout", "cloud", "cube", "curlyBracket", "doubleArrow", "folder", "module", "singleArrow", "umlFrame", "umlLifeline"]);
+}
+
 /// The recipe produces both glued and unresolved connector ends.
 #[test]
 fn the_recipe_reaches_the_connectors_and_their_glue() {
     // Six bytes a cell: a style, a parent, two numbers, flags and a label. A flags byte that is a multiple of 7 is a connector; its source is the cell the label byte's high bits name
-    // from its own place (here the next cell), and its target the one the second number's do (the cell after that). The cells between are shapes, and some are the children of a connector.
+    // from its own place (here the next cell), and its target the one the second number's do (the cell after that). The cells between are shapes, and some are the children of a connector,
+    // with a relative geometry (flags 73): they are its labels, so that an end which names one is unresolved.
     let cells: Vec<u8> = (0..120u8)
-        .flat_map(|i| if i % 3 == 0 { [28 + i % 8, 0, 4, 16, 0, 8] } else { [i % 28, if i % 5 == 0 { 4 } else { 0 }, 0, 3, 9, 0] })
+        .flat_map(|i| {
+            if i % 3 == 0 { [28 + i % 8, 0, 4, 16, 0, 8] } else { [i % 28, if i % 5 == 0 { 4 } else { 0 }, 0, 3, if i % 5 == 0 { 73 } else { 9 }, 0] }
+        })
         .collect();
     let read = diacraft_mxfile::read(law::recipe_page(&cells).as_bytes(), &diacraft_mxfile::Limits::default()).unwrap();
     let page = read.doc.pages.get(0).unwrap();
@@ -108,10 +138,11 @@ fn the_recipe_reaches_the_connectors_and_their_glue() {
     law::check(&[vec![1, 0], cells].concat());
 }
 
-/// A right-angle connector with two placed ends keeps its label. With no waypoint the engine gets the connector and its label anchor to route.
+/// A right-angle connector with two placed ends keeps its label. The reader draws its route, with a waypoint and without, and gives the engine nothing to route.
 #[test]
-fn the_recipe_reaches_route_candidates_and_their_labels() {
-    for (flags, should_route) in [(0, false), (14, true)] {
+fn the_recipe_reaches_drawn_routes_and_their_labels() {
+    // Flags 70 and 77 are a connector with a relative geometry, so that its own label has a place along the path: with any other the label stands midway between the ends.
+    for flags in [70, 77] {
         // The connector's label byte selects "x" and the next cell as source; 16 selects the cell after that as target.
         let cells = [28, 0, 4, 16, flags, 11, 0, 0, 0, 3, 2, 0, 0, 0, 0, 3, 2, 0];
         let read = diacraft_mxfile::read(law::recipe_page(&cells).as_bytes(), &diacraft_mxfile::Limits::default()).unwrap();
@@ -119,12 +150,7 @@ fn the_recipe_reaches_route_candidates_and_their_labels() {
         let edge = page.shapes.iter().find(|s| s.sheet.cells.contains_key("BeginX")).unwrap();
         let text = edge.text.as_ref().expect("the connector label");
         assert!(text.parts.iter().any(|p| matches!(p, diacraft_doc::TextPart::Chars(s) if s.as_ref() == "x")));
-        assert_eq!(read.report.to_route.len(), usize::from(should_route), "flags {flags}");
-        if should_route {
-            let routed = &read.report.to_route[0];
-            assert_eq!((routed.page, routed.id), (0, edge.id));
-            assert!(routed.label.is_some(), "the route carries the connector label's anchor");
-        }
+        assert!(read.report.to_route.is_empty(), "flags {flags}");
     }
 }
 

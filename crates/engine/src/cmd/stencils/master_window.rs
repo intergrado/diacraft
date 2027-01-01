@@ -2,21 +2,26 @@
 //!
 //! `master.edit` opens a master of the drawing, or of a stencil open for editing, in a window of its own and makes the window the active document; a master that is open in a
 //! window already is made active and no second window is made. `master.close` closes a window: with `update` true the window's page sheet, shapes and connects go into the
-//! master in one undo step of the master's owner named Edit Master (the instances follow, in the same step), with `update` false the changes are dropped, and with `update` left out the call is
+//! master in one undo step of the master's owner named Master Changes (the instances follow, in the same step), with `update` false the changes are dropped, and with `update` left out the call is
 //! refused. `master.properties` writes a master's name, prompt, search words and the other attributes of its row. `master.parts` lists the shapes of the active window as a tree.
 
 use std::sync::Arc;
 
-use diacraft_doc::{Cell, CellAddr, Document, Master, Value as CellValue};
+use diacraft_doc::{Cell, CellAddr, Document, Master, MasterMark, Value as CellValue};
 use serde_json::{Value, json};
 
 use crate::cmd::masters::{self, Target};
 use crate::cmd::params::{optional_bool, optional_whole};
 use crate::cmd::{CommandSpec, has_document, optional_text};
+use crate::draw::Problem;
+use crate::draw::protect::document_protection::DocumentProtection;
+use crate::draw::protect::guard;
 use crate::error::{Result, bad, failed};
 use crate::master_window::{self, Done, WINDOW_PAGE};
 use crate::session::{DocId, DocKind, SideKind, SideSpec, State};
 use crate::stencil::document_stencil;
+use crate::stencil::master_add::BELOW_SHAPES;
+use crate::stencil::store::master_follow::follow_rename;
 use crate::{Session, undo_label};
 
 /// The most characters of a master's prompt.
@@ -114,8 +119,8 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
             "Close Master Window",
             [],
             None,
-            "update: true or false, which the call must give. With true the page sheet, shapes and connection points of the window go into the master and the shapes that use it are updated, in one undo step of the master's document \
-             named Edit Master. With false the window's changes are dropped and nothing changes. An update that would reach more than 100000 shapes that use the master or change more than 1000000 of their members is refused, and so \
+            "update: true or false, which the call must give. With true the page sheet, shapes and connection points of the window go into the master and the shapes that use it are updated, in one undo step of the drawing \
+             named Master Changes. With false the window's changes are dropped and nothing changes. An update that would reach more than 100000 shapes that use the master or change more than 1000000 of their members is refused, and so \
              is one for a master that has gone. Nothing is then changed and the window stays open; document: text, optional, the id of the window to close (master:N, see document.list), the active master window when left out",
             has_document,
             close
@@ -126,7 +131,7 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
             ["Home", "Shapes"],
             None,
             "stencil: text, optional, the id of the stencil whose master is changed, as master.rename takes it; master: the master's id (a whole number or its text) or its name; \
-             name: text, optional. The name it takes, written as master.rename writes it; \
+             name: text, optional. The name it takes, written as master.rename writes it: the answer's taken is true when another master held it; \
              prompt: text, optional. At most 512 characters with no control character, the tile's tooltip; \
              keywords: text, optional, at most 1000 characters with no control character. They are the words a shape search finds the master by (its ShapeKeywords cell), an empty text for none; \
              icon_size: whole number from 0 to 4, optional. The size of the master's icon as the file keeps it: 1 normal, 2 tall, 3 wide, 4 double; \
@@ -163,10 +168,13 @@ fn open_window(s: &mut Session, owner: &DocId, doc: &Document, at: usize) -> Res
     const ID: &str = "master.edit";
     let master = doc.masters.get(at).ok_or_else(|| failed(ID, "the master is no longer there"))?;
     let window = master_window::window_document(doc, at).map_err(|problem| problem.into_engine(ID))?;
+    // A shape drawn in a master that has none takes the first number a master's shape has.
     let highest = crate::draw::page_stats(&window, WINDOW_PAGE).map_or(0, |(highest, _)| highest);
+    let highest = if highest == 0 { BELOW_SHAPES } else { highest };
     let title = format!("{} ({})", master_window::title_of(master), owner_title(s, owner));
     let state = State::fresh(Arc::new(window)).with_ids_above(WINDOW_PAGE, highest);
-    s.add_side(ID, SideSpec { kind: SideKind::Master { owner: owner.clone(), master: master.id }, title, state })
+    let kind = SideKind::Master { owner: owner.clone(), master: master.id, mark: master.mark.clone() };
+    s.add_side(ID, SideSpec { kind, title, state })
 }
 
 /// Opens a master in a window and makes the window active → `{document, owner, master, name, already_open, switched}`.
@@ -176,10 +184,14 @@ fn edit(s: &mut Session, p: &Value) -> Result<Value> {
     let target = masters::resolve(s, optional_text(p, "stencil", ID)?, ID)?;
     let owner = target.owner();
     let doc = s.document_of(&owner).ok_or_else(|| failed(ID, "no document open"))?;
+    // A master window would hold changes that Master shapes refuses at its end, so it does not open.
+    if DocumentProtection::of(&doc).masters {
+        return Err(guard::master_refusal().into_engine(ID));
+    }
     let at = masters::position(&document_stencil::opened(&doc), &key, ID, &target)?;
     let master = doc.masters.get(at).ok_or_else(|| failed(ID, "the master is no longer there"))?;
     let (master_id, name) = (master.id, masters::named(master));
-    let (window, already_open) = match s.master_window_of(&owner, master_id) {
+    let (window, already_open) = match s.master_window_of(&owner, master_id, &master.mark) {
         Some(open) => (open, true),
         None => (open_window(s, &owner, &doc, at)?, false),
     };
@@ -201,37 +213,44 @@ fn edit(s: &mut Session, p: &Value) -> Result<Value> {
 // --------------------------------------------------------------------------------------------------------------------------------------- close
 
 /// The window a `master.close` names, with its owner and master: the `document` param, else the active document, which must be a master window.
-fn window_of(s: &Session, p: &Value) -> Result<(DocId, DocId, u32)> {
+fn window_of(s: &Session, p: &Value) -> Result<(DocId, DocId, u32, MasterMark)> {
     const ID: &str = "master.close";
     let window = match optional_text(p, "document", ID)? {
         Some(text) => DocId::parse(text).map_err(|why| bad(ID, why))?,
         None => s.active_document().clone(),
     };
     let info = s.side_info(&window).filter(|_| window.kind() == DocKind::Master);
-    match info.and_then(|info| info.owner.zip(info.master)) {
-        Some((owner, master)) => Ok((window, owner, master)),
+    match info.and_then(|info| info.owner.zip(info.master).map(|(owner, master)| (owner, master, info.mark))) {
+        Some((owner, master, mark)) => Ok((window, owner, master, mark)),
+        // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
         None => Err(failed(ID, "No master window is open there: master.edit opens one, and document.list says which are open.")),
     }
 }
 
-/// Writes the window `window` of the master `master` of `owner` into the master, in one undo step of `owner` named Edit Master, and refreshes what uses it.
-fn update_owner(s: &mut Session, window: &DocId, owner: &DocId, master: u32) -> Result<Done> {
+/// Writes the window `window` of the master `master` of `owner` into the master, in one undo step of `owner` named Master Changes, and refreshes what uses it. Where the owner's master of that
+/// `ID` is another than the window's, the window's is gone.
+fn update_owner(s: &mut Session, window: &DocId, owner: &DocId, master: u32, mark: &MasterMark) -> Result<Done> {
     const ID: &str = "master.close";
     let window_doc = s.document_of(window).ok_or_else(|| failed(ID, "the window is no longer open"))?;
     s.in_document(ID, owner, |s| {
         let caps = s.master_update_caps();
         let update = {
             let doc = s.document_or(ID)?;
+            if doc.master(master).is_some_and(|held| !held.mark.same(mark)) {
+                return Err(Problem::failed(master_window::GONE).into_engine(ID));
+            }
             let ids = |page: u32| {
                 let (highest, count) = s.page_stats(page).unwrap_or((0, 0));
                 (highest.max(s.id_floor(page)), count)
             };
             master_window::plan(doc, &window_doc, master, &caps, &ids).map_err(|problem| problem.into_engine(ID))?
         };
-        let done = s.edit_if(undo_label::EDIT_MASTER, |doc| {
-            let done = master_window::apply(doc, update).map_err(|problem| problem.into_engine(ID))?;
-            let changed = done.changed;
-            Ok((done, changed))
+        let done = s.edit_if(undo_label::MASTER_CHANGES, |doc| {
+            masters::changing(doc, &[master], ID, |doc| {
+                let done = master_window::apply(doc, update).map_err(|problem| problem.into_engine(ID))?;
+                let changed = done.changed;
+                Ok((done, changed))
+            })
         })?;
         for (page, id) in &done.highest {
             s.note_id(*page, *id);
@@ -240,15 +259,22 @@ fn update_owner(s: &mut Session, window: &DocId, owner: &DocId, master: u32) -> 
     })
 }
 
-/// Closes a master window → `{document, owner, master, updated}` and, for an update, `{changed, instances, updated_instances, members_added, members_removed, ends_on_whole_shape, ends_unglued}`.
+/// Closes a master window → `{document, owner, master, updated}` and, for an update, `{changed, instances, updated_instances, members_added, members_removed, ends_on_whole_shape, ends_unglued}`, with `icon_kept` where the icon could not be drawn again.
 fn close(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "master.close";
     let update = optional_bool(p, "update", ID)?.ok_or_else(|| {
         bad(ID, "`update` is needed: true puts the changes of the window into the master and the shapes that use it, false drops them")
     })?;
-    let (window, owner, master) = window_of(s, p)?;
-    let done = if update { Some(update_owner(s, &window, &owner, master)?) } else { None };
-    s.side_take(ID, &window)?;
+    let (window, owner, master, mark) = window_of(s, p)?;
+    let done = if update {
+        let made = s.drawing_steps_made();
+        let done = update_owner(s, &window, &owner, master, &mark)?;
+        s.close_into_step(ID, &window, made)?;
+        Some(done)
+    } else {
+        s.side_take(ID, &window)?;
+        None
+    };
     let mut answer = json!({ "document": window.to_string(), "owner": owner.to_string(), "master": master, "updated": update });
     if let (Some(done), Value::Object(map)) = (done, &mut answer) {
         map.insert("changed".to_owned(), json!(done.changed));
@@ -260,6 +286,9 @@ fn close(s: &mut Session, p: &Value) -> Result<Value> {
         map.insert("ends_unglued".to_owned(), json!(done.unglued));
         if !done.unreadable.is_empty() {
             map.insert("connection_points_not_followed".to_owned(), json!(done.unreadable));
+        }
+        if done.icon_kept {
+            map.insert("icon_kept".to_owned(), json!(true));
         }
     }
     Ok(answer)
@@ -297,32 +326,42 @@ fn write_keywords(master: &mut Master, words: &str) -> Result<()> {
     Ok(())
 }
 
-/// Changes a master's attributes → `{stencil, master, name, changed}`.
+/// Changes a master's attributes → `{stencil, master, name, taken, changed}`.
 fn properties(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "master.properties";
     let key = crate::cmd::stencils::master_key(p, ID)?;
     let change = Change::read(p, ID, true)?;
     let target = masters::resolve(s, optional_text(p, "stencil", ID)?, ID)?;
-    s.in_document(ID, &target.owner(), |s| properties_in_active(s, &key, &change, &target))
+    s.in_document(ID, &target.owner(), |s| properties_in_active(s, &key, change, &target))
 }
 
 /// Changes the master in the active document, the drawing or a stencil open for editing.
-fn properties_in_active(s: &mut Session, key: &str, change: &Change, target: &Target) -> Result<Value> {
+fn properties_in_active(s: &mut Session, key: &str, mut change: Change, target: &Target) -> Result<Value> {
     const ID: &str = "master.properties";
     let doc = s.document_or(ID)?;
     let at = masters::position(&document_stencil::opened(doc), key, ID, target)?;
     masters::refuse_if_open(s, doc, at, target, ID)?;
-    if let Some(name) = &change.name
-        && masters::taken(doc, at, name)
-    {
-        return Err(bad(ID, format!("{} is taken in this stencil", crate::error::shown(name))));
+    // A name is written as Rename Master writes it: apart from the other masters' names.
+    let asked = change.name.take();
+    change.name = asked.as_deref().map(|name| masters::apart_except(doc, at, name));
+    if let Some(given) = &change.name {
+        masters::check_name(given).map_err(|rule| bad(ID, rule))?;
     }
+    let taken = change.name != asked;
     let universal = if change.name.is_some() { masters::universal_for(doc, at, ID)? } else { masters::Universal::Keep };
+    let id = doc.masters.get(at).map_or(0, |master| master.id);
     s.edit_if(undo_label::MASTER_PROPERTIES, |doc| {
-        let slot = doc.masters.get_mut(at).ok_or_else(|| failed(ID, "the master is no longer there"))?;
-        let master = Arc::make_mut(slot);
-        let changed = change.write(master, &universal)?;
-        Ok((json!({ "stencil": target.id(), "master": master.id, "name": masters::named(master), "changed": changed }), changed))
+        masters::changing(doc, &[id], ID, |doc| {
+            let slot = doc.masters.get_mut(at).ok_or_else(|| failed(ID, "the master is no longer there"))?;
+            let master = Arc::make_mut(slot);
+            let old = masters::instance_name(master);
+            let mut changed = change.write(master, &universal)?;
+            let name = masters::named(master);
+            if let (Some(old), Some(new)) = (old, &change.name) {
+                changed |= follow_rename(doc, id, &old, new);
+            }
+            Ok((json!({ "stencil": target.id(), "master": id, "name": name, "taken": taken, "changed": changed }), changed))
+        })
     })
 }
 
@@ -334,6 +373,7 @@ fn parts(s: &mut Session, _: &Value) -> Result<Value> {
     let window = s.active_document().clone();
     let master = s.side_info(&window).filter(|_| window.kind() == DocKind::Master).and_then(|info| info.master);
     let (Some(master), Some(doc)) = (master, s.document()) else {
+        // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
         return Err(failed(ID, "The active document is no master window: master.edit opens one."));
     };
     let listing = master_window::listing(doc);

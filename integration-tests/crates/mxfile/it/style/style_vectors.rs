@@ -1,12 +1,7 @@
-//! The vectors of the style specification, each test named after the vector or the rule it holds the reader to.
-//!
-//! This file has one section for each part it tests: the first is the style strings (S-R1 to S-R9, S-R17 to S-R23, of the style
-//! spec), as the module `style_strings`, and the second the labels (S-R25 and S-R26 of it), as the module `label`. Every input is a string a test
-//! writes by hand from the spec.
+//! The vectors of the style specification, each test named after the vector or the rule it holds the reader to. Every input is a string written by hand from the spec.
+//! The module `style_strings` has the style strings (S-R1 to S-R9, S-R17 to S-R23), and `label` the labels (S-R25 and S-R26).
 
-// ===== style strings =============================================================================================================================
-
-mod style_strings {
+pub(crate) mod style_strings {
     use std::sync::Arc;
 
     use diacraft_mxfile::style::keys::{def_ref, parse_decimal, parse_flag, parse_number, stencil_payload};
@@ -19,17 +14,17 @@ mod style_strings {
     use crate::limits;
 
     /// A read in progress with a cache of styles: what the model task will hold.
-    struct Run {
+    pub(crate) struct Run {
         cache: StyleCache,
         reading: Reading<'static>,
     }
 
     impl Run {
-        fn new() -> Run {
+        pub(crate) fn new() -> Run {
             Run { cache: StyleCache::new(), reading: Reading::new(limits()) }
         }
 
-        fn shape(&mut self, text: &str) -> Arc<Style> {
+        pub(crate) fn shape(&mut self, text: &str) -> Arc<Style> {
             self.cache.resolve(Some(text), CellKind::Shape, &mut self.reading).unwrap()
         }
 
@@ -38,7 +33,7 @@ mod style_strings {
         }
 
         /// What the report holds for `class`: its count and its cases.
-        fn warning(&self, class: &str) -> (u64, Vec<String>) {
+        pub(crate) fn warning(&self, class: &str) -> (u64, Vec<String>) {
             self.reading.report.warnings.get(class).map_or((0, Vec::new()), |n| (n.count, n.cases.clone()))
         }
 
@@ -49,7 +44,7 @@ mod style_strings {
         }
     }
 
-    const BAD: &str = "drawio_style_bad_value";
+    pub(crate) const BAD: &str = "drawio_style_bad_value";
     const IGNORED: &str = "drawio_style_keys_ignored";
 
     const VECTORS: &str = include_str!("style_vectors.tsv");
@@ -119,7 +114,7 @@ mod style_strings {
             .collect()
     }
 
-    fn rgb(r: u8, g: u8, b: u8) -> Colour {
+    pub(crate) fn rgb(r: u8, g: u8, b: u8) -> Colour {
         Colour::rgb(r, g, b)
     }
 
@@ -150,7 +145,7 @@ mod style_strings {
         lines.join(";")
     }
 
-    fn paints(style: &Style) -> Paints {
+    pub(crate) fn paints(style: &Style) -> Paints {
         style.paints(Parent::Layer)
     }
 
@@ -498,7 +493,7 @@ mod style_strings {
         let mut run = Run::new();
         // V14 of the mapping spec: spacing 2, spacingLeft 4.
         let a = run.shape("fontSize=12;fontFamily=Helvetica;fontStyle=3;align=left;verticalAlign=top;spacing=2;spacingLeft=4");
-        assert_eq!(a.margins(), Margins { top: 2.0, right: 2.0, bottom: 2.0, left: 6.0 });
+        assert_eq!(a.margins(), Margins { top: 7.0, right: 2.0, bottom: 2.0, left: 6.0 });
         assert_eq!(a.font_style(), FontStyle { bold: true, italic: true, underline: false, strike: false });
         assert_eq!((a.align(), a.vertical_align()), (HAlign::Left, VAlign::Top));
         assert_eq!(a.text(Key::FontFamily), Some("Helvetica"));
@@ -542,7 +537,7 @@ mod style_strings {
         assert_eq!(run.shape("rounded=1;arcSize=-4").corner(Corners::Box), Some(Radius::Percent(0.0)));
         assert_eq!(run.shape("rounded=1;arcSize=30").corner(Corners::Polygon), Some(Radius::Px(15.0)));
         assert_eq!(run.shape("rounded=1;arcSize=-30").corner(Corners::Polygon), Some(Radius::Px(0.0)));
-        assert_eq!(run.shape("rounded=1;absoluteArcSize=1").corner(Corners::Box), Some(Radius::Px(7.5)), "the default 15, halved");
+        assert_eq!(run.shape("rounded=1;absoluteArcSize=1").corner(Corners::Box), Some(Radius::Px(10.0)), "the default 20, halved");
         assert_eq!(run.shape("absoluteArcSize=1;arcSize=24").corner(Corners::Box), None, "no `rounded`, no corner");
         assert_eq!(run.shape("").corner(Corners::Polygon), None);
         // A connector rounds its bends by default, 10 px, and `rounded=0` stops it.
@@ -808,11 +803,14 @@ mod style_strings {
             assert!(Key::from_name(name).is_some(), "{name} is a key the mapping spec reads");
         }
         // Beyond the table: the effects the model task counts, the stencil icons that M-KEEP keeps, the direction of a label's paragraphs (S-R40), the aspect that
-        // `LockAspect` is written as (S-R21), the border that makes a connector's label cell a box, `nl2Br` (S-R26) and the turn of the sides (S-R30).
-        let more = names.iter().copied().filter(|n| !table.contains(n)).collect::<Vec<_>>().join(" ");
-        assert_eq!(more, "aspect comic glass grIcon labelBorderColor nl2Br portConstraintRotation prIcon resIcon rough sketch textDirection");
-        assert_eq!(Key::ALL.len(), 93 + 12);
-        for name in ["", "Html", "fillcolor", "fillColor ", "pointerEvents", "jettySize", "libavoidRouting", "childLayout", "fontSource"] {
+        // `LockAspect` is written as (S-R21), the border that makes a connector's label cell a box, `nl2Br` (S-R26), the turn of the sides and that of the fixed points (S-R30), the two keys of a container that has no size, and the four of a fill of marks (S-R69). The keys of a few shapes have a test of their own.
+        let everywhere = |name: &&str| Key::from_name(name).is_some_and(|key| key.shapes().is_none());
+        let more = names.iter().copied().filter(|n| !table.contains(n)).filter(everywhere).collect::<Vec<_>>().join(" ");
+        assert_eq!(
+            more,
+            "anchorPointDirection aspect comic fillStyle fillWeight glass grIcon groupPadding hachureAngle hachureGap jettySize jumpSize labelBorderColor legacyAnchorPoints nl2Br noJump orthogonal perimeterSpacing portConstraintRotation prIcon resIcon rough segment sketch sourceJettySize sourcePerimeterSpacing stencilFlipH stencilFlipV targetJettySize targetPerimeterSpacing textDirection transparentBounds"
+        );
+        for name in ["", "Html", "fillcolor", "fillColor ", "pointerEvents", "libavoidRouting", "childLayout", "fontSource"] {
             assert!(Key::from_name(name).is_none(), "{name:?}");
         }
         assert!(Key::ALL.iter().filter(|k| k.is_effect()).map(|k| k.name()).eq(["glass", "sketch", "comic", "rough"]));

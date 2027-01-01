@@ -1,0 +1,58 @@
+# DiaCraft's Help in Brazilian Portuguese: the topic `electrical-diagrams`.
+# Original AI-assisted translation written for DiaCraft from the meaning of the English text, by the Brazilian Portuguese style note in
+# docs/translating.md and the glossary i18n/app/locales/pt-br/glossary.tsv. No other program's translation was consulted.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Draw electrical and electronic schematics	Desenhar esquemas elétricos e eletrônicos
+summary	Draw circuits, logic, wiring, telecom and radio diagrams with the twenty Electrical Engineering stencils, and label each part with its designator.	Desenhe diagramas de circuitos, lógica, fiação, telecomunicações e rádio com os vinte estênceis de engenharia elétrica e dê a cada componente o designador dele.
+keywords	electrical, electronic, schematic, circuit, resistor, capacitor, inductor, diode, transistor, switch, relay, logic gate, integrated circuit, transformer, terminal, connector, wiring, telecom, radio, microwave	elétrica, eletrônica, esquema, circuito, resistor, capacitor, indutor, diodo, transistor, chave, interruptor, relé, porta lógica, circuito integrado, transformador, terminal, conector, fiação, telecomunicações, rádio, micro-ondas
+para	Twenty stencils in **More Shapes**, **Engineering**, **Electrical Engineering** hold the symbols of electrical and electronic drawings. Each stencil is closed in a new drawing: open it from **More Shapes**, or start from a template that opens it.	Vinte estênceis em **Mais formas**, **Engenharia**, **Engenharia elétrica** têm os símbolos dos desenhos elétricos e eletrônicos. Em um desenho novo, todos estão fechados: abra um em **Mais formas**, ou comece com um modelo que o abre.
+para	To see each symbol first, read [Electrical Engineering stencils: A to Q](topic:stencils-electrical-engineering-1), [Electrical Engineering stencils: R to S](topic:stencils-electrical-engineering-2) and [Electrical Engineering stencils: T to V](topic:stencils-electrical-engineering-3).	Para ver cada símbolo antes, leia [Estênceis de engenharia elétrica: de A a Q](topic:stencils-electrical-engineering-1), [Estênceis de engenharia elétrica: de R a S](topic:stencils-electrical-engineering-2) e [Estênceis de engenharia elétrica: de T a V](topic:stencils-electrical-engineering-3).
+cell	Stencil	Estêncil
+cell	For	Para
+cell	Fundamental Items	Fundamental Items
+cell	resistors, capacitors, inductors, sources, batteries, ground, fuses, lamps, bells, microphones, antennas	resistores, capacitores, indutores, fontes, baterias, terra, fusíveis, lâmpadas, campainhas, microfones, antenas
+cell	Semiconductors and Electron Tubes	Semiconductors and Electron Tubes
+cell	diodes, transistors, thyristors, field-effect transistors, electron tubes	diodos, transistores, tiristores, transistores de efeito de campo, válvulas eletrônicas
+cell	Switches and Relays	Switches and Relays
+cell	switches, contacts, push buttons, relays, breakers, limit and level switches	chaves, contatos, botões de pressão, relés, disjuntores, chaves de fim de curso e de nível
+cell	Transmission Paths	Transmission Paths
+cell	conductors, cables, buses, terminals and the marks drawn on a path	condutores, cabos, barramentos, terminais e as marcas desenhadas em um percurso
+cell	Qualifying Symbols	Qualifying Symbols
+cell	the marks that say how windings are joined and what kind of current flows	as marcas que dizem como os enrolamentos são ligados e que tipo de corrente passa
+cell	Integrated Circuit Components	Integrated Circuit Components
+cell	building blocks of a chip, multiplexers, decoders, registers, counters, converters	os blocos de um chip, multiplexadores, decodificadores, registradores, contadores, conversores
+cell	Composite Assemblies	Composite Assemblies
+cell	amplifiers, rectifiers, repeaters, modulators and other assemblies	amplificadores, retificadores, repetidores, moduladores e outros conjuntos
+cell	Analog and Digital Logic	Analog and Digital Logic
+cell	logic gates, flip-flops, function generators, amplifiers and converters with pins you choose	portas lógicas, flip-flops, geradores de função, amplificadores e conversores com os pinos que você escolhe
+cell	Maintenance Symbols	Maintenance Symbols
+cell	the signal generators and test points of a maintenance drawing	os geradores de sinal e os pontos de teste de um desenho de manutenção
+cell	Maps and Charts	Maps and Charts
+cell	the stations, exchanges and lines of a network map	as estações, as centrais e as linhas de um mapa de rede
+cell	Rotating Equipment and Mechanical Functions	Rotating Equipment and Mechanical Functions
+cell	machines, armatures, brushes, fields, couplings and brakes	máquinas, induzidos, escovas, campos, acoplamentos e freios
+cell	Telecom Switch and Peripheral Equipment	Telecom Switch and Peripheral Equipment
+cell	switching stages, frequency bands, recorders and other telecom equipment	estágios de comutação, faixas de frequência, gravadores e outros equipamentos de telecomunicações
+cell	Terminals and Connectors	Terminals and Connectors
+cell	terminals, plugs, sockets and multi-conductor connectors	terminais, plugues, tomadas e conectores de vários condutores
+cell	Transformers and Windings	Transformers and Windings
+cell	transformers, windings, chokes and induction regulators	transformadores, enrolamentos, bobinas de choque e reguladores de indução
+cell	VHF-UHF-SHF	VHF-UHF-SHF
+cell	waveguides, resonators, filters and other parts of radio-frequency circuits	guias de onda, ressonadores, filtros e outras partes de circuitos de radiofrequência
+para	Five stencils are older versions of the stencils beside them: **Fundamental Items (Classic)**, **Semiconductors and Electron Tubes (Classic)**, **Switches and Relays (Classic)**, **Transmission Paths (Classic)** and **Qualifying Symbols (Classic)**. Their shapes are smaller, and a drawing made with the older shapes keeps them.	Cinco estênceis guardam a versão mais antiga de outro estêncil, ao lado dele: **Fundamental Items (Classic)**, **Semiconductors and Electron Tubes (Classic)**, **Switches and Relays (Classic)**, **Transmission Paths (Classic)** e **Qualifying Symbols (Classic)**. As formas deles são menores, e um desenho feito com as formas mais antigas as mantém.
+heading	Label a part with its designator	Identificar um componente com o designador
+para	Most parts drop with a **Label** under the symbol: R1 for a resistor, C1 for a capacitor, L1 for an inductor. The label shows the part's **Label** shape data.	A maioria dos componentes vem com um **Label** abaixo do símbolo: R1 para um resistor, C1 para um capacitor, L1 para um indutor. Esse rótulo mostra o campo **Label** dos dados da forma do componente.
+item	Select the part.	Selecione o componente.
+item	Open **Shape Data** and type the designator in **Label**, for example R12.	Abra **Dados da forma** e digite o designador em **Label**, por exemplo R12.
+para	The label under the symbol changes with it. Drag the label's yellow handle to move it.	O rótulo abaixo do símbolo muda também. Arraste a alça amarela do rótulo para movê-lo.
+heading	Turn and connect parts	Girar e ligar componentes
+para	A part's connection points are at the ends of its leads. Glue a connector to a point, or to the part as a whole, and it follows the part when you move it. Turn a part with its rotation handle: the label stays level on the page.	Os pontos de conexão de um componente ficam nas pontas dos terminais dele. Prenda um conector a um ponto, ou ao componente inteiro, e ele acompanha o componente quando você o move. Gire um componente com a alça de rotação dele: o rótulo continua na horizontal na página.
+para	Most symbols keep their proportions when you drag a corner. A part that holds options, such as a logic gate's inputs or a building block's pins, takes them in **Shape Data**.	A maioria dos símbolos mantém as proporções quando você arrasta um canto. Um componente com opções, como as entradas de uma porta lógica ou os pinos de um bloco, as recebe em **Dados da forma**.
+heading	Choose how a part is drawn	Escolher como um componente é desenhado
+para	Some parts change their picture with a value:	Alguns componentes mudam de desenho conforme um valor:
+item	A **Photodiode** drops with light falling on it. To make it a light-emitting diode, open **Shape Data** and set **Type** to **Light emitting**.	Um **Photodiode** vem com luz incidindo nele. Para transformá-lo em um diodo emissor de luz, abra **Dados da forma** e defina **Type** como **Light emitting**.
+item	The classic **Mercury switch 2** tilts to the side that you set in **Switch position**.	O **Mercury switch 2** clássico se inclina para o lado que você define em **Switch position**.
+item	A **3-phase delta 2** shows a ground sign where you set it in **Ground**.	Um **3-phase delta 2** mostra um símbolo de terra onde você o define em **Ground**.
+item	To ground a **3-phase delta 1**, right-click it and select **Grounded**. To remove the ground, right-click it and select **Ungrounded**.	Para aterrar um **3-phase delta 1**, clique nele com o botão direito e selecione **Aterrado**. Para remover o aterramento, clique nele com o botão direito e selecione **Não aterrado**.
+heading	About the symbols	Sobre os símbolos
+para	The symbols are DiaCraft's own drawings of familiar electrical forms, made from public descriptions. They are not copies of any published symbol set, and DiaCraft does not claim that they follow one.	Os símbolos são desenhos do próprio DiaCraft de formas elétricas conhecidas, feitos a partir de descrições públicas. Eles não são cópias de nenhum conjunto de símbolos publicado, e o DiaCraft não afirma que sigam algum.

@@ -10,7 +10,6 @@ use egui::Painter;
 use super::gesture::{Gesture, Mode};
 use super::snapping::{Mark, sent};
 use crate::app::DiacraftApp;
-use crate::canvas::snap_reader::Kind;
 use crate::edit::Cx;
 use crate::edit::Tool;
 use crate::edit::geom::P;
@@ -82,7 +81,7 @@ impl DiacraftApp {
             return false;
         };
         // The page is asked for first: an answer that has come since counts in the key.
-        let ready = self.snap_ready(cx.page, &moving, Kind::Point(using));
+        let ready = self.snap_ready(cx.page, &moving, self.kind_of_place(cx.page, using, &moving));
         let key = Key { at, alt, scale: cx.view.scale(), page: cx.page, revision: self.session.revision(), reads: self.ui.edit.reads_done };
         let held = &self.ui.edit.extend;
         if held.key == Some(key) && held.of_end == (using == Use::Connect) {
@@ -140,7 +139,7 @@ impl DiacraftApp {
                 return None;
             }
             let mut found = Vec::new();
-            let at = self.land_tool(cx, p, press, &mut found);
+            let at = self.land_tool(cx, p, (press, None), &mut found);
             let on = follows(&found).then_some((at, on_tangent(&found)));
             marks.extend(found.into_iter().filter(|mark| matches!(mark, Mark::Extension { .. })));
             on

@@ -2,3 +2,4 @@
 
 pub(crate) mod formula_glue;
 pub(crate) mod pages;
+pub(crate) mod stream;

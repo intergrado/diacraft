@@ -9,7 +9,7 @@ mod product;
 use diacraft_doc::RowKey;
 
 use super::figure::harness_tests::{self as harness, Built};
-use super::figure::{Facts, Kind, leaving};
+use super::figure::{Facts, Kind, direction};
 
 const FAMILIES: [Family; 7] = [
     ("Basic", &crate::stencil::basic::facts::FACTS),
@@ -112,7 +112,7 @@ fn place(b: &Built, x: f64, y: f64) -> (f64, f64) {
 }
 
 #[test]
-fn the_connection_points_stand_where_the_spec_records_them_and_leave_the_way_a_connector_arrives_reversed() {
+fn the_connection_points_stand_where_the_spec_records_them_and_face_the_way_a_connector_arrives() {
     none(every(|b, us| {
         if us {
             return Vec::new();
@@ -128,7 +128,7 @@ fn the_connection_points_stand_where_the_spec_records_them_and_leave_the_way_a_c
             if (x - want.0).abs() > 0.004 || (y - want.1).abs() > 0.004 {
                 bad.push(format!("point {}: ({x:.4}, {y:.4}), the spec ({:.4}, {:.4})", i + 1, want.0, want.1));
             }
-            let (wx, wy) = leaving(mark.arrival);
+            let (wx, wy) = direction(mark.arrival);
             if (dx - wx).abs() > 1e-6 || (dy - wy).abs() > 1e-6 {
                 bad.push(format!("point {}: direction ({dx}, {dy}), want ({wx}, {wy})", i + 1));
             }

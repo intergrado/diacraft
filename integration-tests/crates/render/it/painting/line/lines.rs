@@ -353,6 +353,53 @@ fn a_dashed_compound_line_dashes_each_band_alike_and_says_it_is_an_approximation
 }
 
 #[test]
+fn a_dash_of_a_compound_line_ends_in_one_round_cap_over_the_whole_width_with_the_gap_open_in_it() {
+    // A double line 0.3 inch heavy, dashed with a round cap. The first mark runs from 0.5 to 2.6 and its caps are of 0.15 inch: to 2.75 on the line's middle, and 0.04 past the mark at the
+    // line's edge. Each band with a cap of its own ends 0.05 past the mark at its middle, and leaves its corners bare.
+    let pic = draw(&one_page(vec![compound(1).cell("LinePattern", "2")]));
+    for (x, y) in [(2.70, 2.075), (2.70, 1.925), (0.40, 2.075), (0.40, 1.925), (2.625, 2.135)] {
+        assert!(pic.is_dark(x, y), "in the round end of the whole line, at ({x}, {y}): {:?}", pic.at(x, y));
+    }
+    for (x, y) in [(2.70, 2.0), (2.62, 2.03), (0.45, 2.0), (2.72, 2.12), (2.70, 2.14), (0.38, 1.88), (2.77, 2.06)] {
+        assert!(pic.is_white(x, y), "the slit, or past the round end, at ({x}, {y}): {:?}", pic.at(x, y));
+    }
+    // The end and the dash are one piece of ink: no lighter line where they meet.
+    for k in 0..220 {
+        let x = 0.42 + f64::from(k) / 100.0 + 0.005;
+        assert!(pic.is(x, 2.095, (0, 0, 0), 2), "no seam at {x}: {:?}", pic.at(x, 2.095));
+    }
+}
+
+#[test]
+fn a_dot_of_a_compound_line_is_a_disc_with_the_gap_open_in_it_and_flat_and_square_dashes_stay_bands() {
+    // Pattern 3 is a dot at the begin and every 5 weights and one more: a disc 0.3 inch across.
+    let dots = draw(&one_page(vec![compound(1).cell("LinePattern", "3")]));
+    for (x, y) in [(0.5, 2.1), (0.5, 1.9), (0.6, 2.075), (0.4, 1.925)] {
+        assert!(dots.is_dark(x, y), "the disc at ({x}, {y}): {:?}", dots.at(x, y));
+    }
+    for (x, y) in [(0.5, 2.0), (0.6, 2.0), (0.62, 2.12), (1.0, 2.1)] {
+        assert!(dots.is_white(x, y), "the slit, or past the disc, at ({x}, {y}): {:?}", dots.at(x, y));
+    }
+    // Under a flat or a square cap each band ends square, as wide as it is: the corner of a mark is ink where a round end would leave it bare.
+    let square = draw(&one_page(vec![compound(1).cell("LinePattern", "2").cell("LineCap", "2")]));
+    assert!(square.is_dark(2.63, 2.14) && square.is_white(2.67, 2.14), "half a band's width past the mark: {:?}", square.at(2.63, 2.14));
+}
+
+#[test]
+fn the_dashes_of_a_compound_line_round_a_corner_end_level_with_one_another() {
+    // An elbow in two bands: the inner band is the shorter way round. Dashed by itself, each would lose the other's step past the corner; the dashes of the line are those of its path.
+    let elbow = polyline(&[(1.0, 1.0), (3.0, 1.0), (3.0, 3.0)], 0.2, 0).cell("CompoundType", "1").cell("LinePattern", "9");
+    let pic = draw(&one_page(vec![elbow]));
+    let ends = |x: f64| {
+        let ink: Vec<bool> = (110..300).map(|k| pic.is_dark(x, f64::from(k) / 100.0 + 0.005)).collect();
+        (1..ink.len()).filter(|k| ink[*k] != ink[*k - 1]).collect::<Vec<_>>()
+    };
+    let (inner, outer) = (ends(3.0 - 0.0667), ends(3.0 + 0.0667));
+    assert!(inner.len() >= 3 && inner.len() == outer.len(), "{inner:?} and {outer:?}");
+    assert!(inner.iter().zip(&outer).all(|(a, b)| a.abs_diff(*b) <= 1), "the marks lie side by side: {inner:?} and {outer:?}");
+}
+
+#[test]
 fn a_compound_line_with_an_end_draws_the_end_once_at_the_lines_full_size() {
     // The line end is drawn once at the stroke's full size, whatever the bands; the bands stop behind it. A 0.1 inch line's number 4 is 2 units of (0.035 + 0.1) back from the tip.
     let pic = draw(&one_page(vec![line(0.1, 1, 1).cell("CompoundType", "1").cell("EndArrow", "4").cell("EndArrowSize", "2")]));

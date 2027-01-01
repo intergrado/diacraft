@@ -2,7 +2,7 @@
 id: find-and-replace
 title: Find and replace text
 summary: The Find and Replace dialogs: look for words in shape text, data, names and user-defined cells, on a selection, a page or all pages, and replace them.
-keywords: find, replace, search, find next, replace all, match case, whole words, shape text, shape data, shape name, user-defined cell, special, wildcard, tab character, line break, ctrl+f
+keywords: find, replace, search, find next, replace all, match case, whole words, full-width, half-width, katakana, hiragana, shape text, shape data, shape name, user-defined cell, special, wildcard, tab character, line break, ctrl+f
 description: Find words in DiaCraft's shape text, shape data, shape names and cells on a selection, a page or every page, and replace them one at a time or all at once.
 ---
 The Find dialog looks for words in your drawing and shows each place it finds them. The Replace dialog also changes what it finds. Both float over the drawing area: you can move them, and you can click, scroll and edit the drawing while they are open.
@@ -25,8 +25,12 @@ DiaCraft shows the page of the match, selects its shape and moves the view to it
 ## Options {#options}
 
 - **Match case** finds only text with the same capitals as you typed.
+- **Match character width** finds only text in the width you typed, full-width or half-width.
 - **Find whole words only** skips a match inside a longer word.
+- **Match Kana type** finds only the Kana you typed, Hiragana or Katakana.
 - **Special** puts a code into **Find what:** for a character you cannot type in the box. The codes are **Tab character**, **Manual line break**, **Optional hyphen**, and **Any character**, which matches any one character.
+
+All four boxes are clear when a dialog opens. A search then takes full-width and half-width characters, and Hiragana and Katakana, as the same.
 
 ## Replace {#replace}
 
@@ -38,4 +42,6 @@ The Replace dialog has **Find what:** and **Replace with:**, each with the earli
 
 ## What stops a search {#refused}
 
-The dialog says in words why it cannot search: nothing is typed in **Find what:**, no box of **Search in** is ticked, or **Selection** is chosen with nothing selected. Replace leaves a match in a shape on a locked layer as it is, and when every match left is on a locked layer it says so and changes nothing.
+The dialog says in words why it cannot search: nothing is typed in **Find what:**, no box of **Search in** is ticked, or **Selection** is chosen with nothing selected.
+
+Replace leaves a match in a shape on a locked layer as it is, and also a match in a text that is locked against editing. When every match left is locked in one of these ways, it says so and changes nothing.

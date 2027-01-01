@@ -2,15 +2,18 @@
 //! attribute of one MiB that every group of every shape inherits**. Each has a counted cost test (the work is linear, and the figures are exact), and a counted run beside a yardstick
 //! of plain content of the same size (`--ignored`, printed). The two that must hold in a child process, under `ulimit -v 3000000`, are
 //! **refused and not aborted** (a million shapes) and **read within the address space** (the definitions and the one-MiB attribute).
+//! The memory limit of a child process is a thing of Unix.
 
 use std::sync::Arc;
 
 use diacraft_doc::{DefFamily, HeldGroup, MAX_DEFINITIONS};
 use diacraft_odg::{Limits, read, read_partial};
+#[cfg(unix)]
 use diacraft_testkit_base::cost;
 
 use crate::support::drawing::Drawing;
 
+#[cfg(unix)]
 const SCENARIO: &str = "ODFTAG2_COST_SCENARIO";
 
 /// The six families of definitions, each with the element that makes one and the attributes that name it.
@@ -164,6 +167,7 @@ fn a_one_mebibyte_attribute_of_a_style_is_shared_by_every_group_of_every_shape()
 }
 
 /// The scenarios of the child processes, each under `ulimit -v 3000000`: they end in an error or a document, never an abort.
+#[cfg(unix)]
 #[test]
 #[ignore = "run by the tests of this file in a child process"]
 fn child() {
@@ -210,6 +214,7 @@ fn child() {
     }
 }
 
+#[cfg(unix)]
 #[test]
 #[cfg_attr(
     target_os = "macos",
@@ -221,6 +226,7 @@ fn a_million_shapes_that_each_hold_all_the_groups_are_refused_and_do_not_abort()
     assert!(stdout.contains("RESULT a_million_shapes class="), "{stdout}");
 }
 
+#[cfg(unix)]
 #[test]
 #[cfg_attr(
     target_os = "macos",
@@ -248,6 +254,7 @@ fn the_paragraphs_of_a_text_cost_the_same_each() {
     assert!(b - a >= 1_000 * 3, "and a paragraph and its span are charged: {}", b - a);
 }
 
+#[cfg(unix)]
 #[test]
 #[cfg_attr(
     target_os = "macos",
@@ -258,6 +265,7 @@ fn the_definitions_of_every_family_at_the_cap_are_read_within_the_address_space(
     assert!(ended_well, "the child aborted, or its assertion failed: {stdout}");
 }
 
+#[cfg(unix)]
 #[test]
 #[cfg_attr(
     target_os = "macos",

@@ -11,7 +11,7 @@ use serde_json::{Value as Json, json};
 use crate::draw::shapes::edit::{doc, drop_shape, num};
 use crate::{blank_session, check_session, run};
 
-fn near(a: f64, b: f64) -> bool {
+pub(super) fn near(a: f64, b: f64) -> bool {
     (a - b).abs() < 1.0e-6
 }
 
@@ -36,7 +36,7 @@ fn master_name(d: &Document, page: u32, id: u32) -> Option<String> {
 }
 
 /// The formula of a cell directly under shape `id` of page `page`, if it holds one of its own.
-fn formula(d: &Document, page: u32, id: u32, cell: &str) -> Option<String> {
+pub(super) fn formula(d: &Document, page: u32, id: u32, cell: &str) -> Option<String> {
     let at = d.find_shape(Owner::Page(page), id)?;
     match &d.shape(&at)?.sheet.cell(cell)?.formula {
         FormulaSlot::Local(f) => Some(f.source.to_string()),
@@ -45,7 +45,7 @@ fn formula(d: &Document, page: u32, id: u32, cell: &str) -> Option<String> {
 }
 
 /// The value of a cell directly under shape `id` of page `page`, by inheritance.
-fn value(d: &Document, page: u32, id: u32, cell: &str) -> f64 {
+pub(super) fn value(d: &Document, page: u32, id: u32, cell: &str) -> f64 {
     let at = d.find_shape(Owner::Page(page), id).unwrap_or_else(|| panic!("no shape {id} on page {page}"));
     let res = diacraft_doc::Resolver::new(d);
     let found = res.resolve(&SheetRef::Shape(at), &CellAddr::direct(cell)).unwrap();
@@ -77,7 +77,7 @@ fn renumbered(answer: &Json) -> Vec<(u32, u32)> {
 }
 
 /// The new `ID` of the shape that had `was`, from the answer.
-fn now_of(answer: &Json, was: u32) -> u32 {
+pub(crate) fn now_of(answer: &Json, was: u32) -> u32 {
     renumbered(answer).iter().find(|(w, _)| *w == was).map(|(_, now)| *now).unwrap_or_else(|| panic!("shape {was} took no new ID: {answer}"))
 }
 
@@ -91,7 +91,7 @@ fn put(s: &mut Session, page: u32, id: u32, addr: CellAddr, cell: Cell) {
     .unwrap();
 }
 
-fn set_formula(s: &mut Session, page: u32, id: u32, cell: &str, text: &str) {
+pub(super) fn set_formula(s: &mut Session, page: u32, id: u32, cell: &str, text: &str) {
     run(s, "sheet.set_cell", json!({"page": page, "id": id, "cell": cell, "formula": text}));
 }
 
@@ -364,15 +364,7 @@ fn v22_an_end_glued_to_the_whole_of_a_drawn_shape_stays_glued_to_the_whole_of_th
     let drawn = run(&mut s, "shape.draw", json!({"page": 1, "tool": "rectangle", "points": [[6.0, 3.5], [8.0, 5.0]]}));
     let d2 = u32::try_from(drawn["id"].as_u64().unwrap()).unwrap();
     assert!(doc(&s).shape(&doc(&s).find_shape(Owner::Page(1), d2).unwrap()).unwrap().master.is_none(), "a drawn shape has no master");
-    // DiaCraft's drawn rectangle has connection points of its own; the reference's had none, so the end was glued to its whole: take them away.
-    s.edit("test: no points", |d| {
-        let page = Arc::make_mut(d.pages.get_mut(0).unwrap());
-        let at = (0..page.shapes.len()).find(|at| page.shapes.get(*at).unwrap().id == d2).unwrap();
-        let shape = Arc::make_mut(page.shapes.get_mut(at).unwrap());
-        Arc::make_mut(&mut shape.sheet).sections.retain(|sec| sec.name.as_str() != "Connection");
-        Ok(())
-    })
-    .unwrap();
+    // A drawn rectangle holds no connection point, so an end on it is glued to its whole.
     let middle = {
         let d = doc(&s);
         let (x, y) = (num(d, a, "PinX"), num(d, a, "PinY"));
@@ -688,7 +680,7 @@ fn v27_an_item_of_a_list_changed_takes_its_place_with_a_new_id_at_its_masters_si
 }
 
 /// Drops `master` on page `page`. → its `ID`.
-fn id_on(s: &mut Session, page: u32, master: &str, x: f64, y: f64) -> u32 {
+pub(super) fn id_on(s: &mut Session, page: u32, master: &str, x: f64, y: f64) -> u32 {
     u32::try_from(run(s, "shape.drop", json!({"master": master, "page": page, "x": x, "y": y}))["id"].as_u64().unwrap()).unwrap()
 }
 
@@ -731,7 +723,7 @@ fn container_list_and_callout_ties_follow_the_new_id_on_both_sides_in_their_orde
     let members = ids(&run(&mut s, "container.info", json!({"ids": [k]}))["containers"][0]["members"]);
     assert!(members.contains(&na) && members.contains(&b) && !members.contains(&a), "the container holds the new shape: {members:?}");
     let held = run(&mut s, "container.info", json!({"ids": [na]}));
-    assert_eq!(held["held_by"], json!([{"id": na, "containers": [k]}]), "the new shape is in the container: {held}");
+    assert_eq!(held["held_by"], json!([{"id": na, "container": k, "containers": [k]}]), "the new shape is in the container: {held}");
     let listed = run(&mut s, "callout.list", json!({"id": callout}));
     assert_eq!(listed["target"].as_u64(), Some(u64::from(na)), "the callout points at the new shape: {listed}");
     let callouts = ids(&run(&mut s, "callout.list", json!({"id": na}))["callouts"]);
@@ -939,7 +931,7 @@ fn a_formula_of_the_page_naming_it_by_page_and_name_follows_the_new_name() {
     run(&mut s, "shape.change", json!({"ids": [rect], "master": "ellipse"}));
     let d = doc(&s);
     assert_eq!(formula(d, 1, diamond, "Width").as_deref(), Some("Pages[Page-1]!Ellipse!Width"));
-    assert_eq!(formula(d, 1, diamond, "Height").as_deref(), Some("pages['Page-1']!Ellipse!Height+Ellipse!Width*0"));
+    assert_eq!(formula(d, 1, diamond, "Height").as_deref(), Some("pages[Page-1]!Ellipse!Height+Ellipse!Width*0"));
     assert_eq!(formula(d, 1, m, "Angle").as_deref(), Some("Pages[Page-1]!Ellipse!Angle"), "a member");
     assert_eq!(user_formula(d, 1, group, "Wide").as_deref(), Some("Pages[Page-1]!Ellipse!Width"), "the group");
     let wide =

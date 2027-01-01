@@ -3,6 +3,11 @@
 //! lists the categories and maps each field to its function. The decisions the specs leave open are in
 //! `docs/commands/clipboard.md`, "Fields".
 
+mod date_defaults;
+mod file_fields;
+mod inherited_formulas;
+mod truths;
+
 use std::sync::Arc;
 
 use diacraft_doc::{Cell, Document, Owner, Row, RowKey, Section, SectionKey, Shape, Value};
@@ -13,6 +18,7 @@ use serde_json::{Value as Json, json};
 use crate::draw::data::hyperlinks::edit_shape;
 use crate::draw::shapes::edit::{doc, drop_shape};
 use crate::{bad_params_msg, blank_session, check_session, run, snapshot};
+use diacraft_engine::draw::worked::Worked;
 
 /// 2026-01-01T00:00:00Z.
 const NEW_YEAR: i64 = 1_767_225_600;
@@ -375,6 +381,36 @@ fn the_choices_are_the_categories_of_the_dialog_with_the_fields_of_each() {
     assert!(data["fields"].as_array().unwrap().is_empty());
 }
 
+/// The names of the shape's `User` rows.
+fn user_rows(s: &Session, id: u32) -> Vec<String> {
+    let at = doc(s).find_shape(Owner::Page(1), id).unwrap();
+    let section = doc(s).shape(&at).unwrap().sheet.section(&SectionKey::new("User", None)).expect("the shape has `User` rows");
+    section.rows.iter().filter_map(|row| row.name.as_deref().map(str::to_owned)).collect()
+}
+
+/// A data graphic keeps the cells it wrote over in rows of its own, which are no fields of the person's: the list leaves them out, and every other row stays.
+#[test]
+fn the_user_cells_a_field_lists_leave_out_the_rows_diacraft_keeps_for_itself() {
+    let mut s = blank_session();
+    let id = labelled(&mut s, "");
+    run(&mut s, "shapedata.define", json!({"id": id, "fields": [{"label": "Progress", "name": "Progress", "type": "number", "value": "40"}]}));
+    with_rows(&mut s, id, "User", &[("Rate", &[("Value", "3")])]);
+    run(&mut s, "shape.format", json!({"ids": [id], "fill": "#123456"}));
+    let colour = json!({"type": "color_by_value", "field": "{Progress}", "assignments": [{"value": "40", "fill": "#ff0000"}]});
+    run(&mut s, "data_graphic.define", json!({"name": "Heat", "items": [colour]}));
+    run(&mut s, "data_graphic.apply", json!({"graphic": "Heat", "ids": [id]}));
+    let own: Vec<String> = user_rows(&s, id).into_iter().filter(|name| name.starts_with("DiaCraft")).collect();
+    assert!(!own.is_empty(), "Color by Value keeps rows of its own on the shape");
+    let choices = run(&mut s, "text.field_choices", json!({"id": id}));
+    let category = choices["categories"].as_array().unwrap().iter().find(|c| c["id"] == "user_cell").unwrap();
+    let listed: Vec<&str> = category["fields"].as_array().unwrap().iter().map(|f| f["id"].as_str().unwrap()).collect();
+    assert!(listed.contains(&"Rate"), "{listed:?}");
+    assert!(!listed.iter().any(|name| name.starts_with("DiaCraft")), "{listed:?}");
+    // A field on such a row, which a drawing may hold already or a caller may name, goes on working.
+    run(&mut s, "text.insert_field", json!({"id": id, "category": "user_cell", "field": own[0]}));
+    assert_eq!(view(&s, id).1.len(), 1);
+}
+
 #[test]
 fn a_sample_shows_what_a_field_would_show_and_changes_nothing() {
     let mut s = blank_session();
@@ -401,7 +437,7 @@ fn fields_put_at_once_leave_the_drawing_as_it_was_when_one_of_them_is_refused() 
         .map(|(id, formula)| {
             let at = drawing.find_shape(Owner::Page(1), id).unwrap();
             let plan = plan(&drawing, &at, "custom", None, Some(formula), None).unwrap();
-            Placing { at, lead: String::new(), at_char: None, plan }
+            Placing { at, lead: String::new(), at_char: None, to_char: None, plan }
         })
         .collect();
     let refused = insert_fields(&mut drawing, 1, &asked, &Env::none()).unwrap_err();
@@ -486,6 +522,84 @@ fn text_insert_is_refused_in_words_and_changes_nothing() {
     }
     assert_eq!(snapshot(&s), before);
     let _ = bad_params_msg;
+}
+
+#[test]
+fn a_field_with_to_takes_the_place_of_the_letters_from_at_up_to_it_in_one_step() {
+    let mut s = blank_session();
+    let id = labelled(&mut s, "Page 1 of the plan");
+    let steps = s.history().unwrap().undo_len();
+    let made = run(&mut s, "text.insert_field", json!({"id": id, "category": "page", "field": "page_number", "at": 5, "to": 6}));
+    assert_eq!((made["at"].as_u64(), made["shown"].as_str()), (Some(5), Some("1")));
+    assert_eq!(view(&s, id), ("Page  of the plan".to_owned(), vec![(5, 0, "1".to_owned())]));
+    assert_eq!(shown(&s, id), "Page 1 of the plan");
+    assert_eq!(s.history().unwrap().undo_len(), steps + 1, "one undo step");
+    run(&mut s, "edit.undo", json!({}));
+    assert_eq!(view(&s, id), ("Page 1 of the plan".to_owned(), vec![]));
+    assert!(field_cell(doc(&s), id, 0, "Value").is_none(), "its row went with the undo");
+    run(&mut s, "text.insert_field", json!({"id": id, "category": "page", "field": "page_number", "at": 5, "to": 5}));
+    assert_eq!(view(&s, id), ("Page 1 of the plan".to_owned(), vec![(5, 0, "1".to_owned())]), "a range whose ends are alike is a point");
+}
+
+#[test]
+fn a_field_with_to_takes_the_format_of_the_first_letter_it_replaces() {
+    let mut s = blank_session();
+    let id = labelled(&mut s, "abcde");
+    run(&mut s, "text.format", json!({"ids": [id], "font": "One"}));
+    run(&mut s, "text.format", json!({"ids": [id], "start": 2, "end": 4, "font": "Three"}));
+    let made = run(&mut s, "text.insert_field", json!({"id": id, "category": "page", "field": "page_number", "at": 1, "to": 4}));
+    assert_eq!(view(&s, id), ("ae".to_owned(), vec![(1, 0, "1".to_owned())]));
+    assert_eq!(made["shown"], "1");
+    let d = doc(&s);
+    let at = d.find_shape(Owner::Page(1), id).unwrap();
+    let shape = d.shape(&at).unwrap();
+    let mut run_ix = 0u32;
+    let mut field_run = None;
+    for part in &shape.text.as_ref().unwrap().parts {
+        match part {
+            diacraft_doc::TextPart::Cp(ix) => run_ix = *ix,
+            diacraft_doc::TextPart::Fld { .. } => field_run = Some(run_ix),
+            _ => {}
+        }
+    }
+    let run_ix = field_run.expect("the field is in the text");
+    let row = shape.sheet.section(&SectionKey::new("Character", None)).unwrap().row(&RowKey::Ix(run_ix)).unwrap().clone();
+    let font = row.cells.get("Font").and_then(|cell| cell.value.as_ref()).map(|value| value.text().to_owned());
+    assert_eq!(font.as_deref(), Some("One"), "the field is in the run of the first letter replaced, b");
+}
+
+#[test]
+fn a_field_with_to_keeps_a_field_the_range_covers_behind_it() {
+    let mut s = blank_session();
+    let id = labelled(&mut s, "ab");
+    run(&mut s, "text.insert_field", json!({"id": id, "category": "page", "field": "page_number", "at": 1}));
+    assert_eq!(view(&s, id).1, vec![(1, 0, "1".to_owned())]);
+    let made = run(&mut s, "text.insert_field", json!({"id": id, "category": "page", "field": "page_number", "at": 0, "to": 2}));
+    assert_eq!(made["ix"], 1);
+    assert_eq!(view(&s, id), (String::new(), vec![(0, 1, "1".to_owned()), (0, 0, "1".to_owned())]));
+    assert_eq!(shown(&s, id), "11");
+    assert!(field_cell(doc(&s), id, 0, "Value").is_some(), "the covered field keeps its row");
+    assert!(field_cell(doc(&s), id, 1, "Value").is_some(), "the new field's row is there");
+}
+
+#[test]
+fn a_field_with_to_refuses_bad_ranges_in_the_words_of_text_insert_and_changes_nothing() {
+    let mut s = blank_session();
+    let id = labelled(&mut s, "ab");
+    let before = snapshot(&s);
+    for (params, words_have) in [
+        (json!({"id": id, "category": "page", "field": "page_number", "to": 1}), "`to` is given with `at`"),
+        (json!({"id": id, "category": "page", "field": "page_number", "at": 2, "to": 1}), "`to` must not be before `at`"),
+        (
+            json!({"id": id, "category": "page", "field": "page_number", "at": 1, "to": 3}),
+            "the range 1 to 3 is not within the text, which has 2 characters",
+        ),
+        (json!({"id": id, "category": "page", "field": "page_number", "at": 1, "to": "2"}), "`to`"),
+    ] {
+        let words = refused(&mut s, "text.insert_field", params.clone());
+        assert!(words.contains(words_have), "{params}: {words}");
+    }
+    assert_eq!(snapshot(&s), before);
 }
 
 // ---- the cost of working fields out -------------------------------------------------------------------------------------------------
@@ -657,7 +771,7 @@ fn a_refresh_that_stops_at_its_budget_settles_the_rows_it_wrote() {
     };
     let done = refresh(&mut doc, Scope::All, &Env::none(), false).unwrap();
     assert!(done.steps >= 4_000_000, "the second field spent the budget: {done:?}");
-    let shown = diacraft_engine::draw::shown_parts_with(&Resolver::new(&doc), &doc.find_shape(Owner::Page(1), 1).unwrap())
+    let shown = diacraft_engine::draw::shown_parts_with(&Worked::new(&doc), &doc.find_shape(Owner::Page(1), 1).unwrap())
         .iter()
         .filter_map(|p| match p {
             diacraft_doc::TextPart::Chars(c) => Some(c.to_string()),

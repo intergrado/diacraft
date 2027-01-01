@@ -8,6 +8,8 @@ thread_local! {
     static COLLIDE: Cell<bool> = const { Cell::new(false) };
     /// The next read of a first pass, for the formatting it wrote, gives nothing on the calling test's thread, as a file too large to read beside the save does.
     static REFUSE_NEXT_FORMATS: Cell<bool> = const { Cell::new(false) };
+    /// The words of a drawing written from the model alone are left to a second pass on the calling test's thread, as they are where the first cannot tell their formatting.
+    static WORDS_HAVE_A_PASS: Cell<bool> = const { Cell::new(false) };
     /// Refuse one edit admission on the calling test's thread without exhausting the allocator.
     static REFUSE_NEXT_EDIT: Cell<bool> = const { Cell::new(false) };
     static INJECTED: Cell<Fault> = const { Cell::new(Fault::Off) };
@@ -26,6 +28,8 @@ pub(crate) enum Fault {
     Repeated,
     /// The declaration of a prefix of the writer's own, made on a tag for a namespace the place does not bind, is written twice.
     DeclaredTwice,
+    /// No shape is given an id of its own in place of one that it shares, so the file made reads a connector on another shape than the model has it glued to.
+    SharedIds,
 }
 
 /// Makes every list of tab stops hash to 0 on this thread, or stops it.
@@ -46,6 +50,16 @@ pub(crate) fn arm_refuse_next_formats(armed: bool) {
 /// Whether the next read of a first pass is refused on this thread; it takes the arming away.
 pub(crate) fn refuse_next_formats() -> bool {
     REFUSE_NEXT_FORMATS.with(|refuse| refuse.replace(false))
+}
+
+/// Leaves the words of the drawings written from the model alone on this thread to a second pass, or no more.
+pub(crate) fn arm_words_have_a_pass(armed: bool) {
+    WORDS_HAVE_A_PASS.with(|pass| pass.set(armed));
+}
+
+/// Whether the words of a drawing written from the model alone are left to a second pass on this thread.
+pub(crate) fn words_have_a_pass() -> bool {
+    WORDS_HAVE_A_PASS.with(Cell::get)
 }
 
 /// Arms or disarms the refusal of the next edit admission on this thread.
@@ -81,6 +95,11 @@ pub(crate) fn repeated() -> bool {
 /// Whether the declaration of a prefix of the writer's own is written twice.
 pub(crate) fn declared_twice() -> bool {
     INJECTED.with(Cell::get) == Fault::DeclaredTwice
+}
+
+/// Whether the shapes that share an id keep it.
+pub(crate) fn leaves_shared_ids() -> bool {
+    INJECTED.with(Cell::get) == Fault::SharedIds
 }
 
 /// Makes each new shape written on this thread lose the attribute `name` of DiaCraft's data, or stops it.

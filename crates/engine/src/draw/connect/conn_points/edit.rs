@@ -19,16 +19,18 @@ use diacraft_calc::{Budget, EvalResult, Value as Calc, evaluate_text};
 use diacraft_doc::{Cell, CellAddr, CellEdit, Connect, Connects, Document, Row, RowKey, ShapeRef, SheetRef, Value};
 use diacraft_geom::kurbo::Point;
 
-use super::edges::{Edge, MAX_EDGES_PER_SHAPE, PointRow, SectionCost};
+use super::edges::{Edge, PointRow, SectionCost};
 use super::ends::Section as GeomSection;
 use super::layout::{
-    Blended, Candidate, blend, close_gaps, common_kind, common_way_out, halving_picks, millimetres, new_places, newest_generation, next_generation,
-    outward, successor,
+    Blended, Candidate, blend, common_direction, common_kind, halving_picks, millimetres, new_direction, new_places, newest_generation,
+    next_generation, outward, successor,
 };
 use super::local::{self, Inherited};
+use super::numbers::{Numbering, renumbered_marker};
+use super::words;
 use super::{
-    Action, Answer, EdgeChange, EdgeSkipped, EndReglued, Loaded, MAX_FOLLOW_COST, MAX_FOLLOW_STEPS, MAX_MIN_GAP, MAX_POINTS_PER_SHAPE,
-    MAX_REGLUED_ENDS, MAX_ROWS_WRITTEN, MAX_SHAPES_PER_CALL, MIN_MIN_GAP, Query, Request, ShapeChange, fits,
+    Action, Answer, EdgeChange, EdgeSkipped, EndReglued, Loaded, MAX_FOLLOW_COST, MAX_FOLLOW_STEPS, MAX_MIN_GAP, MAX_REGLUED_ENDS, MAX_ROWS_WRITTEN,
+    MAX_SHAPES_PER_CALL, MIN_MIN_GAP, Query, Request, ShapeChange, fits,
 };
 use crate::draw::conn_marker::{self, Marker, Term};
 use crate::draw::conn_refs::{Fate, MAX_SCAN_BYTES, MAX_SCAN_CELLS, Place, RowEntry, RowMap, ScanWork, renumber_connects, renumber_page};
@@ -296,14 +298,14 @@ fn skipped(mut change: ShapeChange, words: String) -> (ShapeChange, Outcome) {
     (change, Outcome::Skipped)
 }
 
-/// The row keys the new points take: after the section's last row by `IX`, or the first free `Row_<n>` in a section keyed by name.
+/// The row keys the new points take: after the last point by `IX`, or the first free `Row_<n>` in a section keyed by name.
 fn new_keys(loaded: &Loaded, count: usize) -> Option<Vec<RowKey>> {
     if loaded.rows.iter().any(|r| r.name.is_some()) {
         let used: HashSet<String> = loaded.rows.iter().filter_map(|r| r.name.as_ref().map(|n| n.to_ascii_lowercase())).collect();
         let free = (1_u64..).map(|n| format!("Row_{n}")).filter(|name| !used.contains(&name.to_ascii_lowercase()));
         return Some(free.take(count).map(|name| RowKey::name(&name)).collect());
     }
-    let first = loaded.rows.iter().map(|r| r.index).max().map_or(Some(0), |m| m.checked_add(1))?;
+    let first = u32::try_from(loaded.rows.len()).ok()?;
     (0..count).map(|k| first.checked_add(u32::try_from(k).ok()?).map(RowKey::Ix)).collect()
 }
 
@@ -353,9 +355,7 @@ fn path_point(
     place: Point,
     ctx: &mut Ctx,
 ) -> Result<(Blended, Blended), String> {
-    let words = || {
-        format!("shape {}: a point of its curve cannot be written as a formula that calc places where the curve is: it was left as it was", loaded.id)
-    };
+    let words = || words::no_formula(loaded.id);
     let Some(section) = edge.section_ix else { return Err(words()) };
     let Some((segment, share)) = edge.segment_place(along) else { return Err(words()) };
     let call = format!("POINTALONGPATH(Geometry{}.Path,{},0,{segment})", u64::from(section) + 1, number_text(share));
@@ -396,7 +396,7 @@ fn straight_point(q: &mut Query<'_>, loaded: &Loaded, edge: &Edge, along: f64, p
     Ok((x, y))
 }
 
-/// One doubling's points on one edge: each with its formulas, its way out and its type.
+/// One doubling's points on one edge: each with its formulas, its direction and its type.
 fn points_on_edge(
     q: &mut Query<'_>,
     loaded: &Loaded,
@@ -406,7 +406,7 @@ fn points_on_edge(
 ) -> Result<Result<Vec<NewPoint>, String>, Problem> {
     let edge = d.edge;
     let kind = common_kind(&d.kinds);
-    let way = common_way_out(&d.ways);
+    let shared = common_direction(&d.ways);
     let mut points = Vec::with_capacity(keys.len());
     for (along, key) in new_places(edge.length, edge.is_closed(), &d.alongs).into_iter().zip(keys) {
         let place = edge.place_at(along, &mut q.work).map_err(|skip| skip_problem(&skip, loaded.id))?;
@@ -422,7 +422,7 @@ fn points_on_edge(
             (Some(t), Some(area)) => outward((t.x, t.y), area),
             _ => (0.0, 0.0),
         };
-        let dir = way.unwrap_or(normal);
+        let dir = new_direction(shared, normal, kind);
         points.push(NewPoint { x, y, dir: (rounded(dir.0), rounded(dir.1)), kind });
     }
     Ok(Ok(points))
@@ -489,7 +489,7 @@ fn plan_double(q: &mut Query<'_>, loaded: &Loaded, targets: &Targets) -> Result<
     let id = loaded.id;
     let mut change = base_change(loaded);
     if loaded.outline.truncated && targets.all {
-        return Ok(skipped(change, format!("shape {id} has more than {MAX_EDGES_PER_SHAPE} edges: a call on every edge skips it: name an edge")));
+        return Ok(skipped(change, words::too_many_edges(id)));
     }
     let (doublings, skipped_edges) = doublings_of(q, loaded, targets);
     change.skipped_edges = skipped_edges;
@@ -501,23 +501,26 @@ fn plan_double(q: &mut Query<'_>, loaded: &Loaded, targets: &Targets) -> Result<
     let adds = doublings.iter().fold(0_u32, |t, d| t.saturating_add(d.adds));
     if !fits(total, adds) {
         let after = total.saturating_add(adds);
-        return Ok(skipped(
-            change,
-            format!("shape {id} would have {after} connection points, past the {MAX_POINTS_PER_SHAPE} a connector looks at: it was left as it was"),
-        ));
+        return Ok(skipped(change, words::too_many_points(id, after)));
     }
     let follow = match follow_cost(loaded, &doublings) {
         Ok(cost) => cost,
         Err(words) => return Ok(skipped(change, words)),
     };
     let Some(keys) = new_keys(loaded, usize::try_from(adds).unwrap_or(usize::MAX)) else {
-        return Ok(skipped(change, format!("shape {id}: its connection points are numbered past what a row can hold")));
+        return Ok(skipped(change, words::numbered_past(id)));
     };
     let mut ctx = Ctx { sections: HashMap::new(), steps: MAX_FOLLOW_COST };
-    let (mut rows_new, mut terms, mut next) = (Vec::new(), loaded.marker.terms().to_vec(), 0_usize);
+    // The points of an earlier drawing with a gap take their numbers with none, and the new ones follow them.
+    let numbering = Numbering::over(loaded.rows.iter().map(|r| r.index));
+    let halving = (!numbering.moves().is_empty())
+        .then(|| numbering.row_map(&[]).map(|map| Halving { map, whole: Vec::new(), moved: Vec::new(), ends: 0 }))
+        .transpose()?;
+    let kept = if halving.is_some() { renumbered_marker(loaded, &numbering)? } else { loaded.marker.clone() };
+    let (mut rows_new, mut terms, mut next) = (Vec::new(), kept.terms().to_vec(), 0_usize);
     for d in &doublings {
         let Some(generation) = next_generation(newest_generation(&d.generations).unwrap_or(0)) else {
-            return Ok(skipped(change, format!("shape {id}: an edge's points are already of the newest generation a marker can hold")));
+            return Ok(skipped(change, words::no_generation_left(id)));
         };
         let count = usize::try_from(d.adds).unwrap_or(usize::MAX);
         let own = keys.get(next..next.saturating_add(count)).unwrap_or_default();
@@ -538,8 +541,11 @@ fn plan_double(q: &mut Query<'_>, loaded: &Loaded, targets: &Targets) -> Result<
     change.points_after = loaded.rows.len() + rows_new.len();
     let marker = Marker::with_terms(terms)?;
     let mut rows = local::current_rows(&q.reader, &loaded.at, loaded.held);
+    for row in &mut rows {
+        row.ix = row.ix.map(|ix| numbering.number(ix).unwrap_or(ix));
+    }
     rows.extend(rows_new);
-    let job = Job { at: loaded.at.clone(), id, rows, inherited: local::inherited(&q.reader, &loaded.at), marker, halving: None, follow };
+    let job = Job { at: loaded.at.clone(), id, rows, inherited: local::inherited(&q.reader, &loaded.at), marker, halving, follow };
     Ok((change, Outcome::Changed(Box::new(job))))
 }
 
@@ -577,23 +583,6 @@ fn far_end(q: &Query<'_>, connectors: &Connectors, end: &GluedEnd) -> Option<(f6
     Some(q.reader.parent_to_page(at, (q.reader.number(&sheet, x), q.reader.number(&sheet, y))))
 }
 
-/// The marker after a halving: the terms of the rows that stay, renumbered; those of removed rows dropped, never mapped. Each term is of the row the shape's
-/// reading found it names (`Loaded::term_rows`: the exact spelling first, and a row that spells the name in another case only when none has it), the row `generation` took
-/// the term's generation for, so a row that spells a name in another case keeps its own term and never takes another's.
-fn halved_marker(loaded: &Loaded, removed: &[u32]) -> Result<Marker, Problem> {
-    let mut terms = Vec::new();
-    for (term, row) in loaded.marker.terms().iter().zip(&loaded.term_rows) {
-        let Some(index) = *row else { continue };
-        let Some(now) = close_gaps(removed, index) else { continue };
-        let row = match &term.row {
-            RowName::Number(_) => RowName::Number(now.saturating_add(1)),
-            other => other.clone(),
-        };
-        terms.push(Term { row, generation: term.generation });
-    }
-    Marker::with_terms(terms)
-}
-
 /// The points a halving takes from the target edges (the newest doubling of each), with what it did to each edge.
 fn taken_from(loaded: &Loaded, targets: &Targets) -> (BTreeSet<u32>, Vec<EdgeChange>) {
     let (mut removed, mut changes) = (BTreeSet::new(), Vec::new());
@@ -623,12 +612,12 @@ fn map_of(
     q: &Query<'_>,
     loaded: &Loaded,
     removed: &BTreeSet<u32>,
+    after: &Numbering,
     connectors: &Connectors,
     glue: &Glue,
 ) -> Result<(RowMap, Vec<EndChoice>), Problem> {
-    let gone: Vec<u32> = removed.iter().copied().collect();
     let edge_of = |index: u32| loaded.on.edges.iter().position(|points| points.iter().any(|p| p.index == index));
-    let new_ix = |ix: u32| close_gaps(&gone, ix);
+    let new_ix = |ix: u32| after.number(ix);
     let mut entries = Vec::with_capacity(loaded.rows.len());
     // The points that may take a removed point's connectors are found once for each removed point, not once for each end glued to it.
     let mut taking: HashMap<u32, Vec<Candidate>> = HashMap::new();
@@ -665,23 +654,24 @@ fn plan_halve(q: &Query<'_>, loaded: &Loaded, targets: &Targets, connectors: &Co
     let mut change = base_change(loaded);
     let (removed, edges) = taken_from(loaded, targets);
     if removed.is_empty() {
-        change.skipped = Some(format!("shape {id}: nothing to halve: it has no points a doubling made"));
+        change.skipped = Some(words::nothing_made(id));
         return Ok((change, Outcome::Nothing));
     }
     if let Some(row) = loaded.rows.iter().find(|r| removed.contains(&r.index) && r.guarded) {
-        return Ok(skipped(change, format!("connection point {} of shape {id} is guarded (GUARD) and was not changed", row.index)));
+        return Ok(skipped(change, words::guarded(row.index, id)));
     }
     let gone: Vec<u32> = removed.iter().copied().collect();
-    let (mut map, choices) = map_of(q, loaded, &removed, connectors, glue)?;
+    let after = Numbering::over(loaded.rows.iter().map(|r| r.index)).without(&gone);
+    let (mut map, choices) = map_of(q, loaded, &removed, &after, connectors, glue)?;
     for choice in choices.iter().filter(|c| c.to.is_some()) {
         if let Some(to) = choice.to {
             map.glue_end(choice.connector, choice.which, to);
         }
     }
-    let ends = glue.rewritten(id, |row| removed.contains(&row) || close_gaps(&gone, row) != Some(row));
+    let ends = glue.rewritten(id, |row| removed.contains(&row) || after.number(row).is_some_and(|now| now != row));
     let mut rows = Vec::new();
     for (copy, row) in local::current_rows(&q.reader, &loaded.at, loaded.held).into_iter().zip(&loaded.rows) {
-        let Some(now) = close_gaps(&gone, row.index) else { continue };
+        let Some(now) = after.number(row.index) else { continue };
         let mut copy = copy;
         if copy.name.is_none() {
             copy.ix = Some(now);
@@ -690,7 +680,7 @@ fn plan_halve(q: &Query<'_>, loaded: &Loaded, targets: &Targets, connectors: &Co
     }
     change.edges = edges;
     change.points_after = rows.len();
-    let marker = halved_marker(loaded, &gone)?;
+    let marker = renumbered_marker(loaded, &after)?;
     let (whole, moved): (Vec<EndChoice>, Vec<EndChoice>) = choices.into_iter().partition(|c| c.to.is_none());
     let job = Job {
         at: loaded.at.clone(),
@@ -717,14 +707,8 @@ fn refusal(shapes: &[(ShapeChange, Outcome)], request: &Request) -> Problem {
         }
     }
     let least = gaps.iter().copied().fold(f64::INFINITY, f64::min);
-    let no_room = || {
-        format!(
-            "no edge has room: a doubling would put points {} mm apart, under the minimum of {} mm (Options)",
-            millimetres(least),
-            millimetres(request.min_gap)
-        )
-    };
-    let none_to_take = "nothing to halve: the edge has no points a doubling made".to_owned();
+    let no_room = || words::no_room(millimetres(least), millimetres(request.min_gap));
+    let none_to_take = words::nothing_to_halve();
     match (reasons.is_empty(), gaps.is_empty(), nothing) {
         (true, false, 0) => Problem::failed(no_room()),
         (true, true, n) if n > 0 => Problem::failed(none_to_take),
@@ -859,16 +843,19 @@ pub(super) fn glue_to_whole(doc: &mut Document, page: u32, shape: u32, ends: &[E
     Ok(())
 }
 
-/// Writes one planned shape: for a halving the ends first, then every reference, then the rows and the marker.
+/// Writes one planned shape: for a halving the ends first, then the rows, every reference and the marker.
 fn write_job(doc: &mut Document, page: u32, job: Job, scan_work: &mut ScanWork) -> Result<(usize, usize), Problem> {
     let (mut formulas, mut end_cells) = (0, 0);
     if let Some(halving) = &job.halving {
         glue_to_whole(doc, page, job.id, &halving.whole)?;
+    }
+    // The rows first: a formula in a row that was copied from the master names a point by its old number too.
+    local::write_own(doc, &job.at, job.rows, &job.inherited)?;
+    if let Some(halving) = &job.halving {
         let done = renumber_page(doc, page, job.id, &halving.map, scan_work)?;
         renumber_connects(doc, page, job.id, &halving.map, scan_work)?;
         (formulas, end_cells) = (done.formulas, done.end_cells);
     }
-    local::write_own(doc, &job.at, job.rows, &job.inherited)?;
     conn_marker::write(doc, &job.at, &job.marker)?;
     Ok((formulas, end_cells))
 }

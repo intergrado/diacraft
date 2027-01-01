@@ -30,7 +30,9 @@ impl DiacraftApp {
         match (&g.mode, g.target) {
             (
                 crate::edit::drags::gesture::Mode::Arrow { from, .. },
-                crate::edit::drags::gesture::Target::Point { id, .. } | crate::edit::drags::gesture::Target::Shape(id),
+                crate::edit::drags::gesture::Target::Point { id, .. }
+                | crate::edit::drags::gesture::Target::Shape(id)
+                | crate::edit::drags::gesture::Target::Along { id, .. },
             ) if id != *from => Some(id),
             _ => None,
         }

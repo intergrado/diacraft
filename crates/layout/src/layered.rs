@@ -4,30 +4,34 @@
 //! "Re-Layout Page", gives the rules:
 //!
 //! 1. cycles are broken by one walk down the graph (`acyclic`), and a shape's layer is the longest path to it (`layers_of`);
-//! 2. a connector over `k` layers becomes a chain of `k - 1` stand-in points, counted before any is made (`skeleton`, `MAX_DUMMIES`);
+//! 2. a connector over `k` layers becomes a chain of `k - 1` stand-in points, counted before any is made (`skeleton`, `MAX_DUMMIES`); the connectors between the same
+//!    two shapes share one chain, as wide as their lines side by side (`bundle.rs`);
 //! 3. the order in each layer starts from where the shapes are now, and sweeps down and up the layers (each shape to the mean place of its neighbours) keep the order
 //!    with the fewest crossings;
-//! 4. the shapes are placed across (`across`, `beside.rs`) and along (`along`), and a connector's stand-ins are given back as its **lane** (`lanes.rs`).
+//! 4. the shapes are placed across (`across`, `beside.rs`) and along (`along`), and a connector's stand-ins are given back as its **lane** (`lanes.rs`), each line of a
+//!    bundle beside the middle of the chain.
 
 mod beside;
+mod bundle;
 mod layers;
 mod order;
 mod row;
 
+use bundle::Bundles;
 use layers::Layers;
 use order::Order;
 use row::Row;
 
 use crate::forest::{Csr, csr, reading_order};
 use crate::frame::Item;
-use crate::lanes::{Laid, lane};
+use crate::lanes::{Laid, Lane, lane};
 use crate::model::{Error, MAX_DUMMIES, Work, size};
 
 /// Shapes and stand-ins, with the layer of each and the links from one layer to the next.
 struct Skeleton {
     /// The layer of each point: the shapes first, then the stand-ins.
     layer: Vec<u32>,
-    /// The size across the flow and the place across now: the room of a label or 0, and an in-between place, for a stand-in.
+    /// The size across the flow and the place across now: the room of a label or of the lines of a bundle or 0, and an in-between place, for a stand-in.
     cs: Vec<f64>,
     c0: Vec<f64>,
     real: usize,
@@ -65,38 +69,45 @@ fn rounds(size: usize) -> usize {
     (4_000_000 / (size as u64 + 1)).clamp(2, 24) as usize
 }
 
-/// Where each shape goes in the frame, `(across, along)` of its middle, and the lane of each connector. `rooms` is the room across the flow that the label of each connector asks for.
+/// Where each shape goes in the frame, `(across, along)` of its middle, and the lane of each connector. `edges` are all the connectors between two shapes, in the order of the
+/// shapes they join, and `rooms` is the room across the flow that the label of each asks for.
 pub(crate) fn flowchart(items: &[Item], edges: &[(u32, u32)], rooms: &[f64], gaps: (f64, f64), work: &mut Work) -> Result<Laid, Error> {
     let (gap_c, gap_m) = gaps;
-    let rounds = rounds(items.len() + edges.len());
+    // A connector repeated asks for no more sweeps: the rounds are those of the pairs.
+    let rounds = rounds(items.len() + edges.chunk_by(|a, b| a == b).count());
     work.charge((items.len() + edges.len()) as u64 * 4)?;
     let Acyclic { dag, of } = acyclic(items, edges);
     let layer = layers_of(items.len(), &dag);
-    let mut wide = vec![0.0_f64; dag.len()];
-    for (&(at, _), &room) in of.iter().zip(rooms) {
-        wide[at as usize] = wide[at as usize].max(room);
-    }
-    let sk = skeleton(items, &dag, &wide, &layer, work)?;
+    let bundles = Bundles::new(dag.len(), &of, rooms, gap_c);
+    let sk = skeleton(items, &dag, &bundles, &layer, work)?;
+    // A line past the first of its pair makes a lane of its own: its corners are charged before they are made.
+    let corners: u64 = of.iter().map(|&(link, _)| u64::from(sk.runs[link as usize].1)).sum();
+    work.charge(corners.saturating_sub((sk.layer.len() - sk.real) as u64))?;
     work.charge((sk.layer.len() + sk.links.len()) as u64 * (rounds as u64 * 4 + 8))?;
     let mut order = Order::new(&sk);
     order.sweep(&sk, rounds);
     let x = across(&sk, &order, gap_c, rounds);
     let bands = along(items, &sk, gap_m);
     let at = (0..items.len()).map(|v| (x[v], bands[sk.layer[v] as usize].middle)).collect();
-    let lanes = of
-        .iter()
-        .map(|&(at, turned)| {
-            let (first, count) = sk.runs[at as usize];
-            let run = first as usize..(first + count) as usize;
-            let room = room_of(count).filter(|_| wide[at as usize] > 0.0);
-            let mut lane = lane(run.map(|v| (x[v], sk.layer[v] as usize)), room, &bands);
-            if turned {
-                lane.corners.reverse();
-            }
-            lane
-        })
-        .collect();
+    let lanes = lanes_of(&sk, &bundles, &of, &x, &bands);
     Ok(Laid { at, lanes })
+}
+
+/// The lane of each line of `of`: its link's chain of stand-ins, moved across by where the line stands in the bundle.
+fn lanes_of(sk: &Skeleton, bundles: &Bundles, of: &[(u32, bool)], x: &[f64], bands: &[Band]) -> Vec<Lane> {
+    let lane_of = |(&(link, turned), &(aside, room)): (&(u32, bool), &(f64, f64))| {
+        let (first, count) = sk.runs[link as usize];
+        let run = first as usize..(first + count) as usize;
+        // A lone line runs where its chain does, to the bit.
+        let aside = bundles.shared[link as usize].then_some(aside);
+        let points = run.map(|v| (aside.map_or(x[v], |aside| x[v] + aside), sk.layer[v] as usize));
+        let mut lane = lane(points, room_of(count).filter(|_| room > 0.0), bands);
+        if turned {
+            lane.corners.reverse();
+        }
+        lane
+    };
+    of.iter().zip(&bundles.lines).map(lane_of).collect()
 }
 
 /// The stand-in of a run of `count` that took the room of its connector's label, counted from the first of the run: the one at the middle step of the connector ([`skeleton`]'s
@@ -197,9 +208,10 @@ fn layers_of(n: usize, dag: &[(u32, u32)]) -> Vec<u32> {
 
 // ---- stand-in points -----------------------------------------------------------------------------------------------------
 
-/// The points of the layers and the links between them. `wide` is the room across the flow that each connector's label asks for, which its middle stand-in takes.
+/// The points of the layers and the links between them. The middle stand-in of a link takes the room of its one label; every stand-in of a link with more lines takes the
+/// room of them all, since they run beside each other the whole way.
 #[expect(clippy::cast_possible_truncation, reason = "a flowchart has at most MAX_NODES shapes, MAX_EDGES connectors and MAX_DUMMIES stand-ins")]
-fn skeleton(items: &[Item], dag: &[(u32, u32)], wide: &[f64], layer_of: &[u32], work: &mut Work) -> Result<Skeleton, Error> {
+fn skeleton(items: &[Item], dag: &[(u32, u32)], bundles: &Bundles, layer_of: &[u32], work: &mut Work) -> Result<Skeleton, Error> {
     let real = items.len();
     let mut dummies: u64 = 0;
     for &(a, b) in dag {
@@ -216,7 +228,8 @@ fn skeleton(items: &[Item], dag: &[(u32, u32)], wide: &[f64], layer_of: &[u32], 
     let mut c0: Vec<f64> = items.iter().map(|i| i.c0).collect();
     let mut links: Vec<(u32, u32, f64)> = Vec::with_capacity(dag.len() + dummies as usize);
     let mut runs: Vec<(u32, u32)> = Vec::with_capacity(dag.len());
-    for (&(a, b), &room) in dag.iter().zip(wide) {
+    for (link, &(a, b)) in dag.iter().enumerate() {
+        let (wide, is_shared) = (bundles.width[link], bundles.shared[link]);
         let (la, lb) = (layer_of[a as usize], layer_of[b as usize]);
         let span = lb.saturating_sub(la);
         runs.push((layer.len() as u32, span.saturating_sub(1)));
@@ -224,7 +237,14 @@ fn skeleton(items: &[Item], dag: &[(u32, u32)], wide: &[f64], layer_of: &[u32], 
         for step in 1..span {
             let id = layer.len() as u32;
             layer.push(la + step);
-            cs.push(if step == span / 2 { size(room) } else { 0.0 });
+            // A width of many lines is past [`size`]'s limit only for a room no label has: the check of the places at the end refuses that.
+            cs.push(if is_shared {
+                wide
+            } else if step == span / 2 {
+                size(wide)
+            } else {
+                0.0
+            });
             c0.push(items[a as usize].c0 + (items[b as usize].c0 - items[a as usize].c0) * f64::from(step) / f64::from(span));
             links.push((prev, id, link_weight(prev, id, real)));
             prev = id;

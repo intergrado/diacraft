@@ -152,8 +152,18 @@ fn a_complex_script_size_at_the_value_nothing_gives_is_no_attribute_and_another_
     assert_eq!(one(false, "ComplexScriptSize", number(-0.5)), Err(WORDS_RUN_CELL));
     assert_eq!(one(false, "ComplexScriptSize", number(0.2)), Err(WORDS_RUN_CELL));
     // The other cell that has no attribute is refused at any value, as it was.
-    assert_eq!(one(false, "ColorTrans", number(0.0)), Err(WORDS_RUN_CELL));
+    assert_eq!(one(false, "Locale", number(0.0)), Err(WORDS_RUN_CELL));
     assert_eq!(one(true, "TextPosAfterBullet", number(0.0)), Err(WORDS_PARAGRAPH_CELL));
+}
+
+#[test]
+fn a_run_s_transparency_is_the_opacity_it_leaves_and_an_opaque_one_writes_nothing() {
+    assert_eq!(one(false, "ColorTrans", number(0.5)).unwrap(), ["Other.opacity=50%"]);
+    assert_eq!(one(false, "ColorTrans", number(1.0)).unwrap(), ["Other.opacity=0%"]);
+    assert_eq!(one(false, "ColorTrans", number(0.0)).unwrap(), Vec::<String>::new());
+    for no_share in [1.5, -0.1] {
+        assert_eq!(one(false, "ColorTrans", number(no_share)), Err(WORDS_VALUE), "{no_share}");
+    }
 }
 
 /// What the cells of a list's row make of its bullet, or the refusal.
@@ -165,24 +175,32 @@ fn list_of(cells: &[(&str, Cell)]) -> Result<ListSpec, &'static str> {
 #[test]
 fn a_list_row_names_its_bullet_by_the_table_or_by_its_own_text_and_refuses_what_is_neither() {
     // The table: the numbers 1 to 7 (whole), and nothing else.
-    for (n, ch) in BULLETS.iter().enumerate() {
-        assert_eq!(list_of(&[("Bullet", number((n + 1) as f64))]).unwrap().bullet, ch.to_string(), "{n}");
+    for (n, (symbol, ch)) in SYMBOL_MARKS.iter().zip(MARKS).enumerate() {
+        // With no face of its own the mark is the symbol face's, and beside a face the other.
+        let plain = list_of(&[("Bullet", number((n + 1) as f64))]).unwrap();
+        assert_eq!((plain.bullet, plain.symbol), (symbol.to_string(), true), "{n}");
+        let faced = list_of(&[("Bullet", number((n + 1) as f64)), ("BulletFont", words("Arial"))]).unwrap();
+        assert_eq!((faced.bullet, faced.symbol), (ch.to_string(), false), "{n}");
     }
     for bad in [2.5, 1.5, 0.5, 7.5, 8.0, 9.0, 100.0, -1.0, -2.0] {
         assert_eq!(list_of(&[("Bullet", number(bad))]), Err(WORDS_VALUE), "{bad}");
     }
     // A text of the file's own wins over the table, and an empty one is none (the table's character is used).
     assert_eq!(list_of(&[("Bullet", number(1.0)), ("BulletStr", words("-"))]).unwrap().bullet, "-");
-    assert_eq!(list_of(&[("Bullet", number(2.0)), ("BulletStr", words(""))]).unwrap().bullet, "\u{25C6}");
+    assert_eq!(list_of(&[("Bullet", number(2.0)), ("BulletStr", words(""))]).unwrap().bullet, "\u{25CB}");
     assert_eq!(list_of(&[("Bullet", number(9.0)), ("BulletStr", words("+"))]).unwrap().bullet, "+");
     assert_eq!(list_of(&[("Bullet", number(9.0)), ("BulletStr", words(""))]), Err(WORDS_VALUE));
-    // The size: a length, never a negative one, and zero is as the file says it; a face that is blank is none.
+    // The size: a length, or below 0 a share of the letters, and zero is as the file says it; a face that is blank is none.
     assert_eq!(list_of(&[("Bullet", number(1.0)), ("BulletFontSize", number(0.0))]).unwrap().size, Some(0.0));
     assert_eq!(list_of(&[("Bullet", number(1.0)), ("BulletFontSize", number(0.125))]).unwrap().size, Some(0.125));
-    assert_eq!(list_of(&[("Bullet", number(1.0)), ("BulletFontSize", number(-0.125))]), Err(WORDS_VALUE));
+    assert_eq!(list_of(&[("Bullet", number(1.0)), ("BulletFontSize", number(-0.125))]).unwrap().size, Some(-0.125));
     // `-1` is "same size" (the cell's default): a level that states no size.
     assert_eq!(list_of(&[("Bullet", number(1.0)), ("BulletFontSize", number(-1.0))]).unwrap().size, None);
-    assert_eq!(list_of(&[("Bullet", number(1.0)), ("BulletFontSize", number(-1.5))]), Err(WORDS_VALUE));
+    assert_eq!(list_of(&[("Bullet", number(1.0)), ("BulletFontSize", number(-1.5))]).unwrap().size, Some(-1.5));
+    // The gap after the bullet, none for 0, which stands for the next stop.
+    for (gap, held) in [(0.0, None), (0.25, Some(0.25)), (0.5, Some(0.5))] {
+        assert_eq!(list_of(&[("Bullet", number(1.0)), ("TextPosAfterBullet", number(gap))]).unwrap().gap, held, "{gap}");
+    }
     assert_eq!(list_of(&[("Bullet", number(1.0)), ("BulletFontSize", words("big"))]), Err(WORDS_VALUE));
     assert_eq!(list_of(&[("Bullet", number(1.0)), ("BulletFont", words("  "))]).unwrap().font, None);
     assert_eq!(list_of(&[("Bullet", number(1.0)), ("BulletFont", words("Symbol"))]).unwrap().font.as_deref(), Some("Symbol"));
@@ -353,7 +371,15 @@ fn changed(old: &[(&str, Cell)], new: &[(&str, Cell)], paragraph: bool) -> (Vec<
     // A row with no cell is no row: the model has none, and no group.
     let props = |cells: &[(&str, Cell)]| {
         row_props(&row(cells), paragraph, &palette).unwrap().unwrap_or_else(|| {
-            Arc::new(Props { key: String::new(), ops: Vec::new(), faces: Vec::new(), bullet: false, list: None, parts: Vec::new() })
+            Arc::new(Props {
+                key: String::new(),
+                ops: Vec::new(),
+                faces: Vec::new(),
+                bullet: false,
+                list: None,
+                parts: Vec::new(),
+                stops: Vec::new(),
+            })
         })
     };
     let (ops, faces) = changes(&props(old), &props(new));
@@ -385,7 +411,7 @@ fn a_group_of_cells_that_is_the_same_in_both_rows_is_left_as_the_file_has_it() {
     );
     assert_eq!(changed(&base, &with("Case", number(2.0)), false).0, ["2Fo.text-transform=capitalize"]);
     assert_eq!(changed(&base, &with("Pos", number(2.0)), false).0, ["2Style.text-position=sub"]);
-    assert_eq!(changed(&base, &with("Color", words("#ff0000")), false).0, ["2Fo.color=#ff0000"]);
+    assert_eq!(changed(&base, &with("Color", words("#ff0000")), false).0, ["2Fo.color=#ff0000", "2Style.use-window-font-color=-"]);
     // The bits of `Style` but the underline's are the style's group: a bold edit leaves the underline's group alone.
     let bold = changed(&base, &with("Style", number(4.0)), false).0;
     assert_eq!(

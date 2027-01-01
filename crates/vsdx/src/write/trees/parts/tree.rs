@@ -1,8 +1,10 @@
 //! A part's tree, and the bytes before and after its root (a byte order mark, the XML declaration, comments), which the tree does not hold.
 
+use diacraft_doc::RawElement;
 use diacraft_opc::xml::{self, El, XmlLimits};
 
 use crate::VsdxError;
+use crate::ns::NS_2012;
 use crate::write::WriteError;
 
 /// A part's tree, and the bytes before and after its root (a byte order mark, the XML declaration, comments), which the tree does not hold.
@@ -30,6 +32,28 @@ impl Tree {
     /// A tree for a part that is new: a standard declaration and a root.
     pub(in crate::write) fn new(root: El) -> Tree {
         Tree { root, prolog: Vec::new(), epilog: Vec::new(), declare: true }
+    }
+
+    /// A tree for a new part whose root is markup the model kept, in the format's namespace when that root names none ([`Tree::declare_namespace`]).
+    pub(in crate::write) fn of_kept(raw: &RawElement) -> Tree {
+        let mut tree = Tree::new(diacraft_sheetxml::passthrough::to_tree(raw));
+        tree.declare_namespace();
+        tree
+    }
+
+    /// **A root that names no namespace is given the format's**, on itself: the program that opens a `.vsdx` refuses the whole file for a part whose root is in none. Markup the model keeps may hold none, as
+    /// the reader of the XML format that came before made `Windows`, and drawings saved from one still do. A root with a namespace, by its own prefix or by none, keeps its bytes. Says whether it changed the root.
+    pub(in crate::write) fn declare_namespace(&mut self) -> bool {
+        let prefix = self.root.prefix();
+        let declaration = if prefix.is_empty() { "xmlns".to_owned() } else { format!("xmlns:{prefix}") };
+        if self.root.attr(&declaration).is_some_and(|uri| !uri.is_empty()) {
+            return false;
+        }
+        match self.root.attrs.iter_mut().find(|(name, _)| *name == declaration) {
+            Some((_, uri)) => NS_2012.clone_into(uri),
+            None => self.root.attrs.insert(0, (declaration, NS_2012.to_owned())),
+        }
+        true
     }
 
     /// A tree for a part that is new and has **no XML declaration**: DiaCraft's solution part.

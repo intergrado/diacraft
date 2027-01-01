@@ -6,29 +6,36 @@
 
 pub(super) mod effects;
 pub(super) mod next_shape;
+mod pattern_masters;
+mod range_formats;
 pub(super) mod shape_effects;
+mod step_name;
 mod text_format;
 mod validate;
 
+pub use range_formats::parse_text_format;
+pub(in crate::cmd) use range_formats::{box_formats_of, entry_of, paragraph_formats_of, range_formats_of, range_list_of};
+use text_format::units_of;
+
 use diacraft_doc::round6;
+use diacraft_units::Unit;
 use serde_json::{Value, json};
 
 use super::effects::{CAPS, COMPOUNDS};
 use super::params::{
-    known_keys, optional_bool, optional_colour, optional_number, optional_range, optional_whole, page_scale, required_ids, target_page,
+    known_keys, optional_bool, optional_colour, optional_number, optional_range, optional_whole, page_scale, required_ids, step_label, target_page,
 };
 use super::{CommandSpec, always, has_document, optional_text};
 use crate::Session;
 use crate::error::{Result, bad, shown};
 use crate::formatting::{
-    BulletSize, LineSpacing, MAX_TAB_STOPS, RangeLook, Rgb, ShapeFormat, ShapeLook, TabAlign, TabSlots, TabStop, TextFormat, TextSettings,
-    format_shapes, format_text, look_of, look_of_range,
+    BulletSize, LineSpacing, MAX_TAB_STOPS, RangeLook, Rgb, ShapeFormat, ShapeLook, TabAlign, TabSlots, TabStop, TextFormat, TextSettings, TextUnits,
+    format_shapes, format_text, look_of, look_of_range, pattern_fill_ink,
 };
 use crate::line_styles::{dash_style, end_design};
 use crate::undo_label;
-use validate::{
-    optional_design, optional_paint, optional_pattern, optional_pattern_master, optional_percent, optional_text_paint, optional_up_to, optional_word,
-};
+use pattern_masters::{ComingPatterns, refuse_both};
+use validate::{optional_design, optional_paint, optional_pattern, optional_percent, optional_text_paint, optional_up_to, optional_word, unit_of};
 
 /// The most a weight may be, in points: past any line a page holds.
 const MAX_WEIGHT_POINTS: f64 = 1_000.0;
@@ -42,6 +49,24 @@ const MAX_ARROW_SIZE: u32 = 6;
 
 /// What a property holds in a reply when the runs of the range differ in it.
 const MIXED: &str = "mixed";
+
+/// The keys of `text.format` that format letters: what an entry of `formats` of `shape.set_text` and `text.box` takes beside `start` and `end`. `language` formats letters too and is not one.
+pub const LETTER_KEYS: [&str; 14] = [
+    "font",
+    "size",
+    "bold",
+    "italic",
+    "underline",
+    "double_underline",
+    "strike",
+    "double_strike",
+    "color",
+    "case",
+    "position",
+    "transparency",
+    "scale",
+    "spacing",
+];
 
 #[expect(clippy::too_many_lines, reason = "command table")]
 pub(super) fn specs() -> Vec<CommandSpec> {
@@ -57,22 +82,27 @@ pub(super) fn specs() -> Vec<CommandSpec> {
              text, optional. The fill as a colour #RRGGBB, none, a colour of the page's theme as theme:accent2, or default. A theme colour may have a shade as \
              theme:accent2:40 lighter or theme:accent2:-25 darker, from -100 to 100, and the names are light, dark, background, accent1 to accent6 and variant1 to \
              variant7. It follows the theme when it changes, and default hands the fill to the theme (see theme.colors); line: text, optional. The line as a colour \
-             #RRGGBB, none, a theme colour as for fill, or default; weight: number, optional, the thickness of the line in points on the paper, more than 0 and at \
-             most 1000; pattern: whole number, optional. The line pattern from 0 (no line) to 23; begin_arrow: whole number, optional, the line end at the start of \
+             #RRGGBB, none, a theme colour as for fill, or default; weight: number, optional, the thickness of the line in points on the paper, from 0 to \
+             1000, 0 being a hairline; pattern: whole number, optional. The line pattern from 0 (no line) to 23; begin_arrow: whole number, optional, the line end at the start of \
              the line from 0 (none) to 45; end_arrow: whole number, optional. The line end at the end of the line from 0 (none) to 45; begin_arrow_size: whole \
              number, optional. How big the line end at the start is, from 0 (very small) to 6 (colossal), 2 being medium; end_arrow_size: whole number, optional. \
              How big the line end at the end is, from 0 (very small) to 6 (colossal), 2 being medium; begin_marker: text, optional. One of DiaCraft's line ends at \
              the start of the line by its id (see shape.line_styles), not with begin_arrow; end_marker: text, optional. One of DiaCraft's line ends at the finish \
              of the line by its id, not with end_arrow; dash_style: text, optional, one of DiaCraft's dash styles by its id (see shape.line_styles), not with \
-             pattern; rounding: number, optional. The radius that rounds the corners in inches, from 0 to 100; fill_transparency: number, optional. How see-through \
+             pattern; rounding: number, optional. The radius that rounds the corners in inches, from 0 to 100; unit: object, optional, {weight, rounding} with \
+             either left out. The unit of length that the weight or the rounding given is to show in, by its code (IN, MM, PT), and left out the cell keeps its \
+             own; fill_transparency: number, optional. How see-through \
              the fill is, from 0 (opaque) to 100 (clear) percent, on half-percent steps (with a gradient on, the same on every stop); line_transparency: number, \
              optional. How see-through the line is, from 0 to 100 percent; fill_pattern: whole number, optional, the fill pattern from 1 (solid) to 24 (hatches and \
-             stipples, the gradients are set by shape.gradient), which turns a gradient off; fill_background: text, optional. The colour between the marks of a \
-             pattern as #RRGGBB; fill_pattern_master: text, optional. The id or the name of a built-in fill pattern master (stencil.list says pattern fill), which \
-             is copied into the drawing and named by FillPattern as USE with the value 254. It turns a gradient off, and is not given with fill_pattern; \
-             line_pattern_master: text, optional. The id or the name of a built-in line pattern master (stencil.list says pattern line), which is copied into the \
-             drawing and named by LinePattern as USE with the value 254, not with pattern or dash_style; line_cap: text, optional. How the ends of the line finish: \
-             round, flat or square; compound: text, optional. The compound line: single, double, thick_thin, thin_thick or triple",
+             stipples, the gradients are set by shape.gradient), which turns a gradient off; fill_background: text, optional. The second colour of a pattern as #RRGGBB, which lies between the marks of a hatch and paints the black marks of a pattern master; fill_pattern_master: text, optional. The id or the name of a fill pattern master (stencil.list says pattern fill), which FillPattern \
+             names as USE with the value 254. It is a built-in master, copied into the drawing once, unless pattern_stencil says where it is. It turns a gradient off, \
+             and is not given with fill_pattern; line_pattern_master: text, optional. The id or the name of a line pattern master (stencil.list says pattern line), \
+             found the same way and named by LinePattern, not with pattern or dash_style; begin_arrow_master: text, optional. The id or the name of a line end master, \
+             named by BeginArrow, not with begin_arrow or begin_marker. It needs pattern_stencil; end_arrow_master: text, optional, the same for EndArrow, not with \
+             end_arrow or end_marker; pattern_stencil: text, optional. Where the masters of these four are: document for the drawing's own patterns (pattern.list), or the \
+             id of an open stencil file, whose master is copied into the drawing unless the drawing holds it (default: the built-in masters); line_cap: text, optional. How the ends of the line finish: \
+             round, flat or square; compound: text, optional. The compound line: single, double, thick_thin, thin_thick or triple; label: text, optional. The name of the \
+             undo step (default: the control the keys belong to, as Fill Color or Line Weight, and Format shapes for keys of several)",
             has_document,
             shape_format
         ),
@@ -87,8 +117,9 @@ pub(super) fn specs() -> Vec<CommandSpec> {
              (default: the first page holding all the shapes); start: whole number, optional, and with end. It formats only the characters from start up to end of the one shape \
              named (a shape, or a group that shows words of its own). They are counted in characters from 0, not counting its fields, and it keeps its runs and fields. A start \
              equal to end is a point, which formats no character; end: whole number, optional, see start; font: text, optional. The name of the face; size: number, optional, \
-             the size in points, more than 0 and at most 1000; bold: boolean, optional; italic: boolean, optional; underline: boolean, optional; strike: boolean, optional; \
-             color: text, optional. The colour of the text as #RRGGBB, a colour of the page's theme as theme:accent2 (with a shade as theme:accent2:40, as for shape.format's \
+             the size in points, more than 0 and at most 1000; bold: boolean, optional; italic: boolean, optional; underline: boolean, optional; \
+             double_underline: boolean, optional, two lines under the text, not true together with underline; strike: boolean, optional; \
+             double_strike: boolean, optional, two lines through the text, not true together with strike; color: text, optional. The colour of the text as #RRGGBB, a colour of the page's theme as theme:accent2 (with a shade as theme:accent2:40, as for shape.format's \
              fill), or default, which hands the colour to the theme; align: text, optional. How the lines of the paragraphs sit: left, center, right, justify (every line but \
              the last of a paragraph fills the margins) or distributed (every line fills them, the last too); valign: text, optional. Where the text sits in its block: top, \
              middle or bottom; bullet: whole number, optional. The bullet of the paragraphs: 0 for none and 1 to 7 for the marks of the table. A paragraph with no indent is \
@@ -128,7 +159,9 @@ pub(super) fn specs() -> Vec<CommandSpec> {
              optional. The distance between the default tab stops (`DefaultTabStop`) in inches on the paper, more than 0 and at most 100; margin_left: number, optional, the \
              left margin of the text block (`LeftMargin`) in points, from 0 to 7200; margin_right: number, optional. The right margin (`RightMargin`) in points, from 0 to 7200; \
              margin_top: number, optional, the top margin (`TopMargin`) in points, from 0 to 7200; margin_bottom: number, optional. The bottom margin (`BottomMargin`) in \
-             points, from 0 to 7200; label: text, optional, the name of the undo step (default Format text, and the window's Text dialog gives Character Properties)",
+             points, from 0 to 7200; unit: object, optional. The codes of the units of length (IN, MM, PT) that lengths given here are to show in, by their keys, such as \
+             margin_left, and one left out keeps the unit of its cell; label: text, optional, the name of the undo step (default: the control the keys belong to, as Bold or \
+             Font Size, and Format text for keys of several. The window's Text dialog gives Character Properties)",
             has_document,
             text_format
         ),
@@ -161,7 +194,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
              group's own words when it shows any); page: whole number, optional. The id of the page (default: the first page \
              holding all the shapes); start: whole number, optional, and with end. It describes the text of the one shape named \
              for the characters from start up to end, counted in characters from 0 and not counting its fields, as text.format \
-             counts them. Each of font, size, bold, italic, underline, strike, color, align, bullet, case and direction is then \
+             counts them. Each of font, size, bold, italic, underline, double_underline, strike, double_strike, color, align, bullet, case, direction and position is then \
              one value or the word mixed when the runs or paragraphs the range touches differ, and mixed lists those. A start \
              equal to end is a point: the run before it, the one typing there joins; end: whole number, optional, see start",
             has_document,
@@ -180,16 +213,21 @@ fn shape_format(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "shape.format";
     let ids = required_ids(p, "ids", ID)?;
     let page = target_page(s, p, &ids, ID)?;
-    let format = shape_format_of(s, p, page, ID)?;
+    let (mut format, coming) = shape_format_of(s, p, page, ID)?;
     if format == ShapeFormat::default() {
         return Err(bad(
             ID,
-            "nothing to format: give at least one of fill, line, weight, pattern, begin_arrow, end_arrow, begin_arrow_size, end_arrow_size, begin_marker, end_marker, dash_style, rounding, fill_transparency, line_transparency, fill_pattern, fill_background, fill_pattern_master, line_pattern_master, line_cap or compound",
+            "nothing to format: give at least one of fill, line, weight, pattern, begin_arrow, end_arrow, begin_arrow_size, end_arrow_size, begin_marker, end_marker, dash_style, rounding, fill_transparency, line_transparency, fill_pattern, fill_background, fill_pattern_master, line_pattern_master, begin_arrow_master, end_arrow_master, line_cap or compound",
         ));
     }
     // A shape with LockFormat is passed over and listed, and a call every shape of which has it is refused.
     let (ids, passed) = super::protect::formattable(s, page, &ids, ID)?;
-    let mut out = s.edit_if(undo_label::FORMAT_SHAPES, |doc| {
+    // A switch to Pattern fill gives marks that can be seen (`formatting::pattern_fill_ink`).
+    pattern_fill_ink(s.document_or(ID)?, page, &ids, &mut format).map_err(|problem| problem.into_engine(ID))?;
+    // The name of the step: the caller's (the Format Shape pane gives its own), else the control's that the keys belong to, else the command's own.
+    let label = step_label(p, step_name::of_keys(p).unwrap_or(undo_label::FORMAT_SHAPES), ID)?;
+    let mut out = s.edit_if(label, |doc| {
+        let format = coming.bring(doc, &format, ID)?;
         let formatted = format_shapes(doc, page, &ids, &format).map_err(|problem| problem.into_engine(ID))?;
         Ok((json!({ "page": page, "formatted": formatted }), formatted > 0))
     })?;
@@ -199,7 +237,7 @@ fn shape_format(s: &mut Session, p: &Value) -> Result<Value> {
 
 /// What the keys of `shape.format` in `p` ask for (a key left out is left alone): checked, the line ends and dash styles found, and `rounding` turned into `page`'s drawing units. Shared by
 /// `shape.format` and `document.next_format`, whose `cmd` the refusals name.
-pub(super) fn shape_format_of(s: &Session, p: &Value, page: u32, cmd: &str) -> Result<ShapeFormat> {
+pub(super) fn shape_format_of(s: &mut Session, p: &Value, page: u32, cmd: &str) -> Result<(ShapeFormat, ComingPatterns)> {
     let mut format = ShapeFormat {
         fill: optional_paint(p, "fill", cmd)?,
         line: optional_paint(p, "line", cmd)?,
@@ -217,27 +255,16 @@ pub(super) fn shape_format_of(s: &Session, p: &Value, page: u32, cmd: &str) -> R
         begin_marker: optional_design(p, "begin_marker", end_design, "line end", cmd)?,
         end_marker: optional_design(p, "end_marker", end_design, "line end", cmd)?,
         dash_style: optional_design(p, "dash_style", dash_style, "dash style", cmd)?,
-        fill_pattern_master: optional_pattern_master(p, "fill_pattern_master", "fill", cmd)?,
-        line_pattern_master: optional_pattern_master(p, "line_pattern_master", "line", cmd)?,
         ..ShapeFormat::default()
     };
-    for (own, number, given) in [
-        ("begin_marker", "begin_arrow", format.begin_marker.is_some() && format.begin_arrow.is_some()),
-        ("end_marker", "end_arrow", format.end_marker.is_some() && format.end_arrow.is_some()),
-        ("dash_style", "pattern", format.dash_style.is_some() && format.pattern.is_some()),
-        ("fill_pattern_master", "fill_pattern", format.fill_pattern_master.is_some() && format.fill_pattern.is_some()),
-        ("line_pattern_master", "pattern", format.line_pattern_master.is_some() && format.pattern.is_some()),
-        ("line_pattern_master", "dash_style", format.line_pattern_master.is_some() && format.dash_style.is_some()),
-    ] {
-        if given {
-            return Err(bad(cmd, format!("give `{own}` or `{number}`, not both")));
-        }
-    }
+    let coming = ComingPatterns::read(s, p, &mut format, cmd)?;
+    refuse_both(&format, cmd)?;
     if let Some(weight) = optional_number(p, "weight", cmd)? {
-        if weight <= 0.0 || weight > MAX_WEIGHT_POINTS {
-            return Err(bad(cmd, format!("`weight` must be more than 0 and at most {MAX_WEIGHT_POINTS} points")));
+        if weight < 0.0 || weight > MAX_WEIGHT_POINTS {
+            return Err(bad(cmd, format!("`weight` must be from 0 to {MAX_WEIGHT_POINTS} points")));
         }
         format.weight = Some(weight);
+        format.weight_unit = unit_of(p, "weight", Unit::Point, cmd)?;
     }
     if let Some(rounding) = optional_number(p, "rounding", cmd)? {
         if !(0.0..=MAX_ROUNDING_INCHES).contains(&rounding) {
@@ -246,8 +273,10 @@ pub(super) fn shape_format_of(s: &Session, p: &Value, page: u32, cmd: &str) -> R
         // Rounding is a length of the drawing, in the page's units.
         let k = page_scale(s, page);
         format.rounding = Some(rounding * k);
+        let units = s.document().map_or(Unit::Inch, |doc| crate::draw::units_of_page(doc, page));
+        format.rounding_unit = unit_of(p, "rounding", units, cmd)?;
     }
-    Ok(format)
+    Ok((format, coming))
 }
 
 /// Sets the character, paragraph and block cells of the text of shapes, or of a range of the characters of one → `{page, formatted}`.
@@ -258,10 +287,11 @@ fn text_format(s: &mut Session, p: &Value) -> Result<Value> {
     let range = optional_range(p, ID)?;
     let mut format = text_format_of(p, ID)?;
     format.no_proofing = optional_bool(p, "no_proofing", ID)?;
+    format.units = units_of(s, p, page, ID)?;
     if format.is_empty() {
         return Err(bad(
             ID,
-            "nothing to format: give at least one of font, size, bold, italic, underline, strike, color, align, valign, bullet, indent, case, direction, vertical, position, language, no_proofing, transparency, scale, spacing, ind_left, ind_right, ind_first, space_before, space_after, line_spacing, line_height, bullet_chars, bullet_size, bullet_points, text_position, tabs, tabs_add, tabs_slots, default_tab or a margin",
+            "nothing to format: give at least one of font, size, bold, italic, underline, double_underline, strike, double_strike, color, align, valign, bullet, indent, case, direction, vertical, position, language, no_proofing, transparency, scale, spacing, ind_left, ind_right, ind_first, space_before, space_after, line_spacing, line_height, bullet_chars, bullet_size, bullet_points, text_position, tabs, tabs_add, tabs_slots, default_tab or a margin",
         ));
     }
     // A shape with LockFormat is passed over and listed, and a call every shape of which has it is refused.
@@ -271,15 +301,9 @@ fn text_format(s: &mut Session, p: &Value) -> Result<Value> {
         (Some(_), &[id]) => vec![super::container::text_shape(s, page, id)],
         _ => ids,
     };
-    // The name of the step: the caller's (the Text dialog's OK sends Character Properties), else the command's own.
-    let label = match optional_text(p, "label", ID)? {
-        Some(given) => {
-            diacraft_doc::check_text(given).map_err(|problem| bad(ID, format!("`label` {problem}")))?;
-            given.to_owned()
-        }
-        None => undo_label::FORMAT_TEXT.to_owned(),
-    };
-    let mut out = s.edit_if(&label, |doc| {
+    // The name of the step: the caller's (the Text dialog's OK sends Character Properties), else the control's that the keys belong to, else the command's own.
+    let label = step_label(p, step_name::of_keys(p).unwrap_or(undo_label::FORMAT_TEXT), ID)?;
+    let mut out = s.edit_if(label, |doc| {
         let formatted = format_text(doc, page, &ids, range, &format).map_err(|problem| problem.into_engine(ID))?;
         Ok((json!({ "page": page, "formatted": formatted }), formatted > 0))
     })?;
@@ -301,8 +325,9 @@ pub(super) fn text_format_of(p: &Value, cmd: &str) -> Result<TextFormat> {
     let format = TextFormat {
         position,
         language,
-        // Do not check spelling is `text.format`'s own key: `document.next_format` shares this reading and takes no `no_proofing`.
+        // Do not check spelling and the units are `text.format`'s own keys: `document.next_format` shares this reading and takes neither.
         no_proofing: None,
+        units: TextUnits::new(),
         transparency: optional_number(p, "transparency", cmd)?,
         scale: optional_number(p, "scale", cmd)?,
         spacing: optional_number(p, "spacing", cmd)?,
@@ -326,11 +351,16 @@ pub(super) fn text_format_of(p: &Value, cmd: &str) -> Result<TextFormat> {
             optional_number(p, "margin_bottom", cmd)?,
         ],
         font: optional_text(p, "font", cmd)?.map(str::to_owned),
+        // The two other faces are no keys of `text.format`: `text.insert` writes them.
+        asian_font: None,
+        complex_font: None,
         size: optional_number(p, "size", cmd)?,
         bold: optional_bool(p, "bold", cmd)?,
         italic: optional_bool(p, "italic", cmd)?,
         underline: optional_bool(p, "underline", cmd)?,
+        double_underline: optional_bool(p, "double_underline", cmd)?,
         strike: optional_bool(p, "strike", cmd)?,
+        double_strike: optional_bool(p, "double_strike", cmd)?,
         color: optional_text_paint(p, "color", cmd)?,
         align,
         valign,
@@ -340,17 +370,22 @@ pub(super) fn text_format_of(p: &Value, cmd: &str) -> Result<TextFormat> {
         direction,
         vertical: optional_bool(p, "vertical", cmd)?,
     };
+    one_kind_of_line(&format, cmd)?;
     Ok(format)
 }
 
-/// One of two numbers that say the same thing two ways (a percentage, or points), made into `percent` or `points`; both is refused.
-fn both_or_one<T>(p: &Value, (share, length): (&str, &str), percent: fn(f64) -> T, points: fn(f64) -> T, cmd: &str) -> Result<Option<T>> {
-    match (optional_number(p, share, cmd)?, optional_number(p, length, cmd)?) {
-        (Some(_), Some(_)) => Err(bad(cmd, format!("give `{share}` or `{length}`, not both"))),
-        (Some(n), None) => Ok(Some(percent(n))),
-        (None, Some(n)) => Ok(Some(points(n))),
-        (None, None) => Ok(None),
+/// A run has one kind of line under it and one through it, so a call that asks for both kinds of one is refused.
+fn one_kind_of_line(format: &TextFormat, cmd: &str) -> Result<()> {
+    let pairs = [
+        ("underline", "double_underline", (format.underline, format.double_underline)),
+        ("strike", "double_strike", (format.strike, format.double_strike)),
+    ];
+    for (single, double, asked) in pairs {
+        if asked == (Some(true), Some(true)) {
+            return Err(bad(cmd, format!("give `{single}` or `{double}`, not both")));
+        }
     }
+    Ok(())
 }
 
 /// The tab stops `key` (`tabs` or `tabs_add`) gives: an array of at most 60 objects, each with a `position` and an `alignment` (left when left out).
@@ -477,7 +512,9 @@ pub(super) fn look_json(look: &ShapeLook, k: f64) -> Value {
         "bold": look.bold,
         "italic": look.italic,
         "underline": look.underline,
+        "double_underline": look.double_underline,
         "strike": look.strike,
+        "double_strike": look.double_strike,
         "color": look.color.hex(),
         "align": look.align.word(),
         "valign": look.valign.word(),
@@ -485,6 +522,7 @@ pub(super) fn look_json(look: &ShapeLook, k: f64) -> Value {
         "ind_left": round6(look.ind_left),
         "case": look.case.word(),
         "direction": look.direction.word(),
+        "position": look.position.word(),
         "vertical": look.vertical,
     });
     if let Some(map) = out.as_object_mut() {
@@ -497,8 +535,15 @@ pub(super) fn look_json(look: &ShapeLook, k: f64) -> Value {
                 map.insert(key.to_owned(), json!(id));
             }
         }
+        // A pool or a lane alone says whether its body is open.
+        if let Some(open) = look.open_body {
+            map.insert("open_body".to_owned(), json!(open));
+        }
         // The master a pattern of 254 names, by its `NameU`, only where there is one.
-        for (key, named) in [("fill_pattern_master", &look.fx.fill_pattern_master), ("line_pattern_master", &look.fx.line_pattern_master)] {
+        let ends = [("begin_arrow_master", &look.begin_arrow_master), ("end_arrow_master", &look.end_arrow_master)];
+        for (key, named) in
+            [("fill_pattern_master", &look.fx.fill_pattern_master), ("line_pattern_master", &look.fx.line_pattern_master)].into_iter().chain(ends)
+        {
             if let Some(name) = named {
                 map.insert(key.to_owned(), json!(name));
             }
@@ -524,7 +569,7 @@ fn range_json(seen: &RangeLook, k: f64) -> Value {
 /// What the cells of shapes resolve to, for the controls that show it → `{page, shapes: [{id, fill, line, weight, ...}]}`, in the order of `ids`:
 /// the colours as `#rrggbb` or `none`; the weight and the size in points; `rounding` in inches; the face, size, style, colour and alignment of the
 /// first run of the text; `bullet`, `ind_left` (inches), `case`, `direction` and `vertical` of its first paragraph and block. With `start` and `end` (one
-/// shape that is not a group) the face, size, bold, italic, underline, strike, colour, alignment, bullet, case and direction
+/// shape that is not a group) the face, size, bold, italic, underline, strike (single and double), colour, alignment, bullet, case, direction and position
 /// are those of the characters in the range, each the one value the runs share or `"mixed"`, and the shape's entry holds `mixed`, the list of the
 /// properties that are. Nothing is changed and nothing is recorded.
 fn shape_formatting(s: &mut Session, p: &Value) -> Result<Value> {

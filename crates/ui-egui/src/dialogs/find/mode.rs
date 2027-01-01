@@ -1,5 +1,7 @@
 //! Which of the two dialogs it is.
 
+use diacraft_i18n::n_;
+
 /// Which of the two dialogs it is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
@@ -23,8 +25,8 @@ impl Mode {
 
     pub(super) const fn title(self) -> &'static str {
         match self {
-            Mode::Find => "Find",
-            Mode::Replace => "Replace",
+            Mode::Find => n_!("Find"),
+            Mode::Replace => n_!("Replace"),
         }
     }
 }

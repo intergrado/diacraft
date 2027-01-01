@@ -1,4 +1,10 @@
+use std::sync::Arc;
+
+use diacraft_doc::{Owner, RowKey, SectionKey};
+use serde_json::json;
+
 use super::*;
+use crate::Session;
 use crate::draw::shapedata::Kind;
 
 fn field(row: &str, kind: Kind, value: &str) -> Field {
@@ -57,4 +63,28 @@ fn the_notes_of_a_change_are_the_same_in_each_run() {
             None => first = Some(notes),
         }
     }
+}
+
+/// Define cannot take a calendar from a set (no calendar in its call leaves the field's), so the change is given as the two sets it compares: the set as it was and without it.
+#[test]
+fn a_calendar_a_set_no_longer_has_is_taken_from_a_date_of_a_shape() {
+    let mut s = Session::isolated();
+    let run = |s: &mut Session, id: &str, params: serde_json::Value| s.execute(id, &params).unwrap();
+    run(&mut s, "file.new", json!({}));
+    let dropped = |s: &mut Session| run(s, "shape.drop", json!({"master": "rectangle", "page": 1, "x": 2.0, "y": 4.0}))["id"].as_u64().unwrap();
+    let (a, b) = (dropped(&mut s), dropped(&mut s));
+    run(&mut s, "shapedata.define", json!({"id": a, "fields": [{"label": "Day", "name": "Day", "type": "date"}]}));
+    run(&mut s, "shapedata.set_add", json!({"name": "Dates", "source": "shape", "shape": a}));
+    run(&mut s, "shapedata.set_apply", json!({"sets": ["Dates"], "ids": [b]}));
+    run(&mut s, "shapedata.set_define", json!({"name": "Dates", "fields": [{"row": "Day", "calendar": 4}]}));
+    let mut doc = s.document().unwrap().clone();
+    let at = doc.find_shape(Owner::Page(1), u32::try_from(b).unwrap()).unwrap();
+    let old = Arc::clone(&doc.shape_data_sets.sets[0]);
+    let mut now = (*old).clone();
+    now.fields[0].put("Calendar", "");
+    let mut notes = Vec::new();
+    through(&mut doc, &old, &now, std::slice::from_ref(&at), &mut notes).unwrap();
+    let calendar = doc.shape(&at).and_then(|shape| shape.sheet.section(&SectionKey::new("Property", None))).and_then(|p| p.row(&RowKey::name("Day")));
+    let calendar = calendar.and_then(|row| row.cells.get("Calendar")).and_then(|cell| cell.value.as_ref()).map(|v| v.text().to_owned());
+    assert_eq!(calendar.as_deref(), Some("0"), "a date of the shape holds the calendar of a date that names none");
 }

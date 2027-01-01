@@ -16,6 +16,7 @@ use web_time::Instant;
 use diacraft_clipboard::{Backend, MAX_OFFER_BYTES};
 use diacraft_engine::external::{self, Kind, Read};
 use diacraft_engine::native_fragment;
+use diacraft_i18n::{filled, n_, text, tl};
 
 use super::external::{Candidate, candidates};
 use super::offer::{MAX_MAP_BYTES, Platform, listed, offer_of, shapes_format, sorted, web_data_format, web_map_find, web_map_format};
@@ -38,7 +39,7 @@ pub enum PasteFormat {
     Bmp,
     Tiff,
     Jpeg,
-    /// A GIF, which shows as a placeholder.
+    /// A GIF, whose first frame is drawn.
     Gif,
     Html,
     Rtf,
@@ -48,6 +49,8 @@ pub enum PasteFormat {
     Text,
     /// A list of files.
     Files,
+    /// The first file of a list of files, by its address and with no file opened: what Paste as Hyperlink links to. Paste Special has no entry for it.
+    FirstFile,
 }
 
 /// The clipboard as it was listed: its change count where the system keeps one, and the names it listed, sorted.
@@ -81,7 +84,7 @@ enum Got {
 }
 
 impl PasteFormat {
-    /// Every format, in the order a plain Paste tries them.
+    /// Every format Paste Special lists, in the order a plain Paste tries them.
     pub const ALL: [PasteFormat; 15] = [
         PasteFormat::Shapes,
         PasteFormat::Svg,
@@ -118,6 +121,7 @@ impl PasteFormat {
             PasteFormat::Excalidraw => "excalidraw",
             PasteFormat::Text => "text",
             PasteFormat::Files => "files",
+            PasteFormat::FirstFile => "first_file",
         }
     }
 
@@ -130,42 +134,42 @@ impl PasteFormat {
     /// **Bitmap**; the others are ours.
     pub fn name(self) -> &'static str {
         match self {
-            PasteFormat::Shapes => "DiaCraft Shapes",
+            PasteFormat::Shapes => n_!("DiaCraft Shapes"),
             PasteFormat::Svg => "SVG",
-            PasteFormat::Emf => "Enhanced Metafile",
-            PasteFormat::Wmf => "Windows Metafile",
+            PasteFormat::Emf => n_!("Enhanced Metafile"),
+            PasteFormat::Wmf => n_!("Windows Metafile"),
             PasteFormat::Png => "PNG",
-            PasteFormat::Bitmap => "Bitmap",
+            PasteFormat::Bitmap => n_!("Bitmap"),
             PasteFormat::Bmp => "BMP",
             PasteFormat::Tiff => "TIFF",
             PasteFormat::Jpeg => "JPEG",
             PasteFormat::Gif => "GIF",
             PasteFormat::Html => "HTML",
-            PasteFormat::Rtf => "Rich Text",
-            PasteFormat::Excalidraw => "Excalidraw Scene",
-            PasteFormat::Text => "Unformatted Unicode Text",
-            PasteFormat::Files => "Files",
+            PasteFormat::Rtf => n_!("Rich Text"),
+            PasteFormat::Excalidraw => n_!("Excalidraw Scene"),
+            PasteFormat::Text => n_!("Unformatted Unicode Text"),
+            PasteFormat::Files | PasteFormat::FirstFile => n_!("Files"),
         }
     }
 
     /// The Result line: what a paste of it makes, in one sentence.
     pub fn result(self) -> &'static str {
         match self {
-            PasteFormat::Shapes => "Pastes the shapes, which you can edit.",
-            PasteFormat::Svg => "Pastes the drawing as shapes you can edit.",
+            PasteFormat::Shapes => n_!("Pastes the shapes, which you can edit."),
+            PasteFormat::Svg => n_!("Pastes the drawing as shapes you can edit."),
             PasteFormat::Emf
             | PasteFormat::Wmf
             | PasteFormat::Png
             | PasteFormat::Bitmap
             | PasteFormat::Bmp
             | PasteFormat::Tiff
-            | PasteFormat::Jpeg => "Pastes a picture, which keeps its look and cannot be edited as shapes.",
-            PasteFormat::Gif => "Pastes a picture, which is kept as it is and shown as a placeholder.",
-            PasteFormat::Html => "Pastes the picture inside it, or a diagram or scene in its text, or else its text in a text box.",
-            PasteFormat::Rtf => "Pastes its text in a text box, without its formatting.",
-            PasteFormat::Excalidraw => "Pastes the scene as shapes you can edit.",
-            PasteFormat::Text => "Pastes the text in a text box, or a diagram it holds as shapes.",
-            PasteFormat::Files => "Pastes the pictures among the files.",
+            | PasteFormat::Jpeg => n_!("Pastes a picture, which keeps its look and cannot be edited as shapes."),
+            PasteFormat::Gif => n_!("Pastes a picture, which is kept as it is; only its first frame is drawn."),
+            PasteFormat::Html => n_!("Pastes the picture inside it, or a diagram or scene in its text, or else its text in a text box."),
+            PasteFormat::Rtf => n_!("Pastes its text in a text box, without its formatting."),
+            PasteFormat::Excalidraw => n_!("Pastes the scene as shapes you can edit."),
+            PasteFormat::Text => n_!("Pastes the text in a text box, or a diagram it holds as shapes."),
+            PasteFormat::Files | PasteFormat::FirstFile => n_!("Pastes the pictures among the files."),
         }
     }
 
@@ -267,14 +271,14 @@ pub fn read_format_on(client: &mut dyn Backend, platform: Platform, format: Past
         return OneRead::Changed;
     }
     if read_time::passed(deadline) {
-        return OneRead::Read(ShapesOffer::Unreadable("it did not answer in time".to_owned()));
+        return OneRead::Read(ShapesOffer::Unreadable(tl!("it did not answer in time").to_owned()));
     }
     let got =
         if format == PasteFormat::Shapes { read_shapes(client, &names, deadline) } else { read_foreign(client, &names, platform, format, deadline) };
     let offer = match got {
         // It was listed and is gone.
         Got::Missing if snapshot.is_some() => return OneRead::Changed,
-        Got::Missing => ShapesOffer::Refused(format!("the clipboard holds no {}", format.name())),
+        Got::Missing => ShapesOffer::Refused(tl!("the clipboard holds no {format}").replace("{format}", text(format.name()))),
         Got::Offer(offer) => offer,
     };
     // The one snapshot: the clipboard after the read is the one it was before.
@@ -315,8 +319,12 @@ fn read_shapes(client: &mut dyn Backend, names: &[String], deadline: Instant) ->
 
 /// Another program's format of the kind `format` lists, read and checked by the engine's reader of that kind.
 fn read_foreign(client: &mut dyn Backend, names: &[String], platform: Platform, format: PasteFormat, deadline: Instant) -> Got {
-    // A scene is read from the text of the clipboard.
-    let listed_as = if format == PasteFormat::Excalidraw { PasteFormat::Text } else { format };
+    // A scene is read from the text of the clipboard, and the first file from the list of files.
+    let listed_as = match format {
+        PasteFormat::Excalidraw => PasteFormat::Text,
+        PasteFormat::FirstFile => PasteFormat::Files,
+        other => other,
+    };
     let Some(candidate) = candidates(names, platform).into_iter().find(|c| PasteFormat::of(c.kind) == listed_as) else { return Got::Missing };
     let kind = candidate.kind;
     let bytes = match client.read(&candidate.format, kind.cap(), deadline) {
@@ -328,16 +336,25 @@ fn read_foreign(client: &mut dyn Backend, names: &[String], platform: Platform, 
         PasteFormat::Excalidraw if !external::is_scene(&bytes) => return Got::Missing,
         // The text itself was chosen: a scene in it is its words.
         PasteFormat::Text => external::read_words(&bytes),
+        PasteFormat::FirstFile => external::read_first_address(kind, &bytes),
         _ => external::read(kind, &bytes),
     };
-    Got::Offer(match read {
+    Got::Offer(offer_of_read(kind, &bytes, read))
+}
+
+/// What the read of one chosen format gave, as an offer: a paste reads nothing else in its place. `bytes` are kept only for a read that waits.
+pub(super) fn offer_of_read(kind: Kind, bytes: &[u8], read: Result<Read, String>) -> ShapesOffer {
+    match read {
         Err(why) => ShapesOffer::Refused(why),
         // No other format takes its place: a format with nothing to paste is said to hold nothing.
-        Ok(Read::Nothing(why)) => ShapesOffer::Refused(why.unwrap_or_else(|| format!("the {} holds nothing to paste", kind.word()))),
+        Ok(Read::Nothing(why)) => {
+            ShapesOffer::Refused(why.unwrap_or_else(|| filled(tl!("the clipboard format “{kind}” holds nothing to paste"), &[("kind", kind.word())])))
+        }
         Ok(Read::Content(content)) => ShapesOffer::External(Arc::from(content)),
         // A format a plain Paste passes over (an SVG with no editable form) is the one chosen here, so its words are said.
         Ok(Read::Skipped(why)) => ShapesOffer::Refused(why),
-    })
+        Ok(Read::Waits(stencils)) => ShapesOffer::Waits { kind, bytes: Arc::from(bytes), stencils },
+    }
 }
 
 /// The format a program names, for a refusal that lists the words it takes.

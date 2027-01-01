@@ -3,6 +3,7 @@
 //! `facts.rs` is a transcription of those fields and the drawing code reads them separately, so a place the drawing computes and the table says is a real check; the vectors
 //! of each spec's M20 are checked through the commands in `integration-tests/crates/engine/it/stencil/families/engineering_electrical.rs`.
 
+mod drawings;
 mod product;
 
 use std::collections::BTreeMap;
@@ -10,9 +11,10 @@ use std::collections::BTreeMap;
 use super::fixtures::all;
 use super::kit::Cv;
 use super::look::{Class, Ee};
+use crate::stencil::family_general::figure::direction;
 use crate::stencil::family_general::figure::harness_tests::{self as harness, Built};
-use crate::stencil::family_general::figure::leaving;
 use crate::stencil::meta::Units;
+use crate::stencil::model::{us_sizes, word_places};
 
 /// The most `Geometry` sections a Shapes window tile draws of one sheet that are shown, out of the first it looks at.
 const TILE_SECTIONS: usize = 8;
@@ -20,6 +22,13 @@ const TILE_LOOKED_AT: usize = 64;
 
 /// The names of standards no shipped word may hold, as whole words in any letter case.
 const STANDARDS: [&str; 4] = ["iec", "ieee", "ansi", "iso"];
+
+/// The masters whose handles cannot be measured, by id. A master that is not named here and cannot be measured fails the test.
+const UNMEASURED_HANDLES: [&str; 0] = [];
+
+/// The masters with a handle that does not stand where its look puts it: a handle on sides of no length that the look places both across and up keeps the second place alone, so that
+/// it stands at 0 across. A master named here that stands right fails the test, so that the list shrinks with the fix.
+const MISPLACED_HANDLES: [&str; 1] = ["ee-transmission-paths-classic.junction"];
 
 /// Runs `check` over every master the family draws, built for a page of either units, and gathers what is wrong.
 fn every(check: impl Fn(&Ee, &mut Built) -> Vec<String>) -> Vec<String> {
@@ -96,7 +105,7 @@ fn the_looks_count_as_the_specs_check_them() {
         };
         *by.entry(class).or_default() += 1;
     }
-    assert_eq!(by.into_iter().collect::<Vec<_>>(), [("checked", 7), ("conventional", 363), ("first principles", 100), ("own", 160)]);
+    assert_eq!(by.into_iter().collect::<Vec<_>>(), [("checked", 9), ("conventional", 363), ("first principles", 98), ("own", 160)]);
 }
 
 #[test]
@@ -143,7 +152,29 @@ fn every_sheet_of_every_figure_draws_no_more_sections_than_a_tile_shows() {
 
 /// The place of a mark in the box (inches for a one-dimensional figure, whose own frame the spec gives in inches).
 fn place(ee: &Ee, b: &Built, x: f64, y: f64) -> (f64, f64) {
-    if ee.one_d() { (x, y) } else { (x * b.width, y * b.height) }
+    if !ee.one_d() {
+        return (x * b.width, y * b.height);
+    }
+    if !b.us || ee.facts.id.starts_with("ee-transmission-paths-classic.") {
+        return (x, y);
+    }
+    let metric = ee.facts.metric_inches();
+    let us = us_sizes::box_of(ee.facts.id, metric.1).or(ee.facts.us_in.map(|(long, high, _)| (long, high))).unwrap_or(metric);
+    let (rx, ry) = crate::stencil::box_ratios(metric, us);
+    // What stands off a line with no height goes with its length, as the drawing does.
+    let ry = if metric.1.abs() < 1e-9 && us.1.abs() < 1e-9 { rx } else { ry };
+    (x * rx, y * ry)
+}
+
+/// The place of handle `at` of a one-dimensional figure: as [`place`], but one that moves the words is as far off its line as on a metric page, for its letters are as large.
+fn line_handle(ee: &Ee, b: &Built, at: usize, x: f64, y: f64) -> (f64, f64) {
+    let scaled = place(ee, b, x, y);
+    if !super::tables::tips(ee.facts.id).get(at).is_some_and(|tip| word_places::moves_the_words(tip)) {
+        return scaled;
+    }
+    let metric = ee.facts.metric_inches();
+    let kept = |own: f64, scaled: f64, side: f64| if own < 0.0 || own > side + 1e-3 { own } else { scaled };
+    (kept(x, scaled.0, metric.0), kept(y, scaled.1, metric.1))
 }
 
 #[test]
@@ -159,7 +190,7 @@ fn the_connection_points_stand_where_the_spec_records_them() {
             if (x - want.0).abs() > 0.004 || (y - want.1).abs() > 0.004 {
                 bad.push(format!("point {}: ({x:.4}, {y:.4}), the spec ({:.4}, {:.4})", i + 1, want.0, want.1));
             }
-            let (wx, wy) = leaving(mark.arrival);
+            let (wx, wy) = direction(mark.arrival);
             if (dx - wx).abs() > 1e-6 || (dy - wy).abs() > 1e-6 {
                 bad.push(format!("point {}: direction ({dx}, {dy}), want ({wx}, {wy})", i + 1));
             }
@@ -168,33 +199,69 @@ fn the_connection_points_stand_where_the_spec_records_them() {
     }));
 }
 
+/// The place a handle of code `code` takes on a side of `built` inches where the recorded side is `metric` inches and the share of it `share`: a share of the side, or the same distance
+/// from the side the code names (codes 2 to 4) as in the metric file. On a box read on a US page (`with_box` says whether its handles outside it go with it) a handle inside goes with the box, and so does
+/// one that keeps its distance from the centre.
+fn handle_side(code: u8, share: f64, built: f64, metric: f64, with_box: Option<bool>) -> f64 {
+    let outside = matches!(code % 5, 2 if share < 0.0) || matches!(code % 5, 4 if share > 1.0);
+    match code % 5 {
+        _ if with_box.is_some_and(|goes| goes || !outside) => share * built,
+        0 | 1 => share * built,
+        2 => share * metric,
+        3 => built * 0.5 + (share - 0.5) * metric,
+        _ => built - (1.0 - share) * metric,
+    }
+}
+
 #[test]
 fn the_control_handles_stand_where_the_spec_records_them_with_its_behaviour_codes() {
-    // The spec records the handles of the metric file; a US variant keeps each handle's distance from its side, as its codes say.
+    // The spec records the handles of the metric file; a US variant keeps each handle's distance from its side, as its codes say, and one with a size read on a US page those outside its box.
     none(every(|ee, b| {
-        if b.width != ee.facts.metric_mm.0 / 25.4 {
+        if UNMEASURED_HANDLES.contains(&ee.facts.id) {
             return Vec::new();
         }
         let handles = b.handles();
         if handles.len() != ee.facts.handles.len() {
             return vec![format!("{} handles, and the spec counts {}", handles.len(), ee.facts.handles.len())];
         }
-        let mut bad = Vec::new();
+        if !(b.width.is_finite() && b.height.is_finite()) {
+            return vec!["not measured: the built size is no number".to_owned()];
+        }
+        let metric = (ee.facts.metric_mm.0 / 25.4, ee.facts.metric_mm.1 / 25.4);
+        let row = us_sizes::box_of(ee.facts.id, metric.1).filter(|size| (size.0 - b.width).abs() < 1e-6 && (size.1 - b.height).abs() < 1e-6);
+        let with_box = row.map(|_| us_sizes::with_box(ee.facts.id).0);
+        let (mut bad, mut misplaced) = (Vec::new(), Vec::new());
         for (i, (want, (name, x, y, xcon, ycon))) in ee.facts.handles.iter().zip(handles).enumerate() {
             let row = want.name.map_or_else(|| format!("Row_{}", i + 1), str::to_owned);
             if name != row {
                 bad.push(format!("handle {}: row {name}, the spec {row}", i + 1));
             }
-            if ee.look.handles_in.iter().any(|(at, _, _)| usize::from(*at) == i) {
-                continue;
+            let mut at = if ee.one_d() {
+                line_handle(ee, b, i, want.x, want.y)
+            } else {
+                (handle_side(want.xcon, want.x, b.width, metric.0, with_box), handle_side(want.ycon, want.y, b.height, metric.1, with_box))
+            };
+            // A handle on a side of no length is placed by the look in inches.
+            for (which, axis, inches) in ee.look.handles_in {
+                if usize::from(*which) == i {
+                    if *axis == "x" {
+                        at.0 = *inches;
+                    } else {
+                        at.1 = *inches;
+                    }
+                }
             }
-            let at = place(ee, b, want.x, want.y);
             if (x - at.0).abs() > 0.004 || (y - at.1).abs() > 0.004 {
-                bad.push(format!("handle {}: ({x:.4}, {y:.4}), the spec ({:.4}, {:.4})", i + 1, at.0, at.1));
+                misplaced.push(format!("handle {}: ({x:.4}, {y:.4}), the spec ({:.4}, {:.4})", i + 1, at.0, at.1));
             }
             if (xcon, ycon) != (f64::from(want.xcon), f64::from(want.ycon)) {
                 bad.push(format!("handle {}: codes ({xcon}, {ycon}), the spec ({}, {})", i + 1, want.xcon, want.ycon));
             }
+        }
+        if !MISPLACED_HANDLES.contains(&ee.facts.id) {
+            bad.append(&mut misplaced);
+        } else if misplaced.is_empty() {
+            bad.push("its handles stand right: take it off `MISPLACED_HANDLES`".to_owned());
         }
         bad
     }));

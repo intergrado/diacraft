@@ -49,3 +49,17 @@ fn a_subpath_that_goes_nowhere_casts_no_glow() {
         assert!(pic.is_white(x, 2.55), "a glow at {x}: {:?}", pic.at(x, 2.55));
     }
 }
+
+/// A line of no length with an arrow head has no direction to turn a mark along, so the window draws nothing at all.
+#[test]
+fn a_line_of_no_length_with_an_arrow_head_draws_nothing() {
+    let point =
+        geometry_of(shape_at(1, 0.0, 0.0, 4.0, 4.0), vec![("MoveTo", vec![("X", 1.0), ("Y", 1.0)]), ("LineTo", vec![("X", 1.0), ("Y", 1.0)])])
+            .cell("FillPattern", "0")
+            .cell("LineWeight", "0.14")
+            .cell("LineColor", "#000000")
+            .cell("LineCap", "0")
+            .cell("EndArrow", "5");
+    let pic = draw(&one_page(vec![point]));
+    assert!(pic.r.rgba_premul.chunks(4).all(|p| p == [255, 255, 255, 255]), "ink on the paper");
+}

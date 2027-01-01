@@ -48,6 +48,7 @@ impl fmt::Display for Error {
                 write!(f, "the XML is not well-formed at line {}, column {}: {}", at.line, at.column, message.escape_debug())
             }
             Error::Xml { error, .. } => error.fmt(f),
+            // i18n: what = XML items | XML items kept in the document | bytes | bytes in a cell, section or row name | bytes in one attribute | cells | cells in one sheet, section or row | colors | custom properties | fonts | groups inside one another | levels of nested elements | masters | namespace prefixes on one element | pages | rows in one section | sections in one sheet | shapes | shapes on one page | styles
             Error::TooMuch { what, most } => write!(f, "the file holds more than {most} {what}"),
             Error::NoRoom => f.write_str("there is not enough memory to read this file"),
             Error::Model(error) => error.fmt(f),

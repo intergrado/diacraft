@@ -1,7 +1,7 @@
 //! Selecting shapes by what they are and by where they lie: Select by Type, Area Select and Lasso Select
 //! (`docs/commands/shapes.md`
 //!). Selection itself is the window's: the engine answers **which shapes a selection would hold**: the `ID`s of the
-//! page's top-level shapes, in the page's order (back to front), that a type, a role and a layer name ([`by_type`], [`TypeQuery`]) or a region of the
+//! page's top-level shapes, in the page's order (back to front), that types, roles and layers ([`by_type`], [`TypeQuery`]) or a region of the
 //! page in paper inches ([`by_region`]) take. A shape on a locked layer is never taken. Nothing here changes the document.
 //!
 //! **Bounded before the work.** A page is read to [`MAX_SELECT_TYPE_SHAPES`] or [`MAX_SELECT_REGION_SHAPES`] shapes and a polygon has at most
@@ -9,25 +9,35 @@
 //! for is taken by its box, `coarse`), cut into at most [`MAX_SHAPE_POINTS`] pieces, and every test of a segment against the polygon is charged
 //! first: more than [`MAX_SELECT_WORK`] is refused in words.
 
+mod bands;
+mod mode;
+mod offer;
 mod region;
 mod role;
 
+pub use mode::Mode;
 pub use role::Role;
 
+pub(crate) use offer::choices;
+
+use bands::Bands;
 use std::collections::{HashMap, HashSet};
 
-use diacraft_doc::{CellAddr, Document, Owner, RowKey, ShapeRef, ShapeType, SheetRef};
+use diacraft_doc::{CellAddr, Document, ForeignData, ShapeList, ShapeRef, ShapeType, SheetRef};
 use kurbo::{BezPath, PathEl};
 
+use crate::draw::inside::{self, Inside};
 use crate::draw::layers::{Layer, MemberBudget, read_layers, shape_layers_worked, standing_of};
+use crate::draw::pictures::shown_foreign;
 use crate::draw::{Problem, Reader, require_page};
 use crate::snap::{P, Rect};
+use role::has_role;
 
-/// The most top-level shapes a selection by type reads: past them the page is left alone and the answer says how many.
-pub const MAX_SELECT_TYPE_SHAPES: usize = 50_000;
+/// The most top-level shapes a selection by type reads: as many as a page holds.
+pub const MAX_SELECT_TYPE_SHAPES: usize = diacraft_doc::MAX_SHAPES_PER_PAGE;
 
-/// The most top-level shapes a selection by region reads (the snap's index reads 10,000, and a shape of a region is read for its place and its paths).
-pub const MAX_SELECT_REGION_SHAPES: usize = 10_000;
+/// The most top-level shapes a selection by region reads: as many as a page holds. What a region costs against the loop is held to [`MAX_SELECT_WORK`].
+pub const MAX_SELECT_REGION_SHAPES: usize = diacraft_doc::MAX_SHAPES_PER_PAGE;
 
 /// The most points a polygon has, counted before any is read: a lasso is simplified by the window long before it comes to this.
 pub const MAX_SELECT_POINTS: usize = 2_048;
@@ -55,18 +65,21 @@ pub enum Kind {
 }
 
 /// A layer a query names: by its `IX` in the page's `Layer` section or by its name.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum LayerPick {
     Ix(u32),
     Name(String),
 }
 
-/// A selection by type: any of the `kinds`, any of the `roles`, on any of the `layers`; an empty list asks nothing.
+/// A selection by type: any of the `kinds`, any of the `roles`, on any of the `layers` or, with `no_layer`, on none. A list asks when it has
+/// entries, or when `mode` names it: then an empty one takes nothing.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct TypeQuery {
+    pub mode: Option<Mode>,
     pub kinds: Vec<Kind>,
     pub roles: Vec<Role>,
     pub layers: Vec<LayerPick>,
+    pub no_layer: bool,
 }
 
 /// The shapes a selection would hold, and what it cost.
@@ -90,32 +103,6 @@ pub(crate) struct Picked {
     pub steps: usize,
     pub read: usize,
     /// How many shapes had a `LayerMember` too long to read ([`crate::draw::layers::MAX_MEMBER_BYTES`]), which is read as empty.
-    pub overlong: usize,
-}
-
-/// A layer of the page.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct LayerInfo {
-    pub ix: u32,
-    pub name: String,
-    pub locked: bool,
-    /// How many shapes of the page are on it.
-    pub count: usize,
-}
-
-/// What the Select by Type dialog offers for a page, and how many shapes each choice holds.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Choices {
-    pub page: u32,
-    pub kinds: Vec<(Kind, usize)>,
-    pub roles: Vec<(Role, usize)>,
-    pub layers: Vec<LayerInfo>,
-    pub looked_at: usize,
-    pub unread: usize,
-    /// The bytes of `LayerMember` text that were read, and the layers compared while the shapes were put on their layers.
-    pub read: usize,
-    pub lookups: usize,
-    /// How many shapes had a `LayerMember` too long to read, which is read as empty.
     pub overlong: usize,
 }
 
@@ -166,21 +153,20 @@ impl Kind {
 
 // ---------------------------------------------------------------------------------------------------------------------- what a shape is
 
-/// The type of a shape: `None` for one the file gives none (a `Type` it does not name, or a picture with no `ForeignData`).
-fn kind_of(shape: &diacraft_doc::Shape) -> Option<Kind> {
+/// The type of the shape at `at`: `None` for one the file gives none (a `Type` it does not name, or a picture with no `ForeignData`, its own or its master's).
+fn kind_of<'d>(reader: &Reader<'d>, at: &ShapeRef, shape: &'d diacraft_doc::Shape) -> Option<Kind> {
     match &shape.kind {
         ShapeType::Guide => Some(Kind::Guide),
         ShapeType::Group => Some(Kind::Group),
         ShapeType::Shape => Some(if shape.children.is_empty() { Kind::Shape } else { Kind::Group }),
-        ShapeType::Foreign => foreign_kind(shape),
+        ShapeType::Foreign => foreign_kind(shown_foreign(reader.resolver(), at, shape)?),
         ShapeType::Unspecified | ShapeType::Other(_) => None,
     }
 }
 
 /// The type of a picture or an object: its `ForeignType`, else what its picture is (`Bitmap`, `Metafile` and `EnhMetaFile`,
 /// `Object`, `Ink`).
-fn foreign_kind(shape: &diacraft_doc::Shape) -> Option<Kind> {
-    let data = shape.foreign.as_ref()?;
+fn foreign_kind(data: &ForeignData) -> Option<Kind> {
     match data.attr("ForeignType") {
         Some("Bitmap") => Some(Kind::Bitmap),
         Some("Metafile" | "EnhMetaFile") => Some(Kind::Metafile),
@@ -194,12 +180,9 @@ fn foreign_kind(shape: &diacraft_doc::Shape) -> Option<Kind> {
     }
 }
 
-/// The roles of a shape: a one-dimensional shape is a connector, and one whose `User.msvStructureType` says Container or List is a container (a list is also a container).
-fn roles_of(reader: &Reader<'_>, sheet: &SheetRef) -> (bool, bool) {
-    let connector = reader.is_one_d(sheet);
-    let addr = CellAddr::in_row("User", None, RowKey::name("msvStructureType"), "Value");
-    let container = text_of(reader, sheet, &addr).is_some_and(|t| matches!(t.trim(), "Container" | "List"));
-    (connector, container)
+/// Whether the layers a shape is `on` are among the ones a query takes: one of the `wanted` numbers, or, with `no_layer`, no layer of the page.
+fn on_wanted_layer(on: &[u32], wanted: &HashSet<u32>, no_layer: bool, table: &HashMap<u32, &Layer>) -> bool {
+    on.iter().any(|ix| wanted.contains(ix)) || (no_layer && !on.iter().any(|ix| table.contains_key(ix)))
 }
 
 /// The text of a cell, found by inheritance: a cell that holds a formula and no saved value is what the formula works out to, as the picture reads it.
@@ -211,9 +194,10 @@ pub(in crate::draw) fn text_of(reader: &Reader<'_>, sheet: &SheetRef, addr: &Cel
 /// The numbers of the layers a query names, which the page must have.
 fn wanted_layers(layers: &[Layer], picks: &[LayerPick]) -> Result<HashSet<u32>, Problem> {
     let mut wanted = HashSet::new();
+    let numbers: HashSet<u32> = layers.iter().map(|l| l.ix).collect();
     for pick in picks {
         let found = match pick {
-            LayerPick::Ix(ix) => layers.iter().find(|l| l.ix == *ix).map(|l| l.ix),
+            LayerPick::Ix(ix) => numbers.contains(ix).then_some(*ix),
             LayerPick::Name(name) => layers.iter().find(|l| l.name == *name).or_else(|| layers.iter().find(|l| l.name_univ == *name)).map(|l| l.ix),
         };
         match (found, pick) {
@@ -223,17 +207,21 @@ fn wanted_layers(layers: &[Layer], picks: &[LayerPick]) -> Result<HashSet<u32>, 
             (None, LayerPick::Ix(ix)) => return Err(Problem::bad(format!("the page has no layer {ix}"))),
             (None, LayerPick::Name(name)) => {
                 let named: Vec<String> = layers.iter().take(8).map(|l| format!("`{}`", crate::error::shown(&l.name))).collect();
-                let tail = if named.is_empty() { "it has no layers".to_owned() } else { format!("its layers include {}", named.join(", ")) };
-                return Err(Problem::bad(format!("the page has no layer `{}`; {tail}", crate::error::shown(name))));
+                let name = crate::error::shown(name);
+                return Err(Problem::bad(if named.is_empty() {
+                    format!("the page has no layer `{name}`; it has no layers")
+                } else {
+                    format!("the page has no layer `{name}`; its layers include {}", named.join(", "))
+                }));
             }
         }
     }
     Ok(wanted)
 }
 
-/// The shape at index `index` of the page's own list.
-fn top_ref(page: u32, index: usize) -> Option<ShapeRef> {
-    Some(ShapeRef { owner: Owner::Page(page), path: vec![u32::try_from(index).ok()?] })
+/// The shapes a selection on `page` is made among, and the path of their list: the page's own, or the members of the group that the command runs inside.
+fn shapes_among(doc: &Document, page: u32) -> Result<(Vec<u32>, &ShapeList), Problem> {
+    inside::list(doc, page, Inside::group_on(page)).ok_or_else(|| Problem::bad(format!("there is no page {page}")))
 }
 
 // ---------------------------------------------------------------------------------------------------------------------- by type
@@ -241,36 +229,35 @@ fn top_ref(page: u32, index: usize) -> Option<ShapeRef> {
 /// The shapes of `page` a query takes.
 pub(crate) fn by_type(doc: &Document, page: u32, query: &TypeQuery) -> Result<Picked, Problem> {
     require_page(doc, page)?;
-    let part = doc.page(page).ok_or_else(|| Problem::bad(format!("there is no page {page}")))?;
+    let (base, shapes) = shapes_among(doc, page)?;
     let reader = Reader::new(doc);
     let layers = read_layers(doc, page)?;
     let wanted = wanted_layers(&layers, &query.layers)?;
     // A shape is left out when it is on a locked layer (and counted) or only on hidden ones (a hidden shape cannot be selected): the layers' own rule.
     let table: HashMap<u32, &Layer> = layers.iter().map(|l| (l.ix, l)).collect();
     let needs_lists = layers.iter().any(|l| l.lock || !l.visible);
-    let mut out = Picked { page, unread: part.shapes.len().saturating_sub(MAX_SELECT_TYPE_SHAPES), ..Picked::default() };
+    let mut out = Picked { page, unread: shapes.len().saturating_sub(MAX_SELECT_TYPE_SHAPES), ..Picked::default() };
     let mut tally = MemberBudget::default();
+    let asks_kind = !query.kinds.is_empty() || query.mode == Some(Mode::Type);
+    let asks_role = !query.roles.is_empty() || query.mode == Some(Mode::Role);
+    let asks_layer = !query.layers.is_empty() || query.no_layer || query.mode == Some(Mode::Layer);
     // A shape whose `LockSelect` is on is not taken while the drawing protects shapes: the engine's one answer, which the window's pointer reads too.
     let protected = crate::draw::protect::unselectable(doc, page)?;
-    for (index, shape) in part.shapes.iter().enumerate().take(MAX_SELECT_TYPE_SHAPES) {
+    for (index, shape) in shapes.iter().enumerate().take(MAX_SELECT_TYPE_SHAPES) {
         out.looked_at += 1;
         if shape.del {
             continue;
         }
-        if !query.kinds.is_empty() && !kind_of(shape).is_some_and(|k| query.kinds.contains(&k)) {
+        let Some(at) = inside::place(page, &base, index) else { continue };
+        if asks_kind && !kind_of(&reader, &at, shape).is_some_and(|k| query.kinds.contains(&k)) {
             continue;
         }
-        let Some(at) = top_ref(page, index) else { continue };
         let sheet = SheetRef::Shape(at);
-        if !query.roles.is_empty() {
-            let (connector, container) = roles_of(&reader, &sheet);
-            if !query.roles.iter().any(|r| (*r == Role::Connector && connector) || (*r == Role::Container && container)) {
-                continue;
-            }
+        if asks_role && !has_role(&reader, &sheet, shape, &query.roles) {
+            continue;
         }
-        let on =
-            if !needs_lists && wanted.is_empty() { Vec::new() } else { shape_layers_worked(reader.worked(), || sheet.clone(), shape, &mut tally)? };
-        if !query.layers.is_empty() && !on.iter().any(|ix| wanted.contains(ix)) {
+        let on = if !needs_lists && !asks_layer { Vec::new() } else { shape_layers_worked(reader.worked(), || sheet.clone(), shape, &mut tally)? };
+        if asks_layer && !on_wanted_layer(&on, &wanted, query.no_layer, &table) {
             continue;
         }
         let standing = standing_of(&on, &table);
@@ -289,78 +276,6 @@ pub(crate) fn by_type(doc: &Document, page: u32, query: &TypeQuery) -> Result<Pi
     }
     (out.read, out.overlong) = (tally.read, tally.overlong);
     Ok(out)
-}
-
-/// What the dialog offers for `page`: the types, the roles and the layers, each with how many shapes of the page it holds (a shape on a locked layer counted as any other).
-pub(crate) fn choices(doc: &Document, page: u32) -> Result<Choices, Problem> {
-    require_page(doc, page)?;
-    let part = doc.page(page).ok_or_else(|| Problem::bad(format!("there is no page {page}")))?;
-    let reader = Reader::new(doc);
-    let layers = read_layers(doc, page)?;
-    let mut kinds = Kind::ALL.map(|k| (k, 0usize));
-    let mut roles = Role::ALL.map(|r| (r, 0usize));
-    let mut on_layer: Vec<usize> = vec![0; layers.len()];
-    let mut looked_at = 0;
-    let mut tally = MemberBudget::default();
-    let mut lookups = 0usize;
-    // The place of each layer in the table, found once: the first row of a number a hostile file repeats.
-    let mut place: HashMap<u32, usize> = HashMap::with_capacity(layers.len());
-    for (at, layer) in layers.iter().enumerate() {
-        place.entry(layer.ix).or_insert(at);
-    }
-    for (index, shape) in part.shapes.iter().enumerate().take(MAX_SELECT_TYPE_SHAPES) {
-        looked_at += 1;
-        if shape.del {
-            continue;
-        }
-        if let Some(kind) = kind_of(shape)
-            && let Some(slot) = kinds.iter_mut().find(|(k, _)| *k == kind)
-        {
-            slot.1 += 1;
-        }
-        let Some(at) = top_ref(page, index) else { continue };
-        let sheet = SheetRef::Shape(at);
-        let (connector, container) = roles_of(&reader, &sheet);
-        for (role, count) in &mut roles {
-            if (*role == Role::Connector && connector) || (*role == Role::Container && container) {
-                *count += 1;
-            }
-        }
-        if !layers.is_empty() {
-            let mut seen = HashSet::new();
-            for ix in shape_layers_worked(reader.worked(), || sheet.clone(), shape, &mut tally)? {
-                if seen.insert(ix) {
-                    lookups += 1;
-                    if let Some(count) = place.get(&ix).and_then(|at| on_layer.get_mut(*at)) {
-                        *count += 1;
-                    }
-                }
-            }
-        }
-    }
-    let layers = layers.into_iter().zip(on_layer).map(|(l, count)| LayerInfo { name: layer_label(&l), ix: l.ix, locked: l.lock, count }).collect();
-    Ok(Choices {
-        page,
-        kinds: kinds.to_vec(),
-        roles: roles.to_vec(),
-        layers,
-        looked_at,
-        unread: part.shapes.len().saturating_sub(MAX_SELECT_TYPE_SHAPES),
-        read: tally.read,
-        lookups,
-        overlong: tally.overlong,
-    })
-}
-
-/// What a layer is called: its name, else its universal name, else its number.
-fn layer_label(layer: &Layer) -> String {
-    if !layer.name.is_empty() {
-        layer.name.clone()
-    } else if !layer.name_univ.is_empty() {
-        layer.name_univ.clone()
-    } else {
-        format!("Layer {}", layer.ix)
-    }
 }
 
 /// The polygon's own points with what repeats removed: a point equal to the one before it, and a closing point equal to the first.
@@ -543,34 +458,32 @@ fn pieces_of(corners: &[P; 4], one_d: bool, mut drawn: Vec<Piece>) -> Vec<Piece>
     all
 }
 
-/// Whether the shape whose place is `pieces` lies wholly inside the polygon.
-fn wholly(poly: &[P], pieces: &[Piece], work: &mut usize) -> Result<bool, Problem> {
-    let points: usize = pieces.iter().map(|p| p.points.len()).sum();
-    charge(work, points.saturating_mul(poly.len()), poly.len())?;
-    Ok(pieces.iter().all(|piece| piece.points.iter().all(|p| inside(poly, *p))))
+/// Whether the shape whose place is `pieces` lies wholly inside the polygon, whose edges are `bands`.
+fn wholly(poly: &[P], bands: &Bands, pieces: &[Piece], work: &mut usize) -> Result<bool, Problem> {
+    let tests = pieces.iter().flat_map(|piece| piece.points.iter()).map(|p| bands.tests_at(p.1)).fold(0_usize, usize::saturating_add);
+    charge(work, tests, poly.len())?;
+    Ok(pieces.iter().all(|piece| piece.points.iter().all(|p| bands.contains(*p))))
 }
 
-/// Whether the polygon touches, crosses or lies inside the shape whose place is `pieces`.
-fn partly(poly: &[P], pbox: &Rect, pieces: &[Piece], work: &mut usize) -> Result<bool, Problem> {
-    let segments: usize = pieces.iter().map(|p| p.points.len().saturating_sub(1) + usize::from(p.closed)).sum();
-    charge(work, segments.saturating_add(pieces.len()).saturating_mul(poly.len()).saturating_add(segments), poly.len())?;
+/// The segments of a piece, the one that closes it among them.
+fn segments_of(piece: &Piece) -> impl Iterator<Item = (P, P)> + '_ {
+    let closing = if piece.closed { piece.points.last().zip(piece.points.first()) } else { None };
+    piece.points.windows(2).filter_map(|w| Some((*w.first()?, *w.get(1)?))).chain(closing.map(|(a, b)| (*a, *b)))
+}
+
+/// Whether the polygon, whose edges are `bands`, touches, crosses or lies inside the shape whose place is `pieces`.
+fn partly(poly: &[P], bands: &Bands, pbox: &Rect, pieces: &[Piece], work: &mut usize) -> Result<bool, Problem> {
+    let near = |a: P, b: P| Rect::of(a, b).meets(pbox);
+    let crossing = pieces.iter().flat_map(segments_of).filter(|(a, b)| near(*a, *b)).map(|(a, b)| bands.tests_of(a, b));
+    let starts = pieces.iter().filter_map(|piece| piece.points.first()).map(|p| bands.tests_at(p.1));
+    let segments: usize = pieces.iter().map(|p| segments_of(p).count()).sum();
+    charge(work, crossing.chain(starts).fold(segments, usize::saturating_add), poly.len())?;
     // A segment of the shape on a segment of the polygon.
-    for piece in pieces {
-        let mut run: Vec<(P, P)> = piece.points.windows(2).filter_map(|w| Some((*w.first()?, *w.get(1)?))).collect();
-        if piece.closed
-            && let (Some(last), Some(first)) = (piece.points.last(), piece.points.first())
-        {
-            run.push((*last, *first));
-        }
-        for (a, b) in run {
-            let reach = Rect::of(a, b);
-            if reach.meets(pbox) && edges(poly).any(|(c, d)| meet(a, b, c, d)) {
-                return Ok(true);
-            }
-        }
+    if pieces.iter().flat_map(segments_of).any(|(a, b)| near(a, b) && bands.crosses(a, b)) {
+        return Ok(true);
     }
     // No crossing: each piece is wholly inside the polygon or wholly outside it, and the polygon is wholly inside a closed piece or wholly outside it.
-    if pieces.iter().any(|piece| piece.points.first().is_some_and(|p| inside(poly, *p))) {
+    if pieces.iter().any(|piece| piece.points.first().is_some_and(|p| bands.contains(*p))) {
         return Ok(true);
     }
     let Some(first) = poly.first() else { return Ok(false) };
@@ -581,6 +494,5 @@ fn partly(poly: &[P], pbox: &Rect, pieces: &[Piece], work: &mut usize) -> Result
 pub(crate) fn by_region(doc: &Document, page: u32, polygon: &[P], partial: bool) -> Result<Picked, Problem> {
     require_page(doc, page)?;
     let region = region::polygon_of(polygon, partial)?;
-    let part = doc.page(page).ok_or_else(|| Problem::bad(format!("there is no page {page}")))?;
-    region::scan(doc, page, &part.shapes, &region)
+    region::scan(doc, page, shapes_among(doc, page)?, &region)
 }

@@ -16,6 +16,8 @@ use diacraft_testkit::package::{MasterSpec, OD, PageSpec, Pkg, VIS, VsdxBuilder,
 use diacraft_vsdx::{OriginalBytes, WriteOptions, Written, write_with};
 
 use crate::read_ok;
+use crate::support::picture_box::without_the_added_box;
+use crate::support::spliced::save_into;
 use crate::write::model::model_writer::{CT_OLE, NOW, new_picture_shape, package, picture};
 
 const PNG: [u8; 8] = [0x89, b'P', b'N', b'G', 1, 2, 3, 4];
@@ -53,7 +55,7 @@ fn save(doc: &Document, original: &[u8], baseline: Option<&Document>, path: Path
     let opts = WriteOptions { now: Some(NOW), ..WriteOptions::default() };
     let result = match path {
         Path::Model => write_with(doc, None, &opts),
-        Path::Splice => write_with(doc, Some(&OriginalBytes { bytes: original, baseline }), &opts),
+        Path::Splice => save_into(doc, &OriginalBytes { bytes: original, baseline }, &opts),
     };
     result.unwrap_or_else(|e| panic!("{path:?}: the save refused: {e}"))
 }
@@ -184,7 +186,8 @@ fn a_copied_page_shows_the_picture_and_the_object_of_its_source_through_rows_to_
         let ids =
             |p: &Page| p.shapes.iter().filter_map(|s| s.foreign.as_ref().and_then(|f| f.rel_id.as_deref().map(str::to_owned))).collect::<Vec<_>>();
         assert_eq!(ids(back.page(copy).unwrap()), ["rId1", "rId2"], "{case}");
-        assert_eq!(back.page(copy).unwrap().shapes, doc.page(1).unwrap().shapes, "{case}: the copy's shapes read back as the page copied holds them");
+        let read = without_the_added_box(&back.page(copy).unwrap().shapes, &doc.page(1).unwrap().shapes);
+        assert_eq!(read, doc.page(1).unwrap().shapes, "{case}: the copy's shapes read back as the page copied holds them");
     }
 }
 
@@ -280,7 +283,7 @@ fn a_picture_from_another_format_on_a_new_page_is_given_a_part_of_its_own_and_tw
         let (one, two) = (add(doc, "One"), add(doc, "Two"));
         let opts = WriteOptions { now: Some(NOW), ..WriteOptions::default() };
         let written = match original {
-            Some(bytes) => write_with(doc, Some(&OriginalBytes { bytes, baseline: None }), &opts),
+            Some(bytes) => save_into(doc, &OriginalBytes { bytes, baseline: None }, &opts),
             None => write_with(doc, None, &opts),
         }
         .unwrap_or_else(|e| panic!("{case}: the save refused: {e}"));

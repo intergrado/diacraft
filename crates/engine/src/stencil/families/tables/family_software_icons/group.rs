@@ -18,7 +18,7 @@ use crate::stencil::maths::SameMaths;
 use crate::stencil::{MASTER_SHAPE_ID, number_text, put};
 
 /// The fill of a grouped master's body, with no theme: the theme's light colour, white.
-const BODY_FILL: &str = "THEMEVAL(\"Light\",RGB(255,255,255))";
+pub(super) const BODY_FILL: &str = "THEMEVAL(\"Light\",RGB(255,255,255))";
 /// Two points this close, as shares of the square, are one.
 const SAME: f64 = 1e-9;
 
@@ -43,8 +43,8 @@ fn reach(run: &Run) -> f64 {
 /// The parts of a grouped master's picture, in the order they stand from the back: Body, Outline, Detail, each only where it holds a run.
 pub(super) fn parts(glyph: &Glyph) -> Vec<Part> {
     let (shut, open): (Vec<&Run>, Vec<&Run>) = glyph.runs.iter().partition(|run| closes(run) && !is_dot(run, glyph.stroke));
-    let (outline, detail): (Vec<Run>, Vec<Run>) = if shut.is_empty() {
-        // No closed shape: the longest stroke is the outline (the first of equals).
+    let (mut outline, mut detail): (Vec<Run>, Vec<Run>) = if shut.is_empty() {
+        // No closed shape: the longest stroke is the outline (the first of equals), unless it is the only dot or the longest is a dot.
         let longest = open.iter().enumerate().fold(None, |best: Option<(usize, f64)>, (at, run)| {
             let r = reach(run);
             match best {
@@ -53,12 +53,21 @@ pub(super) fn parts(glyph: &Glyph) -> Vec<Part> {
             }
         });
         let at = longest.map_or(usize::MAX, |(at, _)| at);
-        let main: Vec<Run> = open.get(at).map(|run| (*run).clone()).into_iter().collect();
-        let rest: Vec<Run> = open.iter().enumerate().filter(|(i, _)| *i != at).map(|(_, run)| (*run).clone()).collect();
-        (main, rest)
+        let only_dot = open.len() == 1 && open.first().is_some_and(|run| is_dot(run, glyph.stroke));
+        let longest_is_dot = open.get(at).is_some_and(|run| is_dot(run, glyph.stroke));
+        if longest_is_dot && !only_dot {
+            (Vec::new(), open.iter().map(|run| (*run).clone()).collect())
+        } else {
+            let main: Vec<Run> = open.get(at).map(|run| (*run).clone()).into_iter().collect();
+            let rest: Vec<Run> = open.iter().enumerate().filter(|(i, _)| *i != at).map(|(_, run)| (*run).clone()).collect();
+            (main, rest)
+        }
     } else {
         (shut.iter().map(|r| (*r).clone()).collect(), open.iter().map(|r| (*r).clone()).collect())
     };
+    if !outline.is_empty() && detail.len() == 1 && detail.first().is_some_and(|run| is_dot(run, glyph.stroke)) {
+        outline.append(&mut detail);
+    }
     let body: Vec<Run> = shut.iter().map(|r| (*r).clone()).collect();
     [("Body", body, true), ("Outline", outline, false), ("Detail", detail, false)]
         .into_iter()
@@ -119,3 +128,7 @@ fn member(place: usize, part: &Part, stroke: f64, fit: &Fit, line: &str, weight:
     let name: Arc<str> = Arc::from(part.name);
     Shape { id, name: Some(Arc::clone(&name)), name_u: Some(name), kind: ShapeType::Shape, sheet: Arc::new(sheet), ..Shape::new(id) }
 }
+
+#[cfg(test)]
+#[path = "../../../../../../../unit-tests/crates/engine/src/stencil/families/tables/family_software_icons/group/tests.rs"]
+mod tests;

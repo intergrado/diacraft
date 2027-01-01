@@ -127,6 +127,7 @@ fn master_numbers(m: &Master, line: &mut Line) -> Result<(), String> {
 
 fn master_facts(m: &Master, line: &mut Line) -> Result<(), String> {
     for (word, on) in [
+        ("metric-kept", m.metric_kept),
         ("hidden", m.hidden),
         ("scaled", m.scaled),
         ("connector", m.connector),
@@ -368,4 +369,9 @@ pub fn write(s: &Stencil) -> Result<String, String> {
         entry_line(entry, &mut out)?;
     }
     Ok(out)
+}
+
+/// `line {at}: {why}`, the words of a fault of one line of a stencil index.
+pub(super) fn numbered(at: usize, why: &str) -> String {
+    format!("line {at}: {why}")
 }

@@ -16,6 +16,7 @@ use crate::help::ScreenTips as _;
 use crate::stencils::MasterInfo;
 use crate::stencils::shapes_window::paint_art;
 use crate::window::theme::{self, size};
+use crate::window::widgets::menu_scroll::{self, Keys};
 use crate::window::widgets::{self, label_colour};
 
 /// The side of a tile, in points.
@@ -44,7 +45,8 @@ pub(crate) fn gallery_menu(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx) {
     let list = app.stencil_list();
     let font = theme::font(size::LABEL);
     let height = MAX_HEIGHT.min((ui.ctx().content_rect().height() - 120.0).max(160.0));
-    egui::ScrollArea::vertical().max_height(height).auto_shrink([true, true]).show(ui, |ui| {
+    let area = egui::ScrollArea::vertical().max_height(height).auto_shrink([true, true]);
+    menu_scroll::list(ui, "change_shape", Keys::Menu, area, |ui| {
         ui.set_width(GALLERY_WIDTH);
         let mut shown = 0_usize;
         // The stencils the window gathers from the others (Quick Shapes, the search results) hold masters the stencils list already.
@@ -55,7 +57,7 @@ pub(crate) fn gallery_menu(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx) {
             }
             shown += masters.len();
             let (heading, _) = ui.allocate_exact_size(vec2(GALLERY_WIDTH, HEADING_H), Sense::hover());
-            ui.painter().text(heading.left_center() + vec2(PAD, 0.0), Align2::LEFT_CENTER, &stencil.name, font.clone(), cx.t.text_dim);
+            ui.painter().text(heading.left_center() + vec2(PAD, 0.0), Align2::LEFT_CENTER, stencil.shown_name(), font.clone(), cx.t.text_dim);
             let rows = masters.len().div_ceil(COLUMNS);
             let (area, _) = ui.allocate_exact_size(vec2(GALLERY_WIDTH, rows as f32 * (TILE + GAP) - GAP + PAD), Sense::hover());
             for (i, master) in masters.iter().enumerate() {

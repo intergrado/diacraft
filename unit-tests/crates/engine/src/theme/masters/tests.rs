@@ -98,10 +98,34 @@ fn linking_a_master_writes_its_shape_once_and_takes_the_kept_text_of_the_old_lin
     let m = Arc::make_mut(doc.masters.get_mut(0).unwrap());
     let shape = Arc::make_mut(m.shapes.get_mut(0).unwrap());
     Arc::make_mut(&mut shape.sheet).raw.push("LineStyle", "00");
-    assert_eq!(link(&mut doc, &wanted(), 5).unwrap(), 3);
+    assert_eq!(link(&mut doc, &wanted(), &mut Figures::new(5)).unwrap(), 3);
     let shape = doc.master(7).unwrap().shapes.get(0).unwrap();
     assert_eq!(shape.sheet.links, Links { line: Some(5), fill: Some(5), text: Some(5) });
     assert!(shape.sheet.raw.iter().all(|(name, _)| name != "LineStyle"));
-    assert_eq!(link(&mut doc, &wanted(), 5).unwrap(), 0, "a link it holds is left");
-    assert!(link(&mut doc, &Families::from([(MasterShape { master: 9, path: vec![0] }, [true; 3])]), 5).is_err(), "a master that is not there");
+    assert_eq!(link(&mut doc, &wanted(), &mut Figures::new(5)).unwrap(), 0, "a link it holds is left");
+    assert!(
+        link(&mut doc, &Families::from([(MasterShape { master: 9, path: vec![0] }, [true; 3])]), &mut Figures::new(5)).is_err(),
+        "a master that is not there"
+    );
+}
+
+/// A `draw:g` may say nothing that a group holds, so its first member that is not deleted answers for it, at any depth.
+#[test]
+fn a_group_of_an_odg_is_known_by_its_first_member() {
+    let of_an_odg = |id: u32| {
+        let mut shape = Shape::new(id);
+        shape.ext.make_mut().odf.style_name = Some("gr1".into());
+        shape
+    };
+    let around = |id: u32, members: Vec<Shape>| {
+        let mut group = Shape::new(id);
+        group.kind = ShapeType::Group;
+        members.into_iter().for_each(|member| group.children.push(Arc::new(member)));
+        group
+    };
+    let deleted = Shape { del: true, ..Shape::new(9) };
+    assert!(from_odg(&of_an_odg(1)));
+    assert!(from_odg(&around(1, vec![deleted, around(2, vec![of_an_odg(3)])])));
+    assert!(!from_odg(&around(1, vec![Shape::new(2), Shape::new(3)])));
+    assert!(!from_odg(&around(1, Vec::new())));
 }

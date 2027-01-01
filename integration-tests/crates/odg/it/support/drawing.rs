@@ -135,6 +135,12 @@ impl Drawing {
             Err(e) => panic!("the drawing did not read: {} ({e})", e.class()),
         }
     }
+
+    /// The items that a read of the drawing is charged: those that it has at its end, and the most that it gave back at once, which is all that it gave back where one shape has data.
+    pub fn charged(&self) -> u64 {
+        let work = self.read().1.work;
+        work.items + work.most_items_given_back
+    }
 }
 
 /// The model without the bookkeeping of the package it was read from: the media type (`mimetype`), the roots' attributes, the manifest's rows, `meta.xml`'s fields that no property

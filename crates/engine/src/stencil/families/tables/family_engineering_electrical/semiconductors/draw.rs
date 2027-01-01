@@ -36,12 +36,7 @@ pub(in crate::stencil) fn diode(c: &mut Cv) {
 }
 
 pub(in crate::stencil) fn photodiode(c: &mut Cv) {
-    let (f, s, h) = diode_between(c, 0, 1);
-    let out = c.not_is("SubType", "Light emitting");
-    let k = h * 1.1;
-    c.hidden_when(&out, |c| parts::light(c, f.at(0.0, h * 1.3), f.at(s * 1.2, h * 1.3 + k * 1.4), k * 0.55));
-    let toward = c.is("SubType", "Light emitting");
-    c.hidden_when(&toward, |c| parts::light(c, f.at(s * 1.2, h * 1.3 + k * 1.4), f.at(0.0, h * 1.3), k * 0.55));
+    super::super::light::photodiode(c);
 }
 
 pub(in crate::stencil) fn breakdown_diode(c: &mut Cv) {
@@ -92,8 +87,14 @@ pub(in crate::stencil) fn pin_diode(c: &mut Cv) {
 }
 
 pub(in crate::stencil) fn four_layer_diode(c: &mut Cv) {
-    let (f, s, h) = diode_between(c, 0, 1);
-    c.fl(&f, &[(-s, -h), (-s, h)]);
+    if c.ee.facts.id == "ee-semiconductors.four-layer-diode" {
+        // The case circle is the first path of its drawing.
+        c.drawing(vec![(0, c.not_is("Envelope", "Visible"))]);
+    } else {
+        // The classic drawing has no case circle: the family draws it where the Envelope row asks.
+        parts::envelope(c, (c.w * 0.5, c.h * 0.5), c.w * 0.36);
+        c.drawing(Vec::new());
+    }
 }
 
 pub(in crate::stencil) fn diac(c: &mut Cv) {

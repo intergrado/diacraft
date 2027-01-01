@@ -64,9 +64,10 @@ Each of these counts as failure, even when the app works:
 ## The engine
 
 **The document model is the ShapeSheet.** Pages, masters and shapes hold sections of rows of cells. A cell holds a formula and a
-cached value with a unit. An unset cell resolves from the shape to its master, then to its style, then to the default, and only
-local values are stored. Geometry, text position, connection points and glue are cells too, so the model has one source of truth.
-This is where DiaCraft departs from VectorCraft's model of nodes and appearances, and why the units, formula and calc crates exist.
+cached value with a unit. An unset cell resolves from the shape to a style of its own, then to its master and the master's style,
+then to the default, and only local values are stored. Geometry, text position, connection points and glue are cells too, so the
+model has one source of truth. This is where DiaCraft departs from VectorCraft's model of nodes and appearances, and why the
+units, formula and calc crates exist.
 
 **Edits are cell writes.** A command reduces to a batch of cell changes. The session then recalculates only the cells the change
 reaches, and reroutes the connectors glued to shapes that moved. A failure restores the snapshot taken before the command. No

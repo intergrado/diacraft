@@ -1,17 +1,20 @@
 //! The finish of an import: what the engine does to a drawing the reader made before it becomes the session's, so that it is a drawing the engine
 //! edits like one made in DiaCraft and every cell holds what the evaluator gives (`docs/commands/file.md`
 //!
-//! **Every page is worked out once**, within one budget of the evaluator's steps, an edit's ([`Budget::DEFAULT_STEPS`]), and a page past it keeps the
-//! reader's values ([`Finished::values_left`]). **The right-angle connectors the reader lists** (`Report::to_route`) are routed as `connector.reset`
+//! **A group with a box that routes go round** takes the mark for it (`ObjType` 8), as grouping gives it, before anything is routed.
+//!
+//! **Every page is worked out once** (`room::work_out`), within one budget of the evaluator's steps, an edit's ([`Budget::DEFAULT_STEPS`]), and a page past it
+//! keeps the reader's values ([`Finished::values_left`]). **The right-angle connectors the reader lists** (`Report::to_route`) are routed as `connector.reset`
 //! routes one, at most [`MAX_ROUTED_PER_EDIT`] in the order of the file, and the routing's own finish (`draw::settle`) works out the
 //! cells that read the routes. **The turned labels** (`Report::label_turns`) are laid along the lines, and **a connector on a connector**
 //! (`Report::on_connectors`) is taken after the one it is on, a link of a chain at a time up to `MOST_LINKS`, a page with such connectors
-//! twice (for one not listed). A page whose routing the engine refuses is left as the reader made it.
+//! twice (for one not listed). A page whose routing the engine refuses is left as the reader made it. **The line jumps** (`Report::jump_pages`) are then made. Last, the drawing keeps the numbers its file gives the connectors
+//! (`Report::lines`), beside the cells they have now, for a save that writes them again (M-OUT-BACK).
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use diacraft_calc::{Budget, Scope, commit_in};
-use diacraft_doc::Document;
+use diacraft_calc::Budget;
+use diacraft_doc::{Document, FileLines};
 use diacraft_mxfile::{Report, ToRoute};
 
 use crate::calc_index::{InUse, KeptIndex};
@@ -63,21 +66,22 @@ pub fn finish_within(doc: &mut Document, report: &Report, steps: u64) -> Finishe
             continue;
         }
         let budget = Budget { steps: left, bytes: Budget::DEFAULT_BYTES };
-        let done = commit_in(doc, &budget, crate::measure::eval_options(), Scope::Page(*id));
+        let done = super::room::work_out(doc, *id, &budget);
         left = left.saturating_sub(done.stats.steps);
-        if super::room::observe(doc).is_err() {
-            spent = true;
-            break;
-        }
         if done.budget_exhausted || done.memory_exhausted {
             spent = true;
             values_left = values_left.saturating_add(1);
         }
     }
+    // Before the lines are routed: a group that holds 8 keeps its members in their way. A drawing that cannot take the mark is left as the reader made it.
+    draw::mark_built(doc).ok();
     let routed = if spent { 0 } else { route(doc, read.as_ref(), report, &pages, &mut left) };
     if !spent {
         lay_labels(doc, report, &pages, &mut left);
+        make_jumps(doc, report, &pages, &mut left);
     }
+    let lines = FileLines::of(doc, report.lines.iter().map(|read| (read.page, read.id, read.line.clone())));
+    doc.file_lines = lines;
     let listed = u64::try_from(report.to_route.len()).unwrap_or(u64::MAX);
     Finished { routed, left_unrouted: listed.saturating_sub(routed), values_left, steps: steps.saturating_sub(left) }
 }
@@ -99,6 +103,25 @@ fn work(report: &Report) -> BTreeMap<u32, PageWork<'_>> {
         pages.entry(on.page).or_default().follows.push((links.get(&(on.page, on.id)).copied().unwrap_or(0), on.id));
     }
     pages
+}
+
+/// Makes the line jumps of the pages whose connectors ask for them (`report.jump_pages`), over every connector, with the routes as the finish leaves them. One budget of crossing
+/// pairs serves the whole file, and the steps of what reads the routes come off `steps`; a page past either budget has no jumps made.
+fn make_jumps(doc: &mut Document, report: &Report, pages: &[u32], steps: &mut u64) {
+    let mut work = draw::MAX_JUMP_WORK;
+    // As the routing, so that the commits of many pages do not each walk the whole drawing for the cells that read across pages.
+    let kept = KeptIndex::default();
+    let _index = InUse::enter(&kept);
+    for position in &report.jump_pages {
+        let Some(page) = usize::try_from(*position).ok().and_then(|at| pages.get(at)) else { continue };
+        if *steps == 0 || work == 0 {
+            return;
+        }
+        draw::make_every_jump(doc, *page, &mut work, steps).ok();
+        if super::room::observe(doc).is_err() {
+            return;
+        }
+    }
 }
 
 /// Lays the turned labels of `report.label_turns` along their lines, a page at a time, taking the steps off `steps`. A page that cannot be laid keeps the turns

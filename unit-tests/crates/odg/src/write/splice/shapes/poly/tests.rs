@@ -132,6 +132,22 @@ fn a_geometry_the_writer_does_not_say_is_none() {
     assert!(!ok(&ix), "a section that is not the first");
 }
 
+/// The dashes of a figure's own line are no outline here: a glued one has the one line they lie on as its path. The two lines along a connector's route are one, in the section after the route.
+#[test]
+fn a_second_move_is_only_that_of_a_pair_of_lines_along_a_route() {
+    let two = || vec![row("MoveTo", 1, 0.0, 0.1), row("LineTo", 2, 0.6, 0.1), row("MoveTo", 3, 0.9, -0.1), row("LineTo", 4, 1.5, -0.1)];
+    let dashes = segment(two(), &OPEN);
+    assert_eq!(segs_of(&dashes, &Affine::IDENTITY, &mut 0), None);
+    let mut pair = segment(two(), &OPEN);
+    let mut outline = (*pair.sections[0]).clone();
+    outline.ix = Some(connector_block::OUTLINE_IX);
+    let mut user = Section::new("User", None);
+    user.rows = [Arc::new(Row { name: Some(Arc::from(connector_block::KIND_ROW)), ..Row::default() })].into_iter().collect();
+    pair.sections = vec![Arc::new(Section::new("Geometry", Some(0))), Arc::new(outline), Arc::new(user)];
+    let segs = segs_of(&pair, &Affine::IDENTITY, &mut 0).expect("a pair of lines");
+    assert_eq!(segs.iter().filter(|seg| matches!(seg, Seg::Move(_))).count(), 2);
+}
+
 /// A segment 1.5 by 1 about the pin (4, 3) whose one section is a move to (0, `from`) and a `NURBSTo` row to (1.5, `to`) with the constructor `e` (its control points shares of the box),
 /// the first knot 0 and the last but one `a`, and the weight `weight` at both ends.
 fn spline_segment(from: f64, to: f64, a: f64, weight: f64, e: &str) -> Sheet {
@@ -167,7 +183,13 @@ fn sampled(segs: &[Seg]) -> Vec<(f64, f64)> {
 
 /// The box of the control points of `segs` is the box of the curve they draw.
 fn assert_box_is_the_curves(segs: &[Seg]) {
-    let [x0, y0, x1, y1] = extent(segs).unwrap();
+    let [x0, y0, x1, y1] = segs
+        .iter()
+        .flat_map(|seg| match *seg {
+            Seg::Move(p) | Seg::Line(p) => vec![p],
+            Seg::Curve(a, b, p) => vec![a, b, p],
+        })
+        .fold([f64::MAX, f64::MAX, f64::MIN, f64::MIN], |b, p| [b[0].min(p.0), b[1].min(p.1), b[2].max(p.0), b[3].max(p.1)]);
     let points = sampled(segs);
     let curve = points.iter().fold([f64::MAX, f64::MAX, f64::MIN, f64::MIN], |b, p| [b[0].min(p.0), b[1].min(p.1), b[2].max(p.0), b[3].max(p.1)]);
     for (of_controls, of_curve) in [x0, y0, x1, y1].into_iter().zip(curve) {
@@ -228,19 +250,35 @@ fn a_box_of_no_size_is_none() {
     assert_eq!(placed(&[], false, 8.0), None);
     assert_eq!(placed(&[Seg::Line((1.0, 1.0)), Seg::Line((2.0, 2.0))], false, 8.0), None, "not begun with a move");
     assert_eq!(placed(&[Seg::Move((1.0, 1.0)), Seg::Move((2.0, 2.0))], false, 8.0), None, "a second move");
+    let two = [Seg::Move((1.0, 1.0)), Seg::Line((2.0, 1.0)), Seg::Move((1.0, 2.0)), Seg::Line((2.0, 2.0))];
+    let pair = placed(&two, false, 8.0).expect("a pair of lines");
+    assert_eq!((pair.path, pair.runs, pair.data.as_str()), (true, 2, "M 0 2540 L 2540 2540 M 0 0 L 2540 0"));
+    assert_eq!(placed(&[&two[..], &[Seg::Move((3.0, 3.0))]].concat(), false, 8.0), None, "a move at the end");
     assert_eq!(placed(&[Seg::Move((f64::NAN, 1.0)), Seg::Line((2.0, 2.0))], false, 8.0), None, "not a number");
     assert_eq!(placed(&[Seg::Move((1.0, 1.0)), Seg::Line((1e300, 2.0))], false, 8.0), None, "past what a path can hold");
 }
 
-/// A route with a curve is a path of absolute commands from the corner of the box of its control points.
+/// A route with a curve is a path of absolute commands from the corner of the box of what it draws.
 #[test]
 fn a_curve_makes_a_path() {
     let route = [Seg::Move((1.0, 1.0)), Seg::Curve((1.5, 2.0), (2.5, 0.0), (3.0, 1.0)), Seg::Line((4.0, 1.0))];
     let placed = placed(&route, false, 4.0).unwrap();
     assert!(placed.path);
-    // The page is 4 inches high: the control points reach from y 0 to y 2 up the page, which is 4 to 2 inches down from its top.
-    assert_eq!(placed.view_box, "0 0 7620 5080", "x from 1 to 4 inches, y from 0 to 2 inches");
-    assert_eq!(placed.data, "M 0 2540 C 1270 0 3810 5080 5080 2540 L 7620 2540", "{placed:?}");
+    // The page is 4 inches high. The control points reach from y 0 to y 2 up the page, the curve itself from 0.71 to 1.29 inches, which is 6886.77 to 8353.23 hundredths down from its top.
+    assert_eq!(placed.view_box, "0 0 7620 1468", "x from 1 to 4 inches, and the whole numbers round the curve");
+    assert_eq!(placed.data, "M 0 734 C 1270 -1806 3810 3274 5080 734 L 7620 734", "{placed:?}");
+}
+
+/// **The box of a curve is that of its extremes, not of its control points**: another program puts the box of the path itself at the frame's corner, so a view box wider than the path would
+/// move the shape.
+#[test]
+fn the_box_of_a_curve_is_that_of_its_extremes_and_not_of_its_control_points() {
+    // From (1, 1) to (3, 1) with both control points 2 inches up: the curve rises to 1 + 3/4 of 2 = 2.5 inches.
+    let route = [Seg::Move((1.0, 1.0)), Seg::Curve((1.0, 3.0), (3.0, 3.0), (3.0, 1.0))];
+    let placed = placed(&route, false, 4.0).unwrap();
+    assert_eq!(placed.view_box, "0 0 5080 3810", "x from 1 to 3 inches, y from 1 to 2.5 inches");
+    assert_eq!(placed.data, "M 0 3810 C 0 -1270 5080 -1270 5080 3810", "{placed:?}");
+    assert_eq!((placed.left, placed.top), (2540, 3810));
 }
 
 /// A row of `kind` with the cells `cells` (each a number).

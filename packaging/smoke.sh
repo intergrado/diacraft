@@ -24,8 +24,8 @@
 # program holds the tables of the stencils, which a release leaves out, and the files would prove nothing (packaging/stencils.sh, `check_cli_stencils`). Run on a build that has no `stencils/`
 # beside the programs, it stops and says to run `cargo xtask stencils`.
 #
-# The environment variable SMOKE_PACKAGE_DIR names the folder of an unpacked download: before anything runs, the licence files must be in it, each there
-# and not empty (LICENSE-MIT, LICENSE-APACHE, NOTICE, ATTRIBUTION.md and THIRD-PARTY-LICENSES.txt, which must also look like the list of licences and not a stub).
+# The environment variable SMOKE_PACKAGE_DIR names the folder of an unpacked download. The licence files must be present and nonempty before either program runs.
+# The Linux archive holds the licences in share/doc/diacraft and the stencils and language packs in share/diacraft.
 # The release workflow sets it on the downloads it unpacks; it is not set on a bare build, which has no licence files beside it.
 #
 # Needs only bash, and the tools every runner has: head, od, grep, cmp, wc. Uses bash 3.2 syntax (macOS).
@@ -39,6 +39,9 @@ die() {
     echo "smoke: FAILED: $*" >&2
     exit 1
 }
+
+# The name the messages of the script begin with, for the shared functions of packaging/stencils.sh.
+script=smoke
 
 # shellcheck source=packaging/stencils.sh
 source "$(dirname "$0")/stencils.sh"
@@ -57,43 +60,41 @@ check_licences() { # check_licences DIR
     # The third-party file is the real one: its title, both programs and the one C library are named, and it is not a stub.
     third=$1/THIRD-PARTY-LICENSES.txt
     [ "$(wc -c <"$third" | tr -d ' ')" -gt 50000 ] || die "THIRD-PARTY-LICENSES.txt is only $(wc -c <"$third" | tr -d ' ') bytes: it is not the list of licences"
-    for word in "DiaCraft: third-party licences" "diacraft-cli" "libmimalloc-sys"; do
+    for word in "DiaCraft: third-party licenses" "diacraft-cli" "libmimalloc-sys"; do
         grep -q -- "$word" "$third" || die "THIRD-PARTY-LICENSES.txt does not say '$word'"
     done
     echo "smoke: licence files in $1: ok"
 }
 
-# The stencil files of an unpacked download or a mounted disk image, where there are some: the files of its folder `stencils` (the Linux archive, the Windows zip and the installed folder of
-# the .msi) or of the app's Resources (macOS) are exactly the files the stencil index names (packaging/stencils.sh).
 check_download_stencils() { # check_download_stencils DIR
-    local found=""
-    for folder in "$1/stencils" "$1/DiaCraft.app/Contents/Resources/stencils"; do
-        if [ -d "$folder" ]; then
-            check_stencils "$folder" "the download"
-            echo "smoke: stencil files in $folder: ok"
-            found=yes
-        fi
-    done
-    [ -n "$found" ] || true
+    check_stencils "$1/stencils" "the download"
+    echo "smoke: stencil files in $1/stencils: ok"
 }
 
-# The language packs of an unpacked download or a mounted disk image, where there are some: the folder `language-packs` (the Linux archive, the Windows zip and the installed
-# folder of the .msi) or the one of the app's Resources (macOS) holds exactly the packs of packaging/language-packs.txt (packaging/packs.sh).
 check_download_packs() { # check_download_packs DIR
+    check_language_packs "$1/language-packs" "the download"
+    echo "smoke: language packs in $1/language-packs: ok"
+}
+
+# Check the resources of a download or a mounted disk image where its platform puts them.
+check_download() { # check_download DIR
     local folder
-    for folder in "$1/language-packs" "$1/DiaCraft.app/Contents/Resources/language-packs"; do
-        if [ -d "$folder" ]; then
-            check_language_packs "$folder" "the download"
-            echo "smoke: language packs in $folder: ok"
-        fi
+    if [ -d "$1/bin" ]; then
+        check_licences "$1/share/doc/diacraft"
+        check_download_stencils "$1/share/diacraft"
+        check_download_packs "$1/share/diacraft"
+        return
+    fi
+    check_licences "$1"
+    for folder in "$1" "$1/DiaCraft.app/Contents/Resources"; do
+        if [ -d "$folder/stencils" ]; then check_download_stencils "$folder"; fi
+        if [ -d "$folder/language-packs" ]; then check_download_packs "$folder"; fi
     done
 }
 
 if [ "${1:-}" = "--licences" ]; then
     [ $# -eq 2 ] || die "usage: smoke.sh --licences DIR"
-    check_licences "$2"
-    check_download_stencils "$2"
-    check_download_packs "$2"
+    check_download "$2"
     exit 0
 fi
 
@@ -116,7 +117,7 @@ if [ "${1:-}" = "--stencils" ]; then
     only_cli=$(cd "$(dirname "$2")" && pwd)/$(basename "$2")
     [ -f "$only_cli" ] || die "no such file: $2"
     only_work=$(mktemp -d "${TMPDIR:-/tmp}/diacraft-smoke.XXXXXX")
-    trap 'rm -rf "$only_work"' EXIT
+    trap 'code=$?; cd / || true; remove_folder "$only_work"; exit "$code"' EXIT
     check_cli_stencils "$only_cli" "$only_work"
     echo "smoke: stencil files of $2: ok"
     exit 0
@@ -144,7 +145,7 @@ app=$bin/diacraft$exe
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/diacraft-smoke.XXXXXX")
 # Windows cannot remove a folder that is the current one, so the trap leaves it first.
-trap 'cd "$bin" && rm -rf "$work"' EXIT
+trap 'code=$?; cd "$bin" || true; remove_folder "$work"; exit "$code"' EXIT
 cd "$work"
 
 # A path as the program takes it: on Windows, C:/Users/... (forward slashes need no escaping in the JSON of a command's parameters).
@@ -157,9 +158,7 @@ step() { echo "smoke: $*"; }
 # 0. The licence files of an unpacked download.
 if [ -n "$package_dir" ]; then
     step "the licence files of the download"
-    check_licences "$package_dir"
-    check_download_stencils "$package_dir"
-    check_download_packs "$package_dir"
+    check_download "$package_dir"
 fi
 
 # 1. The versions.
@@ -269,7 +268,8 @@ step "export PNG, SVG and PDF"
 "$cli" convert "$a_vsdx" --out "$(native "$work/a.pdf")" --bundled-fonts >/dev/null || die "convert to PDF failed"
 
 magic() { # magic FILE COUNT: the first COUNT bytes as hex
-    head -c "$2" "$1" | od -An -tx1 | tr -d ' \n'
+    # The system's own od: another program of that name may come first in PATH.
+    head -c "$2" "$1" | PATH="/usr/bin:$PATH" od -An -tx1 | tr -d ' \n'
 }
 [ "$(magic a.png 8)" = "89504e470d0a1a0a" ] || die "a.png is not a PNG"
 [ "$(magic a.pdf 5)" = "255044462d" ] || die "a.pdf is not a PDF"
@@ -308,7 +308,11 @@ fi
 if command -v fish >/dev/null 2>&1; then
     fish --no-execute completions.fish || die "the fish completions do not parse"
 fi
-if command -v pwsh >/dev/null 2>&1; then
+if command -v pwsh >/dev/null 2>&1 && ! pwsh -NoProfile -NonInteractive -Command 'exit 0' >/dev/null 2>&1; then
+    # A run of the workflows has a pwsh that starts, so there it is a fault.
+    [ -z "${CI:-}" ] || die "pwsh does not start"
+    echo "smoke: pwsh does not start here: the PowerShell completions are not parsed"
+elif command -v pwsh >/dev/null 2>&1; then
     pwsh -NoProfile -NonInteractive -Command "\$e = \$null; [void][System.Management.Automation.Language.Parser]::ParseFile('$(native "$work/completions.powershell")', [ref]\$null, [ref]\$e); if (\$e.Count -gt 0) { \$e | ForEach-Object { \$_.Message }; exit 1 }" ||
         die "the PowerShell completions do not parse"
 fi

@@ -22,6 +22,24 @@ fn a_master_whose_fill_and_text_are_theme_formulas_names_those_cells_and_a_plain
     assert!(reading("c4.infrastructure-node").iter().all(|a| !a.contains("FillForegnd")), "the infrastructure node keeps the style's fill");
 }
 
+/// `THEMEVAL` gives `#N/A` on a sheet with no theme for a cell the root style does not hold, and a value this program does not work out answers nothing either. Another error is an answer.
+#[test]
+fn a_result_that_answers_nothing_is_told_from_an_answer_and_from_another_error() {
+    let mut doc = Document::new_blank();
+    let id = ensure_master(&mut doc, find_master("rectangle").unwrap()).unwrap();
+    let at = SheetRef::Shape(ShapeRef::top(Owner::Master(id), 0));
+    let gives = |formula: &str| {
+        let done = diacraft_calc::evaluate_text_with(&doc, &at, None, formula, &diacraft_calc::EvalOptions::default(), &Budget::default());
+        finds_no_answer(&match done.result {
+            diacraft_calc::EvalResult::Value(value) => value,
+            other => panic!("{formula}: {other:?}"),
+        })
+    };
+    assert!(gives("NA()"));
+    assert!(!gives("1/0"));
+    assert!(!gives("RGB(1,2,3)"));
+}
+
 #[test]
 fn a_shape_with_very_many_cells_that_read_the_theme_names_at_most_the_cap() {
     let mut sheet = Sheet::default();

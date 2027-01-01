@@ -100,22 +100,17 @@ fn shape_close_writes_the_references_too() {
 #[test]
 fn a_pencil_stroke_that_closes_and_an_arc_that_closes_a_path_hold_the_references() {
     let mut s = blank_session();
-    // A stroke along the four sides with a point every half inch: each side a line, as a hand's stroke is fitted.
-    let mut stroke = Vec::new();
-    for (from, to) in [((1.0, 1.0), (3.0, 1.0)), ((3.0, 1.0), (3.0, 3.0)), ((3.0, 3.0), (1.0, 3.0)), ((1.0, 3.0), (1.0, 1.0))] {
-        for step in 0..4 {
-            let k = f64::from(step) / 4.0;
-            stroke.push([from.0 + (to.0 - from.0) * k, from.1 + (to.1 - from.1) * k]);
-        }
-    }
-    let pencil = id_of(&run(&mut s, "shape.draw", json!({"page": 1, "tool": "pencil", "points": stroke, "close": true})));
-    assert_eq!(kinds(doc(&s), pencil), ["MoveTo", "LineTo", "LineTo", "LineTo", "LineTo"]);
-    assert_closing(doc(&s), pencil, 5, "pencil");
+    // A line and two strokes of the Pencil that go on from it, the last back to the first vertex (one stroke is one segment).
+    let pencil = id_of(&run(&mut s, "shape.draw", json!({"page": 1, "tool": "line", "points": [[1, 1], [3, 1]]})));
+    run(&mut s, "shape.draw", json!({"page": 1, "tool": "pencil", "points": [[3, 1], [3, 2], [3, 3]], "continue": pencil}));
+    run(&mut s, "shape.draw", json!({"page": 1, "tool": "pencil", "points": [[3, 3], [2, 2], [1, 1]], "continue": pencil, "close": true}));
+    assert_eq!(kinds(doc(&s), pencil), ["MoveTo", "LineTo", "LineTo", "LineTo"]);
+    assert_closing(doc(&s), pencil, 4, "pencil");
     let line = id_of(&run(&mut s, "shape.draw", json!({"page": 1, "tool": "line", "points": [[5, 1], [7, 1]]})));
     run(&mut s, "shape.draw", json!({"page": 1, "tool": "line", "points": [[7, 1], [7, 3]], "continue": line}));
     run(&mut s, "shape.draw", json!({"page": 1, "tool": "arc", "points": [[7, 3], [5, 1]], "continue": line, "close": true}));
     let d = doc(&s);
-    assert_eq!(kinds(d, line), ["MoveTo", "LineTo", "LineTo", "ArcTo"]);
+    assert_eq!(kinds(d, line), ["MoveTo", "LineTo", "LineTo", "EllipticalArcTo"]);
     assert_closing(d, line, 4, "arc");
     assert_eq!(check_session(&s), Ok(()));
 }

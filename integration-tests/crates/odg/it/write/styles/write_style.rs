@@ -510,17 +510,23 @@ fn a_style_is_counted_when_its_name_is_shorter_than_the_longest_and_when_it_is_w
     assert!(style_of(&after, "gr1").unwrap().contains(r##"draw:fill-color="#ff0000""##), "{after}");
 }
 
-/// A shape whose `draw:style-name` is an automatic style of another family (a paragraph style) is refused in words: it is not a graphic style to edit
-/// where it is, and not a common style to take as a parent.
+/// A shape whose `draw:style-name` is an automatic style of another family (a paragraph style, or one whose family is misspelled) or of none gets a graphic style of its own: the
+/// style it names is no graphic style to edit where it is, and stays as it was.
 #[test]
-fn a_shape_that_names_an_automatic_style_of_another_family_is_refused_in_words() {
-    let autos = r#"<style:style style:name="P1" style:family="paragraph"/>"#;
-    let mut o = open(&drawing(autos, &rect("a", "P1", "1cm")));
-    let a = id_of(&o.doc, "a");
-    set_text(shape_mut(&mut o.doc, 0, a), "FillForegnd", "#336699");
-    match real(&o.doc, &o.bytes, &o.index) {
-        Err(WriteError::Unsupported(words)) => assert!(words.contains("graphic family"), "{words}"),
-        other => panic!("expected a refusal: {other:?}"),
+fn a_shape_that_names_an_automatic_style_of_another_family_gets_a_graphic_style_of_its_own() {
+    for family in [r#" style:family="paragraph""#, r#" style:family="graphics""#, ""] {
+        let autos = format!(r#"<style:style style:name="P1"{family}/>"#);
+        let mut o = open(&drawing(&autos, &format!("{}{}", rect("a", "P1", "1cm"), rect("b", "P1", "6cm"))));
+        let a = id_of(&o.doc, "a");
+        set_text(shape_mut(&mut o.doc, 0, a), "FillForegnd", "#336699");
+        let first = real(&o.doc, &o.bytes, &o.index).unwrap();
+        let after = part(&first.bytes, "content.xml");
+        assert!(after.contains(&autos) && after.contains(r#"draw:name="b" draw:style-name="P1""#), "{after}");
+        let named = after.split(r#"draw:name="a" draw:style-name=""#).nth(1).and_then(|rest| rest.split('"').next()).unwrap();
+        let own = style_of(&after, named).unwrap();
+        assert!(named != "P1" && own.contains(r#"style:family="graphic""#) && own.contains(r##"draw:fill-color="#336699""##), "{after}");
+        assert!(!real(&o.doc, &first.bytes, &first.index).unwrap().edited, "the same model saved again is no edit: {after}");
+        assert_eq!(cell_of(&open_bytes(first.bytes).doc, "a", "FillForegnd").as_deref(), Some("#336699"));
     }
 }
 

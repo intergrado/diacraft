@@ -15,8 +15,11 @@ use crate::REGULAR;
 use crate::add::{collection, table_offset};
 use crate::boundaries::{Dir, font};
 
+/// A letter that no built-in face has, so that a search for it answers only with the faces of a test's folder.
+const UNCARRIED: char = '한';
+
 fn han(family: &str) -> Vec<u8> {
-    font(family).chars("中", 1000).build()
+    font(family).chars("中한", 1000).build()
 }
 
 fn family(db: &FontDb, ch: char) -> Option<String> {
@@ -68,17 +71,17 @@ fn a_search_that_could_not_read_every_cmap_says_it_was_cut_short_and_is_not_reme
     d.write("b.ttf", &font("Filler B").build());
     d.write("zz.ttf", &han("Has Han"));
     let full = d.db();
-    assert_eq!(family(&full, '中'), Some("Has Han".to_owned()));
+    assert_eq!(family(&full, UNCARRIED), Some("Has Han".to_owned()));
     let all = full.indexed_bytes();
     // One byte short of what the three tables take: the last cannot be read.
     let short = d.db().with_byte_limits(1 << 30, all - 1);
-    assert!(matches!(short.covering_checked(&['中']), Cover::Cut));
-    assert!(matches!(short.covering_checked(&['中']), Cover::Cut), "asked again, it looks again");
+    assert!(matches!(short.covering_checked(&[UNCARRIED]), Cover::Cut));
+    assert!(matches!(short.covering_checked(&[UNCARRIED]), Cover::Cut), "asked again, it looks again");
     assert_eq!(short.cover_searches(), 2);
-    assert!(short.covering(&['中']).is_none());
+    assert!(short.covering(&[UNCARRIED]).is_none());
     // The same bytes in a database that may read them all.
     let enough = d.db().with_byte_limits(1 << 30, all);
-    assert!(matches!(enough.covering_checked(&['中']), Cover::Found(_)));
+    assert!(matches!(enough.covering_checked(&[UNCARRIED]), Cover::Found(_)));
 }
 
 #[test]
@@ -86,8 +89,8 @@ fn a_miss_is_a_miss_only_when_every_face_was_looked_at() {
     let d = Dir::new("miss");
     d.write("a.ttf", &font("Filler A").build());
     let db = d.db();
-    assert!(matches!(db.covering_checked(&['中']), Cover::Missing));
-    assert!(matches!(db.covering_checked(&['中']), Cover::Missing));
+    assert!(matches!(db.covering_checked(&[UNCARRIED]), Cover::Missing));
+    assert!(matches!(db.covering_checked(&[UNCARRIED]), Cover::Missing));
     assert_eq!(db.cover_searches(), 1, "a complete miss is remembered");
 }
 
@@ -111,8 +114,8 @@ fn a_face_found_that_cannot_be_held_is_a_search_cut_short_and_not_a_miss() {
     let d = Dir::new("unheld");
     d.write("han.ttf", &han("Has Han"));
     let db = d.db().with_byte_limits(10, 1 << 30);
-    assert!(matches!(db.covering_checked(&['中']), Cover::Cut));
-    assert!(matches!(d.db().covering_checked(&['中']), Cover::Found(_)));
+    assert!(matches!(db.covering_checked(&[UNCARRIED]), Cover::Cut));
+    assert!(matches!(d.db().covering_checked(&[UNCARRIED]), Cover::Found(_)));
 }
 
 #[test]

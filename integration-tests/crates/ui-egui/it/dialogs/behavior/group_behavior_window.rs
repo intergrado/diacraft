@@ -2,7 +2,9 @@
 //! The pointer and the keyboard are given to egui as a person's would be, and what is checked is the document they changed.
 
 use diacraft_doc::{CellAddr, Document, Owner, Resolver, SheetRef};
-use egui::{Key, Modifiers};
+use diacraft_ui_egui::theme::Tokens;
+use egui::epaint::ColorMode;
+use egui::{Color32, Key, Modifiers, Pos2, Shape};
 use serde_json::{Value as Json, json};
 
 use crate::edit::text::editing::{at, edit_window, frame_of, key, legacy_drop};
@@ -86,7 +88,7 @@ fn drawing() -> (Window, u32, u32, u32, u32) {
     (w, g, a, b, r)
 }
 
-/// Developer, Shape Design, Behavior opens the dialog on the group, with the starting values of the tab and every box live; Double-Click is greyed with its tip; Cancel writes nothing.
+/// Developer, Shape Design, Behavior opens the dialog on the group, with the starting values of the tab and every box live; Cancel writes nothing.
 #[test]
 fn the_ribbon_button_opens_the_dialog_on_a_group_with_the_starting_values() {
     let (mut w, g, ..) = drawing();
@@ -120,9 +122,9 @@ fn the_ribbon_button_opens_the_dialog_on_a_group_with_the_starting_values() {
     }
     assert_eq!(d["live"]["can_be_split"], json!(false), "the connector's box does not fit a group");
     assert!(w.state().element("behavior.tab.behavior").is_some_and(|e| e.enabled));
-    assert!(w.state().element("behavior.tab.double_click").is_some_and(|e| !e.enabled), "Double-Click is greyed");
+    assert!(w.state().element("behavior.tab.double_click").is_some_and(|e| e.enabled), "Double-Click is live");
     for name in ["behavior.line", "behavior.shape"] {
-        assert!(w.state().element(name).is_some_and(|e| !e.enabled), "{name}: Interaction style is greyed");
+        assert!(w.state().element(name).is_some_and(|e| e.enabled), "{name}: a group may be made a line");
     }
     press(&mut w, "behavior.cancel");
     assert!(dialog(&w).is_null());
@@ -153,7 +155,7 @@ fn ticking_accept_dropped_shapes_writes_one_cell_in_one_undo_step() {
     let new: Vec<_> = after.iter().filter(|n| !before.contains(n)).collect();
     assert_eq!(new, ["IsDropTarget"], "no other cell is written");
     assert_eq!(steps(&w), steps_before + 1);
-    assert_eq!(next_undo(&w).as_deref(), Some("Shape behavior"));
+    assert_eq!(next_undo(&w).as_deref(), Some("Behavior Properties"));
     // OK with nothing changed writes nothing.
     open(&mut w);
     press(&mut w, "behavior.ok");
@@ -204,7 +206,7 @@ fn a_mixed_selection_writes_each_box_to_the_shapes_it_fits_in_one_step() {
         "Accept dropped shapes is the group's alone"
     );
     assert_eq!(steps(&w), steps_before + 1, "one step for both calls");
-    assert_eq!(next_undo(&w).as_deref(), Some("Shape behavior"));
+    assert_eq!(next_undo(&w).as_deref(), Some("Behavior Properties"));
     run_command(&mut w, "edit.undo", json!({}));
     assert_eq!(
         (cell(&w, g, "IsDropSource"), cell(&w, r, "IsDropSource"), cell(&w, g, "IsDropTarget")),
@@ -305,6 +307,108 @@ fn a_shape_dragged_over_a_group_that_takes_drops_joins_it() {
     run_command(&mut w, "edit.undo", json!({}));
     assert!(top(&w).contains(&s) && members(&w, g).len() == 2, "one Undo takes it back whole");
     assert_eq!(w.state().ui_panics(), 0);
+}
+
+/// Every shape the last frame painted, groups opened.
+fn painted(w: &Window) -> Vec<Shape> {
+    fn open(shape: &Shape, into: &mut Vec<Shape>) {
+        match shape {
+            Shape::Vec(list) => list.iter().for_each(|s| open(s, into)),
+            other => into.push(other.clone()),
+        }
+    }
+    let mut all = Vec::new();
+    for clipped in &w.output().shapes {
+        open(&clipped.shape, &mut all);
+    }
+    all
+}
+
+/// The colour, width and points of a painted outline or line.
+fn stroke_and_points(shape: &Shape) -> Option<(Color32, f32, Vec<Pos2>)> {
+    match shape {
+        Shape::LineSegment { points, stroke } => Some((stroke.color, stroke.width, points.to_vec())),
+        Shape::Path(path) if path.stroke.width > 0.0 => match path.stroke.color {
+            ColorMode::Solid(color) => Some((color, path.stroke.width, path.points.clone())),
+            ColorMode::UV(_) => None,
+        },
+        _ => None,
+    }
+}
+
+fn luminance(color: Color32) -> f64 {
+    let channel = |v: u8| {
+        let v = f64::from(v) / 255.0;
+        if v <= 0.03928 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+    };
+    0.2126 * channel(color.r()) + 0.7152 * channel(color.g()) + 0.0722 * channel(color.b())
+}
+
+fn contrast(a: Color32, b: Color32) -> f64 {
+    let (la, lb) = (luminance(a), luminance(b));
+    (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
+}
+
+/// The mark of a group that will take a dropped shape is a white line about 5 points wide with black dashes of 5 points and 1.5-point gaps over it, in both looks.
+#[test]
+fn the_mark_of_a_group_that_takes_a_drop_is_black_dashes_over_a_broad_white_line() {
+    for (theme, tokens) in [("light", Tokens::light()), ("dark", Tokens::dark())] {
+        let (mut w, g, _) = drop_drawing();
+        if theme == "dark" {
+            run_command(&mut w, "window.theme", json!({"theme": "dark"}));
+        }
+        let end = drag_and_hold(&mut w, (6.0, 5.0), (3.0, 8.0), Modifiers::NONE);
+        assert_eq!(w.state().drop_group(), Some(g), "{theme}: the group that will take the shape is marked");
+        let (x, y, width, height) = frame_of(&w, g);
+        let area = egui::Rect::from_two_pos(at(&w, x, y), at(&w, x + width, y + height)).expand(8.0);
+        let marks: Vec<Shape> = painted(&w)
+            .into_iter()
+            .filter(|shape| stroke_and_points(shape).is_some_and(|(_, width, points)| width > 2.5 && points.iter().all(|p| area.contains(*p))))
+            .collect();
+        let line_at = marks
+            .iter()
+            .enumerate()
+            .find_map(|(n, shape)| match shape {
+                Shape::Path(path)
+                    if path.closed && path.stroke.color == ColorMode::Solid(Color32::WHITE) && (path.stroke.width - 5.0).abs() < 0.25 =>
+                {
+                    Some(n)
+                }
+                Shape::Rect(rect)
+                    if rect.fill == Color32::TRANSPARENT && rect.stroke.color == Color32::WHITE && (rect.stroke.width - 5.0).abs() < 0.25 =>
+                {
+                    Some(n)
+                }
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("{theme}: a white line 5 points wide runs round the group"));
+        let dashes: Vec<(usize, [Pos2; 2])> = marks
+            .iter()
+            .enumerate()
+            .filter_map(|(n, shape)| match shape {
+                Shape::LineSegment { points, stroke } if stroke.color == Color32::BLACK && (stroke.width - 5.0).abs() < 0.25 => Some((n, *points)),
+                _ => None,
+            })
+            .collect();
+        assert!(dashes.len() > 20, "{theme}: black dashes of 5 points are painted over the line");
+        assert!(dashes.iter().all(|(n, _)| *n > line_at), "{theme}: the black dashes lie over the white line");
+        let horizontal: Vec<[Pos2; 2]> = dashes.iter().map(|(_, points)| *points).filter(|[a, b]| (a.y - b.y).abs() < 0.01).collect();
+        let top = horizontal.iter().map(|[a, _]| a.y).fold(f32::INFINITY, f32::min);
+        let mut edge: Vec<[Pos2; 2]> = horizontal.into_iter().filter(|[a, _]| (a.y - top).abs() < 0.01).collect();
+        edge.sort_by(|u, v| u[0].x.total_cmp(&v[0].x));
+        assert!(edge.len() > 20, "{theme}: the outline is a fine dash, {} dashes along the top edge", edge.len());
+        for [a, b] in &edge {
+            let length = (*b - *a).length();
+            assert!((length - 1.5).abs() < 0.1, "{theme}: a dash is {length} points long, not about 1.5");
+        }
+        for pair in edge.windows(2) {
+            let gap = pair[1][0].x - pair[0][1].x;
+            assert!((gap - 1.5).abs() < 0.1, "{theme}: the gap between dashes is {gap} points, not about 1.5");
+        }
+        assert!(contrast(Color32::BLACK, tokens.page_fill) >= 7.0, "{theme}: the black dashes stand out from the white page");
+        assert!(contrast(Color32::WHITE, Tokens::dark().canvas_fill) >= 7.0, "{theme}: the white line stands out from the dark ground of the window");
+        release(&mut w, end);
+    }
 }
 
 /// Let go at (4.6, 8), outside G's box with S reaching over its edge, S stays on the page, and no group is marked.
@@ -447,6 +551,24 @@ fn a_connector_end_let_go_on_a_members_point_is_glued_to_the_member_unless_the_g
     }
 }
 
+/// A connector end let go on a member's connection point is glued to the member when the group takes the group alone and its snap target is on.
+#[test]
+fn a_connector_end_on_a_member_is_glued_to_the_member_in_a_group_only_group_that_snaps() {
+    let (mut w, g, a, _, _) = drawing();
+    run_command(&mut w, "sheet.set_cell", json!({"id": g, "cell": "SelectMode", "formula": "0"}));
+    run_command(&mut w, "sheet.set_cell", json!({"id": g, "cell": "IsSnapTarget", "formula": "1"}));
+    let point = point_near(&w, a, 3.0, 6.0);
+    run_command(&mut w, "tool.connector", json!({}));
+    w.rest();
+    let end = drag_and_hold(&mut w, (9.0, 3.0), point, Modifiers::NONE);
+    release(&mut w, end);
+    let rows = glued(&w);
+    let to_member = rows.iter().any(|(cell, shape)| cell == "EndX" && *shape == a);
+    let to_group = rows.iter().any(|(cell, shape)| cell == "EndX" && *shape == g);
+    assert_eq!((to_member, to_group), (true, false), "group only with snapping to members: {rows:?} (member {a}, group {g})");
+    assert_eq!(w.state().ui_panics(), 0);
+}
+
 /// Pictures of the dialog for a group, a lone shape and a mixed selection, and of the mark during a drag, written to the folder `GROUPBEHAV_SHOTS` names. Not a test of anything.
 #[test]
 #[ignore = "writes pictures of the Behavior dialog and the mark of a group to GROUPBEHAV_SHOTS, for a person to look at"]
@@ -483,15 +605,15 @@ fn a_look_at_the_dialog_and_the_mark() {
     assert_eq!(w.state().ui_panics(), 0);
 }
 
-/// Half a second of frames: the next click is not the second of a double click.
+/// More than half a second of frames: the next click is not the second of a double click.
 fn pause(w: &mut Window) {
-    for _ in 0..30 {
+    for _ in 0..40 {
         w.step();
     }
 }
 
 /// Group only never reaches a member, group first picks the group and then the member, and members first picks the member, then on a second click its group, and a
-/// click on the group's own paths the group at once.
+/// click on the group's own words the group at once. Between its members a group with no words of its own takes no click.
 #[test]
 fn a_click_picks_by_the_groups_select_mode() {
     let (mut w, g, a, b, _) = drawing();
@@ -500,7 +622,7 @@ fn a_click_picks_by_the_groups_select_mode() {
     assert_eq!(w.state().selection(), [g], "group only: the click picks the group");
     pause(&mut w);
     crate::edit::text::editing::click_at(&mut w, 2.0, 6.0);
-    assert_eq!(w.state().selection(), [g], "group only: no click reaches a member");
+    assert!(w.state().selection().is_empty(), "group only: the second click clears the selection and no click reaches a member");
     run_command(&mut w, "shape.set_behavior", json!({"ids": [g], "select": "group_first"}));
     select(&mut w, &[]);
     pause(&mut w);
@@ -517,11 +639,16 @@ fn a_click_picks_by_the_groups_select_mode() {
     pause(&mut w);
     crate::edit::text::editing::click_at(&mut w, 5.0, 6.0);
     assert_eq!(w.state().selection(), [g], "members first: a second click on it, the group");
-    // A click where no member is (between the two rectangles of the group's box) picks the group at once.
+    // A click where no member is, between the two rectangles, picks nothing while the group has no words there, and the group at once when it has.
     select(&mut w, &[]);
     pause(&mut w);
     crate::edit::text::editing::click_at(&mut w, 3.5, 6.0);
-    assert_eq!(w.state().selection(), [g], "members first: the group's box, at once");
+    assert!(w.state().selection().is_empty(), "an empty gap takes no click: {:?}", w.state().selection());
+    run_command(&mut w, "shape.set_text", json!({"id": g, "page": 1, "text": "group"}));
+    select(&mut w, &[]);
+    pause(&mut w);
+    crate::edit::text::editing::click_at(&mut w, 3.5, 6.0);
+    assert_eq!(w.state().selection(), [g], "members first: the group's own words, at once");
     assert_eq!(w.state().ui_panics(), 0);
 }
 

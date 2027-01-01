@@ -2,7 +2,7 @@
 
 use diacraft_mxfile::write::{Cell, Shape};
 use diacraft_mxfile::write_file::{File, FileCell, FileLimits, Page, Wrapper, write_file};
-use diacraft_mxfile::write_html::{Align, Paragraph, Run, Script, html_label, placeholder_text};
+use diacraft_mxfile::write_html::{Align, LineHeight, Paragraph, Run, Script, Spacing, html_label, placeholder_text};
 use diacraft_mxfile::{Limits, Read, read};
 
 use crate::model::mapping_vectors::shapes_model::only;
@@ -13,11 +13,11 @@ fn run(text: &str) -> Run {
 }
 
 fn para(runs: Vec<Run>) -> Paragraph {
-    Paragraph { align: None, bullet: false, runs }
+    Paragraph { runs, ..Paragraph::default() }
 }
 
 fn bullet(align: Option<Align>, t: &str) -> Paragraph {
-    Paragraph { align, bullet: true, runs: vec![run(t)] }
+    Paragraph { align, bullet: true, spacing: Spacing { margin_left: 25.0, text_indent: -25.0, ..Spacing::default() }, runs: vec![run(t)] }
 }
 
 fn red(text: &str) -> Run {
@@ -37,6 +37,7 @@ fn read_label(value: &str) -> Read {
             parent: "1".to_owned(),
             label: value.to_owned(),
             style: keys.iter().map(|(k, v)| (*k, (*v).to_owned())).collect(),
+            settings: Vec::new(),
             link: None,
             shape: Shape::Vertex { x: 0.0, y: 0.0, width: 300.0, height: 200.0 },
         },
@@ -85,27 +86,58 @@ fn v25_paragraphs_runs_two_spaces_a_line_break_and_an_empty_line() {
 #[test]
 fn v25_bullets_aligned_right_are_one_list() {
     let value = html_label(&[bullet(Some(Align::Right), "x"), bullet(Some(Align::Right), "y")]);
-    assert_eq!(value, r#"<ul><li style="text-align:right">x</li><li style="text-align:right">y</li></ul>"#);
+    assert_eq!(value, r#"<ul style="margin:0px;padding-left:25px"><li style="text-align:right">x</li><li style="text-align:right">y</li></ul>"#);
     let shown = text(&only(&read_label(&value)));
     assert!(shown.contains("\u{2022} x") && shown.contains("\u{2022} y"), "{shown:?}");
 }
 
 #[test]
 fn s_w4_each_alignment_a_list_between_paragraphs_and_an_empty_bullet() {
-    let aligned = |a| Paragraph { align: Some(a), bullet: false, runs: vec![run("t")] };
+    let aligned = |a| Paragraph { align: Some(a), ..para(vec![run("t")]) };
     assert_eq!(
         html_label(&[aligned(Align::Left), aligned(Align::Center), aligned(Align::Justify)]),
         r#"<div style="text-align:left">t</div><div style="text-align:center">t</div><div style="text-align:justify">t</div>"#
     );
     assert_eq!(
         html_label(&[bullet(None, "a"), para(vec![run("m")]), bullet(None, "b"), bullet(None, "")]),
-        "<ul><li>a</li></ul><div>m</div><ul><li>b</li><li><br></li></ul>"
+        "<ul style=\"margin:0px;padding-left:25px\"><li>a</li></ul><div>m</div><ul style=\"margin:0px;padding-left:25px\"><li>b</li><li><br></li></ul>"
     );
-    assert_eq!(
-        html_label(&[Paragraph { align: Some(Align::Right), bullet: false, runs: vec![run("")] }]),
-        r#"<div style="text-align:right"><br></div>"#
-    );
+    assert_eq!(html_label(&[Paragraph { align: Some(Align::Right), ..para(vec![run("")]) }]), r#"<div style="text-align:right"><br></div>"#);
     assert_eq!(html_label(&[]), "");
+}
+
+#[test]
+fn s_w4_the_style_of_a_div_says_each_room_that_is_needed_in_its_order() {
+    let spacing = Spacing {
+        size_px: Some(8.0),
+        line_height: Some(LineHeight::Share(1.5)),
+        margin_top: 12.0,
+        margin_bottom: -4.5,
+        margin_left: 40.0,
+        margin_right: 0.004,
+        text_indent: 10.556,
+    };
+    let spaced = Paragraph { align: Some(Align::Center), spacing, ..para(vec![run("t")]) };
+    assert_eq!(
+        html_label(&[spaced]),
+        r#"<div style="text-align:center;font-size:8px;line-height:1.5;margin-top:12px;margin-bottom:-4.5px;margin-left:40px;text-indent:10.56px">t</div>"#
+    );
+    let px = Paragraph { spacing: Spacing { line_height: Some(LineHeight::Px(20.0)), ..Spacing::default() }, ..para(vec![run("t")]) };
+    assert_eq!(html_label(&[px]), r#"<div style="line-height:20px">t</div>"#);
+}
+
+#[test]
+fn s_w4_a_list_has_the_indent_of_its_first_item_and_keeps_a_mark_with_no_hang_in_the_room_of_the_words() {
+    let item = |left: f64, indent: f64, t: &str| Paragraph {
+        bullet: true,
+        spacing: Spacing { margin_left: left, text_indent: indent, ..Spacing::default() },
+        ..para(vec![run(t)])
+    };
+    assert_eq!(
+        html_label(&[item(40.0, -8.0, "a"), item(65.0, -8.0, "b"), item(15.0, -8.0, "c")]),
+        r#"<ul style="margin:0px;padding-left:40px"><li>a</li><li style="margin-left:25px">b</li><li style="margin-left:-25px">c</li></ul>"#
+    );
+    assert_eq!(html_label(&[item(0.0, 0.0, "a")]), r#"<ul style="margin:0px;padding-left:0px;list-style-position:inside"><li>a</li></ul>"#);
 }
 
 #[test]
@@ -114,6 +146,7 @@ fn s_w4_a_run_is_a_span_with_only_what_differs_then_b_i_u_s_and_sub_or_sup_insid
         text: "x".to_owned(),
         font: Some("Arial".to_owned()),
         size_px: Some(14.0),
+        zero_size: false,
         colour: Some("#0000FF".to_owned()),
         bold: true,
         italic: true,

@@ -118,6 +118,16 @@ fn a_formula_with_no_saved_result_keeps_its_place_in_the_whole_sheet_rectangle()
 }
 
 #[test]
+fn the_escapes_of_a_spreadsheets_strings_read_as_their_characters() {
+    // ECMA-376 Part 1, 22.9.2.19: `_xHHHH_` names a UTF-16 code unit, and `_x005F_` an underscore that would otherwise begin one.
+    let rows = r#"<row><c t="s"><v>0</v></c><c t="inlineStr"><is><t>a_x000D_b</t></is></c><c t="str"><v>_x005F_x0041_</v></c></row>"#;
+    let strings = "<sst><si><r><t>_xD83C__xDF89_</t></r><r><t> _x0001_ _xD800_ _x12_</t></r></si></sst>";
+    let bytes = workbook_with(rows, "", "", "", strings);
+    let table = Source::open(Format::Xlsx, &bytes).unwrap().table(0, false).unwrap();
+    assert_eq!(table.rows, [[Cell::Text("\u{1f389}   _xD800_ _x12_".into()), Cell::Text("a\rb".into()), Cell::Text("_x0041_".into())]]);
+}
+
+#[test]
 fn rejects_invalid_values_coordinates_and_oversized_sparse_grid() {
     for rows in [
         r#"<row><c t="s"><v>4</v></c></row>"#,
@@ -298,4 +308,48 @@ fn a_sheet_past_a_size_cap_says_what_was_found_and_the_cap() {
     assert_eq!(words(sheet(20_000, 1)), Some(format!("the table has 20000 rows; DiaCraft reads at most {MAX_ROWS}")));
     assert_eq!(words(sheet(1, 300)), Some(format!("the table has 300 columns; DiaCraft reads at most {MAX_COLUMNS}")));
     assert_eq!(words(sheet(1_100, MAX_COLUMNS)), Some(format!("the table has 281600 cells; DiaCraft reads at most {MAX_CELLS}")));
+}
+
+#[test]
+fn spreadsheetml_escaped_codes_in_shared_and_inline_strings_are_decoded_once() {
+    let rows = r#"<row><c t="s"><v>0</v></c><c t="inlineStr"><is><t>_x005F_x000D_</t></is></c></row>"#;
+    let strings = r#"<sst><si><t>North_x000D_South</t></si></sst>"#;
+    let bytes = workbook_with(rows, "", "", "", strings);
+    let table = Source::open(Format::Xlsx, &bytes).unwrap().table(0, false).unwrap();
+    assert_eq!(table.rows[0], [Cell::Text("North\rSouth".into()), Cell::Text("_x000D_".into())]);
+}
+
+#[test]
+fn workbook_text_reads_utf16_escapes_in_each_run_and_in_saved_string_values() {
+    let rows = r#"<row>
+        <c t="inlineStr"><is><r><t>A_x000d__x000A_</t></r><r><t>_xD83D__xDE00_ß</t></r></is></c>
+        <c t="str"><f>"a"&amp;CHAR(13)&amp;"b"</f><v>a_x000D_b</v></c>
+        <c t="inlineStr"><is><r><t>_x00</t></r><r><t>0D_</t></r></is></c>
+        <c t="inlineStr"><is><t>_x00<![CDATA[0D_]]></t></is></c>
+    </row>"#;
+    let table = Source::open(Format::Xlsx, &workbook(rows, "")).unwrap().table(0, false).unwrap();
+    assert_eq!(table.rows[0], ["A\r\n😀ß", "a\rb", "_x000D_", "\r"].map(|s| Cell::Text(s.into())));
+}
+
+#[test]
+fn malformed_workbook_escapes_keep_their_text_and_do_not_hide_later_escapes() {
+    let rows = r#"<row><c t="inlineStr"><is><t>_xD800_ _xDC00_ _x+041_ _xZZZZ_ _x00ß_ _x000D_ _x00</t></is></c></row>"#;
+    let table = Source::open(Format::Xlsx, &workbook(rows, "")).unwrap().table(0, false).unwrap();
+    assert_eq!(table.rows[0], [Cell::Text("_xD800_ _xDC00_ _x+041_ _xZZZZ_ _x00ß_ \r _x00".into())]);
+}
+
+/// A program may write an identifier as a number with more digits than a float keeps. Its digits are the value then, and the column is of text.
+#[test]
+fn a_workbooks_number_cell_keeps_the_digits_that_a_float_would_change() {
+    let rows = r#"<row><c><v>9007199254740992</v></c><c><v>12345678901234567</v></c><c><v>10000000000000000</v></c><c><v>1.2345678901234568E+16</v></c></row>
+        <row><c><v> 9007199254740993 </v></c><c><v>-12345678901234568</v></c><c><v>4111111111111111</v></c><c><f>B1+1</f><v>12345678901234568</v></c></row>"#;
+    let source = Source::open(Format::Xlsx, &workbook(rows, "")).unwrap();
+    let table = source.table(0, false).unwrap();
+    let text = |digits: &str| Cell::Text(digits.into());
+    let measured = Cell::Number(12_345_678_901_234_568.0);
+    assert_eq!(table.rows[0], [Cell::Number(9_007_199_254_740_992.0), text("12345678901234567"), Cell::Number(1e16), measured.clone()]);
+    assert_eq!(table.rows[1], [text("9007199254740993"), text("-12345678901234568"), Cell::Number(4_111_111_111_111_111.0), measured]);
+    use diacraft_data::ColumnType::{Number, String};
+    assert_eq!(source.column_types(&table), [String, String, Number, Number]);
+    assert_eq!(table.rows[0][0].typed(String), text("9007199254740992"));
 }

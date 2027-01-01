@@ -1,6 +1,6 @@
 //! The reader of a number field's entry: numbers with units, summed, in the field's own unit by default.
 
-use super::{Field, Token};
+use super::{Dim, Field, Token};
 use diacraft_units::{Unit, parse_unit};
 
 /// The deepest parentheses nest.
@@ -11,6 +11,8 @@ const MAX_DEPTH: usize = 16;
 pub(super) struct Value {
     pub(super) number: f64,
     pub(super) dimension: u8,
+    /// The unit it is written in: in a sum that of the first part. `None` for one in the field's own unit.
+    pub(super) unit: Option<Unit>,
 }
 
 pub(super) struct Parser<'a> {
@@ -46,7 +48,7 @@ impl Parser<'_> {
         let in_base = |v: Value| if v.dimension == 0 && (left.dimension == 1 || right.dimension == 1) { v.number * self.default } else { v.number };
         let (a, b) = (in_base(left), in_base(right));
         let dimension = left.dimension.max(right.dimension);
-        Value { number: if minus { a - b } else { a + b }, dimension }
+        Value { number: if minus { a - b } else { a + b }, dimension, unit: left.unit }
     }
 
     fn term(&mut self, depth: usize) -> Result<Value, String> {
@@ -71,14 +73,18 @@ impl Parser<'_> {
                 return Err("A value cannot be divided by nothing.".to_owned());
             }
             return match (left.dimension, right.dimension) {
-                (l, 0) => Ok(Value { number: left.number / right.number, dimension: l }),
-                (1, 1) => Ok(Value { number: left.number / right.number, dimension: 0 }),
+                (l, 0) => Ok(Value { number: left.number / right.number, dimension: l, unit: left.unit }),
+                (1, 1) => Ok(Value { number: left.number / right.number, dimension: 0, unit: None }),
+                // i18n: words = a length | an angle
                 _ => Err(format!("A plain number cannot be divided by {words}.")),
             };
         }
         match (left.dimension, right.dimension) {
-            (1, 1) => Err(format!("{} cannot be multiplied by {words}.", capital(words))),
-            (l, r) => Ok(Value { number: left.number * right.number, dimension: l.max(r) }),
+            (1, 1) => Err(match self.field.dim {
+                Dim::Length => crate::said!("A length cannot be multiplied by a length.").to_owned(),
+                Dim::Angle => crate::said!("An angle cannot be multiplied by an angle.").to_owned(),
+            }),
+            (l, r) => Ok(Value { number: left.number * right.number, dimension: l.max(r), unit: left.unit.or(right.unit) }),
         }
     }
 
@@ -124,23 +130,27 @@ impl Parser<'_> {
     fn quantity(&mut self) -> Result<Value, String> {
         let Some(Token::Number(n)) = self.peek().cloned() else { return Err("A value is missing.".to_owned()) };
         self.at += 1;
-        let Some(Token::Word(word)) = self.peek().cloned() else { return Ok(Value { number: n, dimension: 0 }) };
+        let Some(Token::Word(word)) = self.peek().cloned() else { return Ok(Value { number: n, dimension: 0, unit: None }) };
         self.at += 1;
-        let not_unit = |w: &str| format!("`{w}` is not a unit of {}.", self.field.dim.words());
-        let factor = unit_factor(&word, self.field).ok_or_else(|| not_unit(&word))?;
+        let not_unit = |w: &str| format!(crate::said!("`{w}` is not a unit of {words}."), w = w, words = self.field.dim.words());
+        let (mut unit, factor) = unit_factor(&word, self.field).ok_or_else(|| not_unit(&word))?;
         let mut total = n * factor;
         // More of the same: `5 in.` after `1 ft.`.
         while let (Some(Token::Number(m)), Some(Token::Word(w))) = (self.peek().cloned(), self.tokens.get(self.at + 1).cloned()) {
-            let f = unit_factor(&w, self.field).ok_or_else(|| not_unit(&w))?;
+            let (next, f) = unit_factor(&w, self.field).ok_or_else(|| not_unit(&w))?;
+            // `1 ft 2.5 in` is in feet and inches. Any other quantity of two units is in its first.
+            if (unit, next) == (Unit::Foot, Unit::Inch) {
+                unit = Unit::FeetInches;
+            }
             total += m * f;
             self.at += 2;
         }
-        Ok(Value { number: total, dimension: 1 })
+        Ok(Value { number: total, dimension: 1, unit: Some(unit) })
     }
 }
 
-/// The unit a word names for a field, as a factor to the base unit (inches, degrees, or days read as inches).
-fn unit_factor(word: &str, field: Field) -> Option<f64> {
+/// The unit a word names for a field, and its factor to the base unit (inches, degrees, or days read as inches).
+fn unit_factor(word: &str, field: Field) -> Option<(Unit, f64)> {
     let long = match word {
         "inch" | "inches" => "in",
         "foot" | "feet" => "ft",
@@ -165,12 +175,7 @@ fn unit_factor(word: &str, field: Field) -> Option<f64> {
     };
     let unit = parse_unit(long)?;
     let implicit = matches!(unit, Unit::DrawingDefault | Unit::PageDefault | Unit::TypeDefault | Unit::AngleDefault | Unit::DurationDefault);
-    (field.takes(unit) && !implicit).then(|| unit.to_internal(1.0)).filter(|f| f.is_finite() && *f > 0.0)
-}
-
-fn capital(words: &str) -> String {
-    let mut chars = words.chars();
-    chars.next().map(|c| c.to_uppercase().collect::<String>() + chars.as_str()).unwrap_or_default()
+    (field.takes(unit) && !implicit).then(|| unit.to_internal(1.0)).filter(|f| f.is_finite() && *f > 0.0).map(|factor| (unit, factor))
 }
 
 #[cfg(test)]

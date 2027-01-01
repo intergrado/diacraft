@@ -943,18 +943,18 @@ fn the_pages_page1_and_page2_of_a_drawing_made_elsewhere_are_saved_onto_a_packag
 }
 
 #[test]
-fn a_page_beyond_the_packages_that_carries_the_first_page_s_markup_is_refused_and_one_that_carries_none_is_written() {
-    // What the save of a drawing of another format gives its pages beyond the package's own today: the first page's attributes (the markup of a page element). A page
-    // element is written with the master page this save chooses and nothing else, so a page that holds markup is refused, in words that say why; the way across is to
-    // give such a page none.
+fn a_page_beyond_the_packages_that_carries_the_first_page_s_markup_is_written_with_it_and_one_that_carries_none_is_written_too() {
+    // The attributes of the first page's element on a page that the package has no element of: they are written with the page, as those of a page are that an undo brings back.
     let mut o = open(&blank_package());
     let first = o.doc.pages.get(0).unwrap().clone();
     let mut page = new_page(&o.doc, 1, "Page-2", Vec::new());
     page.ext = first.ext.clone();
     assert!(!page.ext.is_empty(), "the package's page holds the markup of its element");
     o.doc.pages.push(Arc::new(page));
-    let words = refused(&o);
-    assert!(words.contains("new page") && words.contains("markup"), "{words}");
+    let back = reopen(&save(&o));
+    let kept = |at: usize| back.doc.pages.get(at).unwrap().ext.get().unwrap().odf.kept.clone();
+    assert_eq!(names(&back.doc), ["Page-1", "Page-2"]);
+    assert!(kept(0).raw.iter().all(|(name, value)| kept(1).raw.get(name) == Some(value)) && kept(0).kept == kept(1).kept);
     // The same page with none.
     let mut o = open(&blank_package());
     let page = new_page(&o.doc, 1, "Page-2", Vec::new());
@@ -1158,8 +1158,7 @@ fn put_shape(doc: &mut Document, at: usize) {
 
 #[test]
 fn a_page_renamed_in_a_save_after_one_that_changed_it_is_renamed_back_by_the_third_and_the_second_saved_again_is_no_edit() {
-    // The index a save gives holds each page as the model has it at that save, so the next save compares a name with the page's name then, and a rename
-    // back is written.
+    // The index a save gives holds each page as the model has it at that save, so the next save compares a name with the page's name then, and a rename back is written.
     let mut o = open(&pages_of(3));
     put_shape(&mut o.doc, 1);
     let first = save(&o);

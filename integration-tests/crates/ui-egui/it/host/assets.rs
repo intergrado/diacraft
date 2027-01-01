@@ -24,22 +24,22 @@ const COVER: [usize; 2] = [1672, 941];
 
 /// A host that answers what the test put in it, and records what the window asked for and what it let go of.
 #[derive(Default)]
-struct Fake {
+pub(crate) struct Fake {
     answers: Mutex<HashMap<Asset, Fetch>>,
     wanted: Mutex<Vec<Asset>>,
     taken: Mutex<Vec<Asset>>,
 }
 
 impl Fake {
-    fn answer(&self, asset: Asset, fetch: Fetch) {
+    pub(crate) fn answer(&self, asset: Asset, fetch: Fetch) {
         self.answers.lock().unwrap().insert(asset, fetch);
     }
 
-    fn wanted(&self, asset: Asset) -> usize {
+    pub(crate) fn wanted(&self, asset: Asset) -> usize {
         self.wanted.lock().unwrap().iter().filter(|a| **a == asset).count()
     }
 
-    fn taken(&self, asset: Asset) -> usize {
+    pub(crate) fn taken(&self, asset: Asset) -> usize {
         self.taken.lock().unwrap().iter().filter(|a| **a == asset).count()
     }
 }
@@ -86,7 +86,7 @@ fn web_window(host: &Arc<Fake>, size: [f32; 2]) -> Window {
     window(app, size)
 }
 
-fn no_splash_window(host: &Arc<Fake>) -> Window {
+pub(super) fn no_splash_window(host: &Arc<Fake>) -> Window {
     // The drawing the edit windows of the tests open, with the stencils they read: a blank `file.new {}` takes the system's measurement region and opens the template's stencils.
     let session = diacraft_testkit::fixtures::landscape_session();
     window(DiacraftApp::new(session, None).with_asset_host(host.clone()), [1280.0, 800.0])
@@ -106,7 +106,7 @@ fn a_splash_whose_picture_is_on_its_way_is_a_panel_with_a_short_wait_and_its_tim
     let panel = w.state().element("splash.panel").unwrap().rect;
     assert!(panel.width() > 500.0, "the panel has its size already: {panel:?}");
     w.get_by_label(&format!("DiaCraft {}", env!("CARGO_PKG_VERSION")));
-    w.get_by_label("Third-party licences");
+    w.get_by_label("Third-party licenses");
     assert!(host.wanted(Asset::Splash) >= 1, "the window asked for the picture");
     assert_eq!(host.wanted(Asset::Cover), 0, "and for nothing it does not need yet");
     assert_eq!(host.wanted(Asset::Licenses), 0);
@@ -348,7 +348,7 @@ fn the_licence_list_is_asked_for_when_its_window_opens_and_the_window_waits_in_i
     assert_eq!((state["text"].as_str(), state["rows"].as_u64()), (Some("waiting"), Some(0)), "{state}");
     assert!(w.state().element("licenses.notice").is_some(), "the words are where the list will be");
     assert!(w.state().element("licenses.list").is_none());
-    w.get_by_label("Third-party licences");
+    w.get_by_label("Third-party licenses");
     w.get_by_label("Close");
     // The card keeps its size when the list comes: its height does not depend on its list.
     let before = w.state().element("licenses.notice").unwrap().rect;
@@ -365,7 +365,7 @@ fn the_licence_list_is_asked_for_when_its_window_opens_and_the_window_waits_in_i
     assert_eq!(list.height(), before.height());
     assert!(before.width() - list.width() >= 0.0 && before.width() - list.width() <= 16.0, "{list:?} in {before:?}");
     assert_eq!(list.min, before.min);
-    w.get_by_label("DiaCraft: third-party licences (the web build)");
+    w.get_by_label("DiaCraft: third-party licenses (the web build)");
 }
 
 #[test]
@@ -373,7 +373,7 @@ fn a_licence_list_that_could_not_be_had_says_why_in_its_place_and_close_works() 
     let host = Arc::new(Fake::default());
     host.answer(
         Asset::Licenses,
-        Fetch::Failed("the list of third-party licences came shorter than the manifest says (10 bytes, not 225292)".to_owned()),
+        Fetch::Failed("the list of third-party licenses came shorter than the manifest says (10 bytes, not 225292)".to_owned()),
     );
     let mut w = no_splash_window(&host);
     open_licences(&mut w);

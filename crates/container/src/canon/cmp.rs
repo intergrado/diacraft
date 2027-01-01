@@ -325,7 +325,8 @@ impl<'t> Cmp<'t, '_> {
         }
     }
 
-    /// The keyed children, both sorted: merged, so that a key on one side only is one difference and a key on both is compared in full.
+    /// The keyed children, both sorted: merged, so that a key on one side only is one difference and a key on both is compared in full. Then the order of those both sides have, where it
+    /// is content ([`Keyed::ordered`](crate::canon::Keyed::ordered)): another one is one [`Found::Order`] of the parent.
     fn keyed(&mut self, a: &[KeyedEl<'t>], b: &[KeyedEl<'t>]) {
         // The elements that count as nothing when extra sort last: they are compared apart.
         let (a, a_quiet) = a.split_at(a.partition_point(|k| k.class != QUIET));
@@ -334,6 +335,8 @@ impl<'t> Cmp<'t, '_> {
             self.quiet(a_quiet, b_quiet);
         }
         let (mut i, mut j) = (0, 0);
+        // The places on the two sides of each child that both have and whose order is compared.
+        let mut places: Vec<(u32, u32)> = Vec::new();
         loop {
             self.step();
             let seg = |k: &KeyedEl<'t>, index: usize| PathSeg { local: k.el.name.local, mark: Mark::Keyed, index };
@@ -359,6 +362,7 @@ impl<'t> Cmp<'t, '_> {
                             j += 1;
                         }
                         Ordering::Equal => {
+                            places.extend(x.place.zip(y.place));
                             self.element(&x.el, &y.el, seg(x, i));
                             i += 1;
                             j += 1;
@@ -367,6 +371,26 @@ impl<'t> Cmp<'t, '_> {
                 }
             }
         }
+        if !self.in_one_order(&places, a.len()) {
+            self.sink.keyed_orders = self.sink.keyed_orders.saturating_add(1);
+            self.record(Found::Order, None);
+        }
+    }
+
+    /// Whether the children of `places` stand in the same order on both sides: each has its place on the first side, no two the same and all below `of`, and its place on the second.
+    /// It takes a step for each of the `of` places, and none when no child has another place.
+    fn in_one_order(&mut self, places: &[(u32, u32)], of: usize) -> bool {
+        if places.iter().all(|(first, second)| first == second) {
+            return true;
+        }
+        Work::add(&mut self.work.canon_steps, of);
+        let mut seconds: Vec<Option<u32>> = vec![None; of];
+        for &(first, second) in places {
+            if let Some(slot) = usize::try_from(first).ok().and_then(|at| seconds.get_mut(at)) {
+                *slot = Some(second);
+            }
+        }
+        seconds.iter().flatten().is_sorted()
     }
 }
 

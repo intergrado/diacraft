@@ -1,0 +1,31 @@
+# DiaCraft's Help in Spanish: the topic `network`.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the Spanish style note of docs/translating.md
+# and by i18n/app/locales/es/glossary.tsv. No other program's translation was read.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Draw a network, a rack or a directory	Dibujar una red, un bastidor o un directorio
+summary	Find the network stencils, join devices to a backbone with its arms, put equipment into a rack, and draw a directory tree of LDAP entries.	Encuentre los catálogos de redes, conecte dispositivos a una red troncal con sus brazos, ponga equipos en un bastidor y dibuje un árbol de directorio con entradas LDAP.
+keywords	network, router, switch, server, computer, ethernet, backbone, ring, rack, cabinet, rack unit, equipment, ldap, directory, legend, 3-d	red, redes, enrutador, router, conmutador, switch, servidor, computadora, ordenador, ethernet, red troncal, backbone, anillo, bastidor, rack, gabinete, armario, unidad de rack, equipo, ldap, directorio, leyenda, 3-d, 3d
+para	The Network category of **More Shapes** holds stencils for network diagrams, rack diagrams and directory trees. Each stencil is closed in a new drawing until you open it, or until a network template opens it for you.	La categoría Red de **Más formas** contiene catálogos de formas para diagramas de red, diagramas de bastidores y árboles de directorio. En un dibujo nuevo, cada catálogo está cerrado hasta que lo abra, o hasta que una plantilla de red lo abra.
+para	To see each shape first, choose a stencil in [All stencils and their shapes](topic:stencils-all#network).	Para ver antes cada forma, elija un catálogo en [Todos los catálogos y sus formas](topic:stencils-all#network).
+heading	Find the network stencils	Encontrar los catálogos de redes
+item	In the Shapes window, choose **More Shapes**, then **Network**.	En la ventana Formas, elija **Más formas** y luego **Red**.
+item	Choose a stencil, such as **Network and Peripherals**, **Computers and Monitors**, **Servers** or **Rack-mounted Equipment**.	Elija un catálogo, como **Network and Peripherals**, **Computers and Monitors**, **Servers** o **Rack-mounted Equipment**.
+para	Most stencils have a 3-D version, such as **Servers - 3D**, whose shapes stand on a small block. A device drops with one connection point at its middle. When you type, its name goes below the picture.	La mayoría de los catálogos tienen una versión 3-D, como **Servers - 3D**, cuyas formas están sobre un bloque pequeño. Un dispositivo se suelta con un punto de conexión en el centro. Cuando escribe, su nombre va debajo de la imagen.
+para	A drawing keeps its own copy of each shape it holds, so it opens as it was after a stencil changes.	Un dibujo conserva su propia copia de cada forma que contiene, así que se abre como estaba aunque un catálogo cambie.
+heading	Join devices to a backbone	Unir dispositivos a una red troncal
+para	**Ethernet** and **Ring network** have yellow handles, one for each device they can join.	**Ethernet** y **Ring network** tienen tiradores amarillos, uno por cada dispositivo que pueden unir.
+item	Drop the backbone and the devices on the page.	Suelte la red troncal y los dispositivos en la página.
+item	Select the backbone. Its handles lie on it.	Seleccione la red troncal. Sus tiradores están sobre ella.
+item	Drag a handle out and drop it on the middle of a device. A line now runs from the backbone to the device and stays joined when you move the device.	Arrastre un tirador hacia fuera y suéltelo en el centro de un dispositivo. Una línea va ahora de la red troncal al dispositivo, y sigue unida cuando mueve el dispositivo.
+para	Drop a handle on an empty place to leave a free line there. [Ctrl+Z](key:Cmd+Z) takes a step back.	Suelte un tirador en un lugar vacío para dejar ahí una línea libre. [Ctrl+Z](key:Cmd+Z) deshace un paso.
+heading	Put equipment into a rack	Poner equipos en un bastidor
+para	The shapes of **Rack-mounted Equipment** are drawn to scale. A rack has a connection point at each rack unit of each rail.	Las formas de **Rack-mounted Equipment** están dibujadas a escala. Un bastidor tiene un punto de conexión en cada unidad de cada riel.
+item	Start from the **Rack Diagram** template, or drop a **Rack** or a **Cabinet** on any page.	Empiece con la plantilla **Diagrama de bastidores**, o suelte un **Rack** o un **Cabinet** en cualquier página.
+item	Drop a piece of equipment, such as a **Server**, near the rack.	Suelte un equipo, como un **Server**, cerca del bastidor.
+item	Drag each lower corner of the equipment onto the rack's point at the same height. The equipment then moves with the rack.	Arrastre cada esquina inferior del equipo hasta el punto del bastidor que está a la misma altura. El equipo se mueve entonces con el bastidor.
+para	To change how tall a rack or a piece of equipment is, change **Height in U's** in its Shape Data. Right-click a rack or a piece and choose **Hide U sizes** to hide the marks of its units.	Para cambiar la altura de un bastidor o de un equipo, cambie **Height in U's** en sus datos de forma. Haga clic con el botón derecho en un bastidor o en un equipo y elija **Ocultar tamaños en U** para ocultar las marcas de sus unidades.
+heading	Draw a directory tree	Dibujar un árbol de directorio
+para	**LDAP Objects** has one shape for each kind of directory entry, such as Country / Region, Organization and Person. Each shows its kind below it. Join the entries with the **Directory connector**.	**LDAP Objects** tiene una forma para cada tipo de entrada de directorio, como Country / Region, Organization y Person. Cada una muestra su tipo debajo. Conecte las entradas con el **Directory connector**.
+heading	Limits	Límites
+item	The **Legend** of Network and Peripherals does not count the shapes on the page.	La **Legend** de Network and Peripherals no cuenta las formas de la página.
+item	Some right-click items are shown grayed and do nothing.	Algunas opciones del menú contextual se muestran atenuadas y no hacen nada.

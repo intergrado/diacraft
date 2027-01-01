@@ -239,7 +239,9 @@ fn sv2_a_us_drawing_drops_every_master_at_its_metric_size_until_a_us_size_is_rea
         let mut s = drawing("us");
         prepare(&mut s, v.id);
         let id = drop_at(&mut s, v.id, AT);
-        let want = v.size_mm.map(|(w, h)| (w / MM_PER_INCH, h / MM_PER_INCH)).unwrap();
+        // The size read on a US page (held by the drop size table) wins.
+        let metric = v.size_mm.map(|(w, h)| (w / MM_PER_INCH, h / MM_PER_INCH)).unwrap();
+        let want = crate::stencil::model::us_sizes::box_of(v.id, metric.1).unwrap_or(metric);
         let got = (cell(&s, id, "Width"), cell(&s, id, "Height"));
         if (got.0 - want.0).abs() > 1e-6 || (got.1 - want.1).abs() > 1e-6 {
             wrong.push(format!("{}: {got:?} for {want:?}", v.id));

@@ -3,17 +3,41 @@
 
 use std::sync::LazyLock;
 
-use diacraft_doc::{CellAddr, Owner, Resolver, RowKey, SheetRef};
+use diacraft_doc::{CellAddr, Document, Owner, Resolver, RowKey, SheetRef};
 use serde_json::{Value, json};
 
 use super::facts::{FACTS, LOOKS};
 use super::tables::CATALOG;
 use crate::Session;
+use crate::draw;
 use crate::stencil::catalogue;
 use crate::stencil::flowchart::b01_tests::every_item;
 use crate::stencil::meta::Sizes;
 
 const TABLE: &str = include_str!("tests.tsv");
+
+const CENTER_TO_CENTER_LINES: [(&str, &str); 13] = [
+    ("uml-usecase", "uml-usecase.association"),
+    ("uml-usecase", "uml-usecase.include"),
+    ("uml-usecase", "uml-usecase.extend"),
+    ("uml-usecase", "uml-usecase.generalization"),
+    ("uml-usecase", "uml-usecase.dependency"),
+    ("uml-sequence", "uml-sequence.message"),
+    ("uml-sequence", "uml-sequence.async-message"),
+    ("uml-sequence", "uml-sequence.reply-message"),
+    ("uml-sequence", "uml-sequence.self-message"),
+    ("uml-communication", "uml-communication.message"),
+    ("uml-communication", "uml-communication.return-message"),
+    ("uml-deployment", "uml-deployment.manifest"),
+    ("uml-deployment", "uml-deployment.deploy"),
+];
+
+const ONE_OF_EACH_STENCIL: [(&str, &str); 4] = [
+    ("uml-usecase", "uml-usecase.association"),
+    ("uml-sequence", "uml-sequence.message"),
+    ("uml-communication", "uml-communication.message"),
+    ("uml-deployment", "uml-deployment.manifest"),
+];
 
 /// The identities of the masters of the first batches: `(id, series, ordinal)`. A drawing names a master by the GUID they make.
 static KEPT: LazyLock<Vec<(&'static str, u16, u16)>> = LazyLock::new(|| {
@@ -108,6 +132,124 @@ fn corner_radius(s: &Session, id: u32) -> f64 {
         .unwrap()
         .number()
         .unwrap()
+}
+
+/// The bounds of the axis-aligned box of a drawn shape, from its corners.
+fn box_bounds(doc: &Document, id: u32) -> ((f64, f64), (f64, f64)) {
+    let corners = draw::shape_corners(doc, 1, id).unwrap();
+    let low = corners.iter().fold((f64::INFINITY, f64::INFINITY), |low, corner| (low.0.min(corner.0), low.1.min(corner.1)));
+    let high = corners.iter().fold((f64::NEG_INFINITY, f64::NEG_INFINITY), |high, corner| (high.0.max(corner.0), high.1.max(corner.1)));
+    (low, high)
+}
+
+fn box_center(bounds: ((f64, f64), (f64, f64))) -> (f64, f64) {
+    let ((left, bottom), (right, top)) = bounds;
+    ((left + right) * 0.5, (bottom + top) * 0.5)
+}
+
+/// Where the line from the box's middle toward `toward` leaves the box's outline.
+fn outline_toward(bounds: ((f64, f64), (f64, f64)), toward: (f64, f64)) -> (f64, f64) {
+    let ((left, bottom), (right, top)) = bounds;
+    let center = box_center(bounds);
+    let (dx, dy) = (toward.0 - center.0, toward.1 - center.1);
+    let (half_width, half_height) = ((right - left) * 0.5, (top - bottom) * 0.5);
+    let t = (half_width / dx.abs()).min(half_height / dy.abs());
+    (center.0 + dx * t, center.1 + dy * t)
+}
+
+fn close_point(a: (f64, f64), b: (f64, f64)) -> bool {
+    (a.0 - b.0).abs() < 1.0e-6 && (a.1 - b.1).abs() < 1.0e-6
+}
+
+fn shape_id(answer: &Value) -> u32 {
+    u32::try_from(answer["id"].as_u64().unwrap()).unwrap()
+}
+
+#[test]
+fn the_thirteen_uml_line_masters_route_center_to_center() {
+    let mut s = session();
+    for (stencil, master) in CENTER_TO_CENTER_LINES {
+        let id = shape_id(&run(&mut s, "shape.drop", json!({"stencil": stencil, "master": master, "x": 4.0, "y": 4.0, "page": 1})));
+        assert_eq!(number(&s, id, &CellAddr::direct("ShapeRouteStyle")), Some(16.0), "{master}: ShapeRouteStyle");
+        assert_eq!(number(&s, id, &CellAddr::direct("ConLineRouteExt")), Some(1.0), "{master}: ConLineRouteExt");
+    }
+}
+
+#[test]
+fn one_line_master_of_each_uml_stencil_ends_on_the_center_line_between_two_boxes() {
+    for (stencil, master) in ONE_OF_EACH_STENCIL {
+        let mut s = session();
+        let left = shape_id(&run(&mut s, "shape.draw", json!({"page": 1, "tool": "rectangle", "points": [[1.0, 1.0], [2.5, 2.0]]})));
+        let right = shape_id(&run(&mut s, "shape.draw", json!({"page": 1, "tool": "rectangle", "points": [[5.0, 4.0], [6.0, 5.0]]})));
+        let line = shape_id(&run(
+            &mut s,
+            "connector.add",
+            json!({"page": 1, "from": {"id": left}, "to": {"id": right}, "stencil": stencil, "master": master}),
+        ));
+        let check = |s: &Session| {
+            let doc = s.document().unwrap();
+            let left_box = box_bounds(doc, left);
+            let right_box = box_bounds(doc, right);
+            let (left_center, right_center) = (box_center(left_box), box_center(right_box));
+            let want_begin = outline_toward(left_box, right_center);
+            let want_end = outline_toward(right_box, left_center);
+            let path = draw::connector_path(doc, 1, line).unwrap().points;
+            assert!(
+                path.len() == 2 && close_point(path[0], want_begin) && close_point(path[1], want_end),
+                "{master}: line {path:?} leaves the boxes at {want_begin:?} and {want_end:?}"
+            );
+        };
+        check(&s);
+        run(&mut s, "shape.move", json!({"page": 1, "ids": [right], "dx": 1.5, "dy": -0.75}));
+        check(&s);
+    }
+}
+
+#[test]
+fn the_self_message_loop_is_unchanged_at_the_drop_and_glued_to_one_lifeline() {
+    let mut s = session();
+    let id = shape_id(&run(
+        &mut s,
+        "shape.drop",
+        json!({"stencil": "uml-sequence", "master": "uml-sequence.self-message", "x": 4.0, "y": 5.5, "page": 1}),
+    ));
+    let width = number(&s, id, &CellAddr::direct("Width")).unwrap();
+    assert!((width - 5.0 / 25.4).abs() < 1.0e-6, "self message width {width}");
+    let height = number(&s, id, &CellAddr::direct("Height")).unwrap();
+    assert!((height + 12.0 / 25.4).abs() < 1.0e-4, "self message height {height}");
+    let dropped_begin = (number(&s, id, &CellAddr::direct("BeginX")).unwrap(), number(&s, id, &CellAddr::direct("BeginY")).unwrap());
+    let dropped_end = (number(&s, id, &CellAddr::direct("EndX")).unwrap(), number(&s, id, &CellAddr::direct("EndY")).unwrap());
+    assert!((dropped_begin.0 - dropped_end.0).abs() < 1.0e-6 && dropped_begin.1 > dropped_end.1);
+    let doc = s.document().unwrap();
+    let path = draw::connector_path(doc, 1, id).unwrap().points;
+    let want = [dropped_begin, (dropped_begin.0 + width, dropped_begin.1), (dropped_end.0 + width, dropped_end.1), dropped_end];
+    assert!(
+        path.len() == want.len() && path.iter().zip(want).all(|(got, want)| close_point(*got, want)),
+        "self message dropped: {path:?}, want {want:?}"
+    );
+
+    let mut s = session();
+    let lifeline =
+        shape_id(&run(&mut s, "shape.drop", json!({"stencil": "uml-sequence", "master": "uml-sequence.lifeline", "x": 4.0, "y": 5.0, "page": 1})));
+    let id = shape_id(&run(
+        &mut s,
+        "shape.drop",
+        json!({"stencil": "uml-sequence", "master": "uml-sequence.self-message", "x": 6.0, "y": 5.0, "page": 1}),
+    ));
+    run(&mut s, "connector.reconnect", json!({"page": 1, "id": id, "end": "begin", "target": {"id": lifeline, "point": 0}}));
+    run(&mut s, "connector.reconnect", json!({"page": 1, "id": id, "end": "end", "target": {"id": lifeline, "point": 4}}));
+    let width = number(&s, id, &CellAddr::direct("Width")).unwrap();
+    assert!((width - 5.0 / 25.4).abs() < 1.0e-6, "glued self message width {width}");
+    let begin = (number(&s, id, &CellAddr::direct("BeginX")).unwrap(), number(&s, id, &CellAddr::direct("BeginY")).unwrap());
+    let end = (number(&s, id, &CellAddr::direct("EndX")).unwrap(), number(&s, id, &CellAddr::direct("EndY")).unwrap());
+    assert!((begin.0 - end.0).abs() < 1.0e-6 && begin.1 > end.1, "self message ends {begin:?} and {end:?}");
+    let doc = s.document().unwrap();
+    let path = draw::connector_path(doc, 1, id).unwrap().points;
+    let want = [begin, (begin.0 + width, begin.1), (end.0 + width, end.1), end];
+    assert!(
+        path.len() == want.len() && path.iter().zip(want).all(|(got, want)| close_point(*got, want)),
+        "self message glued to one lifeline: {path:?}, want {want:?}"
+    );
 }
 
 #[test]

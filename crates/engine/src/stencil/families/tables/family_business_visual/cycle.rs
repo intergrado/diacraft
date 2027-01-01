@@ -30,7 +30,7 @@ pub(super) fn draw(facts: &'static Facts, _extra: &'static Extra, fig: &mut Figu
             fig.pen.path(band(0.62, 0.9, 40.0, 320.0));
             fig.pen.path(ring_arrow(0.62, 0.9, 320.0, 40.0));
         }
-        "cycle.pie-arc" => fig.pen.path(band(0.62, 0.9, 30.0, 150.0)),
+        "cycle.pie-arc" => fig.pen.path(band(0.6592, 1.0, 0.6, 90.3)),
         "cycle.4-phase-circular-motion" => {
             for (n, name) in ["Phase 1", "Phase 2", "Phase 3", "Phase 4"].into_iter().enumerate() {
                 #[expect(clippy::cast_precision_loss, reason = "four phases")]
@@ -104,10 +104,10 @@ pub(super) fn draw(facts: &'static Facts, _extra: &'static Extra, fig: &mut Figu
             fig.pen.length("TxtPinY", "Height*0.94");
         }
         "cycle.concentric-center" => fig.pen.path(oval(0.0, 0.0, 1.0, 1.0)),
-        "cycle.partial-layer-1" | "cycle.partial-layer-2" | "cycle.partial-layer-3" => {
-            // A quarter of a ring whose centre is the box's lower left corner.
-            fig.pen.path(quarter(0.62));
-        }
+        // A quarter of a ring whose centre is the box's lower left corner, its inner radius where the lower two points of each layer stand.
+        "cycle.partial-layer-1" => fig.pen.path(quarter(0.75)),
+        "cycle.partial-layer-2" => fig.pen.path(quarter(2.0 / 3.0)),
+        "cycle.partial-layer-3" => fig.pen.path(quarter(0.5)),
         "cycle.partial-layer-4" => fig.pen.path(quarter(0.0)),
         "cycle.target" => {
             for (k, r) in [1.0, 0.745, 0.48, 0.225].into_iter().enumerate() {

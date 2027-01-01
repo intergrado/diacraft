@@ -23,7 +23,7 @@ fn file(values: &[&str]) -> String {
 }
 
 /// The characters of each shape of the first page, in the order of the page's shapes, which is the file's.
-fn texts(doc: &Document) -> Vec<String> {
+pub(crate) fn texts(doc: &Document) -> Vec<String> {
     let page = doc.first_foreground_page().expect("a page");
     page.shapes
         .iter()

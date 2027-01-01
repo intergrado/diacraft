@@ -1,3 +1,6 @@
+mod one_face;
+mod stand_in_letters;
+
 use super::*;
 use crate::Recorder;
 use crate::cells::read::{Cx, eval_ctx};
@@ -77,6 +80,7 @@ fn a_text_of_a_clear_colour_looks_up_no_glyph() {
         placement: mf::Placement::Origins(vec![[10.0, 10.0]]),
         v_align: mf::VAlign::Baseline,
         background: None,
+        underline_color: None,
     };
     let fonts = FontDb::bundled();
     let doc = Document::new_blank();
@@ -86,7 +90,8 @@ fn a_text_of_a_clear_colour_looks_up_no_glyph() {
     let mut caches = Caches::default();
     let mut canvas = Recorder::new(100, 100, Affine::IDENTITY);
     let mut frame = Frame::new(&cx, &mut canvas, &fonts, &mut caches, limits);
-    let mut drawing = Drawing { report: mf::Report::default(), glyphs: 0, out_of_range: 0, clip_elements: 0, stops: HashMap::new() };
+    let mut drawing =
+        Drawing { report: mf::Report::default(), glyphs: 0, out_of_range: 0, clip_elements: 0, stops: HashMap::new(), halved: HashMap::new() };
     frame.meta_text(&item, Affine::IDENTITY, &mut drawing, &|| "picture".to_owned());
     assert_eq!(fonts.cover_searches(), 0, "a clear text looked for a glyph");
     item.color = [0, 0, 0, 255];

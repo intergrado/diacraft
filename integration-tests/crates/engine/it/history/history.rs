@@ -106,7 +106,7 @@ fn edit_keeps_the_label_and_the_value_and_counts_a_revision() {
     assert_eq!(s.journal().len(), journal, "edit is not a command: it journals nothing");
 }
 
-/// `Session::edit` does not run `Document::validate` over the whole document after every edit, which gaps F2 forbids: an imported
+/// `Session::edit` does not run `Document::validate` over the whole document after every edit, and must not: an imported
 /// document may hold a page name that would not pass, and that must not stop every other edit. The rules are checked at the write
 /// that sets the thing they are about (the next two tests), and this one says what `edit` leaves out.
 #[test]
@@ -165,9 +165,9 @@ fn edit_does_not_audit_the_whole_document() {
 fn a_page_cannot_be_added_past_the_limit_or_without_an_id() {
     // The write that would pass the limits meets them rather than `validate` after the fact.
     let mut s = blank_session();
-    while s.document().map(|d| d.pages.len()) < Some(diacraft_doc::MAX_PAGES) {
-        run(&mut s, "page.add", json!({}));
-    }
+    crate::pages_up_to(&mut s, diacraft_doc::MAX_PAGES - 1);
+    run(&mut s, "page.add", json!({}));
+    assert_eq!(s.document().map(|d| d.pages.len()), Some(diacraft_doc::MAX_PAGES));
     let before = snapshot(&s);
     let e = s.execute("page.add", &json!({})).unwrap_err();
     assert!(matches!(&e, EngineError::Failed { msg, .. } if msg.contains("at most")), "{e:?}");
@@ -307,7 +307,7 @@ fn unknown_key_is_rejected_with_nearest_name() {
     }
     let e = s.execute("page.rename", &json!({"id": 1, "name": "x", "zzzzzz": 1})).unwrap_err();
     assert!(bad_params_msg(&e).contains("the command takes: id, name"), "{e}");
-    let e = s.execute("edit.undo", &json!({"steps": 2})).unwrap_err();
+    let e = s.execute("edit.history", &json!({"steps": 2})).unwrap_err();
     assert!(bad_params_msg(&e).contains("takes no parameters"), "{e}");
     assert_eq!(snapshot(&s), before);
 }
@@ -433,4 +433,54 @@ fn a_panic_inside_an_edit_leaves_the_session_untouched() {
     // It goes on working, and the next edit is a step of its own.
     run(&mut s, "page.add", json!({}));
     assert_eq!(s.history().unwrap().undo_len(), before.undo_steps + 1);
+}
+
+/// A limit of three steps keeps the last three of four edits, and the oldest of them is let go at once; the first edit cannot be undone.
+#[test]
+fn a_limit_of_steps_keeps_that_many_and_lets_the_oldest_go_at_once() {
+    let mut s = blank_session();
+    s.set_history_limits(3, History::DEFAULT_BYTES);
+    for i in 0..4 {
+        run(&mut s, "page.rename", json!({"id": 1, "name": format!("n{i}")}));
+    }
+    assert_eq!(s.history().unwrap().undo_len(), 3, "only three steps are kept");
+    for _ in 0..3 {
+        run(&mut s, "edit.undo", json!({}));
+    }
+    assert_eq!(page_names(&s), ["n0"], "the three edits after the first are undone");
+    let fourth = s.execute("edit.undo", &json!({})).unwrap_err();
+    assert!(matches!(fourth, EngineError::Disabled { ref reason, .. } if reason == "nothing to undo"), "{fourth:?}");
+}
+
+/// Lowering the limit while there are steps lets the oldest go at once.
+#[test]
+fn a_lower_limit_lets_the_oldest_steps_go_at_once() {
+    let mut s = blank_session();
+    for i in 0..4 {
+        run(&mut s, "page.rename", json!({"id": 1, "name": format!("n{i}")}));
+    }
+    assert_eq!(s.history().unwrap().undo_len(), 4);
+    s.set_history_limits(3, History::DEFAULT_BYTES);
+    assert_eq!(s.history().unwrap().undo_len(), 3, "the oldest step goes now");
+    for _ in 0..3 {
+        run(&mut s, "edit.undo", json!({}));
+    }
+    assert_eq!(page_names(&s), ["n0"], "undo reaches the second edit and no further");
+}
+
+/// A limit of zero keeps no step: an edit leaves no undo, the drawing is still changed, and other commands work.
+#[test]
+fn a_limit_of_zero_keeps_no_step_and_the_drawing_is_changed() {
+    let mut s = blank_session();
+    s.set_history_limits(0, History::DEFAULT_BYTES);
+    run(&mut s, "page.rename", json!({"id": 1, "name": "changed"}));
+    assert_eq!(s.history().unwrap().undo_len(), 0, "no step is kept");
+    assert!(s.is_dirty(), "the edit still changes the drawing");
+    let refused = s.execute("edit.undo", &json!({})).unwrap_err();
+    assert!(matches!(refused, EngineError::Disabled { ref reason, .. } if reason == "nothing to undo"), "{refused:?}");
+    run(&mut s, "page.rename", json!({"id": 1, "name": "again"}));
+    assert_eq!(page_names(&s), ["again"], "everything else works");
+    assert_eq!(s.history().unwrap().undo_len(), 0);
+    // The memory limit stays as it was.
+    assert_eq!(s.history().unwrap().limit(), 0);
 }

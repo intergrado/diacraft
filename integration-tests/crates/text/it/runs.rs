@@ -93,13 +93,15 @@ fn run_an_empty_paragraph_takes_its_pitch_from_the_run_holding_its_line_feed() {
 }
 
 #[test]
-fn run_indentation_left_by_formatted_xml_draws_no_empty_line() {
-    // `<cp 0/>`, then a line feed and four spaces, then a field's text: the stretch is the file's own layout.
+fn run_a_line_break_and_blanks_before_a_field_make_an_empty_line_above_it() {
+    // `<cp 0/>`, then a line feed and four spaces, then a field's text: every character of it is text.
     let c = tenth("Em");
-    let laid = lay(&[run("", &c, &left()), run("\n    ", &c, &left()), run("42", &c, &left())]);
-    assert_eq!(laid.lines.len(), 1, "no empty line above the field's text");
-    assert_eq!(glyph_count(&laid.lines[0]), 2);
-    // A stretch with a line feed and no space, or a space and no line feed, is text.
+    let runs = [run("", &c, &left()), run("\n    ", &c, &left()), run("42", &c, &left())];
+    let laid = lay(&runs);
+    assert_eq!(laid.lines.len(), 2, "an empty line above the field's text");
+    assert_eq!(glyph_count(&laid.lines[0]), 0);
+    assert_eq!(line_text(&all_text(&runs), &laid.lines[1]), "    42");
+    // So is a stretch with a line feed and no space, or a space and no line feed.
     assert_eq!(lay(&[run("a", &c, &left()), run("\n", &c, &left()), run("b", &c, &left())]).lines.len(), 2);
     assert_eq!(lay(&[run("a", &c, &left()), run("  ", &c, &left()), run("b", &c, &left())]).lines.len(), 1);
 }

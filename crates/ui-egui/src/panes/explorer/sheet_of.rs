@@ -16,7 +16,7 @@ impl SheetOf {
     pub(super) fn of(node: Node) -> Option<SheetOf> {
         match node {
             Node::Page(id) => Some(SheetOf::Page(id)),
-            Node::Shape { page, id } => Some(SheetOf::Shape { page, id }),
+            Node::Shape { page, id } | Node::LayerShape { page, id, .. } => Some(SheetOf::Shape { page, id }),
             Node::Style(id) => Some(SheetOf::Style(id)),
             Node::Master(id) => Some(SheetOf::Master(id)),
             _ => None,

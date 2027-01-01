@@ -81,9 +81,10 @@ fn named(value: &str) -> Option<&str> {
     inside.trim_matches(|c| c == '"' || c == '\'').trim().strip_prefix('#')
 }
 
-/// The reference point a `symbol`'s `refX` and `refY` name, in its own units after its `viewBox` and `preserveAspectRatio` (SVG 2, "The
-/// symbol element"): `None` in a dimension whose attribute is absent. `fallback` is the size the shares are of when there is no view box.
-pub(super) fn reference(el: &El, fallback: (f64, f64), font_size: f64) -> Result<(Option<f64>, Option<f64>), ReadError> {
+/// The reference point a `symbol`'s or a `marker`'s `refX` and `refY` name, in its own units after its `viewBox` and
+/// `preserveAspectRatio` (SVG 2, "The symbol element"): `None` in a dimension whose attribute is absent. `fallback` is the size the shares are
+/// of when there is no view box, `element` the name a refusal gives.
+pub(super) fn reference(el: &El, fallback: (f64, f64), font_size: f64, element: &'static str) -> Result<(Option<f64>, Option<f64>), ReadError> {
     let view = view_box(el)?;
     let (width, height) = view.map_or(fallback, |b| (b.w, b.h));
     let read = |name: &str, keywords: [(&str, f64); 3], share_of: f64| -> Result<Option<f64>, ReadError> {
@@ -94,7 +95,7 @@ pub(super) fn reference(el: &El, fallback: (f64, f64), font_size: f64) -> Result
         }
         length(text, Measure { percent_of: share_of, font_size })
             .map(Some)
-            .ok_or(ReadError::Malformed { element: "use", what: "an unreadable reference point" })
+            .ok_or(ReadError::Malformed { element, what: "an unreadable reference point" })
     };
     let x = read("refX", [("left", 0.0), ("center", 0.5), ("right", 1.0)], width)?;
     let y = read("refY", [("top", 0.0), ("center", 0.5), ("bottom", 1.0)], height)?;

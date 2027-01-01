@@ -8,7 +8,7 @@ use diacraft_doc::{Cell, CellAddr, Document, RowKey};
 use diacraft_engine::Session;
 use diacraft_engine::draw::worked::{CHUNK, Counts, counts, reset_counts};
 use diacraft_testkit::build::{DocBuilder, PageBuilder, ShapeBuilder};
-use diacraft_ui_egui::edit::scene::{MAX_ITEMS, Scene};
+use diacraft_ui_egui::edit::scene::Scene;
 use serde_json::json;
 
 fn session_with(built: Document) -> Session {
@@ -22,9 +22,10 @@ fn session_with(built: Document) -> Session {
     s
 }
 
-/// A page of `n` shapes, 1 by 1, whose `PinX` is a formula and no saved value: shape `id` is at x = `id % 200`.
+/// A page of `n` shapes, 1 by 1, whose `PinX` is a formula and no saved value: shape `id` is at x = `id % 200`. The page says that it does not grow: else the edit that puts it into the
+/// session would make whole sheets of it, and work out every shape on the way.
 fn page_of(n: u32) -> Document {
-    let mut page = PageBuilder::new().cell("PageWidth", "400").cell("PageHeight", "400");
+    let mut page = PageBuilder::new().cell("PageWidth", "400").cell("PageHeight", "400").cell("DrawingResizeType", "2");
     for id in 1..=n {
         let shape = ShapeBuilder::new(id)
             .set(CellAddr::direct("PinX"), Cell::with_formula(&format!("{}+0", id % 200), None))
@@ -51,10 +52,10 @@ fn a_scene_of_a_page_of_thirty_thousand_such_shapes_works_out_the_cells_it_reads
     let scene = Scene::build(doc, page_id(&s), s.revision()).unwrap();
     let built = counts();
     eprintln!("a scene of 30,000 shapes: {built:?}");
-    assert_eq!((scene.items.len(), scene.unread), (MAX_ITEMS, 30_000 - MAX_ITEMS), "the scene reads the most it reads");
+    assert_eq!((scene.items.len(), scene.unread), (30_000, 0), "the scene reads every shape");
     assert_eq!(
         (built.worked_out, built.evaluators, built.unanswered),
-        (MAX_ITEMS as u64, 1, 0),
+        (30_000, 1, 0),
         "the pin of each shape read, once, in one evaluator: {built:?}"
     );
     // The shapes are where the formulas put them: shape 7 is at x = 7, its box 6.5 to 7.5.

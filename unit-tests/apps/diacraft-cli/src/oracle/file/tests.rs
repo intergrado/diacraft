@@ -86,7 +86,7 @@ fn a_formula_with_no_cached_value_or_a_value_that_is_not_one_does_not_make_a_fil
 
 #[test]
 fn a_connector_glued_at_an_end_with_saved_geometry_makes_a_file_routing_usable() {
-    let connector = r#"<Cell N="BeginX" V="1"/><Cell N="EndX" V="2"/><Section N="Geometry" IX="0"><Row T="MoveTo" IX="1"><Cell N="X" V="0"/><Cell N="Y" V="0"/></Row><Row T="LineTo" IX="2"><Cell N="X" V="1"/><Cell N="Y" V="0"/></Row></Section>"#;
+    let connector = r#"<Cell N="BeginX" V="1" F="_WALKGLUE(BegTrigger,EndTrigger,WalkPreference)"/><Cell N="EndX" V="2" F="_WALKGLUE(EndTrigger,BegTrigger,WalkPreference)"/><Section N="Geometry" IX="0"><Row T="MoveTo" IX="1"><Cell N="X" V="0"/><Cell N="Y" V="0"/></Row><Row T="LineTo" IX="2"><Cell N="X" V="1"/><Cell N="Y" V="0"/></Row></Section>"#;
     let connect = r#"<Connect FromSheet="7" FromCell="BeginX" FromPart="9" ToSheet="5" ToCell="PinX" ToPart="3"/>"#;
     let page = PageSpec::new(1, "P").shapes(&(shape(5, "") + &shape(7, connector))).connects(connect);
     let r = run(&VsdxBuilder::new().page(page.clone()).app(reference_app_props()).build());
@@ -245,7 +245,7 @@ fn a_cap_refusal_names_its_class_and_the_report_still_has_the_hash() {
 fn every_rule_of_the_zip_reader_has_its_own_word() {
     for row in diacraft_testkit_base::tsv::rows(TABLE).iter().filter(|row| row.get("case") == "zip_rule") {
         let (needle, word) = (row.get("name"), row.get("value"));
-        let error = diacraft_opc::OpcError::ZipCorrupt { detail: format!("the item x {needle} y") };
+        let error = diacraft_opc::OpcError::ZipCorrupt { detail: format!("the item x {needle} y").into() };
         assert_eq!(zip_detail(&error), Some(word), "{needle}");
     }
 }
@@ -441,7 +441,7 @@ fn a_part_that_pages_share_is_named_once_in_the_tallies() {
 #[test]
 fn a_connector_needs_two_rows_with_coordinates_and_a_shared_part_is_counted_once() {
     let connect = r#"<Connect FromSheet="7" FromCell="BeginX" FromPart="9" ToSheet="5" ToCell="PinX" ToPart="3"/>"#;
-    let ends = r#"<Cell N="BeginX" V="1"/><Cell N="EndX" V="2"/>"#;
+    let ends = r#"<Cell N="BeginX" V="1" F="_WALKGLUE(BegTrigger,EndTrigger,WalkPreference)"/><Cell N="EndX" V="2" F="_WALKGLUE(EndTrigger,BegTrigger,WalkPreference)"/>"#;
     let one_row = format!(r#"{ends}<Section N="Geometry" IX="0"><Row T="MoveTo" IX="1"><Cell N="X" V="0"/><Cell N="Y" V="0"/></Row></Section>"#);
     let two_rows = format!(
         r#"{ends}<Section N="Geometry" IX="0"><Row T="MoveTo" IX="1"><Cell N="X" V="0"/></Row><Row T="LineTo" IX="2"><Cell N="Y" V="1"/></Row></Section>"#

@@ -13,10 +13,12 @@ mod clock;
 mod conn;
 mod control_client;
 mod deadline;
+mod refused;
 
 pub use client_config::ClientConfig;
 pub use clock::Clock;
 pub use control_client::ControlClient;
+pub use refused::Refused;
 
 use diacraft_engine::{ParamWords, Session, execute_args, only_keys, shown};
 use serde_json::{Map, Value};
@@ -28,7 +30,10 @@ pub const DEFAULT_ADDR: &str = "127.0.0.1:7997";
 const MOST_NAME: usize = 64;
 
 /// The words a headless session refuses params in.
-const WORDS: ParamWords = ParamWords { command_type: "text", takes_none: "takes: nothing" };
+const WORDS: ParamWords = ParamWords { execute_keys: &["command", "params"], command_type: "text", takes_none: "takes: nothing" };
+
+/// What a headless session says to a request that names a drawing.
+const ONE_DRAWING: &str = "`drawing` needs the app: a headless session has one drawing.";
 
 /// What a tool call is run on.
 pub enum Backend {
@@ -81,7 +86,7 @@ impl Backend {
     }
 
     /// Calls a control-channel method: `Ok` is its `result`, `Err` the reason it did not work.
-    pub fn call(&mut self, method: &str, params: &Value) -> Result<Value, String> {
+    pub fn call(&mut self, method: &str, params: &Value) -> Result<Value, Refused> {
         match self {
             Backend::Remote(client) => client.call(method, params),
             Backend::Headless(session) => headless_call(session, method, params),
@@ -91,28 +96,30 @@ impl Backend {
 
 /// What a headless backend does with a method. Like the app, it takes a fixed set of keys for each. The params are only
 /// borrowed, never copied: they may be as big as a line.
-fn headless_call(session: &mut Session, method: &str, params: &Value) -> Result<Value, String> {
+fn headless_call(session: &mut Session, method: &str, params: &Value) -> Result<Value, Refused> {
     let nothing = Map::new();
     let keys = match params {
         Value::Null => &nothing,
         Value::Object(map) => map,
-        _ => return Err(format!("`{}`: params must be an object", shown(method, MOST_NAME))),
+        _ => return Err(format!("`{}`: params must be an object", shown(method, MOST_NAME)).into()),
     };
     match method {
+        "engine.execute" | "document.inspect" if keys.contains_key("drawing") => Err(ONE_DRAWING.to_owned().into()),
         "engine.execute" => {
             let (command, command_params) = execute_args(keys, &WORDS)?;
-            session.execute(command, &command_params).map_err(|e| e.to_string())
+            Ok(session.execute(command, &command_params)?)
         }
         "engine.commands" => {
             only_keys(keys, method, &[], &WORDS)?;
-            serde_json::to_value(session.commands()).map_err(|e| format!("cannot encode the command list: {e}"))
+            Ok(serde_json::to_value(session.commands()).map_err(|e| format!("cannot encode the command list: {e}"))?)
         }
-        "document.inspect" => session.execute("document.inspect", params).map_err(|e| e.to_string()),
-        m if m.starts_with("ui.") => Err(format!("`{}` needs the app: a headless session has no window", shown(m, MOST_NAME))),
+        "document.inspect" => Ok(session.execute("document.inspect", params)?),
+        m if m.starts_with("ui.") => Err(format!("`{}` needs the app: a headless session has no window", shown(m, MOST_NAME)).into()),
         other => Err(format!(
             "unknown method `{}`; a headless session answers engine.execute, engine.commands and document.inspect",
             shown(other, MOST_NAME)
-        )),
+        )
+        .into()),
     }
 }
 

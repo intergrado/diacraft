@@ -58,14 +58,26 @@ pub fn from_setting(setting: Option<&str>, cores: usize) -> usize {
     }
 }
 
-/// The address-space limit of this process, in bytes: `None` when it has none, which is when a thread costs no more than its stack, or when the system does not say (only Linux does, in `/proc/self/limits`, and
-/// only there is the arena of a thread a reserve of address space). Read once for a process (a frame asks for it every time it is drawn), as the renderer read it.
+/// The address-space limit of this process (`ulimit -v`), in bytes: `None` when it has none, which is when a thread costs no more than its stack, or when the system is not asked.
+/// Linux says it in `/proc/self/limits`, FreeBSD through `getrlimit`; no other system is asked. Read once for a process (a frame asks for it every time it is drawn), as the renderer read it.
 pub(crate) fn address_space_limit() -> Option<u64> {
-    if !cfg!(target_os = "linux") {
-        return None;
-    }
     static LIMIT: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
-    *LIMIT.get_or_init(|| std::fs::read_to_string("/proc/self/limits").ok().and_then(|text| limit_in(&text)))
+    *LIMIT.get_or_init(|| match std::env::consts::OS {
+        "linux" => std::fs::read_to_string("/proc/self/limits").ok().and_then(|text| limit_in(&text)),
+        _ => freebsd_limit(),
+    })
+}
+
+/// The soft limit of address space that FreeBSD's `getrlimit` gives, in bytes: `None` for no limit.
+#[cfg(target_os = "freebsd")]
+fn freebsd_limit() -> Option<u64> {
+    rustix::process::getrlimit(rustix::process::Resource::As).current
+}
+
+/// Every other system but Linux is not asked.
+#[cfg(not(target_os = "freebsd"))]
+fn freebsd_limit() -> Option<u64> {
+    None
 }
 
 /// The soft limit of address space that the text of `/proc/self/limits` says, in bytes: `None` for `unlimited`.

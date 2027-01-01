@@ -1,11 +1,13 @@
-//! The checks of the formatting commands' parameters: whole numbers, percentages, patterns, paints, designs and pattern masters.
+//! The checks of the formatting commands' parameters: whole numbers, percentages, patterns, paints, designs and units.
 
-use serde_json::Value;
+use diacraft_units::Unit;
+use serde_json::{Map, Value};
 
 use crate::cmd::optional_text;
-use crate::cmd::params::{optional_number, optional_whole};
+use crate::cmd::params::{optional_number, optional_whole, unit_given};
 use crate::error::{Result, bad, shown};
-use crate::formatting::{Paint, TextPaint, parse_paint};
+use crate::formatting::{Paint, TextLength, TextPaint, parse_paint};
+use crate::lengths::written_unit;
 
 /// A whole number from 0 to `most`, if `p` gives one.
 pub(super) fn optional_up_to(p: &Value, key: &str, most: u32, cmd: &str) -> Result<Option<u8>> {
@@ -67,15 +69,32 @@ pub(super) fn optional_design<T>(p: &Value, key: &str, find: fn(&str) -> Option<
     find(id).map(Some).ok_or_else(|| bad(cmd, format!("`{key}` must be the id of a {what} that shape.line_styles lists; not `{}`", shown(id))))
 }
 
-/// The pattern master `p` names for `key` (`kind` `fill` or `line`): the id or the name of a built-in master its family declares as that kind of pattern, as the master's id.
-/// Anything else is refused in words, before anything changes.
-pub(super) fn optional_pattern_master(p: &Value, key: &str, kind: &str, cmd: &str) -> Result<Option<String>> {
-    let Some(given) = p.get(key).filter(|v| !v.is_null()) else { return Ok(None) };
-    let text = given.as_str().ok_or_else(|| bad(cmd, format!("`{key}` must be the id or the name of a {kind} pattern master (see stencil.list)")))?;
-    let spec =
-        crate::stencil::find_master(text).ok_or_else(|| bad(cmd, format!("`{key}`: no built-in master `{}` (see stencil.list)", shown(text))))?;
-    match spec.pattern() {
-        Some(pattern) if pattern.word() == kind => Ok(Some(spec.id.to_owned())),
-        _ => Err(bad(cmd, format!("`{key}`: `{}` is no {kind} pattern master (see stencil.list, whose pattern masters say so)", shown(text)))),
+/// What `unit` of a formatting command holds: the codes of units of length by the keys of the lengths given in the same call.
+pub(super) fn units_beside<'p>(p: &'p Value, cmd: &str) -> Result<Option<&'p Map<String, Value>>> {
+    let units = match p.get("unit") {
+        None | Some(Value::Null) => return Ok(None),
+        Some(Value::Object(units)) => units,
+        Some(_) => return Err(bad(cmd, "`unit` must be an object of the codes of units of length by the keys of the lengths given, such as weight")),
+    };
+    let is_length = |key: &str| matches!(key, "weight" | "rounding") || TextLength::ALL.iter().any(|length| length.key() == key);
+    match units.keys().find(|key| !is_length(key) || p.get(key.as_str()).is_none_or(Value::is_null)) {
+        Some(key) => Err(bad(cmd, format!("`unit` names `{}`, which is no length that the call gives", shown(key)))),
+        None => Ok(Some(units)),
+    }
+}
+
+/// The unit that `unit` names for the length `key`, as its cell holds it where a cell with no unit shows in `usual`.
+pub(super) fn unit_of(p: &Value, key: &str, usual: Unit, cmd: &str) -> Result<Option<Unit>> {
+    let Some(units) = units_beside(p, cmd)? else { return Ok(None) };
+    Ok(unit_given(units.get(key), cmd)?.map(|unit| written_unit(unit, usual)))
+}
+
+/// One of two numbers that say the same thing two ways (a percentage, or points), made into `percent` or `points`; both is refused.
+pub(super) fn both_or_one<T>(p: &Value, (share, length): (&str, &str), percent: fn(f64) -> T, points: fn(f64) -> T, cmd: &str) -> Result<Option<T>> {
+    match (optional_number(p, share, cmd)?, optional_number(p, length, cmd)?) {
+        (Some(_), Some(_)) => Err(bad(cmd, format!("give `{share}` or `{length}`, not both"))),
+        (Some(n), None) => Ok(Some(percent(n))),
+        (None, Some(n)) => Ok(Some(points(n))),
+        (None, None) => Ok(None),
     }
 }

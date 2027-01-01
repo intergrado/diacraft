@@ -35,4 +35,19 @@ impl Edges {
             _ => egui::CursorIcon::ResizeVertical,
         }
     }
+
+    /// The way a drag of these edges sizes a window of the system.
+    pub fn direction(self) -> egui::ResizeDirection {
+        use egui::ResizeDirection::{East, North, NorthEast, NorthWest, South, SouthEast, SouthWest, West};
+        match (self.left, self.right, self.top, self.bottom) {
+            (true, _, true, _) => NorthWest,
+            (_, true, true, _) => NorthEast,
+            (true, _, _, true) => SouthWest,
+            (_, true, _, true) => SouthEast,
+            (true, ..) => West,
+            (_, true, ..) => East,
+            (_, _, true, _) => North,
+            _ => South,
+        }
+    }
 }

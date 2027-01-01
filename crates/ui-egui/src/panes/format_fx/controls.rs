@@ -1,5 +1,6 @@
 //! The transparency box and slider and the drop-down list of the Format Shape pane.
 
+use diacraft_i18n::{tc, tl};
 use egui::{Align2, CornerRadius, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 use serde_json::{Value, json};
 
@@ -9,6 +10,7 @@ use crate::panes::fields::{Field, LABEL_W, Target, label_column};
 use crate::panes::measure::number_text;
 use crate::panes::step_buttons::{room, stepped};
 use crate::window::theme::{self, Tokens, size};
+use crate::window::widgets::menu_scroll::{self, Keys};
 use crate::window::widgets::{self, label_colour};
 
 /// A transparency box and slider: its label, name, value, whether it works and the parameter it sends.
@@ -51,11 +53,12 @@ impl DiacraftApp {
         };
         let shapes = self.format_target();
         let target = shapes.as_ref().map(|(page, ids)| Target { page: *page, ids });
-        self.pane_field(ui, t, Field { label, name, shown, enabled, why_not: Some("Nothing is selected"), target });
+        self.pane_field(ui, t, Field { label, name, shown, enabled, why_not: Some(tl!("Nothing is selected")), target });
         if let Mix::One(hundredths) = mix {
             let percent = hundredths as f64 / 100.0;
             let (down, up) = room(percent);
-            if let Some(step) = self.step_buttons(ui, name, (enabled && down, enabled && up), ("Less transparent", "More transparent")) {
+            let clearer = (tl!("Less transparent"), tl!("More transparent"));
+            if let Some(step) = self.step_buttons(ui, name, (enabled && down, enabled && up), clearer) {
                 self.pane_send("format.shape", json!({ key: stepped(percent, step) }));
             }
         }
@@ -81,7 +84,7 @@ impl DiacraftApp {
             let resp =
                 ui.add_enabled(enabled, egui::Slider::new(value, 0.0..=100.0).show_value(false).step_by(1.0).clamping(egui::SliderClamping::Edits));
             self.note(name.to_owned(), resp.rect, enabled);
-            resp.widget_info(|| egui::WidgetInfo::slider(enabled, *value, "Transparency"));
+            resp.widget_info(|| egui::WidgetInfo::slider(enabled, *value, tc!("ribbon", "Transparency")));
             if enabled {
                 let mut params = serde_json::from_str::<Value>(extra).ok().filter(Value::is_object).unwrap_or_else(|| json!({}));
                 if let Some(map) = params.as_object_mut() {
@@ -116,7 +119,8 @@ impl DiacraftApp {
             if enabled {
                 egui::Popup::menu(&resp).close_behavior(egui::PopupCloseBehavior::CloseOnClick).show(|ui| {
                     ui.set_width(width.max(150.0));
-                    egui::ScrollArea::vertical().max_height(300.0).auto_shrink([true, true]).show(ui, |ui| {
+                    let area = egui::ScrollArea::vertical().max_height(300.0).auto_shrink([true, true]);
+                    menu_scroll::list(ui, "fx_list", Keys::Own, area, |ui| {
                         for (n, (text, params)) in items.iter().enumerate() {
                             let marked = shown.as_deref() == Some(text.as_str());
                             let r = ui.add(egui::Button::selectable(marked, egui::RichText::new(text).font(theme::font(size::LABEL)).color(t.text)));

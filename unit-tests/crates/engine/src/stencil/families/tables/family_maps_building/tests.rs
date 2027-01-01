@@ -246,7 +246,10 @@ fn sv2_a_us_drawing_drops_the_masters_with_a_us_size_at_it_and_the_others_at_the
         scale(&mut s, spec.master_scale(Units::Us).denominator());
         let id = drop(&mut s, v.stencil, v.id);
         let got = (number(&mut s, id, "Width"), number(&mut s, id, "Height"));
-        let want = US_SIZES.iter().find(|(m, _)| *m == v.id).map_or_else(|| spec.size_in(Units::Metric), |(_, size)| *size);
+        // The size read on a US page (held by the drop size table) wins.
+        let metric = spec.size_in(Units::Metric);
+        let family = US_SIZES.iter().find(|(m, _)| *m == v.id).map(|(_, size)| *size);
+        let want = crate::stencil::model::us_sizes::box_of(v.id, metric.1).or(family).unwrap_or(metric);
         let length = if spec.is_fixed_1d() {
             (number(&mut s, id, "EndX") - number(&mut s, id, "BeginX")).hypot(number(&mut s, id, "EndY") - number(&mut s, id, "BeginY"))
         } else {
@@ -442,9 +445,9 @@ fn metric_at(stencil: &str, denominator: f64) -> Session {
 }
 
 #[test]
-fn maps_scale_v1_the_door_keeps_its_drawing_size_within_the_range_and_its_paper_size_beyond() {
+fn maps_scale_v1_the_door_keeps_its_drawing_size_on_a_scaled_page_and_its_paper_size_on_a_page_without_a_scale() {
     for (denominator, drawing, factor) in
-        [(100.0, (900.0, 150.0), None), (50.0, (900.0, 150.0), None), (1.0, (9.0, 1.5), Some(0.01)), (1000.0, (9000.0, 1500.0), Some(10.0))]
+        [(100.0, (900.0, 150.0), None), (50.0, (900.0, 150.0), None), (1.0, (9.0, 1.5), Some(0.01)), (1000.0, (900.0, 150.0), None)]
     {
         let mut s = metric_at("walls-shell-structure", denominator);
         let id = drop(&mut s, "walls-shell-structure", "walls-shell-structure.door");
@@ -584,10 +587,11 @@ fn an_evidence_markers_handle_let_go_on_a_reference_point_measures_it_and_follow
     run(&mut s, "shape.move_control", json!({"id": evidence, "page": 1, "row": "Row_1", "x": px, "y": py}));
     assert_eq!(undo_steps(&mut s), steps + 1, "one undo step");
     let row = |s: &Session, name: &str| held(s, evidence, &CellAddr::in_row("Property", None, RowKey::name(name), "Value")).unwrap();
-    // The marker stands 2 in left of and 3 in below the reference point: 3.606 in away, at 56.31 degrees.
+    // The marker stands 2 in left of and 3 in below the reference point: 3.606 in away, on a bearing of 213.69 degrees from the point (clockwise from upright). The two
+    // position rows read 0.
     assert!((row(&s, "Distance") - 13f64.sqrt()).abs() < 1e-6, "distance {}", row(&s, "Distance"));
-    assert!((row(&s, "Angle") - 3f64.atan2(2.0)).abs() < 1e-6, "angle {}", row(&s, "Angle"));
-    assert!((row(&s, "horizontal") - 2.0).abs() < 1e-6 && (row(&s, "Vertical") - 3.0).abs() < 1e-6);
+    assert!((row(&s, "Angle") - ((-2f64).atan2(-3.0) + std::f64::consts::TAU)).abs() < 1e-6, "angle {}", row(&s, "Angle"));
+    assert!(row(&s, "horizontal").abs() < 1e-9 && row(&s, "Vertical").abs() < 1e-9);
     // The reference point moves: the line and the data follow it.
     run(&mut s, "shape.move", json!({"ids": [reference], "dx": 1.0, "dy": 0.0}));
     assert!((row(&s, "Distance") - 18f64.sqrt()).abs() < 1e-6, "distance after the move {}", row(&s, "Distance"));

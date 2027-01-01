@@ -134,19 +134,13 @@ fn a_locked_move_of_a_turned_shape_with_no_target_goes_as_dragged_along_the_axis
 // ---------------------------------------------------------------------------------------------------------------- row 3, slanted guides
 
 #[test]
-fn a_shape_turned_like_a_slanted_guide_lines_up_a_side_with_it_and_is_held_to_nothing() {
-    // A guide through (0, 0) along 30 degrees and a 2 by 1 inch shape turned 30 dragged so that its own bottom side is 0.03 inch above the guide. The side comes onto the guide:
-    // the pin moves 0.03 along the shape's own y axis, to (4.080127, 2.933013), and no hold is written (only a shape that is not turned is held). Naive (today: a tilted guide is
-    // left out of snapping altogether): it stays where it was dragged.
+fn a_shape_turned_like_a_slanted_guide_is_not_pulled_to_it() {
+    // A guide through (0, 0) along 30 degrees and a 2 by 1 inch shape turned 30 dragged so that its own bottom side is 0.03 inch above the guide: it stays where it was dragged.
     let start = at((0.0, 0.0), 30.0, 5.0, 0.53);
     let mut s = session_of(page_of_shapes(vec![guide_at(1, (0.0, 0.0), 30.0), turned(2, (9.0, 9.0), 2.0, 1.0, 30.0)]));
     let r = run(&mut s, "shape.move", json!({"ids": [2], "dx": start.0 - 9.0, "dy": start.1 - 9.0, "snap": {"zoom": 96.0}}));
-    let want = at((0.0, 0.0), 30.0, 5.0, 0.5);
-    assert!(near2(middle(&s, 2), want, 1e-9), "{:?} against {want:?}: {r}", middle(&s, 2));
-    let hit = &r["snap"]["hits"][0];
-    assert_eq!((hit["target"].clone(), hit["shape"].clone()), (json!("guide"), json!(1)), "{r}");
-    assert!(close(hit["normal"].as_f64().unwrap().to_degrees(), 120.0, 1e-6) || close(hit["normal"].as_f64().unwrap(), 120.0, 1e-6), "{r}");
-    assert_eq!(r["snap"]["held"], json!([]), "a snap to a slanted guide writes no hold: {r}");
+    assert!(near2(middle(&s, 2), start, 1e-9), "{:?} against {start:?}: {r}", middle(&s, 2));
+    assert_eq!((r["snap"]["hits"].clone(), r["snap"]["held"].clone()), (json!([]), json!([])), "{r}");
 }
 
 #[test]
@@ -168,15 +162,15 @@ fn a_slanted_guide_is_no_target_for_a_shape_turned_another_way() {
 }
 
 #[test]
-fn a_place_is_no_target_of_a_slanted_guide_the_end_of_a_connector_included() {
-    // A slanted guide is a target of a turned shape whose own side is parallel to it, and of no other subject: a place put down, or the end of a connector (which glues to
-    // guides), 0.01 inch off the guide is not pulled to it.
+fn a_slanted_guide_pulls_the_end_of_a_connector_and_no_place_that_is_put_down() {
+    // A slanted guide is no target of a shape or of a place put down. The end of a connector 0.01 inch off the guide goes to the foot of the square line from there.
     let near = at((0.0, 0.0), 30.0, 5.0, 0.01);
     let mut s = session_of(page_of_shapes(vec![guide_at(1, (0.0, 0.0), 30.0)]));
     for connect in [false, true] {
         let r = run(&mut s, "snap.at", json!({"page": 1, "x": near.0, "y": near.1, "connect": connect}));
-        assert_eq!(r["hits"], json!([]), "connect {connect}: {r}");
-        assert!(close(r["x"].as_f64().unwrap(), near.0, 1e-12) && close(r["y"].as_f64().unwrap(), near.1, 1e-12), "{r}");
+        assert_eq!(r["hits"].as_array().unwrap().len(), usize::from(connect), "connect {connect}: {r}");
+        let want = if connect { at((0.0, 0.0), 30.0, 5.0, 0.0) } else { near };
+        assert!(close(r["x"].as_f64().unwrap(), want.0, 1e-9) && close(r["y"].as_f64().unwrap(), want.1, 1e-9), "{r}");
     }
 }
 
@@ -209,7 +203,9 @@ fn a_turned_shapes_resize_moves_its_side_along_its_own_axis_and_a_corner_meets_a
     // The angle is the shape's, to the bit.
     assert_eq!(shape_frame(s.document().unwrap(), 1, 1).unwrap().angle, 30.0_f64.to_radians());
     assert_eq!(r["snap"]["hits"][0]["target"], json!("guide"), "{r}");
-    assert_eq!(r["snap"]["held"], json!([]), "a turned shape is held to nothing: {r}");
+    assert_eq!((&r["snap"]["held"], &r["snap"]["holds"][0]["cell"]), (&json!([1]), &json!("AlignRight")), "by the right of the box round it: {r}");
+    run(&mut s, "guide.move", json!({"id": 2, "at": 5.58}));
+    assert!(near2(middle(&s, 1), (4.231987, 3.133938), 2e-6), "{:?}", middle(&s, 1));
 }
 
 #[test]
@@ -356,7 +352,7 @@ fn scaled_session(k: f64, shapes: &[Placed]) -> Session {
     for (id, pin, w, h, degrees) in shapes {
         page = page.shape(turned(*id, (pin.0 * k, pin.1 * k), w * k, h * k, *degrees));
     }
-    session_of(DocBuilder::new().page(1, page).build())
+    session_of(DocBuilder::new().page(1, page.cell("DrawingResizeType", "2")).build())
 }
 
 #[test]
@@ -394,7 +390,7 @@ fn a_turned_shape_snaps_by_its_own_sides_and_its_own_axes_on_a_page_of_any_scale
 
 #[test]
 fn a_hit_on_an_own_line_tells_the_line_it_is_on_by_its_normal_and_the_offset_of_the_side_that_met_it() {
-    // V5, then the shape the other way up and a guide: the hit's `line` is the offset along the normal (120 degrees for lines along 30) of the side of the subject that met the line,
+    // V5, then a shape twice as high as the other: the hit's `line` is the offset along the normal (120 degrees for lines along 30) of the side of the subject that met the line,
     // once moved: the middle of its own frame for a middle, half its own height either side for a low or a high side (the height is along its own y axis, the width along its x).
     let a = (3.0, 3.0);
     let raw = at(a, 30.0, 4.0, 0.03);
@@ -410,15 +406,14 @@ fn a_hit_on_an_own_line_tells_the_line_it_is_on_by_its_normal_and_the_offset_of_
         _ => centre,
     };
     assert!(close(hit["normal"].as_f64().unwrap(), 120.0, 1e-6) && close(hit["line"].as_f64().unwrap(), expected, 2e-6), "{expected}: {r}");
-    // A guide through the origin along 30 degrees (its line is n . p = 0), and the shape's own y side that is high 0.03 inch below it, then low 0.03 inch above it.
-    for (offset, anchor) in [(-0.53, "high"), (0.53, "low")] {
-        let start = at((0.0, 0.0), 30.0, 5.0, offset);
-        let mut s = session_of(page_of_shapes(vec![guide_at(1, (0.0, 0.0), 30.0), turned(2, (9.0, 9.0), 2.0, 1.0, 30.0)]));
-        let r = run(&mut s, "shape.move", json!({"ids": [2], "dx": start.0 - 9.0, "dy": start.1 - 9.0, "snap": {"zoom": 96.0}}));
+    // 2 inches high, its own high side 0.03 inch below the other's, then its low side 0.03 inch above the other's: that side alone meets its like, the middles half an inch apart.
+    for (offset, half, anchor) in [(-0.53, -0.5, "high"), (0.53, 0.5, "low")] {
+        let start = at(a, 30.0, 4.0, offset);
+        let mut s = session_of(page_of_shapes(vec![turned(1, a, 2.0, 1.0, 30.0), turned(2, (10.0, 3.0), 2.0, 2.0, 30.0)]));
+        let r = run(&mut s, "shape.move", json!({"ids": [2], "dx": start.0 - 10.0, "dy": start.1 - 3.0, "snap": {"zoom": 96.0}}));
         let hit = &r["snap"]["hits"][0];
-        assert_eq!(hit["anchor"], json!(anchor), "{r}");
-        assert!(close(hit["line"].as_f64().unwrap(), 0.0, 2e-6), "the guide's line is at 0: {r}");
-        assert!(close(middle_n(&s, 2), offset.signum() * 0.5, 1e-9), "{:?}", middle_n(&s, 2));
+        assert_eq!((hit["anchor"].clone(), hit["target"].clone(), hit["shape"].clone()), (json!(anchor), json!("alignment"), json!(1)), "{r}");
+        assert!(close(hit["line"].as_f64().unwrap(), middle_n(&s, 1) - half, 2e-6) && close(middle_n(&s, 2), middle_n(&s, 1) + half, 1e-9), "{r}");
     }
 }
 
@@ -540,20 +535,20 @@ fn a_turned_resize_that_moves_one_side_leaves_the_other_where_it_is_and_snaps_on
 }
 
 #[test]
-fn a_member_of_a_turned_group_is_not_snapped_in_its_own_axes_and_a_turned_or_flipped_shape_is() {
-    // `snaps_in_its_own_axes` is the question `shape.resize` and the window's preview ask: a shape that is turned or flipped and in no group that is. The member of a turned group
-    // is refused by the resize in any case, so its snap uses a box square to the page.
+fn a_member_of_a_turned_group_is_snapped_in_its_own_axes_as_a_turned_or_flipped_shape_is() {
+    // `snaps_in_its_own_axes` is the question `shape.resize` and the window's preview ask: a shape that is turned or flipped itself, or by a group it is in. A member of a turned
+    // group has its sides along its group's, so a resize of it snaps along them and not by a box square to the page.
     use diacraft_engine::snap::snaps_in_its_own_axes;
     let s = session_of(page_of_shapes(vec![
         turned(1, (3.0, 3.0), 2.0, 1.0, 30.0),
         turned(2, (9.0, 3.0), 2.0, 1.0, 0.0).cell("FlipX", "1"),
         turned(3, (3.0, 9.0), 2.0, 1.0, 0.0),
         group_at(4, (12.0, 12.0), 30.0),
-        // A group turned 30 degrees whose member is itself turned 20: the member's own corners are a rectangle on the page, but it is in a group that is turned.
+        // A group turned 30 degrees whose member is itself turned 20: on the page the member's corners are a rectangle turned 50 degrees.
         group_at_with(6, (16.0, 5.0), 30.0, 20.0),
     ]));
     let doc = s.document().unwrap();
-    assert_eq!([1, 2, 3, 4, 5, 6, 7].map(|id| snaps_in_its_own_axes(doc, 1, id)), [true, true, false, true, false, true, false]);
+    assert_eq!([1, 2, 3, 4, 5, 6, 7].map(|id| snaps_in_its_own_axes(doc, 1, id)), [true, true, false, true, true, true, true]);
 }
 
 #[test]
@@ -921,7 +916,7 @@ fn the_own_frame_of_a_shape_names_at_most_512_copies_of_one_id_and_a_flipped_one
     let flipped = page_of_shapes(vec![turned(1, (3.0, 3.0), 2.0, 1.0, 30.0).cell("FlipX", "1")]);
     let f = frame_of_shapes(&flipped, 1, &[1]).unwrap();
     assert!(close(f.angle, 30.0_f64.to_radians() + std::f64::consts::PI, 1e-12), "{f:?}");
-    // The same shape's resize tells the frame's angle in degrees: 210.
+    // The same shape's resize tells the frame's angle in degrees: 210, or the same way named as -150.
     let mut s = session_of(flipped);
     let c0 = corners(&s, 1)[0];
     let r = run(
@@ -929,7 +924,7 @@ fn the_own_frame_of_a_shape_names_at_most_512_copies_of_one_id_and_a_flipped_one
         "shape.resize",
         json!({"id": 1, "x": c0.0, "y": c0.1, "width": 2.5, "height": 1.0, "snap": {"zoom": 96.0, "keep": "proportions"}}),
     );
-    assert!(close(r["snap"]["frame"]["angle"].as_f64().unwrap(), 210.0, 1e-6), "{r}");
+    assert!(close(r["snap"]["frame"]["angle"].as_f64().unwrap().rem_euclid(360.0), 210.0, 1e-6), "{r}");
 }
 
 // ---------------------------------------------------------------------------------------------------------------- guides as a file draws them
@@ -955,18 +950,17 @@ fn infinite_guide(id: u32, pin: (f64, f64), from: (f64, f64), to: (f64, f64)) ->
 #[test]
 fn a_guide_with_an_infinite_line_row_runs_from_its_x_and_y_along_the_way_to_its_a_and_b() {
     // A guide pinned at (2, 1) whose row starts at (1, 2) in its own frame and runs to (1 + 3 cos 30, 2 + 3 sin 30): the line through (3, 3) along 30 degrees (the length of the way is
-    // no part of the line). A shape turned 30 dragged 0.03 inch off it by its own bottom side lands on it.
+    // no part of the line). The end of a connector 0.03 inch off it goes to the foot of the square line from there.
     let (s30, c30) = 30.0_f64.to_radians().sin_cos();
     let through = (3.0, 3.0);
     let guide = infinite_guide(1, (2.0, 1.0), (1.0, 2.0), (1.0 + 3.0 * c30, 2.0 + 3.0 * s30));
-    let start = at(through, 30.0, 5.0, 0.53);
-    let mut s = session_of(page_of_shapes(vec![guide, turned(2, (9.0, 9.0), 2.0, 1.0, 30.0)]));
+    let (start, want) = (at(through, 30.0, 5.0, 0.03), at(through, 30.0, 5.0, 0.0));
+    let mut s = session_of(page_of_shapes(vec![guide]));
     let page = SnapPage::read(s.document().unwrap(), 1).unwrap();
     assert_eq!(page.slanted.len(), 1, "{:?}", page.slanted);
     assert!(near2(page.slanted[0].at, through, 1e-12) && close(page.slanted[0].angle, 30.0_f64.to_radians(), 1e-12), "{:?}", page.slanted[0]);
-    let r = run(&mut s, "shape.move", json!({"ids": [2], "dx": start.0 - 9.0, "dy": start.1 - 9.0, "snap": {"zoom": 96.0}}));
-    let want = at(through, 30.0, 5.0, 0.5);
-    assert!(near2(middle(&s, 2), want, 1e-9), "{:?} against {want:?}: {r}", middle(&s, 2));
+    let r = run(&mut s, "snap.at", json!({"page": 1, "x": start.0, "y": start.1, "connect": true}));
+    assert!(near2((r["x"].as_f64().unwrap(), r["y"].as_f64().unwrap()), want, 1e-9), "against {want:?}: {r}");
 }
 
 #[test]
@@ -1180,17 +1174,18 @@ fn two_turned_shapes_far_from_the_origin_line_up_their_own_sides_as_they_do_at_t
 }
 
 #[test]
-fn a_slanted_guide_far_from_the_origin_is_met_by_a_turned_shape_as_at_the_origin() {
-    // V7 moved by (off, off). The guide's direction is its turn applied to the way its line runs in its frame, so it agrees with a shape turned alike to a billionth of a radian
-    // wherever it is (two far points of it would not).
+fn a_slanted_guide_far_from_the_origin_runs_as_a_shape_turned_alike_does_and_does_not_pull_it() {
+    // The guide's direction is its turn applied to the way its line runs in its frame, so it agrees with a shape turned alike to a billionth of a radian wherever it is (two far points
+    // of it would not).
     for off in [0.0, 1.0e6, 1.0e8, 1.0e10] {
         let start = at((off, off), 30.0, 5.0, 0.53);
         let doc = page_of_shapes(vec![guide_at(1, (off, off), 30.0), turned(2, (9.0 + off, 9.0 + off), 2.0, 1.0, 30.0)]);
         let (dx, dy, hits) = dragged(&doc, 2, (start.0 - 9.0 - off, start.1 - 9.0 - off));
-        let want = at((off, off), 30.0, 5.0, 0.5);
         let tol = 1.0e-9 + 64.0 * f64::EPSILON * off;
-        assert!(near2((9.0 + off + dx, 9.0 + off + dy), want, tol), "{off:e}: {:?} against {want:?}", (9.0 + off + dx, 9.0 + off + dy));
-        assert!(hits.iter().any(|h| h.target == diacraft_engine::snap::Target::Guide), "{off:e}: {hits:?}");
+        let read = SnapPage::read(&doc, 1).unwrap();
+        assert!(read.slanted.len() == 1 && close(read.slanted[0].angle, 30.0_f64.to_radians(), 1e-9), "{off:e}: {:?}", read.slanted);
+        assert!(near2((9.0 + off + dx, 9.0 + off + dy), start, tol), "{off:e}: {:?} against {start:?}", (9.0 + off + dx, 9.0 + off + dy));
+        assert!(hits.iter().all(|h| h.target != diacraft_engine::snap::Target::Guide), "{off:e}: {hits:?}");
     }
 }
 /// The angles shapes are turned by: a few shared ones, so that own lines meet, and the rest random.

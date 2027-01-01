@@ -2,9 +2,15 @@
 //!
 //! Params are hostile (`AGENTS.md`): a number is finite, an array is capped, and an object holds only the keys that are named.
 
+#[macro_use]
+mod params_bytes;
+
+pub use params_bytes::{ParamsBytes, may_be_left_out, short_len};
+
 use std::fmt::Display;
 
 use diacraft_doc::Document;
+use diacraft_units::{Measure, Unit, parse_unit};
 use serde_json::{Map, Value};
 
 use crate::Session;
@@ -12,8 +18,8 @@ use crate::draw::{self, End};
 use crate::error::{EngineError, Result, bad, failed, shown};
 use crate::formatting::Rgb;
 
-/// Most shape ids one command takes: as many as the window reads of a page, so that a command takes a whole selection ([`draw::MAX_SHAPES_NAMED`]).
-pub(super) const MAX_IDS: usize = draw::MAX_SHAPES_NAMED;
+/// Most shape ids one command takes: as many as a page holds, so that a command takes a whole selection.
+pub(super) const MAX_IDS: usize = diacraft_doc::MAX_SHAPES_PER_PAGE;
 
 /// Refuses a key of `map` that `keys` does not name, as ``{what} has an unknown key `{key}`; {takes}``. An entry of a list and a nested object hold only the keys that are named,
 /// as the call itself does.
@@ -32,6 +38,18 @@ pub(super) fn required_number(p: &Value, key: &str, cmd: &str) -> Result<f64> {
 /// The number a member gives for `key`, which it must give: finite.
 pub(super) fn required_number_of(value: Option<&Value>, key: &str, cmd: &str) -> Result<f64> {
     number_of(value, key, cmd)?.ok_or_else(|| bad(cmd, format!("missing `{key}`")))
+}
+
+/// The unit of length that `value` names by its code, `None` when it is not given: what a length was typed in.
+pub(super) fn unit_given(value: Option<&Value>, cmd: &str) -> Result<Option<Unit>> {
+    let text = match value {
+        None | Some(Value::Null) => return Ok(None),
+        Some(Value::String(text)) => text,
+        Some(_) => return Err(bad(cmd, "`unit` must be text, the code of a unit of length")),
+    };
+    let is_length = |unit: &Unit| unit.measure() == Measure::Length && !matches!(unit, Unit::DrawingDefault | Unit::PageDefault | Unit::TypeDefault);
+    let unit = parse_unit(text).filter(is_length);
+    unit.map(Some).ok_or_else(|| bad(cmd, format!("no unit of length `{}`: give a code, such as IN, FT, F_I, MM, CM or PT", shown(text))))
 }
 
 /// The number `p` gives for `key`, if it gives one: finite.
@@ -77,6 +95,13 @@ pub(super) fn optional_count(p: &Value, key: &str, most: usize, cmd: &str) -> Re
     }
 }
 
+/// The name of the undo step: the call's `label` where it gives one (a name follows the rule for names), else `default` (a label given in the call goes before all).
+pub(super) fn step_label<'a>(p: &'a Value, default: &'a str, cmd: &str) -> Result<&'a str> {
+    let Some(given) = super::optional_text(p, "label", cmd)? else { return Ok(default) };
+    diacraft_doc::check_text(given).map_err(|problem| bad(cmd, format!("`label` {problem}")))?;
+    Ok(given)
+}
+
 /// The truth `p` gives for `key`, if it gives one: `true` or `false`, and `null` is none.
 pub(super) fn optional_bool(p: &Value, key: &str, cmd: &str) -> Result<Option<bool>> {
     match p.get(key) {
@@ -89,7 +114,7 @@ pub(super) fn optional_bool(p: &Value, key: &str, cmd: &str) -> Result<Option<bo
 /// A colour as `#RRGGBB`, if `p` gives one.
 pub(super) fn optional_colour(p: &Value, key: &str, cmd: &str) -> Result<Option<Rgb>> {
     let Some(text) = super::optional_text(p, key, cmd)? else { return Ok(None) };
-    Rgb::parse(text).map(Some).ok_or_else(|| bad(cmd, format!("`{key}` must be a colour like #3C78D8; not `{}`", shown(text))))
+    Rgb::parse(text).map(Some).ok_or_else(|| bad(cmd, format!("`{key}` must be a color like #3C78D8; not `{}`", shown(text))))
 }
 
 /// The name of the undo step `p` gives as `label`, or `default` when it gives none: text that passes the rule for names.
@@ -115,11 +140,16 @@ pub(super) fn optional_range(p: &Value, cmd: &str) -> Result<Option<(usize, usiz
 
 /// The shape ids `p` gives for `key`: a non-empty array of whole numbers, at most [`MAX_IDS`].
 pub(super) fn required_ids(p: &Value, key: &str, cmd: &str) -> Result<Vec<u32>> {
+    required_ids_up_to(p, key, cmd, MAX_IDS)
+}
+
+/// [`required_ids`] for a command with a bound of its own, `most` shapes.
+pub(super) fn required_ids_up_to(p: &Value, key: &str, cmd: &str, most: usize) -> Result<Vec<u32>> {
     let Some(Value::Array(items)) = p.get(key) else {
         return Err(bad(cmd, format!("`{key}` must be an array of shape ids")));
     };
-    if items.is_empty() || items.len() > MAX_IDS {
-        return Err(bad(cmd, format!("`{key}` must hold between 1 and {MAX_IDS} shape ids")));
+    if items.is_empty() || items.len() > most {
+        return Err(bad(cmd, format!("`{key}` must hold between 1 and {most} shape ids")));
     }
     items.iter().map(|v| whole_of(v, key, cmd)).collect()
 }
@@ -160,13 +190,13 @@ pub(super) fn page_or_first(s: &Session, p: &Value, cmd: &str) -> Result<u32> {
     }
 }
 
-/// An end of a connector: `{id, point?}` for a shape, `{id, x, y}` for a place on a connector or a line, or `{x, y}` for a place (paper inches, turned into drawing units by `k`).
+/// An end of a connector: `{id, point?}` for a shape (with no `point` the whole of it), `{id, x, y}` for a place on the edge of a shape, a connector or a line, or `{x, y}` for a place (paper inches, turned into drawing units by `k`).
 pub(super) fn end_of(p: &Value, key: &str, cmd: &str, k: f64) -> Result<End> {
     let Some(Value::Object(map)) = p.get(key) else {
         return Err(bad(
             cmd,
             format!(
-                "`{key}` must be an object: {{id, point}} for a shape, {{id, x, y}} for a place on a connector or a line, or {{x, y}} for a place"
+                "`{key}` must be an object: {{id, point}} for a shape, {{id, x, y}} for a place on the edge of a shape, a connector or a line, or {{x, y}} for a place"
             ),
         ));
     };
@@ -193,7 +223,7 @@ pub(super) fn end_of(p: &Value, key: &str, cmd: &str, k: f64) -> Result<End> {
         _ => Err(bad(
             cmd,
             format!(
-                "`{key}` must be {{id, point}} for a shape, {{id, x, y}} for a place on a connector or a line, or {{x, y}} for a place, and not a mix of them"
+                "`{key}` must be {{id, point}} for a shape, {{id, x, y}} for a place on the edge of a shape, a connector or a line, or {{x, y}} for a place, and not a mix of them"
             ),
         )),
     }

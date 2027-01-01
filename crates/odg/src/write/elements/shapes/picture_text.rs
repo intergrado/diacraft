@@ -1,5 +1,10 @@
 //! A new picture written as a `draw:frame` holding a `draw:image`.
 
+pub(in crate::write) mod kept_words;
+pub(in crate::write) mod linked;
+pub(in crate::write) mod other_images;
+mod replacement;
+
 use std::sync::Arc;
 
 use diacraft_doc::Media;
@@ -7,18 +12,22 @@ use diacraft_doc::standin::Original;
 
 use crate::ext::native::Display;
 use crate::ext::payload;
+use crate::read::values::names::Ns;
 use crate::read::{Affine, values};
 use crate::write::changes::compare::{NewShape, PageDiff};
 use crate::write::elements::own::{self, Pose};
-use crate::write::elements::picture::{PictureType, WORDS_NO_STANDIN, WORDS_NOT_DRAWN, XLINK_URI, media_type_of, picture_type};
+use crate::write::elements::picture::{PictureType, WORDS_NO_STANDIN, XLINK_URI, picture_type, written_type};
+use crate::write::elements::picture_box;
 use crate::write::elements::picture_words;
 use crate::write::markup::emit::Pfx;
 use crate::write::model::shapes_as_read::AsRead;
 use crate::write::splice::escape_value;
-use crate::write::styling::stylemap::Op;
+use crate::write::styling::fx::Stands;
+use crate::write::styling::stylemap::{Op, Val};
 
 use super::Parents;
-use super::{Editor, Element, NewWrote, TierCtx, WriteError, native_style_as, rebuilt_connection, refuse, static_name, turn_and_flips};
+use super::native_style::native_style_standing;
+use super::{Editor, Element, Kind, NewWrote, TierCtx, WriteError, rebuilt_connection, refuse, static_name, turn_and_flips};
 
 /// What writing one picture carries from phase to phase.
 struct Picture<'a, 'e, 'w, 't> {
@@ -29,8 +38,10 @@ struct Picture<'a, 'e, 'w, 't> {
     id: Option<&'a str>,
     z: Option<i64>,
     tc: &'a TierCtx<'t>,
-    media: &'a Arc<Media>,
-    ty: PictureType,
+    /// The picture and its type. An object may have none to stand for it.
+    media: Option<(&'a Arc<Media>, PictureType<'a>)>,
+    /// Where the picture is linked to, or what an object names as its picture, when the drawing does not hold it ([`linked::address`], [`linked::not_held`]).
+    link: Option<&'a str>,
     original: Option<Original>,
     parents: Parents,
     pose: Pose,
@@ -43,6 +54,11 @@ struct Picture<'a, 'e, 'w, 't> {
     alt: (String, String),
     kept_behind: String,
     kept_replacement: bool,
+    /// The images the frame keeps that take its words too, and how many stand before the picture shown.
+    kept_words: kept_words::KeptWords,
+    /// Whether the frame is that of an embedded object or a table. **Such a frame says no flip**: no program draws an object mirrored, so its flips ride in DiaCraft's data (
+    /// bullet on flips, item 6).
+    object: bool,
     /// What the picture's `draw:image` holds: the paragraphs of the shape's text, or those of another program that the shape keeps.
     in_image: String,
     holds_text: bool,
@@ -60,6 +76,8 @@ struct Picture<'a, 'e, 'w, 't> {
     layer_row: Option<u32>,
     tier2: payload::Tier2,
     dia: Vec<(String, String)>,
+    /// The cells of the picture's box that `fo:clip` gives back, which DiaCraft's data does not carry.
+    given: Vec<&'static str>,
     own_image: bool,
     png: Option<Arc<Media>>,
     entry: Option<String>,
@@ -83,9 +101,13 @@ impl<'a, 'e, 'w, 't> Picture<'a, 'e, 'w, 't> {
         tc: &'a TierCtx<'t>,
     ) -> Result<Picture<'a, 'e, 'w, 't>, WriteError> {
         let sheet = &*n.shape.sheet;
-        let Some(media) = n.shape.foreign.as_ref().and_then(|f| f.picture.as_ref()) else {
+        let picture = n.shape.foreign.as_ref().and_then(|f| f.picture.as_ref());
+        let object = picture_words::is_object(&n.shape);
+        // The picture that a file names for an object and does not have is named again: the frame is as it was.
+        let link = if object { linked::not_held(&n.shape) } else { linked::address(&n.shape) };
+        if picture.is_none() && link.is_none() && !object {
             return refuse("a new picture with no picture");
-        };
+        }
         crate::write::splice::names_are_writable(&n.shape)?;
         // A picture on a style sheet names it as the parent of its own style, as a custom shape does (279 visits were refused
         // for it); links that no graphic and paragraph style can say are refused in words.
@@ -93,10 +115,11 @@ impl<'a, 'e, 'w, 't> Picture<'a, 'e, 'w, 't> {
         if !n.shape.children.is_empty() {
             return refuse(crate::write::save::refusal_place::PICTURE_GROUP);
         }
-        // The kind of picture by its own bytes, as the reader judges: the formats it holds (an SVG also by its given type).
-        let Some(ty) = media_type_of(media) else { return refuse(WORDS_NOT_DRAWN) };
-        // An SVG or a WebP picture is two images, the original and the PNG that stands for it.
-        let original = diacraft_doc::standin::Original::of_media(media);
+        // The kind of picture by its own bytes, as the reader judges: the formats it holds (an SVG also by its given type), and any other as its file called it.
+        // (The picture beside a table whose words changed shows the words it had.)
+        let media = picture.filter(|_| ed.table_changed(n).is_none()).map(|media| (media, written_type(media)));
+        // An SVG or a WebP picture is two images, the original and the PNG that stands for it. (An object has the images its frame had.)
+        let original = picture.filter(|_| n.object.is_none()).and_then(|media| Original::of_media(media));
         Ok(Picture {
             ed,
             n,
@@ -106,7 +129,7 @@ impl<'a, 'e, 'w, 't> Picture<'a, 'e, 'w, 't> {
             z,
             tc,
             media,
-            ty,
+            link,
             original,
             parents,
             pose: Pose { centre: (0.0, 0.0), lin: [1.0, 0.0, 0.0, 1.0], size: (0.0, 0.0) },
@@ -119,6 +142,8 @@ impl<'a, 'e, 'w, 't> Picture<'a, 'e, 'w, 't> {
             alt: (String::new(), String::new()),
             kept_behind: String::new(),
             kept_replacement: false,
+            kept_words: kept_words::KeptWords::default(),
+            object,
             in_image: String::new(),
             holds_text: false,
             read: Vec::new(),
@@ -134,6 +159,7 @@ impl<'a, 'e, 'w, 't> Picture<'a, 'e, 'w, 't> {
             layer_row: None,
             tier2: payload::Tier2::default(),
             dia: Vec::new(),
+            given: Vec::new(),
             own_image: false,
             png: None,
             entry: None,
@@ -157,7 +183,7 @@ impl<'a, 'e, 'w, 't> Picture<'a, 'e, 'w, 't> {
         // A turn is written as a custom shape's is (`draw:transform`), and the reader gives it back as `Angle`. A flip is `style:mirror` on the picture's own style, a vertical one with a half
         // turn more (`picture::mirrored_and_half_turned`).
         (self.angle, self.flip) = turn_and_flips(sheet, &self.pose, self.n.outer_turn)?;
-        self.frame_turn = crate::write::elements::picture::written_turn(self.angle, self.flip);
+        self.frame_turn = if self.object { self.angle } else { crate::write::elements::picture::written_turn(self.angle, self.flip) };
         Ok(())
     }
 
@@ -166,7 +192,8 @@ impl<'a, 'e, 'w, 't> Picture<'a, 'e, 'w, 't> {
         self.kept_after = std::mem::take(&mut self.ed.kept.after);
         self.alt = std::mem::take(&mut self.ed.kept.alt);
         self.kept_behind = std::mem::take(&mut self.ed.kept.behind);
-        self.kept_replacement = self.ed.kept.replacement;
+        self.kept_replacement = self.ed.kept.replacement == Some(true);
+        self.kept_words = std::mem::take(&mut self.ed.kept.picture_words);
         // The paragraphs the picture's `draw:image` held, for the `draw:image` written.
         self.in_image = std::mem::take(&mut self.ed.kept.in_image);
         self.asread = self.ed.kept.read.take();
@@ -186,7 +213,12 @@ impl<'a, 'e, 'w, 't> Picture<'a, 'e, 'w, 't> {
         let (paragraphs, holds_text, read, plain, text_native) = self.ed.paragraphs_sized(self.n, self.pfx, self.asread.is_some())?;
         // A text with no character the file shows (a hidden one) has no paragraph.
         if holds_text {
-            self.in_image.push_str(&paragraphs);
+            if self.kept_words.shown_takes_them() {
+                self.in_image.push_str(&paragraphs);
+            }
+            // (Each image that takes the words is counted before they are put into it.)
+            self.ed.count_markup(paragraphs.len().saturating_mul(self.kept_words.count()))?;
+            self.kept_words.put(&mut self.kept_body, &mut self.kept_behind, &paragraphs);
             self.read = read;
         }
         self.holds_text = holds_text;
@@ -200,30 +232,68 @@ impl<'a, 'e, 'w, 't> Picture<'a, 'e, 'w, 't> {
         let look = crate::write::styling::shadow::shown(&self.ed.resolver, &self.n.at, sheet);
         // The border and the ground of the frame are the outline's, which a picture need not show.
         let look = crate::write::styling::unseen::shown(sheet, look, self.asread.is_some());
-        let (_, mut ops, mut style_names) = native_style_as(&look, &[], self.asread.is_some(), true);
-        crate::write::styling::held::graphic_ops_said(&self.n.shape, &mut ops, &mut style_names);
+        let stands =
+            Stands::of(self.n.outer_turn.then(sheet), sheet, |_| None).with_outline(self.ed.work.shown.outline(self.n.at.owner, self.n.shape.id));
+        let (_, mut ops, mut style_names) = native_style_standing(&look, self.asread.is_some(), stands);
+        crate::write::styling::held::graphic_ops_said(&self.n.shape, false, &mut ops, &mut style_names);
         crate::ext::native::gradient::say_solid(&mut ops, &self.ed.resolver, &diacraft_doc::SheetRef::Shape(self.n.at.clone()), sheet);
         let mut ops = if self.asread.is_some() || self.ed.work.model_path { self.ed.in_cell_units(ops, sheet) } else { ops };
+        self.ed.turn_words(self.asread.as_ref().and_then(|read| read.style.as_deref()), sheet, (&mut ops, &mut style_names))?;
         let mut display = crate::write::styling::fx::display_of(sheet, &ops, self.asread.is_some());
         crate::write::styling::shadow::unsay(sheet, &look, &ops, &mut style_names, &mut display);
         crate::write::styling::unseen::unsay(sheet, &look, &ops, &mut style_names, &mut display);
-        let held_mirror = self.ed.held_style_mirrors(self.asread.as_ref())?;
-        ops.extend(crate::write::elements::picture::mirror_op(self.flip, held_mirror));
+        self.ed.say_cap(self.n, (self.asread.is_some(), false, &style_names), &mut ops, &mut display);
+        self.ed.say_what_is_read(self.n, &ops, &mut style_names, &mut display)?;
+        if !self.object {
+            let held_mirror = self.ed.held_style_mirrors(self.asread.as_ref())? != (false, false);
+            ops.extend(crate::write::elements::picture::mirror_op(self.flip, held_mirror));
+            // How much of the picture can be seen: the style says it, and the data carries the cell only where the style cannot.
+            // A picture that is all seen has no attribute: one is taken out only of a style that says it, so that a frame with no style is given none.
+            let (said, is_alone) = crate::write::styling::stylemap::said_of(sheet);
+            if let Ok(op) = crate::write::styling::stylemap::of_transparency(said.as_ref())
+                && (op.val != Val::Remove || self.ed.holds_image_opacity(self.asread.as_ref())?)
+            {
+                ops.push(op);
+                if is_alone {
+                    style_names.push("Transparency");
+                }
+            }
+            self.crop(&mut ops)?;
+        }
         self.ops = ops;
         self.style_names = style_names;
         self.display = Some(display);
         Ok(())
     }
 
+    /// The box of the picture as `fo:clip` says it: what the style written has of it, and the cells it gives back.
+    fn crop(&mut self, ops: &mut Vec<Op>) -> Result<(), WriteError> {
+        let held = match self.asread.as_ref().and_then(|read| read.style.as_deref()).filter(|name| !name.is_empty()) {
+            Some(name) => self.ed.remainder_of(name)?,
+            None => None,
+        };
+        let held = held.as_ref().and_then(|kept| kept.attrs.iter().find(|(ns, local, _)| *ns == values::names::Ns::Fo && local == "clip"));
+        let Some((media, _)) = self.media else { return Ok(()) };
+        let (unit, ed) = (self.ed.unit, &mut *self.ed);
+        let said = picture_box::box_said(&self.n.shape.sheet, held.map(|(_, _, value)| value.as_str()), || ed.picture_size(media), unit);
+        ops.extend(said.op);
+        self.given = said.given;
+        Ok(())
+    }
+
     fn native(&mut self) -> Result<(), WriteError> {
         let sheet = &*self.n.shape.sheet;
         let (w, h) = self.pose.size;
-        let layer = self.diff.layers.of_shape(sheet);
+        let layer = self.diff.layers.of_new(self.n);
         let (layer_text, layer_row) = match &self.asread {
             Some(r) => self.ed.read_layer(r.layer_as_read(), sheet, &self.diff.layers)?,
             None => (Some(layer.name.clone()), layer.row),
         };
-        let (read_turn, read_flips) = crate::write::elements::picture::reading(self.angle, self.flip, self.n.outer_turn);
+        let (read_turn, read_flips) = if self.object {
+            crate::write::elements::picture::reading_unflipped(self.angle, self.n.outer_turn)
+        } else {
+            crate::write::elements::picture::reading(self.angle, self.flip, self.n.outer_turn)
+        };
         let native = crate::ext::native::Native {
             alt: Some((self.alt.0.as_str(), self.alt.1.as_str())),
             frame: crate::ext::native::Frame::TwoD { cx: self.here.centre.0, cy: self.here.centre.1, w, h, angle: read_turn, flip: read_flips },
@@ -239,21 +309,19 @@ impl<'a, 'e, 'w, 't> Picture<'a, 'e, 'w, 't> {
             text: &self.plain,
             text_native: self.text_native,
             format: self.ed.format_written(self.diff, self.n, &self.plain, self.text_native),
-            picture_bytes: Some(&self.media.bytes[..]),
+            picture_bytes: self.media.map(|(media, _)| &media.bytes[..]),
             expected: diacraft_doc::ShapeType::Foreign,
             name: self.n.shape.name_u.as_deref(),
             layer: layer_row,
             outline: None,
-            object: false,
+            object: self.media.is_none() && (self.object || self.link.is_none()),
         };
         // In a turned or flipped group, the turn and flips the read gives and the model lacks are carried at 0, not said to be gone.
-        let unsaid = (self.n.outer_turn != crate::write::elements::own::PageTurn::NONE)
-            .then(|| crate::write::elements::picture::with_unsaid_cells(&self.n.shape, (read_turn, read_flips)))
-            .flatten();
-        let said = unsaid.map(|shape| NewShape { shape: Arc::new(shape), ..self.n.clone() });
+        let said = crate::write::elements::picture::with_unsaid_cells(self.n, (read_turn, read_flips));
+        let said = picture_box::without(said, self.n, &self.given);
         let (tier2, mut dia) = self.ed.extension_of(said.as_ref().unwrap_or(self.n), &native, self.tc)?;
         // The connection points are the frame's own elements, among what the frame keeps (`Editor::kept_markup`).
-        if super::picture_glue::of(self.n, self.ed.work.model_path).is_some() {
+        if super::connection_points::picture_glue::of(self.n, self.ed.work.model_path).is_some() {
             dia.push(("glue".to_owned(), "own".to_owned()));
         }
         self.w = w;
@@ -270,24 +338,30 @@ impl<'a, 'e, 'w, 't> Picture<'a, 'e, 'w, 't> {
     /// frame's picture) is written with that one: the model path writes the kept children (`kept_markup`), and makes no entry of a picture it already has. **A kept image
     /// that is another picture is no such thing**: the reader takes the picture it shows (the first it draws) out of the children it keeps, so an SVG or a PDF among them is
     /// another image of the frame, written beside it; it was once taken for the frame's own as soon as the markup that binds its prefixes was written, and the picture was left out.
+    ///
+    /// **An object written into a file** names the entry that its picture has in the package, which the save puts there with its own, and an object with no picture has none to name.
     fn entries(&mut self) -> Result<(), WriteError> {
+        let Some((media, ty)) = self.media else { return Ok(()) };
         self.own_image = self.ed.work.model_path && self.ed.kept.image;
         // The PNG replacement of an SVG or WebP picture, unless the frame keeps the file's own after its picture.
         self.png = match self.original {
             Some(_) if !self.own_image && !self.kept_replacement => {
-                Some(Arc::clone(self.ed.doc.stand_ins.png(self.media).ok_or(WriteError::Unsupported(WORDS_NO_STANDIN))?))
+                Some(Arc::clone(self.ed.doc.stand_ins.png(media).ok_or(WriteError::Unsupported(WORDS_NO_STANDIN))?))
             }
             _ => None,
         };
+        let in_the_file = self.n.object.as_ref().and_then(|object| object.picture.as_ref());
         self.entry = match (self.ed.pictures.as_deref_mut(), self.ed.flat) {
             _ if self.own_image => None,
+            _ if in_the_file.is_some() => in_the_file.cloned(),
             (Some(book), _) => {
                 // A picture of a file is written under the entry it was read from.
                 let wanted =
-                    self.asread.is_some().then(|| self.media.part.as_ref()).filter(|name| crate::write::model::shapes_as_read::entry_name_ok(name));
+                    self.asread.is_some().then(|| media.part.as_ref()).filter(|name| crate::write::model::shapes_as_read::entry_name_ok(name));
                 let added = match wanted {
-                    Some(wanted) => book.add_as(&self.media.bytes, self.ty, Some(wanted), self.ed.limits, self.ed.work)?,
-                    None => book.add(&self.media.bytes, self.ty, self.ed.limits, self.ed.work)?,
+                    Some(wanted) if self.object => book.add_for_object(&media.bytes, ty, wanted, self.ed.limits, self.ed.work)?,
+                    Some(wanted) => book.add_as(&media.bytes, ty, Some(wanted), self.ed.limits, self.ed.work)?,
+                    None => book.add_media(media, ty, self.ed.limits, self.ed.work)?,
                 };
                 Some(added.to_owned())
             }
@@ -298,7 +372,7 @@ impl<'a, 'e, 'w, 't> Picture<'a, 'e, 'w, 't> {
         self.png_entry = match (&self.png, self.ed.pictures.as_deref_mut()) {
             (Some(png), Some(book)) => {
                 let png_type = picture_type(&png.bytes).ok_or(WriteError::Unsupported(WORDS_NO_STANDIN))?;
-                Some(book.add(&png.bytes, png_type, self.ed.limits, self.ed.work)?.to_owned())
+                Some(book.add_stand_in(png, png_type, self.ed.limits, self.ed.work)?.to_owned())
             }
             _ => None,
         };
@@ -336,7 +410,13 @@ impl<'a, 'e, 'w, 't> Picture<'a, 'e, 'w, 't> {
             wrote: &mut wrote,
         }));
         if self.asread.is_some() {
-            tag.push_str(&self.ed.frame_attrs(self.asread.as_ref(), (sheet, &self.pose, self.frame_turn, false), self.pfx, &mut wrote)?);
+            tag.push_str(&self.ed.frame_attrs(
+                self.asread.as_ref(),
+                Kind::Picture,
+                (sheet, &self.pose, self.frame_turn, false),
+                self.pfx,
+                &mut wrote,
+            )?);
         } else {
             for (local, v) in [("width", self.w), ("height", self.h)] {
                 tag.push_str(&self.pfx.attr(crate::read::values::names::Ns::Svg, local, &self.ed.length(v)?));
@@ -355,9 +435,14 @@ impl<'a, 'e, 'w, 't> Picture<'a, 'e, 'w, 't> {
         // its kept children) has no place for them, and they are counted as left out.
         self.close =
             if self.in_image.is_empty() { "/>".to_owned() } else { format!(">{in_image}</{}:image>", self.pfx.draw, in_image = self.in_image) };
-        if self.own_image && !self.in_image.is_empty() {
+        if (self.own_image || (self.media.is_none() && self.link.is_none())) && !self.in_image.is_empty() {
             self.ed.kept.left_elements = self.ed.kept.left_elements.saturating_add(1);
         }
+        if let Some(address) = self.link {
+            self.image = linked::image(self.ed, &self.n.shape, address, self.pfx, &self.close)?;
+            return Ok(());
+        }
+        let Some((media, ty)) = self.media else { return Ok(()) };
         self.image = match &self.entry {
             None if self.own_image => String::new(),
             // The `xlink` prefix is declared on the element: the part's own binding is not assumed, and the declaration is never wrong where it is.
@@ -378,25 +463,28 @@ impl<'a, 'e, 'w, 't> Picture<'a, 'e, 'w, 't> {
                 "<{0}:image xmlns:xlink=\"{XLINK_URI}\" xlink:href=\"{1}\"{2} xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"{close}",
                 self.pfx.draw,
                 escape_value(name, b'"'),
-                if self.original.is_some() { self.pfx.attr(values::names::Ns::Draw, "mime-type", self.ty.media) } else { String::new() },
+                if self.original.is_some() { self.pfx.attr(values::names::Ns::Draw, "mime-type", ty.media) } else { String::new() },
                 close = self.close
             ),
-            None => self.ed.inline_image(self.media, self.pfx, self.ty.media, &self.in_image)?,
+            None => self.ed.inline_image(media, self.pfx, ty.media, &self.in_image)?,
         };
         Ok(())
     }
 
     fn replacement(&mut self) -> Result<(), WriteError> {
-        // The PNG replacement second: a consumer draws the first it can.
+        // The PNG replacement second: a consumer draws the first it can. (One in the place of an image that held the shape's words holds them too.)
+        let words = if self.kept_words.stand_in { self.in_image.clone() } else { String::new() };
+        self.ed.count_markup(words.len())?;
+        let close = if words.is_empty() { "/>".to_owned() } else { format!(">{words}</{}:image>", self.pfx.draw) };
         self.replacement = match (&self.png, &self.png_entry) {
             (None, _) => String::new(),
             (Some(_), Some(name)) => format!(
-                "<{0}:image xmlns:xlink=\"{XLINK_URI}\" xlink:href=\"{1}\"{2} xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/>",
+                "<{0}:image xmlns:xlink=\"{XLINK_URI}\" xlink:href=\"{1}\"{2} xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"{close}",
                 self.pfx.draw,
                 escape_value(name, b'"'),
                 self.pfx.attr(crate::read::values::names::Ns::Draw, "mime-type", "image/png")
             ),
-            (Some(png), None) => self.ed.inline_image(png, self.pfx, "image/png", "")?,
+            (Some(png), None) => self.ed.inline_image(png, self.pfx, "image/png", &words)?,
         };
         Ok(())
     }
@@ -406,6 +494,8 @@ impl<'a, 'e, 'w, 't> Picture<'a, 'e, 'w, 't> {
         // The children the file kept (an object's element) come first: a consumer shows the first child it supports, and the replacement picture is the last resort. The
         // frame's own glue points come after its content (`KeptMarkup::after`).
         self.ed.text_style_element(&self.n.shape.sheet, &self.parents)?;
+        // (The image that the check of the bytes made reads the words from, when the shape has some.)
+        let image = self.kept_words.checked(!self.replacement.is_empty()).filter(|_| self.holds_text);
         self.ed.kept_tag(&mut self.tag, self.pfx)?;
         Ok((
             format!(
@@ -418,14 +508,29 @@ impl<'a, 'e, 'w, 't> Picture<'a, 'e, 'w, 't> {
                 behind = self.kept_behind,
                 after = self.kept_after
             ),
-            NewWrote { attrs: std::mem::take(&mut self.wrote), paras: std::mem::take(&mut self.read), tier2: tier2_written, ..NewWrote::default() },
+            NewWrote {
+                attrs: std::mem::take(&mut self.wrote),
+                paras: std::mem::take(&mut self.read),
+                image,
+                tier2: tier2_written,
+                ..NewWrote::default()
+            },
         ))
+    }
+}
+
+impl Editor<'_, '_> {
+    /// Whether the style that a frame named in its file says a `draw:image-opacity`.
+    fn holds_image_opacity(&mut self, asread: Option<&AsRead>) -> Result<bool, WriteError> {
+        let Some(name) = asread.and_then(|read| read.style.as_deref()).filter(|name| !name.is_empty()) else { return Ok(false) };
+        let kept = self.remainder_of(name)?;
+        Ok(kept.is_some_and(|kept| kept.attrs.iter().any(|(ns, local, _)| *ns == Ns::Draw && local == "image-opacity")))
     }
 }
 
 /// A new picture: a `draw:frame` holding a `draw:image`, with its style, its layer, its name and its frame as a custom shape has, and its text in the
 /// `draw:image` (`picture_words`). **In a package** the image names a new entry under `Pictures/` by its `xlink:href` and holds no data;
-/// in a flat drawing it holds its base64 data.
+/// in a flat drawing it holds its base64 data. A picture the drawing only links to is an image that names its address ([`linked`]).
 ///
 /// What the frame's native markup does not say is **tier 2** as a custom shape's is (`native_style`, `Editor::extension_of`): the cells no style attribute says,
 /// the `Img` cells, a layer, the links to a master, sections beside the four connection rows the reader gives every frame. The prediction of the rebuild is a

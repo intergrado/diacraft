@@ -25,28 +25,35 @@ fn with_all(on: bool) -> StatusBarPrefs {
     prefs
 }
 
+/// The fields of `summary` as `DiacraftApp::selection_fields` gives them, each with the item its first word names.
+fn fields(summary: &str) -> Vec<(Option<StatusItem>, String)> {
+    let heads = [("Width:", StatusItem::Width), ("Height:", StatusItem::Height), ("Length:", StatusItem::Length), ("Angle:", StatusItem::Angle)];
+    let item_of = |field: &str| heads.iter().find(|(head, _)| field.starts_with(head)).map(|(_, item)| *item);
+    summary.split("   ").map(|field| (item_of(field), field.to_owned())).collect()
+}
+
 #[test]
 fn the_size_keeps_the_fields_that_are_ticked() {
     let summary = "Width: 1.5 in.   Height: 1 in.   Angle: 0 deg";
     let all = StatusBarPrefs::default();
-    assert_eq!(all.size_fields(summary).as_deref(), Some(summary));
+    assert_eq!(all.size_fields(&fields(summary)).as_deref(), Some(summary));
     let mut prefs = all;
     prefs.set(StatusItem::Height, false);
-    assert_eq!(prefs.size_fields(summary).as_deref(), Some("Width: 1.5 in.   Angle: 0 deg"));
+    assert_eq!(prefs.size_fields(&fields(summary)).as_deref(), Some("Width: 1.5 in.   Angle: 0 deg"));
     prefs.set(StatusItem::Width, false);
-    assert_eq!(prefs.size_fields(summary).as_deref(), Some("Angle: 0 deg"));
+    assert_eq!(prefs.size_fields(&fields(summary)).as_deref(), Some("Angle: 0 deg"));
     prefs.set(StatusItem::Angle, false);
-    assert_eq!(prefs.size_fields(summary), None);
-    assert_eq!(prefs.size_fields("Vertical guide at 4 in").as_deref(), Some("Vertical guide at 4 in"), "a guide's place is no item");
+    assert_eq!(prefs.size_fields(&fields(summary)), None);
+    assert_eq!(prefs.size_fields(&fields("Vertical guide at 4 in")).as_deref(), Some("Vertical guide at 4 in"), "a guide's place is no item");
     let line = "Length: 2.236 in.   Angle: 26.57 deg";
-    assert_eq!(all.size_fields(line).as_deref(), Some(line));
+    assert_eq!(all.size_fields(&fields(line)).as_deref(), Some(line));
     let mut prefs = all;
     prefs.set(StatusItem::Width, false);
     prefs.set(StatusItem::Height, false);
-    assert_eq!(prefs.size_fields(line).as_deref(), Some(line), "Width and Height are no fields of a 1-D shape");
+    assert_eq!(prefs.size_fields(&fields(line)).as_deref(), Some(line), "Width and Height are no fields of a 1-D shape");
     prefs.set(StatusItem::Length, false);
-    assert_eq!(prefs.size_fields(line).as_deref(), Some("Angle: 26.57 deg"));
-    assert_eq!(all.size_fields(""), None);
+    assert_eq!(prefs.size_fields(&fields(line)).as_deref(), Some("Angle: 26.57 deg"));
+    assert_eq!(all.size_fields(&fields("")), None);
 }
 
 #[test]

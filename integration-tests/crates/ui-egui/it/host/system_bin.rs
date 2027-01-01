@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use diacraft_engine::Session;
 use diacraft_ui_egui::DiacraftApp;
-use diacraft_ui_egui::system_bin::{Outcome, SystemBin, Taken, platform_system_name};
+use diacraft_ui_egui::system_bin::{Outcome, SystemBin, Taken};
 use egui::{Key, Modifiers};
 use egui_kittest::kittest::Queryable;
 use serde_json::json;
@@ -45,6 +45,9 @@ pub struct FolderBin {
     deletes: AtomicUsize,
     taken: Mutex<Vec<PathBuf>>,
 }
+
+/// A Mac's bin for a disk with no Trash, whose name is the Mac's, `Trash`: it can only be asked about a permanent delete.
+struct NoTrashOnTheDisk;
 
 impl FolderBin {
     pub fn new(folder: PathBuf) -> Arc<FolderBin> {
@@ -174,6 +177,20 @@ impl SystemBin for FolderBin {
             return Err(words.clone());
         }
         std::fs::remove_file(path).map_err(|e| e.to_string())
+    }
+}
+
+impl SystemBin for NoTrashOnTheDisk {
+    fn name(&self) -> &str {
+        "Trash"
+    }
+
+    fn take(&self, _path: &Path, _copied: &dyn Fn(&Path)) -> Result<Taken, String> {
+        Err("a disk with no Trash is never moved from".to_owned())
+    }
+
+    fn cannot_take(&self, _path: &Path) -> Option<String> {
+        Some("no Trash was found for the disk it is on".to_owned())
     }
 }
 
@@ -391,6 +408,31 @@ fn a_file_the_bin_cannot_take_is_asked_about_again_and_only_the_second_yes_delet
     assert_eq!((bin.calls(), bin.deletes()), (0, 1));
     let said = format!("plan.vsdx in {} was permanently deleted.", dir.path().display());
     assert_eq!(w.state().bin_outcome(), Some(&Outcome::Deleted(said)));
+}
+
+/// On a Mac: the second question names the Trash and says why, in the words of the Mac's check.
+#[test]
+fn the_second_question_names_the_trash_and_says_that_the_disk_has_none() {
+    let dir = TempDir::new("bin-no-trash");
+    let file = dir.file("plan.vsdx");
+    std::fs::write(&file, BYTES).unwrap();
+    let app = DiacraftApp::new(Session::new(), None).with_system_bin(Arc::new(NoTrashOnTheDisk));
+    let mut w = fast_window(app, [1000.0, 700.0]);
+    w.rest();
+    assert!(w.state_mut().ask_to_bin(&file));
+    w.rest();
+    assert!(w.query_by_label("Move plan.vsdx to the Trash?").is_some());
+    press(&mut w, "bin.move");
+    w.rest();
+    assert!(w.state().bin_warning_open(), "the second question");
+    for words in [
+        "plan.vsdx cannot be moved to the Trash. Delete it permanently?",
+        "It cannot be moved because no Trash was found for the disk it is on.",
+        "It cannot be got back.",
+    ] {
+        assert!(w.query_by_label(words).is_some(), "{words}");
+    }
+    assert_eq!(std::fs::read(&file).unwrap(), BYTES);
 }
 
 /// What was there when the second question was asked may not be there when it is answered.
@@ -706,12 +748,7 @@ fn a_bin_that_does_not_answer_is_told_within_a_second() {
     w.advance(Duration::from_millis(100));
     w.step();
     w.step();
-    let waiting = format!(
-        "The Test Bin has not answered about plan.vsdx yet. {} may be asking whether to delete it permanently, in a question that may be behind this window. A safety copy \
-         is kept in {}, whatever the answer.",
-        platform_system_name(),
-        copy.display()
-    );
+    let waiting = format!("The Test Bin has not answered about plan.vsdx yet. A safety copy is kept in {}.", copy.display());
     assert_eq!(w.state().notice(), Some(waiting.as_str()));
     assert_eq!(w.state().bin_outcome(), Some(&Outcome::Working(waiting.clone())));
     assert!(w.state().binning_now() && file.exists(), "the move goes on");
@@ -723,7 +760,7 @@ fn a_bin_that_does_not_answer_is_told_within_a_second() {
 }
 
 /// A bin that tells where its safety copy is only after it has gone unanswered keeps the warning, which now says where the copy is: the copy's line does
-/// not take the place of the words that say the system may be asking a question behind this window.
+/// not take the place of the words that say the bin has not answered.
 #[test]
 fn a_safety_copy_told_after_the_warning_keeps_the_warning() {
     let dir = TempDir::new("bin-late-copy");
@@ -742,18 +779,15 @@ fn a_safety_copy_told_after_the_warning_keeps_the_warning() {
     w.advance(Duration::from_secs(1));
     w.step();
     w.step();
-    let waiting = format!(
-        "The Test Bin has not answered about plan.vsdx yet. {} may be asking whether to delete it permanently, in a question that may be behind this window.",
-        platform_system_name()
-    );
+    let waiting = "The Test Bin has not answered about plan.vsdx yet.".to_owned();
     assert_eq!(w.state().notice(), Some(waiting.as_str()), "the warning is shown before the copy is told");
-    // The slow copy is told at last: the warning stays, now saying where the copy is, for the system may still be asking its question.
+    // The slow copy is told at last: the warning stays, now saying where the copy is, for the bin has still not answered.
     release_copy.send(()).unwrap();
     frames_until(&mut w, |_| bin.copies_told() == 1);
     w.step();
     w.step();
     let copy = dir.file("copies").join("plan.vsdx");
-    let waiting_with_copy = format!("{waiting} A safety copy is kept in {}, whatever the answer.", copy.display());
+    let waiting_with_copy = format!("{waiting} A safety copy is kept in {}.", copy.display());
     assert_eq!(w.state().notice(), Some(waiting_with_copy.as_str()), "the warning stays and now says where the copy is");
     assert_eq!(w.state().bin_outcome(), Some(&Outcome::Working(waiting_with_copy.clone())));
     assert!(w.state().binning_now(), "the move goes on");
@@ -780,10 +814,7 @@ fn a_bin_with_no_copy_that_does_not_answer_is_told_within_a_second() {
     w.advance(Duration::from_secs(1));
     w.step();
     w.step();
-    let waiting = format!(
-        "The Test Bin has not answered about plan.vsdx yet. {} may be asking whether to delete it permanently, in a question that may be behind this window.",
-        platform_system_name()
-    );
+    let waiting = "The Test Bin has not answered about plan.vsdx yet.".to_owned();
     assert_eq!(w.state().notice(), Some(waiting.as_str()));
     assert_eq!(w.state().bin_outcome(), Some(&Outcome::Working(waiting)));
     release.send(()).unwrap();

@@ -85,6 +85,10 @@ pub struct Server {
     pub hung: HashSet<&'static str>,
     /// Our client's connection can no longer be used.
     pub broken: bool,
+    /// Whether the server can tell of each change of a selection's owner, as one with XFIXES does.
+    pub tells: bool,
+    /// The selections our client asked to be told of.
+    told: HashSet<Atom>,
 }
 
 /// Our client's view of the server.
@@ -118,7 +122,15 @@ impl Server {
 
     pub fn own(&mut self, selection: &str, window: Window) {
         let selection = self.atom(selection);
+        self.claim(selection, window);
+    }
+
+    /// `window` owns `selection` from now on (0: nobody does), which a server that tells of changes says, the same owner claiming it again too.
+    fn claim(&mut self, selection: Atom, window: Window) {
         self.owners.insert(selection, window);
+        if self.told.contains(&selection) {
+            self.push(Event::SelectionOwner { selection });
+        }
     }
 
     pub fn push(&mut self, event: Event) {
@@ -299,6 +311,8 @@ impl Default for Server {
             limits: Vec::new(),
             hung: HashSet::new(),
             broken: false,
+            tells: false,
+            told: HashSet::new(),
         }
     }
 }
@@ -330,8 +344,16 @@ impl XPort for Port {
     }
 
     fn set_owner(&mut self, selection: Atom, owner: Window, _time: Time) -> Result<(), ClipboardError> {
-        lock(&self.server).owners.insert(selection, owner);
+        lock(&self.server).claim(selection, owner);
         Ok(())
+    }
+
+    fn watch_selection(&mut self, selection: Atom) -> Result<bool, ClipboardError> {
+        let mut server = lock(&self.server);
+        if server.tells {
+            server.told.insert(selection);
+        }
+        Ok(server.tells)
     }
 
     fn owner(&mut self, selection: Atom) -> Result<Window, ClipboardError> {

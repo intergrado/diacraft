@@ -1,6 +1,7 @@
 //! One column of the dialog.
 
 use diacraft_engine::doc::data_sets::{Column, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH};
+use diacraft_engine::draw::shapedata::without_thousands;
 
 use super::super::types_units::Typing;
 
@@ -41,9 +42,8 @@ impl Line {
         self.width.trim() != self.was.width.to_string()
     }
 
-    /// The width typed, when it is one a column takes. A thousands comma is taken.
+    /// The width typed, when it is one a column takes. A comma is taken where a mark of thousands can stand.
     pub(super) fn width_typed(&self) -> Option<u32> {
-        let digits: String = self.width.trim().chars().filter(|c| *c != ',').collect();
-        digits.parse().ok().filter(|w| (MIN_COLUMN_WIDTH..=MAX_COLUMN_WIDTH).contains(w))
+        without_thousands(self.width.trim())?.parse().ok().filter(|w| (MIN_COLUMN_WIDTH..=MAX_COLUMN_WIDTH).contains(w))
     }
 }

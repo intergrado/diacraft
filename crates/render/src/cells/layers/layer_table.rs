@@ -6,7 +6,7 @@ use diacraft_doc::{CellAddr, CellName, RowKey, SectionKey, SheetRef};
 
 use crate::cells::read::{Cx, Val};
 
-use super::{LayerColour, Verdict};
+use super::{LayerColour, LayerRule, Verdict};
 
 #[derive(Clone, Debug)]
 struct LayerRow {
@@ -64,15 +64,20 @@ impl LayerTable {
         self.rows.is_empty()
     }
 
-    /// What the list `members` (row numbers of this table) makes of a shape. On screen a shape is drawn when a listed layer is visible; on
-    /// paper (`print`) when a listed layer has `Print` not 0, whether it is visible or not.
-    pub(crate) fn verdict(&self, members: &[u32], print: bool) -> Verdict {
+    /// What the list `members` (row numbers of this table) makes of a shape, under `rule`: on screen a shape is drawn when a listed layer is
+    /// visible; on paper and in a PDF when a listed layer has `Print` not 0, whether visible or not; in a picture of pixels
+    /// when a listed layer is both visible and prints.
+    pub(crate) fn verdict(&self, members: &[u32], rule: LayerRule) -> Verdict {
         let rows: Vec<&LayerRow> = members.iter().filter_map(|ix| self.rows.get(ix)).collect();
         // Nothing that names a row is on no layer: drawn, with its own colours.
         if rows.is_empty() {
             return Verdict::PLAIN;
         }
-        let drawn = rows.iter().any(|r| if print { r.print } else { r.visible });
+        let drawn = rows.iter().any(|r| match rule {
+            LayerRule::Visible => r.visible,
+            LayerRule::Print => r.print,
+            LayerRule::Both => r.visible && r.print,
+        });
         // Exactly one layer, and it has a colour.
         let colour = match rows.as_slice() {
             [only] if drawn => only.colour,

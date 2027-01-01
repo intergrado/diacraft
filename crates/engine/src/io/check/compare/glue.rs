@@ -3,11 +3,11 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use diacraft_doc::{Connect, Connects};
+use diacraft_doc::{Connect, Connects, Held, HeldGroup, Kept, Passthrough, RawAttrs, RawNode, Sheet};
 use diacraft_odg::EndGlue;
 
 use super::super::class::Class;
-use super::super::meter::Stop;
+use super::super::meter::{Meter, Stop};
 use super::{Compare, cut};
 
 /// What the reader of a file makes of the formulas of a glued end.
@@ -32,7 +32,7 @@ impl GluedEnd {
     }
 }
 
-impl Compare<'_> {
+impl Compare<'_, '_> {
     /// The glued ends of the shapes of a page: in an `.odg` by what its elements glue an end to, else from the page's connections.
     pub(super) fn glued_ends_of_page(&mut self, page: &diacraft_doc::Page) -> Result<(), Stop> {
         if !self.reads_odg() {
@@ -106,4 +106,44 @@ fn part_named(cell: Option<&str>) -> Option<u32> {
         "PinX" => Some(3),
         cell => cell.strip_prefix("Connections.X")?.parse::<u32>().ok()?.checked_add(99),
     }
+}
+
+/// `kept`, what a shape kept of its element, without the `draw:glue-point` elements that stand for another row of `sheet` than when they were read: **a point that was deleted moves those after it up**, and a
+/// file written whole has their elements under the new numbers and none for the deleted one. The rows are compared, each with the element that it holds. An element that never made a row (its geometry lists a point of that
+/// number, which holds none) is asked for, and so are all where the shape has no rows.
+pub(super) fn without_points_that_moved_up(kept: Kept, sheet: &Sheet, meter: &Meter) -> Kept {
+    let rows = sheet.sections.iter().filter(|section| section.name.as_str() == "Connection").flat_map(|section| section.rows.iter());
+    let by_number: HashMap<u32, Option<&RawAttrs>> = rows
+        .filter(|row| !row.del)
+        .filter_map(|row| {
+            let held = row.ext.get().and_then(|data| data.odf.held.as_ref()).filter(|held| held.group == HeldGroup::Glue);
+            Some((row.ix?, held.map(|held| &held.attrs)))
+        })
+        .collect();
+    if by_number.is_empty() || !meter.charge(by_number.len().saturating_add(kept.kept.len())) {
+        return kept;
+    }
+    let id_of = |attrs: &RawAttrs| attrs.get("draw:id").and_then(|id| id.trim().parse::<u32>().ok());
+    let its_row_has_another = |node: &RawNode| match node {
+        RawNode::Element(element) if &*element.name == "draw:glue-point" => id_of(&element.attrs).filter(|id| *id >= 4).is_some_and(|id| {
+            // (No row of this number, or one that holds another element.)
+            by_number.get(&id).is_none_or(|held| held.is_some_and(|attrs| id_of(attrs) != Some(id)))
+        }),
+        _ => false,
+    };
+    if !kept.kept.iter().any(|placed| its_row_has_another(&placed.node)) {
+        return kept;
+    }
+    let left = kept.kept.iter().filter(|placed| !its_row_has_another(&placed.node)).cloned().collect();
+    Kept { raw: kept.raw, kept: Passthrough::from_nodes(left) }
+}
+
+/// A held value as a row's comparison asks for it: a `draw:glue-point` loses the `draw:id` that numbered the row it was read on, since a deleted row moves the ones after it and the save writes their numbers anew. The row is compared by its place.
+pub(super) fn held_without_glue_id(held: &Held) -> Held {
+    if held.group != HeldGroup::Glue || held.attrs.get("draw:id").is_none() {
+        return held.clone();
+    }
+    let mut copy = held.clone();
+    copy.attrs = RawAttrs::from_pairs(held.attrs.iter().filter(|(name, _)| *name != "draw:id"));
+    copy
 }

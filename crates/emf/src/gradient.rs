@@ -4,7 +4,8 @@
 //! proportion. A band takes the colour at its middle, mixed as straight bytes and alpha, and the end colours hold past the first and
 //! last stops. A linear band is a strip across the path's box; a radial one a ring. Opaque gradients overlap their bands so each
 //! covers the seam of the one before it; one with a see-through stop has bands that meet edge to edge, each a see-through fill (as
-//! amended: cut over what lies under it). An opaque gradient is kept whole in the scene, its bands not one by one.
+//! amended: cut over what lies under it, never over the other bands of its own gradient). An opaque gradient is kept whole in the scene, its
+//! bands not one by one.
 
 use std::sync::Arc;
 
@@ -145,6 +146,7 @@ pub(crate) fn fill(t: &mut EmfTarget, path: &BezPath, m: Affine, plan: &Plan, g:
     } else {
         // A see-through gradient's bands are the pieces of a see-through fill: none of them, an opaque one too, hides a run of text.
         t.scene.begin_pieces();
+        t.scene.begin_bands();
     }
     if t.save() {
         let clipped = t.clip_to(path, m, plan, even_odd);
@@ -164,6 +166,7 @@ pub(crate) fn fill(t: &mut EmfTarget, path: &BezPath, m: Affine, plan: &Plan, g:
     if opaque {
         t.scene.resume();
     } else {
+        t.scene.end_bands();
         t.scene.end_pieces();
     }
 }

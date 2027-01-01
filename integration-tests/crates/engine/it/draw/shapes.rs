@@ -2,6 +2,7 @@
 
 pub(crate) mod classifier_odg_look;
 pub(crate) mod delete_connectors;
+mod delete_worded;
 pub(crate) mod drop_page_scan;
 pub(crate) mod drop_resave;
 pub(crate) mod edit;
@@ -14,10 +15,13 @@ pub(crate) mod edit_random;
 pub(crate) mod edit_render;
 pub(crate) mod edit_review;
 pub(crate) mod edit_scope;
+mod heal;
 pub(crate) mod icon_stencils;
+mod made_fields;
 pub(crate) mod move_delete_trip;
 pub(crate) mod org_names;
 pub(crate) mod reached_pages;
+mod resize_bound;
 pub(crate) mod resize_locks;
 pub(crate) mod resize_set;
 pub(crate) mod shape_places;

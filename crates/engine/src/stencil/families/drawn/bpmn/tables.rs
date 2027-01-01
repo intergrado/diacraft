@@ -1,8 +1,13 @@
 //! The BPMN Shapes masters' tables (sizes, points, Shape Data, menus and their effects, `User` rows, layers, text), first written by a script
 //! and kept by hand since; the drawings are in `bpmn.rs`. Change a value here only with its spec.
 
+use super::annotation;
+use super::kinds::ticks;
 use crate::draw::actions::{Behaviour, Literal, Local};
 use crate::stencil::family_flowchart::Extra;
+use crate::stencil::family_flowchart::flow_line::FLOW;
+pub(in crate::stencil) use crate::stencil::flow_data::DATA_SEQUENCE_FLOW;
+use crate::stencil::flow_data::{ACTIONS_SEQUENCE_FLOW, CATEGORY};
 use crate::stencil::meta::{ActionRow, Catalog, Points, Size, Sizes, UserRow, UserValue};
 pub(in crate::stencil) use crate::stencil::pool_data::DATA_POOL;
 use crate::stencil::{FieldDef, FieldKind, Point, fh, fw, pc};
@@ -11,13 +16,14 @@ use crate::stencil::{FieldDef, FieldKind, Point, fh, fw, pc};
 /// sub-process, and the other way round while it is not.
 const COLLAPSED: &str = "STRSAME(Prop.BpmnActivityType,\"Sub-Process\")";
 const NOT_COLLAPSED: &str = "NOT(STRSAME(Prop.BpmnActivityType,\"Sub-Process\"))";
-/// The Activity Type item that says Task is ticked while the row says so.
-const IS_TASK: &str = "STRSAME(Prop.BpmnActivityType,\"Task\")";
 /// The Shape Data rows an activity shows follow its kind: a sub-process hides Task Type and shows Sub-Process Type and Ad Hoc, a task the other way round.
 const ACTIVITY_ROWS_HIDDEN: &[(&str, &str)] = &[("BpmnTaskType", COLLAPSED), ("BpmnSubProcessType", NOT_COLLAPSED), ("BpmnAdHoc", NOT_COLLAPSED)];
 /// The Boundary list of an activity: a sub-process offers Event and Transaction besides Default and Call.
 const ACTIVITY_LISTS: &[(&str, &str)] =
     &[("BpmnBoundaryType", "IF(STRSAME(Prop.BpmnActivityType,\"Sub-Process\"),\"Default;Call;Event;Transaction\",\"Default;Call\")")];
+/// Two `User` rows of an activity follow its kind: how many of the markers of a sub-process show, and the category other shapes ask for.
+const ACTIVITY_ICONS: UserValue = UserValue::Formula("IF(STRSAME(Prop.BpmnActivityType,\"Sub-Process\"),1,0)");
+const ACTIVITY_CATEGORY: UserValue = UserValue::Formula("IF(STRSAME(Prop.BpmnActivityType,\"Sub-Process\"),\"Collapsed Sub-Process\",\"Task\")");
 
 /// The sort keys of the menu rows of an activity, the Expanded Sub-Process and the Call Activity too (M11). Its other rows, Resize with Text and Set to Default
 /// Size, have none.
@@ -228,11 +234,11 @@ static ACTIONS_TASK: [ActionRow; 28] = [
     ActionRow::new("BoundaryCall", "Call").does(Behaviour::Choose { cell: Local::Prop("BpmnBoundaryType"), value: Literal::Text("Call") }),
 ];
 static USER_TASK: [UserRow; 12] = [
-    UserRow { name: "BpmnNumIconsVisible", value: UserValue::Formula("0") },
+    UserRow { name: "BpmnNumIconsVisible", value: ACTIVITY_ICONS },
     UserRow { name: "BpmnIsExtendedSubProcess", value: UserValue::Formula("FALSE") },
     UserRow { name: "msvStructureType", value: UserValue::Formula("0") },
     UserRow { name: "msvSDContainerResize", value: UserValue::Formula("0") },
-    UserRow { name: "msvShapeCategories", value: UserValue::Text("Task") },
+    UserRow { name: "msvShapeCategories", value: ACTIVITY_CATEGORY },
     UserRow { name: "BpmnIconHeight", value: UserValue::Formula("4.064 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
     UserRow { name: "BpmnIconPinY", value: UserValue::Formula("3.175 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
     UserRow { name: "BpmnBoundaryType", value: UserValue::Formula("0") },
@@ -242,18 +248,18 @@ static USER_TASK: [UserRow; 12] = [
     UserRow { name: "IsInstance", value: UserValue::Formula("TRUE") },
 ];
 pub(in crate::stencil) static POINTS_TASK: [Point; 12] = [
-    pc(fw(0.0), fh(0.25), -1.0, 0.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(0.0), fh(0.75), -1.0, 0.0),
-    pc(fw(0.25), fh(1.0), 0.0, 1.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.75), fh(1.0), 0.0, 1.0),
-    pc(fw(1.0), fh(0.75), 1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(1.0), fh(0.25), 1.0, 0.0),
-    pc(fw(0.75), fh(0.0), 0.0, -1.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(0.25), fh(0.0), 0.0, -1.0),
+    pc(fw(0.0), fh(0.25), 1.0, 0.0),
+    pc(fw(0.0), fh(0.5), 1.0, 0.0),
+    pc(fw(0.0), fh(0.75), 1.0, 0.0),
+    pc(fw(0.25), fh(1.0), 0.0, -1.0),
+    pc(fw(0.5), fh(1.0), 0.0, -1.0),
+    pc(fw(0.75), fh(1.0), 0.0, -1.0),
+    pc(fw(1.0), fh(0.75), -1.0, 0.0),
+    pc(fw(1.0), fh(0.5), -1.0, 0.0),
+    pc(fw(1.0), fh(0.25), -1.0, 0.0),
+    pc(fw(0.75), fh(0.0), 0.0, 1.0),
+    pc(fw(0.5), fh(0.0), 0.0, 1.0),
+    pc(fw(0.25), fh(0.0), 0.0, 1.0),
 ];
 static CATALOG_TASK: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(Size { width: 1.0, height: 0.75 }) },
@@ -312,7 +318,7 @@ static USER_GATEWAY: [UserRow; 4] = [
     UserRow { name: "ResizeTxtHeight", value: UserValue::Height },
 ];
 pub(in crate::stencil) static POINTS_GATEWAY: [Point; 4] =
-    [pc(fw(0.5), fh(1.0), 0.0, 1.0), pc(fw(1.0), fh(0.5), 1.0, 0.0), pc(fw(0.5), fh(0.0), 0.0, -1.0), pc(fw(0.0), fh(0.5), -1.0, 0.0)];
+    [pc(fw(0.5), fh(1.0), 0.0, -1.0), pc(fw(1.0), fh(0.5), -1.0, 0.0), pc(fw(0.5), fh(0.0), 0.0, 1.0), pc(fw(0.0), fh(0.5), 1.0, 0.0)];
 static CATALOG_GATEWAY: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(Size { width: 1.0, height: 0.75 }) },
     data: &DATA_GATEWAY,
@@ -440,10 +446,10 @@ static USER_START_EVENT: [UserRow; 2] =
     [UserRow { name: "BPMNFillPattern", value: UserValue::Formula("1") }, UserRow { name: "msvShapeCategories", value: UserValue::Text("Event") }];
 pub(in crate::stencil) static POINTS_START_EVENT: [Point; 5] = [
     pc(fw(0.5), fh(0.5), 0.0, 0.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, -1.0),
+    pc(fw(0.0), fh(0.5), 1.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 1.0),
+    pc(fw(1.0), fh(0.5), -1.0, 0.0),
 ];
 static CATALOG_START_EVENT: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3125, height: 0.3125 }) },
@@ -572,10 +578,10 @@ static USER_END_EVENT: [UserRow; 2] =
     [UserRow { name: "BPMNFillPattern", value: UserValue::Formula("1") }, UserRow { name: "msvShapeCategories", value: UserValue::Text("Event") }];
 pub(in crate::stencil) static POINTS_END_EVENT: [Point; 5] = [
     pc(fw(0.5), fh(0.5), 0.0, 0.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, -1.0),
+    pc(fw(0.0), fh(0.5), 1.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 1.0),
+    pc(fw(1.0), fh(0.5), -1.0, 0.0),
 ];
 static CATALOG_END_EVENT: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3125, height: 0.3125 }) },
@@ -704,10 +710,10 @@ static USER_INTERMEDIATE_EVENT: [UserRow; 2] =
     [UserRow { name: "BPMNFillPattern", value: UserValue::Formula("1") }, UserRow { name: "msvShapeCategories", value: UserValue::Text("Event") }];
 pub(in crate::stencil) static POINTS_INTERMEDIATE_EVENT: [Point; 5] = [
     pc(fw(0.5), fh(0.5), 0.0, 0.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
+    pc(fw(0.5), fh(1.0), 0.0, -1.0),
+    pc(fw(0.0), fh(0.5), 1.0, 0.0),
+    pc(fw(0.5), fh(0.0), 0.0, 1.0),
+    pc(fw(1.0), fh(0.5), -1.0, 0.0),
 ];
 static CATALOG_INTERMEDIATE_EVENT: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.3125, height: 0.3125 }) },
@@ -821,11 +827,11 @@ static ACTIONS_SUB_PROCESS: [ActionRow; 28] = [
     ActionRow::new("BoundaryCall", "Call").does(Behaviour::Choose { cell: Local::Prop("BpmnBoundaryType"), value: Literal::Text("Call") }),
 ];
 static USER_SUB_PROCESS: [UserRow; 12] = [
-    UserRow { name: "BpmnNumIconsVisible", value: UserValue::Formula("1") },
+    UserRow { name: "BpmnNumIconsVisible", value: ACTIVITY_ICONS },
     UserRow { name: "BpmnIsExtendedSubProcess", value: UserValue::Formula("FALSE") },
     UserRow { name: "msvStructureType", value: UserValue::Formula("0") },
     UserRow { name: "msvSDContainerResize", value: UserValue::Formula("0") },
-    UserRow { name: "msvShapeCategories", value: UserValue::Text("Collapsed Sub-Process") },
+    UserRow { name: "msvShapeCategories", value: ACTIVITY_CATEGORY },
     UserRow { name: "BpmnIconHeight", value: UserValue::Formula("4.064 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
     UserRow { name: "BpmnIconPinY", value: UserValue::Formula("3.175 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
     UserRow { name: "BpmnBoundaryType", value: UserValue::Formula("0") },
@@ -835,18 +841,18 @@ static USER_SUB_PROCESS: [UserRow; 12] = [
     UserRow { name: "IsInstance", value: UserValue::Formula("TRUE") },
 ];
 pub(in crate::stencil) static POINTS_SUB_PROCESS: [Point; 12] = [
-    pc(fw(0.0), fh(0.25), -1.0, 0.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(0.0), fh(0.75), -1.0, 0.0),
-    pc(fw(0.25), fh(1.0), 0.0, 1.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.75), fh(1.0), 0.0, 1.0),
-    pc(fw(1.0), fh(0.75), 1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(1.0), fh(0.25), 1.0, 0.0),
-    pc(fw(0.75), fh(0.0), 0.0, -1.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(0.25), fh(0.0), 0.0, -1.0),
+    pc(fw(0.0), fh(0.25), 1.0, 0.0),
+    pc(fw(0.0), fh(0.5), 1.0, 0.0),
+    pc(fw(0.0), fh(0.75), 1.0, 0.0),
+    pc(fw(0.25), fh(1.0), 0.0, -1.0),
+    pc(fw(0.5), fh(1.0), 0.0, -1.0),
+    pc(fw(0.75), fh(1.0), 0.0, -1.0),
+    pc(fw(1.0), fh(0.75), -1.0, 0.0),
+    pc(fw(1.0), fh(0.5), -1.0, 0.0),
+    pc(fw(1.0), fh(0.25), -1.0, 0.0),
+    pc(fw(0.75), fh(0.0), 0.0, 1.0),
+    pc(fw(0.5), fh(0.0), 0.0, 1.0),
+    pc(fw(0.25), fh(0.0), 0.0, 1.0),
 ];
 static CATALOG_SUB_PROCESS: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(Size { width: 1.0, height: 0.75 }) },
@@ -967,18 +973,18 @@ static USER_EXPANDED_SUB_PROCESS: [UserRow; 12] = [
     UserRow { name: "msvInLiveRender", value: UserValue::Formula("FALSE") },
 ];
 pub(in crate::stencil) static POINTS_EXPANDED_SUB_PROCESS: [Point; 12] = [
-    pc(fw(0.0), fh(0.25), -1.0, 0.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(0.0), fh(0.75), -1.0, 0.0),
-    pc(fw(0.25), fh(1.0), 0.0, 1.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.75), fh(1.0), 0.0, 1.0),
-    pc(fw(1.0), fh(0.75), 1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(1.0), fh(0.25), 1.0, 0.0),
-    pc(fw(0.75), fh(0.0), 0.0, -1.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(0.25), fh(0.0), 0.0, -1.0),
+    pc(fw(0.0), fh(0.25), 1.0, 0.0),
+    pc(fw(0.0), fh(0.5), 1.0, 0.0),
+    pc(fw(0.0), fh(0.75), 1.0, 0.0),
+    pc(fw(0.25), fh(1.0), 0.0, -1.0),
+    pc(fw(0.5), fh(1.0), 0.0, -1.0),
+    pc(fw(0.75), fh(1.0), 0.0, -1.0),
+    pc(fw(1.0), fh(0.75), -1.0, 0.0),
+    pc(fw(1.0), fh(0.5), -1.0, 0.0),
+    pc(fw(1.0), fh(0.25), -1.0, 0.0),
+    pc(fw(0.75), fh(0.0), 0.0, 1.0),
+    pc(fw(0.5), fh(0.0), 0.0, 1.0),
+    pc(fw(0.25), fh(0.0), 0.0, 1.0),
 ];
 static CATALOG_EXPANDED_SUB_PROCESS: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(Size { width: 6.0, height: 4.0 }) },
@@ -1020,7 +1026,7 @@ static ACTIONS_DATA_OBJECT: [ActionRow; 1] =
     [ActionRow::new("Checkbox", "Collection").does(Behaviour::Toggle { cell: Local::Prop("BpmnCollection") })];
 static USER_DATA_OBJECT: [UserRow; 1] = [UserRow { name: "msvShapeCategories", value: UserValue::Text("Data Object") }];
 pub(in crate::stencil) static POINTS_DATA_OBJECT: [Point; 4] =
-    [pc(fw(0.0), fh(0.5), -1.0, 0.0), pc(fw(0.5), fh(0.0), 0.0, -1.0), pc(fw(0.5), fh(1.0), 0.0, 1.0), pc(fw(1.0), fh(0.5), 1.0, 0.0)];
+    [pc(fw(0.0), fh(0.5), 1.0, 0.0), pc(fw(0.5), fh(0.0), 0.0, 1.0), pc(fw(0.5), fh(1.0), 0.0, -1.0), pc(fw(1.0), fh(0.5), -1.0, 0.0)];
 static CATALOG_DATA_OBJECT: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.5, height: 0.65 }) },
     data: &DATA_DATA_OBJECT,
@@ -1057,7 +1063,7 @@ static USER_DATA_STORE: [UserRow; 5] = [
     UserRow { name: "ResizeTxtHeight", value: UserValue::Height },
     UserRow { name: "HasText", value: UserValue::Formula("FALSE") },
 ];
-pub(in crate::stencil) static POINTS_DATA_STORE: [Point; 2] = [pc(fw(0.0), fh(0.5), -1.0, 0.0), pc(fw(1.0), fh(0.5), 1.0, 0.0)];
+pub(in crate::stencil) static POINTS_DATA_STORE: [Point; 2] = [pc(fw(0.0), fh(0.5), 1.0, 0.0), pc(fw(1.0), fh(0.5), -1.0, 0.0)];
 static CATALOG_DATA_STORE: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(Size { width: 1.0, height: 0.75 }) },
     data: &DATA_DATA_STORE,
@@ -1093,7 +1099,7 @@ static USER_MESSAGE: [UserRow; 3] = [
     UserRow { name: "DiaCraftLightFill", value: UserValue::Formula("THEMEVAL(\"FillColor\",RGB(255,255,255))") },
 ];
 pub(in crate::stencil) static POINTS_MESSAGE: [Point; 3] =
-    [pc(fw(0.0), fh(0.5), -1.0, 0.0), pc(fw(0.5), fh(0.5), 0.0, 0.0), pc(fw(1.0), fh(0.5), 1.0, 0.0)];
+    [pc(fw(0.0), fh(0.5), 1.0, 0.0), pc(fw(0.5), fh(0.5), 0.0, 0.0), pc(fw(1.0), fh(0.5), -1.0, 0.0)];
 static CATALOG_MESSAGE: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(Size { width: 0.75, height: 0.5 }) },
     data: &DATA_MESSAGE,
@@ -1202,16 +1208,16 @@ static ACTIONS_TEXT_ANNOTATION: [ActionRow; 32] = [
     ActionRow::new("CStyle19", "Bend callout").hidden(),
     ActionRow::new("CStyle20", "Triangle callout").hidden(),
     ActionRow::new("OrientationRoot", "Orientation"),
-    ActionRow::new("OrientTop", "Top"),
-    ActionRow::new("OrientBottom", "Bottom"),
-    ActionRow::new("OrientLeft", "Left"),
-    ActionRow::new("OrientRight", "Right"),
-    ActionRow::new("OrientAuto", "Automatic").checked(),
+    ActionRow::new("OrientTop", "Top").does(Behaviour::Choose { cell: Local::User("Orientation"), value: Literal::Number(1.0) }),
+    ActionRow::new("OrientBottom", "Bottom").does(Behaviour::Choose { cell: Local::User("Orientation"), value: Literal::Number(2.0) }),
+    ActionRow::new("OrientLeft", "Left").does(Behaviour::Choose { cell: Local::User("Orientation"), value: Literal::Number(3.0) }),
+    ActionRow::new("OrientRight", "Right").does(Behaviour::Choose { cell: Local::User("Orientation"), value: Literal::Number(4.0) }),
+    ActionRow::new("OrientAuto", "Automatic").does(Behaviour::Choose { cell: Local::User("Orientation"), value: Literal::Number(0.0) }),
     ActionRow::new("LeaderRoot", "Callout Line").hidden(),
     ActionRow::new("LeaderHidden", "Hidden").hidden(),
     ActionRow::new("LeaderCenter", "Line from Center").hidden(),
     ActionRow::new("LeaderMidpoints", "Line from Edge Midpoints").checked().hidden(),
-    ActionRow::new("ResizeWithText", "Resize with Text").checked(),
+    ActionRow::new("ResizeWithText", "Resize with Text").does(Behaviour::Toggle { cell: Local::User("ResizeWithText") }),
 ];
 static USER_TEXT_ANNOTATION: [UserRow; 15] = [
     UserRow { name: "msvStructureType", value: UserValue::Text("Callout") },
@@ -1224,21 +1230,20 @@ static USER_TEXT_ANNOTATION: [UserRow; 15] = [
     UserRow { name: "HideLeader", value: UserValue::Formula("FALSE") },
     UserRow { name: "AttachToSide", value: UserValue::Formula("TRUE") },
     UserRow { name: "ResizeWithText", value: UserValue::Formula("TRUE") },
-    UserRow { name: "Side", value: UserValue::Formula("3") },
+    UserRow { name: "Side", value: UserValue::Formula(annotation::SIDE) },
     UserRow { name: "LeaderBegin", value: UserValue::Text("Unused") },
-    UserRow { name: "IsEndInterior", value: UserValue::Formula("FALSE") },
+    UserRow { name: "IsEndInterior", value: UserValue::Formula(annotation::IS_END_INTERIOR) },
     UserRow { name: "Extension", value: UserValue::Formula("1.5875 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
     UserRow { name: "Inset", value: UserValue::Formula("1.5875 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
 ];
 pub(in crate::stencil) static POINTS_TEXT_ANNOTATION: [Point; 0] = [];
 static CATALOG_TEXT_ANNOTATION: Catalog = Catalog {
-    sizes: Sizes::Observed { us: None, metric: Some(Size { width: 1.0, height: 0.3125 }) },
+    sizes: Sizes::Observed { us: Some(Size { width: 1.0, height: 0.3125 }), metric: Some(Size { width: 1.0, height: 0.3125 }) },
     data: &DATA_TEXT_ANNOTATION,
     actions: &ACTIONS_TEXT_ANNOTATION,
     user: &USER_TEXT_ANNOTATION,
     layers: &["Callout"],
     points: Points::Observed(0),
-    unknown: &["the US file's size and cells", "what each control handle's drag does"],
     ..Catalog::NONE
 };
 /// Pool (bpmn.pool): the drop size in inches (M5).
@@ -1280,47 +1285,8 @@ static CATALOG_POOL: Catalog = Catalog {
 };
 /// Sequence Flow (bpmn.sequence-flow): the drop size in inches (M5).
 pub(in crate::stencil) const SIZE_SEQUENCE_FLOW: (f64, f64) = (1.0, 0.0);
-pub(in crate::stencil) static DATA_SEQUENCE_FLOW: [FieldDef; 8] = [
-    FieldDef { row: "BpmnId", label: "Id", kind: FieldKind::String, value: "", prompt: "" },
-    FieldDef { row: "BpmnCategories", label: "Categories", kind: FieldKind::String, value: "", prompt: "" },
-    FieldDef { row: "BpmnDocumentation", label: "Documentation", kind: FieldKind::String, value: "", prompt: "" },
-    FieldDef { row: "BpmnName", label: "Name", kind: FieldKind::String, value: "", prompt: "" },
-    FieldDef {
-        row: "BpmnConnectingObjectType",
-        label: "ConnectingObjectType",
-        kind: FieldKind::FixedList("Sequence Flow;Message Flow;Association"),
-        value: "Sequence Flow",
-        prompt: "",
-    },
-    FieldDef { row: "BpmnConditionType", label: "ConditionType", kind: FieldKind::FixedList("None;Expression;Default"), value: "None", prompt: "" },
-    FieldDef { row: "BpmnDirection", label: "Direction", kind: FieldKind::FixedList("None;One;Both"), value: "One", prompt: "" },
-    FieldDef {
-        row: "BpmnElementType",
-        label: "ElementType",
-        kind: FieldKind::FixedList("Sub-Process;Event;Gateway;Process Diagram;Pool;Lane;Artifact;Connecting Object"),
-        value: "Connecting Object",
-        prompt: "",
-    },
-];
-static ACTIONS_SEQUENCE_FLOW: [ActionRow; 11] = [
-    ActionRow::new("SequenceFlow", "Sequence Flow")
-        .does(Behaviour::Choose { cell: Local::Prop("BpmnConnectingObjectType"), value: Literal::Text("Sequence Flow") }),
-    ActionRow::new("MessageFlow", "Message Flow")
-        .does(Behaviour::Choose { cell: Local::Prop("BpmnConnectingObjectType"), value: Literal::Text("Message Flow") }),
-    ActionRow::new("Association", "Association")
-        .does(Behaviour::Choose { cell: Local::Prop("BpmnConnectingObjectType"), value: Literal::Text("Association") }),
-    ActionRow::new("ConditionType", "Condition Type"),
-    ActionRow::new("ConditionNone", "None").does(Behaviour::Choose { cell: Local::Prop("BpmnConditionType"), value: Literal::Text("None") }),
-    ActionRow::new("ConditionExpression", "Conditional")
-        .does(Behaviour::Choose { cell: Local::Prop("BpmnConditionType"), value: Literal::Text("Expression") }),
-    ActionRow::new("ConditionDefault", "Default").does(Behaviour::Choose { cell: Local::Prop("BpmnConditionType"), value: Literal::Text("Default") }),
-    ActionRow::new("Direction", "Direction").hidden(),
-    ActionRow::new("DirectionNone", "None").hidden().does(Behaviour::Choose { cell: Local::Prop("BpmnDirection"), value: Literal::Text("None") }),
-    ActionRow::new("DirectionOne", "One").hidden().does(Behaviour::Choose { cell: Local::Prop("BpmnDirection"), value: Literal::Text("One") }),
-    ActionRow::new("DirectionBoth", "Both").hidden().does(Behaviour::Choose { cell: Local::Prop("BpmnDirection"), value: Literal::Text("Both") }),
-];
 static USER_SEQUENCE_FLOW: [UserRow; 5] = [
-    UserRow { name: "msvShapeCategories", value: UserValue::Text("Connecting Object") },
+    CATEGORY,
     UserRow { name: "PositionX", value: UserValue::Formula("12.7 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
     UserRow { name: "PositionY", value: UserValue::Formula("2.5 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
     UserRow { name: "NearestPointOnPath", value: UserValue::Formula("0.5") },
@@ -1382,7 +1348,7 @@ static ACTIONS_MESSAGE_FLOW: [ActionRow; 11] = [
     ActionRow::new("DirectionBoth", "Both").hidden().does(Behaviour::Choose { cell: Local::Prop("BpmnDirection"), value: Literal::Text("Both") }),
 ];
 static USER_MESSAGE_FLOW: [UserRow; 5] = [
-    UserRow { name: "msvShapeCategories", value: UserValue::Text("Connecting Object") },
+    CATEGORY,
     UserRow { name: "PositionX", value: UserValue::Formula("12.7 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
     UserRow { name: "PositionY", value: UserValue::Formula("2.5 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
     UserRow { name: "NearestPointOnPath", value: UserValue::Formula("0.5") },
@@ -1444,7 +1410,7 @@ static ACTIONS_ASSOCIATION: [ActionRow; 11] = [
     ActionRow::new("DirectionBoth", "Both").does(Behaviour::Choose { cell: Local::Prop("BpmnDirection"), value: Literal::Text("Both") }),
 ];
 static USER_ASSOCIATION: [UserRow; 5] = [
-    UserRow { name: "msvShapeCategories", value: UserValue::Text("Connecting Object") },
+    CATEGORY,
     UserRow { name: "PositionX", value: UserValue::Formula("12.7 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
     UserRow { name: "PositionY", value: UserValue::Formula("2.5 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
     UserRow { name: "NearestPointOnPath", value: UserValue::Formula("0.5") },
@@ -1563,11 +1529,11 @@ static ACTIONS_CALL_ACTIVITY: [ActionRow; 28] = [
     ActionRow::new("BoundaryCall", "Call").does(Behaviour::Choose { cell: Local::Prop("BpmnBoundaryType"), value: Literal::Text("Call") }),
 ];
 static USER_CALL_ACTIVITY: [UserRow; 12] = [
-    UserRow { name: "BpmnNumIconsVisible", value: UserValue::Formula("1") },
+    UserRow { name: "BpmnNumIconsVisible", value: ACTIVITY_ICONS },
     UserRow { name: "BpmnIsExtendedSubProcess", value: UserValue::Formula("FALSE") },
     UserRow { name: "msvStructureType", value: UserValue::Formula("0") },
     UserRow { name: "msvSDContainerResize", value: UserValue::Formula("0") },
-    UserRow { name: "msvShapeCategories", value: UserValue::Text("Collapsed Sub-Process") },
+    UserRow { name: "msvShapeCategories", value: ACTIVITY_CATEGORY },
     UserRow { name: "BpmnIconHeight", value: UserValue::Formula("4.064 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
     UserRow { name: "BpmnIconPinY", value: UserValue::Formula("3.175 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
     UserRow { name: "BpmnBoundaryType", value: UserValue::Formula("0") },
@@ -1577,18 +1543,18 @@ static USER_CALL_ACTIVITY: [UserRow; 12] = [
     UserRow { name: "IsInstance", value: UserValue::Formula("TRUE") },
 ];
 pub(in crate::stencil) static POINTS_CALL_ACTIVITY: [Point; 12] = [
-    pc(fw(0.0), fh(0.25), -1.0, 0.0),
-    pc(fw(0.0), fh(0.5), -1.0, 0.0),
-    pc(fw(0.0), fh(0.75), -1.0, 0.0),
-    pc(fw(0.25), fh(1.0), 0.0, 1.0),
-    pc(fw(0.5), fh(1.0), 0.0, 1.0),
-    pc(fw(0.75), fh(1.0), 0.0, 1.0),
-    pc(fw(1.0), fh(0.75), 1.0, 0.0),
-    pc(fw(1.0), fh(0.5), 1.0, 0.0),
-    pc(fw(1.0), fh(0.25), 1.0, 0.0),
-    pc(fw(0.75), fh(0.0), 0.0, -1.0),
-    pc(fw(0.5), fh(0.0), 0.0, -1.0),
-    pc(fw(0.25), fh(0.0), 0.0, -1.0),
+    pc(fw(0.0), fh(0.25), 1.0, 0.0),
+    pc(fw(0.0), fh(0.5), 1.0, 0.0),
+    pc(fw(0.0), fh(0.75), 1.0, 0.0),
+    pc(fw(0.25), fh(1.0), 0.0, -1.0),
+    pc(fw(0.5), fh(1.0), 0.0, -1.0),
+    pc(fw(0.75), fh(1.0), 0.0, -1.0),
+    pc(fw(1.0), fh(0.75), -1.0, 0.0),
+    pc(fw(1.0), fh(0.5), -1.0, 0.0),
+    pc(fw(1.0), fh(0.25), -1.0, 0.0),
+    pc(fw(0.75), fh(0.0), 0.0, 1.0),
+    pc(fw(0.5), fh(0.0), 0.0, 1.0),
+    pc(fw(0.25), fh(0.0), 0.0, 1.0),
 ];
 static CATALOG_CALL_ACTIVITY: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(Size { width: 1.0, height: 0.75 }) },
@@ -1711,7 +1677,7 @@ static ACTIONS_DATA_ASSOCIATION: [ActionRow; 11] = [
     ActionRow::new("DirectionBoth", "Both").does(Behaviour::Choose { cell: Local::Prop("BpmnDirection"), value: Literal::Text("Both") }),
 ];
 static USER_DATA_ASSOCIATION: [UserRow; 5] = [
-    UserRow { name: "msvShapeCategories", value: UserValue::Text("Connecting Object") },
+    CATEGORY,
     UserRow { name: "PositionX", value: UserValue::Formula("12.7 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
     UserRow { name: "PositionY", value: UserValue::Formula("2.5 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
     UserRow { name: "NearestPointOnPath", value: UserValue::Formula("0.5") },
@@ -1789,13 +1755,7 @@ pub(in crate::stencil) static EXTRAS: [Extra; 19] = [
         ],
         hidden_data_when: ACTIVITY_ROWS_HIDDEN,
         data_formats_when: ACTIVITY_LISTS,
-        checks: &[
-            ("AdHoc", "Prop.BpmnAdHoc"),
-            ("Compensation", "Prop.BpmnIsForCompensation"),
-            ("Transaction", "Prop.BpmnIsATransaction"),
-            ("Task", IS_TASK),
-            ("CollapsedSubProcess", COLLAPSED),
-        ],
+        checks: ticks::ACTIVITY,
         flyout_when: &[("BoundaryCall", COLLAPSED)],
         begins_when: &[("BoundaryCall", NOT_COLLAPSED)],
         keys: &KEYS_ACTIVITY,
@@ -1817,17 +1777,7 @@ pub(in crate::stencil) static EXTRAS: [Extra; 19] = [
         ],
         begins: &["ResizeWithText", "Type"],
         hidden_data: &["BpmnElementType", "BpmnId", "BpmnName"],
-        checks: &[
-            (
-                "ExclusiveData",
-                "AND(STRSAME(Prop.BpmnGatewayType,\"Exclusive\"),STRSAME(Prop.BpmnExclusiveType,\"Data\"),NOT(Prop.BpmnMarkerVisible))",
-            ),
-            (
-                "ExclusiveDataWithMarker",
-                "AND(STRSAME(Prop.BpmnGatewayType,\"Exclusive\"),STRSAME(Prop.BpmnExclusiveType,\"Data\"),Prop.BpmnMarkerVisible)",
-            ),
-            ("ExclusiveEvent", "AND(STRSAME(Prop.BpmnGatewayType,\"Exclusive\"),STRSAME(Prop.BpmnExclusiveType,\"Event\"))"),
-        ],
+        checks: ticks::GATEWAY,
         keys: &KEYS_GATEWAY,
         ..Extra::NONE
     },
@@ -1860,6 +1810,7 @@ pub(in crate::stencil) static EXTRAS: [Extra; 19] = [
         hidden_data: EVENT_ROWS_HIDDEN,
         hidden_data_when: super::kinds::EVENT_ROWS,
         invisible_when: super::kinds::EVENT_MENU,
+        checks: ticks::EVENT,
         keys: &KEYS_EVENT,
         ..Extra::NONE
     },
@@ -1892,6 +1843,7 @@ pub(in crate::stencil) static EXTRAS: [Extra; 19] = [
         hidden_data: EVENT_ROWS_HIDDEN,
         hidden_data_when: super::kinds::EVENT_ROWS,
         invisible_when: super::kinds::EVENT_MENU,
+        checks: ticks::EVENT,
         keys: &KEYS_EVENT,
         ..Extra::NONE
     },
@@ -1924,6 +1876,7 @@ pub(in crate::stencil) static EXTRAS: [Extra; 19] = [
         hidden_data: EVENT_ROWS_HIDDEN,
         hidden_data_when: super::kinds::EVENT_ROWS,
         invisible_when: super::kinds::EVENT_MENU,
+        checks: ticks::EVENT,
         keys: &KEYS_EVENT,
         ..Extra::NONE
     },
@@ -1966,13 +1919,7 @@ pub(in crate::stencil) static EXTRAS: [Extra; 19] = [
         ],
         hidden_data_when: ACTIVITY_ROWS_HIDDEN,
         data_formats_when: ACTIVITY_LISTS,
-        checks: &[
-            ("AdHoc", "Prop.BpmnAdHoc"),
-            ("Compensation", "Prop.BpmnIsForCompensation"),
-            ("Transaction", "Prop.BpmnIsATransaction"),
-            ("Task", IS_TASK),
-            ("CollapsedSubProcess", COLLAPSED),
-        ],
+        checks: ticks::ACTIVITY,
         flyout_when: &[("BoundaryCall", COLLAPSED)],
         begins_when: &[("BoundaryCall", NOT_COLLAPSED)],
         keys: &KEYS_ACTIVITY,
@@ -2016,7 +1963,7 @@ pub(in crate::stencil) static EXTRAS: [Extra; 19] = [
             "BpmnElementType",
             "BpmnAdHocOrdering",
         ],
-        checks: &[("AdHoc", "Prop.BpmnAdHoc"), ("Compensation", "Prop.BpmnIsForCompensation"), ("Transaction", "Prop.BpmnIsATransaction")],
+        checks: ticks::EXPANDED,
         keys: &KEYS_ACTIVITY,
         x_moves: super::kinds::EXPANDED_MARKERS,
         ..Extra::NONE
@@ -2060,13 +2007,7 @@ pub(in crate::stencil) static EXTRAS: [Extra; 19] = [
         ],
         hidden_data_when: ACTIVITY_ROWS_HIDDEN,
         data_formats_when: ACTIVITY_LISTS,
-        checks: &[
-            ("AdHoc", "Prop.BpmnAdHoc"),
-            ("Compensation", "Prop.BpmnIsForCompensation"),
-            ("Transaction", "Prop.BpmnIsATransaction"),
-            ("Task", IS_TASK),
-            ("CollapsedSubProcess", COLLAPSED),
-        ],
+        checks: ticks::ACTIVITY,
         flyout_when: &[("BoundaryCall", COLLAPSED)],
         begins_when: &[("BoundaryCall", NOT_COLLAPSED)],
         keys: &KEYS_ACTIVITY,
@@ -2106,7 +2047,6 @@ pub(in crate::stencil) static EXTRAS: [Extra; 19] = [
     },
     Extra {
         identity: (15, 32),
-        margin_pt: 6.0,
         align: (0, 1),
         margins: Some([6.0, 6.0, 4.0, 4.0]),
         flyout: &[
@@ -2156,6 +2096,7 @@ pub(in crate::stencil) static EXTRAS: [Extra; 19] = [
             "BpmnCategoryRef",
             "BpmnElementType",
         ],
+        checks: ticks::ANNOTATION,
         keys: &KEYS_TEXT_ANNOTATION,
         ..Extra::NONE
     },
@@ -2195,48 +2136,8 @@ pub(in crate::stencil) static EXTRAS: [Extra; 19] = [
         checks: &[("Row_1", "Prop.BpmnMultiInstance")],
         ..Extra::NONE
     },
-    Extra {
-        identity: (15, 35),
-        margin_pt: 4.0,
-        align: (1, 1),
-        flyout: &["ConditionNone", "ConditionExpression", "ConditionDefault", "DirectionNone", "DirectionOne", "DirectionBoth"],
-        begins: &["ConditionType", "Direction"],
-        hidden_data: &["BpmnId", "BpmnName", "BpmnElementType"],
-        hidden_data_when: super::kinds::FLOW_ROWS,
-        invisible_when: super::kinds::FLOW_MENU,
-        ..Extra::NONE
-    },
-    Extra {
-        identity: (15, 36),
-        margin_pt: 4.0,
-        align: (1, 1),
-        flyout: &["ConditionNone", "ConditionExpression", "ConditionDefault", "DirectionNone", "DirectionOne", "DirectionBoth"],
-        begins: &["ConditionType", "Direction"],
-        hidden_data: &["BpmnId", "BpmnName", "BpmnElementType"],
-        hidden_data_when: super::kinds::FLOW_ROWS,
-        invisible_when: super::kinds::FLOW_MENU,
-        ..Extra::NONE
-    },
-    Extra {
-        identity: (15, 37),
-        margin_pt: 4.0,
-        align: (1, 1),
-        flyout: &["ConditionNone", "ConditionExpression", "ConditionDefault", "DirectionNone", "DirectionOne", "DirectionBoth"],
-        begins: &["ConditionType", "Direction"],
-        hidden_data: &["BpmnId", "BpmnName", "BpmnElementType"],
-        hidden_data_when: super::kinds::FLOW_ROWS,
-        invisible_when: super::kinds::FLOW_MENU,
-        ..Extra::NONE
-    },
-    Extra {
-        identity: (15, 38),
-        margin_pt: 4.0,
-        align: (1, 1),
-        flyout: &["ConditionNone", "ConditionExpression", "ConditionDefault", "DirectionNone", "DirectionOne", "DirectionBoth"],
-        begins: &["ConditionType", "Direction"],
-        hidden_data: &["BpmnId", "BpmnName", "BpmnElementType"],
-        hidden_data_when: super::kinds::FLOW_ROWS,
-        invisible_when: super::kinds::FLOW_MENU,
-        ..Extra::NONE
-    },
+    Extra { identity: (15, 35), margin_pt: 4.0, ..FLOW },
+    Extra { identity: (15, 36), margin_pt: 4.0, ..FLOW },
+    Extra { identity: (15, 37), margin_pt: 4.0, ..FLOW },
+    Extra { identity: (15, 38), margin_pt: 4.0, ..FLOW },
 ];

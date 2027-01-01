@@ -10,9 +10,10 @@
 
 mod ownership;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+use diacraft_doc::stamp::Stamp;
 use diacraft_opc::name::{fold, resolve};
 use diacraft_opc::xml::{El, Node};
 
@@ -64,8 +65,11 @@ impl Plan<'_> {
     pub(in crate::write) fn diacraft(&mut self) -> R<()> {
         let (base, doc) = (self.base, self.doc);
         // What rides: the items and the bytes of the model, and of the model the file was read as. The part is written when either differs.
-        let natively = self.natively();
+        let mut natively = self.natively();
         self.natively_parts = natively.part_names(doc);
+        // A picture item names a shape by its place, and the part its shape shows in the file: none is made where neither model has a stand-in.
+        let held = if doc.stand_ins.is_empty() && base.stand_ins.is_empty() { HashMap::new() } else { picture_parts(base) };
+        natively.pictures = self.shown_as_filed(&held);
         let rule = crate::carry::MacroRule::of(self.target_macros(), self.opts.drop_macros);
         let mut now = crate::carry::build(doc, rule, &natively)?;
         self.warnings.append(&mut now.warnings);
@@ -78,11 +82,21 @@ impl Plan<'_> {
         self.carried_report = crate::write::Carried { items: now.items.len(), parts: now.blobs.len(), macros: now.macros, objects: now.objects };
         let mut before = crate::carry::build(base, crate::carry::MacroRule::Carry, &crate::carry::Natively::default()).unwrap_or_default();
         // A picture new to this save has its PNG in the part made for it, and every other shows the part the file's shape of that place shows, whatever name the drawing's
-        // picture was read with (a picture new to an earlier save keeps the name it came with): the items are named so before they are compared.
+        // picture was read with (a picture new to an earlier save keeps the name it came with): the items are named so before they are compared. A shape whose element stands
+        // shows the part it showed, also when a copy of it was given a part in this save.
         if now.has_pictures() || before.has_pictures() {
-            let held = picture_parts(base);
-            now.name_pictures(|place, media| self.new_picture_part(media).or_else(|| held.get(&place).cloned()));
-            before.name_pictures(|place, _| held.get(&place).cloned());
+            // **The item says which PNG the part holds, and a save draws the drawing's anew at the size its frame has now**: a picture made larger since the last save, whose element stands,
+            // shows the PNG of before. The stamp is then that one's, or an open would take it for a picture that another program changed.
+            let mut stamps: HashMap<String, Stamp> = HashMap::new();
+            now.name_pictures(|place, media| {
+                let made = if self.new_rows.standing.contains(&place) { None } else { self.new_picture_part(media) };
+                let name = made.or_else(|| held.get(&place).cloned())?;
+                let png = doc.stand_ins.png(media);
+                let other = self.bytes_of(&name).filter(|there| png.is_some_and(|png| png.bytes[..] != **there));
+                let stamp = other.map(|there| *stamps.entry(name.clone()).or_insert_with(|| diacraft_sheetxml::model::stamp_of_bytes(there)));
+                Some((name, stamp))
+            });
+            before.name_pictures(|place, _| Some((held.get(&place).cloned()?, None)));
         }
         if base.diacraft == doc.diacraft && crate::carry::same(&now, &before) {
             return Ok(());
@@ -103,6 +117,20 @@ impl Plan<'_> {
                 Ok(())
             }
         }
+    }
+
+    /// The places whose SVG or WebP picture the file shows in a part of its own, which holds the picture's own bytes: another program's, which this save leaves as it
+    /// is. `held` is the part the file's shape of each place shows.
+    fn shown_as_filed(&self, held: &HashMap<PicturePlace, String>) -> HashSet<PicturePlace> {
+        let mut out = HashSet::new();
+        if !self.doc.stand_ins.is_empty() {
+            each_picture(self.doc, |place, media| {
+                if held.get(&place).and_then(|part| self.bytes_of(part)) == Some(&media.bytes[..]) {
+                    out.insert(place);
+                }
+            });
+        }
+        out
     }
 
     /// Says in a warning that the model's DiaCraft data was not written, and why.
@@ -473,16 +501,23 @@ pub(in crate::write) fn is_data(sc: &Scope, node: &Node) -> bool {
 /// The part each shape of a page or master of `doc` shows a picture of, by the shape's place: the file's own parts, for the model it was read as.
 fn picture_parts(doc: &diacraft_doc::Document) -> HashMap<PicturePlace, String> {
     let mut out = HashMap::new();
+    // Of the shapes of a part that share an `ID`, the last met this way gives the name.
+    each_picture(doc, |place, media| {
+        out.insert(place, media.part.to_string());
+    });
+    out
+}
+
+/// Calls `take` with the place and the picture of each shape of a page or master of `doc` that shows one, list by list.
+fn each_picture(doc: &diacraft_doc::Document, mut take: impl FnMut(PicturePlace, &Arc<diacraft_doc::Media>)) {
     let pages = doc.pages.iter().map(|p| (false, p.id, &p.shapes));
     for (master, of, list) in pages.chain(doc.masters.iter().map(|m| (true, m.id, &m.shapes))) {
-        // List by list: of the shapes of a part that share an `ID`, the last met this way gives the name.
         for (shape, _) in list.walk().list_by_list().to_depth(diacraft_doc::MAX_SHAPE_DEPTH) {
             if let Some(media) = shape.foreign.as_ref().and_then(|f| f.picture.as_ref()) {
-                out.insert((master, of, shape.id), media.part.to_string());
+                take((master, of, shape.id), media);
             }
         }
     }
-    out
 }
 
 /// Whether a `SolutionXML` holds nothing: no element, comment or instruction, and no text but blanks.

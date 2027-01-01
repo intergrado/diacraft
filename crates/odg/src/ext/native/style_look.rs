@@ -24,7 +24,7 @@ pub(crate) struct Markup<'a> {
 }
 
 /// What a caller says beside a shape: the deleted-member markers that its shell holds, and the look that its copy holds for the markup alone.
-pub(crate) type Beside<'a> = (&'a [crate::delmarkers::Marker], Option<&'a StyleLook>);
+pub(crate) type Beside<'a> = (&'a [crate::members::delmarkers::Marker], Option<&'a StyleLook>);
 
 /// Has the data say the rows of the text as the shape holds them, and not as its copy `shape` does; `gone` is what it says is gone. The text rides with them, for its markers name them.
 pub(crate) fn leave_rows(t: &mut Tier2, gone: &mut Vec<Gone>, shape: &Shape, look: Option<&StyleLook>) {

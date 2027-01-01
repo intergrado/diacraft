@@ -4,19 +4,25 @@
 //! drawn by DiaCraft from their words (M18), and by the family's rules.
 //! [`FAMILY`] registers the family; [`facts`], [`extra`] and [`masters`]
 //! are written by a generator from the specs, and [`build`] is the finisher. The drawings are [`annotations`], [`banners`], [`patterns`], [`dims`]
-//! (dimensions that measure themselves), [`tools`] (constructions by their ends), [`icons`], [`symbols`] and [`titles`] (title blocks whose fields
+//! (dimensions that measure themselves, their figures in [`dim_figures`] and [`dim_sets`]), [`tools`] (constructions by their ends), [`icons`], [`symbols`] and [`titles`] (title blocks whose fields
 //! fill themselves). A stencil's Quick Shapes are those the reference shows above its divider, in its order (S-R1), else DiaCraft's
-//! default. A one-dimensional master is one shape that draws its whole figure, which an `.odg` holds with its two ends.
+//! default. A one-dimensional master is one shape that draws its whole figure, which an `.odg` holds with its two ends; a set of dimensions draws its figure so too, and is a group for the
+//! numbers of its further dimensions.
 
 mod annotations;
 mod banners;
 mod build;
+mod dim_figures;
+mod dim_sets;
 mod dims;
 mod extra;
 mod facts;
 mod icons;
+mod line_frame;
+mod line_types;
 mod looks;
 mod masters;
+mod ordinate_leaders;
 mod patterns;
 mod spec;
 mod symbols;
@@ -127,11 +133,10 @@ const fn stencil(id: &'static str, held: &'static [MasterSpec], quick: Option<&'
 
 /// What the specs record of the master `spec` describes, and the drawing of its stencil; `None` for any other family's master.
 fn entry_of(spec: &MasterSpec) -> Option<(&'static Facts, &'static Extra, Draw)> {
-    let (series, at) = spec.identity;
-    let (_, facts, extra, draw) = TABLES.iter().find(|(s, ..)| *s == series)?;
-    let place = usize::from(at.checked_sub(1)?);
-    let found = facts.get(place).filter(|f| f.id == spec.id)?;
-    Some((found, extra.get(place)?, *draw))
+    let (_, facts, extra, draw) = TABLES.iter().find(|(series, ..)| *series == spec.identity.0)?;
+    // A stencil's masters declare their ordinals in the order of its tables, but one may pass over an ordinal that another of them writes.
+    let place = facts.iter().position(|found| found.id == spec.id)?;
+    Some((facts.get(place)?, extra.get(place)?, *draw))
 }
 
 /// The finisher of the family: what a master's shape holds besides the generic build ([`build`]).

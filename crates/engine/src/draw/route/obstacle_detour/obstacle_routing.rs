@@ -42,13 +42,19 @@ impl<'a> ObstacleRouting<'a> {
         if !self.scene.is_complete() {
             return Second::GivenUp(GivenUp::Work);
         }
-        let lane = self.lanes.and_then(|lanes| lanes.of(asked.id));
-        detour(self.scene, self.work, reader, asked, lane)
+        let lane = self.lanes.and_then(|lanes| lanes.kept_for(asked.id));
+        let found = detour(self.scene, self.work, reader, asked, lane);
+        if let (Second::Past(way), Some(lanes)) = (&found, self.lanes)
+            && way.on_lane
+        {
+            lanes.took(asked.id);
+        }
+        found
     }
 }
 
 /// Keeps the first path unless it meets an obstacle, and finds a way past it.
-fn detour(scene: &Scene, work: &mut Work, reader: &Reader<'_>, asked: &Asked<'_>, lane: Option<&diacraft_layout::Lane>) -> Second {
+fn detour(scene: &Scene, work: &mut Work, reader: &Reader<'_>, asked: &Asked<'_>, lane: Option<(&diacraft_layout::Lane, bool)>) -> Second {
     if scene.obstacles().is_empty() || !(2..=first_try::MAX_POINTS).contains(&asked.path.len()) {
         return Second::Clear;
     }

@@ -5,17 +5,27 @@
 //!
 //! Every length is in paper inches, as in the other shape commands.
 
+mod hyperlink;
+mod mermaid;
+mod paste_content;
+
+pub use mermaid::{COPY_MERMAID_LABEL, COPY_PAGE_MERMAID_LABEL};
+use paste_content::paste_external;
+
 use std::sync::Arc;
 
 use serde_json::{Value, json};
 
-use super::params::{listed_ids, optional_bool, optional_number, optional_range, optional_whole, page_for, page_scale, required_ids, target_page};
-use super::{CommandSpec, has_document, optional_text, required_text, required_u32};
+use super::params::{
+    listed_ids, optional_bool, optional_number, optional_range, optional_whole, page_for, page_scale, required_ids, step_label, target_page,
+};
+use super::{CommandSpec, has_document, required_u32};
 use crate::Session;
 use crate::draw::{self, PasteRoute, Placement};
 use crate::error::{Result, bad, failed};
-use crate::formatting::copy_offers;
+use crate::formatting::{copy_offers, copy_whole_offers};
 use crate::history::Selected;
+use crate::session::DocKind;
 use crate::undo_label;
 
 /// The label of `edit.copy_drawio`, in one place: the window's menus and the help take it from the registry.
@@ -32,14 +42,14 @@ const CUT_STILL_COPIES: bool = true;
 
 #[expect(clippy::too_many_lines, reason = "command table")]
 pub(super) fn specs() -> Vec<CommandSpec> {
-    vec![
+    let mut specs = vec![
         cmd!(
             "edit.copy",
             "Copy",
             ["Home", "Clipboard"],
             Some("Cmd+C"),
             "ids: array of whole numbers, optional, the shapes to copy (with everything inside them). Left out or empty, nothing is selected, and the copy \
-             is every shape of the page but its guides, with the page's own picture (a page with no shape to copy is refused); \
+             is every shape of the page but its guides, with a picture of their box and the background pages' (a page with no shape to copy is refused); \
              page: whole number, optional. The id of the page (default: the first page holding all the shapes, or with no shapes named the first page that is \
              not a background)",
             has_document,
@@ -80,6 +90,9 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             has_document,
             copy_page_excalidraw
         ),
+    ];
+    specs.extend(mermaid::specs());
+    specs.extend([
         cmd!(
             query "text.copy",
             "Copy Text",
@@ -90,7 +103,8 @@ pub(super) fn specs() -> Vec<CommandSpec> {
              counts them (give start and end, or neither for the whole text); end: whole number, optional, one past the last \
              character copied, see start. The answer's text is the plain text. Its rtf is the same runs as Rich Text Format and its \
              html an HTML fragment, each of the two null when there is nothing to copy or it was left out (notes says why). The \
-             window puts them on the system clipboard, and neither the drawing nor the session's own copy is changed",
+             window puts them on the system clipboard, and neither the drawing nor the session's own copy is changed. Words another program hid are in none of these. They are listed in hidden, each with \
+             its place, when the text or the range holds any",
             has_document,
             copy_text
         ),
@@ -99,12 +113,15 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             "Cut",
             ["Home", "Clipboard"],
             Some("Cmd+X"),
-            "ids: array of whole numbers, the shapes to cut: copied with everything they hold, then deleted as shape.delete does, in one undo step (glued connectors stay, with a free end). The shapes shape.delete keeps for their locks, a locked \
-             member of a container or a locked item of a list among them, are copied and not removed. They are listed in the answer's locked, with says, the words of why. The answer's copied counts the shapes put on the clipboard, and its \
-             selected names the one shape to select after as shape.delete does. A cut that removes nothing is no undo step, and it still answers, because it copies. A cut of a flowchart's list of lanes that takes the frame along copies the \
-             frame with all it holds. A cut of a BPMN pool's frame copies the whole pool and removes what shape.delete removes of it. A cut of a member of a container with Lock Container on is refused as its delete is, with nothing copied; \
-             page: whole number, optional. The id of the page (default: the first page holding all the shapes); copy_only: true or false, optional (default false). True copies what the cut copies and takes nothing off the page (no undo step), \
-             for a window that copies first; keep_clipboard: true or false, optional (default false). True leaves the session's clipboard as it is, for that window cutting once the system clipboard has the copy (not with copy_only)",
+            "ids: array of whole numbers, the shapes to cut: copied with everything they hold, then deleted as shape.delete does, in one undo step, with the connectors that shape.delete takes (one with words of its own stays). What \
+             stays on the page for its locks, a locked member of a container or a locked item of a list among them, is not copied either: the clipboard holds what goes. A cut that removes \
+             nothing is no undo step and still copies every shape named. They are listed in the answer's locked, with says, the words of why. The answer's copied counts the shapes put on the \
+             clipboard, and its selected names the one shape to select after as shape.delete does, and quiet stands there, as shape.delete says it, when the window says nothing of what stayed. A cut of a \
+             flowchart's list of lanes that takes the frame along copies the frame with all it holds. When one shape is cut between two others, with one connector in and one out, one leads on, the one with words of its own, else the first, and the other goes (joined: its pairs as kept and gone). With words on both, both stay. A cut of a BPMN pool's frame removes what shape.delete removes of it and copies that. A cut \
+             of a member of a container with Lock Container on is refused as its delete is, with nothing copied; page: whole number, optional. The id of the page (default: the first page \
+             holding all the shapes); copy_only: true or false, optional (default false). True copies what the cut copies and takes nothing off the page (no undo step), for a window that copies \
+             first; keep_clipboard: true or false, optional (default false). True leaves the session's clipboard as it is, for that window cutting once the system clipboard has the copy (not \
+             with copy_only)",
             has_document,
             cut
         ),
@@ -115,12 +132,15 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             Some("Cmd+V"),
             "page: whole number, optional. The id of the page to paste on (default: the page the shapes were copied from, else the first \
              page that is not a background); x: number, optional. Inches from the page's left edge where the middle of the pasted shapes \
-             goes. Give x and y, or neither: the shapes then go a step, 3% of the page's width, right and down of where the paste before \
-             put them. The first paste on their page steps from where they were, and the first on another page goes to their place. With \
+             goes. Give x and y, or neither: the shapes then go a step, 3% of the page's longer side, right and down of where the last paste \
+             put them, when that paste was on the page they go to, and to their old place on another page, whatever stands there. With no \
+             paste yet, they go a step from where they were on the page they were copied from, or to their old place after a Cut whose shapes \
+             no longer stand there, and to their old place on another page or from another drawing. With \
              `selected` exactly the shapes the copy was made of, the step is again from where they were; y: number, optional, inches from \
              the page's bottom edge, see x; selected: array of whole numbers, optional. The shapes selected when the paste was asked, for \
              a paste with no place. When they are exactly the shapes that were copied, on the page they were copied from, the copies go \
-             one step from those, not on from the paste before. Any other list, or none, changes nothing. The window sends its selection",
+             one step from those, not on from the paste before. Any other list, or none, changes nothing. The window sends its selection; \
+             label: text, optional. The name of the undo step (default Paste, and Paste Special gives its own)",
             can_paste,
             paste
         ),
@@ -131,38 +151,29 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             None,
             "page: whole number, optional, the id of the page to paste on (default: the first page that is not a background); \
              x: number, optional, inches from the page's left edge where the middle of what is pasted goes. Give x and y, or \
-             neither: it then goes to the middle of the page. A further paste of the same content goes 3% of the page's width \
-             right and down of where the paste before put it; y: number, optional, inches from the page's bottom edge, see x",
+             neither: it then goes to the middle of the page. A further paste of the same content goes 3% of the page's longer side \
+             right and down of where the paste before put it; y: number, optional, inches from the page's bottom edge, see x; \
+             selected: array of whole numbers, optional, the shapes selected when the paste was asked. Text goes into each of them, in place of all their words and with its formats (a shape with LockFormat takes the words alone), and no shape is \
+             made. A shape whose text may not be changed keeps it, and the notes say why. A guide does not count. With x and y and no selected, text makes a text box there. The \
+             window sends its selection, but not for a paste at a right click on empty paper; label: text, optional. The name of the undo step (default Paste, and Paste Special \
+             gives its own)",
             can_paste_external,
             paste_external
         ),
-        cmd!(
-            "edit.paste_hyperlink",
-            "Paste as Hyperlink",
-            ["Home", "Clipboard"],
-            None,
-            "address: text, the link's address, as hyperlink.set takes one (a web, FTP or mail address, a file or a path). The \
-             window gives the address the clipboard's text is, or the file of the drawing the shapes on it were copied from; \
-             description: text, optional. The link's description and the text the pasted shape shows (default: the address); \
-             page: whole number, optional. The id of the page to paste on (default: the first page that is not a background); \
-             x: number, optional, inches from the page's left edge where the middle of the pasted shape goes. Give x and y, or \
-             neither: it then goes to the middle of the page. Each paste of a link to the same address in a row goes 3% of the \
-             page's width further right and down; y: number, optional, inches from the page's bottom edge, see x. Makes one \
-             text shape with one hyperlink, in one undo step, and a shape that was selected is left as it was",
-            has_document,
-            paste_hyperlink
-        ),
+        hyperlink::spec(),
         cmd!(
             "shape.duplicate",
             "Duplicate",
             ["Home", "Clipboard"],
             Some("Cmd+D"),
             "ids: array of whole numbers, the shapes to duplicate (with everything inside them). They are copied and pasted on the same page at once, \
-             the clipboard left as it is; dx: number, optional, inches to the right of the originals (default 3% of the page's width); \
-             dy: number, optional. Inches up from the originals (default 3% of the page's width down); \
+             the clipboard left as it is; dx: number, optional, inches to the right of the originals (default 3% of the page's longer side); \
+             dy: number, optional. Inches up from the originals (default 3% of the page's longer side down); \
              into_group: whole number, optional, the id of the group the copies were let go over by a Ctrl drag (the window sends it). The copies with IsDropSource 1 become its members \
              when its IsDropTarget reads 1, as Add to Group adds them. A duplicate with no into_group joins nothing; \
-             page: whole number, optional, the id of the page (default: the first page holding all the shapes)",
+             page: whole number, optional, the id of the page (default: the first page holding all the shapes); \
+             zoom: number, optional. The screen's points to a paper inch (default 96, which is 100%), for what is measured on the screen, such as how deep the band below a classifier \
+             list is",
             has_document,
             duplicate
         ),
@@ -174,12 +185,13 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             "ids: array of whole numbers, the shapes to transfer, each with everything inside it, a container's members, and the callouts and data graphics tied to it; \
              page: whole number, optional. The id of the source page (default: first page holding all shapes); \
              to: whole number, the id of another page; \
-             copy: true or false, optional, keep the originals (default false). The shapes keep their place on paper as one, so the middle of their pins follows the ratio of the two pages' drawing scales \
-             and their sizes and distances stay as they are in drawing units. The other page grows when it has Auto Size on and a shape is past its edge. A move is refused when a lock keeps one of the shapes. It is one undo step, and the clipboard is not changed",
+             copy: true or false, optional, keep the originals (default false). The shapes keep their place on paper as one, the middle of their pins following the ratio of the two pages' drawing scales. \
+             Up to a ratio of eight their sizes and distances stay in drawing units. Beyond it they keep their size and arrangement on paper, as a paste does. The other page grows when it has Auto Size on and a shape is past its edge. A move is refused when a lock keeps one of the shapes. It is one undo step, and the clipboard is not changed",
             has_document,
             transfer_page
         ),
-    ]
+    ]);
+    specs
 }
 
 /// What another program's paste can run when a window has received something from one.
@@ -218,8 +230,8 @@ fn names_nothing(p: &Value) -> bool {
     }
 }
 
-/// What a copy of selected label text offers → `{page, id, start, end, text, rtf, html, notes}` (to **5**). It reads the drawing as it is: a
-/// window with text typed and not sent calls [`copy_offers`] with its edit instead.
+/// What a copy of selected label text offers → `{page, id, start, end, text, rtf, html, notes, hidden?}` (to **5**). `hidden` lists the words another program hid in the text, each as
+/// `{at, text}`, `at` the shown characters before it. It reads the drawing as it is: a window with text typed and not sent calls [`copy_offers`] with its edit instead.
 fn copy_text(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "text.copy";
     let id = required_u32(p, "id", ID)?;
@@ -227,13 +239,27 @@ fn copy_text(s: &mut Session, p: &Value) -> Result<Value> {
     let range = optional_range(p, ID)?;
     let doc = s.document_or(ID)?;
     let page = page_for(doc, named, &[id], ID)?;
+    // A group that sends its typing away holds its words on a member.
+    let holder = draw::typing_target(doc, page, id);
     // A shape that is not there is refused below, in the words every command about a range has.
-    let (start, end) = range.unwrap_or_else(|| (0, draw::shown_text_view(doc, page, id).map_or(0, |view| view.chars.chars().count())));
-    let offers = copy_offers(doc, page, id, None, start, end).map_err(|problem| problem.into_engine(ID))?;
-    Ok(json!({
+    let (start, end) = range.unwrap_or_else(|| (0, draw::shown_text_view(doc, page, holder).map_or(0, |view| view.chars.chars().count())));
+    let offers = match range {
+        Some(_) => copy_offers(doc, page, holder, None, start, end),
+        // No range is the whole text, fields and all: a text that is one field has no characters for a range to name.
+        None => copy_whole_offers(doc, page, holder, None),
+    }
+    .map_err(|problem| problem.into_engine(ID))?;
+    let mut answer = json!({
         "page": page, "id": id, "start": start, "end": end,
         "text": offers.text, "rtf": offers.rtf, "html": offers.html, "notes": offers.notes,
-    }))
+    });
+    let (from, to) = range.map_or((0, usize::MAX), |_| (start, end));
+    let hidden: Vec<Value> =
+        draw::hidden_words(doc, page, holder, from, to).into_iter().map(|(at, words)| json!({ "at": at, "text": &*words })).collect();
+    if !hidden.is_empty() {
+        answer["hidden"] = Value::Array(hidden);
+    }
+    Ok(answer)
 }
 
 /// Puts the shapes on the clipboard → `{page, copied}`: how many shapes were copied, not counting their members. With no shapes named, every shape of the
@@ -255,7 +281,7 @@ fn copy(s: &mut Session, p: &Value) -> Result<Value> {
     };
     let copied = clip.len();
     let source = source_of(s);
-    s.set_clipboard(Some(clip.with_source(source)));
+    s.set_clipboard(Some(clip.pictured().with_source(source)));
     Ok(json!({ "page": page, "copied": copied }))
 }
 
@@ -347,10 +373,10 @@ fn cut(s: &mut Session, p: &Value) -> Result<Value> {
     if keep && copy_only {
         return Err(bad(ID, "`keep_clipboard` and `copy_only` do not go together: one keeps the clipboard, the other only fills it"));
     }
-    // Cut takes off the page what Delete takes, and copies every shape named with all it holds (as the reference was observed to do:
-    // "Cut on a locked shape removes nothing, but still copies to the clipboard"): the shapes the locks keep stay on the page and are listed,
-    // a container goes with its free members, and a container or a list kept by its own lock gives up the free shapes it holds, cut with the rest.
-    // The two sets differ: what is copied is `draw::cut_copy`, what goes is `split.taken()`.
+    // Cut takes off the page what Delete takes and copies that, so that what stays is not on the clipboard: the shapes the locks keep stay on the page and
+    // are listed, a container goes with its free members, and a container or a list kept by its own lock gives up the free shapes it holds, cut with
+    // the rest. A cut that removes nothing still copies every shape named ("Cut on a locked shape removes nothing, but still copies to the clipboard", as the reference was
+    // observed to do).
     let split = super::shape::deletable(s, page, &ids, ID, "cut")?;
     if !CUT_STILL_COPIES && split.taken().is_empty() {
         super::protect::refused_whole(ID, false, &split.passed, "removed")?;
@@ -358,16 +384,18 @@ fn cut(s: &mut Session, p: &Value) -> Result<Value> {
     let doc = s.document_or(ID)?;
     // A member of a container with Lock Container on is not cut, as it is not deleted: refused before anything is copied.
     draw::check_cut(doc, page, &split).map_err(|problem| problem.into_engine(ID))?;
-    let copy = draw::cut_copy(doc, page, &ids, &split.frames).map_err(|problem| problem.into_engine(ID))?;
+    // A page whose size cannot be read grows by no cut.
+    let before = draw::read_setup(doc, page).map_or((f64::INFINITY, f64::INFINITY), |setup| (setup.drawing_width, setup.drawing_height));
+    let copy = draw::cut_copy(doc, page, &ids, &split).map_err(|problem| problem.into_engine(ID))?;
     let copied = copy.len();
     if copy_only {
         let source = source_of(s);
-        s.set_clipboard(Some(copy.into_clipboard().with_source(source)));
+        s.set_clipboard(Some(copy.into_clipboard().pictured().with_source(source).cut(before)));
         return Ok(json!({ "page": page, "copied": copied }));
     }
     // A cut the locks leave nothing to remove is no undo step; the copy is made all the same.
-    let cut = if split.taken().is_empty() {
-        0
+    let (cut, joins) = if split.taken().is_empty() {
+        (0, Vec::new())
     } else {
         // The step keeps what the command was given, for its Undo to select again.
         s.edit_selected("Cut", Selected::of(page, &ids), |doc| {
@@ -376,12 +404,13 @@ fn cut(s: &mut Session, p: &Value) -> Result<Value> {
     };
     if !keep {
         let source = source_of(s);
-        s.set_clipboard(Some(copy.into_clipboard().with_source(source)));
+        s.set_clipboard(Some(copy.into_clipboard().pictured().with_source(source).cut(before)));
     }
     let mut out = json!({ "page": page, "cut": cut });
+    super::shape::note_joined(&joins, &mut out);
     if !split.passed.is_empty() {
         out["copied"] = json!(copied);
-        super::protect::note(&split.passed, "removed", &mut out);
+        super::protect::note_deletion(&split.passed, "removed", &mut out);
     }
     super::protect::note_selected(&split.select_after, &mut out);
     Ok(out)
@@ -409,7 +438,7 @@ fn transfer_page(s: &mut Session, p: &Value) -> Result<Value> {
     let above = s.id_floor(target);
     let undo = if copy { undo_label::COPY_TO_PAGE } else { undo_label::MOVE_TO_PAGE };
     let pasted = s.edit(undo, |doc| {
-        let pasted = draw::transfer_shapes(doc, source, target, &ids, copy, above).map_err(|problem| problem.into_engine(ID))?;
+        let pasted = draw::drop_on_page(doc, source, target, &ids, copy, above).map_err(|problem| problem.into_engine(ID))?;
         // The page they come to grows to take them in when it has Auto Size on, as for a paste (`draw/page/page_fit.rs`), in the same undo step.
         draw::fit_page(doc, target, &pasted.ids).map_err(|problem| problem.into_engine(ID))?;
         Ok(pasted)
@@ -439,23 +468,33 @@ fn paste(s: &mut Session, p: &Value) -> Result<Value> {
     let placement = match at {
         (Some(x), Some(y)) => Placement::CenterAt(x * k, y * k),
         _ => {
-            // A step on from where the paste before put them. The first paste is a step off on the page the shapes came from, and on another page, or from
-            // another drawing, it is where they were. With the originals selected it is one step from them, whatever the paste before did; any other selection
-            // changes nothing.
+            // A step on from where the last paste put them when that paste was on this page. On another page than the last paste it is where they were,
+            // and before any paste it is a step off on the page the shapes came from, or their old place after a Cut, and elsewhere where they were. With the
+            // originals selected it is one step from them, whatever the paste before did; any other selection changes nothing.
             let step = draw::paste_step(doc, page);
-            let (dx, dy) = match clip.last_shift() {
+            let (dx, dy) = match clip.last_shift(page) {
                 _ if came_from_here && clip.stands_on(&selected) => (step, -step),
                 Some((x, y)) => (x + step, y - step),
-                None if came_from_here => (step, -step),
-                None => (0.0, 0.0),
+                None => {
+                    if clip.goes_to_old_place(doc, page).map_err(|problem| problem.into_engine(ID))? {
+                        (0.0, 0.0)
+                    } else {
+                        (step, -step)
+                    }
+                }
             };
+            // A page that lost the sheet the shapes stood on, as a Cut has it do, takes the copies on what is left of it.
+            let (dx, dy) = if came_from_here { draw::back_on_page(doc, page, &clip, (dx, dy)) } else { (dx, dy) };
             Placement::Offset(dx, dy)
         }
     };
-    let shift = clip.shift_for(placement).map_err(|problem| problem.into_engine(ID))?;
+    let shift = draw::paste_shift(doc, page, &clip, placement).map_err(|problem| problem.into_engine(ID))?;
     let above = s.id_floor(page);
-    let pasted = s.edit("Paste", |doc| {
-        let pasted = draw::paste_shapes(doc, page, &clip, placement, above, PasteRoute::Paste).map_err(|problem| problem.into_engine(ID))?;
+    // A master's window has no page of the drawing: what a paste puts there takes nothing of a simulation and no settings, and says nothing of them.
+    let source = if s.active_kind() == DocKind::Master { clip.for_a_master_window() } else { clip.clone() };
+    let label = step_label(p, "Paste", ID)?;
+    let pasted = s.edit(label, |doc| {
+        let pasted = draw::paste_shapes(doc, page, &source, placement, above, PasteRoute::Paste).map_err(|problem| problem.into_engine(ID))?;
         // A page with Auto Size on grows to take the copies in (`draw/page/page_fit.rs`), in the same undo step.
         draw::fit_page(doc, page, &pasted.ids).map_err(|problem| problem.into_engine(ID))?;
         // An SVG or WebP picture pasted from another drawing shows its PNG stand-in; a cache, no part of the step.
@@ -463,73 +502,7 @@ fn paste(s: &mut Session, p: &Value) -> Result<Value> {
         Ok(pasted)
     })?;
     s.note_id(page, pasted.highest);
-    s.set_pasted_clipboard(clip.pasted_at(shift));
-    Ok(paste_answer(page, &pasted))
-}
-
-/// Puts on the page what a window read from another program (`draw/copy/external.rs`) → `{page, ids, created}`, and `notes` when it left
-/// something out, as one undo step; a list that held no picture changes nothing.
-fn paste_external(s: &mut Session, p: &Value) -> Result<Value> {
-    const ID: &str = "edit.paste_external";
-    let at = (optional_number(p, "x", ID)?, optional_number(p, "y", ID)?);
-    let at = match at {
-        (Some(x), Some(y)) => Some((x, y)),
-        (None, None) => None,
-        _ => return Err(bad(ID, "`x` and `y` go together: give both or neither")),
-    };
-    let (content, last) = s.incoming().ok_or_else(|| failed(ID, "nothing was received from another program"))?;
-    let doc = s.document_or(ID)?;
-    let page = match optional_whole(p, "page", ID)? {
-        Some(page) => page,
-        None => doc.first_foreground_page().map(|first| first.id).ok_or_else(|| bad(ID, "the document has no pages"))?,
-    };
-    let centre = draw::external_centre(doc, page, at, last).map_err(|problem| problem.into_engine(ID))?;
-    let above = s.id_floor(page);
-    let follow = s.apply_theme_to_new_shapes();
-    let pasted = s.edit_if("Paste", |doc| {
-        let pasted = draw::insert_external(doc, page, &content, centre, above, follow).map_err(|problem| problem.into_engine(ID))?;
-        let changed = !pasted.ids.is_empty();
-        // A copied SVG file pasted as a picture shows its PNG stand-in; a cache, no part of the step.
-        if changed {
-            crate::picture_standin::fill_page(doc, page, crate::picture_standin::OPEN);
-        }
-        Ok((pasted, changed))
-    })?;
-    s.note_id(page, pasted.highest);
-    // A paste that added nothing put it nowhere.
-    if !pasted.ids.is_empty() {
-        s.pasted_incoming(centre);
-    }
-    Ok(paste_answer(page, &pasted))
-}
-
-/// Makes one new text shape with one hyperlink to `address` → `{page, ids, created}` as `edit.paste`, as one undo step. The shape
-/// shows the description; a shape that was selected is left as it was.
-fn paste_hyperlink(s: &mut Session, p: &Value) -> Result<Value> {
-    const ID: &str = "edit.paste_hyperlink";
-    let address = required_text(p, "address", ID)?.to_owned();
-    if address.trim().is_empty() {
-        return Err(bad(ID, "`address` must not be empty"));
-    }
-    let description = optional_text(p, "description", ID)?.filter(|d| !d.trim().is_empty()).map_or_else(|| address.clone(), str::to_owned);
-    let at = match (optional_number(p, "x", ID)?, optional_number(p, "y", ID)?) {
-        (Some(x), Some(y)) => Some((x, y)),
-        (None, None) => None,
-        _ => return Err(bad(ID, "`x` and `y` go together: give both or neither")),
-    };
-    let doc = s.document_or(ID)?;
-    let page = match optional_whole(p, "page", ID)? {
-        Some(page) => page,
-        None => doc.first_foreground_page().map(|first| first.id).ok_or_else(|| bad(ID, "the document has no pages"))?,
-    };
-    let steps = s.link_pastes(&address);
-    let above = s.id_floor(page);
-    let follow = s.apply_theme_to_new_shapes();
-    let pasted = s.edit("Paste as Hyperlink", |doc| {
-        draw::insert_link(doc, page, (&address, &description), at, steps, above, follow).map_err(|problem| problem.into_engine(ID))
-    })?;
-    s.note_id(page, pasted.highest);
-    s.pasted_link(&address);
+    s.set_pasted_clipboard(clip.pasted_at(page, shift));
     Ok(paste_answer(page, &pasted))
 }
 
@@ -539,6 +512,7 @@ pub(super) fn duplicate(s: &mut Session, p: &Value) -> Result<Value> {
     let ids = required_ids(p, "ids", ID)?;
     let (dx, dy) = (optional_number(p, "dx", ID)?, optional_number(p, "dy", ID)?);
     let into_group = super::params::optional_whole(p, "into_group", ID)?;
+    let zoom = super::snap_params::screen_zoom(p, None, ID)?;
     let page = target_page(s, p, &ids, ID)?;
     let k = page_scale(s, page);
     // A distance given is in paper inches; one left out is the page's step, which is in drawing units already.
@@ -547,7 +521,7 @@ pub(super) fn duplicate(s: &mut Session, p: &Value) -> Result<Value> {
     let offset = (dx.map_or(step, |dx| dx * k), dy.map_or(-step, |dy| dy * k));
     let above = s.id_floor(page);
     let pasted = s.edit(undo_label::DUPLICATE, |doc| {
-        let pasted = draw::duplicate_shapes(doc, page, &ids, offset, above).map_err(|problem| problem.into_engine(ID))?;
+        let pasted = draw::duplicate_shapes_at(doc, page, &ids, offset, above, zoom).map_err(|problem| problem.into_engine(ID))?;
         draw::fit_page(doc, page, &pasted.ids).map_err(|problem| problem.into_engine(ID))?;
         // Copies let go over a group that accepts drops join it: the window's Ctrl drag says which group.
         let joined = super::group_drop::join_dropped(doc, page, into_group, &pasted.ids).map_err(|problem| problem.into_engine(ID))?;

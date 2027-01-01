@@ -11,6 +11,7 @@ use diacraft_doc::{Cell, CellAddr, RowKey, Shape, Sheet, Value};
 use crate::stencil::build::put_cell as put;
 use crate::stencil::family_general::figure::{self, E, Facts, Pen, UserValue, f};
 use crate::stencil::meta::Units;
+use crate::stencil::model::{us_sizes, word_places};
 use crate::stencil::number_text;
 
 const MM_PER_INCH: f64 = 25.4;
@@ -116,12 +117,16 @@ fn user_value(value: &str) -> Option<UserValue> {
 /// The text block's cells (ours): each cell's name and formula, none for a block that is the whole box. A block the spec places
 /// is written as shares of the box, and where the master has a "Reposition Text" handle the block's pin is that handle. A text that stays level on
 /// a turned shape has `TxtAngle` `-Angle` ([`finish`]), and a routed line's text sits on its middle ([`routed`]).
-fn text_block(eng: &Eng, tips: &[&str]) -> Vec<(&'static str, String)> {
+fn text_block(eng: &Eng, units: Units, tips: &[&str]) -> Vec<(&'static str, String)> {
     let handle = text_handle(&eng.facts, tips);
+    let outside = us_sizes::outside(eng.facts.id, units, eng.facts.metric_inches());
     let (pin_x, pin_y, width, height) = match eng.look.block {
         Block::Whole => return Vec::new(),
         // A block of no size (a figure that shows a mark of its own words) keeps the spec's place, at the least size a word needs.
+        // A reading of no block places nothing on a two-dimensional master that has no handle for its words.
+        Block::Shares(x, y, w, h, ..) if handle.is_none() && !eng.facts.one_d() && word_places::no_block_read(&[x, y, w, h]) => return Vec::new(),
         Block::Shares(x, y, w, h, wi, hi) => {
+            let (y, h) = outside.map_or((y, h), |outside| outside.words((y, h)));
             let side = |share: f64, inches: f64, of: &str| {
                 if share.abs() > 1e-9 { format!("{of}*{}", number_text(share.abs())) } else { fixed(inches.abs().max(0.25)) }
             };
@@ -142,20 +147,23 @@ fn text_block(eng: &Eng, tips: &[&str]) -> Vec<(&'static str, String)> {
     ]
 }
 
-/// Builds the master of `eng` on `shape`: the spec's facts and look, and the figure the words `figure_words` draw.
-pub(in crate::stencil) fn finish(eng: &'static Eng, figure_words: &'static str, units: Units, shape: &mut Shape) {
+/// Builds the master of `eng` on `shape`: the spec's facts and look, and the figure the words `figure_words` draw; `apart` keeps each path of a master that is a line pattern bent to its line in a section of its own.
+pub(in crate::stencil) fn finish(eng: &'static Eng, figure_words: &'static str, units: Units, shape: &mut Shape, apart: bool) {
     let look = &eng.look;
     let tips = super::tables::tips(eng.facts.id);
     if look.frame == Frame::Routed {
         routed(eng, shape);
         return;
     }
-    let mut pen = Pen::new(&eng.facts);
+    let mut pen = Pen::new(&eng.facts).on(units).tipped(tips);
     if eng.facts.one_d() {
         // A line drops with no fill of its own.
         pen.number("FillPattern", 0.0);
     } else {
         pen.number("FillPattern", f64::from(look.fill_pattern));
+    }
+    if let Some(fill) = super::instruments::draw::piece_fill(eng.facts.id) {
+        pen.number("FillForegnd", fill);
     }
     pen.line_points(look.line_pt);
     pen.number("LinePattern", f64::from(look.line_pattern.max(1)));
@@ -191,7 +199,8 @@ pub(in crate::stencil) fn finish(eng: &'static Eng, figure_words: &'static str, 
             pen.user(name, UserValue::Number(E::N(0.0)));
         }
     }
-    for path in super::kit::paths(figure_words, aspect) {
+    let paths = if apart { super::kit::paths_apart(figure_words, aspect) } else { super::kit::paths(figure_words, aspect) };
+    for path in paths {
         pen.path(path);
     }
     pen.text_points(look.text_pt);
@@ -201,7 +210,7 @@ pub(in crate::stencil) fn finish(eng: &'static Eng, figure_words: &'static str, 
     for (name, pt) in MARGINS.into_iter().zip(look.margins) {
         pen.set(name, points(pt));
     }
-    for (name, formula) in text_block(eng, tips) {
+    for (name, formula) in text_block(eng, units, tips) {
         pen.length(name, formula);
     }
     if look.valign != 1 {
@@ -222,7 +231,8 @@ pub(in crate::stencil) fn finish(eng: &'static Eng, figure_words: &'static str, 
     }
 }
 
-/// A routed line: the connector the build made keeps its route and figure; the family writes its text, its rows and its protection.
+/// A routed line: the connector the build made keeps its route and figure; the family writes its text, its rows, its protection and, for a signal
+/// line, the line pattern master it draws its marks with.
 fn routed(eng: &'static Eng, shape: &mut Shape) {
     let look = &eng.look;
     let sheet = Arc::make_mut(&mut shape.sheet);
@@ -262,6 +272,11 @@ fn routed(eng: &'static Eng, shape: &mut Shape) {
         }
     }
     paragraph(sheet, look.align);
+    // The drop brings the master (`More::brings`) before the line that names it.
+    if let Some(piece) = super::tables::piece_name(eng.facts.id) {
+        let value = Value::from_text(&look.line_pattern.to_string());
+        put(sheet, &CellAddr::direct("LinePattern"), Cell::with_formula(&format!("USE(\"{piece}\")"), Some(value)));
+    }
 }
 
 /// Each control handle's tip (its row's `Prompt`), as the spec reads it (M8).

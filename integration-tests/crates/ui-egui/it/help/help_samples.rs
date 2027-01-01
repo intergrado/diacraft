@@ -7,6 +7,7 @@ use egui::{Key, Rect, Vec2};
 use egui_kittest::kittest::Queryable;
 use serde_json::json;
 
+use crate::drawings::opening::fill_up;
 use crate::edit::text::editing::edit_window;
 use crate::support::{Rest, Window, click, press, run_command};
 
@@ -101,7 +102,7 @@ fn open_makes_a_new_unsaved_drawing_with_no_file_from_the_sample() {
 }
 
 #[test]
-fn open_asks_about_unsaved_changes_and_cancel_keeps_the_drawing_and_the_pane() {
+fn open_leaves_a_changed_drawing_open_and_a_refused_one_keeps_the_pane() {
     let mut w = samples_page(WIDE);
     dirty(&mut w);
     let before = w.state().session().document().cloned().unwrap();
@@ -109,17 +110,17 @@ fn open_asks_about_unsaved_changes_and_cancel_keeps_the_drawing_and_the_pane() {
     w.rest();
     press(&mut w, "backstage.sample.open");
     w.rest();
-    assert!(w.state().element("prompt.cancel").is_some(), "the question about unsaved changes");
-    press(&mut w, "prompt.cancel");
-    w.rest();
-    assert_eq!(w.state().session().document(), Some(&before));
-    assert!(w.state().element("backstage.sample.detail").is_some(), "the pane stays");
-    press(&mut w, "backstage.sample.open");
-    w.rest();
-    press(&mut w, "prompt.dont_save");
-    w.rest();
+    assert!(!w.state().prompt_open());
     assert_eq!(shapes(&w), 22);
     assert_eq!(w.state().session().path(), None);
+    assert_eq!(w.state().session_numbered(1).unwrap().document(), Some(&before));
+    // With as many drawings open as can be, it says so and the pane stays.
+    fill_up(&mut w);
+    run_command(&mut w, "window.sampleDetail", json!({"sample": "office_network"}));
+    press(&mut w, "backstage.sample.open");
+    w.rest();
+    assert!(w.state().open_error().is_some_and(|words| words.starts_with("20 drawings are open.")), "{:?}", w.state().open_error());
+    assert!(w.state().element("backstage.sample.detail").is_some(), "the pane stays");
 }
 
 #[test]

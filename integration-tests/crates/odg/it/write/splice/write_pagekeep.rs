@@ -14,9 +14,9 @@ use diacraft_odg::SaveNote;
 
 use crate::support::drawing::Drawing;
 use crate::write::plan::write_core::{Open, num_of, open, part, set_num, shape_mut};
-use crate::write::splice::write_untouched_routes::{
+use crate::write::splice::routes::write_untouched_routes::{
     K2, K2_FILE, PAGE_HEIGHT, corners_of, custom, open_of, page_taller, page_wider, same_corners, save, save_again, set_route, set_route_on, tag_of,
-    w1_drawing,
+    unstyled, w1_drawing,
 };
 
 /// K2's path in the vectors, its view box and its skew.
@@ -229,7 +229,7 @@ fn a_connector_with_no_path_has_its_ends_moved_and_no_path_made() {
 
 /// V63 as the rule has it (a route with a hop that is kept through a height change keeps its path shifted by `dh` as well): K2 holds a hop and the page is 2 cm
 /// taller in one save. Expect save 1 to keep K2's `svg:d` **shifted** 2 cm, `svg:viewBox` and `draw:line-skew` as the file has them, to write the ends 2 cm lower, and to say
-/// `RouteNotWritten` once. The hop then goes with no other change: expect save 2 to write nothing of K2 (the model's corners are the file's) and to say nothing. With the
+/// `RouteNotWritten` once. The hop then goes with no other change: expect save 2 to leave K2's element as it is (the model's corners are the file's) and to say nothing. With the
 /// page 3 cm shorter, the path starts `M 4000 7000`.
 #[test]
 fn a_route_with_a_hop_kept_through_a_height_change_has_its_path_shifted_too() {
@@ -247,16 +247,16 @@ fn a_route_with_a_hop_kept_through_a_height_change_has_its_path_shifted_too() {
         // A save with no edit says nothing more.
         let again = save_again(&vector_model(&o.doc, by, true), &first);
         assert!(!again.edited && again.notes.is_empty(), "{by}: {:?}", again.notes);
-        // The hop goes: the route is the file's, nothing is written and nothing said.
+        // The hop goes: the route is the file's, its element stays as it is and nothing is said.
         let second = save_again(&vector_model(&o.doc, by, false), &first);
-        assert!(!second.edited && second.notes.is_empty(), "{by}: {:?}", second.notes);
-        assert_eq!(k2_tag(&second), kept, "{by}");
+        assert!(second.notes.is_empty(), "{by}: {:?}", second.notes);
+        assert_eq!(unstyled(&k2_tag(&second)), unstyled(&kept), "{by}");
     }
 }
 
 /// V64 as the rule now has it (the kept route in the page of now; a control at the writer: no command makes this route). Given the save 1, then a model whose K2 rows
 /// put the corners, in the top-left measure of the taller page, at (4, 12), (4, 14), (9, 14), (9, 8), (11, 8) and (11, 9), the file's path where save 1 shifted it to, with
-/// no hop: expect save 2 to write nothing of K2 and to say nothing. The corners where the file's path stood before it was shifted, (4, 10) to (11, 7), are a route the file
+/// no hop: expect save 2 to leave K2's element as it is and to say nothing. The corners where the file's path stood before it was shifted, (4, 10) to (11, 7), are a route the file
 /// does not have: they are written, and the skew goes.
 #[test]
 fn the_kept_route_in_the_page_of_now_is_where_the_save_shifted_the_path_to() {
@@ -270,8 +270,8 @@ fn the_kept_route_in_the_page_of_now_is_where_the_save_shifted_the_path_to() {
         doc
     };
     let same = save_again(&model(2.0), &first);
-    assert!(!same.edited && same.notes.is_empty(), "the file's path is drawn here: {:?}", same.notes);
-    assert_eq!(k2_tag(&same), kept);
+    assert!(same.notes.is_empty(), "the file's path is drawn here: {:?}", same.notes);
+    assert_eq!(unstyled(&k2_tag(&same)), unstyled(&kept));
     let moved = save_again(&model(0.0), &first);
     assert!(moved.edited && moved.notes.is_empty(), "{:?}", moved.notes);
     let tag = k2_tag(&moved);
@@ -311,7 +311,7 @@ fn a_chain_of_height_changes_and_saves_shifts_the_path_by_each_and_back() {
 /// The same chain with a hop in the model, which the `.odg` has no place for. **The hop is said once, in the save that keeps the file's path for it,
 /// and not again**: the saves after it that change the height only shift the file's path by what the page grew, with the skew and view box as they
 /// were, and say nothing, and the file reads back with the route the file holds, which is the route the model has
-/// with the hop left out. A save that changes nothing says nothing, and the hop going writes nothing (the corners are the file's). Then, at the file's own height, the
+/// with the hop left out. A save that changes nothing says nothing, and the hop going leaves the element as it is (the corners are the file's). Then, at the file's own height, the
 /// path is the file's bytes again; the hop coming back is said once and the path is kept.
 #[test]
 fn a_route_with_a_hop_is_kept_and_shifted_at_each_height_change_and_said_once() {
@@ -339,7 +339,8 @@ fn a_route_with_a_hop_is_kept_and_shifted_at_each_height_change_and_said_once() 
     // The hop goes at the page's own height: the file has this route.
     let at_the_files = save_again(&vector_model(&o.doc, 0.0, true), &last);
     let gone = save_again(&vector_model(&o.doc, 0.0, false), &at_the_files);
-    assert!(!gone.edited && gone.notes.is_empty(), "{:?}", gone.notes);
+    assert!(gone.notes.is_empty(), "{:?}", gone.notes);
+    assert_eq!(unstyled(&k2_tag(&gone)), unstyled(&k2_tag(&at_the_files)));
     // The hop goes at another height: the page's change is written, the path shifted, nothing said.
     let hopped = save_again(&vector_model(&o.doc, 4.0, true), &at_the_files);
     assert!(hopped.notes.is_empty(), "the hop stays and the height changes: {:?}", hopped.notes);
@@ -374,7 +375,7 @@ fn a_width_change_moves_nothing_and_a_height_change_with_it_shifts_by_the_height
             &o,
         );
         assert_eq!(hop.notes, vec![SaveNote::RouteNotWritten { page: 0, shape: KV }], "{by}");
-        assert_eq!(k2_tag(&hop), before, "{by}: a hop kept through a width change is not shifted");
+        assert_eq!(unstyled(&k2_tag(&hop)), unstyled(&before), "{by}: a hop kept through a width change is not shifted");
         let both = page_taller(&page_wider(&o.doc, by), 2.0);
         let saved = save(&both, &o);
         assert_eq!(path_of(&k2_tag(&saved)), "M 4000 12000 v 2000 h 5000 v -6000 h 2000 v 1000", "{by}: the height alone moves the path");
@@ -444,7 +445,7 @@ fn a_hop_kept_with_the_ends_moved_and_the_page_changed_is_the_files_path_shifted
             let x = num_of(k2, "BeginX");
             set_num(k2, "BeginX", x - 2.0 / 2.54);
         }
-        set_route(shape_mut(&mut doc, 0, K2), &crate::write::splice::write_untouched_routes::route_at(7.0, hop));
+        set_route(shape_mut(&mut doc, 0, K2), &crate::write::splice::routes::write_untouched_routes::route_at(7.0, hop));
         doc
     };
     let first = save(&moved(true), &o);

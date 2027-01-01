@@ -22,9 +22,13 @@ impl Extent {
 
     /// Whether the box is the frame's, within what twelve places keep.
     pub(super) fn is_frame(&self) -> bool {
-        let near = |a: Linear, b: Linear| (a.w - b.w).abs() < 1e-12 && (a.h - b.h).abs() < 1e-12 && (a.c - b.c).abs() < 1e-12;
-        let f = Extent::FRAME;
-        near(self.left, f.left) && near(self.right, f.right) && near(self.bottom, f.bottom) && near(self.top, f.top)
+        self.is_near(&Extent::FRAME, 1e-12)
+    }
+
+    /// Whether each side is the same sum of the shape's size as the other box's, each factor to `within`: the two boxes then stretch alike with the shape.
+    pub(super) fn is_near(&self, other: &Extent, within: f64) -> bool {
+        let near = |a: Linear, b: Linear| (a.w - b.w).abs() < within && (a.h - b.h).abs() < within && (a.c - b.c).abs() < within;
+        near(self.left, other.left) && near(self.right, other.right) && near(self.bottom, other.bottom) && near(self.top, other.top)
     }
 
     pub(super) fn mid_x(&self) -> Linear {

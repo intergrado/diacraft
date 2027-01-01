@@ -1,4 +1,5 @@
-use diacraft_doc::{Cell, CellName, OdfParagraph, OdfRun};
+use diacraft_doc::stamp_text_row;
+use diacraft_doc::{Cell, CellName, OdfParagraph, OdfRun, Text, Value};
 
 use super::*;
 

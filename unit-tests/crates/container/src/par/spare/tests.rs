@@ -50,6 +50,21 @@ fn a_frame_and_a_save_are_held_by_the_rule_of_a_read_and_only_a_read_to_a_few_th
 }
 
 #[test]
+fn on_freebsd_nothing_is_taken_as_in_use_and_the_limit_itself_is_reckoned_with() {
+    let used = used_on("freebsd", || None);
+    assert_eq!(
+        fit(31, Some(3_072_000_000), used, 400_000_000),
+        2,
+        "under 3 GB beside a frame's 400 MB there is room for one worker, though the system gives no figure for what is in use"
+    );
+    assert_eq!(fit(31, Some(1_536_000_000), used, 630_000_000), 1, "under 1.5 GB beside a frame's 630 MB there is none");
+    let status = || Some("VmSize:\t4096 kB\n".to_owned());
+    assert_eq!(used_on("linux", status), Some(4_194_304), "Linux says it");
+    assert_eq!(used_on("linux", || None), None, "and where it does not, there is no figure");
+    assert_eq!(used_on("macos", status), None, "no other system is asked");
+}
+
+#[test]
 fn the_address_space_in_use_is_read_from_the_text_of_the_systems_status() {
     assert_eq!(size_in("Name:\tx\nVmPeak:\t  5000 kB\nVmSize:\t  4096 kB\nVmLck:\t0 kB\n"), Some(4_194_304));
     assert_eq!(size_in("VmSize: many kB"), None);

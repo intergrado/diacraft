@@ -1,28 +1,27 @@
 //! The Offset and Fit Curve dialogs (`shape-operations.md`): the two shape operations that take a number, asked for in the page's
 //! measurement unit.
 //!
-//! R40 gives Offset's one positive distance, 0.25 inch or 6 mm on a metric page, and R43 Fit Curve's tolerance and its three flags. No
-//! public source describes either dialog, so the captions, the order and Fit Curve's default tolerance are ours. Nothing is sent until OK,
+//! R40 gives Offset's one distance, which opens with the last one used (0 until then), selected, and R43 Fit Curve's tolerance and its three flags.
+//! No public source describes Fit Curve's dialog, so its captions, order and default tolerance are ours. Nothing is sent until OK,
 //! which reads the typed length in the page's unit (`measure::parse_length`) and carries it through the page's drawing scale, as Size &
 //! Position's fields do, into the cells' own units; then it runs the window's `operations.offset {distance}` or `operations.fitCurve
 //! {tolerance, flags}` on the shapes selected. A refusal stays in the dialog in the engine's words, and the dialog stays open; Cancel and
 //! Escape change nothing, and Enter is OK while no box has the keyboard. `docs/commands/window.md` gives the commands.
 
+use diacraft_i18n::tl;
 use diacraft_units::Unit;
-use egui::{Context, Id, Key, Modifiers, RichText, vec2};
+use egui::text::CCursorRange;
+use egui::{Context, Id, RichText, vec2};
 use serde_json::json;
 
 use crate::app::DiacraftApp;
 use crate::canvas::page_drawing::PageSettings;
+use crate::commands::refusal::refusal_words;
 use crate::panes::measure::{length_text, parse_length};
 use crate::window::theme::{self, Tokens, size};
 
 /// The most characters a number box takes: a length with its unit, and no more than the text of one the window could use.
 const FIELD_CHARS: usize = 40;
-
-/// The distance an Offset starts with, in inches, and in millimetres on a metric page.
-const DEFAULT_DISTANCE_INCHES: f64 = 0.25;
-const DEFAULT_DISTANCE_MM: f64 = 6.0;
 
 /// The tolerance a Fit Curve starts with (ours): a hundredth of an inch, a quarter of a millimetre on a metric page.
 const DEFAULT_TOLERANCE_INCHES: f64 = 0.01;
@@ -35,6 +34,8 @@ pub(crate) struct OffsetDialog {
     /// The page's settings the box is read with, taken when the dialog opened.
     settings: PageSettings,
     error: Option<String>,
+    /// Whether the box is yet to take the keyboard with its number selected.
+    fresh: bool,
 }
 
 /// The Fit Curve dialog while it is open.
@@ -72,12 +73,12 @@ impl DiacraftApp {
         self.ui.fit_dialog.as_ref().map(|d| (d.text.as_str(), d.flags()))
     }
 
-    /// Opens the Offset dialog with the distance of R40 in the box; one that is open stays as it is.
+    /// Opens the Offset dialog with the last distance used in the box, 0 until one was, to be typed over; one that is open stays as it is.
     pub(crate) fn open_offset_dialog(&mut self) {
         if self.ui.offset_dialog.is_none() {
             let settings = self.selection_page_settings();
-            let inches = if is_metric(settings.ruler_unit) { DEFAULT_DISTANCE_MM / 25.4 } else { DEFAULT_DISTANCE_INCHES };
-            self.ui.offset_dialog = Some(OffsetDialog { text: shown(inches, settings.ruler_unit), settings, error: None });
+            let text = shown(self.ui.offset_last, settings.ruler_unit);
+            self.ui.offset_dialog = Some(OffsetDialog { text, settings, error: None, fresh: true });
         }
     }
 
@@ -108,10 +109,15 @@ impl DiacraftApp {
     /// OK of the Offset dialog: the window's `operations.offset` with the distance in the cells' own units. A refusal is shown in the dialog, which stays open.
     fn apply_offset_dialog(&mut self) {
         let Some((text, settings)) = self.ui.offset_dialog.as_ref().map(|d| (d.text.clone(), d.settings)) else { return };
-        let result = cells_of(&text, &settings)
-            .and_then(|distance| self.execute("operations.offset", &json!({ "distance": distance })).map(|_| ()).map_err(|e| e.to_string()));
+        let result = cells_of(&text, &settings).and_then(|distance| {
+            self.execute("operations.offset", &json!({ "distance": distance })).map(|_| distance).map_err(|e| refusal_words(&e))
+        });
         match result {
-            Ok(()) => self.close_offset_dialog(),
+            Ok(distance) => {
+                // The length that made the copies, not the cells it came to on a scaled page.
+                self.ui.offset_last = distance / settings.drawing_scale;
+                self.close_offset_dialog();
+            }
             Err(words) => {
                 if let Some(dialog) = self.ui.offset_dialog.as_mut() {
                     dialog.error = Some(words);
@@ -124,7 +130,7 @@ impl DiacraftApp {
     fn apply_fit_curve_dialog(&mut self) {
         let Some((text, settings, flags)) = self.ui.fit_dialog.as_ref().map(|d| (d.text.clone(), d.settings, d.flags())) else { return };
         let result = cells_of(&text, &settings).and_then(|tolerance| {
-            self.execute("operations.fitCurve", &json!({ "tolerance": tolerance, "flags": flags })).map(|_| ()).map_err(|e| e.to_string())
+            self.execute("operations.fitCurve", &json!({ "tolerance": tolerance, "flags": flags })).map(|_| ()).map_err(|e| refusal_words(&e))
         });
         match result {
             Ok(()) => self.close_fit_curve_dialog(),
@@ -138,19 +144,18 @@ impl DiacraftApp {
 
     /// The Offset dialog over the window: a number box with the page's unit, OK and Cancel.
     pub(crate) fn offset_dialog(&mut self, ctx: &Context, t: Tokens) {
-        let width = (ctx.content_rect().width() - 60.0).clamp(240.0, 340.0);
+        let width = (crate::dialog_room(ctx).width() - 60.0).clamp(240.0, 340.0);
         let typing = ctx.text_edit_focused();
         let Some(mut dialog) = self.ui.offset_dialog.take() else { return };
         let (mut ok, mut cancel) = (false, false);
         let mut seen: Vec<(String, egui::Rect, bool)> = Vec::new();
-        let modal = egui::Modal::new(Id::unique("offset_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
+        let modal = crate::modal(ctx, Id::unique("offset_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
             ui.set_width(width);
-            ui.label(RichText::new("Offset").font(theme::font(size::TAB + 1.0)).color(t.text));
+            crate::window::widgets::dialog_title(ui, &t, tl!("Offset"));
             ui.add_space(6.0);
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Distance:").font(theme::font(size::LABEL)).color(t.text));
-                let edit =
-                    ui.add(egui::TextEdit::singleline(&mut dialog.text).desired_width(120.0).char_limit(FIELD_CHARS).font(theme::font(size::LABEL)));
+                ui.label(RichText::new(tl!("Distance:")).font(theme::font(size::LABEL)).color(t.text));
+                let edit = distance_box(ui, &mut dialog);
                 edit.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "offset.distance"));
                 seen.push(("offset.distance".to_owned(), edit.rect, true));
                 if edit.changed() {
@@ -171,17 +176,17 @@ impl DiacraftApp {
 
     /// The Fit Curve dialog over the window: a tolerance box with the page's unit, the three boxes of the flags, OK and Cancel.
     pub(crate) fn fit_curve_dialog(&mut self, ctx: &Context, t: Tokens) {
-        let width = (ctx.content_rect().width() - 60.0).clamp(260.0, 360.0);
+        let width = (crate::dialog_room(ctx).width() - 60.0).clamp(260.0, 360.0);
         let typing = ctx.text_edit_focused();
         let Some(mut dialog) = self.ui.fit_dialog.take() else { return };
         let (mut ok, mut cancel) = (false, false);
         let mut seen: Vec<(String, egui::Rect, bool)> = Vec::new();
-        let modal = egui::Modal::new(Id::unique("fit_curve_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
+        let modal = crate::modal(ctx, Id::unique("fit_curve_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
             ui.set_width(width);
-            ui.label(RichText::new("Fit Curve").font(theme::font(size::TAB + 1.0)).color(t.text));
+            crate::window::widgets::dialog_title(ui, &t, tl!("Fit Curve"));
             ui.add_space(6.0);
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Tolerance:").font(theme::font(size::LABEL)).color(t.text));
+                ui.label(RichText::new(tl!("Tolerance:")).font(theme::font(size::LABEL)).color(t.text));
                 let edit =
                     ui.add(egui::TextEdit::singleline(&mut dialog.text).desired_width(120.0).char_limit(FIELD_CHARS).font(theme::font(size::LABEL)));
                 edit.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "fit.tolerance"));
@@ -192,9 +197,9 @@ impl DiacraftApp {
             });
             ui.add_space(4.0);
             for (name, caption, flag) in [
-                ("fit.periodic", "Periodic splines", &mut dialog.periodic),
-                ("fit.circles", "Circular arcs", &mut dialog.circles),
-                ("fit.abrupt", "Break at abrupt changes", &mut dialog.abrupt),
+                ("fit.periodic", tl!("Periodic splines"), &mut dialog.periodic),
+                ("fit.circles", tl!("Circular arcs"), &mut dialog.circles),
+                ("fit.abrupt", tl!("Break at abrupt changes"), &mut dialog.abrupt),
             ] {
                 let r = ui.checkbox(flag, RichText::new(caption).font(theme::font(size::LABEL)).color(t.text));
                 seen.push((name.to_owned(), r.rect, true));
@@ -225,15 +230,24 @@ impl DiacraftApp {
         for (name, rect, enabled) in seen {
             self.note(name, rect, enabled);
         }
-        if !egui::Popup::is_any_open(ctx) {
-            if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
-                *cancel = true;
-            }
-            if !typing && crate::window::widgets::take_default_enter(ctx) {
-                *ok = true;
-            }
+        if crate::window::widgets::take_escape(ctx, self.ui.menu_was_open) {
+            *cancel = true;
+        }
+        if !typing && crate::window::widgets::take_default_enter(ctx, self.ui.menu_was_open) {
+            *ok = true;
         }
     }
+}
+
+/// The Offset dialog's number box. When the dialog has just opened it takes the keyboard with its number selected, so that a typed distance takes its place.
+fn distance_box(ui: &mut egui::Ui, dialog: &mut OffsetDialog) -> egui::Response {
+    let mut out = egui::TextEdit::singleline(&mut dialog.text).desired_width(120.0).char_limit(FIELD_CHARS).font(theme::font(size::LABEL)).show(ui);
+    if std::mem::take(&mut dialog.fresh) {
+        out.response.request_focus();
+        out.state.cursor.set_char_range(Some(CCursorRange::select_all_str(&dialog.text)));
+        out.state.store(ui.ctx(), out.response.id);
+    }
+    out.response.response
 }
 
 /// Whether the unit is a metric length, for the defaults.
@@ -271,7 +285,7 @@ fn buttons_and_error(
     }
     ui.horizontal(|ui| {
         crate::window::widgets::dialog_help(ui, help, None);
-        for (label, key, primary) in [("OK", "ok", true), ("Cancel", "cancel", false)] {
+        for (label, key, primary) in [(tl!("OK"), "ok", true), (tl!("Cancel"), "cancel", false)] {
             let b = ui.add(egui::Button::new(RichText::new(label).font(theme::font(size::LABEL))).min_size(vec2(84.0, 26.0)));
             seen.push((format!("{prefix}.{key}"), b.rect, true));
             if b.clicked() {

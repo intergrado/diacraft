@@ -14,6 +14,9 @@ use crate::support::drawing::Drawing;
 
 const LISTED: &str = "10800 0 0 10800 10800 21600 21600 10800";
 
+/// An SVG that draws something: one of nothing is not a picture that is drawn.
+const DRAWN_SVG: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="3" height="2"><rect width="3" height="2"/></svg>"#;
+
 /// The model of a drawing read from a package.
 fn model(drawing: &Drawing) -> Document {
     drawing.read().0
@@ -60,7 +63,7 @@ fn the_reader_reads_no_listed_glue_point_of_a_fontwork_or_a_box_with_no_width() 
 }
 
 fn svg() -> String {
-    base64_lines(br#"<svg xmlns="http://www.w3.org/2000/svg" width="3" height="2"/>"#, 72, "\n")
+    base64_lines(DRAWN_SVG, 72, "\n")
 }
 
 fn inline_image(mime: &str, bytes: &[u8]) -> String {
@@ -96,19 +99,16 @@ fn kept_after(shape: &Shape) -> Vec<(String, u32)> {
 #[test]
 fn a_frames_kept_images_say_which_side_of_the_shown_picture_they_stood_on() {
     let png = picture(300);
-    // PDF, PNG (shown: the PDF is of no format DiaCraft holds), SVG, PDF.
+    // PDF, PNG, SVG (shown: an SVG goes before a raster picture, and a PDF is of no format DiaCraft holds), PDF.
     let images = format!("{}{}{}{}", inline_pdf(), inline_image("image/png", &png), inline_svg(), inline_pdf());
     for (form, doc) in [("flat", Flat::of(&Drawing::a4().page(&frame(&images))).read().0), ("package", model(&Drawing::a4().page(&frame(&images))))] {
         let shape = first_shape(&doc);
-        assert_eq!(
-            shape.foreign.as_ref().and_then(|f| f.picture.as_ref()).map(|m| m.bytes.to_vec()),
-            Some(png.clone()),
-            "{form}: the frame shows the PNG"
-        );
+        let shown = shape.foreign.as_ref().and_then(|f| f.picture.as_ref()).expect("a picture");
+        assert!(diacraft_doc::standin::is_svg(&shown.bytes), "{form}: the frame shows the SVG");
         assert_eq!(
             kept_after(shape),
-            vec![("draw:image".to_owned(), 0), ("draw:image".to_owned(), 1), ("draw:image".to_owned(), 1)],
-            "{form}: the first image stood before the shown one, the others after it"
+            vec![("draw:image".to_owned(), 0), ("draw:image".to_owned(), 0), ("draw:image".to_owned(), 1)],
+            "{form}: the first two images stood before the shown one, the last after it"
         );
     }
 }
@@ -189,7 +189,7 @@ fn the_model_writer_writes_a_flat_frame_of_two_images_with_both_and_its_links_ou
 #[test]
 fn a_links_name_of_an_entry_the_package_has_is_written_as_it_was() {
     let png = picture(300);
-    let svg_bytes = br#"<svg xmlns="http://www.w3.org/2000/svg" width="3" height="2"/>"#.to_vec();
+    let svg_bytes = DRAWN_SVG.to_vec();
     let link = |href: &str, mime: &str| {
         format!(r#"<draw:image xlink:href="{href}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad" draw:mime-type="{mime}"/>"#)
     };
@@ -281,7 +281,7 @@ fn the_look_for_a_png_behind_a_frames_picture_is_one_look_in_the_names_and_is_ch
 fn a_png_behind_an_svg_picture_with_no_stand_in_is_found_by_the_name_its_link_gives() {
     let mut drawing =
         Drawing::a4().page(&frame(&format!("{}{}", linked("Pictures/p1.svg", "image/svg+xml"), linked("Pictures/p2.png", "image/png"))));
-    drawing.files.push(("Pictures/p1.svg".to_owned(), br#"<svg xmlns="http://www.w3.org/2000/svg" width="3" height="2"/>"#.to_vec()));
+    drawing.files.push(("Pictures/p1.svg".to_owned(), DRAWN_SVG.to_vec()));
     drawing.files.push(("Pictures/p2.png".to_owned(), picture(300)));
     let mut doc = model(&drawing);
     doc.stand_ins = diacraft_doc::standin::StandIns::default();

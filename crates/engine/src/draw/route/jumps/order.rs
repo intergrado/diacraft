@@ -2,9 +2,10 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use diacraft_doc::{Document, Owner, ShapeRef};
+use diacraft_calc::Changes;
+use diacraft_doc::{Document, Owner, SectionKey, ShapeRef, SheetRef};
 
-use super::{MAX_JUMP_ROWS, MAX_PARTICIPANTS, MAX_TOTAL_POINTS, MAX_WORK, Pass, Rewrite, Settings, crosses, overlap, participants, spend};
+use super::{MAX_JUMP_ROWS, MAX_PARTICIPANTS, MAX_TOTAL_POINTS, MAX_WORK, Pass, Rewrite, Settings, Walk, crosses, overlap, participants, spend};
 use crate::draw::Problem;
 use crate::draw::connectors::write_route;
 use crate::draw::read::Reader;
@@ -14,8 +15,7 @@ impl Pass<'_, '_> {
     fn turned(&self, before: &Document) -> Result<Vec<Rewrite>, Problem> {
         let mut rows_left = MAX_JUMP_ROWS;
         let Some(parts) = participants(self.doc, self.reader, self.page, &mut rows_left, &mut |_, _| true) else { return self.past(None) };
-        let was: HashMap<u32, usize> =
-            before.page(self.page).map(|p| p.shapes.iter().enumerate().map(|(i, s)| (s.id, i)).collect()).unwrap_or_default();
+        let was = places_of(before, self.page);
         // The parts stand in the order they have now. Walked from the top, those seen that were below `me` before are the ones `me` changed places with.
         let mut above: BTreeMap<usize, usize> = BTreeMap::new();
         let mut turned: BTreeSet<usize> = BTreeSet::new();
@@ -46,6 +46,16 @@ impl Pass<'_, '_> {
     }
 }
 
+/// The place of each shape of page `page` in its drawing order, the members of the groups counted.
+fn places_of(doc: &Document, page: u32) -> HashMap<u32, usize> {
+    let mut places = HashMap::new();
+    let Some(mut walk) = Walk::of_page(doc, page) else { return places };
+    while let Some(shape) = walk.advance() {
+        places.insert(shape.id, walk.place());
+    }
+    places
+}
+
 /// Writes `writes` on the connectors of page `page`. → the connectors written.
 pub(super) fn write(doc: &mut Document, page: u32, writes: Vec<Rewrite>) -> Result<Vec<ShapeRef>, Problem> {
     let mut rewritten: Vec<ShapeRef> = Vec::with_capacity(writes.len());
@@ -64,6 +74,17 @@ pub(super) fn work_out(doc: &mut Document, page: u32, rewritten: &[ShapeRef]) {
     if !rewritten.is_empty() {
         let _ = crate::draw::settle::recalculate_written(doc, page, rewritten, Vec::new());
     }
+}
+
+/// [`work_out`] within the `steps` of the evaluator left, which are taken off.
+pub(super) fn work_out_within(doc: &mut Document, page: u32, rewritten: &[ShapeRef], steps: &mut u64) {
+    if rewritten.is_empty() {
+        return;
+    }
+    let sections = rewritten.iter().map(|at| (SheetRef::Shape(at.clone()), SectionKey::new("Geometry", Some(0)))).collect();
+    let changes = Changes { sections, only_if_read: true, ..Changes::default() };
+    // As `work_out`: a recalculation past the steps is no refusal, and what reads the routes holds what it held.
+    let _ = crate::draw::settle::commit_within(doc, page, &changes, steps);
 }
 
 /// Makes the jumps again after the drawing order of page `page` was changed from that of `before`, on a page whose `LineJumpCode` goes by the order (4 and 5): the jumps of

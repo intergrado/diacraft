@@ -1,6 +1,7 @@
 //! The phases of the Compare dialog: its sections, keys, pressed buttons and note of what it showed.
 
-use egui::{Context, Key, Modifiers, Rect, RichText, TextEdit, Ui, vec2};
+use diacraft_i18n::tl;
+use egui::{Context, Rect, RichText, TextEdit, Ui, vec2};
 
 use super::ask::Ask;
 use super::{Dialog, PATH_MAX, Pressed};
@@ -11,12 +12,12 @@ use crate::window::widgets;
 
 /// The file row: the drawing to compare it with, and Browse. → whether Browse was pressed.
 pub(super) fn compare_file_row(ui: &mut Ui, t: &Tokens, dialog: &mut Dialog, seen: &mut Vec<(String, Rect, bool)>) -> bool {
-    ui.label(RichText::new("Drawing to compare it with").font(theme::font(size::LABEL)).color(t.text_dim));
+    ui.label(RichText::new(tl!("Drawing to compare it with")).font(theme::font(size::LABEL)).color(t.text_dim));
     let mut browse = false;
     ui.horizontal(|ui| {
         let box_width = (ui.available_width() - 84.0).max(80.0);
         let edit = ui.add(TextEdit::singleline(&mut dialog.other).desired_width(box_width).font(theme::font(size::LABEL)).char_limit(PATH_MAX));
-        widgets::name_text_box(&edit, true, "Drawing to compare it with");
+        widgets::name_text_box(&edit, true, tl!("Drawing to compare it with"));
         if dialog.fresh {
             edit.request_focus();
             dialog.fresh = false;
@@ -25,25 +26,26 @@ pub(super) fn compare_file_row(ui: &mut Ui, t: &Tokens, dialog: &mut Dialog, see
             dialog.message = None;
         }
         seen.push(("compare.other".to_owned(), edit.rect, true));
-        let b = ui.add(egui::Button::new(RichText::new("Browse...").font(theme::font(size::LABEL))).min_size(vec2(76.0, 24.0)));
+        let b = ui.add(egui::Button::new(RichText::new(tl!("Browse...")).font(theme::font(size::LABEL))).min_size(vec2(76.0, 24.0)));
         seen.push(("compare.browse".to_owned(), b.rect, true));
         browse = b.clicked();
     });
     browse
 }
 
-/// The words of the two Compare types.
+/// The words of the two Compare types, the same for a drawing and for the positions of an organization chart.
 fn compare_type_words(newer: bool) -> &'static str {
-    match newer {
-        true => "This drawing is newer: show the changes made to it",
-        false => "This drawing is older: show the changes made to the other drawing",
+    if newer {
+        tl!("This drawing is newer: show the changes made to it")
+    } else {
+        tl!("This drawing is older: show the changes made to the other drawing")
     }
 }
 
 /// The compare type: the two choices, with their words.
 pub(super) fn compare_type(ui: &mut Ui, t: &Tokens, dialog: &mut Dialog, seen: &mut Vec<(String, Rect, bool)>) {
     ui.add_space(6.0);
-    ui.label(RichText::new("Compare type").font(theme::font(size::LABEL)).color(t.text_dim));
+    ui.label(RichText::new(tl!("Compare type")).font(theme::font(size::LABEL)).color(t.text_dim));
     for (newer, key) in [(true, "compare.newer"), (false, "compare.older")] {
         let words = compare_type_words(newer);
         let r = ui.radio(dialog.newer == newer, RichText::new(words).font(theme::font(size::LABEL)).color(t.text));
@@ -72,7 +74,7 @@ pub(super) fn compare_message_and_buttons(
     ui.horizontal(|ui| {
         // The dialog's help button and F1 open the topic's section on the dialog (`help/context.rs`).
         crate::window::widgets::dialog_help(ui, "compare", None);
-        for (label, key, primary) in [("OK", "compare.ok", true), ("Cancel", "compare.cancel", false)] {
+        for (label, key, primary) in [(tl!("OK"), "compare.ok", true), (tl!("Cancel"), "compare.cancel", false)] {
             let enabled = !primary || !busy;
             let b = ui.add_enabled(enabled, egui::Button::new(RichText::new(label).font(theme::font(size::LABEL))).min_size(vec2(84.0, 26.0)));
             seen.push((key.to_owned(), b.rect, enabled));
@@ -84,14 +86,12 @@ pub(super) fn compare_message_and_buttons(
 }
 
 /// The dialog's keys: Escape is Cancel and Enter is OK while no menu is open.
-pub(super) fn compare_keys(ctx: &Context, pressed: &mut Pressed) {
-    if !egui::Popup::is_any_open(ctx) {
-        if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
-            pressed.cancel = true;
-        }
-        if crate::window::widgets::take_default_enter(ctx) {
-            pressed.ok = true;
-        }
+pub(super) fn compare_keys(ctx: &Context, list_was_open: bool, pressed: &mut Pressed) {
+    if crate::window::widgets::take_escape(ctx, list_was_open) {
+        pressed.cancel = true;
+    }
+    if crate::window::widgets::take_default_enter(ctx, list_was_open) {
+        pressed.ok = true;
     }
 }
 
@@ -114,7 +114,7 @@ pub(super) fn compare_browse(app: &mut DiacraftApp, pressed: &Pressed) {
 pub(super) fn compare_ok(app: &mut DiacraftApp, dialog: &mut Dialog, pressed: &Pressed, busy: bool) {
     if pressed.ok && !busy {
         if dialog.other.trim().is_empty() {
-            dialog.message = Some("Choose the drawing to compare it with.".to_owned());
+            dialog.message = Some(tl!("Choose the drawing to compare it with.").to_owned());
         } else {
             let open = app.pane_open(Pane::Compare);
             app.ui.compare.pending = Some(Ask { of_dialog: true, ..Ask::new(dialog.org, dialog.other.trim(), dialog.newer, None, open) });

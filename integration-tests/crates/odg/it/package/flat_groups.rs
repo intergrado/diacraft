@@ -91,9 +91,9 @@ fn what_the_markup_gives_a_group_of_a_flat_drawing_is_no_data_and_a_moved_group_
     }
 }
 
-/// A title the group has, changed, is data of the group: refused. (The title the markup gave, left as it was, is not.)
+/// A title the group has, changed, is written on the group's element: it is no data that a flat file has no place for.
 #[test]
-fn a_title_a_flat_group_has_is_refused_when_it_is_changed() {
+fn a_title_a_flat_group_has_is_written_on_its_element_when_it_is_changed() {
     let titled = "<svg:title>Pump group</svg:title><svg:desc>Two boxes</svg:desc>";
     let mut o = flat(&group("Pump", titled, 5));
     let id = *groups(&o.doc).first().expect("the group");
@@ -102,8 +102,9 @@ fn a_title_a_flat_group_has_is_refused_when_it_is_changed() {
     let row = Arc::make_mut(Arc::make_mut(user).rows.get_mut(0).expect("a row"));
     let cell = row.cells.get_mut("Value").expect("the title's text");
     cell.value = Some(Value::from_text("Another title"));
-    let said = save(&o.doc, &o.bytes, &o.index).map(|w| format!("saved, edited: {}", w.edited)).unwrap_err().to_string();
-    assert!(said.contains("has data of its own"), "{said}");
+    let written = save(&o.doc, &o.bytes, &o.index).unwrap_or_else(|e| panic!("the title changed: {e}"));
+    let text = String::from_utf8_lossy(&written.bytes);
+    assert!(written.edited && text.contains("<svg:title>Another title</svg:title>") && !text.contains("Pump group"), "{text}");
 }
 
 /// The error says where the group is: the page, the group's own name and its number among the groups of that name (the number is what a group with no name has to be found by).

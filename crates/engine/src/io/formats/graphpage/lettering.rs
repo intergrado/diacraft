@@ -14,7 +14,7 @@ use diacraft_doc::{Cell, FaceName, Section, Shape, Text, TextPart, Value};
 
 use super::cells::{PER_INCH, colour, points, put};
 use super::{Meter, NoMemory};
-use crate::draw::UPRIGHT;
+use crate::draw::{OF_THE_LINES, OF_THE_WORDS, UPRIGHT};
 use crate::stencil::{length_formula, number_text, plain, text_row};
 
 /// What the model holds for the rows of a label, and for each change of alignment in it, beside its characters.
@@ -139,10 +139,12 @@ pub(crate) fn keep_lines(shape: &mut Shape) {
     put(sheet, "TxtWidth", length_formula("MAX(Width*1,TEXTWIDTH(TheText))", width));
 }
 
-/// Stands the text of `connector` upright whichever way the connector goes, with none of its lines broken. The values are worked out with the page.
+/// Stands the text of `connector` upright whichever way the connector goes, in a block as large as its words. The values are worked out with the page.
 pub(crate) fn set_edge_block(connector: &mut Shape) {
-    keep_lines(connector);
     let sheet = Arc::make_mut(&mut connector.sheet);
+    let width = sheet.cell("Width").and_then(|cell| cell.value.as_ref()).and_then(Value::number).unwrap_or_default();
+    put(sheet, "TxtWidth", length_formula(OF_THE_WORDS, width));
+    put(sheet, "TxtHeight", length_formula(OF_THE_LINES, 0.0));
     let angle = sheet.cell("Angle").and_then(|cell| cell.value.as_ref()).and_then(Value::number).unwrap_or_default();
     put(sheet, "TxtAngle", Cell::with_formula(UPRIGHT, Some(Value::from_text(&number_text(-angle)))));
 }

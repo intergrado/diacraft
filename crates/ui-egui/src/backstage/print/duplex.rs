@@ -1,5 +1,7 @@
 //! Two-sided printing.
 
+use diacraft_i18n::n_;
+
 /// Two-sided printing.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Duplex {
@@ -25,10 +27,10 @@ impl Duplex {
     /// What the Print view calls it.
     pub const fn label(self) -> &'static str {
         match self {
-            Duplex::PrinterDefault => "Printer default",
-            Duplex::OneSided => "One-sided",
-            Duplex::LongEdge => "Two-sided, flip on long edge",
-            Duplex::ShortEdge => "Two-sided, flip on short edge",
+            Duplex::PrinterDefault => n_!("Printer default"),
+            Duplex::OneSided => n_!("One-sided"),
+            Duplex::LongEdge => n_!("Two-sided, flip on long edge"),
+            Duplex::ShortEdge => n_!("Two-sided, flip on short edge"),
         }
     }
 

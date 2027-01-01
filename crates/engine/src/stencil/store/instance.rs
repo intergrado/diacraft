@@ -1,12 +1,12 @@
 //! Dropping a master of an opened stencil on a page: the master is brought into the document (`bring.rs`) and an instance of it put where the person
-//! points. A built-in group master is dropped by the same code ([`drop_group_master`]), once `ensure_master_in` has copied it in.
+//! points. A built-in group master is dropped by the same code ([`drop_group_master`]), once `ensure_master_by` has copied it in.
 //!
 //! The rules are `docs/commands/stencils.md`, with "Dropping a master on a page of another
 //! drawing scale". Everything is read from the drawing's master the instance names, which may find to differ from the stencil's, so that the
 //! instance and its master agree. The instance holds what differs and the master shape's `Type`; a grouped master's
 //! instance lists every descendant by `MasterShape`, unless they are more than [`MAX_LISTED_MEMBERS`]; a master of several top-level shapes
-//! drops as a group framed by the members' joint box on the master's page; and beyond the range of eight of
-//! the page's drawing scale (`draw/page/drop_scale.rs`) the instance keeps the master's size on paper.
+//! drops as a group framed by the members' joint box on the master's page; and where one of the two has no
+//! drawing scale and they are beyond the range of eight apart (`draw/page/drop_scale.rs`) the instance keeps the master's size on paper.
 
 mod alike;
 mod placement;
@@ -19,14 +19,15 @@ use diacraft_doc::{
     TextPart, Value,
 };
 
-use crate::draw::drop_scale::Scaling;
+use crate::draw::drop_scale::{ScaledSize, Scaling};
 use crate::draw::worked::Worked;
 use crate::draw::{
-    DropInfo, Follow, Pose, Problem, below, charge_all, checked, line_frame_cells, localise_geometry, page_mut, page_stats, require_page, shape_mut,
+    DropInfo, Follow, Pose, Problem, below, charge_all, checked, line_frame_cells, localise_geometry, page_mut, page_stats, refresh_jumps_of_arrived,
+    require_page, shape_mut,
 };
-use crate::stencil::bring::{Brought, bring_master};
+use crate::stencil::bring::{Brought, Way, bring_master};
 use crate::stencil::opened::{MasterEntry, OpenedStencil};
-use crate::stencil::{MasterSpec, Units, ensure_master_in, number_text};
+use crate::stencil::{MasterSpec, Units, ensure_master_by, number_text};
 use crate::text::shown;
 
 pub(crate) use alike::share_with_the_last;
@@ -57,9 +58,13 @@ struct Layout {
     kind: ShapeType,
     /// The cells the instance holds.
     cells: Vec<(&'static str, f64)>,
-    /// The cells a drop beyond the range of eight scaled, written with all their digits (the size of the shape, or the frame of a group).
+    /// The numbers a drop beyond the range of eight scaled, written with all their digits (the frame of a group made of several shapes).
     exact: Vec<(&'static str, f64)>,
-    /// The ratio written as `DropOnPageScale` on the instance: a drop beyond the range of eight.
+    /// The sizes such a drop scales on the shape of a master of one shape (`drop_scale::size_cells`).
+    sizes: Vec<ScaledSize>,
+    /// The ratio of a drop beyond the range of eight, by which the sizes are taken.
+    ratio: Option<f64>,
+    /// `DropOnPageScale` as the instance holds it: the ratio times what the master's shape holds; `None` within the range, and where a `GUARD` protects the cell.
     factor: Option<f64>,
     /// Words for a ratio of scales that was left unused (the master is dropped as within the range).
     note: Option<String>,
@@ -78,9 +83,11 @@ struct Member {
     /// The position of the master shape it stands for, among the master's top-level shapes.
     of: usize,
     cells: Vec<(&'static str, f64)>,
-    /// What a drop beyond the range of eight scaled: the pin or the ends in the group's frame, and the size, written with all their digits.
+    /// What a drop beyond the range of eight scaled: the pin or the ends in the group's frame, written with all their digits.
     exact: Vec<(&'static str, f64)>,
-    /// The ratio the member that stands for a top-level shape holds as its own `DropOnPageScale`.
+    /// The sizes it scales on the member (`drop_scale::size_cells`).
+    sizes: Vec<ScaledSize>,
+    /// `DropOnPageScale` as the member that stands for a top-level shape holds its own: the ratio times what that shape holds.
     factor: Option<f64>,
     /// The ends of the member in the group's frame, for a member that is a line, checked as the instance's are.
     ends: Option<[f64; 4]>,
@@ -226,6 +233,7 @@ fn layout_scaled(doc: &Document, mid: u32, x: f64, y: f64, named: &str, scaling:
         many => {
             if many.len() > MAX_LISTED_MEMBERS {
                 return Err(Problem::failed(format!(
+                    // i18n: The top level of a master: the shapes that no other shape of it holds.
                     "master `{named}` holds {} shapes at its top level, more than the {MAX_LISTED_MEMBERS} a drop lists as the members of its group",
                     many.len()
                 )));
@@ -365,11 +373,13 @@ fn finishing(
             crate::draw::page_sized::stand(doc, page, &mut made.info)?;
             // A plant of a crop stencil shows its spacing in the units of the page.
             crate::draw::garden::spacing_in_page_units(doc, page, made.info.id)?;
-            // A component of a process diagram takes its tag's number.
-            crate::draw::component_tags::arrive(doc, page, &[made.info.id])?;
+            // A component takes its tag's number, and a UML Node, Artifact, Deployment Spec or Component its page's next one.
+            crate::draw::arrival_numbers::arrive(doc, page, &[made.info.id], true)?;
             // The shape and its members join the layers their master shapes list; one passed over is said in the answer's note.
             let passed = crate::draw::layers::join_master_layers(doc, page, made.info.id)?;
             made.info.note = made.info.note.take().into_iter().chain(passed).reduce(|all, one| format!("{all}; {one}"));
+            // The connectors of a group jump the lines they were dropped across, and are jumped by them.
+            refresh_jumps_of_arrived(doc, page, &[made.info.id])?;
             Ok(made)
         });
     }
@@ -437,16 +447,25 @@ pub(crate) fn drop_group_master(
     (x, y): (f64, f64),
     above: u32,
     follow: Follow,
+    way: Way,
 ) -> Result<DropInfo, Problem> {
     let saved = doc.clone();
-    let done = drop_group_inner(doc, page, spec, (x, y), above, follow);
+    let done = drop_group_inner(doc, page, spec, (x, y), above, follow, way);
     if done.is_err() {
         *doc = saved;
     }
     done
 }
 
-fn drop_group_inner(doc: &mut Document, page: u32, spec: &MasterSpec, (x, y): (f64, f64), above: u32, follow: Follow) -> Result<DropInfo, Problem> {
+fn drop_group_inner(
+    doc: &mut Document,
+    page: u32,
+    spec: &MasterSpec,
+    (x, y): (f64, f64),
+    above: u32,
+    follow: Follow,
+    way: Way,
+) -> Result<DropInfo, Problem> {
     let (x, y) = (checked("x", x)?, checked("y", y)?);
     require_page(doc, page)?;
     let (highest, count) = page_stats(doc, page).ok_or_else(|| Problem::bad(format!("there is no page {page}")))?;
@@ -455,7 +474,7 @@ fn drop_group_inner(doc: &mut Document, page: u32, spec: &MasterSpec, (x, y): (f
     }
     let id = highest.max(above).checked_add(1).ok_or_else(|| Problem::failed("no shape ids are left on the page"))?;
     // The master of the units of the page, as a plain shape's drop takes it.
-    let master = ensure_master_in(doc, spec, Units::of_page(doc, page))?;
+    let master = ensure_master_by(doc, spec, Units::of_page(doc, page), way)?;
     let placed = Placement { page, master, id, count, at: (x, y), named: &shown(spec.name, 64), fields: true, follow };
     let info = place(doc, &placed).map(|(info, _)| info)?;
     // A position of the org chart families: the group's own text and marker, and each member's part (the position group contract).
@@ -499,12 +518,12 @@ fn place(doc: &mut Document, placed: &Placement<'_>) -> Result<(DropInfo, u32), 
     let Placement { page, master: master_id, id, count, at: (x, y), named, fields, follow } = *placed;
     // From here on everything is read from the drawing's master, the one the instance names.
     let master = Arc::clone(doc.master(master_id).ok_or_else(|| Problem::failed("the master went away"))?);
-    let scaling = if follow == Follow::Never { Scaling::none() } else { Scaling::read(doc, page, master_id) };
+    let (scaling, differs) = if follow == Follow::Never { (Scaling::none(), false) } else { Scaling::read_dropped(doc, page, master_id) };
     let plan = layout(doc, master_id, x, y, named, &scaling)?;
     if count.saturating_add(plan.shapes) > MAX_SHAPES_PER_PAGE {
         return Err(Problem::failed(format!("a page holds at most {MAX_SHAPES_PER_PAGE} shapes")));
     }
-    let name = crate::draw::names::instance_name(doc, page, master.name.as_deref().or(master.name_u.as_deref()).unwrap_or(""), id, None);
+    let name = crate::draw::names::instance_name(doc, page, &crate::draw::names::of_master(&master), id, None);
     let mut instance = Shape::new(id);
     crate::draw::names::set_name(&mut instance, Arc::clone(&name));
     instance.kind = plan.kind.clone();
@@ -531,6 +550,10 @@ fn place(doc: &mut Document, placed: &Placement<'_>) -> Result<(DropInfo, u32), 
     // A part of a chart or a timeline names the frame or the line dropped with it, not the shape of the page that has its master's number.
     crate::schedule::parts::tie_dropped(doc, page, &at, &master)?;
     settle_instance(doc, page, &at, &plan, &written, &lines, (x, y), follow)?;
+    if differs && follow == Follow::Page {
+        crate::draw::drop_scale::settle_by_scale(doc, page, &at)?;
+    }
+    crate::draw::conn_points::numbers::close_dropped(doc, page, &at, &mut crate::draw::conn_refs::ScanWork::new())?;
     share_with_the_last(doc, page, &at);
     let worked = Worked::new(doc);
     let sheet = SheetRef::Shape(at);

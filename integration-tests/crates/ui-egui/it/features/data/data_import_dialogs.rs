@@ -250,7 +250,7 @@ fn a_first_row_that_holds_no_headings_is_data() {
     assert_eq!(selector(&w)["headings"], json!(["1", "2"]));
     click_and_rest(&mut w, "data.selector.headers");
     assert_eq!(selector(&w)["headers"], json!(false));
-    assert_eq!(selector(&w)["headings"], json!(["Column 1", "Column 2"]));
+    assert_eq!(selector(&w)["headings"], json!(["F1", "F2"]));
     finish(&mut w);
     let sets = data_sets(&mut w);
     assert_eq!(sets[0]["rows"], json!(2));
@@ -414,6 +414,28 @@ fn the_key_page_marks_the_suggested_column_recommended() {
     assert!(w.query_by_label("Name (Recommended)").is_none(), "only the suggested column is marked");
     finish(&mut w);
     assert_eq!(data_sets(&mut w)[0]["key"], json!({"by": "columns", "columns": ["ID", "Name"]}));
+}
+
+/// The suggestion is of the columns that were read: a read of other columns that fails leaves none, and the key page offers row order.
+#[test]
+fn a_failed_read_of_other_columns_leaves_no_suggested_key() {
+    let mut w = window();
+    let dir = TempDir::new("selector-stale-key");
+    let path = file(&dir, "costs.csv", COSTS.as_bytes());
+    to_file_page(&mut w, "csv", &path);
+    next_to(&mut w, "key");
+    w.get_by_label("ID (Recommended)");
+    click_and_rest(&mut w, "data.selector.back");
+    click_and_rest(&mut w, "data.selector.selectColumns");
+    click_and_rest(&mut w, "data.columns.2");
+    click_and_rest(&mut w, "data.box.ok");
+    std::fs::remove_file(dir.file("costs.csv")).unwrap();
+    click_and_rest(&mut w, "data.selector.next");
+
+    let said = selector(&w);
+    assert_eq!(said["page"], json!("key"), "{said}");
+    assert!(w.query_by_label("ID (Recommended)").is_none(), "no suggestion of the columns before: {said}");
+    assert_eq!(said["key"], json!("row_order"), "{said}");
 }
 
 /// Several columns together make a key, and a key of no column is refused in words.

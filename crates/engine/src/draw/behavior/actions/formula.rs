@@ -17,9 +17,13 @@ const ADD_ONS: [&str; 3] = ["RUNADDON", "RUNADDONWARGS", "QUEUEMARKEREVENT"];
 /// The functions that run a macro.
 const MACROS: [&str; 2] = ["RUNMACRO", "CALLTHIS"];
 
+/// The functions that follow a link or go to a page.
+const GOES: [&str; 2] = ["HYPERLINK", "GOTOPAGE"];
 /// The other functions that act and that DiaCraft does not run from a menu.
-const NOT_FROM_A_MENU: [&str; 10] =
-    ["HYPERLINK", "GOTOPAGE", "HELP", "PLAYSOUND", "OPENFILE", "OPENTEXTWIN", "OPENGROUPWIN", "OPENSHEETWIN", "DOOLEVERB", "DEFAULTEVENT"];
+const NOT_FROM_A_MENU: [&str; 8] = ["OPENPAGE", "HELP", "PLAYSOUND", "OPENFILE", "OPENTEXTWIN", "OPENSHEETWIN", "DOOLEVERB", "DEFAULTEVENT"];
+
+/// The function that opens the window of a group. It runs from a menu as the one call of a formula, and in no other.
+const OPEN_GROUP: &str = "OPENGROUPWIN";
 
 /// What the walk met.
 #[derive(Default)]
@@ -27,6 +31,10 @@ struct Met {
     outside: Option<Reason>,
     unperformed: Option<Reason>,
     sets_cells: bool,
+    goes: bool,
+    /// The commands of the `DOCMD` calls that DiaCraft has one for, each with its number.
+    commands: Vec<(u32, Effect)>,
+    opens_group: bool,
 }
 
 impl Met {
@@ -41,10 +49,17 @@ impl Met {
             self.outside.get_or_insert(Reason::Macro);
         } else if let Some(known) = among(&NOT_FROM_A_MENU) {
             self.unperformed.get_or_insert(Reason::NotFromAMenu(known));
+        } else if among(&GOES).is_some() {
+            self.goes = true;
         } else if name.eq_ignore_ascii_case("DOCMD") {
-            if let Err(reason) = plain.map_or(Err(Reason::CommandNotWrittenOut), command) {
-                self.unperformed.get_or_insert(reason);
+            match plain.map_or(Err(Reason::CommandNotWrittenOut), command) {
+                Err(reason) => {
+                    self.unperformed.get_or_insert(reason);
+                }
+                Ok(found) => self.commands.push(found),
             }
+        } else if modern.eq_ignore_ascii_case(OPEN_GROUP) {
+            self.opens_group = true;
         } else if name.eq_ignore_ascii_case("SETF") {
             self.sets_cells = true;
         }
@@ -58,13 +73,25 @@ pub(super) fn runs(formula: &Formula, nodes: &mut usize) -> Result<Runs, Reason>
     if let Some(reason) = met.outside.or(met.unperformed) {
         return Err(reason);
     }
-    if met.sets_cells {
-        return Ok(Runs::Cells);
+    if met.sets_cells || met.goes {
+        if met.opens_group {
+            return Err(Reason::NotFromAMenu(OPEN_GROUP));
+        }
+        return Ok(if met.sets_cells { Runs::Cells } else { Runs::Follow });
     }
     match root {
-        Expr::Call(c) if c.is("DOCMD") && c.qualifiers.is_empty() => command(&c.args).map(Runs::Command),
+        Expr::Call(c) if met.opens_group && c.qualifiers.is_empty() && c.args.is_empty() => Ok(Runs::Command(Effect::GroupWindow)),
+        _ if met.opens_group => Err(Reason::NotFromAMenu(OPEN_GROUP)),
+        Expr::Call(c) if c.is("DOCMD") && c.qualifiers.is_empty() => command(&c.args).map(|(_, effect)| Runs::Command(effect)),
         _ => Err(Reason::NoEffect),
     }
+}
+
+/// The commands the formula calls, each with its number. For a formula that [`runs`], whose walk is bounded.
+pub(super) fn commands(formula: &Formula) -> Vec<(u32, Effect)> {
+    let Ok(root) = &formula.ast else { return Vec::new() };
+    let mut nodes = usize::MAX;
+    walk(root, &mut nodes).map_or_else(|_| Vec::new(), |met| met.commands)
 }
 
 /// Every call of the tree, with a stack of its own: those in arguments and operands, and those a reference or a call is qualified by.
@@ -102,7 +129,7 @@ fn walk(root: &Expr, nodes: &mut usize) -> Result<Met, Reason> {
 
 /// The command of a `DOCMD` with the arguments `args`: the one argument must be a plain whole number, with no unit, that DiaCraft has a command for.
 #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "the number is checked whole from 0 to u32::MAX")]
-fn command(args: &[Option<Expr>]) -> Result<Effect, Reason> {
+fn command(args: &[Option<Expr>]) -> Result<(u32, Effect), Reason> {
     let [Some(Expr::Number(Number::Measured { value, unit: Unit::Unitless, power: None }))] = args else {
         return Err(Reason::CommandNotWrittenOut);
     };
@@ -110,7 +137,7 @@ fn command(args: &[Option<Expr>]) -> Result<Effect, Reason> {
         return Err(Reason::CommandNotWrittenOut);
     }
     let id = *value as u32;
-    Effect::of_command_id(id).ok_or(Reason::UnknownCommand(id))
+    Effect::of_command_id(id).map(|effect| (id, effect)).ok_or(Reason::UnknownCommand(id))
 }
 
 #[cfg(test)]

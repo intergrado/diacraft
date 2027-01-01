@@ -11,13 +11,27 @@
 
 pub(crate) mod fit_pages;
 pub(crate) mod flatten;
+mod group_marks;
+mod held_numbers;
 pub(crate) mod hold;
 pub(crate) mod note;
+pub(crate) mod other_kind;
+mod route_ends;
+mod routed_open;
 pub(crate) mod save;
+pub(crate) mod settled;
 pub(crate) mod skeleton;
+mod tables;
 pub(crate) mod undone_object;
-pub(crate) mod unique_ids;
+mod unique_ids;
 
+pub use note::drop_note_words;
+pub use other_kind::words_of as other_kind_words;
+
+pub(crate) use group_marks::{GroupMarks, gives_its_group_8};
+pub(crate) use routed_open::RoutesSaved;
+
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use diacraft_doc::{Document, Page};
@@ -70,21 +84,25 @@ pub(crate) struct LeftOut {
 }
 
 /// What the engine keeps of a drawing read from an `.odg` or saved as one: where each shape of the model is in the file's bytes, which shapes the saves so far
-/// flattened, the pages the last save was given, and what the save that wrote the file from the model left out. Cloning it copies three pointers and three flags, and the
+/// flattened, the pages held beside the drawing, and what the save that wrote the file from the model left out. Cloning it copies three pointers and three flags, and the
 /// session clones its state for every command.
 #[derive(Clone, Debug)]
 pub struct OdgState {
     index: Arc<ShapeIndex>,
     flattened: Arc<Flattened>,
-    /// The pages the last save gave the writer, which its index holds beside the model (the copy of the drawing with its new shapes flattened): memory the
-    /// next save counts (`hold.rs`).
-    saved: Arc<Vec<Arc<Page>>>,
+    /// The pages held beside the model: those the index holds (as the file was read, and as a save made or changed them) and those the last save gave the writer (the copy of the drawing with its
+    /// new shapes flattened), each once. What the drawing no longer shares of them is memory the next save counts (`hold.rs`).
+    held: Arc<Vec<Arc<Page>>>,
     /// What the save that wrote the file from the model left out, which every save into the file leaves out too ([`LeftOut`]).
     left_out: LeftOut,
     /// The shapes and pages the saves into the file have rewritten, which the check after a save does not ask for the markup of.
     rewritten: Arc<crate::check::Rewritten>,
     /// What [`OdgState::holds_all_of`] said of the file when it was read from the disk.
     read_whole: bool,
+    /// Whether the last save left out data the drawing holds, which a flat file has no place for: the drawing then stays unsaved, so that closing it asks.
+    lacks_data: bool,
+    /// What the open of the file's tables kept: the object shapes they took the places of, which a save puts back.
+    tables: Arc<tables::Opened>,
 }
 
 /// What reading a theme of the document file could not do: the part, why nothing could be read of it if so, and how many entries and lists were left undone (as the VSDX
@@ -99,15 +117,17 @@ pub(crate) struct ThemeNote {
 }
 
 impl OdgState {
-    /// The state of a file just read: the index the read gave, and nothing flattened or left out.
+    /// The state of a file just read: the index the read gave, with the pages it holds, and nothing flattened or left out.
     pub fn new(index: ShapeIndex) -> OdgState {
         OdgState {
+            held: Arc::new(held_once(&index, Vec::new())),
             index: Arc::new(index),
             flattened: Arc::new(Flattened::default()),
-            saved: Arc::new(Vec::new()),
             left_out: LeftOut::default(),
             rewritten: Arc::default(),
             read_whole: false,
+            lacks_data: false,
+            tables: Arc::default(),
         }
     }
 
@@ -122,27 +142,41 @@ impl OdgState {
         ours && report.not_kept.is_empty() && report.form != diacraft_odg::Form::Flat
     }
 
+    /// The state of a drawing whose tables were opened as `tables` says.
+    pub(crate) fn with_tables(self, tables: impl Into<Arc<tables::Opened>>) -> OdgState {
+        OdgState { tables: tables.into(), ..self }
+    }
+
+    /// What the open of the file's tables kept.
+    pub(crate) fn tables(&self) -> &Arc<tables::Opened> {
+        &self.tables
+    }
+
     /// The state with what [`OdgState::holds_all_of`] said of the file when it was read.
     pub(crate) fn with_read_whole(self, read_whole: bool) -> OdgState {
         OdgState { read_whole, ..self }
     }
 
     /// The state after a save: the index the save gave, the shapes that save flattened (so that the save after gives their copies again when they have not
-    /// changed, and does not say again what this one said), the pages the writer was given, and what the file was written without (`left_out`).
+    /// changed, and does not say again what this one said), the pages the writer was given, and what the file was written without (`left_out`). The writer was given the groups with no members as the
+    /// plain shapes they draw, so the index is told here which those are.
     pub(crate) fn saved(
-        index: ShapeIndex,
+        mut index: ShapeIndex,
         flattened: Flattened,
         pages: Vec<Arc<Page>>,
         left_out: LeftOut,
         rewritten: crate::check::Rewritten,
     ) -> OdgState {
+        index.note_once_groups(flattened.memberless());
         OdgState {
+            held: Arc::new(held_once(&index, pages)),
             index: Arc::new(index),
             flattened: Arc::new(flattened),
-            saved: Arc::new(pages),
             left_out,
             rewritten: Arc::new(rewritten),
             read_whole: false,
+            lacks_data: false,
+            tables: Arc::default(),
         }
     }
 
@@ -166,6 +200,16 @@ impl OdgState {
         self.left_out
     }
 
+    /// The state after a save that `lacks` data the drawing holds.
+    pub(crate) fn with_lacks_data(self, lacks: bool) -> OdgState {
+        OdgState { lacks_data: lacks, ..self }
+    }
+
+    /// Whether the file the last save wrote lacks data the drawing holds.
+    pub(crate) fn lacks_data(&self) -> bool {
+        self.lacks_data
+    }
+
     /// Where each shape of the model is in the file's bytes.
     pub fn index(&self) -> &ShapeIndex {
         &self.index
@@ -176,10 +220,23 @@ impl OdgState {
         &self.flattened
     }
 
-    /// The pages the last save gave the writer.
-    pub(crate) fn saved_pages(&self) -> &[Arc<Page>] {
-        &self.saved
+    /// The pages held beside the drawing: those of the index, and those the last save gave the writer. One that the drawing shares costs nothing.
+    pub(crate) fn held_pages(&self) -> &[Arc<Page>] {
+        &self.held
     }
+
+    /// Every reference to a page that the state holds: those of the index, and those of the list of [`held_pages`](Self::held_pages).
+    pub(crate) fn page_references(&self) -> impl Iterator<Item = &Arc<Page>> {
+        self.index.held_pages().chain(self.held.iter())
+    }
+}
+
+/// The pages `given` to the writer and those that `index` holds, each once: a page that a save changed is both.
+fn held_once(index: &ShapeIndex, given: Vec<Arc<Page>>) -> Vec<Arc<Page>> {
+    let mut seen: HashSet<*const Page> = given.iter().map(Arc::as_ptr).collect();
+    let mut held = given;
+    held.extend(index.held_pages().filter(|page| seen.insert(Arc::as_ptr(page))).cloned());
+    held
 }
 
 /// The package data of the file an `.odg` drawing stands on, as it is now: the file the drawing was opened from, or the one the last save wrote, which the
@@ -261,18 +318,50 @@ pub(crate) fn read_themes(doc: &mut diacraft_doc::Document) -> Vec<ThemeNote> {
 }
 
 /// Reads an `.odg` as `file.open` does, **the one way an `.odg` is opened** (an export from the command line that read one without its themes would
-/// not have the window's colours): the `odg` crate's read, then the themes the document file carries read (`read_themes`), with a warning of the
-/// report for each theme that could not be read whole, worded as the VSDX reader words them.
+/// not have the window's colours): [`read_objects`], then each table of the file made the group of its cells, its rows as high as their words need.
 pub fn read_odg(bytes: &[u8], limits: &diacraft_odg::Limits) -> Result<(diacraft_doc::Document, diacraft_odg::ReadReport), diacraft_odg::OdgError> {
+    read_placed(bytes, limits).map(|(doc, report, _)| (doc, report))
+}
+
+/// [`read_odg`] with what its tables keep for the saves.
+pub(crate) fn read_placed(
+    bytes: &[u8],
+    limits: &diacraft_odg::Limits,
+) -> Result<(diacraft_doc::Document, diacraft_odg::ReadReport, tables::Opened), diacraft_odg::OdgError> {
+    let (mut doc, mut report) = read_objects(bytes, limits)?;
+    let objects = tables::place(&mut doc, &std::mem::take(&mut report.tables));
+    let unlaid = tables::lay_out(&mut doc, &objects);
+    Ok((doc, report, tables::Opened { objects, unlaid, ..Default::default() }))
+}
+
+/// The drawing as the file holds it, each table the object shape of its frame, which the check after a save compares with: the `odg` crate's read, then the themes the document file carries
+/// read (`read_themes`), with a warning of the report for each theme that could not be read whole, worded as the VSDX reader words them; then the groups that a connector is glued to or that have a
+/// member that routes go round are marked (`group_marks`); then the connectors the file holds no path of are routed (`routed_open`).
+pub(crate) fn read_objects(
+    bytes: &[u8],
+    limits: &diacraft_odg::Limits,
+) -> Result<(diacraft_doc::Document, diacraft_odg::ReadReport), diacraft_odg::OdgError> {
     let (mut doc, mut report) = diacraft_odg::read(bytes, limits)?;
     for note in read_themes(&mut doc) {
         for (class, words) in theme_note_words(&note) {
             warn(&mut report, limits, class, words);
         }
     }
+    // The reader has no fonts: the widths of the words that stay on one line are worked out here. Nor does a flat file or one of another program hold the marks of groups that routes go round. Both are
+    // part of the read, so that a save takes neither for an edit.
+    let form = report.form;
+    report.index.complete_the_read(&mut doc, |doc| {
+        crate::draw::words_width::work_out(doc);
+        GroupMarks::mark_drawing(doc, form);
+    });
     // A loop of containers the file holds is broken, and said after the reader's note of what the drawing does not hold.
     let loops = crate::draw::container::cycles::untangle(&mut doc);
     note_loops(&mut report, limits, loops);
+    let left = routed_open::route(&mut doc, &mut report);
+    if left > 0 {
+        let connectors = if left == 1 { "connector" } else { "connectors" };
+        warn(&mut report, limits, "connectors_not_routed", format!("{left} {connectors} with no path in the file kept a straight line"));
+    }
     Ok((doc, report))
 }
 

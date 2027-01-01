@@ -56,6 +56,7 @@ pub(crate) fn fit((width, height): (f64, f64)) -> Option<Area> {
 }
 
 /// `length` as the nearest whole number from 1 to `most`.
+#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "the number is rounded and clamped to 1 to `most`, a u32")]
 pub(crate) fn nearest(length: f64, most: u32) -> u32 {
     // The cast holds: the number is whole and between 1 and a `u32`. A length that is no number is 1.
     length.round().min(f64::from(most)).max(1.0) as u32

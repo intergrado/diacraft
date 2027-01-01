@@ -10,26 +10,27 @@
 
 mod sect;
 
-pub(super) use sect::Sect;
+pub(super) use sect::{Sect, drawn};
 
 use std::collections::{BTreeSet, HashSet};
 
 use diacraft_doc::{CellAddr, Document, RowKey, Shape, ShapeRef, ShapeType, SheetRef};
-use diacraft_geom::{Bound, SectionFlags, rules};
-use kurbo::{Affine, BezPath, PathEl, Point, Size};
+use diacraft_geom::SectionFlags;
+use kurbo::{Affine, BezPath, PathEl, Point};
 
-use super::{Budget, MAX_SECTIONS_PER_SHAPE, MERGE, Op, ops};
+use super::group::{self, Part};
+use super::{Budget, MAX_SECTIONS_PER_SHAPE, MERGE, Op, picture};
 use crate::draw::layers::{MemberBudget, shape_layers_worked};
 use crate::draw::pen::oned::is_drawn_line_at;
 use crate::draw::reroute::glued_connectors;
 use crate::draw::scan::{self, Scan};
-use crate::draw::{Problem, Reader};
+use crate::draw::{Problem, Reader, has_members};
 
 /// The most rows of the page's `Layer` section that are read, for the locks.
 const MAX_LAYERS: usize = 4_096;
 
 /// The most shapes one command takes (the commands' own limit on ids, `cmd::params::MAX_IDS`).
-pub(crate) const MAX_OPERANDS: usize = crate::draw::MAX_SHAPES_NAMED;
+pub(crate) const MAX_OPERANDS: usize = 5_000;
 
 /// The shapes a command was given, found and checked.
 #[derive(Debug)]
@@ -39,6 +40,10 @@ pub(super) struct Picked {
     pub shapes: Vec<(u32, ShapeRef)>,
     /// The path of the container they are in: empty for the page.
     pub parent: Vec<u32>,
+    /// The shapes that take part, for each shape named in order: the shape itself, or for a group its members and its own figure.
+    pub parts: Vec<Part>,
+    /// The places among `shapes` of the groups.
+    pub groups: BTreeSet<usize>,
 }
 
 /// One shape taking part.
@@ -48,9 +53,11 @@ pub(super) struct Operand {
     pub at: ShapeRef,
     /// `Width` and `Height`, which the relative rows are shares of.
     pub size: (f64, f64),
-    /// The shape's own frame to its container's.
+    /// The shape's own frame to the frame of the container of the shapes named.
     pub map: Affine,
     pub sections: Vec<Sect>,
+    /// The place among the shapes named of the one this takes part for.
+    pub named: usize,
 }
 
 impl Operand {
@@ -127,28 +134,42 @@ fn refusal(
     glued: &BTreeSet<u32>,
     locked: &HashSet<u32>,
     budget: &mut MemberBudget,
+    op: Option<(Op, usize, bool)>,
 ) -> Result<Option<String>, Problem> {
     let Some(shape) = reader.doc().shape(at) else { return Ok(None) };
     let sheet = SheetRef::Shape(at.clone());
-    let what = |why: &str| Ok(Some(format!("shape {id} {why}")));
-    if shape.kind == ShapeType::Group || !shape.children.is_empty() {
-        return what("is a group: select inside it, and its members are worked on");
+    let why = |words: String| Ok(Some(words));
+    // A group with no members is the shape it draws. Every other takes part but in Fit Curve and Edit Points.
+    if op.is_none_or(|(op, ..)| op == Op::FitCurve) && has_members(reader.resolver(), at, shape) {
+        return why(format!(crate::said!("shape {id} is a group: select inside it, and its members are worked on"), id = id));
     }
+    let command = op.map(|(op, ..)| op);
+    let drop_pictures = op.is_some_and(|(.., drop_pictures)| drop_pictures);
     match shape.kind {
-        ShapeType::Guide => return what("is a guide"),
-        ShapeType::Foreign => return what("is a picture or an embedded object, which has no geometry of its own to work on"),
+        ShapeType::Guide => return why(format!(crate::said!("shape {id} is a guide"), id = id)),
+        ShapeType::Foreign => {
+            if let Some(words) = picture::alone(reader, id, at, shape, command, drop_pictures) {
+                return why(words);
+            }
+        }
         _ => {}
     }
     if is_container_or_list(reader, &sheet) || super::ties::holds_members(reader, &sheet) {
-        return what("is a container or a list");
+        return why(format!(crate::said!("shape {id} is a container or a list"), id = id));
     }
-    if (reader.is_one_d(&sheet) && glued.contains(&id)) || reader.is_routed(&sheet) {
-        return what("is a connector");
+    // A Union takes a connector beside a shape with a fill area, and a Subtract one after the first shape: it adds or takes nothing and goes.
+    if !op.is_some_and(|(op, k, _)| op.takes_connector(k)) && is_connector(reader, &sheet, id, glued) {
+        return why(format!(crate::said!("shape {id} is a connector"), id = id));
     }
     if on_locked_layer(reader, &sheet, shape, locked, budget)? {
-        return what("is on a locked layer");
+        return why(format!(crate::said!("shape {id} is on a locked layer"), id = id));
     }
-    Ok(None)
+    Ok(command.and_then(|op| picture::lost(reader, id, at, shape, op, drop_pictures)))
+}
+
+/// Whether the shape is a connector: a 1-D shape with a glued end, or one of DiaCraft's that keeps a route.
+fn is_connector(reader: &Reader<'_>, sheet: &SheetRef, id: u32, glued: &BTreeSet<u32>) -> bool {
+    (reader.is_one_d(sheet) && glued.contains(&id)) || reader.is_routed(sheet)
 }
 
 /// Why a command that edits the geometry of **one shape on its own** (Edit Points) cannot work on the shape `id` at `at` of a page, as [`refusal`] says it, with the page's
@@ -157,23 +178,22 @@ fn refusal(
 pub(crate) fn why_not(doc: &Document, page: u32, id: u32, at: &ShapeRef, drawn_on: bool) -> Result<Option<String>, Problem> {
     let reader = Reader::new(doc);
     let glued = if drawn_on && is_drawn_line_at(&reader, at) { BTreeSet::new() } else { glued_connectors(doc, page) };
-    refusal(&reader, id, at, &glued, &locked_layers(&reader, page)?, &mut MemberBudget::default())
+    refusal(&reader, id, at, &glued, &locked_layers(&reader, page)?, &mut MemberBudget::default(), None)
 }
 
 /// Finds the shapes named, checks them against what the command needs, and says why not in words: the document is not changed and nothing
-/// is built. The first of `ids` is the first shape.
-pub(super) fn validate(doc: &Document, page: u32, op: Op, ids: &[u32]) -> Result<Picked, Problem> {
-    validate_with_budget(doc, page, op, ids, MemberBudget::default())
+/// is built. The first of `ids` is the first shape. `drop_pictures`: the call takes pictures, though the command removes them (`picture.rs`).
+pub(super) fn validate(doc: &Document, page: u32, op: Op, ids: &[u32], drop_pictures: bool) -> Result<Picked, Problem> {
+    validate_with_budget(doc, page, op, ids, drop_pictures, MemberBudget::default())
 }
 
-fn validate_with_budget(doc: &Document, page: u32, op: Op, ids: &[u32], mut budget: MemberBudget) -> Result<Picked, Problem> {
+fn validate_with_budget(doc: &Document, page: u32, op: Op, ids: &[u32], drop_pictures: bool, mut budget: MemberBudget) -> Result<Picked, Problem> {
     let ids = scan::distinct(ids);
     if ids.len() > MAX_OPERANDS {
         return Err(Problem::bad(format!("{} takes at most {MAX_OPERANDS} shapes", op.name())));
     }
-    if ids.len() < op.fewest() {
-        let need = if op.fewest() == 1 { "a shape" } else { "two shapes at least" };
-        return Err(Problem::bad(format!("{} needs {need} (a shape named twice counts once)", op.name())));
+    if ids.is_empty() {
+        return Err(Problem::bad(format!(crate::said!("{name} needs a shape (a shape named twice counts once)"), name = op.name())));
     }
     let (found, document_order) = scan::named(doc, page, &ids)?;
     let by_id: std::collections::HashMap<u32, ShapeRef> = document_order.into_iter().collect();
@@ -184,32 +204,104 @@ fn validate_with_budget(doc: &Document, page: u32, op: Op, ids: &[u32], mut budg
     }
     let reader = Reader::new(doc);
     let (glued, locked) = (glued_connectors(doc, page), locked_layers(&reader, page)?);
-    for (id, at) in &shapes {
-        if let Some(why) = refusal(&reader, *id, at, &glued, &locked, &mut budget)? {
+    for (k, (id, at)) in shapes.iter().enumerate() {
+        if let Some(why) = refusal(&reader, *id, at, &glued, &locked, &mut budget, Some((op, k, drop_pictures)))? {
             return Err(Problem::bad(format!("{} cannot work on it: {why}", op.name())));
         }
     }
-    // The locks: a command that deletes an operand is refused when the operand cannot be deleted; a command that changes an operand's vertices (Subtract's first
-    // shape, every shape of Fit Curve) is refused when they are locked. Offset deletes and changes nothing, so no lock refuses it.
-    for (k, (id, at)) in shapes.iter().enumerate() {
+    // The locks: a command that deletes its operands is refused when one cannot be deleted; a command that changes their vertices (Fit Curve) is refused when
+    // they are locked. Offset deletes and changes nothing, so no lock refuses it.
+    for (id, at) in &shapes {
         let sheet = SheetRef::Shape(at.clone());
-        if op.deletes(k) && reader.number(&sheet, "LockDelete") != 0.0 {
+        if op.deletes() && reader.number(&sheet, "LockDelete") != 0.0 {
             return Err(Problem::bad(format!("shape {id} cannot be deleted (`LockDelete`), so {} is refused", op.name())));
         }
         // A member of a group whose `LockGroup` is on is not deleted either.
-        if op.deletes(k)
+        if op.deletes()
             && let Some(group) = crate::draw::protect::locked_group_above(doc, &reader, at)
         {
             return Err(Problem::bad(format!("shape {id} is in {group}, whose members are locked (`LockGroup`), so {} is refused", op.name())));
         }
-        if op.edits_vertices(k) && reader.number(&sheet, "LockVtxEdit") != 0.0 {
+        if op.edits_vertices() && reader.number(&sheet, "LockVtxEdit") != 0.0 {
             return Err(Problem::bad(format!("shape {id} has its vertices locked (`LockVtxEdit`), so {} is refused", op.name())));
         }
     }
     // A locked container loses no member to an operation either.
-    let gone: Vec<(u32, ShapeRef)> = shapes.iter().enumerate().filter(|(k, _)| op.deletes(*k)).map(|(_, found)| found.clone()).collect();
+    let gone: Vec<(u32, ShapeRef)> = shapes.iter().filter(|_| op.deletes()).cloned().collect();
     crate::draw::container::regroup::refuse_lost(doc, page, &gone, &format!("deleted by {}", op.name()))?;
-    Ok(Picked { scan: found, shapes, parent })
+    let (parts, groups) = parts(&reader, (op, drop_pictures), &shapes, &glued, &locked, &mut budget)?;
+    Ok(Picked { scan: found, shapes, parent, parts, groups })
+}
+
+/// The shapes that take part for the shapes named, and which of them are groups. A member on a locked layer, a container or a list among the members refuses the
+/// command, and so does one whose picture or object the command would lose (`picture.rs`); a guide and a connector among them take no part, and so does a picture that
+/// the command keeps and cannot read.
+fn parts(
+    reader: &Reader<'_>,
+    (op, drop_pictures): (Op, bool),
+    shapes: &[(u32, ShapeRef)],
+    glued: &BTreeSet<u32>,
+    locked: &HashSet<u32>,
+    budget: &mut MemberBudget,
+) -> Result<(Vec<Part>, BTreeSet<usize>), Problem> {
+    let (mut parts, mut groups) = (Vec::new(), BTreeSet::new());
+    for (k, (id, at)) in shapes.iter().enumerate() {
+        let map = reader.pose(&SheetRef::Shape(at.clone())).to_affine();
+        if !reader.doc().shape(at).is_some_and(|shape| has_members(reader.resolver(), at, shape)) {
+            let goes = op.takes_connector(k) && is_connector(reader, &SheetRef::Shape(at.clone()), *id, glued);
+            parts.push(Part { takes: !goes, ..Part::new(k, *id, at.clone(), map) });
+            continue;
+        }
+        groups.insert(k);
+        let mut visit = |at: &ShapeRef, shape: &Shape| member_refusal(reader, (op, drop_pictures), at, shape, locked, budget);
+        for mut part in group::parts_of(reader, k, at, map, &mut visit)? {
+            part.takes = takes_part(reader, &part, glued, op, drop_pictures);
+            parts.push(part);
+        }
+        if parts.len() > MAX_OPERANDS {
+            return Err(Problem::bad(format!("{} takes at most {MAX_OPERANDS} shapes, the members of groups counted", op.name())));
+        }
+    }
+    Ok((parts, groups))
+}
+
+/// Refuses the command for a shape of a group that is a container or a list, or on a locked layer, or whose picture or object it would lose.
+fn member_refusal(
+    reader: &Reader<'_>,
+    (op, drop_pictures): (Op, bool),
+    at: &ShapeRef,
+    shape: &Shape,
+    locked: &HashSet<u32>,
+    budget: &mut MemberBudget,
+) -> Result<(), Problem> {
+    let sheet = SheetRef::Shape(at.clone());
+    let id = shape.id;
+    let why = if is_container_or_list(reader, &sheet) || super::ties::holds_members(reader, &sheet) {
+        format!(crate::said!("shape {id} is a container or a list"), id = id)
+    } else if on_locked_layer(reader, &sheet, shape, locked, budget)? {
+        format!(crate::said!("shape {id} is on a locked layer"), id = id)
+    } else if let Some(words) = picture::lost(reader, id, at, shape, op, drop_pictures) {
+        words
+    } else {
+        return Ok(());
+    };
+    Err(Problem::bad(format!("{} cannot work on it: {why}", op.name())))
+}
+
+/// Whether a command works on the geometry of this shape of a group: a guide and a connector have none for it, and a picture only as its box, where the call
+/// takes it.
+fn takes_part(reader: &Reader<'_>, part: &Part, glued: &BTreeSet<u32>, op: Op, drop_pictures: bool) -> bool {
+    let sheet = SheetRef::Shape(part.at.clone());
+    match reader.doc().shape(&part.at) {
+        Some(shape) if shape.kind == ShapeType::Foreign => picture::takes_member(reader, &part.at, shape, op, drop_pictures),
+        Some(shape) => shape.kind != ShapeType::Guide && !is_connector(reader, &sheet, part.id, glued),
+        None => false,
+    }
+}
+
+/// Whether the shape at `at` is a `Foreign` one, which takes part only as the box of its picture.
+fn is_foreign(reader: &Reader<'_>, at: &ShapeRef) -> bool {
+    reader.doc().shape(at).is_some_and(|shape| shape.kind == ShapeType::Foreign)
 }
 
 /// What it costs to read the constructors of a section's rows (`PolylineTo`'s `A`, `NURBSTo`'s `E`): their bytes, known from their lengths alone.
@@ -272,50 +364,41 @@ fn sections(
 ) -> Result<Vec<Sect>, Problem> {
     let sheet = SheetRef::Shape(at.clone());
     let res = reader.resolver();
-    let too_much = |what: &str| Problem::failed(format!("shape {id} has more geometry than a shape operation reads: {what}"));
     let keys = match res.effective_sections_within(&sheet, "Geometry", MAX_SECTIONS_PER_SHAPE) {
         Some(Ok(keys)) => keys,
-        Some(Err(n)) => return Err(too_much(&format!("{n} sections, at most {MAX_SECTIONS_PER_SHAPE}"))),
+        Some(Err(n)) => return Err(too_much(id, &format!(crate::said!("{n} sections, at most {max}"), n = n, max = MAX_SECTIONS_PER_SHAPE))),
         None => return Ok(Vec::new()),
     };
     let mut out = Vec::new();
     for key in keys {
         // Every section looked at is charged, a hidden one and an empty one too: each costs a lookup, and 4,096 shapes of 1,024 hidden sections are four million.
-        budget.sections = budget.sections.checked_sub(1).ok_or_else(|| too_much("too many sections in all the shapes"))?;
+        budget.sections = budget.sections.checked_sub(1).ok_or_else(|| too_much(id, crate::said!("too many sections in all the shapes")))?;
         if flag(reader, &sheet, key.ix, "NoShow") {
             continue;
         }
         let Some(raw) = res.rows_held(&sheet, &key).filter(|n| *n > 0) else { continue };
-        budget.rows = budget.rows.checked_sub(raw).ok_or_else(|| too_much("too many rows in all the shapes"))?;
+        budget.rows = budget.rows.checked_sub(raw).ok_or_else(|| too_much(id, crate::said!("too many rows in all the shapes")))?;
         let Some(Ok(rows)) = res.effective_rows_within(&sheet, &key, raw) else { continue };
-        budget.bytes = budget.bytes.checked_sub(constructor_bytes(&rows)).ok_or_else(|| too_much("too much constructor text in all the shapes"))?;
+        budget.bytes = budget
+            .bytes
+            .checked_sub(constructor_bytes(&rows))
+            .ok_or_else(|| too_much(id, crate::said!("too much constructor text in all the shapes")))?;
         let (geom, _) = reader.worked().geom_rows(&sheet, &key, &rows);
-        let bound = Bound { curve_work: budget.work, path_elements: budget.elements };
-        let built = diacraft_geom::build_paths_bounded(&geom, Size::new(size.0, size.1), rules::FILL_RUN_JOIN, bound)
-            .map_err(|e| too_much(&format!("a section cannot be built ({e})")))?;
-        budget.work = budget.work.saturating_sub(built.curve_work);
-        let (mut stroke, mut fill) = (built.stroke, built.fill);
-        budget.elements = budget.elements.saturating_sub(stroke.elements().len().saturating_add(fill.elements().len()));
-        stroke.apply_affine(map);
-        fill.apply_affine(map);
-        if !(path_is_finite(&stroke) && path_is_finite(&fill)) {
-            return Err(Problem::failed(format!("shape {id} has geometry with a number that is not finite")));
-        }
+        let paths = drawn(id, &geom, size, map, budget)?;
         let flags = SectionFlags { no_fill: flag(reader, &sheet, key.ix, "NoFill"), no_line: flag(reader, &sheet, key.ix, "NoLine"), no_show: false };
         out.push(Sect {
-            ix: key.ix,
-            flags,
             no_snap: flag(reader, &sheet, key.ix, "NoSnap"),
             no_quick_drag: flag(reader, &sheet, key.ix, "NoQuickDrag"),
             row_count: geom.len(),
             rows: if keep_rows { geom } else { Vec::new() },
-            covers: ops::may_cover_area(&fill),
-            open: has_open_run(&stroke),
-            stroke,
-            fill,
+            ..Sect::of(key.ix, flags, paths)
         });
     }
     Ok(out)
+}
+
+fn too_much(id: u32, why: &str) -> Problem {
+    Problem::failed(format!("shape {id} has more geometry than a shape operation reads: {why}"))
 }
 
 fn path_is_finite(path: &BezPath) -> bool {
@@ -328,46 +411,59 @@ fn path_is_finite(path: &BezPath) -> bool {
 }
 
 /// Reads the operands of a command, in the order they were named, charging `budget`. Refuses what the command needs and a shape lacks: some shown geometry, and
-/// for Union, Intersect and Subtract (and for one operand of Fragment) a fill area.
+/// for Intersect and Subtract (and for one operand of Union and of Fragment) a fill area.
 pub(super) fn read(doc: &Document, op: Op, picked: &Picked, budget: &mut Budget) -> Result<Vec<Operand>, Problem> {
     let reader = Reader::new(doc);
-    let mut operands = Vec::with_capacity(picked.shapes.len());
-    for (id, at) in &picked.shapes {
+    let mut operands = Vec::with_capacity(picked.parts.len());
+    for part in &picked.parts {
+        let (id, at, map) = (part.id, &part.at, part.map);
         let sheet = SheetRef::Shape(at.clone());
-        let pose = reader.pose(&sheet);
-        let map = pose.to_affine();
         let size = (reader.number(&sheet, "Width"), reader.number(&sheet, "Height"));
         if !(map.as_coeffs().iter().all(|c| c.is_finite()) && size.0.is_finite() && size.1.is_finite()) {
             return Err(Problem::failed(format!("shape {id} has a position or a size that is not a number")));
         }
         // Fit Curve changes a shape in place, in the shape's own frame: its sections are read there, which is where the rows are written. The others work in the container's.
         let into = if op == Op::FitCurve { Affine::IDENTITY } else { map };
-        let sections = sections(&reader, *id, at, size, into, budget, op == Op::Combine)?;
-        operands.push(Operand { id: *id, at: at.clone(), size, map, sections });
+        let keep_rows = matches!(op, Op::Combine | Op::Trim);
+        let sections = if !part.takes {
+            Vec::new()
+        } else if is_foreign(&reader, at) {
+            picture::box_section(id, size, into, budget, keep_rows)?.into_iter().collect()
+        } else {
+            sections(&reader, id, at, size, into, budget, keep_rows)?
+        };
+        operands.push(Operand { id, at: at.clone(), size, map, sections, named: part.named });
     }
-    needs(op, &operands)?;
+    needs(op, picked, &operands)?;
     Ok(operands)
 }
 
-/// The area each shape covers in the container's coordinates, for a check that only looks (OverlappingShapes): the fill rings of the shown sections that have a fill
-/// area, together, to be filled by the odd-crossings rule; `None` for a shape that covers no area (an open path, no geometry) or whose geometry a command would refuse to read. Each shape
-/// is read within a budget of its own, so a shape that is over it is left out and says nothing of the others. **Locks and layers are not looked at**: a shape on a locked layer has its area.
-pub(super) fn fill_areas(doc: &Document, shapes: &[(u32, ShapeRef)]) -> Vec<Option<BezPath>> {
+/// The area the shape at `at` covers once `map` (its own frame to the page) has carried it, for a check that only looks (OverlappingShapes): the fill rings of the shown sections that have a fill area,
+/// together, to be filled by the odd-crossings rule; `None` for a shape that covers no area (an open path, no geometry, a size that is not a number). An error is geometry that a command would refuse to
+/// read. `budget` is charged as a command charges it, so a caller that reads the members of a group with one budget bounds the whole group. **Locks and layers are not looked at.**
+pub(super) fn fill_of(reader: &Reader<'_>, id: u32, at: &ShapeRef, map: Affine, budget: &mut Budget) -> Result<Option<BezPath>, Problem> {
+    let sheet = SheetRef::Shape(at.clone());
+    let size = (reader.number(&sheet, "Width"), reader.number(&sheet, "Height"));
+    if !(size.0.is_finite() && size.1.is_finite()) {
+        return Ok(None);
+    }
+    let sections = sections(reader, id, at, size, map, budget, false)?;
+    let operand = Operand { id, at: at.clone(), size, map, sections, named: 0 };
+    Ok(operand.has_fill().then(|| operand.fill()))
+}
+
+/// Whether some shape of `shapes` draws a closed outline: a shown section of it takes the fill, covers an area and every run of it comes back to where it
+/// started. A shape whose geometry a command would refuse to read draws none.
+pub(super) fn draws_closed_outline(doc: &Document, shapes: &[(u32, ShapeRef)]) -> bool {
     let reader = Reader::new(doc);
-    shapes
-        .iter()
-        .map(|(id, at)| {
-            let sheet = SheetRef::Shape(at.clone());
-            let map = reader.pose(&sheet).to_affine();
-            let size = (reader.number(&sheet, "Width"), reader.number(&sheet, "Height"));
-            if !(map.as_coeffs().iter().all(|c| c.is_finite()) && size.0.is_finite() && size.1.is_finite()) {
-                return None;
-            }
-            let sections = sections(&reader, *id, at, size, map, &mut Budget::new(), false).ok()?;
-            let operand = Operand { id: *id, at: at.clone(), size, map, sections };
-            operand.has_fill().then(|| operand.fill())
-        })
-        .collect()
+    shapes.iter().any(|(id, at)| {
+        let sheet = SheetRef::Shape(at.clone());
+        let size = (reader.number(&sheet, "Width"), reader.number(&sheet, "Height"));
+        size.0.is_finite()
+            && size.1.is_finite()
+            && sections(&reader, *id, at, size, Affine::IDENTITY, &mut Budget::new(), false)
+                .is_ok_and(|found| found.iter().any(|section| section.takes_fill() && !section.open))
+    })
 }
 
 /// Whether the shape at `at` shows some path, judged from the types of the rows alone: some shown `Geometry` section (not `NoShow`) with a row that is not a `MoveTo`, in the
@@ -377,19 +473,18 @@ pub(super) fn fill_areas(doc: &Document, shapes: &[(u32, ShapeRef)]) -> Vec<Opti
 fn shows_a_path(reader: &Reader<'_>, id: u32, at: &ShapeRef, budget: &mut Budget) -> Result<bool, Problem> {
     let sheet = SheetRef::Shape(at.clone());
     let res = reader.resolver();
-    let too_much = |what: &str| Problem::failed(format!("shape {id} has more geometry than a shape operation reads: {what}"));
     let keys = match res.effective_sections_within(&sheet, "Geometry", MAX_SECTIONS_PER_SHAPE) {
         Some(Ok(keys)) => keys,
-        Some(Err(n)) => return Err(too_much(&format!("{n} sections, at most {MAX_SECTIONS_PER_SHAPE}"))),
+        Some(Err(n)) => return Err(too_much(id, &format!(crate::said!("{n} sections, at most {max}"), n = n, max = MAX_SECTIONS_PER_SHAPE))),
         None => return Ok(false),
     };
     for key in keys {
-        budget.sections = budget.sections.checked_sub(1).ok_or_else(|| too_much("too many sections in all the shapes"))?;
+        budget.sections = budget.sections.checked_sub(1).ok_or_else(|| too_much(id, crate::said!("too many sections in all the shapes")))?;
         if flag(reader, &sheet, key.ix, "NoShow") {
             continue;
         }
         let Some(raw) = res.rows_held(&sheet, &key).filter(|n| *n > 0) else { continue };
-        budget.rows = budget.rows.checked_sub(raw).ok_or_else(|| too_much("too many rows in all the shapes"))?;
+        budget.rows = budget.rows.checked_sub(raw).ok_or_else(|| too_much(id, crate::said!("too many rows in all the shapes")))?;
         let draws = res.section_layers(&sheet, &key).unwrap_or_default().iter().any(|layer| {
             layer.rows.iter().any(|row| {
                 crate::tally::draw::path_row_scanned();
@@ -408,36 +503,74 @@ fn shows_a_path(reader: &Reader<'_>, id: u32, at: &ShapeRef, budget: &mut Budget
 /// took 140 ms to be asked about). The document is not changed.
 pub(super) fn check_paths(doc: &Document, op: Op, picked: &Picked, budget: &mut Budget) -> Result<(), Problem> {
     let reader = Reader::new(doc);
-    for (id, at) in &picked.shapes {
-        if !shows_a_path(&reader, *id, at, budget)? {
-            return Err(no_geometry(op, *id));
+    let mut shows = vec![false; picked.shapes.len()];
+    for part in picked.parts.iter().filter(|part| part.takes) {
+        if let Some(found) = shows.get_mut(part.named)
+            && !*found
+        {
+            *found =
+                if is_foreign(&reader, &part.at) { picture::has_box(&reader, &part.at) } else { shows_a_path(&reader, part.id, &part.at, budget)? };
         }
     }
-    Ok(())
+    match picked.shapes.iter().zip(shows).find(|(_, shows)| !shows) {
+        Some(((id, _), _)) => Err(no_geometry(op, *id)),
+        None => Ok(()),
+    }
 }
 
 fn no_geometry(op: Op, id: u32) -> Problem {
     Problem::bad(format!("{} cannot work on shape {id}: it has no geometry to draw (text only, or every section hidden)", op.name()))
 }
 
-/// What each command needs of the geometry: a path in each operand, and a fill area where the command says so. Whether a shape has a fill area is judged from
-/// its rings and not by a sweep of the library (`Sect::takes_fill`): the sweep of an operand costs what its crossings do, which no count here bounds. A ring that passes and
-/// covers nothing is refused by the operation's own result.
-fn needs(op: Op, operands: &[Operand]) -> Result<(), Problem> {
-    for operand in operands {
-        if !operand.has_path() {
-            return Err(no_geometry(op, operand.id));
+/// What each command needs of the geometry: a path in each shape named, and a fill area where the command says so, in each shape or, for Union and Fragment, in one, both of which a group has when some shape of it
+/// has. Whether a shape has a fill area is judged from its rings and not by a sweep of the library (`Sect::takes_fill`): the sweep of an operand costs what its
+/// crossings do, which no count here bounds. A ring that passes and covers nothing is refused by the operation's own result.
+fn needs(op: Op, picked: &Picked, operands: &[Operand]) -> Result<(), Problem> {
+    let mut paths = vec![false; picked.shapes.len()];
+    let mut fills = paths.clone();
+    // A connector that a Union or a Subtract takes, which has no path of its own to give, counts as drawn.
+    for part in picked.parts.iter().filter(|part| !part.takes && !picked.groups.contains(&part.named)) {
+        if let Some(found) = paths.get_mut(part.named) {
+            *found = true;
         }
-        if op.needs_fill_area() && !operand.has_fill() {
-            return Err(Problem::bad(format!(
-                "{} needs a fill area in each shape, and shape {} has none (only lines, or `NoFill` on every path)",
-                op.name(),
-                operand.id
-            )));
+    }
+    for operand in operands {
+        if let Some(found) = paths.get_mut(operand.named) {
+            *found |= operand.has_path();
+        }
+        if let Some(found) = fills.get_mut(operand.named) {
+            *found |= operand.has_fill();
+        }
+    }
+    for (k, ((id, _), (path, fill))) in picked.shapes.iter().zip(paths.into_iter().zip(fills)).enumerate() {
+        if !path {
+            return Err(no_geometry(op, *id));
+        }
+        if op.needs_fill_area(k) && !fill {
+            // A group with no shape that has what the command needs is refused in the words that a shape without a path gets.
+            return Err(if picked.groups.contains(&k) {
+                no_geometry(op, *id)
+            } else if op == Op::Subtract {
+                Problem::bad(format!(
+                    "Subtract needs a fill area in the first shape, and shape {id} has none (only lines, or `NoFill` on every path)"
+                ))
+            } else {
+                Problem::bad(format!(
+                    "{} needs a fill area in each shape, and shape {id} has none (only lines, or `NoFill` on every path)",
+                    op.name()
+                ))
+            });
         }
     }
     if op == Op::Fragment && !operands.iter().any(Operand::has_fill) {
         return Err(Problem::bad("Fragment needs a shape with a fill area, which the lines then cut"));
+    }
+    if op == Op::Union && !operands.iter().any(Operand::has_fill) {
+        // Groups alone are refused in the words that a shape without a path gets.
+        return Err(match picked.shapes.first() {
+            Some((id, _)) if picked.groups.len() == picked.shapes.len() => no_geometry(op, *id),
+            _ => Problem::bad("Union needs a fill area, and none of these shapes has one (only lines, or `NoFill` on every path)"),
+        });
     }
     Ok(())
 }

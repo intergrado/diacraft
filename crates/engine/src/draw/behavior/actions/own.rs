@@ -2,14 +2,16 @@
 //! ours). The declarations are application code: no file names one, and no formula of a file is worked out or run to choose one.
 
 mod dialog;
+mod flow_rows;
+mod pool_rows;
 
 pub use dialog::Dialog;
 
-use diacraft_doc::{CellAddr, Document, Resolver, RowKey, SheetRef};
+use diacraft_doc::{CellAddr, Document, Resolver, RowKey, ShapeRef, SheetRef};
 
 use crate::draw::worked::Worked;
 use crate::draw::{Problem, require_shape};
-use crate::stencil::{MasterSpec, all_masters, builtin_stencil, stencil_of_guid};
+use crate::stencil::{MasterSpec, all_masters, known_master};
 
 /// The greatest number a step reaches, whatever a declaration or a cell asks.
 pub const MAX_STEP: u16 = 1024;
@@ -67,6 +69,17 @@ pub struct Maker {
     pub run: fn(&mut Document, u32, u32, u32) -> Result<(), Problem>,
 }
 
+/// A [`Handler`] whose edit has words for the person: what it could not do the way they may expect.
+#[derive(Clone, Copy, Debug)]
+pub struct Teller {
+    /// The name the hooks registry and the stencil index know the handler by.
+    pub key: &'static str,
+    /// The word `shape.actions` and `shape.run_action` answer for the effect.
+    pub word: &'static str,
+    /// Edits the shape `id` of `page` of a copy of the document and answers what to tell: an error leaves the drawing as it was.
+    pub run: fn(&mut Document, u32, u32) -> Result<Vec<String>, Problem>,
+}
+
 /// What a declared row does.
 #[derive(Clone, Copy, Debug)]
 pub enum Behaviour {
@@ -84,6 +97,8 @@ pub enum Behaviour {
     Run(Handler),
     /// A family's own handler that makes shapes.
     Make(Maker),
+    /// A family's own handler that has words for the answer.
+    Tell(Teller),
 }
 
 /// What a built-in master declares for one row of its menu.
@@ -107,18 +122,20 @@ impl Behaviour {
             Behaviour::Open(dialog) => dialog.word(),
             Behaviour::Run(handler) => handler.word,
             Behaviour::Make(maker) => maker.word,
+            Behaviour::Tell(teller) => teller.word,
         }
     }
 }
 
-/// The built-in master the shape `id` of `page` is an instance of, by the identity of the drawing's master (`BaseID`, else `UniqueID`): the shape's own `Master` only, so a member of a group
+/// The built-in master the shape `id` of `page` is an instance of, by the identity of the drawing's master ([`known_master`]): the shape's own `Master` only, so a member of a group
 /// master's instance has none. `None` for any other shape.
 fn builtin_of(doc: &Document, page: u32, id: u32) -> Option<&'static MasterSpec> {
-    let at = require_shape(doc, page, id).ok()?;
-    let master = doc.master(doc.shape(&at)?.master?)?;
-    let guid = master.raw.get("BaseID").or(master.unique_id.as_deref())?;
-    let stencil = builtin_stencil(stencil_of_guid(guid)?)?;
-    stencil.masters().iter().find(|spec| spec.identities().iter().any(|own| own.eq_ignore_ascii_case(guid.trim())))
+    builtin_at(doc, &require_shape(doc, page, id).ok()?)
+}
+
+/// The built-in master the shape at `at` is an instance of ([`builtin_of`]).
+pub(crate) fn builtin_at(doc: &Document, at: &ShapeRef) -> Option<&'static MasterSpec> {
+    known_master(doc.master(doc.shape(at)?.master?)?).map(|(_, spec)| spec)
 }
 
 /// What the master `spec` declares: the rows of its menu that have an effect (each with the `Action` formula the master writes in the row) and the dialog of its drop. The stencil hooks
@@ -143,14 +160,28 @@ fn marked_rows(doc: &Document, page: u32, id: u32) -> &'static [RowBehaviour] {
     MARKED.iter().find(|(part, _)| *part == word.trim()).map_or(&[], |(_, rows)| rows)
 }
 
-/// The declared rows of the menu of the shape `id` of `page`: those of its built-in master, and those its marker binds. A border of the Borders & Titles gallery
-/// declares its Hide Footer item itself (`draw/decor/gallery.rs`): it is DiaCraft's own design and no master's instance.
+/// The declared rows of the menu of the shape `id` of `page`: those of its built-in master, or of a BPMN flow that has none, those its marker binds, and those of a part of a BPMN
+/// pool. A border of the Borders & Titles gallery declares its Hide Footer item itself (`draw/decor/gallery.rs`): it is DiaCraft's own design and no master's instance.
 pub(crate) fn declared_rows_of(doc: &Document, page: u32, id: u32) -> Vec<RowBehaviour> {
     if let Some(rows) = crate::draw::decor::declared_rows(doc, page, id) {
         return rows;
     }
-    let mut rows = builtin_of(doc, page, id).map_or_else(Vec::new, |spec| declaration(spec).0);
+    let mut rows = match require_shape(doc, page, id) {
+        Ok(at) if builtin_at(doc, &at).is_none() => flow_rows::rows_of(doc, &at),
+        Ok(at) => master_rows(doc, &at),
+        Err(_) => Vec::new(),
+    };
     rows.extend_from_slice(marked_rows(doc, page, id));
+    rows.extend_from_slice(pool_rows::rows_of(doc, page, id));
+    rows
+}
+
+/// The rows that the built-in master of the shape at `at` declares, but those that the figure of a former identity does not follow: they have no effect on it.
+fn master_rows(doc: &Document, at: &ShapeRef) -> Vec<RowBehaviour> {
+    let Some(master) = doc.shape(at).and_then(|shape| doc.master(shape.master?)) else { return Vec::new() };
+    let Some((_, spec)) = known_master(master) else { return Vec::new() };
+    let mut rows = declaration(spec).0;
+    rows.retain(|declared| spec.row_works_on(master, declared.row));
     rows
 }
 

@@ -4,6 +4,7 @@
 
 use super::super::kit::{Cv, P, line_frame, polar};
 use super::super::parts;
+use crate::stencil::maths::SameMaths;
 
 /// A mast from the foot of the box up to its top, the points at its top led to its tip; gives the foot and the tip.
 fn mast(c: &mut Cv) -> (P, P) {
@@ -97,20 +98,34 @@ pub(in crate::stencil) fn passive_relay(c: &mut Cv) {
 
 pub(in crate::stencil) fn space_station(c: &mut Cv) {
     let (w, h) = (c.w, c.h);
-    let (o, r) = (c.mid(), w.min(h) * 0.22);
-    c.circle(o.0, o.1, r);
-    c.rect(w * 0.0, o.1 - r * 0.5, o.0 - r * 1.2, o.1 + r * 0.5);
-    c.rect(o.0 + r * 1.2, o.1 - r * 0.5, w, o.1 + r * 0.5);
-    c.line(&[(o.0 - r, o.1), (o.0 - r * 1.2, o.1)]);
-    c.line(&[(o.0 + r, o.1), (o.0 + r * 1.2, o.1)]);
+    let (cx, cy) = c.mid();
+    let r = w.min(h) * (1.67 / 5.0);
+    c.circle(cx, cy, r);
+    for (x, y) in [(0.0, 0.0), (w, 0.0), (w, h), (0.0, h)] {
+        let (dx, dy) = (x - cx, y - cy);
+        let reach = dx.same_hypot(dy);
+        let start = (cx + dx * r / reach, cy + dy * r / reach);
+        c.line(&[start, (x, y)]);
+    }
 }
 
 pub(in crate::stencil) fn earth_tracking_station(c: &mut Cv) {
     let (w, h) = (c.w, c.h);
-    c.rect(w * 0.2, 0.0, w * 0.8, h * 0.15);
-    c.line(&[(w / 2.0, h * 0.15), (w / 2.0, h * 0.45)]);
-    c.arc((w * 0.05, h * 0.85), (w / 2.0, h * 0.45), (w * 0.95, h * 0.85));
-    c.line(&[(w / 2.0, h * 0.55), (w / 2.0, h)]);
+    let base = h * (5.0 / 11.0);
+    let centre = (w / 2.0, base / 2.0);
+    let radius = 1.56;
+    c.rect(0.0, 0.0, w, base);
+    c.line(&[(w / 2.0, base), (w / 2.0, h)]);
+    c.arc((0.0, h * 1.028409), (w / 2.0, h * 0.914773), (w, h * 1.028409));
+    c.circle(centre.0, centre.1, radius);
+    for (cx, cy) in [(0.125, 0.125), (0.875, 0.125), (0.875, 0.875), (0.125, 0.875)] {
+        let target = (w * cx, base * cy);
+        let (dx, dy) = (target.0 - centre.0, target.1 - centre.1);
+        let d = dx.same_hypot(dy);
+        c.line(&[(centre.0 + radius * dx / d, centre.1 + radius * dy / d), target]);
+    }
+    c.line(&[(w * 0.25, h * 0.632), (w * 0.75, h * 0.768)]);
+    c.line(&[(w * 0.25, h * 0.768), (w * 0.75, h * 0.632)]);
 }
 
 pub(in crate::stencil) fn subscriber_equipment(c: &mut Cv) {

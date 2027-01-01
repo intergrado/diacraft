@@ -75,3 +75,15 @@ fn the_size_a_formula_names_is_the_one_on_paper() {
         stays(Change::formula, text);
     }
 }
+
+/// The name of an equation is the file's own, and along a side of the view box that is the frame's the size is the box's own number.
+#[test]
+fn a_size_stays_where_it_is_no_length_on_paper() {
+    stays(Change::formula, "?logwidth+?logheight");
+    assert_eq!(UP.formula("?logwidth+logwidth").as_deref(), Some("?logwidth+(logwidth*1/50)"));
+    for way in [UP, DOWN] {
+        assert_eq!(way.formula_beside("logwidth+logheight", (true, true)), None);
+    }
+    assert_eq!(UP.formula_beside("logwidth+logheight", (true, false)).as_deref(), Some("logwidth+(logheight*1/50)"));
+    assert_eq!(UP.formula_beside("logwidth+logheight", (false, true)).as_deref(), Some("(logwidth*1/50)+logheight"));
+}

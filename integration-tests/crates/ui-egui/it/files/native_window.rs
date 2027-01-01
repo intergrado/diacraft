@@ -148,6 +148,7 @@ fn save_as_for_an_opened_vsdx_lists_its_own_type_first_then_diacraft() {
             "drawio",
             "drawio.svg",
             "drawio.png",
+            "bpmn",
             "excalidraw",
             "vsdm",
             "vssx",
@@ -180,6 +181,7 @@ fn save_as_for_a_new_drawing_preselects_diacraft() {
             "drawio",
             "drawio.svg",
             "drawio.png",
+            "bpmn",
             "excalidraw",
             "vsdx",
             "vsdm",
@@ -270,6 +272,7 @@ fn save_as_for_a_diacraft_drawing_lists_diacraft_first() {
             "drawio",
             "drawio.svg",
             "drawio.png",
+            "bpmn",
             "excalidraw",
             "vsdx",
             "vsdm",
@@ -299,6 +302,7 @@ fn save_as_for_an_opened_odg_lists_odg_first_then_diacraft() {
             "drawio",
             "drawio.svg",
             "drawio.png",
+            "bpmn",
             "excalidraw",
             "vsdx",
             "vsdm",
@@ -355,11 +359,13 @@ fn every_kind_offered_is_one_the_engine_writes() {
             session.execute("file.open", &json!({"path": source.to_str().unwrap()})).unwrap();
             let target = dir.file(&format!("agree.{extension}"));
             let saved = session.execute("file.save_as", &json!({"path": target.to_str().unwrap()}));
-            // The table offers a type; what a drawing holds may be refused in words (the demo drawing has a background page, which an `.odg` the model writer makes does not hold), never
-            // for want of a way: a refusal says "Nothing was written" and names what the drawing holds.
+            // The table offers a type; what a drawing holds may be refused in words (the demo drawing has a background page, which an `.odg` the model writer makes does not hold, and no
+            // BPMN shape, which a process model needs), never for want of a way: a refusal says what the drawing holds.
             if let Err(e) = &saved {
+                let words = e.to_string();
+                let no_model = extension == "bpmn" && words.contains("this drawing holds no BPMN shape");
                 assert!(
-                    e.to_string().contains("Nothing was written") && e.to_string().contains("background page"),
+                    no_model || (words.contains("Nothing was written") && words.contains("background page")),
                     "{what}: .{extension} is offered, and the engine refuses it: {e}"
                 );
             }

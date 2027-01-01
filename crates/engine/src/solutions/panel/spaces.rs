@@ -143,9 +143,9 @@ fn carried(old: &PageParts, old_seats: &Seats, now: &PageParts) -> Vec<(u32, P)>
 /// The words a part is named by in a notice: its circuit, "a filler" or "a breaker with no name".
 fn named(part: Option<&Part>) -> &str {
     match part {
-        Some(part) if part.word == Word::Filler => "a filler",
+        Some(part) if part.word == Word::Filler => crate::said!("a filler"),
         Some(part) if !part.circuit.is_empty() => &part.circuit,
-        _ => "a breaker with no name",
+        _ => crate::said!("a breaker with no name"),
     }
 }
 
@@ -153,10 +153,40 @@ fn noun(word: Word) -> &'static str {
     if word == Word::Filler { "filler" } else { "breaker" }
 }
 
-/// "space 5" or "spaces 5 and 7".
-fn spaces_of(place: Place) -> String {
+/// The note of a part `what` that `stayed` in its place or went to another: `held_by`, then where it is.
+fn moved_words(held_by: &str, what: &str, stayed: bool, place: Place) -> String {
     let spaces: Vec<u32> = place.spaces().collect();
-    format!("{} {}", if spaces.len() == 1 { "space" } else { "spaces" }, listed(&spaces))
+    let list = listed(&spaces);
+    match (stayed, spaces.len() == 1) {
+        (true, true) => format!(
+            // i18n: what = filler | breaker
+            crate::said!("{why}. The {what} stayed in space {list}."),
+            why = held_by,
+            what = what,
+            list = list
+        ),
+        (true, false) => format!(
+            // i18n: what = filler | breaker
+            crate::said!("{why}. The {what} stayed in spaces {list}."),
+            why = held_by,
+            what = what,
+            list = list
+        ),
+        (false, true) => format!(
+            // i18n: what = filler | breaker
+            crate::said!("{why}. The {what} went to space {list}."),
+            why = held_by,
+            what = what,
+            list = list
+        ),
+        (false, false) => format!(
+            // i18n: what = filler | breaker
+            crate::said!("{why}. The {what} went to spaces {list}."),
+            why = held_by,
+            what = what,
+            list = list
+        ),
+    }
 }
 
 fn plan(old: &PageParts, old_seats: &Seats, now: &PageParts) -> Plan {
@@ -200,7 +230,7 @@ fn plan(old: &PageParts, old_seats: &Seats, now: &PageParts) -> Plan {
                 }
                 let taken = at.place.spaces().find_map(|space| seats.taken.get(&(at.grid, space)).map(|holder| (space, *holder)));
                 let Some((space, holder)) = taken else { continue };
-                let held_by = format!("Space {space} is taken by {}", named(by_id.get(&holder).copied()));
+                let held_by = format!(crate::said!("Space {space} is taken by {words}"), space = space, words = named(by_id.get(&holder).copied()));
                 let nearest = now
                     .grid(at.grid)
                     .zip(part.pin)
@@ -209,13 +239,17 @@ fn plan(old: &PageParts, old_seats: &Seats, now: &PageParts) -> Plan {
                 match nearest {
                     Some(place) => {
                         let to = Standing { grid: at.grid, place };
-                        let verb = if old_seats.of.get(&part.id) == Some(&to) { "stayed in" } else { "went to" };
-                        plan.notes.push(format!("{held_by}. The {} {verb} {}.", noun(part.word), spaces_of(place)));
+                        plan.notes.push(moved_words(&held_by, noun(part.word), old_seats.of.get(&part.id) == Some(&to), place));
                         seats.claim(part.id, to);
                         plan.seated.push((part.id, to));
                     }
                     None => {
-                        plan.notes.push(format!("{held_by}, and no other space is free for this {}.", noun(part.word)));
+                        plan.notes.push(format!(
+                            // i18n: what = filler | breaker
+                            crate::said!("{why}, and no other space is free for this {what}."),
+                            why = held_by,
+                            what = noun(part.word)
+                        ));
                         plan.marked.push(part.id);
                     }
                 }

@@ -7,3 +7,10 @@ docs/licenses/fonts/Caveat-OFL.txt -text
 # DejaVu Sans and its licence are the upstream files of release 2.37, byte for byte (a test holds their digests).
 crates/fonts/faces/dejavu/* -text
 docs/licenses/fonts/DejaVu-LICENSE.txt -text
+# The Japanese and Chinese faces are cuts of upstream ones, the lists of what they were cut to, and upstream's licence (a test holds their digests).
+crates/fonts/faces/cjk/* -text
+docs/licenses/fonts/NotoSansCJK-OFL.txt -text
+# The list of the window's words is generated and sorted: a merge keeps the lines of both sides, and `cargo xtask i18n extract` writes it again.
+i18n/app/source.tsv merge=union
+# The help of the window's program in English, as a test holds it byte for byte.
+unit-tests/apps/diacraft/src/args/usage/english.txt text eol=lf

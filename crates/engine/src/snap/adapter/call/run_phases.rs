@@ -1,12 +1,14 @@
 //! The phases of one snap query: its rules, targets, subject, view and answer.
 
 use craft_snap as cs;
+use diacraft_doc::Document;
 use kurbo::{Point, Rect as KRect};
 
-use super::super::super::{Axis, MAX_OWN_POINTS, Nudge, OwnFrame, Query, Snapped, Subject, Use, alignment_reach};
-use super::super::{Built, DocDetail, Kinds, Opts, OutlineMode, Rules, axis_of, same_place, settings_of, targets_for};
+use super::super::super::{Axis, Glue, Nudge, OwnFrame, Query, SnapPage, Snapped, Subject, Use, alignment_reach};
+use super::super::guide_point::own_places;
+use super::super::{Built, DocDetail, Kinds, Opts, Part, Rules, axis_of, same_place, settings_of, targets_for};
 use super::{Call, lattice, subject_rect, to_frame, to_turned};
-use crate::draw::Reader;
+use crate::draw::{Reader, unglued_at};
 
 /// The kinds and rules of one snap query, and whether its targets read the page's shapes.
 pub(super) struct RunRules {
@@ -31,44 +33,58 @@ pub(super) struct Aligned<'a> {
 
 impl Call<'_> {
     /// The shapes of the page are targets of the Snap switch (and are all off under `InhibitSnap`), and, for the end of a connector, of the Glue switch.
-    /// A shape being placed is pulled by the options of SnapSettings (snap to handles, vertices, connection points and outlines), and a connector's end by
-    /// those of GlueSettings: the shape's box and its connection points are what is pulled (ours).
+    /// A point being placed is pulled by the options of SnapSettings (snap to handles, vertices, connection points, outlines and crossings), and a connector's end by
+    /// those of GlueSettings. A box being placed is pulled by its places and its connection points to the handles and the outlines only (R91 for the three kinds
+    /// it passes), and an arrow key, which is no drag, stops at them all.
     pub(super) fn run_rules(&self, query: &Query<'_>, opts: Opts, gluing: bool, snapping: bool) -> RunRules {
         let (page, settings, policy) = (self.page, self.settings, self.policy);
+        // A press of an arrow key asks for the guides alone: the ruler's ticks and the grid's lines are worked out beside the library (`press.rs`).
+        let steps = opts.part == Part::Steps;
         let shape_snap = snapping && !page.inhibit;
         let placing = shape_snap && query.using == Use::Place;
+        let passes = policy.boxes_meet_no_points && placing && opts.nudge.is_none() && matches!(query.subject, Subject::Box(_));
         let kinds = if matches!(query.subject, Subject::Edges(..)) {
             Kinds::default()
         } else {
             Kinds {
-                connection_points: (gluing && settings.glue_connection_points) || (placing && settings.snap_connection_points),
+                connection_points: (gluing && settings.glue_connection_points) || (placing && !passes && settings.snap_connection_points),
                 handles: (gluing && settings.glue_handles) || (placing && settings.snap_handles),
-                vertices: (gluing && settings.glue_vertices) || (placing && settings.snap_vertices),
+                vertices: (gluing && settings.glue_vertices) || (placing && !passes && settings.snap_vertices),
                 outline: (gluing && settings.glue_geometry) || (placing && settings.snap_geometry),
-                crossings: settings.intersections && shape_snap,
+                crossings: settings.intersections && shape_snap && !passes,
             }
         };
-        let kinds = match opts.outline {
-            OutlineMode::Normal => kinds,
-            OutlineMode::Without => Kinds { outline: false, ..kinds },
-            OutlineMode::Alone => Kinds { outline: kinds.outline, ..Kinds::default() },
+        let every = kinds;
+        let kinds = match opts.part {
+            Part::All => kinds,
+            Part::WithoutOutlines => Kinds { outline: false, ..kinds },
+            Part::Outlines => Kinds { outline: kinds.outline, ..Kinds::default() },
+            Part::Lines | Part::Steps => Kinds::default(),
+            Part::Handles(_) => Kinds { handles: kinds.handles, ..Kinds::default() },
         };
-        let lines_up = shape_snap && (settings.alignment_box || settings.dynamic_grid);
-        let objects = lines_up || kinds.any();
+        // The dynamic grid and the alignment box are for shapes that are moved, resized or dropped: the corner or the end of one
+        // that is drawn or dragged, a point, meets no line of either across the page.
+        let point = matches!(query.subject, Subject::Point(_));
+        let dynamic = shape_snap && settings.dynamic_grid && !point;
+        let alignment = shape_snap && settings.alignment_box && !point;
+        let aligning = alignment || dynamic;
+        let lines_up = !steps && aligning;
+        // A press reads the set of targets a release does, which a window keeps ready, though it pulls to none of its shapes.
+        let objects = if steps { aligning || every.any() } else { lines_up || kinds.any() };
         let guides = (snapping && settings.guides && !page.inhibit) || (gluing && settings.glue_guides && !page.inhibit);
         let rules = Rules {
             strength: settings.strength,
             kinds,
             lines_up,
-            spacing: shape_snap && settings.dynamic_grid && matches!(query.subject, Subject::Box(_)),
+            spacing: !steps && dynamic && matches!(query.subject, Subject::Box(_)),
             size: shape_snap && policy.size_match && lines_up && matches!(query.subject, Subject::Edges(..)),
             angle: false,
             step: false,
             guides,
-            guide_points: guides && !page.points.is_empty(),
-            margins: shape_snap && settings.dynamic_grid && page.size.0 > 0.0 && page.size.1 > 0.0,
-            grid: snapping && settings.grid,
-            ruler: snapping && settings.ruler,
+            guide_points: guides && (!page.points.is_empty() || !page.back_points.is_empty()),
+            margins: !steps && dynamic && page.size.0 > 0.0 && page.size.1 > 0.0,
+            grid: !steps && snapping && settings.grid,
+            ruler: !steps && snapping && settings.ruler,
         };
         RunRules { kinds, rules, objects }
     }
@@ -77,23 +93,26 @@ impl Call<'_> {
     pub(super) fn query_targets(&self, query: &Query<'_>, opts: Opts, setup: &RunRules) -> RunTargets {
         let (doc, page, policy) = (self.doc, self.page, self.policy);
         let frame = self.subject_frame().filter(|_| !matches!(query.subject, Subject::Point(_)));
-        let built = targets_for(doc, page, query.moving, setup.objects, frame.is_some(), policy);
+        let handles = self.settings.snap_handles || self.settings.glue_handles;
+        let built = targets_for(doc, page, query.moving, (setup.objects, handles), policy, opts.part != Part::Steps);
         let (k, zoom, scaling) = (page.k, query.zoom, self.extras.scaling.unwrap_or(1.0));
         let lattices: Vec<cs::Lattice> = [
             setup
                 .rules
                 .grid
-                .then(|| lattice(page.grid.grid(Axis::X, k, zoom, scaling), page.grid.grid(Axis::Y, k, zoom, scaling), cs::Kind::Grid))
+                .then(|| lattice(page.grid.drag_grid(Axis::X, k, zoom, scaling), page.grid.drag_grid(Axis::Y, k, zoom, scaling), cs::Kind::Grid))
                 .flatten(),
-            setup.rules.ruler.then(|| lattice(page.grid.ruler(Axis::X, k, zoom), page.grid.ruler(Axis::Y, k, zoom), cs::Kind::Ruler)).flatten(),
+            setup
+                .rules
+                .ruler
+                .then(|| lattice(page.grid.ruler(Axis::X, k, zoom, scaling), page.grid.ruler(Axis::Y, k, zoom, scaling), cs::Kind::Ruler))
+                .flatten(),
         ]
         .into_iter()
         .flatten()
         .collect();
         let own: Vec<Point> = match query.subject {
-            Subject::Box(_) if opts.outline != OutlineMode::Alone => {
-                query.own_points.iter().filter(|p| p.0.is_finite() && p.1.is_finite()).take(MAX_OWN_POINTS).map(|p| Point::new(p.0, p.1)).collect()
-            }
+            Subject::Box(_) if opts.part != Part::Outlines => own_places(query.own_points).collect(),
             _ => Vec::new(),
         };
         RunTargets { frame, built, lattices, own }
@@ -117,18 +136,24 @@ impl Call<'_> {
                     bounds: targets.frame.map(|_| KRect::new(r.x0, r.y0, r.x1, r.y1)),
                     axis: axis_of(n.axis),
                     forward: n.forward,
-                    reach: cs::NudgeReach::Anywhere,
+                    reach: opts.reach.map_or(cs::NudgeReach::Anywhere, cs::NudgeReach::Within),
                     fallback: n.tick,
                 }
             }
             // A box with a frame of its own aligns by its own sides as well as by the box round its paths, which is the rect it is asked by.
-            Subject::Box(r) => cs::Subject::Box {
-                frame: targets.frame.map_or_else(|| to_frame(&r), to_turned),
-                bounds: targets.frame.map(|_| KRect::new(r.x0, r.y0, r.x1, r.y1)),
-                u: cs::Anchors::ALL,
-                v: cs::Anchors::ALL,
-                own: &targets.own,
-            },
+            Subject::Box(r) => {
+                let sides = |axis: Axis| match opts.part {
+                    Part::Handles(asked) if asked != axis => cs::Anchors::NONE,
+                    _ => cs::Anchors::ALL,
+                };
+                cs::Subject::Box {
+                    frame: targets.frame.map_or_else(|| to_frame(&r), to_turned),
+                    bounds: targets.frame.map(|_| KRect::new(r.x0, r.y0, r.x1, r.y1)),
+                    u: sides(Axis::X),
+                    v: sides(Axis::Y),
+                    own: &targets.own,
+                }
+            }
             Subject::Edges(r, e) => cs::Subject::Edges {
                 frame: targets.frame.map_or_else(|| to_frame(&r), to_turned),
                 moving: cs::Edges { u_min: e.left, u_max: e.right, v_min: e.bottom, v_max: e.top },
@@ -193,7 +218,8 @@ impl Call<'_> {
 
     /// The lines of the room of the container the shape would join, where the dynamic grid is on (to 3).
     pub(super) fn pull_room_lines(&mut self, query: &Query<'_>, opts: Opts, aligned: &Aligned<'_>, mut out: Snapped) -> Snapped {
-        let Some(room) = self.policy.room_lines.then(|| self.room_for(query)).flatten() else { return out };
+        let room_asked = self.policy.room_lines && opts.part != Part::Steps;
+        let Some(room) = room_asked.then(|| self.room_for(query)).flatten() else { return out };
         let asked = cs::Query {
             subject: aligned.subject,
             zoom: query.zoom,
@@ -209,9 +235,11 @@ impl Call<'_> {
     }
 }
 
-/// An end is glued to no shape whose layers allow no glue, whatever pulled it there (a handle or a vertex of the box): it stays free.
-pub(super) fn drop_barred_glue(targets: &RunTargets, out: &mut Snapped) {
-    if out.glue.is_some_and(|glue| targets.built.no_glue.contains(&glue.shape())) {
+/// An end is glued to no shape whose layers allow no glue and to no Raised Bed, whatever pulled it there (a handle or a vertex of the box): it stays free.
+pub(super) fn drop_barred_glue(doc: &Document, page: &SnapPage, targets: &RunTargets, out: &mut Snapped) {
+    let Some(shape) = out.glue.map(Glue::shape) else { return };
+    let is_bed = || page.shapes(doc).find(shape).is_some_and(|item| unglued_at(&Reader::new(doc), &item.at).is_some());
+    if targets.built.no_glue.contains(&shape) || is_bed() {
         out.glue = None;
     }
 }

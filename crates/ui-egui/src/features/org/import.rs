@@ -1,5 +1,7 @@
 //! Map a chosen employee file by column position before sending it to the engine. The file, its table and the import's own reading of it are read beside the window's thread
 //! (`features/data/reads.rs`).
+
+use crate::commands::refusal::refusal_words;
 use crate::features::data::file::chooser_closed;
 use crate::features::data::reads::DataRead;
 use crate::files::chooser::{Answer, Chooser};
@@ -9,13 +11,23 @@ use crate::{app::DiacraftApp, backstage::startup_wizard::Setup};
 use diacraft_engine::stencil::Units;
 use diacraft_engine::{
     FileWork, FilesRead,
-    data::{SourceKind, Table},
+    data::{Choice, SourceKind, Table},
     org_import::{self, EmployeeSource, Mapping, Preview},
 };
+use diacraft_i18n::{filled, n_, tc, text, tl, tn};
 use egui::{ComboBox, Ui};
 use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::sync::Arc;
+
+/// What the setup says when the drawing changed while the employee file was read or while a stencil's file was on its way.
+pub(crate) const DRAWING_CHANGED: &str = n_!("The drawing changed. Reopen Import to use the current drawing.");
+
+// The headings the wizard looks for in a file of employees: of each list, the first that a table has wins.
+const IDENTIFIER_HEADINGS: &[&str] = &["Identifier", "ID", "Employee ID", "Employee Number", "Unique ID", "Position ID", "Position", "Name"];
+const NAME_HEADINGS: &[&str] = &["Name", "Full Name", "Employee Name", "Employee", "Display Name"];
+const REPORTS_TO_HEADINGS: &[&str] = &["Reports To", "Manager ID", "Manager", "Supervisor ID", "Supervisor", "Reports To ID", "Boss"];
+const TITLE_HEADINGS: &[&str] = &["Title", "Job Title", "Role"];
 
 #[derive(Clone, Copy, PartialEq)]
 enum Step {
@@ -81,15 +93,15 @@ impl Import {
 
     fn file(&mut self, ui: &mut Ui) {
         if self.allow_empty {
-            ui.radio_value(&mut self.empty, false, "Import an employee file");
-            ui.radio_value(&mut self.empty, true, "Start with an empty chart");
+            ui.radio_value(&mut self.empty, false, tl!("Import an employee file"));
+            ui.radio_value(&mut self.empty, true, tl!("Start with an empty chart"));
             if self.empty {
                 return;
             }
         }
-        ui.label("Employee file");
-        ui.add(egui::TextEdit::singleline(&mut self.path).hint_text("CSV, TSV or XLSX file path").char_limit(4096).desired_width(f32::INFINITY));
-        if (self.picker.is_some() || self.host.is_some()) && ui.add_enabled(self.pending.is_none(), egui::Button::new("Browse…")).clicked() {
+        ui.label(tl!("Employee file"));
+        ui.add(egui::TextEdit::singleline(&mut self.path).hint_text(tl!("CSV, TSV or XLSX file path")).char_limit(4096).desired_width(f32::INFINITY));
+        if (self.picker.is_some() || self.host.is_some()) && ui.add_enabled(self.pending.is_none(), egui::Button::new(tl!("Browse…"))).clicked() {
             self.picker_error = None;
             self.wanted = true;
         }
@@ -100,8 +112,8 @@ impl Import {
         if let Some(e) = &self.picker_error {
             ui.label(e);
         }
-        ComboBox::from_label("Format").selected_text(self.format.unwrap_or("From extension")).show_ui(ui, |ui| {
-            ui.selectable_value(&mut self.format, None, "From extension");
+        ComboBox::from_label(tl!("Format")).selected_text(self.format.unwrap_or(tl!("From extension"))).show_ui(ui, |ui| {
+            ui.selectable_value(&mut self.format, None, tl!("From extension"));
             for f in ["csv", "tsv", "xlsx"] {
                 ui.selectable_value(&mut self.format, Some(f), f.to_uppercase());
             }
@@ -123,7 +135,7 @@ impl Import {
             self.path = name.into();
         } else {
             self.path.clear();
-            self.picker_error = Some("The selected file name is not valid text.".into());
+            self.picker_error = Some(tl!("The selected file name is not valid text.").into());
         }
         if self.host.is_some() {
             self.held = Some(path);
@@ -133,19 +145,20 @@ impl Import {
     fn table_choices(&mut self, ui: &mut Ui) {
         let Some(source) = &self.source else { return };
         let choices = source.source.choices();
-        ComboBox::from_label("Table").selected_text(choices.get(self.choice).map_or("", |c| c.name.as_str())).show_ui(ui, |ui| {
+        ComboBox::from_label(tl!("Table")).selected_text(choices.get(self.choice).map_or("", name_of_choice)).show_ui(ui, |ui| {
             for (i, c) in choices.iter().enumerate() {
                 let label = match c.kind {
-                    SourceKind::Text => c.name.clone(),
-                    SourceKind::Worksheet => format!("Sheet · {}", c.name),
+                    SourceKind::Text => name_of_choice(c).to_owned(),
+                    SourceKind::Worksheet => tl!("Sheet · {name}").replace("{name}", &c.name),
                     SourceKind::NamedRange => {
-                        format!("Range · {} · {} ({})", c.name, c.sheet.as_deref().unwrap_or(""), c.scope.as_deref().unwrap_or("workbook"))
+                        let (sheet, scope) = (c.sheet.as_deref().unwrap_or(""), c.scope.as_deref().unwrap_or(tl!("workbook")));
+                        filled(tl!("Range · {name} · {sheet} ({scope})"), &[("name", &c.name), ("sheet", sheet), ("scope", scope)])
                     }
                 };
                 ui.selectable_value(&mut self.choice, i, label);
             }
         });
-        ui.checkbox(&mut self.headers, "First row contains column headings");
+        ui.checkbox(&mut self.headers, tl!("First row contains column headings"));
     }
 
     fn choose_fields(&mut self, ui: &mut Ui) {
@@ -153,20 +166,24 @@ impl Import {
             return;
         };
         let names = &table.headers;
-        for (text, index) in [("Employee identifier", &mut map.identifier), ("Reports to", &mut map.reports_to), ("Display name", &mut map.name)] {
+        for (text, index) in
+            [(tl!("Employee identifier"), &mut map.identifier), (tl!("Reports to"), &mut map.reports_to), (tl!("Display name"), &mut map.name)]
+        {
             ComboBox::from_label(text).selected_text(label(names, *index)).show_ui(ui, |ui| {
                 for i in 0..names.len() {
                     ui.selectable_value(index, i, label(names, i));
                 }
             });
         }
-        ComboBox::from_label("Display title").selected_text(map.title.map_or_else(|| "None".into(), |i| label(names, i))).show_ui(ui, |ui| {
-            ui.selectable_value(&mut map.title, None, "None");
-            for i in 0..names.len() {
-                ui.selectable_value(&mut map.title, Some(i), label(names, i));
-            }
-        });
-        ui.label("Include in Shape Data");
+        ComboBox::from_label(tl!("Display title"))
+            .selected_text(map.title.map_or_else(|| tc!("data.column", "None").into(), |i| label(names, i)))
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut map.title, None, tc!("data.column", "None"));
+                for i in 0..names.len() {
+                    ui.selectable_value(&mut map.title, Some(i), label(names, i));
+                }
+            });
+        ui.label(tl!("Include in Shape Data"));
         egui::ScrollArea::vertical().max_height(148.0).show(ui, |ui| {
             for i in 0..names.len() {
                 let mut selected = map.properties.contains(&i);
@@ -196,7 +213,7 @@ impl DiacraftApp {
         if let Some(chooser) = self.host_chooser(ctx, FileDialog::EmployeeTable, Want::EmployeeTable) {
             return Ok(chooser);
         }
-        let picker = self.ui.new_page.employee_picker.clone().ok_or("This build has no file chooser: type the path of the file.")?;
+        let picker = self.ui.new_page.employee_picker.clone().ok_or(tl!("This build has no file chooser: type the path of the file."))?;
         self.start_chooser(ctx, FileDialog::EmployeeTable, "diacraft-employee-file", move || picker())
     }
 
@@ -213,14 +230,14 @@ impl DiacraftApp {
         let mut input = completion.get("input").cloned().ok_or("Employee input is missing.")?;
         let object = input.as_object_mut().ok_or("The employee input is not an object.")?;
         object.insert("page".to_owned(), json!(page));
-        let read = self.read_for_command("orgchart.import", &input).map_err(|e| e.to_string())?;
+        let read = self.read_for_command("orgchart.import", &input).map_err(|e| refusal_words(&e))?;
         Ok((input, read.ok_or("Employee input is missing.")?))
     }
 
     /// The employee file was read: its chart comes into the drawing, unless the drawing has changed since the import was opened.
     pub(crate) fn imported_employees(&mut self, revision: u64, input: &Value, read: FilesRead) -> Result<(), String> {
         self.same_drawing(revision)?;
-        let answer = self.execute_read("orgchart.import", input, read).map_err(|e| e.to_string())?;
+        let answer = self.execute_read("orgchart.import", input, read).map_err(|e| refusal_words(&e))?;
         if let Some(page) = answer["pages"].as_array().and_then(|pages| pages.first()).and_then(Value::as_u64).and_then(|p| u32::try_from(p).ok()) {
             self.ui.page = Some(page);
         }
@@ -228,7 +245,7 @@ impl DiacraftApp {
     }
 
     fn same_drawing(&self, revision: u64) -> Result<(), String> {
-        if self.session.revision() == revision { Ok(()) } else { Err("The drawing changed. Reopen Import to use the current drawing.".into()) }
+        if self.session.revision() == revision { Ok(()) } else { Err(text(DRAWING_CHANGED).into()) }
     }
 }
 
@@ -258,16 +275,23 @@ impl Body for Import {
             Step::Mapping => self.choose_fields(ui),
             Step::Pages => {
                 if let Some(p) = &self.summary {
-                    ui.label(format!("{} employees across {} {}.", p.employees, p.pages, if p.pages == 1 { "page" } else { "pages" }));
+                    ui.label(across(p.employees, p.pages));
                 }
-                ui.label("Place each executive and their reports on a separate page.");
+                ui.label(tl!("Place each executive and their reports on a separate page."));
             }
             Step::Decision => {
                 if let Some(p) = &self.summary {
-                    ui.label(format!("Missing supervisors: {}. Employees in or reporting into a cycle: {}.", p.missing, p.unreachable));
-                    ui.label(format!("Create {} positions from the branches that can be placed?", p.employees));
+                    let (missing, cycle) = (p.missing.to_string(), p.unreachable.to_string());
+                    let form = tl!("Missing supervisors: {missing}. Employees in or reporting into a cycle: {cycle}.");
+                    ui.label(filled(form, &[("missing", &missing), ("cycle", &cycle)]));
+                    let n = count(p.employees);
+                    ui.label(tn!(
+                        n,
+                        "Create {n} position from the branches that can be placed?",
+                        "Create {n} positions from the branches that can be placed?"
+                    ));
                 }
-                if ui.button("No").clicked() {
+                if ui.button(tl!("No")).clicked() {
                     self.dismiss = true;
                 }
             }
@@ -280,10 +304,10 @@ impl Body for Import {
 
     fn forward_label(&self) -> &'static str {
         match self.step {
-            Step::Source if self.empty => "Finish",
-            Step::Pages => "Finish",
-            Step::Decision => "Yes",
-            _ => "Next",
+            Step::Source if self.empty => tl!("Finish"),
+            Step::Pages => tl!("Finish"),
+            Step::Decision => tl!("Yes"),
+            _ => tl!("Next"),
         }
     }
 
@@ -308,11 +332,11 @@ impl Body for Import {
 
     fn takes(&mut self, read: FilesRead) -> Result<(), String> {
         if self.step == Step::Source {
-            self.source = Some(Arc::new(read.into_employees().map_err(|e| e.to_string())?));
+            self.source = Some(Arc::new(read.into_employees().map_err(|e| refusal_words(&e))?));
             self.choice = 0;
             self.step = Step::Table;
         } else {
-            let table = read.into_employee_table().map_err(|e| e.to_string())?;
+            let table = read.into_employee_table().map_err(|e| refusal_words(&e))?;
             if self.table.as_ref() != Some(&table) {
                 self.mapping = Some(defaults(&table));
             }
@@ -326,11 +350,11 @@ impl Body for Import {
         match self.step {
             Step::Source if self.empty => return Ok(Some(json!({"empty":true}))),
             // The file and its table are read first (`reads`).
-            Step::Source | Step::Table => return Err("Choose an employee file.".to_owned()),
+            Step::Source | Step::Table => return Err(tl!("Choose an employee file.").to_owned()),
             Step::Mapping => {
                 self.summary = Some(
-                    org_import::preview(self.table.as_ref().ok_or("Select a table.")?, self.mapping.as_ref().ok_or("Map the columns.")?)
-                        .map_err(|e| e.to_string())?,
+                    org_import::preview(self.table.as_ref().ok_or(tl!("Select a table."))?, self.mapping.as_ref().ok_or(tl!("Map the columns."))?)
+                        .map_err(|e| refusal_words(&e))?,
                 );
                 self.step = Step::Pages;
             }
@@ -346,21 +370,55 @@ impl Body for Import {
     }
 }
 
+/// A count of the employee file's reading as a wording takes it.
+/// The name of a table as the list shows it: a text file has one table, which has no name of its own.
+fn name_of_choice(choice: &Choice) -> &str {
+    if choice.kind == SourceKind::Text { tl!("Table") } else { &choice.name }
+}
+
+fn count(n: usize) -> u64 {
+    u64::try_from(n).unwrap_or(u64::MAX)
+}
+
+/// How many employees the chart takes and on how many pages, each count in its own wording.
+fn across(employees: usize, pages: usize) -> String {
+    let employees = tn!(count(employees), "{n} employee", "{n} employees");
+    let pages = tn!(count(pages), "{n} page", "{n} pages");
+    filled(tl!("{employees} across {pages}."), &[("employees", &employees), ("pages", &pages)])
+}
+
 fn label(names: &[String], i: usize) -> String {
     format!("{} · {}", i + 1, names.get(i).map_or("", String::as_str))
 }
 
 fn defaults(table: &Table) -> Mapping {
-    let exact = |words: &[&str]| words.iter().find_map(|s| table.field(s).ok());
-    let identifier = exact(&["Identifier", "ID", "Position", "Name"]).unwrap_or(0);
-    let name = exact(&["Name"]).unwrap_or(identifier);
-    let reports_to = exact(&["Reports To", "Manager", "Supervisor"]).unwrap_or(1);
-    let title = exact(&["Title"]);
+    // A file with the headings of an export is read as the engine reads it.
+    if let Some(mapping) = org_import::recognized(&table.headers) {
+        return mapping;
+    }
+    let keys: Vec<String> = table.headers.iter().map(|heading| heading_key(heading)).collect();
+    let column = |words: &[&str]| {
+        words.iter().find_map(|&word| {
+            let key = heading_key(word);
+            table.headers.iter().position(|heading| heading == word).or_else(|| keys.iter().position(|k| *k == key))
+        })
+    };
+    let identifier = column(IDENTIFIER_HEADINGS).unwrap_or(0);
+    let name = column(NAME_HEADINGS).unwrap_or(identifier);
+    let title = column(TITLE_HEADINGS);
+    // With no heading for it, a column that is not one of the others; a table that has none left gets its second.
+    let free = || (0..keys.len()).find(|&i| i != identifier && i != name && Some(i) != title);
+    let reports_to = column(REPORTS_TO_HEADINGS).or_else(free).unwrap_or(1);
     let mut properties = vec![identifier, name];
     properties.extend(title);
     properties.sort_unstable();
     properties.dedup();
-    Mapping { identifier, reports_to, name, title, properties }
+    Mapping { identifier, reports_to, name, title, properties, master_shape: None }
+}
+
+/// What two headings that read the same share: lower case, with no spaces, underscores, hyphens, dots or `#`.
+fn heading_key(heading: &str) -> String {
+    heading.to_lowercase().chars().filter(|&c| !c.is_whitespace() && !matches!(c, '_' | '-' | '.' | '#')).collect()
 }
 
 #[cfg(test)]

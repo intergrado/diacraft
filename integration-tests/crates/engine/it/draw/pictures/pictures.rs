@@ -74,7 +74,7 @@ fn png_header(w: u32, h: u32, body: usize) -> Vec<u8> {
     b
 }
 
-fn jpeg_header(w: u16, h: u16) -> Vec<u8> {
+pub(crate) fn jpeg_header(w: u16, h: u16) -> Vec<u8> {
     let mut b = vec![0xFF, 0xD8, 0xFF, 0xE0, 0, 16, b'J', b'F', b'I', b'F', 0, 1, 1, 0, 0, 1, 0, 1, 0, 0];
     b.extend_from_slice(&[0xFF, 0xC0, 0, 17, 8]);
     b.extend_from_slice(&h.to_be_bytes());
@@ -83,7 +83,7 @@ fn jpeg_header(w: u16, h: u16) -> Vec<u8> {
     b
 }
 
-fn gif_header(w: u16, h: u16) -> Vec<u8> {
+pub(crate) fn gif_header(w: u16, h: u16) -> Vec<u8> {
     let mut b = b"GIF89a".to_vec();
     b.extend_from_slice(&w.to_le_bytes());
     b.extend_from_slice(&h.to_le_bytes());
@@ -104,6 +104,14 @@ fn bmp_header(w: i32, h: i32) -> Vec<u8> {
     b
 }
 
+/// The header with the rows it says: 24 bits a pixel, each row a whole number of four bytes.
+pub(crate) fn bmp_whole(w: i32, h: i32) -> Vec<u8> {
+    let mut b = bmp_header(w, h);
+    let stride = (w.unsigned_abs() * 3).next_multiple_of(4);
+    b.resize(b.len() + usize::try_from(stride * h.unsigned_abs()).unwrap(), 200);
+    b
+}
+
 fn tiff_header(w: u16, h: u16) -> Vec<u8> {
     let mut b = vec![b'I', b'I', 42, 0, 8, 0, 0, 0, 2, 0];
     for (tag, value) in [(256u16, w), (257, h)] {
@@ -117,7 +125,7 @@ fn tiff_header(w: u16, h: u16) -> Vec<u8> {
 }
 
 /// An EMF header whose frame is `w` by `h` hundredths of a millimetre.
-fn emf_header(w: u32, h: u32) -> Vec<u8> {
+pub(crate) fn emf_header(w: u32, h: u32) -> Vec<u8> {
     let mut b = vec![0u8; 88];
     b[0..4].copy_from_slice(&1u32.to_le_bytes());
     b[4..8].copy_from_slice(&88u32.to_le_bytes());
@@ -205,7 +213,7 @@ fn a_png_becomes_a_foreign_shape_with_the_cells_a_picture_has_at_its_own_size_in
 }
 
 #[test]
-fn where_and_how_big_the_caller_says_and_a_picture_too_big_for_the_page_is_made_to_fit() {
+fn where_and_how_big_the_caller_says_and_a_picture_larger_than_the_page_keeps_its_size() {
     let dir = Scratch::new();
     let path = dir.file("a.png", &real_png(96, 48));
     let mut s = blank_session();
@@ -215,12 +223,10 @@ fn where_and_how_big_the_caller_says_and_a_picture_too_big_for_the_page_is_made_
     // A width alone keeps the picture's proportions.
     let wide = run(&mut s, "insert.picture", json!({"path": path, "width": 3.0}));
     assert_eq!((wide["width"].as_f64(), wide["height"].as_f64()), (Some(3.0), Some(1.5)));
-    // 4,800 by 2,400 pixels is 50 by 25 inches: it is made to fit within the page, keeping its proportions.
+    // 4,800 by 2,400 pixels is 50 by 25 inches: a picture larger than the page keeps its size.
     let big = dir.file("big.png", &png_header(4_800, 2_400, 100));
-    let fit = insert(&mut s, &big);
-    let setup = diacraft_engine::draw::read_setup(doc(&s), 1).unwrap();
-    let (w, h) = (fit["width"].as_f64().unwrap(), fit["height"].as_f64().unwrap());
-    assert!(w <= setup.width * 0.8 + 1e-9 && h <= setup.height * 0.8 + 1e-9 && ((w / h) - 2.0).abs() < 1e-9, "{fit}");
+    let made = insert(&mut s, &big);
+    assert_eq!((made["width"].as_f64(), made["height"].as_f64()), (Some(50.0), Some(25.0)), "{made}");
     // A box that is not more than 0, or past the page, or a place that is not a number: refused.
     for params in [
         json!({"path": path, "width": 0}),
@@ -239,8 +245,9 @@ fn each_format_is_told_by_its_bytes_sized_by_its_header_and_typed_for_the_files(
     let mut s = blank_session();
     let cases: Vec<Case> = vec![
         ("a.jpg", jpeg_header(192, 96), "jpeg", "Bitmap", "image/jpeg", true, 2.0, 1.0),
-        ("a.gif", gif_header(96, 96), "gif", "Bitmap", "image/gif", false, 1.0, 1.0),
-        ("a.bmp", bmp_header(144, -72), "bmp", "Bitmap", "image/bmp", true, 1.5, 0.75),
+        ("a.gif", gif_header(96, 96), "gif", "Bitmap", "image/gif", true, 1.0, 1.0),
+        ("a.bmp", bmp_whole(144, -72), "bmp", "Bitmap", "image/bmp", true, 1.5, 0.75),
+        ("cut.bmp", bmp_header(144, -72), "bmp", "Bitmap", "image/bmp", false, 1.5, 0.75),
         ("a.tif", tiff_header(288, 96), "tiff", "Bitmap", "image/tiff", false, 3.0, 1.0),
         ("a.emf", emf_header(5_080, 2_540), "emf", "EnhMetaFile", "image/x-emf", true, 2.0, 1.0),
         ("a.wmf", wmf_header(1440, 720, 720), "wmf", "EnhMetaFile", "image/x-emf", true, 2.0, 1.0),

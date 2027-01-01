@@ -118,3 +118,48 @@ fn a_damaged_scene_is_refused_in_words_and_nothing_is_written() {
         assert!(!out.exists(), "{command} wrote nothing");
     }
 }
+
+#[test]
+fn a_picture_export_opens_as_shapes_when_converted_back() {
+    let d = TempDir::new("scene-inside");
+    let scene = encoded(&[rect("a", 0., 0., 96., 48.), rect("b", 120., 0., 48., 48.)]);
+    let input = d.write("drawing.excalidraw", &scene);
+    for ext in ["png", "svg"] {
+        let picture = d.path(&format!("page.excalidraw.{ext}"));
+        run("export", &input, &picture);
+        for target in ["diacraft", "pdf"] {
+            let out = d.path(&format!("{ext}.{target}"));
+            let result = run("convert", &picture, &out);
+            assert_eq!(result["in"], "excalidraw");
+            if target == "diacraft" {
+                let mut session = Session::new();
+                session.execute("file.open", &json!({"path":out})).unwrap();
+                let page = session.document().unwrap().first_foreground_page().unwrap();
+                assert_eq!(page.shapes.len(), 2);
+                assert!(page.shapes.iter().all(|shape| shape.foreign.is_none()));
+            }
+        }
+    }
+}
+
+#[test]
+fn a_picture_that_gives_no_scene_is_refused_in_words() {
+    let d = TempDir::new("scene-no-picture");
+    let plain = diacraft_testkit::scenejson_media::png();
+    let damaged = diacraft_container::png_text::insert(&plain, b"application/vnd.excalidraw+json", b"{}", 4096).unwrap();
+    for (name, bytes, why) in [
+        ("photo.png", plain, "This picture holds no scene or diagram to open. To use it, open or make a drawing and choose Insert > Pictures."),
+        (
+            "plan.png",
+            damaged,
+            "this file is damaged (scenejson_picture_damaged): the scene inside the picture is damaged or cut short; the picture itself can be inserted into a drawing",
+        ),
+    ] {
+        let input = d.write(name, &bytes);
+        let out = d.path("out.diacraft");
+        let r = cli(&["convert", s(&input), "--out", s(&out)], None);
+        assert!(!r.status.success(), "{name}");
+        assert!(text(&r.stderr).contains(why), "{name}: {}", text(&r.stderr));
+        assert!(!out.exists(), "{name}");
+    }
+}

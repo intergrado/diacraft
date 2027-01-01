@@ -175,12 +175,14 @@ fn the_data_tabs_auto_space_spaces_the_shapes_like_homes_and_keeps_their_graphic
 fn both_controls_run_the_same_command_and_the_data_tabs_is_disabled_on_an_empty_page() {
     let (w, _, _) = window_with_graphics();
     assert!(enabled(&w, "ribbon.Data.SmartSpace"), "Auto Space works on a drawing with shapes");
-    // An empty drawing: the Data tab's button and the Home tab's Position menu are greyed.
+    // An empty drawing: the Data tab's button is greyed, and so is Auto Space in the Home tab's Position menu, which opens for Array Shapes and Move Shapes.
     let mut empty = edit_window([1400.0, 900.0]);
     run_command(&mut empty, "window.tab", json!({"tab": "Data"}));
     assert!(!enabled(&empty, "ribbon.Data.SmartSpace"), "Auto Space is greyed with no shape on the page");
     run_command(&mut empty, "window.tab", json!({"tab": "Home"}));
-    assert!(!enabled(&empty, "ribbon.Home.PositionMenu"));
+    press(&mut empty, "ribbon.Home.PositionMenu");
+    empty.rest();
+    assert!(!enabled(&empty, "menu.AutoSpace"), "Auto Space is greyed there too");
 }
 
 #[test]

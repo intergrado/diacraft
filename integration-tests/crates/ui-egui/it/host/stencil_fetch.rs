@@ -11,10 +11,11 @@ use std::sync::{Arc, Mutex};
 use diacraft_engine::stencil::store::{self, LoadState, Provider, Want, Why, with_provider};
 use diacraft_engine::{EngineError, Session};
 use diacraft_ui_egui::{DiacraftApp, StencilFetch, StencilHost};
-use egui::Context;
-use egui_kittest::kittest::Queryable;
+use egui::{Context, Key, Modifiers};
+use egui_kittest::kittest::{By, NodeT, Queryable};
 use serde_json::json;
 
+use crate::edit::text::editing::key;
 use crate::support::{Rest, Window, window};
 
 const ARROWS_404: &str = "Arrow Shapes could not be loaded: the server answered 404.";
@@ -165,6 +166,31 @@ fn a_stencil_that_failed_says_why_in_one_sentence_and_try_again_gets_it() {
         host.answer("arrows", file("arrows"));
         w.rest();
         assert!(has_tile(&w) && w.state().element("shapes.failed").is_none());
+    });
+}
+
+/// Tab reaches Try Again and Close in the Shapes pane when a stencil failed.
+#[test]
+fn tab_walks_to_try_again_and_close_of_a_stencil_that_failed() {
+    in_the_browser(|| {
+        let host = Arc::new(Fake::default());
+        let mut w = browser_window(&host, [1280.0, 800.0]);
+        open_and_show(&mut w, "arrows");
+        host.answer("arrows", StencilFetch::Failed(Why::Server(404)));
+        w.rest();
+        key(&mut w, Key::F6, Modifiers::NONE);
+        let mut seen = Vec::new();
+        for _ in 0..16 {
+            let label =
+                w.query_all(By::new().predicate(|node| node.is_focused())).next().and_then(|node| node.accesskit_node().label()).unwrap_or_default();
+            if !label.is_empty() {
+                seen.push(label);
+            }
+            key(&mut w, Key::Tab, Modifiers::NONE);
+        }
+        let at = |name: &str| seen.iter().position(|label| label == name).unwrap_or_else(|| panic!("{name} is not a stop in {seen:?}"));
+        assert!(at("Try Again") < at("Close Arrow Shapes"), "{seen:?}");
+        assert_eq!(at("Close Arrow Shapes"), at("Try Again") + 1, "Close follows Try Again: {seen:?}");
     });
 }
 

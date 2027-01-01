@@ -5,9 +5,12 @@
 
 use super::MIN_PRINTABLE_INCHES;
 
-/// How far past a sheet's length a page may reach and still take no further sheet, in inches: the rounding of a size that a file holds (a page of 210 by
-/// 297 mm written as 8.268 by 11.693 inches is one A4 sheet), not a sliver of drawing.
-pub const SHEET_TOLERANCE: f64 = 0.002;
+/// How far past a sheet's length a page may reach and still take no further sheet, in inches: the rounding of a size that a file holds to a hundredth of an
+/// inch (a page of 297 by 420 mm written as 11.69 by 16.54 inches is one A3 sheet), not a sliver of drawing.
+pub const SHEET_TOLERANCE: f64 = 0.005;
+
+/// The most sheets in a row whose roundings add up: a page is cut short by a twentieth of an inch at most.
+const ROUNDED_SHEETS: f64 = 10.0;
 
 /// Across, a sheet's width and its left and right margins; down, its height and its top and bottom margins. Paper inches.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -26,8 +29,9 @@ impl Way {
         self.sheet - self.near - self.far
     }
 
-    /// The sheets a length of `printed` inches takes, at least 1: one when it is no longer than the sheet, else `ceil((printed − near − far) / step)`. A
-    /// length that is not a number, or margins that leave no step, take more sheets than any print may.
+    /// The sheets a length of `printed` inches takes, at least 1: one when it is no longer than the sheet, else `ceil((printed − near − far) / step)`. What
+    /// only the last sheet would hold is no more than a rounding when it is within [`SHEET_TOLERANCE`] for each sheet before it, up to ten. A length that is
+    /// not a number, or margins that leave no step, take more sheets than any print may.
     pub fn sheets(self, printed: f64) -> u64 {
         let step = self.step();
         if !(printed.is_finite() && step > 0.0) {
@@ -36,8 +40,10 @@ impl Way {
         if printed <= self.sheet + SHEET_TOLERANCE {
             return 1;
         }
+        let length = printed - self.near - self.far;
+        let rounding = SHEET_TOLERANCE * (length / step).floor().clamp(1.0, ROUNDED_SHEETS);
         // The cast saturates.
-        ((printed - self.near - self.far - SHEET_TOLERANCE) / step).ceil().max(1.0) as u64
+        ((length - rounding) / step).ceil().max(1.0) as u64
     }
 
     /// The length of page that `sheets` sheets hold together: `sheets · step + near + far`.

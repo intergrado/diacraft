@@ -62,9 +62,9 @@ pub(crate) struct PageDiff {
     /// The connectors glued to a group (to the group itself, and not to a member) as `(group, connector)`, sorted and with no pair twice: found for a page that has a
     /// group to tell in a note, none for the others.
     pub glued_to_groups: Vec<(u32, u32)>,
-    /// The flips on the page, x and y, of each shape that an end the save glues anew or a new connector is glued to and that has a flip, by `ID`: its standard glue points may be numbered another
-    /// way round (`write::shapes::glue_id`).
-    pub target_flips: HashMap<u32, (bool, bool)>,
+    /// The pose on the page of each shape that an end the save glues anew or a new connector is glued to and that has a flip, by `ID`, or whose element stands upright and that has a turn: its
+    /// standard glue points may be numbered another way round (`write::shapes::glue_id`) or be named by place ([`crate::read::Placed`]). The turn is 0 for any shape whose element says it.
+    pub target_poses: HashMap<u32, elements::own::PageTurn>,
     /// For a page of the file with a layer set of its own (a `draw:layer-set` of its `draw:page` or master page), the layers of that set whose `Visible`, `Print` or `Lock` the
     /// model changed, with their new flags: written on the set's `draw:layer` elements as the document's set has them written (`layers::reflagged`).
     pub layer_flags: Vec<elements::layers::NewLayer>,
@@ -82,6 +82,8 @@ pub(crate) struct PageDiff {
     /// The page's tree as the model has it, when the save moves a shape of the file into or out of a group, or puts a new shape into a group of the file: the lists the
     /// elements are put into (`regroup.rs`). `None` for every other page, whose elements keep their lists.
     pub regroup: Option<splice::shapes::regroup::Tree>,
+    /// The tables of the page's shapes into which the save writes words or heights.
+    pub tables: Vec<crate::write::changes::compare::tables::TableDiff>,
 }
 
 impl PageDiff {
@@ -109,5 +111,6 @@ impl PageDiff {
             || self.comments.is_some()
             || !self.faces.is_empty()
             || self.regroup.is_some()
+            || !self.tables.is_empty()
     }
 }

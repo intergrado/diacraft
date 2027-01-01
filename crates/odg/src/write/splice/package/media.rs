@@ -92,7 +92,7 @@ pub(crate) fn retyped_copy(
 /// regular `mimetype` is one that does), and the root row says the kind when the save wrote it, so that a program that tells the package by its
 /// first bytes tells the same kind as one that reads the manifest.
 pub(crate) fn check_made(bytes: &[u8], retype: Retype, limits: &Limits, work: &mut WriteWork) -> Result<(), WriteError> {
-    let made = crate::package::open(bytes, limits, &mut work.package).map_err(|e| WriteError::SelfCheck(format!("{e} ({})", e.class())))?;
+    let made = crate::package::open(bytes, limits, &mut work.package).map_err(|e| WriteError::unread(&e, ""))?;
     let media = retype.variant.media_type();
     let root = made.manifest.root().and_then(|r| r.media_type.as_deref());
     if made.media_type.as_deref() != Some(media) || !made.mimetype_regular || (retype.root && root != Some(media)) {

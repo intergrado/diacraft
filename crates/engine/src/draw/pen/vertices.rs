@@ -1,7 +1,7 @@
 //! Edit Points (`docs/commands/draw.md` "Edit Points"): the vertices of a drawn
-//! shape are listed ([`list`]) and edited (`move_vertex`, `add_vertex`, `delete_vertex`, `bend_segment`, `set_eccentricity`). Every edit is a write
+//! shape are listed ([`list`]) and edited (`move_vertex`, `move_point`, `add_vertex`, `delete_vertex`, `bend_segment`, `set_eccentricity`). Every edit is a write
 //! of `Geometry` cells, one undo step. The path is read in the shape's own frame (`read`, as Combine carries the rows, so a turned or flipped shape
-//! is edited where its vertices lie), an edit is made on those rows (`geometry`), and `write` writes them back: with `LockCalcWH` clear and
+//! is edited where its vertices lie; a member of a group, at any depth, through the groups it is in), an edit is made on those rows (`geometry`), and `write` writes them back: with `LockCalcWH` clear and
 //! the path's box changed the box is refitted and every row written again as the shares of it (as writes them), else only the rows
 //! that changed. An instance takes the written rows as its own, a vertex taken out of a master's row is a local row with `Del`, and
 //! a `GUARD` or a formula of another cell refuses the edit in words.
@@ -9,6 +9,7 @@
 //! What an edit changes is worked out apart from writing it (the `plan_` functions), so [`outline`] shows a drag with the numbers its release sends.
 //! The lists and the outline are in paper inches on the page; inside, the page's drawing units.
 
+mod control_points;
 mod geometry;
 mod read;
 mod write;
@@ -54,6 +55,8 @@ pub struct ListedRow {
     pub at: P,
     /// The control point at the middle of the segment, for a `LineTo`, `ArcTo` or `EllipticalArcTo` row.
     pub control: Option<P>,
+    /// The control points a drag moves besides the vertex: the inner points of a `NURBSTo` row, the four ends of an `Ellipse` row's axes. Numbered from 1.
+    pub points: Vec<P>,
     pub editable: bool,
     /// Why the vertex is not edited, when it is not.
     pub reason: Option<String>,
@@ -81,6 +84,8 @@ pub struct Listing {
     /// Whether the shape's points may be edited at all.
     pub editable: bool,
     pub reason: Option<String>,
+    /// The shape's vertices are locked (`LockVtxEdit`), the reason it is not edited: nothing else refuses it.
+    pub vertex_lock: bool,
     /// The shape has more than `MAX_ROWS` rows, and its list was cut.
     pub cut: bool,
     pub sections: Vec<ListedSection>,
@@ -101,8 +106,10 @@ struct Found {
 pub enum Draft {
     /// The vertex of the row goes to a place.
     Move { section: u32, row: u32, to: P },
-    /// The segment that ends at the row passes through a place; a place within `reach` of its chord makes it a line.
-    Bend { section: u32, row: u32, to: P, reach: f64 },
+    /// The control point of the row numbered `point` goes to a place.
+    Point { section: u32, row: u32, point: u32, to: P },
+    /// The segment that ends at the row passes through a place.
+    Bend { section: u32, row: u32, to: P },
     /// The elliptical arc of the row takes an axis angle and a ratio.
     Eccentricity { section: u32, row: u32, angle: f64, ratio: f64 },
 }
@@ -123,10 +130,7 @@ fn state_of(model: &Model, si: usize, vr: &Vr) -> (bool, Option<String>) {
     if let Some(why) = model.refusal(si) {
         return (false, Some(why));
     }
-    if matches!(vr.row, CRow::Ellipse { .. }) {
-        return (false, Some(format!("row {} of shape {} is an Ellipse row: it has no vertex to move", vr.ix, model.id)));
-    }
-    match model.require_free(si, vr, &["X", "Y"]) {
+    match model.require_free(si, vr, control_points::cells_of(&vr.row)) {
         Ok(()) => (true, None),
         Err(problem) => (false, Some(problem.message)),
     }
@@ -162,6 +166,7 @@ fn listed_section(model: &Model, si: usize, sec: &Sec) -> ListedSection {
                 kind: vr.kind.clone(),
                 at: inches(model, at),
                 control: geometry::control_of(prev, &vr.row, model.size()).map(|c| inches(model, c)),
+                points: control_points::points_of(&vr.row).into_iter().map(|p| inches(model, p)).collect(),
                 editable,
                 reason,
                 ellipse: prev.and_then(|p| ellipse_of(model, p, vr)),
@@ -178,7 +183,7 @@ pub fn list(doc: &Document, page: u32, id: u32) -> Result<Listing, Problem> {
     let model = read::read(doc, page, id)?;
     let sections: Vec<ListedSection> = model.sections.iter().enumerate().map(|(si, sec)| listed_section(&model, si, sec)).collect();
     let reason = model.require_shape().err().map(|problem| problem.message);
-    Ok(Listing { id, page, editable: reason.is_none(), reason, cut: model.cut, sections })
+    Ok(Listing { id, page, editable: reason.is_none(), reason, vertex_lock: model.vertex_lock, cut: model.cut, sections })
 }
 
 // ---- the plans: what an edit makes of a section --------------------------------------------------------------------------------------
@@ -239,7 +244,10 @@ fn plan_move(model: &Model, si: usize, at: usize, to: P) -> Result<Change, Probl
     let sec = model.sections.get(si).ok_or_else(|| Problem::failed("the section went away"))?;
     let vr = model.row(si, at)?;
     if matches!(vr.row, CRow::Ellipse { .. }) {
-        return Err(Problem::bad(format!("row {} of shape {} is an Ellipse row: it has no vertex to move", vr.ix, model.id)));
+        return Err(Problem::bad(format!(
+            "row {} of shape {} is an Ellipse row: it has no vertex to move, name a control `point` from 1 to 4",
+            vr.ix, model.id
+        )));
     }
     model.require_free(si, vr, &["X", "Y"])?;
     let local = model.down(to);
@@ -253,7 +261,7 @@ fn plan_move(model: &Model, si: usize, at: usize, to: P) -> Result<Change, Probl
 }
 
 /// What bending the segment that ends at row `at` of the section `si` through `to` makes.
-fn plan_bend(model: &Model, si: usize, at: usize, to: P, reach: f64) -> Result<Change, Problem> {
+fn plan_bend(model: &Model, si: usize, at: usize, to: P) -> Result<Change, Problem> {
     let sec = model.sections.get(si).ok_or_else(|| Problem::failed("the section went away"))?;
     let vr = model.row(si, at)?;
     if at == 0 || !geometry::is_segment(&vr.row) {
@@ -264,8 +272,14 @@ fn plan_bend(model: &Model, si: usize, at: usize, to: P, reach: f64) -> Result<C
     }
     let prev = at.checked_sub(1).and_then(|p| sec.rows.get(p)).and_then(Vr::end).ok_or_else(|| Problem::failed("the segment has no start"))?;
     model.require_free(si, vr, &CELLS)?;
-    let bent = geometry::bend(prev, &vr.row, model.down(to), reach).map_err(Problem::bad)?;
-    Ok(Change { section: si, rows: replaced(sec, at, &bent), removed: Vec::new(), renumbered: Vec::new() })
+    let bent = geometry::bend(prev, &vr.row, model.down(to)).map_err(Problem::bad)?;
+    // A new bend's `D` follows the box; an arc keeps its own.
+    let new_arc = matches!((&vr.row, &bent), (CRow::Line(_), CRow::EllipticalArc { .. }));
+    let mut rows = replaced(sec, at, &bent);
+    if let Some(row) = rows.get_mut(at) {
+        row.aspect |= new_arc;
+    }
+    Ok(Change { section: si, rows, removed: Vec::new(), renumbered: Vec::new() })
 }
 
 /// What setting the axis angle (radians) and the ratio of the elliptical arc at row `at` of the section `si` makes.
@@ -350,7 +364,9 @@ fn plan_add(model: &Model, section: Option<u32>, at: P, reach: f64) -> Result<Ch
     // A closing row's references go to the part that ends on the first vertex: the second.
     let own: Vec<&'static str> = old.own.iter().copied().filter(|name| !old.tied.contains(name)).collect();
     rows.push(Vr { row: first, own, tied: Vec::new(), ..old.clone() });
-    rows.push(Vr { ix: new_ix, kind: old.kind.clone(), rel: old.rel, row: second, held: Vec::new(), own: old.tied.clone(), tied: old.tied.clone() });
+    let tied = old.tied.clone();
+    let (aspect, calls) = (old.aspect, old.calls);
+    rows.push(Vr { ix: new_ix, kind: old.kind.clone(), rel: old.rel, row: second, held: Vec::new(), own: tied.clone(), tied, aspect, calls });
     // The rows after are numbered on only as far as they would meet the new one. The vertex the split row ended on is the second part's now, so a formula that names it follows it there.
     let mut renumbered = vec![(old.ix, new_ix)];
     let mut last = new_ix;
@@ -364,7 +380,7 @@ fn plan_add(model: &Model, section: Option<u32>, at: P, reach: f64) -> Result<Ch
 }
 
 /// The rows of a section after the vertex at `at` is taken out, and the `IX` of the rows that went: the next segment draws from the vertex before; the first vertex of an
-/// open path makes the next one the move; a closed path stays closed.
+/// open path makes the next one the move; a closed path stays closed, and its first vertex goes as [`without_first`] says.
 fn without(sec: &Sec, at: usize) -> Result<(Vec<Vr>, Vec<u32>), Problem> {
     let n = sec.rows.len();
     let closed = sec.closed();
@@ -376,25 +392,19 @@ fn without(sec: &Sec, at: usize) -> Result<(Vec<Vr>, Vec<u32>), Problem> {
     if geometry::is_curve(&gone.row) || (matches!(gone.row, CRow::Move(_)) && at != 0) {
         return Err(Problem::failed(format!("row {} is a curve or a move that starts another run: it is taken out in the ShapeSheet", gone.ix)));
     }
-    let head = sec.rows.first().ok_or_else(|| Problem::failed("the section has no rows"))?;
-    if at == 0 || (closed && at + 1 == n) {
-        // The second vertex becomes the start; a closed path's last row ends there too.
+    if closed && (at == 0 || at + 1 == n) {
+        return without_first(sec);
+    }
+    if at == 0 {
+        // The second vertex becomes the start.
+        let head = sec.rows.first().ok_or_else(|| Problem::failed("the section has no rows"))?;
         let second = sec.rows.get(1).ok_or_else(|| Problem::failed("the section has no second row"))?;
         let p1 = second
             .end()
             .filter(|_| geometry::is_segment(&second.row))
             .ok_or_else(|| Problem::failed("the row after the first vertex is not a segment"))?;
         let mut rows = vec![Vr { row: CRow::Move(p1), ..head.clone() }];
-        if closed {
-            rows.extend(sec.rows.iter().take(n.saturating_sub(1)).skip(2).cloned());
-            let last = sec.rows.last().ok_or_else(|| Problem::failed("the section has no rows"))?;
-            let before =
-                n.checked_sub(2).and_then(|b| sec.rows.get(b)).and_then(Vr::end).ok_or_else(|| Problem::failed("the closing row has no start"))?;
-            let p0 = head.end().ok_or_else(|| Problem::failed("the first row has no end"))?;
-            rows.push(Vr { row: geometry::refit(&last.row, (before, p0), (before, p1)), ..last.clone() });
-        } else {
-            rows.extend(sec.rows.iter().skip(2).cloned());
-        }
+        rows.extend(sec.rows.iter().skip(2).cloned());
         return Ok((rows, vec![second.ix]));
     }
     let mut rows: Vec<Vr> = sec.rows.iter().take(at).cloned().collect();
@@ -409,6 +419,29 @@ fn without(sec: &Sec, at: usize) -> Result<(Vec<Vr>, Vec<u32>), Problem> {
         rows.extend(sec.rows.iter().skip(at + 2).cloned());
     }
     Ok((rows, vec![gone.ix]))
+}
+
+/// A closed path without its first vertex, which its closing row ends on too: the vertex before it, the path's last corner, is the first now. The segments that are left keep
+/// their order and their curves; the last of them ends on the new first vertex and is written in the closing row, whose references go to the first row.
+fn without_first(sec: &Sec) -> Result<(Vec<Vr>, Vec<u32>), Problem> {
+    let [head, second, middle @ .., before, closing] = sec.rows.as_slice() else {
+        return Err(Problem::failed("a path needs two points: a vertex of a path of two is not deleted"));
+    };
+    if geometry::is_curve(&closing.row) {
+        return Err(Problem::failed(format!("row {} is a curve: it is taken out in the ShapeSheet", closing.ix)));
+    }
+    let p0 = head.end().ok_or_else(|| Problem::failed("the first row has no end"))?;
+    let p1 = second
+        .end()
+        .filter(|_| geometry::is_segment(&second.row))
+        .ok_or_else(|| Problem::failed("the row after the first vertex is not a segment"))?;
+    let first = before.end().filter(|_| !matches!(before.row, CRow::Move(_))).ok_or_else(|| Problem::failed("the closing row has no start"))?;
+    let mut rows = vec![Vr { row: CRow::Move(first), ..head.clone() }];
+    rows.push(Vr { row: geometry::refit(&second.row, (p0, p1), (first, p1)), ..second.clone() });
+    rows.extend(middle.iter().cloned());
+    let (aspect, calls) = (before.aspect, before.calls);
+    rows.push(Vr { row: before.row.clone(), kind: before.kind.clone(), rel: before.rel, aspect, calls, ..closing.clone() });
+    Ok((rows, vec![before.ix]))
 }
 
 /// What taking the vertex of row `at` of the section `si` out makes.
@@ -429,6 +462,14 @@ pub(crate) fn move_vertex(doc: &mut Document, page: u32, id: u32, section: u32, 
     commit(doc, &model, change)
 }
 
+/// Moves the control point numbered `point` (from 1) of row `row` of section `section` to `to` (`shape.vertex_move` with `point`), in drawing units on the page.
+pub(crate) fn move_point(doc: &mut Document, page: u32, id: u32, section: u32, row: u32, point: u32, to: P) -> Result<Done, Problem> {
+    let to = place(to)?;
+    let (model, si, at) = prepared(doc, page, id, section, row)?;
+    let change = control_points::plan(&model, si, at, point, to)?;
+    commit(doc, &model, change)
+}
+
 /// Adds a vertex to the outline of a section at the point nearest `at`, within `reach` of it (`shape.vertex_add`): the segment there splits in two on the same curve. With no
 /// `section` the nearest section takes it. Drawing units on the page.
 pub(crate) fn add_vertex(doc: &mut Document, page: u32, id: u32, section: Option<u32>, at: P, reach: f64) -> Result<Done, Problem> {
@@ -446,11 +487,11 @@ pub(crate) fn delete_vertex(doc: &mut Document, page: u32, id: u32, section: u32
     commit(doc, &model, change)
 }
 
-/// Bends the segment that ends at row `row` so that it passes through `to` (`shape.segment_bend`): within `reach` of its chord it is a line. Drawing units on the page.
-pub(crate) fn bend_segment(doc: &mut Document, page: u32, id: u32, section: u32, row: u32, to: P, reach: f64) -> Result<Done, Problem> {
+/// Bends the segment that ends at row `row` so that it passes through `to` (`shape.segment_bend`): an arc drawn flat on its chord stays an arc. Drawing units on the page.
+pub(crate) fn bend_segment(doc: &mut Document, page: u32, id: u32, section: u32, row: u32, to: P) -> Result<Done, Problem> {
     let to = place(to)?;
     let (model, si, at) = prepared(doc, page, id, section, row)?;
-    let change = plan_bend(&model, si, at, to, reach)?;
+    let change = plan_bend(&model, si, at, to)?;
     commit(doc, &model, change)
 }
 
@@ -475,10 +516,15 @@ fn plan_of(model: &Model, draft: &Draft) -> Option<Change> {
             model.require(si).ok()?;
             plan_move(model, si, at, units(to, k)).ok()
         }
-        Draft::Bend { section, row, to, reach } => {
+        Draft::Point { section, row, point, to } => {
             let (si, at) = model.locate(section, row).ok()?;
             model.require(si).ok()?;
-            plan_bend(model, si, at, units(to, k), reach * k).ok()
+            control_points::plan(model, si, at, point, units(to, k)).ok()
+        }
+        Draft::Bend { section, row, to } => {
+            let (si, at) = model.locate(section, row).ok()?;
+            model.require(si).ok()?;
+            plan_bend(model, si, at, units(to, k)).ok()
         }
         Draft::Eccentricity { section, row, angle, ratio } => {
             let (si, at) = model.locate(section, row).ok()?;
@@ -507,6 +553,16 @@ pub fn outline(doc: &Document, page: u32, id: u32, draft: &Draft) -> Option<Vec<
         out.push(bounds::flatten(&rows).into_iter().map(|p| inches(&model, Point::new(p.0, p.1))).collect());
     }
     Some(out)
+}
+
+/// The corners, in paper inches on the page, of the box the release of the draft would give the shape, going round it from the lower left of its own frame (**the box follows a vertex edit**):
+/// the box round the outline [`outline`] gives. `None` when the release leaves the box as it is (`LockCalcWH`, or paths whose box is the one they had) or the edit would be refused.
+pub fn box_after(doc: &Document, page: u32, id: u32, draft: &Draft) -> Option<[P; 4]> {
+    let model = read::read(doc, page, id).ok()?;
+    model.require_shape().ok()?;
+    let change = plan_of(&model, draft)?;
+    let (new, refitted) = write::refit_box(&model, &change, false)?;
+    refitted.then(|| [(new.x0, new.y0), (new.x1, new.y0), (new.x1, new.y1), (new.x0, new.y1)].map(|(x, y)| inches(&model, Point::new(x, y))))
 }
 
 /// Whether a place (paper inches on the page) is within `reach` inches of a segment of the shape's outline, and not at a vertex of it: where Ctrl+click adds a vertex.

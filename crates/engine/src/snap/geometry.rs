@@ -10,12 +10,13 @@
 
 use diacraft_doc::{CellAddr, EffectiveRow, ShapeRef, SheetRef};
 use diacraft_geom::{Bound, GeomRow, build_paths_bounded, rules};
-use kurbo::{Affine, BezPath, Size};
+use kurbo::{Affine, BezPath, Rect, Shape as _, Size, Vec2};
 
 use crate::draw::Reader;
 
-/// The most `Geometry` sections of a shape that are read.
-pub(crate) const MAX_SECTIONS: usize = 8;
+/// The most `Geometry` sections of a shape that are read: as many as it may hold to be listed at all ([`MAX_RAW_SECTIONS`]), the number the built-in masters
+/// reach. Each is charged to the query's [`Budget`] before it is built, so the work stays bounded.
+pub(crate) const MAX_SECTIONS: usize = MAX_RAW_SECTIONS;
 
 /// The most rows a section may have (over the shape, its master and the styles) to be read.
 pub(crate) const MAX_ROWS: usize = 400;
@@ -96,6 +97,8 @@ pub(crate) struct Outline {
 /// `NoShow` is 1 is left out, and `NoSnap` does not matter: it stops snapping to the path's own points, not the shape's alignment).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Purpose {
+    /// The inside that a gradient is laid over: a section whose `NoShow` or `NoFill` is 1 is left out.
+    Fill,
     Snap,
     Box,
 }
@@ -118,6 +121,17 @@ pub(crate) enum PathBox {
     /// A path was left out for what it costs (the budget, a section of too many rows, or a group of more than [`MAX_BOX_MEMBERS`] shapes): the shape keeps the box round
     /// its corners, and a result that lines something up by it says so.
     Cut,
+}
+
+/// The boxes of the filled outline of a shape, in drawing units.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct FillBoxes {
+    /// The box of the fill in the shape's own frame, of the path itself and not of the control points of its curves.
+    pub own: Size,
+    /// The upright box round the fill as it stands on the page.
+    pub upright: Size,
+    /// The way from the middle of the second box to the middle of the first as it stands on the page, x to the right and y up.
+    pub shift: Vec2,
 }
 
 /// What [`each_section`] gives the rows of a section to: with the shape's size, the map to the page and the most the build may cost.
@@ -149,6 +163,19 @@ impl Budget {
     /// What has been spent.
     pub(crate) fn spent(&self) -> OutlineWork {
         self.spent
+    }
+
+    /// Charges the `rows` rows of a route that is read with no path built. → whether they are paid for: a route that is not is left out, and nothing is charged.
+    pub(crate) fn pay_for_route(&mut self, rows: usize) -> bool {
+        let paid = rows <= self.points;
+        if paid {
+            self.points -= rows;
+            self.spent.rows += rows;
+            self.spent.points += rows;
+        } else {
+            self.spent.left_out += 1;
+        }
+        paid
     }
 }
 
@@ -190,6 +217,32 @@ fn cost_of(rows: &[EffectiveRow<'_>], bytes_left: usize) -> Option<(usize, usize
         points = points.saturating_add(numbers / 2);
     }
     Some((bytes, points))
+}
+
+/// The [`FillBoxes`] of the shape `at`, its corners rounded as the renderer rounds them. `None` for a shape that stands at a quarter turn (there the boxes are the same, turned), for one with no
+/// filled outline, and for one whose outline `budget` cannot build whole.
+pub(crate) fn fill_boxes(reader: &Reader<'_>, at: &ShapeRef, budget: &mut Budget) -> Option<FillBoxes> {
+    let map = to_paper(reader, at, 1.0);
+    let [a, b, c, d, ..] = map.as_coeffs();
+    let (level, leaning) = (a.abs() + d.abs(), b.abs() + c.abs());
+    if !(level.is_finite() && leaning.is_finite()) || leaning <= level * 1.0e-6 || level <= leaning * 1.0e-6 {
+        return None;
+    }
+    let rounding = reader.number(&SheetRef::Shape(at.clone()), "Rounding").max(0.0);
+    let (mut own, mut page): (Option<Rect>, Option<Rect>) = (None, None);
+    let left_out = each_section(reader, at, 1.0, budget, Purpose::Fill, &mut |geom, size, map, bound| {
+        let Ok(built) = build_paths_bounded(geom, size, rules::FILL_RUN_JOIN, bound) else { return Section::LeftOut };
+        let (elements, curve_work) = (built.fill.elements().len(), built.curve_work);
+        if elements > 0 {
+            let fill = if rounding > 0.0 { diacraft_render::round_corners(&built.fill, rounding) } else { built.fill };
+            let (round_it, round_on_page) = (fill.bounding_box(), (map * fill).bounding_box());
+            own = Some(own.map_or(round_it, |so_far| so_far.union(round_it)));
+            page = Some(page.map_or(round_on_page, |so_far| so_far.union(round_on_page)));
+        }
+        Section::Built { curve_work, elements }
+    });
+    let (own, page) = (own.filter(|_| left_out == 0)?, page?);
+    Some(FillBoxes { own: own.size(), upright: page.size(), shift: map * own.center() - page.center() })
 }
 
 /// The outline of the shape `at`; `k` is the drawing units to a paper inch. `budget` is the query's, charged before each section is built.
@@ -236,6 +289,9 @@ pub(super) fn each_section(reader: &Reader<'_>, at: &ShapeRef, k: f64, budget: &
     for key in keys.iter().take(MAX_SECTIONS) {
         let skip = if purpose == Purpose::Snap { "NoSnap" } else { "NoShow" };
         if reader.addr_number(&sheet, &CellAddr::in_section("Geometry", key.ix, skip)) != 0.0 {
+            continue;
+        }
+        if purpose == Purpose::Fill && reader.addr_number(&sheet, &CellAddr::in_section("Geometry", key.ix, "NoFill")) != 0.0 {
             continue;
         }
         // The rows are counted over the layers and **charged to the query before any is merged**: a section over the cap of rows, or over what the query has

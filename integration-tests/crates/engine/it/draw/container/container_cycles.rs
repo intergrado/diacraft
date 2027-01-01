@@ -349,6 +349,26 @@ fn a_vsdx_file_whose_containers_hold_each_other_saved_in_place_with_no_edit_keep
     assert_eq!(parts(&std::fs::read(&path).unwrap()), parts(&saved), "a second save writes the same parts");
 }
 
+/// The same for an ODF drawing: the save compares the drawing with the pages as the file was read, before the loop was broken.
+#[test]
+fn an_odf_drawing_whose_containers_hold_each_other_saved_in_place_with_no_edit_keeps_the_repair() {
+    let dir = Dir::new();
+    let path = dir.path("loop.odg");
+    run(&mut two_that_hold_each_other(), "file.save_as", json!({ "path": path }));
+    let mut s = Session::isolated();
+    run(&mut s, "file.open", json!({ "path": path }));
+    run(&mut s, "file.save", json!({}));
+    let (raw, _) = diacraft_odg::read(&std::fs::read(&path).unwrap(), &diacraft_odg::Limits::default()).unwrap();
+    for id in 1..=4 {
+        assert_eq!(ties(&raw, id), ties(doc(&s), id), "the file holds the ties of shape {id} as the open left them");
+    }
+    assert_eq!(ties(&raw, 2), "SUM(DEPENDSON(1),DEPENDSON(4,Sheet.1!SheetRef()))");
+    let mut back = Session::isolated();
+    let opened = run(&mut back, "file.open", json!({ "path": path }));
+    assert!(!opened["file"]["warnings"].to_string().contains("made a loop"), "the reopen finds no loop: {opened}");
+    assert_tree(&mut back);
+}
+
 /// A page of `n` containers, each holding the next and named back by it; when `ring`, the last holds the first too.
 fn chain_of(n: u32, ring: bool) -> Vec<Shape> {
     (1..=n)

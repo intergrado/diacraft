@@ -9,7 +9,9 @@ use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 use diacraft_container::xml::El;
-use diacraft_doc::{Keying, MAX_CELLS_PER_CONTAINER, MAX_ROWS_PER_SECTION, MAX_SECTIONS_PER_SHEET, Row, Section, Sheet, keying};
+use diacraft_doc::{
+    INHERIT_MARKER, Keying, MAX_CELLS_PER_CONTAINER, MAX_ROWS_PER_SECTION, MAX_SECTIONS_PER_SHEET, NO_FORMULA_MARKER, Row, Section, Sheet, keying,
+};
 use diacraft_sheetxml::model::cost::push_bytes;
 use diacraft_sheetxml::price::{POINTER_BYTES, ROW_BYTES, SECTION_BYTES, arc_str, raw_attr_bytes};
 use diacraft_sheetxml::{Cx, LimitError, LimitKind};
@@ -19,10 +21,14 @@ use crate::ns::{Scope, Space};
 use crate::reader::Reader;
 use crate::report::{CELL_LEFT_OUT, ELEMENT_UNKNOWN, ROW_REPEATED, SECTION_LEFT_OUT, STYLE_LINK_INVALID};
 use crate::sections::{Holds, geometry_cell, geometry_row, geometry_row_cell, is_legacy_char_cell, lists, row_cell, section};
-use crate::values::{flag, same_value, says_nothing, whole};
+use crate::values::{characters, flag, lone_empty_control, same_value, says_nothing, whole};
 
 /// The most geometry sections one sheet has.
 const MAX_GEOMETRY: usize = 230;
+
+/// The cells every row of `Layer` holds, with the plain value each takes where the file states neither a value nor a formula of its own.
+const LAYER_CELLS: [(&str, &str); 7] =
+    [("Visible", "1"), ("Print", "1"), ("Snap", "1"), ("Glue", "1"), ("Active", "0"), ("Lock", "0"), ("ColorTrans", "0")];
 
 /// A place past which a name is looked for in a table and not in the list: the index lists fewer cells in any one section.
 const SHORT_LIST: usize = 32;
@@ -370,7 +376,11 @@ impl<'t> Reader<'_> {
             self.sheets.take_items(1)?;
             self.sheets.take_bytes(bytes)?;
             row.row_type = source.kind.map(|kind| self.row_type(kind));
-            self.cells_into(&mut row.cells, &source.cells, Some(name))?;
+            if name == "Layer" && !source.del {
+                self.layer_cells_into(&mut row.cells, &source.cells)?;
+            } else {
+                self.cells_into(&mut row.cells, &source.cells, Some(name))?;
+            }
             section.rows.push(Arc::new(row));
         }
         Ok(())
@@ -379,11 +389,54 @@ impl<'t> Reader<'_> {
     fn cells_into(&mut self, into: &mut diacraft_doc::Cells, from: &Cells<'t>, section: Option<&str>) -> Result<(), Error> {
         for (name, el) in &from.list {
             let (value, formula) = self.model_cell(el, section, name);
-            let written = [("V", value.as_deref()), ("F", formula), ("U", el.attr("Unit")), ("E", el.attr("Err"))];
-            let mut attributes: Vec<(&str, &str)> = Vec::with_capacity(written.len());
-            attributes.extend(written.iter().filter_map(|(name, value)| value.map(|value| (*name, value))));
-            self.sheets.put_cell_attrs(&mut Cx::new(&mut self.quiet, ""), into, name, &attributes)?;
+            self.put_cell_into(into, name, value.as_deref(), formula, el)?;
         }
+        Ok(())
+    }
+
+    /// The cells of a row of `Layer`: those the file states, and each of the seven it leaves unstated given its plain value and no formula.
+    fn layer_cells_into(&mut self, into: &mut diacraft_doc::Cells, from: &Cells<'t>) -> Result<(), Error> {
+        let mut held = [false; LAYER_CELLS.len()];
+        for (name, el) in &from.list {
+            let (value, formula) = self.model_cell(el, Some("Layer"), name);
+            if let Some(at) = LAYER_CELLS.iter().position(|(cell, _)| *cell == name.as_ref()) {
+                held[at] = true;
+                if !states(value.as_deref(), formula) {
+                    self.put_plain_cell(into, name, LAYER_CELLS[at].1)?;
+                    continue;
+                }
+            }
+            self.put_cell_into(into, name, value.as_deref(), formula, el)?;
+        }
+        for (at, (name, value)) in LAYER_CELLS.iter().enumerate() {
+            if !held[at] {
+                self.put_plain_cell(into, name, value)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Puts the cell `name` of the element `el` in `from`'s place, as the reader of the file makes it.
+    fn put_cell_into(
+        &mut self,
+        into: &mut diacraft_doc::Cells,
+        name: &str,
+        value: Option<&str>,
+        formula: Option<&str>,
+        el: &El,
+    ) -> Result<(), Error> {
+        let unit = el.attr("Unit").or_else(|| (lone_empty_control(el) && value == Some("")).then_some("STR"));
+        let written = [("V", value), ("F", formula), ("U", unit), ("E", el.attr("Err"))];
+        let mut attributes: Vec<(&str, &str)> = Vec::with_capacity(written.len());
+        attributes.extend(written.iter().filter_map(|(name, value)| value.map(|value| (*name, value))));
+        self.sheets.put_cell_attrs(&mut Cx::new(&mut self.quiet, ""), into, name, &attributes)?;
+        Ok(())
+    }
+
+    /// Puts the cell `name` with the plain value `value` and no formula.
+    fn put_plain_cell(&mut self, into: &mut diacraft_doc::Cells, name: &str, value: &str) -> Result<(), Error> {
+        let written = [("V", value)];
+        self.sheets.put_cell_attrs(&mut Cx::new(&mut self.quiet, ""), into, name, &written)?;
         Ok(())
     }
 
@@ -406,7 +459,8 @@ impl<'t> Reader<'_> {
             if let Some(value) = el.attr(name) {
                 self.sheets.take_items(1)?;
                 self.sheets.take_bytes(raw_attr_bytes(at, name.len(), value.len()))?;
-                into.push(name, value);
+                let value = characters::decoded(Cow::Borrowed(value));
+                into.push(name, value.as_ref());
             }
         }
         Ok(())
@@ -431,6 +485,11 @@ pub(crate) fn row_key<'t>(el: &'t El, keying: Keying, before: u32, first: u32) -
         }
     }
     (Key::Ix(ix.unwrap_or_else(|| before.saturating_add(first))), None)
+}
+
+/// Whether a cell states a value or a formula of its own: the markers of inheritance and of no formula are no formula of its own.
+fn states(value: Option<&str>, formula: Option<&str>) -> bool {
+    value.is_some() || formula.is_some_and(|formula| formula != INHERIT_MARKER && formula != NO_FORMULA_MARKER)
 }
 
 /// The name the model gives the cell `name` of the tab stop `ix`.

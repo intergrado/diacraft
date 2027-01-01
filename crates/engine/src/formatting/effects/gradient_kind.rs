@@ -46,8 +46,8 @@ impl GradientKind {
                 "bottom_right" => Some(1),
                 "bottom_left" => Some(2),
                 "center" | "centre" => Some(3),
-                "bottom" => Some(4),
-                "top" => Some(5),
+                "top" => Some(4),
+                "bottom" => Some(5),
                 "top_right" => Some(6),
                 "top_left" => Some(7),
                 _ => None,
@@ -69,11 +69,15 @@ impl GradientKind {
             1 | 8 => "bottom_right",
             2 | 9 => "bottom_left",
             3 | 10 => "center",
-            4 => "bottom",
-            5 => "top",
+            4 => "top",
+            5 => "bottom",
             6 | 11 => "top_right",
             7 | 12 => "top_left",
             _ => "",
         }
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../../unit-tests/crates/engine/src/formatting/effects/gradient_kind/tests.rs"]
+mod tests;

@@ -8,9 +8,12 @@ use diacraft_doc::{DefFamily, Document, KeptStyle, OdfDoc, Page, RawAttrs};
 use super::super::sheets::{self, Written};
 use super::{FillNames, Left};
 use crate::limits::Limits;
-use crate::write::markup::kept::Bindings;
-use crate::write::markup::scan::PartKind;
-use crate::write::styling::dash::DashKey;
+use crate::package::base::LAYOUT;
+use crate::read::values::names::LOEXT_URI;
+use crate::write::markup::kept::{Bindings, in_force};
+use crate::write::markup::scan::{LOEXT_PREFIX, PartKind};
+use crate::write::splice::attrs::OPACITY;
+use crate::write::splice::styles::markers::definition;
 use crate::write::{WriteError, WriteWork};
 
 /// The declarations in force where each kind of piece is written, found once before the tree is changed.
@@ -161,8 +164,9 @@ pub(super) fn write_repeats(state: &mut State<'_, '_>, auto_at: &Bindings) -> Re
 }
 
 /// The style sheets the reader made, put in `office:styles`, and the pieces of them left out counted.
-pub(super) fn write_style_sheets(state: &mut State<'_, '_>, (sheet_styles, sheets_written): (Vec<El>, Written)) -> Written {
+pub(super) fn write_style_sheets(state: &mut State<'_, '_>, (mut sheet_styles, sheets_written): (Vec<El>, Written)) -> Written {
     if !sheet_styles.is_empty() {
+        declare_opacity(state, &mut sheet_styles);
         match super::child_mut(state.root, "styles") {
             Some(styles) => styles.children.extend(sheet_styles.into_iter().map(Node::El)),
             None => state.out.containers = state.out.containers.saturating_add(sheet_styles.len()),
@@ -172,34 +176,57 @@ pub(super) fn write_style_sheets(state: &mut State<'_, '_>, (sheet_styles, sheet
     sheets_written
 }
 
-/// The dashes of DiaCraft's own name that the style sheets name get their definitions, where the definitions the model holds, as they were read, have none of that name: a
-/// style sheet whose line pattern was edited names a dash the file it was read from did not define, and another program draws what the definition says.
-pub(super) fn write_style_dashes(state: &mut State<'_, '_>, dashes: &[DashKey]) -> Result<(), WriteError> {
-    if !dashes.is_empty()
-        && let Some(styles) = super::child_mut(state.root, "styles")
-    {
-        let defined: HashSet<String> = styles
-            .children
-            .iter()
-            .filter_map(|n| match n {
-                Node::El(el) if super::local(&el.name) == "stroke-dash" => {
-                    el.attrs.iter().find(|(k, _)| super::local(k) == "name").map(|(_, v)| v.clone())
+/// Declares LibreOffice's extension on the root when the letters of a style sheet are see-through (`loext:opacity`). Where the prefix `loext` names another namespace there, the attribute is
+/// left out and the style counted.
+fn declare_opacity(state: &mut State<'_, '_>, styles: &mut [El]) {
+    let name = format!("{LOEXT_PREFIX}:{OPACITY}");
+    let says = |el: &El| el.children.iter().any(|node| matches!(node, Node::El(props) if props.attrs.iter().any(|(k, _)| *k == name)));
+    if !styles.iter().any(says) {
+        return;
+    }
+    match in_force(state.root, &["styles"]).get(LOEXT_PREFIX) {
+        Some(uri) if uri == LOEXT_URI => {}
+        None => state.root.attrs.push((format!("xmlns:{LOEXT_PREFIX}"), LOEXT_URI.to_owned())),
+        Some(_) => {
+            for style in styles.iter_mut().filter(|style| says(style)) {
+                for node in &mut style.children {
+                    if let Node::El(props) = node {
+                        props.attrs.retain(|(k, _)| *k != name);
+                    }
                 }
-                _ => None,
-            })
-            .collect();
-        state.work.charge_steps(styles.children.len())?;
-        for key in dashes {
-            if defined.contains(&key.name()) {
-                continue;
-            }
-            state.work.charge_steps(1)?;
-            if let Some(attributes) = key.attributes() {
-                let attrs = attributes.into_iter().map(|(name, value)| (format!("draw:{name}"), value)).collect();
-                styles.children.push(Node::El(El { name: "draw:stroke-dash".to_owned(), attrs, children: Vec::new() }));
+                state.out.styles = state.out.styles.saturating_add(1);
             }
         }
     }
+}
+
+/// The dashes and the markers of DiaCraft's own name that the style sheets name get their definitions, where the definitions the model holds, as they were read, have none of that name: a
+/// style sheet whose line pattern or line end was edited names one the file it was read from did not define, and another program draws what the definition says.
+pub(super) fn write_style_definitions(state: &mut State<'_, '_>, written: &Written) -> Result<(), WriteError> {
+    if written.dashes.is_empty() && written.markers.is_empty() {
+        return Ok(());
+    }
+    let Some(styles) = super::child_mut(state.root, "styles") else { return Ok(()) };
+    state.work.charge_steps(styles.children.len())?;
+    let defined = |kind: &str| -> HashSet<String> {
+        let of_kind =
+            styles.children.iter().filter_map(|n| if let Node::El(el) = n { Some(el) } else { None }).filter(|el| super::local(&el.name) == kind);
+        of_kind.filter_map(|el| el.attrs.iter().find(|(k, _)| super::local(k) == "name").map(|(_, v)| v.clone())).collect()
+    };
+    let (dashes, markers) = (defined("stroke-dash"), defined("marker"));
+    for key in written.dashes.iter().filter(|key| !dashes.contains(&key.name())) {
+        state.work.charge_steps(1)?;
+        if let Some(attributes) = key.attributes() {
+            let attrs = attributes.into_iter().map(|(name, value)| (format!("draw:{name}"), value)).collect();
+            styles.children.push(Node::El(El { name: "draw:stroke-dash".to_owned(), attrs, children: Vec::new() }));
+        }
+    }
+    let mut steps = 0;
+    for key in written.markers.iter().filter(|key| !markers.contains(&key.name())) {
+        state.work.charge_steps(1)?;
+        styles.children.push(Node::El(definition(*key, &mut steps).map_err(WriteError::Unsupported)?));
+    }
+    state.work.marker_art_steps = state.work.marker_art_steps.saturating_add(steps);
     Ok(())
 }
 
@@ -233,6 +260,14 @@ pub(super) fn write_styles_part(state: &mut State<'_, '_>, masters_at: &Bindings
                 left: &mut state.left,
                 out: &mut state.out,
             })?;
+        }
+        // With no page of an earlier file, the package's own layout stays beside the kept ones, and gives way to a kept one of its name.
+        if state.slots.is_empty()
+            && state.held.styles.iter().any(|s| &*s.family == "auto:page-layout" && &*s.name == LAYOUT)
+            && let Some(auto) = super::child_mut(state.root, "automatic-styles")
+            && let Some(own) = auto.children.iter().position(|n| matches!(n, Node::El(el) if super::local(&el.name) == "page-layout"))
+        {
+            auto.children.remove(own);
         }
         if !state.slots.is_empty()
             && let Some(auto) = super::child_mut(state.root, "automatic-styles")

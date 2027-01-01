@@ -8,6 +8,7 @@ pub(crate) enum P {
     FillColor,
     Opacity,
     FillGradientName,
+    FillHatchName,
     FillHatchSolid,
     Stroke,
     StrokeDash,
@@ -19,6 +20,8 @@ pub(crate) enum P {
     MarkerEnd,
     MarkerStartWidth,
     MarkerEndWidth,
+    MarkerStartCenter,
+    MarkerEndCenter,
     Shadow,
     ShadowColor,
     ShadowOpacity,
@@ -60,8 +63,16 @@ pub(crate) enum P {
     TextTransform,
     TextPosition,
     Color,
+    /// `style:use-window-font-color="true"`: the letters are black or white by what they stand on.
+    WindowFontColor,
+    /// `fo:background-color` of text properties, the highlight behind the letters. No cell of a run holds it: where every word of a shape has one, it is the shape's `TextBkgnd`.
+    TextBackground,
     LetterSpacing,
     TextScale,
+    /// `text:display`: whether the words are shown; `none` hides them (ODF 1.4).
+    TextDisplay,
+    /// `loext:opacity`: how see-through the letters are.
+    TextOpacity,
     FontName,
     FontFamily,
     FontNameAsian,

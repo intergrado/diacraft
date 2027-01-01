@@ -11,6 +11,7 @@ use diacraft_doc::Media;
 use vello_cpu::Pixmap;
 
 use super::adjust::{OPAQUE, faded_pixmap};
+use super::halving::on_the_way;
 use super::metafile::DecodeRoom;
 use super::{Decoded, decode};
 
@@ -19,7 +20,7 @@ const MAX_KEPT_PICTURES: usize = 64;
 /// The most bytes kept: pixels decoded, and the parts' own bytes that the entries keep alive.
 const MAX_KEPT_BYTES: u64 = 512 * 1024 * 1024;
 
-/// Decoded pictures kept between frames, by the part's identity and the opacity of 255 they were faded to.
+/// Decoded pictures kept between frames, by the part's identity and the opacity of 255 they were faded to, each with the smaller copies of its pixels that have been asked for.
 pub(crate) struct Pictures {
     pub(super) map: HashMap<(usize, u8), Entry>,
     /// Bytes held: for each entry, its part's bytes (which the entry keeps alive) and, for a raster, its decoded pixels.
@@ -41,7 +42,15 @@ pub(super) struct Entry {
     decoded: Decoded,
     /// The count of uses when this entry was last asked for.
     used: u64,
+    /// The pixels of this entry made smaller (`halving.rs`), weighed with it and let go with it.
+    halved: HashMap<Halving, Arc<Pixmap>>,
+    /// The bytes of `halved`.
+    halved_bytes: u64,
 }
+
+/// What a smaller copy in an entry is found by: the address of the pixels it was made from (which the entry holds, so it cannot be another's), and how many
+/// steps of the square root of two it went down each way.
+type Halving = (usize, (u8, u8));
 
 impl Pictures {
     pub(super) fn with_limits(max_pictures: usize, max_bytes: u64) -> Pictures {
@@ -75,22 +84,27 @@ impl Pictures {
         (media.bytes.len() as u64).saturating_add(pixels)
     }
 
-    /// Lets go of what this frame has not used, the longest unused first, until an entry of `bytes` fits. `false` when it cannot: what
-    /// this frame uses leaves no room, and then nothing is let go.
-    fn make_room(&mut self, bytes: u64) -> bool {
+    /// What an entry holds, its halved pictures with it.
+    fn held_by(entry: &Entry) -> u64 {
+        Self::weight(&entry.media, &entry.decoded).saturating_add(entry.halved_bytes)
+    }
+
+    /// Lets go of what this frame has not used, the longest unused first, until `bytes` more fit, and `entries` more pictures (1 for a new one, 0 for
+    /// pixels that an entry takes on). `false` when it cannot: what this frame uses leaves no room, and then nothing is let go.
+    fn make_room(&mut self, bytes: u64, entries: usize) -> bool {
         let began = self.frame_began;
         let (mut in_use, mut in_use_bytes) = (0usize, 0u64);
         for entry in self.map.values().filter(|e| e.used > began) {
             in_use += 1;
-            in_use_bytes = in_use_bytes.saturating_add(Self::weight(&entry.media, &entry.decoded));
+            in_use_bytes = in_use_bytes.saturating_add(Self::held_by(entry));
         }
-        if in_use >= self.max_pictures || in_use_bytes.saturating_add(bytes) > self.max_bytes {
+        if in_use + entries > self.max_pictures || in_use_bytes.saturating_add(bytes) > self.max_bytes {
             return false;
         }
-        while self.map.len() >= self.max_pictures || self.held.saturating_add(bytes) > self.max_bytes {
+        while self.map.len() + entries > self.max_pictures || self.held.saturating_add(bytes) > self.max_bytes {
             let oldest = self.map.iter().filter(|(_, e)| e.used <= began).min_by_key(|(_, e)| e.used).map(|(key, _)| *key);
             let Some(gone) = oldest.and_then(|key| self.map.remove(&key)) else { return false };
-            self.held = self.held.saturating_sub(Self::weight(&gone.media, &gone.decoded));
+            self.held = self.held.saturating_sub(Self::held_by(&gone));
         }
         true
     }
@@ -131,7 +145,7 @@ impl Pictures {
         let bytes = Self::weight(media, &decoded);
         // An entry that alone is more than all the cache may hold, or for which what this frame uses leaves no room, is not kept: it is
         // decoded again when it is next asked for.
-        if bytes > self.max_bytes || !self.make_room(bytes) {
+        if bytes > self.max_bytes || !self.make_room(bytes, 1) {
             // Not kept, so no later frame goes on with it: what is waiting is marked as not drawn, and the picture is whole this once.
             if let Decoded::Meta(meta) = &mut decoded
                 && let Some(inner) = Arc::get_mut(meta)
@@ -161,7 +175,7 @@ impl Pictures {
         let made = Arc::new(faded_pixmap(raster, opacity));
         let decoded = Decoded::Raster(Arc::clone(&made));
         let bytes = Self::weight(media, &decoded);
-        if bytes <= self.max_bytes && self.make_room(bytes) {
+        if bytes <= self.max_bytes && self.make_room(bytes, 1) {
             self.keep(key, media, decoded, bytes);
         }
         made
@@ -170,7 +184,42 @@ impl Pictures {
     /// Puts an entry of `bytes` in the room [`Pictures::make_room`] found for it.
     fn keep(&mut self, key: (usize, u8), media: &Arc<Media>, decoded: Decoded, bytes: u64) {
         self.held = self.held.saturating_add(bytes);
-        self.map.insert(key, Entry { media: Arc::clone(media), decoded, used: self.uses });
+        self.map.insert(key, Entry { media: Arc::clone(media), decoded, used: self.uses, halved: HashMap::new(), halved_bytes: 0 });
+    }
+
+    /// The pixels of the entry `key` made from `source` and gone down `to` steps each way, or else the furthest on the way there, with their own steps;
+    /// `None` when the entry holds neither.
+    pub(super) fn halving_on_the_way(&mut self, key: (usize, u8), source: &Arc<Pixmap>, to: (u8, u8)) -> Option<((u8, u8), Arc<Pixmap>)> {
+        self.uses = self.uses.saturating_add(1);
+        let entry = self.map.get_mut(&key)?;
+        entry.used = self.uses;
+        let from = Arc::as_ptr(source) as usize;
+        if let Some(pixmap) = entry.halved.get(&(from, to)) {
+            return Some((to, Arc::clone(pixmap)));
+        }
+        entry
+            .halved
+            .iter()
+            .filter(|((of, at), _)| *of == from && on_the_way(*at, to))
+            .max_by_key(|((_, at), _)| at.0.max(at.1))
+            .map(|((_, at), pixmap)| (*at, Arc::clone(pixmap)))
+    }
+
+    /// Keeps `pixmap`, `source` gone down `to` steps each way, with the entry `key`, where the pictures have room for it.
+    pub(super) fn keep_halving(&mut self, key: (usize, u8), source: &Arc<Pixmap>, to: (u8, u8), pixmap: &Arc<Pixmap>) {
+        let bytes = u64::from(pixmap.width()) * u64::from(pixmap.height()) * 4;
+        self.uses = self.uses.saturating_add(1);
+        let Some(entry) = self.map.get_mut(&key) else { return };
+        entry.used = self.uses;
+        if !self.make_room(bytes, 0) {
+            return;
+        }
+        // The entry is used now, so it was not let go to make the room.
+        let Some(entry) = self.map.get_mut(&key) else { return };
+        if entry.halved.insert((Arc::as_ptr(source) as usize, to), Arc::clone(pixmap)).is_none() {
+            entry.halved_bytes = entry.halved_bytes.saturating_add(bytes);
+            self.held = self.held.saturating_add(bytes);
+        }
     }
 }
 

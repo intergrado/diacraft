@@ -6,12 +6,20 @@
 
 use super::kit::{self, Bx, Kit, Member, Span, Style, WHOLE, fill, fill_when, hide, line, noline, part, rect};
 use super::look::Wf;
+use crate::stencil::family_general::figure::{Path, f, h, w};
 
 const SLOT_NAMES: [&str; 10] = ["Item 1", "Item 2", "Item 3", "Item 4", "Item 5", "Item 6", "Item 7", "Item 8", "Item 9", "Item 10"];
 const SLOT_WORDS: [&str; 10] = ["Tab 1", "Tab 2", "Tab 3", "Tab 4", "Tab 5", "Tab 6", "Tab 7", "Tab 8", "Tab 9", "Tab 10"];
 
 const fn s(a: f64, b: f64) -> Span {
     Span::S(a, b)
+}
+
+/// An open arc about the middle of the box, `radius` of each side, from the right round over the top and the left to the bottom.
+fn three_quarters(radius: f64) -> Path {
+    let turn = radius * std::f64::consts::FRAC_1_SQRT_2;
+    let via = (w(0.5 - turn), h(0.5 + turn));
+    Path::from(w(0.5 + radius), h(0.5)).arc((w(0.5), h(0.5 - radius)), via, f("Width/MAX(Height,0.0001)")).open()
 }
 
 /// The group's `Width` and `Height` as a member reads them.
@@ -86,10 +94,9 @@ pub(in crate::stencil) fn draw(wf: &Wf, k: &mut Kit) {
         "spinner" => {
             let one = "Sheet.5!User.Kind<>0";
             k.add(hide(noline(fill(part("Dots", WHOLE, kit::ring_of_dots(Bx::ALL, 8)), kit::DARK)), one));
-            k.add(hide(
-                kit::weight(part("Arc", (s(0.1, 0.9), s(0.1, 0.9)), vec![Bx::ALL.arc((0.5, 0.5), (0.5, 0.5), 0.0, 4.7)]), 2.0),
-                "Sheet.5!User.Kind<>1",
-            ));
+            // Three quarters of a circle of the drawing's size, open at the lower right.
+            let radius = if wf.mobile() { 0.4655 } else { 0.4355 };
+            k.add(hide(kit::weight(part("Arc", WHOLE, vec![three_quarters(radius)]), 2.0), "Sheet.5!User.Kind<>1"));
         }
         "tab-bar" => tab_bar(k),
         "wizard" => wizard(k),

@@ -82,3 +82,28 @@ fn a_job_cancelled_before_it_is_sent_starts_no_process() {
     let error = SystemPrint.submit(b"%PDF-1.7", &job(), &cancel).unwrap_err();
     assert!(error.contains("cancelled before anything was sent"), "{error}");
 }
+
+/// The printer's density is the default of its driver's `Resolution` option; a printer that says none, or says nonsense, has none.
+#[test]
+fn a_printers_density_is_the_default_of_its_resolution_option() {
+    let option = |key: &str, default: &str| craft_print::PrinterOption {
+        key: key.to_owned(),
+        label: String::new(),
+        group: String::new(),
+        choices: Vec::new(),
+        default: default.to_owned(),
+    };
+    for (default, expected) in [
+        ("600dpi", Some(600.0)),
+        ("1200x600dpi", Some(1200.0)),
+        ("300X300dpi", Some(300.0)),
+        ("dpi", None),
+        ("0dpi", None),
+        ("600", None),
+        ("Draft", None),
+        ("99999999dpi", None),
+    ] {
+        assert_eq!(density_of(&[option("InputSlot", "Tray1"), option("Resolution", default)]), expected, "{default}");
+    }
+    assert_eq!(density_of(&[option("InputSlot", "600dpi")]), None, "only the resolution option says it");
+}

@@ -1,10 +1,9 @@
-//! The sixteen data graphic styles (`data_graphic.designs`, `data_graphic.apply`, `data_graphic.remove`, `data_graphic.list`), through `Session::execute` as the control channel, the CLI
-//! and MCP call them. The names, the board places, the inks, the proportions and the values shown are those of DiaCraft's own design boards
-//! (`docs/design/decorative-sets/0.2.6/MANIFEST.md`, "Data graphic styles"); the pictures are not part of the program. Five of the sixteen follow a Shape Data field; the other eleven show the
-//! boards' sample values (`docs/commands/data.md`, "Data graphic designs").
+//! The sixteen data graphic styles (`data_graphic.designs`, `.apply`, `.remove`, `.list`), as the control channel, the CLI and MCP call them. Names, places, inks and values are those of DiaCraft's own
+//! design boards (`docs/design/decorative-sets/0.2.6/MANIFEST.md`), which are no part of the program. Five follow a Shape Data field; eleven show the boards' sample values (`docs/commands/data.md`).
 
 mod after_link;
 mod bar_styles;
+mod borders;
 mod clipboard;
 mod colour_rows;
 mod definitions;
@@ -14,8 +13,10 @@ mod gallery;
 mod hosts;
 mod icon_rules;
 mod icon_sets;
+mod late_fields;
 mod layers;
 mod legend;
+mod member_ties;
 mod odg_paths;
 mod packages;
 mod page;
@@ -31,9 +32,8 @@ use diacraft_doc::{CellAddr, Document, Owner, Resolver, SectionKey, Shape, Shape
 use diacraft_engine::{Session, draw::shapedata::type_number};
 use serde_json::{Value as Json, json};
 
-use crate::draw::shapes::edit::drop_shape;
 use crate::support::native_common::Dir;
-use crate::{blank_session, check_session, run, snapshot};
+use crate::{blank_session, check_session, draw::shapes::edit::drop_shape, run, snapshot};
 
 const DESIGNS: [Recipe; 16] = [
     ("Estuary Gauge", "data-01", 1, 1, (120.0, 32.0), Some("min_max")),

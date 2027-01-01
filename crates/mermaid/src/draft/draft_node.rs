@@ -12,6 +12,8 @@ pub(crate) struct DraftNode<'a> {
     pub(crate) outline: Outline,
     /// The name of the outline this one stands for.
     pub(crate) stands_for: Option<String>,
+    /// The short name of the shape, where the drawing only stands in for it or has no master of it.
+    pub(crate) kept: Option<&'static str>,
     pub(crate) label: Option<Written<'a>>,
     /// Whether it asks for an icon or a picture, which is not fetched.
     pub(crate) has_external: bool,
@@ -27,6 +29,6 @@ impl DraftNode<'_> {
             notes.add(class::EXTERNAL_IGNORED, self.id);
         }
         let label = self.label.take().map_or_else(|| self.id.to_owned(), |label| label.shown(self.id, notes));
-        Node { id: self.id.to_owned(), outline: self.outline, label, styles }
+        Node { id: self.id.to_owned(), outline: self.outline, label, styles, kept: self.kept.map(str::to_owned) }
     }
 }

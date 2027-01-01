@@ -44,6 +44,18 @@ impl Allowance {
         }
     }
 
+    /// What each of `readers` readings that go on at once has: `steps` of either kind, and its part of the memory, the answers and the cells of one reading, so that all together hold no more than one.
+    pub(crate) fn of_one_among(readers: usize, steps: u64) -> Allowance {
+        let (whole, readers) = (Allowance::of_reading(), readers.max(1));
+        Allowance {
+            theme_steps: steps,
+            unsaved_steps: steps,
+            bytes: whole.bytes / u64::try_from(readers).unwrap_or(u64::MAX),
+            theme_answers: whole.theme_answers / readers,
+            cells: whole.cells / readers,
+        }
+    }
+
     /// The context that the themed cells are worked out in, with the steps of the first shape ([`Cx::with`](super::Cx::with) has the rest). `Cached`: a cell that such a formula reads is read as
     /// saved, which is all a themed cell's formula needs (it names no cell).
     pub(crate) fn themed_ctx(&self) -> EvalCtx {

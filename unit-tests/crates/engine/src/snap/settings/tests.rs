@@ -312,7 +312,8 @@ fn apply_then_of_gives_back_a_spread_of_settings_over_all_the_options() {
         s.angles = Angles::new(&listed).unwrap();
         let mut doc = if round % 3 == 0 { Document::new_blank() } else { doc_with(&words(Some("9"), Some("65847"), Some("34"), Some("1"))) };
         assert!(s.apply(&mut doc));
-        assert_eq!(SnapSettings::of(&doc), s, "round {round}");
+        // The strengths are the person's and go into no drawing: read outside a session, they are the defaults.
+        assert_eq!(SnapSettings::of(&doc), SnapSettings { strength: Strength::default(), ..s }, "round {round}");
     }
 }
 

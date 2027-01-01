@@ -178,3 +178,14 @@ fn the_control_points_and_knots_of_these_routes_are_these() {
         assert!(given.iter().zip(listed).all(|(a, b)| (a - b).abs() <= 1.0e-12), "{route:?}: {given:?} against {listed:?}");
     }
 }
+
+#[test]
+fn a_measured_curve_is_as_long_as_the_curve_and_one_of_many_control_points_is_not_measured() {
+    let length = |line: &[P]| line.windows(2).map(|leg| distance(leg[0], leg[1])).sum::<f64>();
+    let control = control_points(&[(3.75, 4.0), (3.9375, 4.0), (3.9375, 6.0), (8.25, 6.0)]);
+    let (coarse, measured, fine) = (length(&sample(&control)), length(&measured(&control)), length(&in_pieces(&control, 4_096)));
+    assert!(fine - measured < 1.0e-4 && fine - coarse > 1.0e-3, "{coarse}, {measured}, {fine}");
+    let many: Vec<P> = (0..=MOST_MEASURED).map(|at| if at % 2 == 0 { (0.0, 1.0) } else { (1.0, 0.0) }).collect();
+    assert_eq!(super::measured(&many), many);
+    assert!(super::measured(&many[1..]).len() > many.len());
+}

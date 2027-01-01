@@ -9,6 +9,7 @@ use diacraft_doc::{Document, Media, Shape};
 use diacraft_engine::{ClipboardOffer, Session};
 use diacraft_testkit::fixtures::blank_session;
 use diacraft_testkit::mxfile::{base64, escape_attr, mxfile, plain_page};
+use diacraft_testkit::package::{DIR, OD, PageSpec, Pkg, VsdxBuilder, shape_with};
 use diacraft_testkit::picture::{SVG_RED, SVG_SHAPES, WEBP_2X2_PIXELS, webp_2x2};
 use serde_json::json;
 
@@ -18,7 +19,7 @@ use crate::support::native_common::Dir;
 // ------------------------------------------------------------------------------------------------------------------------------------------------ the drawings
 
 /// A picture shape 2 inches by 1 inch (100 px to the inch), stretched to its box, with `media` and `bytes` as its picture.
-fn picture_cell(id: &str, x: f64, media: &str, bytes: &[u8]) -> String {
+pub(crate) fn picture_cell(id: &str, x: f64, media: &str, bytes: &[u8]) -> String {
     let style = format!("shape=image;imageAspect=0;image=data:image/{media},{}", base64(bytes));
     format!(
         "<mxCell id=\"{id}\" value=\"\" style=\"{}\" vertex=\"1\" parent=\"1\"><mxGeometry x=\"{x}\" y=\"100\" width=\"200\" height=\"100\" as=\"geometry\"/></mxCell>",
@@ -27,7 +28,7 @@ fn picture_cell(id: &str, x: f64, media: &str, bytes: &[u8]) -> String {
 }
 
 /// A drawing file of one page with `cells`, opened as a new drawing.
-fn drawing(cells: &str) -> (Session, Dir) {
+pub(crate) fn drawing(cells: &str) -> (Session, Dir) {
     let dir = Dir::new();
     let path = dir.write("art.drawio", mxfile(&[plain_page("Page-1", cells)]).as_bytes());
     let mut s = Session::isolated();
@@ -35,10 +36,21 @@ fn drawing(cells: &str) -> (Session, Dir) {
     (s, dir)
 }
 
-fn opened(dir: &Dir, file: &str) -> Session {
+pub(crate) fn opened(dir: &Dir, file: &str) -> Session {
     let mut s = Session::isolated();
     run(&mut s, "file.open", json!({ "path": dir.path(file) }));
     s
+}
+
+/// A VSDX file of one page whose shape 2 is a picture of the SVG part `page.svg` of the package's media, with `bytes` in it.
+pub(crate) fn picture_file(bytes: &[u8]) -> Vec<u8> {
+    let sheet = r#"<Cell N="PageWidth" V="11"/><Cell N="PageHeight" V="8.5"/>"#;
+    let cells = r#"<Cell N="PinX" V="2"/><Cell N="PinY" V="4"/><Cell N="Width" V="1"/><Cell N="Height" V="1"/><Cell N="LocPinX" V="0.5"/><Cell N="LocPinY" V="0.5"/><Cell N="ImgOffsetX" V="0"/><Cell N="ImgOffsetY" V="0"/><Cell N="ImgWidth" V="1" F="Width*1"/><Cell N="ImgHeight" V="1" F="Height*1"/><Cell N="LinePattern" V="0"/><Cell N="FillPattern" V="0"/><ForeignData ForeignType="Bitmap"><Rel r:id="rId1"/></ForeignData>"#;
+    let shape = shape_with(2, r#" Type="Foreign""#, cells);
+    VsdxBuilder::new()
+        .page(PageSpec::new(1, "P").sheet(sheet).shapes(&shape).rel("rId1", &format!("{OD}image"), "../media/page.svg"))
+        .with(Pkg::new().part(&format!("{DIR}/media/page.svg"), "image/svg+xml", bytes))
+        .build()
 }
 
 fn shapes_of(doc: &Document) -> Vec<Arc<Shape>> {
@@ -73,7 +85,7 @@ fn both_pictures() -> Vec<(String, Vec<u8>)> {
 // ------------------------------------------------------------------------------------------------------------------------------------------------ the files
 
 /// The entries of an `.odg` package, by name.
-fn odg_entries(bytes: &[u8]) -> BTreeMap<String, Vec<u8>> {
+pub(crate) fn odg_entries(bytes: &[u8]) -> BTreeMap<String, Vec<u8>> {
     let package = diacraft_odg::package::Package::read(bytes, &diacraft_odg::Limits::default()).unwrap();
     package.parts().map(|name| (name.to_owned(), package.part(name).unwrap().to_vec())).collect()
 }
@@ -83,7 +95,7 @@ fn text_of<'a>(entries: &'a BTreeMap<String, Vec<u8>>, name: &str) -> &'a str {
 }
 
 /// The parts of a VSDX package, by name.
-fn vsdx_parts(bytes: &[u8]) -> BTreeMap<String, Vec<u8>> {
+pub(crate) fn vsdx_parts(bytes: &[u8]) -> BTreeMap<String, Vec<u8>> {
     let package = diacraft_opc::Package::read(bytes, &diacraft_opc::Limits::default()).unwrap();
     package.parts().map(|name| (name.to_owned(), package.part(name).unwrap().to_vec())).collect()
 }
@@ -248,15 +260,16 @@ fn an_svg_that_cannot_be_drawn_is_carried_with_a_placeholder_and_a_note() {
     assert_eq!(png_size(&entries[&held[0][1].0]), (300, 150));
 }
 
-/// A TIFF and bytes of no kind are refused in `.odg`, in words that name the kinds it takes.
+/// Bytes of no kind are written in `.odg` as they are: writing a picture needs no drawing of it.
 #[test]
-fn a_tiff_and_bytes_of_no_kind_are_refused_in_an_odg() {
-    for (kind, bytes) in [("image/tiff", &[0x49, 0x49, 0x2A, 0x00, 8, 0, 0, 0][..]), ("application/octet-stream", &b"nothing"[..])] {
-        let (mut s, dir) = native_with(&[(kind, bytes)]);
-        let refused = s.execute("file.save_as", &json!({ "path": dir.path("no.odg") })).unwrap_err().to_string();
-        assert!(refused.contains("a new picture in a format the reader does not draw (PNG, JPEG, GIF, BMP, EMF and WMF are)"), "{kind}: {refused}");
-        assert!(!std::path::Path::new(&dir.path("no.odg")).exists(), "{kind}: nothing was written");
-    }
+fn bytes_of_no_kind_are_written_in_an_odg_as_they_are() {
+    let (kind, bytes) = ("application/octet-stream", &b"nothing"[..]);
+    let (mut s, dir) = native_with(&[(kind, bytes)]);
+    run(&mut s, "file.save_as", json!({ "path": dir.path("any.odg") }));
+    let entries = odg_entries(&dir.read("any.odg"));
+    let held = frames(text_of(&entries, "content.xml"));
+    assert_eq!((held[0].len(), &held[0][0].0[..]), (1, "Pictures/image1.bin"), "{held:?}");
+    assert_eq!(entries[&held[0][0].0], bytes);
 }
 
 /// A WMF picture is written in `.odg` with the bytes it has, as the picture its frame shows.
@@ -391,6 +404,21 @@ fn an_svg_that_cannot_be_drawn_shows_a_placeholder_in_a_vsdx_file_and_a_note() {
     let (_, name) = foreign_data(&parts).into_iter().next().unwrap();
     assert_eq!(png_size(ending(&parts, &name).1), (300, 150));
     assert_eq!(ending(&parts, ".svg").1, bad);
+
+    // Another program's file, whose part stays in the file as it was: the save keeps the part and says so.
+    let dir = Dir::new();
+    let file = picture_file(bad);
+    dir.write("part.vsdx", &file);
+    let mut s = opened(&dir, "part.vsdx");
+    let saved = run(&mut s, "file.save_as", json!({ "path": dir.path("kept.vsdx") }));
+    let warnings = saved["warnings"].to_string();
+    assert!(
+        warnings.contains("could not be drawn for a VSDX file: its SVG stays in the file as it was, and other programs may show it"),
+        "{warnings}"
+    );
+    assert!(!warnings.contains("rides as DiaCraft's own data"), "{warnings}");
+    let kept_parts = vsdx_parts(&dir.read("kept.vsdx"));
+    assert_eq!(ending(&kept_parts, "/media/page.svg").1, bad);
 }
 
 /// Across `.odg`, VSDX and `.odg` again, the originals are unchanged and each file shows each picture.
@@ -486,6 +514,7 @@ fn the_count_made_whole_holds_the_stand_ins_the_kept_count_holds() {
 }
 
 /// A second picture gives the drawing a new stand-in cache, a copy of the first one's, while the old cache stays held by the undo step. Both caches are held, so the kept count holds the whole new cache.
+/// (Both pictures lie on the page, which therefore keeps its size: the count of an edit that only adds is exact.)
 #[test]
 fn a_new_stand_in_cache_is_held_whole_while_the_old_one_stays_in_an_undo_step() {
     let dir = Dir::new();
@@ -495,9 +524,30 @@ fn a_new_stand_in_cache_is_held_whole_while_the_old_one_stays_in_an_undo_step() 
     run(&mut s, "insert.picture", json!({ "path": red, "x": 1.0, "y": 1.0 }));
     let first = s.document().map_or(0, |doc| doc.stand_ins.bytes());
     assert!(first > 0, "the first SVG picture shows a PNG stand-in");
-    run(&mut s, "insert.picture", json!({ "path": shapes, "x": 4.0, "y": 1.0 }));
+    run(&mut s, "insert.picture", json!({ "path": shapes, "x": 4.0, "y": 4.0 }));
     let second = s.document().map_or(0, |doc| doc.stand_ins.bytes());
     assert!(second > first, "the second picture gives the drawing a new stand-in cache");
     assert_eq!(s.model_held_drifted(), Some(false), "the kept count says it is exact");
     assert_eq!(s.model_held(), s.model_held_exact(), "the kept count and the count made whole agree after the new cache is drawn");
+}
+
+/// A picture that passes the edge of the page makes the page grow (Auto Size), which carries the first picture's shape and writes the page's cells. The count may then be more than what is held,
+/// by what the old and the new cells share, and is never less.
+#[test]
+fn a_picture_that_makes_the_page_grow_leaves_the_kept_count_no_less_than_what_is_held() {
+    let dir = Dir::new();
+    let red = dir.write("red.svg", SVG_RED);
+    let shapes = dir.write("shapes.svg", SVG_SHAPES);
+    let mut s = blank_session();
+    run(&mut s, "insert.picture", json!({ "path": red, "x": 1.0, "y": 1.0 }));
+    let height = |s: &diacraft_engine::Session| {
+        let page = s.document().and_then(|doc| doc.pages.get(0)).expect("a page");
+        format!("{:?}", page.sheet.cell("PageHeight").map(|cell| &cell.value))
+    };
+    let before = height(&s);
+    // (Its lower edge is below the page's.)
+    run(&mut s, "insert.picture", json!({ "path": shapes, "x": 4.0, "y": 1.0 }));
+    assert_ne!(height(&s), before, "the page grew");
+    let (kept, exact) = (s.model_held().expect("a count"), s.model_held_exact().expect("a count"));
+    assert!(kept >= exact, "the kept count {kept} is no less than what is held, {exact}");
 }

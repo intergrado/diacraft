@@ -2,6 +2,8 @@
 
 use serde_json::Value;
 
+use diacraft_i18n::{filled, tl};
+
 /// What `data.preview` answered.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Preview {
@@ -73,7 +75,7 @@ fn choice_of(entry: &Value, names: &[&str]) -> Choice {
         Some(scope) if shared => format!("{scope}!{name}"),
         _ => name.clone(),
     };
-    let label = if worksheet { name.clone() } else { format!("{name} (range of {sheet})") };
+    let label = if worksheet { name.clone() } else { filled(tl!("{name} (range of {sheet})"), &[("name", &name), ("sheet", &sheet)]) };
     Choice { name, label, selection, sheet, worksheet }
 }
 

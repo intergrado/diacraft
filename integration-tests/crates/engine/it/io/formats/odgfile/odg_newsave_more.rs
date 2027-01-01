@@ -7,6 +7,8 @@
 
 use diacraft_doc::Document;
 use diacraft_engine::Session;
+use diacraft_odg::Say;
+use diacraft_testkit_base::parts::Part;
 use serde_json::json;
 
 use crate::io::formats::odgfile::odg_file::{four, look, save};
@@ -433,14 +435,14 @@ fn a_shape_dropped_after_theme_apply_follows_theme_variant_in_a_file_that_has_a_
 }
 
 /// Every master the `.odg` save writes (the thirty of the original masters), dropped after the theme.
-#[test]
-fn each_of_the_thirty_writable_masters_dropped_after_theme_apply_follows_the_variant_after_a_reopen() {
-    for master in WRITABLE_MASTERS {
+fn each_of_the_thirty_writable_masters_dropped_after_theme_apply_follows_the_variant_after_a_reopen(part: Part) {
+    for master in part.of(WRITABLE_MASTERS) {
         follows_after_a_reopen(&drawing_with_plain_shape().bytes(), true, &|s| {
             run(s, "shape.drop", json!({ "master": master, "page": 0, "x": 4.0, "y": 2.0 }));
         });
     }
 }
+diacraft_testkit_base::in_parts!(each_of_the_thirty_writable_masters_dropped_after_theme_apply_follows_the_variant_after_a_reopen: part_1, part_2);
 
 /// A text box has no fill and no line of its own, and takes the theme's text colour and face: its links are carried too (its look is the same in a variant).
 #[test]
@@ -561,7 +563,9 @@ fn a_new_shape_whose_links_are_not_all_the_theme_style_is_written_on_the_root_an
         let mut s = open_bytes_in(&dir, "a.odg", &four().bytes());
         run(&mut s, "theme.apply", json!({ "theme": "fernwood", "scope": "all" }));
         let whole = run(&mut s, "shape.drop", json!({ "master": "rectangle", "page": 0, "x": 4.0, "y": 2.0 }));
-        let partial = run(&mut s, "shape.drop", json!({ "master": "square", "page": 0, "x": 8.0, "y": 2.0 }));
+        // (A drawn shape: one of a stencil holds what its links say over its master, and loses none.)
+        let partial = run(&mut s, "shape.draw", json!({ "tool": "rectangle", "page": 0, "points": [[7.5, 1.5], [8.5, 2.5]] }));
+        run(&mut s, "shape.rename", json!({ "page": 0, "id": partial["id"], "name": "Partly" }));
         let style = diacraft_engine::theme::theme_style_id(s.document().unwrap()).unwrap();
         s.edit("Test setup", |doc| {
             let page = std::sync::Arc::make_mut(doc.pages.get_mut(0).unwrap());
@@ -581,7 +585,7 @@ fn a_new_shape_whose_links_are_not_all_the_theme_style_is_written_on_the_root_an
         let name = |made: &serde_json::Value| {
             let id = u32::try_from(made["id"].as_u64().unwrap()).unwrap();
             let doc = s.document().unwrap();
-            doc.pages.get(0).unwrap().shapes.iter().find(|x| x.id == id).unwrap().name_u.as_deref().unwrap().to_owned()
+            doc.pages.get(0).unwrap().shapes.iter().find(|x| x.id == id).unwrap().name.as_deref().unwrap().to_owned()
         };
         assert!(
             style_tag_of(&content, &name(&whole)).contains("style:parent-style-name=\"Theme\""),
@@ -701,7 +705,7 @@ fn an_undo_the_save_cannot_take_out_of_the_file_is_refused_with_a_redo_as_the_wa
     })
     .unwrap();
     let words = crate::io::formats::odgfile::odg_file::refused(&mut s);
-    assert!(words.contains("taken back by an undo"), "{words}");
+    assert!(words.contains(Say::Style.words()), "{words}");
     assert!(words.contains("Redo the change you took back (edit.redo)") && !words.contains("Undo the change"), "{words}");
 }
 

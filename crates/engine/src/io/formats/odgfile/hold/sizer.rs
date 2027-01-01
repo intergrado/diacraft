@@ -20,8 +20,8 @@ pub(crate) struct Sizer {
     formulas: HashSet<usize>,
     /// The sections whose formulas [`Sizer::share`] has marked, by pointer: a section the copies of a shape share is marked once.
     shared: HashSet<usize>,
-    /// The sections the pricing of the versions an edit replaced ([`Sizer::sheet_beside`] with a next version) has priced, by pointer: a section the copies of a shape
-    /// share is one allocation, priced once (ten thousand connectors that share a route of 4,000 rows, routed again, would price it ten thousand times).
+    /// The sections the pricing of the versions an edit replaced ([`Sizer::shape_beside`] with a next version) and of a save ([`Sizer::shape_once`]) has priced, by pointer: a
+    /// section the copies of a shape share is one allocation, priced once (ten thousand connectors that share a route of 4,000 rows, routed again, would price it ten thousand times).
     priced: HashSet<usize>,
     /// The foreign objects priced or held by the next version, by the pointer of their `Arc`: each allocation once.
     foreigns: HashSet<usize>,
@@ -79,15 +79,15 @@ impl Sizer {
 
     /// What a sheet holds: every cell, row and section, and the attributes and nodes it keeps.
     pub(crate) fn sheet(&mut self, sheet: &Sheet) -> u64 {
-        self.sheet_beside(sheet, None)
+        self.sheet_beside(sheet, None, false)
     }
 
     /// [`Sizer::sheet`] of a version of a shape that the next one replaced, whose sheet is `kept`: less the sections `kept` holds behind the same pointer (the next version
     /// holds those, and dropping this one frees none of them), and less a section this pricing has priced already (the copies of a shape share their sections, and a section
     /// is one allocation however many hold it). A move of ten thousand connectors that share a route of 4,000 rows would price the route for each of them, forty
     /// million rows for a step that holds their cells, and so charge the step thousands of times what it holds. With no `kept`, every section is priced, as [`Sizer::sheet`]
-    /// prices a sheet.
-    fn sheet_beside(&mut self, sheet: &Sheet, kept: Option<&Sheet>) -> u64 {
+    /// prices a sheet, but for the outlines of the masters when `once` says so: each is priced once.
+    fn sheet_beside(&mut self, sheet: &Sheet, kept: Option<&Sheet>, once: bool) -> u64 {
         let mut bytes = ARC + size_of::<Sheet>() as u64;
         for (name, cell) in sheet.cells.iter() {
             bytes = bytes.saturating_add(self.cell(name, cell));
@@ -95,8 +95,11 @@ impl Sizer {
         let held: HashSet<usize> = kept.map(|k| k.sections.iter().map(|section| Arc::as_ptr(section) as usize).collect()).unwrap_or_default();
         for section in sheet.sections.iter() {
             let at = Arc::as_ptr(section) as usize;
-            if kept.is_some() && (held.contains(&at) || !self.priced.insert(at)) {
+            if (once || kept.is_some()) && (held.contains(&at) || self.priced.contains(&at)) {
                 continue;
+            }
+            if kept.is_some() || once && is_of_a_master(section) {
+                self.priced.insert(at);
             }
             bytes = bytes.saturating_add(self.section(section));
         }
@@ -107,12 +110,22 @@ impl Sizer {
     /// What one shape holds in memory, **its own and not its members'**: the shape, its sheet with every cell, row and section, its text, its data and the
     /// attributes and nodes it keeps.
     pub(crate) fn shape(&mut self, shape: &Shape) -> u64 {
-        self.shape_beside(shape, None)
+        self.shape_priced(shape, None, false)
+    }
+
+    /// [`Sizer::shape`], less the outlines of the masters priced here already ([`Sizer::sheet_beside`]): the instances of a master share them, and the copies of the instances. **Any other section is
+    /// priced for each shape that holds it**, for the gate's room for what the writer takes beside the drawing was measured so. Each shape priced so is held for as long as this pricing is.
+    pub(crate) fn shape_once(&mut self, shape: &Shape) -> u64 {
+        self.shape_priced(shape, None, true)
     }
 
     /// [`Sizer::shape`], less the sections the sheet of `kept` (the next version's) holds behind the same pointer ([`Sizer::sheet_beside`]), and less the foreign
     /// object and picture it shows behind the same pointer.
     pub(super) fn shape_beside(&mut self, shape: &Shape, kept: Option<&Shape>) -> u64 {
+        self.shape_priced(shape, kept, false)
+    }
+
+    fn shape_priced(&mut self, shape: &Shape, kept: Option<&Shape>, once: bool) -> u64 {
         let mut bytes = ARC + size_of::<Shape>() as u64;
         for t in [&shape.name, &shape.name_u] {
             bytes = bytes.saturating_add(t.as_ref().map_or(0, |t| t.len() as u64));
@@ -120,7 +133,7 @@ impl Sizer {
         for t in [&shape.data1, &shape.data2, &shape.data3] {
             bytes = bytes.saturating_add(t.as_ref().map_or(0, |t| t.len() as u64));
         }
-        bytes = bytes.saturating_add(self.sheet_beside(&shape.sheet, kept.map(|k| k.sheet.as_ref())));
+        bytes = bytes.saturating_add(self.sheet_beside(&shape.sheet, kept.map(|k| k.sheet.as_ref()), once));
         bytes = bytes.saturating_add(shape.text.as_ref().map_or(0, |t| text_bytes(t)));
         bytes = bytes.saturating_add(self.foreign_beside(shape.foreign.as_ref(), kept.and_then(|k| k.foreign.as_ref())));
         // The slot of the shape's `.odg` and VSDX data: the markup the `.odg` reader keeps for the shape is there and not in `raw`.
@@ -257,6 +270,12 @@ impl Sizer {
     }
 }
 
+/// Whether a section takes a cell from the shape's master.
+fn is_of_a_master(section: &Section) -> bool {
+    let cells = section.rows.iter().flat_map(|row| row.cells.values());
+    section.cells.values().chain(cells).any(|cell| cell.formula == FormulaSlot::Inherit)
+}
+
 /// The address of a byte buffer's allocation.
 fn blob_address(data: &Arc<[u8]>) -> usize {
     Arc::as_ptr(data).cast::<u8>().addr()
@@ -284,7 +303,7 @@ fn text_bytes(text: &Text) -> u64 {
         .iter()
         .map(|p| {
             (size_of::<TextPart>() as u64).saturating_add(match p {
-                TextPart::Chars(c) => ARC + c.len() as u64,
+                TextPart::Chars(c) | TextPart::Hidden(c) => ARC + c.len() as u64,
                 TextPart::Fld { text, .. } => ARC + text.len() as u64,
                 TextPart::Raw(_) | TextPart::OdfRaw(_) | TextPart::NativeRaw(_) => NODE_BYTES,
                 _ => 0,

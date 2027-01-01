@@ -1,11 +1,13 @@
 //! What the fields of the shape are as the call begins, and what it has used of them.
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
 use crate::draw::Problem;
 
+use super::resource_rows::ResourceRows;
 use super::{
-    CALENDAR_WORDS, Field, FieldSpec, Final, Kind, LANG_WORDS, Listed, MAX_ITEMS, MAX_TEXT_CHARS, MAX_VALUE_CHARS, Stored, calendar_name, coerce,
+    CALENDAR_WORDS, Field, FieldSpec, Final, Kind, Listed, MAX_ITEMS, MAX_TEXT_CHARS, MAX_VALUE_CHARS, Stored, calendar_name, coerce, coerce_in,
     is_unset_date, items_of, q,
 };
 
@@ -26,9 +28,33 @@ pub(super) struct Plan<'a> {
     /// Whether the list is the shape's whole list.
     pub(super) whole: bool,
     pub(super) notes: Vec<String>,
+    /// How many values the call gave were longer than a value holds and were cut.
+    cut_values: usize,
+    /// The rows whose list is the drawing's resources.
+    pub(super) resources: ResourceRows,
 }
 
-impl Plan<'_> {
+impl<'a> Plan<'a> {
+    /// The fields `current`, before the call has used any. `taken` are the names that a new row may not have, lower case.
+    pub(super) fn new(current: &'a Listed, taken: HashSet<String>, whole: bool) -> Plan<'a> {
+        let by_row = current.fields.iter().map(|field| (field.row.as_str(), field)).collect();
+        Plan { current, by_row, taken, seen: HashSet::new(), whole, notes: Vec::new(), cut_values: 0, resources: ResourceRows::default() }
+    }
+
+    /// The notes of the call: those of a change of type, and of the values it cut.
+    pub(super) fn take_notes(&mut self) -> Vec<String> {
+        let mut notes = std::mem::take(&mut self.notes);
+        if self.cut_values > 0 {
+            notes.push(super::values_cut_note(self.cut_values));
+        }
+        notes
+    }
+
+    /// How many of the values given the call cut.
+    pub(super) fn cut_values(&self) -> usize {
+        self.cut_values
+    }
+
     /// The row a field names, which the shape must have, once, and which is not renamed.
     fn existing(&mut self, spec: &FieldSpec, row: &str, n: usize) -> Result<Field, Problem> {
         let found = self.by_row.get(row).copied().ok_or_else(|| {
@@ -99,31 +125,41 @@ impl Plan<'_> {
 
     /// The field as the list has it: the row it names, or a new one, and the cells it gives.
     pub(super) fn field(&mut self, spec: &FieldSpec, n: usize) -> Result<Final, Problem> {
-        let said = |p: Problem| Problem { message: format!("field {n}: {}", p.message), ..p };
+        let said = |p: Problem| Problem { message: format!("field {n}: {why}", why = p.message), ..p };
         check_spec_texts(spec).map_err(said)?;
         let (mut field, is_new) = match &spec.row {
             Some(row) => (self.existing(spec, row, n)?, false),
             None => (self.made(spec, n)?, true),
         };
         let was_kind = field.kind;
+        // A row whose list is the drawing's takes its names and is not added to.
+        let spec = &*self.resources.spelled(spec, &field)?;
         give_cells(&mut field, spec, is_new);
         if field.kind.is_list() && field.format.split(';').filter(|i| !i.is_empty()).count() > MAX_ITEMS {
             return Err(Problem::bad(format!("field {n}: a list holds at most {MAX_ITEMS} items")));
         }
         field.items = if field.kind.is_list() { items_of(&field.format) } else { Vec::new() };
         let value = self.value(&field, spec, is_new, was_kind, n)?;
-        join_list(&mut field, value.as_ref(), n)?;
+        if !self.resources.has(spec) {
+            join_list(&mut field, value.as_ref(), n)?;
+        }
         Ok(Final { field, is_new, value, given: spec.value.is_some() })
     }
 
     /// The value a field is to be written: the one given, else the one it has read again as a new type.
     pub(super) fn value(&mut self, field: &Field, spec: &FieldSpec, is_new: bool, was_kind: Kind, n: usize) -> Result<Option<Stored>, Problem> {
         if let Some(text) = &spec.value {
-            let stored = coerce(field.kind, text, field.unit.as_deref(), &field.value, &field.items).map_err(|m| {
+            let (text, cut) = fitted(text);
+            if cut {
+                self.cut_values = self.cut_values.saturating_add(1);
+            }
+            let own = spec.off_list.then(|| vec![text.as_ref().to_owned()]);
+            let items = own.as_deref().unwrap_or(field.items.as_slice());
+            let stored = coerce_in(field.kind, &field.format, text.as_ref(), field.unit.as_deref(), &field.value, items).map_err(|m| {
                 if self.whole {
-                    Problem::bad(format!("field {n} ({}): {m}", q(&field.row)))
+                    Problem::bad(format!("field {n} (\"{row}\"): {why}", row = crate::error::shown(&field.row), why = m))
                 } else {
-                    Problem::bad(format!("the value of {}: {m}", q(&field.row)))
+                    Problem::bad(format!("the value of {row}: {why}", row = q(&field.row), why = m))
                 }
             })?;
             return Ok(Some(stored));
@@ -136,7 +172,7 @@ impl Plan<'_> {
         if field.kind == was_kind {
             return Ok(None);
         }
-        match coerce(field.kind, &field.value, field.unit.as_deref(), &field.value, &field.items) {
+        match coerce(field.kind, &field.value, field.unit.as_deref(), &field.value, &field.items, crate::money::own()) {
             Ok(stored) => Ok(Some(stored)),
             Err(_) => {
                 self.notes.push(format!(
@@ -169,8 +205,16 @@ pub(crate) fn is_hidden(c: char) -> bool {
     c.is_control() || matches!(c, '\u{200b}'..='\u{200f}' | '\u{2028}' | '\u{2029}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{feff}')
 }
 
+/// `text` as a value holds it: cut at [`MAX_VALUE_CHARS`] characters, and whether it was.
+fn fitted(text: &str) -> (Cow<'_, str>, bool) {
+    if text.chars().nth(MAX_VALUE_CHARS).is_none() {
+        return (Cow::Borrowed(text), false);
+    }
+    (Cow::Owned(text.chars().take(MAX_VALUE_CHARS).collect()), true)
+}
+
 fn check_text(what: &str, text: &str, most: usize, lines: bool) -> Result<(), Problem> {
-    if text.chars().take(most + 1).count() > most {
+    if most != usize::MAX && text.chars().take(most + 1).count() > most {
         return Err(Problem::bad(format!("`{what}` must be at most {most} characters")));
     }
     if text.chars().any(|c| is_hidden(c) && !(lines && matches!(c, '\n' | '\t'))) {
@@ -246,7 +290,7 @@ fn check_spec_texts(spec: &FieldSpec) -> Result<(), Problem> {
         ("label", &spec.label, MAX_TEXT_CHARS, false),
         ("name", &spec.name, MAX_NAME_CHARS, false),
         ("format", &spec.format, MAX_VALUE_CHARS, false),
-        ("value", &spec.value, MAX_VALUE_CHARS, true),
+        ("value", &spec.value, usize::MAX, true),
         ("prompt", &spec.prompt, MAX_TEXT_CHARS, true),
         ("sort_key", &spec.sort_key, MAX_TEXT_CHARS, false),
     ] {
@@ -255,7 +299,10 @@ fn check_spec_texts(spec: &FieldSpec) -> Result<(), Problem> {
         }
     }
     if let Some(tag) = spec.lang_id.as_deref().filter(|t| !is_language_tag(t)) {
-        return Err(Problem::bad(format!("{} {LANG_WORDS}", q(tag))));
+        return Err(Problem::bad(format!(
+            "{tag} is not a language tag such as en-US: letters and digits apart at hyphens, the first part 2 to 8 letters and each other at most 8, at most 64 characters",
+            tag = q(tag)
+        )));
     }
     if let Some(n) = spec.calendar.filter(|n| calendar_name(*n).is_none()) {
         return Err(Problem::bad(format!("the calendar {n} is not one of the calendars: {CALENDAR_WORDS}")));
@@ -302,7 +349,7 @@ fn join_list(field: &mut Field, value: Option<&Stored>, n: usize) -> Result<(), 
     // The value joins the end of the `Format` as it stands: rewriting it from the items would drop its empty entries, which a master's list may hold (a Status with an empty
     // choice first).
     field.format = if field.format.is_empty() { stored.v.clone() } else { format!("{};{}", field.format, stored.v) };
-    check_text("format", &field.format, MAX_VALUE_CHARS, false).map_err(|p| Problem { message: format!("field {n}: {}", p.message), ..p })
+    check_text("format", &field.format, MAX_VALUE_CHARS, false).map_err(|p| Problem { message: format!("field {n}: {why}", why = p.message), ..p })
 }
 
 #[cfg(test)]

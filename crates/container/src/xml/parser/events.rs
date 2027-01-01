@@ -19,7 +19,7 @@ impl<'t> Parser<'t> {
         }
         if let Some(declared) = decl.encoding() {
             let declared = declared.map_err(|e| malformed(offset, e.to_string()))?.into_owned();
-            if !encoding_matches(&declared, self.encoding) && !self.read_as_us_ascii(&declared) {
+            if !encoding_matches(&declared, self.encoding) && !self.read_as_ascii(&declared) {
                 return Err(malformed(
                     offset,
                     format!("the declared encoding {declared:?} is not the encoding of the bytes, or is not UTF-8 or UTF-16"),
@@ -34,7 +34,7 @@ impl<'t> Parser<'t> {
         let spelled =
             self.text.get(offset..).and_then(|at| at.strip_prefix("<!DOCTYPE")).is_some_and(|after| after.starts_with([' ', '\t', '\r', '\n']));
         let content = doctype.into_inner();
-        match doctype_accepted(self.options.allow_external_doctype, spelled, in_prolog, self.doctype_seen, &content) {
+        match doctype_accepted(self.options, spelled, in_prolog, self.doctype_seen, &content) {
             Ok(()) => {}
             Err(DoctypeRefusal::Spelling) => return Err(malformed(offset, "a DOCTYPE not written `<!DOCTYPE` and a space")),
             Err(DoctypeRefusal::Dtd) => return Err(XmlError::EntityRefused { offset, what: "a DTD".to_owned() }),

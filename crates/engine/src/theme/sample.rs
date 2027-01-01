@@ -17,9 +17,10 @@ use super::custom::{CustomSet, colour_formula, set_of_page, stands_for};
 use super::preview::PREVIEW_STEPS;
 use super::schemes::OfferedScheme;
 use super::style::{Base, ensure_theme_style};
-use crate::draw::pen::edit::add_drawn_shape_above;
+use crate::draw::pen::edit::{Made, add_drawn_shape_above};
 use crate::draw::pen::{self, Settings, Tool};
 use crate::draw::{End, Problem, SizeChoice, add_connector, set_size, shape_mut};
+use crate::stencil;
 
 /// The one page of a sample.
 const PAGE: u32 = 1;
@@ -35,8 +36,8 @@ const TILE_SOFT_EDGES_SHARE: f64 = 1.0 / 8.0;
 const SOFT_EDGES: &str = "SoftEdgesSize";
 /// Two opposite corners of each square of a Connectors sample: 0.18 inches, at the lower left and the upper right.
 const SQUARES: [[(f64, f64); 2]; 2] = [[(0.06, 0.06), (0.24, 0.24)], [(0.76, 0.51), (0.94, 0.69)]];
-/// The connection points of a drawn rectangle the connector is glued to, the middles of its right and left sides: from the right of the first square
-/// to the left of the second, a right-angle route has two bends.
+/// The connection points of a square of a Connectors sample the connector is glued to, the middles of its right and left sides: from the right of the
+/// first square to the left of the second, a right-angle route has two bends.
 const RIGHT: u32 = 3;
 const LEFT: u32 = 1;
 
@@ -62,11 +63,11 @@ pub fn scheme_sample(doc: &Document, page: u32, kind: ListKind, scheme: &Offered
     write_page_cells(&mut sample, PAGE, target.numbers(), formula.as_deref())?;
     ensure_theme_style(&mut sample, Base::Root)?;
     let effects = match kind {
-        ListKind::Effects => Some(rectangle(&mut sample, RECTANGLE)?),
+        ListKind::Effects => Some(rectangle(&mut sample, RECTANGLE)?.id),
         ListKind::Connectors => {
             let [low, high] = SQUARES;
-            let from = End::Shape { id: rectangle(&mut sample, low)?, point: Some(RIGHT) };
-            let to = End::Shape { id: rectangle(&mut sample, high)?, point: Some(LEFT) };
+            let from = End::Shape { id: square_with_points(&mut sample, low)?, point: Some(RIGHT) };
+            let to = End::Shape { id: square_with_points(&mut sample, high)?, point: Some(LEFT) };
             let connector = add_connector(&mut sample, PAGE, &from, &to)?;
             follow_page_theme(&mut sample, PAGE, connector.id)?;
             None
@@ -102,11 +103,21 @@ fn limit_soft_edges(sample: &mut Document, id: u32, shorter_side: f64) -> Result
     Ok(())
 }
 
-/// A rectangle as the Rectangle tool draws it between two corners, following the page's theme. Returns its `ID`.
-fn rectangle(sample: &mut Document, corners: [(f64, f64); 2]) -> Result<u32, Problem> {
+/// A rectangle as the Rectangle tool draws it between two corners, following the page's theme.
+fn rectangle(sample: &mut Document, corners: [(f64, f64); 2]) -> Result<Made, Problem> {
     let drawn = pen::draw(Tool::Rectangle, &corners, &Settings::default())?;
     let made = add_drawn_shape_above(sample, PAGE, Tool::Rectangle, &drawn, 0)?;
     follow_page_theme(sample, PAGE, made.id)?;
+    Ok(made)
+}
+
+/// A [`rectangle`] of a Connectors sample with the middles of its sides as connection points, for the connector to be glued to: a drawn shape holds
+/// none of its own, and the sample's line runs from point to point. Returns its `ID`.
+fn square_with_points(sample: &mut Document, corners: [(f64, f64); 2]) -> Result<u32, Problem> {
+    let made = rectangle(sample, corners)?;
+    let at = sample.find_shape(Owner::Page(PAGE), made.id).ok_or_else(|| Problem::failed("the sample's square is not there"))?;
+    let shape = shape_mut(sample, PAGE, &at.path).ok_or_else(|| Problem::failed("the sample's square is not there"))?;
+    Arc::make_mut(&mut shape.sheet).push_section(Arc::new(stencil::sides("text_box", "Text Box", made.width, made.height)));
     Ok(made.id)
 }
 
@@ -121,6 +132,7 @@ fn font_scheme(theme: &Theme) -> Option<&SchemeId> {
 /// Gives the sample the master of the page's custom colour set, where its colours are read from, and returns the formula by which the sample's
 /// colour cell names it.
 fn add_set_master(sample: &mut Document, doc: &Document, set: &CustomSet) -> Result<String, Problem> {
+    // i18n: A set is a named group of theme colors.
     let master = doc.masters.iter().find(|m| m.id == set.master).ok_or_else(|| Problem::failed("the custom set has no master"))?;
     sample.add_master(Master::clone(master))?;
     colour_formula(sample, set)

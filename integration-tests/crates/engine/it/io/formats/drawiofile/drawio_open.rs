@@ -26,8 +26,8 @@ use crate::{check_session, run, snapshot};
 
 // ------------------------------------------------------------------------------------------------------------------------------------------------ the files
 
-/// The right-angle style of draw.io's connectors.
-const RIGHT_ANGLE: &str = "edgeStyle=orthogonalEdgeStyle;";
+/// The right-angle style with a jetty that is no number: the reader cannot draw such a connector, so the finishing step routes it, as these tests need.
+const RIGHT_ANGLE: &str = "edgeStyle=orthogonalEdgeStyle;jettySize=x;";
 
 /// The classes the mapping specification's M-WARN lists and the ones the open itself adds, whether or not a reader of today makes them.
 const MAPPING_CLASSES: [&str; 19] = [
@@ -336,7 +336,7 @@ fn another_format_is_never_read_as_a_drawing_and_a_png_and_a_library_are_refused
     let before = snapshot(&s);
     let (problem, words) = error_of(s.execute("file.open", &json!({ "path": dir.write("plain.png", &png) })));
     assert_eq!(problem, OpenProblem::NotAPackage, "{words}");
-    assert!(words.starts_with("this is not a drawing file"), "{words}");
+    assert!(words.starts_with("This picture holds no scene or diagram to open."), "{words}");
     let (problem, words) = error_of(s.execute("file.open", &json!({ "path": dir.write("shapes.xml", b"<mxlibrary>[{\"xml\":\"x\"}]</mxlibrary>") })));
     assert_eq!(problem, OpenProblem::NotAPackage);
     assert!(words.contains("library of shapes") && words.contains(class::LIBRARY_NOT_DRAWING), "{words}");
@@ -407,7 +407,7 @@ fn a_refusal_of_each_class_leaves_the_open_drawing_as_it_was_and_says_the_class(
     let cases: Vec<(&str, Vec<u8>, &str, OpenProblem)> = vec![
         (
             "encoding",
-            format!("<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><mxfile>{}</mxfile>", plain_page("p", &cells)).into_bytes(),
+            format!("<?xml version=\"1.0\" encoding=\"UTF-7\"?><mxfile>{}</mxfile>", plain_page("p", &cells)).into_bytes(),
             class::ENCODING_UNSUPPORTED,
             OpenProblem::NotAPackage,
         ),
@@ -1105,10 +1105,10 @@ fn a_tied_label_follows_its_connector_when_a_shape_moves_and_stays_where_it_was_
     let moved = place(&s);
     assert!((moved.0 - first.0).abs() > 0.05 || (moved.1 - first.1).abs() > 0.05, "the label went with the route: {first:?} then {moved:?}");
     assert_the_evaluators(s.document().unwrap(), "after the move");
-    // The connector is deleted: the label stays where it was. **The deletion contract** is that a label's references to the connector freeze into their
-    // cached values (`remap::freeze_refs`), so the pin formulas do not name it and no reference error is left. **The gap** in `gaps.md` is that `shape.delete` freezes no such
-    // reference yet: both pins still name the connector and read `#REF!`, while their cached positions stay. This test holds the position, and holds a pin to one of those two states:
-    // the known error of the gap, or the frozen, error-free cell of the contract. It does not require the gap, so a delete that freezes the references passes too; and it checks both pins.
+    // The connector is deleted. A label goes with its connector, unless it is locked against delete: this one is, so it stays where it was. **The deletion contract**
+    // is that a label's references to the connector freeze into their cached values (`remap::freeze_refs`), so the pin formulas do not name it and no reference error
+    // is left. This test holds the position and checks both pins.
+    super::drawio_save_labels::write(&mut s, label_id, &[(CellAddr::direct("LockDelete"), "1")]);
     run(&mut s, "shape.delete", json!({"ids": [connector]}));
     let shape = shape_with(s.document().unwrap(), label_id);
     for cell in ["PinX", "PinY"] {
@@ -1328,7 +1328,7 @@ fn the_imported_field_of_an_open_is_the_readers_report_in_the_order_of_the_sente
         vtx("a", "shape=mxgraph.aws4.resourceIcon;", 100.0, 300.0, 100.0, 50.0),
         vtx("b", "", 500.0, 300.0, 100.0, 50.0),
         edge("e", RIGHT_ANGLE, "a", "b", ""),
-        edge("j", "jumpStyle=arc;", "a", "b", ""),
+        edge("j", "jumpStyle=line;", "a", "b", ""),
     ]
     .concat();
     let (s, _dir, result) = imported("flow.drawio", &file_of(&cells));
@@ -1339,9 +1339,9 @@ fn the_imported_field_of_an_open_is_the_readers_report_in_the_order_of_the_sente
     assert_eq!(back.routed, 1);
     assert_eq!(result["file"]["warning_count"], back.warning_count());
     let classes: Vec<&str> = back.notes.iter().map(|n| n.class.as_str()).collect();
-    assert!(classes.contains(&"drawio_shape_approximated") && classes.contains(&"drawio_jump_dropped"), "{classes:?}");
-    let (approximated, jumps) =
-        (classes.iter().position(|c| *c == "drawio_shape_approximated").unwrap(), classes.iter().position(|c| *c == "drawio_jump_dropped").unwrap());
+    assert!(classes.contains(&"drawio_shape_approximated") && classes.contains(&"drawio_jump_approximated"), "{classes:?}");
+    let at = |class: &str| classes.iter().position(|c| *c == class).unwrap();
+    let (approximated, jumps) = (at("drawio_shape_approximated"), at("drawio_jump_approximated"));
     assert!(approximated < jumps, "M-WARN's order: {classes:?}");
     let said = words(&back);
     assert!(said.contains(&"1 shape from shape libraries DiaCraft does not draw is shown as rectangles: 1 of mxgraph.aws4.".to_owned()), "{said:#?}");
@@ -2077,8 +2077,8 @@ fn a_drawing_with_pictures_and_backgrounds_opens_and_is_the_evaluators() {
         [
             ("Art".to_owned(), false, Some("Behind".to_owned())),
             ("Behind".to_owned(), true, None),
-            ("Tinted".to_owned(), false, Some("Background colour".to_owned())),
-            ("Background colour".to_owned(), true, None),
+            ("Tinted".to_owned(), false, Some("Background color".to_owned())),
+            ("Background color".to_owned(), true, None),
         ]
     );
     assert_the_evaluators(doc, "pictures and backgrounds");

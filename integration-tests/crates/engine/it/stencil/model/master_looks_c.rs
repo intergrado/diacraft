@@ -4,6 +4,9 @@
 
 use diacraft_doc::{CellAddr, Resolver, RowKey, ShapeRef, SheetRef};
 use diacraft_engine::Session;
+use diacraft_engine::draw::worked::Worked;
+use diacraft_geom::build_paths;
+use diacraft_geom::kurbo::{BezPath, CubicBez, Line, PathSeg, Size, Vec2};
 use serde_json::json;
 
 use crate::run;
@@ -192,7 +195,7 @@ fn quarters(sections: &[Section]) -> Vec<(Row, Row)> {
 
 #[test]
 fn the_rounded_corners_of_the_tablet_and_phone_glyphs_stay_on_their_ellipses_after_a_resize() {
-    for master in ["computers.tablet-device", "computers-3d.tablet-computer", "network.smart-phone", "network-3d.smart-phone"] {
+    for master in ["computers.tablet-device", "network.smart-phone", "network-3d.smart-phone"] {
         for (w, h) in [(3.0, 0.8), (0.8, 2.4)] {
             let mut s = session();
             let id = drop_master(&mut s, master);
@@ -203,6 +206,71 @@ fn the_rounded_corners_of_the_tablet_and_phone_glyphs_stay_on_their_ellipses_aft
                 let (rx, ry) = ((to.x - from.x).abs(), (to.y - from.y).abs());
                 assert!((to.d - rx / ry).abs() < 1.0e-3 * (rx / ry), "{master} {w} x {h}: ratio {} for a corner of {rx} by {ry}", to.d);
             }
+        }
+    }
+}
+
+/// What the shape and its members draw: the path of each section, in inches from the lower left corner of the shape or member that holds it.
+fn paths(s: &Session, id: u32) -> Vec<BezPath> {
+    let (res, worked) = (Resolver::new(doc(s)), Worked::new(doc(s)));
+    let mut out = Vec::new();
+    for part in parts(s, id) {
+        let sheet = SheetRef::Shape(part.at);
+        for key in res.effective_sections(&sheet, "Geometry").unwrap_or_default() {
+            let rows = res.effective_rows(&sheet, &key).unwrap_or_default();
+            let (rows, _) = worked.geom_rows(&sheet, &key, &rows);
+            let built = build_paths(&rows, Size::new(part.width, part.height)).unwrap_or_else(|e| panic!("a section cannot be drawn: {e}"));
+            out.push(built.stroke);
+        }
+    }
+    out
+}
+
+/// The curves of `path` that join two straight sides, each with the side before it and the side after it. The first side of a closed outline follows its last.
+fn curved_corners(path: &BezPath) -> Vec<(Line, CubicBez, Line)> {
+    let segments: Vec<PathSeg> = path.segments().collect();
+    let before = segments.iter().cycle().skip(segments.len().saturating_sub(1));
+    let after = segments.iter().cycle().skip(1);
+    let mut out = Vec::new();
+    for ((segment, before), after) in segments.iter().zip(before).zip(after) {
+        if let (PathSeg::Line(from), PathSeg::Cubic(turn), PathSeg::Line(to)) = (before, segment, after)
+            && from.p1.distance(turn.p0) < EPS
+            && turn.p3.distance(to.p0) < EPS
+        {
+            out.push((*from, *turn, *to));
+        }
+    }
+    out
+}
+
+#[test]
+fn the_curved_corners_of_the_drawn_tablet_run_from_side_to_side_after_a_resize() {
+    /// The drawing's own corners meet their sides to within 3 degrees, and the narrowest box here opens that to 3.4.
+    const MOST_DEGREES: f64 = 4.0;
+    let turned = |a: Vec2, b: Vec2| a.cross(b).atan2(a.dot(b)).abs().to_degrees();
+    // The places of the corners as shares of the box, once each corner is seen to meet its sides.
+    let corners_of = |s: &Session, id: u32| {
+        let (width, height) = (group_cell(s, id, "Width"), group_cell(s, id, "Height"));
+        let corners: Vec<(Line, CubicBez, Line)> = paths(s, id).iter().flat_map(curved_corners).collect();
+        // Four of the case, and the one of the frame that has a side on both ends.
+        assert_eq!(corners.len(), 5, "{width} x {height}: the curved corners");
+        for (from, turn, to) in &corners {
+            let (into, out_of) = (turned(from.p1 - from.p0, turn.p1 - turn.p0), turned(turn.p3 - turn.p2, to.p1 - to.p0));
+            assert!(
+                into < MOST_DEGREES && out_of < MOST_DEGREES,
+                "{width} x {height}: the corner {turn:?} turns off its sides by {into} and {out_of} degrees"
+            );
+        }
+        corners.iter().flat_map(|(_, c, _)| [c.p0, c.p1, c.p2, c.p3]).map(|p| (p.x / width, p.y / height)).collect::<Vec<_>>()
+    };
+    let mut s = session();
+    let id = drop_master(&mut s, "computers-3d.tablet-computer");
+    let on_drop = corners_of(&s, id);
+    for (w, h) in [(3.0, 0.8), (0.8, 2.4)] {
+        resize(&mut s, id, w, h);
+        assert!(close(group_cell(&s, id, "Width"), w) && close(group_cell(&s, id, "Height"), h), "the size {w} x {h}");
+        for (now, then) in corners_of(&s, id).iter().zip(&on_drop) {
+            assert!(close(now.0, then.0) && close(now.1, then.1), "{w} x {h}: a corner's place is {now:?} of the box, on drop {then:?}");
         }
     }
 }

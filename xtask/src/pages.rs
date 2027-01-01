@@ -4,3 +4,4 @@ pub mod commands;
 pub mod docs_check;
 pub mod help;
 pub mod parity;
+mod window_tables;

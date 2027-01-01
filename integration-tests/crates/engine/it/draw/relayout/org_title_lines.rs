@@ -6,15 +6,21 @@ use std::sync::Arc;
 use diacraft_doc::{CellAddr, Owner, Resolver, RowKey, SheetRef, TextPart};
 use diacraft_engine::Session;
 use diacraft_engine::draw::shown_parts_with;
+use diacraft_engine::draw::worked::Worked;
 use serde_json::json;
 
 use crate::draw::shapeops::shapeops_cases::edit_shape;
 use crate::run;
+use crate::support::native_common::{Dir, opened};
 
 /// The ten families the Change Style gallery lists, by the id `orgchart.change_family` takes.
 const TEN: [&str; 10] = ["outline", "tab", "side-bar", "split", "shaded", "round", "stack", "spacious", "underline", "raised"];
 
 const TWO_LINES: &str = "Chief\nOfficer";
+
+/// The `Style` of a word that is bold by its card's look and italic by a person: bit 1 is the look's bold, and italic is two bits, 2 for Latin and East Asian letters and 32 for the
+/// letters of complex scripts (of `docs/commands/format.md`).
+const BOLD_AND_ITALIC: i64 = 1 | 2 | 32;
 
 fn undo_steps(s: &Session) -> usize {
     s.history().map_or(0, |h| h.undo_len())
@@ -235,6 +241,7 @@ fn runs(s: &Session, id: u32) -> Vec<(String, bool)> {
     let doc = s.document().unwrap();
     let at = doc.find_shape(Owner::Page(1), id).unwrap();
     let res = Resolver::new(doc);
+    let worked = Worked::new(doc);
     let sheet = SheetRef::Shape(at.clone());
     let bold = |row: u32| {
         let found = res.resolve(&sheet, &CellAddr::in_row("Character", None, RowKey::Ix(row), "Style"));
@@ -242,7 +249,7 @@ fn runs(s: &Session, id: u32) -> Vec<(String, bool)> {
     };
     let mut out: Vec<(String, bool)> = Vec::new();
     let mut row = 0;
-    for part in shown_parts_with(&res, &at).iter() {
+    for part in shown_parts_with(&worked, &at).iter() {
         let text = match part {
             TextPart::Cp(ix) => {
                 row = *ix;
@@ -387,4 +394,244 @@ fn a_title_of_one_line_typed_on_the_title_line_of_a_dropped_compact_card_is_its_
         assert_eq!(round, "Chief Officer", "{kind}: after Round: {}", picture(&mut s, id));
         assert_eq!(displayed(&s, id), "Chief Officer", "{kind}: the Round card shows it");
     }
+}
+
+// ---- a title typed over a Spacious card's title is the Title data while the department's field stands -----------------------------------------------------------
+
+/// A Spacious card on a new US page, made as a person makes one → its `ID`.
+fn spacious_card(s: &mut Session) -> u32 {
+    run(s, "file.new", json!({"units": "us"}));
+    let id = drop_at(s, "orgchart.executive");
+    change_family(s, "spacious");
+    id
+}
+
+/// The parts with `words` in place of the first field: the title typed over, the department's field as it stood.
+fn over_the_title(parts: &mut [TextPart], words: &str) {
+    let title = parts.iter().position(|part| matches!(part, TextPart::Fld { .. })).expect("the title's field");
+    parts[title] = TextPart::Chars(Arc::from(words));
+}
+
+/// Types `words` over the title of the Spacious card `id`, the department's field kept.
+fn type_over_the_title(s: &mut Session, id: u32, words: &str) {
+    edit_shape(s, id, |shape| {
+        let mut text = shape.text.as_deref().cloned().expect("the card's text");
+        over_the_title(&mut text.parts, words);
+        shape.text = Some(Arc::new(text));
+    });
+}
+
+fn fields_in(s: &Session, id: u32) -> usize {
+    group_text(s, id).iter().filter(|part| matches!(part, TextPart::Fld { .. })).count()
+}
+
+#[test]
+fn a_title_typed_over_on_a_spacious_card_is_its_title_data_while_the_departments_field_stands() {
+    for at_front in [false, true] {
+        let mut s = Session::isolated();
+        let id = spacious_card(&mut s);
+        let (was_data, was) = (data_of(&mut s, id, "Title"), displayed(&s, id));
+        assert_eq!(was, "Title\nDepartment", "a fresh card");
+        let steps = undo_steps(&s);
+        if at_front {
+            // What the window sends: the words as a range of their own, at the front.
+            run(&mut s, "shape.set_text", json!({"id": id, "text": "Chief Officer", "start": 0, "end": 0}));
+        } else {
+            type_over_the_title(&mut s, id, "Chief Officer");
+        }
+        assert_eq!(undo_steps(&s), steps + 1, "at the front {at_front}: one step");
+        assert_eq!(data_of(&mut s, id, "Title"), "Chief Officer", "at the front {at_front}: the data takes the words");
+        assert_eq!(displayed(&s, id), "Chief Officer\nDepartment", "at the front {at_front}: the card shows both fields");
+        assert_eq!(fields_in(&s, id), 2, "at the front {at_front}: the title's field is back");
+        assert_eq!(data_of(&mut s, id, "Department"), "Department", "at the front {at_front}: the department is as it was");
+        run(&mut s, "shapedata.set", json!({"id": id, "row": "Title", "value": "Head"}));
+        assert_eq!(displayed(&s, id), "Head\nDepartment", "at the front {at_front}: the data edit shows");
+        run(&mut s, "edit.undo", json!({}));
+        run(&mut s, "edit.undo", json!({}));
+        assert_eq!((data_of(&mut s, id, "Title"), displayed(&s, id)), (was_data, was), "at the front {at_front}: undone");
+    }
+}
+
+#[test]
+fn a_title_of_two_lines_typed_over_on_a_spacious_card_stays_as_typed() {
+    let mut s = Session::isolated();
+    let id = spacious_card(&mut s);
+    type_over_the_title(&mut s, id, TWO_LINES);
+    assert_eq!(data_of(&mut s, id, "Title"), "Title", "a text of two lines is not the data");
+    assert_eq!(displayed(&s, id), format!("{TWO_LINES}\nDepartment"));
+}
+
+#[test]
+fn typed_over_title_and_department_both_stay_as_typed_and_words_on_the_departments_line_are_no_title() {
+    for (words, both) in [("Chief Officer\nSales", true), ("Sales", false)] {
+        let mut s = Session::isolated();
+        let id = spacious_card(&mut s);
+        edit_shape(&mut s, id, |shape| {
+            let mut text = shape.text.as_deref().cloned().expect("the card's text");
+            if both {
+                text.parts = vec![TextPart::Cp(0), TextPart::Chars(Arc::from(words))];
+            } else {
+                let dept = text.parts.iter().rposition(|part| matches!(part, TextPart::Fld { .. })).expect("the department's field");
+                text.parts[dept] = TextPart::Chars(Arc::from(words));
+            }
+            shape.text = Some(Arc::new(text));
+        });
+        assert_eq!(data_of(&mut s, id, "Title"), "Title", "{words:?}: no title");
+        assert_eq!(data_of(&mut s, id, "Department"), "Department", "{words:?}: no department");
+    }
+}
+
+/// The drawing of a session with the title of the Spacious card `id` typed over, as a file made elsewhere holds it (no edit followed the words).
+fn file_with_the_title_typed_over(s: &Session, id: u32, dir: &Dir) -> String {
+    let mut doc = s.document().unwrap().clone();
+    let at = doc.find_shape(Owner::Page(1), id).unwrap();
+    let page = Arc::make_mut(doc.pages.get_mut(0).expect("a page"));
+    let n = usize::try_from(at.path[0]).unwrap();
+    let mut shape = diacraft_doc::Shape::clone(page.shapes.get(n).unwrap());
+    let mut text = shape.text.as_deref().cloned().expect("the card's text");
+    over_the_title(&mut text.parts, "Chief Officer");
+    shape.text = Some(Arc::new(text));
+    page.shapes.set(n, Arc::new(shape)).unwrap();
+    let bytes = diacraft_native::write(&doc, &diacraft_native::State::default(), None, &diacraft_native::WriteOptions::default()).unwrap().bytes;
+    dir.write("typed.diacraft", &bytes)
+}
+
+#[test]
+fn a_change_of_family_of_a_card_typed_over_elsewhere_makes_the_words_its_title_data() {
+    let dir = Dir::new();
+    let mut s = Session::isolated();
+    let id = spacious_card(&mut s);
+    let file = file_with_the_title_typed_over(&s, id, &dir);
+    let mut s = opened(&file);
+    assert_eq!(data_of(&mut s, id, "Title"), "Title", "the file's data is the old one");
+    change_family(&mut s, "round");
+    assert_eq!(data_of(&mut s, id, "Title"), "Chief Officer", "the change takes the words to the data");
+    assert_eq!(displayed(&s, id), "Chief Officer");
+}
+
+// ---- the format of the words on a name part stays through a change of kind and of family --------------------------------------------------------------------
+
+/// The runs of shape `id`: the words and the `Style` of the `Character` row each is in, the shape's own or its master's.
+#[expect(clippy::cast_possible_truncation, reason = "a Character Style cell is a small non-negative whole number")]
+fn styled(s: &Session, id: u32) -> Vec<(String, i64)> {
+    let doc = s.document().unwrap();
+    let at = doc.find_shape(Owner::Page(1), id).unwrap();
+    let res = Resolver::new(doc);
+    let sheet = SheetRef::Shape(at.clone());
+    let style = |row: u32| {
+        let found = res.resolve(&sheet, &CellAddr::in_row("Character", None, RowKey::Ix(row), "Style"));
+        found.and_then(|f| f.value.cell.and_then(|c| c.value.as_ref()).and_then(|v| v.number())).map_or(0, |n| n as i64)
+    };
+    let mut out: Vec<(String, i64)> = Vec::new();
+    let mut row = 0;
+    for part in shown_parts_with(&Worked::new(doc), &at).iter() {
+        match part {
+            TextPart::Cp(ix) => row = *ix,
+            TextPart::Chars(chars) => match out.last_mut() {
+                Some((held, was)) if *was == style(row) => held.push_str(chars),
+                _ => out.push((chars.to_string(), style(row))),
+            },
+            _ => {}
+        }
+    }
+    out
+}
+
+/// The `HorzAlign` of the paragraph row the last mark before `word` names (row 0 with none).
+#[expect(clippy::cast_possible_truncation, reason = "HorzAlign is a small whole number")]
+fn align_of(s: &Session, id: u32, word: &str) -> i64 {
+    let doc = s.document().unwrap();
+    let at = doc.find_shape(Owner::Page(1), id).unwrap();
+    let res = Resolver::new(doc);
+    let mut row = 0;
+    for part in shown_parts_with(&Worked::new(doc), &at).iter() {
+        match part {
+            TextPart::Pp(ix) => row = *ix,
+            TextPart::Chars(chars) if chars.contains(word) => break,
+            _ => {}
+        }
+    }
+    let found = res.resolve(&SheetRef::Shape(at.clone()), &CellAddr::in_row("Paragraph", None, RowKey::Ix(row), "HorzAlign"));
+    found.and_then(|f| f.value.cell.and_then(|c| c.value.as_ref()).and_then(|v| v.number())).map_or(0, |n| n as i64)
+}
+
+/// The rows the marks of the text of shape `id` name that the shape does not have.
+fn missing_rows(s: &Session, id: u32) -> Vec<(&'static str, u32)> {
+    let doc = s.document().unwrap();
+    let at = doc.find_shape(Owner::Page(1), id).unwrap();
+    let res = Resolver::new(doc);
+    let sheet = SheetRef::Shape(at.clone());
+    let has = |section: &str, ix: u32| {
+        let rows = res.effective_rows(&sheet, &diacraft_doc::SectionKey::new(section, None)).unwrap_or_default();
+        rows.iter().any(|row| row.key == RowKey::Ix(ix))
+    };
+    let parts = shown_parts_with(&Worked::new(doc), &at).into_owned();
+    parts
+        .iter()
+        .filter_map(|part| match part {
+            TextPart::Cp(ix) => Some(("Character", *ix)),
+            TextPart::Pp(ix) => Some(("Paragraph", *ix)),
+            TextPart::Tp(ix) => Some(("Tabs", *ix)),
+            _ => None,
+        })
+        .filter(|(section, ix)| !has(section, *ix))
+        .collect()
+}
+
+fn run_change_of_kind(s: &mut Session, id: u32, kind: &str) {
+    run(s, "shape.run_action", json!({"id": id, "page": 1, "row": kind}));
+}
+
+/// An Outline executive whose name part holds "Ann" over "Lee" → the position's `ID`.
+fn card_with_a_name_of_two_lines(s: &mut Session) -> u32 {
+    run(s, "file.new", json!({"units": "us"}));
+    let id = drop_at(s, "orgchart.executive");
+    let name = name_home(s, id);
+    assert_ne!(name, id, "an Outline card's name is its own member's");
+    type_over(s, name, "Ann\nLee");
+    id
+}
+
+#[test]
+fn a_bold_line_and_a_right_line_of_a_name_keep_their_format_through_a_change_of_kind_and_of_family_and_back() {
+    let dir = Dir::new();
+    let mut s = Session::isolated();
+    let id = card_with_a_name_of_two_lines(&mut s);
+    let name = name_home(&s, id);
+    run(&mut s, "text.format", json!({"ids": [name], "start": 0, "end": 4, "bold": false}));
+    run(&mut s, "text.format", json!({"ids": [name], "start": 4, "end": 7, "italic": true, "align": "right"}));
+    let typed = styled(&s, name);
+    assert_eq!(typed, [("Ann\n".to_owned(), 0), ("Lee".to_owned(), BOLD_AND_ITALIC)], "one line plain, one bold and italic");
+    // An Outline name is left-aligned: right is the person's own choice.
+    let right = align_of(&s, name, "Lee");
+    assert_eq!(right, 2, "the second line is right-aligned");
+    for step in ["Manager", "round", "outline", "compact", "tab"] {
+        if step == "Manager" {
+            run_change_of_kind(&mut s, id, step);
+        } else {
+            change_family(&mut s, step);
+        }
+        let name = name_home(&s, id);
+        assert_eq!(styled(&s, name), typed, "{step}: the weights stay");
+        assert_eq!(align_of(&s, name, "Lee"), right, "{step}: the second line stays right");
+        assert!(missing_rows(&s, name).is_empty(), "{step}: no mark names a row that is not there: {:?}", missing_rows(&s, name));
+    }
+    let path = dir.path("out.vsdx");
+    run(&mut s, "file.save_as", json!({"path": path.clone()}));
+    let again = opened(&path);
+    let name = name_home(&again, id);
+    assert_eq!(styled(&again, name), typed, "saved and opened");
+    assert!(missing_rows(&again, name).is_empty(), "saved and opened: no mark names a row that is not there: {:?}", missing_rows(&again, name));
+}
+
+#[test]
+fn an_italic_name_of_two_lines_stays_italic_through_a_change_of_family() {
+    let mut s = Session::isolated();
+    let id = card_with_a_name_of_two_lines(&mut s);
+    let name = name_home(&s, id);
+    run(&mut s, "text.format", json!({"ids": [name], "italic": true}));
+    let typed = styled(&s, name);
+    assert_eq!(typed, [("Ann\nLee".to_owned(), BOLD_AND_ITALIC)], "the whole name bold and italic");
+    change_family(&mut s, "round");
+    assert_eq!(styled(&s, name_home(&s, id)), typed);
 }

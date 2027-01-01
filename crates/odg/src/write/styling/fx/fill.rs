@@ -21,6 +21,10 @@ pub(crate) enum Fill {
         repeat: splice::styles::tiles::TileRepeat,
         width: u32,
         height: u32,
+        /// How opaque the fill is as a whole, in percent: the picture is solid.
+        opacity: u8,
+        /// A style above states a transparency, which the style of the shape says over.
+        above: bool,
     },
 }
 
@@ -47,8 +51,11 @@ impl Fill {
                 ops
             }
             // The tile's picture, repeated, centred or stretched; its size on paper for the first two (a stretched one takes the fill's).
-            Fill::Tile { def, repeat, width, height } => {
+            Fill::Tile { def, repeat, width, height, opacity, .. } => {
                 let mut ops = super::super::stylemap::fill_ops("bitmap");
+                // The picture is solid: the transparency of the whole fill is said here, and over a style above that states one, 100% says that the shape has none.
+                ops.push(op("opacity", if self.said_share().is_some() { Val::Text(format!("{opacity}%")) } else { Val::Remove }));
+                ops.push(op("opacity-name", Val::Remove));
                 ops.push(op("fill-image-name", Val::Text(def.name())));
                 ops.push(Op { prop: super::super::stylemap::GRAPHIC, ns: Ns::Style, local: "repeat", val: Val::Text(repeat.word().to_owned()) });
                 if *repeat != splice::styles::tiles::TileRepeat::Stretch {
@@ -62,6 +69,14 @@ impl Fill {
         let set: Vec<&'static str> = ops.iter().filter(|o| o.val != Val::Remove).map(|o| o.local).collect();
         ops.retain(|o| o.val != Val::Remove || !set.contains(&o.local));
         ops
+    }
+
+    /// The share of transparency that the style of a tile says by `draw:opacity`, where it says one: under a style above that states a transparency, or for a fill that is seen through.
+    pub(crate) fn said_share(&self) -> Option<f64> {
+        match self {
+            Fill::Tile { opacity, above, .. } if *above || *opacity < 100 => Some(f64::from(100 - (*opacity).min(100)) / 100.0),
+            _ => None,
+        }
     }
 
     /// Whether the fill is a gradient.

@@ -17,6 +17,7 @@ use diacraft_doc::{
 };
 
 use crate::work;
+use crate::write::as_the_file_holds;
 
 /// The name of the attribute of a shell element that says where it stood: its position in its list, in the element's `raw` attributes. It is the carrier's own: the
 /// shell is thrown away once its slots are copied, so the attribute is never put on an object.
@@ -186,7 +187,7 @@ pub(crate) fn sheet_put(real: &mut Sheet, shell: &Sheet) -> usize {
 
 /// Whether a part of a text is one that rides: ODF's or a newer build's, which VSDX never writes.
 pub(crate) fn rides_in_text(part: &TextPart) -> bool {
-    matches!(part, TextPart::OdfRaw(_) | TextPart::NativeRaw(_))
+    matches!(part, TextPart::OdfRaw(_) | TextPart::NativeRaw(_) | TextPart::Hidden(_))
 }
 
 /// The shell of a text and the place of each part of it that rides, or `None`: the text's slot, and the parts VSDX has no place for. A part that rides (a bookmark, a
@@ -342,7 +343,9 @@ pub(crate) fn shape_put(real: &mut Shape, shell: &Shape, places: &[(u32, u32)]) 
     lost
 }
 
-fn connects_shell(connects: &Connects) -> Connects {
+fn connects_shell<T: Default + Clone + PartialEq>(connects: &Connects, ext: &Ext<T>) -> Connects {
+    let whole = as_the_file_holds(connects, ext);
+    let connects = whole.as_ref().map_or(connects, |(rows, _)| rows);
     // A record's place is its place among the records the file holds: a derived one is never written, so it has none.
     let list: Vec<Connect> = connects
         .iter()
@@ -374,7 +377,7 @@ fn connects_put(real: &mut Connects, shell: &Connects) -> usize {
 /// The shell of a page: its slot, its sheet's places and its connects' slots. `None` when nothing rides.
 pub(crate) fn page_shell(page: &Page, sheets: &mut Sheets) -> Option<Page> {
     let sheet = sheets.shell(&page.sheet);
-    let connects = connects_shell(&page.connects);
+    let connects = connects_shell(&page.connects, &page.ext);
     if !rides(&page.ext) && sheet.is_none() && connects.is_empty() {
         return None;
     }
@@ -408,7 +411,7 @@ pub(crate) fn page_put(real: &mut Page, shell: &Page) -> usize {
 
 pub(crate) fn master_shell(master: &Master, sheets: &mut Sheets) -> Option<Master> {
     let sheet = sheets.shell(&master.sheet);
-    let connects = connects_shell(&master.connects);
+    let connects = connects_shell(&master.connects, &master.ext);
     if !rides(&master.ext) && sheet.is_none() && connects.is_empty() {
         return None;
     }
@@ -459,14 +462,16 @@ pub(crate) fn document_shell(doc: &Document, sheets: &mut Sheets) -> Option<Docu
     Some(shell)
 }
 
-/// The shell of the parts and custom properties of the other formats: `parts` are the ones that ride (judged by the caller). `None` when there are none.
+/// The shell of what sits beside nothing the file says: the parts and custom properties of the other formats, and that the lines of the drawing are measured by their font. `parts` are the
+/// ones that ride (judged by the caller). `None` when there is nothing.
 pub(crate) fn parts_shell(doc: &Document, parts: &[Arc<Part>]) -> Option<Document> {
     let custom: Vec<_> = doc.props.custom.iter().filter(|c| c.format != Format::Vsdx).cloned().collect();
     work::carry_walked(doc.props.custom.len());
-    if parts.is_empty() && custom.is_empty() {
+    if parts.is_empty() && custom.is_empty() && !doc.line_measure.is_font() {
         return None;
     }
     let mut shell = Document::empty();
+    shell.line_measure = doc.line_measure;
     shell.parts = SharedVec::from_vec(parts.to_vec());
     shell.props = Arc::new(DocProps { custom, ..DocProps::default() });
     Some(shell)
@@ -525,6 +530,9 @@ fn faces_put(real: &mut Document, shell: &Document) -> usize {
 /// Puts what rides in a document's shell into `real` (the parts and the custom properties of the other formats are added by the caller, which judged them).
 pub(crate) fn document_put(real: &mut Document, shell: &Document) -> usize {
     put(&mut real.ext, &shell.ext);
+    if shell.line_measure.is_font() {
+        real.line_measure = shell.line_measure;
+    }
     let mut lost = 0;
     if !shell.fonts.is_empty() {
         lost += faces_put(real, shell);

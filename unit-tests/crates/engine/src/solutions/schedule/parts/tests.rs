@@ -15,6 +15,33 @@ fn a_tie_matches_only_the_whole_id() {
     assert!(tied(&doc, 1, "Timeline", 43).is_empty());
 }
 
+/// Shapes that stay on their page while others take new `ID`s keep the rows that name none of those; a copy loses them.
+#[test]
+fn a_tie_to_a_shape_that_takes_another_id_names_it_and_every_other_tie_stays() {
+    let value = |sheet: &Arc<Sheet>, row: &str| {
+        let row = sheet.section(&SectionKey::new("User", None)).and_then(|rows| rows.row(&RowKey::name(row)))?;
+        row.cells.get("Value")?.value.as_ref().map(|value| value.text().to_owned())
+    };
+    let shape = |rows: &[(&str, &str)]| {
+        let shape = rows.iter().fold(ShapeBuilder::new(1), |shape, (row, value)| shape.row_cell("User", None, RowKey::name(row), "Value", value));
+        let doc = DocBuilder::new().page(1, PageBuilder::new().shape(shape)).build();
+        Arc::clone(&doc.page(1).unwrap().shapes.get(0).unwrap().sheet)
+    };
+    let map: HashMap<u32, u32> = [(3, 9), (9, 10)].into_iter().collect();
+    let sheet = shape(&[("Timeline", "3"), ("Follows", "5"), ("Other", "3")]);
+    let next = renumbered_ties(&sheet, &map).unwrap();
+    let held = ["Timeline", "Follows", "Other"].map(|row| value(&next, row));
+    assert_eq!(
+        held,
+        [Some("9".to_owned()), Some("5".to_owned()), Some("3".to_owned())],
+        "each number is given once, and a row of a person's own is theirs"
+    );
+    let copied = remap_ties(&sheet, &map);
+    assert_eq!(["Timeline", "Follows", "Other"].map(|row| value(&copied, row)), [Some("9".to_owned()), None, Some("3".to_owned())]);
+    assert!(renumbered_ties(&shape(&[("Timeline", "5"), ("GanttChart", "0"), ("Follows", "3.5")]), &map).is_none());
+    assert!(renumbered_ties(&sheet, &HashMap::new()).is_none(), "a rename gives no shape another ID");
+}
+
 #[test]
 fn master_stand_ins_with_no_ids_left_are_refused_and_change_nothing() {
     let mut doc = DocBuilder::new()
@@ -23,7 +50,7 @@ fn master_stand_ins_with_no_ids_left_are_refused_and_change_nothing() {
             1,
             PageBuilder::new()
                 .shape(ShapeBuilder::new(1).group().master(7).child(ShapeBuilder::new(60).master_shape(51)))
-                .shape(ShapeBuilder::new(u32::MAX).cell("PinX", "1").cell("PinY", "1").cell("Width", "1").cell("Height", "1")),
+                .shape(ShapeBuilder::new(2_147_483_647).cell("PinX", "1").cell("PinY", "1").cell("Width", "1").cell("Height", "1")),
         )
         .build();
     let before = doc.clone();

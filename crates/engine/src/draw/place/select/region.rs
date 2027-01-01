@@ -7,9 +7,9 @@ use diacraft_sort::SharedSort as _;
 use kurbo::Shape as _;
 
 use super::{
-    MAX_SELECT_POINTS, MAX_SELECT_REGION_SHAPES, MAX_SHAPE_POINTS, Picked, as_rect, box_inside, flatten, normalised, partly, pieces_of, top_ref,
-    wholly,
+    Bands, MAX_SELECT_POINTS, MAX_SELECT_REGION_SHAPES, MAX_SHAPE_POINTS, Picked, as_rect, box_inside, flatten, normalised, partly, pieces_of, wholly,
 };
+use crate::draw::inside::place;
 use crate::draw::layers::{Layer, MemberBudget, read_layers, shape_layers_worked, standing_of};
 use crate::draw::protect::unselectable;
 use crate::draw::{Problem, Reader, units_per_inch};
@@ -18,6 +18,7 @@ use crate::snap::{Budget, P, Purpose, Rect, outline_for};
 /// The polygon of a region, its box and the net it may be.
 pub(super) struct Region {
     poly: Vec<P>,
+    bands: Bands,
     pbox: Rect,
     rect: Option<Rect>,
     partial: bool,
@@ -34,6 +35,8 @@ struct Placed {
 /// The page, layers and budgets one selection by region reads its shapes with.
 struct Scan<'a, 'd> {
     page: u32,
+    /// The path of the list the shapes are in: empty for the page's own.
+    base: Vec<u32>,
     reader: &'a Reader<'d>,
     k: f64,
     table: &'a HashMap<u32, &'a Layer>,
@@ -52,7 +55,7 @@ impl Scan<'_, '_> {
         if shape.del || shape.kind == ShapeType::Guide {
             return Ok(());
         }
-        let Some(at) = top_ref(self.page, index) else { return Ok(()) };
+        let Some(at) = place(self.page, &self.base, index) else { return Ok(()) };
         let corners = self.reader.corners(&at).map(|p| (p.0 / self.k, p.1 / self.k));
         let Some(cbox) = Rect::round(&corners) else { return Ok(()) };
         let sheet = SheetRef::Shape(at.clone());
@@ -107,9 +110,9 @@ impl Scan<'_, '_> {
                 });
                 let pieces = pieces_of(&placed.corners, placed.one_d, drawn);
                 if self.region.partial {
-                    partly(&self.region.poly, &self.region.pbox, &pieces, &mut self.out.work)?
+                    partly(&self.region.poly, &self.region.bands, &self.region.pbox, &pieces, &mut self.out.work)?
                 } else {
-                    wholly(&self.region.poly, &pieces, &mut self.out.work)?
+                    wholly(&self.region.poly, &self.region.bands, &pieces, &mut self.out.work)?
                 }
             }
         };
@@ -137,11 +140,12 @@ pub(super) fn polygon_of(polygon: &[P], partial: bool) -> Result<Region, Problem
         return Err(Problem::bad("a region needs at least three different points"));
     };
     let rect = as_rect(&poly);
-    Ok(Region { poly, pbox, rect, partial })
+    let bands = Bands::of(&poly);
+    Ok(Region { poly, bands, pbox, rect, partial })
 }
 
-/// The shapes of the page top of `shapes` that the region takes, up to its limit.
-pub(super) fn scan(doc: &Document, page: u32, shapes: &ShapeList, region: &Region) -> Result<Picked, Problem> {
+/// The shapes of the list `shapes` of `page`, whose path is `base`, that the region takes, up to its limit.
+pub(super) fn scan(doc: &Document, page: u32, (base, shapes): (Vec<u32>, &ShapeList), region: &Region) -> Result<Picked, Problem> {
     let k = units_per_inch(doc, page);
     let reader = Reader::new(doc);
     let layers = read_layers(doc, page)?;
@@ -152,7 +156,7 @@ pub(super) fn scan(doc: &Document, page: u32, shapes: &ShapeList, region: &Regio
     let out = Picked { page, unread: shapes.len().saturating_sub(MAX_SELECT_REGION_SHAPES), ..Picked::default() };
     // A shape whose `LockSelect` is on is not taken while the drawing protects shapes.
     let protected = unselectable(doc, page)?;
-    let mut scan = Scan { page, reader: &reader, k, table: &table, needs_lists, protected: &protected, region, budget, tally, out };
+    let mut scan = Scan { page, base, reader: &reader, k, table: &table, needs_lists, protected: &protected, region, budget, tally, out };
     for (index, shape) in shapes.iter().enumerate().take(MAX_SELECT_REGION_SHAPES) {
         scan.shape(index, shape)?;
     }

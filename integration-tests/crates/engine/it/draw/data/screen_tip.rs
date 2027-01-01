@@ -219,10 +219,10 @@ fn redo_puts_a_tip_back_and_a_member_of_a_group_has_its_own() {
     assert_eq!(tip(&mut s, second)["text"], "Valve 2");
 }
 
-/// An `.odg` finds a group's data by the group's name, so a tip given to a group the file holds with no name refuses the save in words that say the ways out, with
-/// the file as it was; a tip of a member, and the group's tip in a `.diacraft` file, are kept.
+/// An `.odg` finds a group's data by the group's name, so a group the file holds with no name is given one when it is given a tip, and the tip is read
+/// back; so is a tip of a member, and the group's tip in a `.diacraft` file.
 #[test]
-fn a_tip_of_an_odg_group_with_no_name_refuses_the_save_in_words_and_a_diacraft_file_keeps_it() {
+fn a_tip_of_an_odg_group_with_no_name_is_saved_under_a_name_made_for_it() {
     use crate::support::odg_build::{Dir as OdgDir, Drawing, open_bytes_in, rect};
 
     let [a, b] = [("A", 1.0), ("B", 4.0)].map(|(name, x)| rect(name, (x, 1.0, 2.0, 1.0), ""));
@@ -235,9 +235,10 @@ fn a_tip_of_an_odg_group_with_no_name_refuses_the_save_in_words_and_a_diacraft_f
     let shape = page.shapes.get(0).unwrap();
     let (page, group, member) = (page.id, shape.id, shape.children.get(0).unwrap().id);
     run(&mut s, "shape.set_screen_tip", json!({"page": page, "id": group, "text": "Skid A"}));
-    let said = s.execute("file.save", &json!({})).unwrap_err().to_string();
-    assert!(said.contains("the group with no name numbered 1") && said.contains("use Save As for a .diacraft file"), "{said}");
-    assert_eq!(dir.read("group.odg"), bytes, "nothing was written");
+    run(&mut s, "file.save", json!({}));
+    let mut reopened = Session::isolated();
+    run(&mut reopened, "file.open", json!({"path": dir.path("group.odg")}));
+    assert_eq!(tip_of(&mut reopened, page, group), "Skid A");
     let kept = dir.path("group.diacraft");
     run(&mut s, "file.save_as", json!({ "path": kept }));
     let mut reopened = Session::isolated();

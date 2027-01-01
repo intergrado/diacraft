@@ -3,10 +3,11 @@
 //! is a span of an automatic text style, a paragraph of a row has an automatic paragraph style, a style the part holds with the same attributes is used and a
 //! new one is named by R27, a paragraph the edit did not change keeps its bytes, and a list takes a new item.
 
+mod write_tabs;
+
 use std::sync::Arc;
 
 use diacraft_doc::{Cell, CellName, Document, Row, Section, Shape, Text, TextPart, Value};
-use diacraft_odg::WriteError;
 
 use crate::support::drawing::Drawing;
 use crate::write::plan::write_core::{Case, Open, Saver, compare, content_changes, echo_control, open, open_bytes, part, real, shape_mut};
@@ -467,23 +468,26 @@ fn list_case(save: &Saver) {
     assert_eq!(after.matches("<text:list-item>").count(), 1, "{after}");
 }
 
-/// A list item whose paragraph row changes is refused in words (its settings are the list's); a second paragraph with a list's row, in a shape that has no
+/// A list item whose paragraph is aligned stays in its list, with a paragraph style of its own; a second paragraph with a list's row, in a shape that has no
 /// list, is the item of a list the save makes.
 #[test]
-fn a_list_item_whose_row_changes_is_refused_and_a_paragraph_with_a_list_row_is_a_new_list() {
+fn a_list_item_that_is_aligned_stays_in_its_list_and_a_paragraph_with_a_list_row_is_a_new_list() {
     let mut o = open(&drawing_of("<text:p>one</text:p>"));
     set_row(&mut o, "Paragraph", 1, &[("Bullet", 1.0)]);
     set_parts(&mut o, vec![chars("one\n"), TextPart::Pp(1), chars("two")]);
     let saved = real(&o.doc, &o.bytes, &o.index).unwrap_or_else(|e| panic!("{e}"));
     let after = part(&saved.bytes, "content.xml");
-    assert!(after.contains("<text:list text:style-name=\"L2\"><text:list-item><text:p>two</text:p></text:list-item></text:list>"), "{after}");
+    assert!(
+        after.contains("<text:list text:style-name=\"L2\"><text:list-item><text:p text:style-name=\"P2\">two</text:p></text:list-item></text:list>"),
+        "{after}"
+    );
     // The row of a list item changed.
     let mut o = open(&drawing_of(LIST_BODY));
     set_row(&mut o, "Paragraph", 0, &[("Bullet", 1.0), ("HorzAlign", 2.0)]);
-    match real(&o.doc, &o.bytes, &o.index) {
-        Err(WriteError::Unsupported(what)) => assert!(what.contains("list"), "{what}"),
-        other => panic!("expected a refusal of a list: {:?}", other.map(|w| w.bytes.len())),
-    }
+    let saved = real(&o.doc, &o.bytes, &o.index).unwrap_or_else(|e| panic!("{e}"));
+    let after = part(&saved.bytes, "content.xml");
+    assert!(after.contains(&LIST_BODY.replace("\"P1\"", "\"P2\"")), "{after}");
+    assert!(after.contains("fo:text-align=\"right\""), "{after}");
 }
 
 #[test]

@@ -25,6 +25,9 @@ pub(crate) struct Solid {
     pub color: Rgba,
     /// The silhouette of the flat shape, on paper.
     pub flat: Silhouette,
+    /// The faces and the line made one outline, for a bevelled solid whose line was left off the outline it is made of, and which casts
+    /// something: `None` where the faces are all that is drawn.
+    pub with_line: Option<BezPath>,
     /// A top bevel is drawn: the front face is smaller than the shape and the line stands at the foot of the bevel.
     pub top_bevel: bool,
     /// How its faces are lit.
@@ -36,6 +39,16 @@ pub(crate) struct Solid {
 }
 
 impl Solid {
+    /// What the shadow, glow, reflection and contour of the solid go round: all that it draws.
+    pub(crate) fn cast(&self) -> &BezPath {
+        self.with_line.as_ref().unwrap_or(&self.outline)
+    }
+
+    /// The plane the line stands on, and in perspective its exact map: the shape's own at the foot of a top bevel, else the front face's.
+    pub(super) fn line_plane(&self) -> (Affine, Option<&Homography>) {
+        if self.top_bevel { (self.foot, self.foot_warp.as_ref()) } else { (self.front, self.warp.as_ref()) }
+    }
+
     /// Whether the front face is seen, and not edge on.
     pub(crate) fn shows_front(&self) -> bool {
         self.faces.iter().any(|f| matches!(f.role, Role::Cap(_))) && self.front.determinant().abs() > 1.0e-6

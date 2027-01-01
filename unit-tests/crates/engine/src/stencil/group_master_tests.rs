@@ -387,13 +387,13 @@ fn a_built_in_group_master_drops_with_every_member_listed_and_a_local_copy_of_it
 // ---- 7: GUARD -------------------------------------------------------------------------------------------------------------------------
 
 #[test]
-fn a_member_alone_is_not_moved_and_the_refusal_says_why() {
+fn a_member_alone_is_not_moved_and_its_guards_say_nothing() {
     let mut s = blank();
     let page = page_of(&s);
     let card = drop_at(&mut s, &CARD, 5.0, 5.0);
     let before = s.document().unwrap().clone();
-    let said = s.execute("shape.move", &json!({ "ids": [card + 2], "dx": 0.5, "dy": 0.0 })).unwrap_err().to_string();
-    assert!(said.contains("GUARD") && said.contains("PinX"), "the refusal names the cell and the protection: {said}");
+    let r = run(&mut s, "shape.move", json!({ "ids": [card + 2], "dx": 0.5, "dy": 0.0 }));
+    assert_eq!((&r["moved"], &r["guarded"]), (&json!(0), &json!([{ "id": card + 2, "cells": ["PinX"] }])), "{r}");
     assert_eq!(s.document().unwrap(), &before, "nothing was changed");
     // The group moves with its members: their pins are formulas of its frame.
     let corners = |doc: &Document, id: u32| draw::shape_corners(doc, page, id).unwrap();
@@ -675,8 +675,8 @@ fn a_group_without_compartments_keeps_its_own_height_and_its_members_follow_by_f
     assert!(near(live(doc, page, mark, "Width"), 0.8) && near(live(doc, page, mark, "Height"), 1.2), "the mark is two fifths of the group");
     assert!(near(cached(doc, page, mark, "PinX"), 1.0) && near(cached(doc, page, mark, "PinY"), 1.5));
     // A member of a group of formulas is held as firmly as a compartment: it cannot be moved alone.
-    let said = s.execute("shape.move", &json!({ "ids": [mark], "dx": 0.2, "dy": 0.0 })).unwrap_err().to_string();
-    assert!(said.contains("GUARD"), "{said}");
+    let r = run(&mut s, "shape.move", json!({ "ids": [mark], "dx": 0.2, "dy": 0.0 }));
+    assert_eq!((&r["moved"], &r["guarded"]), (&json!(0), &json!([{ "id": mark, "cells": ["PinX"] }])), "{r}");
 }
 
 #[test]

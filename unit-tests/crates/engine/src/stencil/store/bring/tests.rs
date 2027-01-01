@@ -1,7 +1,9 @@
 //! Master matching and the copy of a master between two documents. The documents are built here, with no session: the same calls are
 //! what a paste from one drawing into another makes.
 
+mod brought_pictures;
 mod kept;
+mod saved_again;
 
 use std::sync::Arc;
 
@@ -9,7 +11,7 @@ use diacraft_doc::{
     Cell, CellName, ColorEntry, Document, FaceName, ForeignData, Links, Master, RawAttrs, Row, Section, Shape, ShapeList, Sheet, Style, Value,
 };
 
-use super::{Copying, Identity, MAX_BRING_NODES, Refusal, bring_master, bring_with, find_same_master};
+use super::{Copying, Identity, MAX_BRING_NODES, MAX_PASTE_NODES, NotBrought, Refusal, bring_master, bring_with};
 use crate::stencil::{ensure_master, find_master};
 
 // ------------------------------------------------------------------------------------------------------------- the work a copy does
@@ -19,7 +21,7 @@ use std::time::Instant;
 pub(super) const A: &str = "{AAAAAAAA-0000-4000-8000-000000000001}";
 pub(super) const B: &str = "{BBBBBBBB-0000-4000-8000-000000000002}";
 pub(super) const C: &str = "{CCCCCCCC-0000-4000-8000-000000000003}";
-const D: &str = "{DDDDDDDD-0000-4000-8000-000000000004}";
+pub(super) const D: &str = "{DDDDDDDD-0000-4000-8000-000000000004}";
 const BOTH: Identity = Identity { unique_is_unique: true, base_is_unique: true };
 
 /// A small deterministic generator (xorshift), so that a failing case can be rebuilt from its number.
@@ -58,41 +60,6 @@ pub(super) fn doc_with(masters: Vec<Master>) -> Document {
         doc.add_master(m).unwrap();
     }
     doc
-}
-
-#[test]
-fn a_unique_id_matches_when_the_base_ids_agree_or_one_side_has_none() {
-    let source = master(1, "Box", Some(A), Some(B));
-    // Same UniqueID and BaseID: the very master.
-    assert_eq!(find_same_master(&doc_with(vec![master(7, "Box", Some(A), Some(B))]), &source, BOTH), Some(7));
-    // GUIDs are compared in any case, with their blanks trimmed.
-    let lower = A.to_ascii_lowercase();
-    assert_eq!(find_same_master(&doc_with(vec![master(7, "Box", Some(&format!(" {lower} ")), Some(B))]), &source, BOTH), Some(7));
-    // Same UniqueID, another BaseID: another master that happens to hold the number.
-    assert_eq!(find_same_master(&doc_with(vec![master(7, "Box", Some(A), Some(C))]), &source, BOTH), None);
-    // Same UniqueID, and the document's master has no BaseID: nothing says they differ.
-    assert_eq!(find_same_master(&doc_with(vec![master(7, "Box", Some(A), None)]), &source, BOTH), Some(7));
-    // Nothing alike.
-    assert_eq!(find_same_master(&doc_with(vec![master(7, "Box", Some(C), Some(C))]), &source, BOTH), None);
-}
-
-#[test]
-fn a_base_id_matches_another_unique_id_and_the_same_name_is_preferred() {
-    let source = master(1, "Box", Some(A), Some(B));
-    let doc = doc_with(vec![master(3, "Other", Some(C), Some(B)), master(4, "Box", Some(D), Some(B))]);
-    assert_eq!(find_same_master(&doc, &source, BOTH), Some(4), "of two with the BaseID the one called the same");
-    let doc = doc_with(vec![master(3, "Other", Some(C), Some(B)), master(4, "Else", Some(D), Some(B))]);
-    assert_eq!(find_same_master(&doc, &source, BOTH), Some(3), "else the first");
-}
-
-#[test]
-fn an_id_that_other_masters_of_the_source_hold_matches_nothing_by_itself() {
-    let source = master(1, "Box", Some(A), Some(B));
-    let doc = doc_with(vec![master(7, "Box", Some(A), Some(B))]);
-    // With the UniqueID shared, the BaseID alone decides; with both shared nothing does.
-    assert_eq!(find_same_master(&doc, &source, Identity { unique_is_unique: false, base_is_unique: true }), Some(7));
-    assert_eq!(find_same_master(&doc, &source, Identity { unique_is_unique: false, base_is_unique: false }), None);
-    assert_eq!(find_same_master(&doc, &source, Identity { unique_is_unique: true, base_is_unique: false }), Some(7));
 }
 
 /// A source document with a style 3 based on 4, a colour 25, a face, and a master that uses them all.
@@ -171,6 +138,23 @@ fn a_master_comes_from_one_document_into_another_with_what_it_depends_on() {
     assert_eq!(doc.styles.len(), styles);
 }
 
+/// *Normal* has the number 3 where no style of the drawing has it, and any other style is numbered from 7.
+#[test]
+fn a_brought_style_of_a_name_with_a_number_of_its_own_gets_that_number_where_it_is_free() {
+    let from = source_with_parts();
+    let numbers = |doc: &Document| doc.styles.iter().skip(1).map(|s| (s.id, s.name_u.as_deref().unwrap().to_owned())).collect::<Vec<_>>();
+    let mut doc = Document::new_blank();
+    let brought = bring_master(&mut doc, &from, 0, Identity::within(&from, 0)).unwrap();
+    assert_eq!(numbers(&doc), [(7, "Base".to_owned()), (3, "Normal".to_owned())]);
+    let copy = doc.master(brought.id).unwrap();
+    assert_eq!(copy.shapes.get(0).unwrap().sheet.links, Links { line: Some(3), fill: Some(3), text: Some(3) });
+    assert_eq!(doc.style(3).unwrap().sheet.links, Links { line: Some(7), fill: Some(7), text: Some(7) });
+    let mut taken = Document::new_blank();
+    taken.add_style(Style { id: 3, name: Some(Arc::from("Mine")), name_u: Some(Arc::from("Mine")), ..Style::default() }).unwrap();
+    bring_master(&mut taken, &from, 0, Identity::within(&from, 0)).unwrap();
+    assert_eq!(numbers(&taken), [(3, "Mine".to_owned()), (7, "Base".to_owned()), (8, "Normal".to_owned())]);
+}
+
 #[test]
 fn a_shape_nothing_changes_for_is_shared_and_not_copied() {
     let from = source_with_parts();
@@ -193,22 +177,31 @@ fn a_copy_that_is_refused_leaves_the_target_as_it_was() {
     let mut from = source_with_parts();
     let mut doc = Document::new_blank();
     let before = doc.clone();
-    // A picture.
+    // A picture whose part the file lacks.
     let mut picture = master(2, "Logo", Some(C), Some(C));
     let mut shape = Shape::new(5);
     shape.foreign = Some(Arc::new(ForeignData { rel_id: Some(Arc::from("rId7")), ..ForeignData::default() }));
     picture.shapes = ShapeList::from_vec(vec![Arc::new(shape)]);
     from.add_master(picture).unwrap();
-    assert_eq!(bring_master(&mut doc, &from, 1, Identity::within(&from, 1)), Err(Refusal::Pictures(1)));
+    assert_eq!(bring_master(&mut doc, &from, 1, Identity::within(&from, 1)), Err(Refusal::Holds(NotBrought::Unreadable, 1)));
     assert_eq!(doc, before);
     // No such master.
     assert_eq!(bring_master(&mut doc, &from, 9, BOTH), Err(Refusal::NoSuchMaster));
     // A meter too small for what the master holds.
-    assert_eq!(bring_with(&mut doc, &from, 0, BOTH, 3), Err(Refusal::TooBig));
+    assert_eq!(bring_with(&mut doc, &from, 0, BOTH, 3), Err(Refusal::TooBig(3)));
     assert_eq!(doc, before);
     // The words say what is wrong.
-    assert!(Refusal::Pictures(2).to_string().contains("2 pictures"));
-    assert!(Refusal::TooBig.to_string().contains(&MAX_BRING_NODES.to_string()));
+    assert!(Refusal::Holds(NotBrought::Unreadable, 2).to_string().contains("2 pictures"));
+    assert!(Refusal::TooBig(MAX_BRING_NODES).to_string().contains(&MAX_BRING_NODES.to_string()));
+}
+
+/// A refusal for size names the bound of the copy that was refused: a drop's and a paste's are not the same.
+#[test]
+fn a_refusal_for_size_names_the_bound_of_the_copy_refused() {
+    for (mut copying, bound) in [(Copying::of_masters(), MAX_BRING_NODES), (Copying::of_pasted(), MAX_PASTE_NODES)] {
+        let refused = copying.meter.charge(usize::MAX).unwrap_err();
+        assert_eq!(refused.to_string(), format!("it is too large to copy (more than {bound} shapes, rows, cells and styles)"));
+    }
 }
 
 #[test]
@@ -231,7 +224,7 @@ fn the_meter_is_charged_for_rows_and_cells_and_not_for_calls() {
     m.shapes = ShapeList::from_vec(vec![Arc::new(shape)]);
     from.add_master(m).unwrap();
     let mut doc = Document::new_blank();
-    assert_eq!(bring_with(&mut doc, &from, 0, BOTH, 39_999), Err(Refusal::TooBig));
+    assert_eq!(bring_with(&mut doc, &from, 0, BOTH, 39_999), Err(Refusal::TooBig(39_999)));
     assert_eq!(doc, Document::new_blank());
     assert!(bring_with(&mut doc, &from, 0, BOTH, 45_000).unwrap().added);
 }
@@ -252,7 +245,7 @@ fn refuses_the_second(mut copying: Copying) {
     assert!(copying.bring(&mut doc, &from, 0, BOTH).unwrap().added);
     let before = doc.clone();
     let refused = copying.bring(&mut doc, &from, 1, BOTH).unwrap_err();
-    assert_eq!(refused, Refusal::TooBig);
+    assert_eq!(refused, Refusal::TooBig(copying.meter.budget));
     assert!(refused.to_string().starts_with("it is too large to copy"), "{refused}");
     assert_eq!(doc, before);
 }
@@ -338,7 +331,7 @@ fn a_drawing_holds_the_built_in_masters_by_their_base_ids_and_a_new_master_is_to
         .map(|id| crate::stencil::unique::prefix_key(doc.master(*id).unwrap().unique_id.as_deref().unwrap()))
         .collect();
     assert_eq!(keys.len(), 3, "told apart in the first three groups: {keys:?}");
-    // A stencil whose master has the other `UniqueID` brings nothing into a drawing that holds the master as this build makes it, and the other way round.
+    // Shapes of the other `UniqueID` bring no master into a drawing that holds the master as this build makes it, and the other way round.
     let from_old = doc_with(vec![{
         let mut m = master(1, "Rectangle", Some(&rect_base), Some(&rect_base));
         m.id = 1;
@@ -346,16 +339,18 @@ fn a_drawing_holds_the_built_in_masters_by_their_base_ids_and_a_new_master_is_to
     }]);
     let mut new_doc = Document::new_blank();
     let new_id = ensure_master(&mut new_doc, rectangle).unwrap();
-    let brought = bring_master(&mut new_doc, &from_old, 0, Identity::within(&from_old, 0)).unwrap();
-    assert_eq!((brought.id, brought.added), (new_id, false), "a stencil master of the other UniqueID is the drawing's one");
+    let pasted = Copying::of_pasted().bring(&mut new_doc, &from_old, 0, Identity::within(&from_old, 0)).unwrap();
+    assert_eq!((pasted.id, pasted.added), (new_id, false), "in a paste an unchanged copy of the other UniqueID is the drawing's one");
+    let dropped = bring_master(&mut new_doc, &from_old, 0, Identity::within(&from_old, 0)).unwrap();
+    assert!(dropped.added, "a stencil file's master of the other UniqueID is another one, whatever its BaseID");
     let from_new = {
         let mut one = Document::new_blank();
         ensure_master(&mut one, rectangle).unwrap();
         one
     };
     let mut old_doc = doc_with(vec![master(7, "Rectangle", Some(&rect_base), Some(&rect_base))]);
-    let brought = bring_master(&mut old_doc, &from_new, 0, Identity::within(&from_new, 0)).unwrap();
-    assert_eq!((brought.id, brought.added), (7, false), "a new stencil master is the drawing's one of the other UniqueID");
+    let pasted = Copying::of_pasted().bring(&mut old_doc, &from_new, 0, Identity::within(&from_new, 0)).unwrap();
+    assert_eq!((pasted.id, pasted.added), (7, false), "and the other way round");
 }
 
 #[test]
@@ -372,7 +367,7 @@ fn a_formula_that_calls_use_is_noted_and_one_that_ends_in_use_is_not() {
     let mut doc = Document::new_blank();
     let brought = bring_master(&mut doc, &from, 0, BOTH).unwrap();
     assert_eq!(brought.notes.len(), 1);
-    assert!(brought.notes.first().unwrap().contains("USE()"));
+    assert!(brought.notes.first().unwrap().contains("the pattern Other"), "{:?}", brought.notes);
 }
 
 /// Styles whose links point anywhere among 0 to 15 (themselves, each other in cycles, nowhere), shapes whose links and colours point anywhere, and
@@ -572,6 +567,35 @@ fn a_great_many_colour_numbers_cost_the_two_tables_once_and_not_a_scan_each() {
     assert_eq!(crate::tally::stencil::colour_entries_examined(), 8_192, "each table once");
 }
 
+#[test]
+fn a_whole_copy_reads_the_names_of_the_source_once_and_not_for_each_master() {
+    let names_read = |count: u32| {
+        let mut from = Document::new_blank();
+        for k in 1..=count {
+            let unique = format!("{{{k:08X}-0000-4000-8000-000000000000}}");
+            let mut m = master(k, &format!("M{k}"), Some(&unique), Some(&unique));
+            let mut shape = Shape::new(5);
+            let mut sheet = Sheet::default();
+            sheet.cells.insert(CellName::new("FillPattern"), Cell::with_formula("USE(\"Other\")", Some(Value::from_text("1"))));
+            shape.sheet = Arc::new(sheet);
+            m.shapes = ShapeList::from_vec(vec![Arc::new(shape)]);
+            from.add_master(m).unwrap();
+        }
+        let mut doc = Document::new_blank();
+        let mut copying = Copying::of_masters();
+        crate::tally::stencil::reset();
+        for position in 0..count as usize {
+            let brought = copying.bring(&mut doc, &from, position, Identity::within(&from, position)).unwrap();
+            assert!(brought.added);
+        }
+        crate::tally::stencil::master_names_read_count()
+    };
+    let small = names_read(100);
+    let large = names_read(200);
+    assert_eq!(small, 300, "three names of each of 100 masters, read once");
+    assert!(large <= 3 * small, "200 masters read {large} names and 100 read {small}");
+}
+
 // ------------------------------------------------------------------------------------------------------ what a copy keeps of the stencil's text
 
 fn with_kept_element(element: diacraft_doc::RawElement) -> diacraft_doc::Passthrough {
@@ -644,7 +668,7 @@ fn a_relationship_kept_in_a_master_row_a_style_or_a_cell_refuses_the_master() {
     for (what, from) in cases {
         let mut doc = Document::new_blank();
         let before = doc.clone();
-        assert_eq!(bring_master(&mut doc, &from, 0, BOTH), Err(Refusal::Pictures(1)), "{what}");
+        assert_eq!(bring_master(&mut doc, &from, 0, BOTH), Err(Refusal::Holds(NotBrought::Other, 1)), "{what}");
         assert_eq!(doc, before, "{what}");
     }
 }

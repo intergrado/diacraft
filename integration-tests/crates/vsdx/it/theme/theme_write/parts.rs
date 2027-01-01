@@ -137,3 +137,47 @@ pub(super) fn theme_def(name: &str, scheme: u32, entries: ThemeEntries, fills: &
         connector_background_fills: vec![solid(vec![]); 3],
     }
 }
+
+fn line(width: i64, dash: &str, fill: FillEntry) -> LineEntry {
+    LineEntry {
+        width_emu: Some(width),
+        cap: Some("flat".to_owned()),
+        compound: Some("sng".to_owned()),
+        dash: Some(dash.to_owned()),
+        fill: Some(fill),
+    }
+}
+
+pub(super) fn shadow(blur: i64, dist: i64, alpha: i32) -> EffectEntry {
+    EffectEntry {
+        outer_shadow: Some(ShadowEntry {
+            blur_emu: blur,
+            dist_emu: dist,
+            dir: 2_700_000,
+            scale_x: 1.0,
+            scale_y: 1.0,
+            skew_x: 0,
+            skew_y: 0,
+            align: None,
+            rotate_with_shape: None,
+            colour: ThemeColour { base: ThemeBase::Rgb(Rgba::BLACK), modifiers: vec![ColorTransform::Alpha(alpha)] },
+        }),
+        ..EffectEntry::default()
+    }
+}
+
+fn ex(pattern: u32, end: u32) -> Option<LineEx> {
+    Some(LineEx {
+        rounding_emu: Some(0),
+        start: Some(0),
+        start_size: Some(2),
+        end: Some(end),
+        end_size: Some(2),
+        pattern: Some(pattern),
+        sketch: None,
+    })
+}
+
+fn font(style: u32, slot: SchemeSlot) -> Option<FontProps> {
+    Some(FontProps { style: Some(style), colour: Some(ThemeColour { base: ThemeBase::Slot(slot), modifiers: Vec::new() }) })
+}

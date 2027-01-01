@@ -1,11 +1,15 @@
 //! Change, Change All, Delete, Delete All, Ignore All and Add.
 
+use diacraft_doc::{Owner, ShapeRef, TextPart};
 use diacraft_engine::Session;
+use diacraft_engine::draw::shown_parts_with;
 use diacraft_testkit::package::{MasterSpec, VsdxBuilder, shape_with};
 use serde_json::{Value, json};
 
 use crate::proof::proof_common::*;
 use crate::run;
+use crate::support::native_common::Dir;
+use diacraft_engine::draw::worked::Worked;
 
 #[test]
 fn change_all_corrects_every_shape_in_one_step() {
@@ -167,4 +171,135 @@ fn delete_all_says_where_the_walk_goes_on_from_when_words_before_it_went() {
     let done = run(&mut s, "spelling.delete_all", json!({ "word": "the", "resume": { "page": 1, "id": 1, "at": 19 } }));
     assert_eq!(text_of(&s, 1, 1), "the cat the dog the");
     assert_eq!(done["resume"]["at"].as_u64(), Some(11), "two repeats went before it: {done}");
+}
+
+/// The characters of each shape of page 1, back to front: the only way to read the second of two shapes that hold one `ID`.
+fn page_texts(s: &Session) -> Vec<String> {
+    let doc = s.document().unwrap();
+    let worked = Worked::new(doc);
+    let count = doc.shapes_of(Owner::Page(1)).map_or(0, |shapes| shapes.len());
+    (0..u32::try_from(count).unwrap())
+        .map(|at| {
+            shown_parts_with(&worked, &ShapeRef::top(Owner::Page(1), at))
+                .iter()
+                .filter_map(|part| if let TextPart::Chars(c) = part { Some(c.to_string()) } else { None })
+                .collect()
+        })
+        .collect()
+}
+
+/// A page with two shapes of `ID` 5, the first holding `first` and the second `second`, with their cells.
+fn twins(first: (&str, &str), second: (&str, &str)) -> (Session, Dir) {
+    drawing(&(shape(5, first.0, first.1) + &shape(5, second.0, second.1)))
+}
+
+fn undo_steps(s: &Session) -> usize {
+    s.history().map_or(0, |history| history.undo_len())
+}
+
+#[test]
+fn change_of_the_second_shape_of_an_id_changes_it_alone() {
+    english();
+    let (mut s, _dir) = twins(("", "good teh"), ("", "teh cat"));
+    let findings = run(&mut s, "spelling.check", json!({}))["findings"].clone();
+    let listed: Vec<(u64, u64, &str)> =
+        findings.as_array().unwrap().iter().map(|f| (f["id"].as_u64().unwrap(), f["nth"].as_u64().unwrap(), f["word"].as_str().unwrap())).collect();
+    assert_eq!(listed, [(5, 0, "good"), (5, 0, "teh"), (5, 1, "teh")], "the check tells the two apart");
+    let done = run(&mut s, "spelling.change", json!({ "id": 5, "nth": 1, "start": 0, "end": 3, "word": "teh", "to": "the" }));
+    assert_eq!((done["changed"].as_bool(), done["start"].as_u64(), done["end"].as_u64()), (Some(true), Some(0), Some(3)), "{done}");
+    assert_eq!(page_texts(&s), ["good teh", "the cat"]);
+    assert_eq!(undo_steps(&s), 1, "one step");
+    run(&mut s, "edit.undo", json!({}));
+    assert_eq!(page_texts(&s), ["good teh", "teh cat"]);
+}
+
+#[test]
+fn delete_of_the_second_shape_of_an_id_deletes_in_it_alone() {
+    english();
+    let (mut s, _dir) = twins(("", "the the dog"), ("", "cat the the"));
+    let done = run(&mut s, "spelling.delete", json!({ "id": 5, "nth": 1, "start": 8, "end": 11, "word": "the" }));
+    assert_eq!((done["changed"].as_bool(), done["start"].as_u64()), (Some(true), Some(7)), "{done}");
+    assert_eq!(page_texts(&s), ["the the dog", "cat the"]);
+    assert_eq!(undo_steps(&s), 1, "one step");
+}
+
+#[test]
+fn a_shape_past_the_last_of_an_id_is_refused_in_words() {
+    english();
+    let (mut s, _dir) = twins(("", "teh"), ("", "teh cat"));
+    for id in ["spelling.change", "spelling.delete"] {
+        let mut params = json!({ "id": 5, "nth": 2, "start": 0, "end": 3, "word": "teh" });
+        if id == "spelling.change" {
+            params["to"] = json!("the");
+        }
+        let why = refused(&mut s, id, params);
+        assert!(why.contains("page 1 has no shape 5 with nth 2"), "{why}");
+    }
+    assert_eq!(page_texts(&s), ["teh", "teh cat"]);
+    assert_eq!(undo_steps(&s), 0);
+}
+
+#[test]
+fn without_nth_the_first_shape_of_an_id_is_changed() {
+    english();
+    let (mut s, _dir) = twins(("", "good teh"), ("", "teh cat"));
+    run(&mut s, "spelling.change", json!({ "id": 5, "start": 5, "end": 8, "word": "teh", "to": "the" }));
+    assert_eq!(page_texts(&s), ["good the", "teh cat"]);
+}
+
+#[test]
+fn the_text_lock_of_the_shape_named_by_nth_is_the_one_that_counts() {
+    english();
+    let locked = r#"<Cell N="LockTextEdit" V="1"/>"#;
+    let change = json!({ "id": 5, "nth": 1, "start": 0, "end": 3, "word": "teh", "to": "the" });
+    let (mut s, _dir) = twins((locked, "teh dog"), ("", "teh cat"));
+    run(&mut s, "spelling.change", change.clone());
+    assert_eq!(page_texts(&s), ["teh dog", "the cat"], "the first shape's lock is not the second's");
+    let (mut s, _dir) = twins(("", "teh dog"), (locked, "teh cat"));
+    let why = refused(&mut s, "spelling.change", change);
+    assert!(why.contains("LockTextEdit"), "{why}");
+    assert_eq!(page_texts(&s), ["teh dog", "teh cat"]);
+}
+
+#[test]
+fn the_layer_lock_of_the_shape_named_by_nth_is_the_one_that_counts() {
+    english();
+    let layers = r#"<Section N="Layer"><Row IX="0"><Cell N="Name" V="L"/><Cell N="Lock" V="1"/></Row></Section>"#;
+    let locked = r#"<Cell N="LayerMember" V="0"/>"#;
+    let open_twins = |first: &str, second: &str| {
+        let shapes = shape(5, first, "teh dog") + &shape(5, second, "teh cat");
+        open(VsdxBuilder::new().page(page(1, &shapes).sheet(&format!("{PAGE_SHEET}{layers}"))))
+    };
+    let change = json!({ "id": 5, "nth": 1, "start": 0, "end": 3, "word": "teh", "to": "the" });
+    let (mut s, _dir) = open_twins(locked, "");
+    run(&mut s, "spelling.change", change.clone());
+    assert_eq!(page_texts(&s), ["teh dog", "the cat"], "the first shape's layer is not the second's");
+    let (mut s, _dir) = open_twins("", locked);
+    let why = refused(&mut s, "spelling.change", change);
+    assert!(why.contains("locked layer") || why.contains("which is locked"), "{why}");
+    assert_eq!(page_texts(&s), ["teh dog", "teh cat"], "a shape on a locked layer is not written");
+}
+
+#[test]
+fn a_check_of_no_findings_is_refused_and_one_at_a_time_it_ends() {
+    english();
+    let (mut s, _dir) = drawing(&texts(&["teh cat teh", "the cat", "wrod", "the dog"]));
+    let why = refused(&mut s, "spelling.check", json!({ "max": 0 }));
+    assert!(why.contains("`max` must be a whole number from 1 to 10000"), "{why}");
+    let whole = run(&mut s, "spelling.check", json!({ "suggestions": 0 }))["findings"].clone();
+    let all = whole.as_array().unwrap();
+    assert_eq!(all.len(), 3);
+    let (mut from, mut found, mut calls) = (Value::Null, Vec::new(), 0);
+    loop {
+        calls += 1;
+        assert!(calls <= all.len() + 1, "the calls do not end: {found:?}");
+        let answer = run(&mut s, "spelling.check", json!({ "max": 1, "from": from, "suggestions": 0 }));
+        found.extend(answer["findings"].as_array().unwrap().iter().cloned());
+        if answer["more"] == json!(false) {
+            break;
+        }
+        from = answer["resume"].clone();
+    }
+    assert_eq!(calls, all.len() + 1);
+    assert_eq!(&found, all);
 }

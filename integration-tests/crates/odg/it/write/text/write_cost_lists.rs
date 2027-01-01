@@ -187,9 +187,9 @@ fn the_numbers_tried_for_a_face_name_stop_at_the_step_cap() {
     assert!(work.steps_used() <= 1_010, "{} steps taken for a cap of 1,000", work.steps_used());
 }
 
-/// Each attribute of a list style is charged: its own three, the label's indent and margin (one each, and three more for the two elements that hold them), the
-/// face and the size of the bullet, which is said for each script type (the mutation of `list_style`). The rows of the text ride for the first time, so the save is made in two passes, the second
-/// with their fingerprint, and both are charged.
+/// What the cells of a list's row add to the attributes written: the paragraph's margin when the row has a left indent, and the face of the bullet. The first-line indent is in the paragraph's style
+/// of every bulleted line, and the level states its widths and its size whatever the row holds (the unit test of `list_markup` counts those). The rows of the text ride for the first time, so the save is
+/// made in two passes, the second with their fingerprint, and both are charged.
 #[test]
 fn each_attribute_of_a_list_style_is_charged() {
     let attributes = |cells: &[(&str, f64)], words: &[(&str, &str)]| {
@@ -203,14 +203,21 @@ fn each_attribute_of_a_list_style_is_charged() {
         counted(&o).0.attributes_written
     };
     const PASSES: u64 = 2;
-    let base = attributes(&[], &[]);
-    assert_eq!(attributes(&[("IndFirst", -0.25)], &[]) - base, 4 * PASSES, "an indent and the two elements");
-    assert_eq!(attributes(&[("IndLeft", 0.5)], &[]) - base, 4 * PASSES, "a margin and the two elements");
-    assert_eq!(attributes(&[("IndFirst", -0.25), ("IndLeft", 0.5)], &[]) - base, 5 * PASSES, "both, and the two elements once");
-    assert_eq!(attributes(&[], &[("BulletFont", "Symbol")]) - base, PASSES, "a face the file declares");
-    assert_eq!(attributes(&[("BulletFontSize", 0.125)], &[]) - base, 3 * PASSES, "a size, for each script type");
-    let all = attributes(&[("IndFirst", -0.25), ("IndLeft", 0.5), ("BulletFontSize", 0.125)], &[("BulletFont", "Symbol")]);
-    assert_eq!(all - base, 9 * PASSES, "all of them");
+    // A mark of the seven is written in the symbol face, of two attributes; a mark of the row's own is written in no face, and the rest is counted from it.
+    let own = |cells: &[(&str, f64)], words: &[(&str, &str)]| {
+        let mut all = vec![("BulletStr", "x")];
+        all.extend_from_slice(words);
+        attributes(cells, &all)
+    };
+    let base = own(&[], &[]);
+    assert_eq!(attributes(&[], &[]) - base, 2 * PASSES, "the symbol face and its character set");
+    assert_eq!(own(&[("IndFirst", -0.25)], &[]) - base, 0, "an indent is stated with or without the cell");
+    assert_eq!(own(&[("IndLeft", 0.5)], &[]) - base, PASSES, "a margin of the paragraph");
+    assert_eq!(own(&[("IndFirst", -0.25), ("IndLeft", 0.5)], &[]) - base, PASSES, "the margin once");
+    assert_eq!(own(&[], &[("BulletFont", "Symbol")]) - base, PASSES, "a face the file declares");
+    assert_eq!(own(&[("BulletFontSize", 0.125)], &[]) - base, 0, "a size is stated with or without the cell");
+    let all = own(&[("IndFirst", -0.25), ("IndLeft", 0.5), ("BulletFontSize", 0.125)], &[("BulletFont", "Symbol")]);
+    assert_eq!(all - base, 2 * PASSES, "all of them");
 }
 
 #[test]

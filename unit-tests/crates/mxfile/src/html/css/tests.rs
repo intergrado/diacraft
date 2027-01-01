@@ -54,18 +54,18 @@ fn colour_cases(case: &str) -> Vec<(&'static str, Option<Rgb>)> {
 fn read(style: &str, block: bool) -> (RunFmt, Option<Align>) {
     let mut fmt = RunFmt::default();
     let mut align = None;
-    apply(style, &Ctx { base_px: 12.0, max_px: 10_000_000.0, block }, &mut fmt, &mut align);
+    apply(style, &Ctx { parent_px: 12.0, max_px: 10_000_000.0, block }, &mut fmt, &mut align, &mut BoxStyle::default());
     (fmt, align)
 }
 
 #[test]
 fn the_sizes_of_font_1_to_7_are_the_specifications_and_the_rest_are_clamped() {
-    let want = [12.0, 14.2, 16.0, 19.2, 24.0, 32.0, 48.0];
+    let want = [10.0, 13.0, 16.0, 18.0, 24.0, 32.0, 48.0];
     for (n, px) in (1..=7).zip(want) {
         assert_eq!(html_font_px(n), px, "size {n}");
     }
     for n in [i32::MIN, -5, 0] {
-        assert_eq!(html_font_px(n), 12.0);
+        assert_eq!(html_font_px(n), 10.0);
     }
     for n in [8, 9, 100, i32::MAX] {
         assert_eq!(html_font_px(n), 48.0);
@@ -98,7 +98,10 @@ fn lengths_are_px_pt_and_em_of_the_base() {
     assert_eq!(px("1.5em"), Some(18.0));
     assert_eq!(px(".5em"), Some(6.0));
     assert_eq!(px("+10px"), Some(10.0));
-    for bad in ["", "px", "20", "20%", "20rem", "20vw", "-5px", "0px", "1e3px", "large", "abc", "1..2px", "20 px", "20px20", "infinitypx"] {
+    assert_eq!(px("20%"), Some(2.4));
+    assert_eq!(px("20rem"), Some(320.0));
+    assert_eq!(px("1e2px"), Some(100.0));
+    for bad in ["", "px", "20", "20vw", "-5px", "0px", "large", "abc", "1..2px", "20 px", "20px20", "infinitypx"] {
         assert_eq!(px(bad), None, "{bad:?}");
     }
     assert_eq!(px("99999px"), Some(1000.0), "past the cap: the cap");
@@ -132,9 +135,14 @@ fn the_seven_properties_are_read_and_the_others_are_not() {
 fn a_text_align_on_what_is_no_block_is_not_read() {
     assert_eq!(read("text-align: right", false).1, None);
     assert_eq!(read("text-align: right", true).1, Some(Align::Right));
-    for (v, want) in
-        [("left", Some(Align::Left)), ("START", Some(Align::Left)), ("end", Some(Align::Right)), ("justify", None), ("", None), ("middle", None)]
-    {
+    for (v, want) in [
+        ("left", Some(Align::Left)),
+        ("START", Some(Align::Left)),
+        ("end", Some(Align::Right)),
+        ("justify", Some(Align::Justify)),
+        ("", None),
+        ("middle", None),
+    ] {
         assert_eq!(read(&format!("text-align:{v}"), true).1, want, "{v}");
     }
 }

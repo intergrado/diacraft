@@ -8,11 +8,15 @@
 //! ([`WriteWork::scan_bytes`], [`WriteWork::elements_walked`], [`WriteWork::attribute_bytes`]); a part past a cap is refused as the scan reaches it,
 //! and a namespace lookup is a read of a shared snapshot ([`Scopes`]).
 mod close;
+mod definitions;
+mod ids;
+mod kid;
 mod kind;
 mod open;
 mod scan_link;
 mod scan_page;
 mod scopes;
+mod tables;
 mod text_place;
 
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -21,22 +25,27 @@ use diacraft_container::Work;
 use diacraft_container::xml_scan::{AttrSpan, Tag, TagKind, is_blank, scan_tags};
 
 use crate::limits::Limits;
-use crate::read::values::names::{Ns, ns_of_uri};
+use crate::read::values::names::{LOEXT_URI, Ns, ns_of_uri};
 use crate::write::{WriteError, WriteWork, splice};
+pub(crate) use ids::IdRef;
 pub(crate) use kind::Kind;
 pub(crate) use scan_link::ScanLink;
 pub(crate) use scan_page::ScanPage;
 pub(crate) use scopes::Scopes;
+use tables::OpenCell;
+pub(crate) use tables::{CellTag, ColumnTag, RowTag, TableTag};
 use text_place::TextPlace;
 
 pub(crate) use crate::ns::{
-    DR3D as DR3D_URI, DRAW as DRAW_URI, FO as FO_URI, OFFICE as OFFICE_URI, STYLE as STYLE_URI, SVG as SVG_URI, TEXT as TEXT_URI,
+    DR3D as DR3D_URI, DRAW as DRAW_URI, FO as FO_URI, OFFICE as OFFICE_URI, STYLE as STYLE_URI, SVG as SVG_URI, TABLE as TABLE_URI, TEXT as TEXT_URI,
 };
 /// The URI of DiaCraft's extension: the scan keeps the least prefix bound to it, as it does for ODF's own, so that an attribute of
 /// the extension is written under the prefix the place already binds.
 pub(crate) const DIACRAFT_URI: &str = diacraft_doc::DIACRAFT_URN;
-/// How many namespaces the scan keeps the least prefix of: ODF's `draw`, `svg`, `fo`, `style`, `text` and `dr3d`, and DiaCraft's.
-pub(crate) const ODF_NAMESPACES: usize = 7;
+/// The prefix LibreOffice declares its extension under, and the writer too where a file binds none to it.
+pub(crate) const LOEXT_PREFIX: &str = "loext";
+/// How many namespaces the scan keeps the least prefix of: ODF's `draw`, `svg`, `fo`, `style`, `text`, `table` and `dr3d`, DiaCraft's, and LibreOffice's extension.
+pub(crate) const ODF_NAMESPACES: usize = 9;
 
 /// The most namespace declarations a scan keeps: a real part declares a few dozen. Past it the part is refused, so that no chain a prefix is
 /// looked up in is long.
@@ -48,17 +57,8 @@ const MOST_STYLES: usize = 1_000_000;
 /// The most `href` attributes a scan keeps.
 const MOST_REFERENCES: usize = 4_000_000;
 
-/// The most font faces a scan keeps.
-const MOST_FACES: usize = 100_000;
-
-/// The most markers a scan keeps.
-const MOST_MARKERS: usize = 100_000;
-
 /// The most `draw:layer` elements of the document's layer set the scan notes: as many as a page's `Layer` section holds rows (the reader refuses a set of more).
 const MOST_LAYERS: usize = diacraft_doc::MAX_ROWS_PER_SECTION;
-
-/// The most common styles a part's scan keeps: the most style sheets a drawing holds (the reader refuses a file of more).
-const MOST_COMMON_STYLES: usize = diacraft_doc::MAX_STYLES;
 
 /// The prefixes the element that holds the pages binds to the three namespaces an annotation's elements are in that the scan does not track in every scope.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -219,24 +219,9 @@ pub(crate) struct AutoStyles {
     pub scope: u32,
     /// The qualified name as written, which a tag that is written empty is opened and closed under.
     pub qname: String,
-    /// The part has no such element: this one is the place a save makes it in (`open`, `close_start` and `end` are all the start of `office:body`), and
+    /// The part has no such element: this one is the place a save makes it in (`open`, `close_start` and `end` are all the start of the child it goes before), and
     /// the element is written, with the styles put in it, only if a style is put in it (`write::styles`).
     pub made: bool,
-}
-
-/// The `office:body` of `content.xml`: where a part that has no `office:automatic-styles` gets one (before the body, after `office:font-face-decls`, where the
-/// schema puts it).
-#[derive(Clone, Debug)]
-pub(crate) struct BodyAt {
-    /// Where the body's start tag starts.
-    pub start: usize,
-    /// The body's qualified name as written; the new element is in the same namespace, so under the same prefix.
-    pub qname: String,
-    /// What the body's start tag sees of the namespace declarations (the scan took it).
-    pub scope: u32,
-    /// The body's own start tag declares a prefix: one that may be the body's own, so the new element, which is not inside the body, cannot be written
-    /// under it.
-    pub declares: bool,
 }
 
 /// What a shape holds that a save may edit inside it, found for the shapes a save asks for.
@@ -252,9 +237,8 @@ pub(crate) enum Kid {
     /// A `text:soft-page-break` between paragraphs (R10 item 1): a direct child of the shape or of its `draw:text-box` (one in a list item is inside the item's unit,
     /// which a paragraph put in goes beside). It is an anchor at the start of the paragraph that follows it: it stays with that paragraph while the plan keeps it (a paragraph put in before it goes before the break), and a block that writes it whole or takes it out carries it over by the mapping.
     Break { lead: usize, end: usize },
-    /// The outermost `text:list` of a shape's text: a paragraph in a list of any depth is inside it, and the place outside it is where a paragraph that is not
-    /// the list's goes.
-    List { lead: usize, end: usize },
+    /// The outermost `text:list` of a shape's text: a paragraph in a list of any depth is inside it, and the place outside it is where a paragraph that is not the list's goes. `scope` is the scope its own start tag sees.
+    List { lead: usize, end: usize, scope: u32 },
     /// `svg:title` or `svg:desc`, a direct child of the shape: `desc` says which, `lead` is where its unit starts (the white space before it) and `end` where the
     /// element ends, and `content` is what is between its tags. `plain` is whether the reader reads it as a row: character data and some of it, and no attribute but a declaration.
     Alt { desc: bool, plain: bool, lead: usize, end: usize, content: (usize, usize) },
@@ -307,7 +291,7 @@ pub(crate) enum Holder {
     Other,
 }
 
-/// A child of a flat drawing's root, `office:document`: where its start tag starts (a place a save may put another child before it), the namespaces its start tag
+/// A child of a part's root: where its start tag starts (a place a save may put another child before it), the namespaces its start tag
 /// sees, its qualified name as written, and whether its start tag declares a prefix of its own.
 #[derive(Clone, Debug)]
 pub(crate) struct RootChild {
@@ -320,9 +304,9 @@ pub(crate) struct RootChild {
 /// What a scan of a part found.
 #[derive(Default)]
 pub(crate) struct Scan {
-    /// The root is `office:document`: the part is a flat drawing, whose children [`Scan::children`] holds.
+    /// The root is `office:document`: the part is a flat drawing.
     pub flat: bool,
-    /// For a flat drawing, when the scan was asked for the styles: the first of each of the eight children, by [`crate::package::flat::Child::rank`].
+    /// The first of each of the root's children that R30 names, by [`crate::package::flat::Child::rank`].
     pub children: [Option<RootChild>; 8],
     pub pages: Vec<ScanPage>,
     pub scopes: Scopes,
@@ -348,17 +332,21 @@ pub(crate) struct Scan {
     pub marker_refs: BTreeSet<splice::styles::markers::Def>,
     /// The font faces the part declares, when the scan was asked for the styles.
     pub faces: Vec<FaceDef>,
-    /// `office:body` of `content.xml`, when the scan was asked for the styles.
-    pub body: Option<BodyAt>,
     /// What the start tag of the first `office:drawing` of `content.xml` sees of the namespace declarations (the scope a page put in it sees), when the scan was asked for the
     /// styles.
     pub drawing_scope: Option<u32>,
     /// The `office:version` the part's root declares, `None` when it declares none.
     pub version: Option<String>,
+    /// The root's start tag, from its `<` to after its `>`: where a declaration for the whole part goes.
+    pub root: Option<(usize, usize)>,
     pub kids: Vec<Kid>,
     /// The largest number in an id of the form `id` and digits that an `xml:id` or `draw:id` of the part holds, when the scan was asked for the
-    /// styles: a new id is one more.
+    /// styles or for references: a new id is one more.
     pub max_id: u64,
+    /// The tables of the frames the scan was asked for ([`Ask::tables`]), in the order of the part.
+    pub tables: Vec<TableTag>,
+    /// The attributes that refer to a shape by one of the ids the scan was asked about ([`Ask::refs_to`]), in the order of the part.
+    pub id_refs: Vec<IdRef>,
 }
 
 /// What a scan is asked to find besides the shape elements.
@@ -368,6 +356,8 @@ pub(crate) struct Ask {
     pub styles: bool,
     /// The shapes to look inside, by the page's place in the part and the shape's ordinal: their paragraphs and their enhanced geometry.
     pub inside: HashSet<(usize, u32)>,
+    /// The frames among [`Ask::inside`] whose tables' rows and cells are noted.
+    pub tables: HashSet<(usize, u32)>,
     /// The pages, by their place in the part, whose own layer set's layers are noted ([`ScanPage::layers`]).
     pub page_layers: HashSet<usize>,
     /// The pages, by their place in the part, whose annotation children are noted ([`ScanPage::annotations`]).
@@ -378,6 +368,8 @@ pub(crate) struct Ask {
     /// The bindings of the element that holds the pages are taken, as the model path's scan takes them whatever is asked: a save into a file that puts a new shape which keeps the markup of its file
     /// (a callout, a dimension line or a 3-D scene a duplicate was made of) writes that markup against them.
     pub holder: bool,
+    /// The ids that the attributes referring to a shape are noted of ([`Scan::id_refs`]), with [`Ask::holder`]; the largest number of an id is noted beside them ([`Scan::max_id`]).
+    pub refs_to: HashSet<String>,
 }
 
 /// Which part is scanned: it says where the pages are.
@@ -431,8 +423,8 @@ enum Role {
 struct Binding {
     ns: Ns,
     odf: Option<usize>,
-    /// The URI is one of the two W3C ones the reader folds into ODF's own.
-    w3c: bool,
+    /// The URI is told apart from the others that read as the same vocabulary: one of the two W3C ones the reader folds into ODF's own, or LibreOffice's extension among the foreign ones.
+    apart: bool,
     /// The URI, by its place in [`Scanner::uris`].
     uri: u32,
 }
@@ -471,7 +463,7 @@ struct Scanner<'a> {
     stack: Vec<Frame>,
     /// Each prefix in force, to what it is bound to, the innermost last.
     bound: HashMap<String, Vec<Binding>>,
-    /// The prefixes in force that are bound to ODF's drawing namespace and to its svg namespace, in order: the first of each is the least.
+    /// The prefixes in force that are bound to ODF's namespaces ([`odf_kind`]), in order: the first of each is the least.
     odf: [BTreeSet<String>; ODF_NAMESPACES],
     /// Namespace declarations met so far.
     decls: usize,
@@ -485,6 +477,8 @@ struct Scanner<'a> {
     ask: &'a Ask,
     /// The shape being looked inside, by page and ordinal, and where its kids start in `Scan::kids`.
     inside: Option<((usize, u32), u32)>,
+    /// The table cell being looked inside.
+    open_cell: Option<OpenCell>,
 }
 
 impl Scanner<'_> {
@@ -529,7 +523,7 @@ impl Scanner<'_> {
         if let Some(hidden) = stack.last().and_then(|b| b.odf) {
             self.odf[hidden].remove(prefix);
         }
-        stack.push(Binding { ns: ns_of_uri(uri), odf, w3c: is_w3c(uri), uri: at });
+        stack.push(Binding { ns: ns_of_uri(uri), odf, apart: is_w3c(uri) || uri == LOEXT_URI, uri: at });
         // The default namespace has no prefix to write a name under.
         if let (Some(kind), false) = (odf, prefix.is_empty()) {
             self.odf[kind].insert(prefix.to_owned());
@@ -569,7 +563,10 @@ impl Scanner<'_> {
             self.work.step();
             self.work.check_steps()?;
             let uri = crate::package::unescape(self.bytes.get(a.value.0..a.value.1).unwrap_or_default());
-            self.scan.scopes.declared.insert(prefix.clone());
+            self.scan.scopes.note_declared(&prefix);
+            if prefix == LOEXT_PREFIX && uri != LOEXT_URI {
+                self.scan.scopes.loext_elsewhere = true;
+            }
             // The URI is kept only where the holder's bindings are taken (the model path's): a save into a file walks and keeps what it did.
             let keeps = self.work.model_path || self.ask.holder;
             let at = if keeps { u32::try_from(self.uris.len()).unwrap_or(u32::MAX) } else { u32::MAX };
@@ -594,12 +591,12 @@ impl Scanner<'_> {
             if prefix == "xmlns" {
                 continue;
             }
-            let (ns, w3c) = if prefix == "xml" {
+            let (ns, apart) = if prefix == "xml" {
                 (Ns::Xml, false)
             } else {
-                self.bound.get(prefix).and_then(|stack| stack.last()).map_or((Ns::None, false), |b| (b.ns, b.w3c))
+                self.bound.get(prefix).and_then(|stack| stack.last()).map_or((Ns::None, false), |b| (b.ns, b.apart))
             };
-            self.used.push(((a.name.0, a.name.0 + colon), ns, w3c));
+            self.used.push(((a.name.0, a.name.0 + colon), ns, apart));
         }
         let odf: [Option<&str>; ODF_NAMESPACES] = std::array::from_fn(|k| self.odf.get(k).and_then(|set| set.iter().next()).map(String::as_str));
         let scope = self.scan.scopes.scope_of(self.last_scope, bytes, &self.used, &odf)?;
@@ -612,7 +609,7 @@ impl Scanner<'_> {
             return Err(WriteError::Mismatch("the part's tags do not nest as they were counted"));
         }
         open::attributes(self, tag)?;
-        let declared = open::declared(self)?;
+        let declared = open::declared(self, tag.start)?;
         let (ns, local) = self.ns_of(tag.name, false);
         let parent = self.stack.last();
         let role = self.role(parent.map(|f| (f.role, f.counting)), ns, local, tag.depth);
@@ -633,7 +630,7 @@ impl Scanner<'_> {
             leading: parent.is_some_and(|f| f.role == Role::Page)
                 && matches!((ns, local), (Ns::Svg, "title" | "desc") | (Ns::Draw, "layer-set") | (Ns::Office, "forms")),
         };
-        open::flat_root(self, tag, role, (ns, local), &frame)?;
+        open::root_child(self, tag, role, (ns, local), &frame)?;
         open::open_role(self, tag, role, parent_def, &mut frame)?;
         open::inside(self, tag, role, (ns, local), &mut frame)?;
         self.note_hrefs(&frame, ns, local)?;
@@ -750,30 +747,6 @@ impl Scanner<'_> {
         Ok(())
     }
 
-    /// Notes the largest number among the ids (`xml:id`, `draw:id`) of the form `id` and digits on the tag being scanned.
-    fn note_ids(&mut self) {
-        let mut best = self.scan.max_id;
-        for a in &self.spans {
-            let Some(name) = self.bytes.get(a.name.0..a.name.1).and_then(|n| std::str::from_utf8(n).ok()) else { continue };
-            if !name.ends_with(":id") {
-                continue;
-            }
-            let (ns, local) = self.ns_of(name, true);
-            if local != "id" || !matches!(ns, Ns::Xml | Ns::Draw) {
-                continue;
-            }
-            let value = self.bytes.get(a.value.0..a.value.1).and_then(|v| std::str::from_utf8(v).ok()).unwrap_or_default();
-            if let Some(n) = value
-                .strip_prefix("id")
-                .filter(|d| !d.is_empty() && d.len() <= 18 && d.bytes().all(|b| b.is_ascii_digit()))
-                .and_then(|d| d.parse::<u64>().ok())
-            {
-                best = best.max(n);
-            }
-        }
-        self.scan.max_id = best;
-    }
-
     /// Where the unit of the element whose start tag is `tag` starts: the blank run before it, else the tag.
     fn lead_of(&self, tag: &Tag<'_>) -> usize {
         match tag.text_before {
@@ -825,79 +798,6 @@ impl Scanner<'_> {
         let scope = self.take_scope()?;
         self.scan.doc_layers.try_reserve(1).map_err(|_| starved("memory for the layers of a part", self.scan.doc_layers.len()))?;
         self.scan.doc_layers.push(LayerTag { open: (tag.start, tag.end), scope, name });
-        Ok(())
-    }
-
-    /// `office:styles` of `styles.xml`.
-    fn open_common(&mut self, tag: &Tag<'_>) -> Result<(), WriteError> {
-        let scope = self.take_scope()?;
-        self.scan.common =
-            Some(CommonStyles { open: (tag.start, tag.end), empty: false, close_start: tag.end, end: tag.end, scope, qname: tag.name.to_owned() });
-        Ok(())
-    }
-
-    /// `office:font-face-decls`.
-    fn open_fonts(&mut self, tag: &Tag<'_>) -> Result<(), WriteError> {
-        let scope = self.take_scope()?;
-        self.scan.fonts =
-            Some(FaceDecls { open: (tag.start, tag.end), empty: false, close_start: tag.end, end: tag.end, scope, qname: tag.name.to_owned() });
-        Ok(())
-    }
-
-    /// A `draw:marker` of `office:styles`: its name and the form it draws, and where its unit is.
-    fn open_marker(&mut self, tag: &Tag<'_>) -> Result<(), WriteError> {
-        if self.scan.markers.len() >= MOST_MARKERS {
-            return Err(WriteError::Limit { what: "markers in a part", max: MOST_MARKERS as u64 });
-        }
-        let text = |s: &Self, ns, local: &str| s.attr(ns, local).map(|(_, v)| v);
-        let name = text(self, Ns::Draw, "name").unwrap_or_default();
-        let (view_box, d) = (text(self, Ns::Svg, "viewBox"), text(self, Ns::Svg, "d"));
-        let (lead, end) = (self.lead_of(tag), tag.end);
-        keep(&mut self.scan.markers, MarkerDef { name, view_box, d, lead, end }, "memory for the markers of a part")
-    }
-
-    /// A common `style:style` of `office:styles`: its name and family, and where its unit is.
-    fn open_common_style(&mut self, tag: &Tag<'_>) -> Result<(), WriteError> {
-        if self.scan.common_styles.len() >= MOST_COMMON_STYLES {
-            return Err(WriteError::Limit { what: "common styles in a part", max: MOST_COMMON_STYLES as u64 });
-        }
-        let text = |s: &Self, ns, local: &str| s.attr(ns, local).map(|(_, v)| v).unwrap_or_default();
-        let (name, family) = (text(self, Ns::Style, "name"), text(self, Ns::Style, "family"));
-        let (lead, end) = (self.lead_of(tag), tag.end);
-        keep(&mut self.scan.common_styles, CommonStyleDef { name, family, lead, end }, "memory for the common styles of a part")
-    }
-
-    /// Notes the markers of DiaCraft's own name that the tag being scanned names, by `draw:marker-start` or `draw:marker-end`. The values are
-    /// matched as the reader reads a name, references resolved; at most 45 times 100 are kept.
-    fn note_marker_refs(&mut self) {
-        // The line ends, the gradient and the hatch a fill names, and the dash a line names: each of DiaCraft's own name is a definition a style may be the last to name.
-        for local in ["marker-start", "marker-end", "fill-gradient-name", "fill-hatch-name", "stroke-dash", "fill-image-name"] {
-            let Some((_, value)) = self.attr(Ns::Draw, local) else { continue };
-            if let Some(key) = splice::styles::markers::Def::of_name(&value) {
-                self.scan.marker_refs.insert(key);
-            }
-        }
-    }
-
-    /// A `style:font-face` of `office:font-face-decls`: its name and its family, the quotes and the white space round the family taken off.
-    fn open_face(&mut self) -> Result<(), WriteError> {
-        if self.scan.faces.len() >= MOST_FACES {
-            return Err(WriteError::Limit { what: "font faces in a part", max: MOST_FACES as u64 });
-        }
-        let text = |s: &Self, ns, local: &str| s.attr(ns, local).map(|(_, v)| v);
-        let name = text(self, Ns::Style, "name").unwrap_or_default();
-        let family = text(self, Ns::Svg, "font-family").unwrap_or_default();
-        let family = family.trim().trim_matches(|c| c == '\'' || c == '"').trim().to_owned();
-        keep(&mut self.scan.faces, FaceDef { name, family }, "memory for the font faces of a part")
-    }
-
-    /// `office:body`: where a part with no `office:automatic-styles` gets one, when the scan is asked for the styles.
-    fn open_body(&mut self, tag: &Tag<'_>, frame: &Frame) -> Result<(), WriteError> {
-        if !self.ask.styles {
-            return Ok(());
-        }
-        let scope = self.take_scope()?;
-        self.scan.body = Some(BodyAt { start: tag.start, qname: tag.name.to_owned(), scope, declares: !frame.declared.is_empty() });
         Ok(())
     }
 
@@ -1008,75 +908,6 @@ impl Scanner<'_> {
         Ok(())
     }
 
-    /// An element inside a shape the scan looks inside: its enhanced geometry and its paragraphs.
-    fn open_kid(&mut self, tag: &Tag<'_>, ns: Ns, local: &str, frame: &mut Frame) -> Result<(), WriteError> {
-        // An element inside a list item counts for it, whatever it is: an item with one child that is a paragraph is the paragraph's unit.
-        if let Some(at) = self.stack.last().and_then(|f| f.kid)
-            && let Some(Kid::Item { children, .. }) = self.scan.kids.get_mut(at)
-        {
-            *children = children.saturating_add(1);
-        }
-        // An element inside a title or a description: the reader does not read it as a row.
-        if let Some(at) = self.stack.last().and_then(|f| f.kid)
-            && let Some(Kid::Alt { plain, .. }) = self.scan.kids.get_mut(at)
-        {
-            *plain = false;
-        }
-        let (own, place) = self.stack.last().map_or((false, TextPlace::Apart), |f| (matches!(f.role, Role::Shape(_)), f.text));
-        let kid = match (ns, local) {
-            // What a section, a table or another program's element holds is no text of the shape's, and the reader does not read it as such.
-            (Ns::Text, "p" | "h" | "list" | "list-item" | "list-header") if place == TextPlace::Apart => return Ok(()),
-            (Ns::Text, "soft-page-break") if place != TextPlace::Own => return Ok(()),
-            (Ns::Svg, "title" | "desc") | (Ns::Draw, "glue-point") if !own => return Ok(()),
-            (Ns::Draw, "enhanced-geometry") => {
-                let scope = self.take_scope()?;
-                Kid::Geometry { open: (tag.start, tag.end), empty: false, end: tag.end, scope }
-            }
-            (Ns::Text, "p" | "h") => {
-                let scope = self.take_scope()?;
-                let lead = self.lead_of(tag);
-                let item = self.stack.last().and_then(|f| f.kid).filter(|at| matches!(self.scan.kids.get(*at), Some(Kid::Item { .. })));
-                Kid::Para { open: (tag.start, tag.end), empty: false, close_start: tag.end, end: tag.end, scope, lead, item, list: frame.list }
-            }
-            (Ns::Svg, "title" | "desc") => {
-                let declared_only = self.spans.iter().all(|a| self.bytes.get(a.name.0..a.name.1).is_some_and(|name| name.starts_with(b"xmlns")));
-                Kid::Alt { desc: local == "desc", plain: declared_only, lead: self.lead_of(tag), end: tag.end, content: (tag.end, tag.end) }
-            }
-            (Ns::Draw, "glue-point") => {
-                let scope = self.take_scope()?;
-                Kid::Glue { open: (tag.start, tag.end), lead: self.lead_of(tag), end: tag.end, scope }
-            }
-            (Ns::Text, "soft-page-break") => Kid::Break { lead: self.lead_of(tag), end: tag.end },
-            (Ns::Text, "list-item" | "list-header") => {
-                let lead = self.lead_of(tag);
-                Kid::Item { lead, end: tag.end, children: 0, header: local == "list-header" }
-            }
-            (Ns::Text, "list") => {
-                // The outermost list of the shape's text is a kid; a list in it is inside it.
-                if frame.list.is_some() {
-                    return Ok(());
-                }
-                let lead = self.lead_of(tag);
-                frame.list = Some(self.scan.kids.len());
-                Kid::List { lead, end: tag.end }
-            }
-            _ if self.stack.last().is_some_and(|f| matches!(f.role, Role::Shape(Kind::Frame))) => {
-                let what = match (ns, local) {
-                    (Ns::Draw, "text-box") => ChildKind::TextBox,
-                    (Ns::Draw, "image") => ChildKind::Image,
-                    (Ns::Draw, "object" | "object-ole" | "applet" | "plugin" | "floating-frame") | (Ns::Table, "table") => ChildKind::Object,
-                    (Ns::Office, "event-listeners") => ChildKind::Listeners,
-                    (Ns::Other | Ns::None, _) => ChildKind::Foreign,
-                    _ => ChildKind::Schema,
-                };
-                Kid::Child { what, open: (tag.start, tag.end), lead: self.lead_of(tag), close_start: tag.end, end: tag.end }
-            }
-            _ => return Ok(()),
-        };
-        frame.kid = Some(self.scan.kids.len());
-        keep(&mut self.scan.kids, kid, "memory for what is inside the shapes of a part")
-    }
-
     /// Notes each `xlink:href` of the tag: where it is and what holds it.
     fn note_hrefs(&mut self, frame: &Frame, ns: Ns, local: &str) -> Result<(), WriteError> {
         let holder = match (ns, local) {
@@ -1118,6 +949,7 @@ impl Scanner<'_> {
 
     fn close(&mut self, tag: &Tag<'_>) {
         let Some(frame) = self.stack.pop() else { return };
+        let (ns, local) = self.ns_of(tag.name, false);
         // Undo the declarations the element made: the innermost last.
         for prefix in frame.declared.iter().rev() {
             self.unbind(prefix);
@@ -1132,6 +964,7 @@ impl Scanner<'_> {
         }
         close::roles(self, &frame, (close_start, end, empty));
         close::kid(self, &frame, (close_start, end, empty));
+        tables::closed(self, (ns, local), (close_start, end));
     }
 }
 
@@ -1178,6 +1011,8 @@ fn odf_kind(uri: &str) -> Option<usize> {
         TEXT_URI => Some(4),
         DIACRAFT_URI => Some(5),
         DR3D_URI => Some(6),
+        LOEXT_URI => Some(7),
+        TABLE_URI => Some(8),
         _ => None,
     }
 }
@@ -1206,6 +1041,7 @@ pub(crate) fn scan_part_asking(bytes: &[u8], part: PartKind, ask: &Ask, limits: 
         work,
         ask,
         inside: None,
+        open_cell: None,
     };
     let mut container = Work::default();
     let result = scan_tags(bytes, &limits.container.xml, &mut container, |tag| scanner.visit(tag));

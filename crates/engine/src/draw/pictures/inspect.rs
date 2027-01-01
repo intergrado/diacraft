@@ -1,14 +1,15 @@
 //! What a picture's header says of its size and format.
 
 use super::bytes::{be32, le_i32, le16, le32};
+use super::resolution::{self, Resolution};
 use super::{Format, Info, MAX_PICTURE_PIXELS, PIXELS_PER_INCH, WORDS_FORMATS, cut_short, jpeg_size, no_size, sniff, tiff_size};
-use crate::draw::Problem;
+use crate::draw::{MAX_COORD, Problem};
 
-/// What a picture's header says of it. Refused, in words, for bytes of no format, a header cut short, a size of 0 and a picture of more than [`MAX_PICTURE_PIXELS`] pixels.
+/// What a picture's header says of it, its size by the resolution it states. Refused, in words, for bytes of no format, a header cut short, a size of 0 and a picture of more than [`MAX_PICTURE_PIXELS`] pixels.
 #[expect(
     clippy::cast_possible_truncation,
     clippy::cast_precision_loss,
-    reason = "le16 values are 16-bit, a raster side is at most MAX_PICTURE_PIXELS (16,777,216), and a frame difference of two 32-bit values is below 2^32, exact in f64"
+    reason = "le16 values are 16-bit, and a frame difference of two 32-bit values is below 2^32, exact in f64"
 )]
 pub fn inspect(bytes: &[u8]) -> Result<Info, Problem> {
     if bytes.is_empty() {
@@ -22,18 +23,7 @@ pub fn inspect(bytes: &[u8]) -> Result<Info, Problem> {
             "the file is not a picture DiaCraft holds: it takes {WORDS_FORMATS}, told by the bytes and not by the name"
         )));
     };
-    let pixels = |w: u32, h: u32| -> Result<Info, Problem> {
-        if w == 0 || h == 0 {
-            return Err(no_size());
-        }
-        if u64::from(w) * u64::from(h) > MAX_PICTURE_PIXELS {
-            return Err(Problem::bad(format!(
-                "the picture is {w} by {h} pixels, which is more than the {} megapixels a picture may have",
-                MAX_PICTURE_PIXELS / (1024 * 1024)
-            )));
-        }
-        Ok(Info { format, width: f64::from(w) / PIXELS_PER_INCH, height: f64::from(h) / PIXELS_PER_INCH })
-    };
+    let pixels = |w: u32, h: u32| raster(format, bytes, (w, h));
     match format {
         Format::Png => {
             if bytes.get(12..16) != Some(b"IHDR".as_slice()) {
@@ -73,7 +63,7 @@ pub fn inspect(bytes: &[u8]) -> Result<Info, Problem> {
             if w <= 0 || h <= 0 {
                 return Err(no_size());
             }
-            Ok(Info { format, width: w as f64 / 2_540.0, height: h as f64 / 2_540.0 })
+            Ok(own_size(format, w as f64 / 2_540.0, h as f64 / 2_540.0))
         }
         Format::Wmf => {
             if bytes.starts_with(&[0xD7, 0xCD, 0xC6, 0x9A]) {
@@ -86,13 +76,37 @@ pub fn inspect(bytes: &[u8]) -> Result<Info, Problem> {
                 if w == 0 || h == 0 || per_inch == 0 {
                     return Err(no_size());
                 }
-                Ok(Info { format, width: w as f64 / per_inch as f64, height: h as f64 / per_inch as f64 })
+                Ok(own_size(format, w as f64 / per_inch as f64, h as f64 / per_inch as f64))
             } else {
                 // A WMF that is not placeable says no size: two inches by two.
-                Ok(Info { format, width: 2.0, height: 2.0 })
+                Ok(own_size(format, 2.0, 2.0))
             }
         }
         // `sniff` never says SVG: an SVG is read by `read_picture`.
         Format::Svg => Err(Problem::bad(format!("the file is an SVG drawing, which is not taken here: it takes {WORDS_FORMATS}"))),
     }
+}
+
+/// A bitmap of `w` by `h` pixels: refused for a size of 0 and for too many pixels, else its size by the resolution it states, at 96 to the inch each way it
+/// states none. A size that would pass the largest shape ([`MAX_COORD`]) is no statement at all: it comes in at 96 both ways.
+fn raster(format: Format, bytes: &[u8], (w, h): (u32, u32)) -> Result<Info, Problem> {
+    if w == 0 || h == 0 {
+        return Err(no_size());
+    }
+    if u64::from(w) * u64::from(h) > MAX_PICTURE_PIXELS {
+        return Err(Problem::bad(format!(
+            "the picture is {w} by {h} pixels, which is more than the {} megapixels a picture may have",
+            MAX_PICTURE_PIXELS / (1024 * 1024)
+        )));
+    }
+    let at_96 = (f64::from(w) / PIXELS_PER_INCH, f64::from(h) / PIXELS_PER_INCH);
+    let Resolution { across, down } = resolution::stated(format, bytes);
+    let stated = (f64::from(w) / across.unwrap_or(PIXELS_PER_INCH), f64::from(h) / down.unwrap_or(PIXELS_PER_INCH));
+    let (width, height) = if stated.0 <= MAX_COORD && stated.1 <= MAX_COORD { stated } else { at_96 };
+    Ok(Info { format, width, height, at_96 })
+}
+
+/// A picture whose header says its size as a length, with no pixels: a metafile's.
+fn own_size(format: Format, width: f64, height: f64) -> Info {
+    Info { format, width, height, at_96: (width, height) }
 }

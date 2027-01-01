@@ -1,0 +1,42 @@
+# DiaCraft's Help in French: the topic `cloud`.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the French note of docs/translating.md
+# and by i18n/app/locales/fr/glossary.tsv. No other program's translation was read.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Draw a cloud architecture diagram	Dessiner un diagramme d’architecture cloud
+summary	Find the eighteen cloud stencils, draw services as icons with their names, group them in regions, networks and subnets, and show their status.	Trouvez les dix-huit gabarits cloud, dessinez les services comme icônes nommées, groupez-les en régions, réseaux et sous-réseaux, montrez leur état.
+keywords	cloud, architecture, service, compute, storage, database, network, subnet, region, zone, container, security, status, icon, group	cloud, nuage, informatique en nuage, architecture, service, calcul, stockage, base de données, réseau, sous-réseau, région, zone, conteneur, sécurité, état, icône, groupe
+para	The Network category of **More Shapes** holds eighteen cloud stencils for drawings of cloud architecture:	La catégorie Réseau d’**Autres formes** contient dix-huit gabarits pour les dessins d’architecture cloud :
+item	**Cloud General**	**Cloud General**
+item	**Cloud AI and Machine Learning**	**Cloud AI and Machine Learning**
+item	**Cloud Analytics**	**Cloud Analytics**
+item	**Cloud Applications and Media**	**Cloud Applications and Media**
+item	**Cloud Compute**	**Cloud Compute**
+item	**Cloud Containers**	**Cloud Containers**
+item	**Cloud Databases**	**Cloud Databases**
+item	**Cloud Developer Tools**	**Cloud Developer Tools**
+item	**Cloud Groups**	**Cloud Groups**
+item	**Cloud Integration**	**Cloud Integration**
+item	**Cloud IoT and Edge**	**Cloud IoT and Edge**
+item	**Cloud Management and Governance**	**Cloud Management and Governance**
+item	**Cloud Migration and Transfer**	**Cloud Migration and Transfer**
+item	**Cloud Networking**	**Cloud Networking**
+item	**Cloud Security and Identity**	**Cloud Security and Identity**
+item	**Cloud Specialised Services**	**Cloud Specialised Services**
+item	**Cloud Status Indicators**	**Cloud Status Indicators**
+item	**Cloud Storage**	**Cloud Storage**
+para	Each stencil is closed in a new drawing until you open it, or until a cloud template opens it for you.	Aucun de ces gabarits n’est ouvert dans un nouveau dessin : ouvrez-les, ou partez d’un modèle cloud, qui les ouvre pour vous.
+para	To see each shape first, choose a stencil in [All stencils and their shapes](topic:stencils-all#network).	Pour voir d’abord chaque forme, choisissez un gabarit dans [Tous les gabarits et leurs formes](topic:stencils-all#network).
+para	The shapes name kinds of service, not any company's products, so one drawing can show a system that runs on any cloud.	Les formes nomment des sortes de services, et non les produits d’une entreprise : un même dessin peut montrer un système qui tourne sur n’importe quel cloud.
+heading	Services as icons	Services sous forme d’icônes
+item	Each service is a small icon: a rounded square in its stencil's color with a white picture of the subject. It drops 0.5 inch (12.7 mm) wide; a status indicator drops 0.8 inch (20.3 mm) wide.	Chaque service est une petite icône : un carré arrondi de la couleur de son gabarit, avec une image blanche du sujet. Une icône déposée a 0,5 pouce (12,7 mm) de large, et un indicateur d’état 0,8 pouce (20,3 mm).
+item	The shape's name stands below the picture as its text. Type to change it. Drag the handle at the middle of its bottom edge to move the name.	Le nom de la forme est son texte, sous l’image. Écrivez pour le changer. Faites glisser la poignée au milieu de son bord inférieur pour déplacer le nom.
+item	An icon has four connection points: at the middles of its top, left and right sides, and one under its name.	Une icône a quatre points de connexion : au milieu de ses côtés supérieur, gauche et droit, et un sous son nom.
+item	Search the Shapes window in English by what a service does, such as "queue", "backup" or "speech", to find it while its stencil is closed.	Cherchez dans la fenêtre Formes d’après ce que fait un service, en anglais, comme « queue », « backup » ou « speech », pour le trouver quand son gabarit est fermé.
+heading	Regions, networks and subnets	Régions, réseaux et sous-réseaux
+item	**Cloud Groups** holds containers: the cloud, a region, an availability zone, a virtual network, public and private subnets, security and scaling groups, and plain groups. Each has a heading band with its name and, but on the two plain group containers, a small picture of what it holds.	**Cloud Groups** contient des conteneurs : le cloud, une région, une zone de disponibilité, un réseau virtuel, des sous-réseaux publics et privés, des groupes de sécurité et de mise à l’échelle, et des groupes simples. Chacun a une bande de titre avec son nom et, sauf les deux conteneurs de groupe simples, une petite image de ce qu’il contient.
+item	Drop a container, then drop shapes inside it: they become its members and move with it. A container has twelve connection points, three on each side; the two plain group containers have none and go on the layer **Container**.	Déposez un conteneur, puis déposez des formes à l’intérieur : elles en deviennent membres et se déplacent avec lui. Un conteneur a douze points de connexion, trois de chaque côté ; les deux conteneurs de groupe simples n’en ont pas et vont sur le calque **Container**.
+heading	Status indicators	Indicateurs d’état
+para	**Cloud Status Indicators** holds glyphs such as Running, Stopped, Failed, Warning and Pending. Each comes filled, and many come as an outline too: an outline glyph is drawn in its color on no fill.	**Cloud Status Indicators** contient des symboles comme Running, Stopped, Failed, Warning et Pending. Chacun existe en version pleine, et beaucoup aussi en contour : un symbole en contour est dessiné dans sa couleur, sans remplissage.
+heading	Drawings from other programs	Dessins d’autres programmes
+para	A drawing made in another diagram program can hold the cloud shapes of that program. DiaCraft opens it with those shapes as the drawing has them. It opens the cloud stencil each shape stands for, so that you can add more shapes of the same kinds. A shape that stands for none of DiaCraft's kinds keeps its own picture.	Un dessin créé dans un autre programme de diagrammes peut contenir les formes cloud de ce programme. DiaCraft l’ouvre avec ces formes telles qu’elles sont dans le dessin. Il ouvre le gabarit cloud auquel correspond chaque forme, pour que vous puissiez ajouter d’autres formes des mêmes sortes. Une forme qui ne correspond à aucune sorte de DiaCraft garde sa propre image.
+para	On an icon of a cloud drawing, the line color paints the picture inside it, and the fill paints its tile.	Sur une icône d’un dessin cloud, la couleur de ligne peint l’image à l’intérieur, et le remplissage peint son carré.

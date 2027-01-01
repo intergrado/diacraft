@@ -7,7 +7,7 @@
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
-use diacraft_engine::prefs::my_shapes::{MAX_LISTED, order};
+use diacraft_engine::prefs::my_shapes::{MAX_LISTED, keep_at_most, order};
 use diacraft_engine::prefs::{KeptIn, MyShapesError, MyShapesFile, MyShapesName, MyShapesStore};
 
 use crate::prefs::{MAX_KEYS, Storage, size_words};
@@ -74,7 +74,7 @@ impl<S: Storage> MyShapesStore for BrowserStore<S> {
             files.push(MyShapesFile { name, bytes: u64::try_from(decoded_len(&value)).unwrap_or(u64::MAX) });
         }
         order(&mut files);
-        files.truncate(MAX_LISTED);
+        keep_at_most(&mut files, MAX_LISTED);
         Ok(files)
     }
 

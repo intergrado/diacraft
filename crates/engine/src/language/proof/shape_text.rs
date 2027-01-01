@@ -17,7 +17,7 @@ use diacraft_doc::{CellAddr, Resolver, RowKey, ShapeRef, SheetRef, TextPart};
 use diacraft_proof::{MAX_TEXT_CHARS_CHECKED, Span};
 
 use super::passed::Place;
-use crate::draw::shown_parts_with;
+use crate::draw::stored_parts;
 
 /// The text of one shape.
 pub(crate) struct ShapeText {
@@ -40,7 +40,7 @@ impl ShapeText {
 
 /// The text of the shape at `at`, in a drawing whose language is `document`.
 pub(crate) fn read(res: &Resolver<'_>, at: &ShapeRef, document: &Tag) -> ShapeText {
-    let parts = shown_parts_with(res, at);
+    let parts = stored_parts(res, at);
     let sheet = SheetRef::Shape(at.clone());
     let mut languages: HashMap<u32, Effective> = HashMap::new();
     let mut language_of = |row: u32| {

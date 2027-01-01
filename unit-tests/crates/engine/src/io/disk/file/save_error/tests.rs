@@ -78,3 +78,24 @@ fn a_drawing_opened_through_a_link_is_still_saved_through_it_under_roots() {
     assert_eq!(std::fs::read(base.join("out/other.bin")).unwrap(), b"keep");
     let _ = std::fs::remove_dir_all(&base);
 }
+
+/// A write whose file is in place and whose folder the system did not confirm says so, and is no failure; the other writers of a file are not told (`write_target`). A
+/// write that did not happen is still refused in its own words.
+#[test]
+fn a_write_says_whether_its_folder_was_confirmed_and_write_target_drops_the_word() {
+    use crate::test_support::disk_write::{confirm, leave_unconfirmed};
+    let base = scratch("landed");
+    let _ = std::fs::remove_dir_all(&base);
+    std::fs::create_dir_all(&base).unwrap();
+    let file = base.join("a.bin");
+    assert_eq!(land_target(&file, b"one"), Ok(Landed::Safe));
+    leave_unconfirmed(&base);
+    assert_eq!(land_target(&file, b"two"), Ok(Landed::Unconfirmed));
+    assert_eq!(std::fs::read(&file).unwrap(), b"two", "the file holds the new bytes");
+    write_target(&file, b"three").unwrap();
+    assert_eq!(std::fs::read(&file).unwrap(), b"three");
+    assert_eq!(land_target(&base.join("none/a.bin"), b"four"), Err(SaveError::NoFolder));
+    confirm(&base);
+    assert_eq!(land_target(&file, b"five"), Ok(Landed::Safe));
+    let _ = std::fs::remove_dir_all(&base);
+}

@@ -69,6 +69,19 @@ fn lay(text: &str, c: &CharFormat, p: &ParaFormat, block: &BlockFormat, width: O
     lay_out(&[run(text, c, p)], block, width, &font_db())
 }
 
+/// A line may end behind each hyphen, and between any two ideographs under Japanese: a hundred thousand places are looked at once each.
+#[test]
+fn a_hundred_thousand_places_to_break_are_linear() {
+    let db = db(&[SynthFont::new("H3").ascii(1000).chars("漢", 1000)]);
+    for (name, text, lang) in [("hyphens", "-".repeat(100_000), "en-US"), ("ideographs", "漢".repeat(100_000), "ja-JP")] {
+        let c = CharFormat { size: 0.1, lang: lang.to_owned(), ..cf("H3", 0.0) };
+        let (laid, steps) = counted(name, || lay_out(&[run(&text, &c, &left())], &block(), Some(1.0 + 1e-6), &db));
+        finite(&laid);
+        assert_eq!(laid.lines.len(), 10_000, "{name}");
+        linear(100_000, steps);
+    }
+}
+
 #[test]
 fn a_very_long_run_with_no_break_point_is_linear() {
     let c = cf("H", 12.0);
@@ -80,6 +93,25 @@ fn a_very_long_run_with_no_break_point_is_linear() {
         // 6 points a letter in a measure of 2 inches: twenty-four letters to a line, so the lines are the letters over that.
         assert!(laid.lines.len() >= n / 24 - 1 || laid.lines.len() == limits::MAX_LINES);
     }
+}
+
+#[test]
+fn a_very_long_text_whose_words_stay_whole_is_two_passes_over_it() {
+    let whole = BlockFormat { whole_words: true, ..block() };
+    let c = cf("H", 12.0);
+    let letters = 200_000usize;
+    // One word; a soft hyphen behind every letter; soft hyphens alone; words; a tab behind every letter.
+    for (name, unit, most) in
+        [("a word", "a", 2), ("soft hyphens", "a\u{00AD}", 3), ("hyphens alone", "\u{00AD}", 2), ("words", "abc de ", 3), ("tabs", "a\t", 5)]
+    {
+        let text = unit.repeat(letters / unit.chars().count());
+        let clusters = text.chars().count() as u64;
+        let (laid, steps) = counted(name, || lay(&text, &c, &left(), &whole, Some(2.0)));
+        finite(&laid);
+        assert!((2 * clusters..=most * clusters).contains(&steps), "{name}: {steps} looks at {clusters} clusters");
+    }
+    let laid = lay(&"a".repeat(letters), &c, &left(), &whole, Some(2.0));
+    assert_eq!(laid.lines.len(), 1, "one word is one line");
 }
 
 #[test]
@@ -274,12 +306,13 @@ proptest! {
         flags in 0u8..3,
         bullet in 0u8..9,
         vertical in any::<bool>(),
+        whole_words in any::<bool>(),
     ) {
         let text: String = text.concat();
         let c = CharFormat { size, asian_font: "H".into(), ..cf("H", 12.0) };
         let p = ParaFormat { halign, flags, bullet, bullet_string: if bullet > 7 { "*".into() } else { String::new() }, tabs: vec![diacraft_text::TabStop { position: 0.4, alignment: (halign % 4) }], ..ParaFormat::default() };
         // Down the block as well as across it (`TextDirection` 1): the same text, the same numbers, the same bounds.
-        let laid = lay(&text, &c, &p, &BlockFormat { text_direction: u8::from(vertical), ..block() }, width);
+        let laid = lay(&text, &c, &p, &BlockFormat { text_direction: u8::from(vertical), whole_words, ..block() }, width);
         finite(&laid);
         // The lines' character ranges rise and stay inside the source.
         let total = text.chars().count();

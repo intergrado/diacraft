@@ -4,6 +4,7 @@ use std::collections::HashMap;
 
 use diacraft_doc::Connect;
 
+use super::Jumps;
 use crate::model::connectors::points::{Added, Grid};
 use crate::model::drawing::pages::Bounds;
 use crate::read::geom::{Pt, Rect};
@@ -20,11 +21,13 @@ pub(in crate::model) struct Page {
     pub(super) tied: usize,
     /// The walk's drawing bounds, extended as labels are placed on the resolved routes.
     pub(in crate::model) bounds: Bounds,
+    /// What the connectors ask of line jumps.
+    pub(in crate::model) jumps: Jumps,
 }
 
 impl Page {
     pub(in crate::model) fn new(bounds: Bounds) -> Page {
-        Page { connects: Vec::new(), grids: HashMap::new(), groups: HashMap::new(), tied: 0, bounds }
+        Page { connects: Vec::new(), grids: HashMap::new(), groups: HashMap::new(), tied: 0, bounds, jumps: Jumps::default() }
     }
 
     pub(super) fn label_box(&mut self, centre: Pt, width: f64, height: f64, rotation: f64) {

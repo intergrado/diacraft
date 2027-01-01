@@ -9,7 +9,7 @@
 use serde_json::{Value, json};
 
 use crate::Session;
-use crate::cmd::params::{known_keys, optional_bool, optional_colour, optional_number, optional_whole, required_ids, target_page};
+use crate::cmd::params::{known_keys, optional_bool, optional_colour, optional_number, optional_whole, required_ids, step_label, target_page};
 use crate::cmd::{CommandSpec, has_document, optional_text};
 use crate::error::{Result, bad, shown};
 use crate::formatting::{
@@ -17,6 +17,7 @@ use crate::formatting::{
     SKETCH_MAX_SEED, ShadowFormat, ShadowLook, SketchFormat, SketchFromStyle, SketchHeld, SketchLook, StopFormat, StopLook, THEME_NUMBER_CELLS,
     THEME_NUMBER_MAX, ThemeLink, ThemedEffect, format_gradient, format_quick_style, format_shadow, format_sketch, quick_tiles, shadow_preset,
 };
+use crate::undo_label;
 
 /// The words of `LineCap` (what files draw, whatever MS-VSDX names them), in the order of the cell's numbers.
 pub(in crate::cmd) const CAPS: [&str; 3] = ["round", "flat", "square"];
@@ -44,7 +45,8 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
              rectangular, 13 along the path), which kind and origin name; angle: number, optional. Degrees clockwise from the right as seen on the page, for a linear \
              gradient (90 runs from the top to the bottom); rotate_with_shape: boolean, optional. Whether a fill's gradient turns with the shape (the default of a shape \
              is true); stops: array, optional. From 2 to 10 objects {position: number from 0 to 1, color: text #RRGGBB, transparency: number from 0 to 100, optional, 0 \
-             by default}. They replace the stops the shape has. Turned on with none given, the shape keeps its own, or gets two: its colour and a lighter one",
+             by default}. They replace the stops the shape has. Turned on with none given, the shape keeps its own, or gets two: its colour and a lighter one; label: text, optional. The name of the undo step \
+             (default Gradient, and the Format Shape pane gives Fill Effects or Line Style)",
             has_document,
             shape_gradient
         ),
@@ -78,12 +80,13 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
             "ids: array of whole numbers, the shapes to give the hand-drawn sketch (a group is formatted through the shapes inside it). A shape with LockFormat is not formatted and is listed in the \
              answer's locked, with says, the words of why. A call of only such shapes is refused in words, and a member with LockFromGroupFormat is passed over by a format given to its group; page: \
              whole number, optional. The id of the page (default: the first page holding all the shapes); on: boolean, optional. With false the sketch is turned off (only SketchEnabled is written, so \
-             the shape keeps its other settings), and anything else given turns it on; amount: whole number, optional. The points of each segment that are moved, from 0 to 25 (a number outside is \
-             held to the range), 5 for a shape that holds none of its own; line: number, optional. How far the points of the line move, in percent of the step between them from 0 to 100 (held to the \
+             the shape keeps its other settings), and anything else given turns it on; amount: whole number, optional. How finely each side of the outline is cut into steps, from 0 to 25 (a number outside is \
+             held to the range), 5 for a shape that holds none of its own; line: number, optional. How far the points of the line move, at most this percentage of an inch over the steps of their side, from 0 to 100 (held to the \
              range), 20 for a shape that holds none of its own; fill: number, optional. The same for the outline of the fill, 20 for a shape that holds none of its own; weight: number, optional. What \
              the line is widened by, in points from 0 to 50 (held to the range), 0 for a shape that holds none of its own; seed: whole number, optional, from 0 to 65535 (held to the range). It is \
              which of the sketches is drawn, made from the ids of the page and the shape for a shape that holds none of its own or a 0; new_seed: boolean, optional. With true the seed is the next \
-             after the one the shape holds, not together with seed; only: boolean, optional. With true only the cells of the settings given are written, with no default, as the Format Painter does. \
+             after the one the shape holds, not together with seed; fresh_seed: boolean, optional. With true each shape reached is given a seed drawn at random, never the one it shows, as the \
+             Format Painter does, not together with seed or new_seed; only: boolean, optional. With true only the cells of the settings given are written, with no default, as the Format Painter does. \
              It writes no seed either, except with on true, which keeps the seed the shape holds and gives the first seed to a shape that holds none; theme: object, optional. {cells, quick} as \
              shape.formatting gives it in effects_theme.sketch, how the four amounts follow the theme, as the Format Painter passes them on. Its cells names the cells that are the call THEMEVAL() \
              (SketchAmount, SketchLineChange, SketchFillChange, SketchLineWeight). Its quick is the whole numbers the call reads on the shape (QuickStyleEffectsMatrix, QuickStyleShadowColor and the \
@@ -151,7 +154,7 @@ fn stops_of(p: &Value, cmd: &str) -> Result<Option<Vec<StopFormat>>> {
         let position = item.get("position").and_then(Value::as_f64).filter(|v| (0.0..=1.0).contains(v));
         let position = position.ok_or_else(|| bad(cmd, format!("{} must be a number from 0 to 1", at("position"))))?;
         let colour = item.get("color").and_then(Value::as_str).and_then(Rgb::parse);
-        let colour = colour.ok_or_else(|| bad(cmd, format!("{} must be a colour like #3C78D8", at("color"))))?;
+        let colour = colour.ok_or_else(|| bad(cmd, format!("{} must be a color like #3C78D8", at("color"))))?;
         let transparency = match item.get("transparency") {
             None | Some(Value::Null) => 0.0,
             Some(v) => v
@@ -205,6 +208,7 @@ fn shape_gradient(s: &mut Session, p: &Value) -> Result<Value> {
         stops: stops_of(p, ID)?,
     };
     if format.is_empty() {
+        // i18n: Here "set" is the verb: nothing is to be changed.
         return Err(bad(ID, "nothing to set: give at least one of on, kind, direction, angle, rotate_with_shape or stops"));
     }
     if let Some(angle) = format.angle
@@ -214,7 +218,8 @@ fn shape_gradient(s: &mut Session, p: &Value) -> Result<Value> {
     }
     // A shape with LockFormat is passed over and listed, and a call every shape of which has it is refused.
     let (ids, passed) = crate::cmd::protect::formattable(s, page, &ids, ID)?;
-    let mut out = s.edit_if("Gradient", |doc| {
+    let label = step_label(p, crate::step!("Gradient"), ID)?;
+    let mut out = s.edit_if(label, |doc| {
         let formatted = format_gradient(doc, page, &ids, target, &format).map_err(|problem| problem.into_engine(ID))?;
         Ok((json!({ "page": page, "target": target.word(), "formatted": formatted }), formatted > 0))
     })?;
@@ -245,6 +250,7 @@ fn shape_shadow(s: &mut Session, p: &Value) -> Result<Value> {
     let max = crate::formatting::SHADOW_MAX_POINTS;
     if let Some(on) = optional_bool(p, "on", ID)? {
         format.on = Some(on);
+        format.said_on = on;
     }
     if let Some(c) = optional_colour(p, "color", ID)? {
         format.colour = Some(c);
@@ -270,6 +276,7 @@ fn shape_shadow(s: &mut Session, p: &Value) -> Result<Value> {
         return Err(bad(ID, "`theme` is for a shadow that is on: it cannot be given with `on` false or the preset none"));
     }
     if format.is_empty() {
+        // i18n: Here "set" is the verb: nothing is to be changed.
         return Err(bad(ID, "nothing to set: give at least one of on, preset, color, transparency, size, blur, angle, distance or theme"));
     }
     // A shape with LockFormat is passed over and listed, and a call every shape of which has it is refused.
@@ -391,6 +398,7 @@ fn shape_sketch(s: &mut Session, p: &Value) -> Result<Value> {
         weight: optional_number(p, "weight", ID)?,
         seed: optional_counted(p, "seed", SKETCH_MAX_SEED, ID)?,
         new_seed: optional_bool(p, "new_seed", ID)?.unwrap_or(false),
+        fresh_seed: optional_bool(p, "fresh_seed", ID)?.unwrap_or(false),
         only: optional_bool(p, "only", ID)?.unwrap_or(false),
         theme: theme_param(p, ID, ThemedEffect::Sketch)?,
         from_style: from_style_param(p, ID)?,
@@ -398,17 +406,23 @@ fn shape_sketch(s: &mut Session, p: &Value) -> Result<Value> {
     if format.seed.is_some() && format.new_seed {
         return Err(bad(ID, "give `seed` or `new_seed`, and not both"));
     }
+    if format.fresh_seed && (format.seed.is_some() || format.new_seed) {
+        let other = if format.seed.is_some() { "seed" } else { "new_seed" };
+        return Err(bad(ID, format!("give `{other}` or `fresh_seed`, and not both")));
+    }
     if format.theme.is_some() && format.on == Some(false) {
         return Err(bad(ID, "`theme` is for a sketch that is on: it cannot be given with `on` false"));
     }
     let settings = [format.amount, format.line, format.fill, format.weight, format.seed];
-    if format.on.is_none() && !format.new_seed && format.theme.is_none() && settings.iter().all(Option::is_none) {
-        return Err(bad(ID, "nothing to set: give at least one of on, amount, line, fill, weight, seed, new_seed or theme"));
+    if format.on.is_none() && !format.new_seed && !format.fresh_seed && format.theme.is_none() && settings.iter().all(Option::is_none) {
+        // i18n: Here "set" is the verb: nothing is to be changed.
+        return Err(bad(ID, "nothing to set: give at least one of on, amount, line, fill, weight, seed, new_seed, fresh_seed or theme"));
     }
     // A shape with LockFormat is passed over and listed, and a call every shape of which has it is refused.
     let (ids, passed) = crate::cmd::protect::formattable(s, page, &ids, ID)?;
+    let mut seeds = s.sketch_seeds();
     let mut out = s.edit_if("Sketch", |doc| {
-        let changed = format_sketch(doc, page, &ids, &format).map_err(|problem| problem.into_engine(ID))?;
+        let changed = format_sketch(doc, page, &ids, &format, &mut seeds).map_err(|problem| problem.into_engine(ID))?;
         let any = !changed.is_empty();
         Ok((json!({ "page": page, "formatted": changed.len(), "changed": changed }), any))
     })?;
@@ -435,8 +449,9 @@ fn shape_quick_style(s: &mut Session, p: &Value) -> Result<Value> {
     };
     // A shape with LockFormat is passed over and listed, and a call every shape of which has it is refused.
     let (ids, passed) = crate::cmd::protect::formattable(s, page, &ids, ID)?;
-    let mut out = s.edit_if("Quick Style", |doc| {
-        let formatted = format_quick_style(doc, page, &ids, style).map_err(|problem| problem.into_engine(ID))?;
+    let mut seeds = s.sketch_seeds();
+    let mut out = s.edit_if(undo_label::APPLY_QUICK_STYLES, |doc| {
+        let formatted = format_quick_style(doc, page, &ids, style, &mut seeds).map_err(|problem| problem.into_engine(ID))?;
         Ok((json!({ "page": page, "formatted": formatted, "matrix": style.matrix, "colour": style.colour }), formatted > 0))
     })?;
     crate::cmd::protect::note(&passed, "formatted", &mut out);

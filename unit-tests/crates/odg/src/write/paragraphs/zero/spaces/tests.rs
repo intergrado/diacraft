@@ -10,18 +10,28 @@ fn a_field_a_refresh_changed_lands_on_the_models_field_with_its_new_characters()
     let new = [(0usize, "page 12 of 9")];
     let mut anchors: HashMap<usize, Vec<Zero>> = HashMap::new();
     anchors.insert(0, vec![zero(5, 1, Some("page-number"), 0), zero(10, 1, Some("page-count"), 1)]);
-    let both = [FieldAt { at: 5, len: 2, bytes: (5, 7) }, FieldAt { at: 11, len: 1, bytes: (11, 12) }];
+    let both = [
+        FieldAt { at: 5, len: 2, bytes: (5, 7), ix: 0, kind: Some("page-number") },
+        FieldAt { at: 11, len: 1, bytes: (11, 12), ix: 0, kind: Some("page-count") },
+    ];
+    // What the model held before the refresh: the page number and the page count, each of one character.
+    let held = [
+        FieldAt { at: 5, len: 1, bytes: (5, 6), ix: 0, kind: Some("page-number") },
+        FieldAt { at: 10, len: 1, bytes: (10, 11), ix: 0, kind: Some("page-count") },
+    ];
+    let was: [&[FieldAt]; 1] = [&held];
+    let was_count: [&[FieldAt]; 1] = [&held[1..]];
     let fields: [&[FieldAt]; 1] = [&both];
-    let block = Block { old: &old, new: &new, new_fields: &fields, before: None, after: None };
+    let block = Block { old: &old, new: &new, old_fields: &was, new_fields: &fields, before: None, after: None };
     let (mut landed, mut plain) = (Vec::new(), Vec::new());
     land(&block, &anchors, &mut 0, &mut landed, &mut plain).unwrap();
     assert!(plain.is_empty(), "{plain:?}");
     let got: Vec<(usize, usize, Option<&str>)> = landed.iter().map(|l| (l.zero.at, l.zero.len, l.zero.shown.as_deref())).collect();
     assert_eq!(got, [(5, 2, Some("12")), (11, 1, None)]);
     // The model has the page count only: the changed field has no field to be, and is the new characters with a note.
-    let count_only = [FieldAt { at: 11, len: 1, bytes: (11, 12) }];
+    let count_only = [FieldAt { at: 11, len: 1, bytes: (11, 12), ix: 0, kind: Some("page-count") }];
     let fields: [&[FieldAt]; 1] = [&count_only];
-    let block = Block { old: &old, new: &new, new_fields: &fields, before: None, after: None };
+    let block = Block { old: &old, new: &new, old_fields: &was, new_fields: &fields, before: None, after: None };
     let (mut landed, mut plain) = (Vec::new(), Vec::new());
     land(&block, &anchors, &mut 0, &mut landed, &mut plain).unwrap();
     assert_eq!(plain, ["page-number"]);
@@ -30,17 +40,20 @@ fn a_field_a_refresh_changed_lands_on_the_models_field_with_its_new_characters()
     let mut anchors: HashMap<usize, Vec<Zero>> = HashMap::new();
     anchors.insert(0, vec![zero(5, 1, Some("author-name"), 0), zero(10, 1, Some("page-count"), 1)]);
     let fields: [&[FieldAt]; 1] = [&both];
-    let block = Block { old: &old, new: &new, new_fields: &fields, before: None, after: None };
+    let block = Block { old: &old, new: &new, old_fields: &was_count, new_fields: &fields, before: None, after: None };
     let (mut landed, mut plain) = (Vec::new(), Vec::new());
     land(&block, &anchors, &mut 0, &mut landed, &mut plain).unwrap();
     assert_eq!(plain, ["author-name"]);
     // Characters a field cannot hold as plain text (two spaces in a row) are written as R10 item 4 says.
     let spaced = [(0usize, "page 1  2 of 9")];
-    let wide = [FieldAt { at: 5, len: 4, bytes: (5, 9) }, FieldAt { at: 13, len: 1, bytes: (13, 14) }];
+    let wide = [
+        FieldAt { at: 5, len: 4, bytes: (5, 9), ix: 0, kind: Some("page-number") },
+        FieldAt { at: 13, len: 1, bytes: (13, 14), ix: 0, kind: Some("page-count") },
+    ];
     let fields: [&[FieldAt]; 1] = [&wide];
     let mut anchors: HashMap<usize, Vec<Zero>> = HashMap::new();
     anchors.insert(0, vec![zero(5, 1, Some("page-number"), 0), zero(10, 1, Some("page-count"), 1)]);
-    let block = Block { old: &old, new: &spaced, new_fields: &fields, before: None, after: None };
+    let block = Block { old: &old, new: &spaced, old_fields: &was, new_fields: &fields, before: None, after: None };
     let (mut landed, mut plain) = (Vec::new(), Vec::new());
     land(&block, &anchors, &mut 0, &mut landed, &mut plain).unwrap();
     assert_eq!(plain, ["page-number"]);

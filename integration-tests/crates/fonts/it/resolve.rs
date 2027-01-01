@@ -72,6 +72,13 @@ fn a_name_the_machine_has_gets_its_own_face_whatever_the_case() {
 }
 
 #[test]
+fn a_named_face_whose_name_ends_in_fallback_is_still_drawn() {
+    let db = only(&[face("Plain Han"), face("Some Fallback")]);
+    let r = db.resolve("Some Fallback", REGULAR);
+    assert_eq!((r.face.family(), r.kind), ("Some Fallback", MatchKind::Named));
+}
+
+#[test]
 fn a_missing_name_gets_the_stand_in_for_that_name() {
     // The name is kept by the caller, the glyphs come from the stand-in. The makers' pairs only.
     let db = only(&[face("Carlito"), face("Liberation Sans"), face("Liberation Serif"), face("Liberation Mono"), face("Caladea")]);
@@ -97,6 +104,57 @@ fn the_liberation_faces_stand_in_for_the_faces_their_makers_say_they_match() {
     assert_eq!(stand_ins("liberation sans"), &["arial", "arimo"]);
     assert_eq!(stand_ins("liberation serif"), &["times new roman", "tinos"]);
     assert_eq!(stand_ins("liberation mono"), &["courier new", "cousine"]);
+}
+
+#[test]
+fn a_drawing_naming_caladea_draws_in_cambria_as_its_twin() {
+    // The pair the other way. Caladea is a serif face, so Arial is no stand-in for it.
+    let db = only(&[face("Arial"), face("Cambria")]);
+    for asked in ["Caladea", "  CALADEA  "] {
+        let r = db.resolve(asked, REGULAR);
+        assert_eq!((r.face.family(), r.kind), ("Cambria", MatchKind::StandIn), "{asked:?}");
+    }
+    // A machine that has the face itself takes it.
+    let r = only(&[face("Cambria"), face("Caladea")]).resolve("Caladea", REGULAR);
+    assert_eq!((r.face.family(), r.kind), ("Caladea", MatchKind::Named));
+    assert_eq!(diacraft_fonts::standin::stand_ins("caladea"), &["cambria"]);
+}
+
+#[test]
+fn a_drawing_naming_carlito_draws_in_calibri_as_its_twin() {
+    // The face was already the right one, by the sans default. As the twin, its widths count as the named face's.
+    let db = only(&[face("Arial"), face("Calibri")]);
+    for asked in ["Carlito", "CARLITO"] {
+        let r = db.resolve(asked, REGULAR);
+        assert_eq!((r.face.family(), r.kind), ("Calibri", MatchKind::StandIn), "{asked:?}");
+    }
+    let r = only(&[face("Calibri"), face("Carlito")]).resolve("Carlito", REGULAR);
+    assert_eq!((r.face.family(), r.kind), ("Carlito", MatchKind::Named));
+    assert_eq!(diacraft_fonts::standin::stand_ins("carlito"), &["calibri"]);
+}
+
+#[test]
+fn a_serif_face_with_no_twin_on_the_machine_gets_the_serif_default() {
+    // Caladea is a serif face whose name says nothing: without it and without Cambria it takes the serif default, not the sans one.
+    let db = only(&[face("Arial"), face("Times New Roman")]);
+    let r = db.resolve("Caladea", REGULAR);
+    assert_eq!((r.face.family(), r.kind), ("Times New Roman", MatchKind::Default));
+}
+
+#[test]
+fn dejavu_serif_draws_in_a_serif_face_by_its_class() {
+    // The catalogue's Fernwood theme names DejaVu Serif, which Windows and macOS lack. Its name says serif, so the class picks a
+    // serif face with no row of its own: the machine's own serif face, or the serif default.
+    let cases: [(&[&str], &str); 3] =
+        [(&["Arial", "Georgia", "Cambria"], "Cambria"), (&["Arial", "Georgia"], "Georgia"), (&["Arial", "Times New Roman"], "Times New Roman")];
+    for (families, got) in cases {
+        let fonts: Vec<SynthFont> = families.iter().map(|f| face(f)).collect();
+        let r = only(&fonts).resolve("DejaVu Serif", REGULAR);
+        assert_eq!((r.face.family(), r.kind), (got, MatchKind::Default), "{families:?}");
+    }
+    let own = only(&[face("Arial"), face("DejaVu Serif"), face("Times New Roman")]);
+    let r = own.resolve("DejaVu Serif", REGULAR);
+    assert_eq!((r.face.family(), r.kind), ("DejaVu Serif", MatchKind::Named));
 }
 
 #[test]
@@ -332,6 +390,17 @@ fn a_face_the_machine_has_whose_name_says_its_class_comes_before_the_bundled_one
     assert_ne!(odd.resolve("Something Else", REGULAR).face.family(), "Zapfino");
 }
 
+#[test]
+fn helvetica_is_drawn_in_the_faces_made_for_the_widths_it_shares_with_arial() {
+    // A machine without it took the sans default, Carlito first, whose letters are narrower: a line drawn for Helvetica was shorter.
+    let db = only(&[face("Carlito"), face("Liberation Sans")]);
+    for name in ["Helvetica", "Helvetica Neue"] {
+        let r = db.resolve(name, REGULAR);
+        assert_eq!((r.face.family(), r.kind), ("Liberation Sans", MatchKind::StandIn), "{name:?}");
+    }
+    assert_eq!(only(&[face("Carlito"), face("Arimo")]).resolve("Helvetica", REGULAR).face.family(), "Arimo");
+}
+
 /// The faces of a Mac with nothing added: no Carlito and no Liberation face, but Arial, Times New Roman and Courier New, and
 /// faces whose names say their class ahead of them (a database lists them in the machine's order).
 fn a_mac() -> FontDb {
@@ -355,7 +424,6 @@ fn a_machine_without_the_open_twins_draws_the_default_in_the_face_they_match_not
     for (asked, got) in [
         ("", "Arial"),
         ("Calibri", "Arial"),
-        ("Segoe UI", "Arial"),
         ("Zapfino", "Arial"),
         ("Garamond", "Times New Roman"),
         ("Cambria", "Times New Roman"),
@@ -364,6 +432,9 @@ fn a_machine_without_the_open_twins_draws_the_default_in_the_face_they_match_not
         let r = mac.resolve(asked, REGULAR);
         assert_eq!((r.face.family(), r.kind), (got, MatchKind::Default), "{asked:?}");
     }
+    // Segoe UI takes Arial as its own stand-in, the last of the faces nearest its widths.
+    let r = mac.resolve("Segoe UI", REGULAR);
+    assert_eq!((r.face.family(), r.kind), ("Arial", MatchKind::StandIn));
     // A name the Mac has is still its own face.
     assert_eq!(mac.resolve("Helvetica", REGULAR).kind, MatchKind::Named);
     assert_eq!(mac.resolve("Menlo", REGULAR).face.family(), "Menlo");
@@ -384,10 +455,13 @@ fn the_open_twin_comes_before_the_face_it_matches_and_calibri_before_arial() {
         face("Times New Roman"),
     ]);
     assert_eq!(windows.default_family().as_deref(), Some("Calibri"));
-    for (asked, got) in [("Segoe UI", "Calibri"), ("Garamond", "Times New Roman"), ("Lucida Console", "Courier New")] {
+    for (asked, got) in [("Zapfino", "Calibri"), ("Garamond", "Times New Roman"), ("Lucida Console", "Courier New")] {
         let r = windows.resolve(asked, REGULAR);
         assert_eq!((r.face.family(), r.kind), (got, MatchKind::Default), "{asked:?}");
     }
+    // A name with a stand-in of its own takes that one, before the default of its class.
+    let r = windows.resolve("Segoe UI", REGULAR);
+    assert_eq!((r.face.family(), r.kind), ("Arial", MatchKind::StandIn));
     let with_twins = only(&[face("Arial"), face("Calibri"), face("Carlito"), face("Liberation Serif"), face("Times New Roman")]);
     assert_eq!(with_twins.default_family().as_deref(), Some("Carlito"));
     assert_eq!(with_twins.resolve("Garamond", REGULAR).face.family(), "Liberation Serif");

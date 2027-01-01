@@ -78,8 +78,8 @@ fn the_scripts_the_workflow_and_the_bundle_name_the_same_id() {
     let install = repo_file("packaging/linux/install.sh");
     assert!(install.lines().any(|l| l == format!("id={ID}")), "install.sh installs the entry and the icon under the id");
     let package = repo_file("packaging/package.sh");
-    for name in [format!("{ID}.desktop"), format!("{ID}.png")] {
-        assert!(package.contains(&format!("\"$dir/{name}\"")), "package.sh puts {name} in the download");
+    for path in [format!("applications/{ID}.desktop"), format!("icons/hicolor/256x256/apps/{ID}.png")] {
+        assert!(package.contains(&format!("\"$share/{path}\"")), "package.sh puts {path} in the download's share folder");
     }
     assert!(package.contains(&format!("packaging/linux/{ID}.desktop")), "package.sh takes the entry from the folder of the Linux files");
     let workflow = repo_file(".github/workflows/release.yml");

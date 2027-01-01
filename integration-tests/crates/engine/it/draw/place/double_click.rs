@@ -1,10 +1,10 @@
 //! What a double click on a shape does as far as its `EventDblClick` says (OPENGROUPWIN).
 //!
-//! No group window exists, so a group whose cell calls `OPENGROUPWIN()` is told so and a shape that is no group is left alone; every other cell is the default. The window's
-//! own tests (`integration-tests/crates/ui-egui/it/edit/group_text/group_text.rs`) hold what the person sees; these hold the reading of the cell.
+//! A group whose cell calls `OPENGROUPWIN()` opens in a window of its own and a shape that is no group is left alone; every other cell is the default. The window's
+//! own tests (`integration-tests/crates/ui-egui/it/edit/words/group_text/group_text.rs`) hold what the person sees; these hold the reading of the cell.
 
 use diacraft_engine::doc::Document;
-use diacraft_engine::draw::double_click::{DoubleClick, NO_GROUP_WINDOWS, on_double_click};
+use diacraft_engine::draw::double_click::{DoubleClick, on_double_click};
 use diacraft_testkit::build::{DocBuilder, MasterBuilder, PageBuilder, ShapeBuilder};
 
 fn page_with(shape: ShapeBuilder) -> Document {
@@ -16,7 +16,7 @@ fn with_event(shape: ShapeBuilder, formula: &str) -> ShapeBuilder {
 }
 
 #[test]
-fn a_group_that_calls_open_group_window_gets_the_status_bar_and_a_shape_that_is_no_group_gets_nothing() {
+fn a_group_that_calls_open_group_window_opens_its_window_and_a_shape_that_is_no_group_gets_nothing() {
     for formula in
         ["OPENGROUPWIN()", "_OPENGROUPWIN()", "openGroupWin()", "IF(1,OPENGROUPWIN(),OPENTEXTWIN())", "1+SUM(2,OPENGROUPWIN())", "-OPENGROUPWIN()"]
     {
@@ -28,19 +28,24 @@ fn a_group_that_calls_open_group_window_gets_the_status_bar_and_a_shape_that_is_
 }
 
 #[test]
-fn any_other_cell_is_the_default_and_edits_the_text() {
-    // A call of something else, a name that only holds the word, a call with a qualifier (another sheet's function), a formula that does not parse, no cell, and no shape.
-    for formula in ["OPENTEXTWIN()", "DEFAULTEVENT()", "0", "OPENGROUPWINDOW()", "Sheet.5!OPENGROUPWIN()", "OPENGROUPWIN(", "User.OPENGROUPWIN"] {
+fn any_other_call_edits_the_text_and_the_default_leaves_a_group_shut() {
+    // A call of something else, a name that only holds the word, a call with a qualifier (another sheet's function) and a formula that does not parse.
+    for formula in ["OPENTEXTWIN()", "OPENGROUPWINDOW()", "Sheet.5!OPENGROUPWIN()", "OPENGROUPWIN(", "User.OPENGROUPWIN"] {
         let doc = page_with(with_event(ShapeBuilder::new(1).group(), formula));
         assert_eq!(on_double_click(&doc, 1, 1), DoubleClick::EditText, "{formula}");
     }
+    let zero = page_with(with_event(ShapeBuilder::new(1).group(), "0"));
+    assert_eq!(on_double_click(&zero, 1, 1), DoubleClick::Nothing, "a 0 does nothing");
+    // No cell and `DEFAULTEVENT()` are the default, which opens no text on a group.
+    let preset = page_with(with_event(ShapeBuilder::new(1).group(), "DEFAULTEVENT()"));
+    assert_eq!(on_double_click(&preset, 1, 1), DoubleClick::ShutGroup, "DEFAULTEVENT() on a group");
     let none = page_with(ShapeBuilder::new(1).group());
-    assert_eq!(on_double_click(&none, 1, 1), DoubleClick::EditText, "no cell");
+    assert_eq!(on_double_click(&none, 1, 1), DoubleClick::ShutGroup, "no cell on a group");
     assert_eq!(on_double_click(&none, 1, 99), DoubleClick::EditText, "no such shape");
     assert_eq!(on_double_click(&none, 7, 1), DoubleClick::EditText, "no such page");
 }
 
-/// A cell that a master holds is the instance's (`EventDblClick` is found by inheritance), as 132 master shapes of the files hold it: the group made from the master is told.
+/// A cell that a master holds is the instance's (`EventDblClick` is found by inheritance), as 132 master shapes of the files hold it: the group made from the master opens its window.
 #[test]
 fn the_cell_is_read_through_the_master() {
     let master = MasterBuilder::new().shape(with_event(ShapeBuilder::new(1).group(), "OPENGROUPWIN()"));
@@ -59,10 +64,4 @@ fn a_chain_as_deep_as_a_formula_goes_is_walked_and_a_deeper_one_is_the_default()
     assert_eq!(on_double_click(&missed, 1, 1), DoubleClick::EditText);
     let too_deep = page_with(with_event(ShapeBuilder::new(1).group(), &chain(4_000, "OPENGROUPWIN()")));
     assert_eq!(on_double_click(&too_deep, 1, 1), DoubleClick::EditText, "a formula past the depth does not parse, and an unparsed cell says nothing");
-}
-
-#[test]
-fn the_words_say_there_are_no_group_windows() {
-    assert!(NO_GROUP_WINDOWS.contains("no group windows"), "{NO_GROUP_WINDOWS}");
-    assert!(NO_GROUP_WINDOWS.contains("group window"), "{NO_GROUP_WINDOWS}");
 }

@@ -101,7 +101,7 @@ fn entry_changes_nothing_but_the_quotes_a_shapes_name_does_not_need() {
     entered(&mut s, "='Door'.3!Width", "Door.3!Width", 3.0);
     entered(&mut s, "=LEN(\"'Step.3'!Width\")+'Step.3'!Width", "LEN(\"'Step.3'!Width\")+Step.3!Width", 44.0);
     entered(&mut s, "=LEN('Step.3'!SHAPETEXT(TheText))+'Step.3'!Width", "LEN(Step.3!SHAPETEXT(TheText))+Step.3!Width", 30.0);
-    entered(&mut s, "=Pages['Page-1']!'Step.3'!Width", "Pages['Page-1']!Step.3!Width", 30.0);
+    entered(&mut s, "=Pages['Page-1']!'Step.3'!Width", "Pages[Page-1]!Step.3!Width", 30.0);
     // A name that needs its quotes keeps them: a hyphen, a section word, a function's name, a name whose bare form reads another shape (`Sheet.1` is the shape of `ID` 1) and
     // the words that are no shape's name.
     entered(&mut s, "='Left-Door'!Width", "'Left-Door'!Width", 5.0);

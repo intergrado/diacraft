@@ -47,7 +47,7 @@ impl Walk {
             HeldGroup::Line => Class::DashPatterns,
             HeldGroup::LineEnds => Class::LineEnds,
             HeldGroup::Glue => Class::GlueDirections,
-            HeldGroup::Shadow | HeldGroup::Text | HeldGroup::Frame | HeldGroup::Geometry | HeldGroup::Link => Class::ShapeData,
+            HeldGroup::Shadow | HeldGroup::Text | HeldGroup::Frame | HeldGroup::Geometry | HeldGroup::Link | HeldGroup::Table => Class::ShapeData,
         };
         self.classes.add(class);
     }
@@ -110,7 +110,7 @@ impl Walk {
         }
         if let Some(data) = text.ext.get() {
             let diacraft_doc::ExtData { odf, vsdx: _, native } = data;
-            let OdfText { kept, paragraphs: _ } = odf;
+            let OdfText { kept, paragraphs: _, links: _ } = odf;
             self.kept(kept, Class::ShapeData);
             if odf.is_of_a_file() {
                 self.classes.add(Class::StyleNames);

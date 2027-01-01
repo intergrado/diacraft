@@ -1,5 +1,6 @@
 //! DiaCraft colour: sRGB colours, theme colour slots, the names and values of DrawingML-style colour transforms (tint, shade, luminance
-//! modulation/offset, alpha…), the fixed palette of a colour index and the value of one hexadecimal digit ([`hex_digit`]).
+//! modulation/offset, alpha…), the fixed palette of a colour index, the value of one hexadecimal digit ([`hex_digit`]) and
+//! the black or white of letters that name no colour ([`letters_on`]).
 //!
 //! The colour model is copied from DeckCraft's colour crate (`docs/provenance.md`). Cut: the colour-picker grid and the standard colours,
 //! the preset and system colour name lists, which nothing here reads, the dialog wording of `SchemeSlot::label`, which had no user and no
@@ -10,16 +11,20 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 #![forbid(unsafe_code)]
 
+mod automatic;
 mod color_transform;
 mod css_names;
+mod gradient;
 mod hex_digit;
 mod palette;
 mod rgba;
 mod scheme_slot;
 mod x11_names;
 
+pub use automatic::{letters_on, middle_of, over_white};
 pub use color_transform::ColorTransform;
 pub use css_names::lookup as css_named;
+pub use gradient::colour_between;
 pub use hex_digit::hex_digit;
 pub use palette::{FIXED_PALETTE, fixed_color};
 pub use rgba::{Rgba, gray_pixels, hsl_sectors, luma};

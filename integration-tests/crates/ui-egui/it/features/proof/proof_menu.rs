@@ -169,6 +169,21 @@ fn a_right_click_off_a_marked_word_gives_the_text_rows_alone() {
     assert!(rows(&w).is_empty(), "{:?}", rows(&w));
 }
 
+#[test]
+fn the_menu_of_an_open_text_has_spelling_and_opens_the_spelling_window() {
+    let (mut w, _) = open("cat");
+    let at = w.state().edited_text_caret_rect(3).expect("the box is drawn").center();
+    right_click(&mut w, at);
+    assert!(menu_open(&w), "the menu of the text");
+    let row = w.state().element("menu.TextSpelling").expect("the text menu has a Spelling row");
+    assert!(row.enabled, "the Spelling row is live");
+    assert!(w.query_by_label("Spelling").is_some(), "its caption is Spelling");
+    let rect = row.rect;
+    click(&mut w, rect.center());
+    w.rest();
+    assert!(w.state().spelling_dialog_open(), "the Spelling window opens");
+}
+
 /// Shift+F10 opens the menu about the word at the caret.
 #[test]
 fn shift_f10_offers_the_rows_of_the_word_at_the_caret() {

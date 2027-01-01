@@ -1,0 +1,23 @@
+# Translations of a help topic: context, English and translation, separated by tabs.
+# Original AI-assisted translation written for DiaCraft from the meaning of the English page, by the Spanish style note of docs/translating.md and the glossary
+# of the window's Spanish catalog. No other program's translation was consulted.
+title	Business stencils	Catálogos de Negocios
+summary	Shapes for ideas and plans: brainstorming topics, sticky notes, legend marks, business frameworks such as the 5 Whys, and a node for drill-down diagrams.	Formas para ideas y planes: temas de lluvia de ideas, notas adhesivas, marcas de leyenda, marcos de negocio como los 5 porqués, y un nodo para diagramas de desglose.
+keywords	business, brainstorming, mind map, ideas, topics, sticky notes, notes, board, legend, priority, frameworks, 5 whys, five forces, value chain, marketing mix, strategy, drill down, pivot	negocios, empresa, lluvia de ideas, mapa mental, ideas, temas, notas adhesivas, notas, pizarra, leyenda, prioridad, marcos de negocio, 5 porqués, cinco fuerzas, cadena de valor, mezcla de marketing, estrategia, desglose de datos, foda, dafo
+description	Every shape in DiaCraft's Business stencils, for brainstorming and drill-down diagrams: a picture of each stencil and the names of its shapes.	Todas las formas de los catálogos de Negocios de DiaCraft, para lluvia de ideas y diagramas de desglose: una imagen por catálogo y los nombres de sus formas.
+para	Collect ideas as topics and subtopics, stick notes on a page, or fill in a business framework. Start with [Brainstorming Shapes](stencil:brainstorming) or with the template **Brainstorming Diagram** in File, New. The template **Business Frameworks** opens the frameworks. [Brainstorming, charts and business figures](topic:business-figures) explains how to add topics.	Reúna ideas en temas y subtemas, pegue notas en una página o rellene un marco de negocio. Empiece con [Brainstorming Shapes](stencil:brainstorming) o con la plantilla **Diagrama de lluvia de ideas** en Archivo, Nuevo. La plantilla **Marcos de negocio** abre los marcos. [Lluvia de ideas, gráficos y figuras de negocios](topic:business-figures) explica cómo agregar temas.
+heading	Brainstorming Shapes	Brainstorming Shapes
+para	5 shapes. [Open this stencil](stencil:brainstorming)	5 formas. [Abrir este catálogo](stencil:brainstorming)
+alt	Shapes of Brainstorming Shapes	Formas de Brainstorming Shapes
+heading	Business Frameworks	Business Frameworks
+para	10 shapes. [Open this stencil](stencil:business-frameworks)	10 formas. [Abrir este catálogo](stencil:business-frameworks)
+alt	Shapes of Business Frameworks	Formas de Business Frameworks
+heading	Drill-down Diagram Shapes	Drill-down Diagram Shapes
+para	1 shape. [Open this stencil](stencil:drill-down)	1 forma. [Abrir este catálogo](stencil:drill-down)
+alt	Shapes of Drill-down Diagram Shapes	Formas de Drill-down Diagram Shapes
+heading	Legend Shapes	Legend Shapes
+para	24 shapes. [Open this stencil](stencil:legend)	24 formas. [Abrir este catálogo](stencil:legend)
+alt	Shapes of Legend Shapes	Formas de Legend Shapes
+heading	Sticky Notes	Sticky Notes
+para	12 shapes. [Open this stencil](stencil:sticky-notes)	12 formas. [Abrir este catálogo](stencil:sticky-notes)
+alt	Shapes of Sticky Notes	Formas de Sticky Notes

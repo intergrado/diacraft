@@ -4,7 +4,7 @@ use diacraft_doc::{Master, Resolver, ShapeType};
 
 use crate::draw::MAX_COORD;
 use crate::draw::Problem;
-use crate::draw::drop_scale::{Scaling, size_cells};
+use crate::draw::drop_scale::{Scaling, factor_written, size_cells};
 use crate::draw::worked::Worked;
 
 use super::{Geometry, Layout, MAX_LISTED_MEMBERS, Member, centre_cells, descendants, geometry, is_one_d, number, page_box, top_sheet};
@@ -46,13 +46,15 @@ pub(super) fn layout_one(
         }
         _ => (centre_cells(&g, x, y), None),
     };
-    let Some(exact) = size_cells(worked, &sheet, scaling, line.is_some()) else { return Ok(None) };
+    let Some(sizes) = size_cells(worked, &sheet, scaling, line.is_some()) else { return Ok(None) };
     let below = descendants(shape, MAX_LISTED_MEMBERS);
     Ok(Some(Layout {
         kind: shape.kind.clone(),
         cells,
-        exact,
-        factor: scaling.factor(),
+        exact: Vec::new(),
+        sizes,
+        ratio: scaling.factor(),
+        factor: scaling.factor().and_then(|ratio| factor_written(worked, &sheet, ratio)),
         note,
         ends: line,
         members: Vec::new(),
@@ -112,13 +114,15 @@ pub(super) fn layout_many(
         }
         // The member that stands for a top-level shape is sized as the top-level shape is.
         let Some(sizes) = size_cells(worked, &sheet, scaling, one_d) else { return Ok(None) };
-        exact.extend(sizes);
-        members.push(Member { of: at, cells, exact, factor: scaling.factor(), ends, below });
+        let factor = scaling.factor().and_then(|ratio| factor_written(worked, &sheet, ratio));
+        members.push(Member { of: at, cells, exact, sizes, factor, ends, below });
     }
     Ok(Some(Layout {
         kind: ShapeType::Group,
         cells,
         exact,
+        sizes: Vec::new(),
+        ratio: scaling.factor(),
         factor: scaling.factor(),
         note,
         ends: None,

@@ -2,6 +2,8 @@
 //! through `Session::execute` as the control channel, the CLI and MCP call the commands. The reference's forms the vectors name are
 //! built in the tests: no file of the reference application is used.
 
+mod local_pin;
+
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
@@ -80,8 +82,9 @@ fn items(s: &Session, host: u32) -> Vec<Shape> {
 
 /// The box of a member in the frame of its host: left, bottom, right, top (neither is turned).
 fn local_box(s: &Session, member: u32) -> (f64, f64, f64, f64) {
-    let (x, y, w, h) = (num(s, member, "PinX"), num(s, member, "PinY"), num(s, member, "Width"), num(s, member, "Height"));
-    (x - w * 0.5, y - h * 0.5, x + w * 0.5, y + h * 0.5)
+    let (w, h) = (num(s, member, "Width"), num(s, member, "Height"));
+    let (x, y) = (num(s, member, "PinX") - num(s, member, "LocPinX"), num(s, member, "PinY") - num(s, member, "LocPinY"));
+    (x, y, x + w, y + h)
 }
 
 /// The text of the formula a cell of a shape holds.
@@ -509,7 +512,7 @@ fn items_stacked_at_one_own_place_keep_the_stack_up_and_the_pin_across_refers_to
 }
 
 #[test]
-fn a_callout_offset_moves_an_own_place_in_the_formula_and_a_left_edge_is_then_a_number() {
+fn a_callout_offset_moves_an_item_at_an_own_place_whose_pin_refers_to_the_cells_of_the_place_alone() {
     let mut s = blank_session();
     let a = square(&mut s);
     let moved = |h: &str, v: &str, offset: &str| {
@@ -523,14 +526,16 @@ fn a_callout_offset_moves_an_own_place_in_the_formula_and_a_left_edge_is_then_a_
     close(local_box(&s, found[0].id).0, 1.0 + GAP + 0.125, "Far Right, moved right");
     assert_eq!(cells_of(&formula_of(&found[0], "PinX"), a, "Width"), ACROSS[6], "{}", formula_of(&found[0], "PinX"));
     assert_eq!(formula_of(&found[1], "PinX"), "", "Left Edge, moved left, is a number");
-    close(num(&s, found[1].id, "PinX"), -0.125, "its value");
+    close(num(&s, found[1].id, "PinX"), 0.0, "the edge itself");
+    let edge = local_box(&s, found[1].id);
+    close((edge.0 + edge.2) * 0.5, -0.125, "Left Edge, moved left");
     check_session(&s).unwrap();
 }
 
 #[test]
-fn the_pin_of_an_item_moved_by_a_callout_offset_holds_the_amount_of_the_drawings_units_and_is_still_our_own_after_a_redraw() {
-    // 1/8 in on a US page and 3 mm on a metric one, in the formula and in the number a Left Edge pin holds; a redraw (a resize of the shape) keeps the item where its pins say, as it does for a pin of ours.
-    for (metric, amount, said) in [(false, 0.125, "0.125 in"), (true, 3.0 / 25.4, "0.118110236 in")] {
+fn an_item_moved_by_a_callout_offset_goes_the_amount_of_the_drawings_units_and_its_pin_is_still_our_own_after_a_redraw() {
+    // 1/8 in on a US page and 3 mm on a metric one; the pins hold none of it, and an edit that moves the other way finds them DiaCraft's own.
+    for (metric, amount) in [(false, 0.125), (true, 3.0 / 25.4)] {
         let mut s = blank_session();
         if metric {
             run(&mut s, "page.scale", json!({"page": 1, "paper": 1, "paper_unit": "mm", "drawing": 1, "drawing_unit": "mm"}));
@@ -544,8 +549,10 @@ fn the_pin_of_an_item_moved_by_a_callout_offset_holds_the_amount_of_the_drawings
         define(&mut s, "Off", json!([moved("far_right", "middle", "Right"), moved("left_edge", "bottom_edge", "Left")]));
         give(&mut s, "Off", &[a]);
         let found = items(&s, a);
-        assert!(formula_of(&found[0], "PinX").ends_with(&format!("+{said}")), "{metric}: {}", formula_of(&found[0], "PinX"));
-        close(num(&s, found[1].id, "PinX"), -amount, &format!("{metric}: a Left Edge pin holds the number"));
+        let middle = |s: &Session, id: u32| (local_box(s, id).0 + local_box(s, id).2) * 0.5;
+        assert!(!formula_of(&found[0], "PinX").contains(" in"), "{metric}: {}", formula_of(&found[0], "PinX"));
+        close(local_box(&s, found[0].id).0, 1.0 + GAP + amount, &format!("{metric}: Far Right, moved right"));
+        close(middle(&s, found[1].id), -amount, &format!("{metric}: Left Edge, moved left"));
         // Its item is changed to move the other way: both members, which stand where DiaCraft put them, are moved by the new amount.
         run(
             &mut s,
@@ -554,7 +561,7 @@ fn the_pin_of_an_item_moved_by_a_callout_offset_holds_the_amount_of_the_drawings
         );
         let now = items(&s, a);
         close(local_box(&s, now[0].id).0, 1.0 + GAP - amount, &format!("{metric}: Far Right, moved left"));
-        close(num(&s, now[1].id, "PinX"), amount, &format!("{metric}: Left Edge, moved right"));
+        close(middle(&s, now[1].id), amount, &format!("{metric}: Left Edge, moved right"));
         check_session(&s).unwrap();
     }
 }
@@ -582,6 +589,24 @@ fn a_member_with_pins_of_no_formula_at_left_edge_and_bottom_edge_is_drawn_again_
     run(&mut s, "shape.move", json!({"ids": [member], "dx": 0.5, "dy": 0.75}));
     let held = (num(&s, member, "PinX"), num(&s, member, "PinY"));
     run(&mut s, "data_graphic.edit", json!({"name": "Edge", "default_position": {"horizontal": "far_left"}}));
+    assert_eq!((num(&s, member, "PinX"), num(&s, member, "PinY")), held, "the hand's place wins");
+    check_session(&s).unwrap();
+}
+
+/// The pins of an item at Center and Middle are shares of the shape's size, as those of a member of a group are. A drag leaves numbers in them, which say that a person moved the item.
+#[test]
+fn a_member_at_the_centre_that_a_person_moved_keeps_its_place_when_the_graphic_is_drawn_again() {
+    let mut s = blank_session();
+    let a = square(&mut s);
+    define(&mut s, "Middle", json!([callout_at("{Owner}", "center", "middle")]));
+    give(&mut s, "Middle", &[a]);
+    let member = items(&s, a)[0].id;
+    let share = formula_of(&shape(&s, member), "PinX");
+    assert!(share.starts_with(&format!("Sheet.{a}!Width*")), "the item's own place: {share}");
+    run(&mut s, "shape.move", json!({"ids": [member], "dx": 0.25, "dy": 0.125}));
+    assert_eq!((formula_of(&shape(&s, member), "PinX"), formula_of(&shape(&s, member), "PinY")), (String::new(), String::new()));
+    let held = (num(&s, member, "PinX"), num(&s, member, "PinY"));
+    run(&mut s, "data_graphic.edit", json!({"name": "Middle", "default_position": {"horizontal": "far_left"}}));
     assert_eq!((num(&s, member, "PinX"), num(&s, member, "PinY")), held, "the hand's place wins");
     check_session(&s).unwrap();
 }

@@ -57,6 +57,25 @@ fn v22(flags: u8, halign: u8) -> Laid {
 }
 
 #[test]
+fn the_mark_of_a_soft_hyphen_stands_at_the_left_end_of_a_right_to_left_line_and_needs_room_there() {
+    let faces = db(&[SynthFont::new("Em").ascii(1000).chars("\u{0628}", 1000)]);
+    let t = "\u{0628}\u{0628}\u{0628}\u{0628}\u{00AD}\u{0628}\u{0628}";
+    // Room for four letters and the mark, in a block an inch wide with its text against the right.
+    let p = ParaFormat { ind_left: 0.5, ..rtl(0) };
+    let marked = lay(&faces, t, &p, &top_block(), Some(1.0));
+    assert_eq!(marked.lines.len(), 2);
+    assert!(marked.lines[0].hyphenated);
+    spans(&marked.lines[0], 0.0, 0.5);
+    let mark = marked.lines[0].runs.iter().flat_map(|r| &r.glyphs).find(|g| g.chars == (4..5)).expect("the mark is drawn");
+    close(mark.x, 0.0);
+    // Room for the letters alone.
+    let bare = lay(&faces, t, &ParaFormat { ind_left: 0.6, ..rtl(0) }, &top_block(), Some(1.0));
+    assert_eq!(bare.lines.len(), 2);
+    assert!(!bare.lines[0].hyphenated && !bare.overflow);
+    spans(&bare.lines[0], 0.0, 0.4);
+}
+
+#[test]
 fn v22_alignment_0_puts_the_line_against_the_start_indent_on_the_right() {
     // From 1.75 to 2.75: the start indent 0.25 in from the right edge. The old rule gives 0.25 to 1.25.
     spans(&v22(1, 0).lines[0], 1.75, 2.75);
@@ -243,6 +262,20 @@ fn a_bullet_stands_at_the_start_on_the_right_and_pushes_the_text_left() {
 }
 
 #[test]
+fn bul_r4_a_right_to_left_bulleted_line_counts_its_stops_from_the_right_edge() {
+    let marks = SynthFont::new("Marks").chars("\u{2022}", 1000);
+    let d = db(&[SynthFont::new("Em").ascii(1000), marks]);
+    // No indents: the bullet 0.1 wide against the right edge of a block 2 wide, and the words from the next stop, 0.5 in from that edge.
+    let laid = lay(&d, "aaaa", &ParaFormat { bullet: 1, ..rtl(0) }, &top_block(), Some(2.0));
+    let mark = &laid.lines[0].bullet.as_ref().expect("a bullet").glyphs[0];
+    close(mark.x + mark.advance, 2.0);
+    close(extent(&laid.lines[0]).1, 1.5);
+    // `IndRight`, on the left here, plays no part in the stops; `IndLeft`, on the right, is one.
+    let laid = lay(&d, "aaaa", &ParaFormat { bullet: 1, ind_first: -0.25, ind_left: 0.25, ind_right: 0.1, ..rtl(0) }, &top_block(), Some(2.0));
+    close(extent(&laid.lines[0]).1, 1.75);
+}
+
+#[test]
 fn a_text_background_takes_in_the_bullet_on_the_right() {
     let marks = SynthFont::new("Marks").chars("\u{2022}", 1000);
     let d = db(&[SynthFont::new("Em").ascii(1000), marks]);
@@ -393,14 +426,14 @@ fn underlines(laid: &Laid, kind: DecorationKind) -> (Vec<kurbo::Rect>, f64) {
 #[test]
 fn a_japanese_underline_lies_on_the_right_of_the_column() {
     // Two Han characters at 0.1 inch, in a block 1 wide and 2 tall, `VerticalAlign` 1: the column's centre line is x 0.5 and the characters' cells reach
-    // 0.05 either side of it. The underline's inner edge is at the cells' right edge, 0.55, and it is 0.005 thick (a 0.05 em line at 0.1 inch).
+    // 0.05 either side of it. The underline is 0.005 thick (a 0.05 em line at 0.1 inch) centred on the cells' right edge, 0.55.
     for lang in ["ja-JP", "ja", "JA-jp", "ja_JP", "jpn"] {
         let laid = lay_text(&east_asian_db(), "\u{65E5}\u{672C}", &underlined(lang), &left(), &vertical_block(), Some(1.0));
         let (rects, centre) = underlines(&laid, DecorationKind::Underline);
         assert_eq!(rects.len(), 1, "{lang}");
         close(centre, 0.5);
-        close(rects[0].x0, 0.55);
-        close(rects[0].x1, 0.555);
+        close(rects[0].x0, 0.5475);
+        close(rects[0].x1, 0.5525);
         // It runs the length of the text: from the top, 2.0, down 0.2.
         close(rects[0].y1, 2.0);
         close(rects[0].y0, 1.8);
@@ -413,7 +446,7 @@ fn a_korean_underline_lies_on_the_right_of_the_column_too() {
         let laid = lay_text(&east_asian_db(), "\u{D55C}\u{AE00}", &underlined(lang), &left(), &vertical_block(), Some(1.0));
         let (rects, _) = underlines(&laid, DecorationKind::Underline);
         assert_eq!(rects.len(), 1, "{lang}");
-        close(rects[0].x0, 0.55);
+        close(rects[0].x0, 0.5475);
     }
 }
 
@@ -426,7 +459,8 @@ fn an_english_run_keeps_the_underline_on_the_baseline_side() {
         let (rects, centre) = underlines(&laid, DecorationKind::Underline);
         assert_eq!(rects.len(), 1, "{lang:?}");
         assert!(rects[0].x1 < centre, "{lang:?}: {:?}", rects[0]);
-        close(rects[0].x1, laid.lines[0].baseline - 0.01);
+        // The face's table says 0.01 under the base line, which is the middle of a line 0.005 thick.
+        close(rects[0].x1, laid.lines[0].baseline - 0.0075);
     }
 }
 
@@ -437,11 +471,14 @@ fn a_double_underline_goes_on_the_right_as_well_with_its_two_lines_apart() {
     let (mut rects, _) = underlines(&laid, DecorationKind::DoubleUnderline);
     assert_eq!(rects.len(), 2);
     rects.sort_by(|a, b| a.x0.total_cmp(&b.x0));
-    // The first line is on the cells' edge and the second a line's thickness beyond the gap of one thickness: 0.55 and 0.56.
-    close(rects[0].x0, 0.55);
-    close(rects[1].x0, 0.56);
-    close(rects[0].x1 - rects[0].x0, 0.005);
-    close(rects[1].x1 - rects[1].x0, 0.005);
+    // Each line is a third of 0.005 thick. The first ends at the single line's inner edge, 0.5475; the second lies out from it with the same gaps.
+    let t = 0.005;
+    close(rects[0].x0, 0.55 - 5.0 * t / 6.0);
+    close(rects[0].x1, 0.55 - t / 2.0);
+    close(rects[1].x0, 0.55 + 7.0 * t / 6.0);
+    close(rects[1].x1, 0.55 + 3.0 * t / 2.0);
+    close(rects[0].x1 - rects[0].x0, t / 3.0);
+    close(rects[1].x1 - rects[1].x0, t / 3.0);
 }
 
 #[test]
@@ -456,6 +493,28 @@ fn only_the_underline_moves_to_the_right() {
 }
 
 #[test]
+fn a_vertical_underline_of_an_edge_face_takes_its_own_table_and_double_clamp() {
+    let mut font = SynthFont::new("Edge").ascii(1000).chars("\u{65E5}\u{672C}", 1000);
+    font.underline = (-33, 73);
+    let db = db(&[font]);
+    let c = CharFormat { size: 0.1, font: "Edge".into(), style: style::UNDERLINE, lang: "ja-JP".into(), ..CharFormat::default() };
+    let laid = lay_text(&db, "\u{65E5}", &c, &left(), &vertical_block(), Some(1.0));
+    let (rects, centre) = underlines(&laid, DecorationKind::Underline);
+    close(centre, 0.5);
+    close(rects[0].x0, 0.55);
+    close(rects[0].x1, 0.55 + 0.0073);
+    let c = CharFormat { size: 0.1, font: "Edge".into(), double_underline: true, lang: "ja-JP".into(), ..CharFormat::default() };
+    let laid = lay_text(&db, "\u{65E5}", &c, &left(), &vertical_block(), Some(1.0));
+    let (mut rects, _) = underlines(&laid, DecorationKind::DoubleUnderline);
+    assert_eq!(rects.len(), 2);
+    rects.sort_by(|a, b| a.x0.total_cmp(&b.x0));
+    close(rects[0].x0, 0.55 + 0.00035);
+    close(rects[0].x1, 0.55 + 0.00035 + 0.073 / 30.0);
+    close(rects[1].x0, 0.55 + 0.01495);
+    close(rects[1].x1, 0.55 + 0.01495 + 0.073 / 30.0);
+}
+
+#[test]
 fn a_run_changing_language_in_one_underline_splits_it_where_the_language_changes() {
     // Two runs of underlined text: the Japanese one first, then an English one of Latin letters. The first is underlined on the right and the second on
     // the left, each along its own letters: the first 0.2 of the column and the next 0.2.
@@ -465,7 +524,7 @@ fn a_run_changing_language_in_one_underline_splits_it_where_the_language_changes
     let mut rects: Vec<kurbo::Rect> = line.decorations.iter().filter(|d| d.kind == DecorationKind::Underline).map(|d| d.rect()).collect();
     rects.sort_by(|a, b| b.y1.total_cmp(&a.y1));
     assert_eq!(rects.len(), 2);
-    close(rects[0].x0, 0.55);
+    close(rects[0].x0, 0.5475);
     close(rects[0].y1, 2.0);
     close(rects[0].y0, 1.8);
     assert!(rects[1].x1 < 0.5);

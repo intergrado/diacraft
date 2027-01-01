@@ -16,7 +16,27 @@ fn the_status_lines_of_this_process_are_read_and_a_missing_line_is_nothing() {
     assert!(peak > 0 && peak.is_multiple_of(1024), "{peak}");
 }
 
-/// The child of the test below: says what it was given, or fails when told to.
+#[test]
+fn a_counter_that_is_missing_is_nothing_only_where_the_system_has_none() {
+    assert_eq!(said("VmPeak:", None, false), None);
+    assert_eq!((said("VmPeak:", Some(7), true), said("VmPeak:", Some(7), false)), (Some(7), Some(7)));
+}
+
+#[test]
+#[should_panic(expected = "nothing was measured: /proc/self/status has no number for VmPeak:")]
+fn a_counter_that_is_missing_fails_the_test_where_the_system_has_it() {
+    said("VmPeak:", None, true);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+#[should_panic(expected = "has no number for NoSuchLine")]
+fn a_line_that_linux_does_not_have_fails_the_test_that_measures_it() {
+    measured_kib("NoSuchLine");
+}
+
+/// The child of the test below: says what it was given, or fails when told to. The memory limit of a child process is a thing of Unix.
+#[cfg(unix)]
 #[test]
 #[ignore = "run by the test below in a process of its own"]
 fn child() {

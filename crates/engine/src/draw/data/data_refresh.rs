@@ -10,7 +10,8 @@ use diacraft_doc::data_sets::{Conflict, ConflictKind, DataSet, DataSetError, Lin
 
 use crate::data_refresh::Matched;
 use crate::draw::Problem;
-use crate::draw::data_linking::{self, Decorated, Linked};
+use crate::draw::data_linking::{self, Decorated, GraphicRoom, Linked};
+use crate::stencil::hooks::TriggerNotes;
 
 /// What a refresh did to one data set.
 #[derive(Debug, Default)]
@@ -22,6 +23,8 @@ pub(crate) struct Refreshed {
     pub updated: usize,
     /// How many values were left for a `GUARD`.
     pub left: usize,
+    /// The events whose type lacks a trigger, and those that have their kept trigger again.
+    pub triggers: TriggerNotes,
     /// How many shapes are in conflict now.
     pub conflicts: usize,
 }
@@ -74,6 +77,7 @@ pub(crate) fn apply(doc: &mut Document, set_id: u32, matched: Matched, time: Opt
         let written = data_linking::refresh_fields(doc, page, set_id, &pairs)?;
         done.updated = done.updated.saturating_add(written.updated);
         done.left = done.left.saturating_add(written.left);
+        done.triggers.merge(&written.triggers);
     }
     Ok(done)
 }
@@ -88,10 +92,10 @@ fn link_returned_rows(data: &mut DataSet, conflicts: &BTreeMap<(u32, u32), Confl
 }
 
 /// Links the rows `rows`, which a refresh added to data set `set_id`, to the shapes of page `page` that match them by the pairs of the set's last Link Data run, and that have no row
-/// of the set and no conflict. A set with no such pairs links nothing. New `ID`s of data graphics are above `above`.
+/// of the set and no conflict. A set with no such pairs links nothing. `room`: where their data graphics may be put.
 ///
 /// **Provisional:** what the reference links on a later refresh is not read.
-pub(crate) fn autolink(doc: &mut Document, set_id: u32, page: u32, rows: &[u32], above: u32) -> Result<Autolinked, Problem> {
+pub(crate) fn autolink(doc: &mut Document, set_id: u32, page: u32, rows: &[u32], room: GraphicRoom) -> Result<Autolinked, Problem> {
     let set = data_set(doc, set_id)?;
     if rows.is_empty() || set.link_rules().is_empty() {
         return Ok(Autolinked::default());
@@ -102,8 +106,8 @@ pub(crate) fn autolink(doc: &mut Document, set_id: u32, page: u32, rows: &[u32],
     let pairs: Vec<(u32, u32)> =
         found.pairs.into_iter().filter(|&(shape, _)| !conflicted.contains(&shape) && set.row_of_shape(page, shape).is_none()).collect();
     let (linked, left) = data_linking::link(doc, page, set_id, &pairs)?;
-    let mut decorated = data_linking::graphics_after_link(doc, page, set_id, &linked, above, Linked::ByHand)?;
-    decorated.notes.extend(data_linking::guarded_note(left));
+    let mut decorated = data_linking::graphics_after_link(doc, page, set_id, &linked, room, Linked::ByHand)?;
+    decorated.notes.extend(data_linking::notes_of(&left));
     Ok(Autolinked { linked, decorated })
 }
 

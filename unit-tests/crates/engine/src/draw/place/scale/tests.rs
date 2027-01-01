@@ -58,3 +58,19 @@ fn a_coordinate_is_carried_from_the_old_low_edge_to_the_new_one_by_the_scale() {
     assert_eq!(carry(1.0, 1.0, 10.0, 2.0), 10.0, "the low edge goes to the new low edge");
     assert_eq!(carry(5.0, 1.0, 1.0, 0.5), 3.0);
 }
+
+#[test]
+fn a_member_keeps_its_size_when_its_own_mode_is_1_and_for_no_other_number() {
+    assert!(keeps_size(1.0));
+    for mode in [0.0, 2.0, 3.0, -1.0, 255.0, f64::NAN, f64::INFINITY] {
+        assert!(!keeps_size(mode), "{mode}");
+    }
+}
+
+#[test]
+fn a_member_that_keeps_its_size_has_the_factor_one_on_both_axes_whatever_its_angle() {
+    for angle in [0.0, 0.7, std::f64::consts::FRAC_PI_2] {
+        assert_eq!(member_factors(true, angle, (2.0, 3.0)), (1.0, 1.0), "{angle}");
+        assert_eq!(member_factors(false, angle, (2.0, 3.0)), size_factors(angle, 2.0, 3.0), "{angle}");
+    }
+}

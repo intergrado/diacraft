@@ -21,7 +21,7 @@ Save As offers `.diacraft` and `.diacraft-template` for a drawing, and `.diacraf
 
 - Every page, with its shapes, connectors, groups, layers, text, shape data, links, comments and pictures.
 - Every formula of every shape, with the value it last worked out, so the shapes behave the same when you open the file again.
-- The masters the drawing's shapes come from, its styles, themes and colour sets.
+- The masters the drawing's shapes come from, its styles, themes and color sets.
 - Whether the drawing shows its rulers, grid, guides and connection points.
 - What a VSDX file or an OpenDocument drawing held that DiaCraft has no place for of its own. It is kept beside the shapes it belongs to, so a drawing that came from one of those types can be saved back to it later with the same content.
 

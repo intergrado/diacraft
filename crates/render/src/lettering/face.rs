@@ -9,9 +9,15 @@ mod generic_family;
 
 pub use generic_family::{GenericFamily, generic_family};
 
-use diacraft_doc::{CellAddr, Document, Reading, RowKey, SectionKey, SheetRef};
+use std::collections::BTreeSet;
 
-use crate::cells::read::{Cx, eval_ctx};
+use diacraft_calc::WordsCells;
+use diacraft_color::Rgba;
+use diacraft_doc::{CellAddr, Document, Reading, RowKey, SectionKey, SheetRef, TextPart};
+use diacraft_fonts::script::FontSlot;
+
+use crate::cells::read::{Allowance, Cx, eval_ctx};
+use crate::lettering::text::{automatic, text_of, words_cells};
 
 /// Reads the faces the renderer sets text in, from a document, as the renderer reads them. Made by [`with_face_reader`].
 pub struct FaceReader<'x, 'a, 'c> {
@@ -23,8 +29,77 @@ impl FaceReader<'_, '_, '_> {
     /// cell names one, and the renderer then draws the font database's default (`FontDb::default_family` names it). A shape that is not in the
     /// document reads as one with no cells, and names none.
     pub fn named_font(&self, shape: &diacraft_doc::ShapeRef, run: u32) -> Option<String> {
+        self.cx.reads_shape(shape);
         let name = run_font(self.cx, &SheetRef::Shape(shape.clone()), run);
         (!name.is_empty()).then_some(name)
+    }
+
+    /// The face a letter of the slot `slot` reads in the `Character` row `run` of `shape`: that of the slot's own cell, and where that cell names none the one of
+    /// [`FaceReader::named_font`], as the layout reads them. `None` when neither names one.
+    pub fn slot_font(&self, shape: &diacraft_doc::ShapeRef, run: u32, slot: FontSlot) -> Option<String> {
+        let cell = match slot {
+            FontSlot::Latin => return self.named_font(shape, run),
+            FontSlot::Asian => "AsianFont",
+            FontSlot::Complex => "ComplexScriptFont",
+        };
+        self.cx.reads_shape(shape);
+        let name = face_name(self.cx, &SheetRef::Shape(shape.clone()), &row_cell("Character", run, cell));
+        if name.is_empty() { self.named_font(shape, run) } else { Some(name) }
+    }
+
+    /// The faces the `Font` cells name for the words `shape` shows, its own or its master's: one for each run that shows a letter or a field, in the order of the runs' rows. A run
+    /// that names none has no entry, and a shape with no words has none.
+    pub fn shown_fonts(&self, shape: &diacraft_doc::ShapeRef) -> Vec<String> {
+        let sheet = SheetRef::Shape(shape.clone());
+        self.shown_runs(shape).into_iter().map(|run| run_font(self.cx, &sheet, run)).filter(|name| !name.is_empty()).collect()
+    }
+
+    /// The `Character` rows of the words `shape` shows, its own or its master's: those that show a letter or a field. None for a shape with no words.
+    pub fn shown_runs(&self, shape: &diacraft_doc::ShapeRef) -> BTreeSet<u32> {
+        self.cx.reads_shape(shape);
+        let Some(text) = text_of(self.cx, shape) else { return BTreeSet::new() };
+        let mut run = 0;
+        let mut shown = BTreeSet::new();
+        for part in &text.parts {
+            match part {
+                TextPart::Cp(ix) => run = *ix,
+                TextPart::Chars(chars) if !chars.is_empty() => {
+                    shown.insert(run);
+                }
+                TextPart::Fld { text, .. } if !text.is_empty() => {
+                    shown.insert(run);
+                }
+                _ => {}
+            }
+        }
+        shown
+    }
+
+    /// The cells that say the colour in which the words of the `Character` row `run` of `shape` are drawn to a program that goes by the theme's lists alone. `None` where the lists say it by themselves
+    /// or cannot say it, for words that ask no theme and on a theme that is none of DiaCraft's.
+    pub fn words_cells(&self, shape: &diacraft_doc::ShapeRef, run: u32) -> Option<WordsCells> {
+        self.cx.reads_shape(shape);
+        words_cells::of(self.cx, &SheetRef::Shape(shape.clone()), &row_cell("Character", run, "Color"))
+    }
+
+    /// Whether the page `page` has a theme of DiaCraft's own.
+    pub fn has_a_theme_of_ours(&self, page: u32) -> bool {
+        self.cx.page_words(&SheetRef::Page(page)).is_some()
+    }
+
+    /// The colour and the style bits that the words of the `Character` row `run` of `shape` are drawn in.
+    pub fn drawn_words(&self, shape: &diacraft_doc::ShapeRef, run: u32) -> (Option<Rgba>, f64) {
+        let sheet = SheetRef::Shape(shape.clone());
+        let colour = self.words_colour(shape, run).or_else(|| self.cx.colour_at(&sheet, &row_cell("Character", run, "Color")));
+        (colour, self.cx.num_at(&sheet, &row_cell("Character", run, "Style"), 0.0))
+    }
+
+    /// The colour the renderer draws the words of the `Character` row `run` of `shape` in **in place of the one its cell holds** (`automatic.rs`): the black or white of an automatic colour, and
+    /// that of words which lie on other shapes, on a theme of DiaCraft's own, where the theme's answer, or the root style's black of a group, does not read. `None` for all other words, whose cell says
+    /// it.
+    pub fn words_colour(&self, shape: &diacraft_doc::ShapeRef, run: u32) -> Option<Rgba> {
+        self.cx.reads_shape(shape);
+        automatic::drawn_colour(self.cx, &SheetRef::Shape(shape.clone()), &row_cell("Character", run, "Color"))
     }
 }
 
@@ -67,5 +142,14 @@ fn holds_marker(cx: &Cx<'_, '_>, at: &SheetRef, addr: &CellAddr) -> bool {
 pub fn with_face_reader<R>(doc: &Document, read: impl FnOnce(&FaceReader<'_, '_, '_>) -> R) -> R {
     let mut ctx = eval_ctx();
     let cx = Cx::new(doc, &mut ctx);
+    read(&FaceReader { cx: &cx })
+}
+
+/// [`with_face_reader`] for a walk of many shapes of a drawing by at most `readers` readers at once: with `steps` for the cells that are the theme's and as many for those with no saved value, and with
+/// its part of the memory that one reading may hold.
+pub fn with_face_reader_among<R>(doc: &Document, readers: usize, steps: u64, read: impl FnOnce(&FaceReader<'_, '_, '_>) -> R) -> R {
+    let allowed = Allowance::of_one_among(readers, steps);
+    let mut ctx = allowed.themed_ctx();
+    let cx = Cx::new(doc, &mut ctx).with(allowed);
     read(&FaceReader { cx: &cx })
 }

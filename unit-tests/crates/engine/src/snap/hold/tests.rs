@@ -97,7 +97,7 @@ fn moving_a_guide_with_a_thousand_shapes_held_to_it_is_linear() {
         diacraft_calc::work::reset();
         diacraft_doc::work::reset();
         crate::tally::draw::reset();
-        assert!(move_guide(&mut doc, 1, 1, 5.0).unwrap());
+        assert!(move_guide(&mut doc, 1, 1, 5.0).unwrap().moved);
         // The shapes visited to find shapes by their `ID`: the searches of `find_shape` and the walks that note many shapes at once (the shapes the guide
         // carries are in the edit's `touched`, and are looked for by every step of the settling).
         lookups.push(diacraft_doc::work::finds_visited() + crate::tally::draw::nodes_walked() as u64);
@@ -136,7 +136,7 @@ fn moving_one_guide_of_a_thousand_crossings_is_linear_too() {
         assert_eq!(hold_shapes(&mut doc, 1, &ids, &[upright(3.0), level]).unwrap().held.len(), n as usize);
         assert_eq!(doc.page(1).unwrap().connects.len(), 2 * n as usize, "a row from each of the two cells");
         diacraft_calc::work::reset();
-        assert!(move_guide(&mut doc, 1, 2, 2.0).unwrap());
+        assert!(move_guide(&mut doc, 1, 2, 2.0).unwrap().moved);
         assert!((pin(&doc, n + 2).1 - 2.5).abs() < 1e-9 && (pin(&doc, n + 2).0 - 4.0).abs() < 1e-9, "{:?}", pin(&doc, n + 2));
         steps.push(diacraft_calc::work::steps());
     }
@@ -200,9 +200,12 @@ fn deleting_five_hundred_guides_at_once_walks_the_page_once() {
 
 #[test]
 fn a_shape_is_held_only_where_its_own_edge_is_on_the_guide() {
-    // The edge 0.001 inch off the line is not on it; turned, flipped, a line, a guide or a guarded pin is not held.
+    // The edge 0.001 inch off the line is not on it; a turned shape whose box is off it, a line, a guide or a guarded pin is not held.
     let mut doc = on_one_guide(1, 0);
     assert!(hold_shapes(&mut doc, 1, &[2], &[upright(3.001)]).unwrap().held.is_empty());
+    // A connection point holds nothing, whatever is on the guide: a hold by one has no cell.
+    let by_point = Hold { anchor: Anchor::Point, ..upright(3.0) };
+    assert!(by_point.cell().is_none() && hold_shapes(&mut doc, 1, &[2], &[by_point]).unwrap().held.is_empty());
     let mut sheet = Sheet::clone(&box_shape(3, (4.0, 5.0)).sheet);
     sheet.cells.insert(CellName::new("Angle"), Cell::constant(Value::from_text("0.5")));
     let turned = Arc::new(Shape { sheet: Arc::new(sheet), ..Shape::new(3) });
@@ -276,7 +279,7 @@ fn an_edge_within_a_millionth_of_an_inch_is_on_the_guide_and_one_a_hundred_thous
 }
 
 #[test]
-fn a_flipped_shape_or_one_whose_alignment_cell_is_guarded_is_not_held() {
+fn a_flipped_shape_is_held_with_the_signs_of_its_pin_turned_round_and_one_whose_alignment_cell_is_guarded_is_not_held() {
     let with = |id: u32, name: &str, cell: Cell| {
         let mut sheet = Sheet::clone(&box_shape(id, (4.0, 2.0 * f64::from(id))).sheet);
         sheet.cells.insert(CellName::new(name), cell);
@@ -288,8 +291,17 @@ fn a_flipped_shape_or_one_whose_alignment_cell_is_guarded_is_not_held() {
     let mut doc = page_with(vec![Arc::new(guide_shape(1, Axis::X, 3.0)), flipped, flipped_up, guarded], Vec::new());
     let before = doc.clone();
     let holding = hold_shapes(&mut doc, 1, &[2, 3, 4], &[upright(3.0)]).unwrap();
-    assert!(holding.held.is_empty(), "{holding:?}");
-    assert_eq!(doc, before, "nothing written");
+    assert_eq!((holding.held, holding.written), (vec![2, 3], vec![2, 3]));
+    let shape = |doc: &Document, id: u32| doc.page(1).unwrap().shapes.iter().find(|s| s.id == id).unwrap().clone();
+    let pins = |id: u32| ["PinX", "PinY"].map(|name| shape(&doc, id).sheet.cell(name).and_then(|c| c.formula.text()).unwrap_or_default().to_owned());
+    // The signs turn round on the axis of the flip alone, and neither shape moves.
+    assert_eq!(pins(2), ["AlignLeft-LocPinX+Width", "LocPinY+AlignMiddle-Height/2"]);
+    assert_eq!(pins(3), ["LocPinX+AlignLeft", "AlignMiddle-LocPinY+Height/2"]);
+    for (id, y) in [(2, 4.0), (3, 6.0)] {
+        let at = pin(&doc, id);
+        assert!((at.0 - 4.0).abs() < 1e-9 && (at.1 - y).abs() < 1e-9, "{id}: {at:?}");
+    }
+    assert_eq!(shape(&doc, 4), shape(&before, 4), "nothing is written in the guarded one");
 }
 
 #[test]
@@ -309,7 +321,7 @@ fn a_guide_whose_line_misses_its_pin_is_held_to_by_nothing() {
 
 #[test]
 fn a_placing_holds_as_many_shapes_as_a_command_names() {
-    let most = u32::try_from(crate::draw::MAX_SHAPES_NAMED).unwrap();
+    let most = 5_000_u32;
     let mut doc = on_one_guide(most, 0);
     let ids: Vec<u32> = (2..2 + most).collect();
     let holding = hold_shapes(&mut doc, 1, &ids, &[upright(3.0)]).unwrap();

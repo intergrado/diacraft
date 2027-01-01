@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 15.79 39.09">
+  <path class="outline" d="M 3.632 16.809 C 5.684 15.245 10.579 15.636 12.158 17.2 L 11.211 32.445 L 8.684 34.008 L 7.895 22.672 L 6.948 34.008 H 4.263 Z" fill="white" stroke="black" stroke-width="0.41" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="outline" d="M 4.105 31.663 H 6.948 L 6.948 35.963 C 6.79 38.308 2.842 38.308 2.684 36.354 C 2.842 34.79 3.632 33.227 4.105 31.663 Z" fill="white" stroke="black" stroke-width="0.41" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="outline" d="M 8.684 32.054 L 11.211 31.272 L 12.79 35.181 C 13.264 37.526 9.316 38.699 9 36.745 Z" fill="white" stroke="black" stroke-width="0.41" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="outline" d="M 2.053 9.382 C 2.684 6.645 4.737 5.473 6.79 5.473 H 9.316 C 11.369 5.864 13.106 6.645 14.053 8.991 L 13.106 16.027 L 11.369 19.154 C 9.316 20.718 6.158 20.718 3.79 18.763 L 2.526 15.245 Z" fill="white" stroke="black" stroke-width="0.41" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="outline" d="M 1.895 9.382 C 3 8.209 3.947 9.382 3.947 11.336 L 3.947 14.072 L 8.527 15.636 L 8.211 17.981 L 2.526 16.809 C 1.421 16.418 0.789 15.245 0.947 13.682 Z" fill="white" stroke="black" stroke-width="0.41" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="outline" d="M 13.421 8.991 C 14.527 8.991 15.316 10.163 15 12.9 L 14.369 14.854 L 8.842 17.2 L 7.737 15.245 L 12.158 12.509 Z" fill="white" stroke="black" stroke-width="0.41" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="outline" d="M 4.895 5.082 C 4.737 2.345 6 0.782 7.895 0.782 C 9.948 0.782 11.053 2.736 11.053 5.082 L 10.579 7.427 C 10.263 8.991 9 10.554 7.895 10.554 C 6.474 10.554 5.369 8.6 5.053 7.427 Z" fill="white" stroke="black" stroke-width="0.41" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="solid" d="M 4.895 5.082 C 4.579 2.345 6 0.782 7.895 0.782 C 10.106 0.782 11.369 3.127 11.053 5.864 L 11.527 8.991 C 10.579 8.991 9.948 7.818 9.632 5.864 C 8.527 6.645 6.632 5.864 5.684 4.691 L 4.737 8.209 Z" fill="black" stroke="none"/>
+</svg>

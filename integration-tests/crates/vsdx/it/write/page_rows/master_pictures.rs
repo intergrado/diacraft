@@ -16,6 +16,7 @@ use diacraft_testkit::picture::{SVG_RED, webp_2x2};
 use diacraft_vsdx::{Kind, OriginalBytes, Variant, WriteOptions, Written, write_with};
 
 use crate::read_ok;
+use crate::support::spliced;
 use crate::write::model::model_writer::{NOW, new_picture_shape, picture};
 
 const PNG: [u8; 8] = [0x89, b'P', b'N', b'G', 1, 2, 3, 4];
@@ -44,7 +45,7 @@ fn write_new(doc: &Document) -> Written {
 /// The save into `original`, the file the drawing was read from.
 fn save_into(doc: &Document, original: &[u8]) -> Written {
     let original = OriginalBytes { bytes: original, baseline: None };
-    write_with(doc, Some(&original), &options()).unwrap_or_else(|e| panic!("{e}"))
+    spliced::save_into(doc, &original, &options()).unwrap_or_else(|e| panic!("{e}"))
 }
 
 fn media(part: &str, content_type: &str, bytes: &[u8]) -> Arc<Media> {
@@ -298,9 +299,9 @@ fn a_master_with_no_picture_has_no_relationships_of_its_own() {
     assert!(holding(&written.bytes, &PNG).is_empty());
 }
 
-/// A picture put on a master part the file already holds (no command makes this change) is refused in words, and not written without its `Rel`.
+/// A picture put on a master part the file already holds is written as a picture of a new part is: the master's part names a row that leads to a part holding it, so it is not lost.
 #[test]
-fn a_picture_put_on_a_master_the_file_holds_is_refused_and_not_lost() {
+fn a_picture_put_on_a_master_the_file_holds_is_written_and_not_lost() {
     let original = VsdxBuilder::new().page(PageSpec::new(1, "P")).master(MasterSpec::new(4, "Art").shapes(&shape(5, ""))).build();
     for added in [true, false] {
         let (mut doc, _) = read_ok(&original);
@@ -310,7 +311,11 @@ fn a_picture_put_on_a_master_the_file_holds_is_refused_and_not_lost() {
         } else {
             master.shapes.set(0, Arc::new(new_picture_shape(5, &picture("art.png", &PNG)))).unwrap();
         }
-        let refused = write_with(&doc, Some(&OriginalBytes { bytes: &original, baseline: None }), &options()).expect_err("refused");
-        assert!(refused.to_string().contains("a picture new to"), "added {added}: {refused}");
+        let written = save_into(&doc, &original);
+        let named = master_rels(&written.bytes);
+        assert_eq!(named.iter().map(|n| n.bytes.as_deref()).collect::<Vec<_>>(), [Some(&PNG[..])], "added {added}: the part names its picture");
+        assert_eq!(master_picture(&written.bytes, 4).1, PNG, "added {added}");
+        let (back, _) = read_ok(&written.bytes);
+        assert_same_parts(&written.bytes, &save_into(&back, &written.bytes).bytes, "the save after");
     }
 }

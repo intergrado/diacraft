@@ -5,6 +5,9 @@
 pub struct CellId(pub(super) u32);
 
 impl CellId {
+    /// The id of the first cell, for a graph that a label's text is read in alone.
+    pub(crate) const FIRST: CellId = CellId(0);
+
     /// The index into [`Graph::cells`](crate::read::cells::Graph::cells).
     pub fn index(self) -> usize {
         self.0 as usize

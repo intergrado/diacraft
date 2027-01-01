@@ -10,7 +10,7 @@ use diacraft_engine::stencil::find_master;
 use diacraft_engine::{EngineError, Session};
 use serde_json::json;
 
-use crate::{bad_params_msg, blank_session, check_session, run, snapshot};
+use crate::{blank_session, check_session, run};
 
 const SHAPES: u32 = 5_004;
 
@@ -53,22 +53,14 @@ fn a_quick_style_on_a_page_of_thousands_is_one_commit_of_the_cells_it_wrote() {
 }
 
 #[test]
-fn a_quick_style_on_more_shapes_than_the_cap_is_refused_in_words_and_changes_nothing() {
+fn a_quick_style_takes_more_shapes_than_a_command_once_took() {
     let (mut s, ids) = big_page();
-    // `ids` holds at most 5,000 names, so the cap is reached through groups: two groups of 2,502 shapes are 5,004 shapes to put the style on.
+    // Two groups of 2,502 shapes are 5,004 shapes to put the style on.
     let first = crate::draw::shapes::edit::id_of(&run(&mut s, "shape.group", json!({"ids": &ids[..2_502]})));
     let second = crate::draw::shapes::edit::id_of(&run(&mut s, "shape.group", json!({"ids": &ids[2_502..5_004]})));
-    let before = snapshot(&s);
-    let e = s.execute("shape.quick_style", &json!({"ids": [first, second], "row": 1, "column": 1})).unwrap_err();
-    let msg = match &e {
-        EngineError::Failed { msg, .. } => msg.clone(),
-        other => bad_params_msg(other).to_owned(),
-    };
-    assert!(msg.contains("at most 5000") && msg.contains("5004"), "{msg}");
-    assert_eq!(snapshot(&s), before);
-    // One group of them alone is within the cap.
-    let r = run(&mut s, "shape.quick_style", json!({"ids": [first], "row": 1, "column": 1}));
-    assert_eq!(r["formatted"], 2_502);
+    let r = run(&mut s, "shape.quick_style", json!({"ids": [first, second], "row": 1, "column": 1}));
+    assert_eq!(r["formatted"], 5_004);
+    assert_eq!(check_session(&s), Ok(()));
 }
 
 #[test]

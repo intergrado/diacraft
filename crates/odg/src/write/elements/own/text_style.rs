@@ -26,8 +26,14 @@ pub(super) const ATTRIBUTES: &[&str] = &[
     "fo:text-transform",
     "style:text-position",
     "fo:color",
+    // Letters black or white by what they stand on: the mark of an automatic `Color`.
+    "style:use-window-font-color",
     "fo:letter-spacing",
     "style:text-scale",
+    // LibreOffice's extension (`loext`): the see-through of letters, `ColorTrans`.
+    "loext:opacity",
+    // The highlight behind a run's letters, which the shape's `TextBkgnd` says (`write::paragraphs::highlight`).
+    "fo:background-color",
     "style:font-name",
     "fo:font-family",
     "style:font-name-asian",
@@ -58,4 +64,6 @@ pub(super) const ATTRIBUTES: &[&str] = &[
     "fo:line-height",
     "style:line-spacing",
     "style:line-height-at-least",
+    // The distance of the stops that no row says: `DefaultTabStop`, which the shape's paragraphs state (`write::paragraphs::tab_paragraphs`).
+    "style:tab-stop-distance",
 ];

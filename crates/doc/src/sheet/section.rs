@@ -14,9 +14,8 @@ use std::sync::Arc;
 /// A section of this many rows or fewer is searched by a scan; a larger one has its lookup table.
 pub const ROW_SCAN_LIMIT: usize = 32;
 
-/// How many rows from the end a new row's place is looked for through ([`Section::place_for`]): past them the row goes at the end, so that a section whose rows are far out of order costs a write
-/// no more than one look through this many.
-const ORDER_SCAN: usize = 64;
+/// How many rows from the end a new row's place is looked for one by one ([`Section::place_for`]) before the rows further down are halved.
+pub(super) const ORDER_SCAN: usize = 64;
 
 /// A section of a sheet.
 #[derive(Clone, Debug, PartialEq)]
@@ -52,8 +51,8 @@ impl Section {
         }
     }
 
-    /// The first row with this key (a hostile sheet may hold two). A scan of up to [`ROW_SCAN_LIMIT`] rows, and a lookup in the section's
-    /// table for more.
+    /// The first row with this key (a hostile sheet may hold two). A scan of up to [`ROW_SCAN_LIMIT`] rows; for more, a halving of rows that stand
+    /// in the order of their numbers, and a lookup in the section's table of the others.
     pub fn row(&self, key: &RowKey) -> Option<&Arc<Row>> {
         self.row_position(key).and_then(|at| self.rows.get(at))
     }
@@ -63,33 +62,34 @@ impl Section {
         if self.rows.len() <= ROW_SCAN_LIMIT {
             return self.rows.iter().position(|r| r.has_key(keying, key));
         }
-        self.rows.table(self.name.as_str()).keys.get(key).copied()
+        let table = self.rows.table(self.name.as_str());
+        if !table.ordered {
+            return table.keys.get(key).copied();
+        }
+        // Rows in order have no name, and those of one number stand together.
+        let RowKey::Ix(ix) = key else { return None };
+        let at = self.rows.partition_point(|row| row.ix < Some(*ix));
+        self.rows.get(at).filter(|row| row.ix == Some(*ix)).map(|_| at)
     }
 
-    /// Where a row with this key that a write makes goes, in a `Geometry` section, so that **the `IX` of the rows rise through the section**: after the last row whose `IX`
-    /// is not above the key's, looked for from the end through at most [`ORDER_SCAN`] rows, and at the end for a key that is a name, a section whose rows are not in order that far back and a row that
-    /// is above all of them (the way a run of writes in order goes, at the cost of one look). **Only `Geometry`'s rows are placed**: the order of its rows is the order of its path, which a program
-    /// that draws the rows as the file lists them draws (a row of an instance made by a resize after another resize's rows, `IX` 2 after 3 and 4, is the edge it draws last), where the rows of the other
-    /// sections are found by their keys, and are put after the others as they always were.
+    /// Where a row with this key that a write makes goes, so that **the `IX` of the rows rise through the section**: after the last row whose `IX` is not above the
+    /// key's, and at the end for a key that is a name and for a row that is above all of them (the way a run of writes in order goes, at the cost of one look). The place is looked for from the
+    /// end through [`ORDER_SCAN`] rows and, further down, by halving among the rows before them, so that a write takes few looks however long the section is. In a section whose rows do not
+    /// stand in order a row that belongs further down goes at the end, and the rows that are there stay where they are. The order of a `Geometry` section's rows is also the order of its path,
+    /// which a program that draws the rows as the file lists them draws (a row of an instance made by a resize after another resize's rows, `IX` 2 after 3 and 4, would be the edge it draws last).
     pub(super) fn place_for(&self, key: &RowKey) -> usize {
         let RowKey::Ix(ix) = key else { return self.rows.len() };
-        if self.name.as_str() != "Geometry" {
-            return self.rows.len();
+        let higher = |row: &Arc<Row>| {
+            crate::work::row_looked();
+            row.ix.is_some_and(|held| held > *ix)
+        };
+        let end = self.rows.len();
+        let far = end.saturating_sub(ORDER_SCAN);
+        if let Some(at) = self.rows.get(far..).unwrap_or_default().iter().rposition(|row| !higher(row)) {
+            return far + at + 1;
         }
-        let (mut at, mut scanned) = (self.rows.len(), 0usize);
-        while let Some(before) = at.checked_sub(1) {
-            match self.rows.get(before).and_then(|row| row.ix) {
-                Some(held) if held > *ix => {
-                    at = before;
-                    scanned += 1;
-                    if scanned >= ORDER_SCAN {
-                        return self.rows.len();
-                    }
-                }
-                _ => break,
-            }
-        }
-        at
+        let Some(below) = self.rows.get(..far).filter(|below| !below.is_empty()) else { return 0 };
+        if self.rows.table(self.name.as_str()).ordered { below.partition_point(|row| !higher(row)) } else { end }
     }
 
     /// Puts `row` after the others, keeping the lookup table (if one is held) as it goes, so that a run of writes that each make a row is

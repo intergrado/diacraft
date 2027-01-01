@@ -255,7 +255,7 @@ pub(super) fn read(bytes: &[u8], place: Place, spent: &mut Spent) -> Result<Made
     for Note { kind, count } in counted {
         notes.add_n(Said::Reader(kind), count);
     }
-    let failed = |_| Refusal::Words("its shapes could not be put on a page".to_owned());
+    let failed = |_| Refusal::Words(crate::said!("its shapes could not be put on a page").to_owned());
     let (document, ids) = document_of(shapes, size).map_err(failed)?;
     let page = document.pages.get(0).map_or(1, |p| p.id);
     Ok(Made { document, page, ids, notes })

@@ -4,15 +4,18 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, OnceLock};
 
 use diacraft_color::{Rgba, fixed_color};
+use diacraft_formula::Index;
 
 use crate::data::comments::Comments;
 use crate::data::data_sets::DataSets;
 use crate::data::shape_data_sets::{MAX_SHAPE_DATA_SETS, ShapeDataSets};
 use crate::data::validation::Validation;
+use crate::held::file_lines::FileLines;
 use crate::held::odf::{DefFamily, MAX_DEFINITIONS, OdfDoc};
 use crate::held::standin::StandIns;
+use crate::parts::line_measure::LineMeasure;
 use crate::parts::package::{CustomProp, Ext, Kept, MAX_PARTS, NamedLeads, Part, VsdxHeld};
-use crate::parts::part::{Master, Page, Style, Theme};
+use crate::parts::part::{Master, MasterMark, Page, Style, Theme};
 use crate::parts::shape::{MAX_SHAPE_DEPTH, ShapeList};
 use crate::sheet::Sheet;
 use crate::sheet::raw::{Passthrough, RawAttrs, RawElement};
@@ -83,6 +86,8 @@ pub struct Document {
     pub version: u32,
     /// The title: `docProps/core.xml`'s `title`.
     pub title: Arc<str>,
+    /// By what the lines of the drawing's texts are measured. The readers of a file set it; a new drawing measures by the size of the letters.
+    pub line_measure: LineMeasure,
     pub props: Arc<DocProps>,
     /// The pages index, in order. At most [`MAX_PAGES`] at a door ([`Document::add_page`], [`Document::check_limits`]).
     pub pages: SharedVec<Arc<Page>>,
@@ -111,8 +116,8 @@ pub struct Document {
     /// and the unknown-role parts of a newer `.diacraft` (tagged [`crate::parts::package::Format::Native`]). At most [`MAX_PARTS`] at a door.
     pub parts: SharedVec<Arc<Part>>,
     /// What a VSDX package holds at the document level that nothing else here does (relationships, content-type rows, the rest of the properties
-    /// parts, `windows.xml`). `None` for a document that came from no VSDX file, until its window settings are set: it then holds the windows part alone
-    /// ([`VsdxHeld::holds_windows_alone`]).
+    /// parts, `windows.xml`). `None` for a document that came from no VSDX file, until its window settings are set or a paste brings an embedded object: it
+    /// then holds the windows part and the objects' relationships alone ([`VsdxHeld::is_of_no_package`]).
     pub vsdx: Option<Arc<VsdxHeld>>,
     /// Which relationships of its pages and masters a shape named when the drawing was read: what a save tells a deleted object by. It says nothing of the drawing: two documents are equal
     /// whatever it holds, and no format stores it. Filled by the VSDX and `.diacraft` readers.
@@ -132,6 +137,9 @@ pub struct Document {
     /// The PNGs shown for pictures that are not drawn from their own bytes, SVG and WebP ([`crate::held::standin`]). A cache and no content:
     /// two documents are equal whatever it holds, and `.diacraft` stores none (the engine draws them again).
     pub stand_ins: StandIns,
+    /// The numbers that the `.drawio` file of the drawing gives its connectors, for a save that writes them again ([`FileLines`]). They say nothing of the drawing: two
+    /// documents are equal whatever they hold, and no format stores them. Filled as the file is opened.
+    pub file_lines: FileLines,
 }
 
 impl Document {
@@ -143,6 +151,7 @@ impl Document {
         Document {
             version: Document::CURRENT_VERSION,
             title: Arc::from(""),
+            line_measure: LineMeasure::Size,
             props: Arc::new(DocProps::default()),
             pages: SharedVec::new(),
             masters: SharedVec::new(),
@@ -162,6 +171,7 @@ impl Document {
             shape_data_sets: Arc::new(ShapeDataSets::default()),
             data_sets: Arc::new(DataSets::default()),
             stand_ins: StandIns::default(),
+            file_lines: FileLines::default(),
         }
     }
 
@@ -172,6 +182,11 @@ impl Document {
         doc.styles.push(Arc::new(root_style()));
         doc.pages.push(Arc::new(new_page(1, "Page-1")));
         doc
+    }
+
+    /// Whether the drawing is metric: its first page that is not a background is, else its first page ([`Page::is_metric`]). A drawing with no page is not.
+    pub fn is_metric(&self) -> bool {
+        self.pages.iter().find(|page| !page.background).or_else(|| self.pages.iter().next()).is_some_and(|page| page.is_metric())
     }
 
     /// The page with `id`.
@@ -256,6 +271,17 @@ impl Document {
     pub fn page_a_formula_names(&self, name: &str) -> Option<&Arc<Page>> {
         let universal = self.pages.iter().find(|p| p.name_u.as_deref() == Some(name));
         universal.or_else(|| self.pages.iter().find(|p| &*p.name == name))
+    }
+
+    /// The page a formula's `Pages[..]` with this index reads: by a name ([`Document::page_a_formula_names`]), or by a number, which is the digits of a `NameU` and of no `Name`.
+    pub fn page_an_index_finds(&self, index: &Index) -> Option<&Arc<Page>> {
+        match index {
+            Index::Name(name) => self.page_a_formula_names(name),
+            Index::Number(number) => {
+                let digits = number.to_string();
+                self.pages.iter().find(|p| p.name_u.as_deref() == Some(digits.as_str()))
+            }
+        }
     }
 
     /// The page, other than the one with the id `except`, whose name is `name` **compared without regard to case** ([`crate::page_name_key`]): the first of them.
@@ -373,12 +399,13 @@ impl Document {
         Ok(())
     }
 
-    /// Adds a master after the others. At most [`MAX_MASTERS`], as for [`Document::add_style`].
+    /// Adds a master after the others. At most [`MAX_MASTERS`], as for [`Document::add_style`]. It gets a mark of its own
+    /// ([`crate::MasterMark`]), whatever it was copied from.
     pub fn add_master(&mut self, master: Master) -> Result<(), DocError> {
         if self.masters.len() >= MAX_MASTERS {
             return Err(DocError::Limit { what: "masters", max: MAX_MASTERS });
         }
-        self.masters.push(Arc::new(master));
+        self.masters.push(Arc::new(Master { mark: MasterMark::default(), ..master }));
         Ok(())
     }
 
@@ -408,7 +435,7 @@ impl Document {
             return Err(DocError::Limit { what: "shape data sets", max: MAX_SHAPE_DATA_SETS });
         }
         if self.colors.len() > MAX_COLOR_ENTRIES {
-            return Err(DocError::Limit { what: "colour table entries", max: MAX_COLOR_ENTRIES });
+            return Err(DocError::Limit { what: "color table entries", max: MAX_COLOR_ENTRIES });
         }
         self.sheet.check_limits()?;
         for style in &self.styles {
@@ -494,6 +521,8 @@ fn new_page(id: u32, name: &str) -> Page {
 /// The sheet every new page starts from: US Letter landscape, drawn one to one, with quarter inch margins on the paper it prints on. The values are
 /// ours to choose, and one `Arc` is shared by all pages made from it until one is written to.
 ///
+/// **The page says that it does not grow by itself** (`DrawingResizeType` 2): a page that says nothing does, here and in other programs.
+///
 /// The four print margins are a quarter of an inch, as a file's root style holds them and as a new drawing in the reference does.
 /// A margin sets the band that neighbouring sheets share and the scale of a fit to sheets; a page of its paper's
 /// size prints on one sheet whatever its margins.
@@ -513,9 +542,15 @@ fn default_page_sheet() -> &'static Arc<Sheet> {
             ("PageRightMargin", "0.25"),
             ("PageTopMargin", "0.25"),
             ("PageBottomMargin", "0.25"),
+            ("DrawingResizeType", "2"),
         ] {
-            let unit = if matches!(name, "PageScale" | "DrawingScale") { "IN_F" } else { "IN" };
-            sheet.cells.insert(CellName::new(name), Cell::constant(Value::from_text(value)).with_unit(unit));
+            let cell = Cell::constant(Value::from_text(value));
+            let cell = match name {
+                "DrawingResizeType" => cell,
+                "PageScale" | "DrawingScale" => cell.with_unit("IN_F"),
+                _ => cell.with_unit("IN"),
+            };
+            sheet.cells.insert(CellName::new(name), cell);
         }
         Arc::new(sheet)
     })

@@ -6,7 +6,6 @@ use serde_json::json;
 
 use super::Asked;
 use crate::app::DiacraftApp;
-use crate::dialogs::shape_data::words;
 
 /// The data sets the clock found due and that are not refreshed yet.
 pub(super) struct Due {
@@ -26,7 +25,7 @@ impl DiacraftApp {
                 };
                 match self.refresh_with(asked.params, read) {
                     Ok(answer) => self.refreshed(&answer, false),
-                    Err(e) => self.set_notice(&words(&e)),
+                    Err(e) => self.say_failure(&e),
                 }
                 continue;
             }

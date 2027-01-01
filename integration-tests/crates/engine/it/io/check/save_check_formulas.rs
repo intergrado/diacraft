@@ -11,10 +11,11 @@ use std::collections::BTreeSet;
 
 use diacraft_doc::Document;
 use diacraft_engine::stencil::stencils;
+use diacraft_testkit_base::parts::Part;
 use serde_json::{Value, json};
 
-use crate::draw::container::swimlane::{ids, structure};
-use crate::draw::container::swimlane_files::state;
+use crate::draw::container::lanes::swimlane::{ids, structure};
+use crate::draw::container::lanes::swimlane_files::state;
 use crate::draw::shapes::edit::id_of;
 use crate::run;
 use crate::support::native_common::{Dir, opened, pinned};
@@ -306,6 +307,7 @@ sweep_per_stencil! {
     sweep_todo_list => "todo-list",
     sweep_kubernetes => "kubernetes",
     sweep_residential_equipment => "residential-equipment",
+    sweep_dwv_fittings => "dwv-fittings",
     // The org chart family stencils.
     sweep_orgchart_compact => "orgchart-compact",
     sweep_orgchart_raised => "orgchart-raised",
@@ -369,16 +371,16 @@ fn from_the_template() -> diacraft_engine::Session {
     s
 }
 
-/// **The bug.** The template's nine shapes (the frame, two lists, three lanes and three phases) hold an `RGB(r,g,b)` fill and line each: saved as `.odg` they come back, and the check names none lost.
+/// **The bug.** The template's six shapes (the frame, two lists, two lanes and one phase) hold an `RGB(r,g,b)` fill and line each, by itself or as the default of a call of the theme: saved as `.odg` they come back, and the check names none lost.
 #[test]
 fn the_cross_functional_template_saved_as_odg_loses_no_formula() {
     let dir = Dir::new();
     let mut s = from_the_template();
     let drawn = colours(s.document().unwrap());
-    assert_eq!(drawn.len(), 18, "nine shapes, a fill and a line each");
+    assert_eq!(drawn.len(), 12, "six shapes, a fill and a line each");
     assert!(
-        drawn.iter().all(|(_, formula, _)| formula.as_deref().is_some_and(|f| f.starts_with("RGB("))),
-        "the stencil writes each as a fixed colour: {drawn:?}"
+        drawn.iter().all(|(_, formula, _)| formula.as_deref().is_some_and(|f| f.starts_with("RGB(") || f.starts_with("THEMEVAL(\""))),
+        "the stencil writes each as a colour, or as the theme's with that colour for a page with none: {drawn:?}"
     );
     let said = run(&mut s, "file.save_as", json!({ "path": dir.path("lanes.odg") }));
     assert_eq!(lost_formulas(&said), 0, "{}", classes(&said));
@@ -398,7 +400,7 @@ fn a_structure_read_back_from_an_odg_is_edited_as_one_read_back_from_a_diacraft_
         let lanes = ids(&structure(&mut back)["lanes"].as_array().unwrap().iter().map(|l| l["id"].clone()).collect::<Value>());
         run(&mut back, "swimlane.insert", json!({}));
         run(&mut back, "swimlane.resize", json!({ "id": lanes[1], "size": 2.0 }));
-        assert_eq!(structure(&mut back)["lanes"].as_array().unwrap().len(), 4, "{ext}: a lane was added");
+        assert_eq!(structure(&mut back)["lanes"].as_array().unwrap().len(), 3, "{ext}: a lane was added");
         let colours = colours(back.document().unwrap());
         after_edit.push((ext, state(&mut back), colours));
     }
@@ -453,7 +455,7 @@ fn a_colour_a_person_chose_keeps_its_formula_through_a_save_as_and_a_save_in_pla
 }
 
 /// **A formula that does not come back is still named.** The check reads the file back and compares: with the fill's formulas taken out of the drawing read back (the hook a test plants a loss with)
-/// and a colour of none of the shapes in their place, the save of the template names nine formulas. (A formula of fixed numbers whose colour the file does hold is no loss: `save_check_odg_splice`.)
+/// and a colour of none of the shapes in their place, the save of the template names six formulas. (A formula of fixed numbers whose colour the file does hold is no loss: `save_check_odg_splice`.)
 #[test]
 fn a_formula_the_file_read_back_lacks_is_still_named_lost() {
     let dir = Dir::new();
@@ -469,7 +471,7 @@ fn a_formula_the_file_read_back_lacks_is_still_named_lost() {
         },
         || run(&mut s, "file.save_as", json!({ "path": dir.path("lost.odg") })),
     );
-    assert_eq!(lost_formulas(&said), 9, "{}", classes(&said));
+    assert_eq!(lost_formulas(&said), 6, "{}", classes(&said));
 }
 
 /// The middle of the shape `id` on the first page, in inches.
@@ -605,14 +607,13 @@ fn every_template_saved_as_odg_names_no_formula_lost() {
 /// cells the check says are lost. The commands most likely to lose one are `shape.pin` (the pin `Width*0`), `shape.format` (the fill of a
 /// connector in the selection) and `shape.group`. A group's members hold their places as formulas of the group, a data graphic stands below its shape by formulas of its own frame, and a page design is a
 /// group whose members' places are formulas of the page: all come back.
-#[test]
-fn the_result_of_every_command_saved_as_odg_names_no_formula_lost() {
+fn the_result_of_every_command_saved_as_odg_names_no_formula_lost(part: Part) {
     let dir = Dir::new();
     let _declared = crate::cmd::command_sweep::declared_default_size();
     let samples = crate::cmd::command_sweep::undoable_samples();
     assert!(samples.len() > 40, "the sweep looks at the commands: {}", samples.len());
     let mut failures = Vec::new();
-    for (k, (id, params)) in samples.into_iter().enumerate() {
+    for (k, (id, params)) in part.of(samples.into_iter().enumerate()) {
         let mut s = crate::session_with_history();
         crate::cmd::command_sweep::set_up(&mut s, id);
         run(&mut s, id, params.clone());
@@ -626,6 +627,7 @@ fn the_result_of_every_command_saved_as_odg_names_no_formula_lost() {
     }
     assert!(failures.is_empty(), "{} commands:\n{}", failures.len(), failures.join("\n"));
 }
+diacraft_testkit_base::in_parts!(the_result_of_every_command_saved_as_odg_names_no_formula_lost: part_1, part_2, part_3, part_4);
 
 /// The formula the shape `id` of the first page holds itself in the cell `name`, and the value it holds.
 fn own_cell(s: &diacraft_engine::Session, id: u32, name: &str) -> (Option<String>, Option<String>) {

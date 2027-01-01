@@ -83,13 +83,13 @@ fn a_held_value_is_used_while_its_stamp_matches() {
     let list = held(shape);
     let fill = value(&list, "draw:fill");
     assert_eq!(fill.group, HeldGroup::Fill);
-    assert_eq!(names_of(fill), ["draw:fill", "draw:fill-hatch-name", "draw:fill-hatch-solid"]);
+    assert_eq!(names_of(fill), ["draw:fill", "draw:fill-hatch-name", "draw:fill-hatch-solid", "draw:fill-color"]);
     assert_eq!(fill.attrs.get("draw:fill"), Some("hatch"));
     assert_eq!(fill.attrs.get("draw:fill-hatch-name"), Some("H1"));
-    // The list for a hatch: FillPattern, FillGradientEnabled, FillGradientDir, the rows of FillGradient, and FillForegnd.
+    // The list for a hatch: FillPattern, FillGradientEnabled, FillGradientDir, the rows of FillGradient, FillForegnd, and FillBkgnd (the ground of a hatch).
     let good = |sheet: &Sheet| {
         Some(stamp_all(&[
-            stamp_cells(sheet, &["FillPattern", "FillGradientEnabled", "FillGradientDir", "FillForegnd"]),
+            stamp_cells(sheet, &["FillPattern", "FillGradientEnabled", "FillGradientDir", "FillForegnd", "FillBkgnd"]),
             stamp_sections(sheet, &["FillGradient"]),
         ]))
     };
@@ -173,7 +173,7 @@ fn held_groups_match_the_ownership_rules() {
     let list = held(shape);
     // The group of each value, the attributes it holds (as written, in order), and the cell lists of the table.
     let table: [(&str, HeldGroup, &[&str]); 13] = [
-        ("draw:fill", HeldGroup::Fill, &["draw:fill", "draw:fill-hatch-name", "draw:fill-hatch-solid"]),
+        ("draw:fill", HeldGroup::Fill, &["draw:fill", "draw:fill-hatch-name", "draw:fill-hatch-solid", "draw:fill-color"]),
         ("draw:opacity-name", HeldGroup::Fill, &["draw:opacity-name"]),
         ("draw:stroke-dash", HeldGroup::Line, &["draw:stroke-dash"]),
         ("draw:stroke-linejoin", HeldGroup::Line, &["draw:stroke-linejoin"]),
@@ -283,4 +283,50 @@ fn glue_escape_directions_are_held() {
     edited.cells.insert(CellName::new("X"), Cell::new());
     assert_ne!(held_of(4).stamp, Some(stamp_row(&edited)));
     let _: Option<Stamp> = None;
+}
+
+/// The element of an outline is held once for the shapes that have the same, and each shape keeps what stands beside it for itself.
+#[test]
+fn shapes_with_one_outline_hold_its_element_once_and_each_what_is_its_own() {
+    const EDGE: &str = "M 0 0 L 21600 0 21600 21600 0 21600 Z N";
+    let geometry = |path: &str, more: &str| format!(r#"<draw:enhanced-geometry svg:viewBox="0 0 21600 21600" {more}draw:enhanced-path="{path}"/>"#);
+    let shape = |inner: String| format!(r#"<draw:custom-shape svg:x="1cm" svg:y="1cm" svg:width="2cm" svg:height="1cm">{inner}</draw:custom-shape>"#);
+    let edge = geometry(EDGE, "");
+    let page = [
+        shape(edge.clone()),
+        shape(edge.clone()),
+        shape(edge.clone() + r#"<draw:zz-unread draw:a="1"/>"#),
+        shape(r#"<draw:zz-unread draw:a="2"/>"#.to_owned() + &edge),
+        shape(geometry("M 0 0 L 21600 21600 N", "")),
+        shape(geometry(EDGE, r#"draw:mirror-horizontal="false" "#)),
+        shape(geometry(EDGE, r#"xmlns:zz="urn:zz" zz:b="3" "#)),
+        shape(edge),
+    ];
+    let (doc, _) = Drawing::a4().page(&page.concat()).read();
+    let kept = |at: usize| &crate::support::drawing::shape(&doc, 0, at).ext.get().expect("slot").odf.kept.kept;
+    // Each node by its place, its name and its attributes in their order.
+    let said = |at: usize| -> Vec<String> {
+        let node = |placed: &diacraft_doc::Placed| match &placed.node {
+            diacraft_doc::RawNode::Element(el) => {
+                el.attrs.iter().fold(format!("{} {}", placed.after, el.name), |text, (name, value)| format!("{text} | {name}={value}"))
+            }
+            other => panic!("{other:?}"),
+        };
+        kept(at).iter().map(node).collect()
+    };
+    let outline = |more: &str, path: &str| format!("0 draw:enhanced-geometry | svg:viewBox=0 0 21600 21600{more} | draw:enhanced-path={path}");
+    let the_edge = outline("", EDGE);
+    assert_eq!(said(0), [the_edge.as_str()]);
+    assert_eq!(said(1), [the_edge.as_str()]);
+    assert_eq!(said(2), [the_edge.as_str(), "0 draw:zz-unread | draw:a=1"]);
+    assert_eq!(said(3), ["0 draw:zz-unread | draw:a=2", the_edge.as_str()]);
+    assert_eq!(said(4), [outline("", "M 0 0 L 21600 21600 N")]);
+    assert_eq!(said(5), [outline(" | draw:mirror-horizontal=false", EDGE)]);
+    assert_eq!(said(6), [outline(" | xmlns:zz=urn:zz | zz:b=3", EDGE)]);
+    assert_eq!(said(7), [the_edge.as_str()]);
+    let list = |at: usize| kept(at).shared_list().expect("a list");
+    assert!(
+        std::sync::Arc::ptr_eq(list(0), list(1)) && std::sync::Arc::ptr_eq(list(0), list(7)),
+        "one list for the shapes that keep the outline alone"
+    );
 }

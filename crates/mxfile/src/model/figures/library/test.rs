@@ -28,15 +28,6 @@ impl Test {
             Test::Absent => value.is_empty(),
         }
     }
-
-    /// Whether more than one word meets the clause, so that the clause cannot say which one a file had.
-    pub(super) fn has_several(self) -> bool {
-        match self {
-            Test::OneOf(words) => words.contains('|'),
-            Test::EndsWith(_) => true,
-            Test::AboveZero | Test::Zero | Test::Absent => false,
-        }
-    }
 }
 
 /// One clause: a key of the style and what is asked of it.

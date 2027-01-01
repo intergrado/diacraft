@@ -15,7 +15,7 @@ fn requested_layer_lists_share_the_byte_budget_in_shape_operations() {
         DocBuilder::new().page(1, page).build()
     };
     let remaining = |bytes| MemberBudget { read: MAX_PAGE_MEMBER_BYTES - bytes, ..MemberBudget::default() };
-    let check = |doc: &Document, bytes| validate_with_budget(doc, 1, Op::Union, &[1, 2], remaining(bytes));
+    let check = |doc: &Document, bytes| validate_with_budget(doc, 1, Op::Union, &[1, 2], false, remaining(bytes));
     check(&drawing(0, "0"), 0).expect("no lock on the page, so no lists are read");
     let locked = check(&drawing(1, "1"), 2).unwrap_err();
     assert!(locked.bad_params && locked.message.contains("shape 1 is on a locked layer"), "{}", locked.message);

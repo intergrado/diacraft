@@ -431,7 +431,7 @@ impl Evaluator<'_, '_> {
             self.note_unholdable(&addr);
             return Value::Error(MISSING_ROW_ERROR);
         }
-        read.view.clone()
+        self.universal_text(&sheet, &addr, &read, env).unwrap_or_else(|| read.view.clone())
     }
 }
 

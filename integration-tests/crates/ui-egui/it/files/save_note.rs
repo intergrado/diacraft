@@ -130,7 +130,7 @@ fn odg_with_everything() -> Vec<u8> {
 }
 
 /// A `.vsdx` whose one shape holds shape data (a `Property` row), which an `.odg` has no place for and a LibreOffice save would drop: the ODF decision-8 note and the save note both apply.
-fn vsdx_with_shape_data() -> Vec<u8> {
+pub(crate) fn vsdx_with_shape_data() -> Vec<u8> {
     let data = r#"<Section N="Property"><Row N="Cost"><Cell N="Value" V="5"/><Cell N="Label" V="Cost" U="STR"/></Row></Section>"#;
     let one = shape(1, &[fixture::placed(2.0, 5.5, 2.0, 1.0), fixture::rectangle(2.0, 1.0), data.to_owned()].concat());
     VsdxBuilder::new().page(PageSpec::new(1, "Plan").sheet(PAGE_SIZE).shapes(&one)).build()

@@ -1,0 +1,30 @@
+# DiaCraft's Help in German: the topic `stencils-drawing-aids-1`.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the German style note of docs/translating.md
+# and by i18n/app/locales/de/glossary.tsv. No other program's translation was read.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Drawing Aids stencils: A to C	Schablonen unter „Zeichenhilfen“: A bis C
+summary	Shapes that finish a drawing: title blocks, dimensions, callouts, north arrows, section marks, banners, connectors, signs, and line and fill patterns.	Formen, die eine Zeichnung vollständig machen: Schriftfelder, Bemaßungen, Hinweise, Nordpfeile, Schnittmarken, Banner, Verbinder, Schilder, Linien- und Füllmuster.
+keywords	drawing aids, title block, sheet frame, border, revision block, parts list, dimension, measure, callout, note, annotation, north arrow, section mark, revision cloud, banner, connector, bracket, sign, symbol, icon set, traffic light, pattern, hatch, brick, tangent	zeichenhilfen, schriftfeld, zeichnungsrahmen, rand, änderungstabelle, stückliste, bemaßung, maßlinie, messen, hinweis, notiz, anmerkung, nordpfeil, schnittmarke, änderungswolke, banner, verbinder, klammer, schild, symbol, icon-satz, ampel, muster, schraffur, ziegel, tangente
+description	A to C: Every shape in DiaCraft's Drawing Aids stencils, such as title blocks, legends and ornaments: a picture of each stencil and the names of its shapes.	A bis C: Alle Formen der Schablonen unter „Zeichenhilfen“ in DiaCraft, etwa Schriftfelder, Legenden und Verzierungen: je ein Bild und die Namen der Formen.
+para	Label, measure and frame a drawing of any kind. Start with [Annotations](stencil:annotations) for notes, section marks and north arrows, and with [Title Blocks](stencil:title-blocks) for the sheet. The template **Floor Plan** in File, New opens the annotations and the dimensions. [Annotate, dimension and frame a drawing](topic:drawing-aids) explains how a dimension measures itself.	Beschriften, bemaßen und rahmen Sie eine Zeichnung jeder Art. Beginnen Sie mit [Annotations](stencil:annotations) für Notizen, Schnittmarken und Nordpfeile und mit [Title Blocks](stencil:title-blocks) für das Blatt. Die Vorlage **Grundriss** unter Datei, Neu öffnet die Anmerkungen und die Bemaßungen. Wie eine Bemaßung selbst misst, steht unter [Zeichnung beschriften, bemaßen und rahmen](topic:drawing-aids).
+heading	Annotations	Annotations
+para	39 shapes. [Open this stencil](stencil:annotations)	39 Formen. [Diese Schablone öffnen](stencil:annotations)
+alt	Shapes of Annotations	Formen der Schablone Annotations
+heading	Banners	Banners
+para	26 shapes. [Open this stencil](stencil:banners)	26 Formen. [Diese Schablone öffnen](stencil:banners)
+alt	Shapes of Banners	Formen der Schablone Banners
+heading	Callouts	Callouts
+para	38 shapes. [Open this stencil](stencil:callouts)	38 Formen. [Diese Schablone öffnen](stencil:callouts)
+alt	Shapes of Callouts	Formen der Schablone Callouts
+heading	Connectors	Connectors
+para	69 shapes. [Open this stencil](stencil:connectors)	69 Formen. [Diese Schablone öffnen](stencil:connectors)
+alt	Shapes of Connectors	Formen der Schablone Connectors
+heading	Custom Line Patterns	Custom Line Patterns
+para	25 shapes. [Open this stencil](stencil:line-patterns)	25 Formen. [Diese Schablone öffnen](stencil:line-patterns)
+alt	Shapes of Custom Line Patterns	Formen der Schablone Custom Line Patterns
+heading	Custom Patterns - Scaled	Custom Patterns - Scaled
+para	10 shapes. [Open this stencil](stencil:fill-patterns-scaled)	10 Formen. [Diese Schablone öffnen](stencil:fill-patterns-scaled)
+alt	Shapes of Custom Patterns - Scaled	Formen der Schablone Custom Patterns - Scaled
+heading	Custom Patterns - Unscaled	Custom Patterns - Unscaled
+para	46 shapes. [Open this stencil](stencil:fill-patterns-unscaled)	46 Formen. [Diese Schablone öffnen](stencil:fill-patterns-unscaled)
+alt	Shapes of Custom Patterns - Unscaled	Formen der Schablone Custom Patterns - Unscaled

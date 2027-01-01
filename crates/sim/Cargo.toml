@@ -1,0 +1,25 @@
+[package]
+name = "diacraft-sim"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "DiaCraft's simulation of a BPMN process on plain values: a model and a scenario are checked in words and run with a seeded generator, for counts, times, waits, costs and the use of resources"
+publish = false
+autotests = false
+
+[lints]
+workspace = true
+
+# Layer 0, standalone: it knows no DiaCraft type, so that the window, the command line and the browser get the same numbers from the same values.
+[dependencies]
+# The logarithm, the exponential and the power behind the drawn times: plain arithmetic in Rust, so a draw has the same last digit on every machine.
+libm = { workspace = true }
+
+[dev-dependencies]
+diacraft-testkit-base = { workspace = true }
+proptest = { workspace = true }
+
+[[test]]
+name = "it"
+path = "../../integration-tests/crates/sim/it/main.rs"

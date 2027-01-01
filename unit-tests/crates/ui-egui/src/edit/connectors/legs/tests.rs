@@ -32,6 +32,14 @@ fn a_leg_has_a_handle_at_its_middle_when_it_is_long_enough_on_the_screen() {
     assert_eq!(scaled.line_of(usize::MAX), None);
 }
 
+/// The middle handle is the handle of the leg that holds the middle of the route, though a neighboring leg's handle lies nearer to the middle.
+#[test]
+fn the_middle_handle_is_on_the_leg_that_holds_the_middle_of_the_route() {
+    let route = legs(vec![(0.0, 0.0), (100.0, 0.0), (100.0, 10.0), (20.0, 10.0)], 1.0);
+    let handle = route.middle_handle(96.0).expect("the route has handles");
+    assert_eq!((handle.leg, handle.at), (0, (50.0, 0.0)));
+}
+
 /// The leg a Shift-arrow key moves is of the kind the key moves across, the nearest the middle of the route, and the first of two the same distance away; none when no
 /// leg of that kind has a handle at the zoom.
 #[test]

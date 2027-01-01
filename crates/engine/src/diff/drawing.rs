@@ -3,7 +3,7 @@
 
 use std::collections::HashSet;
 
-use diacraft_doc::data_sets::DataSet;
+use diacraft_doc::data_sets::{DataSet, Settings};
 use diacraft_doc::lang::document_language;
 use diacraft_doc::{Document, RawNode, SheetRef};
 use diacraft_units::Unit;
@@ -38,7 +38,7 @@ impl Walk<'_> {
 
     /// The cells of the document's own sheet: what a shape follows (`TheDoc!User.Tint`) is listed here, and the shape's own value, derived, is not.
     fn document_sheet(&self) -> Result<(), Stop> {
-        let ctx = SheetCtx { mode: Mode::Document, unit: Unit::Inch, layers: None };
+        let ctx = SheetCtx { mode: Mode::Document, unit: Unit::Inch, layers: None, pairs: None };
         let changes = self.sheet_changes(&ctx, &(SheetRef::Document, SheetRef::Document), &self.old.doc.sheet, &self.new.doc.sheet)?;
         // The language is one change under the name the Properties dialog gives it: its cell says the same.
         let language = self.old.doc.props.language != self.new.doc.props.language;
@@ -161,8 +161,8 @@ fn default_styles<'s>(side: &'s Side<'_>) -> [Option<&'s str>; 4] {
 }
 
 /// Whether two data sets hold the same: the name, the source, the columns (their types, and their order, width and visibility in the window), the key, the rows, the links,
-/// the conflicts and the settings (the time of the last refresh among them), with no regard to what a file keeps of them beside these. Each set comes with the language of its
-/// drawing: a save writes it for a column that states none, so a column that states it is as one that states none.
+/// the conflicts and the settings, with no regard to what a file keeps of them beside these, nor to the time of the last refresh, which is a program's own date.
+/// Each set comes with the language of its drawing: a save writes it for a column that states none, so a column that states it is as one that states none.
 fn same_data((a, a_language): (&DataSet, &str), (b, b_language): (&DataSet, &str)) -> bool {
     let columns = a.columns().len() == b.columns().len()
         && a.columns().iter().zip(b.columns()).all(|(x, y)| {
@@ -178,6 +178,7 @@ fn same_data((a, a_language): (&DataSet, &str), (b, b_language): (&DataSet, &str
                 && x.hyperlink == y.hyperlink
         });
     let links = |set: &DataSet| set.links().collect::<HashSet<_>>();
+    let settings = |set: &DataSet| Settings { time_refreshed: None, ..set.settings().clone() };
     a.id() == b.id()
         && a.name() == b.name()
         && a.source() == b.source()
@@ -187,5 +188,5 @@ fn same_data((a, a_language): (&DataSet, &str), (b, b_language): (&DataSet, &str
         && a.rows() == b.rows()
         && links(a) == links(b)
         && a.conflicts() == b.conflicts()
-        && a.settings() == b.settings()
+        && settings(a) == settings(b)
 }

@@ -9,7 +9,7 @@ use diacraft_geom::kurbo::{Point, Size};
 use diacraft_geom::{Bound, DrawStep, GeomRow, Nurbs, Polyline, build_row_draws};
 
 use super::super::super::super::elements::own;
-use super::{LineFrame, Seg, curve, drawn, near, rows_read_back, without_hops};
+use super::{LineFrame, Seg, curve, drawn, near, of, rows_read_back, without_hops};
 use crate::read::Affine;
 
 /// What the rows of one section may draw: a connector has a handful of steps, and one that draws more is no path this writes.
@@ -62,7 +62,7 @@ impl Pen {
 
 /// The path that the connector whose own sheet is `sheet` draws, in a group whose map to the page is `outer`: its sections that are shown and have a line, in their order. `None` when they draw
 /// nothing, more than one line, a line with no ends, or more than [`BOUND`]. Each row and each piece of a spline's work is a step of `steps`.
-pub(crate) fn one_path(sheet: &Sheet, outer: &Affine, steps: &mut u64) -> Option<Vec<Seg>> {
+pub(super) fn one_path(sheet: &Sheet, outer: &Affine, steps: &mut u64) -> Option<Vec<Seg>> {
     let size = Size::new(own::cell_number(sheet, "Width")?, own::cell_number(sheet, "Height")?);
     let map = LineFrame::of(sheet, outer)?.map();
     let mut pen = Pen { map, at: Point::ZERO, path: Vec::new(), end: None };
@@ -83,9 +83,16 @@ pub(crate) fn one_path(sheet: &Sheet, outer: &Affine, steps: &mut u64) -> Option
     (pen.path.len() >= 2).then_some(pen.path)
 }
 
-/// Where the line of [`one_path`] begins and ends.
+/// The path of a new connector whose rows are not lines and plain cubics alone ([`of`] gives none): its corners when the rest are line jumps ([`without_hops`]), else its curves ([`curve`]), else the
+/// one line it draws ([`one_path`]).
+pub(crate) fn path_of_other_rows(sheet: &Sheet, outer: &Affine, steps: &mut u64) -> Option<Vec<Seg>> {
+    without_hops(sheet, outer, steps).or_else(|| curve(sheet, outer, steps)).or_else(|| one_path(sheet, outer, steps))
+}
+
+/// Where the path that a new connector is written with ([`of`], [`path_of_other_rows`]) begins and ends. **The reader judges by it whether the path of a file is still the one that the rows it carries were
+/// written with**, so it asks for the writer's own path, whatever the rows are.
 pub(crate) fn path_ends(sheet: &Sheet, outer: &Affine, steps: &mut u64) -> Option<((f64, f64), (f64, f64))> {
-    let path = one_path(sheet, outer, steps)?;
+    let path = of(sheet, outer).or_else(|| path_of_other_rows(sheet, outer, steps))?;
     let at = |seg: &Seg| match seg {
         Seg::Move(to) | Seg::Line(to) | Seg::Curve(_, _, to) => *to,
     };
@@ -104,6 +111,17 @@ pub(crate) fn in_model(sheet: &Sheet, outer: &Affine, steps: &mut u64) -> Option
 /// Whether the reader makes the rows of the route again from the path that [`in_model`] gives it: they are lines and cubic curves in the frame the reader makes.
 pub(crate) fn path_reads_back(sheet: &Sheet, outer: &Affine) -> bool {
     rows_read_back(sheet) && drawn(sheet, outer).is_some()
+}
+
+/// Whether the renderer draws the row from the pen `pen` (in the connector's own frame) to the row's end with the pen down: a spline whose knots or weights make no curve, or one that begins or ends
+/// elsewhere, lifts it.
+pub(super) fn is_unbroken(row: &Row, pen: (f64, f64)) -> bool {
+    let Some(made) = geom_row(row) else { return false };
+    let rows = [GeomRow::MoveTo { x: pen.0, y: pen.1 }, made];
+    build_row_draws(&rows, Size::ZERO, BOUND).is_ok_and(|drawn| {
+        let mut steps = drawn.rows.iter().filter(|row| row.first > 0).flat_map(|row| row.steps.iter()).peekable();
+        steps.peek().is_some() && steps.all(|step| !matches!(step, DrawStep::Jump(_)))
+    })
 }
 
 /// Whether a connector draws no line at all: none of its `Geometry` sections does.

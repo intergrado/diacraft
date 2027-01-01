@@ -23,6 +23,9 @@ const MIDDLE_Y: &str = "PNTY(POINTALONGPATH(Geometry1.Path,0.5))";
 
 const THROUGH: [(f64, f64); 2] = [(200.0, 25.0), (200.0, 125.0)];
 
+/// A right-angle connector that the reader cannot draw, its jetty being no number, so that the finishing step of the open routes it.
+const ROUTED: &str = "edgeStyle=orthogonalEdgeStyle;rounded=0;jettySize=x;";
+
 // ------------------------------------------------------------------------------------------------------------------------------------------------ the files
 
 pub(crate) fn vtx(id: &str, x: f64, y: f64) -> String {
@@ -64,7 +67,7 @@ fn v46_cells() -> String {
         vtx("s", 0.0, 0.0),
         vtx("t", 300.0, 0.0),
         edge("e1", "exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;edgeStyle=none;", "s", "t", ""),
-        onto("e2", "entryX=0.25;entryY=0.5;entryDx=0;entryDy=0;", "e1", (200.0, 200.0))
+        onto("e2", "entryX=0.25;entryY=0.5;entryDx=0;entryDy=0;entryPerimeter=0;", "e1", (200.0, 200.0))
     )
 }
 
@@ -281,13 +284,8 @@ fn v47_a_floating_end_stays_at_the_middle_when_the_connector_is_routed_again() {
 #[test]
 fn the_open_routes_a_connector_after_the_connector_it_is_on() {
     // E2 is written before a change is a right-angle connector with no waypoint, which the open routes. E2 floats on it, straight.
-    let cells = format!(
-        "{}{}{}{}",
-        vtx("s", 0.0, 0.0),
-        vtx("u", 300.0, 200.0),
-        onto("e2", "", "e1", (50.0, 400.0)),
-        edge("e1", "edgeStyle=orthogonalEdgeStyle;rounded=0;", "s", "u", "")
-    );
+    let cells =
+        format!("{}{}{}{}", vtx("s", 0.0, 0.0), vtx("u", 300.0, 200.0), onto("e2", "", "e1", (50.0, 400.0)), edge("e1", ROUTED, "s", "u", ""));
     let (s, _dir) = opened(&cells);
     let opened = doc(&s);
     let route = drawn(opened, 4);
@@ -302,7 +300,7 @@ fn the_open_routes_a_connector_after_the_connector_it_is_on() {
 #[test]
 fn the_open_routes_a_chain_of_connectors_from_its_far_end() {
     // E4 on E2 on E1, each right-angle with no waypoint, written in that order: each is routed once its target has its route.
-    let ortho = "edgeStyle=orthogonalEdgeStyle;rounded=0;";
+    let ortho = ROUTED;
     let cells = format!(
         "{}{}{}{}{}{}",
         vtx("s", 0.0, 0.0),
@@ -332,7 +330,7 @@ fn a_connector_with_waypoints_on_a_routed_connector_keeps_them_on_the_page() {
         "{}{}{}{}",
         vtx("s", 0.0, 0.0),
         vtx("u", 300.0, 200.0),
-        edge("e1", "edgeStyle=orthogonalEdgeStyle;rounded=0;", "s", "u", ""),
+        edge("e1", ROUTED, "s", "u", ""),
         edge("e2", "rounded=0;", "", "e1", &format!("{}{}", point("sourcePoint", 500.0, 500.0), way(&[(500.0, 350.0)])))
     );
     let (s, _dir) = opened(&cells);
@@ -508,7 +506,7 @@ fn v50_a_floating_end_on_a_connector_is_written_floating_on_it_again() {
 
 #[test]
 fn a_fixed_end_on_a_connector_is_written_at_its_shares_of_the_box_of_the_connectors_points() {
-    let (s, _dir) = opened(&v47_cells("entryX=0.25;entryY=0;", &THROUGH));
+    let (s, _dir) = opened(&v47_cells("entryX=0.25;entryY=0;entryPerimeter=0;", &THROUGH));
     let (xml, _) = save(doc(&s));
     assert_eq!(attr(written_cell(&xml, "s4"), "target").as_deref(), Some("s3"));
     assert_eq!((key_of(&xml, "s4", "entryX"), key_of(&xml, "s4", "entryY")), (Some("0.25".into()), Some("0".into())), "{}", style_of(&xml, "s4"));

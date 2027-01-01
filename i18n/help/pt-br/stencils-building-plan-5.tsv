@@ -1,0 +1,42 @@
+# DiaCraft's Help in Brazilian Portuguese: the topic `stencils-building-plan-5`.
+# Original AI-assisted translation written for DiaCraft from the meaning of the English text, by the Brazilian Portuguese style note in
+# docs/translating.md and the glossary i18n/app/locales/pt-br/glossary.tsv. No other program's translation was consulted.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Building Plan stencils: R to V	Estênceis de planta de edifício: de R a V
+summary	Shapes for floor plans and building services: walls, doors, furniture, plumbing, pipes, valves, drain and vent fittings, ductwork, wiring, parking and plants.	Formas para plantas baixas e instalações prediais: paredes, portas, móveis, louças sanitárias, tubos, válvulas, conexões de esgoto e ventilação, dutos, fiação, estacionamento e vegetação.
+keywords	floor plan, building plan, house plan, office layout, walls, doors, windows, rooms, stairs, furniture, sofa, desk, kitchen, cabinets, bathroom, sinks, toilets, plumber, plumbing fittings, plumbing schematics, pipes, valves, taps, hvac ducts, light switches, outlets, irrigation, parking lot, site plan, security cameras, crime scene	planta baixa, planta de casa, layout de escritório, paredes, portas, janelas, cômodos, escadas, móveis, sofá, mesa, cozinha, armários, banheiro, pias, vasos sanitários, encanador, conexões hidráulicas, projeto hidráulico, tubos, válvulas, torneiras, dutos de climatização, interruptores, tomadas, irrigação, estacionamento, planta de situação, câmeras de segurança, cena de crime
+description	R to V: Every shape in DiaCraft's Building Plan stencils, for floor plans and building layouts: a picture of each stencil and the names of its shapes.	De R a V: todas as formas dos estênceis de planta de edifício do DiaCraft, para plantas baixas e prédios: uma imagem de cada estêncil e os nomes das formas.
+para	Draw a building to scale, with its furniture, wiring, ducts and pipes. Start with [Walls, Shell and Structure](stencil:walls-shell-structure) or the template **Home Plan** in File, New. For plumbing, **Plumbing and Piping Plan** opens the pipes and valves, and **Drain, Waste and Vent Plan** the drain fittings. [Draw a floor plan, a site plan or a map](topic:floor-plans) explains walls and doors.	Desenhe um prédio em escala, com os móveis, a fiação, os dutos e os tubos. Comece com [Walls, Shell and Structure](stencil:walls-shell-structure) ou com o modelo **Planta de casa** em Arquivo, Novo. Para a hidráulica, **Planta hidráulica e de tubulações** abre os tubos e as válvulas, e **Planta de esgoto e ventilação**, as conexões de esgoto. [Desenhar uma planta baixa, um terreno ou um mapa](topic:floor-plans) explica as paredes e as portas.
+heading	Registers Grills and Diffusers	Registers Grills and Diffusers
+para	6 shapes. [Open this stencil](stencil:registers-grills-diffusers)	6 formas. [Abrir este estêncil](stencil:registers-grills-diffusers)
+alt	Shapes of Registers Grills and Diffusers	Formas do estêncil Registers Grills and Diffusers
+heading	Resources	Resources
+para	9 shapes. [Open this stencil](stencil:space-plan-resources)	9 formas. [Abrir este estêncil](stencil:space-plan-resources)
+alt	Shapes of Resources	Formas do estêncil Resources
+heading	Shop Floor - Machines and Equipment	Shop Floor - Machines and Equipment
+para	25 shapes. [Open this stencil](stencil:shop-floor-machines)	25 formas. [Abrir este estêncil](stencil:shop-floor-machines)
+alt	Shapes of Shop Floor - Machines and Equipment	Formas do estêncil Shop Floor - Machines and Equipment
+heading	Shop Floor - Storage and Distribution	Shop Floor - Storage and Distribution
+para	27 shapes. [Open this stencil](stencil:shop-floor-storage)	27 formas. [Abrir este estêncil](stencil:shop-floor-storage)
+alt	Shapes of Shop Floor - Storage and Distribution	Formas do estêncil Shop Floor - Storage and Distribution
+heading	Site Accessories	Site Accessories
+para	35 shapes. [Open this stencil](stencil:site-accessories)	35 formas. [Abrir este estêncil](stencil:site-accessories)
+alt	Shapes of Site Accessories	Formas do estêncil Site Accessories
+heading	Site Accessories (Classic)	Site Accessories (Classic)
+para	26 shapes. [Open this stencil](stencil:site-accessories-classic)	26 formas. [Abrir este estêncil](stencil:site-accessories-classic)
+alt	Shapes of Site Accessories (Classic)	Formas do estêncil Site Accessories (Classic)
+heading	Sport Fields and Recreation	Sport Fields and Recreation
+para	24 shapes. [Open this stencil](stencil:sport-fields-recreation)	24 formas. [Abrir este estêncil](stencil:sport-fields-recreation)
+alt	Shapes of Sport Fields and Recreation	Formas do estêncil Sport Fields and Recreation
+heading	Sport Fields and Recreation (Classic)	Sport Fields and Recreation (Classic)
+para	19 shapes. [Open this stencil](stencil:sport-fields-recreation-classic)	19 formas. [Abrir este estêncil](stencil:sport-fields-recreation-classic)
+alt	Shapes of Sport Fields and Recreation (Classic)	Formas do estêncil Sport Fields and Recreation (Classic)
+heading	Vehicles	Vehicles
+para	28 shapes. [Open this stencil](stencil:vehicles)	28 formas. [Abrir este estêncil](stencil:vehicles)
+alt	Shapes of Vehicles	Formas do estêncil Vehicles
+heading	Vehicles (Classic)	Vehicles (Classic)
+para	27 shapes. [Open this stencil](stencil:vehicles-classic)	27 formas. [Abrir este estêncil](stencil:vehicles-classic)
+alt	Shapes of Vehicles (Classic)	Formas do estêncil Vehicles (Classic)
+heading	Video Surveillance	Video Surveillance
+para	20 shapes. [Open this stencil](stencil:video-surveillance)	20 formas. [Abrir este estêncil](stencil:video-surveillance)
+alt	Shapes of Video Surveillance	Formas do estêncil Video Surveillance

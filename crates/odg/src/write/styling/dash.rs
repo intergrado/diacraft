@@ -3,7 +3,7 @@
 //!
 //! A dash's name ([`DashKey::name`]) has its number plain (no sign, no leading zero), and the reader knows a dash by its name and lengths
 //! (`read::styling::props`, `dash_pattern`), so a definition the file holds under the name is used as it is. Its lengths are percentages of the
-//! line's weight, in ODF's runs of marks and one gap ([`Form`]: a mark of 0 is a dot the cap draws), each mark a weight longer and each gap a weight
+//! line's weight, in ODF's runs of marks and one gap ([`Form`]: a mark of 1 is a dot the cap draws), each mark a weight longer and each gap a weight
 //! shorter for a flat cap. Only the patterns of the table have a dash ([`DashKey::of_pattern`]): a pattern past 23, a custom one (254, a
 //! master as the pattern) and a fraction are carried by DiaCraft's data, and the style says nothing of the stroke's pattern.
 
@@ -64,7 +64,8 @@ impl DashKey {
         if !table.iter().skip(1).step_by(2).all(|g| percent(g - extra) == Some(gap)) {
             return None;
         }
-        let marks: Vec<u32> = table.iter().step_by(2).map(|m| percent(m + extra)).collect::<Option<_>>()?;
+        // A dot is 1 per cent, never 0, which LibreOffice draws two weights long and drops when it saves. It lies within the limit.
+        let marks: Vec<u32> = table.iter().step_by(2).map(|m| percent(m + extra).map(|p| p.max(1))).collect::<Option<_>>()?;
         let first = *marks.first()?;
         let dots1 = marks.iter().take_while(|m| **m == first).count();
         let rest = marks.get(dots1..)?;

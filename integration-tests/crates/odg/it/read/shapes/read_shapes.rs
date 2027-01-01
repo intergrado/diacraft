@@ -832,12 +832,12 @@ fn odg_shapes_more_kinds_and_forms() {
     close(g(0, 2, "D"), 2.0);
     assert_eq!(row_type(shape(&doc, 0, 0), 0, 3).as_deref(), Some("RelLineTo"));
     close(g(0, 3, "X"), 1.0);
-    // An arc from 90 to 360 degrees: open and not filled.
+    // An arc from 90 to 360 degrees: open and not filled, its outline running from the end angle back to the start angle.
     let arc = shape(&doc, 0, 1);
     assert_eq!(rows(arc, 0), 2);
     assert!(arc.sheet.section(&diacraft_doc::SectionKey::new("Geometry", Some(0))).is_some_and(|s| s.cells.contains_key("NoFill")));
-    close(g(1, 1, "X"), 0.5);
-    close(g(1, 1, "Y"), 1.0);
+    close(g(1, 1, "X"), 1.0);
+    close(g(1, 1, "Y"), 0.5);
     // A kind the standard does not define: the full ellipse, kept.
     assert_eq!(row_type(shape(&doc, 0, 2), 0, 1).as_deref(), Some("Ellipse"));
     assert_eq!(report.kept("property_value"), 1);
@@ -901,7 +901,7 @@ fn odg_shapes_a_frame_shows_the_first_child_diacraft_supports_and_keeps_the_rest
     let image = |name: &str| format!(r#"<draw:image xlink:href="Pictures/{name}"/>"#);
     let read_frame = |children: &str| {
         let mut d = Drawing::a4().page(&frame(children));
-        d.files.push(("Pictures/a.svg".to_owned(), br#"<svg xmlns="http://www.w3.org/2000/svg"/>"#.to_vec()));
+        d.files.push(("Pictures/a.svg".to_owned(), br#"<svg xmlns="http://www.w3.org/2000/svg"><rect width="1" height="1"/></svg>"#.to_vec()));
         d.files.push(("Pictures/a.pdf".to_owned(), b"%PDF-1.4\n%%EOF\n".to_vec()));
         d.files.push(("Pictures/b.png".to_owned(), vec![0x89, b'P', b'N', b'G', 0]));
         d.files.push(("Pictures/c.png".to_owned(), vec![0x89, b'P', b'N', b'G', 1]));

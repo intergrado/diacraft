@@ -1,6 +1,6 @@
-//! Kani harnesses of a connector's text across formats: the cells that keep a bend's compensation, and the heading it compensates.
+//! Kani harnesses of a connector's text across formats: the cells that keep a bend's compensation, the heading it compensates, and which chord is level.
 
-use super::{chord_heading, has_native_text_cells};
+use super::{chord_heading, has_native_text_cells, is_level};
 
 #[kani::proof]
 #[kani::unwind(32)] // Includes the byte-wise comparison of the full chord formula.
@@ -54,4 +54,17 @@ fn a_compensated_heading_is_the_original_signed_chord_and_requires_a_zero_local_
         assert!(angle.to_bits() == chord.to_bits());
         assert!((angle - chord) == 0.0);
     }
+}
+
+/// Any angle: a chord is level just when it lies from -1e-9 to 1e-9 radians, both ends among them. One that is no number is not level.
+#[kani::proof]
+fn a_chord_is_level_within_the_rounding_of_its_ends_alone() {
+    let angle: f64 = kani::any();
+    let is_inside = angle >= -1.0e-9 && angle <= 1.0e-9;
+    assert!(is_level(angle) == is_inside);
+    kani::cover!(angle.is_nan(), "no number");
+    kani::cover!(angle.to_bits() == 1.0e-9_f64.to_bits(), "the largest that is level");
+    kani::cover!(angle.to_bits() == 1.0e-9_f64.to_bits() + 1, "the next number is not");
+    kani::cover!((angle == 0.0) & angle.is_sign_negative(), "nought with a sign");
+    kani::cover!(angle == f64::INFINITY, "no end");
 }

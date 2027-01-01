@@ -58,8 +58,10 @@ pub(super) fn scheme_by_number(number: u32) -> Option<&'static OfferedScheme> {
 pub(crate) fn theme_refusal(word: &str) -> String {
     match find_scheme(word) {
         Some(s) if s.kind != "theme" => {
-            format!("{} is an effect and connector scheme, not a theme: use theme.effects or theme.connectors", s.name)
+            // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
+            format!(crate::said!("{name} is an effect and connector scheme, not a theme: use theme.effects or theme.connectors"), name = s.name)
         }
-        _ => format!("no theme `{}` (see theme.list)", shown(word)),
+        // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
+        _ => format!(crate::said!("no theme `{word}` (see theme.list)"), word = shown(word)),
     }
 }

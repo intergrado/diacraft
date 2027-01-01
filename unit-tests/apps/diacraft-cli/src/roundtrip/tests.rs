@@ -1,6 +1,118 @@
+use std::sync::Arc;
+
+use diacraft_doc::{Cell, Text, TextPart, Value};
 use diacraft_engine::{OpenProblem, Session};
 
 use super::*;
+
+fn text_shape(id: u32, parts: &[TextPart]) -> Arc<Shape> {
+    Arc::new(Shape { id, text: Some(Arc::new(Text { parts: parts.to_vec(), ..Text::default() })), ..Shape::default() })
+}
+
+fn group_shape(id: u32, children: Vec<Arc<Shape>>) -> Arc<Shape> {
+    Arc::new(Shape { id, children: ShapeList::from_vec(children), ..Shape::default() })
+}
+
+fn models_at(place: u32, saved: &[TextPart], written: &[TextPart]) -> (Document, Document) {
+    let shape = |parts: &[TextPart]| match place {
+        0 => text_shape(1, parts),
+        1 => group_shape(2, vec![group_shape(3, vec![text_shape(1, parts)])]),
+        _ => text_shape(1, parts),
+    };
+    let mut before = Document::empty();
+    let mut after = Document::empty();
+    if place == 2 {
+        let mut master = Master { id: 5, ..Master::default() };
+        master.shapes = ShapeList::from_vec(vec![shape(saved)]);
+        before.masters.push(Arc::new(master));
+        let mut master = Master { id: 5, ..Master::default() };
+        master.shapes = ShapeList::from_vec(vec![shape(written)]);
+        after.masters.push(Arc::new(master));
+    } else {
+        before.pages.push(Arc::new(Page { shapes: ShapeList::from_vec(vec![shape(saved)]), ..Page::new(1, "P") }));
+        after.pages.push(Arc::new(Page { shapes: ShapeList::from_vec(vec![shape(written)]), ..Page::new(1, "P") }));
+    }
+    (before, after)
+}
+
+#[test]
+fn a_mark_zero_before_the_words_of_a_trip_is_left_out_of_the_comparison() {
+    let saved = [TextPart::Chars(Arc::from("word"))];
+    let words = Arc::<str>::from("word");
+    let written = [
+        vec![TextPart::Cp(0), TextPart::Chars(Arc::clone(&words))],
+        vec![TextPart::Pp(0), TextPart::Chars(Arc::clone(&words))],
+        vec![TextPart::Tp(0), TextPart::Chars(Arc::clone(&words))],
+        vec![TextPart::Cp(0), TextPart::Pp(0), TextPart::Tp(0), TextPart::Chars(words)],
+    ];
+    for place in 0..=2 {
+        for marks in &written {
+            let (before, after) = models_at(place, &saved, marks);
+            assert_eq!(compare_models(&before, &after, Written::Trip)["equal"], true, "place {place}, marks {marks:?}");
+            assert_eq!(compare_models(&before, &after, Written::StencilTrip)["equal"], true, "place {place}, marks {marks:?}");
+            assert_eq!(compare_models(&before, &after, Written::RelIds)["equal"], false, "place {place}, marks {marks:?}");
+        }
+    }
+}
+
+#[test]
+fn a_mark_zero_that_is_not_one_before_an_unmarked_text_stays_a_difference_in_a_trip() {
+    let word = || [TextPart::Chars(Arc::from("word"))];
+    let cases = [
+        ("another number", word().to_vec(), vec![TextPart::Cp(1), TextPart::Chars(Arc::from("word"))]),
+        ("after the first word", word().to_vec(), vec![TextPart::Chars(Arc::from("word")), TextPart::Cp(0)]),
+        ("saved mark missing from written", vec![TextPart::Cp(0), TextPart::Chars(Arc::from("word"))], word().to_vec()),
+        ("other words", word().to_vec(), vec![TextPart::Cp(0), TextPart::Chars(Arc::from("other"))]),
+        ("second mark of the same kind", word().to_vec(), vec![TextPart::Cp(0), TextPart::Cp(0), TextPart::Chars(Arc::from("word"))]),
+    ];
+    for (why, saved, written) in cases {
+        let (before, after) = models_at(0, &saved, &written);
+        assert_eq!(compare_models(&before, &after, Written::Trip)["equal"], false, "{why}");
+    }
+}
+
+/// A drawing whose page and whose master each hold a shape with this fill color, and with this switch of the fill's gradient where there is one.
+fn document_with_a_fill(colour: Cell, switch: Option<Cell>) -> Document {
+    let mut shape = Shape::new(1);
+    let sheet = Arc::make_mut(&mut shape.sheet);
+    sheet.cells.put("FillForegnd", colour);
+    if let Some(switch) = switch {
+        sheet.cells.put("FillGradientEnabled", switch);
+    }
+    let shapes = ShapeList::from_vec(vec![Arc::new(shape)]);
+    let mut doc = Document::empty();
+    doc.pages.push(Arc::new(Page { shapes: shapes.clone(), ..Page::new(1, "P") }));
+    doc.masters.push(Arc::new(Master { id: 5, shapes, ..Master::default() }));
+    doc
+}
+
+/// A trip's comparison leaves out only the switch that a save gave beside a fixed color, on a page and in a master: a switch at 1, one with a formula, or one beside a color that the theme gives, is still a
+/// difference, and so is one that the file read back has lost.
+#[test]
+fn a_trip_leaves_out_the_switch_that_a_save_gave_and_no_other() {
+    let fixed = || Cell::text_constant("#ffffff");
+    let themed = || Cell::with_formula("THEMEVAL()", Some(Value::from_text("#ffffff")));
+    let off = || Some(Cell::number(0.0));
+    let before = document_with_a_fill(fixed(), None);
+    let given = document_with_a_fill(fixed(), off());
+    let salted = [
+        ("a switch of 1", &before, document_with_a_fill(fixed(), Some(Cell::number(1.0)))),
+        ("a switch with a formula", &before, document_with_a_fill(fixed(), Some(Cell::with_formula("1-1", Some(Value::from_text("0")))))),
+        ("a switch beside a color of the theme", &document_with_a_fill(themed(), None), document_with_a_fill(themed(), off())),
+        ("a switch that is gone", &given, before.clone()),
+    ];
+    for written in [Written::Trip, Written::StencilTrip] {
+        assert_eq!(compare_models(&before, &given, written)["differ"], json!([]), "a switch of 0 beside a fixed color: {written:?}");
+        for (what, before, after) in &salted {
+            assert_eq!(compare_models(before, after, written)["differ"], json!(["page 1", "master 5"]), "{what}: {written:?}");
+        }
+    }
+    assert_eq!(
+        compare_models(&before, &given, Written::RelIds)["differ"],
+        json!(["page 1", "master 5"]),
+        "a save of the file over itself gives none"
+    );
+}
 
 #[test]
 fn an_error_is_told_by_its_kind_and_nothing_of_its_message_is_used() {
@@ -13,13 +125,22 @@ fn an_error_is_told_by_its_kind_and_nothing_of_its_message_is_used() {
         (EngineError::BadParams { cmd: cmd.clone(), msg: msg.clone() }, "bad_params", None),
         (EngineError::Failed { cmd: cmd.clone(), msg: msg.clone() }, "failed", None),
         (EngineError::PastSteps { cmd: cmd.clone(), msg: msg.clone() }, "failed", None),
-        (EngineError::CannotOpen { cmd: cmd.clone(), problem: OpenProblem::Damaged, msg: msg.clone() }, "cannot_open", Some("damaged")),
-        (EngineError::CannotOpen { cmd: cmd.clone(), problem: OpenProblem::TooBig, msg: msg.clone() }, "cannot_open", Some("too_big")),
+        (
+            EngineError::CannotOpen { cmd: cmd.clone(), problem: OpenProblem::Damaged, refusal: None, msg: msg.clone() },
+            "cannot_open",
+            Some("damaged"),
+        ),
+        (EngineError::CannotOpen { cmd: cmd.clone(), problem: OpenProblem::TooBig, refusal: None, msg: msg.clone() }, "cannot_open", Some("too_big")),
         (EngineError::ChangedOnDisk { cmd: cmd.clone(), msg: msg.clone() }, "changed_on_disk", None),
         (EngineError::MacrosNotAllowed { cmd: cmd.clone(), msg: msg.clone() }, "macros_not_allowed", None),
         (EngineError::StencilUnavailable { cmd: cmd.clone(), stencil: "arrows".to_owned(), msg: msg.clone() }, "stencil_unavailable", None),
         (EngineError::NotLoaded { cmd: cmd.clone(), stencil: "arrows".to_owned(), msg: msg.clone() }, "not_loaded", None),
         (EngineError::Internal { cmd: cmd.clone(), msg: msg.clone() }, "internal", None),
+        (
+            EngineError::FlowForbidden { cmd: cmd.clone(), reason: "into_start", kind: "sequence", from: Some(1), to: Some(2), msg: msg.clone() },
+            "flow_forbidden",
+            None,
+        ),
     ] {
         assert_eq!(engine_error(&error), (word, problem));
     }

@@ -207,7 +207,7 @@ pub fn scan_tags_with<E>(
                     .and_then(|at| at.strip_prefix("<!DOCTYPE"))
                     .is_some_and(|after| after.starts_with([' ', '\t', '\r', '\n']));
                 let content = doctype.into_inner();
-                match doctype_accepted(options.allow_external_doctype, spelled, depth == 0 && roots == 0, doctype_seen, &content) {
+                match doctype_accepted(options, spelled, depth == 0 && roots == 0, doctype_seen, &content) {
                     Ok(()) => {}
                     Err(DoctypeRefusal::Spelling) => {
                         return Err(ScanError::Xml(malformed(before, "a DOCTYPE not written `<!DOCTYPE` and a space")));

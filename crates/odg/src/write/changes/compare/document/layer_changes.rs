@@ -9,8 +9,8 @@ use super::super::read_layers;
 use crate::index::{PageShapes, ShapeIndex};
 use crate::read::document::layers::PRODUCER_LAYERS;
 use crate::write::elements::layers::{
-    DEFAULT_LAYER, LayerEdits, LayerMove, LayerWrites, NamedRow, NewLayer, PageRows, SetEdit, first_member, kept_layer_names, named, named_rows,
-    row_names,
+    DEFAULT_LAYER, LayerEdits, LayerMove, LayerWrites, NamedRow, NewLayer, PageRows, SetEdit, first_member, has_own_set, kept_layer_names, named,
+    named_rows, row_names,
 };
 use crate::write::elements::own::one_cell_same;
 use crate::write::{WriteError, WriteWork};
@@ -57,6 +57,10 @@ pub(super) fn plan(
             return None;
         }
         let h = matched.get(at).copied().flatten();
+        // A page that is written with a layer set of its own reads that one, which says what the page's layers are now.
+        if h.is_none() && doc.pages.get(at).is_some_and(|page| has_own_set(page)) {
+            return None;
+        }
         let owner = h.filter(|h| fresh.page(*h).is_some_and(|p| p.own_layers()));
         let (from_set, read): (&[NamedRow<'_>], _) =
             if model_path && owner.is_none() { (&held_rows, None) } else { (&[], h.and_then(|h| read_layers(base, held, h))) };
@@ -166,11 +170,12 @@ pub(super) fn writes(
     work: &mut WriteWork,
 ) -> Result<LayerWrites, WriteError> {
     let Some(rows) = edits.rows.get(&at) else { return Ok(LayerWrites::default()) };
-    let mut writes = LayerWrites { set: edits.own.get(&h).cloned().unwrap_or_default(), moves: Vec::new(), gone: rows.gone() };
+    let mut writes = LayerWrites { set: edits.own.get(&h).cloned().unwrap_or_default(), moves: Vec::new(), gone: rows.gone(), rows_changed: false };
     // The shapes of the model writer are all new; and a page whose rows are as they were names its layers as it did.
     if work.model_path || rows.before.iter().map(|(ix, name, _)| (ix, name)).eq(rows.now.iter().map(|(ix, name)| (ix, name))) {
         return Ok(writes);
     }
+    writes.rows_changed = true;
     let markup = work.file_layers.get(h).cloned().flatten();
     // The names the set that the page reads declares once the save is done.
     let declared: HashSet<&str> = markup.as_deref().into_iter().flat_map(row_names).chain(added.iter().map(|layer| layer.name.as_str())).collect();

@@ -41,6 +41,8 @@ pub(super) enum Draw {
     Picture(super::pictures::Picture),
     /// A matrix of the House of Quality ([`super::house`]).
     House(super::house::Part),
+    /// The outline, and a word in a block beside the box on each side of it.
+    SideWords,
 }
 
 /// The finisher's facts of one master.

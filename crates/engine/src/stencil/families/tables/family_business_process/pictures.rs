@@ -18,7 +18,8 @@ use super::spec::{Block, Extra};
 use crate::stencil::family_workflow::build::picture_members;
 use crate::stencil::family_workflow::pen::{At, Ink, Pen};
 use crate::stencil::family_workflow::pictures::{Art, draw};
-use crate::stencil::{MASTER_SHAPE_ID, flagged_section, length, number_text, plain, put, row};
+use crate::stencil::model::us_sizes::Outside;
+use crate::stencil::{MASTER_SHAPE_ID, Units, flagged_section, length, number_text, plain, put, row};
 
 /// The line weight of a picture's members, in points (the specs' 0.75 pt for Compliance, 0.24 pt elsewhere; our pictures read better at one weight).
 const LINE_PT: f64 = 0.75;
@@ -226,13 +227,40 @@ fn words_member(id: u32, extra: &Extra, handle_row: Option<&str>, width_in: f64)
     Shape { id, name: Some(Arc::clone(&name)), name_u: Some(name), kind: ShapeType::Shape, sheet: Arc::new(sheet), text, ..Shape::new(id) }
 }
 
+/// The words beside an outline (M18): the shape becomes a group with a word in a block left of its box and one in a block right of it, its inner side on the box's side, 12 mm wide in
+/// a metric drawing and 0.5 in wide in a US one, and 0.32 of the box's height. The blocks stretch with the shape. The outline and the word in the middle stay the group's own.
+pub(super) fn side_words(extra: &Extra, units: Units, width_in: f64, shape: &mut Shape) {
+    let extra = Extra { words: "Text", ..*extra };
+    let block_in = if units == Units::Us { 0.5 } else { 12.0 / 25.4 };
+    let wide = (block_in / width_in * 1e9).round() / 1e9;
+    let members = [("Left word", -wide / 2.0), ("Right word", 1.0 + wide / 2.0)]
+        .into_iter()
+        .zip(1..)
+        .map(|((name, pin), place)| {
+            let mut member = words_member(MASTER_SHAPE_ID.saturating_add(place), &extra, None, 0.0);
+            let cells = &mut Arc::make_mut(&mut member.sheet).cells;
+            for (cell, text) in [
+                ("PinX", format!("Sheet.5!Width*{}", digits(pin))),
+                ("Width", format!("Sheet.5!Width*{}", digits(wide))),
+                ("Height", "Sheet.5!Height*0.32".to_owned()),
+            ] {
+                put(cells, cell, length_of(&format!("GUARD({text})")));
+            }
+            let name: Arc<str> = Arc::from(name);
+            (member.name, member.name_u) = (Some(Arc::clone(&name)), Some(name));
+            Arc::new(member)
+        })
+        .collect();
+    *shape = Shape { kind: ShapeType::Group, children: ShapeList::from_vec(members), ..shape.clone() };
+}
+
 /// The member that holds the words of a part of the House of Quality: the same as a picture's name, with no handle.
 pub(super) fn text_member(id: u32, extra: &Extra) -> Shape {
     words_member(id, extra, None, 0.0)
 }
 
 /// The master's shape as a picture: its members, the name's member on top, the group's box and the handle that moves the name.
-pub(super) fn finish(picture: Picture, extra: &Extra, (w, h): (f64, f64), shape: &mut Shape) {
+pub(super) fn finish(picture: Picture, extra: &Extra, (w, h): (f64, f64), outside: Option<Outside>, shape: &mut Shape) {
     let size_mm = (w * 25.4, h * 25.4);
     let (parts, canvas) = drawn(picture);
     let mut members = picture_members(&parts, canvas, size_mm, LINE_PT);
@@ -243,7 +271,7 @@ pub(super) fn finish(picture: Picture, extra: &Extra, (w, h): (f64, f64), shape:
     let sheet = Arc::make_mut(&mut shape.sheet);
     put(&mut sheet.cells, "IsTextEditTarget", plain(0.0));
     if !extra.handles.is_empty() {
-        sheet.insert_section(usize::MAX, Arc::new(controls_section(extra.handles, (w, h))));
+        sheet.insert_section(usize::MAX, Arc::new(controls_section(extra.handles, (w, h), outside)));
     }
     sheet.insert_section(0, Arc::new(frame_section()));
     // The picture's words are the member's: the group holds no text and no format of its own.

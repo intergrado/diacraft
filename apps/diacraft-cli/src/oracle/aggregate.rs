@@ -429,8 +429,8 @@ fn means_by_source(
     total.by_file = mean(&all);
     total.by_source = mean(&source_means);
     total.capped = mean(&capped);
-    total.pooled = (total.compared > 0).then(|| total.matched as f64 / total.compared as f64);
-    total.coverage = (total.formula_cells > 0).then(|| total.compared as f64 / total.formula_cells as f64);
+    total.pooled = (total.compared > 0).then_some(total.matched as f64 / total.compared as f64);
+    total.coverage = (total.formula_cells > 0).then_some(total.compared as f64 / total.formula_cells as f64);
 }
 
 /// An aggregate as JSON.

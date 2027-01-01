@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use diacraft_doc::{Cell, CellName, Document, FormulaSlot, Master, Shape, Value};
-use diacraft_odg::{Limits, PatternTile, SaveNote, TileRepeat, WriteOptions, read, write_with};
+use diacraft_odg::{Limits, PatternTile, PatternWorn, SaveNote, TileRepeat, WriteOptions, read, write_with};
 
 use crate::write::model::document::model_write::blank;
 use crate::write::model::plan::model_safe::part;
@@ -41,11 +41,17 @@ fn patterned(cell: &str, flags: u32) -> Document {
 }
 
 fn tile(repeat: TileRepeat) -> PatternTile {
-    PatternTile { name: "Gx1".to_owned(), png: Arc::from(PNG), repeat, width: 0.5, height: 0.25 }
+    PatternTile { name: "Gx1".to_owned(), png: Arc::from(PNG), repeat, width: 0.5, height: 0.25, opacity: 100 }
+}
+
+/// Every shape of the first page wears the tile named `Gx1`, as the engine names what each shape wears.
+fn worn(doc: &Document) -> Vec<PatternWorn> {
+    let page = doc.pages.get(0).unwrap();
+    page.shapes.iter().map(|shape| PatternWorn { page: page.id, shape: shape.id, tile: "Gx1".to_owned(), edited: false }).collect()
 }
 
 fn saved(doc: &Document, tiles: Vec<PatternTile>) -> diacraft_odg::Written {
-    let options = WriteOptions { pattern_tiles: tiles, ..WriteOptions::default() };
+    let options = WriteOptions { pattern_tiles: tiles, pattern_worn: worn(doc), ..WriteOptions::default() };
     write_with(doc, None, &options).unwrap_or_else(|e| panic!("the save was refused: {e}"))
 }
 
@@ -127,7 +133,7 @@ fn a_tile_the_manifest_lists_and_the_package_lacks_gets_one_row_only() {
     new.name = Some(Arc::from("Patterned"));
     new.name_u = Some(Arc::from("Patterned"));
     crate::write::shapes::write_new::push_shape(&mut doc, new);
-    let options = WriteOptions { pattern_tiles: vec![tile(TileRepeat::Repeat)], ..WriteOptions::default() };
+    let options = WriteOptions { pattern_tiles: vec![tile(TileRepeat::Repeat)], pattern_worn: worn(&doc), ..WriteOptions::default() };
     let done = write_with(&doc, Some(&diacraft_odg::OriginalPackage { bytes: &o.bytes, index: &o.index }), &options)
         .unwrap_or_else(|e| panic!("the save was refused: {e}"));
     let manifest = part(&done.bytes, "META-INF/manifest.xml").unwrap();

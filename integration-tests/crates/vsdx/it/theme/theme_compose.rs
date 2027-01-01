@@ -214,3 +214,17 @@ fn a_part_with_no_colour_scheme_to_give_or_take_is_refused_in_words() {
     let made = compose_colour_scheme(bare.as_bytes(), painter().xml().as_bytes()).unwrap();
     assert_eq!(numbers(&read(&made))[0], 41);
 }
+
+#[test]
+fn another_colour_scheme_leaves_the_corner_a_shadow_is_measured_from_as_the_part_had_it() {
+    let shadowed = "<a:effectStyle><a:effectLst><a:outerShdw blurRad=\"38100\" dist=\"19050\" dir=\"2700000\" sy=\"-50000\" kx=\"1200000\" \
+algn=\"tl\" rotWithShape=\"1\"><a:schemeClr val=\"phClr\"/></a:outerShdw></a:effectLst></a:effectStyle>";
+    let mut x = ThemeXml::default();
+    x.effects[0] = shadowed.to_owned();
+    let (base, donor) = (x.xml(), painter().xml());
+    let out = compose_colour_scheme(base.as_bytes(), donor.as_bytes()).unwrap();
+    assert_eq!(element(&out, "a:outerShdw"), element(base.as_bytes(), "a:outerShdw"));
+    let theme = read(&out);
+    let one = theme.entries.effect.effects[0].as_ref().unwrap().outer_shadow.as_ref().unwrap();
+    assert_eq!((one.align.as_deref(), one.rotate_with_shape, one.scale_y, one.skew_x), (Some("tl"), Some(true), -0.5, 1_200_000));
+}

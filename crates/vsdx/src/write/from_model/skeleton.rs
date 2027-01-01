@@ -15,6 +15,7 @@ use diacraft_doc::{Document, FaceName, RawAttrs, Reading, Sheet};
 use diacraft_opc::PackageWriter;
 use diacraft_opc::dates::is_w3cdtf;
 use diacraft_opc::xml::{El, Node};
+use diacraft_sheetxml::passthrough::to_tree;
 
 use crate::ns::{NS_2012, NS_REL, OD, PK, VIS, rel_type};
 use crate::parts::props::{CT_APP, CT_CORE, CT_CUSTOM};
@@ -109,7 +110,7 @@ pub(in crate::write) fn face_names(doc: &Document) -> El {
 
 /// The names of the faces that cells of styles and shapes (of pages and masters, members of groups too) hold: a text that is a name, so not a
 /// number such as `0`, not empty and not the theme marker. At most [`MAX_FACES_ADDED`].
-fn faces_used(doc: &Document) -> BTreeSet<String> {
+pub(in crate::write) fn faces_used(doc: &Document) -> BTreeSet<String> {
     fn scan(sheet: &Sheet, found: &mut BTreeSet<String>) {
         for section in sheet.sections.iter().filter(|s| FACE_SECTIONS.iter().any(|n| s.name == *n)) {
             for row in section.rows.iter() {
@@ -142,18 +143,21 @@ fn rels(name: &str, rows: &[(&str, String, &str)]) -> RelsTree {
     tree
 }
 
-/// The `DocumentSettings` of a new drawing (`TopPage` is [`Document::first_foreground_page`]'s): the attributes are the skeleton's (every default style is the root style, 0); the
-/// children are the model's Snap & Glue words, when it has any (`settings.rs`).
+/// The `DocumentSettings` of a new drawing (`TopPage` is [`Document::first_foreground_page`]'s): the attributes are the skeleton's (the default styles are [`Document::default_style`], the one for guides the
+/// root); the children are the model's Snap & Glue words, when it has any (`settings.rs`), and its boxes of Protect Document.
 pub(in crate::write) fn default_settings(doc: &Document) -> El {
     let top_page = doc.first_foreground_page().map_or(0, |p| p.id);
+    let style = doc.default_style().to_string();
     let settings_attrs = [
         ("TopPage".to_owned(), top_page.to_string()),
-        ("DefaultTextStyle".to_owned(), "0".to_owned()),
-        ("DefaultLineStyle".to_owned(), "0".to_owned()),
-        ("DefaultFillStyle".to_owned(), "0".to_owned()),
+        ("DefaultTextStyle".to_owned(), style.clone()),
+        ("DefaultLineStyle".to_owned(), style.clone()),
+        ("DefaultFillStyle".to_owned(), style),
         ("DefaultGuideStyle".to_owned(), "0".to_owned()),
     ];
-    element("DocumentSettings", settings_attrs.to_vec(), settings::words_el(&doc.snap_words()))
+    let mut children = settings::words_el(&doc.snap_words());
+    children.extend(doc.protect_box_elements().iter().map(|held| Node::El(to_tree(held))));
+    element("DocumentSettings", settings_attrs.to_vec(), children)
 }
 
 /// The windows part of a new drawing, as the model holds one ([`diacraft_doc::VsdxHeld::windows`]): what `windows_root` makes, for a command that sets the window settings
@@ -230,7 +234,7 @@ pub(in crate::write) fn build(doc: &Document, options: &WriteOptions) -> Result<
     let stencil = options.variant.is_some_and(|v| v.kind == Kind::Stencil);
     let title = (!stencil || !doc.title.is_empty()).then_some(&*doc.title);
     add("/docProps/core.xml", &new_core(title, &doc.props, created, now.as_deref()))?;
-    add("/docProps/custom.xml", &new_custom(false))?;
+    add("/docProps/custom.xml", &new_custom(false, doc.is_metric()))?;
     add(PART_DOCUMENT, &Tree::new(document))?;
     add(PART_DOCUMENT_RELS, &document_rels.tree)?;
     add(PART_PAGES, &Tree::new(pages))?;

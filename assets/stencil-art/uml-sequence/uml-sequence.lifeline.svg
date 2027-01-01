@@ -1,0 +1,4 @@
+<svg data-goes="family" xmlns="http://www.w3.org/2000/svg" width="70.87" height="400" viewBox="0 0 70.87 400">
+  <path class="line" d="M 35.435 35.430 V 54.430 M 35.435 63.430 V 82.430 M 35.435 91.430 V 110.430 M 35.435 119.430 V 138.430 M 35.435 147.430 V 166.430 M 35.435 175.430 V 194.430 M 35.435 203.430 V 222.430 M 35.435 231.430 V 250.430 M 35.435 259.430 V 278.430 M 35.435 287.430 V 306.430 M 35.435 315.430 V 334.430 M 35.435 343.430 V 362.430 M 35.435 371.430 V 390.430 M 35.435 399.430 V 400.000" fill="none" stroke="black" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="outline" d="M 1 1 H 69.87 V 35.43 H 1 Z" fill="white" stroke="black" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

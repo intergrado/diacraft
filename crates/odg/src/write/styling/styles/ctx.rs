@@ -1,14 +1,15 @@
 //! What writing the attributes of a properties element needs of the editor, borrowed field by field so that the part's own splicer can be the one written to.
 
 use super::super::stylemap::{Op, Val};
+use crate::ext::names::{DEFAULT_FONT_ATTR, DEFAULT_SIZE_ATTR, default_mark_of};
 use crate::limits::Limits;
 use crate::read::values::names::Ns;
 use crate::read::values::units::{LenUnit, length};
 use crate::write::markup::emit::Pfx;
 use crate::write::markup::lengths::{length_text, same};
 use crate::write::markup::scan::Scopes;
-use crate::write::splice::Splicer;
-use crate::write::splice::attrs::TagEdit;
+use crate::write::splice::attrs::{OPACITY, TagEdit};
+use crate::write::splice::{Splicer, escape_value};
 use crate::write::styling::styles::loext_declaration;
 use crate::write::{WriteError, WriteWork};
 
@@ -27,7 +28,7 @@ impl Ctx<'_> {
     }
 
     /// Writes `ops` on the tag of a properties element: each attribute in its place and its unit when it is there, added when it is not, taken
-    /// out when the op says so and it is there. What it writes is noted in `wrote`.
+    /// out when the op says so and it is there, **and with it the mark that says that no row states it** ([`default_mark_of`]). What it writes is noted in `wrote`.
     pub(crate) fn write_ops(
         &mut self,
         tag: &mut TagEdit<'_>,
@@ -79,6 +80,14 @@ impl Ctx<'_> {
                 }
             }
         }
+        for mark in [DEFAULT_SIZE_ATTR, DEFAULT_FONT_ATTR] {
+            if ops.iter().any(|o| default_mark_of(o.ns, o.local) == Some(mark))
+                && let Some(at) = tag.find(self.scopes, Ns::Diacraft, mark, self.work)
+            {
+                self.charge_one()?;
+                tag.remove(splicer, at)?;
+            }
+        }
         Ok(())
     }
 
@@ -92,7 +101,13 @@ impl Ctx<'_> {
                 Val::Length(inches) => length_text(*inches, self.unit).ok_or(WriteError::Unsupported("a length too large to write"))?,
             };
             self.charge_one()?;
-            text.push_str(&pfx.attr(o.ns, o.local, &value));
+            if o.ns == Ns::Other && o.local == OPACITY {
+                // The part's root declares LibreOffice's extension, not the element: the prefix is found where the attribute goes.
+                let prefix = self.scopes.loext_for(pfx.scope, self.work);
+                text.push_str(&format!(" {prefix}:{}=\"{}\"", o.local, escape_value(&value, b'"')));
+            } else {
+                text.push_str(&pfx.attr(o.ns, o.local, &value));
+            }
             wrote.push((o.ns, o.local));
         }
         Ok(text)

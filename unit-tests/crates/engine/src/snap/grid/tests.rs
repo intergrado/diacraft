@@ -1,5 +1,9 @@
 use super::*;
 
+use diacraft_testkit::build::{DocBuilder, PageBuilder};
+
+use crate::snap::{SnapPage, SnapSettings, Strength};
+
 /// The drawing inches to a paper inch of the scales the tests use, and a page's paper (Letter and A4) in inches.
 const SCALES: [(&str, f64); 3] = [("1:1", 1.0), ("1:100", 100.0), ("1/4 in = 1 ft", 48.0)];
 const LETTER: (f64, f64) = (11.0, 8.5);
@@ -156,32 +160,85 @@ fn the_rulers_subdivisions_are_in_the_rulers_unit_from_its_zero() {
     let mm = Unit::Millimetre;
     let cells = GridCells { ruler_unit: mm, ruler_origin: (1.0, 0.0), ..GridCells::default() };
     let per_unit = mm.base_per_unit();
-    let x = cells.ruler(Axis::X, 1.0, 96.0).unwrap();
-    // 8 points apart at the least (density 32): one mm is 3.78 points, so 5 mm (18.9 points) is the first on the 1, 2, 5 ladder past 2.1.
+    let x = cells.ruler(Axis::X, 1.0, 96.0, 1.0).unwrap();
+    // 3 pixels apart at the least (density 32) and a whole number of them: one mm is 3.78 points, so 5 mm (18.9 points) is the first, half way between two numbers.
     let units = x.pitch / per_unit;
-    assert!(near(units, 2.0) || near(units, 5.0), "{units}");
-    assert!(x.pitch * 96.0 >= 8.0 * (1.0 - 1e-9));
+    assert!(near(units, 5.0), "{units}");
+    assert!(x.pitch * 96.0 >= 3.0 * (1.0 - 1e-9));
     // The zero falls on a tick: the origin is the ruler origin (1 drawing inch).
     assert!(near(x.nearest(1.0).unwrap(), 1.0));
-    // In fractional inches it halves from an eighth: at 96 points to the inch and 8 points, the eighth is 12 (a new US drawing's ruler).
+    // In fractional inches it halves from the inch: at 96 points to the inch a tick every thirty-second, 3 points (a new US drawing's ruler).
     let cells = GridCells { ruler_unit: Unit::InchFine, ..GridCells::default() };
-    assert!(near(cells.ruler(Axis::X, 1.0, 96.0).unwrap().pitch, 0.125));
-    // In decimal inches it steps by tenths: 0.1 inch is 9.6 points, the first on the 1, 2, 5 ladder past 8.
+    assert!(near(cells.ruler(Axis::X, 1.0, 96.0, 1.0).unwrap().pitch, 1.0 / 32.0));
+    // In decimal inches it steps by 1, 2 and 5: 0.2 inch is 19.2 points, within a fortieth of 19.
     let cells = GridCells::default();
-    assert!(near(cells.ruler(Axis::X, 1.0, 96.0).unwrap().pitch, 0.1));
+    assert!(near(cells.ruler(Axis::X, 1.0, 96.0, 1.0).unwrap().pitch, 0.2));
     // At 1:100 in metres the ruler counts metres of drawing and the ticks are far apart on paper.
     let cells = GridCells { ruler_unit: Unit::Metre, ..GridCells::default() };
-    let m = cells.ruler(Axis::X, 100.0 * 39.37007874, 96.0);
+    let m = cells.ruler(Axis::X, 100.0 * 39.37007874, 96.0, 1.0);
     assert!(m.is_some());
+}
+
+/// A grid line at 3 in, at 100% zoom (96 points to a paper inch) and 100% display scaling, with Snap on, Grid ticked and the Grid strength 5:
+/// a guide let go 3 pixels beside the line stands on it, and one 6 pixels beside it finds none.
+#[test]
+fn a_guide_snaps_to_the_nearest_grid_line_within_the_grid_strength() {
+    let doc = DocBuilder::new().page(1, PageBuilder::new()).build();
+    let read = SnapPage::read(&doc, 1).unwrap();
+    let settings = SnapSettings::of(&doc);
+    assert!(settings.snap && settings.grid && settings.strength.grid == 5, "{settings:?}");
+    // A decimal-inch grid at 100% has lines 0.2 in apart, 19.2 pixels: 3 in is one of them.
+    let lines = read.grid.grid(Axis::X, read.k, 96.0, 1.0).unwrap();
+    assert!(near(lines.pitch, 0.2) && near(lines.nearest(3.0).unwrap(), 3.0), "{lines:?}");
+    let beside = |pixels: f64| 3.0 + pixels / 96.0;
+    let line = |axis, at| nearest_grid_line(&read, &settings, axis, at, 96.0, 1.0);
+    assert!(line(Axis::X, beside(3.0)).is_some_and(|at| near(at, 3.0)), "3 pixels right of the line stands on it: {:?}", line(Axis::X, beside(3.0)));
+    assert_eq!(line(Axis::X, beside(6.0)), None, "6 pixels right of the line is past the Grid strength of 5");
+    assert!(line(Axis::Y, beside(3.0)).is_some_and(|at| near(at, 3.0)), "the y axis has its own lines: {:?}", line(Axis::Y, beside(3.0)));
+    // Grid cleared, or Snap off, gives none.
+    let cleared = SnapSettings { grid: false, ..settings };
+    let off = SnapSettings { snap: false, ..settings };
+    assert_eq!(nearest_grid_line(&read, &cleared, Axis::X, beside(3.0), 96.0, 1.0), None, "Grid cleared");
+    assert_eq!(nearest_grid_line(&read, &off, Axis::X, beside(3.0), 96.0, 1.0), None, "Snap off");
+    // Strength 0 pulls only a place already on the line.
+    let zero = SnapSettings { strength: Strength { grid: 0, ..settings.strength }, ..settings };
+    assert!(nearest_grid_line(&read, &zero, Axis::X, 3.0, 96.0, 1.0).is_some_and(|at| near(at, 3.0)));
+    assert_eq!(nearest_grid_line(&read, &zero, Axis::X, beside(3.0), 96.0, 1.0), None);
+}
+
+/// A ruler tick at 3 in, at 100% zoom (96 points to a paper inch) and 100% display scaling, with Snap on and Ruler ticked and the Ruler strength 4:
+/// a guide let go 3 pixels beside the tick stands on it, and one 5 pixels beside it finds none.
+#[test]
+fn a_guide_snaps_to_the_nearest_ruler_tick_within_the_ruler_strength() {
+    let doc = DocBuilder::new().page(1, PageBuilder::new()).build();
+    let read = SnapPage::read(&doc, 1).unwrap();
+    let settings = SnapSettings::of(&doc);
+    assert!(settings.snap && settings.ruler && settings.strength.ruler == 4, "{settings:?}");
+    let ticks = read.grid.ruler(Axis::X, read.k, 96.0, 1.0).unwrap();
+    assert!(near(ticks.pitch, 0.2) && near(ticks.nearest(3.0).unwrap(), 3.0), "{ticks:?}");
+    let beside = |pixels: f64| 3.0 + pixels / 96.0;
+    let line = |axis, at| nearest_ruler_line(&read, &settings, axis, at, 96.0, 1.0);
+    assert!(line(Axis::X, beside(3.0)).is_some_and(|at| near(at, 3.0)), "3 pixels right of the tick stands on it: {:?}", line(Axis::X, beside(3.0)));
+    assert_eq!(line(Axis::X, beside(5.0)), None, "5 pixels right of the tick is past the Ruler strength of 4");
+    assert!(line(Axis::Y, beside(3.0)).is_some_and(|at| near(at, 3.0)), "the y axis has its own ticks: {:?}", line(Axis::Y, beside(3.0)));
+    let cleared = SnapSettings { ruler: false, ..settings };
+    let off = SnapSettings { snap: false, ..settings };
+    assert_eq!(nearest_ruler_line(&read, &cleared, Axis::X, beside(3.0), 96.0, 1.0), None, "Ruler clear");
+    assert_eq!(nearest_ruler_line(&read, &off, Axis::X, beside(3.0), 96.0, 1.0), None, "Snap off");
+    let zero = SnapSettings { strength: Strength { ruler: 0, ..settings.strength }, ..settings };
+    assert!(nearest_ruler_line(&read, &zero, Axis::X, 3.0, 96.0, 1.0).is_some_and(|at| near(at, 3.0)));
+    assert_eq!(nearest_ruler_line(&read, &zero, Axis::X, beside(3.0), 96.0, 1.0), None);
+    let grid_clear = SnapSettings { grid: false, ..settings };
+    assert!(nearest_ruler_line(&read, &grid_clear, Axis::X, beside(3.0), 96.0, 1.0).is_some_and(|at| near(at, 3.0)), "Grid clear does not matter");
 }
 
 #[test]
 fn a_unit_that_makes_no_ruler_makes_none() {
     let cells = GridCells { ruler_unit: Unit::Unitless, ..GridCells::default() };
     // A unit with no length gives no usable pitch or a ladder one; never a panic.
-    let _ = cells.ruler(Axis::X, 1.0, 96.0);
+    let _ = cells.ruler(Axis::X, 1.0, 96.0, 1.0);
     let cells = GridCells::default();
-    assert!(cells.ruler(Axis::X, 1.0, 0.0).is_none(), "no zoom, no points to count");
-    assert!(cells.ruler(Axis::X, f64::NAN, 96.0).is_none());
+    assert!(cells.ruler(Axis::X, 1.0, 0.0, 1.0).is_none(), "no zoom, no points to count");
+    assert!(cells.ruler(Axis::X, f64::NAN, 96.0, 1.0).is_none());
     assert!(cells.grid(Axis::X, 0.0, 96.0, 1.0).is_none());
 }

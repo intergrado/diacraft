@@ -5,6 +5,9 @@
 //! inches by 1 in = 2.54 cm = 25.4 mm = 72 pt = 6 pc, and `px` as 1/96 in. The unit becomes the cell's `U` (`CM`, `MM`, `IN`,
 //! `PT`, `P`, none for `px`).
 
+/// The start of a date that is a time of day alone: the day the serial 0 is.
+pub(crate) const SERIAL_ZERO_DAY: &str = "1899-12-30T";
+
 /// Hundredths of a millimetre in an inch.
 pub(crate) const HUNDREDTHS_PER_INCH: f64 = 2540.0;
 
@@ -224,6 +227,14 @@ pub(crate) fn date_time(text: &str, time: bool) -> Option<String> {
         None => jiff::civil::Time::midnight(),
     };
     Some(format!("{:04}-{:02}-{:02}T{:02}:{:02}:{:02}", day.year(), day.month(), day.day(), at.hour(), at.minute(), at.second()))
+}
+
+/// Whether the `text:date-value` of a date field or, with `time` set, the `text:time-value` of a time field says no more than the value that is read of it ([`date_time`]): it is a value, and it has no time
+/// zone and no fraction of a second, which no cell holds.
+#[must_use]
+pub fn is_date_time_read_whole(text: &str, time: bool) -> bool {
+    let Some(read) = date_time(text, time) else { return false };
+    read == text || read.strip_suffix("T00:00:00") == Some(text) || (time && read.strip_prefix(SERIAL_ZERO_DAY) == Some(text))
 }
 
 /// `text` with the time zone XML Schema allows after a date or a time taken off: `Z`, or a sign and `hh:mm`.

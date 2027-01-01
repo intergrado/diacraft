@@ -1,38 +1,45 @@
 //! Drawing Explorer: a tree of the document: the foreground and background pages, each
 //! with its Shapes and Layers folders, the styles, the masters and the patterns.
 //!
-//! A page's row goes to the page (`page.select`), a shape's selects it (`window.explorerPick`), F2 renames (`window.explorerRename`) and folders
-//! open and close (`window.explorerBranch`). A right click on the drawing, a page, a shape, a style or a master opens its ShapeSheet;
-//! a master's is its first top-level shape's. The work is bounded (counted by tests through
-//! `test_support/work.rs`): the tree is made once for each revision, a folder's names are read when it is open, and only the rows in view are
-//! drawn. Ours, where no specification settles it: a master whose pattern flags name a fill pattern, a line pattern or a line end is listed
+//! A page's row goes to the page (`page.select`), a shape's selects it (`window.explorerPick`) and folders open and close (`window.explorerBranch`), a layer's among them, which lists
+//! its shapes. F2 on a page's, a shape's, a layer's, a style's or a master's row opens the box of its name (`window.explorerRename`). A right click, or the Menu key, opens a row's menu
+//! (`menu.rs`). The work is bounded (counted by tests through `test_support/work.rs`): the tree is made once for each revision, a folder's names are read when it is open, a page's layers are
+//! read a part at a time and only the rows in view are drawn. Ours, where no specification settles it: a master whose pattern flags name a fill pattern, a line pattern or a line end is listed
 //! under that name and not under Masters, and a page `UIVisibility` hides is listed, as the page tabs list it.
+
+pub(crate) mod delete_pattern;
+mod pattern_copy;
+pub(crate) mod pattern_dialog;
 
 mod branch;
 mod commands;
+mod layer_reading;
+mod master_explorer;
+mod menu;
+mod pattern_menu;
 mod rename;
 mod rows;
 mod sheet_of;
 mod tree;
 
 pub use branch::Branch;
+pub(crate) use master_explorer::MasterExplorerState;
 
 use std::collections::{HashMap, HashSet};
 
-use egui::{Align2, Key, Modifiers, Sense, Ui, pos2, vec2};
+use diacraft_i18n::tl;
+use egui::{Align2, Id, Key, Modifiers, Rect, Sense, Ui, pos2, vec2};
 use serde_json::{Value, json};
 
 use crate::app::DiacraftApp;
-use crate::edit::keyboard::keyboard_menu::{MenuAgain, opened_again};
+use crate::edit::keyboard::keyboard_menu::MenuAgain;
 use crate::window::theme::{self, Tokens, size};
-use crate::window::widgets::{self, paint_button_bg};
+use crate::window::widgets::{is_double_click, paint_button_bg};
 use crate::work;
 
-use diacraft_engine::EngineError;
 use diacraft_engine::doc::{CellAddr, Document, Resolver, ShapeType, SheetRef};
 use rename::Naming;
-use rows::{Glyph, Look, ROW_H, element_of};
-use sheet_of::SheetOf;
+use rows::{Glyph, Look, Place, ROW_H, element_of};
 use tree::{Line, Node, Tree};
 
 /// What the tree remembers: the branches and folders the person has folded or opened, the tree as it was made for the last revision, the row last picked and the
@@ -45,16 +52,39 @@ pub(crate) struct ExplorerState {
     version: u64,
     tree: Option<Tree>,
     menu: Option<MenuAgain>,
-    cursor: Option<Node>,
+    /// Why the right click on a shape's row did not select its shape, and on which row: the rows of its menu that need it selected say so.
+    refused: Option<(Node, String)>,
     naming: Option<Naming>,
     /// The last pass in which a row of the tree or its name box held the keyboard.
     keys_pass: Option<u64>,
+    /// What a master's row was asked to do, done when every row is drawn.
+    asked: Option<MasterAsk>,
+}
+
+/// What a master's row was asked to do.
+#[derive(Clone, Copy)]
+pub(super) enum MasterAsk {
+    /// Open the master in a window.
+    Edit(u32),
+    Delete(u32),
+}
+
+/// The row that has the keyboard: its node, none for the drawing's row, and where it is.
+#[derive(Clone, Copy)]
+struct Focused {
+    node: Option<Node>,
+    id: Id,
+    rect: Rect,
 }
 
 /// What a press on a row asks for; done when every row is drawn, so that the tree does not change under them.
 enum Act {
     Toggle(Node),
     Pick(Node),
+    /// A right click on a shape's row.
+    RightClick(Node),
+    /// A row of a menu was chosen.
+    Choose(menu::Chosen),
 }
 
 impl ExplorerState {
@@ -62,9 +92,15 @@ impl ExplorerState {
     pub(crate) fn forget_tree(&mut self) {
         self.tree = None;
         self.open.clear();
+        self.refused = None;
         self.version += 1;
-        self.cursor = None;
         self.naming = None;
+    }
+
+    /// Closes the layers of `page` that are open: the numbers of the layers have changed.
+    fn close_layers(&mut self, page: u32) {
+        self.open.retain(|node| !matches!(node, Node::Layer { page: of, .. } if *of == page));
+        self.version += 1;
     }
 
     pub fn is_open(&self, branch: Branch) -> bool {
@@ -116,39 +152,71 @@ impl DiacraftApp {
         let mut tree = match counted {
             Some(tree) => tree,
             None => match self.session.document() {
-                Some(doc) => Tree::counted(doc, key),
+                Some(doc) => {
+                    let mut tree = Tree::counted(doc, key);
+                    tree.of_a_master = self.session.master_windows().any(|window| window.in_front);
+                    tree
+                }
                 None => {
-                    ui.add(egui::Label::new(egui::RichText::new("No drawing open.").font(theme::font(size::LABEL)).color(t.text_dim)).wrap());
+                    ui.add(egui::Label::new(egui::RichText::new(tl!("No drawing open.")).font(theme::font(size::LABEL)).color(t.text_dim)).wrap());
                     return;
                 }
             },
         };
-        if let Some(doc) = self.session.document() {
-            let state = &self.ui.panes.explorer;
-            tree.lay_out(doc, state.version, &|node| state.is_open_node(node));
-        }
+        self.lay_out_tree(ui.ctx(), &mut tree);
         // A name box whose row is not listed any more is dropped.
         let gone = self.ui.panes.explorer.naming.as_ref().is_some_and(|n| !tree.lines.iter().any(|l| l.node == n.node));
         if gone {
             self.ui.panes.explorer.naming = None;
         }
-        let mut focused = self.drawing_row(ui, t);
-        let (acts, rows_focused) = self.tree_rows(ui, t, &mut tree);
-        focused |= rows_focused;
+        let (drawing_focused, chosen) = self.drawing_row(ui, t, &tree);
+        let (mut acts, row_focused) = self.tree_rows(ui, t, &mut tree);
+        acts.extend(chosen.map(Act::Choose));
         for act in acts {
             self.explorer_act(act);
         }
-        if focused {
+        if let Some(asked) = self.ui.panes.explorer.asked.take() {
+            self.do_master_ask(asked);
+        }
+        if let Some(focused) = row_focused.or(drawing_focused) {
             self.explorer_hold_keys(ui.ctx());
-            if self.ui.panes.explorer.naming.is_none() && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::F2)) {
-                self.explorer_f2();
-            }
+            self.explorer_keys(ui, focused);
         }
         self.ui.panes.explorer.tree = Some(tree);
     }
 
-    /// Draws the rows in view, and takes the room the others would have. → what was pressed, and whether one of the rows holds the keyboard.
-    fn tree_rows(&mut self, ui: &mut Ui, t: &Tokens, tree: &mut Tree) -> (Vec<Act>, bool) {
+    /// Makes the rows of the folders that are open, and reads the layers of the open Layers folders one part further.
+    fn lay_out_tree(&mut self, ctx: &egui::Context, tree: &mut Tree) {
+        let Some(doc) = self.session.document() else { return };
+        let state = &self.ui.panes.explorer;
+        let open = |node: Node| state.is_open_node(node);
+        tree.lay_out(doc, state.version, &open);
+        let (read, more) = tree.read_layers_on(doc);
+        if read {
+            tree.lay_out(doc, state.version, &open);
+        }
+        if more {
+            ctx.request_repaint();
+        }
+    }
+
+    /// F2 and the Menu key go by the row that has the keyboard, however it came there.
+    fn explorer_keys(&mut self, ui: &Ui, focused: Focused) {
+        if self.ui.panes.explorer.naming.is_some() {
+            return;
+        }
+        if ui.input_mut(|i| i.consume_key(Modifiers::SHIFT, Key::F10) || i.consume_key(Modifiers::NONE, Key::Menu)) {
+            self.open_row_menu_by_key(ui.ctx(), focused.node, (focused.id, focused.rect));
+        } else if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::F2)) {
+            // The drawing's row takes no name.
+            if let Some(node) = focused.node {
+                self.explorer_f2(node);
+            }
+        }
+    }
+
+    /// Draws the rows in view, and takes the room the others would have. → what was pressed, and the row whose row or arrow holds the keyboard.
+    fn tree_rows(&mut self, ui: &mut Ui, t: &Tokens, tree: &mut Tree) -> (Vec<Act>, Option<Focused>) {
         let gap = ui.spacing().item_spacing.y;
         let stride = ROW_H + gap;
         let total = tree.lines.len();
@@ -164,26 +232,27 @@ impl DiacraftApp {
         let marked = self.explorer_marks();
         let current = self.current_page();
         let mut acts = Vec::new();
-        let mut focused = false;
+        let mut focused = None;
         space(ui, first);
         let lines = tree.lines.get(first..last).unwrap_or_default().to_vec();
         for (line, (words, glyph)) in lines.iter().zip(self.explorer_looks(tree, &lines)) {
             let selected = match line.node {
                 Node::Page(page) => Some(page) == current,
-                Node::Shape { page, id } => Some(page) == current && marked.contains(&id),
+                Node::Shape { page, id } | Node::LayerShape { page, id, .. } => Some(page) == current && marked.contains(&id),
                 _ => false,
             };
-            let row = rows::draw(ui, t, line, &Look { words: &words, glyph, marked: selected });
-            focused |= row.row.has_focus() || row.arrow.as_ref().is_some_and(egui::Response::has_focus);
+            let place = Place { depth: line.depth, folder: line.folder, open: line.open, strong: matches!(line.node, Node::Branch(_)) };
+            let row = rows::draw(ui, t, Id::unique(("explorer.row", line.node)), place, &Look { words: &words, glyph, marked: selected });
+            if row.row.has_focus() || row.arrow.as_ref().is_some_and(egui::Response::has_focus) {
+                focused = Some(Focused { node: Some(line.node), id: row.row.id, rect: row.row.rect });
+            }
             let name = element_of(line.node);
             self.note(name.clone(), row.row.rect, true);
             if let Some(arrow) = &row.arrow {
                 self.note(format!("explorer.toggle.{}", name.trim_start_matches("explorer.")), arrow.rect, true);
             }
             self.row_pressed(line, &row, &mut acts);
-            if let Some(of) = SheetOf::of(line.node) {
-                self.sheet_row_menu(&row.row, of);
-            }
+            acts.extend(self.row_menu(&row.row, tree, Some(line.node)).map(Act::Choose));
             self.explorer_name_box(ui, t, tree, line, row.words);
         }
         space(ui, total.saturating_sub(last));
@@ -203,19 +272,29 @@ impl DiacraftApp {
         if row.arrow.as_ref().is_some_and(egui::Response::clicked) {
             acts.push(Act::Toggle(line.node));
         }
+        if row.row.secondary_clicked() && matches!(line.node, Node::Shape { .. } | Node::LayerShape { .. }) {
+            row.row.request_focus();
+            acts.push(Act::RightClick(line.node));
+        }
         let folder_row = matches!(line.node, Node::Branch(_) | Node::Shapes(_) | Node::Layers(_) | Node::Members { .. });
+        let double_click = is_double_click(&row.row);
         if row.row.clicked() {
             row.row.request_focus();
-            self.ui.panes.explorer.cursor = Some(line.node);
             if !folder_row {
                 acts.push(Act::Pick(line.node));
-            } else if line.folder && !row.row.double_clicked() {
+            } else if line.folder && !double_click {
                 // A folder's row opens and closes it; the second click of a double click does not close it again.
                 acts.push(Act::Toggle(line.node));
             }
         }
-        if !folder_row && line.folder && row.row.double_clicked() {
+        if !folder_row && line.folder && double_click {
             acts.push(Act::Toggle(line.node));
+        }
+        // A double click on a master's row opens the master, as its menu's Edit Master does.
+        if let Node::Master(id) = line.node
+            && double_click
+        {
+            self.ui.panes.explorer.asked = Some(MasterAsk::Edit(id));
         }
     }
 
@@ -236,35 +315,52 @@ impl DiacraftApp {
                 return;
             }
             Act::Pick(Node::Page(id)) => self.execute("page.select", &json!({ "id": id })),
-            Act::Pick(Node::Shape { page, id }) => self.execute("window.explorerPick", &json!({ "id": id, "page": page })),
+            Act::Pick(Node::Shape { page, id } | Node::LayerShape { page, id, .. }) => {
+                self.execute("window.explorerPick", &json!({ "id": id, "page": page }))
+            }
             Act::Pick(_) => return,
-        };
-        if let Err(e) = done {
-            self.set_notice(&refusal_words(&e));
-        }
-    }
-
-    /// F2 on the row last picked: its name box, or why it has none.
-    fn explorer_f2(&mut self) {
-        let params = match self.ui.panes.explorer.cursor {
-            None => return,
-            Some(Node::Branch(_) | Node::Shapes(_) | Node::Layers(_) | Node::Members { .. }) => {
-                self.set_notice("Folders keep their names.");
+            Act::RightClick(node) => {
+                self.pick_for_menu(node);
                 return;
             }
-            Some(Node::Page(id)) => json!({ "of": "page", "id": id }),
-            Some(Node::Shape { page, id }) => json!({ "of": "shape", "page": page, "id": id }),
-            Some(Node::Layer { page, ix }) => json!({ "of": "layer", "page": page, "id": ix }),
-            Some(Node::Style(id)) => json!({ "of": "style", "id": id }),
-            Some(Node::Master(id)) => json!({ "of": "master", "id": id }),
+            Act::Choose(chosen) => {
+                self.menu_chose(chosen);
+                return;
+            }
         };
-        if let Err(e) = self.execute("window.explorerRename", &params) {
-            self.set_notice(&refusal_words(&e));
+        if let Err(e) = done {
+            self.say_failure(&e);
         }
     }
 
-    /// The first row, the drawing: a right click opens its ShapeSheet. → whether it holds the keyboard.
-    fn drawing_row(&mut self, ui: &mut Ui, t: &Tokens) -> bool {
+    /// Edit Master opens the master's window, and Delete Master deletes it after the question where shapes use it.
+    fn do_master_ask(&mut self, asked: MasterAsk) {
+        match asked {
+            MasterAsk::Edit(id) => {
+                if let Err(e) = self.execute("master.edit", &json!({"stencil": "document", "master": id})) {
+                    self.say_failure(&e);
+                }
+            }
+            MasterAsk::Delete(id) => {
+                let name = self.session.document().and_then(|doc| doc.master(id)).and_then(|master| master.name.as_deref().map(str::to_owned));
+                self.delete_document_master(id, &name.unwrap_or_else(|| format!("Master.{id}")));
+            }
+        }
+    }
+
+    /// F2 on the row of `node`: its name box, or why it has none.
+    fn explorer_f2(&mut self, node: Node) {
+        if matches!(node, Node::Branch(_) | Node::Shapes(_) | Node::Layers(_) | Node::Members { .. }) {
+            self.set_notice(tl!("Folders keep their names."));
+            return;
+        }
+        if let Err(e) = self.open_name_box(node) {
+            self.say_failure(&e);
+        }
+    }
+
+    /// The first row, the drawing: a right click opens its ShapeSheet. → the row, when it holds the keyboard, and what was chosen in its menu.
+    fn drawing_row(&mut self, ui: &mut Ui, t: &Tokens, tree: &Tree) -> (Option<Focused>, Option<menu::Chosen>) {
         let name = self.display_name();
         let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), Sense::click());
         resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ListItem, true, &name));
@@ -272,52 +368,11 @@ impl DiacraftApp {
         let clip = ui.painter().with_clip_rect(r);
         clip.text(pos2(r.left() + 8.0, r.center().y), Align2::LEFT_CENTER, &name, theme::font_strong(size::LABEL), t.text);
         self.note("explorer.drawing", r, true);
-        self.sheet_row_menu(&resp, SheetOf::Document);
+        let chosen = self.row_menu(&resp, tree, None);
         if resp.clicked() {
             resp.request_focus();
-            self.ui.panes.explorer.cursor = None;
         }
-        resp.has_focus()
-    }
-
-    /// The right-click menu of a row that has a sheet: Show ShapeSheet.
-    fn sheet_row_menu(&mut self, resp: &egui::Response, of: SheetOf) {
-        let t = Tokens::get(&resp.ctx);
-        let mut chosen = false;
-        let popup = egui::Popup::context_menu(resp);
-        let popup = opened_again(popup, resp, &mut self.ui.panes.explorer.menu);
-        popup.show(|ui| {
-            ui.set_width(170.0);
-            let (rect, row) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::click());
-            widgets::name_button(&row, true, "Show ShapeSheet");
-            paint_button_bg(ui, rect, &row, true, false, &t, 3);
-            ui.painter().text(pos2(rect.left() + 12.0, rect.center().y), Align2::LEFT_CENTER, "Show ShapeSheet", theme::font(size::LABEL), t.text);
-            self.note("explorer.menu.sheet", rect, true);
-            if row.clicked() {
-                chosen = true;
-                ui.close();
-            }
-        });
-        if !chosen {
-            return;
-        }
-        let params = match of {
-            SheetOf::Document => json!({"of": "document"}),
-            SheetOf::Page(id) => json!({"of": "page", "page": id}),
-            SheetOf::Shape { page, id } => json!({"of": "shape", "page": page, "id": id}),
-            SheetOf::Style(id) => json!({"of": "style", "style": id}),
-            SheetOf::Master(id) => {
-                // The master's first top-level shape that is not deleted, where its cells are; a master with none has its page sheet.
-                let shape = self.session().document().and_then(|d| d.master(id)).and_then(|m| m.shapes.iter().find(|s| !s.del).map(|s| s.id));
-                match shape {
-                    Some(shape) => json!({"of": "master", "master": id, "id": shape}),
-                    None => json!({"of": "master", "master": id}),
-                }
-            }
-        };
-        if let Err(e) = self.execute("window.shapesheet", &params) {
-            self.set_notice(&e.to_string());
-        }
+        (resp.has_focus().then_some(Focused { node: None, id: resp.id, rect: r }), chosen)
     }
 }
 
@@ -329,7 +384,7 @@ fn glyph_of(doc: &Document, resolver: &Resolver<'_>, tree: &Tree, line: &Line) -
         Node::Layer { .. } => Glyph::Layer,
         Node::Style(_) => Glyph::Style,
         Node::Master(_) => Glyph::Master,
-        Node::Shape { .. } => {
+        Node::Shape { .. } | Node::LayerShape { .. } => {
             let Some((shape, at)) = tree.shape_of(doc, line).zip(tree.shape_ref(line)) else { return Glyph::Shape };
             match shape.kind {
                 ShapeType::Guide => Glyph::Guide,
@@ -346,14 +401,6 @@ fn is_one_d(resolver: &Resolver<'_>, sheet: &SheetRef) -> bool {
     ["BeginX", "EndX"]
         .iter()
         .all(|name| resolver.resolve(sheet, &CellAddr::direct(name)).is_some_and(|f| f.formula.cell.is_some() || f.value.cell.is_some()))
-}
-
-/// The words of a refused command for the status bar: its own, without the name of the command.
-fn refusal_words(e: &EngineError) -> String {
-    match e {
-        EngineError::BadParams { msg, .. } => msg.clone(),
-        other => other.to_string(),
-    }
 }
 
 #[cfg(test)]

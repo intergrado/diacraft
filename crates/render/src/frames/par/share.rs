@@ -17,8 +17,10 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use diacraft_doc::{Document, Owner};
 use kurbo::Affine;
 
+use crate::cells::layers::LayerRule;
 use crate::cells::read::{Allowance, Cx, eval_ctx};
 use crate::cells::worked::WorkedCache;
+use crate::frames::frame::choice::Choice;
 use crate::frames::frame::{Counts, Frame};
 use crate::frames::limits::{Cancel, Limits, MAX_BACKGROUNDS, MAX_BLUR_PIXELS_PER_FRAME, MAX_BLURS_PER_FRAME, MAX_PATTERN_PIECES_PER_FRAME};
 use crate::frames::par::record::{Node, Recorder};
@@ -72,9 +74,11 @@ struct Common<'a> {
     fonts: &'a diacraft_fonts::FontDb,
     limits: Limits,
     cancel: Option<Cancel>,
-    print: bool,
+    layer_rule: LayerRule,
     snap_strokes: bool,
     words: bool,
+    /// The page that is drawn over its backgrounds, and which of its top shapes are drawn.
+    chosen: (PageId, Choice),
     /// The frame's clock, and the reading the frame began at.
     clock: crate::frames::clock::Clock,
     start: std::time::Duration,
@@ -166,7 +170,7 @@ impl Renderer {
             return None;
         }
         let tally = Tally::new(self.limits, self.par.max_steps);
-        let (common, caches) = self.common_for(doc, target, started, units.len(), &tally);
+        let (common, caches) = self.common_for((doc, page), target, started, units.len(), &tally);
         let slots = run_shares(&common, &units, &caches, threads);
         self.share_caches = caches.into_iter().map(|c| c.into_inner().unwrap_or_else(std::sync::PoisonError::into_inner)).collect();
         self.stats.share_shapes = self.stats.share_shapes.saturating_add(u64::try_from(tally.drawn_total()).unwrap_or(u64::MAX));
@@ -185,7 +189,7 @@ impl Renderer {
     /// What every share needs to walk, and the caches each share keeps between frames.
     fn common_for<'a>(
         &'a mut self,
-        doc: &'a Document,
+        (doc, page): (&'a Document, PageId),
         target: &Recorder,
         started: std::time::Duration,
         shares: usize,
@@ -202,9 +206,10 @@ impl Renderer {
             fonts: &self.fonts,
             limits: self.limits,
             cancel: self.cancel.clone(),
-            print: self.print,
+            layer_rule: self.layer_rule,
             snap_strokes: self.snap_strokes,
             words: self.words,
+            chosen: (page, self.choice.clone()),
             clock: self.clock.clone(),
             start: started,
             width: target.width(),
@@ -247,7 +252,7 @@ impl Renderer {
             let cx = Cx::new(doc, &mut eval);
             {
                 let mut frame = Frame::new(&cx, target, &self.fonts, &mut self.caches, limits);
-                frame.paper(page, paper);
+                frame.paper(page, paper, self.paper_box);
             }
             skips.absorb(cx.take_skips());
         }
@@ -392,9 +397,11 @@ fn walk_unit(common: &Common<'_>, unit: &Unit, caches: &mut Caches) -> Done {
             frame.clock = common.clock.clone();
             frame.start = common.start;
             frame.cancel = common.cancel.clone();
-            frame.print = common.print;
+            frame.layer_rule = common.layer_rule;
             frame.snap_strokes = common.snap_strokes;
             frame.words = common.words;
+            let (page, choice) = &common.chosen;
+            frame.choice = if unit.page == *page { choice.clone() } else { choice.of_background() };
             frame.speculative = true;
             frame.tally = Some(common.tally);
             frame.draw_page_part(unit.page, Some(unit.range.clone()));
@@ -408,3 +415,7 @@ fn walk_unit(common: &Common<'_>, unit: &Unit, caches: &mut Caches) -> Done {
 #[cfg(test)]
 #[path = "../../../../../unit-tests/crates/render/src/frames/par/share/tests.rs"]
 mod tests;
+
+#[cfg(kani)]
+#[path = "../../../../../kani-tests/crates/render/src/frames/par/share/kani_proofs.rs"]
+mod kani_proofs;

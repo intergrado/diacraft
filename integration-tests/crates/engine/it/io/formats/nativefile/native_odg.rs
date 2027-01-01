@@ -4,6 +4,7 @@
 
 use diacraft_doc::Document;
 use diacraft_engine::{EngineError, Session};
+use diacraft_testkit_base::parts::Part;
 use serde_json::{Value, json};
 
 use crate::draw::shapes::edit::drop_shape;
@@ -167,13 +168,12 @@ fn opened_len(bytes: &[u8]) -> Session {
 }
 
 /// A drawing with every kind of start: the blank drawing and each built-in template, as new drawings, are saved as `.odg` and come back as the same picture.
-#[test]
-fn a_new_drawing_saved_as_odg_reopens_equal() {
+fn a_new_drawing_saved_as_odg_reopens_equal(part: Part) {
     let dir = Dir::new();
     let listed = run(&mut pinned(), "template.list", json!({}));
     let mut starts: Vec<Option<String>> = vec![None];
     starts.extend(listed["templates"].as_array().unwrap().iter().map(|t| Some(t["id"].as_str().unwrap().to_owned())));
-    for (n, start) in starts.into_iter().enumerate() {
+    for (n, start) in part.of(starts.into_iter().enumerate()) {
         let mut s = Session::isolated();
         s.pin_clock(Some(PINNED));
         match &start {
@@ -196,6 +196,7 @@ fn a_new_drawing_saved_as_odg_reopens_equal() {
         assert_eq!(pixels_apart(s.document().unwrap(), file.document().unwrap()), 0, "{what}: the same picture");
     }
 }
+diacraft_testkit_base::in_parts!(a_new_drawing_saved_as_odg_reopens_equal: part_1, part_2, part_3);
 
 // -------------------------------------------------------------------------------------------------------------- the content stamp
 

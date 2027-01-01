@@ -148,14 +148,15 @@ fn a_mark_on_a_space_is_drawn_wherever_the_line_ends() {
 
 #[test]
 fn a_search_for_a_face_that_could_not_look_everywhere_says_so() {
-    // The database may read one byte of `cmap` tables: the Han face in the folder can't be looked at, so the letter draws a box.
+    // The database may read one byte of `cmap` tables: the Hangul face in the folder can't be looked at, so the letter draws a box (no
+    // bundled face has Hangul).
     let dir = std::env::temp_dir().join(format!("diacraft-text-cut-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("han.ttf"), SynthFont::new("Han").chars("中", 1000).build()).unwrap();
+    std::fs::write(dir.join("hangul.ttf"), SynthFont::new("Hangul").chars("한", 1000).build()).unwrap();
     let mut d = FontDb::with_font_dirs(std::slice::from_ref(&dir)).with_byte_limits(1 << 30, 1);
     d.add_font_data(SynthFont::new("Em").ascii(1000).build());
-    let laid = lay_text(&d, "a中", &tenth(), &left(), &top_block(), Some(5.0));
+    let laid = lay_text(&d, "a한", &tenth(), &left(), &top_block(), Some(5.0));
     assert!(laid.notes.contains(&Note::FaceSearchCut), "{:?}", laid.notes);
     assert!(laid.notes.contains(&Note::MissingGlyphs { clusters: 1 }), "{:?}", laid.notes);
     let _ = std::fs::remove_dir_all(&dir);
@@ -163,8 +164,8 @@ fn a_search_for_a_face_that_could_not_look_everywhere_says_so() {
     let none: Vec<Note> = Vec::new();
     let mut ok = FontDb::empty();
     ok.add_font_data(SynthFont::new("Em").ascii(1000).build());
-    ok.add_font_data(SynthFont::new("Han").chars("中", 1000).build());
-    assert_eq!(lay_text(&ok, "a中", &tenth(), &left(), &top_block(), Some(5.0)).notes, none);
+    ok.add_font_data(SynthFont::new("Hangul").chars("한", 1000).build());
+    assert_eq!(lay_text(&ok, "a한", &tenth(), &left(), &top_block(), Some(5.0)).notes, none);
 }
 
 /// The issue's text (public issue 20) laid out in a face with the letters and none of the marks, beside a face whose two marks are

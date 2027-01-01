@@ -98,7 +98,7 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
             None,
             "name: text, the data graphic to delete. It takes the graphic off every shape that has it, on every page, as data_graphic.remove does: the shapes \
              and their data stay, and a shape coloured by its value gets its own colours back. Then it takes the data graphic out of the drawing, in one undo \
-             step. The masters of its styles stay. A shape on a locked layer that has it refuses the delete. It answers name and shapes, how many shapes had it",
+             step. The masters of its styles and of its border that nothing uses any more go with it. A shape on a locked layer that has it refuses the delete. It answers name and shapes, how many shapes had it",
             has_document,
             delete
         ),
@@ -155,6 +155,7 @@ fn note_ids(s: &mut Session, given: &HashMap<u32, u32>) {
 
 /// Puts the changed definition into the drawing as one step named `label`, where it differs from `before`, and draws the shapes that have it again. → whether it did.
 fn store(s: &mut Session, label: &str, before: &Definition, mut after: Definition, cmd: &str) -> Result<bool> {
+    after.follow_defaults_since(Some(before));
     after.settle();
     let changed = !after.same_content(before);
     let floors = floors(s);
@@ -180,26 +181,29 @@ fn define(s: &mut Session, p: &Value) -> Result<Value> {
         None => Position::default(),
     };
     let items = json_of::items(list, default_position, ID)?;
-    let name = match optional_text(p, "name", ID)? {
-        Some(name) => {
-            definition::check_name(name).map_err(|e| bad(ID, e))?;
-            name.to_owned()
-        }
-        None => definition::next_name(s.document_or(ID)?),
-    };
-    let new = Definition {
+    let given_name = optional_text(p, "name", ID)?;
+    if let Some(name) = given_name {
+        definition::check_name(name).map_err(|e| bad(ID, e))?;
+    }
+    let mut new = Definition {
         hidden: optional_bool(p, "hidden", ID)?.unwrap_or(false),
         show_border: optional_bool(p, "show_border", ID)?.unwrap_or(false),
         hides_text: optional_bool(p, "hides_text", ID)?.unwrap_or(false),
         default_position,
         items,
-        ..Definition::new(&name)
+        ..Definition::new(given_name.unwrap_or_default())
     };
     let count = new.items.len();
     let floors = floors(s);
     let (replaced, name, given) = s.edit("Define data graphic", |doc| {
+        // A name that is not given is chosen once the masters of the styles are in.
+        if given_name.is_none() {
+            new.name = definition::new_name(doc, &new).map_err(|e| e.into_engine(ID))?;
+        }
+        let name = new.name.clone();
         // What the shapes show now: their members are told apart by it.
         let was = definition::find(doc, &name);
+        new.follow_defaults_since(was.as_ref());
         let replaced = definition::put(doc, new).map_err(|e| e.into_engine(ID))?;
         // A definition replaced keeps the spelling of its name.
         let stored = definition::find(doc, &name).map_or(name, |d| d.name);
@@ -274,13 +278,14 @@ fn edit(s: &mut Session, p: &Value) -> Result<Value> {
         after.hides_text = on;
     }
     let (name, count) = (before.name.clone(), after.items.len());
+    after.follow_defaults_since(Some(&before));
     after.settle();
     match only {
         Some((page, ids)) if !after.same_content(&before) => {
             let above = s.id_floor(page);
             let (name, highest) = s.edit("Edit data graphic", |doc| {
                 let mut copy = after;
-                copy.name = definition::next_name(doc);
+                copy.name = definition::new_name(doc, &copy).map_err(|e| e.into_engine(ID))?;
                 let name = copy.name.clone();
                 definition::put(doc, copy).map_err(|e| e.into_engine(ID))?;
                 let given = data_graphic::apply_definition(doc, page, &ids, &name, above).map_err(|e| e.into_engine(ID))?;
@@ -291,7 +296,7 @@ fn edit(s: &mut Session, p: &Value) -> Result<Value> {
         }
         Some(_) => Ok(json!({"name": name, "changed": false, "items": count})),
         None => {
-            let changed = store(s, "Edit data graphic", &before, after, ID)?;
+            let changed = store(s, crate::step!("Edit data graphic"), &before, after, ID)?;
             Ok(json!({"name": name, "changed": changed, "items": count}))
         }
     }
@@ -322,7 +327,7 @@ fn item(s: &mut Session, p: &Value) -> Result<Value> {
     after.settle();
     let index = after.items.iter().position(|i| i.number == number).map_or(after.items.len(), |at| at + 1);
     let (name, count) = (before.name.clone(), after.items.len());
-    let changed = store(s, "Edit data graphic item", &before, after, ID)?;
+    let changed = store(s, crate::step!("Edit data graphic item"), &before, after, ID)?;
     Ok(json!({"name": name, "changed": changed, "index": index, "items": count}))
 }
 
@@ -334,7 +339,7 @@ fn item_delete(s: &mut Session, p: &Value) -> Result<Value> {
     let mut after = before.clone();
     after.items.remove(at);
     let (name, count) = (before.name.clone(), after.items.len());
-    let changed = store(s, "Delete data graphic item", &before, after, ID)?;
+    let changed = store(s, crate::step!("Delete data graphic item"), &before, after, ID)?;
     Ok(json!({"name": name, "changed": changed, "items": count}))
 }
 
@@ -348,6 +353,6 @@ fn item_move(s: &mut Session, p: &Value) -> Result<Value> {
     // A Color by Value item draws no member and stands first: a move of one, or past one, changes nothing.
     after.move_item(from, to);
     let name = before.name.clone();
-    let changed = store(s, "Move data graphic item", &before, after, ID)?;
+    let changed = store(s, crate::step!("Move data graphic item"), &before, after, ID)?;
     Ok(json!({"name": name, "changed": changed, "items": count}))
 }

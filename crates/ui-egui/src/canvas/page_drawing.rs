@@ -16,6 +16,7 @@ use diacraft_units::{Unit, parse_unit};
 use egui::{CornerRadius, Painter, Rect, Shadow, Stroke, StrokeKind, pos2, vec2};
 
 use super::picture::PageImage;
+use crate::window::drawing_views::ViewDocument;
 use crate::window::theme::{self, Tokens, size};
 
 /// US Letter landscape, in inches: what a new document's page is (`crates/doc`, `default_page_sheet`) and what a page
@@ -26,6 +27,9 @@ pub(crate) const DEFAULT_PAGE_INCHES: (f64, f64) = (11.0, 8.5);
 /// the root style's `XGridDensity` 8, `XGridSpacing` 0 and origin 0, `XRulerDensity` 32.
 const ROOT_GRID_DENSITY: f64 = 8.0;
 const ROOT_RULER_DENSITY: f64 = 32.0;
+
+/// How far a paper with no edge in view goes past the drawing area, in points.
+const PAST_THE_EDGE: f32 = 32.0;
 
 /// A page's size and how its grid and rulers look, as its sheet holds them.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -64,7 +68,8 @@ pub(crate) struct PageRead {
 pub(crate) struct PageReads {
     /// The window's drawing generation and the session's revision the pages were read at.
     key: (u64, u64),
-    pages: HashMap<u32, PageRead>,
+    /// Page 1 of a master and page 1 of the drawing have one number.
+    pages: HashMap<(ViewDocument, u32), PageRead>,
 }
 
 /// Where the page is on the screen.
@@ -79,19 +84,24 @@ pub(crate) struct PageFrame {
 }
 
 impl crate::app::DiacraftApp {
-    /// What page `page` says of its size, grid, rulers and scale, read once for the drawing and revision. `None` with no drawing or no such page.
+    /// What page `page` of the document on view says of its size, grid, rulers and scale, read once for the drawing and revision. `None` with no drawing or no such page.
     pub(crate) fn page_read(&self, page: u32) -> Option<PageRead> {
-        let doc = self.session.document()?;
+        self.page_read_of(self.ui.drawing_views.document_held(), page)
+    }
+
+    /// [`Self::page_read`] of the document that another window shows.
+    pub(crate) fn page_read_of(&self, document: ViewDocument, page: u32) -> Option<PageRead> {
+        let doc = self.document_shown_as(document)?;
         let key = (self.ui.generation, self.session.revision());
         let mut kept = self.ui.page_reads.borrow_mut();
         if kept.key != key {
             *kept = PageReads { key, pages: HashMap::new() };
         }
-        if let Some(read) = kept.pages.get(&page) {
+        if let Some(read) = kept.pages.get(&(document, page)) {
             return Some(*read);
         }
         let read = PageRead { settings: page_settings(doc, page)?, units_per_inch: units_per_inch(doc, page) };
-        kept.pages.insert(page, read);
+        kept.pages.insert((document, page), read);
         Some(read)
     }
 
@@ -157,6 +167,11 @@ pub fn page_settings(doc: &Document, id: u32) -> Option<PageSettings> {
     let scale = positive("PageScale") / positive("DrawingScale");
     s.drawing_scale = if scale.is_finite() && scale > 0.0 { scale } else { root.drawing_scale };
     Some(s)
+}
+
+/// The frame `page` for a paper that has no edge in the drawing area `area`: it goes past it on every side, further than the soft edge of a paper is wide.
+pub(crate) fn paper_past(page: PageFrame, area: Rect) -> PageFrame {
+    PageFrame { rect: area.expand(PAST_THE_EDGE), ..page }
 }
 
 /// Paints the paper of page `frame`: its soft edge, its fill and its border. The first of the two calls the canvas makes for a

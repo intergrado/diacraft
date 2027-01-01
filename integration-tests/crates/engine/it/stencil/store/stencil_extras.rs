@@ -167,8 +167,8 @@ fn a_link_of_its_own_vector_keeps_it_on_the_drop_and_its_frame_follows_its_ends(
     // M5 of each spec: from begin to end, in millimetres. The blank drawing is a US one, where the Dynamic connector spans 1 by -1 inch.
     let vectors: [(&str, (f64, f64)); 4] = [
         ("connectors.dynamic-connector", (25.4, -25.4)),
-        ("connectors.universal-connector", (-20.0, -30.0)),
-        ("connectors.line-connector", (0.0, -20.0)),
+        ("connectors.universal-connector", (-12.7, -25.4)),
+        ("connectors.line-connector", (0.0, -25.4)),
         ("callouts.side-box-callout", (10.0, 15.0)),
     ];
     let mut s = blank_session();
@@ -294,7 +294,7 @@ fn links_and_callouts_come_back_from_each_format_and_still_follow() {
         let path = dir.path(&format!("drawing.{ext}"));
         let saved = run(&mut s, "file.save_as", json!({ "path": path }));
         // An `.odg` says two things in another program's words: the Yellow note's outline as a rectangle and the dimension's field as its characters. DiaCraft's data holds both.
-        let odg_only = ["has an outline that is written as a rectangle", "has no element in an .odg that is read back as a field"];
+        let odg_only = ["has an outline that is written as a rectangle", "is plain text for other programs. DiaCraft still reads it"];
         let warnings = saved.get("warnings").and_then(Json::as_array).cloned().unwrap_or_default();
         if ext == "odg" {
             assert!(warnings.iter().all(|w| odg_only.iter().any(|said| w.as_str().is_some_and(|w| w.contains(said)))), "{saved}");
@@ -543,8 +543,15 @@ fn a_fresh_drop_fills_by_the_stock_rule_whatever_the_drawings_copy_of_the_master
         let shape = |s: &Session, id: u32| Arc::clone(doc(s).shape(&doc(s).find_shape(Owner::Page(page_id(s)), id).unwrap()).unwrap());
         let master = shape(&s, first).master.unwrap();
         let top = doc(&s).master(master).unwrap().shapes.get(0).unwrap().id;
-        // A person gives the drawing's copy of the master a patterned fill.
+        // The drawing's copy of the master holds a patterned fill and an id that says that nobody changed it, as one that a version with no new id for a change left there.
+        let made = doc(&s).master(master).unwrap().unique_id.clone();
         run(&mut s, "sheet.set_cell", json!({ "master": master, "id": top, "cell": "FillPattern", "formula": "5" }));
+        s.edit("test: the id it had", |d| {
+            let at = d.masters.iter().position(|m| m.id == master).unwrap();
+            Arc::make_mut(d.masters.get_mut(at).unwrap()).unique_id = made;
+            Ok(())
+        })
+        .unwrap();
         let held = cell(&s, first, "FillPattern");
         let second = drop_at(&mut s, name, 5.0, 5.0);
         assert_eq!(shape(&s, second).master, Some(master), "{name}: the same master");
@@ -569,7 +576,7 @@ fn scaled(drawing: f64) -> Session {
 fn a_link_dropped_off_the_grid_keeps_every_digit_of_its_vector_at_every_scale() {
     // A drawing scale beyond the range of eight (a twentieth), one within it and 1:1; the factor a drop writes is 0.05 beyond the range and 1 within.
     for (drawing, factor) in [(1.0, 1.0), (4.0, 1.0), (0.05, 0.05)] {
-        for (name, (dx, dy)) in [("connectors.line-connector", (0.0, -20.0)), ("callouts.side-box-callout", (10.0, 15.0))] {
+        for (name, (dx, dy)) in [("connectors.line-connector", (0.0, -25.4)), ("callouts.side-box-callout", (10.0, 15.0))] {
             let mut s = scaled(drawing);
             let page = page_id(&s);
             let at = json!({ "master": name, "page": page, "x": 3.123_456_789_123, "y": 4.987_654_321_987, "snap": false });
@@ -601,21 +608,24 @@ fn the_routed_connector_and_the_dimension_follow_the_drawing_scale() {
         let [bx, by, ex, ey] = ends(&s, id);
         assert!((ex - bx - drawing).abs() < 1e-12 && (ey - by + drawing).abs() < 1e-12, "1:{drawing}: {} {}", ex - bx, ey - by);
         // Its frame is the run of its ends, and holds every digit of it: on paper it is as large at every scale as at 1:1, to the last places (at 1:0.05 a frame written to nine places of a
-        // drawing inch was 2.4 billionths of an inch short on paper). Its text block is as long as the line.
+        // drawing inch was 2.4 billionths of an inch short on paper).
         let distance = (ex - bx).hypot(ey - by);
         assert!(same_digits(distance / drawing, SQRT_2), "1:{drawing}: the ends are {distance} apart");
         for (name, want, on_paper) in [
             ("Width", ex - bx, 1.0),
             ("Height", ey - by, -1.0),
             ("LocPinX", (ex - bx) / 2.0, 0.5),
-            ("TxtWidth", distance, SQRT_2),
-            ("TxtPinX", (ex - bx) / 2.0, 0.5),
-            ("TxtLocPinX", distance / 2.0, SQRT_2 / 2.0),
+            // The line has one bend, straight below its begin, and the text is there, halfway along it.
+            ("TxtPinX", 0.0, 0.0),
         ] {
             let got = cell(&s, id, name);
             assert!(same_digits(got, want), "1:{drawing}: {name} is {got}, for ends {distance} apart");
             assert!(same_digits(got / drawing, on_paper), "1:{drawing}: {name} is {} on paper", got / drawing);
         }
+        // The block goes by its words: with none it is five letters of 8 pt wide in the drawing, or as wide as its two margins of 4 pt on paper.
+        let block = ["TxtWidth", "TxtLocPinX"].map(|name| cell(&s, id, name));
+        let wide = (40.0_f64 / 72.0).max(8.0 / 72.0 * drawing);
+        assert!(near(block[0], wide) && near(block[1], wide / 2.0), "1:{drawing}: {block:?}");
         let path = run(&mut s, "connector.path", json!({ "id": id }));
         let points = path["points"].as_array().unwrap();
         for (point, (x, y)) in [(points.first(), (bx, by)), (points.last(), (ex, ey))] {

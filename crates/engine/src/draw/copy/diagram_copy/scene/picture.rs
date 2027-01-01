@@ -9,13 +9,15 @@ use super::{Mapper, refused};
 use crate::draw::Problem;
 use crate::draw::diagram_copy::shape::Node;
 use crate::draw::pictures::{self, Format, shown_foreign};
-use crate::picture_standin::webp_size;
+use crate::picture_standin::{Budget, SAVE, starview_png, webp_size};
 
 /// What is known of the pictures of a drawing, each looked at once however many shapes show it: by where its bytes are, which stay there as long as the drawing does.
 #[derive(Default)]
 pub(super) struct Known {
     files: HashMap<*const u8, Option<Filed>>,
     sizes: HashMap<*const u8, Option<(f64, f64)>>,
+    /// What the PNGs made of StarView metafiles may still take.
+    drawn: Option<Budget>,
 }
 
 /// What shows of a picture in its shape.
@@ -44,7 +46,14 @@ impl<'d> Mapper<'_, 'd> {
             None => {
                 let made = match mime(&media.bytes) {
                     Some(mime) => self.writer.file(&Picture { mime, bytes: &media.bytes }).map_err(refused)?,
-                    None => None,
+                    // A StarView metafile, which the file holds in no form, goes as a PNG of it, and its crop is counted in the PNG's pixels.
+                    None => match starview_png(media, self.pictures.drawn.get_or_insert_with(|| Budget::new(SAVE))) {
+                        Some((png, (width, height))) => {
+                            self.pictures.sizes.insert(key, Some((f64::from(width), f64::from(height))));
+                            self.writer.file(&Picture { mime: "image/png", bytes: &png }).map_err(refused)?
+                        }
+                        None => None,
+                    },
                 };
                 self.pictures.files.insert(key, made);
                 made
@@ -100,7 +109,7 @@ fn natural(bytes: &[u8]) -> Option<(f64, f64)> {
         "image/webp" => webp_size(bytes).map(|(w, h)| (f64::from(w), f64::from(h))),
         // A drawing has the size its root says, which the file's own crop of it is counted in.
         "image/svg+xml" => diacraft_svg::read::stated_size(bytes, &diacraft_svg::read::Limits::default()).ok().map(pixels),
-        _ => pictures::inspect(bytes).ok().map(|info| pixels((info.width, info.height))).map(|(w, h)| (w.round(), h.round())),
+        _ => pictures::inspect(bytes).ok().map(|info| pixels(info.at_96)).map(|(w, h)| (w.round(), h.round())),
     }
     .filter(|(w, h)| w.is_finite() && h.is_finite() && *w > 0.0 && *h > 0.0)
 }

@@ -245,6 +245,24 @@ fn a_guide_drag_moves_it_and_the_shape_glued_to_it_follows() {
     assert!(near(bounds(&w, rectangle).0, 4.0, 1e-9), "one undo takes the guide and its shape back");
 }
 
+/// A shape that was turned after it was glued follows its guide with no row of its own: the window keeps it painted where the guide's drag takes it, as it does a glued one.
+#[test]
+fn a_guide_drag_takes_along_a_shape_that_was_turned_after_it_was_glued() {
+    let mut w = edit_window([1280.0, 900.0]);
+    let (rectangle, guide) = rectangle_and_guide(&mut w);
+    drag_with(&mut w, (7.0, 4.0), (4.8, 4.0), Modifiers::NONE);
+    run_command(&mut w, "shape.rotate", json!({"ids": [rectangle], "angle": 90.0}));
+    assert!(held_to(&w, guide).is_empty(), "the turn takes the row");
+    let before = bounds(&w, rectangle);
+    let (from, to) = (at(&w, 4.0, 6.5), at(&w, 5.5, 6.5));
+    press_and_drag(&mut w, from, to);
+    assert_eq!(w.state().drag_preview().expect("the guide's drag has a landing").held, vec![rectangle]);
+    button(&mut w, to, false);
+    w.rest();
+    let after = bounds(&w, rectangle);
+    assert!(near(after.0, before.0 + 1.5, 1e-4) && near(after.1, before.1, 1e-9), "{before:?} to {after:?}");
+}
+
 /// Delete on a selected guide sends `guide.delete`: a free guide goes, in one undo step named Delete; a guide that a shape is glued to goes too, with no prompt, the shape
 /// stays where it is and is no longer held, and one Undo brings the guide and the hold back.
 #[test]
@@ -306,7 +324,7 @@ fn a_resize_previews_where_it_lands_and_its_edge_snaps_to_a_guide() {
 }
 
 /// A metric drawing at 1:100: a guide out of the ruler goes at the drawing's place for the paper's (a hundred times the paper's length, in
-/// millimetres on the ruler), the grid drawn is the snap's at that scale, and a shape dragged near the guide snaps to it.
+/// millimetres on the ruler), on the grid line beside where it is let go, the grid drawn is the snap's at that scale, and a shape dragged near the guide snaps to it.
 #[test]
 fn a_metric_drawing_at_one_to_a_hundred_places_guides_and_grid_at_its_scale() {
     let mut w = edit_window([1280.0, 900.0]);
@@ -321,17 +339,19 @@ fn a_metric_drawing_at_one_to_a_hundred_places_guides_and_grid_at_its_scale() {
     // 1,000 mm and the finest 500 mm, 0.197 inch of paper (the window's own grid drew 0.25 paper inch, which knew nothing of the scale).
     let x = w.state().canvas_report().grid[0].expect("a grid across");
     assert!(near(x.lines.pitch, 500.0 / 25.4 / 100.0, 1e-9) && x.per_major == 2, "{x:?}");
-    // A vertical guide out of the left ruler, let go 2 inches of paper from the page's left edge: 200 inches of the drawing, 5080 mm on the ruler.
+    // A vertical guide out of the left ruler, let go 2 inches of paper from the page's left edge: the grid line 10 pitches out is 1.9685 paper inches
+    // (5000 mm of the drawing, 196.85 drawing inches), about 3 points away at 100%, within the Grid strength of 5.
+    let line = 10.0 * 500.0 / 25.4 / 100.0;
     let left = element_center(&w, "canvas.ruler.left");
     let to = at(&w, 2.0, 4.0);
     drag(&mut w, left, to - left);
     w.rest();
     let made = guides(&w);
     assert_eq!(made.len(), 1);
-    assert!(near(made[0].at, 2.0, 1e-4), "{made:?}");
+    assert!(near(made[0].at, line, 1e-4), "{made:?}");
     let doc = w.state().session().document().unwrap();
     let pin = diacraft_engine::draw::shape_frame(doc, page, made[0].id).unwrap().pin_x;
-    assert!(near(pin, 200.0, 1e-2), "the guide's PinX is in drawing inches: {pin}");
+    assert!(near(pin, 10.0 * 500.0 / 25.4, 1e-2), "the guide's PinX is in drawing inches: {pin}");
     let summary = w.state().selection_summary().unwrap();
     assert!(summary.starts_with("Vertical guide at 50") && summary.ends_with(" mm"), "the ruler's reading: {summary}");
     // A shape made an inch of paper square, then dragged near the guide: its left edge lands on it and is glued.
@@ -456,4 +476,31 @@ fn collapsed_shapes_preserves_the_full_left_ruler_interaction() {
     drag(&mut w, from, to - from);
     w.rest();
     assert_eq!(guides(&w).len(), 1, "the folded strip has no resize band to reserve");
+}
+
+#[test]
+fn a_guide_chosen_on_one_page_is_not_selected_on_the_next_page_with_the_same_id() {
+    let mut w = edit_window([1280.0, 900.0]);
+    let first = page_id(&w);
+    let guide = add_guide(&mut w, "vertical", 4.0);
+    run_command(&mut w, "page.add", json!({"name": "Second"}));
+    let second = w.state().session().document().unwrap().pages.iter().map(|p| p.id).find(|id| *id != first).unwrap();
+    run_command(&mut w, "page.select", json!({"id": second}));
+    let made = w.state_mut().execute("guide.add", &json!({"page": second, "orientation": "vertical", "at": 4.0})).unwrap();
+    let other = u32::try_from(made["id"].as_u64().unwrap()).unwrap();
+    assert_eq!(other, guide, "IDs begin at 1 on every page");
+    w.rest();
+    run_command(&mut w, "page.select", json!({"id": first}));
+    click_at(&mut w, 4.0, 6.5);
+    assert_eq!(w.state().selected_guide_id(), Some(guide));
+    run_command(&mut w, "page.select", json!({"id": second}));
+    assert_eq!(w.state().selected_guide_id(), None, "the guide of the first page is not selected on the second");
+    key(&mut w, Key::ArrowRight, Modifiers::NONE);
+    let listed = w.state_mut().execute("guide.list", &json!({"page": second})).unwrap();
+    let at = listed["guides"][0]["at"].as_f64().unwrap();
+    assert!(near(at, 4.0, 1e-9), "the second page's guide did not move: {at}");
+    key(&mut w, Key::Delete, Modifiers::NONE);
+    let listed = w.state_mut().execute("guide.list", &json!({"page": second})).unwrap();
+    assert_eq!(listed["guides"].as_array().unwrap().len(), 1, "the second page's guide was not deleted");
+    assert_eq!(w.state().ui_panics(), 0);
 }

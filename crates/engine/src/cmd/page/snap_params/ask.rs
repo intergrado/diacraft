@@ -31,6 +31,12 @@ pub(in crate::cmd) struct Ask {
     pub frame: Option<OwnFrame>,
     /// The shapes the pointer came near (`hovered`): their extension lines pull a place while the options for them are on.
     pub hovered: Hovered,
+    /// Whether the guides show in the window that sends the command (`guides_shown`); `None` goes by the drawing.
+    pub guides_shown: Option<bool>,
+    /// Whether the command is dropping a shape from a stencil, which may go to the middle of an empty page; false for every other command.
+    pub drop: bool,
+    /// Whether the place is the end of a line, which other lines pull.
+    pub line_end: bool,
 }
 
 impl Ask {
@@ -48,6 +54,9 @@ impl Ask {
             pressed: None,
             frame: None,
             hovered: Hovered::default(),
+            guides_shown: None,
+            drop: false,
+            line_end: false,
         }
     }
 
@@ -62,6 +71,10 @@ impl Ask {
             frame: self.frame,
             scaling: self.scaling,
             hovered: self.hovered,
+            guides_shown: self.guides_shown,
+            drop: self.drop,
+            line_end: self.line_end,
+            stroke_end: false,
         }
     }
 }

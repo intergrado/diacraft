@@ -23,7 +23,7 @@ impl SheetReader {
             let more = match k.as_str() {
                 "N" if !v.is_empty() => price::arc_str(v.len()),
                 "LocalName" => price::arc_str(v.len()),
-                "T" => self.intern_bytes(v),
+                "T" => self.words.price(v),
                 "IX" if canonical_u32(v).is_some() => 0,
                 "Del" if v == "1" => 0,
                 _ => {
@@ -48,7 +48,7 @@ impl SheetReader {
                     }
                 }
                 "LocalName" => row.local_name = Some(Arc::from(v.as_str())),
-                "T" => row.row_type = Some(self.intern(v)),
+                "T" => row.row_type = Some(self.words.intern(v)),
                 "IX" => {
                     let (ix, needs_raw) = read_u32(v);
                     row.ix = ix;

@@ -116,6 +116,11 @@ impl Package {
 
     fn read_with(bytes: &[u8], limits: &Limits, known: Option<archive::Known<'_>>, threads: usize) -> Result<Package, OpcError> {
         let raw = archive::read_archive(bytes, limits, known, threads)?;
+        Package::of_raw(raw, limits)
+    }
+
+    /// The package of what an archive held: its content types read, its parts found by name, and what is odd about them said. Of a part it looks at the name alone.
+    pub(crate) fn of_raw(raw: archive::Raw, limits: &Limits) -> Result<Package, OpcError> {
         let (content_types, mut warnings) = content_types::parse(&raw.content_types, limits)?;
         let content_types_raw = raw.content_types;
         let rows = raw.rows;
@@ -151,6 +156,11 @@ impl Package {
     pub fn part(&self, name: &str) -> Option<&[u8]> {
         let row = *self.index.get(&fold(name))?;
         self.parts.get(row).map(|p| p.data.bytes())
+    }
+
+    /// The place of the part named `name` among [`Package::parts`].
+    pub(crate) fn place_of(&self, name: &str) -> Option<usize> {
+        self.index.get(&fold(name)).copied()
     }
 
     /// Moves the bytes of the part named `name` out of the package, so that they live once in the caller's hands and not twice (a reader that keeps
@@ -189,9 +199,15 @@ impl Package {
     /// [`Package::rels`], with at most `max_nodes` items in the tree of the relationships part (the least of it and the package's limit holds): for a caller that keeps
     /// a budget of memory and says how many items of a tree it can hold. A part with more is `xml_too_complex`, as it is past the package's own.
     pub fn rels_within(&self, part: &str, max_nodes: usize) -> Result<Rels, OpcError> {
-        let rels_name = rels_part_name(part);
-        let Some(bytes) = self.part(&rels_name) else { return Ok(Rels::default()) };
-        let mut rels = rels::parse(bytes, &rels_name, part, &self.limits, max_nodes)?;
+        match self.part(&rels_part_name(part)) {
+            Some(bytes) => self.rels_of_bytes(part, bytes, max_nodes),
+            None => Ok(Rels::default()),
+        }
+    }
+
+    /// [`Package::rels_within`], of the bytes of the relationships part, for a caller that has them ([`PackageOnDemand`](crate::PackageOnDemand) gives a part's bytes and keeps none).
+    pub fn rels_of_bytes(&self, part: &str, bytes: &[u8], max_nodes: usize) -> Result<Rels, OpcError> {
+        let mut rels = rels::parse(bytes, &rels_part_name(part), part, &self.limits, max_nodes)?;
         for rel in &mut rels.items {
             if let Some(target) = rel.target.as_mut()
                 && let Some(held) = self.name_of(target)

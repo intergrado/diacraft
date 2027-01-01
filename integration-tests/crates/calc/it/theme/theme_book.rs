@@ -196,9 +196,9 @@ fn book_c5_the_origin_of_a_path_gradient_is_the_one_nearest_its_focus() {
         // V2.
         ("a rect focus at (0, 0)", "rect", Some("l=\"0\" t=\"0\" r=\"100000\" b=\"100000\""), 12.0),
         // Wrong: 3.
-        ("a circle focus at (0.5, -0.8)", "circle", Some("l=\"50000\" t=\"-80000\" r=\"50000\" b=\"180000\""), 5.0),
+        ("a circle focus at (0.5, -0.8)", "circle", Some("l=\"50000\" t=\"-80000\" r=\"50000\" b=\"180000\""), 4.0),
         // V4.
-        ("a circle focus at (0.5, 1.3)", "circle", Some("l=\"50000\" t=\"130000\" r=\"50000\" b=\"-30000\""), 4.0),
+        ("a circle focus at (0.5, 1.3)", "circle", Some("l=\"50000\" t=\"130000\" r=\"50000\" b=\"-30000\""), 5.0),
         // V5, the controls.
         ("a circle focus at the centre", "circle", Some("l=\"50000\" t=\"50000\" r=\"50000\" b=\"50000\""), 3.0),
         ("a rect with no focus rectangle", "rect", None, 10.0),
@@ -218,7 +218,7 @@ fn book_c5_every_origin_of_both_layouts_is_reached_and_shape_stays_13() {
         let inset = |f: f64| (2.0 * f * 100_000.0 - 100_000.0) as i64;
         format!("l=\"{}\" t=\"{}\" r=\"0\" b=\"0\"", inset(x), inset(y))
     };
-    let radial = [(1.0, 1.0, 1.0), (0.0, 1.0, 2.0), (0.5, 0.5, 3.0), (0.5, 1.0, 4.0), (0.5, 0.0, 5.0), (1.0, 0.0, 6.0), (0.0, 0.0, 7.0)];
+    let radial = [(1.0, 1.0, 1.0), (0.0, 1.0, 2.0), (0.5, 0.5, 3.0), (0.5, 1.0, 5.0), (0.5, 0.0, 4.0), (1.0, 0.0, 6.0), (0.0, 0.0, 7.0)];
     for (x, y, want) in radial {
         near(&format!("circle at ({x}, {y})"), &fill_dir("circle", Some(&at(x, y))), want, 0.0);
     }
@@ -236,8 +236,11 @@ fn book_c5_every_origin_of_both_layouts_is_reached_and_shape_stays_13() {
 
 #[test]
 fn book_c5_e1_a_tie_with_no_centre_in_it_takes_the_first_origin_of_the_table() {
-    // A radial focus at (0.25, 0) is as near the top-left corner (7) as the middle of the top edge (5): 5 comes first in the table.
-    near("circle at (0.25, 0)", &fill_dir("circle", Some("l=\"-50000\" t=\"-100000\" r=\"0\" b=\"0\"")), 5.0, 0.0);
+    // A radial focus at (0.25, 0) is as near the top-left corner (7) as the middle of the top edge (4): 4 comes first in the table.
+    near("circle at (0.25, 0)", &fill_dir("circle", Some("l=\"-50000\" t=\"-100000\" r=\"0\" b=\"0\"")), 4.0, 0.0);
+    // The same holds above the box, at (0.25, -0.5). Below it, (0.75, 1.5) is as near the bottom-right corner (1) as the middle of the bottom edge (5).
+    near("circle at (0.25, -0.5)", &fill_dir("circle", Some("l=\"-50000\" t=\"-200000\" r=\"0\" b=\"0\"")), 4.0, 0.0);
+    near("circle at (0.75, 1.5)", &fill_dir("circle", Some("l=\"50000\" t=\"200000\" r=\"0\" b=\"0\"")), 1.0, 0.0);
     // A rectangular focus at (0.25, 0.25) is as near the top-left corner as the centre: the centre.
     near("rect at (0.25, 0.25)", &fill_dir("rect", Some("l=\"-50000\" t=\"-50000\" r=\"0\" b=\"0\"")), 10.0, 0.0);
     // A rectangular focus at (0.5, 2) is nearest the two bottom corners at once (no centre): 8 comes first.

@@ -6,7 +6,8 @@ use std::collections::BTreeSet;
 use diacraft_doc::Document;
 
 use super::super::super::super::changes::compare::Diff;
-use super::super::super::super::markup::scan::{Fam, PartKind};
+use super::super::super::super::markup::scan::{Fam, PartKind, scan_part};
+use super::super::super::super::styling::older_boxes::OlderBoxes;
 use super::super::super::super::{PartCtx, PartOut, PartSplice, SaveNote, WriteError, WriteWork, orphaned_markers, splice_part};
 use super::super::super::styles::markers::Def;
 use super::super::parts::Source;
@@ -45,6 +46,11 @@ pub(super) fn run_passes<'a>(
     let pages_plan = &diff.pages_plan;
     let plans = &pages_plan.plans;
     let mut current: Cow<'a, [u8]> = Cow::Borrowed(original.bytes);
+    // A flat document holds its markers in the part that holds its shapes: they are looked at before any shape is written.
+    if OlderBoxes::may_be_in(original.bytes) {
+        let scan = scan_part(original.bytes, PartKind::Styles, limits, work)?;
+        work.older_boxes.note(&scan.markers);
+    }
     for kind in [PartKind::Content, PartKind::Styles] {
         let pages = by_part(kind);
         let background = !pages_plan.back.layout_ops.is_empty();
@@ -66,6 +72,7 @@ pub(super) fn run_passes<'a>(
             markers: &state.needs,
             orphans: &state.orphans,
             styles: &super::super::super::styles::newstyles::Plan::default(),
+            followed: &Default::default(),
             layers: &[],
             layer_flags: &[],
             layer_set: &[],

@@ -131,7 +131,7 @@ pub(crate) struct PointRow {
     pub name: Option<Arc<str>>,
     pub x: f64,
     pub y: f64,
-    /// The way out: `DirX` and `DirY`.
+    /// `DirX` and `DirY`: into the shape for a point of type 0, and in a drawing of DiaCraft 0.3.0 and before out of it.
     pub dir_x: f64,
     pub dir_y: f64,
     /// `Type`: 0 inward, 1 outward, 2 both.

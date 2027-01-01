@@ -50,6 +50,9 @@ const ROW: usize = held(ARC + size_of::<Row>());
 /// (`integration-tests/crates/mxfile/it/model/memory_counted.rs`, and `drawiofile`'s test of the same at 129 shapes of each kind).
 const ROW_CELL: usize = 28;
 
+/// What one cell put on a sheet that is charged already is charged: its value's text and its share of a leaf of the map (one leaf for each six cells, as `nodes` has it).
+pub(in crate::model) const LATE_CELL_BYTES: usize = held(LEAF) / 6 + word(1);
+
 /// What a connection point's row costs at the least, for the check of a shape's rows against the budget before they are made: the row, its node and its five cells' values (`X`, `Y`,
 /// `DirX`, `DirY`, `Type`).
 pub(in crate::model) const POINT_ROW_BYTES: usize = ROW + nodes(5) + 5 * word(1);
@@ -235,7 +238,7 @@ pub(in crate::model) fn text_parts(parts: &Vec<TextPart>) -> usize {
     let mut bytes = held(ARC + size_of::<Text>()).saturating_add(buffer(parts.capacity(), size_of::<TextPart>()));
     for part in parts {
         match part {
-            TextPart::Chars(s) | TextPart::Fld { text: s, .. } => bytes = bytes.saturating_add(word(s.len())),
+            TextPart::Chars(s) | TextPart::Hidden(s) | TextPart::Fld { text: s, .. } => bytes = bytes.saturating_add(word(s.len())),
             _ => {}
         }
     }

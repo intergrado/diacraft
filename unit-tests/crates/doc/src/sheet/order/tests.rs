@@ -20,6 +20,57 @@ fn putting_a_cell_keeps_the_order_the_cells_were_read_in() {
     assert_eq!(cells.get("X"), Some(&Cell::number(2.0)));
 }
 
+#[test]
+fn a_place_in_made_order_puts_a_later_cell_where_a_made_place_does() {
+    let mut cells = Cells::new();
+    for name in ["TxtHeight", "TxtWidth", "ObjType"] {
+        cells.insert_read(CellName::new(name), Cell::default());
+    }
+    cells.remove("TxtWidth");
+    cells.forget_read_order_if_as_new(CellPlace::Sheet);
+    assert!(cells.read_order().is_none());
+
+    cells.put("TxtAngle", Cell::default());
+    assert_eq!(names(&cells), ["TxtAngle", "TxtHeight", "ObjType"]);
+}
+
+#[test]
+fn a_place_in_another_order_keeps_its_list_and_puts_a_later_cell_last() {
+    let mut cells = Cells::new();
+    let read = Arc::new(["ObjType", "TxtHeight"].map(CellName::new).to_vec());
+    for name in read.iter() {
+        cells.put(name.as_str(), Cell::default());
+    }
+    cells.set_read_order(Some(Arc::clone(&read)));
+    cells.forget_read_order_if_as_new(CellPlace::Sheet);
+    assert!(Arc::ptr_eq(cells.read_order_list().unwrap(), &read));
+
+    cells.put("TxtAngle", Cell::default());
+    assert_eq!(names(&cells), ["ObjType", "TxtHeight", "TxtAngle"]);
+}
+
+#[test]
+fn an_empty_place_can_forget_its_read_order() {
+    let mut cells = Cells::new();
+    cells.set_read_order(Some(Arc::default()));
+    cells.forget_read_order_if_as_new(CellPlace::Sheet);
+    assert!(cells.read_order().is_none());
+}
+
+#[test]
+fn a_made_place_keeps_its_written_order() {
+    let mut cells = Cells::new();
+    cells.put("ObjType", Cell::default());
+    cells.put("TxtHeight", Cell::default());
+    cells.forget_read_order_if_as_new(CellPlace::Sheet);
+    assert!(cells.read_order().is_none());
+    assert_eq!(names(&cells), ["TxtHeight", "ObjType"]);
+}
+
+fn names(cells: &Cells) -> Vec<&str> {
+    cells.written(CellPlace::Sheet).into_iter().map(|(name, _)| name.as_str()).collect()
+}
+
 /// Every list of up to three names read, with repeats, against every set of the pool's names held, in each kind of place: the place found without the written list is the place of
 /// the name in it. The pool holds three of the ten transform cells (a new one of them moves the read ones), two cells of the index, one a row section orders and one no list names.
 #[test]

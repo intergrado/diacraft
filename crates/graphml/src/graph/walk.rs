@@ -52,7 +52,7 @@ struct Walk<'k, 'n> {
     notes: &'n mut Notes,
 }
 
-/// Which way an end of a hyperedge points.
+/// Which way an end of a hyperedge points: `In` from its node into the hyperedge, `Out` from the hyperedge to its node.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Way {
     None,
@@ -266,7 +266,7 @@ impl Walk<'_, '_> {
             self.notes.add(class::HYPEREDGE_DROPPED, el.attr("id").or(first).unwrap_or_default());
             return Ok(());
         };
-        let between = if (*first_way, *second_way) == (Way::In, Way::Out) { [*second, *first] } else { [*first, *second] };
+        let between = if runs_back(*first_way, *second_way) { [*second, *first] } else { [*first, *second] };
         let directed = *first_way != Way::None || *second_way != Way::None;
         into.edges.push(Pending::new(el.attr("id"), between, Some(directed), directed));
         Ok(())
@@ -294,4 +294,9 @@ pub(crate) fn read(root: &At<'_>, budget: &mut Budget, notes: &mut Notes) -> Res
     }
     notes.count(class::GRAPHS_PAGED, u64::try_from(graphs.len().saturating_sub(1)).unwrap_or(u64::MAX));
     Ok(graphs)
+}
+
+/// Whether the edge between two ends of a hyperedge runs from the second to the first. Two ends that point the same way leave it as the file names them.
+fn runs_back(first: Way, second: Way) -> bool {
+    first != second && (first == Way::Out || second == Way::In)
 }

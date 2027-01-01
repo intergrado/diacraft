@@ -8,6 +8,7 @@
 //! (`page.rs`). An item keeps its number; the list's order is the members' saved order reversed, the Color by Value items first, and a
 //! page's members follow it ([`saved_members`]). At most 32 items, 256 colour assignments, five icon rules, 64 details and 1,000 definitions.
 
+mod check;
 mod coloring_method;
 mod horizontal;
 mod item;
@@ -18,6 +19,7 @@ mod position;
 mod rule;
 mod vertical;
 
+pub use check::check;
 pub use coloring_method::ColoringMethod;
 pub use horizontal::Horizontal;
 pub use item::{Assignment, Item, Matches, RULES, default_details, initial_rules, rule_rows};
@@ -28,12 +30,13 @@ pub use position::Position;
 pub use rule::{Operand, Rule};
 pub use vertical::Vertical;
 
-use std::collections::HashSet;
+pub(crate) use check::{check_item, colour_word, field_fits, text_fits};
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use diacraft_doc::{Document, MAX_NAME_CHARS, MAX_SHAPE_DEPTH, MAX_SHAPES_PER_PAGE, Master, RawAttrs, Shape};
 
-use super::{page, saved, style_master};
+use super::{page, place, saved, style_master};
 use crate::draw::Problem;
 use crate::stencil::{prefix_key, renewed};
 
@@ -93,12 +96,14 @@ pub struct Definition {
 }
 
 /// A member of a definition master.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Member {
     /// The item it draws, by its place in [`Definition::items`]; `None` for the border member.
     pub item: Option<usize>,
     /// The `ID` of the master of the item's style: the one the member's `visDGUseMaster` names, else the style's. `None` for the border, and where the drawing has no master of the style.
     pub style_master: Option<u32>,
+    /// How far an offset moves the item, in inches of paper, where the member holds a length of its own: neither of the two that go by the units of the page.
+    pub offset: Option<f64>,
 }
 
 /// A shape of a page that says it has a data graphic definition, and the definition's name: empty where the drawing has none that the shape names.
@@ -129,9 +134,27 @@ impl Definition {
         }
     }
 
-    /// For every item, and the order of a list.
+    /// For the items that an edit of `before` changed, and for every item when it moved the default position. An item that the edit left as it
+    /// was keeps its switch, so that one which a Position choice brought to the default stays at its own.
+    pub fn follow_defaults_since(&mut self, before: Option<&Definition>) {
+        let default = self.default_position;
+        let kept = before.filter(|b| b.default_position == default);
+        for item in &mut self.items {
+            if kept.is_some_and(|b| b.items.iter().any(|old| old.same_content(item))) {
+                item.sync_default(default);
+            } else {
+                item.follow_default(default);
+            }
+        }
+    }
+
+    /// The position of an item that uses the default, and the order of a list. It switches no item to the default: an edit of a
+    /// definition does, before ([`Definition::follow_defaults_since`]).
     pub fn settle(&mut self) {
-        self.follow_defaults();
+        let default = self.default_position;
+        for item in &mut self.items {
+            item.sync_default(default);
+        }
         // A stable sort: the items that draw stay as they stand.
         self.items.sort_by_key(list_rank);
     }
@@ -142,8 +165,8 @@ impl Definition {
         self.show_border && self.items.iter().any(|item| item.kind != ItemType::ColorByValue && item.use_default_position)
     }
 
-    /// Moves the item at place `from` of the list to place `to`, both counted from 0 (`data_graphic.item_move`, and the arrows of Edit Data Graphic). The Color by Value items stand first and
-    /// draw no member, so a move of one, or past one, changes nothing (DiaCraft's rule for now). → whether the list changed.
+    /// Moves the item at place `from` of the list to place `to`, both counted from 0 (`data_graphic.item_move`, and the arrows of Edit Data Graphic). Only items that draw are moved.
+    /// The Color by Value items stand first in a settled list (DiaCraft's rule for now). → whether the list changed.
     pub fn move_item(&mut self, from: usize, to: usize) -> bool {
         let draws = |at: usize| self.items.get(at).is_some_and(|i| i.kind != ItemType::ColorByValue);
         if !draws(from) || !draws(to) || from == to {
@@ -196,7 +219,14 @@ pub(super) fn same_name(a: &str, b: &str) -> bool {
     a.to_lowercase() == b.to_lowercase()
 }
 
-/// The name of a new data graphic: `Data Graphic` when no master of the drawing has it, then `Data Graphic.<n>` (`numbered`).
+/// The name of a new data graphic about to be put in as `definition`. The masters of its styles that the drawing lacks go in first, so that the number of the name is the `ID`
+/// the data graphic's own master gets.
+pub fn new_name(doc: &mut Document, definition: &Definition) -> Result<String, Problem> {
+    styles_of(doc, definition)?;
+    Ok(next_name(doc))
+}
+
+/// The name of a new data graphic whose styles have their masters: `Data Graphic` when no master of the drawing has it, then `Data Graphic.<n>` (`numbered`).
 pub fn next_name(doc: &Document) -> String {
     let first = "Data Graphic";
     if taken_names(doc).contains(&first.to_lowercase()) { numbered(doc, first) } else { first.to_owned() }
@@ -208,8 +238,8 @@ fn taken_names(doc: &Document) -> HashSet<String> {
 }
 
 /// `base.<n>`, the reference's `<name>.<ID>` form (shapes follow it): `n` is the number the next master of the drawing is given, or the lowest number above it
-/// that makes a name no master has, in any letter case. A data graphic is a master; the number is the new master's own `ID` when the master of its styles are in the drawing already, and is
-/// inferred, not read, otherwise.
+/// that makes a name no master has, in any letter case. A data graphic is a master; the number is the new master's own `ID` when the masters of its styles are in the drawing already, which
+/// [`new_name`] and a copy of a graphic see to.
 pub(crate) fn numbered(doc: &Document, base: &str) -> String {
     let taken = taken_names(doc);
     let first = doc.masters.iter().map(|m| m.id).max().map_or(1, |highest| highest.saturating_add(1));
@@ -253,12 +283,13 @@ pub fn find(doc: &Document, name: &str) -> Option<Definition> {
 pub fn saved_members(doc: &Document, name: &str) -> Option<Vec<Member>> {
     let master = index_of(doc, name).and_then(|at| doc.masters.get(at))?;
     let held = saved::parse(master)?;
-    let border = held.definition.has_border().then_some(Member { item: None, style_master: None });
+    let border = held.definition.has_border().then_some(Member { item: None, style_master: None, offset: None });
     let items = held.definition.items.iter().zip(&held.held).enumerate().rev().filter_map(|(at, (item, place))| {
         let saved::Held::Member(child) = place else { return None };
-        let named = held.top.children.get(*child).and_then(|member| saved::used_master(member));
+        let member = held.top.children.get(*child);
+        let named = member.and_then(|member| saved::used_master(member));
         let style_master = named.and_then(|n| style_master::named(doc, &n)).or_else(|| style_master::find(doc, &item.style));
-        Some(Member { item: Some(at), style_master })
+        Some(Member { item: Some(at), style_master, offset: member.and_then(|member| place::offset::own_amount(member)) })
     });
     Some(border.into_iter().chain(items).collect())
 }
@@ -290,6 +321,44 @@ pub fn hosts_on(doc: &Document, page: u32, only: Option<u32>) -> Result<Vec<Host
         }
     }
     Ok(found)
+}
+
+/// For each shape of `ids`, the nearest shape at or above it in its groups that has a data graphic the drawing holds, `None` where there is none: a member of a shape stands for it. One walk
+/// of the page, no further than [`MAX_SHAPES_PER_PAGE`] shapes.
+pub fn nearest_hosts(doc: &Document, page: u32, ids: &[u32]) -> Result<Vec<Option<Host>>, Problem> {
+    let hosts = hosts_on(doc, page, None)?;
+    let held: Vec<&Host> = hosts.iter().filter(|h| !h.definition.is_empty()).collect();
+    let mut named: HashMap<u32, usize> = HashMap::with_capacity(held.len());
+    for (at, host) in held.iter().enumerate() {
+        named.entry(host.shape).or_insert(at);
+    }
+    let wanted: HashSet<u32> = ids.iter().copied().collect();
+    let mut found: HashMap<u32, usize> = HashMap::new();
+    let top = &doc.page(page).ok_or_else(|| Problem::bad(format!("there is no page {page}")))?.shapes;
+    // The shapes still to look at, the next on top, each with its depth and the host above it.
+    let mut stack: Vec<(usize, Option<usize>, &Shape)> = top.iter().map(|s| (0, None, &**s)).collect();
+    stack.reverse();
+    let mut visits = 0_usize;
+    while let Some((depth, above, shape)) = stack.pop() {
+        visits += 1;
+        if visits > MAX_SHAPES_PER_PAGE {
+            return Err(Problem::failed(format!("a page holds at most {MAX_SHAPES_PER_PAGE} shapes")));
+        }
+        let near = named.get(&shape.id).copied().or(above);
+        if let Some(near) = near
+            && wanted.contains(&shape.id)
+        {
+            found.entry(shape.id).or_insert(near);
+        }
+        if depth < MAX_SHAPE_DEPTH {
+            let from = stack.len();
+            stack.extend(shape.children.iter().map(|c| (depth + 1, near, &**c)));
+            if let Some(tail) = stack.get_mut(from..) {
+                tail.reverse();
+            }
+        }
+    }
+    Ok(ids.iter().map(|id| found.get(id).and_then(|at| held.get(*at)).map(|h| (*h).clone())).collect())
 }
 
 // ---- writing ------------------------------------------------------------------------------------------------------------------
@@ -391,9 +460,9 @@ fn in_list_order(items: &mut Vec<Item>, origins: Vec<Option<usize>>) -> Vec<Opti
     origins
 }
 
-/// Puts `definition` into the drawing: in place of the one of its name (in any letter case), keeping that one's master and the spelling of its name, or as a new master. The items follow
-/// ([`Definition::settle`]) and are numbered, and the masters of their styles are made where the drawing has none. The caller has checked the limits of each item. → whether it
-/// replaced one.
+/// Puts `definition` into the drawing: in place of the one of its name (in any letter case), keeping that one's master and the spelling of its name,
+/// or as a new master. The items are settled ([`Definition::settle`]) and are numbered, and the masters of their styles are made where
+/// the drawing has none. The caller has checked the limits of each item. → whether it replaced one.
 pub fn put(doc: &mut Document, mut definition: Definition) -> Result<bool, Problem> {
     check_name(&definition.name).map_err(Problem::bad)?;
     if definition.items.len() > MAX_ITEMS {

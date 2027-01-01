@@ -254,7 +254,7 @@ fn units_chosen_win_over_the_scales_and_the_dialog_is_one_undo_step() {
     let steps = undo_steps(&w);
     ok(&mut w);
     assert_eq!(undo_steps(&w), steps + 1, "one undo step for the scale and the units");
-    assert_eq!(w.state().session().history().unwrap().next_undo_label(), Some("Page setup"));
+    assert_eq!(w.state().session().history().unwrap().next_undo_label(), Some("Page Setup"));
     let after = setup(&mut w, page);
     assert_eq!(after["scale"]["preset"], "arch_1_4", "the scale chosen");
     assert_eq!(after["units"]["code"], "F_I", "and the units chosen");

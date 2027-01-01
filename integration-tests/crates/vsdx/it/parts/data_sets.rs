@@ -585,6 +585,33 @@ fn drs_v10_a_connection_file_in_file_name_is_not_the_text_file_and_the_folder_an
 }
 
 #[test]
+fn drs_v10_a_file_name_of_the_same_name_in_another_folder_is_not_the_text_file() {
+    const FILE: &str = r"C:\lda\ld-a1.csv";
+    let elsewhere = r"D:\other\ld-a1.csv";
+    let command = "select * from `ld-a1#csv`";
+    let original = text_connection(elsewhere, r"C:\lda\", command);
+    assert_eq!(text_file_of(&original), (Some(FILE.to_owned()), None));
+    let kept = |written: &Written, after: &str| {
+        let connections = xml(&written.bytes, CONNECTIONS);
+        let connection = one(&connections, "DataConnection");
+        assert_eq!((connection.attr("FileName"), connection.attr("Command")), (Some(elsewhere), Some(command)), "{after}");
+        assert!(connection.attr("ConnectionString").unwrap().contains(r"Data Source=C:\lda\;"), "{after}");
+        assert_eq!(text_file_of(&written.bytes), (Some(FILE.to_owned()), None), "{after}: read again");
+    };
+    // A save that changes the data set, then a save after the rows were read anew, each write the connection as it was read.
+    let (mut doc, _) = read_ok(&original);
+    Arc::make_mut(&mut doc.data_sets).rename(1, "Lda").unwrap();
+    let written = save_into(&doc, &original);
+    kept(&written, "a rename");
+    edit(&mut doc, 1, |set| {
+        set.add_row(cells(&["d", "8", "2026-01-03T00:00:00"])).unwrap();
+    });
+    let refreshed = write_with(&doc, Some(&OriginalBytes { bytes: &written.bytes, baseline: Some(&written.document) }), &options(false)).unwrap();
+    assert_eq!(read_ok(&refreshed.bytes).0.data_sets.get(1).unwrap().rows().len(), 4);
+    kept(&refreshed, "a refresh");
+}
+
+#[test]
 fn drs_v10_with_no_data_source_the_file_name_is_the_file_unless_it_is_a_connection_file() {
     let named = text_connection(r"C:\lda\ld-a1.csv", "", "select * from `ld-a1.csv`");
     assert_eq!(text_file_of(&named), (Some(r"C:\lda\ld-a1.csv".to_owned()), None));

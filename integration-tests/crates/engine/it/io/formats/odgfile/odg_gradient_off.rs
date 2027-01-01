@@ -2,8 +2,10 @@
 //! another program's drawing: the fill shows what it showed before the save, and another program sees it too.
 
 use diacraft_engine::Session;
+use diacraft_testkit_base::parts::Part;
 use serde_json::{Value, json};
 
+use super::odg_theme_look::with_the_look;
 use crate::run;
 use crate::support::odg_build::{Dir, Drawing, P1, open_bytes_in, rect_on, without_ours};
 
@@ -128,3 +130,63 @@ fn an_undo_after_a_save_brings_the_gradient_of_the_style_back_into_the_file() {
     assert_eq!(fill_of(&mut back, id, at), first);
     assert!(another_program_shows_a_gradient(&dir, "a.odg", id));
 }
+
+/// The ways a person changes the fill of a shape, and a theme with a gradient and one without.
+fn fill_edits() -> Vec<(&'static str, &'static str, Value)> {
+    let stops = json!([{ "position": 0, "color": "#ff0000" }, { "position": 1, "color": "#00ff00" }]);
+    let cell = |cell: &str, formula: &str| json!({ "id": 1, "cell": cell, "formula": formula });
+    vec![
+        ("gradient off", "shape.gradient", json!({ "on": false })),
+        ("gradient on", "shape.gradient", json!({ "on": true, "kind": "linear", "stops": stops })),
+        ("no fill", "shape.format", json!({ "fill": "none" })),
+        ("red", "shape.format", json!({ "fill": "#ff0000" })),
+        ("pattern 1", "shape.format", json!({ "fill_pattern": 1 })),
+        ("pattern 12", "shape.format", json!({ "fill_pattern": 12 })),
+        ("the cell of pattern 0", "sheet.set_cell", cell("FillPattern", "0")),
+        ("the cell of pattern 33", "sheet.set_cell", cell("FillPattern", "33")),
+        ("the switch off", "sheet.set_cell", cell("FillGradientEnabled", "0")),
+        ("the switch on", "sheet.set_cell", cell("FillGradientEnabled", "1")),
+        ("a theme with a gradient", "theme.apply", json!({ "theme": "inkstone", "variant": 1 })),
+        ("a theme with none", "theme.apply", json!({ "theme": "fernwood", "variant": 3 })),
+    ]
+}
+
+/// **A shape that follows another program's style with a gradient takes any change of its fill, and after a save and a new open any other**: each save into the file is made with the look, and the file opened again
+/// shows the fill.
+fn a_fill_over_a_gradient_style_changes_twice(part: Part) {
+    let mut misses = Vec::new();
+    for (first, second) in part.of(fill_edits().into_iter().flat_map(|first| fill_edits().into_iter().map(move |second| (first.clone(), second)))) {
+        let dir = Dir::new();
+        let mut s = open_bytes_in(&dir, "a.odg", &over_a_gradient_style().bytes());
+        let mut done = String::new();
+        for (name, command, params) in [first, second] {
+            let (id, page) = (shape_id(&s, "Follows"), first_page(&s));
+            done = format!("{done}, {name}");
+            let mut params = params;
+            params["page"] = json!(page);
+            match command {
+                "theme.apply" => {}
+                "sheet.set_cell" => params["id"] = json!(id),
+                _ => params["ids"] = json!([id]),
+            }
+            run(&mut s, command, params);
+            let shown = fill_of(&mut s, id, page);
+            match s.execute("file.save", &json!({})) {
+                Ok(said) => with_the_look(&said),
+                Err(e) => {
+                    misses.push(format!("{done}: {e}"));
+                    break;
+                }
+            }
+            s = reopened(&dir.path("a.odg"));
+            let page = first_page(&s);
+            let found = fill_of(&mut s, id, page);
+            if found != shown {
+                misses.push(format!("{done}: {found} for {shown}"));
+                break;
+            }
+        }
+    }
+    assert!(misses.is_empty(), "{} misses:\n{}", misses.len(), misses.join("\n"));
+}
+diacraft_testkit_base::in_parts!(a_fill_over_a_gradient_style_changes_twice: part_1, part_2, part_3, part_4);

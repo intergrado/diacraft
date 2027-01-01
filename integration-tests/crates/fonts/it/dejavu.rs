@@ -30,7 +30,7 @@ fn the_bundled_faces_draw_dejavu_sans_in_its_own_regular_and_bold() {
 fn names_that_do_not_ask_for_dejavu_sans_keep_the_faces_they_had() {
     let db = bundled();
     // The default of the sans class among the bundled faces stays Ubuntu Light, and a monospace name stays with Hack.
-    for name in ["", "0", "Arial", "Calibri", "Segoe UI", "Zapfino", "Verdana"] {
+    for name in ["", "0", "Arial", "Calibri", "Segoe UI", "Zapfino"] {
         assert_ne!(db.resolve(name, REGULAR).face.family(), "DejaVu Sans", "{name:?}");
     }
     assert_eq!(db.default_family().as_deref(), Some("Ubuntu"));

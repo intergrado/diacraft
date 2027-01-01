@@ -7,19 +7,30 @@ use diacraft_doc::{Document, MAX_SHAPES_PER_PAGE, ShapeRef};
 
 use super::metafile::Notes;
 use super::object;
-use super::{Converted, Kind, Outcome, Problem, Skip, Spent, Wanted, convert_plain, count_below, frame_changes, group_of, offset_members, read_one};
+use super::{
+    Converted, Kind, Outcome, Problem, Read, Skip, Spent, Wanted, convert_plain, count_below, frame_changes, group_of, offset_members, read_one,
+};
 use crate::draw::change_ids::{self, Move};
+use crate::draw::group::from_master::TakeApart;
 use crate::draw::group::{MAX_GROUP_DEPTH, levels};
+use crate::draw::local::unlink_master;
+use crate::draw::member_flag;
+use crate::draw::nested::tie_all_below;
 use crate::draw::protect;
 use crate::draw::settle::{commit, settle};
-use crate::draw::shape_mut;
+use crate::draw::{below, shape_mut};
 
 /// The pictures named, with their places and what they read as.
 type WantedList = Vec<(u32, ShapeRef, Wanted)>;
 
 /// With a picture that converts named, the call converts pictures; with none, plain shapes.
-pub(super) fn pictures_named(kinds: &[(u32, ShapeRef, Kind)]) -> bool {
-    kinds.iter().any(|(_, _, kind)| matches!(kind, Kind::Picture(_)))
+pub(super) fn pictures_named(kinds: &[(u32, ShapeRef, Kind)], break_master: bool) -> bool {
+    kinds.iter().any(|(_, _, kind)| matches!(kind, Kind::Picture(picture) if converts(picture, break_master)))
+}
+
+/// Whether the call converts `picture`: one of a master with `break_master` alone, as that breaks its link.
+fn converts(picture: &Wanted, break_master: bool) -> bool {
+    break_master || picture.of_master.is_none()
 }
 
 /// Sorts the named shapes into pictures and plain shapes, converts the plain ones, and refuses a call that converts nothing.
@@ -37,10 +48,11 @@ pub(super) fn collect_wanted(
     let mut plain: Vec<(u32, ShapeRef)> = Vec::new();
     for (id, at, kind) in kinds {
         let skip = match kind {
-            Kind::Picture(picture) => {
+            Kind::Picture(picture) if converts(&picture, break_master) => {
                 wanted.push((id, at, picture));
                 continue;
             }
+            Kind::Picture(picture) => Skip::new(TakeApart::ConvertToGroup.refusal(picture.of_master.as_deref().unwrap_or_default())),
             Kind::Plain(_) if !pictures => {
                 plain.push((id, at));
                 continue;
@@ -50,12 +62,10 @@ pub(super) fn collect_wanted(
                 continue;
             }
             Kind::Instance(name) => Skip {
-                refuses: Some(format!(
-                    "{name} was made from a master, and Convert to Group breaks its link to the master: pass break_master true to do that"
-                )),
-                ..Skip::new(format!("{name} is not a picture"))
+                refuses: Some(TakeApart::ConvertToGroup.refusal(&name)),
+                ..Skip::new(format!(crate::said!("{name} is not a picture"), name = name))
             },
-            Kind::Plain(name) => Skip::new(format!("{name} is not a picture")),
+            Kind::Plain(name) => Skip::new(format!(crate::said!("{name} is not a picture"), name = name)),
             Kind::Skip(skip) => skip,
         };
         first_by_protection = first_by_protection.or(Some(skip.by_protection));
@@ -66,12 +76,12 @@ pub(super) fn collect_wanted(
         outcome.skipped.push((id, says));
     }
     if !plain.is_empty() {
-        convert_plain(doc, page, &plain, outcome)?;
+        convert_plain(doc, page, plain, outcome)?;
         return Ok(None);
     }
     if wanted.is_empty() {
         // Refused in the words of the first shape left as it is, as `hyperlink.add` refuses when it adds to none; for a Protection lock, as every refusal by one ends.
-        let words = outcome.skipped.first().map_or_else(|| "nothing was converted".to_owned(), |(_, words)| words.clone());
+        let words = outcome.skipped.first().map_or_else(|| crate::said!("nothing was converted").to_owned(), |(_, words)| words.clone());
         return Err(if first_by_protection == Some(true) { Problem::failed(format!("{words}{}", protect::CLEAR_LOCK)) } else { Problem::bad(words) });
     }
     Ok(Some(wanted))
@@ -93,11 +103,14 @@ pub(super) fn convert_pictures(
     }
     let objects: Vec<object::Named> = reads.iter().filter(|read| read.gone.is_some()).filter_map(|read| object::named(doc, &read.at)).collect();
     let before = doc.clone();
+    // Read before a picture of a master loses its link: a group takes its name from the master when its picture had none.
+    let named: Vec<_> = reads.iter().map(|read| names_of(doc, &read.at)).collect();
+    unlink_pictures(doc, page, &reads)?;
     let mut notes = Notes::default();
     let mut floor = above;
     let mut moves: Vec<Move> = Vec::with_capacity(reads.len());
     let mut groups: Vec<ShapeRef> = Vec::with_capacity(reads.len());
-    for read in &reads {
+    for (read, (name, stem)) in reads.iter().zip(named) {
         notes.absorb(&read.made.notes);
         let (highest, count) = crate::draw::page_stats(doc, page).ok_or_else(|| Problem::failed("the page went away"))?;
         let group_id = highest.max(floor).checked_add(1).ok_or_else(|| Problem::failed("no shape ids are left on the page"))?;
@@ -117,8 +130,6 @@ pub(super) fn convert_pictures(
         if count.saturating_add(shapes) > MAX_SHAPES_PER_PAGE {
             return Err(Problem::failed(format!("a page holds at most {MAX_SHAPES_PER_PAGE} shapes")));
         }
-        let name = doc.shape(&read.at).and_then(|s| s.name_u.clone().or_else(|| s.name.clone()));
-        let stem = doc.shape(&read.at).and_then(|s| change_ids::stem_of(doc, s));
         let mut group = group_of(doc, &read.at, read.id, brought.shapes)?;
         if read.at.path.len().saturating_sub(1).saturating_add(levels(&group)) > MAX_GROUP_DEPTH {
             return Err(Problem::failed(format!("shapes are nested too deeply to convert here (at most {MAX_GROUP_DEPTH} levels)")));
@@ -143,12 +154,38 @@ pub(super) fn convert_pictures(
     }
     let changed = frame_changes(doc, &groups);
     commit(doc, page, &Changes { cells: changed, ..Changes::default() })?;
+    // The cells are numbers that are worked out: every member of the group, and of a group in it, holds its size and pin as formulas of the group it is in.
+    for at in &groups {
+        tie_all_below(doc, at)?;
+        let within = below(doc, at);
+        member_flag::mark_groups_of(doc, &within)?;
+    }
     let touched: Vec<u32> = outcome.converted.iter().map(|c| c.group).collect();
     settle(doc, &before, page, &touched, &[])?;
+    let renumbered: Vec<(u32, u32)> = moves.iter().map(|m| (m.was, m.now)).collect();
+    crate::draw::rename::follow_changed(doc, &before, page, &renumbered)?;
     outcome.notes.extend(notes.lines());
     outcome.notes.extend(reads.iter_mut().filter_map(|read| read.gone.take()));
     if reads.iter().any(|r| r.cropped) {
-        outcome.notes.push("the picture was cropped: what the crop hid shows again".to_owned());
+        outcome.notes.push(crate::said!("the picture was cropped: what the crop hid shows again").to_owned());
+    }
+    Ok(())
+}
+
+/// The name of the shape at `at`, and the stem its master gives it when it has none.
+fn names_of(doc: &Document, at: &ShapeRef) -> (Option<Arc<str>>, Option<Arc<str>>) {
+    let shape = doc.shape(at);
+    (shape.and_then(|s| s.name_u.clone().or_else(|| s.name.clone())), shape.and_then(|s| change_ids::stem_of(doc, s)))
+}
+
+/// Makes each picture of a master a shape of its own, so that its group takes what the master gave it.
+fn unlink_pictures(doc: &mut Document, page: u32, reads: &[Read]) -> Result<(), Problem> {
+    let mut written = Vec::new();
+    for read in reads.iter().filter(|read| read.of_master) {
+        written.extend(unlink_master(doc, page, &read.at)?);
+    }
+    if !written.is_empty() {
+        commit(doc, page, &Changes { cells: written, ..Changes::default() })?;
     }
     Ok(())
 }

@@ -3,8 +3,8 @@
 //! **The attribute lists are the inverse of the reader's** ([`section_attrs`], [`row_attrs`] and the rest): the typed fields as text, and the
 //! attributes kept in `raw`, **where `raw` wins while it says the field** (`passthrough.rs`). The patcher uses the same lists to see which
 //! attribute the model changed, so a reader and a writer cannot disagree about what an attribute is. New elements are written in the order of R18:
-//! `Cell`, then `Section`; cells come out in the order they were read in, and a new one where puts it ([`diacraft_doc::Cells::written`]).
-//! Unknown nodes go back after as many typed children as they followed (`Placed::after`), and attributes
+//! `Cell`, then `Section`, but for a cell the file held after a section; cells come out in the order they were read in, and a new one where
+//! puts it ([`diacraft_doc::Cells::written`]). Unknown nodes go back after as many typed children as they followed (`Placed::after`), and attributes
 //! come typed first, in the order of the schema, then the rest of `raw` as read. Cells are written as the strings held: nothing is parsed
 //! and printed again. Names carry no prefix: [`with_prefix`] gives a made tree the prefix of the part it is put in.
 
@@ -12,6 +12,7 @@ use diacraft_container::xml::{El, Node};
 use diacraft_doc::{Cell, CellPlace, Cells, Passthrough, Placed, RawAttrs, Row, Section, Sheet};
 use diacraft_sort::SharedSort as _;
 
+use crate::sheet::cell_places;
 use crate::sheet::passthrough::{canonical_u32, node_to_tree, read_flag, read_u32};
 
 /// Builds an attribute list that the reader would read back as the same fields.
@@ -252,11 +253,23 @@ pub(crate) fn section_el(s: &Section) -> El {
     element("Section", section_attrs(s), weave(typed, &[&s.passthrough]))
 }
 
-/// The cells and then the sections of a sheet, as nodes.
+/// The cells and then the sections of a sheet, as nodes. A cell that the file held after a section goes back after as many of them (`cell_places`).
 #[must_use]
 pub fn sheet_nodes(sheet: &Sheet) -> Vec<Node> {
     let mut nodes = cell_nodes(&sheet.cells, CellPlace::Sheet);
-    nodes.extend(sheet.sections.iter().map(|s| Node::El(section_el(s))));
+    let sections = sheet.sections.iter().map(|s| Node::El(section_el(s)));
+    let Some(places) = cell_places::sections_before(sheet) else {
+        nodes.extend(sections);
+        return nodes;
+    };
+    let mut cells = std::mem::take(&mut nodes).into_iter().zip(places).peekable();
+    for (before, section) in sections.enumerate() {
+        while let Some((cell, _)) = cells.next_if(|(_, place)| *place <= before) {
+            nodes.push(cell);
+        }
+        nodes.push(section);
+    }
+    nodes.extend(cells.map(|(cell, _)| cell));
     nodes
 }
 

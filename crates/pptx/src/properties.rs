@@ -163,6 +163,7 @@ fn typed(kind: CustomKind, value: &str) -> (&'static str, String) {
 }
 
 /// `number` as a whole number of 32 bits, when it is one.
+#[expect(clippy::cast_possible_truncation, reason = "the number is whole and within the 32-bit range after the check")]
 pub(crate) fn whole(number: f64) -> Option<i32> {
     // The cast is exact: the number is whole and in range.
     (number >= f64::from(i32::MIN) && number <= f64::from(i32::MAX) && number.trunc() == number).then_some(number as i32)

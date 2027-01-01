@@ -707,30 +707,24 @@ fn an_odg_with_an_unnamed_group_saves_a_setting_turned() {
     }
 }
 
-/// A group with no name whose data was changed in DiaCraft still has no key to carry it, and a save says so in words, with a
-/// setting turned or not; the same group with its data as the markup gave it saves.
+/// A group with no name whose title was changed in DiaCraft needs no key for it: the title stands on the group's element, and the save writes it, with a setting turned or
+/// not. The title undone, the save takes the element out again and keeps the setting.
 #[test]
-fn an_unnamed_group_given_data_in_diacraft_is_still_refused_in_words() {
+fn an_unnamed_group_retitled_in_diacraft_is_saved_with_its_title_on_its_element_with_a_setting_turned() {
     let dir = Dir::new();
     let (name, drawing) = unnamed_groups().into_iter().next().unwrap();
     let path = dir.write(name, &drawing.bytes());
     let mut s = opened(&path);
-    s.edit("Test setup: data on a group", |doc: &mut diacraft_doc::Document| {
-        let page = std::sync::Arc::make_mut(doc.pages.get_mut(0).unwrap());
-        let group = std::sync::Arc::make_mut(page.shapes.get_mut(0).unwrap());
-        let cell = diacraft_doc::Cell::constant(diacraft_doc::Value::from_text("1"));
-        std::sync::Arc::make_mut(&mut group.sheet).cells.insert(diacraft_doc::CellName::new("Cost"), cell);
-        Ok(())
-    })
-    .unwrap();
+    let id = s.document().unwrap().pages.get(0).unwrap().shapes.get(0).unwrap().id;
+    run(&mut s, "shape.alt_text", json!({ "id": id, "title": "Pump set" }));
     run(&mut s, "window.settings.set", json!({ "grid": false }));
-    let said = s.execute("file.save", &json!({})).unwrap_err().to_string();
-    // The words name the group and what it needs, and do not tell a person to undo: the setting turned is what was done last, and undoing it would not help.
-    assert!(said.contains("the group with no name numbered 1 on the page") && said.contains("has data of its own or a link to a master"), "{said}");
-    assert!(!said.contains("Undo") && !said.contains("edit.undo"), "{said}");
-    assert_eq!(std::fs::read(&path).unwrap(), drawing.bytes(), "nothing written");
+    assert_eq!(run(&mut s, "file.save", json!({}))["edited"], true, "the title and the setting");
+    let content = || crate::support::odg_build::content_of(&std::fs::read(&path).unwrap());
+    assert_eq!(content().matches("<svg:title>Pump set</svg:title>").count(), 1, "{}", content());
+    assert_eq!(run(&mut s, "file.save", json!({}))["edited"], false, "and again");
     run(&mut s, "edit.undo", json!({}));
-    assert_eq!(run(&mut s, "file.save", json!({}))["edited"], true, "the data undone: the setting saves");
+    assert_eq!(run(&mut s, "file.save", json!({}))["edited"], true, "the title undone");
+    assert!(!content().contains("<svg:title"), "{}", content());
 }
 
 /// The groups of the first page in pre-order, each `(name, its members' names, its VSDX attribute UniqueID)`.

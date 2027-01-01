@@ -22,26 +22,26 @@ fn rect_of(w: &Window, name: &str) -> Rect {
     w.state().element(name).unwrap_or_else(|| panic!("{name} is not drawn")).rect
 }
 
-fn is_enabled(w: &Window, name: &str) -> bool {
+pub(crate) fn is_enabled(w: &Window, name: &str) -> bool {
     w.state().element(name).unwrap_or_else(|| panic!("{name} is not drawn")).enabled
 }
 
-fn click_on(w: &mut Window, name: &str) {
+pub(crate) fn click_on(w: &mut Window, name: &str) {
     let at = rect_of(w, name).center();
     click(w, at);
     w.rest();
 }
 
-fn open(w: &mut Window, pane: &str) {
+pub(crate) fn open(w: &mut Window, pane: &str) {
     run_command(w, "window.pane", json!({"pane": pane, "shown": true}));
 }
 
-fn undo(w: &mut Window) {
+pub(crate) fn undo(w: &mut Window) {
     run_command(w, "edit.undo", json!({}));
 }
 
 /// Types `text` in the field `name` and ends it with Enter: one value, as a person types it.
-fn type_in(w: &mut Window, name: &str, text: &str) {
+pub(crate) fn type_in(w: &mut Window, name: &str, text: &str) {
     click_on(w, name);
     key(w, Key::A, ctrl());
     type_text(w, text);
@@ -49,7 +49,7 @@ fn type_in(w: &mut Window, name: &str, text: &str) {
 }
 
 /// The text the field `name` showed in the last frame.
-fn shown_in(w: &Window, name: &str) -> String {
+pub(crate) fn shown_in(w: &Window, name: &str) -> String {
     w.state().pane_field_text(name).unwrap_or_else(|| panic!("{name} was not drawn")).to_owned()
 }
 
@@ -254,19 +254,19 @@ fn lengths_follow_the_pages_drawing_scale() {
     assert_eq!(shown_in(&w, "pane.size.width"), "96 ft");
 }
 
-/// With several shapes selected a field is blank where they differ, a value typed in X puts every shape's pin at it as one undo step, and a size typed is
-/// the size of all of them (`shape.size`).
+/// The boxes of several shapes show the primary shape's values, an X typed puts every shape's pin at it in one undo step, and a size typed is the size of all (`shape.size`).
 #[test]
-fn several_shapes_show_blank_where_they_differ_and_a_typed_value_applies_to_all() {
+fn several_shapes_show_the_first_chosen_shapes_values_and_a_typed_value_applies_to_all() {
     let mut w = edit_window([1280.0, 900.0]);
     drag_tile_to(&mut w, "Rectangle", 3.0, 6.0);
     drag_tile_to(&mut w, "Diamond", 7.0, 6.0);
     let ids = shape_ids(&w);
-    w.state_mut().select(&ids);
+    w.state_mut().select(&[ids[1], ids[0]]);
     open(&mut w, "size_position");
-    assert_eq!(shown_in(&w, "pane.size.x"), "", "the pins differ across");
-    assert_eq!(shown_in(&w, "pane.size.y"), "6 in", "and agree up");
-    assert_eq!(shown_in(&w, "pane.size.angle"), "0 deg");
+    assert_eq!(shown_in(&w, "pane.size.x"), "7 in", "the shape chosen first is the primary one");
+    w.state_mut().select(&ids);
+    w.rest();
+    assert_eq!(["x", "y", "angle"].map(|name| shown_in(&w, &format!("pane.size.{name}"))), ["3 in", "6 in", "0 deg"]);
     let before = w.state().session().revision();
     type_in(&mut w, "pane.size.x", "5");
     assert!(w.state().session().revision() > before);
@@ -311,10 +311,10 @@ fn a_typed_size_applies_to_every_shape_selected_and_a_line_among_them_makes_it_q
     assert!(!is_enabled(&w, "pane.size.width") && !is_enabled(&w, "pane.size.height"), "a line is sized by its ends");
 }
 
-/// The nine places of Pin Pos: a press moves the pin on the shape and the shape stays where it is on the page; X and Y then count from the new pin, and a size
-/// typed keeps it.
+/// The nine places of Pin Pos: a press moves the shape so that the place chosen is where the pin was, and X and Y show the same numbers; a size typed keeps the
+/// pin.
 #[test]
-fn pin_pos_moves_the_pin_on_the_shape_and_the_shape_stays_put() {
+fn pin_pos_moves_the_shape_and_x_and_y_stay_as_they_were() {
     let (mut w, id) = window_with_a_shape();
     open(&mut w, "size_position");
     assert_eq!(shown_in(&w, "pane.size.x"), "4 in");
@@ -325,13 +325,11 @@ fn pin_pos_moves_the_pin_on_the_shape_and_the_shape_stays_put() {
     let before = w.state().session().revision();
     click_on(&mut w, "pane.size.pin.bottom-left");
     assert!(w.state().session().revision() > before, "one command");
+    // 1.5 by 1 in with its pin at (4, 5): the lower-left corner is where the pin was.
     let after = frame_of(&w, id);
-    assert!(
-        near(after.0, frame.0) && near(after.1, frame.1) && near(after.2, frame.2) && near(after.3, frame.3),
-        "the shape did not move: {frame:?} {after:?}"
-    );
-    assert_eq!(shown_in(&w, "pane.size.x"), "3.25 in", "X is now the corner's");
-    assert_eq!(shown_in(&w, "pane.size.y"), "4.5 in");
+    assert!(near(after.0, 4.0) && near(after.1, 5.0) && near(after.2, frame.2) && near(after.3, frame.3), "{frame:?} {after:?}");
+    assert_eq!((shown_in(&w, "pane.size.x"), shown_in(&w, "pane.size.y")), ("4 in".to_owned(), "5 in".to_owned()), "PinX and PinY stay");
+    assert_eq!(w.state().session().history().and_then(|h| h.next_undo_label()), Some("Size & Position 2-D"));
     // A press on the place the pin is at sends nothing.
     let rev = w.state().session().revision();
     click_on(&mut w, "pane.size.pin.bottom-left");
@@ -339,15 +337,14 @@ fn pin_pos_moves_the_pin_on_the_shape_and_the_shape_stays_put() {
     // The pin stays when the size is typed: the left edge does not move.
     type_in(&mut w, "pane.size.width", "3");
     let sized = frame_of(&w, id);
-    assert!(near(sized.0, frame.0) && near(sized.2, 3.0), "{sized:?}");
+    assert!(near(sized.0, after.0) && near(sized.2, 3.0), "{sized:?}");
     // And X now moves the corner.
     type_in(&mut w, "pane.size.x", "6");
     assert!(near(frame_of(&w, id).0, 6.0));
     undo(&mut w);
     undo(&mut w);
     undo(&mut w);
-    assert!(near(frame_of(&w, id).0, frame.0) && near(frame_of(&w, id).2, frame.2));
-    assert_eq!(shown_in(&w, "pane.size.x"), "4 in", "the pin is back at the middle");
+    assert!(near(frame_of(&w, id).0, frame.0) && near(frame_of(&w, id).2, frame.2), "the pin is at the middle again");
 }
 
 /// A line shows Begin X, Begin Y, End X, End Y, Length and Angle; a typed end moves that end only, a typed length keeps the direction, and the angle turns it.
@@ -504,19 +501,19 @@ fn dragging_a_corner_of_the_view_rectangle_zooms_about_its_middle() {
     assert!(w.state().zoom() <= 30.99 && w.state().zoom() >= 0.01);
 }
 
-/// The slider sets the zoom as the status bar's does: 10% to 400%, in two halves meeting at 100% in its middle (this pane's own slider
-/// was not observed).
+/// The slider has ten zooms, the top the largest and the bottom the whole page; a press goes to the nearest one, and the top
+/// reached in one move from the whole page is 400%, not the top stop.
 #[test]
 fn the_slider_in_pan_and_zoom_sets_the_zoom() {
     let mut w = zoomed_window();
     let slider = rect_of(&w, "pane.pan_zoom.slider");
-    click(&mut w, egui::pos2(slider.center().x, slider.center().y));
+    click(&mut w, egui::pos2(slider.center().x, slider.bottom() - 2.0));
     w.rest();
-    assert!((w.state().zoom() - 1.0).abs() < 0.03, "half way along is 100%: {}", w.state().zoom());
+    assert!(w.state().zoom() < 2.0, "the bottom shows the whole page: {}", w.state().zoom());
     let slider = rect_of(&w, "pane.pan_zoom.slider");
-    click(&mut w, egui::pos2(slider.left() + 7.0, slider.center().y));
+    click(&mut w, egui::pos2(slider.center().x, slider.top() + 2.0));
     w.rest();
-    assert!((w.state().zoom() - 0.10).abs() < 0.01, "{}", w.state().zoom());
+    assert!((w.state().zoom() - 12.0).abs() < 1e-9, "the top of a Letter page is 1,200 percent, from the whole page too: {}", w.state().zoom());
 }
 
 // ---- Drawing Explorer --------------------------------------------------------------------------------------------------------------------
@@ -542,7 +539,7 @@ fn drawing_explorer_lists_the_document_and_a_page_row_goes_to_the_page() {
     for branch in ["foreground_pages", "background_pages", "masters", "styles"] {
         assert!(w.state().element(&format!("explorer.branch.{branch}")).is_some(), "branch {branch}");
     }
-    assert!(w.state().element("explorer.branch.fill_patterns").is_none(), "a branch with nothing in it is not listed");
+    assert!(w.state().element("explorer.branch.fill_patterns").is_some(), "a folder of patterns is listed with nothing in it, for its menu");
     // Pages 1, 2 and 3 are foreground, page 4 (Frame) is the background.
     for id in 1..=4 {
         assert!(w.state().element(&format!("explorer.page.{id}")).is_some(), "page {id}");
@@ -718,6 +715,7 @@ fn the_font_and_paragraph_launchers_and_f11_open_the_text_dialog_and_ok_sends_on
     let revision = w.state().session().revision();
     click_on(&mut w, "textdialog.bold");
     click_on(&mut w, "textdialog.underline");
+    click_on(&mut w, "textdialog.underline.item.single");
     assert_eq!(w.state().session().revision(), revision, "nothing is sent until OK");
     click_on(&mut w, "textdialog.ok");
     assert!(w.state().window_state()["textDialog"].is_null(), "OK closes it");
@@ -726,7 +724,6 @@ fn the_font_and_paragraph_launchers_and_f11_open_the_text_dialog_and_ok_sends_on
     assert!(after["bold"] == json!(true) && after["underline"] == json!(true), "{after}");
     undo(&mut w);
     assert_eq!(look(&mut w, id)["bold"], json!(false), "one undo step");
-    // Cancel.
     press(&mut w, "ribbon.Home.ParagraphDialog");
     assert_eq!(w.state().window_state()["textDialog"], json!("Paragraph"));
     let revision = w.state().session().revision();
@@ -734,7 +731,6 @@ fn the_font_and_paragraph_launchers_and_f11_open_the_text_dialog_and_ok_sends_on
     click_on(&mut w, "textdialog.cancel");
     assert!(w.state().window_state()["textDialog"].is_null());
     assert_eq!(w.state().session().revision(), revision, "Cancel sends nothing");
-    // F11.
     key(&mut w, Key::F11, Modifiers::NONE);
     assert_eq!(w.state().window_state()["textDialog"], json!("Font"));
     click_on(&mut w, "textdialog.tab.Text Block");
@@ -1008,7 +1004,7 @@ fn a_weight_typed_and_left_by_a_press_on_another_shape_goes_to_the_shape_it_show
 // ---- refusals and bounds ---------------------------------------------------------------------------------------------------------------
 
 /// The demo of a drawing of `bytes` in a window.
-fn window_of(dir: &TempDir, bytes: &[u8]) -> Window {
+pub(super) fn window_of(dir: &TempDir, bytes: &[u8]) -> Window {
     let path = fixture::write(dir.path(), "drawing.vsdx", bytes);
     let mut session = Session::new();
     session.execute("file.open", &json!({"path": path.to_str().unwrap()})).unwrap();
@@ -1017,25 +1013,25 @@ fn window_of(dir: &TempDir, bytes: &[u8]) -> Window {
     w
 }
 
-/// The engine refuses a size for a shape whose Width is guarded: the words are told under the field and nothing changes; they go when the selection does.
+/// The engine refuses a size for a shape whose width is locked: the words are told under the field and nothing changes; they go when the selection does.
 #[test]
 fn a_value_the_engine_refuses_is_told_under_the_field_and_the_words_go_with_the_selection() {
-    let dir = TempDir::new("guarded");
+    let dir = TempDir::new("locked");
     let mut w = window_of(&dir, &fixture::guarded_width_vsdx());
-    w.state_mut().select(&[1]);
+    w.state_mut().select(&[2]);
     open(&mut w, "size_position");
     w.rest();
     let revision = w.state().session().revision();
     type_in(&mut w, "pane.size.width", "3");
     let words = w.state().pane_field_refusal("pane.size.width").expect("the refusal is told").to_owned();
-    assert!(!words.is_empty() && words.to_lowercase().contains("guard"), "{words}");
+    assert!(words.to_lowercase().contains("lock"), "{words}");
     assert_eq!(w.state().session().revision(), revision, "nothing changed");
     assert_eq!(w.state().notice(), Some(words.as_str()), "and the status bar says it too");
     w.state_mut().select(&[]);
     w.rest();
     assert!(
         w.state().pane_field_refusal("pane.size.width").is_none(),
-        "the words about shape 1 are not left under the field when it is not selected"
+        "the words about shape 2 are not left under the field when it is not selected"
     );
 }
 
@@ -1067,28 +1063,24 @@ fn the_title_is_the_name_placement_gives() {
     w.get_by_label(&format!("Size & Position - {name}"));
 }
 
-/// Over the 5,000 shapes one engine command takes, the fields are quiet and say why; nothing is sent in part.
+/// A selection of more shapes than a command once took keeps its fields: each takes the whole selection.
 #[test]
-fn a_selection_over_what_one_command_takes_is_not_half_applied() {
+fn a_selection_of_more_shapes_than_a_command_once_took_keeps_its_fields() {
     let dir = TempDir::new("many");
     let mut w = window_of(&dir, &fixture::boxes_and_a_group_vsdx(4_200, 801));
     let all: Vec<u32> = (1..=5_001).collect();
     w.state_mut().select(&all);
     open(&mut w, "size_position");
     w.rest();
-    for name in ["pane.size.x", "pane.size.y", "pane.size.width", "pane.size.height", "pane.size.angle"] {
-        assert!(!is_enabled(&w, name), "{name} is quiet with 5,001 shapes selected");
+    for name in ["pane.size.x", "pane.size.y"] {
+        assert!(is_enabled(&w, name), "{name} takes all 5,001 shapes selected");
     }
-    let few: Vec<u32> = (1..=5_000).collect();
-    w.state_mut().select(&few);
-    w.rest();
-    assert!(is_enabled(&w, "pane.size.x"), "5,000 are sent in one command");
 }
 
 // ---- the Text dialog on characters selected in an open text box ------------------------------------------------------------------
 
 /// Opens the label's text box (F2) and selects the characters `from..to`.
-fn select_chars(w: &mut Window, from: usize, to: usize) {
+pub(crate) fn select_chars(w: &mut Window, from: usize, to: usize) {
     click_at(w, 3.0, 6.0);
     key(w, Key::F2, Modifiers::NONE);
     key(w, Key::ArrowUp, Modifiers::NONE);
@@ -1103,7 +1095,7 @@ fn select_chars(w: &mut Window, from: usize, to: usize) {
 }
 
 /// `shape.formatting` of the characters `a..b` of the label (shape 1).
-fn range_look(w: &mut Window, a: usize, b: usize) -> Value {
+pub(crate) fn range_look(w: &mut Window, a: usize, b: usize) -> Value {
     let page = page_id(w);
     w.state_mut().execute("shape.formatting", &json!({"ids": [1], "page": page, "start": a, "end": b})).unwrap()["shapes"][0].clone()
 }
@@ -1120,6 +1112,7 @@ fn the_text_dialog_formats_the_characters_selected_in_the_open_box() {
     key(&mut w, Key::F11, Modifiers::NONE);
     assert_eq!(w.state().window_state()["textDialog"], json!("Font"));
     click_on(&mut w, "textdialog.underline");
+    click_on(&mut w, "textdialog.underline.item.single");
     click_on(&mut w, "textdialog.ok");
     assert!(w.state().window_state()["textDialog"].is_null(), "OK closes the dialog");
     assert!(w.state().window_state()["editingText"].as_bool().unwrap(), "and the box stays open");
@@ -1272,7 +1265,7 @@ fn x_typed_for_shapes_at_300_different_places_puts_them_all_at_it_in_one_undo_st
     open(&mut w, "size_position");
     w.rest();
     assert!(is_enabled(&w, "pane.size.x") && is_enabled(&w, "pane.size.y"), "300 places across are not too many");
-    assert_eq!(shown_in(&w, "pane.size.x"), "", "the shapes differ across");
+    assert_eq!(shown_in(&w, "pane.size.x"), "0.3 in", "the primary shape's pin");
     let before: Vec<(f64, f64, f64, f64)> = all.iter().map(|id| frame_of(&w, *id)).collect();
     let revision = w.state().session().revision();
     type_in(&mut w, "pane.size.x", "5");
@@ -1328,20 +1321,16 @@ fn an_escape_in_the_frame_a_box_is_finished_cancels_only_the_box_it_was_pressed_
     assert!(near(pin_of(&w, ids[0]).0, 6.0), "the value the Enter ended is sent: {:?}", pin_of(&w, ids[0]));
 }
 
-/// Format Shape's weight and rounding are quiet over 5,000 shapes, as Size & Position's fields are, and work at 5,000.
+/// Format Shape's weight and rounding take a selection of more shapes than a command once took.
 #[test]
-fn format_shapes_boxes_are_quiet_over_what_one_command_takes() {
+fn format_shapes_boxes_take_more_shapes_than_a_command_once_took() {
     let dir = TempDir::new("format-many");
     let mut w = window_of(&dir, &fixture::boxes_and_a_group_vsdx(4_200, 801));
     let all: Vec<u32> = (1..=5_001).collect();
     w.state_mut().select(&all);
     open(&mut w, "format_shape");
     w.rest();
-    assert!(!is_enabled(&w, "pane.format.line.weight") && !is_enabled(&w, "pane.format.line.rounding"), "5,001 shapes");
-    let few: Vec<u32> = (1..=5_000).collect();
-    w.state_mut().select(&few);
-    w.rest();
-    assert!(is_enabled(&w, "pane.format.line.weight") && is_enabled(&w, "pane.format.line.rounding"), "5,000 shapes");
+    assert!(is_enabled(&w, "pane.format.line.weight") && is_enabled(&w, "pane.format.line.rounding"), "5,001 shapes");
 }
 
 /// The Explorer lists the foreground pages, the background pages, the styles, then the masters (the order).

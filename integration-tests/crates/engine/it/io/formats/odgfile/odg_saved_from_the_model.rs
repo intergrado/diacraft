@@ -38,7 +38,8 @@ fn warnings(said: &Value) -> Vec<String> {
     said["warnings"].as_array().map_or_else(Vec::new, |list| list.iter().map(|w| w.as_str().unwrap_or_default().to_owned()).collect())
 }
 
-/// A paragraph style named by a shape and by no paragraph keeps what it says through a `.diacraft` file: the text is centred in the `.odg` made from it.
+/// A paragraph style named by a shape and by no paragraph gives the text no alignment. It keeps what it says through a `.diacraft` file, since its side places a line wider than
+/// its area: the `.odg` made from the drawing names it and it says center.
 #[test]
 fn a_paragraph_style_only_a_shape_names_keeps_its_alignment_through_a_diacraft_file() {
     let dir = Dir::new();
@@ -52,9 +53,12 @@ fn a_paragraph_style_only_a_shape_names_keeps_its_alignment_through_a_diacraft_f
         section.rows.iter().next()?.cells.get("HorzAlign")?.value.as_ref()?.number()
     };
     let before = align(s.document().unwrap());
-    assert_eq!(before, Some(1.0), "the text is centred as the file is opened");
+    assert_eq!(before, None, "the paragraph takes no alignment from the style that the shape names");
     through_a_diacraft_file(&dir, &mut s);
-    assert_eq!(align(again(&dir, "c.odg").document().unwrap()), before, "{}", content_of(&dir.read("c.odg")));
+    let content = content_of(&dir.read("c.odg"));
+    let style = content.split("<style:style style:name=\"P1\"").nth(1).and_then(|rest| rest.split("</style:style>").next()).unwrap_or_default();
+    assert!(content.contains("draw:text-style-name=\"P1\"") && style.contains("fo:text-align=\"center\""), "{content}");
+    assert_eq!(align(again(&dir, "c.odg").document().unwrap()), before, "{content}");
 }
 
 /// A text typed in place of a callout's or a dimension line's is the shape's one text in the `.odg` made from a `.diacraft` file: the text it had is not written after it.

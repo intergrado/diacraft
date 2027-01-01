@@ -11,6 +11,7 @@ use diacraft_testkit::package::{MasterSpec, VsdxBuilder, shape, shape_with};
 use serde_json::{Value, json};
 
 use crate::stencil::store::stencil_open::{CT_STENCIL, Dir, base64, box_cells, ids, open};
+use crate::stencil::store::stencil_patterns::own_ids;
 use crate::{blank_session, check_session, run};
 
 fn timed<T>(what: &str, f: impl FnOnce() -> T) -> (T, Duration) {
@@ -205,8 +206,8 @@ fn a_master_whose_every_shape_needs_a_style_or_colour_rewritten_copies_in_time()
 fn masters_that_name_each_other_and_shapes_that_name_themselves_do_not_loop() {
     let dir = Dir::new();
     // A names B, B names A, in `Master` attributes of master shapes (a master part holds none), in `MasterShape`, and in `USE()` formulas;
-    // a cell reads itself through its sheet and a master shape reads a shape of the other master. None of it is followed.
-    let a = MasterSpec::new(1, "A").attrs(&ids(1, 11)).shapes(&shape_with(
+    // a cell reads itself through its sheet and a master shape reads a shape of the other master. A `USE()` brings the master it names, and nothing else is followed.
+    let a = MasterSpec::new(1, "A").attrs(&own_ids(1, 11)).shapes(&shape_with(
         5,
         r#" Master="2" MasterShape="5""#,
         &format!(
@@ -214,7 +215,7 @@ fn masters_that_name_each_other_and_shapes_that_name_themselves_do_not_loop() {
             box_cells(1.0, 1.0)
         ),
     ));
-    let b = MasterSpec::new(2, "B").attrs(&ids(2, 12)).shapes(&shape_with(
+    let b = MasterSpec::new(2, "B").attrs(&own_ids(2, 12)).shapes(&shape_with(
         5,
         r#" Master="1" MasterShape="5""#,
         &format!(r#"{}<Cell N="FillPattern" V="1" F="USE(&quot;A&quot;)"/><Cell N="Width" V="1" F="Sheet.5!Height"/>"#, box_cells(1.0, 1.0)),
@@ -225,9 +226,9 @@ fn masters_that_name_each_other_and_shapes_that_name_themselves_do_not_loop() {
     let (r, _) = timed("drop A", || run(&mut s, "shape.drop", json!({"master": "A", "stencil": "file-1", "page": 1, "x": 3, "y": 3})));
     run(&mut s, "shape.drop", json!({"master": "B", "stencil": "file-1", "page": 1, "x": 6, "y": 3}));
     let d = s.document().unwrap();
-    assert_eq!(d.masters.len(), 2, "each is copied alone: a name in a formula does not bring the master it names");
-    let notes = r["notes"].as_array().expect("notes").iter().map(|n| n.as_str().unwrap().to_owned()).collect::<Vec<_>>();
-    assert!(notes.iter().any(|n| n.contains("USE")), "the dropped master says its formulas name other masters: {notes:?}");
+    assert_eq!(d.masters.len(), 2, "A's name brought B with it, B's name of A is the shape asked for, and the second drop finds both");
+    assert_eq!(r["brought_with"][0]["name"], "B", "{r}");
+    assert_eq!(r["notes"], json!([]), "{r}");
     assert_eq!(check_session(&s), Ok(()));
     // The drop of each is rendered: nothing in it loops.
     let view = diacraft_render::View::fit_page(d, 1, 50.0).unwrap();

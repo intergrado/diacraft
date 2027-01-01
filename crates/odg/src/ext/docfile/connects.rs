@@ -1,6 +1,6 @@
 //! The `connect` elements of a `page` entry: the connections of the page that the file's markup does not say, or not as the drawing has them.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 use diacraft_container::xml::{El, Node};
@@ -43,6 +43,22 @@ fn row_of(node: &Node) -> Option<KeptRow> {
         Node::El(e) if e.name.strip_prefix(body::P).is_some_and(|rest| rest == ":connect") => KeptRow::read(e),
         _ => None,
     }
+}
+
+/// The `ID`s of the shapes that the rows of the entries of the pages in the document file `root` name, on whichever page.
+pub(crate) fn shapes_named(root: &El) -> HashSet<u32> {
+    let sc = Sc::empty().enter(root);
+    let mut out = HashSet::new();
+    for entry in root.elements() {
+        let inner = sc.enter(entry);
+        if !inner.is(entry, "page") {
+            continue;
+        }
+        for row in entry.elements().filter(|child| inner.enter(child).is(child, "connect")).filter_map(KeptRow::read) {
+            out.extend([row.row.from_sheet, row.row.to_sheet]);
+        }
+    }
+    out
 }
 
 /// Reads the rows of the entry `entry` of the page at `at` into `rows`, each charged as a `Connect` row the file's markup makes is, with the bytes of the cells it names, before it is read. One that is

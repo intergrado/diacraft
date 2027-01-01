@@ -14,6 +14,7 @@ pub(crate) mod held;
 pub(crate) mod hostile;
 pub(crate) mod keep;
 pub(crate) mod memory_counted;
+#[cfg(unix)]
 pub(crate) mod native_capacity;
 pub(crate) mod odg_findings;
 pub(crate) mod par_read;

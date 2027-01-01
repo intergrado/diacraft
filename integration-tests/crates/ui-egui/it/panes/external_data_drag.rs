@@ -13,7 +13,9 @@ use diacraft_ui_egui::render_worker::bundled_drawer;
 use egui::{Key, Modifiers, Pos2};
 use serde_json::{Value, json};
 
+use crate::canvas::touch::{Hand, settle};
 use crate::edit::text::editing::{at, frame_of, hold, key, shape_ids};
+use crate::support::pretended_desktop::Desktop;
 use crate::support::{Rest, Window, button, click, fast_window, move_to, run_command};
 
 const SIZE: [f32; 2] = [1400.0, 1000.0];
@@ -210,6 +212,27 @@ fn a_row_dragged_onto_a_shape_links_it_in_one_step() {
     assert_eq!(w.state().ui_panics(), 0);
 }
 
+/// From an External Data window that stands outside the program's window a row is dragged onto a shape as from the docked one.
+#[test]
+fn a_row_dragged_from_a_window_outside_links_the_shape() {
+    let (mut w, set) = parts_window();
+    let desktop = Desktop::under(&mut w, Some(egui::pos2(100.0, 50.0)));
+    let a = shape_on(&mut w, 4.0, 5.0);
+    run_command(
+        &mut w,
+        "window.paneFloat",
+        json!({"pane": "external_data", "outside": true, "x": 1500.0, "y": 20.0, "width": 400.0, "height": 400.0}),
+    );
+    assert_eq!(w.state().element("externaldata.line.2").and_then(|e| e.window), Some("external_data"));
+    let (from, to) = (line(&w, 2), at(&w, 4.0, 5.0));
+    let held = desktop.hold_over_the_program(&mut w, "external_data", from, to);
+    assert_eq!((dragging(&w)["over"].clone(), dragging(&w)["shape"].clone()), (json!("shape"), json!(a)));
+    desktop.button(&mut w, "external_data", held, false);
+    w.rest();
+    assert_eq!(linked_to(&mut w, set, 2), [a]);
+    assert_eq!((dragging(&w), w.state().ui_panics()), (Value::Null, 0));
+}
+
 /// After a drop on a shape the dropped row's line shows the link icon and the others none; Undo leaves no icon on any line.
 #[test]
 fn link_icon_after_drop_on_shape() {
@@ -235,6 +258,71 @@ fn deleting_the_shape_a_row_was_dragged_onto_takes_the_icon_away_and_undo_brings
     assert!(!drawn(&w, "externaldata.link.2"), "the shape is gone, and its link with it");
     run_command(&mut w, "edit.undo", json!({}));
     assert!(drawn(&w, "externaldata.link.2"), "Undo brings the shape and the icon back");
+}
+
+/// A window on a data set of 60 rows, which the list cannot show at once.
+fn long_parts_window() -> (Window, u32) {
+    let mut s = diacraft_testkit::fixtures::landscape_session();
+    let new = NewDataSet {
+        name: "Parts".to_owned(),
+        source: None,
+        columns: vec![Column::new("Part", "_VisDM_Part").of_type(ColumnType::String)],
+        rows: (1..=60).map(|n| cells(&[&format!("Part {n}")])).collect(),
+        key: RowKey::RowOrder,
+        time_refreshed: None,
+    };
+    let set = s.edit("Import Data", |d| Ok(Arc::make_mut(&mut d.data_sets).add(new).unwrap())).unwrap();
+    (window_of(s), set)
+}
+
+/// Where the top of row `row`'s line is, `None` when it is not drawn.
+fn line_top(w: &Window, row: u32) -> Option<f32> {
+    w.state().element(&format!("externaldata.line.{row}")).map(|e| e.rect.top())
+}
+
+/// A finger decides at the press. A finger on a row and 80 points up scrolls the list, drags no row and links none; the same with the mouse takes the row in hand.
+#[test]
+fn a_finger_on_a_row_scrolls_the_list_and_a_mouse_drags_the_row() {
+    let (mut w, set) = long_parts_window();
+    let steps = undo_steps(&w);
+    let from = line(&w, 3);
+    let to = from - egui::vec2(0.0, 80.0);
+    let top = line_top(&w, 3).expect("row 3 is drawn");
+    let mut hand = Hand::new();
+    hand.down(&mut w, 1, from);
+    for step in 1..=5 {
+        hand.to(&mut w, 1, from + (to - from) * (step as f32 / 5.0));
+    }
+    assert_eq!(dragging(&w), Value::Null, "no row is in hand");
+    hand.up(&mut w, 1, to);
+    // The list coasts for some seconds after the finger lifts: frames are drawn until it has come to rest.
+    for _ in 0..300 {
+        w.step();
+    }
+    assert!(line_top(&w, 3).is_none_or(|now| now < top - 40.0), "the list scrolled: {top} to {:?}", line_top(&w, 3));
+    assert!(linked_to(&mut w, set, 3).is_empty() && undo_steps(&w) == steps, "nothing was linked");
+    // The mouse takes the row.
+    let (mut w, _) = long_parts_window();
+    let top = line_top(&w, 3).unwrap();
+    hold_to(&mut w, from, to);
+    assert_ne!(dragging(&w), Value::Null, "the row is in hand");
+    assert_eq!(line_top(&w, 3), Some(top), "and the list did not scroll");
+    let_go(&mut w, to);
+}
+
+/// A finger held on a row still opens its menu: the list takes a drag, not a hold.
+#[test]
+fn a_finger_held_on_a_row_opens_the_row_menu() {
+    let (mut w, _) = long_parts_window();
+    let at_row = line(&w, 3);
+    let mut hand = Hand::new();
+    hand.down(&mut w, 1, at_row);
+    for _ in 0..90 {
+        w.step();
+    }
+    hand.up(&mut w, 1, at_row);
+    settle(&mut w);
+    assert!(drawn(&w, "externaldata.rowmenu.link_selected"), "Link to Selected Shapes is offered: {:?}", state(&w));
 }
 
 /// With Never replace existing links, a row dropped on a shape that holds another row leaves the old link, says so in the status bar and makes no step.

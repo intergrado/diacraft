@@ -1,9 +1,11 @@
 //! `diacraft-cli roundtrip`: the binary, run over packages built in code, and the one line it prints.
+//! The memory limit of a child process is a thing of Unix.
 
 use std::collections::BTreeSet;
 
 use diacraft_opc::{Limits, Package};
 use diacraft_testkit::package::{MasterSpec, PageSpec, Pkg, VsdxBuilder, ZipItem, cell, esc, shape, zip};
+use diacraft_testkit_base::parts::Part;
 use diacraft_vsdx::part_label;
 use proptest::prelude::*;
 use serde_json::{Value, json};
@@ -283,7 +285,9 @@ fn told(report: &Value) -> String {
     fn push_text(text: &str, into: &mut String) {
         into.push_str(text);
         into.push('\n');
-        into.push_str(&serde_json::to_string(text).unwrap());
+        // Without the quotes that JSON puts around it: they are no part of the text, and a name that holds one is not to be found by them.
+        let json = serde_json::to_string(text).unwrap();
+        into.push_str(json.strip_prefix('"').and_then(|json| json.strip_suffix('"')).unwrap());
         into.push('\n');
     }
     fn strings(value: &Value, into: &mut String) {
@@ -341,6 +345,16 @@ fn non_string_report_scalars_are_not_part_name_fragments() {
     let subject = json!({"equal": false, "count": 123, "optional": null});
     let control = json!({"equal": true, "count": 0, "optional": 0});
     assert_no_piece_of(&names, &subject, &control);
+}
+
+/// A name with a quote in it and a word of the report that starts as what follows the quote. Catches the quotes of JSON taken for text of the report.
+#[test]
+fn the_quotes_around_a_word_of_the_report_are_no_piece_of_a_name() {
+    let names = ["/AAA_~/AAA\"prR", "/AAA\""].map(str::to_owned);
+    let subject = json!({"warnings": ["property_part_kept"], "present": 1});
+    assert_no_piece_of(&names, &subject, &json!({}));
+    let told = json!({"warnings": ["the part AAA\"prR is kept"]});
+    assert!(leaked(&names, &told, &json!({})).iter().any(|found| found == "\"pr"), "a quote inside a text is detected");
 }
 
 #[test]
@@ -560,18 +574,12 @@ fn family() -> impl Strategy<Value = Vec<String>> {
     })
 }
 
-proptest! {
-    #![proptest_config(ProptestConfig { cases: 64, max_shrink_iters: 32, failure_persistence: None, ..ProptestConfig::default() })]
-
-    /// No piece of three characters or more that only the part names have is in the line, whatever the names hold of one another, of marks and of
-    /// letters, whichever of them names the properties part (holding XML or not) and whether the parts have a type.
-    #[test]
-    fn no_piece_of_a_part_name_is_in_any_line_of_the_report(
-        names in family(),
-        typed in any::<bool>(),
-        app in proptest::option::of((0usize..3, any::<bool>())),
-        shift in any::<bool>(),
-    ) {
+/// No piece of three characters or more that only the part names have is in the line, whatever the names hold of one another, of marks and of
+/// letters, whichever of them names the properties part (holding XML or not) and whether the parts have a type. The parts together make 64 cases.
+fn no_piece_of_a_part_name_is_in_any_line_of_the_report(share: Part) {
+    let cases = u32::try_from(share.of(0..64).count()).unwrap();
+    let config = ProptestConfig { cases, max_shrink_iters: 32, failure_persistence: None, ..ProptestConfig::default() };
+    proptest!(config, |(names in family(), typed in any::<bool>(), app in proptest::option::of((0usize..3, any::<bool>())), shift in any::<bool>())| {
         for name in &names {
             let label = part_label("", name);
             prop_assert_ne!(&*label, name.as_str());
@@ -587,9 +595,12 @@ proptest! {
         let control = report_of(&named(&[], typed, None), "vsdx", "vsdx", shift);
         let found = leaked(&names, &subject, &control);
         prop_assert!(found.is_empty(), "pieces of part names are in the report: {:?}\n{}", found, subject);
-    }
+    });
 }
+diacraft_testkit_base::in_parts!(no_piece_of_a_part_name_is_in_any_line_of_the_report: part_1, part_2, part_3, part_4);
 
+/// Runs the program under `ulimit -v`, which Windows does not have.
+#[cfg(unix)]
 #[test]
 #[cfg_attr(
     target_os = "macos",
@@ -611,6 +622,8 @@ fn a_round_trip_of_a_drawing_of_80000_shapes_holds_the_model_it_read_and_is_refu
     assert_eq!(report["refusal"]["problem"], "out_of_memory", "refused for the memory the model that was read holds: {report}");
 }
 
+/// Runs the program under `ulimit -v`, which Windows does not have.
+#[cfg(unix)]
 #[test]
 #[cfg_attr(
     target_os = "macos",

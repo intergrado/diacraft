@@ -1,10 +1,12 @@
 use diacraft_testkit::build::{DocBuilder, PageBuilder, ShapeBuilder};
+#[cfg(unix)]
 use diacraft_testkit_base::cost;
 
 use super::seams::reset_counts;
 use super::*;
 
 /// The variable of the C library that says how many arenas a process has, read as the process starts.
+#[cfg(unix)]
 const ONE_ARENA: &str = "MALLOC_ARENA_MAX";
 
 /// What `pages` pages of `n` shapes of a kind hold when read and made ready, page after page in one process: by what the heap of the process holds ([`heap_bytes`]; bytes of
@@ -95,10 +97,10 @@ fn the_sum_of_the_reads_is_charged_and_the_one_used_longest_ago_goes_over_the_ca
     cache.keep(5, 4, settings, Arc::clone(&ready));
     assert!(cache.get(5, 3, &settings).is_none(), "page 3 was used longest ago");
     assert!(cache.get(5, 2, &settings).is_some() && cache.get(5, 4, &settings).is_some());
-    // A read over the cap alone is not kept at all.
+    // A read over the cap alone is kept: it is the one in use, and a page would else be read again at every drag and key.
     let tiny = PageReads::with_cap(warm / 2);
     tiny.keep(5, 1, settings, ready);
-    assert!(tiny.is_empty());
+    assert_eq!(tiny.len(), 1);
 }
 
 #[test]
@@ -243,9 +245,9 @@ fn make_ready_makes_the_index_and_the_one_set_of_targets_each_kind_of_query_asks
             let query = Query { subject: Subject::Edges(rect, edges), using: Use::Place, moving: &[1], zoom: 96.0, own_points: &[] };
             snap_ext(&doc, page, &settings, &query, Extras { frame: framed.then_some(frame), ..Extras::default() });
         }
-        Kind::Point(using) => {
+        Kind::Point(using) | Kind::LineEnd(using) => {
             let query = Query { subject: Subject::Point((3.0, 3.0)), using, moving: &[1], zoom: 96.0, own_points: &[] };
-            snap_ext(&doc, page, &settings, &query, Extras::default());
+            snap_ext(&doc, page, &settings, &query, Extras { line_end: matches!(kind, Kind::LineEnd(_)), ..Extras::default() });
         }
         Kind::Turn => {
             snap_turn(&doc, page, &settings, &[1], Turn { pivot: (3.0, 3.0), angle: 0.7, radius: 1.5, zoom: 96.0 });
@@ -258,6 +260,7 @@ fn make_ready_makes_the_index_and_the_one_set_of_targets_each_kind_of_query_asks
         Kind::Edges { framed: true },
         Kind::Point(Use::Place),
         Kind::Point(Use::Connect),
+        Kind::LineEnd(Use::Place),
         Kind::Turn,
     ] {
         let read = read_of(&doc);
@@ -265,8 +268,10 @@ fn make_ready_makes_the_index_and_the_one_set_of_targets_each_kind_of_query_asks
         make_ready(&doc, &read, &settings, &[1], kind);
         assert!(read.shapes_read(), "{kind:?}: the index of the shapes is made");
         assert_eq!(read.target_builds(), 1, "{kind:?}: one set of targets");
+        let lines = crate::snap::counts().line_reads;
         ask(&read, kind);
         assert_eq!(read.target_builds(), 1, "{kind:?}: the query that comes after builds no other set");
+        assert_eq!(crate::snap::counts().line_reads, lines, "{kind:?}: nor does it read the lines");
     }
 }
 
@@ -478,12 +483,15 @@ fn measure_what_a_kept_read_holds() {
 /// runs all four. The two named `measure_...` print the bytes a shape (`SNAP_MEASURE_KIND` 0 to 3 chooses the kind of page and `SNAP_MEASURE_N` the
 /// number of shapes; the kinds are in `measured_doc`), and the two named `a_page_of_..._in_memory` assert that the charge of a page is over what it
 /// holds. Set the prices from the first, and see the second two pass.
+/// The memory limit of a child process is a thing of Unix.
+#[cfg(unix)]
 #[expect(clippy::cast_precision_loss, reason = "the byte counts are small, exact in f64")]
 fn assert_charged_over_held(kind: u32, test: &str) {
     if anon_bytes() == 0 {
         return;
     }
-    if std::env::var_os(ONE_ARENA).is_none() {
+    // Any other value, as with none, is not one arena: the case starts itself again with "1".
+    if std::env::var(ONE_ARENA).ok().as_deref() != Some("1") {
         let (ended_well, _) = cost::run_child(&format!("snap::reads::tests::{test}"), ONE_ARENA, "1", 3_000_000);
         assert!(ended_well, "kind {kind}: the case in a process of one arena failed, as it says above");
         return;
@@ -500,12 +508,14 @@ fn assert_charged_over_held(kind: u32, test: &str) {
     );
 }
 
+#[cfg(unix)]
 #[test]
 #[ignore = "resident-memory measurement; allocator-dependent"]
 fn a_page_of_upright_shapes_is_charged_more_than_it_holds_in_memory() {
     assert_charged_over_held(0, "a_page_of_upright_shapes_is_charged_more_than_it_holds_in_memory");
 }
 
+#[cfg(unix)]
 #[test]
 #[ignore = "resident-memory measurement; allocator-dependent"]
 fn a_page_of_turned_stock_shapes_is_charged_more_than_it_holds_in_memory() {

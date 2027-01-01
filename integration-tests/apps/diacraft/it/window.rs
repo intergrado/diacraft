@@ -82,6 +82,8 @@ fn the_window_draws_the_ribbon() {
     let mut app = App(Command::new(env!("CARGO_BIN_EXE_diacraft"))
         .args(["--control", &port.to_string()])
         .env("DIACRAFT_NO_SPLASH", "1")
+        // The program asks the desktop's session bus nothing in a test.
+        .env("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent")
         .env("DIACRAFT_NO_PREFS", "1")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -124,6 +126,8 @@ fn notice_of_a_window(config: &Path) -> Value {
         .env_remove("DIACRAFT_NO_PREFS")
         .env("DIACRAFT_CONFIG_DIR", config)
         .env("DIACRAFT_NO_SPLASH", "1")
+        // The program asks the desktop's session bus nothing in a test.
+        .env("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent")
         .env("DIACRAFT_NO_ERROR_BOX", "1")
         .stdin(Stdio::null())
         .stdout(Stdio::null())

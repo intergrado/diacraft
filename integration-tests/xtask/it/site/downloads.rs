@@ -17,13 +17,14 @@ fn assets() -> Vec<(String, String)> {
 }
 
 /// The list the release workflow's last job checks the release against: the `"diacraft-$VERSION-...` words of its `expected=$(printf` command, with `{version}` for the version.
-/// These are the sixteen downloads for a system and a CPU; the web zip, which has neither, is [`listed_web_zip`]'s.
+/// These are the sixteen downloads for a system and a CPU; the web zip, which has neither, is [`listed_web_zip`]'s, and the AppImages' `.zsync` files, which are no
+/// download, are held by the AppImage tests (`ci/packaging_appimage.rs`).
 fn listed_files() -> Vec<String> {
     let workflow = read(".github/workflows/release.yml");
     let start = workflow.find("expected=$(printf").expect("the checksums job has a list of the files");
     let list = &workflow[start..workflow[start..].find("| sort").map(|i| start + i).expect("the list is sorted")];
     list.split('"')
-        .filter(|word| word.starts_with("diacraft-$VERSION-") && *word != WEB_ZIP)
+        .filter(|word| word.starts_with("diacraft-$VERSION-") && *word != WEB_ZIP && !word.ends_with(".zsync"))
         .map(|word| word.replace("$VERSION", "{version}"))
         .collect()
 }
@@ -499,30 +500,34 @@ fn job(name: &str) -> String {
     lines.join("\n")
 }
 
-/// The owner's request (2026-11-25): the macOS job makes a download for each architecture alone, each a zip and a disk image, and no universal one (no program joined from the two builds); checks
-/// each (the zip unpacked, the image attached read only, the architecture `lipo` shows, the licences); runs the Intel programs where Rosetta lets it and says which it did; and uploads the four
-/// files.
+/// The owner's request (2026-11-25): the macOS jobs, one for each architecture (`ci/release_macos.rs` holds the matrix), make a download for their architecture alone, each a zip and
+/// a disk image, and no universal one (no program joined from the two builds); check it (the zip unpacked, the image attached read only, the architecture `lipo` shows, the
+/// licences); run the Intel programs where Rosetta lets it and say which it did; and upload their two files. Every step names its programs by the job's target and its files by the
+/// job's architecture.
 #[test]
 fn the_macos_job_makes_checks_and_uploads_a_download_for_each_cpu_and_no_universal_one() {
     let mac = job("macos");
-    // Two packagings, each build on its own.
+    // One packaging in each job, of the job's own build.
     let packagings: Vec<&str> = mac.lines().map(str::trim).filter(|l| l.starts_with("bash packaging/package.sh macos")).collect();
-    assert_eq!(
-        packagings,
-        [
-            "bash packaging/package.sh macos \"$VERSION\" dist target/aarch64-apple-darwin/release",
-            "bash packaging/package.sh macos \"$VERSION\" dist target/x86_64-apple-darwin/release",
-        ]
-    );
-    // Each is checked: the zip unpacked, the image attached read only, and the architectures that lipo shows are the ones of the download.
-    for call in ["check_download arm64 arm64", "check_download x86_64 x86_64"] {
-        assert!(mac.contains(call), "the check of a download is not run: {call}");
-    }
+    assert_eq!(packagings, ["bash packaging/package.sh macos \"$VERSION\" dist \"target/$TARGET/release\""]);
+    // The programs are tried first: all of them on Apple silicon, and the Intel ones only where Rosetta lets them start.
     for needed in [
-        "ditto -x -k \"dist/diacraft-$VERSION-macos-$cpu.zip\"",
+        "if [ \"$FILE_ARCH\" = arm64 ]; then",
+        "bash packaging/smoke.sh \"target/$TARGET/release\" $expected",
+        "arch -x86_64 \"target/$TARGET/release/diacraft-cli\" --version ||",
+        "::warning::the Intel programs did not run here",
+    ] {
+        assert!(mac.contains(needed), "the smoke test does not say `{needed}`");
+    }
+    // The download is checked: the zip unpacked, the image attached read only, and the architectures that lipo shows are the job's.
+    for needed in [
+        "ditto -x -k \"dist/diacraft-$VERSION-macos-$FILE_ARCH.zip\"",
+        "check_folder \"unpacked/diacraft-$VERSION-macos-$FILE_ARCH\"",
         "hdiutil attach -nobrowse -readonly -noverify",
-        "dist/diacraft-$VERSION-macos-$cpu.dmg",
+        "dist/diacraft-$VERSION-macos-$FILE_ARCH.dmg",
+        "check_folder \"$mount\"",
         "lipo -archs",
+        "[ \"$archs\" != \"$FILE_ARCH\" ]",
         "packaging/smoke.sh --licences",
         "codesign --verify --strict",
     ] {
@@ -532,12 +537,10 @@ fn the_macos_job_makes_checks_and_uploads_a_download_for_each_cpu_and_no_univers
     assert!(mac.contains("arch -x86_64 /usr/bin/true"), "Rosetta is looked for before the Intel programs are run");
     assert!(mac.contains("arch -x86_64 \"$dir/diacraft-cli\" --version") && mac.contains("arch -x86_64 \"$app/Contents/MacOS/DiaCraft\" --version"));
     assert!(mac.contains("were run under Rosetta") && mac.contains("were not run, and their headers (lipo) were checked"), "it says which it did");
-    // The six files are uploaded.
+    // The job's two files are uploaded.
     let upload = mac.split("gh release upload").nth(1).expect("the upload");
-    for cpu in ["arm64", "x86_64"] {
-        for kind in ["dmg", "zip"] {
-            assert!(upload.contains(&format!("dist/diacraft-$VERSION-macos-{cpu}.{kind}")), "{cpu} {kind} is not uploaded");
-        }
+    for kind in ["dmg", "zip"] {
+        assert!(upload.contains(&format!("\"dist/diacraft-$VERSION-macos-$FILE_ARCH.{kind}\"")), "{kind} is not uploaded");
     }
 }
 
@@ -594,10 +597,10 @@ fn listed_bundles() -> Vec<String> {
 }
 
 /// The owner's ruling (2026-11-25): the release also holds the MCP bundles, one for each system and CPU the downloads are built for (`xtask::release::mcp::BUNDLES`: the registry's entry
-/// names those six and no other). The checksums job lists exactly those, beside the sixteen downloads, and the web zip (the owner, 2026-12-06), and counts all twenty-three;
+/// names those six and no other). The checksums job lists exactly those, beside the sixteen downloads, the two `.zsync` files of the AppImages and the web zip (the owner, 2026-12-06), and counts all twenty-five;
 /// the site's desktop downloads are the sixteen (the bundles are no download of the site), beside its own entry for the web zip.
 #[test]
-fn the_checksums_job_lists_the_six_bundles_and_the_web_zip_beside_the_sixteen_downloads_and_counts_twenty_three() {
+fn the_checksums_job_lists_the_six_bundles_and_the_web_zip_beside_the_sixteen_downloads_and_counts_twenty_five() {
     let wanted: BTreeSet<String> = xtask::release::mcp::BUNDLES.iter().map(|b| xtask::release::mcp::bundle_name("{version}", b)).collect();
     let listed: BTreeSet<String> = listed_bundles().into_iter().collect();
     assert_eq!(listed.len(), 6);
@@ -608,16 +611,21 @@ fn the_checksums_job_lists_the_six_bundles_and_the_web_zip_beside_the_sixteen_do
     // The web zip is one file in the list, named as the others are and for no system or CPU.
     assert_eq!(listed_web_zip(), [WEB_ZIP], "the checksums job lists the web zip once");
     let checksums = job("checksums");
-    assert!(checksums.contains("= 23 ]"), "the line count of SHA256SUMS.txt is twenty-three: the sixteen downloads, the six bundles and the web zip");
-    assert!(checksums.contains("twenty-three files"), "{checksums}");
     assert!(
-        !checksums.contains("twenty-two")
+        checksums.contains("= 25 ]"),
+        "the line count of SHA256SUMS.txt is twenty-five: the sixteen downloads, the two .zsync files, the six bundles and the web zip"
+    );
+    assert!(checksums.contains("twenty-five files"), "{checksums}");
+    assert!(
+        !checksums.contains("twenty-three")
+            && !checksums.contains("= 23 ]")
+            && !checksums.contains("twenty-two")
             && !checksums.contains("= 22 ]")
             && !checksums.contains("fourteen")
             && !checksums.contains("twenty files")
             && !checksums.contains("= 14 ]")
             && !checksums.contains("= 20 ]"),
-        "no count of fourteen, twenty or twenty-two is left in the checksums job"
+        "no count of fourteen, twenty, twenty-two or twenty-three is left in the checksums job"
     );
     // The sums are made after the web zip is uploaded: the job waits for the job that makes it.
     let needs = checksums.lines().find(|l| l.trim_start().starts_with("needs:")).expect("the checksums job has needs");
@@ -673,17 +681,17 @@ fn each_build_job_makes_checks_and_uploads_the_bundles_of_its_cpu() {
     assert!(windows.contains("bash packaging/mcp-bundle-check.sh \"dist/diacraft-mcp-$VERSION-windows-$FILE_ARCH.mcpb\" $expected"));
     assert!(windows.split("gh release upload").nth(1).unwrap().contains("\"dist/diacraft-mcp-$VERSION-windows-$FILE_ARCH.mcpb\""));
     let mac = job("macos");
-    for cpu_folder in ["aarch64-apple-darwin", "x86_64-apple-darwin"] {
-        assert!(mac.contains(&format!("bash packaging/mcp-bundle.sh macos \"$VERSION\" dist target/{cpu_folder}/release")), "{cpu_folder}");
-    }
+    assert!(mac.contains("bash packaging/mcp-bundle.sh macos \"$VERSION\" dist \"target/$TARGET/release\""));
     // The Apple silicon bundle runs here; the Intel one under Rosetta where it is there, and its files are looked at where it is not, and the step says which.
-    assert!(mac.contains("bash packaging/mcp-bundle-check.sh \"dist/diacraft-mcp-$VERSION-macos-arm64.mcpb\" $expected"));
-    assert!(mac.contains("RUN_WITH=\"arch -x86_64\" bash packaging/mcp-bundle-check.sh \"dist/diacraft-mcp-$VERSION-macos-x86_64.mcpb\" $expected"));
-    assert!(mac.contains("bash packaging/mcp-bundle-check.sh --no-run \"dist/diacraft-mcp-$VERSION-macos-x86_64.mcpb\" $expected"));
+    assert!(mac.contains("if [ \"$FILE_ARCH\" = arm64 ]; then"), "the Apple silicon job runs its bundle");
+    assert!(mac.contains("bash packaging/mcp-bundle-check.sh \"dist/diacraft-mcp-$VERSION-macos-$FILE_ARCH.mcpb\" $expected"));
+    assert!(
+        mac.contains("RUN_WITH=\"arch -x86_64\" bash packaging/mcp-bundle-check.sh \"dist/diacraft-mcp-$VERSION-macos-$FILE_ARCH.mcpb\" $expected")
+    );
+    assert!(mac.contains("bash packaging/mcp-bundle-check.sh --no-run \"dist/diacraft-mcp-$VERSION-macos-$FILE_ARCH.mcpb\" $expected"));
+    assert!(mac.contains("server was run under Rosetta") && mac.contains("server was not run, and its files were checked"), "it says which it did");
     let upload = mac.split("gh release upload").nth(1).unwrap();
-    for cpu in ["arm64", "x86_64"] {
-        assert!(upload.contains(&format!("\"dist/diacraft-mcp-$VERSION-macos-{cpu}.mcpb\"")), "{cpu}");
-    }
+    assert!(upload.contains("\"dist/diacraft-mcp-$VERSION-macos-$FILE_ARCH.mcpb\""), "the job's bundle is uploaded");
     // The bundle's program is the one of the download: it is made from the same folder of programs, after the signing hooks (a signed program is bundled signed).
     for (name, text) in [("linux", &linux), ("windows", &windows), ("macos", &mac)] {
         let make = text.find("packaging/mcp-bundle.sh").unwrap_or_else(|| panic!("{name} makes no bundle"));

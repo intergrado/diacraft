@@ -2,6 +2,8 @@
 //!
 //! The room a shape needs on a ring is the circle its box fits in (the diagonal of the box), with the space between shapes added. Two shapes on a ring, next to each
 //! other or not, keep the centres of their circles apart by at least the sum of their radii and the space, so no two boxes overlap.
+//!
+//! Shapes that stand where one of these layouts set them are read in their order round the middle, and any others by their places on the page. So a diagram laid out twice comes out the same.
 
 use std::f64::consts::{PI, TAU};
 
@@ -12,6 +14,16 @@ use crate::model::{Error, MAX_SIZE, Work};
 /// The least room a shape takes on a ring: a shape of no size (and no space) still has a place of its own, so the angles are all more than 0.
 const LEAST: f64 = 1.0e-6;
 
+/// How far, in radians, a shape may be from the angle a layout gives it and still stand there.
+const STANDS: f64 = 1.0e-6;
+
+/// The shapes on one circle: their order round it, the angle of each, and the least radius that keeps neighbours apart.
+struct Circle {
+    order: Vec<u32>,
+    angle: Vec<f64>,
+    radius: f64,
+}
+
 fn reach(i: &Item) -> f64 {
     i.cs.hypot(i.ms)
 }
@@ -21,12 +33,13 @@ fn reach(i: &Item) -> f64 {
 /// (`y` down), about the point `(0, 0)`.
 pub(crate) fn radial(items: &[Item], edges: &[(u32, u32)], gap: f64, work: &mut Work) -> Result<Vec<(f64, f64)>, Error> {
     work.charge(items.len() as u64 * 8 + edges.len() as u64)?;
-    let f = forest(items, edges);
-    let virtual_root = f.roots.len() > 1;
-    let need = arc_needs(&f, items, gap);
-    let angle = mid_angles(&f, &need, virtual_root);
+    let read = forest(items, edges);
+    let (f, angle) = standing_on_rings(items, edges, &read.roots, gap).unwrap_or_else(|| {
+        let angle = ring_angles(&read, items, gap);
+        (read, angle)
+    });
     let order = preorder(&f);
-    let ring = if virtual_root { 1 } else { 0 };
+    let ring = usize::from(f.roots.len() > 1);
     let radius = ring_radii(&f, items, &order, &angle, gap, ring, work)?;
     let places: Vec<(f64, f64)> = (0..items.len())
         .map(|v| {
@@ -38,6 +51,58 @@ pub(crate) fn radial(items: &[Item], edges: &[(u32, u32)], gap: f64, work: &mut 
         return Err(Error::TooLarge("the rings would be too large to place: lay out part of the diagram".to_owned()));
     }
     Ok(places)
+}
+
+/// The tree of shapes that stand on rings as [`radial`] sets them, each parent's children in their order round the middle, and the angle of each shape. `roots` are the shapes that no other
+/// one leads to: the one at the middle, or the several on the first ring. `None` for shapes that stand another way.
+fn standing_on_rings(items: &[Item], edges: &[(u32, u32)], roots: &[u32], gap: f64) -> Option<(Forest, Vec<f64>)> {
+    let at_roots: Vec<(f64, f64)> = roots.iter().filter_map(|&r| items.get(r as usize)).map(|i| (i.c0, i.m0)).collect();
+    let middle = middle_of_circle(&at_roots)?;
+    let now: Vec<f64> = items.iter().map(|i| angle_about(middle, i)).collect();
+    let f = forest_round(items, edges, &now);
+    let angle = ring_angles(&f, items, gap);
+    let at_middle = |v: usize| roots.len() == 1 && f.depth[v] == 0;
+    (0..items.len()).all(|v| at_middle(v) || is_same_angle(now[v], angle[v])).then_some((f, angle))
+}
+
+/// The angle of `item` about `middle` as the layouts here count it, from 0 up to a whole turn: 0 across to the right, a quarter turn up the page.
+fn angle_about(middle: (f64, f64), item: &Item) -> f64 {
+    (middle.1 - item.m0).atan2(item.c0 - middle.0).rem_euclid(TAU)
+}
+
+fn is_same_angle(a: f64, b: f64) -> bool {
+    let apart = (a - b).rem_euclid(TAU);
+    apart.min(TAU - apart) <= STANDS
+}
+
+/// The tree of the shapes with the roots, and the children of each shape, in the order of `turn`.
+fn forest_round(items: &[Item], edges: &[(u32, u32)], turn: &[f64]) -> Forest {
+    let round: Vec<Item> = items.iter().zip(turn).map(|(item, &at)| Item { c0: at, m0: at, ..*item }).collect();
+    forest(&round, edges)
+}
+
+/// The middle of the circle that `points` are on: the point itself for one, the middle between two, and for more the middle of the circle through three of them that are far apart. `None`
+/// for no point, and for points in a line.
+fn middle_of_circle(points: &[(f64, f64)]) -> Option<(f64, f64)> {
+    let &a = points.first()?;
+    match points {
+        [_] => return Some(a),
+        [_, b] => return Some(((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0)),
+        _ => {}
+    }
+    let from_a = |p: &(f64, f64)| (p.0 - a.0, p.1 - a.1);
+    let square = |p: (f64, f64)| p.0 * p.0 + p.1 * p.1;
+    let b = points.iter().map(from_a).max_by(|p, q| square(*p).total_cmp(&square(*q)))?;
+    let cross = |p: (f64, f64)| b.0 * p.1 - b.1 * p.0;
+    let c = points.iter().map(from_a).max_by(|p, q| cross(*p).abs().total_cmp(&cross(*q).abs()))?;
+    let twice = 2.0 * cross(c);
+    let middle = (a.0 + (c.1 * square(b) - b.1 * square(c)) / twice, a.1 + (b.0 * square(c) - c.0 * square(b)) / twice);
+    (middle.0.is_finite() && middle.1.is_finite()).then_some(middle)
+}
+
+/// The angle of the middle of the arc each shape of a radial tree has.
+fn ring_angles(f: &Forest, items: &[Item], gap: f64) -> Vec<f64> {
+    mid_angles(f, &arc_needs(f, items, gap), f.roots.len() > 1)
 }
 
 /// The room each shape's subtree needs round a ring: a leaf's own, a parent's the sum of its children's.
@@ -160,29 +225,12 @@ fn across_need(ring: &[u32], items: &[Item], angle: &[f64], gap: f64, least: f64
 /// A circle: every shape on one, in the order a walk down the forest meets them, so shapes joined are near each other. → as [`radial`].
 pub(crate) fn circular(items: &[Item], edges: &[(u32, u32)], gap: f64, work: &mut Work) -> Result<Vec<(f64, f64)>, Error> {
     work.charge(items.len() as u64 * 8 + edges.len() as u64)?;
-    let f = forest(items, edges);
-    let order = preorder(&f);
-    let n = order.len();
-    if n < 2 {
+    if items.len() < 2 {
         return Ok(vec![(0.0, 0.0); items.len()]);
     }
-    let room: Vec<f64> = (0..n).map(|i| (reach(&items[order[i] as usize]) + reach(&items[order[(i + 1) % n] as usize])) / 2.0 + gap).collect();
-    let r = circle_radius(&room);
-    if r <= 0.0 {
-        return Ok(vec![(0.0, 0.0); items.len()]);
-    }
-    let angles: Vec<f64> = room.iter().map(|&k| 2.0 * (k / (2.0 * r)).clamp(0.0, 1.0).asin()).collect();
-    #[expect(clippy::cast_precision_loss, reason = "a layout holds at most MAX_NODES shapes")]
-    let slack = (TAU - angles.iter().sum::<f64>()).max(0.0) / n as f64;
-    // The first shape is at the top, and the rest follow clockwise.
-    let mut turned = vec![0.0_f64; items.len()];
-    let mut rising = vec![0.0_f64; items.len()];
-    let mut at = PI / 2.0;
-    for (i, &v) in order.iter().enumerate() {
-        turned[v as usize] = at;
-        rising[v as usize] = -at;
-        at -= angles[i] + slack;
-    }
+    let circle = standing_on_a_circle(items, edges, gap).or_else(|| on_circle(preorder(&forest(items, edges)), items, gap));
+    let Some(Circle { order, angle: turned, radius: r }) = circle else { return Ok(vec![(0.0, 0.0); items.len()]) };
+    let rising: Vec<f64> = turned.iter().map(|&at| -at).collect();
     let r = across_need(&order, items, &rising, gap, r, work)?;
     let mut places = vec![(0.0_f64, 0.0_f64); items.len()];
     for &v in &order {
@@ -193,6 +241,37 @@ pub(crate) fn circular(items: &[Item], edges: &[(u32, u32)], gap: f64, work: &mu
         return Err(Error::TooLarge("the circle would be too large to place: lay out part of the diagram".to_owned()));
     }
     Ok(places)
+}
+
+/// The shapes round one circle in the order `order`, the first at the top and the rest clockwise. `None` for shapes that need no room.
+fn on_circle(order: Vec<u32>, items: &[Item], gap: f64) -> Option<Circle> {
+    let n = order.len();
+    let room: Vec<f64> = (0..n).map(|i| (reach(&items[order[i] as usize]) + reach(&items[order[(i + 1) % n] as usize])) / 2.0 + gap).collect();
+    let radius = circle_radius(&room);
+    if radius <= 0.0 {
+        return None;
+    }
+    let angles: Vec<f64> = room.iter().map(|&k| 2.0 * (k / (2.0 * radius)).clamp(0.0, 1.0).asin()).collect();
+    #[expect(clippy::cast_precision_loss, reason = "a layout holds at most MAX_NODES shapes")]
+    let slack = (TAU - angles.iter().sum::<f64>()).max(0.0) / n as f64;
+    let mut angle = vec![0.0_f64; items.len()];
+    let mut at = PI / 2.0;
+    for (i, &v) in order.iter().enumerate() {
+        angle[v as usize] = at;
+        at -= angles[i] + slack;
+    }
+    Some(Circle { order, angle, radius })
+}
+
+/// The circle of shapes that stand on one as [`circular`] sets them, in their order round it. `None` for shapes that stand another way.
+fn standing_on_a_circle(items: &[Item], edges: &[(u32, u32)], gap: f64) -> Option<Circle> {
+    let places: Vec<(f64, f64)> = items.iter().map(|i| (i.c0, i.m0)).collect();
+    let middle = middle_of_circle(&places)?;
+    let now: Vec<f64> = items.iter().map(|i| angle_about(middle, i)).collect();
+    // Clockwise from the top, where the first shape is: a hair before the top is the top.
+    let turn: Vec<f64> = now.iter().map(|&at| (PI / 2.0 - at).rem_euclid(TAU)).map(|t| if TAU - t <= STANDS { 0.0 } else { t }).collect();
+    let circle = on_circle(preorder(&forest_round(items, edges, &turn)), items, gap)?;
+    now.iter().zip(&circle.angle).all(|(&now, &set)| is_same_angle(now, set)).then_some(circle)
 }
 
 /// The radius of the smallest circle that holds the shapes in a ring, shape `i` and shape `i + 1` keeping `room[i]` between their middles: the angles

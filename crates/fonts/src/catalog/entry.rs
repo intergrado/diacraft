@@ -39,11 +39,30 @@ pub(crate) struct Entry {
     pub source: Source,
     /// The class the family's name says it is, if it says.
     pub class: Option<GenericClass>,
-    /// A face of the handwriting family, wherever it came from (built in, installed on the machine, handed in at run time): a search for
-    /// a face that has some letter looks at it after every other face, so that no label another face can draw shows a handwritten letter.
-    pub last_resort: bool,
+    /// When a search for a face that has some letter looks at this one.
+    pub round: Round,
+    /// The face for a text that is not bold, and for a bold one too where the font draws both alike.
     face: OnceLock<Option<Face>>,
+    /// The face for a bold text, of a font whose weight axis draws it heavier.
+    bold: OnceLock<Option<Face>>,
     coverage: OnceLock<Option<Coverage>>,
+}
+
+/// The round of a search for a face that has some letter in which a face is looked at: each round after the one before, whatever the faces'
+/// style or script ranges.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Round {
+    /// Every face but those of the three rounds below.
+    Faces,
+    /// The Japanese and Chinese faces DiaCraft carries, so that a letter another face has is drawn by that face. A face of the same name that
+    /// the machine has is not one of these. It comes before the fallback round.
+    CarriedHan,
+    /// A face whose family name ends in the word `Fallback`, so that a letter another face has, or a Japanese or Chinese face DiaCraft carries
+    /// has, is drawn by that face. It comes before the handwriting round alone.
+    Fallback,
+    /// The handwriting family, wherever it came from (built in, installed on the machine, handed in at run time), so that no label another face
+    /// can draw shows a handwritten letter. It comes after every other round.
+    Handwriting,
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -55,20 +74,42 @@ enum CmapRead {
 }
 
 impl Entry {
+    /// The face, looked at in the round `round` of a search.
+    pub(crate) fn in_round(mut self, round: Round) -> Entry {
+        self.round = round;
+        self
+    }
+
     pub fn new(info: Info, origin: Origin, source: Source) -> Entry {
         let mut keys = vec![key(&info.family)];
         keys.extend(info.legacy.as_deref().map(key));
         keys.retain(|k| !k.is_empty());
         keys.dedup();
         let class = keys.first().and_then(|k| class_of_name(k));
-        let last_resort = keys.contains(&key(HANDWRITING_FAMILY));
-        Entry { keys, info, origin, source, class, last_resort, face: OnceLock::new(), coverage: OnceLock::new() }
+        let fallback = keys.iter().any(|k| ends_in_fallback(k))
+            || [Some(info.family.as_str()), info.legacy.as_deref()].into_iter().flatten().any(ends_in_fallback);
+        let round = if keys.contains(&key(HANDWRITING_FAMILY)) {
+            Round::Handwriting
+        } else if fallback {
+            Round::Fallback
+        } else {
+            Round::Faces
+        };
+        Entry { keys, info, origin, source, class, round, face: OnceLock::new(), bold: OnceLock::new(), coverage: OnceLock::new() }
     }
 
-    /// The face, parsed the first time it is asked for. `None` if the bytes can't be read or don't parse, which is decided once, or
+    /// The face for a text that is `bold` or is not. A font with a weight axis is one face at each weight, of the same bytes; any other is
+    /// one face for both. `None` as [`Entry::regular`] says.
+    pub fn face(&self, budgets: &Budgets, bold: bool) -> Option<&Face> {
+        let regular = self.regular(budgets)?;
+        let Some(axis) = self.info.axis.filter(|axis| bold && axis.has_bold()) else { return Some(regular) };
+        self.bold.get_or_init(|| regular.at_weight(axis.setting(true))).as_ref()
+    }
+
+    /// The face for a text that is not bold, parsed the first time it is asked for. `None` if the bytes can't be read or don't parse, which is decided once, or
     /// if the database already holds [`MAX_HELD_BYTES`](crate::catalog::budgets::MAX_HELD_BYTES) of files, which is not.
     #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "there are no files to read on wasm32, so the byte budgets are unused"))]
-    pub fn face(&self, budgets: &Budgets) -> Option<&Face> {
+    fn regular(&self, budgets: &Budgets) -> Option<&Face> {
         if let Some(f) = self.face.get() {
             return f.as_ref();
         }
@@ -84,7 +125,10 @@ impl Entry {
         };
         self.face
             .get_or_init(|| {
-                let face = Face::new(bytes, index);
+                let face = Face::new(bytes, index).and_then(|face| match self.info.axis {
+                    Some(axis) => face.at_weight(axis.setting(false)),
+                    None => Some(face),
+                });
                 if face.is_none() {
                     log::warn!("font face {} {} could not be read and is skipped", self.info.family, self.info.style);
                 }
@@ -93,9 +137,9 @@ impl Entry {
             .as_ref()
     }
 
-    /// The face, if it has been loaded.
-    pub fn loaded(&self) -> Option<&Face> {
-        self.face.get().and_then(Option::as_ref)
+    /// Is `face` the face of this entry, at any of its weights?
+    pub fn has(&self, face: &Face) -> bool {
+        [&self.face, &self.bold].into_iter().any(|cell| cell.get().and_then(Option::as_ref) == Some(face))
     }
 
     /// Is this one of the last-resort faces a system keeps ([`SYSTEM_LAST_RESORT_FAMILIES`])? Its glyphs are place-holder boxes with ink,
@@ -116,7 +160,7 @@ impl Entry {
 
     /// Was this face tried and found unreadable, for good?
     pub(crate) fn face_failed(&self) -> bool {
-        matches!(self.face.get(), Some(None))
+        [&self.face, &self.bold].into_iter().any(|cell| matches!(cell.get(), Some(None)))
     }
 
     /// Which code points the face maps, found from its `cmap` table alone the first time it is asked for.
@@ -151,6 +195,13 @@ impl Entry {
         }
         known(self.coverage.get_or_init(|| built))
     }
+}
+
+/// Does a family name end in the word `Fallback`, its trailing blanks left out? `Some Fallback` and `Fallback` are; `Fallback Sans` and
+/// `Sansfallback` are not. Case is ignored.
+fn ends_in_fallback(name: &str) -> bool {
+    let name = name.trim_end().to_lowercase();
+    name == "fallback" || name.ends_with(" fallback")
 }
 
 /// The coverage of a face whose bytes are all in memory.

@@ -68,10 +68,11 @@ fn accessible(w: &Window, name: &str) {
 fn the_toolbar_s_undo_and_redo_name_the_step_in_their_tip_and_accessible_name() {
     let mut w = edit_window([1280.0, 900.0]);
     accessible(&w, "Undo");
-    accessible(&w, "Redo");
+    // With nothing to redo the button beside Undo repeats: nothing is recorded yet, and a shape dropped from a stencil is never done again.
+    accessible(&w, "Can't Repeat");
     run_command(&mut w, "shape.drop", json!({"master": "rectangle", "page": 1, "x": 4.0, "y": 5.0}));
     accessible(&w, "Undo Drop On Page");
-    accessible(&w, "Redo");
+    accessible(&w, "Can't Repeat");
     hover(&mut w, "qat.Undo");
     assert!(painted_title(&w, "Undo Drop On Page"), "the tip");
     let undo = w.state().element("qat.Undo").unwrap().rect.center();
@@ -187,15 +188,15 @@ fn the_text_dialog_s_ok_after_a_change_of_a_tab_no_unread_row_covers_is_characte
 }
 
 #[test]
-fn the_text_dialog_s_ok_after_a_change_of_the_font_or_paragraph_tab_alone_keeps_format_text() {
-    // Those two tabs are not read.
+fn the_text_dialog_s_ok_after_a_change_of_the_font_or_paragraph_tab_is_character_properties() {
+    // Every OK of the dialog has one name.
     let mut w = text_dialog_on("Font");
     click_on(&mut w, "textdialog.size.list");
     click_on(&mut w, "textdialog.size.item.24");
-    assert_eq!(ok(&mut w).as_deref(), Some("Format text"), "Font");
+    assert_eq!(ok(&mut w).as_deref(), Some("Character Properties"), "Font");
     let mut w = text_dialog_on("Paragraph");
     type_in(&mut w, "textdialog.ind_left", "0.5");
-    assert_eq!(ok(&mut w).as_deref(), Some("Format text"), "Paragraph");
+    assert_eq!(ok(&mut w).as_deref(), Some("Character Properties"), "Paragraph");
     // With a change of another tab in the same OK, the dialog's name.
     let mut w = text_dialog_on("Font");
     click_on(&mut w, "textdialog.size.list");

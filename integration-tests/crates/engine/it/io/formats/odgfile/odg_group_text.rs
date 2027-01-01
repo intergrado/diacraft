@@ -287,7 +287,7 @@ fn a_group_position_saves_as_odg_with_its_words_data_parts_picture_and_glue() {
     let warnings = saved["warnings"].to_string();
     for shape in [group, c.name] {
         assert!(
-            warnings.contains("no element in an .odg that is read back as a field") && warnings.contains(&format!("shape {shape}")),
+            warnings.contains("plain text for other programs. DiaCraft still reads") && warnings.contains(&format!("shape {shape}")),
             "{shape}: {saved}"
         );
     }
@@ -641,4 +641,63 @@ fn the_org_charts_name_member_protection_cells_save_into_an_odg_and_read_back_on
     assert_eq!(saved["edited"], true, "{saved}");
     let again = opened(&path);
     assert_eq!(protection(&again, c.name), [1.0; 4], "a save into the file keeps the four cells");
+}
+
+// ---- the words of a group that only moved ----------------------------------------------
+
+/// The paragraphs of `content` whose characters begin with `words`, each as the file has it.
+fn paragraphs_of(content: &str, words: &str) -> Vec<String> {
+    let characters = |paragraph: &str| paragraph.split('<').filter_map(|part| part.split_once('>')).map(|(_, text)| text).collect::<String>();
+    content
+        .split("<text:p")
+        .skip(1)
+        .filter_map(|rest| rest.split_once("</text:p>").map(|(paragraph, _)| format!("<text:p{paragraph}</text:p>")))
+        .filter(|paragraph| characters(paragraph).starts_with(words))
+        .collect()
+}
+
+/// Saves the drawing of `s` as a new `.odg`, opens it, moves the group `id`, whose words begin with `words`, and saves: the group's paragraphs are in the file byte for byte, their bold run
+/// among them, they read back, and the check of the save names nothing.
+#[track_caller]
+fn assert_a_move_keeps_the_words(what: &str, s: &mut Session, id: u32, words: &str) {
+    let dir = Dir::new();
+    let path = dir.path("moved.odg");
+    run(s, "file.save_as", json!({ "path": path }));
+    let before = paragraphs_of(&content_of(&dir.read("moved.odg")), words);
+    assert!(!before.is_empty(), "{what}: the words are in the file");
+    let mut back = opened(&path);
+    let said = shown(&back, id);
+    run(&mut back, "shape.move", json!({ "ids": [id], "dx": 0.5, "dy": 0.25 }));
+    let saved = save(&mut back);
+    assert_eq!(saved["edited"], true, "{what}: {saved}");
+    let content = content_of(&dir.read("moved.odg"));
+    assert_eq!(paragraphs_of(&content, words), before, "{what}: the paragraphs byte for byte: {content}");
+    let run_style = before[0].split("text:style-name=\"").skip(1).map(|rest| rest.split('"').next().unwrap()).find(|name| {
+        let style = content.split("<style:style ").find(|style| style.contains(&format!("style:name=\"{name}\""))).unwrap_or_default();
+        style.split("</style:style>").next().unwrap().contains("fo:font-weight=\"bold\"")
+    });
+    assert!(run_style.is_some(), "{what}: a bold run: {} in {content}", before[0]);
+    assert_eq!(shown(&opened(&path), id), said, "{what}: the words read back");
+}
+
+/// **The bold words of a group stay as the file has them when the group moves**: a plain group, and an org chart position, whose words are a field of its Shape Data that its master gives it.
+#[test]
+fn the_bold_words_of_a_group_that_moves_stay_byte_for_byte_in_an_odg() {
+    let mut s = crate::blank_session();
+    let a = run(&mut s, "shape.drop", json!({ "master": "rectangle", "page": 1, "x": 3.0, "y": 3.0 }));
+    let b = run(&mut s, "shape.drop", json!({ "master": "ellipse", "page": 1, "x": 6.0, "y": 4.0 }));
+    let g = id_of(&run(&mut s, "shape.group", json!({ "page": 1, "ids": [a["id"], b["id"]] })));
+    run(&mut s, "shape.set_text", json!({ "id": g, "text": "Ann Lee, chief" }));
+    run(&mut s, "text.format", json!({ "ids": [g], "start": 0, "end": 7, "bold": true }));
+    assert_a_move_keeps_the_words("a group", &mut s, g, "Ann Lee");
+
+    let mut s = Session::isolated();
+    run(&mut s, "file.new", json!({ "units": "us" }));
+    let position = id_of(&run(&mut s, "shape.drop", json!({ "master": "orgchart.position", "page": 1, "x": 4.0, "y": 5.0 })));
+    run(&mut s, "shapedata.set", json!({ "id": position, "row": "Name", "value": "Ann Lee" }));
+    run(&mut s, "shapedata.set", json!({ "id": position, "row": "Title", "value": "Chief" }));
+    // The words of the position itself are its title, a field alone; the name is on a member (`docs/commands/diagrams.md`).
+    assert_eq!(shown(&s, position), (vec!["Chief".to_owned()], String::new()), "the position holds its title as a field");
+    run(&mut s, "text.format", json!({ "ids": [position], "bold": true }));
+    assert_a_move_keeps_the_words("a position", &mut s, position, "Chief");
 }

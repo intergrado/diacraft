@@ -15,7 +15,7 @@ use diacraft_render::View;
 use serde_json::json;
 
 use crate::run;
-use crate::support::odg_build::{DRAWING, Dir, Drawing, open_bytes_in};
+use crate::support::odg_build::{DRAWING, Dir, Drawing, open_bytes_in, rect_on, without_ours};
 
 const LOEXT: &str = "urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0";
 
@@ -470,6 +470,31 @@ fn r36_the_look_of_another_program_s_gradient_stays_through_a_save_as() {
     }
 }
 
+/// A save can put a gradient of more colours into the file than any it had, and a read deletes the rows of the others up to those of the longest. A common style with a gradient is the same one after
+/// it, and the drawing is saved again.
+#[test]
+fn a_drawing_with_a_gradient_in_a_common_style_is_saved_again_after_a_save_that_adds_a_longer_one() {
+    let angle = |id: u32| ("sheet.set_cell", json!({ "id": id, "cell": "FillGradientAngle", "formula": "30 deg" }));
+    let copy = |id: u32| ("shape.duplicate", json!({ "ids": [id] }));
+    for (what, edit) in [("the angle of the shape", &angle as &dyn Fn(u32) -> (&'static str, serde_json::Value)), ("a copy", &copy)] {
+        let dir = Dir::new();
+        let mut s = open_bytes_in(&dir, "shaded.odg", &one_box(&diagonal(), "Diagonal", true).bytes());
+        let id = only_shape(&s).0;
+        let (command, params) = edit(id);
+        run(&mut s, command, params);
+        run(&mut s, "file.save", json!({}));
+        let picture = drawn(s.document().unwrap()).rgb;
+        for dx in [0.5, -0.5] {
+            run(&mut s, "shape.move", json!({ "ids": [id], "dx": dx, "dy": 0.0 }));
+            run(&mut s, "file.save", json!({}));
+        }
+        assert!(drawn(s.document().unwrap()).rgb == picture, "{what}: the drawing looks as it did");
+        let mut back = Session::isolated();
+        run(&mut back, "file.open", json!({ "path": dir.path("shaded.odg") }));
+        assert!(drawn(back.document().unwrap()).rgb == picture, "{what}: so does the file");
+    }
+}
+
 /// A new drawing with a rectangle for each of `sizes` (inches), filled red to blue at 45 degrees.
 #[expect(clippy::cast_precision_loss, reason = "the test's box list is a small count, exact in f64")]
 fn diacraft_boxes(sizes: &[(f64, f64)]) -> Session {
@@ -646,5 +671,34 @@ fn lo_draws_the_matrix() {
         let diffs: Vec<f64> = places(at).into_iter().map(|p| difference(ours.at(p), lo.at(p))).collect();
         let mean = diffs.iter().sum::<f64>() / diffs.len() as f64;
         println!("shape {at:2}: mean {mean:5.1}, largest {:5.1}", diffs.iter().copied().fold(0.0, f64::max));
+    }
+}
+
+/// A drawing whose default graphic style fills shapes with the gradient `D` of the layout `layout`, off center and turned, holding one box that says nothing of its fill.
+fn of_the_default_style(layout: &str) -> Drawing {
+    let mut d = Drawing::new().common(&format!(
+        r##"<draw:gradient draw:name="D" draw:style="{layout}" draw:angle="30deg" draw:border="10%" draw:cx="30%" draw:cy="60%" draw:start-color="#ff0000" draw:end-color="#0000ff"/><style:default-style style:family="graphic"><style:graphic-properties draw:fill="gradient" draw:fill-gradient-name="D"/></style:default-style>"##
+    ));
+    d.auto.push_str(r#"<style:style style:name="bare" style:family="graphic"><style:graphic-properties draw:stroke="none"/></style:style>"#);
+    d.page(&rect_on("bare", "Box", BOX, ""))
+}
+
+#[test]
+fn a_copy_of_a_shape_with_the_gradient_of_the_default_style_keeps_it() {
+    for layout in ["linear", "axial", "radial", "ellipsoid", "square", "rectangular"] {
+        let dir = Dir::new();
+        let mut s = open_bytes_in(&dir, "a.odg", &of_the_default_style(layout).bytes());
+        let id = s.document().unwrap().pages.get(0).unwrap().shapes.iter().next().unwrap().id;
+        run(&mut s, "edit.copy", json!({ "ids": [id] }));
+        run(&mut s, "edit.paste", json!({ "x": 5.5, "y": 4.0 }));
+        run(&mut s, "file.save", json!({}));
+        let saved = dir.read("a.odg");
+        for (what, bytes) in [("DiaCraft", saved.clone()), ("other programs", without_ours(&saved))] {
+            let mut again = open_bytes_in(&dir, "b.odg", &bytes);
+            let looks = looks(&mut again);
+            assert_eq!(looks.len(), 2, "{layout}, {what}: {looks:?}");
+            assert!(!looks[0].is_null(), "{layout}, {what}: the default style gives a gradient");
+            assert_eq!(looks[1], looks[0], "{layout}, {what}: the copy has the gradient of the first");
+        }
     }
 }

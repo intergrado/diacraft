@@ -101,6 +101,11 @@ impl Session {
         }
     }
 
+    /// The spelling check's state, when it has been made: for a question that must not make one.
+    pub(crate) fn proofing(&self) -> Option<&Proofing> {
+        self.proofing.as_deref()
+    }
+
     /// The spelling check's state, made on first use, for the drawing that is open now (a new or opened one starts Ignore All again).
     pub(crate) fn proofing_mut(&mut self) -> &mut Proofing {
         let (drawing, document) = (self.documents, self.proofing_document());

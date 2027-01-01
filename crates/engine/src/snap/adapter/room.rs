@@ -3,14 +3,14 @@
 //! The container a shape would join gives six lines: the sides of its room for the matching edges of the shape, and its two middle lines for the shape's middles. The page's
 //! target set is never made again for a container. The room's lines are asked of the library in **a second query of six lines**, with the subject, the constraint and the zoom of the
 //! page's query, and the two answers are put together: axis by axis when the move is free (the nearer line of the stronger kind wins, and at one distance the container's), and as
-//! one move when a key press, a resize that keeps its proportions or a turned shape's own sides decide it. A line of the room runs the container's box from end to end.
+//! one move when a key press, a resize that keeps its proportions or a turned shape's own sides decide it. A line of the room runs across the room and ends at its sides.
 
 use std::sync::Arc;
 
 use craft_snap as cs;
 use kurbo::Rect as KRect;
 
-use super::{Axis, Call, Hit, Opts, OutlineMode, Query, Snapped, Target, Use, rank_of, with_marks_of};
+use super::{Axis, Call, Hit, Opts, Part, Query, Snapped, Subject, Target, Use, rank_of, with_marks_of};
 use crate::snap::SnapMark;
 use crate::snap::rooms::Chosen;
 
@@ -28,7 +28,7 @@ pub(super) struct RoomCall {
 
 impl Call<'_> {
     /// The room of the container the subject of `query` would join, found once for the call: the subject is the same in each query a call makes. `None` when the call draws
-    /// no room: Snap or the dynamic grid off, a page that forbids snapping to shapes, a connector's end, or no container that leaves a room at that place.
+    /// no room: Snap or the dynamic grid off, a page that forbids snapping to shapes, a point, or no container that leaves a room at that place.
     pub(super) fn room_for(&mut self, query: &Query<'_>) -> Option<Arc<RoomCall>> {
         if let Some(known) = &self.room {
             return known.clone();
@@ -40,7 +40,7 @@ impl Call<'_> {
 
     fn make_room(&mut self, query: &Query<'_>) -> Option<RoomCall> {
         let (doc, page, settings) = (self.doc, self.page, self.settings);
-        if !(settings.snap && settings.dynamic_grid && !page.inhibit && query.using == Use::Place) {
+        if !(settings.snap && settings.dynamic_grid && !page.inhibit && query.using == Use::Place && !matches!(query.subject, Subject::Point(_))) {
             return None;
         }
         let rooms = page.rooms(doc);
@@ -59,7 +59,7 @@ impl Call<'_> {
     pub(super) fn with_room(&mut self, query: &Query<'_>, asked: &cs::Query<'_>, opts: Opts, room: &RoomCall, main: Snapped) -> Snapped {
         // A place (a connection point, a vertex, a handle, a crossing, a guide point) pulls both axes and outranks every line, the room's too. The outlines asked apart are no answer
         // for a line. And the room's question is one of the call's [`MAX_LIBRARY_QUERIES`](crate::snap::MAX_LIBRARY_QUERIES): where they are spent the page's answer stands.
-        if main.hits.iter().any(Hit::is_place) || opts.outline == OutlineMode::Alone || !self.queries_left() {
+        if main.hits.iter().any(Hit::is_place) || opts.part == Part::Outlines || !self.queries_left() {
             return main;
         }
         let ask = cs::Query { lattices: &[], view: None, budget: self.spent.budget(), ..asked.clone() };
@@ -80,13 +80,13 @@ impl Call<'_> {
     }
 }
 
-/// Tells a hit or a mark of the room's lines by the container: a margin of that container, running the container's box from end to end.
+/// Tells a hit or a mark of the room's lines by the container: a margin of that container, running across the room from side to side.
 fn name_the_container(s: &mut Snapped, chosen: &Chosen) {
     for h in &mut s.hits {
         if h.target == Target::Alignment {
             h.target = Target::PageMargin;
             h.shape = Some(chosen.id);
-            h.span = h.axis.map(|axis| along_box(chosen, axis));
+            h.span = h.axis.map(|axis| along_room(chosen, axis));
         }
     }
     for m in &mut s.marks {
@@ -96,8 +96,8 @@ fn name_the_container(s: &mut Snapped, chosen: &Chosen) {
         if !targets.contains(&Target::PageMargin) {
             targets.insert(0, Target::PageMargin);
         }
-        // An upright line (`Axis::X`) runs the box's height, and a level one its width.
-        let (lo, hi) = along_box(chosen, *axis);
+        // An upright line (`Axis::X`) runs the room's height, and a level one its width.
+        let (lo, hi) = along_room(chosen, *axis);
         if *axis == Axis::X {
             (from.1, to.1) = (lo, hi);
         } else {
@@ -106,9 +106,9 @@ fn name_the_container(s: &mut Snapped, chosen: &Chosen) {
     }
 }
 
-/// How far a line of `axis` of the container runs along its length: the container's box from end to end.
-fn along_box(chosen: &Chosen, axis: Axis) -> (f64, f64) {
-    if axis == Axis::X { (chosen.outer.y0, chosen.outer.y1) } else { (chosen.outer.x0, chosen.outer.x1) }
+/// How far a line of `axis` of the room runs along its length: from one side of the room to the other, so that it never touches the heading or the border.
+fn along_room(chosen: &Chosen, axis: Axis) -> (f64, f64) {
+    if axis == Axis::X { (chosen.inner.y0, chosen.inner.y1) } else { (chosen.inner.x0, chosen.inner.x1) }
 }
 
 /// How far the subject moved on `axis`.

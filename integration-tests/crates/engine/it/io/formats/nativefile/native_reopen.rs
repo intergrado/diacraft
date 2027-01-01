@@ -5,11 +5,55 @@
 //! `an_edit_made_before_the_save_is_an_edit_to_the_foreign_file_after_the_reopen`, and, the VSDX model writer being wired,
 //! `the_stamp_not_the_dirty_flag_decides_the_bookkeeping` and `a_vsdx_save_from_the_model_equals_the_same_after_a_reopen`.
 
+use diacraft_engine::Session;
+use diacraft_testkit_base::parts::Part;
 use serde_json::json;
 
 use crate::draw::shapes::edit::drop_shape;
 use crate::support::native_common::{Dir, PINNED, made, opened, pinned, status, vsdx_drawing};
 use crate::{blank_session, run};
+
+/// A drawing of the two sweeps below: how its session is made.
+enum Start {
+    Blank,
+    Made,
+    Rectangle,
+    Vsdx,
+    Odg,
+    Template(String),
+}
+
+/// The session of `start`; a drawing it opens is written in `dir`.
+fn started(start: &Start, dir: &Dir) -> Session {
+    if let Start::Template(id) = start {
+        let mut s = Session::isolated();
+        s.pin_clock(Some(PINNED));
+        run(&mut s, "file.new", json!({ "template": id }));
+        return s;
+    }
+    let mut s = pinned();
+    match start {
+        Start::Made => made(&mut s),
+        Start::Rectangle => {
+            drop_shape(&mut s, "rectangle", 2.0, 2.0);
+        }
+        Start::Vsdx => {
+            run(&mut s, "file.open", json!({ "path": dir.write("a.vsdx", &vsdx_drawing()) }));
+        }
+        Start::Odg => {
+            run(&mut s, "file.open", json!({ "path": dir.write("o.odg", &crate::support::odg_build::Drawing::new().page("").bytes()) }));
+        }
+        Start::Blank | Start::Template(_) => {}
+    }
+    s
+}
+
+/// Each built-in template, as a new drawing.
+fn templates() -> Vec<(String, Start)> {
+    let listed = run(&mut blank_session(), "template.list", json!({}));
+    let ids = listed["templates"].as_array().unwrap().iter().map(|t| t["id"].as_str().unwrap().to_owned());
+    ids.map(|id| (format!("the template {id}"), Start::Template(id))).collect()
+}
 
 /// Saves the drawing in `first` as `one.<ext>`, opens that in a session of its own and saves it as `two.<ext>`: the same bytes. The session of the reopen saves again over its own file
 /// and over a new name, and none of them moves a byte. `ext` says the kind.
@@ -32,34 +76,19 @@ fn assert_the_save_after_a_reopen_is_the_save(what: &str, mut first: diacraft_en
     assert_eq!(dir.read(&format!("three.{ext}")), written, "{what}: the third generation differs");
 }
 
-#[test]
-fn a_foreign_save_as_equals_the_same_after_a_reopen() {
-    // A drawing opened from a VSDX file, saved as `.diacraft`.
-    let dir = Dir::new();
-    let mut v = pinned();
-    run(&mut v, "file.open", json!({ "path": dir.write("a.vsdx", &vsdx_drawing()) }));
-    assert_the_save_after_a_reopen_is_the_save("a VSDX drawing", v, "diacraft");
-    // A new blank drawing, and one a person made.
-    assert_the_save_after_a_reopen_is_the_save("a blank drawing", pinned(), "diacraft");
-    let mut m = pinned();
-    made(&mut m);
-    assert_the_save_after_a_reopen_is_the_save("a made drawing", m, "diacraft");
-    // Each built-in template, as a new drawing.
-    let listed = run(&mut blank_session(), "template.list", json!({}));
-    for id in listed["templates"].as_array().unwrap().iter().map(|t| t["id"].as_str().unwrap().to_owned()) {
-        let mut t = diacraft_engine::Session::isolated();
-        t.pin_clock(Some(PINNED));
-        run(&mut t, "file.new", json!({ "template": id }));
-        assert_the_save_after_a_reopen_is_the_save(&format!("the template {id}"), t, "diacraft");
+fn a_foreign_save_as_equals_the_same_after_a_reopen(part: Part) {
+    // A drawing opened from a VSDX file, a new blank drawing, one a person made and each built-in template's, saved as `.diacraft`; and a stencil and a template of DiaCraft's own.
+    let own = |what: &str, start: Start| (what.to_owned(), start, "diacraft");
+    let mut cases = vec![own("a VSDX drawing", Start::Vsdx), own("a blank drawing", Start::Blank), own("a made drawing", Start::Made)];
+    cases.extend(templates().into_iter().map(|(what, start)| (what, start, "diacraft")));
+    cases.push(("a stencil".to_owned(), Start::Rectangle, "diacraft-stencil"));
+    cases.push(("a template".to_owned(), Start::Made, "diacraft-template"));
+    for (what, start, ext) in part.of(cases) {
+        let dir = Dir::new();
+        assert_the_save_after_a_reopen_is_the_save(&what, started(&start, &dir), ext);
     }
-    // A stencil and a template of DiaCraft's own.
-    let mut st = pinned();
-    drop_shape(&mut st, "rectangle", 2.0, 2.0);
-    assert_the_save_after_a_reopen_is_the_save("a stencil", st, "diacraft-stencil");
-    let mut tp = pinned();
-    made(&mut tp);
-    assert_the_save_after_a_reopen_is_the_save("a template", tp, "diacraft-template");
 }
+diacraft_testkit_base::in_parts!(a_foreign_save_as_equals_the_same_after_a_reopen: part_1, part_2, part_3, part_4);
 
 #[test]
 fn an_edit_made_before_the_save_is_an_edit_to_the_foreign_file_after_the_reopen() {
@@ -187,22 +216,13 @@ fn a_vsdx_save_from_the_model_equals_the_same_after_a_reopen() {
 /// **An `.odg` written from the model equals the same after a reopen**: the path depends only on the working file, so a drawing writes the same file whether or
 /// not it was reopened). A blank drawing, one a person made, each built-in template's drawing (which holds the VSDX skeleton the writer is given a copy without) and a drawing read from an
 /// `.odg`, saved as `.odg` from the session, and after a `.diacraft` save and a reopen in a session of its own: the same bytes, with the clock pinned.
-#[test]
-fn an_odg_save_from_the_model_equals_the_same_after_a_reopen() {
+fn an_odg_save_from_the_model_equals_the_same_after_a_reopen(part: Part) {
     let dir = Dir::new();
-    let mut from_odg = pinned();
-    run(&mut from_odg, "file.open", json!({ "path": dir.write("o.odg", &crate::support::odg_build::Drawing::new().page("").bytes()) }));
-    let mut made_one = pinned();
-    made(&mut made_one);
-    let mut cases = vec![("a blank drawing".to_owned(), pinned()), ("a made drawing".to_owned(), made_one), ("an .odg".to_owned(), from_odg)];
-    let listed = run(&mut blank_session(), "template.list", json!({}));
-    for id in listed["templates"].as_array().unwrap().iter().map(|t| t["id"].as_str().unwrap().to_owned()) {
-        let mut t = diacraft_engine::Session::isolated();
-        t.pin_clock(Some(PINNED));
-        run(&mut t, "file.new", json!({ "template": id }));
-        cases.push((format!("the template {id}"), t));
-    }
-    for (n, (what, mut first)) in cases.into_iter().enumerate() {
+    let case = |what: &str, start: Start| (what.to_owned(), start);
+    let mut cases = vec![case("a blank drawing", Start::Blank), case("a made drawing", Start::Made), case("an .odg", Start::Odg)];
+    cases.extend(templates());
+    for (n, (what, start)) in part.of(cases.into_iter().enumerate()) {
+        let mut first = started(&start, &dir);
         let native = dir.path(&format!("r{n}.diacraft"));
         run(&mut first, "file.save_as", json!({ "path": native }));
         run(&mut first, "file.save_as", json!({ "path": dir.path(&format!("one{n}.odg")) }));
@@ -211,6 +231,7 @@ fn an_odg_save_from_the_model_equals_the_same_after_a_reopen() {
         assert!(dir.read(&format!("two{n}.odg")) == dir.read(&format!("one{n}.odg")), "{what}: the `.odg` save after a reopen is not the save");
     }
 }
+diacraft_testkit_base::in_parts!(an_odg_save_from_the_model_equals_the_same_after_a_reopen: part_1, part_2, part_3, part_4);
 
 // ---------------------------------------------------------------------------------------- what a visit through `.diacraft` keeps
 

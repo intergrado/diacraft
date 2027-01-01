@@ -6,13 +6,29 @@
 
 pub(crate) mod closed_outline;
 mod default_button;
+mod dialog_keys;
+mod double_click;
+pub(crate) mod filled_polygon;
+mod live_region;
 pub(crate) mod menu_scroll;
+pub(crate) mod modal_place;
+pub(crate) mod modal_stack;
+mod panel_size;
+mod resize_handle;
 mod rows_in_view;
 
 pub(crate) use default_button::take_default_enter;
+pub(crate) use dialog_keys::take_escape;
+pub(crate) use double_click::{DOUBLE_CLICK_SECS, is_double_click};
+pub(crate) use live_region::live_region;
+pub(crate) use panel_size::{give_panel_size, panel_is_sized};
+pub(crate) use resize_handle::name_resize_handle;
 pub(crate) use rows_in_view::{follow_keyboard, room_of_rows, rows_in_view};
 
-use egui::{Align2, Color32, CornerRadius, FontId, Painter, Pos2, Rect, Response, RichText, Role, Stroke, StrokeKind, Ui, WidgetInfo, pos2, vec2};
+use diacraft_i18n::tl;
+use egui::{
+    Align2, Color32, CornerRadius, FontId, Id, Painter, Pos2, Rect, Response, RichText, Role, Stroke, StrokeKind, Ui, WidgetInfo, pos2, vec2,
+};
 
 use crate::help::ScreenTips as _;
 use crate::window::icons::{self, Icon};
@@ -40,7 +56,7 @@ pub(crate) fn dialog_help(ui: &mut Ui, dialog: &'static str, tab: Option<&str>) 
 pub(crate) fn dialog_help_in(ui: &mut Ui, dialog: &'static str, tab: Option<&str>, window: Option<Rect>) {
     let t = Tokens::get(ui.ctx());
     let (rect, response) = ui.allocate_exact_size(vec2(HELP_BUTTON, HELP_BUTTON), egui::Sense::click());
-    name_button(&response, true, "Help");
+    name_button(&response, true, tl!("Help"));
     let centre = rect.center();
     let fill = if response.is_pointer_button_down_on() {
         t.pressed
@@ -52,7 +68,7 @@ pub(crate) fn dialog_help_in(ui: &mut Ui, dialog: &'static str, tab: Option<&str
     let edge = if response.has_focus() { t.accent } else { t.input_border };
     ui.painter().circle(centre, HELP_BUTTON / 2.0 - 3.0, fill, Stroke::new(1.0, edge));
     ui.painter().text(centre, Align2::CENTER_CENTER, "?", theme::font_strong(size::LABEL), t.text);
-    let response = response.screen_tip("Help (F1)");
+    let response = response.screen_tip(tl!("Help (F1)"));
     crate::help::record_dialog(
         ui.ctx(),
         crate::help::DrawnDialog { dialog, tab: tab.map(diacraft_help::md::slug), button: rect, clicked: response.clicked(), window },
@@ -61,6 +77,33 @@ pub(crate) fn dialog_help_in(ui: &mut Ui, dialog: &'static str, tab: Option<&str
 
 pub(crate) fn dim_heading(ui: &mut Ui, t: &Tokens, words: &str) {
     ui.label(RichText::new(words).font(theme::font(size::LABEL)).color(t.text_dim));
+}
+
+/// Draws the heading of a dialog and names the dialog by it for assistive technology.
+pub(crate) fn dialog_title(ui: &mut Ui, t: &Tokens, words: &str) -> Response {
+    let response = ui.label(RichText::new(words).font(theme::font(size::TAB + 1.0)).color(t.text));
+    dialog_label(ui, words, response.id);
+    response
+}
+
+/// Draws the heading of a dialog that may wrap and names the dialog by it for assistive technology.
+pub(crate) fn dialog_title_wrapped(ui: &mut Ui, t: &Tokens, words: &str) -> Response {
+    let response = ui.add(egui::Label::new(RichText::new(words).font(theme::font(size::TAB + 1.0)).color(t.text)).wrap());
+    dialog_label(ui, words, response.id);
+    response
+}
+
+/// Names the dialog on the layer `ui` draws on for assistive technology, through its heading label.
+pub(crate) fn dialog_label(ui: &Ui, words: &str, label: Id) {
+    ui.ctx().accesskit_node_builder(ui.layer_id().id, |node| {
+        node.set_label(words);
+        node.set_labelled_by([label.accesskit_id()]);
+    });
+}
+
+/// Names the dialog on the layer `ui` draws on for assistive technology, where it has no heading label.
+pub(crate) fn dialog_name(ui: &Ui, words: &str) {
+    ui.ctx().accesskit_node_builder(ui.layer_id().id, |node| node.set_label(words));
 }
 
 /// The width of `text` in `font`, in points.
@@ -117,7 +160,7 @@ pub(crate) fn name_text_box(response: &Response, enabled: bool, label: &str) {
 
 /// The text a tooltip shows: the label, with why a control that cannot be used is dimmed.
 pub fn tip(label: &str, enabled: bool) -> String {
-    if enabled { label.to_owned() } else { format!("{label} (not available yet)") }
+    if enabled { label.to_owned() } else { tl!("{label} (not available yet)").replace("{label}", label) }
 }
 
 /// A quiet input box drawn in `rect`: the hint in it, a magnifier at its left when `search`. For an input that does nothing yet

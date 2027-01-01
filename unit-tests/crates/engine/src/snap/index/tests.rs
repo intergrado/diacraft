@@ -1,3 +1,5 @@
+use diacraft_doc::Owner;
+
 use super::*;
 
 /// The corners, in the order of the shape's own frame, of a `w` by `h` shape with its pin in its middle at (5, 5), turned `degrees`.

@@ -4,11 +4,15 @@
 //! Paths are stored in 32-bit floats: a picture can hold a million items and the list is kept between frames. Every number in a
 //! [`Picture`] is finite.
 
+mod boundary;
+mod boundary_paint;
 mod detail;
 mod path;
 mod picture;
 mod report;
 
+pub use boundary::Boundary;
+pub use boundary_paint::BoundaryPaint;
 pub use detail::Detail;
 pub use path::Path;
 pub use picture::{

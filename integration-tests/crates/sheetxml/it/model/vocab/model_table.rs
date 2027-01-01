@@ -10,6 +10,9 @@ use crate::model::model_util::native_limits;
 
 const HUGE: u64 = 1 << 40;
 
+/// The bytes of [`OneBlob`]: how a PNG begins, which a stand-in has to be.
+const ONE_BLOB: &[u8] = b"\x89PNG\r\n\x1a\n";
+
 /// The one blob the tests name: a byte `x`, number 0.
 pub(crate) struct OneBlob;
 
@@ -30,7 +33,7 @@ pub(crate) struct Prepared {
 
 impl BlobSource for OneBlob {
     fn get(&self, id: BlobId) -> Option<Arc<[u8]>> {
-        (id.0 == 0).then(|| Arc::from(&b"x"[..]))
+        (id.0 == 0).then(|| Arc::from(ONE_BLOB))
     }
 }
 
@@ -45,8 +48,9 @@ pub(crate) fn parse(xml: &str) -> El {
 /// The record of the blob a theme, a picture or a part can name: the record of [`OneBlob`]'s bytes, so that what names it is built and not lost.
 fn blob_record() -> String {
     format!(
-        "<QD:blob id=\"0\" path=\"blobs/0.bin\" media-type=\"a/b\" size=\"1\" stamp=\"{}\"/>",
-        diacraft_sheetxml::model::stamp_of_bytes(b"x").text()
+        "<QD:blob id=\"0\" path=\"blobs/0.bin\" media-type=\"a/b\" size=\"{}\" stamp=\"{}\"/>",
+        ONE_BLOB.len(),
+        diacraft_sheetxml::model::stamp_of_bytes(ONE_BLOB).text()
     )
 }
 
@@ -166,7 +170,9 @@ fn page_context(name: &str, attrs: &str) -> Option<(Root, String)> {
         "s" => shape(&format!("<QD:s {attrs}>YQ==</QD:s>")),
         "foreign" => shape(&format!("<QD:foreign {attrs}/>")),
         "picture" => shape(&format!("<QD:foreign><QD:picture {attrs}/></QD:foreign>")),
+        "stand-in" => shape(&format!("<QD:foreign><QD:picture blob=\"0\"/><QD:stand-in {attrs}/></QD:foreign>")),
         "t" => text(&format!("<QD:t {attrs}>YQ==</QD:t>")),
+        "hidden" => text(&format!("<QD:hidden {attrs}>YQ==</QD:hidden>")),
         "cp" => text(&format!("<QD:cp {attrs}/>")),
         "pp" => text(&format!("<QD:pp {attrs}/>")),
         "tp" => text(&format!("<QD:tp {attrs}/>")),
@@ -175,6 +181,10 @@ fn page_context(name: &str, attrs: &str) -> Option<(Root, String)> {
         "link" => shape(&format!("<QD:ext><QD:odf><QD:link {attrs}/></QD:odf></QD:ext>")),
         "paragraph" => shape(&format!("<QD:text><QD:ext><QD:odf><QD:paragraph {attrs}/></QD:odf></QD:ext></QD:text>")),
         "run" => shape(&format!("<QD:text><QD:ext><QD:odf><QD:paragraph><QD:run {attrs}/></QD:paragraph></QD:odf></QD:ext></QD:text>")),
+        "text-links" => text(&format!("<QD:ext><QD:odf><QD:text-links {attrs}/></QD:odf></QD:ext>")),
+        "text-link" => {
+            text(&format!("<QD:ext><QD:odf><QD:text-links characters=\"{:016x}\"><QD:text-link {attrs}/></QD:text-links></QD:odf></QD:ext>", 0))
+        }
         "text-style" => shape(&format!("<QD:text><QD:ext><QD:odf><QD:paragraph><QD:text-style {attrs}/></QD:paragraph></QD:odf></QD:ext></QD:text>")),
         "held-style" => in_text_style(&format!("<QD:held-style {attrs}/>")),
         _ => return None,

@@ -4,20 +4,31 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Select shapes by type, role or layer · DiaCraft</title>
-  <meta name="description" content="Use DiaCraft's Select by Type dialog to select every shape on a page that is of a kind you tick: groups, pictures, guides, connectors, containers or a layer." />
+  <meta name="description" content="Use DiaCraft's Select by Type dialog to select every shape on a page by type, role or layer: groups, pictures, guides, connectors, containers or callouts." />
   <link rel="canonical" href="https://diacraft.dev/help/select-by-type" />
+  <link rel="alternate" hreflang="en" href="https://diacraft.dev/help/select-by-type" data-generated="i18n" />
+  <link rel="alternate" hreflang="de" href="https://diacraft.dev/de/help/select-by-type" data-generated="i18n" />
+  <link rel="alternate" hreflang="es" href="https://diacraft.dev/es/help/select-by-type" data-generated="i18n" />
+  <link rel="alternate" hreflang="fr" href="https://diacraft.dev/fr/help/select-by-type" data-generated="i18n" />
+  <link rel="alternate" hreflang="pt-BR" href="https://diacraft.dev/pt-br/help/select-by-type" data-generated="i18n" />
+  <link rel="alternate" hreflang="x-default" href="https://diacraft.dev/help/select-by-type" data-generated="i18n" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="DiaCraft" />
   <meta property="og:title" content="Select shapes by type, role or layer · DiaCraft" />
-  <meta property="og:description" content="Use DiaCraft's Select by Type dialog to select every shape on a page that is of a kind you tick: groups, pictures, guides, connectors, containers or a layer." />
+  <meta property="og:description" content="Use DiaCraft's Select by Type dialog to select every shape on a page by type, role or layer: groups, pictures, guides, connectors, containers or callouts." />
   <meta property="og:url" content="https://diacraft.dev/help/select-by-type" />
   <meta property="og:image" content="https://diacraft.dev/assets/social.jpg" />
   <meta property="og:image:alt" content="DiaCraft diagramming software, illustrated with an octopus connecting shapes." />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
+  <meta property="og:locale" content="en_US" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="de_DE" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="es_ES" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="fr_FR" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="pt_BR" data-generated="i18n" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Select shapes by type, role or layer · DiaCraft" />
-  <meta name="twitter:description" content="Use DiaCraft's Select by Type dialog to select every shape on a page that is of a kind you tick: groups, pictures, guides, connectors, containers or a layer." />
+  <meta name="twitter:description" content="Use DiaCraft's Select by Type dialog to select every shape on a page by type, role or layer: groups, pictures, guides, connectors, containers or callouts." />
   <meta name="twitter:image" content="https://diacraft.dev/assets/social.jpg" />
   <meta name="twitter:image:alt" content="DiaCraft diagramming software, illustrated with an octopus connecting shapes." />
   <meta name="theme-color" media="(prefers-color-scheme: light)" content="#efe9dc" />
@@ -25,13 +36,13 @@
   <link rel="icon" href="/assets/icon-32.png" type="image/png" sizes="32x32" />
   <link rel="apple-touch-icon" href="/assets/icon-180.png" />
   <link rel="manifest" href="/site.webmanifest" />
-  <link rel="preload" href="/assets/hashed/besley-roman.f57f2cfa6c84.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+  <link rel="preload" href="/assets/hashed/besley-roman.2c0b2ec8fc3f.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
   <link rel="stylesheet" href="/styles.css" />
   <script type="application/ld+json" data-generated="">
     {
       "@context": "https://schema.org",
       "@type": "TechArticle",
-      "description": "Use DiaCraft's Select by Type dialog to select every shape on a page that is of a kind you tick: groups, pictures, guides, connectors, containers or a layer.",
+      "description": "Use DiaCraft's Select by Type dialog to select every shape on a page by type, role or layer: groups, pictures, guides, connectors, containers or callouts.",
       "headline": "Select shapes by type, role or layer",
       "image": "https://diacraft.dev/assets/social.jpg",
       "inLanguage": "en",
@@ -75,16 +86,19 @@
           <h2>Select shapes by type</h2>
           <ol>
             <li>On the Home tab, in the Editing group, choose <strong>Select</strong>, then Select by Type.</li>
-            <li>Tick what you want in the three lists:
+            <li>Choose <strong>Shape type</strong>, <strong>Shape role</strong> or <strong>Layer</strong>. The dialog opens on Shape type. The other two lists are grayed.</li>
+            <li>Tick what you want in the list:
               <ul>
                 <li><strong>Shape type</strong>: Shapes, Groups, Guides, OLE objects, Metafiles, Bitmaps and Ink objects. A metafile and a bitmap are kinds of picture.</li>
-                <li><strong>Role</strong>: Connectors and Containers.</li>
-                <li><strong>Layer</strong>: the layers of the page. When the page has none, the list says so.</li>
+                <li><strong>Shape role</strong>: Connectors, Containers and Callouts.</li>
+                <li><strong>Layer</strong>: the layers of the page and <strong>{No Layer}</strong>, the shapes on none. When the page has no layers, the list says so.</li>
               </ul>
             </li>
             <li>Choose <strong>OK</strong>.</li>
           </ol>
-          <p><strong>OK</strong> is greyed until you tick something. <strong>Cancel</strong> or Esc (⎋ on a Mac) selects nothing. Enter (↩ on a Mac) is OK while nothing in the dialog has the keyboard.</p>
+          <p><strong>All</strong> ticks every box of the list in use, and <strong>None</strong> clears them. When a page has many layers, type part of a name in the <strong>Search layers</strong> box to find one. A tick stays while the search hides its row, and All and None act on the whole list.</p>
+          <p><strong>OK</strong> selects what is ticked, and nothing when nothing is ticked. <strong>Cancel</strong> or Esc (⎋ on a Mac) selects nothing and keeps your selection. Enter (↩ on a Mac) is OK while nothing in the dialog has the keyboard.</p>
+          <p>With the keyboard, Tab (⇥ on a Mac) moves through the three choices and the list in use. The arrow keys move in a list, and Space ticks a box or picks a choice.</p>
           <p>The selection is all the dialog changes: nothing in the drawing is edited, and the undo list is not touched.</p>
         </section>
         <section id="guides">
@@ -99,8 +113,8 @@
           <p>Size &amp; Position says how many shapes and guides are selected.</p>
         </section>
         <section id="combine">
-          <h2>How the lists combine</h2>
-          <p>A shape is selected when it matches each list in which you ticked something. It must have one of the ticked types, one of the ticked roles and one of the ticked layers. A list with nothing ticked asks nothing. So Groups with a layer named Notes selects the groups on Notes, and Containers alone selects every container.</p>
+          <h2>One list at a time</h2>
+          <p>A shape is selected when it has one of the ticked types, one of the ticked roles, or sits on one of the ticked layers, whichever list is in use. The ticks of the other two lists are not used, and they are kept while the dialog is open.</p>
           <p>The dialog looks only at the shapes at the top of the page, not inside groups: a shape in a group is never selected on its own.</p>
         </section>
         <section id="passed-over">
@@ -113,7 +127,7 @@
         </section>
         <section id="other-ways">
           <h2>Other ways to select</h2>
-          <p>Select All (Ctrl+A, or ⌘A on a Mac) selects every shape of the page. Area Select and Lasso Select select what you draw round; with <strong>Select shapes partially within area</strong> ticked in Options, they also take the shapes they touch. See <a href="/help/options.html#advanced">Set DiaCraft's options</a>.</p>
+          <p>Select All (Ctrl+A, or ⌘A on a Mac) selects every shape of the page and every guide. Area Select and Lasso Select select what you draw round; with <strong>Select shapes partially within area</strong> ticked in Options, they also take the shapes they touch. See <a href="/help/options.html#advanced">Set DiaCraft's options</a>.</p>
         </section>
       </article>
       <aside class="rail">
@@ -122,7 +136,7 @@
           <ol>
             <li><a href="#select"><span>Select shapes by type</span></a></li>
             <li><a href="#guides"><span>Select a guide</span></a></li>
-            <li><a href="#combine"><span>How the lists combine</span></a></li>
+            <li><a href="#combine"><span>One list at a time</span></a></li>
             <li><a href="#passed-over"><span>What is passed over</span></a></li>
             <li><a href="#other-ways"><span>Other ways to select</span></a></li>
           </ol>
@@ -145,7 +159,7 @@
     <div class="wrap foot-inner foot-block">
       <div class="foot-brand">
         <a class="brand" href="/"><img src="/assets/icon-64.png" alt="" width="64" height="64" loading="lazy" />DiaCraft</a>
-        <p>Free diagram software for Linux, Windows, macOS and the browser. Open source, under the MIT or Apache 2.0 licence.</p>
+        <p>Free diagram software for Linux, Windows, macOS and the browser. Open source, under the MIT or Apache 2.0 license.</p>
       </div>
       <nav aria-label="Footer">
         <div><p class="label">Product</p><a href="/features.html">Features</a><a href="/feature-comparison.html">Feature comparison</a><a href="/vsdx-editor.html">Visio alternative</a><a href="/#download">Downloads</a><a href="/browser.html">In your browser</a><a href="/changelog.html">Changelog</a></div>
@@ -153,6 +167,7 @@
         <div><p class="label">Guides</p><a href="/guides/">All guides</a><a href="/guides/getting-started.html">First diagram</a><a href="/guides/file-formats.html">File formats</a><a href="/guides/native-format.html">Native format</a><a href="/guides/command-line.html">Command line</a><a href="/guides/agents.html">AI agents</a></div>
         <div><p class="label">Project</p><a data-repo="" href="https://github.com/intergrado/diacraft" referrerpolicy="strict-origin">GitHub</a><a data-repo="/issues" href="https://github.com/intergrado/diacraft/issues" referrerpolicy="strict-origin">Issues</a><a href="/privacy.html">Privacy</a></div>
       </nav>
+    <nav class="languages" aria-label="Languages" data-generated="i18n"><a href="/help/select-by-type.html" hreflang="en" lang="en" aria-current="page">English</a> <a href="/de/help/select-by-type.html" hreflang="de" lang="de">Deutsch</a> <a href="/es/help/select-by-type.html" hreflang="es" lang="es">Español</a> <a href="/fr/help/select-by-type.html" hreflang="fr" lang="fr">Français</a> <a href="/pt-br/help/select-by-type.html" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a></nav>
       <p class="legal">Visio is a trademark of the Microsoft group of companies. OpenDocument Format (ODF) is an OASIS Standard. LibreOffice is a registered trademark of The Document Foundation. OpenOffice and Apache OpenOffice are registered trademarks of The Apache Software Foundation. ArchiMate is a registered trademark of The Open Group. UML and BPMN are trademarks of the Object Management Group. draw.io is a registered trademark of draw.io Ltd. DiaCraft is not affiliated with or endorsed by Microsoft, OASIS, The Document Foundation, The Apache Software Foundation, The Open Group, the Object Management Group or draw.io Ltd. Excalidraw is a trademark of Excalidraw s.r.o.; DiaCraft is not affiliated with or endorsed by Excalidraw s.r.o.</p>
     </div>
   </footer>

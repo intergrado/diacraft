@@ -116,6 +116,11 @@ fn every_pane_but_help_floats_over_the_drawing() {
     let mut w = edit_window([1280.0, 900.0]);
     let panes: Vec<Pane> = Pane::ALL.into_iter().filter(|p| *p != Pane::Help).collect();
     for pane in &panes {
+        // The Master Explorer is open only while a master's window is in front.
+        if pane.word() == "master_explorer" {
+            let made = w.state_mut().execute("master.new", &json!({})).unwrap();
+            run_command(&mut w, "master.edit", json!({"master": made["id"]}));
+        }
         run_command(&mut w, "window.paneFloat", json!({"pane": pane.word(), "floating": true}));
         let name = format!("pane.{}", pane.word());
         assert!(drawn(&w, &name) && inside(&w, rect_of(&w, &name)), "{} floats", pane.title());
@@ -140,6 +145,8 @@ fn every_pane_but_help_floats_over_the_drawing() {
 fn a_title_dragged_out_of_the_dock_floats_the_pane_and_a_double_click_docks_it() {
     let mut w = edit_window([1280.0, 900.0]);
     open(&mut w, "size_position");
+    // AutoFit is on for this pane at first, and would make it as high as its rows.
+    run_command(&mut w, "window.paneAutoFit", json!({"pane": "size_position", "on": false}));
     let docked_rect = rect_of(&w, "pane.size_position");
     let canvas = rect_of(&w, "canvas");
     let title = rect_of(&w, "pane.size_position.title").center();
@@ -151,12 +158,12 @@ fn a_title_dragged_out_of_the_dock_floats_the_pane_and_a_double_click_docks_it()
     assert!((floated.size() - docked_rect.size()).length() <= 1.5, "at the size it had: {floated:?} after {docked_rect:?}");
     assert!(floated.contains(to), "under the pointer where it was let go: {floated:?}");
     assert_eq!(w.state().ui_panics(), 0, "a pane floated in the middle of a frame is not drawn in the dock and over the drawing at once");
-    // The title moves it, and never past the window's edge. As tall as it was docked, it has more room up than down.
+    // The title moves it, and never past the window's edge. As tall as it was docked, it has more room up than down, and higher than this it would dock at the top.
     let title = rect_of(&w, "pane.size_position.title").center();
-    drag(&mut w, title, vec2(30.0, -20.0));
+    drag(&mut w, title, vec2(30.0, -10.0));
     w.rest();
     let moved = rect_of(&w, "pane.size_position");
-    assert!((moved.min - floated.min - vec2(30.0, -20.0)).length() <= 2.0, "{moved:?} after {floated:?}");
+    assert!((moved.min - floated.min - vec2(30.0, -10.0)).length() <= 2.0, "{moved:?} after {floated:?}");
     let title = rect_of(&w, "pane.size_position.title").center();
     drag(&mut w, title, vec2(0.0, 500.0));
     w.rest();
@@ -250,6 +257,31 @@ fn a_floating_pane_never_leaves_a_small_window_and_can_always_be_docked() {
     // Whatever its place, it docks.
     run_command(&mut big, "window.paneFloat", json!({"pane": "size_position", "floating": false}));
     assert_eq!(docked(&big), json!([["size_position"]]));
+}
+
+/// A small window shows the pane moved in, and a larger one where it was put. A person who drags it in the small window puts it there.
+#[test]
+fn a_pane_goes_back_where_it_was_put_when_the_window_is_larger_again() {
+    let mut w = edit_window([1280.0, 900.0]);
+    float_at(&mut w, "pan_zoom", 940.0, 680.0, 300.0, 200.0);
+    let put = rect_of(&w, "pane.pan_zoom");
+    w.set_size(vec2(700.0, 500.0));
+    w.rest();
+    let moved = rect_of(&w, "pane.pan_zoom");
+    assert!(inside(&w, moved) && (moved.min - put.min).length() > 100.0, "{moved:?}");
+    w.set_size(vec2(1280.0, 900.0));
+    w.rest();
+    assert_eq!(rect_of(&w, "pane.pan_zoom"), put);
+    w.set_size(vec2(700.0, 500.0));
+    w.rest();
+    let title = rect_of(&w, "pane.pan_zoom.title").center();
+    crate::support::drag(&mut w, title, vec2(-120.0, -40.0));
+    w.rest();
+    let dragged = rect_of(&w, "pane.pan_zoom");
+    assert!((dragged.min - moved.min - vec2(-120.0, -40.0)).length() < 1.5, "{moved:?} {dragged:?}");
+    w.set_size(vec2(1280.0, 900.0));
+    w.rest();
+    assert_eq!(rect_of(&w, "pane.pan_zoom"), dragged);
 }
 
 #[test]

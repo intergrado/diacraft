@@ -96,7 +96,7 @@ fn d1d_v13_a_line_drawn_on_from_its_begin_has_the_new_place_as_its_move_and_the_
 }
 
 #[test]
-fn a_stroke_of_two_segments_from_the_begin_comes_before_the_path_in_the_order_it_was_drawn_outward() {
+fn a_stroke_with_a_corner_from_the_begin_is_one_straight_segment_before_the_path() {
     let mut s = blank_session();
     let line = the_line(&mut s);
     let leg = |from: (f64, f64), to: (f64, f64)| {
@@ -105,8 +105,8 @@ fn a_stroke_of_two_segments_from_the_begin_comes_before_the_path_in_the_order_it
     let stroke: Vec<[f64; 2]> = leg((2.0, 2.0), (1.0, 2.0)).chain(leg((1.0, 2.0), (1.0, 3.0)).skip(1)).collect();
     go_on(&mut s, line, "pencil", "start", json!(stroke));
     let d = doc(&s);
-    assert_eq!(kinds(d, line), ["MoveTo", "LineTo", "LineTo", "LineTo"]);
-    assert_path(d, line, &[(1.0, 3.0), (1.0, 2.0), (2.0, 2.0), (6.0, 2.0)]);
+    assert_eq!(kinds(d, line), ["MoveTo", "LineTo", "LineTo"]);
+    assert_path(d, line, &[(1.0, 3.0), (2.0, 2.0), (6.0, 2.0)]);
     assert_eq!(check_session(&s), Ok(()));
 }
 
@@ -149,7 +149,7 @@ fn the_freeform_curve_from_the_begin_is_one_curve_row_before_the_line_and_the_ar
     let mut a = blank_session();
     let line = the_line(&mut a);
     go_on(&mut a, line, "arc", "start", json!([[2, 2], [1, 3]]));
-    assert_eq!(kinds(doc(&a), line), ["MoveTo", "ArcTo", "LineTo"]);
+    assert_eq!(kinds(doc(&a), line), ["MoveTo", "EllipticalArcTo", "LineTo"]);
     // Drawn out from (2, 2) to (1, 3) the arc bows to the left of the way it went: toward the lower left of its chord.
     let path = on_page(doc(&a), line);
     let middle = path[path.len() / 4];
@@ -585,4 +585,19 @@ fn a_line_in_a_group_whose_frame_is_numbers_is_drawn_to_its_ends_when_the_group_
         matches!(drawn.as_slice(), [first, .., last] if near_p(*first, begin) && near_p(*last, end)),
         "drawn at {drawn:?}, its ends are at {begin:?} and {end:?}"
     );
+}
+
+/// A shape on a locked layer is not edited. Catches `shape.draw` with `continue` naming a line on a locked layer: the registry reads `id` and `ids`, not `continue`, so the
+/// locked line takes the new segment.
+#[test]
+fn a_line_on_a_locked_layer_is_not_continued() {
+    let mut s = blank_session();
+    let line = id_of(&run(&mut s, "shape.draw", json!({"page": 1, "tool": "line", "points": [[1, 8], [5, 7]]})));
+    run(&mut s, "layer.add", json!({"name": "Frozen"}));
+    run(&mut s, "layer.assign", json!({"ids": [line], "layers": ["Frozen"]}));
+    run(&mut s, "layer.set", json!({"layer": "Frozen", "lock": true}));
+    let before = snapshot(&s);
+    let r = s.execute("shape.draw", &json!({"page": 1, "tool": "line", "points": [[5, 7], [6, 9]], "continue": line}));
+    assert!(r.is_err(), "the line is on a locked layer: {r:?}");
+    assert_eq!(snapshot(&s).document, before.document, "nothing changed");
 }

@@ -296,7 +296,7 @@ fn renaming_a_page_works_out_the_master_and_the_instance_that_inherit_a_formula_
 fn a_write_works_out_the_cells_of_the_document_and_of_a_style_that_name_a_page() {
     let rated = StyleBuilder::new().name("Rated").formula("LineWeight", "Pages[Plan]!Sheet.3!Width*2", "10");
     let mut doc = DocBuilder::new()
-        .style(1, rated)
+        .style(7, rated)
         .page(1, PageBuilder::new().name("Plan").shape(ShapeBuilder::new(3).cell("Width", "5")))
         .page(2, PageBuilder::new().name("Other"))
         .build();
@@ -305,7 +305,7 @@ fn a_write_works_out_the_cells_of_the_document_and_of_a_style_that_name_a_page()
     let mut s = session_of(doc);
     exact(&mut s, "sheet.set_cell", json!({"page": 1, "id": 3, "cell": "Width", "formula": "7"}), |s| {
         assert_eq!(run(s, "sheet.cell", json!({"document": true, "cell": "User.Total.Value"}))["value"], json!(21.0), "the document's cell");
-        assert_eq!(run(s, "sheet.cell", json!({"style": 1, "cell": "LineWeight"}))["value"], json!(14.0), "the style's cell");
+        assert_eq!(run(s, "sheet.cell", json!({"style": 7, "cell": "LineWeight"}))["value"], json!(14.0), "the style's cell");
     });
 }
 

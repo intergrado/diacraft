@@ -1,23 +1,25 @@
 //! A stencil file that is open in a session.
 
+mod named;
+
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use diacraft_doc::{Document, Master, Resolver};
-use diacraft_native::LazyPackage;
 use serde_json::{Value, json};
 
 use crate::draw::worked::Worked;
 use crate::file::FileStamp;
 use crate::memory::Hold;
-use crate::stencil::bring::{Identity, guid_key};
+use crate::stencil::bring::{Identities, Identity};
 use crate::stencil::bundled_rows::{self, Bundled};
 use crate::stencil::icon::{self, IconProblem};
 use crate::stencil::search;
 
-use super::{Facts, IconState, Listing, MAX_KEY_NAME, MAX_LISTED_MASTERS, MasterEntry, ModelCost, alone};
+use super::read_master::ReadMaster;
+use super::{Facts, IconState, LazyFile, Listing, MAX_KEY_NAME, MAX_LISTED_MASTERS, MasterEntry, ModelCost};
 
 /// How many of a master's shapes are looked at for its help entry.
 const HELP_SHAPES: usize = 64;
@@ -49,18 +51,19 @@ pub struct OpenedStencil {
     pub(super) by_id: HashMap<u32, usize>,
     /// Masters whose `ID` an earlier master has: not addressable, and not listed.
     pub(super) ignored: usize,
-    /// How many masters of the model have each `UniqueID`, and each `BaseID` (as [`guid_key`] makes them), for the master matching.
-    pub(super) unique_counts: HashMap<String, u32>,
-    pub(super) base_counts: HashMap<String, u32>,
+    /// How many masters of the model have each id, for the master matching.
+    pub(super) identities: Identities,
+    /// The masters the last master asked for names by `USE()`, so that asking for it again does not read them again ([`OpenedStencil::source`]).
+    named: Mutex<Option<NamedMasters>>,
 }
 
 /// What an opened stencil's masters are had from.
 #[derive(Debug)]
 enum Model {
-    /// The document a `.vssx` or `.vssm` reads as, whole.
+    /// A document: that of a stencil open for editing, or the drawing whose own masters are listed.
     Whole(Arc<Document>),
-    /// A `.diacraft-stencil` file kept as its bytes, and what is kept of each master beside its entry, in the entries' order.
-    Lazy { file: Box<LazyPackage>, facts: Vec<Facts> },
+    /// A stencil file kept as its bytes, and what is kept of each master beside its entry, in the entries' order.
+    Lazy { file: LazyFile, facts: Vec<Facts> },
 }
 
 /// What a stencil that is made again from its document says of itself ([`OpenedStencil::remade`]).
@@ -81,6 +84,9 @@ pub enum IconError {
     None,
     Problem(IconProblem),
 }
+
+/// The place in the file of a master asked for, it and the masters it names in the file's order, where it is among them, and the bytes of model they take.
+type NamedMasters = (usize, Vec<ReadMaster>, usize, u64);
 
 impl OpenedStencil {
     /// The stencil the document `doc` is. The entries of its masters are worked out here, once.
@@ -129,7 +135,7 @@ impl OpenedStencil {
         self.canonical.as_deref()
     }
 
-    /// The stencil that is the lazy package `file`, whose masters a checked open handed to `listing`. `cost.memory_bytes` is what it
+    /// The stencil that is the file `file`, whose masters a checked open handed to `listing`. `cost.memory_bytes` is what it
     /// holds beside the masters it keeps parsed.
     pub(crate) fn lazy(
         id: String,
@@ -137,11 +143,11 @@ impl OpenedStencil {
         canonical: Option<PathBuf>,
         file_bytes: u64,
         cost: ModelCost,
-        file: LazyPackage,
+        file: LazyFile,
         mut listing: Listing,
     ) -> OpenedStencil {
         let facts = std::mem::take(&mut listing.facts);
-        OpenedStencil::made(id, name, canonical, file_bytes, cost, Model::Lazy { file: Box::new(file), facts }, listing)
+        OpenedStencil::made(id, name, canonical, file_bytes, cost, Model::Lazy { file, facts }, listing)
     }
 
     fn made(id: String, name: String, canonical: Option<PathBuf>, file_bytes: u64, cost: ModelCost, model: Model, listing: Listing) -> OpenedStencil {
@@ -159,8 +165,8 @@ impl OpenedStencil {
             entries: listing.entries,
             by_id: listing.by_id,
             ignored: listing.ignored,
-            unique_counts: listing.unique_counts,
-            base_counts: listing.base_counts,
+            identities: listing.identities,
+            named: Mutex::new(None),
         }
     }
 
@@ -169,7 +175,7 @@ impl OpenedStencil {
     pub fn memory_bytes(&self) -> u64 {
         match &self.model {
             Model::Whole(_) => self.cost.memory_bytes,
-            Model::Lazy { file, .. } => self.cost.memory_bytes.saturating_add(file.cached().bytes),
+            Model::Lazy { file, .. } => self.cost.memory_bytes.saturating_add(file.kept_bytes()).saturating_add(self.named_bytes()),
         }
     }
 
@@ -186,34 +192,40 @@ impl OpenedStencil {
     /// # Errors
     /// In words: the part could not be read.
     pub fn master(&self, entry: &MasterEntry) -> Result<Arc<Master>, String> {
-        let missing = || "the stencil file holds no such master".to_owned();
+        let missing = || crate::said!("the stencil file holds no such master").to_owned();
         match &self.model {
             Model::Whole(doc) => doc.masters.get(entry.position).cloned().ok_or_else(missing),
-            Model::Lazy { file, .. } => {
-                // A master too large to be kept is read each time it is asked for, and only where there is room for it now.
-                let large = file.master_bytes(entry.position);
-                let room = (large > diacraft_native::CACHED_BYTES).then(crate::memory::reserve_read_brief);
-                if room.as_ref().is_some_and(|room| large > room.bytes()) {
-                    return Err("there is not enough memory for it. Close a stencil or a drawing and try again".to_owned());
-                }
-                let read = file.master(entry.position);
-                self.hold.set(self.memory_bytes());
-                read.map_err(|e| format!("the master could not be read from the stencil file: {e}"))
-            }
+            Model::Lazy { file, .. } => self.read(entry, file).map(|read| read.master),
         }
     }
 
-    /// A document that holds the master of `entry` and what a drawing takes of the stencil beside it (its styles, colours and fonts), and where the
-    /// master is in it: what a drop and Change Shape bring in.
+    /// Reads the master of `entry` from `file`, the stencil's own, or gives the kept one.
+    ///
+    /// # Errors
+    /// In words: the part could not be read, or there is no room for it.
+    fn read(&self, entry: &MasterEntry, file: &LazyFile) -> Result<ReadMaster, String> {
+        // A master too large to be kept is read each time it is asked for, and only where there is room for it now.
+        let large = file.master_bytes(entry.position);
+        let room = (large > file.most_kept()).then(crate::memory::reserve_read_brief);
+        if room.as_ref().is_some_and(|room| large > room.bytes()) {
+            return Err("there is not enough memory for it. Close a stencil or a drawing and try again".to_owned());
+        }
+        let read = file.read(entry.position);
+        self.hold.set(self.memory_bytes());
+        read
+    }
+
+    /// A document that holds the master of `entry`, those its formulas name by `USE()`, and what a drawing takes of the stencil beside them (its styles, colours and fonts, and the
+    /// relationships and stand-ins of those masters), and where the master of `entry` is in it: what a drop and Change Shape bring in.
     ///
     /// # Errors
     /// As [`OpenedStencil::master`].
     pub(crate) fn source(&self, entry: &MasterEntry) -> Result<(Cow<'_, Document>, usize), String> {
         match &self.model {
             Model::Whole(doc) => Ok((Cow::Borrowed(doc.as_ref()), entry.position)),
-            Model::Lazy { file, .. } => {
-                let master = self.master(entry)?;
-                Ok((Cow::Owned(alone(file.skeleton(), &master)), 0))
+            Model::Lazy { file, facts } => {
+                let (masters, position) = self.with_named(entry, file, facts)?;
+                Ok((Cow::Owned(file.document_of(masters)), position))
             }
         }
     }
@@ -355,7 +367,7 @@ impl OpenedStencil {
     }
 
     /// The master a person or a program means by `key`: its `ID` (a whole number, as text) or its name, in any case, with spaces and
-    /// underscores alike; an `ID` wins over a name. The first of several masters with one name is the one.
+    /// underscores alike; an `ID` wins over a name, and a `Name` over a `NameU`. The first of several masters with one name is the one.
     pub fn find(&self, key: &str) -> Option<&MasterEntry> {
         if key.len() > 256 {
             return None;
@@ -369,11 +381,10 @@ impl OpenedStencil {
         let simple = |text: &str| text.trim().to_lowercase().replace(['_', '-'], " ");
         let wanted = simple(key);
         // A name longer than a key can be is not looked at: a stencil of thousands of masters with names of megabytes costs a search nothing.
-        let named = |m: &MasterEntry| {
-            let [name_u, name] = self.names(m);
-            [Some(m.name.as_str()), name_u, name].into_iter().flatten().any(|n| n.len() <= MAX_KEY_NAME && simple(n) == wanted)
-        };
-        self.entries.iter().find(|m| named(m))
+        let is_wanted = |n: &str| n.len() <= MAX_KEY_NAME && simple(n) == wanted;
+        // By `Name` first, then by `NameU`: the old name of a renamed master finds it until another master has that as its `Name`.
+        let by_name = self.entries.iter().find(|m| is_wanted(&m.name) || self.names(m)[1].is_some_and(is_wanted));
+        by_name.or_else(|| self.entries.iter().find(|m| self.names(m)[0].is_some_and(is_wanted)))
     }
 
     /// The master with this `ID`, by one lookup (no name is looked at).
@@ -388,9 +399,7 @@ impl OpenedStencil {
             (None, Some(facts)) => (facts.unique_id.as_deref(), facts.base_id.as_deref()),
             (None, None) => (None, None),
         };
-        let (unique, base) = (unique.map(guid_key), base.map(guid_key));
-        let one = |counts: &HashMap<String, u32>, key: Option<String>| key.is_some_and(|k| counts.get(&k).copied() == Some(1));
-        Identity { unique_is_unique: one(&self.unique_counts, unique), base_is_unique: one(&self.base_counts, base) }
+        self.identities.identity(unique, base)
     }
 
     /// The master that has the icon of `entry`: of a stencil that keeps the file's bytes, its part is read only where the listing took an icon from it.

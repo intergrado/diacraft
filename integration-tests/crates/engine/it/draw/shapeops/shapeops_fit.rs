@@ -87,12 +87,12 @@ fn all_row_types(d: &Document, id: u32) -> Vec<String> {
 }
 
 /// The page path of every shown section of the shape, drawn as the rows say.
-fn drawn(d: &Document, id: u32) -> Vec<BezPath> {
+pub(crate) fn drawn(d: &Document, id: u32) -> Vec<BezPath> {
     (0..built(d, id).len()).map(|k| page_path(d, id, k)).collect()
 }
 
 /// The farthest a point of the paths `a` is from the paths `b`.
-fn stray_between(a: &[BezPath], b: &[BezPath]) -> f64 {
+pub(crate) fn stray_between(a: &[BezPath], b: &[BezPath]) -> f64 {
     let points: Vec<Point> =
         a.iter().flat_map(|p| p.segments().flat_map(|seg| (0..=40).map(move |k| seg.eval(f64::from(k) / 40.0))).collect::<Vec<_>>()).collect();
     points

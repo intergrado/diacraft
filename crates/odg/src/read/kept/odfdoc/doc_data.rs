@@ -4,11 +4,12 @@ use crate::error::OdgError;
 use crate::package::Package;
 use crate::read::elements::shapes::{element_cost, raw_element_in};
 use crate::read::kept::odfdoc::Container;
+use crate::read::styling::angle_units;
 use crate::read::styling::styles::File;
 use crate::read::values::names::{Names, Ns};
 use crate::read::{Reader, elements, values};
 use diacraft_container::xml::El;
-use diacraft_doc::{DefFamily, Definition, KeptStyle, MAX_DEFINITIONS, RawAttrs, RawElement, RawNode};
+use diacraft_doc::{DefFamily, Definition, KeptStyle, MAX_DEFINITIONS, RawAttrs, RawElement, RawNode, local_name};
 use diacraft_sheetxml::passthrough::raw_element;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -30,6 +31,8 @@ const FAMILIES: [(&str, DefFamily, &str); 6] = [
 /// The document's ODF data as the reader gathers it (`odfdoc.rs` says what is held where).
 #[derive(Default)]
 pub(crate) struct DocData {
+    /// A `draw:angle` with no unit in the definitions of the part being read is tenths of a degree (`angle_units.rs`).
+    pub bare_angles_are_tenths: bool,
     /// The named definitions, in file order.
     pub definitions: Vec<Definition>,
     /// How many of each family: the counters the cap is checked against, before a definition is made.
@@ -77,6 +80,28 @@ impl DocData {
             self.drawing_pages.entry(name.to_owned()).or_insert_with(|| Arc::clone(&element));
         }
         self.styles.push(KeptStyle { family: Arc::from(family), name: Arc::from(name), element });
+        Ok(())
+    }
+
+    /// Says on the graphic properties of the style held last that words stay on one line, in place of a value of the attribute that the standard does not know, giving the style the
+    /// properties where it has none (the default graphic style of a file of an older program). The prefix `fo` is declared on the properties where `declare`, for a
+    /// file whose names bind it to nothing.
+    pub(crate) fn state_no_wrap(&mut self, r: &mut Reader, declare: bool) -> Result<(), OdgError> {
+        let Some(kept) = self.styles.last_mut() else { return Ok(()) };
+        r.take_items(RECORD_ITEMS)?;
+        let element = Arc::make_mut(&mut kept.element);
+        let is_properties = |node: &RawNode| matches!(node, RawNode::Element(el) if local_name(&el.name) == "graphic-properties");
+        let at = element.children.iter().position(is_properties).unwrap_or_else(|| {
+            let prefix = element.name.split_once(':').map_or_else(String::new, |(prefix, _)| format!("{prefix}:"));
+            let name = Arc::from(format!("{prefix}graphic-properties"));
+            element.children.insert(0, RawNode::Element(RawElement { name, attrs: RawAttrs::new(), children: Vec::new() }));
+            0
+        });
+        if let Some(RawNode::Element(properties)) = element.children.get_mut(at) {
+            let declared = declare.then_some(("xmlns:fo", crate::ns::FO));
+            let kept = properties.attrs.iter().filter(|(name, _)| *name != "fo:wrap-option");
+            properties.attrs = RawAttrs::from_pairs(kept.chain(declared).chain([("fo:wrap-option", "no-wrap")]));
+        }
         Ok(())
     }
 
@@ -158,7 +183,17 @@ impl DocData {
         *count += 1;
         r.take_items(RECORD_ITEMS.saturating_add(element_cost(el)))?;
         r.take_bytes(name.len())?;
-        let element = Arc::new(raw_element(el));
+        let mut element = raw_element(el);
+        if self.bare_angles_are_tenths && matches!(family, DefFamily::Gradient | DefFamily::Opacity) {
+            // Held in degrees with their unit, as every program reads them: what a copy, a new file and another document are written from.
+            if let Some(angle) = attrs.iter().find(|a| a.ns == Ns::Draw && a.local == "angle")
+                && let Some(spelled) = angle_units::in_degrees(angle.value)
+            {
+                element.attrs =
+                    RawAttrs::from_pairs(element.attrs.iter().map(|(name, value)| (name, if name == angle.name { spelled.as_str() } else { value })));
+            }
+        }
+        let element = Arc::new(element);
         self.hrefs.push(attrs.peek(Ns::Xlink, "href").and_then(|href| held_value(&element.attrs, href)));
         self.definitions.push(Definition { family: *family, name: Arc::from(name), element, bytes: None });
         Ok(true)

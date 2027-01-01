@@ -120,17 +120,19 @@ fn a_page_edge_drag_the_engine_refuses_keeps_the_page_and_says_why() {
 #[test]
 fn one_undo_takes_back_a_left_edge_drag_with_its_auto_size_and_its_carry() {
     let mut w = page_window();
-    run_command(&mut w, "page.auto_size", json!({"page": 1, "on": true}));
+    // The shape goes on first: turning Auto Size on makes whole sheets of this page of 8 by 6 in at once, an upright Letter sheet.
     let id = drop_rectangle(&mut w, 3.0, 3.0);
+    run_command(&mut w, "page.auto_size", json!({"page": 1, "on": true}));
     let before = setup(&mut w);
+    assert_eq!((before["width"].as_f64(), before["auto_size"].as_bool()), (Some(8.5), Some(true)), "{before}");
 
     drag_with(&mut w, (0.0, 1.0), (1.0, 1.0), Modifiers::COMMAND);
     let resized = setup(&mut w);
-    assert!(near(resized["width"].as_f64().unwrap(), 7.0), "{resized}");
+    assert!(near(resized["width"].as_f64().unwrap(), 7.5), "{resized}");
     assert_eq!(resized["auto_size"], false);
     let (x, _, width, _) = frame_of(&w, id);
     assert!(near(x + width / 2.0, 2.0), "the shape keeps its place on paper: one inch nearer the new left edge");
-    assert_eq!(w.state().session().history().unwrap().next_undo_label(), Some("Resize page"));
+    assert_eq!(w.state().session().history().unwrap().next_undo_label(), Some("Change Page Dimensions"));
 
     run_command(&mut w, "edit.undo", json!({}));
     assert_eq!(setup(&mut w), before, "the size and Auto Size come back together");

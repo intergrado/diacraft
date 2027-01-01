@@ -6,6 +6,12 @@
   <title>Lay out a diagram again · DiaCraft</title>
   <meta name="description" content="Let DiaCraft place the shapes of a page or a selection again as a flowchart, a hierarchy, a compact tree, a ring or a circle, and route the connectors anew." />
   <link rel="canonical" href="https://diacraft.dev/help/re-layout-a-page" />
+  <link rel="alternate" hreflang="en" href="https://diacraft.dev/help/re-layout-a-page" data-generated="i18n" />
+  <link rel="alternate" hreflang="de" href="https://diacraft.dev/de/help/re-layout-a-page" data-generated="i18n" />
+  <link rel="alternate" hreflang="es" href="https://diacraft.dev/es/help/re-layout-a-page" data-generated="i18n" />
+  <link rel="alternate" hreflang="fr" href="https://diacraft.dev/fr/help/re-layout-a-page" data-generated="i18n" />
+  <link rel="alternate" hreflang="pt-BR" href="https://diacraft.dev/pt-br/help/re-layout-a-page" data-generated="i18n" />
+  <link rel="alternate" hreflang="x-default" href="https://diacraft.dev/help/re-layout-a-page" data-generated="i18n" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="DiaCraft" />
   <meta property="og:title" content="Lay out a diagram again · DiaCraft" />
@@ -15,6 +21,11 @@
   <meta property="og:image:alt" content="DiaCraft diagramming software, illustrated with an octopus connecting shapes." />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
+  <meta property="og:locale" content="en_US" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="de_DE" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="es_ES" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="fr_FR" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="pt_BR" data-generated="i18n" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Lay out a diagram again · DiaCraft" />
   <meta name="twitter:description" content="Let DiaCraft place the shapes of a page or a selection again as a flowchart, a hierarchy, a compact tree, a ring or a circle, and route the connectors anew." />
@@ -25,7 +36,7 @@
   <link rel="icon" href="/assets/icon-32.png" type="image/png" sizes="32x32" />
   <link rel="apple-touch-icon" href="/assets/icon-180.png" />
   <link rel="manifest" href="/site.webmanifest" />
-  <link rel="preload" href="/assets/hashed/besley-roman.f57f2cfa6c84.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+  <link rel="preload" href="/assets/hashed/besley-roman.2c0b2ec8fc3f.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
   <link rel="stylesheet" href="/styles.css" />
   <script type="application/ld+json" data-generated="">
     {
@@ -94,7 +105,7 @@
             </table>
           </div>
           <p>Rest the pointer on a tile to <a href="/help/align-and-space-shapes.html#preview">see the layout on the page</a> before you press it. With the keyboard, Down (↓ on a Mac) moves through the tiles and Enter (↩ on a Mac) runs the tile that has the focus.</p>
-          <p>The layout is one step, called Lay Out Shapes: Ctrl+Z (⌘Z on a Mac) puts every shape back. The top-left corner of the diagram stays where it was. Re-Layout Page and More Layout Options are greyed while the drawing has no shapes to lay out.</p>
+          <p>The layout is one step, called Lay Out Shapes: Ctrl+Z (⌘Z on a Mac) puts every shape back. The top-left corner of the diagram stays where it was. Re-Layout Page and More Layout Options are grayed while the drawing has no shapes to lay out.</p>
         </section>
         <section id="what-moves">
           <h2>What moves and what stays</h2>
@@ -104,7 +115,7 @@
             <li>Shapes inside a container move with the container, and a callout tied to a shape moves with the shape.</li>
             <li>A shape that lands inside a container joins it, and one that lands outside its container leaves it, as when you move it by hand.</li>
             <li>A shape on a locked layer stays where it is. A connector on a locked layer keeps its glue and its route.</li>
-            <li>Other connectors are glued again at the points that face each other, and routed again.</li>
+            <li>Connectors keep the points you gave them: an end glued to a connection point stays on that point, and an end glued to the whole shape stays so. Each connector is routed again.</li>
             <li>With Auto Size on, or <strong>Enlarge page to fit drawing</strong> ticked in Configure Layout, the page grows to hold the diagram.</li>
           </ul>
         </section>
@@ -119,17 +130,14 @@
             <li>whether the page grows to fit the drawing;</li>
             <li>whether the settings go to the selection or the page.</li>
           </ul>
+          <p>With the settings going to the selection, the style and look of the connectors are written to the selected connectors only. A connector between two selected shapes that you did not select keeps its style.</p>
           <p>A preview shows the result before you choose <strong>OK</strong> or <strong>Apply</strong>.</p>
           <p>The page keeps the style you chose, so a later layout starts from it.</p>
           <p>The arrow at the lower right of the Layout group, Layout &amp; Routing, opens Page Setup on its <strong>Layout and Routing</strong> tab. The tab sets how the page's connectors are routed and where they jump.</p>
         </section>
         <section id="connectors">
           <h2>The connectors</h2>
-          <p>Connectors beside Re-Layout Page sets the style of the connectors selected, or of new connectors on the page, and turns line jumps on and off. See Connector styles and line jumps.</p>
-        </section>
-        <section id="not-yet">
-          <h2>Limits</h2>
-          <p>A tile does not show its layout on the page while the pointer rests on it.</p>
+          <p>Connectors beside Re-Layout Page sets the style of the connectors selected, or of the page when none is, and turns line jumps on and off. See Connector styles and line jumps.</p>
         </section>
       </article>
       <aside class="rail">
@@ -140,7 +148,6 @@
             <li><a href="#what-moves"><span>What moves and what stays</span></a></li>
             <li><a href="#options"><span>More choices</span></a></li>
             <li><a href="#connectors"><span>The connectors</span></a></li>
-            <li><a href="#not-yet"><span>Limits</span></a></li>
           </ol>
         </nav>
       </aside>
@@ -161,7 +168,7 @@
     <div class="wrap foot-inner foot-block">
       <div class="foot-brand">
         <a class="brand" href="/"><img src="/assets/icon-64.png" alt="" width="64" height="64" loading="lazy" />DiaCraft</a>
-        <p>Free diagram software for Linux, Windows, macOS and the browser. Open source, under the MIT or Apache 2.0 licence.</p>
+        <p>Free diagram software for Linux, Windows, macOS and the browser. Open source, under the MIT or Apache 2.0 license.</p>
       </div>
       <nav aria-label="Footer">
         <div><p class="label">Product</p><a href="/features.html">Features</a><a href="/feature-comparison.html">Feature comparison</a><a href="/vsdx-editor.html">Visio alternative</a><a href="/#download">Downloads</a><a href="/browser.html">In your browser</a><a href="/changelog.html">Changelog</a></div>
@@ -169,6 +176,7 @@
         <div><p class="label">Guides</p><a href="/guides/">All guides</a><a href="/guides/getting-started.html">First diagram</a><a href="/guides/file-formats.html">File formats</a><a href="/guides/native-format.html">Native format</a><a href="/guides/command-line.html">Command line</a><a href="/guides/agents.html">AI agents</a></div>
         <div><p class="label">Project</p><a data-repo="" href="https://github.com/intergrado/diacraft" referrerpolicy="strict-origin">GitHub</a><a data-repo="/issues" href="https://github.com/intergrado/diacraft/issues" referrerpolicy="strict-origin">Issues</a><a href="/privacy.html">Privacy</a></div>
       </nav>
+    <nav class="languages" aria-label="Languages" data-generated="i18n"><a href="/help/re-layout-a-page.html" hreflang="en" lang="en" aria-current="page">English</a> <a href="/de/help/re-layout-a-page.html" hreflang="de" lang="de">Deutsch</a> <a href="/es/help/re-layout-a-page.html" hreflang="es" lang="es">Español</a> <a href="/fr/help/re-layout-a-page.html" hreflang="fr" lang="fr">Français</a> <a href="/pt-br/help/re-layout-a-page.html" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a></nav>
       <p class="legal">Visio is a trademark of the Microsoft group of companies. OpenDocument Format (ODF) is an OASIS Standard. LibreOffice is a registered trademark of The Document Foundation. OpenOffice and Apache OpenOffice are registered trademarks of The Apache Software Foundation. ArchiMate is a registered trademark of The Open Group. UML and BPMN are trademarks of the Object Management Group. draw.io is a registered trademark of draw.io Ltd. DiaCraft is not affiliated with or endorsed by Microsoft, OASIS, The Document Foundation, The Apache Software Foundation, The Open Group, the Object Management Group or draw.io Ltd. Excalidraw is a trademark of Excalidraw s.r.o.; DiaCraft is not affiliated with or endorsed by Excalidraw s.r.o.</p>
     </div>
   </footer>

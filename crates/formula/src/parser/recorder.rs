@@ -1,5 +1,7 @@
 //! What [`crate::reference_spans`] has the parser note as it reads: where each reference and each part of a path sits in the source.
 
+use std::ops::Range;
+
 use crate::{PathQualifier, Qualifier, QualifierChain, QuotedQualifier, RefSpan, Segment, SegmentSpan};
 
 /// What [`crate::reference_spans`] has the parser note as it reads: where each reference and each part of a path sits in the source. A parse that notes nothing
@@ -16,9 +18,22 @@ pub(crate) struct Recorder {
     pub(super) quoted: Option<Vec<QuotedQualifier>>,
     /// The qualifiers of each name chain begun, in the order they began, listed for [`crate::qualifier_chains`] alone; a chain with none is empty.
     pub(super) chains: Option<Vec<QualifierChain>>,
+    /// The first byte of each blank outside ASCII that is passed over, in the order of the text, listed for [`crate::plain_blanks`] alone.
+    pub(super) blanks: Option<Vec<usize>>,
 }
 
 impl Recorder {
+    /// Lists the blanks outside ASCII of `source` at `place`, which is white space. A text the parser goes back over is read once: what it passed is listed already.
+    pub(super) fn note_blanks(&mut self, source: &str, place: Range<usize>) {
+        let (Some(blanks), Some(text)) = (self.blanks.as_mut(), source.get(place.clone())) else { return };
+        for (at, _) in text.char_indices().filter(|(_, blank)| !blank.is_ascii()) {
+            let at = place.start.saturating_add(at);
+            if blanks.last().is_none_or(|last| *last < at) {
+                blanks.push(at);
+            }
+        }
+    }
+
     /// Takes the place of a chain that begins, when chains are listed.
     pub(super) fn open_chain(&mut self) -> Option<usize> {
         let chains = self.chains.as_mut()?;

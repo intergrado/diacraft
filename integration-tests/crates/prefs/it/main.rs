@@ -16,3 +16,8 @@ mod prefs;
 mod prefs_files;
 mod prefs_fuzz;
 mod recent;
+
+/// An absolute path of the platform the test runs on: the path itself on Unix, `C:` before its slashes on Windows.
+pub(crate) fn absolute(path: &str) -> String {
+    if cfg!(windows) { format!("C:{}", path.replace('/', "\\")) } else { path.to_owned() }
+}

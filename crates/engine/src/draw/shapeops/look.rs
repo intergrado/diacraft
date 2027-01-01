@@ -16,6 +16,7 @@ use diacraft_doc::{
 };
 use diacraft_formula::Expr;
 
+use crate::draw::worked::Worked;
 use crate::draw::{Problem, Reader};
 
 /// The sections whose rows are copied, as the shape reads them: the formatting of the shape's fill and line, and the formatting of its text.
@@ -74,8 +75,10 @@ fn effective_links(res: &Resolver<'_>, at: &ShapeRef) -> Links {
     Links { line: own.line.or(master.line), fill: own.fill.or(master.fill), text: own.text.or(master.text) }
 }
 
-/// The text the shape shows: its own, or when it has none its master shape's, whose fields show the shape's own rows.
-fn text_of(res: &Resolver<'_>, at: &ShapeRef) -> Option<Arc<Text>> {
+/// The text the shape shows: its own, or when it has none its master shape's, whose fields show the shape's own rows, worked out as
+/// the picture draws them.
+fn text_of(worked: &Worked<'_>, at: &ShapeRef) -> Option<Arc<Text>> {
+    let res = worked.resolver();
     let shape = res.shape(at)?;
     if let Some(own) = &shape.text {
         return Some(Arc::clone(own));
@@ -84,7 +87,7 @@ fn text_of(res: &Resolver<'_>, at: &ShapeRef) -> Option<Arc<Text>> {
         Ok(Some(step)) => res.shape(&step.shape).and_then(|m| m.text.clone()),
         _ => None,
     }?;
-    Some(diacraft_calc::inherited_text(res, at, &master))
+    Some(worked.inherited_text(at, &master))
 }
 
 /// The text with each field replaced by the text it shows at that moment: the runs and markers stay.
@@ -102,10 +105,13 @@ fn flattened(text: &Text) -> Text {
 
 /// The names of the direct cells that are copied: those of the three families the catalogue lists, and `LayerMember`.
 fn copied_names() -> Vec<&'static str> {
-    let mut names: Vec<&'static str> = listed_cells()
-        .filter(|(section, _, class)| section.is_none() && matches!(class, CellClass::FillFamily | CellClass::LineFamily | CellClass::TextFamily))
-        .map(|(_, name, _)| name)
-        .collect();
+    names_of(|class| matches!(class, CellClass::FillFamily | CellClass::LineFamily | CellClass::TextFamily))
+}
+
+/// The names of the direct cells of the families `wanted` takes, and `LayerMember`.
+fn names_of(wanted: impl Fn(&CellClass) -> bool) -> Vec<&'static str> {
+    let mut names: Vec<&'static str> =
+        listed_cells().filter(|(section, _, class)| section.is_none() && wanted(class)).map(|(_, name, _)| name).collect();
     names.push("LayerMember");
     names
 }
@@ -158,23 +164,33 @@ pub(super) fn section_units(section: &Section) -> usize {
     rows.saturating_add(1).saturating_add(section.cells.len())
 }
 
+/// The links of the shape whose formatting a made shape takes: a picture's look is that of a new rectangle, the root style's white fill and black line, with the
+/// picture's own text style.
+fn links_of(res: &Resolver<'_>, at: &ShapeRef, plain: bool) -> Links {
+    let own = effective_links(res, at);
+    if plain { Links { line: Some(0), fill: Some(0), text: own.text.or(Some(0)) } } else { own }
+}
+
 /// What the produced shapes take from the shape at `at`; `with_text` says whether the command gives text. A section that is more than a command copies is refused.
 pub(super) fn capture(reader: &Reader<'_>, at: &ShapeRef, with_text: bool) -> Result<Look, Problem> {
     let res = reader.resolver();
     let sheet = SheetRef::Shape(at.clone());
-    let mut look = Look { links: effective_links(res, at), ..Look::default() };
-    for name in copied_names() {
+    let plain = super::picture::is_picture(reader, at);
+    let mut look = Look { links: links_of(res, at, plain), ..Look::default() };
+    // A picture's look takes the text's cells alone: its line and fill are those of a new rectangle.
+    let names = if plain { names_of(|class| matches!(class, CellClass::TextFamily)) } else { copied_names() };
+    for name in names {
         if let Some(cell) = res.resolve(&sheet, &CellAddr::direct(name)).and_then(|found| copied(&found)) {
             look.cells.push((CellName::new(name), cell));
         }
     }
     // A command that gives no text (Fragment) gives no `Character`, `Paragraph` or `Tabs` rows either: they are the text's.
     let wanted = if with_text { SECTIONS.len() } else { SECTIONS_OF_THE_SHAPE };
-    for name in SECTIONS.iter().take(wanted) {
+    for name in SECTIONS.iter().take(wanted).skip(if plain { SECTIONS_OF_THE_SHAPE } else { 0 }) {
         look.sections.extend(section_copy(res, &sheet, name)?);
     }
     if with_text {
-        look.text = text_of(res, at).map(|t| Arc::new(flattened(&t)));
+        look.text = text_of(reader.worked(), at).map(|t| Arc::new(flattened(&t)));
     }
     look.ties = super::ties::carried(reader, &sheet);
     Ok(look)

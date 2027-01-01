@@ -15,6 +15,9 @@ use diacraft_fonts::FontDb;
 use diacraft_fonts::synth::SynthFont;
 use diacraft_testkit::build::{DocBuilder, PageBuilder, ShapeBuilder};
 
+use crate::support::odg_build::{Dir, part_of};
+use crate::support::{DOCUMENT_PART, PAGE_PART};
+
 /// The setting is the process's: the tests of this file take turns (nextest gives each a process of its own; a plain `cargo test` does not).
 static SETTING: Mutex<()> = Mutex::new(());
 
@@ -142,4 +145,49 @@ fn the_default_face_the_query_names_is_in_the_shared_database_and_the_query_neve
     assert_eq!(said(&unnamed), None, "a database with no face has no name to give");
     set_measure_fonts(None);
     assert_eq!(said(&unnamed), bundled);
+}
+
+/// A saved drawing names the family of a text and says whether it is bold. The weight that a variable font is set to for it is the renderer's: the parts that
+/// hold the text are the same whether the family is such a font or the machine has none of that name.
+#[test]
+fn a_saved_drawing_takes_nothing_from_the_weight_its_font_is_drawn_at() {
+    let _only = SETTING.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let label = |id: u32, y: &str, style: &str| {
+        ShapeBuilder::new(id)
+            .cell("PinX", "3")
+            .cell("PinY", y)
+            .cell("Width", "2")
+            .cell("Height", "1")
+            .text("ab")
+            .row_cell("Character", None, RowKey::Ix(0), "Font", "Em")
+            .row_cell("Character", None, RowKey::Ix(0), "Style", style)
+    };
+    let mut variable = FontDb::bundled();
+    assert_eq!(variable.add_font_data(SynthFont::new("Em").ascii(500).weights(100, 100, 900).build()).added, 1);
+    let variable = Arc::new(variable);
+    let dir = Dir::new();
+    for (name, parts) in
+        [("a.vsdx", &[DOCUMENT_PART, PAGE_PART.trim_start_matches('/')][..]), ("a.odg", &["content.xml", "styles.xml"]), ("a.drawio", &[])]
+    {
+        let saved = |fonts: Option<Arc<FontDb>>| {
+            set_measure_fonts(fonts);
+            let drawing = DocBuilder::new().page(1, PageBuilder::new().shape(label(1, "6", "0")).shape(label(2, "3", "1"))).build();
+            let mut session = diacraft_engine::Session::with_test_document(drawing).unwrap();
+            let path = dir.path(name);
+            session.execute("file.save_as", &serde_json::json!({"path": path})).unwrap();
+            set_measure_fonts(None);
+            let bytes = std::fs::read(&path).unwrap();
+            if parts.is_empty() {
+                return vec![String::from_utf8(bytes).unwrap()];
+            }
+            if name.ends_with(".odg") {
+                return parts.iter().map(|part| part_of(&bytes, part)).collect();
+            }
+            let package = diacraft_opc::Package::read(&bytes, &diacraft_opc::Limits::default()).unwrap();
+            parts.iter().map(|part| String::from_utf8(package.part(&format!("/{part}")).expect("the part").to_vec()).unwrap()).collect()
+        };
+        let (with, without) = (saved(Some(Arc::clone(&variable))), saved(None));
+        assert!(with.iter().any(|part| part.contains("Em")), "{name} names the family");
+        assert_eq!(with, without, "{name}");
+    }
 }

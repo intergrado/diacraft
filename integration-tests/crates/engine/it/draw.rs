@@ -14,6 +14,7 @@ pub(crate) mod data_graphic;
 pub(crate) mod decor;
 pub(crate) mod find;
 pub(crate) mod group;
+pub(crate) mod handwriting;
 pub(crate) mod layers;
 pub(crate) mod page;
 pub(crate) mod pen;

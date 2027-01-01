@@ -7,6 +7,8 @@ use serde_json::{Value, json};
 pub(crate) struct Ask {
     pub page: u32,
     pub at: Option<(f64, f64)>,
+    /// The name of the step, where the way the paste was asked has one (Paste Special); `None` leaves the command's own.
+    pub step: Option<&'static str>,
 }
 
 impl Ask {
@@ -16,6 +18,9 @@ impl Ask {
         if let (Some((x, y)), Some(map)) = (self.at, params.as_object_mut()) {
             map.insert("x".to_owned(), json!(x));
             map.insert("y".to_owned(), json!(y));
+        }
+        if let (Some(step), Some(map)) = (self.step, params.as_object_mut()) {
+            map.insert("label".to_owned(), json!(step));
         }
         params
     }

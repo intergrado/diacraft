@@ -1,10 +1,10 @@
-//! The phases in which the links of a shape are set in its `Hyperlink` rows.
+//! The phases in which the links of a shape, or of a page itself, are set in its `Hyperlink` rows, and the rows that are written anew as links to a page.
 
-use diacraft_doc::{CellAddr, CellEdit, Document, Row, RowKey, ShapeRef, SheetRef, Value};
+use diacraft_doc::{CellAddr, CellEdit, Document, Resolver, Row, RowKey, ShapeRef, SheetRef, Value};
 
-use super::{Link, LinkSpec, address_turns, check_text, fresh_name, key, read_links_at};
-use crate::draw::link_page_ref::sub_address_edit;
-use crate::draw::{Problem, row_names, shape_mut};
+use super::{Holder, Link, LinkSpec, address_turns, check_text, fresh_name, key, read_sheet_links};
+use crate::draw::link_page_ref::{reads_ours, sub_address_edit};
+use crate::draw::{Problem, row_names, write_cells};
 
 /// The links a set makes and the rows it leaves out.
 pub(super) struct PlannedLinks<'a> {
@@ -12,15 +12,31 @@ pub(super) struct PlannedLinks<'a> {
     pub(super) gone: Vec<&'a String>,
 }
 
+/// Writes the named row of each shape of the page anew as a link to the page `sub_address` names: its address and description empty, its name, its place and its other cells as
+/// they were, and every other row untouched.
+pub(crate) fn rewrite_rows(doc: &mut Document, page: u32, rows: &[(ShapeRef, String)], sub_address: &str) -> Result<(), Problem> {
+    let mut writes = Vec::new();
+    for (at, name) in rows {
+        let sheet = SheetRef::Shape(at.clone());
+        let current = read_sheet_links(doc, &sheet)?;
+        let was = current.iter().find(|link| link.name == *name).ok_or_else(|| Problem::failed("the link's row went away"))?;
+        let link = Link { description: String::new(), address: String::new(), sub_address: sub_address.to_owned(), ..was.clone() };
+        writes.extend(link_writes(doc, &sheet, &current, &[(link, false)]));
+    }
+    let changed: Vec<(SheetRef, CellAddr)> = writes.iter().map(|(sheet, addr, _)| (sheet.clone(), addr.clone())).collect();
+    write_cells(doc, writes)?;
+    crate::draw::settle::settle_cells(doc, page, changed)
+}
+
 /// What each spec makes: the link as the row will hold it, and whether the row is new.
 pub(super) fn plan_links<'a>(
     doc: &Document,
-    at: &ShapeRef,
+    sheet: &SheetRef,
     current: &[Link],
     names: &'a [String],
     specs: &[LinkSpec],
 ) -> Result<PlannedLinks<'a>, Problem> {
-    let taken = row_names::taken(doc, at, "Hyperlink", names.iter().map(String::as_str));
+    let taken = row_names::taken_on(doc, sheet, "Hyperlink", names.iter().map(String::as_str));
     let mut finals: Vec<(Link, bool)> = Vec::with_capacity(specs.len());
     let mut made: Vec<String> = Vec::new();
     for (n, spec) in specs.iter().enumerate() {
@@ -33,15 +49,12 @@ pub(super) fn plan_links<'a>(
             ("frame", &spec.frame),
         ] {
             if let Some(text) = text {
-                check_text(what, text).map_err(|p| Problem::bad(format!("link {label}: {}", p.message)))?;
+                check_text(what, text).map_err(|p| Problem::bad(format!("link {n}: {why}", n = label, why = p.message)))?;
             }
         }
         let (mut link, is_new) = match &spec.name {
             Some(name) => {
-                let kept = current
-                    .iter()
-                    .find(|l| l.name == *name)
-                    .ok_or_else(|| Problem::bad(format!("the shape has no link named {}", crate::error::shown(name))))?;
+                let kept = current.iter().find(|l| l.name == *name).ok_or_else(|| Holder::of(sheet).no_link_named(name))?;
                 if finals.iter().any(|(l, _)| l.name == *name) {
                     return Err(Problem::bad(format!("link {label}: {} is named twice", crate::error::shown(name))));
                 }
@@ -84,15 +97,16 @@ pub(super) fn plan_links<'a>(
 }
 
 /// The cells that change, in the order of the links.
-pub(super) fn link_writes(doc: &Document, at: &ShapeRef, current: &[Link], finals: &[(Link, bool)]) -> Vec<(SheetRef, CellAddr, CellEdit)> {
-    let sheet = SheetRef::Shape(at.clone());
+pub(super) fn link_writes(doc: &Document, sheet: &SheetRef, current: &[Link], finals: &[(Link, bool)]) -> Vec<(SheetRef, CellAddr, CellEdit)> {
     let mut writes: Vec<(SheetRef, CellAddr, CellEdit)> = Vec::new();
     let mut put = |name: &str, cell: &str, edit: CellEdit| {
         writes.push((sheet.clone(), CellAddr::in_row("Hyperlink", None, RowKey::name(name), cell), edit));
     };
     for (link, is_new) in finals {
         let was = current.iter().find(|l| l.name == link.name);
-        let turns = address_turns(was, link);
+        // A link that gains or loses its address has its sub-address written again, unless a person's own formula gives it.
+        let turns = address_turns(was, link)
+            && reads_ours(&Resolver::new(doc), sheet, &CellAddr::in_row("Hyperlink", None, RowKey::name(&link.name), "SubAddress"));
         let strings = [
             ("Description", &link.description, was.map(|l| &l.description)),
             ("Address", &link.address, was.map(|l| &l.address)),
@@ -122,21 +136,20 @@ pub(super) fn link_writes(doc: &Document, at: &ShapeRef, current: &[Link], final
     writes
 }
 
-/// The rows left out go first: the shape's own rows are taken away, and a row it takes from its master is marked deleted here.
-pub(super) fn remove_gone(doc: &mut Document, page: u32, at: &ShapeRef, gone: &[&String]) -> Result<(), Problem> {
+/// The rows left out go first: the sheet's own rows are taken away, and a row a shape takes from its master is marked deleted here.
+pub(super) fn remove_gone(doc: &mut Document, sheet: &SheetRef, gone: &[&String]) -> Result<(), Problem> {
     if gone.is_empty() {
         return Ok(());
     }
-    let shape = shape_mut(doc, page, &at.path).ok_or_else(|| Problem::failed("the shape went away"))?;
-    if shape.sheet.section(&key()).is_some() {
-        let mut counted = shape.counted_sheet();
+    let went_away = || Holder::of(sheet).went_away();
+    if doc.sheet_of(sheet).is_some_and(|held| held.section(&key()).is_some()) {
+        let mut counted = doc.counted_mut(sheet).ok_or_else(went_away)?;
         let section = counted.section_mut(&key()).map_err(|e| Problem::failed(e.to_string()))?;
         section.retain_rows(|row| !row.name.as_deref().is_some_and(|n| gone.iter().any(|g| g.as_str() == n)));
     }
-    let still: Vec<String> = read_links_at(doc, at)?.into_iter().map(|l| l.name).collect();
+    let still: Vec<String> = read_sheet_links(doc, sheet)?.into_iter().map(|l| l.name).collect();
     for name in gone.iter().filter(|g| still.contains(g)) {
-        let shape = shape_mut(doc, page, &at.path).ok_or_else(|| Problem::failed("the shape went away"))?;
-        let mut counted = shape.counted_sheet();
+        let mut counted = doc.counted_mut(sheet).ok_or_else(went_away)?;
         let row: &mut Row = counted.row_mut(&key(), &RowKey::name(name)).map_err(|e| Problem::failed(e.to_string()))?;
         row.del = true;
     }
@@ -144,10 +157,10 @@ pub(super) fn remove_gone(doc: &mut Document, page: u32, at: &ShapeRef, gone: &[
 }
 
 /// A section left with no row is no section.
-pub(super) fn drop_empty_section(doc: &mut Document, page: u32, at: &ShapeRef) {
-    if let Some(shape) = shape_mut(doc, page, &at.path)
-        && shape.sheet.section(&key()).is_some_and(|s| s.rows.is_empty() && s.cells.is_empty())
+pub(super) fn drop_empty_section(doc: &mut Document, sheet: &SheetRef) {
+    if doc.sheet_of(sheet).and_then(|held| held.section(&key())).is_some_and(|s| s.rows.is_empty() && s.cells.is_empty())
+        && let Some(mut counted) = doc.counted_mut(sheet)
     {
-        shape.counted_sheet().retain_sections(|s| s.name.as_str() != "Hyperlink");
+        counted.retain_sections(|s| s.name.as_str() != "Hyperlink");
     }
 }

@@ -15,9 +15,10 @@ mod solution_facts;
 mod stamp;
 mod write;
 
+use diacraft_doc::Document;
 use diacraft_opc::xml::El;
 
-pub(crate) use self::read::{Item, known_items};
+pub(crate) use self::read::{Item, Originals, item_of, known_items};
 pub(crate) use self::write::{Built, MacroRule, PicturePlace, build, data_element, data_version, same};
 pub(crate) use kind::Kind;
 pub(crate) use natively::Natively;
@@ -49,6 +50,12 @@ const ODF_OWN_FOLDER: &str = "diacraft/";
 /// A carried part may have **exactly** such a name (a drawing read from an `.odg` holding one could not be saved as a VSDX file); another spelling of it is refused as a
 /// reserved name is, since it would stand beside the part the writer makes and take its place where names are compared without case.
 const ODF_STAND_INS: [&str; 2] = ["meta.xml", "settings.xml"];
+
+/// Whether the data of the other formats that `doc` carries fits in a VSDX file: it is built as a save builds it, and held to what the part it goes in may take. A save that writes some of
+/// it as real VSDX carries a little less than this counts.
+pub fn carried_data_fits(doc: &Document) -> bool {
+    build(doc, MacroRule::Carry, &Natively::default()).is_ok()
+}
 
 /// Whether a part, by the name the package gives it (absolute, with its slash), may be one of DiaCraft's own: **under `/diacraft/`** (compared ASCII case-insensitively), not a folder and not a
 /// relationships part. A relationship of the type of a part of DiaCraft's own that leads anywhere else (a page, a master, the document) is no part of DiaCraft's, whatever it says: the

@@ -1,0 +1,29 @@
+[package]
+name = "diacraft-bpsim"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "DiaCraft reader and editor of BPSim 2.0, the standard's data of a process simulation: scenarios, times, costs and needs, kept whole within budgets"
+publish = false
+autotests = false
+
+[lints]
+workspace = true
+
+# Layer 3, a file format. It holds the data as the document model's tree of unknown elements (`doc`, layer 1) and gives its values in the types of the simulation (`sim`, standalone). It
+# knows no page, no shape and no command: the engine puts the tree into the drawing. A date with a time goes through jiff, as every date does.
+[dependencies]
+diacraft-doc = { workspace = true }
+diacraft-sim = { workspace = true }
+jiff = { workspace = true }
+
+[dev-dependencies]
+diacraft-container = { workspace = true }
+diacraft-sheetxml = { workspace = true }
+diacraft-testkit-base = { workspace = true }
+proptest = { workspace = true }
+
+[[test]]
+name = "it"
+path = "../../integration-tests/crates/bpsim/it/main.rs"

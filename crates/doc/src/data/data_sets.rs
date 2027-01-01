@@ -51,7 +51,7 @@ pub const MAX_DATA_ROWS: usize = 16_384;
 pub const MAX_ROW_LINKS: usize = 4_096;
 
 /// Most shapes one command links, unlinks or creates: as many as any command names, so that a selection is taken whole.
-pub const MAX_SHAPES_PER_DATA_COMMAND: usize = crate::MAX_SHAPES_NAMED;
+pub const MAX_SHAPES_PER_DATA_COMMAND: usize = crate::MAX_SHAPES_PER_PAGE;
 
 /// Most pairs one run of Link Data matches by, and a data set keeps (project rule).
 pub const MAX_LINK_RULES: usize = 8;

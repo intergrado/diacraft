@@ -1,11 +1,11 @@
 //! The Blocks listing: its own masters, then the thirteen connectors and lines it shares with Connectors (positions 29 to 41).
 //!
 //! * Our rule: a shared connector is one master with one identity, Connectors'. What Blocks' own measurements say differently is written on the instance a drop from Blocks
-//!   makes and never on the master: the 0.75 pt line, no layer, the US length of the Double tree square, the handle, point, text and menu places of the connectors that have them,
+//!   makes and never on the master: the 0.75 pt line, no layer, the handle, point, text and menu places of the connectors that have them,
 //!   and the fill. The six closed-body figures (Dotted line, Mid-arrow, Mid-arrow dotted, Arced arrow, Dot & arrow, Double arrowhead) drop filled white; the other seven drop with No Fill.
 //!   The cells are written by `hooks::blocks`, which a drop reaches with no table.
 
-use crate::stencil::hooks::blocks::{SHARED_WITH_BLOCKS, TREE_METRIC_MM, TREE_US_IN, blocks_copy};
+use crate::stencil::hooks::blocks::{SHARED_WITH_BLOCKS, blocks_copy};
 use crate::stencil::meta::{Size, Sizes};
 use crate::stencil::{Context, Member};
 
@@ -14,7 +14,11 @@ const SHARED: Context = Context { layers: Some(&[]), instance: Some(blocks_copy)
 
 static COPY: Context = SHARED;
 
-/// The Double tree square also has a US length of its own.
+/// The US length Blocks records for the Double tree square, in inches, and its metric one in millimetres.
+const TREE_US_IN: f64 = 0.75;
+const TREE_METRIC_MM: f64 = 20.0;
+
+/// The Double tree square is listed with both.
 static TREE_SQUARE: Context = Context {
     sizes: Some(Sizes::Observed {
         us: Some(Size { width: TREE_US_IN, height: 0.0 }),

@@ -1,6 +1,8 @@
 //! What dropping documents frees: [`Released::release`] lets go of the references one document holds, and says the bytes that this freed on top of what the ones before it did.
 
-use diacraft_doc::Document;
+use std::sync::Arc;
+
+use diacraft_doc::{Document, Page};
 
 use super::{Way, Weigh};
 
@@ -26,8 +28,24 @@ impl Released {
 
     /// Lets go of what `doc` holds, and gives what this freed: the bytes, and how many are characters. A document is to be let go of once.
     pub fn release(&mut self, doc: &Document) -> Freed {
+        self.freed(|w| w.document(doc, None))
+    }
+
+    /// Lets go of one reference to `page` that something other than a document holds, and gives what this freed: the page with all that is on it, when no other holds it. Each such reference is
+    /// to be let go of once.
+    pub fn release_page(&mut self, page: &Arc<Page>) -> Freed {
+        self.freed(|w| {
+            if w.take(page, None) {
+                w.page_head(page, None);
+                w.shape_lists(vec![(&page.shapes, None, 0)]);
+            }
+        })
+    }
+
+    /// What `let_go` frees.
+    fn freed(&mut self, let_go: impl FnOnce(&mut Weigh)) -> Freed {
         let (before, chars) = (self.w.total, self.w.chars);
-        self.w.document(doc, None);
+        let_go(&mut self.w);
         Freed { bytes: self.w.total.saturating_sub(before), chars: self.w.chars.saturating_sub(chars) }
     }
 }
@@ -37,3 +55,7 @@ impl Default for Released {
         Released::new()
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../../unit-tests/crates/sheetxml/src/model/weigh/released/tests.rs"]
+mod tests;

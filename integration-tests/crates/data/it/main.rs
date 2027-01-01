@@ -8,7 +8,9 @@
     reason = "the tests cast bounded counts, sizes and byte values"
 )]
 
+mod book_write;
 mod bounds;
+mod decoding;
 mod intake;
 mod linking;
 mod linking_seed;

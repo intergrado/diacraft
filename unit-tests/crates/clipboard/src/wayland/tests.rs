@@ -81,7 +81,7 @@ fn client() -> (Wayland, Gates) {
     let contents = Arc::<Mutex<()>>::default();
     let fake = Fake { listing: Arc::clone(&listing), contents: Arc::clone(&contents), listed, handed, breaks: AtomicBool::new(false) };
     let gates = Gates { listing, contents, listed: listed_by, handed: handed_by };
-    (Wayland { held: None, asking: Asking::new(Arc::new(fake)) }, gates)
+    (Wayland { held: None, asking: Asking::new(Arc::new(fake)), changes: None }, gates)
 }
 
 /// `call` made of `subject` in a thread of its own, and the subject back: a test whose call never ends fails.
@@ -180,7 +180,7 @@ fn a_call_that_breaks_does_not_leave_the_next_one_busy() {
     let (listed, _listed_by) = mpsc::channel();
     let (handed, _handed_by) = mpsc::channel();
     let fake = Fake { listing: Arc::default(), contents: Arc::default(), listed, handed, breaks: AtomicBool::new(true) };
-    let client = Wayland { held: None, asking: Asking::new(Arc::new(fake)) };
+    let client = Wayland { held: None, asking: Asking::new(Arc::new(fake)), changes: None };
     let (client, broke) = on(client, |c| c.formats(later()));
     assert_eq!(broke, Err(ClipboardError::Failed("the clipboard thread stopped".to_owned())));
     let (_, after) = on(client, |c| c.formats(later()));

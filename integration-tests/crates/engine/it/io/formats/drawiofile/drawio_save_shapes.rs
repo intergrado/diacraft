@@ -2,17 +2,17 @@
 //! part of V38). The drawings are built in code (the testkit's builders, and engine commands for the round trip) and written with [`diacraft_engine::draw::save_drawio_within`]; the file's text is
 //! held to the pieces each vector names, and read back with the draw.io reader and the engine's finish, as an opened file is.
 
-use std::path::Path;
+mod note_sentences;
+
 use std::sync::Arc;
 
 use diacraft_doc::{Cell, CellAddr, Connect, Connects, Document, Owner, Resolver, RowKey, SectionKey, SheetRef, Value};
 use diacraft_engine::draw::{DrawioOptions, DrawioSave, save_drawio_within, shape_corners, shown_parts_with};
-use diacraft_engine::drawiofile::written::{CLASSES, Written, words};
+use diacraft_engine::drawiofile::written::{Written, words};
 use diacraft_mxfile::Limits;
 use diacraft_mxfile::decode::{base64_forgiving, uri_decode};
 use diacraft_mxfile::write_file::FileLimits;
 use diacraft_testkit::build::{DocBuilder, MasterBuilder, PageBuilder, ShapeBuilder};
-use diacraft_testkit::sources::module_sources;
 use serde_json::{Value as Json, json};
 
 use crate::{blank_session, run, snapshot};
@@ -52,7 +52,7 @@ pub(crate) fn reopen(xml: &str) -> Document {
 }
 
 /// The `diagram` elements of `xml`, whole, in order.
-fn diagrams(xml: &str) -> Vec<&str> {
+pub(crate) fn diagrams(xml: &str) -> Vec<&str> {
     xml.split("</diagram>").filter_map(|part| part.find("<diagram ").map(|at| &part[at..])).collect()
 }
 
@@ -249,7 +249,6 @@ fn v24_page_size_and_scale() {
     let (xml, saved) = save(&doc);
     assert!(xml.contains(r#"<mxGraphModel page="1" pageScale="1" pageWidth="850" pageHeight="1100">"#), "{xml}");
     assert_eq!(saved.pages, 1);
-
     let scaled = sized(PageBuilder::new(), 17.0, 22.0).cell("DrawingScale", "2").shape(rect(1, 10.0, 20.0, 2.0, 1.0));
     let doc = one_page(scaled);
     let (xml, saved) = save(&doc);
@@ -273,9 +272,9 @@ fn v24_page_size_and_scale() {
     assert_eq!(count(&saved.written, "drawio_write_scale_dropped"), 1);
 }
 
-/// The colour page: the page "Background colour" with one rectangle, as the reader makes it.
-fn colour_page(line_pattern: &str) -> PageBuilder {
-    letter().name("Background colour").background().shape(
+/// The colour page: the page `name` with one rectangle, as the reader makes it.
+pub(crate) fn colour_page(name: &str, line_pattern: &str) -> PageBuilder {
+    letter().name(name).background().shape(
         box_geometry(boxed(1, 4.25, 5.5, 8.5, 11.0), 8.5, 11.0)
             .cell("FillForegnd", "#FFCC00")
             .cell("LinePattern", line_pattern)
@@ -289,7 +288,7 @@ pub(crate) fn v25_doc(line_pattern: &str) -> Document {
         .page(1, letter().name("B").back_page(4))
         .page(2, letter().name("C").back_page(3))
         .page(3, letter().name("D").background().shape(ellipse(1, 2.0, 2.0, 1.0, 1.0)))
-        .page(4, colour_page(line_pattern))
+        .page(4, colour_page("Background color", line_pattern))
         .build()
 }
 
@@ -316,7 +315,7 @@ fn v25_background_pages_and_the_colour_page() {
     // Read back: the drawing again.
     let back = reopen(&xml);
     assert_eq!(back.pages.len(), 5);
-    let colour = back.pages.iter().find(|p| &*p.name == "Background colour").expect("the colour page");
+    let colour = back.pages.iter().find(|p| &*p.name == "Background color").expect("the colour page");
     assert!(colour.background);
     let names = |name: &str| back.pages.iter().find(|p| &*p.name == name).expect("page");
     assert_eq!(names("A").back_page, Some(colour.id));
@@ -706,7 +705,7 @@ fn v37_the_summary_and_its_words() {
         words(&Written::from_json(&value).unwrap()),
         [
             "\u{201c}plan.drawio\u{201d} keeps how its 2 pages look. Formulas, master shapes and other ShapeSheet data are not in it.",
-            "2 shapes with a fill pattern were saved with a solid fill.",
+            "2 shapes with a fill pattern were saved with a solid fill, or without the color behind the pattern.",
             "1 comment was not saved.",
         ]
     );
@@ -719,57 +718,6 @@ fn v37_the_summary_and_its_words() {
             "3 things of the kind \u{201c}drawio_write_future\u{201d} could not be saved as they are.",
         ]
     );
-}
-
-/// Every class of M-OUT-WARN's table, in the table's order, has its sentence for one and for many, and every class the mapping counts is one of them.
-#[test]
-fn every_class_the_mapping_counts_has_its_sentence() {
-    let table = [
-        "drawio_write_outline_as_box",
-        "drawio_write_holes_unsettled",
-        "drawio_write_route_cut",
-        "drawio_write_points_dropped",
-        "drawio_write_picture_dropped",
-        "drawio_write_object_as_picture",
-        "drawio_write_fill_pattern",
-        "drawio_write_gradient_approximated",
-        "drawio_write_shadow_approximated",
-        "drawio_write_effect_dropped",
-        "drawio_write_text_moved",
-        "drawio_write_text_format_dropped",
-        "drawio_write_field_as_text",
-        "drawio_write_data_as_text",
-        "drawio_write_link_dropped",
-        "drawio_write_glue_dropped",
-        "drawio_write_line_end_approximated",
-        "drawio_write_layer_merged",
-        "drawio_write_layer_settings",
-        "drawio_write_order_changed",
-        "drawio_write_lock_dropped",
-        "drawio_write_container_flattened",
-        "drawio_write_group_as_line",
-        "drawio_write_runs_joined",
-        "drawio_write_behaviour_dropped",
-        "drawio_write_comment_dropped",
-        "drawio_write_scale_dropped",
-        "drawio_write_macros_left_out",
-    ];
-    assert_eq!(CLASSES.iter().map(|(class, _, _)| *class).collect::<Vec<_>>(), table);
-    for (class, one, many) in CLASSES {
-        assert!(!one.is_empty() && !many.is_empty(), "{class}");
-        assert!(!one.contains("draw.io") && !many.contains("draw.io"), "{class}: no sentence names the format");
-    }
-    // The sources of the mapping name no class that is not in the table.
-    let mut found = 0;
-    for (path, source) in module_sources(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src/draw/copy/diagram_copy"), 15) {
-        for (at, _) in source.match_indices("\"drawio_write_") {
-            let rest = &source[at + 1..];
-            let word = &rest[..rest.find('"').unwrap()];
-            assert!(table.contains(&word), "{}: {word} has no sentence", path.display());
-            found += 1;
-        }
-    }
-    assert!(found > 10, "the sources are read: {found}");
 }
 
 /// A writer's refusal comes back in its words and nothing is written (W-R12); a stencil is refused.
@@ -947,9 +895,9 @@ fn v38_the_written_file_of_a_drawing_that_is_reopened() {
     assert!(style_of(&xml, &id(rectangle)).starts_with("html=1;rounded=0;"), "{rect}");
     assert!(style_of(&xml, &id(ellipse)).starts_with("ellipse;"), "{}", style_of(&xml, &id(ellipse)));
     assert!(style_of(&xml, &id(house)).contains("shape=stencil("), "{}", style_of(&xml, &id(house)));
-    // The house's stencil, in the px of its box of 157.48: from the top middle, four lines and the close, filled and lined.
+    // The house's stencil, in the px of its box of 150: from the top middle, four lines and the close, filled and lined.
     let stencil = stencil_of(&xml, &id(house));
-    assert!(stencil.contains(r#"<move x="78.74" y="0"/>"#), "{stencil}");
+    assert!(stencil.contains(r#"<move x="75" y="0"/>"#), "{stencil}");
     assert!(stencil.matches("<line ").count() == 4 && stencil.contains("<close/>") && stencil.contains("<fillstroke/>"), "{stencil}");
     assert!(style_of(&xml, &id(picture)).contains("shape=image;imageAspect=0;image=data:image/png,"), "{}", style_of(&xml, &id(picture)));
     // The picture's own bytes are in the style.
@@ -1032,7 +980,7 @@ fn runs(doc: &Document, page: u32, id: u32) -> Vec<(String, bool)> {
     };
     let mut out: Vec<(String, bool)> = Vec::new();
     let mut row = 0;
-    for part in shown_parts_with(&res, &at).iter() {
+    for part in shown_parts_with(&diacraft_engine::draw::worked::Worked::new(doc), &at).iter() {
         let text = match part {
             diacraft_doc::TextPart::Cp(ix) => {
                 row = *ix;

@@ -260,7 +260,7 @@ impl Which {
             Which::Page(page) => json!({"page": page}),
             Which::MasterShape => json!({"master": 1, "id": 5}),
             Which::MasterPage => json!({"master": 1}),
-            Which::Style => json!({"style": 1}),
+            Which::Style => json!({"style": 7}),
             Which::Document => json!({"document": true}),
         }
     }
@@ -309,14 +309,14 @@ impl Base {
 
     fn document(self) -> Document {
         let master = MasterBuilder::new().name("Box").shape(ShapeBuilder::new(5).cell_u("Width", "1", "IN").cell_u("Height", "1", "IN"));
-        let mut doc = DocBuilder::new().master(1, master).style(1, StyleBuilder::new().name("S1"));
+        let mut doc = DocBuilder::new().master(1, master).style(7, StyleBuilder::new().name("S7"));
         for page in 1..=self.pages {
             let mut built = PageBuilder::new().name(&format!("Page-{page}"));
             for k in 0..self.shapes {
                 built = built.shape(ShapeBuilder::new(10 + k).cell_u("Width", "2", "IN").cell_u("Height", "1", "IN"));
             }
             if self.instance {
-                built = built.shape(ShapeBuilder::new(20).master(1).links(Some(1), Some(1), Some(1)));
+                built = built.shape(ShapeBuilder::new(20).master(1).links(Some(7), Some(7), Some(7)));
             }
             doc = doc.page(page, built);
         }

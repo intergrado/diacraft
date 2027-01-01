@@ -2,11 +2,12 @@
 //!
 //! A *cell* is one character as it will be laid out: after `Case` and small capitals, with the run it came from and the place it
 //! had in the source. Structural characters become cells of their own kind (a tab, a forced break, a soft hyphen); a line feed
-//! ends a paragraph and is kept only as which run held it, since that run sizes an empty paragraph.
+//! ends a paragraph and is kept only as which run held it, since that run's size counts on the paragraph's last line.
 //!
-//! Rules: LF ends a paragraph and a last LF adds no paragraph; U+2028 breaks a line inside one; a stretch
-//! that is only the indentation of formatted XML draws nothing; CR and every other control character draw nothing;
-//! the paragraph's format is the one of the run holding its last character (with the switch below).
+//! Rules: LF ends a paragraph and a last LF adds no paragraph; U+2028 breaks a line inside one; every
+//! stretch of characters is text, also one of blanks and line breaks alone in a run of its own; CR and every other control
+//! character draw nothing; the paragraph's format is the one of the run holding its last character (with the
+//! switch below).
 
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -47,7 +48,7 @@ pub(crate) struct Paragraph {
     pub cells: Vec<Cell>,
     /// The run whose paragraph format applies.
     pub format_run: u32,
-    /// The run holding the paragraph's line feed, if it ends in one: it sizes the paragraph when it is empty.
+    /// The run holding the paragraph's line feed, if it ends in one: its size counts on the last line.
     pub lf: Option<(u32, u32)>,
 }
 
@@ -89,11 +90,6 @@ impl Builder {
         }
         self.src += 1;
     }
-}
-
-/// A stretch holding only spaces, tabs and line ends, with at least one line feed and one space: the file's own indentation.
-fn is_indentation(text: &str) -> bool {
-    text.chars().all(|c| matches!(c, ' ' | '\t' | '\n' | '\r')) && text.contains('\n') && text.contains(' ')
 }
 
 /// Is the language Turkish or Azeri, whose capital of `i` carries a dot?
@@ -138,8 +134,14 @@ fn joined_text(runs: &[Run]) -> String {
     out
 }
 
-/// For `Case` 2: which characters of `text` start a word that starts with a letter or digit (Unicode word segmentation).
-fn word_starts(text: &str) -> Vec<bool> {
+/// The letters `c` shows as a capital in the language `lang` (a tag, empty for none), as a `Case` of capitals draws it: one to three characters.
+pub fn capital_letters(c: char, lang: &str) -> String {
+    let (letters, n) = capital(c, lang);
+    letters.iter().take(n).collect()
+}
+
+/// For `Case` 2: which characters of `text` start a word that starts with a letter or digit (Unicode word segmentation). One entry for each character.
+pub fn word_starts(text: &str) -> Vec<bool> {
     let mut starts = vec![false; text.chars().count()];
     let mut char_index = 0usize;
     for (_, word) in text.split_word_bound_indices() {
@@ -176,20 +178,18 @@ fn format_run(p: &Paragraph, lf_run: Option<u32>) -> u32 {
     chosen.unwrap_or(0)
 }
 
-/// What each character of `runs` draws, in order, given to `each` as letters after `Case`: a line feed for a break, and nothing for a character that draws nothing. A run that is only the
-/// file's own indentation gives nothing for each of its characters. The characters past the cap that a layout does not read are not given.
+/// What each character of `runs` draws, in order, given to `each` as letters after `Case`: a line feed for a break, and nothing for a character that draws nothing. The characters past the cap that
+/// a layout does not read are not given.
 pub(crate) fn letters_of(runs: &[Run], mut each: impl FnMut(&mut dyn Iterator<Item = char>)) {
     let starts = if runs.iter().take(MAX_RUNS).any(|r| r.char.case == 2) { word_starts(&joined_text(runs)) } else { Vec::new() };
     let mut src = 0usize;
     for run in runs.iter().take(MAX_RUNS) {
-        let indentation = is_indentation(&run.text);
         for ch in run.text.chars() {
             if src >= MAX_CHARS {
                 return;
             }
             let upper = run.char.case == 1 || (run.char.case == 2 && starts.get(src).copied().unwrap_or(false));
             match ch {
-                _ if indentation => each(&mut std::iter::empty()),
                 '\n' | '\u{2028}' => each(&mut std::iter::once('\n')),
                 '\t' => each(&mut std::iter::once('\t')),
                 c if c.is_control() || matches!(c, '\u{2029}' | '\u{00AD}') => each(&mut std::iter::empty()),
@@ -212,10 +212,6 @@ pub(crate) fn prepare(runs: &[Run]) -> Prepared {
     let starts = if runs.iter().take(MAX_RUNS).any(|r| r.char.case == 2) { word_starts(&joined_text(runs)) } else { Vec::new() };
     for (ri, run) in runs.iter().enumerate().take(MAX_RUNS) {
         let ri32 = u32::try_from(ri).unwrap_or(u32::MAX);
-        if is_indentation(&run.text) {
-            b.src = b.src.saturating_add(run.text.chars().count());
-            continue;
-        }
         // Only what the cap leaves room for is read: a text of hundreds of megabytes costs a count of its characters, not a pass of
         // case mapping and word segmentation over all of it.
         let room = MAX_CHARS.saturating_sub(b.src);

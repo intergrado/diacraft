@@ -21,7 +21,12 @@ pub(crate) struct Flattened {
     pub(super) context: Option<Context>,
     /// What the look of the shapes that follow the theme rested on when the file was read or last saved.
     pub(super) theme: Option<ThemeSeen>,
+    /// The shapes of the pages that the last save held with the cells of their own styles ([`super::own_styles`]).
+    pub(super) own_styles: Copies,
 }
+
+/// Copies of shapes of the top level, each by its page's `ID` and its own.
+pub(super) type Copies = BTreeMap<(u32, u32), Arc<Shape>>;
 
 impl Flattened {
     /// Nothing flattened yet: the file of the drawing `doc` was just read.
@@ -39,8 +44,13 @@ impl Flattened {
         self.lost(page, shape).or_else(|| self.inside.get(&(page, shape)).copied()).unwrap_or(0)
     }
 
+    /// The groups with no members that the saves so far wrote as plain shapes, each by its page's `ID` and its own.
+    pub(crate) fn memberless(&self) -> impl Iterator<Item = (u32, u32)> {
+        self.memberless.iter().copied()
+    }
+
     /// Whether an earlier save flattened the shape, as itself or as a member of a group.
-    pub(super) fn was_flattened(&self, page: u32, shape: u32) -> bool {
+    pub(in crate::io::formats::odgfile) fn was_flattened(&self, page: u32, shape: u32) -> bool {
         self.entries.contains_key(&(page, shape)) || self.inside.contains_key(&(page, shape))
     }
 

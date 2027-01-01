@@ -4,7 +4,7 @@ use diacraft_engine::draw::ruler_grid::{self, GridKind, LengthField, Subdivision
 use diacraft_units::Unit;
 use serde_json::{Value, json};
 
-use crate::panes::measure::length_text;
+use crate::panes::measure::{length_text, universal};
 
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct AxisDraft {
@@ -29,10 +29,10 @@ impl AxisDraft {
     pub(super) fn json(&self) -> Value {
         json!({
             "grid": self.grid.word(),
-            "min_spacing": self.min_spacing,
-            "grid_origin": self.grid_origin,
+            "min_spacing": universal(&self.min_spacing),
+            "grid_origin": universal(&self.grid_origin),
             "subdivisions": self.subdivisions.word(),
-            "ruler_zero": self.ruler_zero,
+            "ruler_zero": universal(&self.ruler_zero),
         })
     }
 

@@ -11,6 +11,9 @@ use diacraft_sheetxml::model::{
     CodecError, MemBlobs, PartRole, SaveCaps, SaveThreads, open_limits, save_check_within, save_figures, save_growth, save_parts_owned,
 };
 use diacraft_sheetxml::test_support::gauge_bytes_read;
+use diacraft_testkit::model::{ModelSize, any_document};
+use proptest::prelude::*;
+use proptest::test_runner::RngSeed;
 
 /// A shape with `id`, a cell, and `text` for its words.
 fn shape(id: u32, text: &str) -> Shape {
@@ -124,6 +127,19 @@ fn within_its_figures(doc: &Document, what: &str) {
     assert_eq!(save_check_within(doc, &caps), Ok(()), "{what}: {f:?}");
 }
 
+/// Each count of `doc` that has a cap, with the caps of a save of which that one is the count and the others are the save's own.
+fn each_count_as_its_cap(doc: &Document) -> [(&'static str, SaveCaps); 6] {
+    let (f, open) = (save_figures(doc), SaveCaps::open());
+    [
+        ("blob bytes", SaveCaps { blob_bytes: f.blob_bytes, ..open }),
+        ("items", SaveCaps { items: f.items, ..open }),
+        ("part items", SaveCaps { part_items: f.part_items, ..open }),
+        ("child items", SaveCaps { child_items: f.child_items, ..open }),
+        ("document items", SaveCaps { document_items: f.document_items, ..open }),
+        ("parts", SaveCaps { parts: f.parts + f.blobs, ..open }),
+    ]
+}
+
 /// A figure of an edited drawing, kept from the one before it and the growth of the edit, is never under the figure of a walk of it.
 fn bounds(before: &Document, next: &Document, what: &str) {
     let bound = save_figures(before).after(&save_growth(before, next));
@@ -135,6 +151,7 @@ fn bounds(before: &Document, next: &Document, what: &str) {
         ("items", bound.items, whole.items),
         ("part items", bound.part_items, whole.part_items),
         ("child items", bound.child_items, whole.child_items),
+        ("child bytes", bound.child_bytes, whole.child_bytes),
         ("document items", bound.document_items, whole.document_items),
         ("blob bytes", bound.blob_bytes, whole.blob_bytes),
         ("blobs", bound.blobs, whole.blobs),
@@ -257,7 +274,56 @@ fn the_figures_of_a_drawing_are_never_under_what_its_save_makes() {
     within_its_figures(&copied, "a page copied");
 }
 
+proptest! {
+    // The same drawings in every run: a string too long for an attribute is an element of its own in the file, up to three items more than a count has for it, and one drawing in thousands shows it.
+    #![proptest_config(ProptestConfig { cases: 64, rng_seed: RngSeed::Fixed(1), ..ProptestConfig::default() })]
+
+    /// Each count alone is no less than what the save makes of it: the save is within caps of which that one is the count. And a figure kept through an edit is no less than one of a walk.
+    #[test]
+    fn each_count_of_any_drawing_is_no_less_than_what_its_save_makes(doc in any_document(ModelSize::Small), other in any_document(ModelSize::Small)) {
+        for (what, caps) in each_count_as_its_cap(&doc) {
+            prop_assert_eq!(save_check_within(&doc, &caps), Ok(()), "{}", what);
+        }
+        bounds(&doc, &other, "a drawing put in the place of another");
+        let mut joined = doc.clone();
+        for page in other.pages.iter() {
+            joined.pages.push(Arc::clone(page));
+        }
+        joined.styles = other.styles.clone();
+        bounds(&doc, &joined, "the pages and the styles of another drawing");
+    }
+}
+
 // ---------------------------------------------------------------------------------------------------- what one edit puts in more than one part
+
+/// **All that a page or a master keeps is one child of the root** of its part in a save: the attributes, the nodes and the slot together. And its root is one too, with what a newer build wrote there.
+#[test]
+fn the_items_of_the_largest_child_are_no_less_than_all_that_a_page_or_a_master_keeps() {
+    let kept = |n: usize| Kept {
+        raw: many_attrs(n),
+        kept: Passthrough::from_nodes((n > 0).then(|| Placed { after: 0, node: big_tree(n) }).into_iter().collect()),
+    };
+    for (what, raw, nodes, slot, native) in [
+        ("attributes, nodes and a slot", 40, 40, 40, 0),
+        ("attributes alone", 40, 0, 0, 0),
+        ("the attributes of a newer build", 0, 0, 0, 40),
+        ("nothing", 0, 0, 0, 0),
+    ] {
+        let mut master = Master { id: 1, raw: many_attrs(raw), passthrough: kept(nodes).kept, ..Master::default() };
+        (master.ext.make_mut().odf, master.ext.make_mut().native.raw) = (kept(slot), many_attrs(native));
+        let mut page = Page { raw: many_attrs(raw), passthrough: kept(nodes).kept, ..Page::new(1, "P") };
+        (page.ext.make_mut().native, page.ext.make_mut().native.raw) = (kept(slot), many_attrs(slot + native));
+        let mut with_page = Document::empty();
+        with_page.pages.push(Arc::new(page));
+        let mut with_master = Document::empty();
+        with_master.masters.push(Arc::new(master));
+        for doc in [with_page, with_master] {
+            for (count, caps) in each_count_as_its_cap(&doc) {
+                assert_eq!(save_check_within(&doc, &caps), Ok(()), "{what}: {count}");
+            }
+        }
+    }
+}
 
 /// A list of connects, which a part says whole.
 fn connects(n: u32) -> Connects {
@@ -272,6 +338,18 @@ fn connects(n: u32) -> Connects {
             })
             .collect(),
     )
+}
+
+#[test]
+fn the_largest_shape_is_told_by_its_bytes_and_by_its_items_with_what_it_holds_and_the_page_has_no_less() {
+    // One shape of a long text beside forty of short ones: it has the most bytes, and as many items as each of them.
+    let mut shapes: Vec<Shape> = (1..=40).map(|i| shape(i, "w")).collect();
+    let of_short = save_figures(&drawing(shapes.clone()));
+    shapes.push(shape(41, &"w".repeat(100_000)));
+    let figures = save_figures(&drawing(shapes));
+    assert_eq!(figures.child_items, of_short.child_items, "a long text is one item, as a short one is");
+    assert_eq!(figures.child_bytes, of_short.child_bytes + 99_999, "and has its bytes");
+    assert!(figures.child_bytes < figures.part_bytes && figures.child_items < figures.part_items, "{figures:?}");
 }
 
 #[test]

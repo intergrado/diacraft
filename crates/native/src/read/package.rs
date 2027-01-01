@@ -88,7 +88,7 @@ impl Package<'_> {
         // One allocation, of exactly `len` bytes (a run of a known length collected into an `Arc` is made in place), zeroed and then filled.
         let mut bytes: Arc<[u8]> = std::iter::repeat_n(0u8, len).collect();
         let Some(buffer) = Arc::get_mut(&mut bytes) else {
-            return Err(ContainerError::ZipCorrupt { detail: "a buffer that was just made is shared".to_owned() });
+            return Err(ContainerError::ZipCorrupt { detail: "a buffer that was just made is shared".into() });
         };
         self.archive.inflate_into(index, buffer, &mut self.work)?;
         Ok(bytes)

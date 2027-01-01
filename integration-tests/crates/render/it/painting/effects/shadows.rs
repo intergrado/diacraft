@@ -1,8 +1,18 @@
 //! Shadows.
 
+use std::collections::BTreeSet;
+
 use diacraft_render::SkipKind;
+use diacraft_testkit::build::ShapeBuilder;
 
 use crate::support::*;
+
+/// What black at 40 percent is on white paper.
+const EVEN: u8 = 153;
+
+/// A square, and an L with a corner that turns the other way.
+const SQUARE: [(f64, f64); 5] = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0), (0.0, 0.0)];
+const ELL: [(f64, f64); 7] = [(0.0, 0.0), (1.0, 0.0), (1.0, 0.4), (0.4, 0.4), (0.4, 1.0), (0.0, 1.0), (0.0, 0.0)];
 
 fn shadowed(angle: f64) -> diacraft_testkit::build::ShapeBuilder {
     rect(1, 1.0, 1.5, 1.0, 1.0)
@@ -246,4 +256,119 @@ fn shadows_past_the_frames_pixel_budget_are_hard_edged_and_noted() {
     let hard = pic.r.count(SkipKind::ShadowApproximate);
     assert!((10..=60).contains(&hard), "some of the 90 are hard-edged, not none and not all: {hard}, {:?}", pic.r.skipped);
     assert!(pic.is(3.3, 1.5, (128, 128, 128), 6), "a hard-edged shadow is still drawn, at its full colour: {:?}", pic.at(3.3, 1.5));
+}
+
+// ---- a see-through shadow is one even shade (the union of what casts it, painted once) ----------------------------------------------
+
+/// `sb` with a black shadow 60 percent clear, 0.3 inch right and 0.3 down.
+fn see_through(sb: ShapeBuilder) -> ShapeBuilder {
+    sb.cell("ShdwPattern", "1")
+        .cell("ShapeShdwType", "1")
+        .cell("ShapeShdwOffsetX", "0.3")
+        .cell("ShapeShdwOffsetY", "-0.3")
+        .cell("ShdwForegnd", "#000000")
+        .cell("ShdwForegndTrans", "0.6")
+}
+
+/// A red shape through `corners`, its line 0.1 inch heavy with this cap, on a box 1 inch wide and high at (1, 1.5).
+fn outlined(corners: &[(f64, f64)], cap: &str) -> ShapeBuilder {
+    let rows = corners.iter().enumerate().map(|(i, (x, y))| (if i == 0 { "MoveTo" } else { "LineTo" }, vec![("X", *x), ("Y", *y)])).collect();
+    geometry_of(shape_at(1, 1.0, 1.5, 1.0, 1.0), rows)
+        .cell("FillForegnd", "#FF0000")
+        .cell("LineColor", "#00FF00")
+        .cell("LineWeight", "0.1")
+        .cell("LineCap", cap)
+}
+
+/// The shades of grey from (`x0`, `y0`) to (`x1`, `y1`), each once: the paper, the shadow, and no pixel that has a colour of its own.
+fn shades(pic: &Pic, (x0, y0): (f64, f64), (x1, y1): (f64, f64)) -> BTreeSet<u8> {
+    let (columns, rows) = (((x1 - x0) * PPI).round() as u32, ((y1 - y0) * PPI).round() as u32);
+    let at = |i: u32, j: u32| pic.at(x0 + (f64::from(i) + 0.5) / PPI, y0 + (f64::from(j) + 0.5) / PPI);
+    (0..columns).flat_map(|i| (0..rows).map(move |j| at(i, j))).filter(|p| p[0] == p[1] && p[1] == p[2]).map(|p| p[0]).collect()
+}
+
+#[test]
+fn a_see_through_shadow_of_a_box_with_a_line_is_one_even_shade() {
+    // The square and its line cover [0.95, 2.05] by [1.45, 2.55], and their shadow lies 0.3 right and down of it. Beside the shape and below it the shadow is black at 40 percent all over:
+    // painted once for the fill and once for the line, it is darker where the line's inner half lies on the fill, from 2.25 to 2.3 across.
+    for cap in ["0", "1"] {
+        let pic = draw(&one_page(vec![see_through(outlined(&SQUARE, cap))]));
+        assert_eq!(shades(&pic, (2.1, 1.3), (2.3, 2.2)), BTreeSet::from([EVEN]), "cap {cap}: beside the shape");
+        assert_eq!(shades(&pic, (1.3, 1.2), (2.3, 1.4)), BTreeSet::from([EVEN]), "cap {cap}: below it");
+        assert!(pic.is_white(2.4, 1.7) && pic.is_white(1.7, 1.1), "cap {cap}: nothing past the line's outer edge");
+        assert!(pic.is_red(1.5, 2.0), "cap {cap}: the shape is in front");
+        assert!(pic.r.skipped.is_empty(), "cap {cap}: {:?}", pic.r.skipped);
+    }
+}
+
+#[test]
+fn a_see_through_shadow_is_one_shade_for_an_outline_with_a_corner_inward_a_circle_and_a_dashed_line() {
+    let circle =
+        geometry_of(shape_at(1, 1.0, 1.5, 1.0, 1.0), vec![("Ellipse", vec![("X", 0.5), ("Y", 0.5), ("A", 1.0), ("B", 0.5), ("C", 0.5), ("D", 1.0)])])
+            .cell("FillForegnd", "#FF0000")
+            .cell("LineColor", "#00FF00")
+            .cell("LineWeight", "0.1");
+    // Each with a place where the shadow of the inner half of its line lies on that of its fill, past the shape itself.
+    let shapes = [
+        ("an L", outlined(&ELL, "0"), (1.7, 1.24)),
+        ("a circle", circle, (1.8, 1.225)),
+        ("a dashed line", outlined(&SQUARE, "0").cell("LinePattern", "2"), (1.5, 1.225)),
+        ("a double line", outlined(&SQUARE, "0").cell("CompoundType", "1"), (1.8, 1.23)),
+    ];
+    for (what, shape, (x, y)) in shapes {
+        let pic = draw(&one_page(vec![see_through(shape)]));
+        assert!(pic.is(x, y, (EVEN, EVEN, EVEN), 1), "{what}: where the line lies on the fill: {:?}", pic.at(x, y));
+        // Along its edges a pixel is lighter; none is darker anywhere past the shape.
+        let darkest = shades(&pic, (0.5, 1.0), (3.0, 1.44)).first().copied();
+        assert_eq!(darkest, Some(EVEN), "{what}: no part is darker than the shadow painted once");
+        assert!(pic.r.skipped.is_empty(), "{what}: {:?}", pic.r.skipped);
+    }
+}
+
+#[test]
+fn a_blurred_see_through_shadow_is_that_of_the_two_painted_once() {
+    // A flat cap gives the line mitred corners, so the square and its line together are a square 1.1 inches wide: its own shadow, with no line, is the same picture past the shape.
+    let blurred = |sb: ShapeBuilder| draw(&one_page(vec![see_through(sb).cell("ShapeShdwBlur", "0.0556")]));
+    let lined = blurred(outlined(&SQUARE, "1"));
+    let one = blurred(rect(1, 0.95, 1.45, 1.1, 1.1).cell("FillForegnd", "#FF0000").cell("LinePattern", "0"));
+    for (x, y) in (0..140).flat_map(|i| (0..45).map(move |j| (1.2 + f64::from(i) / PPI + 0.005, 1.0 + f64::from(j) / PPI + 0.005))) {
+        let (a, b) = (lined.at(x, y), one.at(x, y));
+        assert!(a.iter().zip(&b).all(|(a, b)| a.abs_diff(*b) <= 2), "at ({x}, {y}): {a:?} against {b:?}");
+    }
+    assert!(lined.is(1.8, 1.275, (EVEN, EVEN, EVEN), 12), "deep inside it is the shadow's own shade: {:?}", lined.at(1.8, 1.275));
+}
+
+#[test]
+fn an_opaque_shadow_costs_what_it_did_and_a_see_through_one_of_a_box_costs_no_more() {
+    let work = |sb: ShapeBuilder| {
+        let mut renderer = untimed();
+        draw_with(&mut renderer, &one_page(vec![sb]));
+        renderer.work_done()
+    };
+    let opaque = |sb: ShapeBuilder| see_through(sb).cell("ShdwForegndTrans", "0");
+    let bare = work(outlined(&SQUARE, "0"));
+    assert_eq!(work(opaque(outlined(&SQUARE, "0"))), bare, "two paths in one colour");
+    assert_eq!(work(see_through(outlined(&SQUARE, "0"))), bare, "the outer edge of the line is no search for crossings");
+    // The fill and the line of the L are 8 pieces of path each, the closing one counted.
+    assert_eq!(work(opaque(outlined(&ELL, "0"))), work(outlined(&ELL, "0")));
+    assert_eq!(work(see_through(outlined(&ELL, "0"))), work(outlined(&ELL, "0")) + 16 * diacraft_render::limits::WORK_PER_SILHOUETTE_ELEMENT);
+}
+
+#[test]
+fn a_see_through_shadow_with_no_work_left_for_its_outline_is_painted_in_parts_and_says_so() {
+    let doc = one_page(vec![see_through(outlined(&ELL, "0"))]);
+    let drawn = |max_work: u64| {
+        let mut renderer = untimed();
+        renderer.set_limits(diacraft_render::Limits { max_work, ..diacraft_render::Limits::unlimited_time() });
+        let pic = draw_with(&mut renderer, &doc);
+        (pic, renderer.work_done())
+    };
+    let (whole, work) = drawn(u64::MAX);
+    assert!(whole.r.skipped.is_empty(), "{:?}", whole.r.skipped);
+    let (short, _) = drawn(work - 1);
+    assert_eq!(short.r.count(SkipKind::ShadowApproximate), 1, "{:?}", short.r.skipped);
+    let said = short.r.skipped.iter().find(|s| s.kind == SkipKind::ShadowApproximate).map(|s| s.first.clone()).unwrap_or_default();
+    assert!(said.contains("darker where its parts overlap") && said.contains("no work left"), "{said}");
+    assert_eq!(short.r.count(SkipKind::WorkLimit), 0, "the frame goes on: {:?}", short.r.skipped);
+    assert!(short.is_red(1.2, 2.0) && !short.is_white(1.7, 1.24), "the shape and its shadow are drawn");
 }

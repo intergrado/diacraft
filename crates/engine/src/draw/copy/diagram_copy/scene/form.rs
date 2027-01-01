@@ -45,6 +45,8 @@ pub(super) struct Part {
     pub closed: bool,
     pub fill: bool,
     pub line: bool,
+    /// Whether it was drawn from a curve.
+    pub curved: bool,
 }
 
 impl<'d> Mapper<'_, 'd> {
@@ -60,7 +62,7 @@ impl<'d> Mapper<'_, 'd> {
         }
         let (filled, lined) = (self.number(node, "FillPattern") != 0.0, self.number(node, "LinePattern") != 0.0);
         let (mut sections, cut) = outline::shown(reader, &at, self.rows);
-        sections.retain(|section| filled && !section.no_fill || lined && !section.no_line);
+        sections.retain(|section| outline::paints_fill(section, filled) || outline::paints_line(section, lined));
         if sections.is_empty() && !(cut && (filled || lined)) {
             return Form::Nothing;
         }
@@ -72,18 +74,19 @@ impl<'d> Mapper<'_, 'd> {
             && !is_none(size.width.abs().min(size.height.abs()))
             && let Some(kind) = outline::named(section, steps, size, 0.0).and_then(|keys| box_kind(&keys))
         {
-            return Form::Box { kind, corner: self.length(sheet, rounding), fill: filled && !section.no_fill, line: lined && !section.no_line };
+            let (fill, line) = (outline::paints_fill(section, filled), outline::paints_line(section, lined));
+            return Form::Box { kind, corner: self.length(sheet, rounding), fill, line };
         }
         let to_px = self.frame(sheet, node);
         let mut outline = Outline { parts: Vec::new(), route: None, pieces: false, rough: cut };
         let most = self.limits.max_points_each.min(MOST_POINTS);
         for (section, steps) in sections.iter().zip(walked) {
-            let (fill, line) = (filled && !section.no_fill, lined && !section.no_line);
+            let (fill, line) = (outline::paints_fill(section, filled), outline::paints_line(section, lined));
             if one_d
                 && !fill
                 && let Some(points) = self.route(sheet, node, section)
             {
-                outline.parts.push(Part { points, closed: false, fill: false, line });
+                outline.parts.push(Part { points, closed: false, fill: false, line, curved: false });
                 continue;
             }
             let Some(steps) = steps else {
@@ -101,7 +104,8 @@ impl<'d> Mapper<'_, 'd> {
                 // Nothing is seen of the fill of a figure that is a line.
                 let fill = fill && !path::is_flat(&points);
                 if points.len() > 1 && (fill || line) {
-                    outline.parts.push(Part { points, closed: figure.closed, fill, line });
+                    let curved = path::is_curved(&figure);
+                    outline.parts.push(Part { points, closed: figure.closed, fill, line, curved });
                 }
             }
         }
@@ -114,7 +118,7 @@ impl<'d> Mapper<'_, 'd> {
             let corners = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0), (0.0, 0.0)];
             let corner = |(x, y): (f64, f64)| to_px * Point::new(x * size.width, y * size.height);
             let points = corners.map(corner).iter().map(|p| [p.x, p.y]).collect();
-            outline.parts.push(Part { points, closed: true, fill: filled, line: lined });
+            outline.parts.push(Part { points, closed: true, fill: filled, line: lined, curved: false });
         }
         if outline.parts.is_empty() { Form::Nothing } else { Form::Outline(outline) }
     }

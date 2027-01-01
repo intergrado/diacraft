@@ -1,3 +1,4 @@
+use super::fixtures::save_to;
 use super::*;
 use std::path::PathBuf;
 
@@ -21,7 +22,7 @@ fn wizard_host_installs_only_a_completed_diagram_from_the_builder() {
     let stencils = s.stencils().open_builtins().to_vec();
     // A key no master has: LDAP Objects holds a master named Unknown, and "unknown" would drop it.
     let refused = json!({"master":"no-such-master","page":1,"x":4,"y":8});
-    assert!(start_builtin(&mut s, "file.new", spec, Units::Metric, Some(Completion::Input(drop_shape, &refused))).is_err());
+    assert!(start_builtin(&mut s, "file.new", spec, Units::Metric, Some(Completion::Input(drop_shape, &refused)), Lang::EN).is_err());
     assert_eq!(s.document(), Some(&before));
     assert_eq!(s.revision(), revision);
     assert_eq!(s.stencils().open_builtins(), stencils);
@@ -29,7 +30,7 @@ fn wizard_host_installs_only_a_completed_diagram_from_the_builder() {
     // Exercise the builder boundary with a shipped operation that creates an editable
     // position. Only the template's own registered builder can be reached from JSON.
     let valid = json!({"master":"orgchart.executive","page":1,"x":4,"y":8});
-    let (_, made) = start_builtin(&mut s, "file.new", spec, Units::Metric, Some(Completion::Input(drop_shape, &valid))).unwrap();
+    let (_, made) = start_builtin(&mut s, "file.new", spec, Units::Metric, Some(Completion::Input(drop_shape, &valid)), Lang::EN).unwrap();
     assert!(made.unwrap()["id"].is_number());
     assert_eq!(s.document().unwrap().page(1).unwrap().shapes.len(), 1);
     assert_eq!(s.history().unwrap().undo_len(), 0);
@@ -54,6 +55,7 @@ fn a_refusal_for_memory_says_what_is_held_when_something_is_and_is_otherwise_as_
     let text = refused_beside(&memory, &held, Alone::MayFit, 0, None);
     assert!(text.starts_with("not enough memory beside what is open (too_much_memory)"), "{text}");
     assert!(text.ends_with(&held.words()), "{text}");
+    assert!(text.contains("would take more than 1000 bytes of memory: it is too large to read here"), "{text}");
     assert!(text.contains("hold 700 bytes, the open stencils 30 and the rest of the process 170 of the 2600000000 bytes"), "{text}");
     assert_eq!(problem_beside(&memory, &held, Alone::MayFit), OpenProblem::OutOfMemory);
     let elsewhere = crate::HeldMemory { drawing: 0, stencils: 0, process: 5 };
@@ -74,17 +76,88 @@ fn a_refusal_for_memory_says_what_is_held_when_something_is_and_is_otherwise_as_
     assert_eq!(problem_beside(&memory, &held, Alone::MayFit), OpenProblem::OutOfMemory);
 }
 
-/// The 64-character limit of [`crate::error::shown`] stays for the text around a refusal that is not the legacy one, while the legacy sentence is whole.
+/// The 64-character limit of [`crate::error::shown`] stays for the words that hold something of the file, while the legacy sentence is whole.
 #[test]
 fn a_clients_text_in_a_refusal_is_still_cut_at_64_characters() {
-    let e = diacraft_vsdx::VsdxError::NoDrawingParts(
-        "the document part, the pages index and the masters index are all missing, and no part of this package is one DiaCraft reads",
-    );
+    use diacraft_opc::{OpcError, XmlError};
+    use diacraft_vsdx::VsdxError;
+    let e = VsdxError::Xml { part: "/drawing/a-part-with-a-long-name-of-its-own/page1.xml".to_owned(), error: XmlError::TooDeep { limit: 100 } };
     let words = refused(&e, None);
     assert_eq!(words.chars().count(), 65, "{words}");
     assert!(words.ends_with('…'), "{words}");
-    assert!(!older_binary_words(Some("vsd")).contains('…'));
-    assert!(older_binary_words(Some("vsd")).chars().count() > 64);
+    let old = refused(&VsdxError::Package(OpcError::OleWithPackageExtension), Some("vsd"));
+    assert!(!old.contains('…') && old.chars().count() > 64, "{old}");
+}
+
+/// A refusal whose words are DiaCraft's own is told whole, after the plain words, which are said once.
+#[test]
+fn a_refusal_in_words_that_hold_nothing_of_the_file_is_whole() {
+    use diacraft_opc::OpcError;
+    use diacraft_vsdx::{LimitKind, VsdxError};
+    let zip = |detail: &'static str| VsdxError::Package(OpcError::ZipCorrupt { detail: detail.into() });
+    for (e, words) in [
+        (zip("the archive has no end record"), "this file is damaged (zip_corrupt): the ZIP archive is damaged: the archive has no end record"),
+        (
+            zip("an entry's data runs into the central directory or past the file"),
+            "this file is damaged (zip_corrupt): the ZIP archive is damaged: an entry's data runs into the central directory or past the file",
+        ),
+        (
+            VsdxError::Package(OpcError::MissingContentTypes),
+            "this is not a drawing file (missing_content_types): the package has no [Content_Types].xml",
+        ),
+        (
+            VsdxError::Package(OpcError::PackageTooLarge { limit: 2_147_483_648 }),
+            "this file is too big to open safely (package_too_large): the parts together are larger than 2147483648 bytes",
+        ),
+        (
+            VsdxError::Package(OpcError::TooManyContentTypeEntries { limit: 100_000 }),
+            "this file is too big to open safely (too_many_content_type_entries): [Content_Types].xml has more than 100000 rows",
+        ),
+        (
+            VsdxError::NoDrawingParts("the document relationship names a part the package does not have"),
+            "this is not a drawing file (no_drawing_parts): the document relationship names a part the package does not have",
+        ),
+        (
+            VsdxError::Limit { kind: LimitKind::Memory, max: 1_000 },
+            "this file is too big to open safely (too_much_memory): reading the file would take more than 1000 bytes of memory: it is too large to read here",
+        ),
+        (VsdxError::NoMaster(4), "this file is damaged (no_such_master): the stencil has no master at place 4 of its list"),
+        (
+            VsdxError::Worker("a thread that read the pages stopped"),
+            "this file is damaged (read_worker_failed): the file was not read: a thread that read the pages stopped",
+        ),
+    ] {
+        assert_eq!(refused(&e, None), words);
+    }
+}
+
+/// A refusal that names a part, a method or what was being read is cut and cleaned, whatever the file holds in them.
+#[test]
+fn a_refusal_that_holds_something_of_the_file_is_cut_and_holds_no_control_character() {
+    use diacraft_opc::{OpcError, XmlError};
+    use diacraft_vsdx::VsdxError;
+    let name = || format!("pages/{}\u{1b}[31m\n\0end.xml", "n".repeat(5_000));
+    let part = VsdxError::Package;
+    for e in [
+        part(OpcError::ZipCorrupt { detail: format!("{} holds more than it says", name()).into() }),
+        part(OpcError::PathTraversal { name: name() }),
+        part(OpcError::InvalidPartName { name: name(), reason: "it ends in a dot" }),
+        part(OpcError::ZipRatioExceeded { name: name(), limit: 1_000 }),
+        part(OpcError::PartTooLarge { name: name(), limit: 1_000 }),
+        part(OpcError::UnsupportedCompression { name: name(), method: name() }),
+        part(OpcError::EncryptedPackage { name: name() }),
+        part(OpcError::DuplicatePart { first: name(), second: name() }),
+        part(OpcError::PartNamePrefix { prefix: name(), part: name() }),
+        part(OpcError::TooManyRelationships { part: name(), limit: 1_000 }),
+        part(OpcError::Xml { part: name(), error: XmlError::Malformed { offset: 7, message: name() } }),
+        part(OpcError::OutOfMemory { what: name() }),
+        VsdxError::Xml { part: name(), error: XmlError::EntityRefused { offset: 7, what: name() } },
+    ] {
+        let words = refused(&e, None);
+        assert!(words.chars().count() <= 65, "{}: {words}", e.class());
+        assert!(words.ends_with('…'), "{}: {words}", e.class());
+        assert!(!words.chars().any(char::is_control), "{}: {words}", e.class());
+    }
 }
 
 /// The report of a read that was refused: the file and the package it inflated, how far it got (bytes of XML taken in and of pictures kept), and the most it had charged.

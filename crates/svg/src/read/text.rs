@@ -1,9 +1,11 @@
-//! Text elements as labels. A `text` element and its `tspan`s become runs of one look each; a run that gives itself a position starts a
-//! piece, and pieces set one below another at the same x become the lines of one label. A piece set anywhere else becomes a label of its
-//! own. The letters keep the font's own spacing, so a label stays one that can be typed in.
+//! Text elements as labels. A `text` element and its `tspan`s become runs of one look each; a run that gives itself a place (an `x`, a
+//! `y`, a long move) starts a piece, and pieces set one below another at the same x become the lines of one label. A piece set anywhere
+//! else becomes a label of its own. Small raised or lowered letters stay in their line, and the letters keep the font's own spacing, so a
+//! label stays one that can be typed in.
 
 mod ask;
 mod gathered;
+mod script;
 
 use diacraft_container::xml::{El, Node};
 use kurbo::{Affine, Point, Rect, Vec2};
@@ -27,12 +29,20 @@ pub(super) const LINE: f64 = 1.2;
 struct Found {
     text: String,
     style: Style,
+    /// The `Pos` cell: 0, 1 raised, 2 lowered.
+    pos: u8,
+    /// The size the label gives the run: the size of the text round it for a raised or lowered one.
+    size: f64,
 }
 
 /// Runs that start at one position.
 struct Piece {
     ask: Ask,
     runs: Vec<Found>,
+    /// The moves to the side within the piece that its runs' own widths do not hold.
+    gap: f64,
+    /// How far down from its line its letters have moved by the end.
+    fall: f64,
 }
 
 /// A block of lines being put together, in the element's user units.
@@ -47,7 +57,7 @@ struct Block {
 impl<'t> Walker<'t> {
     /// The `text` element `placed` as labels.
     pub(super) fn text(&mut self, placed: &Placed<'t>, out: &mut Vec<Item>) -> Result<(), ReadError> {
-        let mut gathered = Gathered { after_space: true, ..Gathered::default() };
+        let mut gathered = Gathered { after_space: true, around: placed.context.style.font_size, ..Gathered::default() };
         self.gather(placed.el, &placed.context, Ask::default(), &mut gathered)?;
         let mut pieces = gathered.pieces;
         trim_end(&mut pieces);
@@ -106,8 +116,8 @@ impl<'t> Walker<'t> {
                     if !text.is_empty() {
                         gathered.runs_met = gathered.runs_met.saturating_add(1);
                     }
-                    if context.style.visible {
-                        gathered.push(text, &context.style);
+                    if context.style.visible && gathered.push(text, &context.style) {
+                        self.note(NoteKind::Baseline);
                     }
                 }
                 Node::El(child) => self.span(child, context, gathered)?,
@@ -158,8 +168,13 @@ impl<'t> Walker<'t> {
             self.refuse(Feature::ClipPath);
         }
         let inner = Context { style, ..context.clone() };
-        let (pending, runs_met) = (gathered.pending, gathered.runs_met);
+        let (pending, runs_met, around) = (gathered.pending, gathered.runs_met, gathered.around);
+        // A span of another size is small or large beside the text of the one that holds it.
+        if inner.style.font_size != context.style.font_size {
+            gathered.around = context.style.font_size;
+        }
         self.gather(el, &inner, pending, gathered)?;
+        gathered.around = around;
         // The positions of a span are its letters': one with none leaves what was asked before it for the letters after it.
         if gathered.runs_met == runs_met {
             gathered.pending = pending;
@@ -171,7 +186,7 @@ impl<'t> Walker<'t> {
     fn run_colour(&mut self, style: &Style, map: Affine, frame: Frame) -> Result<Option<Colour>, ReadError> {
         let target = |alpha| Target { style, box_: Rect::new(0.0, 0.0, 1.0, 1.0), to_px: map, frame, alpha };
         let fill = self.servers().ink(&style.fill, &target(style.fill_opacity * style.opacity))?;
-        let lined = style.stroke != PaintSpec::None && style.stroke_width > 0.0;
+        let lined = style.resolved(&style.stroke) != PaintSpec::None && style.stroke_width > 0.0;
         let ink = match fill {
             Some(ink) => {
                 if lined {
@@ -233,13 +248,14 @@ impl<'t> Walker<'t> {
                     self.note(NoteKind::TextSpacing);
                 }
                 let Some(colour) = self.run_colour(s, map, frame)? else { continue };
-                if s.font_size * down <= 0.0 {
+                if run.size * down <= 0.0 {
                     continue;
                 }
                 runs.push(Run {
                     text: run.text,
                     family: s.family.clone(),
-                    size: s.font_size * down,
+                    size: run.size * down,
+                    pos: run.pos,
                     bold: s.weight >= 600,
                     italic: s.italic,
                     underline: s.underline,
@@ -322,7 +338,8 @@ pub(super) fn width(text: &str, size: f64, bold: bool, family: Option<&str>) -> 
 
 /// The width of a line of runs.
 pub(super) fn line_width(line: &TextLine) -> f64 {
-    line.runs.iter().map(|r| width(&r.text, r.size, r.bold, r.family.as_deref())).sum()
+    let drawn = |r: &Run| if r.pos == 0 { r.size } else { r.size * script::DRAWN_SIZE };
+    line.runs.iter().map(|r| width(&r.text, drawn(r), r.bold, r.family.as_deref())).sum()
 }
 
 /// The size of a line: its largest run's.
@@ -370,8 +387,9 @@ fn blocks(pieces: Vec<Piece>) -> Vec<Block> {
         let size = piece.runs.iter().map(|r| r.style.font_size).fold(0.0, f64::max);
         let px = piece.ask.x.unwrap_or(x) + piece.ask.dx.unwrap_or(0.0);
         let py = piece.ask.y.unwrap_or(y) + piece.ask.dy.unwrap_or(0.0);
-        x = px + piece.runs.iter().map(|r| width(&r.text, r.style.font_size, r.style.weight >= 600, r.style.family.as_deref())).sum::<f64>();
-        y = py;
+        let wide: f64 = piece.runs.iter().map(|r| width(&r.text, r.style.font_size, r.style.weight >= 600, r.style.family.as_deref())).sum();
+        x = px + piece.gap + wide;
+        y = py + piece.fall;
         let joins = out.last().is_some_and(|b| {
             let last = b.lines.last().map_or(b.y, |l| l.0);
             piece.ask.x.is_some() && (px - b.x).abs() < 0.01 * size.max(1.0) && b.anchor == anchor && py - last >= 0.5 * size && size > 0.0

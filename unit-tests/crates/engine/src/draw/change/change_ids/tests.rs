@@ -78,6 +78,21 @@ fn a_formula_of_the_page_names_the_new_ids_and_one_of_another_page_is_told_wheth
 }
 
 #[test]
+fn spaces_around_bangs_keep_each_reference_on_its_own_page() {
+    let pages = names(&[(1, "Here", None), (2, "Other", None)]);
+    let map = HashMap::from([(3, 9)]);
+    let top = level(&[("Rectangle", 3, "Ellipse", 9)]);
+    let on = |src: &str| followed(src, 1, &map, &pages, Some(&top), Some(&top));
+    for space in [" ", "\t", "\u{a0}", "\u{2003}"] {
+        let text = |local: u32, name: &str| {
+            format!("Pages[Other]!{space}Sheet.3!Width+Pages[Here]{space}!{space}Sheet.{local}{space}!Width+{name}{space}!{space}Width")
+        };
+        assert_eq!(on(&text(3, "Rectangle")), Some(text(9, "Ellipse")));
+        assert!(names_changed(&format!("Pages[Here]!{space}Sheet.3 !Width"), 1, &map, &pages, None));
+    }
+}
+
+#[test]
 fn a_name_and_id_reference_follows_the_shape_of_that_name_and_id_or_else_the_one_so_named() {
     let pages = names(&[(1, "Page-1", Some("Page-1"))]);
     // "Door" 7 keeps its name and takes 12; "Rectangle" 3 takes the name "Ellipse"; the shape named "Gate.4" is `ID` 4; "Two Words" 8 keeps its name.
@@ -93,6 +108,34 @@ fn a_name_and_id_reference_follows_the_shape_of_that_name_and_id_or_else_the_one
     assert!(may_name_by_id("A.7!Width") && may_name_by_id("1+'A B'.12!Width"));
     assert!(may_name_by_id("'A-B.7'!Width") && may_name_by_id("A B.7 !Width") && !may_name_by_id("'A.7x'!Width"));
     assert!(!may_name_by_id("A!Width") && !may_name_by_id("Prop.Cost+7!") && !may_name_by_id(".!x"));
+    assert!(may_name_by_id("A.'7'!Width") && may_name_by_id("A.7\u{a0}!Width") && !may_name_by_id("A.'7!Width") && !may_name_by_id("A'7'!Width"));
+}
+
+/// The formula language reads a part of a name in quotes as it reads it bare, so `'Sheet'.3!`, `Sheet.'3'!`, `'Pages'[..]` and `Door.'7'!` are references as well.
+#[test]
+fn a_reference_with_one_part_of_its_name_in_quotes_follows_the_shape() {
+    let pages = names(&[(1, "Here", None), (2, "Other", None)]);
+    let map = HashMap::from([(3, 9), (7, 12)]);
+    let top = level(&[("Rectangle", 3, "Ellipse", 9), ("Door", 7, "Door", 12)]);
+    let on = |src: &str| followed(src, 1, &map, &pages, Some(&top), Some(&top));
+    assert_eq!(on("'Sheet'.3!Width").as_deref(), Some("'Sheet'.9!Width"));
+    assert_eq!(on("Sheet.'3'!Width").as_deref(), Some("Sheet.'9'!Width"));
+    assert_eq!(
+        on("'Pages'[Here]!Sheet.3!Width+'Pages'[Other]!Sheet.3!Width").as_deref(),
+        Some("'Pages'[Here]!Sheet.9!Width+'Pages'[Other]!Sheet.3!Width")
+    );
+    assert_eq!(on("'Pages'[Here]!Rectangle!Width").as_deref(), Some("'Pages'[Here]!Ellipse!Width"));
+    assert_eq!(on("Door.'7'!Width+Door.7!Width").as_deref(), Some("Door.12!Width+Door.12!Width"));
+    assert_eq!(on("'Door'.'7'!Width+'Door.7'!Width").as_deref(), Some("'Door'.12!Width+'Door.12'!Width"));
+    // On another page such a reference is made its value as any other is.
+    let frozen = |src: &str| {
+        let mut sheet = Sheet::default();
+        let cell = Cell::with_formula(src, Some(diacraft_doc::Value::from_text("2")));
+        sheet.set_cell(&CellAddr::direct("Width"), cell).unwrap();
+        sheet_frozen(&Arc::new(sheet), 1, &map, &pages, Some(&top)).is_some()
+    };
+    assert!(frozen("'Pages'[Here]!Sheet.3!Width") && frozen("Pages[Here]!Sheet.3!Width") && frozen("'pages'[Here]!Door.'7'!Width"));
+    assert!(!frozen("'Pages'[Other]!Sheet.3!Width") && !frozen("Sheet.3!Width"));
 }
 
 #[test]

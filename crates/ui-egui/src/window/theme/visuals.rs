@@ -3,6 +3,7 @@
 use egui::Theme;
 
 use super::Tokens;
+use crate::window::widgets::DOUBLE_CLICK_SECS;
 
 impl Tokens {
     /// An egui `Visuals` for the widgets egui draws itself (menus, text fields, sliders, tooltips), so that they
@@ -45,8 +46,14 @@ impl Tokens {
     }
 }
 
-/// Makes `ctx` follow `theme` (and not the desktop's), with the visuals and spacing this window uses.
+/// Makes `ctx` follow `theme` (and not the desktop's), with the visuals and spacing this window uses. **The window's own scaling by Ctrl+Plus, Ctrl+Minus and Ctrl+0 is off**: those keys
+/// zoom the drawing, and do nothing while a dialog, the File view or a text box holds them, so that no press leaves the interface larger or smaller with nothing to say how to get back.
+/// (The browser version has it off already: there the keys are the browser's.)
 pub fn apply(ctx: &egui::Context, theme: Theme) {
+    ctx.options_mut(|options| {
+        options.zoom_with_keyboard = false;
+        options.input_options.max_double_click_delay = DOUBLE_CLICK_SECS;
+    });
     ctx.set_visuals_of(Theme::Light, Tokens::light().visuals(Theme::Light));
     ctx.set_visuals_of(Theme::Dark, Tokens::dark().visuals(Theme::Dark));
     ctx.all_styles_mut(|style| {

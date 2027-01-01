@@ -8,7 +8,7 @@ use crate::{TempDir, cli, json_lines, s, text};
 /// A word that stands wherever a file can hold a text of its own, and in no output.
 const SECRET: &str = "Zebrafish";
 
-const NOTES: [(&str, u64); 4] = [("bpmn_not_depicted", 1), ("bpmn_units_used", 1), ("bpmn_reference_unresolved", 1), ("bpmn_extension_ignored", 1)];
+const NOTES: [(&str, u64); 4] = [("bpmn_not_depicted", 1), ("bpmn_units_used", 1), ("bpmn_reference_unresolved", 1), ("bpmn_settings_kept", 1)];
 
 /// A model with one diagram, that loses something of three kinds that name their cases by a text of the file.
 fn source() -> Vec<u8> {

@@ -15,6 +15,7 @@ use std::time::Duration;
 
 use diacraft_engine::draw::links::check_opening;
 use diacraft_engine::guard;
+use diacraft_i18n::{filled, reason, tl};
 use egui::{Context, OpenUrl};
 
 use crate::app::DiacraftApp;
@@ -122,18 +123,19 @@ impl DiacraftApp {
 
     /// Says that a click a program sent opens no address.
     pub(crate) fn refuse_programs_click(&mut self, url: &str) {
-        self.set_notice(&format!("Only a person's click opens an address, so this was not opened: {url}"));
+        let refused = tl!("Only a person's click opens an address, so this was not opened: {url}");
+        self.set_notice(&filled(refused, &[("url", url)]));
     }
 
     /// Hands `url` to the system, after the last check (see the module). What refuses it is said in the status bar.
     pub(crate) fn open_address(&mut self, ctx: &Context, url: &str) {
         // Asked while another is being opened: said in words, and a person presenting stays in the mode (a double click on a link is two clicks).
         if self.ui.insert.links_out.busy() {
-            self.set_notice("Another address is still being opened: click again when it has opened.");
+            self.set_notice(tl!("Another address is still being opened: click again when it has opened."));
             return;
         }
         if let Err(why) = self.can_open_address(url) {
-            self.say_not_opened(&format!("The address was not opened: {why}."));
+            self.say_not_opened(&not_opened(&why));
             return;
         }
         if self.ui.insert.links_out.opener.is_none() {
@@ -226,7 +228,7 @@ impl DiacraftApp {
         let Some(Running { url, .. }) = self.ui.insert.links_out.running.take() else { return };
         match result {
             Ok(()) => self.ui.insert.last_url = Some(url),
-            Err(OpenError::Refused(why)) => self.say_not_opened(&format!("The address was not opened: {why}.")),
+            Err(OpenError::Refused(why)) => self.say_not_opened(&not_opened(&why)),
             Err(OpenError::NotStarted(why)) => self.say_no_browser(&url, &why),
         }
         ctx.request_repaint();
@@ -235,7 +237,8 @@ impl DiacraftApp {
     /// Says that no browser could be started, with the address, which a click on the words copies. The reason goes to the log.
     fn say_no_browser(&mut self, url: &str, why: &str) {
         log::warn!("no web browser could be started: {why}");
-        self.say_not_opened(&format!("No web browser could be started. Click here to copy the address: {url}"));
+        let none = tl!("No web browser could be started. Click here to copy the address: {url}");
+        self.say_not_opened(&filled(none, &[("url", url)]));
         self.ui.insert.links_out.failed = self.notice().map(|words| (words.to_owned(), url.to_owned()));
     }
 
@@ -245,7 +248,6 @@ impl DiacraftApp {
     }
 }
 
-/// The window's own. On Linux eframe asks winit for the token and keeps the answer on the frame; elsewhere, and with no window (a test), none can come.
 impl ActivationTokens for eframe::Frame {
     fn request(&mut self) -> bool {
         #[cfg(target_os = "linux")]
@@ -262,6 +264,13 @@ impl ActivationTokens for eframe::Frame {
         #[cfg(not(target_os = "linux"))]
         None
     }
+}
+
+/// The window's own. On Linux eframe asks winit for the token and keeps the answer on the frame; elsewhere, and with no window (a test), none can come.
+/// What a person is told when an address was not opened.
+fn not_opened(why: &str) -> String {
+    // i18n: {why}: why the address was not opened, as the program said it.
+    filled(tl!("The address was not opened: {why}."), &[("why", &reason(why))])
 }
 
 #[cfg(any(test, feature = "test-support"))]

@@ -102,7 +102,8 @@ impl FileHost for WebFiles {
         let (tx, rx) = channel();
         let _ = with(|s| s.ctx = Some(ctx.clone()));
         let suggested = request.name.clone();
-        let entries: Vec<(String, String)> = request.kinds.iter().map(|k| (k.label.to_owned(), k.extension.to_owned())).collect();
+        let entries: Vec<(String, String)> =
+            request.kinds.iter().map(|k| (diacraft_ui_egui::kind_words(k.label, k.extension), k.extension.to_owned())).collect();
         wasm_bindgen_futures::spawn_local(async move {
             let answer = match choose_save_place(&suggested, &entries).await {
                 Ok(path) => path,
@@ -166,6 +167,12 @@ impl FileHost for WebFiles {
                 s.waiting = None;
             }
         });
+    }
+
+    fn forget_drawing(&self, path: &Path) {
+        self.release(path);
+        // The handle stays when the file has only been read (`release`), and goes with the drawing, so that closed drawings never push out the handle of an open one.
+        let _ = with(|s| s.handles.retain(|(known, _)| known != path));
     }
 }
 

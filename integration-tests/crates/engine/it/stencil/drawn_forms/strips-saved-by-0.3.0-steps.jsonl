@@ -1,0 +1,12 @@
+{"command": "file.new", "params": {"units": "metric"}}
+{"command": "page.scale", "params": {"page": 1, "paper": 1.0, "paper_unit": "mm", "drawing": 200.0, "drawing_unit": "mm"}}
+{"command": "stencil.open", "params": {"id": "parking-roads"}}
+{"command": "stencil.open", "params": {"id": "parking-roads-classic"}}
+{"command": "shape.drop", "params": {"master": "parking-roads.parking-strip-1", "page": 1, "x": 1.5, "y": 9.5}}
+{"command": "shape.drop", "params": {"master": "parking-roads.parking-strip-2", "page": 1, "x": 1.5, "y": 7.3}}
+{"command": "shape.drop", "params": {"master": "parking-roads.radial-strip-1", "page": 1, "x": 1.5, "y": 5.1}}
+{"command": "shape.drop", "params": {"master": "parking-roads.radial-strip-2", "page": 1, "x": 1.5, "y": 2.8999999999999995}}
+{"command": "shape.drop", "params": {"master": "parking-roads-classic.parking-strip-1", "page": 1, "x": 5.5, "y": 9.5}}
+{"command": "shape.drop", "params": {"master": "parking-roads-classic.parking-strip-2", "page": 1, "x": 5.5, "y": 7.3}}
+{"command": "shape.drop", "params": {"master": "parking-roads-classic.radial-strip-1", "page": 1, "x": 5.5, "y": 5.1}}
+{"command": "shape.drop", "params": {"master": "parking-roads-classic.radial-strip-2", "page": 1, "x": 5.5, "y": 2.8999999999999995}}

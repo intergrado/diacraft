@@ -71,3 +71,40 @@ fn a_damaged_or_oversized_copy_is_refused_in_words() {
     assert!(!words.is_empty());
     assert!(read(&root.0.join("missing.diacraft")).is_err(), "a copy that is gone is refused too");
 }
+
+/// A changed drawing's copy, of a session of the test's own.
+fn changed_copy() -> Capture {
+    let mut session = crate::Session::isolated();
+    session.execute("file.new", &json!({})).unwrap();
+    session.execute("shape.drop", &json!({"page":1,"master":"rectangle","x":2,"y":2})).unwrap();
+    session.recovery_capture().unwrap()
+}
+
+/// The bytes a page keeps are the ones the recovery folder holds, and open the same drawing.
+#[test]
+fn the_bytes_of_a_copy_are_those_of_its_file() {
+    let capture = changed_copy();
+    let root = Scratch::new("bytes");
+    let path = root.0.join("drawing.diacraft");
+    capture.write(&path).unwrap();
+    let bytes = capture.to_bytes().unwrap();
+    assert_eq!(bytes, std::fs::read(&path).unwrap());
+    let mut session = crate::Session::isolated();
+    session.accept_recovery(read_bytes(bytes).unwrap()).unwrap();
+    assert_eq!(session.document().unwrap().first_foreground_page().unwrap().shapes.len(), 1);
+    assert!(session.is_dirty() && session.path().is_none(), "changed, and with no file");
+}
+
+/// Bytes past the size of a copy, past the room that is left in memory, or of no drawing are refused in words.
+#[test]
+fn bytes_past_the_budget_are_refused_in_words() {
+    let budget = crate::memory::Budget::private();
+    let _on = budget.enter();
+    let large = vec![0; usize::try_from(MAX_BYTES).unwrap() + 1];
+    assert_eq!(read_bytes(large).err().unwrap(), format!("the file is larger than {MAX_BYTES} bytes"));
+    assert!(!read_bytes(b"PK\x03\x04 not a drawing".to_vec()).err().unwrap().is_empty());
+    let bytes = changed_copy().to_bytes().unwrap();
+    assert!(read_bytes(bytes.clone()).is_ok(), "there is room for it now");
+    let _held = crate::memory::Hold::new(diacraft_vsdx::MAX_MEMORY - 16);
+    assert_eq!(read_bytes(bytes).err().unwrap(), "the file is larger than 16 bytes");
+}

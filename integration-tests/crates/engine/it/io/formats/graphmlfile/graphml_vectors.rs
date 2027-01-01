@@ -131,7 +131,7 @@ fn v2_edges_of_every_kind_come_in_the_order_of_the_file() {
     );
     let (a, b) = (o.node("a"), o.node("b"));
     let joined: Vec<_> = o.glue().chunks(2).map(|pair| (pair[0].2, pair[1].2)).collect();
-    assert_eq!(joined, [(a, b), (b, a), (a, a), (b, a)]);
+    assert_eq!(joined, [(a, b), (b, a), (a, a), (a, b)]);
     let marks: Vec<_> = o.connectors().into_iter().map(|id| (o.num(id, "BeginArrow"), o.num(id, "EndArrow"))).collect();
     assert_eq!(marks, [(0.0, 4.0), (0.0, 0.0), (0.0, 4.0), (0.0, 4.0)]);
     assert_eq!((o.count("graphml_edge_invalid"), o.count("graphml_hyperedge_dropped")), (1, 1));
@@ -646,8 +646,8 @@ fn v18_what_could_expand_or_fetch_is_refused_and_so_is_what_is_no_graphml() {
     let cases = [
         (around(bomb, "&b;"), "refused"),
         (around(r#"<!DOCTYPE graphml [<!ENTITY x SYSTEM "file:///etc/passwd">]>"#, "&x;"), "refused"),
-        (around(r#"<!DOCTYPE graphml SYSTEM "http://graphml.graphdrawing.org/dtds/graphml.dtd">"#, "a"), "refused"),
-        (around(r#"<?xml version="1.0" encoding="ISO-8859-1"?>"#, "a"), "line 1"),
+        (around(r#"<!DOCTYPE graphml SYSTEM "http://graphml.graphdrawing.org/dtds/graphml.dtd" [<!ENTITY a "b">]>"#, "a"), "refused"),
+        (around(r#"<?xml version="1.0" encoding="UTF-7"?>"#, "a"), "line 1"),
         ("<svgs/>".to_owned(), "not a GraphML file"),
         (String::new(), "line 1"),
         (format!(r#"{HEAD}<graph edgedefault="directed"><node id="a">"#), "line 1"),
@@ -676,6 +676,22 @@ fn v24_bad_sizes_proxies_and_repeated_names_are_mended_and_counted() {
     assert_eq!(geometry(o.doc(), o.node("proxy"))[0].0, "Ellipse");
     assert_eq!(o.cases("graphml_value_invalid"), ["width=-5", "height=NaN", "active=7"]);
     assert_eq!((o.nodes().len(), o.count("graphml_node_invalid"), o.cases("graphml_node_invalid")), (3, 1, vec!["dup".to_owned()]));
+}
+
+/// A repeated node id is left out, and the card says that a repeated name is why for one repeated node and for three.
+#[test]
+fn repeated_node_ids_are_said_the_same_for_one_and_for_three() {
+    let cases = [
+        (r#"<node id="A"/><node id="A"/>"#, "1 node has no name of its own, or one already used, and is left out (A)."),
+        (
+            r#"<node id="A"/><node id="A"/><node id="B"/><node id="B"/><node id="C"/><node id="C"/>"#,
+            "3 nodes have no name of their own, or one already used, and are left out (A, B, C).",
+        ),
+    ];
+    for (nodes, sentence) in cases {
+        let o = open(&format!(r#"<graph edgedefault="directed">{nodes}</graph>"#));
+        assert_eq!(o.result["file"]["warnings"], json!([sentence]));
+    }
 }
 
 #[test]
@@ -762,6 +778,27 @@ fn a_drawing_is_the_same_after_a_save_and_an_open() {
     }
 }
 
+/// An edge written as a hyperedge has its arrowhead at its `out` end, whichever end the file names first. A save in each drawing format keeps it.
+#[test]
+fn a_hyperedge_of_two_ends_points_at_its_out_end_and_is_saved_so() {
+    let end = |node: &str, way: &str| format!(r#"<endpoint node="{node}"{way}/>"#);
+    let (from, to) = (end("a", r#" type="in""#), end("b", r#" type="out""#));
+    let pairs = [(&from, &to), (&to, &from), (&from, &end("b", "")), (&end("b", ""), &from), (&end("a", ""), &to), (&to, &end("a", ""))];
+    let edges: String = pairs.map(|(one, other)| format!("<hyperedge>{one}{other}</hyperedge>")).concat();
+    let mut o = open(&format!(r#"<graph edgedefault="undirected"><node id="a"/><node id="b"/>{edges}</graph>"#));
+    let (a, b) = (o.node("a"), o.node("b"));
+    let ends = |o: &Opened| o.glue().chunks(2).map(|pair| (pair[0].2, pair[1].2)).collect::<Vec<_>>();
+    let marks = |o: &Opened| o.connectors().into_iter().map(|id| (o.num(id, "BeginArrow"), o.num(id, "EndArrow"))).collect::<Vec<_>>();
+    assert_eq!((ends(&o), marks(&o)), (vec![(a, b); 6], vec![(0.0, 4.0); 6]));
+    let dir = crate::support::native_common::Dir::new();
+    for extension in ["diacraft", "vsdx"] {
+        let file = dir.path(&format!("saved.{extension}"));
+        run(&mut o.s, "file.save_as", json!({"path": file}));
+        let again = Opened::file(&format!("again.{extension}"), &std::fs::read(&file).unwrap());
+        assert_eq!((ends(&again), marks(&again)), (ends(&o), marks(&o)), "{extension}");
+    }
+}
+
 /// A loop whose path leaves its node and comes back at one point is drawn with its arrowhead, so its two ends are apart, and it is the file's path otherwise.
 #[test]
 fn a_loop_whose_ends_meet_its_node_at_one_point_has_two_ends() {
@@ -812,6 +849,16 @@ fn a_graph_laid_out_has_half_an_inch_of_white_space_on_every_side() {
     ));
     let boxes: Vec<_> = o.nodes().into_iter().map(|id| o.bounds(id)).collect();
     assert_white_space("with a group", &boxes, [o.page("PageWidth"), o.page("PageHeight")]);
+}
+
+/// A graph whose file gives every place gets the paper of the page the fit makes, and the way it is held.
+#[test]
+fn a_graph_with_positions_gives_its_page_the_paper_of_its_size() {
+    let boxed =
+        r#"<y:Fill hasColor="false" transparent="false"/><y:BorderStyle hasColor="false" type="line" width="1.0"/><y:Shape type="rectangle"/>"#;
+    let o = drawn(&node("n", [0.0, 0.0, 612.0, 792.0], boxed));
+    let own = |cell: &str| o.doc().pages.get(0)?.sheet.cell(cell)?.value.as_ref()?.number();
+    assert_eq!((own("PaperKind"), own("PrintPageOrientation")), (Some(1.0), Some(1.0)));
 }
 
 /// A graph whose file gives every place keeps the page it had: it ends at what is drawn.

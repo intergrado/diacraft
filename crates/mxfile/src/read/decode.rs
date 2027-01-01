@@ -22,7 +22,7 @@ use diacraft_color::hex_digit;
 use diacraft_container::Work;
 use diacraft_container::base64::sextet;
 use diacraft_container::inflate::{self, InflateError};
-use diacraft_container::xml::{El, Node, ParseOptions, PullLimits, XmlError, XmlText, parse_with_options};
+use diacraft_container::xml::{El, Node, ParseOptions, PullLimits, XmlError, XmlText, parse_with_options, text_length};
 
 use crate::error::{DrawioError, ErrorKind, class, size_words, the_page};
 use crate::read::cells::warn as cell_warn;
@@ -49,6 +49,9 @@ pub mod warn {
     /// A compressed page that fails a step.
     pub const PAGE_UNDECODABLE: &str = "drawio_page_undecodable";
 }
+
+/// What the XML of a file may be: one document, which may declare `US-ASCII` or an encoding of one byte a letter.
+pub(crate) const XML: ParseOptions = ParseOptions { allow_external_doctype: false, allow_empty_doctype: false, allow_legacy_encodings: true };
 
 /// Why a step of the pipeline gave no bytes or text: the input is not what the step reads, or memory ran out.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -503,11 +506,11 @@ pub(crate) fn walk(
     reading: &mut Reading<'_>,
     mut page: impl FnMut(&mut Reading<'_>, Option<&El>, Page) -> Result<(), DrawioError>,
 ) -> Result<Walked, DrawioError> {
-    let options = ParseOptions { allow_us_ascii: true, ..ParseOptions::default() };
+    let options = XML;
     if kind != Kind::Document {
         return walk_page(bytes, options, reading, &mut page);
     }
-    let text = XmlText::new(bytes).map_err(|e| xml_refusal(&e))?;
+    let text = XmlText::new_with(bytes, options).map_err(|e| xml_refusal(&e))?;
     reading.charge(Unit::XmlBytes, text.as_str().len() as u64)?;
     let limits = PullLimits { xml: reading.limits.xml(), max_document_nodes: usize::try_from(reading.limits.max_file_bytes).unwrap_or(usize::MAX) };
     let (mut pull, head) = text.pull(&limits, options).map_err(|e| xml_refusal(&e))?;
@@ -550,7 +553,7 @@ fn walk_page(
     page: &mut impl FnMut(&mut Reading<'_>, Option<&El>, Page) -> Result<(), DrawioError>,
 ) -> Result<Walked, DrawioError> {
     reading.report.form = Form::Page;
-    let len = bytes.len() as u64;
+    let len = text_length(bytes, options);
     if len > reading.limits.max_page_text {
         return Err(DrawioError::too_large(format!("The page is larger than {}.", size_words(reading.limits.max_page_text))));
     }

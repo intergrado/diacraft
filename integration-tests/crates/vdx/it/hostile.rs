@@ -5,7 +5,7 @@ use diacraft_vdx::{Error, Limits, read, sniff};
 
 use crate::support::{document, open, refused, row, shape, shapes, value, with_shapes};
 
-fn nested(levels: usize, inside: &str) -> String {
+pub(crate) fn nested(levels: usize, inside: &str) -> String {
     let mut body = inside.to_owned();
     for level in (1..=levels).rev() {
         body = format!("<Shape ID='{level}' Type='Group'>{body}</Shape>");
@@ -92,10 +92,19 @@ fn every_limit_is_held() {
     assert!(at(Limits { styles: 3, ..default() }, &styles).is_ok(), "the drawing's own style is one");
     assert!(words(at(Limits { styles: 2, ..default() }, &styles)).contains("more than 2 styles"));
     let cells = with_shapes("", "<Shape ID='1'><XForm><PinX>1</PinX><PinY>1</PinY></XForm></Shape>");
-    assert!(at(Limits { cells: 2, ..default() }, &cells).is_ok());
-    assert!(words(at(Limits { cells: 1, ..default() }, &cells)).contains("more than 1 cells"));
+    assert!(at(Limits { cells: 6, ..default() }, &cells).is_ok(), "the two pins and the four cells that a shape with no size gets");
+    assert!(words(at(Limits { cells: 5, ..default() }, &cells)).contains("more than 5 cells"));
     assert!(words(at(Limits { xml_items: 5, ..default() }, &cells)).contains("more than 5 XML items"));
     assert!(words(at(Limits { input_bytes: 10, ..default() }, &cells)).contains("more than 10 bytes"));
+}
+
+/// The sides put in for a page whose sheet leaves them out are cells of the drawing, which the limit of cells counts.
+#[test]
+fn the_sides_put_in_for_a_page_are_counted_as_cells() {
+    let xml = document("<Pages><Page ID='0'><PageSheet><PageProps><PageScale>1</PageScale></PageProps></PageSheet></Page></Pages>");
+    let at = |cells| read(xml.as_bytes(), &Limits { cells, ..Limits::default() }).map(|_| ()).map_err(|error| error.to_string());
+    assert_eq!(at(3), Ok(()), "the scale and the two sides");
+    assert_eq!(at(2), Err("the file holds more than 2 cells".to_owned()));
 }
 
 /// A read holds no more than it is given, and says so where it cannot.

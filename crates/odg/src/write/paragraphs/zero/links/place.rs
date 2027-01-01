@@ -4,6 +4,8 @@
 //! for where it ends**, so what is typed at an edge of a link is outside it. Any other link is looked for by its words ([`super::words`]), and one whose words are nowhere stays round what is left of
 //! it. Every pass is linear in the two texts, and the passes are held to a number (`words::MOST_LENGTHS`).
 
+mod breaks;
+
 use diacraft_fonts::script::{FontSlot, slot_of};
 use diacraft_sort::SharedSort as _;
 
@@ -83,6 +85,7 @@ impl Texts {
 /// | typed before it or at its start, or right after it | keeps its characters |
 /// | typed, replaced or taken out inside it | stays round what is there |
 /// | a line break typed in it | one place in each paragraph |
+/// | line breaks put in or taken out in one edit, and nothing else | keeps all its characters, divided among the paragraphs |
 /// | its characters taken out | [`PlacedLink::Gone`] |
 /// | changes on both sides of it | is found by its words, where the changed stretch of both texts holds them equally often: at the same one of them |
 /// | its words are not found | stays round the whole words left at its start or its end, and is [`PlacedLink::Lost`] when there are none |
@@ -167,6 +170,9 @@ fn find_changed(
     let (old, new) = (joined_text(old)?, joined_text(new)?);
     // The changed stretch of both texts, as wide as the links that reach out of it: what is added to it on either side is the same in both.
     let (lo, hi) = (first.from.min(texts.p), last.to.max(texts.old_tail()));
+    if breaks::placed_by_breaks(texts, &old, &new, (lo, hi), changed, found, steps)? {
+        return Ok(());
+    }
     let wanted: Vec<Wanted> = changed.iter().map(|link| Wanted { from: link.from, to: link.to }).collect();
     let places = find_words((&old, (lo, hi)), (&new, (lo, texts.counted_from_end(hi))), &wanted, steps)?;
     for (link, place) in changed.iter().zip(places) {

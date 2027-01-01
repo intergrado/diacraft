@@ -13,20 +13,27 @@ mod slot_cursor;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use diacraft_doc::{Cell, CellName, Digest, FormulaSlot, RawNode, Reading, Row, Sheet, Stamp, Text, TextPart, Value};
+use diacraft_doc::{Cell, CellName, Digest, Document, FormulaSlot, RawNode, Reading, Row, Sheet, Stamp, Text, TextPart, Value};
 
 use diacraft_fonts::script::FontSlot;
 
+use crate::ext::hidden_runs;
 use crate::ext::line_breaks::LineBreaks;
+use crate::read::values::label_widths::DEFAULT_TAB;
 use crate::read::values::units::LenUnit;
 use crate::write::markup::lengths::length_text;
-use crate::write::paragraphs::runs::{Props, row_holds_unsaid, row_props, row_props_in, slot_number};
+use crate::write::paragraphs::runs::{Above, Props, Shares, row_holds_unsaid, row_props, row_props_in, slot_number};
+use crate::write::paragraphs::stop_gap;
+use crate::write::paragraphs::tab_paragraphs::{Paragraphs, Rows};
 use crate::write::styling::stylemap::Val;
 use builder::Builder;
 pub(crate) use slot_cursor::SlotCursor;
 
 /// The most characters of text the model writer holds beside the model's own (the same bound as a retext's).
 pub(crate) const MOST_TEXT: usize = super::super::paragraphs::text::MOST_EDITED_TEXT;
+
+/// The most faces of the document's table that a face is looked up in by its place.
+const MOST_FACES: usize = 1 << 17;
 
 /// The words of a refusal of a text with more characters than [`MOST_TEXT`].
 pub(crate) const WORDS_TEXT_SIZE: &str = "a text of more than 16 MiB (a save writes at most that much text in one shape)";
@@ -73,6 +80,10 @@ pub(crate) struct ModelPara<'t> {
     pub count: usize,
     /// The `Paragraph` row in force at the paragraph's end (`pp`).
     pub pp: u32,
+    /// The `Character` row in force at the paragraph's end, which gives a line with no letter its height.
+    pub end_row: u32,
+    /// The `Tabs` row in force at the paragraph's first character, whose stops it uses.
+    pub tp: u32,
     /// The runs, by the `Character` row in force: a stretch for each change of row.
     pub stretches: Vec<Stretch>,
     pub inlines: Vec<Inline<'t>>,
@@ -102,6 +113,14 @@ pub(crate) struct ModelRows<'a> {
     /// The cells of each row that a file can say, made once for a row however many script types it is asked for.
     kept: HashMap<u32, (Row, bool)>,
     stamps: HashMap<u32, Stamp>,
+    /// What stands above the words, where the rows are a text's: what a run says of its share besides what its row says.
+    above: Option<Above>,
+    /// The paragraph rows as said over the letters of a paragraph ([`ModelRows::props_over`]).
+    shares: Shares,
+    /// The distance between the default tab stops, for the gap of a bulleted row that states none ([`stop_gap`]).
+    default_tab: f64,
+    /// What the paragraphs say of their tabs, where the rows are those of a text's paragraphs.
+    tabs: Option<Paragraphs>,
 }
 
 // ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ the rows
@@ -130,7 +149,37 @@ impl<'a> ModelRows<'a> {
                 }
             }
         }
-        ModelRows { rows, paragraph, palette, fonts, done: HashMap::new(), kept: HashMap::new(), stamps: HashMap::new() }
+        ModelRows {
+            rows,
+            paragraph,
+            palette,
+            fonts,
+            done: HashMap::new(),
+            kept: HashMap::new(),
+            stamps: HashMap::new(),
+            above: None,
+            shares: Shares::default(),
+            default_tab: stop_gap::own_tab(sheet).unwrap_or(DEFAULT_TAB),
+            tabs: None,
+        }
+    }
+
+    /// Makes every row asked from here on state the gap of a bullet under the tab distance `tab` ([`stop_gap`]).
+    pub(crate) fn say_the_tab(&mut self, tab: f64) {
+        self.default_tab = tab;
+    }
+
+    /// Makes [`ModelRows::props_of_paragraph`] say what the paragraphs say of their tabs.
+    pub(crate) fn say_the_tabs(&mut self, tabs: Paragraphs) {
+        self.tabs = Some(tabs);
+    }
+
+    /// [`ModelRows::props_over`] of the paragraph that uses the rows `rows`, with what it says of its tabs.
+    pub(crate) fn props_of_paragraph(&mut self, rows: Rows, letters: Option<&Row>) -> Option<(Arc<Props>, bool)> {
+        let said = self.props_over(rows.0, letters);
+        let lossy = said.as_ref().is_some_and(|(_, lossy)| *lossy);
+        let Some(tabs) = self.tabs.as_mut() else { return said };
+        tabs.over(said.map(|(props, _)| props), rows).map(|props| (props, lossy))
     }
 
     /// The stamp of row `ix` as [`diacraft_doc::stamp_text_row`] makes it (a row the sheet lacks stamps as one with no cell), **made once for each row**.
@@ -138,17 +187,18 @@ impl<'a> ModelRows<'a> {
         if let Some(stamp) = self.stamps.get(&ix) {
             return *stamp;
         }
-        let stamp = match self.rows.get(&ix) {
+        let stamp = match self.row(ix) {
             Some(row) => diacraft_doc::stamp_text_row(row),
             None => diacraft_doc::stamp_text_row(&Row::default()),
         };
+        let stamp = if hidden_runs::is_hidden(ix) { hidden_runs::stamp(stamp) } else { stamp };
         self.stamps.insert(ix, stamp);
         stamp
     }
 
     /// The row `ix` of the section, when the sheet has it.
     pub(crate) fn row(&self, ix: u32) -> Option<&'a Row> {
-        self.rows.get(&ix).copied()
+        self.rows.get(&hidden_runs::row_of(ix)).copied()
     }
 
     /// The `IX` of every row that holds a cell, in no order: the rows a text could be using.
@@ -156,9 +206,15 @@ impl<'a> ModelRows<'a> {
         self.rows.iter().filter(|(_, row)| !row.cells.is_empty()).map(|(ix, _)| *ix)
     }
 
+    /// Makes every row asked from here on say what its share needs under `above` ([`Above::say`]).
+    pub(crate) fn say_under(&mut self, above: Above) {
+        self.above = Some(above);
+    }
+
     /// Give a fitted block's text span its resolved size when its row has no explicit size. Only the display row an ODF style is made from changes.
     /// The original row and its formula remain on the model and in tier 2.
     pub(crate) fn supply_run_size(&mut self, ix: u32, resolve: impl FnOnce() -> Option<Cell>) -> Result<(), diacraft_doc::DocError> {
+        let ix = hidden_runs::row_of(ix);
         if self.kept.contains_key(&ix) {
             return Ok(());
         }
@@ -180,22 +236,37 @@ impl<'a> ModelRows<'a> {
         self.props_in(ix, FontSlot::Latin)
     }
 
+    /// [`ModelRows::props`] of the paragraph row `ix` as it is said over the letters of the row `letters` ([`Shares::said`]).
+    pub(crate) fn props_over(&mut self, ix: u32, letters: Option<&Row>) -> Option<(Arc<Props>, bool)> {
+        self.props(ix).map(|(props, lossy)| (self.shares.said(ix, props, letters), lossy))
+    }
+
     /// What row `ix` comes to for a run whose letters are mostly of the script type `slot`, and whether it left a cell out: the run's language is written into the triplet of that type.
     pub(crate) fn props_in(&mut self, ix: u32, slot: FontSlot) -> Option<(Arc<Props>, bool)> {
         let at = (ix, slot_number(slot));
         if let Some(done) = self.done.get(&at) {
             return done.clone();
         }
-        if !self.kept.contains_key(&ix)
-            && let Some(row) = self.rows.get(&ix)
+        let held = hidden_runs::row_of(ix);
+        if !self.kept.contains_key(&held)
+            && let Some(row) = self.rows.get(&held)
         {
-            self.kept.insert(ix, lenient(row, self.paragraph, self.palette, self.fonts));
+            self.kept.insert(held, lenient(row, self.paragraph, self.palette, self.fonts));
         }
-        let made = self.kept.get(&ix).and_then(|(kept, lossy)| {
+        let made = self.kept.get(&held).and_then(|(kept, lossy)| {
             let props = row_props_in(kept, self.paragraph, self.palette, Some(slot)).ok().flatten();
             // A row whose every cell was left out still says so: the text it formats is carried whole in DiaCraft's data.
+            let props = props.map(|props| self.above.as_ref().map_or_else(|| Arc::clone(&props), |above| above.say(&props)));
+            let props = props.map(|props| stop_gap::with_gap(props, self.default_tab));
             props.or_else(|| lossy.then(|| Arc::new(Props::nothing()))).map(|props| (props, *lossy))
         });
+        // The words another program hid are said to be hidden beside what their row says, when it says something and when it says nothing.
+        let made = match hidden_runs::is_hidden(ix) {
+            true => {
+                hidden_runs::said(ix, made.as_ref().map(|(props, _)| Arc::clone(props))).map(|props| (props, made.is_some_and(|(_, lossy)| lossy)))
+            }
+            false => made,
+        };
         self.done.insert(at, made.clone());
         made
     }
@@ -223,7 +294,7 @@ pub(crate) fn model_paragraphs<'t>(text: &'t Text, steps: &mut u64) -> Result<Mo
         .parts
         .iter()
         .map(|p| match p {
-            TextPart::Chars(c) => c.len(),
+            TextPart::Chars(c) | TextPart::Hidden(c) => c.len(),
             TextPart::Fld { text, .. } => text.len(),
             _ => 0,
         })
@@ -237,6 +308,7 @@ pub(crate) fn model_paragraphs<'t>(text: &'t Text, steps: &mut u64) -> Result<Mo
         closed: Vec::new(),
         pp: 0,
         cp: 0,
+        tp: 0,
         run_start: 0,
         breaks: LineBreaks::default(),
         steps: 0,
@@ -250,15 +322,22 @@ pub(crate) fn model_paragraphs<'t>(text: &'t Text, steps: &mut u64) -> Result<Mo
                 }
                 b.chars(chars)?;
             }
-            TextPart::Cp(ix) => {
-                if b.current.count > b.run_start {
-                    b.closed.push(Stretch { start: b.run_start, end: b.current.count, row: b.cp });
+            TextPart::Cp(ix) => b.switch_to(hidden_runs::row_of(*ix)),
+            TextPart::Hidden(words) => {
+                if super::super::splice::has_bad_char(words) {
+                    return Err(super::super::splice::WORDS_XML_CHAR);
                 }
-                b.run_start = b.current.count;
-                b.cp = *ix;
+                b.hidden(words)?;
             }
             TextPart::Pp(ix) => b.pp = *ix,
-            TextPart::Tp(_) | TextPart::Raw(_) | TextPart::NativeRaw(_) => b.out.unsaid_parts = true,
+            TextPart::Tp(ix) => {
+                b.out.unsaid_parts = true;
+                b.tp = *ix;
+                if b.current.count == 0 {
+                    b.current.tp = *ix;
+                }
+            }
+            TextPart::Raw(_) | TextPart::NativeRaw(_) => b.out.unsaid_parts = true,
             TextPart::Fld { ix, text } => {
                 if super::super::splice::has_bad_char(text) {
                     return Err(super::super::splice::WORDS_XML_CHAR);
@@ -322,7 +401,7 @@ pub(crate) fn characters_stamp(para: &ModelPara<'_>, spans: impl Iterator<Item =
 /// is refused for them.
 fn can_be_said(props: &Props) -> bool {
     let list = props.list.as_ref();
-    let of_the_list = list.map_or([None; 3], |list| [list.size, list.ind_left, list.ind_first]).into_iter().flatten();
+    let of_the_list = list.map_or([None; 4], |list| [list.size, list.gap, list.ind_left, list.ind_first]).into_iter().flatten();
     let lengths = props.ops.iter().filter_map(|op| if let Val::Length(inches) = op.val { Some(inches) } else { None });
     let mut faces = props.faces.iter().map(|(_, family)| family).chain(list.and_then(|list| list.font.as_ref()));
     // (A pixel is the smallest unit a page is measured in, so its number is the largest.)
@@ -343,13 +422,14 @@ fn lenient(row: &Row, paragraph: bool, palette: &dyn Fn(i64) -> Option<String>, 
     let mut kept = Row { ix: row.ix, ..Row::default() };
     // The row says less than the model's where its style gives a cell back as another, or as none.
     let mut lossy = row_holds_unsaid(row, paragraph);
+    let shows_a_bullet = row.cells.get("Bullet").and_then(|cell| cell.value.as_ref()).and_then(Value::number).is_some_and(|kind| kind != 0.0);
     for (name, cell) in &row.cells {
         let mut candidate: Cell = cell.clone();
         if !matches!(candidate.formula, FormulaSlot::Absent | FormulaSlot::NoFormula) {
             lossy = true;
             candidate.formula = FormulaSlot::Absent;
         }
-        if candidate.extra.is_some() || !candidate.raw.is_empty() || candidate.error.is_some() {
+        if candidate.extra.is_some() || candidate.carries_attributes() || candidate.error.is_some() {
             lossy = true;
         }
         // The word that stands for the theme's face is no name of a face: the text says the face it is drawn in beside its rows (`unnamed_run_face`), and the row is carried.
@@ -377,8 +457,8 @@ fn lenient(row: &Row, paragraph: bool, palette: &dyn Fn(i64) -> Option<String>, 
             continue;
         }
         let mut alone = Row::default();
-        // The size and the face of a bullet are said by the list of a paragraph that shows one, and are refused there.
-        if matches!(name.as_str(), "BulletFontSize" | "BulletFont") {
+        // The size and the face of a bullet are said by the list of a paragraph that shows one, and are refused there; the gap after it is said where the row shows a bullet.
+        if matches!(name.as_str(), "BulletFontSize" | "BulletFont") || (name.as_str() == "TextPosAfterBullet" && shows_a_bullet) {
             alone.cells.insert(CellName::new("Bullet"), Cell::constant(diacraft_doc::Value::from_text("1")));
         }
         alone.cells.insert(CellName::new(name.as_str()), candidate.clone());
@@ -389,6 +469,17 @@ fn lenient(row: &Row, paragraph: bool, palette: &dyn Fn(i64) -> Option<String>, 
         kept.cells.insert(name.clone(), candidate);
     }
     (kept, lossy)
+}
+
+/// The family of each face of the document's table by its place (`ID`), the first of a place.
+pub(crate) fn faces_by_place(doc: &Document) -> HashMap<i64, String> {
+    let mut faces = HashMap::new();
+    for face in doc.fonts.iter().take(MOST_FACES) {
+        if let Some(id) = face.raw.get("ID").and_then(|t| t.parse::<i64>().ok()) {
+            faces.entry(id).or_insert_with(|| face.name_u.to_string());
+        }
+    }
+    faces
 }
 
 #[cfg(test)]

@@ -833,7 +833,7 @@ fn object_shows_a_picture(doc: &Document) -> bool {
 
 /// **Class C: a picture inserted from a file into a new drawing, saved as any VSDX type, is written on its next Save.** The drawing holds its bytes
 /// and names no relationship; the writer's file names a row, a part of its own and the picture's `CompressionType`; the splice asks whether the two
-/// show one picture (`patch::shows_the_same`). Also a picture the drawing read from a file, whose relationship the model writer numbers anew: the
+/// show one picture (`picture_change::shows_the_same`). Also a picture the drawing read from a file, whose relationship the model writer numbers anew: the
 /// Save is no edit and the same bytes, a move of the picture is written, and the Save after it is no edit.
 #[test]
 fn class_c_a_picture_held_by_its_bytes_is_the_picture_its_vsdx_file_names() {

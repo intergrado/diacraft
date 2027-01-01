@@ -28,6 +28,7 @@ pub(crate) fn hunspell_name(tag: &Tag) -> String {
 }
 
 fn cannot(what: &str, error: &std::io::Error) -> Problem {
+    // i18n: what = written | removed
     Problem::failed(format!("the dictionary could not be {what}: {error}"))
 }
 

@@ -85,7 +85,6 @@ struct Start {
 /// A shape of an instance that stands for a shape of the master.
 pub(super) struct Stands {
     pub at: ShapeRef,
-    pub id: u32,
     pub stands_for: u32,
 }
 
@@ -438,7 +437,7 @@ pub(super) fn write(doc: &mut Document, changes: Changes) -> Result<(), Problem>
 pub(super) fn standing(doc: &Document, at: &Located, top: Option<u32>) -> Vec<Stands> {
     let here = at.at();
     let Some(instance) = doc.shape(&here) else { return Vec::new() };
-    let mut out: Vec<Stands> = top.map(|stands_for| Stands { at: here.clone(), id: instance.id, stands_for }).into_iter().collect();
+    let mut out: Vec<Stands> = top.map(|stands_for| Stands { at: here.clone(), stands_for }).into_iter().collect();
     let mut work: Vec<(ShapeRef, &ShapeList)> = vec![(here, &instance.children)];
     while let Some((parent, list)) = work.pop() {
         for (k, member) in list.iter().enumerate() {
@@ -448,7 +447,7 @@ pub(super) fn standing(doc: &Document, at: &Located, top: Option<u32>) -> Vec<St
             }
             let place = parent.child(k);
             if let Some(stands_for) = member.master_shape {
-                out.push(Stands { at: place.clone(), id: member.id, stands_for });
+                out.push(Stands { at: place.clone(), stands_for });
             }
             if place.path.len() < MAX_SHAPE_DEPTH && !member.children.is_empty() {
                 work.push((place, &member.children));

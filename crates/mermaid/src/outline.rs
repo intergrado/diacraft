@@ -4,24 +4,26 @@ mod named;
 
 use crate::cursor::Cursor;
 use crate::error::Refusal;
+use crate::ident;
 use crate::label::Written;
+use crate::notes::{Notes, class};
 
-pub(crate) use named::named;
+pub(crate) use named::{is_documented, named};
 
 /// The pairs, a longer opening before one it starts with.
 const BRACKETS: [Brackets; 12] = [
-    Brackets { open: "(((", closes: &[(")))", Asked::approximate(Outline::DoubleCircle, "double circle"))] },
+    Brackets { open: "(((", closes: &[(")))", Asked::approximate(Outline::DoubleCircle, "double circle", "dbl-circ"))] },
     Brackets { open: "((", closes: &[("))", Asked::exact(Outline::Circle))] },
     Brackets { open: "([", closes: &[("])", Asked::exact(Outline::Terminator))] },
-    Brackets { open: "(", closes: &[(")", Asked::approximate(Outline::Rounded, "round"))] },
+    Brackets { open: "(", closes: &[(")", Asked::approximate(Outline::Rounded, "round", "rounded"))] },
     Brackets { open: "[[", closes: &[("]]", Asked::exact(Outline::Subroutine))] },
     Brackets { open: "[(", closes: &[(")]", Asked::exact(Outline::Cylinder))] },
-    Brackets { open: "[/", closes: &[("/]", Asked::exact(Outline::LeanRight)), ("\\]", Asked::exact(Outline::Trapezoid))] },
-    Brackets { open: "[\\", closes: &[("\\]", Asked::exact(Outline::LeanLeft)), ("/]", Asked::exact(Outline::ManualOperation))] },
+    Brackets { open: "[/", closes: &[("/]", Asked::exact(Outline::LeanRight)), ("\\]", Asked::own(Outline::Trapezoid, "trap-b"))] },
+    Brackets { open: "[\\", closes: &[("\\]", Asked::own(Outline::LeanLeft, "lean-l")), ("/]", Asked::exact(Outline::ManualOperation))] },
     Brackets { open: "[", closes: &[("]", Asked::exact(Outline::Process))] },
     Brackets { open: "{{", closes: &[("}}", Asked::exact(Outline::Hexagon))] },
     Brackets { open: "{", closes: &[("}", Asked::exact(Outline::Decision))] },
-    Brackets { open: ">", closes: &[("]", Asked::approximate(Outline::Asymmetric, "odd"))] },
+    Brackets { open: ">", closes: &[("]", Asked::approximate(Outline::Asymmetric, "odd", "odd"))] },
 ];
 
 /// The outline of a node.
@@ -32,7 +34,10 @@ pub enum Outline {
     Rounded,
     Terminator,
     Subroutine,
+    /// A cylinder that stands on one of its faces.
     Cylinder,
+    /// A cylinder that lies on its side (`h-cyl`).
+    LyingCylinder,
     Circle,
     /// A box whose left side is a notch that points in.
     Asymmetric,
@@ -67,6 +72,8 @@ pub enum Outline {
 pub(crate) struct Asked<'a> {
     pub(crate) outline: Outline,
     pub(crate) stands_for: Option<&'a str>,
+    /// The short name a node of this shape keeps: of one the drawing only stands in for, or draws with geometry of its own.
+    pub(crate) kept: Option<&'static str>,
 }
 
 /// A way to write a node's brackets: the opening one, and each closing one with the outline the pair asks for.
@@ -77,32 +84,39 @@ struct Brackets {
 
 impl Asked<'_> {
     const fn exact(outline: Outline) -> Asked<'static> {
-        Asked { outline, stands_for: None }
+        Asked { outline, stands_for: None, kept: None }
     }
 
-    const fn approximate(outline: Outline, name: &'static str) -> Asked<'static> {
-        Asked { outline, stands_for: Some(name) }
+    /// An outline that no master has, asked for by brackets, and the short name of its shape.
+    const fn own(outline: Outline, short: &'static str) -> Asked<'static> {
+        Asked { outline, stands_for: None, kept: Some(short) }
+    }
+
+    /// An outline that stands for another, the name it is counted by and the short name of its shape.
+    const fn approximate(outline: Outline, name: &'static str, short: &'static str) -> Asked<'static> {
+        Asked { outline, stands_for: Some(name), kept: Some(short) }
     }
 }
 
-/// Reads the brackets of a node at `cursor`, with the label in them. `None` when no bracket stands there.
-pub(crate) fn bracketed<'a>(cursor: &mut Cursor<'a>) -> Result<Option<(Asked<'static>, Written<'a>)>, Refusal> {
+/// Reads the brackets of a node at `cursor`, with the label in them. `None` when no bracket stands there. A field before the label is left out, and counted in `notes`.
+pub(crate) fn bracketed<'a>(cursor: &mut Cursor<'a>, notes: &mut Notes) -> Result<Option<(Asked<'static>, Written<'a>)>, Refusal> {
     let opened = cursor.at;
     let Some(brackets) = BRACKETS.iter().find(|brackets| cursor.eat(brackets.open)) else { return Ok(None) };
-    if brackets.open == "[" && cursor.peek() == Some('|') {
-        return Err(Refusal::syntax(opened, "a node with fields in [|...|] is not read"));
+    if brackets.open == "[" && cursor.eat("|") {
+        let wanted = || Refusal::syntax(opened, "a node with a field is written [|name:value|text], as in [|borders:lr|text]");
+        notes.add(class::METADATA_IGNORED, field(cursor).ok_or_else(wanted)?);
     }
-    let close = |cursor: &mut Cursor<'a>| brackets.closes.iter().find(|(close, _)| cursor.eat(close)).map(|(_, asked)| *asked);
-    if let Some(label) = Written::quoted(cursor)? {
-        cursor.skip_space();
-        let asked = close(cursor).ok_or_else(|| Refusal::syntax(opened, "the closing bracket of the node is expected after its text in quotes"))?;
-        return Ok(Some((asked, label)));
-    }
+    let quoted = Written::quoted(cursor)?;
     let text = cursor.at;
     loop {
         let end = cursor.at;
-        if let Some(asked) = close(cursor) {
-            return Ok(Some((asked, Written::plain(cursor.between(text, end)))));
+        if let Some((_, asked)) = brackets.closes.iter().find(|(close, _)| cursor.eat(close)) {
+            let text = cursor.between(text, end);
+            let label = match quoted {
+                Some(quoted) => quoted.followed_by(text),
+                None => Written::plain(text),
+            };
+            return Ok(Some((*asked, label)));
         }
         match cursor.peek() {
             None => return Err(Refusal::syntax(opened, "the bracket of the node is not closed")),
@@ -112,6 +126,19 @@ pub(crate) fn bracketed<'a>(cursor: &mut Cursor<'a>) -> Result<Option<(Asked<'st
             Some(c) => cursor.take(c.len_utf8()),
         };
     }
+}
+
+/// Takes `name:value|`, which stands between `[|` and the text of a node. → the field's name.
+fn field<'a>(cursor: &mut Cursor<'a>) -> Option<&'a str> {
+    let word = |cursor: &mut Cursor<'a>| cursor.take(ident::start(cursor.rest()).len());
+    let name = word(cursor);
+    let is_whole = cursor.eat(":") && !word(cursor).is_empty() && cursor.eat("|");
+    (!name.is_empty() && is_whole).then_some(name)
+}
+
+/// Whether no master of the drawing has `outline`, so that its shape has geometry of its own.
+fn is_own(outline: Outline) -> bool {
+    matches!(outline, Outline::Asymmetric | Outline::LeanLeft | Outline::Trapezoid | Outline::DoubleCircle | Outline::FlippedTriangle | Outline::Text)
 }
 
 #[cfg(test)]

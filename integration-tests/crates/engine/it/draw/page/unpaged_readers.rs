@@ -57,13 +57,13 @@ fn a_write_works_out_the_shapes_of_every_page_that_read_the_document_cell_it_cha
 fn a_write_works_out_the_shapes_of_other_pages_that_read_a_style_cell_it_changed() {
     let rated = StyleBuilder::new().name("Rated").formula("LineWeight", "Pages[Plan]!Sheet.3!Width*2", "10");
     let doc = DocBuilder::new()
-        .style(1, rated)
+        .style(7, rated)
         .page(1, PageBuilder::new().name("Plan").shape(ShapeBuilder::new(3).cell("Width", "5")))
         .page(2, PageBuilder::new().name("Reader").shape(ShapeBuilder::new(10).formula("Height", "Styles!Rated!LineWeight+1", "11")))
         .build();
     let mut s = session_of(doc);
     exact(&mut s, "sheet.set_cell", json!({"page": 1, "id": 3, "cell": "Width", "formula": "7"}), |s| {
-        assert_eq!(run(s, "sheet.cell", json!({"style": 1, "cell": "LineWeight"}))["value"], json!(14.0), "the style's cell");
+        assert_eq!(run(s, "sheet.cell", json!({"style": 7, "cell": "LineWeight"}))["value"], json!(14.0), "the style's cell");
         assert_eq!(value(s, 2, 10, "Height"), json!(15.0), "the shape that reads it");
     });
 }
@@ -86,13 +86,13 @@ fn a_write_works_out_the_shapes_of_other_pages_that_read_a_master_cell_it_change
 
 // ---- a formula a shape inherits from a style ----------------------------------------------------------------------------------------------------
 
-/// Style 1 holds a line weight that reads the page "Plan"; shape 10 of page 2 is linked to it (its line style) and holds the cell as `Inh`.
+/// Style 7 holds a line weight that reads the page "Plan"; shape 10 of page 2 is linked to it (its line style) and holds the cell as `Inh`.
 fn shape_that_inherits_a_style_formula() -> Session {
     let rated = StyleBuilder::new().name("Rated").formula("LineWeight", "Pages[Plan]!Sheet.3!Width*2", "10");
     let doc = DocBuilder::new()
-        .style(1, rated)
+        .style(7, rated)
         .page(1, PageBuilder::new().name("Plan").shape(ShapeBuilder::new(3).cell("Width", "5")))
-        .page(2, PageBuilder::new().name("Board").shape(ShapeBuilder::new(10).links(Some(1), None, None).inh("LineWeight", Some("10"))))
+        .page(2, PageBuilder::new().name("Board").shape(ShapeBuilder::new(10).links(Some(7), None, None).inh("LineWeight", Some("10"))))
         .build();
     session_of(doc)
 }
@@ -102,7 +102,7 @@ fn a_write_works_out_the_shape_that_inherits_a_style_formula_that_names_a_page()
     let mut s = shape_that_inherits_a_style_formula();
     exact(&mut s, "sheet.set_cell", json!({"page": 1, "id": 3, "cell": "Width", "formula": "7"}), |s| {
         assert_eq!(value(s, 2, 10, "LineWeight"), json!(14.0), "the shape reads the page through the formula it inherits");
-        assert_eq!(run(s, "sheet.cell", json!({"style": 1, "cell": "LineWeight"}))["value"], json!(14.0), "and so does the style's own cell");
+        assert_eq!(run(s, "sheet.cell", json!({"style": 7, "cell": "LineWeight"}))["value"], json!(14.0), "and so does the style's own cell");
     });
 }
 
@@ -116,7 +116,7 @@ fn renaming_a_page_works_out_the_shape_that_inherits_a_style_formula_that_names_
     let mut s = session_of(doc);
     exact(&mut s, "page.rename", json!({"id": 1, "name": "Dach"}), |s| {
         assert_eq!(error(s, 2, 10, "LineWeight"), json!("#REF!"), "the shape");
-        assert_eq!(run(s, "sheet.cell", json!({"style": 1, "cell": "LineWeight"}))["error"], json!("#REF!"), "and the style");
+        assert_eq!(run(s, "sheet.cell", json!({"style": 7, "cell": "LineWeight"}))["error"], json!("#REF!"), "and the style");
     });
 }
 

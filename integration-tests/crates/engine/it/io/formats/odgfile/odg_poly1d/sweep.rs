@@ -188,6 +188,8 @@ fn line_figure_stencil(stencil: &StencilSpec) -> bool {
         "dimensioning-engineering",
         "dimensioning-architectural",
         "drawing-tools",
+        // The Data Flow arrows: an arc or a loop along its line.
+        "data-flow",
         // The Pie Slice of the Statistical Infographic: a wedge drawn along its line.
         "statistical-infographic",
         "wireframe-web-text-and-annotations",

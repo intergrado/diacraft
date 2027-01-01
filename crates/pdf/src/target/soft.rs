@@ -74,7 +74,8 @@ impl PdfTarget<'_> {
     pub(super) fn write_captured(&mut self) {
         let Some(recorder) = self.capture.take() else { return };
         let recording = recorder.finish();
-        self.write_steps(&recording.nodes, Within::default(), 0);
+        // The layers and the streams under them are parts of one drawing: one mark goes round them all.
+        self.in_one_mark(|target| target.write_steps(&recording.nodes, Within::default(), 0));
     }
 
     fn write_steps(&mut self, nodes: &[Node], within: Within, depth: usize) {
@@ -93,7 +94,7 @@ impl PdfTarget<'_> {
                 Op::FillWithPaintTransform { path, paint, even_odd, paint_transform } => {
                     self.fill_with(path, &for_mask(paint, under), *even_odd, *paint_transform);
                 }
-                Op::Stroke { path, stroke, paint } => self.stroke_with(path, stroke, &for_mask(paint, under)),
+                Op::Stroke { path, stroke, paint, paint_transform } => self.stroke_with(path, stroke, &for_mask(paint, under), *paint_transform),
                 Op::Image { image, place, gray } => self.picture(image, *place, *gray),
                 Op::Transform { transform, inner } => {
                     self.move_by(*transform);
@@ -111,6 +112,7 @@ impl PdfTarget<'_> {
         }
     }
 
+    #[expect(clippy::cast_possible_truncation, reason = "a layer opacity is held to 0 to 1 by the renderer")]
     fn write_masked(&mut self, layer: &Layer, mask: &[Node], content: &[Node], within: Within, depth: usize) {
         if !self.visible() {
             return;
@@ -205,11 +207,12 @@ impl PdfTarget<'_> {
     }
 
     /// Draws a picture of samples over `place`, in points.
+    #[expect(clippy::cast_possible_truncation, reason = "a blur box is within the page and its blur, far inside f32")]
     fn place(&mut self, samples: Samples, place: Rect) {
         let at = Affine::translate((place.x0, place.y0));
         let size = Size::from_wh(place.width() as f32, place.height() as f32);
         let (Some(size), true) = (size, in_range(&at.as_coeffs())) else { return };
-        match Image::from_custom(samples, true) {
+        match Image::from_custom(samples, self.pictures.smoothed()) {
             Ok(image) => {
                 self.surface.push_transform(&xf(at));
                 self.surface.draw_image(image, size);
@@ -222,6 +225,7 @@ impl PdfTarget<'_> {
     }
 
     /// Fills the rectangle `r`, in points, with the colour.
+    #[expect(clippy::cast_possible_truncation, reason = "each corner is finite with magnitude at most 1e9 after in_range")]
     fn fill_points(&mut self, r: Rect, colour: Rgba) {
         if !in_range(&[r.x0, r.y0, r.x1, r.y1]) {
             return;
@@ -263,6 +267,7 @@ impl PdfTarget<'_> {
                 spent,
                 capture: None,
                 pictures: &mut *self.pictures,
+                labels: None,
             };
             draw(&mut sub);
             sub.unwind(0);
@@ -302,6 +307,7 @@ impl PdfTarget<'_> {
 }
 
 /// The most samples [`Grid::covering`] gives for `seen`, a box in points that is not empty.
+#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a positive finite sample count, saturating at u64::MAX")]
 fn most_samples_covering(seen: Rect) -> u64 {
     // Two more for the rounding to whole samples.
     let samples = (seen.width() * PIXELS_PER_POINT + 2.0) * (seen.height() * PIXELS_PER_POINT + 2.0);

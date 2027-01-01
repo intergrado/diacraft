@@ -8,6 +8,7 @@ mod general;
 mod maps_floor_plans;
 mod measure;
 mod network;
+mod own_plans;
 mod schedule;
 mod seed;
 mod software_database;
@@ -19,11 +20,14 @@ pub use start::Start;
 
 pub use template_spec::{TemplateSpec, system_units};
 
+use diacraft_i18n::nc_;
+
+use crate::draw::Spaces;
 use crate::stencil::Units;
 use diacraft_units::Unit;
 pub(crate) use measure::Measure;
 use measure::{cm, foot, metre, pt};
-pub(crate) use seed::ORG_CHART_SEED;
+pub(crate) use seed::{ORG_CHART_SEED, POOL_LEFT, POOL_SEED, POOL_WIDTH, bpmn_shift};
 use std::sync::LazyLock;
 
 const US_PAGE: PageSpec = PageSpec {
@@ -38,6 +42,7 @@ const US_PAGE: PageSpec = PageSpec {
     margin: inch(0.25),
     route: 0,
     avenue: (inch(0.375), inch(0.375)),
+    spaces: None,
     overrides: &[],
     layers: &[],
     theme: None,
@@ -53,9 +58,9 @@ const BLANK_STENCILS: &[&str] = &["basic"];
 
 pub const BLANK: TemplateSpec = TemplateSpec {
     id: "blank_drawing",
-    name: "Blank Drawing",
-    category: "General",
-    description: "Start with an empty portrait page.",
+    name: nc_!("template", "Blank Drawing"),
+    category: nc_!("template", "General"),
+    description: nc_!("template", "Start with an empty portrait page."),
     first: metric(
         "",
         BLANK_STENCILS,
@@ -72,9 +77,12 @@ pub const BLANK: TemplateSpec = TemplateSpec {
 // C4 is DiaCraft's own, retaining its original US Letter setup, grid and stencils.
 const C4: TemplateSpec = TemplateSpec {
     id: "c4_diagram",
-    name: "C4 Model Diagram",
-    category: "Software and Database",
-    description: "A blank landscape page for software architecture diagrams, based on the C4 model: people, software systems, containers and components with their technology and description, boundaries, deployment nodes, relationships, a diagram title and a key. One template serves the context, container, component and deployment diagrams, and the C4 model's notation leaves the shapes and colours to the author, so these are DiaCraft's own.",
+    name: nc_!("template", "C4 Model Diagram"),
+    category: nc_!("template", "Software and Database"),
+    description: nc_!(
+        "template",
+        "A blank landscape page for software architecture diagrams, based on the C4 model: people, software systems, containers and components with their technology and description, boundaries, deployment nodes, relationships, a diagram title and a key. One template serves the context, container, component and deployment diagrams, and the C4 model's notation leaves the shapes and colors to the author, so these are DiaCraft's own."
+    ),
     first: Start { grid: true, ..us("", &["c4", "basic"], PageSpec { resize_type: 2, size_type: 2, margin: inch(0.0), ..US_PAGE }) },
     second: None,
     seed: None,
@@ -134,6 +142,8 @@ pub struct PageSpec {
     pub margin: Measure,
     pub route: u8,
     pub avenue: (Measure, Measure),
+    /// The block size and line spaces that the template has of its own; without them the page takes the usual ones of its units.
+    pub spaces: Option<Spaces>,
     pub overrides: &'static [(&'static str, Measure)],
     pub layers: &'static [LayerSpec],
     /// Theme id, colour variation, style variation.
@@ -144,6 +154,16 @@ impl PageSpec {
     pub fn paper_inches(&self) -> (f64, f64) {
         let ratio = self.scale.0.internal() / self.scale.1.internal();
         (self.extent.0.internal() * ratio, self.extent.1.internal() * ratio)
+    }
+
+    /// Drawing units to a paper inch.
+    pub(crate) fn units_per_inch(&self) -> f64 {
+        self.scale.1.internal() / self.scale.0.internal()
+    }
+
+    /// The block size and the line spaces of a new page of this template in `units`: the template's own, else the usual ones, at the drawing scale as the space between shapes has it.
+    pub(crate) fn new_spaces(&self, units: Units) -> Spaces {
+        self.spaces.unwrap_or_else(|| Spaces::for_between(units, (self.avenue.0.internal(), self.avenue.1.internal()), self.units_per_inch()))
     }
 }
 
@@ -213,6 +233,12 @@ pub fn find(key: &str) -> Option<&'static TemplateSpec> {
     let simple = |text: &str| text.trim().to_ascii_lowercase().replace([' ', '-'], "_");
     let wanted = simple(key);
     templates().iter().find(|t| t.id == wanted || simple(t.name) == wanted)
+}
+
+/// Whether the built-in template `id` starts a BPMN drawing: BPMN Diagram, or one of the finished BPMN processes beside it. What is a rule of "a drawing
+/// from the BPMN Diagram template" asks this and compares no id of its own.
+pub fn is_bpmn(id: &str) -> bool {
+    id == "bpmn_diagram" || super::starters::starter_of(id).is_some()
 }
 
 pub fn is_path(key: &str) -> bool {

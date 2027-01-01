@@ -1,5 +1,7 @@
 //! The tabs of the dialog, in the order.
 
+use diacraft_i18n::n_;
+
 /// The tabs of the dialog, in the order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum DialogTab {
@@ -21,15 +23,15 @@ impl DialogTab {
         DialogTab::AltText,
     ];
 
-    /// The tab's label.
+    /// The tab's label in English. The element names, the help and the commands read it; the dialog looks it up where it draws it.
     pub const fn name(self) -> &'static str {
         match self {
-            DialogTab::PrintSetup => "Print Setup",
-            DialogTab::PageSize => "Page Size",
-            DialogTab::DrawingScale => "Drawing Scale",
-            DialogTab::PageProperties => "Page Properties",
-            DialogTab::LayoutAndRouting => "Layout and Routing",
-            DialogTab::AltText => "Alt Text",
+            DialogTab::PrintSetup => n_!("Print Setup"),
+            DialogTab::PageSize => n_!("Page Size"),
+            DialogTab::DrawingScale => n_!("Drawing Scale"),
+            DialogTab::PageProperties => n_!("Page Properties"),
+            DialogTab::LayoutAndRouting => n_!("Layout and Routing"),
+            DialogTab::AltText => n_!("Alt Text"),
         }
     }
 

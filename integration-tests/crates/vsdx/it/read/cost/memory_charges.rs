@@ -44,9 +44,10 @@ fn extra(base: &str, more: &str) -> u64 {
 
 #[test]
 fn the_figures_the_prices_are_made_of_are_these_where_a_word_is_eight_bytes() {
-    // A field the model gains moves a price: this fails, and the figures of `limits.rs` are measured again (`memory_price.rs`).
+    // A field the model gains moves a price: this fails, and the figures of `limits.rs` are measured again (`memory_price.rs`). The lock in a section's rows is larger on a Mac.
     if cfg!(target_pointer_width = "64") {
-        assert_eq!((SHAPE_BYTES, price::ROW_BYTES, price::SECTION_BYTES, price::SHEET_BYTES), (384, 144, 160, 128));
+        assert_eq!((SHAPE_BYTES, price::ROW_BYTES, price::SHEET_BYTES), (384, 144, 128));
+        assert_eq!(price::SECTION_BYTES, if cfg!(target_vendor = "apple") { 176 } else { 160 });
         assert_eq!((price::CELL_EXTRA_BYTES, price::FORMULA_BYTES), (64, 80));
         assert_eq!((POINTER_BYTES, PLACED_BYTES, price::PAIR_BYTES, price::RAW_NODE_BYTES), (8, 56, 32, 48));
         assert_eq!(MEDIA_BYTES, 80 + 192);
@@ -54,8 +55,7 @@ fn the_figures_the_prices_are_made_of_are_these_where_a_word_is_eight_bytes() {
         // The page is priced at what the engine's count gives it and its sheet, a page row with no part being charged under it at 360.
         assert_eq!((cost::STYLE_BYTES, cost::MASTER_BYTES, cost::PAGE_BYTES), (392, 584, 655));
         assert_eq!((cost::PARSED_BYTES, cost::REL_ROW_BYTES, cost::TABLE_ROW_BYTES), (256, 512, 128));
-        assert_eq!(price::SEEN_ENTRY_BYTES, 64);
-        assert_eq!(price::INTERN_ENTRY_BYTES, 160);
+        assert_eq!((price::SEEN_ENTRY_BYTES, price::INTERN_ENTRY_BYTES), (64, 160));
         assert_eq!(cost::TREE_ITEM_BYTES, 368);
         assert_eq!(price::FORMULA_NODE_BYTES, 128);
         assert_eq!(price::MODEL_MARGIN_EIGHTHS, 1);
@@ -609,8 +609,8 @@ fn what_a_small_file_is_charged_is_pinned_where_a_word_is_eight_bytes() {
         // A page is priced at what the engine's count gives it and its sheet (655, where it was 360), a node of cells at the law's figure, a cell of the first leaf and the
         // children of a kept element at what the count gives them: 9,819 and 45,968 before it.
         // Each order of cells a file holds is one list and its entry: 10,098 and 47,154 before it (the bare drawing's one is the root style's three).
-        // A shape says whether it came from the part of the styles (`OdfShape::in_styles`): the seed is 48,630 before it.
-        assert_eq!((bare, seed), (10_350, 48_648));
+        // A shape says whether it came from the part of the styles (`OdfShape::in_styles`): the seed is 48,630 before it. A Mac's two sections are 36 more.
+        assert_eq!((bare, seed), (10_350, if cfg!(target_vendor = "apple") { 48_684 } else { 48_648 }));
     }
 }
 

@@ -1,3 +1,5 @@
+mod kept;
+
 use std::io::Write;
 
 use super::super::{FILES, INFO, OTHER_DRAWING, OTHER_INFO, is_gone, lease, lease_within, list, list_within};
@@ -17,8 +19,12 @@ fn committed_copy_is_hidden_while_live_and_can_be_reopened_after_a_crash() {
     let temp = Scratch::new("store");
     let root = temp.path();
     let mut slot = Slot::create(root).unwrap();
-    let snapshot =
-        Snapshot { title: "Test drawing".to_owned(), original: Some("plan.diacraft".to_owned()), saved: "2026-12-12T00:00:00Z".parse().unwrap() };
+    let snapshot = Snapshot {
+        title: "Test drawing".to_owned(),
+        original: Some("plan.diacraft".to_owned()),
+        saved: "2026-12-12T00:00:00Z".parse().unwrap(),
+        ..Snapshot::default()
+    };
     slot.write(&snapshot, |path| fs::File::create(path)?.write_all(b"round-trip payload")).unwrap();
     assert!(list(root).unwrap().is_empty(), "a live window's copy is not offered");
     drop(slot);
@@ -35,7 +41,7 @@ fn clearing_a_live_copy_and_damaged_state_are_independent() {
     let temp = Scratch::new("store");
     let root = temp.path();
     let mut slot = Slot::create(root).unwrap();
-    let snapshot = Snapshot { title: "Changed".to_owned(), original: None, saved: "2026-12-12T00:00:00Z".parse().unwrap() };
+    let snapshot = Snapshot { title: "Changed".to_owned(), original: None, saved: "2026-12-12T00:00:00Z".parse().unwrap(), ..Snapshot::default() };
     slot.write(&snapshot, |path| fs::File::create(path)?.write_all(b"copy")).unwrap();
     clear(&slot).unwrap();
     let damaged = Slot::create(root).unwrap();
@@ -57,7 +63,7 @@ fn a_save_while_the_package_is_writing_cannot_publish_stale_data() {
     let pane = temp.path();
     let mut slot = Slot::create(pane).unwrap();
     let path = slot.path().to_path_buf();
-    let snapshot = Snapshot { title: "Work".to_owned(), original: None, saved: "2026-12-12T00:00:00Z".to_owned() };
+    let snapshot = Snapshot { title: "Work".to_owned(), original: None, saved: "2026-12-12T00:00:00Z".to_owned(), ..Snapshot::default() };
     slot.write(&snapshot, |target| fs::File::create(target)?.write_all(b"old")).unwrap();
     slot.write(&snapshot, |target| {
         fs::File::create(target)?.write_all(b"new")?;
@@ -73,7 +79,7 @@ fn a_crash_before_the_active_marker_keeps_the_last_complete_pair() {
     let temp = Scratch::new("store");
     let root = temp.path();
     let mut slot = Slot::create(root).unwrap();
-    let snapshot = Snapshot { title: "Complete".to_owned(), original: None, saved: "2026-12-12T00:00:00Z".to_owned() };
+    let snapshot = Snapshot { title: "Complete".to_owned(), original: None, saved: "2026-12-12T00:00:00Z".to_owned(), ..Snapshot::default() };
     slot.write(&snapshot, |target| fs::File::create(target)?.write_all(b"complete")).unwrap();
     let path = slot.path().to_path_buf();
     fs::write(path.join(OTHER_DRAWING), b"incomplete").unwrap();
@@ -92,8 +98,8 @@ fn a_replayed_marker_with_a_missing_payload_salvages_the_other_complete_pair() {
     let temp = Scratch::new("store");
     let root = temp.path();
     let mut slot = Slot::create(root).unwrap();
-    let older = Snapshot { title: "Older".to_owned(), original: None, saved: "2026-12-12T00:00:00Z".to_owned() };
-    let newer = Snapshot { title: "Newer".to_owned(), original: None, saved: "2026-12-12T00:10:00Z".to_owned() };
+    let older = Snapshot { title: "Older".to_owned(), original: None, saved: "2026-12-12T00:00:00Z".to_owned(), ..Snapshot::default() };
+    let newer = Snapshot { title: "Newer".to_owned(), original: None, saved: "2026-12-12T00:10:00Z".to_owned(), ..Snapshot::default() };
     slot.write(&older, |target| fs::File::create(target)?.write_all(b"old")).unwrap();
     slot.write(&newer, |target| fs::File::create(target)?.write_all(b"new")).unwrap();
     fs::write(slot.path().join(ACTIVE), b"0").unwrap();
@@ -114,7 +120,7 @@ fn retiring_a_slot_whose_folder_is_gone_is_no_error() {
     let temp = Scratch::new("store");
     let root = temp.path();
     let mut slot = Slot::create(root).unwrap();
-    let snapshot = Snapshot { title: "Gone".to_owned(), original: None, saved: "2026-12-12T00:00:00Z".to_owned() };
+    let snapshot = Snapshot { title: "Gone".to_owned(), original: None, saved: "2026-12-12T00:00:00Z".to_owned(), ..Snapshot::default() };
     slot.write(&snapshot, |path| fs::File::create(path)?.write_all(b"copy")).unwrap();
     let path = slot.path().to_path_buf();
     drop(slot);
@@ -127,7 +133,7 @@ fn retiring_a_slot_whose_folder_is_gone_is_no_error() {
 /// A copy written as `title` at second `second` of a minute, by a slot that then ends as a crashed window's does.
 fn stale_copy(root: &Path, title: &str, second: u32, bytes: u64) {
     let mut slot = Slot::create(root).unwrap();
-    let snapshot = Snapshot { title: title.to_owned(), original: None, saved: format!("2026-12-12T00:00:{second:02}Z") };
+    let snapshot = Snapshot { title: title.to_owned(), original: None, saved: format!("2026-12-12T00:00:{second:02}Z"), ..Snapshot::default() };
     // A sparse file: its size is what is counted, and no byte of it is written.
     slot.write(&snapshot, |path| fs::File::create(path)?.set_len(bytes)).unwrap();
 }
@@ -161,9 +167,9 @@ fn the_store_keeps_to_its_sizes() {
     stale_copy(root, "third", 3, MAX_DRAWING_BYTES);
     assert_eq!(titles(root), ["third", "second"], "three of 64 MiB pass 160 MiB: the oldest went");
     let mut slot = Slot::create(root).unwrap();
-    let snapshot = Snapshot { title: "large".to_owned(), original: None, saved: "2026-12-12T00:01:00Z".to_owned() };
+    let snapshot = Snapshot { title: "large".to_owned(), original: None, saved: "2026-12-12T00:01:00Z".to_owned(), ..Snapshot::default() };
     assert!(slot.write(&snapshot, |path| fs::File::create(path)?.set_len(MAX_DRAWING_BYTES + 1)).is_err());
-    let long = Snapshot { title: "x".repeat(MAX_INFO_BYTES), original: None, saved: "2026-12-12T00:01:00Z".to_owned() };
+    let long = Snapshot { title: "x".repeat(MAX_INFO_BYTES), original: None, saved: "2026-12-12T00:01:00Z".to_owned(), ..Snapshot::default() };
     assert!(slot.write(&long, |path| fs::File::create(path)?.write_all(b"copy")).is_err(), "details past 16 KB");
     drop(slot);
     assert_eq!(titles(root), ["third", "second"], "neither was published, and no staging file is left: {:?}", fs::read_dir(root).unwrap().count());
@@ -177,12 +183,12 @@ fn a_running_window_s_copy_is_never_let_go_for_room() {
     let mut live = Vec::new();
     for n in 0..MAX_SLOTS {
         let mut slot = Slot::create(root).unwrap();
-        let snapshot = Snapshot { title: n.to_string(), original: None, saved: "2026-12-12T00:00:00Z".to_owned() };
+        let snapshot = Snapshot { title: n.to_string(), original: None, saved: "2026-12-12T00:00:00Z".to_owned(), ..Snapshot::default() };
         slot.write(&snapshot, |path| fs::File::create(path)?.write_all(b"copy")).unwrap();
         live.push(slot);
     }
     let mut slot = Slot::create(root).unwrap();
-    let snapshot = Snapshot { title: "new".to_owned(), original: None, saved: "2026-12-12T00:00:01Z".to_owned() };
+    let snapshot = Snapshot { title: "new".to_owned(), original: None, saved: "2026-12-12T00:00:01Z".to_owned(), ..Snapshot::default() };
     assert!(slot.write(&snapshot, |path| fs::File::create(path)?.write_all(b"copy")).is_err());
     drop(slot);
     drop(live);
@@ -194,7 +200,7 @@ fn a_running_window_s_copy_is_never_let_go_for_room() {
 fn a_copy_is_taken_away_within_a_limit_or_left_whole() {
     let temp = Scratch::new("store");
     let root = temp.path();
-    let snapshot = Snapshot { title: "Closed".to_owned(), original: None, saved: "2026-12-12T00:00:00Z".to_owned() };
+    let snapshot = Snapshot { title: "Closed".to_owned(), original: None, saved: "2026-12-12T00:00:00Z".to_owned(), ..Snapshot::default() };
     let mut slot = Slot::create(root).unwrap();
     slot.write(&snapshot, |path| fs::File::create(path)?.write_all(b"copy")).unwrap();
     let path = slot.path().to_path_buf();
@@ -231,12 +237,12 @@ fn a_stale_copy_stays_when_the_new_one_would_not_fit_anyway() {
     let mut live = Vec::new();
     for n in 0..2 {
         let mut slot = Slot::create(root).unwrap();
-        let snapshot = Snapshot { title: format!("live {n}"), original: None, saved: "2026-12-12T00:00:30Z".to_owned() };
+        let snapshot = Snapshot { title: format!("live {n}"), original: None, saved: "2026-12-12T00:00:30Z".to_owned(), ..Snapshot::default() };
         slot.write(&snapshot, |path| fs::File::create(path)?.set_len(MAX_DRAWING_BYTES)).unwrap();
         live.push(slot);
     }
     let mut third = Slot::create(root).unwrap();
-    let snapshot = Snapshot { title: "third".to_owned(), original: None, saved: "2026-12-12T00:00:40Z".to_owned() };
+    let snapshot = Snapshot { title: "third".to_owned(), original: None, saved: "2026-12-12T00:00:40Z".to_owned(), ..Snapshot::default() };
     assert!(third.write(&snapshot, |path| fs::File::create(path)?.set_len(MAX_DRAWING_BYTES)).is_err(), "no room beside two running windows' copies");
     drop(third);
     drop(live);
@@ -277,7 +283,7 @@ fn a_marker_that_cannot_be_read_does_not_take_its_copy_away() {
     let temp = Scratch::new("store");
     let root = temp.path();
     let mut slot = Slot::create(root).unwrap();
-    let snapshot = Snapshot { title: "Kept".to_owned(), original: None, saved: "2026-12-12T00:00:00Z".to_owned() };
+    let snapshot = Snapshot { title: "Kept".to_owned(), original: None, saved: "2026-12-12T00:00:00Z".to_owned(), ..Snapshot::default() };
     slot.write(&snapshot, |path| fs::File::create(path)?.write_all(b"copy")).unwrap();
     let path = slot.path().to_path_buf();
     drop(slot);
@@ -303,7 +309,7 @@ fn a_drawing_that_cannot_be_looked_at_on_a_second_look_keeps_its_copy() {
     let temp = Scratch::new("store");
     let root = temp.path();
     let mut slot = Slot::create(root).unwrap();
-    let snapshot = Snapshot { title: "Kept".to_owned(), original: None, saved: "2026-12-12T00:00:00Z".to_owned() };
+    let snapshot = Snapshot { title: "Kept".to_owned(), original: None, saved: "2026-12-12T00:00:00Z".to_owned(), ..Snapshot::default() };
     slot.write(&snapshot, |path| fs::File::create(path)?.write_all(b"copy")).unwrap();
     let path = slot.path().to_path_buf();
     drop(slot);
@@ -344,7 +350,7 @@ fn a_scan_a_read_a_write_and_a_removal_do_not_wait_for_ever_for_the_store_s_lock
     let record = list(root).unwrap().remove(0);
     let mut slot = Slot::create(root).unwrap();
     slot.wait = Duration::ZERO;
-    let snapshot = Snapshot { title: "New".to_owned(), original: None, saved: "2026-12-12T00:00:06Z".to_owned() };
+    let snapshot = Snapshot { title: "New".to_owned(), original: None, saved: "2026-12-12T00:00:06Z".to_owned(), ..Snapshot::default() };
     let held = root_lock_within(root, Duration::ZERO).unwrap();
     assert_eq!(list_within(root, Duration::ZERO).unwrap_err().kind(), io::ErrorKind::TimedOut, "a scan");
     assert_eq!(lease_within(root, &record, Duration::ZERO).unwrap_err().kind(), io::ErrorKind::TimedOut, "a read");
@@ -371,6 +377,27 @@ fn a_copy_that_is_gone_is_discarded_with_no_error_and_leased_with_words() {
     let error = lease(root, &record).unwrap_err();
     assert_eq!(error.kind(), io::ErrorKind::NotFound);
     assert_eq!(error.to_string(), "the recovery copy no longer exists");
-    let strange = Record { info: None, drawing: root.join("elsewhere").join(DRAWING), bytes: 0, live: false };
+    let strange = Record { info: None, drawing: root.join("elsewhere").join(DRAWING), bytes: 0, live: false, closed: None };
     assert!(discard(root, &strange).is_err(), "a record that names no slot of the store is refused");
+}
+
+/// Two windows whose cards show one copy, with the system's own locks: while one has it the other gets words, one that a window left without a save may be opened by the other, and one whose drawing was
+/// saved is opened by neither again. The proof beside the store goes over every order of these, with a model of the lock.
+#[test]
+fn two_windows_never_both_have_one_copy() {
+    let temp = Scratch::new("store");
+    let root = temp.path();
+    stale_copy(root, "one copy", 5, 4);
+    let record = list(root).unwrap().remove(0);
+    let refused = |what: &str| lease(root, &record).map(drop).expect_err(what).to_string();
+    let first = lease(root, &record).unwrap();
+    assert_eq!(refused("the first window has it"), "the recovery belongs to a running window");
+    assert!(discard(root, &record).is_err(), "nor is it thrown away under that window");
+    drop(first);
+    let second = lease(root, &record).unwrap();
+    assert_eq!(refused("the second window has it"), "the recovery belongs to a running window");
+    Slot::retire(record.drawing.parent().unwrap()).unwrap();
+    drop(second);
+    assert!(record.drawing.exists(), "the copy itself is still on the disk");
+    assert_eq!(refused("its drawing was saved"), "the recovery copy no longer exists");
 }

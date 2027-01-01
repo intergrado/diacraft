@@ -69,6 +69,15 @@ impl Facts {
     }
 }
 
+/// Whether the direct cell `name` is shown on `sheet`, as `sheet.read` lists it: the display group `DISPLAY_ORDER` holds it in shows for the sheet.
+pub(crate) fn direct_cell_shown(res: &Resolver<'_>, sheet: &SheetRef, name: &str) -> bool {
+    let Some(label) = display_group(name) else { return false };
+    let Some(local) = res.sheet(sheet) else { return false };
+    let mut counts = Counts::default();
+    let facts = Facts::of(res, sheet, local, &mut counts);
+    group_shown(label, &facts, false)
+}
+
 /// Whether the display group `label` shows on the sheet the facts describe.
 pub(crate) fn group_shown(label: &str, f: &Facts, all: bool) -> bool {
     let held = f.held.contains(label);

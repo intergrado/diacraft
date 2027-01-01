@@ -933,6 +933,29 @@ fn an_arrow_key_steps_to_the_next_line_of_the_grid_drawn_at_each_scaling() {
     assert!(refused.contains("`scaling` must be a number above 0"), "{refused}");
 }
 
+/// A fixed grid of 0.01 in at 25% draws every 15th line (0.15 in), while a dragged shape goes by the spacing: it is let go near 1.333 in and comes to 1.33 in. An arrow key still
+/// goes to the next line drawn, left side 1.33 to 1.35 in.
+#[test]
+fn a_drag_on_a_thinned_fixed_grid_goes_by_the_spacing_and_an_arrow_key_stays_on_the_lines_drawn() {
+    let mut s = grid_only(&[(
+        "sheet.set_cells",
+        json!({"writes": [
+            {"page": 1, "cell": "XGridDensity", "formula": "0"}, {"page": 1, "cell": "XGridSpacing", "formula": "0.01 in"},
+            {"page": 1, "cell": "YGridDensity", "formula": "0"}, {"page": 1, "cell": "YGridSpacing", "formula": "0.01 in"},
+        ]}),
+    )]);
+    let dropped = s.execute("shape.drop", &json!({"master": "rectangle", "page": 1, "x": 1.333, "y": 4.0, "snap": {"zoom": 24.0}})).unwrap();
+    assert!(same(dropped["snap"]["dx"].as_f64().unwrap(), -0.003), "the drag goes by the spacing: {dropped}");
+    let id = u32::try_from(dropped["id"].as_u64().unwrap()).unwrap();
+    let frame = diacraft_engine::draw::shape_frame(s.document().unwrap(), 1, id).unwrap();
+    assert!(same(frame.pin_x, 1.33), "the shape sits at 1.33 in: {}", frame.pin_x);
+    s.execute("shape.resize", &json!({"id": id, "x": 1.33, "y": 1.0, "width": 1.0, "height": 1.0})).unwrap();
+    s.execute("shape.move", &json!({"ids": [id], "page": 1, "dx": 1.0, "dy": 0.0, "snap": {"zoom": 24.0, "nudge": {"tick": 0.01}}})).unwrap();
+    let frame = diacraft_engine::draw::shape_frame(s.document().unwrap(), 1, id).unwrap();
+    assert!(same(frame.x, 1.35), "an arrow key goes to the next line drawn: {}", frame.x);
+    crate::check_session(&s).unwrap();
+}
+
 /// The command's `snap` takes the display's scaling, and the move lands on the lines drawn at it.
 #[test]
 fn a_move_snapped_by_a_command_follows_the_scaling_it_is_sent() {

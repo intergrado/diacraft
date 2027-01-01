@@ -223,3 +223,15 @@ fn words_name_the_face_that_a_style_or_a_theme_gives_them() {
         trip.same();
     }
 }
+
+/// A shape from a VSDX file whose three block cells are what a style says has its words beside it, and a new shape's style says nothing of it: its block is in `draw:text-areas`.
+#[test]
+fn words_beside_a_shape_from_a_vsdx_file_say_their_block_in_the_outline() {
+    let left = [("TxtWidth", 0.406216667, "TEXTWIDTH(TheText)"), ("TxtPinX", 0.0, "Width*0"), ("TxtLocPinX", 0.0, "TxtWidth*0")];
+    let right = [("TxtWidth", 0.406216667, "TEXTWIDTH(TheText)"), ("TxtPinX", 2.0, "Width*1"), ("TxtLocPinX", 0.406216667, "TxtWidth*1")];
+    for (what, block, wanted) in [("left", &left[..], "0 0 4387.140004 21600"), ("right", &right[..], "17212.859996 0 21600 21600")] {
+        let trip = Trip::of(&drawing(&boxed(1, 3.0, &cells(block))));
+        assert_eq!(areas(&content_of(&trip.bytes())), [Some(wanted.to_owned())], "{what}");
+        trip.same();
+    }
+}

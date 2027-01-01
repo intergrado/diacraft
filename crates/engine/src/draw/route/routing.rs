@@ -3,7 +3,8 @@
 //!
 //! [`page_routing`] reads each cell through inheritance and says whether the page holds it. [`set_page_routing`] writes only the cells that read
 //! differently, each once in one write, lengths in drawing units. Another routing style asks a route of the connectors that follow the page, reroute
-//! freely and are not on a locked layer; no other setting routes anything. The docs page has the controls, cells and words.
+//! freely and are not on a locked layer, from the sides of the shapes it takes; no other setting routes anything. The docs page has the
+//! controls, cells and words.
 
 mod appearance;
 mod overlap;
@@ -15,22 +16,26 @@ pub use routing_change::{Pair, RoutingChange};
 
 use diacraft_doc::{CellAddr, CellEdit, Document, SheetRef, Source, Value};
 
+use crate::draw::connector_split::is_connector;
+use crate::draw::glue::lay_anew;
 use crate::draw::jump_settings::{LineJumpSettings, line_jump_settings};
 use crate::draw::layers::Locks;
 use crate::draw::read::{Reader, units_per_inch};
-use crate::draw::reroute::{Reroute, glued_connectors, is_wire};
+use crate::draw::relayout::DEFAULT_METRIC_SPACING_INCHES;
+use crate::draw::reroute::{Reroute, glued_connectors};
 use crate::draw::route_scene::clamp_spacing;
 use crate::draw::scan;
-use crate::draw::settle::settle_forced;
 use crate::draw::style::{RouteStyle, route_style_of};
 use crate::draw::{MAX_COORD, Problem, require_page, write_cells};
-use crate::stencil::number_text;
+use crate::stencil::{Units, number_text};
 
 /// The root's US values of the spacing cells, in drawing units, for a page that reads none (1/8, 1/4 and 3/8 inch).
-pub(super) const DEFAULT_LINE_TO_LINE: f64 = 0.125;
-pub(super) const DEFAULT_LINE_TO_NODE: f64 = 0.125;
+pub(crate) const DEFAULT_LINE_TO_LINE: f64 = 0.125;
+pub(crate) const DEFAULT_LINE_TO_NODE: f64 = 0.125;
 pub(super) const DEFAULT_BETWEEN_SHAPES: f64 = 0.375;
-const DEFAULT_SHAPE_SIZE: f64 = 0.25;
+pub(crate) const DEFAULT_SHAPE_SIZE: f64 = 0.25;
+/// The average shape size of a metric page that holds none, 5 mm, in inches.
+const DEFAULT_METRIC_SHAPE_SIZE: f64 = 5.0 / 25.4;
 
 /// Numbers closer than this are the same.
 const SAME: f64 = 1.0e-9;
@@ -149,21 +154,44 @@ fn length_of_cell(reader: &Reader<'_>, sheet: &SheetRef, name: &str, default: f6
 }
 
 /// `AvenueSizeX` and `AvenueSizeY` of page `page`, the space between shapes, as a route reads them: as [`page_routing`] reads them, and one over one inch of
-/// paper is one inch of paper. Two cells and the page's scale, for the one connector that asks: not the whole of the page's routing.
+/// paper is one inch of paper.
 pub(crate) fn avenue_for_routes(reader: &Reader<'_>, page: u32) -> (f64, f64) {
-    let sheet = SheetRef::Page(page);
     let per_inch = units_per_inch(reader.doc(), page);
-    let one = |name: &str| clamp_spacing(length_of_cell(reader, &sheet, name, DEFAULT_BETWEEN_SHAPES, false), per_inch);
-    (one("AvenueSizeX"), one("AvenueSizeY"))
+    let (x, y) = between_shapes(reader, page);
+    (clamp_spacing(x, per_inch), clamp_spacing(y, per_inch))
 }
 
-/// `LineToNodeX` and `LineToNodeY` of page `page`, the Connector to shape, as a route reads them (the least length of the leg out of a glued end): as
+/// `AvenueSizeX` and `AvenueSizeY` of page `page` in drawing units, and where no sheet holds one the usual space on paper.
+fn between_shapes(reader: &Reader<'_>, page: u32) -> (f64, f64) {
+    layout_length(reader, page, ("AvenueSizeX", "AvenueSizeY"), [DEFAULT_BETWEEN_SHAPES, DEFAULT_METRIC_SPACING_INCHES])
+}
+
+/// Two cells of page `page` that Re-Layout Page reads too, in drawing units. Where no sheet holds one it is `us` inches of paper, or `metric` on a metric page, at every scale of the page: a change
+/// of the scale writes no cell for it.
+fn layout_length(reader: &Reader<'_>, page: u32, (x, y): (&str, &str), [us, metric]: [f64; 2]) -> (f64, f64) {
+    let sheet = SheetRef::Page(page);
+    let on_paper = match Units::of_page(reader.doc(), page) {
+        Units::Us => us,
+        Units::Metric => metric,
+    };
+    let default = on_paper * units_per_inch(reader.doc(), page);
+    let one = |name: &str| length_of_cell(reader, &sheet, name, default, false);
+    (one(x), one(y))
+}
+
+/// `LineToNodeX` and `LineToNodeY` of page `page`, the Connector to shape, as a route reads them (what a short line asks for past its turn): as
 /// [`avenue_for_routes`] reads the space between shapes.
 pub(crate) fn node_for_routes(reader: &Reader<'_>, page: u32) -> (f64, f64) {
     let sheet = SheetRef::Page(page);
     let per_inch = units_per_inch(reader.doc(), page);
     let one = |name: &str| clamp_spacing(length_of_cell(reader, &sheet, name, DEFAULT_LINE_TO_NODE, true), per_inch);
     (one("LineToNodeX"), one("LineToNodeY"))
+}
+
+/// `BlockSizeX` and `BlockSizeY` of page `page`, the average size of its shapes, in drawing units, as the sides of a line between two whole shapes and a line between two free
+/// places go by it. It is no space of a route's, so shapes of more than one inch of paper count in full.
+pub(crate) fn shape_size_for_routes(reader: &Reader<'_>, page: u32) -> (f64, f64) {
+    layout_length(reader, page, ("BlockSizeX", "BlockSizeY"), [DEFAULT_SHAPE_SIZE, DEFAULT_METRIC_SHAPE_SIZE])
 }
 
 /// What page `page` says of its routing. A page that is not there says the defaults.
@@ -182,8 +210,8 @@ pub fn page_routing(doc: &Document, page: u32) -> PageRouting {
         line_jumps: line_jump_settings(doc, page),
         plow: value("PlowCode") != 0.0,
         split: value("PageShapeSplit") != 0.0,
-        between_shapes: pair(("AvenueSizeX", "AvenueSizeY"), DEFAULT_BETWEEN_SHAPES, false),
-        shape_size: pair(("BlockSizeX", "BlockSizeY"), DEFAULT_SHAPE_SIZE, false),
+        between_shapes: between_shapes(&reader, page),
+        shape_size: shape_size_for_routes(&reader, page),
         connector_to_connector: pair(("LineToLineX", "LineToLineY"), DEFAULT_LINE_TO_LINE, true),
         connector_to_shape: pair(("LineToNodeX", "LineToNodeY"), DEFAULT_LINE_TO_NODE, true),
         held: Held {
@@ -275,19 +303,19 @@ pub fn set_page_routing_routed(doc: &mut Document, page: u32, change: &RoutingCh
     write_cells(doc, writes)?;
     let mut routed = 0;
     if restyled {
-        let ids = followers(doc, page)?;
+        let ids = followers(doc, page, |reader, sheet| reader.number(sheet, "ShapeRouteStyle") == 0.0)?;
         if !ids.is_empty() {
             // The connectors are the command's subject, so they are routed whatever else holds (a hand edit and a fixed code are not among them: they were left out above).
-            settle_forced(doc, &before, page, &[], &ids, &ids)?;
+            lay_anew(doc, &before, page, &ids)?;
             routed = ids.len();
         }
     }
     Ok(RoutingDone { changed: true, routed })
 }
 
-/// The connectors of the page a new page style asks to route again, by `ID`: one a command could route (made by DiaCraft, or glued at an end), whose own
-/// `ShapeRouteStyle` is 0, set to reroute freely and not on a locked layer. One walk of the page.
-fn followers(doc: &Document, page: u32) -> Result<Vec<u32>, Problem> {
+/// The connectors of the page a new page style asks to route again, by `ID`: one a command could route (made by DiaCraft, or glued at an end), that `follows` says the new
+/// style reaches, set to reroute freely and not on a locked layer. One walk of the page.
+pub(crate) fn followers(doc: &Document, page: u32, follows: impl Fn(&Reader<'_>, &SheetRef) -> bool) -> Result<Vec<u32>, Problem> {
     if doc.page(page).is_none() {
         return Ok(Vec::new());
     }
@@ -303,10 +331,10 @@ fn followers(doc: &Document, page: u32) -> Result<Vec<u32>, Problem> {
             continue;
         }
         let sheet = SheetRef::Shape(at.clone());
-        if !reader.is_one_d(&sheet) || !(glued.contains(id) || reader.is_routed(&sheet)) || !is_wire(&reader, page, at) {
+        if !reader.is_one_d(&sheet) || !(glued.contains(id) || reader.is_routed(&sheet)) || !is_connector(&reader, &sheet) {
             continue;
         }
-        if reader.number(&sheet, "ShapeRouteStyle") != 0.0 || Reroute::from_code(reader.number(&sheet, "ConFixedCode")) != Reroute::Freely {
+        if !follows(&reader, &sheet) || Reroute::from_code(reader.number(&sheet, "ConFixedCode")) != Reroute::Freely {
             continue;
         }
         if locks.of(reader.worked(), page, shape, || sheet.clone())?.is_some() {

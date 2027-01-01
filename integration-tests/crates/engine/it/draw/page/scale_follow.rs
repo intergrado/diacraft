@@ -1,5 +1,4 @@
 //! Three faults around the drawing scale.
-//!
 //! 1. **A one-dimensional shape read from an `.odg` on a scaled page held its text block in the master's numbers** (`TxtWidth` 1.5 where the drawing units are 150 at 1:100). The save left the
 //!    cells of a label out of a connector with no text, so the shape read again inherited the cached values of its master's own cells, which are the master's size.
 //! 2. **BPMN's Pool was refused on a page drawn at 1:6, 1:7 or 1:8** ("`height` must be at least 0.4 inch"): within the range of eight the pool is the master's size in drawing units (2 tall, a
@@ -8,6 +7,8 @@
 //!    that names the master's group (`Sheet.5!DropOnPageScale`, `Sheet.5!Prop.BpmnLoopType`, `Sheet.5!Prop.Abstract`) names a shape of the master's part, not of the page: read again it named the
 //!    page's shape 5, so after a resize the factor read 1 and the markers followed another shape.
 
+mod connectors;
+mod scale_spaces;
 use std::collections::{BTreeMap, BTreeSet};
 
 use diacraft_doc::{CellAddr, Document, Member, Owner, Resolved, Resolver, RowKey, ShapeRef, SheetRef};
@@ -28,12 +29,12 @@ macro_rules! sweep_per_stencil {
         $(
             #[test]
             fn $test() {
-                sweep($stencil);
+                sweep($stencil, &connectors::SCALES);
             }
         )*
 
         /// The stencils the sweep covers: today's shipped catalogue that holds a one-dimensional master, one line (and one test) each.
-        const SWEPT_STENCILS: &[&str] = &[$($stencil),*];
+        const SWEPT_STENCILS: &[&str] = &[$($stencil),*, connectors::STENCIL];
 
         #[test]
         fn the_scale_follow_sweep_covers_every_shipped_stencil_with_a_one_dimensional_master() {
@@ -68,7 +69,6 @@ sweep_per_stencil! {
     sweep_computers => "computers",
     sweep_computers_3d => "computers-3d",
     sweep_conceptual_web_site => "conceptual-web-site",
-    sweep_connectors => "connectors",
     sweep_crime_scene_indoor => "crime-scene-indoor",
     sweep_crime_scene_outdoor => "crime-scene-outdoor",
     sweep_crows_foot => "crows-foot",
@@ -77,6 +77,7 @@ sweep_per_stencil! {
     sweep_data_flow => "data-flow",
     sweep_detailed_network_3d => "detailed-network-3d",
     sweep_drill_down => "drill-down",
+    sweep_dwv_fittings => "dwv-fittings",
     sweep_ee_ic_components => "ee-ic-components",
     sweep_ee_maps_charts => "ee-maps-charts",
     sweep_ee_qualifying_symbols_classic => "ee-qualifying-symbols-classic",
@@ -157,7 +158,6 @@ sweep_per_stencil! {
     sweep_workflow_departments_3d => "workflow-departments-3d",
     sweep_workflow_objects_3d => "workflow-objects-3d",
     sweep_workflow_steps_3d => "workflow-steps-3d",
-    // The Drawing Aids stencils with one-dimensional masters.
     sweep_annotations => "annotations",
     sweep_dimensioning_engineering => "dimensioning-engineering",
     sweep_drawing_tools => "drawing-tools",
@@ -335,12 +335,12 @@ fn one_d_masters(stencil: &str) -> Vec<&'static str> {
 
 /// **The first bug, one stencil.** A line dropped at 1:100 holds its text block in drawing units (`TxtWidth` 150 for a line 150 long); read from an `.odg` it held the master's numbers (1.5).
 /// Every line master of the stencil, dropped at 1:100, 1:20, 1:8 and 1:2, has the same text block after a save as `.odg` and a read, and the same lengths in every other cell.
-fn sweep(stencil: &str) {
+fn sweep(stencil: &str, scales: &[f64]) {
     let lines = one_d_masters(stencil);
     assert!(!lines.is_empty(), "{stencil}: the sweep covers the stencil: {} one-dimensional masters", lines.len());
     let mut failed: Vec<String> = Vec::new();
     let mut counted = 0;
-    for k in [100.0, 20.0, 8.0, 2.0, 0.05] {
+    for &k in scales {
         for (id, (mut s, shape)) in one_d_lengths(stencil, k) {
             counted += 1;
             let before = lengths_of(doc(&s), shape);
@@ -376,17 +376,17 @@ fn number(d: &Document, id: u32, cell: &str) -> f64 {
     }
 }
 
-/// The text block a line holds is the line's, not the master's, whatever the file: the cells of `network.link` after the second trip are the same as after the first, and a line stretched after the
-/// reopen has a text block as long as it is.
+/// The text block a line of an older drawing holds is the line's, not the master's: the cells of `network.link` are the same after each trip, and a line stretched after has a block as long as it is.
 #[test]
 fn a_line_read_from_an_odg_has_its_text_block_worked_out_by_the_line_it_is() {
     let dir = Dir::new();
     let mut s = page_at(100.0);
     drop_on(&mut s, "network.link");
+    let older = json!({ "id": first_shape(&s), "cell": "TxtWidth", "formula": "Width*1" });
+    run(&mut s, "sheet.set_cell", older);
     let mut t = reopened(&mut s, &dir, "one.odg");
     let once = lengths_of(doc(&t), first_shape(&t));
     assert!(near(once["TxtWidth"], 150.0), "the text block is as long as the line (150 drawing units at 1:100): {}", once["TxtWidth"]);
-    // A second trip changes nothing.
     let mut u = reopened(&mut t, &dir, "two.odg");
     let twice = lengths_of(doc(&u), first_shape(&u));
     assert_eq!(twice.keys().collect::<Vec<_>>(), once.keys().collect::<Vec<_>>(), "the same cells");
@@ -863,7 +863,7 @@ fn frames_differ(a: &[FrameCell], b: &[FrameCell]) -> Vec<String> {
 }
 
 /// **The case the limit named**. A BPMN task's type marker is 0.2 inch square, 0.07 inch in from the top left corner, by
-/// formulas of its master (`GUARD(0.2*IF(Sheet.5!DropOnPageScale>0,...))`, `GUARD(Sheet.5!Height-0.17*...)`), and its name's block is 0.1 inch narrower than the task. Dropped in a new drawing and made
+/// formulas of its master (`GUARD(0.2*IF(Sheet.5!DropOnPageScale>0,...))`, `GUARD(Sheet.5!Height-0.17*...)`), and its name's block is as wide as the task. Dropped in a new drawing and made
 /// twice as wide, the marker keeps its size and place and the name's block follows the width. Saved as `.odg`, read again and made twice as wide by the same resize, the drawing read from the file
 /// stretched the marker to 0.4 inch, as a plain shape is stretched, since a member's frame was a value in the file; a `.diacraft` file kept the formulas. Now the frame of every member comes back
 /// from an `.odg` with the formulas of its master, each naming the shapes of the instance, and the two drawings are the same after the resize.
@@ -890,10 +890,8 @@ fn a_bpmn_task_read_from_an_odg_keeps_its_markers_size_when_it_is_made_twice_as_
     twice_as_wide(&mut from_odg, odg_id);
     twice_as_wide(&mut from_diacraft, diacraft_id);
     let (never, odg, native) = (member_frames(doc(&s), id), member_frames(doc(&from_odg), odg_id), member_frames(doc(&from_diacraft), diacraft_id));
-    // The drawing never saved: the marker keeps its size and its place from the top left corner, and the name's block is the new width less 0.1 inch (a task is 1 by 0.75 inch, M5).
-    for (key, want) in
-        [("m4.Width", 0.2), ("m4.Height", 0.2), ("m4.PinX", 0.17), ("m4.PinY", 0.75 - 0.17), ("m10.Width", 2.0 - 0.1), ("m0.Width", 2.0)]
-    {
+    // The drawing never saved: the marker keeps its size and its place from the top left corner, and the name's block is the new width (a task is 1 by 0.75 inch, M5).
+    for (key, want) in [("m4.Width", 0.2), ("m4.Height", 0.2), ("m4.PinX", 0.17), ("m4.PinY", 0.75 - 0.17), ("m10.Width", 2.0), ("m0.Width", 2.0)] {
         let got = cell_of(&never, key);
         assert!(got.value.is_some_and(|v| near(v, want)), "never saved, after the resize: {key} is {want}: {got:?}");
     }

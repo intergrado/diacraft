@@ -40,6 +40,9 @@ impl DiacraftApp {
             moved: None,
             drawn: None,
             finger: true,
+            quiet: false,
+            painted: false,
+            adopt: false,
         };
         self.ui.mini.shut = false;
         self.ui.mini.keys.clear();

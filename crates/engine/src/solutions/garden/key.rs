@@ -8,6 +8,7 @@
 //! `MAX_KEY_MEMBERS` members and `MAX_KEY_POINTS` points: a variety past them shows the ring.
 
 mod shapes;
+mod ties;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -30,6 +31,7 @@ use crate::session::Followed;
 use crate::stencil::{Built, BuiltGroup};
 
 use self::shapes::{entry_text, frame, group_sheet, note_text};
+use self::ties::{retie_members, same_place};
 
 /// The marker of the group.
 pub(super) const PART_WORD: &str = "planting-key";
@@ -266,13 +268,13 @@ fn compose(doc: &Document, page: u32, lang: usize) -> Content {
     let mut notes = Vec::new();
     if found.more > 0 {
         let all = entries.len().saturating_add(found.more);
-        notes.push(format!("The Planting Key lists the first {} of {all} varieties.", entries.len()));
+        notes.push(format!(crate::said!("The Planting Key lists the first {shown} of {all} varieties."), shown = entries.len(), all = all));
     }
     if found.cut {
-        notes.push("The Planting Key read only part of the page's shapes.".to_owned());
+        notes.push(crate::said!("The Planting Key read only part of the page's shapes.").to_owned());
     }
     if pictures_left_out {
-        notes.push("Some pictures of the Planting Key are too large for it, and their entries show a letter.".to_owned());
+        notes.push(crate::said!("Some pictures of the Planting Key are too large for it, and their entries show a letter.").to_owned());
     }
     Content { entries, more: found.more, notes }
 }
@@ -313,6 +315,7 @@ fn build(doc: &mut Document, page: u32, (x, y): (f64, f64), k: f64, above: u32) 
         ..Shape::new(id)
     };
     page_mut(doc, page).ok_or_else(|| Problem::failed("the page went away"))?.push_shape(Arc::new(group));
+    crate::draw::tie_members_of(doc, page, id)?;
     Ok(Built { id, highest: last, width: WIDTH_IN, height })
 }
 
@@ -462,7 +465,7 @@ fn words(shape: &Shape) -> Vec<(u32, u32, String)> {
 
 /// The member `old` with the words and the place of `new`: the very member where neither is another.
 fn written_onto(old: &Arc<Shape>, new: &Shape) -> Result<Arc<Shape>, Problem> {
-    let moved = PLACE.iter().any(|name| !same_cell(new.sheet.cell(name), old.sheet.cell(name)));
+    let moved = PLACE.iter().any(|name| !same_place(new.sheet.cell(name), old.sheet.cell(name)));
     let retyped = words(old) != words(new);
     if !moved && !retyped {
         return Ok(Arc::clone(old));
@@ -530,12 +533,13 @@ fn rebuild(doc: &mut Document, page: u32, asked: &Due, floor: u32) -> Result<Fol
         return Ok(Followed { notes, ..Followed::default() });
     }
     if count.saturating_add(members.len()).saturating_sub(key.children.len()) > MAX_SHAPES_PER_PAGE {
-        let left = "The Planting Key was left as it was: the page holds too many shapes.".to_owned();
+        let left = crate::said!("The Planting Key was left as it was: the page holds too many shapes.").to_owned();
         return Ok(Followed { notes: vec![left], ..Followed::default() });
     }
     let id = key.id;
     let index = u32::try_from(place).map_err(|_| Problem::failed("the page holds too many shapes"))?;
     let group = shape_mut(doc, page, &[index]).ok_or_else(|| Problem::failed("the key went away"))?;
+    let member_count = members.len();
     group.edit_members(|list| *list = ShapeList::from_vec(members));
     let mut writes = Writes::default();
     if !sized("Width", width) {
@@ -552,7 +556,11 @@ fn rebuild(doc: &mut Document, page: u32, asked: &Due, floor: u32) -> Result<Fol
         writes.direct(id, "Height", length(height));
         writes.direct(id, "LocPinY", length(height));
     }
+    if !sized("Width", width) || !sized("Height", height) {
+        retie_members(doc, page, id, member_count, (width, height))?;
+    }
     writes.commit(doc, page)?;
+    crate::draw::tie_members_of(doc, page, id)?;
     let ids = if last > start { vec![(page, last)] } else { Vec::new() };
     Ok(Followed { notes: content.notes, ids, ..Followed::default() })
 }
@@ -565,7 +573,10 @@ pub(crate) fn follow(after: &mut Document, before: &Document, floor: &dyn Fn(u32
         let mut keys = due(after, before, page);
         if keys.len() > MAX_KEYS_PER_PAGE {
             keys.truncate(MAX_KEYS_PER_PAGE);
-            out.notes.push(format!("Only the first {MAX_KEYS_PER_PAGE} Planting Keys of a page are kept up to date."));
+            out.notes.push(format!(
+                crate::said!("Only the first {MAX_KEYS_PER_PAGE} Planting Keys of a page are kept up to date."),
+                MAX_KEYS_PER_PAGE = MAX_KEYS_PER_PAGE
+            ));
         }
         for asked in keys {
             // A key built before this one on the page may have given `ID`s above the session's floor.

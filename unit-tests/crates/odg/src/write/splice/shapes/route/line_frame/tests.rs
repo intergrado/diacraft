@@ -97,6 +97,30 @@ fn a_frame_of_the_readers_formulas_follows_the_ends() {
     assert!(LineFrame::of(&broken, &Affine::IDENTITY).is_none());
 }
 
+/// A flip of the connector itself puts its rows in a frame of its own: a point beside the line is on the other side, a FlipX begins the frame at the end, and the reader does not give the rows back.
+#[test]
+fn a_flipped_connector_has_a_frame_of_its_own_and_its_rows_do_not_read_back() {
+    let lines = ["MoveTo", "LineTo"];
+    let mut plain = sheet(&READ);
+    plain.sections = vec![section(0, &[], &lines)];
+    let before = LineFrame::of(&plain, &Affine::IDENTITY).unwrap().on_page(2.0, 1.0);
+    assert!(near(before, (3.0, 7.0)), "without a flip the point is on the left of the line: {before:?}");
+    assert!(rows_read_back(&plain), "the reader gives the rows back without a flip");
+    let flipped = |name: &str| {
+        let mut sheet = plain.clone();
+        sheet.cells.insert(CellName::new(name), Cell::constant(Value::from_number(1.0).unwrap()));
+        sheet
+    };
+    let flip_y = flipped("FlipY");
+    let beside = LineFrame::of(&flip_y, &Affine::IDENTITY).unwrap().on_page(2.0, 1.0);
+    assert!(near(beside, (5.0, 7.0)), "with FlipY 1 the point is on the right of the line: {beside:?}");
+    assert!(!rows_read_back(&flip_y), "the reader lays the rows along the ends without the flip");
+    let flip_x = flipped("FlipX");
+    let start = LineFrame::of(&flip_x, &Affine::IDENTITY).unwrap().on_page(0.0, 0.0);
+    assert!(near(start, (4.0, 8.0)), "with FlipX 1 the frame begins at the end point: {start:?}");
+    assert!(!rows_read_back(&flip_x), "the reader lays the rows along the ends without the flip");
+}
+
 /// The route is the one section that draws a line. The reader gives back the rows of one that is alone, is section 0 and is in the reader's frame.
 #[test]
 fn the_route_is_the_one_section_that_draws_a_line() {

@@ -54,6 +54,15 @@ impl Target {
         }
     }
 
+    /// The master whose sheet this is, or the sheet of one of whose shapes.
+    pub(crate) fn master(&self) -> Option<u32> {
+        match *self {
+            Target::Shape { master, .. } => master,
+            Target::Master(master) => Some(master),
+            _ => None,
+        }
+    }
+
     /// The place this target is in `doc`, by a search for each shape: the words of a refusal when the object is not there.
     pub fn resolve(&self, doc: &Document) -> Result<Place, String> {
         match *self {

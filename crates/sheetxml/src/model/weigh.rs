@@ -8,19 +8,21 @@
 //! units once, so [`floor_of`], the floor of an open's charge, counts them once.
 
 mod by_part;
+mod in_full;
 mod released;
+mod shape_lists;
 mod slots;
 
-pub use by_part::{HeldByPart, held_by_part};
+pub use by_part::{HeldByPart, held_by_part, without_shapes};
 pub use released::{Freed, Released};
+use shape_lists::ToWalk;
 
 use std::cell::Cell as Counter;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use diacraft_doc::{
-    Cells, Connects, Document, FormulaSlot, Master, Page, Passthrough, RawAttrs, RawNode, Section, Shape, ShapeList, SharedVec, Sheet, Style, Text,
-    TextPart,
+    Cells, Connects, Document, FormulaSlot, Master, Page, Passthrough, RawAttrs, RawNode, Section, Shape, SharedVec, Sheet, Style, Text, TextPart,
 };
 
 use super::FORMULA_NODE_BYTES;
@@ -258,7 +260,7 @@ impl Weigh {
                 if first && self.way == Way::Grown {
                     self.doubtful = true;
                 }
-                first
+                first || self.counts_in_full()
             }
         }
     }
@@ -308,7 +310,7 @@ impl Weigh {
         let old_list = if new { old_list } else { None };
         let at = Arc::as_ptr(list).cast::<u8>().addr();
         let long = list.len() > LONG_LIST;
-        if long && (!new || self.way == Way::Saved) && self.say_kept_again(at) {
+        if long && (!new || self.way == Way::Saved || self.counts_in_full()) && self.say_kept_again(at) {
             return;
         }
         let before = self.counted();
@@ -341,7 +343,7 @@ impl Weigh {
             return;
         }
         // A walk of a drawing whole walks a list that many objects hold once, and counts what it counted of it for each (a gauge's walk takes every place of it).
-        if self.way == Way::Saved && self.say_kept_again(at) {
+        if (self.way == Way::Saved || self.counts_in_full()) && self.say_kept_again(at) {
             return;
         }
         let before = self.counted();
@@ -521,8 +523,7 @@ impl Weigh {
     }
 
     fn sheet(&mut self, s: &Arc<Sheet>, old: Option<&Arc<Sheet>>) {
-        let shared = Arc::strong_count(s) > 1;
-        self.doubting(shared, |w| w.sheet_walk(s, old));
+        self.doubting(Arc::strong_count(s) > 1, |w| w.once_in_full(s, old, |w| w.sheet_walk(s, old)));
     }
 
     fn sheet_walk(&mut self, s: &Arc<Sheet>, old: Option<&Arc<Sheet>>) {
@@ -551,7 +552,7 @@ impl Weigh {
             let old_section = old.and_then(|o| o.sections.get(i));
             // A section that another place holds (the group and the shapes of an `.odg` that share one) is the doubt of the count when it is met as new, as a sheet is.
             let shared = Arc::strong_count(section) > 1;
-            self.doubting(shared, |w| w.section_walk(section, old_section));
+            self.doubting(shared, |w| w.once_in_full(section, old_section, |w| w.section_walk(section, old_section)));
             if self.over() {
                 return;
             }
@@ -568,7 +569,7 @@ impl Weigh {
         }
         if let Some(g) = &mut self.gauge {
             g.within(section.rows.len(), ROWS_MOST.0, ROWS_MOST.1);
-            g.element(4);
+            g.section_element(section);
             g.name(section.name.as_str());
             g.text(section.name.as_str());
         }
@@ -623,7 +624,7 @@ impl Weigh {
         for part in &t.parts {
             g.element(1);
             match part {
-                TextPart::Chars(s) | TextPart::Fld { text: s, .. } => {
+                TextPart::Chars(s) | TextPart::Hidden(s) | TextPart::Fld { text: s, .. } => {
                     if again {
                         g.unpriced(s);
                     }
@@ -648,7 +649,7 @@ impl Weigh {
         let long = t.parts.len() > LONG_LIST
             || !t.ext.is_empty()
             || t.parts.iter().any(|p| matches!(p, TextPart::Raw(_) | TextPart::OdfRaw(_) | TextPart::NativeRaw(_)));
-        if long && (!new || self.way == Way::Saved) && self.say_kept_again(at) {
+        if long && (!new || self.way == Way::Saved || self.counts_in_full()) && self.say_kept_again(at) {
             return;
         }
         let before = self.counted();
@@ -662,9 +663,9 @@ impl Weigh {
         self.text_said(t, false);
         self.add(self.price.text);
         for (i, part) in t.parts.iter().enumerate() {
-            if let TextPart::Chars(s) | TextPart::Fld { text: s, .. } = part {
+            if let TextPart::Chars(s) | TextPart::Hidden(s) | TextPart::Fld { text: s, .. } = part {
                 let was = match old.and_then(|o| o.parts.get(i)) {
-                    Some(TextPart::Chars(was) | TextPart::Fld { text: was, .. }) => Some(was),
+                    Some(TextPart::Chars(was) | TextPart::Hidden(was) | TextPart::Fld { text: was, .. }) => Some(was),
                     _ => None,
                 };
                 self.string(s, was);
@@ -743,7 +744,7 @@ impl Weigh {
 
     /// Whether the part in hand has said the sheet or section at `at` already (a gauge's walk of a drawing whole): it is said again by its name.
     fn part_has_said(&mut self, at: usize) -> bool {
-        if self.way != Way::Saved {
+        if self.way != Way::Saved || self.counts_in_full() {
             return false;
         }
         let Some(g) = &mut self.gauge else { return false };
@@ -770,37 +771,20 @@ impl Weigh {
     /// A page but for its shapes.
     pub(super) fn page_head(&mut self, page: &Page, was: Option<&Page>) {
         self.add(self.price.page);
-        if let Some(g) = &mut self.gauge {
-            g.element(10);
-            g.unpriced(&page.name);
-            if let Some(name) = &page.name_u {
-                g.unpriced(name);
-            }
-        }
         self.child_of_the_root(|w| w.sheet(&page.sheet, was.map(|p| &p.sheet)));
-        self.raw(&page.raw, was.map(|p| &p.raw));
-        self.child_of_the_root(|w| w.passthrough(&page.passthrough, was.map(|p| &p.passthrough)));
-        self.child_of_the_root(|w| w.page_slot(&page.ext, was.map(|p| &p.ext)));
+        self.child_of_the_root(|w| w.page_beside_its_sheet(page, was));
         self.connects(&page.connects, was.map(|p| &p.connects));
     }
 
     /// A master but for its shapes.
     pub(super) fn master_head(&mut self, master: &Master, was: Option<&Master>) {
         self.add(self.price.master);
-        if let Some(g) = &mut self.gauge {
-            g.element(10);
-            for said in [&master.name, &master.name_u, &master.unique_id, &master.icon].into_iter().flatten() {
-                g.unpriced(said);
-            }
-        }
         self.child_of_the_root(|w| w.sheet(&master.sheet, was.map(|m| &m.sheet)));
-        self.raw(&master.raw, was.map(|m| &m.raw));
-        self.child_of_the_root(|w| w.passthrough(&master.passthrough, was.map(|m| &m.passthrough)));
-        self.child_of_the_root(|w| w.kept_slot(&master.ext, was.map(|m| &m.ext)));
+        self.child_of_the_root(|w| w.master_beside_its_sheet(master, was));
         self.connects(&master.connects, was.map(|m| &m.connects));
     }
 
-    /// Runs `f`, which walks a child of the root of a page or master part that is no shape (its sheet, what it keeps, a connect): a gauge holds the items of the largest such child.
+    /// Runs `f`, which walks a child of the root of a page or master part that is no shape (its sheet, all that it keeps, a connect): a gauge holds the items of the largest such child.
     fn child_of_the_root(&mut self, f: impl FnOnce(&mut Weigh)) {
         let before = self.gauge.as_ref().map_or(0, |g| g.items);
         f(self);
@@ -838,7 +822,7 @@ impl Weigh {
 
     fn shape_names(&mut self, shape: &Shape, was: Option<&Shape>) {
         let Some(g) = &mut self.gauge else { return };
-        g.element(12);
+        g.shape_element(shape);
         for said in [&shape.name, &shape.name_u, &shape.data1, &shape.data2, &shape.data3].into_iter().flatten() {
             g.unpriced(said);
         }
@@ -850,9 +834,7 @@ impl Weigh {
         if let Some(media) = &foreign.picture {
             let had = was.and_then(|s| s.foreign.as_ref()).and_then(|f| f.picture.as_ref());
             if !had.is_some_and(|o| Arc::ptr_eq(&o.bytes, &media.bytes)) {
-                g.unpriced(&media.part);
-                g.unpriced(&media.content_type);
-                g.blob(&media.bytes);
+                g.picture(media);
             }
         }
     }
@@ -875,8 +857,8 @@ impl Weigh {
                 w.style_body(style, was.map(|s| &**s));
             }
         });
-        // The shapes of every page and master, and of every group in them: a stack of lists, so that nothing recurses on the depth of a drawing.
-        let mut stack: Vec<(&'a ShapeList, Option<&'a ShapeList>, u32)> = Vec::new();
+        // The shapes of every page and master, walked last.
+        let mut stack: Vec<ToWalk<'a>> = Vec::new();
         let mut parts = 0u32;
         self.list(&doc.pages, old.map(|o| &o.pages), |w, page, was| {
             if w.take(page, was) {
@@ -896,22 +878,7 @@ impl Weigh {
                 stack.push((&master.shapes, was.map(|m| &m.shapes), parts));
             }
         });
-        while let Some((shapes, was, part)) = stack.pop() {
-            if self.over() {
-                return;
-            }
-            self.part = part;
-            self.list(shapes, was, |w, shape: &'a Arc<Shape>, was: Option<&'a Arc<Shape>>| {
-                if !w.take(shape, was) {
-                    return;
-                }
-                let shared = Arc::strong_count(shape) > 1;
-                w.doubting(shared, |w| w.shape_body(shape, was.map(|s| &**s)));
-                if !shape.children.is_empty() {
-                    stack.push((&shape.children, was.map(|s| &s.children), part));
-                }
-            });
-        }
+        self.shape_lists(stack);
     }
 }
 

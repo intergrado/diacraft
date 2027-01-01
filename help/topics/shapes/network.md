@@ -7,6 +7,8 @@ site: no
 ---
 The Network category of **More Shapes** holds stencils for network diagrams, rack diagrams and directory trees. Each stencil is closed in a new drawing until you open it, or until a network template opens it for you.
 
+To see each shape first, choose a stencil in [All stencils and their shapes](topic:stencils-all#network).
+
 ## Find the network stencils {#stencils}
 
 1. In the Shapes window, choose **More Shapes**, then **Network**.
@@ -43,4 +45,4 @@ To change how tall a rack or a piece of equipment is, change **Height in U's** i
 ## Limits {#limits}
 
 - The **Legend** of Network and Peripherals does not count the shapes on the page.
-- Some right-click items are shown greyed and do nothing.
+- Some right-click items are shown grayed and do nothing.

@@ -7,14 +7,20 @@
 //! shape, `NoObjHandles` its sizing, rotation and end handles. Every colour is a theme token (`theme::Tokens`) and every size is in
 //! `theme::select`, in screen points, so the marks keep their size at every zoom. The box of several shapes is the joint box the engine
 //! stretches from, grown by `select::BOX_MARGIN`, so what is drawn is what the handles resize (`Mode::ResizeSet`, `Mode::RotateSet`).
+//! With a member of a turned or flipped group among them the box is turned as the first of them lies ([`turned_set`]).
 
-use diacraft_engine::draw::left_alone;
-use egui::{CornerRadius, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, vec2};
+mod turned_set;
+
+pub(in crate::edit) use turned_set::{TurnedFrame, TurnedSet, group_frames};
+
+use diacraft_engine::draw::protect::SizeLocks;
+use egui::{Color32, CornerRadius, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, vec2};
 
 use crate::app::DiacraftApp;
-use crate::edit::drags::gesture::{Gesture, Mode, page_cursor, rotation_handle};
+use crate::edit::drags::gesture::{Gesture, Mode, page_cursor, resize_cursor, rotation_handle};
 use crate::edit::geom::{self, Basis, Handle, P};
-use crate::edit::scene::{Item, Kind, Scene};
+use crate::edit::overlay::select_many::Marks;
+use crate::edit::scene::{Item, Kind, MAX_MARKED, Scene, SetFrame};
 use crate::edit::{Cx, HANDLE_REACH};
 use crate::window::theme::{Tokens, select};
 
@@ -34,91 +40,110 @@ const TRAIL_DOT: f32 = 0.75;
 /// The least a side of a joint box may be, in inches, for its handles to work: under a millionth there is nothing to stretch from.
 pub(in crate::edit) const MIN_JOINT: f64 = 1.0e-6;
 
-/// Where the marks of a combined box are on the page: the box, its handles that are shown (`geom::visible_handles` at the handle size) and where the rotation handle's
-/// glyph is, above the top middle (`None`, and no rotation handle, when every shape of the set is locked against turning). `joint` is the
-/// joint box inside it, which the handles stand `margin` inches off.
+/// Where the marks of a combined box are on the page: the box grown `margin` inches off the joint box, its handles that are shown (`geom::visible_handles` at the handle size) and
+/// where the rotation handle's glyph is, above the middle of its top (`None`, and no rotation handle, when every shape of the set is locked against turning).
+/// The joint box is square to the page, or turned where a member of a turned or flipped group is in the set (`frame`).
 pub(in crate::edit) struct Combined {
-    pub lo: P,
-    pub hi: P,
-    pub joint: (P, P),
+    /// The box drawn, from its lower left round.
+    pub corners: [P; 4],
+    /// The joint box inside it, which the handles stand off.
+    pub basis: Basis,
     pub margin: f64,
     pub handles: Vec<(Handle, P)>,
     pub glyph: Option<P>,
+    pub frame: Option<TurnedFrame>,
+    /// The middle of the joint box, which the set turns about until the pin is moved.
+    pub middle: P,
+    /// Whether a stretch would change a shape: none when their size locks leave them all alone.
+    stretches: bool,
 }
 
 /// What a press on the combined box of several shapes comes to.
 pub(in crate::edit) enum OnBox {
     /// The press is on none of its handles.
     Off,
-    /// It is on a handle that has nothing to do (a shape of the set is in a turned group, or the joint box has no size): the press keeps the selection and starts nothing.
+    /// It is on a handle that has nothing to do (the joint box has no size): the press keeps the selection and starts nothing.
     Dead,
     /// It starts this drag.
     Start(Mode),
 }
 
 impl Combined {
-    pub(in crate::edit) fn of(items: &[&Item], cx: &Cx) -> Option<Combined> {
+    pub(in crate::edit) fn of(frame: &SetFrame, turned: Option<&TurnedSet>, cx: &Cx) -> Option<Combined> {
         let margin = cx.reach(select::BOX_MARGIN);
-        let joint = joint_box(items)?;
-        let (lo, hi) = combined_box(items, margin)?;
+        match turned {
+            Some(set) => Some(Combined::turned(set, margin, cx)),
+            None => Combined::square(frame, margin, cx),
+        }
+    }
+
+    /// The box square to the page round the shapes of `frame`.
+    fn square(frame: &SetFrame, margin: f64, cx: &Cx) -> Option<Combined> {
+        let joint = frame.joint;
+        let (lo, hi) = grown(joint, margin)?;
+        let basis = Basis { origin: joint.0, ex: (1.0, 0.0), ey: (0.0, 1.0), w: joint.1.0 - joint.0.0, h: joint.1.1 - joint.0.1 };
         // With `NoObjHandles` set on every shape of the set, the box round them has no handles either.
-        let handles = if items.iter().all(|item| item.no_obj_handles) {
-            Vec::new()
-        } else {
-            geom::visible_handles(lo, hi, cx.view.scale(), f64::from(select::HANDLE)).into_iter().map(|h| (h, h.at(lo, hi))).collect()
-        };
-        let glyph = items.iter().any(|item| !item.rotate_locked && !item.no_obj_handles).then(|| glyph_of(lo, hi, cx));
-        Some(Combined { lo, hi, joint, margin, handles, glyph })
+        let handles = handles_on(frame.handled, (lo, hi), cx).into_iter().map(|h| (h, h.at(lo, hi))).collect();
+        let glyph = frame.rotates.then(|| glyph_of(lo, hi, cx));
+        let middle = ((joint.0.0 + joint.1.0) / 2.0, (joint.0.1 + joint.1.1) / 2.0);
+        let corners = [lo, (hi.0, lo.1), hi, (lo.0, hi.1)];
+        Some(Combined { corners, basis, margin, handles, glyph, frame: None, middle, stretches: frame.stretches })
+    }
+
+    /// The box turned as the set is, its handles and glyph carried with it.
+    fn turned(set: &TurnedSet, margin: f64, cx: &Cx) -> Combined {
+        let basis = set.basis;
+        let (lo, hi) = ((-margin, -margin), (basis.w + margin, basis.h + margin));
+        let handles = handles_on(set.handled, (lo, hi), cx).into_iter().map(|h| (h, basis.to_page(h.at(lo, hi)))).collect();
+        let glyph = set.rotates.then(|| basis.to_page(glyph_of(lo, hi, cx)));
+        let middle = basis.to_page((basis.w / 2.0, basis.h / 2.0));
+        let corners = basis.corners_of(lo, hi);
+        Combined { corners, basis, margin, handles, glyph, frame: Some(set.frame), middle, stretches: set.stretches }
     }
 
     /// The handle of the box nearest `p` within `reach` inches, with its distance: **none when a stretch would leave every shape alone** (their size locks: the
     /// release would be refused in words), so that a press there is what lies under it.
-    fn handle_at(&self, items: &[&Item], p: P, reach: f64) -> Option<(Handle, f64)> {
-        if items.iter().all(|item| left_alone(item.kind == Kind::Connector, item.size_locks)) {
+    fn handle_at(&self, p: P, reach: f64) -> Option<(Handle, f64)> {
+        if !self.stretches {
             return None;
         }
         self.handles.iter().map(|(handle, at)| (*handle, geom::distance(*at, p))).filter(|(_, d)| *d <= reach).min_by(|a, b| a.1.total_cmp(&b.1))
-    }
-
-    /// The joint box laid on the page's own axes, the frame a stretch of it works in.
-    fn basis(&self) -> Basis {
-        let (lo, hi) = self.joint;
-        Basis { origin: lo, ex: (1.0, 0.0), ey: (0.0, 1.0), w: hi.0 - lo.0, h: hi.1 - lo.1 }
     }
 }
 
 impl DiacraftApp {
     /// The shapes of the selection on the page of `scene`, the primary first.
-    pub(in crate::edit) fn selected_items<'a>(&self, scene: &'a Scene) -> Vec<&'a Item> {
+    pub(crate) fn selected_items<'a>(&self, scene: &'a Scene) -> Vec<&'a Item> {
         self.ui.edit.selection.iter().filter_map(|id| scene.get(*id)).collect()
     }
 
     /// What a press at the page point `p` does on the combined box of the shapes selected: a handle stretches them as one, the rotation handle turns them as one about the
-    /// middle of their joint box. Handles are looked for before the rotation handle, as a single shape's are. A set with a shape in a turned or flipped group, or whose joint
-    /// box has no width or no height, has nothing to start (the engine refuses to carry a place of the page into such a group's frame).
+    /// middle of their joint box. Handles are looked for before the rotation handle, as a single shape's are. A set whose joint box has no width or no height has nothing to start.
     pub(in crate::edit) fn press_combined(&self, cx: &Cx, p: P) -> OnBox {
         let Some(scene) = self.ui.edit.scene.as_ref() else { return OnBox::Off };
-        let items = self.selected_items(scene);
-        if items.len() < 2 {
+        if self.ui.edit.selection().len() < 2 {
             return OnBox::Off;
         }
-        let Some(combined) = Combined::of(&items, cx) else { return OnBox::Off };
+        let Some((combined, turned)) = self.combined(cx, scene) else { return OnBox::Off };
         let reach = cx.reach(HANDLE_REACH);
-        let handle = combined.handle_at(&items, p, reach).map(|(handle, _)| handle);
+        let handle = combined.handle_at(p, reach).map(|(handle, _)| handle);
         let glyph = combined.glyph.filter(|glyph| geom::distance(*glyph, p) <= reach);
         if handle.is_none() && glyph.is_none() {
             return OnBox::Off;
         }
-        let (lo, hi) = combined.joint;
-        if items.iter().any(|item| item.in_turned_group) || !((hi.0 - lo.0) > MIN_JOINT && (hi.1 - lo.1) > MIN_JOINT) {
+        let Combined { basis, margin, frame, middle, .. } = combined;
+        if !(basis.w > MIN_JOINT && basis.h > MIN_JOINT) {
             return OnBox::Dead;
         }
-        let ids: Vec<u32> = items.iter().map(|item| item.id).collect();
         match (handle, glyph) {
-            (Some(handle), _) => OnBox::Start(Mode::ResizeSet { ids, handle, basis: combined.basis(), margin: combined.margin }),
+            (Some(handle), _) => {
+                let ids = turned.map_or_else(|| self.ui.edit.selection().to_vec(), |set| set.ids.clone());
+                OnBox::Start(Mode::ResizeSet { ids, handle, basis, margin, frame })
+            }
             (None, Some(grab)) => {
+                let ids = turned.map_or_else(|| self.ui.edit.selection().to_vec(), |set| set.turners.clone());
                 // The pin of the set is the middle of its joint box until it is dragged (`pin.rs`).
-                let pin = self.pin_of_set().unwrap_or(((lo.0 + hi.0) / 2.0, (lo.1 + hi.1) / 2.0));
+                let pin = self.pin_of_set().unwrap_or(middle);
                 OnBox::Start(Mode::RotateSet { ids, pin, grab })
             }
             (None, None) => OnBox::Off,
@@ -128,17 +153,24 @@ impl DiacraftApp {
     /// The pointer over the handles of the combined box of several shapes: the two-headed arrow along a handle's direction, the grabbing hand over the rotation handle.
     pub(in crate::edit) fn combined_cursor(&self, cx: &Cx, p: P) -> Option<egui::CursorIcon> {
         let scene = self.ui.edit.scene.as_ref()?;
-        let items = self.selected_items(scene);
-        if items.len() < 2 {
+        if self.ui.edit.selection().len() < 2 {
             return None;
         }
-        let combined = Combined::of(&items, cx)?;
+        let (combined, _) = self.combined(cx, scene)?;
         let reach = cx.reach(HANDLE_REACH);
-        if let Some((handle, _)) = combined.handle_at(&items, p, reach) {
-            return Some(page_cursor(handle));
+        if let Some((handle, _)) = combined.handle_at(p, reach) {
+            return Some(combined.frame.map_or_else(|| page_cursor(handle), |_| resize_cursor(&combined.basis, handle)));
         }
         combined.glyph.is_some_and(|glyph| geom::distance(glyph, p) <= reach).then_some(egui::CursorIcon::Grab)
     }
+}
+
+/// The handles shown on the box `lo` to `hi` of its own axes, when `handled`.
+fn handles_on(handled: bool, (lo, hi): (P, P), cx: &Cx) -> Vec<Handle> {
+    if !handled {
+        return Vec::new();
+    }
+    geom::visible_handles(lo, hi, cx.view.scale(), f64::from(select::HANDLE))
 }
 
 /// The places that make a shape's part of the joint box of a selection, as the engine takes them (`shape.resize` with `ids`, `shape.rotate`): the four corners of its box
@@ -150,16 +182,8 @@ pub(in crate::edit) fn joint_points(item: &Item) -> Vec<P> {
     }
 }
 
-/// The joint box of `items`: the smallest box on the page that holds their boxes (a connector counting by its two ends), lower left and upper right. `None` for no item or a
-/// box that is not a number.
-pub(in crate::edit) fn joint_box(items: &[&Item]) -> Option<(P, P)> {
-    let points: Vec<P> = items.iter().flat_map(|item| joint_points(item)).collect();
-    geom::bounds_of(&points)
-}
-
-/// The box that takes in all of `items`, grown by `margin` inches on every side: lower left and upper right, on the page. `None` for no item or a box that is not a number.
-pub(in crate::edit) fn combined_box(items: &[&Item], margin: f64) -> Option<(P, P)> {
-    let (lo, hi) = joint_box(items)?;
+/// The box `(lo, hi)` grown by `margin` inches on every side; `None` where the result is not a number.
+fn grown((lo, hi): (P, P), margin: f64) -> Option<(P, P)> {
     let (lo, hi) = ((lo.0 - margin, lo.1 - margin), (hi.0 + margin, hi.1 + margin));
     [lo.0, lo.1, hi.0, hi.1].iter().all(|v| v.is_finite()).then_some((lo, hi))
 }
@@ -214,13 +238,20 @@ pub(in crate::edit) fn paint_trail(painter: &Painter, t: &Tokens, cx: &Cx, trail
     }
 }
 
-/// The marks of the shapes `items` (the selection, **the primary first**), on the page `cx`: with `handles` off (a drag is on, the Text Block tool shows its own) the
-/// frames and the box only.
-pub(in crate::edit) fn paint_selection(painter: &Painter, t: &Tokens, cx: &Cx, items: &[&Item], handles: bool) {
-    match items {
-        [] => {}
-        [item] => paint_single(painter, t, cx, item, handles),
-        several => paint_several(painter, t, cx, several, handles),
+/// The marks of the selection `marks` on the page `cx`: with `handles` off (a drag is on, the Text Block tool shows its own) the frames and the box only.
+pub(in crate::edit) fn paint_selection(painter: &Painter, t: &Tokens, cx: &Cx, marks: &Marks<'_>, handles: bool) {
+    match (marks.count, marks.items.as_slice()) {
+        (0, _) => {}
+        (1, [item]) => paint_single(painter, t, cx, item, handles),
+        _ => paint_several(painter, t, cx, marks, handles),
+    }
+}
+
+/// The thin line round a box given by its corners on the page, in the look of the box of one shape selected.
+pub(in crate::edit) fn paint_box(painter: &Painter, t: &Tokens, cx: &Cx, corners: [P; 4]) {
+    let points = corners.map(|p| cx.screen_at(p));
+    if points.iter().all(|p| p.x.is_finite() && p.y.is_finite()) {
+        paint_outline(painter, points, Stroke::new(select::BOX_LINE, t.select_box));
     }
 }
 
@@ -246,7 +277,8 @@ fn paint_single(painter: &Painter, t: &Tokens, cx: &Cx, item: &Item, handles: bo
         let (lo, hi) = basis.local_box();
         for handle in geom::visible_handles(lo, hi, cx.view.scale(), f64::from(select::HANDLE)) {
             north |= handle == Handle::North;
-            paint_handle(painter, t, cx.screen_at(basis.to_page(handle.at(lo, hi))));
+            let held = handle_held(handle, item.size_locks);
+            paint_handle(painter, t, cx.screen_at(basis.to_page(handle.at(lo, hi))), held);
         }
     }
     if let Some((top, glyph)) = rotation_handle(item, cx) {
@@ -254,37 +286,71 @@ fn paint_single(painter: &Painter, t: &Tokens, cx: &Cx, item: &Item, handles: bo
     }
 }
 
-/// Several shapes: a frame on each (the primary's twice as thick, drawn last so that it lies over the others), and with `handles` the one box round them all.
-fn paint_several(painter: &Painter, t: &Tokens, cx: &Cx, items: &[&Item], handles: bool) {
-    for (n, item) in items.iter().enumerate().rev() {
+/// Several shapes: a frame on each (the primary's twice as thick, drawn last so that it lies over the others), the thin frame of each group a member of a turned group is in,
+/// and with `handles` the one box round them all. A selection of more shapes than have frames of their own shows its box with no handles too, so that what is selected is seen.
+fn paint_several(painter: &Painter, t: &Tokens, cx: &Cx, marks: &Marks<'_>, handles: bool) {
+    for group in &marks.groups {
+        paint_box(painter, t, cx, group.corners);
+    }
+    for (n, item) in marks.items.iter().enumerate().rev() {
+        crate::work::count(|w| w.selection_marks += 1);
         paint_member(painter, t, cx, item, if n == 0 { select::FRAME_PRIMARY } else { select::FRAME });
     }
-    if !handles {
+    if !handles && marks.count <= MAX_MARKED {
         return;
     }
-    let Some(combined) = Combined::of(items, cx) else { return };
-    let corners = [(combined.lo.0, combined.lo.1), (combined.hi.0, combined.lo.1), (combined.hi.0, combined.hi.1), (combined.lo.0, combined.hi.1)]
-        .map(|p| cx.screen_at(p));
+    let Some(combined) = marks.frame.as_ref().and_then(|frame| Combined::of(frame, marks.turned.as_deref(), cx)) else { return };
+    let corners = combined.corners.map(|p| cx.screen_at(p));
     if corners.iter().any(|p| !(p.x.is_finite() && p.y.is_finite())) {
         return;
     }
     paint_outline(painter, corners, Stroke::new(select::BOX_LINE, t.select_box));
+    if !handles {
+        return;
+    }
     let mut north = false;
     for (handle, at) in &combined.handles {
         north |= *handle == Handle::North;
-        paint_handle(painter, t, cx.screen_at(*at));
+        paint_handle(painter, t, cx.screen_at(*at), false);
     }
     if let Some(glyph) = combined.glyph {
-        let top = ((combined.lo.0 + combined.hi.0) / 2.0, combined.hi.1);
+        let [_, _, c2, c3] = combined.corners;
+        let top = ((c3.0 + c2.0) / 2.0, (c3.1 + c2.1) / 2.0);
         paint_rotation(painter, t, cx.screen_at(top), cx.screen_at(glyph), north);
     }
 }
 
 /// The frame of a member of several shapes: its own box, `width` points thick, with no fill; a connector's path drawn again in the same colour.
 fn paint_member(painter: &Painter, t: &Tokens, cx: &Cx, item: &Item, width: f32) {
+    const MOST: usize = 4_096;
     let stroke = Stroke::new(width, t.select_frame);
     if item.kind == Kind::Connector {
-        for path in &item.outline {
+        if item.curves.is_empty() {
+            for path in &item.outline {
+                let points: Vec<Pos2> = path.iter().map(|p| cx.screen_at(*p)).collect();
+                if points.len() >= 2 && points.iter().all(|p| p.x.is_finite() && p.y.is_finite()) {
+                    painter.add(Shape::line(points, stroke));
+                }
+            }
+            return;
+        }
+        let clip = painter.clip_rect().expand(width.max(1.0) + 1.0);
+        let (lo, hi) = if clip.min.x.is_finite() && clip.min.y.is_finite() && clip.max.x.is_finite() && clip.max.y.is_finite() {
+            (cx.page_at(Pos2::new(clip.min.x, clip.max.y)), cx.page_at(Pos2::new(clip.max.x, clip.min.y)))
+        } else {
+            ((f64::NEG_INFINITY, f64::NEG_INFINITY), (f64::INFINITY, f64::INFINITY))
+        };
+        let mut left = MOST;
+        for curve in &item.curves {
+            for run in curve.flattened_within(0.25 / cx.view.scale(), (lo, hi), left) {
+                left = left.saturating_sub(run.len());
+                let points: Vec<Pos2> = run.iter().map(|p| cx.screen_at(*p)).collect();
+                if points.len() >= 2 && points.iter().all(|p| p.x.is_finite() && p.y.is_finite()) {
+                    painter.add(Shape::line(points, stroke));
+                }
+            }
+        }
+        for (_, path) in item.straight() {
             let points: Vec<Pos2> = path.iter().map(|p| cx.screen_at(*p)).collect();
             if points.len() >= 2 && points.iter().all(|p| p.x.is_finite() && p.y.is_finite()) {
                 painter.add(Shape::line(points, stroke));
@@ -297,11 +363,34 @@ fn paint_member(painter: &Painter, t: &Tokens, cx: &Cx, item: &Item, width: f32)
     }
 }
 
-/// A selection handle: a circle filled white, with a ring of the box's grey, `select::HANDLE` across all told.
-fn paint_handle(painter: &Painter, t: &Tokens, at: Pos2) {
+/// Whether the size locks `locks` hold the handle `handle`: a lock on an axis marks the handles that move along it (`LockWidth` the four corners and the
+/// middles of the upright sides, `LockHeight` the corners and the middles of the level sides). Locks that keep the size whole, both of these or either with
+/// `LockAspect`, mark all eight. `LockAspect` alone holds none, since all eight handles still move in proportion.
+fn handle_held(handle: Handle, locks: SizeLocks) -> bool {
+    let (x, y) = handle.edges();
+    // A handle that moves both axes is barred only where the size is kept whole.
+    locks.bars_handle(true, true) || (x != 0 && locks.width) || (y != 0 && locks.height)
+}
+
+/// A selection handle: a circle filled white, with a ring of the box's grey, `select::HANDLE` across all told. A handle that `held` marks has a thin line
+/// through it from its lower left to its upper right, in the grey of its ring.
+pub(in crate::edit) fn paint_handle(painter: &Painter, t: &Tokens, at: Pos2, held: bool) {
     if at.x.is_finite() && at.y.is_finite() {
         painter.circle(at, (select::HANDLE - select::HANDLE_RING) / 2.0, t.handle_fill, Stroke::new(select::HANDLE_RING, t.select_box));
+        if held {
+            paint_bar(painter, at, select::HANDLE / 2.0, t.select_box);
+        }
     }
+}
+
+/// A thin line through `at` from the lower left to the upper right of a round mark `radius` points across, in `colour`: the mark of a handle that a
+/// lock holds. Nothing at a place that is not a number.
+fn paint_bar(painter: &Painter, at: Pos2, radius: f32, colour: Color32) {
+    if !(at.x.is_finite() && at.y.is_finite() && radius.is_finite()) {
+        return;
+    }
+    let reach = radius * std::f32::consts::FRAC_1_SQRT_2;
+    painter.line_segment([at + vec2(-reach, reach), at + vec2(reach, -reach)], Stroke::new(select::BOX_LINE, colour));
 }
 
 /// The rotation handle: a circular arrow (most of a ring with an arrowhead) centred on `glyph`, on a stem that leaves the box line at `top` (the top middle handle's edge when
@@ -337,6 +426,7 @@ fn paint_rotation(painter: &Painter, t: &Tokens, top: Pos2, glyph: Pos2, handle:
 }
 
 /// A connector's two ends: a green disc with a white halo where it is glued, a square where it is free (white with a grey ring at the begin, grey at the end).
+/// An end that `LockBegin`, `LockEnd` or `LockWidth` holds has a thin line through it from its lower left to its upper right, in the grey of its edge.
 fn paint_ends(painter: &Painter, t: &Tokens, cx: &Cx, item: &Item) {
     let Some((begin, end)) = item.ends else { return };
     for (n, (at, glue)) in [(begin, item.glue[0]), (end, item.glue[1])].into_iter().enumerate() {
@@ -344,9 +434,13 @@ fn paint_ends(painter: &Painter, t: &Tokens, cx: &Cx, item: &Item) {
         if !(at.x.is_finite() && at.y.is_finite()) {
             continue;
         }
+        let held = item.end_locks.get(n).copied().unwrap_or(false);
         if glue.is_some() {
             painter.circle_filled(at, select::END_DISC / 2.0 + select::END_HALO, t.handle_fill);
             painter.circle_filled(at, select::END_DISC / 2.0, t.glue_on);
+            if held {
+                paint_bar(painter, at, select::END_DISC / 2.0, t.select_box);
+            }
         } else {
             let fill = if n == 0 { t.handle_fill } else { t.select_box };
             painter.rect(
@@ -356,6 +450,9 @@ fn paint_ends(painter: &Painter, t: &Tokens, cx: &Cx, item: &Item) {
                 Stroke::new(select::BOX_LINE, t.select_box),
                 StrokeKind::Inside,
             );
+            if held {
+                paint_bar(painter, at, select::END_SQUARE / 2.0, t.select_box);
+            }
         }
     }
 }

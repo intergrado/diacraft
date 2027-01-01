@@ -1,6 +1,6 @@
 //! The macros and the current language, over catalogs a test writes.
 
-use diacraft_i18n::{Catalogs, Lang, catalogs, current, install, n_, nc_, set_language, tc, tid, tl, tn};
+use diacraft_i18n::{Catalogs, Lang, catalogs, current, install, n_, nc_, set_language, tc, tl, tn};
 
 const GERMAN: &str = "ribbon\tPaste\tEinfügen\n\
     \tSave\tSpeichern\n\
@@ -22,11 +22,10 @@ fn a_program_that_says_no_language_shows_english() {
 }
 
 #[test]
-fn a_plain_text_a_context_and_a_label_are_looked_up_in_the_current_language() {
+fn a_plain_text_and_a_context_are_looked_up_in_the_current_language() {
     german();
     assert_eq!(tl!("Save"), "Speichern");
     assert_eq!(tc!("ribbon", "Paste"), "Einfügen");
-    assert_eq!(tid!("file.save", "Save"), "Speichern unter dem Namen");
 }
 
 #[test]
@@ -34,7 +33,6 @@ fn a_context_falls_back_to_the_plain_row_and_a_plain_text_does_not_take_a_contex
     german();
     assert_eq!(tc!("menu", "Save"), "Speichern");
     assert_eq!(tl!("Paste"), "Paste");
-    assert_eq!(tid!("file.other", "Save"), "Speichern", "an id with no row falls back to the plain row of its English label");
 }
 
 #[test]

@@ -5,7 +5,7 @@ use crate::write::markup::scan::ScanLink;
 use crate::write::markup::scan::ScanShape;
 
 /// A page of the part: a `draw:page` of `content.xml`, or a `style:master-page` of `styles.xml`.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub(crate) struct ScanPage {
     /// The page's start tag, the white space before it, and the namespace scope it sees, which a save writes under what it puts on the page, a comment too, whatever the scan was asked for.
     pub open: (usize, usize),

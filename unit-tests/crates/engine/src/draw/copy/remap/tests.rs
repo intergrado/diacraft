@@ -43,6 +43,27 @@ fn a_sheet_reference_after_a_degrees_literal_that_follows_a_word_operator_is_fou
 }
 
 #[test]
+fn sheet_references_allow_spaces_and_leading_zeroes_and_follow_angle_literals() {
+    let map = map();
+    for angle in ["10°15'", "10°15'30\"", "10°12.5\""] {
+        let text = |id: &str, other| format!("IF({angle}>0,Sheet.{id}\u{a0}! Width,Sheet.{other}\t!SheetRef())");
+        assert_eq!(rewrite_refs(&text("00000000004", 12), &map), Some(text("40", 120)));
+    }
+    assert_eq!(rewrite_refs("Pages[Other]! Sheet.4!Width+ThePage!\tSheet.4!Height", &map), None);
+    assert_eq!(rewrite_refs("éSheet.4!Width", &map), None);
+    assert_eq!(rewrite_refs(r#""10°15' Sheet.4!Width"&Sheet.4!Width"#, &map).as_deref(), Some(r#""10°15' Sheet.4!Width"&Sheet.40!Width"#));
+}
+
+#[test]
+fn a_sheet_name_in_an_index_is_text_and_the_next_local_reference_still_moves() {
+    let map = map();
+    for index in ["Plan Sheet.4 !", "Sheet.4!Width", "Plan's Sheet.4 !", "  'A] Sheet.4 !'  "] {
+        let text = |id| format!("Pages[{index}]! Sheet.4!Width+Sheet.{id} !Width");
+        assert_eq!(rewrite_refs(&text(4), &map), Some(text(40)), "{index}");
+    }
+}
+
+#[test]
 fn a_reference_to_a_shape_that_was_not_copied_or_that_is_not_a_reference_is_left_alone() {
     let map = map();
     for kept in [

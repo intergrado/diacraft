@@ -140,7 +140,7 @@ fn the_boxes_stand_in_the_reference_two_columns() {
     assert_eq!(w.state().ui_panics(), 0);
 }
 
-/// Open the dialog on a shape, tick Width and X position, press OK, and read the cells: one undo step, "Protection", and nothing else written.
+/// Open the dialog on a shape, tick Width and X position, press OK, and read the cells: one undo step, "Protection Properties", and nothing else written.
 #[test]
 fn ticking_width_and_x_position_and_ok_sets_those_two_locks_in_one_undo_step() {
     let (mut w, a, b) = two_shapes();
@@ -159,7 +159,7 @@ fn ticking_width_and_x_position_and_ok_sets_those_two_locks_in_one_undo_step() {
         assert_eq!(cell(&w, b, name), 0.0, "the shape not selected: {name}");
     }
     assert_eq!(steps(&w), before + 1, "one undo step");
-    assert_eq!(w.state().session().history().and_then(|h| h.next_undo_label()), Some("Protection"));
+    assert_eq!(w.state().session().history().and_then(|h| h.next_undo_label()), Some("Protection Properties"));
     // Opened again, the dialog shows the locks; OK with nothing changed writes nothing.
     run_command(&mut w, "window.protection", json!({}));
     assert_eq!(dialog(&w)["locks"]["width"], true);

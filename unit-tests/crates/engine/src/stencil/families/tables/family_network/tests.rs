@@ -218,7 +218,12 @@ fn sv2_a_master_drops_at_its_recorded_us_size_on_a_us_page_and_at_its_metric_siz
         let mut s = drawing("us");
         let shape = drop_at(&mut s, stencil, id, 4.0, 4.0);
         let (w, h) = paper_size(&mut s, shape);
-        let want = us.unwrap_or((metric.0 / MM, metric.1 / MM));
+        // The size read on a US page (held by the drop size table) wins; the table gives it in drawing inches.
+        let read = crate::stencil::model::us_sizes::of(id).map(|row| {
+            let paper = row.scale.0 / row.scale.1;
+            (row.width * paper, row.height.map_or(metric.1 / MM, |high| high * paper))
+        });
+        let want = read.or(*us).unwrap_or((metric.0 / MM, metric.1 / MM));
         assert!((w - want.0).abs() < 2e-4 && (h - want.1).abs() < 2e-4, "{id} US: {w} x {h}, want {want:?} in");
     }
 }

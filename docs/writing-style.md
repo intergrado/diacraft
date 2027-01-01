@@ -54,6 +54,13 @@ Leave out:
 - **Project tics**: "its own", "the one", "as it is".
 - **Filler**: please, simply, just, easily, very, note that, in order to.
 
+**American spelling in what a user reads.** The website, Help, the window, the reasons it shows and the `--help` pages write "color", "gray", "center" and "license", as the buttons do.
+
+- `xtask/src/pages/docs_check/style/spelling/words.rs` holds the list of British words. A new one goes there with each of its forms.
+- The keywords of a topic and of a tooltip may hold both spellings, because a person may type either.
+- Code, ids, addresses and names of files stay as they are, and so do names: a stencil, a shape, a licence, an organisation. In a page of the website, `<q>` and `<blockquote>` hold a person's own words.
+- The pages of `docs/`, comments and names in code are not part of the rule.
+
 **The terms of the reference app are fine.** ShapeSheet, master, stencil, Shape Data, Data Graphics, KeyTips and cell names are the reader's own words. Explain a cell name once in a help topic.
 
 **Naming another product.** [`AGENTS.md`](../AGENTS.md), "Assets", says where the reference product's name may stand: file-type labels, the lists of formats, the trademark notice and the website's pages. Elsewhere name the file type ("VSDX drawings") or say "the reference app". The exact texts are `PRODUCT_USES` in `xtask/src/release/brands.rs`.
@@ -113,9 +120,10 @@ A fact that changes lives on one page. Other pages link to it or use a generated
 | Check | What it holds |
 |---|---|
 | `cargo xtask docs` | in `ROADMAP.md` and the pages directly in `docs/`, the status lines of section 5 and no table row twice; the style of every Markdown page (below); the harness table of `docs/proofs.md` |
-| `cargo xtask help check` | the format of help topics, tooltips and help tables, and their links; a tooltip of at most 400 characters |
+| `cargo xtask help check` | the format of help topics, tooltips and help tables, and their links; a tooltip of at most 400 characters; American spelling |
 | `cargo xtask brands` | the names of products |
-| `cargo xtask site` | the website's links, metadata and generated parts |
+| `cargo xtask i18n` | the list of the window's words (`i18n/app/source.tsv`) and its lookups; American spelling in its English rows, but for search words |
+| `cargo xtask site` | the website's links, metadata and generated parts; American spelling in the pages written by hand |
 
 The style part of `cargo xtask docs` measures each sentence, paragraph, list item and table cell against the limits of the page's kind. It also finds ids on plain, reference and status pages; time words on reference, status and low-level pages; and a parenthesis inside a parenthesis on plain pages. Outside the release notes it finds a history heading, a table of dated rows and, except on low-level pages, a line that starts "Since 0.".
 

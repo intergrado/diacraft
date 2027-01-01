@@ -15,10 +15,12 @@ pub enum FileFormat {
     /// An Excalidraw scene, `.excalidraw`: one that a Save As made the drawing's own. It holds one page ([`SceneState`](crate::io::disk::file::SceneState)), the session keeps none of its bytes, and every save writes it whole
     /// from the model.
     Excalidraw,
+    /// A BPMN process model, `.bpmn`: one that a Save As made the drawing's own. The session keeps none of its bytes, and every save writes it whole from the model.
+    Bpmn,
 }
 
 impl FileFormat {
-    /// The word `file.status` says: `diacraft`, `vsdx`, `odg`, `drawio` or `excalidraw`.
+    /// The word `file.status` says: `diacraft`, `vsdx`, `odg`, `drawio`, `excalidraw` or `bpmn`.
     pub const fn word(self) -> &'static str {
         match self {
             FileFormat::Diacraft => "diacraft",
@@ -26,6 +28,7 @@ impl FileFormat {
             FileFormat::Odg => "odg",
             FileFormat::Drawio => "drawio",
             FileFormat::Excalidraw => "excalidraw",
+            FileFormat::Bpmn => "bpmn",
         }
     }
 }

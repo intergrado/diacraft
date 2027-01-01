@@ -6,6 +6,12 @@
   <title>Array shapes and move them by distance · DiaCraft</title>
   <meta name="description" content="Repeat shapes in rows and columns, or move them or a copy of them by a distance and an angle, with Array Shapes and Move Shapes in DiaCraft." />
   <link rel="canonical" href="https://diacraft.dev/help/array-and-move-shapes" />
+  <link rel="alternate" hreflang="en" href="https://diacraft.dev/help/array-and-move-shapes" data-generated="i18n" />
+  <link rel="alternate" hreflang="de" href="https://diacraft.dev/de/help/array-and-move-shapes" data-generated="i18n" />
+  <link rel="alternate" hreflang="es" href="https://diacraft.dev/es/help/array-and-move-shapes" data-generated="i18n" />
+  <link rel="alternate" hreflang="fr" href="https://diacraft.dev/fr/help/array-and-move-shapes" data-generated="i18n" />
+  <link rel="alternate" hreflang="pt-BR" href="https://diacraft.dev/pt-br/help/array-and-move-shapes" data-generated="i18n" />
+  <link rel="alternate" hreflang="x-default" href="https://diacraft.dev/help/array-and-move-shapes" data-generated="i18n" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="DiaCraft" />
   <meta property="og:title" content="Array shapes and move them by distance · DiaCraft" />
@@ -15,6 +21,11 @@
   <meta property="og:image:alt" content="DiaCraft diagramming software, illustrated with an octopus connecting shapes." />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
+  <meta property="og:locale" content="en_US" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="de_DE" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="es_ES" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="fr_FR" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="pt_BR" data-generated="i18n" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Array shapes and move them by distance · DiaCraft" />
   <meta name="twitter:description" content="Repeat shapes in rows and columns, or move them or a copy of them by a distance and an angle, with Array Shapes and Move Shapes in DiaCraft." />
@@ -25,7 +36,7 @@
   <link rel="icon" href="/assets/icon-32.png" type="image/png" sizes="32x32" />
   <link rel="apple-touch-icon" href="/assets/icon-180.png" />
   <link rel="manifest" href="/site.webmanifest" />
-  <link rel="preload" href="/assets/hashed/besley-roman.f57f2cfa6c84.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+  <link rel="preload" href="/assets/hashed/besley-roman.2c0b2ec8fc3f.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
   <link rel="stylesheet" href="/styles.css" />
   <script type="application/ld+json" data-generated="">
     {
@@ -72,7 +83,7 @@
     <div class="wrap doc">
       <article class="prose">
         <div class="intro">
-          <p>Both commands stand at the end of Position on the Home tab, and again under Add-Ons, Extras, on the View tab. They are greyed until a shape is selected.</p>
+          <p>Both commands stand at the end of Position on the Home tab, and again under Add-Ons, Extras, on the View tab.</p>
         </div>
         <section id="array">
           <h2>Repeat shapes in rows and columns</h2>
@@ -91,13 +102,14 @@
               <tbody>
                 <tr><th scope="row">Spacing</th><td>The distance of a row or column, in the drawing's units. A positive number goes right and up, a negative one left and down.</td></tr>
                 <tr><th scope="row">Number</th><td>How many rows or columns there are, the first one included.</td></tr>
-                <tr><th scope="row">Between shape centers</th><td>The spacing runs from one centre to the next.</td></tr>
+                <tr><th scope="row">Between shape centers</th><td>The spacing runs from one center to the next.</td></tr>
                 <tr><th scope="row">Between shape edges</th><td>The spacing is the gap between the box around the selected shapes and the next one.</td></tr>
                 <tr><th scope="row">Match primary shape's rotation</th><td>Rows and columns follow the axes of the shape you selected first, not the page.</td></tr>
               </tbody>
             </table>
           </div>
-          <p>The dialog opens with Between shape centers, 2 rows 0.5 in apart and 3 columns 1 in apart, or 10 mm and 25 mm on a metric page. Each time you open it, it starts from these values again.</p>
+          <p>The dialog opens with Between shape centers, 2 rows and 3 columns. The rows are spaced by the height of the box around the selected shapes, and the columns by its width, in the page's unit. Each time you open it, it reads the size of the selection again.</p>
+          <p>With nothing selected, it offers rows 3 in apart and columns 2 in apart, or the same lengths in millimeters on a metric page. <strong>OK</strong> and <strong>Apply</strong> then say <strong>Select at least one shape first.</strong></p>
           <ul>
             <li><strong>Apply</strong> makes the array and leaves the dialog open.</li>
             <li><strong>OK</strong> makes the array and closes. After an Apply with nothing changed, it only closes.</li>
@@ -114,7 +126,8 @@
           </ul>
           <h3 id="move-dialog">The Move Shapes dialog</h3>
           <p>The distances count from where the shapes are, not from the corner of the page. Tick <strong>Duplicate</strong> to move a copy and leave the originals. The originals stay selected, not the copy.</p>
-          <p>The dialog opens with 1 in across and 0.5 in up, which is also 1.11803 in at 26.56505 degrees, or 25 mm and 12.5 mm on a metric page. Each time you open it, it offers these again. It opens on the Direction you chose last.</p>
+          <p>The dialog opens with the width of the box around the selected shapes across, and its height up. For a shape 2 in wide and 0.75 in high, that is also 2.136 in at 20.55605 degrees. Each time you open it, it reads the selection again. It opens on the Direction you chose last.</p>
+          <p>With nothing selected, it offers 2 in across and 3 in up, or the same lengths in millimeters on a metric page. <strong>OK</strong> and <strong>Apply</strong> then say <strong>Select at least one shape first.</strong></p>
           <ul>
             <li><strong>Apply</strong> makes the move and leaves the dialog open.</li>
             <li><strong>OK</strong> makes the move and closes. After an Apply with nothing changed, it only closes.</li>
@@ -149,7 +162,7 @@
     <div class="wrap foot-inner foot-block">
       <div class="foot-brand">
         <a class="brand" href="/"><img src="/assets/icon-64.png" alt="" width="64" height="64" loading="lazy" />DiaCraft</a>
-        <p>Free diagram software for Linux, Windows, macOS and the browser. Open source, under the MIT or Apache 2.0 licence.</p>
+        <p>Free diagram software for Linux, Windows, macOS and the browser. Open source, under the MIT or Apache 2.0 license.</p>
       </div>
       <nav aria-label="Footer">
         <div><p class="label">Product</p><a href="/features.html">Features</a><a href="/feature-comparison.html">Feature comparison</a><a href="/vsdx-editor.html">Visio alternative</a><a href="/#download">Downloads</a><a href="/browser.html">In your browser</a><a href="/changelog.html">Changelog</a></div>
@@ -157,6 +170,7 @@
         <div><p class="label">Guides</p><a href="/guides/">All guides</a><a href="/guides/getting-started.html">First diagram</a><a href="/guides/file-formats.html">File formats</a><a href="/guides/native-format.html">Native format</a><a href="/guides/command-line.html">Command line</a><a href="/guides/agents.html">AI agents</a></div>
         <div><p class="label">Project</p><a data-repo="" href="https://github.com/intergrado/diacraft" referrerpolicy="strict-origin">GitHub</a><a data-repo="/issues" href="https://github.com/intergrado/diacraft/issues" referrerpolicy="strict-origin">Issues</a><a href="/privacy.html">Privacy</a></div>
       </nav>
+    <nav class="languages" aria-label="Languages" data-generated="i18n"><a href="/help/array-and-move-shapes.html" hreflang="en" lang="en" aria-current="page">English</a> <a href="/de/help/array-and-move-shapes.html" hreflang="de" lang="de">Deutsch</a> <a href="/es/help/array-and-move-shapes.html" hreflang="es" lang="es">Español</a> <a href="/fr/help/array-and-move-shapes.html" hreflang="fr" lang="fr">Français</a> <a href="/pt-br/help/array-and-move-shapes.html" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a></nav>
       <p class="legal">Visio is a trademark of the Microsoft group of companies. OpenDocument Format (ODF) is an OASIS Standard. LibreOffice is a registered trademark of The Document Foundation. OpenOffice and Apache OpenOffice are registered trademarks of The Apache Software Foundation. ArchiMate is a registered trademark of The Open Group. UML and BPMN are trademarks of the Object Management Group. draw.io is a registered trademark of draw.io Ltd. DiaCraft is not affiliated with or endorsed by Microsoft, OASIS, The Document Foundation, The Apache Software Foundation, The Open Group, the Object Management Group or draw.io Ltd. Excalidraw is a trademark of Excalidraw s.r.o.; DiaCraft is not affiliated with or endorsed by Excalidraw s.r.o.</p>
     </div>
   </footer>

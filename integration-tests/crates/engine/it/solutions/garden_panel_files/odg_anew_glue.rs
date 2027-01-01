@@ -175,7 +175,8 @@ fn a_connector_glued_to_positions_keeps_its_glue_through_a_family_change_and_cha
         run(&mut s, "file.new", json!({}));
         two_positions(&mut s);
         let ids: Vec<u32> = s.document().unwrap().pages.get(0).unwrap().shapes.iter().map(|x| x.id).collect();
-        run(&mut s, "connector.add", json!({ "from": { "id": ids[0] }, "to": { "id": ids[1] } }));
+        let page = page_id(&s, 0);
+        crate::support::facing::join_points(&mut s, page, ids[0], ids[1]);
         let dir = Dir::new();
         let path = dir.path("chart.odg");
         run(&mut s, "file.save_as", json!({ "path": path }));

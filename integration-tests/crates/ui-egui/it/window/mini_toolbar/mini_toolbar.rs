@@ -176,10 +176,11 @@ fn the_strip_is_a_toolbar_named_mini_toolbar_whose_controls_have_their_names() {
 #[test]
 fn near_the_right_edge_the_strip_moves_left_and_stays_above_the_menu() {
     let mut w = edit_window([1000.0, 700.0]);
-    right_click(&mut w, Pos2::new(990.0, 400.0));
+    // Left of the scroll bar, which has no menu of the page.
+    right_click(&mut w, Pos2::new(970.0, 400.0));
     let strip_rect = strip(&w).expect("a blank part of the page has a strip too");
     assert!(strip_rect.right() <= 996.0 + 0.5, "{strip_rect:?}");
-    assert!(strip_rect.right() >= 996.0 - 12.0, "and only as far left as it must: {strip_rect:?}");
+    assert!(strip_rect.right() >= menu_rows(&w).right(), "and no further left than the menu's right edge: {strip_rect:?}");
     assert!(strip_rect.bottom() < menu_rows(&w).top(), "above the menu: {strip_rect:?}");
     assert!(!strip_rect.intersects(menu_rows(&w)));
     key(&mut w, Key::Escape, Modifiers::NONE);
@@ -239,10 +240,10 @@ fn align_text_sets_the_vertical_alignment_in_one_step() {
     let steps = undo_len(&w);
     press(&mut w, "ribbon.mini.MiniAlignText");
     w.rest();
-    for row in ["TextAlignTop", "TextAlignMiddle", "TextAlignBottom", "AlignLeft", "AlignCenter", "AlignRight", "AlignJustify"] {
+    for row in ["MiniAlignTopLeft", "MiniAlignTopCenter", "MiniAlignTopRight", "MiniAlignCenterLeft", "MiniAlignCenter"] {
         assert!(w.state().element(&format!("menu.{row}")).is_some_and(|e| e.enabled), "{row} is a row of the menu");
     }
-    press(&mut w, "menu.TextAlignBottom");
+    press(&mut w, "menu.MiniAlignBottomCenter");
     w.rest();
     assert_eq!(look(&w, a).valign, VAlign::Bottom);
     assert_eq!(undo_len(&w), steps + 1);
@@ -438,20 +439,15 @@ fn a_right_click_on_a_page_tab_opens_no_strip() {
     assert!(closed(&w), "a page tab's menu has no strip");
 }
 
-/// A choice that starts a mode closes the strip: the Connector tool and the Format Painter.
+/// A tool chosen closes the strip: the Connector tool.
 #[test]
-fn the_connector_tool_and_the_format_painter_close_the_strip() {
+fn the_connector_tool_closes_the_strip() {
     let mut w = edit_window(WIDE);
     two_rectangles(&mut w);
     right_click_at(&mut w, 3.0, 5.0);
     press(&mut w, "ribbon.mini.ConnectorTool");
     w.rest();
     assert!(closed(&w), "the Connector tool");
-    run_command(&mut w, "tool.pointer", json!({}));
-    right_click_at(&mut w, 3.0, 5.0);
-    press(&mut w, "ribbon.mini.FormatPainter");
-    w.rest();
-    assert!(closed(&w), "the Format Painter");
 }
 
 // ---- the keyboard ------------------------------------------------------------------------------------------------------------------
@@ -499,7 +495,7 @@ fn down_opens_a_controls_menu_and_enter_presses_it() {
     }
     assert!(focused(&w, "Align Text"), "Tab runs on in reading order");
     key(&mut w, Key::ArrowDown, Modifiers::NONE);
-    assert!(w.state().element("menu.TextAlignTop").is_some(), "Down opens its menu");
+    assert!(w.state().element("menu.MiniAlignTopLeft").is_some(), "Down opens its menu");
 }
 
 /// And the drawing's keys: once the menu is gone the arrow keys still move the shape and leave the strip; a text box that opens takes it away.

@@ -1,0 +1,42 @@
+# DiaCraft's Help in Brazilian Portuguese: the topic `stencils-org-chart`.
+# Original AI-assisted translation written for DiaCraft from the meaning of the English text, by the Brazilian Portuguese style note in
+# docs/translating.md and the glossary i18n/app/locales/pt-br/glossary.tsv. No other program's translation was consulted.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Organization Chart stencils	Estênceis de organograma
+summary	Shapes for organization charts in many looks: executive, manager, position, assistant, consultant and vacancy cards, team frames and reporting lines.	Formas para organogramas em várias aparências: cartões de executivo, gerente, cargo, assistente, consultor e vaga, quadros de equipe e linhas de subordinação.
+keywords	organization chart, organisation chart, org chart, organogram, hierarchy, company structure, people, staff, team, executive, manager, position, assistant, consultant, vacancy, report, reporting line, dotted line	organograma, hierarquia, estrutura da empresa, pessoas, funcionários, equipe, executivo, gerente, cargo, assistente, consultor, vaga, subordinado, linha de subordinação, linha pontilhada
+description	Every shape in DiaCraft's Organization Chart stencils, for teams and reporting lines: a picture of each stencil and the names of all its shapes.	Todas as formas dos estênceis de organograma do DiaCraft, para equipes e linhas de subordinação: uma imagem de cada estêncil e os nomes das formas dele.
+para	Show who reports to whom. Start with [Outline - Organization Chart Shapes](stencil:orgchart) or with the template **Organization Chart** in File, New. The other stencils hold these cards in other looks, so one stencil is enough for a chart. [Organization chart families](topic:org-chart-families) explains how to build a chart and change its family.	Mostre quem responde a quem. Comece com [Outline - Organization Chart Shapes](stencil:orgchart) ou com o modelo **Organograma** em Arquivo, Novo. Os outros estênceis têm estes cartões com outras aparências, por isso um estêncil é suficiente para um organograma. [Famílias de organogramas](topic:org-chart-families) explica como montar um organograma e mudar a família dele.
+heading	Compact - Organization Chart Shapes	Compact - Organization Chart Shapes
+para	6 shapes. [Open this stencil](stencil:orgchart-compact)	6 formas. [Abrir este estêncil](stencil:orgchart-compact)
+alt	Shapes of Compact - Organization Chart Shapes	Formas do estêncil Compact - Organization Chart Shapes
+heading	Outline - Organization Chart Shapes	Outline - Organization Chart Shapes
+para	15 shapes. [Open this stencil](stencil:orgchart)	15 formas. [Abrir este estêncil](stencil:orgchart)
+alt	Shapes of Outline - Organization Chart Shapes	Formas do estêncil Outline - Organization Chart Shapes
+heading	Raised - Organization Chart Shapes	Raised - Organization Chart Shapes
+para	15 shapes. [Open this stencil](stencil:orgchart-raised)	15 formas. [Abrir este estêncil](stencil:orgchart-raised)
+alt	Shapes of Raised - Organization Chart Shapes	Formas do estêncil Raised - Organization Chart Shapes
+heading	Round - Organization Chart Shapes	Round - Organization Chart Shapes
+para	15 shapes. [Open this stencil](stencil:orgchart-round)	15 formas. [Abrir este estêncil](stencil:orgchart-round)
+alt	Shapes of Round - Organization Chart Shapes	Formas do estêncil Round - Organization Chart Shapes
+heading	Shaded - Organization Chart Shapes	Shaded - Organization Chart Shapes
+para	15 shapes. [Open this stencil](stencil:orgchart-shaded)	15 formas. [Abrir este estêncil](stencil:orgchart-shaded)
+alt	Shapes of Shaded - Organization Chart Shapes	Formas do estêncil Shaded - Organization Chart Shapes
+heading	Side Bar - Organization Chart Shapes	Side Bar - Organization Chart Shapes
+para	15 shapes. [Open this stencil](stencil:orgchart-side-bar)	15 formas. [Abrir este estêncil](stencil:orgchart-side-bar)
+alt	Shapes of Side Bar - Organization Chart Shapes	Formas do estêncil Side Bar - Organization Chart Shapes
+heading	Spacious - Organization Chart Shapes	Spacious - Organization Chart Shapes
+para	15 shapes. [Open this stencil](stencil:orgchart-spacious)	15 formas. [Abrir este estêncil](stencil:orgchart-spacious)
+alt	Shapes of Spacious - Organization Chart Shapes	Formas do estêncil Spacious - Organization Chart Shapes
+heading	Split - Organization Chart Shapes	Split - Organization Chart Shapes
+para	15 shapes. [Open this stencil](stencil:orgchart-split)	15 formas. [Abrir este estêncil](stencil:orgchart-split)
+alt	Shapes of Split - Organization Chart Shapes	Formas do estêncil Split - Organization Chart Shapes
+heading	Stack - Organization Chart Shapes	Stack - Organization Chart Shapes
+para	15 shapes. [Open this stencil](stencil:orgchart-stack)	15 formas. [Abrir este estêncil](stencil:orgchart-stack)
+alt	Shapes of Stack - Organization Chart Shapes	Formas do estêncil Stack - Organization Chart Shapes
+heading	Tab - Organization Chart Shapes	Tab - Organization Chart Shapes
+para	15 shapes. [Open this stencil](stencil:orgchart-tab)	15 formas. [Abrir este estêncil](stencil:orgchart-tab)
+alt	Shapes of Tab - Organization Chart Shapes	Formas do estêncil Tab - Organization Chart Shapes
+heading	Underline - Organization Chart Shapes	Underline - Organization Chart Shapes
+para	15 shapes. [Open this stencil](stencil:orgchart-underline)	15 formas. [Abrir este estêncil](stencil:orgchart-underline)
+alt	Shapes of Underline - Organization Chart Shapes	Formas do estêncil Underline - Organization Chart Shapes

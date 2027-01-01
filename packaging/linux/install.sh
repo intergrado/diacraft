@@ -1,30 +1,39 @@
 #!/bin/sh
-# Installs DiaCraft for the current user from the folder this script is in: the two programs in ~/.local/bin, the launcher entry and the icon
-# under ~/.local/share, so that DiaCraft shows in the application menu, the stencil files under ~/.local/share/diacraft/stencils (where a program of ~/.local/bin looks for
-# them: the folder `../share/diacraft/stencils` beside its own), the spelling dictionaries under ~/.local/share/diacraft/language-packs, and the licences under ~/.local/share/doc/diacraft. Needs no administrator rights.
+# Installs DiaCraft for the current user from the unpacked download's bin/ and share/ folders.
+# The programs go in ~/.local/bin. The desktop entry, icons, MIME registration, stencil files, spelling dictionaries and licences go in ~/.local/share.
+# Needs no administrator rights.
 #
 #   ./install.sh              install
 #   ./install.sh --uninstall  remove what an install put there
 #
-# PREFIX (default ~/.local) is the folder the files go under.
+# PREFIX (default ~/.local) is the folder the files go under. Choose a prefix different from the unpacked download.
 #
-# An install over an older one works while DiaCraft runs. The programs go in last, each written under a new name and renamed over the old one, so that an install that stops half
-# way leaves the programs that were there, with files they can read.
+# DiaCraft can run during an install. The installer writes the programs to temporary files before moving them into place.
 set -eu
 
-here=$(cd "$(dirname "$0")" && pwd)
+here=$(CDPATH= cd -P -- "$(dirname "$0")" && pwd -P)
 prefix=${PREFIX:-$HOME/.local}
+if [ -d "$prefix" ] && [ "$(CDPATH= cd -P -- "$prefix" 2>/dev/null && pwd -P)" = "$here" ]; then
+    echo "install.sh: PREFIX points to the unpacked folder. Choose a different folder." >&2
+    exit 1
+fi
+
 id=app.diacraft
+source_bin=$here/bin
+source_share=$here/share
+source_entry=$source_share/applications/$id.desktop
+source_icon=$source_share/icons/hicolor/256x256/apps/$id.png
+source_docs=$source_share/doc/diacraft
+source_stencils=$source_share/diacraft/stencils
+source_packs=$source_share/diacraft/language-packs
 bin=$prefix/bin
 entry=$prefix/share/applications/$id.desktop
 icon=$prefix/share/icons/hicolor/256x256/apps/$id.png
 docs=$prefix/share/doc/diacraft
-# The stencil files of the download (`stencils/` in the folder this script is in), each named with the digest of its bytes: a newer download's files have other names, so an install
-# takes away the older ones once its own and the programs are in, and the stencil files this folder holds are no other than DiaCraft's.
+# The stencil files are named with the digest of their bytes. The installer removes files it supersedes after the programs are in place.
 stencil_suffix=.diacraft-stencil
 stencils=$prefix/share/diacraft/stencils
-# The spelling dictionaries (`language-packs/` in the folder this script is in), one folder a language. A folder of DiaCraft's own starts its pack.toml with the line below:
-# an install and an uninstall take those away and nothing else.
+# A pack's first line identifies it for removal during install or uninstall.
 packs=$prefix/share/diacraft/language-packs
 pack_marker="# A separate work under its own licence, shipped beside DiaCraft and not linked into it."
 # The licence files of the download: the two licences DiaCraft is offered under, the credits and attributions, and the licences of the crates it is built from.
@@ -114,44 +123,52 @@ if [ $# -ne 0 ]; then
     exit 2
 fi
 
-for f in diacraft diacraft-cli "$id.desktop" "$id.png" $licences; do
-    if [ ! -f "$here/$f" ]; then
-        echo "install.sh: $here/$f is missing: run this script from the unpacked folder" >&2
+need_file() {
+    if [ ! -f "$1" ]; then
+        echo "install.sh: $1 is missing: run this script from the unpacked folder" >&2
         exit 1
     fi
+}
+for f in "$source_bin/diacraft" "$source_bin/diacraft-cli" "$source_entry" "$source_icon"; do
+    need_file "$f"
+done
+for f in $licences; do
+    need_file "$source_docs/$f"
 done
 
 for f in $(document_paths); do
-    [ -f "$here/documents/$f" ] || { echo "install.sh: missing documents/$f" >&2; exit 1; }
+    [ -f "$source_share/$f" ] || { echo "install.sh: missing share/$f" >&2; exit 1; }
 done
 # The stencil files: the folder and at least one file in it, looked at before anything is put in place.
-[ -d "$here/stencils" ] || { echo "install.sh: $here/stencils is missing: run this script from the unpacked folder" >&2; exit 1; }
+[ -d "$source_stencils" ] || { echo "install.sh: $source_stencils is missing: run this script from the unpacked folder" >&2; exit 1; }
 found=
-for f in "$here/stencils"/*"$stencil_suffix"; do
+for f in "$source_stencils"/*"$stencil_suffix"; do
     if [ -e "$f" ]; then
         found=yes
     fi
 done
-[ -n "$found" ] || { echo "install.sh: $here/stencils holds no stencil file: run this script from the unpacked folder" >&2; exit 1; }
+[ -n "$found" ] || { echo "install.sh: $source_stencils holds no stencil file: run this script from the unpacked folder" >&2; exit 1; }
 # The dictionaries: looked at before anything is put in place.
 found=
-for d in "$here/language-packs"/*/; do
+for d in "$source_packs"/*/; do
     if [ -f "${d}spelling.dic" ]; then
         found=yes
     fi
 done
-[ -n "$found" ] || { echo "install.sh: $here/language-packs holds no dictionary: run this script from the unpacked folder" >&2; exit 1; }
+[ -n "$found" ] || { echo "install.sh: $source_packs holds no dictionary: run this script from the unpacked folder" >&2; exit 1; }
 for f in $(document_paths); do
-    install -Dm644 "$here/documents/$f" "$prefix/share/$f"
+    # `-D`, which makes the folders of a file, is GNU's `install` alone: they are made first, with the rights 755 that `-D` gives them whatever the caller's umask.
+    (umask 022 && mkdir -p "$prefix/share/${f%/*}")
+    install -m 644 "$source_share/$f" "$prefix/share/$f"
 done
 
 mkdir -p "$bin" "$prefix/share/applications" "$prefix/share/icons/hicolor/256x256/apps" "$docs" "$stencils" "$packs"
 # What the programs read goes in first.
-for f in "$here/stencils"/*"$stencil_suffix"; do
+for f in "$source_stencils"/*"$stencil_suffix"; do
     put "$f" "$stencils/${f##*/}" 644
 done
 # Each pack folder is made whole under a new name before it takes the place of the one there is.
-for d in "$here/language-packs"/*/; do
+for d in "$source_packs"/*/; do
     d=${d%/}
     pack=$packs/${d##*/}
     new=$(mktemp -d "$pack.XXXXXX")
@@ -170,27 +187,27 @@ for d in "$here/language-packs"/*/; do
     fi
     new=
 done
-put "$here/$id.png" "$icon" 644
+put "$source_icon" "$icon" 644
 for f in $licences; do
-    put "$here/$f" "$docs/$f" 644
+    put "$source_docs/$f" "$docs/$f" 644
 done
 # Both programs are written under new names before either takes the old one's place. A rename works on a program that runs, where a copy over it is refused (Text file busy).
 new_app=$(mktemp "$bin/diacraft.XXXXXX")
 new_cli=$(mktemp "$bin/diacraft-cli.XXXXXX")
-cp "$here/diacraft" "$new_app"
-cp "$here/diacraft-cli" "$new_cli"
+cp "$source_bin/diacraft" "$new_app"
+cp "$source_bin/diacraft-cli" "$new_cli"
 chmod 755 "$new_app" "$new_cli"
 mv -f "$new_app" "$bin/diacraft"
 mv -f "$new_cli" "$bin/diacraft-cli"
 # The entry starts the program by the full path it was installed to, so it works when ~/.local/bin is not on the desktop's PATH.
 new=$(mktemp "$entry.XXXXXX")
-sed "s|^Exec=diacraft |Exec=\"$bin/diacraft\" |" "$here/$id.desktop" >"$new"
+sed "s|^Exec=diacraft |Exec=\"$bin/diacraft\" |" "$source_entry" >"$new"
 chmod 644 "$new"
 mv -f "$new" "$entry"
 new=
 # What an older download left goes now: the programs that were there read it until they were replaced.
-remove_stencils "$here/stencils"
-remove_packs "$here/language-packs"
+remove_stencils "$source_stencils"
+remove_packs "$source_packs"
 
 refresh_caches
 

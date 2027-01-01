@@ -51,3 +51,7 @@ pub(crate) fn room(percent: f64) -> (bool, bool) {
 #[cfg(test)]
 #[path = "../../../../unit-tests/crates/ui-egui/src/panes/step_buttons/tests.rs"]
 mod tests;
+
+#[cfg(kani)]
+#[path = "../../../../kani-tests/crates/ui-egui/src/panes/step_buttons/kani_proofs.rs"]
+mod kani_proofs;

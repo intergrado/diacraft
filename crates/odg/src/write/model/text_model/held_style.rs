@@ -11,10 +11,55 @@ use crate::scripts;
 use crate::write::WriteError;
 use crate::write::elements::frame::Editor;
 use crate::write::markup::scan::Fam;
-use crate::write::paragraphs::runs::Props;
+use crate::write::paragraphs::runs::{Props, names_no_face};
+use crate::write::paragraphs::tab_stops::Stop;
 use crate::write::styling::stylemap::{Op, Val};
 
+/// What a paragraph of a shape's text shows where neither its style nor the shape's says an alignment or a line spacing: whether it is the left and the single line, which the reader gives it.
+#[derive(Clone, Copy)]
+pub(super) struct TextDefaults {
+    left: bool,
+    single: bool,
+}
+
 impl Editor<'_, '_> {
+    /// The style of `family` the file called `name`, asked for again with a `content` other than the one it was made with: **a style of its own that says what the file's said**, the text properties among
+    /// it, under a name the save gives it, and made once for each content. The remainder is the file's style's, which `name` finds.
+    ///
+    /// **A content that says nothing is no style**, as it is when it is the first the name is asked for with ([`Editor::held_style`]): a paragraph whose cells and held values write
+    /// nothing, because the graphic style of its shape gives every property the file's style stated, and whose style holds nothing no cell reads either, is written with no style, and not with an
+    /// automatic style whose properties element has no attribute. A style that holds something no cell reads is still made, with just that. The content is looked at before a name is taken for it,
+    /// and a style that [`Editor::make_named_style`] finds nothing to write for after all (what its values state is under a prefix the writer does not spell) is no style either.
+    pub(super) fn held_variant(
+        &mut self,
+        (family, name): (Fam, &str),
+        content: &str,
+        ops: &[Op],
+        values: &[&HeldStyleValue],
+        stops: &[Stop],
+    ) -> Result<Option<String>, WriteError> {
+        let key = (family, name.to_owned(), content.to_owned());
+        if let Some(made) = self.texts.held_variants.get(&key) {
+            return Ok(made.clone());
+        }
+        let mut kept: Option<Remainder> = None;
+        let mut nothing = false;
+        if ops.is_empty() && stops.is_empty() && values.iter().all(|v| v.attrs.is_empty()) {
+            let found = self.text_remainder(family, name, &[], &[])?;
+            nothing = found.is_empty();
+            kept = Some(found);
+        }
+        let made = if nothing {
+            None
+        } else {
+            let fresh = self.book.as_mut().ok_or(WriteError::Mismatch("a text style without the styles of the part"))?.names.next(family);
+            self.make_named_style(family, (&fresh, name), ops, values, kept, stops)?.then_some(fresh)
+        };
+        self.texts.held_variants.try_reserve(1).map_err(|_| WriteError::Limit { what: "memory for the styles of a part", max: 0 })?;
+        self.texts.held_variants.insert(key, made.clone());
+        Ok(made)
+    }
+
     /// What the style says: the same name asked for again with the same content is the style made, and with another content a style of its own. **The faces are the ones the style is written with**,
     /// not the faces the paragraph's own text is in: two paragraphs of one style, one whose text is on the row of the style's text properties and one whose text is all in
     /// spans, write the same names while the part declares the faces the style names, and are one style.
@@ -71,7 +116,7 @@ impl Editor<'_, '_> {
         self.work.charge_steps(style.held.iter().map(|value| value.attrs.len()).fold(1, usize::saturating_add).saturating_mul(written))?;
         let states = |prefix: &str, local: &str| stated().any(|(name, _)| name.split_once(':') == Some((prefix, local)));
         let said = props.faces.iter().all(|(local, _)| states("style", local))
-            && props.ops.iter().all(|op| match op.ns {
+            && props.ops.iter().filter(|op| op.val != Val::Remove).all(|op| match op.ns {
                 // What a style leaves unsaid of another script type is as the file has it.
                 Ns::Style if scripts::first_of(op.ns, op.local).is_some_and(|first| states("fo", first)) => true,
                 Ns::Fo => states("fo", op.local),
@@ -83,19 +128,43 @@ impl Editor<'_, '_> {
         Ok(said)
     }
 
-    /// Whether the style sheet of a shape's text, of the shape's own `sheet`, says the left alignment: the one of a paragraph for which neither its style nor the shape's states another.
-    pub(super) fn text_is_left(&mut self, sheet: &Sheet) -> Result<bool, WriteError> {
-        self.work.charge_steps(1)?;
-        let at = SheetRef::Style(sheet.links.text.unwrap_or(0));
-        let found = self.resolver.resolve(&at, &CellAddr::in_row("Paragraph", None, RowKey::Ix(0), "HorzAlign"));
-        Ok(found.and_then(|found| found.value.cell?.value.as_ref()?.number()) == Some(0.0))
+    /// Whether the text on `row` names no face where the style that its paragraph keeps names one, which would show, as no attribute says "none". A style with a parent is taken to name one, since the
+    /// parent may.
+    pub(super) fn keeps_a_face_over(&mut self, cx: &Ctx<'_, '_>, row: Option<&Row>) -> Result<bool, WriteError> {
+        let Some(style) = cx.held.filter(|held| held.row_holds).map(|held| &held.para.style) else { return Ok(false) };
+        let Some(name) = style.name.as_deref().filter(|_| row.is_some_and(names_no_face)) else { return Ok(false) };
+        self.work.charge_steps(style.held.len().saturating_add(1))?;
+        let is_a_face = |group: TextGroup| matches!(group, TextGroup::Font | TextGroup::AsianFont | TextGroup::ComplexScriptFont);
+        if self.commons.contains(name) || style.held.iter().any(|value| is_a_face(value.group) && !value.attrs.is_empty()) {
+            return Ok(true);
+        }
+        Ok(self.kept_text_style(Fam::Paragraph, name)?.is_some_and(|kept| kept.parent().is_some()))
     }
 
-    /// What the paragraph style `name` of the file stated (`held`), for a shape whose text is at the left when `left`. In a shape whose style sheet says another alignment by now, **a paragraph that
-    /// stays at the left says so**: a style with no parent that stated no alignment is not left to what the shape gives.
-    pub(super) fn stated_by<'a>(&mut self, name: &str, held: &'a [HeldStyleValue], left: bool) -> Result<Cow<'a, [HeldStyleValue]>, WriteError> {
-        let none = |value: &HeldStyleValue| value.group == TextGroup::HorzAlign && value.attrs.is_empty();
-        if left || !held.iter().any(none) || self.kept_text_style(Fam::Paragraph, name)?.is_some_and(|kept| kept.parent().is_some()) {
+    /// Whether the style sheet of a shape's text, of the shape's own `sheet`, says the left alignment and the single line: those of a paragraph for which neither its style nor the shape's states another.
+    pub(super) fn text_defaults(&mut self, sheet: &Sheet) -> Result<TextDefaults, WriteError> {
+        self.work.charge_steps(1)?;
+        let at = SheetRef::Style(sheet.links.text.unwrap_or(0));
+        let said = |name: &str| {
+            let found = self.resolver.resolve(&at, &CellAddr::in_row("Paragraph", None, RowKey::Ix(0), name));
+            found.and_then(|found| found.value.cell?.value.as_ref()?.number())
+        };
+        Ok(TextDefaults { left: said("HorzAlign") == Some(0.0), single: said("SpLine") == Some(-1.0) })
+    }
+
+    /// What the paragraph style `name` of the file stated (`held`), for a shape whose text shows `shown`. In a shape whose style sheet says another alignment or line spacing by now, **a paragraph that
+    /// stays at the left, or at a single line, says so**: a style with no parent that stated none of one is not left to what the shape gives.
+    pub(super) fn stated_by<'a>(
+        &mut self,
+        name: &str,
+        held: &'a [HeldStyleValue],
+        shown: TextDefaults,
+    ) -> Result<Cow<'a, [HeldStyleValue]>, WriteError> {
+        let none = |value: &HeldStyleValue| {
+            let lost = (value.group == TextGroup::HorzAlign && !shown.left) || (value.group == TextGroup::SpLine && !shown.single);
+            value.attrs.is_empty() && lost
+        };
+        if !held.iter().any(none) || self.kept_text_style(Fam::Paragraph, name)?.is_some_and(|kept| kept.parent().is_some()) {
             return Ok(Cow::Borrowed(held));
         }
         Ok(Cow::Owned(held.iter().filter(|value| !none(value)).cloned().collect()))

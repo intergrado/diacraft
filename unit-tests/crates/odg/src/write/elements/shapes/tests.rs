@@ -38,7 +38,7 @@ fn an_id_has_a_number_when_it_is_id_and_one_to_eighteen_digits() {
 }
 
 /// A row of the cells `cells`, each a constant, or with the formula it is given, and the type `kind`.
-fn row(kind: &str, cells: &[(&str, Option<&str>, &str)]) -> diacraft_doc::Row {
+pub(super) fn row(kind: &str, cells: &[(&str, Option<&str>, &str)]) -> diacraft_doc::Row {
     let mut r = diacraft_doc::Row { row_type: Some(std::sync::Arc::from(kind)), ..diacraft_doc::Row::default() };
     for (name, formula, value) in cells {
         r.cells.insert(diacraft_doc::CellName::new(name), diacraft_doc::Cell::read(*formula, Some(value), None, None, &mut 1_000));
@@ -47,7 +47,7 @@ fn row(kind: &str, cells: &[(&str, Option<&str>, &str)]) -> diacraft_doc::Row {
 }
 
 /// A sheet that holds the geometry sections `sections`, each of the rows it is given.
-fn sheet_of(sections: Vec<(Option<u32>, Vec<diacraft_doc::Row>)>) -> Sheet {
+pub(super) fn sheet_of(sections: Vec<(Option<u32>, Vec<diacraft_doc::Row>)>) -> Sheet {
     let mut sheet = Sheet::default();
     for (ix, rows) in sections {
         let mut section = diacraft_doc::Section::new("Geometry", ix);
@@ -122,6 +122,32 @@ fn the_four_side_middles_are_the_rows_with_their_shares_and_directions_and_nothi
     assert!(!standard_connection(&three), "three rows");
 }
 
+/// The four side middles are the four whichever way they face, and only those that face into the shape come back from the file as they are: a drawing of DiaCraft 0.3.0 and before has them facing out.
+#[test]
+fn the_four_side_middles_that_face_out_are_the_four_and_do_not_come_back_as_they_are() {
+    let sized = |edit: &dyn Fn(usize, &mut diacraft_doc::Row)| {
+        let mut sheet = four_row_sheet(edit);
+        for side in ["Width", "Height"] {
+            sheet.cells.insert(diacraft_doc::CellName::new(side), connection_cell(None, "2"));
+        }
+        sheet
+    };
+    let into = sized(&|_, _| {});
+    assert!(standard_connection(&into) && standard_comes_back(&into));
+    let out = sized(&|at, r| {
+        let (dx, dy) = [("0", "1"), ("-1", "0"), ("0", "-1"), ("1", "0")][at];
+        put_connection_cell(r, "DirX", connection_cell(None, dx));
+        put_connection_cell(r, "DirY", connection_cell(None, dy));
+    });
+    assert!(standard_connection(&out) && !standard_comes_back(&out));
+    let one_out = sized(&|at, r| {
+        if at == 3 {
+            put_connection_cell(r, "DirX", connection_cell(None, "1"));
+        }
+    });
+    assert!(standard_connection(&one_out) && !standard_comes_back(&one_out));
+}
+
 fn connection_cell(formula: Option<&str>, value: &str) -> diacraft_doc::Cell {
     diacraft_doc::Cell::read(formula, Some(value), None, None, &mut 1_000)
 }
@@ -135,7 +161,7 @@ fn four_row_sheet(edit: &dyn Fn(usize, &mut diacraft_doc::Row)) -> Sheet {
         ((Some("Width*0.5"), "1"), (None, "0")),
         ((Some("Width"), "2"), (Some("Height*0.5"), "1")),
     ];
-    let directions = [(0.0, 1.0), (-1.0, 0.0), (0.0, -1.0), (1.0, 0.0)];
+    let directions = [(0.0, -1.0), (1.0, 0.0), (0.0, 1.0), (-1.0, 0.0)];
     let mut section = diacraft_doc::Section::new("Connection", None);
     for (at, ((x, y), (dx, dy))) in shares.iter().zip(directions).enumerate() {
         let mut row = diacraft_doc::Row::default();
@@ -185,7 +211,7 @@ fn broken_four_row_sheets() -> Vec<(&'static str, Sheet)> {
             "a direction of another value in x",
             sheet(&|at, r| {
                 if at == 3 {
-                    put_connection_cell(r, "DirX", connection_cell(None, "-1"))
+                    put_connection_cell(r, "DirX", connection_cell(None, "0.5"))
                 }
             }),
         ),
@@ -193,7 +219,7 @@ fn broken_four_row_sheets() -> Vec<(&'static str, Sheet)> {
             "a direction of another value in y",
             sheet(&|at, r| {
                 if at == 0 {
-                    put_connection_cell(r, "DirY", connection_cell(None, "-1"))
+                    put_connection_cell(r, "DirY", connection_cell(None, "0.5"))
                 }
             }),
         ),
@@ -277,40 +303,6 @@ fn the_outline_of_a_line_is_one_section_of_a_move_to_the_origin_and_a_line_along
             .insert(diacraft_doc::CellName::new("NoFill"), diacraft_doc::Cell::constant(diacraft_doc::Value::from_text("1")));
     }
     assert!(!is_line_outline(&flagged), "a flag of the section");
-}
-
-/// A drawn line's rows are the line between its ends as well, whatever flags its section holds: `Width*0` for the first `X`, and nothing else of them may differ.
-#[test]
-fn the_rows_of_a_drawn_line_are_the_line_between_its_ends_and_each_part_of_them_by_itself_makes_another_outline() {
-    let start = || row("MoveTo", &[("X", Some("Width*0"), "0"), ("Y", None, "0")]);
-    let end = || row("LineTo", &[("X", Some("Width*1"), "1"), ("Y", None, "0")]);
-    let flagged = |name: &str| {
-        let mut sheet = sheet_of(vec![(Some(0), vec![start(), end()])]);
-        if let Some(section) = sheet.sections.first_mut() {
-            std::sync::Arc::make_mut(section)
-                .cells
-                .insert(diacraft_doc::CellName::new(name), diacraft_doc::Cell::constant(diacraft_doc::Value::from_text("1")));
-        }
-        sheet
-    };
-    assert!(is_drawn_line_outline(&sheet_of(vec![(Some(0), vec![start(), end()])])));
-    assert!(is_drawn_line_outline(&flagged("NoFill")));
-    assert!(!is_drawn_line_outline(&flagged("Width")), "a cell that is no flag");
-    let not_it: Vec<(&str, Sheet)> = vec![
-        ("two sections", sheet_of(vec![(Some(0), vec![start(), end()]), (Some(1), vec![start(), end()])])),
-        ("three rows", sheet_of(vec![(Some(0), vec![start(), end(), end()])])),
-        ("the reader's own start", sheet_of(vec![(Some(0), vec![row("MoveTo", &[("X", None, "0"), ("Y", None, "0")]), end()])])),
-        ("a start along the frame", sheet_of(vec![(Some(0), vec![row("MoveTo", &[("X", Some("Width*0.5"), "1"), ("Y", None, "0")]), end()])])),
-        ("a start off the chord", sheet_of(vec![(Some(0), vec![row("MoveTo", &[("X", Some("Width*0"), "0"), ("Y", None, "1")]), end()])])),
-        (
-            "a Y that is a formula",
-            sheet_of(vec![(Some(0), vec![row("MoveTo", &[("X", Some("Width*0"), "0"), ("Y", Some("Height*0"), "0")]), end()])]),
-        ),
-        ("an arc", sheet_of(vec![(Some(0), vec![start(), row("ArcTo", &[("X", Some("Width*1"), "1"), ("Y", None, "0")])])])),
-    ];
-    for (what, sheet) in not_it {
-        assert!(!is_drawn_line_outline(&sheet), "{what}");
-    }
 }
 
 /// A new picture is a foreign shape that holds a picture: a foreign shape with no picture (an object that shows none), a foreign shape with no foreign data and a

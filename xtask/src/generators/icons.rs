@@ -5,16 +5,22 @@
 //! whole import and leaves the last output as it was. The same inputs give the same bytes, whatever the machine, so `--check` can say that the
 //! committed output is not those bytes.
 //!
-//! An outline set is read by [`svg`] and a filled set by [`filled`]. docs/architecture.md, "Icons", says what is made and what is refused.
+//! An outline set is read by [`svg`] and a filled set by [`filled`]. DiaCraft's own drawings of its masters, in `assets/stencil-art/`, have no list
+//! and are read by [`drawings`]. docs/architecture.md, "Icons", says what is made and what is refused.
 
 pub mod filled;
 pub mod svg;
+
+mod drawings;
+mod names;
 
 use std::fmt::Write as _;
 use std::io::{Read as _, Write as _};
 use std::path::{Component, Path, PathBuf};
 
 use sha2::{Digest as _, Sha256};
+
+use names::{is_output, is_slug, made_of, normalised};
 
 /// Where the pinned lists are, under the root.
 const SETS: &str = "assets/icons";
@@ -106,7 +112,8 @@ pub fn run(root: &Path, args: &[&str]) -> Result<(), String> {
         }
     }
     // Everything is made first, and only then is anything written.
-    let made = import_all(&root)?;
+    let mut made = import_all(&root)?;
+    made.extend(drawings::import(&root)?);
     let mut stale = Vec::new();
     for (output, text, count) in &made {
         let path = root.join(output);
@@ -249,32 +256,6 @@ fn only_keys(table: &toml::Table, keys: &[&str]) -> Result<(), String> {
         Some(unknown) => Err(format!("the list has an unknown key `{unknown}`")),
         None => Ok(()),
     }
-}
-
-/// Whether `s` is `1..=most` characters, each one of `allowed`.
-fn made_of(s: &str, most: usize, allowed: impl Fn(u8) -> bool) -> bool {
-    !s.is_empty() && s.len() <= most && s.bytes().all(allowed)
-}
-
-fn is_slug(s: &str) -> bool {
-    made_of(s, 64, |b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
-}
-
-/// A path of the list that stays inside the root and names a Rust file in a crate, or in a crate's tests under `integration-tests/`.
-fn is_output(path: &str) -> bool {
-    let inside = Path::new(path).components().all(|c| matches!(c, Component::Normal(_)));
-    inside && path.strip_prefix("integration-tests/").unwrap_or(path).starts_with("crates/") && path.ends_with(".rs")
-}
-
-/// The parts of a path, so that two spellings of one path (`crates//a.rs` and `crates/a.rs`) are the same path.
-fn normalised(path: &str) -> Vec<String> {
-    Path::new(path)
-        .components()
-        .filter_map(|c| match c {
-            Component::Normal(part) => Some(part.to_string_lossy().into_owned()),
-            _ => None,
-        })
-        .collect()
 }
 
 fn read_set(table: &toml::Table) -> Result<Set, String> {

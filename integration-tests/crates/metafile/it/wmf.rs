@@ -165,3 +165,129 @@ fn a_wmf_blit_whose_bitmap_is_cut_short_is_reported() {
     let pic = parse(&in_window(vec![blit])).unwrap();
     assert!(pic.report.entries().iter().any(|e| e.0 == diacraft_metafile::Detail::BitmapUndecodable), "{:?}", pic.report);
 }
+
+/// The background red (`META_SETBKCOLOR`), then `records`, in a window of 200 by 100 units.
+fn over_red(records: Vec<Vec<u8>>) -> diacraft_metafile::Picture {
+    let red_back = w(0x0201, &u32s(&[0x0000_00FF]));
+    parse(&in_window([vec![red_back], records].concat())).unwrap()
+}
+
+/// `META_EXTTEXTOUT` with no characters at all and the rectangle left 10, top 20, right 100, bottom 40.
+fn empty_text(options: u16) -> Vec<u8> {
+    ext_text_out(30, 10, options, [10, 20, 100, 40], "", &[])
+}
+
+/// `META_CREATEFONTINDIRECT` of `height` and the character set `charset`, then `META_SELECTOBJECT` of it.
+fn font_selected(height: i16, charset: u8) -> Vec<Vec<u8>> {
+    let mut font = i16s(&[height, 0, 0, 0, 400]);
+    font.extend([0, 0, 0, charset, 0, 0, 0, 0]);
+    font.extend(b"Arial\0");
+    vec![w(0x02FB, &font), w(0x012D, &u16s(&[0]))]
+}
+
+/// The rectangle of `ETO_OPAQUE` is filled with characters or with none, whatever the font says of its size or character set.
+#[test]
+fn a_wmf_text_of_no_characters_fills_its_opaque_rectangle() {
+    let clip = w(0x0416, &i16s(&[40, 40, 0, 0]));
+    let cases = [
+        ("ETO_OPAQUE", vec![empty_text(0x0002)]),
+        ("ETO_OPAQUE and ETO_CLIPPED", vec![empty_text(0x0006)]),
+        ("a font of size 0", [font_selected(0, 0), vec![empty_text(0x0002)]].concat()),
+        ("a character set that is not read", [font_selected(-8, 0x82), vec![empty_text(0x0002)]].concat()),
+        ("under a clip", vec![clip, empty_text(0x0002)]),
+    ];
+    for (what, records) in cases {
+        let pic = over_red(records);
+        assert!(pic.report.is_empty(), "{what}: {:?}", pic.report);
+        let f = fills(&pic);
+        assert!(f.len() == 1 && pic.items.len() == 1, "{what}: {:?}", pic.items);
+        assert!(bbox_is(f[0].0, [10.0, 20.0, 100.0, 40.0]) && f[0].1 == RED, "{what}: {f:?}");
+        if what == "under a clip" {
+            let cut = clip_bbox(&pic, inks(&pic)[0].clip).expect("a single rectangle");
+            assert!(bbox_is(cut, [0.0, 0.0, 40.0, 40.0]), "{cut:?}");
+        }
+    }
+    for options in [0x0000, 0x0004] {
+        let pic = over_red(vec![empty_text(options)]);
+        assert!(pic.items.is_empty() && pic.report.is_empty(), "options {options:#x}: {:?} {:?}", pic.items, pic.report);
+    }
+}
+
+/// The character set says how the string is read and not whether its rectangle is filled.
+#[test]
+fn a_wmf_text_in_a_character_set_that_is_not_read_still_fills_its_opaque_rectangle() {
+    let text = ext_text_out(30, 10, 0x0002, [10, 20, 100, 40], "abc", &[5, 5, 5]);
+    let pic = over_red([font_selected(-8, 0x82), vec![text]].concat());
+    let f = fills(&pic);
+    assert!(f.len() == 1 && pic.items.len() == 1, "the rectangle, and no words: {:?}", pic.items);
+    assert!(bbox_is(f[0].0, [10.0, 20.0, 100.0, 40.0]) && f[0].1 == RED, "{f:?}");
+    let entries = pic.report.entries();
+    assert!(entries.len() == 1 && entries[0].2.contains("Johab"), "{entries:?}");
+}
+
+/// `META_CREATEFONTINDIRECT` of `height`, turned by `escapement` tenths of a degree, then `META_SELECTOBJECT` of it.
+fn turned_font_selected(height: i16, escapement: i16) -> Vec<Vec<u8>> {
+    let mut font = i16s(&[height, 0, escapement, 0, 400]);
+    font.extend([0u8; 8]);
+    font.extend(b"Arial\0");
+    vec![w(0x02FB, &font), w(0x012D, &u16s(&[0]))]
+}
+
+/// `META_EXTTEXTOUT` with no rectangle.
+fn word_at(y: i16, x: i16, text: &str, advances: &[i16]) -> Vec<u8> {
+    let mut params = i16s(&[y, x, text.len() as i16, 0]);
+    params.extend(text.as_bytes());
+    params.extend(i16s(advances));
+    w(0x0A32, &params)
+}
+
+/// A WMF with no window takes the box of what it draws, and a text counts there with its letters and not with the place it starts at alone.
+#[test]
+fn the_frame_of_a_wmf_with_no_window_holds_its_text() {
+    let word = "metafiles.";
+    let drawn = |records: Vec<Vec<u8>>| {
+        let pic = parse(&wmf(&records)).unwrap();
+        assert!(pic.report.is_empty(), "{:?}", pic.report);
+        pic
+    };
+    let size = |pic: &diacraft_metafile::Picture| (pic.width, pic.height);
+    // Ten letters 100 units high, with no advances and with 55 units for each.
+    for advances in [vec![], vec![55; 10]] {
+        let pic = drawn([turned_font_selected(-100, 0), vec![word_at(300, 200, word, &advances)]].concat());
+        let (width, height) = size(&pic);
+        assert!((500.0..=800.0).contains(&width) && (100.0..=150.0).contains(&height), "advances {advances:?}: {width} by {height}");
+        // The text hangs from its place: its first letter starts at the frame's corner.
+        let Drawn::Text(t) = &pic.items[0].drawn else { panic!("{:?}", pic.items) };
+        let origin = match &t.placement {
+            diacraft_metafile::Placement::Origins(o) => o[0],
+            diacraft_metafile::Placement::Flow { origin, .. } | diacraft_metafile::Placement::Fitted { origin, .. } => *origin,
+        };
+        assert!(near(origin[0], 0.0) && near(origin[1], 0.0), "advances {advances:?}: {origin:?}");
+    }
+    // Turned a quarter to the left it is as high as it was wide.
+    let pic = drawn([turned_font_selected(-100, 900), vec![word_at(300, 200, word, &[])]].concat());
+    let (width, height) = size(&pic);
+    assert!((100.0..=150.0).contains(&width) && (500.0..=800.0).contains(&height), "turned: {width} by {height}");
+    // With a line beside it, both are inside: the line starts 100 units left of the text and ends 50 above it.
+    let line = w(0x0325, &i16s(&[2, 100, 400, 100, 250]));
+    let pic = drawn([turned_font_selected(-100, 0), vec![line, word_at(300, 200, word, &[])]].concat());
+    let (width, height) = size(&pic);
+    assert!((600.0..=900.0).contains(&width) && (150.0..=200.0).contains(&height), "with a line: {width} by {height}");
+    assert!(bbox_is(inks(&pic)[0].bbox, [0.0, 0.0, 0.0, 150.0]), "{:?}", inks(&pic));
+    // A window is the frame, whatever the text covers.
+    let pic = drawn([vec![w(0x020C, &i16s(&[100, 200]))], turned_font_selected(-100, 0), vec![word_at(0, 0, word, &[])]].concat());
+    assert_eq!(size(&pic), (200.0, 100.0));
+}
+
+/// A text aligned to its middle or its end reaches back from its place, and one on its baseline or its bottom stands on it.
+#[test]
+fn the_box_of_a_text_goes_by_its_alignment() {
+    for (align, left, top) in [(0x0000, 0.0, 0.0), (0x0002, 600.0, 0.0), (0x0006, 300.0, 0.0), (0x0018, 0.0, 100.0), (0x0008, 0.0, 125.0)] {
+        let records = [turned_font_selected(-100, 0), vec![w(0x012E, &u16s(&[align])), word_at(300, 200, "metafiles.", &[])]].concat();
+        let pic = parse(&wmf(&records)).unwrap();
+        let Drawn::Text(t) = &pic.items[0].drawn else { panic!("{:?}", pic.items) };
+        let diacraft_metafile::Placement::Flow { origin, .. } = &t.placement else { panic!("{:?}", t.placement) };
+        assert!(near(pic.width, 600.0) && near(pic.height, 125.0), "align {align:#x}: {} by {}", pic.width, pic.height);
+        assert!(near(origin[0], left) && near(origin[1], top), "align {align:#x}: {origin:?}");
+    }
+}

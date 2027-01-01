@@ -84,6 +84,7 @@ fn settings(comparison: Option<Comparison>) -> Settings {
         version: "9.9.9".into(),
         licences: Vec::new(),
         comparison: comparison.map(std::sync::Arc::new),
+        languages: None,
     }
 }
 

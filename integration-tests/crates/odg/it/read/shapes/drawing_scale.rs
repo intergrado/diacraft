@@ -26,6 +26,9 @@ const SHAPES: &str = concat!(
     r#"<draw:connector draw:style-name="gr1" draw:type="line" svg:x1="{3}cm" svg:y1="{20}cm" svg:x2="{9}cm" svg:y2="{22}cm" svg:d="M {3000} {20000} L {9000} {22000}" svg:viewBox="0 0 {6000} {2000}"/>"#,
 );
 
+/// The shape of the master page, each length of the drawing in braces.
+const OF_MASTER: &str = r#"<draw:rect draw:style-name="gr1" svg:x="{1}cm" svg:y="{1}cm" svg:width="{2}cm" svg:height="{0.5}cm"/>"#;
+
 /// A drawing of the page size, the master page's shape and the shapes given.
 fn drawing((width, height): (&str, &str), of_master: &str, shapes: &str) -> Drawing {
     let mut d = Drawing::a4().auto(STYLES).page(shapes);
@@ -46,13 +49,17 @@ fn lengths(text: &str, by: f64) -> String {
     out
 }
 
+/// The shapes on paper, one of the master page's too, in a drawing of 1 to 50.
+pub(crate) fn one_to_fifty() -> Drawing {
+    let mut paper = drawing(("21cm", "29.7cm"), &lengths(OF_MASTER, 1.0), &lengths(SHAPES, 1.0));
+    paper.settings = Some(settings(FIFTY));
+    paper
+}
+
 #[test]
 fn a_drawing_of_one_to_fifty_reads_as_the_same_drawing_in_real_size() {
-    let of_master = r#"<draw:rect draw:style-name="gr1" svg:x="{1}cm" svg:y="{1}cm" svg:width="{2}cm" svg:height="{0.5}cm"/>"#;
-    let mut paper = drawing(("21cm", "29.7cm"), &lengths(of_master, 1.0), &lengths(SHAPES, 1.0));
-    paper.settings = Some(settings(FIFTY));
-    let real = drawing(("1050cm", "1485cm"), &lengths(of_master, 50.0), &lengths(SHAPES, 50.0));
-    let ((paper, said), (real, _)) = (paper.read(), real.read());
+    let real = drawing(("1050cm", "1485cm"), &lengths(OF_MASTER, 50.0), &lengths(SHAPES, 50.0));
+    let ((paper, said), (real, _)) = (one_to_fifty().read(), real.read());
     assert!(said.warnings.is_empty(), "{:?}", said.warnings);
     let shapes = |doc: &Document| doc.pages.iter().map(|page| page.shapes.clone()).collect::<Vec<_>>();
     assert_eq!(paper.pages.len(), 2, "the page and that of its master page");
@@ -77,6 +84,9 @@ fn odg_shapes_scale_items_in_the_page_s_unit() {
     close(num(s.cell("PageScale")), cm(1.0));
     close(num(s.cell("DrawingScale")), cm(50.0));
     assert_eq!(unit(s.cell("DrawingScale")), Some("CM"));
+    // The file names no family of scales, so the scale is a custom one: a page that says no scale is one a drop does not follow.
+    close(num(s.cell("DrawingScaleType")), 3.0);
     let (doc, _) = Drawing::a4().page("").read();
     close(num(page(&doc, 0).sheet.cell("DrawingScale")), cm(1.0));
+    assert!(page(&doc, 0).sheet.cell("DrawingScaleType").is_none(), "a page of 1 to 1 has no scale to name");
 }

@@ -1,0 +1,30 @@
+[package]
+name = "diacraft-docx"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "A report of headings, text, lists, tables and pictures written as a Word document"
+publish = false
+autotests = false
+
+[dependencies]
+diacraft-report = { workspace = true }
+# The shared Word writer, the flow model it is made from and the document model both speak. craft-flow is without `images`: a picture is handed over whole and never decoded here.
+craft-docx = { workspace = true }
+craft-flow = { workspace = true }
+craft-wordmodel = { workspace = true }
+
+[dev-dependencies]
+# The package of a written file, read back and judged: its parts, its relationships and its XML.
+diacraft-opc = { workspace = true }
+# The rule for a test whose program (LibreOffice, pdftotext) is missing.
+diacraft-testkit-base = { workspace = true }
+proptest = { workspace = true }
+
+[lints]
+workspace = true
+
+[[test]]
+name = "it"
+path = "../../integration-tests/crates/docx/it/main.rs"

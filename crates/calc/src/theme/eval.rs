@@ -30,7 +30,7 @@ const EMU_PER_INCH: f64 = 914_400.0;
 pub(crate) const DIR_PER_DEGREE: f64 = 60_000.0;
 
 /// MS-VSDX's contrast limits, 16.66 and 72.92 percent, on the 0 to 240 scale (our reading).
-const CONTRAST_GAP: i64 = 40;
+pub(super) const CONTRAST_GAP: i64 = 40;
 const DARK_BACKGROUND_TOP: i64 = 175;
 
 /// The number of a colour scheme a master gives.
@@ -61,9 +61,9 @@ const CUSTOM_VARIANT_ROWS: [&str; 7] = [
 ];
 
 /// The radial origins in its table's order, each with where it sits in the box from its top-left corner, in 100000ths of the box's
-/// width and height (x right, y down): bottom-right, bottom-left, centre, middle of the bottom edge, middle of the top edge, top-right, top-left.
+/// width and height (x right, y down): bottom-right, bottom-left, centre, middle of the top edge, middle of the bottom edge, top-right, top-left.
 const RADIAL_ORIGINS: [(u8, i128, i128); 7] =
-    [(1, 100_000, 100_000), (2, 0, 100_000), (3, 50_000, 50_000), (4, 50_000, 100_000), (5, 50_000, 0), (6, 100_000, 0), (7, 0, 0)];
+    [(1, 100_000, 100_000), (2, 0, 100_000), (3, 50_000, 50_000), (4, 50_000, 0), (5, 50_000, 100_000), (6, 100_000, 0), (7, 0, 0)];
 
 /// The rectangular origins in its table's order: bottom-right, bottom-left, centre, top-right, top-left.
 const RECTANGULAR_ORIGINS: [(u8, i128, i128); 5] = [(8, 100_000, 100_000), (9, 0, 100_000), (10, 50_000, 50_000), (11, 100_000, 0), (12, 0, 0)];
@@ -246,7 +246,7 @@ impl<'d> Evaluator<'d, '_> {
     }
 
     /// The background of the colour scheme: the custom set's, else the part's.
-    fn background(&mut self, sel: &Sel<'d>) -> Out<Rgb> {
+    pub(super) fn background(&mut self, sel: &Sel<'d>) -> Out<Rgb> {
         match sel.custom {
             Some(master) => self.master_colour(master, CUSTOM_COLOUR_ROWS[8]).ok_or_else(unsupported),
             None => sel.colour.entries.background.map(rgb).ok_or_else(unsupported),
@@ -257,7 +257,7 @@ impl<'d> Evaluator<'d, '_> {
 
     /// A colour of the part's scheme by `Quick Style` colour number: 0 `dk1`, 1 `lt1`, 2 to 7 `accent1` to `accent6`, 8 the background, 100 to
     /// 106 the variant's colours (all the first on a monotone variant) and 200 to 206 the same with no monotone step.
-    fn quick_colour(&mut self, sel: &Sel<'d>, number: f64) -> Out<Rgb> {
+    pub(super) fn quick_colour(&mut self, sel: &Sel<'d>, number: f64) -> Out<Rgb> {
         match quick_asks(number).ok_or_else(unsupported)? {
             QuickNumber::Slot(n) => match sel.custom {
                 Some(master) => CUSTOM_COLOUR_ROWS.get(n).and_then(|row| self.master_colour(master, row)).ok_or_else(unsupported),
@@ -281,7 +281,7 @@ impl<'d> Evaluator<'d, '_> {
     }
 
     /// The colour a Quick Style colour cell picks, which stands for `phClr` in an entry.
-    fn selected(&mut self, sel: &Sel<'d>, which: QColour) -> Out<Rgb> {
+    pub(super) fn selected(&mut self, sel: &Sel<'d>, which: QColour) -> Out<Rgb> {
         let number = self.theme_number(&sel.sheet, which.cell());
         self.quick_colour(sel, number)
     }
@@ -342,7 +342,7 @@ impl<'d> Evaluator<'d, '_> {
         }
     }
 
-    fn fill_entry(&mut self, sel: &Sel<'d>) -> Out<Found<'d, FillEntry>> {
+    pub(super) fn fill_entry(&mut self, sel: &Sel<'d>) -> Out<Found<'d, FillEntry>> {
         let list: &'d [Option<FillEntry>] = &sel.lists.entries.lists(sel.connector).fills;
         self.entry(sel, "QuickStyleFillMatrix", list, |v| v.fill_idx)
     }
@@ -422,7 +422,7 @@ impl<'d> Evaluator<'d, '_> {
     /// `TextColor`, `LineColor` and `FillColor` after the contrast step of `QuickStyleVariation`: bit 2, 4 or 8.
     // Cuts QuickStyleVariation.
     #[expect(clippy::cast_possible_truncation, reason = "QuickStyleVariation is cut")]
-    fn stepped(&mut self, sel: &Sel<'d>, p: P) -> Out<Value> {
+    pub(super) fn stepped(&mut self, sel: &Sel<'d>, p: P) -> Out<Value> {
         let base = self.base_colour(sel, p)?;
         let Value::Color(c) = base else { return Ok(base) };
         let bit = match p {
@@ -466,7 +466,7 @@ impl<'d> Evaluator<'d, '_> {
         match p {
             P::Slot(n) => self.slot(sel, n),
             P::VariantColour(k) => self.variant_colour(sel, usize::from(k), false).map(Value::Color),
-            P::TextColour | P::FillColour | P::LineColour => self.stepped(sel, p),
+            P::TextColour | P::FillColour | P::LineColour => self.stepped(sel, p).and_then(|own| self.readable(sel, p, own)),
             P::FillColour2 | P::ShadowColour => self.base_colour(sel, p),
             P::Stop { line, n, what } => self.stop(sel, p, line, usize::from(n), what),
             P::LineWeight
@@ -482,9 +482,8 @@ impl<'d> Evaluator<'d, '_> {
             | P::LineGradEnabled
             | P::LineGradDir
             | P::LineGradAngle => self.line_property(sel, p),
-            P::FillPattern | P::FillTrans | P::FillTransBkgnd | P::FillGradEnabled | P::FillGradDir | P::FillGradAngle | P::RotateGradient => {
-                self.fill_property(sel, p)
-            }
+            P::FillGradEnabled => self.gradient_of_the_fill(sel),
+            P::FillPattern | P::FillTrans | P::FillTransBkgnd | P::FillGradDir | P::FillGradAngle | P::RotateGradient => self.fill_property(sel, p),
             P::ShadowPattern | P::ShadowStyle | P::ShadowTrans | P::ShadowX | P::ShadowY | P::ShadowMag | P::ShadowDir | P::ShadowBlur => {
                 self.shadow_property(sel, p)
             }
@@ -500,7 +499,7 @@ impl<'d> Evaluator<'d, '_> {
         self.quick_colour(sel, f64::from(n)).map(Value::Color)
     }
 
-    fn text_style(&mut self, sel: &Sel<'d>, p: P) -> Out<Value> {
+    pub(super) fn text_style(&mut self, sel: &Sel<'d>, p: P) -> Out<Value> {
         let list: &'d [Option<diacraft_doc::FontProps>] = sel.lists.entries.fonts_for(sel.connector);
         match self.entry(sel, "QuickStyleFontMatrix", list, |v| v.font_idx)? {
             Found::Root => self.fallback(p, true),
@@ -588,7 +587,7 @@ impl<'d> Evaluator<'d, '_> {
         }
     }
 
-    fn fill_property(&mut self, sel: &Sel<'d>, p: P) -> Out<Value> {
+    pub(super) fn fill_property(&mut self, sel: &Sel<'d>, p: P) -> Out<Value> {
         let (entry, n) = match self.fill_entry(sel)? {
             Found::Root => return self.fallback(p, true),
             Found::Past => return self.fallback(p, false),
@@ -731,7 +730,7 @@ pub(crate) fn unsupported() -> Value {
     Value::unsupported("THEMEVAL")
 }
 
-fn spent() -> Value {
+pub(super) fn spent() -> Value {
     Value::Error(LOOP_ERROR)
 }
 

@@ -34,6 +34,12 @@ pub(crate) struct Named {
 }
 
 impl Drawn {
+    /// The connectors to draw beside each other but for those a layout gave ways of their own (`own_ways`): a bundle that holds one of them keeps the ways it has.
+    pub(crate) fn beside_but(&self, own_ways: &HashSet<u32>) -> Vec<Vec<Beside>> {
+        let has_none = |bundle: &&Vec<Beside>| !bundle.iter().any(|one| own_ways.contains(&one.id));
+        self.bundles.iter().filter(has_none).cloned().collect()
+    }
+
     /// The least space between two ranks in which every label fits: `level` says whether the ranks follow each other across the page, where the width of a label counts, or up and down it,
     /// where its height does. A label stands in the middle of its edge, so both ends leave it the room of the longer mark. An edge beside another has its label on its own line, and the
     /// edge they are beside has it between their bends.

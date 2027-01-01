@@ -6,8 +6,11 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, reason = "the helper functions of an integration test are not cfg(test) code")]
 #![forbid(unsafe_code)]
 
+mod dashes;
 mod fills;
 mod fuzz;
+mod gradient_cuts;
+mod line_gradient;
 mod outlines;
 mod pens;
 mod pictures;
@@ -20,6 +23,9 @@ mod pictures;
 mod plus;
 mod refusals;
 mod seethrough;
+mod seethrough_cuts;
 mod strokes;
 mod support;
 mod text;
+mod weights;
+mod wmf;

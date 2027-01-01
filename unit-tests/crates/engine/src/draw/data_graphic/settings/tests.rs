@@ -32,6 +32,26 @@ fn an_offset_is_one_of_three_words() {
 }
 
 #[test]
+fn the_setting_that_moves_an_item_sideways_is_a_callout_offset_or_a_headings_horizontal_offset() {
+    let row = |kind: ItemType, style: &str| {
+        let mut item = Item::new(kind, "{A}");
+        item.style = style.to_owned();
+        item.details = vec![("Callout Offset".to_owned(), "Right".to_owned()), ("Horizontal Offset".to_owned(), "Left".to_owned())];
+        (sideways(&item).map(|d| d.row), callout_way(&item))
+    };
+    for style in ItemType::Text.styles().iter().filter(|s| text_styles::draws(s)) {
+        let want = if style.starts_with("Heading ") { ("msvCalloutPropHorizontalOffset", -1.0) } else { ("msvCalloutPropOffset", 1.0) };
+        assert_eq!(row(ItemType::Text, style), (Some(want.0), want.1), "{style}");
+    }
+    for style in ItemType::DataBar.styles().iter().filter(|s| bar_table(s).is_some()) {
+        assert_eq!(row(ItemType::DataBar, style), (Some("msvCalloutPropOffset"), 1.0), "{style}");
+    }
+    for (kind, style) in [(ItemType::Text, "Sail Tag"), (ItemType::DataBar, "Harbor Dial"), (ItemType::IconSet, "Flags")] {
+        assert_eq!(row(kind, style), (None, 0.0), "{style}");
+    }
+}
+
+#[test]
 fn the_amount_of_an_offset_is_an_eighth_of_an_inch_on_a_us_drawing_and_3_mm_on_a_metric_one() {
     assert_eq!(offset_amount(Units::Us), 0.125);
     assert!((offset_amount(Units::Metric) * 25.4 - 3.0).abs() < 1.0e-12);

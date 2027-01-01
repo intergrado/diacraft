@@ -4,8 +4,9 @@
 //! A built-in template is built as the bytes of a `.vstx` and read back (`crate::template`), so a new drawing holds the VSDX package data of
 //! DiaCraft's skeleton: the package's rows and parts, the document's elements and its pages' part data. None of it is a person's, and the `.odg`
 //! writer would carry it in DiaCraft's document file as it carries a VSDX file's. Only data that is exactly a built-in template's is left out.
-//! The window settings and the Snap & Glue words are the drawing's own and are not compared: the words stay, and so do window settings a person
-//! turned. Any other VSDX data stays, and the writer carries it or refuses it in words. The session's model is never changed.
+//! The window settings, the Snap & Glue words, the boxes of Protect Document and the print header and footer are the drawing's own and are not
+//! compared: they stay, the window settings when a person turned one. Any other VSDX data stays, and the writer carries it or refuses it in
+//! words. The session's model is never changed.
 
 use std::sync::{Arc, OnceLock};
 
@@ -31,7 +32,7 @@ struct Skeleton {
     windows: Option<Arc<RawElement>>,
     parts: Vec<Arc<diacraft_doc::Part>>,
     rest: VsdxRest,
-    /// The document's unknown elements but the Snap & Glue words (`DocumentSettings` holds the skeleton's own attributes beside them).
+    /// The document's unknown elements but the settings that are the drawing's own (`DocumentSettings` holds the skeleton's own attributes beside them).
     unknown: Passthrough,
     pages: Vec<PageData>,
 }
@@ -46,7 +47,7 @@ impl Skeleton {
             windows: held.windows,
             parts: doc.parts.iter().cloned().collect(),
             rest: doc.ext.get().map(|data| data.vsdx.clone()).unwrap_or_default(),
-            unknown: doc.passthrough_but_snap_words(),
+            unknown: doc.passthrough_but_carried_settings(),
             pages: doc
                 .pages
                 .iter()
@@ -113,10 +114,8 @@ pub(crate) fn without_skeleton(doc: &Document) -> Option<Document> {
     let first = alike.clone().next()?;
     let skeleton = alike.find(|skeleton| skeleton.windows == own.windows).unwrap_or(first);
     let mut copy = doc.clone();
-    // The Snap & Glue words are the drawing's own and an `.odg` says them: they stay, in an element of their own.
-    let words = doc.snap_words();
-    copy.passthrough = Passthrough::default();
-    copy.set_snap_words(&words);
+    // The Snap & Glue words, the boxes of Protect Document and the print header and footer are the drawing's own and an `.odg` says them: they stay.
+    copy.keep_carried_settings_alone();
     copy.parts = diacraft_doc::SharedVec::from_vec(Vec::new());
     // A non-default grid belongs to the drawing even when the template originally set it.
     let turned =

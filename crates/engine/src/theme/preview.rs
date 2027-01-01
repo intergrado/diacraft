@@ -70,6 +70,7 @@ impl Request {
         let scheme = |kind: ListKind, id: &str| {
             find_scheme(id)
                 .map(|scheme| PreviewChoice::Scheme { kind, scheme })
+                // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
                 .ok_or_else(|| Problem::bad(format!("no scheme `{}` (see theme.list)", crate::error::shown(id))))
         };
         match self {
@@ -81,7 +82,9 @@ impl Request {
             }
             Request::NoTheme => Ok(PreviewChoice::Apply(Choice::None)),
             Request::ColorSet { id } => {
-                let unknown = || Problem::bad(format!("no colour set `{}` (see theme.list)", crate::error::shown(id)));
+                // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
+                // i18n: A set is a named group of theme colors.
+                let unknown = || Problem::bad(format!("no color set `{}` (see theme.list)", crate::error::shown(id)));
                 let choice = match id.strip_prefix(CUSTOM_PREFIX) {
                     Some(name) => Choice::Custom(find_custom_set(doc, name).ok_or_else(unknown)?.master),
                     None => Choice::Colors(super::color_sets::find_color_set(id).ok_or_else(unknown)?),

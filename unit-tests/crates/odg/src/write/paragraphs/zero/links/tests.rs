@@ -3,7 +3,7 @@ use super::*;
 /// The start or the end tag of the link `link` at `at`, the `seq`th element.
 fn end(link: usize, closes: bool, at: usize, seq: usize) -> Zero {
     let end = LinkEnd { link, closes, again: false, bound: Bound::Anywhere };
-    Zero { bytes: (seq * 10, seq * 10 + 5), at, len: 0, field: None, scope: 0, seq, between: false, shown: None, link: Some(end) }
+    Zero { bytes: (seq * 10, seq * 10 + 5), at, len: 0, field: None, scope: 0, seq, between: false, shown: None, link: Some(end), back: None }
 }
 
 fn mark(at: usize, seq: usize) -> Zero {
@@ -49,7 +49,7 @@ fn a_link_with_no_character_is_taken_out() {
 fn a_link_lands_as_two_ends_in_each_paragraph_it_is_in() {
     let anchors = HashMap::from([(4, vec![end(0, false, 4, 0), end(0, true, 13, 1)])]);
     let land = |new: &[(usize, &str)]| {
-        let block = Block { old: &[(4, "See this page first")], new, new_fields: &[], before: None, after: None };
+        let block = Block { old: &[(4, "See this page first")], new, old_fields: &[], new_fields: &[], before: None, after: None };
         let mut landed = Vec::new();
         let lost = land_links(&block, &anchors, &mut 0, &mut landed).unwrap();
         let told = landed.iter().map(|l| (l.target, l.zero.at, l.zero.link.unwrap().closes, l.zero.link.unwrap().again)).collect::<Vec<_>>();
@@ -60,6 +60,6 @@ fn a_link_lands_as_two_ends_in_each_paragraph_it_is_in() {
     assert_eq!(land(&[(7, "See this"), (8, "page first")]), (divided, 0, 20 + 9 + 11));
     assert_eq!(land(&[(7, "Nothing of it")]), (vec![], 1, 20 + 14));
     assert_eq!(land(&[]), (vec![], 0, 20));
-    let block = Block { old: &[(5, "x")], new: &[], new_fields: &[], before: None, after: None };
+    let block = Block { old: &[(5, "x")], new: &[], old_fields: &[], new_fields: &[], before: None, after: None };
     assert_eq!(held_bytes(&block, &anchors), 0, "no link, no text is held");
 }

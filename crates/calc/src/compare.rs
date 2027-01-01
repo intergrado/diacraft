@@ -16,6 +16,8 @@ use diacraft_formula::Expr;
 use diacraft_units::Unit;
 
 use crate::eval::reading::cells::CellEval;
+use crate::eval::reading::spelling::read_decimal;
+use crate::eval::values::strnum::parse_decimal;
 use crate::eval::values::value::{Rgb, Value};
 use crate::eval::{CellAddress, Env, Evaluator};
 use crate::functions::ellipse::ecc;
@@ -155,7 +157,8 @@ fn channels_close(a: &Rgb, b: &Rgb, step: i32) -> bool {
 }
 
 /// Whether a computed value is the saved one, within the tolerance: numbers by [`close`], a date within a second, text exactly (no trimming, no case
-/// folding), a colour by its channels or through the colour table for a number ([`palette_index`]), and a Boolean as the number it is.
+/// folding), a colour by its channels or through the colour table for a number ([`palette_index`]), and a Boolean as the number it is. A text that says a number, with the point or with the
+/// decimal mark of the drawing's language, is compared with a number as that number.
 pub(crate) fn values_agree(doc: Option<&Document>, computed: &Value, saved: &Value, how: Comparison) -> bool {
     match (computed, saved) {
         (Value::Number(a), Value::Number(b)) => {
@@ -170,7 +173,8 @@ pub(crate) fn values_agree(doc: Option<&Document>, computed: &Value, saved: &Val
         (Value::Bool(a), Value::Number(n)) | (Value::Number(n), Value::Bool(a)) => close(f64::from(u8::from(*a)), n.stored, how),
         (Value::Text(a), Value::Text(b)) => a == b,
         (Value::Text(t), Value::Number(n)) | (Value::Number(n), Value::Text(t)) => {
-            crate::eval::values::strnum::parse_decimal(t).is_some_and(|x| close(x, n.stored, how))
+            let number = doc.map_or_else(|| parse_decimal(t), |doc| read_decimal(doc, t));
+            number.is_some_and(|x| close(x, n.stored, how))
         }
         (Value::Color(a), Value::Color(b)) => channels_close(a, b, how.colour_step),
         (Value::Color(c), Value::Number(n)) | (Value::Number(n), Value::Color(c)) => palette_index(n.stored, how)

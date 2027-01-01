@@ -382,3 +382,22 @@ fn a_look_at_rotate_diagram() {
     shot(&w, "4-after-rotate-right-of-a-and-b");
     assert_eq!(w.state().ui_panics(), 0);
 }
+
+/// A group alone is not converted to a group, and the words name every kind of picture that is: a StarView picture is one.
+#[test]
+fn convert_to_group_of_a_group_alone_names_every_kind_of_picture_it_converts() {
+    let (mut w, group, _) = grouped();
+    select(&mut w, &[group]);
+    let refused = w.state_mut().execute("arrange.convert_to_group", &json!({})).unwrap_err().to_string();
+    assert!(refused.contains("select an SVG, EMF, WMF or StarView picture or a plain shape"), "{refused}");
+}
+
+/// A connector and a rectangle selected with no group among them: Add to Group is gray, as the reference application has it.
+#[test]
+fn add_to_group_is_gray_for_a_connector_and_a_rectangle_with_no_group() {
+    let (mut w, _, [_, _, e]) = grouped();
+    let made = w.state_mut().execute("connector.add", &json!({"from": {"x": 1.0, "y": 1.0}, "to": {"x": 2.0, "y": 2.0}})).unwrap();
+    let line = u32::try_from(made["id"].as_u64().unwrap()).unwrap();
+    select(&mut w, &[line, e]);
+    assert_eq!(w.state().command_enabled("arrange.add_to_group"), Err("select one group and the shapes to add to it".to_owned()));
+}

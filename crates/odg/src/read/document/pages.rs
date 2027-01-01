@@ -11,13 +11,16 @@
 
 mod assemble_pages;
 mod content_pages;
+mod kept_attributes;
+mod layout_size;
+mod page_sheet;
 mod styles_part;
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
 use diacraft_container::xml::El;
-use diacraft_doc::{Cell, CellName, Document, OdfPage, Page, RawAttrs, RawElement, SharedVec, Sheet};
+use diacraft_doc::{Document, OdfPage, Page, RawAttrs, RawElement, SharedVec};
 
 use super::flat::Taken;
 use super::layers::{self, Layer};
@@ -28,11 +31,13 @@ use crate::read::elements::geometry::Budget;
 use crate::read::elements::shapes::{self, Cx, PageCx};
 use crate::read::kept::unread::{self, Link};
 use crate::read::styling::styles::{File, PageLayout, StyleSet};
-use crate::read::values::cells;
+use crate::read::styling::words;
 use crate::read::values::names::{Names, Ns};
-use crate::read::values::units::{LenUnit, Length};
 use crate::read::{Reader, cost};
-use crate::report::shown_plain;
+use kept_attributes::kept_attributes;
+pub(crate) use layout_size::LayoutSize;
+use layout_size::layout_size;
+use page_sheet::page_sheet;
 
 /// The cells of a page that a layout gives (size, margins and orientation): a page's stamp covers them, as the reader set them.
 const PAGE_CELLS: [&str; 7] =
@@ -65,16 +70,6 @@ pub(crate) struct MasterOdf {
     attrs: RawAttrs,
 }
 
-/// The size, margins and orientation a page layout gives, in inches (`1` portrait, `2` landscape).
-#[derive(Clone, Debug)]
-pub(crate) struct LayoutSize {
-    pub width: f64,
-    pub height: f64,
-    /// Left, right, top and bottom.
-    pub margins: [Option<f64>; 4],
-    pub orientation: Option<u8>,
-}
-
 /// What a master page of the file is to a save.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct MasterInfo {
@@ -105,6 +100,8 @@ pub(crate) struct MasterOut {
     info: MasterInfo,
     /// The background page made of it, with its index, when it holds shapes.
     pub background: Option<(Page, PageShapes)>,
+    /// Whether the way the background page's paper is held is of its size ([`page_sheet`]).
+    pub sized_way: bool,
 }
 
 /// The master pages, and each one's place by name.
@@ -122,6 +119,8 @@ pub(crate) struct PageOut {
     pub index: PageShapes,
     /// The annotations of the page the model took as comments, each with its place among the page's annotation children.
     pub annotations: Vec<super::comments::Annotation>,
+    /// Whether the way the page's paper is held is of its size and not its layout's ([`page_sheet`]).
+    pub sized_way: bool,
 }
 
 /// What a page holds of its master page, its layout and its drawing-page style.
@@ -186,7 +185,7 @@ pub(crate) fn generator_of<'t>(r: &mut Reader, names: &mut Names<'t>, meta: &'t 
         r.saw_element();
         let i = names.enter(item);
         if found.is_none() && names.is(item, Ns::Meta, "generator") {
-            found = Some(shown_plain(&item.text()));
+            found = Some(words::generator_said(r, &item.text()));
         }
         names.leave(i);
     }
@@ -333,10 +332,7 @@ fn master_page<'t>(r: &mut Reader, names: &mut Names<'t>, el: &'t El) -> Result<
         + attrs.iter().map(|a| a.name.len() + a.value.len()).fold(0usize, usize::saturating_add);
     r.take_items(1usize.saturating_add(attrs.len().saturating_mul(2)))?;
     r.take_bytes(held)?;
-    let mut own = RawAttrs::new();
-    for a in attrs.iter() {
-        own.push(&names.usual_name(a), a.value);
-    }
+    let own = kept_attributes(r, names, (el, &attrs), None)?;
     let odf = MasterOdf {
         name: attrs.peek(Ns::Style, "name").map(Arc::from),
         layout: attrs.peek(Ns::Style, "page-layout-name").map(Arc::from),
@@ -379,45 +375,6 @@ fn is_shape<'t>(names: &Names<'t>, el: &'t El) -> bool {
     )
 }
 
-/// The page sheet a layout gives, and the page's height in inches. A page with no layout, or
-/// one that gives no size, takes DiaCraft's new page's size, with a warning.
-fn page_sheet(r: &mut Reader, layout: Option<&PageLayout>, scale: Option<&(f64, f64)>) -> Result<(Sheet, f64), OdgError> {
-    let mut sheet = Sheet::default();
-    let put = |r: &mut Reader, sheet: &mut Sheet, name: &str, cell: Cell| -> Result<(), OdgError> {
-        r.take_cells(1)?;
-        sheet.cells.insert(CellName::new(name), cell);
-        Ok(())
-    };
-    let (width, height) = match layout.and_then(|l| l.width.zip(l.height)) {
-        Some(size) => size,
-        None => {
-            r.warn("page_size_missing", || "a page's master page names no page layout with a size; DiaCraft's new page's size is used".to_owned());
-            let blank = Document::new_blank();
-            let number = |name: &str| blank.pages.get(0).and_then(|p| p.sheet.cell(name)).and_then(|c| c.value.as_ref()?.number()).unwrap_or(0.0);
-            (Length { inches: number("PageWidth"), unit: LenUnit::In }, Length { inches: number("PageHeight"), unit: LenUnit::In })
-        }
-    };
-    put(r, &mut sheet, "PageWidth", cells::length(width.inches, width.unit.word()))?;
-    put(r, &mut sheet, "PageHeight", cells::length(height.inches, height.unit.word()))?;
-    if let Some(layout) = layout {
-        for (margin, name) in layout.margins.iter().zip(["PageLeftMargin", "PageRightMargin", "PageTopMargin", "PageBottomMargin"]) {
-            if let Some(m) = margin {
-                put(r, &mut sheet, name, cells::length(m.inches, m.unit.word()))?;
-            }
-        }
-        match layout.orientation.as_deref() {
-            Some("portrait") => put(r, &mut sheet, "PrintPageOrientation", cells::plain(1.0))?,
-            Some("landscape") => put(r, &mut sheet, "PrintPageOrientation", cells::plain(2.0))?,
-            _ => {}
-        }
-    }
-    let (numerator, denominator) = scale.copied().unwrap_or((1.0, 1.0));
-    let unit = width.unit;
-    put(r, &mut sheet, "PageScale", cells::length(numerator * unit.inches(), unit.word()))?;
-    put(r, &mut sheet, "DrawingScale", cells::length(denominator * unit.inches(), unit.word()))?;
-    Ok((sheet, height.inches))
-}
-
 /// Step 3's second pass: the master pages' shapes, read as background pages. Gives what every master page gives the pages on it.
 pub(crate) fn read_master_pages<'t>(
     r: &mut Reader,
@@ -441,14 +398,16 @@ pub(crate) fn read_master_pages<'t>(
             style: master.odf.attrs.get("draw:style-name").map(str::to_owned),
             ..MasterInfo::default()
         };
+        let mut sized_way = false;
         let background = if master.holds_shapes || r.marks.is_background(&master.name) {
             let layout = master.layout.as_deref().and_then(|l| cx.set.page_layouts.get(l));
             let name = crate::page_one::read(master.display.as_deref(), &master.name);
             // A copy takes no group's data: it is no page.
             let groups = if copy_of.is_some() { crate::ext::docfile::PageGroups::new() } else { r.groups.take_page(&name) };
-            let (mut sheet, height) = page_sheet(r, layout, scale)?;
+            let (mut sheet, height, way) = page_sheet(r, layout, scale)?;
+            sized_way = way;
             let own_layers = master.layers.as_deref().or(cx.set.layers.as_deref());
-            let layers = layers::layer_rows(r, &mut sheet, own_layers)?;
+            let layers = layers::layer_rows_of(r, &mut sheet, own_layers, layers::PageOf::Background(&master.name))?;
             let mut pcx = PageCx {
                 height,
                 layers,
@@ -474,7 +433,15 @@ pub(crate) fn read_master_pages<'t>(
         } else {
             None
         };
-        out.push(MasterOut { name: master.name.clone(), layout: master.layout.clone(), odf: master.odf.clone(), copy_of, info, background });
+        out.push(MasterOut {
+            name: master.name.clone(),
+            layout: master.layout.clone(),
+            odf: master.odf.clone(),
+            copy_of,
+            info,
+            background,
+            sized_way,
+        });
     }
     if held {
         names.release();
@@ -483,20 +450,6 @@ pub(crate) fn read_master_pages<'t>(
         names.leave(mark);
     }
     Ok(out)
-}
-
-/// The size a page layout gives, when it gives a width and a height.
-fn layout_size(layout: &PageLayout) -> Option<LayoutSize> {
-    Some(LayoutSize {
-        width: layout.width.as_ref()?.inches,
-        height: layout.height.as_ref()?.inches,
-        margins: std::array::from_fn(|at| layout.margins.get(at).and_then(|m| m.as_ref()).map(|m| m.inches)),
-        orientation: match layout.orientation.as_deref() {
-            Some("portrait") => Some(1),
-            Some("landscape") => Some(2),
-            _ => None,
-        },
-    })
 }
 
 /// Step 4's first half: the font faces and automatic styles of `content.xml`, before its pages are read.
@@ -575,7 +528,7 @@ fn read_page<'t>(r: &mut Reader, PageInput { names, cx, el, masters, scale, ordi
         r.warn("master_page_not_found", || "a page names a master page the drawing does not have".to_owned());
     }
     let layout = master_at.and_then(|at| masters.layouts.get(at).copied().flatten());
-    let (mut sheet, height) = page_sheet(r, layout, scale)?;
+    let (mut sheet, height, sized_way) = page_sheet(r, layout, scale)?;
     // A page's own layer set wins over the document's.
     let mut own_layers = None;
     for child in el.elements() {
@@ -585,7 +538,8 @@ fn read_page<'t>(r: &mut Reader, PageInput { names, cx, el, masters, scale, ordi
         }
         names.leave(mark);
     }
-    let layers = layers::layer_rows(r, &mut sheet, own_layers.as_deref().or(cx.set.layers.as_deref()))?;
+    let name = attrs.peek(Ns::Draw, "name").map_or_else(|| format!("Page-{}", ordinal + 1), str::to_owned);
+    let layers = layers::layer_rows_of(r, &mut sheet, own_layers.as_deref().or(cx.set.layers.as_deref()), layers::PageOf::Named(&name))?;
     if own_layers.is_none() && r.document_layers.is_none() {
         // The rows of the document's layer set, as a page with none of its own has them: what a page the writer adds reads.
         r.document_layers = Some(sheet.section(&diacraft_doc::SectionKey::new("Layer", None)).cloned());
@@ -593,7 +547,6 @@ fn read_page<'t>(r: &mut Reader, PageInput { names, cx, el, masters, scale, ordi
     // The page's own `svg:title` and `svg:desc` are the rows `visAltText` and `visAltDescription` of its sheet. **Only read, never taken out of the markup**: the
     // page keeps its elements, and DiaCraft's own data says the rest (no `.odg` of the corpus has one on a page, so a page is written no element of its own).
     alt::find(names, el).put(r, &mut sheet)?;
-    let name = attrs.peek(Ns::Draw, "name").map_or_else(|| format!("Page-{}", ordinal + 1), str::to_owned);
     // What DiaCraft's document file says of the groups of this page, found by the page's name and its number among the pages of that name.
     let groups = r.groups.take_page(&name);
     let mut pcx = PageCx {
@@ -622,17 +575,12 @@ fn read_page<'t>(r: &mut Reader, PageInput { names, cx, el, masters, scale, ordi
     let kept = attrs.iter().filter(|a| !(a.ns == Ns::Draw && a.local == "name")).count();
     r.take_items(kept.saturating_mul(2) + 1)?;
     r.take_bytes(attrs.iter().map(|a| a.name.len() + a.value.len()).sum())?;
-    let mut raw = diacraft_doc::RawAttrs::new();
-    for a in attrs.iter() {
-        if !(a.ns == Ns::Draw && a.local == "name") {
-            raw.push(&names.usual_name(a), a.value);
-        }
-    }
+    let raw = kept_attributes(r, names, (el, &attrs), Some((Ns::Draw, "name")))?;
     let drawing_page_style = attrs.peek(Ns::Draw, "style-name").and_then(|name| cx.set.doc.drawing_page(name)).cloned();
     let odf = PageOdf { master: master.map(|m| &m.odf), layout, drawing_page_style, written_master: master_name.as_deref() };
     keep_page_markup(r, &mut page, read.passthrough, raw, odf)?;
     let annotations = read.annotations.taken.into_iter().map(|(_, a)| a).collect();
-    Ok(PageOut { page, master: master_name, index: read.index, annotations })
+    Ok(PageOut { page, master: master_name, index: read.index, annotations, sized_way })
 }
 
 /// Puts the markup of a page's element that no field reads in the page's `odf` slot, with what the page holds of its master page and layout: the attributes of the `draw:page` and

@@ -41,12 +41,13 @@ const IDENTIFIED_BY: &[Name] = &[attr("ID"), attr("N"), attr("IX"), attr("NameU"
 /// to reorder them would make the entry `Section` by `N` and `IX`, with that case as its source.
 pub const CANON_RULES: Rules = Rules {
     keyed: &[
-        Keyed { child: Name { ns: NS_2012, local: "Cell" }, key: CELL_KEY, fold: KeyFold::Exact },
-        Keyed { child: Name { ns: NS_2011, local: "Cell" }, key: CELL_KEY, fold: KeyFold::Exact },
-        Keyed { child: Name { ns: "", local: "Cell" }, key: CELL_KEY, fold: KeyFold::Exact },
-        Keyed { child: Name { ns: NS_TYPES, local: "Default" }, key: EXTENSION, fold: KeyFold::AsciiCase },
-        Keyed { child: Name { ns: NS_TYPES, local: "Override" }, key: PART_NAME, fold: KeyFold::PartName },
-        Keyed { child: Name { ns: NS_RELS, local: "Relationship" }, key: ID, fold: KeyFold::Exact },
+        // A cell is found by its name, and the order of the cells of one place is content.
+        Keyed { child: Name { ns: NS_2012, local: "Cell" }, key: CELL_KEY, fold: KeyFold::Exact, ordered: true },
+        Keyed { child: Name { ns: NS_2011, local: "Cell" }, key: CELL_KEY, fold: KeyFold::Exact, ordered: true },
+        Keyed { child: Name { ns: "", local: "Cell" }, key: CELL_KEY, fold: KeyFold::Exact, ordered: true },
+        Keyed { child: Name { ns: NS_TYPES, local: "Default" }, key: EXTENSION, fold: KeyFold::AsciiCase, ordered: false },
+        Keyed { child: Name { ns: NS_TYPES, local: "Override" }, key: PART_NAME, fold: KeyFold::PartName, ordered: false },
+        Keyed { child: Name { ns: NS_RELS, local: "Relationship" }, key: ID, fold: KeyFold::Exact, ordered: false },
     ],
     numbers: &[],
     lengths: &[],

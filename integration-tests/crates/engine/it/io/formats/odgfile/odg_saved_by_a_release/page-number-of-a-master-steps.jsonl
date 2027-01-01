@@ -1,0 +1,6 @@
+{"command": "file.open", "params": {"path": "page-number.fodg"}}
+{"command": "master.from_shapes", "params": {"page": 0, "shapes": [1], "name": "Numbered"}}
+{"command": "shape.drop", "params": {"page": 0, "stencil": "document", "master": "Numbered", "x": 4.0, "y": 2.0}}
+{"command": "shape.delete", "params": {"page": 0, "ids": [1]}}
+{"command": "file.save_as", "params": {"path": "page-number-of-a-master-saved-by-0.3.0.diacraft"}}
+{"command": "file.save_as", "params": {"path": "page-number-of-a-master-saved-by-0.3.0.vsdx"}}

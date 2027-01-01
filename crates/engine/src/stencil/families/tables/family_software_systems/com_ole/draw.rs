@@ -3,14 +3,17 @@
 //!
 //! * Our rule: the COM object is a box and eleven interface lollipops, each a member that its "Reposition Interface" handle places: the stem runs from the nearest
 //!   place of the box to the circle, a lollipop whose handle lies inside the box is not drawn (where the reference parks the ten spare ones on drop), and the point of each follows its
-//!   handle. COM Style 1 puts the circle at the handle; COM Style 2 (on drop) draws it nearer the box. Hide Control Handles turns the handles off (`NoCtlHandles`).
+//!   handle. COM Style 1 draws the circle nearer the box; COM Style 2 (on drop) puts it at the handle. Hide Control Handles turns the handles off (`NoCtlHandles`).
 //! * Our rule: the vtable is a column of as many cells as its No. of Cells row says, 1 to 16, dividing its height.
 
 use diacraft_doc::Cell;
 
 use super::super::kit::{group, line_e, page, poly, rect};
-use crate::stencil::family_general::figure::{Member, Path, Pen, UserValue, Z, f, h, inked, mm_member, w};
+use crate::stencil::family_general::figure::{Member, Path, Pen, UserValue, Z, f, h, inked, w};
 use crate::stencil::family_software_systems::look::Sys;
+
+/// The radius of the circle of an interface, 1.59 mm, as shares of the box of 20 by 25 mm.
+const RIM: (f64, f64) = (0.0795, 0.0636);
 
 /// Draws the COM and OLE master of `sys`.
 pub(in crate::stencil) fn draw(sys: &Sys, p: &mut Pen) {
@@ -44,8 +47,8 @@ pub(in crate::stencil) fn draw(sys: &Sys, p: &mut Pen) {
         "com-ole.data-store" => data_store(p),
         "com-ole.boundary" => p.path(rect(0.0, 0.0, 1.0, 1.0)),
         "com-ole.open-folder" => {
-            p.path(poly(&[(0.0, 0.0), (0.0, 1.0), (0.34, 1.0), (0.4, 0.86), (0.9, 0.86), (0.9, 0.0)]));
-            p.path(poly(&[(0.0, 0.0), (0.9, 0.0), (1.187, 0.75), (0.287, 0.75)]));
+            p.path(poly(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.5, 1.0), (0.406_25, 1.1875), (0.093_75, 1.1875), (0.0, 1.0)]));
+            p.path(poly(&[(0.0, 0.0), (1.0, 0.0), (1.375, 0.75), (0.375, 0.75)]));
         }
         _ => {}
     }
@@ -56,17 +59,21 @@ fn com_object(p: &mut Pen) {
     p.path(rect(0.0, 0.0, 1.0, 1.0));
     p.user("HideHandles", UserValue::Flag(false));
     p.set("NoCtlHandles", Cell::with_formula("User.HideHandles", None));
-    let style = format!("IF(STRSAME({},\"COM Style 1\"),1,0.6)", group("Prop.COMStyle"));
+    let style = format!("IF(STRSAME({},\"COM Style 1\"),0.6,1)", group("Prop.COMStyle"));
     let (gw, gh) = (group("Width"), group("Height"));
-    let r = mm_member(0.9);
+    let (rx, ry) = (w(RIM.0), h(RIM.1));
     for at in 0..11 {
         let hx = group(&p.hx(at));
         let hy = group(&p.hy(at));
         let inside = format!("AND({hx}>0,{hx}<{gw},{hy}>0,{hy}<{gh})");
         let (sx, sy) = (format!("MIN(MAX({hx},0),{gw})"), format!("MIN(MAX({hy},0),{gh})"));
         let (cx, cy) = (format!("{sx}+({hx}-{sx})*{style}"), format!("{sy}+({hy}-{sy})*{style}"));
-        let stem = Path::from(f(sx), f(sy)).line(f(cx.clone()), f(cy.clone())).open().hidden_when(inside.clone());
-        let circle = Path::ellipse((f(cx), f(cy)), f(r.clone()), f(r.clone())).hidden_when(inside);
+        // The stem ends at the rim of the circle, and has no length where the circle holds its foot.
+        let (dx, dy) = (format!("({hx}-{sx})*{style}"), format!("({hy}-{sy})*{style}"));
+        let part = format!("(1-1/MAX(SQRT(({dx}/({gw}*{}))^2+({dy}/({gh}*{}))^2),1))", RIM.0, RIM.1);
+        let (ex, ey) = (format!("{sx}+{dx}*{part}"), format!("{sy}+{dy}*{part}"));
+        let stem = Path::from(f(sx), f(sy)).line(f(ex), f(ey)).open().hidden_when(inside.clone());
+        let circle = Path::ellipse((f(cx), f(cy)), rx.clone(), ry.clone()).hidden_when(inside);
         p.member(Member::new("Interface", vec![stem, circle]));
         // The interface's point is its handle's place.
         p.point_at(20 + at, f(p.hx(at)), f(p.hy(at)));

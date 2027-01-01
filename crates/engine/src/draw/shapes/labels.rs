@@ -6,6 +6,7 @@ use diacraft_calc::Budget;
 use diacraft_doc::{Document, MAX_SHAPE_DEPTH, Shape, ShapeRef, SheetRef};
 
 use crate::draw::Problem;
+use crate::draw::connect::path_label;
 use crate::draw::read::Reader;
 use crate::draw::route::P;
 use crate::draw::scan;
@@ -158,6 +159,11 @@ fn label_references(doc: &Document, page: u32, owner_ids: &HashSet<u32>, work: &
 // references to an owner's pin. Every AST node is charged and the walk is iterative.
 fn local_label_owner(shape: &Shape, work: &mut u64) -> Result<Option<u32>, Problem> {
     use diacraft_formula::{Expr, Qualifier};
+    // A tie to a connector's route moves with its connector whether the shape says anything or not.
+    if let Some(owner) = path_label::tie_of(shape).filter(|owner| *owner != shape.id) {
+        *work = work.checked_sub(2).ok_or_else(|| Problem::failed("too many label movement references"))?;
+        return Ok(Some(owner));
+    }
     if shape.text.is_none() {
         return Ok(None);
     }

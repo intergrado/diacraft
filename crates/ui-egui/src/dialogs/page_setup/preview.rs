@@ -8,9 +8,10 @@
 //! `Fit to 2 sheets across by 1 down`); a page of several sheets is drawn on the span they cover, the margins round the outside and the lines
 //! where a sheet begins in the page-break colour; a draft OK would refuse shows the page as it is.
 
-use diacraft_engine::draw::paper::{DEFAULT_PAPER, Orientation, paper, scale_preset, size_preset};
+use diacraft_engine::draw::paper::{DEFAULT_PAPER, Orientation, assumed_paper, paper, scale_preset, size_preset};
 use diacraft_engine::draw::{MIN_PAGE_INCHES, length_unit};
 use diacraft_engine::lengths::page_unit;
+use diacraft_i18n::{filled, tl, tn};
 use diacraft_render::print::{Cut, MAX_SHEETS_PER_PAGE, MIN_PRINTABLE_INCHES, PrintSetup};
 use diacraft_units::{Measure, Unit};
 use egui::text::LayoutJob;
@@ -18,7 +19,7 @@ use egui::{CornerRadius, Painter, Rect, Stroke, StrokeKind, TextFormat, Ui, vec2
 use serde_json::{Value, json};
 
 use super::{Dialog, draft_units, heading};
-use crate::panes::measure::{length_text, number_text};
+use crate::panes::measure::{length_text, number_text, universal};
 use crate::window::theme::{self, Tokens, size};
 
 /// How wide the Preview's column is, the gap before it, and the least width a tab needs for the Preview to sit at the right of its controls
@@ -122,8 +123,10 @@ impl Outcome {
             }
         }
         let known = kind.and_then(paper);
+        // A page that names no paper is taken for the paper of the size OK would give it.
+        let stand_in = || dialog.print.as_ref().map(|setup| assumed_paper(page, setup)).or_else(|| paper(DEFAULT_PAPER));
         let (paper_kind, paper_name, short, long) =
-            known.or_else(|| paper(DEFAULT_PAPER)).map_or((DEFAULT_PAPER, "Letter", 8.5, 11.0), |p| (p.kind, p.name, p.width, p.height));
+            known.or_else(stand_in).map_or((DEFAULT_PAPER, "Letter", 8.5, 11.0), |p| (p.kind, p.name, p.width, p.height));
         let paper_way = way.unwrap_or_else(|| Orientation::of(page.0, page.1));
         let sheet = if paper_way == Orientation::Landscape { (long, short) } else { (short, long) };
         Outcome { page, paper_kind, paper_name, paper_assumed: known.is_none(), sheet, paper_way }
@@ -209,17 +212,18 @@ pub(super) fn plan(page: (f64, f64), sheet: (f64, f64), print: &PrintSetup) -> O
 pub(super) fn zoom_words(print: Option<&PrintSetup>) -> String {
     match print {
         Some(p) if p.fit => {
-            format!("Fit to {} {} across by {} down", p.pages_x, if p.pages_x == 1 { "sheet" } else { "sheets" }, p.pages_y)
+            let form = tn!(u64::from(p.pages_x), "Fit to {n} sheet across by {down} down", "Fit to {n} sheets across by {down} down");
+            filled(&form, &[("down", &p.pages_y.to_string())])
         }
-        Some(p) if (p.scale_x - 1.0).abs() > 1.0e-9 => format!("{}% of normal size", number_text(p.scale_x * 100.0)),
-        _ => "None".to_owned(),
+        Some(p) if (p.scale_x - 1.0).abs() > 1.0e-9 => filled(tl!("{percent}% of normal size"), &[("percent", &number_text(p.scale_x * 100.0))]),
+        _ => tl!("None").to_owned(),
     }
 }
 
 fn way_words(way: Orientation) -> &'static str {
     match way {
-        Orientation::Portrait => "Portrait",
-        Orientation::Landscape => "Landscape",
+        Orientation::Portrait => tl!("Portrait"),
+        Orientation::Landscape => tl!("Landscape"),
     }
 }
 
@@ -235,11 +239,11 @@ pub(super) fn lines(dialog: &Dialog, outcome: &Outcome) -> [(&'static str, &'sta
     [
         (
             "pagesetup.preview.paper",
-            "Printer paper",
+            tl!("Printer paper"),
             format!("{}: {}, {}", outcome.paper_name, size_words(outcome.sheet, unit), way_words(outcome.paper_way)),
         ),
-        ("pagesetup.preview.page", "Drawing page", format!("{}, {}", size_words(outcome.page, unit), way_words(page_way))),
-        ("pagesetup.preview.zoom", "Print zoom", zoom_words(dialog.print.as_ref())),
+        ("pagesetup.preview.page", tl!("Drawing page"), format!("{}, {}", size_words(outcome.page, unit), way_words(page_way))),
+        ("pagesetup.preview.zoom", tl!("Print zoom"), zoom_words(dialog.print.as_ref())),
     ]
 }
 
@@ -263,9 +267,9 @@ pub(super) fn state_json(dialog: &Dialog) -> Value {
             "height": outcome.page.1,
             "orientation": Orientation::of(outcome.page.0, outcome.page.1).name(),
         },
-        "zoom": zoom_line.2,
+        "zoom": universal(&zoom_line.2),
         "sheets": plan.map(|p| json!([p.across, p.down])),
-        "lines": {"paper": paper_line.2, "page": page_line.2, "zoom": zoom_line.2},
+        "lines": {"paper": universal(&paper_line.2), "page": universal(&page_line.2), "zoom": universal(&zoom_line.2)},
     })
 }
 
@@ -302,12 +306,15 @@ pub(super) fn beside(
 fn show(ui: &mut Ui, t: &Tokens, dialog: &Dialog, seen: &mut Vec<(String, Rect, bool)>) {
     let outcome = Outcome::of(dialog);
     let plan = dialog.print.as_ref().and_then(|p| plan(outcome.page, outcome.sheet, p));
-    heading(ui, t, "Preview");
+    heading(ui, t, tl!("Preview"));
     let width = ui.available_width().clamp(120.0, COLUMN_W);
     let (rect, response) = ui.allocate_exact_size(vec2(width, THUMB_H), egui::Sense::hover());
-    let sheets = plan.map_or_else(|| "a page printing cannot lay out".to_owned(), |p| format!("{} by {} sheets", p.across, p.down));
-    response
-        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, format!("Preview of the drawing page on the printer paper: {sheets}")));
+    let sheets = plan.map_or_else(
+        || tl!("a page printing cannot lay out").to_owned(),
+        |p| filled(tl!("{across} by {down} sheets"), &[("across", &p.across.to_string()), ("down", &p.down.to_string())]),
+    );
+    let said = filled(tl!("Preview of the drawing page on the printer paper: {sheets}"), &[("sheets", &sheets)]);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, said.as_str()));
     paint(&ui.painter_at(rect), rect, t, &outcome, plan.as_ref(), dialog.print.as_ref());
     seen.push(("pagesetup.preview".to_owned(), rect, true));
     ui.add_space(4.0);

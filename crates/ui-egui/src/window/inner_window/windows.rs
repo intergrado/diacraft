@@ -4,6 +4,7 @@ mod floats;
 
 pub use floats::Floats;
 
+use diacraft_i18n::n_;
 use egui::{Rect, Vec2, vec2};
 
 use crate::panes::Pane;
@@ -13,6 +14,8 @@ use crate::stencils::metrics::MIN_WIDTH;
 const PANE_LEAST: Vec2 = vec2(200.0, 120.0);
 /// The lowest a floating Shapes window is made, in points.
 const SHAPES_LEAST_HEIGHT: f32 = 200.0;
+/// The least size of a window outside the program's: a menu or a list of a pane opens inside the window and has to fit in it.
+const OUTSIDE_LEAST: Vec2 = vec2(260.0, 320.0);
 /// The width and the greatest height of a window that floats before it was ever seen docked.
 const DEFAULT_WIDTH: f32 = 280.0;
 const MOST_HEIGHT: f32 = 600.0;
@@ -38,7 +41,7 @@ impl Window {
     /// The window's title.
     pub fn title(self) -> &'static str {
         match self {
-            Window::Shapes => "Shapes",
+            Window::Shapes => n_!("Shapes"),
             Window::Pane(pane) => pane.title(),
         }
     }
@@ -60,6 +63,11 @@ impl Window {
             Window::Shapes => vec2(MIN_WIDTH, SHAPES_LEAST_HEIGHT),
             Window::Pane(_) => PANE_LEAST,
         }
+    }
+
+    /// The least size of the window outside the program's window.
+    pub(crate) fn least_outside(self) -> Vec2 {
+        self.least().max(OUTSIDE_LEAST)
     }
 
     /// The size the window floats at when it has never been seen docked or floating: as wide as a dock, and as high as the drawing area `canvas` less a margin, at most

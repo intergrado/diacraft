@@ -48,6 +48,7 @@ fn label(measured: Option<Measured>, anchor: Anchor) -> Shape {
         underline: false,
         strike: false,
         colour: RED,
+        pos: 0,
     };
     made(Item::Text(Box::new(TextItem {
         lines: vec![TextLine { runs: vec![run], below: 0.0 }],
@@ -89,11 +90,15 @@ fn a_label_on_a_page_with_a_drawing_scale_has_a_box_in_drawing_units_and_letters
 }
 
 #[test]
-fn the_nearest_pattern_is_told_by_the_marks() {
-    assert_eq!(Line::nearest_pattern(&[], 1.0), 1);
-    assert_eq!(Line::nearest_pattern(&[5.0, 2.0], 1.0), 2);
-    assert_eq!(Line::nearest_pattern(&[1.0, 2.0], 1.0), 3);
-    assert_eq!(Line::nearest_pattern(&[5.0, 2.0, 1.0, 2.0], 1.0), 4);
+fn the_nearest_pattern_is_told_by_the_marks_the_gaps_and_the_cap() {
+    assert_eq!(Line::nearest_pattern(&[], 1.0, 0), 1);
+    assert_eq!(Line::nearest_pattern(&[14.0, 10.0], 2.0, 0), 2);
+    assert_eq!(Line::nearest_pattern(&[1.0, 2.0], 1.0, 0), 23);
+    // Flat, the same list draws as a dot and a longer gap.
+    assert_eq!(Line::nearest_pattern(&[1.0, 2.0], 1.0, 1), 10);
+    assert_eq!(Line::nearest_pattern(&[5.0, 2.0, 1.0, 2.0], 1.0, 0), 11);
+    // A line of no width has no widths to take its marks in.
+    assert_eq!(Line::nearest_pattern(&[5.0, 2.0], 0.0, 0), 2);
 }
 
 #[test]

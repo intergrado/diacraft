@@ -11,7 +11,7 @@ A drawing can be saved as another type than the one it came in. [Save As](cmd:fi
 
 | The drawing | Save As offers |
 |---|---|
-| Any drawing or template | `.diacraft`, `.diacraft-template`, `.odg`, `.otg`, `.drawio`, `.drawio.svg`, `.drawio.png`, `.vsdx`, `.vsdm`, `.vssx`, `.vssm`, `.vstx` and `.vstm`, its own type first |
+| Any drawing or template | `.diacraft`, `.diacraft-template`, `.odg`, `.otg`, `.drawio`, `.drawio.svg`, `.drawio.png`, `.bpmn`, `.excalidraw`, `.vsdx`, `.vsdm`, `.vssx`, `.vssm`, `.vstx` and `.vstm`, its own type first |
 | A stencil | `.diacraft-stencil`, `.vssx` and `.vssm`, its own type first |
 
 A flat `.fodg` is never offered: Save writes a `.fodg` back as one, and Save As writes another type. Pictures and PDF files are made by Export, not by Save As: see [Export a drawing](topic:export-a-drawing).
@@ -23,6 +23,7 @@ After Save As, the new file is the drawing's own: Save writes to it, in its type
 - **`.diacraft`** keeps everything, also what a VSDX file or an OpenDocument drawing held that DiaCraft has no place for of its own. See [DiaCraft's own files](topic:diacraft-files).
 - **A VSDX type or an OpenDocument type** keeps the pages, shapes, connectors, text and data in the type's own way. What the type has no place for is kept inside the file in DiaCraft's own way, so DiaCraft reads it back. Another program that saves the file may leave that part out.
 - **A `.drawio` type** keeps how the drawing looks, page by page, but not its formulas or its master shapes. See [Save a drawing as a .drawio diagram](topic:save-drawio-diagrams).
+- **A BPMN process model** (`.bpmn`) keeps the BPMN shapes and flows of the drawing, with their places, names, colors and shape data. Shapes that are not BPMN shapes are left out. See [Save a drawing as a BPMN process model](topic:save-process-models).
 - **The Excalidraw scene type** (`.excalidraw`) keeps how one page looks, but not its formulas, its master shapes or its shape data. See [Save a page as an Excalidraw scene](topic:save-excalidraw-scenes).
 
 ## Read the card after a save {#note}
@@ -31,6 +32,8 @@ After a save into another format, a card over the drawing may say what the file 
 
 - the kinds of data the type has no place for, such as line ends, gradients, style names or window settings, which DiaCraft keeps inside the file and reads back;
 - that the file carries a macro project or embedded objects that other programs may not show;
+- how many embedded objects and tables of an OpenDocument drawing are only pictures in a VSDX file;
+- how many pictures are empty frames there, because the type does not hold their format;
 - how many digital signatures in the file no longer match it.
 
 An embedded document you deleted is not carried along.
@@ -39,7 +42,7 @@ DiaCraft also reads the new file back and compares it with the drawing. When a p
 
 Where the type has no place for a formula, the value it worked out is written instead. The card lists those under *Written as values the file format holds*. If DiaCraft could not read the file back, the card says that the file was written but not checked, and why.
 
-The card does not stop the save: the file is written before the card shows. Read it, and close it with its button. The next save replaces it, and New or Open takes it away.
+The card does not stop the save: the file is written before the card shows. Read it, and close it with its button. The next save replaces it.
 
 ## Keep a working copy {#working-copy}
 

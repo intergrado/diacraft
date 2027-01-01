@@ -2,6 +2,11 @@
 //! read into the drawing's sets, written back by the splice writer, the model writer and for a
 //! new drawing, and the parts the reader leaves as the bytes they are. The vectors are. Every input is built in code.
 
+/// The properties of the fuzz targets, the very source they are built from: `shape_data_sets_survive` is the one of `vsdx_shape_data_sets`.
+#[path = "../../../../../crates/vsdx/fuzz/src/checks.rs"]
+#[expect(dead_code, reason = "the other fuzz targets call the rest")]
+mod fuzz_checks;
+
 use std::sync::Arc;
 
 use diacraft_doc::{Document, SET_CELLS, SetField, ShapeDataSet, ShapeDataSets};
@@ -379,6 +384,46 @@ fn no_writer_of_the_sets_writes_a_prefix_that_nothing_declares() {
         let (back, report) = read_ok(&written.bytes);
         assert_eq!(names(&back), sets, "{what}: {:?}", report.warnings);
         assert_eq!(back.shape_data_sets.sets[0].fields[0].cell("Label"), "Owner", "{what}: {text}");
+    }
+}
+
+/// What the fuzzer found on 2026-12-23 (7 bytes, `11 89 00 80 00 27 27`): a tag of a cell broken by a name with two colons, whose first prefix nothing declares. A save leaves the prefix out
+/// and says so, and the target's property holds for it, as it does for such a prefix on a cell the set has too, on an attribute and on a list of the log.
+#[test]
+fn the_property_of_the_fuzz_target_holds_for_a_prefix_that_nothing_declares() {
+    let part = part_xml(&asset_set(), "");
+    for (from, to) in [
+        ("<SortKey ", "<Sordc:itemdc:itemtKey "),
+        ("<Prompt ", r#"<x:Label result="Other"/><Prompt "#),
+        (r#"<Set extra="kept""#, r#"<Set x:extra="kept""#),
+        ("<Modified_Items/>", "<x:Modified_Items/>"),
+    ] {
+        assert!(part.contains(from), "{from}");
+        let original = drawing_with(&part.replacen(from, to, 1));
+        let (doc, _) = read_ok(&original);
+        assert!(model(&doc).warnings.iter().any(|w| w.contains("a prefix that nothing declares")), "{to}");
+        fuzz_checks::shape_data_sets_survive(&original, &solution(1), &doc);
+    }
+}
+
+/// What the fuzzer found on 2026-12-25 (123 bytes, `crash-98db2fcd`): text beside a CDATA section in a field. A reader gives them as two texts and a file can say only one, so the model
+/// writer's file gives the same characters as one text, and the target's property holds. So it is for two CDATA sections side by side, for an empty one, in a cell, in an item of the log
+/// and in an element the model has no field for.
+#[test]
+fn the_property_of_the_fuzz_target_holds_for_text_beside_a_cdata_section() {
+    let part = part_xml(&asset_set(), "");
+    for (from, to) in [
+        ("<Invisible ", "a<![CDATA[b]]>c<Invisible "),
+        ("<Invisible ", "<![CDATA[b]]><![CDATA[c]]><Invisible "),
+        ("<Invisible ", "<![CDATA[]]><Invisible "),
+        (r#"<Prompt result=""/>"#, r#"<Prompt result="">a<![CDATA[<b>]]></Prompt>"#),
+        (r#"<Item name="Asset"/>"#, r#"<Item name="Asset"><![CDATA[a]]>b</Item>"#),
+        ("</Set_Defns>", "</Set_Defns><Extra>a<![CDATA[b]]></Extra>"),
+    ] {
+        assert!(part.contains(from), "{from}");
+        let original = drawing_with(&part.replacen(from, to, 1));
+        let (doc, _) = read_ok(&original);
+        fuzz_checks::shape_data_sets_survive(&original, &solution(1), &doc);
     }
 }
 

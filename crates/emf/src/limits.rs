@@ -88,7 +88,8 @@ pub const MAX_REDRAWN_RUNS: u32 = 4_096;
 
 /// The most layers and runs of text the see-through fills of one picture may look at, all together: each fill looks down the layers drawn
 /// before it and through the runs of text, so many fills over many shapes would otherwise take time that grows as their product. Past it,
-/// each later see-through fill is its stopgap and no text is drawn again over it.
+/// each later see-through fill is its stopgap and no text is drawn again over it. The edges, pairs of edges and steps of the winding that say
+/// whether a fill meets a layer count as looks too.
 pub const MAX_SCENE_VISITS: u64 = 20_000_000;
 
 /// The largest coordinate written, in twips: a path that reaches past it is left out. Far inside an `i32`.

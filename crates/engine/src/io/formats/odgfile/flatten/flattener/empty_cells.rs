@@ -2,6 +2,7 @@
 
 use diacraft_doc::{Cell, CellAddr, FormulaSlot, Shape, Sheet, SheetRef, Value};
 
+use super::text_of_styles::takes_the_themes;
 use super::{ARROW_CELLS, Flattener, Work, is_resolved};
 
 /// What each cell of the look counts for when a shape has none, where that is not 0: the numbers the renderer draws by.
@@ -26,7 +27,7 @@ impl Flattener<'_, '_, '_> {
             let n = name.as_str();
             let holds = cell.value.is_some() || matches!(cell.formula, FormulaSlot::Local(_) | FormulaSlot::Inherit);
             let undrawn = !outlined && ARROW_CELLS.iter().any(|(arrow, size)| n == *arrow || n == *size);
-            if holds || undrawn || !is_resolved(n, one_d) || sheet.cells.contains_key(name) {
+            if holds || undrawn || !is_resolved(n, &shape.sheet.cells, one_d) || sheet.cells.contains_key(name) {
                 continue;
             }
             let hidden = self.look.res.resolve_inherited(at, &CellAddr::direct(n));
@@ -37,4 +38,9 @@ impl Flattener<'_, '_, '_> {
         }
         Ok(())
     }
+}
+
+/// Whether a cell holds no value of its own: the word for the theme's value, or a cell emptied in the ShapeSheet.
+pub(in super::super) fn holds_no_value(cell: &Cell) -> bool {
+    takes_the_themes(cell) || (cell.value.is_none() && cell.error.is_none() && matches!(cell.formula, FormulaSlot::Inherit | FormulaSlot::NoFormula))
 }

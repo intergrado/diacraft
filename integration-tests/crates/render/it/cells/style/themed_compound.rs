@@ -12,7 +12,7 @@ use diacraft_doc::{Cell, CellAddr, Document, Value};
 use diacraft_render::{Paint, Pixmap, Renderer, SkipKind, Target};
 use diacraft_testkit::build::{MasterBuilder, ShapeBuilder, StyleBuilder};
 use diacraft_testkit::theme::{ThemeXml, line_style, scheme_clr, solid};
-use kurbo::{Affine, BezPath, PathEl, Point, Stroke};
+use kurbo::{Affine, BezPath, PathEl, Point, Shape as _, Stroke};
 
 use crate::support::*;
 
@@ -45,7 +45,7 @@ impl Target for Strokes {
     }
     fn fill(&mut self, _: &BezPath, _: &Paint, _: bool) {}
     fn fill_with_paint_transform(&mut self, _: &BezPath, _: &Paint, _: bool, _: Affine) {}
-    fn stroke(&mut self, path: &BezPath, stroke: &Stroke, _: &Paint) {
+    fn stroke_with_paint_transform(&mut self, path: &BezPath, stroke: &Stroke, _: &Paint, _: Affine) {
         self.strokes.push((path.clone(), stroke.clone()));
     }
     fn blurred<F: FnOnce(&mut Self)>(&mut self, _: f64, draw: F) {
@@ -123,6 +123,8 @@ fn doc(line_matrix: &str, effects_matrix: &str) -> Document {
         .cell("LocPinY", "0.5")
         .cell("QuickStyleLineMatrix", line_matrix)
         .cell("QuickStyleEffectsMatrix", effects_matrix)
+        // A flat cap: the dashes of each band are its stroke's own. Those of a round one end in one cap over all the bands and are drawn as one outline.
+        .cell("LineCap", "1")
         .set(CellAddr::direct("LineWeight"), Cell::inherited(Some(Value::from_text("0.01388888888888889"))).with_unit("PT"));
     let sheet = FIVE.iter().fold(page(4.0, 3.0), |p, n| p.cell(n, "40"));
     let mut doc =
@@ -161,12 +163,10 @@ fn a_themed_thin_thick_line_under_the_themes_sketch_is_bands_of_the_weight_and_t
     // The shares of 1 pt and the sketch's 2 pt: 0.2 of 3 pt and 0.6 of it.
     assert!(near(thin.2, 0.6) && near(thick.2, 1.8), "bands of 0.6 and 1.8 pt, not 0.2 and 0.6: {} and {}", thin.2, thick.2);
     assert!(curves(thin.0) > 0 && curves(thick.0) > 0, "both bands follow the sketch's wobbled path");
-    // Type 3 is thin then thick, the thick band on the right of the direction of travel. The first segment runs to the right from
-    // `START`, so the thick band begins below it (its outer side) and the thin band above it. A sketch keeps the ends of each segment and the way it
-    // leaves them, so the bands begin where an unsketched line's do.
-    let (t, k) = (first_point(thin.0), first_point(thick.0));
-    assert!(k.y < START.y - 0.1 * PT, "the thick band begins right of the travel, below the path: {k:?}");
-    assert!(t.y > START.y + 0.1 * PT, "the thin band begins left of it, above: {t:?}");
+    // Type 3 is thin then thick, the thick band on the right of the direction of travel, which on this rectangle is its outer side. A
+    // sketch begins a stroke at any side and moves its ends, so it is the boxes of the bands that say which side each is on.
+    let (inner, outer) = (thin.0.bounding_box(), thick.0.bounding_box());
+    assert!(outer.x0 < inner.x0 && outer.y0 < inner.y0 && outer.x1 > inner.x1 && outer.y1 > inner.y1, "{outer:?} about {inner:?}");
 }
 
 #[test]

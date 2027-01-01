@@ -37,6 +37,7 @@ impl DiacraftApp {
             .iter()
             .filter_map(|set| set.row_of_shape(page, shape).map(|row| LinkedRow { set: set.id(), name: set.name().to_owned(), row }))
             .collect();
+        // i18n: A row is a row of the table of data that shapes are linked to.
         if found.is_empty() { Err("the shape is not linked to a row of a data set".to_owned()) } else { Ok(found) }
     }
 
@@ -47,6 +48,7 @@ impl DiacraftApp {
         let found = self.linked_rows_of(shape, page).map_err(off)?;
         let to = found.into_iter().find(|linked| set.is_none_or(|set| linked.set == set)).ok_or_else(|| {
             let which = set.map_or_else(|| "a data set".to_owned(), |set| format!("data set {set}"));
+            // i18n: A row is a row of the table of data that shapes are linked to.
             off(format!("the shape is not linked to a row of {which}"))
         })?;
         self.external_data_bring(to.set)?;

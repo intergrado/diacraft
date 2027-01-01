@@ -7,6 +7,8 @@ use super::Field;
 pub struct Listed {
     /// Every field, hidden or not, in the order listed.
     pub fields: Vec<Field>,
+    /// The row names of the fields whose value was longer than a read keeps (`MAX_VALUE_CHARS`) and was cut.
+    pub cut_values: Vec<String>,
 }
 
 impl Listed {

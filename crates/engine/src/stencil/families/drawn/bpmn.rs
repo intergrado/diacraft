@@ -3,22 +3,29 @@
 //! standard or of another program is traced or copied.
 //!
 //! The variants are Shape Data rows with the reference's words. A figure is a group: its outline, each form of a
-//! marker ([`markers`]) and each border in members of their own, and its name in the last member (`IsTextEditTarget` 0). A marker section is hidden
-//! unless its row holds exactly its word, so a word that is no item of its list shows none. The three events are one figure and so are the three
-//! activities, which follow `BpmnEventType` and `BpmnActivityType` (menus and rows in `kinds.rs` and `bpmn/tables.rs`); the
-//! Expanded Sub-Process is one shape that draws its own borders and markers. The flows follow, the message, and the Pool
+//! marker ([`markers`]) and each border in members of their own, and its name in the last member (`IsTextEditTarget` 0). A marker section is hidden unless its row holds exactly its word, so a word
+//! that is no item of its list shows none. The three events are one figure and so are the three activities, which follow `BpmnEventType` and `BpmnActivityType` (menus and
+//! rows in `kinds.rs` and `bpmn/tables.rs`); the Expanded Sub-Process is one shape that draws its own borders and markers. The flows follow, the message, and the Pool
 //! and the Lane `cmd/containers/swimlane.rs`. Search words are in [`keywords`].
 
+mod annotation;
+mod fixed_code;
 mod kinds;
 mod markers;
+mod name_block;
+mod name_inside;
+mod name_level;
 pub(in crate::stencil) mod tables;
+mod text_handle;
 
-use crate::stencil::container::Side;
+pub(in crate::stencil) use text_handle::finish;
+
+use crate::stencil::container::{SUB_PROCESS_NAME_STRIP, Side};
 use crate::stencil::group_master::{MemberFrame, MemberSpec};
 use crate::stencil::kit::{self, LABEL_BELOW};
 use crate::stencil::{
     CharRow, Co, ConnectorLook, Dress, FieldDef, FieldKind, Flag, LineEnd, MasterSpec, More, Outline, OwnedPath, PartKind, PathSpec, Point, Role,
-    Seg, TextBox, TextSpec, fh, fk, fr, fw,
+    Seg, TextBox, fh, fk, flow_data, fr, fw,
 };
 use markers::{
     ASTERISK, BARS_LYING, BARS_UPRIGHT, BLOCK_ARROW, CANCEL, CIRCLED_ENVELOPE, CLOCK, CROSS_X, DISC, DOUBLE_RING_PENTAGON, ENVELOPE, ERROR,
@@ -241,18 +248,10 @@ const INNER_RING: MemberFrame = MemberFrame::Formulas {
     height: concat!("Sheet.5!Height-", scaled!("0.08")),
 };
 
-/// An event's name: a block 1.2 inch wide and 0.36 inch tall, from 0.08 to 0.44 inch under it, as shares of the 0.3125 inch circle (M5). **The name's member has the box of the figure** and
-/// only its text block hangs under it, so that the group's frame is the box of its members, which an `.odg` save keeps (a `draw:g` has no frame of its own). The group's own text block is the same
-/// one, to say where the name is (the group holds no text).
-const EVENT_TEXT: TextBox = TextBox { x: -1.42, y: -1.408, w: 3.84, h: 1.152 };
-
-/// A task's name: inside the box, a little in from its edges.
-const TASK_LABEL: MemberFrame = MemberFrame::Formulas {
-    pin_x: "Sheet.5!Width*0.5",
-    pin_y: "Sheet.5!Height*0.5",
-    width: concat!("Sheet.5!Width-", scaled!("0.1")),
-    height: concat!("Sheet.5!Height-", scaled!("0.1")),
-};
+/// The text block of a name that hangs under its figure, until [`name_block::finish`] writes the block that the master holds: as wide as the figure, under it. **The name's member has the box of
+/// the figure** and only its text block hangs under it, so that the group's frame is the box of its members, which an `.odg` save keeps (a `draw:g` has no frame of its own). The group's own
+/// text block is the same one, to say where the name is (the group holds no text).
+const BELOW: TextBox = TextBox { x: 0.0, y: -0.5, w: 1.0, h: 0.5 };
 
 /// A task's type marker: 0.2 inch, 0.07 inch in from the top left corner.
 const TASK_TYPE: MemberFrame = MemberFrame::Formulas {
@@ -280,9 +279,6 @@ const GATEWAY_THIN: MemberFrame = MemberFrame::Formulas {
     height: "Sheet.5!Height*0.66667",
 };
 
-/// A gateway's name: a block 1.2 inch wide and 0.36 inch tall, from 0.08 to 0.44 inch under the 1 by 0.75 inch diamond (M5).
-const GATEWAY_TEXT: TextBox = TextBox { x: -0.1, y: -0.586_666_667, w: 1.2, h: 0.48 };
-
 const DATA_ARROW: MemberFrame = MemberFrame::Formulas {
     pin_x: scaled!("0.12"),
     pin_y: concat!("Sheet.5!Height-", scaled!("0.12")),
@@ -292,9 +288,6 @@ const DATA_ARROW: MemberFrame = MemberFrame::Formulas {
 
 const DATA_BARS: MemberFrame =
     MemberFrame::Formulas { pin_x: "Sheet.5!Width*0.5", pin_y: scaled!("0.11"), width: scaled!("0.14"), height: scaled!("0.14") };
-
-/// A data object's name: a block 1.2 inch wide and 0.36 inch tall, from 0.08 to 0.44 inch under the 0.5 by 0.65 inch page.
-const DATA_TEXT: TextBox = TextBox { x: -0.7, y: -0.676_923_077, w: 2.4, h: 0.553_846_154 };
 
 const RECT: &[(f64, f64)] = &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
 
@@ -391,7 +384,7 @@ static ACTIVITY_MEMBERS: [MemberSpec; 11] = [
     member("Ad hoc", bottom_mark(adhoc_x!()), marks(ad_hoc_marks), &OUTLINE_MARK),
     member("Compensation", bottom_mark(comp_x!()), marks(compensation_marks), &OUTLINE_MARK),
     member("Collapsed", bottom_mark(plus_x!()), marks(collapsed_marks), &OUTLINE_MARK),
-    member("Label", TASK_LABEL, Outline::Polygon(RECT), &LABEL_DRESS),
+    member("Label", FULL, Outline::Polygon(RECT), &LABEL_DRESS),
 ];
 
 /// The members of the three events: the rings, the two markers and the name. One list, since the Event Type items make any of them any kind.
@@ -401,14 +394,14 @@ static EVENT_MEMBERS: [MemberSpec; 6] = [
     member("Inner ring", INNER_RING, marks(inner_ring), &THIN_RING),
     member("Marker", EVENT_MARK, marks(hollow_marks), &OUTLINE_MARK),
     member("Marker (dark)", EVENT_MARK, marks(dark_marks), &DARK_MARK),
-    member("Label", FULL, name_under(EVENT_TEXT), &SMALL_LABEL_DRESS),
+    member("Label", FULL, name_under(BELOW), &SMALL_LABEL_DRESS),
 ];
 
 static GATEWAY_MEMBERS: [MemberSpec; 4] = [
     member("Diamond", FULL, marks(kit::diamond), &Dress::NONE),
     member("Marker", GATEWAY_THICK, marks(gateway_bold), &BOLD_MARK),
     member("Marker (thin)", GATEWAY_THIN, marks(gateway_thin), &OUTLINE_MARK),
-    member("Label", FULL, name_under(GATEWAY_TEXT), &SMALL_LABEL_DRESS),
+    member("Label", FULL, name_under(BELOW), &SMALL_LABEL_DRESS),
 ];
 
 static DATA_OBJECT_MEMBERS: [MemberSpec; 5] = [
@@ -416,7 +409,7 @@ static DATA_OBJECT_MEMBERS: [MemberSpec; 5] = [
     member("Arrow", DATA_ARROW, marks(data_input), &OUTLINE_MARK),
     member("Arrow (dark)", DATA_ARROW, marks(data_output), &DARK_MARK),
     member("Collection", DATA_BARS, marks(data_collection), &BARS_MARK),
-    member("Label", FULL, name_under(DATA_TEXT), &SMALL_LABEL_DRESS),
+    member("Label", FULL, name_under(BELOW), &SMALL_LABEL_DRESS),
 ];
 
 // ---- the figures that are one shape ----------------------------------------------------------------------------------------------------------
@@ -433,7 +426,7 @@ static BOX_PATH: [PathSpec; 1] = [PathSpec {
     no_line: Flag::Off,
 }];
 
-/// The pool as the window shows it: a box and the line beside its name strip, 0.3 inch in from the left.
+/// The pool as the window shows it: a box and the line beside its name strip, half an inch in from the left.
 static POOL_PATHS: [PathSpec; 2] = [
     PathSpec {
         fill: true,
@@ -441,26 +434,11 @@ static POOL_PATHS: [PathSpec; 2] = [
         no_show: Flag::Off,
         no_line: Flag::Off,
     },
-    PathSpec { fill: false, segs: &[Seg::Move(fk(0.3), Z), Seg::Line(fk(0.3), H)], no_show: Flag::Off, no_line: Flag::Off },
+    PathSpec { fill: false, segs: &[Seg::Move(fk(0.5), Z), Seg::Line(fk(0.5), H)], no_show: Flag::Off, no_line: Flag::Off },
 ];
 
-/// The length of a bracket's arm as a share of the width: 0.15 inch of the 1.6 inch box. **A share, and not a fixed length**, so that an `.odg` writes the outline as it is drawn (a length beside
-/// the size is a form it does not write yet): the arms grow and shrink with the width.
-const ARM: Co = fw(0.09375);
-
-/// A text annotation: an open bracket, its spine on the left and an arm at the top and at the bottom.
-static BRACKET: [PathSpec; 1] = [PathSpec {
-    fill: false,
-    segs: &[Seg::Move(ARM, H), Seg::Line(Z, H), Seg::Line(Z, Z), Seg::Line(ARM, Z)],
-    no_show: Flag::Off,
-    no_line: Flag::Off,
-}];
-
-/// The text goes to the right of the bracket.
-const ANNOTATION_TEXT: TextBox = TextBox { x: 0.1, y: 0.0, w: 0.9, h: 1.0 };
-
 /// A name at the top of a container.
-const TOP_STRIP: TextBox = TextBox { x: 0.0, y: 0.88, w: 1.0, h: 0.12 };
+const TOP_STRIP: TextBox = TextBox { x: 0.0, y: 0.88, w: 1.0, h: SUB_PROCESS_NAME_STRIP };
 
 /// The Expanded Sub-Process: a container whose margin is 6.35 mm (M12), with the spec's rows and locks.
 static EXPANDED_DRESS: Dress = Dress {
@@ -484,17 +462,6 @@ static GROUP_DRESS: Dress = Dress {
     locks: &[("GlueType", 8.0)],
     obj_type: Some(1),
     role: Role::Container { heading: Side::Top, margin_in: 0.125 },
-    ..Dress::NONE
-};
-
-/// A text annotation: "Text" on drop, in 10 pt (M6).
-static ANNOTATION_DRESS: Dress = Dress {
-    data: &tables::DATA_TEXT_ANNOTATION,
-    text: TextSpec::Plain("Text"),
-    chars: TEN,
-    line_weight_pt: Some(0.72),
-    locks: &[("LockCalcWH", 1.0)],
-    obj_type: Some(1),
     ..Dress::NONE
 };
 
@@ -525,7 +492,7 @@ static DATA_OBJECT_MORE: More = more(&DATA_OBJECT_DRESS);
 static DATA_STORE_MORE: More = more(&DATA_STORE_DRESS);
 static MESSAGE_MORE: More = more(&MESSAGE_DRESS);
 static GROUP_MORE: More = more(&GROUP_DRESS);
-static ANNOTATION_MORE: More = more(&ANNOTATION_DRESS);
+static ANNOTATION_MORE: More = more(&annotation::DRESS);
 static POOL_MORE: More = more(&POOL_DRESS);
 static LANE_MORE: More = more(&LANE_DRESS);
 static SEQUENCE_MORE: More = more(&SEQUENCE_DRESS);
@@ -549,7 +516,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 19] = [
         "bpmn.gateway",
         crate::stencil::names::master("bpmn.gateway"),
         tables::SIZE_GATEWAY,
-        group(&GATEWAY_MEMBERS, GATEWAY_TEXT),
+        group(&GATEWAY_MEMBERS, BELOW),
         &tables::POINTS_GATEWAY,
         &GATEWAY_MORE,
     ),
@@ -558,7 +525,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 19] = [
         "bpmn.start-event",
         crate::stencil::names::master("bpmn.start-event"),
         tables::SIZE_START_EVENT,
-        group(&EVENT_MEMBERS, EVENT_TEXT),
+        group(&EVENT_MEMBERS, BELOW),
         &tables::POINTS_START_EVENT,
         &START_MORE,
     ),
@@ -567,7 +534,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 19] = [
         "bpmn.end-event",
         crate::stencil::names::master("bpmn.end-event"),
         tables::SIZE_END_EVENT,
-        group(&EVENT_MEMBERS, EVENT_TEXT),
+        group(&EVENT_MEMBERS, BELOW),
         &tables::POINTS_END_EVENT,
         &END_MORE,
     ),
@@ -576,7 +543,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 19] = [
         "bpmn.intermediate-event",
         crate::stencil::names::master("bpmn.intermediate-event"),
         tables::SIZE_INTERMEDIATE_EVENT,
-        group(&EVENT_MEMBERS, EVENT_TEXT),
+        group(&EVENT_MEMBERS, BELOW),
         &tables::POINTS_INTERMEDIATE_EVENT,
         &INTERMEDIATE_MORE,
     ),
@@ -612,7 +579,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 19] = [
         "bpmn.data-object",
         crate::stencil::names::master("bpmn.data-object"),
         tables::SIZE_DATA_OBJECT,
-        group(&DATA_OBJECT_MEMBERS, DATA_TEXT),
+        group(&DATA_OBJECT_MEMBERS, BELOW),
         &tables::POINTS_DATA_OBJECT,
         &DATA_OBJECT_MORE,
     ),
@@ -648,7 +615,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 19] = [
         "bpmn.text-annotation",
         crate::stencil::names::master("bpmn.text-annotation"),
         tables::SIZE_TEXT_ANNOTATION,
-        Outline::Paths { paths: &BRACKET, text: ANNOTATION_TEXT },
+        group(&annotation::MEMBERS, annotation::TEXT),
         &tables::POINTS_TEXT_ANNOTATION,
         &ANNOTATION_MORE,
     ),
@@ -927,14 +894,14 @@ const fn marks(build: fn() -> Vec<OwnedPath>) -> Outline {
 
 /// A flow's look: its ends follow the kind, from the numbers a drop of the master has; the pattern is guarded, the page's route.
 const fn flow(begin: u8, end: u8, pattern: u8) -> ConnectorLook {
-    let begin = LineEnd::Formula { formula: kinds::FLOW_BEGIN, value: begin };
-    let end = LineEnd::Formula { formula: kinds::FLOW_END, value: end };
+    let begin = LineEnd::Formula { formula: flow_data::FLOW_BEGIN, value: begin };
+    let end = LineEnd::Formula { formula: flow_data::FLOW_END, value: end };
     ConnectorLook { pattern, guard_pattern: true, ..ConnectorLook::plain(begin, end) }
 }
 
 /// A flow: the spec's eight rows (M10), 8 pt text and its locks (M9), and its line by the kind `BpmnConnectingObjectType` says.
 const fn flow_dress(data: &'static [FieldDef]) -> Dress {
-    Dress { data, chars: EIGHT, line_pattern: Some(Flag::Formula(kinds::FLOW_PATTERN)), locks: FLOW_LOCKS, ..Dress::NONE }
+    Dress { data, chars: EIGHT, line_pattern: Some(Flag::Formula(flow_data::FLOW_PATTERN)), locks: FLOW_LOCKS, ..Dress::NONE }
 }
 
 // ---- the masters -----------------------------------------------------------------------------------------------------------------------------

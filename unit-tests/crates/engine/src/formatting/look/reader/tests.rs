@@ -1,6 +1,6 @@
 //! What one reading spends on the cells whose value is the theme's. It has no clock (an `.odg` save reads every shape of a drawing with one), so the steps are all that bounds it.
 
-use diacraft_doc::{Owner, ShapeRef};
+use diacraft_doc::{Cell, Owner, ShapeRef};
 use diacraft_testkit::build::{DocBuilder, PageBuilder, ShapeBuilder};
 use diacraft_testkit::theme::ThemeXml;
 
@@ -75,4 +75,72 @@ fn weights(doc: &Document, n: u32) -> Vec<Val> {
             reader.val(&sheet, &CellAddr::direct("LineWeight"))
         })
         .collect()
+}
+
+/// A shape whose `LineCap` and `Rounding` take every step there is, and hold no saved value: each evaluates the last of forty cells, each of which evaluates the one before it twice, and the first
+/// makes a long text.
+fn endless(id: u32) -> ShapeBuilder {
+    let row = |i: u32| CellAddr::in_row("User", None, RowKey::name(&format!("r{i}")), "Value");
+    let held = |formula: &str| Cell::with_formula(formula, Some(Held::from_text("1")));
+    let first = held("LEN(SUBSTITUTE(REPT(\"a\",100000),\"a\",\"bc\"))");
+    let shape = (1..40).fold(ShapeBuilder::new(id).set(row(0), first), |shape, i| {
+        shape.set(row(i), held(&format!("EVALCELL(User.r{0})+EVALCELL(User.r{0})", i - 1)))
+    });
+    ["LineCap", "Rounding"].iter().fold(shape, |shape, name| shape.set(CellAddr::direct(name), Cell::with_formula("EVALCELL(User.r39)", None)))
+}
+
+/// A page of a crafted shape, a shape whose line weight is a formula with no saved value that names the third, and that one.
+fn crafted_and_plain() -> Document {
+    let plain = ShapeBuilder::new(2).set(CellAddr::direct("LineWeight"), Cell::with_formula("Sheet.3!Width/4", None));
+    DocBuilder::new().page(1, PageBuilder::new().shape(endless(1)).shape(plain).shape(ShapeBuilder::new(3).cell("Width", "1"))).build()
+}
+
+fn shape_sheet(at: u32) -> SheetRef {
+    SheetRef::Shape(ShapeRef::top(Owner::Page(1), at))
+}
+
+/// A save reads a shape in several walks, and forgets its answers between two shapes of one of them: the crafted shape has the steps of one shape for all of them.
+#[test]
+fn a_shape_whose_formulas_never_end_takes_the_steps_of_one_shape_from_a_reading_and_the_next_is_read_whole() {
+    let doc = crafted_and_plain();
+    let mut ctx = eval_ctx();
+    let reader = Reader::new(&doc, &mut ctx);
+    let mut read = Vec::new();
+    for _ in 0..2 {
+        read.extend(["LineCap", "Rounding"].map(|name| reader.val(&shape_sheet(0), &CellAddr::direct(name))));
+        reader.forget();
+    }
+    let spent = diacraft_render::UNSAVED_STEPS - reader.unsaved_left.get();
+    assert!(spent <= 750_000, "{spent} steps for one shape");
+    let before: Vec<Val> = ["LineCap", "Rounding"].iter().map(|name| reader.val(&shape_sheet(2), &CellAddr::direct(name))).collect();
+    assert_eq!(read, [before.clone(), before].concat(), "the cells read as those of a shape that holds none");
+    assert_eq!(reader.val(&shape_sheet(1), &CellAddr::direct("LineWeight")), Val::Num(0.25), "the next shape's formula is worked out");
+}
+
+/// The count of a shape's steps is kept while its cells are asked, and let go of with its answers where the steps were few: a drawing of any length has few that took many.
+#[test]
+fn a_reading_that_forgets_its_answers_keeps_the_counts_of_dear_shapes_alone() {
+    let doc = crafted_and_plain();
+    let mut ctx = eval_ctx();
+    let reader = Reader::new(&doc, &mut ctx);
+    reader.val(&shape_sheet(0), &CellAddr::direct("LineCap"));
+    reader.val(&shape_sheet(1), &CellAddr::direct("LineWeight"));
+    assert_eq!(reader.taken.borrow().len(), 2);
+    reader.forget();
+    assert_eq!(reader.taken.borrow().keys().cloned().collect::<Vec<_>>(), [shape_sheet(0)]);
+}
+
+/// The gallery of Quick Styles reads one shape with a reader for each tile. The first that runs out is the end for the rest.
+#[test]
+fn a_reader_whose_steps_ran_out_gives_none_back_to_the_command_and_one_that_did_not_gives_back_the_rest() {
+    let doc = crafted_and_plain();
+    let budget = UnsavedBudget::new(diacraft_render::UNSAVED_STEPS);
+    let read = |at: u32, name: &str| {
+        let mut ctx = eval_ctx();
+        Reader::lending(&doc, &mut ctx, &budget).val(&shape_sheet(at), &CellAddr::direct(name));
+        budget.left()
+    };
+    let left = read(1, "LineWeight");
+    assert!((diacraft_render::UNSAVED_STEPS - 1_000..diacraft_render::UNSAVED_STEPS).contains(&left), "{left} steps left after a short formula");
+    assert_eq!(read(0, "LineCap"), 0);
 }

@@ -6,7 +6,8 @@
 //! **A turned group**: draw.io saves a group's children already turned, where the model's group transform turns its members. So a member's
 //! centre is turned back about the group's centre by the group's `rotation`, and its `Angle` is −(its `rotation` − the group's), both from page rotations and not
 //! from a chain, so that a group in a turned group is measured the same way. A group's flips mirror its own outline, and its members are measured unflipped.
-//! **A collapsed container opens expanded**: its box is its `alternateBounds`, and its children, which draw.io hid, move with its corner.
+//! **A collapsed container opens expanded**: its box keeps the corner of its own geometry and takes the size of its `alternateBounds`, as when a person
+//! unfolds it in draw.io, and its children, which draw.io hid, are shown.
 
 use crate::read::geom::{PX_PER_IN, Pt, Rect};
 

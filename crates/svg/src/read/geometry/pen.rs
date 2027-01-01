@@ -16,13 +16,16 @@ const MOST_RADII_PER_TOLERANCE: f64 = 1.0e12;
 /// A path being built, with every segment counted and every coordinate held to what a drawing may.
 pub(in crate::read) struct Pen<'s> {
     pub path: BezPath,
+    /// The elements of `path` whose end is no vertex of the path data: a piece of an arc before its last, and the move that
+    /// begins a figure after a `Z` with no `M` of its own.
+    pub unmarked: Vec<usize>,
     segments: &'s mut Segments,
     element: &'static str,
 }
 
 impl<'s> Pen<'s> {
     pub(in crate::read) fn new(segments: &'s mut Segments, element: &'static str) -> Pen<'s> {
-        Pen { path: BezPath::new(), segments, element }
+        Pen { path: BezPath::new(), unmarked: Vec::new(), segments, element }
     }
 
     fn check(&self, points: &[Point]) -> Result<(), ReadError> {
@@ -81,6 +84,9 @@ impl<'s> Pen<'s> {
         let mut next = pieces.next();
         while let Some(PathEl::CurveTo(a, b, p)) = next {
             next = pieces.next();
+            if next.is_some() {
+                self.unmarked.push(self.path.elements().len());
+            }
             self.curve_to(a, b, if next.is_none() { to } else { p })?;
         }
         Ok(())

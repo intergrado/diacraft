@@ -32,13 +32,15 @@ pub struct ParaFormat {
     pub ind_left: f64,
     /// `IndRight`, the indent at the end of every line: the right, or the left in a right-to-left paragraph.
     pub ind_right: f64,
-    /// `SpAfter`.
+    /// `SpAfter`. Between two paragraphs it adds to the `SpBefore` of the next, or the larger of the two stands there in a block whose lines are measured by
+    /// the font ([`BlockFormat::font_lines`](crate::BlockFormat::font_lines)).
     pub sp_after: f64,
     /// `SpBefore`.
     pub sp_before: f64,
-    /// `SpLine`: a multiple of the largest size on the line below 0, a distance above 0, and one size's height at 0.
+    /// `SpLine`: a multiple of the largest size on the line below 0, a distance above 0, and one size's height at 0. In a block whose lines are measured
+    /// by the font ([`BlockFormat::font_lines`](crate::BlockFormat::font_lines)) the height of the font stands for the size.
     pub sp_line: f64,
-    /// `TextPosAfterBullet`: from the bullet's start; 0 or less means 0.25 inch.
+    /// `TextPosAfterBullet`: from the bullet's start; 0 or less means the next stop right of the bullet's start (`bullet_gap`).
     pub text_pos_after_bullet: f64,
     /// The stops of the `Tabs` row, in any order.
     pub tabs: Vec<TabStop>,

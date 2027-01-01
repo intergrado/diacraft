@@ -12,15 +12,18 @@ mod eval;
 mod func;
 mod parse;
 mod pending;
+mod words;
 
 use std::collections::HashMap;
 
 use super::geometry::ViewBox;
+use super::stretch::Stretch;
 use crate::read::values;
 pub(crate) use compiled::Compiled;
 pub(crate) use eval::Eval;
 use func::Func;
 use pending::Pending;
+pub(crate) use words::{named_by_the_box, parameter_length};
 
 /// The most equations one shape's geometry holds that are read.
 pub(crate) const MOST_EQUATIONS: usize = 10_000;
@@ -36,10 +39,10 @@ pub(crate) const MOST_NESTING: usize = 100;
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Env<'a> {
     pub vb: ViewBox,
-    /// `draw:path-stretchpoint-x` and `-y`, 0 when absent.
-    pub stretch: (f64, f64),
-    /// The frame's width and height in hundredths of a millimetre (`logwidth`, `logheight`).
-    pub log: (f64, f64),
+    /// What the shape's stretch points make of `xstretch`, `ystretch`, `right` and `bottom`.
+    pub stretch: Stretch,
+    /// What `logwidth` and `logheight` stand for.
+    pub log: FrameSize,
     pub has_fill: bool,
     pub has_stroke: bool,
     /// The values of `draw:modifiers`.
@@ -110,6 +113,10 @@ enum Frame {
     If { seen: usize, to_else: usize, to_end: usize },
 }
 
+/// The frame's width and height in hundredths of a millimetre (`logwidth`, `logheight`). **`None` for a side of the view box that is the frame's**: there both words are the
+/// view box's own number, which a resize stretches with the rest of the outline.
+pub(crate) type FrameSize = (Option<f64>, Option<f64>);
+
 /// The names of a shape's equations, to the index of the first equation of each name.
 pub(crate) type ByName<'a> = HashMap<&'a str, u32>;
 
@@ -174,7 +181,7 @@ fn broken() -> Compiled {
 }
 
 /// Reads `source` and translates it in one pass over its bytes, with a stack of its own: `names` gives each `?name` its
-/// equation's index and `env` the numbers `left` to `bottom`, `width`, `height` and the stretch points stand for. A formula that cannot be
+/// equation's index and `env` the numbers `left` to `bottom`, `width`, `height` and the stretch stand for. A formula that cannot be
 /// read is [`Compiled::error`].
 pub(crate) fn compile(text: &str, names: &ByName<'_>, env: &Env<'_>) -> Compiled {
     let mut p = parse::Parse::new(text);
@@ -208,23 +215,38 @@ fn number_end(bytes: &[u8], at: usize) -> usize {
     i
 }
 
+/// The identifier that `word` is read as: `width` for `logwidth` and `height` for `logheight` along a side of the view box that is the frame's ([`FrameSize`]), and any other word as it stands.
+pub(crate) fn as_side_of_the_box(word: &str, log: FrameSize) -> &str {
+    match word {
+        "logwidth" if log.0.is_none() => "width",
+        "logheight" if log.1.is_none() => "height",
+        _ => word,
+    }
+}
+
 /// An identifier that stands for a number: its operation, its translation (the numbers of the view box and the stretch points written
-/// out), and whether the translation is more than one term (a product), which a divisor is put in brackets for.
+/// out; `right` and `bottom` name a row of the `User` section on a way that stretches), and whether the translation is more than one term (a product), which a divisor is put in brackets for.
 fn variable(word: &str, env: &Env<'_>) -> Option<(Op, String, bool)> {
     let vb = &env.vb;
     let n = |v: f64| values::cells::number(v).text().to_owned();
-    let (var, text, compound) = match word {
+    let (var, text, compound) = match as_side_of_the_box(word, env.log) {
         "pi" => (Var::Pi, "PI()".to_owned(), false),
         "left" => (Var::Left, n(vb.left), false),
         "top" => (Var::Top, n(vb.top), false),
-        "right" => (Var::Right, n(vb.left + vb.width), false),
-        "bottom" => (Var::Bottom, n(vb.top + vb.height), false),
+        "right" => {
+            let (text, compound) = env.stretch.right_text(vb);
+            (Var::Right, text, compound)
+        }
+        "bottom" => {
+            let (text, compound) = env.stretch.bottom_text(vb);
+            (Var::Bottom, text, compound)
+        }
         "width" => (Var::Width, n(vb.width), false),
         "height" => (Var::Height, n(vb.height), false),
         "logwidth" => (Var::LogWidth, "Width/(1 in)*2540".to_owned(), true),
         "logheight" => (Var::LogHeight, "Height/(1 in)*2540".to_owned(), true),
-        "xstretch" => (Var::XStretch, n(env.stretch.0), false),
-        "ystretch" => (Var::YStretch, n(env.stretch.1), false),
+        "xstretch" => (Var::XStretch, n(env.stretch.number.0), false),
+        "ystretch" => (Var::YStretch, n(env.stretch.number.1), false),
         "hasfill" => (Var::HasFill, "IF(FillPattern=0,0,1)".to_owned(), false),
         "hasstroke" => (Var::HasStroke, "IF(LinePattern=0,0,1)".to_owned(), false),
         _ => return None,

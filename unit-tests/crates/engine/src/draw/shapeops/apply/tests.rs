@@ -1,5 +1,7 @@
 use super::*;
 use crate::draw::shapeops::runs::Seg;
+use diacraft_doc::{Cell, Owner, ShapeType};
+use kurbo::{BezPath, Shape as _};
 
 fn p(x: f64, y: f64) -> Point {
     Point::new(x, y)
@@ -12,7 +14,7 @@ fn formula(s: &mut crate::Session, cell: &str) -> String {
 
 fn drawn_outline(s: &crate::Session) -> BezPath {
     let doc = s.document().unwrap();
-    let picked = operand::validate(doc, 1, Op::Offset, &[1]).unwrap();
+    let picked = operand::validate(doc, 1, Op::Offset, &[1], false).unwrap();
     let operands = operand::read(doc, Op::Offset, &picked, &mut Budget::new()).unwrap();
     let mut all = BezPath::new();
     for section in operands.iter().flat_map(|o| &o.sections) {
@@ -196,8 +198,9 @@ fn a_check_of_offset_and_fit_curve_reads_the_first_rows_of_each_shape_and_no_mor
 
 #[test]
 fn a_line_that_touches_a_circle_is_cut_at_the_one_place_it_touches_on_every_side() {
-    // Each path is cut where another touches it. The line is two pieces and the circle one, whichever side the line
-    // touches, and the stretch where the two run closer than the sweep tells apart is no shape of its own.
+    // Each path is cut where another touches it. The line is two pieces, and the circle is cut where the line touches it
+    // and at its start, to the right: one piece when the line touches it there, two otherwise. The stretch where the two run closer than the sweep tells apart is
+    // no shape of its own.
     let sides =
         [("top", [0.0, 3.0], [4.0, 3.0]), ("bottom", [0.0, 1.0], [4.0, 1.0]), ("right", [3.0, 0.0], [3.0, 4.0]), ("left", [1.0, 0.0], [1.0, 4.0])];
     let mut pieces = Vec::new();
@@ -209,7 +212,7 @@ fn a_line_that_touches_a_circle_is_cut_at_the_one_place_it_touches_on_every_side
         let made = s.execute("shape.trim", &serde_json::json!({"ids": [1, 2]})).unwrap();
         pieces.push((side, made["ids"].as_array().map_or(0, Vec::len)));
     }
-    assert_eq!(pieces, [("top", 3), ("bottom", 3), ("right", 3), ("left", 3)], "the pieces of the circle and the line");
+    assert_eq!(pieces, [("top", 4), ("bottom", 4), ("right", 3), ("left", 4)], "the pieces of the circle and the line");
 }
 
 fn frame_shape(id: u32, width: f64, height: f64, pin: (f64, f64)) -> Shape {
@@ -305,7 +308,7 @@ fn asking_whether_an_operation_could_run_calls_no_sweep_and_running_one_does() {
 }
 
 #[test]
-fn a_shape_with_ends_moves_after_a_subtract_wrote_its_geometry_again() {
+fn a_subtract_of_a_shape_with_ends_makes_a_shape_with_a_box_of_what_is_left() {
     // An outline 4 by 2 inches whose box runs between its ends, as a wall's does, loses its last inch to a shape over its right end.
     let mut s = crate::Session::new();
     s.execute("file.new", &serde_json::json!({"units": "us"})).unwrap();
@@ -325,30 +328,22 @@ fn a_shape_with_ends_moves_after_a_subtract_wrote_its_geometry_again() {
     .map(|(cell, formula)| serde_json::json!({"cell": cell, "formula": formula}))
     .collect();
     s.execute("sheet.set_cells", &serde_json::json!({"page": 1, "id": 1, "writes": writes})).unwrap();
-    let held: Vec<String> = ["Width", "Height", "PinX", "PinY"].iter().map(|cell| formula(&mut s, cell)).collect();
     s.execute("shape.draw", &serde_json::json!({"page": 1, "tool": "rectangle", "points": [[4.0, 0.0], [6.0, 4.0]]})).unwrap();
-    s.execute("shape.subtract", &serde_json::json!({"ids": [1, 2]})).unwrap();
-    for (cell, want) in ["Width", "Height", "PinX", "PinY"].iter().zip(&held) {
-        assert_eq!(&formula(&mut s, cell), want, "{cell} holds the formula it held");
+    let answer = s.execute("shape.subtract", &serde_json::json!({"ids": [1, 2]})).unwrap();
+    let left = u32::try_from(answer["ids"][0].as_u64().unwrap()).unwrap();
+    let doc = s.document().unwrap();
+    let at = doc.find_shape(Owner::Page(1), left).unwrap();
+    assert!(doc.shape(&at).unwrap().sheet.cell("BeginX").is_none(), "a new shape has a box and no ends");
+    let picked = operand::validate(doc, 1, Op::Offset, &[left], false).unwrap();
+    let operands = operand::read(doc, Op::Offset, &picked, &mut Budget::new()).unwrap();
+    let mut outline = BezPath::new();
+    for section in operands.iter().flat_map(|o| &o.sections) {
+        for el in section.stroke.elements() {
+            outline.push(*el);
+        }
     }
-    assert_box("the outline is what was left", &drawn_outline(&s), (1.0, 1.0, 4.0, 3.0), 1.0e-6);
-    assert!((drawn_outline(&s).area().abs() - 6.0).abs() < 1.0e-6, "the outline covers what was left");
-    let pin = |s: &mut crate::Session| {
-        s.execute("sheet.cell", &serde_json::json!({"page": 1, "id": 1, "cell": "PinX"})).unwrap()["value"].as_f64().unwrap()
-    };
-    let before = pin(&mut s);
-    let outline_before = drawn_outline(&s).bounding_box();
-    s.execute("shape.move", &serde_json::json!({"page": 1, "ids": [1], "dx": 1.0, "dy": 0.0})).unwrap();
-    let went = pin(&mut s) - before;
-    assert!((went - 1.0).abs() < 1.0e-9, "the pin goes with a move of one inch, and went {went}");
-    let outline_after = drawn_outline(&s).bounding_box();
-    assert!(
-        (outline_after.x0 - outline_before.x0 - 1.0).abs() < 1.0e-6
-            && (outline_after.x1 - outline_before.x1 - 1.0).abs() < 1.0e-6
-            && (outline_after.y0 - outline_before.y0).abs() < 1.0e-6
-            && (outline_after.y1 - outline_before.y1).abs() < 1.0e-6,
-        "the drawn outline moves by one inch: {outline_before:?} to {outline_after:?}"
-    );
+    assert_box("the outline is what was left", &outline, (1.0, 1.0, 4.0, 3.0), 1.0e-6);
+    assert!((outline.area().abs() - 6.0).abs() < 1.0e-6, "the outline covers what was left");
 }
 
 #[test]
@@ -361,7 +356,12 @@ fn a_shape_with_ends_moves_after_a_fit_curve_wrote_its_geometry_again() {
             [3.0 + 2.0 * a.cos(), 2.0 + a.sin()]
         })
         .collect();
-    s.execute("shape.draw", &serde_json::json!({"page": 1, "tool": "pencil", "points": points, "close": true, "tolerance": 0.0001})).unwrap();
+    // A closed path of straight pieces, drawn one after the other.
+    for (k, leg) in points.windows(2).enumerate() {
+        let onto = (k > 0).then_some(1);
+        s.execute("shape.draw", &serde_json::json!({"page": 1, "tool": "line", "points": leg, "continue": onto})).unwrap();
+    }
+    s.execute("shape.close", &serde_json::json!({"page": 1, "id": 1})).unwrap();
     let writes: Vec<serde_json::Value> = [
         ("BeginX", "1 in"),
         ("BeginY", "2 in"),

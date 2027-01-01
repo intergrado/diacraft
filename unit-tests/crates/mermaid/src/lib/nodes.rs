@@ -133,3 +133,41 @@ fn an_entity_code_in_the_title_of_a_subgraph_does_not_end_the_line() {
         assert_eq!(noted(&chart, "mermaid_subgraphs_unframed"), (1, vec![case.to_owned()]), "{title}");
     }
 }
+
+/// A shape the drawing stands in for, or draws with geometry of its own, keeps its short name, and no other does.
+#[test]
+fn a_node_keeps_the_short_name_of_a_shape_that_is_no_master() {
+    let chart = chart("flowchart LR\nA@{ shape: lightning-bolt }\nB{x}\nC>o]\nD[\\l\\]\nE@{ icon: \"fa:user\", shape: bolt }");
+    let kept: Vec<Option<&str>> = chart.nodes.iter().map(|node| node.kept.as_deref()).collect();
+    assert_eq!(kept, [Some("bolt"), None, Some("odd"), Some("lean-l"), None]);
+}
+
+/// A label of one blank is a label of no text, and only an empty one keeps the id.
+#[test]
+fn a_blank_label_shows_nothing_and_an_empty_one_keeps_the_id() {
+    let chart = chart("flowchart LR\nA@{ shape: doc, label: \" \" }\nB@{ label: \"\" }\nC@{ label: }");
+    assert_eq!(labels(&chart), [("A", ""), ("B", "B"), ("C", "C")]);
+}
+
+/// Mermaid takes what stands after the closing quote as a part of the label, which then shows no quotes.
+#[test]
+fn text_after_a_closing_quote_belongs_to_the_label() {
+    let chart = chart("flowchart LR\n  A[\"Quoted\" and more] --> B[Two]\nC(\"a (b)\"c)\nD{\"one\"\n two}");
+    assert_eq!(labels(&chart), [("A", "Quoted and more"), ("B", "Two"), ("C", "a (b)c"), ("D", "one\ntwo")]);
+    for text in ["A[\"a\" [b]]", "A[\"a\" \"b\"]", "A[\"a\" b|c]", "A[\"a\" b"] {
+        assert_eq!(refused(&format!("flowchart LR\n{text}")).line, Some(2), "{text}");
+    }
+}
+
+/// The form with a field before the text is a box with that text. The field is left out and counted.
+#[test]
+fn a_node_with_a_field_is_a_box_with_the_text_after_it() {
+    let chart = chart("flowchart LR\n  A[|borders:lr|Only the sides] --> B[Two]\nC[|borders:tb|\"a [b]\"]");
+    assert_eq!(labels(&chart), [("A", "Only the sides"), ("B", "Two"), ("C", "a [b]")]);
+    assert_eq!(chart.nodes[0].outline, Outline::Process);
+    assert_eq!(noted(&chart, "mermaid_metadata_ignored"), (2, vec!["borders".to_owned()]));
+    for text in ["A[|x]", "A[|borders|x]", "A[|:lr|x]", "A[|borders:|x]", "A[|borders:lr x]", "A[|borders:lr|x|y]"] {
+        let error = refused(&format!("flowchart LR\n{text}"));
+        assert_eq!(error.line, Some(2), "{text}: {error}");
+    }
+}

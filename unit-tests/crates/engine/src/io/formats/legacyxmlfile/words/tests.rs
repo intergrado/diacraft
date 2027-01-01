@@ -4,6 +4,11 @@ fn note(class: &str, count: u64, cases: &[&str]) -> Note {
     Note { class: class.to_owned(), count, cases: cases.iter().map(|case| (*case).to_owned()).collect(), libraries: Vec::new() }
 }
 
+/// The words of `note` as one sentence.
+fn sentence(note: &Note) -> Option<String> {
+    parts(note).map(|parts| parts.whole())
+}
+
 /// Every class has a sentence of its own, with every brace filled, for one and for several.
 #[test]
 fn every_class_the_reader_counts_has_its_words() {

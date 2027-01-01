@@ -22,11 +22,12 @@ fn a_connector_with_no_stand_in_has_no_lane() {
 }
 
 #[test]
-fn the_room_of_repeated_connectors_is_the_most_any_of_them_asks() {
-    let edges = [(0, 1), (1, 0), (0, 1), (2, 2)];
-    let clean = [(0, 1), (1, 0)];
-    assert_eq!(rooms(&edges, &[1.0, f64::NAN, 3.0, 9.0], &clean), [3.0, 0.0]);
+fn each_connector_between_two_shapes_is_a_line_with_its_own_room_and_lane() {
+    let edges = [(1, 0), (0, 1), (2, 2), (0, 1)];
+    let lines = lines(&edges);
+    assert_eq!(lines, [1, 3, 0], "by the shapes they join, those of the same two as given, and none for a shape joined to itself");
+    assert_eq!(rooms(&[1.0, f64::NAN, 9.0, -3.0], &lines), [0.0, 0.0, 1.0], "a room is that of its own connector");
     let one = |p: P| Lane { corners: vec![p], label: None };
-    let lanes = [one((1.0, 2.0)), one((3.0, 4.0))];
-    assert_eq!(as_given(&edges, &clean, &lanes), [one((1.0, 2.0)), one((3.0, 4.0)), one((1.0, 2.0)), Lane::default()]);
+    let lanes = vec![one((1.0, 2.0)), one((3.0, 4.0)), one((5.0, 6.0))];
+    assert_eq!(as_given(edges.len(), &lines, lanes), [one((5.0, 6.0)), one((1.0, 2.0)), Lane::default(), one((3.0, 4.0))]);
 }

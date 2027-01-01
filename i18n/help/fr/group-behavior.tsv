@@ -1,0 +1,158 @@
+# Translations of a help topic: context, English and translation, separated by tabs.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the French note of docs/translating.md and by i18n/app/locales/fr/glossary.tsv.
+# No other program's translated help, window or documentation was read.
+title	Change a group's members and behavior	Modifier un groupe et son comportement
+summary	Add a shape to a group, take one out or delete a part of it, and set with Behavior what a click or double click does and whether it takes dropped shapes.	Ajoutez une forme à un groupe ou retirez-en une, et réglez dans Comportement ce que fait un clic ou un double-clic et si le groupe accepte des dépôts.
+keywords	group, fill a group, color a group, colour a group, add to group, remove from group, member, take out of a group, delete a part, ungroup, behavior, group behavior, select, group first, members first, accept dropped shapes, add shape to groups on drop, snap to member shapes, edit text of group, resize, non-printing, handles, alignment box, developer, arrange, double click, double-click, go to page, display help, shapesheet	groupe, remplir un groupe, colorer un groupe, couleur, ajouter au groupe, retirer du groupe, membre, sortir d’un groupe, supprimer une partie, dégrouper, comportement, comportement du groupe, sélectionner, groupe d’abord, membres d’abord, accepter les formes déposées, aimanter aux formes membres, modifier le texte du groupe, redimensionner, ne pas imprimer, poignées, zone d’alignement, développement, organiser, double-clic, aller à la page, afficher l’aide, shapesheet
+para	A group keeps its shapes together. You can add a shape to a group or take one out without ungrouping it. The **Behavior** dialog sets how a shape, and above all a group, acts when you click it, drag it, drop another shape on it and snap to it.	Un groupe garde ses formes ensemble. Vous pouvez ajouter une forme à un groupe ou en retirer une sans le dégrouper. La boîte de dialogue **Comportement** règle comment une forme, et surtout un groupe, réagit quand vous cliquez dessus, la faites glisser, y déposez une autre forme ou vous aimantez dessus.
+heading	Add a shape to a group	Ajouter une forme à un groupe
+para	The [Group](ctl:ObjectsGroupMenu) menu on Home, Arrange holds the rows below. The **Group** menu of a shape's right-click menu has them too.	Le menu [Grouper](ctl:ObjectsGroupMenu), sous Accueil, Organiser, contient les éléments ci-dessous. Le menu **Grouper** du menu contextuel d’une forme les a aussi.
+item	Select the group together with the shapes you want in it. Hold **Shift** or **Ctrl** while you click them. To put a group into another group, select the other group first.	Sélectionnez le groupe avec les formes que vous voulez y mettre. Maintenez **Maj** ou **Ctrl** enfoncée pendant que vous cliquez dessus. Pour mettre un groupe dans un autre, sélectionnez l’autre groupe en premier.
+item	Choose **Group**, then [Add to Group](ctl:ObjectsAddToGroup).	Choisissez **Grouper**, puis [Ajouter au groupe](ctl:ObjectsAddToGroup).
+para	Each shape stays where it is. It becomes a part of the group, in front of the other parts, and the group's box grows to hold it.	Chaque forme reste où elle est. Elle devient une partie du groupe, devant les autres, et le cadre du groupe s’agrandit pour la contenir.
+para	When more than one group is selected, the first group you selected takes all the others, and they keep their own parts. The row is grayed unless a group is selected with at least one other shape.	Quand plusieurs groupes sont sélectionnés, le premier groupe que vous avez sélectionné prend tous les autres, et ceux-ci gardent leurs propres parties. L’élément est grisé sauf si un groupe est sélectionné avec au moins une autre forme.
+heading	Take a shape out of a group	Retirer une forme d’un groupe
+item	Click the group, then click the shape inside it, so that only that shape is selected.	Cliquez sur le groupe, puis sur la forme à l’intérieur, pour que seule cette forme soit sélectionnée.
+item	Choose **Group**, then [Remove from Group](ctl:ObjectsRemoveFromGroup).	Choisissez **Grouper**, puis [Retirer du groupe](ctl:ObjectsRemoveFromGroup).
+para	The shape stays where it is, just in front of the group it left, and the group's box fits what is left. When the group is itself a part of another group, the shape moves up into that one.	La forme reste où elle est, juste devant le groupe qu’elle a quitté, et le cadre du groupe s’ajuste à ce qui reste. Quand le groupe fait lui-même partie d’un autre groupe, la forme monte dans celui-ci.
+para	A group with one shape left is still a group. When you take out its last shape, or all its shapes together, the group goes: its shapes stand where it stood, in their order. One step of Undo brings the group back.	Un groupe auquel il reste une seule forme est encore un groupe. Quand vous retirez sa dernière forme, ou toutes ses formes à la fois, le groupe disparaît : ses formes restent là où il était, dans leur ordre. Une seule annulation ramène le groupe.
+para	DiaCraft refuses these, and the status bar says why:	DiaCraft refuse ce qui suit, et la barre d’état dit pourquoi :
+item	A group locked against changes to its parts takes no shape and gives none up. See [Lock and protect shapes](topic:locked-shapes#groups).	Un groupe dont les parties sont verrouillées ne prend aucune forme et n’en rend aucune. Voir [Verrouiller et protéger des formes](topic:locked-shapes#groups).
+item	A shape on a locked layer is not added or taken out, and a group that holds one does not change.	Une forme sur un calque verrouillé n’est ni ajoutée ni retirée, et un groupe qui en contient une ne change pas.
+item	A part that a stencil shape came with stays in it. A shape that you added yourself can be taken out again.	Une partie livrée avec une forme de gabarit y reste. Une forme que vous avez ajoutée vous-même peut en ressortir.
+item	A container that draws itself from parts keeps its parts. To put a shape in a container, see [Containers](topic:containers).	Un conteneur qui se dessine avec des parties garde ses parties. Pour mettre une forme dans un conteneur, voir [Conteneurs](topic:containers).
+item	A connector or a line cannot go into or out of a group that is flipped.	Un connecteur ou une ligne ne peut ni entrer dans un groupe retourné ni en sortir.
+heading	Delete a part of a group	Supprimer une partie d’un groupe
+item	Click the group, then click the part inside it, so that only that part is selected.	Cliquez sur le groupe, puis sur la partie à l’intérieur, pour que seule cette partie soit sélectionnée.
+item	Press **Delete**.	Appuyez sur **Suppr**.
+para	The rest of the group stays where it is. You can also delete a part that a stencil shape came with, such as the top of a cube. It stays deleted when you save the drawing and open it again, and when you copy the shape. Undo brings it back.	Le reste du groupe reste où il est. Vous pouvez aussi supprimer une partie livrée avec une forme de gabarit, comme le dessus d’un cube. Elle reste supprimée quand vous enregistrez le dessin et l’ouvrez de nouveau, et quand vous copiez la forme. Annuler la ramène.
+para	A part that a stencil shape came with is not copied or cut by itself. Select the whole shape instead.	Une partie livrée avec une forme de gabarit ne se copie pas et ne se coupe pas seule. Sélectionnez plutôt la forme entière.
+heading	Color a group	Colorer un groupe
+para	A fill, a line or a shadow that you give a group goes to its parts. A group that draws something itself takes it too: the front of a cube, or a box that holds shapes.	Un remplissage, une ligne ou une ombre que vous donnez à un groupe va à ses parties. Un groupe qui dessine lui-même quelque chose les prend aussi : la face avant d’un cube, ou une boîte qui contient des formes.
+para	The top and the side of a cube stay a little lighter and darker than its front. A part that you select by itself takes the color alone.	Le dessus d’un cube reste un peu plus clair que sa face avant, et son côté un peu plus foncé. Une partie que vous sélectionnez seule prend la couleur telle quelle.
+heading	The Behavior dialog	Boîte de dialogue Comportement
+item	Turn on the Developer tab in the Options dialog, if it is not shown.	Activez l’onglet Développement dans la boîte de dialogue Options, s’il n’est pas affiché.
+item	Select one or more shapes.	Sélectionnez une ou plusieurs formes.
+item	On the Developer tab, in the Shape Design group, choose [Behavior](ctl:ShapeBehavior).	Dans l’onglet Développement, groupe Conception de formes, choisissez [Comportement](ctl:ShapeBehavior).
+item	Change the boxes you want, then choose **OK**.	Changez les cases que vous voulez, puis choisissez **OK**.
+para	The tabs are Behavior, Double-Click, Connector, which shows only when every shape selected is a connector, and Placement.	Les onglets sont Comportement, Double-clic, Connecteur, qui n’apparaît que si toutes les formes sélectionnées sont des connecteurs, et Placement.
+para	The boxes are written in one step, so one undo takes them all back. **Cancel** or [Esc](key:Escape) changes nothing. A box that you did not change leaves each shape as it is. Every box is a cell of the shape, so the ShapeSheet shows the same values.	Les cases sont écrites en une seule étape : une seule annulation les défait toutes. **Annuler** ou [Échap](key:Escape) ne change rien. Une case que vous n’avez pas changée laisse chaque forme comme elle est. Chaque case est une cellule de la forme, et la ShapeSheet montre donc les mêmes valeurs.
+para	With several shapes selected, a box shows a dash if the shapes differ, and a press ticks it for all of them. A box that fits none of the shapes is grayed, and its tip says what it is for. A box that fits some of them is written to those shapes only.	Quand plusieurs formes sont sélectionnées, une case montre un tiret si les formes diffèrent, et un clic la coche pour toutes. Une case qui ne convient à aucune des formes est grisée, et son infobulle dit à quoi elle sert. Une case qui convient à certaines n’est écrite que pour celles-là.
+heading	The Behavior tab	Onglet Comportement
+cell	Group of boxes	Groupe de cases
+cell	Box	Case
+cell	What it does	Effet
+cell	Interaction style	Style d’interaction
+cell	Line (1-dimensional), Box (2-dimensional)	Ligne (à une dimension), Rectangle (à deux dimensions)
+cell	Makes the shape a line with two ends, or a box. See [Line or box](#line-or-box)	Fait de la forme une ligne à deux extrémités, ou un rectangle. Voir [Ligne ou rectangle](#line-or-box)
+cell	Selection highlighting	Surbrillance de la sélection
+cell	Show shape handles, Show control handles, Show alignment box	Afficher les poignées de la forme, Afficher les poignées de contrôle, Afficher la zone d’alignement
+cell	Which handles and which line a selected shape shows	Les poignées et la ligne que montre une forme sélectionnée
+cell	Resize behavior	Comportement au redimensionnement
+cell	Use group's setting, Reposition only, Scale with group	Utiliser le paramètre du groupe, Repositionner seulement, Mettre à l’échelle avec le groupe
+cell	How a shape follows the resizing of its group (see [Resizing a group](#resize))	La façon dont une forme suit le redimensionnement de son groupe (voir [Redimensionner un groupe](#resize))
+cell	Connector splitting	Coupure des connecteurs
+cell	Connector can be split by shapes, Shape can split connectors	Le connecteur peut être coupé par des formes, La forme peut couper des connecteurs
+cell	Whether a shape dropped on a connector cuts it in two	Si une forme déposée sur un connecteur le coupe en deux
+cell	Miscellaneous	Divers
+cell	Non-printing shape	Forme non imprimée
+cell	Leaves the shape out of a printout, a PDF and a picture of pixels	Laisse la forme hors de l’impression, d’un PDF et d’une image faite de pixels
+cell	Add shape to groups on drop	Ajouter la forme aux groupes au dépôt
+cell	The shape joins a group that takes drops when you let it go over the group	La forme rejoint un groupe qui accepte les dépôts quand vous la relâchez au-dessus de lui
+cell	Group behavior	Comportement du groupe
+cell	Selection	Sélection
+cell	What a click on a group picks: the group only, the group first and then a member, or the members first	Ce qu’un clic sur un groupe sélectionne : le groupe seul, le groupe d’abord puis un membre, ou les membres d’abord
+cell	Group data	Données du groupe
+cell	Where the group's own drawing stands: in front of its members, behind them or hidden	Où se tient le dessin du groupe lui-même : devant ses membres, derrière eux ou masqué
+cell	Edit text of group	Modifier le texte du groupe
+cell	Typing on the group goes to its own text, not to a member	Le texte saisi sur le groupe va dans son propre texte, pas dans celui d’un membre
+cell	Snap to member shapes	Aimanter aux formes membres
+cell	The members are targets for snap and glue, so a connector can join a member's point	Les membres sont des cibles du magnétisme et du collage : un connecteur peut donc rejoindre un point d’un membre
+cell	Accept dropped shapes	Accepter les formes déposées
+cell	The group takes the shapes you let go over it	Le groupe prend les formes que vous relâchez au-dessus de lui
+heading	Line or box	Ligne ou rectangle
+para	A line has two ends, a box has a frame. Changing the **Interaction style** leaves the shape drawn where it was, at the same size and angle.	Une ligne a deux extrémités, un rectangle a un cadre. Changer le **Style d’interaction** laisse la forme dessinée où elle était, avec la même taille et le même angle.
+item	A line takes its ends at the middles of its left and right sides, also when it is higher than wide.	Une ligne prend ses extrémités au milieu de ses côtés gauche et droit, même quand elle est plus haute que large.
+item	A connector glued to the shape lets go and stays where it was. Changing back does not glue it again.	Un connecteur collé à la forme s’en détache et reste où il était. Revenir au style d’avant ne le recolle pas.
+item	A connector or a guide keeps the way it is handled, and both choices are grayed.	Un connecteur ou un repère garde sa manière d’être manipulé, et les deux choix sont grisés.
+item	A box that a `GUARD` formula holds stays a box, and **Line (1-dimensional)** is grayed. The tip says why.	Un rectangle tenu par une formule `GUARD` reste un rectangle, et **Ligne (à une dimension)** est grisé. L’infobulle dit pourquoi.
+item	A line of a stencil, such as a wall or a pipe, can become a box.	Une ligne d’un gabarit, comme un mur ou un tuyau, peut devenir un rectangle.
+heading	The Double-Click tab	Onglet Double-clic
+para	This tab sets what a double click on a shape does. Choose one entry, then choose **OK**.	Cet onglet règle ce que fait un double-clic sur une forme. Choisissez une entrée, puis **OK**.
+cell	Entry	Entrée
+cell	What a double click does	Ce que fait un double-clic
+cell	Perform default action	Effectuer l’action par défaut
+cell	Edits the text of the shape. A group of your own, or one from a file, opens no text: press F2 to write on it	Modifie le texte de la forme. Un groupe à vous, ou venu d’un fichier, n’ouvre pas de texte : appuyez sur F2 pour y écrire
+cell	Perform no action	N’effectuer aucune action
+cell	Nothing	Rien
+cell	Edit shape's text	Modifier le texte de la forme
+cell	Edits the text of the shape	Modifie le texte de la forme
+cell	Open group in new window	Ouvrir le groupe dans une nouvelle fenêtre
+cell	For a group. It opens in [a window of its own](topic:windows-of-a-drawing#group)	Pour un groupe. Il s’ouvre dans [sa propre fenêtre](topic:windows-of-a-drawing#group)
+cell	Open shape's ShapeSheet	Ouvrir la ShapeSheet de la forme
+cell	Opens the ShapeSheet of the shape	Ouvre la ShapeSheet de la forme
+cell	Display help	Afficher l’aide
+cell	The words in the box are kept with the shape. DiaCraft opens no help file, and the status bar says so	Le texte de la zone est conservé avec la forme. DiaCraft n’ouvre aucun fichier d’aide, et la barre d’état le dit
+cell	Go to page	Aller à la page
+cell	Shows the page you choose. With **Open in new window**, it opens in a new window of the drawing	Affiche la page que vous choisissez. Avec **Ouvrir dans une nouvelle fenêtre**, elle s’ouvre dans une nouvelle fenêtre du dessin
+para	**Open group in new window** is grayed for a plain shape, and **Custom**, **OLE verb** and **Run macro** for every shape. DiaCraft starts no other program and runs no macros. A shape that holds one of these from a file keeps it until you choose another entry and choose **OK**.	**Ouvrir le groupe dans une nouvelle fenêtre** est grisé pour une forme simple, et **Personnalisé**, **Verbe OLE** et **Exécuter une macro** pour toutes les formes. DiaCraft ne lance aucun autre programme et n’exécute pas de macros. Une forme qui tient l’une de ces entrées d’un fichier la garde jusqu’à ce que vous en choisissiez une autre, puis **OK**.
+para	With several shapes selected that differ, no entry is marked, and **OK** writes nothing until you choose one. The choice is the `EventDblClick` cell of the shape.	Quand plusieurs formes sélectionnées diffèrent, aucune entrée n’est marquée, et **OK** n’écrit rien tant que vous n’en avez pas choisi une. Le choix est la cellule `EventDblClick` de la forme.
+heading	The Connector tab	Onglet Connecteur
+para	This tab shows when every shape selected is a connector. It sets how the connectors are routed and how their line jumps look.	Cet onglet s’affiche quand toutes les formes sélectionnées sont des connecteurs. Il règle le routage des connecteurs et l’aspect de leurs sauts aux croisements.
+cell	List	Liste
+cell	What it sets	Ce qu’elle règle
+cell	Style	Style
+cell	The routing style. **Page Default** follows the page	Le style de routage. **Valeur de la page** suit la page
+cell	Direction	Sens
+cell	The flow of an Organization Chart, Flowchart, Tree or Simple style, grayed for the others	Le sens des styles Organigramme, Logigramme, Arborescence et Simple, grisé pour les autres
+cell	Appearance	Aspect
+cell	Straight or curved legs, or the page's	Segments droits ou courbes, ou ceux de la page
+cell	Reroute	Rerouter
+cell	When a connector may take a new path	Quand un connecteur peut prendre un nouveau parcours
+cell	Add line jumps to	Ajouter les sauts à
+cell	Where the connector gets line jumps	Où le connecteur reçoit des sauts aux croisements
+cell	Style, under Line jumps	Style, sous Sauts aux croisements
+cell	The look of a jump	L’aspect d’un saut
+para	A list that the connectors differ on is blank, and **OK** leaves it as it is until you choose.	Une liste sur laquelle les connecteurs diffèrent est vide, et **OK** la laisse telle quelle tant que vous n’avez rien choisi.
+para	Where the connector crosses another, **Add line jumps to** says which of the two jumps:	Là où le connecteur en croise un autre, **Ajouter les sauts à** dit lequel des deux saute :
+item	**As page specifies**: the page's setting decides.	**Selon la page** : le réglage de la page décide.
+item	**Always**: this connector jumps, whatever the page says. When both connectors say Always, the page decides.	**Toujours** : ce connecteur saute, quoi que dise la page. Si les deux connecteurs ont Toujours, la page décide.
+item	**Always to other**: the other connector jumps in its place, unless that one is set not to.	**Toujours à l’autre** : l’autre connecteur saute à sa place, sauf s’il est réglé pour ne pas sauter.
+item	**To neither**: no jump at the crossing, whatever the other connector says.	**À aucun** : aucun saut au croisement, quoi que dise l’autre connecteur.
+item	**Never**: this connector never jumps. The other one still may.	**Jamais** : ce connecteur ne saute jamais. L’autre peut quand même sauter.
+heading	The Placement tab	Onglet Placement
+para	This tab sets how a layout places a shape, and what happens when you drop it on others.	Cet onglet règle la façon dont une disposition place une forme, et ce qui se passe quand vous la déposez sur d’autres.
+cell	Part	Partie
+cell	Choices	Choix
+cell	Placement behavior	Comportement de placement
+cell	Let the application decide, Lay out and route around, Do not lay out and route around	Laisser le programme décider, Disposer et contourner, Ne pas disposer ni contourner
+cell	Placement	Placement
+cell	Do not move during placement, Allow other shapes to be placed on top	Ne pas déplacer pendant le placement, Permettre de placer d’autres formes par-dessus
+cell	Move shapes on drop	Déplacer les formes au dépôt
+cell	Plow as page specifies, Plow no shapes, Plow every shape, Do not allow other shapes to move this shape away on drop	Écarter selon la page, N’écarter aucune forme, Écarter toutes les formes, Ne pas laisser d’autres formes écarter celle-ci au dépôt
+cell	Interaction with connectors	Interaction avec les connecteurs
+cell	Route through horizontally, Route through vertically	Traverser horizontalement, Traverser verticalement
+para	While **Let the application decide** is chosen, the other parts are grayed. Choose another behavior to use them.	Tant que **Laisser le programme décider** est choisi, les autres parties sont grisées. Choisissez un autre comportement pour les utiliser.
+para	DiaCraft keeps the placement and drop settings in the drawing, and its layout and drop do not act on them yet. It does read the two **Route through** boxes: a connector may then run through the shape.	DiaCraft garde les paramètres de placement et de dépôt dans le dessin, et sa disposition et son dépôt n’en tiennent pas encore compte. Il lit cependant les deux cases **Traverser** : un connecteur peut alors passer à travers la forme.
+para	To plow is to push other shapes aside when you drop this one on them. DiaCraft keeps your choice and pushes no shape yet:	Écarter, c’est pousser les autres formes de côté quand vous déposez celle-ci sur elles. DiaCraft garde votre choix et n’écarte encore aucune forme :
+item	**Plow as page specifies**: as **Move other shapes away on drop** in Page Setup says.	**Écarter selon la page** : comme le dit **Écarter les autres formes au dépôt** dans Mise en page.
+item	**Plow no shapes**: never, whatever the page says.	**N’écarter aucune forme** : jamais, quoi que dise la page.
+item	**Plow every shape**: always, whatever the page says.	**Écarter toutes les formes** : toujours, quoi que dise la page.
+para	A connector or a line has no placement behavior: the tab opens, and what is in it is gray. With both kinds selected, the tab shows and sets the other shapes only.	Un connecteur ou une ligne n’a pas de comportement de placement : l’onglet s’ouvre, et son contenu est grisé. Si les deux sortes sont sélectionnées, l’onglet ne montre et ne règle que les autres formes.
+heading	Resizing a group	Redimensionner un groupe
+para	When you size a group by its handles, or type a size for it, its parts follow. The **Resize behavior** of each part says how.	Quand vous redimensionnez un groupe par ses poignées, ou que vous saisissez sa taille, ses parties suivent. Le **Comportement au redimensionnement** de chaque partie dit comment.
+para	To size or turn one part alone, click the group and then the part. The part has its own handles, also in a group that is turned or flipped, and they lie as the part does. The group fits itself round its parts afterwards.	Pour redimensionner une seule partie ou la faire pivoter, cliquez sur le groupe, puis sur la partie. Elle a ses propres poignées, même dans un groupe pivoté ou retourné, et elles sont orientées comme elle. Le groupe s’ajuste ensuite autour de ses parties.
+para	Select such a part together with a shape outside the group, and one box goes round both, turned as the first one you selected. Drag a corner to size them all by one factor, or the rotation handle to turn the whole group with that shape.	Sélectionnez une telle partie avec une forme hors du groupe : un seul cadre entoure les deux, tourné comme la première que vous avez sélectionnée. Faites glisser un coin pour les redimensionner toutes d’un même facteur, ou la poignée de rotation pour faire tourner tout le groupe avec cette forme.
+item	**Scale with group**: the part gets bigger or smaller with the group.	**Mettre à l’échelle avec le groupe** : la partie grandit ou rapetisse avec le groupe.
+item	**Reposition only**: the part moves with the group and keeps its size. The group still comes to the size you asked for, so the part may stick out over its edge or stop short of it.	**Repositionner seulement** : la partie se déplace avec le groupe et garde sa taille. Le groupe prend quand même la taille demandée : la partie peut donc dépasser de son bord ou s’arrêter avant.
+item	**Use group's setting**: the part gets bigger or smaller with the group, as with **Scale with group**.	**Utiliser le paramètre du groupe** : la partie grandit ou rapetisse avec le groupe, comme avec **Mettre à l’échelle avec le groupe**.
+para	A connector or a line always follows by its two ends. A part whose size is held by a formula follows the formula.	Un connecteur ou une ligne suit toujours par ses deux extrémités. Une partie dont la taille est tenue par une formule suit la formule.
+para	When you group shapes, DiaCraft writes such formulas for them. Choose **Reposition only** for one, and DiaCraft turns its size formulas into plain numbers.	Quand vous groupez des formes, DiaCraft écrit de telles formules pour elles. Choisissez **Repositionner seulement** pour l’une d’elles, et DiaCraft change ses formules de taille en simples nombres.
+para	A part that you drag, move with the arrow keys or size by its handles goes on following the group from its new place and size. A number that you type for one part in **Size & Position** stays as you typed it: a part with a typed width keeps that width when you resize the group.	Une partie que vous faites glisser, déplacez avec les touches fléchées ou redimensionnez par ses poignées continue de suivre le groupe depuis sa nouvelle place et sa nouvelle taille. Un nombre que vous saisissez pour une partie dans **Taille et position** reste tel que vous l’avez saisi : une partie dont la largeur est saisie garde cette largeur quand vous redimensionnez le groupe.
+heading	Drop a shape into a group	Déposer une forme dans un groupe
+para	A shape joins a group when you let it go with the pointer inside the group's box. The group must have **Accept dropped shapes** ticked, and the shape **Add shape to groups on drop**.	Une forme rejoint un groupe quand vous la relâchez avec le pointeur dans le cadre du groupe. La case **Accepter les formes déposées** du groupe doit être cochée, et la case **Ajouter la forme aux groupes au dépôt** de la forme aussi.
+para	This holds for a shape you drag on the page and for a master from a stencil. The group is marked while the pointer is over it.	Cela vaut pour une forme que vous faites glisser sur la page et pour une forme mère d’un gabarit. Le groupe est marqué tant que le pointeur est au-dessus de lui.
+para	The shape joins as Add to Group adds it. The move and the joining are one undo step. Pasting, duplicating, the arrow keys, typed positions and the commands of a program place a shape and never join it. A connector, a line and a guide never join a group.	La forme rejoint le groupe comme avec Ajouter au groupe. Le déplacement et l’ajout forment une seule étape d’annulation. Le collage, la duplication, les touches fléchées, les positions saisies et les commandes d’un programme placent une forme sans jamais l’ajouter. Un connecteur, une ligne et un repère ne rejoignent jamais un groupe.
+para	A member that you drag out of its group stays a member, and the group's box grows to hold it. Use Remove from Group to take it out.	Un membre que vous faites glisser hors de son groupe en reste membre, et le cadre du groupe s’agrandit pour le contenir. Utilisez Retirer du groupe pour l’en sortir.
+heading	Members that a drag does not move	Membres qu’un glissement ne déplace pas
+para	The ShapeSheet cell `DontMoveChildren` of a group keeps its members where they are. A drag that starts on a selected member moves nothing, and the status bar says why. The arrow keys, **Size & Position**, Align and every command still move the member. Drag the group to move it with its members. The dialog has no box for this cell.	La cellule `DontMoveChildren` de la ShapeSheet d’un groupe garde ses membres où ils sont. Un glissement qui commence sur un membre sélectionné ne déplace rien, et la barre d’état dit pourquoi. Les touches fléchées, **Taille et position**, Aligner et toutes les commandes déplacent encore le membre. Faites glisser le groupe pour le déplacer avec ses membres. La boîte de dialogue n’a pas de case pour cette cellule.

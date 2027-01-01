@@ -38,12 +38,20 @@ The manager's own arrangement is marked.
 
 Select one position, then:
 
-- [Insert Picture](ctl:OrgChartPictureInsert), [Picture...](ctl:OrgChartPictureInsertOne) chooses a picture file and puts it on the position. PNG, JPEG, BMP, EMF and WMF are drawn.
+- [Insert Picture](ctl:OrgChartPictureInsert), [Picture...](ctl:OrgChartPictureInsertOne) chooses a picture file and puts it on the position. It takes PNG, JPEG, GIF, BMP, TIFF, EMF and WMF files. A GIF shows its first frame and a TIFF its first page.
 - [Change Picture](ctl:OrgChartPictureChange) puts another file in its place.
 - [Delete Picture](ctl:OrgChartPictureDelete) takes the picture away.
 - [Hide Picture](ctl:OrgChartPictureHide) hides the picture and keeps it. The box is ticked while it is hidden.
 
 With no position selected, or several, the tab says to select one position.
+
+[Multiple Pictures...](ctl:OrgChartPictureInsertMultiple), under Insert Picture, asks for a folder and puts each picture on the person it is named after. No position has to be selected.
+
+- Name each file after a person as the chart writes the name, with its type after it. `Ana Silva.jpg` is the picture of Ana Silva. Letter case does not count, so `ana silva.jpg` is Ana Silva's too.
+- Where two files are for one name, a file written exactly as the chart writes the name goes first.
+- Sub-folders, files of other types and files named after nobody are passed over.
+- The status bar says how many people got a picture and names those who did not. One [Ctrl+Z](key:Cmd+Z) takes all the pictures away.
+- The browser version cannot open a folder, so the control is grayed there: put the pictures on one at a time with Insert Picture.
 
 ## Shapes and data {#shapes}
 
@@ -51,14 +59,20 @@ With no position selected, or several, the tab says to select one position.
 
 [Import](ctl:OrgChartDataImport) builds a chart from a file of employees: see [Start a drawing from a template](topic:start-from-template#template-setup). [Compare](ctl:OrgChartDataCompare), in the Organization Data group, compares the positions of this chart with another version of it: see [Compare drawings](topic:compare-drawings#org).
 
+[Export](ctl:OrgChartDataExport), in the same group, saves the people of every page as a workbook or a CSV file, and Import reads either back with no columns to choose. For a spreadsheet program, choose the workbook, which serves it better than the CSV file.
+
+The columns are Unique_ID, Calendar, Department, E-Mail, Name, Telephone, Title, Reports_To and Master_Shape, then one for each other Shape Data field that a position shows.
+
+Export asks for a name and offers the name of the drawing, as a workbook first. The browser version downloads the file. The status bar says how many people the file has, and when an import would not take them all.
+
 Each layout, arrangement and change of picture is one step, so [Ctrl+Z](key:Cmd+Z) takes it back.
 
-## Greyed controls {#not-yet}
+## Grayed controls {#not-yet}
 
-These controls are greyed, and their tip says "Not available yet":
+These controls are grayed, and their tip says "Not available yet":
 
 - **Fit to Page** and **Synchronize**;
 - the Arrange group: **Move Further**, **Move Closer**, **Move**, **Move Left**, **Move Right** and **Show/Hide Subordinates**;
-- **Height**, **Width**, **Position Type**, **Multiple Pictures...** and **Export**.
+- **Height**, **Width** and **Position Type**.
 
 A position already on the page cannot be dragged onto a new manager.

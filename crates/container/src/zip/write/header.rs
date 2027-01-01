@@ -30,6 +30,7 @@ impl Header<'_> {
     }
 
     /// The local header (APPNOTE 4.3.7). The lengths were checked by [`Header::fits`] before the entry was written.
+    #[expect(clippy::cast_possible_truncation, reason = "every length fits a 16-bit field after `Header::fits` was checked before writing")]
     pub(super) fn local(&self, out: &mut Vec<u8>) {
         out.extend_from_slice(&0x0403_4B50u32.to_le_bytes());
         out.extend_from_slice(&self.needed.to_le_bytes());
@@ -47,6 +48,7 @@ impl Header<'_> {
     }
 
     /// The central row (APPNOTE 4.3.12) for a local header at `offset`.
+    #[expect(clippy::cast_possible_truncation, reason = "every length fits a 16-bit field after `Header::fits` was checked before writing")]
     pub(super) fn central(&self, offset: u32) -> Vec<u8> {
         let mut out = Vec::with_capacity(46 + self.name.len() + self.central_extra.len() + self.comment.len());
         out.extend_from_slice(&0x0201_4B50u32.to_le_bytes());

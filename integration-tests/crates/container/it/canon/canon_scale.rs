@@ -18,7 +18,7 @@ use diacraft_testkit_base::cost;
 const KEY: &[Name] = &[Name { ns: "", local: "n" }];
 
 const RULES: Rules = Rules {
-    keyed: &[Keyed { child: Name { ns: "", local: "c" }, key: KEY, fold: KeyFold::Exact }],
+    keyed: &[Keyed { child: Name { ns: "", local: "c" }, key: KEY, fold: KeyFold::Exact, ordered: false }],
     numbers: &[],
     lengths: &[],
     qnames: &[],

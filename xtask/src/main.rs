@@ -19,10 +19,11 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use xtask::ci::{Outcome, Step, names, run_steps};
+use xtask::test_step::{CompilerGate, run_tests};
 use xtask::{
-    cargo, code::fuzzcheck, code::i18n, code::kani, code::layers, code::sizes, code::stats, generators::icons, generators::langdata,
-    generators::previews, generators::stencils, has_cargo_tool, layout, metadata, pages::commands, pages::docs_check, pages::help, pages::parity,
-    release::assets, release::brands, release::deny, release::licenses, release::mcp, release::version, require_nextest, root, run,
+    cargo, code::fuzzcheck, code::i18n, code::kani, code::layers, code::sizes, code::stats, generators::blocks, generators::icons,
+    generators::langdata, generators::previews, generators::stencils, layout, metadata, pages::commands, pages::docs_check, pages::help,
+    pages::parity, release::assets, release::brands, release::deny, release::licenses, release::mcp, release::version, root, run,
 };
 
 const USAGE: &str = "\
@@ -35,7 +36,9 @@ commands:
                   site, deny, licenses --check, parity --check, layers, stencils --check, previews --check, wasm (stops at the first
                   failure; prints
                   a `CI summary:` block). --list prints the names of the steps, one a line, and runs nothing
-  test            the workspace tests under cargo-nextest (needed: `cargo install cargo-nextest --locked --version 0.9.152`), then the doctests
+  test            the workspace tests under cargo-nextest (needed: `cargo install cargo-nextest --locked --version 0.9.152`), then the doctests.
+                  With DIACRAFT_SMALL_MACHINE=1, as ci.yml sets it, the biggest crates and test programs are compiled one at a time, each with no
+                  other compiler beside it (docs/development.md, \"CI\")
   fuzz-check      type-check every fuzz crate (a folder named fuzz, a `cargo-fuzz = true` line, or a dependency on libfuzzer-sys) with
                   `cargo check --all-targets --all-features` and `--cfg fuzzing` on the stable toolchain: no nightly, no sanitizer, no C++
                   build of libFuzzer (an empty stand-in library is named by CUSTOM_LIBFUZZER_PATH). Each crate's Cargo.lock is made from
@@ -57,10 +60,14 @@ commands:
                   hold the help tree (`help/`) to the rules of its format with the parser the program reads it with: each topic reads within its limits and its
                   header is complete, ids are unique, named by their file, and none that was published is lost, every `topic:` link and `#anchor` resolves, every
                   `ctl:` names a ribbon control and every `cmd:` a registered command, every topic is in a section or `unlisted`, the tips table and the help map name
-                  only controls, commands, places and topics that exist, the sites a link may open are the site's own, and the words follow the rules of `brands`;
+                  only controls, commands, places and topics that exist, the sites a link may open are the site's own, the words follow the rules of `brands`, and the spelling is American;
                   each problem is printed as `file:line: what`. `check` then fails on a page of the website that is not what its topic makes. `--write` runs the check
                   and writes the website's help pages and guides (`site/help/`, `site/guides/`) and `help/published.txt`; run `site --write` after it. `help` alone is
                   this text
+  blocks --source <FILE> [--check]
+                  write the table of Unicode's blocks of `diacraft-fonts` (crates/fonts/src/blocks/table.rs) from the Blocks.txt of the Unicode Character Database
+                  that xtask/src/generators/blocks.rs pins, under the Unicode License V3. It reads the file you give it and fetches nothing; --check writes
+                  nothing and fails when the committed table is not what the file gives. Not part of ci
   langdata --cldr <DIR> --icu <DIR> [--i18n-source <FILE>] [--check]
                   write the five generated tables of `diacraft_doc::lang` (crates/doc/src/lang: lcid.rs, names.rs, quotes.rs, scripts.rs, weekdays.rs): LCID
                   numbers and language tags from ICU4C's locmap.cpp, English names of languages, quotation marks, likely scripts and the first day of each region's
@@ -100,11 +107,22 @@ commands:
                   dictionary or archive format) has a row in ATTRIBUTION.md, and that every Rust file a row names is in the repository
   brands          check that user-visible text (labels, params docs, MCP, packaging) names no other vendor's products; fails on
                   any file that names another project's brand, link or app id (a few listed lines excepted)
-  i18n [extract|check|report]
-                  the words of the ribbon and of Options, Language that are translated: `extract` writes `i18n/app/source.tsv` from the lookup macros of
-                  `crates/ui-egui/src`, and `check` (the default) fails when that list is stale or when a word of the ribbon is written outside a macro
-                  (`i18n/app/lint-allow.txt` lists the lines that may); `report` says, for each offered language, which rows of the list its
-                  catalog lacks and which rows it holds that the list has not, and never fails
+  i18n [extract|check|report|release]
+                  the words of the window that are translated: `extract` writes `i18n/app/source.tsv` from the lookup macros of `crates/ui-egui/src`
+                  and from the reasons a person can meet: the words inside the reason calls of the engine and the window, and those of the errors that
+                  the files of `i18n/app/reasons.txt` define. `check` (the default) fails when that list is stale, when a word of a judged file is
+                  written outside a macro (`i18n/app/lint-allow/` lists the lines that may, `i18n/app/not-yet/` the places not judged yet), when a
+                  row's English is in British spelling, or when a reason is written so that no row can stand for it, naming its file and line
+                  (`i18n/app/not-yet/reasons-*.txt` lists the places not judged yet, `i18n/app/english/` the texts that only programs meet); `report` says, for each offered
+                  language, which rows of the list its catalog lacks and which rows it holds that the list has not, and never fails; `release` fails
+                  on those rows and on a place not judged yet. Both judge the help and the website too (`i18n/help/`, `i18n/site/`): `release` holds
+                  every piece of a topic and a page to a row in each language that has the help translated or the website published
+  i18n sheet <code> <FILE> | fill <code> <FILE> | currencies --cldr <DIR> [--check]
+                  to translate a catalog: `sheet` writes the rows a language lacks, numbered; `fill` reads lines `number<TAB>translation` and writes
+                  the catalog, or refuses with each line's number and writes nothing; `currencies` writes the names of currencies of Unicode CLDR
+                  into the nine catalogs (`--check`: writes nothing and fails naming each catalog that differs)
+  i18n sheet <code> <FILE> --help [<topic>…] --site [<page>…] | fill <code> <FILE> --help | --site
+                  the same for the help and the website: the sheet holds each lacking piece once, with the window's word for each name it says
   docs            check ROADMAP.md and docs/*.md for repeated table rows and stacked status lines, and that only the nine scored docs
                   have a status line, which holds their review date alone (`> **Last reviewed:** YYYY-MM-DD`): no `Last updated`
                   date, no `**Change:**` list and no history, which git records. Then check every Markdown page against the
@@ -113,12 +131,13 @@ commands:
                   warning, printed by page and kind. Last, fail when the harness table of docs/proofs.md is not what
                   `kani --list --check` finds
   commands --write | --check
-                  the command tables of docs/commands/, from the source: the engine's `cmd!` tables and the window's `UI_COMMANDS` (nothing is built).
+                  the command tables of docs/commands/, from the source: the engine's `cmd!` tables and the window's command tables (nothing is built).
                   --write writes each page's generated block and the index's count line, and creates a missing page; --check fails, naming each, on a
                   page that is not what the code makes, a module of the engine's commands on no page or on two (docs/commands/groups.tsv), an id that
                   appears twice, a page of the folder the map does not name, and a hand-written `Results` table that names an unknown id or leaves one out
   site [--write|--release|--web [--dist DIR] [--out DIR] [--app-out DIR] [--app-url URL] [--stencils DIR] [--module FILE]]
-                  check the static website; --write refreshes generated links and metadata (the pages' links to the app take app_url of site.json); --release
+                  check the static website, its links and metadata and the American spelling of the pages written by hand; --write refreshes generated links and
+                  metadata (the pages' links to the app take app_url of site.json); --release
                   also checks release settings; --web also makes the two sites the website is: the pages (site/ with its links to the app at app_url, or at
                   --app-url / DIACRAFT_APP_URL for a preview on this machine) in the pages' folder (--out, dist/site when none), and the web app
                   (`trunk build --release` in apps/diacraft-web, or the finished build in DIR) at the root of a folder of its own (--app-out, dist/app when
@@ -141,7 +160,8 @@ commands:
   web-dpr [DIR]   the built web app (DIR, or dist/app from `site --web`) in a headless Chrome or Chromium (the program on the PATH, or CHROME; extra
                   arguments in CHROME_ARGS) at device scale factors of 1, 1.5, 2 and 3, a phone-sized page at 3, and a running app that is resized: serves
                   DIR on a loopback port, drives the browser over the DevTools protocol (`Emulation.setDeviceMetricsOverride`), and fails when the canvas
-                  has not its CSS size times the ratio in pixels, which is a window laid out for part of the page. Needs the browser, so it is no step of ci
+                  has not its CSS size times the ratio in pixels, which is a window laid out for part of the page. Then it looks at the card of a stopped program, and draws, hides the page, ends the
+                  tab and looks for the recovery copy in the next visit. Needs the browser, so it is no step of ci
   deny            cargo deny check licenses bans sources, then advisories (deny.toml; fails when cargo-deny is not installed; with no network
                   the advisories run against the copy of the database on the machine, and fail when there is none)
   licenses [--check]
@@ -160,11 +180,14 @@ commands:
   parity [--check]
                   recompute the summary in docs/parity-checklist.md; --check fails when it is out of date, when the
                   file does not exist, when a line under `## Rows` (to the next `#` or `##` heading) that holds a `|`
-                  is not a row it can read (or a header with its separator), and when there are no rows
+                  is not a row it can read (or a header with its separator), when there are no rows, and when the page
+                  of evidence (docs/parity-evidence.md) lacks the row of a feature scored D or P, scores one otherwise,
+                  holds a row of no feature or counts an area's scored rows wrongly
   wasm            cargo clippy -D warnings --target wasm32-unknown-unknown for the crates of layer 5 or lower, ui-egui
                   and the web app (\"nothing to check\" until they exist)
   stats [--exact] count tests and lines per crate (--exact: ask the test harness via `-- --list`)
-  stencils [--write | --out <DIR> | --check]
+  stencils [--write | --out <DIR> | --sheets <DIR> | --check]
+                  --sheets draws the website's picture of the shapes of each stencil into DIR (at most 30,000 bytes each) and writes nothing else. Else it:
                   make the pre-built stencil files (one .diacraft-stencil for each built-in stencil outside the basic ones, and files.tsv, their table) and
                   the stencil index, by running apps/diacraft-stencil-gen: into <target>/stencils, with a copy beside each built diacraft, and the committed
                   index (crates/engine/stencil-index) made what the run wrote, with the stencil list of docs/stencils.md and the count line of README.md; or into
@@ -190,11 +213,16 @@ fn help_command(rest: &[&str]) -> Result<(), String> {
 }
 
 fn main() -> ExitCode {
+    // Cargo starts the copy of this program that the test step makes as its compiler wrapper: its arguments are a compiler call, not a command.
+    if let Some(gate) = CompilerGate::running() {
+        let call: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
+        return gate.compile(&std::env::var("CARGO_PKG_NAME").unwrap_or_default(), &call);
+    }
     let args: Vec<String> = std::env::args().skip(1).collect();
     let rest: Vec<&str> = args.iter().skip(1).map(String::as_str).collect();
     let result = match args.first().map(String::as_str) {
         Some("ci") => cmd_ci(&rest),
-        Some("test") => without_arguments("test", &rest, || cmd_test().and_then(|()| cmd_doctests())),
+        Some("test") => without_arguments("test", &rest, || run_tests().and_then(|()| cmd_doctests())),
         Some("fuzz-check") => without_arguments("fuzz-check", &rest, || report("fuzz check", fuzzcheck::run())),
         Some("kani") => kani::parse_request(&rest).and_then(|request| match request {
             kani::Request::Prove(jobs) => report("kani", kani::prove(jobs)),
@@ -205,6 +233,7 @@ fn main() -> ExitCode {
             kani::Request::WritePage => kani::write_page(&root(), kani::MIN_CRATES),
             kani::Request::CheckPage => kani::check_page(&root(), kani::MIN_CRATES),
         }),
+        Some("blocks") => blocks::run(&root(), &rest),
         Some("langdata") => langdata::run(&root(), &rest),
         Some("icons") => icons::run(&root(), &rest),
         Some("layers") => cmd_layers(&rest),
@@ -214,7 +243,10 @@ fn main() -> ExitCode {
         Some("brands") => without_arguments("brands", &rest, || brands::data::run_with_floor(&root())),
         Some("docs") => without_arguments("docs", &rest, || docs_check::cli(&root())),
         Some("commands") => commands::run(&root(), &rest),
-        Some("i18n") => i18n::run(&root(), &rest),
+        Some("i18n") => {
+            let root = root();
+            i18n::run_with(&root, &rest, &|| site::page_pieces(&root))
+        }
         Some("site") => site::run(&root().join("site"), &rest),
         Some("deploy-check") => site::deploy_check(&rest),
         Some("web-dpr") => site::web_dpr(&root(), &rest),
@@ -365,17 +397,6 @@ fn cmd_wasm() -> Result<Outcome, String> {
     Ok(Outcome::Ok)
 }
 
-/// The workspace's unit and integration tests, without examples (clippy still checks those).
-/// nextest runs each test in its own process, in parallel across all test binaries.
-fn cmd_test() -> Result<(), String> {
-    const TARGETS: [&str; 3] = ["--lib", "--bins", "--tests"];
-    require_nextest(has_cargo_tool("nextest"), || {
-        let mut c = cargo();
-        c.args(["nextest", "run", "--workspace"]).args(TARGETS);
-        run(c, "cargo nextest run --workspace --lib --bins --tests")
-    })
-}
-
 /// The doctests, which nextest doesn't run.
 fn cmd_doctests() -> Result<(), String> {
     let mut c = cargo();
@@ -407,7 +428,7 @@ fn cmd_ci(rest: &[&str]) -> Result<(), String> {
         ("clippy", Box::new(|| cargo_step(&["clippy", "--workspace", "--all-targets", "--keep-going", "--", "-D", "warnings"]))),
         ("fuzz check", Box::new(fuzzcheck::run)),
         ("kani check", Box::new(kani::check)),
-        ("test", Box::new(|| cmd_test().map(|()| Outcome::Ok))),
+        ("test", Box::new(|| run_tests().map(|()| Outcome::Ok))),
         ("doctest", Box::new(|| cmd_doctests().map(|()| Outcome::Ok))),
         ("assets", Box::new(|| assets::run(&root()).map(|()| Outcome::Ok))),
         ("brands", Box::new(|| brands::data::run_with_floor(&root()).map(|()| Outcome::Ok))),

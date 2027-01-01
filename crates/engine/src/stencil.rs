@@ -1,7 +1,6 @@
 //! The built-in stencils and their masters. [`stencils`] is the one list a command, a query or a window reads: the shipped stencils
 //! (`StencilSpec::shipped`) of the first batches and of each family (`family.rs`), in the Shapes window's order. A shipped program holds the tables
-//! of the basic set alone; the others compile with the feature `stencil-tables`, and their stencils are descriptors of the stencil index
-//! (`docs/architecture.md`, "Built-in stencils").
+//! of the basic set alone; the others compile with the feature `stencil-tables`, and their stencils are descriptors of the stencil index (`docs/architecture.md`, "Built-in stencils").
 //!
 //! A master is data ([`MasterSpec`]): an outline, its connection points and its extras (`dress::More`), drawn in DiaCraft's own plain geometry after
 //! and the recipes of `docs/design/decorative-sets/0.2.6/MANIFEST.md`. A
@@ -27,28 +26,34 @@ mod scaled_macro {
     }
 }
 
+pub mod contact_sheet;
 pub mod store;
 
+#[cfg(feature = "stencil-tables")]
+mod art;
 mod build;
 pub(crate) mod catalogue;
 mod cell_values;
+mod connection_rows;
 pub(super) mod families;
 pub(crate) mod hooks;
 #[cfg(feature = "stencil-tables")]
 pub(crate) mod icon_data;
+mod listed_sizes;
 mod master_parts;
 mod master_spec;
-mod model;
+pub(crate) mod model;
+mod open_by_default;
+mod packed;
 mod room;
 mod stencil_spec;
 mod text_box;
 
-pub use bring::{Identity, Refusal, find_same_master};
+pub use bring::{Identity, NotBrought, Refusal};
 pub use callout::{CalloutStyle, STYLES as CALLOUT_STYLES};
-pub use catalogue::index;
-pub use catalogue::quick;
-pub use catalogue::work;
+pub use catalogue::{index, quick, work};
 pub use cell_values::number_text;
+pub use hooks::dims::tile_cells;
 pub use master_spec::{MasterSpec, ensure_master, ensure_master_in, find_master};
 pub use meta::{Size, Units};
 pub use model::tree;
@@ -62,18 +67,20 @@ pub use opened::{
 pub use search::{MAX_KEYWORD_BYTES, MAX_LISTED, MAX_QUERY_CHARS, MAX_QUERY_WORDS, MAX_SEARCHED_BYTES, MAX_SEARCHED_MASTERS, MAX_WORD_CHARS};
 pub use search::{Outcome as SearchOutcome, Stop as SearchStop};
 pub use stencil_spec::{FLOWCHART_NAME, STENCIL_NAME, StencilSpec};
-pub use store::MasterError;
-pub use store::bundled_rows;
 #[cfg(feature = "stencil-tables")]
 pub use store::files;
+pub use store::{MasterError, bundled_rows};
 pub use text_box::{text_box_click_offset, text_box_size};
 pub use tree::{Folder, MAX_FOLDER_DEPTH};
 
-pub(crate) use bring::{Brought, bring_master};
+pub(crate) use bring::{Brought, Companion, Identities, Lasting, Way, add_brought_with, bring_master, renew_changed};
 pub(crate) use cell_values::{length, length_cell, length_formula, plain, share, text_cell};
 pub(crate) use editable::NEW_STENCIL_TYPE;
 pub(crate) use families::drawn::xfunc;
 pub(crate) use instance::{MAX_LISTED_MEMBERS, OpenedDrop, drop_opened, drop_opened_following, drop_own};
+use listed_sizes::observed_json;
+pub(crate) use listed_sizes::size_for;
+pub(crate) use open_by_default::default_open_ids;
 pub(crate) use opened::{IconError, MAX_LISTED_MASTERS, MasterEntry};
 pub(crate) use search::{Query as SearchQuery, answer as search_answer, search as search_stencils};
 use std::sync::Arc;
@@ -81,13 +88,15 @@ pub(crate) use stencil_spec::{FLOWCHART_ID, STENCIL_ID};
 pub(crate) use text_box::TEXT_BOX_HEIGHT;
 
 use basic::MASTERS;
-pub(crate) use bring::{Copying, bring_shapes, guid_key, left_out_words, used_by};
+pub(crate) use bring::{
+    Copying, MAX_PATTERNS, StyleSheets, StyleWalk, bring_shapes, find_same_master, guid_key, left_out_words, masters_called, used_by,
+};
 use build::put;
 pub(crate) use callout::find_style as find_callout_style;
-pub(crate) use callout::{CALLOUT_HEIGHT, CALLOUT_TEXT, CALLOUT_WIDTH, CalloutFrame, callout_shape, free_tip_cells, tied_tip_cells};
-use catalogue::records;
-use catalogue::search;
+pub(crate) use callout::{CALLOUT_HEIGHT, CALLOUT_TEXT, CALLOUT_WIDTH, CalloutFrame, TIP_X, callout_shape, free_tip_cells, tied_tip_cells};
 use catalogue::subject_words;
+use catalogue::{records, search};
+use connection_rows::{box_ratios, connection_section, connections, connections_at};
 use diacraft_doc::{Cell, Document, Links, Master, Row, Section, Shape, Sheet, Value};
 pub(crate) use drawn::{DrawnFrame, drawn_line_shape, drawn_shape};
 pub(crate) use dress::{CharRow, Dress, FieldDef, FieldKind, FieldText, More, PartKind, Role, TextSpec, join_page_data};
@@ -116,6 +125,8 @@ use families::drawn::embellishments;
 use families::drawn::family_galleries;
 #[cfg(feature = "stencil-tables")]
 use families::drawn::family_garden;
+#[cfg(feature = "stencil-tables")]
+use families::drawn::family_plumbing;
 #[cfg(feature = "stencil-tables")]
 use families::drawn::family_residential;
 #[cfg(feature = "stencil-tables")]
@@ -156,6 +167,7 @@ use families::tables::family_engineering_process;
 #[cfg(feature = "stencil-tables")]
 use families::tables::family_extras;
 use families::tables::family_flowchart;
+pub(crate) use families::tables::family_flowchart::flow_line::dress_as_flow;
 use families::tables::family_general;
 #[cfg(feature = "stencil-tables")]
 use families::tables::family_icons;
@@ -188,14 +200,14 @@ use kit::SIDES;
 pub(crate) use look::{ConnectorLook, Flag, LineEnd, Route};
 use master_spec::MAX_BRING_DEPTH;
 pub(crate) use master_spec::{
-    builtin_master_id, builtin_of_master, builtin_of_shape, drops_as_group, drops_filled, find_any, is_builtin_guid, stencil_of_guid,
+    builtin_of_master, builtin_of_shape, drops_as_group, drops_filled, ensure_master_by, find_any, known_master, own_named, stencil_of_guid,
     stencil_of_imported,
 };
-pub(crate) use meta::{ActionRow, Catalog, Points, Sizes, UserRow, UserValue, mm};
-use model::{bands, drawn, line_ends, meta, names, picture, pool_data, unique};
-pub(crate) use model::{dress, family, group_master, kit, look, maths, refs, scale};
+pub(crate) use meta::{ActionRow, Catalog, Pattern, Points, Sizes, UserRow, UserValue, mm};
+use model::{bands, drawn, flow_data, line_ends, meta, names, picture, unique};
+pub(crate) use model::{dress, family, group_master, kit, look, maths, pool_data, refs, scale, theme_call, word_places, words_height};
 pub(crate) use names::master as master_name;
-pub(crate) use opened::{Listing, Remade, note_model_parse};
+pub(crate) use opened::{LazyFile, Listing, Remade, note_model_parse};
 pub(crate) use picture::picture_shape;
 use room::Room;
 use stencil_spec::{ARROWS_ID, BASIC_STENCIL, FLOWCHART_STENCIL, shipped_stencils};
@@ -209,7 +221,7 @@ pub(crate) use store::link_frame;
 pub(crate) use store::master_add;
 use store::opened;
 use text_box::TextBox;
-pub(crate) use text_box::{text_box_shape, text_transform_cells};
+pub(crate) use text_box::{sides, text_box_shape, text_transform_cells};
 pub(crate) use unique::{prefix_key, renewed, unique_id_for};
 
 /// The `ID` of the one shape in each master's part. Shapes in master parts have an `ID` of at least 4 in
@@ -330,7 +342,7 @@ struct Co {
     rs: f64,
 }
 
-/// A connection point of a master: where it sits, and the way a connector leaves it.
+/// A connection point of a master: where it sits and the direction of its cells, into the shape (0, 0 for no direction), or out of it for a line, which has no inside.
 #[derive(Clone, Copy, Debug)]
 struct Point {
     x: Co,
@@ -409,6 +421,11 @@ impl Co {
         Co { w: self.w + o.w, h: self.h + o.h, min: self.min + o.min, k: self.k + o.k, rad, rs }
     }
 
+    /// The fixed lengths of the coordinate multiplied by `ratio`.
+    fn scaled(self, ratio: f64) -> Co {
+        if ratio == 1.0 { self } else { Co { k: self.k * ratio, rad: self.rad * ratio, ..self } }
+    }
+
     /// The value at a box of `width` by `height`.
     fn value(self, width: f64, height: f64) -> f64 {
         let least = width.min(height);
@@ -476,20 +493,6 @@ impl Co {
     }
 }
 
-/// [`drops_filled`] as the tables answer it: what the generator writes into the index. No master of the basic set is one.
-#[cfg(feature = "stencil-tables")]
-fn tables_drop_filled(spec: &MasterSpec) -> bool {
-    family_extras::drops_filled(spec)
-        || family_network::drops_filled(spec)
-        || family_maps_site::drops_filled(spec)
-        || family_infographics::drops_filled(spec)
-}
-
-#[cfg(not(feature = "stencil-tables"))]
-fn tables_drop_filled(_: &MasterSpec) -> bool {
-    false
-}
-
 /// A share `w` of `Width`.
 const fn fw(w: f64) -> Co {
     Co { w, h: 0.0, min: 0.0, k: 0.0, rad: 0.0, rs: 0.0 }
@@ -544,18 +547,12 @@ pub fn stencils() -> &'static [StencilSpec] {
     catalogue::current().stencils()
 }
 
-/// The ids of the stencils a new session has open, in catalogue order: the shipped ones that are open by default.
-pub(crate) fn default_open_ids() -> Vec<&'static str> {
-    default_open_among(stencils())
-}
-
 /// Every master of every shipped stencil. A hidden master (the custom line ends) is in no stencil and so is not here (`find_any` finds it).
 pub fn all_masters() -> impl Iterator<Item = &'static MasterSpec> {
     catalogue::current().masters()
 }
 
-/// What `stencil.list` answers about the built-in stencils: `{stencils: [{id, name, builtin: true, masters: [{id, name, width, height,
-/// connection_points}]}]}`, the sizes in inches. The stencils a session has opened come after them: [`list_with`].
+/// What `stencil.list` answers about the built-in stencils, the sizes in inches. The stencils a session has opened come after them: [`list_with`].
 pub fn list() -> serde_json::Value {
     list_with(&OpenedStencils::new())
 }
@@ -603,6 +600,7 @@ fn open_builtin_json(s: &StencilSpec) -> serde_json::Value {
     let mut entry = builtin_json(s);
     if let Some(map) = entry.as_object_mut() {
         map.insert("masters".to_owned(), serde_json::Value::Array(masters));
+        s.say_awaited(map);
         if !patterns.is_empty() {
             map.insert("patterns".to_owned(), serde_json::Value::Array(patterns));
         }
@@ -612,9 +610,8 @@ fn open_builtin_json(s: &StencilSpec) -> serde_json::Value {
     entry
 }
 
-/// The title a list that shows no folder gives a built-in stencil (the open stencils of `stencil.list`, the groups of a search):
-/// its own, and where another shipped stencil has the same title, the name of the folder it stands in, in brackets after it (Common Icons (Software) and Common
-/// Icons (Wireframe)). The More Shapes menu shows the folders and keeps the title as it is.
+/// The title a list that shows no folder gives a built-in stencil (the open stencils of `stencil.list`, the groups of a search): its own, and where another
+/// shipped stencil has the same title, its folder in brackets after it (Common Icons (Software) and Common Icons (Wireframe)). The More Shapes menu shows the folders and keeps the title.
 pub(crate) fn title_in_list(s: &StencilSpec) -> String {
     if stencils().iter().any(|other| other.id != s.id && other.name == s.name) {
         format!("{} ({})", s.name, s.folder.name)
@@ -634,17 +631,6 @@ fn builtin_json(s: &StencilSpec) -> serde_json::Value {
     value
 }
 
-/// Makes the entry `value` of a built-in master, as `stencil.list`, `stencil.quick` and `stencil.search` list one, say the size a drop on a page of `units` has: only a master
-/// with a US and a metric size changes, which its entry says (`variants`, both sizes: [`master_json`]), so that sizing a list looks no master up.
-pub(crate) fn size_for(value: &mut serde_json::Value, units: Units) {
-    let Some(map) = value.as_object_mut() else { return };
-    let Some(size) = map.get("variants").and_then(|v| v.get(units.word())) else { return };
-    let (Some(width), Some(height)) = (size.get("width").cloned(), size.get("height").cloned()) else { return };
-    map.insert("width".into(), width);
-    map.insert("height".into(), height);
-    map.insert("units".into(), serde_json::json!(units.word()));
-}
-
 /// [`master_json`] for the listing of `stencil`: a member with something that differs there says `member_of` (the stencil a drop must name, so that the drop is this stencil's) and that stencil's
 /// observed sizes.
 fn master_json_in(stencil: &StencilSpec, m: &MasterSpec) -> serde_json::Value {
@@ -662,26 +648,13 @@ fn master_json_in(stencil: &StencilSpec, m: &MasterSpec) -> serde_json::Value {
     value
 }
 
-/// The sizes a source gives that make no variant: `{us?: {width, height}, metric?: {..}}`; `None` for none and for variants, which a listing says as `variants`.
-fn observed_json(sizes: Sizes) -> Option<serde_json::Value> {
-    let Sizes::Observed { us, metric } = sizes else { return None };
-    let size = |s: Size| serde_json::json!({ "width": s.width, "height": s.height });
-    let mut map = serde_json::Map::new();
-    for (word, held) in [(Units::Us.word(), us), (Units::Metric.word(), metric)] {
-        if let Some(held) = held {
-            map.insert(word.to_owned(), size(held));
-        }
-    }
-    (!map.is_empty()).then_some(serde_json::Value::Object(map))
-}
-
 /// A built-in master as `stencil.list` and `stencil.search` list it: `{id, name, width, height, connection_points}`; `one_d` for a connector or a one-dimensional figure, with `ends:
 /// {begin, end, pattern}` (the line-end numbers and the pattern its cells resolve to: the window draws a tile from them); `part` for one whose drop is put in a structure (a Swimlane, a
 /// Separator), `report` (the report's id) for a report master, and `autoconnect: false` for one that is no connector and that the AutoConnect strip never offers (a part, or a master of a stencil that does not feed the strip).
 fn master_json(m: &MasterSpec) -> serde_json::Value {
     work::entry();
     // A master of a stencil the scale table holds is listed at the size a drop makes, in drawing units; every other at its own, as before.
-    let (width, height) = if m.is_scaled() { m.size_in(Units::Us) } else { (m.width, m.height) };
+    let (width, height) = if m.is_scaled() || m.has_unit_sizes() { m.size_in(Units::Us) } else { (m.width, m.height) };
     let mut value = serde_json::json!({ "id": m.id, "name": m.name, "width": width, "height": height, "connection_points": m.point_count() });
     if let Some(map) = value.as_object_mut() {
         if m.has_unit_sizes() {
@@ -989,30 +962,6 @@ pub(crate) fn caps_problem(spec: &MasterSpec) -> Option<String> {
     (!said.is_empty()).then(|| format!("{}: {}", spec.id, said.join(", ")))
 }
 
-/// The `Connection` section: a row for each point, `IX` 0 up, at most [`MAX_POINTS`].
-fn connections(spec: &MasterSpec) -> Section {
-    connections_at(spec, (spec.width, spec.height))
-}
-
-/// [`connections`] for a box of `size`.
-fn connections_at(spec: &MasterSpec, size: (f64, f64)) -> Section {
-    connection_section(spec.points, size, Factor::Shape)
-}
-
-/// The `Connection` section of `points` in a box of `w` by `h`; a fixed distance in one follows the drop scale by the factor `of` reads.
-fn connection_section(points: &[Point], (w, h): (f64, f64), of: Factor) -> Section {
-    let mut section = Section::new("Connection", None);
-    for (i, p) in points.iter().take(MAX_POINTS).enumerate() {
-        let ix = u32::try_from(i).unwrap_or(u32::MAX);
-        section.rows.push(row(
-            ix,
-            None,
-            vec![("X", p.x.cell(w, h, of)), ("Y", p.y.cell(w, h, of)), ("DirX", plain(p.dx)), ("DirY", plain(p.dy)), ("Type", plain(0.0))],
-        ));
-    }
-    section
-}
-
 /// The one shape of a master, as a drawing of `units` gets it.
 fn master_shape(spec: &MasterSpec, units: Units) -> Shape {
     let (w, h) = spec.size_in(units);
@@ -1021,7 +970,7 @@ fn master_shape(spec: &MasterSpec, units: Units) -> Shape {
     master_parts::frame_cells(spec, units, &mut sheet);
     master_parts::connector_cells(spec, &mut sheet);
     sheet.sections.extend(geometry_at(spec, (w, h)).into_iter().map(Arc::new));
-    sheet.sections.push(Arc::new(connections_at(spec, (w, h))));
+    sheet.sections.push(Arc::new(connections_at(spec, units, (w, h))));
     // A group of compartments is as tall as they are, and holds what that needs; a dress says otherwise below (`group_master`).
     if let Outline::Group { members, .. } = &spec.outline {
         group_master::group_cells(members, &mut sheet);
@@ -1035,7 +984,7 @@ fn master_shape(spec: &MasterSpec, units: Units) -> Shape {
         Some(text) => Some(text),
         None => spec.dress().and_then(|dress| dress::decorate(dress, &mut sheet, Factor::Shape)).map(Arc::new),
     };
-    let (kind, children) = master_parts::members_of(spec);
+    let (kind, children) = master_parts::members_of(spec, units);
     let mut shape = Shape {
         id: MASTER_SHAPE_ID,
         name: Some(Arc::from(spec.name)),
@@ -1108,7 +1057,7 @@ fn build_master_in(spec: &MasterSpec, id: u32, units: Units) -> Master {
     let (width, height) = spec.size_in(units);
     let mut page_sheet = Sheet::default();
     // A size a source gives keeps all its digits, and so does one its scale made.
-    let exact = spec.catalog().is_some_and(|c| c.sizes != Sizes::Own) || scale::rescales(spec, units);
+    let exact = spec.catalog().is_some_and(|c| c.sizes != Sizes::Own) || scale::rescales(spec, units) || master_parts::is_measured(spec, units);
     for (name, value) in [("PageWidth", width), ("PageHeight", height)] {
         put(&mut page_sheet.cells, name, if exact { meta::exact_length(value) } else { length(value) });
     }
@@ -1120,7 +1069,7 @@ fn build_master_in(spec: &MasterSpec, id: u32, units: Units) -> Master {
             put(&mut page_sheet.cells, name, length(1.0));
         }
     }
-    if spec.has_unit_sizes() && units == Units::Metric {
+    if spec.has_family_sizes() && units == Units::Metric {
         meta::show_in_millimetres(&mut page_sheet);
     }
     if scaled {
@@ -1144,7 +1093,7 @@ fn build_master_in(spec: &MasterSpec, id: u32, units: Units) -> Master {
     };
     let mut shape = master_shape(spec, units);
     whole_text_rows(&mut shape);
-    master.shapes.push(Arc::new(shape));
+    master.shapes.push(Arc::new(words_height::follow(spec.id, scale::sized_on_paper(spec, units, scale::holding_factor(spec, units, shape)))));
     if master.shapes.iter().any(|shape| shape_has_unsettled(shape)) {
         master = settle_values(master);
     }

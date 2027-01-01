@@ -25,12 +25,12 @@ If the file cannot be imported, DiaCraft says why, changes nothing and offers **
 
 ## Custom Import {#selector}
 
-[Custom Import](ctl:DataLinkDataToShapes) opens the Data Selector. **Next >** and **< Back** move between its pages, and **Finish** imports with the choices made so far. While DiaCraft reads the file, the dialog says so and **Next >** and **Finish** are greyed. **Cancel** always works.
+[Custom Import](ctl:DataLinkDataToShapes) opens the Data Selector. **Next >** and **< Back** move between its pages, and **Finish** imports with the choices made so far. While DiaCraft reads the file, the dialog says so and **Next >** and **Finish** are grayed. **Cancel** always works.
 
-1. Choose **Excel workbook** or **Text file (CSV)**. The other sources are greyed: DiaCraft reads files only.
+1. Choose **Excel workbook** or **Text file (CSV)**. The other sources are grayed: DiaCraft reads files only.
 2. Type the file's path or choose **Browse...**. The arrow beside the box lists the files you imported before, as in Quick Import. **Finish** here takes the first worksheet of a workbook, or the whole of a text file.
 3. For a workbook, choose a worksheet or a named range. Or choose **Select Custom Range...** and drag over the cells, headings included, or type a range such as `A1:D20`. A range can be taken from a worksheet that is too large to import whole.
-4. For a text file, check the delimiter, **Comma**, **Semicolon**, **Tab** or **Other**, and the encoding. The first rows show under them. Both pages have **First row of data contains column headings**, ticked at first.
+4. For a text file, check the delimiter, **Comma**, **Semicolon**, **Tab** or **Other**, and the encoding. The first rows show under them. Both pages have **First row of data contains column headings**, ticked at first. Clear it for a table with no headings: every row is then data, and the columns are named `F1`, `F2` and so on.
 5. **Select Columns...** and **Select Rows...** choose what to import. All are ticked at first. **Select All** and **Clear All** tick or clear every row.
 6. Say how DiaCraft tells the rows apart when the data is read again: by the values of one or more columns, or by the order of the rows. The column DiaCraft suggests is ticked and marked **(Recommended)**.
 

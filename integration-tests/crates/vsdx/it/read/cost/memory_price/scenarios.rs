@@ -19,6 +19,19 @@ pub(super) fn scenario_unknown_four_parts() -> Vec<u8> {
     b.build()
 }
 
+pub(super) fn scenario_unknown_in_sixty_thousand_shapes() -> Vec<u8> {
+    // A shape, its `ID` and 98 elements: 100 items in each of 59,999 shapes, and the root and its list are within the six million that a part may hold.
+    let kept = "<z/>".repeat(98);
+    let shapes: String = (0..59_999).map(|i| shape(i, &kept)).collect();
+    VsdxBuilder::new().page(PageSpec::new(1, "P").shapes(&shapes)).build()
+}
+
+pub(super) fn scenario_chains_in_thirty_thousand_shapes() -> Vec<u8> {
+    let chain = format!("{}{}", "<a>".repeat(190), "</a>".repeat(190));
+    let shapes: String = (0..30_000).map(|i| shape(i, &chain)).collect();
+    VsdxBuilder::new().page(PageSpec::new(1, "P").shapes(&shapes)).build()
+}
+
 pub(super) fn scenario_empty_cells_million() -> Vec<u8> {
     let cells: String = (0..1_000).map(|i| format!("<Cell N=\"C{i}\"/>")).collect();
     let shapes: String = (0..1_000).map(|i| shape(i, &cells)).collect();
@@ -419,4 +432,56 @@ pub(super) fn scenario_utf16_text_after_cells_3500k() -> Vec<u8> {
 
 pub(super) fn scenario_utf16_text_alone() -> Vec<u8> {
     utf16_text_page(VsdxBuilder::new().page(PageSpec::new(1, "L").part("<PageContents/>")).pkg(), 1, 125_000_000).build()
+}
+
+/// A page of `shapes` shapes that each hold `inside`.
+fn page_of_equal_shapes(shapes: u32, inside: &str) -> String {
+    (0..shapes).map(|i| shape(i, inside)).collect()
+}
+
+/// A page of nearly the 32 million items of a part, in 316,800 shapes of 33 equal cells: 227 MB of text.
+pub(super) fn scenario_part_of_equal_sheets() -> Vec<u8> {
+    let cells: String = (0..33).map(|i| cell(&format!("C{i}"), "1")).collect();
+    pages_of(&page_of_equal_shapes(316_800, &cells), 1)
+}
+
+/// The same items, in 319,900 shapes that each keep 98 elements the model has no field for.
+pub(super) fn scenario_part_of_unknown_elements() -> Vec<u8> {
+    pages_of(&page_of_equal_shapes(319_900, &"<z/>".repeat(98)), 1)
+}
+
+/// The same items, in 166,000 shapes that each keep a chain of 190 nested elements: the dearest tree for its items.
+pub(super) fn scenario_part_of_chains() -> Vec<u8> {
+    pages_of(&page_of_equal_shapes(166_000, &format!("{}{}", "<a>".repeat(190), "</a>".repeat(190))), 1)
+}
+
+/// 49 million items in two pages of 240,000 shapes of 25 equal cells of three attributes: past the items of a document, and within its cells.
+pub(super) fn scenario_most_items_in_equal_sheets() -> Vec<u8> {
+    let cells: String = (0..25).map(|i| cell_u(&format!("C{i}"), "1", "IN")).collect();
+    pages_of(&page_of_equal_shapes(240_000, &cells), 2)
+}
+
+/// 16.4 million empty cells in four pages of a thousand shapes whose sheets are equal: past the cells of a document.
+pub(super) fn scenario_most_cells_in_equal_sheets() -> Vec<u8> {
+    let cells: String = (0..4_090).map(|i| format!("<Cell N=\"C{i}\"/>")).collect();
+    pages_of(&page_of_equal_shapes(1_000, &cells), 4)
+}
+
+/// 16 million empty cells in two pages of 8,000 shapes, no two of one name: nothing is equal, and the memory is spent long before the cells of a document are.
+pub(super) fn scenario_most_cells_in_sheets_of_their_own() -> Vec<u8> {
+    let mut b = VsdxBuilder::new();
+    for page in 0..2u32 {
+        let cells = |id: u32| (0..1_000).map(|i| format!("<Cell N=\"C{id}_{i}\"/>")).collect::<String>();
+        let shapes: String = (page * 8_000..(page + 1) * 8_000).map(|id| shape(id, &cells(id))).collect();
+        b = b.page(PageSpec::new(page + 1, "P").shapes(&shapes));
+    }
+    b.build()
+}
+
+/// Two pages of 250 MiB of text each, in 400,000 shapes of two cells and a long name: nearly the bytes that one part may be, and nearly those that all of them may.
+pub(super) fn scenario_two_pages_of_250_mib() -> Vec<u8> {
+    let inside = cell("Width", "1") + &cell("Height", "2");
+    let make = |name: usize| -> String { (0..400_000).map(|i| shape_with(i, &format!(" Name=\"{}\"", "n".repeat(name)), &inside)).collect() };
+    let short = make(0).len();
+    pages_of(&make((250 * 1024 * 1024 - 4_096 - short) / 400_000), 2)
 }

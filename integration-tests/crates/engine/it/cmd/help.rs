@@ -35,6 +35,7 @@ fn link_target(target: &Target) -> String {
         Target::Anchor(anchor) => format!("#{anchor}"),
         Target::Control(id) => format!("ctl:{id}"),
         Target::Command(id) => format!("cmd:{id}"),
+        Target::Stencil(id) => format!("stencil:{id}"),
         Target::Key(chord) => format!("key:{}", chord.canonical()),
         Target::Web(url) => url.clone(),
     }
@@ -129,8 +130,8 @@ fn search_answers_the_topics_that_hold_every_word_with_their_titles_and_summarie
     let mut s = blank_session();
     let answer = search(&mut s, json!({"query": "theme colour set"}));
     let first = &answer["topics"][0];
-    assert_eq!(first["id"], "theme-colour-sets", "{answer}");
-    assert_eq!(first["title"], "Choose a theme colour set");
+    assert_eq!(first["id"], "theme-color-sets", "{answer}");
+    assert_eq!(first["title"], "Choose a theme color set");
     assert!(first["summary"].as_str().is_some_and(|t| !t.is_empty()), "{first}");
     // A topic that is not published on the website has no address: none of the topics is published yet.
     assert!(first.get("url").is_none(), "{first}");
@@ -185,13 +186,29 @@ fn a_query_of_spaces_finds_nothing_and_a_huge_one_is_cut() {
 fn a_language_with_no_catalog_is_answered_in_english_and_a_tag_too_long_is_refused() {
     let mut s = blank_session();
     let english = run(&mut s, "help.topic", json!({"id": "use-help"}));
-    let other = run(&mut s, "help.topic", json!({"id": "use-help", "lang": "de"}));
+    let other = run(&mut s, "help.topic", json!({"id": "use-help", "lang": "da"}));
     assert_eq!(english, other);
     let a = search(&mut s, json!({"query": "theme colour set"}));
-    let b = search(&mut s, json!({"query": "theme colour set", "lang": "de-AT"}));
+    let b = search(&mut s, json!({"query": "theme colour set", "lang": "da-DK"}));
     assert_eq!(a, b);
     let words = refusal(&mut s, "help.topic", json!({"id": "use-help", "lang": "x".repeat(1 << 20)}));
     assert!(words.contains("`lang`") && words.len() < 400, "{words}");
+}
+
+/// Danish is a language of the window whose Help is not translated (`help = "none"`): a program that asks for it has the English topic.
+#[test]
+fn help_topic_in_a_language_without_help_is_english_and_no_error() {
+    let mut s = blank_session();
+    let english = run(&mut s, "help.topic", json!({"id": "use-help"}));
+    assert_eq!(run(&mut s, "help.topic", json!({"id": "use-help", "lang": "da"})), english);
+}
+
+#[test]
+fn a_topics_link_to_a_stencil_is_answered_as_it_is_written() {
+    let mut s = Session::isolated();
+    let topic = run(&mut s, "help.topic", json!({"id": "shapes-window"}));
+    let links: Vec<&str> = topic["links"].as_array().unwrap().iter().map(|l| l.as_str().unwrap()).collect();
+    assert!(links.contains(&"stencil:valves-1"), "{links:?}");
 }
 
 #[test]
@@ -299,4 +316,17 @@ fn the_three_queries_change_nothing_and_are_not_journaled() {
     run(&mut s, "help.topics", json!({}));
     assert_eq!(snapshot(&s), before);
     assert_eq!(s.journal().len(), journaled);
+}
+
+/// The `help.search` part: a word with one small typo finds the command when nothing matches as it is typed and says `near`; the topics have no such rule.
+#[test]
+fn a_typo_finds_the_command_and_says_near_and_adds_no_topic() {
+    let mut s = blank_session();
+    let answer = search(&mut s, json!({"query": "pirnt", "limit": 50}));
+    assert_eq!(command(&answer, "file.print")["matched"], "near", "{answer}");
+    assert_eq!(answer["topics"], json!([]), "{answer}");
+    // A word that matches as it is typed finds no near one.
+    let exact = search(&mut s, json!({"query": "print", "limit": 50}));
+    assert_eq!(command(&exact, "file.print")["matched"], "label_start", "{exact}");
+    assert!(exact["commands"].as_array().unwrap().iter().all(|c| c["matched"] != "near"), "{exact}");
 }

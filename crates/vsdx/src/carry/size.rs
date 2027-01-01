@@ -101,9 +101,9 @@ impl Weigh for OdfParagraph {
 }
 
 impl Weigh for OdfText {
-    /// The paragraphs are a list the copy makes again, with each paragraph's runs and levels and the values its styles hold.
+    /// The paragraphs are a list the copy makes again, with each paragraph's runs and levels and the values its styles hold. (Where its links stand is shared.)
     fn weigh(&self) -> u64 {
-        let OdfText { kept, paragraphs } = self;
+        let OdfText { kept, paragraphs, links: _ } = self;
         kept.weigh().saturating_add(sum(paragraphs))
     }
 }

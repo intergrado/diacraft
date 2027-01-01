@@ -79,3 +79,16 @@ fn a_class_nothing_defines_and_a_class_for_nothing_are_counted() {
     assert_eq!(noted(&chart, "mermaid_style_unsupported"), (2, vec!["class cold".to_owned(), "class hot".to_owned()]));
     assert_eq!((chart.nodes.len(), chart.nodes[0].styles.len()), (1, 1));
 }
+
+/// Mermaid reads `A,B` after `style` as one id, so that a node of that name appears. The statement styles nothing that was asked for: it is left out and counted.
+#[test]
+fn a_style_of_a_list_is_left_out_and_counted() {
+    let chart = chart("flowchart LR\n  A[One] --> B[Two] --> C[Three]\n  style A,B fill:#ffcc00,stroke:#333333\nstyle C,A, B fill:red; D");
+    assert_eq!(labels(&chart), [("A", "One"), ("B", "Two"), ("C", "Three"), ("D", "D")]);
+    assert!(chart.nodes.iter().all(|node| node.styles.is_empty()));
+    assert_eq!(noted(&chart, "mermaid_style_unsupported"), (2, vec!["style A,B".to_owned(), "style C,A,".to_owned()]));
+    for text in ["style A,B", "style A,", "style A,;B"] {
+        let error = refused(&format!("flowchart LR\n{text}"));
+        assert_eq!(error.line, Some(2), "{text}: {error}");
+    }
+}

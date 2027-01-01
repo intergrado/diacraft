@@ -1,5 +1,7 @@
 //! One item of the Zoom list.
 
+use diacraft_i18n::{context_text, n_, tl};
+
 /// One item of the Zoom list.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Zoom {
@@ -14,9 +16,18 @@ pub(super) enum Zoom {
 impl Zoom {
     pub(super) fn label(self) -> String {
         match self {
-            Zoom::Default => "Default Zoom".to_owned(),
+            Zoom::Default => n_!("Default Zoom").to_owned(),
             Zoom::Percent(n) => format!("{n}%"),
             Zoom::NotRead(words) => words.to_owned(),
+        }
+    }
+
+    /// The item as the list draws it; [`Self::label`] is what the window state and tests read.
+    pub(super) fn shown(self) -> String {
+        match self {
+            Zoom::Default => tl!("Default Zoom").to_owned(),
+            Zoom::Percent(_) => self.label(),
+            Zoom::NotRead(words) => context_text("dialog.hyperlink", words).to_owned(),
         }
     }
 

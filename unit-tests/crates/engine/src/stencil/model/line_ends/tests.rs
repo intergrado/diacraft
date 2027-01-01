@@ -1,13 +1,17 @@
 //! The filled diamond and what a connector that uses it does (DD18).
 
+use std::sync::Arc;
+
 use diacraft_doc::{CellAddr, Document, FormulaSlot, Master, Owner, Resolver, SheetRef};
+use diacraft_mxfile::Diamond;
 use diacraft_render::{Renderer, View};
 
 use crate::Session;
 use crate::draw;
+use crate::stencil::line_ends::filled_diamond_of;
 use crate::stencil::*;
 
-/// The side of the diamond's alignment box, `h`.
+/// The height of the diamond's alignment box, `h`.
 const H: f64 = 0.05;
 
 /// A connector master of the tests: a solid line whose begin is the filled diamond, as UML composition's will be.
@@ -30,10 +34,48 @@ fn diamond() -> &'static MasterSpec {
 
 /// The diamond built into a blank document: the document and the master.
 fn built() -> (Document, Master) {
+    built_of(diamond())
+}
+
+/// The master `spec` built into a blank document.
+fn built_of(spec: &MasterSpec) -> (Document, Master) {
     let mut doc = Document::new_blank();
-    let id = ensure_master(&mut doc, diamond()).unwrap();
+    let id = ensure_master(&mut doc, spec).unwrap();
     let master = (**doc.master(id).unwrap()).clone();
     (doc, master)
+}
+
+/// A copy of `master` with the square box of the earlier release: `old_guid`, one height wide, its pin on its right edge, and the vertices at `points`.
+fn square_master(master: &Master, old_guid: &str, points: &[(f64, f64)]) -> Master {
+    let mut old = master.clone();
+    old.raw = diacraft_doc::RawAttrs::from_pairs(old.raw.iter().map(|(name, value)| (name, if name == "BaseID" { old_guid } else { value })));
+    let top = old.shapes.get_mut(0).expect("one master shape");
+    let sheet = Arc::make_mut(&mut Arc::make_mut(top).sheet);
+    for (name, value) in [("Width", H), ("Height", H), ("LocPinX", H), ("LocPinY", H / 2.0)] {
+        let cell = sheet.cells.get_mut(&diacraft_doc::CellName::new(name)).unwrap_or_else(|| panic!("no {name}"));
+        cell.formula = FormulaSlot::Absent;
+        cell.value = Some(diacraft_doc::Value::number9(value));
+    }
+    let section = sheet.sections.iter_mut().find(|s| s.name.as_str() == "Geometry").map(Arc::make_mut).expect("one Geometry section");
+    for (at, (x, y)) in points.iter().enumerate() {
+        let row = Arc::make_mut(section.rows.get_mut(at).expect("a vertex row"));
+        for (name, value) in [("X", *x), ("Y", *y)] {
+            let cell = row.cells.get_mut(&diacraft_doc::CellName::new(name)).unwrap_or_else(|| panic!("no {name}"));
+            cell.formula = FormulaSlot::Absent;
+            cell.value = Some(diacraft_doc::Value::number9(value));
+        }
+    }
+    old
+}
+
+/// The square master of the earlier release: the long diamond's last row first, from the tip to the back.
+fn old_long_points() -> Vec<(f64, f64)> {
+    vec![(H, H / 2.0), (-9.0 * H, 5.5 * H), (-19.0 * H, H / 2.0), (-9.0 * H, -4.5 * H), (H, H / 2.0)]
+}
+
+/// The square master of the earlier release: the short diamond's vertices from the tip to the back.
+fn old_short_points() -> Vec<(f64, f64)> {
+    vec![(H, H / 2.0), (H - 10.0 / 3.0 * H, 13.0 / 6.0 * H), (H - 20.0 / 3.0 * H, H / 2.0), (H - 10.0 / 3.0 * H, -7.0 / 6.0 * H), (H, H / 2.0)]
 }
 
 /// What a cell of the master's shape holds: the number, and the formula text when it has one.
@@ -48,7 +90,7 @@ fn the_filled_diamond_is_a_hidden_line_end_master_of_series_22_that_is_in_no_ste
     let spec = diamond();
     assert_eq!((spec.id, spec.name), ("line-end.filled-diamond", "Filled Diamond"));
     assert!(spec.is_hidden(), "A master that people see only as a line end");
-    assert_eq!(spec.guid(), "{D1AC0016-0000-4000-8000-000000000001}");
+    assert_eq!(spec.guid(), "{D1AC0016-0000-4000-8000-000000000083}");
     assert!(
         all_masters().all(|m| m.id != spec.id) && find_master("Filled Diamond").is_none(),
         "in no stencil, so no listing, search or drop finds it"
@@ -58,7 +100,7 @@ fn the_filled_diamond_is_a_hidden_line_end_master_of_series_22_that_is_in_no_ste
     let (_, master) = built();
     assert_eq!((master.name.as_deref(), master.name_u.as_deref()), (Some("Filled Diamond"), Some("Filled Diamond")));
     assert_eq!(master.raw.get("Hidden"), Some("1"));
-    assert_eq!(master.raw.get("BaseID"), Some("{D1AC0016-0000-4000-8000-000000000001}"), "the BaseID is the fixed identity");
+    assert_eq!(master.raw.get("BaseID"), Some("{D1AC0016-0000-4000-8000-000000000083}"), "the BaseID is the fixed identity");
     assert_eq!(master.unique_id.as_deref(), Some(spec.unique_id().as_str()), "and the UniqueID is the one of its own");
 }
 
@@ -67,10 +109,11 @@ fn the_filled_diamond_is_a_line_end_pattern_pointing_right_with_its_pin_on_its_t
     let (doc, master) = built();
     // A master is a line end when its `PatternFlags` holds 2; no other bit says upright or scaled.
     assert_eq!(master.pattern_flags, Some(2));
-    // A square alignment box `h`, its pin at the middle of its right edge.
+    // An alignment box `20 h` long and `h` high, its pin at the middle of its right edge.
+    let long = H * 20.0;
     let ((width, _), (height, _)) = (cell_of(&master, "Width"), cell_of(&master, "Height"));
-    assert_eq!((width, height), (Some(H), Some(H)), "Width equals Height");
-    assert_eq!(cell_of(&master, "LocPinX"), (Some(H), Some("Width".to_owned())), "the pin is on the right edge");
+    assert_eq!((width, height), (Some(long), Some(H)), "Width is 20 heights and Height one");
+    assert_eq!(cell_of(&master, "LocPinX"), (Some(long), Some("Width".to_owned())), "the pin is on the right edge");
     assert_eq!(cell_of(&master, "LocPinY"), (Some(H / 2.0), Some("Height*0.5".to_owned())), "and halfway up it");
     // One closed filled section that draws no outline: a diamond pointing right, its tip on the pin, its back 20 h behind the tip, its sides 10 h behind and 5 h across.
     let shape = master.shapes.get(0).unwrap();
@@ -88,11 +131,11 @@ fn the_filled_diamond_is_a_line_end_pattern_pointing_right_with_its_pin_on_its_t
         })
         .collect();
     let want = [
-        ("MoveTo", H, H / 2.0),
-        ("LineTo", -9.0 * H, 5.5 * H),
-        ("LineTo", -19.0 * H, H / 2.0),
-        ("LineTo", -9.0 * H, -4.5 * H),
-        ("LineTo", H, H / 2.0),
+        ("MoveTo", long, H / 2.0),
+        ("LineTo", long / 2.0, 5.5 * H),
+        ("LineTo", 0.0, H / 2.0),
+        ("LineTo", long / 2.0, -4.5 * H),
+        ("LineTo", long, H / 2.0),
     ];
     assert_eq!(rows.len(), want.len());
     for ((kind, x, y), (want_kind, want_x, want_y)) in rows.iter().zip(want) {
@@ -103,7 +146,7 @@ fn the_filled_diamond_is_a_line_end_pattern_pointing_right_with_its_pin_on_its_t
     }
     // The tip is the pin, and the figure is twice as long as it is wide.
     let (tip_x, tip_y) = (rows[0].1, rows[0].2);
-    assert!((tip_x - H).abs() < 1e-9 && (tip_y - H / 2.0).abs() < 1e-9);
+    assert!((tip_x - long).abs() < 1e-9 && (tip_y - H / 2.0).abs() < 1e-9);
     let (back, up, down) = (rows[2].1, rows[1].2, rows[3].2);
     assert!(((tip_x - back) / (up - down) - 2.0).abs() < 1e-9, "20 h long and 10 h across");
     // The vertices are formulas of the box, so that the figure follows any size the master is given.
@@ -114,10 +157,52 @@ fn the_filled_diamond_is_a_line_end_pattern_pointing_right_with_its_pin_on_its_t
             _ => None,
         }
     };
-    assert_eq!(formula(2, "X").as_deref(), Some("Width-Height*20"));
+    assert_eq!(formula(1, "X").as_deref(), Some("Width*0.5"));
+    assert_eq!(formula(2, "X"), None, "the back is the box's left edge");
     assert_eq!(formula(1, "Y").as_deref(), Some("Height*5.5"));
     // The master is in the document it was built into, once.
     assert_eq!(doc.masters.len(), 1);
+}
+
+/// The square box of an older drawing and the long box of DiaCraft's own draw the same picture from the pin, and a master of the old identity is still known as the diamond.
+#[test]
+fn the_old_square_diamond_masters_and_the_long_ones_draw_the_same_picture_and_are_still_recognized() {
+    let cases = [
+        (diamond(), "{D1AC0016-0000-4000-8000-000000000001}", old_long_points(), Diamond::Long),
+        (
+            find_any("line-end.short-filled-diamond").expect("the short diamond"),
+            "{D1AC0016-0000-4000-8000-000000000002}",
+            old_short_points(),
+            Diamond::Short,
+        ),
+    ];
+    for (spec, old_guid, old_points, which) in cases {
+        let (_, now) = built_of(spec);
+        assert_ne!(spec.guid().as_str(), old_guid, "{}: the master has another identity", spec.id);
+        assert_eq!(now.raw.get("BaseID"), Some(spec.guid().as_str()), "{}: the master writes its identity", spec.id);
+        let old = square_master(&now, old_guid, &old_points);
+        let (old_picture, now_picture) = (
+            super::picture(&old).expect("the old square master draws a filled outline"),
+            super::picture(&now).expect("the master draws a filled outline"),
+        );
+        assert!(super::same_picture(&old_picture, &now_picture), "{}: the two pictures differ: {old_picture:?} against {now_picture:?}", spec.id);
+        assert_eq!(builtin_of_master(&old).map(|built| built.id), Some(spec.id), "{}: the old identity is the master", spec.id);
+        assert_eq!(filled_diamond_of(&old), Some(which), "{}: the old master is known as the diamond", spec.id);
+    }
+}
+
+/// The writer reads the picture of the end of every connector, so a master of a file with very many rows is not read, and is not the filled diamond.
+#[test]
+fn a_master_with_far_more_rows_than_the_diamond_has_is_not_read_as_the_filled_diamond() {
+    let (_, mut master) = built();
+    assert_eq!(filled_diamond_of(&master), Some(Diamond::Long), "the master DiaCraft makes is the diamond");
+    let top = master.shapes.get_mut(0).unwrap();
+    let sheet = Arc::make_mut(&mut Arc::make_mut(top).sheet);
+    let section = sheet.sections.iter_mut().find(|s| s.name.as_str() == "Geometry").map(Arc::make_mut).unwrap();
+    let mut gone = (**section.rows.last().unwrap()).clone();
+    gone.del = true;
+    section.rows.extend(std::iter::repeat_n(Arc::new(gone), 100));
+    assert_eq!(filled_diamond_of(&master), None, "a hundred more rows, although none of them draws");
 }
 
 #[test]
@@ -176,6 +261,7 @@ fn a_dropped_connector_draws_the_filled_diamond_at_its_begin_pointing_out_of_the
     let mut doc = Document::new_blank();
     let page = doc.pages.get(0).unwrap().id;
     let info = draw::drop_shape(&mut doc, page, &COMPOSITION, 3.0, 4.0).unwrap();
+    draw::set_connector_style(&mut doc, page, &[info.id], draw::StyleChoice::Straight).unwrap();
     let at = SheetRef::Shape(doc.find_shape(Owner::Page(page), info.id).unwrap());
     let res = Resolver::new(&doc);
     let cell = |name: &str| {
@@ -269,4 +355,147 @@ fn the_odg_of_a_dropped_composition_can_be_written_to_look_at() {
     if let Ok(out) = std::env::var("DIACRAFT_CUSTOM_ENDS_ODG") {
         std::fs::copy(&path, out).unwrap();
     }
+}
+
+/// A UML composition of 3 inches on a 3 pt half-clear line: the diamond's tip is at its begin, its back `20` weights behind it, and the shaft stops there.
+#[test]
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "a place on the page at 200 pixels to the inch is not negative and fits usize"
+)]
+fn a_uml_composition_of_3_inches_with_a_3_point_half_clear_line_stops_its_shaft_at_the_back_of_the_diamond() {
+    use crate::stencil::flowchart_tests::{blank, run};
+    let mut session = blank();
+    let spec = find_master("uml-class.composition").expect("the UML composition master");
+    let stencil = stencil_of_guid(spec.guid().as_str()).expect("the stencil holding the UML composition master");
+    let made = run(
+        &mut session,
+        "connector.add",
+        serde_json::json!({
+            "page": 1,
+            "from": {"x": 1.0, "y": 4.0},
+            "to": {"x": 4.0, "y": 4.0},
+            "stencil": stencil,
+            "master": "uml-class.composition",
+        }),
+    );
+    let id = u32::try_from(made["id"].as_u64().unwrap()).unwrap();
+    run(&mut session, "connector.style", serde_json::json!({"ids": [id], "style": "straight"}));
+    run(
+        &mut session,
+        "shape.format",
+        serde_json::json!({
+            "page": 1,
+            "ids": [id],
+            "line": "#000000",
+            "weight": 3.0,
+            "line_transparency": 50.0,
+            "begin_arrow_size": 2,
+        }),
+    );
+    let doc = session.document().unwrap();
+    let page = 1;
+    let height = doc.page(page).unwrap().sheet.cell("PageHeight").and_then(|c| c.value.as_ref()).and_then(|v| v.number()).unwrap();
+    let ppi = 200.0;
+    let view = View::fit_page(doc, page, ppi).unwrap();
+    let mut renderer = Renderer::new();
+    renderer.set_paper(Some(diacraft_color::Rgba::WHITE));
+    let frame = renderer.render(doc, page, &view);
+    assert!(frame.skipped.is_empty(), "{:?}", frame.skipped);
+    let light = |x: f64, y: f64| {
+        let (col, row) = ((x * ppi) as usize, ((height - y) * ppi) as usize);
+        let at = (row * frame.width as usize + col) * 4;
+        frame.rgba_premul[at]
+    };
+    let weight = 3.0 / 72.0;
+    let back = 1.0 + 20.0 * weight;
+    for inside in [1.25, 1.5] {
+        let grey = light(inside, 4.0);
+        assert!(
+            (110..=146).contains(&grey),
+            "at x {inside}, inside the diamond and before its back at {back}: one half-clear layer, not the shaft under it: {grey}"
+        );
+    }
+    let behind = light(back + 0.15, 4.0);
+    assert!((110..=146).contains(&behind), "the shaft behind the diamond at {}: {behind}", back + 0.15);
+}
+
+/// The short filled diamond: a line-end master of its own, the same figure a third the size in a box as long as it, known as itself.
+#[test]
+fn the_short_filled_diamond_is_a_hidden_line_end_a_third_as_long_and_is_known_as_the_short_one() {
+    let spec = find_any("line-end.short-filled-diamond").expect("a built-in master");
+    assert_eq!((spec.name, spec.guid().as_str()), ("Short Filled Diamond", "{D1AC0016-0000-4000-8000-000000000084}"));
+    assert!(spec.is_hidden() && find_master("Short Filled Diamond").is_none(), "in no stencil, as the long one is");
+    let mut doc = Document::new_blank();
+    let id = ensure_master(&mut doc, spec).unwrap();
+    let master = (**doc.master(id).unwrap()).clone();
+    assert_eq!((master.pattern_flags, master.raw.get("Hidden")), (Some(2), Some("1")));
+    let ((width, _), (height, _)) = (cell_of(&master, "Width"), cell_of(&master, "Height"));
+    let short = H * (20.0 / 3.0);
+    assert!(
+        width.is_some_and(|width| (width - short).abs() < 1e-9) && height.is_some_and(|height| (height - H).abs() < 1e-9),
+        "Width is 20 / 3 heights and Height one: {width:?} by {height:?}"
+    );
+    let (pin_x, pin_x_formula) = cell_of(&master, "LocPinX");
+    assert!(pin_x.is_some_and(|pin| (pin - short).abs() < 1e-9) && pin_x_formula.as_deref() == Some("Width"), "the pin is on the right edge");
+    assert_eq!(cell_of(&master, "LocPinY"), (Some(H / 2.0), Some("Height*0.5".to_owned())));
+    let shape = master.shapes.get(0).unwrap();
+    let section = shape.sheet.sections.iter().find(|s| s.name.as_str() == "Geometry").unwrap();
+    let rows: Vec<(String, f64, f64)> = section
+        .rows
+        .iter()
+        .map(|r| {
+            let at = |c: &str| r.cells.get(&diacraft_doc::CellName::new(c)).and_then(|c| c.value.as_ref()).and_then(|v| v.number()).unwrap();
+            (r.row_type.as_deref().unwrap().to_owned(), at("X"), at("Y"))
+        })
+        .collect();
+    let want = [
+        ("MoveTo", short, H / 2.0),
+        ("LineTo", short / 2.0, 13.0 / 6.0 * H),
+        ("LineTo", 0.0, H / 2.0),
+        ("LineTo", short / 2.0, -7.0 / 6.0 * H),
+        ("LineTo", short, H / 2.0),
+    ];
+    assert_eq!(rows.len(), want.len());
+    for ((kind, x, y), (want_kind, want_x, want_y)) in rows.iter().zip(want) {
+        assert!(
+            kind == want_kind && (x - want_x).abs() < 1e-9 && (y - want_y).abs() < 1e-9,
+            "{kind} ({x}, {y}) against {want_kind} ({want_x}, {want_y})"
+        );
+    }
+    let (length, across) = (short - rows[2].1, rows[1].2 - rows[3].2);
+    assert!((length - short).abs() < 1e-9 && (across - length / 2.0).abs() < 1e-9, "{length} long, {across} across");
+    assert_eq!(filled_diamond_of(&master), Some(Diamond::Short));
+}
+
+/// A pattern and a line end are laid in the frame of their only top shape, whose own turn and flips do not count: none of DiaCraft's own has any, so
+/// none looks other than its master's window shows it.
+#[test]
+fn no_pattern_and_no_line_end_of_diacrafts_own_has_a_turned_or_flipped_only_shape() {
+    let of_the_stencils = all_masters().filter(|spec| spec.pattern().is_some()).chain(line_ends::MASTERS.iter()).map(|spec| {
+        let mut doc = Document::new_blank();
+        let id = ensure_master(&mut doc, spec).unwrap();
+        (spec.id, doc, id)
+    });
+    let designs = crate::formatting::line_styles::END_DESIGNS.iter().map(|design| {
+        let mut doc = Document::new_blank();
+        let id = crate::formatting::line_styles::build::ensure_master(&mut doc, design).unwrap();
+        (design.id, doc, id)
+    });
+    let mut checked = 0;
+    for (what, doc, id) in of_the_stencils.chain(designs) {
+        let resolver = Resolver::new(&doc);
+        let tops = doc.master(id).unwrap().shapes.len();
+        for top in (0..tops).filter(|_| tops == 1) {
+            let at = SheetRef::Shape(diacraft_doc::ShapeRef::top(Owner::Master(id), u32::try_from(top).unwrap()));
+            let held = |name: &str| resolver.resolve(&at, &CellAddr::direct(name)).and_then(|found| found.value.cell?.value.as_ref()?.number());
+            assert!(held("Width").is_some() && held("LocPinX").is_some(), "{what}: the cells of the shape are found");
+            for name in ["Angle", "FlipX", "FlipY"] {
+                assert_eq!(held(name).unwrap_or(0.0), 0.0, "{what}: {name}");
+            }
+            checked += 1;
+        }
+    }
+    assert!(checked > 32, "{checked} masters of one shape: the 30 designs, the two diamonds and the patterns");
 }

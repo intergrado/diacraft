@@ -335,7 +335,16 @@ pub(super) static TITLE_BLOCKS: [Extra; 29] = [
 
 /// `dimensioning-architectural`'s own definitions.
 #[rustfmt::skip]
-pub(super) static DIM_ARCHITECTURAL: [Extra; 2] = [
+pub(super) static DIM_ARCHITECTURAL: [Extra; 11] = [
     Extra { words: Words::Field(1, ""), text_pt: 8.0, align: (1, 1), text_locked: false, obj: 8, glue: 0, margins: Some([0.0, 0.0, 0.0, 0.0]), hidden_data: &["ExtensionLines"], style: Style { line_pt: 0.24, line_pattern: 1, fill_pattern: 1 }, menu_flags: &[] },
     Extra { words: Words::Field(3, "X"), text_pt: 8.0, align: (1, 1), text_locked: false, obj: 0, glue: 0, margins: Some([0.0, 0.0, 0.0, 0.0]), hidden_data: &["Shp_text"], style: Style { line_pt: 0.75, line_pattern: 0, fill_pattern: 0 }, menu_flags: &[] },
+    Extra { words: Words::Field(1, ""), text_pt: 8.0, align: (1, 1), text_locked: false, obj: 0, glue: 0, margins: Some([0.0, 0.0, 0.0, 0.0]), hidden_data: &["ExtensionLines"], style: Style { line_pt: 0.24, line_pattern: 1, fill_pattern: 1 }, menu_flags: &[("ResetTextPosition", false, true)] },
+    Extra { words: Words::Field(1, ""), text_pt: 8.0, align: (1, 1), text_locked: false, obj: 0, glue: 0, margins: Some([0.0, 0.0, 0.0, 0.0]), hidden_data: &["ExtensionLines"], style: Style { line_pt: 0.24, line_pattern: 1, fill_pattern: 1 }, menu_flags: &[("ResetTextPosition", false, true)] },
+    Extra { words: Words::Field(1, ""), text_pt: 8.0, align: (1, 1), text_locked: false, obj: 8, glue: 0, margins: Some([0.0, 0.0, 0.0, 0.0]), hidden_data: &["ExtensionLines"], style: Style { line_pt: 0.24, line_pattern: 1, fill_pattern: 1 }, menu_flags: &[] },
+    Extra { words: Words::Field(1, ""), text_pt: 8.0, align: (1, 1), text_locked: false, obj: 0, glue: 0, margins: Some([0.0, 0.0, 0.0, 0.0]), hidden_data: &["ExtensionLines"], style: Style { line_pt: 0.24, line_pattern: 1, fill_pattern: 1 }, menu_flags: &[("ResetTextPosition", false, true)] },
+    Extra { words: Words::Field(1, ""), text_pt: 8.0, align: (1, 1), text_locked: false, obj: 0, glue: 0, margins: Some([0.0, 0.0, 0.0, 0.0]), hidden_data: &["ExtensionLines"], style: Style { line_pt: 0.24, line_pattern: 1, fill_pattern: 1 }, menu_flags: &[("ResetTextPosition", false, true)] },
+    Extra { words: Words::Field(1, ""), text_pt: 8.0, align: (1, 1), text_locked: false, obj: 0, glue: 0, margins: Some([0.0, 0.0, 0.0, 0.0]), hidden_data: &["ExtensionLines"], style: Style { line_pt: 0.24, line_pattern: 1, fill_pattern: 1 }, menu_flags: &[("ResetTextPosition", false, true)] },
+    Extra { words: Words::Field(1, ""), text_pt: 8.0, align: (1, 1), text_locked: false, obj: 0, glue: 0, margins: Some([0.0, 0.0, 0.0, 0.0]), hidden_data: &["ExtensionLines"], style: Style { line_pt: 0.24, line_pattern: 1, fill_pattern: 1 }, menu_flags: &[("ResetTextPosition", false, true)] },
+    Extra { words: Words::Field(1, ""), text_pt: 8.0, align: (1, 1), text_locked: false, obj: 0, glue: 0, margins: Some([0.0, 0.0, 0.0, 0.0]), hidden_data: &["ExtensionLines"], style: Style { line_pt: 0.24, line_pattern: 1, fill_pattern: 1 }, menu_flags: &[("ResetTextPosition", false, true)] },
+    Extra { words: Words::Field(1, ""), text_pt: 8.0, align: (1, 1), text_locked: false, obj: 0, glue: 0, margins: Some([0.0, 0.0, 0.0, 0.0]), hidden_data: &["ExtensionLines"], style: Style { line_pt: 0.24, line_pattern: 1, fill_pattern: 1 }, menu_flags: &[("ResetTextPosition", false, true)] },
 ];

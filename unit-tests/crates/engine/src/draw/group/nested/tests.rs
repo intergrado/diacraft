@@ -129,8 +129,8 @@ fn a_group_made_ninety_levels_deep_does_the_work_of_its_two_members_at_every_lev
         inner = group_shapes(&mut doc, 1, &[inner, id], 0).unwrap().id;
         seen.push(crate::tally::draw::tie_steps());
     }
-    // Two members, of which one is a group that holds no master, and one instance: 2 looked at, 4 cells of the instance.
-    assert!(seen.iter().all(|w| *w == 6), "{seen:?}");
+    // Two members, a group that holds no master and an instance: 2 looked at, and 4 cells of each.
+    assert!(seen.iter().all(|w| *w == 10), "{seen:?}");
 }
 
 /// The work counted for taking apart a group of `n` instances that is itself a member of a group (`inside`), or on the page.
@@ -183,7 +183,10 @@ fn the_ties_of_a_group_are_the_cells_of_its_members_whose_formula_is_of_the_size
     write(&mut doc, &members[1], "Width", Cell::constant(Value::from_text("1.5")).with_unit("IN"));
     let ties = ties_to(&doc, group, &members);
     assert_eq!(ties.len(), 6);
-    assert!(ties.iter().all(|t| !(t.at == members[0] && t.name == "PinX") && !(t.at == members[1] && t.name == "Width")));
+    assert!(
+        ties.iter()
+            .all(|t| !(t.at == members[0] && t.addr == CellAddr::direct("PinX")) && !(t.at == members[1] && t.addr == CellAddr::direct("Width")))
+    );
 }
 
 #[test]
@@ -224,6 +227,27 @@ fn a_tie_that_no_factor_can_reach_is_the_number_it_held_as_a_value_of_its_own() 
             }
         }
     }
+}
+
+#[test]
+fn everything_below_a_group_is_tied_to_the_group_it_is_directly_in() {
+    let (mut doc, ids) = rectangles(3);
+    let inner = group_shapes(&mut doc, 1, &ids[..2], 0).unwrap().id;
+    let outer = group_shapes(&mut doc, 1, &[inner, ids[2]], 0).unwrap().id;
+    let page = diacraft_doc::Owner::Page(1);
+    let at = |doc: &Document, id: u32| doc.find_shape(page, id).unwrap();
+    // As a group that was never tied: numbers in every member of both.
+    for (group, members) in [(inner, vec![ids[0], ids[1]]), (outer, vec![inner, ids[2]])] {
+        let places: Vec<ShapeRef> = members.iter().map(|id| at(&doc, *id)).collect();
+        assert_eq!(untie(&mut doc, group, &places).unwrap(), 8);
+    }
+    let top = at(&doc, outer);
+    assert_eq!(tie_all_below(&mut doc, &top).unwrap(), 16, "four cells of each of four members");
+    for (group, members) in [(inner, [ids[0], ids[1]]), (outer, [inner, ids[2]])] {
+        let places: Vec<ShapeRef> = members.iter().map(|id| at(&doc, *id)).collect();
+        assert_eq!(ties_to(&doc, group, &places).len(), 8);
+    }
+    assert_eq!(tie_all_below(&mut doc, &top).unwrap(), 0, "a cell that is a formula already is left");
 }
 
 #[test]

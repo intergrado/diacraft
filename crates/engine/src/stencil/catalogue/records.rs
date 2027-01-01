@@ -2,22 +2,21 @@
 //! no outline, no dress and no table behind it. What a command asks of such a master (its size, whether it is a connector, its connection points, its layers) is answered from the
 //! record, and its drawing comes from its stencil's file (`store.rs`). The basic set is the tables'.
 //!
-//! Made once, when first asked, and leaked, as the descriptors of the tables are static.
+//! Made once, when first asked, and leaked, as the descriptors of the tables are static; in the browser once more, when the masters' rows have come (`index/held.rs`).
 
 use std::collections::HashMap;
-use std::sync::LazyLock;
 
 use crate::stencil::dress::{FieldDef, FieldKind, More};
 use crate::stencil::family::Member;
+use crate::stencil::index::Made;
 use crate::stencil::meta::{Size, Sizes};
 use crate::stencil::store::BASIC_SET;
 use crate::stencil::{MasterSpec, Outline, StencilSpec, index, shipped_stencils, tree};
 
 /// The stencils of the index that a listing shows, in its order; `None` for a build whose index cannot be read (the generator's own, after a conflict).
 pub(in crate::stencil) fn stencils() -> Option<&'static [StencilSpec]> {
-    static MADE: LazyLock<Option<Vec<StencilSpec>>> =
-        LazyLock::new(|| Some(index::records()?.iter().filter(|record| !record.bundled).filter_map(stencil_of).collect()));
-    MADE.as_deref()
+    static MADE: Made<Option<Vec<StencilSpec>>> = Made::new();
+    MADE.get(|| Some(index::records()?.iter().filter(|record| !record.bundled).filter_map(stencil_of).collect())).as_deref()
 }
 
 fn stencil_of(record: &'static index::Stencil) -> Option<StencilSpec> {
@@ -37,6 +36,7 @@ fn stencil_of(record: &'static index::Stencil) -> Option<StencilSpec> {
         default_open: record.default_open,
         quick,
         members,
+        awaited: if index::is_whole() { None } else { usize::try_from(record.shown).ok() },
     })
 }
 
@@ -61,7 +61,8 @@ pub(in crate::stencil) fn observed(us: Option<index::Size>, metric: Option<index
 
 /// The Shape Data rows a drop of the master of `record` puts on the page.
 pub(in crate::stencil) fn page_data(record: &'static index::Master) -> &'static [FieldDef] {
-    static ROWS: LazyLock<HashMap<&'static str, Vec<FieldDef>>> = LazyLock::new(|| {
+    static ROWS: Made<HashMap<&'static str, Vec<FieldDef>>> = Made::new();
+    let rows = ROWS.get(|| {
         let masters = index::records().unwrap_or_default().iter().flat_map(|stencil| stencil.masters.iter());
         let mut rows = HashMap::new();
         for master in masters.filter(|master| !master.data.is_empty()) {
@@ -69,7 +70,7 @@ pub(in crate::stencil) fn page_data(record: &'static index::Master) -> &'static 
         }
         rows
     });
-    ROWS.get(record.id.as_str()).map_or(&[][..], Vec::as_slice)
+    rows.get(record.id.as_str()).map_or(&[][..], Vec::as_slice)
 }
 
 fn field_of(field: &'static index::Field) -> FieldDef {

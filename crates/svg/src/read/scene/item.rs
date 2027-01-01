@@ -49,6 +49,8 @@ pub struct Run {
     pub underline: bool,
     pub strike: bool,
     pub colour: Colour,
+    /// The `Pos` cell: 0 on the line, 1 raised, 2 lowered. A raised or lowered run has the size of the text round it.
+    pub pos: u8,
 }
 
 /// A line of a text block: its runs, and how far below the block's first baseline its baseline is, in pixels.

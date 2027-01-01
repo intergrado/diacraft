@@ -6,8 +6,8 @@
 //! foot of the pin on the line, held so that an opening's width stays on the wall) and `C` how far across the line:
 //! `PinX = BeginX + D*COS(A) - C*SIN(A)`, `PinY = BeginY + D*SIN(A) + C*COS(A)`. `C` is the middle of the band (`Height*0.5 - LocPinY`) for an
 //! opening, and for a fixture the side of the band it was dropped on, out by half its own height. `Angle` is `A` (plus half a turn for a fixture on
-//! the right-hand side), and an opening's `Height` is the wall's. The calculation of the edit works the values out, and the shape follows the wall
-//! from then on. **When** (`moved`, `arrive`): after an edit that gave the shape a new pin, whatever command made it, and not while the pin's formulas
+//! the right-hand side), and an opening's `Height` is the wall's. A side of a room is a wall whose formulas name the room's cells ([`super::sides`]).
+//! The calculation of the edit works the values out, and the shape follows the wall from then on. **When** (`moved`, `arrive`): after an edit that gave the shape a new pin, whatever command made it, and not while the pin's formulas
 //! name a shape, which then carries it. **Letting go** (`let_go`): a shape moved where no wall is, or whose wall goes, keeps what its cells hold
 //! (`remap::freeze_refs`).
 
@@ -17,9 +17,12 @@ use std::sync::Arc;
 use diacraft_doc::{Cell, CellAddr, CellEdit, Document, FormulaSlot, Page, Shape, ShapeRef, Sheet, SheetRef};
 
 use super::Kind;
+use super::flips;
 use super::formula;
 use super::kinds::{kind_on_page, masters_of, on_page};
-use super::walls::{Band, bands, digits};
+use super::rooms::holders;
+use super::sides::{Across, Side};
+use super::walls::{Band, digits};
 use crate::draw::remap::freeze_refs;
 use crate::draw::shapes::subtree_ids;
 use crate::draw::{Problem, Reader, require_shape_indexed, settle, shape_mut, sheet_refs, write_cells};
@@ -76,7 +79,7 @@ pub(crate) fn seat_on_copy(doc: &Document, copy: &mut Document, page: u32, id: u
     }
     let sheet = SheetRef::Shape(require_shape_indexed(copy, page, id)?);
     let pin = Reader::new(copy).pose(&sheet).pin;
-    let walls = bands(doc, page, &masters_of(doc));
+    let walls = holders(doc, page, &masters_of(doc), Some(&[pin]));
     let Some((wall, _)) = wall_under(&walls, pin, &HashSet::new()) else { return Ok(None) };
     let unit = local_unit(copy, &sheet, "Height").unwrap_or_else(|| "IN".to_owned());
     let before = copy.clone();
@@ -92,16 +95,19 @@ pub(super) fn arrive(doc: &mut Document, page: u32, moved: &[(ShapeRef, u32, Kin
     if moved.is_empty() {
         return Ok(());
     }
-    let walls = bands(doc, page, masters);
+    let pins: Vec<(f64, f64)> = {
+        let reader = Reader::new(doc);
+        moved.iter().map(|(at, _, _)| reader.pose(&SheetRef::Shape(at.clone())).pin).collect()
+    };
+    let walls = holders(doc, page, masters, Some(&pins));
     let mut writes = Vec::new();
     let mut letting: Vec<(&ShapeRef, HashSet<u32>)> = Vec::new();
     let mut placed = Vec::new();
     {
         let reader = Reader::new(doc);
-        for (at, id, kind) in moved {
+        for ((at, id, kind), pin) in moved.iter().zip(pins) {
             let Some(shape) = doc.shape(at) else { continue };
             let mut named = named_by(Some(&shape.sheet));
-            let pin = reader.pose(&SheetRef::Shape(at.clone())).pin;
             if let Some((wall, (x, y))) = wall_under(&walls, pin, &named) {
                 named.remove(&wall.id);
                 writes.extend(held_in(doc, &reader, at, *kind, wall, x, left_of(wall, y)));
@@ -122,20 +128,47 @@ pub(super) fn arrive(doc: &mut Document, page: u32, moved: &[(ShapeRef, u32, Kin
 }
 
 /// The wall of `walls` the pin `pin` of the page falls on, and the pin in its frame: one of those the shape's cells name before any other, so that a
-/// copy laid over the shape it was made from stays with the copied wall.
-fn wall_under<'a>(walls: &'a [Band], pin: (f64, f64), named: &HashSet<u32>) -> Option<(&'a Band, (f64, f64))> {
-    walls
-        .iter()
-        .filter_map(|band| {
-            let (x, y) = band.pose.down(pin);
-            let inside = x >= 0.0 && x <= band.length && y >= -band.thickness && y <= 2.0 * band.thickness;
-            inside.then_some((band, (x, y)))
-        })
-        .min_by(|a, b| {
-            let off = |(band, (_, y)): &(&Band, (f64, f64))| (y - band.thickness / 2.0).abs();
-            let other = |(band, _): &(&Band, (f64, f64))| !named.contains(&band.id);
-            other(a).cmp(&other(b)).then_with(|| off(a).total_cmp(&off(b)))
-        })
+/// copy laid over the shape it was made from stays with the copied wall; then the one whose middle is nearest, and of several as near (the wall two
+/// rooms share) the one of the lower `ID`.
+pub(super) fn wall_under<'a>(walls: &'a [Band], pin: (f64, f64), named: &HashSet<u32>) -> Option<(&'a Band, (f64, f64))> {
+    let off = |band: &Band, y: f64| (y - band.thickness / 2.0).abs();
+    let mut best: Option<(&Band, (f64, f64))> = None;
+    for band in walls {
+        let Some((x, y)) = within_reach(band, pin) else { continue };
+        let nearer = best.is_none_or(|(held, (_, held_y))| {
+            let (here, there) = (off(band, y), off(held, held_y));
+            match (named.contains(&band.id), named.contains(&held.id)) {
+                (true, false) => true,
+                (false, true) => false,
+                _ if (here - there).abs() <= band.slack().max(held.slack()) => band.id < held.id,
+                _ => here < there,
+            }
+        });
+        if nearer {
+            best = Some((band, (x, y)));
+        }
+    }
+    best
+}
+
+/// How far past its band a wall or a side of a room takes a shape, in thicknesses of the band: past the line at `y` 0 of its frame, the outside of a room, and past the other. A door let go
+/// 0.3 m from the middle of a room's wall is taken on either side, and one 0.5 m from it from the outside only.
+fn reach(band: &Band) -> (f64, f64) {
+    if band.side.is_some() { (3.0, 1.75) } else { (1.0, 1.0) }
+}
+
+/// The pin `pin` of the page in the frame of `band`, when the band takes a shape from there: within its length (over a corner too, for a side of a room) and its [`reach`].
+fn within_reach(band: &Band, pin: (f64, f64)) -> Option<(f64, f64)> {
+    let (x0, x1) = band.x_range();
+    let (thick, (below, above)) = (band.thickness, reach(band));
+    // No place the band takes a shape from is further from its pin than this: most bands of a page are passed over without a turn worked out.
+    let far = band.pose.loc.0.abs() + band.pose.loc.1.abs() + (x1 - x0) + x0.abs() + (1.0 + below.max(above)) * thick;
+    let (dx, dy) = (pin.0 - band.pose.pin.0, pin.1 - band.pose.pin.1);
+    if dx.abs() > far || dy.abs() > far {
+        return None;
+    }
+    let (x, y) = band.pose.down(pin);
+    (x >= x0 && x <= x1 && y >= -below * thick && y <= (1.0 + above) * thick).then_some((x, y))
 }
 
 /// Whether a point `y` across the wall's frame is on the left-hand side of its way. One on the line itself is.
@@ -155,6 +188,9 @@ pub(super) fn held_in(
 ) -> Vec<(SheetRef, CellAddr, CellEdit)> {
     let sheet = SheetRef::Shape(at.clone());
     let (width, height) = (reader.number(&sheet, "Width"), reader.number(&sheet, "Height"));
+    if let Some(side) = &wall.side {
+        return held_on_side(doc, reader, (&sheet, kind), (wall, side), (along, left), (width, height));
+    }
     let w = format!("Sheet.{}!", wall.id);
     // The wall's line, its way and its ends, as the formulas read them.
     let wall_sheet = SheetRef::Shape(wall.at.clone());
@@ -189,7 +225,39 @@ pub(super) fn held_in(
     ];
     if kind == Kind::Opening {
         writes.push((sheet.clone(), CellAddr::direct("Height"), formula(&format!("{w}Height"), wall.thickness, &unit_of("Height"))));
+        // One that comes from a side of a room that turned it over is turned back.
+        writes.extend(flips::seated(reader, &sheet, false));
     }
+    writes
+}
+
+/// The cells that hold the shape `sheet` on the side `side` of a room, which is the band `wall`: as [`held_in`] on a wall, by formulas of the room's cells.
+fn held_on_side(
+    doc: &Document,
+    reader: &Reader<'_>,
+    (sheet, kind): (&SheetRef, Kind),
+    (wall, side): (&Band, &Side),
+    (along, left): (f64, bool),
+    (width, height): (f64, f64),
+) -> Vec<(SheetRef, CellAddr, CellEdit)> {
+    let r = format!("Sheet.{}!", wall.id);
+    let opens = kind == Kind::Opening;
+    let out = if height.is_finite() { height / 2.0 } else { 0.0 };
+    let across = if opens { Across::Between } else { Across::Against { inside: left, out } };
+    let flips = if opens { flips::seated(reader, sheet, side.turns_over()) } else { Vec::new() };
+    let ([pin_x, pin_y], place) = side.pin(&r, along, opens.then_some(width), across);
+    let pin = wall.pose.up(place);
+    let (angle, turned) = side.angle(&r, &wall.pose, across);
+    let unit_of = |cell: &str| local_unit(doc, sheet, cell).unwrap_or_else(|| "IN".to_owned());
+    let mut writes = vec![
+        (sheet.clone(), CellAddr::direct("PinX"), formula(&pin_x, pin.0, &unit_of("PinX"))),
+        (sheet.clone(), CellAddr::direct("PinY"), formula(&pin_y, pin.1, &unit_of("PinY"))),
+        (sheet.clone(), CellAddr::direct("Angle"), formula(&angle, turned, "DEG")),
+    ];
+    if opens {
+        writes.push((sheet.clone(), CellAddr::direct("Height"), formula(&side.thickness(&r), wall.thickness, &unit_of("Height"))));
+    }
+    writes.extend(flips);
     writes
 }
 

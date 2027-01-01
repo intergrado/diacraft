@@ -58,6 +58,8 @@ pub(crate) struct Definition {
 /// place from 0 to 1, rising, at most [`MOST_ROWS`].
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct StandIn {
+    /// The definition is one of DiaCraft's own, by its name: its gradient turns with its shape as the default says, where another program's never does.
+    pub ours: bool,
     pub dir: u8,
     pub angle: Option<f64>,
     pub stops: Vec<([u8; 3], f64)>,
@@ -170,8 +172,8 @@ pub(crate) fn dir_of(layout: Layout, cx: f64, cy: f64) -> u8 {
     match (third(cx), third(cy), rectangular) {
         (1, 1, false) | (0 | 2, 1, false) => 3,
         (1, 1, true) | (0 | 2, 1, true) => 10,
-        (1, 2, _) => 4,
-        (1, 0, _) => 5,
+        (1, 2, _) => 5,
+        (1, 0, _) => 4,
         (0, 0, false) => 7,
         (2, 0, false) => 6,
         (0, 2, false) => 2,
@@ -248,7 +250,7 @@ pub(crate) fn stand_in(d: &Definition) -> StandIn {
     {
         rows.push((1.0, c));
     }
-    StandIn { dir, angle, stops: thin(rows) }
+    StandIn { ours: false, dir, angle, stops: thin(rows) }
 }
 
 /// At most [`MOST_ROWS`] rows: the rows without the two that only hold an end, when that is enough, or else the colours at ten places evenly from 0 to 1.

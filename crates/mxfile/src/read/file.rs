@@ -10,27 +10,28 @@
 //! (`drawio_attribute_unreadable`); nothing in it is ever fetched.
 
 mod own_attributes;
+mod page_numbers;
 
 pub use own_attributes::{PAGE_UNIT_CODES, SCALED_ATTRIBUTE, UNITS_ATTRIBUTE};
 
 pub(crate) use own_attributes::page_unit_code;
 
-use diacraft_container::xml::{El, Node};
+use diacraft_container::xml::{El, Node, text_length};
 
 use crate::error::{self, DrawioError, ErrorKind, class, size_words};
-use crate::limits::{MAX_PAGE_SCALE, MIN_PAGE_PX, MIN_PAGE_SCALE};
 use crate::read::cells::{self, Graph, PageReading, warn};
 use crate::read::decode::{self, Page, warn as file_warn};
 use crate::read::embed;
-use crate::read::geom::parse_px;
+use crate::read::encoding;
 use crate::read::sniff::{self, Kind};
 use crate::report::{NAME_CHARS, Reading, Unit};
+use crate::write::file::HOST;
+use page_numbers::{grid_size, page_scale, page_size};
 
 /// The longest `modified` a file's `mxfile` element may hold, in bytes: a time takes some thirty.
 const MAX_MODIFIED_BYTES: usize = 64;
 
-/// What the file says beside its pages: the properties its `vars` hold and the time its `modified` attribute names. No other attribute of the `mxfile` element changes the drawing,
-/// and none is kept.
+/// What the file says beside its pages. No other attribute of the `mxfile` element changes the drawing, and none is kept.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Mxfile {
     /// `modified`, kept as the text the file holds: the drawing's modified time. `None` for a file that has none, and for one that holds no text or more than 64 bytes.
@@ -38,9 +39,11 @@ pub struct Mxfile {
     /// The file's `vars` (a JSON object: name and text), in the order written, at most `Limits::max_vars`. Placeholders look a name up here last; makes them the
     /// document's custom properties. A name written twice has its last value, at its first place; a value that is a number or a flag is its text as written.
     pub vars: Vec<(String, String)>,
+    /// Whether DiaCraft wrote the file: its `host` is the one a save gives. Another program that saves it gives its own.
+    pub ours: bool,
 }
 
-/// The settings of a page's `mxGraphModel` that the mapping uses. The others (`dx`, `dy`, `grid`, `gridSize`, `guides`, `tooltips`, `connect`, `arrows`, `fold`, `page`,
+/// The settings of a page's `mxGraphModel` that the mapping uses. The others (`dx`, `dy`, `grid`, `guides`, `tooltips`, `connect`, `arrows`, `fold`, `page`,
 /// `adaptiveColors`, `measureScale`, `extFonts` and the rest) are editor settings and are not kept.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PageSettings {
@@ -48,6 +51,8 @@ pub struct PageSettings {
     pub page_width: f64,
     /// `pageHeight` in px: 1,100 by the same rule.
     pub page_height: f64,
+    /// `gridSize` in px: 10 when missing, no number or 0, as draw.io reads it. It gives a loop its size (S-R65).
+    pub grid_size: f64,
     /// `pageScale`: 1 when missing or no number, held to `MIN_PAGE_SCALE` and `MAX_PAGE_SCALE`.
     pub page_scale: f64,
     /// The sizes on paper were written times `page_scale`, a drawing scale ([`SCALED_ATTRIBUTE`]). Without it the scale is draw.io's print scale, and nothing is measured by it.
@@ -88,6 +93,7 @@ impl Default for PageSettings {
         PageSettings {
             page_width: 850.0,
             page_height: 1100.0,
+            grid_size: 10.0,
             page_scale: 1.0,
             scaled: false,
             background: None,
@@ -112,7 +118,7 @@ pub fn read_sources(
     mut each: impl FnMut(&mut Reading<'_>, &Mxfile, PageSource) -> Result<(), DrawioError>,
 ) -> Result<Mxfile, DrawioError> {
     let limits = reading.limits;
-    let len = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
+    let len = text_length(bytes, decode::XML);
     if len > limits.max_file_bytes {
         return Err(DrawioError::too_large(format!(
             "The file is {len} bytes, more than the {} that DiaCraft reads.",
@@ -140,15 +146,8 @@ pub fn read_sources(
         }
         None => return Err(DrawioError::not_a_drawing()),
     };
-    if let Some(declared) = sniff::declared_encoding(bytes).filter(|declared| !sniff::encoding_supported(declared)) {
-        return Err(DrawioError::new(
-            ErrorKind::Refused,
-            class::ENCODING_UNSUPPORTED,
-            format!(
-                "The file declares the text encoding \"{}\", which DiaCraft does not read (it reads UTF-8, UTF-16 and US-ASCII).",
-                error::shown(&declared, 32)
-            ),
-        ));
+    if let Some(refusal) = encoding::refusal(bytes) {
+        return Err(refusal);
     }
     let mut file: Option<Mxfile> = None;
     let none = Mxfile::default();
@@ -182,21 +181,19 @@ fn mxfile_of(head: Option<&El>, reading: &mut Reading<'_>) -> Result<Mxfile, Dra
         }
         text => text.map(str::trim).filter(|t| !t.is_empty()).map(str::to_owned),
     };
-    let Some(text) = head.and_then(|h| h.attr("vars")) else { return Ok(Mxfile { modified, vars: Vec::new() }) };
+    let mut file = Mxfile { modified, vars: Vec::new(), ours: head.and_then(|h| h.attr("host")) == Some(HOST) };
+    let Some(text) = head.and_then(|h| h.attr("vars")) else { return Ok(file) };
     reading.charge(Unit::JsonBytes, text.len() as u64)?;
-    let limits = reading.limits;
-    match json::parse(text, limits.max_json_depth, json::Want::Vars { max: limits.max_vars }) {
+    match json::parse(text, reading.limits.max_json_depth, json::Want::Vars { max: reading.limits.max_vars }) {
         Some(json::Parsed::Vars { vars, dropped }) => {
             if dropped {
                 reading.note(warn::TOO_MANY_PROPERTIES, "mxfile: vars");
             }
-            Ok(Mxfile { modified, vars })
+            file.vars = vars;
         }
-        _ => {
-            reading.note(warn::ATTRIBUTE_UNREADABLE, "mxfile: vars");
-            Ok(Mxfile { modified, vars: Vec::new() })
-        }
+        _ => reading.note(warn::ATTRIBUTE_UNREADABLE, "mxfile: vars"),
     }
+    Ok(file)
 }
 
 // ------------------------------------------------------------------------------------------------------------------------------------------------------------ a page
@@ -273,6 +270,7 @@ fn settings_of(attrs: Vec<(String, String)>, pr: &mut PageReading<'_, '_>) -> Re
             "pageWidth" => (s.page_width, width_given) = page_size(&v, s.page_width, pr),
             "pageHeight" => (s.page_height, height_given) = page_size(&v, s.page_height, pr),
             "pageScale" => s.page_scale = page_scale(&v, pr),
+            "gridSize" => s.grid_size = grid_size(&v, pr),
             SCALED_ATTRIBUTE => s.scaled = v == "1",
             "background" => s.background = Some(v).filter(|v| !v.trim().is_empty()),
             "backgroundImage" => s.background_image_src = background_src(&v, pr)?,
@@ -284,34 +282,6 @@ fn settings_of(attrs: Vec<(String, String)>, pr: &mut PageReading<'_, '_>) -> Re
     // Only a paper the file chose, whole and as it gave it, says anything of the units.
     s.paper = (width_given && height_given).then_some((s.page_width, s.page_height));
     Ok(s)
-}
-
-/// A page size in px: a decimal number held to 1 and the limits' `max_page_px`; anything else is `default`; each repair is counted. → the size, and whether it is the file's
-/// own number, read with no repair.
-fn page_size(text: &str, default: f64, pr: &mut PageReading<'_, '_>) -> (f64, bool) {
-    let limits = pr.reading.limits;
-    let Some(n) = parse_px(text, limits.max_number_bytes) else {
-        pr.bad_number();
-        return (default, false);
-    };
-    let held = n.clamp(MIN_PAGE_PX, limits.max_page_px.max(MIN_PAGE_PX));
-    if held != n {
-        pr.bad_number();
-    }
-    (held, held == n)
-}
-
-/// A page scale: a decimal number held to `MIN_PAGE_SCALE` and `MAX_PAGE_SCALE`; anything else is 1; each repair is counted.
-fn page_scale(text: &str, pr: &mut PageReading<'_, '_>) -> f64 {
-    let Some(n) = parse_px(text, pr.reading.limits.max_number_bytes) else {
-        pr.bad_number();
-        return 1.0;
-    };
-    let held = n.clamp(MIN_PAGE_SCALE, MAX_PAGE_SCALE);
-    if held != n {
-        pr.bad_number();
-    }
-    held
 }
 
 /// The `src` of a model's `backgroundImage`: a JSON object's member `src`, the last one, when it is text. JSON that is not an object has none, and says nothing; text that is no

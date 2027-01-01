@@ -127,7 +127,7 @@ fn a_library_a_wrong_encoding_and_a_bomb_end_the_run_with_the_engines_words_and_
     let ratio = format!("<mxfile><diagram id=\"d\">{}</diagram></mxfile>", base64(&bomb(b'a', 100 << 20)));
     let cases: [(&str, Vec<u8>, &str); 3] = [
         ("Secret-shapes.xml", b"<mxlibrary>[]</mxlibrary>".to_vec(), "library of shapes"),
-        ("Secret-latin.drawio", b"<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><mxfile/>".to_vec(), "drawio_encoding_unsupported"),
+        ("Secret-latin.drawio", b"<?xml version=\"1.0\" encoding=\"UTF-7\"?><mxfile/>".to_vec(), "drawio_encoding_unsupported"),
         ("Secret-bomb.drawio", ratio.into_bytes(), "drawio_ratio_exceeded"),
     ];
     for (name, bytes, words) in cases {
@@ -160,11 +160,10 @@ fn convert_limited(input: &Path, out: &Path, limit_kib: u64) -> std::process::Ou
         .expect("run /bin/sh")
 }
 
+/// The cells of a page of 350,000 hexagons: more shapes than the model's budget holds.
 #[cfg(target_os = "linux")]
-#[test]
-fn heavy_the_largest_pages_are_opened_or_refused_in_words_under_three_gigabytes_and_never_abort() {
-    let dir = TempDir::new("drawio-heavy");
-    let hexagons: String = (0..350_000)
+fn hexagon_cells() -> String {
+    (0..350_000)
         .map(|i| {
             format!(
                 "<mxCell id=\"h{i}\" value=\"\" style=\"shape=hexagon;\" vertex=\"1\" parent=\"1\"><mxGeometry x=\"{}\" y=\"{}\" width=\"40\" height=\"40\" as=\"geometry\"/></mxCell>",
@@ -172,19 +171,32 @@ fn heavy_the_largest_pages_are_opened_or_refused_in_words_under_three_gigabytes_
                 (i / 500) * 10
             )
         })
-        .collect();
+        .collect()
+}
+
+/// The cells of two shapes and 40,000 connectors between them, each with a jetty that is no number, so that the engine is the one to route them.
+#[cfg(target_os = "linux")]
+fn connector_cells() -> String {
     let connectors: String = (0..40_000)
         .map(|i| {
-            format!("<mxCell id=\"e{i}\" style=\"edgeStyle=orthogonalEdgeStyle;\" edge=\"1\" parent=\"1\" source=\"a\" target=\"b\"><mxGeometry relative=\"1\" as=\"geometry\"/></mxCell>")
+            format!("<mxCell id=\"e{i}\" style=\"edgeStyle=orthogonalEdgeStyle;jettySize=x;\" edge=\"1\" parent=\"1\" source=\"a\" target=\"b\"><mxGeometry relative=\"1\" as=\"geometry\"/></mxCell>")
         })
         .collect();
     let ends = concat!(
         r#"<mxCell id="a" value="" style="" vertex="1" parent="1"><mxGeometry x="100" y="300" width="100" height="50" as="geometry"/></mxCell>"#,
         r#"<mxCell id="b" value="" style="" vertex="1" parent="1"><mxGeometry x="500" y="600" width="100" height="50" as="geometry"/></mxCell>"#
     );
-    // Too many shapes for the model's budget: refused in words. Forty thousand connectors: opened, ten thousand routed, the rest said.
-    for (name, cells, refused) in [("hexagons.drawio", hexagons, true), ("connectors.drawio", format!("{ends}{connectors}"), false)] {
-        let input = dir.write(name, mxfile(&[plain_page("p", &cells)]).as_bytes());
+    format!("{ends}{connectors}")
+}
+
+/// Too many shapes for the model's budget: refused in words. Forty thousand connectors: opened, ten thousand routed, the rest said. Each file is a part of its own, so that the two run beside
+/// each other.
+#[cfg(target_os = "linux")]
+fn heavy_the_largest_pages_are_opened_or_refused_in_words_under_three_gigabytes_and_never_abort(share: diacraft_testkit_base::parts::Part) {
+    let files = [("hexagons.drawio", hexagon_cells as fn() -> String, true), ("connectors.drawio", connector_cells, false)];
+    for (name, cells, refused) in share.of(files) {
+        let dir = TempDir::new("drawio-heavy");
+        let input = dir.write(name, mxfile(&[plain_page("p", &cells())]).as_bytes());
         let out = dir.path("out.diacraft");
         let run = convert_limited(&input, &out, 3_000_000);
         let said = text(&run.stderr);
@@ -198,6 +210,8 @@ fn heavy_the_largest_pages_are_opened_or_refused_in_words_under_three_gigabytes_
         }
     }
 }
+#[cfg(target_os = "linux")]
+diacraft_testkit_base::in_parts!(heavy_the_largest_pages_are_opened_or_refused_in_words_under_three_gigabytes_and_never_abort: part_1, part_2);
 
 /// The open of this file draws a library's shape as a rectangle and says so in its `imported`. The line of a `convert` and of an `export` says it too, as the line of every other import does.
 #[test]

@@ -183,9 +183,9 @@ pub(super) static FRAMED: [MemberSpec; 2] = [
 
 /// Three wavy sheets stepped up and to the right; the front one (the last) holds the text.
 pub(super) static MULTI_DOCUMENT: [MemberSpec; 3] = [
-    member("Back", frame!(0.2, 0.4, 1.0, 1.0), &sdl_figures::SHEET, &PART),
-    member("Middle", frame!(0.1, 0.2, 0.9, 0.8), &sdl_figures::SHEET, &PART),
-    member("Front", frame!(0.0, 0.0, 0.8, 0.6), &sdl_figures::SHEET, &PART),
+    member("Back", frame!(0.4, 0.666667, 1.4, 1.666667), &sdl_figures::SHEET, &PART),
+    member("Middle", frame!(0.2, 0.333333, 1.2, 1.333333), &sdl_figures::SHEET, &PART),
+    member("Front", frame!(0.0, 0.0, 1.0, 1.0), &sdl_figures::SHEET, &PART),
 ];
 
 // ---- IDEF0 ---------------------------------------------------------------------------------------------------------------------------------

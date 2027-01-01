@@ -3,8 +3,8 @@
 //! The browser cannot unwind from a panic: the module aborts. So a character that no bundled face has must be a box in the browser's window, never a panic. eframe's web
 //! runner keeps egui's default (`MissingGlyphPolicy::Tofu`) and adds a canvas rasterizer behind the faces, which draws what the browser can and leaves the rest to the box. The
 //! rasterizer needs a browser, which these tests do not have, so they hold what does not: the faces the web build installs (the bundled two, `font_definitions()`; the browser's
-//! branch adds only the optional faces of the `craft-fonts` build input) lay out every kind of text, and the window the shell makes takes such text in every place a file or a person
-//! puts it.
+//! branch also adds the optional faces of the `craft-fonts` build input and the carried DejaVu Sans for Arabic and Hebrew) lay out every kind of text, and the window the
+//! shell makes takes such text in every place a file or a person puts it.
 //!
 //! The test harness is stricter than the browser: it turns on the policy that panics (`egui_kittest`), so these windows are built `allow_missing_glyphs`, which is what the
 //! browser runs.

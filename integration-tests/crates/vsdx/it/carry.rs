@@ -2,4 +2,5 @@
 
 pub(crate) mod carry;
 pub(crate) mod carry_keys;
+pub(crate) mod line_measure;
 pub(crate) mod macro_names;

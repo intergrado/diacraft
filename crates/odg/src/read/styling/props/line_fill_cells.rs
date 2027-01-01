@@ -1,35 +1,72 @@
 //! The phases of the graphic properties' cells: fill, line and shadow.
 
-use super::super::styles::{Kind, P};
-use super::super::typed::Typed;
-use super::{Base, Out, Own, View, dash_pattern, draws_ground, fill_pattern, line_end};
+use super::super::styles::{Kind, MAX_CHAIN, P};
+use super::super::typed::{Marker, Typed};
+use super::{Base, Out, Own, View, dash_pattern, draws_ground, fill_pattern, hatch_of, line_end};
 use crate::read::Reader;
-use crate::read::values::cells;
+use crate::read::values::{cells, units};
 
 /// The fill cells.
 pub(super) fn fill_cells(r: &mut Reader, view: &View<'_>, own: Own<'_>, out: &mut Out) {
     let g = Kind::Graphic;
     let o = |p: P| own(g, p);
-    if o(P::Fill) || o(P::FillGradientName) || o(P::FillHatchSolid) {
+    let patterned = o(P::Fill) || o(P::FillGradientName) || o(P::FillHatchName) || o(P::FillHatchSolid);
+    if patterned {
         fill_pattern(r, view, out);
     }
-    if o(P::FillColor)
+    // **A hatch that the drawing holds** draws its lines in its own colour, and the fill colour is its ground. A style that turns the hatch off again, over a style that
+    // had one, says the fill colour of its own.
+    let mut under_hatch = None;
+    if (patterned || o(P::FillColor)) && view.set.hatch(0).is_some() && hatch_of(r, view).is_some() {
+        under_hatch = view.value(r, g, P::Fill);
+    }
+    let hatched = under_hatch == Some("hatch");
+    if (o(P::FillColor) || patterned && under_hatch == Some("solid"))
         && let Some(c) = view.colour(r, g, P::FillColor)
     {
-        out.direct.push(("FillForegnd", cells::text(&c)));
+        if !hatched {
+            out.direct.push(("FillForegnd", cells::text(&c)));
+        } else if !patterned && draws_ground(r, view) {
+            out.direct.push(("FillBkgnd", cells::text(&c)));
+        }
     }
-    if o(P::Opacity)
+    // A style that turns the ground on over a hatched style's clear one takes the see-through of that ground back, before the opacity is read.
+    let takes_back = hatched && o(P::FillHatchSolid) && draws_ground(r, view) && (!o(P::Fill) || is_left_clear_above(r, view));
+    let mut ground_share = takes_back.then_some(0.0);
+    // A style that turns the hatch on asks for the ground's share too, where the opacity stands in a parent's.
+    if (o(P::Opacity) || o(P::Fill) || o(P::FillHatchSolid))
         && let Some(p) = view.percent(r, g, P::Opacity)
     {
         // To nine places, as a share is written: 1 - 0.55 is 0.44999999999999996, which is no share a person set.
         let trans = cells::round9((1.0 - p / 100.0).clamp(0.0, 1.0));
-        out.direct.push(("FillForegndTrans", cells::plain(trans)));
+        if o(P::Opacity) {
+            out.direct.push(("FillForegndTrans", cells::plain(trans)));
+        }
         // One opacity says the marks' share, and the ground's too only where the fill draws a ground, a hatch over its colour: a solid, an empty and a
         // gradient fill have no ground to give it to, so the style's own `FillBkgndTrans` stands.
         if draws_ground(r, view) {
-            out.direct.push(("FillBkgndTrans", cells::plain(trans)));
+            ground_share = Some(trans);
         }
     }
+    if let Some(share) = ground_share {
+        out.direct.push(("FillBkgndTrans", cells::plain(share)));
+    }
+}
+
+/// Whether a style above the one that turns the ground on left it clear: the chain above says a hatch, and the nearest of it that says the switch of the ground does not turn it on.
+fn is_left_clear_above(r: &mut Reader, view: &View<'_>) -> bool {
+    let g = Kind::Graphic;
+    let Some(hit) = view.hit(r, g, P::FillHatchSolid) else { return false };
+    let (mut hatch, mut solid) = (false, None);
+    let mut at = view.set.place_above(hit.found.style);
+    for _ in 0..MAX_CHAIN {
+        let Some((place, style)) = at.and_then(|at| view.set.get(at).map(|style| (at, style))) else { break };
+        r.style_step();
+        hatch |= style.own(g, P::Fill) == Some("hatch") || style.own(g, P::FillHatchName).is_some();
+        solid = solid.or_else(|| style.own(g, P::FillHatchSolid).and_then(units::boolean));
+        at = view.set.place_above(place);
+    }
+    hatch && solid != Some(true)
 }
 
 /// The line cells.
@@ -79,11 +116,14 @@ pub(super) fn line_cells(r: &mut Reader, view: &View<'_>, own: Own<'_>, base: &B
             None => r.keep("property_value"),
         }
     }
-    for (end, width, arrow, size) in
-        [(P::MarkerStart, P::MarkerStartWidth, "BeginArrow", "BeginArrowSize"), (P::MarkerEnd, P::MarkerEndWidth, "EndArrow", "EndArrowSize")]
-    {
-        if o(end) || o(width) {
-            line_end(r, view, base, (end, width), (arrow, size), out);
+    for (end, width, centre, arrow, size) in [
+        (P::MarkerStart, P::MarkerStartWidth, P::MarkerStartCenter, "BeginArrow", "BeginArrowSize"),
+        (P::MarkerEnd, P::MarkerEndWidth, P::MarkerEndCenter, "EndArrow", "EndArrowSize"),
+    ] {
+        // Another program's marker is classed by the width over the weight, and a disc or a diamond by its centre too: a style that says one of
+        // them says its cells anew.
+        if o(end) || o(width) || (o(centre) || o(P::StrokeWidth)) && matches!(view.typed(r, g, end), Some((Typed::Marker(Marker::Other(_)), _))) {
+            line_end(r, view, base, (end, width, centre), (arrow, size), out);
         }
     }
 }

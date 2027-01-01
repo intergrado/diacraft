@@ -145,7 +145,7 @@ fn is_own(reference: &CellRef, name: &str) -> bool {
 
 /// Writes the planned lengths (`sheet`, cell, value) and, for each shape whose ends are among them, the cells of its frame that follow the ends ([`follow_ends`]). The cells of one shape are
 /// planned next to each other. The frames are written first, so a planned value for a cell of a frame stands.
-pub(in crate::draw) fn write_planned(doc: &mut Document, planned: Vec<(SheetRef, &'static str, f64)>) -> Result<(), Problem> {
+pub(crate) fn write_planned(doc: &mut Document, planned: Vec<(SheetRef, &'static str, f64)>) -> Result<(), Problem> {
     let mut frames = Vec::new();
     {
         let reader = Reader::new(doc);

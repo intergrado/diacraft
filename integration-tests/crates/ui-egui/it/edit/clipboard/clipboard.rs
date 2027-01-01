@@ -18,9 +18,9 @@ use egui::{Event, Key, Modifiers, PointerButton, Pos2};
 use serde_json::json;
 
 use crate::edit::text::editing::{
-    at, click_at, click_with, drag_with, edit_window, edit_window_with, frame_of, hold, key, legacy_drop, shape_ids, three_shapes, type_text,
+    at, click_at, click_with, drag_with, edit_window, edit_window_with, frame_of, key, legacy_drop, shape_ids, three_shapes, type_text,
 };
-use crate::support::{Rest, Window, button, click, fast_window, move_to, press, run_command};
+use crate::support::{Rest, Window, click, fast_window, move_to, press, run_command};
 
 const CTRL: Modifiers = Modifiers::COMMAND;
 const CTRL_SHIFT: Modifiers = Modifiers { alt: false, ctrl: false, shift: true, mac_cmd: false, command: true };
@@ -63,7 +63,7 @@ pub(crate) fn enabled(w: &Window, name: &str) -> bool {
 }
 
 /// A click on the control called `name`, and the window comes to rest.
-fn hit(w: &mut Window, name: &str) {
+pub(super) fn hit(w: &mut Window, name: &str) {
     let at = w.state().element(name).unwrap_or_else(|| panic!("{name} is not drawn")).rect.center();
     click(w, at);
     w.rest();
@@ -73,7 +73,7 @@ fn page_id(w: &Window) -> u32 {
     w.state().session().document().unwrap().pages.get(0).unwrap().id
 }
 
-fn centre_of(w: &Window, id: u32) -> (f64, f64) {
+pub(super) fn centre_of(w: &Window, id: u32) -> (f64, f64) {
     let (x, y, width, height) = frame_of(w, id);
     (x + width / 2.0, y + height / 2.0)
 }
@@ -82,14 +82,14 @@ fn near(a: f64, b: f64) -> bool {
     (a - b).abs() < 1e-6
 }
 
-/// The step a paste or a duplicate with no place goes right and down by on the first page, in paper inches: 3% of the page's width.
+/// The step a paste or a duplicate with no place goes right and down by on the first page, in paper inches: 3% of the page's longer side.
 pub(crate) fn page_step(w: &Window) -> f64 {
-    let doc = w.state().session().document().unwrap();
-    let setup = diacraft_engine::draw::read_setup(doc, page_id(w)).unwrap();
-    0.03 * setup.drawing_width / setup.units_per_inch
+    let setup = diacraft_engine::draw::read_setup(w.state().session().document().unwrap(), page_id(w)).unwrap();
+    let longer = [setup.drawing_width, setup.drawing_height].into_iter().filter(|side| side.is_finite() && *side > 0.0).reduce(f64::max);
+    0.03 * longer.map_or(11.0, |side| side / setup.units_per_inch)
 }
 
-fn at_middle(w: &Window, id: u32, (x, y): (f64, f64)) -> bool {
+pub(super) fn at_middle(w: &Window, id: u32, (x, y): (f64, f64)) -> bool {
     let (a, b) = centre_of(w, id);
     near(a, x) && near(b, y)
 }
@@ -187,7 +187,7 @@ fn copy_and_paste_from_the_ribbon_select_the_copy_and_undo_takes_it_back() {
     assert_eq!(shape_ids(&w).len(), 4);
     undo(&mut w);
     assert_eq!(shape_ids(&w), ids, "both pastes are undone");
-    assert!(w.state().selection().is_empty(), "and what was selected is gone");
+    assert_eq!(w.state().selection(), &ids[..1], "and what was selected before the first is selected again");
     assert!(w.state().session().clipboard().is_some(), "an undo leaves the clipboard");
 }
 
@@ -200,13 +200,12 @@ fn cut_from_the_ribbon_removes_the_shape_and_undo_and_paste_bring_it_back() {
     assert_eq!(shape_ids(&w), ids[1..], "the rectangle was cut");
     assert!(w.state().selection().is_empty());
     assert!(w.state().session().clipboard().is_some());
-    // Paste after a cut: the shapes land a step from where they were.
+    // The first paste after a cut: the shapes go back to where they were.
     press(&mut w, "ribbon.Home.PasteMenu.main");
     w.rest();
     assert_eq!(shape_ids(&w).len(), 3);
     let pasted = *shape_ids(&w).last().unwrap();
-    let step = page_step(&w);
-    assert!(at_middle(&w, pasted, (3.0 + step, 6.0 - step)), "{:?}", centre_of(&w, pasted));
+    assert!(at_middle(&w, pasted, (3.0, 6.0)), "{:?}", centre_of(&w, pasted));
     undo(&mut w);
     assert_eq!(shape_ids(&w), ids[1..], "the paste is undone");
     undo(&mut w);
@@ -334,7 +333,7 @@ fn group_and_ungroup_from_the_keys_and_the_menu() {
 fn group_and_ungroup_say_why_they_cannot_run() {
     let (mut w, ids) = three();
     assert_eq!(w.state().command_enabled("arrange.group"), Ok(()), "one rectangle can be grouped");
-    assert_eq!(w.state().command_enabled("arrange.ungroup"), Err("no shape selected is a group".to_owned()));
+    assert_eq!(w.state().command_enabled("arrange.ungroup"), Err("no shape selected is a group or an SVG, EMF, WMF or StarView picture".to_owned()));
     assert!(w.state().command_enabled("clipboard.copy").is_ok());
     assert_eq!(w.state().command_enabled("clipboard.paste"), Err("the clipboard is empty".to_owned()));
     assert!(w.state().command_enabled("clipboard.duplicate").is_ok());
@@ -507,51 +506,6 @@ fn a_ctrl_drag_copies_the_shape_and_leaves_the_original() {
     assert_eq!(shape_ids(&w), ids);
     // The clipboard was not used.
     assert!(w.state().session().clipboard().is_none());
-}
-
-/// Ctrl is looked at once, at the press: Ctrl pressed in the middle of a drag does not make it a copy, and Ctrl let go in the middle of
-/// a copy-drag does not make it a move.
-#[test]
-fn ctrl_gained_or_lost_in_the_middle_of_a_drag_changes_nothing() {
-    let (mut w, ids) = three();
-    // Begun without Ctrl, Ctrl held for the second half: a move.
-    let from = crate::edit::text::editing::at(&w, 3.0, 6.0);
-    // To (4.625, 5): the rectangle's middle on a line of the grid (an eighth of an inch apart at 100% on a new drawing).
-    let to = crate::edit::text::editing::at(&w, 4.625, 5.0);
-    for _ in 0..3 {
-        move_to(&mut w, from);
-    }
-    button(&mut w, from, true);
-    for step in 1..=3 {
-        move_to(&mut w, from + (to - from) * (step as f32 / 6.0));
-    }
-    hold(&mut w, CTRL);
-    for step in 4..=6 {
-        move_to(&mut w, from + (to - from) * (step as f32 / 6.0));
-    }
-    button(&mut w, to, false);
-    hold(&mut w, Modifiers::NONE);
-    w.rest();
-    assert_eq!(shape_ids(&w), ids, "no copy: Ctrl was gained in the middle");
-    assert!(near(centre_of(&w, ids[0]).0, 4.625) && near(centre_of(&w, ids[0]).1, 5.0), "the shape moved: {:?}", centre_of(&w, ids[0]));
-    // Begun with Ctrl, let go for the second half: a copy.
-    hold(&mut w, CTRL);
-    let (from, to) = (crate::edit::text::editing::at(&w, 4.625, 5.0), crate::edit::text::editing::at(&w, 6.0, 4.0));
-    for _ in 0..3 {
-        move_to(&mut w, from);
-    }
-    button(&mut w, from, true);
-    for step in 1..=3 {
-        move_to(&mut w, from + (to - from) * (step as f32 / 6.0));
-    }
-    hold(&mut w, Modifiers::NONE);
-    for step in 4..=6 {
-        move_to(&mut w, from + (to - from) * (step as f32 / 6.0));
-    }
-    button(&mut w, to, false);
-    w.rest();
-    assert_eq!(shape_ids(&w).len(), 4, "a copy: Ctrl was held at the press");
-    assert!(near(centre_of(&w, ids[0]).0, 4.625) && near(centre_of(&w, ids[0]).1, 5.0), "the original stayed");
 }
 
 /// A Ctrl-click, with no drag, still adds a shape to the selection and drops one from it; a Ctrl-drag of a shape that is selected with others copies them all.
@@ -938,8 +892,8 @@ fn a_copy_of_shapes_with_no_text_puts_the_shapes_and_no_text() {
     assert!(held.items[0].0.contains(&shapes_format().unwrap()) && !held.items[0].0.contains(&Format::Text), "{:?}", held.items[0].0);
 }
 
-/// With the shape's text box open, a copy is the box's own characters and never the shape: the host's clipboard gets them as rich and plain text ( `label_copy.rs`),
-/// and egui is asked for nothing.
+/// With the shape's text box open, a copy is the box's own characters and never the shape: the host's clipboard gets them as rich text, HTML and
+/// plain text (`label_copy.rs`), and egui is asked for nothing.
 #[test]
 fn a_text_box_copies_its_own_characters_and_never_the_shape() {
     let (mut w, handed) = hosted(false);
@@ -951,7 +905,7 @@ fn a_text_box_copies_its_own_characters_and_never_the_shape() {
     let texts = handed_texts(&handed);
     assert!(texts.len() == 1 && texts[0].contains("typed"), "{texts:?}");
     let formats = handed.lock().unwrap().items[0].0.clone();
-    assert!(formats.len() == 2 && formats[1] == Format::Text && !formats.contains(&shapes_format().unwrap()), "{formats:?}");
+    assert!(formats.len() == 3 && formats[2] == Format::Text && !formats.contains(&shapes_format().unwrap()), "{formats:?}");
 }
 
 /// A closing window lets the host's clipboard go, so that the desktop can hand over what it holds before the program ends; it is not left to the end of the process.

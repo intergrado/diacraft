@@ -798,7 +798,7 @@ fn a_themed_drawing_draws_with_the_real_renderer_and_no_panic_is_caught() {
     assert!(inspected["picture"]["lost"].is_null(), "{inspected}");
     assert!(inspected["picture"]["shown"]["litPixels"].as_u64().unwrap() > 1000, "the page is not blank: {inspected}");
     let lines = inspected["findings"]["lines"].to_string();
-    assert!(lines.contains("left with plain colours where the file uses a theme"), "{lines}");
+    assert!(lines.contains("left with plain colors where the file uses a theme"), "{lines}");
 }
 
 /// Opening a file by the command, not the control channel, on the calling thread: the window follows (a test's way, as `file.new` is).

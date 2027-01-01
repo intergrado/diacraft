@@ -7,13 +7,16 @@
 
 use std::ops::Range;
 
+use diacraft_fonts::{FontSlot, Stroke, is_ignorable};
+
 use crate::bidi::{Edge, edge_of, reset_edges, visual_order};
-use crate::formats::{Decor, RunStyle, japanese_or_korean};
-use crate::laid::{Decoration, DecorationKind, GlyphRun, Line, PlacedGlyph, RightOf};
+use crate::formats::{Decor, RunStyle, japanese_or_korean, no_name};
+use crate::laid::{Decoration, DecorationKind, Drawn, GlyphRun, Line, PlacedGlyph, RightOf};
 use crate::model::Rgba;
-use crate::place::{LinePlan, ParaPlan};
-use crate::prepare::{Kind, Paragraph};
+use crate::place::{LinePlan, ParaPlan, draws_own};
+use crate::prepare::{Cell, Kind, Paragraph};
 use crate::shape::{Cluster, FaceEntry};
+use crate::vertical::band_middle;
 
 /// The shear of a made-up italic, as the tangent of 12 degrees (the angle is this project's, no source's).
 pub(crate) const SYNTHETIC_SLANT_DEGREES: f64 = 12.0;
@@ -49,12 +52,13 @@ struct RunKey {
     right: bool,
 }
 
-struct Open {
+struct Open<'r> {
     key: RunKey,
     run: GlyphRun,
     x0: f64,
     y_off: f64,
     decor: Decor,
+    asked: &'r str,
 }
 
 struct LineBuilder<'a, 'r> {
@@ -63,7 +67,7 @@ struct LineBuilder<'a, 'r> {
     baseline: f64,
     runs: Vec<GlyphRun>,
     decorations: Vec<Decoration>,
-    open: Option<Open>,
+    open: Option<Open<'r>>,
 }
 
 impl<'a, 'r> LineBuilder<'a, 'r> {
@@ -79,34 +83,39 @@ impl<'a, 'r> LineBuilder<'a, 'r> {
     }
 
     /// The run to add a cluster's glyphs to: the open one if the cluster has its key, else a new one.
-    fn run_for(&mut self, c: &Cluster, pen: f64) -> Option<&mut Open> {
+    fn run_for(&mut self, c: &Cluster, pen: f64) -> Option<&mut Open<'r>> {
         let entry = self.env.entries.get(c.face)?;
         let style = self.env.styles.get(c.run as usize)?;
         let key = run_key(c, style, self.env.vertical);
         if self.open.as_ref().is_none_or(|o| o.key != key) {
             self.close(pen);
             let run = glyph_run(entry, c.size, c.x_scale, style.color, style.opacity, Vec::new());
-            self.open = Some(Open { key, run, x0: pen, y_off: c.y_off, decor: style.decor });
+            let named = match c.slot {
+                FontSlot::Asian => style.asian,
+                FontSlot::Complex => style.complex,
+                FontSlot::Latin => "",
+            };
+            let asked = if no_name(named) { style.font } else { named };
+            self.open = Some(Open { key, run, x0: pen, y_off: c.y_off, decor: style.decor, asked });
         }
         self.open.as_mut()
     }
 
-    /// The source characters a cluster draws.
-    fn source(&self, c: &Cluster) -> Range<usize> {
+    /// The source characters the clusters from `c` to `last` draw.
+    fn source(&self, c: &Cluster, last: &Cluster) -> Range<usize> {
         let cells = &self.env.cells.cells;
         let first = cells.get(c.cells.start).map_or(0, |x| x.src as usize);
-        let last = c.cells.end.checked_sub(1).and_then(|i| cells.get(i)).map_or(first, |x| x.src as usize);
+        let last = last.cells.end.checked_sub(1).and_then(|i| cells.get(i)).map_or(first, |x| x.src as usize);
         first..last + 1
     }
 
-    /// Add a text cluster's glyphs and move the pen past them.
-    fn text(&mut self, c: &Cluster, pen: f64) -> f64 {
-        let (src, baseline, extra) = (self.source(c), self.baseline, self.plan.extra_per_space);
+    /// Add a text cluster's glyphs, which draw the letters of the clusters `joined` too, and move the pen past them.
+    fn text(&mut self, c: &Cluster, joined: &[Cluster], rtl: bool, pen: f64, gap: bool) -> f64 {
+        let (src, baseline, extra) = (self.source(c, joined.last().unwrap_or(c)), self.baseline, self.plan.extra_per_space);
         // The glyphs live in the paragraph, not in `self`, so borrowing them doesn't hold `self` while a run is opened.
         let env = self.env;
         let glyphs = env.para.shaped.glyphs.get(c.glyphs.clone()).unwrap_or(&[]);
-        // The letter this cluster draws, when its one character is its one glyph: a writer of text names that, not the stored letter.
-        let drawn = if c.cells.len() == 1 && glyphs.len() == 1 { env.cells.cells.get(c.cells.start).map(|cell| cell.ch) } else { None };
+        let mut drawn = drawn_letters(&env.cells.cells, c, joined, glyphs.len());
         let mut x = pen;
         if let Some(open) = self.run_for(c, pen) {
             for g in glyphs {
@@ -116,7 +125,8 @@ impl<'a, 'r> LineBuilder<'a, 'r> {
                     y: baseline + c.y_off + g.dy,
                     advance: g.adv,
                     chars: src.clone(),
-                    drawn,
+                    drawn: std::mem::replace(&mut drawn, Drawn::Rest),
+                    rtl,
                 });
                 x += g.adv;
             }
@@ -126,6 +136,9 @@ impl<'a, 'r> LineBuilder<'a, 'r> {
         x += c.letterspace;
         if c.space {
             x += extra;
+        }
+        if gap {
+            x += self.plan.extra_per_letter;
         }
         x
     }
@@ -139,13 +152,41 @@ impl<'a, 'r> LineBuilder<'a, 'r> {
     }
 
     /// The hyphen a line cut at a soft hyphen ends with, in the cluster's own face.
-    fn hyphen(&mut self, c: &Cluster, pen: f64) -> f64 {
-        let src = self.source(c);
+    fn hyphen(&mut self, c: &Cluster, rtl: bool, pen: f64, gap: bool) -> f64 {
+        let src = self.source(c, c);
         let (baseline, gid) = (self.baseline, self.env.entries.get(c.face).map_or(0, |e| e.face.glyph_for('-')));
         if let Some(open) = self.run_for(c, pen) {
-            open.run.glyphs.push(PlacedGlyph { gid, x: pen, y: baseline + c.y_off, advance: c.hyphen, chars: src, drawn: Some('-') });
+            let drawn = Drawn::Letter('-');
+            open.run.glyphs.push(PlacedGlyph { gid, x: pen, y: baseline + c.y_off, advance: c.hyphen, chars: src, drawn, rtl });
         }
-        pen + c.hyphen
+        let mut x = pen + c.hyphen;
+        if gap {
+            x += self.plan.extra_per_letter;
+        }
+        x
+    }
+}
+
+/// The clusters after the one at `at` that its glyphs draw too: letters with no glyph of their own, because the shaper joined them to that one (a ligature).
+fn joined_to<'c>(line: &'c [Cluster], cells: &[Cell], at: usize) -> &'c [Cluster] {
+    let rest = line.get(at + 1..).unwrap_or(&[]);
+    if line.get(at).is_none_or(|c| c.glyphs.is_empty()) {
+        return &[];
+    }
+    let bare = rest.iter().take_while(|c| c.kind == Kind::Text && c.size > 0.0 && c.glyphs.is_empty());
+    // A character that draws nothing in any face (a zero-width space) is no letter of the ligature.
+    let letters = bare.map(|c| cells.get(c.cells.clone()).unwrap_or(&[]).iter().any(|cell| !is_ignorable(cell.ch)));
+    let end = letters.enumerate().filter(|(_, letter)| *letter).last().map_or(0, |(i, _)| i + 1);
+    rest.get(..end).unwrap_or(&[])
+}
+
+/// What the first of the `glyphs` glyphs of `c` draws, with the clusters `joined` to it.
+fn drawn_letters(cells: &[Cell], c: &Cluster, joined: &[Cluster], glyphs: usize) -> Drawn {
+    let own = |c: &Cluster| cells.get(c.cells.clone()).unwrap_or(&[]);
+    match (own(c), joined, glyphs) {
+        (_, _, 0) => Drawn::Nothing,
+        ([one], [], 1) => Drawn::Letter(one.ch),
+        _ => Drawn::Cluster(std::iter::once(c).chain(joined).flat_map(own).map(|cell| cell.ch).collect::<String>().into()),
     }
 }
 
@@ -178,6 +219,7 @@ fn glyph_run(entry: &FaceEntry, size: f64, x_scale: f64, color: Rgba, opacity: f
         color,
         opacity,
         turned: false,
+        by_hand: entry.by_hand,
         glyphs,
     }
 }
@@ -189,24 +231,38 @@ fn bar(kind: DecorationKind, span: (f64, f64), top: f64, thickness: f64, run: &G
 
 /// An underline, which is put on the right of the column when its run asks for that: `outward` is how far beyond the first line it is.
 fn underline(kind: DecorationKind, span: (f64, f64), top: f64, thickness: f64, run: &GlyphRun, right: Option<f64>) -> Decoration {
-    Decoration { right_of: right.map(|outward| RightOf { em: run.size, outward }), ..bar(kind, span, top, thickness, run) }
+    Decoration {
+        right_of: right.map(|outward| RightOf { em: run.size, outward, middle: band_middle(&run.face, run.size) }),
+        ..bar(kind, span, top, thickness, run)
+    }
 }
 
 /// The lines a run asks for, placed from its face's tables.
-fn decorations(open: &Open, x1: f64, baseline: f64, right: bool, out: &mut Vec<Decoration>) {
+fn decorations(open: &Open<'_>, x1: f64, baseline: f64, right: bool, out: &mut Vec<Decoration>) {
     let (face, size) = (&open.run.face, open.run.size);
     let y = baseline + open.y_off;
-    let under = face.underline().map_or(DEFAULT_UNDERLINE, |s| (s.top, s.thickness));
+    let under = face.underline_line(open.asked).unwrap_or(Stroke { top: DEFAULT_UNDERLINE.0, thickness: DEFAULT_UNDERLINE.1, middle: false });
+    let anchor = if under.middle { under.top - under.thickness / 2.0 } else { under.top };
     let strike = face.strikeout().map_or(DEFAULT_STRIKE, |s| (s.top, s.thickness));
     let (d, span, run) = (open.decor, (open.x0, x1), &open.run);
-    // A double line beats the single one: two lines, not three, a thickness apart.
+    // A double line beats the single one: two lines, not three, each a third thick.
     if d.double_underline {
-        for step in [0.0, 2.0] {
-            let outward = right.then_some(step * under.1 * size);
-            out.push(underline(DecorationKind::DoubleUnderline, span, y + (under.0 - step * under.1) * size, under.1 * size, run, outward));
+        let thickness = under.thickness / 3.0;
+        let mut first = under.top + thickness;
+        let mut second = first - 2.0 * under.thickness;
+        let floor = -under.thickness / 2.0;
+        if first > floor {
+            let down = floor - first;
+            first += down;
+            second += down;
+        }
+        for top in [first, second] {
+            let outward = right.then_some((anchor - top) * size);
+            out.push(underline(DecorationKind::DoubleUnderline, span, y + top * size, thickness * size, run, outward));
         }
     } else if d.underline {
-        out.push(underline(DecorationKind::Underline, span, y + under.0 * size, under.1 * size, run, right.then_some(0.0)));
+        let outward = right.then_some((anchor - under.top) * size);
+        out.push(underline(DecorationKind::Underline, span, y + under.top * size, under.thickness * size, run, outward));
     }
     if d.overline {
         let t = face.underline().map_or(DEFAULT_THICKNESS, |s| s.thickness);
@@ -228,7 +284,7 @@ fn bullet_run(env: &Env<'_, '_>, plan: &LinePlan, baseline: f64) -> Option<Glyph
     let mut x = plan.bullet_x?;
     let mut glyphs = Vec::with_capacity(mark.glyphs.len());
     for (gid, adv) in &mark.glyphs {
-        glyphs.push(PlacedGlyph { gid: *gid, x, y: baseline, advance: *adv, chars: 0..0, drawn: None });
+        glyphs.push(PlacedGlyph { gid: *gid, x, y: baseline, advance: *adv, chars: 0..0, drawn: Drawn::Nothing, rtl: false });
         x += adv;
     }
     Some(glyph_run(entry, mark.size, 1.0, mark.color, mark.opacity, glyphs))
@@ -244,14 +300,23 @@ pub(crate) fn emit_line(env: &Env<'_, '_>, plan: &LinePlan, baseline: f64) -> Li
             slice.iter().map(|c| edge_of(env.cells.cells.get(c.cells.clone()).unwrap_or(&[]).iter().map(|cell| cell.ch))).collect();
         reset_edges(&mut levels, &edges, u8::from(env.para.style.rtl));
     }
+    let order = visual_order(&levels);
+    let own: Vec<bool> = slice
+        .iter()
+        .enumerate()
+        .map(|(at, c)| if c.kind == Kind::SoftHyphen { span.hyphen && span.start + at + 1 == span.end } else { draws_own(c, &env.para.shaped) })
+        .collect();
+    let last_drawn = order.iter().rev().copied().find(|at| own.get(*at).copied().unwrap_or(false));
     let mut b = LineBuilder { env, plan, baseline, runs: Vec::new(), decorations: Vec::new(), open: None };
     let mut pen = plan.x;
-    for idx in visual_order(&levels) {
+    for idx in order {
         let Some(c) = slice.get(idx) else { continue };
+        let rtl = levels.get(idx).is_some_and(|level| level % 2 == 1);
+        let gap = plan.extra_per_letter != 0.0 && own.get(idx).copied().unwrap_or(false) && last_drawn != Some(idx);
         pen = match c.kind {
             Kind::Tab => b.tab(c, pen, env.para.tab_adv.get(span.start + idx).copied().unwrap_or(0.0)),
-            Kind::SoftHyphen if span.hyphen && span.start + idx + 1 == span.end => b.hyphen(c, pen),
-            Kind::Text if c.size > 0.0 => b.text(c, pen),
+            Kind::SoftHyphen if span.hyphen && span.start + idx + 1 == span.end => b.hyphen(c, rtl, pen, gap),
+            Kind::Text if c.size > 0.0 => b.text(c, joined_to(slice, &env.cells.cells, idx), rtl, pen, gap),
             _ => pen,
         };
     }
@@ -260,12 +325,13 @@ pub(crate) fn emit_line(env: &Env<'_, '_>, plan: &LinePlan, baseline: f64) -> Li
         paragraph: 0,
         chars: plan.chars.clone(),
         baseline,
-        top: baseline + 0.75 * plan.height,
-        bottom: baseline - 0.25 * plan.height,
-        height: plan.height,
+        top: baseline + plan.tall.above,
+        bottom: baseline - plan.tall.below,
+        height: plan.tall.height,
         x: plan.x,
         width: plan.width,
         rtl: env.para.style.rtl,
+        hyphenated: span.hyphen,
         vertical: false,
         runs: b.runs,
         decorations: b.decorations,

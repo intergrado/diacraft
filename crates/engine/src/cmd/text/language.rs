@@ -44,7 +44,7 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
             "List Languages",
             ["Review", "Language"],
             None,
-            "filter: text, optional, words that the tag or the English name of a language must hold, in any case, at most 256 characters, none keeps every language; \
+            "filter: text, optional, words each of which the tag or the English name of a language must hold, in any order and case, at most 256 characters, none keeps every language; \
              in_document: boolean, optional, true to list only the languages the open drawing holds",
             always,
             list

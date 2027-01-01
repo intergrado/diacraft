@@ -77,6 +77,19 @@ fn a_model_that_reads_as_the_drawing_holds_the_drawings_own_pages_masters_and_st
     assert!(own < 4_096, "a drawing and the model that shares it are held once: {own} bytes more");
 }
 
+/// Catches a window refused its own master after a save that made the drawing what the file reads as.
+#[test]
+fn a_master_that_differs_from_the_drawings_takes_its_mark_all_the_same() {
+    let drawing = read_drawing();
+    let mut read = read_drawing();
+    Arc::make_mut(read.masters.get_mut(0).unwrap()).name = Some(Arc::from("Crate"));
+    let mark = |doc: &Document| doc.masters.get(0).unwrap().mark.clone();
+    assert!(!mark(&read).same(&mark(&drawing)), "two reads make two masters");
+    hold_once(&mut read, &drawing);
+    assert!(!Arc::ptr_eq(read.masters.get(0).unwrap(), drawing.masters.get(0).unwrap()), "it says another name, so it is the model's own");
+    assert!(mark(&read).same(&mark(&drawing)));
+}
+
 #[test]
 fn a_shape_that_differs_is_the_models_own_and_everything_else_is_the_drawings() {
     let drawing = read_drawing();

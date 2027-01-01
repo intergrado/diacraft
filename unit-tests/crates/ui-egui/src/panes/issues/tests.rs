@@ -16,7 +16,7 @@ fn answer() -> Value {
 fn an_answer_is_read_as_the_pane_keeps_it_and_a_row_with_no_id_is_left_out() {
     let listed = listed_of(&answer(), 1, 2);
     assert_eq!(listed.issues.len(), 2);
-    assert_eq!(listed.issues[0].fix.as_ref().map(FixView::words), Some("Delete Connector"));
+    assert_eq!(listed.issues[0].fix.as_ref().and_then(FixView::words), Some("Delete Connector"));
     assert_eq!((listed.issues[1].ignored, listed.issues[1].ignored_by.as_str(), listed.issues[1].note.as_str()), (true, "issue", "shape not found"));
     assert!(listed.issues[1].fix.is_none());
     assert_eq!((listed.ignored, listed.show_ignored), (1, true));
@@ -27,7 +27,8 @@ fn an_answer_is_read_as_the_pane_keeps_it_and_a_row_with_no_id_is_left_out() {
 #[test]
 fn the_status_line_says_when_and_how_many() {
     let listed = listed_of(&answer(), 0, 0);
-    let at = "2026-12-09T09:30:00".parse::<jiff::civil::DateTime>().unwrap();
+    // The stored text has no zone, so it is UTC.
+    let at = jiff::tz::TimeZone::system().to_datetime("2026-12-09T09:30:00Z".parse::<jiff::Timestamp>().unwrap());
     let (date, time) = diacraft_engine::print::system_short_date_and_time(at).unwrap();
     assert_eq!(status_line(&listed), format!("Last checked {date} {time}: 1 issue, 1 ignored"));
     let none = listed_of(&json!({"issues": []}), 0, 0);
@@ -77,4 +78,15 @@ fn the_rows_are_arranged_by_the_column_asked() {
     assert_eq!(by(Arrange::Rule), [1, 2]);
     assert_eq!(by(Arrange::Category), [1, 2]);
     assert_eq!(by(Arrange::Page), [1, 2]);
+}
+
+#[test]
+fn a_stored_time_with_no_zone_is_utc_and_reads_as_the_same_time_with_z() {
+    // A zone two hours east of UTC, so that a time read as local and a time read as UTC differ on every machine.
+    let zone = jiff::tz::TimeZone::fixed(jiff::tz::offset(2));
+    let local = "2026-12-09T11:30:00".parse::<jiff::civil::DateTime>().unwrap();
+    let (date, time) = diacraft_engine::print::system_short_date_and_time(local).unwrap();
+    assert_eq!(checked_when_in("2026-12-09T09:30:00", &zone), format!("{date} {time}"));
+    assert_eq!(checked_when_in("2026-12-09T09:30:00", &zone), checked_when_in("2026-12-09T09:30:00Z", &zone));
+    assert_eq!(checked_when("2026-12-09T09:30:00"), checked_when("2026-12-09T09:30:00Z"));
 }

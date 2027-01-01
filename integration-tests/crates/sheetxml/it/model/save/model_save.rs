@@ -5,7 +5,7 @@ use diacraft_container::Limits;
 use diacraft_container::xml::{El, Node, parse_with, to_bytes};
 use diacraft_doc::{Document, Passthrough, Placed, RawAttrs, RawElement, RawNode, Shape, ShapeList};
 use diacraft_sheetxml::model::{Budget, CodecError, DecodeNote, MemBlobs, OPEN_ITEMS, URN, decode, decode_page, encode, open_limits, written_len};
-use diacraft_sheetxml::test_support::{check_decodes, encode_for_save, preflight};
+use diacraft_sheetxml::test_support::{check_decodes, encode_for_save, preflight, sections_looked_at};
 use diacraft_testkit::model::{ModelSize, any_document};
 use proptest::prelude::*;
 use std::sync::Arc;
@@ -638,4 +638,27 @@ fn a_model_past_the_caps_of_the_model_is_refused_before_anything_of_it_is_encode
     doc.pages.push(poisoned_page(2));
     let out = encode_for_save(&doc, &mut MemBlobs::new(), &open_limits());
     assert!(matches!(&out, Err(CodecError::Limit { what, .. }) if *what != "levels of a kept element"), "{:?}", out.err());
+}
+
+#[test]
+fn a_save_looks_at_the_sections_of_a_sheet_as_often_for_five_hundred_shapes_that_hold_it_as_for_one() {
+    // The shapes of a page may all hold one sheet, and a sheet may have thousands of sections: a save that counts them at each shape does the product of the two.
+    let mut sheet = diacraft_doc::Sheet::default();
+    for i in 0..1_000 {
+        let mut section = diacraft_doc::Section::new("User", Some(i));
+        section.cells.insert(diacraft_doc::CellName::new("Value"), diacraft_doc::Cell::constant(diacraft_doc::Value::from_text(&i.to_string())));
+        sheet.sections.push(Arc::new(section));
+    }
+    let sheet = Arc::new(sheet);
+    let looks = |shapes: u32| {
+        let mut page = diacraft_doc::Page::new(1, "P");
+        let held = (1..=shapes).map(|id| Arc::new(Shape { sheet: Arc::clone(&sheet), ..Shape::new(id) }));
+        page.shapes = ShapeList::from_vec(held.collect());
+        let mut doc = Document::empty();
+        doc.pages.push(Arc::new(page));
+        let before = sections_looked_at();
+        encode_for_save(&doc, &mut MemBlobs::new(), &open_limits()).unwrap();
+        sections_looked_at() - before
+    };
+    assert_eq!(looks(500), looks(1), "sections looked at by a save of five hundred shapes and of one");
 }

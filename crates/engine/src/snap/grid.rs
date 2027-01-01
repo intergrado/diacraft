@@ -4,23 +4,28 @@
 //! `k` being the drawing inches to a paper inch ([`crate::draw::units_per_inch`]), divided once here; `zoom` is screen points to a paper inch and
 //! `scaling` device pixels to a point. A variable grid's major and finest pitches are values of the unit's [`Ladder`] (
 //! `major_of`, `finest_of`), and a density other than the four reads as Normal; a fixed grid is its origin plus multiples of its spacing;
-//! the grays are [`GridLook::tone`]'s; a shape snaps to every line drawn (
-//! [`GridCells::grid`]) and to the ruler's ticks ([`GridCells::ruler`]). Rows the measurements left open are marked **provisional** where their
-//! numbers are named.
+//! the grays are [`GridLook::tone`]'s; a drag pulls a shape to every multiple of a fixed grid's spacing and to every line
+//! drawn of a variable grid ([`GridCells::drag_grid`]), a press of an arrow key stops at every line drawn ([`GridCells::grid`]), and both go by the ticks the ruler
+//! draws ([`GridCells::ruler`], which [`ruler_steps`] works out).
+//! Rows the measurements left open are marked **provisional** where their numbers are named.
 
 mod axis;
 mod grid_cells;
 mod grid_look;
 mod marks;
+mod steps;
 
 pub use axis::Axis;
-pub use grid_cells::{GridCells, ladder_at_least};
+pub use grid_cells::GridCells;
 pub use grid_look::GridLook;
 pub use marks::Marks;
+pub use steps::{RulerSteps, counts_in_halves, next_number_step, next_ruler_step, ruler_number_room, ruler_steps};
 
 use self::grid_cells::{DIVISORS_RANGE, MAJOR_LEAST, MAJOR_MOST, MAX_MULTIPLE, RATIO_SPLIT};
 
 use diacraft_units::Unit;
+
+use super::{SnapPage, SnapSettings, takes_zoom};
 
 /// Measured at 125% display scaling: Coarse's threshold is 38.4 points (48 device px), a pitch that measures exactly it being drawn.
 const COARSE_AT_125: Thresholds = Thresholds { twice: 38.4, two_and_a_half: 38.4 };
@@ -191,6 +196,30 @@ fn finest_of(ladder: Ladder, major: f64, unit_points: f64, least: Thresholds, sp
         }
     }
     (finest, times_in(finest, major).unwrap_or(1).max(1))
+}
+
+/// The nearest line of the grid on `axis` to `at`, in paper inches, when it is within the Grid strength: Snap on, Grid ticked, and the lines a drag is pulled to
+/// at `zoom` screen points to a paper inch and display `scaling` ([`GridCells::drag_grid`]). The pull is `strength.grid` screen pixels at `zoom`; `None` when
+/// Snap is off, Grid is clear, the grid pulls no line, or the nearest line is farther than the pull.
+pub fn nearest_grid_line(page: &SnapPage, settings: &SnapSettings, axis: Axis, at: f64, zoom: f64, scaling: f64) -> Option<f64> {
+    if !(settings.snap && settings.grid) || !takes_zoom(zoom) {
+        return None;
+    }
+    let lines = page.grid.drag_grid(axis, page.k, zoom, scaling)?;
+    let line = lines.nearest(at)?;
+    ((line - at).abs() <= f64::from(settings.strength.grid) / zoom).then_some(line)
+}
+
+/// The nearest tick of the ruler on `axis` to `at`, in paper inches, when it is within the Ruler strength: Snap on, Ruler ticked, and the ticks drawn at
+/// `zoom` screen points to a paper inch and display `scaling` ([`GridCells::ruler`]). The pull is `strength.ruler` screen pixels at `zoom`; `None` when
+/// Snap is off, Ruler is clear, the ruler draws no tick, or the nearest tick is farther than the pull.
+pub fn nearest_ruler_line(page: &SnapPage, settings: &SnapSettings, axis: Axis, at: f64, zoom: f64, scaling: f64) -> Option<f64> {
+    if !(settings.snap && settings.ruler) || !takes_zoom(zoom) {
+        return None;
+    }
+    let ticks = page.grid.ruler(axis, page.k, zoom, scaling)?;
+    let tick = ticks.nearest(at)?;
+    ((tick - at).abs() <= f64::from(settings.strength.ruler) / zoom).then_some(tick)
 }
 
 #[cfg(test)]

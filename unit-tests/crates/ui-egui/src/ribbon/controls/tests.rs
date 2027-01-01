@@ -24,7 +24,7 @@ fn the_text_box_button_keeps_its_caption_after_vertical_is_chosen() {
     let mut app = DiacraftApp::new(session, None).with_language_override("en");
     app.follow_display_language();
     let split = spec::tab_by_label("Insert")
-        .and_then(|tab| tab.groups.iter().flat_map(|group| group.top_level()).find(|ctl| ctl.id == TEXT_BOX_SPLIT))
+        .and_then(|tab| tab.groups.iter().flat_map(|group| group.top_level()).find(|ctl| ctl.id == own_part::TEXT_BOX_SPLIT))
         .expect("the Insert tab holds the Text Box button");
     assert_eq!(own_part(&app, split).label, "Text Box", "a new window's face");
     assert_eq!(own_part_name(&app, split), "Draw Horizontal Text Box", "a new window's name and tip");

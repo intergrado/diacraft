@@ -1,5 +1,6 @@
 //! The Assign to Layer dialog while it is open.
 
+use diacraft_i18n::nc_;
 use serde_json::{Value, json};
 
 use super::{AssignRow, NewLayer, Tri};
@@ -20,11 +21,13 @@ pub(crate) struct AssignDialog {
 }
 
 impl AssignDialog {
-    /// The commands OK sends: the layers made, then the assignment that turns boxes on and the one that turns them off.
+    /// The commands OK sends, at most three: the layers made, as one `layer.apply` (a page holds more than a batch takes), then the assignment that
+    /// turns boxes on and the one that turns them off.
     pub(super) fn commands(&self) -> Vec<(&'static str, Value)> {
         let mut out: Vec<(&'static str, Value)> = Vec::new();
-        for row in self.rows.iter().filter(|r| r.ix.is_none()) {
-            out.push(("layer.add", json!({"page": self.page, "name": row.name})));
+        let made: Vec<Value> = self.rows.iter().filter(|r| r.ix.is_none()).map(|row| json!({"name": row.name})).collect();
+        if !made.is_empty() {
+            out.push(("layer.apply", json!({"page": self.page, "add": made, "label": nc_!("command", "Assign to layer")})));
         }
         let named = |want: Tri| -> Vec<String> { self.rows.iter().filter(|r| r.now == want && r.now != r.start).map(|r| r.name.clone()).collect() };
         for (mode, layers) in [("add", named(Tri::On)), ("remove", named(Tri::Off))] {

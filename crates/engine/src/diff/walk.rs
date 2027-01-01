@@ -1,18 +1,20 @@
 //! The walk of two drawings: pages, the shapes on them, masters, styles and the drawing's own data.
 
+mod comments;
+mod page_order;
 mod pair;
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 
-use diacraft_doc::{
-    Comment, Connect, Document, MAX_SHAPE_DEPTH, Master, Owner, Page, PartRole, Shape, ShapeList, ShapeRef, SheetRef, is_program_property,
-};
+use diacraft_doc::{Connect, Document, MAX_SHAPE_DEPTH, Master, Owner, Page, PartRole, Shape, ShapeList, ShapeRef, SheetRef, is_program_property};
 use diacraft_units::Unit;
 
-use super::sheets::{CellChange, Mode, SheetCtx, gather, layer_names};
-use super::show::{HEAD_CHARS, VALUE_CHARS, label, plain, sentence, text_of};
+use self::page_order::{moved_pages, tab_places};
+use super::master_pairs::{MasterPairs, master_name};
+use super::sheets::{CellChange, Mode, ShapePairs, SheetCtx, gather, layer_names};
+use super::show::{HEAD_CHARS, VALUE_CHARS, cut, label, plain, sentence, text_of};
 use super::{Item, Kind, Mark, MarkStyle, OtherAt, PageRef, ShapeFacts, Side, Walk};
 use crate::check::meter::Stop;
 
@@ -74,6 +76,8 @@ pub(super) struct PageCx<'d> {
     pub(super) other_page: Option<PageRef>,
     pub(super) unit: Unit,
     pub(super) owner: (Owner, Owner),
+    /// For a master, the shapes of its two drawings paired: the older drawing's shape `ID`s, each with the newer drawing's `ID`s its shapes stand for.
+    pub(super) pairs: Option<ShapePairs>,
     /// The older drawing's shape `ID`s paired with the newer's.
     pub(super) ids: HashMap<u32, u32>,
     pub(super) paired_new: HashSet<u32>,
@@ -112,7 +116,8 @@ impl<'d> Walk<'d> {
         let (old, new) = (self.old.doc, self.new.doc);
         self.step(old.pages.len().saturating_add(new.pages.len()))?;
         let (old_to_new, new_to_old) = self.pair_pages();
-        let order = page_order(&old_to_new);
+        let (old_places, new_places) = (tab_places(old), tab_places(new));
+        let order = moved_pages(&old_to_new, &old_places, &new_places);
         let (this_pages, other_pages) = if self.req.this_is_newer { (&new.pages, &old.pages) } else { (&old.pages, &new.pages) };
         let (this_map, other_map) = if self.req.this_is_newer { (&new_to_old, &old_to_new) } else { (&old_to_new, &new_to_old) };
         let wanted: Option<HashSet<u32>> = self.req.pages.as_ref().map(|pages| pages.iter().copied().collect());
@@ -124,7 +129,9 @@ impl<'d> Walk<'d> {
             match this_map.get(at).copied().flatten() {
                 Some(partner) => {
                     let (oi, ni) = if self.req.this_is_newer { (partner, at) } else { (at, partner) };
-                    self.page_pair(oi, ni, order.contains(&oi))?;
+                    let number = |places: &[usize], at: usize| places.get(at).map_or(0, |place| place.saturating_add(1));
+                    let moved = order.contains(&oi).then(|| (number(&old_places, oi), number(&new_places, ni)));
+                    self.page_pair(oi, ni, moved)?;
                 }
                 None => self.lone_page(page, true),
             }
@@ -215,7 +222,7 @@ impl<'d> Walk<'d> {
     }
 
     /// A page the two drawings both hold: its name and place, its setup, its comments, its shapes and its layers.
-    fn page_pair(&self, oi: usize, ni: usize, order_moved: bool) -> Result<(), Stop> {
+    fn page_pair(&self, oi: usize, ni: usize, moved: Option<(usize, usize)>) -> Result<(), Stop> {
         let (Some(op), Some(np)) = (self.old.doc.pages.get(oi), self.new.doc.pages.get(ni)) else { return Ok(()) };
         let this = if self.req.this_is_newer { np } else { op };
         let other = if self.req.this_is_newer { op } else { np };
@@ -238,13 +245,11 @@ impl<'d> Walk<'d> {
                 page_item(Kind::PageRenamed, Some("Name".to_owned()), Some(plain(&op.name, VALUE_CHARS)), Some(plain(&np.name, VALUE_CHARS)))
             });
         }
-        if order_moved {
-            self.emit(Kind::PageOrder, || {
-                page_item(Kind::PageOrder, Some("Place".to_owned()), Some((oi + 1).to_string()), Some((ni + 1).to_string()))
-            });
+        if let Some((was, now)) = moved {
+            self.emit(Kind::PageOrder, || page_item(Kind::PageOrder, Some("Place".to_owned()), Some(was.to_string()), Some(now.to_string())));
         }
         // The page sheet: size, scale, orientation and the rest of its cells, and the background page it is given.
-        let ctx = SheetCtx { mode: Mode::PageSheet, unit, layers: None };
+        let ctx = SheetCtx { mode: Mode::PageSheet, unit, layers: None, pairs: None };
         let sheets = (SheetRef::Page(op.id), SheetRef::Page(np.id));
         let mut changes = self.sheet_changes(&ctx, &sheets, &op.sheet, &np.sheet)?;
         let back = |side: &Side<'d>, page: &Page| page.back_page.and_then(|id| side.resolver.page(id)).map(|p| p.name.to_string());
@@ -259,7 +264,7 @@ impl<'d> Walk<'d> {
             self.emit(Kind::Formula, || page_item(Kind::Formula, Some(item), was, now));
         }
         // The comments on the page itself.
-        self.comment_items(&page_item, (op.id, None), (np.id, None))?;
+        self.page_comment_items(&page_item, op.id, np.id)?;
         // The shapes.
         let mut cx = page_cx(Some(page_ref(this)), Some(page_ref(other)), unit, (Owner::Page(op.id), Owner::Page(np.id)), (op.id, np.id));
         cx.layers = (layer_names(op), layer_names(np), self.renamed_layers(op, np)?);
@@ -307,6 +312,9 @@ impl<'d> Walk<'d> {
         let (olds, news) = (live(old), live(new));
         let mut o2n: Vec<Option<usize>> = vec![None; old.len()];
         let mut n2o: Vec<Option<usize>> = vec![None; new.len()];
+        if let Some(pairs) = cx.pairs.as_ref() {
+            pair::pair_by_map(old, new, &olds, &news, pairs, &mut o2n, &mut n2o);
+        }
         pair::pair_by_id(old, new, &olds, &news, &mut o2n, &mut n2o);
         pair::pair_by_unique(old, new, &olds, &news, &mut o2n, &mut n2o);
         let moved = pair::moved_pairs(&olds, &o2n);
@@ -444,8 +452,12 @@ impl<'d> Walk<'d> {
             SheetRef::Shape(ShapeRef { owner: cx.owner.0, path: path_old.to_vec() }),
             SheetRef::Shape(ShapeRef { owner: cx.owner.1, path: path_new.to_vec() }),
         );
-        let ctx =
-            SheetCtx { mode: Mode::Shape, unit: cx.unit, layers: Some((cx.layers.0.as_slice(), cx.layers.1.as_slice(), cx.layers.2.as_slice())) };
+        let ctx = SheetCtx {
+            mode: Mode::Shape,
+            unit: cx.unit,
+            layers: Some((cx.layers.0.as_slice(), cx.layers.1.as_slice(), cx.layers.2.as_slice())),
+            pairs: cx.pairs.as_ref(),
+        };
         let changes = self.sheet_changes(&ctx, &sheets, &so.sheet, &sn.sheet)?;
         for kind in SHAPE_KINDS {
             match kind {
@@ -574,59 +586,6 @@ impl<'d> Walk<'d> {
         Ok(())
     }
 
-    // ------------------------------------------------------------------------------------------------------------------------ comments
-
-    /// The comments on one place of a drawing (a page, or a shape on a page), from an index made once.
-    fn comments_on(&self, side: &Side<'d>, at: (u32, Option<u32>)) -> Result<Vec<&'d Arc<Comment>>, Stop> {
-        if side.doc.comments.is_empty() {
-            return Ok(Vec::new());
-        }
-        if side.comments.get().is_none() {
-            self.step(side.doc.comments.len())?;
-            let mut map: super::CommentIndex<'d> = HashMap::new();
-            for c in side.doc.comments.iter() {
-                map.entry((c.page, c.shape)).or_default().push(c);
-            }
-            let _ = side.comments.set(map);
-        }
-        Ok(side.comments.get().and_then(|map| map.get(&at)).cloned().unwrap_or_default())
-    }
-
-    /// The comments on one place of each drawing: paired by number; one that only one side holds is added or removed, and one whose text changed is told with both.
-    fn comment_items(
-        &self,
-        make: &dyn Fn(Kind, Option<String>, Option<String>, Option<String>) -> Item,
-        old_at: (u32, Option<u32>),
-        new_at: (u32, Option<u32>),
-    ) -> Result<(), Stop> {
-        let (old_on, new_on) = (self.comments_on(&self.old, old_at)?, self.comments_on(&self.new, new_at)?);
-        if old_on.is_empty() && new_on.is_empty() {
-            return Ok(());
-        }
-        self.step(old_on.len().saturating_add(new_on.len()))?;
-        let (mut old_ids, mut new_by): (HashSet<u32>, HashMap<u32, &Arc<Comment>>) = (HashSet::new(), HashMap::new());
-        for c in &old_on {
-            old_ids.insert(c.id);
-        }
-        for c in &new_on {
-            new_by.entry(c.id).or_insert(c);
-        }
-        let said = |c: &Comment| plain(&c.text, VALUE_CHARS);
-        for c in &old_on {
-            match new_by.get(&c.id) {
-                Some(n) if n.text != c.text => {
-                    self.emit(Kind::Comments, || make(Kind::Comments, Some("Comment".to_owned()), Some(said(c)), Some(said(n))))
-                }
-                Some(_) => {}
-                None => self.emit(Kind::Comments, || make(Kind::Comments, Some("Comment".to_owned()), Some(said(c)), None)),
-            }
-        }
-        for c in new_on.iter().filter(|c| !old_ids.contains(&c.id)) {
-            self.emit(Kind::Comments, || make(Kind::Comments, Some("Comment".to_owned()), None, Some(said(c))));
-        }
-        Ok(())
-    }
-
     // ------------------------------------------------------------------------------------------------------------------------ the drawing
 
     /// A drawing-level item.
@@ -644,43 +603,12 @@ impl<'d> Walk<'d> {
         });
     }
 
-    /// Masters paired by `UniqueID`, then by universal name; one that only a drawing holds is added or removed, and one that differs is told once.
+    /// The masters paired ([`MasterPairs`]); one that only a drawing holds is added or removed, and one that differs is told once.
     fn masters(&self) -> Result<(), Stop> {
         let (old, new): (&'d diacraft_doc::SharedVec<Arc<Master>>, &'d diacraft_doc::SharedVec<Arc<Master>>) =
             (&self.old.doc.masters, &self.new.doc.masters);
         self.step(old.len().saturating_add(new.len()))?;
-        let mut o2n: Vec<Option<usize>> = vec![None; old.len()];
-        let mut taken = vec![false; new.len()];
-        let mut by_unique: HashMap<&str, VecDeque<usize>> = HashMap::new();
-        for (at, m) in new.iter().enumerate() {
-            if let Some(u) = unique_master(m) {
-                by_unique.entry(u).or_default().push_back(at);
-            }
-        }
-        let mark = |o: usize, n: usize, o2n: &mut Vec<Option<usize>>, taken: &mut Vec<bool>| {
-            if let Some(slot) = o2n.get_mut(o) {
-                *slot = Some(n);
-            }
-            if let Some(slot) = taken.get_mut(n) {
-                *slot = true;
-            }
-        };
-        for (o, m) in old.iter().enumerate() {
-            if let Some(n) = unique_master(m).and_then(|u| by_unique.get_mut(u)).and_then(VecDeque::pop_front) {
-                mark(o, n, &mut o2n, &mut taken);
-            }
-        }
-        let mut by_name: HashMap<String, VecDeque<usize>> = HashMap::new();
-        for (at, m) in new.iter().enumerate().filter(|(at, _)| !taken.get(*at).copied().unwrap_or(true)) {
-            by_name.entry(master_name(m)).or_default().push_back(at);
-        }
-        let unpaired: Vec<usize> = (0..old.len()).filter(|o| o2n.get(*o).copied().flatten().is_none()).collect();
-        for o in unpaired {
-            let Some(m) = old.get(o) else { continue };
-            if let Some(n) = by_name.get_mut(&master_name(m)).and_then(VecDeque::pop_front) {
-                mark(o, n, &mut o2n, &mut taken);
-            }
-        }
+        let MasterPairs { old_to_new: o2n, taken } = MasterPairs::of(old, new);
         self.lone_masters(&o2n, &taken)?;
         for (o, so) in old.iter().enumerate() {
             if let Some(sn) = o2n.get(o).copied().flatten().and_then(|n| new.get(n)) {
@@ -729,26 +657,6 @@ impl<'d> Walk<'d> {
         Ok(used)
     }
 
-    /// Two masters that stand for one: told as one change when anything in them differs (their shapes are compared as a page's are, and only whether they differ is kept).
-    fn master_pair(&self, so: &'d Arc<Master>, sn: &'d Arc<Master>) -> Result<(), Stop> {
-        let before = self.dry.replace(Some(0));
-        let result = (|| -> Result<(), Stop> {
-            let ctx = SheetCtx { mode: Mode::Master, unit: Unit::Inch, layers: None };
-            let sheets = (SheetRef::Master(so.id), SheetRef::Master(sn.id));
-            if !self.sheet_changes(&ctx, &sheets, &so.sheet, &sn.sheet)?.is_empty() {
-                self.dry.set(Some(self.dry.get().unwrap_or(0).saturating_add(1)));
-            }
-            let mut cx = page_cx(None, None, Unit::Inch, (Owner::Master(so.id), Owner::Master(sn.id)), (u32::MAX, u32::MAX));
-            self.shape_lists(&mut cx, &so.shapes, &sn.shapes, so.connects.iter().collect(), sn.connects.iter().collect())
-        })();
-        let found = self.dry.replace(before).unwrap_or(0);
-        result?;
-        if found > 0 {
-            self.drawing_item(Kind::Masters, &format!("Master {}", master_name(sn)), Some("Master".to_owned()), None, Some("changed".to_owned()));
-        }
-        Ok(())
-    }
-
     /// Styles paired by name; one that only a drawing holds is added or removed, and one whose cells differ is told once.
     fn styles(&self) -> Result<(), Stop> {
         let (old, new) = (&self.old.doc.styles, &self.new.doc.styles);
@@ -767,7 +675,7 @@ impl<'d> Walk<'d> {
                     if let Some(slot) = taken.get_mut(at) {
                         *slot = true;
                     }
-                    let ctx = SheetCtx { mode: Mode::Style, unit: Unit::Inch, layers: None };
+                    let ctx = SheetCtx { mode: Mode::Style, unit: Unit::Inch, layers: None, pairs: None };
                     let sheets = (SheetRef::Style(so.id), SheetRef::Style(sn.id));
                     if !self.sheet_changes(&ctx, &sheets, &so.sheet, &sn.sheet)?.is_empty() {
                         self.drawing_item(Kind::Styles, &format!("Style {name}"), Some("Style".to_owned()), None, Some("changed".to_owned()));
@@ -783,11 +691,11 @@ impl<'d> Walk<'d> {
         Ok(())
     }
 
-    /// The drawing's own properties: what a person typed into them. The dates of a file and who saved it last are the file's bookkeeping.
+    /// The drawing's own properties: what a person typed into them, compared whole. The dates of a file and who saved it last are the file's bookkeeping.
     fn properties(&self) -> Result<(), Stop> {
         let (a, b) = (&self.old.doc.props, &self.new.doc.props);
         self.step(a.custom.len().saturating_add(b.custom.len()).saturating_add(16))?;
-        let text = |v: &Option<Arc<str>>| v.as_deref().map(|t| plain(t, VALUE_CHARS)).filter(|t| !t.is_empty());
+        let text = |v: &Option<Arc<str>>| v.as_deref().map(|t| plain(t, usize::MAX)).filter(|t| !t.is_empty());
         let fields: [(&str, Option<String>, Option<String>); 10] = [
             ("Title", text(&Some(self.old.doc.title.clone())), text(&Some(self.new.doc.title.clone()))),
             ("Subject", text(&a.subject), text(&b.subject)),
@@ -802,7 +710,7 @@ impl<'d> Walk<'d> {
         ];
         for (name, was, now) in fields {
             if was != now {
-                self.drawing_item(Kind::Properties, "Document", Some(name.to_owned()), was, now);
+                self.drawing_item(Kind::Properties, "Document", Some(name.to_owned()), cut(was), cut(now));
             }
         }
         // Custom properties by name (the first of a name wins), so that every lookup costs one probe.
@@ -880,18 +788,6 @@ impl<'d> Walk<'d> {
     }
 }
 
-/// The older pages (by place in the older drawing) that are paired and are not where the rest keep their order.
-fn page_order(old_to_new: &[Option<usize>]) -> HashSet<usize> {
-    let paired: Vec<(usize, usize)> = old_to_new.iter().enumerate().filter_map(|(o, n)| n.map(|n| (o, n))).collect();
-    // Rank the newer places among the paired, so that a page added or removed moves none of the others.
-    let mut by_new: Vec<usize> = paired.iter().map(|(_, n)| *n).collect();
-    by_new.sort_unstable();
-    let rank = |n: usize| by_new.partition_point(|x| *x < n);
-    let seq: Vec<usize> = paired.iter().map(|(_, n)| rank(*n)).collect();
-    let keep = longest_increasing(&seq);
-    paired.iter().zip(keep).filter(|(_, kept)| !kept).map(|((o, _), _)| *o).collect()
-}
-
 /// The state of the walk of a page or a master, before its shapes.
 pub(super) fn page_cx<'d>(
     page: Option<PageRef>,
@@ -905,6 +801,7 @@ pub(super) fn page_cx<'d>(
         other_page,
         unit,
         owner,
+        pairs: None,
         ids: HashMap::new(),
         paired_new: HashSet::new(),
         old_by_id: HashMap::new(),
@@ -992,16 +889,6 @@ pub(super) fn longest_increasing(seq: &[usize]) -> Vec<bool> {
 
 fn unique_of(shape: &Shape) -> Option<&str> {
     shape.raw.get("UniqueID").filter(|u| !u.is_empty())
-}
-
-/// The `UniqueID` a master carries, if it has one.
-fn unique_master(master: &Master) -> Option<&str> {
-    master.unique_id.as_deref().filter(|u| !u.is_empty())
-}
-
-/// The name a master is told by.
-fn master_name(master: &Master) -> String {
-    master.name_u.as_deref().or(master.name.as_deref()).unwrap_or("").to_owned()
 }
 
 fn page_ref(page: &Page) -> PageRef {

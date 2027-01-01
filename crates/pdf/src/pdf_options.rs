@@ -52,6 +52,7 @@ pub fn export_page_within(renderer: &mut Renderer, doc: &Document, page: u32, op
 
 /// Writes the part of `page` that `layout` maps to the PDF's one page (its `to_px` takes paper inches to points and its size is the page's), drawn within
 /// `limits`.
+#[expect(clippy::cast_possible_truncation, reason = "a page is at most 1,000,000 points, or a size Size::from_wh refuses when it does not fit f32")]
 pub fn export_area(
     renderer: &mut Renderer,
     doc: &Document,
@@ -94,5 +95,5 @@ pub fn export_area(
         Ok((bytes, skipped))
     })
     .map_err(|Failure(e)| e)?;
-    Ok(Exported { bytes, width, height, skipped })
+    Ok(Exported { bytes, width, height, skipped, hidden_shapes: 0 })
 }

@@ -29,6 +29,11 @@ impl Side {
         }
     }
 
+    /// The side a direction word of the engine's commands stands for.
+    pub(crate) fn of_word(word: &str) -> Option<Side> {
+        Side::ALL.into_iter().find(|side| side.word() == word)
+    }
+
     /// The side an arrow key of the drawing stands for.
     pub(super) fn of_key(key: Key) -> Option<Side> {
         match key {

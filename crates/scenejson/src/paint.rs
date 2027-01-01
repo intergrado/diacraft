@@ -93,16 +93,21 @@ pub(crate) fn is_frame(kind: &str) -> bool {
     matches!(kind, "frame" | "magicframe")
 }
 
+/// The element's `strokeWidth` in scene pixels, the default where it names none.
+pub(crate) fn stroke_px(e: &Element) -> f64 {
+    match e.stroke_width {
+        Setting::Number(n) if n.is_finite() && n > 0.0 && n <= 10_000.0 => n,
+        _ => DEFAULT_STROKE_PX,
+    }
+}
+
 /// The width the element's stroke is drawn at, in scene pixels: a little over its stroke width when dashed or dotted.
 /// A freehand stroke's is its base diameter, several stroke widths.
 pub(crate) fn line_px(e: &Element) -> f64 {
     if is_frame(&e.kind) {
         return FRAME_STROKE_PX;
     }
-    let width = match e.stroke_width {
-        Setting::Number(n) if n.is_finite() && n > 0.0 && n <= 10_000.0 => n,
-        _ => DEFAULT_STROKE_PX,
-    };
+    let width = stroke_px(e);
     if e.kind == "freedraw" {
         return width * if e.constant_width { CONSTANT_DIAMETER } else { PRESSURE_DIAMETER };
     }

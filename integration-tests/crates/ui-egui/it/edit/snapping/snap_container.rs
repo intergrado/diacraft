@@ -1,5 +1,5 @@
 //! The dynamic grid inside a container, as a person meets it: a shape dragged into a container is pulled to the lines of the room the container leaves for its members, the preview
-//! draws the line the length of the container's box, and the release is the preview. The window draws the engine's marks and no rule of its own, so the test drives the pointer and
+//! draws the line across that room, and the release is the preview. The window draws the engine's marks and no rule of its own, so the test drives the pointer and
 //! reads the preview and the document the commands changed. With `SNAP_CONTAINER_EVIDENCE` set to a folder, the frame at the end of the drag is painted there as a picture.
 
 use diacraft_engine::draw::container::read_rooms;
@@ -40,7 +40,7 @@ fn a_shape_dragged_into_a_container_is_pulled_to_the_line_of_its_room_and_the_pr
     let container = made(&mut w, "container.add", json!({"x": 4.0, "y": 4.25, "width": 5.0, "height": 4.0, "page": page}));
     let rooms = read_rooms(w.state().session().document().unwrap(), page).unwrap();
     let room = rooms.list.iter().find(|r| r.id == container).expect("the container leaves a room");
-    let (outer, inner) = (room.outer, room.inner.expect("a room"));
+    let inner = room.inner.expect("a room");
     // A rectangle outside the container, dragged in so that its left side would be 0.05 inch inside the room's left line, and its middle is far from every line of the room.
     let start = (8.5, 4.0);
     let rect = made(&mut w, "shape.drop", json!({"master": "rectangle", "page": page, "x": start.0, "y": start.1}));
@@ -62,8 +62,8 @@ fn a_shape_dragged_into_a_container_is_pulled_to_the_line_of_its_room_and_the_pr
     let (a, b, targets, shape) = line.unwrap_or_else(|| panic!("a line at the room's left: {:?}", preview.marks));
     assert!(targets.contains(&Target::PageMargin) && shape == Some(container), "{targets:?} {shape:?}");
     assert!(
-        near(a.1.min(b.1), outer.y0, 1e-6) && near(a.1.max(b.1), outer.y1, 1e-6),
-        "the line runs the length of the container's box: {a:?} {b:?} {outer:?}"
+        near(a.1.min(b.1), inner.y0, 1e-6) && near(a.1.max(b.1), inner.y1, 1e-6),
+        "the line runs across the room for members, not the box: {a:?} {b:?} {inner:?}"
     );
     if let Some(dir) = std::env::var_os("SNAP_CONTAINER_EVIDENCE") {
         // One more frame, so that the picture is the frame of the preview just read, and the marks beside it.

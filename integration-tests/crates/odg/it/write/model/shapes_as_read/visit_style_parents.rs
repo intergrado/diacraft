@@ -207,15 +207,15 @@ fn all_links(doc: &Document) -> Vec<[Option<String>; 3]> {
     doc.pages.get(0).unwrap().shapes.iter().map(|shape| linked_names(doc, shape)).collect()
 }
 
-/// A drawing from another program may give a shape a graphic style and a paragraph style with common parents of two names: the save of the model writes each style with its
-/// own parent, and the file reads with the links the first file gave.
+/// A drawing from another program may give a shape a graphic style and a paragraph style with common parents of two names. The paragraph style that a shape names gives no text link,
+/// and the file reads with the links the first file gave.
 #[test]
 fn a_shape_whose_graphic_and_paragraph_styles_have_parents_of_two_names_is_written_with_each() {
     for (at, shape) in shapes_on_both().into_iter().enumerate() {
         let drawing = Drawing::a4().common(FRAME_AND_LEAD).auto(ON_BOTH).page(&shape);
         let (doc, _) = read(&source_of(&drawing), &Limits::default()).unwrap();
         let was = all_links(&doc);
-        assert_eq!(was[0][2].as_deref(), Some("Lead"), "shape {at}: the text is on the paragraph style: {was:?}");
+        assert_eq!(was[0][2], was[0][0], "shape {at}: the text is on the sheet of the lines: {was:?}");
         let bytes = written(&through_codec(&doc));
         let content = part(&bytes, "content.xml");
         assert_eq!(all_links(&read(&bytes, &Limits::default()).unwrap().0), was, "shape {at}: {content}");

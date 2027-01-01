@@ -2,12 +2,12 @@
 //! sketch's are). The painter is run as a person runs it, and what is checked is the cells the shape painted holds and what
 //! `shape.formatting` says before and after the theme changes. The theme parts are composed here.
 
-use diacraft_doc::{Cell, CellAddr, CellEdit, Lookup, Owner, SheetRef, Value as CellValue, WriteOrigin, splitmix64};
+use diacraft_doc::{Cell, CellAddr, CellEdit, Lookup, Owner, SheetRef, Value as CellValue, WriteOrigin};
 use diacraft_testkit::theme::{ThemeXml, effect, srgb_clr};
 use diacraft_ui_egui::DiacraftApp;
 use serde_json::{Value, json};
 
-use crate::edit::text::editing::{drag_tile_to, edit_window, shape_ids};
+use crate::edit::text::editing::{drag_tile_to, edit_window_on, shape_ids};
 use crate::support::{Rest, Window, run_command};
 
 const WIDE: [f32; 2] = [1280.0, 900.0];
@@ -35,6 +35,7 @@ fn nothing() -> String {
 /// `Theme` style as the theme's call, as the files of the reference application do (DiaCraft's own `Theme` style holds no sketch cell).
 fn themed_window(parts: [ThemeXml; 2], sketch: &[(&str, &str)]) -> Window {
     let mut session = diacraft_testkit::fixtures::landscape_session();
+    session.pin_sketch_seeds(Some(5));
     session.execute("theme.apply", &json!({"theme": "tidepool", "page": 1})).unwrap();
     let parts = parts.map(|part| part.part());
     session
@@ -110,6 +111,11 @@ fn own(w: &Window, id: u32, name: &str) -> Option<String> {
 
 fn steps(w: &Window) -> usize {
     w.state().session().history().map_or(0, |h| h.undo_len())
+}
+
+/// Whether `value` is a seed: a whole number from 1 to 65,535.
+fn is_seed(value: &Value) -> bool {
+    value.as_f64().is_some_and(|n| n.fract() == 0.0 && (1.0..=65_535.0).contains(&n))
 }
 
 /// Two rectangles dropped side by side.
@@ -234,6 +240,39 @@ fn a_bottom_bevel_and_a_3d_rotation_are_painted_as_constants() {
     assert_eq!(w.state().ui_panics(), 0);
 }
 
+/// A shadow set by hand, painted onto a shape whose shadow comes from the theme, is the painted shape's own and stays when a theme draws none.
+#[test]
+fn a_shadow_set_by_hand_and_painted_over_the_themes_stays_under_a_theme_with_none() {
+    let mut w = window_with_effects(&shadow(), &nothing());
+    let (source, target) = two_rectangles(&mut w);
+    run(&mut w, "shape.shadow", json!({"ids": [source], "on": false}));
+    run(&mut w, "shape.shadow", json!({"ids": [source], "on": true, "color": "#ff0000"}));
+    assert!(look(&mut w, target)["shadow"].is_object(), "the target draws the theme's shadow");
+    paint(&mut w, source, target);
+    assert_eq!(own(&w, target, "ShdwPattern").as_deref(), Some(""), "its own constant");
+    change_theme(&mut w, "41");
+    assert!(look(&mut w, source)["shadow"].is_object(), "the source holds its own");
+    assert!(look(&mut w, target)["shadow"].is_object(), "so does the target: {}", look(&mut w, target));
+    assert_eq!(w.state().ui_panics(), 0);
+}
+
+/// A source whose theme switches the shadow off is painted as the link: the target's own `ShdwPattern` 1 is taken out, and it draws the shadow a later theme gives.
+#[test]
+fn a_themed_shadow_of_none_is_painted_as_a_theme_link() {
+    let mut w = window_with_effects(&nothing(), &shadow());
+    let (source, target) = two_rectangles(&mut w);
+    run(&mut w, "shape.quick_style", json!({"ids": [source], "row": 1, "column": 1}));
+    run(&mut w, "shape.shadow", json!({"ids": [target], "on": true}));
+    assert!(look(&mut w, target)["shadow"].is_object(), "the target holds ShdwPattern 1 of its own");
+    paint(&mut w, source, target);
+    assert!(look(&mut w, target)["shadow"].is_null(), "no shadow: {}", look(&mut w, target));
+    assert_eq!(own(&w, target, "ShdwPattern"), None, "the 1 it held is out: its styles call the theme");
+    assert!(look(&mut w, target)["shadow_theme"].is_object(), "{}", look(&mut w, target));
+    change_theme(&mut w, "41");
+    assert!(look(&mut w, target)["shadow"].is_object(), "the new theme's shadow: {}", look(&mut w, target));
+    assert_eq!(w.state().ui_panics(), 0);
+}
+
 /// A source that asks the theme and gets nothing leaves the shape painted asking the theme too, so that both draw what a later theme gives. Nothing is written
 /// where the shape painted asks it already.
 #[test]
@@ -257,11 +296,13 @@ fn a_source_whose_theme_gives_no_effect_leaves_the_target_asking_the_theme() {
     assert_eq!(w.state().ui_panics(), 0);
 }
 
-/// A sketch the drawing's switch gives, painted onto a shape that holds its own switch off: the switch and the seed are the target's own constants (the seed the one made
-/// for it, as it holds none, and not the source's) and the four amounts are not, so it goes on following the drawing's amounts and stays sketched when the switch goes off.
+/// A sketch the drawing's switch gives, painted onto a shape that holds its own switch off: the switch and the seed are the target's own constants (the seed a new one at each
+/// paint, not the source's) and the four amounts are not, so it goes on following the drawing's amounts and stays sketched when the switch goes off.
 #[test]
 fn a_sketch_from_the_drawing_writes_the_switch_and_the_seed_and_the_amounts_go_on_following() {
-    let mut w = edit_window(WIDE);
+    let mut session = diacraft_testkit::fixtures::landscape_session();
+    session.pin_sketch_seeds(Some(5));
+    let mut w = edit_window_on(session, WIDE);
     let (source, target) = two_rectangles(&mut w);
     run(&mut w, "document.sketch", json!({"on": true}));
     run(&mut w, "shape.sketch", json!({"ids": [target], "on": false}));
@@ -271,24 +312,26 @@ fn a_sketch_from_the_drawing_writes_the_switch_and_the_seed_and_the_amounts_go_o
     paint(&mut w, source, target);
     assert_eq!(own(&w, target, "SketchEnabled").as_deref(), Some(""), "a constant of its own");
     assert_eq!(own(&w, target, "SketchSeed").as_deref(), Some(""));
-    let first = 1.0 + (splitmix64((u64::from(page_id(&w)) << 32) | u64::from(target)) % 65_535) as f64;
-    assert_eq!(cell(&mut w, target, "SketchSeed")["value"], json!(first), "the seed made for the target, which held none");
+    let first = cell(&mut w, target, "SketchSeed")["value"].clone();
+    assert!(is_seed(&first), "a seed drawn for the target, which held none: {first}");
     let (mut painted, mut shown) = (look(&mut w, target)["sketch"].clone(), look(&mut w, source)["sketch"].clone());
-    assert_eq!(painted["seed"], json!(first));
-    assert_ne!(shown["seed"], json!(first), "the source's is another: {shown}");
+    assert_eq!(painted["seed"], first);
+    assert_ne!(shown["seed"], first, "the source's is another: {shown}");
     painted["seed"] = Value::Null;
     shown["seed"] = Value::Null;
     assert_eq!(painted, shown, "drawn with the drawing's values");
     for name in ["SketchAmount", "SketchLineChange", "SketchFillChange", "SketchLineWeight"] {
         assert_eq!(own(&w, target, name), None, "{name} is the styles'");
     }
-    // Painted again, the target keeps the seed it holds now.
-    w.state_mut().select(&[source]);
-    w.rest();
-    run_command(&mut w, "format.painter", json!({"on": true}));
-    run_command(&mut w, "format.painter", json!({"to": [target]}));
-    w.rest();
-    assert_eq!(cell(&mut w, target, "SketchSeed")["value"], json!(first), "its own, kept");
+    // An Undo gives the target back none, a second paint another seed, and a third paint over that one a third.
+    run(&mut w, "edit.undo", json!({}));
+    assert_eq!(own(&w, target, "SketchSeed"), None, "the target held none");
+    paint(&mut w, source, target);
+    let second = cell(&mut w, target, "SketchSeed")["value"].clone();
+    assert!(is_seed(&second) && second != first, "{first} then {second}");
+    paint(&mut w, source, target);
+    let third = cell(&mut w, target, "SketchSeed")["value"].clone();
+    assert!(is_seed(&third) && third != second, "{second} then {third}");
     run(&mut w, "document.sketch", json!({"on": true, "amount": 12}));
     for id in [source, target] {
         assert_eq!(look(&mut w, id)["sketch"]["amount"], json!(12.0), "shape {id} follows the drawing's amount");
@@ -301,7 +344,7 @@ fn a_sketch_from_the_drawing_writes_the_switch_and_the_seed_and_the_amounts_go_o
 }
 
 /// A sketch a theme gives, the source's amounts its own calls of the theme: the target's amounts that held a value are taken out, so that they read the theme's call, the
-/// others it asks the theme already, its own seed stays (and not the source's), and it stays sketched under a theme with no sketch, its amounts the new theme's.
+/// others it asks the theme already, its seed is a new one at each paint (not the source's), and it stays sketched under a theme with no sketch, its amounts the new theme's.
 #[test]
 fn a_themed_sketch_is_painted_as_links_with_the_switch_and_the_seed_fixed() {
     // The first theme's line styles sketch from position 2 on, the second's none.
@@ -325,6 +368,9 @@ fn a_themed_sketch_is_painted_as_links_with_the_switch_and_the_seed_fixed() {
     }
     let drawn = look(&mut w, source)["sketch"].clone();
     assert_eq!(drawn["amount"], json!(9.0), "the theme's sketch: {drawn}");
+    // The Quick Style gave the sketched source a new seed.
+    let seed = cell(&mut w, source, "SketchSeed")["value"].clone();
+    assert!(is_seed(&seed) && seed != json!(4321.0), "{seed}");
     // The target is sketched on its own with a seed of its own, then off, and holds an amount of its own.
     run(&mut w, "shape.sketch", json!({"ids": [target], "seed": 777}));
     run(&mut w, "shape.sketch", json!({"ids": [target], "on": false}));
@@ -334,16 +380,20 @@ fn a_themed_sketch_is_painted_as_links_with_the_switch_and_the_seed_fixed() {
     paint(&mut w, source, target);
     assert_eq!(own(&w, target, "SketchEnabled").as_deref(), Some(""), "a constant of its own");
     assert_eq!(own(&w, target, "SketchSeed").as_deref(), Some(""));
-    assert_eq!(cell(&mut w, target, "SketchSeed")["value"], json!(777.0), "its own seed, not the source's 4321");
-    assert_eq!(cell(&mut w, source, "SketchSeed")["value"], json!(4321.0), "the source's is as it was");
+    let fresh = cell(&mut w, target, "SketchSeed")["value"].clone();
+    assert!(is_seed(&fresh) && fresh != json!(777.0) && fresh != seed, "a new seed, neither the one held nor the source's: {fresh}");
+    assert_eq!(cell(&mut w, source, "SketchSeed")["value"], seed, "the source's is as it was");
     for name in ["SketchAmount", "SketchLineChange", "SketchFillChange", "SketchLineWeight"] {
         assert_eq!(own(&w, target, name), None, "{name}: the value it held is out, and its styles call the theme");
     }
     assert_eq!(cell(&mut w, target, "QuickStyleEffectsMatrix")["value"], cell(&mut w, source, "QuickStyleEffectsMatrix")["value"]);
     let mut painted = look(&mut w, target)["sketch"].clone();
-    assert_eq!(painted["seed"], json!(777.0));
+    assert_eq!(painted["seed"], fresh);
     painted["seed"] = drawn["seed"].clone();
     assert_eq!(painted, drawn);
+    paint(&mut w, source, target);
+    let again = cell(&mut w, target, "SketchSeed")["value"].clone();
+    assert!(is_seed(&again) && again != fresh && again != seed, "a second paint, another number: {again}");
 
     change_theme(&mut w, "41");
     assert!(look(&mut w, source)["sketch"].is_null(), "the source follows the theme, which draws no sketch");

@@ -16,7 +16,8 @@ use kurbo::{BezPath, PathEl, Point, Rect, Shape as _, Size};
 
 use super::Kind;
 use super::kinds::{kind_on_page, masters_of, on_page};
-use super::walls::{Band, bands, stretched};
+use super::rooms::band_paths;
+use super::walls::{Band, MAX_WALLS, bands, stretched};
 use crate::draw::{Problem, Reader, only_path, require_shape, shape_mut, write_cells};
 use crate::stencil::number_text;
 
@@ -54,8 +55,13 @@ enum Op {
 impl Unread {
     /// The words that refuse `what` on shape `id` for this section.
     fn refusal(self, id: u32, what: &str) -> Problem {
-        let why = if self.too_long { format!("has more than {MAX_ROWS} rows") } else { "has rows no outline is built from".to_owned() };
+        let why = if self.too_long {
+            format!(crate::said!("has more than {max} rows"), max = MAX_ROWS)
+        } else {
+            crate::said!("has rows no outline is built from").to_owned()
+        };
         Problem::failed(format!(
+            // i18n: what = a Union | a Subtract | an Intersect
             "shape {id}: its section Geometry{} {why}, so an area is not read from it and {what} would lose it: nothing was changed",
             self.section
         ))
@@ -227,12 +233,18 @@ pub(super) fn auto_size(doc: &mut Document, page: u32, id: u32) -> Result<(), Pr
     let (at, _) = area_shape(doc, page, id)?;
     let masters = masters_of(doc);
     let mut walls: Vec<Band> = bands(doc, page, &masters);
-    if walls.is_empty() {
+    stretched(&mut walls);
+    // The band of a room is the walls of its sides.
+    let rooms = band_paths(doc, page, &masters, MAX_WALLS.saturating_sub(walls.len()));
+    if walls.is_empty() && rooms.is_empty() {
         return Ok(());
     }
-    stretched(&mut walls);
-    let paths: Vec<PathData> = walls.iter().map(|wall| PathData::from_bezpath(&wall.path())).collect();
-    let inputs: Vec<(&PathData, FillRule)> = paths.iter().map(|p| (p, FillRule::NonZero)).collect();
+    let paths: Vec<(PathData, FillRule)> = walls
+        .iter()
+        .map(|wall| (PathData::from_bezpath(&wall.path()), FillRule::NonZero))
+        .chain(rooms.iter().map(|room| (PathData::from_bezpath(room), FillRule::EvenOdd)))
+        .collect();
+    let inputs: Vec<(&PathData, FillRule)> = paths.iter().map(|(p, rule)| (p, *rule)).collect();
     let united =
         try_unite_all_with(&inputs, PRECISION).map_err(|_| Problem::failed("the walls round the space could not be put together"))?.to_bezpath();
     let pin = Reader::new(doc).pose(&SheetRef::Shape(at.clone())).pin;

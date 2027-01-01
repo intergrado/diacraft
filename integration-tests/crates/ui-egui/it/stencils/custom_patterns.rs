@@ -162,6 +162,13 @@ fn a_look_at_the_pattern_lists() {
         click_on(&mut w, "pane.format.line.dash");
         to_the_end_of_the_dash_list(&mut w);
         save_png(&dir.join(format!("{theme}-dash-list.png")), paint(&w, &textures));
+        // (A press closes the list that is open, and the next one opens it with the stencil's patterns.)
+        click_on(&mut w, "pane.format.line.dash");
+        run_command(&mut w, "stencil.open", json!({"id": "line-patterns"}));
+        w.rest();
+        click_on(&mut w, "pane.format.line.dash");
+        to_the_end_of_the_dash_list(&mut w);
+        save_png(&dir.join(format!("{theme}-line-patterns.png")), paint(&w, &textures));
     }
 }
 

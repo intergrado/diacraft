@@ -21,7 +21,10 @@ impl Budget {
     /// Refuses, in words that give the count, what is past the most letters and pixels of one call.
     pub(super) fn check(&self) -> Result<(), Problem> {
         let most = |what: &str, got: u64, max: u64| {
-            Problem::failed(format!("the metafiles hold {got} {what} between them, and Convert to Group takes at most {max} in one step"))
+            Problem::failed(format!(
+                // i18n: what = characters of text | pixels of pictures
+                "the metafiles hold {got} {what} between them, and Convert to Group takes at most {max} in one step"
+            ))
         };
         let letters = Limits::CEILING.max_text_chars as u64;
         if self.letters > letters {

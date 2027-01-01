@@ -42,3 +42,17 @@ fn a_new_name_is_the_prefix_most_used_and_one_more_than_the_largest_number_of_ei
     taken.add_all([(Fam::Graphic, "gr1"), (Fam::Graphic, "gr3")].into_iter());
     assert_eq!(taken.next(Fam::Graphic), "gr4");
 }
+
+#[test]
+fn a_name_that_a_save_gave_is_told_from_one_that_the_file_has() {
+    let mut names = Names::default();
+    names.add_all([(Fam::Paragraph, "P1"), (Fam::Paragraph, "P4")].into_iter());
+    names.avoid(&["Heading".to_owned()]);
+    assert_eq!(names.next(Fam::Paragraph), "P5");
+    names.make("P2");
+    assert!(names.is_made("P5") && names.is_made("P2"));
+    assert!(!names.is_made("P1") && !names.is_made("Heading"), "the file's own names were not given by the save");
+    // A style that is written again under the name `P6` that the file gave it has that name from then on.
+    names.make("P6");
+    assert_eq!(names.next(Fam::Paragraph), "P7");
+}

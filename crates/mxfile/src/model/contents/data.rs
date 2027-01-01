@@ -303,7 +303,7 @@ fn tooltip(
                 Piece::Text(t) | Piece::Field(_, t) => shown.push_str(&t),
             }
         }
-        if expander.cut {
+        if expander.cut && reading.first_cut(Some((facts.text.page_id, out.id))) {
             let label = &b.label;
             reading.note_lazy(html::warn::LABEL_TOO_LONG, || page_case(label, &cell.id));
         }

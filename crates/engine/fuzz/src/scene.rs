@@ -3,7 +3,8 @@
 //!
 //! The bytes choose the pages, the shapes with their cells, outlines, texts, groups, pictures, layers, glue and kept rows, ordinary numbers and hostile ones. The page is refused in words, or it
 //! is a scene that reads back with nothing repaired, whose ids are one each and whose references all lead to its own elements; and the drawing it opens as is written as the same elements: the
-//! same kinds with the same ids, seeds, sizes and colours.
+//! same kinds with the same ids, seeds, sizes and colours. Two kinds may change: a closed line round its own box opens as a shape of that box, which is a box element (`as_box`), and an arrow that
+//! is one for its glue alone is a line when the shape it is glued to draws nothing (`is_loose`).
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -133,7 +134,19 @@ fn lists(element: &Json, id: &str) -> bool {
 fn same_elements(first: &Json, again: &Json) {
     let (first_all, again_all) = (elements(first), elements(again));
     let kinds = |all: &[Json]| all.iter().map(|e| (text(e, "type").to_owned(), text(e, "id").to_owned())).collect::<Vec<_>>();
-    let drawn: Vec<Json> = first_all.iter().filter(|e| draws(e)).cloned().collect();
+    let mut drawn: Vec<Json> = first_all.iter().filter(|e| draws(e)).cloned().collect();
+    // An arrow with no line end is one for its glue alone, and a shape that draws nothing is not there to be glued to.
+    let here: HashSet<String> = drawn.iter().map(|e| text(e, "id").to_owned()).collect();
+    for loose in drawn.iter_mut().filter(|e| is_loose(e, &here)) {
+        if let Some(fields) = loose.as_object_mut() {
+            fields.insert("type".to_owned(), "line".into());
+        }
+    }
+    for (a, b) in drawn.iter_mut().zip(again_all) {
+        if let Some(boxed) = as_box(a, text(b, "type")) {
+            *a = boxed;
+        }
+    }
     assert_eq!(kinds(&drawn), kinds(again_all), "\n{first}\n{again}");
     // A closed line with no width or no height is opened as a shape one pixel wide, and a text is measured again: the place of any other element is the one to measure from.
     let flat = |e: &Json| number(e, "width") == 0.0 || number(e, "height") == 0.0;
@@ -144,8 +157,9 @@ fn same_elements(first: &Json, again: &Json) {
             assert_eq!(a.get(key), b.get(key), "{key} of\n{a}\n{b}");
         }
         assert_eq!(a.get("seed"), b.get("seed"));
-        // A text in a box that draws nothing is a text alone.
-        let held = a.get("containerId").filter(|id| drawn.iter().any(|e| e.get("id") == Some(*id))).unwrap_or(&Json::Null);
+        // A text in a box that draws nothing is a text alone, and so is one at an arrow that is a line now, which holds no text.
+        let holds = |e: &Json, id: &Json| e.get("id") == Some(id) && text(e, "type") != "line";
+        let held = a.get("containerId").filter(|id| drawn.iter().any(|e| holds(e, id))).unwrap_or(&Json::Null);
         assert_eq!(held, b.get("containerId").unwrap_or(&Json::Null), "the container of\n{a}\n{b}\nin\n{first}");
         if text(a, "type") == "text" {
             // A text is measured again, in the face that stands for the family's.
@@ -162,6 +176,60 @@ fn same_elements(first: &Json, again: &Json) {
         );
         assert!(near(number(a, "width"), number(b, "width")) && near(number(a, "height"), number(b, "height")), "the size of\n{a}\n{b}");
     }
+}
+
+/// `element` as the box element `kind` that its own points make, where it is a closed `line` without line ends that goes round the corners of their box (a `rectangle`) or round the middles of
+/// its sides (a `diamond`). The reader opens such a line as a shape whose box is the line's, and a shape whose outline is its box is written as that element. `None` for any other.
+pub fn as_box(element: &Json, kind: &str) -> Option<Json> {
+    /// How far from its share of the box a corner may stand.
+    const SHARE: f64 = 1.0e-4;
+    let shares = match kind {
+        "rectangle" => [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]],
+        "diamond" => [[0.5, 0.0], [1.0, 0.5], [0.5, 1.0], [0.0, 0.5]],
+        _ => return None,
+    };
+    let ended = ["startArrowhead", "endArrowhead"].iter().any(|key| element.get(*key).is_some_and(|end| !end.is_null()));
+    if text(element, "type") != "line" || ended {
+        return None;
+    }
+    let points: Vec<[f64; 2]> = serde_json::from_value(element.get("points")?.clone()).ok()?;
+    let [a, b, c, d, back] = <[[f64; 2]; 5]>::try_from(points).ok()?;
+    let corners = [a, b, c, d];
+    let spread = |axis: fn([f64; 2]) -> f64| {
+        corners.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(least, most), p| (least.min(axis(*p)), most.max(axis(*p))))
+    };
+    let ((left, right), (top, bottom)) = (spread(|p| p[0]), spread(|p| p[1]));
+    let (width, height) = (right - left, bottom - top);
+    if back != a || !(width > 0.0 && height > 0.0) {
+        return None;
+    }
+    let at = corners.map(|[x, y]| [(x - left) / width, (y - top) / height]);
+    let apart = |p: f64, q: f64| (p - q).abs() > SHARE;
+    // Each corner once, gone round in order: a side of a rectangle changes one of x and y, a side of a diamond both.
+    let each = shares.iter().all(|s| at.iter().filter(|p| !apart(p[0], s[0]) && !apart(p[1], s[1])).count() == 1);
+    let round = at.iter().zip(at.iter().cycle().skip(1)).all(|(p, q)| match (apart(p[0], q[0]), apart(p[1], q[1])) {
+        (x, y) if kind == "diamond" => x && y,
+        (x, y) => x != y,
+    });
+    if !(each && round) {
+        return None;
+    }
+    let mut boxed = element.clone();
+    let fields = boxed.as_object_mut()?;
+    fields.insert("type".to_owned(), kind.into());
+    fields.insert("x".to_owned(), (number(element, "x") + left).into());
+    fields.insert("y".to_owned(), (number(element, "y") + top).into());
+    // A box element has no line ends.
+    fields.remove("startArrowhead");
+    fields.remove("endArrowhead");
+    Some(boxed)
+}
+
+/// Whether `element` is an arrow without line ends whose glue holds it to none of the elements `here`.
+pub fn is_loose(element: &Json, here: &HashSet<String>) -> bool {
+    let plain = ["startArrowhead", "endArrowhead"].iter().all(|key| element.get(*key).is_none_or(Json::is_null));
+    let held = ["startBinding", "endBinding"].iter().any(|key| element.get(*key).is_some_and(|end| here.contains(text(end, "elementId"))));
+    text(element, "type") == "arrow" && plain && !held
 }
 
 /// Whether the element draws anything, as DiaCraft draws it: what does not is nothing to write again.

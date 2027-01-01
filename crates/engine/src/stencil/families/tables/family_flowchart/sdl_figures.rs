@@ -82,7 +82,7 @@ pub(super) static LINE_CURVE: [PathSpec; 1] = [open(&[to(0.0, 0.0), bow((1.0, 0.
 pub(super) static SHEET: [PathSpec; 1] = DOCUMENT_MEMBER;
 
 const DOCUMENT_MEMBER: [PathSpec; 1] =
-    [solid(&[to(0.0, 0.125), on(0.0, 1.0), on(1.0, 1.0), on(1.0, 0.125), bow((0.5, 0.125), (0.75, 0.0)), bow((0.0, 0.125), (0.25, 0.25))])];
+    [solid(&[to(0.0, 0.125), on(0.0, 1.0), on(1.0, 1.0), on(1.0, 0.125), bow((0.5, 0.125), (0.75, 0.25)), bow((0.0, 0.125), (0.25, 0.0))])];
 
 /// A part of a divided shape: a box.
 pub(super) static PART: [PathSpec; 1] = [BOX];

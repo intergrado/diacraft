@@ -9,7 +9,7 @@ use crate::stencil::dress::{Dress, FieldDef, FieldKind};
 use crate::stencil::meta::{ActionRow, Catalog, Points, Size, Sizes, mm};
 use crate::stencil::{MasterSpec, More, names, pt};
 
-const DATA_BRAINSTORMING_01: [FieldDef; 1] = [FieldDef { row: "shapelook", label: "", kind: FieldKind::String, value: "0.0000", prompt: "" }];
+const DATA_BRAINSTORMING_01: [FieldDef; 1] = [FieldDef { row: "shapelook", label: "", kind: FieldKind::String, value: "", prompt: "" }];
 static DRESS_BRAINSTORMING_01: Dress = Dress { data: &DATA_BRAINSTORMING_01, ..Dress::NONE };
 static MORE_BRAINSTORMING_01: More = More { dress: Some(&DRESS_BRAINSTORMING_01), hidden: false, brings: &[] };
 static CAT_BRAINSTORMING_01: Catalog = Catalog {
@@ -34,7 +34,7 @@ static CAT_BRAINSTORMING_01: Catalog = Catalog {
     report: None,
     pattern: None,
 };
-const DATA_BRAINSTORMING_02: [FieldDef; 1] = [FieldDef { row: "shapelook", label: "", kind: FieldKind::String, value: "0.0000", prompt: "" }];
+const DATA_BRAINSTORMING_02: [FieldDef; 1] = [FieldDef { row: "shapelook", label: "", kind: FieldKind::String, value: "", prompt: "" }];
 static DRESS_BRAINSTORMING_02: Dress = Dress { data: &DATA_BRAINSTORMING_02, ..Dress::NONE };
 static MORE_BRAINSTORMING_02: More = More { dress: Some(&DRESS_BRAINSTORMING_02), hidden: false, brings: &[] };
 static CAT_BRAINSTORMING_02: Catalog = Catalog {

@@ -42,6 +42,8 @@ pub(super) struct Builder<'x, 'r, 'a> {
     pub(super) set_from: usize,
     pub(super) set_no_fill: bool,
     pub(super) set_no_line: bool,
+    /// The shade of the set's last letter of LibreOffice's.
+    pub(super) set_shade: Option<i8>,
     pub(super) pen: Pt,
 }
 
@@ -53,6 +55,9 @@ pub(super) struct Sec {
     ellipse: Option<(Pt, Pt)>,
     pub(super) no_fill: bool,
     pub(super) no_line: bool,
+    /// Where its set begins in `done`, and the shade a letter gives the set.
+    pub(super) set: usize,
+    pub(super) shade: Option<i8>,
 }
 
 /// How an arc's move-or-line prologue starts.
@@ -85,7 +90,7 @@ impl Builder<'_, '_, '_> {
             return Err(OdgError::TooComplex { what: "subpaths in one shape", max: diacraft_doc::MAX_SECTIONS_PER_SHEET as u64 }.into());
         }
         self.r.take_items(cost::SECTION)?;
-        let mut sec = Sec { rows: Vec::new(), start: at.clone(), ellipse: None, no_fill: false, no_line: false };
+        let mut sec = Sec { rows: Vec::new(), start: at.clone(), ellipse: None, no_fill: false, no_line: false, set: 0, shade: None };
         let cells = vec![("X", self.abs(Axis::X, &at.0)), ("Y", self.abs(Axis::Y, &at.1))];
         self.push_row_to(&mut sec, "MoveTo", cells)?;
         self.pen = at;
@@ -149,6 +154,7 @@ impl Builder<'_, '_, '_> {
         if let Some(code) = q.err {
             return error_cell(code, unit);
         }
+        let q = &*self.space.follows(axis, q);
         let share = self.space.share(axis, q.v);
         match &q.e {
             None => cells::share(&mut self.r.forms, Space::word(axis), share, size, unit),
@@ -168,6 +174,7 @@ impl Builder<'_, '_, '_> {
         if let Some(code) = q.err {
             return error_cell(code, None);
         }
+        let q = &*self.space.follows(axis, q);
         let share = self.space.share(axis, q.v);
         match &q.e {
             None => cells::plain(round9(share)),
@@ -193,15 +200,21 @@ impl Builder<'_, '_, '_> {
 
     /// The half-axis along `axis` as an absolute length for `D`: its expression and value in the frame.
     fn half_axis(&self, axis: Axis, q: &Q) -> (String, f64) {
-        let extent = if axis == Axis::X { self.space.vb.width } else { self.space.vb.height };
+        let extent = self.space.extent(axis);
         let word = Space::word(axis);
         let value = self.space.size(axis) * q.v / extent;
+        let row = self.space.row(axis);
         match &q.e {
-            None => {
+            None if row.is_none() => {
                 let k = round9(q.v / extent);
                 (if k == 1.0 { word.to_owned() } else { format!("{word}*{}", cells::number(k).text()) }, value)
             }
-            Some(e) => (format!("{word}*{}/{}", paren(e), cells::number(extent).text()), value),
+            // The far side of the view box as a half-axis is the whole side of the frame, whatever the frame.
+            Some(e) if Some(e.as_str()) == row => (word.to_owned(), value),
+            e => {
+                let length = e.as_deref().map_or_else(|| cells::number(q.v).text().to_owned(), paren);
+                (format!("{word}*{length}/{}", self.space.extent_text(axis)), value)
+            }
         }
     }
 
@@ -263,13 +276,15 @@ impl Builder<'_, '_, '_> {
         Ok(())
     }
 
-    /// Ends the current set of subpaths: its flags go on its sections (`F` not filled, `S` not stroked, both not shown).
+    /// Ends the current set of subpaths: its flags go on its sections (`F` not filled, `S` not stroked, both not shown), and its shade.
     pub(super) fn end_set(&mut self) -> Result<(), PathFault> {
         self.close_section()?;
-        let (fill, line) = (self.set_no_fill, self.set_no_line);
+        let (fill, line, shade) = (self.set_no_fill, self.set_no_line, self.set_shade.take());
         for sec in self.done.iter_mut().skip(self.set_from) {
             sec.no_fill = fill;
             sec.no_line = line;
+            sec.set = self.set_from;
+            sec.shade = shade;
         }
         self.set_from = self.done.len();
         self.set_no_fill = false;

@@ -7,6 +7,7 @@ use egui::{
 };
 
 use diacraft_help::MAX_QUERY_CHARS;
+use diacraft_i18n::{tc, tl, tn};
 
 use super::super::candidates::{self, What};
 use super::{How, NOTHING_RECENT, Row, RowKind, RowTarget, box_id, capitalised, filter, items};
@@ -28,11 +29,11 @@ impl DiacraftApp {
     /// The title bar's magnifier, for a box that is collapsed or a window too narrow for it: a click opens the whole box over the bar.
     pub(crate) fn search_magnifier(&mut self, ui: &Ui, t: &Tokens, r: Rect) {
         let resp = ui.interact(r, ui.scope_id().with("title_magnifier"), Sense::click());
-        widgets::name_button(&resp, true, "Search");
+        widgets::name_button(&resp, true, tl!("Search"));
         widgets::paint_button_bg(ui, r, &resp, true, self.ui.search.expanded, t, 4);
         icons::paint(ui.painter(), r.shrink(6.0), Icon::of(Base::Magnifier), t, true);
         self.note("titlebar.magnifier", r, true);
-        if resp.menu_tip("Search").clicked() {
+        if resp.menu_tip(tl!("Search")).clicked() {
             self.search_open();
         }
     }
@@ -78,7 +79,7 @@ impl DiacraftApp {
                         .frame(Frame::NONE)
                         .margin(vec2(0.0, 2.0))
                         .align(Align2::LEFT_CENTER)
-                        .hint_text("Search")
+                        .hint_text(tl!("Search"))
                         .font(theme::font(size::LABEL))
                         .text_color(t.text)
                         .desired_width(inner.width())
@@ -115,13 +116,13 @@ impl DiacraftApp {
         }
         let active = self.ui.search.open.then(|| self.active_node(&rows)).flatten();
         let count = rows.len();
-        resp.widget_info(|| WidgetInfo::labeled(Role::EditableComboBox, true, "Search"));
+        resp.widget_info(|| WidgetInfo::labeled(Role::EditableComboBox, true, tl!("Search")));
         ui.ctx().accesskit_node_builder(id, |node| {
             node.set_role(Role::EditableComboBox);
-            node.set_label("Search");
+            node.set_label(tl!("Search"));
             node.set_expanded(self.ui.search.open);
             if self.ui.search.open {
-                node.set_description(if count == 1 { "1 result".to_owned() } else { format!("{count} results") });
+                node.set_description(tn!(u64::try_from(count).unwrap_or(u64::MAX), "{n} result", "{n} results"));
             }
             if let Some(active) = active {
                 node.set_active_descendant(active);
@@ -159,7 +160,7 @@ impl DiacraftApp {
                     ui.painter().text(
                         pos2(rect.left() + 8.0, rect.center().y),
                         Align2::LEFT_CENTER,
-                        NOTHING_RECENT,
+                        diacraft_i18n::text(NOTHING_RECENT),
                         theme::font(size::LABEL),
                         t.text_dim,
                     );
@@ -257,7 +258,7 @@ impl DiacraftApp {
                             ui.painter().with_clip_rect(clip).text(
                                 pos2(rect.left() + 30.0, rect.center().y),
                                 Align2::LEFT_CENTER,
-                                item.label,
+                                item.caption(),
                                 theme::font(size::LABEL),
                                 colour,
                             );
@@ -265,9 +266,9 @@ impl DiacraftApp {
                                 icons::chevron(ui.painter(), pos2(rect.right() - 10.0, rect.center().y), 2.5, colour);
                             }
                             self.note(format!("search.side.{depth}.{n}"), rect, enabled);
-                            resp.widget_info(|| WidgetInfo::labeled(Role::ListBoxOption, enabled, item.label));
+                            resp.widget_info(|| WidgetInfo::labeled(Role::ListBoxOption, enabled, item.caption()));
                             let resp = match (enabled, reason_of(self, item)) {
-                                (false, Some(reason)) => resp.menu_tip(capitalised(&reason)),
+                                (false, Some(reason)) => resp.menu_tip(capitalised(&diacraft_i18n::reason(&reason))),
                                 _ => resp,
                             };
                             if resp.clicked() {
@@ -357,17 +358,23 @@ fn paint_row(ui: &Ui, t: &Tokens, rect: Rect, row: &Row) {
 
 /// A row's tip: why it cannot run, then what it does.
 fn row_tip(row: &Row) -> String {
-    match (&row.reason, row.about) {
-        (Some(reason), Some(about)) => format!("{reason}\n\n{about}"),
-        (Some(reason), None) => reason.clone(),
+    match (row.said(), row.about) {
+        (Some(why), Some(about)) => format!("{why}\n\n{about}"),
+        (Some(why), None) => why,
         (None, about) => about.unwrap_or_default().to_owned(),
     }
 }
 
 /// What a screen reader hears of a row beside its label: its kind, and why it cannot run.
 fn describe(row: &Row) -> String {
-    let mut said = row.kind.word().to_owned();
-    for part in [row.reason.as_deref(), Some(row.place.as_str()).filter(|p| !p.is_empty())].into_iter().flatten() {
+    let kind = match row.kind {
+        RowKind::Command => tc!("search.kind", "command"),
+        RowKind::Menu => tc!("search.kind", "menu"),
+        RowKind::Help => tc!("search.kind", "help"),
+        RowKind::Drawing => tc!("search.kind", "drawing"),
+    };
+    let mut said = kind.to_owned();
+    for part in [row.said().as_deref(), Some(row.place.as_str()).filter(|p| !p.is_empty())].into_iter().flatten() {
         said.push_str(", ");
         said.push_str(part);
     }

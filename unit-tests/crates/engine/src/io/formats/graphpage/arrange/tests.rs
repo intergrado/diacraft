@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use super::super::cells::put;
 use super::*;
-use diacraft_doc::{Cell, Shape, ShapeList, Value};
+use diacraft_doc::{Cell, Owner, Shape, ShapeList, ShapeRef, Value};
 
 /// What the evaluator may remember of a part of the shapes, in bytes: with nothing each shape is a part, and without a bound the page is one.
 const PARTS: [u64; 5] = [0, 50_000, 200_000, 1 << 20, u64::MAX];
@@ -96,6 +96,29 @@ fn a_part_ends_before_the_shape_that_is_past_what_it_may_hold_and_holds_one_at_t
     assert_eq!(end_of_part(&doc, 1, 2..5, estimate(2, 4)), 4);
     assert_eq!(end_of_part(&doc, 1, 2..5, estimate(2, 4) - 1), 3);
     assert_eq!(end_of_part(&doc, 1, 3..3, 0), 3);
+}
+
+/// A page whose written cells run out of their commit's steps is worked out whole: a whole commit of it after the write changes nothing.
+#[test]
+fn a_page_whose_written_cells_run_out_of_steps_is_worked_out_whole() {
+    let mut doc = model();
+    work_out_in_parts(&mut doc, 1, u64::MAX).unwrap();
+    let at = doc.page(1).unwrap().shapes.iter().position(|shape| !shape.children.is_empty()).unwrap();
+    let path = vec![u32::try_from(at).unwrap()];
+    let shape = draw::shape_mut(&mut doc, 1, &path).unwrap();
+    let sheet = Arc::make_mut(&mut shape.sheet);
+    put(sheet, "Width", Cell::constant(Value::from_text("3.5")).with_unit("IN"));
+    let written = vec![(SheetRef::Shape(ShapeRef { owner: Owner::Page(1), path }), CellAddr::direct("Width"))];
+    let changes = Changes { cells: written.clone(), ..Changes::default() };
+    let mut once = doc.clone();
+    let report = commit_changed(&mut once, &Budget::default(), crate::measure::eval_options(), 1, &changes);
+    assert!(!report.budget_exhausted && !report.memory_exhausted, "the page could not be worked out in one commit: {report:?}");
+    let needed = report.stats.steps;
+    work_out_written_within(&mut doc, 1, written, &Budget::with_steps(needed / 2)).unwrap();
+    let mut again = doc.clone();
+    let report = commit_in(&mut again, &Budget::default(), crate::measure::eval_options(), Scope::Page(1));
+    assert!(!report.budget_exhausted && !report.memory_exhausted, "the page could not be worked out whole: {report:?}");
+    assert_eq!(again, doc, "working the page out whole again changed the drawing after a commit needing {needed} steps");
 }
 
 /// Every shape of a page that was worked out holds the sheets and sections of the shapes before it where they are equal, whatever part of the page it was in.

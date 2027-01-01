@@ -1,6 +1,8 @@
 //! Which of another program's formats a paste reads, by each system's names, against a clipboard of the tests' own. No test
 //! reaches a real clipboard; the names and bytes of another system's are composed here.
 
+pub(crate) mod paste_order;
+
 use std::time::{Duration, Instant};
 
 use diacraft_clipboard::{Backend, Capabilities, ClipboardError, Format, Item, Written};
@@ -132,21 +134,21 @@ pub(crate) fn read(clip: &mut Clip) -> ShapesOffer {
     read_offer_on(clip, platform, false, Instant::now() + Duration::from_secs(5))
 }
 
-fn external(clip: &mut Clip) -> External {
+pub(crate) fn external(clip: &mut Clip) -> External {
     match read(clip) {
         ShapesOffer::External(content) => (*content).clone(),
         other => panic!("{other:?}: {:?}", clip.asked),
     }
 }
 
-fn words(clip: &mut Clip) -> String {
+pub(crate) fn words(clip: &mut Clip) -> String {
     match external(clip).content {
         Content::Text(text) => text.to_string(),
         other => panic!("{other:?}"),
     }
 }
 
-fn picture(clip: &mut Clip) -> Vec<u8> {
+pub(crate) fn picture(clip: &mut Clip) -> Vec<u8> {
     match external(clip).content {
         Content::Picture(picture) => picture.bytes.to_vec(),
         other => panic!("{other:?}"),
@@ -154,7 +156,7 @@ fn picture(clip: &mut Clip) -> Vec<u8> {
 }
 
 /// A packed bitmap of one 24-bit pixel.
-fn dib() -> Vec<u8> {
+pub(crate) fn dib() -> Vec<u8> {
     let mut out = 40u32.to_le_bytes().to_vec();
     for v in [1i32, 1] {
         out.extend(v.to_le_bytes());
@@ -194,27 +196,31 @@ fn each_system_is_asked_for_the_most_useful_format_it_offers_and_for_that_alone(
     let rtf = br"{\rtf1 rich}".to_vec();
     let h = html("marked");
     let t = b"plain".to_vec();
+    // Words listed before a picture come before it.
     let mut clip = Clip::new(Platform::Unix, &[("text/plain;charset=utf-8", &t), ("text/html", &h), ("image/png", &p)]);
+    assert_eq!(words(&mut clip), "marked");
+    assert_eq!(clip.asked.len(), 1);
+    let mut clip = Clip::new(Platform::Unix, &[("text/plain;charset=utf-8", &t), ("image/png", &p)]);
     assert_eq!(picture(&mut clip), p);
     assert_eq!(clip.asked, [Format::Png]);
     let mut clip = Clip::new(Platform::Unix, &[("image/jpeg", b"x"), ("image/tiff", b"y"), ("image/bmp", &bmp())]);
     assert_eq!(picture(&mut clip), bmp());
     assert_eq!(clip.asked.len(), 1);
     let mut clip = Clip::new(Platform::Unix, &[("UTF8_STRING", &t), ("text/rtf", &rtf), ("text/html;charset=utf-8", &h)]);
-    assert_eq!(words(&mut clip), "marked");
+    assert_eq!(words(&mut clip), "rich", "rich text before HTML where both hold words");
     let mut clip = Clip::new(Platform::Unix, &[("UTF8_STRING", &t), ("application/rtf", &rtf)]);
     assert_eq!(words(&mut clip), "rich");
     let mut clip = Clip::new(Platform::Unix, &[("STRING", &t), ("text/x-moz-url", b"u")]);
     assert_eq!((words(&mut clip).as_str(), clip.asked.clone()), ("plain", vec![Format::Text]));
 
     let mut clip = Clip::new(Platform::Mac, &[("public.utf8-plain-text", &t), ("public.html", &h), ("public.png", &p)]);
-    assert_eq!(picture(&mut clip), p);
+    assert_eq!(words(&mut clip), "marked");
     let mut clip = Clip::new(Platform::Mac, &[("public.utf8-plain-text", &t), ("public.rtf", &rtf)]);
     assert_eq!(words(&mut clip), "rich");
 
     let cf = diacraft_ui_egui::system_clipboard::cf_html("<b>framed</b>");
     let mut clip = Clip::new(Platform::Windows, &[("CF_UNICODETEXT", &t), ("HTML Format", &cf), ("Rich Text Format", &rtf)]);
-    assert_eq!(words(&mut clip), "framed");
+    assert_eq!(words(&mut clip), "rich");
     let mut clip = Clip::new(Platform::Windows, &[("CF_UNICODETEXT", &t), ("rich text format", &rtf)]);
     assert_eq!(words(&mut clip), "rich", "Windows registers names without regard to case");
     let mut clip = Clip::new(Platform::Windows, &[("png", &p), ("CF_DIB", &dib())]);
@@ -352,7 +358,7 @@ fn a_format_that_holds_nothing_lets_the_next_be_taken_and_nothing_at_all_says_wh
 }
 
 /// An SVG of one element `inside`.
-fn svg(inside: &str) -> Vec<u8> {
+pub(crate) fn svg(inside: &str) -> Vec<u8> {
     format!("<svg xmlns='{SVG_NS}' width='96' height='48'>{inside}</svg>").into_bytes()
 }
 
@@ -362,7 +368,7 @@ fn svg_with_picture() -> Vec<u8> {
 }
 
 /// An EMF of its header record (108 bytes) and the end record.
-fn emf() -> Vec<u8> {
+pub(crate) fn emf() -> Vec<u8> {
     let mut f = Vec::new();
     for v in [0i32, 0, 79, 39, 0, 0, 2000, 1000] {
         f.extend(v.to_le_bytes());

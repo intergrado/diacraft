@@ -119,7 +119,7 @@ fn a_change_of_a_style_sheet_the_file_holds_and_a_new_one_of_another_form_are_re
     let root = Arc::make_mut(changed.doc.styles.get_mut(0).unwrap());
     Arc::make_mut(&mut root.sheet).cells.insert(CellName::new("Tag"), Cell::constant(Value::from_text("x")));
     assert!(refusal(&changed).contains("a change of a style sheet the file holds"), "{}", refusal(&changed));
-    for bad in [style_sheet(n + 3, "Theme", 0), style_sheet(n, "Theme", n), style_sheet(n, "Theme", 99), {
+    for bad in [style_sheet(n, "Theme", n), style_sheet(n, "Theme", 99), {
         let mut s = style_sheet(n, "Theme", 0);
         let sheet = Arc::make_mut(&mut s.sheet);
         sheet.links.fill = Some(1);

@@ -8,7 +8,7 @@ use std::path::Path;
 use std::process::Output;
 
 use diacraft_engine::Session;
-use diacraft_testkit::package::{MasterSpec, PageSpec, Pkg, VsdxBuilder, ZipItem, shape, typical_drawing, typical_shape, zip};
+use diacraft_testkit::package::{MasterSpec, PageSpec, Pkg, VsdxBuilder, ZipItem, shape, typical_shape, zip};
 use serde_json::{Value, json};
 
 use crate::{BIN, TempDir, cli, json_lines, s, text};
@@ -21,10 +21,10 @@ const VBA_REL: &str = "http://schemas.microsoft.com/office/2006/relationships/vb
 /// Every type `convert` writes, as the help names it.
 const DRAWING_TYPES: [&str; 12] =
     ["diacraft", "diacraft-stencil", "diacraft-template", "vsdx", "vsdm", "vssx", "vssm", "vstx", "vstm", "odg", "otg", "drawio"];
-const PICTURE_TYPES: [&str; 7] = ["png", "svg", "pdf", "pptx", "excalidraw", "excalidraw.png", "excalidraw.svg"];
+const DRAWN: [&str; 13] = ["png", "jpg", "gif", "tif", "bmp", "emf", "wmf", "svg", "pdf", "pptx", "excalidraw", "excalidraw.png", "excalidraw.svg"];
 
 /// A drawing of one page of three shapes (a box with geometry, a text and formula cells each: `typical_shape`) and a master. The names a person made up are `Secret`.
-fn vsdx() -> Vec<u8> {
+pub(super) fn vsdx() -> Vec<u8> {
     let sheet = r#"<Cell N="PageWidth" V="4"/><Cell N="PageHeight" V="3"/><Cell N="PageScale" V="1"/><Cell N="DrawingScale" V="1"/>"#;
     let shapes: String = (1..=3).map(typical_shape).collect();
     VsdxBuilder::new()
@@ -55,7 +55,7 @@ fn convert(input: &Path, out: &Path, extra: &[&str]) -> (Value, Output) {
 }
 
 /// `convert` that is to succeed: its line.
-fn converted(input: &Path, out: &Path, extra: &[&str]) -> Value {
+pub(super) fn converted(input: &Path, out: &Path, extra: &[&str]) -> Value {
     let (line, run) = convert(input, out, extra);
     assert!(run.status.success(), "{}", text(&run.stderr));
     assert_eq!(json_lines(&run.stdout).len(), 1, "one line and nothing else: {}", text(&run.stdout));
@@ -450,7 +450,6 @@ fn a_mistake_in_the_line_is_status_two_and_nothing_is_written() {
         (vec!["convert".into(), s(&input).into(), "--out".into(), out("a.diacraft"), "--page".into(), "1".into()], "--page is for a picture"),
         (vec!["convert".into(), s(&input).into(), "--out".into(), out("a.odg"), "--text".into(), "outlines".into()], "--text is for a picture"),
         (vec!["convert".into(), s(&input).into(), "--out".into(), out("a.vssx"), "--transparent".into()], "--transparent is for a picture"),
-        (vec!["convert".into(), s(&input).into(), "--out".into(), out("a.vstx"), "--bundled-fonts".into()], "--bundled-fonts is for a picture"),
         (vec!["convert".into(), s(&input).into(), "--out".into(), out("a.svg"), "--dpi".into(), "96".into()], "--dpi is for a PNG"),
         (vec!["convert".into(), s(&input).into(), "--out".into(), out("a.png"), "--text".into(), "text".into()], "--text is for an SVG or a PDF"),
         (vec!["convert".into(), s(&input).into(), "--out".into(), out("a.png"), "--page".into(), "0".into()], "--page must be a whole number"),
@@ -471,7 +470,7 @@ fn a_mistake_in_the_line_is_status_two_and_nothing_is_written() {
     // The words of an unknown type name every type that is written.
     let run = cli(&["convert", s(&input), "--out", &out("a.txt")], None);
     let words = text(&run.stderr);
-    for extension in DRAWING_TYPES.iter().chain(&PICTURE_TYPES) {
+    for extension in DRAWING_TYPES.iter().chain(&DRAWN) {
         assert!(words.contains(&format!(".{extension}")), ".{extension}: {words}");
     }
 }
@@ -498,8 +497,7 @@ fn refused(input: &Path, out_name: &str, words: &str) {
 }
 
 /// The `.odg` half of the native format (the change that lifted Call 18's refusal): a `.diacraft` drawing is converted to an `.odg` (a drawing) and an `.otg` (a template) from the
-/// model, and back to `.diacraft`; the `.odg` of the trip back is the content of the first, bar the shapes' own markup until a later change (`compare --content`); an existing file at
-/// `--out` is replaced whole.
+/// model, and back to `.diacraft`; the `.odg` of the trip back is the content of the first, bar the shapes' own markup until a later change (`compare --content`); an existing file at `--out` is replaced whole.
 #[test]
 fn a_diacraft_drawing_goes_to_an_odg_and_an_otg_and_back() {
     let dir = TempDir::new("conv-native-odg");
@@ -727,7 +725,8 @@ fn a_file_that_cannot_be_written_is_an_error_in_words_and_names_no_path() {
 }
 
 /// A drawing at the reader's limit (80,000 shapes, 1.7 GB held) beside a second read and a save, in a process that may use 3 GB of address space: the convert ends as a conversion or as a
-/// refusal in words and never aborts, to a drawing type and to a picture. (It builds and holds a large drawing, so it is in nextest's memory-heavy group.)
+/// refusal in words and never aborts, to a drawing type and to a picture. (It builds and holds a large drawing, so it is in nextest's memory-heavy group.) Windows has no `ulimit -v`: left out there.
+#[cfg(unix)]
 #[test]
 #[cfg_attr(
     target_os = "macos",
@@ -735,7 +734,7 @@ fn a_file_that_cannot_be_written_is_an_error_in_words_and_names_no_path() {
 )]
 fn a_drawing_of_80000_shapes_is_converted_or_refused_in_words_and_does_not_abort() {
     let dir = TempDir::new("conv-heavy");
-    let input = dir.write("in.vsdx", &typical_drawing(20, 4_000, None));
+    let input = dir.write("in.vsdx", &diacraft_testkit::package::typical_drawing(20, 4_000, None));
     for out_name in ["out.diacraft", "out.vsdx", "out.png"] {
         let out = dir.path(out_name);
         // A picture is drawn in the bundled faces, which reads nothing from the machine.
@@ -771,7 +770,7 @@ fn the_help_lists_the_command_and_names_every_type_it_writes() {
         assert!(run.status.success(), "{args:?}");
         let help = text(&run.stdout);
         assert!(help.contains("diacraft-cli convert FILE --out PATH"), "{args:?}: {help}");
-        for extension in DRAWING_TYPES.iter().chain(&PICTURE_TYPES) {
+        for extension in DRAWING_TYPES.iter().chain(&DRAWN) {
             assert!(help.contains(&format!(".{extension}")), "{args:?}: .{extension} is named: {help}");
         }
     }
@@ -838,7 +837,7 @@ fn the_types_convert_names_are_the_types_the_engine_allows_for_some_drawing() {
             assert!(help.contains(&format!(".{extension}")), ".{extension} is written by the engine and the help does not name it");
         }
         // Pictures are `export`'s and not the engine's Save As: they are in the list as they are.
-        let picture = PICTURE_TYPES.contains(&extension);
+        let picture = DRAWN.contains(&extension);
         // `.dio` is another name of `.drawio` (W-R1): taken where typed, listed once.
         let written = DRAWING_TYPES.contains(&extension) || extension == "dio";
         let named = written || picture;
@@ -912,8 +911,7 @@ fn a_drawing_the_app_made_saved_as_an_odg_tells_each_warning_by_a_class_and_in_w
     assert!(fields.1.contains("of shape") && fields.1.contains("on page"), "{}", fields.1);
 }
 
-#[test]
-fn no_convert_of_the_fixtures_to_any_type_gives_a_warning_that_is_other() {
+fn no_convert_of_the_fixtures_to_any_type_gives_a_warning_that_is_other(share: diacraft_testkit_base::parts::Part) {
     // Every drawing the tests make, to every type it can be: a warning no class knows is `other`, and none of these saves says one.
     let dir = TempDir::new("conv-classes");
     let inputs = [
@@ -927,8 +925,8 @@ fn no_convert_of_the_fixtures_to_any_type_gives_a_warning_that_is_other() {
         made_from_the_network_template(&dir, "network.vsdx"),
     ];
     let mut told_in_all = 0;
-    for input in &inputs {
-        for extension in DRAWING_TYPES {
+    for (at, input) in inputs.iter().enumerate() {
+        for (_, extension) in DRAWING_TYPES.iter().enumerate().filter(|(to, _)| share.takes(at + to)) {
             let out = dir.path(&format!("out-{}.{extension}", input.file_name().unwrap().to_str().unwrap()));
             let (line, run) = convert(input, &out, &[]);
             if !run.status.success() {
@@ -943,6 +941,7 @@ fn no_convert_of_the_fixtures_to_any_type_gives_a_warning_that_is_other() {
     }
     assert!(told_in_all > 0, "the fixtures give warnings (a stencil keeps its pages)");
 }
+diacraft_testkit_base::in_parts!(no_convert_of_the_fixtures_to_any_type_gives_a_warning_that_is_other: part_1, part_2, part_3, part_4);
 
 // ------------------------------------------------------------------------------------------------------------------------ `.drawio`
 

@@ -1,9 +1,9 @@
 //! Who uses each master of a drawing, from one walk.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
-use diacraft_doc::{Document, MAX_SHAPE_DEPTH, Master, Shape, ShapeList};
+use diacraft_doc::{Document, MAX_SHAPE_DEPTH, Shape, ShapeList};
 
 use crate::draw::data_graphic;
 
@@ -18,9 +18,6 @@ pub(crate) struct Uses {
     by_master: HashMap<u32, Use>,
     /// Whether the walk stopped at [`MAX_SCANNED_SHAPES`]: the counts are then short.
     cut: bool,
-    /// The stems formulas read a shape by (`Disc.7!`), and whether there were too many to keep.
-    pub(super) stems: HashSet<String>,
-    pub(super) stems_full: bool,
 }
 
 /// Who names a master.
@@ -56,8 +53,6 @@ impl Uses {
         }
         uses.count(walk.named_by(&doc.sheet, None), Namer::Document, &walk);
         uses.add_graphics(doc, &walk);
-        uses.stems = walk.stems;
-        uses.stems_full = walk.stems_full;
         uses
     }
 
@@ -67,10 +62,9 @@ impl Uses {
     }
 
     /// Adds one use of each master in `named`, of the kind `by` says. A shape that names a data graphic's definition is a data graphic of it, not a shape.
-    fn count(&mut self, named: BTreeMap<u32, Called>, by: Namer, walk: &Walk<'_>) {
+    fn count(&mut self, named: BTreeMap<u32, Called>, by: Namer, walk: &Walk) {
         for (id, called) in named {
             let entry = self.by_master.entry(id).or_default();
-            entry.by_universal_name |= called.universal;
             entry.by_name |= called.by_name;
             let slot = match by {
                 Namer::Shape if walk.definitions.contains(&id) => &mut entry.graphics,
@@ -85,7 +79,7 @@ impl Uses {
     }
 
     /// Counts the shapes of `list` and below, iteratively and no deeper than a shape may be. `own` is the master the shapes are part of, which they do not use. → whether the walk ended before the cap.
-    fn walk_list(&mut self, list: &ShapeList, own: Option<u32>, walk: &mut Walk<'_>) -> bool {
+    fn walk_list(&mut self, list: &ShapeList, own: Option<u32>, walk: &mut Walk) -> bool {
         let mut stack: Vec<(&ShapeList, usize)> = vec![(list, 0)];
         while let Some(frame) = stack.last_mut() {
             let (list, at) = *frame;
@@ -114,7 +108,7 @@ impl Uses {
     }
 
     /// Makes a master a data graphic's definition used by one graphic at least when the graphic's own rule finds it, which can name a definition where the walk found another master of the name.
-    fn add_graphics(&mut self, doc: &Document, walk: &Walk<'_>) {
+    fn add_graphics(&mut self, doc: &Document, walk: &Walk) {
         if walk.definitions.is_empty() {
             return;
         }
@@ -134,17 +128,6 @@ impl Uses {
     /// Whether the walk stopped before the end of the drawing.
     pub(crate) fn is_cut(&self) -> bool {
         self.cut
-    }
-
-    /// Whether a formula may read an instance of `master` that has no name of its own by `<stem>.<ID>`: the stem of its `NameU`, else of its `Name`, is one a formula reads a shape
-    /// by, or the walk kept too few to say. A new `NameU` would stop the formula reading the instance.
-    pub(crate) fn is_read_by_stem(&self, master: &Master) -> bool {
-        self.stems_full || diacraft_calc::master_stem(master).is_some_and(|stem| self.stems.contains(&*stem))
-    }
-
-    /// Whether a `USE` finds the master `id` by its universal name, whatever else uses it: a new `NameU` would stop it finding the master.
-    pub(crate) fn is_named_by_universal_name(&self, id: u32) -> bool {
-        self.by_master.get(&id).is_some_and(|u| u.by_universal_name)
     }
 
     /// Whether a `USE` finds the master `id` by its `Name` and not by its `NameU`: a new `Name` would stop it finding the master.

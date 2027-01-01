@@ -5,11 +5,11 @@ use std::path::Path;
 use super::{MAX_INDEX_FILES, index_names, index_text};
 
 /// The file of the index that orders the stencils; it describes none.
-const ORDER_FILE: &str = "_catalogue.tsv";
+pub(super) const ORDER_FILE: &str = "_catalogue.tsv";
 
 /// One stencil of the index.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub(super) struct Listed {
+pub(crate) struct Listed {
     pub id: String,
     pub title: String,
     /// The id of the More Shapes folder it stands in.
@@ -24,7 +24,7 @@ pub(super) struct Listed {
 
 /// The stencils of the index in `dir`, in the order of their files' names. A file with no `stencil` or `bundled` line, a line that lacks its title, folder or count and a folder
 /// that cannot be read are refused in words.
-pub(super) fn read(dir: &Path) -> Result<Vec<Listed>, String> {
+pub(crate) fn read(dir: &Path) -> Result<Vec<Listed>, String> {
     if !dir.is_dir() {
         return Err(format!("there is no stencil index: {} is not a folder", dir.display()));
     }
@@ -58,7 +58,7 @@ fn stencil(dir: &Path, name: &str) -> Result<Listed, String> {
 }
 
 /// The stencil a `stencil` or `bundled` line says, from the fields after its first one.
-fn header<'a>(mut fields: impl Iterator<Item = &'a str>) -> Option<Listed> {
+pub(super) fn header<'a>(mut fields: impl Iterator<Item = &'a str>) -> Option<Listed> {
     let mut stencil = Listed { id: fields.next().filter(|id| !id.is_empty())?.to_owned(), ..Listed::default() };
     let mut shown = None;
     for field in fields {

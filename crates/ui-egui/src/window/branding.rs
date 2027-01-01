@@ -9,6 +9,7 @@
 
 use std::io::Cursor;
 
+use diacraft_i18n::{n_, tl};
 use egui::{ColorImage, Context, Rect, TextureHandle, TextureOptions, Ui, pos2};
 
 use crate::app::DiacraftApp;
@@ -30,8 +31,8 @@ pub(crate) const SPLASH_WIDTH: usize = 836;
 pub(crate) const SPLASH_HEIGHT: usize = 470;
 
 /// What the cover's place says while the cover is on its way, and when it could not be had.
-pub(crate) const COVER_WAIT: &str = "Loading the cover\u{2026}";
-pub(crate) const COVER_FAILED: &str = "The cover could not be loaded";
+pub(crate) const COVER_WAIT: &str = n_!("Loading the cover\u{2026}");
+pub(crate) const COVER_FAILED: &str = n_!("The cover could not be loaded");
 
 /// What the window has of a picture.
 #[derive(Clone)]
@@ -109,15 +110,14 @@ impl DiacraftApp {
             Picture::Ready(texture) => {
                 ui.painter().image(texture.id(), rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), t.image_tint);
             }
-            Picture::Waiting => paint_picture_placeholder(ui, rect, t, COVER_WAIT),
+            Picture::Waiting => paint_picture_placeholder(ui, rect, t, diacraft_i18n::text(COVER_WAIT)),
             Picture::Failed(error) => {
                 if !self.artwork.cover_said {
                     self.artwork.cover_said = true;
-                    let message = format!("DiaCraft artwork could not load: {error}");
-                    log::error!("{message}");
-                    self.set_notice(&message);
+                    log::error!("DiaCraft artwork could not load: {error}");
+                    self.set_notice(&tl!("DiaCraft artwork could not load: {error}").replace("{error}", &error));
                 }
-                paint_picture_placeholder(ui, rect, t, COVER_FAILED);
+                paint_picture_placeholder(ui, rect, t, diacraft_i18n::text(COVER_FAILED));
             }
         }
     }
@@ -154,7 +154,7 @@ fn decode(bytes: &[u8], width: usize, height: usize) -> Result<Vec<u8>, String> 
     let rgba = match frame.color_type {
         png::ColorType::Rgba => data.to_vec(),
         png::ColorType::Rgb => data.as_chunks::<3>().0.iter().flat_map(|pixel| pixel.iter().copied().chain(std::iter::once(255))).collect(),
-        _ => return Err("bundled artwork has an unsupported colour encoding".into()),
+        _ => return Err("bundled artwork has an unsupported color encoding".into()),
     };
     if rgba.len() != rgba_len {
         return Err("bundled artwork has incomplete pixels".into());

@@ -3,17 +3,27 @@
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 
-use diacraft_doc::SheetRef;
+use diacraft_doc::{Rebind, Sheet, SheetRef};
 
-use crate::propagate::affected::{Found, Key, KeyCell};
+use crate::eval::{Env, Evaluator};
+use crate::propagate::affected::{Found, Key, KeyCell, MasterCross, Reader, classify, classify_held};
+use crate::propagate::changes::SectionFormulas;
+use crate::rules::READER_SHEET_BYTES;
 
 use super::Entry;
+use super::pattern::below;
+use super::patterns::Patterns;
+
+/// A list of so many entries, or fewer, has room for no more than it holds.
+const SHORT_LIST: usize = 4;
 
 /// The readers of one page: see `docs/recalculation.md`, "The reader index".
 #[derive(Debug, Default)]
 pub(crate) struct Graph {
-    /// The readers of a cell through a qualified reference, a frame function or a `Connect` row, by the cell they read.
-    pub(crate) cross: HashMap<Key, Vec<Entry>>,
+    /// The readers of a cell through a qualified reference, a frame function or a `Connect` row, by the cell they read, but those that `patterns` holds: [`Graph::readers`] gives both.
+    cross: HashMap<Key, Vec<Entry>>,
+    /// The readers that the instances of one master have alike, held once for all of them.
+    patterns: Patterns,
     /// The readers of cells their text does not name.
     pub(crate) dynamic: Vec<Entry>,
     /// The readers with a qualified reference that finds no sheet.
@@ -33,25 +43,77 @@ pub(crate) struct Graph {
 /// What one sheet put in the graph: where, so that it can be taken out.
 #[derive(Debug)]
 struct Contribution {
-    keys: Vec<Key>,
+    keys: Box<[Key]>,
     dynamic: bool,
     pub(super) dangling: bool,
     pub(super) bytes: u64,
 }
 
 impl Graph {
+    /// Finds what the formulas of the sheet `sheet`, whose cells are `data`, read beyond the sheet, and puts it in the graph. Of the formulas a shape takes from its master only those are looked at that
+    /// the pattern of its instance leaves to each instance.
+    pub(super) fn take_in(
+        &mut self,
+        ev: &mut Evaluator<'_, '_>,
+        sheet: &SheetRef,
+        data: &Sheet,
+        memo: &mut MasterCross,
+        formulas: &mut SectionFormulas,
+    ) {
+        let mut found = Found::default();
+        classify_held(ev, sheet, data, formulas, &mut found);
+        if let SheetRef::Shape(at) = sheet
+            && let Ok(Some(step)) = ev.res.master_step(at)
+            && let Some(pattern) = self.patterns.of(ev, &step, memo, &mut self.bytes)
+            && let Some(rest) = below(sheet, &step.instance).and_then(|path| pattern.rest_of(path))
+        {
+            let env = Env::new(sheet.clone(), Some(Rebind { instance: step.instance, master: step.master }));
+            for one in rest.iter() {
+                classify(ev, &mut found, sheet, &one.addr, &one.formula, &env, one.ord);
+            }
+        }
+        if !found.is_empty() {
+            // Refused, the budget has run out, which the caller reads from the evaluator.
+            found.charge(ev, READER_SHEET_BYTES);
+        }
+        self.install(sheet, found);
+    }
+
+    /// Adds the readers of the cell `key` to `out`, in the order a walk of the page lists them. **Those that the instances have alike are charged before they are listed**: many formulas of a master may
+    /// read one cell of the page's sheet in each of many instances, which are charged their places alone. → what they are charged, for the caller to give back when it is done with the list. None are
+    /// added when the budget has no room for them, which the caller reads from the evaluator.
+    pub(crate) fn readers(&self, ev: &mut Evaluator<'_, '_>, key: &Key, out: &mut Vec<Reader>) -> u64 {
+        let held = self.cross.get(key).map_or(&[][..], Vec::as_slice);
+        let (count, bytes) = self.patterns.weight(key);
+        if count == 0 {
+            out.extend(held.iter().map(|e| e.reader.clone()));
+            return 0;
+        }
+        if !ev.steps(count) || !ev.ctx.hold_bytes(bytes) {
+            return 0;
+        }
+        let mut list: Vec<Entry> = Vec::with_capacity(count.saturating_add(held.len()));
+        self.patterns.readers(key, &mut list);
+        list.extend(held.iter().cloned());
+        list.sort_by(compare);
+        out.reserve(list.len());
+        out.extend(list.into_iter().map(|e| e.reader));
+        bytes
+    }
+
     /// Puts what a sheet found in the graph.
-    pub(super) fn install(&mut self, sheet: &SheetRef, found: Found) {
-        let Found { cross, dynamic, dangling, bytes } = found;
-        if cross.is_empty() && dynamic.is_empty() && dangling.is_empty() {
-            self.bytes = self.bytes.saturating_add(bytes);
+    fn install(&mut self, sheet: &SheetRef, found: Found) {
+        if found.is_empty() {
+            self.bytes = self.bytes.saturating_add(found.bytes);
             return;
         }
-        let mut contribution = Contribution { keys: Vec::new(), dynamic: !dynamic.is_empty(), dangling: !dangling.is_empty(), bytes };
+        let Found { cross, dynamic, dangling, bytes } = found;
+        let (in_dynamic, in_dangling) = (!dynamic.is_empty(), !dangling.is_empty());
+        let mut keys: Vec<Key> = Vec::new();
         let mut placed: HashSet<Key> = HashSet::new();
         for (key, reader, ord) in cross {
             if placed.insert(key.clone()) {
-                contribution.keys.push(key.clone());
+                keys.push(key.clone());
             }
             self.insert_cross(key, Entry::new(ord, reader));
         }
@@ -62,6 +124,7 @@ impl Graph {
             insert_sorted(&mut self.dangling, Entry { named, members_only, ..Entry::new(ord, reader) });
         }
         self.bytes = self.bytes.saturating_add(bytes);
+        let contribution = Contribution { keys: keys.into_boxed_slice(), dynamic: in_dynamic, dangling: in_dangling, bytes };
         self.contributions.insert(sheet.clone(), contribution);
     }
 
@@ -82,8 +145,7 @@ impl Graph {
             std::collections::hash_map::Entry::Vacant(free) => {
                 let (sheet, place) = free.key();
                 self.targets.entry(sheet.clone()).or_default().insert(place.clone());
-                // Most cells are read by one formula: room for one, and for a list that grows the doubling that a `Vec` does.
-                free.insert(Vec::with_capacity(1))
+                free.insert(Vec::new())
             }
         };
         insert_sorted(list, entry);
@@ -116,7 +178,8 @@ impl Graph {
         contribution.bytes
     }
 
-    /// The sheets that read a cell of `target` through another sheet's formula (not by a `Connect` row, which names no row): the keys on `target` are looked up, and no other.
+    /// The sheets that read a cell of `target` through another sheet's formula (not by a `Connect` row, which names no row): the keys on `target` are looked up, and no other. A reader that a pattern
+    /// holds is not among them: its reference finds the same cell whatever rows the target has.
     pub(super) fn readers_into(&self, target: &SheetRef) -> Vec<SheetRef> {
         let mut out: Vec<SheetRef> = Vec::new();
         for place in self.targets.get(target).into_iter().flatten() {
@@ -150,6 +213,10 @@ fn compare(a: &Entry, b: &Entry) -> Ordering {
 /// Puts `entry` where a walk would have listed it, after the entries that are as early.
 fn insert_sorted(list: &mut Vec<Entry>, entry: Entry) {
     let at = list.partition_point(|e| compare(e, &entry) != Ordering::Greater);
+    // Most lists hold a few entries for good: those have room for what they hold, and a longer list the doubling that a `Vec` does.
+    if list.len() < SHORT_LIST {
+        list.reserve_exact(1);
+    }
     list.insert(at, entry);
 }
 

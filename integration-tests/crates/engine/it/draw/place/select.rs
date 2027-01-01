@@ -15,16 +15,16 @@ fn length(n: f64) -> Cell {
     Cell::constant(Value::from_text(&format!("{n}"))).with_unit("IN")
 }
 
-fn text_cell(text: &str) -> Cell {
+pub(super) fn text_cell(text: &str) -> Cell {
     Cell::constant(Value::from_text(text))
 }
 
 /// A one-dimensional shape (a connector's cells) from (`x0`, `y0`) to (`x1`, `y1`), drawn as the straight line between them.
-fn connector(id: u32, (x0, y0): (f64, f64), (x1, y1): (f64, f64)) -> Shape {
+pub(super) fn connector(id: u32, (x0, y0): (f64, f64), (x1, y1): (f64, f64)) -> Shape {
     line(id, (x0, y0), (x1, y1)).cell("BeginX", length(x0)).cell("BeginY", length(y0)).cell("EndX", length(x1)).cell("EndY", length(y1)).build()
 }
 
-fn set_user(shape: &mut Shape, name: &str, value: &str) {
+pub(super) fn set_user(shape: &mut Shape, name: &str, value: &str) {
     Arc::make_mut(&mut shape.sheet).set_cell(&CellAddr::in_row("User", None, RowKey::name(name), "Value"), text_cell(value)).unwrap();
 }
 
@@ -42,14 +42,14 @@ fn group(id: u32, members: Vec<Shape>) -> Shape {
     shape
 }
 
-fn guide(id: u32) -> Shape {
+pub(super) fn guide(id: u32) -> Shape {
     let mut shape = Shape::new(id);
     shape.kind = ShapeType::Guide;
     shape
 }
 
 /// Names the page's layers: layer 0 `Walls`, 1 `Pipes`, 2 `Power`, and locks the ones in `locked`.
-fn layers(s: &mut Session, locked: &[u32]) {
+pub(super) fn layers(s: &mut Session, locked: &[u32]) {
     s.edit("layers", |doc| {
         let page = Arc::make_mut(doc.pages.get_mut(0).expect("a page"));
         let mut sheet = (*page.sheet).clone();
@@ -65,12 +65,12 @@ fn layers(s: &mut Session, locked: &[u32]) {
     .unwrap();
 }
 
-fn on_layers(shape: Build, members: &str) -> Shape {
+pub(super) fn on_layers(shape: Build, members: &str) -> Shape {
     shape.cell("LayerMember", text_cell(members)).build()
 }
 
 /// A page of one of each kind: 1 and 2 shapes, 3 a group of one member, 4 a guide, 5 a bitmap, 6 a metafile, 7 an object, 8 ink, 9 a connector, 10 a container.
-fn kinds() -> Session {
+pub(super) fn kinds() -> Session {
     let mut container = rect(10, (5.0, 5.0, 6.0, 6.0)).build();
     set_user(&mut container, "msvStructureType", "Container");
     session_with(vec![
@@ -87,7 +87,7 @@ fn kinds() -> Session {
     ])
 }
 
-fn by_type(s: &mut Session, params: Json) -> Vec<u32> {
+pub(super) fn by_type(s: &mut Session, params: Json) -> Vec<u32> {
     ids(&run(s, "select.by_type", params), "ids")
 }
 
@@ -229,7 +229,7 @@ fn by_type_refuses_in_words() {
         (json!({}), "give types, roles or layers"),
         (json!({"types": []}), "give types, roles or layers"),
         (json!({"types": ["triangle"]}), "no shape type `triangle`; the types are shape, group, guide, ole, metafile, bitmap and ink"),
-        (json!({"roles": ["rope"]}), "no role `rope`; the roles are connector and container"),
+        (json!({"roles": ["rope"]}), "no role `rope`; the roles are connector, container and callout"),
         (json!({"layers": ["Nowhere"]}), "the page has no layer `Nowhere`"),
         (json!({"layers": [9]}), "the page has no layer 9"),
         (json!({"types": "shape"}), "`types` must be an array of words"),
@@ -250,19 +250,19 @@ fn a_list_of_too_many_words_is_refused_before_any_is_read() {
     let many: Vec<Json> = (0..65).map(|_| json!("shape")).collect();
     let error = error_of(&mut s, "select.by_type", &json!({"types": many}));
     assert!(error.to_string().contains("at most 64"), "{error}");
-    let many: Vec<Json> = (0..65).map(|i| json!(format!("layer {i}"))).collect();
+    // A list of layers holds as many as a page has.
+    let many: Vec<Json> = (0..4097).map(|i| json!(i)).collect();
     let error = error_of(&mut s, "select.by_type", &json!({"layers": many}));
-    assert!(error.to_string().contains("at most 64"), "{error}");
+    assert!(error.to_string().contains("at most 4096"), "{error}");
 }
 
 #[test]
-fn a_page_with_more_shapes_than_a_selection_reads_says_how_many_it_left_unread() {
-    let most = diacraft_engine::draw::MAX_SELECT_TYPE_SHAPES;
+fn a_selection_by_type_takes_every_shape_past_the_fifty_thousand_it_once_read() {
     let mut s = blank_session();
-    put(&mut s, (1..=u32::try_from(most + 10).unwrap()).map(|id| Build::new(id, 1.0, 1.0).build()).collect());
+    put(&mut s, (1..=50_010).map(|id| Build::new(id, 1.0, 1.0).build()).collect());
     let answer = run(&mut s, "select.by_type", json!({"types": ["shape"]}));
-    assert_eq!(ids(&answer, "ids").len(), most, "the first {most} are read");
-    assert_eq!(answer["unread"], 10, "{answer}");
+    assert_eq!(ids(&answer, "ids").len(), 50_010, "every shape is read");
+    assert!(answer["unread"].is_null(), "{answer}");
 }
 
 // ---- select.choices ----------------------------------------------------------------------------------------------------------------
@@ -282,7 +282,7 @@ fn the_choices_are_the_types_the_roles_and_the_layers_of_the_page_with_what_each
     assert_eq!(kinds, [("shape", 3), ("group", 0), ("guide", 1), ("ole", 0), ("metafile", 0), ("bitmap", 0), ("ink", 0)]);
     let roles: Vec<(&str, u64)> =
         answer["roles"].as_array().unwrap().iter().map(|t| (t["word"].as_str().unwrap(), t["count"].as_u64().unwrap())).collect();
-    assert_eq!(roles, [("connector", 1), ("container", 0)]);
+    assert_eq!(roles, [("connector", 1), ("container", 0), ("callout", 0)]);
     let on: Vec<(u64, &str, bool, u64)> = answer["layers"]
         .as_array()
         .unwrap()
@@ -515,8 +515,9 @@ fn a_loop_too_complex_for_the_shapes_it_is_set_over_is_refused_in_words_and_the_
         })
         .collect();
     let mut s = session_with(shapes);
-    // A zigzag round the whole field: it keeps all its points inside the field's box, so none is skipped for being out of the way.
-    let zigzag: Vec<Json> = (0..2048u32).map(|i| json!([if i % 2 == 0 { -1.0 } else { 61.0 }, f64::from(i) * 60.0 / 2047.0 - 0.5])).collect();
+    // A comb round the whole field, each of its edges as high as the field: every edge is level with every shape, and all its points are inside the field's box, so none is skipped for being out of
+    // the way.
+    let zigzag: Vec<Json> = (0..2048u32).map(|i| json!([f64::from(i) * 62.0 / 2047.0 - 1.0, if i % 2 == 0 { -1.0 } else { 51.0 }])).collect();
     let error = error_of(&mut s, "select.by_region", &json!({"polygon": zigzag, "partial": true}));
     let words = error.to_string();
     assert!(words.contains("too many") && words.contains("simpler loop"), "{words}");
@@ -528,13 +529,12 @@ fn a_loop_too_complex_for_the_shapes_it_is_set_over_is_refused_in_words_and_the_
 }
 
 #[test]
-fn a_page_with_more_shapes_than_a_net_reads_says_how_many_it_left_unread() {
-    let most = diacraft_engine::draw::MAX_SELECT_REGION_SHAPES;
+fn a_net_takes_every_shape_past_the_ten_thousand_it_once_read() {
     let mut s = blank_session();
-    put(&mut s, (1..=u32::try_from(most + 7).unwrap()).map(|id| rect(id, (1.0, 1.0, 1.5, 1.5)).build()).collect());
+    put(&mut s, (1..=10_007).map(|id| rect(id, (1.0, 1.0, 1.5, 1.5)).build()).collect());
     let answer = run(&mut s, "select.by_region", json!({"rect": [0.0, 0.0, 9.0, 9.0]}));
-    assert_eq!(ids(&answer, "ids").len(), most);
-    assert_eq!(answer["unread"], 7, "{answer}");
+    assert_eq!(ids(&answer, "ids").len(), 10_007);
+    assert!(answer["unread"].is_null(), "{answer}");
 }
 
 #[test]
@@ -675,15 +675,16 @@ fn an_instance_with_no_list_of_its_own_is_on_no_layer_for_the_selections_as_for_
     assert_eq!(answer["locked"], 1, "{answer}");
 }
 
+/// The list is four times the most a list may be (16 KiB), which its length alone says: a longer one would prove no more, and every edit of the drawing weighs the text it holds.
 #[test]
-fn a_layer_list_of_a_megabyte_that_every_shape_holds_is_not_read_for_any_of_them() {
-    let (count, cap) = (76_000u32, u64::try_from(diacraft_engine::draw::MAX_SELECT_TYPE_SHAPES).unwrap());
-    let mut s = holding(count, 1 << 20);
+fn a_layer_list_past_the_cap_that_every_shape_holds_is_not_read_for_any_of_them() {
+    let (count, cap) = (50_000u32, 50_000_u64);
+    let mut s = holding(count, 1 << 16);
     // The yardstick: what the page costs to read with a layer list that is short.
     let answer = run(&mut s, "select.by_type", json!({"layers": ["Pipes"]}));
     assert_eq!(ids(&answer, "ids"), Vec::<u32>::new());
     assert_eq!(answer["looked_at"], cap, "{answer}");
-    assert_eq!(answer["unread"], u64::from(count) - cap, "{answer}");
+    assert!(answer["unread"].is_null(), "{answer}");
     assert_eq!(answer["overlong"], cap, "each of the shapes read had a list too long to read, and says so: {answer}");
     assert!(answer.get("read").is_none(), "and none of its bytes was copied or parsed: {answer}");
     // The same for the dialog's counts and for a region on a page that has a locked layer.
@@ -691,7 +692,7 @@ fn a_layer_list_of_a_megabyte_that_every_shape_holds_is_not_read_for_any_of_them
     assert_eq!(answer["overlong"], cap, "{answer}");
     assert_eq!(answer["read"], 0, "{answer}");
     let answer = run(&mut s, "select.by_region", json!({"rect": [-5.0, -5.0, 5.0, 5.0]}));
-    assert_eq!(answer["overlong"], cap.min(10_000), "{answer}");
+    assert_eq!(answer["overlong"], cap, "{answer}");
     assert!(answer.get("read").is_none(), "{answer}");
 }
 

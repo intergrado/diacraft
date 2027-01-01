@@ -424,20 +424,20 @@ fn v46_an_svg_and_an_emf_convert_together_and_a_png_is_left() {
     let svg = insert_at(&mut s, &dir, "grouped.svg", SVG_GROUPED, (7.0, 5.0));
     let png = insert_at(&mut s, &dir, "a.png", &real_png(96, 48), (4.0, 2.0));
     let words = refused(&mut s, &[png]);
-    assert!(words.contains("is a PNG: Convert to Group converts only SVG, EMF and WMF pictures"), "{words}");
+    assert!(words.contains("is a PNG: Convert to Group converts only SVG, EMF, WMF and StarView pictures"), "{words}");
     let steps = s.history().unwrap().undo_len();
     let answer = convert(&mut s, &[svg, emf, png]);
     assert_eq!(answer["converted"].as_array().unwrap().len(), 2, "{answer}");
     assert_eq!(answer["skipped"][0]["id"], json!(png), "{answer}");
     assert!(
-        answer["skipped"][0]["says"].as_str().unwrap().contains("is a PNG: Convert to Group converts only SVG, EMF and WMF pictures"),
+        answer["skipped"][0]["says"].as_str().unwrap().contains("is a PNG: Convert to Group converts only SVG, EMF, WMF and StarView pictures"),
         "{answer}"
     );
     assert_eq!(s.history().unwrap().undo_len(), steps + 1, "one undo step");
 }
 
 /// A `.vsdx` whose page holds an object that shows `picture`, a part named `image`.
-fn with_object(picture: &[u8], image: &str, kind: &str) -> Vec<u8> {
+pub(crate) fn with_object(picture: &[u8], image: &str, kind: &str) -> Vec<u8> {
     with_objects(picture, image, kind, 1)
 }
 
@@ -463,7 +463,7 @@ fn with_objects_to(picture: &[u8], image: &str, kind: &str, count: u32, target: 
     VsdxBuilder::new().page(page).with(parts).build()
 }
 
-fn opened(dir: &Dir, bytes: &[u8]) -> Session {
+pub(crate) fn opened(dir: &Dir, bytes: &[u8]) -> Session {
     let path = dir.path("object.vsdx");
     std::fs::write(&path, bytes).unwrap();
     let mut s = Session::isolated();
@@ -472,7 +472,7 @@ fn opened(dir: &Dir, bytes: &[u8]) -> Session {
 }
 
 /// The parts of an object in a save of the drawing.
-fn object_parts(s: &mut Session, dir: &Dir, name: &str) -> Vec<String> {
+pub(crate) fn object_parts(s: &mut Session, dir: &Dir, name: &str) -> Vec<String> {
     let path = dir.path(name);
     run(s, "file.save_as", json!({"path": path}));
     let package = diacraft_opc::Package::read(&std::fs::read(&path).unwrap(), &diacraft_opc::Limits::default()).unwrap();
@@ -568,5 +568,8 @@ fn v47_an_object_that_shows_a_png_is_left_as_it_is() {
     let dir = Dir::new();
     let mut s = opened(&dir, &with_object(&real_png(96, 48), "image1.png", "image/png"));
     let words = refused(&mut s, &[8]);
-    assert!(words.contains("the object in ") && words.contains("shows a PNG: Convert to Group converts only SVG, EMF and WMF pictures"), "{words}");
+    assert!(
+        words.contains("the object in ") && words.contains("shows a PNG: Convert to Group converts only SVG, EMF, WMF and StarView pictures"),
+        "{words}"
+    );
 }

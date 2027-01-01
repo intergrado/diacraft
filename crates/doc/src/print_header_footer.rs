@@ -104,7 +104,7 @@ impl Document {
         let typed = typed_children(&self.colors, &self.ext);
         let nodes = self.passthrough.nodes_mut();
         let made = !nodes.iter().any(|entry| is_header_footer(&entry.node, root));
-        let position = header_footer_at(nodes, typed, root);
+        let position = root_child_at(nodes, typed, root, (ELEMENT, &BEFORE_HEADER));
         let Some(Placed { node: RawNode::Element(el), .. }) = nodes.get_mut(position) else { return false };
         let unit = edit.unit.as_deref().unwrap_or(INCHES);
         for ((names, row), old) in SLOT_NAMES.iter().zip(&edit.text).zip(&before.text) {
@@ -164,7 +164,7 @@ impl Default for PrintHeaderFooter {
     }
 }
 
-fn name_is(el: &RawElement, name: &str, parent: Option<&RawAttrs>, root: Option<&RawAttrs>) -> bool {
+pub(crate) fn name_is(el: &RawElement, name: &str, parent: Option<&RawAttrs>, root: Option<&RawAttrs>) -> bool {
     if local_name(&el.name) != name {
         return false;
     }
@@ -286,19 +286,19 @@ fn replace_attr(el: &mut RawElement, name: &str, value: &str) {
 
 /// How many typed children the root of the document part is written with: the styles and the document sheet always, the font table unless the file had
 /// none, and the colour table when the drawing has colours or kept something of one.
-fn typed_children(colors: &[ColorEntry], ext: &crate::Ext<crate::OdfDoc>) -> u32 {
+pub(crate) fn typed_children(colors: &[ColorEntry], ext: &crate::Ext<crate::OdfDoc>) -> u32 {
     let colour_table = !colors.is_empty() || kept_of(ext, "Colors").is_some();
     let font_table = kept_of(ext, "NoFaceNames").is_none();
     2 + u32::from(colour_table) + u32::from(font_table)
 }
 
-/// The index of the root's `HeaderFooter` among its kept children, made in its place when there is none.
-fn header_footer_at(nodes: &mut Vec<Placed>, typed: u32, root: Option<&RawAttrs>) -> usize {
-    if let Some(at) = nodes.iter().position(|entry| is_header_footer(&entry.node, root)) {
+/// The index of the root's child `name` among its kept children, made in its place, after those of `before`, when there is none.
+pub(crate) fn root_child_at(nodes: &mut Vec<Placed>, typed: u32, root: Option<&RawAttrs>, (name, before): (&str, &[&str])) -> usize {
+    if let Some(at) = nodes.iter().position(|entry| matches!(&entry.node, RawNode::Element(el) if name_is(el, name, None, root))) {
         return at;
     }
     let attrs = RawAttrs::from_pairs([("xmlns", MAIN_NAMESPACE)]);
-    let el = RawElement { name: Arc::from(ELEMENT), attrs, children: Vec::new() };
+    let el = RawElement { name: Arc::from(name), attrs, children: Vec::new() };
     // A kept element's `after` counts the typed children before it, so one at `typed` or more stands after all of them. The new element goes before the first
     // of those (in the order they are written) that follows it. When every kept element stands ahead of a typed child it goes last, with `after` 4: no
     // drawing has more typed children.
@@ -306,7 +306,7 @@ fn header_footer_at(nodes: &mut Vec<Placed>, typed: u32, root: Option<&RawAttrs>
     let (at, after) = if last < typed {
         (nodes.len(), 4)
     } else {
-        let behind = nodes.iter().enumerate().filter(|(_, entry)| entry.after >= typed && follows_header(&entry.node, root));
+        let behind = nodes.iter().enumerate().filter(|(_, entry)| entry.after >= typed && follows(&entry.node, before, root));
         behind.min_by_key(|(_, entry)| entry.after).map_or((nodes.len(), last), |(at, entry)| (at, entry.after))
     };
     nodes.insert(at, Placed { after, node: RawNode::Element(el) });
@@ -324,10 +324,10 @@ fn height_of_points(points: u32) -> String {
     format!("-{points}")
 }
 
-/// Whether a kept child of the root comes after a `HeaderFooter` ([`BEFORE_HEADER`]).
-fn follows_header(node: &RawNode, root: Option<&RawAttrs>) -> bool {
+/// Whether a kept child of the root comes after the children `before`.
+fn follows(node: &RawNode, before: &[&str], root: Option<&RawAttrs>) -> bool {
     match node {
-        RawNode::Element(el) => !BEFORE_HEADER.iter().any(|name| name_is(el, name, None, root)),
+        RawNode::Element(el) => !before.iter().any(|name| name_is(el, name, None, root)),
         _ => false,
     }
 }
@@ -337,7 +337,7 @@ fn kept_of<'a>(ext: &'a crate::Ext<crate::OdfDoc>, name: &str) -> Option<&'a Kep
     ext.get()?.vsdx.0.iter().find(|(held, _)| held.as_ref() == name).map(|(_, kept)| kept)
 }
 
-fn root_attrs(ext: &crate::Ext<crate::OdfDoc>) -> Option<&RawAttrs> {
+pub(crate) fn root_attrs(ext: &crate::Ext<crate::OdfDoc>) -> Option<&RawAttrs> {
     kept_of(ext, ROOT).map(|kept| &kept.raw)
 }
 

@@ -7,8 +7,13 @@
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
+use crate::stencil::packed;
+
 /// The table: a stencil's id, a tab and its words with commas between them; a line that begins with `#` says what the table is.
-const TABLE: &str = include_str!("../subject_words.tsv");
+static TABLE: LazyLock<String> = LazyLock::new(|| packed::table(PACK));
+
+/// `subject_words.tsv`, deflated by `build.rs`.
+static PACK: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/subject-words.bin"));
 
 /// The lines of the table, in its order: each stencil's id and its words.
 fn rows() -> impl Iterator<Item = (&'static str, &'static str)> {

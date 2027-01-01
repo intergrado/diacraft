@@ -3,7 +3,7 @@
 //! parameters with a clipboard to paste. The cost claims are for the fixtures built here and for nothing else.
 
 use diacraft_doc::{Document, MAX_SHAPE_DEPTH};
-use diacraft_engine::draw::{MAX_GROUP_DEPTH, MAX_UNGROUP_MEMBERS};
+use diacraft_engine::draw::MAX_GROUP_DEPTH;
 use diacraft_engine::{EngineError, Session};
 use diacraft_testkit::build::{DocBuilder, PageBuilder, ShapeBuilder};
 use diacraft_testkit::strategies::junk_values;
@@ -130,26 +130,15 @@ fn a_page_of_a_hundred_thousand_shapes_is_walked_once_for_all_the_ids_a_command_
 }
 
 #[test]
-fn a_copy_of_more_shapes_than_the_cap_is_refused_before_it_is_made() {
-    // A group of 50,001 boxes: its copy is one shape with 50,001 inside it.
+fn a_copy_of_more_shapes_than_once_was_the_cap_is_made_and_pasted() {
+    // A group of the group and 60,000 boxes, more than a copy once held.
     let mut group = ShapeBuilder::new(1).group().cell("PinX", "5").cell("PinY", "5").cell("Width", "10").cell("Height", "10");
-    for i in 0..50_000_u32 {
-        group = group.child(boxed(i + 2, 1.0, 1.0));
-    }
-    let mut s = session_with(DocBuilder::new().page(1, PageBuilder::new().shape(group)).build());
-    let before = snapshot(&s);
-    let e = s.execute("edit.copy", &json!({"ids": [1]})).unwrap_err();
-    assert!(matches!(e, EngineError::Failed { .. }) && e.to_string().contains("at most 50000"), "{e}");
-    assert_eq!(snapshot(&s), before);
-    assert!(s.clipboard().is_none());
-    // A group of exactly the cap (the group and 49,999 members) is copied and pasted.
-    let mut group = ShapeBuilder::new(1).group().cell("PinX", "5").cell("PinY", "5").cell("Width", "10").cell("Height", "10");
-    for i in 0..49_999_u32 {
+    for i in 0..60_000_u32 {
         group = group.child(boxed(i + 2, 1.0, 1.0));
     }
     let mut s = session_with(DocBuilder::new().page(1, PageBuilder::new().shape(group)).build());
     run(&mut s, "edit.copy", json!({"ids": [1]}));
-    counted("pasting a group of 50,000 shapes", || {
+    counted("pasting a group of 60,000 shapes", || {
         run(&mut s, "edit.paste", json!({}));
     });
     assert_eq!(doc(&s).page(1).unwrap().shapes.len(), 2);
@@ -201,18 +190,19 @@ fn shapes_nested_as_deep_as_the_model_allows_are_copied_pasted_and_taken_apart_a
 
 #[test]
 fn ids_that_are_used_up_are_an_error_and_not_a_wrap() {
-    let near_the_end = DocBuilder::new()
-        .page(1, PageBuilder::new().shape(boxed(1, 2.0, 2.0)).shape(boxed(2, 5.0, 2.0)).shape(boxed(u32::MAX - 1, 8.0, 2.0)))
-        .build();
+    // The last `ID` with as many above it, up to 2,147,483,647, as a page holds shapes.
+    let last = 2_147_483_647 - 1_000_000;
+    let near_the_end =
+        DocBuilder::new().page(1, PageBuilder::new().shape(boxed(1, 2.0, 2.0)).shape(boxed(2, 5.0, 2.0)).shape(boxed(last, 8.0, 2.0))).build();
     let mut s = session_with(near_the_end);
-    // One more `ID` is left: a group takes it.
+    // One more `ID` is given: a group takes it.
     let g = run(&mut s, "shape.group", json!({"ids": [1, 2]}));
-    assert_eq!(g["id"], u32::MAX);
+    assert_eq!(g["id"], last + 1);
     // None is left: a second group, a paste and a duplicate are refused with the document as it was.
     let before = snapshot(&s);
-    run(&mut s, "edit.copy", json!({"ids": [u32::MAX - 1]}));
+    run(&mut s, "edit.copy", json!({"ids": [last]}));
     for (command, params) in
-        [("shape.group", json!({"ids": [u32::MAX, u32::MAX - 1]})), ("edit.paste", json!({})), ("shape.duplicate", json!({"ids": [u32::MAX - 1]}))]
+        [("shape.group", json!({"ids": [last + 1, last]})), ("edit.paste", json!({})), ("shape.duplicate", json!({"ids": [last]}))]
     {
         let e = s.execute(command, &params).unwrap_err();
         assert!(matches!(e, EngineError::Failed { .. }) && e.to_string().contains("no shape ids are left"), "{command}: {e}");
@@ -336,40 +326,26 @@ fn the_ungroup_of_one_group_of_many_members_costs_in_proportion_to_its_members()
 }
 
 #[test]
-fn an_ungroup_takes_apart_no_more_members_than_the_cap_counted_over_every_group_named() {
-    // The cap counts members, not ids: one id naming a group over it is refused, and so are two groups that are each under it and together over.
-    let cap = u32::try_from(MAX_UNGROUP_MEMBERS).unwrap();
-    let mut s = session_with_a_group_of(cap + 1);
-    let before = snapshot(&s);
-    let e = s.execute("shape.ungroup", &json!({"ids": [1]})).unwrap_err();
-    assert!(matches!(e, EngineError::Failed { .. }) && e.to_string().contains("at most 50000 members"), "{e}");
-    assert_eq!(snapshot(&s), before);
+fn an_ungroup_takes_apart_the_members_of_every_group_named_however_many_they_hold_in_all() {
+    // Two groups of 30,000 boxes each, 60,000 members in all, past what one ungroup once took.
     let mut two = PageBuilder::new();
     for id in [1_u32, 2] {
         let mut group = ShapeBuilder::new(id).group().cell("PinX", "5").cell("PinY", "5").cell("Width", "10").cell("Height", "10");
-        for i in 0..(cap / 2 + 100) {
+        for i in 0..30_000 {
             group = group.child(boxed(10 + id * 100_000 + i, 1.0, 1.0));
         }
         two = two.shape(group);
     }
     let mut s = session_with(DocBuilder::new().page(1, two).build());
-    let before = snapshot(&s);
-    let e = s.execute("shape.ungroup", &json!({"ids": [1, 2]})).unwrap_err();
-    assert!(matches!(e, EngineError::Failed { .. }) && e.to_string().contains("these groups hold"), "{e}");
-    assert_eq!(snapshot(&s), before);
-    // Each alone is under it and is taken apart.
-    let r = run(&mut s, "shape.ungroup", json!({"ids": [1]}));
-    assert_eq!(r["ungrouped"], 1);
-    // At the cap exactly, one group is taken apart.
-    let mut s = session_with_a_group_of(cap);
-    counted("ungrouping a group of 50,000 members", || {
-        run(&mut s, "shape.ungroup", json!({"ids": [1]}));
+    counted("ungrouping two groups of 60,000 members", || {
+        run(&mut s, "shape.ungroup", json!({"ids": [1, 2]}));
     });
-    assert_eq!(doc(&s).page(1).unwrap().shapes.len(), usize::try_from(cap).unwrap());
+    assert_eq!(doc(&s).page(1).unwrap().shapes.len(), 60_000);
 }
 
-/// A page holding a group (`ID` 1) of two boxes and `n` connectors with plain ends, each glued at its begin to the whole of the group by a `Connect` row.
-fn session_with_connectors_glued_to_a_group(n: u32) -> Session {
+/// A page holding a group (`ID` 1) of two boxes and `n` lines with plain ends, each glued at its begin to the whole of the group by a `Connect` row. `ObjType` 2 makes them connectors, which a delete
+/// of the group takes along; any other line stays.
+fn session_with_lines_glued_to_a_group(n: u32, are_connectors: bool) -> Session {
     let mut page = PageBuilder::new().shape(
         ShapeBuilder::new(1)
             .group()
@@ -383,17 +359,9 @@ fn session_with_connectors_glued_to_a_group(n: u32) -> Session {
             .child(boxed(3, 3.0, 1.0)),
     );
     for i in 0..n {
-        page = page.shape(
-            ShapeBuilder::new(i + 10)
-                .cell("BeginX", "1")
-                .cell("BeginY", "2")
-                .cell("EndX", "8")
-                .cell("EndY", "9")
-                .cell("PinX", "4")
-                .cell("PinY", "5")
-                .cell("Width", "9")
-                .cell("Height", "0"),
-        );
+        let line = ShapeBuilder::new(i + 10).cell("BeginX", "1").cell("BeginY", "2").cell("EndX", "8").cell("EndY", "9");
+        let line = line.cell("PinX", "4").cell("PinY", "5").cell("Width", "9").cell("Height", "0");
+        page = page.shape(if are_connectors { line.cell("ObjType", "2") } else { line });
     }
     let mut s = session_with(DocBuilder::new().page(1, page).build());
     s.edit("glue", |d| {
@@ -424,7 +392,7 @@ fn the_ungroup_of_a_group_that_very_many_connectors_are_glued_to_costs_in_propor
     // about the product of the two; it is one walk of the page now (`scan::scan`). Counted, not timed: the steps of the recalculation for four times
     // the connectors are about four times the steps (16 if it were the product); the ceiling is 5. The count of the searches is in `draw/shapes.rs`.
     let steps_of_ungrouping = |n: u32| {
-        let mut s = session_with_connectors_glued_to_a_group(n);
+        let mut s = session_with_lines_glued_to_a_group(n, false);
         let mut r = Value::Null;
         let (_, steps) = counted("ungrouping a group with connectors glued to it", || r = run(&mut s, "shape.ungroup", json!({"ids": [1]})));
         assert_eq!(r["ids"], json!([2, 3]));
@@ -443,16 +411,17 @@ fn the_ungroup_of_a_group_that_very_many_connectors_are_glued_to_costs_in_propor
     // page for its route (not changed here): counted, not held to a ratio. By default the delete takes the connectors along and takes at most 4,096 of them, so that a
     // hub of 5,000 is refused in words (`draw/shapes.rs`).
     for n in [5_000, 10_000] {
-        let mut s = session_with_connectors_glued_to_a_group(n);
+        let mut s = session_with_lines_glued_to_a_group(n, true);
         let refused = s.execute("shape.delete", &json!({"ids": [1]})).unwrap_err().to_string();
         assert!(refused.contains("connectors: false"), "{refused}");
+        let mut s = session_with_lines_glued_to_a_group(n, false);
         let (commits, steps) = counted("deleting a group with connectors glued to it", || {
             run(&mut s, "shape.delete", json!({"ids": [1], "connectors": false}));
         });
         eprintln!("deleting a group with {n} connectors glued to it: {commits} commits of {steps} steps");
     }
     // The most the default takes along, 4,096: the connectors go with the group in one commit, and the page holds nothing; `counted` is the hang guard.
-    let mut s = session_with_connectors_glued_to_a_group(4_096);
+    let mut s = session_with_lines_glued_to_a_group(4_096, true);
     let mut answer = Value::Null;
     let (commits, steps) = counted("deleting a group with 4,096 connectors glued to it, which go with it", || {
         answer = run(&mut s, "shape.delete", json!({"ids": [1]}));
